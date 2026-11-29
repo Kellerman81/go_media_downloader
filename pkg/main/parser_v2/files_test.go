@@ -106,7 +106,12 @@ func trackNums(tracks []TrackInfo) [][2]int {
 }
 
 func TestNormalizeDiscTrackNumbersFromTrackNumbers(t *testing.T) {
-	tracks := []TrackInfo{{TrackNumber: 101}, {TrackNumber: 102}, {TrackNumber: 201}, {TrackNumber: 202}}
+	tracks := []TrackInfo{
+		{TrackNumber: 101},
+		{TrackNumber: 102},
+		{TrackNumber: 201},
+		{TrackNumber: 202},
+	}
 	NormalizeDiscTrackNumbers(tracks)
 
 	want := [][2]int{{1, 1}, {1, 2}, {2, 1}, {2, 2}}
@@ -168,8 +173,13 @@ func TestValidateTrackSequence(t *testing.T) {
 		{"duplicate", []TrackInfo{{TrackNumber: 1}, {TrackNumber: 1}}, false, []int{101}},
 		{
 			"per disc",
-			[]TrackInfo{{DiscNumber: 1, TrackNumber: 1}, {DiscNumber: 1, TrackNumber: 2}, {DiscNumber: 2, TrackNumber: 2}},
-			false, []int{201},
+			[]TrackInfo{
+				{DiscNumber: 1, TrackNumber: 1},
+				{DiscNumber: 1, TrackNumber: 2},
+				{DiscNumber: 2, TrackNumber: 2},
+			},
+			false,
+			[]int{201},
 		},
 	}
 
@@ -179,7 +189,14 @@ func TestValidateTrackSequence(t *testing.T) {
 		slices.Sort(missing)
 
 		if complete != tt.complete || !slices.Equal(missing, tt.missing) {
-			t.Errorf("%s: got %t %v, want %t %v", tt.name, complete, missing, tt.complete, tt.missing)
+			t.Errorf(
+				"%s: got %t %v, want %t %v",
+				tt.name,
+				complete,
+				missing,
+				tt.complete,
+				tt.missing,
+			)
 		}
 
 		if album.IsComplete != complete {
@@ -248,10 +265,14 @@ func TestWalkFiles(t *testing.T) {
 }
 
 func TestCollectTracksFromFiles(t *testing.T) {
-	tracks := CollectTracksFromFiles([]string{"/m/Pink Floyd - The Wall - 01 - In the Flesh.flac", "/m/02 - Thin Ice.flac"})
+	tracks := CollectTracksFromFiles(
+		[]string{"/m/Pink Floyd - The Wall - 01 - In the Flesh.flac", "/m/02 - Thin Ice.flac"},
+	)
 
-	if len(tracks) != 2 || tracks[0].Filepath != "/m/Pink Floyd - The Wall - 01 - In the Flesh.flac" ||
-		tracks[1].TrackNumber != 2 || tracks[1].Title != "Thin Ice" {
+	if len(tracks) != 2 ||
+		tracks[0].Filepath != "/m/Pink Floyd - The Wall - 01 - In the Flesh.flac" ||
+		tracks[1].TrackNumber != 2 ||
+		tracks[1].Title != "Thin Ice" {
 		t.Errorf("CollectTracksFromFiles = %+v", tracks)
 	}
 }
@@ -637,12 +658,23 @@ func TestValidateAlbum(t *testing.T) {
 
 	// Unknown count and multi-disc fall back to gap detection (disc*100+track).
 	album = AlbumInfo{Tracks: tracks}
-	if complete, missing := ValidateAlbum(&album, 0); complete || !slices.Equal(missing, []int{103}) {
+	if complete, missing := ValidateAlbum(
+		&album,
+		0,
+	); complete ||
+		!slices.Equal(missing, []int{103}) {
 		t.Errorf("gap detection: %t %v", complete, missing)
 	}
 
-	album = AlbumInfo{Tracks: []TrackInfo{{DiscNumber: 1, TrackNumber: 1}, {DiscNumber: 2, TrackNumber: 2}}, DiscCount: 2}
-	if complete, missing := ValidateAlbum(&album, 10); complete || !slices.Equal(missing, []int{201}) {
+	album = AlbumInfo{
+		Tracks:    []TrackInfo{{DiscNumber: 1, TrackNumber: 1}, {DiscNumber: 2, TrackNumber: 2}},
+		DiscCount: 2,
+	}
+	if complete, missing := ValidateAlbum(
+		&album,
+		10,
+	); complete ||
+		!slices.Equal(missing, []int{201}) {
 		t.Errorf("multi-disc: %t %v", complete, missing)
 	}
 }
@@ -680,7 +712,13 @@ func TestNormalizeFromFilenames(t *testing.T) {
 
 		for _, tr := range tracks {
 			if tr.DiscNumber != 0 || tr.TrackNumber != 1 {
-				t.Errorf("%v: %s changed to disc/track %d/%d", names, tr.Filepath, tr.DiscNumber, tr.TrackNumber)
+				t.Errorf(
+					"%v: %s changed to disc/track %d/%d",
+					names,
+					tr.Filepath,
+					tr.DiscNumber,
+					tr.TrackNumber,
+				)
 			}
 		}
 	}
@@ -704,7 +742,14 @@ func TestEnrichTracksWithTagsKeepsOrderAndFallback(t *testing.T) {
 
 	for i := range got {
 		if got[i].Filepath != tracks[i].Filepath || got[i].TrackNumber != tracks[i].TrackNumber {
-			t.Errorf("slot %d = %q #%d, want %q #%d", i, got[i].Filepath, got[i].TrackNumber, tracks[i].Filepath, tracks[i].TrackNumber)
+			t.Errorf(
+				"slot %d = %q #%d, want %q #%d",
+				i,
+				got[i].Filepath,
+				got[i].TrackNumber,
+				tracks[i].Filepath,
+				tracks[i].TrackNumber,
+			)
 		}
 	}
 
@@ -732,11 +777,14 @@ func TestReadEmbeddedChapters(t *testing.T) {
 	plain := filepath.Join(dir, "plain.m4b")
 
 	for _, args := range [][]string{
-		{"-f", "lavfi", "-i", "sine=duration=6", "-i", meta, "-map_metadata", "1",
-			"-map_chapters", "1", "-c:a", "aac", "-f", "mp4", withChapters},
+		{
+			"-f", "lavfi", "-i", "sine=duration=6", "-i", meta, "-map_metadata", "1",
+			"-map_chapters", "1", "-c:a", "aac", "-f", "mp4", withChapters,
+		},
 		{"-f", "lavfi", "-i", "sine=duration=6", "-c:a", "aac", "-f", "mp4", plain},
 	} {
-		if out, err := exec.Command("ffmpeg", append([]string{"-v", "error", "-y"}, args...)...).CombinedOutput(); err != nil {
+		if out, err := exec.Command("ffmpeg", append([]string{"-v", "error", "-y"}, args...)...).
+			CombinedOutput(); err != nil {
 			t.Skipf("ffmpeg cannot generate fixture (%v): %s", err, out)
 		}
 	}
@@ -758,14 +806,18 @@ func TestReadEmbeddedChapters(t *testing.T) {
 		t.Errorf("file without chapters: got %+v, %v; want nil, nil", got, err)
 	}
 
-	if _, err := ReadEmbeddedChapters(context.Background(), filepath.Join(dir, "missing.m4b")); err == nil {
+	if _, err := ReadEmbeddedChapters(
+		context.Background(),
+		filepath.Join(dir, "missing.m4b"),
+	); err == nil {
 		t.Error("missing file: want an error")
 	}
 
 	// Other formats go through ffprobe: ID3 CHAP frames in an MP3.
 	mp3 := filepath.Join(dir, "book.mp3")
 	if out, err := exec.Command("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=duration=6",
-		"-i", meta, "-map_metadata", "1", "-map_chapters", "1", "-c:a", "libmp3lame", mp3).CombinedOutput(); err != nil {
+		"-i", meta, "-map_metadata", "1", "-map_chapters", "1", "-c:a", "libmp3lame", mp3).
+		CombinedOutput(); err != nil {
 		t.Skipf("ffmpeg cannot generate mp3 fixture (%v): %s", err, out)
 	}
 

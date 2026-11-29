@@ -45,7 +45,7 @@ var jfGenreKinds = map[string]byte{"movie": jfMovie, "series": jfSeries, "album"
 
 // jfGenreCounts counts the genres of the groups' items.
 func jfGenreCounts(groups []libGroup) map[string]int {
-	counts := map[string]int{}
+	counts := make(map[string]int)
 
 	for _, g := range groups {
 		code, ok := jfGenreKinds[g.Kind.Type]
@@ -53,7 +53,10 @@ func jfGenreCounts(groups []libGroup) map[string]int {
 			continue
 		}
 
-		rows, _ := jfRows(jfKinds[code], jfQuery{Groups: []libGroup{g}, Cond: " AND x.genres != ''", NoTotal: true})
+		rows, _ := jfRows(
+			jfKinds[code],
+			jfQuery{Groups: []libGroup{g}, Cond: " AND x.genres != ''", NoTotal: true},
+		)
 		for i := range rows {
 			for _, name := range splitGenres(rows[i].Genres) {
 				counts[name]++
@@ -88,10 +91,16 @@ func jfGenres(c *gin.Context, _ map[string]string) {
 		names = append(names, n)
 	}
 
-	slices.SortFunc(names, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	slices.SortFunc(
+		names,
+		func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) },
+	)
 
 	if s := strings.ToLower(jfParam(c, "searchTerm")); s != "" {
-		names = slices.DeleteFunc(names, func(n string) bool { return !strings.Contains(strings.ToLower(n), s) })
+		names = slices.DeleteFunc(
+			names,
+			func(n string) bool { return !strings.Contains(strings.ToLower(n), s) },
+		)
 	}
 
 	typ := "Genre"
@@ -102,13 +111,22 @@ func jfGenres(c *gin.Context, _ map[string]string) {
 	items := make([]jfItem, 0, len(names))
 	for _, n := range names {
 		items = append(items, jfItem{
-			Name: n, ServerID: jfServerID(), ID: jfGenreID(n), Type: typ, IsFolder: true, LocationType: "FileSystem",
-			ChildCount: counts[n], ImageTags: map[string]string{}, BackdropImageTags: []string{}, SortName: strings.ToLower(n),
+			Name:              n,
+			ServerID:          jfServerID(),
+			ID:                jfGenreID(n),
+			Type:              typ,
+			IsFolder:          true,
+			LocationType:      "FileSystem",
+			ChildCount:        counts[n],
+			ImageTags:         make(map[string]string),
+			BackdropImageTags: make([]string, 0),
+			SortName:          strings.ToLower(n),
 		})
 	}
 
 	start, limit := jfInt(c, "startIndex"), jfInt(c, "limit")
 	total := len(items)
+
 	items = items[min(max(start, 0), total):]
 
 	if limit > 0 && len(items) > limit {
@@ -175,9 +193,10 @@ func jfPersonOf(personID uint64) (name, profile string, ok bool) {
 	}
 
 	if v, found := jfPersonNames.Load(personID); found {
-		name = v.(string)
+		name, _ = v.(string)
+
 		if img, has := jfPersonImages.Load(personID); has {
-			profile = img.(string)
+			profile, _ = img.(string)
 		}
 
 		return name, profile, true
@@ -189,9 +208,18 @@ func jfPersonOf(personID uint64) (name, profile string, ok bool) {
 // jfPersonItem is a person as an item (an actor's page in the apps).
 func jfPersonItem(personID uint64, name, profile string) jfItem {
 	id := jfID(jfPerson, personID)
-	it := jfItem{Name: name, ServerID: jfServerID(), ID: id, Type: "Person", SortName: strings.ToLower(name),
-		LocationType: "FileSystem", ImageTags: map[string]string{}, BackdropImageTags: []string{}, PlayAccess: "Full",
-		ProviderIDs: map[string]string{"Tmdb": strconv.FormatUint(personID, 10)}}
+	it := jfItem{
+		Name:              name,
+		ServerID:          jfServerID(),
+		ID:                id,
+		Type:              "Person",
+		SortName:          strings.ToLower(name),
+		LocationType:      "FileSystem",
+		ImageTags:         make(map[string]string),
+		BackdropImageTags: make([]string, 0),
+		PlayAccess:        "Full",
+		ProviderIDs:       map[string]string{"Tmdb": strconv.FormatUint(personID, 10)},
+	}
 
 	if profile != "" {
 		it.ImageTags["Primary"] = jfImageTag(id, "primary")
@@ -214,7 +242,10 @@ func jfPersonCastCond(code byte, personIDs []uint64) (string, []any) {
 	}
 
 	return " AND EXISTS (SELECT 1 FROM media_cast mc WHERE mc.kind = ? AND mc.db_id = x.db_id AND mc.person_id IN (?" +
-		strings.Repeat(", ?", len(personIDs)-1) + "))", args
+		strings.Repeat(
+			", ?",
+			len(personIDs)-1,
+		) + "))", args
 }
 
 // jfPersons answers the people search (/Persons?searchTerm=): the cast
@@ -223,6 +254,7 @@ func jfPersons(c *gin.Context, _ map[string]string) {
 	term := strings.TrimSpace(jfParam(c, "searchTerm"))
 	if term == "" {
 		jfResult(c, nil, 0, 0)
+
 		return
 	}
 
@@ -236,8 +268,14 @@ func jfPersons(c *gin.Context, _ map[string]string) {
 			continue
 		}
 
-		conds = append(conds, "(mc.kind = ? AND EXISTS (SELECT 1 FROM "+parent+" = mc.db_id AND m.listname COLLATE NOCASE IN (?"+
-			strings.Repeat(", ?", len(g.Lists)-1)+")))")
+		conds = append(
+			conds,
+			"(mc.kind = ? AND EXISTS (SELECT 1 FROM "+parent+" = mc.db_id AND m.listname COLLATE NOCASE IN (?"+
+				strings.Repeat(
+					", ?",
+					len(g.Lists)-1,
+				)+")))",
+		)
 		args = append(args, g.Kind.Type)
 
 		for _, l := range g.Lists {
@@ -247,6 +285,7 @@ func jfPersons(c *gin.Context, _ map[string]string) {
 
 	if len(conds) == 0 {
 		jfResult(c, nil, 0, 0)
+
 		return
 	}
 
@@ -255,13 +294,24 @@ func jfPersons(c *gin.Context, _ map[string]string) {
 		limit = 50
 	}
 
-	rows := database.StructscanT[database.MediaCast](false, uint(limit), //nolint:gosec // 1..100
+	rows := database.StructscanT[database.MediaCast](
+		false,
+		uint(limit),
 		"SELECT person_id, MAX(name) AS name, '' AS character, MAX(profile) AS profile FROM media_cast mc WHERE person_id > 0 AND name LIKE ? AND ("+
-			strings.Join(conds, " OR ")+") GROUP BY person_id ORDER BY count() DESC, name LIMIT "+strconv.Itoa(limit), args...)
+			strings.Join(
+				conds,
+				" OR ",
+			)+") GROUP BY person_id ORDER BY count() DESC, name LIMIT "+strconv.Itoa(
+			limit,
+		),
+		args...)
 
 	items := make([]jfItem, 0, len(rows))
 	for _, r := range rows {
-		items = append(items, jfPersonItem(uint64(r.PersonID), r.Name, r.Profile)) //nolint:gosec // positive
+		items = append(
+			items,
+			jfPersonItem(uint64(r.PersonID), r.Name, r.Profile),
+		)
 	}
 
 	jfResult(c, items, len(items), 0)
@@ -288,7 +338,9 @@ func jfAddDetails(c *gin.Context, it *jfItem, code byte, dbID uint64) {
 	defer cancel()
 
 	if tr, err := trailerOf(ctx, typ, dbID, lang); err == nil && tr != nil {
-		it.RemoteTrailers = []jfTrailer{{URL: "https://www.youtube.com/watch?v=" + tr.Key, Name: tr.Name}}
+		it.RemoteTrailers = []jfTrailer{
+			{URL: "https://www.youtube.com/watch?v=" + tr.Key, Name: tr.Name},
+		}
 	}
 
 	e := extrasOf(ctx, typ, dbID, lang)
@@ -301,13 +353,19 @@ func jfAddDetails(c *gin.Context, it *jfItem, code byte, dbID uint64) {
 			break
 		}
 
-		p := jfPersonDto{Name: m.Name, ID: jfID(jfPerson, uint64(max(m.ID, 0))), Role: m.Character, Type: "Actor"} //nolint:gosec // TMDB IDs are positive
+		p := jfPersonDto{
+			Name: m.Name,
+			ID:   jfID(jfPerson, uint64(max(m.ID, 0))),
+			Role: m.Character,
+			Type: "Actor",
+		}
 		if m.ID > 0 {
-			jfPersonNames.Store(uint64(m.ID), m.Name) //nolint:gosec // positive
+			jfPersonNames.Store(uint64(m.ID), m.Name)
 		}
 
 		if m.ProfilePath != "" && m.ID > 0 {
-			jfPersonImages.Store(uint64(m.ID), m.ProfilePath) //nolint:gosec // positive
+			jfPersonImages.Store(uint64(m.ID), m.ProfilePath)
+
 			p.PrimaryImageTag = jfImageTag(p.ID, "primary")
 		}
 
@@ -323,15 +381,20 @@ func jfSimilar(c *gin.Context, p map[string]string) {
 
 	if !ok || typ == "" {
 		jfResult(c, nil, 0, 0)
+
 		return
 	}
 
 	k := jfKinds[code]
 	groups := jfGroups(c)
 
-	rows, _ := jfRows(k, jfQuery{Groups: groups, Cond: " AND x.id = ?", Args: []any{n}, NoTotal: true})
+	rows, _ := jfRows(
+		k,
+		jfQuery{Groups: groups, Cond: " AND x.id = ?", Args: []any{n}, NoTotal: true},
+	)
 	if len(rows) == 0 {
 		jfResult(c, nil, 0, 0)
+
 		return
 	}
 
@@ -341,6 +404,7 @@ func jfSimilar(c *gin.Context, p map[string]string) {
 	e := extrasOf(ctx, typ, rows[0].DbID, requestLanguage(c))
 	if e == nil {
 		jfResult(c, nil, 0, 0)
+
 		return
 	}
 
@@ -370,10 +434,19 @@ func jfSimilar(c *gin.Context, p map[string]string) {
 
 	if len(ids) == 0 {
 		jfResult(c, nil, 0, 0)
+
 		return
 	}
 
-	found, _ := jfRows(k, jfQuery{Groups: groups, Cond: " AND x.id IN (?" + strings.Repeat(", ?", len(ids)-1) + ")", Args: ids, NoTotal: true})
+	found, _ := jfRows(
+		k,
+		jfQuery{
+			Groups:  groups,
+			Cond:    " AND x.id IN (?" + strings.Repeat(", ?", len(ids)-1) + ")",
+			Args:    ids,
+			NoTotal: true,
+		},
+	)
 	items := jfBuild(c, k, found)
 
 	jfResult(c, items, len(items), 0)
@@ -427,7 +500,7 @@ func jfBoxSetsOf(groups []libGroup) []jfBoxSetGroup {
 	rows, _ := jfRows(jfKinds[jfMovie], jfQuery{Groups: groups, Order: "x.year", NoTotal: true})
 	colls := movieCollections()
 
-	byID := map[int]*jfBoxSetGroup{}
+	byID := make(map[int]*jfBoxSetGroup)
 
 	for _, r := range rows {
 		ref, ok := colls[r.DbID]
@@ -451,7 +524,10 @@ func jfBoxSetsOf(groups []libGroup) []jfBoxSetGroup {
 		}
 	}
 
-	slices.SortFunc(out, func(a, b jfBoxSetGroup) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	slices.SortFunc(
+		out,
+		func(a, b jfBoxSetGroup) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) },
+	)
 
 	return out
 }
@@ -471,10 +547,27 @@ func jfMovieGroups(groups []libGroup) []libGroup {
 func jfBoxSetItem(g *jfBoxSetGroup) jfItem {
 	id := jfID(jfBoxSet, uint64(g.ID)) //nolint:gosec // TMDB IDs are positive
 	it := jfItem{
-		Name: g.Name, ServerID: jfServerID(), ID: id, Type: "BoxSet", IsFolder: true, LocationType: "FileSystem",
-		ChildCount: len(g.Movies), RecursiveItemCount: len(g.Movies), PrimaryImageAspectRatio: 2.0 / 3, PlayAccess: "Full",
-		ImageTags: map[string]string{"Primary": jfImageTag(id, "primary")}, BackdropImageTags: []string{},
-		SortName: strings.ToLower(g.Name), ParentID: jfBoxSetsViewID, ProviderIDs: map[string]string{"Tmdb": strconv.Itoa(g.ID)},
+		Name:         g.Name,
+		ServerID:     jfServerID(),
+		ID:           id,
+		Type:         "BoxSet",
+		IsFolder:     true,
+		LocationType: "FileSystem",
+		ChildCount: len(
+			g.Movies,
+		),
+		RecursiveItemCount:      len(g.Movies),
+		PrimaryImageAspectRatio: 2.0 / 3,
+		PlayAccess:              "Full",
+		ImageTags: map[string]string{
+			"Primary": jfImageTag(id, "primary"),
+		},
+		BackdropImageTags: make([]string, 0),
+		SortName: strings.ToLower(
+			g.Name,
+		),
+		ParentID:    jfBoxSetsViewID,
+		ProviderIDs: map[string]string{"Tmdb": strconv.Itoa(g.ID)},
 	}
 
 	if len(g.Movies) > 0 {
@@ -489,9 +582,20 @@ func jfBoxSetItem(g *jfBoxSetGroup) jfItem {
 
 func jfBoxSetsView(lang string) jfItem {
 	return jfItem{
-		Name: trText(lang, t("Collections")), ServerID: jfServerID(), ID: jfBoxSetsViewID, Type: "CollectionFolder", IsFolder: true,
-		CollectionType: "boxsets", LocationType: "FileSystem", ImageTags: map[string]string{}, BackdropImageTags: []string{},
-		PlayAccess: "Full", SortName: "￾",
+		Name: trText(
+			lang,
+			t("Collections"),
+		),
+		ServerID:          jfServerID(),
+		ID:                jfBoxSetsViewID,
+		Type:              "CollectionFolder",
+		IsFolder:          true,
+		CollectionType:    "boxsets",
+		LocationType:      "FileSystem",
+		ImageTags:         make(map[string]string),
+		BackdropImageTags: make([]string, 0),
+		PlayAccess:        "Full",
+		SortName:          "￾",
 	}
 }
 
@@ -506,6 +610,7 @@ func jfBoxSetList(c *gin.Context, groups []libGroup) {
 
 	start, limit := jfInt(c, "startIndex"), jfInt(c, "limit")
 	total := len(items)
+
 	items = items[min(max(start, 0), total):]
 
 	if limit > 0 && len(items) > limit {
@@ -518,12 +623,14 @@ func jfBoxSetList(c *gin.Context, groups []libGroup) {
 // jfBoxSetMovies answers the account's movies of a collection.
 func jfBoxSetMovies(c *gin.Context, coll int) {
 	for _, g := range jfBoxSetsOf(jfMovieGroups(jfGroups(c))) {
-		if g.ID == coll {
-			items := jfBuild(c, jfKinds[jfMovie], g.Movies)
-			jfResult(c, items, len(items), 0)
-
-			return
+		if g.ID != coll {
+			continue
 		}
+
+		items := jfBuild(c, jfKinds[jfMovie], g.Movies)
+		jfResult(c, items, len(items), 0)
+
+		return
 	}
 
 	jfResult(c, nil, 0, 0)
@@ -532,7 +639,11 @@ func jfBoxSetMovies(c *gin.Context, coll int) {
 // jfBoxSetFirstMovie is the dbmovies row of a collection's first movie
 // (for its images).
 func jfBoxSetFirstMovie(coll int) uint64 {
-	return database.Getdatarow[uint64](false, "SELECT id FROM dbmovies WHERE collection_id = ? ORDER BY year LIMIT 1", coll)
+	return database.Getdatarow[uint64](
+		false,
+		"SELECT id FROM dbmovies WHERE collection_id = ? ORDER BY year LIMIT 1",
+		coll,
+	)
 }
 
 // jfNoWebClient answers the web client's address while the web client
@@ -543,12 +654,16 @@ func jfNoWebClient(c *gin.Context, _ map[string]string) {
 	esc := func(s string) string { return xmlEscape(trText(lang, s)) }
 
 	c.Header("Cache-Control", "no-store")
-	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(`<!doctype html><html><head><meta charset="utf-8">`+
-		`<meta name="viewport" content="width=device-width, initial-scale=1"><title>`+xmlEscape(serverName())+`</title>`+
-		`<style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#212529;background:#fff}`+
-		`@media (prefers-color-scheme:dark){body{color:#e9ecef;background:#19222c}a{color:#6ea8fe}}</style></head><body>`+
-		`<h1>`+xmlEscape(serverName())+`</h1><p>`+esc(t("This address is for Jellyfin apps that bring their own player: Swiftfin, Infuse, Findroid and the Jellyfin apps for TVs. The Jellyfin web client and the official Jellyfin app for iPhone and iPad, which shows it, are not included."))+
-		`</p><p><a href="/api/">`+esc(t("Open the web interface"))+`</a></p></body></html>`))
+	c.Data(
+		http.StatusOK,
+		"text/html; charset=utf-8",
+		[]byte(`<!doctype html><html><head><meta charset="utf-8">`+
+			`<meta name="viewport" content="width=device-width, initial-scale=1"><title>`+xmlEscape(serverName())+`</title>`+
+			`<style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#212529;background:#fff}`+
+			`@media (prefers-color-scheme:dark){body{color:#e9ecef;background:#19222c}a{color:#6ea8fe}}</style></head><body>`+
+			`<h1>`+xmlEscape(serverName())+`</h1><p>`+esc(t("This address is for Jellyfin apps that bring their own player: Swiftfin, Infuse, Findroid and the Jellyfin apps for TVs. The Jellyfin web client and the official Jellyfin app for iPhone and iPad, which shows it, are not included."))+
+			`</p><p><a href="/api/">`+esc(t("Open the web interface"))+`</a></p></body></html>`),
+	)
 }
 
 func init() {

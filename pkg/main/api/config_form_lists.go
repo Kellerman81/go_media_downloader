@@ -107,9 +107,13 @@ func renderListsConfigSections(
 					}),
 				},
 				{
-					Name:  "",
-					Type:  "custom",
-					Value: renderConnectionTestControl(csrfToken, "/api/admin/lists/test", listsTestFields),
+					Name: "",
+					Type: "custom",
+					Value: renderConnectionTestControl(
+						csrfToken,
+						"/api/admin/lists/test",
+						listsTestFields,
+					),
 				},
 				{Name: "Enabled", Type: "checkbox", Value: configv.Enabled, Options: nil},
 			}, group, comments, displayNames, accordionId),
@@ -127,10 +131,12 @@ func renderListsConfigSections(
 				{Name: "URL", Type: "text", Value: configv.URL, Options: nil},
 				{Name: "IMDBCSVFile", Type: "text", Value: configv.IMDBCSVFile, Options: nil},
 				{
-					Name:    "ManualConfigFile",
-					Type:    "text",
-					Value:   configv.ManualConfigFile,
-					Options: convertMapToSelectOptions(map[string][]string{"options": manualConfigFileSuggestions()}),
+					Name:  "ManualConfigFile",
+					Type:  "text",
+					Value: configv.ManualConfigFile,
+					Options: convertMapToSelectOptions(
+						map[string][]string{"options": manualConfigFileSuggestions()},
+					),
 				},
 				{
 					Name:    "SkipEmptySize",
@@ -231,7 +237,12 @@ func renderListsConfigSections(
 					Value:   configv.JellyfinServerURL,
 					Options: nil,
 				},
-				{Name: "JellyfinToken", Type: "password", Value: configv.JellyfinToken, Options: nil},
+				{
+					Name:    "JellyfinToken",
+					Type:    "password",
+					Value:   configv.JellyfinToken,
+					Options: nil,
+				},
 				{
 					Name:    "JellyfinUsername",
 					Type:    "text",

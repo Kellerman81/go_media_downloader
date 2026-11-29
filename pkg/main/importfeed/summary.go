@@ -44,12 +44,14 @@ func recordImportResult(ctx context.Context, err error, ignoredErrs ...error) {
 
 	if err == nil {
 		s.Imported.Add(1)
+
 		return
 	}
 
 	for i := range ignoredErrs {
 		if errors.Is(err, ignoredErrs[i]) {
 			s.Ignored.Add(1)
+
 			return
 		}
 	}

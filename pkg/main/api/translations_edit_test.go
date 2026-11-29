@@ -38,24 +38,53 @@ func TestTranslationsEditor(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 	apiAdminTableDataEditForm(c)
 
-	if out := w.Body.String(); !strings.Contains(out, `id="gmdTranslations"`) || !strings.Contains(out, "Film 01") {
+	if out := w.Body.String(); !strings.Contains(out, `id="gmdTranslations"`) ||
+		!strings.Contains(out, "Film 01") {
 		t.Errorf("edit form without translations:\n%.800s", out)
 	}
 
-	if code, out := post(url.Values{"type": {"dbmovie"}, "id": {"1"}, "lang": {"German"}, "field": {"overview"}, "text": {"Handlung"}}); code != http.StatusOK ||
+	if code, out := post(
+		url.Values{
+			"type":  {"dbmovie"},
+			"id":    {"1"},
+			"lang":  {"German"},
+			"field": {"overview"},
+			"text":  {"Handlung"},
+		},
+	); code != http.StatusOK ||
 		!strings.Contains(out, "Handlung") {
 		t.Fatalf("save: %d %.500s", code, out)
 	}
 
-	if tr := database.GetTranslations("dbmovie", 1); len(tr) != 2 || tr[0].Language != "de" || tr[0].Field != "overview" || !tr[0].Manual {
+	if tr := database.GetTranslations(
+		"dbmovie",
+		1,
+	); len(tr) != 2 || tr[0].Language != "de" || tr[0].Field != "overview" ||
+		!tr[0].Manual {
 		t.Errorf("translations %+v", tr)
 	}
 
-	if code, _ := post(url.Values{"type": {"dbmovie"}, "id": {"1"}, "lang": {"de"}, "field": {"bio"}, "text": {"x"}}); code != http.StatusBadRequest {
+	if code, _ := post(
+		url.Values{
+			"type":  {"dbmovie"},
+			"id":    {"1"},
+			"lang":  {"de"},
+			"field": {"bio"},
+			"text":  {"x"},
+		},
+	); code != http.StatusBadRequest {
 		t.Errorf("unknown field: %d", code)
 	}
 
-	if code, _ := post(url.Values{"type": {"dbmovie"}, "id": {"1"}, "lang": {"de"}, "field": {"title"}, "text": {""}}); code != http.StatusOK {
+	if code, _ := post(
+		url.Values{
+			"type":  {"dbmovie"},
+			"id":    {"1"},
+			"lang":  {"de"},
+			"field": {"title"},
+			"text":  {""},
+		},
+	); code != http.StatusOK {
 		t.Errorf("remove: %d", code)
 	}
 

@@ -94,6 +94,7 @@ func renderQualityIndexerForm(
 			Options: nil,
 		},
 		{Name: "CategoriesIndexer", Type: "text", Value: configv.CategoriesIndexer, Options: nil},
+		{Name: "", Type: "custom", Value: renderCategoryPickerControl()},
 	}
 
 	return renderArrayItemFormWithNameAndIndex(
@@ -116,12 +117,8 @@ func renderQualityForm(idx int, configv *config.QualityConfig, csrfToken string)
 
 	return html.Div(
 		html.Class(ClassArrayItem),
-		html.Style("margin: 10px;"),
 		html.Button(
-			html.Class("card-header accordion-button w-100 border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); padding: 0.75rem 1rem; font-weight: 600; text-align: left; cursor: pointer;",
-			),
+			html.Class("card-header accordion-button w-100 border-0 px-3 py-3 fw-semibold"),
 			html.Type("button"),
 			gomponents.Attr("data-bs-toggle", "collapse"),
 			gomponents.Attr("data-bs-target", "#"+collapseId),
@@ -206,6 +203,12 @@ func renderQualityConfigSections(
 					Type:    "arrayselectarray",
 					Value:   configv.WantedQuality,
 					Options: convertMapToSelectOptions(database.GetSettingTemplatesFor("quality")),
+				},
+				{
+					Name:    "WantedSystem",
+					Type:    "arrayselectarray",
+					Value:   configv.WantedSystem,
+					Options: gameSystemOptions(),
 				},
 				{
 					Name:    "WantedAudio",
@@ -416,10 +419,25 @@ func renderQualityConfigSections(
 
 		// Reorder Rules, with the priority editor that writes them.
 		html.Div(html.Class("d-flex justify-content-end mb-1"),
-			html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-primary"),
-				html.Title("Drag resolutions, sources, codecs and audio into the wanted order; the editor writes the reorder rules"),
-				gomponents.Attr("onclick", "openPriorityEditor("+jsString(configv.Name)+", function () { refreshReorderRules("+jsString(configv.Name)+"); })"),
-				html.I(html.Class("fa-solid fa-arrow-down-wide-short me-1")), gomponents.Text("Priority editor"))),
+			html.Button(
+				html.Type("button"),
+				html.Class("btn btn-sm btn-outline-primary"),
+				html.Title(
+					"Drag resolutions, sources, codecs and audio into the wanted order; the editor writes the reorder rules",
+				),
+				gomponents.Attr(
+					"onclick",
+					"openPriorityEditor("+jsString(
+						configv.Name,
+					)+", function () { refreshReorderRules("+jsString(
+						configv.Name,
+					)+"); })",
+				),
+				html.I(
+					html.Class("fa-solid fa-arrow-down-wide-short me-1"),
+				),
+				gomponents.Text("Priority editor"),
+			)),
 		renderMediaArraySection(
 			"Reorder Rules",
 			"reorder-quality-"+configv.Name,

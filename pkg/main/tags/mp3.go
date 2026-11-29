@@ -167,7 +167,8 @@ func (*MP3Handler) extractTags(tag *id3v2.Tag) (*AudioTags, error) {
 	// (id3v2 parses UFID into UFIDFrame.)
 	for _, frame := range tag.GetFrames("UFID") {
 		ufid, ok := frame.(id3v2.UFIDFrame)
-		if !ok || tags.MBRecordingID != "" || !strings.Contains(ufid.OwnerIdentifier, "musicbrainz.org") {
+		if !ok || tags.MBRecordingID != "" ||
+			!strings.Contains(ufid.OwnerIdentifier, "musicbrainz.org") {
 			continue
 		}
 
@@ -196,17 +197,57 @@ type mp3TXXXField struct {
 }
 
 var mp3TXXXFields = []mp3TXXXField{
-	{"MusicBrainz Album Id", []string{"MUSICBRAINZ_ALBUMID"}, func(t *AudioTags) string { return t.MBReleaseID }},
-	{"MusicBrainz Artist Id", []string{"MUSICBRAINZ_ARTISTID"}, func(t *AudioTags) string { return t.MBArtistID }},
-	{"MusicBrainz Album Artist Id", []string{"MUSICBRAINZ_ALBUMARTISTID"}, func(t *AudioTags) string { return t.MBAlbumArtistID }},
-	{"MusicBrainz Recording Id", []string{"MusicBrainz Track Id", "MUSICBRAINZ_TRACKID"}, func(t *AudioTags) string { return t.MBRecordingID }},
-	{"MusicBrainz Release Group Id", []string{"MUSICBRAINZ_RELEASEGROUPID"}, func(t *AudioTags) string { return t.MBReleaseGroupID }},
+	{
+		"MusicBrainz Album Id",
+		[]string{"MUSICBRAINZ_ALBUMID"},
+		func(t *AudioTags) string { return t.MBReleaseID },
+	},
+	{
+		"MusicBrainz Artist Id",
+		[]string{"MUSICBRAINZ_ARTISTID"},
+		func(t *AudioTags) string { return t.MBArtistID },
+	},
+	{
+		"MusicBrainz Album Artist Id",
+		[]string{"MUSICBRAINZ_ALBUMARTISTID"},
+		func(t *AudioTags) string { return t.MBAlbumArtistID },
+	},
+	{
+		"MusicBrainz Recording Id",
+		[]string{"MusicBrainz Track Id", "MUSICBRAINZ_TRACKID"},
+		func(t *AudioTags) string { return t.MBRecordingID },
+	},
+	{
+		"MusicBrainz Release Group Id",
+		[]string{"MUSICBRAINZ_RELEASEGROUPID"},
+		func(t *AudioTags) string { return t.MBReleaseGroupID },
+	},
 	{"ACOUSTID_ID", []string{"ACOUSTID ID"}, func(t *AudioTags) string { return t.AcoustID }},
-	{"CATALOGNUMBER", []string{"CATALOG NUMBER"}, func(t *AudioTags) string { return t.CatalogNum }},
-	{"REPLAYGAIN_TRACK_GAIN", nil, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrack, "%.2f dB") }},
-	{"REPLAYGAIN_TRACK_PEAK", nil, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrackPeak, "%.6f") }},
-	{"REPLAYGAIN_ALBUM_GAIN", nil, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbum, "%.2f dB") }},
-	{"REPLAYGAIN_ALBUM_PEAK", nil, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbumPeak, "%.6f") }},
+	{
+		"CATALOGNUMBER",
+		[]string{"CATALOG NUMBER"},
+		func(t *AudioTags) string { return t.CatalogNum },
+	},
+	{
+		"REPLAYGAIN_TRACK_GAIN",
+		nil,
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrack, "%.2f dB") },
+	},
+	{
+		"REPLAYGAIN_TRACK_PEAK",
+		nil,
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrackPeak, "%.6f") },
+	},
+	{
+		"REPLAYGAIN_ALBUM_GAIN",
+		nil,
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbum, "%.2f dB") },
+	},
+	{
+		"REPLAYGAIN_ALBUM_PEAK",
+		nil,
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbumPeak, "%.6f") },
+	},
 }
 
 // mp3MusicBrainzUFIDOwner is the UFID owner Picard uses for the recording ID.

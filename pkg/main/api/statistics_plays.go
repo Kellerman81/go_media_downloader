@@ -18,13 +18,24 @@ import (
 
 const playStatDays = 30
 
-var playKindLabels = map[string]string{"movie": "Movies", "episode": "Episodes", "track": "Music", "audiobook": "Audiobooks", "book": "Books"}
+var playKindLabels = map[string]string{
+	"movie":     "Movies",
+	"episode":   "Episodes",
+	"track":     "Music",
+	"audiobook": "Audiobooks",
+	"book":      "Books",
+	"game":      "Games",
+}
 
 func webStatisticsPlays(ctx *gin.Context) {
 	renderStatHTML(ctx, html.Div(
-		renderPlayStats(database.PlayStatsBy("username", playStatDays), database.PlayStatsBy("kind", playStatDays),
-			database.RecentPlays("", 50)),
-		renderViewStats(computeViewStats(database.PlaySessionsSince(playStatDays)))))
+		renderPlayStats(
+			database.PlayStatsBy("username", playStatDays),
+			database.PlayStatsBy("kind", playStatDays),
+			database.RecentPlays("", 50),
+		),
+		renderViewStats(computeViewStats(database.PlaySessionsSince(playStatDays))),
+	))
 }
 
 // viewStats are the viewing statistics of the play sessions.
@@ -44,8 +55,8 @@ type titleStat struct {
 }
 
 func computeViewStats(sessions []database.PlaySession) viewStats {
-	v := viewStats{Modes: map[string]int{}, Sessions: len(sessions)}
-	byTitle := map[string]*titleStat{}
+	v := viewStats{Modes: make(map[string]int), Sessions: len(sessions)}
+	byTitle := make(map[string]*titleStat)
 
 	type edge struct {
 		at    time.Time
@@ -82,7 +93,10 @@ func computeViewStats(sessions []database.PlaySession) viewStats {
 	}
 
 	// Ends before starts at the same moment: back-to-back plays don't overlap.
-	slices.SortFunc(edges, func(a, b edge) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(a.delta, b.delta)) })
+	slices.SortFunc(
+		edges,
+		func(a, b edge) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(a.delta, b.delta)) },
+	)
 
 	cur := 0
 	for _, e := range edges {
@@ -96,14 +110,22 @@ func computeViewStats(sessions []database.PlaySession) viewStats {
 		v.Top = append(v.Top, *t)
 	}
 
-	slices.SortFunc(v.Top, func(a, b titleStat) int { return cmp.Or(cmp.Compare(b.Plays, a.Plays), cmp.Compare(b.Hours, a.Hours)) })
+	slices.SortFunc(
+		v.Top,
+		func(a, b titleStat) int { return cmp.Or(cmp.Compare(b.Plays, a.Plays), cmp.Compare(b.Hours, a.Hours)) },
+	)
+
 	v.Top = v.Top[:min(len(v.Top), 15)]
 
 	return v
 }
 
 var playModeLabels = map[string]string{
-	"direct": "Direct play", "remux": "Repackaged (remux)", "transcode": "Converted", "hls": "Converted (HLS)", "unknown": "Unknown",
+	"direct":    "Direct play",
+	"remux":     "Repackaged (remux)",
+	"transcode": "Converted",
+	"hls":       "Converted (HLS)",
+	"unknown":   "Unknown",
 }
 
 func renderViewStats(v viewStats) gomponents.Node {
@@ -129,16 +151,36 @@ func renderViewStats(v viewStats) gomponents.Node {
 
 	return statSection("bg-info text-white", "fa-solid fa-chart-column", "Viewing",
 		html.Div(html.Class("row"),
-			html.Div(html.Class("col-lg-6"),
-				html.H6(html.Class("text-muted"), gomponents.Text("Most played, last "+strconv.Itoa(playStatDays)+" days")),
-				statTable([]gomponents.Node{html.Th(gomponents.Text("Title")), html.Th(html.Class("text-end"), gomponents.Text("Plays")),
-					html.Th(html.Class("text-end"), gomponents.Text("Played"))}, topRows)),
-			html.Div(html.Class("col-lg-6"),
+			html.Div(
+				html.Class("col-lg-6"),
+				html.H6(
+					html.Class("text-muted"),
+					gomponents.Text("Most played, last "+strconv.Itoa(playStatDays)+" days"),
+				),
+				statTable([]gomponents.Node{
+					html.Th(
+						gomponents.Text("Title"),
+					),
+					html.Th(html.Class("text-end"), gomponents.Text("Plays")),
+					html.Th(html.Class("text-end"), gomponents.Text("Played")),
+				}, topRows),
+			),
+			html.Div(
+				html.Class("col-lg-6"),
 				html.H6(html.Class("text-muted"), gomponents.Text("How it played")),
-				statTable([]gomponents.Node{html.Th(gomponents.Text("Mode")), html.Th(html.Class("text-end"), gomponents.Text("Plays")),
-					html.Th(gomponents.Text("Share"))}, modeRows),
-				html.P(html.Class("small text-muted mt-3"), gomponents.Textf("Most streams at the same time: %d", v.Peak),
-					gomponents.If(v.PeakAt != "", gomponents.Text(" ("+v.PeakAt+")"))))),
+				statTable([]gomponents.Node{
+					html.Th(
+						gomponents.Text("Mode"),
+					),
+					html.Th(html.Class("text-end"), gomponents.Text("Plays")),
+					html.Th(gomponents.Text("Share")),
+				}, modeRows),
+				html.P(
+					html.Class("small text-muted mt-3"),
+					gomponents.Textf("Most streams at the same time: %d", v.Peak),
+					gomponents.If(v.PeakAt != "", gomponents.Text(" ("+v.PeakAt+")")),
+				),
+			)),
 		html.H6(html.Class("text-muted mt-4"), gomponents.Text("When (plays by weekday and hour)")),
 		renderPlayHeatmap(&v.Heat))
 }
@@ -152,36 +194,67 @@ func renderPlayHeatmap(heat *[7][24]int) gomponents.Node {
 		}
 	}
 
-	head := []gomponents.Node{html.Th()}
+	head := make([]gomponents.Node, 0, 25)
+
+	head = append(head, html.Th())
+
 	for h := range 24 {
-		head = append(head, html.Th(html.Class("text-center small fw-normal text-muted p-0"), gomponents.Text(strconv.Itoa(h))))
+		head = append(
+			head,
+			html.Th(
+				html.Class("text-center small fw-normal text-muted p-0"),
+				gomponents.Text(strconv.Itoa(h)),
+			),
+		)
 	}
 
 	rows := make([]gomponents.Node, 0, 7)
 
 	// Monday first.
 	for _, d := range []time.Weekday{1, 2, 3, 4, 5, 6, 0} {
-		cells := []gomponents.Node{html.Th(html.Class("small fw-normal text-muted pe-2"), gomponents.Text(d.String()[:3]))}
+		cells := make([]gomponents.Node, 0, 25)
+
+		cells = append(cells,
+			html.Th(html.Class("small fw-normal text-muted pe-2"), gomponents.Text(d.String()[:3])),
+		)
+
 		for h := range 24 {
 			n := heat[d][h]
 			alpha := 0.06 + 0.94*float64(n)/float64(most)
+
 			if n == 0 {
 				alpha = 0.03
 			}
 
-			cells = append(cells, html.Td(html.Style(fmt.Sprintf("background:rgba(13,110,253,%.2f);height:1.4rem;min-width:1.2rem", alpha)),
-				html.Title(fmt.Sprintf("%s %02d:00 - %d plays", d, h, n))))
+			cells = append(
+				cells,
+				html.Td(
+					html.Style(
+						fmt.Sprintf(
+							"background:rgba(13,110,253,%.2f);height:1.4rem;min-width:1.2rem",
+							alpha,
+						),
+					),
+					html.Title(fmt.Sprintf("%s %02d:00 - %d plays", d, h, n)),
+				),
+			)
 		}
 
 		rows = append(rows, html.Tr(cells...))
 	}
 
-	return html.Div(html.Class("table-responsive"), html.Table(html.Class("table table-sm table-borderless mb-0"),
-		html.Style("border-collapse:separate;border-spacing:2px"),
-		html.THead(html.Tr(head...)), html.TBody(rows...)))
+	return html.Div(
+		html.Class("table-responsive"),
+		html.Table(html.Class("table table-sm table-borderless mb-0"),
+			html.Style("border-collapse:separate;border-spacing:2px"),
+			html.THead(html.Tr(head...)), html.TBody(rows...)),
+	)
 }
 
-func renderPlayStats(byUser, byKind []database.PlayStat, recent []database.PlayHistory) gomponents.Node {
+func renderPlayStats(
+	byUser, byKind []database.PlayStat,
+	recent []database.PlayHistory,
+) gomponents.Node {
 	sumRows := func(stats []database.PlayStat, label func(string) string) []gomponents.Node {
 		rows := make([]gomponents.Node, 0, len(stats))
 		for _, s := range stats {
@@ -199,13 +272,19 @@ func renderPlayStats(byUser, byKind []database.PlayStat, recent []database.PlayH
 	}
 
 	head := func(first string) []gomponents.Node {
-		return []gomponents.Node{html.Th(gomponents.Text(first)), html.Th(html.Class("text-end"), gomponents.Text("Plays")),
-			html.Th(html.Class("text-end"), gomponents.Text("Played"))}
+		return []gomponents.Node{
+			html.Th(
+				gomponents.Text(first),
+			),
+			html.Th(html.Class("text-end"), gomponents.Text("Plays")),
+			html.Th(html.Class("text-end"), gomponents.Text("Played")),
+		}
 	}
 
 	recentRows := make([]gomponents.Node, 0, len(recent))
 	for i := range recent {
 		h := &recent[i]
+
 		recentRows = append(recentRows, html.Tr(
 			html.Td(html.Class("small text-nowrap"), gomponents.Text(shortTime(h.UpdatedAt))),
 			html.Td(gomponents.Text(h.Username)),
@@ -221,17 +300,38 @@ func renderPlayStats(byUser, byKind []database.PlayStat, recent []database.PlayH
 
 	return statSection("bg-success text-white", "fa-solid fa-circle-play", "Play History",
 		html.Div(html.Class("row"),
-			html.Div(html.Class("col-md-6"),
-				html.H6(html.Class("text-muted"), gomponents.Text("By account, last "+strconv.Itoa(playStatDays)+" days")),
-				statTable(head("Account"), sumRows(byUser, func(k string) string { return k }))),
-			html.Div(html.Class("col-md-6"),
-				html.H6(html.Class("text-muted"), gomponents.Text("By type, last "+strconv.Itoa(playStatDays)+" days")),
-				statTable(head("Type"), sumRows(byKind, func(k string) string { return playKindLabels[k] })))),
+			html.Div(
+				html.Class("col-md-6"),
+				html.H6(
+					html.Class("text-muted"),
+					gomponents.Text("By account, last "+strconv.Itoa(playStatDays)+" days"),
+				),
+				statTable(head("Account"), sumRows(byUser, func(k string) string { return k })),
+			),
+			html.Div(
+				html.Class("col-md-6"),
+				html.H6(
+					html.Class("text-muted"),
+					gomponents.Text("By type, last "+strconv.Itoa(playStatDays)+" days"),
+				),
+				statTable(
+					head("Type"),
+					sumRows(byKind, func(k string) string { return playKindLabels[k] }),
+				),
+			)),
 		html.H6(html.Class("text-muted mt-4"), gomponents.Text("Latest plays")),
 		html.Div(html.Style("max-height: 420px; overflow-y: auto;"),
 			statTable([]gomponents.Node{
-				html.Th(gomponents.Text("Last played")), html.Th(gomponents.Text("Account")), html.Th(gomponents.Text("Type")),
-				html.Th(gomponents.Text("Title")), html.Th(gomponents.Text("Completion")), html.Th(html.Class("text-end"), gomponents.Text("Plays")),
+				html.Th(
+					gomponents.Text("Last played"),
+				),
+				html.Th(gomponents.Text("Account")),
+				html.Th(gomponents.Text("Type")),
+				html.Th(
+					gomponents.Text("Title"),
+				),
+				html.Th(gomponents.Text("Completion")),
+				html.Th(html.Class("text-end"), gomponents.Text("Plays")),
 			}, recentRows)),
 	)
 }

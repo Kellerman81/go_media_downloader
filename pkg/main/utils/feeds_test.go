@@ -96,7 +96,11 @@ func TestGetBookBestsellersAudiobookConfig(t *testing.T) {
 		{config.MediaTypeBook, 0, 2},
 	} {
 		d := &feedResults{}
-		if err := d.getbookbestsellers(context.Background(), &config.MediaTypeConfig{IsType: tc.isType}, list); err != nil {
+		if err := d.getbookbestsellers(
+			context.Background(),
+			&config.MediaTypeConfig{IsType: tc.isType},
+			list,
+		); err != nil {
 			t.Fatalf("type %d: %v", tc.isType, err)
 		}
 
@@ -107,9 +111,19 @@ func TestGetBookBestsellersAudiobookConfig(t *testing.T) {
 
 		got := append(d.Audiobooks, d.Books...)
 		for i := range want {
-			if got[i].Name != want[i].Name || got[i].AuthorName != want[i].AuthorName || !got[i].SingleTitle {
-				t.Errorf("type %d entry %d = %+v, want %+v", tc.isType, i,
-					config.ManualConfig{Name: got[i].Name, AuthorName: got[i].AuthorName, SingleTitle: got[i].SingleTitle}, want[i])
+			if got[i].Name != want[i].Name || got[i].AuthorName != want[i].AuthorName ||
+				!got[i].SingleTitle {
+				t.Errorf(
+					"type %d entry %d = %+v, want %+v",
+					tc.isType,
+					i,
+					config.ManualConfig{
+						Name:        got[i].Name,
+						AuthorName:  got[i].AuthorName,
+						SingleTitle: got[i].SingleTitle,
+					},
+					want[i],
+				)
 			}
 		}
 	}
@@ -205,7 +219,11 @@ func TestChartPageRequest(t *testing.T) {
 	}
 
 	if req.Method != http.MethodPost || req.URL.String() != "http://chrome.example:9222/content" {
-		t.Errorf("chrome request = %s %s, want POST http://chrome.example:9222/content", req.Method, req.URL)
+		t.Errorf(
+			"chrome request = %s %s, want POST http://chrome.example:9222/content",
+			req.Method,
+			req.URL,
+		)
 	}
 
 	req, err = chartPageRequest(context.Background(), page, "")
@@ -213,7 +231,8 @@ func TestChartPageRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if req.Method != http.MethodGet || req.URL.String() != page || req.Header.Get("User-Agent") == "" {
+	if req.Method != http.MethodGet || req.URL.String() != page ||
+		req.Header.Get("User-Agent") == "" {
 		t.Errorf("direct request = %s %s UA=%q, want GET %s with a user agent",
 			req.Method, req.URL, req.Header.Get("User-Agent"), page)
 	}
@@ -221,7 +240,11 @@ func TestChartPageRequest(t *testing.T) {
 
 func TestFetchAndParseChartPageErrorBody(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "TimeoutError: Navigation timeout of 60000 ms exceeded", http.StatusBadRequest)
+		http.Error(
+			w,
+			"TimeoutError: Navigation timeout of 60000 ms exceeded",
+			http.StatusBadRequest,
+		)
 	}))
 	defer srv.Close()
 

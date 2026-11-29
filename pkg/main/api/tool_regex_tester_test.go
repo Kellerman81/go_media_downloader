@@ -24,7 +24,15 @@ func TestRtWordIndex(t *testing.T) {
 		{"x", "", -1, -1},
 	} {
 		if start, end := rtWordIndex(tc.s, tc.word); start != tc.start || end != tc.end {
-			t.Errorf("rtWordIndex(%q, %q) = %d, %d; want %d, %d", tc.s, tc.word, start, end, tc.start, tc.end)
+			t.Errorf(
+				"rtWordIndex(%q, %q) = %d, %d; want %d, %d",
+				tc.s,
+				tc.word,
+				start,
+				end,
+				tc.start,
+				tc.end,
+			)
 		}
 	}
 }
@@ -51,7 +59,11 @@ func postRegexTest(t *testing.T, form url.Values) string {
 
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
-	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/regex-tester/test", strings.NewReader(form.Encode()))
+	ctx.Request = httptest.NewRequest(
+		http.MethodPost,
+		"/api/admin/regex-tester/test",
+		strings.NewReader(form.Encode()),
+	)
 	ctx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	HandleRegexTesting(ctx)
@@ -66,11 +78,17 @@ func postRegexTest(t *testing.T, form url.Values) string {
 func TestHandleRegexTesting(t *testing.T) {
 	useTestConfig(t, config.MainConfig{
 		Regex: []config.RegexConfig{
-			{Name: "de", Required: []string{`(?i)(\b|_)ger(man)?(\b|_)`}, Rejected: []string{`(?i)(\b|_)cam(\b|_)`}},
+			{
+				Name:     "de",
+				Required: []string{`(?i)(\b|_)ger(man)?(\b|_)`},
+				Rejected: []string{`(?i)(\b|_)cam(\b|_)`},
+			},
 			{Name: "en", Rejected: []string{`(?i)(\b|_)sample(\b|_)`}},
 		},
-		Quality: []config.QualityConfig{{Name: "SD", Indexer: []config.QualityIndexerConfig{{TemplateRegex: "de"}}}},
-		Media:   config.MediaConfig{Movies: mediaGroup("EN")},
+		Quality: []config.QualityConfig{
+			{Name: "SD", Indexer: []config.QualityIndexerConfig{{TemplateRegex: "de"}}},
+		},
+		Media: config.MediaConfig{Movies: mediaGroup("EN")},
 	})
 
 	prev := database.DBConnect
@@ -121,7 +139,13 @@ func TestHandleRegexTesting(t *testing.T) {
 		t.Errorf("de only, rejected by cam:\n%s", body)
 	}
 
-	if body := postRegexTest(t, url.Values{"test_string": {" "}}); !strings.Contains(body, "Enter a release") {
+	if body := postRegexTest(
+		t,
+		url.Values{"test_string": {" "}},
+	); !strings.Contains(
+		body,
+		"Enter a release",
+	) {
 		t.Error("empty input")
 	}
 }
@@ -141,7 +165,10 @@ func TestHandleRegexPattern(t *testing.T) {
 		return w.Body.String()
 	}
 
-	out := post(`(?i)\b(?P<src>cam|ts)\b`, "Movie.2024.CAM.x264-GRP\r\nMovie.2024.1080p.WEB-GRP\n\n")
+	out := post(
+		`(?i)\b(?P<src>cam|ts)\b`,
+		"Movie.2024.CAM.x264-GRP\r\nMovie.2024.1080p.WEB-GRP\n\n",
+	)
 	for _, want := range []string{
 		"Matches 1 of 2 sample names",
 		`Movie.2024.<mark class="px-0">CAM</mark>.x264-GRP`,

@@ -3,7 +3,6 @@ package structure
 import (
 	"context"
 	"errors"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	_ "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/books"
 	_ "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/movies"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
@@ -610,7 +610,15 @@ func TestComputeRootpathAudioIsAlbumFolder(t *testing.T) {
 		for _, tt := range tests {
 			got, ok := computeRootpath(tt.path, cfgp)
 			if got != tt.want || ok != tt.wantOK {
-				t.Errorf("type %d computeRootpath(%q) = %q, %v; want %q, %v", typ, tt.path, got, ok, tt.want, tt.wantOK)
+				t.Errorf(
+					"type %d computeRootpath(%q) = %q, %v; want %q, %v",
+					typ,
+					tt.path,
+					got,
+					ok,
+					tt.want,
+					tt.wantOK,
+				)
 			}
 		}
 	}
@@ -665,7 +673,14 @@ func TestComputeRootpathBookIsBookFolder(t *testing.T) {
 	for _, tt := range tests {
 		got, ok := computeRootpath(tt.path, cfgp)
 		if got != tt.want || ok != tt.wantOK {
-			t.Errorf("computeRootpath(%q) = %q, %v; want %q, %v", tt.path, got, ok, tt.want, tt.wantOK)
+			t.Errorf(
+				"computeRootpath(%q) = %q, %v; want %q, %v",
+				tt.path,
+				got,
+				ok,
+				tt.want,
+				tt.wantOK,
+			)
 		}
 	}
 }
@@ -689,7 +704,13 @@ func TestReplacedFileTakesLanguageSubtitles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := listDir(t, filepath.Join(lib, "Heat (1995)")); !slices.Equal(got, []string{"Heat (1995) [1080p].srt"}) {
+	if got := listDir(
+		t,
+		filepath.Join(lib, "Heat (1995)"),
+	); !slices.Equal(
+		got,
+		[]string{"Heat (1995) [1080p].srt"},
+	) {
 		t.Errorf("left = %v", got)
 	}
 }
@@ -713,7 +734,10 @@ func TestOrganizeBookReplacesOldFile(t *testing.T) {
 			}
 		}
 
-		if err := database.ExecNErr("insert into book_files (location, book_id, dbbook_id) values (?, 1, 1)", oldBook); err != nil {
+		if err := database.ExecNErr(
+			"insert into book_files (location, book_id, dbbook_id) values (?, 1, 1)",
+			oldBook,
+		); err != nil {
 			t.Fatal(err)
 		}
 
@@ -734,14 +758,32 @@ func TestOrganizeBookReplacesOldFile(t *testing.T) {
 			targetpathCfg: target,
 		}
 
-		o := &Organizerdata{Folder: dl, MediaFile: newBook, Rootpath: filepath.Join(lib, "Dune"), Listid: 0}
+		o := &Organizerdata{
+			Folder:    dl,
+			MediaFile: newBook,
+			Rootpath:  filepath.Join(lib, "Dune"),
+			Listid:    0,
+		}
 		m := &database.ParseInfo{DbbookID: 1, BookID: 1}
 
-		if err := s.Organize(context.Background(), o, m, &config.QualityConfig{Name: "ebook"}, false, false); err != nil {
+		if err := s.Organize(
+			context.Background(),
+			o,
+			m,
+			&config.QualityConfig{Name: "ebook"},
+			false,
+			false,
+		); err != nil {
 			t.Fatal(err)
 		}
 
-		if got := listDir(t, filepath.Join(lib, "Dune")); !slices.Equal(got, []string{"Dune.epub"}) {
+		if got := listDir(
+			t,
+			filepath.Join(lib, "Dune"),
+		); !slices.Equal(
+			got,
+			[]string{"Dune.epub"},
+		) {
 			t.Errorf("move=%t: library = %v, want only the new book", moveReplaced, got)
 		}
 
@@ -749,7 +791,8 @@ func TestOrganizeBookReplacesOldFile(t *testing.T) {
 			t.Errorf("move=%t: replaced folder state wrong", moveReplaced)
 		}
 
-		if rows(t, "select count() from book_files") != 1 || rows(t, "select count() from book_files where location = ?", oldBook) != 0 {
+		if rows(t, "select count() from book_files") != 1 ||
+			rows(t, "select count() from book_files where location = ?", oldBook) != 0 {
 			t.Errorf("move=%t: book_files not updated", moveReplaced)
 		}
 	}
@@ -781,8 +824,11 @@ func TestBookLowerQuality(t *testing.T) {
 		}
 
 		if tc.oldExt != "" {
-			if err := database.ExecNErr("insert into book_files (location, extension, book_id, dbbook_id) values ('/lib/Dune/Dune'||?, ?, 1, 1)",
-				tc.oldExt, tc.oldExt); err != nil {
+			if err := database.ExecNErr(
+				"insert into book_files (location, extension, book_id, dbbook_id) values ('/lib/Dune/Dune'||?, ?, 1, 1)",
+				tc.oldExt,
+				tc.oldExt,
+			); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -812,7 +858,10 @@ func TestOrganizeBookKeepsLowerQualityFile(t *testing.T) {
 		}
 	}
 
-	if err := database.ExecNErr("insert into book_files (location, extension, book_id, dbbook_id) values (?, '.epub', 1, 1)", oldBook); err != nil {
+	if err := database.ExecNErr(
+		"insert into book_files (location, extension, book_id, dbbook_id) values (?, '.epub', 1, 1)",
+		oldBook,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -830,10 +879,22 @@ func TestOrganizeBookKeepsLowerQualityFile(t *testing.T) {
 		targetpathCfg: target,
 	}
 
-	o := &Organizerdata{Folder: dl, MediaFile: newBook, Rootpath: filepath.Join(lib, "Dune"), Listid: 0}
+	o := &Organizerdata{
+		Folder:    dl,
+		MediaFile: newBook,
+		Rootpath:  filepath.Join(lib, "Dune"),
+		Listid:    0,
+	}
 	m := &database.ParseInfo{DbbookID: 1, BookID: 1, Quality: "pdf"}
 
-	err := s.Organize(context.Background(), o, m, &config.QualityConfig{Name: "ebook"}, false, false)
+	err := s.Organize(
+		context.Background(),
+		o,
+		m,
+		&config.QualityConfig{Name: "ebook"},
+		false,
+		false,
+	)
 	if !errors.Is(err, errLowerQuality) {
 		t.Fatalf("organize error %v, want lower quality", err)
 	}
@@ -866,7 +927,14 @@ func TestComputeRootpathBoundaryAndLongestPath(t *testing.T) {
 		for _, tt := range tests {
 			got, ok := computeRootpath(tt.file, cfgp)
 			if got != filepath.FromSlash(tt.want) || ok != tt.wantOK {
-				t.Fatalf("computeRootpath(%q) = %q, %v; want %q, %v", tt.file, got, ok, tt.want, tt.wantOK)
+				t.Fatalf(
+					"computeRootpath(%q) = %q, %v; want %q, %v",
+					tt.file,
+					got,
+					ok,
+					tt.want,
+					tt.wantOK,
+				)
 			}
 		}
 	}
@@ -897,7 +965,11 @@ func TestRemoveOtherFilesOnlySwapsExtension(t *testing.T) {
 
 func TestCleanUpFolderKeepsFolderAtThreshold(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "f.bin"), make([]byte, 1024*1024), 0o644); err != nil {
+	if err := os.WriteFile(
+		filepath.Join(dir, "f.bin"),
+		make([]byte, 1024*1024),
+		0o644,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -977,10 +1049,28 @@ func TestPresortTargetPath(t *testing.T) {
 		want     string
 	}{
 		{"movie presort", config.MediaTypeMovie, "", true, filepath.Join(presort, "Movie (2020)")},
-		{"series presort", config.MediaTypeSeries, "", true, filepath.Join(presort, "Movie (2020)")},
+		{
+			"series presort",
+			config.MediaTypeSeries,
+			"",
+			true,
+			filepath.Join(presort, "Movie (2020)"),
+		},
 		{"music presort", config.MediaTypeMusic, "", true, filepath.Join(presort, "Movie (2020)")},
-		{"movie no presort", config.MediaTypeMovie, "", false, filepath.Join("/lib", "Movie (2020)")},
-		{"movie rootpath", config.MediaTypeMovie, "/lib/Other", false, filepath.Join("/lib/Other", "Movie (2020)")},
+		{
+			"movie no presort",
+			config.MediaTypeMovie,
+			"",
+			false,
+			filepath.Join("/lib", "Movie (2020)"),
+		},
+		{
+			"movie rootpath",
+			config.MediaTypeMovie,
+			"/lib/Other",
+			false,
+			filepath.Join("/lib/Other", "Movie (2020)"),
+		},
 		{"music rootpath", config.MediaTypeMusic, "/lib/Artist/Album", false, "/lib/Artist/Album"},
 	}
 
@@ -1042,9 +1132,16 @@ func rows(t *testing.T, query string, args ...any) int {
 
 func movieOrganizer(lib string) *Organizer {
 	return &Organizer{
-		Cfgp:          &config.MediaTypeConfig{IsType: config.MediaTypeMovie},
-		sourcepathCfg: &config.PathsConfig{Name: "dl", AllowedOtherExtensions: []string{".srt", ".nfo"}},
-		targetpathCfg: &config.PathsConfig{Name: "lib", Path: lib, MoveReplacedTargetPath: filepath.Join(lib, "_replaced")},
+		Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeMovie},
+		sourcepathCfg: &config.PathsConfig{
+			Name:                   "dl",
+			AllowedOtherExtensions: []string{".srt", ".nfo"},
+		},
+		targetpathCfg: &config.PathsConfig{
+			Name:                   "lib",
+			Path:                   lib,
+			MoveReplacedTargetPath: filepath.Join(lib, "_replaced"),
+		},
 	}
 }
 
@@ -1058,7 +1155,10 @@ func TestMoveRemoveOldMediaFileDeletes(t *testing.T) {
 	nfo := filepath.Join(lib, "Heat.mkv", "Heat.720p.nfo")
 	writeFiles(t, old, sub, nfo)
 
-	if err := database.ExecNErr("insert into movie_files (location, movie_id) values (?, 1), ('/other.mkv', 1)", old); err != nil {
+	if err := database.ExecNErr(
+		"insert into movie_files (location, movie_id) values (?, 1), ('/other.mkv', 1)",
+		old,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1094,7 +1194,8 @@ func TestMoveRemoveOldMediaFileMovesToReplaced(t *testing.T) {
 	}
 
 	replaced := filepath.Join(lib, "_replaced", "Heat (1995)")
-	if exists(old) || !exists(filepath.Join(replaced, "Heat.720p.mkv")) || !exists(filepath.Join(replaced, "Heat.720p.srt")) {
+	if exists(old) || !exists(filepath.Join(replaced, "Heat.720p.mkv")) ||
+		!exists(filepath.Join(replaced, "Heat.720p.srt")) {
 		t.Error("old file and companion not moved into the replaced folder")
 	}
 }
@@ -1103,7 +1204,10 @@ func TestMoveRemoveOldMediaFileMissingDropsRow(t *testing.T) {
 	useTestDB(t)
 
 	gone := filepath.Join(t.TempDir(), "gone.mkv")
-	if err := database.ExecNErr("insert into movie_files (location, movie_id) values (?, 1)", gone); err != nil {
+	if err := database.ExecNErr(
+		"insert into movie_files (location, movie_id) values (?, 1)",
+		gone,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1137,12 +1241,22 @@ func TestMoveremoveoldfilesSkipsNewFile(t *testing.T) {
 	id := uint(1)
 
 	// A failing entry (a directory) must not stop the batch.
-	if err := s.moveremoveoldfiles(o, true, &id, false, []string{newFile, lib, oldFile}); err != nil {
+	if err := s.moveremoveoldfiles(
+		o,
+		true,
+		&id,
+		false,
+		[]string{newFile, lib, oldFile},
+	); err != nil {
 		t.Fatal(err)
 	}
 
 	if !exists(newFile) || exists(oldFile) {
-		t.Errorf("new kept %t (want true), old kept %t (want false)", exists(newFile), exists(oldFile))
+		t.Errorf(
+			"new kept %t (want true), old kept %t (want false)",
+			exists(newFile),
+			exists(oldFile),
+		)
 	}
 }
 
@@ -1158,7 +1272,8 @@ func TestStashAndRestoreReplacedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if exists(old) || !exists(stashed) || filepath.Dir(stashed) != filepath.Join(lib, "_replaced", "Heat (1995)") {
+	if exists(old) || !exists(stashed) ||
+		filepath.Dir(stashed) != filepath.Join(lib, "_replaced", "Heat (1995)") {
 		t.Fatalf("stash: old %t, stashed %q", exists(old), stashed)
 	}
 
@@ -1208,7 +1323,12 @@ func TestFileCleanupRemovesDownloadFolder(t *testing.T) {
 
 func TestWalkcleanupRemovesOtherFiles(t *testing.T) {
 	dl := t.TempDir()
-	writeFiles(t, filepath.Join(dl, "heat.srt"), filepath.Join(dl, "sample.mkv"), filepath.Join(dl, "blocked", "x.srt"))
+	writeFiles(
+		t,
+		filepath.Join(dl, "heat.srt"),
+		filepath.Join(dl, "sample.mkv"),
+		filepath.Join(dl, "blocked", "x.srt"),
+	)
 
 	s := movieOrganizer(t.TempDir())
 	s.sourcepathCfg.AllowedOtherExtensions = []string{".srt"}
@@ -1220,7 +1340,8 @@ func TestWalkcleanupRemovesOtherFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if exists(filepath.Join(dl, "heat.srt")) || !exists(filepath.Join(dl, "sample.mkv")) || !exists(filepath.Join(dl, "blocked", "x.srt")) {
+	if exists(filepath.Join(dl, "heat.srt")) || !exists(filepath.Join(dl, "sample.mkv")) ||
+		!exists(filepath.Join(dl, "blocked", "x.srt")) {
 		t.Error("walkcleanup removed the wrong files")
 	}
 }
@@ -1283,7 +1404,14 @@ func TestOrganizeBookEndToEnd(t *testing.T) {
 	o := &Organizerdata{Folder: dl, MediaFile: newBook, Listid: 0}
 	m := &database.ParseInfo{DbbookID: 1, BookID: 1}
 
-	if err := s.Organize(context.Background(), o, m, &config.QualityConfig{Name: "ebook"}, false, false); err != nil {
+	if err := s.Organize(
+		context.Background(),
+		o,
+		m,
+		&config.QualityConfig{Name: "ebook"},
+		false,
+		false,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1301,15 +1429,33 @@ func TestOrganizeBookEndToEnd(t *testing.T) {
 		t.Error("new file not recorded or book still missing")
 	}
 
-	if rows(t, "select count() from books where id = 1 and rootpath = ?", filepath.Join(lib, "Dune")) != 1 {
-		t.Errorf("rootpath not set: %q", database.Getdatarow[string](false, "select rootpath from books where id = 1"))
+	if rows(
+		t,
+		"select count() from books where id = 1 and rootpath = ?",
+		filepath.Join(lib, "Dune"),
+	) != 1 {
+		t.Errorf(
+			"rootpath not set: %q",
+			database.Getdatarow[string](false, "select rootpath from books where id = 1"),
+		)
 	}
 }
 
 func TestOrganizeRejectsMissingIDs(t *testing.T) {
 	for _, mt := range []uint{config.MediaTypeMovie, config.MediaTypeSeries, config.MediaTypeBook, config.MediaTypeAudiobook, config.MediaTypeMusic} {
-		s := &Organizer{Cfgp: &config.MediaTypeConfig{IsType: mt}, targetpathCfg: &config.PathsConfig{}, sourcepathCfg: &config.PathsConfig{}}
-		if err := s.Organize(context.Background(), &Organizerdata{}, &database.ParseInfo{}, &config.QualityConfig{}, false, false); err == nil {
+		s := &Organizer{
+			Cfgp:          &config.MediaTypeConfig{IsType: mt},
+			targetpathCfg: &config.PathsConfig{},
+			sourcepathCfg: &config.PathsConfig{},
+		}
+		if err := s.Organize(
+			context.Background(),
+			&Organizerdata{},
+			&database.ParseInfo{},
+			&config.QualityConfig{},
+			false,
+			false,
+		); err == nil {
 			t.Errorf("type %d: organize without a database id succeeded", mt)
 		}
 	}
@@ -1320,8 +1466,19 @@ func TestOrganizeRejectsMissingIDs(t *testing.T) {
 func TestFileCleanupKeepsLibraryCompanions(t *testing.T) {
 	lib := filepath.Join(t.TempDir(), "Heat (1995)")
 	dl := filepath.Join(t.TempDir(), "Heat.1995.720p-GRP")
-	libFiles := []string{filepath.Join(lib, "Heat (1995).mkv"), filepath.Join(lib, "Heat (1995).srt"), filepath.Join(lib, "Heat (1995).nfo")}
-	writeFiles(t, append(libFiles, filepath.Join(dl, "heat.mkv"), filepath.Join(dl, "heat.srt"), filepath.Join(dl, "big.bin"))...)
+	libFiles := []string{
+		filepath.Join(lib, "Heat (1995).mkv"),
+		filepath.Join(lib, "Heat (1995).srt"),
+		filepath.Join(lib, "Heat (1995).nfo"),
+	}
+	writeFiles(
+		t,
+		append(
+			libFiles,
+			filepath.Join(dl, "heat.mkv"),
+			filepath.Join(dl, "heat.srt"),
+			filepath.Join(dl, "big.bin"),
+		)...)
 
 	if err := os.WriteFile(filepath.Join(dl, "big.bin"), make([]byte, 2<<20), 0o644); err != nil {
 		t.Fatal(err)
@@ -1355,7 +1512,12 @@ func TestRuntimeMismatch(t *testing.T) {
 
 	m := &database.ParseInfo{Runtime: 208 * 60}
 
-	if wanted, found, wrong := s.runtimeMismatch(m, 149, true); !wrong || wanted != 149 || found != 208 {
+	if wanted, found, wrong := s.runtimeMismatch(
+		m,
+		149,
+		true,
+	); !wrong || wanted != 149 ||
+		found != 208 {
 		t.Errorf("208 vs 149 min: wanted %d found %d wrong %v", wanted, found, wrong)
 	}
 
@@ -1454,7 +1616,10 @@ func TestValidateAudiobookLanguage(t *testing.T) {
 	org := func(deleteWrong bool, allowed ...string) *Organizer {
 		return &Organizer{
 			deletewronglanguage: deleteWrong,
-			targetpathCfg:       &config.PathsConfig{AllowedLanguages: allowed, AllowedLanguagesLen: len(allowed)},
+			targetpathCfg: &config.PathsConfig{
+				AllowedLanguages:    allowed,
+				AllowedLanguagesLen: len(allowed),
+			},
 		}
 	}
 
@@ -1520,8 +1685,22 @@ func TestTranslateNamingData(t *testing.T) {
 	}
 
 	database.SetTranslation("dbmovie", 1, "title", "de", "Das Boot: 1/2", "The Boat")
-	database.SetTranslation("dbserie", 1, "title", "de", "Lebensretter auf See", "Saving Lives at Sea")
-	database.SetTranslation("dbserie_episode", 1, "title", "de", "Suche nach dem Puls", "Searching for a Pulse")
+	database.SetTranslation(
+		"dbserie",
+		1,
+		"title",
+		"de",
+		"Lebensretter auf See",
+		"Saving Lives at Sea",
+	)
+	database.SetTranslation(
+		"dbserie_episode",
+		1,
+		"title",
+		"de",
+		"Suche nach dem Puls",
+		"Searching for a Pulse",
+	)
 
 	d := mediatype.NamingData{
 		Dbmovie:        database.Dbmovie{ID: 1, Title: "The Boat"},
@@ -1585,8 +1764,16 @@ func TestWrapLooseBookFiles(t *testing.T) {
 		return nil
 	})
 
-	want := []string{".hidden.epub", "30 Cupcakes", "30 Cupcakes/30 Cupcakes.epub", "30 Cupcakes/30 Cupcakes.jpg", "30 Cupcakes/30 Cupcakes.pdf",
-		"Existing - Book", "fresh.epub", "readme.nfo"}
+	want := []string{
+		".hidden.epub",
+		"30 Cupcakes",
+		"30 Cupcakes/30 Cupcakes.epub",
+		"30 Cupcakes/30 Cupcakes.jpg",
+		"30 Cupcakes/30 Cupcakes.pdf",
+		"Existing - Book",
+		"fresh.epub",
+		"readme.nfo",
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("after wrapping:\n got %q\nwant %q", got, want)
 	}
@@ -1598,7 +1785,17 @@ func TestSortBookFilesBestFirst(t *testing.T) {
 	files := []string{"/b/x.azw3", "/b/x.epub", "/b/x.fb2", "/b/x.mobi", "/b/x.pdf", "/b/x.jpg"}
 	sortBookFilesBestFirst(files)
 
-	if want := []string{"/b/x.epub", "/b/x.azw3", "/b/x.mobi", "/b/x.pdf", "/b/x.fb2", "/b/x.jpg"}; !slices.Equal(files, want) {
+	if want := []string{
+		"/b/x.epub",
+		"/b/x.azw3",
+		"/b/x.mobi",
+		"/b/x.pdf",
+		"/b/x.fb2",
+		"/b/x.jpg",
+	}; !slices.Equal(
+		files,
+		want,
+	) {
 		t.Errorf("order %q, want %q", files, want)
 	}
 }

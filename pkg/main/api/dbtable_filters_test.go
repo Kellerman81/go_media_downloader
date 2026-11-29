@@ -163,7 +163,13 @@ func TestTableDefaultQueriesCompileAgainstSchema(t *testing.T) {
 
 		conds, idArgs := genericIDFilters(table, cols, legacyHandled, ctx)
 		for i, cond := range conds {
-			explainOK(t, db, table+"/generic-id", "select "+td.DefaultColumns+" from "+td.Table+" WHERE "+cond, idArgs[i])
+			explainOK(
+				t,
+				db,
+				table+"/generic-id",
+				"select "+td.DefaultColumns+" from "+td.Table+" WHERE "+cond,
+				idArgs[i],
+			)
 		}
 
 		if td.DefaultQuery == "" {
@@ -175,6 +181,11 @@ func TestTableDefaultQueriesCompileAgainstSchema(t *testing.T) {
 			args[i] = "%x%"
 		}
 
-		explainOK(t, db, table+"/search", "select "+td.DefaultColumns+" from "+td.Table+td.DefaultQuery, args...)
+		explainOK(
+			t,
+			db,
+			table+"/search",
+			"select "+td.DefaultColumns+" from "+td.Table+td.DefaultQuery,
+			args...)
 	}
 }

@@ -208,7 +208,13 @@ func (h *handler) GetDBIDsFull(
 		// An import with add_found adds the book the file names.
 		if m.DbbookID == 0 && addFound {
 			if listid := addFoundListID(cfgp); listid != -1 {
-				m.DbbookID = importfeed.AddFoundBook(context.Background(), m.Title, m.Artist, cfgp, listid)
+				m.DbbookID = importfeed.AddFoundBook(
+					context.Background(),
+					m.Title,
+					m.Artist,
+					cfgp,
+					listid,
+				)
 			}
 		}
 	}
@@ -422,7 +428,10 @@ func (*handler) SearchConfigByName(
 }
 
 // RecordDownloadHistory records a book download in the book_histories table.
-func (*handler) RecordDownloadHistory(nzb *apiexternal_v2.Nzbwithprio, targetPath string) (uint, error) {
+func (*handler) RecordDownloadHistory(
+	nzb *apiexternal_v2.Nzbwithprio,
+	targetPath string,
+) (uint, error) {
 	var (
 		bookID, dbbookID uint
 		qualityProfile   string
@@ -449,6 +458,7 @@ func (*handler) RecordDownloadHistory(nzb *apiexternal_v2.Nzbwithprio, targetPat
 	}
 
 	var indexerName string
+
 	if nzb.NZB.Indexer != nil {
 		indexerName = nzb.NZB.Indexer.Name
 	}
@@ -621,6 +631,7 @@ func (h *handler) FillNotifyData(
 	id *uint,
 ) (title, year, externalID, series, season, episode, identifier string, ok bool) {
 	var dbbook database.Dbbook
+
 	if dbbook.GetDbbookByIDP(id) != nil {
 		return "", "", "", "", "", "", "", false
 	}
@@ -677,6 +688,7 @@ func (*handler) FillNamingData(
 
 	if authorID > 0 {
 		var author database.Dbauthor
+
 		if author.GetDbauthorByIDP(&authorID) == nil {
 			data.Author = author
 		}

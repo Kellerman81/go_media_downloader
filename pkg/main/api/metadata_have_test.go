@@ -63,8 +63,11 @@ func TestHaveAlready(t *testing.T) {
 		}
 	}
 
-	card := renderComponentToString(createMovieResultCard(apiexternal_v2.MovieSearchResult{ID: 200, Title: "Deutsch"}, true))
-	if !strings.Contains(card, "Have already") || !strings.Contains(card, "disabled") || strings.Contains(card, "add-movie-btn") {
+	card := renderComponentToString(
+		createMovieResultCard(apiexternal_v2.MovieSearchResult{ID: 200, Title: "Deutsch"}, true),
+	)
+	if !strings.Contains(card, "Have already") || !strings.Contains(card, "disabled") ||
+		strings.Contains(card, "add-movie-btn") {
 		t.Errorf("had card: %s", card)
 	}
 }

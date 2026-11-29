@@ -322,6 +322,7 @@ func (s *Scraper) buildFacetFilter() string {
 	if s.config.NetworkSiteFilterName != "" {
 		// Cut on the first comma only, so a site name containing a comma survives.
 		network, site, ok := strings.Cut(s.config.NetworkSiteFilterName, ",")
+
 		network = strings.TrimSpace(network)
 		site = strings.TrimSpace(site)
 
@@ -423,6 +424,7 @@ func (s *Scraper) query(ctx context.Context, requestBody string) ([]AlgoliaHit, 
 	}
 
 	var apiResp AlgoliaResponse
+
 	if err := json.Unmarshal(data, &apiResp); err != nil {
 		return nil, 0, fmt.Errorf("failed to decode response: %w", err)
 	}
@@ -516,7 +518,15 @@ func (s *Scraper) createEpisode(_ context.Context, hit *AlgoliaHit) error {
 	// Scraper provenance for later re-scraping: the source clip id and the item
 	// page URL (built the same way as the original scraping script).
 	scraperID := strconv.Itoa(hit.ClipID)
-	scraperURL := logger.JoinStrings(s.config.SiteURL, "/en/video/", hit.Sitename, "/", hit.URL, "/", scraperID)
+	scraperURL := logger.JoinStrings(
+		s.config.SiteURL,
+		"/en/video/",
+		hit.Sitename,
+		"/",
+		hit.URL,
+		"/",
+		scraperID,
+	)
 
 	episode := database.DbserieEpisode{
 		Identifier: identifier,
@@ -689,12 +699,14 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 		}
 
 		// Sleep between pages to avoid rate limiting
-		if page < maxPages-1 {
-			select {
-			case <-ctx.Done():
-				return totalProcessed, ctx.Err()
-			case <-time.After(10 * time.Second): // Algolia script uses 10 seconds
-			}
+		if page >= maxPages-1 {
+			continue
+		}
+
+		select {
+		case <-ctx.Done():
+			return totalProcessed, ctx.Err()
+		case <-time.After(10 * time.Second): // Algolia script uses 10 seconds
 		}
 	}
 
@@ -732,7 +744,11 @@ func (s *Scraper) backfillPlots(ctx context.Context) {
 
 	hits, _, err := s.query(ctx, body)
 	if err != nil {
-		logger.Logtype(logger.StatusWarning, 0).Err(err).Str("site", s.config.SiteName).Msg("Plot backfill failed")
+		logger.Logtype(logger.StatusWarning, 0).
+			Err(err).
+			Str("site", s.config.SiteName).
+			Msg("Plot backfill failed")
+
 		return
 	}
 
@@ -775,7 +791,14 @@ func plotBackfillRequestBody(ids []string) string {
 		return ""
 	}
 
-	params := fmt.Sprintf("query=&hitsPerPage=%d&filters=%s", len(filters), url.QueryEscape(strings.Join(filters, " OR ")))
+	params := fmt.Sprintf(
+		"query=&hitsPerPage=%d&filters=%s",
+		len(filters),
+		url.QueryEscape(strings.Join(filters, " OR ")),
+	)
 
-	return fmt.Sprintf(`{"requests":[{"indexName":"all_scenes_latest_desc","params":"%s"}]}`, params)
+	return fmt.Sprintf(
+		`{"requests":[{"indexName":"all_scenes_latest_desc","params":"%s"}]}`,
+		params,
+	)
 }

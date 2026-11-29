@@ -25,6 +25,7 @@ type Provider struct {
 // notification defined in the Pushcut app.
 func NewProvider(apiKey, notificationName string) *Provider {
 	cfg := base.ServiceConfig("pushcut", apiURL)
+
 	cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "API-Key", apiKey
 
 	return &Provider{BaseClient: base.NewBaseClient(cfg), name: notificationName}
@@ -45,7 +46,14 @@ func (p *Provider) SendNotification(
 		return nil, err
 	}
 
-	err = p.MakeRequest(ctx, http.MethodPost, "/notifications/"+url.PathEscape(p.name), bytes.NewReader(body), nil, nil)
+	err = p.MakeRequest(
+		ctx,
+		http.MethodPost,
+		"/notifications/"+url.PathEscape(p.name),
+		bytes.NewReader(body),
+		nil,
+		nil,
+	)
 	if err != nil {
 		return nil, err
 	}

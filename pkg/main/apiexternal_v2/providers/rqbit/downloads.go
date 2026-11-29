@@ -17,6 +17,7 @@ type torrentStats struct {
 
 func (s *torrentStats) state() apiexternal_v2.DownloadState {
 	var out apiexternal_v2.DownloadState
+
 	if s.TotalBytes > 0 {
 		out.Progress = float64(s.ProgressBytes) / float64(s.TotalBytes) * 100
 	}
@@ -27,6 +28,7 @@ func (s *torrentStats) state() apiexternal_v2.DownloadState {
 		if s.Error != nil {
 			out.Message = *s.Error
 		}
+
 	case s.Finished:
 		out.State, out.Progress = apiexternal_v2.DownloadCompleted, 100
 	default:
@@ -37,22 +39,34 @@ func (s *torrentStats) state() apiexternal_v2.DownloadState {
 }
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister.
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
-	var resp struct {
-		Torrents []struct {
-			InfoHash string       `json:"info_hash"`
-			Name     string       `json:"name"`
-			Stats    torrentStats `json:"stats"`
-		} `json:"torrents"`
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
+	type respTorrents struct {
+		InfoHash string       `json:"info_hash"`
+		Name     string       `json:"name"`
+		Stats    torrentStats `json:"stats"`
 	}
 
-	if err := p.MakeRequest(ctx, http.MethodGet, "/torrents?with_stats=true", nil, &resp, nil); err != nil {
+	var resp struct {
+		Torrents []respTorrents `json:"torrents"`
+	}
+
+	if err := p.MakeRequest(
+		ctx,
+		http.MethodGet,
+		"/torrents?with_stats=true",
+		nil,
+		&resp,
+		nil,
+	); err != nil {
 		return nil, err
 	}
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(resp.Torrents))
 	for _, t := range resp.Torrents {
 		s := t.Stats.state()
+
 		s.Name = t.Name
 		out[apiexternal_v2.NormalizeDownloadID(t.InfoHash)] = s
 	}

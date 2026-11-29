@@ -116,7 +116,7 @@ var (
 		"Ã¶", "ö",
 		"Ã¤", "ä",
 		"Ã±", "ñ",
-		"Ã­", "í",
+		"Ã\u00ad", "í",
 		"Ã³", "ó",
 		"Ãº", "ú",
 		"Ã¡", "á",
@@ -142,16 +142,21 @@ var (
 	variousArtistSlugs []string
 	variousAuthorSlugs []string
 
-	// ListID -1 means "no list"; 0 is a real list index, so objects created on
-	// a pool miss must start at -1 just like recycled ones.
-	PLParseInfo = pool.NewPool(100, 10, func(b *ParseInfo) { b.ListID = -1 }, func(b *ParseInfo) bool {
-		clear(b.Languages)
-		clear(b.Episodes)
+	// PLParseInfo pools ParseInfo objects. ListID -1 means "no list"; 0 is a
+	// real list index, so objects created on a pool miss must start at -1 just like recycled ones.
+	PLParseInfo = pool.NewPool(
+		100,
+		10,
+		func(b *ParseInfo) { b.ListID = -1 },
+		func(b *ParseInfo) bool {
+			clear(b.Languages)
+			clear(b.Episodes)
 
-		*b = ParseInfo{ListID: -1}
+			*b = ParseInfo{ListID: -1}
 
-		return false
-	})
+			return false
+		},
+	)
 	mapSlugged = map[string]mapslugged{
 		"dbmovies": {
 			Slugged: "select id from dbmovies where slug = ?",
@@ -387,6 +392,7 @@ func (m *ParseInfo) moviegetimdbtitle(dbid *uint) bool {
 	}
 
 	var year uint16
+
 	if config.GetSettingsGeneral().UseMediaCache {
 		year = CacheThreeStringIntIndexFuncGetYearFast(logger.CacheDBMovie, *dbid)
 	} else {
@@ -427,6 +433,7 @@ func (m *ParseInfo) Findmoviedbidbytitle(slugged bool) {
 
 	if config.GetSettingsGeneral().UseMediaCache {
 		m.findMovieInCache()
+
 		return
 	}
 
@@ -618,7 +625,11 @@ func (m *ParseInfo) Getepisodestoimport() error {
 		if season != "" {
 			m.SeasonStr = season
 			m.EpisodeStr = strconv.Itoa(ep)
-			m.Identifier = "S" + padEpisodeNumber(logger.StringToInt(season)) + "E" + padEpisodeNumber(ep)
+			m.Identifier = "S" + padEpisodeNumber(
+				logger.StringToInt(season),
+			) + "E" + padEpisodeNumber(
+				ep,
+			)
 		}
 
 		m.SetDBEpisodeIDfromM()
@@ -732,6 +743,7 @@ func (m *ParseInfo) Checktitle(
 	if qualcfg == nil {
 		logger.Logtype("debug", 0).
 			Msg("qualcfg empty")
+
 		return true
 	}
 
@@ -759,6 +771,7 @@ func (m *ParseInfo) Checktitle(
 	if wantedTitle == "" {
 		logger.Logtype("debug", 0).
 			Msg("wanttitle empty")
+
 		return true
 	}
 
@@ -769,6 +782,7 @@ func (m *ParseInfo) Checktitle(
 	if m.Title == "" {
 		logger.Logtype("debug", 0).
 			Msg("m Title empty")
+
 		return true
 	}
 
@@ -795,6 +809,7 @@ func (m *ParseInfo) Checktitle(
 		logger.Logtype("debug", 1).
 			Str(logger.StrTitle, m.Title).
 			Msg("no alternate title check allowed") // , "checked", arr - better use string array
+
 		return true
 	}
 
@@ -844,6 +859,7 @@ func (m *ParseInfo) checkalternatetitles(
 		logger.Logtype("debug", 1).
 			Str(logger.StrTitle, m.Title).
 			Msg("no alternate titles found") // , "checked", arr - better use string array
+
 		return true
 	}
 
@@ -884,6 +900,7 @@ func RemoveUnmatchedUnder(isType uint, folder string) {
 
 	// length() counts characters like substr(), not bytes like len().
 	folder = strings.TrimRight(folder, `/\`)
+
 	prefix := folder + string(filepath.Separator)
 	where := " from " + table + " where filepath = ? or substr(filepath, 1, length(?)) = ?"
 
@@ -1094,6 +1111,7 @@ func (m *ParseInfo) RegexGetMatchesStr1(cfgp *config.MediaTypeConfig) {
 	titleStr := matchfor[matches[2]:matches[3]]
 
 	var title string
+
 	if strings.ContainsRune(titleStr, '.') {
 		title = logger.TrimRight(
 			logger.StringReplaceWith(titleStr, '.', ' '),
@@ -1164,6 +1182,7 @@ func (m *ParseInfo) PreferOriginalDbserie(title *string) {
 	year := logger.IntToString(m.Year)
 
 	var id uint
+
 	Scanrowsdyn(false, querySharedTitleSeries, &id, title, &slug, &year)
 
 	if id != 0 {
@@ -1297,11 +1316,13 @@ func (c *artistMiniCache) get(name string) ([]resolvedArtist, bool) {
 }
 
 func (c *artistMiniCache) put(name string, val []resolvedArtist) {
-	if c.n < len(c.keys) {
-		c.keys[c.n] = name
-		c.vals[c.n] = val
-		c.n++
+	if !(c.n < len(c.keys)) {
+		return
 	}
+
+	c.keys[c.n] = name
+	c.vals[c.n] = val
+	c.n++
 }
 
 // authorMiniCache is a small fixed-size linear cache for resolved author lookups.
@@ -1322,11 +1343,13 @@ func (c *authorMiniCache) get(name string) ([]resolvedAuthor, bool) {
 }
 
 func (c *authorMiniCache) put(name string, val []resolvedAuthor) {
-	if c.n < len(c.keys) {
-		c.keys[c.n] = name
-		c.vals[c.n] = val
-		c.n++
+	if !(c.n < len(c.keys)) {
+		return
 	}
+
+	c.keys[c.n] = name
+	c.vals[c.n] = val
+	c.n++
 }
 
 // cachedResolveArtist wraps resolveArtistNamesForAlbum with a per-call cache so that
@@ -1394,7 +1417,9 @@ func resolveArtistNamesForAlbum(artistName string) []resolvedArtist {
 			false,
 			"select count() from dbartist_aliases where alias = ? COLLATE NOCASE or slug = NULLIF(?, '')",
 			"select dbartist_id from dbartist_aliases where alias = ? COLLATE NOCASE or slug = NULLIF(?, '')",
-			&names[i], &slug)
+			&names[i],
+			&slug,
+		)
 
 		ids = append(ids, aliasIDs...)
 		if len(ids) > 0 {
@@ -1452,8 +1477,10 @@ func resolveAuthorNamesAsIs(authorName string) []resolvedAuthor {
 var (
 	// bookTitleTags are what release names add after a book's title:
 	// "(v5.0)", "[epub]", ".ebook.german.epub", " (Retail)".
-	bookTitleTags = regexp.MustCompile(`(?i)(?:[\s.]*[\(\[]\s*(?:v\d+(?:\.\d+)?[a-z]?|retail|neu|html|epub|mobi|azw3?|pdf|uk|us)\s*[\)\]]` +
-		`|[\s.]+(?:ebook|german|deutsch|epub|mobi|azw3?|pdf|retail|html|rar|yenc|v\d+(?:\.\d+)?))+\s*$`)
+	bookTitleTags = regexp.MustCompile(
+		`(?i)(?:[\s.]*[\(\[]\s*(?:v\d+(?:\.\d+)?[a-z]?|retail|neu|html|epub|mobi|azw3?|pdf|uk|us)\s*[\)\]]` +
+			`|[\s.]+(?:ebook|german|deutsch|epub|mobi|azw3?|pdf|retail|html|rar|yenc|v\d+(?:\.\d+)?))+\s*$`,
+	)
 	// bookTitleLead is a series and number, or a year, before a title part:
 	// "[Century Trilogy 02]", "Kingsbridge 01", "021", "1978".
 	bookTitleLead = regexp.MustCompile(`^\s*(?:\[[^\]]*\]|\d+)\s*`)
@@ -1470,7 +1497,10 @@ var (
 func bookTitleCandidates(title string) []string {
 	out := make([]string, 0, 4)
 	add := func(t string) {
-		t = strings.Join(strings.Fields(stripTrailingBrackets(bookTitleTags.ReplaceAllString(t, ""))), " ")
+		t = strings.Join(
+			strings.Fields(stripTrailingBrackets(bookTitleTags.ReplaceAllString(t, ""))),
+			" ",
+		)
 		if t == "" || isNumericTitle(t) || slices.Contains(out, t) {
 			return
 		}
@@ -1519,7 +1549,13 @@ func authorLastSplits(raw string) [][2]string {
 	}
 
 	if i := logger.LastIndexI(raw, " by "); i > 0 {
-		out = append(out, [2]string{strings.TrimSpace(raw[i+4:]), strings.TrimRight(strings.TrimSpace(raw[:i]), " ,")})
+		out = append(
+			out,
+			[2]string{
+				strings.TrimSpace(raw[i+4:]),
+				strings.TrimRight(strings.TrimSpace(raw[:i]), " ,"),
+			},
+		)
 	}
 
 	return out
@@ -1551,7 +1587,13 @@ func authorIDsByName(name string) []uint {
 // without a comma).
 func swappedAuthorName(name string) string {
 	if last, first, ok := strings.Cut(name, ","); ok {
-		last, first = strings.Join(strings.Fields(last), " "), strings.Join(strings.Fields(first), " ")
+		last, first = strings.Join(
+			strings.Fields(last),
+			" ",
+		), strings.Join(
+			strings.Fields(first),
+			" ",
+		)
 		if last == "" || first == "" || strings.Contains(first, ",") {
 			return ""
 		}
@@ -1639,7 +1681,8 @@ func (m *ParseInfo) tryFindAuthorAndBook(resolved []resolvedAuthor, bookTitle *s
 			// The title or one of its parts, by the title or an alternate title.
 			for c := range candidates {
 				slug := logger.StringToSlugCached(candidates[c])
-				Scanrowsdyn(false,
+				Scanrowsdyn(
+					false,
 					`SELECT b.id FROM dbbooks b
 					 JOIN dbbook_authors ba ON b.id = ba.dbbook_id
 					 WHERE ba.dbauthor_id = ?
@@ -1650,7 +1693,14 @@ func (m *ParseInfo) tryFindAuthorAndBook(resolved []resolvedAuthor, bookTitle *s
 					 WHERE ba.dbauthor_id = ?
 					 AND (bt.title = ? COLLATE NOCASE OR bt.slug = NULLIF(?, ''))
 					 LIMIT 1`,
-					&m.DbbookID, &resolved[i].ids[j], &candidates[c], &slug, &resolved[i].ids[j], &candidates[c], &slug)
+					&m.DbbookID,
+					&resolved[i].ids[j],
+					&candidates[c],
+					&slug,
+					&resolved[i].ids[j],
+					&candidates[c],
+					&slug,
+				)
 
 				if m.DbbookID != 0 {
 					m.Artist = resolved[i].name
@@ -1660,32 +1710,44 @@ func (m *ParseInfo) tryFindAuthorAndBook(resolved []resolvedAuthor, bookTitle *s
 
 			// Try word-skipping: fetch all book titles for this author once, then
 			// match word-prefixes of bookTitle in Go (same rules as albums/audiobooks).
-			if doPrefixMatch {
-				candidates := Getrowssize[syncops.DbstaticTwoStringOneInt](
-					false,
-					`SELECT count() FROM dbbooks b JOIN dbbook_authors ba ON b.id = ba.dbbook_id WHERE ba.dbauthor_id = ?`,
-					`SELECT b.title, b.slug, b.id FROM dbbooks b
+			if !doPrefixMatch {
+				continue
+			}
+
+			candidates := Getrowssize[syncops.DbstaticTwoStringOneInt](
+				false,
+				`SELECT count() FROM dbbooks b JOIN dbbook_authors ba ON b.id = ba.dbbook_id WHERE ba.dbauthor_id = ?`,
+				`SELECT b.title, b.slug, b.id FROM dbbooks b
 					 JOIN dbbook_authors ba ON b.id = ba.dbbook_id
 					 WHERE ba.dbauthor_id = ?`,
-					&resolved[i].ids[j],
-				)
-				candidates = append(candidates, Getrowssize[syncops.DbstaticTwoStringOneInt](
-					false,
-					`SELECT count() FROM dbbook_titles bt JOIN dbbook_authors ba ON bt.dbbook_id = ba.dbbook_id WHERE ba.dbauthor_id = ?`,
-					`SELECT bt.title, bt.slug, bt.dbbook_id FROM dbbook_titles bt
+				&resolved[i].ids[j],
+			)
+
+			candidates = append(candidates, Getrowssize[syncops.DbstaticTwoStringOneInt](
+				false,
+				`SELECT count() FROM dbbook_titles bt JOIN dbbook_authors ba ON bt.dbbook_id = ba.dbbook_id WHERE ba.dbauthor_id = ?`,
+				`SELECT bt.title, bt.slug, bt.dbbook_id FROM dbbook_titles bt
 					 JOIN dbbook_authors ba ON bt.dbbook_id = ba.dbbook_id
 					 WHERE ba.dbauthor_id = ?`,
-					&resolved[i].ids[j],
-				)...)
+				&resolved[i].ids[j],
+			)...)
 
-				if l := longestPrefixMatch(*bookTitle, sluggedTitle, len(candidates), func(l int) (string, string) {
+			l := longestPrefixMatch(
+				*bookTitle,
+				sluggedTitle,
+				len(candidates),
+				func(l int) (string, string) {
 					return candidates[l].Str1, candidates[l].Str2
-				}); l != -1 {
-					m.DbbookID = candidates[l].Num
-					m.Artist = resolved[i].name
-					return true
-				}
+				},
+			)
+			if l == -1 {
+				continue
 			}
+
+			m.DbbookID = candidates[l].Num
+			m.Artist = resolved[i].name
+
+			return true
 		}
 	}
 
@@ -1734,7 +1796,11 @@ func (m *ParseInfo) FindDbbookByAuthorFirstFromWantedList(listnames []string) {
 
 	// The author at the end: "Title - Author", "Title, by Author".
 	for _, sp := range authorLastSplits(rawTitle) {
-		if m.tryFindAuthorAndBookFromWantedList(cachedResolveAuthor(&authorCache, sp[0]), &sp[1], listnames) {
+		if m.tryFindAuthorAndBookFromWantedList(
+			cachedResolveAuthor(&authorCache, sp[0]),
+			&sp[1],
+			listnames,
+		) {
 			return
 		}
 	}
@@ -1782,7 +1848,8 @@ func (m *ParseInfo) tryFindAuthorAndBookFromWantedList(
 				// title (the German one of an English book).
 				for c := range candidates {
 					slug := logger.StringToSlugCached(candidates[c])
-					Scanrowsdyn(false,
+					Scanrowsdyn(
+						false,
 						`SELECT bk.dbbook_id FROM books bk
 						 JOIN dbbook_authors ba ON bk.dbbook_id = ba.dbbook_id
 						 JOIN dbbooks db ON db.id = bk.dbbook_id
@@ -1792,13 +1859,23 @@ func (m *ParseInfo) tryFindAuthorAndBookFromWantedList(
 						   OR EXISTS (SELECT 1 FROM dbbook_titles bt WHERE bt.dbbook_id = db.id
 						     AND (bt.title = ? COLLATE NOCASE OR bt.slug = NULLIF(?, ''))))
 						 LIMIT 1`,
-						&m.DbbookID, &resolved[i].ids[k], &listnames[j], &candidates[c], &slug, &candidates[c], &slug)
+						&m.DbbookID,
+						&resolved[i].ids[k],
+						&listnames[j],
+						&candidates[c],
+						&slug,
+						&candidates[c],
+						&slug,
+					)
 
-					if m.DbbookID != 0 {
-						m.Artist = resolved[i].name
-						m.BookID = m.getBookIDByDbbookAndList(&listnames[j])
-						return true
+					if m.DbbookID == 0 {
+						continue
 					}
+
+					m.Artist = resolved[i].name
+					m.BookID = m.getBookIDByDbbookAndList(&listnames[j])
+
+					return true
 				}
 
 				// Try word-skipping: fetch the author's books on this list once,
@@ -1818,15 +1895,23 @@ func (m *ParseInfo) tryFindAuthorAndBookFromWantedList(
 					&listnames[j],
 				)
 
-				if l := longestPrefixMatch(*bookTitle, sluggedTitle, len(candidates), func(l int) (string, string) {
-					return candidates[l].Str1, candidates[l].Str2
-				}); l != -1 {
-					m.DbbookID = candidates[l].Num
-					m.Artist = resolved[i].name
-					m.BookID = m.getBookIDByDbbookAndList(&listnames[j])
-
-					return true
+				l := longestPrefixMatch(
+					*bookTitle,
+					sluggedTitle,
+					len(candidates),
+					func(l int) (string, string) {
+						return candidates[l].Str1, candidates[l].Str2
+					},
+				)
+				if l == -1 {
+					continue
 				}
+
+				m.DbbookID = candidates[l].Num
+				m.Artist = resolved[i].name
+				m.BookID = m.getBookIDByDbbookAndList(&listnames[j])
+
+				return true
 			}
 		}
 	}
@@ -1841,6 +1926,7 @@ func (m *ParseInfo) tryFindAuthorAndBookFromWantedList(
 // getBookIDByDbbookAndList retrieves the book ID from the books table.
 func (m *ParseInfo) getBookIDByDbbookAndList(listname *string) uint {
 	var bookID uint
+
 	Scanrowsdyn(false,
 		"SELECT id FROM books WHERE dbbook_id = ? AND listname = ? COLLATE NOCASE",
 		&bookID, &m.DbbookID, listname)
@@ -1878,7 +1964,12 @@ func (m *ParseInfo) FindDbbookByTitle() {
 			// Search in book titles cache with author filtering
 			bookTitles := GetCachedTwoStringArr(logger.CacheTitlesBook, false, true)
 			for i := range bookTitles {
-				if !titleOrSlugEqual(bookTitles[i].Str1, bookTitles[i].Str2, m.Title, sluggedTitle) {
+				if !titleOrSlugEqual(
+					bookTitles[i].Str1,
+					bookTitles[i].Str2,
+					m.Title,
+					sluggedTitle,
+				) {
 					continue
 				}
 
@@ -1982,12 +2073,18 @@ func (m *ParseInfo) FindDbaudiobookByTitle() {
 			// Search in main audiobook cache with author filtering
 			audiobooks := GetCachedThreeStringArr(logger.CacheDBAudiobook, false, true)
 			for i := range audiobooks {
-				if !titleOrSlugEqual(audiobooks[i].Str1, audiobooks[i].Str2, m.Title, sluggedTitle) {
+				if !titleOrSlugEqual(
+					audiobooks[i].Str1,
+					audiobooks[i].Str2,
+					m.Title,
+					sluggedTitle,
+				) {
 					continue
 				}
 
 				// Verify author matches
 				var authorMatches bool
+
 				Scanrowsdyn(false,
 					`SELECT EXISTS(
 						SELECT 1 FROM dbaudiobook_authors aa
@@ -2005,12 +2102,18 @@ func (m *ParseInfo) FindDbaudiobookByTitle() {
 			// Search in audiobook titles cache with author filtering
 			audiobookTitles := GetCachedTwoStringArr(logger.CacheTitlesAudiobook, false, true)
 			for i := range audiobookTitles {
-				if !titleOrSlugEqual(audiobookTitles[i].Str1, audiobookTitles[i].Str2, m.Title, sluggedTitle) {
+				if !titleOrSlugEqual(
+					audiobookTitles[i].Str1,
+					audiobookTitles[i].Str2,
+					m.Title,
+					sluggedTitle,
+				) {
 					continue
 				}
 
 				// Verify author matches
 				var authorMatches bool
+
 				Scanrowsdyn(false,
 					`SELECT EXISTS(
 						SELECT 1 FROM dbaudiobook_authors aa
@@ -2071,7 +2174,12 @@ func (m *ParseInfo) FindDbaudiobookByTitle() {
 		// Search in audiobook titles cache
 		audiobookTitles := GetCachedTwoStringArr(logger.CacheTitlesAudiobook, false, true)
 		for i := range audiobookTitles {
-			if titleOrSlugEqual(audiobookTitles[i].Str1, audiobookTitles[i].Str2, m.Title, sluggedTitle) {
+			if titleOrSlugEqual(
+				audiobookTitles[i].Str1,
+				audiobookTitles[i].Str2,
+				m.Title,
+				sluggedTitle,
+			) {
 				m.DbaudiobookID = audiobookTitles[i].Num
 				return
 			}
@@ -2132,7 +2240,12 @@ func (m *ParseInfo) FindDbalbumByTitle() {
 			// Search in album titles cache with artist filtering
 			albumTitles := GetCachedTwoStringArr(logger.CacheTitlesAlbum, false, true)
 			for i := range albumTitles {
-				if titleOrSlugEqual(albumTitles[i].Str1, albumTitles[i].Str2, m.Title, sluggedTitle) &&
+				if titleOrSlugEqual(
+					albumTitles[i].Str1,
+					albumTitles[i].Str2,
+					m.Title,
+					sluggedTitle,
+				) &&
 					m.albumHasArtist(&albumTitles[i].Num) {
 					m.DbalbumID = albumTitles[i].Num
 					return
@@ -2226,6 +2339,7 @@ const bookAuthorMatchSQL = `EXISTS(SELECT 1 FROM dbauthors a WHERE a.name = ? CO
 // bookHasAuthor reports whether dbbookID is credited to m.Artist.
 func (m *ParseInfo) bookHasAuthor(dbbookID *uint) bool {
 	var ok bool
+
 	Scanrowsdyn(false,
 		`SELECT `+bookAuthorMatchSQL+` FROM dbbooks b WHERE b.id = ?`,
 		&ok, &m.Artist, dbbookID)
@@ -2241,9 +2355,16 @@ const albumArtistIDsSQL = `SELECT id FROM dbartists WHERE name = ? COLLATE NOCAS
 // albumHasArtist reports whether dbalbumID is credited to m.Artist.
 func (m *ParseInfo) albumHasArtist(dbalbumID *uint) bool {
 	var ok bool
-	Scanrowsdyn(false,
+
+	Scanrowsdyn(
+		false,
 		`SELECT EXISTS(SELECT 1 FROM dbalbum_artists WHERE dbalbum_id = ? AND dbartist_id IN (`+albumArtistIDsSQL+`))`,
-		&ok, dbalbumID, &m.Artist, &m.Artist, &m.Artist)
+		&ok,
+		dbalbumID,
+		&m.Artist,
+		&m.Artist,
+		&m.Artist,
+	)
 
 	return ok
 }
@@ -2470,6 +2591,7 @@ func (m *ParseInfo) tryFindVariousArtistsAlbum(albumTitle *string) bool {
 	albumTitleWild := logger.JoinStrings("%", *albumTitle, "%")
 
 	var artistID uint
+
 	for i := range variousArtistNames {
 		artistID = 0
 		// Try to find this artist variation
@@ -2686,33 +2808,48 @@ func (m *ParseInfo) tryFindArtistAndAlbum(resolved []resolvedArtist, albumTitle 
 
 			// Try word-skipping: fetch all album titles for this artist once,
 			// then match word-prefixes of albumTitle in Go (replaces O(Nx2) SQL queries).
-			if doPrefixMatch {
-				prefixCandidates := Getrowssize[DbstaticOneStringOneUInt](
-					false,
-					`SELECT count() FROM dbalbums a JOIN dbalbum_artists aa ON a.id = aa.dbalbum_id WHERE aa.dbartist_id = ?`,
-					`SELECT a.title, a.id FROM dbalbums a
+			if !doPrefixMatch {
+				continue
+			}
+
+			prefixCandidates := Getrowssize[DbstaticOneStringOneUInt](
+				false,
+				`SELECT count() FROM dbalbums a JOIN dbalbum_artists aa ON a.id = aa.dbalbum_id WHERE aa.dbartist_id = ?`,
+				`SELECT a.title, a.id FROM dbalbums a
 					 JOIN dbalbum_artists aa ON a.id = aa.dbalbum_id
 					 WHERE aa.dbartist_id = ?`,
-					&resolved[resolveid].ids[raid],
-				)
-				altPrefixCandidates := Getrowssize[DbstaticOneStringOneUInt](
-					false,
-					`SELECT count() FROM dbalbum_titles at JOIN dbalbum_artists aa ON at.dbalbum_id = aa.dbalbum_id WHERE aa.dbartist_id = ?`,
-					`SELECT at.title, at.dbalbum_id FROM dbalbum_titles at
+				&resolved[resolveid].ids[raid],
+			)
+			altPrefixCandidates := Getrowssize[DbstaticOneStringOneUInt](
+				false,
+				`SELECT count() FROM dbalbum_titles at JOIN dbalbum_artists aa ON at.dbalbum_id = aa.dbalbum_id WHERE aa.dbartist_id = ?`,
+				`SELECT at.title, at.dbalbum_id FROM dbalbum_titles at
 					 JOIN dbalbum_artists aa ON at.dbalbum_id = aa.dbalbum_id
 					 WHERE aa.dbartist_id = ?`,
-					&resolved[resolveid].ids[raid],
-				)
+				&resolved[resolveid].ids[raid],
+			)
 
-				prefixCandidates = append(prefixCandidates, altPrefixCandidates...)
-				if i := longestPrefixMatch(*albumTitle, sluggedAlbum, len(prefixCandidates), func(i int) (string, string) {
-					return prefixCandidates[i].Str, logger.StringToSlugCached(prefixCandidates[i].Str)
-				}); i != -1 {
-					m.DbalbumID = prefixCandidates[i].Num
-					m.Artist = resolved[resolveid].name
-					return true
-				}
+			prefixCandidates = append(prefixCandidates, altPrefixCandidates...)
+
+			i := longestPrefixMatch(
+				*albumTitle,
+				sluggedAlbum,
+				len(prefixCandidates),
+				func(i int) (string, string) {
+					return prefixCandidates[i].Str, logger.StringToSlugCached(
+						prefixCandidates[i].Str,
+					)
+				},
+			)
+
+			if i == -1 {
+				continue
 			}
+
+			m.DbalbumID = prefixCandidates[i].Num
+			m.Artist = resolved[resolveid].name
+
+			return true
 		}
 	}
 
@@ -2891,38 +3028,51 @@ func (m *ParseInfo) tryFindArtistAndAlbumFromWantedList(
 				// Try word-skipping approach: fetch all album titles for this artist+listname
 				// once (2 queries), then match word-prefixes of albumTitle in Go.
 				// Replaces O(N×2) SQL queries (one per word-prefix) with Go comparisons.
-				if doPrefixMatch {
-					prefixCandidates := Getrowssize[syncops.DbstaticTwoStringOneInt](
-						false,
-						`SELECT count() FROM albums a JOIN dbalbum_artists aa ON a.dbalbum_id = aa.dbalbum_id JOIN dbalbums db ON db.id = a.dbalbum_id WHERE aa.dbartist_id = ? AND a.listname = ? COLLATE NOCASE`,
-						`SELECT db.title, db.slug, db.id FROM albums a
+				if !doPrefixMatch {
+					continue
+				}
+
+				prefixCandidates := Getrowssize[syncops.DbstaticTwoStringOneInt](
+					false,
+					`SELECT count() FROM albums a JOIN dbalbum_artists aa ON a.dbalbum_id = aa.dbalbum_id JOIN dbalbums db ON db.id = a.dbalbum_id WHERE aa.dbartist_id = ? AND a.listname = ? COLLATE NOCASE`,
+					`SELECT db.title, db.slug, db.id FROM albums a
 						 JOIN dbalbum_artists aa ON a.dbalbum_id = aa.dbalbum_id
 						 JOIN dbalbums db ON db.id = a.dbalbum_id
 						 WHERE aa.dbartist_id = ? AND a.listname = ? COLLATE NOCASE`,
-						&resolved[i].ids[k],
-						&listnames[j],
-					)
-					altPrefixCandidates := Getrowssize[syncops.DbstaticTwoStringOneInt](
-						false,
-						`SELECT count() FROM albums a JOIN dbalbum_artists aa ON a.dbalbum_id = aa.dbalbum_id JOIN dbalbum_titles at ON at.dbalbum_id = a.dbalbum_id WHERE aa.dbartist_id = ? AND a.listname = ? COLLATE NOCASE`,
-						`SELECT at.title, at.slug, at.dbalbum_id FROM albums a
+					&resolved[i].ids[k],
+					&listnames[j],
+				)
+				altPrefixCandidates := Getrowssize[syncops.DbstaticTwoStringOneInt](
+					false,
+					`SELECT count() FROM albums a JOIN dbalbum_artists aa ON a.dbalbum_id = aa.dbalbum_id JOIN dbalbum_titles at ON at.dbalbum_id = a.dbalbum_id WHERE aa.dbartist_id = ? AND a.listname = ? COLLATE NOCASE`,
+					`SELECT at.title, at.slug, at.dbalbum_id FROM albums a
 						 JOIN dbalbum_artists aa ON a.dbalbum_id = aa.dbalbum_id
 						 JOIN dbalbum_titles at ON at.dbalbum_id = a.dbalbum_id
 						 WHERE aa.dbartist_id = ? AND a.listname = ? COLLATE NOCASE`,
-						&resolved[i].ids[k],
-						&listnames[j],
-					)
+					&resolved[i].ids[k],
+					&listnames[j],
+				)
 
-					prefixCandidates = append(prefixCandidates, altPrefixCandidates...)
-					if l := longestPrefixMatch(*albumTitle, sluggedAlbum, len(prefixCandidates), func(l int) (string, string) {
+				prefixCandidates = append(prefixCandidates, altPrefixCandidates...)
+
+				l := longestPrefixMatch(
+					*albumTitle,
+					sluggedAlbum,
+					len(prefixCandidates),
+					func(l int) (string, string) {
 						return prefixCandidates[l].Str1, prefixCandidates[l].Str2
-					}); l != -1 {
-						m.DbalbumID = prefixCandidates[l].Num
-						m.Artist = resolved[i].name
-						m.AlbumID = m.getAlbumIDByDbalbumAndList(&listnames[j])
-						return true
-					}
+					},
+				)
+
+				if l == -1 {
+					continue
 				}
+
+				m.DbalbumID = prefixCandidates[l].Num
+				m.Artist = resolved[i].name
+				m.AlbumID = m.getAlbumIDByDbalbumAndList(&listnames[j])
+
+				return true
 			}
 		}
 	}
@@ -3022,6 +3172,7 @@ func (m *ParseInfo) FindDbaudiobookByAuthorFirst() {
 
 	// Try " - " first (standard format: "Author - Title")
 	var potentialAuthor, potentialTitle string
+
 	if before, after, ok := strings.Cut(rawTitle, " - "); ok {
 		potentialAuthor = strings.TrimSpace(before)
 
@@ -3099,6 +3250,7 @@ func (m *ParseInfo) tryFindVariousAuthorsAudiobook(bookTitle *string) bool {
 	sluggedTitle := logger.StringToSlugCachedP(bookTitle)
 
 	var authorID uint
+
 	for i := range variousAuthorNames {
 		Scanrowsdyn(false,
 			"select id from dbauthors where name = ? COLLATE NOCASE or slug = NULLIF(?, '')",
@@ -3190,33 +3342,46 @@ func (m *ParseInfo) tryFindAuthorAndAudiobook(resolved []resolvedAuthor, bookTit
 
 			// Try word-skipping: fetch all audiobook titles for this author once,
 			// then match word-prefixes of bookTitle in Go (replaces O(Nx2) SQL queries).
-			if doPrefixMatch {
-				prefixCandidates = Getrowssize[syncops.DbstaticTwoStringOneInt](
-					false,
-					`SELECT count() FROM dbaudiobooks ab JOIN dbaudiobook_authors aa ON ab.id = aa.dbaudiobook_id WHERE aa.dbauthor_id = ?`,
-					`SELECT ab.title, ab.slug, ab.id FROM dbaudiobooks ab
+			if !doPrefixMatch {
+				continue
+			}
+
+			prefixCandidates = Getrowssize[syncops.DbstaticTwoStringOneInt](
+				false,
+				`SELECT count() FROM dbaudiobooks ab JOIN dbaudiobook_authors aa ON ab.id = aa.dbaudiobook_id WHERE aa.dbauthor_id = ?`,
+				`SELECT ab.title, ab.slug, ab.id FROM dbaudiobooks ab
 					 JOIN dbaudiobook_authors aa ON ab.id = aa.dbaudiobook_id
 					 WHERE aa.dbauthor_id = ?`,
-					&resolved[resolvedid].ids[k],
-				)
-				altPrefixCandidates = Getrowssize[syncops.DbstaticTwoStringOneInt](
-					false,
-					`SELECT count() FROM dbaudiobook_titles abt JOIN dbaudiobook_authors aa ON abt.dbaudiobook_id = aa.dbaudiobook_id WHERE aa.dbauthor_id = ?`,
-					`SELECT abt.title, abt.slug, abt.dbaudiobook_id FROM dbaudiobook_titles abt
+				&resolved[resolvedid].ids[k],
+			)
+			altPrefixCandidates = Getrowssize[syncops.DbstaticTwoStringOneInt](
+				false,
+				`SELECT count() FROM dbaudiobook_titles abt JOIN dbaudiobook_authors aa ON abt.dbaudiobook_id = aa.dbaudiobook_id WHERE aa.dbauthor_id = ?`,
+				`SELECT abt.title, abt.slug, abt.dbaudiobook_id FROM dbaudiobook_titles abt
 					 JOIN dbaudiobook_authors aa ON abt.dbaudiobook_id = aa.dbaudiobook_id
 					 WHERE aa.dbauthor_id = ?`,
-					&resolved[resolvedid].ids[k],
-				)
+				&resolved[resolvedid].ids[k],
+			)
 
-				prefixCandidates = append(prefixCandidates, altPrefixCandidates...)
-				if l := longestPrefixMatch(*bookTitle, sluggedTitle, len(prefixCandidates), func(l int) (string, string) {
+			prefixCandidates = append(prefixCandidates, altPrefixCandidates...)
+
+			l := longestPrefixMatch(
+				*bookTitle,
+				sluggedTitle,
+				len(prefixCandidates),
+				func(l int) (string, string) {
 					return prefixCandidates[l].Str1, prefixCandidates[l].Str2
-				}); l != -1 {
-					m.DbaudiobookID = prefixCandidates[l].Num
-					m.Artist = resolved[resolvedid].name
-					return true
-				}
+				},
+			)
+
+			if l == -1 {
+				continue
 			}
+
+			m.DbaudiobookID = prefixCandidates[l].Num
+			m.Artist = resolved[resolvedid].name
+
+			return true
 		}
 	}
 
@@ -3328,26 +3493,38 @@ func (m *ParseInfo) tryFindAuthorAndAudiobookFromWantedList(
 
 				// Try word-skipping: fetch all audiobook titles for this author+listname once,
 				// then match word-prefixes of bookTitle in Go (replaces O(N) SQL queries).
-				if doPrefixMatch {
-					prefixCandidates := Getrowssize[syncops.DbstaticTwoStringOneInt](
-						false,
-						`SELECT count() FROM audiobooks a JOIN dbaudiobook_authors aa ON a.dbaudiobook_id = aa.dbaudiobook_id JOIN dbaudiobooks db ON db.id = a.dbaudiobook_id WHERE aa.dbauthor_id = ? AND a.listname = ? COLLATE NOCASE`,
-						`SELECT db.title, db.slug, db.id FROM audiobooks a
+				if !doPrefixMatch {
+					continue
+				}
+
+				prefixCandidates := Getrowssize[syncops.DbstaticTwoStringOneInt](
+					false,
+					`SELECT count() FROM audiobooks a JOIN dbaudiobook_authors aa ON a.dbaudiobook_id = aa.dbaudiobook_id JOIN dbaudiobooks db ON db.id = a.dbaudiobook_id WHERE aa.dbauthor_id = ? AND a.listname = ? COLLATE NOCASE`,
+					`SELECT db.title, db.slug, db.id FROM audiobooks a
 						 JOIN dbaudiobook_authors aa ON a.dbaudiobook_id = aa.dbaudiobook_id
 						 JOIN dbaudiobooks db ON db.id = a.dbaudiobook_id
 						 WHERE aa.dbauthor_id = ? AND a.listname = ? COLLATE NOCASE`,
-						&resolved[i].ids[raid],
-						&listnames[j],
-					)
-					if l := longestPrefixMatch(*bookTitle, sluggedTitle, len(prefixCandidates), func(l int) (string, string) {
+					&resolved[i].ids[raid],
+					&listnames[j],
+				)
+				l := longestPrefixMatch(
+					*bookTitle,
+					sluggedTitle,
+					len(prefixCandidates),
+					func(l int) (string, string) {
 						return prefixCandidates[l].Str1, prefixCandidates[l].Str2
-					}); l != -1 {
-						m.DbaudiobookID = prefixCandidates[l].Num
-						m.Artist = resolved[i].name
-						m.AudiobookID = m.getAudiobookIDByDbaudiobookAndList(&listnames[j])
-						return true
-					}
+					},
+				)
+
+				if l == -1 {
+					continue
 				}
+
+				m.DbaudiobookID = prefixCandidates[l].Num
+				m.Artist = resolved[i].name
+				m.AudiobookID = m.getAudiobookIDByDbaudiobookAndList(&listnames[j])
+
+				return true
 			}
 		}
 	}
@@ -3475,6 +3652,7 @@ func (m *ParseInfo) CacheThreeStringIntIndexFuncGetImdb() {
 // and returns the index of the matching entry, or -1 if no match is found.
 func (m *ParseInfo) Getqualityidxbyid(tbl []Qualities, i uint8) int {
 	var id uint
+
 	switch i {
 	case 1:
 		id = m.ResolutionID
@@ -3574,11 +3752,11 @@ func (m *ParseInfo) Parsegroup(name string, onlyifempty bool, group []string) {
 			continue
 		}
 
-		if indexmax < len(m.Str) && checkDigitLetter((m.Str[indexmax])) {
+		if indexmax < len(m.Str) && checkDigitLetter(m.Str[indexmax]) {
 			continue
 		}
 
-		if index > 0 && checkDigitLetter((m.Str[index-1])) {
+		if index > 0 && checkDigitLetter(m.Str[index-1]) {
 			continue
 		}
 
@@ -3663,6 +3841,7 @@ func FilterDbstaticTwoStringOneInt(
 // and returns the index of the matching entry, or -1 if no match is found.
 func Getqualityidxbyname(tbl []Qualities, cfgp *config.MediaTypeConfig, reso bool) int {
 	var str string
+
 	switch reso {
 	case true:
 		str = cfgp.DefaultResolution
@@ -3687,14 +3866,16 @@ func addPeriodsToInitials(name string) string {
 	found := false
 	for i := range len(name) {
 		b := name[i]
-		if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
-			before := i == 0 || name[i-1] == ' '
+		if !((b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')) {
+			continue
+		}
 
-			after := i+1 == len(name) || name[i+1] == ' '
-			if before && after {
-				found = true
-				break
-			}
+		before := i == 0 || name[i-1] == ' '
+
+		after := i+1 == len(name) || name[i+1] == ' '
+		if before && after {
+			found = true
+			break
 		}
 	}
 
@@ -3744,6 +3925,7 @@ func cleanSceneGroupFromAlbum(album string) string {
 		idx := strings.IndexByte(rest, '-')
 
 		var part string
+
 		if idx == -1 {
 			part = strings.TrimSpace(rest)
 			if part != "" {
@@ -3949,7 +4131,8 @@ func stripTrailingBrackets(title string) string {
 			return title
 		}
 
-		if open <= 0 || hasVolumeMarker(strings.Fields(strings.ToLower(title[open+1:len(title)-1]))) {
+		if open <= 0 ||
+			hasVolumeMarker(strings.Fields(strings.ToLower(title[open+1:len(title)-1]))) {
 			return title
 		}
 

@@ -1,12 +1,14 @@
 package api
 
 import (
-	"encoding/json"
+	"cmp"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
@@ -24,6 +26,8 @@ var featureLabels = map[string]string{
 	database.FeatureDownload:      "Download media files",
 	database.FeatureRequestDelete: "Report files as wrong (quality, language, content)",
 	database.FeatureApps:          "Use apps and devices (Jellyfin, WebDAV, Subsonic, OPDS)",
+	database.FeatureUpload:        "Upload pictures (into an album of its own in the picture groups with an upload folder)",
+	database.FeatureShare:         "Create temporary share links of what it may see (listed on its account page)",
 }
 
 var roleLabels = map[string]string{
@@ -45,15 +49,23 @@ func UsersPage(c *gin.Context) {
 	}
 
 	renderPageIn(c, "Users", false, html.Div(html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader("fa-solid fa-users", "Users",
+		renderEnhancedPageHeader(
+			"fa-solid fa-users",
+			"Users",
 			"Accounts for the web interface. Users see and play only the media groups you give them; admins see everything. "+
-				"The built-in login (admin + web API key) always stays an admin."),
+				"The built-in login (admin + web API key) always stays an admin.",
+		),
 		html.Div(html.ID("usersContent"), renderUsersContent(getCSRFToken(c), edit, ""))))
 }
 
 func renderUsersContent(csrf string, edit *database.User, alert string) gomponents.Node {
 	users := database.GetUsers()
 	activity := database.UserActivities()
+
+	shares := make(map[string][]database.AccountShare)
+	for _, s := range database.AllAccountShares() {
+		shares[strings.ToLower(s.Username)] = append(shares[strings.ToLower(s.Username)], s)
+	}
 
 	rows := make([]gomponents.Node, 0, len(users))
 	for i := range users {
@@ -67,38 +79,96 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 		}
 
 		id := strconv.FormatUint(uint64(u.ID), 10)
+
 		rows = append(rows, html.Tr(
 			html.Td(html.Strong(gomponents.Text(u.Username))),
 			html.Td(gomponents.Text(roleLabels[u.Role]), userFeatureBadges(u)),
-			html.Td(html.Class("small"), gomponents.Text(groups)),
-			html.Td(html.Class("small text-muted"), gomponents.Text(orDash(shortTime(u.LastLogin)))),
-			html.Td(html.Class("text-nowrap"), userActivityButtons(id, u.Username, activity[strings.ToLower(u.Username)])),
-			html.Td(html.Class("text-end text-nowrap"),
-				html.A(html.Class("btn btn-sm btn-outline-primary me-1"), html.Href("/api/admin/users?edit="+id),
-					html.I(html.Class("fa-solid fa-pen me-1")), gomponents.Text("Edit")),
-				html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-warning me-1"),
-					gomponents.Attr("onclick", "usersResetPassword("+id+", "+jsString(u.Username)+")"),
-					html.I(html.Class("fa-solid fa-key me-1")), gomponents.Text("Reset password")),
-				html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-danger"),
-					hx.Post("/api/admin/users/delete"), hx.Vals(`{"id": "`+id+`"}`), hx.Headers(wizardCSRFHeader(csrf)),
-					hx.Target("#usersContent"), hx.Swap("innerHTML"),
+			html.Td(
+				html.Class("small"),
+				gomponents.Text(groups),
+				gomponents.If(
+					u.Role != database.RoleAdmin && len(shares[strings.ToLower(u.Username)]) > 0,
+					html.Div(
+						html.Class("text-muted"),
+						html.I(html.Class("fa-solid fa-share-nodes me-1")),
+						gomponents.Text(shareSummary(shares[strings.ToLower(u.Username)])),
+					),
+				),
+			),
+			html.Td(
+				html.Class("small text-muted"),
+				gomponents.Text(orDash(shortTime(u.LastLogin))),
+			),
+			html.Td(
+				html.Class("text-nowrap"),
+				userActivityButtons(id, u.Username, activity[strings.ToLower(u.Username)]),
+			),
+			html.Td(
+				html.Class("text-end text-nowrap"),
+				html.A(
+					html.Class("btn btn-sm btn-outline-primary me-1"),
+					html.Href("/api/admin/users?edit="+id),
+					html.I(html.Class("fa-solid fa-pen me-1")),
+					gomponents.Text("Edit"),
+				),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-warning me-1"),
+					gomponents.Attr(
+						"onclick",
+						"usersResetPassword("+id+", "+jsString(u.Username)+")",
+					),
+					html.I(html.Class("fa-solid fa-key me-1")),
+					gomponents.Text("Reset password"),
+				),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-danger"),
+					hx.Post(
+						"/api/admin/users/delete",
+					),
+					hx.Vals(`{"id": "`+id+`"}`),
+					hx.Headers(wizardCSRFHeader(csrf)),
+					hx.Target("#usersContent"),
+					hx.Swap("innerHTML"),
 					hx.Confirm("Delete the account "+u.Username+"? It is logged out at once."),
-					html.I(html.Class("fa-solid fa-trash me-1")), gomponents.Text("Delete"))),
+					html.I(html.Class("fa-solid fa-trash me-1")),
+					gomponents.Text("Delete"),
+				),
+			),
 		))
 	}
 
-	list := gomponents.Node(html.P(html.Class("text-muted"), gomponents.Text("No accounts yet.")))
+	list := html.P(html.Class("text-muted"), gomponents.Text("No accounts yet."))
 	if len(rows) > 0 {
-		list = html.Div(html.Class("table-responsive"), html.Table(html.Class("table table-sm align-middle"),
-			html.THead(html.Tr(html.Th(gomponents.Text("Name")), html.Th(gomponents.Text("Role")),
-				html.Th(gomponents.Text("Media groups")), html.Th(gomponents.Text("Last login")), html.Th(gomponents.Text("Activity")), html.Th())),
-			html.TBody(gomponents.Group(rows))))
+		list = html.Div(
+			html.Class("table-responsive"),
+			html.Table(html.Class("table table-sm align-middle"),
+				html.THead(html.Tr(
+					html.Th(gomponents.Text("Name")),
+					html.Th(gomponents.Text("Role")),
+					html.Th(
+						gomponents.Text("Media groups"),
+					),
+					html.Th(gomponents.Text("Last login")),
+					html.Th(gomponents.Text("Activity")),
+					html.Th(),
+				)),
+				html.TBody(gomponents.Group(rows))),
+		)
+	}
+
+	var shareCard gomponents.Node
+
+	if edit != nil && edit.ID != 0 && edit.Role != database.RoleAdmin {
+		shareCard = renderUserShares(csrf, edit, "")
 	}
 
 	return html.Div(
 		gomponents.Raw(alert),
 		html.Div(html.Class("card mb-4"), html.Div(html.Class("card-body"), list)),
 		renderUserForm(csrf, edit),
+		shareCard,
 		userActivityModal(),
 		html.Script(gomponents.Raw(`function usersActivity(id, what, title) {
 	var modal = document.getElementById('usersActivityModal');
@@ -145,7 +215,13 @@ func userFeatureBadges(u *database.User) gomponents.Node {
 
 	nodes := make([]gomponents.Node, 0, 4)
 	for _, f := range u.FeatureList() {
-		nodes = append(nodes, html.Span(html.Class("badge text-bg-light border ms-1"), gomponents.Text(f)))
+		nodes = append(
+			nodes,
+			html.Span(
+				html.Class("badge bg-body-tertiary text-body border ms-1"),
+				gomponents.Text(f),
+			),
+		)
 	}
 
 	return gomponents.Group(nodes)
@@ -162,73 +238,215 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 
 	roles := make([]gomponents.Node, 0, len(database.Roles))
 	for _, r := range database.Roles {
-		roles = append(roles, html.Option(html.Value(r), gomponents.If(r == u.Role, html.Selected()), gomponents.Text(roleLabels[r])))
+		roles = append(
+			roles,
+			html.Option(
+				html.Value(r),
+				gomponents.If(r == u.Role, html.Selected()),
+				gomponents.Text(roleLabels[r]),
+			),
+		)
 	}
 
 	features := make([]gomponents.Node, 0, len(database.Features))
 	for _, f := range database.Features {
 		id := "userFeature_" + f
-		features = append(features, html.Div(html.Class("col-sm-6 col-xl-3"), html.Div(html.Class("form-check"),
-			html.Input(html.Type("checkbox"), html.Class("form-check-input user-feature"), html.ID(id), html.Name("features"), html.Value(f),
-				gomponents.If(slices.Contains(u.FeatureList(), f), html.Checked())),
-			html.Label(html.Class("form-check-label"), html.For(id), gomponents.Text(featureLabels[f])))))
+
+		features = append(
+			features,
+			html.Div(html.Class("col-sm-6 col-xl-3"), html.Div(
+				html.Class("form-check"),
+				html.Input(
+					html.Type("checkbox"),
+					html.Class("form-check-input user-feature"),
+					html.ID(id),
+					html.Name("features"),
+					html.Value(f),
+					gomponents.If(slices.Contains(u.FeatureList(), f), html.Checked()),
+				),
+				html.Label(
+					html.Class("form-check-label"),
+					html.For(id),
+					gomponents.Text(featureLabels[f]),
+				),
+			)),
+		)
 	}
 
-	presets, _ := json.Marshal(database.RoleFeatures)
+	presets := jsonValue(database.RoleFeatures)
 
 	groups := make([]gomponents.Node, 0, 8)
 
+	names := make([]string, 0, 8)
 	for _, g := range libraryGroups() {
-		id := "userGroup_" + g.Name
-		groups = append(groups, html.Div(html.Class("col-sm-6 col-md-4 col-xl-3"), html.Div(html.Class("form-check"),
-			html.Input(html.Type("checkbox"), html.Class("form-check-input"), html.ID(id), html.Name("groups"), html.Value(g.Name),
-				gomponents.If(slices.ContainsFunc(u.Groups(), func(x string) bool { return strings.EqualFold(x, g.Name) }), html.Checked())),
-			html.Label(html.Class("form-check-label"), html.For(id), gomponents.Text(g.Name)))))
+		names = append(names, g.Name)
+	}
+
+	for _, g := range config.GetSettingsGameAll() {
+		if g.Name != "" {
+			names = append(names, config.GamePrefix+g.Name)
+		}
+	}
+
+	for _, g := range config.GetSettingsPictureAll() {
+		if g.Name != "" {
+			names = append(names, config.PicturePrefix+g.Name)
+		}
+	}
+
+	for _, name := range names {
+		id := "userGroup_" + name
+
+		groups = append(
+			groups,
+			html.Div(html.Class("col-sm-6 col-md-4 col-xl-3"), html.Div(
+				html.Class("form-check"),
+				html.Input(
+					html.Type("checkbox"),
+					html.Class("form-check-input"),
+					html.ID(id),
+					html.Name("groups"),
+					html.Value(name),
+					gomponents.If(
+						slices.ContainsFunc(
+							u.Groups(),
+							func(x string) bool { return strings.EqualFold(x, name) },
+						),
+						html.Checked(),
+					),
+				),
+				html.Label(html.Class("form-check-label"), html.For(id), gomponents.Text(name)),
+			)),
+		)
 	}
 
 	return html.Div(html.Class("card"), html.Div(html.Class("card-body"),
 		html.H5(html.Class("card-title"), gomponents.Text(title)),
-		html.Form(html.ID("userForm"),
-			hx.Post("/api/admin/users/save"), hx.Headers(wizardCSRFHeader(csrf)), hx.Target("#usersContent"), hx.Swap("innerHTML"),
-			gomponents.If(u.ID != 0, html.Input(html.Type("hidden"), html.Name("id"), html.Value(strconv.FormatUint(uint64(u.ID), 10)))),
+		html.Form(
+			html.ID("userForm"),
+			hx.Post(
+				"/api/admin/users/save",
+			),
+			hx.Headers(wizardCSRFHeader(csrf)),
+			hx.Target("#usersContent"),
+			hx.Swap("innerHTML"),
+			gomponents.If(
+				u.ID != 0,
+				html.Input(
+					html.Type("hidden"),
+					html.Name("id"),
+					html.Value(strconv.FormatUint(uint64(u.ID), 10)),
+				),
+			),
 			html.Div(html.Class("row g-3"),
-				html.Div(html.Class("col-md-4"),
-					html.Label(html.Class("form-label"), html.For("userName"), gomponents.Text("Name")),
-					html.Input(html.Type("text"), html.Class("form-control"), html.ID("userName"), html.Name("username"),
-						html.Value(u.Username), html.Required(), gomponents.Attr("autocomplete", "off"))),
-				html.Div(html.Class("col-md-4"),
-					html.Label(html.Class("form-label"), html.For("userRole"), gomponents.Text("Role")),
-					html.Select(html.Class("form-select"), html.ID("userRole"), html.Name("role"), gomponents.Group(roles),
-						gomponents.Attr("onchange", "userRolePreset(this.value)"))),
-				gomponents.If(u.ID == 0, html.Div(html.Class("col-md-4"),
-					html.Label(html.Class("form-label"), html.For("userPassword"), gomponents.Text("Password")),
-					html.Input(html.Type("password"), html.Class("form-control"), html.ID("userPassword"), html.Name("password"),
-						html.MinLength("8"), html.Required(), gomponents.Attr("autocomplete", "new-password")),
-					html.Div(html.Class("form-text"), gomponents.Text("At least 8 characters.")))),
-				html.Div(html.Class("col-12"),
+				html.Div(
+					html.Class("col-md-4"),
+					html.Label(
+						html.Class("form-label"),
+						html.For("userName"),
+						gomponents.Text("Name"),
+					),
+					html.Input(
+						html.Type("text"),
+						html.Class("form-control"),
+						html.ID("userName"),
+						html.Name("username"),
+						html.Value(
+							u.Username,
+						),
+						html.Required(),
+						gomponents.Attr("autocomplete", "off"),
+					),
+				),
+				html.Div(
+					html.Class("col-md-4"),
+					html.Label(
+						html.Class("form-label"),
+						html.For("userRole"),
+						gomponents.Text("Role"),
+					),
+					html.Select(
+						html.Class("form-select"),
+						html.ID("userRole"),
+						html.Name("role"),
+						gomponents.Group(roles),
+						gomponents.Attr("onchange", "userRolePreset(this.value)"),
+					),
+				),
+				gomponents.If(u.ID == 0, html.Div(
+					html.Class("col-md-4"),
+					html.Label(
+						html.Class("form-label"),
+						html.For("userPassword"),
+						gomponents.Text("Password"),
+					),
+					html.Input(
+						html.Type("password"),
+						html.Class("form-control"),
+						html.ID("userPassword"),
+						html.Name("password"),
+						html.MinLength(
+							"8",
+						),
+						html.Required(),
+						gomponents.Attr("autocomplete", "new-password"),
+					),
+					html.Div(html.Class("form-text"), gomponents.Text("At least 8 characters.")),
+				)),
+				html.Div(
+					html.Class("col-12"),
 					html.Div(html.Class("form-label"), gomponents.Text("Media groups")),
 					html.Div(html.Class("row g-1"), gomponents.Group(groups)),
-					html.Div(html.Class("form-text"), gomponents.Text("What the account sees in the Library, Calendar and Add Media. Admins always see everything."))),
-				html.Div(html.Class("col-12"),
+					html.Div(
+						html.Class("form-text"),
+						gomponents.Text(
+							"What the account sees in the Library, Calendar and Add Media. Admins always see everything.",
+						),
+					),
+				),
+				html.Div(
+					html.Class("col-12"),
 					html.Div(html.Class("form-label"), gomponents.Text("Features")),
 					html.Div(html.Class("row g-1"), gomponents.Group(features)),
-					html.Div(html.Class("form-text"), gomponents.Text("Choosing a role ticks its features; switch single ones as needed. Admins may do everything."))),
+					html.Div(
+						html.Class("form-text"),
+						gomponents.Text(
+							"Choosing a role ticks its features; switch single ones as needed. Admins may do everything.",
+						),
+					),
+				),
 			),
 			html.Script(gomponents.Raw(`var userRoleFeatures = `+string(presets)+`;
 function userRolePreset(role) {
 	var on = userRoleFeatures[role] || [];
 	document.querySelectorAll('#userForm .user-feature').forEach(function (c) { c.checked = on.indexOf(c.value) >= 0; });
 }`)),
-			html.Div(html.Class("mt-3"),
-				html.Button(html.Type("submit"), html.Class("btn btn-primary me-2"), gomponents.Text(button)),
-				gomponents.If(u.ID != 0, html.A(html.Class("btn btn-outline-secondary"), html.Href("/api/admin/users"), gomponents.Text("Cancel")))),
+			html.Div(
+				html.Class("mt-3"),
+				html.Button(
+					html.Type("submit"),
+					html.Class("btn btn-primary me-2"),
+					gomponents.Text(button),
+				),
+				gomponents.If(
+					u.ID != 0,
+					html.A(
+						html.Class("btn btn-outline-secondary"),
+						html.Href("/api/admin/users"),
+						gomponents.Text("Cancel"),
+					),
+				),
+			),
 		)))
 }
 
 // usersReply re-renders the page content with an alert.
 func usersReply(c *gin.Context, edit *database.User, msg, level string) {
 	c.Header("Content-Type", "text/html")
-	c.String(http.StatusOK, renderComponentToString(renderUsersContent(getCSRFToken(c), edit, renderAlert(msg, level))))
+	c.String(
+		http.StatusOK,
+		renderComponentToString(renderUsersContent(getCSRFToken(c), edit, renderAlert(msg, level))),
+	)
 }
 
 // HandleUserSave creates or updates an account (/admin/users/save).
@@ -246,12 +464,14 @@ func HandleUserSave(c *gin.Context) {
 
 	if strings.EqualFold(u.Username, DefaultUsername) {
 		usersReply(c, &u, database.ErrUserReserved.Error(), "danger")
+
 		return
 	}
 
 	if u.ID == 0 {
 		if err := database.InsertUser(&u, c.PostForm("password")); err != nil {
 			usersReply(c, nil, "Not added: "+err.Error(), "danger")
+
 			return
 		}
 
@@ -263,12 +483,19 @@ func HandleUserSave(c *gin.Context) {
 	old, err := database.GetUserByID(&u.ID)
 	if err != nil || old.ID == 0 {
 		usersReply(c, nil, "The account no longer exists.", "warning")
+
 		return
 	}
 
 	if err := database.UpdateUser(&u); err != nil {
 		usersReply(c, &u, "Not saved: "+err.Error(), "danger")
+
 		return
+	}
+
+	if !strings.EqualFold(old.Username, u.Username) {
+		database.RenameAccountShares(old.Username, u.Username)
+		clearShareCache()
 	}
 
 	// Sessions carry name, role and groups: log the account out.
@@ -281,6 +508,7 @@ func HandleUserDelete(c *gin.Context) {
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	if err != nil {
 		usersReply(c, nil, "Unknown account.", "warning")
+
 		return
 	}
 
@@ -289,14 +517,18 @@ func HandleUserDelete(c *gin.Context) {
 	u, err := database.GetUserByID(&uid)
 	if err != nil || u.ID == 0 {
 		usersReply(c, nil, "The account no longer exists.", "warning")
+
 		return
 	}
 
 	if err := database.DeleteUser(&uid); err != nil {
 		usersReply(c, nil, "Not deleted: "+err.Error(), "danger")
+
 		return
 	}
 
+	database.DeleteAccountShares(u.Username)
+	clearShareCache()
 	sessionStore.deleteUserSessions(u.Username)
 	usersReply(c, nil, "Account "+u.Username+" deleted.", "success")
 }
@@ -307,6 +539,7 @@ func HandleUserPassword(c *gin.Context) {
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	if err != nil {
 		usersReply(c, nil, "Unknown account.", "warning")
+
 		return
 	}
 
@@ -315,11 +548,13 @@ func HandleUserPassword(c *gin.Context) {
 	u, err := database.GetUserByID(&uid)
 	if err != nil || u.ID == 0 {
 		usersReply(c, nil, "The account no longer exists.", "warning")
+
 		return
 	}
 
 	if err := database.SetUserPassword(&uid, c.PostForm("password")); err != nil {
 		usersReply(c, nil, "Password not changed: "+err.Error(), "danger")
+
 		return
 	}
 
@@ -331,37 +566,414 @@ func HandleUserPassword(c *gin.Context) {
 func AccountPage(c *gin.Context) {
 	acc := accessOf(c)
 
-	var body gomponents.Node
+	csrf := getCSRFToken(c)
+
+	var tabs []pageTab
 
 	if acc.Name == DefaultUsername {
-		body = gomponents.Raw(renderAlert(t("This is the built-in admin login. Its password is the web API key: change it under Configuration → General."), "info"))
+		tabs = append(
+			tabs,
+			pageTab{id: "acc-account", icon: "fa-key", label: t("Login"), body: gomponents.Raw(
+				renderAlert(
+					t(
+						"This is the built-in admin login. Its password is the web API key: change it under Configuration → General.",
+					),
+					"info",
+				),
+			)},
+		)
 	} else {
-		body = html.Div(html.Div(html.ID("accountContent"), renderAccountForm(getCSRFToken(c), "")),
-			gomponents.If(providers.MailNotification() != nil, renderEmailForm(getCSRFToken(c), database.GetUserEmail(acc.Name), "")),
-			renderMessagesForm(getCSRFToken(c), acc, ""))
+		tabs = append(
+			tabs,
+			pageTab{id: "acc-account", icon: "fa-key", label: t("Login"), body: html.Div(
+				html.Div(html.ID("accountContent"), renderAccountForm(csrf, "")),
+				gomponents.If(
+					providers.MailNotification() != nil,
+					renderEmailForm(csrf, database.GetUserEmail(acc.Name), ""),
+				),
+			)},
+		)
+
+		messages := renderMessagesForm(csrf, acc, "")
+		if messages != nil || !acc.Admin() {
+			tabs = append(
+				tabs,
+				pageTab{
+					id:    "acc-messages",
+					icon:  "fa-envelope",
+					label: t("Messages"),
+					body: html.Div(
+						messages,
+						gomponents.If(!acc.Admin(), renderContactForm(csrf, acc.Name, "")),
+					),
+				},
+			)
+		}
+
+		if !acc.Admin() && acc.CanShare() {
+			tabs = append(
+				tabs,
+				pageTab{
+					id:    "acc-shares",
+					icon:  "fa-share-nodes",
+					label: t("Shared links"),
+					body:  renderAccountShares(c, csrf),
+				},
+			)
+		}
 	}
 
-	renderPageIn(c, t("My Account"), false, html.Div(html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader("fa-solid fa-user", t("My Account"), tf("Signed in as %s (%s).", acc.Name, roleLabels[acc.Role])),
-		body, renderAccountApps(c, acc)))
+	tabs = append(
+		tabs,
+		pageTab{
+			id:    "acc-playback",
+			icon:  "fa-circle-play",
+			label: t("Playback"),
+			body:  renderPlaybackForm(acc),
+		},
+	)
+
+	if apps := renderAccountApps(c, acc); apps != nil {
+		tabs = append(
+			tabs,
+			pageTab{
+				id:    "acc-apps",
+				icon:  "fa-mobile-screen",
+				label: t("Apps and devices"),
+				body:  apps,
+			},
+		)
+	}
+
+	renderPageIn(c, t("My Account"), false, html.Div(
+		html.Class("config-section-enhanced"),
+		renderEnhancedPageHeader(
+			"fa-solid fa-user",
+			t("My Account"),
+			tf("Signed in as %s (%s).", acc.Name, roleLabels[acc.Role]),
+		),
+		renderHorizontalTabs(t("Sections"), tabs),
+	))
+}
+
+// renderPlaybackForm is the account's player settings, like Plex's: the
+// video quality it starts with, in the internet and at home (adjusted to
+// the connection on request), and upscaling video beyond a file's
+// resolution and audio beyond its bitrate (offered on request only).
+func renderPlaybackForm(acc *userAccess) gomponents.Node {
+	name := accName(acc)
+	up := playUpscaleOf(acc)
+	setting := func(key string) string { return database.GetUserSetting(name, key) }
+
+	save := "var s=this; gmdSetSetting(s.name, s.type === 'checkbox' ? (s.checked ? '1' : '') : s.value)" +
+		".then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } s.classList.add('is-valid'); setTimeout(function () { s.classList.remove('is-valid'); }, 1500); })" +
+		".catch(function (e) { alert(e.message); })"
+
+	check := func(key, label, help string) gomponents.Node {
+		return html.Div(
+			html.Class("form-check mb-3"),
+			html.Input(
+				html.Type("checkbox"),
+				html.Class("form-check-input"),
+				html.ID("acc_"+key),
+				html.Name(key),
+				gomponents.If(
+					setting(key) == "1",
+					html.Checked(),
+				),
+				gomponents.Attr("onchange", save),
+			),
+			html.Label(
+				html.Class("form-check-label"),
+				html.For("acc_"+key),
+				gomponents.Text(label),
+			),
+			gomponents.If(help != "", html.Div(html.Class("form-text"), gomponents.Text(help))),
+		)
+	}
+
+	// The quality: the original, or at most a profile of player_video_profiles.
+	quality := func(key, label, first, help string) gomponents.Node {
+		cur := setting(key)
+		profiles := videoProfiles()
+		opts := make([]gomponents.Node, 0, 1+len(profiles))
+
+		opts = append(opts, html.Option(
+			html.Value(""),
+			gomponents.If(cur == "", html.Selected()),
+			gomponents.Text(first),
+		))
+
+		for _, vp := range profiles {
+			opts = append(
+				opts,
+				html.Option(
+					html.Value(vp.Name),
+					gomponents.If(cur == vp.Name, html.Selected()),
+					gomponents.Text(
+						fmt.Sprintf("%s · %.1f Mbit/s", vp.Name, float64(vp.VKbps+vp.AKbps)/1000),
+					),
+				),
+			)
+		}
+
+		return html.Div(
+			html.Class("mb-3"),
+			html.Label(html.Class("form-label"), html.For("acc_"+key), gomponents.Text(label)),
+			html.Select(
+				html.Class("form-select"),
+				html.ID("acc_"+key),
+				html.Name(key),
+				gomponents.Attr("onchange", save),
+				gomponents.Group(opts),
+			),
+			html.Div(html.Class("form-text"), gomponents.Text(help)),
+		)
+	}
+
+	heights := upscaleHeights()
+	ups := make([]gomponents.Node, 0, 1+len(heights))
+
+	ups = append(ups, html.Option(
+		html.Value(""),
+		gomponents.If(up.Video == 0, html.Selected()),
+		gomponents.Text(t("Never: at most the file’s own resolution")),
+	))
+
+	for _, h := range heights {
+		label := strconv.Itoa(h) + "p"
+		if h == 2160 {
+			label += " (4K)"
+		}
+
+		ups = append(
+			ups,
+			html.Option(
+				html.Value(strconv.Itoa(h)),
+				gomponents.If(up.Video == h, html.Selected()),
+				gomponents.Text(label),
+			),
+		)
+	}
+
+	return html.Div(
+		html.Class("card mt-3"),
+		html.Style("max-width: 40rem"),
+		html.Div(
+			html.Class("card-body"),
+			html.H5(html.Class("card-title"), gomponents.Text(t("Playback"))),
+			check(
+				settingQualityAuto,
+				t("Adjust the quality automatically"),
+				t(
+					"The player starts with the best quality the connection carries without stalls (up to the quality below) and steps down when playback keeps stalling.",
+				),
+			),
+			html.H6(
+				html.Class("mt-4 pb-1 border-bottom fw-semibold"),
+				gomponents.Text(t("Internet streaming")),
+			),
+			quality(
+				settingQualityInternet,
+				t("Video quality"),
+				t("Maximum (original)"),
+				t(
+					"The quality videos start with outside the home network. Too high a bitrate starts late and stalls more often.",
+				),
+			),
+			check(
+				settingQualitySmall,
+				t("Play smaller videos in original quality"),
+				t(
+					"When a video’s own bitrate is below the quality above, it plays unconverted: the original quality, but it may stall.",
+				),
+			),
+			html.H6(
+				html.Class("mt-4 pb-1 border-bottom fw-semibold"),
+				gomponents.Text(t("Home network streaming")),
+			),
+			quality(settingQualityHome, t("Video quality"), t("Recommended (original)"),
+				t("The quality videos start with in the home network (Wi-Fi, LAN).")),
+			html.H6(
+				html.Class("mt-4 pb-1 border-bottom fw-semibold"),
+				gomponents.Text(t("Audio and subtitles")),
+			),
+			check(
+				settingTracksAuto,
+				t("Select audio and subtitle tracks automatically"),
+				t(
+					"Where possible, audio and subtitle tracks in the preferred languages are chosen. Otherwise the languages picked last are used.",
+				),
+			),
+			languageSelect(
+				settingAudioLang,
+				t("Preferred audio language"),
+				setting(settingAudioLang),
+				save,
+			),
+			html.Div(
+				html.Class("mb-3"),
+				html.Label(
+					html.Class("form-label"),
+					html.For("acc_"+settingSubMode),
+					gomponents.Text(t("Subtitle mode")),
+				),
+				html.Select(
+					html.Class("form-select"),
+					html.ID("acc_"+settingSubMode),
+					html.Name(settingSubMode),
+					gomponents.Attr("onchange", save),
+					gomponents.Group(subModeOptions(setting(settingSubMode))),
+				),
+			),
+			languageSelect(
+				settingSubLang,
+				t("Preferred subtitle language"),
+				setting(settingSubLang),
+				save,
+			),
+			renderSubStyleSettings(setting, save),
+			renderWatchedGroupsSetting(setting(settingWatchedGroups), save),
+			html.H6(
+				html.Class("mt-4 pb-1 border-bottom fw-semibold"),
+				gomponents.Text(t("Upscaling")),
+			),
+			html.P(
+				html.Class("small text-muted"),
+				gomponents.Text(
+					t(
+						"The player offers conversions up to the file’s own resolution and bitrate: more adds no detail, only data. Allow more here, for a TV that upscales badly.",
+					),
+				),
+			),
+			html.Div(
+				html.Class("mb-3"),
+				html.Label(
+					html.Class("form-label"),
+					html.For("acc_upscale_video"),
+					gomponents.Text(t("Upscale video up to")),
+				),
+				html.Select(
+					html.Class("form-select"),
+					html.ID("acc_upscale_video"),
+					html.Name(settingUpscaleVideo),
+					gomponents.Attr("onchange", save),
+					gomponents.Group(ups),
+				),
+			),
+			html.Div(
+				html.Class("form-check"),
+				html.Input(
+					html.Type("checkbox"),
+					html.Class("form-check-input"),
+					html.ID("acc_upscale_audio"),
+					html.Name(settingUpscaleAudio),
+					gomponents.If(up.Audio, html.Checked()),
+					gomponents.Attr("onchange", save),
+				),
+				html.Label(
+					html.Class("form-check-label"),
+					html.For("acc_upscale_audio"),
+					gomponents.Text(t("Offer audio bitrates above the file’s own")),
+				),
+			),
+		),
+	)
+}
+
+// renderWatchedGroupsSetting is the account's choice whether a title
+// watched in one media group counts as watched in the others.
+func renderWatchedGroupsSetting(cur, save string) gomponents.Node {
+	server := t("off")
+	if g := config.GetSettingsGeneral(); g != nil && g.WatchedAcrossGroups {
+		server = t("on")
+	}
+
+	opt := func(v, label string) gomponents.Node {
+		return html.Option(
+			html.Value(v),
+			gomponents.If(cur == v, html.Selected()),
+			gomponents.Text(label),
+		)
+	}
+
+	return gomponents.Group([]gomponents.Node{
+		html.H6(
+			html.Class("mt-4 pb-1 border-bottom fw-semibold"),
+			gomponents.Text(t("Watched state")),
+		),
+		html.Div(
+			html.Class("mb-3"),
+			html.Label(
+				html.Class("form-label"),
+				html.For("acc_"+settingWatchedGroups),
+				gomponents.Text(t("Watched in one group")),
+			),
+			html.Select(
+				html.Class("form-select"),
+				html.ID("acc_"+settingWatchedGroups),
+				html.Name(settingWatchedGroups),
+				gomponents.Attr("onchange", save),
+				opt("", tf("Like the server setting (%s)", server)),
+				opt("1", t("Counts as watched in every group that has the title")),
+				opt("0", t("Counts as watched only in that group")),
+			),
+			html.Div(
+				html.Class("form-text"),
+				gomponents.Text(
+					t(
+						"For a movie or episode that is in several media groups (for example in English and in German): marking it watched or unwatched, or playing it to the end, does the same in the other groups.",
+					),
+				),
+			),
+		),
+	})
 }
 
 func renderAccountForm(csrf, alert string) gomponents.Node {
 	field := func(name, label string) gomponents.Node {
-		return html.Div(html.Class("mb-3"),
+		return html.Div(
+			html.Class("mb-3"),
 			html.Label(html.Class("form-label"), html.For("acc_"+name), gomponents.Text(label)),
-			html.Input(html.Type("password"), html.Class("form-control"), html.ID("acc_"+name), html.Name(name), html.Required(),
-				gomponents.Attr("autocomplete", map[bool]string{true: "current-password", false: "new-password"}[name == "current"])))
+			html.Input(
+				html.Type("password"),
+				html.Class("form-control"),
+				html.ID("acc_"+name),
+				html.Name(name),
+				html.Required(),
+				gomponents.Attr(
+					"autocomplete",
+					map[bool]string{true: "current-password", false: "new-password"}[name == "current"],
+				),
+			),
+		)
 	}
 
-	return html.Div(gomponents.Raw(alert),
-		html.Div(html.Class("card"), html.Style("max-width: 32rem"), html.Div(html.Class("card-body"),
-			html.H5(html.Class("card-title"), gomponents.Text(t("Change password"))),
-			html.Form(hx.Post("/api/admin/account"), hx.Headers(wizardCSRFHeader(csrf)), hx.Target("#accountContent"), hx.Swap("innerHTML"),
-				field("current", t("Current password")),
-				field("password", t("New password (at least 8 characters)")),
-				field("confirm", t("New password again")),
-				html.Button(html.Type("submit"), html.Class("btn btn-primary"), gomponents.Text(t("Change password")))))))
+	return html.Div(
+		gomponents.Raw(alert),
+		html.Div(
+			html.Class("card"),
+			html.Style("max-width: 32rem"),
+			html.Div(
+				html.Class("card-body"),
+				html.H5(html.Class("card-title"), gomponents.Text(t("Change password"))),
+				html.Form(
+					hx.Post("/api/admin/account"),
+					hx.Headers(wizardCSRFHeader(csrf)),
+					hx.Target("#accountContent"),
+					hx.Swap("innerHTML"),
+					field("current", t("Current password")),
+					field("password", t("New password (at least 8 characters)")),
+					field("confirm", t("New password again")),
+					html.Button(
+						html.Type("submit"),
+						html.Class("btn btn-primary"),
+						gomponents.Text(t("Change password")),
+					),
+				),
+			),
+		),
+	)
 }
 
 // HandleAccountPassword changes the own password (POST /admin/account). The
@@ -370,27 +982,37 @@ func HandleAccountPassword(c *gin.Context) {
 	acc := accessOf(c)
 	reply := func(msg, level string) {
 		c.Header("Content-Type", "text/html")
-		c.String(http.StatusOK, renderComponentToString(renderAccountForm(getCSRFToken(c), renderAlert(msg, level))))
+		c.String(
+			http.StatusOK,
+			renderComponentToString(renderAccountForm(getCSRFToken(c), renderAlert(msg, level))),
+		)
 	}
 
 	u, err := database.GetUserByName(&acc.Name)
 	if err != nil || u.ID == 0 {
-		reply(t("The built-in admin's password is the web API key (Configuration → General)."), "info")
+		reply(
+			t("The built-in admin's password is the web API key (Configuration → General)."),
+			"info",
+		)
+
 		return
 	}
 
 	if !database.CheckPassword(u.PasswordHash, c.PostForm("current")) {
 		reply(t("The current password is wrong."), "danger")
+
 		return
 	}
 
 	if c.PostForm("password") != c.PostForm("confirm") {
 		reply(t("The new passwords differ."), "danger")
+
 		return
 	}
 
 	if err := database.SetUserPassword(&u.ID, c.PostForm("password")); err != nil {
 		reply(tf("Not changed: %s", t(err.Error())), "danger")
+
 		return
 	}
 
@@ -399,13 +1021,91 @@ func HandleAccountPassword(c *gin.Context) {
 	keep, _ := c.Cookie("session_id")
 
 	sessionStore.mutex.Lock()
+
 	for id, s := range sessionStore.sessions {
 		if id != keep && strings.EqualFold(s.UserID, u.Username) {
 			delete(sessionStore.sessions, id)
 		}
 	}
+
 	sessionStore.mutex.Unlock()
 
 	setRememberCookie(c, "", -1)
 	reply(t("Password changed."), "success")
+}
+
+// languageSelect is a language setting of the account: the ISO 639-1
+// languages by name.
+func languageSelect(key, label, cur, onchange string) gomponents.Node {
+	codes := make([]string, 0, len(config.LanguageNames))
+	for code := range config.LanguageNames {
+		codes = append(codes, code)
+	}
+
+	slices.SortFunc(
+		codes,
+		func(a, b string) int { return strings.Compare(config.LanguageNames[a], config.LanguageNames[b]) },
+	)
+
+	opts := make([]gomponents.Node, 0, 1+len(codes))
+
+	opts = append(opts,
+		html.Option(
+			html.Value(""),
+			gomponents.If(cur == "", html.Selected()),
+			gomponents.Text(t("Not set")),
+		),
+	)
+
+	for _, code := range codes {
+		opts = append(
+			opts,
+			html.Option(
+				html.Value(code),
+				gomponents.If(code == cur, html.Selected()),
+				gomponents.Text(langLabel(config.LanguageNames[code])),
+			),
+		)
+	}
+
+	return html.Div(
+		html.Class("mb-3"),
+		html.Label(html.Class("form-label"), html.For("acc_"+key), gomponents.Text(label)),
+		html.Select(
+			html.Class("form-select"),
+			html.ID("acc_"+key),
+			html.Name(key),
+			gomponents.Attr("onchange", onchange),
+			gomponents.Group(opts),
+		),
+	)
+}
+
+// subModeOptions are the choices of sub_mode.
+func subModeOptions(cur string) []gomponents.Node {
+	labels := map[string]string{
+		"off": t(
+			"Off",
+		),
+		"foreign": t("With foreign-language audio"),
+		"always":  t("Always"),
+		"forced":  t("Forced subtitles only"),
+	}
+
+	cur = cmp.Or(cur, "foreign")
+
+	out := make([]gomponents.Node, 0, len(subModes))
+
+	for _, m := range subModes {
+		out = append(
+			out,
+			html.Option(
+				html.Value(m),
+				gomponents.If(m == cur, html.Selected()),
+				gomponents.Text(labels[m]),
+			),
+		)
+	}
+
+	return out
 }

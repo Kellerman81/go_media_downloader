@@ -115,7 +115,12 @@ func TestMP3VBRFrameWalk(t *testing.T) {
 	t.Logf("VBR header=%s frameWalk=%s (%d frames)", header, walk, frames)
 
 	if absDur(walk-header) > time.Second {
-		t.Errorf("frame-walk %s differs from Xing header %s by %s", walk, header, absDur(walk-header))
+		t.Errorf(
+			"frame-walk %s differs from Xing header %s by %s",
+			walk,
+			header,
+			absDur(walk-header),
+		)
 	}
 
 	if absDur(walk-60*time.Second) > time.Second {

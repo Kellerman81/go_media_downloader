@@ -1,0 +1,418 @@
+package database
+
+import "strings"
+
+// Picture is a file of a pictures group (pictures table).
+type Picture struct {
+	ID          uint     `db:"id"`
+	MediaGroup  string   `db:"media_group"` // group name without picture_
+	Location    string   `db:"location"`
+	Folder      string   `db:"folder"` // below its root folder, "/"-separated; "" the root
+	FileSize    int64    `db:"file_size"`
+	FileMtime   int64    `db:"file_mtime"` // unix seconds
+	Width       int      `db:"width"`
+	Height      int      `db:"height"`
+	Orientation int      `db:"orientation"`
+	TakenAt     string   `db:"taken_at"` // "2006-01-02 15:04:05", the camera's local time
+	TakenSource string   `db:"taken_source"`
+	Camera      string   `db:"camera"`
+	Lens        string   `db:"lens"`
+	Latitude    *float64 `db:"latitude"`
+	Longitude   *float64 `db:"longitude"`
+	Place       string   `db:"place"`
+	Country     string   `db:"country"`
+	Rating      int      `db:"rating"`
+	Favorite    bool     `db:"favorite"`
+	AIState     int      `db:"ai_state"`
+	CreatedAt   string   `db:"created_at"`
+}
+
+// PictureColumns are the columns of Picture.
+const PictureColumns = "id, media_group, location, folder, file_size, file_mtime, width, height, orientation, taken_at, taken_source, " +
+	"camera, lens, latitude, longitude, place, country, rating, favorite, ai_state, created_at"
+
+// PictureFileState is what a scan compares to see whether a file changed.
+type PictureFileState struct {
+	ID        uint   `db:"id"`
+	Location  string `db:"location"`
+	FileSize  int64  `db:"file_size"`
+	FileMtime int64  `db:"file_mtime"`
+}
+
+// PictureFileStates are the files of a group as last scanned.
+func PictureFileStates(group string) []PictureFileState {
+	return StructscanT[PictureFileState](
+		false,
+		0,
+		"select id, location, file_size, file_mtime from pictures where media_group = ?",
+		group,
+	)
+}
+
+// UpsertPicture stores a scanned file (by location) and returns its id. The
+// favorite and manual tags stay; the place is asked again when the
+// position changed.
+func UpsertPicture(p *Picture) (uint, error) {
+	id := Getdatarow[uint](
+		false,
+		`insert into pictures (media_group, location, folder, file_size, file_mtime, width, height, orientation,
+		taken_at, taken_source, camera, lens, latitude, longitude, rating)
+		values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		on conflict(location) do update set media_group = excluded.media_group, folder = excluded.folder,
+			file_size = excluded.file_size, file_mtime = excluded.file_mtime, width = excluded.width, height = excluded.height,
+			orientation = excluded.orientation, taken_at = excluded.taken_at, taken_source = excluded.taken_source,
+			camera = excluded.camera, lens = excluded.lens, rating = excluded.rating,
+			place = case when latitude is excluded.latitude and longitude is excluded.longitude then place else '' end,
+			country = case when latitude is excluded.latitude and longitude is excluded.longitude then country else '' end,
+			latitude = excluded.latitude, longitude = excluded.longitude
+		returning id`,
+		&p.MediaGroup,
+		&p.Location,
+		&p.Folder,
+		&p.FileSize,
+		&p.FileMtime,
+		&p.Width,
+		&p.Height,
+		&p.Orientation,
+		&p.TakenAt,
+		&p.TakenSource,
+		&p.Camera,
+		&p.Lens,
+		p.Latitude,
+		p.Longitude,
+		&p.Rating,
+	)
+	if id == 0 {
+		return 0, ErrNoPictureID
+	}
+
+	return id, nil
+}
+
+// ErrNoPictureID: the picture couldn't be stored.
+var ErrNoPictureID = errorString("picture not stored")
+
+type errorString string
+
+func (e errorString) Error() string { return string(e) }
+
+// SetPictureTags replaces the tags of one source (xmp, ai) of a picture.
+func SetPictureTags(id uint, source, kind string, values []string) {
+	ExecN(
+		"delete from picture_tags where picture_id = ? and source = ? and kind = ?",
+		&id,
+		&source,
+		&kind,
+	)
+
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			ExecN(
+				"insert or ignore into picture_tags (picture_id, kind, value, source) values (?, ?, ?, ?)",
+				&id,
+				&kind,
+				&v,
+				&source,
+			)
+		}
+	}
+}
+
+// AddPictureTag adds a tag (manual) to pictures.
+func AddPictureTag(ids []uint, kind, value string) {
+	for i := range ids {
+		ExecN(
+			"insert or ignore into picture_tags (picture_id, kind, value, source) values (?, ?, ?, 'manual')",
+			&ids[i],
+			&kind,
+			&value,
+		)
+	}
+}
+
+// RemovePictureTag removes a tag from pictures, whatever set it.
+func RemovePictureTag(ids []uint, kind, value string) {
+	for i := range ids {
+		ExecN(
+			"delete from picture_tags where picture_id = ? and kind = ? and value = ? collate nocase",
+			&ids[i],
+			&kind,
+			&value,
+		)
+	}
+}
+
+// PictureTag is a tag of a picture.
+type PictureTag struct {
+	Kind   string `db:"kind"   json:"kind"`
+	Value  string `db:"value"  json:"value"`
+	Source string `db:"source" json:"source"`
+}
+
+// PictureTags are the tags of a picture.
+func PictureTags(id uint) []PictureTag {
+	return StructscanT[PictureTag](
+		false,
+		8,
+		"select kind, value, source from picture_tags where picture_id = ? order by kind, value collate nocase",
+		&id,
+	)
+}
+
+// DeletePictures removes pictures (gone from disk) with their tags and faces.
+func DeletePictures(ids []uint) {
+	for i := range ids {
+		ExecN("delete from picture_tags where picture_id = ?", &ids[i])
+		ExecN("delete from picture_faces where picture_id = ?", &ids[i])
+		ExecN("delete from pictures where id = ?", &ids[i])
+	}
+}
+
+// DeletePictureGroupsExcept removes the pictures of groups no longer configured.
+func DeletePictureGroupsExcept(groups []string) {
+	keep := make(map[string]bool, len(groups))
+	for _, g := range groups {
+		keep[strings.ToLower(g)] = true
+	}
+
+	var gone []uint
+
+	for _, s := range StructscanT[Picture](false, 0, "select id, media_group from pictures") {
+		if !keep[strings.ToLower(s.MediaGroup)] {
+			gone = append(gone, s.ID)
+		}
+	}
+
+	DeletePictures(gone)
+}
+
+// GetPicture returns one picture.
+func GetPicture(id uint) (*Picture, error) {
+	return Structscan[Picture]("select "+PictureColumns+" from pictures where id = ?", false, &id)
+}
+
+// SetPictureFavorite marks or unmarks pictures as favorites.
+func SetPictureFavorite(ids []uint, on bool) {
+	for i := range ids {
+		ExecN("update pictures set favorite = ? where id = ?", &on, &ids[i])
+	}
+}
+
+// PicturePosition is a picture with a position but no place name yet.
+type PicturePosition struct {
+	ID        uint    `db:"id"`
+	Latitude  float64 `db:"latitude"`
+	Longitude float64 `db:"longitude"`
+}
+
+// PicturesWithoutPlace are pictures with a position but no place name.
+func PicturesWithoutPlace(limit int) []PicturePosition {
+	return StructscanT[PicturePosition](
+		false,
+		uint(max(limit, 0)),
+		"select id, latitude, longitude from pictures where latitude is not null and place = '' limit ?",
+		&limit,
+	)
+}
+
+// GeoPlace is a cached place name of a position (rounded to 0.01°).
+type GeoPlace struct {
+	Place   string `db:"place"`
+	Country string `db:"country"`
+}
+
+// GetGeoPlace returns the cached place of a rounded position.
+func GetGeoPlace(latKey, lonKey int) (*GeoPlace, bool) {
+	g, err := Structscan[GeoPlace](
+		"select place, country from geo_places where lat_key = ? and lon_key = ?",
+		false,
+		&latKey,
+		&lonKey,
+	)
+
+	return g, err == nil && g != nil
+}
+
+// SetGeoPlace caches the place of a rounded position.
+func SetGeoPlace(latKey, lonKey int, place, country string) {
+	ExecN(
+		"insert or replace into geo_places (lat_key, lon_key, place, country) values (?, ?, ?, ?)",
+		&latKey,
+		&lonKey,
+		&place,
+		&country,
+	)
+}
+
+// SetPicturePlace stores the place name of a picture ("-": none was found,
+// so it isn't asked again).
+func SetPicturePlace(id uint, place, country string) {
+	ExecN("update pictures set place = ?, country = ? where id = ?", &place, &country, &id)
+}
+
+// PicturesToAnalyze are pictures the AI service hasn't looked at.
+func PicturesToAnalyze(limit int) []Picture {
+	return StructscanT[Picture](
+		false,
+		uint(max(limit, 0)),
+		"select "+PictureColumns+" from pictures where ai_state = 0 order by taken_at desc limit ?",
+		&limit,
+	)
+}
+
+// RetryFailedAnalysis lets pictures the service failed on be tried again.
+func RetryFailedAnalysis() {
+	ExecN("update pictures set ai_state = 0 where ai_state = 2")
+}
+
+// SetPictureAIState marks a picture analysed (1) or failed (2).
+func SetPictureAIState(id uint, state int) {
+	ExecN("update pictures set ai_state = ? where id = ?", &state, &id)
+}
+
+// PictureFace is a face the AI found: box relative to the upright picture
+// ("x1,y1,x2,y2", 0..1), embedding as little-endian float32.
+type PictureFace struct {
+	ID        uint    `db:"id"`
+	PictureID uint    `db:"picture_id"`
+	PersonID  uint    `db:"person_id"`
+	Box       string  `db:"box"`
+	Score     float64 `db:"score"`
+	Embedding []byte  `db:"embedding"`
+}
+
+// ReplacePictureFaces stores the faces of a picture.
+func ReplacePictureFaces(pictureID uint, faces []PictureFace) {
+	ExecN("delete from picture_faces where picture_id = ?", &pictureID)
+
+	for i := range faces {
+		f := &faces[i]
+		ExecN(
+			"insert into picture_faces (picture_id, person_id, box, score, embedding) values (?, ?, ?, ?, ?)",
+			&pictureID,
+			&f.PersonID,
+			&f.Box,
+			&f.Score,
+			f.Embedding,
+		)
+	}
+}
+
+// GetPictureFace returns one face.
+func GetPictureFace(id uint) (*PictureFace, error) {
+	return Structscan[PictureFace](
+		"select id, picture_id, person_id, box, score, embedding from picture_faces where id = ?",
+		false,
+		&id,
+	)
+}
+
+// PicturePerson is a group of faces that look alike; Name is "" until an
+// admin names it.
+type PicturePerson struct {
+	ID        uint   `db:"id"`
+	Name      string `db:"name"`
+	Faces     int    `db:"faces"`
+	Embedding []byte `db:"embedding"`
+	// FaceID is the face shown for the person (the best one).
+	FaceID uint `db:"face_id"`
+}
+
+// PicturePersons are the persons with their face count and best face.
+func PicturePersons() []PicturePerson {
+	return StructscanT[PicturePerson](
+		false,
+		0,
+		`select p.id, p.name, (select count() from picture_faces f where f.person_id = p.id) as faces,
+		p.embedding, coalesce((select f.id from picture_faces f where f.person_id = p.id order by f.score desc limit 1), 0) as face_id
+		from picture_persons p order by p.name = '', faces desc, p.name collate nocase`,
+	)
+}
+
+// AddPicturePerson starts a person with a face's embedding.
+func AddPicturePerson(embedding []byte) uint {
+	id, err := ExecNid("insert into picture_persons (embedding, faces) values (?, 1)", embedding)
+	if err != nil {
+		return 0
+	}
+
+	return uint(id) //nolint:gosec // row ids are positive
+}
+
+// UpdatePicturePerson stores a person's mean embedding.
+func UpdatePicturePerson(id uint, embedding []byte, faces int) {
+	ExecN(
+		"update picture_persons set embedding = ?, faces = ? where id = ?",
+		embedding,
+		&faces,
+		&id,
+	)
+}
+
+// NamePicturePerson names a person (or merges it into the person who has
+// that name already) and tags the person's pictures with the name.
+func NamePicturePerson(id uint, name string) uint {
+	var old string
+
+	GetdatarowArgs("select name from picture_persons where id = ?", &id, &old)
+
+	if other := Getdatarow[uint](
+		false,
+		"select id from picture_persons where name = ? collate nocase and id != ?",
+		&name,
+		&id,
+	); other > 0 &&
+		name != "" {
+		ExecN("update picture_faces set person_id = ? where person_id = ?", &other, &id)
+		ExecN("delete from picture_persons where id = ?", &id)
+
+		id = other
+	} else {
+		ExecN("update picture_persons set name = ? where id = ?", &name, &id)
+	}
+
+	if old != "" && !strings.EqualFold(old, name) {
+		ExecN(
+			`delete from picture_tags where kind = 'person' and source = 'ai' and value = ? collate nocase
+			and picture_id in (select picture_id from picture_faces where person_id = ?)`,
+			&old,
+			&id,
+		)
+	}
+
+	if name != "" {
+		ExecN(`insert or ignore into picture_tags (picture_id, kind, value, source)
+			select distinct picture_id, 'person', ?, 'ai' from picture_faces where person_id = ?`, &name, &id)
+	}
+
+	return id
+}
+
+// PictureAIStats counts the pictures by AI analysis state and the faces
+// and persons found.
+type PictureAIStats struct {
+	Total   int `db:"total"`
+	Done    int `db:"done"`
+	Failed  int `db:"failed"`
+	Faces   int `db:"faces"`
+	Persons int `db:"persons"`
+}
+
+// Open is the number of pictures not analyzed yet.
+func (s PictureAIStats) Open() int { return s.Total - s.Done - s.Failed }
+
+// GetPictureAIStats counts the pictures by ai_state (1 done, 2 failed).
+func GetPictureAIStats() PictureAIStats {
+	r := StructscanT[PictureAIStats](
+		false,
+		1,
+		"select count() as total, coalesce(sum(ai_state = 1), 0) as done, "+
+			"coalesce(sum(ai_state = 2), 0) as failed, (select count() from picture_faces) as faces, "+
+			"(select count() from picture_persons) as persons from pictures",
+	)
+	if len(r) == 0 {
+		return PictureAIStats{}
+	}
+
+	return r[0]
+}

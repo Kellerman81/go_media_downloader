@@ -83,7 +83,9 @@ func TestMediaEntrySpecsMatchSchema(t *testing.T) {
 func TestEnsureAlbumListEntry(t *testing.T) {
 	useTestDB(t)
 
-	if err := database.ExecNErr("insert into dbalbums (id, title) values (1, 'Synthetic')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbalbums (id, title) values (1, 'Synthetic')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -105,7 +107,11 @@ func TestEnsureAlbumListEntry(t *testing.T) {
 		t.Fatal("no entry created in the add_found list")
 	}
 
-	if got := database.Getdatarow[string](false, "select listname from albums where id = ?", &entry); got != "Music Library" {
+	if got := database.Getdatarow[string](
+		false,
+		"select listname from albums where id = ?",
+		&entry,
+	); got != "Music Library" {
 		t.Errorf("entry list = %q", got)
 	}
 
@@ -114,7 +120,10 @@ func TestEnsureAlbumListEntry(t *testing.T) {
 		t.Errorf("second call = %d, want existing entry %d", again, entry)
 	}
 
-	if got := database.Getdatarow[int](false, "select count() from albums where dbalbum_id = 1"); got != 1 {
+	if got := database.Getdatarow[int](
+		false,
+		"select count() from albums where dbalbum_id = 1",
+	); got != 1 {
 		t.Errorf("list entries = %d, want 1", got)
 	}
 }
@@ -122,7 +131,9 @@ func TestEnsureAlbumListEntry(t *testing.T) {
 func TestEnsureAudiobookListEntry(t *testing.T) {
 	useTestDB(t)
 
-	if err := database.ExecNErr("insert into dbaudiobooks (id, title) values (1, 'Unlisted')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbaudiobooks (id, title) values (1, 'Unlisted')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -147,7 +158,10 @@ func TestEnsureAudiobookListEntry(t *testing.T) {
 		t.Errorf("second call = %d, want existing entry %d", again, entry)
 	}
 
-	if got := database.Getdatarow[string](false, "select listname from audiobooks where dbaudiobook_id = 1"); got != "Audiobook Library" {
+	if got := database.Getdatarow[string](
+		false,
+		"select listname from audiobooks where dbaudiobook_id = 1",
+	); got != "Audiobook Library" {
 		t.Errorf("entry list = %q", got)
 	}
 }

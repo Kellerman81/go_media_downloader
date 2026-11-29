@@ -28,6 +28,7 @@ func Wait(ctx context.Context, key string, minInterval time.Duration) {
 	}
 
 	mu.Lock()
+
 	now := time.Now()
 
 	start := now

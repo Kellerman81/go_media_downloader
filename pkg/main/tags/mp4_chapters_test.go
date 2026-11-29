@@ -83,7 +83,10 @@ func TestNeroChapters(t *testing.T) {
 		chpl = append(chpl, c.title...)
 	}
 
-	want := []Chapter{{Title: "Eins", RuntimeMS: 2500}, {Title: "Zwei", StartMS: 2500, RuntimeMS: 3500}}
+	want := []Chapter{
+		{Title: "Eins", RuntimeMS: 2500},
+		{Title: "Zwei", StartMS: 2500, RuntimeMS: 3500},
+	}
 	if got := neroChapters(chpl, 6000); !slices.Equal(got, want) {
 		t.Errorf("chapters = %+v, want %+v", got, want)
 	}
@@ -167,7 +170,10 @@ func TestMP4WriteTagsChapters(t *testing.T) {
 		t.Errorf("ffprobe chapter titles: %q, %v", out, err)
 	}
 
-	if tags, err := h.ReadTagsWithCover(path); err != nil || tags.Title != "Buch" || len(tags.CoverData) == 0 {
+	if tags, err := h.ReadTagsWithCover(
+		path,
+	); err != nil || tags.Title != "Buch" ||
+		len(tags.CoverData) == 0 {
 		t.Errorf("tags after write: %+v, %v", tags, err)
 	}
 }

@@ -36,35 +36,74 @@ func TestMetadataTranslationsShown(t *testing.T) {
 	database.SetTranslation("dbserie", 1, "title", "de", "Die Show", "Site Show")
 	database.SetTranslation("dbserie_episode", 1, "title", "de", "Pilotfolge", "Pilot")
 
-	if out := libGetLang(t, HandleLibraryGrid, "group=movie_EN&filter=all&sort=title", "de"); !strings.Contains(out, "Film 01") || strings.Contains(out, "Movie 01") {
+	if out := libGetLang(
+		t,
+		HandleLibraryGrid,
+		"group=movie_EN&filter=all&sort=title",
+		"de",
+	); !strings.Contains(out, "Film 01") ||
+		strings.Contains(out, "Movie 01") {
 		t.Errorf("German grid:\n%.1500s", out)
 	}
 
-	if out := libGetLang(t, HandleLibraryGrid, "group=movie_EN&filter=all&sort=title", "en"); !strings.Contains(out, "Movie 01") || strings.Contains(out, "Film 01") {
+	if out := libGetLang(
+		t,
+		HandleLibraryGrid,
+		"group=movie_EN&filter=all&sort=title",
+		"en",
+	); !strings.Contains(out, "Movie 01") ||
+		strings.Contains(out, "Film 01") {
 		t.Errorf("English grid shows the translation:\n%.1500s", out)
 	}
 
-	if out := libGetLang(t, HandleLibraryItem, "type=movie&id=1", "de"); !strings.Contains(out, "Handlung 1") || !strings.Contains(out, `data-title="Film 01"`) {
+	if out := libGetLang(
+		t,
+		HandleLibraryItem,
+		"type=movie&id=1",
+		"de",
+	); !strings.Contains(out, "Handlung 1") ||
+		!strings.Contains(out, `data-title="Film 01"`) {
 		t.Errorf("German movie:\n%.1500s", out)
 	}
 
-	if out := libGetLang(t, HandleLibraryItem, "type=series&id=1", "de"); !strings.Contains(out, "Pilotfolge") || !strings.Contains(out, `data-title="Die Show"`) {
+	if out := libGetLang(
+		t,
+		HandleLibraryItem,
+		"type=series&id=1",
+		"de",
+	); !strings.Contains(out, "Pilotfolge") ||
+		!strings.Contains(out, `data-title="Die Show"`) {
 		t.Errorf("German series:\n%.2500s", out)
 	}
 
-	if out := libGetLang(t, HandleLibraryGrid, "group=serie_X&view=episodes&filter=all", "de"); !strings.Contains(out, "Pilotfolge") || !strings.Contains(out, "Die Show") {
+	if out := libGetLang(
+		t,
+		HandleLibraryGrid,
+		"group=serie_X&view=episodes&filter=all",
+		"de",
+	); !strings.Contains(out, "Pilotfolge") ||
+		!strings.Contains(out, "Die Show") {
 		t.Errorf("German episode view:\n%.1500s", out)
 	}
 
 	events := []calendarEvent{
 		{Type: "movie", Title: "Movie 01", Overview: "Plot 1", dbKey: "1"},
-		{Type: "series", Title: "Site Show - Pilot", Show: "Site Show", EpTitle: "Pilot", dbKey: "1", coverKey: "1"},
+		{
+			Type:     "series",
+			Title:    "Site Show - Pilot",
+			Show:     "Site Show",
+			EpTitle:  "Pilot",
+			dbKey:    "1",
+			coverKey: "1",
+		},
 		{Type: "movie", Title: "Movie 02", dbKey: "2"},
 	}
 	translateCalendarEvents(events, "de")
 
-	if events[0].Title != "Film 01" || events[0].Overview != "Handlung 1" || events[1].Title != "Die Show - Pilotfolge" ||
-		events[1].Show != "Die Show" || events[2].Title != "Movie 02" {
+	if events[0].Title != "Film 01" || events[0].Overview != "Handlung 1" ||
+		events[1].Title != "Die Show - Pilotfolge" ||
+		events[1].Show != "Die Show" ||
+		events[2].Title != "Movie 02" {
 		t.Errorf("calendar %+v", events)
 	}
 }

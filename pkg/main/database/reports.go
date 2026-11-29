@@ -34,13 +34,25 @@ func AddMediaReport(r *MediaReport) error {
 		r.Reason = "other"
 	}
 
-	if Getdatarow[bool](false, "select exists(select 1 from media_reports where username = ? and kind = ? and file_id = ?)",
-		&r.Username, &r.Kind, &r.FileID) {
+	if Getdatarow[bool](
+		false,
+		"select exists(select 1 from media_reports where username = ? and kind = ? and file_id = ?)",
+		&r.Username,
+		&r.Kind,
+		&r.FileID,
+	) {
 		return ErrReportDuplicate
 	}
 
-	id, err := ExecNid("insert into media_reports (username, kind, file_id, title, reason, note) values (?, ?, ?, ?, ?, ?)",
-		&r.Username, &r.Kind, &r.FileID, &r.Title, &r.Reason, &r.Note)
+	id, err := ExecNid(
+		"insert into media_reports (username, kind, file_id, title, reason, note) values (?, ?, ?, ?, ?, ?)",
+		&r.Username,
+		&r.Kind,
+		&r.FileID,
+		&r.Title,
+		&r.Reason,
+		&r.Note,
+	)
 	if err == nil {
 		r.ID = uint(id) //nolint:gosec // row ids are positive
 	}
@@ -50,19 +62,32 @@ func AddMediaReport(r *MediaReport) error {
 
 // GetMediaReports returns the open reports, oldest first.
 func GetMediaReports() []MediaReport {
-	return StructscanT[MediaReport](false, 0, "select "+reportColumns+" from media_reports order by id")
+	return StructscanT[MediaReport](
+		false,
+		0,
+		"select "+reportColumns+" from media_reports order by id",
+	)
 }
 
 // UserMediaReports are the open reports of an account, newest first.
 func UserMediaReports(username string) []MediaReport {
-	return StructscanT[MediaReport](false, 8, "select id, username, kind, file_id, title, reason, note, "+
-		"strftime('%Y-%m-%d %H:%M', created_at) as created_at from media_reports "+
-		"where username = ? collate nocase order by id desc limit 200", username)
+	return StructscanT[MediaReport](
+		false,
+		8,
+		"select id, username, kind, file_id, title, reason, note, "+
+			"strftime('%Y-%m-%d %H:%M', created_at) as created_at from media_reports "+
+			"where username = ? collate nocase order by id desc limit 200",
+		username,
+	)
 }
 
 // GetMediaReport returns one report.
 func GetMediaReport(id *uint) (*MediaReport, error) {
-	return Structscan[MediaReport]("select "+reportColumns+" from media_reports where id = ?", false, id)
+	return Structscan[MediaReport](
+		"select "+reportColumns+" from media_reports where id = ?",
+		false,
+		id,
+	)
 }
 
 // CountMediaReports is the number of open reports.

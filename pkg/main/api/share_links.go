@@ -1,0 +1,759 @@
+package api
+
+import (
+	"archive/zip"
+	"crypto/hmac"
+	"crypto/rand"
+	"encoding/hex"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/gin-gonic/gin"
+	"maragu.dev/gomponents"
+	hx "maragu.dev/gomponents-htmx"
+	"maragu.dev/gomponents/html"
+)
+
+// Share links: an admin shares a library entry (a movie, a series, an album,
+// an audiobook, a book) as a link that works without an account until it
+// expires, optionally with a password. The page (/api/share/<token>) lists
+// the entry's files for download, one by one or as one ZIP.
+
+// shareDurations are the expiries offered when creating a link.
+var shareDurations = map[string]time.Duration{
+	"1h":  time.Hour,
+	"1d":  24 * time.Hour,
+	"7d":  7 * 24 * time.Hour,
+	"30d": 30 * 24 * time.Hour,
+	"90d": 90 * 24 * time.Hour,
+}
+
+// shareMaxDuration is the latest a custom expiry may be.
+const shareMaxDuration = 366 * 24 * time.Hour
+
+// shareFile is a file of a shared entry.
+type shareFile struct {
+	ID       uint   `db:"id"`
+	Location string `db:"location"`
+}
+
+// shareFiles are the files of the link's entry, in the Library's order.
+func shareFiles(k *libKind, entryID uint) []shareFile {
+	return database.StructscanT[shareFile](
+		false,
+		16,
+		"SELECT id, location FROM "+k.Files+" WHERE "+k.FilesFK+
+			" = ? AND location != '' ORDER BY "+libFileOrder[k.Type],
+		&entryID,
+	)
+}
+
+// shareExpiry is the expiry of the form: a duration key, or a date
+// (YYYY-MM-DD, end of that day UTC).
+func shareExpiry(v string, now time.Time) (time.Time, bool) {
+	if d, ok := shareDurations[v]; ok {
+		return now.Add(d), true
+	}
+
+	day, err := time.ParseInLocation("2006-01-02", v, time.UTC)
+	if err != nil {
+		return time.Time{}, false
+	}
+
+	exp := day.Add(24*time.Hour - time.Second)
+
+	return exp, exp.After(now) && exp.Sub(now) <= shareMaxDuration
+}
+
+func newShareToken() string {
+	b := make([]byte, 18)
+
+	_, _ = rand.Read(b)
+
+	return hex.EncodeToString(b)
+}
+
+// shareURL is the link's address as the admin's browser reaches the server.
+func shareURL(c *gin.Context, token string) string {
+	return adminPageURL(c, "/api/share/"+token)
+}
+
+// HandleShareCreate creates a link (/admin/shares/create: type, id,
+// expires, password) and answers with its address.
+func HandleShareCreate(c *gin.Context) {
+	acc := accessOf(c)
+	k := libKindByType(c.PostForm("type"))
+	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
+
+	if k == nil || err != nil || (!acc.Admin() && (!acc.CanShare() || !acc.allowsEntry(k, &id))) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": t("Unknown entry")})
+
+		return
+	}
+
+	// A link downloads the files: only for accounts that may download them.
+	if !acc.Admin() && !acc.CanDownload() {
+		c.JSON(
+			http.StatusForbidden,
+			gin.H{"error": t("Download links need the download right as well.")},
+		)
+
+		return
+	}
+
+	it := loadLibraryItem(k, &id)
+	if it == nil || len(shareFiles(k, uint(id))) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": t("The entry has no files to share")})
+
+		return
+	}
+
+	exp, ok := shareExpiry(c.PostForm("expires"), time.Now().UTC())
+	if !ok {
+		c.JSON(
+			http.StatusBadRequest,
+			gin.H{"error": t("Choose when the link expires (at most a year)")},
+		)
+
+		return
+	}
+
+	s := database.ShareLink{
+		Token: newShareToken(), Kind: k.Type, EntryID: uint(id), Title: it.Title,
+		ExpiresAt: exp.Format(database.ShareTimeFormat), CreatedBy: acc.Name,
+	}
+
+	if pw := c.PostForm("password"); pw != "" {
+		if s.PasswordHash, err = database.HashSharePassword(pw); err != nil {
+			c.JSON(
+				http.StatusBadRequest,
+				gin.H{"error": t("The password needs at least 4 characters")},
+			)
+
+			return
+		}
+	}
+
+	if err := database.AddShareLink(&s); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
+		return
+	}
+
+	_ = database.DeleteExpiredShareLinks(time.Now())
+
+	c.JSON(http.StatusOK, gin.H{"url": shareURL(c, s.Token), "expires": exp.Unix()})
+}
+
+// SharesPage lists the share links (/admin/shares).
+func SharesPage(c *gin.Context) {
+	renderPageIn(c, "Shared Links", true, html.Div(html.Class("config-section-enhanced"),
+		renderEnhancedPageHeader(
+			"fa-solid fa-share-nodes",
+			t("Shared Links"),
+			t(
+				"Download links of library entries. Create one with the share button in an entry’s details.",
+			),
+		),
+		html.Div(html.ID("sharesContent"), renderShares(c, getCSRFToken(c), ""))))
+}
+
+// renderShares lists the links (owner: only those the account created).
+func renderShares(c *gin.Context, csrf, owner string) gomponents.Node {
+	links := database.GetShareLinks()
+	vals := ""
+
+	if owner != "" {
+		links, vals = database.ShareLinksBy(owner), `, "mine": "1"`
+	}
+
+	if len(links) == 0 {
+		return html.P(html.Class("text-muted mb-0"), gomponents.Text(t("No shared links.")))
+	}
+
+	now := time.Now()
+	rows := make([]gomponents.Node, 0, len(links))
+
+	for i := range links {
+		s := &links[i]
+		id := strconv.FormatUint(uint64(s.ID), 10)
+		link := shareURL(c, s.Token)
+		expired := !now.Before(s.Expires())
+
+		state := html.Span(html.Class("badge text-bg-success"), gomponents.Text(t("active")))
+		if expired {
+			state = html.Span(html.Class("badge text-bg-secondary"), gomponents.Text(t("expired")))
+		}
+
+		rows = append(rows, html.Tr(
+			html.Td(
+				html.Div(html.Class("fw-semibold"), gomponents.Text(s.Title)),
+				html.Div(
+					html.Class("small text-muted"),
+					gomponents.Text(
+						libKindLabel(s.Kind)+" · "+s.CreatedBy+" · "+shortTime(s.CreatedAt),
+					),
+				),
+			),
+			html.Td(
+				html.Class("small text-nowrap"),
+				state,
+				gomponents.Text(" "+s.Expires().Local().Format("2006-01-02 15:04")),
+			),
+			html.Td(
+				html.Class("text-center"),
+				gomponents.If(
+					s.PasswordHash != "",
+					html.I(html.Class("fa-solid fa-lock"), html.Title(t("Password"))),
+				),
+			),
+			html.Td(
+				html.Class("small"),
+				gomponents.Text(strconv.FormatUint(uint64(s.Downloads), 10)),
+				gomponents.If(
+					s.LastDownload != "",
+					html.Div(html.Class("text-muted"), gomponents.Text(shortTime(s.LastDownload))),
+				),
+			),
+			html.Td(
+				html.Class("text-end text-nowrap"),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-secondary me-1"),
+					html.Title(t("Copy the link")),
+					gomponents.Attr(
+						"onclick",
+						"navigator.clipboard.writeText("+jsString(
+							link,
+						)+").then(function(){showToaster('success',"+
+							jsString(
+								t("Link copied"),
+							)+")})",
+					),
+					html.I(html.Class("fa-solid fa-copy")),
+				),
+				html.A(
+					html.Class("btn btn-sm btn-outline-secondary me-1"),
+					html.Href(link),
+					html.Target("_blank"),
+					html.Rel("noopener"),
+					html.Title(t("Open")),
+					html.I(html.Class("fa-solid fa-up-right-from-square")),
+				),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-danger"),
+					html.Title(t("Delete the link")),
+					hx.Post(
+						"/api/admin/shares/delete",
+					),
+					hx.Vals(`{"id": "`+id+`"`+vals+`}`),
+					hx.Headers(wizardCSRFHeader(csrf)),
+					hx.Target(
+						"#sharesContent",
+					),
+					hx.Swap("innerHTML"),
+					hx.Confirm(t("Delete this link? It stops working at once.")),
+					html.I(html.Class("fa-solid fa-trash")),
+				),
+			),
+		))
+	}
+
+	return html.Div(
+		html.Class("table-responsive"),
+		html.Table(
+			html.Class("table table-sm align-middle"),
+			html.THead(
+				html.Tr(
+					html.Th(gomponents.Text(t("Entry"))),
+					html.Th(gomponents.Text(t("Expires"))),
+					html.Th(
+						html.Class("text-center"),
+						gomponents.Text(t("Password")),
+					),
+					html.Th(gomponents.Text(t("Downloads"))),
+					html.Th(),
+				),
+			),
+			html.TBody(rows...),
+		),
+	)
+}
+
+// libKindLabel is the label of a library type.
+func libKindLabel(typ string) string {
+	if k := libKindByType(typ); k != nil {
+		return k.Label
+	}
+
+	return typ
+}
+
+// HandleShareDelete removes a link (/admin/shares/delete: id).
+func HandleShareDelete(c *gin.Context) {
+	acc := accessOf(c)
+	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
+	n := uint(id)
+
+	if err != nil ||
+		(!acc.Admin() && (!acc.CanShare() || !strings.EqualFold(database.ShareLinkCreator(&n), acc.Name))) {
+		c.String(http.StatusBadRequest, renderAlert(t("Unknown link"), "warning"))
+
+		return
+	}
+
+	if err := database.DeleteShareLink(&n); err != nil {
+		c.String(http.StatusInternalServerError, renderAlert(err.Error(), "danger"))
+
+		return
+	}
+
+	owner := ""
+	if c.PostForm("mine") == "1" {
+		owner = acc.Name
+	}
+
+	c.Header("Content-Type", "text/html; charset=utf-8")
+
+	_ = renderShares(c, getCSRFToken(c), owner).Render(c.Writer)
+}
+
+// shareOf is the request's valid (not expired) link; nil after answering.
+func shareOf(c *gin.Context) (*database.ShareLink, *libKind) {
+	s, err := database.GetShareLink(c.Param("token"))
+	if err != nil || s == nil || s.ID == 0 || !time.Now().Before(s.Expires()) ||
+		(s.Kind != shareKindPictures && libKindByType(s.Kind) == nil) {
+		sharePage(
+			c,
+			http.StatusNotFound,
+			t("Link not found"),
+			html.P(gomponents.Text(t("This link doesn’t exist or has expired."))),
+		)
+
+		return nil, nil
+	}
+
+	return s, libKindByType(s.Kind)
+}
+
+// shareCookie is the name and value of the cookie a correct password sets.
+func shareCookie(s *database.ShareLink) (string, string) {
+	return "gmd_share_" + s.Token[:12], hex.EncodeToString(
+		rememberMAC(rememberServerSecret(), "share", s.Token, s.PasswordHash),
+	)
+}
+
+// shareUnlocked: the link has no password, or the browser sent the right one.
+func shareUnlocked(c *gin.Context, s *database.ShareLink) bool {
+	if s.PasswordHash == "" {
+		return true
+	}
+
+	name, want := shareCookie(s)
+	got, err := c.Cookie(name)
+
+	return err == nil && hmac.Equal([]byte(got), []byte(want))
+}
+
+// HandleSharePage shows a link's page (/api/share/:token): the password
+// form, or the files.
+func HandleSharePage(c *gin.Context) {
+	s, k := shareOf(c)
+	if s == nil {
+		return
+	}
+
+	if !shareUnlocked(c, s) {
+		sharePasswordForm(c, http.StatusOK, "")
+
+		return
+	}
+
+	if s.Kind == shareKindPictures {
+		sharePhotosPage(c, s)
+
+		return
+	}
+
+	files := shareFiles(k, s.EntryID)
+	items := make([]gomponents.Node, 0, len(files))
+
+	var total int64
+
+	for _, f := range files {
+		st, err := os.Stat(f.Location)
+		if err != nil || st.IsDir() {
+			continue
+		}
+
+		total += st.Size()
+
+		items = append(
+			items,
+			html.A(
+				html.Class(
+					"list-group-item list-group-item-action d-flex align-items-center gap-2",
+				),
+				html.Href(
+					"/api/share/"+s.Token+"/file/"+strconv.FormatUint(uint64(f.ID), 10),
+				),
+				gomponents.Attr("download"),
+				html.I(html.Class("fa-solid fa-download text-primary")),
+				html.Span(
+					html.Class("text-break flex-grow-1"),
+					gomponents.Text(filepath.Base(f.Location)),
+				),
+				html.Span(
+					html.Class("small text-muted text-nowrap"),
+					gomponents.Text(formatFileSize(st.Size())),
+				),
+			),
+		)
+	}
+
+	if len(items) == 0 {
+		sharePage(
+			c,
+			http.StatusOK,
+			s.Title,
+			html.P(gomponents.Text(t("The files are no longer there."))),
+		)
+
+		return
+	}
+
+	sharePage(c, http.StatusOK, s.Title, gomponents.Group([]gomponents.Node{
+		html.Div(
+			html.Class("d-flex gap-3 align-items-start mb-3"),
+			html.Img(
+				html.Src("/api/share/"+s.Token+"/cover"),
+				html.Alt(""),
+				html.Class("rounded shadow-sm"),
+				html.Style(
+					"width:96px;max-height:144px;object-fit:cover",
+				),
+				gomponents.Attr("onerror", "this.remove()"),
+			),
+			html.Div(
+				html.H1(html.Class("h4 mb-1"), gomponents.Text(s.Title)),
+				html.Div(html.Class("text-muted small"), gomponents.Text(libKindLabel(s.Kind)+" · "+
+					map[bool]string{true: t("1 file"), false: tf("%d files", len(items))}[len(items) == 1]+" · "+formatFileSize(total))),
+				html.Div(
+					html.Class("text-muted small"),
+					gomponents.Text(
+						tf("Available until %s", s.Expires().Local().Format("2006-01-02 15:04")),
+					),
+				),
+			),
+		),
+		gomponents.If(
+			len(items) > 1,
+			html.A(
+				html.Class("btn btn-primary mb-3"),
+				html.Href("/api/share/"+s.Token+"/zip"),
+				gomponents.Attr("download"),
+				html.I(
+					html.Class("fa-solid fa-file-zipper me-2"),
+				),
+				gomponents.Text(t("Download all as ZIP")),
+			),
+		),
+		html.Div(append([]gomponents.Node{html.Class("list-group")}, items...)...),
+	}))
+}
+
+// HandleSharePassword checks a link's password (POST /api/share/:token).
+func HandleSharePassword(c *gin.Context) {
+	s, _ := shareOf(c)
+	if s == nil {
+		return
+	}
+
+	ip, now := c.ClientIP(), time.Now()
+	if loginLimiter.blockedFor(ip, now) > 0 {
+		sharePasswordForm(
+			c,
+			http.StatusTooManyRequests,
+			t("Too many failed attempts. Try again later"),
+		)
+
+		return
+	}
+
+	if s.PasswordHash == "" || !database.CheckPassword(s.PasswordHash, c.PostForm("password")) {
+		loginLimiter.fail(ip, now)
+		sharePasswordForm(c, http.StatusUnauthorized, t("Wrong password"))
+
+		return
+	}
+
+	loginLimiter.reset(ip)
+
+	name, value := shareCookie(s)
+
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(
+		name,
+		value,
+		int(time.Until(s.Expires()).Seconds())+60,
+		"/api/share/"+s.Token,
+		"",
+		c.Request.TLS != nil,
+		true,
+	)
+	c.Redirect(http.StatusSeeOther, "/api/share/"+s.Token)
+}
+
+func sharePasswordForm(c *gin.Context, status int, msg string) {
+	sharePage(
+		c,
+		status,
+		t("Shared download"),
+		html.Form(
+			html.Method("post"),
+			html.Class("mx-auto"),
+			html.Style("max-width:22rem"),
+			html.P(
+				html.Class("text-muted"),
+				gomponents.Text(t("This download is protected by a password.")),
+			),
+			gomponents.If(
+				msg != "",
+				html.Div(html.Class("alert alert-danger py-2"), gomponents.Text(msg)),
+			),
+			html.Input(
+				html.Type("password"),
+				html.Name("password"),
+				html.Class("form-control mb-3"),
+				html.Required(),
+				html.AutoFocus(),
+				html.Placeholder(t("Password")),
+				gomponents.Attr("aria-label", t("Password")),
+			),
+			html.Button(
+				html.Type("submit"),
+				html.Class("btn btn-primary w-100"),
+				gomponents.Text(t("Open")),
+			),
+		),
+	)
+}
+
+// sharePage is the frame of the public share pages.
+func sharePage(c *gin.Context, status int, title string, body gomponents.Node) {
+	sharePageWide(c, status, title, "46rem", body)
+}
+
+// sharePageWide is sharePage with another width of the content.
+func sharePageWide(
+	c *gin.Context,
+	status int,
+	title, width string,
+	body gomponents.Node,
+	head ...gomponents.Node,
+) {
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	c.Header("X-Robots-Tag", "noindex, nofollow")
+	c.Header("Referrer-Policy", "no-referrer")
+	c.Status(status)
+
+	_ = html.Doctype(html.HTML(html.Lang(requestLanguage(c)), gomponents.Attr("data-gmd-theme-default", "auto"),
+		html.Head(
+			html.Meta(html.Charset("utf-8")),
+			html.Meta(html.Name("viewport"), html.Content("width=device-width, initial-scale=1")),
+			html.Meta(html.Name("robots"), html.Content("noindex, nofollow")),
+			html.TitleEl(gomponents.Text(title)),
+			faviconLinks(),
+			// AdminKit and the color mode (the visitor's system without a
+			// chosen one), like every page; nothing from other sites.
+			themeHead(),
+			gomponents.Group(head),
+		),
+		html.Body(html.Main(
+			html.Class("container py-4"),
+			html.Style("max-width:"+width),
+			html.Div(html.Class("card shadow-sm"), html.Div(html.Class("card-body p-4"), body)),
+			html.P(
+				html.Class("text-center text-muted small mt-3"),
+				gomponents.Text(t("Shared from Go Media Downloader")),
+			),
+		)),
+	)).
+		Render(c.Writer)
+}
+
+// shareDownloadGuard registers a download of the link as a stream (shown
+// in Now Playing, stoppable).
+func shareDownloadGuard(c *gin.Context, s *database.ShareLink, what string) (func(), bool) {
+	setClientSession(c, &userAccess{Name: tf("Share link of %s", s.CreatedBy)})
+	database.CountShareDownload(&s.ID)
+
+	return streamGuard(c, "download", s.Kind+"-share:"+what)
+}
+
+// HandleShareFile sends one file of the link (/api/share/:token/file/:fid).
+func HandleShareFile(c *gin.Context) {
+	s, k := shareOf(c)
+	if s == nil {
+		return
+	}
+
+	if !shareUnlocked(c, s) {
+		c.Redirect(http.StatusSeeOther, "/api/share/"+s.Token)
+
+		return
+	}
+
+	fid, err := strconv.ParseUint(c.Param("fid"), 10, 64)
+	if err != nil {
+		c.AbortWithStatus(http.StatusNotFound)
+
+		return
+	}
+
+	var loc string
+
+	for _, f := range shareFiles(k, s.EntryID) {
+		if uint64(f.ID) == fid {
+			loc = f.Location
+		}
+	}
+
+	if st, err := os.Stat(loc); loc == "" || err != nil || st.IsDir() {
+		c.AbortWithStatus(http.StatusNotFound)
+
+		return
+	}
+
+	// Ranges continue a broken download; only the first request counts.
+	if c.GetHeader("Range") == "" {
+		done, ok := shareDownloadGuard(c, s, c.Param("fid"))
+		if !ok {
+			return
+		}
+
+		defer done()
+	}
+
+	c.Header("Content-Disposition", attachment(filepath.Base(loc)))
+	c.File(loc)
+}
+
+// HandleShareZip sends all files of the link as one ZIP (/api/share/:token/zip).
+func HandleShareZip(c *gin.Context) {
+	s, k := shareOf(c)
+	if s == nil {
+		return
+	}
+
+	if !shareUnlocked(c, s) {
+		c.Redirect(http.StatusSeeOther, "/api/share/"+s.Token)
+
+		return
+	}
+
+	if s.Kind == shareKindPictures {
+		sharePhotosZip(c, s)
+
+		return
+	}
+
+	files := shareFiles(k, s.EntryID)
+	if len(files) == 0 {
+		c.AbortWithStatus(http.StatusNotFound)
+
+		return
+	}
+
+	done, ok := shareDownloadGuard(c, s, "all")
+	if !ok {
+		return
+	}
+
+	defer done()
+
+	base := filepath.Dir(files[0].Location)
+
+	for _, f := range files[1:] {
+		for !strings.HasPrefix(f.Location, base+string(filepath.Separator)) && filepath.Dir(base) != base {
+			base = filepath.Dir(base)
+		}
+	}
+
+	c.Header("Content-Type", "application/zip")
+	c.Header("Content-Disposition", attachment(logger.StringToSlug(s.Title)+".zip"))
+	c.Status(http.StatusOK)
+
+	zw := zip.NewWriter(c.Writer)
+
+	for _, f := range files {
+		name, err := filepath.Rel(base, f.Location)
+		if err != nil || strings.HasPrefix(name, "..") {
+			name = filepath.Base(f.Location)
+		}
+
+		if err := zipFile(zw, f.Location, filepath.ToSlash(name)); err != nil {
+			logger.Logtype("warn", 0).Err(err).Str("file", f.Location).Msg("Share link: ZIP")
+
+			return
+		}
+	}
+
+	zw.Close()
+}
+
+// HandleShareCover is the entry's cover (/api/share/:token/cover).
+func HandleShareCover(c *gin.Context) {
+	s, _ := shareOf(c)
+	if s == nil || !shareUnlocked(c, s) {
+		return
+	}
+
+	setClientSession(c, adminAccess)
+
+	dbID := loadLibraryItemDbID(s)
+
+	c.Params = gin.Params{
+		{Key: "type", Value: s.Kind},
+		{Key: "id", Value: strconv.FormatUint(uint64(dbID), 10)},
+	}
+	HandleLibraryCover(c)
+}
+
+// loadLibraryItemDbID is the metadata id of the link's entry (covers are
+// stored by it).
+func loadLibraryItemDbID(s *database.ShareLink) uint {
+	k := libKindByType(s.Kind)
+	id := uint64(s.EntryID)
+
+	if it := loadLibraryItem(k, &id); it != nil {
+		return it.DbID
+	}
+
+	return 0
+}
+
+// renderAccountShares is My Account's list of the account's own links.
+func renderAccountShares(c *gin.Context, csrf string) gomponents.Node {
+	return html.Div(html.Class("card mt-3"), html.Div(
+		html.Class("card-body"),
+		html.H5(
+			html.Class("card-title"),
+			html.I(html.Class("fa-solid fa-share-nodes me-2")),
+			gomponents.Text(t("My share links")),
+		),
+		html.P(html.Class("small text-muted"), gomponents.Text(
+			t(
+				"Links you created with the share button of a title or of pictures. Anyone with a link can open it until it expires.",
+			),
+		)),
+		html.Div(html.ID("sharesContent"), renderShares(c, csrf, accName(accessOf(c)))),
+	))
+}

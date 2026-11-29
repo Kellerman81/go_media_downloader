@@ -19,7 +19,9 @@ func TestConvertReleaseGroupToDetailsUsesReleaseID(t *testing.T) {
 		t.Errorf("ReleaseGroupID/MusicBrainzID = %q/%q", d.ReleaseGroupID, d.MusicBrainzID)
 	}
 
-	if got := convertReleaseGroupToDetails(&mbReleaseGroupResponse{ID: "g"}).MusicBrainzID; got != "" {
+	if got := convertReleaseGroupToDetails(
+		&mbReleaseGroupResponse{ID: "g"},
+	).MusicBrainzID; got != "" {
 		t.Errorf("group without releases: MusicBrainzID = %q, want empty", got)
 	}
 

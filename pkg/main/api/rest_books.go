@@ -75,7 +75,11 @@ func apiBooksListGet(ctx *gin.Context) {
 
 	params := parsePaginationParams(ctx)
 
-	rows := database.Getdatarow[uint](false, "select count() from books where listname = ? COLLATE NOCASE", &name)
+	rows := database.Getdatarow[uint](
+		false,
+		"select count() from books where listname = ? COLLATE NOCASE",
+		&name,
+	)
 
 	query := "select id,created_at,updated_at,blacklisted,quality_reached,quality_profile,missing,dont_upgrade,dont_search,listname,rootpath,dbbook_id,book_series_id,author_id from books where listname = ? COLLATE NOCASE"
 	if params.Order != "" {
@@ -117,12 +121,21 @@ func apiBookDelete(ctx *gin.Context) {
 
 	// Delete book files first
 	if err := database.ExecNErr("DELETE FROM book_files WHERE book_id = ?", &id); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete book files: " + err.Error()})
+		ctx.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": "Failed to delete book files: " + err.Error()},
+		)
+
 		return
 	}
+
 	// Delete the book
 	if err := database.ExecNErr("DELETE FROM books WHERE id = ?", &id); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete book: " + err.Error()})
+		ctx.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": "Failed to delete book: " + err.Error()},
+		)
+
 		return
 	}
 
@@ -248,7 +261,16 @@ func apiBooksSearchList(c *gin.Context) {
 // @Router       /api/books/search/missing/{name} [get].
 func apiBooksSearchMissing(c *gin.Context) {
 	listName := c.Param(StrName)
-	dispatchNamedConfigJob(c, logger.StrBook, logger.StrBook, listName, logger.StrSearchMissingInc, logger.StrSearchMissingInc+"_", "Search", "Search started for book list "+listName)
+	dispatchNamedConfigJob(
+		c,
+		logger.StrBook,
+		logger.StrBook,
+		listName,
+		logger.StrSearchMissingInc,
+		logger.StrSearchMissingInc+"_",
+		"Search",
+		"Search started for book list "+listName,
+	)
 }
 
 // @Summary      Clear the download history of a group or list
@@ -298,7 +320,16 @@ func apiBooksClearHistoryID(c *gin.Context) {
 // @Router       /api/books/search/authors/missing/{name} [get].
 func apiBooksSearchAuthorsMissing(c *gin.Context) {
 	listName := c.Param(StrName)
-	dispatchNamedConfigJob(c, logger.StrBook, logger.StrBook, listName, logger.StrRssAuthors, logger.StrRssAuthors+"_", "Search", "Author search (missing) started for book list "+listName)
+	dispatchNamedConfigJob(
+		c,
+		logger.StrBook,
+		logger.StrBook,
+		listName,
+		logger.StrRssAuthors,
+		logger.StrRssAuthors+"_",
+		"Search",
+		"Author search (missing) started for book list "+listName,
+	)
 }
 
 // @Summary      Search book upgrades by author
@@ -314,7 +345,16 @@ func apiBooksSearchAuthorsMissing(c *gin.Context) {
 // @Router       /api/books/search/authors/upgrade/{name} [get].
 func apiBooksSearchAuthorsUpgrade(c *gin.Context) {
 	listName := c.Param(StrName)
-	dispatchNamedConfigJob(c, logger.StrBook, logger.StrBook, listName, logger.StrRssAuthorsUpgrade, logger.StrRssAuthorsUpgrade+"_", "Search", "Author search (upgrade) started for book list "+listName)
+	dispatchNamedConfigJob(
+		c,
+		logger.StrBook,
+		logger.StrBook,
+		listName,
+		logger.StrRssAuthorsUpgrade,
+		logger.StrRssAuthorsUpgrade+"_",
+		"Search",
+		"Author search (upgrade) started for book list "+listName,
+	)
 }
 
 // @Summary      Import a bestseller list of a given date
@@ -337,6 +377,7 @@ func apiBooksFeedsDate(c *gin.Context) {
 
 	if dateStr == "" {
 		sendBadRequest(c, "date query parameter is required (YYYY-MM-DD)")
+
 		return
 	}
 
@@ -410,6 +451,7 @@ func apiBooksFeedsDate(c *gin.Context) {
 
 	if !found {
 		sendBadRequest(c, "list "+listName+" not found in books config "+mediaName)
+
 		return
 	}
 

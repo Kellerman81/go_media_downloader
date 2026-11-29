@@ -49,25 +49,48 @@ func TestSmartPlaylists(t *testing.T) {
 	}
 
 	w := f.do(t, http.MethodGet, "/subsonic/rest/getPlaylists.view?u=admin&p=adminpass", nil, nil)
-	if body := w.Body.String(); !strings.Contains(body, `name="My music"`) || strings.Contains(body, "Space films") {
+	if body := w.Body.String(); !strings.Contains(body, `name="My music"`) ||
+		strings.Contains(body, "Space films") {
 		t.Fatalf("subsonic playlists: %s", body)
 	}
 
 	id := "sv" + strconv.FormatUint(smartID(&savedView{Name: "My music"}), 10)
-	if body := f.do(t, http.MethodGet, "/subsonic/rest/getPlaylist.view?u=admin&p=adminpass&id="+id, nil, nil).Body.String(); !strings.Contains(body, `<entry id="tr31"`) {
+	if body := f.do(
+		t,
+		http.MethodGet,
+		"/subsonic/rest/getPlaylist.view?u=admin&p=adminpass&id="+id,
+		nil,
+		nil,
+	).Body.String(); !strings.Contains(
+		body,
+		`<entry id="tr31"`,
+	) {
 		t.Fatalf("subsonic smart playlist: %s", body)
 	}
 
 	sv := "sv/" + strconv.FormatUint(smartID(&savedView{Name: "Space films"}), 10)
-	if items, total := dlnaBrowse(t, f, sv, "BrowseDirectChildren"); total != "1" || !strings.Contains(items, ">Alien<") {
+	if items, total := dlnaBrowse(
+		t,
+		f,
+		sv,
+		"BrowseDirectChildren",
+	); total != "1" ||
+		!strings.Contains(items, ">Alien<") {
 		t.Fatalf("dlna (%s): %s", total, items)
 	}
 
 	// A view of a group the account can't see finds nothing.
 	useSavedViews(t, "anna", []savedView{{Name: "Not mine", Params: "group=serie_X&filter=all"}})
 
-	if code, ids := smartEntries(&userAccess{Name: "anna", Role: database.RoleUser, Groups: []string{"movie_EN"}}, "en",
-		&savedView{Name: "Not mine", Params: "group=serie_X&filter=all"}); code != 0 || len(ids) != 0 {
+	if code, ids := smartEntries(
+		&userAccess{Name: "anna", Role: database.RoleUser, Groups: []string{"movie_EN"}},
+		"en",
+		&savedView{
+			Name:   "Not mine",
+			Params: "group=serie_X&filter=all",
+		},
+	); code != 0 ||
+		len(ids) != 0 {
 		t.Fatalf("foreign group: %d %v", code, ids)
 	}
 }

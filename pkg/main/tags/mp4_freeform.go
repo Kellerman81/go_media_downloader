@@ -18,20 +18,44 @@ type mp4FreeformField struct {
 }
 
 var mp4FreeformFields = []mp4FreeformField{
-	{[]string{"MusicBrainz Track Id", "MusicBrainz Recording Id"}, func(t *AudioTags) string { return t.MBRecordingID }},
-	{[]string{"MusicBrainz Album Id", "MusicBrainz Release Id"}, func(t *AudioTags) string { return t.MBReleaseID }},
-	{[]string{"MusicBrainz Release Group Id"}, func(t *AudioTags) string { return t.MBReleaseGroupID }},
+	{
+		[]string{"MusicBrainz Track Id", "MusicBrainz Recording Id"},
+		func(t *AudioTags) string { return t.MBRecordingID },
+	},
+	{
+		[]string{"MusicBrainz Album Id", "MusicBrainz Release Id"},
+		func(t *AudioTags) string { return t.MBReleaseID },
+	},
+	{
+		[]string{"MusicBrainz Release Group Id"},
+		func(t *AudioTags) string { return t.MBReleaseGroupID },
+	},
 	{[]string{"MusicBrainz Artist Id"}, func(t *AudioTags) string { return t.MBArtistID }},
-	{[]string{"MusicBrainz Album Artist Id"}, func(t *AudioTags) string { return t.MBAlbumArtistID }},
+	{
+		[]string{"MusicBrainz Album Artist Id"},
+		func(t *AudioTags) string { return t.MBAlbumArtistID },
+	},
 	{[]string{"Acoustid Id"}, func(t *AudioTags) string { return t.AcoustID }},
 	{[]string{"CATALOGNUMBER"}, func(t *AudioTags) string { return t.CatalogNum }},
 	{[]string{"LABEL"}, func(t *AudioTags) string { return t.Label }},
 	{[]string{"ISRC"}, func(t *AudioTags) string { return t.ISRC }},
 	{[]string{"CONDUCTOR"}, func(t *AudioTags) string { return t.Conductor }},
-	{[]string{"replaygain_track_gain"}, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrack, "%.2f dB") }},
-	{[]string{"replaygain_track_peak"}, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrackPeak, "%.6f") }},
-	{[]string{"replaygain_album_gain"}, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbum, "%.2f dB") }},
-	{[]string{"replaygain_album_peak"}, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbumPeak, "%.6f") }},
+	{
+		[]string{"replaygain_track_gain"},
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrack, "%.2f dB") },
+	},
+	{
+		[]string{"replaygain_track_peak"},
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrackPeak, "%.6f") },
+	},
+	{
+		[]string{"replaygain_album_gain"},
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbum, "%.2f dB") },
+	},
+	{
+		[]string{"replaygain_album_peak"},
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbumPeak, "%.6f") },
+	},
 }
 
 // buildMP4Box serializes a box with a 32-bit size header.
@@ -42,7 +66,10 @@ func buildMP4Box(typ string, body ...[]byte) []byte {
 	}
 
 	out := make([]byte, 8, size)
-	binary.BigEndian.PutUint32(out[0:4], uint32(size)) //nolint:gosec // moov-level boxes are far below 4 GB
+	binary.BigEndian.PutUint32(
+		out[0:4],
+		uint32(size),
+	)
 	copy(out[4:8], typ)
 
 	for _, b := range body {
@@ -329,6 +356,7 @@ func writeMP4Freeform(path string, atoms [][]byte) error {
 
 			size = int64(binary.BigEndian.Uint64(hdr[8:16])) //nolint:gosec // validated below
 			hl = 16
+
 		case 0:
 			size = st.Size() - off
 		}

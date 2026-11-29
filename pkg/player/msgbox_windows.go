@@ -13,5 +13,6 @@ func showError(msg string) {
 
 	const mbIconError = 0x10
 
-	_, _, _ = user32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), mbIconError)
+	_, _, _ = user32.NewProc("MessageBoxW").
+		Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), mbIconError)
 }

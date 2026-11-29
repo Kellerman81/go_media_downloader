@@ -136,7 +136,11 @@ func mergeTraktIntoCollectedEpisodes(imdbID string, episodes map[string]*collect
 // mergeMediaServerIntoCollectedEpisodes fills gaps from the user's Plex or
 // Jellyfin server and adds the episodes only it knows. Nothing happens while
 // the source is off or the server lacks the series.
-func mergeMediaServerIntoCollectedEpisodes(server, imdb string, tvdb int, episodes map[string]*collectedEpisode) {
+func mergeMediaServerIntoCollectedEpisodes(
+	server, imdb string,
+	tvdb int,
+	episodes map[string]*collectedEpisode,
+) {
 	eps, err := metadata.MediaServerEpisodes(server, imdb, tvdb)
 	if err != nil {
 		logger.Logtype("warn", 1).Err(err).Str("source", server).Int(logger.StrTvdb, tvdb).
@@ -151,7 +155,11 @@ func mergeMediaServerIntoCollectedEpisodes(server, imdb string, tvdb int, episod
 		existing, ok := episodes[key]
 		if !ok {
 			episodes[key] = &collectedEpisode{
-				Season: ep.Season, Episode: ep.Episode, Title: ep.Title, FirstAired: ep.Aired, Overview: ep.Overview,
+				Season:     ep.Season,
+				Episode:    ep.Episode,
+				Title:      ep.Title,
+				FirstAired: ep.Aired,
+				Overview:   ep.Overview,
 			}
 
 			continue
@@ -191,6 +199,7 @@ func writeCollectedEpisodesToDB(episodes map[string]*collectedEpisode, dbid *uin
 
 		// An unknown air date is NULL, not year 1.
 		var firstAired any
+
 		if !ep.FirstAired.IsZero() {
 			firstAired = ep.FirstAired
 		}
@@ -198,7 +207,6 @@ func writeCollectedEpisodesToDB(episodes map[string]*collectedEpisode, dbid *uin
 		if slices.Contains(tbl, database.DbstaticTwoString{Str1: seas, Str2: epi}) {
 			// A refresh that lacks a value (e.g. no overview in the metadata
 			// language) keeps the stored one instead of blanking it.
-
 			database.ExecN(
 				`UPDATE dbserie_episodes SET
 					title = CASE WHEN ? <> '' THEN ? ELSE title END,

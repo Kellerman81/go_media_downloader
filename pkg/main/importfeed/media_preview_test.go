@@ -7,7 +7,12 @@ import (
 )
 
 func TestScoreMediaCandidate(t *testing.T) {
-	movie := &MediaQuery{IsType: config.MediaTypeMovie, Title: "Wonderland", Year: 2024, Imdb: "tt29245904"}
+	movie := &MediaQuery{
+		IsType: config.MediaTypeMovie,
+		Title:  "Wonderland",
+		Year:   2024,
+		Imdb:   "tt29245904",
+	}
 
 	// The file's IMDb id decides: a translated title and a year off by one
 	// still leave the right movie strong.
@@ -36,7 +41,12 @@ func TestScoreMediaCandidate(t *testing.T) {
 
 	// Episodes of a series not yet in the database are unknown, so such a
 	// candidate cannot score strong even with a perfect title.
-	ep := &MediaQuery{IsType: config.MediaTypeSeries, Title: "Ghosts", Season: "2", Episodes: []int{12}}
+	ep := &MediaQuery{
+		IsType:   config.MediaTypeSeries,
+		Title:    "Ghosts",
+		Season:   "2",
+		Episodes: []int{12},
+	}
 	external := &MediaCandidate{Title: "Ghosts", Episodes: []MediaEpisode{{Identifier: "S02E12"}}}
 	scoreMediaCandidate(ep, external)
 
@@ -44,7 +54,11 @@ func TestScoreMediaCandidate(t *testing.T) {
 		t.Errorf("series with unknown episodes scored strong (%.3f)", external.Dist)
 	}
 
-	known := &MediaCandidate{DBID: 1, Title: "Ghosts", Episodes: []MediaEpisode{{Identifier: "S02E12", DBEpisodeID: 7}}}
+	known := &MediaCandidate{
+		DBID:     1,
+		Title:    "Ghosts",
+		Episodes: []MediaEpisode{{Identifier: "S02E12", DBEpisodeID: 7}},
+	}
 	scoreMediaCandidate(ep, known)
 
 	if known.Dist != 0 {

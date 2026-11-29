@@ -193,6 +193,7 @@ func (s *ConfigSearcher) validateSize(entry *apiexternal_v2.Nzbwithprio) bool {
 
 	if skipemptysize && entry.NZB.Size == 0 {
 		s.logdenied("no size", entry)
+
 		return true
 	}
 
@@ -202,7 +203,14 @@ func (s *ConfigSearcher) validateSize(entry *apiexternal_v2.Nzbwithprio) bool {
 // singleTrackExts are audio extensions that mark a release title as a single
 // posted file. m4b is left out: one m4b file is usually a complete audiobook.
 var singleTrackExts = map[string]struct{}{
-	".mp3": {}, ".flac": {}, ".m4a": {}, ".ogg": {}, ".opus": {}, ".aac": {}, ".wav": {}, ".wma": {},
+	".mp3":  {},
+	".flac": {},
+	".m4a":  {},
+	".ogg":  {},
+	".opus": {},
+	".aac":  {},
+	".wav":  {},
+	".wma":  {},
 }
 
 // checksingletrack rejects music and audiobook releases whose title is one
@@ -286,6 +294,7 @@ func (s *ConfigSearcher) validateEntry(
 			2,
 		) {
 		s.logdenied("multi-date pack", entry)
+
 		return true
 	}
 
@@ -300,6 +309,7 @@ func (s *ConfigSearcher) validateEntry(
 
 		if entry.Info.Priority == 0 {
 			s.logdenied1Str("unknown Prio", entry, logger.StrFound, entry.Info.Title)
+
 			return true
 		}
 	}
@@ -318,10 +328,11 @@ func (s *ConfigSearcher) validateEntry(
 
 	// Existing files are compared on the comparable scale (books: format only).
 	// entry.Info.Priority keeps the full score for ranking releases.
-	comparable := parser.ComparablePriority(&entry.Info, s.Cfgp)
+	cmpPrio := parser.ComparablePriority(&entry.Info, s.Cfgp)
 
-	if entry.MinimumPriority != 0 && entry.MinimumPriority == comparable {
+	if entry.MinimumPriority != 0 && entry.MinimumPriority == cmpPrio {
 		s.logdenied("same Prio", entry)
+
 		return true
 	}
 
@@ -333,11 +344,11 @@ func (s *ConfigSearcher) validateEntry(
 			threshold += minDiff
 		}
 
-		if comparable <= threshold {
+		if cmpPrio <= threshold {
 			logger.Logtype("debug", 0).
 				Str(logger.StrReason, "lower Prio").
 				Str(logger.StrTitle, entry.NZB.Title).
-				Int(logger.StrFound, comparable).
+				Int(logger.StrFound, cmpPrio).
 				Int(logger.StrWanted, entry.MinimumPriority).
 				Msg(skippedstr)
 
@@ -383,11 +394,13 @@ func (s *ConfigSearcher) filterSizeNzbs(entry *apiexternal_v2.Nzbwithprio) bool 
 
 		if dataimport.CfgPath.MinSize != 0 && entry.NZB.Size < dataimport.CfgPath.MinSizeByte {
 			s.logdenied1Int64("too small", entry)
+
 			return true
 		}
 
 		if dataimport.CfgPath.MaxSize != 0 && entry.NZB.Size > dataimport.CfgPath.MaxSizeByte {
 			s.logdenied1Int64("too big", entry)
+
 			return true
 		}
 	}
@@ -399,11 +412,13 @@ func (s *ConfigSearcher) filterSizeNzbs(entry *apiexternal_v2.Nzbwithprio) bool 
 
 		if data.CfgPath.MinSize != 0 && entry.NZB.Size < data.CfgPath.MinSizeByte {
 			s.logdenied1Int64("too small", entry)
+
 			return true
 		}
 
 		if data.CfgPath.MaxSize != 0 && entry.NZB.Size > data.CfgPath.MaxSizeByte {
 			s.logdenied1Int64("too big", entry)
+
 			return true
 		}
 	}
@@ -421,11 +436,13 @@ func (s *ConfigSearcher) filterRegexNzbs(
 	regexcfg := entry.Getregexcfg(qual)
 	if regexcfg == nil {
 		s.logdenied1Str("Denied by Regex", entry, strRegexEmpty, "")
+
 		return true
 	}
 
 	if regexcfg.RequiredLen >= 1 {
 		var bl bool
+
 		for idx := range regexcfg.Required {
 			if database.RegexGetMatchesFind(regexcfg.Required[idx], entry.NZB.Title, 1) {
 				bl = true
@@ -435,6 +452,7 @@ func (s *ConfigSearcher) filterRegexNzbs(
 
 		if !bl {
 			s.logdenied1Str("not matched required", entry, strCheckedFor, regexcfg.Required[0])
+
 			return true
 		}
 	}
@@ -487,6 +505,7 @@ func (s *ConfigSearcher) checkhistory(
 	if entry.NZB.DownloadURL != "" &&
 		database.CheckcachedURLHistory(s.Cfgp.IsType, &entry.NZB.DownloadURL) {
 		s.logdenied("already downloaded url", entry)
+
 		return true
 	}
 
@@ -498,6 +517,7 @@ func (s *ConfigSearcher) checkhistory(
 	if entry.NZB.Title != "" &&
 		database.CheckcachedTitleHistory(s.Cfgp.IsType, &entry.NZB.Title) {
 		s.logdenied("already downloaded title", entry)
+
 		return true
 	}
 
@@ -509,7 +529,11 @@ func (s *ConfigSearcher) checkhistory(
 // indexers (differing URL, case, or slightly different reported size) is only
 // parsed once.
 func normalizedTitleKey(title string, size int64) string {
-	return logger.JoinStrings(strings.ToLower(strings.TrimSpace(title)), "|", strconv.FormatInt(size/(10<<20), 10))
+	return logger.JoinStrings(
+		strings.ToLower(strings.TrimSpace(title)),
+		"|",
+		strconv.FormatInt(size/(10<<20), 10),
+	)
 }
 
 // checkprocessed checks if the given entry is already processed using O(1) map lookups
@@ -588,6 +612,7 @@ func (s *ConfigSearcher) checkyear(
 
 	if sourceentry.Info.Year == 0 {
 		s.logdenied("no year", entry)
+
 		return true
 	}
 
@@ -683,6 +708,7 @@ func (s *ConfigSearcher) checktitle(
 	}
 
 	var trytitle string
+
 	if entry.WantedTitle != "" && strings.ContainsRune(entry.Info.Title, ']') {
 		if idx := strings.LastIndexByte(entry.Info.Title, ']'); idx != -1 &&
 			idx < len(entry.Info.Title)-1 {
@@ -709,6 +735,7 @@ func (s *ConfigSearcher) checktitle(
 
 	if entry.Info.Title == "" || len(entry.WantedAlternates) == 0 {
 		s.logdenied("unwanted Title", entry)
+
 		return true
 	}
 
@@ -763,11 +790,13 @@ func (s *ConfigSearcher) checkepisode(sourceentry, entry *apiexternal_v2.Nzbwith
 	// Series-specific episode validation
 	if sourceentry == nil {
 		s.logdenied("no sourceentry", entry)
+
 		return true
 	}
 
 	if sourceentry.Info.Identifier == "" {
 		s.logdenied("no identifier", entry)
+
 		return true
 	}
 
@@ -786,6 +815,7 @@ func (s *ConfigSearcher) checkepisode(sourceentry, entry *apiexternal_v2.Nzbwith
 	// Final validation for season/episode format
 	if sourceentry.NZB.Season == "" || sourceentry.NZB.Episode == "" {
 		s.logdenied1StrNo("unwanted Identifier", entry, &sourceentry.Info)
+
 		return true
 	}
 
@@ -808,6 +838,7 @@ func (s *ConfigSearcher) checkEpisodeFormat(
 		eprefix = "x"
 	} else if !logger.ContainsI(identifier, "s") && !logger.ContainsI(identifier, "e") {
 		s.logdenied1StrNo("unwanted Identifier", entry, &sourceentry.Info)
+
 		return true
 	}
 
@@ -818,12 +849,14 @@ func (s *ConfigSearcher) checkEpisodeFormat(
 	if !logger.HasPrefixI(identifier, sprefix+season+eprefix) &&
 		!logger.HasPrefixI(identifier, sprefix+"0"+season+eprefix) {
 		s.logdenied1StrNo("unwanted Season", entry, &sourceentry.Info)
+
 		return true
 	}
 
 	episode := sourceentry.NZB.Episode
 	if !logger.ContainsI(identifier, episode) {
 		s.logdenied1StrNo("unwanted Identifier", entry, &sourceentry.Info)
+
 		return true
 	}
 
@@ -921,6 +954,7 @@ func (*ConfigSearcher) checkAlternativeIdentifier(
 func titleToWordSet(title string) []string {
 	words := strings.Fields(strings.ToLower(title))
 	slices.Sort(words)
+
 	return words
 }
 

@@ -21,29 +21,11 @@ import (
 func renderLogViewerPage(csrfToken string) gomponents.Node {
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-file-text header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Log Viewer")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Real-time application logs and system events monitoring. Filter by log level and automatically refresh to stay up-to-date with system activity.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Log Viewer",
+			"Real-time application logs and system events monitoring. Filter by log level and automatically refresh to stay up-to-date with system activity.",
 		),
-
 		html.Form(
 			html.Class("config-form"),
 			html.ID("logForm"),
@@ -113,7 +95,6 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		html.Div(
 			html.ID("logResults"),
 			html.Class("mt-4"),
@@ -125,15 +106,11 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 				gomponents.Text("Click 'Load Log' to view application logs..."),
 			),
 		),
-
 		// Instructions
 		html.Div(
 			html.Class("mt-4 card border-0 shadow-sm border-info mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-info-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(
@@ -192,6 +169,7 @@ const maxLogViewerLines = 10000
 func HandleLogViewer(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -211,11 +189,13 @@ func HandleLogViewer(c *gin.Context) {
 	lines, err := readLastLines(logPath, lineCount, logLevel)
 	if err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to read log file: "+err.Error(), "danger"))
+
 		return
 	}
 
 	// Create log display
 	var logNodes []gomponents.Node
+
 	for _, line := range lines {
 		// Determine log level for styling
 		class := "text-muted"
@@ -238,10 +218,7 @@ func HandleLogViewer(c *gin.Context) {
 	result := html.Div(
 		html.Class("card border-0 shadow-sm border-info mb-4"),
 		html.Div(
-			html.Class("card-header border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%); border-radius: 15px 15px 0 0;",
-			),
+			html.Class("card-header border-0 bg-info-subtle"),
 			html.Div(
 				html.Class("d-flex align-items-center justify-content-between"),
 				html.Div(
@@ -346,6 +323,7 @@ func readLastLines(filename string, lineCount int, logLevel string) ([]string, e
 			if line == "" {
 				continue
 			}
+
 			// Apply log level filter if specified
 			if logLevel == "" ||
 				strings.Contains(strings.ToLower(line), strings.ToLower(logLevel)) {

@@ -83,6 +83,7 @@ func (f *xmlFault) String() string {
 				default:
 					code = strconv.Itoa(m.Value.Int)
 				}
+
 			case "faultString":
 				msg = m.Value.String
 			}
@@ -283,7 +284,7 @@ func (p *Provider) RemoveTorrent(ctx context.Context, hash string, deleteFiles b
 // GetStatus retrieves the download client status.
 func (p *Provider) GetStatus(ctx context.Context) (*apiexternal_v2.DownloadClientStatus, error) {
 	// Test connectivity by getting API version
-	if err := p.makeXMLRPCCall(ctx, "system.api_version", []any{}); err != nil {
+	if err := p.makeXMLRPCCall(ctx, "system.api_version", make([]any, 0)); err != nil {
 		return &apiexternal_v2.DownloadClientStatus{
 			Connected: false,
 			Message:   fmt.Sprintf("Failed to connect: %v", err),
@@ -350,6 +351,7 @@ func encodeXMLRPCRequest(method string, params []any) ([]byte, error) {
 			} else {
 				b.WriteString("<boolean>0</boolean>")
 			}
+
 		case []byte:
 			b.WriteString("<base64>" + base64.StdEncoding.EncodeToString(t) + "</base64>")
 		default:
@@ -377,10 +379,16 @@ func (p *Provider) makeXMLRPCCall(ctx context.Context, method string, params []a
 }
 
 // callXMLRPC makes an XML-RPC call to rTorrent and returns its response.
-func (p *Provider) callXMLRPC(ctx context.Context, method string, params []any) (*xmlRPCResponse, error) {
+func (p *Provider) callXMLRPC(
+	ctx context.Context,
+	method string,
+	params []any,
+) (*xmlRPCResponse, error) {
 	xmlData, err := encodeXMLRPCRequest(method, params)
 	if err != nil {
-		return nil, errors.New(logger.JoinStrings("failed to marshal XML-RPC request: ", err.Error()))
+		return nil, errors.New(
+			logger.JoinStrings("failed to marshal XML-RPC request: ", err.Error()),
+		)
 	}
 
 	// Prepare headers with authentication

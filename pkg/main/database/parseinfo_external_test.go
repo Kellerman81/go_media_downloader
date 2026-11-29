@@ -26,15 +26,27 @@ func TestRemoveUnmatchedUnder(t *testing.T) {
 		"/downloads/Books/Alexandra Ivy - Verlockung der Düsternis 2/a.epub",
 		"/downloads/Books/Other/a.epub",
 	} {
-		if err := database.ExecNErr("insert into book_file_unmatcheds (listname, filepath, parsed_data) values ('structure', ?, '')", p); err != nil {
+		if err := database.ExecNErr(
+			"insert into book_file_unmatcheds (listname, filepath, parsed_data) values ('structure', ?, '')",
+			p,
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	database.RemoveUnmatchedUnder(config.MediaTypeBook, "/downloads/Books/Alexandra Ivy - Verlockung der Düsternis/")
+	database.RemoveUnmatchedUnder(
+		config.MediaTypeBook,
+		"/downloads/Books/Alexandra Ivy - Verlockung der Düsternis/",
+	)
 
-	left := database.GetrowsN[string](false, 10, "select filepath from book_file_unmatcheds order by filepath")
-	if len(left) != 2 || left[0] != "/downloads/Books/Alexandra Ivy - Verlockung der Düsternis 2/a.epub" || left[1] != "/downloads/Books/Other/a.epub" {
+	left := database.GetrowsN[string](
+		false,
+		10,
+		"select filepath from book_file_unmatcheds order by filepath",
+	)
+	if len(left) != 2 ||
+		left[0] != "/downloads/Books/Alexandra Ivy - Verlockung der Düsternis 2/a.epub" ||
+		left[1] != "/downloads/Books/Other/a.epub" {
 		t.Errorf("left: %q", left)
 	}
 }

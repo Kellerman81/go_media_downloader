@@ -21,18 +21,24 @@ import (
 func loadTestConfig(t *testing.T, file string, cfg *config.MainConfig) {
 	t.Helper()
 
-	cfg.General = config.GeneralConfig{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1}
+	cfg.General = config.GeneralConfig{
+		JobSettings: config.JobSettings{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
+	}
 	cfg.Lists = []config.ListsConfig{{Name: "listA"}}
 	cfg.Paths = []config.PathsConfig{{Name: "alpha"}}
 	cfg.Quality = []config.QualityConfig{{Name: "HD"}}
 	cfg.Scheduler = []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}}
-	cfg.Media = config.MediaConfig{Movies: []config.MediaTypeConfig{{
-		Name:              "M",
-		TemplateQuality:   "HD",
-		TemplateScheduler: "Default",
-		Data:              []config.MediaDataConfig{{TemplatePath: "alpha"}},
-		Lists:             []config.MediaListsConfig{{Name: "M-list", TemplateList: "listA", TemplateQuality: "HD"}},
-	}}}
+	cfg.Media = config.MediaConfig{Movies: []config.MediaTypeConfig{
+		{
+			Name:              "M",
+			TemplateQuality:   "HD",
+			TemplateScheduler: "Default",
+			Data:              []config.MediaDataConfig{{TemplatePath: "alpha"}},
+			Lists: []config.MediaListsConfig{
+				{Name: "M-list", TemplateList: "listA", TemplateQuality: "HD"},
+			},
+		},
+	}}
 
 	cnt, err := toml.Marshal(cfg)
 	if err != nil {
@@ -82,13 +88,30 @@ func TestReloadClientProvidersFollowsConfig(t *testing.T) {
 	})
 
 	// Disabled indexers skip the provider's capability fetch, so no network.
-	idxA := config.IndexersConfig{Name: "idxA", IndexerType: "newznab", URL: "http://a.invalid", Apikey: "k"}
-	idxB := config.IndexersConfig{Name: "idxB", IndexerType: "newznab", URL: "http://b.invalid", Apikey: "k"}
+	idxA := config.IndexersConfig{
+		Name:        "idxA",
+		IndexerType: "newznab",
+		URL:         "http://a.invalid",
+		Apikey:      "k",
+	}
+	idxB := config.IndexersConfig{
+		Name:        "idxB",
+		IndexerType: "newznab",
+		URL:         "http://b.invalid",
+		Apikey:      "k",
+	}
 
 	loadTestConfig(t, config.Configfile, &config.MainConfig{
 		Downloader: []config.DownloaderConfig{
 			{Name: "qb", DlType: "qbittorrent", Hostname: "https://h/qbit", Enabled: true},
-			{Name: "sab", DlType: "sabnzbd", Hostname: "h", Port: 8085, Password: "key", Enabled: true},
+			{
+				Name:     "sab",
+				DlType:   "sabnzbd",
+				Hostname: "h",
+				Port:     8085,
+				Password: "key",
+				Enabled:  true,
+			},
 			{Name: "sabnokey", DlType: "sabnzbd", Hostname: "h", Enabled: true},
 			{Name: "off", DlType: "nzbget", Hostname: "h", Enabled: false},
 			{Name: "drone", DlType: "drone", Hostname: "h", Enabled: true},
@@ -99,7 +122,8 @@ func TestReloadClientProvidersFollowsConfig(t *testing.T) {
 	ReloadClientProviders()
 
 	all := downloadClients()
-	if len(all) != 2 || clientOf[*qbittorrent.Provider]("qb") == nil || clientOf[*sabnzbd.Provider]("sab") == nil {
+	if len(all) != 2 || clientOf[*qbittorrent.Provider]("qb") == nil ||
+		clientOf[*sabnzbd.Provider]("sab") == nil {
 		t.Fatalf("after first load: %v, want qbittorrent_qb and sabnzbd_sab", all)
 	}
 
@@ -125,7 +149,8 @@ func TestReloadClientProvidersFollowsConfig(t *testing.T) {
 	ReloadClientProviders()
 
 	all = downloadClients()
-	if len(all) != 2 || clientOf[*nzbget.Provider]("qb") == nil || clientOf[*nzbget.Provider]("off") == nil {
+	if len(all) != 2 || clientOf[*nzbget.Provider]("qb") == nil ||
+		clientOf[*nzbget.Provider]("off") == nil {
 		t.Fatalf("after reload: %v, want nzbget_qb and nzbget_off", all)
 	}
 
@@ -146,7 +171,11 @@ func TestReloadClientProvidersFollowsConfig(t *testing.T) {
 		t.Fatal("changed indexer missing")
 	}
 
-	loadTestConfig(t, config.Configfile, &config.MainConfig{Indexers: []config.IndexersConfig{idxB}})
+	loadTestConfig(
+		t,
+		config.Configfile,
+		&config.MainConfig{Indexers: []config.IndexersConfig{idxB}},
+	)
 
 	ReloadClientProviders()
 
@@ -164,10 +193,26 @@ func TestNewDownloadClientKeepsSubPath(t *testing.T) {
 		cfg  config.DownloaderConfig
 		want string
 	}{
-		{config.DownloaderConfig{DlType: "sabnzbd", Hostname: "https://h:443/sabnzbd/", Password: "k"}, "https://h:443/sabnzbd/api"},
-		{config.DownloaderConfig{DlType: "sabnzbd", Hostname: "h", Password: "k"}, "http://h:8080/api"},
-		{config.DownloaderConfig{DlType: "qbittorrent", Hostname: "http://h:9000/qbit"}, "http://h:9000/qbit/api/v2"},
-		{config.DownloaderConfig{DlType: "nzbget", Hostname: "h/nzbget", Port: 1234}, "http://h:1234/nzbget/jsonrpc"},
+		{
+			config.DownloaderConfig{
+				DlType:   "sabnzbd",
+				Hostname: "https://h:443/sabnzbd/",
+				Password: "k",
+			},
+			"https://h:443/sabnzbd/api",
+		},
+		{
+			config.DownloaderConfig{DlType: "sabnzbd", Hostname: "h", Password: "k"},
+			"http://h:8080/api",
+		},
+		{
+			config.DownloaderConfig{DlType: "qbittorrent", Hostname: "http://h:9000/qbit"},
+			"http://h:9000/qbit/api/v2",
+		},
+		{
+			config.DownloaderConfig{DlType: "nzbget", Hostname: "h/nzbget", Port: 1234},
+			"http://h:1234/nzbget/jsonrpc",
+		},
 	}
 
 	for _, tt := range tests {
@@ -207,7 +252,14 @@ func TestBuildBaseURL(t *testing.T) {
 
 	for _, tt := range tests {
 		if got := buildBaseURL(tt.host, tt.port, tt.def); got != tt.want {
-			t.Errorf("buildBaseURL(%q, %d, %d) = %q, want %q", tt.host, tt.port, tt.def, got, tt.want)
+			t.Errorf(
+				"buildBaseURL(%q, %d, %d) = %q, want %q",
+				tt.host,
+				tt.port,
+				tt.def,
+				got,
+				tt.want,
+			)
 		}
 	}
 }
@@ -243,7 +295,12 @@ func TestNewDownloadClientEveryType(t *testing.T) {
 		}
 	}
 
-	if _, err := NewDownloadClient(&config.DownloaderConfig{Name: "d", DlType: "tribler", Hostname: "h"}); !errors.Is(err, errNoAPIKey) {
+	if _, err := NewDownloadClient(
+		&config.DownloaderConfig{Name: "d", DlType: "tribler", Hostname: "h"},
+	); !errors.Is(
+		err,
+		errNoAPIKey,
+	) {
 		t.Errorf("tribler without API key: %v", err)
 	}
 }

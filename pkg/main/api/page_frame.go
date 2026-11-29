@@ -46,7 +46,11 @@ func faviconLinks() gomponents.Node {
 		html.Meta(html.Name("mobile-web-app-capable"), html.Content("yes")),
 		html.Meta(html.Name("apple-mobile-web-app-capable"), html.Content("yes")),
 		html.Meta(html.Name("apple-mobile-web-app-title"), html.Content("Go Media")),
-		html.Script(gomponents.Raw("if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }")),
+		html.Script(
+			gomponents.Raw(
+				"if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }",
+			),
+		),
 	})
 }
 
@@ -99,6 +103,16 @@ func csrfAutoAttachScript() gomponents.Node {
 `))
 }
 
+// pageScripts are AdminKit's script (Bootstrap, Chart.js, Choices, the
+// sidebar) and DataTables. They start the body: app.js needs document.body,
+// and the pages' inline scripts after them use what they define.
+func pageScripts() gomponents.Node {
+	return gomponents.Group([]gomponents.Node{
+		html.Script(html.Src("/static/js/app.js")),
+		html.Script(html.Src("/static/js/datatables.js")),
+	})
+}
+
 // pageHead is the document head shared by full pages and embedded tool pages.
 func pageHead(pageTitle string) gomponents.Node {
 	return html.Head(
@@ -112,12 +126,7 @@ func pageHead(pageTitle string) gomponents.Node {
 
 		// Load jQuery first
 		html.Script(html.Src("https://code.jquery.com/jquery-3.7.1.min.js")),
-		themeHead(), // AdminKit light.css / dark.css
-		// Choices.js CSS and JS for searchable dropdowns
-		// html.Link(html.Rel("stylesheet"), html.Href("https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css")),
-		html.Script(html.Src("/static/js/app.js")),
-		html.Script(html.Src("/static/js/datatables.js")),
-		// html.Script(html.Src("https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js")),
+		themeHead(), // AdminKit app.css and the color mode
 
 		html.Script(html.Src("https://unpkg.com/htmx.org@2.0.11/dist/htmx.min.js")),
 		csrfAutoAttachScript(),
@@ -139,14 +148,21 @@ func renderToolPage(ctx *gin.Context, title string, content gomponents.Node) {
 // menu (management false: no submenu is opened for it).
 func renderPageIn(ctx *gin.Context, title string, management bool, content gomponents.Node) {
 	var node gomponents.Node
+
 	if ctx.Query("embed") == "1" {
 		node = html.Doctype(html.HTML(
 			html.Lang("en"),
 			pageHead(title+" · Media Downloader"),
 			html.Body(
 				html.Class("helper-embed"),
-				html.Main(html.Class("content p-3"),
-					html.Div(html.Class("container-fluid p-0"), html.Div(html.Class("row"), content))),
+				pageScripts(),
+				html.Main(
+					html.Class("content p-3"),
+					html.Div(
+						html.Class("container-fluid p-0"),
+						html.Div(html.Class("row"), content),
+					),
+				),
 			),
 		))
 	} else {
@@ -154,6 +170,7 @@ func renderPageIn(ctx *gin.Context, title string, management bool, content gompo
 	}
 
 	var buf strings.Builder
+
 	node.Render(&buf)
 
 	ctx.Header("Content-Type", "text/html")
@@ -196,6 +213,7 @@ func pageAs(
 			html.Lang("en"),
 			pageHead(pageTitle),
 			html.Body(
+				pageScripts(),
 				gomponents.If(app && !tv, html.Class("gmd-app")),
 				gomponents.If(tv, html.Class("gmd-app gmd-tv")),
 				gomponents.If(tv, html.StyleEl(gomponents.Raw(tvStyle))),
@@ -209,12 +227,16 @@ func pageAs(
 					),
 					gomponents.Text("Skip to main content"),
 				),
-				html.Div(html.Class("wrapper"),
+				html.Div(
+					html.Class("wrapper"),
 					createNavbarFor(acc, activeDatabase),
-					gomponents.If(acc != nil, html.Script(gomponents.Raw("window.gmdUser = "+jsString(accName(acc))+";"+
-						"window.gmdSettings = "+accountSettingsJS(acc)+";"+
-						"window.gmdNetMinutes = "+strconv.Itoa(config.GetSettingsGeneral().PlayerSpeedTestMinutes)+";"+
-						"window.gmdCanReport = "+strconv.FormatBool(canReport)+";"+themeSyncScript))),
+					gomponents.If(
+						acc != nil,
+						html.Script(gomponents.Raw("window.gmdUser = "+jsString(accName(acc))+";"+
+							"window.gmdSettings = "+accountSettingsJS(acc)+";"+
+							"window.gmdNetMinutes = "+strconv.Itoa(config.GetSettingsGeneral().PlayerSpeedTestMinutes)+";"+
+							"window.gmdCanReport = "+strconv.FormatBool(canReport)+";"+themeSyncScript)),
+					),
 					html.Script(gomponents.Raw(sidebarModeScript)),
 					html.Div(
 						html.Class("main"),
@@ -222,6 +244,7 @@ func pageAs(
 							html.A(html.Class("sidebar-toggle js-sidebar-toggle"),
 								html.Href("#"),
 								html.Role("button"),
+								gomponents.Attr("aria-controls", "sidebar"),
 								gomponents.Attr("aria-label", "Toggle navigation sidebar"),
 								html.I(
 									html.Class("hamburger align-self-center"),
@@ -241,40 +264,36 @@ func pageAs(
 							),
 						),
 						gomponents.If(!app, html.Footer(
-							html.Class("content-footer"),
-							// System Status Footer
+							html.Class("footer"),
 							html.Div(
-								html.Class("bg-dark text-white py-4"),
+								html.Class("container-fluid"),
 								html.Div(
-									html.Class("container"),
+									html.Class("row text-muted align-items-center"),
 									html.Div(
-										html.Class("row align-items-center"),
-										html.Div(
-											html.Class("col-md-6"),
-											html.P(
-												html.Class("mb-0"),
-												gomponents.Text(copyrightLine(time.Now().Year())),
-											),
+										html.Class("col-md-6 text-start"),
+										html.P(
+											html.Class("mb-0 small"),
+											gomponents.Text(copyrightLine(time.Now().Year())),
 										),
-										html.Div(
-											html.Class("col-md-6 text-md-end"),
-											html.A(
-												html.Href(
-													"https://github.com/Kellerman81/go_media_downloader",
-												),
-												html.Target("_blank"),
-												html.Class("btn btn-outline-light btn-sm me-3"),
-												html.Rel("noopener noreferrer"),
-												html.I(html.Class("fab fa-github me-1")),
-												gomponents.Text("GitHub"),
+									),
+									html.Div(
+										html.Class("col-md-6 text-md-end small"),
+										html.A(
+											html.Href(
+												"https://github.com/Kellerman81/go_media_downloader",
 											),
-											html.Span(
-												html.Class("badge bg-success me-2"),
-												html.I(html.Class("fas fa-circle me-1")),
-												gomponents.Text("System Online"),
-											),
-											renderBuildFooter(acc == nil || acc.Admin()),
+											html.Target("_blank"),
+											html.Class("text-muted me-3"),
+											html.Rel("noopener noreferrer"),
+											html.I(html.Class("fab fa-github me-1")),
+											gomponents.Text("GitHub"),
 										),
+										html.Span(
+											html.Class("badge text-bg-success me-2"),
+											html.I(html.Class("fas fa-circle me-1")),
+											gomponents.Text("System Online"),
+										),
+										renderBuildFooter(acc == nil || acc.Admin()),
 									),
 								),
 							),
@@ -301,7 +320,7 @@ func pageAs(
 						html.Div(
 							html.Class("modal-content"),
 							html.Div(
-								html.Class("modal-header bg-light"),
+								html.Class("modal-header bg-body-tertiary"),
 								html.H5(
 									html.ID("configPreviewModalLabel"),
 									html.Class("modal-title"),
@@ -418,6 +437,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if (document.getElementById('libModal')) { return; }
     if (window.location.hash) {
         var configName = decodeURIComponent(window.location.hash.substring(1));
+        // A plain anchor (#accountContact): the browser scrolls to it itself.
+        if (configName && document.getElementById(configName)) { return; }
         if (configName) {
             // Expand the item whose header names exactly this config
             // ("List SeriesX"), not every header that contains the text.

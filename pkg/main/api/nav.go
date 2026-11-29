@@ -26,19 +26,36 @@ func createNavbarFor(acc *userAccess, activeDatabase bool) gomponents.Node {
 				html.Span(html.Class("align-middle"), gomponents.Text(label))))
 	}
 
-	return html.Nav(html.ID("sidebar"), html.Class("sidebar js-sidebar"), gomponents.Attr("aria-label", "Main navigation"),
+	return html.Nav(
+		html.ID("sidebar"),
+		// Below lg the sidebar is AdminKit's offcanvas sheet.
+		html.Class("sidebar js-sidebar offcanvas-lg offcanvas-start"),
+		html.TabIndex("-1"),
+		gomponents.Attr("aria-label", "Main navigation"),
 		html.Div(html.Class("sidebar-content js-simplebar"),
-			html.A(html.Class("sidebar-brand"), html.Href("/api/admin/library"),
-				html.Span(html.Class("sidebar-brand-text align-middle"), gomponents.Text("Go Media"))),
-			html.Ul(html.Class("sidebar-nav"),
+			sidebarBrand("/api/admin/library"),
+			html.Ul(
+				html.Class("sidebar-nav"),
 				html.Li(html.Class("sidebar-header"), gomponents.Text(t("Pages"))),
 				link("/api/admin/library", "fa-photo-film", t("Library")),
+				gomponents.If(
+					len(photoGroups(acc)) > 0,
+					link("/api/admin/photos", "fa-images", t("Photos")),
+				),
+				gomponents.If(
+					len(gameGroups(acc)) > 0,
+					link("/api/admin/games", "fa-gamepad", t("Games")),
+				),
 				link("/api/admin/calendar", "fa-calendar-alt", t("Calendar")),
-				gomponents.If(acc.CanRequest(), link("/api/admin/metadata-search", "fa-plus", t("Add Media"))),
+				gomponents.If(
+					acc.CanRequest(),
+					link("/api/admin/metadata-search", "fa-plus", t("Add Media")),
+				),
 				link("/api/admin/account", "fa-user", t("My Account")),
 				link("/api/admin/help", "fa-circle-question", t("Help")),
 				link("/api/logout", "fa-right-from-bracket", t("Log out")),
-			)))
+			)),
+	)
 }
 
 // requestsBadge is the number of open media requests, when there are any.
@@ -48,7 +65,10 @@ func requestsBadge() gomponents.Node {
 		return nil
 	}
 
-	return html.Span(html.Class("badge bg-warning text-dark ms-2"), gomponents.Text(strconv.FormatUint(uint64(n), 10)))
+	return html.Span(
+		html.Class("badge bg-warning text-dark ms-2"),
+		gomponents.Text(strconv.FormatUint(uint64(n), 10)),
+	)
 }
 
 // accountMenu is the top bar's account menu: the name, the own account page
@@ -62,15 +82,34 @@ func accountMenu(acc *userAccess) gomponents.Node {
 	return html.Div(html.Class("navbar-collapse collapse"),
 		html.Ul(html.Class("navbar-nav navbar-align ms-auto"),
 			notificationBell(acc),
-			html.Li(html.Class("nav-item dropdown"),
-				html.A(html.Class("nav-link dropdown-toggle"), html.Href("#"), html.Data("bs-toggle", "dropdown"),
-					html.I(html.Class("fa-solid fa-user me-1")), gomponents.Text(name)),
+			html.Li(
+				html.Class("nav-item dropdown"),
+				html.A(
+					html.Class("nav-link dropdown-toggle"),
+					html.Href("#"),
+					html.Data("bs-toggle", "dropdown"),
+					html.I(html.Class("fa-solid fa-user me-1")),
+					gomponents.Text(name),
+				),
 				html.Div(html.Class("dropdown-menu dropdown-menu-end"),
-					html.A(html.Class("dropdown-item"), html.Href("/api/admin/account"),
-						html.I(html.Class("fa-solid fa-key me-2")), gomponents.Text(t("My Account"))),
+					html.A(
+						html.Class("dropdown-item"),
+						html.Href("/api/admin/account"),
+						html.I(
+							html.Class("fa-solid fa-key me-2"),
+						),
+						gomponents.Text(t("My Account")),
+					),
 					themeMenuItems(),
-					html.A(html.Class("dropdown-item"), html.Href("/api/logout"),
-						html.I(html.Class("fa-solid fa-right-from-bracket me-2")), gomponents.Text(t("Log out")))))))
+					html.A(
+						html.Class("dropdown-item"),
+						html.Href("/api/logout"),
+						html.I(
+							html.Class("fa-solid fa-right-from-bracket me-2"),
+						),
+						gomponents.Text(t("Log out")),
+					)),
+			)))
 }
 
 // navLink is an entry of the admin sidebar.
@@ -92,10 +131,13 @@ var (
 	adminNavPages = []navLink{
 		{href: "/api/admin", icon: "fa-gauge", label: "Dashboard"},
 		{href: "/api/admin/library", icon: "fa-photo-film", label: "Library"},
+		{href: "/api/admin/photos", icon: "fa-images", label: "Photos"},
+		{href: "/api/admin/games", icon: "fa-gamepad", label: "Games"},
 		{href: "/api/admin/calendar", icon: "fa-calendar-alt", label: "Calendar"},
 		{href: "/api/admin/metadata-search", icon: "fa-plus", label: "Add Media"},
 		{href: "/api/admin/wanted", icon: "fa-bullseye", label: "Wanted"},
 		{href: "/api/admin/requests", icon: "fa-inbox", label: "Requests", badge: requestsBadge},
+		{href: "/api/admin/messages", icon: "fa-envelope", label: "Messages", badge: messagesBadge},
 		{href: "/api/admin/help", icon: "fa-circle-question", label: "Help"},
 	}
 	adminNavSections = []navSection{
@@ -107,10 +149,19 @@ var (
 			{href: "/api/admin/statistics", icon: "fa-chart-line", label: "Statistics Dashboard"},
 			{href: "/api/admin/grid/stats", icon: "fa-chart-bar", label: "Media Statistics"},
 			{href: "/api/admin/reports", icon: "fa-flag", label: "Reports"},
+			{href: "/api/admin/shares", icon: "fa-share-nodes", label: "Shared Links"},
 		}},
 		{id: "LibraryTasks", icon: "fa-wand-sparkles", label: "Library Tasks", links: []navLink{
-			{href: "/api/admin/searchdownload", icon: "fa-magnifying-glass-arrow-right", label: "Search & Download"},
-			{href: "/api/admin/missing-episodes", icon: "fa-exclamation-triangle", label: "Missing Episodes"},
+			{
+				href:  "/api/admin/searchdownload",
+				icon:  "fa-magnifying-glass-arrow-right",
+				label: "Search & Download",
+			},
+			{
+				href:  "/api/admin/missing-episodes",
+				icon:  "fa-exclamation-triangle",
+				label: "Missing Episodes",
+			},
 			{href: "/api/admin/media-cleanup", icon: "fa-broom", label: "Media Cleanup"},
 			{href: "/api/admin/exclusions", icon: "fa-ban", label: "Import Exclusions"},
 		}},
@@ -132,8 +183,16 @@ var (
 			{href: "/api/admin/traktauth", icon: "fa-key", label: "Trakt Authenticate"},
 		}},
 		{id: "Helpers", icon: "fa-toolbox", label: "Config Helpers", links: []navLink{
-			{href: "/api/admin/quality-reorder", icon: "fa-sort-amount-down", label: "Quality Reorder"},
-			{href: "/api/admin/quality-priorities", icon: "fa-arrow-down-wide-short", label: "Quality Priorities"},
+			{
+				href:  "/api/admin/quality-reorder",
+				icon:  "fa-sort-amount-down",
+				label: "Quality Reorder",
+			},
+			{
+				href:  "/api/admin/quality-priorities",
+				icon:  "fa-arrow-down-wide-short",
+				label: "Quality Priorities",
+			},
 			{href: "/api/admin/naming-generator", icon: "fa-code", label: "Naming Generator"},
 			{href: "/api/admin/regex-tester", icon: "fa-search-plus", label: "Regex Tester"},
 			{href: "/api/admin/crongen", icon: "fa-clock", label: "Cron Generator"},
@@ -162,15 +221,24 @@ var (
 
 func (l navLink) node() gomponents.Node {
 	var badge gomponents.Node
+
 	if l.badge != nil {
 		badge = l.badge()
 	}
 
 	return html.Li(html.Class("sidebar-item"),
-		html.A(html.Class("sidebar-link"), html.Href(l.href),
-			gomponents.If(l.newTab, html.Target("_blank")), gomponents.If(l.newTab, html.Rel("noopener")),
+		html.A(
+			html.Class("sidebar-link"),
+			html.Href(l.href),
+			gomponents.If(
+				l.newTab,
+				html.Target("_blank"),
+			),
+			gomponents.If(l.newTab, html.Rel("noopener")),
 			html.I(html.Class("align-middle fa-solid "+l.icon)),
-			html.Span(html.Class("align-middle"), gomponents.Text(l.label)), badge))
+			html.Span(html.Class("align-middle"), gomponents.Text(l.label)),
+			badge,
+		))
 }
 
 // navCurrentScript marks the link of the current page and opens its group
@@ -196,16 +264,27 @@ const navCurrentScript = `(function () {
 // itself, the database group on its table pages.
 func createNavbar(activeDatabase bool) gomponents.Node {
 	group := func(id, icon, label string, open bool, children ...gomponents.Node) gomponents.Node {
-		return html.Li(html.Class("sidebar-item"),
+		return html.Li(
+			html.Class("sidebar-item"),
 			html.A(html.Data("bs-target", "#"+id), html.Data("bs-toggle", "collapse"),
 				html.Class("sidebar-link"+map[bool]string{false: " collapsed"}[open]),
 				html.I(html.Class("align-middle fa-solid "+icon)),
 				html.Span(html.Class("align-middle"), gomponents.Text(label))),
-			html.Ul(html.Class("sidebar-dropdown list-unstyled listunstyle collapse"+map[bool]string{true: " show"}[open]),
-				html.ID(id), html.Data("bs-parent", "#sidebar"), gomponents.Group(children)))
+			html.Ul(
+				html.Class(
+					"sidebar-dropdown list-unstyled listunstyle collapse"+map[bool]string{true: " show"}[open],
+				),
+				html.ID(id),
+				html.Data("bs-parent", "#sidebar"),
+				gomponents.Group(children),
+			),
+		)
 	}
 
-	items := []gomponents.Node{html.Li(html.Class("sidebar-header"), gomponents.Text(t("Pages")))}
+	items := make([]gomponents.Node, 0, len(adminNavPages)+len(adminNavSections)+3)
+
+	items = append(items, html.Li(html.Class("sidebar-header"), gomponents.Text(t("Pages"))))
+
 	for _, l := range adminNavPages {
 		items = append(items, l.node())
 	}
@@ -226,34 +305,13 @@ func createNavbar(activeDatabase bool) gomponents.Node {
 
 	return html.Nav(
 		html.ID("sidebar"),
-		html.Class("sidebar js-sidebar"),
+		// Below lg the sidebar is AdminKit's offcanvas sheet.
+		html.Class("sidebar js-sidebar offcanvas-lg offcanvas-start"),
+		html.TabIndex("-1"),
 		gomponents.Attr("aria-label", "Main navigation"),
 		html.Div(
 			html.Class("sidebar-content js-simplebar"),
-			html.A(
-				html.Class("sidebar-brand"),
-				html.Href("/api/admin"),
-				html.Div(
-					html.Class("d-flex align-items-center"),
-					html.Img(
-						html.Class("me-3"),
-						html.Src("/static/img/icons/icon-48x48.png"),
-						html.Alt("Go Media Downloader"),
-						html.Style("width:32px;height:32px;border-radius:6px;"),
-					),
-					html.Div(
-						html.Span(
-							html.Class("sidebar-brand-text align-middle d-block"),
-							gomponents.Text("Go Media"),
-						),
-						html.Small(
-							html.Class("text-white-50 d-block"),
-							html.Style("font-size: 0.7rem; margin-top: -2px;"),
-							gomponents.Text("Downloader"),
-						),
-					),
-				),
-			),
+			sidebarBrand("/api/admin"),
 			html.Ul(html.Class("sidebar-nav "), gomponents.Group(items)),
 			html.Script(gomponents.Raw(navCurrentScript)),
 			html.Div(
@@ -272,6 +330,35 @@ func createNavbar(activeDatabase bool) gomponents.Node {
 					html.Style(
 						"height: 933px; transform: translate3d(0px, 0px, 0px); display: block;",
 					),
+				),
+			),
+		),
+	)
+}
+
+// sidebarBrand is the sidebar's top: the icon, "Go Media" and "Downloader",
+// a link to href (the start page of the account's menu).
+func sidebarBrand(href string) gomponents.Node {
+	return html.A(
+		html.Class("sidebar-brand"),
+		html.Href(href),
+		html.Div(
+			html.Class("d-flex align-items-center"),
+			html.Img(
+				html.Class("me-3"),
+				html.Src("/static/img/icons/icon-48x48.png"),
+				html.Alt("Go Media Downloader"),
+				html.Style("width:32px;height:32px;border-radius:6px;"),
+			),
+			html.Div(
+				html.Span(
+					html.Class("sidebar-brand-text align-middle d-block"),
+					gomponents.Text("Go Media"),
+				),
+				html.Small(
+					html.Class("text-white-50 d-block"),
+					html.Style("font-size: 0.7rem; margin-top: -2px;"),
+					gomponents.Text("Downloader"),
 				),
 			),
 		),

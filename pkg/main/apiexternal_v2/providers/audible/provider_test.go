@@ -18,14 +18,20 @@ func TestSearchByASINFetchesChaptersSeparately(t *testing.T) {
 		case "/1.0/catalog/products/B1":
 			if strings.Contains(r.URL.RawQuery, "chapter_info") {
 				w.WriteHeader(http.StatusBadRequest)
-				_, _ = w.Write([]byte(`{"message":"Invalid response group(s) requested: chapter_info"}`))
+				_, _ = w.Write(
+					[]byte(`{"message":"Invalid response group(s) requested: chapter_info"}`),
+				)
 
 				return
 			}
 
 			_, _ = w.Write([]byte(`{"product":{"asin":"B1","title":"Book"}}`))
 		case "/1.0/content/B1/metadata":
-			_, _ = w.Write([]byte(`{"content_metadata":{"chapter_info":{"chapters":[{"length_ms":1000,"start_offset_ms":0,"title":"One"},{"length_ms":2000,"start_offset_ms":1000,"title":"Two"}]}}}`))
+			_, _ = w.Write(
+				[]byte(
+					`{"content_metadata":{"chapter_info":{"chapters":[{"length_ms":1000,"start_offset_ms":0,"title":"One"},{"length_ms":2000,"start_offset_ms":1000,"title":"Two"}]}}}`,
+				),
+			)
 		default:
 			http.NotFound(w, r)
 		}

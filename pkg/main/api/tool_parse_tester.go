@@ -331,10 +331,7 @@ func renderParseResults(
 	results := html.Div(
 		html.Class("card border-0 shadow-sm border-success mb-4"),
 		html.Div(
-			html.Class("card-header border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-			),
+			html.Class("card-header border-0 bg-success-subtle"),
 			html.Div(
 				html.Class("d-flex align-items-center justify-content-between"),
 				html.Div(

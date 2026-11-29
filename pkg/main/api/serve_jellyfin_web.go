@@ -58,9 +58,14 @@ func StartJellyfinWeb() {
 					jfWebLoading.Store(true)
 
 					if err := downloadJellyfinWeb(context.Background()); err != nil {
-						logger.Logtype("warn", 0).Err(err).Str("url", jfWebURL).Msg("Jellyfin web client not loaded, retried in 10 minutes")
+						logger.Logtype("warn", 0).
+							Err(err).
+							Str("url", jfWebURL).
+							Msg("Jellyfin web client not loaded, retried in 10 minutes")
 					} else {
-						logger.Logtype("info", 0).Str("dir", jfWebDir()).Msg("Jellyfin web client loaded")
+						logger.Logtype("info", 0).
+							Str("dir", jfWebDir()).
+							Msg("Jellyfin web client loaded")
 					}
 
 					jfWebLoading.Store(false)
@@ -100,6 +105,7 @@ func downloadJellyfinWeb(ctx context.Context) error {
 
 	dest := jfWebDir()
 	tmp := dest + ".tmp"
+
 	_ = os.RemoveAll(tmp)
 
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
@@ -117,6 +123,7 @@ func downloadJellyfinWeb(ctx context.Context) error {
 
 		if err != nil {
 			os.RemoveAll(tmp)
+
 			return err
 		}
 
@@ -134,12 +141,14 @@ func downloadJellyfinWeb(ctx context.Context) error {
 		target := filepath.Join(tmp, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			os.RemoveAll(tmp)
+
 			return err
 		}
 
 		f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		if err != nil {
 			os.RemoveAll(tmp)
+
 			return err
 		}
 
@@ -148,6 +157,7 @@ func downloadJellyfinWeb(ctx context.Context) error {
 
 		if err != nil {
 			os.RemoveAll(tmp)
+
 			return err
 		}
 
@@ -156,6 +166,7 @@ func downloadJellyfinWeb(ctx context.Context) error {
 
 	if _, err := os.Stat(filepath.Join(tmp, "index.html")); err != nil || files == 0 {
 		os.RemoveAll(tmp)
+
 		return errors.New("no web client in the package")
 	}
 
@@ -169,16 +180,22 @@ func downloadJellyfinWeb(ctx context.Context) error {
 func jfWeb(c *gin.Context, _ map[string]string) {
 	if !jfWebReady() {
 		jfNoWebClient(c, nil)
+
 		return
 	}
 
 	// The client's files are relative to /web/.
 	if strings.HasSuffix(strings.ToLower(c.Request.URL.Path), "/web") {
 		c.Redirect(http.StatusMovedPermanently, c.Request.URL.Path+"/")
+
 		return
 	}
 
-	rel := strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(c.Request.URL.Path, "/jellyfin"), "/emby"), "/")
+	rel := strings.TrimPrefix(
+		strings.TrimPrefix(strings.TrimPrefix(c.Request.URL.Path, "/jellyfin"), "/emby"),
+		"/",
+	)
+
 	rel = strings.TrimPrefix(strings.TrimPrefix(rel, "web"), "/")
 
 	name := path.Clean("/" + rel)
@@ -189,6 +206,7 @@ func jfWeb(c *gin.Context, _ map[string]string) {
 	file := filepath.Join(jfWebDir(), filepath.FromSlash(name))
 	if st, err := os.Stat(file); err != nil || st.IsDir() {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -205,6 +223,7 @@ func jfWeb(c *gin.Context, _ map[string]string) {
 func jfWebRoot(c *gin.Context, _ map[string]string) {
 	if !jfWebReady() {
 		jfNoWebClient(c, nil)
+
 		return
 	}
 

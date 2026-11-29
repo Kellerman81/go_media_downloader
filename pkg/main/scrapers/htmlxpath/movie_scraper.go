@@ -176,6 +176,7 @@ func (s *MovieScraper) Scrape(ctx context.Context, maxPages int) ([]string, erro
 			logger.Logtype("debug", 1).
 				Int("page", page+1).
 				Msg("No movies found, stopping pagination")
+
 			break
 		}
 
@@ -353,6 +354,7 @@ func (s *MovieScraper) extractMovieData(node *html.Node) MovieData {
 		genreNodes := htmlquery.Find(node, s.config.GenreXPath)
 
 		var genres []string
+
 		for _, gNode := range genreNodes {
 			genre := strings.TrimSpace(htmlquery.InnerText(gNode))
 			if genre != "" {

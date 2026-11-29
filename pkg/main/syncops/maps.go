@@ -197,6 +197,7 @@ func (s *SyncMap[T]) Check(key string) bool {
 func (s *SyncMap[T]) GetVal(key string) T {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
 	return s.m[key].value
 }
 
@@ -205,6 +206,7 @@ func (s *SyncMap[T]) GetVal(key string) T {
 func (s *SyncMap[T]) GetLastScan(key string) int64 {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
 	return s.m[key].lastScan
 }
 
@@ -347,6 +349,7 @@ func (s *SyncMapUint[T]) Check(key uint32) bool {
 func (s *SyncMapUint[T]) GetVal(key uint32) T {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
 	return s.m[key]
 }
 
@@ -385,6 +388,7 @@ func (s *SyncMapUint[T]) ForEach(fn func(uint32, T)) {
 func (s *SyncMapUint[T]) GetMap() map[uint32]T {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
 	// Create a copy to prevent external modification
 	cp := make(map[uint32]T, len(s.m))
 	maps.Copy(cp, s.m)

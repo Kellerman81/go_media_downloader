@@ -37,10 +37,23 @@ func clientTestData(t *testing.T) *clientFixture {
 	}
 
 	cfg := config.MainConfig{Media: config.MediaConfig{
-		Movies: group("EN"), Series: group("X"), Music: group("M"), AudioBooks: group("A"), Books: group("B"),
+		Movies: group(
+			"EN",
+		),
+		Series:     group("X"),
+		Music:      group("M"),
+		AudioBooks: group("A"),
+		Books:      group("B"),
 	}}
 	cfg.General = config.GeneralConfig{
-		ServeWebDAV: true, ServeJellyfin: true, ServeSubsonic: true, ServeOPDS: true, ServeDLNA: true, WebAPIKey: "adminpass",
+		AppsSettings: config.AppsSettings{
+			ServeWebDAV:   true,
+			ServeJellyfin: true,
+			ServeSubsonic: true,
+			ServeOPDS:     true,
+			ServeDLNA:     true,
+		},
+		ServerSettings: config.ServerSettings{WebAPIKey: "adminpass"},
 	}
 	cfg.Paths = []config.PathsConfig{{Name: "media", Path: dir}}
 
@@ -85,11 +98,22 @@ func clientTestData(t *testing.T) *clientFixture {
 		}
 	}
 
-	if err := database.InsertUser(&database.User{Username: "anna", Role: database.RoleUser, MediaGroups: "movie_EN", Features: database.FeatureApps}, "secret12"); err != nil {
+	if err := database.InsertUser(
+		&database.User{
+			Username:    "anna",
+			Role:        database.RoleUser,
+			MediaGroups: "movie_EN",
+			Features:    database.FeatureApps,
+		},
+		"secret12",
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := database.InsertUser(&database.User{Username: "noapps", Role: database.RoleUser, MediaGroups: "movie_EN"}, "secret12"); err != nil {
+	if err := database.InsertUser(
+		&database.User{Username: "noapps", Role: database.RoleUser, MediaGroups: "movie_EN"},
+		"secret12",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -105,7 +129,12 @@ func clientTestData(t *testing.T) *clientFixture {
 }
 
 // do sends a request to the fixture's router from a local address.
-func (f *clientFixture) do(t *testing.T, method, target string, body io.Reader, header http.Header) *httptest.ResponseRecorder {
+func (f *clientFixture) do(
+	t *testing.T,
+	method, target string,
+	body io.Reader,
+	header http.Header,
+) *httptest.ResponseRecorder {
 	t.Helper()
 
 	req := httptest.NewRequest(method, target, body)
@@ -134,7 +163,12 @@ func TestClientAuthenticate(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 
-	if acc, err := clientAuthenticate(c, "anna", "secret12"); err != nil || acc.Name != "anna" || !acc.AllowsGroup("movie_EN") || acc.AllowsGroup("serie_X") {
+	if acc, err := clientAuthenticate(
+		c,
+		"anna",
+		"secret12",
+	); err != nil || acc.Name != "anna" || !acc.AllowsGroup("movie_EN") ||
+		acc.AllowsGroup("serie_X") {
 		t.Fatalf("anna: %+v %v", acc, err)
 	}
 
@@ -175,25 +209,62 @@ func TestClientAuthenticate(t *testing.T) {
 func TestClientNoApps(t *testing.T) {
 	f := clientTestData(t)
 
-	if w := f.do(t, "PROPFIND", "/dav/", nil, basicHeader("noapps", "secret12")); w.Code != http.StatusForbidden ||
-		w.Header().Get("WWW-Authenticate") != "" || !strings.Contains(w.Body.String(), "may not use apps") {
+	if w := f.do(
+		t,
+		"PROPFIND",
+		"/dav/",
+		nil,
+		basicHeader("noapps", "secret12"),
+	); w.Code != http.StatusForbidden ||
+		w.Header().Get("WWW-Authenticate") != "" ||
+		!strings.Contains(w.Body.String(), "may not use apps") {
 		t.Errorf("WebDAV: %d %q %q", w.Code, w.Header().Get("WWW-Authenticate"), w.Body)
 	}
 
-	if w := f.do(t, "PROPFIND", "/dav/", nil, basicHeader("noapps", "wrong")); w.Code != http.StatusUnauthorized {
+	if w := f.do(
+		t,
+		"PROPFIND",
+		"/dav/",
+		nil,
+		basicHeader("noapps", "wrong"),
+	); w.Code != http.StatusUnauthorized {
 		t.Errorf("WebDAV, wrong password: %d", w.Code)
 	}
 
-	if w := f.do(t, http.MethodGet, "/opds", nil, basicHeader("noapps", "secret12")); w.Code != http.StatusForbidden {
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/opds",
+		nil,
+		basicHeader("noapps", "secret12"),
+	); w.Code != http.StatusForbidden {
 		t.Errorf("OPDS: %d", w.Code)
 	}
 
-	if w := f.do(t, http.MethodGet, "/subsonic/rest/ping.view?u=noapps&p=secret12", nil, nil); !strings.Contains(w.Body.String(), `code="50"`) {
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/subsonic/rest/ping.view?u=noapps&p=secret12",
+		nil,
+		nil,
+	); !strings.Contains(
+		w.Body.String(),
+		`code="50"`,
+	) {
 		t.Errorf("Subsonic: %s", w.Body)
 	}
 
-	h := http.Header{"Content-Type": {"application/json"}, "X-Emby-Authorization": {`MediaBrowser Client="t", Device="d", DeviceId="1", Version="1"`}}
-	if w := f.do(t, http.MethodPost, "/jellyfin/Users/AuthenticateByName", strings.NewReader(`{"Username":"noapps","Pw":"secret12"}`), h); w.Code != http.StatusForbidden {
+	h := http.Header{
+		"Content-Type":         {"application/json"},
+		"X-Emby-Authorization": {`MediaBrowser Client="t", Device="d", DeviceId="1", Version="1"`},
+	}
+	if w := f.do(
+		t,
+		http.MethodPost,
+		"/jellyfin/Users/AuthenticateByName",
+		strings.NewReader(`{"Username":"noapps","Pw":"secret12"}`),
+		h,
+	); w.Code != http.StatusForbidden {
 		t.Errorf("Jellyfin: %d %s", w.Code, w.Body)
 	}
 
@@ -227,7 +298,13 @@ func TestServeEnabled(t *testing.T) {
 	config.GetSettingsGeneral().ServeOPDS = false
 	t.Cleanup(func() { config.GetSettingsGeneral().ServeOPDS = true })
 
-	if w := f.do(t, http.MethodGet, "/opds", nil, basicHeader("anna", "secret12")); w.Code != http.StatusNotFound {
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/opds",
+		nil,
+		basicHeader("anna", "secret12"),
+	); w.Code != http.StatusNotFound {
 		t.Fatalf("OPDS switched off: %d", w.Code)
 	}
 }
@@ -238,7 +315,6 @@ func TestMediaContentType(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
-
 }
 
 // TestRenderAccountApps: My Account names the addresses of the protocols

@@ -60,8 +60,15 @@ func TestChangelogPage(t *testing.T) {
 			if i > 0 {
 				fmt.Fprint(w, ",")
 			}
-			fmt.Fprintf(w, `{"sha":%q,"html_url":"https://example.invalid/%s","commit":{"message":%q,"author":{"name":"dev","date":%q},"committer":{"date":%q}}}`,
-				c.SHA, c.SHA, c.Commit.Message, c.Commit.Committer.Date.Format(time.RFC3339), c.Commit.Committer.Date.Format(time.RFC3339))
+			fmt.Fprintf(
+				w,
+				`{"sha":%q,"html_url":"https://example.invalid/%s","commit":{"message":%q,"author":{"name":"dev","date":%q},"committer":{"date":%q}}}`,
+				c.SHA,
+				c.SHA,
+				c.Commit.Message,
+				c.Commit.Committer.Date.Format(time.RFC3339),
+				c.Commit.Committer.Date.Format(time.RFC3339),
+			)
 		}
 		fmt.Fprint(w, `]`)
 	}))
@@ -92,7 +99,12 @@ func TestChangelogPage(t *testing.T) {
 	}
 
 	var b strings.Builder
-	if err := renderChangelogPage(got, nil, 1, buildPage(context.Background(), 5)).Render(&b); err != nil {
+	if err := renderChangelogPage(
+		got,
+		nil,
+		1,
+		buildPage(context.Background(), 5),
+	).Render(&b); err != nil {
 		t.Fatal(err)
 	}
 
@@ -115,18 +127,30 @@ func TestCommitListDays(t *testing.T) {
 	commits[8].Commit.Committer.Date = commits[7].Commit.Committer.Date
 
 	var b strings.Builder
-	if err := renderCommitList(commits, nil, changelogFirstDays, html.Nav(gomponents.Text("pager"))).Render(&b); err != nil {
+	if err := renderCommitList(
+		commits,
+		nil,
+		changelogFirstDays,
+		html.Nav(gomponents.Text("pager")),
+	).Render(&b); err != nil {
 		t.Fatal(err)
 	}
 
 	out := b.String()
 	shown, rest, ok := strings.Cut(out, "Show older commits (4 more)")
-	if !ok || strings.Count(shown, "card-header") != 5 || strings.Count(rest, "card-header") != 3 || !strings.Contains(rest, "pager") {
+	if !ok || strings.Count(shown, "card-header") != 5 || strings.Count(rest, "card-header") != 3 ||
+		!strings.Contains(rest, "pager") {
 		t.Errorf("days:\n%s", out)
 	}
 
 	b.Reset()
-	if err := renderCommitList(commits, nil, 0, html.Nav(gomponents.Text("pager"))).Render(&b); err != nil || strings.Contains(b.String(), "Show older") {
+	if err := renderCommitList(
+		commits,
+		nil,
+		0,
+		html.Nav(gomponents.Text("pager")),
+	).Render(&b); err != nil ||
+		strings.Contains(b.String(), "Show older") {
 		t.Errorf("all days: %v %s", err, b.String())
 	}
 }
@@ -154,7 +178,8 @@ func TestBuildSummary(t *testing.T) {
 	_ = renderBuildFooter(true).Render(&admin)
 	_ = renderBuildFooter(false).Render(&user)
 
-	if !strings.Contains(admin.String(), "/api/admin/changelog") || strings.Contains(user.String(), "/api/admin/changelog") {
+	if !strings.Contains(admin.String(), "/api/admin/changelog") ||
+		strings.Contains(user.String(), "/api/admin/changelog") {
 		t.Errorf("changelog link only for admins: %s | %s", admin.String(), user.String())
 	}
 }

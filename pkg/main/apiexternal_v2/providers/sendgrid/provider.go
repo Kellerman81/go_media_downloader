@@ -47,6 +47,7 @@ func NewProvider(apiKey, from string, to []string) (*Provider, error) {
 	}
 
 	cfg := base.ServiceConfig("sendgrid", apiURL)
+
 	cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "Authorization", "Bearer "+apiKey
 	p.BaseClient = base.NewBaseClient(cfg)
 
@@ -82,7 +83,14 @@ func (p *Provider) SendNotification(
 		return nil, err
 	}
 
-	if err := p.MakeRequest(ctx, http.MethodPost, "/mail/send", bytes.NewReader(body), nil, nil); err != nil {
+	if err := p.MakeRequest(
+		ctx,
+		http.MethodPost,
+		"/mail/send",
+		bytes.NewReader(body),
+		nil,
+		nil,
+	); err != nil {
 		return nil, err
 	}
 

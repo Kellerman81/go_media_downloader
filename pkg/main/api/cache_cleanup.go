@@ -58,6 +58,7 @@ func apiCacheCleanupFiles(ctx *gin.Context) {
 	res, err := CleanupFileCache(ctx)
 	if err != nil {
 		sendJSONError(ctx, http.StatusInternalServerError, err.Error())
+
 		return
 	}
 
@@ -82,8 +83,12 @@ func CleanupFileCache(ctx context.Context) (cacheCleanupResult, error) {
 
 	err := cleanupSubs(ctx, &res)
 
-	logger.Logtype("info", 0).Int("covers", res.Covers).Int("subtitles", res.Subtitles).Int("temp", res.Temp).
-		Int64("bytes", res.Bytes).Msg("File cache cleanup finished")
+	logger.Logtype("info", 0).
+		Int("covers", res.Covers).
+		Int("subtitles", res.Subtitles).
+		Int("temp", res.Temp).
+		Int64("bytes", res.Bytes).
+		Msg("File cache cleanup finished")
 
 	return res, err
 }
@@ -106,6 +111,7 @@ func removeCached(path string, info os.FileInfo, res *cacheCleanupResult) bool {
 
 	if err := os.RemoveAll(path); err != nil {
 		logger.Logtype("warn", 1).Err(err).Str("file", path).Msg("File cache cleanup: can't remove")
+
 		return false
 	}
 
@@ -142,7 +148,10 @@ func parseCoverName(name string) (string, uint64, bool) {
 		return "", 0, false
 	}
 
-	kind, id, ok := strings.Cut(strings.TrimSuffix(strings.TrimSuffix(name, filepath.Ext(name)), "-t400"), "-")
+	kind, id, ok := strings.Cut(
+		strings.TrimSuffix(strings.TrimSuffix(name, filepath.Ext(name)), "-t400"),
+		"-",
+	)
 	if !ok {
 		return "", 0, false
 	}
@@ -162,8 +171,8 @@ func cleanupCovers(ctx context.Context, res *cacheCleanupResult) error {
 		return err
 	}
 
-	owners := map[string]map[uint64]struct{}{}
-	skip := map[string]bool{}
+	owners := make(map[string]map[uint64]struct{})
+	skip := make(map[string]bool)
 
 	for _, e := range entries {
 		if err := ctx.Err(); err != nil {
@@ -194,7 +203,10 @@ func cleanupCovers(ctx context.Context, res *cacheCleanupResult) error {
 		set, loaded := owners[kind]
 		if !loaded {
 			if set, ok = coverOwnerIDs(kind); !ok {
-				logger.Logtype("warn", 0).Str("type", kind).Msg("File cache cleanup: can't read the entries, covers kept")
+				logger.Logtype("warn", 0).
+					Str("type", kind).
+					Msg("File cache cleanup: can't read the entries, covers kept")
+
 				skip[kind] = true
 
 				continue
@@ -229,7 +241,7 @@ func cleanupSubs(ctx context.Context, res *cacheCleanupResult) error {
 		return err
 	}
 
-	groups := map[string]*subGroup{}
+	groups := make(map[string]*subGroup)
 	group := func(key string) *subGroup {
 		if groups[key] == nil {
 			groups[key] = &subGroup{}
@@ -238,7 +250,7 @@ func cleanupSubs(ctx context.Context, res *cacheCleanupResult) error {
 		return groups[key]
 	}
 
-	infos := map[string]os.FileInfo{}
+	infos := make(map[string]os.FileInfo)
 
 	for _, e := range entries {
 		info, err := e.Info()
@@ -247,18 +259,22 @@ func cleanupSubs(ctx context.Context, res *cacheCleanupResult) error {
 		}
 
 		name, path := e.Name(), filepath.Join(dir, e.Name())
+
 		infos[name] = info
 
 		switch {
 		case e.IsDir():
 			// convertSubs' work folders.
-			if strings.HasPrefix(name, "convert-") && time.Since(info.ModTime()) > tempMaxAge && removeCached(path, info, res) {
+			if strings.HasPrefix(name, "convert-") && time.Since(info.ModTime()) > tempMaxAge &&
+				removeCached(path, info, res) {
 				res.Temp++
 			}
+
 		case filepath.Ext(name) == subSourceExt:
 			if b, err := os.ReadFile(path); err == nil {
 				group(strings.TrimSuffix(name, subSourceExt)).src = string(b)
 			}
+
 		case filepath.Ext(name) == ".json":
 			key, _, ok := strings.Cut(name, "-")
 			if !ok {
@@ -298,7 +314,8 @@ func cleanupSubs(ctx context.Context, res *cacheCleanupResult) error {
 		// The source note of a source without conversions; a fresh one may
 		// belong to a conversion still running.
 		srcName := key + subSourceExt
-		if info := infos[srcName]; kept == 0 && info != nil && (len(g.files) > 0 || time.Since(info.ModTime()) > tempMaxAge) {
+		if info := infos[srcName]; kept == 0 && info != nil &&
+			(len(g.files) > 0 || time.Since(info.ModTime()) > tempMaxAge) {
 			removeCached(filepath.Join(dir, srcName), info, res)
 		}
 	}
@@ -319,9 +336,12 @@ func subCurrentPrefix(key, src string) string {
 		return ""
 	}
 
-	if !subFileExts[strings.ToLower(filepath.Ext(src))] && !database.Getdatarow[bool](false,
+	if !subFileExts[strings.ToLower(filepath.Ext(src))] && !database.Getdatarow[bool](
+		false,
 		"SELECT EXISTS(SELECT 1 FROM movie_files WHERE location = ?) OR EXISTS(SELECT 1 FROM serie_episode_files WHERE location = ?)",
-		&src, &src) {
+		&src,
+		&src,
+	) {
 		return ""
 	}
 

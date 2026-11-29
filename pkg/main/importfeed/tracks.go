@@ -131,6 +131,7 @@ func retryOnRateLimit[T any](ctx context.Context, fn func() (T, error)) (T, erro
 // audnexChaptersToDbTracks reads them.
 func audnexChaptersTotalMs(chapters []apiexternal_v2.AudiobookChapter) int64 {
 	var total int64
+
 	for i := range chapters {
 		if chapters[i].LengthMs > 0 {
 			total += chapters[i].LengthMs
@@ -281,7 +282,7 @@ func resolveChaptersForMatching(
 			for i := range chapters {
 				num := chapters[i].ChapterNumber
 				if num == 0 {
-					num = uint16(i + 1) //nolint:gosec // safe: chapter counts fit in uint16
+					num = uint16(i + 1)
 				}
 
 				out[i].Title = chapters[i].Title
@@ -319,6 +320,7 @@ func GetExpectedTrackRuntimes(databaseID uint, isAudiobook bool) []int64 {
 	}
 
 	var query, countQuery string
+
 	if isAudiobook {
 		countQuery = "SELECT count() FROM dbaudiobook_chapters WHERE dbaudiobook_id = ?"
 		query = "SELECT runtime_ms FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? ORDER BY chapter_number"
@@ -719,6 +721,7 @@ func addAlbumFilesToDatabase(
 
 		// Look up the dbtrack_id from dbtracks table
 		var dbTrackID uint
+
 		database.Scanrowsdyn(
 			false,
 			"SELECT id FROM dbtracks WHERE dbalbum_id = ? AND disc_number = ? AND track_number = ?",

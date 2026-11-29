@@ -368,6 +368,7 @@ func AjaxSelectField(options AjaxSelectOptions) gomponents.Node {
 	// Add any static options
 	for _, opt := range options.StaticOptions {
 		var valueStr string
+
 		if opt.Value != nil {
 			valueStr = fmt.Sprintf("%v", opt.Value)
 		}
@@ -385,6 +386,7 @@ func AjaxSelectField(options AjaxSelectOptions) gomponents.Node {
 	input := html.Select(selectAttrs...)
 
 	var commentNode gomponents.Node
+
 	if options.HelpText != "" {
 		commentNode = renderFieldHelp(options.ID, options.HelpText)
 	}
@@ -436,27 +438,14 @@ func AjaxSelectField(options AjaxSelectOptions) gomponents.Node {
 
 // createFormFieldWrapper creates a compact form field wrapper with icon and label.
 func createFormFieldWrapper(
-	id, iconClass, displayName string,
+	id, _, displayName string,
 	inputElement, commentNode gomponents.Node,
 ) gomponents.Node {
 	return html.Div(
-		html.Class("form-group mb-2"),
-		html.Div(
-			html.Class("form-field-compact p-2 border rounded"),
-			html.Style(
-				"background: #ffffff; border: 1px solid #e3e6ea !important; transition: border-color 0.15s ease-in-out;",
-			),
-			html.Div(
-				html.Class("d-flex align-items-center mb-1"),
-				html.I(
-					html.Class(iconClass+" text-primary me-2"),
-					html.Style("font-size: 0.85em;"),
-				),
-				createFormLabel(id, displayName, false),
-			),
-			inputElement,
-			commentNode,
-		),
+		html.Class("form-group mb-3"),
+		createFormLabel(id, displayName, false),
+		inputElement,
+		commentNode,
 	)
 }
 
@@ -664,6 +653,7 @@ func createSelectInput(
 	addDetails []gomponents.Node,
 ) gomponents.Node {
 	var optionElements []gomponents.Node
+
 	if opts, ok := options[keyOptions]; ok {
 		labels, hasLabels := options["labels"]
 
@@ -796,6 +786,7 @@ func createTextInput(
 // createNumberInput creates a number input with proper type conversion.
 func createNumberInput(id string, value any, addDetails []gomponents.Node) gomponents.Node {
 	var setvalue string
+
 	switch val := value.(type) {
 	case int, int64, int32, int16, int8:
 		setvalue = fmt.Sprintf("%d", val)
@@ -956,8 +947,10 @@ func createArraySelectInput(
 	addDetails []gomponents.Node,
 ) gomponents.Node {
 	var optionElements []gomponents.Node
+
 	if opts, ok := options[keyOptions]; ok {
 		var values []string
+
 		if val, ok := value.([]string); ok {
 			values = val
 		}
@@ -967,6 +960,7 @@ func createArraySelectInput(
 
 		for _, opt := range opts2 {
 			var selected bool
+
 			switch val := value.(type) {
 			case []string:
 				selected = slices.Contains(values, opt)
@@ -996,6 +990,7 @@ func createArraySelectInput(
 // buildOptionString builds HTML option string for JavaScript.
 func buildOptionString(options map[string][]string) string {
 	var optionString strings.Builder
+
 	if opts, ok := options[keyOptions]; ok {
 		opts2 := sort.StringSlice(opts)
 		opts2.Sort()
@@ -1019,6 +1014,7 @@ func createArraySelectRow(
 	addDetails []gomponents.Node,
 ) gomponents.Node {
 	var optionElements []gomponents.Node
+
 	if opts, ok := options[keyOptions]; ok {
 		opts2 := sort.StringSlice(opts)
 		opts2.Sort()
@@ -1092,47 +1088,22 @@ func createCommentNode(comment, group, name string) gomponents.Node {
 
 // createFormLayout creates the final form layout.
 func createFormLayout(
-	inputType, id, displayName, iconClass string,
+	inputType, id, displayName, _ string,
 	input, commentNode gomponents.Node,
 ) gomponents.Node {
 	if inputType == "checkbox" {
 		return html.Div(
-			html.Class("form-group mb-4"),
+			html.Class("form-group mb-3"),
 			html.Div(
-				html.Class("form-check-wrapper p-3 border rounded-3 bg-light"),
-				html.Style(
-					"background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); border: 1px solid #dee2e6 !important; transition: all 0.2s ease;",
-				),
-				html.Div(
-					html.Class("form-check form-switch"),
-					html.I(html.Class(iconClass+" text-primary me-2")),
-					input,
-					createFormLabel(id, displayName, true),
-				),
-				commentNode,
+				html.Class("form-check form-switch"),
+				input,
+				createFormLabel(id, displayName, true),
 			),
+			commentNode,
 		)
 	}
 
-	return html.Div(
-		html.Class("form-group mb-2"),
-		html.Div(
-			html.Class("form-field-compact p-2 border rounded"),
-			html.Style(
-				"background: #ffffff; border: 1px solid #e3e6ea !important; transition: border-color 0.15s ease-in-out;",
-			),
-			html.Div(
-				html.Class("d-flex align-items-center mb-1"),
-				html.I(
-					html.Class(iconClass+" text-primary me-2"),
-					html.Style("font-size: 0.85em;"),
-				),
-				createFormLabel(id, displayName, false),
-			),
-			input,
-			commentNode,
-		),
-	)
+	return createFormFieldWrapper(id, "", displayName, input, commentNode)
 }
 
 // ParseIntOrDefault parses an integer from s, returning defaultVal if parsing fails.
@@ -1338,6 +1309,7 @@ func GetCSRFToken(c *gin.Context) string {
 func BindJSONWithValidation(c *gin.Context, obj any) bool {
 	if err := c.ShouldBindJSON(obj); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{logger.StatusError: err.Error()})
+
 		return false
 	}
 

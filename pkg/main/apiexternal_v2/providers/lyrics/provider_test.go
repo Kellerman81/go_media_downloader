@@ -24,7 +24,11 @@ func TestFromLRCLIBFallsBackToSynced(t *testing.T) {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"plainLyrics":"","syncedLyrics":"[00:01.00]Hello\r\n[00:02.00]World","instrumental":false}`))
+		_, _ = w.Write(
+			[]byte(
+				`{"plainLyrics":"","syncedLyrics":"[00:01.00]Hello\r\n[00:02.00]World","instrumental":false}`,
+			),
+		)
 	}))
 	defer srv.Close()
 

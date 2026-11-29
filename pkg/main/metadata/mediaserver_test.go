@@ -29,17 +29,33 @@ func fakePlex(t *testing.T, requests *int) *httptest.Server {
 
 		switch r.URL.Path {
 		case "/library/sections":
-			w.Write([]byte(`{"MediaContainer":{"Directory":[{"key":"1","type":"movie"},{"key":"2","type":"show"}]}}`))
+			w.Write(
+				[]byte(
+					`{"MediaContainer":{"Directory":[{"key":"1","type":"movie"},{"key":"2","type":"show"}]}}`,
+				),
+			)
 		case "/library/sections/1/all":
-			w.Write([]byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"10","title":"Inception","summary":"Plex plot","year":2010,"rating":8.8,"userRating":9.0,
+			w.Write(
+				[]byte(
+					`{"MediaContainer":{"Metadata":[{"ratingKey":"10","title":"Inception","summary":"Plex plot","year":2010,"rating":8.8,"userRating":9.0,
 				"duration":8880000,"originallyAvailableAt":"2010-07-16","Guid":[{"id":"imdb://tt1375666"},{"id":"tmdb://27205"}],
-				"Genre":[{"tag":"Action"},{"tag":"Sci-Fi"}]}]}}`))
+				"Genre":[{"tag":"Action"},{"tag":"Sci-Fi"}]}]}}`,
+				),
+			)
 		case "/library/sections/2/all":
-			w.Write([]byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"20","title":"Show","summary":"Show plot","Guid":[{"id":"tvdb://81189"}]}]}}`))
+			w.Write(
+				[]byte(
+					`{"MediaContainer":{"Metadata":[{"ratingKey":"20","title":"Show","summary":"Show plot","Guid":[{"id":"tvdb://81189"}]}]}}`,
+				),
+			)
 		case "/identity":
 			w.Write([]byte(`{"MediaContainer":{"machineIdentifier":"abc123"}}`))
 		case "/library/metadata/20/allLeaves":
-			w.Write([]byte(`{"MediaContainer":{"Metadata":[{"parentIndex":1,"index":1,"title":"Pilot","summary":"Episode plot","originallyAvailableAt":"2008-01-20"}]}}`))
+			w.Write(
+				[]byte(
+					`{"MediaContainer":{"Metadata":[{"parentIndex":1,"index":1,"title":"Pilot","summary":"Episode plot","originallyAvailableAt":"2008-01-20"}]}}`,
+				),
+			)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -67,11 +83,17 @@ func useMediaServerConfig(t *testing.T, general config.GeneralConfig) {
 
 	cfg := config.MainConfig{
 		General: general,
-		Media: config.MediaConfig{Movies: []config.MediaTypeConfig{{
-			Name: "EN", TemplateQuality: "HD", TemplateScheduler: "Default",
-			Data:  []config.MediaDataConfig{{TemplatePath: "alpha"}},
-			Lists: []config.MediaListsConfig{{Name: "EN List", TemplateList: "listA", TemplateQuality: "HD", Enabled: true}},
-		}}},
+		Media: config.MediaConfig{Movies: []config.MediaTypeConfig{
+			{
+				Name:              "EN",
+				TemplateQuality:   "HD",
+				TemplateScheduler: "Default",
+				Data:              []config.MediaDataConfig{{TemplatePath: "alpha"}},
+				Lists: []config.MediaListsConfig{
+					{Name: "EN List", TemplateList: "listA", TemplateQuality: "HD", Enabled: true},
+				},
+			},
+		}},
 		Lists:     []config.ListsConfig{{Name: "listA"}},
 		Paths:     []config.PathsConfig{{Name: "alpha"}},
 		Quality:   []config.QualityConfig{{Name: "HD"}},
@@ -106,8 +128,14 @@ func TestMediaServerMovieAndSeries(t *testing.T) {
 	requests := 0
 	srv := fakePlex(t, &requests)
 	useMediaServerConfig(t, config.GeneralConfig{
-		PlexServerURL: srv.URL, PlexToken: "tok", MovieMetaSourcePlex: true, SerieMetaSourcePlex: true,
-		SerieMetaSourcePriority: []string{"plex"},
+		MediaServers: config.MediaServers{
+			PlexServerURL: srv.URL,
+			PlexToken:     "tok",
+		},
+		MetadataSources: config.MetadataSources{
+			MovieMetaSourcePlex: true, SerieMetaSourcePlex: true,
+			SerieMetaSourcePriority: []string{"plex"},
+		},
 	})
 
 	movie := database.Dbmovie{ImdbID: "tt1375666", Overview: "kept"}
@@ -115,7 +143,8 @@ func TestMediaServerMovieAndSeries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if movie.Overview != "kept" || movie.Genres != "Action, Sci-Fi" || movie.Runtime != 148 || movie.Year != 2010 ||
+	if movie.Overview != "kept" || movie.Genres != "Action, Sci-Fi" || movie.Runtime != 148 ||
+		movie.Year != 2010 ||
 		movie.ReleaseDate.Time.Format("2006-01-02") != "2010-07-16" {
 		t.Errorf("movie = %+v", movie)
 	}
@@ -123,7 +152,12 @@ func TestMediaServerMovieAndSeries(t *testing.T) {
 	// Matched by TMDb ID too; the index is cached, so no new listing.
 	before := requests
 	byTmdb := database.Dbmovie{MoviedbID: 27205}
-	if err := movieGetMediaServerMetadata(&byTmdb, sourcePlex, false); err != nil || byTmdb.Overview != "Plex plot" {
+	if err := movieGetMediaServerMetadata(
+		&byTmdb,
+		sourcePlex,
+		false,
+	); err != nil ||
+		byTmdb.Overview != "Plex plot" {
 		t.Errorf("by tmdb = %+v, %v", byTmdb, err)
 	}
 
@@ -140,12 +174,17 @@ func TestMediaServerMovieAndSeries(t *testing.T) {
 	}
 
 	eps, err := MediaServerEpisodes(sourcePlex, "", 81189)
-	if err != nil || len(eps) != 1 || eps[0].Overview != "Episode plot" || eps[0].Aired.Format("2006-01-02") != "2008-01-20" {
+	if err != nil || len(eps) != 1 || eps[0].Overview != "Episode plot" ||
+		eps[0].Aired.Format("2006-01-02") != "2008-01-20" {
 		t.Errorf("episodes = %+v, %v", eps, err)
 	}
 
 	// Unknown items are no error.
-	if err := movieGetMediaServerMetadata(&database.Dbmovie{ImdbID: "tt0"}, sourcePlex, false); err != nil {
+	if err := movieGetMediaServerMetadata(
+		&database.Dbmovie{ImdbID: "tt0"},
+		sourcePlex,
+		false,
+	); err != nil {
 		t.Errorf("unknown movie: %v", err)
 	}
 }
@@ -160,14 +199,28 @@ func TestMediaServerIndexFailure(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	useMediaServerConfig(t, config.GeneralConfig{PlexServerURL: srv.URL, PlexToken: "tok", MovieMetaSourcePlex: true})
+	useMediaServerConfig(
+		t,
+		config.GeneralConfig{
+			MediaServers:    config.MediaServers{PlexServerURL: srv.URL, PlexToken: "tok"},
+			MetadataSources: config.MetadataSources{MovieMetaSourcePlex: true},
+		},
+	)
 
-	if err := movieGetMediaServerMetadata(&database.Dbmovie{ImdbID: "tt1375666"}, sourcePlex, false); err == nil {
+	if err := movieGetMediaServerMetadata(
+		&database.Dbmovie{ImdbID: "tt1375666"},
+		sourcePlex,
+		false,
+	); err == nil {
 		t.Fatal("no error from a failing server")
 	}
 
 	before := requests
-	if err := movieGetMediaServerMetadata(&database.Dbmovie{ImdbID: "tt0816692"}, sourcePlex, false); err == nil {
+	if err := movieGetMediaServerMetadata(
+		&database.Dbmovie{ImdbID: "tt0816692"},
+		sourcePlex,
+		false,
+	); err == nil {
 		t.Error("cached failure returned no error")
 	}
 
@@ -189,15 +242,29 @@ func TestMediaServerIndexFailure(t *testing.T) {
 func TestMediaServerSwitchedOff(t *testing.T) {
 	requests := 0
 	srv := fakePlex(t, &requests)
-	useMediaServerConfig(t, config.GeneralConfig{PlexServerURL: srv.URL, PlexToken: "tok", SerieMetaSourcePlex: true})
+	useMediaServerConfig(
+		t,
+		config.GeneralConfig{
+			MediaServers:    config.MediaServers{PlexServerURL: srv.URL, PlexToken: "tok"},
+			MetadataSources: config.MetadataSources{SerieMetaSourcePlex: true},
+		},
+	)
 
 	movie := database.Dbmovie{ImdbID: "tt1375666"}
-	if err := movieGetMediaServerMetadata(&movie, sourcePlex, false); err != errMediaServerOff || movie.Overview != "" {
+	if err := movieGetMediaServerMetadata(
+		&movie,
+		sourcePlex,
+		false,
+	); err != errMediaServerOff ||
+		movie.Overview != "" {
 		t.Errorf("off: %v, %+v", err, movie)
 	}
 
 	// Plex is on for series, but not in serie_meta_source_priority (default list).
-	if got := config.GetSettingsGeneral().SerieMetaSourcePriority; strings.Join(got, ",") != "tvdb,tvmaze,tmdb,trakt" {
+	if got := config.GetSettingsGeneral().SerieMetaSourcePriority; strings.Join(
+		got,
+		",",
+	) != "tvdb,tvmaze,tmdb,trakt" {
 		t.Errorf("default series priority = %v", got)
 	}
 
@@ -212,17 +279,28 @@ func TestMediaServerSwitchedOff(t *testing.T) {
 
 func TestMediaServerJellyfin(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("api_key") != "key" || r.URL.Path != "/Items" || r.URL.Query().Get("IncludeItemTypes") != "Movie" {
+		if r.URL.Query().Get("api_key") != "key" || r.URL.Path != "/Items" ||
+			r.URL.Query().Get("IncludeItemTypes") != "Movie" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 
-		w.Write([]byte(`{"Items":[{"Id":"j1","Name":"Inception","Overview":"JF plot","Taglines":["Your mind"],
-			"RunTimeTicks":88800000000,"ProviderIds":{"Imdb":"tt1375666"}}],"TotalRecordCount":1}`))
+		w.Write(
+			[]byte(
+				`{"Items":[{"Id":"j1","Name":"Inception","Overview":"JF plot","Taglines":["Your mind"],
+			"RunTimeTicks":88800000000,"ProviderIds":{"Imdb":"tt1375666"}}],"TotalRecordCount":1}`,
+			),
+		)
 	}))
 	t.Cleanup(srv.Close)
 
-	useMediaServerConfig(t, config.GeneralConfig{JellyfinServerURL: srv.URL, JellyfinToken: "key", MovieMetaSourceJellyfin: true})
+	useMediaServerConfig(
+		t,
+		config.GeneralConfig{
+			MediaServers:    config.MediaServers{JellyfinServerURL: srv.URL, JellyfinToken: "key"},
+			MetadataSources: config.MetadataSources{MovieMetaSourceJellyfin: true},
+		},
+	)
 
 	movie := database.Dbmovie{ImdbID: "tt1375666"}
 	if err := movieGetMediaServerMetadata(&movie, sourceJellyfin, false); err != nil {
@@ -237,7 +315,13 @@ func TestMediaServerJellyfin(t *testing.T) {
 func TestMediaServerLinks(t *testing.T) {
 	requests := 0
 	srv := fakePlex(t, &requests)
-	useMediaServerConfig(t, config.GeneralConfig{PlexServerURL: srv.URL + "/", PlexToken: "tok", MovieMetaSourcePlex: true})
+	useMediaServerConfig(
+		t,
+		config.GeneralConfig{
+			MediaServers:    config.MediaServers{PlexServerURL: srv.URL + "/", PlexToken: "tok"},
+			MetadataSources: config.MetadataSources{MovieMetaSourcePlex: true},
+		},
+	)
 
 	links := MediaServerLinks(msMovie, "tt1375666", 0, 0)
 	if len(links) != 1 || links[0].Server != "Plex" ||

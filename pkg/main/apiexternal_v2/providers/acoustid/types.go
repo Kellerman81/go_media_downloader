@@ -114,12 +114,15 @@ type acoustidSubmitResponse struct {
 
 // acoustidSubmission represents a submission result.
 type acoustidSubmission struct {
-	ID     string `json:"id"`
-	Index  int    `json:"index"`
-	Status string `json:"status"`
-	Result struct {
-		ID string `json:"id"` // AcoustID track ID
-	} `json:"result"`
+	ID     string                   `json:"id"`
+	Index  int                      `json:"index"`
+	Status string                   `json:"status"`
+	Result acoustidSubmissionResult `json:"result"`
+}
+
+// acoustidSubmissionResult is the Result part of acoustidSubmission.
+type acoustidSubmissionResult struct {
+	ID string `json:"id"` // AcoustID track ID
 }
 
 //
@@ -127,7 +130,7 @@ type acoustidSubmission struct {
 //
 
 func convertLookupResults(results []acoustidResult) []apiexternal_v2.RecordingMatch {
-	matches := make([]apiexternal_v2.RecordingMatch, 0)
+	matches := make([]apiexternal_v2.RecordingMatch, 0, len(results))
 
 	for i := range results {
 		matches = append(matches, convertResult(&results[i])...)

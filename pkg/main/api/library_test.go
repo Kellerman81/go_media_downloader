@@ -20,15 +20,30 @@ func libraryTestData(t *testing.T) {
 
 	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN"), Series: mediaGroup("X")})
 
-	q := []string{"insert into dbseries (id, seriename, overview) values (1, 'Site Show', 'Show plot')",
+	q := []string{
+		"insert into dbseries (id, seriename, overview) values (1, 'Site Show', 'Show plot')",
 		"insert into series (id, dbserie_id, listname) values (1, 1, 'X List')",
 		"insert into dbserie_episodes (id, dbserie_id, identifier, title, season, episode) values (1, 1, 'S01E01', 'Pilot', '1', '1')",
-		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id, missing) values (1, 1, 1, 1, 1)"}
+		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id, missing) values (1, 1, 1, 1, 1)",
+	}
 
 	for i := 1; i <= 50; i++ {
-		q = append(q,
-			fmt.Sprintf("insert into dbmovies (id, title, year, overview) values (%d, 'Movie %02d', %d, 'Plot %d')", i, i, 2000+i, i),
-			fmt.Sprintf("insert into movies (id, dbmovie_id, listname, missing) values (%d, %d, 'EN List', %d)", i, i, i%2))
+		q = append(
+			q,
+			fmt.Sprintf(
+				"insert into dbmovies (id, title, year, overview) values (%d, 'Movie %02d', %d, 'Plot %d')",
+				i,
+				i,
+				2000+i,
+				i,
+			),
+			fmt.Sprintf(
+				"insert into movies (id, dbmovie_id, listname, missing) values (%d, %d, 'EN List', %d)",
+				i,
+				i,
+				i%2,
+			),
+		)
 	}
 
 	for _, s := range q {
@@ -60,21 +75,36 @@ func TestLibraryGrid(t *testing.T) {
 	}
 
 	// Without a filter only downloaded entries show; none are here.
-	if _, out := libGet(t, HandleLibraryGrid, "group=movie_EN"); !strings.Contains(out, "Nothing found") {
+	if _, out := libGet(
+		t,
+		HandleLibraryGrid,
+		"group=movie_EN",
+	); !strings.Contains(
+		out,
+		"Nothing found",
+	) {
 		t.Errorf("default filter isn't downloaded:\n%.300s", out)
 	}
 
 	// The default page size (100) holds all 50; so does "all".
 	for _, size := range []string{"", "&size=all"} {
-		if _, out := libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all"+size); strings.Count(out, `class="lib-card"`) != 50 ||
-			strings.Contains(out, "Page 1 of") || !strings.Contains(out, `id="libPageSize"`) {
+		if _, out := libGet(
+			t,
+			HandleLibraryGrid,
+			"group=movie_EN&filter=all"+size,
+		); strings.Count(out, `class="lib-card"`) != 50 ||
+			strings.Contains(out, "Page 1 of") ||
+			!strings.Contains(out, `id="libPageSize"`) {
 			t.Errorf("one page%s: %d cards", size, strings.Count(out, `class="lib-card"`))
 		}
 	}
 
 	_, out := libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all&size=48")
 	if !strings.Contains(out, "50 entries") || strings.Count(out, `class="lib-card"`) != 48 ||
-		!strings.Contains(out, "Page 1 of 2") || !strings.Contains(out, `src="/api/admin/library/cover/movie/1"`) {
+		!strings.Contains(
+			out,
+			"Page 1 of 2",
+		) || !strings.Contains(out, `src="/api/admin/library/cover/movie/1"`) {
 		t.Errorf("first page:\n%.600s", out)
 	}
 
@@ -83,9 +113,14 @@ func TestLibraryGrid(t *testing.T) {
 		t.Errorf("second page by year lacks the oldest movies")
 	}
 
-	_, out = libGet(t, HandleLibraryGrid, "group=movie_EN&q="+url.QueryEscape(`"Movie 1"`)+"&filter=missing&view=list")
+	_, out = libGet(
+		t,
+		HandleLibraryGrid,
+		"group=movie_EN&q="+url.QueryEscape(`"Movie 1"`)+"&filter=missing&view=list",
+	)
 	// Movie 11, 13, 15, 17, 19 match the phrase and are missing (odd ids); titles are zero-padded.
-	if !strings.Contains(out, "5 entries") || !strings.Contains(out, "Plot 11") || strings.Contains(out, "Movie 12") {
+	if !strings.Contains(out, "5 entries") || !strings.Contains(out, "Plot 11") ||
+		strings.Contains(out, "Movie 12") {
 		t.Errorf("search + filter + list:\n%.600s", out)
 	}
 
@@ -98,20 +133,33 @@ func TestLibraryGrid(t *testing.T) {
 		`"Movie 1" -"Movie 11"`:         "9 entries",
 		`-Movie`:                        "Nothing found",
 	} {
-		if _, out := libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all&q="+url.QueryEscape(search)); !strings.Contains(out, want) {
+		if _, out := libGet(
+			t,
+			HandleLibraryGrid,
+			"group=movie_EN&filter=all&q="+url.QueryEscape(search),
+		); !strings.Contains(
+			out,
+			want,
+		) {
 			t.Errorf("search %s: want %q in\n%.300s", search, want, out)
 		}
 	}
 
 	// Covers with descriptions: the overview under each cover.
 	_, out = libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all&view=cards&q=Movie+07")
-	if !strings.Contains(out, `class="lib-grid lib-desc"`) || !strings.Contains(out, `<p class="lib-overview">Plot 7</p>`) ||
+	if !strings.Contains(out, `class="lib-grid lib-desc"`) ||
+		!strings.Contains(out, `<p class="lib-overview">Plot 7</p>`) ||
 		!strings.Contains(out, "2007") {
 		t.Errorf("cards view:\n%.600s", out)
 	}
 
 	// The plot is searched too ("Plot 3" is movie 03's overview).
-	if _, out = libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all&q=Plot+3"); !strings.Contains(out, "Movie 03") || strings.Contains(out, "Movie 04") {
+	if _, out = libGet(
+		t,
+		HandleLibraryGrid,
+		"group=movie_EN&filter=all&q=Plot+3",
+	); !strings.Contains(out, "Movie 03") ||
+		strings.Contains(out, "Movie 04") {
 		t.Errorf("plot search:\n%.400s", out)
 	}
 
@@ -120,7 +168,14 @@ func TestLibraryGrid(t *testing.T) {
 		t.Errorf("series missing filter:\n%.400s", out)
 	}
 
-	if _, out = libGet(t, HandleLibraryGrid, "group=nope"); !strings.Contains(out, "Unknown media group") {
+	if _, out = libGet(
+		t,
+		HandleLibraryGrid,
+		"group=nope",
+	); !strings.Contains(
+		out,
+		"Unknown media group",
+	) {
 		t.Errorf("unknown group: %s", out)
 	}
 }
@@ -138,12 +193,20 @@ func TestLibraryRandom(t *testing.T) {
 			ID   int    `json:"id"`
 		}
 
-		if err := json.Unmarshal([]byte(body), &got); err != nil || code != http.StatusOK || got.Type != "movie" || got.ID%2 != 1 {
+		if err := json.Unmarshal(
+			[]byte(body),
+			&got,
+		); err != nil || code != http.StatusOK || got.Type != "movie" ||
+			got.ID%2 != 1 {
 			t.Fatalf("random missing movie: %d %s", code, body)
 		}
 	}
 
-	if code, _ := libGet(t, HandleLibraryRandom, "group=movie_EN&filter=have"); code != http.StatusNotFound {
+	if code, _ := libGet(
+		t,
+		HandleLibraryRandom,
+		"group=movie_EN&filter=have",
+	); code != http.StatusNotFound {
 		t.Errorf("nothing downloaded, got %d", code)
 	}
 
@@ -177,11 +240,17 @@ func TestLibrarySorts(t *testing.T) {
 	}
 
 	// Newest download first, entries without one at the end.
-	if got := titles("group=movie_EN&filter=all&sort=downloaded"); len(got) < 3 || got[0] != "Movie 09" || got[1] != "Movie 07" {
+	if got := titles(
+		"group=movie_EN&filter=all&sort=downloaded",
+	); len(got) < 3 || got[0] != "Movie 09" ||
+		got[1] != "Movie 07" {
 		t.Errorf("by download: %v", got[:min(3, len(got))])
 	}
 
-	if got := titles("group=movie_EN&filter=all&sort=filed"); len(got) < 2 || got[0] != "Movie 12" || got[1] != "Movie 03" {
+	if got := titles(
+		"group=movie_EN&filter=all&sort=filed",
+	); len(got) < 2 || got[0] != "Movie 12" ||
+		got[1] != "Movie 03" {
 		t.Errorf("by file: %v", got[:min(3, len(got))])
 	}
 
@@ -201,17 +270,35 @@ func TestLibrarySorts(t *testing.T) {
 		t.Errorf("random pages show %d of 50 entries", len(seen))
 	}
 
-	a, b := titles("group=movie_EN&filter=all&sort=random&seed=1"), titles("group=movie_EN&filter=all&sort=random&seed=2")
-	if strings.Join(a, ",") == strings.Join(b, ",") || strings.Join(a, ",") != strings.Join(titles("group=movie_EN&filter=all&sort=random&seed=1"), ",") {
+	a, b := titles(
+		"group=movie_EN&filter=all&sort=random&seed=1",
+	), titles(
+		"group=movie_EN&filter=all&sort=random&seed=2",
+	)
+	if strings.Join(a, ",") == strings.Join(b, ",") ||
+		strings.Join(
+			a,
+			",",
+		) != strings.Join(
+			titles("group=movie_EN&filter=all&sort=random&seed=1"),
+			",",
+		) {
 		t.Error("random order doesn't follow the seed")
 	}
 
 	// The series grid still knows missing and downloaded (grouped joins).
-	if err := database.ExecNErr("insert into serie_episode_files (serie_id, serie_episode_id, location) values (1, 1, '/x/e.mkv')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into serie_episode_files (serie_id, serie_episode_id, location) values (1, 1, '/x/e.mkv')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, out := libGet(t, HandleLibraryGrid, "group=serie_X&filter=have"); !strings.Contains(out, "Site Show") || !strings.Contains(out, "Missing") {
+	if _, out := libGet(
+		t,
+		HandleLibraryGrid,
+		"group=serie_X&filter=have",
+	); !strings.Contains(out, "Site Show") ||
+		!strings.Contains(out, "Missing") {
 		t.Errorf("series downloaded + missing:\n%.400s", out)
 	}
 }
@@ -302,7 +389,12 @@ func TestLibraryFolderTitle(t *testing.T) {
 		t.Errorf("folder title:\n%.1500s", out)
 	}
 
-	if _, out = libGet(t, HandleLibraryGrid, "group=music_Music&filter=incomplete"); !strings.Contains(out, "Lost Album") || strings.Contains(out, ">Named<") {
+	if _, out = libGet(
+		t,
+		HandleLibraryGrid,
+		"group=music_Music&filter=incomplete",
+	); !strings.Contains(out, "Lost Album") ||
+		strings.Contains(out, ">Named<") {
 		t.Errorf("incomplete albums:\n%.800s", out)
 	}
 }
@@ -311,25 +403,50 @@ func TestLibraryFolderTitle(t *testing.T) {
 // capitalised when any spelling is, the most common first within the limit,
 // sorted by name.
 func TestCommonGenres(t *testing.T) {
-	got := commonGenres([]string{"Romance, Drama", "romance", "Comedy, drama", "drama,Romance", "Horror", "", " , "}, 3)
+	got := commonGenres(
+		[]string{
+			"Romance, Drama",
+			"romance",
+			"Comedy, drama",
+			"drama,Romance",
+			"Horror",
+			"",
+			" , ",
+		},
+		3,
+	)
 
 	if want := []string{"Comedy", "Drama", "Romance"}; !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 
 	// Tie: the capitalised spelling.
-	if got := commonGenres([]string{"sci-fi", "Sci-Fi"}, 5); !slices.Equal(got, []string{"Sci-Fi"}) {
+	if got := commonGenres(
+		[]string{"sci-fi", "Sci-Fi"},
+		5,
+	); !slices.Equal(
+		got,
+		[]string{"Sci-Fi"},
+	) {
 		t.Fatalf("tie: %v", got)
 	}
 
 	// Capitalised wins even when used less; among lower case the more used.
-	if got := commonGenres([]string{"thriller", "thriller", "Thriller", "dokU", "doku", "doku"}, 5); !slices.Equal(got, []string{"doku", "Thriller"}) {
+	if got := commonGenres(
+		[]string{"thriller", "thriller", "Thriller", "dokU", "doku", "doku"},
+		5,
+	); !slices.Equal(
+		got,
+		[]string{"doku", "Thriller"},
+	) {
 		t.Fatalf("spelling: %v", got)
 	}
 }
 
 func TestLibSearchGroups(t *testing.T) {
-	got := libSearchGroups(`bravo hits | "top 100" OR chart -xmas | -"x y" | a & b&c AND d | "Simon & Garfunkel" |`)
+	got := libSearchGroups(
+		`bravo hits | "top 100" OR chart -xmas | -"x y" | a & b&c AND d | "Simon & Garfunkel" |`,
+	)
 	want := [][]libTerm{
 		{{text: "bravo"}, {text: "hits"}},
 		{{text: "top 100"}},
@@ -367,14 +484,22 @@ func TestLibraryPlayAll(t *testing.T) {
 		Capped bool
 	}
 
-	code, body := libGet(t, HandleLibraryPlayAll, "group=movie_EN&filter=all&size=1&q="+url.QueryEscape(`"Movie 07" | "Movie 08" | "Movie 09"`))
+	code, body := libGet(
+		t,
+		HandleLibraryPlayAll,
+		"group=movie_EN&filter=all&size=1&q="+url.QueryEscape(
+			`"Movie 07" | "Movie 08" | "Movie 09"`,
+		),
+	)
 	if err := json.Unmarshal([]byte(body), &res); err != nil || code != http.StatusOK {
 		t.Fatalf("%d %s", code, body)
 	}
 
 	// Both pages (size=1), in the grid's order; Movie 08's empty location is skipped.
-	if len(res.List) != 2 || res.List[0].Label != "Movie 07" || res.List[1].Label != "Movie 09" || res.List[0].Kind != "movie" ||
-		!strings.Contains(res.Entry, "movie_EN") || res.Capped {
+	if len(res.List) != 2 || res.List[0].Label != "Movie 07" || res.List[1].Label != "Movie 09" ||
+		res.List[0].Kind != "movie" ||
+		!strings.Contains(res.Entry, "movie_EN") ||
+		res.Capped {
 		t.Fatalf("play all: %+v", res)
 	}
 
@@ -387,7 +512,14 @@ func TestLibraryPlayAll(t *testing.T) {
 // audiobooks as heard, and the watched filters follow the account.
 func TestLibraryWatched(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN"), AudioBooks: mediaGroup("AB"), Music: mediaGroup("MU")})
+	useMediaConfig(
+		t,
+		config.MediaConfig{
+			Movies:     mediaGroup("EN"),
+			AudioBooks: mediaGroup("AB"),
+			Music:      mediaGroup("MU"),
+		},
+	)
 
 	for _, q := range []string{
 		"insert into dbmovies (id, title) values (1, 'Seen'), (2, 'Almost'), (3, 'Not yet')",
@@ -427,7 +559,10 @@ func TestLibraryWatched(t *testing.T) {
 	}
 
 	titles := func(filter string) string {
-		rows, _ := libraryRows(group("movie_EN"), libQuery{User: "anna", Filter: filter, Sort: "title"})
+		rows, _ := libraryRows(
+			group("movie_EN"),
+			libQuery{User: "anna", Filter: filter, Sort: "title"},
+		)
 
 		var out []string
 		for _, r := range rows {
@@ -450,7 +585,8 @@ func TestLibraryWatched(t *testing.T) {
 	}
 
 	rows, _ := libraryRows(group("audiobook_AB"), libQuery{User: "anna"})
-	if len(rows) != 1 || !rows[0].Watched || !strings.Contains(renderComponentToString(libStatusBadge(&rows[0])), "Heard") {
+	if len(rows) != 1 || !rows[0].Watched ||
+		!strings.Contains(renderComponentToString(libStatusBadge(&rows[0])), "Heard") {
 		t.Errorf("audiobook: %+v", rows)
 	}
 
@@ -466,7 +602,16 @@ func TestLibraryWatched(t *testing.T) {
 	}
 
 	for _, id := range []uint{31, 33, 34} {
-		if err := database.PlayProgress(&database.PlayHistory{Username: "anna", Kind: "track", FileID: id, Position: 200, Duration: 200}, true); err != nil {
+		if err := database.PlayProgress(
+			&database.PlayHistory{
+				Username: "anna",
+				Kind:     "track",
+				FileID:   id,
+				Position: 200,
+				Duration: 200,
+			},
+			true,
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -479,7 +624,8 @@ func TestLibraryWatched(t *testing.T) {
 	}
 
 	rows, _ = libraryRows(group("music_MU"), libQuery{User: "anna", Filter: "watched"})
-	if len(rows) == 1 && !strings.Contains(renderComponentToString(libStatusBadge(&rows[0])), "Heard") {
+	if len(rows) == 1 &&
+		!strings.Contains(renderComponentToString(libStatusBadge(&rows[0])), "Heard") {
 		t.Error("heard album without the Heard mark")
 	}
 }
@@ -503,7 +649,12 @@ func TestLibrarySearchTranslations(t *testing.T) {
 		{"group=serie_X&view=episodes&filter=all&q=pilotfolge", "Pilot", "Nothing found"},
 		{"group=serie_X&view=episodes&filter=all&q=K%C3%BCstenwache", "Pilot", "Nothing found"},
 	} {
-		if _, out := libGet(t, HandleLibraryGrid, tc.query); !strings.Contains(out, tc.want) || strings.Contains(out, tc.not) {
+		if _, out := libGet(
+			t,
+			HandleLibraryGrid,
+			tc.query,
+		); !strings.Contains(out, tc.want) ||
+			strings.Contains(out, tc.not) {
 			t.Errorf("%s: want %q, not %q:\n%.800s", tc.query, tc.want, tc.not, out)
 		}
 	}
@@ -513,7 +664,14 @@ func TestLibrarySearchTranslations(t *testing.T) {
 // grid filter, audiobooks heard of their parts.
 func TestLibraryProgress(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	useMediaConfig(t, config.MediaConfig{Series: mediaGroup("X"), AudioBooks: mediaGroup("AB"), Movies: mediaGroup("EN")})
+	useMediaConfig(
+		t,
+		config.MediaConfig{
+			Series:     mediaGroup("X"),
+			AudioBooks: mediaGroup("AB"),
+			Movies:     mediaGroup("EN"),
+		},
+	)
 
 	for _, q := range []string{
 		"insert into dbseries (id, seriename) values (1, 'Show')",
@@ -557,17 +715,70 @@ func TestLibraryProgress(t *testing.T) {
 
 	for filter, want := range map[string]string{"have": "1 / 2", "all": "1 / 3", "missing": "0 / 1"} {
 		rows, _ := libraryRows(group("serie_X"), libQuery{User: "anna", Filter: filter})
-		if len(rows) != 1 || !strings.Contains(renderComponentToString(libProgressBadge(&rows[0])), want) {
+		if len(rows) != 1 ||
+			!strings.Contains(renderComponentToString(libProgressBadge(&rows[0])), want) {
 			t.Errorf("series %s: %+v, want %s", filter, rows, want)
 		}
 	}
 
 	rows, _ := libraryRows(group("audiobook_AB"), libQuery{User: "anna"})
-	if badge := renderComponentToString(libProgressBadge(&rows[0])); len(rows) != 1 || !strings.Contains(badge, "1 / 2") || !strings.Contains(badge, "fa-headphones") {
+	if badge := renderComponentToString(
+		libProgressBadge(&rows[0]),
+	); len(rows) != 1 || !strings.Contains(badge, "1 / 2") ||
+		!strings.Contains(badge, "fa-headphones") {
 		t.Errorf("audiobook: %s", badge)
 	}
 
-	if rows, _ := libraryRows(group("movie_EN"), libQuery{User: "anna"}); len(rows) != 1 || libProgressBadge(&rows[0]) != nil {
+	if rows, _ := libraryRows(
+		group("movie_EN"),
+		libQuery{User: "anna"},
+	); len(rows) != 1 ||
+		libProgressBadge(&rows[0]) != nil {
 		t.Errorf("movie got a progress badge: %+v", rows)
+	}
+}
+
+// TestLibraryContinueRows: the player reloads the Continue rows of the
+// shown group after a file ends or stops; only the account's groups.
+func TestLibraryContinueRows(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	accessTestData(t)
+
+	if err := database.PlayProgress(
+		&database.PlayHistory{
+			Username: "anna",
+			Kind:     "movie",
+			FileID:   12,
+			Title:    "Deutsch",
+			Position: 600,
+			Duration: 6000,
+		},
+		true,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	anna := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_DE"}}
+	// The status gin set: a bare status is only written when the request
+	// ends, which a handler called directly never reaches.
+	get := func(group string) (int, string) {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set("session", anna)
+		c.Request = httptest.NewRequest(http.MethodGet, "/?group="+group, nil)
+		HandleLibraryContinueRows(c)
+
+		return c.Writer.Status(), w.Body.String()
+	}
+
+	if code, body := get(
+		"movie_DE",
+	); code != http.StatusOK || !strings.Contains(body, `id="libContinueRows"`) ||
+		!strings.Contains(body, "Deutsch") {
+		t.Errorf("own group: %d %s", code, body)
+	}
+
+	if code, _ := get("movie_EN"); code != http.StatusNotFound {
+		t.Errorf("other group: %d", code)
 	}
 }

@@ -112,6 +112,7 @@ func NotifyEvent(
 
 		if cfgnot.NotificationType == "csv" {
 			scanner.AppendCsv(cfgnot.Outputto, message)
+
 			continue
 		}
 

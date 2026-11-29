@@ -30,7 +30,10 @@ func TestSendNotification(t *testing.T) {
 	p := NewProvider("123:abc", "42")
 	p.SetBaseURL(srv.URL + "/bot123:abc")
 
-	if _, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Title: "<T>", Message: "M"}); err != nil {
+	if _, err := p.SendNotification(
+		context.Background(),
+		apiexternal_v2.NotificationRequest{Title: "<T>", Message: "M"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -40,12 +43,17 @@ func TestSendNotification(t *testing.T) {
 	}
 
 	// An account's own chat.
-	if _, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Message: "M",
-		Options: map[string]string{"chat_id": "77"}}); err != nil || !strings.Contains(body, `"chat_id":"77"`) {
+	if _, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{
+		Message: "M",
+		Options: map[string]string{"chat_id": "77"},
+	}); err != nil || !strings.Contains(body, `"chat_id":"77"`) {
 		t.Errorf("chat_id option: %v %s", err, body)
 	}
 
-	_, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Message: "fail"})
+	_, err := p.SendNotification(
+		context.Background(),
+		apiexternal_v2.NotificationRequest{Message: "fail"},
+	)
 	if err == nil || !strings.Contains(err.Error(), "chat not found") {
 		t.Errorf("ok=false not reported: %v", err)
 	}

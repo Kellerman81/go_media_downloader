@@ -15,11 +15,18 @@ func TestMediaReports(t *testing.T) {
 		t.Fatalf("report: %+v, %v", r, err)
 	}
 
-	if err := AddMediaReport(&MediaReport{Username: "bea", Kind: "movie", FileID: 3}); !errors.Is(err, ErrReportDuplicate) {
+	if err := AddMediaReport(
+		&MediaReport{Username: "bea", Kind: "movie", FileID: 3},
+	); !errors.Is(
+		err,
+		ErrReportDuplicate,
+	) {
 		t.Errorf("second report: %v", err)
 	}
 
-	if err := AddMediaReport(&MediaReport{Username: "cid", Kind: "movie", FileID: 3, Reason: "language"}); err != nil {
+	if err := AddMediaReport(
+		&MediaReport{Username: "cid", Kind: "movie", FileID: 3, Reason: "language"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -47,7 +54,8 @@ func TestUserMediaReports(t *testing.T) {
 	}
 
 	got := UserMediaReports("Bea")
-	if len(got) != 2 || got[0].Title != "second" || got[1].Title != "first" || got[0].CreatedAt == "" {
+	if len(got) != 2 || got[0].Title != "second" || got[1].Title != "first" ||
+		got[0].CreatedAt == "" {
 		t.Errorf("reports of bea: %+v", got)
 	}
 }

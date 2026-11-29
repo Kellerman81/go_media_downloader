@@ -14,9 +14,16 @@ import (
 
 // renderSchedulerPage renders the scheduler monitoring page.
 func renderSchedulerPage(ctx *gin.Context) {
-	pageNode := page("Scheduler Monitor", false, false, true, renderSchedulerGrid(getCSRFToken(ctx)))
+	pageNode := page(
+		"Scheduler Monitor",
+		false,
+		false,
+		true,
+		renderSchedulerGrid(getCSRFToken(ctx)),
+	)
 
 	var buf strings.Builder
+
 	pageNode.Render(&buf)
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
 	ctx.String(http.StatusOK, buf.String())
@@ -27,12 +34,26 @@ func renderSchedulerPage(ctx *gin.Context) {
 func scheduleActionButtons(id any, job string, paused bool) gomponents.Node {
 	toggle := scheduleActionButton(id, job, "stop", "Stop", "fas fa-stop", "btn-outline-danger")
 	if paused {
-		toggle = scheduleActionButton(id, job, "start", "Start", "fas fa-play", "btn-outline-success")
+		toggle = scheduleActionButton(
+			id,
+			job,
+			"start",
+			"Start",
+			"fas fa-play",
+			"btn-outline-success",
+		)
 	}
 
 	return html.Div(
 		html.Class("d-inline-flex gap-2"),
-		scheduleActionButton(id, job, "queue", "Add to queue", "fas fa-plus", "btn-outline-primary"),
+		scheduleActionButton(
+			id,
+			job,
+			"queue",
+			"Add to queue",
+			"fas fa-plus",
+			"btn-outline-primary",
+		),
 		toggle,
 	)
 }
@@ -73,9 +94,10 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 	})
 
 	var rows []gomponents.Node
+
 	for _, item := range schedulerData {
-		isRunning := item["isrunning"].(bool)
-		paused := item["paused"].(bool)
+		isRunning, _ := item["isrunning"].(bool)
+		paused, _ := item["paused"].(bool)
 
 		nextRun := fmt.Sprintf("%v", item["nextrun"])
 		if paused {
@@ -101,10 +123,13 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 			html.Td(
 				html.Style("padding: 1rem; vertical-align: middle;"),
 				html.Div(
-					html.I(html.Class("fas fa-clock me-2"), html.Style("color: #6c757d;")),
+					html.I(
+						html.Class("fas fa-clock me-2"),
+						html.Style("color: var(--bs-secondary-color);"),
+					),
 					html.Span(
 						html.Class("fw-semibold"),
-						html.Style("color: #495057;"),
+						html.Style("color: var(--bs-body-color);"),
 						gomponents.Text(fmt.Sprintf("%v", item["job"])),
 					),
 				),
@@ -176,27 +201,10 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 		// gmdApiProxyFetch reads its CSRF token from here.
 		html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrfToken)),
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fas fa-calendar-alt header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Scheduler Monitor")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Overview of scheduled jobs, their status and execution times",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Scheduler Monitor",
+			"Overview of scheduled jobs, their status and execution times",
 		),
-
 		html.Div(
 			html.Class("row"),
 			html.Div(
@@ -206,25 +214,24 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 					html.Style("border-radius: 15px; overflow: hidden;"),
 					html.Div(
 						html.Class("card-header border-0"),
-						html.Style(
-							"background: linear-gradient(135deg, #fff 0%, #f8f9fa 100%); padding: 1.5rem;",
-						),
 						html.Div(
 							html.Class("d-flex align-items-center justify-content-between"),
 							html.Div(
 								html.Class("d-flex align-items-center"),
 								html.I(
 									html.Class("fas fa-tasks me-2"),
-									html.Style("color: #6c757d; font-size: 1.2rem;"),
+									html.Style(
+										"color: var(--bs-secondary-color); font-size: 1.2rem;",
+									),
 								),
 								html.H5(
 									html.Class("card-title mb-0"),
-									html.Style("color: #495057; font-weight: 600;"),
+									html.Style("color: var(--bs-body-color); font-weight: 600;"),
 									gomponents.Text("Scheduled Jobs"),
 								),
 							),
 							html.Div(
-								html.Class("badge badge-success px-3 py-2"),
+								html.Class("badge text-bg-success px-3 py-2"),
 								html.Style(
 									"background: linear-gradient(45deg, #28a745, #20c997); border-radius: 20px;",
 								),
@@ -241,7 +248,9 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 									html.Class("text-center p-5"),
 									html.I(
 										html.Class("fas fa-calendar-times mb-3"),
-										html.Style("font-size: 4rem; color: #dee2e6;"),
+										html.Style(
+											"font-size: 4rem; color: var(--bs-border-color);",
+										),
 									),
 									html.H5(
 										html.Class("text-muted mb-2"),
@@ -262,41 +271,40 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 									html.Class("table table-hover mb-0"),
 									html.Style("background: transparent;"),
 									html.THead(
-										html.Class("table-light"),
 										html.Tr(
 											html.Th(
 												html.Style(
-													"border-top: none; color: #495057; font-weight: 600; padding: 1rem;",
+													"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem;",
 												),
 												gomponents.Text("ID"),
 											),
 											html.Th(
 												html.Style(
-													"border-top: none; color: #495057; font-weight: 600; padding: 1rem;",
+													"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem;",
 												),
 												gomponents.Text("Job"),
 											),
 											html.Th(
 												html.Style(
-													"border-top: none; color: #495057; font-weight: 600; padding: 1rem;",
+													"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem;",
 												),
 												gomponents.Text("Last Run"),
 											),
 											html.Th(
 												html.Style(
-													"border-top: none; color: #495057; font-weight: 600; padding: 1rem;",
+													"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem;",
 												),
 												gomponents.Text("Next Run"),
 											),
 											html.Th(
 												html.Style(
-													"border-top: none; color: #495057; font-weight: 600; padding: 1rem; text-align: center;",
+													"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem; text-align: center;",
 												),
 												gomponents.Text("Status"),
 											),
 											html.Th(
 												html.Style(
-													"border-top: none; color: #495057; font-weight: 600; padding: 1rem; text-align: center;",
+													"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem; text-align: center;",
 												),
 												gomponents.Text("Actions"),
 											),

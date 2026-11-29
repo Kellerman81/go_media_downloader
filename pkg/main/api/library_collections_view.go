@@ -28,6 +28,7 @@ type libCollection struct {
 // renderLibraryCollections renders a page of the collections of a movie group.
 func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 	search := q.Search
+
 	q.Search = "" // the search is on the collection names, not the movies
 
 	where, args := libWhere(g, q)
@@ -36,6 +37,7 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 	having := "count() >= 2"
 	if search != "" {
 		having += " AND name LIKE ?"
+
 		args = append(args, "%"+search+"%")
 	}
 
@@ -45,8 +47,14 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 
 	total := database.Getdatarow[int](false, "SELECT count() FROM ("+grouped+")", args...)
 	if total == 0 {
-		return html.P(html.Class("text-muted text-center py-5"),
-			gomponents.Text(t("No collections with at least two movies here. The collection of a movie is saved when its metadata is refreshed.")))
+		return html.P(
+			html.Class("text-muted text-center py-5"),
+			gomponents.Text(
+				t(
+					"No collections with at least two movies here. The collection of a movie is saved when its metadata is refreshed.",
+				),
+			),
+		)
 	}
 
 	order := "name COLLATE NOCASE"
@@ -58,7 +66,11 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 		order = strings.ReplaceAll(order, ", ", " DESC, ") + " DESC"
 	}
 
-	colls := database.StructscanT[libCollection](false, q.capacity(), "SELECT * FROM ("+grouped+") ORDER BY "+order+q.limit(), args...)
+	colls := database.StructscanT[libCollection](
+		false,
+		q.capacity(),
+		"SELECT * FROM ("+grouped+") ORDER BY "+order+q.limit(),
+		args...)
 
 	cards := make([]gomponents.Node, 0, len(colls))
 	for _, c := range colls {
@@ -69,13 +81,32 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 			years += "–" + strconv.Itoa(c.To)
 		}
 
-		cards = append(cards, html.Div(html.Class("lib-card"), html.Title(c.Name),
-			gomponents.Attr("onclick", "libShowCollection("+strconv.Itoa(c.ID)+")"), html.Style("cursor:pointer"),
-			html.Div(html.Class("lib-cover"),
-				html.Img(html.Src("/api/admin/library/cover/movie/"+first), html.Alt(""), gomponents.Attr("loading", "lazy")),
-				html.Span(html.Class("badge text-bg-primary position-absolute top-0 end-0 m-1"), gomponents.Text(strconv.Itoa(c.Movies)))),
+		cards = append(cards, html.Div(
+			html.Class("lib-card"),
+			html.Title(c.Name),
+			gomponents.Attr(
+				"onclick",
+				"libShowCollection("+strconv.Itoa(c.ID)+")",
+			),
+			html.Style("cursor:pointer"),
+			html.Div(
+				html.Class("lib-cover"),
+				html.Img(
+					html.Src("/api/admin/library/cover/movie/"+first),
+					html.Alt(""),
+					gomponents.Attr("loading", "lazy"),
+				),
+				html.Span(
+					html.Class("badge text-bg-primary position-absolute top-0 end-0 m-1"),
+					gomponents.Text(strconv.Itoa(c.Movies)),
+				),
+			),
 			html.Div(html.Class("lib-title text-truncate"), gomponents.Text(c.Name)),
-			html.Div(html.Class("lib-sub text-truncate"), gomponents.Text(tf("%d movies", c.Movies)+" · "+years))))
+			html.Div(
+				html.Class("lib-sub text-truncate"),
+				gomponents.Text(tf("%d movies", c.Movies)+" · "+years),
+			),
+		))
 	}
 
 	return gomponents.Group([]gomponents.Node{
@@ -92,11 +123,26 @@ func libCollectionChip(g *libGroup, q libQuery) gomponents.Node {
 		return nil
 	}
 
-	name := database.Getdatarow[string](false, "SELECT collection_name FROM dbmovies WHERE collection_id = ? LIMIT 1", q.Coll)
+	name := database.Getdatarow[string](
+		false,
+		"SELECT collection_name FROM dbmovies WHERE collection_id = ? LIMIT 1",
+		q.Coll,
+	)
 
 	return html.Div(html.Class("mb-2"),
-		html.Span(html.Class("badge bg-primary fs-6 fw-normal"),
-			html.I(html.Class("fa-solid fa-layer-group me-1")), gomponents.Text(name),
-			html.Button(html.Type("button"), html.Class("btn-close btn-close-white ms-2"), html.Style("font-size:.6rem"),
-				html.Title(t("All movies")), gomponents.Attr("aria-label", t("All movies")), gomponents.Attr("onclick", "libShowCollection(0)"))))
+		html.Span(
+			html.Class("badge bg-primary fs-6 fw-normal"),
+			html.I(html.Class("fa-solid fa-layer-group me-1")),
+			gomponents.Text(name),
+			html.Button(
+				html.Type("button"),
+				html.Class("btn-close btn-close-white ms-2"),
+				html.Style("font-size:.6rem"),
+				html.Title(
+					t("All movies"),
+				),
+				gomponents.Attr("aria-label", t("All movies")),
+				gomponents.Attr("onclick", "libShowCollection(0)"),
+			),
+		))
 }

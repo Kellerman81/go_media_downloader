@@ -7,7 +7,9 @@ func TestCopyrightLine(t *testing.T) {
 		t.Errorf("first year: %q", got)
 	}
 
-	if got := copyrightLine(2026); got != "© 2025–2026 Go Media Downloader - Advanced Media Automation" {
+	if got := copyrightLine(
+		2026,
+	); got != "© 2025–2026 Go Media Downloader - Advanced Media Automation" {
 		t.Errorf("later year: %q", got)
 	}
 }

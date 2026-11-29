@@ -503,7 +503,12 @@ func TestSplitByFull(t *testing.T) {
 	}
 }
 
-func bookRelease(t *testing.T, title string, cfgp *config.MediaTypeConfig, qual *config.QualityConfig) *database.ParseInfo {
+func bookRelease(
+	t *testing.T,
+	title string,
+	cfgp *config.MediaTypeConfig,
+	qual *config.QualityConfig,
+) *database.ParseInfo {
 	t.Helper()
 
 	m := &database.ParseInfo{ListID: -1}
@@ -525,12 +530,54 @@ func TestBookPriorityReleaseVsFile(t *testing.T) {
 		fileExt     string // existing book_files.extension
 		wantUpgrade bool
 	}{
-		{"retail epub vs epub file", "Jane Doe - Some Book (2020) RETAIL EPUB-GRP", "epub", true, ".epub", false},
-		{"proper epub vs epub file", "Jane.Doe.Some.Book.2020.PROPER.EPUB-GRP", "epub", false, ".epub", false},
-		{"repack retail epub vs epub file", "Jane Doe - Some Book [retail] [epub] REPACK", "epub", true, ".epub", false},
-		{"epub release vs pdf file", "Jane Doe - Some Book (2020) [epub]", "epub", false, ".pdf", true},
-		{"pdf release vs epub file", "Jane Doe - Some Book (2020) PDF", "pdf", false, ".epub", false},
-		{"multi-format pack picks best", "Jane Doe - Some Book PDF.MOBI.EPUB", "epub", false, ".mobi", true},
+		{
+			"retail epub vs epub file",
+			"Jane Doe - Some Book (2020) RETAIL EPUB-GRP",
+			"epub",
+			true,
+			".epub",
+			false,
+		},
+		{
+			"proper epub vs epub file",
+			"Jane.Doe.Some.Book.2020.PROPER.EPUB-GRP",
+			"epub",
+			false,
+			".epub",
+			false,
+		},
+		{
+			"repack retail epub vs epub file",
+			"Jane Doe - Some Book [retail] [epub] REPACK",
+			"epub",
+			true,
+			".epub",
+			false,
+		},
+		{
+			"epub release vs pdf file",
+			"Jane Doe - Some Book (2020) [epub]",
+			"epub",
+			false,
+			".pdf",
+			true,
+		},
+		{
+			"pdf release vs epub file",
+			"Jane Doe - Some Book (2020) PDF",
+			"pdf",
+			false,
+			".epub",
+			false,
+		},
+		{
+			"multi-format pack picks best",
+			"Jane Doe - Some Book PDF.MOBI.EPUB",
+			"epub",
+			false,
+			".mobi",
+			true,
+		},
 		{"filename extension", "Jane Doe - Some Book.azw3", "azw3", false, ".mobi", true},
 	}
 
@@ -547,7 +594,12 @@ func TestBookPriorityReleaseVsFile(t *testing.T) {
 
 			// The same file with the release's format scores exactly the
 			// release's comparable priority (release/file scale parity).
-			if got, want := BookFormatPriority("."+tt.wantFormat), ComparablePriority(m, cfgp); got != want {
+			if got, want := BookFormatPriority(
+				"."+tt.wantFormat,
+			), ComparablePriority(
+				m,
+				cfgp,
+			); got != want {
 				t.Fatalf("file score %d != release comparable score %d", got, want)
 			}
 
@@ -580,7 +632,10 @@ func TestBookPriorityBonusesRankReleases(t *testing.T) {
 
 func TestComparablePriorityNonBook(t *testing.T) {
 	m := &database.ParseInfo{Priority: 1234, Quality: "epub"}
-	if got := ComparablePriority(m, &config.MediaTypeConfig{IsType: config.MediaTypeMovie}); got != 1234 {
+	if got := ComparablePriority(
+		m,
+		&config.MediaTypeConfig{IsType: config.MediaTypeMovie},
+	); got != 1234 {
 		t.Fatalf("got %d, want 1234", got)
 	}
 }
@@ -641,7 +696,11 @@ func TestNativeProbeEndToEnd(t *testing.T) {
 	m := &database.ParseInfo{File: sampleMKV}
 
 	// A non-nil quality config (any name) so the priority lookup doesn't panic.
-	if err := ParseVideoFile(context.Background(), m, &config.QualityConfig{Name: "native-test"}); err != nil {
+	if err := ParseVideoFile(
+		context.Background(),
+		m,
+		&config.QualityConfig{Name: "native-test"},
+	); err != nil {
 		t.Fatalf("ParseVideoFile: %v", err)
 	}
 
@@ -666,7 +725,11 @@ func TestNativeProbeEndToEnd(t *testing.T) {
 	}
 
 	if m.CodecID == 0 || m.ResolutionID == 0 {
-		t.Errorf("expected resolved DB ids, got codecID=%d resolutionID=%d", m.CodecID, m.ResolutionID)
+		t.Errorf(
+			"expected resolved DB ids, got codecID=%d resolutionID=%d",
+			m.CodecID,
+			m.ResolutionID,
+		)
 	}
 }
 

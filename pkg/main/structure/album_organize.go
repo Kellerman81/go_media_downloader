@@ -124,6 +124,7 @@ func moveUnprocessedFolder(
 	}
 
 	var folderMode, fileMode fs.FileMode
+
 	if len(chmodFolder) == 4 {
 		folderMode = logger.StringToFileMode(chmodFolder)
 	}
@@ -178,7 +179,7 @@ func moveUnprocessedFolder(
 	if folderMode != 0 || fileMode != 0 {
 		filepath.WalkDir(target, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
-				return nil
+				return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 			}
 
 			if d.IsDir() {
@@ -214,6 +215,7 @@ func rptColInt(buf *logger.AddBuffer, n, width int) {
 // rptColStr writes s left-aligned in a field of width bytes followed by a space separator.
 func rptColStr(buf *logger.AddBuffer, s string, width int) {
 	s = truncateUTF8(s, width)
+
 	n := len(s)
 	buf.WriteString(s)
 
@@ -478,7 +480,8 @@ func AlbumDataConfig(
 			dataCfg.AllowExtraTracks = true
 		}
 
-		if !dataCfg.AllowCountMismatchIfTotalMatch && cfgp.Data[idx].AllowCountMismatchIfTotalMatch {
+		if !dataCfg.AllowCountMismatchIfTotalMatch &&
+			cfgp.Data[idx].AllowCountMismatchIfTotalMatch {
 			dataCfg.AllowCountMismatchIfTotalMatch = true
 		}
 
@@ -646,6 +649,7 @@ func (s *Organizer) organizeAlbumFolderViaAPI(
 
 	// Get list ID and rootpath for this album
 	var listname, rootpath string
+
 	switch cfgp.IsType {
 	case config.MediaTypeAudiobook:
 		database.GetdatarowArgs(
@@ -906,6 +910,7 @@ func (s *Organizer) organizeEpisodeFile(
 
 	// Get list ID and rootpath for this audiobook
 	var listname, rootpath string
+
 	database.GetdatarowArgs(
 		"SELECT listname, rootpath FROM audiobooks WHERE dbaudiobook_id = ? LIMIT 1",
 		&album.DatabaseID,
@@ -1018,6 +1023,7 @@ func (*Organizer) writeRenameLog(
 	logPath := filepath.Join(targetPath, "_rename_log.txt")
 
 	var b strings.Builder
+
 	b.WriteString("Organized: ")
 	b.WriteString(time.Now().Format("2006-01-02 15:04:05"))
 	b.WriteByte('\n')
@@ -1044,6 +1050,7 @@ func (*Organizer) writeRenameLog(
 
 	if cfgp.IsType == config.MediaTypeMusic && album.DatabaseID > 0 {
 		var mbid string
+
 		database.Scanrowsdyn(
 			false,
 			"SELECT musicbrainz_release_id FROM dbalbums WHERE id = ?",
@@ -1081,6 +1088,7 @@ func (*Organizer) writeRenameLog(
 	// Last.fm positions run across the whole album, so they only line up with
 	// per-disc track numbers on a single-disc album.
 	var lfmRuntimeByPos map[int]int64
+
 	if cfgp.IsType == config.MediaTypeMusic && album.Artist != "" && album.Title != "" {
 		needsLFM := false
 		for i := range album.Tracks {
@@ -1123,6 +1131,7 @@ func (*Organizer) writeRenameLog(
 		oldName := filepath.Base(mediaFile)
 
 		var newName string
+
 		if idx < len(album.Tracks) && album.Tracks[idx].GeneratedFilename != "" {
 			newName = album.Tracks[idx].GeneratedFilename
 		} else {
@@ -1192,6 +1201,7 @@ func writeChapterSpan(b *strings.Builder, track *parser_v2.TrackInfo, titles []s
 
 	if first == last {
 		fmt.Fprintf(b, " chapter=%d %q", first, titles[first-1])
+
 		return
 	}
 
@@ -1233,6 +1243,7 @@ func (*Organizer) writeRenameLogSingle(
 	logPath := filepath.Join(targetPath, "_rename_log.txt")
 
 	var b strings.Builder
+
 	b.WriteString("Organized: ")
 	b.WriteString(time.Now().Format("2006-01-02 15:04:05"))
 	b.WriteByte('\n')
@@ -1295,6 +1306,7 @@ func unlistedEntry(
 	}
 
 	table := "albums"
+
 	var listEntryID uint
 
 	switch cfgp.IsType {
@@ -1303,6 +1315,7 @@ func unlistedEntry(
 	case config.MediaTypeAudiobook:
 		table = "audiobooks"
 		listEntryID = importfeed.EnsureAudiobookListEntry(dbid, cfgp, listid)
+
 	default:
 		return -1, 0
 	}
@@ -1348,6 +1361,7 @@ func oldAlbumFiles(mediaType uint, dbid *uint) []database.AudioFilePrio {
 			"SELECT location, album_id, id, format, bitrate, sample_rate, bit_depth FROM album_files WHERE dbalbum_id = ?",
 			dbid,
 		)
+
 	case config.MediaTypeAudiobook:
 		return database.Getrowssize[database.AudioFilePrio](
 			false,
@@ -1568,6 +1582,7 @@ func (s *Organizer) moveAlbumIntoPlace(
 			to, err := s.stashReplacedFile(c)
 			if err != nil {
 				restore()
+
 				return "", fmt.Errorf("move replaced file out of the way: %w", err)
 			}
 
@@ -1578,6 +1593,7 @@ func (s *Organizer) moveAlbumIntoPlace(
 	newpath, err := s.moveMediaFile(o)
 	if err != nil {
 		restore()
+
 		return "", err
 	}
 
@@ -1599,6 +1615,7 @@ func (s *Organizer) moveAlbumIntoPlace(
 			// The path holds a file of this import now (or held its source):
 			// only the old row pointing at it goes.
 			s.dropOldFileRecord(c, &c, nil)
+
 			continue
 		}
 
@@ -1646,8 +1663,10 @@ func (*Organizer) updateAlbumTrackPaths(o *Organizerdata, album *parser_v2.Album
 
 	useMovedNames := len(o.RenamedFiles) == len(album.Tracks)
 	useGeneratedFilenames := len(o.Filenames) == len(album.Tracks)
+
 	for idx := range album.Tracks {
 		var trackFilename string
+
 		switch {
 		case useMovedNames && o.RenamedFiles[idx].NewName != "":
 			trackFilename = o.RenamedFiles[idx].NewName
@@ -1693,7 +1712,14 @@ func (*Organizer) recordImportedAlbum(
 
 	if listid >= 0 && listid < len(cfgp.Lists) {
 		if qual := cfgp.Lists[listid].CfgQuality; qual != nil {
-			prio, _ := searcher.GetpriobyfilesAudio(cfgp.IsType, &listEntryID, false, -1, qual, false)
+			prio, _ := searcher.GetpriobyfilesAudio(
+				cfgp.IsType,
+				&listEntryID,
+				false,
+				-1,
+				qual,
+				false,
+			)
 			if prio >= qual.CutoffPriority {
 				reached = 1
 			}
@@ -1756,6 +1782,7 @@ func (s *Organizer) generateTrackFilenames(
 		}
 
 		var dbaudiobook database.Dbaudiobook
+
 		if dbaudiobook.GetDbaudiobookByIDP(&album.DatabaseID) != nil || dbaudiobook.ASIN == "" {
 			break
 		}
@@ -1900,6 +1927,7 @@ func (s *Organizer) generateTrackFilenames(
 		ext := filepath.Ext(track.Filepath)
 
 		logger.Path(&filename, false)
+
 		filename = cleanPathName(filename)
 
 		filenames[idx] = filename + ext
@@ -1952,6 +1980,7 @@ func assignAudiobookChapters(
 	starts := make([]int64, n)
 
 	var chaptersMs int64
+
 	for i := range chapters {
 		starts[i] = chaptersMs
 
@@ -1964,6 +1993,7 @@ func assignAudiobookChapters(
 	}
 
 	var localMs int64
+
 	for i := range tracks {
 		localMs += tracks[i].RuntimeMS
 	}
@@ -1983,9 +2013,12 @@ func assignAudiobookChapters(
 	}
 
 	var before int64
+
 	for i := range tracks {
 		first := chapterAt(before*chaptersMs/localMs + chapterStartSlackMs)
+
 		before += tracks[i].RuntimeMS
+
 		last := max(chapterAt(before*chaptersMs/localMs-chapterStartSlackMs), first)
 
 		tracks[i].ChapterFirst, tracks[i].ChapterLast = first+1, last+1
@@ -1999,7 +2032,11 @@ func assignAudiobookChapters(
 
 	return titles, fmt.Sprintf(
 		"%d files for %d chapters, mapped by runtime (files %s, chapters %s, difference %.1fs); each file is named after the chapter it starts in",
-		len(tracks), n, formatHMS(localMs), formatHMS(chaptersMs), float64(diff)/1000,
+		len(tracks),
+		n,
+		formatHMS(localMs),
+		formatHMS(chaptersMs),
+		float64(diff)/1000,
 	)
 }
 
@@ -2016,7 +2053,10 @@ func embeddedChapterNote(t *parser_v2.TrackInfo, bookChapters int) string {
 	case len(t.ReleaseChapters) != n || !sameChapterStarts(t.ReleaseChapters, t.Chapters):
 		return fmt.Sprintf(
 			"its %d embedded chapters are replaced by the book's %d, start times scaled to the file's runtime",
-			n, len(t.ReleaseChapters))
+			n,
+			len(t.ReleaseChapters),
+		)
+
 	case n == bookChapters:
 		return fmt.Sprintf("its %d embedded chapters get the book's chapter titles", n)
 	default:
@@ -2237,6 +2277,7 @@ func fetchCoverArt(coverURL string) ([]byte, string) {
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		logger.Logtype("warn", 1).Str("url", coverURL).Err(err).Msg("Failed to fetch cover art")
+
 		return nil, ""
 	}
 	defer resp.Body.Close()
@@ -2307,6 +2348,7 @@ func TagAlbumFiles(
 		case config.MediaTypeMusic:
 			// For music, query dbalbum_artists/dbartists
 			var artistCount int
+
 			database.Scanrowsdyn(false,
 				"SELECT count() FROM dbalbum_artists WHERE dbalbum_id = ?",
 				&artistCount, &album.DatabaseID)
@@ -2323,6 +2365,7 @@ func TagAlbumFiles(
 
 			// Look up album-level metadata
 			var dbAlbum database.Dbalbum
+
 			if err := dbAlbum.GetDbalbumByIDP(&album.DatabaseID); err == nil {
 				mbReleaseID = dbAlbum.MusicbrainzReleaseID
 				mbReleaseGroupID = dbAlbum.MusicbrainzReleaseGroupID
@@ -2368,6 +2411,7 @@ func TagAlbumFiles(
 
 	if embedArt && album.DatabaseID > 0 {
 		var coverURL string
+
 		switch mediaType {
 		case config.MediaTypeAudiobook:
 			database.Scanrowsdyn(false,
@@ -2382,7 +2426,9 @@ func TagAlbumFiles(
 
 		// Fall back to Cover Art Archive for MusicBrainz releases without a stored cover URL
 		if coverURL == "" && mbReleaseID != "" {
-			coverURL = "https://coverartarchive.org/release/" + url.PathEscape(mbReleaseID) + "/front"
+			coverURL = "https://coverartarchive.org/release/" + url.PathEscape(
+				mbReleaseID,
+			) + "/front"
 		}
 
 		if coverURL != "" {
@@ -2473,6 +2519,7 @@ func TagAlbumFiles(
 				Str("file", album.Tracks[i].Filepath).
 				Err(err).
 				Msg("Failed to write tags to file")
+
 			// Continue with other files even if one fails
 			continue
 		}
@@ -2524,6 +2571,7 @@ func (f *AlbumForce) match(
 		}
 
 		return album, "", nil
+
 	case f.DBID != 0:
 		return importfeed.MatchAudioFolderAsAlbumByDBID(ctx, folder, cfgp, dataCfg, false, f.DBID)
 	default:
@@ -2589,6 +2637,7 @@ func (s *Organizer) ForceMatchAlbumFolder(
 	m.Year = uint16(album.Year)
 
 	var listname, rootpath string
+
 	switch cfgp.IsType {
 	case config.MediaTypeAudiobook:
 		database.GetdatarowArgs(
@@ -2689,7 +2738,14 @@ func (s *Organizer) ForceMatchAlbumFolder(
 	}
 
 	if force.File != "" {
-		if err := s.organizeEpisodeFile(ctx, filepath.Dir(force.File), force.File, album, cfgp, dataCfg); err != nil {
+		if err := s.organizeEpisodeFile(
+			ctx,
+			filepath.Dir(force.File),
+			force.File,
+			album,
+			cfgp,
+			dataCfg,
+		); err != nil {
 			if errors.Is(err, errLowerQuality) {
 				return nil, fmt.Errorf("not organized: %s", skipReasonText["lower_quality"])
 			}

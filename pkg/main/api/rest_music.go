@@ -41,9 +41,9 @@ func apiMusicDBList(ctx *gin.Context) {
 
 	if params.Limit > 0 {
 		query += " limit " + strconv.Itoa(
-			int(params.Limit), //nolint:gosec // safe: value within target type range
+			int(params.Limit),
 		) + " offset " + strconv.Itoa(
-			int(params.Offset), //nolint:gosec // safe: value within target type range
+			int(params.Offset),
 		)
 	}
 
@@ -76,7 +76,11 @@ func apiMusicListGet(ctx *gin.Context) {
 
 	params := parsePaginationParams(ctx)
 
-	rows := database.Getdatarow[uint](false, "select count() from albums where listname = ? COLLATE NOCASE", &name)
+	rows := database.Getdatarow[uint](
+		false,
+		"select count() from albums where listname = ? COLLATE NOCASE",
+		&name,
+	)
 
 	query := "select id,created_at,updated_at,blacklisted,quality_reached,quality_profile,missing,dont_upgrade,dont_search,listname,rootpath,dbalbum_id,artist_id from albums where listname = ? COLLATE NOCASE"
 	if params.Order != "" {
@@ -85,9 +89,9 @@ func apiMusicListGet(ctx *gin.Context) {
 
 	if params.Limit > 0 {
 		query += " limit " + strconv.Itoa(
-			int(params.Limit), //nolint:gosec // safe: value within target type range
+			int(params.Limit),
 		) + " offset " + strconv.Itoa(
-			int(params.Offset), //nolint:gosec // safe: value within target type range
+			int(params.Offset),
 		)
 	}
 
@@ -118,12 +122,21 @@ func apiMusicDelete(ctx *gin.Context) {
 
 	// Delete album files first
 	if err := database.ExecNErr("DELETE FROM album_files WHERE album_id = ?", &id); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete album files: " + err.Error()})
+		ctx.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": "Failed to delete album files: " + err.Error()},
+		)
+
 		return
 	}
+
 	// Delete the album
 	if err := database.ExecNErr("DELETE FROM albums WHERE id = ?", &id); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete album: " + err.Error()})
+		ctx.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": "Failed to delete album: " + err.Error()},
+		)
+
 		return
 	}
 
@@ -153,9 +166,9 @@ func apiArtistsList(ctx *gin.Context) {
 
 	if params.Limit > 0 {
 		query += " limit " + strconv.Itoa(
-			int(params.Limit), //nolint:gosec // safe: value within target type range
+			int(params.Limit),
 		) + " offset " + strconv.Itoa(
-			int(params.Offset), //nolint:gosec // safe: value within target type range
+			int(params.Offset),
 		)
 	}
 
@@ -254,7 +267,16 @@ func apiMusicSearchList(c *gin.Context) {
 // @Router       /api/music/search/missing/{name} [get].
 func apiMusicSearchMissing(c *gin.Context) {
 	listName := c.Param(StrName)
-	dispatchNamedConfigJob(c, "music", "music", listName, logger.StrSearchMissingInc, logger.StrSearchMissingInc+"_", "Search", "Search started for music list "+listName)
+	dispatchNamedConfigJob(
+		c,
+		"music",
+		"music",
+		listName,
+		logger.StrSearchMissingInc,
+		logger.StrSearchMissingInc+"_",
+		"Search",
+		"Search started for music list "+listName,
+	)
 }
 
 // @Summary      Clear the download history of a group or list
@@ -304,7 +326,16 @@ func apiMusicClearHistoryID(c *gin.Context) {
 // @Router       /api/music/search/artists/missing/{name} [get].
 func apiMusicSearchArtistsMissing(c *gin.Context) {
 	listName := c.Param(StrName)
-	dispatchNamedConfigJob(c, "music", "music", listName, logger.StrRssArtists, logger.StrRssArtists+"_", "Search", "Artist search (missing) started for music list "+listName)
+	dispatchNamedConfigJob(
+		c,
+		"music",
+		"music",
+		listName,
+		logger.StrRssArtists,
+		logger.StrRssArtists+"_",
+		"Search",
+		"Artist search (missing) started for music list "+listName,
+	)
 }
 
 // @Summary      Search album upgrades by artist
@@ -320,7 +351,16 @@ func apiMusicSearchArtistsMissing(c *gin.Context) {
 // @Router       /api/music/search/artists/upgrade/{name} [get].
 func apiMusicSearchArtistsUpgrade(c *gin.Context) {
 	listName := c.Param(StrName)
-	dispatchNamedConfigJob(c, "music", "music", listName, logger.StrRssArtistsUpgrade, logger.StrRssArtistsUpgrade+"_", "Search", "Artist search (upgrade) started for music list "+listName)
+	dispatchNamedConfigJob(
+		c,
+		"music",
+		"music",
+		listName,
+		logger.StrRssArtistsUpgrade,
+		logger.StrRssArtistsUpgrade+"_",
+		"Search",
+		"Artist search (upgrade) started for music list "+listName,
+	)
 }
 
 // @Summary      Refresh the metadata of all albums
@@ -476,6 +516,7 @@ func apiMusicFeedsDate(c *gin.Context) {
 
 	if dateStr == "" {
 		sendBadRequest(c, "date query parameter is required (YYYY-MM-DD)")
+
 		return
 	}
 
@@ -551,6 +592,7 @@ func apiMusicFeedsDate(c *gin.Context) {
 
 	if !found {
 		sendBadRequest(c, "list "+listName+" not found in music config "+mediaName)
+
 		return
 	}
 
@@ -577,6 +619,7 @@ func apiMusicAddArtist(c *gin.Context) {
 
 	if artistID == "" {
 		sendBadRequest(c, "artist_id query parameter is required")
+
 		return
 	}
 
@@ -585,12 +628,14 @@ func apiMusicAddArtist(c *gin.Context) {
 	cfgp := config.GetSettingsMedia(cfgpstr)
 	if cfgp == nil {
 		sendBadRequest(c, "music config not found: "+cfgpstr)
+
 		return
 	}
 
 	listid, ok := cfgp.ListsMapIdx[listName]
 	if !ok {
 		sendBadRequest(c, "list "+listName+" not found in "+cfgpstr)
+
 		return
 	}
 
@@ -620,6 +665,7 @@ func apiMusicAddArtist(c *gin.Context) {
 		"Data",
 	); err != nil {
 		sendDispatchError(c, err)
+
 		return
 	}
 
@@ -659,12 +705,14 @@ func apiMusicDiscoverSeriesForArtist(c *gin.Context) {
 	)
 	if len(ar) == 0 {
 		sendBadRequest(c, "artist not found")
+
 		return
 	}
 
 	cfgp, listid := findMusicCfgpAndListID(ar[0].Listname)
 	if cfgp == nil {
 		sendBadRequest(c, "music config not found for list "+ar[0].Listname)
+
 		return
 	}
 
@@ -692,6 +740,7 @@ func apiMusicDiscoverSeriesForArtist(c *gin.Context) {
 
 	if len(albums) == 0 {
 		sendSuccess(c, "No series albums found for artist #"+id)
+
 		return
 	}
 
@@ -718,6 +767,7 @@ func apiMusicDiscoverSeriesForArtist(c *gin.Context) {
 		"Data",
 	); err != nil {
 		sendDispatchError(c, err)
+
 		return
 	}
 

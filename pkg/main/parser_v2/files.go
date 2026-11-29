@@ -1,6 +1,7 @@
 package parser_v2
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,21 +69,27 @@ type AlbumInfo struct {
 // ffprobeAudioResult represents the JSON output from ffprobe for audio files
 // Used only for formats not supported by the tags package (M4A, M4B, etc.)
 type ffprobeAudioResult struct {
-	Format struct {
-		Filename string            `json:"filename"`
-		Duration string            `json:"duration"`
-		BitRate  string            `json:"bit_rate"`
-		Tags     map[string]string `json:"tags"`
-	} `json:"format"`
-	Streams []struct {
-		CodecType  string            `json:"codec_type"`
-		CodecName  string            `json:"codec_name"`
-		SampleRate string            `json:"sample_rate"`
-		Channels   int               `json:"channels"`
-		BitRate    string            `json:"bit_rate"`
-		Duration   string            `json:"duration"`
-		Tags       map[string]string `json:"tags"`
-	} `json:"streams"`
+	Format  ffprobeAudioResultFormat    `json:"format"`
+	Streams []ffprobeAudioResultStreams `json:"streams"`
+}
+
+// ffprobeAudioResultFormat is the Format part of ffprobeAudioResult.
+type ffprobeAudioResultFormat struct {
+	Filename string            `json:"filename"`
+	Duration string            `json:"duration"`
+	BitRate  string            `json:"bit_rate"`
+	Tags     map[string]string `json:"tags"`
+}
+
+// ffprobeAudioResultStreams is the Streams part of ffprobeAudioResult.
+type ffprobeAudioResultStreams struct {
+	CodecType  string            `json:"codec_type"`
+	CodecName  string            `json:"codec_name"`
+	SampleRate string            `json:"sample_rate"`
+	Channels   int               `json:"channels"`
+	BitRate    string            `json:"bit_rate"`
+	Duration   string            `json:"duration"`
+	Tags       map[string]string `json:"tags"`
 }
 
 // Common errors.
@@ -149,7 +156,7 @@ func WalkFiles(folder string, extensions []string) ([]string, error) {
 
 	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return nil // Skip errors, continue walking
+			return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 		}
 
 		// Skip subdirectories starting with underscore (but not the root folder)
@@ -257,6 +264,7 @@ func extractASINFromString(s string) string {
 
 		bracketed := len(raw) > len(word)
 		prefixed := i > 0 && strings.EqualFold(strings.TrimRight(words[i-1], ":-"), "asin")
+
 		if bracketed || prefixed || len(words) == 1 {
 			return word
 		}
@@ -342,7 +350,9 @@ func ParseAudioFilename(filename string) *TrackInfo {
 	if loc := database.GetCachedRegexp(`^(\d{1,3})(?:$|[\s_-]|\.[^\d])`).
 		FindStringSubmatchIndex(nameNoExt); len(loc) > 3 {
 		info.TrackNumber, _ = strconv.Atoi(nameNoExt[loc[2]:loc[3]])
+
 		title := strings.TrimLeft(nameNoExt[loc[3]:], " -._")
+
 		info.Title = strings.TrimSpace(title)
 	} else {
 		// No track number found, use filename as title
@@ -643,6 +653,7 @@ func readAudioTagsCtx(ctx context.Context, filePath string, needDuration bool) (
 	result, err := runFFProbeAudio(ctx, filePath)
 	if err != nil {
 		PutTrackInfo(info) // return the pooled struct on the error path
+
 		return nil, err
 	}
 
@@ -862,6 +873,7 @@ func runFFProbeAudio(ctx context.Context, filePath string) (*ffprobeAudioResult,
 	}
 
 	var result ffprobeAudioResult
+
 	if err := json.Unmarshal(buf.Bytes(), &result); err != nil {
 		return nil, err
 	}
@@ -896,13 +908,16 @@ func ffprobeChapters(ctx context.Context, filePath string) ([]tags.Chapter, erro
 		return nil, fmt.Errorf("ffprobe chapters: %w", err)
 	}
 
-	var res struct {
-		Chapters []struct {
-			StartTime string            `json:"start_time"`
-			EndTime   string            `json:"end_time"`
-			Tags      map[string]string `json:"tags"`
-		} `json:"chapters"`
+	type resChapters struct {
+		StartTime string            `json:"start_time"`
+		EndTime   string            `json:"end_time"`
+		Tags      map[string]string `json:"tags"`
 	}
+
+	var res struct {
+		Chapters []resChapters `json:"chapters"`
+	}
+
 	if err := json.Unmarshal(out, &res); err != nil {
 		return nil, fmt.Errorf("ffprobe chapters: %w", err)
 	}
@@ -1147,25 +1162,25 @@ func normalizeFromFilenames(tracks []TrackInfo) {
 
 // SortTracksByFilename sorts tracks alphabetically by filename.
 func SortTracksByFilename(tracks []TrackInfo) {
-	sort.Slice(tracks, func(i, j int) bool {
-		return filepath.Base(tracks[i].Filepath) < filepath.Base(tracks[j].Filepath)
+	slices.SortFunc(tracks, func(a, b TrackInfo) int {
+		return cmp.Compare(filepath.Base(a.Filepath), filepath.Base(b.Filepath))
 	})
 }
 
 // SortTracksByDiscAndTrack sorts tracks by disc number, then track number.
 func SortTracksByDiscAndTrack(tracks []TrackInfo) {
-	sort.Slice(tracks, func(i, j int) bool {
-		if tracks[i].DiscNumber != tracks[j].DiscNumber {
-			return tracks[i].DiscNumber < tracks[j].DiscNumber
-		}
-
-		return tracks[i].TrackNumber < tracks[j].TrackNumber
+	slices.SortFunc(tracks, func(a, b TrackInfo) int {
+		return cmp.Or(
+			cmp.Compare(a.DiscNumber, b.DiscNumber),
+			cmp.Compare(a.TrackNumber, b.TrackNumber),
+		)
 	})
 }
 
 // CalculateTotalRuntime sums the runtime of all tracks.
 func CalculateTotalRuntime(tracks []TrackInfo) time.Duration {
 	var total time.Duration
+
 	for i := range tracks {
 		total += tracks[i].Runtime
 	}
@@ -1200,6 +1215,7 @@ func ValidateAlbum(album *AlbumInfo, expectedTracks int) (bool, []int) {
 	// Single disc album
 	if album.DiscCount <= 1 {
 		var missing []int
+
 		for i := 1; i <= expectedTracks; i++ {
 			if !trackMap[1][i] {
 				missing = append(missing, i)
@@ -1238,7 +1254,7 @@ func validateTrackSequence(album *AlbumInfo) (bool, []int) {
 
 	for disc, tracks := range discTracks {
 		// Sort tracks
-		sort.Ints(tracks)
+		slices.Sort(tracks)
 
 		if len(tracks) == 0 {
 			continue
@@ -1326,6 +1342,7 @@ func IsMultiEpisodeAudiobookFolder(folder string, files []string) bool {
 	// A typical audiobook chapter is 5-15 minutes; an episode is 20-60+ minutes.
 	// If we have many files with long individual runtimes, it's likely episodes.
 	var firstRuntime int64
+
 	if err1 == nil && tags1.RuntimeMS > 0 {
 		firstRuntime = tags1.RuntimeMS
 	} else if err2 == nil && tags2.RuntimeMS > 0 {

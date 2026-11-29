@@ -7,8 +7,10 @@ package whisper
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"mime/multipart"
+	"net/url"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
@@ -63,14 +65,83 @@ func (p *Provider) DetectLanguage(ctx context.Context, wav []byte) (*Detection, 
 	}
 
 	var det Detection
+
 	if err := p.MakeRequestWithHeaders(ctx, "POST", "/detect-language?encode=true", &buf, &det, nil,
 		map[string]string{"Content-Type": mw.FormDataContentType()}); err != nil {
 		return nil, err
 	}
 
 	if det.Code == "" {
-		return nil, fmt.Errorf("whisper returned no language")
+		return nil, errors.New("whisper returned no language")
 	}
 
 	return &det, nil
+}
+
+// Word is a word of a segment with its time in seconds.
+type Word struct {
+	Word  string  `json:"word"`
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+}
+
+// Segment is a stretch of speech (or singing) with its time in seconds.
+type Segment struct {
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+	Text  string  `json:"text"`
+	// Words: the words with their times (word_timestamps; the service's
+	// openai_whisper and faster_whisper engines send them).
+	Words []Word `json:"words"`
+}
+
+type transcription struct {
+	Text     string    `json:"text"`
+	Language string    `json:"language"`
+	Segments []Segment `json:"segments"`
+}
+
+// Transcribe sends audio (any format the service's ffmpeg reads) and
+// returns what was said or sung, in timed segments; language ("" detect)
+// is a two-letter code.
+func (p *Provider) Transcribe(
+	ctx context.Context,
+	audio []byte,
+	name, language string,
+) ([]Segment, error) {
+	var buf bytes.Buffer
+
+	mw := multipart.NewWriter(&buf)
+
+	fw, err := mw.CreateFormFile("audio_file", name)
+	if err != nil {
+		return nil, fmt.Errorf("building whisper request: %w", err)
+	}
+
+	if _, err := fw.Write(audio); err != nil {
+		return nil, fmt.Errorf("building whisper request: %w", err)
+	}
+
+	if err := mw.Close(); err != nil {
+		return nil, fmt.Errorf("building whisper request: %w", err)
+	}
+
+	q := url.Values{
+		"task":            {"transcribe"},
+		"output":          {"json"},
+		"encode":          {"true"},
+		"word_timestamps": {"true"},
+	}
+	if language != "" {
+		q.Set("language", language)
+	}
+
+	var res transcription
+
+	if err := p.MakeRequestWithHeaders(ctx, "POST", "/asr?"+q.Encode(), &buf, &res, nil,
+		map[string]string{"Content-Type": mw.FormDataContentType()}); err != nil {
+		return nil, err
+	}
+
+	return res.Segments, nil
 }

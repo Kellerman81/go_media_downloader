@@ -75,53 +75,43 @@ func bookMetadataSearchContent(
 	return html.Div(
 		html.Class("config-section-enhanced"),
 
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(
-						html.Class("fas fa-book header-icon"),
-						gomponents.Attr("aria-hidden", "true"),
-					),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text(t("Add Books"))),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							t("Search book metadata providers and add single titles or an author's catalogue to your library"),
-						),
-					),
-				),
-			),
-		),
+		renderPageHeaderActions(t("Add Books"), t(
+			"Search book metadata providers and add single titles or an author's catalogue to your library",
+		)),
 
 		html.Div(
 			html.Class("container-fluid"),
 			html.Input(html.Type("hidden"), html.ID("bk_csrf"), html.Value(csrfToken)),
-
-			html.Ul(
-				html.Class("nav nav-tabs mb-3"), html.Role("tablist"),
-				musicTab("bk1", "fas fa-book", t("Single Book"), true),
-				musicTab("bk2", "fas fa-user-plus", t("Full Author"), false),
-				musicTab("bk3", "fas fa-list-check", t("Selected Books"), false),
-				musicTab("bk4", "fas fa-edit", t("Manual Entry"), false),
-			),
-
-			html.Div(
-				html.Class("tab-content"),
+			musicTabs(
+				[]pageTab{
+					{id: "bk1", icon: "fas fa-book", label: t("Single Book")},
+					{id: "bk2", icon: "fas fa-user-plus", label: t("Full Author")},
+					{id: "bk3", icon: "fas fa-list-check", label: t("Selected Books")},
+					{id: "bk4", icon: "fas fa-edit", label: t("Manual Entry")},
+				},
 
 				musicTabPane("bk1", true,
 					musicCardWrap(
 						t("Search for a single book"),
-						t("Enter a title (and optionally an author), pick a provider, then add any match."),
+						t(
+							"Enter a title (and optionally an author), pick a provider, then add any match.",
+						),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
-							optionsSelectCol("bk1_provider", t("Provider"), provVals, provLabels, 2),
-							musicInputCol("bk1_title", t("Title"), t("Enter book title..."), 3, true),
+							optionsSelectCol(
+								"bk1_provider",
+								t("Provider"),
+								provVals,
+								provLabels,
+								2,
+							),
+							musicInputCol(
+								"bk1_title",
+								t("Title"),
+								t("Enter book title..."),
+								3,
+								true,
+							),
 							musicInputCol(
 								"bk1_author",
 								t("Author (optional)"),
@@ -139,10 +129,18 @@ func bookMetadataSearchContent(
 				musicTabPane("bk2", false,
 					musicCardWrap(
 						t("Add a complete author"),
-						t("Enter an author name and add their whole catalogue. A background job imports every book found for that author."),
+						t(
+							"Enter an author name and add their whole catalogue. A background job imports every book found for that author.",
+						),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
-							optionsSelectCol("bk2_provider", t("Provider"), provVals, provLabels, 2),
+							optionsSelectCol(
+								"bk2_provider",
+								t("Provider"),
+								provVals,
+								provLabels,
+								2,
+							),
 							musicInputCol(
 								"bk2_author",
 								t("Author Name"),
@@ -186,7 +184,13 @@ func bookMetadataSearchContent(
 						t("Search an author's books, then pick exactly which titles to add."),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
-							optionsSelectCol("bk3_provider", t("Provider"), provVals, provLabels, 2),
+							optionsSelectCol(
+								"bk3_provider",
+								t("Provider"),
+								provVals,
+								provLabels,
+								2,
+							),
 							musicInputCol(
 								"bk3_author",
 								t("Author Name"),
@@ -206,15 +210,33 @@ func bookMetadataSearchContent(
 						t("Add a book with no provider match by entering its details directly."),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
-							musicInputCol("bk4_title", t("Title"), t("Enter book title..."), 4, true),
+							musicInputCol(
+								"bk4_title",
+								t("Title"),
+								t("Enter book title..."),
+								4,
+								true,
+							),
 							musicInputCol("bk4_year", t("Year"), "YYYY", 2, false),
-							musicInputCol("bk4_author", t("Author"), t("Enter author..."), 3, false),
+							musicInputCol(
+								"bk4_author",
+								t("Author"),
+								t("Enter author..."),
+								3,
+								false,
+							),
 							musicListSelectCol("bk4_list", mediaConfigs, 3),
 						),
 						html.Div(
 							html.Class("row g-3 align-items-end mt-1"),
 							musicInputCol("bk4_isbn", "ISBN", "ISBN-13 or ISBN-10", 3, false),
-							musicInputCol("bk4_publisher", t("Publisher"), t("Enter publisher..."), 3, false),
+							musicInputCol(
+								"bk4_publisher",
+								t("Publisher"),
+								t("Enter publisher..."),
+								3,
+								false,
+							),
 							optionsSelectCol(
 								"bk4_quality_profile",
 								t("Quality Profile"),
@@ -239,9 +261,12 @@ func bookMetadataSearchContent(
 					html.Div(html.ID("bk4_results"), html.Class("mt-3")),
 				),
 			),
-
 			bookSearchScript(),
-			listQualityScript("book", mediaConfigs, map[string]string{"bk4_list": "bk4_quality_profile"}),
+			listQualityScript(
+				"book",
+				mediaConfigs,
+				map[string]string{"bk4_list": "bk4_quality_profile"},
+			),
 		),
 	)
 }
@@ -257,52 +282,36 @@ func audiobookMetadataSearchContent(
 	return html.Div(
 		html.Class("config-section-enhanced"),
 
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(
-						html.Class("fas fa-headphones header-icon"),
-						gomponents.Attr("aria-hidden", "true"),
-					),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text(t("Add Audiobooks"))),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							t("Search Audible and add single audiobooks or an author's catalogue to your library"),
-						),
-					),
-				),
-			),
-		),
+		renderPageHeaderActions(t("Add Audiobooks"), t(
+			"Search Audible and add single audiobooks or an author's catalogue to your library",
+		)),
 
 		html.Div(
 			html.Class("container-fluid"),
 			html.Input(html.Type("hidden"), html.ID("ab_csrf"), html.Value(csrfToken)),
-
-			html.Ul(
-				html.Class("nav nav-tabs mb-3"), html.Role("tablist"),
-				musicTab("ab1", "fas fa-headphones", t("Single Audiobook"), true),
-				musicTab("ab2", "fas fa-user-plus", t("Full Author"), false),
-				musicTab("ab3", "fas fa-list-check", t("Selected Audiobooks"), false),
-				musicTab("ab4", "fas fa-edit", t("Manual Entry"), false),
-			),
-
-			html.Div(
-				html.Class("tab-content"),
+			musicTabs(
+				[]pageTab{
+					{id: "ab1", icon: "fas fa-headphones", label: t("Single Audiobook")},
+					{id: "ab2", icon: "fas fa-user-plus", label: t("Full Author")},
+					{id: "ab3", icon: "fas fa-list-check", label: t("Selected Audiobooks")},
+					{id: "ab4", icon: "fas fa-edit", label: t("Manual Entry")},
+				},
 
 				musicTabPane("ab1", true,
 					musicCardWrap(
 						t("Search for a single audiobook"),
-						t("Enter a title (and optionally an author), pick an Audible region, then add any match."),
+						t(
+							"Enter a title (and optionally an author), pick an Audible region, then add any match.",
+						),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
-							optionsSelectCol("ab1_region", t("Region"), regionVals, regionLabels, 2),
+							optionsSelectCol(
+								"ab1_region",
+								t("Region"),
+								regionVals,
+								regionLabels,
+								2,
+							),
 							musicInputCol(
 								"ab1_title",
 								t("Title"),
@@ -327,10 +336,18 @@ func audiobookMetadataSearchContent(
 				musicTabPane("ab2", false,
 					musicCardWrap(
 						t("Add a complete author"),
-						t("Enter an author name and add their whole catalogue. A background job imports every audiobook found for that author."),
+						t(
+							"Enter an author name and add their whole catalogue. A background job imports every audiobook found for that author.",
+						),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
-							optionsSelectCol("ab2_region", t("Region"), regionVals, regionLabels, 2),
+							optionsSelectCol(
+								"ab2_region",
+								t("Region"),
+								regionVals,
+								regionLabels,
+								2,
+							),
 							musicInputCol(
 								"ab2_author",
 								t("Author Name"),
@@ -374,7 +391,13 @@ func audiobookMetadataSearchContent(
 						t("Search an author's audiobooks, then pick exactly which titles to add."),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
-							optionsSelectCol("ab3_region", t("Region"), regionVals, regionLabels, 2),
+							optionsSelectCol(
+								"ab3_region",
+								t("Region"),
+								regionVals,
+								regionLabels,
+								2,
+							),
 							musicInputCol(
 								"ab3_author",
 								t("Author Name"),
@@ -390,19 +413,46 @@ func audiobookMetadataSearchContent(
 				),
 
 				musicTabPane("ab4", false,
-					musicCardWrap(t("Add an audiobook manually"),
-						t("Add an audiobook with no provider match by entering its details directly."),
+					musicCardWrap(
+						t("Add an audiobook manually"),
+						t(
+							"Add an audiobook with no provider match by entering its details directly.",
+						),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
-							musicInputCol("ab4_title", t("Title"), t("Enter audiobook title..."), 4, true),
-							musicInputCol("ab4_author", t("Author"), t("Enter author..."), 3, false),
-							musicInputCol("ab4_narrator", t("Narrator"), t("Enter narrator..."), 3, false),
+							musicInputCol(
+								"ab4_title",
+								t("Title"),
+								t("Enter audiobook title..."),
+								4,
+								true,
+							),
+							musicInputCol(
+								"ab4_author",
+								t("Author"),
+								t("Enter author..."),
+								3,
+								false,
+							),
+							musicInputCol(
+								"ab4_narrator",
+								t("Narrator"),
+								t("Enter narrator..."),
+								3,
+								false,
+							),
 							musicListSelectCol("ab4_list", mediaConfigs, 2),
 						),
 						html.Div(
 							html.Class("row g-3 align-items-end mt-1"),
 							musicInputCol("ab4_asin", "ASIN", t("Audible ASIN"), 3, false),
-							musicInputCol("ab4_runtime", t("Runtime (minutes)"), "e.g. 480", 2, false),
+							musicInputCol(
+								"ab4_runtime",
+								t("Runtime (minutes)"),
+								"e.g. 480",
+								2,
+								false,
+							),
 							optionsSelectCol(
 								"ab4_quality_profile",
 								t("Quality Profile"),
@@ -427,9 +477,12 @@ func audiobookMetadataSearchContent(
 					html.Div(html.ID("ab4_results"), html.Class("mt-3")),
 				),
 			),
-
 			audiobookSearchScript(),
-			listQualityScript("audiobook", mediaConfigs, map[string]string{"ab4_list": "ab4_quality_profile"}),
+			listQualityScript(
+				"audiobook",
+				mediaConfigs,
+				map[string]string{"ab4_list": "ab4_quality_profile"},
+			),
 		),
 	)
 }
@@ -466,6 +519,7 @@ func SearchBookMetadata(c *gin.Context) {
 
 	if title == "" && author == "" {
 		renderMusicAlert(c, t("Please enter a title or author"), "warning")
+
 		return
 	}
 
@@ -482,11 +536,13 @@ func SearchBookMetadata(c *gin.Context) {
 
 	if len(results) == 0 {
 		renderMusicAlert(c, t("No books found."), "warning")
+
 		return
 	}
 
 	if selectView {
 		renderMusicHTML(c, bookSelectionList(results))
+
 		return
 	}
 
@@ -618,6 +674,7 @@ func AddBooksByAuthor(c *gin.Context) {
 
 	if author == "" || listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Author and list are required")})
+
 		return
 	}
 
@@ -652,7 +709,11 @@ func AddBooksByAuthor(c *gin.Context) {
 		},
 		"Data",
 	); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": tf("Could not queue the import: %s", err.Error())})
+		c.JSON(
+			http.StatusConflict,
+			gin.H{"error": tf("Could not queue the import: %s", err.Error())},
+		)
+
 		return
 	}
 
@@ -694,6 +755,7 @@ func SearchAudiobookMetadata(c *gin.Context) {
 
 	if title == "" && author == "" {
 		renderMusicAlert(c, t("Please enter a title or author"), "warning")
+
 		return
 	}
 
@@ -727,11 +789,13 @@ func SearchAudiobookMetadata(c *gin.Context) {
 
 	if len(results) == 0 {
 		renderMusicAlert(c, t("No audiobooks found."), "warning")
+
 		return
 	}
 
 	if selectView {
 		renderMusicHTML(c, audiobookSelectionList(results))
+
 		return
 	}
 
@@ -745,7 +809,10 @@ func SearchAudiobookMetadata(c *gin.Context) {
 	lists := haveLists(c, "audiobook")
 
 	for i := range results {
-		nodes = append(nodes, createAudiobookResultCard(results[i], haveAudiobook(lists, &results[i])))
+		nodes = append(
+			nodes,
+			createAudiobookResultCard(results[i], haveAudiobook(lists, &results[i])),
+		)
 	}
 
 	renderMusicHTML(c, html.Div(nodes...))
@@ -876,6 +943,7 @@ func AddAudiobooksByAuthor(c *gin.Context) {
 
 	if author == "" || listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Author and list are required")})
+
 		return
 	}
 
@@ -910,7 +978,11 @@ func AddAudiobooksByAuthor(c *gin.Context) {
 		},
 		"Data",
 	); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": tf("Could not queue the import: %s", err.Error())})
+		c.JSON(
+			http.StatusConflict,
+			gin.H{"error": tf("Could not queue the import: %s", err.Error())},
+		)
+
 		return
 	}
 
@@ -954,6 +1026,7 @@ func AddBookToDatabase(c *gin.Context) {
 
 	if listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("List name is required")})
+
 		return
 	}
 
@@ -968,6 +1041,7 @@ func AddBookToDatabase(c *gin.Context) {
 
 	if openlibraryID == "" && isbn == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("OpenLibrary ID or ISBN is required")})
+
 		return
 	}
 
@@ -999,6 +1073,7 @@ func AddBookToDatabase(c *gin.Context) {
 
 	// Check if book already exists in dbbooks
 	var bookExists []int
+
 	if bookDetails.ISBN13 != "" {
 		bookExists = database.GetrowsN[int](
 			false,
@@ -1107,11 +1182,20 @@ func AddBookToDatabase(c *gin.Context) {
 		// ExecN (the fire-and-forget variant previously used here) has no
 		// return value - a write failure here was reported to the user as
 		// success even though the book was never linked into the list.
-		c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add book: ") + err.Error()})
+		c.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": t("Failed to add book: ") + err.Error()},
+		)
+
 		return
 	}
 
-	notifyManualAdd("book", listName, uint(dbBookID), len(bookExists) == 0) //nolint:gosec // row ids are positive
+	notifyManualAdd(
+		"book",
+		listName,
+		uint(dbBookID),
+		len(bookExists) == 0,
+	)
 
 	c.JSON(http.StatusOK, gin.H{"success": t("Book added successfully to ") + listName})
 }
@@ -1123,6 +1207,7 @@ func AddAudiobookToDatabase(c *gin.Context) {
 
 	if asin == "" || listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("ASIN and list name are required")})
+
 		return
 	}
 
@@ -1242,11 +1327,20 @@ func AddAudiobookToDatabase(c *gin.Context) {
 		&nowTime,
 		&nowTime,
 	); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add audiobook: ") + err.Error()})
+		c.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": t("Failed to add audiobook: ") + err.Error()},
+		)
+
 		return
 	}
 
-	notifyManualAdd("audiobook", listName, uint(dbAudiobookID), len(audiobookExists) == 0) //nolint:gosec // row ids are positive
+	notifyManualAdd(
+		"audiobook",
+		listName,
+		uint(dbAudiobookID),
+		len(audiobookExists) == 0,
+	)
 
 	c.JSON(http.StatusOK, gin.H{"success": t("Audiobook added successfully to ") + listName})
 }
@@ -1262,6 +1356,7 @@ func AddBookManual(c *gin.Context) {
 
 	if title == "" || listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Title and list name are required")})
+
 		return
 	}
 
@@ -1284,12 +1379,22 @@ func AddBookManual(c *gin.Context) {
 	// An existing dbbooks row with the same title (and the same author when
 	// one is given) is linked into the list instead of creating a duplicate.
 	var existing []int
+
 	if author != "" {
-		existing = database.GetrowsN[int](false, 1,
+		existing = database.GetrowsN[int](
+			false,
+			1,
 			"SELECT id FROM dbbooks WHERE title = ? COLLATE NOCASE AND dbauthor_id IN (SELECT id FROM dbauthors WHERE name = ? COLLATE NOCASE) ORDER BY id LIMIT 1",
-			&title, &author)
+			&title,
+			&author,
+		)
 	} else {
-		existing = database.GetrowsN[int](false, 1, "SELECT id FROM dbbooks WHERE title = ? COLLATE NOCASE ORDER BY id LIMIT 1", &title)
+		existing = database.GetrowsN[int](
+			false,
+			1,
+			"SELECT id FROM dbbooks WHERE title = ? COLLATE NOCASE ORDER BY id LIMIT 1",
+			&title,
+		)
 	}
 
 	nowTime := time.Now()
@@ -1299,10 +1404,19 @@ func AddBookManual(c *gin.Context) {
 	if len(existing) > 0 {
 		dbBookID = existing[0]
 
-		inList := database.GetrowsN[int](false, 1,
-			"SELECT count() FROM books WHERE dbbook_id = ? AND listname = ? COLLATE NOCASE", &dbBookID, &listName)
+		inList := database.GetrowsN[int](
+			false,
+			1,
+			"SELECT count() FROM books WHERE dbbook_id = ? AND listname = ? COLLATE NOCASE",
+			&dbBookID,
+			&listName,
+		)
 		if len(inList) > 0 && inList[0] > 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": tf("Book already exists in list '%s'", listName)})
+			c.JSON(
+				http.StatusConflict,
+				gin.H{"error": tf("Book already exists in list '%s'", listName)},
+			)
+
 			return
 		}
 	} else {
@@ -1340,7 +1454,11 @@ func AddBookManual(c *gin.Context) {
 		)
 		if err != nil {
 			logger.Logtype("error", 0).Err(err).Msg("Failed to insert manual book")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add book to database")})
+			c.JSON(
+				http.StatusInternalServerError,
+				gin.H{"error": t("Failed to add book to database")},
+			)
+
 			return
 		}
 
@@ -1368,11 +1486,20 @@ func AddBookManual(c *gin.Context) {
 		&nowTime,
 		&nowTime,
 	); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add book: ") + err.Error()})
+		c.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": t("Failed to add book: ") + err.Error()},
+		)
+
 		return
 	}
 
-	notifyManualAdd("book", listName, uint(dbBookID), len(existing) == 0) //nolint:gosec // row ids are positive
+	notifyManualAdd(
+		"book",
+		listName,
+		uint(dbBookID),
+		len(existing) == 0,
+	)
 
 	c.JSON(http.StatusOK, gin.H{"success": t("Book added manually to ") + listName})
 }
@@ -1396,6 +1523,7 @@ func AddAudiobookManual(c *gin.Context) {
 
 	if title == "" || listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Title and list name are required")})
+
 		return
 	}
 
@@ -1404,7 +1532,12 @@ func AddAudiobookManual(c *gin.Context) {
 		return
 	}
 
-	if !configuredListQuality(c, listName, "audiobook", c.PostForm("manualAudiobook_quality_profile")) {
+	if !configuredListQuality(
+		c,
+		listName,
+		"audiobook",
+		c.PostForm("manualAudiobook_quality_profile"),
+	) {
 		return
 	}
 
@@ -1420,6 +1553,7 @@ func AddAudiobookManual(c *gin.Context) {
 	// title match is only taken when it can't be a different edition: no ASIN
 	// was given, or the row has none.
 	var existing []int
+
 	if asin != "" {
 		existing = database.GetrowsN[int](false, 1, manualAudiobookByASINQuery, &asin)
 	}
@@ -1439,12 +1573,21 @@ func AddAudiobookManual(c *gin.Context) {
 	var dbaudiobookID uint
 
 	if len(existing) > 0 {
-		dbaudiobookID = uint(existing[0]) //nolint:gosec // row ids are positive
+		dbaudiobookID = uint(existing[0])
 
-		inList := database.GetrowsN[int](false, 1,
-			"SELECT count() FROM audiobooks WHERE dbaudiobook_id = ? AND listname = ? COLLATE NOCASE", &existing[0], &listName)
+		inList := database.GetrowsN[int](
+			false,
+			1,
+			"SELECT count() FROM audiobooks WHERE dbaudiobook_id = ? AND listname = ? COLLATE NOCASE",
+			&existing[0],
+			&listName,
+		)
 		if len(inList) > 0 && inList[0] > 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": tf("Audiobook already exists in list '%s'", listName)})
+			c.JSON(
+				http.StatusConflict,
+				gin.H{"error": tf("Audiobook already exists in list '%s'", listName)},
+			)
+
 			return
 		}
 	} else {
@@ -1505,7 +1648,11 @@ func AddAudiobookManual(c *gin.Context) {
 		&nowTime,
 		&nowTime,
 	); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add audiobook: ") + err.Error()})
+		c.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": t("Failed to add audiobook: ") + err.Error()},
+		)
+
 		return
 	}
 
@@ -1522,7 +1669,8 @@ func linkManualAudiobookPeople(dbaudiobookID *uint, author, narrator string) {
 		if authorID := importfeed.AddOrGetAuthor(author); authorID > 0 {
 			if err := database.ExecNErr(
 				`INSERT INTO dbaudiobook_authors (dbaudiobook_id, dbauthor_id, role, position) VALUES (?, ?, 'author', 0)`,
-				dbaudiobookID, &authorID,
+				dbaudiobookID,
+				&authorID,
 			); err != nil {
 				logger.Logtype("error", 0).
 					Err(err).
@@ -1532,18 +1680,24 @@ func linkManualAudiobookPeople(dbaudiobookID *uint, author, narrator string) {
 		}
 	}
 
-	if narrator != "" {
-		if narratorID := importfeed.AddOrGetNarrator(narrator); narratorID > 0 {
-			if err := database.ExecNErr(
-				`INSERT INTO dbaudiobook_narrators (dbaudiobook_id, dbnarrator_id, position) VALUES (?, ?, 0)`,
-				dbaudiobookID, &narratorID,
-			); err != nil {
-				logger.Logtype("error", 0).
-					Err(err).
-					Str("narrator", narrator).
-					Msg("Failed to link narrator to manual audiobook entry")
-			}
-		}
+	if narrator == "" {
+		return
+	}
+
+	narratorID := importfeed.AddOrGetNarrator(narrator)
+	if narratorID == 0 {
+		return
+	}
+
+	if err := database.ExecNErr(
+		`INSERT INTO dbaudiobook_narrators (dbaudiobook_id, dbnarrator_id, position) VALUES (?, ?, 0)`,
+		dbaudiobookID,
+		&narratorID,
+	); err != nil {
+		logger.Logtype("error", 0).
+			Err(err).
+			Str("narrator", narrator).
+			Msg("Failed to link narrator to manual audiobook entry")
 	}
 }
 

@@ -185,7 +185,8 @@ func TestSyncMapUintQueries(t *testing.T) {
 		t.Error("FindFirst matched nothing but reported ok")
 	}
 
-	if !sm.Exists(func(k uint32, _ string) bool { return k == 3 }) || sm.Exists(func(k uint32, _ string) bool { return k == 9 }) {
+	if !sm.Exists(func(k uint32, _ string) bool { return k == 3 }) ||
+		sm.Exists(func(k uint32, _ string) bool { return k == 9 }) {
 		t.Error("Exists gave a wrong answer")
 	}
 

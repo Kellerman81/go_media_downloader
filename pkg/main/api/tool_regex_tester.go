@@ -28,21 +28,39 @@ import (
 // against the configured patterns, and building one pattern against sample
 // names (started from pattern; the tab the overlay of regex fields opens).
 func renderRegexTesterPage(csrfToken, pattern string, patternTab bool) gomponents.Node {
-	regexOptions := []gomponents.Node{html.Option(html.Value(""), gomponents.Text("All regex configs"))}
+	regexCfgs := config.GetSettingsRegexAll()
+	regexOptions := make([]gomponents.Node, 0, 1+len(regexCfgs))
+
+	regexOptions = append(regexOptions,
+		html.Option(html.Value(""), gomponents.Text("All regex configs")),
+	)
 
 	usedBy := regexUsedBy()
-	for _, rc := range config.GetSettingsRegexAll() {
+	for _, rc := range regexCfgs {
 		label := rc.Name
 		if profiles := usedBy[rc.Name]; len(profiles) > 0 {
 			label += " (" + strings.Join(profiles, ", ") + ")"
 		}
 
-		regexOptions = append(regexOptions, html.Option(html.Value(rc.Name), gomponents.Text(label)))
+		regexOptions = append(
+			regexOptions,
+			html.Option(html.Value(rc.Name), gomponents.Text(label)),
+		)
 	}
 
 	option := func(name, label, comment string, on bool) gomponents.Node {
-		return html.Div(html.Class("col-md-6 col-xl-3"),
-			renderFormGroup("rt", map[string]string{name: comment}, map[string]string{name: label}, name, "checkbox", on, nil))
+		return html.Div(
+			html.Class("col-md-6 col-xl-3"),
+			renderFormGroup(
+				"rt",
+				map[string]string{name: comment},
+				map[string]string{name: label},
+				name,
+				"checkbox",
+				on,
+				nil,
+			),
+		)
 	}
 
 	return html.Div(
@@ -53,49 +71,31 @@ func renderRegexTesterPage(csrfToken, pattern string, patternTab bool) gomponent
 			"Paste a release or file name to see whether your regex configs accept it, which resolution, source, codec and audio "+
 				"patterns match, and what the parser's own patterns pick up.",
 		),
-		html.Ul(
-			html.Class("nav nav-tabs mb-3"), html.Role("tablist"),
-			rtTab("rtTabName", "rtPaneName", "fa-file-lines", "Test a name", !patternTab),
-			rtTab("rtTabPattern", "rtPanePattern", "fa-wand-magic-sparkles", "Build a pattern", patternTab),
-		),
-		html.Div(
-			html.Class("tab-content"),
-			html.Div(
-				html.Class("tab-pane fade"+rtShow(!patternTab)), html.ID("rtPaneName"), html.Role("tabpanel"),
-				renderRegexNameTest(csrfToken, regexOptions, option),
-			),
-			html.Div(
-				html.Class("tab-pane fade"+rtShow(patternTab)), html.ID("rtPanePattern"), html.Role("tabpanel"),
-				renderRegexPatternBuilder(csrfToken, pattern),
-			),
-		),
-	)
-}
-
-func rtShow(active bool) string {
-	if active {
-		return " show active"
-	}
-
-	return ""
-}
-
-func rtTab(id, pane, icon, label string, active bool) gomponents.Node {
-	class := "nav-link"
-	if active {
-		class += " active"
-	}
-
-	return html.Li(html.Class("nav-item"), html.Role("presentation"),
-		html.Button(html.Class(class), html.ID(id), html.Type("button"), html.Role("tab"),
-			gomponents.Attr("data-bs-toggle", "tab"), gomponents.Attr("data-bs-target", "#"+pane),
-			gomponents.Attr("aria-controls", pane), gomponents.Attr("aria-selected", fmt.Sprint(active)),
-			html.I(html.Class("fa-solid "+icon+" me-1")), gomponents.Text(label)),
+		renderHorizontalTabs("Regex Tester", []pageTab{
+			{
+				id:     "rtPaneName",
+				icon:   "fa-file-lines",
+				label:  "Test a name",
+				active: !patternTab,
+				body:   renderRegexNameTest(csrfToken, regexOptions, option),
+			},
+			{
+				id:     "rtPanePattern",
+				icon:   "fa-wand-magic-sparkles",
+				label:  "Build a pattern",
+				active: patternTab,
+				body:   renderRegexPatternBuilder(csrfToken, pattern),
+			},
+		}),
 	)
 }
 
 // renderRegexNameTest renders the "Test a name" tab.
-func renderRegexNameTest(csrfToken string, regexOptions []gomponents.Node, option func(name, label, comment string, on bool) gomponents.Node) gomponents.Node {
+func renderRegexNameTest(
+	csrfToken string,
+	regexOptions []gomponents.Node,
+	option func(name, label, comment string, on bool) gomponents.Node,
+) gomponents.Node {
 	return gomponents.Group([]gomponents.Node{
 		html.Div(
 			html.Class("card border-0 shadow-sm mb-4"),
@@ -109,32 +109,78 @@ func renderRegexNameTest(csrfToken string, regexOptions []gomponents.Node, optio
 					hx.Headers(createHTMXHeaders(csrfToken)),
 					html.Div(
 						html.Class("mb-3"),
-						html.Label(html.Class("form-label fw-semibold"), html.For("rtString"), gomponents.Text("Release or file name")),
+						html.Label(
+							html.Class("form-label fw-semibold"),
+							html.For("rtString"),
+							gomponents.Text("Release or file name"),
+						),
 						html.Textarea(
 							html.Class("form-control font-monospace"),
 							html.ID("rtString"),
 							html.Name("test_string"),
 							html.Rows("2"),
-							html.Placeholder("e.g. Movie.Title.2024.German.DL.1080p.WEB.x264-GROUP"),
+							html.Placeholder(
+								"e.g. Movie.Title.2024.German.DL.1080p.WEB.x264-GROUP",
+							),
 						),
-						html.Small(html.Class("form-text text-muted"),
-							gomponents.Text("Results update while you type. For the complete parse (title, year, episode, quality IDs) use "),
-							html.A(html.Href("/api/admin/testparse"), gomponents.Text("Test Parsing")),
+						html.Small(
+							html.Class("form-text text-muted"),
+							gomponents.Text(
+								"Results update while you type. For the complete parse (title, year, episode, quality IDs) use ",
+							),
+							html.A(
+								html.Href("/api/admin/testparse"),
+								gomponents.Text("Test Parsing"),
+							),
 							gomponents.Text("."),
 						),
 					),
 					html.Div(
 						html.Class("mb-3"),
-						html.Label(html.Class("form-label fw-semibold"), html.For("rtRegexConfig"), gomponents.Text("Regex config")),
-						html.Select(html.Class("form-select"), html.ID("rtRegexConfig"), html.Name("regex_config"), gomponents.Group(regexOptions)),
-						html.Small(html.Class("form-text text-muted"), gomponents.Text("In brackets: the quality profiles that use the regex config.")),
+						html.Label(
+							html.Class("form-label fw-semibold"),
+							html.For("rtRegexConfig"),
+							gomponents.Text("Regex config"),
+						),
+						html.Select(
+							html.Class("form-select"),
+							html.ID("rtRegexConfig"),
+							html.Name("regex_config"),
+							gomponents.Group(regexOptions),
+						),
+						html.Small(
+							html.Class("form-text text-muted"),
+							gomponents.Text(
+								"In brackets: the quality profiles that use the regex config.",
+							),
+						),
 					),
 					html.Div(
 						html.Class("row"),
-						option("TestConfig", "Regex configs", "Would the regex config accept the release?", true),
-						option("TestQualities", "Qualities", "Resolution, source, codec and audio entries that match", true),
-						option("TestGlobal", "Parser patterns", "Season, episode, year, IDs found by the parser", true),
-						option("ShowAll", "Show non-matching", "Also list patterns that don't match", false),
+						option(
+							"TestConfig",
+							"Regex configs",
+							"Would the regex config accept the release?",
+							true,
+						),
+						option(
+							"TestQualities",
+							"Qualities",
+							"Resolution, source, codec and audio entries that match",
+							true,
+						),
+						option(
+							"TestGlobal",
+							"Parser patterns",
+							"Season, episode, year, IDs found by the parser",
+							true,
+						),
+						option(
+							"ShowAll",
+							"Show non-matching",
+							"Also list patterns that don't match",
+							false,
+						),
 					),
 				),
 			),
@@ -162,8 +208,16 @@ var rtSnippets = []struct{ Label, Insert, Title string }{
 func renderRegexPatternBuilder(csrfToken, pattern string) gomponents.Node {
 	snippets := make([]gomponents.Node, 0, len(rtSnippets))
 	for _, sn := range rtSnippets {
-		snippets = append(snippets, html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-secondary font-monospace"),
-			html.Title(sn.Title), html.Data("rt-insert", sn.Insert), gomponents.Text(sn.Label)))
+		snippets = append(
+			snippets,
+			html.Button(
+				html.Type("button"),
+				html.Class("btn btn-sm btn-outline-secondary font-monospace"),
+				html.Title(sn.Title),
+				html.Data("rt-insert", sn.Insert),
+				gomponents.Text(sn.Label),
+			),
+		)
 	}
 
 	return gomponents.Group([]gomponents.Node{
@@ -177,17 +231,50 @@ func renderRegexPatternBuilder(csrfToken, pattern string) gomponents.Node {
 				html.Class("card border-0 shadow-sm mb-4"),
 				html.Div(
 					html.Class("card-body"),
-					html.Label(html.Class("form-label fw-semibold"), html.For("rtPattern"), gomponents.Text("Pattern")),
-					html.Input(html.Class("form-control font-monospace"), html.ID("rtPattern"), html.Name("pattern"),
-						html.Value(pattern), html.Placeholder(`e.g. (?i)\b(cam|ts|telesync)\b`), gomponents.Attr("spellcheck", "false")),
+					html.Label(
+						html.Class("form-label fw-semibold"),
+						html.For("rtPattern"),
+						gomponents.Text("Pattern"),
+					),
+					html.Input(
+						html.Class("form-control font-monospace"),
+						html.ID("rtPattern"),
+						html.Name("pattern"),
+						html.Value(
+							pattern,
+						),
+						html.Placeholder(`e.g. (?i)\b(cam|ts|telesync)\b`),
+						gomponents.Attr("spellcheck", "false"),
+					),
 					html.Div(html.Class("d-flex flex-wrap gap-1 mt-2"), gomponents.Group(snippets)),
-					html.Small(html.Class("form-text text-muted d-block mt-2"),
-						gomponents.Text("Go regular expressions (RE2): matching is case-sensitive unless the pattern starts with (?i); "+
-							"lookahead, lookbehind and backreferences are not supported.")),
-					html.Label(html.Class("form-label fw-semibold mt-3"), html.For("rtSamples"), gomponents.Text("Sample names (one per line)")),
-					html.Textarea(html.Class("form-control font-monospace small"), html.ID("rtSamples"), html.Name("samples"),
-						html.Rows("6"), gomponents.Attr("spellcheck", "false"), gomponents.Text(strings.Join(rtSampleNames(), "\n"))),
-					html.Small(html.Class("form-text text-muted"), gomponents.Text("Prefilled with recent releases from the download history.")),
+					html.Small(
+						html.Class("form-text text-muted d-block mt-2"),
+						gomponents.Text(
+							"Go regular expressions (RE2): matching is case-sensitive unless the pattern starts with (?i); "+
+								"lookahead, lookbehind and backreferences are not supported.",
+						),
+					),
+					html.Label(
+						html.Class("form-label fw-semibold mt-3"),
+						html.For("rtSamples"),
+						gomponents.Text("Sample names (one per line)"),
+					),
+					html.Textarea(
+						html.Class("form-control font-monospace small"),
+						html.ID("rtSamples"),
+						html.Name("samples"),
+						html.Rows(
+							"6",
+						),
+						gomponents.Attr("spellcheck", "false"),
+						gomponents.Text(strings.Join(rtSampleNames(), "\n")),
+					),
+					html.Small(
+						html.Class("form-text text-muted"),
+						gomponents.Text(
+							"Prefilled with recent releases from the download history.",
+						),
+					),
 				),
 			),
 		),
@@ -209,10 +296,16 @@ document.addEventListener('click', function (e) {
 // rtSampleNames returns recent release names from the download history, or
 // fixed examples when there are none.
 func rtSampleNames() []string {
-	var names []string
+	names := make([]string, 0, 8)
 
 	for _, table := range []string{"movie_histories", "serie_episode_histories"} {
-		names = append(names, database.GetrowsN[string](false, 4, "select title from "+table+" order by id desc limit 4")...)
+		names = append(
+			names,
+			database.GetrowsN[string](
+				false,
+				4,
+				"select title from "+table+" order by id desc limit 4",
+			)...)
 	}
 
 	if len(names) == 0 {
@@ -231,15 +324,24 @@ func HandleRegexPattern(ctx *gin.Context) {
 	pattern := ctx.PostForm("pattern")
 	if strings.TrimSpace(pattern) == "" {
 		ctx.String(http.StatusOK, renderComponentToString(
-			html.P(html.Class("text-muted"), gomponents.Text("Type a pattern to see which sample names it matches."))))
+			html.P(
+				html.Class("text-muted"),
+				gomponents.Text("Type a pattern to see which sample names it matches."),
+			),
+		))
 
 		return
 	}
 
 	re, err := regexp.Compile(pattern)
 	if err != nil {
-		ctx.String(http.StatusOK, renderComponentToString(html.Div(html.Class("alert alert-danger"),
-			html.I(html.Class("fa-solid fa-triangle-exclamation me-2")), gomponents.Text("Invalid pattern: "+err.Error()))))
+		ctx.String(http.StatusOK, renderComponentToString(html.Div(
+			html.Class("alert alert-danger"),
+			html.I(
+				html.Class("fa-solid fa-triangle-exclamation me-2"),
+			),
+			gomponents.Text("Invalid pattern: "+err.Error()),
+		)))
 
 		return
 	}
@@ -282,8 +384,11 @@ func HandleRegexPattern(ctx *gin.Context) {
 				label = names[g]
 			}
 
-			groups = append(groups, html.Span(html.Class("badge bg-light text-dark border me-1 font-monospace"),
-				gomponents.Text(label+": "+line[idx[2*g]:idx[2*g+1]])))
+			groups = append(
+				groups,
+				html.Span(html.Class("badge bg-body-tertiary text-body border me-1 font-monospace"),
+					gomponents.Text(label+": "+line[idx[2*g]:idx[2*g+1]])),
+			)
 		}
 
 		rows = append(rows, html.Tr(
@@ -294,11 +399,22 @@ func HandleRegexPattern(ctx *gin.Context) {
 	}
 
 	ctx.String(http.StatusOK, renderComponentToString(rtCard(
-		fmt.Sprintf("Matches %d of %d sample names", matched, len(rows)), "fa-list-check",
-		html.Div(html.Class("table-responsive"), html.Table(html.Class("table table-sm align-middle mb-0"),
-			html.THead(html.Tr(html.Th(html.Style("width:7rem")), html.Th(gomponents.Text("Name")), html.Th(gomponents.Text("Groups")))),
-			html.TBody(gomponents.Group(rows)),
-		)),
+		fmt.Sprintf("Matches %d of %d sample names", matched, len(rows)),
+		"fa-list-check",
+		html.Div(
+			html.Class("table-responsive"),
+			html.Table(
+				html.Class("table table-sm align-middle mb-0"),
+				html.THead(
+					html.Tr(
+						html.Th(html.Style("width:7rem")),
+						html.Th(gomponents.Text("Name")),
+						html.Th(gomponents.Text("Groups")),
+					),
+				),
+				html.TBody(gomponents.Group(rows)),
+			),
+		),
 	)))
 }
 
@@ -423,7 +539,11 @@ func HandleRegexTesting(ctx *gin.Context) {
 	s := strings.TrimSpace(ctx.PostForm("test_string"))
 	if s == "" {
 		ctx.String(http.StatusOK, renderComponentToString(
-			html.P(html.Class("text-muted"), gomponents.Text("Enter a release or file name to test."))))
+			html.P(
+				html.Class("text-muted"),
+				gomponents.Text("Enter a release or file name to test."),
+			),
+		))
 
 		return
 	}
@@ -445,7 +565,13 @@ func HandleRegexTesting(ctx *gin.Context) {
 	}
 
 	if len(sections) == 0 {
-		sections = append(sections, html.P(html.Class("text-muted"), gomponents.Text("Select at least one kind of pattern to test.")))
+		sections = append(
+			sections,
+			html.P(
+				html.Class("text-muted"),
+				gomponents.Text("Select at least one kind of pattern to test."),
+			),
+		)
 	}
 
 	ctx.String(http.StatusOK, renderComponentToString(gomponents.Group(sections)))
@@ -454,7 +580,7 @@ func HandleRegexTesting(ctx *gin.Context) {
 // rtRegexConfigs shows each regex config's verdict for s.
 func rtRegexConfigs(s, only string, showAll bool) gomponents.Node {
 	usedBy := regexUsedBy()
-	rows := []gomponents.Node{}
+	rows := make([]gomponents.Node, 0)
 
 	for _, rc := range config.GetSettingsRegexAll() {
 		if only != "" && rc.Name != only {
@@ -462,6 +588,7 @@ func rtRegexConfigs(s, only string, showAll bool) gomponents.Node {
 		}
 
 		var required, rejected []rtMatch
+
 		for _, p := range rc.Required {
 			if p != "" {
 				required = append(required, rtFind(p, s, false, 0))
@@ -475,6 +602,7 @@ func rtRegexConfigs(s, only string, showAll bool) gomponents.Node {
 		}
 
 		verdict := rtBadge("bg-success", "Accepted")
+
 		var reason []gomponents.Node
 
 		matchedRequired := slices.IndexFunc(required, func(m rtMatch) bool { return m.matched() })
@@ -483,35 +611,60 @@ func rtRegexConfigs(s, only string, showAll bool) gomponents.Node {
 		switch {
 		case len(required) > 0 && matchedRequired < 0:
 			verdict = rtBadge("bg-danger", "Rejected")
+
 			reason = append(reason, html.Div(gomponents.Text("No required pattern matches.")))
+
 		case matchedRejected >= 0:
 			m := rejected[matchedRejected]
+
 			verdict = rtBadge("bg-danger", "Rejected")
+
 			reason = append(reason,
 				html.Div(gomponents.Text("Rejected by "), html.Code(gomponents.Text(m.Pattern))),
 				html.Div(rtHighlight(s, m.Start, m.End)),
 			)
+
 		case matchedRequired >= 0:
 			m := required[matchedRequired]
-			reason = append(reason,
-				html.Div(gomponents.Text("Required "), html.Code(gomponents.Text(m.Pattern)), gomponents.Text(" matches")),
+
+			reason = append(
+				reason,
+				html.Div(
+					gomponents.Text("Required "),
+					html.Code(gomponents.Text(m.Pattern)),
+					gomponents.Text(" matches"),
+				),
 				html.Div(rtHighlight(s, m.Start, m.End)),
 			)
+
 		default:
-			reason = append(reason, html.Div(html.Class("text-muted"), gomponents.Text("No rejected pattern matches.")))
+			reason = append(
+				reason,
+				html.Div(html.Class("text-muted"), gomponents.Text("No rejected pattern matches.")),
+			)
 		}
 
 		for _, list := range [][]rtMatch{required, rejected} {
 			for _, m := range list {
 				if m.Err != "" {
-					reason = append(reason, html.Div(html.Class("text-danger small"),
-						gomponents.Text("Invalid pattern "), html.Code(gomponents.Text(m.Pattern)), gomponents.Text(": "+m.Err)))
+					reason = append(reason, html.Div(
+						html.Class("text-danger small"),
+						gomponents.Text(
+							"Invalid pattern ",
+						),
+						html.Code(gomponents.Text(m.Pattern)),
+						gomponents.Text(": "+m.Err),
+					))
 				}
 			}
 		}
 
 		if showAll {
-			reason = append(reason, rtPatternList("Required", required, s), rtPatternList("Rejected", rejected, s))
+			reason = append(
+				reason,
+				rtPatternList("Required", required, s),
+				rtPatternList("Rejected", rejected, s),
+			)
 		}
 
 		profiles := strings.Join(usedBy[rc.Name], ", ")
@@ -521,6 +674,7 @@ func rtRegexConfigs(s, only string, showAll bool) gomponents.Node {
 
 		// The theme centres table cells; long "why" cells need the name on top.
 		top := html.Style("vertical-align: top;")
+
 		rows = append(rows, html.Tr(
 			html.Td(top, html.Strong(gomponents.Text(rc.Name))),
 			html.Td(top, html.Class("small"), gomponents.Text(profiles)),
@@ -530,7 +684,11 @@ func rtRegexConfigs(s, only string, showAll bool) gomponents.Node {
 	}
 
 	if len(rows) == 0 {
-		return rtCard("Regex Configs", "fa-filter", html.P(html.Class("text-muted mb-0"), gomponents.Text("No regex configs.")))
+		return rtCard(
+			"Regex Configs",
+			"fa-filter",
+			html.P(html.Class("text-muted mb-0"), gomponents.Text("No regex configs.")),
+		)
 	}
 
 	return rtCard("Regex Configs", "fa-filter",
@@ -544,7 +702,8 @@ func rtRegexConfigs(s, only string, showAll bool) gomponents.Node {
 			)),
 		html.Small(html.Class("text-muted"), gomponents.Text(
 			"As in a search: at least one required pattern must match and no rejected pattern may match. "+
-				"A search also ignores a rejected pattern that matches the wanted title itself, which can't be checked here.")),
+				"A search also ignores a rejected pattern that matches the wanted title itself, which can't be checked here.",
+		)),
 	)
 }
 
@@ -567,7 +726,16 @@ func rtPatternList(label string, list []rtMatch, s string) gomponents.Node {
 			detail = html.Div(rtHighlight(s, m.Start, m.End))
 		}
 
-		items = append(items, html.Li(html.Class("mb-1"), state, gomponents.Text(" "), html.Code(gomponents.Text(m.Pattern)), detail))
+		items = append(
+			items,
+			html.Li(
+				html.Class("mb-1"),
+				state,
+				gomponents.Text(" "),
+				html.Code(gomponents.Text(m.Pattern)),
+				detail,
+			),
+		)
 	}
 
 	return html.Details(html.Class("mt-2"),
@@ -605,8 +773,14 @@ func rtQualities(s string) gomponents.Node {
 			if stringMatch {
 				for _, word := range q.StringsLowerSplitted {
 					if start, end := rtWordIndex(s, word); start >= 0 {
-						found = append(found, html.Div(rtBadge("bg-primary", q.Name),
-							html.Span(html.Class("small text-muted mx-2"), gomponents.Text("string “"+word+"”")), rtHighlight(s, start, end)))
+						found = append(found, html.Div(
+							rtBadge("bg-primary", q.Name),
+							html.Span(
+								html.Class("small text-muted mx-2"),
+								gomponents.Text("string “"+word+"”"),
+							),
+							rtHighlight(s, start, end),
+						))
 
 						break
 					}
@@ -614,23 +788,32 @@ func rtQualities(s string) gomponents.Node {
 			}
 
 			// The parser scans the whole name with these, keeping regexgroup.
-			if q.UseRegex && q.Regex != "" {
-				if m := rtFind(q.Regex, s, false, q.Regexgroup); m.matched() {
-					how := "regex"
-					if m.Value != "" {
-						how += " → “" + m.Value + "”"
-					}
+			if !q.UseRegex || q.Regex == "" {
+				continue
+			}
 
-					found = append(found, html.Div(rtBadge("bg-primary", q.Name),
-						html.Span(html.Class("small text-muted mx-2"), gomponents.Text(how)), rtHighlight(s, m.Start, m.End)))
-				} else if m.Err != "" {
-					found = append(found, html.Div(html.Class("text-danger small"),
-						gomponents.Text(q.Name+": invalid regex: "+m.Err)))
+			if m := rtFind(q.Regex, s, false, q.Regexgroup); m.matched() {
+				how := "regex"
+				if m.Value != "" {
+					how += " → “" + m.Value + "”"
 				}
+
+				found = append(found, html.Div(
+					rtBadge("bg-primary", q.Name),
+					html.Span(
+						html.Class("small text-muted mx-2"),
+						gomponents.Text(how),
+					),
+					rtHighlight(s, m.Start, m.End),
+				))
+			} else if m.Err != "" {
+				found = append(found, html.Div(html.Class("text-danger small"),
+					gomponents.Text(q.Name+": invalid regex: "+m.Err)))
 			}
 		}
 
-		var cell gomponents.Node = html.Span(html.Class("text-muted"), gomponents.Text("nothing found"))
+		cell := html.Span(html.Class("text-muted"), gomponents.Text("nothing found"))
+
 		if len(found) > 0 {
 			cell = gomponents.Group(found)
 		}
@@ -654,7 +837,7 @@ func rtQualities(s string) gomponents.Node {
 
 // rtParserPatterns shows what the parser's own scan patterns find in s.
 func rtParserPatterns(s string, showAll bool) gomponents.Node {
-	rows := []gomponents.Node{}
+	rows := make([]gomponents.Node, 0)
 
 	for _, p := range parser.GlobalScanPatterns() {
 		m := rtFind(p.Regex, s, p.Last, p.Group)
@@ -663,6 +846,7 @@ func rtParserPatterns(s string, showAll bool) gomponents.Node {
 		}
 
 		var value, match gomponents.Node = html.Span(html.Class("text-muted"), gomponents.Text("no match")), gomponents.Group(nil)
+
 		if m.matched() {
 			value = html.Strong(gomponents.Text(m.Value))
 			match = rtHighlight(s, m.Start, m.End)
@@ -676,12 +860,23 @@ func rtParserPatterns(s string, showAll bool) gomponents.Node {
 	}
 
 	if len(rows) == 0 {
-		return rtCard("Parser Patterns", "fa-code", html.P(html.Class("text-muted mb-0"), gomponents.Text("No parser pattern matches.")))
+		return rtCard(
+			"Parser Patterns",
+			"fa-code",
+			html.P(html.Class("text-muted mb-0"), gomponents.Text("No parser pattern matches.")),
+		)
 	}
 
 	return rtCard("Parser Patterns", "fa-code",
-		html.Table(html.Class("table table-sm align-top mb-0"),
-			html.THead(html.Tr(html.Th(gomponents.Text("Pattern")), html.Th(gomponents.Text("Value")), html.Th(gomponents.Text("Match")))),
+		html.Table(
+			html.Class("table table-sm align-top mb-0"),
+			html.THead(
+				html.Tr(
+					html.Th(gomponents.Text("Pattern")),
+					html.Th(gomponents.Text("Value")),
+					html.Th(gomponents.Text("Match")),
+				),
+			),
 			html.TBody(gomponents.Group(rows)),
 		),
 	)

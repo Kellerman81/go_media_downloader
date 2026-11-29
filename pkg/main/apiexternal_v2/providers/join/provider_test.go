@@ -32,18 +32,25 @@ func TestProvider(t *testing.T) {
 	p := NewProvider("k", "")
 	p.SetBaseURL(srv.URL)
 
-	if _, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Title: "T", Message: "M"}); err != nil {
+	if _, err := p.SendNotification(
+		context.Background(),
+		apiexternal_v2.NotificationRequest{Title: "T", Message: "M"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if path != "/messaging/v1/sendPush" || query.Get("deviceId") != "group.all" || query.Get("text") != "M" {
+	if path != "/messaging/v1/sendPush" || query.Get("deviceId") != "group.all" ||
+		query.Get("text") != "M" {
 		t.Errorf("got %s %v", path, query)
 	}
 
 	bad := NewProvider("x", "d1,d2")
 	bad.SetBaseURL(srv.URL)
 
-	if err := bad.TestConnection(context.Background()); err == nil || path != "/registration/v1/listDevices" {
+	if err := bad.TestConnection(
+		context.Background(),
+	); err == nil ||
+		path != "/registration/v1/listDevices" {
 		t.Errorf("bad key accepted at %s: %v", path, err)
 	}
 }

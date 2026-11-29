@@ -18,29 +18,11 @@ import (
 func renderDebugStatsPage(csrfToken string) gomponents.Node {
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-bug header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Debug Statistics")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"View runtime statistics, memory usage, garbage collection info, and worker statistics. This information is useful for monitoring application performance and troubleshooting issues.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Debug Statistics",
+			"View runtime statistics, memory usage, garbage collection info, and worker statistics. This information is useful for monitoring application performance and troubleshooting issues.",
 		),
-
 		html.Div(
 			html.Class("form-group"),
 			html.Button(
@@ -63,13 +45,11 @@ func renderDebugStatsPage(csrfToken string) gomponents.Node {
 				hx.Vals("{\"action\": \"gc\"}"),
 			),
 		),
-
 		html.Div(
 			html.ID("debugResults"),
 			html.Class("mt-4"),
 			html.Style("min-height: 50px;"),
 		),
-
 		// Instructions
 		html.Div(
 			html.Class("mt-4 card border-0 shadow-sm border-info"),
@@ -140,9 +120,11 @@ func HandleDebugStats(c *gin.Context) {
 	}
 
 	var gc debug.GCStats
+
 	debug.ReadGCStats(&gc)
 
 	var mem runtime.MemStats
+
 	runtime.ReadMemStats(&mem)
 
 	workerStats := worker.GetStats()
@@ -150,10 +132,7 @@ func HandleDebugStats(c *gin.Context) {
 	result := html.Div(
 		html.Class("card border-0 shadow-sm border-info mb-4"),
 		html.Div(
-			html.Class("card-header border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%); border-radius: 15px 15px 0 0;",
-			),
+			html.Class("card-header border-0 bg-info-subtle"),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(
@@ -370,10 +349,7 @@ func HandleDebugStats(c *gin.Context) {
 					return html.Div(
 						html.Class("mt-3 card border-0 shadow-sm border-success mb-4"),
 						html.Div(
-							html.Class("card-header border-0"),
-							html.Style(
-								"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-							),
+							html.Class("card-header border-0 bg-success-subtle"),
 							html.Div(
 								html.Class("d-flex align-items-center"),
 								html.Span(
@@ -408,6 +384,7 @@ func HandleDebugStats(c *gin.Context) {
 // formatBytes formats byte count as human readable string.
 func formatBytes(bytes uint64) string {
 	const unit = 1024
+
 	if bytes < unit {
 		return fmt.Sprintf("%d B", bytes)
 	}

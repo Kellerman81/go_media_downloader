@@ -153,6 +153,7 @@ func (p *Provider) Search(
 	logger.PlAddBuffer.Put(buf)
 
 	var response discogsSearchResponse
+
 	if err := p.MakeRequestWithHeaders(
 		ctx,
 		"GET",
@@ -208,6 +209,7 @@ func (p *Provider) GetArtistByID(
 	endpoint := fmt.Sprintf("/artists/%d", id)
 
 	var response discogsArtistResponse
+
 	if err := p.MakeRequestWithHeaders(
 		ctx,
 		"GET",
@@ -251,6 +253,7 @@ func (p *Provider) GetArtistReleases(
 	logger.PlAddBuffer.Put(buf)
 
 	var response discogsArtistReleasesResponse
+
 	if err := p.MakeRequestWithHeaders(
 		ctx,
 		"GET",
@@ -278,6 +281,7 @@ func (p *Provider) GetReleaseByID(
 	endpoint := fmt.Sprintf("/releases/%d", id)
 
 	var response discogsReleaseResponse
+
 	if err := p.MakeRequestWithHeaders(
 		ctx,
 		"GET",
@@ -307,6 +311,7 @@ func (p *Provider) GetReleaseByBarcode(
 	logger.PlAddBuffer.Put(buf)
 
 	var response discogsSearchResponse
+
 	if err := p.MakeRequestWithHeaders(
 		ctx,
 		"GET",
@@ -340,6 +345,7 @@ func (p *Provider) GetMasterByID(
 	endpoint := logger.JoinStrings("/masters/", strconv.Itoa(id))
 
 	var response discogsMasterResponse
+
 	if err := p.MakeRequestWithHeaders(
 		ctx,
 		"GET",
@@ -382,6 +388,7 @@ func (p *Provider) GetMasterVersions(
 	logger.PlAddBuffer.Put(buf)
 
 	var response discogsMasterVersionsResponse
+
 	if err := p.MakeRequestWithHeaders(
 		ctx,
 		"GET",
@@ -406,6 +413,7 @@ func (p *Provider) GetLabelByID(ctx context.Context, id int) (*discogsLabelRespo
 	endpoint := logger.JoinStrings("/labels/", strconv.Itoa(id))
 
 	var response discogsLabelResponse
+
 	if err := p.MakeRequestWithHeaders(
 		ctx,
 		"GET",
@@ -448,6 +456,7 @@ func (p *Provider) GetLabelReleases(
 	logger.PlAddBuffer.Put(buf)
 
 	var response discogsLabelReleasesResponse
+
 	if err := p.MakeRequestWithHeaders(
 		ctx,
 		"GET",

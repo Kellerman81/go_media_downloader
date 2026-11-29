@@ -104,7 +104,10 @@ func releaseWords(name string) (words []string, hint releaseHint) {
 		name = name[i+1:]
 	}
 
-	if ext := filepath.Ext(name); len(ext) >= 3 && len(ext) <= 5 && !strings.ContainsAny(ext, " -") {
+	if ext := filepath.Ext(
+		name,
+	); len(ext) >= 3 && len(ext) <= 5 &&
+		!strings.ContainsAny(ext, " -") {
 		name = strings.TrimSuffix(name, ext)
 	}
 
@@ -116,7 +119,9 @@ func releaseWords(name string) (words []string, hint releaseHint) {
 			hint.year = w
 		case i > 0 && titleAbsoluteWord.MatchString(w):
 			sub := titleAbsoluteWord.FindStringSubmatch(w)
+
 			hint.absolute = logger.StringToInt(sub[1] + sub[2])
+
 		case titleNumberWord.MatchString(w):
 		default:
 			words = append(words, w)
@@ -194,20 +199,31 @@ type titleEpisodeSet struct {
 // slice is shared: callers must not change it.
 func titleEpisodes(serie uint) []titleEp {
 	var state DbstaticTwoUint
-	if rows := GetrowsN[DbstaticTwoUint](false, 1,
-		"select count(*) as num1, coalesce(max(id), 0) as num2 from dbserie_episodes where dbserie_id = ?", &serie); len(rows) == 1 {
+
+	if rows := GetrowsN[DbstaticTwoUint](
+		false,
+		1,
+		"select count(*) as num1, coalesce(max(id), 0) as num2 from dbserie_episodes where dbserie_id = ?",
+		&serie,
+	); len(rows) == 1 {
 		state = rows[0]
 	}
 
 	titleEpisodesCache.Lock()
 	defer titleEpisodesCache.Unlock()
 
-	if set := titleEpisodesCache.series[serie]; set != nil && set.count == state.Num1 && set.max == state.Num2 &&
+	if set := titleEpisodesCache.series[serie]; set != nil && set.count == state.Num1 &&
+		set.max == state.Num2 &&
 		time.Since(set.at) < 5*time.Minute {
 		return set.eps
 	}
 
-	rows := GetrowsN[titleEpisode](false, state.Num1, titleEpisodesSQL+" where dbserie_id = ?", &serie)
+	rows := GetrowsN[titleEpisode](
+		false,
+		state.Num1,
+		titleEpisodesSQL+" where dbserie_id = ?",
+		&serie,
+	)
 
 	eps := make([]titleEp, len(rows))
 	for i := range rows {
@@ -218,7 +234,12 @@ func titleEpisodes(serie uint) []titleEp {
 		titleEpisodesCache.series = make(map[uint]*titleEpisodeSet)
 	}
 
-	titleEpisodesCache.series[serie] = &titleEpisodeSet{at: time.Now(), count: state.Num1, max: state.Num2, eps: eps}
+	titleEpisodesCache.series[serie] = &titleEpisodeSet{
+		at:    time.Now(),
+		count: state.Num1,
+		max:   state.Num2,
+		eps:   eps,
+	}
 
 	return eps
 }
@@ -272,13 +293,17 @@ func scoreEpisodeTitle(words []string, hint releaseHint, ep *titleEp) titleScore
 		own:   float64(min(hits, ep.own)) / float64(max(ep.own, 1)),
 		year: hint.year != "" && (ep.Season == hint.year ||
 			(len(ep.FirstAired) >= 4 && ep.FirstAired[:4] == hint.year)),
-		season: hint.season != "" && strings.TrimLeft(ep.Season, "0") == strings.TrimLeft(hint.season, "0"),
+		season: hint.season != "" &&
+			strings.TrimLeft(ep.Season, "0") == strings.TrimLeft(hint.season, "0"),
 	}
 }
 
 // significantWords drops the filler words, unless that leaves none.
 func significantWords(words []string) []string {
-	sig := slices.DeleteFunc(slices.Clone(words), func(w string) bool { return slices.Contains(titleFillerWords, w) })
+	sig := slices.DeleteFunc(
+		slices.Clone(words),
+		func(w string) bool { return slices.Contains(titleFillerWords, w) },
+	)
 	if len(sig) == 0 {
 		return words
 	}
@@ -290,7 +315,8 @@ func significantWords(words []string) []string {
 // ("Eiszeitraetsel" for "Eiszeit-Rätsel").
 func joinsTwo(title []string, w string) bool {
 	for i := 0; i+1 < len(title); i++ {
-		if a, b := title[i], title[i+1]; len(a)+len(b) == len(w) && w[:len(a)] == a && w[len(a):] == b {
+		if a, b := title[i], title[i+1]; len(a)+len(b) == len(w) && w[:len(a)] == a &&
+			w[len(a):] == b {
 			return true
 		}
 	}
@@ -346,7 +372,8 @@ func bestEpisodeByTitle(words []string, hint releaseHint, eps []titleEp) (*title
 		}
 	}
 
-	if best == nil || first.cover < titleMatchMin || (first.hits < 2 && first.own < 1) || !first.better(next) {
+	if best == nil || first.cover < titleMatchMin || (first.hits < 2 && first.own < 1) ||
+		!first.better(next) {
 		return nil, false
 	}
 
@@ -404,7 +431,12 @@ func (m *ParseInfo) EpisodeTitleFits() bool {
 	i := slices.IndexFunc(eps, func(e titleEp) bool { return e.ID == m.DbserieEpisodeID })
 	if i < 0 {
 		// An episode of another series than the one the name says.
-		rows := GetrowsN[titleEpisode](false, 1, titleEpisodesSQL+" where id = ?", &m.DbserieEpisodeID)
+		rows := GetrowsN[titleEpisode](
+			false,
+			1,
+			titleEpisodesSQL+" where id = ?",
+			&m.DbserieEpisodeID,
+		)
 		if len(rows) == 0 {
 			return true
 		}

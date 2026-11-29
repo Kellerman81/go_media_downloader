@@ -25,7 +25,12 @@ func TestSeriesWantedMissing(t *testing.T) {
 
 	ids := func() []uint {
 		var id uint = 1
-		return database.GetrowsN[uint](false, 10, "select id from "+seriesWantedMissing+" order by id", &id)
+		return database.GetrowsN[uint](
+			false,
+			10,
+			"select id from "+seriesWantedMissing+" order by id",
+			&id,
+		)
 	}
 
 	if got := ids(); !slices.Equal(got, []uint{1}) {

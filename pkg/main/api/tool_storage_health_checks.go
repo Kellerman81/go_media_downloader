@@ -245,21 +245,25 @@ func getDiskUsageFallback(path string) (free uint64, total uint64, err error) {
 // testPathPermissions tests if a path has read/write permissions.
 func testPathPermissions(path string) bool {
 	// Test read permission
-	if f, err := os.Open(path); err != nil {
+	f, err := os.Open(path)
+	if err != nil {
 		return false
-	} else {
-		f.Close()
 	}
+
+	f.Close()
 
 	// Test write permission by creating a temporary file
 	testFile := filepath.Join(path, ".permission_test_temp")
-	if file, err := os.Create(testFile); err != nil {
+
+	file, err := os.Create(testFile)
+	if err != nil {
 		return false
-	} else {
-		file.Close()
-		os.Remove(testFile) // Clean up
-		return true
 	}
+
+	file.Close()
+	os.Remove(testFile) // Clean up
+
+	return true
 }
 
 // performIOTest performs basic I/O performance tests. slowMBps is the
@@ -282,6 +286,7 @@ func performIOTest(path string, slowMBps float64) IOTestResult {
 			result.Error = fmt.Sprintf("Write test failed: %v", err)
 
 			file.Close()
+
 			return result
 		}
 
@@ -302,6 +307,7 @@ func performIOTest(path string, slowMBps float64) IOTestResult {
 			result.Error = fmt.Sprintf("Read test failed: %v", err)
 
 			file.Close()
+
 			return result
 		}
 
@@ -317,11 +323,19 @@ func performIOTest(path string, slowMBps float64) IOTestResult {
 			name string
 			d    time.Duration
 		}{{"Write", result.WriteTime}, {"Read", result.ReadTime}} {
-			if t.d > 0 {
-				if speed := testMB / t.d.Seconds(); speed < slowMBps {
-					result.Error = fmt.Sprintf("%s speed %.1f MB/s is below %.1f MB/s", t.name, speed, slowMBps)
-					break
-				}
+			if t.d <= 0 {
+				continue
+			}
+
+			if speed := testMB / t.d.Seconds(); speed < slowMBps {
+				result.Error = fmt.Sprintf(
+					"%s speed %.1f MB/s is below %.1f MB/s",
+					t.name,
+					speed,
+					slowMBps,
+				)
+
+				break
 			}
 		}
 	}

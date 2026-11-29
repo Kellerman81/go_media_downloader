@@ -22,11 +22,15 @@ func TestProvider(t *testing.T) {
 	defer srv.Close()
 
 	p := NewProvider(srv.URL+"/", "news", "tk_1")
-	if _, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Title: "Grüße", Message: "M"}); err != nil {
+	if _, err := p.SendNotification(
+		context.Background(),
+		apiexternal_v2.NotificationRequest{Title: "Grüße", Message: "M"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if path != "/" || auth != "Bearer tk_1" || body != `{"message":"M","title":"Grüße","topic":"news"}` {
+	if path != "/" || auth != "Bearer tk_1" ||
+		body != `{"message":"M","title":"Grüße","topic":"news"}` {
 		t.Errorf("got %s %q %s", path, auth, body)
 	}
 
@@ -34,7 +38,11 @@ func TestProvider(t *testing.T) {
 		t.Errorf("test connection: %v at %s", err, path)
 	}
 
-	NewProvider(srv.URL, "news", "user:pw").SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Message: "M"})
+	NewProvider(
+		srv.URL,
+		"news",
+		"user:pw",
+	).SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Message: "M"})
 
 	if auth != "Basic dXNlcjpwdw==" {
 		t.Errorf("user:password token sent as %q", auth)

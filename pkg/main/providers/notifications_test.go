@@ -33,7 +33,12 @@ func TestRegisterNotificationProvidersFollowsConfig(t *testing.T) {
 		Notification: []config.NotificationConfig{
 			{Name: "pb", NotificationType: "pushbullet", Apikey: "k1"},
 			{Name: "po", NotificationType: "pushover", Apikey: "k2", Recipient: "u"},
-			{Name: "got", NotificationType: "gotify", Apikey: "k3", ServerURL: "http://gotify.invalid"},
+			{
+				Name:             "got",
+				NotificationType: "gotify",
+				Apikey:           "k3",
+				ServerURL:        "http://gotify.invalid",
+			},
 			{Name: "broken", NotificationType: "gotify"},
 		},
 	})
@@ -47,7 +52,12 @@ func TestRegisterNotificationProvidersFollowsConfig(t *testing.T) {
 
 	loadTestConfig(t, config.Configfile, &config.MainConfig{
 		Notification: []config.NotificationConfig{
-			{Name: "got", NotificationType: "gotify", Apikey: "k4", ServerURL: "http://other.invalid"},
+			{
+				Name:             "got",
+				NotificationType: "gotify",
+				Apikey:           "k4",
+				ServerURL:        "http://other.invalid",
+			},
 		},
 	})
 	RegisterNotificationProviders()
@@ -91,9 +101,17 @@ func TestSendNotificationValidation(t *testing.T) {
 
 func TestNewNotificationProviderEveryType(t *testing.T) {
 	full := config.NotificationConfig{
-		Name: "n", Apikey: "k", Recipient: "r", Sender: "+491", Outputto: "/tmp/x.csv", Command: "/bin/true",
-		ServerURL: "https://example.invalid/hook", AppriseURLs: "json://x",
-		SMTPServer: "smtp.invalid", SMTPFromEmail: "a@example.invalid", SMTPToEmail: "b@example.invalid, c@example.invalid",
+		Name:          "n",
+		Apikey:        "k",
+		Recipient:     "r",
+		Sender:        "+491",
+		Outputto:      "/tmp/x.csv",
+		Command:       "/bin/true",
+		ServerURL:     "https://example.invalid/hook",
+		AppriseURLs:   "json://x",
+		SMTPServer:    "smtp.invalid",
+		SMTPFromEmail: "a@example.invalid",
+		SMTPToEmail:   "b@example.invalid, c@example.invalid",
 	}
 
 	for _, name := range NotificationTypeNames() {
@@ -119,7 +137,10 @@ func TestNewNotificationProviderEveryType(t *testing.T) {
 		}
 
 		empty := config.NotificationConfig{Name: "n", NotificationType: name}
-		if _, err := NewNotificationProvider(&empty); !errors.Is(err, ErrNotificationField) && name != "ntfy" {
+		if _, err := NewNotificationProvider(
+			&empty,
+		); !errors.Is(err, ErrNotificationField) &&
+			name != "ntfy" {
 			t.Errorf("%s without settings: %v", name, err)
 		}
 	}

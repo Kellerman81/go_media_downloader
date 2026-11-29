@@ -104,6 +104,7 @@ func (p *Provider) LookupByFingerprint(
 	logger.PlAddBuffer.Put(buf)
 
 	var response acoustidLookupResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -139,6 +140,7 @@ func (p *Provider) LookupByFingerprintWithMeta(
 	logger.PlAddBuffer.Put(buf)
 
 	var response acoustidLookupResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -168,6 +170,7 @@ func (p *Provider) LookupByTrackID(
 	logger.PlAddBuffer.Put(buf)
 
 	var response acoustidLookupResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -191,6 +194,7 @@ func (p *Provider) BatchLookup(
 
 	// AcoustID supports up to 3 fingerprints per request
 	const maxBatchSize = 3
+
 	if len(items) > maxBatchSize {
 		items = items[:maxBatchSize]
 	}
@@ -217,6 +221,7 @@ func (p *Provider) BatchLookup(
 	logger.PlAddBuffer.Put(buf)
 
 	var response acoustidLookupResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -318,6 +323,7 @@ func (p *Provider) SubmitFingerprint(
 	logger.PlAddBuffer.Put(buf)
 
 	var response acoustidSubmitResponse
+
 	if err := p.MakeRequest(ctx, "POST", endpoint, nil, &response, nil); err != nil {
 		return err
 	}

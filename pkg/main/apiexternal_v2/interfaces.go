@@ -87,7 +87,9 @@ import "context"
 
 // NotificationProvider defines the interface for notification services with full type safety.
 type NotificationProvider interface {
+	// GetProviderType returns the kind of notification service.
 	GetProviderType() NotificationProviderType
+	// GetProviderName returns the configured name of the provider.
 	GetProviderName() string
 
 	// Core notification methods

@@ -142,15 +142,6 @@ type ClientStats struct {
 	requestTimestamps []time.Time
 }
 
-// OAuthToken holds OAuth access token information
-// Deprecated: Use oauth2.Token from golang.org/x/oauth2 instead.
-type OAuthToken struct {
-	AccessToken  string
-	TokenType    string
-	ExpiresAt    time.Time
-	RefreshToken string
-}
-
 // OAuth2TokenStorage defines the interface for OAuth2 token storage
 //
 // Implementations can store tokens in various backends:
@@ -416,11 +407,7 @@ func (bc *BaseClient) CheckFreeNonBlocking() error {
 	}
 
 	// Check rate limits non-blocking (no grace period retry)
-	if err := bc.checkRateLimitsNonBlocking(); err != nil {
-		return err
-	}
-
-	return nil
+	return bc.checkRateLimitsNonBlocking()
 }
 
 // MakeRequest - Global request handler with all infrastructure
@@ -662,12 +649,14 @@ func (bc *BaseClient) doRequest(
 
 	recordSuccess := func() {
 		settled = true
+
 		if cb != nil {
 			cb.RecordSuccess()
 		}
 	}
 	recordFailure := func() {
 		settled = true
+
 		if cb != nil {
 			cb.RecordFailure()
 		}
@@ -762,6 +751,7 @@ func (bc *BaseClient) doRequest(
 
 		if resp != nil {
 			drainAndClose(resp.Body)
+
 			resp = nil
 		}
 
@@ -977,7 +967,7 @@ func (bc *BaseClient) doRequest(
 func (bc *BaseClient) checkServerRateLimit() error {
 	// Check if we have a rate limit timestamp stored
 	if limitTime := bc.rateLimitedUntil.Load(); limitTime != nil {
-		until := limitTime.(time.Time)
+		until, _ := limitTime.(time.Time)
 		now := time.Now()
 
 		if now.Before(until) {
@@ -1029,10 +1019,12 @@ func (bc *BaseClient) handleRateLimitResponse(resp *http.Response, bodyBytes []b
 	case retryAfter != "":
 		until = now.Add(defaultServerRateLimitBlock)
 		msg = "Server rate limit detected, unparseable Retry-After header, using 5min default"
+
 	case resp.StatusCode == 400 &&
 		bytes.Contains(bytes.ToLower(bodyBytes), []byte("request limit reached")):
 		until = now.Add(3 * time.Hour)
 		msg = "Daily rate limit reached (body contains 'Request limit reached'), waiting 3 hours"
+
 	default:
 		until = now.Add(defaultServerRateLimitBlock)
 		msg = "Server rate limit detected without Retry-After, using 5min default"
@@ -1309,6 +1301,7 @@ func (bc *BaseClient) applyAuth(req *http.Request) error {
 
 	case AuthAPIKeyHeader:
 		req.Header.Set(bc.config.APIKeyHeader, bc.config.APIKey)
+
 		return nil
 
 	case AuthAPIKeyURL:
@@ -1329,6 +1322,7 @@ func (bc *BaseClient) applyAuth(req *http.Request) error {
 
 	case AuthBasic:
 		req.SetBasicAuth(bc.config.Username, bc.config.Password)
+
 		return nil
 
 	case AuthOAuth:
@@ -1519,6 +1513,7 @@ func (bc *BaseClient) refreshOAuthToken(ctx context.Context) error {
 			Err(err).
 			Str("client", bc.config.Name).
 			Msg("Failed to save OAuth2 token to storage (token refresh succeeded)")
+
 		// Don't fail the refresh if storage fails - token is still valid in memory
 	}
 
@@ -1572,6 +1567,7 @@ func (bc *BaseClient) SetOAuthToken(token *oauth2.Token) error {
 func (bc *BaseClient) GetOAuthToken() *oauth2.Token {
 	bc.oauthTokenLock.RLock()
 	defer bc.oauthTokenLock.RUnlock()
+
 	return bc.oauthToken
 }
 
@@ -1725,12 +1721,14 @@ func (bc *BaseClient) cleanupOldTimestamps() {
 	// Keep only timestamps within the 24h window.
 	// Use copy to a new slice rather than reslicing — reslicing keeps the old
 	// backing array alive, causing the slice to grow without bound over time.
-	if validIdx > 0 {
-		trimmed := make([]time.Time, len(bc.stats.requestTimestamps)-validIdx)
-		copy(trimmed, bc.stats.requestTimestamps[validIdx:])
-
-		bc.stats.requestTimestamps = trimmed
+	if validIdx <= 0 {
+		return
 	}
+
+	trimmed := make([]time.Time, len(bc.stats.requestTimestamps)-validIdx)
+	copy(trimmed, bc.stats.requestTimestamps[validIdx:])
+
+	bc.stats.requestTimestamps = trimmed
 }
 
 // countRequestsSince counts requests since a given time.

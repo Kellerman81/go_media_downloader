@@ -60,7 +60,10 @@ func runTool(t *testing.T, name string, args ...string) (string, error) {
 func genFixture(t *testing.T, args ...string) {
 	t.Helper()
 
-	if out, err := runTool(t, "ffmpeg", append([]string{"-v", "error", "-y"}, args...)...); err != nil {
+	if out, err := runTool(
+		t,
+		"ffmpeg",
+		append([]string{"-v", "error", "-y"}, args...)...); err != nil {
 		t.Skipf("ffmpeg cannot generate fixture (%v): %s", err, out)
 	}
 }
@@ -73,7 +76,18 @@ func assertFFmpegClean(t *testing.T, path string) {
 		t.Fatalf("ffprobe -v error: err=%v output=%q", err, out)
 	}
 
-	if out, err := runTool(t, "ffmpeg", "-v", "error", "-i", path, "-f", "null", "-"); err != nil || out != "" {
+	if out, err := runTool(
+		t,
+		"ffmpeg",
+		"-v",
+		"error",
+		"-i",
+		path,
+		"-f",
+		"null",
+		"-",
+	); err != nil ||
+		out != "" {
 		t.Fatalf("ffmpeg decode: err=%v output=%q", err, out)
 	}
 }
@@ -100,13 +114,31 @@ func genCover(t *testing.T, dir string) []byte {
 
 func fullTags(cover []byte) *AudioTags {
 	return &AudioTags{
-		Title: "New Title", Artist: "Artist", Album: "Album", AlbumArtist: "AA", Genre: "Rock",
-		Year: 2004, TrackNumber: 3, TotalTracks: 12, DiscNumber: 1, TotalDiscs: 2,
-		Composer: "Comp", Conductor: "Cond", Label: "Lbl", CatalogNum: "CAT-9", ISRC: "USX9P0000001",
-		MBRecordingID: "rec-id", MBReleaseID: "rel-id", MBReleaseGroupID: "rg-id",
-		MBArtistID: "art-id", MBAlbumArtistID: "aart-id", AcoustID: "acoust-id",
-		ReplayGainTrack: -6.5, ReplayGainTrackPeak: 0.98,
-		CoverData: cover, CoverMIME: "image/jpeg",
+		Title:               "New Title",
+		Artist:              "Artist",
+		Album:               "Album",
+		AlbumArtist:         "AA",
+		Genre:               "Rock",
+		Year:                2004,
+		TrackNumber:         3,
+		TotalTracks:         12,
+		DiscNumber:          1,
+		TotalDiscs:          2,
+		Composer:            "Comp",
+		Conductor:           "Cond",
+		Label:               "Lbl",
+		CatalogNum:          "CAT-9",
+		ISRC:                "USX9P0000001",
+		MBRecordingID:       "rec-id",
+		MBReleaseID:         "rel-id",
+		MBReleaseGroupID:    "rg-id",
+		MBArtistID:          "art-id",
+		MBAlbumArtistID:     "aart-id",
+		AcoustID:            "acoust-id",
+		ReplayGainTrack:     -6.5,
+		ReplayGainTrackPeak: 0.98,
+		CoverData:           cover,
+		CoverMIME:           "image/jpeg",
 	}
 }
 
@@ -285,7 +317,10 @@ func TestParseMoovAudioTrackSelection(t *testing.T) {
 	se := make([]byte, 28)
 	binary.BigEndian.PutUint16(se[16:18], 2)
 	binary.BigEndian.PutUint16(se[18:20], 24)
-	binary.BigEndian.PutUint32(se[24:28], uint32(uint64(96000)<<16&0xFFFFFFFF)) // truncated, as muxers do
+	binary.BigEndian.PutUint32(
+		se[24:28],
+		uint32(uint64(96000)<<16&0xFFFFFFFF),
+	) // truncated, as muxers do
 
 	video := make([]byte, 28)
 	binary.BigEndian.PutUint16(video[16:18], 9)

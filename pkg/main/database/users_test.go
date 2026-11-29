@@ -32,7 +32,11 @@ func TestUserFeaturesAndSettings(t *testing.T) {
 		t.Fatalf("stored user %+v, %v", got, err)
 	}
 
-	if err := SaveUserSettings("bea", `{"lp-vol":"0.5"}`); err != nil || GetUserSettings("bea") != `{"lp-vol":"0.5"}` {
+	if err := SaveUserSettings(
+		"bea",
+		`{"lp-vol":"0.5"}`,
+	); err != nil ||
+		GetUserSettings("bea") != `{"lp-vol":"0.5"}` {
 		t.Fatalf("settings of bea: %q, %v", GetUserSettings("bea"), err)
 	}
 
@@ -40,7 +44,11 @@ func TestUserFeaturesAndSettings(t *testing.T) {
 		t.Fatalf("admin settings before saving: %q", GetUserSettings(SystemAdmin))
 	}
 
-	if err := SaveUserSettings(SystemAdmin, `{"lib-page-size":"50"}`); err != nil || GetUserSettings(SystemAdmin) != `{"lib-page-size":"50"}` {
+	if err := SaveUserSettings(
+		SystemAdmin,
+		`{"lib-page-size":"50"}`,
+	); err != nil ||
+		GetUserSettings(SystemAdmin) != `{"lib-page-size":"50"}` {
 		t.Fatalf("admin settings: %q, %v", GetUserSettings(SystemAdmin), err)
 	}
 
@@ -53,7 +61,13 @@ func TestUserFeaturesAndSettings(t *testing.T) {
 		t.Errorf("listed users: %+v", users)
 	}
 
-	if err := InsertUser(&User{Username: "Admin", Role: RoleUser}, "password123"); !errors.Is(err, ErrUserReserved) {
+	if err := InsertUser(
+		&User{Username: "Admin", Role: RoleUser},
+		"password123",
+	); !errors.Is(
+		err,
+		ErrUserReserved,
+	) {
 		t.Errorf("account named Admin: %v", err)
 	}
 }
@@ -73,14 +87,19 @@ func TestUserActivities(t *testing.T) {
 		}
 	}
 
-	if err := AddMediaReport(&MediaReport{Username: "bea", Kind: "movie", FileID: 1, Reason: "quality"}); err != nil {
+	if err := AddMediaReport(
+		&MediaReport{Username: "bea", Kind: "movie", FileID: 1, Reason: "quality"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	ExecN("insert into media_requests (username, kind, entry_id, title) values ('BEA', 'movie', 3, 'x'), ('bea', 'album', 4, 'y')")
+	ExecN(
+		"insert into media_requests (username, kind, entry_id, title) values ('BEA', 'movie', 3, 'x'), ('bea', 'album', 4, 'y')",
+	)
 
 	got := UserActivities()
-	if got["bea"] != (UserActivity{Plays: 2, Reports: 1, Requests: 2}) || got["cid"] != (UserActivity{Plays: 1}) {
+	if got["bea"] != (UserActivity{Plays: 2, Reports: 1, Requests: 2}) ||
+		got["cid"] != (UserActivity{Plays: 1}) {
 		t.Errorf("activities: %+v", got)
 	}
 }
@@ -98,17 +117,32 @@ func TestSetUserSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := SetUserSetting("bea", "theme", "dark"); err != nil || GetUserSettings("bea") != `{"lp-vol":"0.5","theme":"dark"}` {
+	if err := SetUserSetting(
+		"bea",
+		"theme",
+		"dark",
+	); err != nil ||
+		GetUserSettings("bea") != `{"lp-vol":"0.5","theme":"dark"}` {
 		t.Fatalf("settings of bea: %s, %v", GetUserSettings("bea"), err)
 	}
 
-	if err := SetUserSetting(SystemAdmin, "theme", "auto"); err != nil || GetUserSettings(SystemAdmin) != `{"theme":"auto"}` {
+	if err := SetUserSetting(
+		SystemAdmin,
+		"theme",
+		"auto",
+	); err != nil ||
+		GetUserSettings(SystemAdmin) != `{"theme":"auto"}` {
 		t.Fatalf("admin settings: %s, %v", GetUserSettings(SystemAdmin), err)
 	}
 
 	ExecN("update users set settings = 'broken' where username = 'bea'")
 
-	if err := SetUserSetting("bea", "theme", "light"); err != nil || GetUserSettings("bea") != `{"theme":"light"}` {
+	if err := SetUserSetting(
+		"bea",
+		"theme",
+		"light",
+	); err != nil ||
+		GetUserSettings("bea") != `{"theme":"light"}` {
 		t.Errorf("after broken settings: %s, %v", GetUserSettings("bea"), err)
 	}
 }

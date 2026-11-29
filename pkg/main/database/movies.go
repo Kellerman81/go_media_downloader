@@ -266,6 +266,7 @@ func (movie *Dbmovie) GetImdbRating(overwrite bool) {
 	}
 
 	var imdbratedata ImdbRatings
+
 	GetdatarowArgsImdb(
 		"select num_votes, average_rating from imdb_ratings where tconst = ?",
 		&movie.ImdbID,
@@ -352,6 +353,7 @@ func compareSluggedTitles(
 	allowpm1 bool,
 ) bool {
 	var movietitleslug []byte
+
 	if movietitlesluga != "" {
 		movietitleslug = []byte(movietitlesluga)
 	} else {

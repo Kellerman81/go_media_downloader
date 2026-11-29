@@ -42,11 +42,42 @@ var ngTypes = []struct{ Value, Label string }{
 // (matching their nested fields) and top-level fields. Source is the parsed
 // release or file.
 var ngTypeFields = map[string][]string{
-	"movie":     {"Dbmovie", "Source", "TitleSource", "Title", "Identifier"},
-	"series":    {"Dbserie", "Serie", "DbserieEpisode", "Source", "TitleSource", "EpisodeTitleSource", "Identifier", "Episodes", "Title"},
-	"music":     {"Dbalbum", "Dbtrack", "Artist", "AlbumArtist", "Source", "Title", "Track", "Disc", "TotalDiscs"},
-	"book":      {"Dbbook", "Author", "BookSeries", "Source", "Title"},
-	"audiobook": {"Dbaudiobook", "DbaudiobookChapter", "Dbbook", "Author", "BookSeries", "Source", "Title", "Track", "Disc", "TotalDiscs"},
+	"movie": {"Dbmovie", "Source", "TitleSource", "Title", "Identifier"},
+	"series": {
+		"Dbserie",
+		"Serie",
+		"DbserieEpisode",
+		"Source",
+		"TitleSource",
+		"EpisodeTitleSource",
+		"Identifier",
+		"Episodes",
+		"Title",
+	},
+	"music": {
+		"Dbalbum",
+		"Dbtrack",
+		"Artist",
+		"AlbumArtist",
+		"Source",
+		"Title",
+		"Track",
+		"Disc",
+		"TotalDiscs",
+	},
+	"book": {"Dbbook", "Author", "BookSeries", "Source", "Title"},
+	"audiobook": {
+		"Dbaudiobook",
+		"DbaudiobookChapter",
+		"Dbbook",
+		"Author",
+		"BookSeries",
+		"Source",
+		"Title",
+		"Track",
+		"Disc",
+		"TotalDiscs",
+	},
 }
 
 // ngKnownType reports whether dataType is one of ngTypes.
@@ -73,43 +104,53 @@ func ngKind(dataType string) string {
 // ngExamples are the examples offered on the naming generator page.
 var ngExamples = []struct{ Label, DataType, Template string }{
 	{
-		"Series: folder per season", "series",
+		"Series: folder per season",
+		"series",
 		`{{.Dbserie.Seriename}}/Season {{.DbserieEpisode.Season}}/{{.Dbserie.Seriename}} - S{{printf "%02s" .DbserieEpisode.Season}}{{range .Episodes}}E{{printf "%02d" . }}{{end}} - {{.DbserieEpisode.Title}} [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}] ({{.Source.Tvdb}})`,
 	},
 	{
-		"Series: one folder per series", "series",
+		"Series: one folder per series",
+		"series",
 		`{{.Dbserie.Seriename}}/{{.Dbserie.Seriename}} {{.DbserieEpisode.Identifier}} {{.EpisodeTitleSource}} - [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}]`,
 	},
 	{
-		"Movie: folder per movie", "movie",
+		"Movie: folder per movie",
+		"movie",
 		`{{.Dbmovie.Title}} ({{.Dbmovie.Year}})/{{.Dbmovie.Title}} ({{.Dbmovie.Year}}) [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}{{if eq .Source.Extended true}} extended{{end}}] ({{.Source.Imdb}})`,
 	},
 	{
-		"Music: letter / artist / album / track", "music",
+		"Music: letter / artist / album / track",
+		"music",
 		`{{if .AlbumArtist.Name}}{{firstLetter .AlbumArtist.Name}}{{else}}_{{end}}/{{if or (eq .AlbumArtist.Name "Various Artists") (eq .AlbumArtist.Name "VA") (eq .AlbumArtist.Name "Various")}}Various Artists{{else}}{{.AlbumArtist.Name}}{{end}}/{{.Dbalbum.Title}}{{if .Dbalbum.Year}} ({{.Dbalbum.Year}}){{end}}/{{if gt .TotalDiscs 1}}{{printf "%02d" .Dbtrack.DiscNumber}}-{{end}}{{printf "%02d" .Track}} - {{.Title}}`,
 	},
 	{
-		"Music: artist / album / track", "music",
+		"Music: artist / album / track",
+		"music",
 		`{{.AlbumArtist.Name}}/{{.Dbalbum.Title}}{{if .Dbalbum.Year}} ({{.Dbalbum.Year}}){{end}}/{{printf "%02d" .Track}} - {{.Artist.Name}} - {{.Title}}`,
 	},
 	{
-		"Book: author / series / title", "book",
+		"Book: author / series / title",
+		"book",
 		`{{if .Author.Name}}{{.Author.Name}}{{else}}Unknown Author{{end}}/{{if .BookSeries.Name}}{{.BookSeries.Name}}/{{if .Dbbook.SeriesPosition}}{{.Dbbook.SeriesPosition}} - {{end}}{{end}}{{.Dbbook.Title}}{{if .Dbbook.Year}} ({{.Dbbook.Year}}){{end}}/{{.Author.Name}} - {{.Dbbook.Title}}`,
 	},
 	{
-		"Audiobook: letter / author / series / title / part", "audiobook",
+		"Audiobook: letter / author / series / title / part",
+		"audiobook",
 		`{{if .Author.Name}}{{firstLetter .Author.Name}}{{else}}_{{end}}/{{if .Author.Name}}{{.Author.Name}}{{else}}{{.Dbaudiobook.Title}}{{end}}{{if .BookSeries.Name}}/{{.BookSeries.Name}}{{end}}/{{if and .BookSeries.Name .Dbbook.SeriesPosition}}{{.Dbbook.SeriesPosition}} - {{end}}{{.Dbaudiobook.Title}}{{if .Dbaudiobook.ASIN}} ({{.Dbaudiobook.ASIN}}){{end}}/{{if gt .TotalDiscs 1}}{{.Disc}}-{{end}}{{.Track}} - {{.Title}}`,
 	},
 	{
-		"Audiobook: author / title / chapter", "audiobook",
+		"Audiobook: author / title / chapter",
+		"audiobook",
 		`{{.Author.Name}}/{{.Dbaudiobook.Title}}{{if .Dbaudiobook.Year}} ({{.Dbaudiobook.Year}}){{end}}/{{printf "%03d" .Track}} - {{.Title}}`,
 	},
 	{
-		"Notification: CSV line", "notification",
+		"Notification: CSV line",
+		"notification",
 		`{{.Time}};{{.Title}};{{.Identifier}};{{.SourcePath}};{{.Targetpath}};{{ range .Replaced }}{{.}},{{end}}`,
 	},
 	{
-		"Notification: moved message", "notification",
+		"Notification: moved message",
+		"notification",
 		`{{.Title}} - moved from {{.SourcePath}} to {{.Targetpath}}{{if .Replaced }} Replaced: {{ range .Replaced }}{{.}},{{end}}{{end}}`,
 	},
 }
@@ -124,8 +165,11 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 
 	typeOptions := make([]gomponents.Node, 0, len(ngTypes))
 	for _, t := range ngTypes {
-		typeOptions = append(typeOptions, html.Option(html.Value(t.Value), gomponents.If(t.Value == dataType, html.Selected()),
-			gomponents.Text(t.Label)))
+		typeOptions = append(
+			typeOptions,
+			html.Option(html.Value(t.Value), gomponents.If(t.Value == dataType, html.Selected()),
+				gomponents.Text(t.Label)),
+		)
 	}
 
 	placeholder := ""
@@ -136,17 +180,30 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 		}
 	}
 
-	examples := []gomponents.Node{html.Option(html.Value(""), gomponents.Text("Start from an example…"))}
+	examples := []gomponents.Node{
+		html.Option(html.Value(""), gomponents.Text("Start from an example…")),
+	}
 	for _, t := range ngTypes {
 		var opts []gomponents.Node
+
 		for _, e := range ngExamples {
 			if e.DataType == t.Value {
-				opts = append(opts, html.Option(html.Value(e.Template), html.Data("type", e.DataType), gomponents.Text(e.Label)))
+				opts = append(
+					opts,
+					html.Option(
+						html.Value(e.Template),
+						html.Data("type", e.DataType),
+						gomponents.Text(e.Label),
+					),
+				)
 			}
 		}
 
 		if len(opts) > 0 {
-			examples = append(examples, html.OptGroup(gomponents.Attr("label", t.Label), gomponents.Group(opts)))
+			examples = append(
+				examples,
+				html.OptGroup(gomponents.Attr("label", t.Label), gomponents.Group(opts)),
+			)
 		}
 	}
 
@@ -170,24 +227,52 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 					html.Class("card-body row g-3 align-items-end"),
 					html.Div(
 						html.Class("col-md-5"),
-						html.Label(html.Class("form-label fw-semibold"), html.For("ngType"), gomponents.Text("Template for")),
+						html.Label(
+							html.Class("form-label fw-semibold"),
+							html.For("ngType"),
+							gomponents.Text("Template for"),
+						),
 						html.Select(
-							html.Class("form-select"), html.ID("ngType"), html.Name("data_type"),
-							hx.Get("/api/admin/naming-generator/fields"), hx.Target("#ngFields"), hx.Trigger("change"),
+							html.Class("form-select"),
+							html.ID("ngType"),
+							html.Name("data_type"),
+							hx.Get(
+								"/api/admin/naming-generator/fields",
+							),
+							hx.Target("#ngFields"),
+							hx.Trigger("change"),
 							gomponents.Group(typeOptions),
 						),
 					),
 					html.Div(
 						html.Class("col-md-4"),
-						html.Label(html.Class("form-label"), html.For("ngExample"), gomponents.Text("Example")),
-						html.Select(html.Class("form-select"), html.ID("ngExample"), gomponents.Group(examples)),
+						html.Label(
+							html.Class("form-label"),
+							html.For("ngExample"),
+							gomponents.Text("Example"),
+						),
+						html.Select(
+							html.Class("form-select"),
+							html.ID("ngExample"),
+							gomponents.Group(examples),
+						),
 					),
 					html.Div(
 						html.Class("col-md-3 text-md-end"),
-						html.Button(html.Type("button"), html.Class("btn btn-outline-secondary me-2"), html.ID("ngCopy"),
-							html.I(html.Class("fas fa-copy me-1")), gomponents.Text("Copy")),
-						html.Button(html.Type("button"), html.Class("btn btn-outline-danger"), html.ID("ngClear"),
-							html.I(html.Class("fas fa-eraser me-1")), gomponents.Text("Clear")),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-outline-secondary me-2"),
+							html.ID("ngCopy"),
+							html.I(html.Class("fas fa-copy me-1")),
+							gomponents.Text("Copy"),
+						),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-outline-danger"),
+							html.ID("ngClear"),
+							html.I(html.Class("fas fa-eraser me-1")),
+							gomponents.Text("Clear"),
+						),
 					),
 				),
 			),
@@ -197,14 +282,30 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 					html.Class("col-lg-4"),
 					html.Div(
 						html.Class("card border-0 shadow-sm h-100"),
-						html.Div(html.Class("card-header bg-transparent fw-semibold"),
-							html.I(html.Class("fa-solid fa-list me-2 text-primary")), gomponents.Text("Fields")),
+						html.Div(
+							html.Class("card-header bg-transparent fw-semibold"),
+							html.I(
+								html.Class("fa-solid fa-list me-2 text-primary"),
+							),
+							gomponents.Text("Fields"),
+						),
 						html.Div(
 							html.Class("card-body"),
-							html.Input(html.Class("form-control form-control-sm mb-2"), html.Type("search"), html.ID("ngFieldSearch"),
-								html.Placeholder("Search fields…")),
-							html.P(html.Class("small text-muted"), gomponents.Text("Click a field to insert it at the cursor.")),
-							html.Div(html.ID("ngFields"), html.Style("max-height: 560px; overflow-y: auto;"), renderNamingFields(dataType)),
+							html.Input(
+								html.Class("form-control form-control-sm mb-2"),
+								html.Type("search"),
+								html.ID("ngFieldSearch"),
+								html.Placeholder("Search fields…"),
+							),
+							html.P(
+								html.Class("small text-muted"),
+								gomponents.Text("Click a field to insert it at the cursor."),
+							),
+							html.Div(
+								html.ID("ngFields"),
+								html.Style("max-height: 560px; overflow-y: auto;"),
+								renderNamingFields(dataType),
+							),
 						),
 					),
 				),
@@ -212,23 +313,51 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 					html.Class("col-lg-8"),
 					html.Div(
 						html.Class("card border-0 shadow-sm mb-4"),
-						html.Div(html.Class("card-header bg-transparent fw-semibold"),
-							html.I(html.Class("fa-solid fa-pen me-2 text-primary")), gomponents.Text("Template")),
+						html.Div(
+							html.Class("card-header bg-transparent fw-semibold"),
+							html.I(
+								html.Class("fa-solid fa-pen me-2 text-primary"),
+							),
+							gomponents.Text("Template"),
+						),
 						html.Div(
 							html.Class("card-body"),
 							html.Textarea(
-								html.Class("form-control font-monospace"), html.ID("ngTemplate"), html.Name("template"), html.Rows("6"),
+								html.Class(
+									"form-control font-monospace",
+								),
+								html.ID("ngTemplate"),
+								html.Name("template"),
+								html.Rows("6"),
 								html.Placeholder(placeholder),
 								gomponents.Text(template),
 							),
 						),
 					),
-					html.Div(html.ID("namingResult"),
-						gomponents.If(template == "",
-							html.P(html.Class("text-muted"), gomponents.Text("Type a template or pick an example to see the preview."))),
+					html.Div(
+						html.ID("namingResult"),
+						gomponents.If(
+							template == "",
+							html.P(
+								html.Class("text-muted"),
+								gomponents.Text(
+									"Type a template or pick an example to see the preview.",
+								),
+							),
+						),
 						// A prefilled template is checked right away.
-						gomponents.If(template != "", html.Div(hx.Post("/api/admin/naming-generator/check"), hx.Trigger("load"),
-							hx.Include("#namingForm"), hx.Target("#namingResult"), hx.Headers(createHTMXHeaders(csrfToken)))),
+						gomponents.If(
+							template != "",
+							html.Div(
+								hx.Post("/api/admin/naming-generator/check"),
+								hx.Trigger("load"),
+								hx.Include(
+									"#namingForm",
+								),
+								hx.Target("#namingResult"),
+								hx.Headers(createHTMXHeaders(csrfToken)),
+							),
+						),
 					),
 				),
 			),
@@ -249,46 +378,69 @@ func renderNamingFields(dataType string) gomponents.Node {
 			html.Type("button"),
 			html.Data("ng-insert", template),
 			html.Data("search", search),
-			html.Div(html.Class("d-flex justify-content-between"),
+			html.Div(
+				html.Class("d-flex justify-content-between"),
 				html.Code(gomponents.Text(name)),
-				gomponents.If(kind != "", html.Span(html.Class("badge bg-light text-dark border"), gomponents.Text(kind))),
+				gomponents.If(
+					kind != "",
+					html.Span(
+						html.Class("badge bg-body-tertiary text-body border"),
+						gomponents.Text(kind),
+					),
+				),
 			),
 			html.Div(html.Class("small text-muted"), gomponents.Text(description)),
 		}
 
 		if example != "" {
-			nodes = append(nodes, html.Div(html.Class("small text-success text-truncate"), gomponents.Text("e.g. "+example)))
+			nodes = append(
+				nodes,
+				html.Div(
+					html.Class("small text-success text-truncate"),
+					gomponents.Text("e.g. "+example),
+				),
+			)
 		}
 
 		return html.Button(nodes...)
 	}
 
 	section := func(title string, items []gomponents.Node) gomponents.Node {
-		return html.Details(html.Class("mb-2 ng-category"),
-			html.Summary(html.Class("fw-semibold small"), gomponents.Textf("%s (%d)", title, len(items))),
+		return html.Details(
+			html.Class("mb-2 ng-category"),
+			html.Summary(
+				html.Class("fw-semibold small"),
+				gomponents.Textf("%s (%d)", title, len(items)),
+			),
 			html.Div(html.Class("list-group list-group-flush mt-1"), gomponents.Group(items)),
 		)
 	}
 
-	sections := make([]gomponents.Node, 0)
-
 	structItems := make([]gomponents.Node, 0, len(structures))
 	for _, st := range structures {
-		structItems = append(structItems, item(st.Name, st.Template, st.Description, st.Example, ""))
+		structItems = append(
+			structItems,
+			item(st.Name, st.Template, st.Description, st.Example, ""),
+		)
 	}
-
-	sections = append(sections, section("Template structures", structItems))
 
 	var order []string
 
-	byCategory := map[string][]gomponents.Node{}
+	byCategory := make(map[string][]gomponents.Node)
 	for _, f := range fields {
 		if _, ok := byCategory[f.Category]; !ok {
 			order = append(order, f.Category)
 		}
 
-		byCategory[f.Category] = append(byCategory[f.Category], item(f.Name, f.Template, f.Description, f.Example, f.Type))
+		byCategory[f.Category] = append(
+			byCategory[f.Category],
+			item(f.Name, f.Template, f.Description, f.Example, f.Type),
+		)
 	}
+
+	sections := make([]gomponents.Node, 0, 1+len(order))
+
+	sections = append(sections, section("Template structures", structItems))
 
 	for _, c := range order {
 		sections = append(sections, section(c, byCategory[c]))
@@ -309,7 +461,11 @@ func HandleNamingCheck(ctx *gin.Context) {
 
 	if template == "" {
 		ctx.String(http.StatusOK, renderComponentToString(
-			html.P(html.Class("text-muted"), gomponents.Text("Type a template or pick an example to see the preview."))))
+			html.P(
+				html.Class("text-muted"),
+				gomponents.Text("Type a template or pick an example to see the preview."),
+			),
+		))
 
 		return
 	}
@@ -321,6 +477,7 @@ func HandleNamingCheck(ctx *gin.Context) {
 
 	if !ngKnownType(dataType) {
 		ctx.String(http.StatusOK, renderAlert("Unknown template type "+dataType, "danger"))
+
 		return
 	}
 
@@ -333,11 +490,18 @@ func HandleNamingCheck(ctx *gin.Context) {
 	verification := verifyGoTemplate(template, dataType)
 
 	var preview gomponents.Node
+
 	if err != nil {
-		preview = html.Div(html.Class("alert alert-danger mb-0 small"), gomponents.Text(err.Error()))
+		preview = html.Div(
+			html.Class("alert alert-danger mb-0 small"),
+			gomponents.Text(err.Error()),
+		)
 	} else {
-		preview = html.Pre(html.Class("bg-light border rounded p-3 mb-0 small"), html.Style("white-space: pre-wrap;"),
-			gomponents.Text(output))
+		preview = html.Pre(
+			html.Class("bg-body-tertiary border rounded p-3 mb-0 small"),
+			html.Style("white-space: pre-wrap;"),
+			gomponents.Text(output),
+		)
 	}
 
 	list := func(items []string) gomponents.Node {
@@ -350,22 +514,41 @@ func HandleNamingCheck(ctx *gin.Context) {
 	}
 
 	var check gomponents.Node
+
 	if verification.Valid {
-		check = html.Div(html.Class("text-success small"),
-			html.I(html.Class("fas fa-check-circle me-1")), gomponents.Text(verification.Message),
-			gomponents.If(len(verification.Suggestions) > 0, html.Div(html.Class("mt-2"), html.Strong(gomponents.Text("Suggestions:")), list(verification.Suggestions))),
+		check = html.Div(
+			html.Class("text-success small"),
+			html.I(html.Class("fas fa-check-circle me-1")),
+			gomponents.Text(verification.Message),
+			gomponents.If(
+				len(verification.Suggestions) > 0,
+				html.Div(
+					html.Class("mt-2"),
+					html.Strong(gomponents.Text("Suggestions:")),
+					list(verification.Suggestions),
+				),
+			),
 		)
 	} else {
-		check = html.Div(html.Class("alert alert-warning mb-0 small"),
-			html.I(html.Class("fas fa-exclamation-triangle me-1")), gomponents.Text(verification.Message),
+		check = html.Div(
+			html.Class("alert alert-warning mb-0 small"),
+			html.I(
+				html.Class("fas fa-exclamation-triangle me-1"),
+			),
+			gomponents.Text(verification.Message),
 			gomponents.If(len(verification.Errors) > 0, list(verification.Errors)),
 		)
 	}
 
 	ctx.String(http.StatusOK, renderComponentToString(html.Div(
 		html.Class("card border-0 shadow-sm"),
-		html.Div(html.Class("card-header bg-transparent fw-semibold"),
-			html.I(html.Class("fa-solid fa-eye me-2 text-primary")), gomponents.Text("Preview with sample data")),
+		html.Div(
+			html.Class("card-header bg-transparent fw-semibold"),
+			html.I(
+				html.Class("fa-solid fa-eye me-2 text-primary"),
+			),
+			gomponents.Text("Preview with sample data"),
+		),
 		html.Div(html.Class("card-body"),
 			preview,
 			html.Div(html.Class("mt-3"), check),
@@ -2519,8 +2702,8 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 	verification := TemplateVerification{
 		Valid:       true,
 		Message:     "Template syntax appears valid",
-		Errors:      []string{},
-		Suggestions: []string{},
+		Errors:      make([]string, 0),
+		Suggestions: make([]string, 0),
 	}
 
 	// The type only narrows the fields panel: every naming field is filled
@@ -2604,21 +2787,23 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 
 			// Extract field name from reference (handle range, if, with, etc.)
 			fieldName := extractFieldName(ref)
-			if fieldName != "" && !validFields[fieldName] {
-				verification.Valid = false
-				verification.Errors = append(
-					verification.Errors,
-					"Unknown field reference: "+fieldName,
-				)
+			if fieldName == "" || validFields[fieldName] {
+				continue
+			}
 
-				// Suggest similar field names
-				suggestion := findSimilarField(fieldName, validFields)
-				if suggestion != "" {
-					verification.Suggestions = append(
-						verification.Suggestions,
-						"Did you mean '"+suggestion+"' instead of '"+fieldName+"'?",
-					)
-				}
+			verification.Valid = false
+			verification.Errors = append(
+				verification.Errors,
+				"Unknown field reference: "+fieldName,
+			)
+
+			// Suggest similar field names
+			suggestion := findSimilarField(fieldName, validFields)
+			if suggestion != "" {
+				verification.Suggestions = append(
+					verification.Suggestions,
+					"Did you mean '"+suggestion+"' instead of '"+fieldName+"'?",
+				)
 			}
 		}
 
@@ -2658,6 +2843,7 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 	// preview uses.
 	if verification.Valid {
 		var err error
+
 		if kind == "notification" {
 			_, err = structure.TestInputnotifier(templateStr)
 		} else {

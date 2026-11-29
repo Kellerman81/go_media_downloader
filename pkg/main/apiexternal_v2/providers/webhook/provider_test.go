@@ -23,11 +23,15 @@ func TestProvider(t *testing.T) {
 	defer srv.Close()
 
 	p := NewProvider("http://bob:secret@" + srv.Listener.Addr().String() + "/hook")
-	if _, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Title: "T", Message: "M"}); err != nil {
+	if _, err := p.SendNotification(
+		context.Background(),
+		apiexternal_v2.NotificationRequest{Title: "T", Message: "M"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if got.EventType != "Notification" || got.Title != "T" || got.Message != "M" || user != "bob" || pass != "secret" {
+	if got.EventType != "Notification" || got.Title != "T" || got.Message != "M" || user != "bob" ||
+		pass != "secret" {
 		t.Errorf("got %+v as %s:%s", got, user, pass)
 	}
 

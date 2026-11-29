@@ -18,14 +18,43 @@ func useTestQualities(t *testing.T) {
 	q := func(entries ...any) []database.Qualities {
 		var out []database.Qualities
 		for i := 0; i < len(entries); i += 2 {
-			out = append(out, database.Qualities{ID: uint(i/2 + 1), Name: entries[i].(string), Priority: entries[i+1].(int)})
+			out = append(
+				out,
+				database.Qualities{
+					ID:       uint(i/2 + 1),
+					Name:     entries[i].(string),
+					Priority: entries[i+1].(int),
+				},
+			)
 		}
 
 		return out
 	}
 
-	database.DBConnect.GetresolutionsIn = q("2160p", 70000, "1080p", 60000, "720p", 50000, "576p", 40000, "480p", 30000)
-	database.DBConnect.GetqualitiesIn = q("bluray", 9300, "dvdrip", 9000, "webdl", 8300, "hdtv", 8000, "sdtv", 6000)
+	database.DBConnect.GetresolutionsIn = q(
+		"2160p",
+		70000,
+		"1080p",
+		60000,
+		"720p",
+		50000,
+		"576p",
+		40000,
+		"480p",
+		30000,
+	)
+	database.DBConnect.GetqualitiesIn = q(
+		"bluray",
+		9300,
+		"dvdrip",
+		9000,
+		"webdl",
+		8300,
+		"hdtv",
+		8000,
+		"sdtv",
+		6000,
+	)
 	database.DBConnect.GetcodecsIn = q("h265", 500, "h264", 300, "xvid", 200)
 	database.DBConnect.GetaudiosIn = q("dts", 80, "ac3", 40, "aac", 20)
 	database.DBConnect.GetaudioformatsIn = q("FLAC", 100, "AAC", 50, "MP3", 40)
@@ -77,15 +106,23 @@ func TestQualityPrioritiesLists(t *testing.T) {
 		t.Errorf("pairs = %v; want 20, 576p bluray first, 1080p sdtv last", pairs)
 	}
 
-	music := &config.QualityConfig{Name: "Music", UseForPriorityAudioFormat: true, QualityReorder: []config.QualityReorderConfig{
-		{Name: "MP3", ReorderType: "audio_format", Newpriority: 110},
-	}}
+	music := &config.QualityConfig{
+		Name:                      "Music",
+		UseForPriorityAudioFormat: true,
+		QualityReorder: []config.QualityReorderConfig{
+			{Name: "MP3", ReorderType: "audio_format", Newpriority: 110},
+		},
+	}
 	if l := qpLists(music); len(l) != 1 || l[0].Key != "audio_format" {
 		t.Errorf("music lists = %+v; want audio_format", l)
 	}
 
 	// Without the switch the parser ignores audio formats: no list to order.
-	if l := qpLists(&config.QualityConfig{Name: "Off", QualityReorder: music.QualityReorder}); len(l) != 0 {
+	if l := qpLists(
+		&config.QualityConfig{Name: "Off", QualityReorder: music.QualityReorder},
+	); len(
+		l,
+	) != 0 {
 		t.Errorf("lists without Use Audio Format For Priority = %+v", l)
 	}
 
@@ -111,7 +148,10 @@ func TestQualityPrioritiesBuildRules(t *testing.T) {
 	}
 
 	// Move 720p bluray from the lower half to the top.
-	moved := slices.DeleteFunc(slices.Clone(order), func(s string) bool { return s == "720p,bluray" })
+	moved := slices.DeleteFunc(
+		slices.Clone(order),
+		func(s string) bool { return s == "720p,bluray" },
+	)
 	moved = append([]string{"720p,bluray"}, moved...)
 
 	merged, generated, err = qpBuildRules(q, map[string][]string{qpPairKey: moved})
@@ -127,9 +167,14 @@ func TestQualityPrioritiesBuildRules(t *testing.T) {
 	}
 
 	// Only the moved entry gets a rule; everything else keeps its value.
-	if len(generated) != 1 || generated[0].Name != "720p,bluray" || generated[0].ReorderType != "combined_res_qual" ||
+	if len(generated) != 1 || generated[0].Name != "720p,bluray" ||
+		generated[0].ReorderType != "combined_res_qual" ||
 		generated[0].Newpriority <= valueOf(q, qpPairKey, order[0]) {
-		t.Errorf("generated %+v; want one combined rule above %d", generated, valueOf(q, qpPairKey, order[0]))
+		t.Errorf(
+			"generated %+v; want one combined rule above %d",
+			generated,
+			valueOf(q, qpPairKey, order[0]),
+		)
 	}
 
 	if !slices.Equal(merged[:3], q.QualityReorder) {
@@ -137,7 +182,10 @@ func TestQualityPrioritiesBuildRules(t *testing.T) {
 	}
 
 	// Moving it between two neighbours puts it between their values.
-	between := slices.DeleteFunc(slices.Clone(order), func(s string) bool { return s == "720p,bluray" })
+	between := slices.DeleteFunc(
+		slices.Clone(order),
+		func(s string) bool { return s == "720p,bluray" },
+	)
 	between = slices.Insert(between, 3, "720p,bluray")
 
 	_, generatedBetween, err := qpBuildRules(q, map[string][]string{qpPairKey: between})
@@ -145,8 +193,17 @@ func TestQualityPrioritiesBuildRules(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if hi, lo := valueOf(q, qpPairKey, between[2]), valueOf(q, qpPairKey, between[4]); len(generatedBetween) != 1 ||
-		generatedBetween[0].Newpriority >= hi || generatedBetween[0].Newpriority <= lo {
+	if hi, lo := valueOf(
+		q,
+		qpPairKey,
+		between[2],
+	), valueOf(
+		q,
+		qpPairKey,
+		between[4],
+	); len(generatedBetween) != 1 ||
+		generatedBetween[0].Newpriority >= hi ||
+		generatedBetween[0].Newpriority <= lo {
 		t.Errorf("between %d and %d: %+v", hi, lo, generatedBetween)
 	}
 
@@ -169,9 +226,13 @@ func TestQualityPrioritiesBuildRules(t *testing.T) {
 func TestQualityPrioritiesSingleList(t *testing.T) {
 	useTestQualities(t)
 
-	q := &config.QualityConfig{Name: "HD", UseForPriorityCodec: true, QualityReorder: []config.QualityReorderConfig{
-		{Name: "xvid", ReorderType: "codec", Newpriority: 1000},
-	}}
+	q := &config.QualityConfig{
+		Name:                "HD",
+		UseForPriorityCodec: true,
+		QualityReorder: []config.QualityReorderConfig{
+			{Name: "xvid", ReorderType: "codec", Newpriority: 1000},
+		},
+	}
 
 	if got := orderOf(q, "codec"); !slices.Equal(got, []string{"xvid", "h265", "h264"}) {
 		t.Fatalf("codec order = %v", got)
@@ -179,7 +240,10 @@ func TestQualityPrioritiesSingleList(t *testing.T) {
 
 	// h264 to the top: one typical step ((1000-300)/2) above xvid; xvid's
 	// existing rule is re-created, h265 needs none.
-	merged, generated, err := qpBuildRules(q, map[string][]string{"codec": {"h264", "xvid", "h265"}})
+	merged, generated, err := qpBuildRules(
+		q,
+		map[string][]string{"codec": {"h264", "xvid", "h265"}},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,14 +260,22 @@ func TestQualityPrioritiesSingleList(t *testing.T) {
 func TestQualityPrioritiesTies(t *testing.T) {
 	useTestQualities(t)
 
-	q := &config.QualityConfig{Name: "T", UseForPriorityAudio: true, QualityReorder: []config.QualityReorderConfig{
-		{Name: "aac", ReorderType: "audio", Newpriority: 40}, // ties with ac3
-	}}
+	q := &config.QualityConfig{
+		Name:                "T",
+		UseForPriorityAudio: true,
+		QualityReorder: []config.QualityReorderConfig{
+			{Name: "aac", ReorderType: "audio", Newpriority: 40}, // ties with ac3
+		},
+	}
 
 	order := orderOf(q, "audio")
 
 	// The existing aac rule is re-created as it was.
-	if merged, _, err := qpBuildRules(q, map[string][]string{"audio": order}); err != nil || !slices.Equal(merged, q.QualityReorder) {
+	if merged, _, err := qpBuildRules(
+		q,
+		map[string][]string{"audio": order},
+	); err != nil ||
+		!slices.Equal(merged, q.QualityReorder) {
 		t.Errorf("untouched tie: %+v, %v", merged, err)
 	}
 

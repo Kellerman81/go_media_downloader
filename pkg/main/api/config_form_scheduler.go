@@ -20,12 +20,8 @@ func renderSchedulerForm(idx int, configv *config.SchedulerConfig) gomponents.No
 
 	return html.Div(
 		html.Class(ClassArrayItem),
-		html.Style("margin: 10px;"),
 		html.Button(
-			html.Class("card-header accordion-button w-100 border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); padding: 0.75rem 1rem; font-weight: 600; text-align: left; cursor: pointer;",
-			),
+			html.Class("card-header accordion-button w-100 border-0 px-3 py-3 fw-semibold"),
 			html.Type("button"),
 			gomponents.Attr("data-bs-toggle", "collapse"),
 			gomponents.Attr("data-bs-target", "#"+collapseId),
@@ -401,9 +397,17 @@ func renderSchedulerConfigSections(
 				{Name: "CronCacheRefresh", Type: "text", Value: configv.CronCacheRefresh},
 				{Name: "IntervalDownloadCheck", Type: "text", Value: configv.IntervalDownloadCheck},
 				{Name: "CronDownloadCheck", Type: "text", Value: configv.CronDownloadCheck},
-				{Name: "IntervalMovieCollections", Type: "text", Value: configv.IntervalMovieCollections},
+				{
+					Name:  "IntervalMovieCollections",
+					Type:  "text",
+					Value: configv.IntervalMovieCollections,
+				},
 				{Name: "CronMovieCollections", Type: "text", Value: configv.CronMovieCollections},
-				{Name: "IntervalFileCacheCleanup", Type: "text", Value: configv.IntervalFileCacheCleanup},
+				{
+					Name:  "IntervalFileCacheCleanup",
+					Type:  "text",
+					Value: configv.IntervalFileCacheCleanup,
+				},
 				{Name: "CronFileCacheCleanup", Type: "text", Value: configv.CronFileCacheCleanup},
 			},
 			group,

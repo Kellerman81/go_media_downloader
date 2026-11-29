@@ -79,7 +79,10 @@ func TestWizardFindTool(t *testing.T) {
 
 	// The check: versions, 7za offered for a missing 7z, ffprobe given as
 	// the program, MediaInfo given as a file where a folder is needed.
-	results := wizardCheckTools(context.Background(), map[string]string{"ffprobe": ffprobe, "mediainfo": mediainfo})
+	results := wizardCheckTools(
+		context.Background(),
+		map[string]string{"ffprobe": ffprobe, "mediainfo": mediainfo},
+	)
 	byKey := map[string]wizardToolResult{}
 
 	for _, r := range results {
@@ -128,8 +131,10 @@ func TestWizardSaveToolsStep(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN")})
 
-	form := url.Values{"wizard_tool_7zip": {" /usr/bin/7za "}, "wizard_tool_ffprobe": {"/opt/ff"},
-		"wizard_player_hwaccel": {"cuda"}, "wizard_player_device": {"/dev/dri/renderD129"}}
+	form := url.Values{
+		"wizard_tool_7zip": {" /usr/bin/7za "}, "wizard_tool_ffprobe": {"/opt/ff"},
+		"wizard_player_hwaccel": {"cuda"}, "wizard_player_device": {"/dev/dri/renderD129"},
+	}
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -141,8 +146,16 @@ func TestWizardSaveToolsStep(t *testing.T) {
 	}
 
 	g := config.GetSettingsGeneral()
-	if g.SevenZipPath != "/usr/bin/7za" || g.FfprobePath != "/opt/ff" || g.PlayerHWAccel != "none" || g.PlayerHWDevice != "/dev/dri/renderD129" {
-		t.Fatalf("saved: 7z %q ffprobe %q hw %q dev %q", g.SevenZipPath, g.FfprobePath, g.PlayerHWAccel, g.PlayerHWDevice)
+	if g.SevenZipPath != "/usr/bin/7za" || g.FfprobePath != "/opt/ff" ||
+		g.PlayerHWAccel != "none" ||
+		g.PlayerHWDevice != "/dev/dri/renderD129" {
+		t.Fatalf(
+			"saved: 7z %q ffprobe %q hw %q dev %q",
+			g.SevenZipPath,
+			g.FfprobePath,
+			g.PlayerHWAccel,
+			g.PlayerHWDevice,
+		)
 	}
 }
 
@@ -161,7 +174,11 @@ func TestWizardFindToolInitImdb(t *testing.T) {
 
 	// A program that would leave a trace if it ran: the check must not run it.
 	marker := filepath.Join(dir, "ran")
-	if err := os.WriteFile(filepath.Join(dir, filepath.Base(tool.fixed)), []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755); err != nil {
+	if err := os.WriteFile(
+		filepath.Join(dir, filepath.Base(tool.fixed)),
+		[]byte("#!/bin/sh\ntouch "+marker+"\n"),
+		0o755,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -198,5 +215,60 @@ func TestWizardToolFieldValue(t *testing.T) {
 		if got := wizardToolFieldValue(tc.r); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.r.tool.key, got, tc.want)
 		}
+	}
+}
+
+// TestHandleFindTool: the Find button fills a tool setting with what the
+// search finds: the entered value first, then the PATH (7-Zip as 7za too),
+// then the install folders; ffprobe's setting is its folder.
+func TestHandleFindTool(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts")
+	}
+
+	gin.SetMode(gin.TestMode)
+
+	onPath, entered, installed := t.TempDir(), t.TempDir(), t.TempDir()
+	wizardFakeTool(t, onPath, "7za")
+	ffprobe := wizardFakeTool(t, entered, "ffprobe")
+	fpcalc := wizardFakeTool(t, installed, "fpcalc")
+	t.Setenv("PATH", onPath)
+
+	old := toolSearchDirs
+	toolSearchDirs = func() []string { return []string{installed} }
+	t.Cleanup(func() { toolSearchDirs = old })
+
+	find := func(field, value string) (int, string) {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(
+			http.MethodPost,
+			"/",
+			strings.NewReader(url.Values{"field": {field}, "value": {value}}.Encode()),
+		)
+		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		HandleFindTool(c)
+
+		return w.Code, w.Body.String()
+	}
+
+	for _, tc := range []struct{ field, value, want string }{
+		{"SevenZipPath", "", `"value":"` + filepath.Join(onPath, "7za") + `"`},
+		{"FfprobePath", ffprobe, `"value":"` + entered + `"`},
+		{"FpcalcPath", "", `"path":"` + fpcalc + `"`},
+		{"FpcalcPath", "", `"version":"fake fpcalc 1.0"`},
+		{"MetaflacPath", "", `"found":false`},
+	} {
+		if code, body := find(
+			tc.field,
+			tc.value,
+		); code != http.StatusOK ||
+			!strings.Contains(body, tc.want) {
+			t.Errorf("%s: %d %s, want %s", tc.field, code, body, tc.want)
+		}
+	}
+
+	if code, _ := find("WebAPIKey", ""); code != http.StatusBadRequest {
+		t.Errorf("not a tool setting: %d", code)
 	}
 }

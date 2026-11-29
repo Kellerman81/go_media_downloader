@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -26,35 +25,18 @@ func renderJobManagementPage(csrfToken string) gomponents.Node {
 	// The job type dropdown is refilled for the chosen configuration by
 	// jobListScript; the first configuration's types are the initial ones.
 	var jobTypes []string
+
 	if len(mediaConfigs) > 0 {
 		jobTypes = jobTypesFor(config.GetSettingsMedia(mediaConfigs[0]))
 	}
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-tasks header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Job Management")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Start single jobs for media processing, data refreshing, and searching. Jobs will be queued and executed based on your configuration settings.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Job Management",
+			"Start single jobs for media processing, data refreshing, and searching. Jobs will be queued and executed based on your configuration settings.",
 		),
-
 		html.Form(
 			html.Class("config-form"),
 			html.ID("jobForm"),
@@ -88,7 +70,10 @@ func renderJobManagementPage(csrfToken string) gomponents.Node {
 
 					renderFormGroup("job", map[string]string{
 						"ListName": "Optional: limit the job to one list of the media configuration. " +
-							"Only used by " + strings.Join(jobTypesWithList, ", ") + ".",
+							"Only used by " + strings.Join(
+							jobTypesWithList,
+							", ",
+						) + ".",
 					}, map[string]string{
 						"ListName": "List Name",
 					}, "ListName", "select", "", map[string][]string{
@@ -170,23 +155,17 @@ func renderJobManagementPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		html.Div(
 			html.ID("jobResults"),
 			html.Class("mt-4"),
 			html.Style("min-height: 50px;"),
 		),
-
 		jobListScript(mediaConfigs),
-
 		// Instructions
 		html.Div(
 			html.Class("mt-4 card border-0 shadow-sm border-info mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-info-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(
@@ -237,14 +216,10 @@ func renderJobManagementPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		html.Div(
 			html.Class("card border-0 shadow-sm border-info mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-info-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(
@@ -274,7 +249,12 @@ func renderJobManagementPage(csrfToken string) gomponents.Node {
 // jobTypesWithList are the job types that can be limited to one list
 // (utils.SingleJobs); the others always run for the whole media config.
 var jobTypesWithList = []string{
-	"feeds", "checkmissing", "checkmissingflag", "checkupgradeflag", "checkreachedflag", "clearhistory",
+	"feeds",
+	"checkmissing",
+	"checkmissingflag",
+	"checkupgradeflag",
+	"checkreachedflag",
+	"clearhistory",
 }
 
 // jobMediaConfigs returns the config key (e.g. "movie_EN") of every media
@@ -352,7 +332,9 @@ func jobListScript(mediaConfigs []string) gomponents.Node {
 		}
 	}
 
-	data, _ := json.Marshal(map[string]any{"lists": lists, "jobs": jobs, "withList": jobTypesWithList})
+	data := jsonValue(
+		map[string]any{"lists": lists, "jobs": jobs, "withList": jobTypesWithList},
+	)
 
 	return html.Script(gomponents.Raw(`
 		(function() {
@@ -414,6 +396,7 @@ func jobListScript(mediaConfigs []string) gomponents.Node {
 func HandleJobManagement(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -424,29 +407,40 @@ func HandleJobManagement(c *gin.Context) {
 
 	if jobType == "" {
 		c.String(http.StatusOK, renderAlert("Please select a job type", "warning"))
+
 		return
 	}
 
 	if mediaConfig == "" {
 		c.String(http.StatusOK, renderAlert("Please select a media configuration", "warning"))
+
 		return
 	}
 
 	cfgp := config.GetSettingsMedia(mediaConfig)
 	if cfgp == nil {
 		c.String(http.StatusOK, renderAlert("Unknown media configuration "+mediaConfig, "warning"))
+
 		return
 	}
 
 	if !slices.Contains(jobTypesFor(cfgp), jobType) {
-		c.String(http.StatusOK, renderAlert("Job "+jobType+" does not exist for "+mediaConfig, "warning"))
+		c.String(
+			http.StatusOK,
+			renderAlert("Job "+jobType+" does not exist for "+mediaConfig, "warning"),
+		)
+
 		return
 	}
 
 	// SingleJobs silently does nothing for a list the config doesn't have.
 	if listName != "" {
 		if _, ok := cfgp.ListsMapIdx[listName]; !ok {
-			c.String(http.StatusOK, renderAlert("Media configuration "+mediaConfig+" has no list "+listName, "warning"))
+			c.String(
+				http.StatusOK,
+				renderAlert("Media configuration "+mediaConfig+" has no list "+listName, "warning"),
+			)
+
 			return
 		}
 	}
@@ -457,6 +451,7 @@ func HandleJobManagement(c *gin.Context) {
 	}, "Data")
 	if err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to start job: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -464,10 +459,7 @@ func HandleJobManagement(c *gin.Context) {
 		html.Class("card border-0 shadow-sm border-success mb-4"),
 
 		html.Div(
-			html.Class("card-header border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-			),
+			html.Class("card-header border-0 bg-success-subtle"),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(

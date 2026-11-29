@@ -48,12 +48,15 @@ func TestPathBrowse(t *testing.T) {
 	}
 
 	res := browse(dir)
-	if res.Path != dir || res.Parent != filepath.Dir(dir) || !slices.Equal(res.Dirs, []string{"Alpha", "beta", "gamma"}) || res.Note != "" {
+	if res.Path != dir || res.Parent != filepath.Dir(dir) ||
+		!slices.Equal(res.Dirs, []string{"Alpha", "beta", "gamma"}) ||
+		res.Note != "" {
 		t.Errorf("folder: %+v", res)
 	}
 
 	res = browse(filepath.Join(dir, "gamma", "missing", "deeper"))
-	if res.Path != filepath.Join(dir, "gamma") || !slices.Equal(res.Dirs, []string{"deep"}) || !strings.Contains(res.Note, "doesn't exist") {
+	if res.Path != filepath.Join(dir, "gamma") || !slices.Equal(res.Dirs, []string{"deep"}) ||
+		!strings.Contains(res.Note, "doesn't exist") {
 		t.Errorf("missing folder: %+v", res)
 	}
 

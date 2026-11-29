@@ -317,7 +317,8 @@ func TestMoveFolderCopyFailureKeepsExisting(t *testing.T) {
 		t.Fatalf("unrelated destination file changed to %q", got)
 	}
 
-	if !CheckFileExist(filepath.Join(src, "a.txt")) || !CheckFileExist(filepath.Join(src, "b.txt")) {
+	if !CheckFileExist(filepath.Join(src, "a.txt")) ||
+		!CheckFileExist(filepath.Join(src, "b.txt")) {
 		t.Fatal("source removed after failed folder move")
 	}
 
@@ -383,7 +384,10 @@ func TestMoveFolderCopyReplacesAndRemovesSource(t *testing.T) {
 		t.Fatalf("created dir mode = %v (%v); want 0750", fi.Mode().Perm(), err)
 	}
 
-	if fi, err := os.Stat(filepath.Join(dst, "sub", "b.txt")); err != nil || fi.Mode().Perm() != 0o640 {
+	if fi, err := os.Stat(
+		filepath.Join(dst, "sub", "b.txt"),
+	); err != nil ||
+		fi.Mode().Perm() != 0o640 {
 		t.Fatalf("copied file mode = %v (%v); want 0640", fi.Mode().Perm(), err)
 	}
 

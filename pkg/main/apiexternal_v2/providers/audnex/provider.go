@@ -96,6 +96,7 @@ func (p *Provider) GetBookByASIN(
 	logger.PlAddBuffer.Put(buf)
 
 	var response audnexBookResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -120,6 +121,7 @@ func (p *Provider) GetChaptersByASIN(
 	logger.PlAddBuffer.Put(buf)
 
 	var response audnexChaptersResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -144,6 +146,7 @@ func (p *Provider) GetAuthorByASIN(
 	logger.PlAddBuffer.Put(buf)
 
 	var response audnexAuthorResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -165,6 +168,7 @@ func (p *Provider) GetAuthorBooks(
 	logger.PlAddBuffer.Put(buf)
 
 	var response audnexAuthorBooksResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -187,6 +191,7 @@ func (p *Provider) SearchAuthorByName(
 	logger.PlAddBuffer.Put(buf)
 
 	var response []audnexAuthorSearchResult
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}

@@ -375,10 +375,22 @@ func TestSingleFileTotalMatch(t *testing.T) {
 		// 038 Benjamin Blümchen - Der Zoo zieht um: 1 file vs 9 Audnex chapters.
 		{"zoo zieht um", 2_545_544, 2_631_147, 9, prod, true, 270_000},
 		{"beyond chapters x hard limit", 2_545_544, 2_831_147, 9, prod, false, 270_000},
-		{"total override", 2_545_544, 2_631_147, 9,
-			&config.MediaDataConfig{PerTrackToleranceSeconds: 3, MaxTotalDifferenceSeconds: 60}, false, 60_000},
-		{"grace is the hard limit", 2_545_544, 2_560_000, 9,
-			&config.MediaDataConfig{PerTrackToleranceSeconds: 3}, true, 27_000},
+		{
+			"total override",
+			2_545_544,
+			2_631_147,
+			9,
+			&config.MediaDataConfig{
+				PerTrackToleranceSeconds:  3,
+				MaxTotalDifferenceSeconds: 60,
+			},
+			false,
+			60_000,
+		},
+		{
+			"grace is the hard limit", 2_545_544, 2_560_000, 9,
+			&config.MediaDataConfig{PerTrackToleranceSeconds: 3}, true, 27_000,
+		},
 		{"beets default", 2_545_544, 2_631_147, 9, nil, true, 270_000},
 		{"no chapter runtimes", 2_545_544, 0, 9, prod, false, 0},
 	}
@@ -387,7 +399,13 @@ func TestSingleFileTotalMatch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ok, _, tol := singleFileTotalMatch(tt.localMs, tt.chaptersMs, tt.chapters, tt.data)
 			if ok != tt.want || tol != tt.wantTolMs {
-				t.Fatalf("singleFileTotalMatch = %v (tol %d), want %v (tol %d)", ok, tol, tt.want, tt.wantTolMs)
+				t.Fatalf(
+					"singleFileTotalMatch = %v (tol %d), want %v (tol %d)",
+					ok,
+					tol,
+					tt.want,
+					tt.wantTolMs,
+				)
 			}
 		})
 	}
@@ -395,7 +413,11 @@ func TestSingleFileTotalMatch(t *testing.T) {
 
 func TestSingleFileAudiobookAgainstChapters(t *testing.T) {
 	data := &config.MediaDataConfig{PerTrackToleranceSeconds: 3, PerTrackToleranceSecondsMax: 30}
-	c := &database.AudiobookSearchResult{Title: "Der Zoo zieht um", Author: "Elfie Donnelly", ChapterCount: 9}
+	c := &database.AudiobookSearchResult{
+		Title:        "Der Zoo zieht um",
+		Author:       "Elfie Donnelly",
+		ChapterCount: 9,
+	}
 
 	chapterMs := []int64{54614, 441876, 389399, 238608, 148329, 471481, 243577, 313330, 329933}
 	db := make([]database.DbtrackWithArtist, len(chapterMs))
@@ -404,9 +426,16 @@ func TestSingleFileAudiobookAgainstChapters(t *testing.T) {
 		db[i].RuntimeMs = chapterMs[i]
 	}
 
-	local := []parser_v2.TrackInfo{{TrackNumber: 38, RuntimeMS: 2_545_544, Title: "der Zoo zieht um"}}
+	local := []parser_v2.TrackInfo{
+		{TrackNumber: 38, RuntimeMS: 2_545_544, Title: "der Zoo zieht um"},
+	}
 
-	if d := audiobookMatchDistance(c, "der Zoo zieht um", "Elfie Donnelly", 1); d > mediumRecThresh {
+	if d := audiobookMatchDistance(
+		c,
+		"der Zoo zieht um",
+		"Elfie Donnelly",
+		1,
+	); d > mediumRecThresh {
 		t.Fatalf("album distance %.3f: missing chapters must not count against a single file", d)
 	}
 
@@ -415,7 +444,14 @@ func TestSingleFileAudiobookAgainstChapters(t *testing.T) {
 		t.Fatalf("singleFileAudiobookTrack = %+v, %v", tr, ok)
 	}
 
-	if d := audiobookDistanceWithTracks(c, "der Zoo zieht um", "Elfie Donnelly", local, db, data); d > mediumRecThresh {
+	if d := audiobookDistanceWithTracks(
+		c,
+		"der Zoo zieht um",
+		"Elfie Donnelly",
+		local,
+		db,
+		data,
+	); d > mediumRecThresh {
 		t.Fatalf("full distance %.3f, want ≤ %.2f", d, mediumRecThresh)
 	}
 
@@ -430,7 +466,12 @@ func TestSingleFileAudiobookAgainstChapters(t *testing.T) {
 func TestSelectBestAudiobookMatchesUsesConfiguredMediumThresh(t *testing.T) {
 	// Runtime set and no local runtime: not a release cut differently than
 	// the chapters, so only the threshold decides.
-	m := &database.AudiobookSearchResult{Title: "The Hobbitt", Author: "J.R.R. Tolkien", ChapterCount: 12, Runtime: 600}
+	m := &database.AudiobookSearchResult{
+		Title:        "The Hobbitt",
+		Author:       "J.R.R. Tolkien",
+		ChapterCount: 12,
+		Runtime:      600,
+	}
 
 	d := audiobookMatchDistance(m, "The Hobbit", "J.R.R. Tolkien", 10)
 	if d <= 0 || d >= 0.7 {
@@ -438,13 +479,41 @@ func TestSelectBestAudiobookMatchesUsesConfiguredMediumThresh(t *testing.T) {
 	}
 
 	strict := &config.MediaDataConfig{MediumRecThresh: d / 2}
-	if got := selectBestAudiobookMatches([]*database.AudiobookSearchResult{m}, 10, 0, strict, "The Hobbit", "J.R.R. Tolkien"); len(got) != 0 {
-		t.Errorf("MediumRecThresh %v: got %d candidates, want 0 (distance %v)", strict.MediumRecThresh, len(got), d)
+	if got := selectBestAudiobookMatches(
+		[]*database.AudiobookSearchResult{m},
+		10,
+		0,
+		strict,
+		"The Hobbit",
+		"J.R.R. Tolkien",
+	); len(
+		got,
+	) != 0 {
+		t.Errorf(
+			"MediumRecThresh %v: got %d candidates, want 0 (distance %v)",
+			strict.MediumRecThresh,
+			len(got),
+			d,
+		)
 	}
 
 	lenient := &config.MediaDataConfig{MediumRecThresh: d + 0.01}
-	if got := selectBestAudiobookMatches([]*database.AudiobookSearchResult{m}, 10, 0, lenient, "The Hobbit", "J.R.R. Tolkien"); len(got) != 1 {
-		t.Errorf("MediumRecThresh %v: got %d candidates, want 1 (distance %v)", lenient.MediumRecThresh, len(got), d)
+	if got := selectBestAudiobookMatches(
+		[]*database.AudiobookSearchResult{m},
+		10,
+		0,
+		lenient,
+		"The Hobbit",
+		"J.R.R. Tolkien",
+	); len(
+		got,
+	) != 1 {
+		t.Errorf(
+			"MediumRecThresh %v: got %d candidates, want 1 (distance %v)",
+			lenient.MediumRecThresh,
+			len(got),
+			d,
+		)
 	}
 }
 
@@ -792,10 +861,25 @@ func TestRecommendationConfiguredThresholds(t *testing.T) {
 		want  albumRecommendation
 	}{
 		{"default medium rejects 0.35", []float64{0.35}, nil, recLow},
-		{"raised medium accepts 0.35", []float64{0.35}, &config.MediaDataConfig{MediumRecThresh: 0.4}, recStrong},
-		{"lowered medium rejects 0.2", []float64{0.2, 0.3}, &config.MediaDataConfig{MediumRecThresh: 0.1}, recNone},
+		{
+			"raised medium accepts 0.35",
+			[]float64{0.35},
+			&config.MediaDataConfig{MediumRecThresh: 0.4},
+			recStrong,
+		},
+		{
+			"lowered medium rejects 0.2",
+			[]float64{0.2, 0.3},
+			&config.MediaDataConfig{MediumRecThresh: 0.1},
+			recNone,
+		},
 		{"default strong: close pair is medium", []float64{0.05, 0.06}, nil, recMedium},
-		{"raised strong: close pair is strong", []float64{0.05, 0.06}, &config.MediaDataConfig{StrongRecThresh: 0.1}, recStrong},
+		{
+			"raised strong: close pair is strong",
+			[]float64{0.05, 0.06},
+			&config.MediaDataConfig{StrongRecThresh: 0.1},
+			recStrong,
+		},
 		{"zero means default", []float64{0.05, 0.06}, &config.MediaDataConfig{}, recMedium},
 	}
 
@@ -1133,7 +1217,9 @@ func TestUweJensenDiagnostic(t *testing.T) {
 func chaptersOf(n int, ms int64) []database.DbtrackWithArtist {
 	out := make([]database.DbtrackWithArtist, n)
 	for i := range out {
-		out[i] = database.DbtrackWithArtist{Dbtrack: database.Dbtrack{Title: "Kapitel", TrackNumber: uint16(i + 1), RuntimeMs: ms}}
+		out[i] = database.DbtrackWithArtist{
+			Dbtrack: database.Dbtrack{Title: "Kapitel", TrackNumber: uint16(i + 1), RuntimeMs: ms},
+		}
 	}
 
 	return out
@@ -1169,7 +1255,12 @@ func TestRepackedTotalMatch(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		if ok, _, _ := repackedTotalMatch(tc.local, chapters*chapterMs, chapters, data); ok != tc.want {
+		if ok, _, _ := repackedTotalMatch(
+			tc.local,
+			chapters*chapterMs,
+			chapters,
+			data,
+		); ok != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, ok, tc.want)
 		}
 	}
@@ -1214,22 +1305,44 @@ func TestSelectBestAudiobookMatchesRepacked(t *testing.T) {
 // the per-chapter counts.
 func TestAudiobookDistanceWithTracksRepacked(t *testing.T) {
 	data := &config.MediaDataConfig{PerTrackToleranceSeconds: 3, PerTrackToleranceSecondsMax: 30}
-	c := &database.AudiobookSearchResult{Title: "Keinhorn", Author: "Julian Leitloff", ChapterCount: 38}
+	c := &database.AudiobookSearchResult{
+		Title:        "Keinhorn",
+		Author:       "Julian Leitloff",
+		ChapterCount: 38,
+	}
 
 	db := chaptersOf(38, 300_000)
 
-	if d := audiobookDistanceWithTracks(c, "Keinhorn", "Julian Leitloff", filesOf(109, 38*300_000/109), db, data); d > mediumRecThresh {
+	if d := audiobookDistanceWithTracks(
+		c,
+		"Keinhorn",
+		"Julian Leitloff",
+		filesOf(109, 38*300_000/109),
+		db,
+		data,
+	); d > mediumRecThresh {
 		t.Errorf("repacked distance %.3f, want ≤ %.2f", d, mediumRecThresh)
 	}
 
-	if d := audiobookDistanceWithTracks(c, "Keinhorn", "Julian Leitloff", filesOf(109, 60_000), db, data); d <= mediumRecThresh {
+	if d := audiobookDistanceWithTracks(
+		c,
+		"Keinhorn",
+		"Julian Leitloff",
+		filesOf(109, 60_000),
+		db,
+		data,
+	); d <= mediumRecThresh {
 		t.Errorf("half-length folder distance %.3f, want > %.2f", d, mediumRecThresh)
 	}
 }
 
 func TestAudiobookDistanceWithTracksEmbeddedChapters(t *testing.T) {
 	data := &config.MediaDataConfig{PerTrackToleranceSeconds: 3, PerTrackToleranceSecondsMax: 30}
-	c := &database.AudiobookSearchResult{Title: "Ronja Räubertochter", Author: "Astrid Lindgren", ChapterCount: 10}
+	c := &database.AudiobookSearchResult{
+		Title:        "Ronja Räubertochter",
+		Author:       "Astrid Lindgren",
+		ChapterCount: 10,
+	}
 
 	// Two editions of the same length: chapters of 290/310 s and of 300 s.
 	uneven := chaptersOf(10, 300_000)
@@ -1262,7 +1375,11 @@ func TestAudiobookDistanceWithTracksEmbeddedChapters(t *testing.T) {
 	local := file(uneven)
 	for i := range local[0].Chapters {
 		// The release's own titles must not count against it.
-		local[0].Chapters[i].Title = fmt.Sprintf("%03d - Kapitel %d.1 - Ronja Räubertochter", i+1, i+1)
+		local[0].Chapters[i].Title = fmt.Sprintf(
+			"%03d - Kapitel %d.1 - Ronja Räubertochter",
+			i+1,
+			i+1,
+		)
 	}
 
 	right, wrong := dist(local, uneven), dist(local, even)
@@ -1272,7 +1389,11 @@ func TestAudiobookDistanceWithTracksEmbeddedChapters(t *testing.T) {
 	}
 
 	if right > dist(plain, uneven) {
-		t.Errorf("matching chapters %.4f worse than the total alone %.4f", right, dist(plain, uneven))
+		t.Errorf(
+			"matching chapters %.4f worse than the total alone %.4f",
+			right,
+			dist(plain, uneven),
+		)
 	}
 
 	// Chapters that do not all pair (or a different count) leave the total
@@ -1310,7 +1431,11 @@ func fileWithChapters(ms ...int64) parser_v2.TrackInfo {
 
 func TestReleaseChapterList(t *testing.T) {
 	data := &config.MediaDataConfig{PerTrackToleranceSeconds: 3, PerTrackToleranceSecondsMax: 30}
-	replace := &config.MediaDataConfig{PerTrackToleranceSeconds: 3, PerTrackToleranceSecondsMax: 30, ReplaceEmbeddedChapters: true}
+	replace := &config.MediaDataConfig{
+		PerTrackToleranceSeconds:    3,
+		PerTrackToleranceSecondsMax: 30,
+		ReplaceEmbeddedChapters:     true,
+	}
 
 	// The book: chapters of 200, 400 and 300 s (starts 0, 200, 600 s).
 	db := chaptersOf(3, 0)
@@ -1326,7 +1451,11 @@ func TestReleaseChapterList(t *testing.T) {
 	// Same cuts: the book's titles, the file's times - with or without the option.
 	same := fileWithChapters(201_000, 399_000, 300_000)
 	for _, d := range []*config.MediaDataConfig{data, replace} {
-		want := []tags.Chapter{ch("Kapitel 1", 0, 201_000), ch("Kapitel 2", 201_000, 399_000), ch("Kapitel 3", 600_000, 300_000)}
+		want := []tags.Chapter{
+			ch("Kapitel 1", 0, 201_000),
+			ch("Kapitel 2", 201_000, 399_000),
+			ch("Kapitel 3", 600_000, 300_000),
+		}
 		if got := releaseChapterList(&same, db, d); !slices.Equal(got, want) {
 			t.Errorf("same cuts (replace %v): %+v", d.ReplaceEmbeddedChapters, got)
 		}
@@ -1338,8 +1467,20 @@ func TestReleaseChapterList(t *testing.T) {
 	// Option A: the file's cuts, each titled after the chapter it starts in.
 	// The piece at 600 s starts exactly where Kapitel 3 does.
 	wantA := []tags.Chapter{
-		ch("Kapitel 1", 0, 150_000), ch("Kapitel 1", 150_000, 150_000), ch("Kapitel 2", 300_000, 150_000),
-		ch("Kapitel 2", 450_000, 150_000), ch("Kapitel 3", 600_000, 150_000), ch("Kapitel 3", 750_000, 150_000),
+		ch(
+			"Kapitel 1",
+			0,
+			150_000,
+		),
+		ch("Kapitel 1", 150_000, 150_000),
+		ch("Kapitel 2", 300_000, 150_000),
+		ch(
+			"Kapitel 2",
+			450_000,
+			150_000,
+		),
+		ch("Kapitel 3", 600_000, 150_000),
+		ch("Kapitel 3", 750_000, 150_000),
 	}
 	if got := releaseChapterList(&pieces, db, data); !slices.Equal(got, wantA) {
 		t.Errorf("titled by start: %+v", got)
@@ -1349,7 +1490,11 @@ func TestReleaseChapterList(t *testing.T) {
 	long := pieces
 	long.RuntimeMS = 909_000
 
-	wantB := []tags.Chapter{ch("Kapitel 1", 0, 202_000), ch("Kapitel 2", 202_000, 404_000), ch("Kapitel 3", 606_000, 303_000)}
+	wantB := []tags.Chapter{
+		ch("Kapitel 1", 0, 202_000),
+		ch("Kapitel 2", 202_000, 404_000),
+		ch("Kapitel 3", 606_000, 303_000),
+	}
 	if got := releaseChapterList(&long, db, replace); !slices.Equal(got, wantB) {
 		t.Errorf("replaced: %+v", got)
 	}
@@ -1400,11 +1545,31 @@ func TestAlbumMatchDistanceCountPenalties(t *testing.T) {
 	}
 
 	allowExtra := &config.MediaDataConfig{AllowExtraTracks: true}
-	if d := albumMatchDistance(c, "Pink Floyd", "The Wall", "", "", "", 0, 12, allowExtra); d != exact {
+	if d := albumMatchDistance(
+		c,
+		"Pink Floyd",
+		"The Wall",
+		"",
+		"",
+		"",
+		0,
+		12,
+		allowExtra,
+	); d != exact {
 		t.Errorf("allow_extra_tracks: extra files still penalised: %v", d)
 	}
 
-	if d := albumMatchDistance(c, "Pink Floyd", "The Wall", "", "", "", 0, 8, allowExtra); d != missing {
+	if d := albumMatchDistance(
+		c,
+		"Pink Floyd",
+		"The Wall",
+		"",
+		"",
+		"",
+		0,
+		8,
+		allowExtra,
+	); d != missing {
 		t.Errorf("allow_extra_tracks changed the missing-track penalty: %v", d)
 	}
 
@@ -1416,11 +1581,28 @@ func TestAlbumMatchDistanceCountPenalties(t *testing.T) {
 func TestSelectBestAlbumMatchesCountMismatch(t *testing.T) {
 	// 3 tracks against 12 local files: far over the medium threshold on the
 	// count penalties alone.
-	short := &database.AlbumSearchResult{ID: 1, Title: "The Wall", Artist: "Pink Floyd", TotalTracks: 3}
+	short := &database.AlbumSearchResult{
+		ID:          1,
+		Title:       "The Wall",
+		Artist:      "Pink Floyd",
+		TotalTracks: 3,
+	}
 	other := &database.AlbumSearchResult{ID: 2, Title: "Animals", Artist: "Genesis", TotalTracks: 3}
 	matches := []*database.AlbumSearchResult{short, other}
 
-	if got := selectBestAlbumMatches(matches, 12, "Pink Floyd", "The Wall", "", "", "", 0, nil); len(got) != 0 {
+	if got := selectBestAlbumMatches(
+		matches,
+		12,
+		"Pink Floyd",
+		"The Wall",
+		"",
+		"",
+		"",
+		0,
+		nil,
+	); len(
+		got,
+	) != 0 {
 		t.Fatalf("without the option: %d candidates", len(got))
 	}
 
@@ -1452,12 +1634,25 @@ func BenchmarkStringDist(b *testing.B) {
 // matrixTracks is a 40-file folder against a 15-chapter book, with titles
 // that exercise folding, patterns and parentheticals.
 func matrixTracks() ([]parser_v2.TrackInfo, []database.DbtrackWithArtist) {
-	titles := []string{"Der alte Seebär", "Müller & Söhne (Live)", "Kapitel 3, The", "Another Brick in the Wall, Part 1",
-		"Vorspann feat. Someone", "Straße (Remastered 2011)", "Das Ende [Bonus]", "Teil (#4)"}
+	titles := []string{
+		"Der alte Seebär",
+		"Müller & Söhne (Live)",
+		"Kapitel 3, The",
+		"Another Brick in the Wall, Part 1",
+		"Vorspann feat. Someone",
+		"Straße (Remastered 2011)",
+		"Das Ende [Bonus]",
+		"Teil (#4)",
+	}
 
 	local := make([]parser_v2.TrackInfo, 40)
 	for i := range local {
-		local[i] = parser_v2.TrackInfo{Title: titles[i%len(titles)], Artist: "Robert", TrackNumber: i + 1, RuntimeMS: int64(100_000 + i*7_000)}
+		local[i] = parser_v2.TrackInfo{
+			Title:       titles[i%len(titles)],
+			Artist:      "Robert",
+			TrackNumber: i + 1,
+			RuntimeMS:   int64(100_000 + i*7_000),
+		}
 	}
 
 	db := make([]database.DbtrackWithArtist, 15)
@@ -1483,8 +1678,25 @@ func TestTrackScorerReuse(t *testing.T) {
 
 			for i := range db {
 				for j := range local {
-					if got, want := sc.dist(&local[j], &db[i], &lts[j], &dts[i]), trackDistance(&local[j], &db[i], isVA, true, data); got != want {
-						t.Fatalf("%q vs %q: reused %v, single %v", local[j].Title, db[i].Title, got, want)
+					if got, want := sc.dist(
+						&local[j],
+						&db[i],
+						&lts[j],
+						&dts[i],
+					), trackDistance(
+						&local[j],
+						&db[i],
+						isVA,
+						true,
+						data,
+					); got != want {
+						t.Fatalf(
+							"%q vs %q: reused %v, single %v",
+							local[j].Title,
+							db[i].Title,
+							got,
+							want,
+						)
 					}
 				}
 			}

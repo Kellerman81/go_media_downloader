@@ -54,7 +54,7 @@ var (
 	languages     = []string{"en"}
 	languageNames = map[string]string{"en": "English"}
 	// catalogs hold the translations of each language but English.
-	catalogs = map[string]map[string]string{}
+	catalogs = make(map[string]map[string]string)
 )
 
 // langFile is a language file of i18nDir.
@@ -68,7 +68,11 @@ type langFile struct {
 func loadLanguages(dir string) {
 	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
 
-	langs, names, cats := []string{"en"}, map[string]string{"en": "English"}, map[string]map[string]string{}
+	langs, names, cats := []string{
+		"en",
+	}, map[string]string{
+		"en": "English",
+	}, make(map[string]map[string]string)
 
 	for _, f := range files {
 		lang := strings.ToLower(strings.TrimSuffix(filepath.Base(f), ".json"))
@@ -85,6 +89,7 @@ func loadLanguages(dir string) {
 
 		if err != nil {
 			logger.Logtype("error", 0).Err(err).Str("file", f).Msg("language file")
+
 			continue
 		}
 
@@ -97,7 +102,12 @@ func loadLanguages(dir string) {
 			}
 
 			if err := trCheck(key, tr); err != nil {
-				logger.Logtype("warn", 0).Err(err).Str("file", f).Str("text", key).Msg("language file")
+				logger.Logtype("warn", 0).
+					Err(err).
+					Str("file", f).
+					Str("text", key).
+					Msg("language file")
+
 				continue
 			}
 
@@ -156,7 +166,7 @@ func tf(format string, args ...any) string {
 
 	for _, a := range args {
 		b.WriteRune(trSep)
-		b.WriteString(fmt.Sprint(a))
+		fmt.Fprint(&b, a)
 	}
 
 	b.WriteRune(trClose)
@@ -180,7 +190,18 @@ func trFormat(format string, args []string) string {
 	return fmt.Sprintf(trVerbRe.ReplaceAllString(format, "%${1}s"), vals...)
 }
 
-var trJSONEsc = strings.NewReplacer(`\u0026`, "&", `\u003c`, "<", `\u003e`, ">", `\"`, `"`, `\\`, `\`)
+var trJSONEsc = strings.NewReplacer(
+	`\u0026`,
+	"&",
+	`\u003c`,
+	"<",
+	`\u003e`,
+	">",
+	`\"`,
+	`"`,
+	`\\`,
+	`\`,
+)
 
 // trLookup translates a marked text. It reaches here escaped like its
 // surroundings (HTML: &amp; &#34; &#39;, JSON: \u0026 \"), so a text
@@ -247,6 +268,7 @@ func translateOutput(out []byte, lang string) []byte {
 		b.Write(out[:start])
 		b.WriteString(text)
 		b.Write(out[end+len(closeMark):])
+
 		out = b.Bytes()
 	}
 
@@ -332,8 +354,11 @@ func (w *trWriter) decide() {
 	}
 
 	w.decided = true
+
 	ct := w.Header().Get("Content-Type")
-	w.hold = strings.HasPrefix(ct, "text/html") || strings.HasPrefix(ct, "application/json") || strings.HasPrefix(ct, "text/plain")
+
+	w.hold = strings.HasPrefix(ct, "text/html") || strings.HasPrefix(ct, "application/json") ||
+		strings.HasPrefix(ct, "text/plain")
 }
 
 func (w *trWriter) Write(p []byte) (int, error) {
@@ -379,6 +404,7 @@ func (w *trWriter) finish(c *gin.Context) {
 	out := w.buf.Bytes()
 	if bytes.ContainsRune(out, trOpen) || bytes.Contains(out, []byte("_t")) {
 		out = translateOutput(out, requestLanguage(c))
+
 		w.Header().Del("Content-Length")
 	}
 
@@ -391,10 +417,12 @@ func (w *trWriter) finish(c *gin.Context) {
 func i18nMiddleware(c *gin.Context) {
 	if c.Request.Method == http.MethodHead {
 		c.Next()
+
 		return
 	}
 
 	w := &trWriter{ResponseWriter: c.Writer}
+
 	c.Writer = w
 
 	c.Next()

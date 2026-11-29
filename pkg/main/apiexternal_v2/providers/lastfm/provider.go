@@ -134,6 +134,7 @@ const lfmErrNotFound = 6
 // into errors instead of silently empty results.
 func (p *Provider) get(ctx context.Context, ep string, out any) error {
 	var raw json.RawMessage
+
 	if err := p.MakeRequest(ctx, "GET", ep, nil, &raw, nil); err != nil {
 		return err
 	}
@@ -147,8 +148,9 @@ func (p *Provider) get(ctx context.Context, ep string, out any) error {
 
 func checkLFMError(raw []byte) error {
 	var e lfmErrorResponse
+
 	if json.Unmarshal(raw, &e) != nil || e.Error == 0 {
-		return nil
+		return nil //nolint:nilerr // not an error response
 	}
 
 	msg := logger.JoinStrings("lastfm error ", strconv.Itoa(e.Error), ": ", e.Message)
@@ -180,6 +182,7 @@ func (p *Provider) GetTopArtists(ctx context.Context, page, limit int) ([]ChartE
 	)
 
 	var resp lfmChartTopArtistsResponse
+
 	if err := p.get(ctx, ep, &resp); err != nil {
 		return nil, err
 	}
@@ -203,6 +206,7 @@ func (p *Provider) GetTopTracks(ctx context.Context, page, limit int) ([]ChartEn
 	)
 
 	var resp lfmChartTopTracksResponse
+
 	if err := p.get(ctx, ep, &resp); err != nil {
 		return nil, err
 	}
@@ -232,6 +236,7 @@ func (p *Provider) GetTopArtistsByCountry(
 	)
 
 	var resp lfmGeoTopArtistsResponse
+
 	if err := p.get(ctx, ep, &resp); err != nil {
 		return nil, err
 	}
@@ -260,6 +265,7 @@ func (p *Provider) GetTopTracksByCountry(
 	)
 
 	var resp lfmGeoTopTracksResponse
+
 	if err := p.get(ctx, ep, &resp); err != nil {
 		return nil, err
 	}
@@ -289,6 +295,7 @@ func (p *Provider) GetTopAlbumsByTag(
 	)
 
 	var resp lfmTagTopAlbumsResponse
+
 	if err := p.get(ctx, ep, &resp); err != nil {
 		return nil, err
 	}
@@ -318,6 +325,7 @@ func (p *Provider) GetTopArtistsByTag(
 
 	// tag.gettopartists returns the same shape as chart.gettopartists
 	var resp lfmChartTopArtistsResponse
+
 	if err := p.get(ctx, ep, &resp); err != nil {
 		return nil, err
 	}
@@ -340,6 +348,7 @@ func (p *Provider) GetArtistInfo(
 	}
 
 	var extra []string
+
 	if mbid != "" {
 		extra = append(extra, "mbid", mbid)
 	} else {
@@ -349,6 +358,7 @@ func (p *Provider) GetArtistInfo(
 	ep := endpoint("artist.getinfo", extra...)
 
 	var resp lfmArtistInfoResponse
+
 	if err := p.get(ctx, ep, &resp); err != nil {
 		return nil, err
 	}
@@ -367,6 +377,7 @@ func (p *Provider) GetAlbumInfo(
 	}
 
 	var extra []string
+
 	if mbid != "" {
 		extra = append(extra, "mbid", mbid)
 	} else {
@@ -376,6 +387,7 @@ func (p *Provider) GetAlbumInfo(
 	ep := endpoint("album.getinfo", extra...)
 
 	var resp lfmAlbumInfoResponse
+
 	if err := p.get(ctx, ep, &resp); err != nil {
 		return nil, err
 	}
@@ -403,6 +415,7 @@ func (p *Provider) SearchArtists(
 	)
 
 	var resp lfmArtistSearchResponse
+
 	if err := p.get(ctx, ep, &resp); err != nil {
 		return nil, err
 	}
@@ -426,6 +439,7 @@ func (p *Provider) SearchAlbums(
 	)
 
 	var resp lfmAlbumSearchResponse
+
 	if err := p.get(ctx, ep, &resp); err != nil {
 		return nil, err
 	}

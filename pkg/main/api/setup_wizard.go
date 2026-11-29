@@ -1,4 +1,4 @@
-// Package api - setup_wizard.go implements an in-app guided setup flow that
+// setup_wizard.go implements an in-app guided setup flow that
 // walks a user through the same Media-groups -> Tools -> Paths -> Services ->
 // Indexer -> Downloader -> Lists -> Finalize chain that would otherwise
 // require hand-editing config.toml. Every step is optional/skippable. The
@@ -15,6 +15,7 @@
 // profile into the actual media groups. State between steps is carried in
 // hidden form fields (see wizardState) rather than server-side session
 // storage, so each request stays stateless.
+
 package api
 
 import (
@@ -92,6 +93,7 @@ func adminPageSetupWizard(ctx *gin.Context) {
 	pageNode := page("Setup Wizard", false, false, true, renderSetupWizardShell(csrfToken))
 
 	var buf strings.Builder
+
 	pageNode.Render(&buf)
 
 	ctx.Header("Content-Type", "text/html")
@@ -137,8 +139,14 @@ func wizardConfigLooksDefault() bool {
 		config.GetSettingsIndexerAll(),
 		func(i config.IndexersConfig) string { return i.Name },
 	)
-	paths := wizardNames(config.GetSettingsPathAll(), func(p config.PathsConfig) string { return p.Name })
-	lists := wizardNames(config.GetSettingsListAll(), func(l config.ListsConfig) string { return l.Name })
+	paths := wizardNames(
+		config.GetSettingsPathAll(),
+		func(p config.PathsConfig) string { return p.Name },
+	)
+	lists := wizardNames(
+		config.GetSettingsListAll(),
+		func(l config.ListsConfig) string { return l.Name },
+	)
 
 	if !isInitialOnly(downloaders) || !isInitialOnly(indexers) || !isInitialOnly(paths) ||
 		!isInitialOnly(lists) {
@@ -217,6 +225,7 @@ func HandleWizardStepSave(c *gin.Context) {
 		if name != "" {
 			state.Indexer = name
 		}
+
 	case wizStepDownloader:
 		var name string
 
@@ -224,6 +233,7 @@ func HandleWizardStepSave(c *gin.Context) {
 		if name != "" {
 			state.Downloader = name
 		}
+
 	case wizStepFinalize:
 		alert = wizardSaveFinalizeStep(c, state)
 	}
@@ -235,7 +245,10 @@ func HandleWizardStepSave(c *gin.Context) {
 	if strings.Contains(alert, "alert-danger") {
 		c.Header("HX-Retarget", "#wizardStepAlert")
 		c.Header("HX-Reswap", "innerHTML")
-		c.String(http.StatusOK, alert+"<script>document.getElementById('wizardStepAlert').scrollIntoView({behavior: 'smooth'})</script>")
+		c.String(
+			http.StatusOK,
+			alert+"<script>document.getElementById('wizardStepAlert').scrollIntoView({behavior: 'smooth'})</script>",
+		)
 
 		return
 	}
@@ -245,7 +258,10 @@ func HandleWizardStepSave(c *gin.Context) {
 		next = wizardLastStep
 	}
 
-	c.String(http.StatusOK, alert+renderComponentToString(renderWizardFragment(next, csrfToken, state)))
+	c.String(
+		http.StatusOK,
+		alert+renderComponentToString(renderWizardFragment(next, csrfToken, state)),
+	)
 }
 
 func wizardParseStep(raw string) int {
@@ -291,14 +307,16 @@ func readWizardState(c *gin.Context) wizardState {
 }
 
 func wizardHiddenState(state wizardState) gomponents.Node {
-	nodes := []gomponents.Node{
+	nodes := make([]gomponents.Node, 0, 2+4*len(wizardMediaGroupDefs))
+
+	nodes = append(nodes,
 		html.Input(html.Type("hidden"), html.Name("wizard_ctx_indexer"), html.Value(state.Indexer)),
 		html.Input(
 			html.Type("hidden"),
 			html.Name("wizard_ctx_downloader"),
 			html.Value(state.Downloader),
 		),
-	}
+	)
 
 	for _, d := range wizardMediaGroupDefs {
 		g := state.Groups[d.key]
@@ -542,6 +560,7 @@ func wizardApplyExtensions(cfg *config.PathsConfig, kind string) {
 	case "video":
 		cfg.AllowedVideoExtensions = []string{".mkv", ".mp4", ".avi", ".m4v"}
 		cfg.AllowedOtherExtensions = []string{".srt", ".nfo", ".idx", ".sub"}
+
 	case "music", "audiobook":
 		cfg.AllowedAudioExtensions = []string{".mp3", ".flac", ".m4a", ".m4b", ".ogg", ".opus"}
 	case "book":
@@ -568,9 +587,19 @@ func wizardExtensionHint(kind string) string {
 // for the given groups: an existing media group of the same name (its data,
 // import, notification and list settings would be lost) or an existing
 // "<name>-Quality" / "<name>-Regex" profile.
-func wizardConflicts(mc *config.MediaConfig, groups []wizardMediaGroupDef, state wizardState) []string {
-	regexNames := wizardNames(config.GetSettingsRegexAll(), func(r config.RegexConfig) string { return r.Name })
-	schedulerNames := wizardNames(config.GetSettingsSchedulerAll(), func(s config.SchedulerConfig) string { return s.Name })
+func wizardConflicts(
+	mc *config.MediaConfig,
+	groups []wizardMediaGroupDef,
+	state wizardState,
+) []string {
+	regexNames := wizardNames(
+		config.GetSettingsRegexAll(),
+		func(r config.RegexConfig) string { return r.Name },
+	)
+	schedulerNames := wizardNames(
+		config.GetSettingsSchedulerAll(),
+		func(s config.SchedulerConfig) string { return s.Name },
+	)
 
 	var conflicts []string
 
@@ -711,7 +740,9 @@ func renderWizardStepPaths(csrfToken string, state wizardState) gomponents.Node 
 			html.H5(gomponents.Text(g.Name)),
 			html.P(
 				html.Class("text-muted small"),
-				gomponents.Text("Extensions applied automatically: "+wizardExtensionHint(d.qualityKind)),
+				gomponents.Text(
+					"Extensions applied automatically: "+wizardExtensionHint(d.qualityKind),
+				),
 			),
 			renderFormGroup(
 				"wizard_path",
@@ -745,11 +776,19 @@ func renderWizardStepPaths(csrfToken string, state wizardState) gomponents.Node 
 			html.Class("config-form"),
 			html.ID("wizardStepForm"),
 			html.Div(html.Class("row"), gomponents.Group(rows)),
-			html.Div(html.Class("form-check mt-2"),
-				html.Input(html.Type("checkbox"), html.Class("form-check-input"), html.ID("wizPathCreate"),
-					html.Name("wizard_path_create"), html.Value("1"), html.Checked()),
+			html.Div(
+				html.Class("form-check mt-2"),
+				html.Input(
+					html.Type("checkbox"),
+					html.Class("form-check-input"),
+					html.ID("wizPathCreate"),
+					html.Name("wizard_path_create"),
+					html.Value("1"),
+					html.Checked(),
+				),
 				html.Label(html.Class("form-check-label"), html.For("wizPathCreate"),
-					gomponents.Text("Create folders that don't exist yet"))),
+					gomponents.Text("Create folders that don't exist yet")),
+			),
 			html.Div(
 				html.Class("form-group submit-group mt-3"),
 				wizardSaveButton(wizStepPaths, csrfToken),
@@ -765,20 +804,40 @@ func wizardSavePathsStep(
 ) (alert string, groups map[string]wizardGroupState) {
 	groups = state.Groups
 	if groups == nil {
-		groups = map[string]wizardGroupState{}
+		groups = make(map[string]wizardGroupState)
 	}
 
-	var folders []wizardFolder
+	enabled := wizardEnabledGroups(state)
+	folders := make([]wizardFolder, 0, 2*len(enabled))
 
-	for _, d := range wizardEnabledGroups(state) {
+	for _, d := range enabled {
 		name := groups[d.key].Name
-		folders = append(folders,
-			wizardFolder{group: name, kind: "library", path: strings.TrimSpace(c.PostForm("wizard_path_Library" + d.label))},
-			wizardFolder{group: name, kind: "import", path: strings.TrimSpace(c.PostForm("wizard_path_Import" + d.label))})
+
+		folders = append(
+			folders,
+			wizardFolder{
+				group: name,
+				kind:  "library",
+				path:  strings.TrimSpace(c.PostForm("wizard_path_Library" + d.label)),
+			},
+			wizardFolder{
+				group: name,
+				kind:  "import",
+				path:  strings.TrimSpace(c.PostForm("wizard_path_Import" + d.label)),
+			},
+		)
 	}
 
-	if problems := wizardCheckFolders(folders, c.PostForm("wizard_path_create") != ""); len(problems) > 0 {
-		return renderAlert("Nothing was saved, please correct: "+strings.Join(problems, "; "), "danger"), groups
+	if problems := wizardCheckFolders(
+		folders,
+		c.PostForm("wizard_path_create") != "",
+	); len(
+		problems,
+	) > 0 {
+		return renderAlert(
+			"Nothing was saved, please correct: "+strings.Join(problems, "; "),
+			"danger",
+		), groups
 	}
 
 	var created, failed []string
@@ -790,7 +849,9 @@ func wizardSavePathsStep(
 			cfg := config.PathsConfig{Name: g.Name + "-Library", Path: lib}
 			wizardApplyExtensions(&cfg, d.qualityKind)
 
-			if err := config.UpdateCfgEntry(config.Conf{Name: "path_" + cfg.Name, Data: cfg}); err != nil {
+			if err := config.UpdateCfgEntry(
+				config.Conf{Name: "path_" + cfg.Name, Data: cfg},
+			); err != nil {
 				failed = append(failed, cfg.Name+": "+err.Error())
 			} else {
 				g.LibraryPath = cfg.Name
@@ -802,7 +863,9 @@ func wizardSavePathsStep(
 			cfg := config.PathsConfig{Name: g.Name + "-Import", Path: imp}
 			wizardApplyExtensions(&cfg, d.qualityKind)
 
-			if err := config.UpdateCfgEntry(config.Conf{Name: "path_" + cfg.Name, Data: cfg}); err != nil {
+			if err := config.UpdateCfgEntry(
+				config.Conf{Name: "path_" + cfg.Name, Data: cfg},
+			); err != nil {
 				failed = append(failed, cfg.Name+": "+err.Error())
 			} else {
 				g.ImportPath = cfg.Name
@@ -850,9 +913,13 @@ func renderWizardStepIndexer(csrfToken string) gomponents.Node {
 					),
 					renderFormGroup(
 						"wizard_indexer",
-						map[string]string{"IndexerType": "Newznab (Usenet) or Torznab (torrent). Torznab is saved as newznab; torrent results are detected from a URL containing \"torznab\" or \"torrent\"."},
+						map[string]string{
+							"IndexerType": "Newznab (Usenet) or Torznab (torrent). Torznab is saved as newznab; torrent results are detected from a URL containing \"torznab\" or \"torrent\".",
+						},
 						map[string]string{"IndexerType": "Indexer Type"},
-						"IndexerType", "select", "newznab",
+						"IndexerType",
+						"select",
+						"newznab",
 						map[string][]string{"options": {"newznab", "torznab"}},
 					),
 				),
@@ -876,18 +943,37 @@ func renderWizardStepIndexer(csrfToken string) gomponents.Node {
 			html.H6(html.Class("mt-3 mb-1"), gomponents.Text("Request limits")),
 			html.P(html.Class("small text-muted mb-2"), gomponents.Text(
 				"Too many requests can get your indexer account blocked. 5 calls per 20 seconds is safe for most indexers; "+
-					"choosing a known indexer above fills in its limits. Free accounts often have a daily API limit (e.g. 25 or 100): enter it, 0 means none.")),
+					"choosing a known indexer above fills in its limits. Free accounts often have a daily API limit (e.g. 25 or 100): enter it, 0 means none.",
+			)),
 			html.Div(
 				html.Class("row"),
 				html.Div(html.Class("col-md-4"), renderFormGroup("wizard_indexer",
 					map[string]string{"Limitercalls": "Requests allowed per time window"},
 					map[string]string{"Limitercalls": "Calls"}, "Limitercalls", "number", 5, nil)),
-				html.Div(html.Class("col-md-4"), renderFormGroup("wizard_indexer",
+				html.Div(html.Class("col-md-4"), renderFormGroup(
+					"wizard_indexer",
 					map[string]string{"Limiterseconds": "Length of the time window"},
-					map[string]string{"Limiterseconds": "Per seconds"}, "Limiterseconds", "number", 20, nil)),
-				html.Div(html.Class("col-md-4"), renderFormGroup("wizard_indexer",
-					map[string]string{"LimitercallsDaily": "API calls per day your account allows (0: no limit)"},
-					map[string]string{"LimitercallsDaily": "Daily limit"}, "LimitercallsDaily", "number", 0, nil)),
+					map[string]string{
+						"Limiterseconds": "Per seconds",
+					},
+					"Limiterseconds",
+					"number",
+					20,
+					nil,
+				)),
+				html.Div(html.Class("col-md-4"), renderFormGroup(
+					"wizard_indexer",
+					map[string]string{
+						"LimitercallsDaily": "API calls per day your account allows (0: no limit)",
+					},
+					map[string]string{
+						"LimitercallsDaily": "Daily limit",
+					},
+					"LimitercallsDaily",
+					"number",
+					0,
+					nil,
+				)),
 			),
 			html.Div(
 				html.Class("form-group submit-group mt-3"),
@@ -923,7 +1009,10 @@ func wizardSaveIndexerStep(c *gin.Context) (alert, name string) {
 
 	// The limits as entered; 5 per 20 s when left empty.
 	atoi := func(field string, def int) int {
-		if n, err := strconv.Atoi(strings.TrimSpace(c.PostForm("wizard_indexer_" + field))); err == nil && n >= 0 {
+		if n, err := strconv.Atoi(
+			strings.TrimSpace(c.PostForm("wizard_indexer_" + field)),
+		); err == nil &&
+			n >= 0 {
 			return n
 		}
 
@@ -969,6 +1058,7 @@ func HandleWizardTestIndexer(c *gin.Context) {
 
 	if rawURL == "" {
 		c.String(http.StatusOK, renderAlert("Enter a URL first.", "warning"))
+
 		return
 	}
 
@@ -984,6 +1074,7 @@ func HandleWizardTestIndexer(c *gin.Context) {
 
 	if err := provider.TestConnection(ctx); err != nil {
 		c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -1016,18 +1107,27 @@ func renderWizardStepDownloader(csrfToken string) gomponents.Node {
 					),
 					renderFormGroup(
 						"wizard_downloader",
-						map[string]string{"DlType": "Which download client to use - leave unset to skip this step"},
+						map[string]string{
+							"DlType": "Which download client to use - leave unset to skip this step",
+						},
 						map[string]string{"DlType": "Client Type"},
-						"DlType", "select", "",
+						"DlType",
+						"select",
+						"",
 						map[string][]string{
 							"options": append([]string{""}, providers.DownloadClientTypeNames()...),
 						},
 					),
 					renderFormGroup(
 						"wizard_downloader",
-						map[string]string{"Hostname": "Host or IP of the download client (leave empty for drone)"},
+						map[string]string{
+							"Hostname": "Host or IP of the download client (leave empty for drone)",
+						},
 						map[string]string{"Hostname": "Hostname"},
-						"Hostname", "text", "", nil,
+						"Hostname",
+						"text",
+						"",
+						nil,
 					),
 					renderFormGroup(
 						"wizard_downloader",
@@ -1118,19 +1218,29 @@ func HandleWizardTestDownloader(c *gin.Context) {
 
 	if dlType == "" || dlType == "drone" {
 		c.String(http.StatusOK, renderAlert("This client type has nothing to test.", "warning"))
+
 		return
 	}
 
 	if hostname == "" {
 		c.String(http.StatusOK, renderAlert("Enter a hostname first.", "warning"))
+
 		return
 	}
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), wizardTestTimeout)
 	defer cancel()
 
-	if err := wizardTestDownloaderConnection(ctx, dlType, hostname, port, username, password); err != nil {
+	if err := wizardTestDownloaderConnection(
+		ctx,
+		dlType,
+		hostname,
+		port,
+		username,
+		password,
+	); err != nil {
 		c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -1139,11 +1249,20 @@ func HandleWizardTestDownloader(c *gin.Context) {
 	result := renderAlert("Connection succeeded.", "success")
 
 	dir, err := wizardClientDir(ctx, &config.DownloaderConfig{
-		Name: "wizard-test", DlType: dlType, Hostname: hostname, Port: port, Username: username, Password: password,
+		Name:     "wizard-test",
+		DlType:   dlType,
+		Hostname: hostname,
+		Port:     port,
+		Username: username,
+		Password: password,
 	}, "")
 	if err == nil && dir != "" {
 		msg, level := wizardDirVerdict(dir, "")
-		result += renderAlert("Finished downloads go to "+dir+" (per-category folders are checked in the Finalize step). "+msg, level)
+
+		result += renderAlert(
+			"Finished downloads go to "+dir+" (per-category folders are checked in the Finalize step). "+msg,
+			level,
+		)
 	}
 
 	c.String(http.StatusOK, result)
@@ -1235,7 +1354,10 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 		warn = " Note: no indexer/download client was configured in this run, so each group's quality profile will be created with an empty indexer/downloader - add one under Settings -> Quality (or go back to the Indexer and Download Client steps) before expecting searches to actually run."
 	}
 
-	listNames := wizardNames(config.GetSettingsListAll(), func(l config.ListsConfig) string { return l.Name })
+	listNames := wizardNames(
+		config.GetSettingsListAll(),
+		func(l config.ListsConfig) string { return l.Name },
+	)
 
 	rows := make([]gomponents.Node, 0, len(enabled))
 
@@ -1258,7 +1380,7 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 				"wizard_finalize",
 				map[string]string{"Lists" + d.label: "Feed(s) that add wanted " + g.Name},
 				map[string]string{"Lists" + d.label: "Lists"},
-				"Lists"+d.label, "selectarray", []string{},
+				"Lists"+d.label, "selectarray", make([]string, 0),
 				map[string][]string{"options": listNames},
 			),
 			renderWizardGroupRecommend(d, g),
@@ -1279,14 +1401,41 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 			html.Div(html.Class("row"), gomponents.Group(rows)),
 			html.Div(
 				html.Class("form-group submit-group mt-3"),
-				html.Button(html.Class("btn btn-primary me-2"), html.Type("button"),
-					html.I(html.Class("fa-solid fa-list-check me-1")), gomponents.Text("Review"),
-					hx.Post("/api/admin/wizard/review"), hx.Target("#wizardReview"), hx.Swap("innerHTML"),
-					hx.Include("#wizardStepForm, #wizardCarry"), hx.Headers(wizardCSRFHeader(csrfToken))),
-				gomponents.If(state.Downloader != "", html.Button(html.Class("btn btn-outline-info me-2"), html.Type("button"),
-					html.I(html.Class("fa-solid fa-folder-open me-1")), gomponents.Text("Check download folders"),
-					hx.Post("/api/admin/wizard/test/dlfolders"), hx.Target("#wizardDlFolders"), hx.Swap("innerHTML"),
-					hx.Include("#wizardStepForm, #wizardCarry"), hx.Headers(wizardCSRFHeader(csrfToken)))),
+				html.Button(
+					html.Class("btn btn-primary me-2"),
+					html.Type("button"),
+					html.I(html.Class("fa-solid fa-list-check me-1")),
+					gomponents.Text("Review"),
+					hx.Post(
+						"/api/admin/wizard/review",
+					),
+					hx.Target("#wizardReview"),
+					hx.Swap("innerHTML"),
+					hx.Include(
+						"#wizardStepForm, #wizardCarry",
+					),
+					hx.Headers(wizardCSRFHeader(csrfToken)),
+				),
+				gomponents.If(
+					state.Downloader != "",
+					html.Button(
+						html.Class("btn btn-outline-info me-2"),
+						html.Type("button"),
+						html.I(
+							html.Class("fa-solid fa-folder-open me-1"),
+						),
+						gomponents.Text("Check download folders"),
+						hx.Post(
+							"/api/admin/wizard/test/dlfolders",
+						),
+						hx.Target("#wizardDlFolders"),
+						hx.Swap("innerHTML"),
+						hx.Include(
+							"#wizardStepForm, #wizardCarry",
+						),
+						hx.Headers(wizardCSRFHeader(csrfToken)),
+					),
+				),
 				wizardNextButton(wizStepFinalize, "Skip & Finish"),
 			),
 		),
@@ -1333,6 +1482,7 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 		g := state.Groups[d.key]
 
 		gs, bad := wizardReadGroupSettings(c, d, g)
+
 		invalid = append(invalid, bad...)
 
 		schedulerName := g.Name + "-Schedule"
@@ -1364,12 +1514,14 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 		if g.LibraryPath != "" {
 			data := config.MediaDataConfig{TemplatePath: g.LibraryPath}
 			wizardApplyMediaDefaults(d.key, gs.audio, &data, nil)
+
 			mtc.Data = []config.MediaDataConfig{data}
 		}
 
 		if g.ImportPath != "" {
 			imp := config.MediaDataImportConfig{TemplatePath: g.ImportPath}
 			wizardApplyMediaDefaults(d.key, gs.audio, nil, &imp)
+
 			mtc.DataImport = []config.MediaDataImportConfig{imp}
 		}
 
@@ -1387,6 +1539,7 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 		// indexer or download client, so the group is usable once they are
 		// added under Settings -> Quality.
 		quality := wizardRecommendedQuality(d.key, gs.lang)
+
 		quality.Name = qualityName
 		quality.Indexer = []config.QualityIndexerConfig{{
 			TemplateIndexer:    state.Indexer,
@@ -1400,17 +1553,24 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 		}}
 
 		plan = append(plan, wizardPlannedGroup{
-			def:       d,
-			settings:  gs,
-			media:     mtc,
-			quality:   quality,
-			regex:     config.RegexConfig{Name: regexName, Required: gs.required, Rejected: gs.rejected},
+			def:      d,
+			settings: gs,
+			media:    mtc,
+			quality:  quality,
+			regex: config.RegexConfig{
+				Name:     regexName,
+				Required: gs.required,
+				Rejected: gs.rejected,
+			},
 			scheduler: wizardBuildScheduler(d.key, schedulerName, gs.schedule),
 		})
 	}
 
 	if len(invalid) > 0 {
-		return nil, renderAlert("Nothing was saved, please correct: "+strings.Join(invalid, "; "), "danger")
+		return nil, renderAlert(
+			"Nothing was saved, please correct: "+strings.Join(invalid, "; "),
+			"danger",
+		)
 	}
 
 	return plan, ""
@@ -1424,7 +1584,10 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 
 	backup, err := config.BackupConfig()
 	if err != nil {
-		return renderAlert("Nothing was saved: the backup of config.toml failed: "+err.Error(), "danger")
+		return renderAlert(
+			"Nothing was saved: the backup of config.toml failed: "+err.Error(),
+			"danger",
+		)
 	}
 
 	// Deep-copy the slices - GetSettingsMediaAll returns a pointer straight into
@@ -1447,7 +1610,10 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 			{Name: "quality_" + p.quality.Name, Data: p.quality},
 		} {
 			if err := config.UpdateCfgEntry(e); err != nil {
-				return renderAlert("Failed to save "+e.Name+": "+err.Error()+". The previous configuration is in "+backup+".", "danger")
+				return renderAlert(
+					"Failed to save "+e.Name+": "+err.Error()+". The previous configuration is in "+backup+".",
+					"danger",
+				)
 			}
 		}
 
@@ -1456,7 +1622,10 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 	}
 
 	if err := config.UpdateCfgEntryAny(&mc); err != nil {
-		return renderAlert("Failed to save media groups: "+err.Error()+". The previous configuration is in "+backup+".", "danger")
+		return renderAlert(
+			"Failed to save media groups: "+err.Error()+". The previous configuration is in "+backup+".",
+			"danger",
+		)
 	}
 
 	wizardEnableScheduler()
@@ -1473,6 +1642,7 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 // writing (/admin/wizard/review).
 func HandleWizardReview(c *gin.Context) {
 	_ = c.Request.ParseForm()
+
 	state := readWizardState(c)
 
 	c.Header("Content-Type", "text/html")
@@ -1480,6 +1650,7 @@ func HandleWizardReview(c *gin.Context) {
 	plan, alert := wizardPlanFinalize(c, state)
 	if len(plan) == 0 {
 		c.String(http.StatusOK, alert)
+
 		return
 	}
 
@@ -1507,7 +1678,11 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 	for _, p := range plan {
 		qi := p.quality.Indexer[0]
 		item := func(label string, value ...gomponents.Node) gomponents.Node {
-			return html.Li(html.Class("mb-1"), html.Strong(gomponents.Text(label+": ")), gomponents.Group(value))
+			return html.Li(
+				html.Class("mb-1"),
+				html.Strong(gomponents.Text(label+": ")),
+				gomponents.Group(value),
+			)
 		}
 		code := func(v string) gomponents.Node { return html.Code(gomponents.Text(v)) }
 
@@ -1522,6 +1697,7 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 
 		sched := p.settings.schedule
 		lists := make([]string, 0, len(p.media.Lists))
+
 		for _, l := range p.media.Lists {
 			lists = append(lists, l.TemplateList)
 		}
@@ -1533,28 +1709,81 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 
 		cards = append(cards, html.Div(html.Class("border rounded p-3 mb-3"),
 			html.H6(gomponents.Text(p.def.label+" group "+p.media.Name)),
-			html.Ul(html.Class("small mb-0 ps-3"),
-				item("Folders", gomponents.Text("library "), code(library), gomponents.Text(", downloads/import "), code(imp)),
+			html.Ul(
+				html.Class("small mb-0 ps-3"),
+				item(
+					"Folders",
+					gomponents.Text("library "),
+					code(library),
+					gomponents.Text(", downloads/import "),
+					code(imp),
+				),
 				item("Naming", code(p.media.Naming)),
-				item("Quality profile "+p.quality.Name,
-					gomponents.Text("indexer "+orNone(qi.TemplateIndexer, "none yet")+" in categories "+orNone(qi.CategoriesIndexer, "all")+
-						"; download client "+orNone(qi.TemplateDownloader, "none yet")+" with category "+orNone(qi.CategoryDownloader, "none"))),
-				item("Release filter "+p.regex.Name,
-					gomponents.Textf("%d required, %d rejected pattern(s)", len(p.regex.Required), len(p.regex.Rejected))),
-				item("Schedule "+p.scheduler.Name,
-					gomponents.Text("new releases "+orNone(sched.RSS, "off")+", missing "+orNone(sched.Missing, "off")+
-						", upgrades "+orNone(sched.Upgrade, "off")+", library scan "+orNone(sched.Scan, "off"))),
+				item(
+					"Quality profile "+p.quality.Name,
+					gomponents.Text(
+						"indexer "+orNone(
+							qi.TemplateIndexer,
+							"none yet",
+						)+" in categories "+orNone(
+							qi.CategoriesIndexer,
+							"all",
+						)+
+							"; download client "+orNone(
+							qi.TemplateDownloader,
+							"none yet",
+						)+" with category "+orNone(
+							qi.CategoryDownloader,
+							"none",
+						),
+					),
+				),
+				item(
+					"Release filter "+p.regex.Name,
+					gomponents.Textf(
+						"%d required, %d rejected pattern(s)",
+						len(p.regex.Required),
+						len(p.regex.Rejected),
+					),
+				),
+				item(
+					"Schedule "+p.scheduler.Name,
+					gomponents.Text(
+						"new releases "+orNone(
+							sched.RSS,
+							"off",
+						)+", missing "+orNone(
+							sched.Missing,
+							"off",
+						)+
+							", upgrades "+orNone(
+							sched.Upgrade,
+							"off",
+						)+", library scan "+orNone(
+							sched.Scan,
+							"off",
+						),
+					),
+				),
 				item("Lists", gomponents.Text(orNone(strings.Join(lists, ", "), "none"))),
 				item("Notifications", gomponents.Text(orNone(strings.Join(notify, ", "), "none"))),
-				item("Options", gomponents.Textf("organize into the library, search batches %d missing / %d upgrades, metadata language %s",
-					p.media.SearchmissingIncremental, p.media.SearchupgradeIncremental, orNone(p.media.MetadataLanguage, "default"))),
+				item(
+					"Options",
+					gomponents.Textf(
+						"organize into the library, search batches %d missing / %d upgrades, metadata language %s",
+						p.media.SearchmissingIncremental,
+						p.media.SearchupgradeIncremental,
+						orNone(p.media.MetadataLanguage, "default"),
+					),
+				),
 			)))
 	}
 
 	return html.Div(html.Class("card border-primary mt-3"), html.Div(html.Class("card-body"),
 		html.H5(html.Class("card-title"), gomponents.Text("Review")),
 		html.P(html.Class("small text-muted"), gomponents.Text(
-			"This is what will be written. config.toml is copied to the backup folder first. Change anything above and Review again, or write it.")),
+			"This is what will be written. config.toml is copied to the backup folder first. Change anything above and Review again, or write it.",
+		)),
 		gomponents.Group(cards),
 		html.Button(
 			html.Class("btn btn-primary me-2"),
@@ -1582,6 +1811,7 @@ func wizardEnableScheduler() {
 	}
 
 	updated := *general
+
 	updated.SchedulerDisabled = false
 	_ = config.UpdateCfgEntryAny(&updated)
 }
@@ -1622,18 +1852,28 @@ func renderWizardStepFinish(state wizardState, csrfToken string) gomponents.Node
 			continue
 		}
 
-		profiles = append(profiles, html.Li(html.Class("list-group-item d-flex align-items-center gap-2"),
-			html.Span(html.Class("flex-grow-1"), gomponents.Text(name)),
-			html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-primary"),
-				gomponents.Attr("onclick", "openPriorityEditor("+jsString(name)+")"),
-				html.I(html.Class("fa-solid fa-arrow-down-wide-short me-1")), gomponents.Text("Priority editor"))))
+		profiles = append(
+			profiles,
+			html.Li(html.Class("list-group-item d-flex align-items-center gap-2"),
+				html.Span(html.Class("flex-grow-1"), gomponents.Text(name)),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-primary"),
+					gomponents.Attr("onclick", "openPriorityEditor("+jsString(name)+")"),
+					html.I(
+						html.Class("fa-solid fa-arrow-down-wide-short me-1"),
+					),
+					gomponents.Text("Priority editor"),
+				)),
+		)
 	}
 
 	if len(profiles) > 0 {
 		body = append(body,
 			html.H6(html.Class("mt-3"), gomponents.Text("Quality priorities")),
 			html.P(html.Class("small text-muted mb-2"), gomponents.Text(
-				"Which release wins when several are found: drag resolutions, sources, codecs and audio into the order you prefer.")),
+				"Which release wins when several are found: drag resolutions, sources, codecs and audio into the order you prefer.",
+			)),
 			html.Ul(html.Class("list-group mb-2"), gomponents.Group(profiles)))
 	}
 

@@ -6,17 +6,22 @@ import "strings"
 // request was approved or rejected, the requested media arrived, its report
 // was handled.
 type UserNotification struct {
-	ID        uint   `db:"id"           json:"id"`
-	Title     string `db:"title"        json:"title"`
-	Message   string `db:"message"      json:"message"`
-	Link      string `db:"link"         json:"link"`
-	CreatedAt string `db:"created_at"   json:"created"`
+	ID        uint   `db:"id"         json:"id"`
+	Title     string `db:"title"      json:"title"`
+	Message   string `db:"message"    json:"message"`
+	Link      string `db:"link"       json:"link"`
+	CreatedAt string `db:"created_at" json:"created"`
 }
 
 // AddUserNotification records a message for an account.
 func AddUserNotification(username, title, message, link string) error {
-	return ExecNErr("insert into user_notifications (username, title, message, link) values (?, ?, ?, ?)",
-		username, title, message, link)
+	return ExecNErr(
+		"insert into user_notifications (username, title, message, link) values (?, ?, ?, ?)",
+		username,
+		title,
+		message,
+		link,
+	)
 }
 
 // OpenUserNotifications are the account's messages it hasn't dismissed,
@@ -36,11 +41,14 @@ func UserNotificationsTitled(username string, prefixes ...string) []UserNotifica
 	}
 
 	args := make([]any, 0, len(prefixes)+1)
+
 	args = append(args, username)
+
 	cond := make([]string, len(prefixes))
 
 	for i, p := range prefixes {
 		cond[i] = "title like ?"
+
 		args = append(args, p+"%")
 	}
 
@@ -56,8 +64,11 @@ func DismissUserNotification(username string, id *uint) error {
 			"where username = ? and dismissed_at is null", username)
 	}
 
-	return ExecNErr("update user_notifications set dismissed_at = datetime('now','localtime') where username = ? and id = ?",
-		username, id)
+	return ExecNErr(
+		"update user_notifications set dismissed_at = datetime('now','localtime') where username = ? and id = ?",
+		username,
+		id,
+	)
 }
 
 // GetUserEmail is the address an account gets update mails at ("" for none).
@@ -67,14 +78,24 @@ func GetUserEmail(username string) string {
 
 // SetUserEmail stores the address an account gets update mails at.
 func SetUserEmail(username, email string) error {
-	return ExecNErr("update users set email = ?, updated_at = datetime('now','localtime') where username = ?", email, username)
+	return ExecNErr(
+		"update users set email = ?, updated_at = datetime('now','localtime') where username = ?",
+		email,
+		username,
+	)
 }
 
 // TakeApprovedRequests returns the approved requests of a list entry and
 // closes them: its media arrived.
 func TakeApprovedRequests(kind string, entryID uint) []MediaRequest {
-	reqs := StructscanT[MediaRequest](false, 2, "select id, username, kind, entry_id, listname, title, created_at "+
-		"from media_requests where status = 'approved' and kind = ? and entry_id = ?", kind, entryID)
+	reqs := StructscanT[MediaRequest](
+		false,
+		2,
+		"select id, username, kind, entry_id, listname, title, created_at "+
+			"from media_requests where status = 'approved' and kind = ? and entry_id = ?",
+		kind,
+		entryID,
+	)
 
 	for i := range reqs {
 		CloseMediaRequest(&reqs[i].ID)

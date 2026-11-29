@@ -247,6 +247,7 @@ func (s *Scraper) fetchPage(ctx context.Context, page int) ([]SceneRelease, erro
 	}
 
 	var apiResp APIResponse
+
 	if err := json.Unmarshal(data, &apiResp); err != nil {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
@@ -321,7 +322,10 @@ func (s *Scraper) backfillPlots(ctx context.Context) {
 
 		data, err := s.get(ctx, releaseURL(id))
 		if err != nil {
-			logger.Logtype(logger.StatusWarning, 0).Err(err).Str("site", s.config.SiteName).Str("release", id).
+			logger.Logtype(logger.StatusWarning, 0).
+				Err(err).
+				Str("site", s.config.SiteName).
+				Str("release", id).
 				Msg("Plot backfill failed")
 
 			return
@@ -561,12 +565,14 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 		}
 
 		// Sleep between pages to avoid rate limiting
-		if page < maxPages-1 {
-			select {
-			case <-ctx.Done():
-				return totalProcessed, ctx.Err()
-			case <-time.After(2 * time.Second):
-			}
+		if page >= maxPages-1 {
+			continue
+		}
+
+		select {
+		case <-ctx.Done():
+			return totalProcessed, ctx.Err()
+		case <-time.After(2 * time.Second):
 		}
 	}
 

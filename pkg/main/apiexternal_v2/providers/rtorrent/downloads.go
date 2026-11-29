@@ -31,16 +31,27 @@ func (v *xmlValue) num() int64 {
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister. rTorrent has
 // no failed state; its message (often a tracker warning) is passed on.
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	resp, err := p.callXMLRPC(ctx, "d.multicall2", []any{
-		"", "main", "d.hash=", "d.name=", "d.complete=", "d.bytes_done=", "d.size_bytes=", "d.message=", "d.is_active=",
+		"",
+		"main",
+		"d.hash=",
+		"d.name=",
+		"d.complete=",
+		"d.bytes_done=",
+		"d.size_bytes=",
+		"d.message=",
+		"d.is_active=",
 	})
 	if err != nil {
 		return nil, err
 	}
 
 	out := make(map[string]apiexternal_v2.DownloadState)
-	if resp.Params == nil || len(resp.Params.Params) == 0 || resp.Params.Params[0].Value.Array == nil {
+	if resp.Params == nil || len(resp.Params.Params) == 0 ||
+		resp.Params.Params[0].Value.Array == nil {
 		return out, nil
 	}
 
@@ -52,6 +63,7 @@ func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v
 		f := row.Array.Data
 
 		var progress float64
+
 		if size := f[4].num(); size > 0 {
 			progress = float64(f[3].num()) / float64(size) * 100
 		}

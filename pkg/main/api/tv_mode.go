@@ -33,6 +33,7 @@ func setTVMode(c *gin.Context) {
 	case "1":
 		c.SetSameSite(http.SameSiteLaxMode)
 		c.SetCookie(tvCookie, "1", 10*365*24*3600, "/", "", requestIsHTTPS(c), true)
+
 	case "0":
 		c.SetSameSite(http.SameSiteLaxMode)
 		c.SetCookie(tvCookie, "", -1, "/", "", requestIsHTTPS(c), true)

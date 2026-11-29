@@ -65,24 +65,45 @@ type MediaRelatedRow struct {
 
 // SaveMediaExtras replaces the cast and related titles of a title (kind
 // "movie" with a dbmovies id, "series" with a dbseries id).
-func SaveMediaExtras(kind string, dbID uint, cast []MediaCast, recommended, similar []MediaRelated) error {
+func SaveMediaExtras(
+	kind string,
+	dbID uint,
+	cast []MediaCast,
+	recommended, similar []MediaRelated,
+) error {
 	if dbID == 0 {
 		return nil
 	}
 
 	return ExecNTx(func(exec func(string, ...any) error) error {
-		if err := exec("DELETE FROM media_cast WHERE kind = ? AND db_id = ?", kind, dbID); err != nil {
+		if err := exec(
+			"DELETE FROM media_cast WHERE kind = ? AND db_id = ?",
+			kind,
+			dbID,
+		); err != nil {
 			return err
 		}
 
-		if err := exec("DELETE FROM media_related WHERE kind = ? AND db_id = ?", kind, dbID); err != nil {
+		if err := exec(
+			"DELETE FROM media_related WHERE kind = ? AND db_id = ?",
+			kind,
+			dbID,
+		); err != nil {
 			return err
 		}
 
 		for i := range cast[:min(len(cast), MaxStoredCast)] {
 			c := &cast[i]
-			if err := exec("INSERT INTO media_cast (kind, db_id, position, person_id, name, character, profile) VALUES (?, ?, ?, ?, ?, ?, ?)",
-				kind, dbID, i, c.PersonID, c.Name, c.Character, c.Profile); err != nil {
+			if err := exec(
+				"INSERT INTO media_cast (kind, db_id, position, person_id, name, character, profile) VALUES (?, ?, ?, ?, ?, ?, ?)",
+				kind,
+				dbID,
+				i,
+				c.PersonID,
+				c.Name,
+				c.Character,
+				c.Profile,
+			); err != nil {
 				return err
 			}
 		}
@@ -90,8 +111,18 @@ func SaveMediaExtras(kind string, dbID uint, cast []MediaCast, recommended, simi
 		for relation, titles := range map[string][]MediaRelated{RelationRecommended: recommended, RelationSimilar: similar} {
 			for i := range titles {
 				r := &titles[i]
-				if err := exec("INSERT INTO media_related (kind, db_id, relation, position, tmdb_id, title, year, rating, poster) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-					kind, dbID, relation, i, r.TMDB, r.Title, r.Year, r.Rating, r.Poster); err != nil {
+				if err := exec(
+					"INSERT INTO media_related (kind, db_id, relation, position, tmdb_id, title, year, rating, poster) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+					kind,
+					dbID,
+					relation,
+					i,
+					r.TMDB,
+					r.Title,
+					r.Year,
+					r.Rating,
+					r.Poster,
+				); err != nil {
 					return err
 				}
 			}
@@ -111,15 +142,25 @@ func DeleteMediaExtras(kind string, dbID any) {
 
 // MediaCastOf is the saved cast of a title, in billing order.
 func MediaCastOf(kind string, dbID uint64) []MediaCast {
-	return StructscanT[MediaCast](false, MaxStoredCast,
-		"SELECT person_id, name, character, profile FROM media_cast WHERE kind = ? AND db_id = ? ORDER BY position", kind, dbID)
+	return StructscanT[MediaCast](
+		false,
+		MaxStoredCast,
+		"SELECT person_id, name, character, profile FROM media_cast WHERE kind = ? AND db_id = ? ORDER BY position",
+		kind,
+		dbID,
+	)
 }
 
 // MediaPerson is a person's saved name and picture (by TMDB person id;
 // false when no saved cast names them).
 func MediaPerson(personID uint64) (MediaCast, bool) {
-	r := StructscanT[MediaCast](false, 1, "SELECT person_id, name, character, profile FROM media_cast WHERE person_id = ? "+
-		"ORDER BY profile = '', position LIMIT 1", personID)
+	r := StructscanT[MediaCast](
+		false,
+		1,
+		"SELECT person_id, name, character, profile FROM media_cast WHERE person_id = ? "+
+			"ORDER BY profile = '', position LIMIT 1",
+		personID,
+	)
 	if len(r) == 0 {
 		return MediaCast{}, false
 	}
@@ -130,7 +171,12 @@ func MediaPerson(personID uint64) (MediaCast, bool) {
 // MediaRelatedOf is the saved related titles of a title (relation
 // RelationRecommended or RelationSimilar), in TMDB's order.
 func MediaRelatedOf(kind string, dbID uint64, relation string) []MediaRelated {
-	return StructscanT[MediaRelated](false, 20,
+	return StructscanT[MediaRelated](
+		false,
+		20,
 		"SELECT tmdb_id, title, year, rating, poster FROM media_related WHERE kind = ? AND db_id = ? AND relation = ? ORDER BY position",
-		kind, dbID, relation)
+		kind,
+		dbID,
+		relation,
+	)
 }

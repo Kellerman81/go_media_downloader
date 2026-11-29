@@ -44,7 +44,12 @@ func TestParseLetterboxd(t *testing.T) {
 	page := lbPage("Black Bag (2025)", "Am&eacute;lie (2001)", "No Year") +
 		`<li class="griditem"><div data-item-name="Heat (1995)"></div><a href="https://www.imdb.com/title/tt0113277/">IMDb</a></li>`
 
-	want := []Movie{{"Black Bag", 2025, ""}, {"Amélie", 2001, ""}, {"No Year", 0, ""}, {"Heat", 1995, "tt0113277"}}
+	want := []Movie{
+		{"Black Bag", 2025, ""},
+		{"Amélie", 2001, ""},
+		{"No Year", 0, ""},
+		{"Heat", 1995, "tt0113277"},
+	}
 	if got := ParseLetterboxd(page); !slices.Equal(got, want) {
 		t.Errorf("got %v", got)
 	}
@@ -71,12 +76,18 @@ func TestLetterboxdPages(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	got, err := NewClient("").Letterboxd(context.Background(), srv.URL+"/u/watchlist/page/2/?x=1", 5)
+	got, err := NewClient(
+		"",
+	).Letterboxd(context.Background(), srv.URL+"/u/watchlist/page/2/?x=1", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if len(got) != 3 || got[2].Title != "C" || !slices.Equal(paths, []string{"/u/watchlist/", "/u/watchlist/page/2/", "/u/watchlist/page/3/"}) {
+	if len(got) != 3 || got[2].Title != "C" ||
+		!slices.Equal(
+			paths,
+			[]string{"/u/watchlist/", "/u/watchlist/page/2/", "/u/watchlist/page/3/"},
+		) {
 		t.Errorf("got %v via %v", got, paths)
 	}
 }

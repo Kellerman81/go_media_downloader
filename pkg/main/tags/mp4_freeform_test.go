@@ -33,7 +33,11 @@ func TestMP4WriteTagsKeepsStreamsAndUnknownAtoms(t *testing.T) {
 	}
 
 	srt := filepath.Join(dir, "s.srt")
-	if err := os.WriteFile(srt, []byte("1\n00:00:00,000 --> 00:00:01,000\nhello\n"), 0o644); err != nil {
+	if err := os.WriteFile(
+		srt,
+		[]byte("1\n00:00:00,000 --> 00:00:01,000\nhello\n"),
+		0o644,
+	); err != nil {
 		t.Fatal(err)
 	}
 

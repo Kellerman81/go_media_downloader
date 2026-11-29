@@ -1,11 +1,11 @@
-// Package api - path_check.go adds a live read/write check for storage paths,
+// path_check.go adds a live read/write check for storage paths,
 // used both in the Setup Wizard and the full Settings -> Paths section. The
 // check never trusts a saved PathsConfig; it always re-validates whatever
 // folder string is currently typed into the form.
+
 package api
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -15,7 +15,6 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
-
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -62,6 +61,7 @@ func HandlePathCheck(c *gin.Context) {
 	p := strings.TrimSpace(c.PostForm("path"))
 	if p == "" {
 		c.String(http.StatusOK, renderAlert("Enter a folder path first.", "warning"))
+
 		return
 	}
 
@@ -70,7 +70,10 @@ func HandlePathCheck(c *gin.Context) {
 		if os.IsNotExist(err) {
 			c.String(
 				http.StatusOK,
-				renderAlert("Folder does not exist yet - it will need to be created before use.", "warning"),
+				renderAlert(
+					"Folder does not exist yet - it will need to be created before use.",
+					"warning",
+				),
 			)
 
 			return
@@ -83,6 +86,7 @@ func HandlePathCheck(c *gin.Context) {
 
 	if !info.IsDir() {
 		c.String(http.StatusOK, renderAlert("Path exists but is a file, not a folder.", "danger"))
+
 		return
 	}
 
@@ -148,7 +152,8 @@ func HandlePathBrowse(c *gin.Context) {
 	}
 
 	p = filepath.Clean(p)
-	res := pathBrowseResult{Dirs: []string{}, Places: pathBrowsePlaces()}
+
+	res := pathBrowseResult{Dirs: make([]string, 0), Places: pathBrowsePlaces()}
 
 	// Up to the nearest folder that exists.
 	for {
@@ -196,7 +201,10 @@ func HandlePathBrowse(c *gin.Context) {
 		res.Dirs = append(res.Dirs, e.Name())
 	}
 
-	slices.SortFunc(res.Dirs, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	slices.SortFunc(
+		res.Dirs,
+		func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) },
+	)
 
 	c.JSON(http.StatusOK, res)
 }
@@ -239,7 +247,7 @@ func pathBrowsePlaces() []string {
 // htmx.find() JS API only takes plain CSS selectors, so reusing that syntax
 // there silently resolves to nothing.
 func renderPathCheckControl(csrfToken, fieldName string) gomponents.Node {
-	fieldNameJSON, _ := json.Marshal(fieldName)
+	fieldNameJSON := jsonValue(fieldName)
 
 	return html.Div(
 		html.Class("d-flex align-items-center gap-2 mt-1"),

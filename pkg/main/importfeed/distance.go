@@ -1,10 +1,10 @@
 package importfeed
 
 import (
+	"cmp"
 	"math"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -212,6 +212,7 @@ func foldMap(pairs ...string) map[rune]string {
 	m := make(map[rune]string, len(pairs)/2)
 	for i := 0; i+1 < len(pairs); i += 2 {
 		r, _ := utf8.DecodeRuneInString(pairs[i])
+
 		m[r] = pairs[i+1]
 	}
 
@@ -241,6 +242,7 @@ func foldUnicode(s string) string {
 	}
 
 	var b strings.Builder
+
 	b.Grow(len(s) + 8)
 	b.WriteString(s[:first])
 
@@ -314,10 +316,12 @@ func sdNormalize(s string) string {
 			if !foldMarks {
 				buf.WriteRune(r)
 			}
+
 		case unicode.IsLetter(r), unicode.IsDigit(r):
 			buf.WriteRune(unicode.ToLower(r))
 
 			foldMarks = r < utf8.RuneSelf || unicode.Is(unicode.Latin, r)
+
 		default:
 			foldMarks = true
 		}
@@ -372,6 +376,7 @@ func (d *beetsDistance) addRatio(key string, number1, number2 float64) {
 	n := math.Max(math.Min(number1, number2), 0)
 
 	var dist float64
+
 	if number2 > 0 {
 		dist = n / number2
 	}
@@ -381,6 +386,7 @@ func (d *beetsDistance) addRatio(key string, number1, number2 float64) {
 
 func (d *beetsDistance) rawDistance() float64 {
 	var raw float64
+
 	for key, e := range d.penalties {
 		raw += e.sum * d.weight(key)
 	}
@@ -390,6 +396,7 @@ func (d *beetsDistance) rawDistance() float64 {
 
 func (d *beetsDistance) maxDistance() float64 {
 	var total float64
+
 	for key, e := range d.penalties {
 		total += float64(e.count) * d.weight(key)
 	}
@@ -448,7 +455,9 @@ func levenshteinInt(a, b string) int {
 
 	for i := range la {
 		ca := a[i]
+
 		curr[0] = i + 1
+
 		for j := range lb {
 			cb := b[j]
 			del := prev[j+1] + 1
@@ -671,6 +680,7 @@ func sdPatternCut(t *sdText, i int, str, n string, prepared bool) (matched bool,
 
 			cut = sdPatterns[i].re.ReplaceAllLiteralString(t.s, "")
 			t.cuts[i] = sdCut{cut, sdNormalize(cut)}
+
 			t.cutDone |= 1 << i
 		}
 
@@ -765,6 +775,7 @@ func parenStripped(t *sdText, str, n string, prepared bool) string {
 		}
 
 		return t.paren
+
 	case strings.IndexByte(str, '(') < 0:
 		return n
 	default:
@@ -1051,6 +1062,7 @@ func repackedTotalMatch(
 	}
 
 	var localMs int64
+
 	for i := range local {
 		if local[i].RuntimeMS <= 0 {
 			return false, 0, 0
@@ -1218,6 +1230,7 @@ func matchTracksByDistance(
 	// of near-identical length would otherwise be swapped by the unconstrained
 	// assignment, and the rename then scrambles the book.
 	var rowAssign []int
+
 	if order := audiobookLocalOrder(tracks, isAudiobook); order != nil {
 		rowAssign = alignOrdered(cost, n, order, maxTrackDist)
 	} else {
@@ -1228,11 +1241,13 @@ func matchTracksByDistance(
 	// Convert assignment to result/matched/used; ignore virtual (padded) pairs.
 	for i := range n {
 		j := rowAssign[i]
-		if j >= 0 && j < m && cost[i][j] < maxTrackDist {
-			matched[i] = true
-			used[j] = true
-			result[i] = tracks[j]
+		if !(j >= 0 && j < m && cost[i][j] < maxTrackDist) {
+			continue
 		}
+
+		matched[i] = true
+		used[j] = true
+		result[i] = tracks[j]
 	}
 
 	// Post-match quality check — wrong-edition detection (music albums only).
@@ -1284,6 +1299,7 @@ func matchTracksByDistance(
 			localRt := tracks[j].RuntimeMS
 
 			var currentDiff int64
+
 			if d := localRt - dbTracks[i].RuntimeMs; d < 0 {
 				currentDiff = -d
 			} else {
@@ -1302,6 +1318,7 @@ func matchTracksByDistance(
 				// tracks[j].Title closely matches dbTracks[i2].Title.
 				// If the current assignment beats i2 by runtime, it's a tag-swap.
 				var altDiff int64
+
 				if d := localRt - dbTracks[i2].RuntimeMs; d < 0 {
 					altDiff = -d
 				} else {
@@ -1314,11 +1331,13 @@ func matchTracksByDistance(
 				}
 			}
 
-			if !isTagSwap {
-				matched[i] = false
-				used[j] = false
-				result[i] = parser_v2.TrackInfo{}
+			if isTagSwap {
+				continue
 			}
+
+			matched[i] = false
+			used[j] = false
+			result[i] = parser_v2.TrackInfo{}
 		}
 	}
 
@@ -1353,13 +1372,13 @@ func audiobookLocalOrder(tracks []parser_v2.TrackInfo, isAudiobook bool) []int {
 		order[i] = i
 	}
 
-	sort.SliceStable(order, func(a, b int) bool {
-		ta, tb := &tracks[order[a]], &tracks[order[b]]
-		if ta.DiscNumber != tb.DiscNumber {
-			return ta.DiscNumber < tb.DiscNumber
-		}
+	slices.SortStableFunc(order, func(a, b int) int {
+		ta, tb := &tracks[a], &tracks[b]
 
-		return ta.TrackNumber < tb.TrackNumber
+		return cmp.Or(
+			cmp.Compare(ta.DiscNumber, tb.DiscNumber),
+			cmp.Compare(ta.TrackNumber, tb.TrackNumber),
+		)
 	})
 
 	return order
@@ -1423,7 +1442,9 @@ func alignOrdered(cost [][]float64, n int, order []int, maxDist float64) []int {
 		case stepDiag:
 			rowAssign[i-1] = order[k-1]
 			i--
+
 			k--
+
 		case stepDB:
 			i--
 		default:
@@ -1461,6 +1482,7 @@ func lapAssign(cost [][]float64) []int {
 	}
 
 	const inf = math.MaxFloat64 / 2
+
 	// u[i], v[j] are row/column potentials (1-indexed; index 0 = sentinel).
 	u := make([]float64, n+1)
 	v := make([]float64, n+1)
@@ -1491,17 +1513,19 @@ func lapAssign(cost [][]float64) []int {
 
 			j1 := 0
 			for j := 1; j <= n; j++ {
-				if !used[j] {
-					cur := cost[i0-1][j-1] - u[i0] - v[j]
-					if cur < minv[j] {
-						minv[j] = cur
-						way[j] = j0
-					}
+				if used[j] {
+					continue
+				}
 
-					if minv[j] < delta {
-						delta = minv[j]
-						j1 = j
-					}
+				cur := cost[i0-1][j-1] - u[i0] - v[j]
+				if cur < minv[j] {
+					minv[j] = cur
+					way[j] = j0
+				}
+
+				if minv[j] < delta {
+					delta = minv[j]
+					j1 = j
 				}
 			}
 
@@ -1829,6 +1853,7 @@ func albumDistanceWithTracks(
 	// Accumulate per-track penalties. A pair rejected for exceeding maxTD leaves
 	// both sides unmatched, exactly as matchTracksByDistance reports it.
 	const maxTD = 0.9
+
 	for i := range nDB {
 		j := rowAssign[i]
 		if j < nLocal && cost[i][j] < maxTD {
@@ -1892,6 +1917,7 @@ func audiobookDistanceWithTracks(
 	}
 
 	var chaptersMs int64
+
 	for i := range dbTracks {
 		chaptersMs += dbTracks[i].RuntimeMs
 	}
@@ -2007,6 +2033,7 @@ func audiobookChapterPairing(
 	if !titles {
 		sc.wTitle = 0
 	}
+
 	lts, dts := sc.localTexts(localTracks), sc.dbTexts(dbTracks)
 
 	cost := make([][]float64, size)
@@ -2026,6 +2053,7 @@ func audiobookChapterPairing(
 	const maxTD = 0.9
 
 	var rowAssign []int
+
 	if order := audiobookLocalOrder(localTracks, true); order != nil {
 		rowAssign = alignOrdered(cost, nDB, order, maxTD)
 	} else {
@@ -2038,6 +2066,7 @@ func audiobookChapterPairing(
 		pairs[i] = -1
 		if j := rowAssign[i]; j >= 0 && j < nLocal && cost[i][j] < maxTD {
 			sum += cost[i][j]
+
 			pairs[i] = j
 		}
 	}
@@ -2098,6 +2127,7 @@ func releaseChapterStarts(dbTracks []database.DbtrackWithArtist) (starts []int64
 	starts = make([]int64, len(dbTracks))
 	for i := range dbTracks {
 		starts[i] = totalMs
+
 		totalMs += dbTracks[i].RuntimeMs
 	}
 
@@ -2147,6 +2177,7 @@ func chaptersTitledByStart(
 
 		// The last release chapter starting at or before pos.
 		ch, _ := slices.BinarySearch(starts, pos+1)
+
 		out[i].Title = dbTracks[max(ch-1, 0)].Title
 	}
 
@@ -2233,6 +2264,7 @@ func selectBestAlbumMatches(
 	_, mediumThresh := recThresholds(data)
 
 	var candidates []scored
+
 	for _, m := range matches {
 		d := albumMatchDistance(
 			m,
@@ -2265,10 +2297,19 @@ func selectBestAlbumMatches(
 
 		// allow_count_mismatch_if_total_match: the tags must match on their own;
 		// the candidate pass checks the total runtime.
-		if data != nil && data.AllowCountMismatchIfTotalMatch {
-			if md := albumMetaDistance(m, artist, album, mbReleaseID, year, data); md <= mediumThresh {
-				candidates = append(candidates, scored{m, md})
-			}
+		if data == nil || !data.AllowCountMismatchIfTotalMatch {
+			continue
+		}
+
+		if md := albumMetaDistance(
+			m,
+			artist,
+			album,
+			mbReleaseID,
+			year,
+			data,
+		); md <= mediumThresh {
+			candidates = append(candidates, scored{m, md})
 		}
 	}
 
@@ -2276,8 +2317,8 @@ func selectBestAlbumMatches(
 		return nil
 	}
 
-	sort.Slice(candidates, func(i, j int) bool {
-		return candidates[i].dist < candidates[j].dist
+	slices.SortFunc(candidates, func(a, b scored) int {
+		return cmp.Compare(a.dist, b.dist)
 	})
 
 	result := make([]*database.AlbumSearchResult, len(candidates))
@@ -2320,13 +2361,16 @@ func selectBestAudiobookMatches(
 	_, mediumThresh := recThresholds(data)
 
 	var candidates []scored
+
 	for _, m := range matches {
 		d := audiobookMatchDistance(m, title, author, fileCount)
 		isExact := m.ChapterCount == fileCount
 
 		isAllowedMissing := data != nil && data.AllowMissingTracks && m.ChapterCount >= fileCount
 		isAllowedExtra := data != nil && data.AllowExtraTracks && m.ChapterCount <= fileCount
-		if ((isExact || isAllowedMissing || isAllowedExtra) && d <= exactChapterHardCap) || d <= mediumThresh {
+
+		if ((isExact || isAllowedMissing || isAllowedExtra) && d <= exactChapterHardCap) ||
+			d <= mediumThresh {
 			candidates = append(candidates, scored{m, d})
 			continue
 		}
@@ -2334,35 +2378,37 @@ func selectBestAudiobookMatches(
 		// Files cut differently than the chapters: title and author must match
 		// on their own, and a stored runtime must fit. The candidate pass then
 		// checks the total runtime against the chapters.
-		if fileCount > 1 && m.ChapterCount > 0 && !isExact {
-			md := audiobookMetaDistance(m, title, author)
-			if md > mediumThresh {
+		if fileCount <= 1 || m.ChapterCount <= 0 || isExact {
+			continue
+		}
+
+		md := audiobookMetaDistance(m, title, author)
+		if md > mediumThresh {
+			continue
+		}
+
+		// The stored runtime is in whole minutes; the candidate pass checks
+		// the exact chapter runtimes.
+		if m.Runtime > 0 {
+			diff := localTotalMs - int64(m.Runtime)*60_000
+			if diff < 0 {
+				diff = -diff
+			}
+
+			if localTotalMs <= 0 || diff > repackToleranceMs(m.ChapterCount, data)+60_000 {
 				continue
 			}
-
-			// The stored runtime is in whole minutes; the candidate pass checks
-			// the exact chapter runtimes.
-			if m.Runtime > 0 {
-				diff := localTotalMs - int64(m.Runtime)*60_000
-				if diff < 0 {
-					diff = -diff
-				}
-
-				if localTotalMs <= 0 || diff > repackToleranceMs(m.ChapterCount, data)+60_000 {
-					continue
-				}
-			}
-
-			candidates = append(candidates, scored{m, md})
 		}
+
+		candidates = append(candidates, scored{m, md})
 	}
 
 	if len(candidates) == 0 {
 		return nil
 	}
 
-	sort.Slice(candidates, func(i, j int) bool {
-		return candidates[i].dist < candidates[j].dist
+	slices.SortFunc(candidates, func(a, b scored) int {
+		return cmp.Compare(a.dist, b.dist)
 	})
 
 	result := make([]*database.AudiobookSearchResult, len(candidates))

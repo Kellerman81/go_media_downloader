@@ -20,9 +20,12 @@ type mediaInfoTrack struct {
 }
 
 type mediaInfoJSON struct {
-	Media struct {
-		Track []mediaInfoTrack `json:"track"`
-	} `json:"media"`
+	Media mediaInfoJSONMedia `json:"media"`
+}
+
+// mediaInfoJSONMedia is the Media part of mediaInfoJSON.
+type mediaInfoJSONMedia struct {
+	Track []mediaInfoTrack `json:"track"`
 }
 
 // getmediainfoFilename returns the path to the mediainfo executable.
@@ -32,7 +35,10 @@ type mediaInfoJSON struct {
 func getmediainfoFilename() string {
 	mediainfoOnce.Do(func() {
 		if runtime.GOOS == "windows" {
-			mediainfopath = filepath.Join(config.GetSettingsGeneral().MediainfoPath, "mediainfo.exe")
+			mediainfopath = filepath.Join(
+				config.GetSettingsGeneral().MediainfoPath,
+				"mediainfo.exe",
+			)
 		} else {
 			mediainfopath = filepath.Join(config.GetSettingsGeneral().MediainfoPath, "mediainfo")
 		}

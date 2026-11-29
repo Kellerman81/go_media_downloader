@@ -431,6 +431,7 @@ func Register(handler Handler) {
 func Get(mediaType uint) Handler {
 	registryMu.RLock()
 	defer registryMu.RUnlock()
+
 	return registry[mediaType]
 }
 
@@ -481,6 +482,7 @@ func ForEach(fn func(Handler)) {
 func ForType(mediaType uint, fn func(Handler)) bool {
 	if h := Get(mediaType); h != nil {
 		fn(h)
+
 		return true
 	}
 

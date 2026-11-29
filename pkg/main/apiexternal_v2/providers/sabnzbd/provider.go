@@ -105,7 +105,13 @@ type Provider struct {
 
 // NewProvider creates a new SABnzbd download provider. urlBase is an optional
 // reverse-proxy sub-path ("/sabnzbd") in front of the /api endpoint.
-func NewProvider(host string, port int, apiKey string, useSSL bool, urlBase string) (*Provider, error) {
+func NewProvider(
+	host string,
+	port int,
+	apiKey string,
+	useSSL bool,
+	urlBase string,
+) (*Provider, error) {
 	if apiKey == "" {
 		return nil, errors.New("SABnzbd requires an API key")
 	}
@@ -592,7 +598,9 @@ func (p *Provider) AddNZBNamed(
 
 	var result sabAddResult
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", errors.New(logger.JoinStrings("failed to decode SABnzbd response: ", err.Error()))
+		return "", errors.New(
+			logger.JoinStrings("failed to decode SABnzbd response: ", err.Error()),
+		)
 	}
 
 	if !result.Status {
@@ -617,7 +625,10 @@ func (p *Provider) AddNZBNamed(
 // completed folder), else the completed folder. A relative completed folder
 // is relative to SABnzbd's own base folder and returned as is.
 func (p *Provider) DownloadDir(ctx context.Context, category string) (string, error) {
-	resp, err := p.makeRequest(ctx, url.Values{"mode": {"get_config"}, "output": {"json"}, "apikey": {p.apiKey}})
+	resp, err := p.makeRequest(
+		ctx,
+		url.Values{"mode": {"get_config"}, "output": {"json"}, "apikey": {p.apiKey}},
+	)
 	if err != nil {
 		return "", err
 	}

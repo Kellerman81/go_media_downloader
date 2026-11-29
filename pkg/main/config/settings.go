@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 )
 
 // GetSettingsGeneral returns the general settings. Before a config is loaded
@@ -45,6 +46,56 @@ func GetSettingsMediaAll() *MediaConfig {
 	}
 
 	return &currentSnapshot.cachetoml.Media
+}
+
+// GetSettingsGameAll returns the game groups ([[media.games]]).
+func GetSettingsGameAll() []MediaTypeConfig {
+	currentSnapshot := getCurrentConfig()
+	if currentSnapshot == nil {
+		return nil
+	}
+
+	return currentSnapshot.cachetoml.Media.Games
+}
+
+// GetSettingsGame returns a game group by its access name (game_<name>)
+// or name; nil for an unknown one.
+func GetSettingsGame(name string) *MediaTypeConfig {
+	name = strings.TrimPrefix(name, GamePrefix)
+
+	all := GetSettingsGameAll()
+	for i := range all {
+		if strings.EqualFold(all[i].Name, name) {
+			return &all[i]
+		}
+	}
+
+	return nil
+}
+
+// GetSettingsPictureAll returns the picture groups ([[media.pictures]]).
+func GetSettingsPictureAll() []MediaTypeConfig {
+	currentSnapshot := getCurrentConfig()
+	if currentSnapshot == nil {
+		return nil
+	}
+
+	return currentSnapshot.cachetoml.Media.Pictures
+}
+
+// GetSettingsPicture returns a picture group by its access name
+// (picture_<name>) or name; nil for an unknown one.
+func GetSettingsPicture(name string) *MediaTypeConfig {
+	name = strings.TrimPrefix(name, PicturePrefix)
+
+	all := GetSettingsPictureAll()
+	for i := range all {
+		if strings.EqualFold(all[i].Name, name) {
+			return &all[i]
+		}
+	}
+
+	return nil
 }
 
 func GetSettingsPath(name string) *PathsConfig {
@@ -461,4 +512,11 @@ func FfprobeExecutable() string {
 	}
 
 	return filepath.Join(g.FfprobePath, name)
+}
+
+// WantsSystem reports whether wanted games of the game system may be added
+// and searched with this quality profile (no wanted_system: all).
+func (q *QualityConfig) WantsSystem(system string) bool {
+	return q != nil && (len(q.WantedSystem) == 0 ||
+		slices.ContainsFunc(q.WantedSystem, func(s string) bool { return strings.EqualFold(s, system) }))
 }

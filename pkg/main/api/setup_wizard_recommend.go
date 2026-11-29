@@ -8,7 +8,6 @@ package api
 // generator next to the fields.
 
 import (
-	"encoding/json"
 	"fmt"
 	stdhtml "html"
 	"regexp"
@@ -78,6 +77,7 @@ func wizardRecommendedRegex(key, lang string) (required, rejected []string) {
 		rejected = append(append(rejected, wizardForeign...), reSubbed, reGerman, reGerman2)
 	case "de":
 		required = []string{reGerman, reGerman2}
+
 		rejected = append(append(rejected, wizardForeign...), reSubbed)
 	}
 
@@ -93,10 +93,12 @@ func wizardRecommendedNaming(key, lang string) string {
 	case "movies":
 		return `{{.Dbmovie.Title}} ({{.Dbmovie.Year}})/{{.Dbmovie.Title}} ({{.Dbmovie.Year}})` + german +
 			` [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}{{if eq .Source.Extended true}} extended{{end}}] ({{.Source.Imdb}})`
+
 	case "series":
 		return `{{.Dbserie.Seriename}}/Season {{.DbserieEpisode.Season}}/{{.Dbserie.Seriename}} - S{{printf "%02s" .DbserieEpisode.Season}}{{range .Episodes}}E{{printf "%02d" . }}{{end}} - {{.DbserieEpisode.Title}}` +
 			map[bool]string{true: " -"}[german != ""] + german +
 			` [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}] ({{.Source.Tvdb}})`
+
 	case "music":
 		// Letter folder, compilations under "Various Artists", disc prefix
 		// only for multi-disc albums.
@@ -119,25 +121,55 @@ func wizardRecommendedQuality(key, lang string) config.QualityConfig {
 	switch key {
 	case "music":
 		return config.QualityConfig{
-			WantedAudioFormats: []string{"flac", "mp3", "aac", "ogg", "alac", "wma"}, PreferLossless: true,
-			UseForPriorityAudioFormat: true, UseForPriorityAudioBitrate: true,
-			SearchForTitleIfEmpty: true, BackupSearchForTitle: true, CheckTitle: true,
-			TitleStripSuffixForSearch: []string{"remaster", "deluxe", "edition"},
+			WantedAudioFormats: []string{
+				"flac",
+				"mp3",
+				"aac",
+				"ogg",
+				"alac",
+				"wma",
+			},
+			PreferLossless:             true,
+			UseForPriorityAudioFormat:  true,
+			UseForPriorityAudioBitrate: true,
+			SearchForTitleIfEmpty:      true,
+			BackupSearchForTitle:       true,
+			CheckTitle:                 true,
+			TitleStripSuffixForSearch:  []string{"remaster", "deluxe", "edition"},
 		}
+
 	case "audiobooks":
 		return config.QualityConfig{
-			WantedAudioFormats:        []string{"m4b", "mp3", "flac", "aac", "ogg"},
-			UseForPriorityAudioFormat: true, UseForPriorityAudioBitrate: true,
-			SearchForTitleIfEmpty: true, BackupSearchForTitle: true, CheckTitle: true, ExcludeYearFromTitleSearch: true,
-			TitleStripSuffixForSearch: []string{"unabridged", "abridged", "audiobook"},
+			WantedAudioFormats:         []string{"m4b", "mp3", "flac", "aac", "ogg"},
+			UseForPriorityAudioFormat:  true,
+			UseForPriorityAudioBitrate: true,
+			SearchForTitleIfEmpty:      true,
+			BackupSearchForTitle:       true,
+			CheckTitle:                 true,
+			ExcludeYearFromTitleSearch: true,
+			TitleStripSuffixForSearch:  []string{"unabridged", "abridged", "audiobook"},
 		}
+
 	case "books":
-		return config.QualityConfig{SearchForTitleIfEmpty: true, BackupSearchForTitle: true, CheckTitle: true}
+		return config.QualityConfig{
+			SearchForTitleIfEmpty: true,
+			BackupSearchForTitle:  true,
+			CheckTitle:            true,
+		}
 	}
 
 	q := config.QualityConfig{
-		WantedResolution:            []string{"480p", "576p", "720p", "1080p"},
-		WantedQuality:               []string{"sdtv", "hdtv", "webdl", "web-dl", "web", "webrip", "dvdrip", "bluray"},
+		WantedResolution: []string{"480p", "576p", "720p", "1080p"},
+		WantedQuality: []string{
+			"sdtv",
+			"hdtv",
+			"webdl",
+			"web-dl",
+			"web",
+			"webrip",
+			"dvdrip",
+			"bluray",
+		},
 		CutoffResolution:            "1080p",
 		CutoffQuality:               "bluray",
 		UseForPriorityResolution:    true,
@@ -147,7 +179,15 @@ func wizardRecommendedQuality(key, lang string) config.QualityConfig {
 		CheckTitle:                  true,
 		CheckYear:                   true,
 		CheckYear1:                  true,
-		TitleStripSuffixForSearch:   []string{" dc", "repack", "unrated", "directors cut", "theatrical", "remastered", "uncut"},
+		TitleStripSuffixForSearch: []string{
+			" dc",
+			"repack",
+			"unrated",
+			"directors cut",
+			"theatrical",
+			"remastered",
+			"uncut",
+		},
 	}
 
 	if lang == "de" {
@@ -182,12 +222,28 @@ func (s wizardSchedule) get(key string) string {
 func wizardRecommendedSchedule(key string) wizardSchedule {
 	switch key {
 	case "movies":
-		return wizardSchedule{RSS: "0 */15 * * * *", Missing: "0 */30 * * * *", Upgrade: "0 */45 * * * *", Scan: "0 0 * * * *"}
+		return wizardSchedule{
+			RSS:     "0 */15 * * * *",
+			Missing: "0 */30 * * * *",
+			Upgrade: "0 */45 * * * *",
+			Scan:    "0 0 * * * *",
+		}
+
 	case "series":
-		return wizardSchedule{RSS: "0 */15 * * * *", Missing: "0 */33 * * * *", Upgrade: "0 */50 * * * *", Scan: "0 0 * * * *"}
+		return wizardSchedule{
+			RSS:     "0 */15 * * * *",
+			Missing: "0 */33 * * * *",
+			Upgrade: "0 */50 * * * *",
+			Scan:    "0 0 * * * *",
+		}
 	}
 
-	return wizardSchedule{RSS: "0 */15 * * * *", Missing: "0 */33 * * * *", Upgrade: "0 */50 * * * *", Scan: "0 0 0 */2 * *"}
+	return wizardSchedule{
+		RSS:     "0 */15 * * * *",
+		Missing: "0 */33 * * * *",
+		Upgrade: "0 */50 * * * *",
+		Scan:    "0 0 0 */2 * *",
+	}
 }
 
 // wizardBuildScheduler turns a group's schedule into a scheduler: the shown
@@ -211,11 +267,13 @@ func wizardBuildScheduler(key, name string, s wizardSchedule) config.SchedulerCo
 		sc.CronIndexerMissingFull, sc.CronIndexerUpgradeFull = "0 0 8 2,18 * *", "0 0 8 3 * *"
 		sc.CronImdb = "0 0 6 */3 * *"
 		sc.CronFeedsRefreshMovies, sc.CronFeedsRefreshMoviesFull = "0 0 */8 * * *", "0 0 8 1,11,30 * *"
+
 	case "series":
 		sc.CronIndexerMissingTitle, sc.CronIndexerUpgradeTitle = s.Missing, s.Upgrade
 		sc.CronIndexerMissingFullTitle, sc.CronIndexerUpgradeFullTitle = "0 0 8 5,21 * *", "0 0 8 4 * *"
 		sc.CronIndexerRssSeasons = "0 0 */2 * * *"
 		sc.CronFeedsRefreshSeries, sc.CronFeedsRefreshSeriesFull = "0 0 */12 * * *", "0 0 2 */7 * *"
+
 	default:
 		sc.CronIndexerMissingTitle, sc.CronIndexerUpgradeTitle = s.Missing, s.Upgrade
 		sc.CronIndexerMissingFullTitle, sc.CronIndexerUpgradeFullTitle = "0 0 8 5,21 * *", "0 0 8 4 * *"
@@ -233,7 +291,9 @@ func wizardBuildScheduler(key, name string, s wizardSchedule) config.SchedulerCo
 }
 
 // wizardCronParser accepts what the scheduler accepts (worker.go).
-var wizardCronParser = cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
+var wizardCronParser = cron.NewParser(
+	cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor,
+)
 
 // wizardCheckPatterns lists the regexes that don't compile.
 func wizardCheckPatterns(patterns []string) []string {
@@ -259,14 +319,23 @@ func wizardRecommendJSON(key string) string {
 		DlCat    string   `json:"dlcat"`
 	}
 
-	out := map[string]rec{}
+	out := make(map[string]rec)
 	for _, l := range wizardLangs {
 		req, rej := wizardRecommendedRegex(key, l[0])
-		out[l[0]] = rec{Naming: wizardRecommendedNaming(key, l[0]), Required: req, Rejected: rej,
-			Cats: wizardRecommendedCategories(key, l[0]), DlCat: wizardRecommendedDlCategory(key, l[0])}
+
+		out[l[0]] = rec{
+			Naming:   wizardRecommendedNaming(key, l[0]),
+			Required: req,
+			Rejected: rej,
+			Cats: wizardRecommendedCategories(
+				key,
+				l[0],
+			),
+			DlCat: wizardRecommendedDlCategory(key, l[0]),
+		}
 	}
 
-	b, _ := json.Marshal(out)
+	b := jsonValue(out)
 
 	return string(b)
 }
@@ -279,7 +348,8 @@ func wizardDefaultLang(d wizardMediaGroupDef, name string) string {
 	}
 
 	n := strings.ToLower(name)
-	if strings.HasSuffix(n, "de") || strings.Contains(n, "german") || strings.Contains(n, "deutsch") {
+	if strings.HasSuffix(n, "de") || strings.Contains(n, "german") ||
+		strings.Contains(n, "deutsch") {
 		return "de"
 	}
 
@@ -303,7 +373,11 @@ func renderWizardPatternRows(field string, patterns []string) gomponents.Node {
 
 func wizardPatternRow(field, value string) string {
 	return `<div class="input-group input-group-sm mb-1"><input type="text" class="form-control font-monospace" name="` + field +
-		`" value="` + stdhtml.EscapeString(value) + `">` + helperToolRowButton("regex") +
+		`" value="` + stdhtml.EscapeString(
+		value,
+	) + `">` + helperToolRowButton(
+		"regex",
+	) +
 		`<button class="btn btn-outline-danger" type="button" title="Remove" onclick="this.parentElement.remove()"><i class="fa-solid fa-xmark"></i></button></div>`
 }
 
@@ -320,23 +394,51 @@ func renderWizardGroupRecommend(d wizardMediaGroupDef, g wizardGroupState) gompo
 	if d.qualityKind == "video" {
 		opts := make([]gomponents.Node, 0, len(wizardLangs))
 		for _, l := range wizardLangs {
-			opts = append(opts, html.Option(html.Value(l[0]), gomponents.If(l[0] == lang, html.Selected()), gomponents.Text(l[1])))
+			opts = append(
+				opts,
+				html.Option(
+					html.Value(l[0]),
+					gomponents.If(l[0] == lang, html.Selected()),
+					gomponents.Text(l[1]),
+				),
+			)
 		}
 
-		langSel = html.Div(html.Class("mb-2"),
+		langSel = html.Div(
+			html.Class("mb-2"),
 			html.Label(html.Class("form-label small mb-1"), gomponents.Text("Release language")),
 			html.Select(html.Class("form-select form-select-sm w-auto"), html.Name(prefix+"lang"),
 				gomponents.Attr("onchange", "wizardRecLang(this)"), gomponents.Group(opts)),
-			html.Div(html.Class("form-text"), gomponents.Text("Fills the regex rules and naming below: German requires a German release, English rejects German and other languages.")))
+			html.Div(
+				html.Class("form-text"),
+				gomponents.Text(
+					"Fills the regex rules and naming below: German requires a German release, English rejects German and other languages.",
+				),
+			),
+		)
 	}
 
 	schedRows := make([]gomponents.Node, 0, len(wizardScheduleFields))
 	for _, f := range wizardScheduleFields {
 		name := prefix + "cron_" + f.key
-		schedRows = append(schedRows, html.Div(html.Class("col-sm-6 mb-2"),
-			html.Label(html.Class("form-label small mb-1"), html.Title(f.hint), gomponents.Text(f.label)),
-			withHelperTool("cron", name, html.Input(html.Type("text"), html.Class("form-control form-control-sm font-monospace"),
-				html.Name(name), html.Value(sched.get(f.key)))),
+
+		schedRows = append(schedRows, html.Div(
+			html.Class("col-sm-6 mb-2"),
+			html.Label(
+				html.Class("form-label small mb-1"),
+				html.Title(f.hint),
+				gomponents.Text(f.label),
+			),
+			withHelperTool(
+				"cron",
+				name,
+				html.Input(
+					html.Type("text"),
+					html.Class("form-control form-control-sm font-monospace"),
+					html.Name(name),
+					html.Value(sched.get(f.key)),
+				),
+			),
 		))
 	}
 
@@ -346,27 +448,69 @@ func renderWizardGroupRecommend(d wizardMediaGroupDef, g wizardGroupState) gompo
 			html.I(html.Class("fa-solid fa-plus me-1")), gomponents.Text("Add pattern"))
 	}
 
-	return html.Div(html.Class("wizard-rec mt-2"), html.Data("rec", wizardRecommendJSON(d.key)), html.Data("prefix", prefix),
+	return html.Div(
+		html.Class("wizard-rec mt-2"),
+		html.Data("rec", wizardRecommendJSON(d.key)),
+		html.Data("prefix", prefix),
 		html.Input(html.Type("hidden"), html.Name(prefix+"shown"), html.Value("1")),
-		html.Details(html.Class("mb-2"), html.Open(),
-			html.Summary(html.Class("fw-semibold small"), gomponents.Text("Recommended settings (edit as needed)")),
+		html.Details(
+			html.Class("mb-2"),
+			html.Open(),
+			html.Summary(
+				html.Class("fw-semibold small"),
+				gomponents.Text("Recommended settings (edit as needed)"),
+			),
 			langSel,
-			html.Div(html.Class("mb-2"),
-				html.Label(html.Class("form-label small mb-1"), gomponents.Text("File and folder naming")),
-				withHelperTool("naming", namingField, html.Input(html.Type("text"), html.Class("form-control form-control-sm font-monospace"),
-					html.Name(namingField), html.Value(wizardRecommendedNaming(d.key, lang)), html.Data("rec-naming", "1")))),
-			html.Div(html.Class("mb-1 small fw-semibold"), gomponents.Text("Required patterns (at least one must match; none: no requirement)")),
-			html.Div(html.Class("wizard-rec-required"), renderWizardPatternRows(prefix+"required", required)),
+			html.Div(
+				html.Class("mb-2"),
+				html.Label(
+					html.Class("form-label small mb-1"),
+					gomponents.Text("File and folder naming"),
+				),
+				withHelperTool(
+					"naming",
+					namingField,
+					html.Input(
+						html.Type("text"),
+						html.Class("form-control form-control-sm font-monospace"),
+						html.Name(
+							namingField,
+						),
+						html.Value(wizardRecommendedNaming(d.key, lang)),
+						html.Data("rec-naming", "1"),
+					),
+				),
+			),
+			html.Div(
+				html.Class("mb-1 small fw-semibold"),
+				gomponents.Text(
+					"Required patterns (at least one must match; none: no requirement)",
+				),
+			),
+			html.Div(
+				html.Class("wizard-rec-required"),
+				renderWizardPatternRows(prefix+"required", required),
+			),
 			add(prefix+"required"),
-			html.Div(html.Class("mb-1 small fw-semibold"), gomponents.Text("Rejected patterns (none may match)")),
-			html.Div(html.Class("wizard-rec-rejected"), renderWizardPatternRows(prefix+"rejected", rejected)),
+			html.Div(
+				html.Class("mb-1 small fw-semibold"),
+				gomponents.Text("Rejected patterns (none may match)"),
+			),
+			html.Div(
+				html.Class("wizard-rec-rejected"),
+				renderWizardPatternRows(prefix+"rejected", rejected),
+			),
 			add(prefix+"rejected"),
 			renderWizardAudioOpts(d.key, prefix),
 			renderWizardDownloadFields(d.key, lang, prefix),
 			renderWizardNotify(prefix),
-			html.Div(html.Class("small fw-semibold mt-2 mb-1"), gomponents.Text("Schedule (cron: second minute hour day month weekday)")),
+			html.Div(
+				html.Class("small fw-semibold mt-2 mb-1"),
+				gomponents.Text("Schedule (cron: second minute hour day month weekday)"),
+			),
 			html.Div(html.Class("row"), gomponents.Group(schedRows)),
-		))
+		),
+	)
 }
 
 // wizardRecommendScript swaps a group's suggestions when its language
@@ -405,7 +549,14 @@ document.querySelectorAll('.wizard-rec').forEach(function (b) {
 `
 
 func wizardRecommendScriptNode() gomponents.Node {
-	return html.Script(gomponents.Raw(fmt.Sprintf(wizardRecommendScript, jsString(wizardPatternRow("__FIELD__", "__VALUE__")))))
+	return html.Script(
+		gomponents.Raw(
+			fmt.Sprintf(
+				wizardRecommendScript,
+				jsString(wizardPatternRow("__FIELD__", "__VALUE__")),
+			),
+		),
+	)
 }
 
 // wizardGroupSettings are a group's recommended settings as the user left
@@ -422,7 +573,11 @@ type wizardGroupSettings struct {
 // wizardReadGroupSettings reads a group's settings from the Finalize form;
 // the recommendation where the fields weren't shown. bad lists invalid
 // patterns and schedules.
-func wizardReadGroupSettings(c *gin.Context, d wizardMediaGroupDef, g wizardGroupState) (gs wizardGroupSettings, bad []string) {
+func wizardReadGroupSettings(
+	c *gin.Context,
+	d wizardMediaGroupDef,
+	g wizardGroupState,
+) (gs wizardGroupSettings, bad []string) {
 	prefix := "wizard_rec_" + d.key + "_"
 
 	gs.lang = c.PostForm(prefix + "lang")
@@ -445,7 +600,14 @@ func wizardReadGroupSettings(c *gin.Context, d wizardMediaGroupDef, g wizardGrou
 	if v, ok := c.GetPostForm(prefix + "cats"); ok {
 		gs.cats = strings.ReplaceAll(strings.TrimSpace(v), " ", "")
 		if !wizardCheckCategories(gs.cats) {
-			bad = append(bad, fmt.Sprintf("%s: indexer categories %q must be numbers separated by commas", g.Name, v))
+			bad = append(
+				bad,
+				fmt.Sprintf(
+					"%s: indexer categories %q must be numbers separated by commas",
+					g.Name,
+					v,
+				),
+			)
 		}
 	}
 
@@ -460,7 +622,7 @@ func wizardReadGroupSettings(c *gin.Context, d wizardMediaGroupDef, g wizardGrou
 	gs.required = wizardNonEmpty(trimAll(c.PostFormArray(prefix + "required")))
 	gs.rejected = wizardNonEmpty(trimAll(c.PostFormArray(prefix + "rejected")))
 
-	for _, p := range wizardCheckPatterns(append(append([]string{}, gs.required...), gs.rejected...)) {
+	for _, p := range wizardCheckPatterns(append(append(make([]string, 0), gs.required...), gs.rejected...)) {
 		bad = append(bad, g.Name+": invalid pattern "+p)
 	}
 
@@ -473,7 +635,10 @@ func wizardReadGroupSettings(c *gin.Context, d wizardMediaGroupDef, g wizardGrou
 
 		if v = strings.TrimSpace(v); v != "" {
 			if _, err := wizardCronParser.Parse(v); err != nil {
-				bad = append(bad, fmt.Sprintf("%s: %s %q is not a valid schedule", g.Name, f.label, v))
+				bad = append(
+					bad,
+					fmt.Sprintf("%s: %s %q is not a valid schedule", g.Name, f.label, v),
+				)
 			}
 		}
 
@@ -513,7 +678,14 @@ func wizardRecommendedAudio(key string) wizardAudioOpts {
 	if key == "audiobooks" {
 		// Audiobook parts vary in length between editions: a track count
 		// may differ when the total runtime matches.
-		return wizardAudioOpts{RenameLog: true, EmbedArt: true, AltReleases: true, CountMismatch: true, ReplaceChapters: true, Tolerance: 3}
+		return wizardAudioOpts{
+			RenameLog:       true,
+			EmbedArt:        true,
+			AltReleases:     true,
+			CountMismatch:   true,
+			ReplaceChapters: true,
+			Tolerance:       3,
+		}
 	}
 
 	return wizardAudioOpts{RenameLog: true, EmbedArt: true, AltReleases: true, Tolerance: 10}
@@ -522,7 +694,12 @@ func wizardRecommendedAudio(key string) wizardAudioOpts {
 // wizardApplyMediaDefaults fills a group's library and import path entries
 // with the recommended options of its kind (the shown audio options plus
 // fixed ones: unpacking, release types and formats, series handling).
-func wizardApplyMediaDefaults(key string, o wizardAudioOpts, data *config.MediaDataConfig, imp *config.MediaDataImportConfig) {
+func wizardApplyMediaDefaults(
+	key string,
+	o wizardAudioOpts,
+	data *config.MediaDataConfig,
+	imp *config.MediaDataImportConfig,
+) {
 	if key != "music" && key != "audiobooks" {
 		return
 	}
@@ -543,16 +720,18 @@ func wizardApplyMediaDefaults(key string, o wizardAudioOpts, data *config.MediaD
 		}
 	}
 
-	if imp != nil {
-		imp.EnableUnpacking = true
-		imp.AllowAlternativeReleases = o.AltReleases
-		imp.PerTrackToleranceSeconds, imp.PerTrackToleranceSecondsMax = o.Tolerance, 30
-		imp.AllowCountMismatchIfTotalMatch, imp.ReplaceEmbeddedChapters = o.CountMismatch, o.ReplaceChapters
+	if imp == nil {
+		return
+	}
 
-		if key == "music" {
-			imp.AllowAllFormatsWhenStructuring = true
-			imp.DiscoverSeriesAlbums = true
-		}
+	imp.EnableUnpacking = true
+	imp.AllowAlternativeReleases = o.AltReleases
+	imp.PerTrackToleranceSeconds, imp.PerTrackToleranceSecondsMax = o.Tolerance, 30
+	imp.AllowCountMismatchIfTotalMatch, imp.ReplaceEmbeddedChapters = o.CountMismatch, o.ReplaceChapters
+
+	if key == "music" {
+		imp.AllowAllFormatsWhenStructuring = true
+		imp.DiscoverSeriesAlbums = true
 	}
 }
 
@@ -564,32 +743,95 @@ func renderWizardAudioOpts(key, prefix string) gomponents.Node {
 
 	o := wizardRecommendedAudio(key)
 	check := func(name, label, hint string, on bool) gomponents.Node {
-		return html.Div(html.Class("col-md-6 mb-1"), html.Div(html.Class("form-check"),
-			html.Input(html.Type("checkbox"), html.Class("form-check-input"), html.ID(prefix+name), html.Name(prefix+name),
-				html.Value("1"), gomponents.If(on, html.Checked())),
-			html.Label(html.Class("form-check-label small"), html.For(prefix+name), html.Title(hint), gomponents.Text(label))))
+		return html.Div(html.Class("col-md-6 mb-1"), html.Div(
+			html.Class("form-check"),
+			html.Input(
+				html.Type("checkbox"),
+				html.Class("form-check-input"),
+				html.ID(prefix+name),
+				html.Name(prefix+name),
+				html.Value("1"),
+				gomponents.If(on, html.Checked()),
+			),
+			html.Label(
+				html.Class("form-check-label small"),
+				html.For(prefix+name),
+				html.Title(hint),
+				gomponents.Text(label),
+			),
+		))
 	}
 
 	nodes := []gomponents.Node{
-		check("renamelog", "Write a rename log", "A _rename_log.txt in each organized folder: original and new file names", o.RenameLog),
-		check("embedart", "Embed cover art", "Writes the cover into the files' tags while organizing", o.EmbedArt),
-		check("altreleases", "Try alternative releases", "Look for another edition (MusicBrainz/Audible) when the files don't match the one in the database", o.AltReleases),
+		check(
+			"renamelog",
+			"Write a rename log",
+			"A _rename_log.txt in each organized folder: original and new file names",
+			o.RenameLog,
+		),
+		check(
+			"embedart",
+			"Embed cover art",
+			"Writes the cover into the files' tags while organizing",
+			o.EmbedArt,
+		),
+		check(
+			"altreleases",
+			"Try alternative releases",
+			"Look for another edition (MusicBrainz/Audible) when the files don't match the one in the database",
+			o.AltReleases,
+		),
 	}
 
 	if key == "audiobooks" {
-		nodes = append(nodes,
-			check("countmismatch", "Accept a different number of parts", "When the total runtime matches, a release with more or fewer files still counts", o.CountMismatch),
-			check("chapters", "Replace embedded chapters", "Single-file audiobooks (m4b) get the matched book's chapter list", o.ReplaceChapters))
+		nodes = append(
+			nodes,
+			check(
+				"countmismatch",
+				"Accept a different number of parts",
+				"When the total runtime matches, a release with more or fewer files still counts",
+				o.CountMismatch,
+			),
+			check(
+				"chapters",
+				"Replace embedded chapters",
+				"Single-file audiobooks (m4b) get the matched book's chapter list",
+				o.ReplaceChapters,
+			),
+		)
 	}
 
-	return html.Div(html.Class("mb-2"),
+	return html.Div(
+		html.Class("mb-2"),
 		html.Div(html.Class("small fw-semibold mb-1"), gomponents.Text("Matching & organizing")),
 		html.Div(html.Class("row"), gomponents.Group(nodes)),
-		html.Div(html.Class("d-flex align-items-center gap-2 mt-1"),
-			html.Label(html.Class("small"), html.For(prefix+"tolerance"), gomponents.Text("Per-track runtime tolerance (seconds)")),
-			html.Input(html.Type("number"), html.Min("0"), html.Max("120"), html.Class("form-control form-control-sm"), html.Style("max-width:6rem"),
-				html.ID(prefix+"tolerance"), html.Name(prefix+"tolerance"), html.Value(strconv.Itoa(o.Tolerance)))),
-		html.Div(html.Class("form-text"), gomponents.Text("Tracks may differ this much from the database's length without counting against a match.")))
+		html.Div(
+			html.Class("d-flex align-items-center gap-2 mt-1"),
+			html.Label(
+				html.Class("small"),
+				html.For(prefix+"tolerance"),
+				gomponents.Text("Per-track runtime tolerance (seconds)"),
+			),
+			html.Input(
+				html.Type("number"),
+				html.Min("0"),
+				html.Max("120"),
+				html.Class("form-control form-control-sm"),
+				html.Style("max-width:6rem"),
+				html.ID(
+					prefix+"tolerance",
+				),
+				html.Name(prefix+"tolerance"),
+				html.Value(strconv.Itoa(o.Tolerance)),
+			),
+		),
+		html.Div(
+			html.Class("form-text"),
+			gomponents.Text(
+				"Tracks may differ this much from the database's length without counting against a match.",
+			),
+		),
+	)
 }
 
 // wizardReadAudioOpts reads the audio options of the form (the
@@ -601,6 +843,7 @@ func wizardReadAudioOpts(c *gin.Context, key, prefix string) wizardAudioOpts {
 	}
 
 	on := func(name string) bool { return c.PostForm(prefix+name) != "" }
+
 	o.RenameLog, o.EmbedArt, o.AltReleases = on("renamelog"), on("embedart"), on("altreleases")
 
 	if key == "audiobooks" {
@@ -721,20 +964,44 @@ func wizardNotification(key, target, notifType, event string) config.MediaNotifi
 // renderWizardDownloadFields are a group's indexer and client categories.
 func renderWizardDownloadFields(key, lang, prefix string) gomponents.Node {
 	input := func(name, rec, value, label, hint string) gomponents.Node {
-		return html.Div(html.Class("col-sm-6 mb-2"),
-			html.Label(html.Class("form-label small mb-1"), html.For(prefix+name), gomponents.Text(label)),
-			html.Input(html.Type("text"), html.Class("form-control form-control-sm font-monospace"), html.ID(prefix+name),
-				html.Name(prefix+name), html.Value(value), html.Data("rec-field", rec)),
-			html.Div(html.Class("form-text"), gomponents.Text(hint)))
+		return html.Div(
+			html.Class("col-sm-6 mb-2"),
+			html.Label(
+				html.Class("form-label small mb-1"),
+				html.For(prefix+name),
+				gomponents.Text(label),
+			),
+			html.Input(
+				html.Type("text"),
+				html.Class("form-control form-control-sm font-monospace"),
+				html.ID(prefix+name),
+				html.Name(prefix+name),
+				html.Value(value),
+				html.Data("rec-field", rec),
+			),
+			html.Div(html.Class("form-text"), gomponents.Text(hint)),
+		)
 	}
 
 	return html.Div(
 		html.Div(html.Class("small fw-semibold mt-2 mb-1"), gomponents.Text("Search & download")),
-		html.Div(html.Class("row"),
-			input("cats", "cats", wizardRecommendedCategories(key, lang), "Indexer categories",
-				"Newznab category numbers, comma separated. Without them every search and RSS pass returns releases of all kinds."),
-			input("dlcat", "dlcat", wizardRecommendedDlCategory(key, lang), "Download client category",
-				"Sorts this group's downloads into their own folder in the client; create it there if it doesn't exist. Use \"Check download folders\" below.")))
+		html.Div(
+			html.Class("row"),
+			input(
+				"cats",
+				"cats",
+				wizardRecommendedCategories(key, lang),
+				"Indexer categories",
+				"Newznab category numbers, comma separated. Without them every search and RSS pass returns releases of all kinds.",
+			),
+			input(
+				"dlcat",
+				"dlcat",
+				wizardRecommendedDlCategory(key, lang),
+				"Download client category",
+				"Sorts this group's downloads into their own folder in the client; create it there if it doesn't exist. Use \"Check download folders\" below.",
+			),
+		))
 }
 
 // renderWizardNotify is a group's notification choice; nothing when no
@@ -748,17 +1015,44 @@ func renderWizardNotify(prefix string) gomponents.Node {
 	nodes := make([]gomponents.Node, 0, len(targets)+len(wizardNotifyEvents))
 	for _, t := range targets {
 		id := prefix + "notify_" + t.Name
-		nodes = append(nodes, html.Div(html.Class("form-check form-check-inline"),
-			html.Input(html.Type("checkbox"), html.Class("form-check-input"), html.ID(id), html.Name(prefix+"notify"), html.Value(t.Name)),
-			html.Label(html.Class("form-check-label small"), html.For(id), gomponents.Text(t.Name+" ("+t.NotificationType+")"))))
+
+		nodes = append(nodes, html.Div(
+			html.Class("form-check form-check-inline"),
+			html.Input(
+				html.Type("checkbox"),
+				html.Class("form-check-input"),
+				html.ID(id),
+				html.Name(prefix+"notify"),
+				html.Value(t.Name),
+			),
+			html.Label(
+				html.Class("form-check-label small"),
+				html.For(id),
+				gomponents.Text(t.Name+" ("+t.NotificationType+")"),
+			),
+		))
 	}
 
 	events := make([]gomponents.Node, 0, len(wizardNotifyEvents))
 	for _, e := range wizardNotifyEvents {
 		id := prefix + "ev_" + e.event
-		events = append(events, html.Div(html.Class("form-check form-check-inline"),
-			html.Input(html.Type("checkbox"), html.Class("form-check-input"), html.ID(id), html.Name(id), html.Value("1"), gomponents.If(e.on, html.Checked())),
-			html.Label(html.Class("form-check-label small"), html.For(id), gomponents.Text(e.label))))
+
+		events = append(events, html.Div(
+			html.Class("form-check form-check-inline"),
+			html.Input(
+				html.Type("checkbox"),
+				html.Class("form-check-input"),
+				html.ID(id),
+				html.Name(id),
+				html.Value("1"),
+				gomponents.If(e.on, html.Checked()),
+			),
+			html.Label(
+				html.Class("form-check-label small"),
+				html.For(id),
+				gomponents.Text(e.label),
+			),
+		))
 	}
 
 	return html.Div(html.Class("mb-2"),

@@ -45,16 +45,25 @@ type jfRoute struct {
 var jfRoutes []jfRoute
 
 func jfRoute2(method, pattern string, public bool, h func(c *gin.Context, p map[string]string)) {
-	jfRoutes = append(jfRoutes, jfRoute{method: method, pattern: strings.Split(strings.ToLower(pattern), "/"), public: public, h: h})
+	jfRoutes = append(
+		jfRoutes,
+		jfRoute{
+			method:  method,
+			pattern: strings.Split(strings.ToLower(pattern), "/"),
+			public:  public,
+			h:       h,
+		},
+	)
 }
 
 // match returns the captured segments when the route takes the path.
 func (r *jfRoute) match(method string, segs, orig []string) (map[string]string, bool) {
-	if r.method != "" && r.method != method && (r.method != http.MethodGet || method != http.MethodHead) {
+	if r.method != "" && r.method != method &&
+		(r.method != http.MethodGet || method != http.MethodHead) {
 		return nil, false
 	}
 
-	p := map[string]string{}
+	p := make(map[string]string)
 
 	for i, s := range r.pattern {
 		if s == "*" {
@@ -90,13 +99,18 @@ func HandleJellyfin(c *gin.Context) {
 		segs[i] = strings.ToLower(s)
 
 		// stream.mkv, Stream.srt: the container doesn't matter.
-		if base, _, ok := strings.Cut(segs[i], "."); ok && i == len(orig)-1 && (base == "stream" || base == "css") {
+		if base, _, ok := strings.Cut(
+			segs[i],
+			".",
+		); ok && i == len(orig)-1 &&
+			(base == "stream" || base == "css") {
 			segs[i], orig[i] = base, base
 		}
 	}
 
 	if c.Request.Method == http.MethodOptions {
 		c.Status(http.StatusNoContent)
+
 		return
 	}
 
@@ -108,6 +122,7 @@ func HandleJellyfin(c *gin.Context) {
 
 		if !jfRoutes[i].public && !jfAuth(c) {
 			c.AbortWithStatus(http.StatusUnauthorized)
+
 			return
 		}
 
@@ -116,7 +131,10 @@ func HandleJellyfin(c *gin.Context) {
 		return
 	}
 
-	logger.Logtype("debug", 0).Str("method", c.Request.Method).Str("path", c.Request.URL.Path).Msg("Jellyfin API call not supported")
+	logger.Logtype("debug", 0).
+		Str("method", c.Request.Method).
+		Str("path", c.Request.URL.Path).
+		Msg("Jellyfin API call not supported")
 	c.AbortWithStatus(http.StatusNotFound)
 }
 
@@ -132,7 +150,8 @@ type jfClient struct {
 // Version="7.8", Token="...".
 func jfClientOf(c *gin.Context) jfClient {
 	h := c.GetHeader("Authorization")
-	if !strings.Contains(strings.ToLower(h), "mediabrowser") && !strings.Contains(strings.ToLower(h), "emby") {
+	if !strings.Contains(strings.ToLower(h), "mediabrowser") &&
+		!strings.Contains(strings.ToLower(h), "emby") {
 		h = c.GetHeader("X-Emby-Authorization")
 	}
 
@@ -213,7 +232,7 @@ func jfTokenAccess(token string) *userAccess {
 	}
 
 	if v, ok := jfTokens.Load(token); ok {
-		if e := v.(jfTokenEntry); time.Now().Before(e.until) {
+		if e, ok := v.(jfTokenEntry); ok && time.Now().Before(e.until) {
 			return e.acc
 		}
 
@@ -258,7 +277,9 @@ func jfServerID() string {
 // jfImageTag is an image's tag: apps load images without their login, so
 // a valid tag stands for it.
 func jfImageTag(id, typ string) string {
-	return hex.EncodeToString(rememberMAC(rememberServerSecret(), "jfimg", strings.ToLower(id), strings.ToLower(typ))[:8])
+	return hex.EncodeToString(
+		rememberMAC(rememberServerSecret(), "jfimg", strings.ToLower(id), strings.ToLower(typ))[:8],
+	)
 }
 
 func jfAuthenticate(c *gin.Context, _ map[string]string) {
@@ -270,6 +291,7 @@ func jfAuthenticate(c *gin.Context, _ map[string]string) {
 
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.AbortWithStatus(http.StatusBadRequest)
+
 		return
 	}
 
@@ -287,12 +309,14 @@ func jfAuthenticate(c *gin.Context, _ map[string]string) {
 
 	if err != nil {
 		c.AbortWithStatus(http.StatusUnauthorized)
+
 		return
 	}
 
 	key, ok := jfTokenKey(acc.Name)
 	if !ok {
 		c.AbortWithStatus(http.StatusUnauthorized)
+
 		return
 	}
 
@@ -310,45 +334,115 @@ func jfAuthenticate(c *gin.Context, _ map[string]string) {
 
 func jfSessionInfo(acc *userAccess, cl jfClient) gin.H {
 	return gin.H{
-		"Id": generateSecureToken(16), "UserId": jfUserID(acc.Name), "UserName": acc.Name, "Client": cl.Client,
-		"DeviceName": cl.Device, "DeviceId": cl.DeviceID, "ApplicationVersion": cl.Version,
-		"LastActivityDate": time.Now().UTC().Format(time.RFC3339), "IsActive": true, "SupportsMediaControl": false,
-		"SupportsRemoteControl": false, "HasCustomDeviceName": false, "ServerId": jfServerID(), "PlayableMediaTypes": []string{},
-		"AdditionalUsers": []any{}, "SupportedCommands": []string{}, "NowPlayingQueue": []any{}, "NowPlayingQueueFullItems": []any{},
-		"Capabilities": gin.H{"PlayableMediaTypes": []string{}, "SupportedCommands": []string{}, "SupportsMediaControl": false,
-			"SupportsPersistentIdentifier": true},
+		"Id": generateSecureToken(
+			16,
+		),
+		"UserId":             jfUserID(acc.Name),
+		"UserName":           acc.Name,
+		"Client":             cl.Client,
+		"DeviceName":         cl.Device,
+		"DeviceId":           cl.DeviceID,
+		"ApplicationVersion": cl.Version,
+		"LastActivityDate": time.Now().
+			UTC().
+			Format(time.RFC3339),
+		"IsActive":                 true,
+		"SupportsMediaControl":     false,
+		"SupportsRemoteControl":    false,
+		"HasCustomDeviceName":      false,
+		"ServerId":                 jfServerID(),
+		"PlayableMediaTypes":       make([]string, 0),
+		"AdditionalUsers":          make([]any, 0),
+		"SupportedCommands":        make([]string, 0),
+		"NowPlayingQueue":          make([]any, 0),
+		"NowPlayingQueueFullItems": make([]any, 0),
+		"Capabilities": gin.H{
+			"PlayableMediaTypes":           make([]string, 0),
+			"SupportedCommands":            make([]string, 0),
+			"SupportsMediaControl":         false,
+			"SupportsPersistentIdentifier": true,
+		},
 	}
 }
 
 // jfUserDto describes an account.
 func jfUserDto(acc *userAccess) gin.H {
 	return gin.H{
-		"Name": acc.Name, "ServerId": jfServerID(), "ServerName": serverName(), "Id": jfUserID(acc.Name), "HasPassword": true,
-		"HasConfiguredPassword": true, "HasConfiguredEasyPassword": false, "EnableAutoLogin": false,
-		"LastLoginDate": time.Now().UTC().Format(time.RFC3339), "LastActivityDate": time.Now().UTC().Format(time.RFC3339),
+		"Name":                      acc.Name,
+		"ServerId":                  jfServerID(),
+		"ServerName":                serverName(),
+		"Id":                        jfUserID(acc.Name),
+		"HasPassword":               true,
+		"HasConfiguredPassword":     true,
+		"HasConfiguredEasyPassword": false,
+		"EnableAutoLogin":           false,
+		"LastLoginDate": time.Now().
+			UTC().
+			Format(time.RFC3339),
+		"LastActivityDate": time.Now().UTC().Format(time.RFC3339),
 		"Configuration": gin.H{
-			"PlayDefaultAudioTrack": true, "SubtitleLanguagePreference": "", "DisplayMissingEpisodes": false, "GroupedFolders": []string{},
-			"SubtitleMode": "Default", "DisplayCollectionsView": false, "EnableLocalPassword": false, "OrderedViews": []string{},
-			"LatestItemsExcludes": []string{}, "MyMediaExcludes": []string{}, "HidePlayedInLatest": true,
-			"RememberAudioSelections": true, "RememberSubtitleSelections": true, "EnableNextEpisodeAutoPlay": true,
-			"AudioLanguagePreference": "", "CastReceiverId": "",
+			"PlayDefaultAudioTrack":      true,
+			"SubtitleLanguagePreference": "",
+			"DisplayMissingEpisodes":     false,
+			"GroupedFolders":             make([]string, 0),
+			"SubtitleMode":               "Default",
+			"DisplayCollectionsView":     false,
+			"EnableLocalPassword":        false,
+			"OrderedViews":               make([]string, 0),
+			"LatestItemsExcludes":        make([]string, 0),
+			"MyMediaExcludes":            make([]string, 0),
+			"HidePlayedInLatest":         true,
+			"RememberAudioSelections":    true,
+			"RememberSubtitleSelections": true,
+			"EnableNextEpisodeAutoPlay":  true,
+			"AudioLanguagePreference":    "",
+			"CastReceiverId":             "",
 		},
 		"Policy": gin.H{
 			// No account administers this server through Jellyfin's
 			// dashboard: the web client hides it.
-			"IsAdministrator": false, "IsHidden": false, "IsDisabled": false, "EnableCollectionManagement": false,
-			"EnableSubtitleManagement": false, "EnableLyricManagement": false, "BlockedTags": []string{}, "AllowedTags": []string{},
-			"EnableUserPreferenceAccess": true, "AccessSchedules": []any{}, "BlockUnratedItems": []string{},
-			"EnableRemoteControlOfOtherUsers": false, "EnableSharedDeviceControl": false, "EnableRemoteAccess": true,
-			"EnableLiveTvManagement": false, "EnableLiveTvAccess": false, "EnableMediaPlayback": true,
-			"EnableAudioPlaybackTranscoding": false, "EnableVideoPlaybackTranscoding": false, "EnablePlaybackRemuxing": false,
-			"ForceRemoteSourceTranscoding": false, "EnableContentDeletion": false, "EnableContentDeletionFromFolders": []string{},
-			"EnableContentDownloading": acc.CanDownload(), "EnableSyncTranscoding": false, "EnableMediaConversion": false,
-			"EnabledDevices": []string{}, "EnableAllDevices": true, "EnabledChannels": []string{}, "EnableAllChannels": false,
-			"EnabledFolders": []string{}, "EnableAllFolders": true, "InvalidLoginAttemptCount": 0, "LoginAttemptsBeforeLockout": -1,
-			"MaxActiveSessions": 0, "EnablePublicSharing": false, "BlockedMediaFolders": []string{}, "BlockedChannels": []string{},
-			"RemoteClientBitrateLimit": 0, "AuthenticationProviderId": "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider",
-			"PasswordResetProviderId": "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider", "SyncPlayAccess": "None",
+			"IsAdministrator":                  false,
+			"IsHidden":                         false,
+			"IsDisabled":                       false,
+			"EnableCollectionManagement":       false,
+			"EnableSubtitleManagement":         false,
+			"EnableLyricManagement":            false,
+			"BlockedTags":                      make([]string, 0),
+			"AllowedTags":                      make([]string, 0),
+			"EnableUserPreferenceAccess":       true,
+			"AccessSchedules":                  make([]any, 0),
+			"BlockUnratedItems":                make([]string, 0),
+			"EnableRemoteControlOfOtherUsers":  false,
+			"EnableSharedDeviceControl":        false,
+			"EnableRemoteAccess":               true,
+			"EnableLiveTvManagement":           false,
+			"EnableLiveTvAccess":               false,
+			"EnableMediaPlayback":              true,
+			"EnableAudioPlaybackTranscoding":   false,
+			"EnableVideoPlaybackTranscoding":   false,
+			"EnablePlaybackRemuxing":           false,
+			"ForceRemoteSourceTranscoding":     false,
+			"EnableContentDeletion":            false,
+			"EnableContentDeletionFromFolders": make([]string, 0),
+			"EnableContentDownloading":         acc.CanDownload(),
+			"EnableSyncTranscoding":            false,
+			"EnableMediaConversion":            false,
+			"EnabledDevices":                   make([]string, 0),
+			"EnableAllDevices":                 true,
+			"EnabledChannels":                  make([]string, 0),
+			"EnableAllChannels":                false,
+			"EnabledFolders":                   make([]string, 0),
+			"EnableAllFolders":                 true,
+			"InvalidLoginAttemptCount":         0,
+			"LoginAttemptsBeforeLockout":       -1,
+			"MaxActiveSessions":                0,
+			"EnablePublicSharing":              false,
+			"BlockedMediaFolders":              make([]string, 0),
+			"BlockedChannels":                  make([]string, 0),
+			"RemoteClientBitrateLimit":         0,
+			"AuthenticationProviderId":         "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider",
+			"PasswordResetProviderId":          "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider",
+			"SyncPlayAccess":                   "None",
 		},
 	}
 }
@@ -362,15 +456,23 @@ func jfPublicInfo(c *gin.Context) gin.H {
 	}
 
 	return gin.H{
-		"LocalAddress": scheme + "://" + c.Request.Host + "/jellyfin", "ServerName": serverName(), "Version": jfVersion,
-		"ProductName": "Jellyfin Server", "OperatingSystem": runtime.GOOS, "Id": jfServerID(), "StartupWizardCompleted": true,
+		"LocalAddress":           scheme + "://" + c.Request.Host + "/jellyfin",
+		"ServerName":             serverName(),
+		"Version":                jfVersion,
+		"ProductName":            "Jellyfin Server",
+		"OperatingSystem":        runtime.GOOS,
+		"Id":                     jfServerID(),
+		"StartupWizardCompleted": true,
 	}
 }
 
 func init() {
-	empty := func(c *gin.Context, _ map[string]string) { c.JSON(http.StatusOK, []any{}) }
+	empty := func(c *gin.Context, _ map[string]string) { c.JSON(http.StatusOK, make([]any, 0)) }
 	emptyResult := func(c *gin.Context, _ map[string]string) {
-		c.JSON(http.StatusOK, gin.H{"Items": []any{}, "TotalRecordCount": 0, "StartIndex": 0})
+		c.JSON(
+			http.StatusOK,
+			gin.H{"Items": make([]any, 0), "TotalRecordCount": 0, "StartIndex": 0},
+		)
 	}
 	noContent := func(c *gin.Context, _ map[string]string) { c.Status(http.StatusNoContent) }
 	me := func(c *gin.Context, _ map[string]string) { c.JSON(http.StatusOK, jfUserDto(accessOf(c))) }
@@ -378,15 +480,38 @@ func init() {
 	get, post, del := http.MethodGet, http.MethodPost, http.MethodDelete
 
 	// Public.
-	jfRoute2(get, "system/info/public", true, func(c *gin.Context, _ map[string]string) { c.JSON(http.StatusOK, jfPublicInfo(c)) })
-	jfRoute2("", "system/ping", true, func(c *gin.Context, _ map[string]string) { c.JSON(http.StatusOK, "Jellyfin Server") })
+	jfRoute2(
+		get,
+		"system/info/public",
+		true,
+		func(c *gin.Context, _ map[string]string) { c.JSON(http.StatusOK, jfPublicInfo(c)) },
+	)
+	jfRoute2(
+		"",
+		"system/ping",
+		true,
+		func(c *gin.Context, _ map[string]string) { c.JSON(http.StatusOK, "Jellyfin Server") },
+	)
 	jfRoute2(get, "users/public", true, empty)
 	jfRoute2(post, "users/authenticatebyname", true, jfAuthenticate)
-	jfRoute2(get, "quickconnect/enabled", true, func(c *gin.Context, _ map[string]string) { c.JSON(http.StatusOK, false) })
+	jfRoute2(
+		get,
+		"quickconnect/enabled",
+		true,
+		func(c *gin.Context, _ map[string]string) { c.JSON(http.StatusOK, false) },
+	)
 	jfRoute2(get, "branding/configuration", true, func(c *gin.Context, _ map[string]string) {
-		c.JSON(http.StatusOK, gin.H{"LoginDisclaimer": "", "CustomCss": "", "SplashscreenEnabled": false})
+		c.JSON(
+			http.StatusOK,
+			gin.H{"LoginDisclaimer": "", "CustomCss": "", "SplashscreenEnabled": false},
+		)
 	})
-	jfRoute2(get, "branding/css", true, func(c *gin.Context, _ map[string]string) { c.Data(http.StatusOK, "text/css", nil) })
+	jfRoute2(
+		get,
+		"branding/css",
+		true,
+		func(c *gin.Context, _ map[string]string) { c.Data(http.StatusOK, "text/css", nil) },
+	)
 	jfRoute2(get, "items/{id}/images/{type}/*", true, jfImage)
 
 	// System and account.
@@ -395,7 +520,7 @@ func init() {
 		for k, v := range map[string]any{
 			"OperatingSystemDisplayName": runtime.GOOS, "HasPendingRestart": false, "IsShuttingDown": false,
 			"SupportsLibraryMonitor": false, "CanSelfRestart": false, "CanLaunchWebBrowser": false, "HasUpdateAvailable": false,
-			"EncoderLocation": "System", "SystemArchitecture": runtime.GOARCH, "CompletedInstallations": []any{},
+			"EncoderLocation": "System", "SystemArchitecture": runtime.GOARCH, "CompletedInstallations": make([]any, 0),
 			"WebSocketPortNumber": 0, "PackageName": "",
 		} {
 			info[k] = v
@@ -404,10 +529,18 @@ func init() {
 		c.JSON(http.StatusOK, info)
 	})
 	jfRoute2(get, "system/endpoint", false, func(c *gin.Context, _ map[string]string) {
-		c.JSON(http.StatusOK, gin.H{"IsLocal": localRequest(c.Request), "IsInNetwork": localRequest(c.Request)})
+		c.JSON(
+			http.StatusOK,
+			gin.H{"IsLocal": localRequest(c.Request), "IsInNetwork": localRequest(c.Request)},
+		)
 	})
 	jfRoute2(get, "users/me", false, me)
-	jfRoute2(get, "users", false, func(c *gin.Context, _ map[string]string) { c.JSON(http.StatusOK, []any{jfUserDto(accessOf(c))}) })
+	jfRoute2(
+		get,
+		"users",
+		false,
+		func(c *gin.Context, _ map[string]string) { c.JSON(http.StatusOK, []any{jfUserDto(accessOf(c))}) },
+	)
 	jfRoute2(get, "users/{uid}", false, me)
 	jfRoute2(post, "sessions/logout", false, noContent)
 	jfRoute2(post, "sessions/capabilities", false, noContent)
@@ -415,19 +548,35 @@ func init() {
 	jfRoute2(get, "sessions", false, empty)
 	jfRoute2(get, "displaypreferences/{id}", false, func(c *gin.Context, p map[string]string) {
 		c.JSON(http.StatusOK, gin.H{
-			"Id": p["id"], "SortBy": "SortName", "RememberIndexing": false, "PrimaryImageHeight": 250, "PrimaryImageWidth": 250,
-			"CustomPrefs": gin.H{}, "ScrollDirection": "Horizontal", "ShowBackdrop": true, "RememberSorting": false,
-			"SortOrder": "Ascending", "ShowSidebar": false, "Client": jfParam(c, "client"),
+			"Id":                 p["id"],
+			"SortBy":             "SortName",
+			"RememberIndexing":   false,
+			"PrimaryImageHeight": 250,
+			"PrimaryImageWidth":  250,
+			"CustomPrefs":        gin.H{},
+			"ScrollDirection":    "Horizontal",
+			"ShowBackdrop":       true,
+			"RememberSorting":    false,
+			"SortOrder":          "Ascending",
+			"ShowSidebar":        false,
+			"Client":             jfParam(c, "client"),
 		})
 	})
 	jfRoute2(post, "displaypreferences/{id}", false, noContent)
-	for _, p := range []string{"localization/cultures", "localization/countries", "localization/parentalratings", "localization/options",
+
+	for _, p := range []string{
+		"localization/cultures", "localization/countries", "localization/parentalratings", "localization/options",
 		"plugins", "scheduledtasks", "users/{uid}/groupingoptions", "userviews/groupingoptions", "movies/recommendations",
-		"web/configurationpages"} {
+		"web/configurationpages",
+	} {
 		jfRoute2(get, p, false, empty)
 	}
 
+	// No plugins to install. Infuse asks and treats a 404 as a failed login.
+	jfRoute2(get, "packages", false, empty)
+
 	// Libraries and items.
+	jfRoute2(get, "library/virtualfolders", false, jfVirtualFolders)
 	jfRoute2(get, "userviews", false, jfViews)
 	jfRoute2(get, "users/{uid}/views", false, jfViews)
 	jfRoute2(get, "items", false, jfGetItems)
@@ -440,26 +589,44 @@ func init() {
 	jfRoute2(get, "users/{uid}/items/root", false, jfRoot)
 	jfRoute2(get, "items/counts", false, jfCounts)
 	jfRoute2(get, "items/filters", false, func(c *gin.Context, _ map[string]string) {
-		c.JSON(http.StatusOK, gin.H{"Genres": []string{}, "Tags": []string{}, "OfficialRatings": []string{}, "Years": []int{}})
+		c.JSON(
+			http.StatusOK,
+			gin.H{
+				"Genres":          make([]string, 0),
+				"Tags":            make([]string, 0),
+				"OfficialRatings": make([]string, 0),
+				"Years":           make([]int, 0),
+			},
+		)
 	})
 	jfRoute2(get, "items/filters2", false, func(c *gin.Context, _ map[string]string) {
-		c.JSON(http.StatusOK, gin.H{"Genres": []any{}, "Tags": []string{}})
+		c.JSON(http.StatusOK, gin.H{"Genres": make([]any, 0), "Tags": make([]string, 0)})
 	})
 	jfRoute2(get, "items/{id}", false, jfGetItem)
 	jfRoute2(get, "users/{uid}/items/{id}", false, jfGetItem)
 	jfRoute2(get, "artists", false, jfArtists)
 	jfRoute2(get, "artists/albumartists", false, jfArtists)
-	for _, p := range []string{"studios", "items/{id}/intros", "users/{uid}/items/{id}/intros", "videos/{id}/additionalparts",
-		"mediasegments/{id}", "livetv/programs/recommended", "livetv/channels"} {
+
+	for _, p := range []string{
+		"studios", "items/{id}/intros", "users/{uid}/items/{id}/intros", "videos/{id}/additionalparts",
+		"mediasegments/{id}", "livetv/programs/recommended", "livetv/channels",
+	} {
 		jfRoute2(get, p, false, emptyResult)
 	}
-	for _, p := range []string{"items/{id}/localtrailers", "users/{uid}/items/{id}/localtrailers", "items/{id}/specialfeatures",
-		"users/{uid}/items/{id}/specialfeatures", "items/{id}/ancestors"} {
+
+	for _, p := range []string{
+		"items/{id}/localtrailers", "users/{uid}/items/{id}/localtrailers", "items/{id}/specialfeatures",
+		"users/{uid}/items/{id}/specialfeatures", "items/{id}/ancestors",
+	} {
 		jfRoute2(get, p, false, empty)
 	}
+
 	jfRoute2(get, "items/{id}/thememedia", false, func(c *gin.Context, _ map[string]string) {
-		e := gin.H{"Items": []any{}, "TotalRecordCount": 0, "StartIndex": 0, "OwnerId": ""}
-		c.JSON(http.StatusOK, gin.H{"ThemeVideosResult": e, "ThemeSongsResult": e, "SoundtrackSongsResult": e})
+		e := gin.H{"Items": make([]any, 0), "TotalRecordCount": 0, "StartIndex": 0, "OwnerId": ""}
+		c.JSON(
+			http.StatusOK,
+			gin.H{"ThemeVideosResult": e, "ThemeSongsResult": e, "SoundtrackSongsResult": e},
+		)
 	})
 	jfRoute2(get, "shows/{id}/seasons", false, jfShowSeasons)
 	jfRoute2(get, "shows/{id}/episodes", false, jfShowEpisodes)
@@ -467,30 +634,81 @@ func init() {
 
 	// Watched state.
 	for _, p := range []string{"userplayeditems/{id}", "users/{uid}/playeditems/{id}"} {
-		jfRoute2(post, p, false, func(c *gin.Context, p map[string]string) { jfSetPlayed(c, p["id"], true) })
-		jfRoute2(del, p, false, func(c *gin.Context, p map[string]string) { jfSetPlayed(c, p["id"], false) })
+		jfRoute2(
+			post,
+			p,
+			false,
+			func(c *gin.Context, p map[string]string) { jfSetPlayed(c, p["id"], true) },
+		)
+		jfRoute2(
+			del,
+			p,
+			false,
+			func(c *gin.Context, p map[string]string) { jfSetPlayed(c, p["id"], false) },
+		)
 	}
+
 	for _, p := range []string{"userfavoriteitems/{id}", "users/{uid}/favoriteitems/{id}"} {
-		jfRoute2(post, p, false, func(c *gin.Context, p map[string]string) { jfSetFavorite(c, p["id"], true) })
-		jfRoute2(del, p, false, func(c *gin.Context, p map[string]string) { jfSetFavorite(c, p["id"], false) })
+		jfRoute2(
+			post,
+			p,
+			false,
+			func(c *gin.Context, p map[string]string) { jfSetFavorite(c, p["id"], true) },
+		)
+		jfRoute2(
+			del,
+			p,
+			false,
+			func(c *gin.Context, p map[string]string) { jfSetFavorite(c, p["id"], false) },
+		)
 	}
+
 	for _, p := range []string{"useritems/{id}/userdata", "users/{uid}/items/{id}/userdata"} {
-		jfRoute2(get, p, false, func(c *gin.Context, p map[string]string) { jfUserDataReply(c, p["id"]) })
+		jfRoute2(
+			get,
+			p,
+			false,
+			func(c *gin.Context, p map[string]string) { jfUserDataReply(c, p["id"]) },
+		)
 		jfRoute2(post, p, false, jfUpdateUserData)
 	}
-	jfRoute2(post, "useritems/{id}/rating", false, func(c *gin.Context, p map[string]string) { jfUserDataReply(c, p["id"]) })
+
+	jfRoute2(
+		post,
+		"useritems/{id}/rating",
+		false,
+		func(c *gin.Context, p map[string]string) { jfUserDataReply(c, p["id"]) },
+	)
 
 	// Playing.
 	jfRoute2("", "items/{id}/playbackinfo", false, jfPlaybackInfo)
+
 	for _, p := range []string{"videos/{id}/stream", "audio/{id}/stream", "audio/{id}/universal", "videos/{id}/{source}/stream"} {
 		jfRoute2(get, p, false, func(c *gin.Context, p map[string]string) { jfStream(c, p, false) })
 	}
+
 	for _, p := range []string{"items/{id}/download", "items/{id}/file"} {
 		jfRoute2(get, p, false, func(c *gin.Context, p map[string]string) { jfStream(c, p, true) })
 	}
-	jfRoute2(post, "sessions/playing", false, func(c *gin.Context, _ map[string]string) { jfReport(c, "start") })
-	jfRoute2(post, "sessions/playing/progress", false, func(c *gin.Context, _ map[string]string) { jfReport(c, "progress") })
-	jfRoute2(post, "sessions/playing/stopped", false, func(c *gin.Context, _ map[string]string) { jfReport(c, "stop") })
+
+	jfRoute2(
+		post,
+		"sessions/playing",
+		false,
+		func(c *gin.Context, _ map[string]string) { jfReport(c, "start") },
+	)
+	jfRoute2(
+		post,
+		"sessions/playing/progress",
+		false,
+		func(c *gin.Context, _ map[string]string) { jfReport(c, "progress") },
+	)
+	jfRoute2(
+		post,
+		"sessions/playing/stopped",
+		false,
+		func(c *gin.Context, _ map[string]string) { jfReport(c, "stop") },
+	)
 	jfRoute2(post, "sessions/playing/ping", false, noContent)
 }
 
@@ -527,7 +745,7 @@ func jfList(c *gin.Context, name string) []string {
 // jfResult answers a QueryResult.
 func jfResult(c *gin.Context, items []jfItem, total, start int) {
 	if items == nil {
-		items = []jfItem{}
+		items = make([]jfItem, 0)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"Items": items, "TotalRecordCount": total, "StartIndex": start})
@@ -544,9 +762,21 @@ func jfViewItem(g *libGroup, lang string) jfItem {
 	id := jfGroupID(g.Name)
 
 	return jfItem{
-		Name: groupTitle(g, lang), ServerID: jfServerID(), ID: id, Type: "CollectionFolder", IsFolder: true,
-		CollectionType: jfCollectionTypes[g.Kind.Type], LocationType: "FileSystem", ImageTags: map[string]string{},
-		BackdropImageTags: []string{}, PlayAccess: "Full", SortName: strings.ToLower(g.Name), Etag: id[24:],
+		Name: groupTitle(
+			g,
+			lang,
+		),
+		ServerID:          jfServerID(),
+		ID:                id,
+		Type:              "CollectionFolder",
+		IsFolder:          true,
+		CollectionType:    jfCollectionTypes[g.Kind.Type],
+		LocationType:      "FileSystem",
+		ImageTags:         make(map[string]string),
+		BackdropImageTags: make([]string, 0),
+		PlayAccess:        "Full",
+		SortName:          strings.ToLower(g.Name),
+		Etag:              id[24:],
 	}
 }
 
@@ -563,18 +793,52 @@ func jfViews(c *gin.Context, _ map[string]string) {
 		items = append(items, jfBoxSetsView(lang))
 	}
 
-	if user := accName(accessOf(c)); len(database.GetPlaylists(user)) > 0 || len(savedViews(user)) > 0 {
+	if user := accName(
+		accessOf(c),
+	); len(database.GetPlaylists(user)) > 0 ||
+		len(savedViews(user)) > 0 {
 		items = append(items, jfPlaylistsView(lang))
 	}
 
 	jfResult(c, items, len(items), 0)
 }
 
+// jfVirtualFolders lists the libraries as the server's library folders
+// (the account's media groups; the folders on disk stay unnamed). Infuse
+// reads them right after the login.
+func jfVirtualFolders(c *gin.Context, _ map[string]string) {
+	lang := requestLanguage(c)
+	groups := jfGroups(c)
+
+	out := make([]gin.H, 0, len(groups))
+	for i := range groups {
+		v := jfViewItem(&groups[i], lang)
+
+		out = append(out, gin.H{
+			"Name":               v.Name,
+			"Locations":          make([]string, 0),
+			"CollectionType":     v.CollectionType,
+			"ItemId":             v.ID,
+			"PrimaryImageItemId": v.ID,
+			"RefreshStatus":      "Idle",
+			"LibraryOptions":     gin.H{},
+		})
+	}
+
+	c.JSON(http.StatusOK, out)
+}
+
 func jfRoot(c *gin.Context, _ map[string]string) {
 	id := jfID(jfServer, 1)
 	c.JSON(http.StatusOK, jfItem{
-		Name: "Media Folders", ServerID: jfServerID(), ID: id, Type: "UserRootFolder", IsFolder: true, LocationType: "FileSystem",
-		ImageTags: map[string]string{}, BackdropImageTags: []string{},
+		Name:              "Media Folders",
+		ServerID:          jfServerID(),
+		ID:                id,
+		Type:              "UserRootFolder",
+		IsFolder:          true,
+		LocationType:      "FileSystem",
+		ImageTags:         make(map[string]string),
+		BackdropImageTags: make([]string, 0),
 	})
 }
 
@@ -590,7 +854,12 @@ func jfGroupOf(groups []libGroup, id string) *libGroup {
 }
 
 // jfDefaultKinds are the items a library lists without a type.
-var jfDefaultKinds = map[string]byte{"movie": jfMovie, "series": jfSeries, "album": jfAlbum, "audiobook": jfBook}
+var jfDefaultKinds = map[string]byte{
+	"movie":     jfMovie,
+	"series":    jfSeries,
+	"album":     jfAlbum,
+	"audiobook": jfBook,
+}
 
 // jfPart is one kind's part of an item query.
 type jfPart struct {
@@ -614,6 +883,7 @@ func jfGetItems(c *gin.Context, _ map[string]string) {
 	}
 
 	parent := jfParam(c, "parentId")
+
 	var parts []jfPart
 
 	kindsOf := func(def byte, allowed ...byte) []byte {
@@ -643,40 +913,59 @@ func jfGetItems(c *gin.Context, _ map[string]string) {
 		jfBoxSetList(c, groups)
 
 		return
+
 	case ok && code == jfBoxSet && n == 0:
 		jfBoxSetList(c, groups)
+
 		return
+
 	case ok && code == jfBoxSet:
 		jfBoxSetMovies(c, int(n)) //nolint:gosec // TMDB IDs fit
 
 		return
+
 	case ok && code == jfPlaylists, parent == "" && slices.Equal(types, []string{"playlist"}):
 		items := jfPlaylistList(c)
 		jfResult(c, items, len(items), 0)
 
 		return
+
 	case ok && code == jfSmart:
 		if !jfSmartEntries(c, parent, start, limit) {
 			jfResult(c, nil, 0, 0)
 		}
 
 		return
+
 	case ok && code == jfPlaylist:
 		if pl, ok := jfPlaylistOf(c, parent); ok {
 			jfPlaylistEntries(c, pl, start, limit)
+
 			return
 		}
 
 		jfResult(c, nil, 0, 0)
 
 		return
+
 	case parent == "" || code == jfServer:
 		if len(types) == 0 && jfParam(c, "searchTerm") == "" {
 			jfViews(c, nil)
+
 			return
 		}
 
-		ks := kindsOf(0, jfMovie, jfSeries, jfEpisode, jfAlbum, jfTrack, jfArtist, jfBook, jfBookPart)
+		ks := kindsOf(
+			0,
+			jfMovie,
+			jfSeries,
+			jfEpisode,
+			jfAlbum,
+			jfTrack,
+			jfArtist,
+			jfBook,
+			jfBookPart,
+		)
 		if len(types) == 0 {
 			ks = []byte{jfMovie, jfSeries, jfAlbum, jfArtist, jfBook}
 		}
@@ -684,10 +973,12 @@ func jfGetItems(c *gin.Context, _ map[string]string) {
 		for _, k := range ks {
 			parts = append(parts, jfPart{jfKinds[k], jfQuery{Groups: groups}})
 		}
+
 	case ok && code == jfView:
 		g := jfGroupOf(groups, parent)
 		if g == nil {
 			jfResult(c, nil, 0, 0)
+
 			return
 		}
 
@@ -707,28 +998,86 @@ func jfGetItems(c *gin.Context, _ map[string]string) {
 		for _, k := range kindsOf(jfDefaultKinds[g.Kind.Type], allowed...) {
 			parts = append(parts, jfPart{jfKinds[k], jfQuery{Groups: []libGroup{*g}}})
 		}
+
 	case ok && code == jfSeries:
 		if !slices.Contains(types, "episode") && jfParam(c, "recursive") != "true" {
 			jfSeasonsReply(c, groups, n)
+
 			return
 		}
 
-		parts = append(parts, jfPart{jfKinds[jfEpisode], jfQuery{Groups: groups, Cond: " AND x.parent_id = ?", Args: []any{n}, Order: "x.pidx, x.idx"}})
+		parts = append(
+			parts,
+			jfPart{
+				jfKinds[jfEpisode],
+				jfQuery{
+					Groups: groups,
+					Cond:   " AND x.parent_id = ?",
+					Args:   []any{n},
+					Order:  "x.pidx, x.idx",
+				},
+			},
+		)
+
 	case ok && code == jfSeason:
-		parts = append(parts, jfPart{jfKinds[jfEpisode], jfQuery{
-			Groups: groups, Cond: " AND x.parent_id = ? AND x.pidx = ?", Args: []any{n >> 16, n & 0xffff}, Order: "x.idx",
-		}})
+		parts = append(parts, jfPart{
+			jfKinds[jfEpisode],
+			jfQuery{
+				Groups: groups,
+				Cond:   " AND x.parent_id = ? AND x.pidx = ?",
+				Args:   []any{n >> 16, n & 0xffff},
+				Order:  "x.idx",
+			},
+		})
+
 	case ok && code == jfAlbum:
-		parts = append(parts, jfPart{jfKinds[jfTrack], jfQuery{Groups: groups, Cond: " AND x.parent_id = ?", Args: []any{n}, Order: "x.pidx, x.idx, x.loc"}})
+		parts = append(
+			parts,
+			jfPart{
+				jfKinds[jfTrack],
+				jfQuery{
+					Groups: groups,
+					Cond:   " AND x.parent_id = ?",
+					Args:   []any{n},
+					Order:  "x.pidx, x.idx, x.loc",
+				},
+			},
+		)
+
 	case ok && code == jfArtist:
 		ks := kindsOf(jfAlbum, jfAlbum, jfTrack)
 		for _, k := range ks {
-			parts = append(parts, jfPart{jfKinds[k], jfQuery{Groups: groups, Cond: " AND x.artist_id = ?", Args: []any{n}, Order: "x.year, x.name"}})
+			parts = append(
+				parts,
+				jfPart{
+					jfKinds[k],
+					jfQuery{
+						Groups: groups,
+						Cond:   " AND x.artist_id = ?",
+						Args:   []any{n},
+						Order:  "x.year, x.name",
+					},
+				},
+			)
 		}
+
 	case ok && code == jfBook:
-		parts = append(parts, jfPart{jfKinds[jfBookPart], jfQuery{Groups: groups, Cond: " AND x.parent_id = ?", Args: []any{n}, Order: "x.pidx, x.idx, x.loc"}})
+		parts = append(
+			parts,
+			jfPart{
+				jfKinds[jfBookPart],
+				jfQuery{
+					Groups: groups,
+					Cond:   " AND x.parent_id = ?",
+					Args:   []any{n},
+					Order:  "x.pidx, x.idx, x.loc",
+				},
+			},
+		)
+
 	default:
 		jfResult(c, nil, 0, start)
+
 		return
 	}
 
@@ -744,10 +1093,12 @@ func jfFilters(c *gin.Context, p *jfPart) {
 	if s := strings.TrimSpace(jfParam(c, "searchTerm")); s != "" {
 		like := "%" + s + "%"
 		cond := " AND (x.name LIKE ? OR x.original LIKE ? OR x.artist LIKE ?"
+
 		q.Args = append(q.Args, like, like, like)
 
 		if mt := map[byte]string{jfMovie: "dbmovie", jfSeries: "dbserie", jfEpisode: "dbserie_episode", jfBook: "dbaudiobook"}[k.Code]; mt != "" {
 			cond += " OR EXISTS (SELECT 1 FROM metadata_translations mt WHERE mt.media_type = ? AND mt.media_id = x.db_id AND mt.translation LIKE ?)"
+
 			q.Args = append(q.Args, mt, like)
 		}
 
@@ -764,16 +1115,20 @@ func jfFilters(c *gin.Context, p *jfPart) {
 		}
 
 		cond, args := jfPersonCastCond(k.Code, persons)
+
 		q.Cond += cond
+
 		q.Args = append(q.Args, args...)
 	}
 
 	if s := jfParam(c, "nameStartsWith"); s != "" {
 		q.Cond += " AND x.name LIKE ?"
+
 		q.Args = append(q.Args, s+"%")
 	}
 
 	var genres []string
+
 	if g := jfParam(c, "genres"); g != "" {
 		genres = strings.Split(g, "|")
 	}
@@ -786,7 +1141,7 @@ func jfFilters(c *gin.Context, p *jfPart) {
 	}
 
 	if len(genres) > 0 {
-		var conds []string
+		conds := make([]string, 0, len(genres))
 
 		for _, name := range genres {
 			conds = append(conds, "(',' || replace(x.genres, ', ', ',') || ',') LIKE ?")
@@ -805,7 +1160,10 @@ func jfFilters(c *gin.Context, p *jfPart) {
 
 	filters := jfList(c, "filters")
 	if v := jfParam(c, "isPlayed"); v != "" {
-		filters = append(filters, map[string]string{"true": "isplayed", "false": "isunplayed"}[strings.ToLower(v)])
+		filters = append(
+			filters,
+			map[string]string{"true": "isplayed", "false": "isunplayed"}[strings.ToLower(v)],
+		)
 	}
 
 	if strings.EqualFold(jfParam(c, "isFavorite"), "true") {
@@ -821,11 +1179,16 @@ func jfFilters(c *gin.Context, p *jfPart) {
 			}
 
 			q.Cond += " AND " + cond
+
 			q.Args = append(q.Args, args...)
+
 		case "isresumable":
 			cond, args := k.resumableCond(user)
+
 			q.Cond += " AND " + cond
+
 			q.Args = append(q.Args, args...)
+
 		case "isfavorite", "likes":
 			kind := jfPlaylistKinds[k.Code]
 			if kind == "" {
@@ -834,7 +1197,9 @@ func jfFilters(c *gin.Context, p *jfPart) {
 			}
 
 			cond, args := favoriteCond(user, kind, "x.id")
+
 			q.Cond += " AND " + cond
+
 			q.Args = append(q.Args, args...)
 		}
 	}
@@ -861,7 +1226,9 @@ func jfRunParts(c *gin.Context, parts []jfPart, start, limit int) ([]jfItem, int
 		}
 
 		rows, n := jfRows(parts[i].kind, q)
+
 		total += n
+
 		items = append(items, jfBuild(c, parts[i].kind, rows)...)
 	}
 
@@ -918,10 +1285,19 @@ func jfLoad(c *gin.Context, groups []libGroup, id string) (jfItem, bool) {
 	// A further version (file) of a movie or episode: that item.
 	switch code {
 	case jfMovieFile:
-		code, n = jfMovie, database.Getdatarow[uint64](false, "SELECT movie_id FROM movie_files WHERE id = ?", &n)
+		code, n = jfMovie, database.Getdatarow[uint64](
+			false,
+			"SELECT movie_id FROM movie_files WHERE id = ?",
+			&n,
+		)
 		id = jfID(code, n)
+
 	case jfEpisodeFile:
-		code, n = jfEpisode, database.Getdatarow[uint64](false, "SELECT serie_episode_id FROM serie_episode_files WHERE id = ?", &n)
+		code, n = jfEpisode, database.Getdatarow[uint64](
+			false,
+			"SELECT serie_episode_id FROM serie_episode_files WHERE id = ?",
+			&n,
+		)
 		id = jfID(code, n)
 	}
 
@@ -932,6 +1308,7 @@ func jfLoad(c *gin.Context, groups []libGroup, id string) (jfItem, bool) {
 		}
 
 		return jfItem{}, false
+
 	case jfPlaylists:
 		return jfPlaylistsView(requestLanguage(c)), true
 	case jfBoxSet:
@@ -946,33 +1323,46 @@ func jfLoad(c *gin.Context, groups []libGroup, id string) (jfItem, bool) {
 		}
 
 		return jfItem{}, false
+
 	case jfSmart:
 		if v, ok := smartView(accName(accessOf(c)), n); ok {
 			return jfSmartItem(v), true
 		}
 
 		return jfItem{}, false
+
 	case jfPlaylist:
 		if p, ok := jfPlaylistOf(c, id); ok {
 			return jfPlaylistItemOf(p), true
 		}
 
 		return jfItem{}, false
+
 	case jfView:
 		if g := jfGroupOf(groups, id); g != nil {
 			return jfViewItem(g, requestLanguage(c)), true
 		}
 
 		return jfItem{}, false
+
 	case jfSeason:
 		for _, s := range jfSeasons(groups, n>>16) {
-			if uint64(s.Season) == n&0xffff { //nolint:gosec // season numbers are small
-				it := jfSeasonItem(n>>16, &s, jfServerID())
-				it.UserData = jfSeasonUserData(accName(accessOf(c)), n>>16, s.Season, s.Files, it.ID)
-				jfTranslateSeason(&it, s.DbID, requestLanguage(c))
-
-				return it, true
+			if uint64(s.Season) != n&0xffff {
+				continue
 			}
+
+			it := jfSeasonItem(n>>16, &s, jfServerID())
+
+			it.UserData = jfSeasonUserData(
+				accName(accessOf(c)),
+				n>>16,
+				s.Season,
+				s.Files,
+				it.ID,
+			)
+			jfTranslateSeason(&it, s.DbID, requestLanguage(c))
+
+			return it, true
 		}
 
 		return jfItem{}, false
@@ -993,6 +1383,7 @@ func jfLoad(c *gin.Context, groups []libGroup, id string) (jfItem, bool) {
 
 func jfTranslateSeason(it *jfItem, dbSerie uint64, lang string) {
 	tr := database.TranslationsIn("dbserie", lang, []uint{uint(dbSerie)})
+
 	it.SeriesName = firstText(tr[uint(dbSerie)]["title"], it.SeriesName)
 }
 
@@ -1000,12 +1391,17 @@ func jfGetItem(c *gin.Context, p map[string]string) {
 	it, ok := jfLoad(c, jfGroups(c), p["id"])
 	if !ok {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	if code, n, _ := parseJFID(p["id"]); code == jfMovie || code == jfSeries {
-		db := database.Getdatarow[uint64](false, "SELECT "+map[byte]string{jfMovie: "dbmovie_id FROM movies", jfSeries: "dbserie_id FROM series"}[code]+
-			" WHERE id = ?", &n)
+		db := database.Getdatarow[uint64](
+			false,
+			"SELECT "+map[byte]string{jfMovie: "dbmovie_id FROM movies", jfSeries: "dbserie_id FROM series"}[code]+
+				" WHERE id = ?",
+			&n,
+		)
 		jfAddDetails(c, &it, code, db)
 	}
 
@@ -1025,7 +1421,12 @@ func jfArtists(c *gin.Context, _ map[string]string) {
 		groups = []libGroup{*g}
 	}
 
-	items, total := jfRunParts(c, []jfPart{{jfKinds[jfArtist], jfQuery{Groups: groups}}}, jfInt(c, "startIndex"), jfInt(c, "limit"))
+	items, total := jfRunParts(
+		c,
+		[]jfPart{{jfKinds[jfArtist], jfQuery{Groups: groups}}},
+		jfInt(c, "startIndex"),
+		jfInt(c, "limit"),
+	)
 	jfResult(c, items, total, jfInt(c, "startIndex"))
 }
 
@@ -1037,9 +1438,22 @@ func jfCounts(c *gin.Context, _ map[string]string) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"MovieCount": count(jfMovie), "SeriesCount": count(jfSeries), "EpisodeCount": count(jfEpisode),
-		"AlbumCount": count(jfAlbum), "SongCount": count(jfTrack), "ArtistCount": count(jfArtist), "BookCount": count(jfBook),
-		"MusicVideoCount": 0, "BoxSetCount": 0, "ProgramCount": 0, "TrailerCount": 0, "ItemCount": 0,
+		"MovieCount": count(
+			jfMovie,
+		),
+		"SeriesCount":  count(jfSeries),
+		"EpisodeCount": count(jfEpisode),
+		"AlbumCount": count(
+			jfAlbum,
+		),
+		"SongCount":       count(jfTrack),
+		"ArtistCount":     count(jfArtist),
+		"BookCount":       count(jfBook),
+		"MusicVideoCount": 0,
+		"BoxSetCount":     0,
+		"ProgramCount":    0,
+		"TrailerCount":    0,
+		"ItemCount":       0,
 	})
 }
 
@@ -1053,8 +1467,10 @@ func jfSeasonsReply(c *gin.Context, groups []libGroup, seriesID uint64) {
 
 	for i := range seasons {
 		it := jfSeasonItem(seriesID, &seasons[i], sid)
+
 		it.UserData = jfSeasonUserData(user, seriesID, seasons[i].Season, seasons[i].Files, it.ID)
 		jfTranslateSeason(&it, seasons[i].DbID, lang)
+
 		items = append(items, it)
 	}
 
@@ -1065,6 +1481,7 @@ func jfShowSeasons(c *gin.Context, p map[string]string) {
 	code, n, ok := parseJFID(p["id"])
 	if !ok || code != jfSeries {
 		jfResult(c, nil, 0, 0)
+
 		return
 	}
 
@@ -1075,16 +1492,24 @@ func jfShowEpisodes(c *gin.Context, p map[string]string) {
 	code, n, ok := parseJFID(p["id"])
 	if !ok || code != jfSeries {
 		jfResult(c, nil, 0, 0)
+
 		return
 	}
 
-	q := jfQuery{Groups: jfGroups(c), Cond: " AND x.parent_id = ?", Args: []any{n}, Order: "x.pidx, x.idx"}
+	q := jfQuery{
+		Groups: jfGroups(c),
+		Cond:   " AND x.parent_id = ?",
+		Args:   []any{n},
+		Order:  "x.pidx, x.idx",
+	}
 
 	if sc, sn, ok := parseJFID(jfParam(c, "seasonId")); ok && sc == jfSeason {
 		q.Cond += " AND x.pidx = ?"
+
 		q.Args = append(q.Args, sn&0xffff)
 	} else if s := jfParam(c, "season"); s != "" {
 		q.Cond += " AND x.pidx = ?"
+
 		q.Args = append(q.Args, s)
 	}
 
@@ -1093,7 +1518,10 @@ func jfShowEpisodes(c *gin.Context, p map[string]string) {
 
 	// startItemId: from that episode on.
 	if from := jfParam(c, "startItemId"); from != "" {
-		if i := slices.IndexFunc(items, func(it jfItem) bool { return strings.EqualFold(it.ID, strings.ReplaceAll(from, "-", "")) }); i > 0 {
+		if i := slices.IndexFunc(
+			items,
+			func(it jfItem) bool { return strings.EqualFold(it.ID, strings.ReplaceAll(from, "-", "")) },
+		); i > 0 {
 			items = items[i:]
 		}
 	}
@@ -1134,7 +1562,9 @@ func jfLatest(c *gin.Context, _ map[string]string) {
 
 	if g := jfGroupOf(groups, jfParam(c, "parentId")); g != nil {
 		groups = []libGroup{*g}
-		codes = []byte{map[string]byte{"movie": jfMovie, "series": jfEpisode, "album": jfAlbum, "audiobook": jfBook}[g.Kind.Type]}
+		codes = []byte{
+			map[string]byte{"movie": jfMovie, "series": jfEpisode, "album": jfAlbum, "audiobook": jfBook}[g.Kind.Type],
+		}
 	}
 
 	if types := jfList(c, "includeItemTypes"); len(types) > 0 {
@@ -1160,17 +1590,21 @@ func jfLatest(c *gin.Context, _ map[string]string) {
 		}
 
 		rows, _ := jfRows(jfKinds[code], jfQuery{Groups: groups, Order: order, Limit: limit})
+
 		items = append(items, jfBuild(c, jfKinds[code], rows)...)
 	}
 
-	slices.SortStableFunc(items, func(a, b jfItem) int { return strings.Compare(b.DateCreated, a.DateCreated) })
+	slices.SortStableFunc(
+		items,
+		func(a, b jfItem) int { return strings.Compare(b.DateCreated, a.DateCreated) },
+	)
 
 	if len(items) > limit {
 		items = items[:limit]
 	}
 
 	if items == nil {
-		items = []jfItem{}
+		items = make([]jfItem, 0)
 	}
 
 	c.JSON(http.StatusOK, items)
@@ -1198,6 +1632,7 @@ func jfResume(c *gin.Context, _ map[string]string) {
 	case slices.Contains(types, "book"):
 		// Books aren't in the Jellyfin libraries.
 		jfResult(c, nil, 0, 0)
+
 		return
 	}
 
@@ -1205,7 +1640,12 @@ func jfResume(c *gin.Context, _ map[string]string) {
 		Kind   string `db:"kind"`
 		FileID uint64 `db:"file_id"`
 	}](false, 100, "SELECT kind, file_id FROM play_history WHERE username = ? AND position > 0 AND completion < "+
-		strconv.FormatFloat(database.Watched, 'f', 2, 64)+" AND kind IN ('"+strings.Join(kinds, "', '")+"') "+
+		strconv.FormatFloat(
+			database.Watched,
+			'f',
+			2,
+			64,
+		)+" AND kind IN ('"+strings.Join(kinds, "', '")+"') "+
 		"ORDER BY updated_at DESC LIMIT 100", user)
 
 	var items []jfItem
@@ -1218,18 +1658,30 @@ func jfResume(c *gin.Context, _ map[string]string) {
 
 		switch r.Kind {
 		case "movie":
-			k, id = jfKinds[jfMovie], database.Getdatarow[uint64](false, "SELECT movie_id FROM movie_files WHERE id = ?", &r.FileID)
+			k, id = jfKinds[jfMovie], database.Getdatarow[uint64](
+				false,
+				"SELECT movie_id FROM movie_files WHERE id = ?",
+				&r.FileID,
+			)
+
 		case "episode":
-			k, id = jfKinds[jfEpisode], database.Getdatarow[uint64](false, "SELECT serie_episode_id FROM serie_episode_files WHERE id = ?", &r.FileID)
+			k, id = jfKinds[jfEpisode], database.Getdatarow[uint64](
+				false,
+				"SELECT serie_episode_id FROM serie_episode_files WHERE id = ?",
+				&r.FileID,
+			)
+
 		case "audiobook":
 			k, id = jfKinds[jfBookPart], r.FileID
 		}
 
-		if k == nil || id == 0 || slices.ContainsFunc(items, func(it jfItem) bool { return it.ID == jfID(k.Code, id) }) {
+		if k == nil || id == 0 ||
+			slices.ContainsFunc(items, func(it jfItem) bool { return it.ID == jfID(k.Code, id) }) {
 			continue
 		}
 
 		found, _ := jfRows(k, jfQuery{Groups: groups, Cond: " AND x.id = ?", Args: []any{id}})
+
 		items = append(items, jfBuild(c, k, found)...)
 
 		if len(items) >= limit {
@@ -1248,15 +1700,31 @@ func jfUserDataOf(user string, k *jfKind, r *jfRow, itemID string) *jfUserData {
 		return &jfUserData{Key: itemID, ItemID: itemID}
 	}
 
-	hist := database.StructscanT[jfHist](false, 8, "SELECT completion, position, plays, updated_at FROM play_history WHERE username = ? AND kind = ? AND file_id IN ("+
-		k.filesOf("?")+") ORDER BY updated_at DESC", user, k.PlayKind, r.ID)
+	hist := database.StructscanT[jfHist](
+		false,
+		8,
+		"SELECT completion, position, plays, updated_at FROM play_history WHERE username = ? AND kind = ? AND file_id IN ("+
+			k.filesOf(
+				"?",
+			)+") ORDER BY updated_at DESC",
+		user,
+		k.PlayKind,
+		r.ID,
+	)
 
 	return jfUserDataFrom(hist, k.Folder, r.Children, k.Code == jfArtist, itemID)
 }
 
 func jfSeasonUserData(user string, seriesID uint64, season, files int, itemID string) *jfUserData {
-	hist := database.StructscanT[jfHist](false, 32, "SELECT completion, position, plays, updated_at FROM play_history WHERE username = ? AND kind = 'episode' AND file_id IN ("+
-		jfSeasonFiles+") ORDER BY updated_at DESC", user, seriesID, season)
+	hist := database.StructscanT[jfHist](
+		false,
+		32,
+		"SELECT completion, position, plays, updated_at FROM play_history WHERE username = ? AND kind = 'episode' AND file_id IN ("+
+			jfSeasonFiles+") ORDER BY updated_at DESC",
+		user,
+		seriesID,
+		season,
+	)
 
 	return jfUserDataFrom(hist, true, files, false, itemID)
 }
@@ -1269,7 +1737,13 @@ type jfHist struct {
 	Updated    string  `db:"updated_at"`
 }
 
-func jfUserDataFrom(hist []jfHist, folder bool, files int, noCount bool, itemID string) *jfUserData {
+func jfUserDataFrom(
+	hist []jfHist,
+	folder bool,
+	files int,
+	noCount bool,
+	itemID string,
+) *jfUserData {
 	d := &jfUserData{Key: itemID, ItemID: itemID}
 	watched := 0
 
@@ -1304,6 +1778,7 @@ func jfUserDataFrom(hist []jfHist, folder bool, files int, noCount bool, itemID 
 	}
 
 	unplayed := max(files-watched, 0)
+
 	d.UnplayedItemCount = &unplayed
 	d.Played = files > 0 && unplayed == 0
 
@@ -1315,6 +1790,7 @@ func jfSetPlayed(c *gin.Context, id string, played bool) {
 	groups := jfGroups(c)
 	if _, ok := jfLoad(c, groups, id); !ok {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -1327,29 +1803,63 @@ func jfSetPlayed(c *gin.Context, id string, played bool) {
 	case jfMovie:
 		err = database.SetEntryWatched(user, "movie", "movie_files", "movie_id", &n, played)
 	case jfSeries:
-		err = database.SetEntryWatched(user, "episode", "serie_episode_files", "serie_id", &n, played)
+		err = database.SetEntryWatched(
+			user,
+			"episode",
+			"serie_episode_files",
+			"serie_id",
+			&n,
+			played,
+		)
+
 	case jfEpisode:
-		err = database.SetEntryWatched(user, "episode", "serie_episode_files", "serie_episode_id", &n, played)
+		err = database.SetEntryWatched(
+			user,
+			"episode",
+			"serie_episode_files",
+			"serie_episode_id",
+			&n,
+			played,
+		)
+
 	case jfSeason:
 		for _, fid := range database.GetrowsN[uint](false, 256, jfSeasonFiles, n>>16, n&0xffff) {
 			if err = database.SetWatched(user, "episode", &fid, played); err != nil {
 				break
 			}
 		}
+
 	case jfAlbum:
 		err = database.SetEntryWatched(user, "track", "album_files", "album_id", &n, played)
 	case jfBook:
-		err = database.SetEntryWatched(user, "audiobook", "audiobook_files", "audiobook_id", &n, played)
+		err = database.SetEntryWatched(
+			user,
+			"audiobook",
+			"audiobook_files",
+			"audiobook_id",
+			&n,
+			played,
+		)
+
 	case jfTrack, jfBookPart:
 		fid := uint(n)
-		err = database.SetWatched(user, map[byte]string{jfTrack: "track", jfBookPart: "audiobook"}[code], &fid, played)
+
+		err = database.SetWatched(
+			user,
+			map[byte]string{jfTrack: "track", jfBookPart: "audiobook"}[code],
+			&fid,
+			played,
+		)
+
 	default:
 		c.AbortWithStatus(http.StatusBadRequest)
+
 		return
 	}
 
 	if err != nil {
 		c.AbortWithStatus(http.StatusInternalServerError)
+
 		return
 	}
 
@@ -1361,6 +1871,7 @@ func jfUserDataReply(c *gin.Context, id string) {
 	it, ok := jfLoad(c, jfGroups(c), id)
 	if !ok || it.UserData == nil {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -1383,6 +1894,7 @@ func jfUpdateUserData(c *gin.Context, p map[string]string) {
 
 	if body.Played != nil {
 		jfSetPlayed(c, p["id"], *body.Played)
+
 		return
 	}
 
@@ -1476,16 +1988,39 @@ func jfFilesOf(id string) []jfFile {
 	switch code {
 	case jfMovie:
 		kind, sourceCode = "movie", jfMovieFile
-		rows = database.StructscanT[row](false, 2, "SELECT id, location, COALESCE(file_size, 0) AS size FROM movie_files WHERE movie_id = ? ORDER BY id", &n)
+		rows = database.StructscanT[row](
+			false,
+			2,
+			"SELECT id, location, COALESCE(file_size, 0) AS size FROM movie_files WHERE movie_id = ? ORDER BY id",
+			&n,
+		)
+
 	case jfEpisode:
 		kind, sourceCode = "episode", jfEpisodeFile
-		rows = database.StructscanT[row](false, 2, "SELECT id, location, COALESCE(file_size, 0) AS size FROM serie_episode_files WHERE serie_episode_id = ? ORDER BY id", &n)
+		rows = database.StructscanT[row](
+			false,
+			2,
+			"SELECT id, location, COALESCE(file_size, 0) AS size FROM serie_episode_files WHERE serie_episode_id = ? ORDER BY id",
+			&n,
+		)
+
 	case jfTrack:
 		kind, sourceCode = "track", jfTrack
-		rows = database.StructscanT[row](false, 1, "SELECT id, location, COALESCE(file_size, 0) AS size FROM album_files WHERE id = ?", &n)
+		rows = database.StructscanT[row](
+			false,
+			1,
+			"SELECT id, location, COALESCE(file_size, 0) AS size FROM album_files WHERE id = ?",
+			&n,
+		)
+
 	case jfBookPart:
 		kind, sourceCode = "audiobook", jfBookPart
-		rows = database.StructscanT[row](false, 1, "SELECT id, location, COALESCE(file_size, 0) AS size FROM audiobook_files WHERE id = ?", &n)
+		rows = database.StructscanT[row](
+			false,
+			1,
+			"SELECT id, location, COALESCE(file_size, 0) AS size FROM audiobook_files WHERE id = ?",
+			&n,
+		)
 	}
 
 	out := make([]jfFile, 0, len(rows))
@@ -1497,7 +2032,10 @@ func jfFilesOf(id string) []jfFile {
 			source = jfID(code, n)
 		}
 
-		out = append(out, jfFile{Kind: kind, ID: r.ID, SourceID: source, Location: r.Location, Size: r.Size})
+		out = append(
+			out,
+			jfFile{Kind: kind, ID: r.ID, SourceID: source, Location: r.Location, Size: r.Size},
+		)
 	}
 
 	return out
@@ -1523,17 +2061,34 @@ func jfFileFor(id, source string) (jfFile, bool) {
 // jfMediaSources describes the files of an item (probed with ffprobe);
 // with a playback request, videos the app can't play as they are get the
 // transcoding URL.
-func jfMediaSources(c *gin.Context, id string, req *jfPlaybackRequest, playSession string) []jfMediaSource {
-	var out []jfMediaSource
+func jfMediaSources(
+	c *gin.Context,
+	id string,
+	req *jfPlaybackRequest,
+	playSession string,
+) []jfMediaSource {
+	files := jfFilesOf(id)
+	out := make([]jfMediaSource, 0, len(files))
 
-	for _, f := range jfFilesOf(id) {
+	for _, f := range files {
 		name := f.Location[strings.LastIndexAny(f.Location, `/\`)+1:]
 		ext := strings.TrimPrefix(strings.ToLower(name[strings.LastIndex(name, ".")+1:]), ".")
 
 		ms := jfMediaSource{
-			Protocol: "File", ID: f.SourceID, Type: "Default", Container: ext, Size: f.Size, Name: fileTitle(name),
-			ETag: f.SourceID[24:], SupportsDirectStream: true, SupportsDirectPlay: true, SupportsProbing: true,
-			MediaStreams: []jfMediaStream{}, MediaAttachments: []any{}, Formats: []string{}, RequiredHTTPHeaders: map[string]string{},
+			Protocol:             "File",
+			ID:                   f.SourceID,
+			Type:                 "Default",
+			Container:            ext,
+			Size:                 f.Size,
+			Name:                 fileTitle(name),
+			ETag:                 f.SourceID[24:],
+			SupportsDirectStream: true,
+			SupportsDirectPlay:   true,
+			SupportsProbing:      true,
+			MediaStreams:         make([]jfMediaStream, 0),
+			MediaAttachments:     make([]any, 0),
+			Formats:              make([]string, 0),
+			RequiredHTTPHeaders:  make(map[string]string),
 		}
 
 		if f.Kind == "movie" || f.Kind == "episode" {
@@ -1544,7 +2099,10 @@ func jfMediaSources(c *gin.Context, id string, req *jfPlaybackRequest, playSessi
 			ms.RunTimeTicks, ms.Bitrate = ticks(p.Duration), p.Kbps*1000
 			ms.MediaStreams = jfStreamsOf(p)
 
-			if i := slices.IndexFunc(ms.MediaStreams, func(s jfMediaStream) bool { return s.Type == "Audio" }); i >= 0 {
+			if i := slices.IndexFunc(
+				ms.MediaStreams,
+				func(s jfMediaStream) bool { return s.Type == "Audio" },
+			); i >= 0 {
 				ms.DefaultAudioStreamIndex = intPtr(ms.MediaStreams[i].Index)
 			}
 
@@ -1564,24 +2122,49 @@ func jfStreamsOf(p playProbe) []jfMediaStream {
 	var out []jfMediaStream
 
 	if p.VCodec != "" {
-		out = append(out, jfMediaStream{Codec: p.VCodec, Type: "Video", Index: 0, Height: p.Height, IsDefault: true,
-			DisplayTitle: strings.ToUpper(p.VCodec) + jfHeightLabel(p.Height)})
+		out = append(out, jfMediaStream{
+			Codec: p.VCodec, Type: "Video", Index: 0, Height: p.Height, IsDefault: true,
+			DisplayTitle: strings.ToUpper(p.VCodec) + jfHeightLabel(p.Height),
+		})
 	}
 
 	if len(p.AudioTracks) == 0 && p.ACodec != "" {
-		out = append(out, jfMediaStream{Codec: p.ACodec, Type: "Audio", Index: len(out), IsDefault: true, DisplayTitle: strings.ToUpper(p.ACodec)})
+		out = append(
+			out,
+			jfMediaStream{
+				Codec:        p.ACodec,
+				Type:         "Audio",
+				Index:        len(out),
+				IsDefault:    true,
+				DisplayTitle: strings.ToUpper(p.ACodec),
+			},
+		)
 	}
 
 	for _, t := range p.AudioTracks {
 		out = append(out, jfMediaStream{
-			Codec: t.Codec, Language: t.Lang, Title: t.Title, Type: "Audio", Index: len(out), IsDefault: t.Default, Channels: t.Channels,
-			DisplayTitle: strings.TrimSpace(strings.ToUpper(t.Lang) + " " + strings.ToUpper(t.Codec) + " " + t.Title),
+			Codec:     t.Codec,
+			Language:  t.Lang,
+			Title:     t.Title,
+			Type:      "Audio",
+			Index:     len(out),
+			IsDefault: t.Default,
+			Channels:  t.Channels,
+			DisplayTitle: strings.TrimSpace(
+				strings.ToUpper(t.Lang) + " " + strings.ToUpper(t.Codec) + " " + t.Title,
+			),
 		})
 	}
 
 	for _, t := range p.SubTracks {
 		out = append(out, jfMediaStream{
-			Codec: t.Codec, Language: t.Lang, Title: t.Title, Type: "Subtitle", Index: len(out), IsDefault: t.Default, IsForced: t.Forced,
+			Codec:                t.Codec,
+			Language:             t.Lang,
+			Title:                t.Title,
+			Type:                 "Subtitle",
+			Index:                len(out),
+			IsDefault:            t.Default,
+			IsForced:             t.Forced,
 			IsTextSubtitleStream: !imageSubCodecs[t.Codec],
 			DisplayTitle:         strings.TrimSpace(strings.ToUpper(t.Lang) + " " + t.Title),
 		})
@@ -1601,10 +2184,12 @@ func jfHeightLabel(h int) string {
 func jfPlaybackInfo(c *gin.Context, p map[string]string) {
 	if _, ok := jfLoad(c, jfGroups(c), p["id"]); !ok {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	var req jfPlaybackRequest
+
 	if c.Request.Method == http.MethodPost {
 		_ = c.ShouldBindJSON(&req)
 	}
@@ -1623,12 +2208,21 @@ func jfPlaybackInfo(c *gin.Context, p map[string]string) {
 
 	sources := jfMediaSources(c, p["id"], &req, playSession)
 	if len(sources) == 0 {
-		c.JSON(http.StatusOK, gin.H{"MediaSources": []any{}, "ErrorCode": "NoCompatibleStream"})
+		c.JSON(
+			http.StatusOK,
+			gin.H{"MediaSources": make([]any, 0), "ErrorCode": "NoCompatibleStream"},
+		)
+
 		return
 	}
 
-	if want := strings.ToLower(strings.ReplaceAll(jfParam(c, "mediaSourceId"), "-", "")); want != "" {
-		if i := slices.IndexFunc(sources, func(s jfMediaSource) bool { return s.ID == want }); i >= 0 {
+	if want := strings.ToLower(
+		strings.ReplaceAll(jfParam(c, "mediaSourceId"), "-", ""),
+	); want != "" {
+		if i := slices.IndexFunc(
+			sources,
+			func(s jfMediaSource) bool { return s.ID == want },
+		); i >= 0 {
 			sources = []jfMediaSource{sources[i]}
 		}
 	}
@@ -1640,6 +2234,7 @@ func jfPlaybackInfo(c *gin.Context, p map[string]string) {
 func jfStream(c *gin.Context, p map[string]string, download bool) {
 	if _, ok := jfLoad(c, jfGroups(c), p["id"]); !ok || (download && !accessOf(c).CanDownload()) {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -1651,11 +2246,19 @@ func jfStream(c *gin.Context, p map[string]string, download bool) {
 	f, ok := jfFileFor(p["id"], source)
 	if !ok {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	if download {
-		c.Header("Content-Disposition", `attachment; filename="`+strings.ReplaceAll(f.Location[strings.LastIndexAny(f.Location, `/\`)+1:], `"`, "")+`"`)
+		c.Header(
+			"Content-Disposition",
+			`attachment; filename="`+strings.ReplaceAll(
+				f.Location[strings.LastIndexAny(f.Location, `/\`)+1:],
+				`"`,
+				"",
+			)+`"`,
+		)
 	}
 
 	serveMediaFile(c, f.Kind, f.ID)
@@ -1675,18 +2278,21 @@ func jfReport(c *gin.Context, event string) {
 
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.AbortWithStatus(http.StatusBadRequest)
+
 		return
 	}
 
 	it, ok := jfLoad(c, jfGroups(c), body.ItemID)
 	if !ok {
 		c.Status(http.StatusNoContent)
+
 		return
 	}
 
 	f, ok := jfFileFor(body.ItemID, body.MediaSourceID)
 	if !ok {
 		c.Status(http.StatusNoContent)
+
 		return
 	}
 
@@ -1717,8 +2323,21 @@ func jfReport(c *gin.Context, event string) {
 	}
 
 	_, err := recordPlayProgress(accName(accessOf(c)), playReport{
-		SID: sid, Kind: f.Kind, FileID: f.ID, State: state, Pos: float64(body.PositionTicks) / 1e7,
-		Dur: fileSeconds(c, f.Kind, f.ID, f.Location), Title: title, Mode: "direct", Quality: "original", Client: client,
+		SID:    sid,
+		Kind:   f.Kind,
+		FileID: f.ID,
+		State:  state,
+		Pos:    float64(body.PositionTicks) / 1e7,
+		Dur: fileSeconds(
+			c,
+			f.Kind,
+			f.ID,
+			f.Location,
+		),
+		Title:   title,
+		Mode:    "direct",
+		Quality: "original",
+		Client:  client,
 	})
 	if err != nil {
 		logger.Logtype("debug", 0).Err(err).Msg("Jellyfin playback report")
@@ -1737,19 +2356,23 @@ func jfImage(c *gin.Context, p map[string]string) {
 	code, n, ok := parseJFID(id)
 	if !ok {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	if tag := jfParam(c, "tag"); tag != "" {
 		if tag != jfImageTag(id, typ) && tag != jfImageTag(strings.ReplaceAll(id, "-", ""), typ) {
 			c.AbortWithStatus(http.StatusNotFound)
+
 			return
 		}
 	} else if !jfAuth(c) {
 		c.AbortWithStatus(http.StatusUnauthorized)
+
 		return
 	} else if _, ok := jfLoad(c, jfGroups(c), id); !ok {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -1759,6 +2382,7 @@ func jfImage(c *gin.Context, p map[string]string) {
 	file, err := jfImageFile(code, n, typ)
 	if err != nil {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -1782,10 +2406,16 @@ func jfImageFile(code byte, n uint64, typ string) (string, error) {
 	case jfMovie:
 		db := database.Getdatarow[uint64](false, "SELECT dbmovie_id FROM movies WHERE id = ?", &n)
 		if backdrop {
-			return cachedColumnImage("moviebg", db, "SELECT COALESCE(backdrop, '') FROM dbmovies WHERE id = ?", jfTmdbBackdrop)
+			return cachedColumnImage(
+				"moviebg",
+				db,
+				"SELECT COALESCE(backdrop, '') FROM dbmovies WHERE id = ?",
+				jfTmdbBackdrop,
+			)
 		}
 
 		return libraryCoverFile("movie", db)
+
 	case jfSeries, jfSeason:
 		if code == jfSeason {
 			n >>= 16
@@ -1795,41 +2425,104 @@ func jfImageFile(code byte, n uint64, typ string) (string, error) {
 
 		switch {
 		case backdrop:
-			return cachedColumnImage("seriebg", db, "SELECT COALESCE(fanart, '') FROM dbseries WHERE id = ?", tvdbImageBase)
+			return cachedColumnImage(
+				"seriebg",
+				db,
+				"SELECT COALESCE(fanart, '') FROM dbseries WHERE id = ?",
+				tvdbImageBase,
+			)
+
 		case typ == "banner":
-			return cachedColumnImage("seriebanner", db, "SELECT COALESCE(banner, '') FROM dbseries WHERE id = ?", tvdbImageBase)
+			return cachedColumnImage(
+				"seriebanner",
+				db,
+				"SELECT COALESCE(banner, '') FROM dbseries WHERE id = ?",
+				tvdbImageBase,
+			)
 		}
 
 		return libraryCoverFile("series", db)
+
 	case jfEpisode:
-		fid := database.Getdatarow[uint64](false, "SELECT min(id) FROM serie_episode_files WHERE serie_episode_id = ?", &n)
+		fid := database.Getdatarow[uint64](
+			false,
+			"SELECT min(id) FROM serie_episode_files WHERE serie_episode_id = ?",
+			&n,
+		)
 
 		return episodeThumbFile(fid)
+
 	case jfAlbum:
-		return libraryCoverFile("album", database.Getdatarow[uint64](false, "SELECT dbalbum_id FROM albums WHERE id = ?", &n))
+		return libraryCoverFile(
+			"album",
+			database.Getdatarow[uint64](false, "SELECT dbalbum_id FROM albums WHERE id = ?", &n),
+		)
+
 	case jfTrack:
-		return libraryCoverFile("album", database.Getdatarow[uint64](false, "SELECT dbalbum_id FROM album_files WHERE id = ?", &n))
+		return libraryCoverFile(
+			"album",
+			database.Getdatarow[uint64](
+				false,
+				"SELECT dbalbum_id FROM album_files WHERE id = ?",
+				&n,
+			),
+		)
+
 	case jfArtist:
-		if img := database.Getdatarow[string](false, "SELECT COALESCE(image_url, '') FROM dbartists WHERE id = ?", &n); strings.HasPrefix(img, "http") {
+		if img := database.Getdatarow[string](
+			false,
+			"SELECT COALESCE(image_url, '') FROM dbartists WHERE id = ?",
+			&n,
+		); strings.HasPrefix(
+			img,
+			"http",
+		) {
 			if p, err := cachedCover("artist", n, img, img); err == nil {
 				return p, nil
 			}
 		}
 
-		db := database.Getdatarow[uint64](false, "SELECT dbalbum_id FROM dbalbum_artists WHERE dbartist_id = ? ORDER BY position LIMIT 1", &n)
+		db := database.Getdatarow[uint64](
+			false,
+			"SELECT dbalbum_id FROM dbalbum_artists WHERE dbartist_id = ? ORDER BY position LIMIT 1",
+			&n,
+		)
 
 		return libraryCoverFile("album", db)
+
 	case jfBook:
-		return libraryCoverFile("audiobook", database.Getdatarow[uint64](false, "SELECT dbaudiobook_id FROM audiobooks WHERE id = ?", &n))
+		return libraryCoverFile(
+			"audiobook",
+			database.Getdatarow[uint64](
+				false,
+				"SELECT dbaudiobook_id FROM audiobooks WHERE id = ?",
+				&n,
+			),
+		)
+
 	case jfBookPart:
-		return libraryCoverFile("audiobook", database.Getdatarow[uint64](false, "SELECT dbaudiobook_id FROM audiobook_files WHERE id = ?", &n))
+		return libraryCoverFile(
+			"audiobook",
+			database.Getdatarow[uint64](
+				false,
+				"SELECT dbaudiobook_id FROM audiobook_files WHERE id = ?",
+				&n,
+			),
+		)
+
 	case jfBoxSet:
-		db := jfBoxSetFirstMovie(int(n)) //nolint:gosec // TMDB IDs fit
+		db := jfBoxSetFirstMovie(int(n))
 		if backdrop {
-			return cachedColumnImage("moviebg", db, "SELECT COALESCE(backdrop, '') FROM dbmovies WHERE id = ?", jfTmdbBackdrop)
+			return cachedColumnImage(
+				"moviebg",
+				db,
+				"SELECT COALESCE(backdrop, '') FROM dbmovies WHERE id = ?",
+				jfTmdbBackdrop,
+			)
 		}
 
 		return libraryCoverFile("movie", db)
+
 	case jfPerson:
 		if _, profile, ok := jfPersonOf(n); ok && profile != "" {
 			u := tmdbImageBase + "w342" + profile

@@ -59,7 +59,10 @@ var feedParsingTypes = []SelectOption{
 		Label: "Jellyfin Watchlist - Import from a Jellyfin Watchlist",
 	},
 	{Value: "moviescraper", Label: "Movie Scraper - Scrape Movies from an API or Website"},
-	{Value: "rottentomatoes", Label: "Rotten Tomatoes - Browse page or editorial guide (URL), matched by title and year"},
+	{
+		Value: "rottentomatoes",
+		Label: "Rotten Tomatoes - Browse page or editorial guide (URL), matched by title and year",
+	},
 	{Value: "letterboxd", Label: "Letterboxd - Watchlist or list (URL), matched by title and year"},
 	{
 		Value: "audiobookconfig",
@@ -114,6 +117,7 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 			)
 
 			var lists []string
+
 			for j := range cfg.Lists {
 				lists = append(lists, cfg.Lists[j].Name)
 			}
@@ -134,29 +138,11 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-rss header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Feed Parser & Results")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Parse and display feed results from various sources (IMDB lists, Trakt lists, CSV files, etc.). View the parsed movies and series that would be added to your configuration.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Feed Parser & Results",
+			"Parse and display feed results from various sources (IMDB lists, Trakt lists, CSV files, etc.). View the parsed movies and series that would be added to your configuration.",
 		),
-
 		html.Form(
 			html.Class("config-form"),
 			html.ID("feedParsingForm"),
@@ -166,7 +152,7 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 
 				// Feed Configuration Card
 				html.Div(
-					html.Class("form-card"),
+					html.Class("card form-card"),
 					html.Div(
 						html.Class("card-header"),
 						html.I(html.Class("fas fa-cog card-icon")),
@@ -196,7 +182,7 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 
 				// Parsing Options Card
 				html.Div(
-					html.Class("form-card"),
+					html.Class("card form-card"),
 					html.Div(
 						html.Class("card-header"),
 						html.I(html.Class("fas fa-sliders-h card-icon")),
@@ -235,36 +221,34 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 			html.Div(
 				html.Class("form-actions-enhanced"),
 				html.Button(
-					html.Class("btn-action-primary"),
+					html.Class("btn btn-primary"),
 					html.Type("button"),
 					hx.Target("#feedResults"),
 					hx.Swap("innerHTML"),
 					hx.Post("/api/admin/feedparse"),
 					hx.Headers(createHTMXHeaders(csrfToken)),
 					hx.Include("#feedParsingForm"),
-					html.I(html.Class("fas fa-play action-icon")),
+					html.I(html.Class("fas fa-play action-icon me-1")),
 					html.Span(html.Class("action-text"), gomponents.Text("Parse Feed")),
 				),
 				html.Button(
 					html.Type("button"),
-					html.Class("btn-action-secondary"),
+					html.Class("btn btn-outline-secondary"),
 					gomponents.Attr(
 						"onclick",
 						"document.getElementById('feedParsingForm').reset(); document.getElementById('feedResults').innerHTML = '';",
 					),
-					html.I(html.Class("fas fa-undo action-icon")),
+					html.I(html.Class("fas fa-undo action-icon me-1")),
 					html.Span(html.Class("action-text"), gomponents.Text("Reset Form")),
 				),
 			),
 		),
-
 		// Enhanced results container
 		html.Div(
 			html.Class("results-container-enhanced"),
 			html.ID("feedResults"),
 			// Loading state will be injected here
 		),
-
 		// Enhanced HTMX approach - add dynamic behavior to the MediaConfig select
 		html.Script(gomponents.Raw(`
 			document.addEventListener('DOMContentLoaded', function() {
@@ -370,7 +354,6 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 				}
 			}
 		`)),
-
 		// Enhanced help section with modern styling
 		html.Div(
 			html.Class("help-section-enhanced"),
@@ -472,6 +455,7 @@ func HandleFeedLists(c *gin.Context) {
 			cfg := &group[i]
 
 			var lists []string
+
 			for j := range cfg.Lists {
 				lists = append(lists, cfg.Lists[j].Name)
 			}
@@ -494,6 +478,7 @@ func HandleFeedLists(c *gin.Context) {
 
 	// Build HTML options
 	var result strings.Builder
+
 	result.WriteString(`<option value="">-- Select a list --</option>`)
 
 	for _, list := range lists {
@@ -537,6 +522,7 @@ func parseFeedParsingRequest(c *gin.Context) (*FeedParsingRequest, error) {
 // findMediaTypeConfig finds a media type configuration by name prefix.
 func findMediaTypeConfig(namePrefix string) *config.MediaTypeConfig {
 	var mediaTypeConfig *config.MediaTypeConfig
+
 	config.RangeSettingsMedia(func(_ string, media *config.MediaTypeConfig) error {
 		if strings.EqualFold(media.NamePrefix, namePrefix) {
 			mediaTypeConfig = media
@@ -554,6 +540,7 @@ func HandleFeedParsing(c *gin.Context) {
 	req, err := parseFeedParsingRequest(c)
 	if err != nil {
 		c.String(http.StatusOK, renderAlert(err.Error(), "danger"))
+
 		return
 	}
 
@@ -561,11 +548,13 @@ func HandleFeedParsing(c *gin.Context) {
 	mediaTypeConfig := findMediaTypeConfig(req.MediaConfig)
 	if mediaTypeConfig == nil {
 		c.String(http.StatusOK, renderAlert("Media configuration not found", "danger"))
+
 		return
 	}
 
 	// Get available lists for each media config
 	var tempListConfig *config.MediaListsConfig
+
 	for i := range mediaTypeConfig.Lists {
 		if strings.EqualFold(mediaTypeConfig.Lists[i].Name, req.ListName) {
 			tempListConfig = &mediaTypeConfig.Lists[i]
@@ -575,12 +564,18 @@ func HandleFeedParsing(c *gin.Context) {
 
 	if tempListConfig == nil || tempListConfig.CfgList == nil {
 		c.String(http.StatusOK, renderAlert("List not found: "+req.ListName, "warning"))
+
 		return
 	}
 
 	// utils.Feeds dispatches on the list's configured type; a different
 	// selected feed type would otherwise be silently ignored.
-	if feedType := feedTypeValue(req.FeedType); !strings.EqualFold(tempListConfig.CfgList.ListType, feedType) {
+	if feedType := feedTypeValue(
+		req.FeedType,
+	); !strings.EqualFold(
+		tempListConfig.CfgList.ListType,
+		feedType,
+	) {
 		c.String(http.StatusOK, renderAlert(
 			fmt.Sprintf("List %q is configured as feed type %q, not %q", req.ListName,
 				tempListConfig.CfgList.ListType, feedType),
@@ -599,6 +594,7 @@ func HandleFeedParsing(c *gin.Context) {
 	if err != nil {
 		utils.ReturnFeeds(feedResults)
 		c.String(http.StatusOK, renderAlert("Feed parsing failed: "+err.Error(), "danger"))
+
 		return
 	}
 	defer utils.ReturnFeeds(feedResults)
@@ -724,36 +720,44 @@ func renderFeedParsingResults(result map[string]any) string {
 		movies, _ := result["movies"].([]string)
 
 		count = len(movies)
-		if count > 0 {
-			feedComponents = append(
-				feedComponents,
-				html.H6(gomponents.Text(fmt.Sprintf("Movies (%d)", count))),
-			)
-
-			maxDisplay := min(count, displayCap)
-
-			movieItems := make([]gomponents.Node, 0, maxDisplay+1)
-			for i := range maxDisplay {
-				movieItems = append(movieItems, html.Li(html.Code(gomponents.Text(movies[i]))))
-			}
-
-			if count > displayCap {
-				movieItems = append(movieItems, html.Li(
-					html.Em(gomponents.Text(fmt.Sprintf("... and %d more movies", count-displayCap))),
-				))
-			}
-
-			feedComponents = append(feedComponents, html.Ul(movieItems...))
+		if count <= 0 {
+			break
 		}
+
+		feedComponents = append(
+			feedComponents,
+			html.H6(gomponents.Text(fmt.Sprintf("Movies (%d)", count))),
+		)
+
+		maxDisplay := min(count, displayCap)
+
+		movieItems := make([]gomponents.Node, 0, maxDisplay+1)
+		for i := range maxDisplay {
+			movieItems = append(movieItems, html.Li(html.Code(gomponents.Text(movies[i]))))
+		}
+
+		if count > displayCap {
+			movieItems = append(movieItems, html.Li(
+				html.Em(
+					gomponents.Text(fmt.Sprintf("... and %d more movies", count-displayCap)),
+				),
+			))
+		}
+
+		feedComponents = append(feedComponents, html.Ul(movieItems...))
+
 	case strings.HasPrefix(mediaConfig, "book_"):
 		books, _ := result["books"].([]config.ManualConfig)
 		renderManual("Books", books, false)
+
 	case strings.HasPrefix(mediaConfig, "audiobook_"):
 		audiobooks, _ := result["audiobooks"].([]config.ManualConfig)
 		renderManual("Audiobooks", audiobooks, false)
+
 	case strings.HasPrefix(mediaConfig, "music_"):
 		albums, _ := result["albums"].([]config.ManualConfig)
 		renderManual("Albums", albums, false)
+
 	default:
 		series, _ := result["series"].([]config.ManualConfig)
 		renderManual("Series", series, true)
@@ -768,10 +772,7 @@ func renderFeedParsingResults(result map[string]any) string {
 			html.Div(
 				html.Class("card border-0 shadow-sm border-danger mb-4"),
 				html.Div(
-					html.Class("card-header border-0"),
-					html.Style(
-						"background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%); border-radius: 15px 15px 0 0;",
-					),
+					html.Class("card-header border-0 bg-danger-subtle"),
 					html.Div(
 						html.Class("d-flex align-items-center"),
 						html.Span(
@@ -833,10 +834,7 @@ func renderFeedParsingResults(result map[string]any) string {
 			html.Div(
 				html.Class("mt-3 card border-0 shadow-sm border-warning mb-4"),
 				html.Div(
-					html.Class("card-header border-0"),
-					html.Style(
-						"background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%); border-radius: 15px 15px 0 0;",
-					),
+					html.Class("card-header border-0 bg-warning-subtle"),
 					html.Div(
 						html.Class("d-flex align-items-center"),
 						html.Span(

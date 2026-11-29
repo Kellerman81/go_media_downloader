@@ -15,7 +15,10 @@ func TestNZBCleanBracketPrefixes(t *testing.T) {
 			"The.Matrix.1999",
 		},
 		// Post id chained with a dash is still stripped even when it looks like a year.
-		{`[2019]-[FULL]-[#a.b.hdtv@EFNet]-[ Movie.2019.1080p ]-[01/10] - "x.par2" yEnc`, "Movie.2019.1080p"},
+		{
+			`[2019]-[FULL]-[#a.b.hdtv@EFNet]-[ Movie.2019.1080p ]-[01/10] - "x.par2" yEnc`,
+			"Movie.2019.1080p",
+		},
 		// Group tags are stripped.
 		{`[Sub-Group] Title S01E01 1080p.mkv`, "Title S01E01 1080p.mkv"},
 	}

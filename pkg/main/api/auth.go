@@ -4,8 +4,8 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
-	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -58,6 +58,7 @@ func generateCSRFToken() string {
 func generateSecureToken(length int) string {
 	bytes := make([]byte, length)
 	rand.Read(bytes)
+
 	return hex.EncodeToString(bytes)
 }
 
@@ -73,6 +74,7 @@ func (ss *SessionStore) createSession(acc *userAccess, csrfToken string) *Sessio
 	defer ss.mutex.Unlock()
 
 	sessionID := generateSessionID()
+
 	if csrfToken == "" {
 		csrfToken = generateCSRFToken()
 	}
@@ -98,6 +100,7 @@ func (ss *SessionStore) createSession(acc *userAccess, csrfToken string) *Sessio
 // readers and crashes with "concurrent map read and map write".
 func (ss *SessionStore) getSession(sessionID string) (*Session, bool) {
 	ss.mutex.RLock()
+
 	session, exists := ss.sessions[sessionID]
 	ss.mutex.RUnlock()
 
@@ -110,9 +113,11 @@ func (ss *SessionStore) getSession(sessionID string) (*Session, bool) {
 	}
 
 	ss.mutex.Lock()
+
 	if cur, ok := ss.sessions[sessionID]; ok && time.Now().After(cur.ExpiresAt) {
 		delete(ss.sessions, sessionID)
 	}
+
 	ss.mutex.Unlock()
 
 	return nil, false
@@ -190,26 +195,17 @@ func HandleGenerateAPIKey(c *gin.Context) {
 	c.String(http.StatusOK, generateSecureToken(WebAPIKeyLength))
 }
 
-// renderGenerateAPIKeyControl renders a "Generate Random Key" button that
-// fills the named field (via the shared window.gmdGenerateApiKey JS helper,
-// see dbtable_page.go's adminJavaScript) with a fresh value from HandleGenerateAPIKey.
-// Purely client-side - the admin still has to click the form's own Save
-// button afterward, same as typing a value in by hand.
-func renderGenerateAPIKeyControl(fieldName string) gomponents.Node {
-	fieldNameJSON, _ := json.Marshal(fieldName)
-
-	return html.Div(
-		html.Class("d-flex align-items-center gap-2 mt-1"),
-		html.Button(
-			html.Class("btn btn-sm btn-outline-warning"),
-			html.Type("button"),
-			gomponents.Text("Generate Random Key"),
-			gomponents.Attr("onclick", "gmdGenerateApiKey("+string(fieldNameJSON)+")"),
-		),
-		html.Small(
-			html.Class("text-muted"),
-			gomponents.Text("Fills the field above - remember to Save afterward."),
-		),
+// renderGenerateAPIKeyButton is the API key field's button that fills it
+// (window.gmdGenerateApiKey, see dbtable_page.go's adminJavaScript) with a
+// fresh value from HandleGenerateAPIKey. The form still has to be saved.
+func renderGenerateAPIKeyButton(fieldName string) gomponents.Node {
+	return html.Button(
+		html.Class("btn btn-outline-secondary"),
+		html.Type("button"),
+		html.Title("Fill in a random key; remember to save afterwards"),
+		html.I(html.Class("fa-solid fa-dice me-1")),
+		gomponents.Text("Generate"),
+		gomponents.Attr("onclick", "gmdGenerateApiKey("+string(jsonValue(fieldName))+")"),
 	)
 }
 
@@ -234,6 +230,7 @@ func authenticateUser(username, password string) (*userAccess, bool) {
 	u, err := database.GetUserByName(&username)
 	if err != nil || u.ID == 0 {
 		database.CheckPassword(dummyPasswordHash(), password)
+
 		return nil, false
 	}
 
@@ -248,7 +245,12 @@ func authenticateUser(username, password string) (*userAccess, bool) {
 
 // accessOfUser is the access of an account.
 func accessOfUser(u *database.User) *userAccess {
-	return &userAccess{Name: u.Username, Role: u.Role, Groups: u.Groups(), Features: u.FeatureList()}
+	return &userAccess{
+		Name:     u.Username,
+		Role:     u.Role,
+		Groups:   u.Groups(),
+		Features: u.FeatureList(),
+	}
 }
 
 // homePath is where an account lands after login: the dashboard for
@@ -256,6 +258,20 @@ func accessOfUser(u *database.User) *userAccess {
 func homePath(acc *userAccess) string {
 	if acc.Admin() && !acc.App {
 		return "/api/admin"
+	}
+
+	// An account without Library groups starts on Photos or Games.
+	if !acc.Admin() &&
+		!slices.ContainsFunc(
+			libraryGroups(),
+			func(g libGroup) bool { return acc.AllowsGroup(g.Name) },
+		) {
+		switch {
+		case len(photoGroups(acc)) > 0:
+			return "/api/admin/photos"
+		case len(gameGroups(acc)) > 0:
+			return "/api/admin/games"
+		}
 	}
 
 	return "/api/admin/library"
@@ -281,6 +297,7 @@ func requireAuth(c *gin.Context) {
 
 	if !exists {
 		redirectToLogin(c)
+
 		return
 	}
 
@@ -308,6 +325,7 @@ func requireCSRF(c *gin.Context) {
 	if !exists {
 		sendUnauthorized(c, "No session found")
 		c.Abort()
+
 		return
 	}
 
@@ -315,6 +333,7 @@ func requireCSRF(c *gin.Context) {
 	if !ok || sessionObj.CSRFToken == "" {
 		sendUnauthorized(c, "No session found")
 		c.Abort()
+
 		return
 	}
 
@@ -323,11 +342,12 @@ func requireCSRF(c *gin.Context) {
 		csrfToken = c.PostForm("csrf_token")
 	}
 
-	if subtle.ConstantTimeCompare([]byte(csrfToken), []byte(sessionObj.CSRFToken)) != 1 {
-		sendForbidden(c, "Invalid CSRF token")
-		c.Abort()
+	if subtle.ConstantTimeCompare([]byte(csrfToken), []byte(sessionObj.CSRFToken)) == 1 {
 		return
 	}
+
+	sendForbidden(c, "Invalid CSRF token")
+	c.Abort()
 }
 
 // setCSRFCookie writes the JS-readable CSRF cookie (not HttpOnly on purpose).
@@ -352,6 +372,7 @@ func redirectToLogin(c *gin.Context) {
 		// For web page requests, redirect to login page
 		c.Redirect(http.StatusFound, "/api/login")
 		c.Abort()
+
 		return
 	}
 
@@ -366,24 +387,28 @@ func loginPage(c *gin.Context) {
 	if sessionCookie, err := c.Cookie("session_id"); err == nil {
 		if _, exists := sessionStore.getSession(sessionCookie); exists {
 			c.Redirect(http.StatusFound, "/api/admin")
+
 			return
 		}
 	}
 
 	if _, ok := restoreRememberedSession(c); ok {
 		c.Redirect(http.StatusFound, "/api/admin")
+
 		return
 	}
 
 	// The error comes in the URL: only the known ones are translated.
 	errorMsg := c.Query("error")
-	if errorMsg == "Invalid credentials" || errorMsg == "Too many failed attempts. Try again later" {
+	if errorMsg == "Invalid credentials" ||
+		errorMsg == "Too many failed attempts. Try again later" {
 		errorMsg = t(errorMsg)
 	}
 
 	page := html.Doctype(
 		html.HTML(
 			html.Lang("en"),
+			gomponents.Attr("data-gmd-theme-default", "auto"),
 			html.Head(
 				html.Meta(html.Charset("utf-8")),
 				html.Meta(
@@ -391,132 +416,25 @@ func loginPage(c *gin.Context) {
 					html.Content("width=device-width, initial-scale=1, shrink-to-fit=no"),
 				),
 				html.Title(t("Go Media Downloader - Sign In")),
-				html.Script(gomponents.Raw(trJS)),
 				faviconLinks(),
-				html.Link(
-					html.Href(
-						"https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap",
-					),
-					html.Rel("stylesheet"),
-				),
-				html.Link(
-					html.Href(
-						"https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css",
-					),
-					html.Rel("stylesheet"),
-				),
-				html.Link(
-					html.Href(
-						"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css",
-					),
-					html.Rel("stylesheet"),
-				),
+				// AdminKit (Bootstrap, Font Awesome, Inter) and the color mode
+				// of this browser, like every page; nothing from other sites.
+				themeHead(),
 				html.StyleEl(gomponents.Raw(`
-					body {
-						font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-						background: #f5f7fb;
-					}
-
-					.d-table {
-						display: table;
-						width: 100%;
-					}
-
-					.d-table-cell {
-						display: table-cell;
-					}
-
-					.text-center {
-						text-align: center;
-					}
-
-					.card {
-						border: 0;
-						border-radius: 0.5rem;
-						box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
-					}
-
-					.card-body {
-						padding: 2rem;
-					}
-
-					.form-control-lg {
-						font-size: 1rem;
-						padding: 0.75rem 1rem;
-						border-radius: 0.375rem;
-					}
-
-					.form-label {
-						font-weight: 600;
-						color: #495057;
-					}
-
-					.btn-primary {
-						background-color: #3b7ddd;
-						border-color: #3b7ddd;
-					}
-
-					.btn-primary:hover {
-						background-color: #326abc;
-						border-color: #326abc;
-					}
-
-					.btn-lg {
-						padding: 0.75rem 1rem;
-						font-size: 1rem;
-					}
-
-					.lead {
-						color: #6c757d;
-					}
-
-					.alert-danger {
-						background-color: #f8d7da;
-						border-color: #f5c2c7;
-						color: #842029;
-					}
-
-					.form-check-input:checked {
-						background-color: #3b7ddd;
-						border-color: #3b7ddd;
-					}
-
-					.spinner-border-sm {
-						width: 1rem;
-						height: 1rem;
-					}
-
-					a {
-						color: #3b7ddd;
-						text-decoration: none;
-					}
-
-					a:hover {
-						color: #326abc;
-						text-decoration: underline;
-					}
-
 					.logo-icon {
 						width: 64px;
 						height: 64px;
 						border-radius: 16px;
-						display: flex;
-						align-items: center;
-						justify-content: center;
 						margin: 0 auto 1rem;
 						overflow: hidden;
 						box-shadow: 0 4px 12px rgba(59, 125, 221, 0.3);
 					}
-
-					.logo-icon img {
-						width: 100%;
-						height: 100%;
-						object-fit: cover;
-						display: block;
-					}
+					.logo-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
 				`)),
 			),
 			html.Body(
+				// Bootstrap (the alert's close button); cached for the pages after.
+				html.Script(html.Src("/static/js/app.js")),
 				html.Main(
 					html.Class("d-flex w-100 h-100"),
 					html.Div(
@@ -557,21 +475,11 @@ func loginPage(c *gin.Context) {
 											html.Class("card-body"),
 											html.Div(
 												html.Class("m-sm-3"),
-
 												// Error message
-												gomponents.If(errorMsg != "",
-													html.Div(
-														html.Class("alert alert-danger"),
-														html.Role("alert"),
-														html.I(
-															html.Class(
-																"fas fa-exclamation-triangle me-2",
-															),
-														),
-														gomponents.Text(errorMsg),
-													),
+												gomponents.If(
+													errorMsg != "",
+													createAlert(errorMsg, "danger"),
 												),
-
 												// Login form
 												html.Form(
 													html.Method("POST"),
@@ -592,7 +500,9 @@ func loginPage(c *gin.Context) {
 															),
 															html.Name("username"),
 															html.ID("username"),
-															html.Placeholder(t("Enter your username")),
+															html.Placeholder(
+																t("Enter your username"),
+															),
 															html.Required(),
 															gomponents.Attr(
 																"autocomplete",
@@ -615,7 +525,9 @@ func loginPage(c *gin.Context) {
 															),
 															html.Name("password"),
 															html.ID("password"),
-															html.Placeholder(t("Enter your password")),
+															html.Placeholder(
+																t("Enter your password"),
+															),
 															html.Required(),
 															gomponents.Attr(
 																"autocomplete",
@@ -641,7 +553,9 @@ func loginPage(c *gin.Context) {
 																	"form-check-label text-small",
 																),
 																html.For("rememberMe"),
-																gomponents.Text(t("Remember me for 30 days")),
+																gomponents.Text(
+																	t("Remember me for 30 days"),
+																),
 															),
 														),
 													),
@@ -729,6 +643,7 @@ func loginPage(c *gin.Context) {
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
 	var buf strings.Builder
+
 	page.Render(&buf)
 	c.String(http.StatusOK, buf.String())
 }
@@ -746,6 +661,7 @@ func handleLogin(c *gin.Context) {
 			Str("retry_in", wait.Round(time.Second).String()).
 			Msg("login blocked after repeated failures")
 		c.Redirect(http.StatusFound, "/api/login?error=Too+many+failed+attempts.+Try+again+later")
+
 		return
 	}
 
@@ -756,6 +672,7 @@ func handleLogin(c *gin.Context) {
 	if !ok {
 		loginLimiter.fail(ip, time.Now())
 		c.Redirect(http.StatusFound, "/api/login?error=Invalid+credentials")
+
 		return
 	}
 
@@ -765,10 +682,12 @@ func handleLogin(c *gin.Context) {
 
 	if key, ok := rememberKeyFor(acc.Name); ok && c.PostForm("remember-me") != "" {
 		token := newRememberToken(key, acc.Name, time.Now().Add(RememberDuration))
+
 		session = sessionStore.createSession(acc, rememberCSRFToken(key, token))
 		setRememberCookie(c, token, int(RememberDuration.Seconds()))
 	} else {
 		session = sessionStore.createSession(acc, "")
+
 		setRememberCookie(c, "", -1)
 	}
 
@@ -846,16 +765,19 @@ func (l *loginRateLimiter) fail(ip string, now time.Time) {
 	}
 
 	a.failures++
+
 	a.lastFailure = now
 
-	if a.failures >= loginFreeAttempts {
-		lockout := loginBaseLockout << min(a.failures-loginFreeAttempts, 10)
-		if lockout > loginMaxLockout {
-			lockout = loginMaxLockout
-		}
-
-		a.blockedUntil = now.Add(lockout)
+	if a.failures < loginFreeAttempts {
+		return
 	}
+
+	lockout := loginBaseLockout << min(a.failures-loginFreeAttempts, 10)
+	if lockout > loginMaxLockout {
+		lockout = loginMaxLockout
+	}
+
+	a.blockedUntil = now.Add(lockout)
 }
 
 func (l *loginRateLimiter) reset(ip string) {
@@ -933,6 +855,7 @@ func NotFoundPage(c *gin.Context) {
 	page := html.Doctype(
 		html.HTML(
 			html.Lang("en"),
+			gomponents.Attr("data-gmd-theme-default", "auto"),
 			html.Head(
 				html.Meta(html.Charset("utf-8")),
 				html.Meta(
@@ -941,72 +864,14 @@ func NotFoundPage(c *gin.Context) {
 				),
 				html.Title("404 - Page Not Found | Go Media Downloader"),
 				faviconLinks(),
-				html.Link(
-					html.Href(
-						"https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap",
-					),
-					html.Rel("stylesheet"),
+				// AdminKit and the color mode of this browser, like every page.
+				themeHead(),
+				html.StyleEl(
+					gomponents.Raw(`.display-1 { font-size: 6rem; color: var(--bs-primary); }`),
 				),
-				html.Link(
-					html.Href(
-						"https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css",
-					),
-					html.Rel("stylesheet"),
-				),
-				html.Link(
-					html.Href(
-						"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css",
-					),
-					html.Rel("stylesheet"),
-				),
-				html.StyleEl(gomponents.Raw(`
-					body {
-						font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-						background: #f5f7fb;
-					}
-
-					.d-table {
-						display: table;
-						width: 100%;
-					}
-
-					.d-table-cell {
-						display: table-cell;
-					}
-
-					.display-1 {
-						font-size: 6rem;
-						font-weight: 700;
-						color: #3b7ddd;
-					}
-
-					.btn-primary {
-						background-color: #3b7ddd;
-						border-color: #3b7ddd;
-					}
-
-					.btn-primary:hover {
-						background-color: #326abc;
-						border-color: #326abc;
-					}
-
-					.btn-lg {
-						padding: 0.75rem 1.5rem;
-						font-size: 1rem;
-					}
-
-					a {
-						color: #3b7ddd;
-						text-decoration: none;
-					}
-
-					a:hover {
-						color: #326abc;
-						text-decoration: underline;
-					}
-				`)),
 			),
 			html.Body(
+				html.Script(html.Src("/static/js/app.js")),
 				html.Main(
 					html.Class("d-flex w-100 h-100"),
 					html.Div(
@@ -1033,7 +898,9 @@ func NotFoundPage(c *gin.Context) {
 										html.P(
 											html.Class("lead fw-normal mt-3 mb-4"),
 											gomponents.Text(
-												t("The page you are looking for might have been removed or is temporarily unavailable."),
+												t(
+													"The page you are looking for might have been removed or is temporarily unavailable.",
+												),
 											),
 										),
 										html.A(
@@ -1056,8 +923,14 @@ func NotFoundPage(c *gin.Context) {
 	c.Status(http.StatusNotFound)
 
 	var buf strings.Builder
+
 	page.Render(&buf)
-	c.String(http.StatusNotFound, buf.String())
+	// Outside the routes with i18nMiddleware: the t() markers are translated here.
+	c.Data(
+		http.StatusNotFound,
+		"text/html; charset=utf-8",
+		translateOutput([]byte(buf.String()), requestLanguage(c)),
+	)
 }
 
 // handleRootRedirect handles root path requests and redirects to admin or login.
@@ -1067,6 +940,7 @@ func handleRootRedirect(c *gin.Context) {
 		if _, exists := sessionStore.getSession(sessionCookie); exists {
 			// User is authenticated, redirect to admin panel
 			c.Redirect(http.StatusFound, "/api/admin")
+
 			return
 		}
 	}

@@ -418,6 +418,7 @@ func ValidateISBN13(isbn string) bool {
 	}
 
 	var sum int
+
 	for i, c := range isbn {
 		if c < '0' || c > '9' {
 			return false
@@ -444,8 +445,10 @@ func ValidateISBN10(isbn string) bool {
 	}
 
 	var sum int
+
 	for i, c := range isbn {
 		var digit int
+
 		if c >= '0' && c <= '9' {
 			digit = int(c - '0')
 		} else if (c == 'X' || c == 'x') && i == 9 {
@@ -468,6 +471,7 @@ func cleanTitle(title string) string {
 // parseInt parses a string to int, returning 0 on error.
 func parseInt(s string) int {
 	var result int
+
 	for _, c := range s {
 		if c >= '0' && c <= '9' {
 			result = result*10 + int(c-'0')

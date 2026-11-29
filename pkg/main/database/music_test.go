@@ -17,7 +17,14 @@ func TestAlbumFileAndRootpathHelpers(t *testing.T) {
 	}
 
 	file := root + "/01 - In the Flesh.flac"
-	track := TrackFileInfo{Filepath: file, Filename: "01 - In the Flesh.flac", Extension: ".flac", Format: "flac", TrackNumber: 1, DiscNumber: 1}
+	track := TrackFileInfo{
+		Filepath:    file,
+		Filename:    "01 - In the Flesh.flac",
+		Extension:   ".flac",
+		Format:      "flac",
+		TrackNumber: 1,
+		DiscNumber:  1,
+	}
 
 	if err := InsertAlbumFile(0, &track, "", 10, 0); err != nil {
 		t.Fatal(err)
@@ -36,7 +43,8 @@ func TestAlbumFileAndRootpathHelpers(t *testing.T) {
 	}
 
 	ab, err := GetAlbumByRootpath(root)
-	if err != nil || ab.ID != 100 || ab.DbalbumID != 10 || ab.Listname != "Rock" || ab.QualityProfile != "lossless" {
+	if err != nil || ab.ID != 100 || ab.DbalbumID != 10 || ab.Listname != "Rock" ||
+		ab.QualityProfile != "lossless" {
 		t.Errorf("GetAlbumByRootpath = %+v, %v", ab, err)
 	}
 
@@ -72,7 +80,11 @@ func TestAlbumFileAndRootpathHelpers(t *testing.T) {
 func TestFindAlbumsByArtistTitleBoundedAndOrdered(t *testing.T) {
 	db := useMigratedMainDB(t)
 
-	mustExec(t, db, "insert into dbalbums (id, title, slug, series_name) values (1, 'Live', 'live', 'Tour')")
+	mustExec(
+		t,
+		db,
+		"insert into dbalbums (id, title, slug, series_name) values (1, 'Live', 'live', 'Tour')",
+	)
 	for i := 2; i <= 40; i++ {
 		mustExec(t, db, "insert into dbalbums (id, title, slug) values (?, ?, ?)",
 			i, "Live "+strconv.Itoa(i), "live-"+strconv.Itoa(i))
@@ -124,11 +136,24 @@ func TestFindAlbumEmptySlugDoesNotMatchUnpopulatedSlug(t *testing.T) {
 
 	title, artist := "...", "!!!"
 
-	if res, err := FindAlbumByArtistTitle(&artist, &title); !errors.Is(err, logger.ErrNotFoundDbalbum) {
+	if res, err := FindAlbumByArtistTitle(
+		&artist,
+		&title,
+	); !errors.Is(
+		err,
+		logger.ErrNotFoundDbalbum,
+	) {
 		t.Fatalf("FindAlbumByArtistTitle matched %+v via empty slug", res)
 	}
 
-	if res, err := FindAlbumsByArtistTitle(&artist, &title, 5); !errors.Is(err, logger.ErrNotFoundDbalbum) {
+	if res, err := FindAlbumsByArtistTitle(
+		&artist,
+		&title,
+		5,
+	); !errors.Is(
+		err,
+		logger.ErrNotFoundDbalbum,
+	) {
 		t.Fatalf("FindAlbumsByArtistTitle matched %d albums via empty slug", len(res))
 	}
 }

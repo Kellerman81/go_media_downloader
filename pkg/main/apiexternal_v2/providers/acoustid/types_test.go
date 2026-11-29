@@ -65,12 +65,20 @@ func TestConvertResultFlatReleasesOnlyWithSingleGroup(t *testing.T) {
 }
 
 func TestStatusErrorIncludesMessage(t *testing.T) {
-	err := statusError("acoustid error: ", "error", &acoustidError{Code: 4, Message: "invalid API key"})
+	err := statusError(
+		"acoustid error: ",
+		"error",
+		&acoustidError{Code: 4, Message: "invalid API key"},
+	)
 	if !strings.Contains(err.Error(), "invalid API key") {
 		t.Errorf("error = %q", err)
 	}
 
-	if got := statusError("acoustid error: ", "error", nil).Error(); got != "acoustid error: error" {
+	if got := statusError(
+		"acoustid error: ",
+		"error",
+		nil,
+	).Error(); got != "acoustid error: error" {
 		t.Errorf("nil error = %q", got)
 	}
 }

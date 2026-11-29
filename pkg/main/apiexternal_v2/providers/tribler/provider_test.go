@@ -21,7 +21,10 @@ func TestAddTorrent(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	resp, err := NewProvider(srv.URL, "k").AddTorrent(context.Background(), apiexternal_v2.TorrentAddRequest{URL: "magnet:?x"})
+	resp, err := NewProvider(
+		srv.URL,
+		"k",
+	).AddTorrent(context.Background(), apiexternal_v2.TorrentAddRequest{URL: "magnet:?x"})
 	if err != nil {
 		t.Fatal(err)
 	}

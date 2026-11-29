@@ -23,17 +23,29 @@ func TestUserNotifications(t *testing.T) {
 		t.Fatalf("open: %+v", open)
 	}
 
-	if err := DismissUserNotification("bea", &open[0].ID); err != nil || len(OpenUserNotifications("bea")) != 2 {
+	if err := DismissUserNotification(
+		"bea",
+		&open[0].ID,
+	); err != nil ||
+		len(OpenUserNotifications("bea")) != 2 {
 		t.Errorf("after one dismiss: %v", err)
 	}
 
 	// Another account's message can't be dismissed.
 	other := OpenUserNotifications("cid")[0].ID
-	if err := DismissUserNotification("bea", &other); err != nil || len(OpenUserNotifications("cid")) != 1 {
+	if err := DismissUserNotification(
+		"bea",
+		&other,
+	); err != nil ||
+		len(OpenUserNotifications("cid")) != 1 {
 		t.Errorf("dismissed another account's message: %v", err)
 	}
 
-	if err := DismissUserNotification("bea", new(uint(0))); err != nil || len(OpenUserNotifications("bea")) != 0 {
+	if err := DismissUserNotification(
+		"bea",
+		new(uint(0)),
+	); err != nil ||
+		len(OpenUserNotifications("bea")) != 0 {
 		t.Errorf("after dismiss all: %v", err)
 	}
 
@@ -81,7 +93,8 @@ func TestUserNotificationsTitled(t *testing.T) {
 	}
 
 	got := UserNotificationsTitled("bea", "Request ", "Now available: ")
-	if len(got) != 3 || got[0].Title != "Request declined: C" || got[2].Title != "Request approved: A" {
+	if len(got) != 3 || got[0].Title != "Request declined: C" ||
+		got[2].Title != "Request approved: A" {
 		t.Errorf("request messages: %+v", got)
 	}
 

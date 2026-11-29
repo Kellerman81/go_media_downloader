@@ -49,17 +49,27 @@ func (item *LibraryItem) Genres() string {
 }
 
 type libraryResponse struct {
-	MediaContainer struct {
-		MachineIdentifier string `json:"machineIdentifier"`
-		Directory         []struct {
-			Key  string `json:"key"`
-			Type string `json:"type"`
-		} `json:"Directory"`
-		Metadata []LibraryItem `json:"Metadata"`
-	} `json:"MediaContainer"`
+	MediaContainer libraryResponseMediaContainer `json:"MediaContainer"`
 }
 
-func (p *Provider) get(ctx context.Context, serverURL, token, path string, params url.Values) (*libraryResponse, error) {
+// libraryResponseMediaContainer is the MediaContainer part of libraryResponse.
+type libraryResponseMediaContainer struct {
+	MachineIdentifier string                                   `json:"machineIdentifier"`
+	Directory         []libraryResponseMediaContainerDirectory `json:"Directory"`
+	Metadata          []LibraryItem                            `json:"Metadata"`
+}
+
+// libraryResponseMediaContainerDirectory is the Directory part of libraryResponseMediaContainer.
+type libraryResponseMediaContainerDirectory struct {
+	Key  string `json:"key"`
+	Type string `json:"type"`
+}
+
+func (p *Provider) get(
+	ctx context.Context,
+	serverURL, token, path string,
+	params url.Values,
+) (*libraryResponse, error) {
 	if serverURL == "" || token == "" {
 		return nil, errMissingServer
 	}
@@ -72,7 +82,14 @@ func (p *Provider) get(ctx context.Context, serverURL, token, path string, param
 
 	var response libraryResponse
 
-	err := p.MakeRequest(ctx, http.MethodGet, strings.TrimSuffix(serverURL, "/")+path+"?"+params.Encode(), nil, &response, nil)
+	err := p.MakeRequest(
+		ctx,
+		http.MethodGet,
+		strings.TrimSuffix(serverURL, "/")+path+"?"+params.Encode(),
+		nil,
+		&response,
+		nil,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +99,10 @@ func (p *Provider) get(ctx context.Context, serverURL, token, path string, param
 
 // LibraryItems returns all items of the server's libraries of a type
 // ("movie" or "show"), with their external IDs.
-func (p *Provider) LibraryItems(ctx context.Context, serverURL, token, libraryType string) ([]LibraryItem, error) {
+func (p *Provider) LibraryItems(
+	ctx context.Context,
+	serverURL, token, libraryType string,
+) ([]LibraryItem, error) {
 	sections, err := p.get(ctx, serverURL, token, "/library/sections", nil)
 	if err != nil {
 		return nil, err
@@ -95,8 +115,13 @@ func (p *Provider) LibraryItems(ctx context.Context, serverURL, token, libraryTy
 			continue
 		}
 
-		all, err := p.get(ctx, serverURL, token, "/library/sections/"+url.PathEscape(dir.Key)+"/all",
-			url.Values{"includeGuids": {"1"}})
+		all, err := p.get(
+			ctx,
+			serverURL,
+			token,
+			"/library/sections/"+url.PathEscape(dir.Key)+"/all",
+			url.Values{"includeGuids": {"1"}},
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -108,8 +133,17 @@ func (p *Provider) LibraryItems(ctx context.Context, serverURL, token, libraryTy
 }
 
 // ShowEpisodes returns all episodes of a show (by its ratingKey).
-func (p *Provider) ShowEpisodes(ctx context.Context, serverURL, token, ratingKey string) ([]LibraryItem, error) {
-	resp, err := p.get(ctx, serverURL, token, "/library/metadata/"+url.PathEscape(ratingKey)+"/allLeaves", nil)
+func (p *Provider) ShowEpisodes(
+	ctx context.Context,
+	serverURL, token, ratingKey string,
+) ([]LibraryItem, error) {
+	resp, err := p.get(
+		ctx,
+		serverURL,
+		token,
+		"/library/metadata/"+url.PathEscape(ratingKey)+"/allLeaves",
+		nil,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +164,10 @@ func (p *Provider) MachineID(ctx context.Context, serverURL, token string) (stri
 
 // AllEpisodes returns the episodes of all show libraries, with their show
 // (grandparentRatingKey) and the token's account's state.
-func (p *Provider) AllEpisodes(ctx context.Context, serverURL, token string) ([]LibraryItem, error) {
+func (p *Provider) AllEpisodes(
+	ctx context.Context,
+	serverURL, token string,
+) ([]LibraryItem, error) {
 	sections, err := p.get(ctx, serverURL, token, "/library/sections", nil)
 	if err != nil {
 		return nil, err
@@ -143,7 +180,13 @@ func (p *Provider) AllEpisodes(ctx context.Context, serverURL, token string) ([]
 			continue
 		}
 
-		all, err := p.get(ctx, serverURL, token, "/library/sections/"+url.PathEscape(dir.Key)+"/all", url.Values{"type": {"4"}})
+		all, err := p.get(
+			ctx,
+			serverURL,
+			token,
+			"/library/sections/"+url.PathEscape(dir.Key)+"/all",
+			url.Values{"type": {"4"}},
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -160,7 +203,18 @@ func (p *Provider) Scrobble(ctx context.Context, serverURL, token, ratingKey str
 		return errMissingServer
 	}
 
-	params := url.Values{"key": {ratingKey}, "identifier": {"com.plexapp.plugins.library"}, "X-Plex-Token": {token}}
+	params := url.Values{
+		"key":          {ratingKey},
+		"identifier":   {"com.plexapp.plugins.library"},
+		"X-Plex-Token": {token},
+	}
 
-	return p.MakeRequest(ctx, http.MethodGet, strings.TrimSuffix(serverURL, "/")+"/:/scrobble?"+params.Encode(), nil, nil, nil)
+	return p.MakeRequest(
+		ctx,
+		http.MethodGet,
+		strings.TrimSuffix(serverURL, "/")+"/:/scrobble?"+params.Encode(),
+		nil,
+		nil,
+		nil,
+	)
 }

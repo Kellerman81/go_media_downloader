@@ -1,4 +1,4 @@
-// Package api provides the movies API handlers.
+// Package api is the web UI and the REST API.
 package api
 
 import (
@@ -295,6 +295,7 @@ func apimoviesJobs(c *gin.Context) {
 // @Router       /api/movies [post].
 func updateDBMovie(c *gin.Context) {
 	var dbmovie database.Dbmovie
+
 	if !bindJSONWithValidation(c, &dbmovie) {
 		return
 	}
@@ -456,6 +457,7 @@ func updateDBMovie(c *gin.Context) {
 // @Router       /api/movies/list [post].
 func updateMovie(c *gin.Context) {
 	var movie database.Movie
+
 	if !bindJSONWithValidation(c, &movie) {
 		return
 	}
@@ -546,10 +548,13 @@ func apimoviesSearch(c *gin.Context) {
 		database.Querywithargs{Where: logger.FilterByID},
 		c.Param(logger.StrID),
 	)
+
 	if movie == nil {
 		sendNotFound(c, "Movie not found")
+
 		return
 	}
+
 	// defer logger.ClearVar(&movie)
 	found := false
 
@@ -559,45 +564,55 @@ func apimoviesSearch(c *gin.Context) {
 		}
 
 		for idxlist := range media.Lists {
-			if strings.EqualFold(media.Lists[idxlist].Name, movie.Listname) {
-				found = true
+			if !strings.EqualFold(media.Lists[idxlist].Name, movie.Listname) {
+				continue
+			}
 
-				if err := worker.Dispatch(
-					"searchmovie_movies_"+media.Name+"_"+strconv.Itoa(
-						int(movie.ID),
-					),
-					func(_ uint32, ctx context.Context) error {
-						searchvar := searcher.NewSearcher(media, nil, "", nil)
+			found = true
 
-						err := searchvar.MediaSearch(ctx, media, movie.ID, titlesearch, false, false)
-						if err != nil {
-							if err != nil && !errors.Is(err, logger.ErrDisabled) {
-								logger.Logtype("error", 2).
-									Any("id", &movie.ID).
-									Str("typ", logger.StrMovie).
-									Err(err).
-									Msg("Search Failed")
-							}
-						} else {
-							if download && len(searchvar.Accepted) >= 1 {
-								searchvar.Download()
-							}
+			if err := worker.Dispatch(
+				"searchmovie_movies_"+media.Name+"_"+strconv.Itoa(
+					int(movie.ID),
+				),
+				func(_ uint32, ctx context.Context) error {
+					searchvar := searcher.NewSearcher(media, nil, "", nil)
+
+					err := searchvar.MediaSearch(
+						ctx,
+						media,
+						movie.ID,
+						titlesearch,
+						false,
+						false,
+					)
+					if err != nil {
+						if err != nil && !errors.Is(err, logger.ErrDisabled) {
+							logger.Logtype("error", 2).
+								Any("id", &movie.ID).
+								Str("typ", logger.StrMovie).
+								Err(err).
+								Msg("Search Failed")
 						}
+					} else {
+						if download && len(searchvar.Accepted) >= 1 {
+							searchvar.Download()
+						}
+					}
 
-						searchvar.Close()
+					searchvar.Close()
 
-						return err
-					},
-					"Search",
-				); err != nil {
-					sendDispatchError(c, err)
-					return nil
-				}
-
-				sendSuccess(c, StrStarted)
+					return err
+				},
+				"Search",
+			); err != nil {
+				sendDispatchError(c, err)
 
 				return nil
 			}
+
+			sendSuccess(c, StrStarted)
+
+			return nil
 		}
 
 		return nil
@@ -654,6 +669,7 @@ func apiMoviesRssSearchList(c *gin.Context) {
 				str := "failed with " + err.Error()
 				c.JSON(http.StatusNotFound, str)
 				searchresults.Close()
+
 				return err
 			}
 
@@ -692,23 +708,28 @@ func apimoviesSearchDownload(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param(logger.StrID), 10, 64)
 	if err != nil || id == 0 {
 		sendBadRequest(c, "Invalid movie id")
+
 		return
 	}
 
 	movie, err := database.GetMovies(database.Querywithargs{Where: logger.FilterByID}, uint(id))
 	if err != nil || movie == nil || movie.ID == 0 {
 		sendNotFound(c, "Movie not found")
+
 		return
 	}
 
 	var nzb apiexternal_v2.Nzbwithprio
+
 	if err := c.ShouldBindJSON(&nzb); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+
 		return
 	}
 
 	if nzb.NzbmovieID != 0 && nzb.NzbmovieID != movie.ID {
 		sendBadRequest(c, "nzb_movie_id does not match the movie id in the path")
+
 		return
 	}
 
@@ -726,17 +747,19 @@ func apimoviesSearchDownload(c *gin.Context) {
 		}
 
 		for idxlist := range media.Lists {
-			if strings.EqualFold(media.Lists[idxlist].Name, movie.Listname) {
-				if err := downloader.DownloadMovie(media, &nzb); err != nil {
-					sendJSONError(c, http.StatusInternalServerError, err.Error())
-				} else {
-					sendSuccess(c, StrStarted)
-				}
-
-				found = true
-
-				return nil
+			if !strings.EqualFold(media.Lists[idxlist].Name, movie.Listname) {
+				continue
 			}
+
+			if err := downloader.DownloadMovie(media, &nzb); err != nil {
+				sendJSONError(c, http.StatusInternalServerError, err.Error())
+			} else {
+				sendSuccess(c, StrStarted)
+			}
+
+			found = true
+
+			return nil
 		}
 
 		return nil
@@ -785,6 +808,7 @@ func apirefreshMovie(c *gin.Context) {
 	)
 
 	var cfgp *config.MediaTypeConfig
+
 	config.RangeSettingsMediaBreak(func(_ string, media *config.MediaTypeConfig) bool {
 		if !strings.HasPrefix(media.NamePrefix, logger.StrMovie) {
 			return false
@@ -804,6 +828,7 @@ func apirefreshMovie(c *gin.Context) {
 
 	if cfgp == nil {
 		sendNotFound(c, "No movie configuration found")
+
 		return
 	}
 
@@ -815,6 +840,7 @@ func apirefreshMovie(c *gin.Context) {
 		"Feeds",
 	); err != nil {
 		sendDispatchError(c, err)
+
 		return
 	}
 

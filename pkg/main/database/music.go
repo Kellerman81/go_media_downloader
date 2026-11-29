@@ -321,6 +321,7 @@ func FindAlbumByArtistTitle(artist, title *string) (*AlbumSearchResult, error) {
 	strippedTitle := stripReleaseType(title)
 
 	var strippedSlug string
+
 	if strippedTitle != *title && strippedTitle != "" {
 		strippedSlug = logger.StringToSlugCached(strippedTitle)
 	}
@@ -344,7 +345,9 @@ func FindAlbumByArtistTitle(artist, title *string) (*AlbumSearchResult, error) {
 			false,
 			"SELECT count() FROM dbartist_aliases WHERE alias = ? COLLATE NOCASE OR slug = NULLIF(?, '')",
 			"SELECT dbartist_id FROM dbartist_aliases WHERE alias = ? COLLATE NOCASE OR slug = NULLIF(?, '')",
-			artist, &artistSlug)
+			artist,
+			&artistSlug,
+		)
 
 		artistIDs = append(artistIDs, aliasIDs...)
 
@@ -445,9 +448,15 @@ func FindAlbumByArtistTitle(artist, title *string) (*AlbumSearchResult, error) {
 	// Fallback: search by title only (less accurate)
 	var result AlbumSearchResult
 
-	Scanrowsdyn(false,
-		"SELECT id FROM dbalbums WHERE title = ? COLLATE NOCASE OR slug = NULLIF(?, '') "+preferListedAlbum("dbalbums.id"),
-		&result.ID, title, &slug)
+	Scanrowsdyn(
+		false,
+		"SELECT id FROM dbalbums WHERE title = ? COLLATE NOCASE OR slug = NULLIF(?, '') "+preferListedAlbum(
+			"dbalbums.id",
+		),
+		&result.ID,
+		title,
+		&slug,
+	)
 
 	if result.ID > 0 {
 		// logger.Logtype("debug", 0).
@@ -459,9 +468,15 @@ func FindAlbumByArtistTitle(artist, title *string) (*AlbumSearchResult, error) {
 
 	// Try stripped title without artist
 	if strippedTitle != *title && strippedTitle != "" {
-		Scanrowsdyn(false,
-			"SELECT id FROM dbalbums WHERE title = ? COLLATE NOCASE OR slug = NULLIF(?, '') "+preferListedAlbum("dbalbums.id"),
-			&result.ID, &strippedTitle, &strippedSlug)
+		Scanrowsdyn(
+			false,
+			"SELECT id FROM dbalbums WHERE title = ? COLLATE NOCASE OR slug = NULLIF(?, '') "+preferListedAlbum(
+				"dbalbums.id",
+			),
+			&result.ID,
+			&strippedTitle,
+			&strippedSlug,
+		)
 
 		if result.ID > 0 {
 			// logger.Logtype("debug", 0).
@@ -499,6 +514,7 @@ func FindAlbumsByArtistTitle(artist, title *string, maxResults int) ([]*AlbumSea
 	strippedTitle := stripReleaseType(title)
 
 	var strippedSlug string
+
 	if strippedTitle != *title && strippedTitle != "" {
 		strippedSlug = logger.StringToSlugCached(strippedTitle)
 	}
@@ -547,7 +563,9 @@ func FindAlbumsByArtistTitle(artist, title *string, maxResults int) ([]*AlbumSea
 			false,
 			"SELECT count() FROM dbartist_aliases WHERE alias = ? COLLATE NOCASE OR slug = NULLIF(?, '')",
 			"SELECT dbartist_id FROM dbartist_aliases WHERE alias = ? COLLATE NOCASE OR slug = NULLIF(?, '')",
-			artist, &artistSlug)
+			artist,
+			&artistSlug,
+		)
 
 		artistIDs = append(artistIDs, aliasIDs...)
 
@@ -663,7 +681,7 @@ func FindAlbumsByArtistTitle(artist, title *string, maxResults int) ([]*AlbumSea
 		likeTitle := logger.JoinStrings(*title, "%")
 		// A short term can prefix-match thousands of albums; fetching maxResults
 		// rows still yields enough new IDs, as at most len(results) are repeats.
-		limit := uint(maxResults) //nolint:gosec // maxResults > 0 here
+		limit := uint(maxResults)
 
 		// Title starts with our search term; closest (shortest) titles first.
 		ids := GetrowsN[uint](false, limit,
@@ -726,6 +744,7 @@ func fillAlbumResult(result *AlbumSearchResult, source string) *AlbumSearchResul
 	}
 
 	var ab Dbalbum
+
 	if err := ab.GetDbalbumByIDP(&result.ID); err == nil {
 		result.Title = ab.Title
 		result.TotalTracks = ab.TotalTracks
@@ -843,6 +862,7 @@ func GetAlbumByRootpath(rootpath string) (*Album, error) {
 	}
 
 	var ab Album
+
 	GetdatarowArgs(
 		"SELECT id, dbalbum_id, listname, rootpath, quality_profile FROM albums WHERE rootpath = ? LIMIT 1",
 		rootpath,

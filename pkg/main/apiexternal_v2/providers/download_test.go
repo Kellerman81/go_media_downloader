@@ -44,7 +44,9 @@ func requireReachable(t *testing.T, host string, port int) {
 // TestQBittorrentDownload tests qBittorrent download submission
 func TestQBittorrentDownload(t *testing.T) {
 	if testing.Short() {
-		t.Skip("Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable")
+		t.Skip(
+			"Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable",
+		)
 	}
 
 	// ========================================
@@ -133,7 +135,9 @@ func TestQBittorrentDownload(t *testing.T) {
 // TestDelugeDownload tests Deluge download submission
 func TestDelugeDownload(t *testing.T) {
 	if testing.Short() {
-		t.Skip("Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable")
+		t.Skip(
+			"Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable",
+		)
 	}
 
 	// ========================================
@@ -219,7 +223,9 @@ func TestDelugeDownload(t *testing.T) {
 // TestTransmissionDownload tests Transmission download submission
 func TestTransmissionDownload(t *testing.T) {
 	if testing.Short() {
-		t.Skip("Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable")
+		t.Skip(
+			"Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable",
+		)
 	}
 
 	// ========================================
@@ -375,7 +381,9 @@ func TestRTorrentDownload(t *testing.T) {
 // TestSABnzbdDownload tests SABnzbd download submission
 func TestSABnzbdDownload(t *testing.T) {
 	if testing.Short() {
-		t.Skip("Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable")
+		t.Skip(
+			"Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable",
+		)
 	}
 
 	// ========================================
@@ -453,7 +461,9 @@ func TestSABnzbdDownload(t *testing.T) {
 // TestNZBGetDownload tests NZBGet download submission
 func TestNZBGetDownload(t *testing.T) {
 	if testing.Short() {
-		t.Skip("Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable")
+		t.Skip(
+			"Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable",
+		)
 	}
 
 	// ========================================

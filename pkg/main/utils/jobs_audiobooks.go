@@ -34,6 +34,7 @@ func refreshaudiobooks(ctx context.Context, cfgp *config.MediaTypeConfig, arr []
 	}
 
 	var err error
+
 	for idx := range arr {
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err
@@ -69,6 +70,7 @@ func getrefreshaudiobooklistid(asin *string, cfgp *config.MediaTypeConfig) int {
 		"SELECT a.listname FROM audiobooks a JOIN dbaudiobooks db ON a.dbaudiobook_id = db.id WHERE db.asin = ?",
 		asin,
 	)
+
 	return cfgp.GetMediaListsEntryListID(listname)
 }
 
@@ -91,6 +93,7 @@ func RefreshAudiobook(cfgp *config.MediaTypeConfig, id *string) error {
 func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint) error {
 	// Get audiobook metadata from DB
 	var dbAudiobook database.Dbaudiobook
+
 	if err := dbAudiobook.GetDbaudiobookByIDP(&dbID); err != nil {
 		return err
 	}
@@ -118,6 +121,7 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 
 	// Get narrator from DB
 	var narrator string
+
 	database.Scanrowsdyn(false,
 		"SELECT n.name FROM dbnarrators n "+
 			"JOIN dbaudiobook_narrators an ON n.id = an.dbnarrator_id "+
@@ -158,6 +162,7 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 	}
 
 	var chapterMap map[int]string
+
 	if !positional && !multiDisc {
 		chapterMap = make(map[int]string, len(chapters))
 		for i := range chapters {
@@ -178,6 +183,7 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 	singleFile := len(files) == 1 && len(chapters) > 1
 
 	var data *config.MediaDataConfig
+
 	if len(cfgp.Data) > 0 {
 		data = &cfgp.Data[0]
 	}
@@ -193,6 +199,7 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 		}
 		// Use chapter title from DB if available, otherwise use track title from file
 		var title string
+
 		if positional {
 			title = chapters[i].Title
 		} else if chapterMap != nil {
@@ -203,7 +210,14 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 			// One file holding the whole book: its title is the book's, and
 			// its chapters are named after the book's (releaseChapterList).
 			track.Title = dbAudiobook.Title
-			importfeed.AddReleaseChapters(ctx, &track, dbID, dbAudiobook.ASIN, cfgp.AudibleRegion, data)
+			importfeed.AddReleaseChapters(
+				ctx,
+				&track,
+				dbID,
+				dbAudiobook.ASIN,
+				cfgp.AudibleRegion,
+				data,
+			)
 		} else if title != "" {
 			track.Title = title
 		} else if ti, err := parser_v2.ReadAudioTags(files[i].Location); err == nil && ti != nil {
@@ -234,7 +248,11 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 }
 
 // RetagAuthorAudiobooks re-writes audio tags for all audiobooks by a given dbauthor ID.
-func RetagAuthorAudiobooks(ctx context.Context, cfgp *config.MediaTypeConfig, authorID *uint) error {
+func RetagAuthorAudiobooks(
+	ctx context.Context,
+	cfgp *config.MediaTypeConfig,
+	authorID *uint,
+) error {
 	ids := database.Getrowssize[uint](
 		false,
 		"SELECT count(DISTINCT ab.dbaudiobook_id) FROM audiobooks ab JOIN dbaudiobook_authors aba ON ab.dbaudiobook_id = aba.dbaudiobook_id WHERE aba.dbauthor_id = ?",
@@ -243,6 +261,7 @@ func RetagAuthorAudiobooks(ctx context.Context, cfgp *config.MediaTypeConfig, au
 	)
 
 	var lastErr error
+
 	for i := range ids {
 		if err := RetagAudiobook(ctx, cfgp, ids[i]); err != nil {
 			lastErr = err
@@ -263,12 +282,14 @@ func RetagAllAudiobooks(ctx context.Context, cfgp *config.MediaTypeConfig) error
 	}
 
 	// Scoped to this config's lists: the retag uses this config's settings.
-	ids := database.Getrowssize[uint](false,
+	ids := database.Getrowssize[uint](
+		false,
 		"SELECT count(DISTINCT f.dbaudiobook_id) FROM audiobook_files f JOIN audiobooks a ON a.id = f.audiobook_id WHERE a.listname IN (?"+cfgp.ListsQu+")",
 		"SELECT DISTINCT f.dbaudiobook_id FROM audiobook_files f JOIN audiobooks a ON a.id = f.audiobook_id WHERE a.listname IN (?"+cfgp.ListsQu+")",
 		configListArgs(cfgp)...)
 
 	var lastErr error
+
 	for i := range ids {
 		if err := RetagAudiobook(ctx, cfgp, ids[i]); err != nil {
 			lastErr = err

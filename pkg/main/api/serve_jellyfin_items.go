@@ -70,7 +70,12 @@ func jfUserID(name string) string {
 }
 
 // jfCollectionTypes are the views' collection types by library type.
-var jfCollectionTypes = map[string]string{"movie": "movies", "series": "tvshows", "album": "music", "audiobook": "books"}
+var jfCollectionTypes = map[string]string{
+	"movie":     "movies",
+	"series":    "tvshows",
+	"album":     "music",
+	"audiobook": "books",
+}
 
 // jfItem is the part of Jellyfin's BaseItemDto the apps use.
 type jfItem struct {
@@ -204,7 +209,10 @@ const jfAlbumArtist = "(SELECT dbartist_id FROM dbalbum_artists WHERE dbalbum_id
 
 var jfKinds = map[byte]*jfKind{
 	jfMovie: {
-		Code: jfMovie, Type: "Movie", LibType: "movie", PlayKind: "movie",
+		Code:     jfMovie,
+		Type:     "Movie",
+		LibType:  "movie",
+		PlayKind: "movie",
 		SQL: `SELECT e.id, d.id AS db_id, 0 AS db2, COALESCE(d.title, '') AS name, COALESCE(d.original_title, '') AS original,
 			COALESCE(d.year, 0) AS year, COALESCE(d.overview, '') AS overview, COALESCE(d.release_date, '') AS premiere,
 			COALESCE(d.vote_average, 0) AS rating, COALESCE(d.genres, '') AS genres, COALESCE(e.created_at, '') AS created,
@@ -218,7 +226,11 @@ var jfKinds = map[byte]*jfKind{
 		Files: "SELECT id FROM movie_files WHERE movie_id = %s",
 	},
 	jfSeries: {
-		Code: jfSeries, Type: "Series", LibType: "series", PlayKind: "episode", Folder: true,
+		Code:     jfSeries,
+		Type:     "Series",
+		LibType:  "series",
+		PlayKind: "episode",
+		Folder:   true,
 		SQL: `SELECT e.id, d.id AS db_id, 0 AS db2, COALESCE(d.seriename, '') AS name, '' AS original,
 			CAST(COALESCE(substr(d.firstaired, 1, 4), '0') AS INTEGER) AS year, COALESCE(d.overview, '') AS overview,
 			COALESCE(d.firstaired, '') AS premiere, CAST(COALESCE(d.rating, '0') AS REAL) AS rating, COALESCE(d.genre, '') AS genres,
@@ -232,7 +244,10 @@ var jfKinds = map[byte]*jfKind{
 		Files: "SELECT id FROM serie_episode_files WHERE serie_id = %s",
 	},
 	jfEpisode: {
-		Code: jfEpisode, Type: "Episode", LibType: "series", PlayKind: "episode",
+		Code:     jfEpisode,
+		Type:     "Episode",
+		LibType:  "series",
+		PlayKind: "episode",
 		SQL: `SELECT e.id, de.id AS db_id, d.id AS db2, COALESCE(de.title, '') AS name, '' AS original,
 			CAST(COALESCE(substr(de.first_aired, 1, 4), '0') AS INTEGER) AS year, COALESCE(de.overview, '') AS overview,
 			COALESCE(de.first_aired, '') AS premiere, 0 AS rating, '' AS genres, COALESCE(f.created_at, '') AS created,
@@ -262,7 +277,10 @@ var jfKinds = map[byte]*jfKind{
 		Files: "SELECT id FROM album_files WHERE album_id = %s",
 	},
 	jfTrack: {
-		Code: jfTrack, Type: "Audio", LibType: "album", PlayKind: "track",
+		Code:     jfTrack,
+		Type:     "Audio",
+		LibType:  "album",
+		PlayKind: "track",
 		SQL: `SELECT f.id, COALESCE(tr.id, 0) AS db_id, d.id AS db2, COALESCE(tr.title, '') AS name, ` + jfNone + `,
 			COALESCE(d.year, 0) AS year, '' AS overview, '' AS premiere, 0 AS rating, COALESCE(d.genres, '') AS genres,
 			COALESCE(f.created_at, '') AS created, e.id AS parent_id, COALESCE(d.title, '') AS parent_name,
@@ -292,7 +310,10 @@ var jfKinds = map[byte]*jfKind{
 		Files: "SELECT id FROM audiobook_files WHERE audiobook_id = %s",
 	},
 	jfBookPart: {
-		Code: jfBookPart, Type: "AudioBook", LibType: "audiobook", PlayKind: "audiobook",
+		Code:     jfBookPart,
+		Type:     "AudioBook",
+		LibType:  "audiobook",
+		PlayKind: "audiobook",
 		SQL: `SELECT f.id, 0 AS db_id, d.id AS db2, '' AS name, ` + jfNone + `, COALESCE(d.year, 0) AS year, '' AS overview,
 			'' AS premiere, 0 AS rating, '' AS genres, COALESCE(f.created_at, '') AS created, e.id AS parent_id,
 			COALESCE(d.title, '') AS parent_name, COALESCE(f.track_number, 0) AS idx, COALESCE(f.disc_number, 0) AS pidx,
@@ -305,7 +326,11 @@ var jfKinds = map[byte]*jfKind{
 		Files: "SELECT %s AS id",
 	},
 	jfArtist: {
-		Code: jfArtist, Type: "MusicArtist", LibType: "album", PlayKind: "track", Folder: true,
+		Code:     jfArtist,
+		Type:     "MusicArtist",
+		LibType:  "album",
+		PlayKind: "track",
+		Folder:   true,
 		// Albums without an artist are under ID 0 ("Unknown artist").
 		SQL: `SELECT COALESCE(ar.id, 0) AS id, COALESCE(ar.id, 0) AS db_id, 0 AS db2, COALESCE(ar.name, '') AS name, ` + jfNone + `,
 			0 AS year, COALESCE(max(ar.bio), '') AS overview, '' AS premiere, 0 AS rating, COALESCE(max(ar.genres), '') AS genres,
@@ -324,8 +349,16 @@ var jfKinds = map[byte]*jfKind{
 // only those; Jellyfin itself has no item for a multi-file audiobook), so
 // MusicAlbum stands for albums and audiobooks; the library decides which.
 var jfTypeKinds = map[string][]byte{
-	"movie": {jfMovie}, "series": {jfSeries}, "episode": {jfEpisode}, "musicalbum": {jfAlbum, jfBook}, "audio": {jfTrack},
-	"musicartist": {jfArtist}, "audiobook": {jfBookPart}, "folder": {jfBook},
+	"movie": {
+		jfMovie,
+	},
+	"series":      {jfSeries},
+	"episode":     {jfEpisode},
+	"musicalbum":  {jfAlbum, jfBook},
+	"audio":       {jfTrack},
+	"musicartist": {jfArtist},
+	"audiobook":   {jfBookPart},
+	"folder":      {jfBook},
 }
 
 // jfQuery narrows an item query.
@@ -348,14 +381,13 @@ func jfRows(k *jfKind, q jfQuery) ([]jfRow, int) {
 		}
 	}
 
-	in, args := listsOf(groups)
-
-	inner := k.SQL + in
+	inner, args := withGroups(k.SQL, groups)
 	if k.Code == jfArtist {
 		inner += " GROUP BY 1"
 	}
 
 	args = append(args, q.Args...)
+
 	where := " WHERE 1"
 
 	if q.Cond != "" {
@@ -379,8 +411,11 @@ func jfRows(k *jfKind, q jfQuery) ([]jfRow, int) {
 		limit = " LIMIT -1 OFFSET " + strconv.Itoa(q.Start)
 	}
 
-	rows := database.StructscanT[jfRow](false, uint(min(max(q.Limit, 16), 1000)), //nolint:gosec // bounded
-		"SELECT * FROM ("+inner+") x"+where+" ORDER BY "+order+", x.id"+limit, args...)
+	rows := database.StructscanT[jfRow](
+		false,
+		uint(min(max(q.Limit, 16), 1000)),
+		"SELECT * FROM ("+inner+") x"+where+" ORDER BY "+order+", x.id"+limit,
+		args...)
 
 	return rows, total
 }
@@ -394,26 +429,58 @@ func (k *jfKind) playedCond(user string) (string, []any) {
 	w := strconv.FormatFloat(database.Watched, 'f', 2, 64)
 	if !k.Folder {
 		return "EXISTS (SELECT 1 FROM play_history h WHERE h.username = ? AND h.kind = ? AND h.completion >= " + w +
-			" AND h.file_id IN (" + k.filesOf("x.id") + "))", []any{user, k.PlayKind}
+			" AND h.file_id IN (" + k.filesOf(
+			"x.id",
+		) + "))", []any{
+			user,
+			k.PlayKind,
+		}
 	}
 
-	return "NOT EXISTS (SELECT 1 FROM (" + k.filesOf("x.id") + ") ff WHERE NOT EXISTS (SELECT 1 FROM play_history h " +
-		"WHERE h.username = ? AND h.kind = ? AND h.file_id = ff.id AND h.completion >= " + w + "))", []any{user, k.PlayKind}
+	return "NOT EXISTS (SELECT 1 FROM (" + k.filesOf(
+		"x.id",
+	) + ") ff WHERE NOT EXISTS (SELECT 1 FROM play_history h " +
+		"WHERE h.username = ? AND h.kind = ? AND h.file_id = ff.id AND h.completion >= " + w + "))", []any{
+		user,
+		k.PlayKind,
+	}
 }
 
 // resumableCond is "the account stopped in the middle of the item".
 func (k *jfKind) resumableCond(user string) (string, []any) {
 	return "EXISTS (SELECT 1 FROM play_history h WHERE h.username = ? AND h.kind = ? AND h.position > 0 AND h.completion < " +
-		strconv.FormatFloat(database.Watched, 'f', 2, 64) + " AND h.file_id IN (" + k.filesOf("x.id") + "))", []any{user, k.PlayKind}
+		strconv.FormatFloat(
+			database.Watched,
+			'f',
+			2,
+			64,
+		) + " AND h.file_id IN (" + k.filesOf(
+		"x.id",
+	) + "))", []any{
+		user,
+		k.PlayKind,
+	}
 }
 
 // jfSortColumns are the columns of Jellyfin's sort names.
 var jfSortColumns = map[string]string{
-	"sortname": "x.name COLLATE NOCASE", "name": "x.name COLLATE NOCASE", "datecreated": "x.created",
-	"premieredate": "x.premiere", "productionyear": "x.year", "communityrating": "x.rating", "criticrating": "x.rating",
-	"random": "random()", "indexnumber": "x.idx", "parentindexnumber": "x.pidx", "runtime": "x.runtime",
-	"albumartist": "x.artist COLLATE NOCASE", "artist": "x.artist COLLATE NOCASE", "album": "x.parent_name COLLATE NOCASE",
-	"seriessortname": "x.parent_name COLLATE NOCASE", "dateplayed": "x.created", "playcount": "x.created",
+	"sortname":          "x.name COLLATE NOCASE",
+	"name":              "x.name COLLATE NOCASE",
+	"datecreated":       "x.created",
+	"premieredate":      "x.premiere",
+	"productionyear":    "x.year",
+	"communityrating":   "x.rating",
+	"criticrating":      "x.rating",
+	"random":            "random()",
+	"indexnumber":       "x.idx",
+	"parentindexnumber": "x.pidx",
+	"runtime":           "x.runtime",
+	"albumartist":       "x.artist COLLATE NOCASE",
+	"artist":            "x.artist COLLATE NOCASE",
+	"album":             "x.parent_name COLLATE NOCASE",
+	"seriessortname":    "x.parent_name COLLATE NOCASE",
+	"dateplayed":        "x.created",
+	"playcount":         "x.created",
 }
 
 // jfOrder turns SortBy and SortOrder (comma lists) into an ORDER BY.
@@ -430,7 +497,8 @@ func jfOrder(sortBy, sortOrder string, def string) string {
 
 		dir := ""
 		if i < len(orders) && strings.EqualFold(strings.TrimSpace(orders[i]), "descending") ||
-			i >= len(orders) && len(orders) > 0 && strings.EqualFold(strings.TrimSpace(orders[0]), "descending") {
+			i >= len(orders) && len(orders) > 0 &&
+				strings.EqualFold(strings.TrimSpace(orders[0]), "descending") {
 			dir = " DESC"
 		}
 
@@ -459,13 +527,16 @@ type jfSeasonRow struct {
 // jfSeasons returns the seasons with files of a series the account may
 // see (nil: none or not allowed).
 func jfSeasons(groups []libGroup, seriesID uint64) []jfSeasonRow {
-	in, args := listsOf(groups)
+	cond, args := groupsCond(groups, "s")
 
-	return database.StructscanT[jfSeasonRow](false, 32,
+	return database.StructscanT[jfSeasonRow](
+		false,
+		32,
 		"SELECT CAST(COALESCE(de.season, '0') AS INTEGER) AS season, count() AS files, COALESCE(d.seriename, '') AS name, "+
 			"d.id AS db_id FROM serie_episode_files f INNER JOIN dbserie_episodes de ON de.id = f.dbserie_episode_id "+
 			"INNER JOIN series s ON s.id = f.serie_id INNER JOIN dbseries d ON d.id = s.dbserie_id "+
-			"WHERE f.serie_id = ? AND s.listname"+in+" GROUP BY 1 ORDER BY 1", append([]any{seriesID}, args...)...)
+			"WHERE f.serie_id = ? AND "+cond+" GROUP BY 1 ORDER BY 1",
+		append([]any{seriesID}, args...)...)
 }
 
 // jfSeasonFiles is the SQL of the files of a season (series ID, season).
@@ -512,17 +583,31 @@ func ticks(seconds float64) int64 { return int64(seconds * 1e7) }
 // jfTranslate.
 func (k *jfKind) item(r *jfRow, sid string) jfItem {
 	it := jfItem{
-		Name: r.Name, ServerID: sid, ID: jfID(k.Code, r.ID), Type: k.Type, IsFolder: k.Folder, LocationType: "FileSystem",
-		DateCreated: jfCreated(r.Created), PremiereDate: jfDate(r.Premiere), Overview: r.Overview, Genres: splitGenres(r.Genres),
-		CommunityRating: r.Rating, RunTimeTicks: ticks(r.Runtime), ProductionYear: r.Year, ImageTags: map[string]string{},
-		BackdropImageTags: []string{}, PlayAccess: "Full",
+		Name:         r.Name,
+		ServerID:     sid,
+		ID:           jfID(k.Code, r.ID),
+		Type:         k.Type,
+		IsFolder:     k.Folder,
+		LocationType: "FileSystem",
+		DateCreated: jfCreated(
+			r.Created,
+		),
+		PremiereDate:      jfDate(r.Premiere),
+		Overview:          r.Overview,
+		Genres:            splitGenres(r.Genres),
+		CommunityRating:   r.Rating,
+		RunTimeTicks:      ticks(r.Runtime),
+		ProductionYear:    r.Year,
+		ImageTags:         make(map[string]string),
+		BackdropImageTags: make([]string, 0),
+		PlayAccess:        "Full",
 	}
 
 	if r.Original != "" && r.Original != r.Name {
 		it.OriginalTitle = r.Original
 	}
 
-	ids := map[string]string{}
+	ids := make(map[string]string)
 	if strings.HasPrefix(r.Imdb, "tt") {
 		ids["Imdb"] = r.Imdb
 	}
@@ -548,6 +633,7 @@ func (k *jfKind) item(r *jfRow, sid string) jfItem {
 		if r.Backdrop != "" {
 			it.BackdropImageTags = []string{jfImageTag(it.ID, "Backdrop")}
 		}
+
 	case jfSeries:
 		it.PrimaryImageAspectRatio, it.RecursiveItemCount = 2.0/3, r.Children
 		it.ImageTags["Primary"] = jfImageTag(it.ID, "Primary")
@@ -555,31 +641,55 @@ func (k *jfKind) item(r *jfRow, sid string) jfItem {
 		if r.Backdrop != "" {
 			it.BackdropImageTags = []string{jfImageTag(it.ID, "Backdrop")}
 		}
+
 	case jfEpisode:
 		series := jfID(jfSeries, r.ParentID)
+
 		it.MediaType, it.VideoType, it.PrimaryImageAspectRatio = "Video", "VideoFile", 16.0/9
 		it.IndexNumber, it.ParentIndexNumber = intPtr(r.Idx), intPtr(r.Pidx)
 		it.SeriesName, it.SeriesID = r.ParentName, series
-		it.SeasonID, it.ParentID = jfID(jfSeason, r.ParentID<<16|uint64(r.Pidx)), jfID(jfSeason, r.ParentID<<16|uint64(r.Pidx))
+		it.SeasonID, it.ParentID = jfID(
+			jfSeason,
+			r.ParentID<<16|uint64(r.Pidx),
+		), jfID(
+			jfSeason,
+			r.ParentID<<16|uint64(r.Pidx),
+		)
 		it.SeasonName = jfSeasonName(r.Pidx)
 		it.ImageTags["Primary"] = jfImageTag(it.ID, "Primary")
 		it.SeriesPrimaryImageTag = jfImageTag(series, "Primary")
-		it.ParentBackdropItemID, it.ParentBackdropImageTags = series, []string{jfImageTag(series, "Backdrop")}
+		it.ParentBackdropItemID, it.ParentBackdropImageTags = series, []string{
+			jfImageTag(series, "Backdrop"),
+		}
 		it.Container = strings.TrimPrefix(strings.ToLower(path.Ext(r.Location)), ".")
+
 	case jfAlbum:
 		it.PrimaryImageAspectRatio, it.ChildCount, it.RecursiveItemCount = 1, r.Children, r.Children
 		it.ImageTags["Primary"] = jfImageTag(it.ID, "Primary")
 
 		if r.Name == "" {
-			it.Name = path.Base(path.Dir(strings.ReplaceAll(jfFirstLocation("album_files", "album_id", r.ID), "\\", "/")))
+			it.Name = path.Base(
+				path.Dir(
+					strings.ReplaceAll(jfFirstLocation("album_files", "album_id", r.ID), "\\", "/"),
+				),
+			)
 		}
 
 		if r.ArtistID > 0 {
 			a := jfNameID{Name: r.Artist, ID: jfID(jfArtist, r.ArtistID)}
-			it.AlbumArtist, it.Artists, it.AlbumArtists, it.ArtistItems = r.Artist, []string{r.Artist}, []jfNameID{a}, []jfNameID{a}
+
+			it.AlbumArtist, it.Artists, it.AlbumArtists, it.ArtistItems = r.Artist, []string{
+				r.Artist,
+			}, []jfNameID{
+				a,
+			}, []jfNameID{
+				a,
+			}
 		}
+
 	case jfTrack:
 		album := jfID(jfAlbum, r.ParentID)
+
 		it.MediaType, it.PrimaryImageAspectRatio = "Audio", 1
 		it.IndexNumber, it.ParentIndexNumber = intPtr(r.Idx), intPtr(max(r.Pidx, 1))
 		it.Album, it.AlbumID, it.ParentID = r.ParentName, album, album
@@ -593,11 +703,20 @@ func (k *jfKind) item(r *jfRow, sid string) jfItem {
 
 		if r.ArtistID > 0 {
 			a := jfNameID{Name: r.Artist, ID: jfID(jfArtist, r.ArtistID)}
-			it.AlbumArtist, it.Artists, it.AlbumArtists, it.ArtistItems = r.Artist, []string{r.Artist}, []jfNameID{a}, []jfNameID{a}
+
+			it.AlbumArtist, it.Artists, it.AlbumArtists, it.ArtistItems = r.Artist, []string{
+				r.Artist,
+			}, []jfNameID{
+				a,
+			}, []jfNameID{
+				a,
+			}
 		}
+
 	case jfArtist:
 		it.PrimaryImageAspectRatio, it.ChildCount = 1, r.Children
 		it.ImageTags["Primary"] = jfImageTag(it.ID, "Primary")
+
 	case jfBook:
 		it.PrimaryImageAspectRatio, it.ChildCount, it.RecursiveItemCount = 1, r.Children, r.Children
 		it.ImageTags["Primary"] = jfImageTag(it.ID, "Primary")
@@ -607,10 +726,19 @@ func (k *jfKind) item(r *jfRow, sid string) jfItem {
 		// aren't music artists.
 		if r.Artist != "" {
 			a := jfNameID{Name: r.Artist, ID: it.ID}
-			it.AlbumArtist, it.Artists, it.AlbumArtists, it.ArtistItems = r.Artist, []string{r.Artist}, []jfNameID{a}, []jfNameID{a}
+
+			it.AlbumArtist, it.Artists, it.AlbumArtists, it.ArtistItems = r.Artist, []string{
+				r.Artist,
+			}, []jfNameID{
+				a,
+			}, []jfNameID{
+				a,
+			}
 		}
+
 	case jfBookPart:
 		book := jfID(jfBook, r.ParentID)
+
 		it.Name = fileTitle(r.Location)
 		it.MediaType, it.PrimaryImageAspectRatio, it.ParentID = "Audio", 1, book
 		it.IndexNumber, it.Album, it.AlbumID = intPtr(r.Idx), r.ParentName, book
@@ -620,7 +748,14 @@ func (k *jfKind) item(r *jfRow, sid string) jfItem {
 
 		if r.Artist != "" {
 			a := jfNameID{Name: r.Artist, ID: book}
-			it.AlbumArtist, it.Artists, it.AlbumArtists, it.ArtistItems = r.Artist, []string{r.Artist}, []jfNameID{a}, []jfNameID{a}
+
+			it.AlbumArtist, it.Artists, it.AlbumArtists, it.ArtistItems = r.Artist, []string{
+				r.Artist,
+			}, []jfNameID{
+				a,
+			}, []jfNameID{
+				a,
+			}
 		}
 	}
 
@@ -642,7 +777,11 @@ func jfSeasonName(n int) string {
 
 // jfFirstLocation is the location of an entry's first file.
 func jfFirstLocation(table, fk string, id uint64) string {
-	return database.Getdatarow[string](false, "SELECT location FROM "+table+" WHERE "+fk+" = ? ORDER BY id LIMIT 1", &id)
+	return database.Getdatarow[string](
+		false,
+		"SELECT location FROM "+table+" WHERE "+fk+" = ? ORDER BY id LIMIT 1",
+		&id,
+	)
 }
 
 // jfSeasonItem builds the item of a season.
@@ -651,12 +790,32 @@ func jfSeasonItem(seriesID uint64, s *jfSeasonRow, sid string) jfItem {
 	id := jfID(jfSeason, seriesID<<16|uint64(s.Season)) //nolint:gosec // season numbers are small
 
 	return jfItem{
-		Name: jfSeasonName(s.Season), ServerID: sid, ID: id, Type: "Season", IsFolder: true, LocationType: "FileSystem",
-		IndexNumber: intPtr(s.Season), SeriesName: s.Name, SeriesID: series, ParentID: series, ChildCount: s.Files,
-		RecursiveItemCount: s.Files, PrimaryImageAspectRatio: 2.0 / 3, PlayAccess: "Full",
-		ImageTags: map[string]string{"Primary": jfImageTag(id, "Primary")}, SeriesPrimaryImageTag: jfImageTag(series, "Primary"),
-		BackdropImageTags: []string{}, ParentBackdropItemID: series, ParentBackdropImageTags: []string{jfImageTag(series, "Backdrop")},
-		SortName: strings.ToLower(jfSeasonName(s.Season)),
+		Name: jfSeasonName(
+			s.Season,
+		),
+		ServerID:     sid,
+		ID:           id,
+		Type:         "Season",
+		IsFolder:     true,
+		LocationType: "FileSystem",
+		IndexNumber: intPtr(
+			s.Season,
+		),
+		SeriesName:              s.Name,
+		SeriesID:                series,
+		ParentID:                series,
+		ChildCount:              s.Files,
+		RecursiveItemCount:      s.Files,
+		PrimaryImageAspectRatio: 2.0 / 3,
+		PlayAccess:              "Full",
+		ImageTags: map[string]string{
+			"Primary": jfImageTag(id, "Primary"),
+		},
+		SeriesPrimaryImageTag:   jfImageTag(series, "Primary"),
+		BackdropImageTags:       make([]string, 0),
+		ParentBackdropItemID:    series,
+		ParentBackdropImageTags: []string{jfImageTag(series, "Backdrop")},
+		SortName:                strings.ToLower(jfSeasonName(s.Season)),
 	}
 }
 
@@ -689,8 +848,16 @@ func jfTranslate(k *jfKind, rows []jfRow, items []jfItem, lang string) {
 			}
 
 			rows[i].Artist = unknown
+
 			a := jfNameID{Name: unknown, ID: jfID(jfArtist, 0)}
-			items[i].AlbumArtist, items[i].Artists, items[i].AlbumArtists, items[i].ArtistItems = unknown, []string{unknown}, []jfNameID{a}, []jfNameID{a}
+
+			items[i].AlbumArtist, items[i].Artists, items[i].AlbumArtists, items[i].ArtistItems = unknown, []string{
+				unknown,
+			}, []jfNameID{
+				a,
+			}, []jfNameID{
+				a,
+			}
 
 			if k.Code == jfArtist {
 				rows[i].Name, items[i].Name, items[i].SortName = unknown, unknown, "\uffff"
@@ -711,7 +878,11 @@ func jfTranslate(k *jfKind, rows []jfRow, items []jfItem, lang string) {
 	switch k.Code {
 	case jfMovie, jfSeries, jfBook:
 		mediaType := map[byte]string{jfMovie: "dbmovie", jfSeries: "dbserie", jfBook: "dbaudiobook"}[k.Code]
-		trs := database.TranslationsIn(mediaType, lang, ids(func(r *jfRow) uint64 { return r.DbID }))
+		trs := database.TranslationsIn(
+			mediaType,
+			lang,
+			ids(func(r *jfRow) uint64 { return r.DbID }),
+		)
 
 		for i := range rows {
 			tr := trs[uint(rows[i].DbID)]
@@ -727,17 +898,31 @@ func jfTranslate(k *jfKind, rows []jfRow, items []jfItem, lang string) {
 				items[i].Overview = v
 			}
 		}
+
 	case jfEpisode:
-		eps := database.TranslationsIn("dbserie_episode", lang, ids(func(r *jfRow) uint64 { return r.DbID }))
-		series := database.TranslationsIn("dbserie", lang, ids(func(r *jfRow) uint64 { return r.Db2 }))
+		eps := database.TranslationsIn(
+			"dbserie_episode",
+			lang,
+			ids(func(r *jfRow) uint64 { return r.DbID }),
+		)
+		series := database.TranslationsIn(
+			"dbserie",
+			lang,
+			ids(func(r *jfRow) uint64 { return r.Db2 }),
+		)
 
 		for i := range rows {
 			items[i].Name = firstText(eps[uint(rows[i].DbID)]["title"], items[i].Name)
 			items[i].Overview = firstText(eps[uint(rows[i].DbID)]["overview"], items[i].Overview)
 			items[i].SeriesName = firstText(series[uint(rows[i].Db2)]["title"], items[i].SeriesName)
 		}
+
 	case jfBookPart:
-		books := database.TranslationsIn("dbaudiobook", lang, ids(func(r *jfRow) uint64 { return r.Db2 }))
+		books := database.TranslationsIn(
+			"dbaudiobook",
+			lang,
+			ids(func(r *jfRow) uint64 { return r.Db2 }),
+		)
 
 		for i := range rows {
 			items[i].Album = firstText(books[uint(rows[i].Db2)]["title"], items[i].Album)

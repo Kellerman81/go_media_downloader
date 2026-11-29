@@ -58,14 +58,25 @@ func TestMoveCompanionFilesMovie(t *testing.T) {
 	)
 
 	s := companionOrganizer(config.MediaTypeMovie, dlRoot, lib)
-	o := &Organizerdata{Folder: rel, MediaFile: filepath.Join(rel, "heat.1995.1080p.mkv"), TargetPath: target, Filename: "Heat (1995)"}
+	o := &Organizerdata{
+		Folder:     rel,
+		MediaFile:  filepath.Join(rel, "heat.1995.1080p.mkv"),
+		TargetPath: target,
+		Filename:   "Heat (1995)",
+	}
 
 	s.moveCompanionFiles(o)
 
 	// Exact and language-suffixed subtitles keep their relation to the video;
 	// the lone idx/sub pair takes the plain name; a third .srt keeps its own
 	// name so nothing is overwritten. Files outside the setting stay.
-	want := []string{"Heat (1995).German.srt", "Heat (1995).en.srt", "Heat (1995).idx", "Heat (1995).srt", "Heat (1995).sub"}
+	want := []string{
+		"Heat (1995).German.srt",
+		"Heat (1995).en.srt",
+		"Heat (1995).idx",
+		"Heat (1995).srt",
+		"Heat (1995).sub",
+	}
 	if got := listDir(t, target); !slices.Equal(got, want) {
 		t.Errorf("target = %v, want %v", got, want)
 	}
@@ -90,15 +101,27 @@ func TestMoveCompanionFilesSeriesOnlyTakesTheEpisode(t *testing.T) {
 	)
 
 	s := companionOrganizer(config.MediaTypeSeries, dlRoot, lib)
-	o := &Organizerdata{Folder: pack, MediaFile: filepath.Join(pack, "Dark.S01E01.1080p.mkv"), TargetPath: lib, Filename: "Dark - S01E01"}
+	o := &Organizerdata{
+		Folder:     pack,
+		MediaFile:  filepath.Join(pack, "Dark.S01E01.1080p.mkv"),
+		TargetPath: lib,
+		Filename:   "Dark - S01E01",
+	}
 
 	s.moveCompanionFiles(o)
 
-	if got := listDir(t, lib); !slices.Equal(got, []string{"Dark - S01E01.de.srt", "Dark - S01E01.srt"}) {
+	if got := listDir(
+		t,
+		lib,
+	); !slices.Equal(
+		got,
+		[]string{"Dark - S01E01.de.srt", "Dark - S01E01.srt"},
+	) {
 		t.Errorf("target = %v", got)
 	}
 
-	if !exists(filepath.Join(pack, "Dark.S01E02.1080p.srt")) || !exists(filepath.Join(pack, "Subs", "English.srt")) {
+	if !exists(filepath.Join(pack, "Dark.S01E02.1080p.srt")) ||
+		!exists(filepath.Join(pack, "Subs", "English.srt")) {
 		t.Error("another episode's or an unrelated subtitle was taken")
 	}
 }
@@ -108,21 +131,41 @@ func TestMoveCompanionFilesInDownloadRoot(t *testing.T) {
 	writeFiles(t, filepath.Join(dlRoot, "heat.srt"), filepath.Join(dlRoot, "other.movie.srt"))
 
 	s := companionOrganizer(config.MediaTypeMovie, dlRoot, lib)
-	o := &Organizerdata{Folder: dlRoot, MediaFile: filepath.Join(dlRoot, "heat.mkv"), TargetPath: lib, Filename: "Heat (1995)"}
+	o := &Organizerdata{
+		Folder:     dlRoot,
+		MediaFile:  filepath.Join(dlRoot, "heat.mkv"),
+		TargetPath: lib,
+		Filename:   "Heat (1995)",
+	}
 
 	s.moveCompanionFiles(o)
 
 	// A file lying directly in the download root only takes its own subtitles.
-	if got := listDir(t, lib); !slices.Equal(got, []string{"Heat (1995).srt"}) || !exists(filepath.Join(dlRoot, "other.movie.srt")) {
+	if got := listDir(
+		t,
+		lib,
+	); !slices.Equal(got, []string{"Heat (1995).srt"}) ||
+		!exists(filepath.Join(dlRoot, "other.movie.srt")) {
 		t.Errorf("target = %v", got)
 	}
 }
 
 func TestCompanionsOf(t *testing.T) {
 	dir := t.TempDir()
-	writeFiles(t,
-		filepath.Join(dir, "Heat.srt"), filepath.Join(dir, "Heat.en.srt"), filepath.Join(dir, "Heat.forced.idx"),
-		filepath.Join(dir, "Heat 2.srt"), filepath.Join(dir, "Heat.nfo"), filepath.Join(dir, "Heater.srt"),
+	writeFiles(
+		t,
+		filepath.Join(
+			dir,
+			"Heat.srt",
+		),
+		filepath.Join(dir, "Heat.en.srt"),
+		filepath.Join(dir, "Heat.forced.idx"),
+		filepath.Join(
+			dir,
+			"Heat 2.srt",
+		),
+		filepath.Join(dir, "Heat.nfo"),
+		filepath.Join(dir, "Heater.srt"),
 	)
 
 	got := companionsOf(filepath.Join(dir, "Heat.mkv"), subtitleExts)
@@ -157,7 +200,8 @@ func TestRetireOldAlbumFoldersKeepsFoldersWithAudio(t *testing.T) {
 
 	s.retireOldAlbumFolders(o, []string{filepath.Join(flat, "old album 01.mp3")}, false)
 
-	if !exists(filepath.Join(flat, "cover.jpg")) || !exists(filepath.Join(flat, "other album 01.mp3")) {
+	if !exists(filepath.Join(flat, "cover.jpg")) ||
+		!exists(filepath.Join(flat, "other album 01.mp3")) {
 		t.Error("folder still holding audio was cleaned")
 	}
 

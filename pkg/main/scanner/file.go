@@ -534,6 +534,7 @@ func SecureRemove(file string) (bool, error) {
 		logger.Logtype("info", 1).
 			Str(logger.StrFile, file).
 			Msg("File removed")
+
 		return true, nil
 	}
 
@@ -601,6 +602,7 @@ func copyFileAtomic(src, dst string, fileMode fs.FileMode) error {
 
 	if err := os.Rename(tmp, dst); err != nil {
 		os.Remove(tmp)
+
 		return err
 	}
 
@@ -667,6 +669,7 @@ func copyFileVerified(src, dst string) error {
 	if err != nil {
 		// Remove the partial destination so a retry is not blocked.
 		os.Remove(dst)
+
 		return err
 	}
 

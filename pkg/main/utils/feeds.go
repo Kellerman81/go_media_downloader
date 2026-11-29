@@ -71,7 +71,9 @@ var (
 	errScraperURLMissing = errors.New(
 		"movie_scraper_start_url is required for moviescraper list type",
 	)
-	errMovieListURLRequired         = errors.New("url is required for rottentomatoes and letterboxd list types")
+	errMovieListURLRequired = errors.New(
+		"url is required for rottentomatoes and letterboxd list types",
+	)
 	errMusicchartsURLRequired       = errors.New("url is required for musiccharts list type")
 	errMusicchartsEntryNodeRequired = errors.New(
 		"chart_entry_node_xpath is required for musiccharts list type",
@@ -169,11 +171,26 @@ func (d *feedResults) gettraktmovielist(usetraktmovie int, cfglist *config.Media
 
 	switch usetraktmovie {
 	case 1:
-		seq = traktSeq("popular movies", cfglist.CfgList.Limit, traktMovies(provider.GetPopularMovies, cfglist.CfgList.URL))
+		seq = traktSeq(
+			"popular movies",
+			cfglist.CfgList.Limit,
+			traktMovies(provider.GetPopularMovies, cfglist.CfgList.URL),
+		)
+
 	case 2:
-		seq = traktSeq("trending movies", cfglist.CfgList.Limit, traktMovies(provider.GetTrendingMovies, cfglist.CfgList.URL))
+		seq = traktSeq(
+			"trending movies",
+			cfglist.CfgList.Limit,
+			traktMovies(provider.GetTrendingMovies, cfglist.CfgList.URL),
+		)
+
 	case 3:
-		seq = traktSeq("anticipated movies", cfglist.CfgList.Limit, traktMovies(provider.GetUpcomingMovies, cfglist.CfgList.URL))
+		seq = traktSeq(
+			"anticipated movies",
+			cfglist.CfgList.Limit,
+			traktMovies(provider.GetUpcomingMovies, cfglist.CfgList.URL),
+		)
+
 	case 4:
 		return d.getTraktUserMovieList(cfglist)
 	default:
@@ -214,19 +231,21 @@ func (d *feedResults) getTraktUserMovieList(cfglist *config.MediaListsConfig) er
 		checkaddimdbfeed(&imdb, cfglist, d)
 
 		// Remove both newly added and already tracked entries, like gettmdblist.
-		if removeFromList && imdb != "" {
-			if err := providers.GetTrakt().RemoveMovieFromTraktUserList(
-				context.Background(),
-				cfglist.CfgList.TraktUsername,
-				cfglist.CfgList.TraktListName,
-				imdb,
-			); err != nil {
-				logger.Logtype("warn", 1).
-					Str("imdb", imdb).
-					Str("list", cfglist.CfgList.TraktListName).
-					Err(err).
-					Msg("Failed to remove movie from Trakt user list")
-			}
+		if !removeFromList || imdb == "" {
+			continue
+		}
+
+		if err := providers.GetTrakt().RemoveMovieFromTraktUserList(
+			context.Background(),
+			cfglist.CfgList.TraktUsername,
+			cfglist.CfgList.TraktListName,
+			imdb,
+		); err != nil {
+			logger.Logtype("warn", 1).
+				Str("imdb", imdb).
+				Str("list", cfglist.CfgList.TraktListName).
+				Err(err).
+				Msg("Failed to remove movie from Trakt user list")
 		}
 	}
 
@@ -251,7 +270,10 @@ func traktUserList(cfglist *config.MediaListsConfig) ([]trakt.TraktUserListItem,
 		return nil, err
 	}
 
-	if n, convErr := strconv.Atoi(strings.TrimSpace(cfglist.CfgList.Limit)); convErr == nil && n > 0 && n < len(items) {
+	if n, convErr := strconv.Atoi(
+		strings.TrimSpace(cfglist.CfgList.Limit),
+	); convErr == nil && n > 0 &&
+		n < len(items) {
 		items = items[:n]
 	}
 
@@ -334,6 +356,7 @@ func (d *feedResults) processTmdbMovieResults(
 	cfglist *config.MediaListsConfig,
 ) error {
 	var allowed bool
+
 	for idx := range arr {
 		imdbID, err := tmdbMovieIMDbID(arr[idx].ID)
 		if err != nil {
@@ -395,6 +418,7 @@ func (d *feedResults) processTmdbSeriesResults(
 	_ *config.MediaListsConfig,
 ) error {
 	var imdbid string
+
 	for idx := range arr {
 		database.Scanrowsdyn(
 			false,
@@ -447,6 +471,7 @@ func (d *feedResults) gettmdbmoviediscover(cfglist *config.MediaListsConfig, lan
 	hasIgnoreMapLists := cfglist.IgnoreMapListsLen >= 1
 
 	var existing []uint
+
 	if !useMediaCache && listnamefilter != "" {
 		countQuery := "select count() from movies where " + listnamefilter
 		selectQuery := "select dbmovie_id from movies where " + listnamefilter
@@ -581,18 +606,20 @@ func (d *feedResults) gettmdbshowdiscover(cfglist *config.MediaListsConfig, lang
 					&arr.Results[idx].ID,
 				)
 
-				if imdbid == "" || d.AddAll {
-					waitRateLimiter(tmdbLimiter)
-
-					tvdbID := tmdbSerieTVDbID(arr.Results[idx].ID)
-					if tvdbID == 0 {
-						continue
-					}
-
-					d.Series = append(d.Series, config.ManualConfig{
-						Name: arr.Results[idx].Name, TvdbID: tvdbID,
-					})
+				if imdbid != "" && !d.AddAll {
+					continue
 				}
+
+				waitRateLimiter(tmdbLimiter)
+
+				tvdbID := tmdbSerieTVDbID(arr.Results[idx].ID)
+				if tvdbID == 0 {
+					continue
+				}
+
+				d.Series = append(d.Series, config.ManualConfig{
+					Name: arr.Results[idx].Name, TvdbID: tvdbID,
+				})
 			}
 
 			// TMDB reports how many pages the query actually has; stop there so a
@@ -625,7 +652,11 @@ func (d *feedResults) gettmdbshowlist(cfglist *config.MediaListsConfig) error {
 		for page := 1; page <= pages; page++ {
 			waitRateLimiter(tmdbLimiter)
 
-			arr, err := tmdbp.GetTMDBList(context.Background(), cfglist.CfgList.TmdbList[idxdiscover], page)
+			arr, err := tmdbp.GetTMDBList(
+				context.Background(),
+				cfglist.CfgList.TmdbList[idxdiscover],
+				page,
+			)
 			if err != nil {
 				break
 			}
@@ -696,7 +727,12 @@ func checkaddimdbfeed(imdb *string, cfglist *config.MediaListsConfig, d *feedRes
 // in the given list, and if so, adds it to the d.Series slice. Mirrors checkaddimdbfeed's
 // dedup gating for the movie path so entries from a Trakt/Plex/Jellyfin series list are
 // not reprocessed on every scheduled run regardless of whether they are already imported.
-func checkaddtvdbfeed(tvdbid int, name string, cfglist *config.MediaListsConfig, d *feedResults) bool {
+func checkaddtvdbfeed(
+	tvdbid int,
+	name string,
+	cfglist *config.MediaListsConfig,
+	d *feedResults,
+) bool {
 	if tvdbid == 0 {
 		d.Series = append(d.Series, config.ManualConfig{Name: name, TvdbID: tvdbid})
 		return true
@@ -745,6 +781,7 @@ func (d *feedResults) gettmdblist(cfglist *config.MediaListsConfig) error {
 	removeFromList := cfglist.CfgList.RemoveFromList
 
 	var existing []uint
+
 	if !useMediaCache && listnamefilter != "" {
 		countQuery := "select count() from movies where " + listnamefilter
 		selectQuery := "select dbmovie_id from movies where " + listnamefilter
@@ -881,15 +918,30 @@ func (d *feedResults) gettraktserielist(usetraktserie int, cfglist *config.Media
 
 	switch usetraktserie {
 	case 1:
-		seq = traktSeq("popular series", cfglist.CfgList.Limit, traktSeries(provider.GetPopularSeries, cfglist.CfgList.URL))
+		seq = traktSeq(
+			"popular series",
+			cfglist.CfgList.Limit,
+			traktSeries(provider.GetPopularSeries, cfglist.CfgList.URL),
+		)
+
 	case 2:
-		seq = traktSeq("trending series", cfglist.CfgList.Limit, traktSeries(provider.GetTrendingSeries, cfglist.CfgList.URL))
+		seq = traktSeq(
+			"trending series",
+			cfglist.CfgList.Limit,
+			traktSeries(provider.GetTrendingSeries, cfglist.CfgList.URL),
+		)
+
 	case 3:
 		seq = traktSeq(
 			"anticipated series",
 			cfglist.CfgList.Limit,
 			func(ctx context.Context, page, size int) ([]apiexternal_v2.SeriesSearchResult, int, error) {
-				items, err := provider.GetTraktSerieAnticipated(ctx, page, size, cfglist.CfgList.URL)
+				items, err := provider.GetTraktSerieAnticipated(
+					ctx,
+					page,
+					size,
+					cfglist.CfgList.URL,
+				)
 				if err != nil {
 					return nil, 0, err
 				}
@@ -898,7 +950,10 @@ func (d *feedResults) gettraktserielist(usetraktserie int, cfglist *config.Media
 				for i := range items {
 					if show := items[i].Show; show != nil {
 						out = append(out, apiexternal_v2.SeriesSearchResult{
-							ID: show.IDs.Trakt, Name: show.Title, TVDbID: show.IDs.TVDB, IMDbID: show.IDs.IMDB,
+							ID:     show.IDs.Trakt,
+							Name:   show.Title,
+							TVDbID: show.IDs.TVDB,
+							IMDbID: show.IDs.IMDB,
 						})
 					}
 				}
@@ -906,6 +961,7 @@ func (d *feedResults) gettraktserielist(usetraktserie int, cfglist *config.Media
 				return out, len(items), nil
 			},
 		)
+
 	case 4:
 		return d.getTraktUserSeriesList(cfglist)
 	default:
@@ -948,19 +1004,21 @@ func (d *feedResults) getTraktUserSeriesList(cfglist *config.MediaListsConfig) e
 		checkaddtvdbfeed(show.IDs.TVDB, show.Title, cfglist, d)
 
 		// Remove both newly added and already tracked entries, like gettmdblist.
-		if removeFromList && show.IDs.TVDB != 0 {
-			if err := providers.GetTrakt().RemoveSerieFromTraktUserList(
-				context.Background(),
-				cfglist.CfgList.TraktUsername,
-				cfglist.CfgList.TraktListName,
-				show.IDs.TVDB,
-			); err != nil {
-				logger.Logtype("warn", 1).
-					Int("tvdb", show.IDs.TVDB).
-					Str("list", cfglist.CfgList.TraktListName).
-					Err(err).
-					Msg("Failed to remove series from Trakt user list")
-			}
+		if !removeFromList || show.IDs.TVDB == 0 {
+			continue
+		}
+
+		if err := providers.GetTrakt().RemoveSerieFromTraktUserList(
+			context.Background(),
+			cfglist.CfgList.TraktUsername,
+			cfglist.CfgList.TraktListName,
+			show.IDs.TVDB,
+		); err != nil {
+			logger.Logtype("warn", 1).
+				Int("tvdb", show.IDs.TVDB).
+				Str("list", cfglist.CfgList.TraktListName).
+				Err(err).
+				Msg("Failed to remove series from Trakt user list")
 		}
 	}
 
@@ -1025,6 +1083,7 @@ func (d *feedResults) getimdbcsv(cfglistp *config.MediaListsConfig) error {
 		nil,
 		func(r *http.Response) error {
 			d.parseimdbcsv(ctx, r.Body, cfglistp)
+
 			return nil
 		},
 		30*time.Second,
@@ -1079,6 +1138,7 @@ func (d *feedResults) parseimdbcsv(
 	hasIgnoreMapLists := cfglistp.IgnoreMapListsLen >= 1
 
 	var existing []uint
+
 	if !useMediaCache && listnamefilter != "" {
 		countQuery := "select count() from movies where " + listnamefilter
 		selectQuery := "select dbmovie_id from movies where " + listnamefilter
@@ -1652,6 +1712,7 @@ func extractChartText(node *html.Node, xpath, attr string) string {
 // the feed job indefinitely.
 func fetchAndParseChartPage(ctx context.Context, url string, fn func(*html.Node)) error {
 	var chromeURL string
+
 	if general := config.GetSettingsGeneral(); general != nil {
 		chromeURL = general.HeadlessChromeURL
 	}
@@ -1785,6 +1846,7 @@ func (d *feedResults) scrapeChart(
 	checkReplace := cfglist.ReplaceMapListsLen >= 1
 
 	var replaceQuery, replaceArtistQuery, updateListnameQuery, updateListnameQualityQuery string
+
 	if checkReplace {
 		replaceQu := strings.Repeat(",?", cfglist.ReplaceMapListsLen-1)
 
@@ -1831,9 +1893,12 @@ func (d *feedResults) scrapeChart(
 				qargs = qargs[:0]
 
 				query := ignoreQuery
+
 				qargs = append(qargs, title)
+
 				if matchArtist {
 					query = ignoreArtistQuery
+
 					qargs = append(qargs, scrapedArtist)
 				}
 
@@ -1851,9 +1916,12 @@ func (d *feedResults) scrapeChart(
 				rqargs = rqargs[:0]
 
 				query := replaceQuery
+
 				rqargs = append(rqargs, title)
+
 				if matchArtist {
 					query = replaceArtistQuery
+
 					rqargs = append(rqargs, scrapedArtist)
 				}
 
@@ -1941,7 +2009,10 @@ func (d *feedResults) getbookbestsellers(
 		artistMatch: "EXISTS (SELECT 1 FROM dbauthors y WHERE LOWER(y.name) = LOWER(?) AND " +
 			"(y.id = dbbooks.dbauthor_id OR y.id IN (SELECT dbauthor_id FROM dbbook_authors WHERE dbbook_id = dbbooks.id)))",
 		appendResult: func(title, author string) {
-			d.Books = append(d.Books, config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true})
+			d.Books = append(
+				d.Books,
+				config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true},
+			)
 		},
 	}
 
@@ -1952,7 +2023,10 @@ func (d *feedResults) getbookbestsellers(
 		sc.artistMatch = "EXISTS (SELECT 1 FROM dbauthors y WHERE LOWER(y.name) = LOWER(?) AND " +
 			"y.id IN (SELECT dbauthor_id FROM dbaudiobook_authors WHERE dbaudiobook_id = dbaudiobooks.id))"
 		sc.appendResult = func(title, author string) {
-			d.Audiobooks = append(d.Audiobooks, config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true})
+			d.Audiobooks = append(
+				d.Audiobooks,
+				config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true},
+			)
 		}
 	}
 

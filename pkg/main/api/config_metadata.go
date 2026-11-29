@@ -27,29 +27,11 @@ import (
 func renderMovieMetadataPage(csrfToken string) gomponents.Node {
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-info-circle header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Media Metadata Lookup")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Look up metadata for movies, series, episodes, books, audiobooks and music, with the app's combined lookup or with any single provider. Every provider has a test value that is known to return a result.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Media Metadata Lookup",
+			"Look up metadata for movies, series, episodes, books, audiobooks and music, with the app's combined lookup or with any single provider. Every provider has a test value that is known to return a result.",
 		),
-
 		html.Form(
 			html.Class("config-form"),
 			html.ID("metadataTestForm"),
@@ -84,14 +66,29 @@ func renderMovieMetadataPage(csrfToken string) gomponents.Node {
 
 					html.Div(
 						html.Class("mb-3"),
-						html.Label(html.For("metadata_Identifier"), html.Class("form-label"), html.ID("metadataIDLabel"),
-							gomponents.Text("ID")),
+						html.Label(
+							html.For("metadata_Identifier"),
+							html.Class("form-label"),
+							html.ID("metadataIDLabel"),
+							gomponents.Text("ID"),
+						),
 						html.Div(
 							html.Class("input-group"),
-							html.Input(html.Type("text"), html.Class("form-control"), html.ID("metadata_Identifier"),
-								html.Name("metadata_Identifier")),
-							html.Button(html.Type("button"), html.Class("btn btn-outline-secondary"), html.ID("metadataTestValue"),
-								html.I(html.Class("fas fa-vial me-1")), gomponents.Text("Use test value")),
+							html.Input(
+								html.Type("text"),
+								html.Class("form-control"),
+								html.ID("metadata_Identifier"),
+								html.Name("metadata_Identifier"),
+							),
+							html.Button(
+								html.Type("button"),
+								html.Class("btn btn-outline-secondary"),
+								html.ID("metadataTestValue"),
+								html.I(
+									html.Class("fas fa-vial me-1"),
+								),
+								gomponents.Text("Use test value"),
+							),
 						),
 						html.Small(html.Class("form-text text-muted"), html.ID("metadataTestHint")),
 					),
@@ -100,12 +97,34 @@ func renderMovieMetadataPage(csrfToken string) gomponents.Node {
 						html.ID("episodeFields"),
 						html.Style("display: none;"),
 						html.Class("row"),
-						html.Div(html.Class("col-6"),
-							renderFormGroup("metadata", map[string]string{"Season": "Season number"},
-								map[string]string{"Season": "Season"}, "Season", "number", "1", nil)),
-						html.Div(html.Class("col-6"),
-							renderFormGroup("metadata", map[string]string{"Episode": "Episode number"},
-								map[string]string{"Episode": "Episode"}, "Episode", "number", "1", nil)),
+						html.Div(
+							html.Class("col-6"),
+							renderFormGroup(
+								"metadata",
+								map[string]string{"Season": "Season number"},
+								map[string]string{
+									"Season": "Season",
+								},
+								"Season",
+								"number",
+								"1",
+								nil,
+							),
+						),
+						html.Div(
+							html.Class("col-6"),
+							renderFormGroup(
+								"metadata",
+								map[string]string{"Episode": "Episode number"},
+								map[string]string{
+									"Episode": "Episode",
+								},
+								"Episode",
+								"number",
+								"1",
+								nil,
+							),
+						),
 					),
 
 					html.Div(
@@ -144,21 +163,16 @@ func renderMovieMetadataPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		html.Div(
 			html.ID("metadataResults"),
 			html.Class("mt-4"),
 			html.Style("min-height: 50px;"),
 		),
-
 		// Instructions
 		html.Div(
 			html.Class("mt-4 card border-0 shadow-sm border-info mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-info-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(
@@ -187,7 +201,9 @@ func renderMovieMetadataPage(csrfToken string) gomponents.Node {
 							html.I(html.Class("fas fa-film me-1")),
 							gomponents.Text("Movies"),
 						),
-						gomponents.Text("App lookup: IMDb ID. TMDB: TMDB ID. OMDb and Trakt: IMDb ID"),
+						gomponents.Text(
+							"App lookup: IMDb ID. TMDB: TMDB ID. OMDb and Trakt: IMDb ID",
+						),
 					),
 					html.Li(
 						html.Class("mb-2"),
@@ -207,7 +223,9 @@ func renderMovieMetadataPage(csrfToken string) gomponents.Node {
 							html.I(html.Class("fas fa-play-circle me-1")),
 							gomponents.Text("Episodes"),
 						),
-						gomponents.Text("The series ID of the chosen provider plus season and episode numbers"),
+						gomponents.Text(
+							"The series ID of the chosen provider plus season and episode numbers",
+						),
 					),
 				),
 
@@ -243,7 +261,6 @@ func renderMovieMetadataPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		// Fills the provider dropdown for the media type and the ID label and
 		// test value for the provider.
 		html.Script(gomponents.Raw(`
@@ -297,6 +314,7 @@ func renderMovieMetadataPage(csrfToken string) gomponents.Node {
 func HandleMovieMetadata(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -307,11 +325,13 @@ func HandleMovieMetadata(c *gin.Context) {
 	prov, ok := findMDProvider(mediaType, c.PostForm("metadata_Provider"))
 	if !ok {
 		c.String(http.StatusOK, renderAlert("Unknown media type or provider", "danger"))
+
 		return
 	}
 
 	if identifier == "" {
 		c.String(http.StatusOK, renderAlert("Please enter the "+prov.IDLabel, "warning"))
+
 		return
 	}
 
@@ -338,6 +358,7 @@ func HandleMovieMetadata(c *gin.Context) {
 		} else {
 			tvdbID = identifier
 		}
+
 	case "book":
 		isbn = identifier
 	case "audiobook":
@@ -411,6 +432,7 @@ func HandleMovieMetadata(c *gin.Context) {
 	case "book":
 		if isbn == "" {
 			c.String(http.StatusOK, renderAlert("Please enter an ISBN for book lookup", "warning"))
+
 			return
 		}
 
@@ -420,6 +442,7 @@ func HandleMovieMetadata(c *gin.Context) {
 				http.StatusOK,
 				renderAlert("Please enter an ASIN for audiobook lookup", "warning"),
 			)
+
 			return
 		}
 
@@ -435,6 +458,7 @@ func HandleMovieMetadata(c *gin.Context) {
 
 	default:
 		c.String(http.StatusOK, renderAlert("Invalid media type", "danger"))
+
 		return
 	}
 
@@ -710,7 +734,11 @@ func handleSeriesMetadataLookup(imdbID, tvdbID, provider string, updateDB bool) 
 
 	// Try Trakt lookup as fallback or if IMDB ID is provided
 	if result["title"] == nil && imdbID != "" {
-		if traktSeries, err := providers.TraktSerieByIMDb(context.Background(), imdbID); err == nil && traktSeries != nil {
+		if traktSeries, err := providers.TraktSerieByIMDb(
+			context.Background(),
+			imdbID,
+		); err == nil &&
+			traktSeries != nil {
 			result["title"] = traktSeries.Name
 			result["plot"] = traktSeries.Overview
 			result["status"] = traktSeries.Status
@@ -726,7 +754,8 @@ func handleSeriesMetadataLookup(imdbID, tvdbID, provider string, updateDB bool) 
 			}
 
 			// Get seasons information from Trakt
-			if seasons, err := providers.GetTrakt().GetAllSeasons(context.Background(), traktSeries.ID); err == nil &&
+			if seasons, err := providers.GetTrakt().
+				GetAllSeasons(context.Background(), traktSeries.ID); err == nil &&
 				len(seasons) > 0 {
 				result["seasons"] = len(seasons)
 				result["season_details"] = seasons
@@ -788,6 +817,7 @@ func handleEpisodeMetadataLookup(
 
 	// Try to get series data first to get IMDB ID for Trakt episode lookup
 	var seriesImdbID string
+
 	if tvdbID != "" && imdbID == "" {
 		if tvdbIDInt, err := strconv.Atoi(tvdbID); err == nil {
 			if tvdbSeries, err := tvdbSeriesDetails(tvdbIDInt, "en"); err == nil &&
@@ -815,18 +845,20 @@ func handleEpisodeMetadataLookup(
 			len(episodes) > 0 {
 			// Find the specific episode
 			for _, ep := range episodes {
-				if ep.EpisodeNumber == episode {
-					result["title"] = ep.Name
-					result["plot"] = ep.Overview
-					result["first_aired"] = ep.AirDate.Format("2006-01-02")
-					result["season"] = ep.SeasonNumber
-					result["episode"] = ep.EpisodeNumber
-					result["runtime"] = ep.Runtime
-					result["data_source"] = "Trakt"
-					epTitle, epOverview, epAired, epRuntime = ep.Name, ep.Overview, ep.AirDate, ep.Runtime
-
-					break
+				if ep.EpisodeNumber != episode {
+					continue
 				}
+
+				result["title"] = ep.Name
+				result["plot"] = ep.Overview
+				result["first_aired"] = ep.AirDate.Format("2006-01-02")
+				result["season"] = ep.SeasonNumber
+				result["episode"] = ep.EpisodeNumber
+				result["runtime"] = ep.Runtime
+				result["data_source"] = "Trakt"
+				epTitle, epOverview, epAired, epRuntime = ep.Name, ep.Overview, ep.AirDate, ep.Runtime
+
+				break
 			}
 		} else if err != nil {
 			if lastError != "" {
@@ -877,6 +909,7 @@ func handleEpisodeMetadataLookup(
 // findDbserieID resolves an existing dbseries row by TVDB ID, falling back to IMDB ID.
 func findDbserieID(imdbID string, tvdbID *int) uint {
 	var id uint
+
 	if (*tvdbID) != 0 {
 		database.Scanrowsdyn(false, database.QueryDbseriesGetIDByTvdb, &id, tvdbID)
 	}
@@ -895,6 +928,7 @@ func updateSeriesMetadataDB(imdbID, tvdbID, provider string) error {
 	tvdbIDInt, _ := strconv.Atoi(tvdbID)
 
 	var dbserie database.Dbserie
+
 	if id := findDbserieID(imdbID, &tvdbIDInt); id != 0 {
 		if err := dbserie.GetDbserieByIDP(&id); err != nil {
 			return fmt.Errorf("load series %d: %w", id, err)
@@ -910,10 +944,13 @@ func updateSeriesMetadataDB(imdbID, tvdbID, provider string) error {
 	}
 
 	if dbserie.ThetvdbID == 0 {
-		return errors.New("series metadata refresh needs a TVDB ID (or an existing series row with one)")
+		return errors.New(
+			"series metadata refresh needs a TVDB ID (or an existing series row with one)",
+		)
 	}
 
 	var querytmdb, querytrakt bool
+
 	switch provider {
 	case "tmdb":
 		querytmdb = true
@@ -1003,6 +1040,7 @@ func updateEpisodeMetadataDB(
 	seasonStr, episodeStr := strconv.Itoa(season), strconv.Itoa(episode)
 
 	var episodeID uint
+
 	database.Scanrowsdyn(
 		false,
 		"select id from dbserie_episodes where dbserie_id = ? and season = ? and episode = ?",
@@ -1020,10 +1058,13 @@ func updateEpisodeMetadataDB(
 
 	return database.ExecNErr(
 		"update dbserie_episodes SET title = CASE WHEN ? != '' THEN ? ELSE title END, overview = CASE WHEN ? != '' THEN ? ELSE overview END, first_aired = COALESCE(?, first_aired), runtime = CASE WHEN ? > 0 THEN ? ELSE runtime END where id = ?",
-		title, title,
-		overview, overview,
+		title,
+		title,
+		overview,
+		overview,
 		&firstAired,
-		runtime, runtime,
+		runtime,
+		runtime,
 		&episodeID,
 	)
 }
@@ -1044,7 +1085,13 @@ func renderMetadataResults(result map[string]any) string {
 
 	if dbErr, ok := result["db_error"].(string); ok && dbErr != "" {
 		delete(result, "db_error")
-		return renderAlert("Database update failed: "+dbErr, "danger") + renderMetadataResults(result)
+
+		return renderAlert(
+			"Database update failed: "+dbErr,
+			"danger",
+		) + renderMetadataResults(
+			result,
+		)
 	}
 
 	// For real metadata results, format based on media type
@@ -1060,10 +1107,7 @@ func renderMetadataResults(result map[string]any) string {
 			html.Div(
 				html.Class("card border-0 shadow-sm border-danger mb-4"),
 				html.Div(
-					html.Class("card-header border-0"),
-					html.Style(
-						"background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%); border-radius: 15px 15px 0 0;",
-					),
+					html.Class("card-header border-0 bg-danger-subtle"),
 					html.Div(
 						html.Class("d-flex align-items-center"),
 						html.Span(
@@ -1144,6 +1188,7 @@ func renderMediaMetadataResult(heading string, rows [][2]string) string {
 	)
 
 	var buf strings.Builder
+
 	node.Render(&buf)
 
 	return buf.String()
@@ -1165,6 +1210,7 @@ func handleBookMetadataLookup(isbn string, updateDB bool) string {
 	var book database.Dbbook
 
 	var isbn13, isbn10 string
+
 	if len(isbn) == 10 {
 		isbn10 = isbn
 	} else {
@@ -1185,6 +1231,7 @@ func handleBookMetadataLookup(isbn string, updateDB bool) string {
 	heading := "Book"
 	if updateDB {
 		var id uint
+
 		if isbn13 != "" {
 			id = database.Getdatarow[uint](
 				false,
@@ -1216,11 +1263,19 @@ func handleBookMetadataLookup(isbn string, updateDB bool) string {
 			// The metadata lookup does not resolve author/series links; keep the
 			// row's existing ones instead of resetting them to 0.
 			if book.DbauthorID == 0 {
-				book.DbauthorID = database.Getdatarow[uint](false, "SELECT dbauthor_id FROM dbbooks WHERE id = ?", &id)
+				book.DbauthorID = database.Getdatarow[uint](
+					false,
+					"SELECT dbauthor_id FROM dbbooks WHERE id = ?",
+					&id,
+				)
 			}
 
 			if book.DbbookSeriesID == 0 {
-				book.DbbookSeriesID = database.Getdatarow[uint](false, "SELECT COALESCE(dbbook_series_id, 0) FROM dbbooks WHERE id = ?", &id)
+				book.DbbookSeriesID = database.Getdatarow[uint](
+					false,
+					"SELECT COALESCE(dbbook_series_id, 0) FROM dbbooks WHERE id = ?",
+					&id,
+				)
 			}
 
 			err := database.ExecNErr(
@@ -1316,7 +1371,11 @@ func handleAudiobookMetadataLookup(asin *string, updateDB bool) string {
 
 			// Keep an existing book link when the lookup found none.
 			if ab.DbbookID == 0 {
-				ab.DbbookID = database.Getdatarow[uint](false, "SELECT dbbook_id FROM dbaudiobooks WHERE id = ?", &id)
+				ab.DbbookID = database.Getdatarow[uint](
+					false,
+					"SELECT dbbook_id FROM dbaudiobooks WHERE id = ?",
+					&id,
+				)
 			}
 
 			err := database.ExecNErr(
@@ -1346,6 +1405,7 @@ func handleAudiobookMetadataLookup(asin *string, updateDB bool) string {
 				heading = "Audiobook (database update failed: " + err.Error() + ")"
 			} else {
 				metadata.TranslateAudiobook(context.Background(), &ab)
+
 				heading = fmt.Sprintf("Audiobook (saved to database, id %d)", id)
 			}
 		} else {
@@ -1761,10 +1821,7 @@ func renderMovieMetadataDisplay(result map[string]any) string {
 		html.Div(
 			html.Class("card border-0 shadow-sm border-success mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-success-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center justify-content-between"),
 					html.Div(
@@ -1930,10 +1987,7 @@ func renderSeriesMetadataDisplay(result map[string]any) string {
 		html.Div(
 			html.Class("card border-0 shadow-sm border-success mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-success-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center justify-content-between"),
 					html.Div(
@@ -2062,10 +2116,7 @@ func renderEpisodeMetadataDisplay(result map[string]any) string {
 		html.Div(
 			html.Class("card border-0 shadow-sm border-success mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-success-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center justify-content-between"),
 					html.Div(

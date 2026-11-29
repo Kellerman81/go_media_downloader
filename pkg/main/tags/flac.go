@@ -81,8 +81,10 @@ func (h *FLACHandler) readTags(filepath string, withCover bool) (*AudioTags, err
 func (h *FLACHandler) parseFLACMeta(r io.Reader, withCover bool) (*AudioTags, error) {
 	br := bufio.NewReader(r)
 	defer br.Reset(nil) // release buffer on return
+
 	// Verify "fLaC" signature.
 	var sig [4]byte
+
 	if _, err := io.ReadFull(br, sig[:]); err != nil {
 		return nil, fmt.Errorf("reading signature: %w", err)
 	}
@@ -106,16 +108,19 @@ func (h *FLACHandler) parseFLACMeta(r io.Reader, withCover bool) (*AudioTags, er
 				return nil, fmt.Errorf("parsing StreamInfo: %w", err)
 			}
 
-			if si, ok := block.Body.(*meta.StreamInfo); ok {
-				tags.SampleRate = int(si.SampleRate)
-				tags.BitDepth = int(si.BitsPerSample)
-				tags.Channels = int(si.NChannels)
+			si, ok := block.Body.(*meta.StreamInfo)
+			if !ok {
+				break
+			}
 
-				if si.SampleRate > 0 && si.NSamples > 0 {
-					tags.Duration = time.Duration(
-						float64(si.NSamples) / float64(si.SampleRate) * float64(time.Second),
-					)
-				}
+			tags.SampleRate = int(si.SampleRate)
+			tags.BitDepth = int(si.BitsPerSample)
+			tags.Channels = int(si.NChannels)
+
+			if si.SampleRate > 0 && si.NSamples > 0 {
+				tags.Duration = time.Duration(
+					float64(si.NSamples) / float64(si.SampleRate) * float64(time.Second),
+				)
 			}
 
 		case meta.TypeVorbisComment:
@@ -131,6 +136,7 @@ func (h *FLACHandler) parseFLACMeta(r io.Reader, withCover bool) (*AudioTags, er
 			if !withCover {
 				// Skip body bytes without allocating — this is the key optimization.
 				block.Skip() //nolint:errcheck
+
 				break
 			}
 
@@ -138,12 +144,15 @@ func (h *FLACHandler) parseFLACMeta(r io.Reader, withCover bool) (*AudioTags, er
 				return nil, fmt.Errorf("parsing Picture: %w", err)
 			}
 
-			if pic, ok := block.Body.(*meta.Picture); ok {
-				// Prefer front cover (3), fall back to first available (0).
-				if pic.Type == 3 || (tags.CoverData == nil && pic.Type == 0) {
-					tags.CoverData = pic.Data
-					tags.CoverMIME = pic.MIME
-				}
+			pic, ok := block.Body.(*meta.Picture)
+			if !ok {
+				break
+			}
+
+			// Prefer front cover (3), fall back to first available (0).
+			if pic.Type == 3 || (tags.CoverData == nil && pic.Type == 0) {
+				tags.CoverData = pic.Data
+				tags.CoverMIME = pic.MIME
 			}
 
 		default:
@@ -196,6 +205,7 @@ func (h *FLACHandler) WriteTags(ctx context.Context, filepath string, tags *Audi
 	writeCover := len(tags.CoverData) > 0
 
 	var replace []string
+
 	if writeCover {
 		blocks, same, err := flacFrontCoverBlocks(filepath, tags.CoverData)
 		if err != nil {
@@ -246,6 +256,7 @@ func (h *FLACHandler) WriteTags(ctx context.Context, filepath string, tags *Audi
 		// Format: --import-picture-from=TYPE|MIME|DESC|WIDTHxHEIGHTxDEPTH/COLORS|FILE
 		// Type 3 = Front Cover, we can use simplified format
 		pictureSpec := logger.JoinStrings("3|", tags.CoverMIME, "|Front Cover||", tmpPath)
+
 		args = append(args, logger.JoinStrings("--import-picture-from=", pictureSpec))
 	}
 
@@ -254,6 +265,7 @@ func (h *FLACHandler) WriteTags(ctx context.Context, filepath string, tags *Audi
 	var stderr bytes.Buffer
 
 	cmd := exec.CommandContext(ctx, metaflac, args...)
+
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
@@ -280,6 +292,7 @@ func flacFrontCoverBlocks(path string, cover []byte) (blocks []string, same bool
 	br := bufio.NewReader(file)
 
 	var sig [4]byte
+
 	if _, err := io.ReadFull(br, sig[:]); err != nil {
 		return nil, false, fmt.Errorf("reading signature: %w", err)
 	}
@@ -310,6 +323,7 @@ func flacFrontCoverBlocks(path string, cover []byte) (blocks []string, same bool
 				case 3:
 					front = append(front, strconv.Itoa(num))
 					sameFront = sameFront || bytes.Equal(pic.Data, cover)
+
 				case 0:
 					other = append(other, strconv.Itoa(num))
 					sameOther = sameOther || bytes.Equal(pic.Data, cover)

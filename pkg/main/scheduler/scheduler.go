@@ -192,10 +192,16 @@ func collectSchedules() []scheduleSpec {
 				cfgp:     cfgp.NamePrefix,
 				interval: intervalstr,
 				cron:     cronstr,
-				name:     logger.JoinStrings(str, logger.Underscore, groupnamestr, logger.Underscore, cfgp.Name),
-				queue:    mediaQueue(str),
-				jobname:  str,
-				useCron:  useCron,
+				name: logger.JoinStrings(
+					str,
+					logger.Underscore,
+					groupnamestr,
+					logger.Underscore,
+					cfgp.Name,
+				),
+				queue:   mediaQueue(str),
+				jobname: str,
+				useCron: useCron,
 			})
 		}
 
@@ -218,9 +224,14 @@ func collectSchedules() []scheduleSpec {
 		{def.IntervalCacheRefresh, def.CronCacheRefresh, "Refresh Cache", worker.QueueData, "RefreshCache"},
 		{downloadCheckInterval(def), def.CronDownloadCheck, "Check Downloads", worker.QueueRSS, "CheckDownloads"},
 		{fileCacheCleanupInterval(def), def.CronFileCacheCleanup, "Cleanup File Cache", worker.QueueData, "CleanupFileCache"},
-		{dailyUnlessSet(def.IntervalMovieCollections, def.CronMovieCollections), def.CronMovieCollections,
-			"Check Movie Collections", worker.QueueFeeds, "CheckMovieCollections"},
+		{
+			dailyUnlessSet(def.IntervalMovieCollections, def.CronMovieCollections), def.CronMovieCollections,
+			"Check Movie Collections", worker.QueueFeeds, "CheckMovieCollections",
+		},
 		{watchedSyncInterval(), "", "Sync Watched State", worker.QueueFeeds, "SyncWatchedState"},
+		{hoursIf(len(config.GetSettingsPictureAll()) > 0, config.GetSettingsGeneral().PhotoScanHours), "", "Scan Photos", worker.QueueData, "ScanPhotos"},
+		{hoursIf(len(config.GetSettingsGameAll()) > 0, config.GetSettingsGeneral().GameScanHours), "", "Scan Games", worker.QueueData, "ScanGames"},
+		{map[bool]string{true: "30m"}[len(config.GetSettingsGameAll()) > 0], "", "Games: Downloads and Covers", worker.QueueFeeds, "GameDownloads"},
 	} {
 		if g.interval == "" && g.cron == "" {
 			continue
@@ -265,6 +276,20 @@ func watchedSyncInterval() string {
 	}
 
 	return "6h"
+}
+
+// hoursIf is an interval of hours (12 when not set), "" when off: the
+// photo and game scans run only with picture or game groups.
+func hoursIf(on bool, hours int) string {
+	if !on {
+		return ""
+	}
+
+	if hours <= 0 {
+		hours = 12
+	}
+
+	return strconv.Itoa(hours) + "h"
 }
 
 func dailyUnlessSet(interval, cron string) string {
@@ -316,42 +341,52 @@ func mediaSchedule(
 		if def != nil {
 			return def.IntervalFeedsRefreshSeriesFull, def.CronFeedsRefreshSeriesFull
 		}
+
 	case "refreshseriesinc":
 		if def != nil {
 			return def.IntervalFeedsRefreshSeries, def.CronFeedsRefreshSeries
 		}
+
 	case "refreshmoviesfull":
 		if def != nil {
 			return def.IntervalFeedsRefreshMoviesFull, def.CronFeedsRefreshMoviesFull
 		}
+
 	case "refreshmoviesinc":
 		if def != nil {
 			return def.IntervalFeedsRefreshMovies, def.CronFeedsRefreshMovies
 		}
+
 	case "refreshbooksfull":
 		if def != nil {
 			return def.IntervalFeedsRefreshBooksFull, def.CronFeedsRefreshBooksFull
 		}
+
 	case "refreshbooksinc":
 		if def != nil {
 			return def.IntervalFeedsRefreshBooks, def.CronFeedsRefreshBooks
 		}
+
 	case "refreshaudiobooksfull":
 		if def != nil {
 			return def.IntervalFeedsRefreshAudiobooksFull, def.CronFeedsRefreshAudiobooksFull
 		}
+
 	case "refreshaudiobooksinc":
 		if def != nil {
 			return def.IntervalFeedsRefreshAudiobooks, def.CronFeedsRefreshAudiobooks
 		}
+
 	case "refreshmusicfull":
 		if def != nil {
 			return def.IntervalFeedsRefreshMusicFull, def.CronFeedsRefreshMusicFull
 		}
+
 	case "refreshmusicinc":
 		if def != nil {
 			return def.IntervalFeedsRefreshMusic, def.CronFeedsRefreshMusic
 		}
+
 	case logger.StrSearchMissingInc:
 		return s.IntervalIndexerMissing, s.CronIndexerMissing
 	case logger.StrSearchMissingFull:
@@ -386,6 +421,7 @@ func mediaSchedule(
 		if h != nil {
 			return h.GetSchedulerRssSeasons(s, str)
 		}
+
 	case logger.StrRssArtists,
 		logger.StrRssArtistsUpgrade,
 		logger.StrRssAuthors,
@@ -438,6 +474,7 @@ func dispatch(s scheduleSpec) (uint32, bool) {
 	id, err := worker.DispatchEvery(s.cfgp, dur, s.name, s.queue, s.jobname)
 	if err != nil {
 		logger.Logtype("error", 0).Err(err).Str("name", s.name).Msg("Cron interval")
+
 		return 0, false
 	}
 
@@ -448,6 +485,7 @@ func dispatchCron(s scheduleSpec, cronstr string) (uint32, bool) {
 	id, err := worker.DispatchCron(s.cfgp, cronstr, s.name, s.queue, s.jobname)
 	if err != nil {
 		logger.Logtype("error", 0).Err(err).Str("name", s.name).Str("cron", cronstr).Msg("Cron")
+
 		return 0, false
 	}
 
@@ -485,6 +523,7 @@ func parseInterval(str string) (time.Duration, error) {
 		}
 
 		total += time.Duration(n) * u.unit
+
 		rest = rest[i+1:]
 	}
 
@@ -512,6 +551,7 @@ func parseInterval(str string) (time.Duration, error) {
 func intervalToCron(d time.Duration, name string) (string, bool) {
 	h := fnv.New32a()
 	h.Write([]byte(name))
+
 	seed := int(h.Sum32() & 0x7fffffff)
 
 	minute := strconv.Itoa(seed % 60)
@@ -531,6 +571,7 @@ func intervalToCron(d time.Duration, name string) (string, bool) {
 		}
 
 		return strconv.Itoa(seed%n) + "/" + strconv.Itoa(n) + " * * * *", true
+
 	case d%time.Hour != 0:
 		return "", false
 	case d < 24*time.Hour:
@@ -544,6 +585,7 @@ func intervalToCron(d time.Duration, name string) (string, bool) {
 		}
 
 		return minute + " " + strconv.Itoa((seed/60)%n) + "/" + strconv.Itoa(n) + " * * *", true
+
 	case d == 24*time.Hour:
 		return minute + " " + hour + " * * *", true
 	case d == 7*24*time.Hour:

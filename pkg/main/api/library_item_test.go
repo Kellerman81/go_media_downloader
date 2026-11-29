@@ -2,7 +2,6 @@ package api
 
 import (
 	"maps"
-	"maragu.dev/gomponents/html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +13,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/gin-gonic/gin"
+	"maragu.dev/gomponents/html"
 )
 
 func TestLibraryItemAndDelete(t *testing.T) {
@@ -41,10 +41,12 @@ func TestLibraryItemAndDelete(t *testing.T) {
 	}
 
 	_, out := libGet(t, HandleLibraryItem, "type=movie&id=2")
-	for _, want := range []string{`data-title="Movie 02"`, gone, "Movie.02.1080p", "Delete entry and its file", "don&#39;t add again",
+	for _, want := range []string{
+		`data-title="Movie 02"`, gone, "Movie.02.1080p", "Delete entry and its file", "don&#39;t add again",
 		`libAction(&#39;refresh&#39;, &#34;/api/movies/refresh/2&#34;)`,
 		`data-entry-table="movies" data-entry-id="2" data-db-table="dbmovies" data-db-id="2"`,
-		`libShowGenre(&#34;movie&#34;, &#34;Science Fiction&#34;)`, ">Action</button>"} {
+		`libShowGenre(&#34;movie&#34;, &#34;Science Fiction&#34;)`, ">Action</button>",
+	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("item lacks %s", want)
 		}
@@ -53,17 +55,34 @@ func TestLibraryItemAndDelete(t *testing.T) {
 	_, out = libGet(t, HandleLibraryItem, "type=series&id=1")
 	if !strings.Contains(out, "S01E01") || !strings.Contains(out, "/api/series/search/id/1") ||
 		!strings.Contains(out, "/api/series/episodes/search/list/1") ||
-		!strings.Contains(out, `libEdit(&#34;serie_episodes&#34;, 1, &#34;dbserie_episodes&#34;, 1, &#34;S01E01&#34;)`) {
+		!strings.Contains(
+			out,
+			`libEdit(&#34;serie_episodes&#34;, 1, &#34;dbserie_episodes&#34;, 1, &#34;S01E01&#34;)`,
+		) {
 		t.Errorf("series item:\n%.800s", out)
 	}
 
 	// The grid filter applies to the episodes; S01E01 is missing, not downloaded.
-	if _, out = libGet(t, HandleLibraryItem, "type=series&id=1&filter=have"); strings.Contains(out, "Pilot") ||
+	if _, out = libGet(
+		t,
+		HandleLibraryItem,
+		"type=series&id=1&filter=have",
+	); strings.Contains(
+		out,
+		"Pilot",
+	) ||
 		!strings.Contains(out, "Showing the 0 downloaded of 1 episodes") {
 		t.Errorf("series item, downloaded episodes:\n%.800s", out)
 	}
 
-	if _, out = libGet(t, HandleLibraryItem, "type=series&id=1&filter=missing"); !strings.Contains(out, "Pilot") {
+	if _, out = libGet(
+		t,
+		HandleLibraryItem,
+		"type=series&id=1&filter=missing",
+	); !strings.Contains(
+		out,
+		"Pilot",
+	) {
 		t.Error("series item, missing episodes: no Pilot")
 	}
 
@@ -79,7 +98,10 @@ func TestLibraryItemAndDelete(t *testing.T) {
 	}
 
 	// With files: the file and the entry go, other entries' files stay.
-	if code, body := del(url.Values{"type": {"movie"}, "id": {"2"}, "files": {"1"}}); code != http.StatusOK || !strings.Contains(body, `"files":1`) {
+	if code, body := del(
+		url.Values{"type": {"movie"}, "id": {"2"}, "files": {"1"}},
+	); code != http.StatusOK ||
+		!strings.Contains(body, `"files":1`) {
 		t.Fatalf("delete with files: %d %s", code, body)
 	}
 
@@ -91,7 +113,10 @@ func TestLibraryItemAndDelete(t *testing.T) {
 		t.Error("other file touched")
 	}
 
-	if n := database.Getdatarow[int](false, "select count() from movie_histories where movie_id = 2"); n != 0 ||
+	if n := database.Getdatarow[int](
+		false,
+		"select count() from movie_histories where movie_id = 2",
+	); n != 0 ||
 		database.Getdatarow[int](false, "select count() from movies where id = 2") != 0 {
 		t.Error("entry or history kept")
 	}
@@ -136,8 +161,14 @@ func TestLibraryDeletePart(t *testing.T) {
 	}
 
 	_, out := libGet(t, HandleLibraryItem, "type=series&id=1")
-	if !strings.Contains(out, `libDeletePart(&#34;episode&#34;, &#34;series&#34;, 2, true, this)`) ||
-		!strings.Contains(out, `libDeletePart(&#34;episode&#34;, &#34;series&#34;, 1, false, this)`) ||
+	if !strings.Contains(
+		out,
+		`libDeletePart(&#34;episode&#34;, &#34;series&#34;, 2, true, this)`,
+	) ||
+		!strings.Contains(
+			out,
+			`libDeletePart(&#34;episode&#34;, &#34;series&#34;, 1, false, this)`,
+		) ||
 		strings.Contains(out, `libDeletePart(&#34;episode&#34;, &#34;series&#34;, 1, true, this)`) {
 		t.Errorf("episode delete buttons:\n%.1500s", out)
 	}
@@ -154,7 +185,9 @@ func TestLibraryDeletePart(t *testing.T) {
 	}
 
 	// An episode with its file: rows and file gone, the other episode stays.
-	if code, body := del(url.Values{"part": {"episode"}, "type": {"series"}, "id": {"2"}, "files": {"1"}}); code != http.StatusOK ||
+	if code, body := del(
+		url.Values{"part": {"episode"}, "type": {"series"}, "id": {"2"}, "files": {"1"}},
+	); code != http.StatusOK ||
 		!strings.Contains(body, `"files":1`) {
 		t.Fatalf("delete episode: %d %s", code, body)
 	}
@@ -163,14 +196,19 @@ func TestLibraryDeletePart(t *testing.T) {
 		t.Error("episode file not deleted")
 	}
 
-	if database.Getdatarow[int](false, "select count() from serie_episodes where serie_id = 1") != 1 ||
+	if database.Getdatarow[int](
+		false,
+		"select count() from serie_episodes where serie_id = 1",
+	) != 1 ||
 		database.Getdatarow[int](false, "select count() from serie_episode_histories") != 0 ||
 		database.Getdatarow[int](false, "select count() from serie_episode_files") != 0 {
 		t.Error("episode rows kept or wrong episode deleted")
 	}
 
 	// A track row without its file: the file on disk stays.
-	if code, _ := del(url.Values{"part": {"file"}, "type": {"album"}, "id": {"7"}}); code != http.StatusOK {
+	if code, _ := del(
+		url.Values{"part": {"file"}, "type": {"album"}, "id": {"7"}},
+	); code != http.StatusOK {
 		t.Fatal("delete track row failed")
 	}
 
@@ -208,23 +246,32 @@ func TestLibraryExtLinks(t *testing.T) {
 	}
 
 	_, out := libGet(t, HandleLibraryItem, "type=movie&id=1")
-	for _, want := range []string{"https://www.imdb.com/title/tt1375666", "https://www.themoviedb.org/movie/27205",
-		"https://trakt.tv/movies/16662", `href="https://inception.example/"`, "fa-brands fa-imdb"} {
+	for _, want := range []string{
+		"https://www.imdb.com/title/tt1375666", "https://www.themoviedb.org/movie/27205",
+		"https://trakt.tv/movies/16662", `href="https://inception.example/"`, "fa-brands fa-imdb",
+	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("movie lacks %s", want)
 		}
 	}
 
 	_, out = libGet(t, HandleLibraryItem, "type=series&id=1&filter=all")
-	for _, want := range []string{"https://thetvdb.com/dereferrer/series/81189", "https://trakt.tv/shows/1388",
-		`href="https://site.example/"`, `href="https://site.example/video/1/Pilot"`} {
+	for _, want := range []string{
+		"https://thetvdb.com/dereferrer/series/81189", "https://trakt.tv/shows/1388",
+		`href="https://site.example/"`, `href="https://site.example/video/1/Pilot"`,
+	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("series lacks %s", want)
 		}
 	}
 
 	// Movie 2 has no IDs: no links, no empty row.
-	if _, out = libGet(t, HandleLibraryItem, "type=movie&id=2"); strings.Contains(out, "imdb.com") || strings.Contains(out, "themoviedb.org") {
+	if _, out = libGet(
+		t,
+		HandleLibraryItem,
+		"type=movie&id=2",
+	); strings.Contains(out, "imdb.com") ||
+		strings.Contains(out, "themoviedb.org") {
 		t.Error("links without IDs")
 	}
 }
@@ -256,47 +303,103 @@ func TestLibraryAlbumTracks(t *testing.T) {
 		files[tr.Title] = tr.FileID
 	}
 
-	if want := map[string]uint{"Intro": 1, "Song": 2, "Gone": 0, "Other Side": 3}; !maps.Equal(files, want) {
+	if want := map[string]uint{
+		"Intro":      1,
+		"Song":       2,
+		"Gone":       0,
+		"Other Side": 3,
+	}; !maps.Equal(
+		files,
+		want,
+	) {
 		t.Errorf("tracks %v, want %v", files, want)
 	}
 
-	if _, out := libGet(t, HandleLibraryItem, "type=album&id=1"); !strings.Contains(out, "1 of 4 tracks missing") || !strings.Contains(out, `id="libTabTracks"`) {
+	if _, out := libGet(
+		t,
+		HandleLibraryItem,
+		"type=album&id=1",
+	); !strings.Contains(out, "1 of 4 tracks missing") ||
+		!strings.Contains(out, `id="libTabTracks"`) {
 		t.Errorf("missing track:\n%.3000s", out)
 	}
 
 	// The grid filter applies to the tracks; the search looks in the file names.
 	_, out := libGet(t, HandleLibraryItem, "type=album&id=1&filter=missing")
-	if !strings.Contains(out, `data-title="Gone"`) || strings.Contains(out, `data-title="Intro"`) || !strings.Contains(out, "Show all tracks") {
+	if !strings.Contains(out, `data-title="Gone"`) || strings.Contains(out, `data-title="Intro"`) ||
+		!strings.Contains(out, "Show all tracks") {
 		t.Errorf("missing filter:\n%.3000s", out)
 	}
 
-	if _, out = libGet(t, HandleLibraryItem, "type=album&id=1"); !strings.Contains(out, `data-q="1-01 intro 01 - intro.flac"`) ||
-		!strings.Contains(out, "libFilterList(this)") || !strings.Contains(out, "libSortList(this)") || strings.Contains(out, "Show all tracks") ||
-		!strings.Contains(out, "lib-list-ws") || !strings.Contains(out, `data-ws="unwatched"`) {
+	if _, out = libGet(
+		t,
+		HandleLibraryItem,
+		"type=album&id=1",
+	); !strings.Contains(out, `data-q="1-01 intro 01 - intro.flac"`) ||
+		!strings.Contains(
+			out,
+			"libFilterList(this)",
+		) || !strings.Contains(out, "libSortList(this)") || strings.Contains(out, "Show all tracks") ||
+		!strings.Contains(out, "lib-list-ws") ||
+		!strings.Contains(out, `data-ws="unwatched"`) {
 		t.Errorf("track search:\n%.3000s", out)
 	}
 
+	// Tracks with a file have its buttons (play, heard, delete); a missing one none.
+	if _, out := libGet(
+		t,
+		HandleLibraryItem,
+		"type=album&id=1",
+	); strings.Count(out, `data-play-list="tracks"`) != 3 ||
+		!strings.Contains(out, `data-play-label="Intro"`) ||
+		strings.Contains(out, `data-play-label="Gone"`) {
+		t.Errorf(
+			"track buttons: %d play buttons\n%.3000s",
+			strings.Count(out, `data-play-list="tracks"`),
+			out,
+		)
+	}
+
 	// The note only shows when the filter hides something.
-	if libFilterNote("tracks", "have", 13, 13) != nil || libFilterNote("episodes", "have", 12, 13) == nil {
+	if libFilterNote("tracks", "have", 13, 13) != nil ||
+		libFilterNote("episodes", "have", 12, 13) == nil {
 		t.Error("filter note: shown for a filter that hides nothing, or missing")
 	}
 
 	// A file no track matches: the track without one is unclear.
-	if err := database.ExecNErr("insert into album_files (id, album_id, dbalbum_id, track_number, filename, location) values (4, 1, 1, 30, 'x.flac', '/m/x.flac')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into album_files (id, album_id, dbalbum_id, track_number, filename, location) values (4, 1, 1, 30, 'x.flac', '/m/x.flac')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, out := libGet(t, HandleLibraryItem, "type=album&id=1"); !strings.Contains(out, "1 tracks without a matching file, 1 files without a track") ||
+	if _, out := libGet(
+		t,
+		HandleLibraryItem,
+		"type=album&id=1",
+	); !strings.Contains(
+		out,
+		"1 tracks without a matching file, 1 files without a track",
+	) ||
 		!strings.Contains(out, "Not matched") {
 		t.Errorf("unmatched file:\n%.3000s", out)
 	}
 
 	// Every track there, the flag still set.
-	if err := database.ExecNErr("update album_files set filename = '03 - Gone.flac', track_number = 3, disc_number = 1 where id = 4"); err != nil {
+	if err := database.ExecNErr(
+		"update album_files set filename = '03 - Gone.flac', track_number = 3, disc_number = 1 where id = 4",
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, out := libGet(t, HandleLibraryItem, "type=album&id=1"); !strings.Contains(out, "All tracks are there - the missing flag is out of date") {
+	if _, out := libGet(
+		t,
+		HandleLibraryItem,
+		"type=album&id=1",
+	); !strings.Contains(
+		out,
+		"All tracks are there - the missing flag is out of date",
+	) {
 		t.Errorf("outdated flag:\n%.3000s", out)
 	}
 }
@@ -327,7 +430,8 @@ func TestLibrarySeriesSearchButton(t *testing.T) {
 		t.Helper()
 
 		_, out := libGet(t, HandleLibraryItem, "type=series&id=1")
-		if strings.Contains(out, "Search missing episodes") && !strings.Contains(out, "missing=true") {
+		if strings.Contains(out, "Search missing episodes") &&
+			!strings.Contains(out, "missing=true") {
 			t.Errorf("search without missing=true:\n%.2000s", out)
 		}
 

@@ -26,11 +26,13 @@ func getAdminTableColumns(tableName string) []ColumnInfo {
 
 	// Get the struct type for reflection
 	var structType reflect.Type
+
 	if tableDefault.Object != nil {
 		structType = reflect.TypeOf(tableDefault.Object)
 	}
 
 	var columns []ColumnInfo
+
 	for _, name := range columnsIn {
 		name = strings.TrimSpace(name)
 
@@ -74,12 +76,14 @@ func getAdminTableColumns(tableName string) []ColumnInfo {
 func getAdminFormColumns(tableName string) []ColumnInfo {
 	// For forms, we only want the actual table columns, not joined columns
 	const nameQuery = "SELECT name, type FROM pragma_table_info(?)"
+
 	columnNames := database.GetrowsN[database.DbstaticTwoString](false, 100, nameQuery, tableName)
 
 	// Get the struct type for reflection
 	tableDefault := database.GetTableDefaults(tableName)
 
 	var structType reflect.Type
+
 	if tableDefault.Object != nil {
 		structType = reflect.TypeOf(tableDefault.Object)
 	}
@@ -126,6 +130,7 @@ func getStructFieldDisplayName(structType reflect.Type, fieldName string) string
 	parts := strings.Split(fieldName, "_")
 
 	var capitalizedParts []string
+
 	for _, part := range parts {
 		if len(part) > 0 {
 			capitalizedParts = append(capitalizedParts, strings.ToTitle(strings.ToLower(part)))
@@ -525,6 +530,7 @@ func getDescriptiveFieldName(fieldName string) string {
 // getColumnTypes returns a map of column names to their SQLite types for a table.
 func getColumnTypes(tableName string) map[string]string {
 	const nameQuery = "SELECT name, type FROM pragma_table_info(?)"
+
 	columnNames := database.GetrowsN[database.DbstaticTwoString](false, 100, nameQuery, tableName)
 
 	columnTypes := make(map[string]string, len(columnNames))
@@ -744,13 +750,18 @@ func adminRecordReferences(tableName string, id *int) []string {
 		)
 
 		for idx := range fks {
-			if !strings.EqualFold(fks[idx].Str1, tableName) || !strings.EqualFold(fks[idx].Str3, "id") {
+			if !strings.EqualFold(fks[idx].Str1, tableName) ||
+				!strings.EqualFold(fks[idx].Str3, "id") {
 				continue
 			}
 
 			n := database.Getdatarow[int](
 				false,
-				fmt.Sprintf(`SELECT count(*) FROM (SELECT 1 FROM "%s" WHERE "%s" = ? LIMIT 1000)`, child, fks[idx].Str2),
+				fmt.Sprintf(
+					`SELECT count(*) FROM (SELECT 1 FROM "%s" WHERE "%s" = ? LIMIT 1000)`,
+					child,
+					fks[idx].Str2,
+				),
 				id,
 			)
 			if n > 0 {

@@ -2,8 +2,15 @@ package api
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/gin-gonic/gin"
 )
 
 func TestWebDAV(t *testing.T) {
@@ -19,13 +26,21 @@ func TestWebDAV(t *testing.T) {
 	// Windows asks the root and the share without a login first.
 	for _, p := range []string{"/", "/dav", "/dav/movie_EN/"} {
 		w := f.do(t, http.MethodOptions, p, nil, nil)
-		if w.Code != http.StatusOK || w.Header().Get("DAV") != "1, 2" || !strings.Contains(w.Header().Get("Allow"), "PROPFIND") ||
+		if w.Code != http.StatusOK || w.Header().Get("DAV") != "1, 2" ||
+			!strings.Contains(w.Header().Get("Allow"), "PROPFIND") ||
 			w.Header().Get("MS-Author-Via") != "DAV" {
 			t.Errorf("OPTIONS %s: %d %v", p, w.Code, w.Header())
 		}
 	}
 
-	if w := f.do(t, "PROPFIND", "/dav/", nil, nil); w.Code != http.StatusUnauthorized || w.Header().Get("WWW-Authenticate") == "" {
+	if w := f.do(
+		t,
+		"PROPFIND",
+		"/dav/",
+		nil,
+		nil,
+	); w.Code != http.StatusUnauthorized ||
+		w.Header().Get("WWW-Authenticate") == "" {
 		t.Fatalf("without login: %d", w.Code)
 	}
 
@@ -45,24 +60,42 @@ func TestWebDAV(t *testing.T) {
 		}
 	}
 
-	if w := f.do(t, "PROPFIND", "/dav/movie_EN/", nil, depth1(admin)); w.Code != http.StatusMultiStatus || !strings.Contains(w.Body.String(), "movie.mkv") {
+	if w := f.do(
+		t,
+		"PROPFIND",
+		"/dav/movie_EN/",
+		nil,
+		depth1(admin),
+	); w.Code != http.StatusMultiStatus ||
+		!strings.Contains(w.Body.String(), "movie.mkv") {
 		t.Fatalf("group folder: %d %s", w.Code, w.Body)
 	}
 
-	if w := f.do(t, http.MethodGet, "/dav/movie_EN/movie.mkv", nil, admin); w.Code != http.StatusOK || w.Body.String() != "data of movie.mkv" {
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/dav/movie_EN/movie.mkv",
+		nil,
+		admin,
+	); w.Code != http.StatusOK ||
+		w.Body.String() != "data of movie.mkv" {
 		t.Fatalf("file: %d %q", w.Code, w.Body)
 	}
 
 	// A folder answers GET with a playlist for players that only GET (VLC).
 	w = f.do(t, http.MethodGet, "/dav", nil, admin)
-	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "audio/x-mpegurl") ||
+	if w.Code != http.StatusOK ||
+		!strings.HasPrefix(w.Header().Get("Content-Type"), "audio/x-mpegurl") ||
 		!strings.Contains(w.Body.String(), "#EXTINF:-1,movie_EN\n/dav/movie_EN/\n") {
 		t.Fatalf("root playlist: %d %q", w.Code, w.Body)
 	}
 
 	w = f.do(t, http.MethodGet, "/dav/movie_EN/", nil, admin)
 	if body := w.Body.String(); w.Code != http.StatusOK || !strings.HasPrefix(body, "#EXTM3U\n") ||
-		!strings.Contains(body, "\n/dav/movie_EN/movie.mkv\n") || !strings.Contains(body, "\n/dav/movie_EN/01%20-%20Song.mp3\n") ||
+		!strings.Contains(
+			body,
+			"\n/dav/movie_EN/movie.mkv\n",
+		) || !strings.Contains(body, "\n/dav/movie_EN/01%20-%20Song.mp3\n") ||
 		strings.Contains(body, "novel.epub") {
 		t.Fatalf("group playlist: %d %q", w.Code, body)
 	}
@@ -77,22 +110,200 @@ func TestWebDAV(t *testing.T) {
 		}
 	}
 
-	if w := f.do(t, "PROPFIND", "/dav/", nil, func() http.Header { h := admin.Clone(); h.Set("Depth", "infinity"); return h }()); w.Code != http.StatusForbidden {
+	if w := f.do(
+		t,
+		"PROPFIND",
+		"/dav/",
+		nil,
+		func() http.Header { h := admin.Clone(); h.Set("Depth", "infinity"); return h }(),
+	); w.Code != http.StatusForbidden {
 		t.Errorf("Depth infinity: %d", w.Code)
 	}
 
 	// anna sees only her group.
 	anna := basicHeader("anna", "secret12")
-	if w := f.do(t, "PROPFIND", "/dav/", nil, depth1(anna)); !strings.Contains(w.Body.String(), "movie_EN") || strings.Contains(w.Body.String(), "serie_X") {
+	if w := f.do(
+		t,
+		"PROPFIND",
+		"/dav/",
+		nil,
+		depth1(anna),
+	); !strings.Contains(w.Body.String(), "movie_EN") ||
+		strings.Contains(w.Body.String(), "serie_X") {
 		t.Fatalf("anna's root: %s", w.Body)
 	}
 
-	if w := f.do(t, http.MethodGet, "/dav/serie_X/e1.mkv", nil, anna); w.Code != http.StatusNotFound {
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/dav/serie_X/e1.mkv",
+		nil,
+		anna,
+	); w.Code != http.StatusNotFound {
 		t.Fatalf("anna reads another group: %d", w.Code)
 	}
 
 	// No way out of the group's folder.
-	if w := f.do(t, http.MethodGet, "/dav/movie_EN/../../etc/passwd", nil, admin); w.Code == http.StatusOK && strings.Contains(w.Body.String(), "root:") {
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/dav/movie_EN/../../etc/passwd",
+		nil,
+		admin,
+	); w.Code == http.StatusOK &&
+		strings.Contains(w.Body.String(), "root:") {
 		t.Fatal("left the media folder")
+	}
+}
+
+// TestWebDAVPictures: picture groups are there for accounts that may
+// download (only the shared folders of a share), and accounts that upload
+// write into their album under Upload, nowhere else.
+func TestWebDAVPictures(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	pics, up := t.TempDir(), t.TempDir()
+	useTestConfig(t, config.MainConfig{
+		Paths: []config.PathsConfig{{Name: "pics", Path: pics}, {Name: "uploads", Path: up}},
+		Media: config.MediaConfig{Movies: mediaGroup("EN"), Pictures: []config.MediaTypeConfig{{
+			Name:       "family",
+			Data:       []config.MediaDataConfig{{TemplatePath: "pics"}},
+			DataImport: []config.MediaDataImportConfig{{TemplatePath: "uploads"}},
+		}}},
+	})
+	clearShareCache()
+	t.Cleanup(clearShareCache)
+
+	for _, d := range []string{"Urlaub", "Privat"} {
+		_ = os.MkdirAll(filepath.Join(pics, d), 0o755)
+		_ = os.WriteFile(filepath.Join(pics, d, "a.jpg"), []byte("jpg of "+d), 0o644)
+	}
+
+	if err := database.AddAccountShare(
+		"bea",
+		"picture_family",
+		"folder",
+		filepath.Join(pics, "Urlaub"),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	clearShareCache()
+
+	do := func(feats []string, method, p, body string, h map[string]string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(method, p, strings.NewReader(body))
+
+		for k, v := range h {
+			c.Request.Header.Set(k, v)
+		}
+
+		c.Set("session", &Session{UserID: "bea", Role: database.RoleUser, Features: feats})
+		HandleWebDAV(c)
+
+		return w
+	}
+
+	all := []string{database.FeatureUpload, database.FeatureDownload}
+	depth1 := map[string]string{"Depth": "1"}
+
+	w := do(all, "PROPFIND", "/dav/", "", depth1)
+	if !strings.Contains(w.Body.String(), "/dav/picture_family/") ||
+		!strings.Contains(w.Body.String(), "/dav/Upload/") {
+		t.Fatalf("root: %d %s", w.Code, w.Body)
+	}
+
+	w = do(all, "PROPFIND", "/dav/picture_family/", "", depth1)
+	if !strings.Contains(w.Body.String(), "/dav/picture_family/Urlaub/") ||
+		strings.Contains(w.Body.String(), "Privat") {
+		t.Errorf("shared folders: %s", w.Body)
+	}
+
+	if w := do(
+		all,
+		http.MethodGet,
+		"/dav/picture_family/Urlaub/a.jpg",
+		"",
+		nil,
+	); w.Code != http.StatusOK ||
+		w.Body.String() != "jpg of Urlaub" {
+		t.Errorf("shared picture: %d %q", w.Code, w.Body)
+	}
+
+	// Read-only outside the album.
+	if w := do(all, http.MethodPut, "/dav/picture_family/Urlaub/x.jpg", "x", nil); w.Code < 400 {
+		t.Errorf("PUT into a share: %d", w.Code)
+	}
+
+	if _, err := os.Stat(filepath.Join(pics, "Urlaub", "x.jpg")); err == nil {
+		t.Error("PUT into a share wrote the file")
+	}
+
+	if w := do(all, http.MethodDelete, "/dav/picture_family/Urlaub/a.jpg", "", nil); w.Code < 400 {
+		t.Errorf("DELETE in a share: %d", w.Code)
+	}
+
+	if w := do(all, http.MethodDelete, "/dav/Upload/family", "", nil); w.Code < 400 {
+		t.Errorf("DELETE of the album: %d", w.Code)
+	}
+
+	// The album: folders, files, renaming, deleting.
+	if w := do(all, "MKCOL", "/dav/Upload/family/Ferien", "", nil); w.Code != http.StatusCreated {
+		t.Fatalf("MKCOL: %d %s", w.Code, w.Body)
+	}
+
+	if w := do(
+		all,
+		http.MethodPut,
+		"/dav/Upload/family/Ferien/c.jpg",
+		"new",
+		nil,
+	); w.Code != http.StatusCreated {
+		t.Fatalf("PUT: %d %s", w.Code, w.Body)
+	}
+
+	if b, err := os.ReadFile(
+		filepath.Join(up, "bea", "Ferien", "c.jpg"),
+	); err != nil ||
+		string(b) != "new" {
+		t.Fatalf("uploaded file: %q %v", b, err)
+	}
+
+	if w := do(all, "MOVE", "/dav/Upload/family/Ferien/c.jpg", "", map[string]string{
+		"Destination": "/dav/Upload/family/Ferien/d.jpg",
+	}); w.Code != http.StatusCreated {
+		t.Errorf("MOVE: %d %s", w.Code, w.Body)
+	}
+
+	if w := do(all, "MOVE", "/dav/picture_family/Urlaub/a.jpg", "", map[string]string{
+		"Destination": "/dav/Upload/family/a.jpg",
+	}); w.Code < 400 {
+		t.Errorf("MOVE out of a share: %d", w.Code)
+	}
+
+	if w := do(all, http.MethodDelete, "/dav/Upload/family/Ferien/d.jpg", "", nil); w.Code >= 300 {
+		t.Errorf("DELETE: %d", w.Code)
+	}
+
+	if _, err := os.Stat(filepath.Join(up, "bea", "Ferien", "d.jpg")); err == nil {
+		t.Error("DELETE left the file")
+	}
+
+	// Without upload: read-only; without download: no pictures.
+	if w := do(
+		[]string{database.FeatureDownload},
+		http.MethodPut,
+		"/dav/Upload/family/e.jpg",
+		"e",
+		nil,
+	); w.Code != http.StatusForbidden {
+		t.Errorf("PUT without upload: %d", w.Code)
+	}
+
+	w = do([]string{database.FeatureUpload}, "PROPFIND", "/dav/", "", depth1)
+	if strings.Contains(w.Body.String(), "picture_family") ||
+		!strings.Contains(w.Body.String(), "/dav/Upload/") {
+		t.Errorf("without download: %s", w.Body)
 	}
 }

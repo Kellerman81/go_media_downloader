@@ -179,7 +179,13 @@ func wantedFilterFrom(ctx *gin.Context) wantedFilter {
 }
 
 func (f wantedFilter) query() string {
-	return "&q=" + url.QueryEscape(f.Search) + "&group=" + url.QueryEscape(f.Group) + "&list=" + url.QueryEscape(f.List)
+	return "&q=" + url.QueryEscape(
+		f.Search,
+	) + "&group=" + url.QueryEscape(
+		f.Group,
+	) + "&list=" + url.QueryEscape(
+		f.List,
+	)
 }
 
 // where returns the section's WHERE clause for f and its args. A group
@@ -214,7 +220,10 @@ func (s wantedSection) where(f wantedFilter) (string, []any) {
 			return where + " AND 0", args
 		}
 
-		where += " AND " + s.ListExpr + " COLLATE NOCASE IN (?" + strings.Repeat(", ?", len(names)-1) + ")"
+		where += " AND " + s.ListExpr + " COLLATE NOCASE IN (?" + strings.Repeat(
+			", ?",
+			len(names)-1,
+		) + ")"
 
 		for _, n := range names {
 			args = append(args, n)
@@ -238,6 +247,7 @@ func escapeLikePattern(v string) string {
 
 func (s wantedSection) rowsQuery(f wantedFilter, page int) (string, []any) {
 	where, args := s.where(f)
+
 	args = append(args, wantedPageSize, (page-1)*wantedPageSize)
 
 	return "SELECT " + s.LabelExpr + " AS label, " + s.IDExpr + " AS id, " + s.ListExpr + " AS listname " +
@@ -256,6 +266,7 @@ func renderWantedPage(ctx *gin.Context) {
 	pageNode := page("Wanted", false, false, true, renderWantedContent())
 
 	var buf strings.Builder
+
 	pageNode.Render(&buf)
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
 	ctx.String(http.StatusOK, buf.String())
@@ -264,6 +275,7 @@ func renderWantedPage(ctx *gin.Context) {
 // renderWantedPartial serves just the tabbed content for HTMX refresh.
 func renderWantedPartial(ctx *gin.Context) {
 	var buf strings.Builder
+
 	renderWantedContent().Render(&buf)
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
 	ctx.String(http.StatusOK, buf.String())
@@ -282,12 +294,18 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 		}
 	}
 
-	groupOpts := []gomponents.Node{html.Option(html.Value(""), gomponents.Text("All media groups"))}
+	groupOpts := make([]gomponents.Node, 0, 1+len(groups))
+
+	groupOpts = append(groupOpts, html.Option(html.Value(""), gomponents.Text("All media groups")))
+
 	for _, g := range groups {
 		groupOpts = append(groupOpts, html.Option(html.Value(g), gomponents.Text(g)))
 	}
 
-	listOpts := []gomponents.Node{html.Option(html.Value(""), gomponents.Text("All lists"))}
+	listOpts := make([]gomponents.Node, 0, 1+len(groups))
+
+	listOpts = append(listOpts, html.Option(html.Value(""), gomponents.Text("All lists")))
+
 	for _, g := range groups {
 		opts := []gomponents.Node{gomponents.Attr("label", g)}
 
@@ -328,7 +346,10 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 				html.Class("input-group input-group-sm"),
 				html.Span(
 					html.Class("input-group-text"),
-					html.I(html.Class("fas fa-magnifying-glass"), gomponents.Attr("aria-hidden", "true")),
+					html.I(
+						html.Class("fas fa-magnifying-glass"),
+						gomponents.Attr("aria-hidden", "true"),
+					),
 				),
 				html.Input(
 					html.Type("search"),
@@ -371,53 +392,21 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 // renderWantedContent builds the tabbed shell. Each tab has filters and a
 // results region that lazy-loads (and paginates) via HTMX.
 func renderWantedContent() gomponents.Node {
-	tabs := make([]gomponents.Node, 0, len(wantedSections))
-	panes := make([]gomponents.Node, 0, len(wantedSections))
+	tabs := make([]pageTab, 0, len(wantedSections))
 
-	for i, s := range wantedSections {
-		active := i == 0
-		tabID := "wanted-" + s.Key
-
+	for _, s := range wantedSections {
 		// Total (unfiltered) count for the tab badge.
 		cq, _ := s.countQuery(wantedFilter{})
 		total := int(database.Getdatarow[uint](false, cq))
 
-		linkClass := "nav-link"
-		if active {
-			linkClass = "nav-link active"
-		}
-
-		tabs = append(tabs, html.Li(
-			html.Class("nav-item"),
-			html.Role("presentation"),
-			html.Button(
-				html.Class(linkClass),
-				html.ID(tabID+"-tab"),
-				html.Type("button"),
-				html.Role("tab"),
-				html.Data("bs-toggle", "tab"),
-				html.Data("bs-target", "#"+tabID),
-				gomponents.Attr("aria-controls", tabID),
-				html.I(html.Class(s.Icon+" me-1"), gomponents.Attr("aria-hidden", "true")),
-				gomponents.Text(s.Title+" "),
-				html.Span(html.Class("badge bg-secondary ms-1"), gomponents.Textf("%d", total)),
-			),
-		))
-
-		paneClass := "tab-pane fade"
-		if active {
-			paneClass = "tab-pane fade show active"
-		}
-
 		resID := "wres-" + s.Key
 
-		panes = append(panes, html.Div(
-			html.Class(paneClass),
-			html.ID(tabID),
-			html.Role("tabpanel"),
-			gomponents.Attr("aria-labelledby", tabID+"-tab"),
-			html.Div(
-				html.Class("pt-3"),
+		tabs = append(tabs, pageTab{
+			id:    "wanted-" + s.Key,
+			icon:  s.Icon,
+			label: s.Title,
+			badge: html.Span(html.Class("badge bg-secondary"), gomponents.Textf("%d", total)),
+			body: html.Div(
 				wantedFilterForm(s, resID),
 
 				// Results region — lazy-loads the first page.
@@ -432,66 +421,34 @@ func renderWantedContent() gomponents.Node {
 					),
 				),
 			),
-		))
+		})
 	}
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Page header.
-		html.Div(
-			html.Class("page-header-enhanced"),
+		renderPageHeaderActions(
+			"Wanted",
+			"Missing list entries across all media types. A title wanted by several media groups "+
+				"or lists has a row per list; filter by group or list and search each entry.",
 			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
+				html.Class("ms-auto"),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-outline-secondary btn-sm"),
+					gomponents.Attr("aria-label", "Refresh wanted list"),
+					hx.Get("/api/admin/wanted/partial"),
+					hx.Target("#wanted-content"),
+					hx.Swap("outerHTML"),
 					html.I(
-						html.Class("fas fa-bullseye header-icon"),
+						html.Class("fas fa-sync-alt me-1"),
 						gomponents.Attr("aria-hidden", "true"),
 					),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Wanted")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Missing list entries across all media types. A title wanted by several media groups "+
-								"or lists has a row per list; filter by group or list and search each entry.",
-						),
-					),
-				),
-				html.Div(
-					html.Class("ms-auto"),
-					html.Button(
-						html.Type("button"),
-						html.Class("btn btn-outline-secondary btn-sm"),
-						gomponents.Attr("aria-label", "Refresh wanted list"),
-						hx.Get("/api/admin/wanted/partial"),
-						hx.Target("#wanted-content"),
-						hx.Swap("outerHTML"),
-						html.I(
-							html.Class("fas fa-sync-alt me-1"),
-							gomponents.Attr("aria-hidden", "true"),
-						),
-						gomponents.Text("Refresh"),
-					),
+					gomponents.Text("Refresh"),
 				),
 			),
 		),
-
-		html.Div(
-			html.ID("wanted-content"),
-			html.Ul(
-				append(
-					[]gomponents.Node{html.Class("nav nav-tabs"), html.Role("tablist")},
-					tabs...)...,
-			),
-			html.Div(
-				append([]gomponents.Node{html.Class("tab-content")}, panes...)...,
-			),
-		),
-
+		html.Div(html.ID("wanted-content"), renderHorizontalTabs("Media types", tabs)),
 		wantedScript(),
 	)
 }
@@ -522,7 +479,8 @@ func renderWantedTab(ctx *gin.Context) {
 
 	// Clamp before querying so an out-of-range page shows the last page's
 	// rows rather than an empty table under a "page N of M" header.
-	if totalPages := (total + wantedPageSize - 1) / wantedPageSize; totalPages > 0 && page > totalPages {
+	if totalPages := (total + wantedPageSize - 1) / wantedPageSize; totalPages > 0 &&
+		page > totalPages {
 		page = totalPages
 	}
 
@@ -530,6 +488,7 @@ func renderWantedTab(ctx *gin.Context) {
 	rows := database.StructscanT[wantedRow](false, uint(wantedPageSize), rq, rargs...)
 
 	var buf strings.Builder
+
 	wantedResults(sec, f, page, total, rows).Render(&buf)
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
 	ctx.String(http.StatusOK, buf.String())
@@ -544,18 +503,30 @@ func wantedListCells(lists []wantedList, name string) []gomponents.Node {
 			html.Td(html.Class("text-muted"), gomponents.Text("—")),
 			html.Td(
 				gomponents.Text(name+" "),
-				html.Span(html.Class("badge bg-warning text-dark"), gomponents.Text("not configured")),
+				html.Span(
+					html.Class("badge bg-warning text-dark"),
+					gomponents.Text("not configured"),
+				),
 			),
 		}
 	}
 
 	list := []gomponents.Node{gomponents.Text(l.Name)}
 	if !l.Enabled {
-		list = append(list, gomponents.Text(" "), html.Span(html.Class("badge bg-secondary"), gomponents.Text("disabled")))
+		list = append(
+			list,
+			gomponents.Text(" "),
+			html.Span(html.Class("badge bg-secondary"), gomponents.Text("disabled")),
+		)
 	}
 
 	return []gomponents.Node{
-		html.Td(html.Span(html.Class("badge bg-light text-dark border"), gomponents.Text(l.Group))),
+		html.Td(
+			html.Span(
+				html.Class("badge bg-body-tertiary text-body border"),
+				gomponents.Text(l.Group),
+			),
+		),
 		html.Td(list...),
 	}
 }
@@ -599,8 +570,11 @@ func wantedResults(
 	for _, r := range rows {
 		idStr := strconv.FormatUint(uint64(r.ID), 10)
 
-		cells := []gomponents.Node{html.Td(gomponents.Text(r.Label))}
-		cells = append(cells, wantedListCells(lists, r.Listname)...)
+		listCells := wantedListCells(lists, r.Listname)
+		cells := make([]gomponents.Node, 0, len(listCells)+2)
+
+		cells = append(cells, html.Td(gomponents.Text(r.Label)))
+		cells = append(cells, listCells...)
 		cells = append(cells, html.Td(
 			html.Class("text-end"),
 			html.Button(
@@ -633,8 +607,16 @@ func wantedResults(
 				html.THead(
 					html.Tr(
 						html.Th(gomponents.Attr("scope", "col"), gomponents.Text(sec.Title)),
-						html.Th(gomponents.Attr("scope", "col"), html.Style("width: 9rem;"), gomponents.Text("Media Group")),
-						html.Th(gomponents.Attr("scope", "col"), html.Style("width: 16rem;"), gomponents.Text("List")),
+						html.Th(
+							gomponents.Attr("scope", "col"),
+							html.Style("width: 9rem;"),
+							gomponents.Text("Media Group"),
+						),
+						html.Th(
+							gomponents.Attr("scope", "col"),
+							html.Style("width: 16rem;"),
+							gomponents.Text("List"),
+						),
 						html.Th(
 							gomponents.Attr("scope", "col"),
 							html.Class("text-end"),

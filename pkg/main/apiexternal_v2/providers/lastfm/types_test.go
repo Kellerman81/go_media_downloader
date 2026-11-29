@@ -6,7 +6,11 @@ import (
 )
 
 func TestBestImage(t *testing.T) {
-	imgs := []lfmImage{{URL: "s", Size: "small"}, {URL: "", Size: "extralarge"}, {URL: "l", Size: "large"}}
+	imgs := []lfmImage{
+		{URL: "s", Size: "small"},
+		{URL: "", Size: "extralarge"},
+		{URL: "l", Size: "large"},
+	}
 	if got := bestImage(imgs); got != "l" {
 		t.Errorf("bestImage = %q, want the large one (empty extralarge skipped)", got)
 	}
@@ -22,11 +26,19 @@ func TestBestImage(t *testing.T) {
 
 func TestConvertCharts(t *testing.T) {
 	artists := convertChartArtists([]lfmChartArtist{
-		{Name: "Queen", MBID: "q", Playcount: "1000", Listeners: "n/a", Image: []lfmImage{{URL: "img", Size: "medium"}}},
+		{
+			Name:      "Queen",
+			MBID:      "q",
+			Playcount: "1000",
+			Listeners: "n/a",
+			Image:     []lfmImage{{URL: "img", Size: "medium"}},
+		},
 		{Name: "ABBA"},
 	})
-	if len(artists) != 2 || artists[0].Rank != 1 || artists[1].Rank != 2 || artists[0].Playcount != 1000 ||
-		artists[0].Listeners != 0 || artists[0].ImageURL != "img" {
+	if len(artists) != 2 || artists[0].Rank != 1 || artists[1].Rank != 2 ||
+		artists[0].Playcount != 1000 ||
+		artists[0].Listeners != 0 ||
+		artists[0].ImageURL != "img" {
 		t.Errorf("artists = %+v", artists)
 	}
 
@@ -36,7 +48,8 @@ func TestConvertCharts(t *testing.T) {
 	track.Listeners = "42"
 
 	tracks := convertChartTracks([]lfmChartTrack{track})
-	if len(tracks) != 1 || tracks[0].Artist != "Queen" || tracks[0].Listeners != 42 || tracks[0].Rank != 1 {
+	if len(tracks) != 1 || tracks[0].Artist != "Queen" || tracks[0].Listeners != 42 ||
+		tracks[0].Rank != 1 {
 		t.Errorf("tracks = %+v", tracks)
 	}
 

@@ -49,12 +49,12 @@ const (
 	ClassListGroup       = "list-group"
 	ClassListGroupItem   = "list-group-item"
 	ClassCard            = "card shadow-sm"
-	ClassCardHeader      = "card-header bg-gradient text-dark"
-	ClassCardBody        = "card-body bg-light"
+	ClassCardHeader      = "card-header"
+	ClassCardBody        = "card-body"
 	ClassCardBorder      = "card border-primary shadow-sm"
 	ClassBadge           = "badge bg-primary"
 	ClassCollapse        = "collapse"
-	ClassArrayItem       = "array-item-enhanced card border-primary shadow-sm"
+	ClassArrayItem       = "array-item-enhanced card mb-3"
 	ClassDFlex           = "d-flex mb-2"
 	ClassMb3             = "mb-3"
 
@@ -187,6 +187,7 @@ func processBatchOperation[T any](items []T, processor func(T) error) BatchOpera
 func getStringBuilder() *strings.Builder {
 	sb := stringBuilderPool.Get().(*strings.Builder)
 	sb.Reset()
+
 	return sb
 }
 
@@ -281,6 +282,7 @@ func nextFormRowIndex(form url.Values, prefix, suffix string) int {
 func nextRowIndexFromForm(ctx *gin.Context, prefix, suffix string) (int, bool) {
 	if err := ctx.Request.ParseForm(); err != nil {
 		ctx.String(http.StatusOK, "")
+
 		return 0, false
 	}
 
@@ -290,6 +292,7 @@ func nextRowIndexFromForm(ctx *gin.Context, prefix, suffix string) (int, bool) {
 // renderAddedRow writes a rendered add-row fragment as HTML.
 func renderAddedRow(ctx *gin.Context, form gomponents.Node) {
 	var buf strings.Builder
+
 	form.Render(&buf)
 	ctx.Header("Content-Type", "text/html")
 	ctx.String(http.StatusOK, buf.String())
@@ -582,6 +585,7 @@ func createPathsConfig(index string, c *gin.Context) (config.PathsConfig, error)
 		SetBool(&cfg.Usepresort, "Usepresort").
 		SetBool(&cfg.DeleteWrongLanguage, "DeleteWrongLanguage").
 		SetBool(&cfg.DetectAudioLanguage, "DetectAudioLanguage").
+		SetString(&cfg.AudioLanguageSource, "AudioLanguageSource").
 		SetBool(&cfg.DeleteDisallowed, "DeleteDisallowed").
 		SetBool(&cfg.CheckRuntime, "CheckRuntime").
 		SetBool(&cfg.DeleteWrongRuntime, "DeleteWrongRuntime").
@@ -662,8 +666,8 @@ func fieldNameToUserFriendly(fieldName string) string {
 		"Kb":      "KB",
 	}
 
-	for old, new := range replacements {
-		result = strings.ReplaceAll(result, old, new)
+	for from, to := range replacements {
+		result = strings.ReplaceAll(result, from, to)
 	}
 
 	return result
@@ -701,6 +705,7 @@ func saveRegexConfigs(configs []config.RegexConfig) error {
 // filterStringArray filters out empty strings from array.
 func filterStringArray(input []string) []string {
 	var filtered []string
+
 	for _, item := range input {
 		if item != "" {
 			filtered = append(filtered, item)
@@ -793,6 +798,7 @@ func createQualityConfig(index string, c *gin.Context) (config.QualityConfig, er
 		SetStringArrayFromForm(&qualityConfig.WantedQuality, "WantedQuality").
 		SetStringArrayFromForm(&qualityConfig.WantedAudio, "WantedAudio").
 		SetStringArrayFromForm(&qualityConfig.WantedCodec, "WantedCodec").
+		SetStringArrayFromForm(&qualityConfig.WantedSystem, "WantedSystem").
 		SetStringArrayFromForm(&qualityConfig.TitleStripSuffixForSearch, "TitleStripSuffixForSearch").
 		SetStringArrayFromForm(&qualityConfig.TitleStripPrefixForSearch, "TitleStripPrefixForSearch").
 		SetString(&qualityConfig.CutoffResolution, "CutoffResolution").
@@ -821,6 +827,7 @@ func createQualityConfig(index string, c *gin.Context) (config.QualityConfig, er
 
 	// Parse nested configurations
 	reorder, err := createQualityReorderConfigs(index, c)
+
 	qualityConfig.QualityReorder = reorder
 	qualityConfig.Indexer = createQualityIndexerConfigs(index, c)
 
@@ -1187,7 +1194,10 @@ func (cb *ConfigBuilder) key(fieldName string) string {
 }
 
 func (cb *ConfigBuilder) invalid(fieldName, value, want string) {
-	cb.errs = append(cb.errs, fmt.Errorf("%s: invalid value %q (expected %s)", cb.key(fieldName), value, want))
+	cb.errs = append(
+		cb.errs,
+		fmt.Errorf("%s: invalid value %q (expected %s)", cb.key(fieldName), value, want),
+	)
 }
 
 // parseIntField returns the trimmed int value of a field. ok is false when
@@ -1201,6 +1211,7 @@ func (cb *ConfigBuilder) parseIntField(fieldName string, minV, maxV int, want st
 	n, err := strconv.Atoi(value)
 	if err != nil || n < minV || n > maxV {
 		cb.invalid(fieldName, value, want)
+
 		return 0, false
 	}
 
@@ -1281,6 +1292,7 @@ func (cb *ConfigBuilder) SetStringFloatMap(
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil {
 			cb.invalid(fieldName+"["+k+"]", v, "a number")
+
 			continue
 		}
 
@@ -1295,6 +1307,7 @@ func (cb *ConfigBuilder) SetStringFloatMap(
 // SetFloat32 sets a float32 field. Empty input sets 0.
 func (cb *ConfigBuilder) SetFloat32(target *float32, fieldName string) *ConfigBuilder {
 	var f float64
+
 	if cb.setFloat(&f, fieldName, 32) {
 		*target = float32(f)
 	}
@@ -1305,6 +1318,7 @@ func (cb *ConfigBuilder) SetFloat32(target *float32, fieldName string) *ConfigBu
 // SetFloat64 sets a float64 field. Empty input sets 0.
 func (cb *ConfigBuilder) SetFloat64(target *float64, fieldName string) *ConfigBuilder {
 	cb.setFloat(target, fieldName, 64)
+
 	return cb
 }
 
@@ -1322,6 +1336,7 @@ func (cb *ConfigBuilder) setFloat(target *float64, fieldName string, bitSize int
 	f, err := strconv.ParseFloat(value, bitSize)
 	if err != nil {
 		cb.invalid(fieldName, value, "a number")
+
 		return false
 	}
 
@@ -1406,6 +1421,7 @@ func (cb *ConfigBuilder) SetIntArray(target *[]int, fieldName string) *ConfigBui
 			intVal, err := strconv.Atoi(trimmed)
 			if err != nil {
 				cb.invalid(fieldName, trimmed, "a whole number")
+
 				continue
 			}
 

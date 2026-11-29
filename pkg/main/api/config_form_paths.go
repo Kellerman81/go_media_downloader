@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 
@@ -179,6 +180,14 @@ func renderPathsConfigSections(
 					Type:    "checkbox",
 					Value:   configv.DetectAudioLanguage,
 					Options: nil,
+				},
+				{
+					Name:  "AudioLanguageSource",
+					Type:  "select",
+					Value: cmp.Or(configv.AudioLanguageSource, "tags"),
+					Options: convertMapToSelectOptions(
+						map[string][]string{"options": audioLanguageSources},
+					),
 				},
 				{
 					Name:    "DeleteDisallowed",

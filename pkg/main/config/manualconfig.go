@@ -69,6 +69,7 @@ func DecodeManualConfig(data []byte) (*MainManualConfig, error) {
 		// Entries the scan doesn't follow (an inline `config = [{...}]`
 		// array): read the keys from a generic decode instead.
 		var err error
+
 		if explicit, err = decodeManualKeys(data); err != nil {
 			return nil, err
 		}
@@ -103,12 +104,15 @@ func scanManualKeys(data []byte) (keys []ManualKeys, ok bool) {
 
 		switch e.Kind {
 		case unstable.KeyValue:
-			if inEntry {
-				it := e.Key()
-				if it.Next() {
-					keys[len(keys)-1] |= manualKeyBits[string(it.Node().Data)]
-				}
+			if !inEntry {
+				break
 			}
+
+			it := e.Key()
+			if it.Next() {
+				keys[len(keys)-1] |= manualKeyBits[string(it.Node().Data)]
+			}
+
 		case unstable.ArrayTable, unstable.Table:
 			it := e.Key()
 			if !it.Next() || string(it.Node().Data) != "config" {
@@ -183,6 +187,7 @@ func (g *ManualGlobalConfig) DefaultFor(key string) (any, bool) {
 		if g.Upgrade != nil {
 			return !*g.Upgrade, true
 		}
+
 	case manualKeyDontSearch:
 		if g.Search != nil {
 			return !*g.Search, true

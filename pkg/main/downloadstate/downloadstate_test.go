@@ -27,7 +27,9 @@ type fakeClient struct {
 	removed []string
 }
 
-func (f *fakeClient) DownloadStates(context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (f *fakeClient) DownloadStates(
+	context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	return f.states, nil
 }
 
@@ -54,8 +56,12 @@ type histRow struct {
 func history(t *testing.T, id uint) histRow {
 	t.Helper()
 
-	rows := database.StructscanT[histRow](false, 1,
-		"select download_state, download_progress, download_message, download_id from movie_histories where id = ?", id)
+	rows := database.StructscanT[histRow](
+		false,
+		1,
+		"select download_state, download_progress, download_message, download_id from movie_histories where id = ?",
+		id,
+	)
 	if len(rows) != 1 {
 		t.Fatalf("history row %d not found", id)
 	}
@@ -66,7 +72,11 @@ func history(t *testing.T, id uint) histRow {
 func lastscanSet(t *testing.T, movieID uint) bool {
 	t.Helper()
 
-	return database.Getdatarow[uint](false, "select count() from movies where id = ? and lastscan is not null", movieID) == 1
+	return database.Getdatarow[uint](
+		false,
+		"select count() from movies where id = ? and lastscan is not null",
+		movieID,
+	) == 1
 }
 
 // seed creates movie 1 with a set lastscan and one history row per title.
@@ -74,13 +84,17 @@ func seed(t *testing.T, titles ...string) []uint {
 	t.Helper()
 
 	exec(t, "insert into dbmovies (id, title, imdb_id) values (1, 'Heat', 'tt0113277')")
-	exec(t, "insert into movies (id, dbmovie_id, listname, missing, lastscan) values (1, 1, 'L', 1, datetime('now'))")
+	exec(
+		t,
+		"insert into movies (id, dbmovie_id, listname, missing, lastscan) values (1, 1, 'L', 1, datetime('now'))",
+	)
 
 	ids := make([]uint, 0, len(titles))
 	for _, title := range titles {
 		id, err := database.ExecNid(
 			"insert into movie_histories (title, url, downloaded_at, movie_id, dbmovie_id) values (?, 'u', datetime('now','localtime'), 1, 1)",
-			title)
+			title,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,14 +115,25 @@ func useClient(t *testing.T, c *fakeClient) {
 func TestCheck(t *testing.T) {
 	useTestDB(t)
 
-	ids := seed(t, "Heat.1995.1080p", "Heat.1995.720p", "Heat.1995.2160p", "Heat.1995.Gone", "Heat.1995.NoID")
+	ids := seed(
+		t,
+		"Heat.1995.1080p",
+		"Heat.1995.720p",
+		"Heat.1995.2160p",
+		"Heat.1995.Gone",
+		"Heat.1995.NoID",
+	)
 	Started(config.MediaTypeMovie, &ids[0], new("fake"), "aaaa")
 	Started(config.MediaTypeMovie, &ids[1], new("fake"), "BBBB")
 	Started(config.MediaTypeMovie, &ids[2], new("fake"), "cccc")
 	Started(config.MediaTypeMovie, &ids[3], new("fake"), "dddd")
 	Started(config.MediaTypeMovie, &ids[4], new("fake"), "")
 	// The vanished download has been missing for long enough.
-	exec(t, "update movie_histories set state_changed_at = datetime('now','localtime','-1 hour') where id = ?", ids[3])
+	exec(
+		t,
+		"update movie_histories set state_changed_at = datetime('now','localtime','-1 hour') where id = ?",
+		ids[3],
+	)
 
 	c := &fakeClient{states: map[string]apiexternal_v2.DownloadState{
 		"AAAA": {State: apiexternal_v2.DownloadDownloading, Progress: 42.4},
@@ -151,7 +176,14 @@ func TestOrganized(t *testing.T) {
 	Started(config.MediaTypeMovie, &ids[1], new("drone"), "")
 
 	// The folder name picks the older row over the newest one.
-	Organized(config.MediaTypeMovie, []uint{1}, "/dl/Heat.1995.1080p.BluRay-GRP", "/dl/Heat.1995.1080p.BluRay-GRP/heat.mkv", "", "")
+	Organized(
+		config.MediaTypeMovie,
+		[]uint{1},
+		"/dl/Heat.1995.1080p.BluRay-GRP",
+		"/dl/Heat.1995.1080p.BluRay-GRP/heat.mkv",
+		"",
+		"",
+	)
 
 	if got := history(t, ids[0]); got.State != Processed || got.Progress != 100 {
 		t.Errorf("matching row: %+v", got)
@@ -163,7 +195,11 @@ func TestOrganized(t *testing.T) {
 
 	Organized(config.MediaTypeMovie, []uint{1}, "/dl/x", "", "lower_quality", "lower quality")
 
-	if got := history(t, ids[1]); got.State != Rejected || got.Message != "lower_quality: lower quality" || !lastscanSet(t, 1) {
+	if got := history(
+		t,
+		ids[1],
+	); got.State != Rejected || got.Message != "lower_quality: lower quality" ||
+		!lastscanSet(t, 1) {
 		t.Errorf("lower quality: %+v, lastscan kept %t", got, lastscanSet(t, 1))
 	}
 
@@ -186,9 +222,18 @@ func TestCheckRowRemovesFailed(t *testing.T) {
 
 	k := kindOf(config.MediaTypeMovie)
 	r := &k.rows("id = ?", ids[0])[0]
-	states := map[string]apiexternal_v2.DownloadState{"ABC": {State: apiexternal_v2.DownloadFailed, Message: "x"}}
+	states := map[string]apiexternal_v2.DownloadState{
+		"ABC": {State: apiexternal_v2.DownloadFailed, Message: "x"},
+	}
 
-	checkRow(context.Background(), k, r, states, "fake", &config.DownloaderConfig{RemoveFailed: true})
+	checkRow(
+		context.Background(),
+		k,
+		r,
+		states,
+		"fake",
+		&config.DownloaderConfig{RemoveFailed: true},
+	)
 
 	if len(c.removed) != 1 || c.removed[0] != "abc" {
 		t.Errorf("removed %v, want the stored id abc", c.removed)
@@ -201,12 +246,23 @@ func TestCheckRowRemovesFailed(t *testing.T) {
 func TestOrganizedImportFolderSuffix(t *testing.T) {
 	useTestDB(t)
 
-	ids := seed(t, "a.season.of.promises.2026.720p.web.h264-norbit", "a.season.of.promises.2026.1080p.web.h264-norbit")
+	ids := seed(
+		t,
+		"a.season.of.promises.2026.720p.web.h264-norbit",
+		"a.season.of.promises.2026.1080p.web.h264-norbit",
+	)
 	Started(config.MediaTypeMovie, &ids[0], new("en"), "")
 	Started(config.MediaTypeMovie, &ids[1], new("en"), "")
 
 	folder := "/downloads/completed/Movies/a.season.of.promises.2026.720p.web.h264-norbit (tt46075510)"
-	Organized(config.MediaTypeMovie, []uint{1}, folder, folder+"/a.season.of.promises.2026.720p.web.h264-norbit (tt46075510).mkv", "", "")
+	Organized(
+		config.MediaTypeMovie,
+		[]uint{1},
+		folder,
+		folder+"/a.season.of.promises.2026.720p.web.h264-norbit (tt46075510).mkv",
+		"",
+		"",
+	)
 
 	if got := history(t, ids[0]); got.State != Processed {
 		t.Errorf("organized row: %+v", got)
@@ -219,9 +275,12 @@ func TestOrganizedImportFolderSuffix(t *testing.T) {
 
 func TestImportNames(t *testing.T) {
 	tests := map[string][]string{
-		"Heat.1995.1080p-GRP (tt0113277)": {"heat 1995 1080p grp (tt0113277)", "heat 1995 1080p grp"},
-		"Heat.1995.1080p-GRP":             {"heat 1995 1080p grp"},
-		"Show.S01E01 (76568)":             {"show s01e01 (76568)", "show s01e01"},
+		"Heat.1995.1080p-GRP (tt0113277)": {
+			"heat 1995 1080p grp (tt0113277)",
+			"heat 1995 1080p grp",
+		},
+		"Heat.1995.1080p-GRP": {"heat 1995 1080p grp"},
+		"Show.S01E01 (76568)": {"show s01e01 (76568)", "show s01e01"},
 	}
 	for in, want := range tests {
 		if got := importNames(in); !slices.Equal(got, want) {
@@ -242,7 +301,12 @@ func TestPendingFor(t *testing.T) {
 	}
 
 	// Two days old: a client-reported download still counts, a plain "added" no longer does.
-	exec(t, "update movie_histories set downloaded_at = datetime('now','localtime','-2 days') where id in (?, ?)", ids[1], ids[2])
+	exec(
+		t,
+		"update movie_histories set downloaded_at = datetime('now','localtime','-2 days') where id in (?, ?)",
+		ids[1],
+		ids[2],
+	)
 
 	got := PendingFor(config.MediaTypeMovie, new(uint(1)))
 	if len(got) != 3 {

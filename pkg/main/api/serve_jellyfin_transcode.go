@@ -19,12 +19,15 @@ import (
 
 // jfDeviceProfile is the part of an app's device profile used here.
 type jfDeviceProfile struct {
-	DirectPlayProfiles []struct {
-		Container  string `json:"Container"`
-		VideoCodec string `json:"VideoCodec"`
-		AudioCodec string `json:"AudioCodec"`
-		Type       string `json:"Type"`
-	} `json:"DirectPlayProfiles"`
+	DirectPlayProfiles []jfDeviceProfileDirectPlayProfiles `json:"DirectPlayProfiles"`
+}
+
+// jfDeviceProfileDirectPlayProfiles is the DirectPlayProfiles part of jfDeviceProfile.
+type jfDeviceProfileDirectPlayProfiles struct {
+	Container  string `json:"Container"`
+	VideoCodec string `json:"VideoCodec"`
+	AudioCodec string `json:"AudioCodec"`
+	Type       string `json:"Type"`
 }
 
 // jfPlaybackRequest is the body of a playback info request.
@@ -54,7 +57,11 @@ func listHas(list, v string) bool {
 }
 
 // jfContainerNames are the other names apps give a container.
-var jfContainerNames = map[string][]string{"mkv": {"mkv", "matroska", "webm"}, "m4v": {"m4v", "mp4", "mov"}, "mp4": {"mp4", "m4v", "mov"}}
+var jfContainerNames = map[string][]string{
+	"mkv": {"mkv", "matroska", "webm"},
+	"m4v": {"m4v", "mp4", "mov"},
+	"mp4": {"mp4", "m4v", "mov"},
+}
 
 // directPlayable reports whether the device profile plays a video file as
 // it is (no profile: yes).
@@ -81,7 +88,8 @@ func directPlayable(dp *jfDeviceProfile, container string, p playProbe) bool {
 			}
 		}
 
-		if containerOK && listHas(pr.VideoCodec, p.VCodec) && (p.ACodec == "" || listHas(pr.AudioCodec, p.ACodec)) {
+		if containerOK && listHas(pr.VideoCodec, p.VCodec) &&
+			(p.ACodec == "" || listHas(pr.AudioCodec, p.ACodec)) {
 			return true
 		}
 	}
@@ -102,7 +110,8 @@ func jfQuality(p playProbe, maxBps int64) string {
 
 	for _, vp := range profiles {
 		kbps := vp.VKbps + vp.AKbps
-		if int64(kbps)*1000 <= maxBps && kbps > bestKbps && (p.Height == 0 || vp.Height <= max(p.Height, 240)) {
+		if int64(kbps)*1000 <= maxBps && kbps > bestKbps &&
+			(p.Height == 0 || vp.Height <= max(p.Height, 240)) {
 			best, bestKbps = vp.Name, kbps
 		}
 	}
@@ -128,7 +137,13 @@ func jfQuality(p playProbe, maxBps int64) string {
 
 // jfTranscodeInfo sets how a video source plays for an app: as it is, or
 // through the transcoding URL.
-func jfTranscodeInfo(c *gin.Context, ms *jfMediaSource, itemID, playSession string, p playProbe, req *jfPlaybackRequest) {
+func jfTranscodeInfo(
+	c *gin.Context,
+	ms *jfMediaSource,
+	itemID, playSession string,
+	p playProbe,
+	req *jfPlaybackRequest,
+) {
 	if ms.VideoType == "" {
 		return
 	}
@@ -170,12 +185,14 @@ var jfHLSSessions sync.Map // PlaySessionId -> HLS session ID
 func jfMaster(c *gin.Context, p map[string]string) {
 	if _, ok := jfLoad(c, jfGroups(c), p["id"]); !ok {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	f, ok := jfFileFor(p["id"], jfParam(c, "mediaSourceId"))
 	if !ok || (f.Kind != "movie" && f.Kind != "episode") {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -184,19 +201,24 @@ func jfMaster(c *gin.Context, p map[string]string) {
 
 	if streamBlocked(acc.Name, f.Kind, fileID) {
 		c.AbortWithStatus(http.StatusGone)
+
 		return
 	}
 
 	probe, err := probeMedia(c.Request.Context(), f.Location)
 	if err != nil || probe.VCodec == "" {
 		c.AbortWithStatus(http.StatusBadRequest)
+
 		return
 	}
 
 	sel := defaultSel
 
 	// Stream indexes as jfStreamsOf numbers them: the video first.
-	if a, err := strconv.Atoi(jfParam(c, "audioStreamIndex")); err == nil && a >= 1 && a-1 < max(len(probe.AudioTracks), 1) {
+	if a, err := strconv.Atoi(
+		jfParam(c, "audioStreamIndex"),
+	); err == nil && a >= 1 &&
+		a-1 < max(len(probe.AudioTracks), 1) {
 		sel.Audio = a - 1
 	}
 
@@ -206,7 +228,12 @@ func jfMaster(c *gin.Context, p map[string]string) {
 	}
 
 	start := 0.0
-	if ticks, err := strconv.ParseInt(jfParam(c, "startTimeTicks"), 10, 64); err == nil && ticks > 0 {
+	if ticks, err := strconv.ParseInt(
+		jfParam(c, "startTimeTicks"),
+		10,
+		64,
+	); err == nil &&
+		ticks > 0 {
 		start = float64(ticks) / 1e7
 	}
 
@@ -216,9 +243,21 @@ func jfMaster(c *gin.Context, p map[string]string) {
 		hlsStop(old.(string))
 	}
 
-	id, _, status, err := startHLS(c.Request.Context(), acc.Name, f.Kind, fileID, f.Location, playKinds[f.Kind], probe, quality, start, sel)
+	id, _, status, err := startHLS(
+		c.Request.Context(),
+		acc.Name,
+		f.Kind,
+		fileID,
+		f.Location,
+		playKinds[f.Kind],
+		probe,
+		quality,
+		start,
+		sel,
+	)
 	if err != nil {
 		c.String(status, err.Error())
+
 		return
 	}
 
@@ -234,8 +273,12 @@ func jfMaster(c *gin.Context, p map[string]string) {
 	}
 
 	c.Header("Cache-Control", "no-store")
-	c.Data(http.StatusOK, "application/vnd.apple.mpegurl", []byte("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH="+
-		strconv.Itoa(max(kbps, 1)*1000)+"\n/jellyfin/hls/"+id+"/index.m3u8\n"))
+	c.Data(
+		http.StatusOK,
+		"application/vnd.apple.mpegurl",
+		[]byte("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH="+
+			strconv.Itoa(max(kbps, 1)*1000)+"\n/jellyfin/hls/"+id+"/index.m3u8\n"),
+	)
 }
 
 // jfHLSFile serves a file of a conversion (/hls/{sid}/{file}): the
@@ -244,10 +287,12 @@ func jfHLSFile(c *gin.Context, p map[string]string) {
 	v, ok := hlsSessions.Load(p["sid"])
 	if !ok {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	c.Set("session", &Session{UserID: v.(*hlsSession).owner})
+
 	c.Params = gin.Params{{Key: "sid", Value: p["sid"]}, {Key: "file", Value: p["file"]}}
 	HandlePlayerHLSFile(c)
 }
@@ -269,10 +314,15 @@ func init() {
 	}
 
 	jfRoute2(http.MethodGet, "hls/{sid}/{file}", true, jfHLSFile)
-	jfRoute2(http.MethodDelete, "videos/activeencodings", false, func(c *gin.Context, _ map[string]string) {
-		jfStopTranscode(jfParam(c, "playSessionId"))
-		c.Status(http.StatusNoContent)
-	})
+	jfRoute2(
+		http.MethodDelete,
+		"videos/activeencodings",
+		false,
+		func(c *gin.Context, _ map[string]string) {
+			jfStopTranscode(jfParam(c, "playSessionId"))
+			c.Status(http.StatusNoContent)
+		},
+	)
 }
 
 // jfBitrateMaxBytes caps the speed test.

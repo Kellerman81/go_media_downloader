@@ -33,10 +33,21 @@ func TestCalendarStateRange(t *testing.T) {
 
 		first, last := st.Range()
 		if first.Format("2006-01-02") != tc.first || last.Format("2006-01-02") != tc.last {
-			t.Errorf("%s: range %s..%s, want %s..%s", tc.view, first.Format("2006-01-02"), last.Format("2006-01-02"), tc.first, tc.last)
+			t.Errorf(
+				"%s: range %s..%s, want %s..%s",
+				tc.view,
+				first.Format("2006-01-02"),
+				last.Format("2006-01-02"),
+				tc.first,
+				tc.last,
+			)
 		}
 
-		if p, n := st.Step(-1).Format("2006-01-02"), st.Step(1).Format("2006-01-02"); p != tc.prev || n != tc.next {
+		if p, n := st.Step(-1).
+			Format("2006-01-02"),
+			st.Step(1).
+				Format("2006-01-02"); p != tc.prev ||
+			n != tc.next {
 			t.Errorf("%s: steps %s / %s, want %s / %s", tc.view, p, n, tc.prev, tc.next)
 		}
 	}
@@ -45,10 +56,33 @@ func TestCalendarStateRange(t *testing.T) {
 func TestMergeCalendarEvents(t *testing.T) {
 	d := calDate("2025-12-01")
 	merged := mergeCalendarEvents([]calendarEvent{
-		{ID: 2, Type: "movie", Title: "B", Date: d, Listname: "EN Watchlist", dbKey: "7", Monitored: true},
+		{
+			ID:        2,
+			Type:      "movie",
+			Title:     "B",
+			Date:      d,
+			Listname:  "EN Watchlist",
+			dbKey:     "7",
+			Monitored: true,
+		},
 		{ID: 1, Type: "movie", Title: "A", Date: d, Listname: "EN Hallmark", dbKey: "5"},
-		{ID: 3, Type: "movie", Title: "B", Date: d, Listname: "EN Hallmark", dbKey: "7", Downloaded: true},
-		{ID: 4, Type: "series", Title: "B", Date: d, Listname: "EN", dbKey: "7"}, // same id, other type
+		{
+			ID:         3,
+			Type:       "movie",
+			Title:      "B",
+			Date:       d,
+			Listname:   "EN Hallmark",
+			dbKey:      "7",
+			Downloaded: true,
+		},
+		{
+			ID:       4,
+			Type:     "series",
+			Title:    "B",
+			Date:     d,
+			Listname: "EN",
+			dbKey:    "7",
+		}, // same id, other type
 	})
 
 	if len(merged) != 3 || merged[0].Title != "A" {
@@ -58,8 +92,13 @@ func TestMergeCalendarEvents(t *testing.T) {
 	// Watchlist still wants the file Hallmark has: partly downloaded, and
 	// Play and the ID go to the entry with the file.
 	b := merged[1]
-	if b.Type != "movie" || b.ID != 3 || b.Listname != "EN Watchlist, EN Hallmark" || b.Downloaded || !b.Partial ||
-		b.Status != "Partly downloaded" || !b.Overdue || len(b.Entries) != 2 || b.Entries[0].ID != 2 {
+	if b.Type != "movie" || b.ID != 3 || b.Listname != "EN Watchlist, EN Hallmark" ||
+		b.Downloaded ||
+		!b.Partial ||
+		b.Status != "Partly downloaded" ||
+		!b.Overdue ||
+		len(b.Entries) != 2 ||
+		b.Entries[0].ID != 2 {
 		t.Errorf("merged movie = %+v", b)
 	}
 
@@ -126,9 +165,13 @@ func TestCalendarICalHandler(t *testing.T) {
 	}
 
 	body, disposition := get("view=week&filter=all&date=" + day)
-	if strings.Count(body, "BEGIN:VEVENT") != 2 || !strings.Contains(body, `SUMMARY:Upcoming\, Part 1`) ||
-		!strings.Contains(body, "SUMMARY:Show S01E02") || !strings.Contains(body, `Lists: EN List\, Other List`) ||
-		!strings.Contains(body, `Line one\nLine two`) || strings.Contains(body, `\\n`) || !strings.Contains(body, "DTEND;VALUE=DATE:") {
+	if strings.Count(body, "BEGIN:VEVENT") != 2 ||
+		!strings.Contains(body, `SUMMARY:Upcoming\, Part 1`) ||
+		!strings.Contains(body, "SUMMARY:Show S01E02") ||
+		!strings.Contains(body, `Lists: EN List\, Other List`) ||
+		!strings.Contains(body, `Line one\nLine two`) ||
+		strings.Contains(body, `\\n`) ||
+		!strings.Contains(body, "DTEND;VALUE=DATE:") {
 		t.Errorf("all:\n%s", body)
 	}
 
@@ -136,12 +179,20 @@ func TestCalendarICalHandler(t *testing.T) {
 		t.Errorf("filename %q", disposition)
 	}
 
-	if body, _ := get("view=week&filter=movies&date=" + day); strings.Count(body, "BEGIN:VEVENT") != 1 || strings.Contains(body, "Show") {
+	if body, _ := get(
+		"view=week&filter=movies&date=" + day,
+	); strings.Count(body, "BEGIN:VEVENT") != 1 ||
+		strings.Contains(body, "Show") {
 		t.Errorf("movies only:\n%s", body)
 	}
 
 	// The episode is downloaded, so "only missing" leaves the movie.
-	if body, _ := get("view=week&filter=all&missing=1&date=" + day); strings.Count(body, "BEGIN:VEVENT") != 1 ||
+	if body, _ := get(
+		"view=week&filter=all&missing=1&date=" + day,
+	); strings.Count(
+		body,
+		"BEGIN:VEVENT",
+	) != 1 ||
 		!strings.Contains(body, "X-WR-CALNAME:Media Calendar (missing)") {
 		t.Errorf("only missing:\n%s", body)
 	}
@@ -177,13 +228,17 @@ func TestCalendarImageURL(t *testing.T) {
 
 func TestCalendarEventAttrs(t *testing.T) {
 	var b strings.Builder
-	if err := html.Div(calendarEventAttrs(calendarEvent{ID: 3, Title: `Tom's "Show" <b>`, Type: "movie", PosterURL: "https://x/p.jpg"})).Render(&b); err != nil {
+	if err := html.Div(calendarEventAttrs(calendarEvent{ID: 3, Title: `Tom's "Show" <b>`, Type: "movie", PosterURL: "https://x/p.jpg"})).
+		Render(&b); err != nil {
 		t.Fatal(err)
 	}
 
 	out := b.String()
 	// The JSON is HTML-escaped inside the attribute, so quotes and tags can't break out.
-	if !strings.Contains(out, `data-event="{&#34;id&#34;:3,&#34;title&#34;:&#34;Tom&#39;s \&#34;Show\&#34; \u003cb\u003e&#34;`) ||
+	if !strings.Contains(
+		out,
+		`data-event="{&#34;id&#34;:3,&#34;title&#34;:&#34;Tom&#39;s \&#34;Show\&#34; \u003cb\u003e&#34;`,
+	) ||
 		!strings.Contains(out, `onclick="showEventDetails(JSON.parse(this.dataset.event))"`) ||
 		!strings.Contains(out, `&#34;posterUrl&#34;:&#34;https://x/p.jpg&#34;`) {
 		t.Errorf("attrs:\n%s", out)
@@ -215,7 +270,14 @@ func TestCalendarBooks(t *testing.T) {
 func TestCalendarExternalLinks(t *testing.T) {
 	audiobooks := mediaGroup("Audiobooks")
 	audiobooks[0].AudibleRegion = "de"
-	useMediaConfig(t, config.MediaConfig{AudioBooks: audiobooks, Music: mediaGroup("Music"), Books: mediaGroup("Books")})
+	useMediaConfig(
+		t,
+		config.MediaConfig{
+			AudioBooks: audiobooks,
+			Music:      mediaGroup("Music"),
+			Books:      mediaGroup("Books"),
+		},
+	)
 
 	day := time.Now().UTC().Format("2006-01-02")
 	for _, q := range []string{
@@ -288,7 +350,10 @@ func TestBookLinksWithoutIDs(t *testing.T) {
 		t.Errorf("links = %+v", links)
 	}
 
-	if l := audiobookLinks(&AudiobookCalendarQuery{Title: "X", ASIN: "B1"}, "nowhere"); l[0].URL != "https://www.audible.com/pd/B1" {
+	if l := audiobookLinks(
+		&AudiobookCalendarQuery{Title: "X", ASIN: "B1"},
+		"nowhere",
+	); l[0].URL != "https://www.audible.com/pd/B1" {
 		t.Errorf("unknown region: %+v", l)
 	}
 }
@@ -319,7 +384,12 @@ func TestCalendarSeriesScraperLink(t *testing.T) {
 		links[e.EpTitle] = e.Links
 	}
 
-	if want := []calendarExtLink{{Label: "Source", URL: "https://site.example/videos/1", Icon: "fa-solid fa-globe"}}; !reflect.DeepEqual(links["Scene"], want) {
+	if want := []calendarExtLink{
+		{Label: "Source", URL: "https://site.example/videos/1", Icon: "fa-solid fa-globe"},
+	}; !reflect.DeepEqual(
+		links["Scene"],
+		want,
+	) {
 		t.Errorf("links = %+v", links)
 	}
 
@@ -330,7 +400,13 @@ func TestCalendarSeriesScraperLink(t *testing.T) {
 
 func TestCalendarLibraryFeatures(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	useMediaConfig(t, config.MediaConfig{Movies: append(mediaGroup("EN"), mediaGroup("DE")...), Series: mediaGroup("X")})
+	useMediaConfig(
+		t,
+		config.MediaConfig{
+			Movies: append(mediaGroup("EN"), mediaGroup("DE")...),
+			Series: mediaGroup("X"),
+		},
+	)
 
 	today := time.Now() // local, like the calendar: UTC is a day behind after midnight
 	past, todayS := today.AddDate(0, 0, -2).Format("2006-01-02"), today.Format("2006-01-02")
@@ -373,40 +449,55 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 		t.Errorf("late = %+v", late)
 	}
 
-	if fresh.Overdue || !fresh.New || fresh.LibraryURL != "/api/admin/library?group=movie_DE#movie/2" {
+	if fresh.Overdue || !fresh.New ||
+		fresh.LibraryURL != "/api/admin/library?group=movie_DE#movie/2" {
 		t.Errorf("fresh = %+v", fresh)
 	}
 
 	// Episodes open their series in the Library, with the series cover and a frame.
-	if epB.LibraryURL != "/api/admin/library?group=serie_X#series/4" || epB.PosterURL != "/api/admin/library/cover/series/1" ||
+	if epB.LibraryURL != "/api/admin/library?group=serie_X#series/4" ||
+		epB.PosterURL != "/api/admin/library/cover/series/1" ||
 		epB.ThumbURL != "/api/admin/library/thumb/episode/7" {
 		t.Errorf("episode = %+v", epB)
 	}
 
 	both := byTitle["Both"]
-	if !both.Partial || both.Downloaded || !both.Overdue || both.ID != 4 || len(both.Entries) != 2 ||
-		both.Entries[0].Group != "movie_EN" || both.Entries[1].LibraryURL != "/api/admin/library?group=movie_DE#movie/4" {
+	if !both.Partial || both.Downloaded || !both.Overdue || both.ID != 4 ||
+		len(both.Entries) != 2 ||
+		both.Entries[0].Group != "movie_EN" ||
+		both.Entries[1].LibraryURL != "/api/admin/library?group=movie_DE#movie/4" {
 		t.Errorf("both = %+v", both)
 	}
 
 	// Filters: media group and genre. Within a group an event has only that
 	// group's entry and state.
 	ev := (calendarState{View: "month", Filter: "all", Date: st.Date, Group: "movie_DE"}).Events()
-	if len(ev) != 2 || ev[0].Title != "Both" || !ev[0].Downloaded || ev[0].Partial || len(ev[0].Entries) != 1 || ev[1].Title != "Fresh One" {
+	if len(ev) != 2 || ev[0].Title != "Both" || !ev[0].Downloaded || ev[0].Partial ||
+		len(ev[0].Entries) != 1 ||
+		ev[1].Title != "Fresh One" {
 		t.Errorf("group filter DE: %+v", ev)
 	}
 
 	ev = (calendarState{View: "month", Filter: "all", Date: st.Date, Group: "movie_EN", OnlyMissing: true}).Events()
-	if len(ev) != 2 || ev[0].Title != "Both" || ev[0].Downloaded || !ev[0].Overdue || ev[0].ID != 3 {
+	if len(ev) != 2 || ev[0].Title != "Both" || ev[0].Downloaded || !ev[0].Overdue ||
+		ev[0].ID != 3 {
 		t.Errorf("group filter EN: %+v", ev)
 	}
 
-	if ev := (calendarState{View: "month", Filter: "all", Date: st.Date, Genre: "horror"}).Events(); len(ev) != 1 || ev[0].Title != "Late One" {
+	if ev := (calendarState{View: "month", Filter: "all", Date: st.Date, Genre: "horror"}).Events(); len(
+		ev,
+	) != 1 ||
+		ev[0].Title != "Late One" {
 		t.Errorf("genre filter: %+v", ev)
 	}
 
 	// The three episodes collapse into one group; movies stay single.
-	groups := groupCalendarEvents(slices.DeleteFunc(st.Events(), func(e calendarEvent) bool { return e.Date.Format("2006-01-02") != todayS }))
+	groups := groupCalendarEvents(
+		slices.DeleteFunc(
+			st.Events(),
+			func(e calendarEvent) bool { return e.Date.Format("2006-01-02") != todayS },
+		),
+	)
 	if len(groups) != 2 || calendarEventCount(groups) != 4 {
 		t.Errorf("groups = %d of %d events", len(groups), calendarEventCount(groups))
 	}
@@ -435,12 +526,18 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 		return w.Code, w.Body.String()
 	}
 
-	if code, body := play("type=series&id=12"); code != http.StatusOK || !strings.Contains(body, `{"kind":"episode","id":7,"label":"B Ep B"}`) ||
+	if code, body := play(
+		"type=series&id=12",
+	); code != http.StatusOK ||
+		!strings.Contains(body, `{"kind":"episode","id":7,"label":"B Ep B"}`) ||
 		!strings.Contains(body, `"entry":"girlsway"`) {
 		t.Errorf("episode playlist: %d %s", code, body)
 	}
 
-	if code, body := play("type=movie&id=1"); code != http.StatusOK || !strings.Contains(body, `"list":[]`) {
+	if code, body := play(
+		"type=movie&id=1",
+	); code != http.StatusOK ||
+		!strings.Contains(body, `"list":[]`) {
 		t.Errorf("movie without files: %d %s", code, body)
 	}
 
@@ -460,7 +557,27 @@ func TestMovieLinksWebsite(t *testing.T) {
 	}
 
 	links := movieLinks("tt0092494", 0, 0, "https://example.com/film")
-	if !slices.ContainsFunc(links, func(l calendarExtLink) bool { return l.URL == "https://example.com/film" }) {
+	if !slices.ContainsFunc(
+		links,
+		func(l calendarExtLink) bool { return l.URL == "https://example.com/film" },
+	) {
 		t.Errorf("own website missing: %+v", links)
+	}
+}
+
+// TestCalendarLegend: the legend shows every event color with its status.
+func TestCalendarLegend(t *testing.T) {
+	out := renderComponentToString(renderCalendarLegend())
+
+	for _, e := range []calendarEvent{{Downloaded: true}, {Partial: true}, {Overdue: true}, {Monitored: true}, {}} {
+		if !strings.Contains(out, getEventBadgeColor(e)) {
+			t.Errorf("legend lacks %s", getEventBadgeColor(e))
+		}
+	}
+
+	for _, label := range []string{"Downloaded", "Partly downloaded", "Overdue", "Monitored", "Unmonitored", "New"} {
+		if !strings.Contains(out, label) {
+			t.Errorf("legend lacks %q", label)
+		}
 	}
 }

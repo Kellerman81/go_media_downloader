@@ -42,7 +42,10 @@ func TestAddNZBURL(t *testing.T) {
 				return
 			}
 
-			io.WriteString(w, `{"loginResult":"successful","sessionID":"s`+strconv.Itoa(logins)+`"}`)
+			io.WriteString(
+				w,
+				`{"loginResult":"successful","sessionID":"s`+strconv.Itoa(logins)+`"}`,
+			)
 		case "/api/nzb/add":
 			if q.Get("sessionid") == "s1" {
 				io.WriteString(w, `{"result":"not_logged_in"}`)
@@ -75,7 +78,12 @@ func TestAddNZBURL(t *testing.T) {
 		t.Errorf("logins %d, upload %q, group %q", logins, upload, group)
 	}
 
-	if err := NewProvider(u.Hostname(), port, "wrong", "").TestConnection(context.Background()); err == nil {
+	if err := NewProvider(
+		u.Hostname(),
+		port,
+		"wrong",
+		"",
+	).TestConnection(context.Background()); err == nil {
 		t.Error("wrong API key accepted")
 	}
 }

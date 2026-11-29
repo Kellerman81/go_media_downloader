@@ -23,11 +23,15 @@ func TestProvider(t *testing.T) {
 	defer srv.Close()
 
 	p := NewProvider("http://u:p@"+srv.Listener.Addr().String()+"/", "+491", "+492")
-	if _, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Title: "T", Message: "M"}); err != nil {
+	if _, err := p.SendNotification(
+		context.Background(),
+		apiexternal_v2.NotificationRequest{Title: "T", Message: "M"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if path != "/v2/send" || user != "u" || body != `{"message":"T\nM","number":"+491","recipients":["+492"]}` {
+	if path != "/v2/send" || user != "u" ||
+		body != `{"message":"T\nM","number":"+491","recipients":["+492"]}` {
 		t.Errorf("got %s as %q: %s", path, user, body)
 	}
 
@@ -35,7 +39,11 @@ func TestProvider(t *testing.T) {
 		t.Errorf("registered sender: %v", err)
 	}
 
-	if err := NewProvider(srv.URL, "+499", "+492").TestConnection(context.Background()); err == nil {
+	if err := NewProvider(
+		srv.URL,
+		"+499",
+		"+492",
+	).TestConnection(context.Background()); err == nil {
 		t.Error("unregistered sender accepted")
 	}
 }

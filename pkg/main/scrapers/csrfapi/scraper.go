@@ -115,6 +115,7 @@ func isMissingRuntime(v any) bool {
 	case json.Number:
 		f, err := r.Float64()
 		return err == nil && f == -1
+
 	case string:
 		return strings.TrimSpace(r) == "-1"
 	default:
@@ -328,6 +329,7 @@ func (s *Scraper) fetchAPIPage(ctx context.Context, pageNum int) (any, error) {
 	}
 
 	var result any
+
 	if err := json.Unmarshal(data, &result); err != nil {
 		return nil, fmt.Errorf("failed to decode JSON: %w", err)
 	}
@@ -353,9 +355,11 @@ func (s *Scraper) getAPI(ctx context.Context, apiURL string) ([]byte, int, error
 
 	// Set headers including CSRF token
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+
 	if !s.config.SkipCSRF {
 		req.Header.Set(s.config.CSRFHeaderName, s.csrfToken)
 	}
+
 	req.Header.Set("Accept", "*/*")
 	req.Header.Set("sec-fetch-site", "same-origin")
 	req.Header.Set("sec-fetch-mode", "cors")
@@ -474,6 +478,7 @@ func (s *Scraper) extractActors(obj map[string]any) string {
 	}
 
 	var names []string
+
 	for i := range actors {
 		actor, ok := actors[i].(map[string]any)
 		if !ok {
@@ -509,6 +514,7 @@ func (s *Scraper) parseDate(dateVal any) (time.Time, error) {
 		}
 
 		return time.Unix(int64(v), 0).UTC(), nil
+
 	case string:
 		v = strings.TrimSpace(v)
 
@@ -530,6 +536,7 @@ func (s *Scraper) parseDate(dateVal any) (time.Time, error) {
 		}
 
 		return time.Time{}, fmt.Errorf("failed to parse date: %s", v)
+
 	default:
 		return time.Time{}, errors.New("date is not a string, number, or time.Time")
 	}

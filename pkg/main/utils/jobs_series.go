@@ -22,6 +22,7 @@ func init() {
 	// Register series-specific functions with the mediatype handler
 	// series.RegisterImportParse(jobImportSeriesParseV2Wrapper)
 	series.RegisterRefresh(refreshSeriesWrapper)
+
 	// series.RegisterInitialFill(InitialFillSeries)
 }
 
@@ -88,6 +89,7 @@ func refreshseries(
 	of := len(tbl)
 
 	var err error
+
 	for idx := range tbl {
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err
@@ -126,6 +128,7 @@ func structurefolders(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 		logger.Logtype("error", 1).
 			Str(logger.StrConfig, cfgp.Data[0].TemplatePath).
 			Msg("Path not found")
+
 		return errPathNotFound
 	}
 
@@ -133,10 +136,12 @@ func structurefolders(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 		logger.Logtype("error", 1).
 			Str(logger.StrConfig, cfgp.NamePrefix).
 			Msg("structure not allowed")
+
 		return nil
 	}
 
 	var defaulttemplate string
+
 	if cfgp.DataLen >= 1 {
 		defaulttemplate = cfgp.Data[0].TemplatePath
 	}
@@ -144,14 +149,17 @@ func structurefolders(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 	isAudioType := cfgp.IsType == config.MediaTypeMusic || cfgp.IsType == config.MediaTypeAudiobook
 
 	var pl pond.TaskGroup
+
 	if isAudioType {
 		pl = worker.WorkerPoolParse().NewGroupContext(ctx)
 	}
 
 	var errret error
+
 	// Index order (not the map) so the adjacent-duplicate skip below is deterministic.
 	for idxi := range cfgp.DataImport {
 		dataimport := &cfgp.DataImport[idxi]
+
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err
 		}
@@ -160,6 +168,7 @@ func structurefolders(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 			logger.Logtype("error", 1).
 				Str(logger.StrConfig, dataimport.TemplatePath).
 				Msg("Path not found")
+
 			continue
 		}
 

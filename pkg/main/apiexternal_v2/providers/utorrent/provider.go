@@ -37,9 +37,11 @@ func NewProvider(baseURL, username, password string) (*Provider, error) {
 	}
 
 	cfg := base.ServiceConfig("utorrent", strings.TrimRight(baseURL, "/")+"/gui")
+
 	cfg.AuthType, cfg.Username, cfg.Password = base.AuthBasic, username, password
 
 	bc := base.NewBaseClient(cfg)
+
 	bc.GetHTTPClient().Jar = jar
 
 	return &Provider{BaseClient: bc}, nil
@@ -54,21 +56,29 @@ func (*Provider) GetProviderName() string { return "utorrent" }
 func (p *Provider) token(ctx context.Context) (string, error) {
 	var token string
 
-	err := p.MakeRequestWithHeaders(ctx, http.MethodGet, "/token.html", nil, nil, func(r *http.Response) error {
-		b, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
-		if err != nil {
-			return err
-		}
+	err := p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodGet,
+		"/token.html",
+		nil,
+		nil,
+		func(r *http.Response) error {
+			b, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+			if err != nil {
+				return err
+			}
 
-		m := tokenRe.FindSubmatch(b)
-		if m == nil {
-			return errNoToken
-		}
+			m := tokenRe.FindSubmatch(b)
+			if m == nil {
+				return errNoToken
+			}
 
-		token = string(m[1])
+			token = string(m[1])
 
-		return nil
-	}, anyAccepted)
+			return nil
+		},
+		anyAccepted,
+	)
 
 	return token, err
 }
@@ -76,7 +86,15 @@ func (p *Provider) token(ctx context.Context) (string, error) {
 func (p *Provider) action(ctx context.Context, token string, q url.Values) error {
 	q.Set("token", token)
 
-	return p.MakeRequestWithHeaders(ctx, http.MethodGet, "/?"+q.Encode(), nil, nil, nil, anyAccepted)
+	return p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodGet,
+		"/?"+q.Encode(),
+		nil,
+		nil,
+		nil,
+		anyAccepted,
+	)
 }
 
 // hashes returns the info hashes of all torrents in the client.
@@ -85,18 +103,27 @@ func (p *Provider) hashes(ctx context.Context, token string) (map[string]bool, e
 		Torrents [][]any `json:"torrents"`
 	}
 
-	err := p.MakeRequestWithHeaders(ctx, http.MethodGet, "/?"+url.Values{"list": {"1"}, "token": {token}}.Encode(),
-		nil, &list, nil, anyAccepted)
+	err := p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodGet,
+		"/?"+url.Values{"list": {"1"}, "token": {token}}.Encode(),
+		nil,
+		&list,
+		nil,
+		anyAccepted,
+	)
 	if err != nil {
 		return nil, err
 	}
 
 	out := make(map[string]bool, len(list.Torrents))
 	for _, t := range list.Torrents {
-		if len(t) > 0 {
-			if h, ok := t[0].(string); ok {
-				out[strings.ToUpper(h)] = true
-			}
+		if len(t) <= 0 {
+			continue
+		}
+
+		if h, ok := t[0].(string); ok {
+			out[strings.ToUpper(h)] = true
 		}
 	}
 
@@ -147,6 +174,7 @@ func (p *Provider) AddTorrent(
 	hash := base.InfoHashFromURL(req.URL)
 
 	var before map[string]bool
+
 	if hash == "" && (req.Category != "" || req.Paused) {
 		if before, err = p.hashes(ctx, token); err != nil {
 			return nil, err
@@ -160,6 +188,7 @@ func (p *Provider) AddTorrent(
 	if before != nil {
 		hash = p.newHash(ctx, token, before)
 	}
+
 	if hash != "" && req.Category != "" {
 		if err := p.action(ctx, token, url.Values{
 			"action": {"setprops"}, "hash": {hash}, "s": {"label"}, "v": {req.Category},

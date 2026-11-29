@@ -45,11 +45,14 @@ func TestParseRememberToken(t *testing.T) {
 		"password changed": {rememberKey(secret, "other"), valid},
 		"secret changed":   {rememberKey(bytes.Repeat([]byte{2}, rememberSecretLen), "pw"), valid},
 		"expired":          {key, newRememberToken(key, DefaultUsername, now.Add(-time.Second))},
-		"user swapped":     {key, base64.RawURLEncoding.EncodeToString([]byte("bob")) + "." + parts[1] + "." + parts[2]},
-		"expiry extended":  {key, parts[0] + ".9999999999." + parts[2]},
-		"mac cut":          {key, parts[0] + "." + parts[1] + "." + parts[2][:10]},
-		"no dots":          {key, "garbage"},
-		"empty":            {key, ""},
+		"user swapped": {
+			key,
+			base64.RawURLEncoding.EncodeToString([]byte("bob")) + "." + parts[1] + "." + parts[2],
+		},
+		"expiry extended": {key, parts[0] + ".9999999999." + parts[2]},
+		"mac cut":         {key, parts[0] + "." + parts[1] + "." + parts[2][:10]},
+		"no dots":         {key, "garbage"},
+		"empty":           {key, ""},
 	}
 	for name, tc := range cases {
 		if _, ok := parseRememberToken(tc.key, tc.token, now); ok {
@@ -77,11 +80,16 @@ func TestLoadRememberSecret(t *testing.T) {
 
 	os.WriteFile(path, []byte("corrupt"), 0o600)
 
-	if again := loadRememberSecret(path); bytes.Equal(again, first) || len(again) != rememberSecretLen {
+	if again := loadRememberSecret(
+		path,
+	); bytes.Equal(again, first) ||
+		len(again) != rememberSecretLen {
 		t.Fatal("corrupt key file not replaced")
 	}
 
-	if len(loadRememberSecret(filepath.Join(dir, "missing", rememberKeyFile))) != rememberSecretLen {
+	if len(
+		loadRememberSecret(filepath.Join(dir, "missing", rememberKeyFile)),
+	) != rememberSecretLen {
 		t.Fatal("unwritable path must still yield an in-memory secret")
 	}
 }

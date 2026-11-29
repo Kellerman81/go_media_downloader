@@ -93,6 +93,7 @@ func SetOMDB(provider *omdb.Provider) {
 func GetOMDB() *omdb.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return omdbProvider
 }
 
@@ -109,6 +110,7 @@ func SetTMDB(provider *tmdb.Provider) {
 func GetTMDB() *tmdb.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return tmdbProvider
 }
 
@@ -125,6 +127,7 @@ func SetTrakt(provider *trakt.Provider) {
 func GetTrakt() *trakt.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return traktProvider
 }
 
@@ -141,6 +144,7 @@ func SetTVDB(provider *tvdb.Provider) {
 func GetTVDB() *tvdb.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return tvdbProvider
 }
 
@@ -157,6 +161,7 @@ func SetTVMaze(provider *tvmaze.Provider) {
 func GetTVMaze() *tvmaze.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return tvmazeProvider
 }
 
@@ -186,6 +191,7 @@ func RemoveIndexer(name string) {
 func setOrDelete[T any](m map[string]*T, name string, provider *T) {
 	if provider == nil {
 		delete(m, name)
+
 		return
 	}
 
@@ -197,6 +203,7 @@ func setOrDelete[T any](m map[string]*T, name string, provider *T) {
 func GetIndexer(name string) *newznab.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return indexerProviders[name]
 }
 
@@ -364,6 +371,7 @@ func SetAudible(region string, provider *audible.Provider) {
 func GetAudible(region string) *audible.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return audibleProviders[region]
 }
 
@@ -387,6 +395,7 @@ func SharedAudible(region string) *audible.Provider {
 	}
 
 	p := audible.NewProviderWithRegion(audible.Region(region))
+
 	audibleProviders[region] = p
 
 	return p
@@ -416,6 +425,7 @@ func SetAudnex(provider *audnex.Provider) {
 func GetAudnex() *audnex.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return audnexProvider
 }
 
@@ -432,6 +442,7 @@ func SetOpenLibrary(provider *openlibrary.Provider) {
 func GetOpenLibrary() *openlibrary.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return openlibraryProvider
 }
 
@@ -465,6 +476,7 @@ func SetGoodreads(provider *goodreads.Provider) {
 func GetGoodreads() *goodreads.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return goodreadsProvider
 }
 
@@ -481,6 +493,7 @@ func SetLastFM(provider *lastfm.Provider) {
 func GetLastFM() *lastfm.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return lastfmProvider
 }
 
@@ -497,6 +510,7 @@ func SetDiscogs(provider *discogs.Provider) {
 func GetDiscogs() *discogs.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return discogsProvider
 }
 
@@ -513,6 +527,7 @@ func SetITunes(provider *itunes.Provider) {
 func GetITunes() *itunes.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return itunesProvider
 }
 
@@ -529,6 +544,7 @@ func SetTheAudioDB(provider *theaudiodb.Provider) {
 func GetTheAudioDB() *theaudiodb.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return theaudiodbProvider
 }
 
@@ -545,6 +561,7 @@ func SetDeezer(provider *deezer.Provider) {
 func GetDeezer() *deezer.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return deezerProvider
 }
 
@@ -561,6 +578,7 @@ func SetMusicBrainz(provider *musicbrainz.Provider) {
 func GetMusicBrainz() *musicbrainz.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return musicbrainzProvider
 }
 
@@ -569,10 +587,12 @@ func GetMusicBrainz() *musicbrainz.Provider {
 // so independent instances with their own limiters would exceed it together.
 func SharedMusicBrainz() *musicbrainz.Provider {
 	registryMutex.RLock()
+
 	p := musicbrainzProvider
 	if p == nil {
 		p = musicbrainzFallback
 	}
+
 	registryMutex.RUnlock()
 
 	if p != nil {
@@ -606,5 +626,6 @@ func SetAcoustID(provider *acoustid.Provider) {
 func GetAcoustID() *acoustid.Provider {
 	registryMutex.RLock()
 	defer registryMutex.RUnlock()
+
 	return acoustidProvider
 }

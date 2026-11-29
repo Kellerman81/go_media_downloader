@@ -44,29 +44,29 @@ func (*MP4Handler) SupportedFormats() []string {
 const maxMoovBytes = 256 << 20
 
 // ReadTags reads metadata from an MP4 file, skipping embedded cover art.
-func (h *MP4Handler) ReadTags(filepath string) (*AudioTags, error) {
-	return h.readTags(filepath, false)
+func (h *MP4Handler) ReadTags(fpath string) (*AudioTags, error) {
+	return h.readTags(fpath, false)
 }
 
 // ReadTagsWithCover reads metadata including embedded cover art (covr atom).
-func (h *MP4Handler) ReadTagsWithCover(filepath string) (*AudioTags, error) {
-	return h.readTags(filepath, true)
+func (h *MP4Handler) ReadTagsWithCover(fpath string) (*AudioTags, error) {
+	return h.readTags(fpath, true)
 }
 
-func (*MP4Handler) readTags(filepath string, withCover bool) (*AudioTags, error) {
-	f, err := os.Open(filepath)
+func (*MP4Handler) readTags(fpath string, withCover bool) (*AudioTags, error) {
+	f, err := os.Open(fpath)
 	if err != nil {
-		return nil, &ErrReadFailed{Path: filepath, Reason: err.Error()}
+		return nil, &ErrReadFailed{Path: fpath, Reason: err.Error()}
 	}
 	defer f.Close()
 
 	moov, err := readMoov(f)
 	if err != nil {
-		return nil, &ErrReadFailed{Path: filepath, Reason: err.Error()}
+		return nil, &ErrReadFailed{Path: fpath, Reason: err.Error()}
 	}
 
 	if moov == nil {
-		return nil, &ErrReadFailed{Path: filepath, Reason: "no moov atom found"}
+		return nil, &ErrReadFailed{Path: fpath, Reason: "no moov atom found"}
 	}
 
 	tags := &AudioTags{}
@@ -151,6 +151,7 @@ func readMoov(f *os.File) ([]byte, error) {
 		switch size {
 		case 1: // 64-bit size follows
 			var ext [8]byte
+
 			if _, err := io.ReadFull(f, ext[:]); err != nil {
 				return nil, err
 			}
@@ -204,6 +205,7 @@ func parseMoov(moov []byte, tags *AudioTags, withCover bool) {
 	for i := range boxes {
 		if boxes[i].typ == "trak" && trakHandler(boxes[i].body) == "soun" {
 			parseTrakAudio(boxes[i].body, tags)
+
 			break
 		}
 	}
@@ -332,6 +334,7 @@ func trakBitrate(mdia []byte, stbl []mp4box) int {
 	count := uint64(binary.BigEndian.Uint32(stsz[8:12]))
 
 	var total uint64
+
 	if size := uint64(binary.BigEndian.Uint32(stsz[4:8])); size > 0 {
 		total = size * count
 	} else {
@@ -340,7 +343,7 @@ func trakBitrate(mdia []byte, stbl []mp4box) int {
 			return 0
 		}
 
-		for i := uint64(0); i < count; i++ {
+		for i := range count {
 			total += uint64(binary.BigEndian.Uint32(sizes[i*4:]))
 		}
 	}
@@ -369,6 +372,7 @@ func parseTrakAudio(trak []byte, tags *AudioTags) {
 	}
 
 	stblBoxes := mp4children(stbl)
+
 	tags.Bitrate = trakBitrate(mdia, stblBoxes)
 
 	stsd, ok := findChild(stblBoxes, "stsd")
@@ -415,6 +419,7 @@ func parseIlst(ilst []byte, tags *AudioTags, withCover bool) {
 	for _, e := range mp4children(ilst) {
 		if e.typ == "----" {
 			parseFreeform(e.body, tags)
+
 			continue
 		}
 
@@ -457,17 +462,19 @@ func parseIlst(ilst []byte, tags *AudioTags, withCover bool) {
 			}
 
 		case "covr":
-			if withCover && len(value) > 0 {
-				tags.CoverData = value
+			if !withCover || len(value) <= 0 {
+				break
+			}
 
-				switch dataType {
-				case 13:
-					tags.CoverMIME = "image/jpeg"
-				case 14:
-					tags.CoverMIME = "image/png"
-				default:
-					tags.CoverMIME = detectImageMIME(value)
-				}
+			tags.CoverData = value
+
+			switch dataType {
+			case 13:
+				tags.CoverMIME = "image/jpeg"
+			case 14:
+				tags.CoverMIME = "image/png"
+			default:
+				tags.CoverMIME = detectImageMIME(value)
 			}
 		}
 	}
@@ -554,21 +561,21 @@ func parseFreeform(body []byte, tags *AudioTags) {
 // Streams and chapters are preserved (tags.Chapters, when set, replaces the
 // chapter list); the original is atomically replaced on success. Requires
 // ffmpeg to be available.
-func (*MP4Handler) WriteTags(ctx context.Context, filepath string, tags *AudioTags) error {
+func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags) error {
 	ffmpeg, err := ResolveFFmpeg()
 	if err != nil {
-		return &ErrWriteFailed{Path: filepath, Reason: err.Error()}
+		return &ErrWriteFailed{Path: fpath, Reason: err.Error()}
 	}
 
 	// ffmpeg's mov muxer cannot write iTunes freeform ("----") atoms and drops
 	// them, and any other ilst atom it doesn't know, on remux; they are
 	// carried over and added natively after the remux (see writeMP4Freeform).
-	existingFreeform, existingOther, err := readMP4IlstAtoms(filepath)
+	existingFreeform, existingOther, err := readMP4IlstAtoms(fpath)
 	if err != nil {
-		return &ErrWriteFailed{Path: filepath, Reason: "reading existing metadata: " + err.Error()}
+		return &ErrWriteFailed{Path: fpath, Reason: "reading existing metadata: " + err.Error()}
 	}
 
-	args := []string{"-y", "-loglevel", "error", "-i", filepath}
+	args := []string{"-y", "-loglevel", "error", "-i", fpath}
 
 	var coverPath string
 
@@ -587,7 +594,7 @@ func (*MP4Handler) WriteTags(ctx context.Context, filepath string, tags *AudioTa
 	if len(tags.Chapters) > 0 {
 		meta, cerr := os.CreateTemp("", "chapters-*.txt")
 		if cerr != nil {
-			return &ErrWriteFailed{Path: filepath, Reason: "chapter list: " + cerr.Error()}
+			return &ErrWriteFailed{Path: fpath, Reason: "chapter list: " + cerr.Error()}
 		}
 
 		defer os.Remove(meta.Name())
@@ -598,7 +605,7 @@ func (*MP4Handler) WriteTags(ctx context.Context, filepath string, tags *AudioTa
 		}
 
 		if cerr != nil {
-			return &ErrWriteFailed{Path: filepath, Reason: "chapter list: " + cerr.Error()}
+			return &ErrWriteFailed{Path: fpath, Reason: "chapter list: " + cerr.Error()}
 		}
 
 		chapterInput = "1"
@@ -669,11 +676,11 @@ func (*MP4Handler) WriteTags(ctx context.Context, filepath string, tags *AudioTa
 	// Output to a temp file with the original extension so ffmpeg selects the
 	// correct muxer, then atomically replace the original.
 	ext := ".m4a"
-	if i := strings.LastIndexByte(filepath, '.'); i >= 0 {
-		ext = filepath[i:]
+	if i := strings.LastIndexByte(fpath, '.'); i >= 0 {
+		ext = fpath[i:]
 	}
 
-	out := filepath + ".tagtmp" + ext
+	out := fpath + ".tagtmp" + ext
 
 	args = append(args, out)
 
@@ -686,7 +693,7 @@ func (*MP4Handler) WriteTags(ctx context.Context, filepath string, tags *AudioTa
 		os.Remove(out)
 
 		return &ErrWriteFailed{
-			Path:   filepath,
+			Path:   fpath,
 			Reason: "ffmpeg: " + strings.TrimSpace(stderr.String()),
 		}
 	}
@@ -695,20 +702,20 @@ func (*MP4Handler) WriteTags(ctx context.Context, filepath string, tags *AudioTa
 	if err != nil {
 		os.Remove(out)
 
-		return &ErrWriteFailed{Path: filepath, Reason: "reading remuxed metadata: " + err.Error()}
+		return &ErrWriteFailed{Path: fpath, Reason: "reading remuxed metadata: " + err.Error()}
 	}
 
 	atoms := append(mergeMP4Freeform(existingFreeform, tags), dropped...)
 	if err := writeMP4Freeform(out, atoms); err != nil {
 		os.Remove(out)
 
-		return &ErrWriteFailed{Path: filepath, Reason: "writing freeform metadata: " + err.Error()}
+		return &ErrWriteFailed{Path: fpath, Reason: "writing freeform metadata: " + err.Error()}
 	}
 
-	if err := os.Rename(out, filepath); err != nil {
+	if err := os.Rename(out, fpath); err != nil {
 		os.Remove(out)
 
-		return &ErrWriteFailed{Path: filepath, Reason: "replacing original: " + err.Error()}
+		return &ErrWriteFailed{Path: fpath, Reason: "replacing original: " + err.Error()}
 	}
 
 	return nil

@@ -54,16 +54,27 @@ func SetTranslation(mediaType string, mediaID uint, field, lang, text, original 
 	text = strings.TrimSpace(text)
 
 	if text == "" || text == strings.TrimSpace(original) {
-		ExecN("DELETE FROM metadata_translations WHERE media_type = ? AND media_id = ? AND field = ? AND language = ? AND manual = 0",
-			mediaType, mediaID, field, lang)
+		ExecN(
+			"DELETE FROM metadata_translations WHERE media_type = ? AND media_id = ? AND field = ? AND language = ? AND manual = 0",
+			mediaType,
+			mediaID,
+			field,
+			lang,
+		)
 
 		return
 	}
 
-	ExecN(`INSERT INTO metadata_translations (media_type, media_id, field, language, translation) VALUES (?, ?, ?, ?, ?)
+	ExecN(
+		`INSERT INTO metadata_translations (media_type, media_id, field, language, translation) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (media_type, media_id, field, language) DO UPDATE SET translation = excluded.translation, updated_at = current_timestamp
 		WHERE manual = 0 AND translation != excluded.translation`,
-		mediaType, mediaID, field, lang, text)
+		mediaType,
+		mediaID,
+		field,
+		lang,
+		text,
+	)
 }
 
 // SetManualTranslation stores a translation edited by hand; an empty one
@@ -71,27 +82,43 @@ func SetTranslation(mediaType string, mediaID uint, field, lang, text, original 
 func SetManualTranslation(mediaType string, mediaID uint, field, lang, text string) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
-		return ExecNErr("DELETE FROM metadata_translations WHERE media_type = ? AND media_id = ? AND field = ? AND language = ?",
-			mediaType, mediaID, field, lang)
+		return ExecNErr(
+			"DELETE FROM metadata_translations WHERE media_type = ? AND media_id = ? AND field = ? AND language = ?",
+			mediaType,
+			mediaID,
+			field,
+			lang,
+		)
 	}
 
-	return ExecNErr(`INSERT INTO metadata_translations (media_type, media_id, field, language, translation, manual) VALUES (?, ?, ?, ?, ?, 1)
+	return ExecNErr(
+		`INSERT INTO metadata_translations (media_type, media_id, field, language, translation, manual) VALUES (?, ?, ?, ?, ?, 1)
 		ON CONFLICT (media_type, media_id, field, language) DO UPDATE SET translation = excluded.translation, manual = 1,
 			updated_at = current_timestamp`,
-		mediaType, mediaID, field, lang, text)
+		mediaType,
+		mediaID,
+		field,
+		lang,
+		text,
+	)
 }
 
 // GetTranslations are the translations of one entry, by language and field.
 func GetTranslations(mediaType string, mediaID uint) []Translation {
-	return StructscanT[Translation](false, 8,
+	return StructscanT[Translation](
+		false,
+		8,
 		"SELECT id, media_type, media_id, field, language, translation, manual FROM metadata_translations "+
-			"WHERE media_type = ? AND media_id = ? ORDER BY language, field", mediaType, mediaID)
+			"WHERE media_type = ? AND media_id = ? ORDER BY language, field",
+		mediaType,
+		mediaID,
+	)
 }
 
 // TranslationsIn are the translations into lang of the entries ids, by
 // entry and field.
 func TranslationsIn(mediaType, lang string, ids []uint) map[uint]map[string]string {
-	out := map[uint]map[string]string{}
+	out := make(map[uint]map[string]string)
 	if lang == "" || len(ids) == 0 {
 		return out
 	}
@@ -102,19 +129,26 @@ func TranslationsIn(mediaType, lang string, ids []uint) map[uint]map[string]stri
 		part := ids[start:min(start+chunk, len(ids))]
 
 		args := make([]any, 0, len(part)+2)
+
 		args = append(args, mediaType, lang)
 
 		for i := range part {
 			args = append(args, part[i])
 		}
 
-		rows := StructscanT[Translation](false, uint(len(part)),
+		rows := StructscanT[Translation](
+			false,
+			uint(len(part)),
 			"SELECT media_id, field, translation FROM metadata_translations WHERE media_type = ? AND language = ? AND media_id IN (?"+
-				strings.Repeat(",?", len(part)-1)+")", args...)
+				strings.Repeat(
+					",?",
+					len(part)-1,
+				)+")",
+			args...)
 
 		for _, r := range rows {
 			if out[r.MediaID] == nil {
-				out[r.MediaID] = map[string]string{}
+				out[r.MediaID] = make(map[string]string)
 			}
 
 			out[r.MediaID][r.Field] = r.Text

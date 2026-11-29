@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -17,11 +18,16 @@ import (
 )
 
 func TestParseSRT(t *testing.T) {
-	cues := parseSRT("1\r\n00:00:01,500 --> 00:00:03,000\r\n<font color=\"red\">Hello</font> & <i>you</i>\r\n\r\n" +
-		"2\n00:01:02.250 --> 00:01:04,000\n{\\an8}Two\nlines <x>\n\n3\n00:02:00,000 --> 00:02:01,000\n\n")
+	cues := parseSRT(
+		"1\r\n00:00:01,500 --> 00:00:03,000\r\n<font color=\"red\">Hello</font> & <i>you</i>\r\n\r\n" +
+			"2\n00:01:02.250 --> 00:01:04,000\n{\\an8}Two\nlines <x>\n\n3\n00:02:00,000 --> 00:02:01,000\n\n",
+	)
 
-	want := []playCue{{1.5, 3, "Hello &amp; <i>you</i>"}, {62.25, 64, "Two\nlines"}}
-	if !slices.Equal(cues, want) {
+	want := []playCue{
+		{Start: 1.5, End: 3, Text: "Hello &amp; <i>you</i>"},
+		{Start: 62.25, End: 64, Text: "Two\nlines"},
+	}
+	if !reflect.DeepEqual(cues, want) {
 		t.Fatalf("cues = %+v, want %+v", cues, want)
 	}
 }
@@ -67,8 +73,10 @@ func TestExternalSubs(t *testing.T) {
 	}
 
 	want := []sub{
-		{"Movie.en.srt", "en", "en", false}, {"Movie.ger.forced.srt", "ger.forced", "de", true},
-		{"Subs/Movie/2_English.srt", "2_English", "en", false}, {"other.ass", "other", "", false},
+		{"Movie.en.srt", "en", "en", false},
+		{"Movie.ger.forced.srt", "ger.forced", "de", true},
+		{"Subs/Movie/2_English.srt", "2_English", "en", false},
+		{"other.ass", "other", "", false},
 	}
 	if !slices.Equal(subs, want) {
 		t.Fatalf("subs = %+v, want %+v", subs, want)
@@ -80,7 +88,10 @@ func TestExternalSubs(t *testing.T) {
 		write(filepath.Join(dir, f))
 	}
 
-	if got := externalSubs(filepath.Join(dir, "S01E01.mkv")); len(got) != 1 || filepath.Base(got[0].Path) != "S01E01.de.srt" {
+	if got := externalSubs(
+		filepath.Join(dir, "S01E01.mkv"),
+	); len(got) != 1 ||
+		filepath.Base(got[0].Path) != "S01E01.de.srt" {
 		t.Fatalf("season folder: %+v", got)
 	}
 }
@@ -92,19 +103,37 @@ func TestFFmpegArgsTracks(t *testing.T) {
 	p := playProbe{VCodec: "h264", Height: 720}
 
 	// Another audio track of an h264 file is a remux of that track.
-	args, _, err := ffmpegArgs("/m.mkv", playKinds["movie"], p, "original", 0, "none", playSel{Audio: 1, Burn: -1})
+	args, _, err := ffmpegArgs(
+		"/m.mkv",
+		playKinds["movie"],
+		p,
+		"original",
+		0,
+		"none",
+		playSel{Audio: 1, Burn: -1},
+	)
 	if err != nil || !slices.Contains(args, "0:a:1?") || !slices.Contains(args, "copy") {
 		t.Fatalf("audio 1: %v %v", err, args)
 	}
 
 	// A burned-in subtitle converts, with the overlay ahead of the scaling.
-	args, _, err = ffmpegArgs("/m.mkv", playKinds["movie"], p, "original", 0, "none", playSel{Burn: 2})
+	args, _, err = ffmpegArgs(
+		"/m.mkv",
+		playKinds["movie"],
+		p,
+		"original",
+		0,
+		"none",
+		playSel{Burn: 2},
+	)
 	if err != nil || slices.Contains(args, "copy") || slices.Contains(args, "-vf") {
 		t.Fatalf("burn: %v %v", err, args)
 	}
 
 	i := slices.Index(args, "-filter_complex")
-	if i < 0 || !strings.HasPrefix(args[i+1], "[0:v:0][0:s:2]overlay=") || !strings.HasSuffix(args[i+1], "[v]") || !slices.Contains(args, "[v]") {
+	if i < 0 || !strings.HasPrefix(args[i+1], "[0:v:0][0:s:2]overlay=") ||
+		!strings.HasSuffix(args[i+1], "[v]") ||
+		!slices.Contains(args, "[v]") {
 		t.Fatalf("burn filter: %v", args)
 	}
 }
@@ -117,28 +146,83 @@ func TestPlayerTracks(t *testing.T) {
 	// The source subtitle stays out of the video's folder.
 	srt := filepath.Join(t.TempDir(), "in.srt")
 
-	if err := os.WriteFile(srt, []byte("1\n00:00:00,500 --> 00:00:02,000\nInside\n\n"), 0o600); err != nil {
+	if err := os.WriteFile(
+		srt,
+		[]byte("1\n00:00:00,500 --> 00:00:02,000\nInside\n\n"),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
 
 	video := filepath.Join(dir, "Film.mkv")
 
-	out, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-		"-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=4", "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
-		"-f", "lavfi", "-i", "sine=frequency=880:duration=4", "-i", srt,
-		"-map", "0", "-map", "1", "-map", "2", "-map", "3", "-map", "3", "-c:v", "libx264", "-c:a", "aac", "-c:s", "srt",
-		"-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=ger", "-metadata:s:a:1", "title=Dub",
-		"-disposition:a:1", "0", "-metadata:s:s:0", "language=eng", "-metadata:s:s:1", "language=fre", video).CombinedOutput()
+	out, err := exec.Command(
+		"ffmpeg",
+		"-hide_banner",
+		"-loglevel",
+		"error",
+		"-y",
+		"-f",
+		"lavfi",
+		"-i",
+		"testsrc=size=640x360:rate=25:duration=4",
+		"-f",
+		"lavfi",
+		"-i",
+		"sine=frequency=440:duration=4",
+		"-f",
+		"lavfi",
+		"-i",
+		"sine=frequency=880:duration=4",
+		"-i",
+		srt,
+		"-map",
+		"0",
+		"-map",
+		"1",
+		"-map",
+		"2",
+		"-map",
+		"3",
+		"-map",
+		"3",
+		"-c:v",
+		"libx264",
+		"-c:a",
+		"aac",
+		"-c:s",
+		"srt",
+		"-metadata:s:a:0",
+		"language=eng",
+		"-metadata:s:a:1",
+		"language=ger",
+		"-metadata:s:a:1",
+		"title=Dub",
+		"-disposition:a:1",
+		"0",
+		"-metadata:s:s:0",
+		"language=eng",
+		"-metadata:s:s:1",
+		"language=fre",
+		video,
+	).CombinedOutput()
 	if err != nil {
 		t.Skipf("ffmpeg can't create the file: %v %s", err, out)
 	}
 
 	// A Windows-1252 subtitle next to it ("Grüße").
-	if err := os.WriteFile(filepath.Join(dir, "Film.de.srt"), []byte("1\n00:00:01,000 --> 00:00:03,000\nGr\xfc\xdfe\n\n"), 0o600); err != nil {
+	if err := os.WriteFile(
+		filepath.Join(dir, "Film.de.srt"),
+		[]byte("1\n00:00:01,000 --> 00:00:03,000\nGr\xfc\xdfe\n\n"),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := database.ExecNErr("insert into movie_files (id, location) values (5, ?)", video); err != nil {
+	if err := database.ExecNErr(
+		"insert into movie_files (id, location) values (5, ?)",
+		video,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -153,11 +237,14 @@ func TestPlayerTracks(t *testing.T) {
 		t.Fatalf("info: %d %s", w.Code, w.Body)
 	}
 
-	if len(info.AudioTracks) != 2 || info.AudioTracks[0].Lang != "en" || plain(info.AudioTracks[1].Label) != "German · AAC mono · Dub" {
+	if len(info.AudioTracks) != 2 || info.AudioTracks[0].Lang != "en" ||
+		plain(info.AudioTracks[1].Label) != "German · AAC mono · Dub" {
 		t.Fatalf("audio tracks: %+v", info.AudioTracks)
 	}
 
-	if len(info.Subtitles) != 3 || info.Subtitles[0].ID != "s0" || info.Subtitles[1].Lang != "fr" || info.Subtitles[2].ID != "x0" || info.Subtitles[2].Lang != "de" {
+	if len(info.Subtitles) != 3 || info.Subtitles[0].ID != "s0" || info.Subtitles[1].Lang != "fr" ||
+		info.Subtitles[2].ID != "x0" ||
+		info.Subtitles[2].Lang != "de" {
 		t.Fatalf("subtitles: %+v", info.Subtitles)
 	}
 
@@ -171,7 +258,11 @@ func TestPlayerTracks(t *testing.T) {
 		w := httptestSub(t, sub[0])
 
 		var res struct{ Cues []playCue }
-		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || len(res.Cues) != 1 || res.Cues[0].Text != sub[1] {
+		if err := json.Unmarshal(
+			w.Body.Bytes(),
+			&res,
+		); err != nil || len(res.Cues) != 1 ||
+			res.Cues[0].Text != sub[1] {
 			t.Fatalf("sub %s: %d %s", sub[0], w.Code, w.Body)
 		}
 	}
@@ -187,12 +278,41 @@ func TestPlayerTracks(t *testing.T) {
 
 	// The second audio track is streamed: the file is repackaged with it.
 	w = playerRequest(t, HandlePlayerStream, "movie", "5", "q=original&a=1", nil)
-	if vcodec, acodec, _, _ := probeBytes(t, w.Body.Bytes()); w.Code != http.StatusOK || vcodec != "h264" || acodec != "aac" {
+	if vcodec, acodec, _, _ := probeBytes(
+		t,
+		w.Body.Bytes(),
+	); w.Code != http.StatusOK || vcodec != "h264" ||
+		acodec != "aac" {
 		t.Fatalf("stream a=1: %d %s %s", w.Code, vcodec, acodec)
 	}
 
-	for _, q := range []string{"a=2", "burn=0"} {
-		if w := playerRequest(t, HandlePlayerStream, "movie", "5", "q=original&"+q, nil); w.Code != http.StatusBadRequest {
+	// A text subtitle burned in (the account's sub_burn "always"): the
+	// video is converted with it drawn in, from an ASS file in its style.
+	w = playerRequest(t, HandlePlayerStream, "movie", "5", "q=480p&start=1&burnsub=s0", nil)
+	if vcodec, _, _, _ := probeBytes(
+		t,
+		w.Body.Bytes(),
+	); w.Code != http.StatusOK ||
+		vcodec != "h264" {
+		t.Fatalf("burnsub: %d %s %.300s", w.Code, vcodec, w.Body)
+	}
+
+	burned, _ := filepath.Glob(filepath.Join(subCacheDir(), "burn-*.ass"))
+	if len(burned) != 1 {
+		t.Fatalf("burn files: %v", burned)
+	} else if b, _ := os.ReadFile(burned[0]); !strings.Contains(string(b), "Inside") || !strings.Contains(string(b), "Style: Default,Sans,16.0,&H00FFFFFF") {
+		t.Errorf("ass file:\n%s", b)
+	}
+
+	for _, q := range []string{"a=2", "burn=0", "burnsub=../x"} {
+		if w := playerRequest(
+			t,
+			HandlePlayerStream,
+			"movie",
+			"5",
+			"q=original&"+q,
+			nil,
+		); w.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", q, w.Code)
 		}
 	}
@@ -205,7 +325,11 @@ func httptestSub(t *testing.T, sid string) *httptest.ResponseRecorder {
 	c, _ := gin.CreateTestContext(w)
 	asAdmin(c)
 	c.Request = httptest.NewRequest(http.MethodGet, "/x", nil)
-	c.Params = gin.Params{{Key: "kind", Value: "movie"}, {Key: "id", Value: "5"}, {Key: "sid", Value: sid}}
+	c.Params = gin.Params{
+		{Key: "kind", Value: "movie"},
+		{Key: "id", Value: "5"},
+		{Key: "sid", Value: sid},
+	}
 	HandlePlayerSub(c)
 
 	return w

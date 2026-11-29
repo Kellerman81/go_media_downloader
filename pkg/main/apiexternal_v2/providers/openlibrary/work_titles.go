@@ -17,10 +17,19 @@ const workTitlesLimit = 1000
 
 // WorkTitles returns the title of a work in each of languages (ISO 639-1)
 // it has an edition in: "de" -> "Die Säulen der Erde".
-func (p *Provider) WorkTitles(ctx context.Context, workID string, languages []string) (map[string]string, error) {
-	endpoint := fmt.Sprintf("/works/%s/editions.json?limit=%d", url.PathEscape(extractOLID(workID)), workTitlesLimit)
+func (p *Provider) WorkTitles(
+	ctx context.Context,
+	workID string,
+	languages []string,
+) (map[string]string, error) {
+	endpoint := fmt.Sprintf(
+		"/works/%s/editions.json?limit=%d",
+		url.PathEscape(extractOLID(workID)),
+		workTitlesLimit,
+	)
 
 	var response olEditionsResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -40,7 +49,7 @@ func editionTitles(entries []olEditionEntry, languages []string) map[string]stri
 		n     int
 	}
 
-	counts := map[string]map[string][]spelling{} // language -> normalized title -> spellings
+	counts := make(map[string]map[string][]spelling) // language -> normalized title -> spellings
 
 	for i := range entries {
 		title := strings.TrimRight(strings.TrimSpace(entries[i].Title), " .,;:/")
@@ -57,7 +66,7 @@ func editionTitles(entries []olEditionEntry, languages []string) map[string]stri
 			}
 
 			if counts[lang] == nil {
-				counts[lang] = map[string][]spelling{}
+				counts[lang] = make(map[string][]spelling)
 			}
 
 			sp := counts[lang][slug]
@@ -65,12 +74,15 @@ func editionTitles(entries []olEditionEntry, languages []string) map[string]stri
 			found := false
 
 			for j := range sp {
-				if sp[j].title == title {
-					sp[j].n++
-					found = true
-
-					break
+				if sp[j].title != title {
+					continue
 				}
+
+				sp[j].n++
+
+				found = true
+
+				break
 			}
 
 			if !found {

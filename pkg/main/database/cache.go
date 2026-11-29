@@ -492,6 +492,7 @@ func (*globalcache) getXStmt(key string, imdb bool) (stmt *sqlx.Stmt, cached boo
 		if !cache.ristrettoStmt.Set(key, stmt, 1) {
 			return stmt, false
 		}
+
 		cache.ristrettoStmt.Wait()
 	} else {
 		// preparestmt already reported why; re-preparing here just to obtain an
@@ -573,12 +574,14 @@ func InitCache() {
 func ClearCaches() {
 	syncops.QueueSyncMapDeleteFunc(syncops.MapTypeString, func(item []string) bool {
 		clear(item)
+
 		return true
 	})
 	syncops.QueueSyncMapDeleteFunc(
 		syncops.MapTypeThreeString,
 		func(item []syncops.DbstaticThreeStringTwoInt) bool {
 			clear(item)
+
 			return true
 		},
 	)
@@ -586,6 +589,7 @@ func ClearCaches() {
 		syncops.MapTypeTwoInt,
 		func(item []syncops.DbstaticOneStringTwoInt) bool {
 			clear(item)
+
 			return true
 		},
 	)
@@ -593,6 +597,7 @@ func ClearCaches() {
 		syncops.MapTypeTwoString,
 		func(item []syncops.DbstaticTwoStringOneInt) bool {
 			clear(item)
+
 			return true
 		},
 	)
@@ -636,47 +641,53 @@ func AppendCache(a string, v string) {
 // for the given key a. This function uses sequential SyncMap operations which may create race conditions
 // if called concurrently. It should only be called from single-threaded contexts or with external synchronization.
 func AppendCacheThreeString(a string, v syncops.DbstaticThreeStringTwoInt) {
-	if cache.itemsthreestring.Check(a) {
-		syncopsValue := syncops.DbstaticThreeStringTwoInt{
-			Str1: v.Str1,
-			Str2: v.Str2,
-			Str3: v.Str3,
-			Num1: v.Num1,
-			Num2: v.Num2,
-		}
-		syncops.QueueSliceAppend(syncops.MapTypeThreeString, a, syncopsValue)
-		appendIndexThreeString(a, syncopsValue)
+	if !cache.itemsthreestring.Check(a) {
+		return
 	}
+
+	syncopsValue := syncops.DbstaticThreeStringTwoInt{
+		Str1: v.Str1,
+		Str2: v.Str2,
+		Str3: v.Str3,
+		Num1: v.Num1,
+		Num2: v.Num2,
+	}
+	syncops.QueueSliceAppend(syncops.MapTypeThreeString, a, syncopsValue)
+	appendIndexThreeString(a, syncopsValue)
 }
 
 // AppendCacheTwoInt appends the given syncops.DbstaticOneStringTwoInt value v to the cached array
 // for the given key a. This function uses sequential SyncMap operations which may create race conditions
 // if called concurrently. It should only be called from single-threaded contexts or with external synchronization.
 func AppendCacheTwoInt(a string, v syncops.DbstaticOneStringTwoInt) {
-	if cache.itemstwoint.Check(a) {
-		syncopsValue := syncops.DbstaticOneStringTwoInt{
-			Str:  v.Str,
-			Num1: v.Num1,
-			Num2: v.Num2,
-		}
-		syncops.QueueSliceAppend(syncops.MapTypeTwoInt, a, syncopsValue)
-		appendIndexTwoInt(a, syncopsValue)
+	if !cache.itemstwoint.Check(a) {
+		return
 	}
+
+	syncopsValue := syncops.DbstaticOneStringTwoInt{
+		Str:  v.Str,
+		Num1: v.Num1,
+		Num2: v.Num2,
+	}
+	syncops.QueueSliceAppend(syncops.MapTypeTwoInt, a, syncopsValue)
+	appendIndexTwoInt(a, syncopsValue)
 }
 
 // AppendCacheTwoString appends the given syncops.DbstaticTwoStringOneInt value v to the cached array
 // for the given key a. This function uses sequential SyncMap operations which may create race conditions
 // if called concurrently. It should only be called from single-threaded contexts or with external synchronization.
 func AppendCacheTwoString(a string, v syncops.DbstaticTwoStringOneInt) {
-	if cache.itemstwostring.Check(a) {
-		syncopsValue := syncops.DbstaticTwoStringOneInt{
-			Str1: v.Str1,
-			Str2: v.Str2,
-			Num:  v.Num,
-		}
-		syncops.QueueSliceAppend(syncops.MapTypeTwoString, a, syncopsValue)
-		appendIndexTwoString(a, syncopsValue)
+	if !cache.itemstwostring.Check(a) {
+		return
 	}
+
+	syncopsValue := syncops.DbstaticTwoStringOneInt{
+		Str1: v.Str1,
+		Str2: v.Str2,
+		Num:  v.Num,
+	}
+	syncops.QueueSliceAppend(syncops.MapTypeTwoString, a, syncopsValue)
+	appendIndexTwoString(a, syncopsValue)
 }
 
 // AppendCacheMap appends a value to the cache map for the given query string.
@@ -837,7 +848,7 @@ func refreshCacheDBInternal[t comparable](
 		mtstrings.GetStringsMap(isType, mapcountsql),
 		&config.GetSettingsGeneral().CacheDuration,
 	)
-	if !force && len(item) == int(count) { //nolint:gosec // safe: value within target type range
+	if !force && len(item) == int(count) {
 		return
 	}
 
@@ -1026,6 +1037,7 @@ func RefreshCached(key string, force bool) {
 
 	if entry.indexKind == indexNone {
 		doRefreshInternal(entry, force)
+
 		return
 	}
 
@@ -1211,11 +1223,12 @@ func getrefresh[T comparable](s *syncops.SyncMap[[]T], key string, retry bool) [
 	if retry {
 		if len(t) == 0 {
 			return forcerefresh(s, key)
-		} else {
-			var x T
-			if t[0] == x {
-				return forcerefresh(s, key)
-			}
+		}
+
+		var x T
+
+		if t[0] == x {
+			return forcerefresh(s, key)
 		}
 	}
 
@@ -1227,6 +1240,7 @@ func getrefresh[T comparable](s *syncops.SyncMap[[]T], key string, retry bool) [
 // The function is generic and works with any slice type that is comparable.
 func forcerefresh[T comparable](s *syncops.SyncMap[[]T], key string) []T {
 	RefreshCached(key, true)
+
 	return s.GetVal(key)
 }
 
@@ -1546,11 +1560,19 @@ func startJanitor() {
 // expired by the janitor). Lookups treat an existing index as authoritative,
 // so an orphaned one would keep answering from data that was dropped.
 func dropOrphanedIndexes() {
-	cache.indexThreeStringByStr3.DeleteKeyFunc(func(k string) bool { return !cache.itemsthreestring.Check(k) })
-	cache.indexThreeStringByNum2.DeleteKeyFunc(func(k string) bool { return !cache.itemsthreestring.Check(k) })
-	cache.indexTwoStringByStr1.DeleteKeyFunc(func(k string) bool { return !cache.itemstwostring.Check(k) })
+	cache.indexThreeStringByStr3.DeleteKeyFunc(
+		func(k string) bool { return !cache.itemsthreestring.Check(k) },
+	)
+	cache.indexThreeStringByNum2.DeleteKeyFunc(
+		func(k string) bool { return !cache.itemsthreestring.Check(k) },
+	)
+	cache.indexTwoStringByStr1.DeleteKeyFunc(
+		func(k string) bool { return !cache.itemstwostring.Check(k) },
+	)
 	cache.indexStringSet.DeleteKeyFunc(func(k string) bool { return !cache.itemsstring.Check(k) })
-	cache.indexTwoIntComposite.DeleteKeyFunc(func(k string) bool { return !cache.itemstwoint.Check(k) })
+	cache.indexTwoIntComposite.DeleteKeyFunc(
+		func(k string) bool { return !cache.itemstwoint.Check(k) },
+	)
 }
 
 // getexpireskey returns the expiration time in nanoseconds for the given cache key

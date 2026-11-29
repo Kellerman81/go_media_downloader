@@ -25,7 +25,11 @@ func TestNotifyEvent(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	hook := &config.NotificationConfig{Name: "hook", NotificationType: "webhook", ServerURL: srv.URL}
+	hook := &config.NotificationConfig{
+		Name:             "hook",
+		NotificationType: "webhook",
+		ServerURL:        srv.URL,
+	}
 
 	p, err := NewNotificationProvider(hook)
 	if err != nil {
@@ -40,17 +44,33 @@ func TestNotifyEvent(t *testing.T) {
 
 	csv := &config.NotificationConfig{Name: "csv", NotificationType: "csv", Outputto: csvFile}
 	cfgp := &config.MediaTypeConfig{Notification: []config.MediaNotificationConfig{
-		{Event: EventAddedToList, CfgNotification: csv, Message: "{{.Title}};{{.Prefix}}", ReplacedPrefix: "p1"},
+		{
+			Event:           EventAddedToList,
+			CfgNotification: csv,
+			Message:         "{{.Title}};{{.Prefix}}",
+			ReplacedPrefix:  "p1",
+		},
 		{Event: EventAddedToDB, CfgNotification: csv, Message: "wrong event"},
-		{Event: EventAddedToList, CfgNotification: hook, Title: "New: {{.Title}}", Message: "{{.Title}}"},
+		{
+			Event:           EventAddedToList,
+			CfgNotification: hook,
+			Title:           "New: {{.Title}}",
+			Message:         "{{.Title}}",
+		},
 	}}
 
-	if !HasEventNotification(cfgp, "ADDED_TO_LIST") || HasEventNotification(cfgp, EventAddedDownload) {
+	if !HasEventNotification(cfgp, "ADDED_TO_LIST") ||
+		HasEventNotification(cfgp, EventAddedDownload) {
 		t.Error("HasEventNotification wrong")
 	}
 
 	data := &struct{ Title, Prefix string }{Title: "Heat"}
-	NotifyEvent(cfgp, EventAddedToList, data, func(n *config.MediaNotificationConfig) { data.Prefix = n.ReplacedPrefix })
+	NotifyEvent(
+		cfgp,
+		EventAddedToList,
+		data,
+		func(n *config.MediaNotificationConfig) { data.Prefix = n.ReplacedPrefix },
+	)
 
 	if b, _ := os.ReadFile(csvFile); string(b) != "Heat;p1\n" {
 		t.Errorf("csv = %q", b)

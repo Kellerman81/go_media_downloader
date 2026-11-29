@@ -115,6 +115,7 @@ func (cb *CircuitBreaker) acquire() (ok, probe bool) {
 			// limit before the next call would correctly start blocking.
 			cb.halfOpenAttempts = 1
 			cb.halfOpenSuccess = 0
+
 			return true, true
 		}
 
@@ -248,6 +249,7 @@ func (cb *CircuitBreaker) RecordFailure() {
 func (cb *CircuitBreaker) GetState() string {
 	cb.mu.RLock()
 	defer cb.mu.RUnlock()
+
 	return string(cb.state)
 }
 
@@ -255,6 +257,7 @@ func (cb *CircuitBreaker) GetState() string {
 func (cb *CircuitBreaker) GetFailureCount() int {
 	cb.mu.RLock()
 	defer cb.mu.RUnlock()
+
 	return cb.failures
 }
 

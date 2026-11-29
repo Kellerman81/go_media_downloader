@@ -52,7 +52,11 @@ func is(value, want string) bool {
 // speaks HTTPS with a self-signed certificate, so certificate checks are off
 // for this client.
 func NewProvider(host string, port int, apiKey, urlBase string) *Provider {
-	cfg := base.ServiceConfig("nzbvortex", "https://"+host+":"+strconv.Itoa(port)+strings.TrimRight(urlBase, "/")+"/api")
+	cfg := base.ServiceConfig(
+		"nzbvortex",
+		"https://"+host+":"+strconv.Itoa(port)+strings.TrimRight(urlBase, "/")+"/api",
+	)
+
 	cfg.DisableTLSVerify = true
 
 	return &Provider{
@@ -93,6 +97,7 @@ func (p *Provider) session(ctx context.Context, renew bool) (string, error) {
 
 	c := make([]byte, 16)
 	rand.Read(c)
+
 	cnonce := hex.EncodeToString(c)
 
 	var login struct {
@@ -100,8 +105,19 @@ func (p *Provider) session(ctx context.Context, renew bool) (string, error) {
 		SessionID   string `json:"sessionID"`
 	}
 
-	q := url.Values{"nonce": {nonce.AuthNonce}, "cnonce": {cnonce}, "hash": {loginHash(nonce.AuthNonce, cnonce, p.apiKey)}}
-	if err := p.MakeRequest(ctx, http.MethodGet, "/auth/login?"+q.Encode(), nil, &login, nil); err != nil {
+	q := url.Values{
+		"nonce":  {nonce.AuthNonce},
+		"cnonce": {cnonce},
+		"hash":   {loginHash(nonce.AuthNonce, cnonce, p.apiKey)},
+	}
+	if err := p.MakeRequest(
+		ctx,
+		http.MethodGet,
+		"/auth/login?"+q.Encode(),
+		nil,
+		&login,
+		nil,
+	); err != nil {
 		return "", err
 	}
 
@@ -114,7 +130,13 @@ func (p *Provider) session(ctx context.Context, renew bool) (string, error) {
 	return p.sessionID, nil
 }
 
-func (p *Provider) upload(ctx context.Context, nzb []byte, name, group string, priority int, renew bool) (result, error) {
+func (p *Provider) upload(
+	ctx context.Context,
+	nzb []byte,
+	name, group string,
+	priority int,
+	renew bool,
+) (result, error) {
 	sid, err := p.session(ctx, renew)
 	if err != nil {
 		return result{}, err
@@ -149,16 +171,30 @@ func (p *Provider) upload(ctx context.Context, nzb []byte, name, group string, p
 // group (NZBVortex's category). priority is -1 low, 0 normal, 1 high. It
 // returns the add_uuid the queue entries carry. NZBVortex cannot add
 // paused, so paused is ignored.
-func (p *Provider) AddNZBURL(ctx context.Context, nzbURL, group, name string, priority int, _ bool) (string, error) {
+func (p *Provider) AddNZBURL(
+	ctx context.Context,
+	nzbURL, group, name string,
+	priority int,
+	_ bool,
+) (string, error) {
 	var nzb []byte
 
-	err := p.fetch.MakeRequestForDownload(ctx, http.MethodGet, nzbURL, nil, nil, func(r *http.Response) error {
-		var buf bytes.Buffer
-		_, err := buf.ReadFrom(r.Body)
-		nzb = buf.Bytes()
+	err := p.fetch.MakeRequestForDownload(
+		ctx,
+		http.MethodGet,
+		nzbURL,
+		nil,
+		nil,
+		func(r *http.Response) error {
+			var buf bytes.Buffer
 
-		return err
-	})
+			_, err := buf.ReadFrom(r.Body)
+
+			nzb = buf.Bytes()
+
+			return err
+		},
+	)
 	if err != nil {
 		return "", err
 	}

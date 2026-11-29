@@ -25,15 +25,19 @@ func downloadState(status string, progress float64) string {
 }
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister.
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
+	type respDownloads struct {
+		Infohash string  `json:"infohash"`
+		Name     string  `json:"name"`
+		Status   string  `json:"status"`
+		Progress float64 `json:"progress"` // 0-1
+		Error    string  `json:"error"`
+	}
+
 	var resp struct {
-		Downloads []struct {
-			Infohash string  `json:"infohash"`
-			Name     string  `json:"name"`
-			Status   string  `json:"status"`
-			Progress float64 `json:"progress"` // 0-1
-			Error    string  `json:"error"`
-		} `json:"downloads"`
+		Downloads []respDownloads `json:"downloads"`
 	}
 
 	if err := p.MakeRequest(ctx, http.MethodGet, "/downloads", nil, &resp, nil); err != nil {
@@ -43,7 +47,10 @@ func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v
 	out := make(map[string]apiexternal_v2.DownloadState, len(resp.Downloads))
 	for _, d := range resp.Downloads {
 		out[apiexternal_v2.NormalizeDownloadID(d.Infohash)] = apiexternal_v2.DownloadState{
-			Name: d.Name, State: downloadState(d.Status, d.Progress*100), Progress: d.Progress * 100, Message: d.Error,
+			Name:     d.Name,
+			State:    downloadState(d.Status, d.Progress*100),
+			Progress: d.Progress * 100,
+			Message:  d.Error,
 		}
 	}
 
@@ -57,5 +64,12 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData boo
 		return err
 	}
 
-	return p.MakeRequest(ctx, http.MethodDelete, "/downloads/"+strings.ToLower(id), bytes.NewReader(body), nil, nil)
+	return p.MakeRequest(
+		ctx,
+		http.MethodDelete,
+		"/downloads/"+strings.ToLower(id),
+		bytes.NewReader(body),
+		nil,
+		nil,
+	)
 }

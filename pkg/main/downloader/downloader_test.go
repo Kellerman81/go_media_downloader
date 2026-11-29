@@ -82,7 +82,10 @@ func TestGetdownloadtargetfolder(t *testing.T) {
 		return n
 	}
 
-	movie := &downloadertype{Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeMovie}, Nzb: nzb("Heat.1995.1080p", "")}
+	movie := &downloadertype{
+		Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeMovie},
+		Nzb:  nzb("Heat.1995.1080p", ""),
+	}
 	movie.Dbmovie.ImdbID = "tt0113277"
 
 	if got := movie.getdownloadtargetfolder(); got != "Heat.1995.1080p (tt0113277)" {
@@ -96,27 +99,39 @@ func TestGetdownloadtargetfolder(t *testing.T) {
 		t.Errorf("movie with nzb imdb = %q", got)
 	}
 
-	serie := &downloadertype{Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeSeries}, Nzb: nzb("Dark.S01E01", "")}
+	serie := &downloadertype{
+		Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeSeries},
+		Nzb:  nzb("Dark.S01E01", ""),
+	}
 	serie.Dbserie.ThetvdbID = 334824
 
 	if got := serie.getdownloadtargetfolder(); got != "Dark.S01E01 (tvdb334824)" {
 		t.Errorf("series = %q", got)
 	}
 
-	book := &downloadertype{Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeAudiobook}, Nzb: nzb("", "Mythos")}
+	book := &downloadertype{
+		Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeAudiobook},
+		Nzb:  nzb("", "Mythos"),
+	}
 
 	if got := book.getdownloadtargetfolder(); got != "Mythos" {
 		t.Errorf("audiobook = %q", got)
 	}
 
 	// No IDs and no handler-specific result: title, or info title with quality.
-	plain := &downloadertype{Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeMovie}, Nzb: nzb("", "Heat")}
+	plain := &downloadertype{
+		Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeMovie},
+		Nzb:  nzb("", "Heat"),
+	}
 
 	if got := plain.getdownloadtargetfolder(); got != "Heat[1080p WEB]" {
 		t.Errorf("fallback = %q", got)
 	}
 
-	unknown := &downloadertype{Cfgp: &config.MediaTypeConfig{IsType: 9999}, Nzb: nzb("Some.Release", "")}
+	unknown := &downloadertype{
+		Cfgp: &config.MediaTypeConfig{IsType: 9999},
+		Nzb:  nzb("Some.Release", ""),
+	}
 
 	if got := unknown.getdownloadtargetfolder(); got != "Some.Release" {
 		t.Errorf("unregistered type = %q", got)
@@ -137,7 +152,12 @@ func (f *fakeTorrentClient) AddTorrent(
 
 type fakeNZBClient struct{ url, category, name string }
 
-func (f *fakeNZBClient) AddNZBURL(_ context.Context, nzbURL, category, name string, _ int, _ bool) (string, error) {
+func (f *fakeNZBClient) AddNZBURL(
+	_ context.Context,
+	nzbURL, category, name string,
+	_ int,
+	_ bool,
+) (string, error) {
 	f.url, f.category, f.name = nzbURL, category, name
 	return "uuid-1", nil
 }
@@ -150,10 +170,17 @@ func TestDownloadByClient(t *testing.T) {
 
 	newD := func(name, dlType string) *downloadertype {
 		return &downloadertype{
-			Nzb:           &apiexternal_v2.Nzbwithprio{NZB: apiexternal_v2.Nzb{DownloadURL: "http://i/get?a=1&amp;b=2"}},
-			DownloaderCfg: &config.DownloaderConfig{Name: name, DlType: dlType, DelugeDlTo: "/dl", AddPaused: true},
-			Category:      "movies",
-			Targetfile:    "Heat",
+			Nzb: &apiexternal_v2.Nzbwithprio{
+				NZB: apiexternal_v2.Nzb{DownloadURL: "http://i/get?a=1&amp;b=2"},
+			},
+			DownloaderCfg: &config.DownloaderConfig{
+				Name:       name,
+				DlType:     dlType,
+				DelugeDlTo: "/dl",
+				AddPaused:  true,
+			},
+			Category:   "movies",
+			Targetfile: "Heat",
 		}
 	}
 
@@ -161,7 +188,9 @@ func TestDownloadByClient(t *testing.T) {
 		t.Fatalf("flood add: id %q, err %v", id, err)
 	}
 
-	if g := torrent.got; g.URL != "http://i/get?a=1&b=2" || g.SavePath != "/dl" || g.Category != "movies" || !g.Paused {
+	if g := torrent.got; g.URL != "http://i/get?a=1&b=2" || g.SavePath != "/dl" ||
+		g.Category != "movies" ||
+		!g.Paused {
 		t.Errorf("torrent request %+v", g)
 	}
 
@@ -188,7 +217,9 @@ type listingClient struct {
 	states map[string]apiexternal_v2.DownloadState
 }
 
-func (l *listingClient) DownloadStates(context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (l *listingClient) DownloadStates(
+	context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	out := make(map[string]apiexternal_v2.DownloadState, len(l.states))
 	maps.Copy(out, l.states)
 
@@ -210,7 +241,12 @@ func TestFindNewDownload(t *testing.T) {
 	t.Cleanup(func() { providers.ReplaceDownloadProviders(nil) })
 
 	d := &downloadertype{
-		Nzb:           &apiexternal_v2.Nzbwithprio{NZB: apiexternal_v2.Nzb{Title: "Heat.1995.1080p", DownloadURL: "http://i/get/1.torrent"}},
+		Nzb: &apiexternal_v2.Nzbwithprio{
+			NZB: apiexternal_v2.Nzb{
+				Title:       "Heat.1995.1080p",
+				DownloadURL: "http://i/get/1.torrent",
+			},
+		},
 		DownloaderCfg: &config.DownloaderConfig{Name: "fl", DlType: "flood"},
 	}
 

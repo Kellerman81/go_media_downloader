@@ -94,6 +94,7 @@ type notificationType struct {
 // emails splits SMTPToEmail into its comma-separated addresses.
 func emails(list string) []string {
 	var out []string
+
 	for _, e := range strings.Split(list, ",") {
 		if e = strings.TrimSpace(e); e != "" {
 			out = append(out, e)
@@ -108,7 +109,9 @@ var notificationTypes = []notificationType{
 		return map[string]string{"output_to": c.Outputto}
 	}},
 	{
-		name: "pushover", maxMsg: 1024, maxTitle: 250,
+		name:     "pushover",
+		maxMsg:   1024,
+		maxTitle: 250,
 		required: func(c *config.NotificationConfig) map[string]string {
 			return map[string]string{"apikey": c.Apikey, "recipient": c.Recipient}
 		},
@@ -127,7 +130,9 @@ var notificationTypes = []notificationType{
 		},
 	},
 	{
-		name: "gotify", maxMsg: 4096, maxTitle: 256,
+		name:     "gotify",
+		maxMsg:   4096,
+		maxTitle: 256,
 		required: func(c *config.NotificationConfig) map[string]string {
 			return map[string]string{"server_url": c.ServerURL, "apikey": c.Apikey}
 		},
@@ -148,7 +153,9 @@ var notificationTypes = []notificationType{
 		},
 	},
 	{
-		name: "pushbullet", maxMsg: 8192, maxTitle: 140,
+		name:     "pushbullet",
+		maxMsg:   8192,
+		maxTitle: 140,
 		required: func(c *config.NotificationConfig) map[string]string {
 			return map[string]string{"apikey": c.Apikey}
 		},
@@ -163,13 +170,24 @@ var notificationTypes = []notificationType{
 		},
 		build: func(c *config.NotificationConfig, _ string) (apiexternal_v2.NotificationProvider, error) {
 			host, port, useSSL := parseServerURL(c.ServerURL)
-			return apprise.NewProvider(host, port, c.Apikey, strings.Split(c.AppriseURLs, ","), useSSL), nil
+
+			return apprise.NewProvider(
+				host,
+				port,
+				c.Apikey,
+				strings.Split(c.AppriseURLs, ","),
+				useSSL,
+			), nil
 		},
 	},
 	{
 		name: "sendmail",
 		required: func(c *config.NotificationConfig) map[string]string {
-			return map[string]string{"smtp_server": c.SMTPServer, "smtp_from": c.SMTPFromEmail, "smtp_to": c.SMTPToEmail}
+			return map[string]string{
+				"smtp_server": c.SMTPServer,
+				"smtp_from":   c.SMTPFromEmail,
+				"smtp_to":     c.SMTPToEmail,
+			}
 		},
 		build: func(c *config.NotificationConfig, _ string) (apiexternal_v2.NotificationProvider, error) {
 			port, _ := strconv.Atoi(c.SMTPPort)
@@ -182,7 +200,9 @@ var notificationTypes = []notificationType{
 		},
 	},
 	{
-		name: "discord", maxMsg: 4096, maxTitle: 256,
+		name:     "discord",
+		maxMsg:   4096,
+		maxTitle: 256,
 		required: func(c *config.NotificationConfig) map[string]string {
 			return map[string]string{"server_url": c.ServerURL}
 		},
@@ -200,7 +220,9 @@ var notificationTypes = []notificationType{
 		},
 	},
 	{
-		name: "telegram", maxMsg: 3800, maxTitle: 200,
+		name:     "telegram",
+		maxMsg:   3800,
+		maxTitle: 200,
 		required: func(c *config.NotificationConfig) map[string]string {
 			return map[string]string{"apikey": c.Apikey, "recipient": c.Recipient}
 		},
@@ -209,7 +231,9 @@ var notificationTypes = []notificationType{
 		},
 	},
 	{
-		name: "ntfy", maxMsg: 4096, maxTitle: 250,
+		name:     "ntfy",
+		maxMsg:   4096,
+		maxTitle: 250,
 		required: func(c *config.NotificationConfig) map[string]string {
 			return map[string]string{"recipient": c.Recipient}
 		},
@@ -228,7 +252,9 @@ var notificationTypes = []notificationType{
 	},
 	{
 		// Join sends everything in the query string, so keep it URL-sized.
-		name: "join", maxMsg: 1500, maxTitle: 200,
+		name:     "join",
+		maxMsg:   1500,
+		maxTitle: 200,
 		required: func(c *config.NotificationConfig) map[string]string {
 			return map[string]string{"apikey": c.Apikey}
 		},
@@ -237,7 +263,9 @@ var notificationTypes = []notificationType{
 		},
 	},
 	{
-		name: "prowl", maxMsg: 10000, maxTitle: 1024,
+		name:     "prowl",
+		maxMsg:   10000,
+		maxTitle: 1024,
 		required: func(c *config.NotificationConfig) map[string]string {
 			return map[string]string{"apikey": c.Apikey}
 		},
@@ -255,7 +283,9 @@ var notificationTypes = []notificationType{
 		},
 	},
 	{
-		name: "pushsafer", maxMsg: 4096, maxTitle: 255,
+		name:     "pushsafer",
+		maxMsg:   4096,
+		maxTitle: 255,
 		required: func(c *config.NotificationConfig) map[string]string {
 			return map[string]string{"apikey": c.Apikey}
 		},
@@ -275,7 +305,11 @@ var notificationTypes = []notificationType{
 	{
 		name: "signal",
 		required: func(c *config.NotificationConfig) map[string]string {
-			return map[string]string{"server_url": c.ServerURL, "sender": c.Sender, "recipient": c.Recipient}
+			return map[string]string{
+				"server_url": c.ServerURL,
+				"sender":     c.Sender,
+				"recipient":  c.Recipient,
+			}
 		},
 		build: func(c *config.NotificationConfig, _ string) (apiexternal_v2.NotificationProvider, error) {
 			return signal.NewProvider(c.ServerURL, c.Sender, c.Recipient), nil
@@ -284,10 +318,19 @@ var notificationTypes = []notificationType{
 	{
 		name: "mailgun",
 		required: func(c *config.NotificationConfig) map[string]string {
-			return map[string]string{"apikey": c.Apikey, "smtp_from": c.SMTPFromEmail, "smtp_to": c.SMTPToEmail}
+			return map[string]string{
+				"apikey":    c.Apikey,
+				"smtp_from": c.SMTPFromEmail,
+				"smtp_to":   c.SMTPToEmail,
+			}
 		},
 		build: func(c *config.NotificationConfig, _ string) (apiexternal_v2.NotificationProvider, error) {
-			return mailgun.NewProvider(c.Apikey, c.ServerURL, c.SMTPFromEmail, emails(c.SMTPToEmail))
+			return mailgun.NewProvider(
+				c.Apikey,
+				c.ServerURL,
+				c.SMTPFromEmail,
+				emails(c.SMTPToEmail),
+			)
 		},
 	},
 	{
@@ -302,7 +345,11 @@ var notificationTypes = []notificationType{
 	{
 		name: "sendgrid",
 		required: func(c *config.NotificationConfig) map[string]string {
-			return map[string]string{"apikey": c.Apikey, "smtp_from": c.SMTPFromEmail, "smtp_to": c.SMTPToEmail}
+			return map[string]string{
+				"apikey":    c.Apikey,
+				"smtp_from": c.SMTPFromEmail,
+				"smtp_to":   c.SMTPToEmail,
+			}
 		},
 		build: func(c *config.NotificationConfig, _ string) (apiexternal_v2.NotificationProvider, error) {
 			return sendgrid.NewProvider(c.Apikey, c.SMTPFromEmail, emails(c.SMTPToEmail))
@@ -343,7 +390,11 @@ func IsSentNotification(name string) bool {
 func CheckNotificationFields(cfg *config.NotificationConfig) error {
 	t := findNotificationType(cfg.NotificationType)
 	if t == nil {
-		return fmt.Errorf("notification type %q: %w", cfg.NotificationType, errNotificationNotRegistered)
+		return fmt.Errorf(
+			"notification type %q: %w",
+			cfg.NotificationType,
+			errNotificationNotRegistered,
+		)
 	}
 
 	required := t.required(cfg)
@@ -358,14 +409,20 @@ func CheckNotificationFields(cfg *config.NotificationConfig) error {
 
 // NewNotificationProvider builds the provider for one notification config,
 // as registered for sending and used by the connection tests.
-func NewNotificationProvider(cfg *config.NotificationConfig) (apiexternal_v2.NotificationProvider, error) {
+func NewNotificationProvider(
+	cfg *config.NotificationConfig,
+) (apiexternal_v2.NotificationProvider, error) {
 	if err := CheckNotificationFields(cfg); err != nil {
 		return nil, err
 	}
 
 	t := findNotificationType(cfg.NotificationType)
 	if t.build == nil {
-		return nil, fmt.Errorf("notification type %q: %w", cfg.NotificationType, errNotificationNotRegistered)
+		return nil, fmt.Errorf(
+			"notification type %q: %w",
+			cfg.NotificationType,
+			errNotificationNotRegistered,
+		)
 	}
 
 	p, err := t.build(cfg, config.GetSettingsGeneral().UserAgent)
@@ -375,7 +432,11 @@ func NewNotificationProvider(cfg *config.NotificationConfig) (apiexternal_v2.Not
 
 	// The constructors return typed nil pointers on bad input.
 	if p == nil || reflect.ValueOf(p).IsNil() {
-		return nil, fmt.Errorf("notification %q: invalid %s configuration", cfg.Name, cfg.NotificationType)
+		return nil, fmt.Errorf(
+			"notification %q: invalid %s configuration",
+			cfg.Name,
+			cfg.NotificationType,
+		)
 	}
 
 	return p, nil
@@ -422,7 +483,11 @@ func sendContext() (context.Context, context.CancelFunc) {
 // respective services.
 func SendNotification(cfg *config.NotificationConfig, message, title string) error {
 	if !IsSentNotification(cfg.NotificationType) {
-		return fmt.Errorf("notification type %q: %w", cfg.NotificationType, errNotificationNotRegistered)
+		return fmt.Errorf(
+			"notification type %q: %w",
+			cfg.NotificationType,
+			errNotificationNotRegistered,
+		)
 	}
 
 	if err := CheckNotificationFields(cfg); err != nil {

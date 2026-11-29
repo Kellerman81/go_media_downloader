@@ -29,7 +29,9 @@ func testMedia(name, quality string) MediaTypeConfig {
 
 func testMainConfig() *MainConfig {
 	return &MainConfig{
-		General:    GeneralConfig{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
+		General: GeneralConfig{
+			JobSettings: JobSettings{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
+		},
 		Downloader: []DownloaderConfig{{Name: "dl2"}, {Name: "dl1"}},
 		Indexers:   []IndexersConfig{{Name: "idx", URL: "http://x"}},
 		Lists:      []ListsConfig{{Name: "listA"}},
@@ -96,7 +98,9 @@ func TestWriteCfgRoundTripPreservesAllSectionsAndOrder(t *testing.T) {
 	useTempConfig(t, testMainConfig())
 
 	// Simulate a UI save: update one entry, then WriteCfg.
-	if err := UpdateCfgEntry(Conf{Name: "path_mid", Data: PathsConfig{Name: "mid", MinSize: 5}}); err != nil {
+	if err := UpdateCfgEntry(
+		Conf{Name: "path_mid", Data: PathsConfig{Name: "mid", MinSize: 5}},
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -116,9 +120,18 @@ func TestWriteCfgRoundTripPreservesAllSectionsAndOrder(t *testing.T) {
 		"books":      {names(got.Media.Books, mn), "B"},
 		"audiobooks": {names(got.Media.AudioBooks, mn), "A"},
 		"music":      {names(got.Media.Music, mn), "Mu"},
-		"paths":      {names(got.Paths, func(c *PathsConfig) string { return c.Name }), "zeta,alpha,mid"},
-		"downloader": {names(got.Downloader, func(c *DownloaderConfig) string { return c.Name }), "dl2,dl1"},
-		"scheduler":  {names(got.Scheduler, func(c *SchedulerConfig) string { return c.Name }), "Default,Other"},
+		"paths": {
+			names(got.Paths, func(c *PathsConfig) string { return c.Name }),
+			"zeta,alpha,mid",
+		},
+		"downloader": {
+			names(got.Downloader, func(c *DownloaderConfig) string { return c.Name }),
+			"dl2,dl1",
+		},
+		"scheduler": {
+			names(got.Scheduler, func(c *SchedulerConfig) string { return c.Name }),
+			"Default,Other",
+		},
 	}
 	for section, c := range checks {
 		if c[0] != c[1] {
@@ -130,7 +143,10 @@ func TestWriteCfgRoundTripPreservesAllSectionsAndOrder(t *testing.T) {
 		t.Errorf("updated path not persisted: %+v", got.Paths[2])
 	}
 
-	if opts := GetSettingTemplatesFor("path")["options"]; strings.Join(opts, ",") != ",zeta,alpha,mid" {
+	if opts := GetSettingTemplatesFor("path")["options"]; strings.Join(
+		opts,
+		",",
+	) != ",zeta,alpha,mid" {
 		t.Errorf("template options not in file order: %v", opts)
 	}
 }
@@ -183,11 +199,16 @@ func TestUpdateDeleteBookAudiobookMusic(t *testing.T) {
 
 func TestUpdateRejectsOnlyIntroducedIssues(t *testing.T) {
 	cfg := testMainConfig()
-	cfg.Media.Movies[0].Lists = append(cfg.Media.Movies[0].Lists, MediaListsConfig{TemplateList: "listA"})
+	cfg.Media.Movies[0].Lists = append(
+		cfg.Media.Movies[0].Lists,
+		MediaListsConfig{TemplateList: "listA"},
+	)
 	useTempConfig(t, cfg)
 
 	// Unrelated entry saves fine despite the pre-existing unnamed list.
-	if err := UpdateCfgEntry(Conf{Name: "path_mid", Data: PathsConfig{Name: "mid", MinSize: 3}}); err != nil {
+	if err := UpdateCfgEntry(
+		Conf{Name: "path_mid", Data: PathsConfig{Name: "mid", MinSize: 3}},
+	); err != nil {
 		t.Fatalf("unrelated update blocked by pre-existing problem: %v", err)
 	}
 
@@ -258,7 +279,9 @@ func TestConcurrentUpdatesAndReads(t *testing.T) {
 	}
 
 	for i := range 20 {
-		if err := UpdateCfgEntry(Conf{Name: "path_alpha", Data: PathsConfig{Name: "alpha", MinSize: i}}); err != nil {
+		if err := UpdateCfgEntry(
+			Conf{Name: "path_alpha", Data: PathsConfig{Name: "alpha", MinSize: i}},
+		); err != nil {
 			t.Error(err)
 		}
 
@@ -375,7 +398,10 @@ func TestGetCfgAllAndTemplates(t *testing.T) {
 		t.Error("GetCfgAllJson differs from GetCfgAll")
 	}
 
-	if got := GetSettingTemplatesFor("quality")["options"]; !slices.Equal(got, []string{"", "SD", "HD"}) {
+	if got := GetSettingTemplatesFor("quality")["options"]; !slices.Equal(
+		got,
+		[]string{"", "SD", "HD"},
+	) {
 		t.Errorf("quality templates = %v", got)
 	}
 
@@ -414,11 +440,19 @@ func TestGetCfgAllAndTemplates(t *testing.T) {
 func TestSetEntry(t *testing.T) {
 	var dst QualityConfig
 
-	if err := setEntry(&dst, Conf{Name: "q", Data: QualityConfig{Name: "HD"}}); err != nil || dst.Name != "HD" {
+	if err := setEntry(
+		&dst,
+		Conf{Name: "q", Data: QualityConfig{Name: "HD"}},
+	); err != nil ||
+		dst.Name != "HD" {
 		t.Errorf("value payload: %v %q", err, dst.Name)
 	}
 
-	if err := setEntry(&dst, Conf{Name: "q", Data: &QualityConfig{Name: "SD"}}); err != nil || dst.Name != "SD" {
+	if err := setEntry(
+		&dst,
+		Conf{Name: "q", Data: &QualityConfig{Name: "SD"}},
+	); err != nil ||
+		dst.Name != "SD" {
 		t.Errorf("pointer payload: %v %q", err, dst.Name)
 	}
 

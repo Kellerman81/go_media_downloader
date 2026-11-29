@@ -29,7 +29,10 @@ func calendarModalsAndScripts() gomponents.Node {
 								html.Class("modal-title"),
 								gomponents.Text(t("Event Details")),
 							),
-							html.Div(html.ID("eventDetailsSubtitle"), html.Class("small text-muted mt-1")),
+							html.Div(
+								html.ID("eventDetailsSubtitle"),
+								html.Class("small text-muted mt-1"),
+							),
 						),
 						html.Button(
 							html.Type("button"),
@@ -94,9 +97,9 @@ func calendarModalsAndScripts() gomponents.Node {
 // Poster/cover size in the details dialog.
 (function () {
 	var st = document.createElement('style');
-	st.textContent = '.calendar-poster{width:150px;height:225px;object-fit:cover;align-self:flex-start;background:#f1f3f5}' +
-		'.calendar-frame{width:100%;max-width:480px;aspect-ratio:16/9;object-fit:cover;background:#f1f3f5}' +
-		'.calendar-thumb{width:96px;height:54px;object-fit:cover;background:#e9ecef}' +
+	st.textContent = '.calendar-poster{width:150px;height:225px;object-fit:cover;align-self:flex-start;background:var(--bs-tertiary-bg)}' +
+		'.calendar-frame{width:100%;max-width:480px;aspect-ratio:16/9;object-fit:cover;background:var(--bs-tertiary-bg)}' +
+		'.calendar-thumb{width:96px;height:54px;object-fit:cover;background:var(--bs-tertiary-bg)}' +
 		'.calendar-group-items{display:none}.calendar-group.open .calendar-group-items{display:block}' +
 		'@media (max-width:575px){.calendar-poster{width:120px;height:180px}}';
 	document.head.appendChild(st);
@@ -173,7 +176,7 @@ function showEventDetails(ev) {
 		'<span class="badge ' + (calendarStatusClass[ev.status] || 'bg-secondary') + ' me-1">' + esc(calendarStatusText[ev.status] || ev.status) + '</span>' +
 		(ev.overdue ? '<span class="badge bg-danger me-1">' + _t('Overdue') + '</span>' : '') +
 		(ev.new ? '<span class="badge bg-info me-1">' + _t('New since yesterday') + '</span>' : '') +
-		(episode ? '<span class="badge bg-light text-dark border me-1">' + episode + '</span>' : '');
+		(episode ? '<span class="badge bg-body-tertiary text-body border me-1">' + episode + '</span>' : '');
 
 	var facts = [];
 	// network holds the author of books and audiobooks and the artist of albums.

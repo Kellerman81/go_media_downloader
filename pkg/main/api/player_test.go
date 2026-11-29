@@ -40,17 +40,44 @@ func playerFixtures(t *testing.T) map[string]string {
 
 	dir := t.TempDir()
 	files := map[string][]string{
-		"h264.mkv":  {"-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=3", "-f", "lavfi", "-i", "sine=duration=3", "-c:v", "libx264", "-c:a", "aac"},
-		"mpeg4.avi": {"-f", "lavfi", "-i", "testsrc=size=1280x720:rate=25:duration=3", "-f", "lavfi", "-i", "sine=duration=3", "-c:v", "mpeg4", "-c:a", "libmp3lame"},
-		"song.mp3":  {"-f", "lavfi", "-i", "sine=duration=3", "-c:a", "libmp3lame"},
-		"song.wma":  {"-f", "lavfi", "-i", "sine=duration=3", "-c:a", "wmav2"},
+		"h264.mkv": {
+			"-f",
+			"lavfi",
+			"-i",
+			"testsrc=size=640x360:rate=25:duration=3",
+			"-f",
+			"lavfi",
+			"-i",
+			"sine=duration=3",
+			"-c:v",
+			"libx264",
+			"-c:a",
+			"aac",
+		},
+		"mpeg4.avi": {
+			"-f",
+			"lavfi",
+			"-i",
+			"testsrc=size=1280x720:rate=25:duration=3",
+			"-f",
+			"lavfi",
+			"-i",
+			"sine=duration=3",
+			"-c:v",
+			"mpeg4",
+			"-c:a",
+			"libmp3lame",
+		},
+		"song.mp3": {"-f", "lavfi", "-i", "sine=duration=3", "-c:a", "libmp3lame"},
+		"song.wma": {"-f", "lavfi", "-i", "sine=duration=3", "-c:a", "wmav2"},
 	}
 
 	paths := map[string]string{}
 
 	for name, args := range files {
 		p := filepath.Join(dir, name)
-		if out, err := exec.Command("ffmpeg", append(append([]string{"-hide_banner", "-loglevel", "error", "-y"}, args...), p)...).CombinedOutput(); err != nil {
+		if out, err := exec.Command("ffmpeg", append(append([]string{"-hide_banner", "-loglevel", "error", "-y"}, args...), p)...).
+			CombinedOutput(); err != nil {
 			t.Skipf("ffmpeg can't create %s: %v %s", name, err, out)
 		}
 
@@ -69,7 +96,12 @@ func playerFixtures(t *testing.T) map[string]string {
 	return paths
 }
 
-func playerRequest(t *testing.T, h gin.HandlerFunc, kind, id, query string, header http.Header) *httptest.ResponseRecorder {
+func playerRequest(
+	t *testing.T,
+	h gin.HandlerFunc,
+	kind, id, query string,
+	header http.Header,
+) *httptest.ResponseRecorder {
 	t.Helper()
 
 	w := httptest.NewRecorder()
@@ -127,59 +159,143 @@ func TestPlayer(t *testing.T) {
 		}
 	}
 
-	if q, _ := json.Marshal(info("movie", "2")["qualities"]); !strings.Contains(string(q), `"value":"720p"`) {
+	// Not above the file: the 720-line movie gets no 1080p, the 65 kbit/s
+	// track no 128 kbit/s; with the account's upscaling (My Account) both.
+	if q, _ := json.Marshal(
+		info("movie", "2")["qualities"],
+	); !strings.Contains(
+		string(q),
+		`"value":"720p"`,
+	) ||
+		strings.Contains(string(q), `"value":"1080p"`) {
 		t.Errorf("video qualities = %s", q)
 	}
 
-	if q, _ := json.Marshal(info("track", "3")["qualities"]); !strings.Contains(string(q), `"value":"128"`) ||
-		!strings.Contains(string(q), `"converted":true,"kbps":128`) || !strings.Contains(string(q), `"converted":false`) {
+	if q, _ := json.Marshal(
+		info("track", "3")["qualities"],
+	); strings.Contains(string(q), `"value":"128"`) ||
+		!strings.Contains(string(q), `"value":"64"`) ||
+		!strings.Contains(string(q), `"converted":false`) {
 		t.Errorf("audio qualities = %s", q)
 	}
+
+	_ = database.SetUserSetting(DefaultUsername, settingUpscaleVideo, "1080")
+	_ = database.SetUserSetting(DefaultUsername, settingUpscaleAudio, "1")
+
+	if q, _ := json.Marshal(
+		info("movie", "2")["qualities"],
+	); !strings.Contains(
+		string(q),
+		`"value":"1080p"`,
+	) {
+		t.Errorf("upscaled video qualities = %s", q)
+	}
+
+	if q, _ := json.Marshal(
+		info("track", "3")["qualities"],
+	); !strings.Contains(
+		string(q),
+		`"converted":true,"kbps":128`,
+	) {
+		t.Errorf("audio qualities above the file = %s", q)
+	}
+
+	_ = database.SetUserSetting(DefaultUsername, settingUpscaleVideo, "")
+	_ = database.SetUserSetting(DefaultUsername, settingUpscaleAudio, "")
 
 	// A measured conversion speed is reported with its quality.
 	conversionSpeeds.Store("audio|64", 0.8)
 	defer conversionSpeeds.Delete("audio|64")
 
-	if q, _ := json.Marshal(info("track", "3")["qualities"]); !strings.Contains(string(q), `"kbps":64,"label":"64 kbit/s","speed":0.8`) {
+	if q, _ := json.Marshal(
+		info("track", "3")["qualities"],
+	); !strings.Contains(
+		string(q),
+		`"kbps":64,"label":"64 kbit/s","speed":0.8`,
+	) {
 		t.Errorf("qualities lack the speed: %s", q)
 	}
 
 	// Direct: the file itself, with range support.
 	raw, _ := os.ReadFile(paths["song.mp3"])
-	if w := playerRequest(t, HandlePlayerStream, "track", "3", "q=original", nil); !bytes.Equal(w.Body.Bytes(), raw) {
+	if w := playerRequest(
+		t,
+		HandlePlayerStream,
+		"track",
+		"3",
+		"q=original",
+		nil,
+	); !bytes.Equal(
+		w.Body.Bytes(),
+		raw,
+	) {
 		t.Error("direct stream differs from the file")
 	}
 
-	if w := playerRequest(t, HandlePlayerStream, "track", "3", "q=original", http.Header{"Range": {"bytes=0-9"}}); w.Code != http.StatusPartialContent || w.Body.Len() != 10 {
+	if w := playerRequest(
+		t,
+		HandlePlayerStream,
+		"track",
+		"3",
+		"q=original",
+		http.Header{"Range": {"bytes=0-9"}},
+	); w.Code != http.StatusPartialContent ||
+		w.Body.Len() != 10 {
 		t.Errorf("range: %d, %d bytes", w.Code, w.Body.Len())
 	}
 
 	// Remux keeps H.264 and converts audio to AAC.
 	w := playerRequest(t, HandlePlayerStream, "movie", "1", "q=original", nil)
-	if v, a, _, _ := probeBytes(t, w.Body.Bytes()); v != "h264" || a != "aac" || w.Header().Get("Content-Type") != "video/mp4" {
+	if v, a, _, _ := probeBytes(
+		t,
+		w.Body.Bytes(),
+	); v != "h264" || a != "aac" ||
+		w.Header().Get("Content-Type") != "video/mp4" {
 		t.Errorf("remux: %s/%s %s", v, a, w.Header().Get("Content-Type"))
 	}
 
 	// Transcode to a profile: height limited, start position honored.
 	w = playerRequest(t, HandlePlayerStream, "movie", "2", "q=480p&start=1", nil)
-	if v, a, h, d := probeBytes(t, w.Body.Bytes()); v != "h264" || a != "aac" || h != 480 || d > 2.5 {
+	if v, a, h, d := probeBytes(
+		t,
+		w.Body.Bytes(),
+	); v != "h264" || a != "aac" || h != 480 ||
+		d > 2.5 {
 		t.Errorf("transcode: %s/%s height %d duration %.1f", v, a, h, d)
 	}
 
 	// Audio transcode at a bitrate, also of a file the browser could play.
 	for _, id := range []string{"3", "4"} {
 		w = playerRequest(t, HandlePlayerStream, "track", id, "q=64", nil)
-		if v, a, _, _ := probeBytes(t, w.Body.Bytes()); v != "" || a != "mp3" || w.Header().Get("Content-Type") != "audio/mpeg" {
+		if v, a, _, _ := probeBytes(
+			t,
+			w.Body.Bytes(),
+		); v != "" || a != "mp3" ||
+			w.Header().Get("Content-Type") != "audio/mpeg" {
 			t.Errorf("audio transcode of %s: %q/%q %s", id, v, a, w.Header().Get("Content-Type"))
 		}
 	}
 
 	// Unknown quality, unknown file, transcode limit.
-	if w := playerRequest(t, HandlePlayerStream, "movie", "2", "q=4k", nil); w.Code != http.StatusBadRequest {
+	if w := playerRequest(
+		t,
+		HandlePlayerStream,
+		"movie",
+		"2",
+		"q=4k",
+		nil,
+	); w.Code != http.StatusBadRequest {
 		t.Errorf("unknown quality: %d", w.Code)
 	}
 
-	if w := playerRequest(t, HandlePlayerStream, "movie", "99", "", nil); w.Code != http.StatusNotFound {
+	if w := playerRequest(
+		t,
+		HandlePlayerStream,
+		"movie",
+		"99",
+		"",
+		nil,
+	); w.Code != http.StatusNotFound {
 		t.Errorf("unknown file: %d", w.Code)
 	}
 
@@ -189,14 +305,20 @@ func TestPlayer(t *testing.T) {
 		}
 	}
 
-	if w := playerRequest(t, HandlePlayerStream, "movie", "2", "q=480p", nil); w.Code != http.StatusServiceUnavailable {
+	if w := playerRequest(
+		t,
+		HandlePlayerStream,
+		"movie",
+		"2",
+		"q=480p",
+		nil,
+	); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("limit: %d", w.Code)
 	}
 
 	for range config.GetSettingsGeneral().PlayerMaxTranscodes {
 		releaseTranscode()
 	}
-
 }
 
 func TestStreamBuffer(t *testing.T) {
@@ -245,7 +367,10 @@ func TestFFmpegStderr(t *testing.T) {
 	w := &ffmpegStderr{buf: newStreamBuffer(10)}
 
 	// Progress before 10 s converted is start-up noise; messages are kept.
-	fmt.Fprint(w, "out_time_us=4000000\nspeed=0.3x\n[aac @ 0x1] Too many bits\nout_time_us=12000000\nspe")
+	fmt.Fprint(
+		w,
+		"out_time_us=4000000\nspeed=0.3x\n[aac @ 0x1] Too many bits\nout_time_us=12000000\nspe",
+	)
 	fmt.Fprint(w, "ed=2.5x\nprogress=continue\n")
 
 	if got := w.measured(); got != 2.5 {
@@ -291,7 +416,11 @@ func TestPlayerHWAccel(t *testing.T) {
 		t.Skip("no GPU render device")
 	}
 
-	if out, _ := exec.Command("ffmpeg", "-hide_banner", "-encoders").Output(); !strings.Contains(string(out), "h264_vaapi") {
+	if out, _ := exec.Command("ffmpeg", "-hide_banner", "-encoders").
+		Output(); !strings.Contains(
+		string(out),
+		"h264_vaapi",
+	) {
 		t.Skip("ffmpeg without h264_vaapi")
 	}
 
@@ -308,7 +437,15 @@ func TestPlayerHWAccel(t *testing.T) {
 	// The GPU encodes; the output is H.264 at the profile's height.
 	general(dev)
 
-	args, usedHW, err := ffmpegArgs(paths["mpeg4.avi"], playKinds["movie"], playProbe{VCodec: "mpeg4", Height: 720}, "480p", 0, "vaapi", defaultSel)
+	args, usedHW, err := ffmpegArgs(
+		paths["mpeg4.avi"],
+		playKinds["movie"],
+		playProbe{VCodec: "mpeg4", Height: 720},
+		"480p",
+		0,
+		"vaapi",
+		defaultSel,
+	)
 	if err != nil || !usedHW || !strings.Contains(strings.Join(args, " "), "-c:v h264_vaapi") {
 		t.Fatalf("vaapi args: %v %v %v", usedHW, err, args)
 	}
@@ -336,11 +473,27 @@ func TestPlayerHWAccel(t *testing.T) {
 	}
 
 	// Audio and remuxing never use the GPU.
-	if _, usedHW, _ := ffmpegArgs(paths["song.mp3"], playKinds["track"], playProbe{ACodec: "mp3"}, "128", 0, "vaapi", defaultSel); usedHW {
+	if _, usedHW, _ := ffmpegArgs(
+		paths["song.mp3"],
+		playKinds["track"],
+		playProbe{ACodec: "mp3"},
+		"128",
+		0,
+		"vaapi",
+		defaultSel,
+	); usedHW {
 		t.Error("audio uses the GPU")
 	}
 
-	if _, usedHW, _ := ffmpegArgs(paths["h264.mkv"], playKinds["movie"], playProbe{VCodec: "h264"}, "original", 0, "vaapi", defaultSel); usedHW {
+	if _, usedHW, _ := ffmpegArgs(
+		paths["h264.mkv"],
+		playKinds["movie"],
+		playProbe{VCodec: "h264"},
+		"original",
+		0,
+		"vaapi",
+		defaultSel,
+	); usedHW {
 		t.Error("remux uses the GPU")
 	}
 }
@@ -376,8 +529,11 @@ func TestPlayerBook(t *testing.T) {
 
 	// Two 3 s parts: the second starts where the first ends; the chapter
 	// past the end is dropped.
-	if len(out.Parts) != 2 || out.Parts[1].Start < 2.9 || out.Parts[1].Start > 3.2 || out.Duration < 5.8 ||
-		len(out.Chapters) != 2 || out.Chapters[1].Title != "Two" || out.Chapters[1].Start != 4 {
+	if len(out.Parts) != 2 || out.Parts[1].Start < 2.9 || out.Parts[1].Start > 3.2 ||
+		out.Duration < 5.8 ||
+		len(out.Chapters) != 2 ||
+		out.Chapters[1].Title != "Two" ||
+		out.Chapters[1].Start != 4 {
 		t.Errorf("book = %+v", out)
 	}
 }
@@ -392,16 +548,41 @@ func TestPlayerHLS(t *testing.T) {
 	t.Cleanup(func() { g.CoverCacheDir = oldDir })
 
 	// Arguments: readrate before the input, keyframes per segment only when converting.
-	args, _, err := hlsArgs(paths["mpeg4.avi"], playKinds["movie"], playProbe{VCodec: "mpeg4", Height: 720}, "480p", 5, "none", "/d", defaultSel)
+	args, _, err := hlsArgs(
+		paths["mpeg4.avi"],
+		playKinds["movie"],
+		playProbe{VCodec: "mpeg4", Height: 720},
+		"480p",
+		5,
+		"none",
+		"/d",
+		defaultSel,
+	)
 	joined := strings.Join(args, " ")
 
-	if err != nil || !strings.Contains(joined, "-readrate 2 -readrate_initial_burst 60 -i") || !strings.Contains(joined, "-force_key_frames") ||
-		!strings.HasSuffix(joined, "-f hls -hls_time 4 -hls_playlist_type event -hls_segment_type mpegts -hls_segment_filename /d/seg%05d.ts /d/index.m3u8") ||
+	if err != nil || !strings.Contains(joined, "-readrate 2 -readrate_initial_burst 60 -i") ||
+		!strings.Contains(joined, "-force_key_frames") ||
+		!strings.HasSuffix(
+			joined,
+			"-f hls -hls_time 4 -hls_playlist_type event -hls_segment_type mpegts -hls_segment_filename /d/seg%05d.ts /d/index.m3u8",
+		) ||
 		strings.Contains(joined, "pipe:1") {
 		t.Fatalf("hls args: %v %s", err, joined)
 	}
 
-	if args, _, _ := hlsArgs(paths["h264.mkv"], playKinds["movie"], playProbe{VCodec: "h264"}, "original", 0, "none", "/d", defaultSel); slices.Contains(args, "-force_key_frames") {
+	if args, _, _ := hlsArgs(
+		paths["h264.mkv"],
+		playKinds["movie"],
+		playProbe{VCodec: "h264"},
+		"original",
+		0,
+		"none",
+		"/d",
+		defaultSel,
+	); slices.Contains(
+		args,
+		"-force_key_frames",
+	) {
 		t.Error("remux forces keyframes")
 	}
 
@@ -413,7 +594,11 @@ func TestPlayerHLS(t *testing.T) {
 		URL     string `json:"url"`
 	}
 
-	if err := json.Unmarshal(w.Body.Bytes(), &start); err != nil || w.Code != http.StatusOK || start.Session == "" {
+	if err := json.Unmarshal(
+		w.Body.Bytes(),
+		&start,
+	); err != nil || w.Code != http.StatusOK ||
+		start.Session == "" {
 		t.Fatalf("start: %d %s", w.Code, w.Body.String())
 	}
 
@@ -429,11 +614,16 @@ func TestPlayerHLS(t *testing.T) {
 	}
 
 	pl := file("index.m3u8")
-	if pl.Code != http.StatusOK || !strings.Contains(pl.Body.String(), "seg00000.ts") || pl.Header().Get("Content-Type") != "application/vnd.apple.mpegurl" {
+	if pl.Code != http.StatusOK || !strings.Contains(pl.Body.String(), "seg00000.ts") ||
+		pl.Header().Get("Content-Type") != "application/vnd.apple.mpegurl" {
 		t.Fatalf("playlist: %d %s", pl.Code, pl.Body.String())
 	}
 
-	if v, a, h, _ := probeBytes(t, file("seg00000.ts").Body.Bytes()); v != "h264" || a != "aac" || h != 480 {
+	if v, a, h, _ := probeBytes(
+		t,
+		file("seg00000.ts").Body.Bytes(),
+	); v != "h264" || a != "aac" ||
+		h != 480 {
 		t.Errorf("segment: %s/%s %d", v, a, h)
 	}
 
@@ -452,7 +642,14 @@ func TestPlayerHLS(t *testing.T) {
 	}
 
 	// Audio isn't converted to HLS.
-	if w := playerRequest(t, HandlePlayerHLSStart, "track", "4", "q=128", nil); w.Code != http.StatusBadRequest {
+	if w := playerRequest(
+		t,
+		HandlePlayerHLSStart,
+		"track",
+		"4",
+		"q=128",
+		nil,
+	); w.Code != http.StatusBadRequest {
 		t.Errorf("audio HLS: %d", w.Code)
 	}
 }
@@ -463,9 +660,32 @@ func TestPlayerKeyframeStart(t *testing.T) {
 
 	// Keyframes every 5 s.
 	src := filepath.Join(t.TempDir(), "gop.mkv")
-	if out, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-		"-f", "lavfi", "-i", "testsrc=size=320x180:rate=25:duration=20", "-f", "lavfi", "-i", "sine=duration=20",
-		"-c:v", "libx264", "-g", "125", "-keyint_min", "125", "-sc_threshold", "0", "-c:a", "ac3", src).CombinedOutput(); err != nil {
+	if out, err := exec.Command(
+		"ffmpeg",
+		"-hide_banner",
+		"-loglevel",
+		"error",
+		"-y",
+		"-f",
+		"lavfi",
+		"-i",
+		"testsrc=size=320x180:rate=25:duration=20",
+		"-f",
+		"lavfi",
+		"-i",
+		"sine=duration=20",
+		"-c:v",
+		"libx264",
+		"-g",
+		"125",
+		"-keyint_min",
+		"125",
+		"-sc_threshold",
+		"0",
+		"-c:a",
+		"ac3",
+		src,
+	).CombinedOutput(); err != nil {
 		t.Skipf("ffmpeg: %v %s", err, out)
 	}
 
@@ -473,7 +693,10 @@ func TestPlayerKeyframeStart(t *testing.T) {
 		t.Fatalf("keyframe before 7.3 = %v, want 5", k)
 	}
 
-	if err := database.ExecNErr("insert into movie_files (id, location) values (6, ?)", src); err != nil {
+	if err := database.ExecNErr(
+		"insert into movie_files (id, location) values (6, ?)",
+		src,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -490,13 +713,27 @@ func TestPlayerKeyframeStart(t *testing.T) {
 	}
 
 	out, err := exec.Command("ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "packet=duration_time",
-		"-of", "csv=p=0", "-read_intervals", "%+#1", f).Output()
-	if d, _ := strconv.ParseFloat(strings.TrimSpace(string(out)), 64); err != nil || d <= 0 || d > 0.1 {
+		"-of", "csv=p=0", "-read_intervals", "%+#1", f).
+		Output()
+	if d, _ := strconv.ParseFloat(
+		strings.TrimSpace(string(out)),
+		64,
+	); err != nil || d <= 0 ||
+		d > 0.1 {
 		t.Fatalf("first audio frame lasts %q (%v)", out, err)
 	}
 
 	// A conversion starts where asked.
-	if w := playerRequest(t, HandlePlayerStream, "movie", "6", "q=480p&start=7.3", nil); w.Header().Get("X-Stream-Start") != "7.300" {
+	if w := playerRequest(
+		t,
+		HandlePlayerStream,
+		"movie",
+		"6",
+		"q=480p&start=7.3",
+		nil,
+	); w.Header().
+		Get("X-Stream-Start") !=
+		"7.300" {
 		t.Fatalf("converted start %q", w.Header().Get("X-Stream-Start"))
 	}
 }
@@ -597,32 +834,79 @@ func TestPlayMetaOf(t *testing.T) {
 		tags           map[string]string
 		want           playMeta
 	}{
-		{"track", "901", "/m/01 - x.mp3", tags, playMeta{Title: "Wannabe", Sub: "Spice Girls · Bravo Hits 22", Artist: "Spice Girls", Album: "Bravo Hits 22",
-			Cover: "/api/admin/library/cover/album/901"}},
+		{"track", "901", "/m/01 - x.mp3", tags, playMeta{
+			Title: "Wannabe", Sub: "Spice Girls · Bravo Hits 22", Artist: "Spice Girls", Album: "Bravo Hits 22",
+			Cover: "/api/admin/library/cover/album/901",
+		}},
 		{"track", "902", "/m/02 - Plain Name.mp3", nil, playMeta{Title: "02 - Plain Name"}},
-		{"movie", "901", "/v/m.mkv", nil, playMeta{Title: "Monster und Mythen", Sub: "2018 · Documentary, History", Album: "2018",
-			Cover: "/api/admin/library/cover/movie/901", Year: "2018", Overview: "Myths explained", Rating: "7.5"}},
-		{"episode", "901", "/v/e.mkv", nil, playMeta{Title: "Der große Bluff", Sub: "Terra X · S2018E32", Artist: "Terra X", Album: "S2018E32",
+		{"movie", "901", "/v/m.mkv", nil, playMeta{
+			Title: "Monster und Mythen", Sub: "2018 · Documentary, History", Album: "2018",
+			Cover: "/api/admin/library/cover/movie/901", Year: "2018", Overview: "Myths explained", Rating: "7.5",
+		}},
+		{"episode", "901", "/v/e.mkv", nil, playMeta{
+			Title: "Der große Bluff", Sub: "Terra X · S2018E32", Artist: "Terra X", Album: "S2018E32",
 			Cover: "/api/admin/library/cover/series/901", Year: "1982", EpisodeTitle: "Der große Bluff", Aired: "2018-11-04",
-			EpisodeOverview: "About bluffing"}},
+			EpisodeOverview: "About bluffing",
+		}},
 	} {
-		if got := playMetaOf(tc.kind, tc.id, tc.path, "", playProbe{Tags: tc.tags}); got != tc.want {
+		if got := playMetaOf(
+			tc.kind,
+			tc.id,
+			tc.path,
+			"",
+			playProbe{Tags: tc.tags},
+		); got != tc.want {
 			t.Errorf("%s %s: got %+v, want %+v", tc.kind, tc.id, got, tc.want)
 		}
 	}
 
 	// In the account's language where there are translations.
 	database.SetTranslation("dbserie", 901, "title", "en", "Terra X Docs", "Terra X")
-	database.SetTranslation("dbserie_episode", 901, "title", "en", "The Big Bluff", "Der große Bluff")
-	database.SetTranslation("dbserie_episode", 901, "overview", "en", "Bluffing explained", "About bluffing")
-	database.SetTranslation("dbmovie", 901, "title", "en", "Monsters and Myths", "Monster und Mythen")
+	database.SetTranslation(
+		"dbserie_episode",
+		901,
+		"title",
+		"en",
+		"The Big Bluff",
+		"Der große Bluff",
+	)
+	database.SetTranslation(
+		"dbserie_episode",
+		901,
+		"overview",
+		"en",
+		"Bluffing explained",
+		"About bluffing",
+	)
+	database.SetTranslation(
+		"dbmovie",
+		901,
+		"title",
+		"en",
+		"Monsters and Myths",
+		"Monster und Mythen",
+	)
 
-	if got := playMetaOf("episode", "901", "/v/e.mkv", "en", playProbe{}); got.Title != "The Big Bluff" || got.EpisodeTitle != "The Big Bluff" ||
-		got.Sub != "Terra X Docs · S2018E32" || got.Artist != "Terra X Docs" || got.EpisodeOverview != "Bluffing explained" {
+	if got := playMetaOf(
+		"episode",
+		"901",
+		"/v/e.mkv",
+		"en",
+		playProbe{},
+	); got.Title != "The Big Bluff" || got.EpisodeTitle != "The Big Bluff" ||
+		got.Sub != "Terra X Docs · S2018E32" || got.Artist != "Terra X Docs" ||
+		got.EpisodeOverview != "Bluffing explained" {
 		t.Errorf("translated episode %+v", got)
 	}
 
-	if got := playMetaOf("movie", "901", "/v/m.mkv", "en", playProbe{}); got.Title != "Monsters and Myths" || got.Overview != "Myths explained" {
+	if got := playMetaOf(
+		"movie",
+		"901",
+		"/v/m.mkv",
+		"en",
+		playProbe{},
+	); got.Title != "Monsters and Myths" ||
+		got.Overview != "Myths explained" {
 		t.Errorf("translated movie %+v", got)
 	}
 }
@@ -665,7 +949,202 @@ func TestStreamBufferBlocks(t *testing.T) {
 		b.Close()
 
 		if !bytes.Equal(got, want) {
-			t.Fatalf("limit %d: got %d bytes, want %d (equal prefix %v)", limit, len(got), len(want), bytes.HasPrefix(want, got))
+			t.Fatalf(
+				"limit %d: got %d bytes, want %d (equal prefix %v)",
+				limit,
+				len(got),
+				len(want),
+				bytes.HasPrefix(want, got),
+			)
 		}
+	}
+}
+
+// TestPlayerUpscale: a profile above the file scales up only for an account
+// that upscales, keeping the aspect (a wide 1080p film to 4K); the
+// original is converted with the largest profile the file fills.
+func TestPlayerUpscale(t *testing.T) {
+	profiles := []videoProfile{
+		{Name: "1080p", Height: 1080},
+		{Name: "720p", Height: 720},
+		{Name: "480p", Height: 480},
+		{Name: "2160p", Height: 2160},
+	}
+	wide := playProbe{Height: 800, Width: 1920}
+
+	if c := videoClass(wide); c != 1080 {
+		t.Errorf("1920×800 class %d", c)
+	}
+
+	if vp := baseProfile(
+		profiles,
+		videoClass(playProbe{Height: 352, Width: 624}),
+	); vp.Name != "480p" {
+		t.Errorf("base of 624×352: %s", vp.Name)
+	}
+
+	if vp := baseProfile(profiles, 720); vp.Name != "720p" {
+		t.Errorf("base of 720p: %s", vp.Name)
+	}
+
+	if fitsVideo(profiles[0], 352, 0) || !fitsVideo(profiles[0], 352, 1080) ||
+		!fitsVideo(profiles[1], 718, 0) {
+		t.Error("offered profiles")
+	}
+
+	useTestConfig(t, config.MainConfig{
+		General: config.GeneralConfig{
+			LibrarySettings: config.LibrarySettings{
+				PlayerVideoProfiles: []string{"2160p|2160|16000|192", "1080p|1080|8000|192"},
+			},
+		},
+		Media: config.MediaConfig{Movies: mediaGroup("EN")},
+	})
+
+	vf := func(sel playSel) string {
+		args, _, err := ffmpegArgs(
+			"/m.mkv",
+			playKinds["movie"],
+			playProbe{VCodec: "mpeg4", Height: 800, Width: 1920},
+			"2160p",
+			0,
+			"none",
+			sel,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return args[slices.Index(args, "-vf")+1]
+	}
+
+	if got := vf(playSel{Burn: -1}); got != "scale=-2:'min(2160,ih)'" {
+		t.Errorf("without upscaling: %s", got)
+	}
+
+	if got := vf(playSel{Burn: -1, UpscaleTo: 2160}); got != "scale=-2:1600:flags=lanczos" {
+		t.Errorf("upscaled: %s", got)
+	}
+}
+
+// TestPlayerLocal: the home network is a private browser address, also
+// through a reverse proxy in that network; the internet through the proxy
+// is not, nor a forwarded header from outside.
+func TestPlayerLocal(t *testing.T) {
+	for _, tc := range []struct {
+		remote, realIP, fwd string
+		want                bool
+	}{
+		{"192.168.1.20:5000", "", "", true},
+		{"172.17.0.1:5000", "192.168.1.20", "", true},
+		{"172.17.0.1:5000", "", "192.168.1.20, 172.17.0.1", true},
+		{"172.17.0.1:5000", "176.198.236.84", "", false},
+		{"172.17.0.1:5000", "", "176.198.236.84", false},
+		{"176.198.236.84:5000", "192.168.1.20", "", false},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = tc.remote
+
+		if tc.realIP != "" {
+			r.Header.Set("X-Real-Ip", tc.realIP)
+		}
+
+		if tc.fwd != "" {
+			r.Header.Set("X-Forwarded-For", tc.fwd)
+		}
+
+		if got := playerLocal(r); got != tc.want {
+			t.Errorf("%+v: %v", tc, got)
+		}
+	}
+}
+
+// TestTranscoderSettings: the admin's transcoder settings reach ffmpeg:
+// deinterlacing, tone mapping, Lanczos and sharpening when upscaling,
+// preset, CRF with the bitrate as ceiling, threads, the throttle, the
+// downmix boost, no video conversion, and the HLS folder.
+func TestTranscoderSettings(t *testing.T) {
+	useTestConfig(t, config.MainConfig{
+		General: config.GeneralConfig{
+			LibrarySettings: config.LibrarySettings{
+				PlayerVideoProfiles:     []string{"1080p|1080|8000|192", "720p|720|4000|160"},
+				PlayerX264Preset:        "slow",
+				PlayerCRF:               21,
+				PlayerThreads:           3,
+				PlayerThrottleSeconds:   60,
+				PlayerToneMap:           true,
+				PlayerToneMapAlgorithm:  "mobius",
+				PlayerDeinterlace:       "bwdif",
+				PlayerDeinterlaceDouble: true,
+				PlayerDownmixBoost:      2,
+				PlayerUpscaleSharpen:    true,
+				PlayerTranscodeDir:      "/transcode",
+			},
+		},
+		Media: config.MediaConfig{Movies: mediaGroup("EN")},
+	})
+
+	tv := playProbe{
+		VCodec:      "mpeg2video",
+		Height:      576,
+		Width:       720,
+		Interlaced:  true,
+		HDR:         true,
+		Transfer:    "smpte2084",
+		AudioTracks: []playTrack{{Channels: 6}},
+	}
+
+	if got := videoFilters(
+		tv,
+		videoProfile{Name: "720p", Height: 720},
+		playSel{Burn: -1},
+	); !strings.HasPrefix(got, "bwdif=mode=1,setparams=color_primaries=bt2020:color_trc=smpte2084:") ||
+		!strings.Contains(got, "tonemap=tonemap=mobius") ||
+		!strings.HasSuffix(got, "scale=-2:'min(720,ih)'") {
+		t.Errorf("filters: %s", got)
+	}
+
+	if got := videoFilters(
+		playProbe{Height: 576, Width: 720},
+		videoProfile{Height: 1080},
+		playSel{Burn: -1, UpscaleTo: 1080},
+	); got != "scale=-2:1080:flags=lanczos,unsharp=5:5:0.6:5:5:0.0" {
+		t.Errorf("upscaled: %s", got)
+	}
+
+	args, _, err := ffmpegArgs(
+		"/m.mkv",
+		playKinds["movie"],
+		tv,
+		"720p",
+		0,
+		"none",
+		playSel{Burn: -1},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	joined := strings.Join(args, " ")
+	for _, want := range []string{"-readrate 1 -readrate_initial_burst 60 ", "-preset slow", "-threads 3", "-crf 21 -maxrate 4000k", "volume=2"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("args lack %q: %s", want, joined)
+		}
+	}
+
+	if strings.Contains(joined, "-b:v") {
+		t.Errorf("CRF with a fixed bitrate: %s", joined)
+	}
+
+	if got := hlsRoot(); got != filepath.Join("/transcode", "gmd-hls") {
+		t.Errorf("HLS folder %s", got)
+	}
+
+	config.GetSettingsGeneral().PlayerNoVideoTranscode = true
+	t.Cleanup(func() { config.GetSettingsGeneral().PlayerNoVideoTranscode = false })
+
+	if !copiesVideo(playKinds["movie"], tv, "720p", playSel{Burn: -1}) ||
+		playMode("/m.mkv", playKinds["movie"], tv) != "remux" {
+		t.Error("video converted although video transcoding is off")
 	}
 }

@@ -47,7 +47,7 @@ type wizardTool struct {
 // wizardMediaKinds are the kinds (video, music, audiobook, book) of the
 // chosen groups; all of them when none were chosen.
 func wizardMediaKinds(state wizardState) map[string]bool {
-	kinds := map[string]bool{}
+	kinds := make(map[string]bool)
 	for _, d := range wizardEnabledGroups(state) {
 		kinds[d.qualityKind] = true
 	}
@@ -73,7 +73,13 @@ func wizardAnyKind(kinds map[string]bool, want ...string) bool {
 
 var wizardTools = []wizardTool{
 	{
-		key: "ffprobe", label: "ffprobe", bin: "ffprobe", folder: true, fileOK: true, args: []string{"-version"}, pkg: "ffmpeg",
+		key:    "ffprobe",
+		label:  "ffprobe",
+		bin:    "ffprobe",
+		folder: true,
+		fileOK: true,
+		args:   []string{"-version"},
+		pkg:    "ffmpeg",
 		need: func(k map[string]bool) (string, string) {
 			if wizardAnyKind(k, "video", "music", "audiobook") {
 				return "required", "Reads runtime, resolution, codecs and languages of downloads; music tags; the player"
@@ -85,7 +91,12 @@ var wizardTools = []wizardTool{
 		set: func(g *config.GeneralConfig, v string) { g.FfprobePath = v },
 	},
 	{
-		key: "ffmpeg", label: "ffmpeg", bin: "ffmpeg", derived: true, args: []string{"-version"}, pkg: "ffmpeg",
+		key:     "ffmpeg",
+		label:   "ffmpeg",
+		bin:     "ffmpeg",
+		derived: true,
+		args:    []string{"-version"},
+		pkg:     "ffmpeg",
 		need: func(k map[string]bool) (string, string) {
 			if wizardAnyKind(k, "video", "music", "audiobook") {
 				return "recommended", "Converts video and audio for the in-browser player; covers; MP4/M4B tags. Found next to ffprobe, else on the PATH"
@@ -127,7 +138,12 @@ var wizardTools = []wizardTool{
 		set: func(g *config.GeneralConfig, v string) { g.TarPath = v },
 	},
 	{
-		key: "mediainfo", label: "MediaInfo", bin: "mediainfo", folder: true, args: []string{"--Version"}, pkg: "mediainfo",
+		key:    "mediainfo",
+		label:  "MediaInfo",
+		bin:    "mediainfo",
+		folder: true,
+		args:   []string{"--Version"},
+		pkg:    "mediainfo",
 		need: func(k map[string]bool) (string, string) {
 			if wizardAnyKind(k, "video") {
 				return "optional", "Alternative to ffprobe for video files (Settings → General → Use MediaInfo)"
@@ -139,7 +155,11 @@ var wizardTools = []wizardTool{
 		set: func(g *config.GeneralConfig, v string) { g.MediainfoPath = v },
 	},
 	{
-		key: "initimdb", label: "init_imdb", bin: "init_imdb", fixed: wizardInitImdbPath(), pkg: "init_imdb from the release archive",
+		key:   "initimdb",
+		label: "init_imdb",
+		bin:   "init_imdb",
+		fixed: wizardInitImdbPath(),
+		pkg:   "init_imdb from the release archive",
 		need: func(k map[string]bool) (string, string) {
 			if k["video"] {
 				return "recommended", "Builds the local IMDb database (titles, years, ratings) the movie and series matching uses; the IMDb job runs it from the program's folder"
@@ -149,7 +169,11 @@ var wizardTools = []wizardTool{
 		},
 	},
 	{
-		key: "metaflac", label: "metaflac", bin: "metaflac", args: []string{"--version"}, pkg: "flac",
+		key:   "metaflac",
+		label: "metaflac",
+		bin:   "metaflac",
+		args:  []string{"--version"},
+		pkg:   "flac",
 		need: func(k map[string]bool) (string, string) {
 			if k["music"] {
 				return "optional", "Writes tags into FLAC files (reading works without it)"
@@ -161,7 +185,11 @@ var wizardTools = []wizardTool{
 		set: func(g *config.GeneralConfig, v string) { g.MetaflacPath = v },
 	},
 	{
-		key: "fpcalc", label: "fpcalc (Chromaprint)", bin: "fpcalc", args: []string{"-version"}, pkg: "libchromaprint-tools",
+		key:   "fpcalc",
+		label: "fpcalc (Chromaprint)",
+		bin:   "fpcalc",
+		args:  []string{"-version"},
+		pkg:   "libchromaprint-tools",
 		need: func(k map[string]bool) (string, string) {
 			if k["music"] {
 				return "optional", "Audio fingerprints to identify tracks via AcoustID (needs an AcoustID key in the next steps)"
@@ -218,6 +246,7 @@ func wizardFindTool(t wizardTool, setting, ffprobeFolder string) string {
 		}
 
 		return ""
+
 	case t.derived:
 		if ffprobeFolder != "" {
 			if p := try(filepath.Join(ffprobeFolder, wizardExe(t.bin))); p != "" {
@@ -226,17 +255,102 @@ func wizardFindTool(t wizardTool, setting, ffprobeFolder string) string {
 		}
 
 		return try(t.bin)
+
 	case t.folder && setting != "":
 		if st, err := os.Stat(setting); t.fileOK && err == nil && !st.IsDir() {
 			return try(setting)
 		}
 
 		return try(filepath.Join(setting, wizardExe(t.bin)))
+
 	case setting != "":
 		return try(setting)
 	}
 
 	return try(t.bin)
+}
+
+// toolSearchDirs are install folders searched when a tool is not on the
+// PATH (patterns for filepath.Glob); a var for tests.
+var toolSearchDirs = func() []string {
+	switch runtime.GOOS {
+	case "windows":
+		var out []string
+
+		for _, env := range []string{"ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"} {
+			if base := os.Getenv(env); base != "" {
+				out = append(
+					out,
+					filepath.Join(base, "*"),
+					filepath.Join(base, "*", "bin"),
+					filepath.Join(base, "*", "*", "bin"),
+				)
+			}
+		}
+
+		return append(out, `C:\ffmpeg\bin`, `C:\tools\*`, `C:\tools\*\bin`)
+
+	case "darwin":
+		return []string{
+			"/opt/homebrew/bin",
+			"/usr/local/bin",
+			"/opt/local/bin",
+			"/Applications/*.app/Contents/MacOS",
+		}
+	}
+
+	return []string{
+		"/usr/bin",
+		"/usr/local/bin",
+		"/bin",
+		"/usr/sbin",
+		"/snap/bin",
+		"/opt/*/bin",
+		"/opt/*",
+		"/usr/lib/jellyfin-ffmpeg",
+		"/usr/lib/p7zip",
+		"/usr/libexec/p7zip",
+		"/home/linuxbrew/.linuxbrew/bin",
+	}
+}
+
+// findToolOnSystem finds a tool: with the entered setting as the app
+// resolves it, else on the PATH (7-Zip also as 7za, 7zz), else in the usual
+// install folders. It returns the program's path, "" when it is nowhere.
+func findToolOnSystem(t wizardTool, setting string) string {
+	if setting != "" {
+		if p := wizardFindTool(t, setting, ""); p != "" {
+			return p
+		}
+	}
+
+	names := []string{t.bin}
+	if t.key == "7zip" {
+		names = append(names, "7za", "7zz")
+	}
+
+	for _, n := range names {
+		if p, err := exec.LookPath(n); err == nil {
+			return p
+		}
+	}
+
+	for _, pattern := range toolSearchDirs() {
+		dirs, _ := filepath.Glob(pattern)
+		for _, dir := range dirs {
+			for _, n := range names {
+				p := filepath.Join(dir, wizardExe(n))
+				if st, err := os.Stat(
+					p,
+				); err == nil && !st.IsDir() &&
+					(runtime.GOOS == "windows" || st.Mode()&0o111 != 0) {
+					return p
+				}
+			}
+		}
+	}
+
+	return ""
 }
 
 // wizardToolVersion is the first line a program prints about itself.
@@ -320,7 +434,11 @@ func wizardCheckTools(ctx context.Context, values map[string]string) []wizardToo
 
 // renderWizardToolTable is the result table; values are the form's entries
 // (nil: the saved settings).
-func renderWizardToolTable(c context.Context, state wizardState, values map[string]string) gomponents.Node {
+func renderWizardToolTable(
+	c context.Context,
+	state wizardState,
+	values map[string]string,
+) gomponents.Node {
 	kinds := wizardMediaKinds(state)
 	results := wizardCheckTools(c, values)
 
@@ -336,23 +454,46 @@ func renderWizardToolTable(c context.Context, state wizardState, values map[stri
 		var status gomponents.Node
 
 		if r.path != "" {
-			status = html.Div(html.Span(html.Class("badge bg-success me-1"), gomponents.Text("Found")),
+			status = html.Div(
+				html.Span(html.Class("badge bg-success me-1"), gomponents.Text("Found")),
 				html.Code(html.Class("small"), gomponents.Text(r.path)),
-				gomponents.If(r.version != "", html.Div(html.Class("small text-muted"), gomponents.Text(r.version))))
+				gomponents.If(
+					r.version != "",
+					html.Div(html.Class("small text-muted"), gomponents.Text(r.version)),
+				),
+			)
 		} else {
 			if need == "required" || need == "recommended" {
 				missing = append(missing, r.tool.label)
 			}
 
-			status = html.Div(html.Span(html.Class("badge bg-danger me-1"), gomponents.Text("Missing")),
-				html.Span(html.Class("small text-muted"), gomponents.Text("install package "+r.tool.pkg)),
-				gomponents.If(r.hint != "", html.Div(html.Class("small"),
-					gomponents.Text("Found "), html.Code(gomponents.Text(r.hint)), gomponents.Text(" — enter it in the field to use it."))))
+			status = html.Div(
+				html.Span(html.Class("badge bg-danger me-1"), gomponents.Text("Missing")),
+				html.Span(
+					html.Class("small text-muted"),
+					gomponents.Text("install package "+r.tool.pkg),
+				),
+				gomponents.If(r.hint != "", html.Div(
+					html.Class("small"),
+					gomponents.Text(
+						"Found ",
+					),
+					html.Code(gomponents.Text(r.hint)),
+					gomponents.Text(" — enter it in the field to use it."),
+				)),
+			)
 		}
 
-		var field gomponents.Node = html.Span(html.Class("small text-muted"), gomponents.Text("next to ffprobe, else PATH"))
+		field := html.Span(
+			html.Class("small text-muted"),
+			gomponents.Text("next to ffprobe, else PATH"),
+		)
+
 		if r.tool.fixed != "" {
-			field = html.Span(html.Class("small text-muted"), gomponents.Text("in the program's folder: "+r.tool.fixed))
+			field = html.Span(
+				html.Class("small text-muted"),
+				gomponents.Text("in the program's folder: "+r.tool.fixed),
+			)
 		} else if !r.tool.derived {
 			placeholder := r.tool.bin + " (on the PATH)"
 			switch {
@@ -362,12 +503,20 @@ func renderWizardToolTable(c context.Context, state wizardState, values map[stri
 				placeholder = "folder of " + r.tool.bin + " (empty: PATH)"
 			}
 
-			field = html.Input(html.Type("text"), html.Class("form-control form-control-sm"), html.Name("wizard_tool_"+r.tool.key),
-				html.Value(wizardToolFieldValue(r)), html.Placeholder(placeholder))
+			field = html.Input(
+				html.Type("text"),
+				html.Class("form-control form-control-sm"),
+				html.Name("wizard_tool_"+r.tool.key),
+				html.Value(wizardToolFieldValue(r)),
+				html.Placeholder(placeholder),
+			)
 		}
 
 		rows = append(rows, html.Tr(
-			html.Td(html.Strong(gomponents.Text(r.tool.label)), html.Div(html.Span(html.Class("badge "+badge), gomponents.Text(label)))),
+			html.Td(
+				html.Strong(gomponents.Text(r.tool.label)),
+				html.Div(html.Span(html.Class("badge "+badge), gomponents.Text(label))),
+			),
 			html.Td(html.Class("small"), gomponents.Text(why)),
 			html.Td(status),
 			html.Td(html.Style("min-width:14rem"), field),
@@ -376,15 +525,34 @@ func renderWizardToolTable(c context.Context, state wizardState, values map[stri
 
 	summary := renderAlert("All required and recommended tools were found.", "success")
 	if len(missing) > 0 {
-		summary = renderAlert("Missing: "+strings.Join(missing, ", ")+". Install them (the Docker image has them all) or enter where they are, then Check again.", "warning")
+		summary = renderAlert(
+			"Missing: "+strings.Join(
+				missing,
+				", ",
+			)+". Install them (the Docker image has them all) or enter where they are, then Check again.",
+			"warning",
+		)
 	}
 
-	return html.Div(html.ID("wizardToolTable"),
+	return html.Div(
+		html.ID("wizardToolTable"),
 		gomponents.Raw(summary),
-		html.Div(html.Class("table-responsive"), html.Table(html.Class("table table-sm align-middle"),
-			html.THead(html.Tr(html.Th(gomponents.Text("Tool")), html.Th(gomponents.Text("Needed for")),
-				html.Th(gomponents.Text("Status")), html.Th(gomponents.Text("Path")))),
-			html.TBody(gomponents.Group(rows)))))
+		html.Div(
+			html.Class("table-responsive"),
+			html.Table(
+				html.Class("table table-sm align-middle"),
+				html.THead(
+					html.Tr(
+						html.Th(gomponents.Text("Tool")),
+						html.Th(gomponents.Text("Needed for")),
+						html.Th(gomponents.Text("Status")),
+						html.Th(gomponents.Text("Path")),
+					),
+				),
+				html.TBody(gomponents.Group(rows)),
+			),
+		),
+	)
 }
 
 // wizardRenderDevices are the GPU render nodes for the player's hardware
@@ -394,7 +562,11 @@ func wizardRenderDevices() []string {
 	return devs
 }
 
-func renderWizardStepTools(csrfToken string, state wizardState, values map[string]string) gomponents.Node {
+func renderWizardStepTools(
+	csrfToken string,
+	state wizardState,
+	values map[string]string,
+) gomponents.Node {
 	g := config.GetSettingsGeneral()
 	if g == nil {
 		g = &config.GeneralConfig{}
@@ -412,38 +584,91 @@ func renderWizardStepTools(csrfToken string, state wizardState, values map[strin
 
 	devNote := "No GPU render device (/dev/dri/renderD*) was found: keep \"none\" (CPU), or pass the device into the container."
 	if len(devs) > 0 {
-		devNote = "GPU render device found: " + strings.Join(devs, ", ") + ". VA-API suits AMD and Intel, Quick Sync Intel only. A failing GPU falls back to the CPU."
+		devNote = "GPU render device found: " + strings.Join(
+			devs,
+			", ",
+		) + ". VA-API suits AMD and Intel, Quick Sync Intel only. A failing GPU falls back to the CPU."
 	}
 
 	opt := func(v, label string) gomponents.Node {
-		return html.Option(html.Value(v), gomponents.If(v == hw, html.Selected()), gomponents.Text(label))
+		return html.Option(
+			html.Value(v),
+			gomponents.If(v == hw, html.Selected()),
+			gomponents.Text(label),
+		)
 	}
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader("fa-solid fa-toolbox", fmt.Sprintf("Step %d: System Tools", wizStepTools),
-			"External programs the downloader runs. Required ones must be there for downloads to be checked and organized; the others add features."),
+		renderEnhancedPageHeader(
+			"fa-solid fa-toolbox",
+			fmt.Sprintf("Step %d: System Tools", wizStepTools),
+			"External programs the downloader runs. Required ones must be there for downloads to be checked and organized; the others add features.",
+		),
 		html.Form(
 			html.Class("config-form"),
 			html.ID("wizardStepForm"),
 			renderWizardToolTable(context.Background(), state, values),
-			gomponents.If(wizardAnyKind(wizardMediaKinds(state), "video"), html.Div(html.Class("row g-2 mt-2"),
-				html.H6(html.Class("mb-0"), gomponents.Text("Player: hardware acceleration")),
-				html.P(html.Class("small text-muted mb-1"), gomponents.Text(devNote)),
-				html.Div(html.Class("col-md-4"),
-					html.Label(html.Class("form-label small"), html.For("wizardHW"), gomponents.Text("Video conversion")),
-					html.Select(html.Class("form-select form-select-sm"), html.ID("wizardHW"), html.Name("wizard_player_hwaccel"),
-						opt("none", "none (CPU)"), opt("vaapi", "VA-API (AMD, Intel)"), opt("qsv", "Quick Sync (Intel)"))),
-				html.Div(html.Class("col-md-4"),
-					html.Label(html.Class("form-label small"), html.For("wizardHWDev"), gomponents.Text("GPU device")),
-					html.Input(html.Type("text"), html.Class("form-control form-control-sm"), html.ID("wizardHWDev"),
-						html.Name("wizard_player_device"), html.Value(dev), html.Placeholder("/dev/dri/renderD128"))),
-			)),
+			gomponents.If(
+				wizardAnyKind(wizardMediaKinds(state), "video"),
+				html.Div(html.Class("row g-2 mt-2"),
+					html.H6(html.Class("mb-0"), gomponents.Text("Player: hardware acceleration")),
+					html.P(html.Class("small text-muted mb-1"), gomponents.Text(devNote)),
+					html.Div(
+						html.Class("col-md-4"),
+						html.Label(
+							html.Class("form-label small"),
+							html.For("wizardHW"),
+							gomponents.Text("Video conversion"),
+						),
+						html.Select(
+							html.Class("form-select form-select-sm"),
+							html.ID("wizardHW"),
+							html.Name("wizard_player_hwaccel"),
+							opt(
+								"none",
+								"none (CPU)",
+							),
+							opt("vaapi", "VA-API (AMD, Intel)"),
+							opt("qsv", "Quick Sync (Intel)"),
+						),
+					),
+					html.Div(
+						html.Class("col-md-4"),
+						html.Label(
+							html.Class("form-label small"),
+							html.For("wizardHWDev"),
+							gomponents.Text("GPU device"),
+						),
+						html.Input(
+							html.Type("text"),
+							html.Class("form-control form-control-sm"),
+							html.ID("wizardHWDev"),
+							html.Name(
+								"wizard_player_device",
+							),
+							html.Value(dev),
+							html.Placeholder("/dev/dri/renderD128"),
+						),
+					),
+				),
+			),
 			html.Div(
 				html.Class("form-group submit-group mt-3"),
-				html.Button(html.Class("btn btn-outline-info me-2"), html.Type("button"), gomponents.Text("Check again"),
-					hx.Post("/api/admin/wizard/test/tools"), hx.Target("#wizardToolTable"), hx.Swap("outerHTML"),
-					hx.Include("#wizardStepForm, #wizardCarry"), hx.Headers(wizardCSRFHeader(csrfToken))),
+				html.Button(
+					html.Class("btn btn-outline-info me-2"),
+					html.Type("button"),
+					gomponents.Text("Check again"),
+					hx.Post(
+						"/api/admin/wizard/test/tools",
+					),
+					hx.Target("#wizardToolTable"),
+					hx.Swap("outerHTML"),
+					hx.Include(
+						"#wizardStepForm, #wizardCarry",
+					),
+					hx.Headers(wizardCSRFHeader(csrfToken)),
+				),
 				wizardSaveButton(wizStepTools, csrfToken),
 				wizardNextButton(wizStepTools, "Skip"),
 			),
@@ -453,7 +678,7 @@ func renderWizardStepTools(csrfToken string, state wizardState, values map[strin
 
 // wizardToolValues are the tool paths of the form.
 func wizardToolValues(c *gin.Context) map[string]string {
-	values := map[string]string{}
+	values := make(map[string]string)
 	for _, t := range wizardTools {
 		if t.derived {
 			continue
@@ -473,7 +698,12 @@ func HandleWizardCheckTools(c *gin.Context) {
 	_ = c.Request.ParseForm()
 
 	c.Header("Content-Type", "text/html")
-	c.String(http.StatusOK, renderComponentToString(renderWizardToolTable(c.Request.Context(), readWizardState(c), wizardToolValues(c))))
+	c.String(
+		http.StatusOK,
+		renderComponentToString(
+			renderWizardToolTable(c.Request.Context(), readWizardState(c), wizardToolValues(c)),
+		),
+	)
 }
 
 func wizardSaveToolsStep(c *gin.Context) string {
@@ -512,6 +742,68 @@ func wizardSaveToolsStep(c *gin.Context) string {
 // parser.getImdbFilename).
 func wizardInitImdbPath() string {
 	return map[bool]string{true: "init_imdb.exe", false: "./init_imdb"}[runtime.GOOS == "windows"]
+}
+
+// toolFields are the External Tools settings with a Find button, by their
+// wizard tool.
+var toolFields = map[string]string{
+	"FfprobePath":   "ffprobe",
+	"MediainfoPath": "mediainfo",
+	"MetaflacPath":  "metaflac",
+	"UnrarPath":     "unrar",
+	"SevenZipPath":  "7zip",
+	"UnzipPath":     "unzip",
+	"TarPath":       "tar",
+	"FpcalcPath":    "fpcalc",
+}
+
+// HandleFindTool looks for the program of an External Tools setting
+// (/admin/findtool: field, value = what the field holds now). It answers the
+// value for the field (the folder for ffprobe and MediaInfo), the program
+// and its version; nothing is saved.
+func HandleFindTool(c *gin.Context) {
+	key, ok := toolFields[c.PostForm("field")]
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown tool setting"})
+
+		return
+	}
+
+	var t wizardTool
+
+	for _, w := range wizardTools {
+		if w.key == key {
+			t = w
+		}
+	}
+
+	path := findToolOnSystem(t, strings.TrimSpace(c.PostForm("value")))
+	if path == "" {
+		c.JSON(
+			http.StatusOK,
+			gin.H{
+				"found":   false,
+				"message": t.bin + " was not found; install the package " + t.pkg,
+			},
+		)
+
+		return
+	}
+
+	value := path
+	if t.folder {
+		value = filepath.Dir(path)
+	}
+
+	c.JSON(
+		http.StatusOK,
+		gin.H{
+			"found":   true,
+			"value":   value,
+			"path":    path,
+			"version": wizardToolVersion(c.Request.Context(), path, t.args),
+		},
+	)
 }
 
 // wizardToolFieldValue is a tool's path field: its setting, else what the

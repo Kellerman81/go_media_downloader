@@ -486,7 +486,10 @@ func loadMusicConfig(file string) ([]config.ManualConfig, error) {
 }
 
 // RecordDownloadHistory records an album download in the album_histories table.
-func (*handler) RecordDownloadHistory(nzb *apiexternal_v2.Nzbwithprio, targetPath string) (uint, error) {
+func (*handler) RecordDownloadHistory(
+	nzb *apiexternal_v2.Nzbwithprio,
+	targetPath string,
+) (uint, error) {
 	var (
 		albumID, dbalbumID uint
 		qualityProfile     string
@@ -513,6 +516,7 @@ func (*handler) RecordDownloadHistory(nzb *apiexternal_v2.Nzbwithprio, targetPat
 	}
 
 	var indexerName string
+
 	if nzb.NZB.Indexer != nil {
 		indexerName = nzb.NZB.Indexer.Name
 	}
@@ -675,6 +679,7 @@ func (h *handler) FillNotifyData(
 	id *uint,
 ) (title, year, externalID, series, season, episode, identifier string, ok bool) {
 	var dbalbum database.Dbalbum
+
 	if dbalbum.GetDbalbumByIDP(id) != nil {
 		return "", "", "", "", "", "", "", false
 	}
@@ -713,9 +718,10 @@ func (*handler) FillNamingData(
 
 	// Get the primary artist
 	var artistID uint
+
 	database.GetdatarowArgs(
 		"select dbartist_id from dbalbum_artists where dbalbum_id = ? order by position limit 1",
-		&*dbid,
+		dbid,
 		&artistID,
 	)
 
@@ -726,9 +732,10 @@ func (*handler) FillNamingData(
 	// Set AlbumArtist: for compilations (4+ artists), use "Various Artists".
 	// Otherwise use the same as Artist.
 	var artistCount int
+
 	database.GetdatarowArgs(
 		"select count() from dbalbum_artists where dbalbum_id = ?",
-		&*dbid,
+		dbid,
 		&artistCount,
 	)
 
@@ -744,7 +751,7 @@ func (*handler) FillNamingData(
 		maxDisc := database.Getdatarow[uint16](
 			false,
 			"select COALESCE(max(disc_number), 0) from dbtracks where dbalbum_id = ?",
-			&*dbid,
+			dbid,
 		)
 
 		m.Season = int(maxDisc) // Store total disc count in Season field for template access

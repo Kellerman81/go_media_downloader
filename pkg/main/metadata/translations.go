@@ -32,6 +32,7 @@ func TranslateMovie(ctx context.Context, m *database.Dbmovie) {
 	trs, err := p.GetMovieTranslations(ctx, m.MoviedbID)
 	if err != nil {
 		logger.Logtype("warn", 1).Err(err).Int("tmdb", m.MoviedbID).Msg("Get movie translations")
+
 		return
 	}
 
@@ -67,7 +68,12 @@ func TranslateSerie(ctx context.Context, s *database.Dbserie) {
 	for _, lang := range langs {
 		tr, err := p.GetSeriesTranslation(ctx, s.ThetvdbID, lang)
 		if err != nil {
-			logger.Logtype("warn", 1).Err(err).Int(logger.StrTvdb, s.ThetvdbID).Str("language", lang).Msg("Get series translation")
+			logger.Logtype("warn", 1).
+				Err(err).
+				Int(logger.StrTvdb, s.ThetvdbID).
+				Str("language", lang).
+				Msg("Get series translation")
+
 			continue
 		}
 
@@ -80,7 +86,12 @@ func TranslateSerie(ctx context.Context, s *database.Dbserie) {
 
 		eps, err := p.GetEpisodeTranslations(ctx, s.ThetvdbID, lang)
 		if err != nil {
-			logger.Logtype("warn", 1).Err(err).Int(logger.StrTvdb, s.ThetvdbID).Str("language", lang).Msg("Get episode translations")
+			logger.Logtype("warn", 1).
+				Err(err).
+				Int(logger.StrTvdb, s.ThetvdbID).
+				Str("language", lang).
+				Msg("Get episode translations")
+
 			continue
 		}
 
@@ -100,13 +111,27 @@ func TranslateSerie(ctx context.Context, s *database.Dbserie) {
 
 			tr := byNumber[strconv.Itoa(season)+"x"+strconv.Itoa(episode)]
 			database.SetTranslation("dbserie_episode", e.ID, "title", lang, tr.Title, e.Title)
-			database.SetTranslation("dbserie_episode", e.ID, "overview", lang, tr.Overview, e.Overview)
+			database.SetTranslation(
+				"dbserie_episode",
+				e.ID,
+				"overview",
+				lang,
+				tr.Overview,
+				e.Overview,
+			)
 		}
 	}
 }
 
 // audnexRegions are the Audible marketplaces of the languages.
-var audnexRegions = map[string]string{"en": "us", "de": "de", "fr": "fr", "es": "es", "it": "it", "ja": "jp"}
+var audnexRegions = map[string]string{
+	"en": "us",
+	"de": "de",
+	"fr": "fr",
+	"es": "es",
+	"it": "it",
+	"ja": "jp",
+}
 
 // TranslateAudiobook fetches an audiobook's title and description from the
 // Audible marketplace of each language (Audnex); only an edition in that
@@ -139,7 +164,14 @@ func TranslateAudiobook(ctx context.Context, a *database.Dbaudiobook) {
 		}
 
 		database.SetTranslation("dbaudiobook", a.ID, "title", lang, title, a.Title)
-		database.SetTranslation("dbaudiobook", a.ID, "description", lang, description, a.Description)
+		database.SetTranslation(
+			"dbaudiobook",
+			a.ID,
+			"description",
+			lang,
+			description,
+			a.Description,
+		)
 	}
 }
 
@@ -161,6 +193,7 @@ func TranslateBook(ctx context.Context, b *database.Dbbook) map[string]string {
 	titles, err := p.WorkTitles(ctx, b.OpenlibraryID, langs)
 	if err != nil {
 		logger.Logtype("debug", 1).Err(err).Str("work", b.OpenlibraryID).Msg("book titles")
+
 		return nil
 	}
 

@@ -186,6 +186,7 @@ func (s *Service) RunScrapersForSeries(
 	case <-ctx.Done():
 		return 0, fmt.Errorf("waiting for %s scraper lock: %w", scraperType, ctx.Err())
 	}
+
 	defer func() { <-lock }()
 
 	logger.Logtype(logger.StatusInfo, 0).

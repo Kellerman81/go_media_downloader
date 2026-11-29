@@ -46,8 +46,19 @@ func TestTranslateOutput(test *testing.T) {
 		}
 	})
 
-	page := `<html lang="en"><b title="` + t("Play") + `">` + tf("%d of %d", 3, 10) + `</b>` + tf("Delete %s", t("the entry")) +
-		t("Not translated") + `<script>libNotify('error', _t('Can\'t play: ') + e); x = _tf('%s items', n); y = _t('Other');</script>`
+	page := `<html lang="en"><b title="` + t(
+		"Play",
+	) + `">` + tf(
+		"%d of %d",
+		3,
+		10,
+	) + `</b>` + tf(
+		"Delete %s",
+		t("the entry"),
+	) +
+		t(
+			"Not translated",
+		) + `<script>libNotify('error', _t('Can\'t play: ') + e); x = _tf('%s items', n); y = _t('Other');</script>`
 
 	want := `<html lang="xx"><b title="Spielen">10 von 3</b>den Eintrag löschen` +
 		`Not translated<script>libNotify('error', _t('Abspielen geht nicht: ') + e); x = _tf('%s Einträge', n); y = _t('Other');</script>`
@@ -56,8 +67,14 @@ func TestTranslateOutput(test *testing.T) {
 	}
 
 	// Escaped by the HTML renderer or by JSON.
-	escaped := `<i title="` + t("Can&#39;t &amp; won&#39;t") + `"></i>{"error":"` + t(`Can't \u0026 won't`) + `"}`
-	if got, want := string(translateOutput([]byte(escaped), "xx")), `<i title="Geht &amp; geht nicht"></i>{"error":"Geht & geht nicht"}`; got != want {
+	escaped := `<i title="` + t(
+		"Can&#39;t &amp; won&#39;t",
+	) + `"></i>{"error":"` + t(
+		`Can't \u0026 won't`,
+	) + `"}`
+	if got, want := string(
+		translateOutput([]byte(escaped), "xx"),
+	), `<i title="Geht &amp; geht nicht"></i>{"error":"Geht & geht nicht"}`; got != want {
 		test.Errorf("escaped:\n got %s\nwant %s", got, want)
 	}
 
@@ -122,7 +139,8 @@ func TestLoadLanguages(test *testing.T) {
 		test.Errorf("languages %s, want en,xx,zz", got)
 	}
 
-	if languageNames["xx"] != "Xish" || languageNames["zz"] != "zz" || languageNames["en"] != "Other English" {
+	if languageNames["xx"] != "Xish" || languageNames["zz"] != "zz" ||
+		languageNames["en"] != "Other English" {
 		test.Errorf("names %v", languageNames)
 	}
 
@@ -241,7 +259,8 @@ func TestCatalogsComplete(t *testing.T) {
 
 			for _, re := range trMarkRes {
 				for _, m := range re.FindAllStringSubmatch(string(src), -1) {
-					key := strings.NewReplacer(`\"`, `"`, `\'`, `'`, `\\`, `\`, `\n`, "\n").Replace(m[1])
+					key := strings.NewReplacer(`\"`, `"`, `\'`, `'`, `\\`, `\`, `\n`, "\n").
+						Replace(m[1])
 					keys[key] = f
 				}
 			}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/gin-gonic/gin"
 )
@@ -18,7 +19,14 @@ func TestContinueAndWatched(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	accessTestData(t)
 
-	h := database.PlayHistory{Username: "anna", Kind: "movie", FileID: 12, Title: "Deutsch", Position: 600, Duration: 6000}
+	h := database.PlayHistory{
+		Username: "anna",
+		Kind:     "movie",
+		FileID:   12,
+		Title:    "Deutsch",
+		Position: 600,
+		Duration: 6000,
+	}
 	if err := database.PlayProgress(&h, true); err != nil {
 		t.Fatal(err)
 	}
@@ -27,23 +35,41 @@ func TestContinueAndWatched(t *testing.T) {
 	de := &groups[slices.IndexFunc(groups, func(g libGroup) bool { return g.Name == "movie_DE" })]
 
 	row := plain(renderComponentToString(libContinueRow("anna", de)))
-	if !strings.Contains(row, "Continue") || !strings.Contains(row, "Deutsch") || !strings.Contains(row, "1 h 30 min left") {
+	if !strings.Contains(row, "Continue") || !strings.Contains(row, "Deutsch") ||
+		!strings.Contains(row, "1 h 30 min left") {
 		t.Fatalf("continue row: %s", row)
 	}
 
 	anna := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_DE"}}
-	if w := callAs(anna, HandleLibraryWatched, url.Values{"kind": {"movie"}, "id": {"11"}, "watched": {"1"}}); w.Code != http.StatusNotFound {
+	if w := callAs(
+		anna,
+		HandleLibraryWatched,
+		url.Values{"kind": {"movie"}, "id": {"11"}, "watched": {"1"}},
+	); w.Code != http.StatusNotFound {
 		t.Errorf("file of another group: %d", w.Code)
 	}
 
-	callAs(anna, HandleLibraryWatched, url.Values{"kind": {"movie"}, "id": {"12"}, "watched": {"1"}})
+	callAs(
+		anna,
+		HandleLibraryWatched,
+		url.Values{"kind": {"movie"}, "id": {"12"}, "watched": {"1"}},
+	)
 
 	if row := libContinueRow("anna", de); row != nil {
 		t.Errorf("watched movie still in Continue: %s", renderComponentToString(row))
 	}
 
-	if mark := renderComponentToString(libWatchedMark("movie", 12,
-		database.PlayCompletions("anna", "movie", "movie_files", "movie_id", new(uint64(2))))); !strings.Contains(mark, "btn-success") {
+	if mark := renderComponentToString(libWatchedMark(
+		"movie",
+		12,
+		database.PlayCompletions(
+			"anna",
+			"movie",
+			"movie_files",
+			"movie_id",
+			new(uint64(2)),
+		),
+	)); !strings.Contains(mark, "btn-success") {
 		t.Errorf("watched mark: %s", mark)
 	}
 }
@@ -63,16 +89,32 @@ func TestWatchedEntry(t *testing.T) {
 		}
 	}
 
-	anna := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"serie_X", "movie_DE"}}
+	anna := &Session{
+		UserID: "anna",
+		Role:   database.RoleUser,
+		Groups: []string{"serie_X", "movie_DE"},
+	}
 	mark := func(typ, id, on string) int {
-		return callAs(anna, HandleLibraryWatchedEntry, url.Values{"type": {typ}, "id": {id}, "watched": {on}}).Code
+		return callAs(
+			anna,
+			HandleLibraryWatchedEntry,
+			url.Values{"type": {typ}, "id": {id}, "watched": {on}},
+		).Code
 	}
 
 	count := func() int {
-		return database.Getdatarow[int](false, "select count() from play_history where username = 'anna' and kind = 'episode' and completion = 1")
+		return database.Getdatarow[int](
+			false,
+			"select count() from play_history where username = 'anna' and kind = 'episode' and completion = 1",
+		)
 	}
 
-	if code := mark("series", "1", "1"); code != http.StatusOK && code != http.StatusNoContent || count() != 2 {
+	if code := mark(
+		"series",
+		"1",
+		"1",
+	); code != http.StatusOK && code != http.StatusNoContent ||
+		count() != 2 {
 		t.Fatalf("series watched: %d, %d files", code, count())
 	}
 
@@ -84,7 +126,12 @@ func TestWatchedEntry(t *testing.T) {
 		t.Errorf("movie of another group: %d", code)
 	}
 
-	if code := mark("album", "1", "1"); code != http.StatusNotFound && code != http.StatusBadRequest {
+	if code := mark(
+		"album",
+		"1",
+		"1",
+	); code != http.StatusNotFound &&
+		code != http.StatusBadRequest {
 		t.Errorf("album: %d", code)
 	}
 }
@@ -110,12 +157,24 @@ func TestNextEpisodes(t *testing.T) {
 	}
 
 	g := libGroupByName("serie_X")
-	if out := renderComponentToString(libNextUpRow("admin", "en", g)); !strings.Contains(out, "S01E02") || !strings.Contains(out, "libContinue(&#39;episode&#39;, 22, 1") {
+	if out := renderComponentToString(
+		libNextUpRow("admin", "en", g),
+	); !strings.Contains(out, "S01E02") ||
+		!strings.Contains(out, "libContinue(&#39;episode&#39;, 22, 1") {
 		t.Fatalf("row: %s", out)
 	}
 
 	// Stopped in the middle: in Continue, not in Next up.
-	_ = database.PlayProgress(&database.PlayHistory{Username: "admin", Kind: "episode", FileID: 22, Position: 300, Duration: 1200}, true)
+	_ = database.PlayProgress(
+		&database.PlayHistory{
+			Username: "admin",
+			Kind:     "episode",
+			FileID:   22,
+			Position: 300,
+			Duration: 1200,
+		},
+		true,
+	)
 
 	if rows := nextEpisodes(groups, "admin", nil, 10, true); len(rows) != 0 {
 		t.Fatalf("started episode in Next up: %+v", rows)
@@ -137,7 +196,16 @@ func TestContinueDrop(t *testing.T) {
 	accessTestData(t)
 
 	play := func() {
-		if err := database.PlayProgress(&database.PlayHistory{Username: "anna", Kind: "movie", FileID: 12, Position: 600, Duration: 6000}, true); err != nil {
+		if err := database.PlayProgress(
+			&database.PlayHistory{
+				Username: "anna",
+				Kind:     "movie",
+				FileID:   12,
+				Position: 600,
+				Duration: 6000,
+			},
+			true,
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -147,19 +215,35 @@ func TestContinueDrop(t *testing.T) {
 	de := libGroupByName("movie_DE")
 	anna := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_DE"}}
 
-	if w := callAs(anna, HandleLibraryContinueDrop, url.Values{"row": {"continue"}, "type": {"movie"}, "id": {"1"}}); w.Code != http.StatusNotFound {
+	if w := callAs(
+		anna,
+		HandleLibraryContinueDrop,
+		url.Values{"row": {"continue"}, "type": {"movie"}, "id": {"1"}},
+	); w.Code != http.StatusNotFound {
 		t.Errorf("movie of another group: %d", w.Code)
 	}
 
-	if w := callAs(anna, HandleLibraryContinueDrop, url.Values{"row": {"nextup"}, "type": {"movie"}, "id": {"2"}}); w.Code != http.StatusBadRequest {
+	if w := callAs(
+		anna,
+		HandleLibraryContinueDrop,
+		url.Values{"row": {"nextup"}, "type": {"movie"}, "id": {"2"}},
+	); w.Code != http.StatusBadRequest {
 		t.Errorf("movie in Next up: %d", w.Code)
 	}
 
-	if w := callAs(anna, HandleLibraryContinueDrop, url.Values{"row": {"continue"}, "type": {"movie"}, "id": {"2"}}); w.Code >= http.StatusMultipleChoices {
+	if w := callAs(
+		anna,
+		HandleLibraryContinueDrop,
+		url.Values{"row": {"continue"}, "type": {"movie"}, "id": {"2"}},
+	); w.Code >= http.StatusMultipleChoices {
 		t.Fatalf("drop: %d %s", w.Code, w.Body)
 	}
 
-	if row := libContinueRow("anna", de); row != nil || database.PlayResume("anna", "movie", new(uint(12))) != 0 {
+	if row := libContinueRow(
+		"anna",
+		de,
+	); row != nil ||
+		database.PlayResume("anna", "movie", new(uint(12))) != 0 {
 		t.Errorf("dropped movie still in Continue: %s", renderComponentToString(row))
 	}
 
@@ -169,7 +253,9 @@ func TestContinueDrop(t *testing.T) {
 		t.Fatal("played again, not in Continue")
 	}
 
-	_ = database.ExecNErr("update play_history set updated_at = datetime('now', 'localtime', '-61 days') where username = 'anna'")
+	_ = database.ExecNErr(
+		"update play_history set updated_at = datetime('now', 'localtime', '-61 days') where username = 'anna'",
+	)
 
 	if row := libContinueRow("anna", de); row != nil {
 		t.Errorf("stale movie in Continue: %s", renderComponentToString(row))
@@ -191,7 +277,11 @@ func TestNextUpDrop(t *testing.T) {
 	}
 
 	admin := &Session{UserID: "admin", Role: database.RoleAdmin}
-	if w := callAs(admin, HandleLibraryContinueDrop, url.Values{"row": {"nextup"}, "type": {"series"}, "id": {"1"}}); w.Code >= http.StatusMultipleChoices {
+	if w := callAs(
+		admin,
+		HandleLibraryContinueDrop,
+		url.Values{"row": {"nextup"}, "type": {"series"}, "id": {"1"}},
+	); w.Code >= http.StatusMultipleChoices {
 		t.Fatalf("drop: %d %s", w.Code, w.Body)
 	}
 
@@ -204,13 +294,17 @@ func TestNextUpDrop(t *testing.T) {
 		t.Errorf("asked for the series: %+v", rows)
 	}
 
-	_ = database.ExecNErr("update play_history set updated_at = datetime('now', 'localtime', '+1 minute') where username = 'admin'")
+	_ = database.ExecNErr(
+		"update play_history set updated_at = datetime('now', 'localtime', '+1 minute') where username = 'admin'",
+	)
 
 	if rows := nextEpisodes(groups, "admin", nil, 10, true); len(rows) != 1 {
 		t.Fatalf("played again, not in Next up: %+v", rows)
 	}
 
-	_ = database.ExecNErr("update play_history set updated_at = datetime('now', 'localtime', '-61 days') where username = 'admin'")
+	_ = database.ExecNErr(
+		"update play_history set updated_at = datetime('now', 'localtime', '-61 days') where username = 'admin'",
+	)
 
 	if rows := nextEpisodes(groups, "admin", nil, 10, true); len(rows) != 0 {
 		t.Errorf("stale series in Next up: %+v", rows)
@@ -223,24 +317,75 @@ func TestWatchedMany(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	accessTestData(t)
 
-	if err := database.ExecNErr("insert into serie_episode_files (id, location, serie_id, serie_episode_id, dbserie_id) values (31, '/e1', 1, 5, 1), (32, '/e2', 1, 5, 1)"); err != nil {
+	if err := database.ExecNErr(
+		"insert into serie_episode_files (id, location, serie_id, serie_episode_id, dbserie_id) values (31, '/e1', 1, 5, 1), (32, '/e2', 1, 5, 1)",
+	); err != nil {
 		t.Fatal(err)
 	}
 
 	anna := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"serie_X"}}
 	watched := func() int {
-		return database.Getdatarow[int](false, "select count() from play_history where username = 'anna' and kind = 'episode' and completion = 1")
+		return database.Getdatarow[int](
+			false,
+			"select count() from play_history where username = 'anna' and kind = 'episode' and completion = 1",
+		)
 	}
 
-	if w := callAs(anna, HandleLibraryWatched, url.Values{"kind": {"episode"}, "id": {"31", "99999"}, "watched": {"1"}}); w.Code != http.StatusNotFound || watched() != 0 {
+	if w := callAs(
+		anna,
+		HandleLibraryWatched,
+		url.Values{"kind": {"episode"}, "id": {"31", "99999"}, "watched": {"1"}},
+	); w.Code != http.StatusNotFound ||
+		watched() != 0 {
 		t.Fatalf("with an unknown file: %d, %d watched", w.Code, watched())
 	}
 
-	if w := callAs(anna, HandleLibraryWatched, url.Values{"kind": {"episode"}, "id": {"31", "32"}, "watched": {"1"}}); w.Code >= http.StatusMultipleChoices || watched() != 2 {
+	if w := callAs(
+		anna,
+		HandleLibraryWatched,
+		url.Values{"kind": {"episode"}, "id": {"31", "32"}, "watched": {"1"}},
+	); w.Code >= http.StatusMultipleChoices ||
+		watched() != 2 {
 		t.Fatalf("all shown: %d, %d watched", w.Code, watched())
 	}
 
-	if callAs(anna, HandleLibraryWatched, url.Values{"kind": {"episode"}, "id": {"31", "32"}, "watched": {"0"}}); watched() != 0 {
+	if callAs(
+		anna,
+		HandleLibraryWatched,
+		url.Values{"kind": {"episode"}, "id": {"31", "32"}, "watched": {"0"}},
+	); watched() != 0 {
 		t.Errorf("all shown not watched: %d watched", watched())
+	}
+}
+
+// TestWatchedAcrossGroups: the account's choice wins over the server's
+// watched_across_groups; without one the server's applies.
+func TestWatchedAcrossGroups(t *testing.T) {
+	for _, server := range []bool{false, true} {
+		useTestConfig(t, config.MainConfig{
+			General: config.GeneralConfig{
+				WatchedSyncSettings: config.WatchedSyncSettings{WatchedAcrossGroups: server},
+			},
+			Media: config.MediaConfig{Movies: mediaGroup("EN")},
+		})
+
+		if got := watchedAcrossGroups("admin"); got != server {
+			t.Errorf("server %v, no own choice: %v", server, got)
+		}
+
+		for value, want := range map[string]bool{"1": true, "0": false, "": server} {
+			if err := database.SetUserSetting("admin", settingWatchedGroups, value); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := watchedAcrossGroups("admin"); got != want {
+				t.Errorf("server %v, own %q: %v", server, value, got)
+			}
+		}
+	}
+
+	if !accountSettingAllowed(settingWatchedGroups, "0") ||
+		accountSettingAllowed(settingWatchedGroups, "yes") {
+		t.Error("allowed values")
 	}
 }

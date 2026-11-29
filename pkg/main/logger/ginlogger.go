@@ -2,6 +2,7 @@ package logger
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/url"
 	"os"
@@ -75,6 +76,7 @@ func GinLogger() gin.HandlerFunc {
 		FieldsOrder:   ginDefaultFieldsOrder(),
 		FieldsExclude: []string{PayloadFieldName},
 	}
+
 	return LoggerWithOptions(&o)
 }
 
@@ -103,6 +105,7 @@ func LoggerWithOptions(opt *Options) gin.HandlerFunc {
 		// return if zerolog is disabled (verbosity is gated by the global level)
 		if zerolog.GlobalLevel() == zerolog.Disabled {
 			ctx.Next()
+
 			return
 		}
 
@@ -132,7 +135,7 @@ func LoggerWithOptions(opt *Options) gin.HandlerFunc {
 				// Log the error but continue processing
 				z.Warn().Err(payloadErr).Msg("Failed to read request payload")
 
-				payload = []byte{}
+				payload = make([]byte, 0)
 			}
 
 			ctx.Request.Body = io.NopCloser(bytes.NewReader(payload))
@@ -211,6 +214,7 @@ func LoggerWithOptions(opt *Options) gin.HandlerFunc {
 			// Duration field
 			if f == DurationFieldName && !opt.isExcluded(f) {
 				var durationFieldName string
+
 				switch zerolog.DurationFieldUnit {
 				case time.Nanosecond:
 					durationFieldName = DurationFieldName + "_ns"
@@ -349,7 +353,8 @@ func RedactQuery(raw string) string {
 // secretPathRe matches the services that carry their credential in the URL
 // path: Discord and Slack webhooks and the Telegram bot API.
 var secretPathRe = regexp.MustCompile(
-	`(discord(?:app)?\.com/api/webhooks/[^/?#]+/|api\.telegram\.org/bot)[^/?#]+|(hooks\.slack\.com/services/)[^?#]+`)
+	`(discord(?:app)?\.com/api/webhooks/[^/?#]+/|api\.telegram\.org/bot)[^/?#]+|(hooks\.slack\.com/services/)[^?#]+`,
+)
 
 // RedactURL applies RedactQuery to the query part of a full URL string and
 // hides the credential of webhook-style URLs.
@@ -371,7 +376,9 @@ func RedactURL(raw string) string {
 // since net/http embeds the full request URL (including API keys) in it.
 // The underlying cause stays wrapped.
 func RedactURLError(err error) error {
-	ue, ok := err.(*url.Error)
+	ue := &url.Error{}
+	ok := errors.As(err, &ue)
+
 	if !ok {
 		return err
 	}

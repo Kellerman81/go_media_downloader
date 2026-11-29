@@ -104,6 +104,7 @@ func (p *Provider) SearchAlbums(
 	logger.PlAddBuffer.Put(buf)
 
 	var resp tadSearchAlbumResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &resp, nil); err != nil {
 		return nil, err
 	}
@@ -126,6 +127,7 @@ func (p *Provider) GetTracksByAlbumID(
 	logger.PlAddBuffer.Put(buf)
 
 	var resp tadTrackListResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &resp, nil); err != nil {
 		return nil, err
 	}

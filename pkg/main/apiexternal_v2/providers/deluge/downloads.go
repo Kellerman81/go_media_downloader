@@ -23,9 +23,11 @@ func downloadState(state string, progress float64) string {
 }
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister.
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	result, err := p.call(ctx, "core.get_torrents_status",
-		[]any{map[string]any{}, []string{"name", "state", "progress", "message"}})
+		[]any{make(map[string]any), []string{"name", "state", "progress", "message"}})
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +49,11 @@ func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v
 		progress, _ := m["progress"].(float64)
 		message, _ := m["message"].(string)
 
-		s := apiexternal_v2.DownloadState{Name: name, State: downloadState(state, progress), Progress: progress}
+		s := apiexternal_v2.DownloadState{
+			Name:     name,
+			State:    downloadState(state, progress),
+			Progress: progress,
+		}
 		if s.State == apiexternal_v2.DownloadFailed || !strings.EqualFold(message, "OK") {
 			s.Message = message
 		}

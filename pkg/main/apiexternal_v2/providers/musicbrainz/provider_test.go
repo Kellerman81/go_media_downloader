@@ -25,7 +25,11 @@ func TestSearchReleasesRetriesBusyServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if calls.Add(1) == 1 {
 			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = w.Write([]byte(`{"error": "The MusicBrainz web server is currently busy. Please try again later."}`))
+			_, _ = w.Write(
+				[]byte(
+					`{"error": "The MusicBrainz web server is currently busy. Please try again later."}`,
+				),
+			)
 
 			return
 		}
@@ -47,6 +51,11 @@ func TestSearchReleasesRetriesBusyServer(t *testing.T) {
 	}
 
 	if total != 1 || len(results) != 1 || results[0].Title != "Album" || calls.Load() != 2 {
-		t.Errorf("total=%d results=%+v calls=%d, want one result after 2 calls", total, results, calls.Load())
+		t.Errorf(
+			"total=%d results=%+v calls=%d, want one result after 2 calls",
+			total,
+			results,
+			calls.Load(),
+		)
 	}
 }

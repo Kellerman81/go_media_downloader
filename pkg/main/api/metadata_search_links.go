@@ -23,7 +23,7 @@ func metaCover(src string, square bool) gomponents.Node {
 	}
 
 	return html.Img(html.Src(src), html.Alt(""), gomponents.Attr("loading", "lazy"),
-		html.Class("rounded shadow-sm flex-shrink-0 bg-light"),
+		html.Class("rounded shadow-sm flex-shrink-0 bg-body-tertiary"),
 		html.Style("width:64px;height:"+height+";object-fit:cover"),
 		gomponents.Attr("onerror", "this.remove()"))
 }
@@ -46,9 +46,20 @@ func metaLinks(links []calendarExtLink) gomponents.Node {
 
 	nodes := make([]gomponents.Node, 0, len(links))
 	for _, l := range links {
-		nodes = append(nodes, html.A(html.Class("btn btn-sm btn-outline-secondary py-0 px-2"), html.Href(l.URL),
-			html.Target("_blank"), html.Rel("noopener"),
-			html.I(html.Class(l.Icon+" me-1"), gomponents.Attr("aria-hidden", "true")), gomponents.Text(l.Label)))
+		nodes = append(
+			nodes,
+			html.A(
+				html.Class("btn btn-sm btn-outline-secondary py-0 px-2"),
+				html.Href(l.URL),
+				html.Target("_blank"),
+				html.Rel("noopener"),
+				html.I(
+					html.Class(l.Icon+" me-1"),
+					gomponents.Attr("aria-hidden", "true"),
+				),
+				gomponents.Text(l.Label),
+			),
+		)
 	}
 
 	return html.Div(html.Class("d-flex flex-wrap gap-1 mt-2"), gomponents.Group(nodes))
@@ -59,7 +70,9 @@ func imdbLink(id string) []calendarExtLink {
 		return nil
 	}
 
-	return []calendarExtLink{{Label: "IMDb", Icon: "fa-brands fa-imdb", URL: "https://www.imdb.com/title/" + id}}
+	return []calendarExtLink{
+		{Label: "IMDb", Icon: "fa-brands fa-imdb", URL: "https://www.imdb.com/title/" + id},
+	}
 }
 
 func movieResultLinks(m *apiexternal_v2.MovieSearchResult) []calendarExtLink {
@@ -68,9 +81,24 @@ func movieResultLinks(m *apiexternal_v2.MovieSearchResult) []calendarExtLink {
 	switch {
 	case m.ID <= 0:
 	case m.ProviderName == "tmdb":
-		links = append(links, calendarExtLink{Label: "TMDB", Icon: "fa-solid fa-film", URL: "https://www.themoviedb.org/movie/" + strconv.Itoa(m.ID)})
+		links = append(
+			links,
+			calendarExtLink{
+				Label: "TMDB",
+				Icon:  "fa-solid fa-film",
+				URL:   "https://www.themoviedb.org/movie/" + strconv.Itoa(m.ID),
+			},
+		)
+
 	case m.ProviderName == "trakt":
-		links = append(links, calendarExtLink{Label: "Trakt", Icon: "fa-solid fa-circle-play", URL: "https://trakt.tv/movies/" + strconv.Itoa(m.ID)})
+		links = append(
+			links,
+			calendarExtLink{
+				Label: "Trakt",
+				Icon:  "fa-solid fa-circle-play",
+				URL:   "https://trakt.tv/movies/" + strconv.Itoa(m.ID),
+			},
+		)
 	}
 
 	return append(links, imdbLink(m.IMDbID)...)
@@ -93,7 +121,11 @@ func seriesResultLinks(s *apiexternal_v2.SeriesSearchResult) []calendarExtLink {
 	}
 
 	if s.TVDbID > 0 {
-		add("TheTVDB", "fa-solid fa-tv", "https://thetvdb.com/dereferrer/series/"+strconv.Itoa(s.TVDbID))
+		add(
+			"TheTVDB",
+			"fa-solid fa-tv",
+			"https://thetvdb.com/dereferrer/series/"+strconv.Itoa(s.TVDbID),
+		)
 	}
 
 	return append(links, imdbLink(s.IMDbID)...)
@@ -123,8 +155,14 @@ func releaseResultLinks(r *apiexternal_v2.ReleaseSearchResult) []calendarExtLink
 }
 
 func bookResultLinks(b *apiexternal_v2.BookSearchResult) []calendarExtLink {
-	return bookLinks(&BookCalendarQuery{Title: b.Title, ISBN: b.ISBN13, OpenLibrary: strings.TrimPrefix(openLibraryWorkID(b.ID), "/works/")},
-		strings.Join(b.Authors, ", "))
+	return bookLinks(
+		&BookCalendarQuery{
+			Title:       b.Title,
+			ISBN:        b.ISBN13,
+			OpenLibrary: strings.TrimPrefix(openLibraryWorkID(b.ID), "/works/"),
+		},
+		strings.Join(b.Authors, ", "),
+	)
 }
 
 // audiobookResultLinks links Audible on the region of the first audiobook
@@ -145,5 +183,8 @@ func audiobookResultLinks(a *apiexternal_v2.AudiobookSearchResult) []calendarExt
 		author = a.Authors[0]
 	}
 
-	return audiobookLinks(&AudiobookCalendarQuery{Title: a.Title, Author: author, ASIN: a.ASIN}, region)
+	return audiobookLinks(
+		&AudiobookCalendarQuery{Title: a.Title, Author: author, ASIN: a.ASIN},
+		region,
+	)
 }

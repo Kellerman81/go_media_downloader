@@ -47,6 +47,7 @@ type libKind struct {
 	Square    bool   // album and audiobook covers
 	SearchURL string // admin proxy search path, + list entry id
 	Genre     string // genre column expression ("" = no genres)
+	Year      string // year expression on the metadata row d (account shares)
 	// Incomplete is the filter "metadata incomplete", over the grid columns.
 	Incomplete string
 	Resolution bool // files have a resolution (filter by it)
@@ -57,16 +58,32 @@ type libKind struct {
 
 var libKinds = []libKind{
 	{
-		Type: "movie", DbTable: "dbmovies", Prefix: "movie_", Label: t("Movies"), Icon: "fa-film", Rating: "d.vote_average",
+		Type:    "movie",
+		Year:    "d.year",
+		DbTable: "dbmovies",
+		Prefix:  "movie_",
+		Label:   t("Movies"),
+		Icon:    "fa-film",
+		Rating:  "d.vote_average",
 		Select: `e.id, d.id AS db_id, d.title, '' AS sub, COALESCE(d.year, 0) AS year, COALESCE(d.overview, '') AS overview,
 			e.listname, e.missing, EXISTS (SELECT 1 FROM movie_files f WHERE f.movie_id = e.id) AS have, e.dont_search`,
-		From:    "movies e INNER JOIN dbmovies d ON d.id = e.dbmovie_id",
-		FilesFK: "movie_id", Files: "movie_files", History: "movie_histories",
-		SearchURL: "/api/movies/search/list/", Genre: "d.genres", Resolution: true,
+		From:       "movies e INNER JOIN dbmovies d ON d.id = e.dbmovie_id",
+		FilesFK:    "movie_id",
+		Files:      "movie_files",
+		History:    "movie_histories",
+		SearchURL:  "/api/movies/search/list/",
+		Genre:      "d.genres",
+		Resolution: true,
 		Incomplete: "(title = '' OR year = 0 OR overview = '')",
 	},
 	{
-		Type: "series", DbTable: "dbseries", Prefix: "serie_", Label: t("Series"), Icon: "fa-tv", Rating: "d.rating",
+		Type:    "series",
+		Year:    "CAST(COALESCE(substr(d.firstaired, 1, 4), '0') AS INTEGER)",
+		DbTable: "dbseries",
+		Prefix:  "serie_",
+		Label:   t("Series"),
+		Icon:    "fa-tv",
+		Rating:  "d.rating",
 		Select: `e.id, d.id AS db_id, d.seriename AS title, COALESCE(d.network, '') AS sub,
 			CAST(COALESCE(substr(d.firstaired, 1, 4), '0') AS INTEGER) AS year, COALESCE(d.overview, '') AS overview,
 			e.listname, ms.serie_id IS NOT NULL AS missing, hv.serie_id IS NOT NULL AS have, e.dont_search`,
@@ -77,41 +94,71 @@ var libKinds = []libKind{
 				INNER JOIN dbserie_episodes de ON de.id = se.dbserie_episode_id INNER JOIN dbseries ds ON ds.id = de.dbserie_id
 				WHERE se.missing = 1 AND NOT (CAST(de.season AS INTEGER) = 0 AND ds.identifiedby IN ('ep', ''))) ms ON ms.serie_id = e.id
 			LEFT JOIN (SELECT DISTINCT serie_id FROM serie_episode_files) hv ON hv.serie_id = e.id`,
-		FilesFK: "serie_id", Files: "serie_episode_files", History: "serie_episode_histories",
-		SearchURL: "/api/series/search/id/", Genre: "d.genre", Resolution: true,
+		FilesFK:    "serie_id",
+		Files:      "serie_episode_files",
+		History:    "serie_episode_histories",
+		SearchURL:  "/api/series/search/id/",
+		Genre:      "d.genre",
+		Resolution: true,
 		Incomplete: "(title = '' OR overview = '')",
 	},
 	{
-		Type: "album", DbTable: "dbalbums", Prefix: "music_", Label: t("Music"), Icon: "fa-compact-disc", Square: true,
+		Type:    "album",
+		Year:    "d.year",
+		DbTable: "dbalbums",
+		Prefix:  "music_",
+		Label:   t("Music"),
+		Icon:    "fa-compact-disc",
+		Square:  true,
 		Select: `e.id, d.id AS db_id, d.title, COALESCE((SELECT ar.name FROM dbalbum_artists daa INNER JOIN dbartists ar ON ar.id = daa.dbartist_id
 			WHERE daa.dbalbum_id = d.id ORDER BY daa.position LIMIT 1), '') AS sub, COALESCE(d.year, 0) AS year, '' AS overview,
 			e.listname, e.missing, EXISTS (SELECT 1 FROM album_files f WHERE f.album_id = e.id) AS have, e.dont_search`,
-		From:    "albums e INNER JOIN dbalbums d ON d.id = e.dbalbum_id",
-		FilesFK: "album_id", Files: "album_files", History: "album_histories",
-		SearchURL: "/api/music/search/list/", Genre: "d.genres",
+		From:      "albums e INNER JOIN dbalbums d ON d.id = e.dbalbum_id",
+		FilesFK:   "album_id",
+		Files:     "album_files",
+		History:   "album_histories",
+		SearchURL: "/api/music/search/list/",
+		Genre:     "d.genres",
 		// A missing year is too common with albums to be worth listing.
 		Incomplete: "(title = '' OR sub = '')",
 	},
 	{
-		Type: "audiobook", DbTable: "dbaudiobooks", Prefix: "audiobook_", Label: t("Audiobooks"), Icon: "fa-headphones", Square: true,
-		Rating: "d.average_rating",
+		Type:    "audiobook",
+		Year:    "d.year",
+		DbTable: "dbaudiobooks",
+		Prefix:  "audiobook_",
+		Label:   t("Audiobooks"),
+		Icon:    "fa-headphones",
+		Square:  true,
+		Rating:  "d.average_rating",
 		Select: `e.id, d.id AS db_id, d.title, COALESCE((SELECT au.name FROM dbaudiobook_authors daa INNER JOIN dbauthors au ON au.id = daa.dbauthor_id
 			WHERE daa.dbaudiobook_id = d.id ORDER BY daa.position LIMIT 1), '') AS sub, COALESCE(d.year, 0) AS year,
 			COALESCE(d.description, '') AS overview, e.listname, e.missing,
 			EXISTS (SELECT 1 FROM audiobook_files f WHERE f.audiobook_id = e.id) AS have, e.dont_search`,
-		From:    "audiobooks e INNER JOIN dbaudiobooks d ON d.id = e.dbaudiobook_id",
-		FilesFK: "audiobook_id", Files: "audiobook_files", History: "audiobook_histories",
+		From:       "audiobooks e INNER JOIN dbaudiobooks d ON d.id = e.dbaudiobook_id",
+		FilesFK:    "audiobook_id",
+		Files:      "audiobook_files",
+		History:    "audiobook_histories",
 		SearchURL:  "/api/audiobooks/search/list/",
 		Incomplete: "(title = '' OR sub = '' OR overview = '')",
 	},
 	{
-		Type: "book", DbTable: "dbbooks", Prefix: "book_", Label: t("Books"), Icon: "fa-book", Rating: "d.average_rating",
+		Type:    "book",
+		Year:    "d.year",
+		DbTable: "dbbooks",
+		Prefix:  "book_",
+		Label:   t("Books"),
+		Icon:    "fa-book",
+		Rating:  "d.average_rating",
 		Select: `e.id, d.id AS db_id, d.title, COALESCE((SELECT name FROM dbauthors WHERE id = d.dbauthor_id), '') AS sub,
 			COALESCE(d.year, 0) AS year, COALESCE(d.description, '') AS overview, e.listname, e.missing,
 			EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = e.id) AS have, e.dont_search`,
-		From:    "books e INNER JOIN dbbooks d ON d.id = e.dbbook_id",
-		FilesFK: "book_id", Files: "book_files", History: "book_histories",
-		SearchURL: "/api/books/search/list/", Genre: "d.genres",
+		From:       "books e INNER JOIN dbbooks d ON d.id = e.dbbook_id",
+		FilesFK:    "book_id",
+		Files:      "book_files",
+		History:    "book_histories",
+		SearchURL:  "/api/books/search/list/",
+		Genre:      "d.genres",
 		Incomplete: "(title = '' OR sub = '' OR year = 0)",
 	},
 }
@@ -131,6 +178,9 @@ type libGroup struct {
 	Name  string // e.g. movie_EN
 	Kind  *libKind
 	Lists []string
+	// Shares: the account sees only these parts of the group (nil: all of
+	// it; groupCond).
+	Shares []database.AccountShare
 }
 
 // libraryGroups returns the media groups in config order of type, then name.
@@ -139,16 +189,18 @@ func libraryGroups() []libGroup {
 
 	config.RangeSettingsMedia(func(name string, media *config.MediaTypeConfig) error {
 		for i := range libKinds {
-			if strings.HasPrefix(name, libKinds[i].Prefix) {
-				g := libGroup{Name: name, Kind: &libKinds[i]}
-				for j := range media.Lists {
-					g.Lists = append(g.Lists, media.Lists[j].Name)
-				}
-
-				groups = append(groups, g)
-
-				break
+			if !strings.HasPrefix(name, libKinds[i].Prefix) {
+				continue
 			}
+
+			g := libGroup{Name: name, Kind: &libKinds[i]}
+			for j := range media.Lists {
+				g.Lists = append(g.Lists, media.Lists[j].Name)
+			}
+
+			groups = append(groups, g)
+
+			break
 		}
 
 		return nil
@@ -170,6 +222,8 @@ func libraryGroups() []libGroup {
 
 // libQuery is the state of the grid: group, search, filter, sort, view, page.
 type libQuery struct {
+	// shares: the account sees only these parts of the group (nil: all).
+	shares                            []database.AccountShare
 	User                              string // the account (Continue row)
 	Lang                              string // the account's language (metadata translations)
 	Group, Search, Filter, Sort, View string
@@ -186,12 +240,21 @@ type libQuery struct {
 
 var (
 	libFilters = [][2]string{
-		{"all", t("All")}, {"missing", t("Missing")}, {"have", t("Downloaded")},
-		{"watched", t("Watched / heard")}, {"unwatched", t("Not watched / heard")}, {"incomplete", t("Metadata incomplete")},
+		{"all", t("All")},
+		{"missing", t("Missing")},
+		{"have", t("Downloaded")},
+		{"watched", t("Watched / heard")},
+		{"unwatched", t("Not watched / heard")},
+		{"incomplete", t("Metadata incomplete")},
 	}
 	libSorts = [][2]string{
-		{"title", t("Title")}, {"added", t("Recently added")}, {"downloaded", t("Last downloaded")}, {"filed", t("Last file added")},
-		{"year", t("Year")}, {"rating", t("Rating")}, {"random", t("Random")},
+		{"title", t("Title")},
+		{"added", t("Recently added")},
+		{"downloaded", t("Last downloaded")},
+		{"filed", t("Last file added")},
+		{"year", t("Year")},
+		{"rating", t("Rating")},
+		{"random", t("Random")},
 	}
 )
 
@@ -202,11 +265,15 @@ func libQueryFrom(c *gin.Context) libQuery {
 // libQueryOf reads the grid's state from parameters (a request's, a saved
 // view's) for an account.
 func libQueryOf(v url.Values, acc *userAccess, lang string) libQuery {
-	q := libQuery{Group: v.Get("group"), Search: strings.TrimSpace(v.Get("q")), Filter: v.Get("filter"),
-		Sort: v.Get("sort"), View: v.Get("view"), User: accName(acc), Lang: lang}
+	q := libQuery{
+		Group: v.Get("group"), Search: strings.TrimSpace(v.Get("q")), Filter: v.Get("filter"),
+		Sort: v.Get("sort"), View: v.Get("view"), User: accName(acc), Lang: lang,
+	}
 	if !acc.AllowsGroup(q.Group) {
 		q.Group = "" // not a media group: every handler refuses it
 	}
+
+	q.shares = acc.sharesOf(q.Group)
 	q.Page, _ = strconv.Atoi(v.Get("page"))
 	q.Seed, _ = strconv.ParseInt(v.Get("seed"), 10, 64)
 	q.Rev = v.Get("rev") == "1"
@@ -218,6 +285,7 @@ func libQueryOf(v url.Values, acc *userAccess, lang string) libQuery {
 	} else if n, err := strconv.Atoi(v.Get("size")); err == nil && n > 0 && n <= 1000 {
 		q.Size = n
 	}
+
 	q.List, q.Genre = v.Get("list"), strings.TrimSpace(v.Get("genre"))
 	q.Res, _ = strconv.Atoi(v.Get("res"))
 	q.YearFrom, _ = strconv.Atoi(v.Get("year_from"))
@@ -244,7 +312,8 @@ func libQueryOf(v url.Values, acc *userAccess, lang string) libQuery {
 	q.Coll, _ = strconv.Atoi(v.Get("coll"))
 	q.Cast = strings.TrimSpace(v.Get("cast"))
 
-	if q.View != "list" && q.View != "cards" && q.View != "episodes" && q.View != "artists" && q.View != "collections" {
+	if q.View != "list" && q.View != "cards" && q.View != "episodes" && q.View != "artists" &&
+		q.View != "collections" {
 		q.View = "grid"
 	}
 
@@ -252,11 +321,31 @@ func libQueryOf(v url.Values, acc *userAccess, lang string) libQuery {
 }
 
 func (q libQuery) values() url.Values {
-	return url.Values{"group": {q.Group}, "q": {q.Search}, "filter": {q.Filter}, "sort": {q.Sort}, "view": {q.View},
-		"page": {strconv.Itoa(q.Page)}, "seed": {strconv.FormatInt(q.Seed, 10)},
-		"list": {q.List}, "genre": {q.Genre}, "res": {strconv.Itoa(q.Res)}, "artist": {q.Artist}, "coll": {strconv.Itoa(q.Coll)}, "cast": {q.Cast},
-		"year_from": {strconv.Itoa(q.YearFrom)}, "year_to": {strconv.Itoa(q.YearTo)}, "rev": {map[bool]string{true: "1"}[q.Rev]},
-		"size": {q.sizeParam()}}
+	return url.Values{
+		"group": {
+			q.Group,
+		},
+		"q":      {q.Search},
+		"filter": {q.Filter},
+		"sort":   {q.Sort},
+		"view":   {q.View},
+		"page":   {strconv.Itoa(q.Page)},
+		"seed":   {strconv.FormatInt(q.Seed, 10)},
+		"list": {
+			q.List,
+		},
+		"genre":  {q.Genre},
+		"res":    {strconv.Itoa(q.Res)},
+		"artist": {q.Artist},
+		"coll":   {strconv.Itoa(q.Coll)},
+		"cast":   {q.Cast},
+		"year_from": {
+			strconv.Itoa(q.YearFrom),
+		},
+		"year_to": {strconv.Itoa(q.YearTo)},
+		"rev":     {map[bool]string{true: "1"}[q.Rev]},
+		"size":    {q.sizeParam()},
+	}
 }
 
 func (q libQuery) sizeParam() string {
@@ -289,17 +378,51 @@ func (q libQuery) capacity() uint {
 func libSortControl(q libQuery, sorts [][2]string) gomponents.Node {
 	opts := make([]gomponents.Node, 0, len(sorts))
 	for _, o := range sorts {
-		opts = append(opts, html.Option(html.Value(o[0]), gomponents.If(o[0] == q.Sort, html.Selected()), gomponents.Text(o[1])))
+		opts = append(
+			opts,
+			html.Option(
+				html.Value(o[0]),
+				gomponents.If(o[0] == q.Sort, html.Selected()),
+				gomponents.Text(o[1]),
+			),
+		)
 	}
 
-	return html.Div(html.Class("col-6 col-lg-3"), html.Div(html.Class("input-group flex-nowrap"),
-		html.Select(html.Class("form-select"), html.Name("sort"), gomponents.Attr("aria-label", t("Sort")),
-			gomponents.Attr("onchange", "libShowSortDir()"), gomponents.Group(opts)),
-		html.Input(html.Type("hidden"), html.Name("rev"), html.ID("libRev"), html.Value(map[bool]string{true: "1"}[q.Rev])),
-		html.Button(html.Type("button"), html.Class("btn btn-outline-secondary"), html.ID("libSortDir"),
-			gomponents.Attr("onclick", "libToggleSortDir()"), gomponents.If(q.Sort == "random", html.Disabled()),
-			html.Title(t("Reverse the order")), gomponents.Attr("aria-label", t("Reverse the order")),
-			html.I(html.Class("fa-solid "+map[bool]string{false: "fa-arrow-down-wide-short", true: "fa-arrow-up-short-wide"}[q.Rev])))))
+	return html.Div(html.Class("col-6 col-lg-3"), html.Div(
+		html.Class("input-group flex-nowrap"),
+		html.Select(
+			html.Class("form-select"),
+			html.Name("sort"),
+			gomponents.Attr("aria-label", t("Sort")),
+			gomponents.Attr("onchange", "libShowSortDir()"),
+			gomponents.Group(opts),
+		),
+		html.Input(
+			html.Type("hidden"),
+			html.Name("rev"),
+			html.ID("libRev"),
+			html.Value(map[bool]string{true: "1"}[q.Rev]),
+		),
+		html.Button(
+			html.Type("button"),
+			html.Class("btn btn-outline-secondary"),
+			html.ID("libSortDir"),
+			gomponents.Attr(
+				"onclick",
+				"libToggleSortDir()",
+			),
+			gomponents.If(q.Sort == "random", html.Disabled()),
+			html.Title(
+				t("Reverse the order"),
+			),
+			gomponents.Attr("aria-label", t("Reverse the order")),
+			html.I(
+				html.Class(
+					"fa-solid "+map[bool]string{false: "fa-arrow-down-wide-short", true: "fa-arrow-up-short-wide"}[q.Rev],
+				),
+			),
+		),
+	))
 }
 
 // libOrder is the ORDER BY of a sort: its natural direction (title A-Z,
@@ -311,16 +434,23 @@ func libOrder(q libQuery, episodes bool) string {
 	orders := map[string]pair{
 		"title": {"title = '', title COLLATE NOCASE", "title = '', title COLLATE NOCASE DESC"},
 		"added": {"added DESC, id DESC", "added, id"},
-		"year":  {"year = 0, year DESC, title = '', title COLLATE NOCASE", "year = 0, year, title = '', title COLLATE NOCASE"},
+		"year": {
+			"year = 0, year DESC, title = '', title COLLATE NOCASE",
+			"year = 0, year, title = '', title COLLATE NOCASE",
+		},
 		"dates": {"sortkey IS NULL, sortkey DESC, id DESC", "sortkey IS NULL, sortkey, id"},
 	}
 
 	if episodes {
 		// By series, then season and episode; year is the air date.
-		orders["title"] = pair{"sub COLLATE NOCASE, serie_id, season_n, episode_n, ident",
-			"sub COLLATE NOCASE DESC, serie_id DESC, season_n DESC, episode_n DESC, ident DESC"}
-		orders["year"] = pair{"aired = '', aired DESC, sub COLLATE NOCASE, season_n DESC, episode_n DESC",
-			"aired = '', aired, sub COLLATE NOCASE, season_n, episode_n"}
+		orders["title"] = pair{
+			"sub COLLATE NOCASE, serie_id, season_n, episode_n, ident",
+			"sub COLLATE NOCASE DESC, serie_id DESC, season_n DESC, episode_n DESC, ident DESC",
+		}
+		orders["year"] = pair{
+			"aired = '', aired DESC, sub COLLATE NOCASE, season_n DESC, episode_n DESC",
+			"aired = '', aired, sub COLLATE NOCASE, season_n, episode_n",
+		}
 	}
 
 	sort := q.Sort
@@ -370,19 +500,11 @@ type libRow struct {
 
 // libWhere builds the WHERE clause and its arguments of a query.
 func libWhere(g *libGroup, q libQuery) (string, []any) {
-	if len(g.Lists) == 0 {
-		return "1 = 0", nil
-	}
-
-	args := make([]any, 0, len(g.Lists)+2)
-	for _, l := range g.Lists {
-		args = append(args, l)
-	}
-
-	where := "e.listname COLLATE NOCASE IN (" + strings.TrimSuffix(strings.Repeat("?,", len(g.Lists)), ",") + ")"
+	where, args := groupCond(q.shared(g), "e")
 
 	if sw, sargs := libSearchWhere(q.Search, libTrSearches(g.Kind), libCastKind(g.Kind)); sw != "" {
 		where += " AND " + sw
+
 		args = append(args, sargs...)
 	}
 
@@ -407,46 +529,56 @@ func libWhere(g *libGroup, q libQuery) (string, []any) {
 		}
 	}
 
-	if q.List != "" && slices.ContainsFunc(g.Lists, func(l string) bool { return strings.EqualFold(l, q.List) }) {
+	if q.List != "" &&
+		slices.ContainsFunc(g.Lists, func(l string) bool { return strings.EqualFold(l, q.List) }) {
 		where += " AND e.listname = ? COLLATE NOCASE"
+
 		args = append(args, q.List)
 	}
 
 	if q.Res > 0 && k.Resolution {
 		// One pass over the files table (serie_episode_files is large).
 		where += " AND id IN (SELECT " + k.FilesFK + " FROM " + k.Files + " WHERE resolution_id = ?)"
+
 		args = append(args, q.Res)
 	}
 
 	if q.Genre != "" && k.Genre != "" {
 		// Genres are stored as "A, B" or "A,B".
 		where += " AND (',' || replace(genre, ', ', ',') || ',') LIKE ?"
+
 		args = append(args, "%,"+q.Genre+",%")
 	}
 
 	if q.Artist != "" && k.Type == "album" {
 		artist, _ := strconv.ParseUint(q.Artist, 10, 64)
+
 		where += " AND COALESCE((SELECT dbartist_id FROM dbalbum_artists WHERE dbalbum_id = db_id ORDER BY position LIMIT 1), 0) = ?"
+
 		args = append(args, artist)
 	}
 
 	if ck := libCastKind(k); q.Cast != "" && ck != "" {
 		where += " AND EXISTS (SELECT 1 FROM media_cast mc WHERE mc.kind = ? AND mc.db_id = e.db_id AND mc.name = ? COLLATE NOCASE)"
+
 		args = append(args, ck, q.Cast)
 	}
 
 	if q.Coll > 0 && k.Type == "movie" {
 		where += " AND db_id IN (SELECT id FROM dbmovies WHERE collection_id = ?)"
+
 		args = append(args, q.Coll)
 	}
 
 	if q.YearFrom > 0 {
 		where += " AND year >= ?"
+
 		args = append(args, q.YearFrom)
 	}
 
 	if q.YearTo > 0 {
 		where += " AND year <= ?"
+
 		args = append(args, q.YearTo)
 	}
 
@@ -485,11 +617,14 @@ func libSearchGroups(s string) [][]libTerm {
 			i++
 
 			continue
+
 		case c == '|':
 			flush()
+
 			i++
 
 			continue
+
 		case c == '&':
 			i++
 
@@ -592,16 +727,19 @@ func libSearchWhere(search string, trs []libTrSearch, castKind string) (string, 
 		for _, t := range g {
 			like := "%" + t.text + "%"
 			cond := "COALESCE(title, '') LIKE ? OR COALESCE(sub, '') LIKE ? OR COALESCE(overview, '') LIKE ?"
+
 			args = append(args, like, like, like)
 
 			for _, tr := range trs {
 				cond += " OR EXISTS (SELECT 1 FROM metadata_translations mt WHERE mt.media_type = ? AND mt.media_id = " +
 					tr.column + " AND mt.translation LIKE ?)"
+
 				args = append(args, tr.mediaType, like)
 			}
 
 			if castKind != "" {
 				cond += " OR EXISTS (SELECT 1 FROM media_cast mc WHERE mc.kind = ? AND mc.db_id = e.db_id AND mc.name LIKE ?)"
+
 				args = append(args, castKind, like)
 			}
 
@@ -632,6 +770,7 @@ func HandleLibraryPlayAll(c *gin.Context) {
 	g := libGroupByName(q.Group)
 	if g == nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("unknown media group")})
+
 		return
 	}
 
@@ -651,6 +790,7 @@ func HandleLibraryPlayAll(c *gin.Context) {
 
 	if kind == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("these can't be played")})
+
 		return
 	}
 
@@ -666,11 +806,23 @@ func HandleLibraryPlayAll(c *gin.Context) {
 		ID       uint   `db:"id"`
 		Location string `db:"location"`
 		Title    string `db:"title"`
-	}](false, 200,
-		"WITH m AS (SELECT id, title, ROW_NUMBER() OVER (ORDER BY "+libOrder(q, episodes)+") AS rn FROM ("+
-			libInner(k, sortKey, join)+") e WHERE "+where+") "+
+	}](
+		false,
+		200,
+		"WITH m AS (SELECT id, title, ROW_NUMBER() OVER (ORDER BY "+libOrder(
+			q,
+			episodes,
+		)+") AS rn FROM ("+
+			libInner(
+				k,
+				sortKey,
+				join,
+			)+") e WHERE "+where+") "+
 			"SELECT f.id, f.location, COALESCE(m.title, '') AS title FROM m INNER JOIN "+k.Files+" f ON f."+k.FilesFK+" = m.id "+
-			"WHERE f.location != '' ORDER BY "+fileOrder+" LIMIT "+strconv.Itoa(libPlayAllMax), args...)
+			"WHERE f.location != '' ORDER BY "+fileOrder+" LIMIT "+strconv.Itoa(
+			libPlayAllMax,
+		),
+		args...)
 
 	list := make([]libPlaylistItem, 0, len(rows))
 	for _, r := range rows {
@@ -697,9 +849,11 @@ func libSortJoin(k *libKind, sort string) (sortKey, join string) {
 	case "downloaded":
 		return "sk.d", " LEFT JOIN (SELECT " + k.FilesFK + " AS fk, max(downloaded_at) AS d FROM " + k.History +
 			" GROUP BY " + k.FilesFK + ") sk ON sk.fk = e.id"
+
 	case "filed":
 		return "sk.d", " LEFT JOIN (SELECT " + k.FilesFK + " AS fk, max(created_at) AS d FROM " + k.Files +
 			" GROUP BY " + k.FilesFK + ") sk ON sk.fk = e.id"
+
 	case "rating":
 		if k.Rating != "" {
 			// Unrated (empty or 0) last.
@@ -731,8 +885,15 @@ func libFillTitles(k *libKind, rows []libRow) {
 
 		rows[i].NoTitle = true
 
-		loc := database.Getdatarow[string](false, "SELECT location FROM "+k.Files+" WHERE "+k.FilesFK+" = ? AND location != '' LIMIT 1", &rows[i].ID)
-		if dir := path.Base(path.Dir(strings.ReplaceAll(loc, "\\", "/"))); loc != "" && dir != "." && dir != "/" {
+		loc := database.Getdatarow[string](
+			false,
+			"SELECT location FROM "+k.Files+" WHERE "+k.FilesFK+" = ? AND location != '' LIMIT 1",
+			&rows[i].ID,
+		)
+		if dir := path.Base(
+			path.Dir(strings.ReplaceAll(loc, "\\", "/")),
+		); loc != "" && dir != "." &&
+			dir != "/" {
 			rows[i].Title = dir
 		} else {
 			rows[i].Title = "(no title)"
@@ -749,14 +910,19 @@ func libraryRows(g *libGroup, q libQuery) ([]libRow, int) {
 
 	order := libOrder(q, false)
 
-	total := database.Getdatarow[int](false, "SELECT count() FROM ("+inner+") e WHERE "+where, args...)
+	total := database.Getdatarow[int](
+		false,
+		"SELECT count() FROM ("+inner+") e WHERE "+where,
+		args...)
 
 	watched, wargs := libWatchedExpr(k, q.User)
 	if watched == "" {
 		watched = "0"
 	}
 
-	rows := database.StructscanT[libRow](false, q.capacity(),
+	rows := database.StructscanT[libRow](
+		false,
+		q.capacity(),
 		"SELECT id, db_id, title, sub, year, overview, listname, missing, have, genre, dont_search, "+watched+" AS watched FROM ("+
 			inner+") e WHERE "+where+" ORDER BY "+order+q.limit(),
 		append(wargs, args...)...)
@@ -783,6 +949,7 @@ func libProgress(k *libKind, rows []libRow, user, filter string) {
 	}
 
 	ids := make([]any, 0, len(rows)+2)
+
 	ids = append(ids, user, watchKinds[k.Type])
 
 	for i := range rows {
@@ -843,14 +1010,23 @@ func libProgressBadge(r *libRow) gomponents.Node {
 		icon, title = "fa-headphones", tf("%d of %d parts heard", r.Done, r.Count)
 	}
 
-	return html.Span(html.Class("badge text-bg-dark lib-progress"), html.Title(title), gomponents.Attr("aria-label", title),
-		html.I(html.Class("fa-solid "+icon+" me-1")), gomponents.Text(strconv.Itoa(r.Done)+" / "+strconv.Itoa(r.Count)))
+	return html.Span(
+		html.Class("badge text-bg-dark lib-progress"),
+		html.Title(title),
+		gomponents.Attr("aria-label", title),
+		html.I(
+			html.Class("fa-solid "+icon+" me-1"),
+		),
+		gomponents.Text(strconv.Itoa(r.Done)+" / "+strconv.Itoa(r.Count)),
+	)
 }
 
 // libEpisodeKind lists the episodes of series groups one by one (view
 // "episodes"): title is the episode's, sub the series name.
 var libEpisodeKind = libKind{
-	Type: "episode", Label: t("Episodes"), Icon: "fa-tv",
+	Type:  "episode",
+	Label: t("Episodes"),
+	Icon:  "fa-tv",
 	Select: `e.id, s.id AS serie_id, d.id AS db_id, de.id AS ep_db_id, COALESCE(de.title, '') AS title, d.seriename AS sub,
 		COALESCE(de.identifier, '') AS ident, CAST(COALESCE(substr(de.first_aired, 1, 4), '0') AS INTEGER) AS year,
 		COALESCE(substr(de.first_aired, 1, 10), '') AS aired, COALESCE(de.overview, '') AS overview, s.listname, e.missing,
@@ -858,8 +1034,12 @@ var libEpisodeKind = libKind{
 		CAST(de.season AS INTEGER) AS season_n, CAST(de.episode AS INTEGER) AS episode_n`,
 	From: `serie_episodes e INNER JOIN series s ON s.id = e.serie_id INNER JOIN dbseries d ON d.id = s.dbserie_id
 		INNER JOIN dbserie_episodes de ON de.id = e.dbserie_episode_id`,
-	FilesFK: "serie_episode_id", Files: "serie_episode_files", History: "serie_episode_histories",
-	Genre: "d.genre", Resolution: true, Incomplete: "(title = '' OR overview = '')",
+	FilesFK:    "serie_episode_id",
+	Files:      "serie_episode_files",
+	History:    "serie_episode_histories",
+	Genre:      "d.genre",
+	Resolution: true,
+	Incomplete: "(title = '' OR overview = '')",
 }
 
 // libEpRow is one episode of the episode view.
@@ -882,7 +1062,9 @@ type libEpRow struct {
 // with the grid's search, filters and sorts.
 func libraryEpisodeRows(g *libGroup, q libQuery) ([]libEpRow, int) {
 	eg := *g
+
 	eg.Kind = &libEpisodeKind
+
 	k := eg.Kind
 
 	where, args := libWhere(&eg, q)
@@ -891,7 +1073,10 @@ func libraryEpisodeRows(g *libGroup, q libQuery) ([]libEpRow, int) {
 
 	order := libOrder(q, true)
 
-	total := database.Getdatarow[int](false, "SELECT count() FROM ("+inner+") e WHERE "+where, args...)
+	total := database.Getdatarow[int](
+		false,
+		"SELECT count() FROM ("+inner+") e WHERE "+where,
+		args...)
 	rows := database.StructscanT[libEpRow](false, q.capacity(),
 		"SELECT id, serie_id, db_id, ep_db_id, title, sub, ident, aired, overview, missing, have, "+
 			"COALESCE((SELECT f.id FROM serie_episode_files f WHERE f.serie_episode_id = e.id ORDER BY f.id LIMIT 1), 0) AS file_id "+
@@ -928,23 +1113,63 @@ func libEpisodeItem(r *libEpRow, order int) gomponents.Node {
 
 	overview := libShortOverview(&libRow{Overview: r.Overview})
 
-	return html.Div(html.Class("list-group-item list-group-item-action d-flex gap-3 align-items-start"),
-		html.Role("button"), html.TabIndex("0"),
+	return html.Div(
+		html.Class("list-group-item list-group-item-action d-flex gap-3 align-items-start"),
+		html.Role("button"),
+		html.TabIndex("0"),
 		gomponents.Attr("onclick", fmt.Sprintf("openLibraryItem('series', %d)", r.SerieID)),
-		gomponents.Attr("onkeydown", fmt.Sprintf("if(event.key==='Enter'){openLibraryItem('series', %d)}", r.SerieID)),
-		html.Img(html.Class("rounded flex-shrink-0 lib-thumb"), html.Src("/api/admin/library/cover/series/"+strconv.FormatUint(uint64(r.DbID), 10)),
-			html.Alt(""), gomponents.Attr("loading", "lazy")),
-		html.Div(html.Class("flex-grow-1"), html.Style("min-width:0"),
-			html.Div(html.Class("d-flex gap-2 align-items-center"),
-				gomponents.If(r.FileID > 0, html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-success py-0"), html.Title(t("Play")),
-					html.Data("play-kind", "episode"), html.Data("play-id", strconv.FormatUint(uint64(r.FileID), 10)),
-					html.Data("play-list", "grid"), html.Data("play-order", strconv.Itoa(order)), html.Data("play-label", label),
-					gomponents.Attr("onclick", "event.stopPropagation(); libPlayGrid(this)"),
-					html.I(html.Class("fa-solid fa-play")))),
-				html.Strong(html.Class("text-truncate"), html.Title(head), gomponents.Text(head)), badge),
+		gomponents.Attr(
+			"onkeydown",
+			fmt.Sprintf("if(event.key==='Enter'){openLibraryItem('series', %d)}", r.SerieID),
+		),
+		html.Img(
+			html.Class("rounded flex-shrink-0 lib-thumb"),
+			html.Src("/api/admin/library/cover/series/"+strconv.FormatUint(uint64(r.DbID), 10)),
+			html.Alt(""),
+			gomponents.Attr("loading", "lazy"),
+		),
+		html.Div(
+			html.Class("flex-grow-1"),
+			html.Style("min-width:0"),
+			html.Div(
+				html.Class("d-flex gap-2 align-items-center"),
+				gomponents.If(
+					r.FileID > 0,
+					html.Button(
+						html.Type("button"),
+						html.Class("btn btn-sm btn-outline-success py-0"),
+						html.Title(t("Play")),
+						html.Data(
+							"play-kind",
+							"episode",
+						),
+						html.Data("play-id", strconv.FormatUint(uint64(r.FileID), 10)),
+						html.Data(
+							"play-list",
+							"grid",
+						),
+						html.Data("play-order", strconv.Itoa(order)),
+						html.Data("play-label", label),
+						gomponents.Attr("onclick", "event.stopPropagation(); libPlayGrid(this)"),
+						html.I(html.Class("fa-solid fa-play")),
+					),
+				),
+				html.Strong(
+					html.Class("text-truncate"),
+					html.Title(head),
+					gomponents.Text(head),
+				),
+				badge,
+			),
 			html.Div(html.Class("text-truncate"), html.Title(r.Title), gomponents.Text(r.Title)),
-			gomponents.If(r.Aired != "", html.Div(html.Class("small text-muted"), gomponents.Text(tf("Aired %s", r.Aired)))),
-			gomponents.If(overview != "", html.P(html.Class("small mb-0 mt-1"), gomponents.Text(overview))),
+			gomponents.If(
+				r.Aired != "",
+				html.Div(html.Class("small text-muted"), gomponents.Text(tf("Aired %s", r.Aired))),
+			),
+			gomponents.If(
+				overview != "",
+				html.P(html.Class("small mb-0 mt-1"), gomponents.Text(overview)),
+			),
 		),
 	)
 }
@@ -952,7 +1177,10 @@ func libEpisodeItem(r *libEpRow, order int) gomponents.Node {
 func renderLibraryEpisodes(g *libGroup, q libQuery) gomponents.Node {
 	rows, total := libraryEpisodeRows(g, q)
 	if total == 0 {
-		return html.P(html.Class("text-muted text-center py-5"), gomponents.Text(t("Nothing found.")))
+		return html.P(
+			html.Class("text-muted text-center py-5"),
+			gomponents.Text(t("Nothing found.")),
+		)
 	}
 
 	items := make([]gomponents.Node, 0, len(rows))
@@ -977,16 +1205,24 @@ func HandleLibraryRandom(c *gin.Context) {
 
 	if idx < 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("unknown media group")})
+
 		return
 	}
 
 	g := &groups[idx]
 	where, args := libWhere(g, q)
 
-	id := database.Getdatarow[uint](false,
-		"SELECT id FROM ("+libInner(g.Kind, "NULL", "")+") e WHERE "+where+" ORDER BY random() LIMIT 1", args...)
+	id := database.Getdatarow[uint](
+		false,
+		"SELECT id FROM ("+libInner(
+			g.Kind,
+			"NULL",
+			"",
+		)+") e WHERE "+where+" ORDER BY random() LIMIT 1",
+		args...)
 	if id == 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("nothing matches the search and filter")})
+
 		return
 	}
 
@@ -1000,8 +1236,15 @@ func HandleLibraryRandom(c *gin.Context) {
 func libShuffleOrder(seed int64) string {
 	const p = "2147483647"
 
-	k, sd := strconv.FormatInt(1_000_000_007+seed%1_000_000_000, 10), strconv.FormatInt(seed%1_000_000_000, 10)
+	k, sd := strconv.FormatInt(
+		1_000_000_007+seed%1_000_000_000,
+		10,
+	), strconv.FormatInt(
+		seed%1_000_000_000,
+		10,
+	)
 	x := "((id * " + k + " + " + sd + ") % " + p + ")"
+
 	x = "((" + x + " * " + x + ") % " + p + ")"
 	x = "((" + x + " * 48271 + " + sd + ") % " + p + ")"
 
@@ -1011,7 +1254,10 @@ func libShuffleOrder(seed int64) string {
 // LibraryPage renders the Library page (/admin/library).
 func LibraryPage(c *gin.Context) {
 	acc := accessOf(c)
-	groups := slices.DeleteFunc(libraryGroups(), func(g libGroup) bool { return !acc.AllowsGroup(g.Name) })
+	groups := slices.DeleteFunc(
+		libraryGroups(),
+		func(g libGroup) bool { return !acc.AllowsGroup(g.Name) },
+	)
 	q := libQueryFrom(c)
 
 	if q.Group == "" && len(groups) > 0 {
@@ -1022,7 +1268,10 @@ func LibraryPage(c *gin.Context) {
 		q.Seed = rand.Int64N(1 << 30)
 	}
 
-	var content gomponents.Node = html.P(html.Class("text-muted"), gomponents.Text(t("No media groups are configured.")))
+	content := html.P(
+		html.Class("text-muted"),
+		gomponents.Text(t("No media groups are configured.")),
+	)
 
 	if len(groups) > 0 {
 		content = renderLibrary(groups, q, getCSRFToken(c))
@@ -1031,6 +1280,7 @@ func LibraryPage(c *gin.Context) {
 	// Buttons of actions the account's role doesn't have (the server refuses
 	// those actions anyway).
 	var hide []string
+
 	if !acc.Admin() {
 		hide = append(hide, ".lib-admin")
 	}
@@ -1049,35 +1299,58 @@ func LibraryPage(c *gin.Context) {
 
 	renderPageIn(c, t("Library"), false, html.Div(
 		html.Class("config-section-enhanced"),
-		gomponents.If(len(hide) > 0, html.StyleEl(gomponents.Raw(strings.Join(hide, ", ")+" { display: none !important; }"))),
-		renderEnhancedPageHeader("fa-solid fa-photo-film", t("Library"), t("Browse the movies, series, albums, audiobooks and books of your media groups.")),
+		gomponents.If(
+			len(hide) > 0,
+			html.StyleEl(gomponents.Raw(strings.Join(hide, ", ")+" { display: none !important; }")),
+		),
+		renderEnhancedPageHeader(
+			"fa-solid fa-photo-film",
+			t("Library"),
+			t("Browse the movies, series, albums, audiobooks and books of your media groups."),
+		),
 		content,
 	))
 }
 
 func renderLibrary(groups []libGroup, q libQuery, csrfToken string) gomponents.Node {
-	tabs := make([]gomponents.Node, 0, len(groups))
+	tabs := make([]pageTab, 0, len(groups))
 	for _, g := range groups {
-		class := "nav-link"
-		if g.Name == q.Group {
-			class += " active"
-		}
-
 		// Switching groups only reloads the grid, so the player keeps playing.
-		tabs = append(tabs, html.Li(html.Class("nav-item"), html.A(html.Class(class),
-			html.Href("/api/admin/library?group="+url.QueryEscape(g.Name)), html.Data("group", g.Name), html.Data("kind", g.Kind.Type),
-			gomponents.Attr("onclick", "return libSwitchGroup(event, this)"),
-			html.I(html.Class("fa-solid "+g.Kind.Icon+" me-1")), gomponents.Text(g.Name))))
+		tabs = append(tabs, pageTab{
+			icon:   g.Kind.Icon,
+			label:  g.Name,
+			href:   "/api/admin/library?group=" + url.QueryEscape(g.Name),
+			active: g.Name == q.Group,
+			attrs: []gomponents.Node{
+				html.Data("group", g.Name),
+				html.Data("kind", g.Kind.Type),
+				gomponents.Attr("onclick", "return libSwitchGroup(event, this)"),
+			},
+		})
 	}
 
 	selectOf := func(name, label string, opts [][2]string, current string) gomponents.Node {
 		nodes := make([]gomponents.Node, 0, len(opts))
 		for _, o := range opts {
-			nodes = append(nodes, html.Option(html.Value(o[0]), gomponents.If(o[0] == current, html.Selected()), gomponents.Text(o[1])))
+			nodes = append(
+				nodes,
+				html.Option(
+					html.Value(o[0]),
+					gomponents.If(o[0] == current, html.Selected()),
+					gomponents.Text(o[1]),
+				),
+			)
 		}
 
-		return html.Div(html.Class("col-6 col-lg-2"),
-			html.Select(html.Class("form-select"), html.Name(name), gomponents.Attr("aria-label", label), gomponents.Group(nodes)))
+		return html.Div(
+			html.Class("col-6 col-lg-2"),
+			html.Select(
+				html.Class("form-select"),
+				html.Name(name),
+				gomponents.Attr("aria-label", label),
+				gomponents.Group(nodes),
+			),
+		)
 	}
 
 	cur := libGroupByName(q.Group)
@@ -1089,87 +1362,229 @@ func renderLibrary(groups []libGroup, q libQuery, csrfToken string) gomponents.N
 		class := "btn btn-outline-secondary"
 		// The episode view is only offered for series, the artists for
 		// music, the collections for movies (libSwitchGroup).
-		offered := (view != "episodes" || series) && (view != "artists" || music) && (view != "collections" || movies)
+		offered := (view != "episodes" || series) && (view != "artists" || music) &&
+			(view != "collections" || movies)
 		if !offered {
 			class += " d-none"
 		}
 
 		return gomponents.Group([]gomponents.Node{
-			html.Input(html.Type("radio"), html.Class("btn-check"), html.Name("view"), html.ID("libView"+view), html.Value(view),
-				gomponents.If(q.View == view && offered, html.Checked())),
+			html.Input(
+				html.Type("radio"),
+				html.Class("btn-check"),
+				html.Name("view"),
+				html.ID("libView"+view),
+				html.Value(view),
+				gomponents.If(q.View == view && offered, html.Checked()),
+			),
 			html.Label(html.Class(class), html.For("libView"+view), html.Title(label),
 				html.I(html.Class("fa-solid "+icon))),
 		})
 	}
 
 	return gomponents.Group([]gomponents.Node{
-		html.Ul(html.Class("nav nav-pills mb-3 gap-1"), gomponents.Group(tabs)),
-		html.Form(
-			html.ID("libForm"), html.Class("card border-0 shadow-sm mb-3"),
-			hx.Get("/api/admin/library/grid"), hx.Target("#libGrid"), hx.PushURL("false"),
-			hx.Trigger("input delay:350ms from:#libSearch, change"),
-			html.Input(html.Type("hidden"), html.Name("group"), html.Value(q.Group)),
-			html.Input(html.Type("hidden"), html.Name("seed"), html.Value(strconv.FormatInt(q.Seed, 10))),
-			html.Input(html.Type("hidden"), html.Name("size"), html.ID("libSize"), html.Value(q.sizeParam())),
-			html.Input(html.Type("hidden"), html.Name("artist"), html.ID("libArtist"), html.Value(q.Artist)),
-			html.Input(html.Type("hidden"), html.Name("coll"), html.ID("libColl"), html.Value(strconv.Itoa(q.Coll))),
-			html.Input(html.Type("hidden"), html.Name("cast"), html.ID("libCast"), html.Value(q.Cast)),
-			html.Div(html.Class("card-body row g-2 align-items-center"),
-				html.Div(html.Class("col-12 col-lg-3"), html.Div(html.Class("input-group flex-nowrap"),
-					html.Input(html.Type("search"), html.Class("form-control"), html.ID("libSearch"), html.Name("q"),
-						html.Value(q.Search), html.Placeholder(t("Search… a & b | c, \"phrase\", -not")),
-						html.Title(t("Words must all match (& or AND joins them explicitly). | or OR: any of the alternatives. \"…\": exact phrase. -word: exclude.")+"\n"+
-							t("Example: bravo & hits | kuschelrock | \"top 100\" | chart -xmas"))),
-					// Saved views: search and filters under a name (libSaveView).
-					html.Button(html.Type("button"), html.Class("btn btn-outline-secondary dropdown-toggle"), html.ID("libSavedBtn"),
-						gomponents.Attr("data-bs-toggle", "dropdown"), gomponents.Attr("aria-expanded", "false"),
-						html.Title(t("Saved views")), gomponents.Attr("aria-label", t("Saved views")),
-						html.I(html.Class("fa-regular fa-bookmark"))),
-					html.Ul(html.Class("dropdown-menu dropdown-menu-end"), html.ID("libSavedMenu")))),
-				selectOf("filter", t("Filter"), libFilters, q.Filter),
-				libSortControl(q, libSorts),
-				html.Div(html.Class("col-12 col-lg-4 d-flex flex-wrap align-items-center justify-content-lg-end gap-2"),
-					libPlaylistsButton(),
-					html.Button(html.Type("button"), html.Class("btn btn-outline-secondary"), html.ID("libSelectBtn"),
-						html.Title(t("Select several entries for search, refresh or delete")), gomponents.Attr("onclick", "libSelectMode()"),
-						html.I(html.Class("fa-regular fa-square-check me-1")), gomponents.Text(t("Select"))),
-					html.Button(html.Type("button"), html.Class("btn btn-outline-primary"), html.ID("libRandomBtn"),
-						html.Title(t("Open a random entry that matches the search and filter")), gomponents.Attr("onclick", "libRandom()"),
-						html.I(html.Class("fa-solid fa-shuffle me-1")), gomponents.Text(t("Random"))),
-					html.Div(html.Class("btn-group"), html.Role("group"), gomponents.Attr("aria-label", t("View")),
-						viewBtn("grid", "fa-grip", t("Covers")), viewBtn("cards", "fa-table-cells-large", t("Covers with descriptions")),
-						viewBtn("list", "fa-list", t("List with descriptions")),
-						viewBtn("episodes", "fa-list-ol", t("Episodes, without grouping by series")),
-						viewBtn("artists", "fa-users", t("Artists")),
-						viewBtn("collections", "fa-layer-group", t("Collections"))),
-					// Cover size: more or fewer covers per row (libSetCoverSize).
-					html.Span(html.Class("d-inline-flex align-items-center gap-1 text-nowrap"), html.Title(t("Cover size")),
-						html.I(html.Class("fa-regular fa-image small text-muted")),
-						html.Input(html.Type("range"), html.Class("lib-size"), html.ID("libCoverSize"), html.Style("width:6rem"),
-							html.Min("90"), html.Max("320"), html.Step("10"), html.Value("150"), gomponents.Attr("aria-label", t("Cover size")),
-							gomponents.Attr("oninput", "libSetCoverSize(+this.value)")),
-						html.I(html.Class("fa-regular fa-image text-muted")))),
+		// The groups above the panel with the filters and the grid.
+		renderLinkTabs(t("Media groups"), tabs, gomponents.Group([]gomponents.Node{
+			html.Form(
+				html.ID("libForm"),
+				html.Class("card border-0 shadow-sm mb-3"),
+				hx.Get("/api/admin/library/grid"),
+				hx.Target("#libGrid"),
+				hx.PushURL("false"),
+				hx.Trigger("input delay:350ms from:#libSearch, change"),
+				html.Input(html.Type("hidden"), html.Name("group"), html.Value(q.Group)),
+				html.Input(
+					html.Type("hidden"),
+					html.Name("seed"),
+					html.Value(strconv.FormatInt(q.Seed, 10)),
+				),
+				html.Input(
+					html.Type("hidden"),
+					html.Name("size"),
+					html.ID("libSize"),
+					html.Value(q.sizeParam()),
+				),
+				html.Input(
+					html.Type("hidden"),
+					html.Name("artist"),
+					html.ID("libArtist"),
+					html.Value(q.Artist),
+				),
+				html.Input(
+					html.Type("hidden"),
+					html.Name("coll"),
+					html.ID("libColl"),
+					html.Value(strconv.Itoa(q.Coll)),
+				),
+				html.Input(
+					html.Type("hidden"),
+					html.Name("cast"),
+					html.ID("libCast"),
+					html.Value(q.Cast),
+				),
+				html.Div(
+					html.Class("card-body row g-2 align-items-center"),
+					html.Div(
+						html.Class("col-12 col-lg-3"),
+						html.Div(
+							html.Class("input-group flex-nowrap"),
+							html.Input(
+								html.Type("search"),
+								html.Class("form-control"),
+								html.ID("libSearch"),
+								html.Name("q"),
+								html.Value(
+									q.Search,
+								),
+								html.Placeholder(t("Search… a & b | c, \"phrase\", -not")),
+								html.Title(
+									t(
+										"Words must all match (& or AND joins them explicitly). | or OR: any of the alternatives. \"…\": exact phrase. -word: exclude.",
+									)+"\n"+
+										t(
+											"Example: bravo & hits | kuschelrock | \"top 100\" | chart -xmas",
+										),
+								),
+							),
+							// Saved views: search and filters under a name (libSaveView).
+							html.Button(
+								html.Type("button"),
+								html.Class("btn btn-outline-secondary dropdown-toggle"),
+								html.ID("libSavedBtn"),
+								gomponents.Attr(
+									"data-bs-toggle",
+									"dropdown",
+								),
+								gomponents.Attr("aria-expanded", "false"),
+								html.Title(
+									t("Saved views"),
+								),
+								gomponents.Attr("aria-label", t("Saved views")),
+								html.I(html.Class("fa-regular fa-bookmark")),
+							),
+							html.Ul(
+								html.Class("dropdown-menu dropdown-menu-end"),
+								html.ID("libSavedMenu"),
+							),
+						),
+					),
+					selectOf("filter", t("Filter"), libFilters, q.Filter),
+					libSortControl(q, libSorts),
+					html.Div(
+						html.Class(
+							"col-12 col-lg-4 d-flex flex-wrap align-items-center justify-content-lg-end gap-2",
+						),
+						libPlaylistsButton(),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-outline-secondary"),
+							html.ID("libSelectBtn"),
+							html.Title(
+								t("Select several entries for search, refresh or delete"),
+							),
+							gomponents.Attr("onclick", "libSelectMode()"),
+							html.I(
+								html.Class("fa-regular fa-square-check me-1"),
+							),
+							gomponents.Text(t("Select")),
+						),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-outline-primary"),
+							html.ID("libRandomBtn"),
+							html.Title(
+								t("Open a random entry that matches the search and filter"),
+							),
+							gomponents.Attr("onclick", "libRandom()"),
+							html.I(
+								html.Class("fa-solid fa-shuffle me-1"),
+							),
+							gomponents.Text(t("Random")),
+						),
+						html.Div(
+							html.Class("btn-group"),
+							html.Role("group"),
+							gomponents.Attr("aria-label", t("View")),
+							viewBtn(
+								"grid",
+								"fa-grip",
+								t("Covers"),
+							),
+							viewBtn("cards", "fa-table-cells-large", t("Covers with descriptions")),
+							viewBtn("list", "fa-list", t("List with descriptions")),
+							viewBtn(
+								"episodes",
+								"fa-list-ol",
+								t("Episodes, without grouping by series"),
+							),
+							viewBtn("artists", "fa-users", t("Artists")),
+							viewBtn("collections", "fa-layer-group", t("Collections")),
+						),
+						// Cover size: more or fewer covers per row (libSetCoverSize).
+						html.Span(
+							html.Class("d-inline-flex align-items-center gap-1 text-nowrap"),
+							html.Title(t("Cover size")),
+							html.I(html.Class("fa-regular fa-image small text-muted")),
+							html.Input(
+								html.Type("range"),
+								html.Class("lib-size"),
+								html.ID("libCoverSize"),
+								html.Style("width:6rem"),
+								html.Min(
+									"90",
+								),
+								html.Max("320"),
+								html.Step("10"),
+								html.Value("150"),
+								gomponents.Attr("aria-label", t("Cover size")),
+								gomponents.Attr("oninput", "libSetCoverSize(+this.value)"),
+							),
+							html.I(html.Class("fa-regular fa-image text-muted")),
+						),
+					),
+				),
+				renderLibraryExtraFilters(libGroupByName(q.Group), q),
 			),
-			renderLibraryExtraFilters(libGroupByName(q.Group), q),
-		),
-		html.Div(html.ID("libSelBar"), html.Class("lib-selbar d-none"),
-			html.Span(html.Class("fw-semibold me-2"), html.ID("libSelCount"), gomponents.Text(t("0 selected"))),
-			libSelBtn("libSelectPage()", "btn-outline-secondary", "fa-check-double", t("Select all on this page")),
-			libSelBtn("libSelectClear()", "btn-outline-secondary", "fa-eraser", t("Clear")),
-			html.Span(html.Class("flex-grow-1")),
-			libSearchMenu(func(title bool) string {
-				return "libBulk('search" + map[bool]string{true: "title"}[title] + "')"
-			}, t("Search")),
-			libPlaylistAddMenu("selection", t("Playlist"), "btn-outline-success"),
-			libSelBtn("libBulk('watched')", "btn-outline-success", "fa-check", t("Watched")),
-			libSelBtn("libBulk('unwatched')", "btn-outline-secondary", "fa-eye-slash", t("Not watched")),
-			libSelBtn("libBulk('refresh')", "btn-outline-primary lib-admin", "fa-rotate", t("Refresh metadata")),
-			libDeleteMenu(func(files, exclude bool) string {
-				return "libBulk('delete" + map[bool]string{true: "files"}[files] + map[bool]string{true: "excl"}[exclude] + "')"
-			}, true, t("and their files")),
-			libSelBtn("libSelectMode(false)", "btn-outline-secondary", "fa-xmark", t("Done")),
-		),
-		html.Div(html.ID("libGrid"), renderLibraryGrid(q)),
+			html.Div(
+				html.ID("libSelBar"),
+				html.Class("lib-selbar d-none"),
+				html.Span(
+					html.Class("fw-semibold me-2"),
+					html.ID("libSelCount"),
+					gomponents.Text(t("0 selected")),
+				),
+				libSelBtn(
+					"libSelectPage()",
+					"btn-outline-secondary",
+					"fa-check-double",
+					t("Select all on this page"),
+				),
+				libSelBtn("libSelectClear()", "btn-outline-secondary", "fa-eraser", t("Clear")),
+				html.Span(html.Class("flex-grow-1")),
+				libSearchMenu(func(title bool) string {
+					return "libBulk('search" + map[bool]string{true: "title"}[title] + "')"
+				}, t("Search")),
+				libPlaylistAddMenu("selection", t("Playlist"), "btn-outline-success"),
+				libSelBtn("libBulk('watched')", "btn-outline-success", "fa-check", t("Watched")),
+				libSelBtn(
+					"libBulk('unwatched')",
+					"btn-outline-secondary",
+					"fa-eye-slash",
+					t("Not watched"),
+				),
+				libSelBtn(
+					"libBulk('refresh')",
+					"btn-outline-primary lib-admin",
+					"fa-rotate",
+					t("Refresh metadata"),
+				),
+				libDeleteMenu(func(files, exclude bool) string {
+					return "libBulk('delete" + map[bool]string{true: "files"}[files] + map[bool]string{true: "excl"}[exclude] + "')"
+				}, true, t("and their files")),
+				libSelBtn("libSelectMode(false)", "btn-outline-secondary", "fa-xmark", t("Done")),
+			),
+			html.Div(html.ID("libGrid"), renderLibraryGrid(q)),
+		})),
 		renderLibraryModal(),
 		renderPlaylistModal(),
 		renderReaderModal(),
@@ -1198,19 +1613,24 @@ func libGroupByName(name string) *libGroup {
 // libMaxGenres caps the genre list: music has thousands of free-form genres.
 const libMaxGenres = 100
 
-// libGenres lists the most common genres of a group's entries, by name.
+// libGenres lists the most common genres of the entries of a group (as
+// the account sees it), by name.
 func libGenres(g *libGroup) []string {
-	if g.Kind.Genre == "" || len(g.Lists) == 0 {
+	if g.Kind.Genre == "" {
 		return nil
 	}
 
-	args := make([]any, 0, len(g.Lists))
-	for _, l := range g.Lists {
-		args = append(args, l)
-	}
+	cond, args := groupCond(g, "e")
 
-	return commonGenres(database.GetrowsN[string](false, 500, "SELECT COALESCE("+g.Kind.Genre+", '') FROM "+g.Kind.From+
-		" WHERE e.listname COLLATE NOCASE IN ("+strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")+")", args...), libMaxGenres)
+	return commonGenres(
+		database.GetrowsN[string](
+			false,
+			500,
+			"SELECT COALESCE("+g.Kind.Genre+", '') FROM "+g.Kind.From+
+				" WHERE "+cond,
+			args...),
+		libMaxGenres,
+	)
 }
 
 // commonGenres returns the limit most common genres of comma-separated genre
@@ -1223,7 +1643,7 @@ func commonGenres(lists []string, limit int) []string {
 		spellings map[string]int
 	}
 
-	byKey := map[string]*genre{}
+	byKey := make(map[string]*genre)
 
 	for _, list := range lists {
 		for _, g := range strings.Split(list, ",") {
@@ -1233,10 +1653,11 @@ func commonGenres(lists []string, limit int) []string {
 
 			key := strings.ToLower(g)
 			if byKey[key] == nil {
-				byKey[key] = &genre{spellings: map[string]int{}}
+				byKey[key] = &genre{spellings: make(map[string]int)}
 			}
 
 			byKey[key].total++
+
 			byKey[key].spellings[g]++
 		}
 	}
@@ -1253,6 +1674,7 @@ func commonGenres(lists []string, limit int) []string {
 
 		return strings.Compare(a, b)
 	})
+
 	keys = keys[:min(len(keys), limit)]
 	slices.Sort(keys)
 
@@ -1262,6 +1684,7 @@ func commonGenres(lists []string, limit int) []string {
 		for s, c := range byKey[k].spellings {
 			r, _ := utf8.DecodeRuneInString(s)
 			u := unicode.IsUpper(r)
+
 			if best == "" || (u && !upper) || (u == upper && (c > n || (c == n && s < best))) {
 				best, n, upper = s, c, u
 			}
@@ -1281,20 +1704,37 @@ func renderLibraryExtraFilters(g *libGroup, q libQuery) gomponents.Node {
 	}
 
 	sel := func(name, label, current string, opts [][2]string) gomponents.Node {
-		nodes := []gomponents.Node{html.Option(html.Value(""), gomponents.Text(label))}
+		nodes := make([]gomponents.Node, 0, 1+len(opts))
+
+		nodes = append(nodes, html.Option(html.Value(""), gomponents.Text(label)))
+
 		for _, o := range opts {
-			nodes = append(nodes, html.Option(html.Value(o[0]), gomponents.If(strings.EqualFold(o[0], current), html.Selected()), gomponents.Text(o[1])))
+			nodes = append(
+				nodes,
+				html.Option(
+					html.Value(o[0]),
+					gomponents.If(strings.EqualFold(o[0], current), html.Selected()),
+					gomponents.Text(o[1]),
+				),
+			)
 		}
 
-		return html.Div(html.Class("col-6 col-md-2"),
-			html.Select(html.Class("form-select form-select-sm"), html.Name(name), gomponents.Attr("aria-label", label), gomponents.Group(nodes)))
+		return html.Div(
+			html.Class("col-6 col-md-2"),
+			html.Select(
+				html.Class("form-select form-select-sm"),
+				html.Name(name),
+				gomponents.Attr("aria-label", label),
+				gomponents.Group(nodes),
+			),
+		)
 	}
 
 	var cols []gomponents.Node
 
-	if len(g.Lists) > 1 {
-		opts := make([][2]string, 0, len(g.Lists))
-		for _, l := range g.Lists {
+	if lists := visibleLists(q.shared(g)); len(lists) > 1 {
+		opts := make([][2]string, 0, len(lists))
+		for _, l := range lists {
 			opts = append(opts, [2]string{l, l})
 		}
 
@@ -1303,6 +1743,7 @@ func renderLibraryExtraFilters(g *libGroup, q libQuery) gomponents.Node {
 
 	if g.Kind.Resolution {
 		var opts [][2]string
+
 		for _, r := range database.StructscanT[struct {
 			ID   int    `db:"id"`
 			Name string `db:"name"`
@@ -1316,7 +1757,7 @@ func renderLibraryExtraFilters(g *libGroup, q libQuery) gomponents.Node {
 		}
 	}
 
-	if genres := libGenres(g); len(genres) > 0 {
+	if genres := libGenres(q.shared(g)); len(genres) > 0 {
 		opts := make([][2]string, 0, len(genres))
 		for _, genre := range genres {
 			opts = append(opts, [2]string{genre, genre})
@@ -1331,20 +1772,44 @@ func renderLibraryExtraFilters(g *libGroup, q libQuery) gomponents.Node {
 			value = strconv.Itoa(v)
 		}
 
-		return html.Div(html.Class("col-6 col-md-2"), html.Input(html.Type("number"), html.Class("form-control form-control-sm"),
-			html.Name(name), html.Placeholder(label), html.Value(value), html.Min("1800"), html.Max("2200"), gomponents.Attr("aria-label", label)))
+		return html.Div(
+			html.Class("col-6 col-md-2"),
+			html.Input(
+				html.Type("number"),
+				html.Class("form-control form-control-sm"),
+				html.Name(
+					name,
+				),
+				html.Placeholder(label),
+				html.Value(value),
+				html.Min("1800"),
+				html.Max("2200"),
+				gomponents.Attr("aria-label", label),
+			),
+		)
 	}
 
-	cols = append(cols, year("year_from", t("From year"), q.YearFrom), year("year_to", t("To year"), q.YearTo))
+	cols = append(
+		cols,
+		year("year_from", t("From year"), q.YearFrom),
+		year("year_to", t("To year"), q.YearTo),
+	)
 
-	return html.Div(html.ID("libFilters2"), html.Class("card-body pt-0 row g-2 align-items-center"), gomponents.Group(cols))
+	return html.Div(
+		html.ID("libFilters2"),
+		html.Class("card-body pt-0 row g-2 align-items-center"),
+		gomponents.Group(cols),
+	)
 }
 
 // HandleLibraryFilters renders the second filter row of a group
 // (/admin/library/filters?group=), for switching groups in place.
 func HandleLibraryFilters(c *gin.Context) {
 	q := libQueryFrom(c)
-	c.String(http.StatusOK, renderComponentToString(renderLibraryExtraFilters(libGroupByName(q.Group), libQuery{})))
+	c.String(
+		http.StatusOK,
+		renderComponentToString(renderLibraryExtraFilters(libGroupByName(q.Group), libQuery{})),
+	)
 }
 
 // HandleLibraryLinks returns the pages of a movie or series in the user's
@@ -1356,31 +1821,56 @@ func HandleLibraryLinks(c *gin.Context) {
 	var links []metadata.MediaServerLink
 
 	if k := libKindByType(c.Query("type")); k == nil || !accessOf(c).allowsDB(k, &id) {
-		c.JSON(http.StatusOK, []metadata.MediaServerLink{})
+		c.JSON(http.StatusOK, make([]metadata.MediaServerLink, 0))
+
 		return
 	}
 
 	switch c.Query("type") {
 	case "movie":
-		imdb := database.Getdatarow[string](false, "SELECT COALESCE(imdb_id, '') FROM dbmovies WHERE id = ?", &id)
-		tmdb := database.Getdatarow[int](false, "SELECT COALESCE(moviedb_id, 0) FROM dbmovies WHERE id = ?", &id)
+		imdb := database.Getdatarow[string](
+			false,
+			"SELECT COALESCE(imdb_id, '') FROM dbmovies WHERE id = ?",
+			&id,
+		)
+		tmdb := database.Getdatarow[int](
+			false,
+			"SELECT COALESCE(moviedb_id, 0) FROM dbmovies WHERE id = ?",
+			&id,
+		)
+
 		links = metadata.MediaServerLinks("movie", imdb, tmdb, 0)
+
 	case "series":
-		imdb := database.Getdatarow[string](false, "SELECT COALESCE(imdb_id, '') FROM dbseries WHERE id = ?", &id)
-		tvdb := database.Getdatarow[int](false, "SELECT COALESCE(thetvdb_id, 0) FROM dbseries WHERE id = ?", &id)
+		imdb := database.Getdatarow[string](
+			false,
+			"SELECT COALESCE(imdb_id, '') FROM dbseries WHERE id = ?",
+			&id,
+		)
+		tvdb := database.Getdatarow[int](
+			false,
+			"SELECT COALESCE(thetvdb_id, 0) FROM dbseries WHERE id = ?",
+			&id,
+		)
+
 		links = metadata.MediaServerLinks("show", imdb, 0, tvdb)
 	}
 
 	if links == nil {
-		links = []metadata.MediaServerLink{}
+		links = make([]metadata.MediaServerLink, 0)
 	}
 
 	c.JSON(http.StatusOK, links)
 }
 
 func libSelBtn(onclick, class, icon, label string) gomponents.Node {
-	return html.Button(html.Type("button"), html.Class("btn btn-sm "+class), gomponents.Attr("onclick", onclick),
-		html.I(html.Class("fa-solid "+icon+" me-1")), gomponents.Text(label))
+	return html.Button(
+		html.Type("button"),
+		html.Class("btn btn-sm "+class),
+		gomponents.Attr("onclick", onclick),
+		html.I(html.Class("fa-solid "+icon+" me-1")),
+		gomponents.Text(label),
+	)
 }
 
 // libPlaylistItem is a file of a playlist, as lpPlayList takes it.
@@ -1399,12 +1889,15 @@ func HandleLibraryPlaylist(c *gin.Context) {
 
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "unknown entry"})
+
 		return
 	}
 
 	if acc := accessOf(c); typ == "series" && !acc.allowsEpisode(&id) ||
-		typ != "series" && (libKindByType(typ) == nil || !acc.allowsEntry(libKindByType(typ), &id)) {
+		typ != "series" &&
+			(libKindByType(typ) == nil || !acc.allowsEntry(libKindByType(typ), &id)) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "unknown entry"})
+
 		return
 	}
 
@@ -1419,6 +1912,7 @@ func HandleLibraryPlaylist(c *gin.Context) {
 			FROM serie_episodes se INNER JOIN dbserie_episodes dse ON dse.id = se.dbserie_episode_id WHERE se.id = ?`, &id)
 		if len(ep) == 0 {
 			c.JSON(http.StatusNotFound, gin.H{"error": "unknown episode"})
+
 			return
 		}
 
@@ -1429,12 +1923,14 @@ func HandleLibraryPlaylist(c *gin.Context) {
 	kind := libPlayKinds[typ]
 
 	var it *libItem
+
 	if k != nil && kind != "" {
 		it = loadLibraryItem(k, &entryID)
 	}
 
 	if it == nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("nothing to play")})
+
 		return
 	}
 
@@ -1443,7 +1939,7 @@ func HandleLibraryPlaylist(c *gin.Context) {
 		query = "SELECT id, location, '' AS quality_profile FROM serie_episode_files WHERE serie_episode_id = ? ORDER BY id"
 	}
 
-	list := []libPlaylistItem{}
+	list := make([]libPlaylistItem, 0)
 
 	for _, f := range database.StructscanT[libFile](false, 50, query, &id) {
 		l := path.Base(f.Location)
@@ -1454,12 +1950,44 @@ func HandleLibraryPlaylist(c *gin.Context) {
 		list = append(list, libPlaylistItem{Kind: kind, ID: f.ID, Label: l})
 	}
 
-	c.JSON(http.StatusOK, gin.H{"list": list, "entry": it.Title, "cover": libCoverURL(k, &it.libRow)})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"list": list, "entry": it.Title, "cover": libCoverURL(k, &it.libRow)},
+	)
 }
 
 // HandleLibraryGrid renders the grid fragment (/admin/library/grid).
 func HandleLibraryGrid(c *gin.Context) {
 	c.String(http.StatusOK, renderComponentToString(renderLibraryGrid(libQueryFrom(c))))
+}
+
+// libContinueRows are the Continue and Next up rows of a group; the player
+// reloads them (HandleLibraryContinueRows) when a file ends or stops.
+func libContinueRows(q libQuery, g *libGroup) gomponents.Node {
+	g = q.shared(g)
+
+	return html.Div(
+		html.ID("libContinueRows"),
+		libContinueRow(q.User, g),
+		libNextUpRow(q.User, q.Lang, g),
+	)
+}
+
+// HandleLibraryContinueRows renders the Continue and Next up rows of a
+// group (/admin/library/continue-rows?group=).
+func HandleLibraryContinueRows(c *gin.Context) {
+	q := libQueryFrom(c)
+
+	groups := libraryGroups()
+	idx := slices.IndexFunc(groups, func(g libGroup) bool { return g.Name == q.Group })
+
+	if idx < 0 {
+		c.Status(http.StatusNotFound)
+
+		return
+	}
+
+	c.String(http.StatusOK, renderComponentToString(libContinueRows(q, &groups[idx])))
 }
 
 func renderLibraryGrid(q libQuery) gomponents.Node {
@@ -1474,10 +2002,11 @@ func renderLibraryGrid(q libQuery) gomponents.Node {
 
 	// What the account didn't finish, above the first page.
 	var cont gomponents.Node
+
 	// Not while an artist, collection or cast filter narrows the grid: the
 	// rows would push its chip out of sight.
 	if q.Page <= 1 && q.Search == "" && q.Artist == "" && q.Coll == 0 && q.Cast == "" {
-		cont = gomponents.Group([]gomponents.Node{libContinueRow(q.User, g), libNextUpRow(q.User, q.Lang, g)})
+		cont = libContinueRows(q, g)
 	}
 
 	// Episodes are a view of series groups only, artists of music.
@@ -1512,11 +2041,15 @@ func renderLibraryGrid(q libQuery) gomponents.Node {
 		if q.Cast != "" && libCastKind(g.Kind) != "" {
 			// The cast is saved when a title is refreshed or its More tab is
 			// opened; until then the filter can't find it.
-			empty = t("Nothing found. The cast of a title is saved when its metadata is refreshed or its More tab is opened, so titles not refreshed yet are missing here.")
+			empty = t(
+				"Nothing found. The cast of a title is saved when its metadata is refreshed or its More tab is opened, so titles not refreshed yet are missing here.",
+			)
 		}
 
-		return gomponents.Group([]gomponents.Node{libArtistChip(g, q), libCollectionChip(g, q), libCastChip(g, q), cont,
-			html.P(html.Class("text-muted text-center py-5"), gomponents.Text(empty))})
+		return gomponents.Group([]gomponents.Node{
+			libArtistChip(g, q), libCollectionChip(g, q), libCastChip(g, q), cont,
+			html.P(html.Class("text-muted text-center py-5"), gomponents.Text(empty)),
+		})
 	}
 
 	items := make([]gomponents.Node, 0, len(rows))
@@ -1569,7 +2102,12 @@ func libStatusBadge(r *libRow) gomponents.Node {
 			label = t("Read")
 		}
 
-		return html.Span(html.Class("badge bg-info"), html.I(html.Class("fa-solid fa-check me-1")), gomponents.Text(label))
+		return html.Span(
+			html.Class("badge bg-info"),
+			html.I(html.Class("fa-solid fa-check me-1")),
+			gomponents.Text(label),
+		)
+
 	case r.Missing:
 		return html.Span(html.Class("badge bg-warning text-dark"), gomponents.Text(t("Missing")))
 	case r.Have:
@@ -1590,30 +2128,66 @@ func libWatchedExpr(k *libKind, user string) (string, []any) {
 
 	return "(EXISTS (SELECT 1 FROM " + k.Files + " wf WHERE wf." + k.FilesFK + " = e.id) AND NOT EXISTS (SELECT 1 FROM " + k.Files +
 		" wf WHERE wf." + k.FilesFK + " = e.id AND NOT EXISTS (SELECT 1 FROM play_history wh WHERE wh.username = ? AND wh.kind = ? " +
-		"AND wh.file_id = wf.id AND wh.completion >= " + strconv.FormatFloat(database.Watched, 'f', 2, 64) + ")))", []any{user, kind}
+		"AND wh.file_id = wf.id AND wh.completion >= " + strconv.FormatFloat(
+		database.Watched,
+		'f',
+		2,
+		64,
+	) + ")))", []any{
+		user,
+		kind,
+	}
 }
 
 // libDeleteMenu is the Delete dropdown (admins): the entry alone or with
 // its files, each also as "don't add again from lists" (import
 // exclusion). onclick builds the call; files offers the variants with
 // files, filesLabel names them.
-func libDeleteMenu(onclick func(files, exclude bool) string, files bool, filesLabel string) gomponents.Node {
+func libDeleteMenu(
+	onclick func(files, exclude bool) string,
+	files bool,
+	filesLabel string,
+) gomponents.Node {
 	item := func(icon, label string, files, exclude bool) gomponents.Node {
-		return html.Li(html.Button(html.Type("button"), html.Class("dropdown-item"+map[bool]string{true: " text-danger"}[files]),
-			gomponents.Attr("onclick", onclick(files, exclude)),
-			html.I(html.Class("fa-solid "+icon+" me-2")), gomponents.Text(label)))
+		return html.Li(
+			html.Button(
+				html.Type("button"),
+				html.Class("dropdown-item"+map[bool]string{true: " text-danger"}[files]),
+				gomponents.Attr("onclick", onclick(files, exclude)),
+				html.I(html.Class("fa-solid "+icon+" me-2")),
+				gomponents.Text(label),
+			),
+		)
 	}
 
-	return html.Div(html.Class("btn-group lib-admin"),
-		html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-danger dropdown-toggle"),
-			gomponents.Attr("data-bs-toggle", "dropdown"), gomponents.Attr("aria-expanded", "false"),
-			html.I(html.Class("fa-solid fa-trash me-1")), gomponents.Text(t("Delete"))),
-		html.Ul(html.Class("dropdown-menu dropdown-menu-end"),
+	return html.Div(
+		html.Class("btn-group lib-admin"),
+		html.Button(
+			html.Type("button"),
+			html.Class("btn btn-sm btn-outline-danger dropdown-toggle"),
+			gomponents.Attr(
+				"data-bs-toggle",
+				"dropdown",
+			),
+			gomponents.Attr("aria-expanded", "false"),
+			html.I(html.Class("fa-solid fa-trash me-1")),
+			gomponents.Text(t("Delete")),
+		),
+		html.Ul(
+			html.Class("dropdown-menu dropdown-menu-end"),
 			item("fa-trash", t("Delete entry (files kept)"), false, false),
 			item("fa-ban", t("Delete entry, don't add again from lists"), false, true),
 			gomponents.If(files, html.Li(html.Hr(html.Class("dropdown-divider")))),
-			gomponents.If(files, item("fa-trash-can", tf("Delete entry %s", filesLabel), true, false)),
-			gomponents.If(files, item("fa-ban", tf("Delete entry %s, don't add again", filesLabel), true, true))))
+			gomponents.If(
+				files,
+				item("fa-trash-can", tf("Delete entry %s", filesLabel), true, false),
+			),
+			gomponents.If(
+				files,
+				item("fa-ban", tf("Delete entry %s, don't add again", filesLabel), true, true),
+			),
+		),
+	)
 }
 
 // libSearchMenu is the Search button as a dropdown: by the entry's IDs
@@ -1627,9 +2201,17 @@ func libSearchMenu(onclick func(title bool) string, label string) gomponents.Nod
 	}
 
 	return html.Div(html.Class("btn-group lib-search"),
-		html.Button(html.Type("button"), html.Class("btn btn-sm btn-primary dropdown-toggle"),
-			gomponents.Attr("data-bs-toggle", "dropdown"), gomponents.Attr("aria-expanded", "false"),
-			html.I(html.Class("fa-solid fa-magnifying-glass me-1")), gomponents.Text(label)),
+		html.Button(
+			html.Type("button"),
+			html.Class("btn btn-sm btn-primary dropdown-toggle"),
+			gomponents.Attr(
+				"data-bs-toggle",
+				"dropdown",
+			),
+			gomponents.Attr("aria-expanded", "false"),
+			html.I(html.Class("fa-solid fa-magnifying-glass me-1")),
+			gomponents.Text(label),
+		),
 		html.Ul(html.Class("dropdown-menu"),
 			item("fa-fingerprint", t("Search by ID"), false),
 			item("fa-font", t("Search by ID and title"), true)))
@@ -1656,31 +2238,66 @@ func libRatingBadge(k *libKind, dbID uint) gomponents.Node {
 		title += " (" + strconv.Itoa(r[0].Votes) + " votes)"
 	}
 
-	return html.Span(html.Class("badge text-bg-warning"), html.Title(title),
-		html.I(html.Class("fa-solid fa-star me-1")), gomponents.Text(strconv.FormatFloat(r[0].Rating, 'f', 1, 64)+" / 10"))
+	return html.Span(
+		html.Class("badge text-bg-warning"),
+		html.Title(title),
+		html.I(
+			html.Class("fa-solid fa-star me-1"),
+		),
+		gomponents.Text(strconv.FormatFloat(r[0].Rating, 'f', 1, 64)+" / 10"),
+	)
 }
 
 // libRefreshPaths are the API paths of the metadata refresh per type.
-var libRefreshPaths = map[string]string{"movie": "movies", "series": "series", "album": "music", "audiobook": "audiobooks", "book": "books"}
+var libRefreshPaths = map[string]string{
+	"movie":     "movies",
+	"series":    "series",
+	"album":     "music",
+	"audiobook": "audiobooks",
+	"book":      "books",
+}
 
 // libOpenAttrs open the entry on click, or select it in selection mode; the
 // data attributes carry what the bulk actions call.
 func libOpenAttrs(k *libKind, r *libRow) gomponents.Node {
 	return gomponents.Group([]gomponents.Node{
-		html.Role("button"), html.TabIndex("0"),
-		html.Data("lib-type", k.Type), html.Data("lib-id", strconv.FormatUint(uint64(r.ID), 10)),
+		html.Role("button"),
+		html.TabIndex("0"),
+		html.Data("lib-type", k.Type),
+		html.Data("lib-id", strconv.FormatUint(uint64(r.ID), 10)),
 		html.Data("lib-title", r.Title),
-		gomponents.If(!r.DontSearch, html.Data("lib-search", k.SearchURL+strconv.FormatUint(uint64(r.ID), 10))),
-		html.Data("lib-refresh", "/api/"+libRefreshPaths[k.Type]+"/refresh/"+strconv.FormatUint(uint64(r.DbID), 10)),
-		gomponents.Attr("onclick", fmt.Sprintf("libCardClick(this, %s, %d)", jsString(k.Type), r.ID)),
-		gomponents.Attr("onkeydown", fmt.Sprintf("if(event.key==='Enter'){libCardClick(this, %s, %d)}", jsString(k.Type), r.ID)),
+		gomponents.If(
+			!r.DontSearch,
+			html.Data("lib-search", k.SearchURL+strconv.FormatUint(uint64(r.ID), 10)),
+		),
+		html.Data(
+			"lib-refresh",
+			"/api/"+libRefreshPaths[k.Type]+"/refresh/"+strconv.FormatUint(uint64(r.DbID), 10),
+		),
+		gomponents.Attr(
+			"onclick",
+			fmt.Sprintf("libCardClick(this, %s, %d)", jsString(k.Type), r.ID),
+		),
+		gomponents.Attr(
+			"onkeydown",
+			fmt.Sprintf(
+				"if(event.key==='Enter'){libCardClick(this, %s, %d)}",
+				jsString(k.Type),
+				r.ID,
+			),
+		),
 	})
 }
 
 // libTitleAttrs mark a folder name shown for a missing title.
 func libTitleAttrs(r *libRow) gomponents.Node {
 	if r.NoTitle {
-		return gomponents.Group([]gomponents.Node{html.Class("fst-italic"), html.Title(t("The metadata has no title; this is the folder name"))})
+		return gomponents.Group(
+			[]gomponents.Node{
+				html.Class("fst-italic"),
+				html.Title(t("The metadata has no title; this is the folder name")),
+			},
+		)
 	}
 
 	return html.Title(r.Title)
@@ -1725,15 +2342,23 @@ func libMeta(r *libRow) string {
 func libDescCard(k *libKind, r *libRow) gomponents.Node {
 	overview := libShortOverview(r)
 
-	return html.Div(html.Class("lib-card lib-desc-card"), libOpenAttrs(k, r),
+	return html.Div(
+		html.Class("lib-card lib-desc-card"),
+		libOpenAttrs(k, r),
 		html.Div(html.Class("lib-cover"),
 			html.Img(html.Src(libCoverURL(k, r)), html.Alt(""), gomponents.Attr("loading", "lazy")),
 			html.Div(html.Class("lib-badge"), libStatusBadge(r)),
 			libProgressBadge(r),
 		),
 		html.Div(html.Class("lib-title"), libTitleAttrs(r), gomponents.Text(r.Title)),
-		gomponents.If(libMeta(r) != "", html.Div(html.Class("lib-sub text-truncate"), gomponents.Text(libMeta(r)))),
-		gomponents.If(overview != "", html.P(html.Class("lib-overview"), gomponents.Text(overview))),
+		gomponents.If(
+			libMeta(r) != "",
+			html.Div(html.Class("lib-sub text-truncate"), gomponents.Text(libMeta(r))),
+		),
+		gomponents.If(
+			overview != "",
+			html.P(html.Class("lib-overview"), gomponents.Text(overview)),
+		),
 	)
 }
 
@@ -1741,14 +2366,35 @@ func libListItem(k *libKind, r *libRow) gomponents.Node {
 	overview := libShortOverview(r)
 	meta := libMeta(r)
 
-	return html.Div(html.Class("list-group-item list-group-item-action d-flex gap-3 align-items-start"), libOpenAttrs(k, r),
-		html.Img(html.Class("rounded flex-shrink-0 lib-thumb"+map[bool]string{true: " lib-thumb-square"}[k.Square]),
-			html.Src(libCoverURL(k, r)), html.Alt(""), gomponents.Attr("loading", "lazy")),
-		html.Div(html.Class("flex-grow-1"), html.Style("min-width:0"),
-			html.Div(html.Class("d-flex gap-2 align-items-center"),
-				html.Strong(html.Class("text-truncate"), libTitleAttrs(r), gomponents.Text(r.Title)), libStatusBadge(r), libProgressBadge(r)),
+	return html.Div(
+		html.Class("list-group-item list-group-item-action d-flex gap-3 align-items-start"),
+		libOpenAttrs(k, r),
+		html.Img(
+			html.Class(
+				"rounded flex-shrink-0 lib-thumb"+map[bool]string{true: " lib-thumb-square"}[k.Square],
+			),
+			html.Src(libCoverURL(k, r)),
+			html.Alt(""),
+			gomponents.Attr("loading", "lazy"),
+		),
+		html.Div(
+			html.Class("flex-grow-1"),
+			html.Style("min-width:0"),
+			html.Div(
+				html.Class("d-flex gap-2 align-items-center"),
+				html.Strong(
+					html.Class("text-truncate"),
+					libTitleAttrs(r),
+					gomponents.Text(r.Title),
+				),
+				libStatusBadge(r),
+				libProgressBadge(r),
+			),
 			html.Div(html.Class("small text-muted"), gomponents.Text(meta)),
-			gomponents.If(overview != "", html.P(html.Class("small mb-0 mt-1"), gomponents.Text(overview))),
+			gomponents.If(
+				overview != "",
+				html.P(html.Class("small mb-0 mt-1"), gomponents.Text(overview)),
+			),
 		),
 	)
 }
@@ -1759,7 +2405,10 @@ func libListItem(k *libKind, r *libRow) gomponents.Node {
 func libCountLine(q libQuery, total int, countFormat string, playable bool) gomponents.Node {
 	opts := make([]gomponents.Node, 0, len(libPageSizes)+1)
 	if !slices.Contains(libPageSizes, q.Size) {
-		opts = append(opts, html.Option(html.Value(q.sizeParam()), html.Selected(), gomponents.Text(q.sizeParam())))
+		opts = append(
+			opts,
+			html.Option(html.Value(q.sizeParam()), html.Selected(), gomponents.Text(q.sizeParam())),
+		)
 	}
 
 	for _, n := range libPageSizes {
@@ -1768,7 +2417,14 @@ func libCountLine(q libQuery, total int, countFormat string, playable bool) gomp
 			v, label = "all", t("All")
 		}
 
-		opts = append(opts, html.Option(html.Value(v), gomponents.If(n == q.Size, html.Selected()), gomponents.Text(label)))
+		opts = append(
+			opts,
+			html.Option(
+				html.Value(v),
+				gomponents.If(n == q.Size, html.Selected()),
+				gomponents.Text(label),
+			),
+		)
 	}
 
 	return html.Div(html.Class("d-flex align-items-center gap-2 text-muted small mb-2"),
@@ -1780,12 +2436,28 @@ func libCountLine(q libQuery, total int, countFormat string, playable bool) gomp
 		// Everything found (all pages) as the player's playlist.
 		gomponents.If(playable && total > 0, gomponents.Group([]gomponents.Node{
 			html.Span(html.Class("flex-grow-1")),
-			html.Button(html.Type("button"), html.Class("btn btn-sm btn-success"),
+			html.Button(
+				html.Type("button"),
+				html.Class("btn btn-sm btn-success"),
 				html.Title(tf("Play everything found (all pages, up to %d files)", libPlayAllMax)),
-				gomponents.Attr("onclick", "libPlayAll(false)"), html.I(html.Class("fa-solid fa-play me-1")), gomponents.Text(t("Play all"))),
-			html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-success"),
+				gomponents.Attr(
+					"onclick",
+					"libPlayAll(false)",
+				),
+				html.I(html.Class("fa-solid fa-play me-1")),
+				gomponents.Text(t("Play all")),
+			),
+			html.Button(
+				html.Type("button"),
+				html.Class("btn btn-sm btn-outline-success"),
 				html.Title(t("Play everything found in random order")),
-				gomponents.Attr("onclick", "libPlayAll(true)"), html.I(html.Class("fa-solid fa-shuffle me-1")), gomponents.Text(t("Shuffle"))),
+				gomponents.Attr(
+					"onclick",
+					"libPlayAll(true)",
+				),
+				html.I(html.Class("fa-solid fa-shuffle me-1")),
+				gomponents.Text(t("Shuffle")),
+			),
 		})))
 }
 
@@ -1801,6 +2473,7 @@ func libPager(q libQuery, total int) gomponents.Node {
 
 	link := func(page int, label string, disabled, active bool) gomponents.Node {
 		v := q
+
 		v.Page = page
 
 		class := "page-item"
@@ -1825,28 +2498,50 @@ func libPager(q libQuery, total int) gomponents.Node {
 
 	nodes = append(nodes, link(q.Page+1, "›", q.Page >= pages, false))
 
-	return html.Nav(html.Class("mt-3"), gomponents.Attr("aria-label", t("Pages")),
+	return html.Nav(
+		html.Class("mt-3"),
+		gomponents.Attr("aria-label", t("Pages")),
 		html.Ul(html.Class("pagination justify-content-center flex-wrap"), gomponents.Group(nodes)),
-		html.P(html.Class("text-center text-muted small"), gomponents.Text(tf("Page %d of %d", q.Page, pages))))
+		html.P(
+			html.Class("text-center text-muted small"),
+			gomponents.Text(tf("Page %d of %d", q.Page, pages)),
+		),
+	)
 }
 
 func renderLibraryModal() gomponents.Node {
 	// No focus trap: the player bar below the dialog must keep the focus
 	// (its quality list closes otherwise).
-	return html.Div(html.Class("modal fade"), html.ID("libModal"), html.TabIndex("-1"), gomponents.Attr("aria-labelledby", "libModalTitle"),
+	return html.Div(
+		html.Class("modal fade"),
+		html.ID("libModal"),
+		html.TabIndex("-1"),
+		gomponents.Attr("aria-labelledby", "libModalTitle"),
 		html.Data("bs-focus", "false"),
 		html.Div(html.Class("modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"),
 			html.Div(html.Class("modal-content"),
-				html.Div(html.Class("modal-header"),
+				html.Div(
+					html.Class("modal-header"),
 					html.H5(html.Class("modal-title"), html.ID("libModalTitle")),
-					html.Button(html.Type("button"), html.Class("btn-close"), gomponents.Attr("data-bs-dismiss", "modal"),
-						gomponents.Attr("aria-label", t("Close")))),
+					html.Button(
+						html.Type("button"),
+						html.Class("btn-close"),
+						gomponents.Attr("data-bs-dismiss", "modal"),
+						gomponents.Attr("aria-label", t("Close")),
+					),
+				),
 				html.Div(html.Class("modal-body"), html.ID("libModalBody")),
-			)))
+			)),
+	)
 }
 
 // libPlayKinds maps library types to player kinds (books have no player).
-var libPlayKinds = map[string]string{"movie": "movie", "series": "episode", "album": "track", "audiobook": "audiobook"}
+var libPlayKinds = map[string]string{
+	"movie":     "movie",
+	"series":    "episode",
+	"album":     "track",
+	"audiobook": "audiobook",
+}
 
 // libFileOrder sorts the files of an entry: tracks and parts by disc and number.
 var libFileOrder = map[string]string{
@@ -1857,12 +2552,29 @@ var libFileOrder = map[string]string{
 
 // libPlayButton starts the player on a file; buttons with the same list form
 // the playlist, in order.
-func libPlayButton(kind string, fileID uint, list string, order int, label string, watched, last bool) gomponents.Node {
-	return html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-success py-0 me-1"), html.Title(t("Play")),
-		html.Data("play-kind", kind), html.Data("play-id", strconv.FormatUint(uint64(fileID), 10)),
-		html.Data("play-list", list), html.Data("play-order", strconv.Itoa(order)), html.Data("play-label", label),
+func libPlayButton(
+	kind string,
+	fileID uint,
+	list string,
+	order int,
+	label string,
+	watched, last bool,
+) gomponents.Node {
+	return html.Button(
+		html.Type("button"),
+		html.Class("btn btn-sm btn-outline-success py-0 me-1"),
+		html.Title(t("Play")),
+		html.Data("play-kind", kind),
+		html.Data("play-id", strconv.FormatUint(uint64(fileID), 10)),
+		html.Data(
+			"play-list",
+			list,
+		),
+		html.Data("play-order", strconv.Itoa(order)),
+		html.Data("play-label", label),
 		gomponents.If(watched, html.Data("watched", "1")),
 		gomponents.If(last, html.Data("last", "1")),
 		gomponents.Attr("onclick", "libPlay(this)"),
-		html.I(html.Class("fa-solid fa-play")))
+		html.I(html.Class("fa-solid fa-play")),
+	)
 }

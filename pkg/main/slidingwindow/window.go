@@ -108,6 +108,7 @@ func (l *Limiter) trimLocked(now time.Time) {
 
 	if validStart := l.firstFresh(cutoff); validStart > 0 {
 		n := copy(l.requests, l.requests[validStart:])
+
 		l.requests = l.requests[:n]
 		l.cleanupOps.Add(1)
 	}
@@ -296,6 +297,7 @@ func (l *Limiter) CheckBool() bool {
 func (l *Limiter) Interval() time.Duration {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
+
 	return l.interval
 }
 
@@ -304,6 +306,7 @@ func (l *Limiter) Interval() time.Duration {
 func (l *Limiter) AllowWithWait(maxwait time.Duration) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), maxwait)
 	defer cancel()
+
 	return l.AllowWithWaitContext(ctx, maxwait)
 }
 
@@ -560,6 +563,7 @@ func (l *Limiter) WaitTill(waitTime time.Time) {
 func (l *Limiter) GetCapacityHint() int {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
+
 	return l.capacityHint
 }
 

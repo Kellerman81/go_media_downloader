@@ -23,7 +23,7 @@ func haveLists(c *gin.Context, kind string) []string {
 
 	if name := strings.TrimSpace(c.PostForm("have_list")); name != "" {
 		cfgp, listid := findCfgpAndListID(name, kind+"_", mediaEntriesForKind(kind))
-		if cfgp != nil && listid >= 0 && acc.AllowsGroup(cfgp.NamePrefix) {
+		if cfgp != nil && listid >= 0 && acc.wholeGroup(cfgp.NamePrefix) {
 			lists := make([]string, len(cfgp.Lists))
 			for i := range cfgp.Lists {
 				lists[i] = cfgp.Lists[i].Name
@@ -36,7 +36,7 @@ func haveLists(c *gin.Context, kind string) []string {
 	var lists []string
 
 	for _, media := range mediaEntriesForKind(kind) {
-		if !acc.AllowsGroup(kind + "_" + media.Name) {
+		if !acc.wholeGroup(kind + "_" + media.Name) {
 			continue
 		}
 
@@ -71,8 +71,15 @@ func haveMovie(lists []string, m *apiexternal_v2.MovieSearchResult) bool {
 		return false
 	}
 
-	return haveIn(lists, "movies e INNER JOIN dbmovies d ON d.id = e.dbmovie_id",
-		"(? > 0 AND d.moviedb_id = ?) OR (? <> '' AND d.imdb_id = ?)", &m.ID, &m.ID, &m.IMDbID, &m.IMDbID)
+	return haveIn(
+		lists,
+		"movies e INNER JOIN dbmovies d ON d.id = e.dbmovie_id",
+		"(? > 0 AND d.moviedb_id = ?) OR (? <> '' AND d.imdb_id = ?)",
+		&m.ID,
+		&m.ID,
+		&m.IMDbID,
+		&m.IMDbID,
+	)
 }
 
 // haveSeries matches by TVDB/IMDb id, else (TMDB results usually carry
@@ -89,8 +96,15 @@ func haveSeries(lists []string, s *apiexternal_v2.SeriesSearchResult) bool {
 		year = strconv.Itoa(s.FirstAirDate.Year())
 	}
 
-	return haveIn(lists, from, "(d.seriename = ? COLLATE NOCASE OR d.seriename = ? COLLATE NOCASE) AND (? = '' OR substr(d.firstaired, 1, 4) = ?)",
-		&s.Name, &s.OriginalName, &year, &year)
+	return haveIn(
+		lists,
+		from,
+		"(d.seriename = ? COLLATE NOCASE OR d.seriename = ? COLLATE NOCASE) AND (? = '' OR substr(d.firstaired, 1, 4) = ?)",
+		&s.Name,
+		&s.OriginalName,
+		&year,
+		&year,
+	)
 }
 
 func haveBook(lists []string, b *apiexternal_v2.BookSearchResult) bool {
@@ -107,19 +121,36 @@ func haveAudiobook(lists []string, a *apiexternal_v2.AudiobookSearchResult) bool
 		return false
 	}
 
-	return haveIn(lists, "audiobooks e INNER JOIN dbaudiobooks d ON d.id = e.dbaudiobook_id", "d.asin = ?", &a.ASIN)
+	return haveIn(
+		lists,
+		"audiobooks e INNER JOIN dbaudiobooks d ON d.id = e.dbaudiobook_id",
+		"d.asin = ?",
+		&a.ASIN,
+	)
 }
 
 func haveAlbum(lists []string, r *apiexternal_v2.ReleaseSearchResult) bool {
-	if r.MusicBrainzID == "" && r.ReleaseGroupID == "" && r.DeezerID == 0 && r.DiscogsID == 0 && r.ITunesID == 0 {
+	if r.MusicBrainzID == "" && r.ReleaseGroupID == "" && r.DeezerID == 0 && r.DiscogsID == 0 &&
+		r.ITunesID == 0 {
 		return false
 	}
 
-	return haveIn(lists, "albums e INNER JOIN dbalbums d ON d.id = e.dbalbum_id",
+	return haveIn(
+		lists,
+		"albums e INNER JOIN dbalbums d ON d.id = e.dbalbum_id",
 		"(? <> '' AND d.musicbrainz_release_id = ?) OR (? <> '' AND d.musicbrainz_release_group_id = ?) OR "+
 			"(? > 0 AND d.deezer_id = ?) OR (? > 0 AND d.discogs_release_id = ?) OR (? > 0 AND d.itunes_id = ?)",
-		&r.MusicBrainzID, &r.MusicBrainzID, &r.ReleaseGroupID, &r.ReleaseGroupID,
-		&r.DeezerID, &r.DeezerID, &r.DiscogsID, &r.DiscogsID, &r.ITunesID, &r.ITunesID)
+		&r.MusicBrainzID,
+		&r.MusicBrainzID,
+		&r.ReleaseGroupID,
+		&r.ReleaseGroupID,
+		&r.DeezerID,
+		&r.DeezerID,
+		&r.DiscogsID,
+		&r.DiscogsID,
+		&r.ITunesID,
+		&r.ITunesID,
+	)
 }
 
 // metaAddButton is a result's add button; one the group already has is a
@@ -135,10 +166,19 @@ func metaAddButton(have bool, class string, nodes ...gomponents.Node) gomponents
 			}
 		}
 
-		return html.Button(html.Type("button"), html.Class(strings.Join(keep, " ")+" btn-outline-secondary"), html.Disabled(),
+		return html.Button(
+			html.Type("button"),
+			html.Class(strings.Join(keep, " ")+" btn-outline-secondary"),
+			html.Disabled(),
 			html.Title(t("Already in a list of this media group")),
-			html.I(html.Class("fas fa-check me-1"), gomponents.Attr("aria-hidden", "true")), gomponents.Text(t("Have already")))
+			html.I(
+				html.Class("fas fa-check me-1"),
+				gomponents.Attr("aria-hidden", "true"),
+			),
+			gomponents.Text(t("Have already")),
+		)
 	}
 
-	return html.Button(append([]gomponents.Node{html.Type("button"), html.Class(class)}, nodes...)...)
+	return html.Button(
+		append([]gomponents.Node{html.Type("button"), html.Class(class)}, nodes...)...)
 }

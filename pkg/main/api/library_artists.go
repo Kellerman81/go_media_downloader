@@ -16,7 +16,7 @@ import (
 
 // renderLibraryArtists renders a page of the artists of a music group.
 func renderLibraryArtists(g *libGroup, q libQuery) gomponents.Node {
-	cond, args := "", []any{}
+	cond, args := "", make([]any, 0)
 	if q.Search != "" {
 		cond, args = " AND x.name LIKE ?", []any{"%" + q.Search + "%"}
 	}
@@ -27,23 +27,46 @@ func renderLibraryArtists(g *libGroup, q libQuery) gomponents.Node {
 	}
 
 	k := jfKinds[jfArtist]
-	rows, total := jfRows(k, jfQuery{Groups: []libGroup{*g}, Cond: cond, Args: args, Start: start, Limit: limit})
+	rows, total := jfRows(
+		k,
+		jfQuery{Groups: []libGroup{*g}, Cond: cond, Args: args, Start: start, Limit: limit},
+	)
 	items := jfItems(k, rows, "", q.Lang)
 
 	if total == 0 {
-		return html.P(html.Class("text-muted text-center py-5"), gomponents.Text(t("Nothing found.")))
+		return html.P(
+			html.Class("text-muted text-center py-5"),
+			gomponents.Text(t("Nothing found.")),
+		)
 	}
 
 	cards := make([]gomponents.Node, 0, len(rows))
 
 	for i := range rows {
 		id := strconv.FormatUint(rows[i].ID, 10)
-		cards = append(cards, html.Div(html.Class("lib-card"), html.Title(items[i].Name),
-			gomponents.Attr("onclick", "libShowArtist("+jsString(id)+")"), html.Style("cursor:pointer"),
-			html.Div(html.Class("lib-cover"),
-				html.Img(html.Src("/api/admin/library/artist-image/"+id), html.Alt(""), gomponents.Attr("loading", "lazy"))),
+
+		cards = append(cards, html.Div(
+			html.Class("lib-card"),
+			html.Title(items[i].Name),
+			gomponents.Attr(
+				"onclick",
+				"libShowArtist("+jsString(id)+")",
+			),
+			html.Style("cursor:pointer"),
+			html.Div(
+				html.Class("lib-cover"),
+				html.Img(
+					html.Src("/api/admin/library/artist-image/"+id),
+					html.Alt(""),
+					gomponents.Attr("loading", "lazy"),
+				),
+			),
 			html.Div(html.Class("lib-title text-truncate"), gomponents.Text(items[i].Name)),
-			html.Div(html.Class("lib-sub text-truncate"), gomponents.Text(tf("%d albums", rows[i].Children)))))
+			html.Div(
+				html.Class("lib-sub text-truncate"),
+				gomponents.Text(tf("%d albums", rows[i].Children)),
+			),
+		))
 	}
 
 	return gomponents.Group([]gomponents.Node{
@@ -61,7 +84,10 @@ func libArtistChip(g *libGroup, q libQuery) gomponents.Node {
 	}
 
 	artist, _ := strconv.ParseUint(q.Artist, 10, 64)
-	rows, _ := jfRows(jfKinds[jfArtist], jfQuery{Groups: []libGroup{*g}, Cond: " AND x.id = ?", Args: []any{artist}, NoTotal: true})
+	rows, _ := jfRows(
+		jfKinds[jfArtist],
+		jfQuery{Groups: []libGroup{*g}, Cond: " AND x.id = ?", Args: []any{artist}, NoTotal: true},
+	)
 	items := jfItems(jfKinds[jfArtist], rows, "", q.Lang)
 
 	name := q.Artist
@@ -70,10 +96,21 @@ func libArtistChip(g *libGroup, q libQuery) gomponents.Node {
 	}
 
 	return html.Div(html.Class("mb-2"),
-		html.Span(html.Class("badge bg-primary fs-6 fw-normal"),
-			html.I(html.Class("fa-solid fa-user me-1")), gomponents.Text(name),
-			html.Button(html.Type("button"), html.Class("btn-close btn-close-white ms-2"), html.Style("font-size:.6rem"),
-				html.Title(t("All albums")), gomponents.Attr("aria-label", t("All albums")), gomponents.Attr("onclick", "libShowArtist('')"))))
+		html.Span(
+			html.Class("badge bg-primary fs-6 fw-normal"),
+			html.I(html.Class("fa-solid fa-user me-1")),
+			gomponents.Text(name),
+			html.Button(
+				html.Type("button"),
+				html.Class("btn-close btn-close-white ms-2"),
+				html.Style("font-size:.6rem"),
+				html.Title(
+					t("All albums"),
+				),
+				gomponents.Attr("aria-label", t("All albums")),
+				gomponents.Attr("onclick", "libShowArtist('')"),
+			),
+		))
 }
 
 // HandleLibraryArtistImage serves an artist's image, else the cover of one
@@ -83,21 +120,35 @@ func HandleLibraryArtistImage(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	groups := groupsOf(accessOf(c), "album")
 
-	rows, _ := jfRows(jfKinds[jfArtist], jfQuery{Groups: groups, Cond: " AND x.id = ?", Args: []any{id}, NoTotal: true})
+	rows, _ := jfRows(
+		jfKinds[jfArtist],
+		jfQuery{Groups: groups, Cond: " AND x.id = ?", Args: []any{id}, NoTotal: true},
+	)
 	if len(rows) == 0 {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	path, err := jfImageFile(jfArtist, id, "primary")
 	if err != nil || id == 0 {
 		// An album of the artist the account may see.
-		albums, _ := jfRows(jfKinds[jfAlbum], jfQuery{Groups: groups, Cond: " AND x.artist_id = ?", Args: []any{id}, Limit: 1, NoTotal: true})
+		albums, _ := jfRows(
+			jfKinds[jfAlbum],
+			jfQuery{
+				Groups:  groups,
+				Cond:    " AND x.artist_id = ?",
+				Args:    []any{id},
+				Limit:   1,
+				NoTotal: true,
+			},
+		)
 		if len(albums) > 0 {
 			path, err = libraryCoverFile("album", albums[0].DbID)
 		}

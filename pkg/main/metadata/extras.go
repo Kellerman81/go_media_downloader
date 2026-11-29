@@ -24,7 +24,15 @@ func CastFrom(c *apiexternal_v2.Credits) []database.MediaCast {
 
 	out := make([]database.MediaCast, 0, min(len(c.Cast), database.MaxStoredCast))
 	for _, m := range c.Cast[:min(len(c.Cast), database.MaxStoredCast)] {
-		out = append(out, database.MediaCast{PersonID: m.ID, Name: m.Name, Character: m.Character, Profile: m.ProfilePath})
+		out = append(
+			out,
+			database.MediaCast{
+				PersonID:  m.ID,
+				Name:      m.Name,
+				Character: m.Character,
+				Profile:   m.ProfilePath,
+			},
+		)
 	}
 
 	return out
@@ -42,7 +50,16 @@ func yearOf(t time.Time) int {
 func RelatedMovies(rs []apiexternal_v2.MovieSearchResult) []database.MediaRelated {
 	out := make([]database.MediaRelated, 0, len(rs))
 	for _, r := range rs {
-		out = append(out, database.MediaRelated{TMDB: r.ID, Title: r.Title, Year: yearOf(r.ReleaseDate), Rating: r.VoteAverage, Poster: r.PosterPath})
+		out = append(
+			out,
+			database.MediaRelated{
+				TMDB:   r.ID,
+				Title:  r.Title,
+				Year:   yearOf(r.ReleaseDate),
+				Rating: r.VoteAverage,
+				Poster: r.PosterPath,
+			},
+		)
 	}
 
 	return out
@@ -52,7 +69,16 @@ func RelatedMovies(rs []apiexternal_v2.MovieSearchResult) []database.MediaRelate
 func RelatedSeries(rs []apiexternal_v2.SeriesSearchResult) []database.MediaRelated {
 	out := make([]database.MediaRelated, 0, len(rs))
 	for _, r := range rs {
-		out = append(out, database.MediaRelated{TMDB: r.ID, Title: r.Name, Year: yearOf(r.FirstAirDate), Rating: r.VoteAverage, Poster: r.PosterPath})
+		out = append(
+			out,
+			database.MediaRelated{
+				TMDB:   r.ID,
+				Title:  r.Name,
+				Year:   yearOf(r.FirstAirDate),
+				Rating: r.VoteAverage,
+				Poster: r.PosterPath,
+			},
+		)
 	}
 
 	return out
@@ -65,7 +91,13 @@ func SaveMovieExtras(dbmovieID uint, d *apiexternal_v2.MovieDetails) {
 		return
 	}
 
-	if err := database.SaveMediaExtras("movie", dbmovieID, CastFrom(d.Credits), RelatedMovies(d.Recommendations), RelatedMovies(d.Similar)); err != nil {
+	if err := database.SaveMediaExtras(
+		"movie",
+		dbmovieID,
+		CastFrom(d.Credits),
+		RelatedMovies(d.Recommendations),
+		RelatedMovies(d.Similar),
+	); err != nil {
 		logger.Logtype("warn", 1).Err(err).Uint(logger.StrID, dbmovieID).Msg("Movie cast not saved")
 	}
 }
@@ -85,11 +117,21 @@ func serieSaveTmdbExtras(serie *database.Dbserie, lang string) {
 	// The find returns the full details, cast and related titles included.
 	d, err := provider.WithFallbackLanguage(lang).FindSeriesByTVDbID(ctx, serie.ThetvdbID)
 	if err != nil || d == nil || d.ID == 0 {
-		logger.Logtype("debug", 1).Err(err).Uint(logger.StrID, serie.ID).Msg("Series cast not loaded")
+		logger.Logtype("debug", 1).
+			Err(err).
+			Uint(logger.StrID, serie.ID).
+			Msg("Series cast not loaded")
+
 		return
 	}
 
-	if err := database.SaveMediaExtras("series", serie.ID, CastFrom(d.Credits), RelatedSeries(d.Recommendations), RelatedSeries(d.Similar)); err != nil {
+	if err := database.SaveMediaExtras(
+		"series",
+		serie.ID,
+		CastFrom(d.Credits),
+		RelatedSeries(d.Recommendations),
+		RelatedSeries(d.Similar),
+	); err != nil {
 		logger.Logtype("warn", 1).Err(err).Uint(logger.StrID, serie.ID).Msg("Series cast not saved")
 	}
 }

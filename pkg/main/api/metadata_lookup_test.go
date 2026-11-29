@@ -32,8 +32,10 @@ func TestIMDbLocalTitle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got.TitleType != "tvEpisode" || got.PrimaryTitle != "Pilot" || got.StartYear != 2008 || got.Rating != 9.0 ||
-		got.Votes != 50000 || !slices.Equal(got.AlternativeTitles, []string{"Der Einstieg [DE]"}) {
+	if got.TitleType != "tvEpisode" || got.PrimaryTitle != "Pilot" || got.StartYear != 2008 ||
+		got.Rating != 9.0 ||
+		got.Votes != 50000 ||
+		!slices.Equal(got.AlternativeTitles, []string{"Der Einstieg [DE]"}) {
 		t.Errorf("got %+v", got)
 	}
 

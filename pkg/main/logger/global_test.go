@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"testing"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/mtstrings"
 )
 
 func TestStringToSlug(t *testing.T) {
@@ -339,7 +341,7 @@ func TestAddBuffer_WriteStringMap(t *testing.T) {
 			b := PlAddBuffer.Get()
 			b.WriteStringMap(tt.isType, tt.typestr)
 			result := b.String()
-			if result != GetStringsMap(tt.isType, tt.typestr) {
+			if result != mtstrings.GetStringsMap(tt.isType, tt.typestr) {
 				t.Errorf(
 					"WriteStringMap(%v, %s) wrote %s; want %s",
 					tt.isType,
@@ -1393,8 +1395,10 @@ func TestFieldTagHelpers(t *testing.T) {
 		t.Errorf("GetFieldComments = %v", got)
 	}
 
-	if GetFieldCommentByName(sample{}, "Name") != "short" || GetFieldCommentByName(sample{}, "Plain") != "" ||
-		GetFieldCommentByName(sample{}, "Missing") != "" || GetFieldCommentByName(nil, "Name") != "" {
+	if GetFieldCommentByName(sample{}, "Name") != "short" ||
+		GetFieldCommentByName(sample{}, "Plain") != "" ||
+		GetFieldCommentByName(sample{}, "Missing") != "" ||
+		GetFieldCommentByName(nil, "Name") != "" {
 		t.Error("GetFieldCommentByName gave a wrong answer")
 	}
 
@@ -1437,7 +1441,8 @@ func TestSmallStringHelpers(t *testing.T) {
 	}
 
 	s := []string{"Movie", "Series"}
-	if SlicesIndexI(s, "series") != 1 || SlicesIndexI(s, "Movie") != 0 || SlicesIndexI(s, "book") != -1 {
+	if SlicesIndexI(s, "series") != 1 || SlicesIndexI(s, "Movie") != 0 ||
+		SlicesIndexI(s, "book") != -1 {
 		t.Error("SlicesIndexI gave a wrong index")
 	}
 
@@ -1456,5 +1461,29 @@ func TestSmallStringHelpers(t *testing.T) {
 
 	if got := b.String(); got != "DEADBEEF00000001" {
 		t.Errorf("WriteHex8 = %q", got)
+	}
+}
+
+// TestGetFieldTagsEmbedded: the labels and help texts of a struct's fields
+// include those of embedded structs (GeneralConfig is made of groups).
+func TestGetFieldTagsEmbedded(t *testing.T) {
+	type inner struct {
+		A int `displayname:"Field A" longcomment:"about A"`
+	}
+
+	type outer struct {
+		inner
+		B int `displayname:"Field B" longcomment:"about B"`
+	}
+
+	if c := GetFieldComments(&outer{}); c["A"] != "about A" || c["B"] != "about B" || len(c) != 2 {
+		t.Errorf("comments: %v", c)
+	}
+
+	if d := GetFieldDisplayNames(
+		outer{},
+	); d["A"] != "Field A" || d["B"] != "Field B" ||
+		len(d) != 2 {
+		t.Errorf("display names: %v", d)
 	}
 }

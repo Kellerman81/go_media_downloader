@@ -20,6 +20,8 @@ const (
 	MediaTypeBook
 	MediaTypeAudiobook
 	MediaTypeMusic
+	MediaTypePicture
+	MediaTypeGame
 	MediaTypeCustom uint = 999
 )
 
@@ -40,7 +42,9 @@ func GetConfigDir() string {
 // new config types.
 func LoadCfgDB(reload bool) error {
 	if _, err := os.Stat(Configfile); errors.Is(err, os.ErrNotExist) {
-		fmt.Println("Config file not found. Creating a new default config file.") //nolint:forbidigo // logger not initialized yet
+		fmt.Println(
+			"Config file not found. Creating a new default config file.",
+		)
 		ClearCfg()
 		WriteCfg()
 
@@ -55,13 +59,18 @@ func LoadCfgDB(reload bool) error {
 			}
 		}
 
-		fmt.Println("Starting with the default configuration - nothing is configured yet.") //nolint:forbidigo // logger not initialized yet
-		fmt.Printf(                                                                         //nolint:forbidigo // logger not initialized yet
+		fmt.Println(
+			"Starting with the default configuration - nothing is configured yet.",
+		)
+		fmt.Printf( //nolint:forbidigo // logger not initialized yet
 			"Open http://localhost:%s/api/admin in your browser (user 'admin', password '%s') and run the Setup Wizard to finish configuring the app.\n",
-			port, apikey,
+			port,
+			apikey,
 		)
 	} else {
-		fmt.Println("Config file found. Loading config.") //nolint:forbidigo // logger not initialized yet
+		fmt.Println(
+			"Config file found. Loading config.",
+		)
 	}
 
 	// Load all settings first (this acquires and releases the config lock)
@@ -80,25 +89,33 @@ func Loadallsettings(_ bool) error {
 	defaultConfig, err := Readconfigtoml()
 	if err != nil {
 		fmt.Println(err) //nolint:forbidigo // logger not initialized yet during config loading
+
 		return err
 	}
 
 	// metadata_language once allowed names ("German"); the file gets codes.
 	if normalizeMetadataLanguages(defaultConfig) {
 		if err := rewriteConfigFile(defaultConfig); err != nil {
-			fmt.Println("Config warning: rewriting metadata_language as codes:", err) //nolint:forbidigo // logger may not be initialized yet
+			fmt.Println(
+				"Config warning: rewriting metadata_language as codes:",
+				err,
+			)
 		}
 	}
 
 	snapshot, err := buildConfigSnapshot(defaultConfig)
 	if err != nil {
 		fmt.Println(err) //nolint:forbidigo // logger not initialized yet
+
 		return err
 	}
 
 	// At startup the logger is not initialized yet and would drop these.
 	for _, is := range snapshot.issues {
-		fmt.Println("Config warning:", is.msg) //nolint:forbidigo // logger may not be initialized yet
+		fmt.Println(
+			"Config warning:",
+			is.msg,
+		)
 	}
 
 	logIssues(snapshot.issues)
@@ -145,6 +162,7 @@ func setupMediaTypeConfig(
 	// Setup Data configs
 	for idx2 := range mediaConfig.Data {
 		data := &mediaConfig.Data[idx2]
+
 		data.CfgPath = resolveRef(refs, snapshot.Path, "path", data.TemplatePath, owner)
 		mediaConfig.DataMap[idx2] = data
 	}
@@ -152,6 +170,7 @@ func setupMediaTypeConfig(
 	// Setup DataImport configs
 	for idx2 := range mediaConfig.DataImport {
 		data := &mediaConfig.DataImport[idx2]
+
 		data.CfgPath = resolveRef(refs, snapshot.Path, "path", data.TemplatePath, owner)
 		mediaConfig.DataImportMap[idx2] = data
 	}
@@ -159,12 +178,31 @@ func setupMediaTypeConfig(
 	// Setup Notification configs
 	for idx2 := range mediaConfig.Notification {
 		n := &mediaConfig.Notification[idx2]
-		n.CfgNotification = resolveRef(refs, snapshot.Notification, "notification", n.MapNotification, owner)
+
+		n.CfgNotification = resolveRef(
+			refs,
+			snapshot.Notification,
+			"notification",
+			n.MapNotification,
+			owner,
+		)
 	}
 
 	// Setup main configs
-	mediaConfig.CfgQuality = resolveRef(refs, snapshot.Quality, "quality", mediaConfig.TemplateQuality, owner)
-	mediaConfig.CfgScheduler = resolveRef(refs, snapshot.Scheduler, "scheduler", mediaConfig.TemplateScheduler, owner)
+	mediaConfig.CfgQuality = resolveRef(
+		refs,
+		snapshot.Quality,
+		"quality",
+		mediaConfig.TemplateQuality,
+		owner,
+	)
+	mediaConfig.CfgScheduler = resolveRef(
+		refs,
+		snapshot.Scheduler,
+		"scheduler",
+		mediaConfig.TemplateScheduler,
+		owner,
+	)
 	mediaConfig.NamePrefix = owner
 	mediaConfig.IsType = isMediaType
 	mediaConfig.MetadataLanguage = LanguageCode(mediaConfig.MetadataLanguage)
@@ -174,6 +212,7 @@ func setupMediaTypeConfig(
 
 	mediaConfig.ListsMapIdx = make(map[string]int, len(mediaConfig.Lists))
 	mediaConfig.ListsQu = ""
+
 	if len(mediaConfig.Lists) >= 1 {
 		mediaConfig.ListsQu = strings.Repeat(",?", len(mediaConfig.Lists)-1)
 	}
@@ -199,9 +238,22 @@ func setupMediaListConfig(
 	refs *refResolver,
 ) {
 	owner := mediaConfig.NamePrefix + " list " + listConfig.Name
+
 	listConfig.CfgList = resolveRef(refs, snapshot.List, "list", listConfig.TemplateList, owner)
-	listConfig.CfgQuality = resolveRef(refs, snapshot.Quality, "quality", listConfig.TemplateQuality, owner)
-	listConfig.CfgScheduler = resolveRef(refs, snapshot.Scheduler, "scheduler", listConfig.TemplateScheduler, owner)
+	listConfig.CfgQuality = resolveRef(
+		refs,
+		snapshot.Quality,
+		"quality",
+		listConfig.TemplateQuality,
+		owner,
+	)
+	listConfig.CfgScheduler = resolveRef(
+		refs,
+		snapshot.Scheduler,
+		"scheduler",
+		listConfig.TemplateScheduler,
+		owner,
+	)
 
 	listConfig.IgnoreMapListsQu = ""
 	if len(listConfig.IgnoreMapLists) >= 1 {
@@ -225,7 +277,11 @@ func setupMediaListConfig(
 }
 
 // setupMediaConfigLists processes all lists for a media configuration.
-func setupMediaConfigLists(mediaConfig *MediaTypeConfig, snapshot *ConfigSnapshot, refs *refResolver) {
+func setupMediaConfigLists(
+	mediaConfig *MediaTypeConfig,
+	snapshot *ConfigSnapshot,
+	refs *refResolver,
+) {
 	for idxsub := range mediaConfig.Lists {
 		setupMediaListConfig(&mediaConfig.Lists[idxsub], mediaConfig, idxsub, snapshot, refs)
 	}
@@ -277,7 +333,9 @@ func populateConfigsInMap(configMap map[string]any,
 // namesWithEmpty returns "" followed by the entry names in config-file order.
 func namesWithEmpty[T any](items []T, name func(*T) string) []string {
 	options := make([]string, 0, len(items)+1)
+
 	options = append(options, "")
+
 	for i := range items {
 		options = append(options, name(&items[i]))
 	}
@@ -354,12 +412,13 @@ func GetCfgAllJson() map[string]any {
 // confData extracts the typed payload of a Conf, accepting a value or a pointer.
 func confData[T any](val Conf) (T, error) {
 	switch d := val.Data.(type) {
-	case T:
-		return d, nil
 	case *T:
 		if d != nil {
 			return *d, nil
 		}
+
+	case T:
+		return d, nil
 	}
 
 	var zero T
@@ -407,8 +466,10 @@ func removeEntry[T any](s *[]T, entry string, name func(*T) string) error {
 		}
 
 		out := make([]T, 0, len(*s)-1)
+
 		out = append(out, (*s)[:i]...)
-		*s = append(out, (*s)[i+1:]...)
+		out = append(out, (*s)[i+1:]...)
+		*s = out
 
 		return nil
 	}
@@ -417,6 +478,12 @@ func removeEntry[T any](s *[]T, entry string, name func(*T) string) error {
 }
 
 func mediaName(c *MediaTypeConfig) string { return c.Name }
+
+// PicturePrefix starts the access name of a picture group (picture_<name>).
+const PicturePrefix = "picture_"
+
+// GamePrefix starts the access name of a game group (game_<name>).
+const GamePrefix = "game_"
 
 // mediaSliceFor maps a media entry key (e.g. "movie_EN") to its slice and prefix.
 func mediaSliceFor(t *MainConfig, name string) (*[]MediaTypeConfig, string) {
@@ -431,6 +498,10 @@ func mediaSliceFor(t *MainConfig, name string) (*[]MediaTypeConfig, string) {
 		return &t.Media.AudioBooks, "audiobook_"
 	case strings.HasPrefix(name, "music_"):
 		return &t.Media.Music, "music_"
+	case strings.HasPrefix(name, PicturePrefix):
+		return &t.Media.Pictures, PicturePrefix
+	case strings.HasPrefix(name, GamePrefix):
+		return &t.Media.Games, GamePrefix
 	}
 
 	return nil, ""
@@ -450,7 +521,12 @@ func updateTomlEntry(t *MainConfig, val Conf) error {
 	case strings.HasPrefix(val.Name, "list"):
 		return upsertEntry(&t.Lists, val, func(c *ListsConfig) string { return c.Name })
 	case strings.HasPrefix(val.Name, "notification"):
-		return upsertEntry(&t.Notification, val, func(c *NotificationConfig) string { return c.Name })
+		return upsertEntry(
+			&t.Notification,
+			val,
+			func(c *NotificationConfig) string { return c.Name },
+		)
+
 	case strings.HasPrefix(val.Name, "path"):
 		return upsertEntry(&t.Paths, val, func(c *PathsConfig) string { return c.Name })
 	case strings.HasPrefix(val.Name, "quality"):
@@ -474,30 +550,39 @@ func deleteTomlEntry(t *MainConfig, name string) error {
 	case strings.HasPrefix(name, "general"):
 		t.General = GeneralConfig{}
 		return nil
+
 	case strings.HasPrefix(name, "downloader_"):
 		return removeEntry(&t.Downloader, strings.TrimPrefix(name, "downloader_"),
 			func(c *DownloaderConfig) string { return c.Name })
+
 	case strings.HasPrefix(name, logger.StrImdb):
 		t.Imdbindexer = ImdbConfig{}
 		return nil
+
 	case strings.HasPrefix(name, "indexer"):
 		return removeEntry(&t.Indexers, strings.TrimPrefix(name, "indexer_"),
 			func(c *IndexersConfig) string { return c.Name })
+
 	case strings.HasPrefix(name, "list"):
 		return removeEntry(&t.Lists, strings.TrimPrefix(name, "list_"),
 			func(c *ListsConfig) string { return c.Name })
+
 	case strings.HasPrefix(name, "notification"):
 		return removeEntry(&t.Notification, strings.TrimPrefix(name, "notification_"),
 			func(c *NotificationConfig) string { return c.Name })
+
 	case strings.HasPrefix(name, "path"):
 		return removeEntry(&t.Paths, strings.TrimPrefix(name, "path_"),
 			func(c *PathsConfig) string { return c.Name })
+
 	case strings.HasPrefix(name, "quality"):
 		return removeEntry(&t.Quality, strings.TrimPrefix(name, "quality_"),
 			func(c *QualityConfig) string { return c.Name })
+
 	case strings.HasPrefix(name, "regex"):
 		return removeEntry(&t.Regex, strings.TrimPrefix(name, "regex_"),
 			func(c *RegexConfig) string { return c.Name })
+
 	case strings.HasPrefix(name, "scheduler"):
 		return removeEntry(&t.Scheduler, strings.TrimPrefix(name, "scheduler_"),
 			func(c *SchedulerConfig) string { return c.Name })
@@ -533,12 +618,17 @@ func applyConfigChange(op, entry string, mutate func(*MainConfig) error) error {
 	cnt, err := toml.Marshal(candidate)
 	if err != nil {
 		logger.Logtype(logger.StatusError, 2).Err(err).Msg("Error marshaling config")
+
 		return err
 	}
 
 	newSnapshot, err := buildConfigSnapshot(candidate)
 	if err != nil {
-		logger.Logtype(logger.StatusError, 2).Err(err).Str("entry", entry).Msg("Rejected invalid configuration change")
+		logger.Logtype(logger.StatusError, 2).
+			Err(err).
+			Str("entry", entry).
+			Msg("Rejected invalid configuration change")
+
 		return err
 	}
 
@@ -554,13 +644,17 @@ func applyConfigChange(op, entry string, mutate func(*MainConfig) error) error {
 		}
 
 		err := &ConfigurationError{Type: "validation", Message: strings.Join(msgs, "; ")}
-		logger.Logtype(logger.StatusError, 2).Err(err).Str("entry", entry).Msg("Rejected invalid configuration change")
+		logger.Logtype(logger.StatusError, 2).
+			Err(err).
+			Str("entry", entry).
+			Msg("Rejected invalid configuration change")
 
 		return err
 	}
 
 	if err := writeConfigFile(cnt); err != nil {
 		logger.Logtype(logger.StatusError, 2).Err(err).Msg("Error writing config file")
+
 		return err
 	}
 
@@ -595,11 +689,13 @@ func writeConfigFile(cnt []byte) error {
 
 	if _, err := tmp.Write(cnt); err != nil {
 		tmp.Close()
+
 		return fmt.Errorf("write temp config file: %w", err)
 	}
 
 	if err := tmp.Sync(); err != nil {
 		tmp.Close()
+
 		return fmt.Errorf("sync temp config file: %w", err)
 	}
 
@@ -713,38 +809,45 @@ func ClearCfg() {
 
 	defaultConfig := &MainConfig{
 		General: GeneralConfig{
-			LogLevel:       "Info",
-			DBLogLevel:     "Info",
-			LogFileCount:   5,
-			LogFileSize:    5,
-			LogCompress:    false,
-			WebAPIKey:      "mysecure",
-			WebPort:        "9090",
-			WorkerMetadata: 1,
-			WorkerFiles:    1,
-			WorkerParse:    1,
-			WorkerSearch:   1,
-			WorkerIndexer:  1,
-			// ConcurrentScheduler: 1,
-			OmdbLimiterSeconds:       1,
-			OmdbLimiterCalls:         1,
-			TmdbLimiterSeconds:       1,
-			TmdbLimiterCalls:         1,
-			TraktLimiterSeconds:      1,
-			TraktLimiterCalls:        1,
-			TvdbLimiterSeconds:       1,
-			TvdbLimiterCalls:         1,
-			TvmazeLimiterSeconds:     1,
-			TvmazeLimiterCalls:       1,
-			PlexLimiterSeconds:       1,
-			PlexLimiterCalls:         10,
-			PlexTimeoutSeconds:       30,
-			PlexDisableTLSVerify:     false,
-			JellyfinLimiterSeconds:   1,
-			JellyfinLimiterCalls:     10,
-			JellyfinTimeoutSeconds:   30,
-			JellyfinDisableTLSVerify: false,
-			SchedulerDisabled:        true,
+			LoggingSettings: LoggingSettings{
+				LogLevel:     "Info",
+				DBLogLevel:   "Info",
+				LogFileCount: 5,
+				LogFileSize:  5,
+				LogCompress:  false,
+			},
+			ServerSettings: ServerSettings{
+				WebAPIKey: "mysecure",
+				WebPort:   "9090",
+			},
+			JobSettings: JobSettings{
+				WorkerMetadata:    1,
+				WorkerFiles:       1,
+				WorkerParse:       1,
+				WorkerSearch:      1,
+				WorkerIndexer:     1,
+				SchedulerDisabled: true,
+			},
+			ProviderLimits: ProviderLimits{
+				OmdbLimiterSeconds:       1,
+				OmdbLimiterCalls:         1,
+				TmdbLimiterSeconds:       1,
+				TmdbLimiterCalls:         1,
+				TraktLimiterSeconds:      1,
+				TraktLimiterCalls:        1,
+				TvdbLimiterSeconds:       1,
+				TvdbLimiterCalls:         1,
+				TvmazeLimiterSeconds:     1,
+				TvmazeLimiterCalls:       1,
+				PlexLimiterSeconds:       1,
+				PlexLimiterCalls:         10,
+				PlexTimeoutSeconds:       30,
+				PlexDisableTLSVerify:     false,
+				JellyfinLimiterSeconds:   1,
+				JellyfinLimiterCalls:     10,
+				JellyfinTimeoutSeconds:   30,
+				JellyfinDisableTLSVerify: false,
+			},
 		},
 		Scheduler: []SchedulerConfig{{
 			Name:                       "Default",
@@ -841,6 +944,7 @@ func ClearCfg() {
 		logger.Logtype(logger.StatusError, 0).
 			Err(err).
 			Msg("Failed to build default config snapshot")
+
 		return
 	}
 
@@ -866,6 +970,7 @@ func WriteCfg() error {
 	cnt, err := toml.Marshal(&settings.cachetoml)
 	if err != nil {
 		logger.Logtype("error", 1).Err(err).Msg("Error marshaling config")
+
 		return err
 	}
 

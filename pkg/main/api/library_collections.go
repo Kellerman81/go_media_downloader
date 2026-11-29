@@ -53,19 +53,31 @@ func groupHasTMDB(cfgp *config.MediaTypeConfig, tmdbID int) bool {
 		args = append(args, cfgp.Lists[i].Name)
 	}
 
-	return database.Getdatarow[bool](false, "SELECT EXISTS(SELECT 1 FROM movies m INNER JOIN dbmovies d ON d.id = m.dbmovie_id "+
-		"WHERE d.moviedb_id = ? AND m.listname COLLATE NOCASE IN (?"+strings.Repeat(", ?", len(cfgp.Lists)-1)+"))", args...)
+	return database.Getdatarow[bool](
+		false,
+		"SELECT EXISTS(SELECT 1 FROM movies m INNER JOIN dbmovies d ON d.id = m.dbmovie_id "+
+			"WHERE d.moviedb_id = ? AND m.listname COLLATE NOCASE IN (?"+strings.Repeat(", ?", len(cfgp.Lists)-1)+"))",
+		args...)
 }
 
 // groupExcludesTMDB reports whether the media group excluded the movie.
 func groupExcludesTMDB(cfgp *config.MediaTypeConfig, tmdbID int) bool {
-	return database.Getdatarow[bool](false, "SELECT EXISTS(SELECT 1 FROM import_exclusions e INNER JOIN dbmovies d ON d.id = e.db_id "+
-		"WHERE e.kind = 'movie' AND e.media_group = ? COLLATE NOCASE AND d.moviedb_id = ?)", cfgp.NamePrefix, tmdbID)
+	return database.Getdatarow[bool](
+		false,
+		"SELECT EXISTS(SELECT 1 FROM import_exclusions e INNER JOIN dbmovies d ON d.id = e.db_id "+
+			"WHERE e.kind = 'movie' AND e.media_group = ? COLLATE NOCASE AND d.moviedb_id = ?)",
+		cfgp.NamePrefix,
+		tmdbID,
+	)
 }
 
 // movieCollectionOf returns the TMDB collection of a dbmovies row and the
 // media group and list index of its list entry.
-func movieCollectionOf(ctx context.Context, dbID *uint64, listname string) (*tmdb.MovieCollection, *config.MediaTypeConfig, int, error) {
+func movieCollectionOf(
+	ctx context.Context,
+	dbID *uint64,
+	listname string,
+) (*tmdb.MovieCollection, *config.MediaTypeConfig, int, error) {
 	p := providers.GetTMDB()
 	cfgp := mediaConfigOfList(listname)
 
@@ -73,7 +85,10 @@ func movieCollectionOf(ctx context.Context, dbID *uint64, listname string) (*tmd
 		return nil, nil, -1, nil
 	}
 
-	listid := slices.IndexFunc(cfgp.Lists, func(l config.MediaListsConfig) bool { return strings.EqualFold(l.Name, listname) })
+	listid := slices.IndexFunc(
+		cfgp.Lists,
+		func(l config.MediaListsConfig) bool { return strings.EqualFold(l.Name, listname) },
+	)
 
 	row := database.StructscanT[struct {
 		TMDB int  `db:"moviedb_id"`
@@ -86,6 +101,7 @@ func movieCollectionOf(ctx context.Context, dbID *uint64, listname string) (*tmd
 	// The import saves the collection; a movie from before that is looked
 	// up once here and saved.
 	var collID int
+
 	if row[0].Coll != nil {
 		collID = *row[0].Coll
 	} else {
@@ -95,7 +111,12 @@ func movieCollectionOf(ctx context.Context, dbID *uint64, listname string) (*tmd
 		}
 
 		collID = id
-		database.ExecN("UPDATE dbmovies SET collection_id = ?, collection_name = ? WHERE id = ?", &collID, &name, dbID)
+		database.ExecN(
+			"UPDATE dbmovies SET collection_id = ?, collection_name = ? WHERE id = ?",
+			&collID,
+			&name,
+			dbID,
+		)
 	}
 
 	if collID == 0 {
@@ -113,6 +134,7 @@ func HandleLibraryCollection(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Query("id"), 10, 64)
 	if err != nil {
 		c.Status(http.StatusNoContent)
+
 		return
 	}
 
@@ -122,6 +144,7 @@ func HandleLibraryCollection(c *gin.Context) {
 	coll, cfgp, _, err := movieCollectionOf(ctx, &id, c.Query("list"))
 	if err != nil || coll == nil {
 		c.Status(http.StatusNoContent)
+
 		return
 	}
 
@@ -130,12 +153,17 @@ func HandleLibraryCollection(c *gin.Context) {
 	parts := make([]collectionPart, 0, len(coll.Parts))
 	for _, p := range coll.Parts {
 		year, _, _ := strings.Cut(p.ReleaseDate, "-")
-		parts = append(parts, collectionPart{TMDB: p.ID, Title: p.Title, Year: year,
-			Have: groupHasTMDB(cfgp, p.ID), Excluded: groupExcludesTMDB(cfgp, p.ID)})
+
+		parts = append(parts, collectionPart{
+			TMDB: p.ID, Title: p.Title, Year: year,
+			Have: groupHasTMDB(cfgp, p.ID), Excluded: groupExcludesTMDB(cfgp, p.ID),
+		})
 	}
 
-	c.JSON(http.StatusOK, gin.H{"id": coll.ID, "name": coll.Name, "parts": parts,
-		"monitored": database.CollectionMonitored(coll.ID, c.Query("list"))})
+	c.JSON(http.StatusOK, gin.H{
+		"id": coll.ID, "name": coll.Name, "parts": parts,
+		"monitored": database.CollectionMonitored(coll.ID, c.Query("list")),
+	})
 }
 
 // saveCollectionParts saves the collection of its movies in the database
@@ -150,8 +178,13 @@ func saveCollectionParts(coll *tmdb.MovieCollection) {
 		args = append(args, p.ID)
 	}
 
-	database.ExecN("UPDATE dbmovies SET collection_id = ?, collection_name = ? WHERE collection_id IS NULL AND moviedb_id IN (?"+
-		strings.Repeat(", ?", len(coll.Parts)-1)+")", args...)
+	database.ExecN(
+		"UPDATE dbmovies SET collection_id = ?, collection_name = ? WHERE collection_id IS NULL AND moviedb_id IN (?"+
+			strings.Repeat(
+				", ?",
+				len(coll.Parts)-1,
+			)+")",
+		args...)
 }
 
 // collectionAdding keeps one background add per collection and list.
@@ -166,6 +199,7 @@ func HandleLibraryCollectionAdd(c *gin.Context) {
 
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown movie"})
+
 		return
 	}
 
@@ -175,12 +209,19 @@ func HandleLibraryCollectionAdd(c *gin.Context) {
 	coll, cfgp, listid, err := movieCollectionOf(ctx, &id, listname)
 	if err != nil || coll == nil || listid < 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": "no TMDB collection for this movie"})
+
 		return
 	}
 
 	if m := c.PostForm("monitor"); m != "" {
-		if err := database.MonitorCollection(coll.ID, coll.Name, cfgp.Lists[listid].Name, m == "1"); err != nil {
+		if err := database.MonitorCollection(
+			coll.ID,
+			coll.Name,
+			cfgp.Lists[listid].Name,
+			m == "1",
+		); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
 			return
 		}
 	}
@@ -211,7 +252,12 @@ func HandleLibraryCollectionAdd(c *gin.Context) {
 
 // addCollectionParts adds the collection's movies the media group doesn't
 // have (and didn't exclude) to the list; it returns how many it added.
-func addCollectionParts(ctx context.Context, coll *tmdb.MovieCollection, cfgp *config.MediaTypeConfig, listid int) int {
+func addCollectionParts(
+	ctx context.Context,
+	coll *tmdb.MovieCollection,
+	cfgp *config.MediaTypeConfig,
+	listid int,
+) int {
 	p := providers.GetTMDB()
 	if p == nil {
 		return 0
@@ -226,19 +272,31 @@ func addCollectionParts(ctx context.Context, coll *tmdb.MovieCollection, cfgp *c
 
 		ids, err := p.GetMovieExternalIDs(ctx, part.ID)
 		if err != nil || ids == nil || ids.IMDbID == "" {
-			logger.Logtype("debug", 0).Int("tmdb", part.ID).Str("title", part.Title).Msg("Collection: movie without IMDb ID skipped")
+			logger.Logtype("debug", 0).
+				Int("tmdb", part.ID).
+				Str("title", part.Title).
+				Msg("Collection: movie without IMDb ID skipped")
+
 			continue
 		}
 
 		if _, err := importfeed.JobImportMovies(ids.IMDbID, cfgp, listid, true, false); err != nil {
-			logger.Logtype("warn", 0).Err(err).Str("imdb", ids.IMDbID).Str("collection", coll.Name).Msg("Collection: movie not added")
+			logger.Logtype("warn", 0).
+				Err(err).
+				Str("imdb", ids.IMDbID).
+				Str("collection", coll.Name).
+				Msg("Collection: movie not added")
+
 			continue
 		}
 
 		added++
 	}
 
-	logger.Logtype("info", 0).Str("collection", coll.Name).Str("list", cfgp.Lists[listid].Name).Int("added", added).
+	logger.Logtype("info", 0).
+		Str("collection", coll.Name).
+		Str("list", cfgp.Lists[listid].Name).
+		Int("added", added).
 		Msg("Collection: movies added")
 
 	return added
@@ -262,11 +320,18 @@ func checkMonitoredCollections(ctx context.Context) {
 			continue
 		}
 
-		listid := slices.IndexFunc(cfgp.Lists, func(l config.MediaListsConfig) bool { return strings.EqualFold(l.Name, m.Listname) })
+		listid := slices.IndexFunc(
+			cfgp.Lists,
+			func(l config.MediaListsConfig) bool { return strings.EqualFold(l.Name, m.Listname) },
+		)
 
 		coll, err := p.GetCollection(ctx, m.CollectionID)
 		if err != nil || listid < 0 {
-			logger.Logtype("warn", 0).Err(err).Str("collection", m.Name).Msg("Collection: check failed")
+			logger.Logtype("warn", 0).
+				Err(err).
+				Str("collection", m.Name).
+				Msg("Collection: check failed")
+
 			continue
 		}
 

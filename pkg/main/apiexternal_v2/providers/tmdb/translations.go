@@ -11,32 +11,48 @@ import (
 // tmdbTranslations is /movie/{id}/translations and /tv/{id}/translations:
 // a movie's texts are title, a series' name.
 type tmdbTranslations struct {
-	Translations []struct {
-		Country  string `json:"iso_3166_1"`
-		Language string `json:"iso_639_1"`
-		Data     struct {
-			Title    string `json:"title"`
-			Name     string `json:"name"`
-			Overview string `json:"overview"`
-			Tagline  string `json:"tagline"`
-		} `json:"data"`
-	} `json:"translations"`
+	Translations []tmdbTranslationsTranslations `json:"translations"`
+}
+
+// tmdbTranslationsTranslations is the Translations part of tmdbTranslations.
+type tmdbTranslationsTranslations struct {
+	Country  string                           `json:"iso_3166_1"`
+	Language string                           `json:"iso_639_1"`
+	Data     tmdbTranslationsTranslationsData `json:"data"`
+}
+
+// tmdbTranslationsTranslationsData is the Data part of tmdbTranslationsTranslations.
+type tmdbTranslationsTranslationsData struct {
+	Title    string `json:"title"`
+	Name     string `json:"name"`
+	Overview string `json:"overview"`
+	Tagline  string `json:"tagline"`
 }
 
 // GetMovieTranslations are a movie's title, overview and tagline in every
 // language TMDB has them in.
-func (p *Provider) GetMovieTranslations(ctx context.Context, id int) ([]apiexternal_v2.Translation, error) {
+func (p *Provider) GetMovieTranslations(
+	ctx context.Context,
+	id int,
+) ([]apiexternal_v2.Translation, error) {
 	return p.getTranslations(ctx, fmt.Sprintf("%s/movie/%d/translations", p.baseURL, id))
 }
 
 // GetSeriesTranslations are a series' name, overview and tagline in every
 // language TMDB has them in.
-func (p *Provider) GetSeriesTranslations(ctx context.Context, id int) ([]apiexternal_v2.Translation, error) {
+func (p *Provider) GetSeriesTranslations(
+	ctx context.Context,
+	id int,
+) ([]apiexternal_v2.Translation, error) {
 	return p.getTranslations(ctx, fmt.Sprintf("%s/tv/%d/translations", p.baseURL, id))
 }
 
-func (p *Provider) getTranslations(ctx context.Context, url string) ([]apiexternal_v2.Translation, error) {
+func (p *Provider) getTranslations(
+	ctx context.Context,
+	url string,
+) ([]apiexternal_v2.Translation, error) {
 	var response tmdbTranslations
+
 	if err := p.makeRequest(ctx, url, &response); err != nil {
 		return nil, err
 	}
@@ -53,10 +69,22 @@ func pickTranslations(response *tmdbTranslations) []apiexternal_v2.Translation {
 		score int
 	}
 
-	byLang := map[string]*pick{}
-	order := []string{}
+	byLang := make(map[string]*pick)
+	order := make([]string, 0)
 
-	home := map[string]string{"en": "US", "ja": "JP", "ko": "KR", "zh": "CN", "sv": "SE", "da": "DK", "cs": "CZ", "el": "GR", "he": "IL", "hi": "IN", "ar": "SA"}
+	home := map[string]string{
+		"en": "US",
+		"ja": "JP",
+		"ko": "KR",
+		"zh": "CN",
+		"sv": "SE",
+		"da": "DK",
+		"cs": "CZ",
+		"el": "GR",
+		"he": "IL",
+		"hi": "IN",
+		"ar": "SA",
+	}
 
 	for _, t := range response.Translations {
 		lang := strings.ToLower(t.Language)
@@ -64,7 +92,12 @@ func pickTranslations(response *tmdbTranslations) []apiexternal_v2.Translation {
 			continue
 		}
 
-		tr := apiexternal_v2.Translation{Language: lang, Title: t.Data.Title, Overview: t.Data.Overview, Tagline: t.Data.Tagline}
+		tr := apiexternal_v2.Translation{
+			Language: lang,
+			Title:    t.Data.Title,
+			Overview: t.Data.Overview,
+			Tagline:  t.Data.Tagline,
+		}
 		if tr.Title == "" {
 			tr.Title = t.Data.Name
 		}

@@ -118,6 +118,7 @@ func (p *Provider) SendNotification(
 		if extras, ok := request.Options["extras"]; ok {
 			// Parse extras if it's a JSON string
 			var extrasMap map[string]any
+
 			if err := json.Unmarshal([]byte(extras), &extrasMap); err == nil {
 				messageData.Extras = extrasMap
 			}
@@ -168,6 +169,7 @@ func (p *Provider) SendNotification(
 			}
 
 			var gotifyResp gotifyMessageResponse
+
 			if unmarshalErr := json.Unmarshal(body, &gotifyResp); unmarshalErr != nil {
 				return errors.New(
 					logger.JoinStrings("failed to decode response: ", unmarshalErr.Error()),

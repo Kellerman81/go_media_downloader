@@ -154,6 +154,7 @@ func (ap *AudiobookParser) Parse(filename string) *AudiobookParseResult {
 	// 2 year, 3 closing bracket.
 	if loc := ap.patterns.year.FindStringSubmatchIndex(cleanedName); len(loc) > 7 {
 		start, end := loc[4], loc[5]
+
 		result.Year = parseInt(cleanedName[start:end])
 
 		strip := loc[2] != -1 || loc[6] != -1
@@ -402,6 +403,7 @@ func (*AudiobookParser) UpdateFileRuntimes(
 	runtimes map[string]int64,
 ) {
 	var totalRuntime int64
+
 	for i := range result.Files {
 		if runtime, ok := runtimes[result.Files[i].Filename]; ok {
 			result.Files[i].RuntimeMS = runtime
@@ -461,6 +463,7 @@ func splitAuthors(s string) []string {
 	parts := strings.Split(s, ",")
 
 	var authors []string
+
 	for i := range parts {
 		p := strings.TrimSpace(parts[i])
 		if p != "" {
@@ -543,7 +546,7 @@ func cleanAudiobookSceneTags(title string) string {
 // isAlphanumeric checks if a string contains only alphanumeric characters.
 func isAlphanumeric(s string) bool {
 	for _, r := range s {
-		if !((r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9')) {
+		if (r < 'A' || r > 'Z') && (r < 'a' || r > 'z') && (r < '0' || r > '9') {
 			return false
 		}
 	}

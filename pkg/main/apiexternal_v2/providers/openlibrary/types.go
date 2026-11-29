@@ -46,23 +46,29 @@ type olSearchDoc struct {
 
 // olWorkResponse represents a work details response.
 type olWorkResponse struct {
-	Key         string   `json:"key"`
-	Title       string   `json:"title"`
-	Subtitle    string   `json:"subtitle"`
-	Description any      `json:"description"` // Can be string or {type, value}
-	Subjects    []string `json:"subjects"`
-	Authors     []struct {
-		Author struct {
-			Key string `json:"key"`
-		} `json:"author"`
-		Type olLooseRef `json:"type"`
-	} `json:"authors"`
-	Covers        []int    `json:"covers"`
-	SubjectPlaces []string `json:"subject_places"`
-	SubjectPeople []string `json:"subject_people"`
-	SubjectTimes  []string `json:"subject_times"`
-	Created       olTime   `json:"created"`
-	LastModified  olTime   `json:"last_modified"`
+	Key           string                  `json:"key"`
+	Title         string                  `json:"title"`
+	Subtitle      string                  `json:"subtitle"`
+	Description   any                     `json:"description"` // Can be string or {type, value}
+	Subjects      []string                `json:"subjects"`
+	Authors       []olWorkResponseAuthors `json:"authors"`
+	Covers        []int                   `json:"covers"`
+	SubjectPlaces []string                `json:"subject_places"`
+	SubjectPeople []string                `json:"subject_people"`
+	SubjectTimes  []string                `json:"subject_times"`
+	Created       olTime                  `json:"created"`
+	LastModified  olTime                  `json:"last_modified"`
+}
+
+// olWorkResponseAuthors is the Authors part of olWorkResponse.
+type olWorkResponseAuthors struct {
+	Author olWorkResponseAuthorsAuthor `json:"author"`
+	Type   olLooseRef                  `json:"type"`
+}
+
+// olWorkResponseAuthorsAuthor is the Author part of olWorkResponseAuthors.
+type olWorkResponseAuthorsAuthor struct {
+	Key string `json:"key"`
 }
 
 // olEditionResponse represents an edition/book details response.
@@ -154,6 +160,7 @@ type olLooseRef struct {
 
 func (r *olLooseRef) UnmarshalJSON(data []byte) error {
 	var s string
+
 	if json.Unmarshal(data, &s) == nil {
 		r.Key = s
 		return nil
@@ -162,6 +169,7 @@ func (r *olLooseRef) UnmarshalJSON(data []byte) error {
 	var obj struct {
 		Key string `json:"key"`
 	}
+
 	if err := json.Unmarshal(data, &obj); err != nil {
 		return err
 	}

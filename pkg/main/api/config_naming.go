@@ -51,29 +51,11 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-edit header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Naming Convention Test")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Test how your naming templates will format movie and episode filenames. This tool helps you preview the generated folder and file names before applying them to your media library.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Naming Convention Test",
+			"Test how your naming templates will format movie and episode filenames. This tool helps you preview the generated folder and file names before applying them to your media library.",
 		),
-
 		html.Form(
 			html.Class("config-form"),
 			html.ID("namingTestForm"),
@@ -127,17 +109,35 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 
 					html.Div(
 						html.ID("movieFields"),
-						searchItemSelect("naming_MovieID", "Movie", "movies", "-- Select Movie --", "naming_ConfigKey"),
+						searchItemSelect(
+							"naming_MovieID",
+							"Movie",
+							"movies",
+							"-- Select Movie --",
+							"naming_ConfigKey",
+						),
 					),
 					html.Div(
 						html.ID("serieFields"),
 						html.Style("display: none;"),
-						searchItemSelect("naming_SerieID", "Series", "series", "-- Select Series --", "naming_ConfigKey"),
+						searchItemSelect(
+							"naming_SerieID",
+							"Series",
+							"series",
+							"-- Select Series --",
+							"naming_ConfigKey",
+						),
 					),
 					html.Div(
 						html.ID("bookFields"),
 						html.Style("display: none;"),
-						searchItemSelect("naming_BookID", "Book", "books", "-- Select Book --", "naming_ConfigKey"),
+						searchItemSelect(
+							"naming_BookID",
+							"Book",
+							"books",
+							"-- Select Book --",
+							"naming_ConfigKey",
+						),
 					),
 					html.Div(
 						html.ID("audiobookFields"),
@@ -153,7 +153,13 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 					html.Div(
 						html.ID("musicFields"),
 						html.Style("display: none;"),
-						searchItemSelect("naming_AlbumID", "Album", "albums", "-- Select Album --", "naming_ConfigKey"),
+						searchItemSelect(
+							"naming_AlbumID",
+							"Album",
+							"albums",
+							"-- Select Album --",
+							"naming_ConfigKey",
+						),
 					),
 				),
 			),
@@ -181,21 +187,16 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		html.Div(
 			html.ID("namingResults"),
 			html.Class("mt-4"),
 			html.Style("min-height: 50px;"),
 		),
-
 		// Instructions
 		html.Div(
 			html.Class("mt-4 card border-0 shadow-sm border-info mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-info-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(
@@ -266,7 +267,6 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		// Show the item picker of the selected media type, limit Media Config to
 		// that type, and rescope the pickers when the config changes.
 		html.Script(gomponents.Raw(`
@@ -325,23 +325,27 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 func namingTestByDBID(c *gin.Context, cfg apiNameInput, idStr, perListTable, fkColumn string) {
 	if idStr == "" {
 		c.String(200, renderAlert("Please select an item", "warning"))
+
 		return
 	}
 
 	id, err := strconv.Atoi(idStr)
 	if err != nil || id <= 0 {
 		c.String(200, renderAlert("Invalid ID: "+idStr, "danger"))
+
 		return
 	}
 
 	cfgp := config.GetSettingsMedia(cfg.CfgMedia)
 	if cfgp == nil {
 		c.String(200, renderAlert("Media config not found", "danger"))
+
 		return
 	}
 
 	if len(cfgp.DataImport) == 0 || len(cfgp.Data) == 0 {
 		c.String(200, renderAlert("Media config has no data/data_import templates", "danger"))
+
 		return
 	}
 
@@ -361,6 +365,7 @@ func namingTestByDBID(c *gin.Context, cfg apiNameInput, idStr, perListTable, fkC
 			200,
 			renderAlert(fmt.Sprintf("No %s found with id %d", perListTable, id), "danger"),
 		)
+
 		return
 	}
 
@@ -372,6 +377,7 @@ func namingTestByDBID(c *gin.Context, cfg apiNameInput, idStr, perListTable, fkC
 	)
 	if s == nil {
 		c.String(200, renderAlert("Structure init failed", "danger"))
+
 		return
 	}
 
@@ -380,6 +386,7 @@ func namingTestByDBID(c *gin.Context, cfg apiNameInput, idStr, perListTable, fkC
 	m := parser_v2.ParseFile(cfg.FilePath, true, true, cfgp, listid)
 	if m == nil {
 		c.String(200, renderAlert("Parse failed", "danger"))
+
 		return
 	}
 
@@ -436,6 +443,7 @@ func namingPreviewProbe(
 func HandleNamingTest(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(200, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -445,6 +453,7 @@ func HandleNamingTest(c *gin.Context) {
 
 	if mediaType == "" || configKey == "" || filePath == "" {
 		c.String(200, renderAlert("Please fill in all required fields", "warning"))
+
 		return
 	}
 
@@ -481,24 +490,28 @@ func HandleNamingTest(c *gin.Context) {
 		movieIDStr := c.PostForm("naming_MovieID")
 		if movieIDStr == "" {
 			c.String(200, renderAlert("Please select a movie", "warning"))
+
 			return
 		}
 
 		movieID, err = strconv.Atoi(movieIDStr)
 		if err != nil {
 			c.String(200, renderAlert("Invalid Movie ID: "+err.Error(), "danger"))
+
 			return
 		}
 	} else {
 		serieIDStr := c.PostForm("naming_SerieID")
 		if serieIDStr == "" {
 			c.String(200, renderAlert("Please select a series", "warning"))
+
 			return
 		}
 
 		serieID, err = strconv.Atoi(serieIDStr)
 		if err != nil {
 			c.String(200, renderAlert("Invalid Series ID: "+err.Error(), "danger"))
+
 			return
 		}
 	}
@@ -517,17 +530,20 @@ func HandleNamingTest(c *gin.Context) {
 		)
 		if movie == nil {
 			c.String(200, renderAlert("Movie not found", "danger"))
+
 			return
 		}
 
 		cfgp := config.GetSettingsMedia(cfg.CfgMedia)
 		if cfgp == nil {
 			c.String(200, renderAlert("Movie Config not found", "danger"))
+
 			return
 		}
 
 		if len(cfgp.DataImport) == 0 || len(cfgp.Data) == 0 {
 			c.String(200, renderAlert("Media config has no data/data_import templates", "danger"))
+
 			return
 		}
 
@@ -537,6 +553,7 @@ func HandleNamingTest(c *gin.Context) {
 			cfgp.Data[0].TemplatePath, false, false, 0)
 		if s == nil {
 			c.String(200, renderAlert("Movie Structure failed", "danger"))
+
 			return
 		}
 
@@ -559,11 +576,13 @@ func HandleNamingTest(c *gin.Context) {
 		)
 		if m == nil {
 			c.String(200, renderAlert("Movie Parse failed", "danger"))
+
 			return
 		}
 
 		if m.ListID == -1 {
 			c.String(200, renderAlert("Movie List not found", "danger"))
+
 			return
 		}
 
@@ -575,10 +594,15 @@ func HandleNamingTest(c *gin.Context) {
 			200,
 			renderNamingResults(
 				map[string]any{
-					"foldername":    orgadata2.Foldername,
-					"filename":      orgadata2.Filename,
-					"m":             m,
-					"complete_path": namingCompletePath(cfgp, movie.Rootpath, &orgadata2, cfg.FilePath),
+					"foldername": orgadata2.Foldername,
+					"filename":   orgadata2.Filename,
+					"m":          m,
+					"complete_path": namingCompletePath(
+						cfgp,
+						movie.Rootpath,
+						&orgadata2,
+						cfg.FilePath,
+					),
 				},
 				cfg.GroupType,
 				cfg.CfgMedia,
@@ -594,6 +618,7 @@ func HandleNamingTest(c *gin.Context) {
 		)
 		if series == nil {
 			c.String(200, renderAlert("Series not found", "danger"))
+
 			return
 		}
 
@@ -601,11 +626,13 @@ func HandleNamingTest(c *gin.Context) {
 		cfgp := config.GetSettingsMedia(cfg.CfgMedia)
 		if cfgp == nil {
 			c.String(200, renderAlert("Series Config not found", "danger"))
+
 			return
 		}
 
 		if len(cfgp.DataImport) == 0 || len(cfgp.Data) == 0 {
 			c.String(200, renderAlert("Media config has no data/data_import templates", "danger"))
+
 			return
 		}
 
@@ -617,6 +644,7 @@ func HandleNamingTest(c *gin.Context) {
 		)
 		if s == nil {
 			c.String(200, renderAlert("Series Structure failed", "danger"))
+
 			return
 		}
 
@@ -639,11 +667,13 @@ func HandleNamingTest(c *gin.Context) {
 		)
 		if m == nil {
 			c.String(200, renderAlert("Series Parse failed", "danger"))
+
 			return
 		}
 
 		if m.ListID == -1 {
 			c.String(200, renderAlert("Series List not found", "danger"))
+
 			return
 		}
 
@@ -656,7 +686,14 @@ func HandleNamingTest(c *gin.Context) {
 		// clear them (lower quality) when an existing file has a better quality,
 		// leaving the preview with an unexplained empty name.
 		if err := m.Getepisodestoimport(); err != nil || len(m.Episodes) == 0 {
-			c.String(200, renderAlert("No matching episode found for this file in the selected series", "danger"))
+			c.String(
+				200,
+				renderAlert(
+					"No matching episode found for this file in the selected series",
+					"danger",
+				),
+			)
+
 			return
 		}
 
@@ -665,10 +702,15 @@ func HandleNamingTest(c *gin.Context) {
 			200,
 			renderNamingResults(
 				map[string]any{
-					"foldername":    orgadata2.Foldername,
-					"filename":      orgadata2.Filename,
-					"m":             m,
-					"complete_path": namingCompletePath(cfgp, series.Rootpath, &orgadata2, cfg.FilePath),
+					"foldername": orgadata2.Foldername,
+					"filename":   orgadata2.Filename,
+					"m":          m,
+					"complete_path": namingCompletePath(
+						cfgp,
+						series.Rootpath,
+						&orgadata2,
+						cfg.FilePath,
+					),
 				},
 				cfg.GroupType,
 				cfg.CfgMedia,
@@ -710,11 +752,13 @@ func namingCompletePath(
 	}
 
 	var targetRoot string
+
 	if pathCfg := config.GetSettingsPath(cfgp.Data[0].TemplatePath); pathCfg != nil {
 		targetRoot = pathCfg.Path
 	}
 
 	var folder string
+
 	switch {
 	case rootpath != "" && rootpath != targetRoot &&
 		(cfgp.IsType == config.MediaTypeMusic || cfgp.IsType == config.MediaTypeAudiobook):
@@ -741,10 +785,7 @@ func renderNamingResults(
 			html.Div(
 				html.Class("card border-0 shadow-sm border-warning mb-4"),
 				html.Div(
-					html.Class("card-header border-0"),
-					html.Style(
-						"background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%); border-radius: 15px 15px 0 0;",
-					),
+					html.Class("card-header border-0 bg-warning-subtle"),
 					html.Div(
 						html.Class("d-flex align-items-center"),
 						html.Span(
@@ -772,7 +813,7 @@ func renderNamingResults(
 						html.Summary(gomponents.Text("Technical Details")),
 						html.P(gomponents.Text("Payload that would be sent to /api/naming:")),
 						html.Pre(
-							html.Class("bg-light p-3 mt-2"),
+							html.Class("bg-body-tertiary p-3 mt-2"),
 							html.Style("border-radius: 6px;"),
 							html.Code(gomponents.Text(fmt.Sprintf("%v", result["payload"]))),
 						),
@@ -982,6 +1023,7 @@ func renderNamingResults(
 	}
 
 	var alertClass, message, icon, color string
+
 	if foldername != "" && filename != "" {
 		alertClass = "card border-0 shadow-sm border-success mb-4"
 		message = "Naming Test Completed Successfully"
@@ -1005,15 +1047,15 @@ func renderNamingResults(
 		html.Class(alertClass),
 		html.Div(
 			html.Class("card-header border-0"),
-			html.Style("background: linear-gradient(135deg, "+func() string {
+			html.Style("background: var(--bs-"+func() string {
 				if foldername != "" && filename != "" {
-					return "#d4edda 0%, #c3e6cb 100%"
+					return "success"
 				} else if foldername != "" || filename != "" {
-					return "#fff3cd 0%, #ffeaa7 100%"
+					return "warning"
 				}
 
-				return "#f8d7da 0%, #f5c6cb 100%"
-			}()+"); border-radius: 15px 15px 0 0;"),
+				return "danger"
+			}()+"-bg-subtle);"),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(html.Class("badge "+func() string {
@@ -1057,10 +1099,7 @@ func renderNamingResults(
 		html.Div(
 			html.Class("mt-3 card border-0 shadow-sm border-info mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-info-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(

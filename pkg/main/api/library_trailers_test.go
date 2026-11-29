@@ -14,13 +14,55 @@ import (
 func TestPickTrailer(t *testing.T) {
 	day := func(d int) time.Time { return time.Date(2026, 1, d, 0, 0, 0, 0, time.UTC) }
 	videos := []apiexternal_v2.Video{
-		{Key: "en-trailer", Site: "YouTube", Type: "Trailer", Language: "en", Official: true, PublishedAt: day(1)},
+		{
+			Key:         "en-trailer",
+			Site:        "YouTube",
+			Type:        "Trailer",
+			Language:    "en",
+			Official:    true,
+			PublishedAt: day(1),
+		},
 		{Key: "de-teaser", Site: "YouTube", Type: "Teaser", Language: "de", PublishedAt: day(2)},
-		{Key: "de-old", Site: "YouTube", Type: "Trailer", Language: "de", Official: true, PublishedAt: day(1)},
-		{Key: "de-new", Site: "YouTube", Type: "Trailer", Language: "de", Official: true, PublishedAt: day(5)},
-		{Key: "de-vimeo", Site: "Vimeo", Type: "Trailer", Language: "de", Official: true, PublishedAt: day(9)},
-		{Key: "fr", Site: "YouTube", Type: "Trailer", Language: "fr", Official: true, PublishedAt: day(9)},
-		{Key: "de-clip", Site: "YouTube", Type: "Clip", Language: "de", Official: true, PublishedAt: day(9)},
+		{
+			Key:         "de-old",
+			Site:        "YouTube",
+			Type:        "Trailer",
+			Language:    "de",
+			Official:    true,
+			PublishedAt: day(1),
+		},
+		{
+			Key:         "de-new",
+			Site:        "YouTube",
+			Type:        "Trailer",
+			Language:    "de",
+			Official:    true,
+			PublishedAt: day(5),
+		},
+		{
+			Key:         "de-vimeo",
+			Site:        "Vimeo",
+			Type:        "Trailer",
+			Language:    "de",
+			Official:    true,
+			PublishedAt: day(9),
+		},
+		{
+			Key:         "fr",
+			Site:        "YouTube",
+			Type:        "Trailer",
+			Language:    "fr",
+			Official:    true,
+			PublishedAt: day(9),
+		},
+		{
+			Key:         "de-clip",
+			Site:        "YouTube",
+			Type:        "Clip",
+			Language:    "de",
+			Official:    true,
+			PublishedAt: day(9),
+		},
 	}
 
 	for _, tc := range []struct{ lang, want string }{{"de", "de-new"}, {"en", "en-trailer"}, {"es", "en-trailer"}} {

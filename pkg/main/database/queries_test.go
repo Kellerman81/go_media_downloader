@@ -33,7 +33,11 @@ func TestValidateImdbDBFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	garbage := filepath.Join(dir, "garbage.db")
-	if err := os.WriteFile(garbage, []byte("not a sqlite database at all, just text padding"), 0o644); err != nil {
+	if err := os.WriteFile(
+		garbage,
+		[]byte("not a sqlite database at all, just text padding"),
+		0o644,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -47,7 +51,15 @@ func TestValidateImdbDBFile(t *testing.T) {
 		{"garbage", garbage, true},
 		{"no table", mk("notable.db", "create table x (id integer)"), true},
 		{"empty table", mk("emptytable.db", "create table imdb_titles (tconst text)"), true},
-		{"ok", mk("ok.db", "create table imdb_titles (tconst text)", "insert into imdb_titles values ('tt1')"), false},
+		{
+			"ok",
+			mk(
+				"ok.db",
+				"create table imdb_titles (tconst text)",
+				"insert into imdb_titles values ('tt1')",
+			),
+			false,
+		},
 	}
 
 	for _, tt := range tests {
@@ -63,11 +75,23 @@ func TestValidateImdbDBFile(t *testing.T) {
 func TestQueryHelpersRoundTrip(t *testing.T) {
 	db := useMigratedMainDB(t)
 
-	if _, err := InsertArray("dbartists", []string{"name", "slug"}, "Only One Value"); !errors.Is(err, errWrongNumberOfColumns) {
+	if _, err := InsertArray(
+		"dbartists",
+		[]string{"name", "slug"},
+		"Only One Value",
+	); !errors.Is(
+		err,
+		errWrongNumberOfColumns,
+	) {
 		t.Fatalf("column/value mismatch: err = %v", err)
 	}
 
-	if _, err := InsertArray("dbartists", []string{"name", "slug"}, "Pink Floyd", "pink-floyd"); err != nil {
+	if _, err := InsertArray(
+		"dbartists",
+		[]string{"name", "slug"},
+		"Pink Floyd",
+		"pink-floyd",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -76,7 +100,14 @@ func TestQueryHelpersRoundTrip(t *testing.T) {
 		t.Fatalf("ExecNid = %d, %v", id, err)
 	}
 
-	res, err := UpdateArray("dbartists", []string{"name", "slug"}, "id = ?", "Queen + Adam Lambert", "queen-adam-lambert", id)
+	res, err := UpdateArray(
+		"dbartists",
+		[]string{"name", "slug"},
+		"id = ?",
+		"Queen + Adam Lambert",
+		"queen-adam-lambert",
+		id,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,11 +131,19 @@ func TestQueryHelpersRoundTrip(t *testing.T) {
 		t.Errorf("Structscan = %+v, %v", one, err)
 	}
 
-	if _, err := Structscan[artist]("select id, name from dbartists where id = ?", false, 99); err == nil {
+	if _, err := Structscan[artist](
+		"select id, name from dbartists where id = ?",
+		false,
+		99,
+	); err == nil {
 		t.Error("Structscan of a missing row returned no error")
 	}
 
-	if got := Getdatarow[string](false, "select slug from dbartists where id = ?", &id); got != "queen-adam-lambert" {
+	if got := Getdatarow[string](
+		false,
+		"select slug from dbartists where id = ?",
+		&id,
+	); got != "queen-adam-lambert" {
 		t.Errorf("Getdatarow = %q", got)
 	}
 
@@ -129,9 +168,21 @@ func TestQueryHelpersRoundTrip(t *testing.T) {
 func TestCloseInterruptedJobHistories(t *testing.T) {
 	db := useMigratedMainDB(t)
 
-	mustExec(t, db, "insert into job_histories (id, job_type, started) values (1, 'open-old', '2026-01-01 10:00:00')")
-	mustExec(t, db, "insert into job_histories (id, job_type, started, ended) values (2, 'done', '2026-01-01 10:00:00', '2026-01-01 10:05:00')")
-	mustExec(t, db, "insert into job_histories (id, job_type, started) values (3, 'open-future', '2999-01-01 10:00:00')")
+	mustExec(
+		t,
+		db,
+		"insert into job_histories (id, job_type, started) values (1, 'open-old', '2026-01-01 10:00:00')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into job_histories (id, job_type, started, ended) values (2, 'done', '2026-01-01 10:00:00', '2026-01-01 10:05:00')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into job_histories (id, job_type, started) values (3, 'open-future', '2999-01-01 10:00:00')",
+	)
 	mustExec(t, db, "insert into job_histories (id, job_type) values (4, 'no-start')")
 
 	closed, err := CloseInterruptedJobHistories()
@@ -147,11 +198,19 @@ func TestCloseInterruptedJobHistories(t *testing.T) {
 		ID    int     `db:"id"`
 		Ended *string `db:"ended"`
 	}
-	if err := db.Select(&ended, "select id, strftime('%Y-%m-%d %H:%M:%S', ended) as ended from job_histories order by id"); err != nil {
+	if err := db.Select(
+		&ended,
+		"select id, strftime('%Y-%m-%d %H:%M:%S', ended) as ended from job_histories order by id",
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	want := map[int]*string{1: strp("2026-01-01 10:00:00"), 2: strp("2026-01-01 10:05:00"), 3: nil, 4: nil}
+	want := map[int]*string{
+		1: strp("2026-01-01 10:00:00"),
+		2: strp("2026-01-01 10:05:00"),
+		3: nil,
+		4: nil,
+	}
 	for _, row := range ended {
 		w := want[row.ID]
 		if (w == nil) != (row.Ended == nil) || (w != nil && *w != *row.Ended) {
@@ -161,7 +220,10 @@ func TestCloseInterruptedJobHistories(t *testing.T) {
 
 	// Duration as computed by the table browser must be 0 for a closed row.
 	var dur float64
-	if err := db.Get(&dur, "select ROUND((julianday(ended) - julianday(started)) * 86400) from job_histories where id = 1"); err != nil {
+	if err := db.Get(
+		&dur,
+		"select ROUND((julianday(ended) - julianday(started)) * 86400) from job_histories where id = 1",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -184,14 +246,19 @@ func TestGetrowsTypeAndGetrowsN(t *testing.T) {
 	db := useMigratedMainDB(t)
 
 	mustExec(t, db, "insert into dbseries (id, seriename) values (7, 'Dark'), (8, 'Lost')")
-	mustExec(t, db, "insert into series (id, listname, dbserie_id) values (1, 'EN', 7), (2, 'EN', 8)")
+	mustExec(
+		t,
+		db,
+		"insert into series (id, listname, dbserie_id) values (1, 'EN', 7), (2, 'EN', 8)",
+	)
 
 	rows := GetrowsType(Serie{}, false, 1000, "select * from series order by id")
 	if len(rows) != 2 {
 		t.Fatalf("GetrowsType: %d rows, want 2", len(rows))
 	}
 
-	if rows[0]["listname"] != "EN" || rows[1]["id"] != int64(2) || rows[1]["dbserie_id"] != int64(8) {
+	if rows[0]["listname"] != "EN" || rows[1]["id"] != int64(2) ||
+		rows[1]["dbserie_id"] != int64(8) {
 		t.Errorf("GetrowsType rows = %v", rows)
 	}
 
@@ -202,7 +269,14 @@ func TestGetrowsTypeAndGetrowsN(t *testing.T) {
 		t.Errorf("GetrowsN = %v, want %v", pairs, want)
 	}
 
-	if ids := GetrowsN[uint](false, 10, "select id from series order by id"); !slices.Equal(ids, []uint{1, 2}) {
+	if ids := GetrowsN[uint](
+		false,
+		10,
+		"select id from series order by id",
+	); !slices.Equal(
+		ids,
+		[]uint{1, 2},
+	) {
 		t.Errorf("GetrowsN[uint] = %v, want [1 2]", ids)
 	}
 }

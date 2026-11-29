@@ -46,7 +46,10 @@ func TestAddTorrentFailsBody(t *testing.T) {
 		}
 	}))
 
-	_, err := p.AddTorrent(context.Background(), apiexternal_v2.TorrentAddRequest{URL: "magnet:?xt=urn:btih:x"})
+	_, err := p.AddTorrent(
+		context.Background(),
+		apiexternal_v2.TorrentAddRequest{URL: "magnet:?xt=urn:btih:x"},
+	)
 	if err == nil {
 		t.Fatal("expected error for \"Fails.\" body")
 	}
@@ -84,7 +87,10 @@ func TestExpiredSessionIsRetriedAfterLogin(t *testing.T) {
 		}
 	}))
 
-	resp, err := p.AddTorrent(context.Background(), apiexternal_v2.TorrentAddRequest{URL: "http://x/t.torrent", SavePath: "/dl"})
+	resp, err := p.AddTorrent(
+		context.Background(),
+		apiexternal_v2.TorrentAddRequest{URL: "http://x/t.torrent", SavePath: "/dl"},
+	)
 	if err != nil || !resp.Success {
 		t.Fatalf("AddTorrent = %+v, %v", resp, err)
 	}

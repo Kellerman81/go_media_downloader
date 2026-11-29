@@ -61,7 +61,13 @@ func NewProvider(
 		port = 8080 // Default qBittorrent port
 	}
 
-	baseURL := fmt.Sprintf("%s://%s:%d%s/api/v2", scheme, host, port, strings.TrimSuffix(urlBase, "/"))
+	baseURL := fmt.Sprintf(
+		"%s://%s:%d%s/api/v2",
+		scheme,
+		host,
+		port,
+		strings.TrimSuffix(urlBase, "/"),
+	)
 
 	config := base.ClientConfig{
 		Name:                    "qbittorrent",
@@ -173,6 +179,7 @@ func (p *Provider) AddTorrent(
 
 		return nil, err
 	}
+
 	defer resp.Body.Close()
 
 	if resp.StatusCode/100 != 2 {
@@ -219,6 +226,7 @@ func (p *Provider) GetTorrentInfo(
 	defer resp.Body.Close()
 
 	var torrents []qbtTorrent
+
 	if err := json.NewDecoder(resp.Body).Decode(&torrents); err != nil {
 		return nil, errors.New(logger.JoinStrings("failed to decode response: ", err.Error()))
 	}
@@ -251,6 +259,7 @@ func (p *Provider) ListTorrents(
 	defer resp.Body.Close()
 
 	var qbtTorrents []qbtTorrent
+
 	if err := json.NewDecoder(resp.Body).Decode(&qbtTorrents); err != nil {
 		return nil, errors.New(logger.JoinStrings("failed to decode response: ", err.Error()))
 	}
@@ -283,6 +292,7 @@ func (p *Provider) PauseTorrent(ctx context.Context, hash string) error {
 	if err != nil {
 		return err
 	}
+
 	defer resp.Body.Close()
 
 	if resp.StatusCode/100 != 2 {
@@ -311,6 +321,7 @@ func (p *Provider) ResumeTorrent(ctx context.Context, hash string) error {
 	if err != nil {
 		return err
 	}
+
 	defer resp.Body.Close()
 
 	if resp.StatusCode/100 != 2 {
@@ -361,6 +372,7 @@ func (p *Provider) GetStatus(ctx context.Context) (*apiexternal_v2.DownloadClien
 	defer resp.Body.Close()
 
 	var info qbtTransferInfo
+
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
 		return nil, errors.New(logger.JoinStrings("failed to decode response: ", err.Error()))
 	}
@@ -517,6 +529,7 @@ func (p *Provider) doWithReauth(
 	}
 
 	p.authMu.Lock()
+
 	p.authenticated = false
 	p.authMu.Unlock()
 
@@ -549,13 +562,14 @@ func (p *Provider) send(
 	// qBittorrent rejects an Origin/Referer whose host differs from the Host
 	// it receives, which behind a reverse proxy it usually does; requests
 	// without either header pass its CSRF check.
-	headers := map[string]string{}
+	headers := make(map[string]string)
 	if !p.proxied {
 		headers["Referer"] = p.baseURL
 		headers["Origin"] = p.baseURL
 	}
 
 	var body io.Reader
+
 	if reqBody != nil {
 		headers["Content-Type"] = reqBody.contentType
 		body = bytes.NewReader(reqBody.data)
@@ -571,7 +585,9 @@ func (p *Provider) send(
 				forbidden = true
 			}
 
-			resp = bufferResponseBody(r)
+			// The base client closes the original body (its defer took it
+			// before this callback); resp keeps a copy in memory.
+			resp = bufferResponseBody(r) //nolint:bodyclose // see above
 
 			return nil
 		},
@@ -635,7 +651,7 @@ type qbtTransferInfo struct {
 }
 
 func convertTorrentInfo(qbt *qbtTorrent) *apiexternal_v2.TorrentInfo {
-	tags := []string{}
+	tags := make([]string, 0)
 	if qbt.Tags != "" {
 		tags = strings.Split(qbt.Tags, ",")
 	}
@@ -699,8 +715,11 @@ func (p *Provider) DownloadDir(ctx context.Context, category string) (string, er
 	var prefs struct {
 		SavePath string `json:"save_path"`
 	}
+
 	if err := json.NewDecoder(resp.Body).Decode(&prefs); err != nil {
-		return "", errors.New(logger.JoinStrings("unexpected qBittorrent preferences: ", err.Error()))
+		return "", errors.New(
+			logger.JoinStrings("unexpected qBittorrent preferences: ", err.Error()),
+		)
 	}
 
 	return prefs.SavePath, nil

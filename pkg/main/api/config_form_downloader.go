@@ -12,7 +12,11 @@ import (
 )
 
 // renderDownloaderForm renders one row; idx is the row index used in the form field names.
-func renderDownloaderForm(idx int, configv *config.DownloaderConfig, csrfToken string) gomponents.Node {
+func renderDownloaderForm(
+	idx int,
+	configv *config.DownloaderConfig,
+	csrfToken string,
+) gomponents.Node {
 	comments := logger.GetFieldComments(configv)
 	displayNames := logger.GetFieldDisplayNames(configv)
 	group := "downloader_" + strconv.Itoa(idx)
@@ -67,9 +71,13 @@ func renderDownloaderConfigSections(
 					}),
 				},
 				{
-					Name:  "",
-					Type:  "custom",
-					Value: renderConnectionTestControl(csrfToken, "/api/admin/downloader/test", downloaderTestFields),
+					Name: "",
+					Type: "custom",
+					Value: renderConnectionTestControl(
+						csrfToken,
+						"/api/admin/downloader/test",
+						downloaderTestFields,
+					),
 				},
 				{Name: "Enabled", Type: "checkbox", Value: configv.Enabled, Options: nil},
 			}, group, comments, displayNames, accordionId),
@@ -154,12 +162,8 @@ func renderOptimizedArrayItemForm(
 
 	return html.Div(
 		html.Class(ClassArrayItem),
-		html.Style("margin: 10px;"),
 		html.Button(
-			html.Class("card-header accordion-button w-100 border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); padding: 0.75rem 1rem; font-weight: 600; text-align: left; cursor: pointer;",
-			),
+			html.Class("card-header accordion-button w-100 border-0 px-3 py-3 fw-semibold"),
 			html.Type("button"),
 			gomponents.Attr("data-bs-toggle", "collapse"),
 			gomponents.Attr("data-bs-target", "#"+collapseId),

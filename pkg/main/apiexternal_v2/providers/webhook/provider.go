@@ -53,7 +53,15 @@ func (p *Provider) SendNotification(
 	ctx context.Context,
 	req apiexternal_v2.NotificationRequest,
 ) (*apiexternal_v2.NotificationResponse, error) {
-	err := p.post(ctx, Payload{EventType: "Notification", Title: req.Title, Message: req.Message, Timestamp: time.Now()})
+	err := p.post(
+		ctx,
+		Payload{
+			EventType: "Notification",
+			Title:     req.Title,
+			Message:   req.Message,
+			Timestamp: time.Now(),
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -64,5 +72,13 @@ func (p *Provider) SendNotification(
 // TestConnection posts a payload with eventType "Test", as a generic URL
 // has no other way to check it.
 func (p *Provider) TestConnection(ctx context.Context) error {
-	return p.post(ctx, Payload{EventType: "Test", Title: "Test", Message: "Connection test", Timestamp: time.Now()})
+	return p.post(
+		ctx,
+		Payload{
+			EventType: "Test",
+			Title:     "Test",
+			Message:   "Connection test",
+			Timestamp: time.Now(),
+		},
+	)
 }

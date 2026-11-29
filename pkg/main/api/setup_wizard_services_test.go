@@ -38,11 +38,23 @@ func TestWizardHTTPCheck(t *testing.T) {
 		t.Errorf("ok: %s", msg)
 	}
 
-	if ok, msg := wizardHTTPCheck(ctx, srv.URL+"/ok", nil, nil); ok || !strings.Contains(msg, "wrong key") {
+	if ok, msg := wizardHTTPCheck(
+		ctx,
+		srv.URL+"/ok",
+		nil,
+		nil,
+	); ok ||
+		!strings.Contains(msg, "wrong key") {
 		t.Errorf("missing header: %v %s", ok, msg)
 	}
 
-	if ok, msg := wizardHTTPCheck(ctx, srv.URL+"/denied", nil, nil); ok || !strings.Contains(msg, "401") {
+	if ok, msg := wizardHTTPCheck(
+		ctx,
+		srv.URL+"/denied",
+		nil,
+		nil,
+	); ok ||
+		!strings.Contains(msg, "401") {
 		t.Errorf("401: %v %s", ok, msg)
 	}
 
@@ -51,12 +63,22 @@ func TestWizardHTTPCheck(t *testing.T) {
 		t.Error("400 passed")
 	}
 
-	if ok, msg := wizardHTTPCheck(ctx, srv.URL+"/bad", nil, func([]byte) (bool, string) { return true, "" }, http.StatusBadRequest); !ok {
+	if ok, msg := wizardHTTPCheck(
+		ctx,
+		srv.URL+"/bad",
+		nil,
+		func([]byte) (bool, string) { return true, "" },
+		http.StatusBadRequest,
+	); !ok {
 		t.Errorf("allowed 400: %s", msg)
 	}
 
-	if ok, msg := wizardHTTPCheck(ctx, srv.URL+"/ok", map[string]string{"X-Key": "k"},
-		func(b []byte) (bool, string) { return strings.Contains(string(b), "False"), "no" }); ok || msg != "no" {
+	if ok, msg := wizardHTTPCheck(
+		ctx,
+		srv.URL+"/ok",
+		map[string]string{"X-Key": "k"},
+		func(b []byte) (bool, string) { return strings.Contains(string(b), "False"), "no" },
+	); ok || msg != "no" {
 		t.Errorf("body check: %v %s", ok, msg)
 	}
 }
@@ -71,7 +93,10 @@ func TestWizardServicesFor(t *testing.T) {
 		return strings.Join(out, ",")
 	}
 
-	if got := keys(map[string]bool{"music": true}); strings.Contains(got, "tmdb") || !strings.Contains(got, "lastfm") || !strings.Contains(got, "plexurl") {
+	if got := keys(
+		map[string]bool{"music": true},
+	); strings.Contains(got, "tmdb") || !strings.Contains(got, "lastfm") ||
+		!strings.Contains(got, "plexurl") {
 		t.Errorf("music: %s", got)
 	}
 
@@ -79,7 +104,10 @@ func TestWizardServicesFor(t *testing.T) {
 		t.Errorf("books: %s", got)
 	}
 
-	if got := keys(map[string]bool{"video": true}); !strings.Contains(got, "tmdb") || strings.Contains(got, "lastfm") {
+	if got := keys(
+		map[string]bool{"video": true},
+	); !strings.Contains(got, "tmdb") ||
+		strings.Contains(got, "lastfm") {
 		t.Errorf("video: %s", got)
 	}
 }
@@ -97,11 +125,18 @@ func TestWizardSaveServicesStep(t *testing.T) {
 		return wizardSaveServicesStep(c)
 	}
 
-	msg := save(url.Values{"wizard_svc_webapikey": {"n3w-k3y"}, "wizard_svc_tmdb": {" abc "}, "wizard_svc_lastfm": {"lf"},
-		"wizard_svc_plexurl": {"http://plex:32400/"}})
+	msg := save(url.Values{
+		"wizard_svc_webapikey": {
+			"n3w-k3y",
+		},
+		"wizard_svc_tmdb":    {" abc "},
+		"wizard_svc_lastfm":  {"lf"},
+		"wizard_svc_plexurl": {"http://plex:32400/"},
+	})
 	g := config.GetSettingsGeneral()
 
-	if g.WebAPIKey != "n3w-k3y" || g.TheMovieDBApiKey != "abc" || g.LastFMAPIKey != "lf" || g.PlexServerURL != "http://plex:32400" {
+	if g.WebAPIKey != "n3w-k3y" || g.TheMovieDBApiKey != "abc" || g.LastFMAPIKey != "lf" ||
+		g.PlexServerURL != "http://plex:32400" {
 		t.Fatalf("saved: %+v", g)
 	}
 
@@ -112,8 +147,14 @@ func TestWizardSaveServicesStep(t *testing.T) {
 	// An empty web key keeps the old one; a field not sent stays.
 	save(url.Values{"wizard_svc_webapikey": {""}, "wizard_svc_omdb": {"o"}})
 
-	if g := config.GetSettingsGeneral(); g.WebAPIKey != "n3w-k3y" || g.OmdbAPIKey != "o" || g.TheMovieDBApiKey != "abc" {
-		t.Fatalf("second save: key %q omdb %q tmdb %q", g.WebAPIKey, g.OmdbAPIKey, g.TheMovieDBApiKey)
+	if g := config.GetSettingsGeneral(); g.WebAPIKey != "n3w-k3y" || g.OmdbAPIKey != "o" ||
+		g.TheMovieDBApiKey != "abc" {
+		t.Fatalf(
+			"second save: key %q omdb %q tmdb %q",
+			g.WebAPIKey,
+			g.OmdbAPIKey,
+			g.TheMovieDBApiKey,
+		)
 	}
 }
 
@@ -124,9 +165,21 @@ func TestWizardSaveServicesLimitsAndImdb(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	form := url.Values{
-		"wizard_limit_tmdb_calls": {"3"}, "wizard_limit_tmdb_seconds": {"2"}, "wizard_limit_tmdb_timeout": {"9999"},
-		"wizard_limit_omdb_calls": {"0"}, "wizard_limit_omdb_seconds": {"x"}, "wizard_limit_omdb_timeout": {"20"},
-		"wizard_imdb_types": {"movie, tvSeries,,"}, "wizard_imdb_regions": {"DE, \\N"}, "wizard_imdb_memory": {"1"},
+		"wizard_limit_tmdb_calls": {
+			"3",
+		},
+		"wizard_limit_tmdb_seconds": {"2"},
+		"wizard_limit_tmdb_timeout": {"9999"},
+		"wizard_limit_omdb_calls": {
+			"0",
+		},
+		"wizard_limit_omdb_seconds": {"x"},
+		"wizard_limit_omdb_timeout": {"20"},
+		"wizard_imdb_types": {
+			"movie, tvSeries,,",
+		},
+		"wizard_imdb_regions": {"DE, \\N"},
+		"wizard_imdb_memory":  {"1"},
 	}
 	c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(form.Encode()))
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -146,15 +199,21 @@ func TestWizardSaveServicesLimitsAndImdb(t *testing.T) {
 	}
 
 	imdb := config.GetSettingsImdb()
-	if imdb == nil || strings.Join(imdb.Indexedtypes, "|") != "movie|tvSeries" || strings.Join(imdb.Indexedlanguages, "|") != "DE|\\N" ||
-		imdb.Indexfull || !imdb.UseMemory || imdb.ImdbIDSize == 0 {
+	if imdb == nil || strings.Join(imdb.Indexedtypes, "|") != "movie|tvSeries" ||
+		strings.Join(imdb.Indexedlanguages, "|") != "DE|\\N" ||
+		imdb.Indexfull ||
+		!imdb.UseMemory ||
+		imdb.ImdbIDSize == 0 {
 		t.Fatalf("imdb: %+v", imdb)
 	}
 }
 
 func TestWizardRecommendedImdb(t *testing.T) {
-	movies := wizardRecommendedImdb(wizardState{Groups: map[string]wizardGroupState{"movies": {Enabled: true, Name: "EN"}}})
-	if slices.Contains(movies.Indexedtypes, "tvSeries") || !slices.Contains(movies.Indexedtypes, "movie") {
+	movies := wizardRecommendedImdb(
+		wizardState{Groups: map[string]wizardGroupState{"movies": {Enabled: true, Name: "EN"}}},
+	)
+	if slices.Contains(movies.Indexedtypes, "tvSeries") ||
+		!slices.Contains(movies.Indexedtypes, "movie") {
 		t.Errorf("movies only: %v", movies.Indexedtypes)
 	}
 

@@ -514,7 +514,7 @@ func (b *AddBuffer) WriteUInt16(i uint16) {
 
 // WriteUInt writes the string representation of the given unsigned integer to the buffer.
 func (b *AddBuffer) WriteUInt(i uint) {
-	b.WriteInt(int(i)) //nolint:gosec // safe: value within target type range
+	b.WriteInt(int(i))
 }
 
 // WriteStringMap writes a string to the buffer based on the provided boolean and string parameters.
@@ -615,6 +615,7 @@ func seMulti(season string, episodes []int) string {
 	}
 
 	var b strings.Builder
+
 	fmt.Fprintf(&b, "S%02d", s)
 
 	for _, ep := range episodes {
@@ -670,6 +671,7 @@ func ParseStringTemplate(message string, messagedata any) (bool, string, error) 
 
 	if err := tmplmessage.Execute(doc, messagedata); err != nil {
 		Logtype("error", 1).Err(err).Msg("template")
+
 		return true, "", err
 	}
 
@@ -757,6 +759,7 @@ func StringToSlugWild(instr string) string {
 	trimmed := bytes.Trim(ret.Bytes(), "- ")
 
 	var sb strings.Builder
+
 	sb.Grow(len(trimmed) + 2)
 	sb.WriteByte('%')
 	sb.Write(trimmed)
@@ -775,6 +778,7 @@ func StringToSlugBytes(instr string) []byte {
 	defer PlAddBuffer.Put(ret)
 
 	stringToSlugBuffer(ret, Checkhtmlentities(instr))
+
 	// Create a copy to avoid referencing pool memory after Put()
 	trimmed := bytes.Trim(ret.Bytes(), "- ")
 	result := make([]byte, len(trimmed))
@@ -796,6 +800,7 @@ func stringToSlugBuffer(ret *AddBuffer, instr string) {
 		lastrune, section, position rune
 		laststr                     string
 	)
+
 	for _, r := range instr {
 		if val, ok := substituteRuneSpace[r]; ok {
 			if (laststr == "" || val != laststr) && (lastrune != '-' || val != StrDash) {
@@ -1622,6 +1627,7 @@ func StringRemoveAllRunesP(s *string, r ...byte) {
 
 	if len(r) > 1 {
 		var bl bool
+
 		for idx := range r {
 			if strings.ContainsRune(*s, rune(r[idx])) {
 				bl = true
@@ -1770,7 +1776,7 @@ func GetFieldComments(v any) map[string]string {
 	}
 
 	// If it's a pointer, get the underlying type
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 		if t == nil {
 			return comments
@@ -1782,10 +1788,9 @@ func GetFieldComments(v any) map[string]string {
 		return comments
 	}
 
-	// Iterate through all fields
-	for i := range t.NumField() {
-		field := t.Field(i)
-
+	// All fields, those of embedded structs too (GeneralConfig is made of
+	// groups).
+	for _, field := range reflect.VisibleFields(t) {
 		comment := field.Tag.Get("longcomment")
 		if comment != "" {
 			comments[field.Name] = comment
@@ -1809,7 +1814,7 @@ func GetFieldDisplayNames(v any) map[string]string {
 	}
 
 	// If it's a pointer, get the underlying type
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 		if t == nil {
 			return displayNames
@@ -1821,10 +1826,8 @@ func GetFieldDisplayNames(v any) map[string]string {
 		return displayNames
 	}
 
-	// Iterate through all fields
-	for i := range t.NumField() {
-		field := t.Field(i)
-
+	// All fields, those of embedded structs too.
+	for _, field := range reflect.VisibleFields(t) {
 		displayName := field.Tag.Get("displayname")
 		if displayName != "" {
 			displayNames[field.Name] = displayName
@@ -1845,7 +1848,7 @@ func GetFieldCommentByName(v any, fieldName string) string {
 		return ""
 	}
 
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 		if t == nil {
 			return ""
@@ -1862,12 +1865,4 @@ func GetFieldCommentByName(v any, fieldName string) string {
 	}
 
 	return field.Tag.Get("comment")
-}
-
-// GetStringsMap returns the map of strings for the given type based on
-// whether to use the series or movies map. If isType is true, it returns
-// the mapstringsseries map, otherwise it returns the mapstringsmovies map.
-// Deprecated: Use mtstrings.GetStringsMap directly instead.
-func GetStringsMap(isType uint, typestr string) string {
-	return mtstrings.GetStringsMap(isType, typestr)
 }

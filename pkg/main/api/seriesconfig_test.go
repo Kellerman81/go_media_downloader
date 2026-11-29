@@ -33,10 +33,19 @@ func TestSeriesConfigPath(t *testing.T) {
 func TestMarshalSeriesConfig(t *testing.T) {
 	in := &config.MainManualConfig{Config: []config.ManualConfig{
 		{Name: "12 Monkeys", TvdbID: 272644},
-		{Name: "Atlantis 2013", TvdbID: 248596, AlternateName: []string{"Atlantis (2013)"}, DontSearch: true, Source: "tvdb"},
+		{
+			Name:          "Atlantis 2013",
+			TvdbID:        248596,
+			AlternateName: []string{"Atlantis (2013)"},
+			DontSearch:    true,
+			Source:        "tvdb",
+		},
 	}}
 
-	out, err := marshalSeriesConfig(in, map[string]any{"global": map[string]any{"identifiedby": "ep"}})
+	out, err := marshalSeriesConfig(
+		in,
+		map[string]any{"global": map[string]any{"identifiedby": "ep"}},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +55,8 @@ func TestMarshalSeriesConfig(t *testing.T) {
 		"[[config]]\nname = '12 Monkeys'\ntvdb_id = 272644\n" +
 		"[[config]]\nname = 'Atlantis 2013'\ntvdb_id = 248596\nalternatename = ['Atlantis (2013)']\ndont_search = true\nsource = 'tvdb'\n"
 
-	if !strings.HasPrefix(text, "[global]") || !strings.Contains(text, want[strings.Index(want, "[[config]]"):]) {
+	if !strings.HasPrefix(text, "[global]") ||
+		!strings.Contains(text, want[strings.Index(want, "[[config]]"):]) {
 		t.Errorf("got:\n%s\nwant entries:\n%s", text, want)
 	}
 
@@ -78,12 +88,18 @@ dont_search = false
 
 	// Saving unchanged keeps the explicit false and adds nothing to the
 	// series that follows [global].
-	out, err := marshalSeriesConfig(cfg, map[string]any{"global": map[string]any{"identifiedby": "date", "search": false}})
+	out, err := marshalSeriesConfig(
+		cfg,
+		map[string]any{"global": map[string]any{"identifiedby": "date", "search": false}},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if !strings.Contains(string(out), "[[config]]\nname = 'Unset'\n[[config]]\nname = 'Override'\ndont_search = false\n") {
+	if !strings.Contains(
+		string(out),
+		"[[config]]\nname = 'Unset'\n[[config]]\nname = 'Override'\ndont_search = false\n",
+	) {
 		t.Errorf("saved:\n%s", out)
 	}
 
@@ -92,7 +108,8 @@ dont_search = false
 		t.Fatal(err)
 	}
 
-	if !back.Config[0].DontSearch || back.Config[1].DontSearch || back.Config[0].Identifiedby != "date" {
+	if !back.Config[0].DontSearch || back.Config[1].DontSearch ||
+		back.Config[0].Identifiedby != "date" {
 		t.Errorf("after save: %+v", back.Config)
 	}
 
@@ -151,7 +168,14 @@ dont_search = false
 		}
 	}
 
-	post(url.Values{"file": {"series_t.toml"}, "identifiedby": {"date"}, "search": {"off"}, "upgrade": {""}})
+	post(
+		url.Values{
+			"file":         {"series_t.toml"},
+			"identifiedby": {"date"},
+			"search":       {"off"},
+			"upgrade":      {""},
+		},
+	)
 
 	raw, _ := os.ReadFile(file)
 
@@ -164,7 +188,8 @@ dont_search = false
 
 	// The series without own values follow the new defaults (the old ones
 	// weren't written into it); explicit values stay.
-	if follows.Identifiedby != "date" || !follows.DontSearch || bits.OnesCount64(uint64(follows.Explicit)) != 1 {
+	if follows.Identifiedby != "date" || !follows.DontSearch ||
+		bits.OnesCount64(uint64(follows.Explicit)) != 1 {
 		t.Errorf("follows = %+v\n%s", follows, raw)
 	}
 
@@ -180,7 +205,8 @@ dont_search = false
 	post(url.Values{"file": {"series_t.toml"}})
 
 	raw, _ = os.ReadFile(file)
-	if strings.Contains(string(raw), "identifiedby = 'date'") || !strings.Contains(string(raw), "[global]\ncustom = 'kept'") {
+	if strings.Contains(string(raw), "identifiedby = 'date'") ||
+		!strings.Contains(string(raw), "[global]\ncustom = 'kept'") {
 		t.Errorf("after clearing:\n%s", raw)
 	}
 }
@@ -225,11 +251,16 @@ func TestHandleSeriesConfigCreate(t *testing.T) {
 
 	// The empty file is listed with its kind although no list imports it.
 	files, err := getSeriesConfigFiles()
-	if err != nil || len(files) != 1 || files[0].Name != "audio_new.toml" || files[0].Kind != "audiobook" || files[0].Count != 0 {
+	if err != nil || len(files) != 1 || files[0].Name != "audio_new.toml" ||
+		files[0].Kind != "audiobook" ||
+		files[0].Count != 0 {
 		t.Fatalf("files = %+v, %v", files, err)
 	}
 
-	if got := manualConfigFileSuggestions(); !reflect.DeepEqual(got, []string{"./config/audio_new.toml"}) {
+	if got := manualConfigFileSuggestions(); !reflect.DeepEqual(
+		got,
+		[]string{"./config/audio_new.toml"},
+	) {
 		t.Errorf("suggestions = %v", got)
 	}
 
@@ -241,16 +272,23 @@ func TestHandleSeriesConfigCreate(t *testing.T) {
 	}
 
 	raw, _ := os.ReadFile(filepath.Join("config", "audio_new.toml"))
-	if !strings.HasPrefix(string(raw), manualKindMarker+"audiobook\n") || !strings.Contains(string(raw), "name = 'Some Author'") {
+	if !strings.HasPrefix(string(raw), manualKindMarker+"audiobook\n") ||
+		!strings.Contains(string(raw), "name = 'Some Author'") {
 		t.Errorf("saved file:\n%s", raw)
 	}
 
-	if files, _ := getSeriesConfigFiles(); len(files) != 1 || files[0].Kind != "audiobook" || files[0].Count != 1 {
+	if files, _ := getSeriesConfigFiles(); len(files) != 1 || files[0].Kind != "audiobook" ||
+		files[0].Count != 1 {
 		t.Errorf("after save: %+v", files)
 	}
 
 	var b strings.Builder
-	if err := renderSeriesConfigContent(files, "audio_new.toml", &config.MainManualConfig{}, "tok").Render(&b); err != nil {
+	if err := renderSeriesConfigContent(
+		files,
+		"audio_new.toml",
+		&config.MainManualConfig{},
+		"tok",
+	).Render(&b); err != nil {
 		t.Fatal(err)
 	}
 

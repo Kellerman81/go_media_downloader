@@ -117,9 +117,11 @@ func buildMessage(from string, to []string, subject, body string, now time.Time)
 	}
 
 	var rnd [12]byte
+
 	_, _ = rand.Read(rnd[:])
 
 	var buf bytes.Buffer
+
 	buf.WriteString("From: " + from + "\r\n")
 	buf.WriteString("To: " + logger.JoinStringsSep(to, ", ") + "\r\n")
 	buf.WriteString("Subject: " + mime.QEncoding.Encode("utf-8", subject) + "\r\n")
@@ -130,6 +132,7 @@ func buildMessage(from string, to []string, subject, body string, now time.Time)
 	buf.WriteString("Content-Transfer-Encoding: quoted-printable\r\n\r\n")
 
 	qp := quotedprintable.NewWriter(&buf)
+
 	_, _ = qp.Write([]byte(body))
 	_ = qp.Close()
 
@@ -144,7 +147,9 @@ func buildMessage(from string, to []string, subject, body string, now time.Time)
 func (p *Provider) dial(ctx context.Context) (*smtp.Client, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
+
 		ctx, cancel = context.WithTimeout(ctx, smtpTimeout)
+
 		defer cancel()
 	}
 
@@ -158,9 +163,11 @@ func (p *Provider) dial(ctx context.Context) (*smtp.Client, error) {
 
 	if p.smtpPort == implicitTLSPort {
 		d := tls.Dialer{NetDialer: &net.Dialer{}, Config: tlsConfig}
+
 		conn, err = d.DialContext(ctx, "tcp", addr)
 	} else {
 		var d net.Dialer
+
 		conn, err = d.DialContext(ctx, "tcp", addr)
 	}
 
@@ -171,6 +178,7 @@ func (p *Provider) dial(ctx context.Context) (*smtp.Client, error) {
 	// The deadline bounds the whole exchange, including what the caller does
 	// with the returned client; cancellation interrupts the handshake.
 	deadline, _ := ctx.Deadline()
+
 	_ = conn.SetDeadline(deadline)
 
 	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
@@ -199,13 +207,14 @@ func (p *Provider) dial(ctx context.Context) (*smtp.Client, error) {
 	}
 
 	if p.username != "" || p.password != "" {
-		if ok, _ := client.Extension("AUTH"); ok {
-			auth := smtp.PlainAuth("", p.username, p.password, p.smtpHost)
-			if err := client.Auth(auth); err != nil {
-				return fail("SMTP authentication failed: %w", err)
-			}
-		} else {
+		ok, _ := client.Extension("AUTH")
+		if !ok {
 			return fail("SMTP authentication failed: %w", errors.New("server does not offer AUTH"))
+		}
+
+		auth := smtp.PlainAuth("", p.username, p.password, p.smtpHost)
+		if err := client.Auth(auth); err != nil {
+			return fail("SMTP authentication failed: %w", err)
 		}
 	}
 
@@ -236,7 +245,13 @@ func (p *Provider) SendNotification(
 	}
 
 	from := stripCRLF(p.from)
-	msg := buildMessage(from, cleanRecipients, stripCRLF(request.Title), request.Message, time.Now())
+	msg := buildMessage(
+		from,
+		cleanRecipients,
+		stripCRLF(request.Title),
+		request.Message,
+		time.Now(),
+	)
 
 	if err := p.send(ctx, from, cleanRecipients, msg); err != nil {
 		return &apiexternal_v2.NotificationResponse{
@@ -257,7 +272,9 @@ func (p *Provider) SendNotification(
 func (p *Provider) send(ctx context.Context, from string, to []string, msg []byte) error {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
+
 		ctx, cancel = context.WithTimeout(ctx, smtpTimeout)
+
 		defer cancel()
 	}
 

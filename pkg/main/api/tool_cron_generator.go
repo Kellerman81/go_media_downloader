@@ -85,15 +85,16 @@ func HandleCronValidation(ctx *gin.Context) {
 	// Return formatted HTML response
 	ctx.Header("Content-Type", "text/html")
 
-	var html strings.Builder
-	html.WriteString(`<div class="alert alert-success mb-3">
+	var out strings.Builder
+
+	out.WriteString(`<div class="alert alert-success mb-3">
 		<i class="fa-solid fa-check-circle me-2"></i>
 		<strong>Valid Expression</strong> - `)
-	html.WriteString(description)
-	html.WriteString(`
+	out.WriteString(description)
+	out.WriteString(`
 	</div>
 	<div class="card">
-		<div class="card-header bg-light">
+		<div class="card-header bg-body-tertiary">
 			<h6 class="card-title mb-0">
 				<i class="fa-solid fa-calendar-alt me-2"></i>Next 5 Executions
 			</h6>
@@ -102,19 +103,19 @@ func HandleCronValidation(ctx *gin.Context) {
 			<ul class="list-unstyled mb-0">`)
 
 	for i, runTime := range nextRuns {
-		fmt.Fprintf(&html, `
+		fmt.Fprintf(&out, `
 				<li class="d-flex align-items-center mb-2">
 					<span class="badge bg-primary me-3">%d</span>
 					<span class="font-monospace">%s</span>
 				</li>`, i+1, runTime)
 	}
 
-	html.WriteString(`
+	out.WriteString(`
 			</ul>
 		</div>
 	</div>`)
 
-	ctx.String(http.StatusOK, html.String())
+	ctx.String(http.StatusOK, out.String())
 }
 
 // generateCronDescription creates a human-readable description of a cron expression.
@@ -348,32 +349,11 @@ func getWeekdayName(weekday string) string {
 func renderCronGeneratorPage(csrfToken, value string) gomponents.Node {
 	return html.Div(
 		html.Class("container-fluid"),
-
 		// Header
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-clock header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(
-						html.Class("header-title"),
-						gomponents.Text("Cron Expression Generator"),
-					),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Generate and validate cron expressions for scheduling tasks. Choose from presets or build custom expressions with validation and examples.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Cron Expression Generator",
+			"Generate and validate cron expressions for scheduling tasks. Choose from presets or build custom expressions with validation and examples.",
 		),
-
 		// Generator Form
 		html.Div(
 			html.Class("row"),
@@ -671,7 +651,7 @@ func renderCronGeneratorPage(csrfToken, value string) gomponents.Node {
 						html.Class("card-body"),
 						html.Div(
 							html.ID("cronResult"),
-							html.Class("p-3 bg-light rounded"),
+							html.Class("p-3 bg-body-tertiary rounded"),
 							html.P(
 								html.Class("text-muted mb-0"),
 								gomponents.Text("Enter a cron expression to see its details..."),
@@ -762,7 +742,6 @@ func renderCronGeneratorPage(csrfToken, value string) gomponents.Node {
 				),
 			),
 		),
-
 		// Complete JavaScript for Cron Generator
 		html.Script(gomponents.Raw(`
 			$(document).ready(function() {

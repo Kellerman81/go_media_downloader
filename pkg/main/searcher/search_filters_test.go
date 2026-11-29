@@ -33,7 +33,9 @@ func release(title string, size int64) *apiexternal_v2.Nzbwithprio {
 func TestValidateSize(t *testing.T) {
 	ind := &config.IndexersConfig{Name: "geek"}
 	s := newTestSearcher(config.MediaTypeMovie)
-	s.Quality = &config.QualityConfig{Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "geek", SkipEmptySize: true}}}
+	s.Quality = &config.QualityConfig{
+		Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "geek", SkipEmptySize: true}},
+	}
 	s.Cfgp.DataMap = map[int]*config.MediaDataConfig{0: {CfgPath: &config.PathsConfig{
 		MinSize: 1, MinSizeByte: 500 << 20, MaxSize: 1, MaxSizeByte: 20 << 30,
 	}}}
@@ -54,7 +56,14 @@ func TestValidateSize(t *testing.T) {
 		e.NZB.Indexer = ind
 
 		if got := s.validateSize(e); got != c.reject || e.Reason != c.reason {
-			t.Errorf("size %d: reject=%t reason=%q, want %t %q", c.size, got, e.Reason, c.reject, c.reason)
+			t.Errorf(
+				"size %d: reject=%t reason=%q, want %t %q",
+				c.size,
+				got,
+				e.Reason,
+				c.reject,
+				c.reason,
+			)
 		}
 	}
 
@@ -76,8 +85,14 @@ func TestValidateSize(t *testing.T) {
 func TestFilterRegexNzbs(t *testing.T) {
 	useTestDB(t) // also sets up the regex cache
 	ind := &config.IndexersConfig{Name: "geek"}
-	rgx := &config.RegexConfig{Required: []string{`(?i)1080p|2160p`}, RequiredLen: 1, Rejected: []string{`(?i)\bcam\b`, `(?i)german`}}
-	qual := &config.QualityConfig{Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "geek", CfgRegex: rgx}}}
+	rgx := &config.RegexConfig{
+		Required:    []string{`(?i)1080p|2160p`},
+		RequiredLen: 1,
+		Rejected:    []string{`(?i)\bcam\b`, `(?i)german`},
+	}
+	qual := &config.QualityConfig{
+		Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "geek", CfgRegex: rgx}},
+	}
 	s := newTestSearcher(config.MediaTypeMovie)
 
 	cases := []struct {
@@ -85,9 +100,13 @@ func TestFilterRegexNzbs(t *testing.T) {
 		reject        bool
 	}{
 		{"Heat.1995.1080p.BluRay", "Heat", false},
-		{"Heat.1995.720p.BluRay", "Heat", true},         // required regex not matched
-		{"Heat.1995.1080p.CAM", "Heat", true},           // rejected
-		{"German.Psycho.1080p", "German Psycho", false}, // rejected word is part of the wanted title
+		{"Heat.1995.720p.BluRay", "Heat", true}, // required regex not matched
+		{"Heat.1995.1080p.CAM", "Heat", true},   // rejected
+		{
+			"German.Psycho.1080p",
+			"German Psycho",
+			false,
+		}, // rejected word is part of the wanted title
 	}
 
 	for _, c := range cases {
@@ -134,7 +153,11 @@ func TestFilterTestQualityWanted(t *testing.T) {
 		{mk("", "", "mp3"), "unwanted AudioFormat"},
 		{mk("", "", ""), ""}, // unknown values are not rejected
 	} {
-		if got := s.filterTestQualityWanted(c.e, q); got != (c.reason != "") || c.e.Reason != c.reason {
+		if got := s.filterTestQualityWanted(
+			c.e,
+			q,
+		); got != (c.reason != "") ||
+			c.e.Reason != c.reason {
 			t.Errorf("%+v: reject=%t reason=%q, want %q", c.e.Info, got, c.e.Reason, c.reason)
 		}
 	}
@@ -211,17 +234,25 @@ func TestCheckyear(t *testing.T) {
 func TestCheckhistoryAndRuntimeSize(t *testing.T) {
 	useTestDB(t)
 
-	if err := database.ExecNErr("insert into movie_histories (title, url) values ('Heat.1995.1080p-GRP', 'http://a/1')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into movie_histories (title, url) values ('Heat.1995.1080p-GRP', 'http://a/1')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := database.ExecNErr("insert into dbaudiobooks (id, title, runtime_minutes) values (1, 'Mythos', 900), (2, 'Short', 20)"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbaudiobooks (id, title, runtime_minutes) values (1, 'Mythos', 900), (2, 'Short', 20)",
+	); err != nil {
 		t.Fatal(err)
 	}
 
 	ind := &config.IndexersConfig{Name: "geek"}
-	checkTitle := &config.QualityConfig{Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "geek", HistoryCheckTitle: true}}}
-	urlOnly := &config.QualityConfig{Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "geek"}}}
+	checkTitle := &config.QualityConfig{
+		Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "geek", HistoryCheckTitle: true}},
+	}
+	urlOnly := &config.QualityConfig{
+		Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "geek"}},
+	}
 	s := newTestSearcher(config.MediaTypeMovie)
 
 	mk := func(url, title string) *apiexternal_v2.Nzbwithprio {
@@ -232,7 +263,11 @@ func TestCheckhistoryAndRuntimeSize(t *testing.T) {
 		return e
 	}
 
-	if e := mk("http://a/1", "x"); !s.checkhistory(e, urlOnly) || e.Reason != "already downloaded url" {
+	if e := mk(
+		"http://a/1",
+		"x",
+	); !s.checkhistory(e, urlOnly) ||
+		e.Reason != "already downloaded url" {
 		t.Errorf("known URL: %q", e.Reason)
 	}
 
@@ -240,7 +275,11 @@ func TestCheckhistoryAndRuntimeSize(t *testing.T) {
 		t.Error("title checked although HistoryCheckTitle is off")
 	}
 
-	if e := mk("http://b/2", "Heat.1995.1080p-GRP"); !s.checkhistory(e, checkTitle) || e.Reason != "already downloaded title" {
+	if e := mk(
+		"http://b/2",
+		"Heat.1995.1080p-GRP",
+	); !s.checkhistory(e, checkTitle) ||
+		e.Reason != "already downloaded title" {
 		t.Errorf("known title: %q", e.Reason)
 	}
 
@@ -282,7 +321,9 @@ func TestValidateEntryPriorityRules(t *testing.T) {
 	qual := &config.QualityConfig{
 		Name:                        "HD",
 		UseForPriorityMinDifference: 10,
-		Indexer:                     []config.QualityIndexerConfig{{TemplateIndexer: "geek", CfgRegex: &config.RegexConfig{}}},
+		Indexer: []config.QualityIndexerConfig{
+			{TemplateIndexer: "geek", CfgRegex: &config.RegexConfig{}},
+		},
 	}
 
 	cases := []struct {
@@ -351,7 +392,13 @@ func TestResolutionFromCategory(t *testing.T) {
 
 	for _, tt := range tests {
 		if got := resolutionFromCategory(tt.cat, tt.supported); got != tt.want {
-			t.Errorf("resolutionFromCategory(%q, %v) = %q, want %q", tt.cat, tt.supported, got, tt.want)
+			t.Errorf(
+				"resolutionFromCategory(%q, %v) = %q, want %q",
+				tt.cat,
+				tt.supported,
+				got,
+				tt.want,
+			)
 		}
 	}
 }
@@ -502,7 +549,11 @@ func TestCheckEpisodeFormatUsesRelease(t *testing.T) {
 			entry.NZB.Title = "Show.Name." + tt.releaseID + ".1080p"
 			entry.Info.Identifier = tt.releaseID
 
-			if got := s.checkEpisodeFormat(&source, &entry, entry.Info.Identifier); got != tt.wantSkip {
+			if got := s.checkEpisodeFormat(
+				&source,
+				&entry,
+				entry.Info.Identifier,
+			); got != tt.wantSkip {
 				t.Fatalf("checkEpisodeFormat(%q) = %v, want %v", tt.releaseID, got, tt.wantSkip)
 			}
 		})
@@ -515,9 +566,21 @@ func TestCheckSingleTrack(t *testing.T) {
 		title  string
 		want   bool
 	}{
-		{config.MediaTypeMusic, `Sigur Ros - Live 2013-09-21 - [06/17] - "06-SigurRos-Stormur.flac"`, true},
-		{config.MediaTypeMusic, "Horner, James - The Mask Of Zorro - 05 - The Fencing Lesson.flac", true},
-		{config.MediaTypeMusic, `The Platters-The Very Best Of The Platters(2000)(CD2 of 2)-2-12 Remember When.mp3"`, true},
+		{
+			config.MediaTypeMusic,
+			`Sigur Ros - Live 2013-09-21 - [06/17] - "06-SigurRos-Stormur.flac"`,
+			true,
+		},
+		{
+			config.MediaTypeMusic,
+			"Horner, James - The Mask Of Zorro - 05 - The Fencing Lesson.flac",
+			true,
+		},
+		{
+			config.MediaTypeMusic,
+			`The Platters-The Very Best Of The Platters(2000)(CD2 of 2)-2-12 Remember When.mp3"`,
+			true,
+		},
 		{config.MediaTypeMusic, "VA-Bravo.Hits.Vol.130.2CD-2025", false},
 		{config.MediaTypeMusic, "Artist-Album-WEB-FLAC-2026-GRP", false},
 		{config.MediaTypeAudiobook, "Dan Brown - The Lost Symbol - 002 of 135 01-02.mp3", true},

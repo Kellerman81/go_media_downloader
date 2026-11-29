@@ -16,7 +16,9 @@ const (
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister. A list row
 // is [hash, status, name, size, progress in per mille, ..., 21: status text].
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	token, err := p.token(ctx)
 	if err != nil {
 		return nil, err
@@ -26,8 +28,15 @@ func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v
 		Torrents [][]any `json:"torrents"`
 	}
 
-	err = p.MakeRequestWithHeaders(ctx, http.MethodGet, "/?"+url.Values{"list": {"1"}, "token": {token}}.Encode(),
-		nil, &list, nil, anyAccepted)
+	err = p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodGet,
+		"/?"+url.Values{"list": {"1"}, "token": {token}}.Encode(),
+		nil,
+		&list,
+		nil,
+		anyAccepted,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -45,6 +54,7 @@ func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v
 		permille, _ := row[4].(float64)
 
 		var message string
+
 		if len(row) > 21 {
 			message, _ = row[21].(string)
 		}

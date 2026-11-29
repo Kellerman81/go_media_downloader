@@ -15,11 +15,19 @@ import (
 func TestHandleJobManagementRejectsUnknownList(t *testing.T) {
 	useWantedConfig(t) // movie_EN has "EN Hallmark", movie_DE "DE Hallmark"
 
-	form := url.Values{"job_JobType": {"feeds"}, "job_MediaConfig": {"movie_DE"}, "job_ListName": {"EN Hallmark"}}
+	form := url.Values{
+		"job_JobType":     {"feeds"},
+		"job_MediaConfig": {"movie_DE"},
+		"job_ListName":    {"EN Hallmark"},
+	}
 
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
-	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/jobmanagement", strings.NewReader(form.Encode()))
+	ctx.Request = httptest.NewRequest(
+		http.MethodPost,
+		"/api/admin/jobmanagement",
+		strings.NewReader(form.Encode()),
+	)
 	ctx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	HandleJobManagement(ctx)

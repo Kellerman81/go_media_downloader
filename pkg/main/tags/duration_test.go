@@ -61,5 +61,4 @@ func TestMP3DurationWalkStoppedEarly(t *testing.T) {
 	if d, ok := NativeDuration(writeTemp(t, data)); ok {
 		t.Errorf("NativeDuration = %v, true; want ok=false", d)
 	}
-
 }

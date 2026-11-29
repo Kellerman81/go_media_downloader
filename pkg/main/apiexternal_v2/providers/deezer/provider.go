@@ -96,6 +96,7 @@ func (p *Provider) SearchAlbums(
 	logger.PlAddBuffer.Put(buf)
 
 	var resp deezerSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &resp, nil); err != nil {
 		return nil, err
 	}
@@ -120,6 +121,7 @@ func (p *Provider) GetAlbumByID(
 	logger.PlAddBuffer.Put(buf)
 
 	var album deezerAlbumDetail
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &album, nil); err != nil {
 		return nil, err
 	}
@@ -134,7 +136,10 @@ func (p *Provider) GetAlbumByID(
 	if tracks, err := p.getAlbumTracks(ctx, id); err == nil && len(tracks) > 0 {
 		album.Tracks.Data = tracks
 	} else if err != nil {
-		logger.Logtype("debug", 0).Err(err).Int("album_id", id).Msg("deezer album tracks unavailable")
+		logger.Logtype("debug", 0).
+			Err(err).
+			Int("album_id", id).
+			Msg("deezer album tracks unavailable")
 	}
 
 	return convertAlbumToDetails(&album), nil
@@ -158,6 +163,7 @@ func (p *Provider) getAlbumTracks(ctx context.Context, id int) ([]deezerTrack, e
 
 	for range maxTrackPages {
 		var page deezerTracksList
+
 		if err := p.MakeRequest(ctx, "GET", endpoint, nil, &page, nil); err != nil {
 			return nil, err
 		}

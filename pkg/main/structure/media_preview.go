@@ -32,14 +32,20 @@ const (
 
 var (
 	errNotOrganized     = errors.New("not organized")
-	errPlanNeedsListing = errors.New("the episode's list entry is needed for its file name - it is computed after import")
+	errPlanNeedsListing = errors.New(
+		"the episode's list entry is needed for its file name - it is computed after import",
+	)
 )
 
 // forceMediaIDs points m at the list entry mediaID of cfgp (movies.id,
 // series.id, books.id) instead of what the parser identified: the database
 // row, the list and, for an episode file, the episode ids all come from that
 // entry. It returns the entry's rootpath.
-func forceMediaIDs(m *database.ParseInfo, cfgp *config.MediaTypeConfig, mediaID *uint) (string, error) {
+func forceMediaIDs(
+	m *database.ParseInfo,
+	cfgp *config.MediaTypeConfig,
+	mediaID *uint,
+) (string, error) {
 	handler := mediatype.Get(cfgp.IsType)
 	if handler == nil {
 		return "", errNoValidIDs
@@ -95,7 +101,11 @@ func forceMediaIDs(m *database.ParseInfo, cfgp *config.MediaTypeConfig, mediaID 
 
 // mediaFileSkipReason reports why the structure walk leaves fpath alone, or
 // "" when it organizes it.
-func mediaFileSkipReason(cfgp *config.MediaTypeConfig, pathCfg *config.PathsConfig, fpath string) string {
+func mediaFileSkipReason(
+	cfgp *config.MediaTypeConfig,
+	pathCfg *config.PathsConfig,
+	fpath string,
+) string {
 	ext := filepath.Ext(fpath)
 	if ext == "" {
 		return skipOther
@@ -150,7 +160,7 @@ func CollectMediaFiles(
 
 	filepath.WalkDir(folder, func(fpath string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return nil
+			return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 		}
 
 		if ctx.Err() != nil {
@@ -226,15 +236,18 @@ func PreviewMediaFile(
 	case config.MediaTypeSeries:
 		p.Query.Season, p.Query.Episodes = m.EpisodeNumbers()
 	case config.MediaTypeBook:
-		if p.Query.Author == "" {
-			if author, title, ok := strings.Cut(p.Query.Title, " - "); ok {
-				p.Query.Author, p.Query.Title = logger.TrimSpace(author), logger.TrimSpace(title)
-			}
+		if p.Query.Author != "" {
+			break
+		}
+
+		if author, title, ok := strings.Cut(p.Query.Title, " - "); ok {
+			p.Query.Author, p.Query.Title = logger.TrimSpace(author), logger.TrimSpace(title)
 		}
 	}
 
 	// GetDBIDs rewrites the parsed fields, so it gets its own parse.
 	var matcherDBID uint
+
 	if mm := parser_v2.ParseFile(fpath, true, true, cfgp, -1); mm != nil {
 		err := parser.GetDBIDs(mm, cfgp, true, data != nil && data.AddFound)
 		if handler := mediatype.Get(cfgp.IsType); handler != nil {
@@ -281,8 +294,11 @@ type MediaFilePlan struct {
 	Issues        []PlanIssue
 }
 
-func (p *MediaFilePlan) issue(blocks, deletes bool, format string, args ...any) {
-	p.Issues = append(p.Issues, PlanIssue{Text: fmt.Sprintf(format, args...), Blocks: blocks, Deletes: deletes})
+func (p *MediaFilePlan) issuef(blocks, deletes bool, format string, args ...any) {
+	p.Issues = append(
+		p.Issues,
+		PlanIssue{Text: fmt.Sprintf(format, args...), Blocks: blocks, Deletes: deletes},
+	)
 }
 
 // PlanMediaFile computes, read-only, what organizing fpath with list entry
@@ -329,6 +345,7 @@ func PlanMediaFile(
 
 	case dbID != 0 && cfgp.IsType != config.MediaTypeSeries && listid >= 0 && listid < len(cfgp.Lists):
 		mediatype.Get(cfgp.IsType).SetDBID(m, dbID)
+
 		m.ListID = listid
 
 	default:
@@ -349,7 +366,12 @@ func PlanMediaFile(
 	case config.MediaTypeMovie:
 		namingID = &m.DbmovieID
 
-		database.Scanrowsdyn(false, mtstrings.GetStringsMap(cfgp.IsType, "SelectRuntime"), &m.RuntimeStr, &m.DbmovieID)
+		database.Scanrowsdyn(
+			false,
+			mtstrings.GetStringsMap(cfgp.IsType, "SelectRuntime"),
+			&m.RuntimeStr,
+			&m.DbmovieID,
+		)
 
 	case config.MediaTypeSeries:
 		if !s.planSeriesEpisodes(plan, m, cfgQuality) {
@@ -389,10 +411,18 @@ func PlanMediaFile(
 
 	if mediatype.ShouldCheckOldFilePriority(cfgp.IsType) {
 		mid := mediatype.Get(cfgp.IsType).GetMediaID(m)
-		plan.OldPriority, plan.OldFiles = searcher.Getpriobyfiles(cfgp.IsType, &mid, true, m.Priority, cfgQuality, true)
+
+		plan.OldPriority, plan.OldFiles = searcher.Getpriobyfiles(
+			cfgp.IsType,
+			&mid,
+			true,
+			m.Priority,
+			cfgQuality,
+			true,
+		)
 
 		if plan.OldPriority != 0 && plan.OldPriority >= m.Priority {
-			plan.issue(true, true,
+			plan.issuef(true, true,
 				"the library already has a file of priority %d (new file: %d)",
 				plan.OldPriority, m.Priority)
 		}
@@ -400,8 +430,9 @@ func PlanMediaFile(
 
 	if cfgp.IsType == config.MediaTypeBook {
 		var lower bool
+
 		if plan.OldPriority, lower = bookLowerQuality(m, cfgp, cfgQuality); lower {
-			plan.issue(true, false,
+			plan.issuef(true, false,
 				"the library already has a file of priority %d (new file: %d, format only)",
 				plan.OldPriority, parser.ComparablePriority(m, cfgp))
 		}
@@ -412,7 +443,8 @@ func PlanMediaFile(
 	s.GenerateNamingTemplate(&o, m, namingID)
 
 	if o.Filename == "" {
-		plan.issue(true, false, "no file name could be generated from the naming template")
+		plan.issuef(true, false, "no file name could be generated from the naming template")
+
 		return plan, nil
 	}
 
@@ -421,6 +453,7 @@ func PlanMediaFile(
 
 	planned := scanner.PlannedMovePath(fpath, s.sourcepathCfg, o.TargetPath, o.Filename,
 		scanner.MoveFileOptions{MediaType: cfgp.IsType})
+
 	plan.TargetFolder, plan.TargetFile = filepath.Dir(planned), filepath.Base(planned)
 
 	if len(plan.OldFiles) > 0 {
@@ -440,33 +473,53 @@ func PlanMediaFile(
 // planWalkChecks adds the per-file checks of walkorganizefolder.
 func (s *Organizer) planWalkChecks(plan *MediaFilePlan, fpath, folder string) {
 	if s.sourcepathCfg.MinVideoSize > 0 {
-		if info, err := os.Stat(fpath); err == nil && info.Size() < s.sourcepathCfg.MinVideoSizeByte {
+		if info, err := os.Stat(
+			fpath,
+		); err == nil &&
+			info.Size() < s.sourcepathCfg.MinVideoSizeByte {
 			deletes := false
 			if s.sourcepathCfg.Name != "" {
-				ok, oknorename := scanner.CheckExtensionsType(s.Cfgp.IsType, false, s.sourcepathCfg, filepath.Ext(fpath))
-				deletes = ok || oknorename || !mediatype.HasConfiguredExtensions(s.Cfgp.IsType, s.sourcepathCfg)
+				ok, oknorename := scanner.CheckExtensionsType(
+					s.Cfgp.IsType,
+					false,
+					s.sourcepathCfg,
+					filepath.Ext(fpath),
+				)
+
+				deletes = ok || oknorename ||
+					!mediatype.HasConfiguredExtensions(s.Cfgp.IsType, s.sourcepathCfg)
 			}
 
-			plan.issue(true, deletes, "smaller than min_video_size (%d MB)", s.sourcepathCfg.MinVideoSize)
+			plan.issuef(
+				true,
+				deletes,
+				"smaller than min_video_size (%d MB)",
+				s.sourcepathCfg.MinVideoSize,
+			)
 		}
 	}
 
 	disallowed, tooMany := s.subfileProblem(folder, fpath)
 	if disallowed {
-		plan.issue(true, s.sourcepathCfg.DeleteDisallowed, "the folder contains a disallowed file")
+		plan.issuef(true, s.sourcepathCfg.DeleteDisallowed, "the folder contains a disallowed file")
 	}
 
 	if tooMany {
-		plan.issue(true, false, "the folder holds more than one file of this type")
+		plan.issuef(true, false, "the folder holds more than one file of this type")
 	}
 }
 
 // planSeriesEpisodes mirrors the episode part of Organize: the episodes of
 // the file, their runtime and season, and which of them still want the
 // file. It reports false when that already stops the organize.
-func (s *Organizer) planSeriesEpisodes(plan *MediaFilePlan, m *database.ParseInfo, cfgQuality *config.QualityConfig) bool {
+func (s *Organizer) planSeriesEpisodes(
+	plan *MediaFilePlan,
+	m *database.ParseInfo,
+	cfgQuality *config.QualityConfig,
+) bool {
 	if err := m.Getepisodestoimport(); err != nil || len(m.Episodes) == 0 {
-		plan.issue(true, false, "the file's episodes are not in the series' list entry")
+		plan.issuef(true, false, "the file's episodes are not in the series' list entry")
+
 		return false
 	}
 
@@ -477,18 +530,31 @@ func (s *Organizer) planSeriesEpisodes(plan *MediaFilePlan, m *database.ParseInf
 		&m.SeasonStr,
 	)
 
-	identifiedby := database.Getdatarow[string](false, database.QueryDbseriesGetIdentifiedByID, &m.DbserieID)
+	identifiedby := database.Getdatarow[string](
+		false,
+		database.QueryDbseriesGetIdentifiedByID,
+		&m.DbserieID,
+	)
 
 	if (m.RuntimeStr == "" || m.RuntimeStr == "0") && identifiedby != logger.StrDate {
-		database.Scanrowsdyn(false, mtstrings.GetStringsMap(s.Cfgp.IsType, "SelectRuntime"), &m.RuntimeStr, &m.DbserieID)
+		database.Scanrowsdyn(
+			false,
+			mtstrings.GetStringsMap(s.Cfgp.IsType, "SelectRuntime"),
+			&m.RuntimeStr,
+			&m.DbserieID,
+		)
 
 		if (m.RuntimeStr == "" || m.RuntimeStr == "0") && s.checkruntime {
-			plan.issue(true, false, "neither the episode nor the series has a runtime (check_runtime is on)")
+			plan.issuef(
+				true,
+				false,
+				"neither the episode nor the series has a runtime (check_runtime is on)",
+			)
 		}
 	}
 
 	if m.SeasonStr == "" && identifiedby != logger.StrDate {
-		plan.issue(true, false, "the episode has no season")
+		plan.issuef(true, false, "the episode has no season")
 	}
 
 	// GetSeriesEpisodes decides on the filename's quality, before the probe.
@@ -496,14 +562,24 @@ func (s *Organizer) planSeriesEpisodes(plan *MediaFilePlan, m *database.ParseInf
 
 	wanted := 0
 	for i := range m.Episodes {
-		oldPrio, oldfiles := searcher.Getpriobyfiles(config.MediaTypeSeries, &m.Episodes[i].Num1, true, m.Priority, cfgQuality, true)
+		oldPrio, oldfiles := searcher.Getpriobyfiles(
+			config.MediaTypeSeries,
+			&m.Episodes[i].Num1,
+			true,
+			m.Priority,
+			cfgQuality,
+			true,
+		)
 
 		if m.Priority > oldPrio || oldPrio == 0 {
 			wanted++
 
 			plan.OldFiles = append(plan.OldFiles, oldfiles...)
-		} else if database.Getdatarow[uint](false,
-			"select count() from serie_episode_files where serie_episode_id = ?", &m.Episodes[i].Num1) == 0 {
+		} else if database.Getdatarow[uint](
+			false,
+			"select count() from serie_episode_files where serie_episode_id = ?",
+			&m.Episodes[i].Num1,
+		) == 0 {
 			wanted++
 		}
 
@@ -511,11 +587,17 @@ func (s *Organizer) planSeriesEpisodes(plan *MediaFilePlan, m *database.ParseInf
 	}
 
 	if wanted == 0 {
-		plan.issue(true, true,
+		plan.issuef(true, true,
 			"the library already has files of priority %d or better (new file: %d)",
 			plan.OldPriority, m.Priority)
 	} else if wanted < len(m.Episodes) {
-		plan.issue(false, false, "only %d of %d episodes take the file; the others have better files", wanted, len(m.Episodes))
+		plan.issuef(
+			false,
+			false,
+			"only %d of %d episodes take the file; the others have better files",
+			wanted,
+			len(m.Episodes),
+		)
 	}
 
 	return true
@@ -534,11 +616,13 @@ func (s *Organizer) planVideoChecks(
 	m.File = fpath
 
 	if err := parser.ParseVideoFile(ctx, m, cfgQuality); err != nil {
-		plan.issue(true, errors.Is(err, logger.ErrTracksEmpty), "probing the file failed: %v", err)
+		plan.issuef(true, errors.Is(err, logger.ErrTracksEmpty), "probing the file failed: %v", err)
+
 		return
 	}
 
 	wanted, found, wrong := s.runtimeMismatch(m, runtime, s.checkruntime)
+
 	plan.RuntimeWanted, plan.RuntimeFound = wanted, found
 
 	if plan.RuntimeWanted == 0 && runtime > 0 {
@@ -547,12 +631,18 @@ func (s *Organizer) planVideoChecks(
 	}
 
 	if wrong {
-		plan.issue(true, s.targetpathCfg.MaxRuntimeDifference != 0 && s.targetpathCfg.DeleteWrongRuntime,
-			"runtime %d min, wanted %d min (max_runtime_difference %d)", found, wanted, s.targetpathCfg.MaxRuntimeDifference)
+		plan.issuef(
+			true,
+			s.targetpathCfg.MaxRuntimeDifference != 0 && s.targetpathCfg.DeleteWrongRuntime,
+			"runtime %d min, wanted %d min (max_runtime_difference %d)",
+			found,
+			wanted,
+			s.targetpathCfg.MaxRuntimeDifference,
+		)
 	}
 
 	if s.deletewronglanguage && !s.languageOK(ctx, m, fpath) {
-		plan.issue(true, true, "audio language %v is not in allowed_languages", m.Languages)
+		plan.issuef(true, true, "audio language %v is not in allowed_languages", m.Languages)
 	}
 }
 

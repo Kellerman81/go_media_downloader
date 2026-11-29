@@ -24,7 +24,12 @@ func TestLoadToleratesUnnamedAndDuplicateEntries(t *testing.T) {
 
 	m := GetSettingsMedia("movie_M")
 	if len(m.Lists) != 3 || len(m.ListsMap) != 1 || len(m.ListsMapIdx) != 1 {
-		t.Errorf("lists=%d map=%d idx=%d, want 3/1/1", len(m.Lists), len(m.ListsMap), len(m.ListsMapIdx))
+		t.Errorf(
+			"lists=%d map=%d idx=%d, want 3/1/1",
+			len(m.Lists),
+			len(m.ListsMap),
+			len(m.ListsMapIdx),
+		)
 	}
 
 	if _, ok := m.ListsMap[""]; ok {
@@ -65,7 +70,9 @@ func TestUpdateIsCopyOnWrite(t *testing.T) {
 	oldMovie := old.Media["movie_M"]
 	oldAlpha := old.Path["alpha"]
 
-	if err := UpdateCfgEntry(Conf{Name: "path_alpha", Data: PathsConfig{Name: "alpha", MinSize: 99}}); err != nil {
+	if err := UpdateCfgEntry(
+		Conf{Name: "path_alpha", Data: PathsConfig{Name: "alpha", MinSize: 99}},
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -100,7 +107,9 @@ func TestInvalidUpdateIsNotPersisted(t *testing.T) {
 	before, _ := os.ReadFile(file)
 	snap := getCurrentConfig()
 
-	err := UpdateCfgEntry(Conf{Name: "indexer_idx", Data: IndexersConfig{Name: "idx"}}) // missing URL
+	err := UpdateCfgEntry(
+		Conf{Name: "indexer_idx", Data: IndexersConfig{Name: "idx"}},
+	) // missing URL
 	if err == nil {
 		t.Fatal("expected validation error")
 	}
@@ -123,7 +132,8 @@ func TestInvalidUpdateIsNotPersisted(t *testing.T) {
 func TestConfigHelpersWithoutSnapshot(t *testing.T) {
 	useSnapshot(t, nil)
 
-	if GetCfgAll() != nil || GetSettingTemplatesFor("quality") != nil || GetSettingsDownloaderAll() != nil {
+	if GetCfgAll() != nil || GetSettingTemplatesFor("quality") != nil ||
+		GetSettingsDownloaderAll() != nil {
 		t.Error("helpers returned data without a config")
 	}
 

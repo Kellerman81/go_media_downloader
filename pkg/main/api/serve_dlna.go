@@ -57,6 +57,7 @@ func dlnaAccess() *userAccess {
 func dlnaGuard(c *gin.Context) {
 	if !localRequest(c.Request) {
 		c.AbortWithStatus(http.StatusForbidden)
+
 		return
 	}
 
@@ -90,18 +91,30 @@ func HandleDLNADevice(c *gin.Context) {
 func scpd(actions []string, vars []string) []byte {
 	var b strings.Builder
 
-	b.WriteString(xml.Header + `<scpd xmlns="urn:schemas-upnp-org:service-1-0"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>`)
+	b.WriteString(
+		xml.Header + `<scpd xmlns="urn:schemas-upnp-org:service-1-0"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>`,
+	)
 
 	for _, a := range actions {
 		name, args, _ := strings.Cut(a, ":")
-		b.WriteString("<action><name>" + name + "</name><argumentList>")
+
+		b.WriteString("<action><name>")
+		b.WriteString(name)
+		b.WriteString("</name><argumentList>")
 
 		for arg := range strings.SplitSeq(args, ",") {
 			f := strings.Fields(arg)
-			if len(f) == 3 {
-				b.WriteString("<argument><name>" + f[1] + "</name><direction>" + f[0] + "</direction><relatedStateVariable>" +
-					f[2] + "</relatedStateVariable></argument>")
+			if len(f) != 3 {
+				continue
 			}
+
+			b.WriteString("<argument><name>")
+			b.WriteString(f[1])
+			b.WriteString("</name><direction>")
+			b.WriteString(f[0])
+			b.WriteString("</direction><relatedStateVariable>")
+			b.WriteString(f[2])
+			b.WriteString("</relatedStateVariable></argument>")
 		}
 
 		b.WriteString("</argumentList></action>")
@@ -117,7 +130,13 @@ func scpd(actions []string, vars []string) []byte {
 			events = "yes"
 		}
 
-		b.WriteString(`<stateVariable sendEvents="` + events + `"><name>` + f[0] + "</name><dataType>" + f[1] + "</dataType></stateVariable>")
+		b.WriteString(`<stateVariable sendEvents="`)
+		b.WriteString(events)
+		b.WriteString(`"><name>`)
+		b.WriteString(f[0])
+		b.WriteString("</name><dataType>")
+		b.WriteString(f[1])
+		b.WriteString("</dataType></stateVariable>")
 	}
 
 	b.WriteString("</serviceStateTable></scpd>")
@@ -135,9 +154,17 @@ var (
 			"out Result A_ARG_TYPE_Result,out NumberReturned A_ARG_TYPE_Count,out TotalMatches A_ARG_TYPE_Count," +
 			"out UpdateID A_ARG_TYPE_UpdateID",
 	}, []string{
-		"SearchCapabilities string", "SortCapabilities string", "SystemUpdateID ui4 events", "A_ARG_TYPE_ObjectID string",
-		"A_ARG_TYPE_BrowseFlag string", "A_ARG_TYPE_Filter string", "A_ARG_TYPE_Index ui4", "A_ARG_TYPE_Count ui4",
-		"A_ARG_TYPE_SortCriteria string", "A_ARG_TYPE_Result string", "A_ARG_TYPE_UpdateID ui4",
+		"SearchCapabilities string",
+		"SortCapabilities string",
+		"SystemUpdateID ui4 events",
+		"A_ARG_TYPE_ObjectID string",
+		"A_ARG_TYPE_BrowseFlag string",
+		"A_ARG_TYPE_Filter string",
+		"A_ARG_TYPE_Index ui4",
+		"A_ARG_TYPE_Count ui4",
+		"A_ARG_TYPE_SortCriteria string",
+		"A_ARG_TYPE_Result string",
+		"A_ARG_TYPE_UpdateID ui4",
 	})
 	dlnaCMSCPD = scpd([]string{
 		"GetProtocolInfo:out Source SourceProtocolInfo,out Sink SinkProtocolInfo",
@@ -147,14 +174,30 @@ var (
 			"out PeerConnectionManager A_ARG_TYPE_ConnectionManager,out PeerConnectionID A_ARG_TYPE_ConnectionID," +
 			"out Direction A_ARG_TYPE_Direction,out Status A_ARG_TYPE_ConnectionStatus",
 	}, []string{
-		"SourceProtocolInfo string events", "SinkProtocolInfo string events", "CurrentConnectionIDs string events",
-		"A_ARG_TYPE_ConnectionID i4", "A_ARG_TYPE_RcsID i4", "A_ARG_TYPE_AVTransportID i4", "A_ARG_TYPE_ProtocolInfo string",
-		"A_ARG_TYPE_ConnectionManager string", "A_ARG_TYPE_Direction string", "A_ARG_TYPE_ConnectionStatus string",
+		"SourceProtocolInfo string events",
+		"SinkProtocolInfo string events",
+		"CurrentConnectionIDs string events",
+		"A_ARG_TYPE_ConnectionID i4",
+		"A_ARG_TYPE_RcsID i4",
+		"A_ARG_TYPE_AVTransportID i4",
+		"A_ARG_TYPE_ProtocolInfo string",
+		"A_ARG_TYPE_ConnectionManager string",
+		"A_ARG_TYPE_Direction string",
+		"A_ARG_TYPE_ConnectionStatus string",
 	})
 )
 
-func HandleDLNACDSCPD(c *gin.Context) { c.Data(http.StatusOK, `text/xml; charset="utf-8"`, dlnaCDSCPD) }
-func HandleDLNACMSCPD(c *gin.Context) { c.Data(http.StatusOK, `text/xml; charset="utf-8"`, dlnaCMSCPD) }
+func HandleDLNACDSCPD(
+	c *gin.Context,
+) {
+	c.Data(http.StatusOK, `text/xml; charset="utf-8"`, dlnaCDSCPD)
+}
+
+func HandleDLNACMSCPD(
+	c *gin.Context,
+) {
+	c.Data(http.StatusOK, `text/xml; charset="utf-8"`, dlnaCMSCPD)
+}
 
 // HandleDLNAEvent accepts event subscriptions; the content never changes
 // in a way worth an event, so none are sent.
@@ -176,7 +219,7 @@ func HandleDLNAEvent(c *gin.Context) {
 // of its child elements.
 func soapArgs(r io.Reader) (string, map[string]string) {
 	dec := xml.NewDecoder(io.LimitReader(r, 64<<10))
-	args := map[string]string{}
+	args := make(map[string]string)
 	action, depth, current := "", 0, ""
 
 	for {
@@ -189,16 +232,18 @@ func soapArgs(r io.Reader) (string, map[string]string) {
 		case xml.StartElement:
 			depth++
 
-			switch {
-			case depth == 3:
+			switch depth {
+			case 3:
 				action = t.Name.Local
-			case depth == 4:
+			case 4:
 				current = t.Name.Local
 			}
+
 		case xml.CharData:
 			if depth == 4 && current != "" {
 				args[current] += string(t)
 			}
+
 		case xml.EndElement:
 			depth--
 		}
@@ -223,8 +268,19 @@ func soapFault(c *gin.Context, code int, desc string) {
 
 // dlnaProtocols are the formats DLNA lists as served.
 var dlnaProtocols = []string{
-	"video/x-matroska", "video/mp4", "video/x-msvideo", "video/mp2t", "video/quicktime", "video/webm", "video/mpeg",
-	"audio/mpeg", "audio/flac", "audio/mp4", "audio/ogg", "audio/wav", "image/jpeg",
+	"video/x-matroska",
+	"video/mp4",
+	"video/x-msvideo",
+	"video/mp2t",
+	"video/quicktime",
+	"video/webm",
+	"video/mpeg",
+	"audio/mpeg",
+	"audio/flac",
+	"audio/mp4",
+	"audio/ogg",
+	"audio/wav",
+	"image/jpeg",
 }
 
 // HandleDLNACMControl answers the ConnectionManager actions.
@@ -238,13 +294,25 @@ func HandleDLNACMControl(c *gin.Context) {
 			src[i] = "http-get:*:" + p + ":*"
 		}
 
-		soapReply(c, "ConnectionManager", action, "<Source>"+strings.Join(src, ",")+"</Source><Sink></Sink>")
+		soapReply(
+			c,
+			"ConnectionManager",
+			action,
+			"<Source>"+strings.Join(src, ",")+"</Source><Sink></Sink>",
+		)
+
 	case "GetCurrentConnectionIDs":
 		soapReply(c, "ConnectionManager", action, "<ConnectionIDs>0</ConnectionIDs>")
 	case "GetCurrentConnectionInfo":
-		soapReply(c, "ConnectionManager", action, "<RcsID>-1</RcsID><AVTransportID>-1</AVTransportID><ProtocolInfo></ProtocolInfo>"+
-			"<PeerConnectionManager></PeerConnectionManager><PeerConnectionID>-1</PeerConnectionID><Direction>Output</Direction>"+
-			"<Status>OK</Status>")
+		soapReply(
+			c,
+			"ConnectionManager",
+			action,
+			"<RcsID>-1</RcsID><AVTransportID>-1</AVTransportID><ProtocolInfo></ProtocolInfo>"+
+				"<PeerConnectionManager></PeerConnectionManager><PeerConnectionID>-1</PeerConnectionID><Direction>Output</Direction>"+
+				"<Status>OK</Status>",
+		)
+
 	default:
 		soapFault(c, 401, "Invalid Action")
 	}
@@ -265,8 +333,12 @@ func HandleDLNACDControl(c *gin.Context) {
 		start, _ := strconv.Atoi(strings.TrimSpace(args["StartingIndex"]))
 		count, _ := strconv.Atoi(strings.TrimSpace(args["RequestedCount"]))
 
-		d := &dlnaBrowser{c: c, base: "http://" + c.Request.Host, groups: groupsOf(accessOf(c), "movie", "series", "album", "audiobook"),
-			lang: requestLanguage(c)}
+		d := &dlnaBrowser{
+			c:      c,
+			base:   "http://" + c.Request.Host,
+			groups: groupsOf(accessOf(c), "movie", "series", "album", "audiobook"),
+			lang:   requestLanguage(c),
+		}
 
 		var (
 			total int
@@ -283,11 +355,18 @@ func HandleDLNACDControl(c *gin.Context) {
 
 		if !ok {
 			soapFault(c, 701, "No such object")
+
 			return
 		}
 
-		soapReply(c, "ContentDirectory", action, "<Result>"+xmlEscape(d.didl())+"</Result><NumberReturned>"+strconv.Itoa(d.n)+
-			"</NumberReturned><TotalMatches>"+strconv.Itoa(total)+"</TotalMatches><UpdateID>1</UpdateID>")
+		soapReply(
+			c,
+			"ContentDirectory",
+			action,
+			"<Result>"+xmlEscape(d.didl())+"</Result><NumberReturned>"+strconv.Itoa(d.n)+
+				"</NumberReturned><TotalMatches>"+strconv.Itoa(total)+"</TotalMatches><UpdateID>1</UpdateID>",
+		)
+
 	default:
 		soapFault(c, 401, "Invalid Action")
 	}
@@ -324,11 +403,22 @@ func (d *dlnaBrowser) group(key string) *libGroup {
 
 func (d *dlnaBrowser) container(id, parent, title, class string, children int, art string) {
 	d.n++
-	d.b.WriteString(`<container id="` + xmlEscape(id) + `" parentID="` + xmlEscape(parent) + `" restricted="1" searchable="0" childCount="` +
-		strconv.Itoa(children) + `"><dc:title>` + xmlEscape(title) + `</dc:title><upnp:class>` + class + `</upnp:class>`)
+	d.b.WriteString(`<container id="`)
+	d.b.WriteString(xmlEscape(id))
+	d.b.WriteString(`" parentID="`)
+	d.b.WriteString(xmlEscape(parent))
+	d.b.WriteString(`" restricted="1" searchable="0" childCount="`)
+	d.b.WriteString(strconv.Itoa(children))
+	d.b.WriteString(`"><dc:title>`)
+	d.b.WriteString(xmlEscape(title))
+	d.b.WriteString(`</dc:title><upnp:class>`)
+	d.b.WriteString(class)
+	d.b.WriteString(`</upnp:class>`)
 
 	if art != "" {
-		d.b.WriteString(`<upnp:albumArtURI dlna:profileID="JPEG_TN">` + xmlEscape(d.base+art) + `</upnp:albumArtURI>`)
+		d.b.WriteString(`<upnp:albumArtURI dlna:profileID="JPEG_TN">`)
+		d.b.WriteString(xmlEscape(d.base + art))
+		d.b.WriteString(`</upnp:albumArtURI>`)
 	}
 
 	d.b.WriteString(`</container>`)
@@ -337,27 +427,46 @@ func (d *dlnaBrowser) container(id, parent, title, class string, children int, a
 // item writes a playable object with a resource per file.
 func (d *dlnaBrowser) item(id, parent, class string, it *jfItem, r *jfRow, playKind, art string) {
 	d.n++
-	d.b.WriteString(`<item id="` + xmlEscape(id) + `" parentID="` + xmlEscape(parent) + `" restricted="1"><dc:title>` +
-		xmlEscape(it.Name) + `</dc:title><upnp:class>` + class + `</upnp:class>`)
+	d.b.WriteString(`<item id="`)
+	d.b.WriteString(xmlEscape(id))
+	d.b.WriteString(`" parentID="`)
+	d.b.WriteString(xmlEscape(parent))
+	d.b.WriteString(`" restricted="1"><dc:title>`)
+	d.b.WriteString(xmlEscape(it.Name))
+	d.b.WriteString(`</dc:title><upnp:class>`)
+	d.b.WriteString(class)
+	d.b.WriteString(`</upnp:class>`)
 
 	if r.Year > 0 {
-		d.b.WriteString(`<dc:date>` + strconv.Itoa(r.Year) + `-01-01</dc:date>`)
+		d.b.WriteString(`<dc:date>`)
+		d.b.WriteString(strconv.Itoa(r.Year))
+		d.b.WriteString(`-01-01</dc:date>`)
 	}
 
 	if it.Overview != "" {
-		d.b.WriteString(`<dc:description>` + xmlEscape(it.Overview) + `</dc:description>`)
+		d.b.WriteString(`<dc:description>`)
+		d.b.WriteString(xmlEscape(it.Overview))
+		d.b.WriteString(`</dc:description>`)
 	}
 
 	for _, g := range it.Genres {
-		d.b.WriteString(`<upnp:genre>` + xmlEscape(g) + `</upnp:genre>`)
+		d.b.WriteString(`<upnp:genre>`)
+		d.b.WriteString(xmlEscape(g))
+		d.b.WriteString(`</upnp:genre>`)
 	}
 
 	if r.Artist != "" {
-		d.b.WriteString(`<upnp:artist>` + xmlEscape(r.Artist) + `</upnp:artist><dc:creator>` + xmlEscape(r.Artist) + `</dc:creator>`)
+		d.b.WriteString(`<upnp:artist>`)
+		d.b.WriteString(xmlEscape(r.Artist))
+		d.b.WriteString(`</upnp:artist><dc:creator>`)
+		d.b.WriteString(xmlEscape(r.Artist))
+		d.b.WriteString(`</dc:creator>`)
 	}
 
 	if it.Album != "" {
-		d.b.WriteString(`<upnp:album>` + xmlEscape(it.Album) + `</upnp:album>`)
+		d.b.WriteString(`<upnp:album>`)
+		d.b.WriteString(xmlEscape(it.Album))
+		d.b.WriteString(`</upnp:album>`)
 	}
 
 	if it.IndexNumber != nil && *it.IndexNumber > 0 {
@@ -366,11 +475,19 @@ func (d *dlnaBrowser) item(id, parent, class string, it *jfItem, r *jfRow, playK
 			tag = "upnp:episodeNumber"
 		}
 
-		d.b.WriteString(`<` + tag + `>` + strconv.Itoa(*it.IndexNumber) + `</` + tag + `>`)
+		d.b.WriteString(`<`)
+		d.b.WriteString(tag)
+		d.b.WriteString(`>`)
+		d.b.WriteString(strconv.Itoa(*it.IndexNumber))
+		d.b.WriteString(`</`)
+		d.b.WriteString(tag)
+		d.b.WriteString(`>`)
 	}
 
 	if art != "" {
-		d.b.WriteString(`<upnp:albumArtURI dlna:profileID="JPEG_TN">` + xmlEscape(d.base+art) + `</upnp:albumArtURI>`)
+		d.b.WriteString(`<upnp:albumArtURI dlna:profileID="JPEG_TN">`)
+		d.b.WriteString(xmlEscape(d.base + art))
+		d.b.WriteString(`</upnp:albumArtURI>`)
 	}
 
 	for _, f := range jfFilesOf(it.ID) {
@@ -379,18 +496,38 @@ func (d *dlnaBrowser) item(id, parent, class string, it *jfItem, r *jfRow, playK
 			ct = "application/octet-stream"
 		}
 
-		d.b.WriteString(`<res protocolInfo="http-get:*:` + ct + `:` + dlnaFlags + `"`)
+		d.b.WriteString(`<res protocolInfo="http-get:*:`)
+		d.b.WriteString(ct)
+		d.b.WriteString(`:`)
+		d.b.WriteString(dlnaFlags)
+		d.b.WriteString(`"`)
 
 		if f.Size > 0 {
-			d.b.WriteString(` size="` + strconv.FormatInt(f.Size, 10) + `"`)
+			d.b.WriteString(` size="`)
+			d.b.WriteString(strconv.FormatInt(f.Size, 10))
+			d.b.WriteString(`"`)
 		}
 
 		if r.Runtime > 0 {
-			d.b.WriteString(` duration="` + dlnaDuration(r.Runtime) + `"`)
+			d.b.WriteString(` duration="`)
+			d.b.WriteString(dlnaDuration(r.Runtime))
+			d.b.WriteString(`"`)
 		}
 
 		name := path.Base(strings.ReplaceAll(f.Location, "\\", "/"))
-		d.b.WriteString(`>` + xmlEscape(d.base+"/dlna/res/"+f.Kind+"/"+strconv.FormatUint(f.ID, 10)+"/"+url.PathEscape(name)) + `</res>`)
+
+		d.b.WriteString(`>`)
+		d.b.WriteString(
+			xmlEscape(
+				d.base + "/dlna/res/" + f.Kind + "/" + strconv.FormatUint(
+					f.ID,
+					10,
+				) + "/" + url.PathEscape(
+					name,
+				),
+			),
+		)
+		d.b.WriteString(`</res>`)
 	}
 
 	d.b.WriteString(`</item>`)
@@ -401,15 +538,32 @@ func dlnaDuration(s float64) string {
 	ms := int64(s * 1000)
 	h, m, sec := ms/3600000, ms/60000%60, ms/1000%60
 
-	return strconv.FormatInt(h, 10) + ":" + twoDigits(int(m)) + ":" + twoDigits(int(sec)) + "." + strconv.FormatInt(1000+ms%1000, 10)[1:]
+	return strconv.FormatInt(
+		h,
+		10,
+	) + ":" + twoDigits(
+		int(m),
+	) + ":" + twoDigits(
+		int(sec),
+	) + "." + strconv.FormatInt(1000+ms%1000, 10)[1:]
 }
 
 // rows runs an item query of the browser's groups and returns the
 // translated items.
-func (d *dlnaBrowser) rows(code byte, groups []libGroup, cond string, args []any, order string, start, count int) ([]jfRow, []jfItem, int) {
+func (d *dlnaBrowser) rows(
+	code byte,
+	groups []libGroup,
+	cond string,
+	args []any,
+	order string,
+	start, count int,
+) ([]jfRow, []jfItem, int) {
 	k := jfKinds[code]
 
-	rows, total := jfRows(k, jfQuery{Groups: groups, Cond: cond, Args: args, Order: order, Start: start, Limit: count})
+	rows, total := jfRows(
+		k,
+		jfQuery{Groups: groups, Cond: cond, Args: args, Order: order, Start: start, Limit: count},
+	)
 
 	return rows, jfItems(k, rows, "", d.lang), total
 }
@@ -430,9 +584,26 @@ func (d *dlnaBrowser) emit(code byte, parent string, rows []jfRow, items []jfIte
 
 		switch code {
 		case jfMovie:
-			d.item("m/"+n, parent, "object.item.videoItem.movie", it, r, "movie", d.cover("movie", r.DbID))
+			d.item(
+				"m/"+n,
+				parent,
+				"object.item.videoItem.movie",
+				it,
+				r,
+				"movie",
+				d.cover("movie", r.DbID),
+			)
+
 		case jfSeries:
-			d.container("s/"+n, parent, it.Name, "object.container.storageFolder", len(jfSeasons(d.groups, r.ID)), d.cover("series", r.DbID))
+			d.container(
+				"s/"+n,
+				parent,
+				it.Name,
+				"object.container.storageFolder",
+				len(jfSeasons(d.groups, r.ID)),
+				d.cover("series", r.DbID),
+			)
+
 		case jfEpisode:
 			title := it.Name
 			if r.Idx > 0 {
@@ -440,17 +611,67 @@ func (d *dlnaBrowser) emit(code byte, parent string, rows []jfRow, items []jfIte
 			}
 
 			it.Name = title
-			d.item("e/"+n, parent, "object.item.videoItem", it, r, "episode", d.cover("series", r.Db2))
+			d.item(
+				"e/"+n,
+				parent,
+				"object.item.videoItem",
+				it,
+				r,
+				"episode",
+				d.cover("series", r.Db2),
+			)
+
 		case jfArtist:
-			d.container("ar/"+strings.TrimPrefix(parent, "g/")+"/"+n, parent, it.Name, "object.container.person.musicArtist", r.Children, "")
+			d.container(
+				"ar/"+strings.TrimPrefix(parent, "g/")+"/"+n,
+				parent,
+				it.Name,
+				"object.container.person.musicArtist",
+				r.Children,
+				"",
+			)
+
 		case jfAlbum:
-			d.container("al/"+n, parent, it.Name, "object.container.album.musicAlbum", r.Children, d.cover("album", r.DbID))
+			d.container(
+				"al/"+n,
+				parent,
+				it.Name,
+				"object.container.album.musicAlbum",
+				r.Children,
+				d.cover("album", r.DbID),
+			)
+
 		case jfTrack:
-			d.item("t/"+n, parent, "object.item.audioItem.musicTrack", it, r, "track", d.cover("album", r.Db2))
+			d.item(
+				"t/"+n,
+				parent,
+				"object.item.audioItem.musicTrack",
+				it,
+				r,
+				"track",
+				d.cover("album", r.Db2),
+			)
+
 		case jfBook:
-			d.container("b/"+n, parent, it.Name, "object.container.album", r.Children, d.cover("audiobook", r.DbID))
+			d.container(
+				"b/"+n,
+				parent,
+				it.Name,
+				"object.container.album",
+				r.Children,
+				d.cover("audiobook", r.DbID),
+			)
+
 		case jfBookPart:
-			d.item("bp/"+n, parent, "object.item.audioItem.audioBook", it, r, "audiobook", d.cover("audiobook", r.Db2))
+			d.item(
+				"bp/"+n,
+				parent,
+				"object.item.audioItem.audioBook",
+				it,
+				r,
+				"audiobook",
+				d.cover("audiobook", r.Db2),
+			)
 		}
 	}
 }
@@ -485,17 +706,35 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 
 		for i := min(start, end); i < end; i++ {
 			if i == len(d.groups) {
-				d.container("pl", "0", trText(d.lang, t("Playlists")), "object.container.storageFolder", len(playlists), "")
+				d.container(
+					"pl",
+					"0",
+					trText(d.lang, t("Playlists")),
+					"object.container.storageFolder",
+					len(playlists),
+					"",
+				)
+
 				continue
 			}
 
 			g := &d.groups[i]
-			_, n := jfRows(jfKinds[map[string]byte{"movie": jfMovie, "series": jfSeries, "album": jfArtist, "audiobook": jfBook}[g.Kind.Type]],
-				jfQuery{Groups: []libGroup{*g}, Limit: 1})
-			d.container("g/"+dlnaGroupKey(g.Name), "0", groupTitle(g, d.lang), "object.container.storageFolder", n, "")
+			_, n := jfRows(
+				jfKinds[map[string]byte{"movie": jfMovie, "series": jfSeries, "album": jfArtist, "audiobook": jfBook}[g.Kind.Type]],
+				jfQuery{Groups: []libGroup{*g}, Limit: 1},
+			)
+			d.container(
+				"g/"+dlnaGroupKey(g.Name),
+				"0",
+				groupTitle(g, d.lang),
+				"object.container.storageFolder",
+				n,
+				"",
+			)
 		}
 
 		return total, true
+
 	case "pl":
 		user := accName(accessOf(d.c))
 		playlists, views := database.GetPlaylists(user), savedViews(user)
@@ -510,16 +749,31 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 		for i := min(start, end); i < end; i++ {
 			if i >= len(playlists) {
 				v := &views[i-len(playlists)]
-				d.container("sv/"+strconv.FormatUint(smartID(v), 10), "pl", v.Name, "object.container.playlistContainer", 0, "")
+				d.container(
+					"sv/"+strconv.FormatUint(smartID(v), 10),
+					"pl",
+					v.Name,
+					"object.container.playlistContainer",
+					0,
+					"",
+				)
 
 				continue
 			}
 
 			p := &playlists[i]
-			d.container("p/"+strconv.FormatUint(uint64(p.ID), 10), "pl", p.Name, "object.container.playlistContainer", p.Items, "")
+			d.container(
+				"p/"+strconv.FormatUint(uint64(p.ID), 10),
+				"pl",
+				p.Name,
+				"object.container.playlistContainer",
+				p.Items,
+				"",
+			)
 		}
 
 		return total, true
+
 	case "sv":
 		v, ok := smartView(accName(accessOf(d.c)), num(1))
 		if !ok {
@@ -540,6 +794,7 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 		d.emit(code, id, page, jfItems(jfKinds[code], page, "", d.lang))
 
 		return len(rows), true
+
 	case "p":
 		pid := uint(num(1))
 		if p, err := database.GetPlaylist(accName(accessOf(d.c)), &pid); err != nil || p.ID == 0 {
@@ -559,6 +814,7 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 		}
 
 		return len(entries), true
+
 	case "g":
 		g := d.group(parts[1])
 		if g == nil {
@@ -570,6 +826,7 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 		d.emit(code, id, rows, items)
 
 		return total, true
+
 	case "s":
 		seasons := jfSeasons(d.groups, num(1))
 		if len(seasons) == 0 {
@@ -583,33 +840,75 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 
 		for i := min(start, end); i < end; i++ {
 			s := &seasons[i]
-			d.container("se/"+parts[1]+"/"+strconv.Itoa(s.Season), id, jfSeasonName(s.Season), "object.container.storageFolder", s.Files,
-				d.cover("series", s.DbID))
+			d.container(
+				"se/"+parts[1]+"/"+strconv.Itoa(s.Season),
+				id,
+				jfSeasonName(s.Season),
+				"object.container.storageFolder",
+				s.Files,
+				d.cover("series", s.DbID),
+			)
 		}
 
 		return len(seasons), true
+
 	case "se":
-		rows, items, total := d.rows(jfEpisode, d.groups, " AND x.parent_id = ? AND x.pidx = ?", []any{num(1), num(2)}, "x.idx", start, count)
+		rows, items, total := d.rows(
+			jfEpisode,
+			d.groups,
+			" AND x.parent_id = ? AND x.pidx = ?",
+			[]any{num(1), num(2)},
+			"x.idx",
+			start,
+			count,
+		)
 		d.emit(jfEpisode, id, rows, items)
 
 		return total, true
+
 	case "ar":
 		g := d.group(parts[1])
 		if g == nil {
 			return 0, false
 		}
 
-		rows, items, total := d.rows(jfAlbum, []libGroup{*g}, " AND x.artist_id = ?", []any{num(2)}, "x.year, x.name", start, count)
+		rows, items, total := d.rows(
+			jfAlbum,
+			[]libGroup{*g},
+			" AND x.artist_id = ?",
+			[]any{num(2)},
+			"x.year, x.name",
+			start,
+			count,
+		)
 		d.emit(jfAlbum, id, rows, items)
 
 		return total, true
+
 	case "al":
-		rows, items, total := d.rows(jfTrack, d.groups, " AND x.parent_id = ?", []any{num(1)}, "x.pidx, x.idx, x.loc", start, count)
+		rows, items, total := d.rows(
+			jfTrack,
+			d.groups,
+			" AND x.parent_id = ?",
+			[]any{num(1)},
+			"x.pidx, x.idx, x.loc",
+			start,
+			count,
+		)
 		d.emit(jfTrack, id, rows, items)
 
 		return total, true
+
 	case "b":
-		rows, items, total := d.rows(jfBookPart, d.groups, " AND x.parent_id = ?", []any{num(1)}, "x.pidx, x.idx, x.loc", start, count)
+		rows, items, total := d.rows(
+			jfBookPart,
+			d.groups,
+			" AND x.parent_id = ?",
+			[]any{num(1)},
+			"x.pidx, x.idx, x.loc",
+			start,
+			count,
+		)
 		d.emit(jfBookPart, id, rows, items)
 
 		return total, true
@@ -636,23 +935,37 @@ func (d *dlnaBrowser) metadata(id string) bool {
 	switch {
 	case id == "0":
 		d.container("0", "-1", serverName(), "object.container.storageFolder", len(d.groups), "")
+
 		return true
+
 	case parts[0] == "g" && len(parts) == 2:
 		if g := d.group(parts[1]); g != nil {
 			d.container(id, "0", groupTitle(g, d.lang), "object.container.storageFolder", 0, "")
+
 			return true
 		}
+
 	case parts[0] == "se" && len(parts) == 3:
 		n, _ := strconv.Atoi(parts[2])
 		d.container(id, "s/"+parts[1], jfSeasonName(n), "object.container.storageFolder", 0, "")
 
 		return true
+
 	case parts[0] == "ar" && len(parts) == 3:
 		rows, items, _ := d.rows(jfArtist, d.groups, " AND x.id = ?", []any{parts[2]}, "", 0, 1)
 		if len(rows) > 0 {
-			d.container(id, "g/"+parts[1], items[0].Name, "object.container.person.musicArtist", rows[0].Children, "")
+			d.container(
+				id,
+				"g/"+parts[1],
+				items[0].Name,
+				"object.container.person.musicArtist",
+				rows[0].Children,
+				"",
+			)
+
 			return true
 		}
+
 	case len(parts) == 2:
 		code := map[string]byte{"m": jfMovie, "s": jfSeries, "e": jfEpisode, "al": jfAlbum, "t": jfTrack, "b": jfBook, "bp": jfBookPart}[parts[0]]
 		if code != 0 {
@@ -668,6 +981,7 @@ func HandleDLNAResource(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -683,6 +997,7 @@ func HandleDLNACover(c *gin.Context) {
 	k := libKindByType(c.Param("type"))
 	if err != nil || k == nil || !accessOf(c).allowsDB(k, &id) {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 

@@ -52,14 +52,20 @@ type GUID struct {
 }
 
 type watchlistResponse struct {
-	MediaContainer struct {
-		Metadata []WatchlistItem `json:"Metadata"`
-	} `json:"MediaContainer"`
+	MediaContainer watchlistResponseMediaContainer `json:"MediaContainer"`
+}
+
+// watchlistResponseMediaContainer is the MediaContainer part of watchlistResponse.
+type watchlistResponseMediaContainer struct {
+	Metadata []WatchlistItem `json:"Metadata"`
 }
 
 // GetWatchlist retrieves the watchlist of the account owning the token.
 // The endpoint has no per-user filter, so no username is taken.
-func (p *Provider) GetWatchlist(ctx context.Context, serverURL, token string) ([]WatchlistItem, error) {
+func (p *Provider) GetWatchlist(
+	ctx context.Context,
+	serverURL, token string,
+) ([]WatchlistItem, error) {
 	if serverURL == "" || token == "" {
 		return nil, errMissingServer
 	}

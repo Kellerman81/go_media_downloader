@@ -32,8 +32,16 @@ func TestEditionTitles(t *testing.T) {
 		t.Errorf("pillars: %v", got)
 	}
 
-	bridges := []olEditionEntry{ed("Die Brucken Der Freiheit", "ger"), ed("Die Brücken der Freiheit.", "ger"), ed("A Place Called Freedom", "eng")}
-	if got := editionTitles(bridges, []string{"de", "en"}); got["de"] != "Die Brücken der Freiheit" || got["en"] != "A Place Called Freedom" {
+	bridges := []olEditionEntry{
+		ed("Die Brucken Der Freiheit", "ger"),
+		ed("Die Brücken der Freiheit.", "ger"),
+		ed("A Place Called Freedom", "eng"),
+	}
+	if got := editionTitles(
+		bridges,
+		[]string{"de", "en"},
+	); got["de"] != "Die Brücken der Freiheit" ||
+		got["en"] != "A Place Called Freedom" {
 		t.Errorf("bridges: %v", got)
 	}
 

@@ -25,6 +25,7 @@ type Provider struct {
 // "http://host:20100") with the API key from Tribler's settings.
 func NewProvider(baseURL, apiKey string) *Provider {
 	cfg := base.ServiceConfig("tribler", strings.TrimRight(baseURL, "/")+"/api")
+
 	cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "X-Api-Key", apiKey
 
 	return &Provider{BaseClient: base.NewBaseClient(cfg)}
@@ -48,7 +49,14 @@ func (p *Provider) AddTorrent(
 	ctx context.Context,
 	req apiexternal_v2.TorrentAddRequest,
 ) (*apiexternal_v2.TorrentAddResponse, error) {
-	body, err := json.Marshal(addRequest{URI: req.URL, Destination: req.SavePath, AnonHops: AnonymityHops, SafeSeeding: true})
+	body, err := json.Marshal(
+		addRequest{
+			URI:         req.URL,
+			Destination: req.SavePath,
+			AnonHops:    AnonymityHops,
+			SafeSeeding: true,
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +65,14 @@ func (p *Provider) AddTorrent(
 		Infohash string `json:"infohash"`
 	}
 
-	if err := p.MakeRequest(ctx, http.MethodPut, "/downloads", bytes.NewReader(body), &resp, nil); err != nil {
+	if err := p.MakeRequest(
+		ctx,
+		http.MethodPut,
+		"/downloads",
+		bytes.NewReader(body),
+		&resp,
+		nil,
+	); err != nil {
 		return nil, err
 	}
 

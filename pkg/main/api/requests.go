@@ -23,9 +23,14 @@ import (
 
 // requestListField is the form field naming the target list, per kind.
 var requestListField = map[string][]string{
-	"movie": {"movie_list", "manualMovie_list"}, "series": {"series_list", "manualSeries_list"},
-	"book": {"book_list", "manualBook_list"}, "audiobook": {"audiobook_list", "manualAudiobook_list"},
-	"album": {"music_list"},
+	"movie":  {"movie_list", "manualMovie_list"},
+	"series": {"series_list", "manualSeries_list"},
+	"book": {
+		"book_list",
+		"manualBook_list",
+	},
+	"audiobook": {"audiobook_list", "manualAudiobook_list"},
+	"album":     {"music_list"},
 }
 
 // bufferedWriter holds a handler's response so it can be changed before it
@@ -52,6 +57,7 @@ func requestable(kind string, h gin.HandlerFunc) gin.HandlerFunc {
 		acc := accessOf(c)
 		if acc.Admin() {
 			h(c)
+
 			return
 		}
 
@@ -67,6 +73,7 @@ func requestable(kind string, h gin.HandlerFunc) gin.HandlerFunc {
 
 		orig := c.Writer
 		buf := &bufferedWriter{ResponseWriter: orig, status: http.StatusOK}
+
 		c.Writer = buf
 
 		h(c)
@@ -84,7 +91,13 @@ func requestable(kind string, h gin.HandlerFunc) gin.HandlerFunc {
 					title = it.Title
 				}
 
-				r := database.MediaRequest{Username: acc.Name, Kind: kind, EntryID: id, Listname: listname, Title: title}
+				r := database.MediaRequest{
+					Username: acc.Name,
+					Kind:     kind,
+					EntryID:  id,
+					Listname: listname,
+					Title:    title,
+				}
 				if err := database.HoldMediaRequest(&r); err == nil {
 					held = append(held, title)
 					notifyAccountEvent(c, providers.EventRequested, "/api/admin/requests",
@@ -105,6 +118,7 @@ func requestable(kind string, h gin.HandlerFunc) gin.HandlerFunc {
 		}
 
 		orig.WriteHeader(buf.status)
+
 		_, _ = orig.Write(body)
 	}
 }
@@ -112,23 +126,38 @@ func requestable(kind string, h gin.HandlerFunc) gin.HandlerFunc {
 // RequestsPage lists the open requests (/admin/requests, admins).
 func RequestsPage(c *gin.Context) {
 	renderPageIn(c, "Requests", true, html.Div(html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader("fa-solid fa-inbox", "Requests",
-			"Media requesting users added. It is in their list but not searched until you approve it; rejecting removes it again."),
+		renderEnhancedPageHeader(
+			"fa-solid fa-inbox",
+			"Requests",
+			"Media requesting users added. It is in their list but not searched until you approve it; rejecting removes it again.",
+		),
 		html.Div(html.ID("requestsContent"), renderRequests(getCSRFToken(c), ""))))
 }
 
 func renderRequests(csrf, alert string) gomponents.Node {
 	reqs := database.GetMediaRequests()
 	if len(reqs) == 0 {
-		return html.Div(gomponents.Raw(alert), html.P(html.Class("text-muted"), gomponents.Text("No open requests.")))
+		return html.Div(
+			gomponents.Raw(alert),
+			html.P(html.Class("text-muted"), gomponents.Text("No open requests.")),
+		)
 	}
 
 	button := func(action, class, icon, label string, id uint, confirm string) gomponents.Node {
-		return html.Button(html.Type("button"), html.Class("btn btn-sm "+class+" me-1"),
-			hx.Post("/api/admin/requests/"+action), hx.Vals(`{"id": "`+strconv.FormatUint(uint64(id), 10)+`"}`),
-			hx.Headers(wizardCSRFHeader(csrf)), hx.Target("#requestsContent"), hx.Swap("innerHTML"),
+		return html.Button(
+			html.Type("button"),
+			html.Class("btn btn-sm "+class+" me-1"),
+			hx.Post(
+				"/api/admin/requests/"+action,
+			),
+			hx.Vals(`{"id": "`+strconv.FormatUint(uint64(id), 10)+`"}`),
+			hx.Headers(wizardCSRFHeader(csrf)),
+			hx.Target("#requestsContent"),
+			hx.Swap("innerHTML"),
 			gomponents.If(confirm != "", hx.Confirm(confirm)),
-			html.I(html.Class("fa-solid "+icon+" me-1")), gomponents.Text(label))
+			html.I(html.Class("fa-solid "+icon+" me-1")),
+			gomponents.Text(label),
+		)
 	}
 
 	qualities := getQualityProfileNames()
@@ -139,9 +168,14 @@ func renderRequests(csrf, alert string) gomponents.Node {
 		k := libKindByType(r.Kind)
 		rowID := "req" + strconv.FormatUint(uint64(r.ID), 10)
 
-		title := gomponents.Node(gomponents.Text(r.Title))
+		title := gomponents.Text(r.Title)
 		if k != nil {
-			title = html.A(html.Href("/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10)), gomponents.Text(r.Title))
+			title = html.A(
+				html.Href(
+					"/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
+				),
+				gomponents.Text(r.Title),
+			)
 		}
 
 		rows = append(rows, html.Tr(html.ID(rowID),
@@ -151,19 +185,58 @@ func renderRequests(csrf, alert string) gomponents.Node {
 			html.Td(title),
 			html.Td(requestListSelect(r)),
 			html.Td(requestQualitySelect(qualities, database.RequestEntryQuality(r))),
-			html.Td(html.Class("text-end text-nowrap"),
-				html.Button(html.Type("button"), html.Class("btn btn-sm btn-success me-1"),
-					hx.Post("/api/admin/requests/approve"), hx.Vals(`{"id": "`+strconv.FormatUint(uint64(r.ID), 10)+`"}`),
-					hx.Include("#"+rowID+" select"), hx.Headers(wizardCSRFHeader(csrf)), hx.Target("#requestsContent"), hx.Swap("innerHTML"),
-					html.I(html.Class("fa-solid fa-check me-1")), gomponents.Text("Approve")),
-				button("reject", "btn-outline-danger", "fa-xmark", "Reject", r.ID, "Remove "+r.Title+" from "+r.Listname+"?"))))
+			html.Td(
+				html.Class("text-end text-nowrap"),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-success me-1"),
+					hx.Post(
+						"/api/admin/requests/approve",
+					),
+					hx.Vals(`{"id": "`+strconv.FormatUint(uint64(r.ID), 10)+`"}`),
+					hx.Include(
+						"#"+rowID+" select",
+					),
+					hx.Headers(wizardCSRFHeader(csrf)),
+					hx.Target("#requestsContent"),
+					hx.Swap("innerHTML"),
+					html.I(html.Class("fa-solid fa-check me-1")),
+					gomponents.Text("Approve"),
+				),
+				button(
+					"reject",
+					"btn-outline-danger",
+					"fa-xmark",
+					"Reject",
+					r.ID,
+					"Remove "+r.Title+" from "+r.Listname+"?",
+				),
+			)))
 	}
 
-	return html.Div(gomponents.Raw(alert),
-		html.Div(html.Class("table-responsive"), html.Table(html.Class("table table-sm align-middle"),
-			html.THead(html.Tr(html.Th(gomponents.Text("Requested")), html.Th(gomponents.Text("By")), html.Th(gomponents.Text("Type")),
-				html.Th(gomponents.Text("Title")), html.Th(gomponents.Text("List")), html.Th(gomponents.Text("Quality")), html.Th())),
-			html.TBody(gomponents.Group(rows)))))
+	return html.Div(
+		gomponents.Raw(alert),
+		html.Div(
+			html.Class("table-responsive"),
+			html.Table(
+				html.Class("table table-sm align-middle"),
+				html.THead(
+					html.Tr(
+						html.Th(gomponents.Text("Requested")),
+						html.Th(gomponents.Text("By")),
+						html.Th(gomponents.Text("Type")),
+						html.Th(
+							gomponents.Text("Title"),
+						),
+						html.Th(gomponents.Text("List")),
+						html.Th(gomponents.Text("Quality")),
+						html.Th(),
+					),
+				),
+				html.TBody(gomponents.Group(rows)),
+			),
+		),
+	)
 }
 
 func requestFromForm(c *gin.Context) (*database.MediaRequest, bool) {
@@ -179,7 +252,10 @@ func requestFromForm(c *gin.Context) (*database.MediaRequest, bool) {
 
 func requestsReply(c *gin.Context, msg, level string) {
 	c.Header("Content-Type", "text/html")
-	c.String(http.StatusOK, renderComponentToString(renderRequests(getCSRFToken(c), renderAlert(msg, level))))
+	c.String(
+		http.StatusOK,
+		renderComponentToString(renderRequests(getCSRFToken(c), renderAlert(msg, level))),
+	)
 }
 
 // HandleRequestApprove lets a requested entry be searched (/admin/requests/approve).
@@ -187,23 +263,43 @@ func HandleRequestApprove(c *gin.Context) {
 	r, ok := requestFromForm(c)
 	if !ok {
 		requestsReply(c, "The request no longer exists.", "warning")
+
 		return
 	}
 
-	listname, quality := strings.TrimSpace(c.PostForm("list")), strings.TrimSpace(c.PostForm("quality"))
+	listname, quality := strings.TrimSpace(
+		c.PostForm("list"),
+	), strings.TrimSpace(
+		c.PostForm("quality"),
+	)
 
-	if listname != "" && !slices.ContainsFunc(requestGroupLists(r), func(l string) bool { return strings.EqualFold(l, listname) }) {
-		requestsReply(c, "Not approved: "+listname+" is not a list of the media group of "+r.Listname+".", "danger")
+	if listname != "" &&
+		!slices.ContainsFunc(
+			requestGroupLists(r),
+			func(l string) bool { return strings.EqualFold(l, listname) },
+		) {
+		requestsReply(
+			c,
+			"Not approved: "+listname+" is not a list of the media group of "+r.Listname+".",
+			"danger",
+		)
+
 		return
 	}
 
 	if _, ok := config.GetSettingsQualityOk(quality); quality != "" && !ok {
-		requestsReply(c, "Not approved: the quality profile "+quality+" is not configured.", "danger")
+		requestsReply(
+			c,
+			"Not approved: the quality profile "+quality+" is not configured.",
+			"danger",
+		)
+
 		return
 	}
 
 	if err := database.ApproveMediaRequest(r, listname, quality); err != nil {
 		requestsReply(c, "Not approved: "+err.Error(), "danger")
+
 		return
 	}
 
@@ -212,10 +308,18 @@ func HandleRequestApprove(c *gin.Context) {
 		where = " (moved to " + listname + ")"
 	}
 
-	providers.NotifyUser(r.Username, providers.EventRequest, "Request approved: "+r.Title,
+	providers.NotifyUser(
+		r.Username,
+		providers.EventRequest,
+		"Request approved: "+r.Title,
 		r.Title+" was approved and will be searched. You get another message once it was downloaded.",
-		"/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10))
-	requestsReply(c, r.Title+" approved"+where+": it is searched with the next scheduled search.", "success")
+		"/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
+	)
+	requestsReply(
+		c,
+		r.Title+" approved"+where+": it is searched with the next scheduled search.",
+		"success",
+	)
 }
 
 // HandleRequestReject removes a requested entry from its list (/admin/requests/reject).
@@ -223,23 +327,37 @@ func HandleRequestReject(c *gin.Context) {
 	r, ok := requestFromForm(c)
 	if !ok {
 		requestsReply(c, "The request no longer exists.", "warning")
+
 		return
 	}
 
 	if k := libKindByType(r.Kind); k != nil {
 		if err := deleteLibraryEntry(k, new(uint64(r.EntryID))); err != nil {
 			requestsReply(c, "Not removed: "+err.Error(), "danger")
+
 			return
 		}
 	}
 
 	_ = database.CloseMediaRequest(&r.ID)
-	providers.NotifyUser(r.Username, providers.EventRequest, "Request declined: "+r.Title, r.Title+" was declined by an admin and removed again.", "")
+	providers.NotifyUser(
+		r.Username,
+		providers.EventRequest,
+		"Request declined: "+r.Title,
+		r.Title+" was declined by an admin and removed again.",
+		"",
+	)
 	requestsReply(c, r.Title+" rejected and removed from "+r.Listname+".", "success")
 }
 
 // requestConfigPrefix is the media config name prefix of a request kind.
-var requestConfigPrefix = map[string]string{"movie": "movie", "series": "serie", "album": "music", "audiobook": "audiobook", "book": "book"}
+var requestConfigPrefix = map[string]string{
+	"movie":     "movie",
+	"series":    "serie",
+	"album":     "music",
+	"audiobook": "audiobook",
+	"book":      "book",
+}
 
 // requestGroupLists are the lists of the media group a request's list
 // belongs to: a list of another group isn't searched by this one, so the
@@ -267,24 +385,49 @@ func requestListSelect(r *database.MediaRequest) gomponents.Node {
 
 	opts := make([]gomponents.Node, 0, len(lists))
 	for _, l := range lists {
-		opts = append(opts, html.Option(html.Value(l), gomponents.If(strings.EqualFold(l, r.Listname), html.Selected()), gomponents.Text(l)))
+		opts = append(
+			opts,
+			html.Option(
+				html.Value(l),
+				gomponents.If(strings.EqualFold(l, r.Listname), html.Selected()),
+				gomponents.Text(l),
+			),
+		)
 	}
 
-	return html.Select(html.Class("form-select form-select-sm"), html.Name("list"), gomponents.Attr("aria-label", "List"),
-		gomponents.Group(opts))
+	return html.Select(
+		html.Class("form-select form-select-sm"),
+		html.Name("list"),
+		gomponents.Attr("aria-label", "List"),
+		gomponents.Group(opts),
+	)
 }
 
 // requestQualitySelect picks the quality profile; the entry's preselected.
 func requestQualitySelect(names []string, current string) gomponents.Node {
 	opts := make([]gomponents.Node, 0, len(names)+1)
 	if current != "" && !slices.Contains(names, current) {
-		opts = append(opts, html.Option(html.Value(current), html.Selected(), gomponents.Text(current)))
+		opts = append(
+			opts,
+			html.Option(html.Value(current), html.Selected(), gomponents.Text(current)),
+		)
 	}
 
 	for _, n := range names {
-		opts = append(opts, html.Option(html.Value(n), gomponents.If(n == current, html.Selected()), gomponents.Text(n)))
+		opts = append(
+			opts,
+			html.Option(
+				html.Value(n),
+				gomponents.If(n == current, html.Selected()),
+				gomponents.Text(n),
+			),
+		)
 	}
 
-	return html.Select(html.Class("form-select form-select-sm"), html.Name("quality"), gomponents.Attr("aria-label", "Quality profile"),
-		gomponents.Group(opts))
+	return html.Select(
+		html.Class("form-select form-select-sm"),
+		html.Name("quality"),
+		gomponents.Attr("aria-label", "Quality profile"),
+		gomponents.Group(opts),
+	)
 }

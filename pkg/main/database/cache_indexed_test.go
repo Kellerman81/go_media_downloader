@@ -286,7 +286,8 @@ func TestCompositeKey(t *testing.T) {
 		t.Errorf("makeCompositeKey = %q", got)
 	}
 
-	if makeCompositeKey(1, "A") != makeCompositeKey(1, "a") || makeCompositeKey(1, "a") == makeCompositeKey(2, "a") {
+	if makeCompositeKey(1, "A") != makeCompositeKey(1, "a") ||
+		makeCompositeKey(1, "a") == makeCompositeKey(2, "a") {
 		t.Error("composite keys do not normalise case or do not separate ids")
 	}
 }

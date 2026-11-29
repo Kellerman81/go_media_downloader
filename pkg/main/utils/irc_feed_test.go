@@ -211,7 +211,12 @@ func TestIRCConnectJoinAfterNickServTimeout(t *testing.T) {
 	t.Cleanup(func() { ircIdentifyTimeout = old })
 
 	addr, accept := fakeIRCServer(t)
-	cl := &config.ListsConfig{IRCServer: addr, IRCNick: "bot", IRCChannels: []string{"#a"}, IRCNickServPassword: "pw"}
+	cl := &config.ListsConfig{
+		IRCServer:           addr,
+		IRCNick:             "bot",
+		IRCChannels:         []string{"#a"},
+		IRCNickServPassword: "pw",
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -241,7 +246,11 @@ func TestIRCIdentifyResult(t *testing.T) {
 		{":srv 900 bot bot!u@h bot :You are now logged in as bot", true, true},
 		{":srv 904 bot :SASL authentication failed", true, false},
 		{":NickServ!NickServ@services. NOTICE bot :You are now identified for bot.", true, true},
-		{":nickserv!s@services NOTICE bot :Password accepted - you are now recognized.", true, true},
+		{
+			":nickserv!s@services NOTICE bot :Password accepted - you are now recognized.",
+			true,
+			true,
+		},
 		{":NickServ!s@services NOTICE bot :Invalid password for bot.", true, false},
 		{":NickServ!s@services NOTICE bot :This nickname is registered.", false, false},
 		{":evil!u@h NOTICE bot :You are now identified", false, false},
@@ -250,7 +259,14 @@ func TestIRCIdentifyResult(t *testing.T) {
 
 	for _, tt := range tests {
 		if done, ok := ircIdentifyResult(tt.line); done != tt.done || ok != tt.ok {
-			t.Errorf("ircIdentifyResult(%q) = %v, %v; want %v, %v", tt.line, done, ok, tt.done, tt.ok)
+			t.Errorf(
+				"ircIdentifyResult(%q) = %v, %v; want %v, %v",
+				tt.line,
+				done,
+				ok,
+				tt.done,
+				tt.ok,
+			)
 		}
 	}
 }

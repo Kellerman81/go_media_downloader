@@ -465,7 +465,10 @@ func (*handler) SearchConfigByName(
 }
 
 // RecordDownloadHistory records a movie download in the movie_histories table.
-func (*handler) RecordDownloadHistory(nzb *apiexternal_v2.Nzbwithprio, targetPath string) (uint, error) {
+func (*handler) RecordDownloadHistory(
+	nzb *apiexternal_v2.Nzbwithprio,
+	targetPath string,
+) (uint, error) {
 	var (
 		movieID, dbmovieID uint
 		qualityProfile     string
@@ -492,6 +495,7 @@ func (*handler) RecordDownloadHistory(nzb *apiexternal_v2.Nzbwithprio, targetPat
 	}
 
 	var indexerName string
+
 	if nzb.NZB.Indexer != nil {
 		indexerName = nzb.NZB.Indexer.Name
 	}
@@ -687,6 +691,7 @@ func (h *handler) FillNotifyData(
 	id *uint,
 ) (title, year, externalID, series, season, episode, identifier string, ok bool) {
 	var dbmovie database.Dbmovie
+
 	if dbmovie.GetDbmovieByIDP(id) != nil {
 		return "", "", "", "", "", "", "", false
 	}

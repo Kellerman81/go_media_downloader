@@ -14,24 +14,40 @@ type MonitoredCollection struct {
 // on (on=false stops it).
 func MonitorCollection(collectionID int, name, listname string, on bool) error {
 	if !on {
-		return ExecNErr("DELETE FROM movie_collections WHERE collection_id = ? AND listname = ? COLLATE NOCASE", collectionID, listname)
+		return ExecNErr(
+			"DELETE FROM movie_collections WHERE collection_id = ? AND listname = ? COLLATE NOCASE",
+			collectionID,
+			listname,
+		)
 	}
 
-	return ExecNErr("INSERT INTO movie_collections (collection_id, name, listname) VALUES (?, ?, ?) "+
-		"ON CONFLICT (collection_id, listname) DO UPDATE SET name = excluded.name", collectionID, name, listname)
+	return ExecNErr(
+		"INSERT INTO movie_collections (collection_id, name, listname) VALUES (?, ?, ?) "+
+			"ON CONFLICT (collection_id, listname) DO UPDATE SET name = excluded.name",
+		collectionID,
+		name,
+		listname,
+	)
 }
 
 // CollectionMonitored reports whether the list gets the collection's new
 // movies.
 func CollectionMonitored(collectionID int, listname string) bool {
-	return Getdatarow[bool](false, "SELECT EXISTS(SELECT 1 FROM movie_collections WHERE collection_id = ? AND listname = ? COLLATE NOCASE)",
-		collectionID, listname)
+	return Getdatarow[bool](
+		false,
+		"SELECT EXISTS(SELECT 1 FROM movie_collections WHERE collection_id = ? AND listname = ? COLLATE NOCASE)",
+		collectionID,
+		listname,
+	)
 }
 
 // GetMonitoredCollections returns all monitored collections.
 func GetMonitoredCollections() []MonitoredCollection {
-	return StructscanT[MonitoredCollection](false, 0,
-		"SELECT id, collection_id, name, listname, COALESCE(last_check, '') AS last_check FROM movie_collections ORDER BY name")
+	return StructscanT[MonitoredCollection](
+		false,
+		0,
+		"SELECT id, collection_id, name, listname, COALESCE(last_check, '') AS last_check FROM movie_collections ORDER BY name",
+	)
 }
 
 // TouchCollectionCheck records that the collection was just checked.

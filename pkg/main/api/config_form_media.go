@@ -299,12 +299,8 @@ func renderMediaForm(
 
 	return html.Div(
 		html.Class(ClassArrayItem),
-		html.Style("margin: 10px;"),
 		html.Button(
-			html.Class("card-header accordion-button w-100 border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); padding: 0.75rem 1rem; font-weight: 600; text-align: left; cursor: pointer;",
-			),
+			html.Class("card-header accordion-button w-100 border-0 px-3 py-3 fw-semibold"),
 			html.Type("button"),
 			gomponents.Attr("data-bs-toggle", "collapse"),
 			gomponents.Attr("data-bs-target", "#"+collapseId),
@@ -543,24 +539,19 @@ func renderMediaArraySection(
 
 	return html.Div(
 		html.Class("accordion-item"),
-		html.Style("border: 1px solid #dee2e6; border-radius: 8px; margin-bottom: 0.5rem;"),
 		html.H2(
 			html.Class("accordion-header"),
 			html.ID("heading"+id),
 			html.Button(
 				html.Class(buttonClass),
-				html.Style(
-					"background-color: #fff; border: none; padding: 0.75rem 1rem; font-weight: 600;",
-				),
 				html.Type("button"),
 				gomponents.Attr("data-bs-toggle", "collapse"),
 				gomponents.Attr("data-bs-target", "#collapse"+id),
 				gomponents.Attr("aria-expanded", fmt.Sprintf("%t", expanded)),
 				gomponents.Attr("aria-controls", "collapse"+id),
-				html.I(html.Class("fas fa-list me-2 text-muted")),
 				gomponents.Text(title),
 				html.Span(
-					html.Class("badge bg-secondary ms-2"),
+					html.Class("badge text-bg-secondary ms-2"),
 					gomponents.Text(fmt.Sprintf("%d", len(items))),
 				),
 			),
@@ -571,8 +562,7 @@ func renderMediaArraySection(
 			gomponents.Attr("aria-labelledby", "heading"+id),
 			gomponents.Attr("data-bs-parent", "#"+parentAccordion),
 			html.Div(
-				html.Class("accordion-body p-3"),
-				html.Style("background-color: #fff;"),
+				html.Class("accordion-body"),
 				gomponents.If(len(items) > 0,
 					html.Div(html.Class("mb-3"), gomponents.Group(items)),
 				),
@@ -587,6 +577,31 @@ func renderMediaArraySection(
 					gomponents.Text(addButtonText),
 				),
 			),
+		),
+	)
+}
+
+// renderMediaGroupSection is a section of media groups with its add button.
+func renderMediaGroupSection(
+	title, typev string,
+	groups []config.MediaTypeConfig,
+	csrfToken, hint string,
+) gomponents.Node {
+	forms := make([]gomponents.Node, 0, len(groups))
+	for i := range groups {
+		forms = append(forms, renderMediaForm(typev, i, &groups[i], csrfToken))
+	}
+
+	return html.Div(
+		html.Class("mb-4"),
+		html.H4(gomponents.Text(title)),
+		html.P(html.Class("text-muted small"), gomponents.Text(hint)),
+		html.Div(html.ID(typev+"Container"), gomponents.Group(forms)),
+		createAddButton(
+			"Add "+title+" Config",
+			"#"+typev+"Container",
+			"/api/manage/media/form/"+typev,
+			csrfToken,
 		),
 	)
 }
@@ -710,6 +725,25 @@ func renderMediaConfig(configv *config.MediaConfig, csrfToken string) gomponents
 					"#musicContainer",
 					"/api/manage/media/form/music",
 					csrfToken,
+				),
+			),
+
+			renderMediaGroupSection(
+				"Pictures",
+				"pictures",
+				configv.Pictures,
+				csrfToken,
+				t(
+					"Folders of pictures for the Photos page: scanned, never downloaded or changed. Accounts see a group when picture_GROUPNAME is among their media groups.",
+				),
+			),
+			renderMediaGroupSection(
+				"Games",
+				"games",
+				configv.Games,
+				csrfToken,
+				t(
+					"Game collections for the Games page: ROMs played in the browser, zipped DOS and Windows games. Accounts see a group when game_GROUPNAME is among their media groups.",
 				),
 			),
 

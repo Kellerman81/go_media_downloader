@@ -16,23 +16,32 @@ func TestJellyfinGenres(t *testing.T) {
 	var genres jfTestResult
 	jfGetJSON(t, f, h, "/jellyfin/Genres?ParentId="+jfGroupID("movie_EN"), &genres)
 
-	if len(genres.Items) != 2 || genres.Items[0].Name != "Horror" || genres.Items[1].Name != "Sci-Fi" {
+	if len(genres.Items) != 2 || genres.Items[0].Name != "Horror" ||
+		genres.Items[1].Name != "Sci-Fi" {
 		t.Fatalf("genres: %+v", genres)
 	}
 
 	jfGenreNames.Clear() // as after a restart: found again by name
 
 	var movies jfTestResult
-	jfGetJSON(t, f, h, "/jellyfin/Items?Recursive=true&IncludeItemTypes=Movie&GenreIds="+genres.Items[1].ID, &movies)
+	jfGetJSON(
+		t,
+		f,
+		h,
+		"/jellyfin/Items?Recursive=true&IncludeItemTypes=Movie&GenreIds="+genres.Items[1].ID,
+		&movies,
+	)
 
-	if movies.TotalRecordCount != 1 || movies.Items[0].Name != "Alien" || len(movies.Items[0].GenreItems) != 2 {
+	if movies.TotalRecordCount != 1 || movies.Items[0].Name != "Alien" ||
+		len(movies.Items[0].GenreItems) != 2 {
 		t.Fatalf("by genre: %+v", movies)
 	}
 
 	var music jfTestResult
 	jfGetJSON(t, f, h, "/jellyfin/MusicGenres", &music)
 
-	if len(music.Items) != 2 || music.Items[0].Name != "pop" || music.Items[0].Type != "MusicGenre" {
+	if len(music.Items) != 2 || music.Items[0].Name != "pop" ||
+		music.Items[0].Type != "MusicGenre" {
 		t.Fatalf("music genres: %+v", music)
 	}
 }
@@ -63,16 +72,24 @@ func TestJellyfinBoxSets(t *testing.T) {
 	}
 
 	var sets jfTestResult
-	jfGetJSON(t, f, h, "/jellyfin/Items?ParentId="+jfGroupID("movie_EN")+"&IncludeItemTypes=BoxSet&Recursive=true", &sets)
+	jfGetJSON(
+		t,
+		f,
+		h,
+		"/jellyfin/Items?ParentId="+jfGroupID("movie_EN")+"&IncludeItemTypes=BoxSet&Recursive=true",
+		&sets,
+	)
 
-	if len(sets.Items) != 1 || sets.Items[0].Name != "Alien Collection" || sets.Items[0].ChildCount != 2 {
+	if len(sets.Items) != 1 || sets.Items[0].Name != "Alien Collection" ||
+		sets.Items[0].ChildCount != 2 {
 		t.Fatalf("box sets: %+v", sets)
 	}
 
 	var movies jfTestResult
 	jfGetJSON(t, f, h, "/jellyfin/Items?ParentId="+sets.Items[0].ID, &movies)
 
-	if len(movies.Items) != 2 || movies.Items[0].Name != "Alien" || movies.Items[1].Name != "Aliens" {
+	if len(movies.Items) != 2 || movies.Items[0].Name != "Alien" ||
+		movies.Items[1].Name != "Aliens" {
 		t.Fatalf("box set movies: %+v", movies)
 	}
 
@@ -86,7 +103,6 @@ func TestJellyfinBoxSets(t *testing.T) {
 	if len(sets.Items) != 0 {
 		t.Fatalf("set of one movie: %+v", sets)
 	}
-
 }
 
 func viewTypes(r jfTestResult) string {
@@ -105,7 +121,8 @@ func TestJellyfinNoWebClient(t *testing.T) {
 
 	for _, p := range []string{"/jellyfin/", "/jellyfin/web/index.html"} {
 		w := f.do(t, "GET", p, nil, nil)
-		if w.Code != 200 || !strings.Contains(w.Body.String(), "Swiftfin") || strings.ContainsRune(w.Body.String(), trOpen) {
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "Swiftfin") ||
+			strings.ContainsRune(w.Body.String(), trOpen) {
 			t.Errorf("%s: %d %s", p, w.Code, w.Body)
 		}
 	}
@@ -116,7 +133,15 @@ func TestJellyfinNoWebClient(t *testing.T) {
 func TestJellyfinPerson(t *testing.T) {
 	f := clientTestData(t)
 
-	if err := database.SaveMediaExtras("movie", 1, []database.MediaCast{{PersonID: 10205, Name: "Sigourney Weaver", Character: "Ripley", Profile: "/w.jpg"}}, nil, nil); err != nil {
+	if err := database.SaveMediaExtras(
+		"movie",
+		1,
+		[]database.MediaCast{
+			{PersonID: 10205, Name: "Sigourney Weaver", Character: "Ripley", Profile: "/w.jpg"},
+		},
+		nil,
+		nil,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -131,7 +156,13 @@ func TestJellyfinPerson(t *testing.T) {
 	}
 
 	var titles jfTestResult
-	jfGetJSON(t, f, h, "/jellyfin/Items?PersonIds="+person+"&IncludeItemTypes=Movie,Series&Recursive=true", &titles)
+	jfGetJSON(
+		t,
+		f,
+		h,
+		"/jellyfin/Items?PersonIds="+person+"&IncludeItemTypes=Movie,Series&Recursive=true",
+		&titles,
+	)
 
 	if len(titles.Items) != 1 || titles.Items[0].Name != "Alien" {
 		t.Fatalf("filmography: %+v", titles)

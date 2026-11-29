@@ -37,7 +37,11 @@ func TestPublicEndpointWithoutToken(t *testing.T) {
 
 	p := newTestProvider(t, func(w http.ResponseWriter, r *http.Request) {
 		gotKey, gotAuth = r.Header.Get("trakt-api-key"), r.Header.Get("Authorization")
-		_, _ = w.Write([]byte(`[{"type":"show","show":{"title":"S","ids":{"trakt":1,"tvdb":42,"imdb":"tt1"}}}]`))
+		_, _ = w.Write(
+			[]byte(
+				`[{"type":"show","show":{"title":"S","ids":{"trakt":1,"tvdb":42,"imdb":"tt1"}}}]`,
+			),
+		)
 	})
 
 	res, err := p.SearchSeries(context.Background(), "s", 0)

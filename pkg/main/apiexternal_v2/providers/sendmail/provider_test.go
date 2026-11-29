@@ -21,7 +21,15 @@ func TestSplitRecipients(t *testing.T) {
 }
 
 func TestBuildMessageHeaders(t *testing.T) {
-	msg := string(buildMessage("me@example.org", []string{"a@x.org"}, "Grüße", "line1\nline2", time.Unix(0, 0).UTC()))
+	msg := string(
+		buildMessage(
+			"me@example.org",
+			[]string{"a@x.org"},
+			"Grüße",
+			"line1\nline2",
+			time.Unix(0, 0).UTC(),
+		),
+	)
 
 	for _, want := range []string{
 		"Subject: =?utf-8?q?Gr=C3=BC=C3=9Fe?=\r\n",
@@ -118,7 +126,10 @@ func TestSendWithoutCredentialsSkipsAuth(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	resp, err := p.SendNotification(ctx, apiexternal_v2.NotificationRequest{Title: "T", Message: "M"})
+	resp, err := p.SendNotification(
+		ctx,
+		apiexternal_v2.NotificationRequest{Title: "T", Message: "M"},
+	)
 	if err != nil || !resp.Success {
 		t.Fatalf("SendNotification: %v", err)
 	}

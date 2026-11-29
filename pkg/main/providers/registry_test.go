@@ -60,9 +60,21 @@ func clearMetadataProviders(t *testing.T) {
 
 	registryMutex.Lock()
 	saved := []any{
-		omdbProvider, tmdbProvider, traktProvider, tvdbProvider, tvmazeProvider, audnexProvider,
-		openlibraryProvider, goodreadsProvider, musicbrainzProvider, acoustidProvider, lastfmProvider,
-		discogsProvider, deezerProvider, theaudiodbProvider, itunesProvider,
+		omdbProvider,
+		tmdbProvider,
+		traktProvider,
+		tvdbProvider,
+		tvmazeProvider,
+		audnexProvider,
+		openlibraryProvider,
+		goodreadsProvider,
+		musicbrainzProvider,
+		acoustidProvider,
+		lastfmProvider,
+		discogsProvider,
+		deezerProvider,
+		theaudiodbProvider,
+		itunesProvider,
 	}
 	savedAudible := audibleProviders
 	audibleProviders = map[string]*audible.Provider{}
@@ -127,8 +139,12 @@ func TestMetadataProviderRegistry(t *testing.T) {
 
 	if GetOMDB() != om || GetTMDB() != tm || GetTrakt() != tr || GetTVDB() != tv || GetTVMaze() != mz ||
 		GetAudnex() != an || GetOpenLibrary() != ol || GetGoodreads() != gr || GetMusicBrainz() != mb ||
-		GetAcoustID() != ac || GetLastFM() != lf || GetDiscogs() != dc || GetDeezer() != dz ||
-		GetTheAudioDB() != ta || GetITunes() != it || GetAudible("de") != au {
+		GetAcoustID() != ac || GetLastFM() != lf ||
+		GetDiscogs() != dc ||
+		GetDeezer() != dz ||
+		GetTheAudioDB() != ta ||
+		GetITunes() != it ||
+		GetAudible("de") != au {
 		t.Error("a getter returned a different provider than was set")
 	}
 

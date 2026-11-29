@@ -48,33 +48,20 @@ func dashboardStyle() gomponents.Node {
 		.dashboard a.dash-link-card:hover .dash-card { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.12); }
 		.dashboard .dash-icon { width: 40px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
 			color: var(--dash-color); background: color-mix(in srgb, var(--dash-color) 12%, transparent); flex-shrink: 0; }
-		.dashboard .dash-step { display: flex; gap: .75rem; align-items: flex-start; padding: .6rem 0; border-bottom: 1px solid #f1f3f5; }
+		.dashboard .dash-step { display: flex; gap: .75rem; align-items: flex-start; padding: .6rem 0; border-bottom: 1px solid var(--bs-border-color-translucent); }
 		.dashboard .dash-step:last-child { border-bottom: 0; }
 		.dashboard .dash-guide-item { display: flex; gap: .6rem; padding: .45rem .5rem; border-radius: 8px; text-decoration: none; color: inherit; }
-		.dashboard .dash-guide-item:hover { background: #f8f9fa; }
-		.dashboard .dash-list li { padding: .4rem 0; border-bottom: 1px solid #f1f3f5; }
+		.dashboard .dash-guide-item:hover { background: var(--bs-tertiary-bg); }
+		.dashboard .dash-list li { padding: .4rem 0; border-bottom: 1px solid var(--bs-border-color-translucent); }
 		.dashboard .dash-list li:last-child { border-bottom: 0; }
 	`))
 }
 
 // dashboardHeader renders the page title row.
 func dashboardHeader() gomponents.Node {
-	return html.Div(
-		html.Class("d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4"),
-		html.Div(
-			html.H1(
-				html.Class("h3 mb-1"),
-				html.I(
-					html.Class("fas fa-gauge-high me-2 text-primary"),
-					gomponents.Attr("aria-hidden", "true"),
-				),
-				gomponents.Text("Dashboard"),
-			),
-			html.P(
-				html.Class("text-muted mb-0"),
-				gomponents.Text("Your library at a glance, what's happening right now, and where to find everything else"),
-			),
-		),
+	return renderPageHeaderActions(
+		"Dashboard",
+		"Your library at a glance, what's happening right now, and where to find everything else",
 		html.Button(
 			html.Type("button"),
 			html.Class("btn btn-outline-secondary btn-sm"),
@@ -99,55 +86,78 @@ type setupStep struct {
 // "initial" drone downloader, an example.com indexer, an "initial" CSV
 // notification, paths without a folder) don't count.
 func dashboardSetupSteps() []setupStep {
-	hasDownloader := slices.ContainsFunc(config.GetSettingsDownloaderAll(), func(d config.DownloaderConfig) bool {
-		return d.Hostname != "" || (strings.EqualFold(d.DlType, "drone") && d.Name != "initial")
-	})
-	hasIndexer := slices.ContainsFunc(config.GetSettingsIndexerAll(), func(i config.IndexersConfig) bool {
-		return i.URL != "" && !strings.Contains(i.URL, "example.com")
-	})
+	hasDownloader := slices.ContainsFunc(
+		config.GetSettingsDownloaderAll(),
+		func(d config.DownloaderConfig) bool {
+			return d.Hostname != "" || (strings.EqualFold(d.DlType, "drone") && d.Name != "initial")
+		},
+	)
+	hasIndexer := slices.ContainsFunc(
+		config.GetSettingsIndexerAll(),
+		func(i config.IndexersConfig) bool {
+			return i.URL != "" && !strings.Contains(i.URL, "example.com")
+		},
+	)
 	hasPath := slices.ContainsFunc(config.GetSettingsPathAll(), func(p config.PathsConfig) bool {
 		return p.Path != ""
 	})
 	hasList := slices.ContainsFunc(config.GetSettingsListAll(), func(l config.ListsConfig) bool {
 		return l.Enabled
 	})
-	hasNotification := slices.ContainsFunc(config.GetSettingsNotificationAll(), func(n config.NotificationConfig) bool {
-		return n.NotificationType != "" && n.Name != "initial"
-	})
+	hasNotification := slices.ContainsFunc(
+		config.GetSettingsNotificationAll(),
+		func(n config.NotificationConfig) bool {
+			return n.NotificationType != "" && n.Name != "initial"
+		},
+	)
 
 	hasItems := countRow("SELECT (SELECT COUNT(*) FROM movies) + (SELECT COUNT(*) FROM series) + "+
 		"(SELECT COUNT(*) FROM albums) + (SELECT COUNT(*) FROM books) + (SELECT COUNT(*) FROM audiobooks)") > 0
 
 	return []setupStep{
 		{
-			title: "Connect a download client", href: "/api/admin/config/downloader", linkText: "Download clients",
-			help: "SABnzbd, NZBGet, qBittorrent, Transmission, Deluge or rTorrent - this is what actually downloads the releases.",
-			done: hasDownloader,
+			title:    "Connect a download client",
+			href:     "/api/admin/config/downloader",
+			linkText: "Download clients",
+			help:     "SABnzbd, NZBGet, qBittorrent, Transmission, Deluge or rTorrent - this is what actually downloads the releases.",
+			done:     hasDownloader,
 		},
 		{
-			title: "Add an indexer", href: "/api/admin/config/indexers", linkText: "Indexers",
-			help: "A Newznab/Torznab indexer is where releases are searched. Without one nothing can be found.",
-			done: hasIndexer,
+			title:    "Add an indexer",
+			href:     "/api/admin/config/indexers",
+			linkText: "Indexers",
+			help:     "A Newznab/Torznab indexer is where releases are searched. Without one nothing can be found.",
+			done:     hasIndexer,
 		},
 		{
-			title: "Set your library folders", href: "/api/admin/config/paths", linkText: "Paths",
-			help: "Where finished downloads are moved to and renamed, and which folders are scanned for existing files.",
-			done: hasPath,
+			title:    "Set your library folders",
+			href:     "/api/admin/config/paths",
+			linkText: "Paths",
+			help:     "Where finished downloads are moved to and renamed, and which folders are scanned for existing files.",
+			done:     hasPath,
 		},
 		{
-			title: "Add something to your library", href: "/api/admin/metadata-search?type=movies", linkText: "Add media",
-			help: "Search a movie, series, album or book by name and add it - or let a list fill the library for you.",
-			done: hasItems,
+			title:    "Add something to your library",
+			href:     "/api/admin/metadata-search?type=movies",
+			linkText: "Add media",
+			help:     "Search a movie, series, album or book by name and add it - or let a list fill the library for you.",
+			done:     hasItems,
 		},
 		{
-			title: "Import a list", href: "/api/admin/config/lists", linkText: "Lists",
-			help: "Trakt, IMDB, TMDB, Plex/Jellyfin watchlists or RSS feeds keep adding wanted items automatically.",
-			done: hasList, optional: true,
+			title:    "Import a list",
+			href:     "/api/admin/config/lists",
+			linkText: "Lists",
+			help:     "Trakt, IMDB, TMDB, Plex/Jellyfin watchlists or RSS feeds keep adding wanted items automatically.",
+			done:     hasList,
+			optional: true,
 		},
 		{
-			title: "Get notified", href: "/api/admin/config/notifications", linkText: "Notifications",
-			help: "Pushover, Gotify, Pushbullet, Apprise or e-mail when something was downloaded.",
-			done: hasNotification, optional: true,
+			title:    "Get notified",
+			href:     "/api/admin/config/notifications",
+			linkText: "Notifications",
+			help:     "Pushover, Gotify, Pushbullet, Apprise or e-mail when something was downloaded.",
+			done:     hasNotification,
+			optional: true,
 		},
 	}
 }
@@ -159,11 +169,14 @@ func dashboardSetupChecklist() gomponents.Node {
 
 	required, requiredDone := 0, 0
 	for _, s := range steps {
-		if !s.optional {
-			required++
-			if s.done {
-				requiredDone++
-			}
+		if s.optional {
+			continue
+		}
+
+		required++
+
+		if s.done {
+			requiredDone++
 		}
 	}
 
@@ -192,7 +205,11 @@ func dashboardSetupChecklist() gomponents.Node {
 
 		items = append(items, html.Div(
 			html.Class("dash-step"),
-			html.I(html.Class(icon+" mt-1"), html.Style("color:"+color+";font-size:1.2rem"), gomponents.Attr("aria-hidden", "true")),
+			html.I(
+				html.Class(icon+" mt-1"),
+				html.Style("color:"+color+";font-size:1.2rem"),
+				gomponents.Attr("aria-hidden", "true"),
+			),
 			html.Div(
 				html.Class("flex-grow-1"),
 				html.Div(html.Class(titleClass), gomponents.Text(label)),
@@ -211,7 +228,9 @@ func dashboardSetupChecklist() gomponents.Node {
 		html.Div(
 			html.Class("card-body"),
 			html.Div(
-				html.Class("d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2"),
+				html.Class(
+					"d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2",
+				),
 				html.Div(
 					html.H2(html.Class("h5 mb-0"), gomponents.Text("Getting started")),
 					html.Small(
@@ -222,7 +241,10 @@ func dashboardSetupChecklist() gomponents.Node {
 				html.A(
 					html.Href("/api/admin/wizard"),
 					html.Class("btn btn-success btn-sm"),
-					html.I(html.Class("fas fa-wand-magic-sparkles me-1"), gomponents.Attr("aria-hidden", "true")),
+					html.I(
+						html.Class("fas fa-wand-magic-sparkles me-1"),
+						gomponents.Attr("aria-hidden", "true"),
+					),
 					gomponents.Text("Run the Setup Wizard"),
 				),
 			),
@@ -254,16 +276,30 @@ func renderDashboardCards() gomponents.Node {
 
 	if media == nil || len(media.Movies) > 0 {
 		s, _ := getMovieStatistics(ctx)
-		cards = append(cards, statCard("fas fa-film", "#0d6efd", "Movies",
-			s.TotalMovies, fmt.Sprintf("%d missing · %d have files", s.MissingMovies, s.AvailableMovies),
-			"/api/admin/database/movies", s.MissingMovies > 0))
+
+		cards = append(cards, statCard(
+			"fas fa-film",
+			"#0d6efd",
+			"Movies",
+			s.TotalMovies,
+			fmt.Sprintf("%d missing · %d have files", s.MissingMovies, s.AvailableMovies),
+			"/api/admin/database/movies",
+			s.MissingMovies > 0,
+		))
 	}
 
 	if media == nil || len(media.Series) > 0 {
 		s, _ := getSeriesStatistics(ctx)
-		cards = append(cards, statCard("fas fa-tv", "#6610f2", "Series",
-			s.TotalSeries, fmt.Sprintf("%d episodes · %d missing", s.TotalEpisodes, s.MissingEpisodes),
-			"/api/admin/database/series", s.MissingEpisodes > 0))
+
+		cards = append(cards, statCard(
+			"fas fa-tv",
+			"#6610f2",
+			"Series",
+			s.TotalSeries,
+			fmt.Sprintf("%d episodes · %d missing", s.TotalEpisodes, s.MissingEpisodes),
+			"/api/admin/database/series",
+			s.MissingEpisodes > 0,
+		))
 	}
 
 	type simpleType struct {
@@ -282,6 +318,7 @@ func renderDashboardCards() gomponents.Node {
 		}
 
 		missing := countRow("SELECT COUNT(*) FROM " + t.table + " WHERE missing = 1")
+
 		cards = append(cards, statCard(t.icon, t.color, t.name,
 			countRow("SELECT COUNT(*) FROM "+t.table), fmt.Sprintf("%d missing", missing),
 			"/api/admin/database/"+t.table, missing > 0))
@@ -300,9 +337,17 @@ func renderDashboardCards() gomponents.Node {
 		}
 	}
 
-	cards = append(cards, statCard("fas fa-list-ol", "#0dcaf0", "Queue",
-		len(worker.GetQueues()), fmt.Sprintf("%d of %d scheduled jobs running", running, len(schedules)),
-		"/api/admin/grid/queue", false))
+	cards = append(cards, statCard(
+		"fas fa-list-ol",
+		"#0dcaf0",
+		"Queue",
+		len(
+			worker.GetQueues(),
+		),
+		fmt.Sprintf("%d of %d scheduled jobs running", running, len(schedules)),
+		"/api/admin/grid/queue",
+		false,
+	))
 
 	return gomponents.Group([]gomponents.Node{
 		html.H2(html.Class("h5 mb-3"), gomponents.Text("Your library")),
@@ -334,7 +379,10 @@ func statCard(icon, color, title string, count int, sub, href string, warn bool)
 					html.Class("card-body"),
 					html.Div(
 						html.Class("d-flex align-items-center justify-content-between mb-2"),
-						html.Span(html.Class("text-muted text-uppercase small fw-semibold"), gomponents.Text(title)),
+						html.Span(
+							html.Class("text-muted text-uppercase small fw-semibold"),
+							gomponents.Text(title),
+						),
 						html.Span(
 							html.Class("dash-icon"),
 							html.Style("--dash-color:"+color),
@@ -369,7 +417,7 @@ func downloadStateBadge(r *recentDownload) gomponents.Node {
 
 	class := map[string]string{
 		"added": "bg-secondary", "downloading": "bg-info text-dark", "completed": "bg-primary",
-		"processed": "bg-success", "failed": "bg-danger", "rejected": "bg-warning text-dark", "removed": "bg-dark",
+		"processed": "bg-success", "failed": "bg-danger", "rejected": "bg-warning text-dark", "removed": "text-bg-secondary",
 	}[r.State]
 
 	text := r.State
@@ -377,7 +425,11 @@ func downloadStateBadge(r *recentDownload) gomponents.Node {
 		text = fmt.Sprintf("%s %.0f%%", r.State, r.Percent)
 	}
 
-	return html.Span(html.Class("badge ms-2 "+class), gomponents.If(r.Message != "", html.Title(r.Message)), gomponents.Text(text))
+	return html.Span(
+		html.Class("badge ms-2 "+class),
+		gomponents.If(r.Message != "", html.Title(r.Message)),
+		gomponents.Text(text),
+	)
 }
 
 // dashboardRecentDownloads lists the latest grabs over all media types.
@@ -396,26 +448,39 @@ func dashboardRecentDownloads() gomponents.Node {
 		strings.Join(parts, " UNION ALL ")+" ORDER BY at DESC LIMIT 8")
 
 	var body gomponents.Node
+
 	if len(rows) == 0 {
-		body = html.P(html.Class("text-muted mb-0"),
-			gomponents.Text("Nothing downloaded yet. Once searches find releases, they show up here."))
+		body = html.P(
+			html.Class("text-muted mb-0"),
+			gomponents.Text(
+				"Nothing downloaded yet. Once searches find releases, they show up here.",
+			),
+		)
 	} else {
 		items := make([]gomponents.Node, 0, len(rows))
 		for i := range rows {
 			r := &rows[i]
+
 			items = append(items, html.Li(
 				html.Class("d-flex justify-content-between gap-3"),
 				html.Div(
 					html.Class("text-truncate"),
-					html.Span(html.Class("badge bg-light text-dark me-2"), gomponents.Text(r.Kind)),
+					html.Span(
+						html.Class("badge bg-body-tertiary border text-body me-2"),
+						gomponents.Text(r.Kind),
+					),
 					html.Span(html.Title(r.Title), gomponents.Text(r.Title)),
 					downloadStateBadge(r),
 				),
-				html.Small(html.Class("text-muted text-nowrap"), gomponents.Text(r.At+" · "+r.Indexer)),
+				html.Small(
+					html.Class("text-muted text-nowrap"),
+					gomponents.Text(r.At+" · "+r.Indexer),
+				),
 			))
 		}
 
-		body = html.Ul(append([]gomponents.Node{html.Class("list-unstyled mb-0 dash-list")}, items...)...)
+		body = html.Ul(
+			append([]gomponents.Node{html.Class("list-unstyled mb-0 dash-list")}, items...)...)
 	}
 
 	return html.Div(
@@ -425,7 +490,11 @@ func dashboardRecentDownloads() gomponents.Node {
 			html.Div(
 				html.Class("d-flex justify-content-between align-items-center mb-2"),
 				html.H2(html.Class("h6 mb-0"), gomponents.Text("Recent downloads")),
-				html.A(html.Href("/api/admin/statistics"), html.Class("small"), gomponents.Text("Statistics →")),
+				html.A(
+					html.Href("/api/admin/statistics"),
+					html.Class("small"),
+					gomponents.Text("Statistics →"),
+				),
 			),
 			body,
 		),
@@ -441,31 +510,57 @@ func dashboardUpcoming(schedules map[uint32]syncops.JobSchedule, stopped int) go
 		}
 	}
 
-	slices.SortFunc(next, func(a, b syncops.JobSchedule) int { return a.NextRun.Compare(b.NextRun) })
+	slices.SortFunc(
+		next,
+		func(a, b syncops.JobSchedule) int { return a.NextRun.Compare(b.NextRun) },
+	)
 
 	items := make([]gomponents.Node, 0, 6)
 	for _, s := range next[:min(len(next), 6)] {
 		items = append(items, html.Li(
 			html.Class("d-flex justify-content-between gap-3"),
-			html.Span(html.Class("text-truncate"), html.Title(s.JobName), gomponents.Text(s.JobName)),
+			html.Span(
+				html.Class("text-truncate"),
+				html.Title(s.JobName),
+				gomponents.Text(s.JobName),
+			),
 			html.Small(html.Class("text-muted text-nowrap"), gomponents.Text(untilText(s.NextRun))),
 		))
 	}
 
 	var attention []gomponents.Node
+
 	if stopped > 0 {
 		attention = append(attention, attentionLine(
-			fmt.Sprintf("%d scheduled job(s) are stopped", stopped), "/api/admin/grid/scheduler", "Scheduler"))
+			fmt.Sprintf(
+				"%d scheduled job(s) are stopped",
+				stopped,
+			),
+			"/api/admin/grid/scheduler",
+			"Scheduler",
+		))
 	}
 
 	if blocked := blockedIndexers(); blocked > 0 {
 		attention = append(attention, attentionLine(
-			fmt.Sprintf("%d indexer(s) paused after errors", blocked), "/api/admin/service-health", "Service health"))
+			fmt.Sprintf(
+				"%d indexer(s) paused after errors",
+				blocked,
+			),
+			"/api/admin/service-health",
+			"Service health",
+		))
 	}
 
 	body := []gomponents.Node{html.Class("list-unstyled mb-0 dash-list")}
 	if len(items) == 0 {
-		body = append(body, html.Li(html.Class("text-muted"), gomponents.Text("No scheduled jobs. Add them under Configuration → Scheduler.")))
+		body = append(
+			body,
+			html.Li(
+				html.Class("text-muted"),
+				gomponents.Text("No scheduled jobs. Add them under Configuration → Scheduler."),
+			),
+		)
 	}
 
 	return html.Div(
@@ -475,7 +570,11 @@ func dashboardUpcoming(schedules map[uint32]syncops.JobSchedule, stopped int) go
 			html.Div(
 				html.Class("d-flex justify-content-between align-items-center mb-2"),
 				html.H2(html.Class("h6 mb-0"), gomponents.Text("Coming up")),
-				html.A(html.Href("/api/admin/grid/scheduler"), html.Class("small"), gomponents.Text("All schedules →")),
+				html.A(
+					html.Href("/api/admin/grid/scheduler"),
+					html.Class("small"),
+					gomponents.Text("All schedules →"),
+				),
 			),
 			gomponents.Group(attention),
 			html.Ul(append(body, items...)...),
@@ -487,7 +586,10 @@ func attentionLine(text, href, linkText string) gomponents.Node {
 	return html.Div(
 		html.Class("alert alert-warning py-1 px-2 mb-2 small d-flex justify-content-between gap-2"),
 		html.Span(
-			html.I(html.Class("fas fa-triangle-exclamation me-1"), gomponents.Attr("aria-hidden", "true")),
+			html.I(
+				html.Class("fas fa-triangle-exclamation me-1"),
+				gomponents.Attr("aria-hidden", "true"),
+			),
 			gomponents.Text(text),
 		),
 		html.A(html.Href(href), gomponents.Text(linkText)),
@@ -528,7 +630,10 @@ func dashboardSystemLine() gomponents.Node {
 
 	return html.Div(
 		html.Class("d-flex flex-wrap gap-4 align-items-center small text-muted mb-4"),
-		html.Span(html.I(html.Class("fas fa-server me-1"), gomponents.Attr("aria-hidden", "true")), gomponents.Text("System")),
+		html.Span(
+			html.I(html.Class("fas fa-server me-1"), gomponents.Attr("aria-hidden", "true")),
+			gomponents.Text("System"),
+		),
 		html.Span(gomponents.Text("Uptime "+formatUptime(sys.UptimeSeconds))),
 		html.Span(gomponents.Textf("Memory %.0f MB", sys.MemoryAllocMB)),
 		html.Span(gomponents.Textf("Goroutines %d", sys.NumGoroutine)),
@@ -555,42 +660,144 @@ func dashboardGuide() gomponents.Node {
 			addMediaGuideLinks(),
 		},
 		{
-			"fas fa-magnifying-glass", "#fd7e14", "Find & download", "Search releases yourself or see what's still missing.",
+			"fas fa-magnifying-glass",
+			"#fd7e14",
+			"Find & download",
+			"Search releases yourself or see what's still missing.",
 			[]guideLink{
-				{"fas fa-magnifying-glass-arrow-right", "Search & Download", "Search the indexers for one item and pick a release", "/api/admin/searchdownload"},
-				{"fas fa-bullseye", "Wanted", "Everything that is still missing", "/api/admin/wanted"},
-				{"fas fa-calendar-alt", "Calendar", "Upcoming and recent episodes and releases", "/api/admin/calendar"},
-				{"fas fa-list-check", "Missing episodes", "Series episodes without a file", "/api/admin/missing-episodes"},
+				{
+					"fas fa-magnifying-glass-arrow-right",
+					"Search & Download",
+					"Search the indexers for one item and pick a release",
+					"/api/admin/searchdownload",
+				},
+				{
+					"fas fa-bullseye",
+					"Wanted",
+					"Everything that is still missing",
+					"/api/admin/wanted",
+				},
+				{
+					"fas fa-calendar-alt",
+					"Calendar",
+					"Upcoming and recent episodes and releases",
+					"/api/admin/calendar",
+				},
+				{
+					"fas fa-list-check",
+					"Missing episodes",
+					"Series episodes without a file",
+					"/api/admin/missing-episodes",
+				},
 			},
 		},
 		{
-			"fas fa-wave-square", "#20c997", "Watch activity", "See what the app is doing.",
+			"fas fa-wave-square",
+			"#20c997",
+			"Watch activity",
+			"See what the app is doing.",
 			[]guideLink{
-				{"fas fa-list-ol", "Queue", "Jobs running or waiting right now", "/api/admin/grid/queue"},
-				{"fas fa-clock", "Scheduler", "Recurring jobs - start, stop or run one now", "/api/admin/grid/scheduler"},
-				{"fas fa-chart-line", "Statistics", "Downloads, backlog, job runtimes, library quality", "/api/admin/statistics"},
+				{
+					"fas fa-list-ol",
+					"Queue",
+					"Jobs running or waiting right now",
+					"/api/admin/grid/queue",
+				},
+				{
+					"fas fa-clock",
+					"Scheduler",
+					"Recurring jobs - start, stop or run one now",
+					"/api/admin/grid/scheduler",
+				},
+				{
+					"fas fa-chart-line",
+					"Statistics",
+					"Downloads, backlog, job runtimes, library quality",
+					"/api/admin/statistics",
+				},
 				{"fas fa-file-lines", "Logs", "Read the application log", "/api/admin/logviewer"},
-				{"fas fa-code-commit", "Changelog", "What changed on GitHub, and what this build contains", "/api/admin/changelog"},
-				{"fas fa-book", "API docs", "The REST API, to try out with your API key", "/swagger/"},
+				{
+					"fas fa-code-commit",
+					"Changelog",
+					"What changed on GitHub, and what this build contains",
+					"/api/admin/changelog",
+				},
+				{
+					"fas fa-book",
+					"API docs",
+					"The REST API, to try out with your API key",
+					"/swagger/",
+				},
 			},
 		},
 		{
-			"fas fa-gear", "#6c757d", "Configure", "Change how searching, downloading and sorting work.",
+			"fas fa-gear",
+			"#6c757d",
+			"Configure",
+			"Change how searching, downloading and sorting work.",
 			[]guideLink{
-				{"fas fa-sliders", "General", "Ports, API keys, logging, caching", "/api/admin/config/general"},
-				{"fas fa-photo-film", "Media", "Media groups: lists, quality, paths per type", "/api/admin/config/media"},
-				{"fas fa-star", "Quality", "Which resolutions/codecs are wanted and preferred", "/api/admin/config/quality"},
-				{"fas fa-satellite-dish", "Indexers & downloaders", "Where to search and what downloads", "/api/admin/config/indexers"},
-				{"fas fa-folder-tree", "Paths & naming", "Library folders and file naming", "/api/admin/config/paths"},
+				{
+					"fas fa-sliders",
+					"General",
+					"Ports, API keys, logging, caching",
+					"/api/admin/config/general",
+				},
+				{
+					"fas fa-photo-film",
+					"Media",
+					"Media groups: lists, quality, paths per type",
+					"/api/admin/config/media",
+				},
+				{
+					"fas fa-star",
+					"Quality",
+					"Which resolutions/codecs are wanted and preferred",
+					"/api/admin/config/quality",
+				},
+				{
+					"fas fa-satellite-dish",
+					"Indexers & downloaders",
+					"Where to search and what downloads",
+					"/api/admin/config/indexers",
+				},
+				{
+					"fas fa-folder-tree",
+					"Paths & naming",
+					"Library folders and file naming",
+					"/api/admin/config/paths",
+				},
 			},
 		},
 		{
-			"fas fa-stethoscope", "#dc3545", "Troubleshoot", "When something doesn't get found or sorted.",
+			"fas fa-stethoscope",
+			"#dc3545",
+			"Troubleshoot",
+			"When something doesn't get found or sorted.",
 			[]guideLink{
-				{"fas fa-heart-pulse", "Service health", "Are indexers, downloaders and APIs reachable?", "/api/admin/service-health"},
-				{"fas fa-flask", "Test parse", "How a release name is understood", "/api/admin/testparse"},
-				{"fas fa-signature", "Naming test", "Preview the folder and file name for an item", "/api/admin/namingtest"},
-				{"fas fa-database", "Database", "Browse and edit every table", "/api/admin/database/movies"},
+				{
+					"fas fa-heart-pulse",
+					"Service health",
+					"Are indexers, downloaders and APIs reachable?",
+					"/api/admin/service-health",
+				},
+				{
+					"fas fa-flask",
+					"Test parse",
+					"How a release name is understood",
+					"/api/admin/testparse",
+				},
+				{
+					"fas fa-signature",
+					"Naming test",
+					"Preview the folder and file name for an item",
+					"/api/admin/namingtest",
+				},
+				{
+					"fas fa-database",
+					"Database",
+					"Browse and edit every table",
+					"/api/admin/database/movies",
+				},
 			},
 		},
 	}
@@ -603,8 +810,17 @@ func dashboardGuide() gomponents.Node {
 				html.Href(l.href),
 				html.Class("dash-guide-item"),
 				// The API docs are a page of their own, without the menu.
-				gomponents.If(strings.HasPrefix(l.href, "/swagger"), gomponents.Group([]gomponents.Node{html.Target("_blank"), html.Rel("noopener")})),
-				html.I(html.Class(l.icon+" mt-1 text-muted"), html.Style("width:1.1rem"), gomponents.Attr("aria-hidden", "true")),
+				gomponents.If(
+					strings.HasPrefix(l.href, "/swagger"),
+					gomponents.Group(
+						[]gomponents.Node{html.Target("_blank"), html.Rel("noopener")},
+					),
+				),
+				html.I(
+					html.Class(l.icon+" mt-1 text-muted"),
+					html.Style("width:1.1rem"),
+					gomponents.Attr("aria-hidden", "true"),
+				),
 				html.Div(
 					html.Div(html.Class("fw-semibold small"), gomponents.Text(l.label)),
 					html.Div(html.Class("text-muted small"), gomponents.Text(l.desc)),
@@ -633,8 +849,12 @@ func dashboardGuide() gomponents.Node {
 
 	return html.Div(
 		html.H2(html.Class("h5 mb-1"), gomponents.Text("Where to find what")),
-		html.P(html.Class("text-muted small mb-3"),
-			gomponents.Text("Everything is also in the sidebar on the left. The most common pages:")),
+		html.P(
+			html.Class("text-muted small mb-3"),
+			gomponents.Text(
+				"Everything is also in the sidebar on the left. The most common pages:",
+			),
+		),
 		html.Div(append([]gomponents.Node{html.Class("row g-3")}, cols...)...),
 	)
 }
@@ -647,28 +867,77 @@ func addMediaGuideLinks() []guideLink {
 	}
 
 	var links []guideLink
+
 	if len(media.Movies) > 0 {
-		links = append(links, guideLink{"fas fa-film", "Movies", "Search TMDB/IMDB and add a movie", "/api/admin/metadata-search?type=movies"})
+		links = append(
+			links,
+			guideLink{
+				"fas fa-film",
+				"Movies",
+				"Search TMDB/IMDB and add a movie",
+				"/api/admin/metadata-search?type=movies",
+			},
+		)
 	}
 
 	if len(media.Series) > 0 {
-		links = append(links, guideLink{"fas fa-tv", "Series", "Add a TV show with all its episodes", "/api/admin/metadata-search?type=series"})
+		links = append(
+			links,
+			guideLink{
+				"fas fa-tv",
+				"Series",
+				"Add a TV show with all its episodes",
+				"/api/admin/metadata-search?type=series",
+			},
+		)
 	}
 
 	if len(media.Music) > 0 {
-		links = append(links, guideLink{"fas fa-compact-disc", "Music", "Add albums or whole artists", "/api/admin/metadata-search?type=music"})
+		links = append(
+			links,
+			guideLink{
+				"fas fa-compact-disc",
+				"Music",
+				"Add albums or whole artists",
+				"/api/admin/metadata-search?type=music",
+			},
+		)
 	}
 
 	if len(media.Books) > 0 {
-		links = append(links, guideLink{"fas fa-book", "Books", "Add books by title or author", "/api/admin/metadata-search?type=books"})
+		links = append(
+			links,
+			guideLink{
+				"fas fa-book",
+				"Books",
+				"Add books by title or author",
+				"/api/admin/metadata-search?type=books",
+			},
+		)
 	}
 
 	if len(media.AudioBooks) > 0 {
-		links = append(links, guideLink{"fas fa-headphones", "Audiobooks", "Add audiobooks by title, author or series", "/api/admin/metadata-search?type=audiobooks"})
+		links = append(
+			links,
+			guideLink{
+				"fas fa-headphones",
+				"Audiobooks",
+				"Add audiobooks by title, author or series",
+				"/api/admin/metadata-search?type=audiobooks",
+			},
+		)
 	}
 
 	if len(media.Music) == 0 || len(media.Books) == 0 || len(media.AudioBooks) == 0 {
-		links = append(links, guideLink{"fas fa-photo-film", "More media types", "Enable music, books or audiobooks under Configuration → Media", "/api/admin/config/media"})
+		links = append(
+			links,
+			guideLink{
+				"fas fa-photo-film",
+				"More media types",
+				"Enable music, books or audiobooks under Configuration → Media",
+				"/api/admin/config/media",
+			},
+		)
 	}
 
 	return links
@@ -697,6 +966,7 @@ func formatUptime(seconds int64) string {
 // dashboardCardsPartial serves the live dashboard cards as an HTMX fragment.
 func dashboardCardsPartial(ctx *gin.Context) {
 	var buf strings.Builder
+
 	renderDashboardCards().Render(&buf)
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
 	ctx.String(http.StatusOK, buf.String())

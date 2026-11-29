@@ -52,10 +52,20 @@ func mdInt(id string) (int, error) {
 // Herbert), Project Hail Mary (audiobook) and Daft Punk - Discovery (Homework
 // for TheAudioDB, whose free key lists only that album).
 var mdProviders = []mdProvider{
-	{Kind: "movie", Key: mdAppProvider, Label: "App lookup (all sources, can update the database)", IDLabel: "IMDb ID", Test: "tt0133093"},
 	{
-		Kind: "movie", Key: "imdb", Label: "IMDb (local database)", IDLabel: "IMDb ID", Test: "tt0133093",
-		lookup: func(_ context.Context, id string, _, _ int) (any, error) { return imdbLocalTitle(id) },
+		Kind:    "movie",
+		Key:     mdAppProvider,
+		Label:   "App lookup (all sources, can update the database)",
+		IDLabel: "IMDb ID",
+		Test:    "tt0133093",
+	},
+	{
+		Kind:    "movie",
+		Key:     "imdb",
+		Label:   "IMDb (local database)",
+		IDLabel: "IMDb ID",
+		Test:    "tt0133093",
+		lookup:  func(_ context.Context, id string, _, _ int) (any, error) { return imdbLocalTitle(id) },
 	},
 	{
 		Kind: "movie", Key: "tmdb", Label: "TMDB", IDLabel: "TMDB movie ID", Test: "603",
@@ -93,10 +103,20 @@ var mdProviders = []mdProvider{
 		},
 	},
 
-	{Kind: "series", Key: mdAppProvider, Label: "App lookup (all sources, can update the database)", IDLabel: "IMDb ID (tt...) or TVDB ID", Test: "81189"},
 	{
-		Kind: "series", Key: "imdb", Label: "IMDb (local database)", IDLabel: "IMDb ID", Test: "tt0903747",
-		lookup: func(_ context.Context, id string, _, _ int) (any, error) { return imdbLocalTitle(id) },
+		Kind:    "series",
+		Key:     mdAppProvider,
+		Label:   "App lookup (all sources, can update the database)",
+		IDLabel: "IMDb ID (tt...) or TVDB ID",
+		Test:    "81189",
+	},
+	{
+		Kind:    "series",
+		Key:     "imdb",
+		Label:   "IMDb (local database)",
+		IDLabel: "IMDb ID",
+		Test:    "tt0903747",
+		lookup:  func(_ context.Context, id string, _, _ int) (any, error) { return imdbLocalTitle(id) },
 	},
 	{
 		Kind: "series", Key: "tvdb", Label: "TheTVDB", IDLabel: "TVDB series ID", Test: "81189",
@@ -154,11 +174,20 @@ var mdProviders = []mdProvider{
 		},
 	},
 
-	{Kind: "episode", Key: mdAppProvider, Label: "App lookup (all sources, can update the database)", IDLabel: "Series IMDb ID (tt...) or TVDB ID", Test: "81189"},
 	{
-		Kind: "episode", Key: "imdb", Label: "IMDb (local database)",
-		IDLabel: "Episode IMDb ID (needs tvEpisode in indexed_types)", Test: "tt0959621",
-		lookup: func(_ context.Context, id string, _, _ int) (any, error) { return imdbLocalTitle(id) },
+		Kind:    "episode",
+		Key:     mdAppProvider,
+		Label:   "App lookup (all sources, can update the database)",
+		IDLabel: "Series IMDb ID (tt...) or TVDB ID",
+		Test:    "81189",
+	},
+	{
+		Kind:    "episode",
+		Key:     "imdb",
+		Label:   "IMDb (local database)",
+		IDLabel: "Episode IMDb ID (needs tvEpisode in indexed_types)",
+		Test:    "tt0959621",
+		lookup:  func(_ context.Context, id string, _, _ int) (any, error) { return imdbLocalTitle(id) },
 	},
 	{
 		Kind: "episode", Key: "tvdb", Label: "TheTVDB", IDLabel: "TVDB series ID", Test: "81189",
@@ -207,9 +236,19 @@ var mdProviders = []mdProvider{
 		},
 	},
 
-	{Kind: "book", Key: mdAppProvider, Label: "App lookup (all sources, can update the database)", IDLabel: "ISBN", Test: "9780441013593"},
 	{
-		Kind: "book", Key: "openlibrary", Label: "OpenLibrary", IDLabel: "OpenLibrary work ID", Test: "OL893414W",
+		Kind:    "book",
+		Key:     mdAppProvider,
+		Label:   "App lookup (all sources, can update the database)",
+		IDLabel: "ISBN",
+		Test:    "9780441013593",
+	},
+	{
+		Kind:    "book",
+		Key:     "openlibrary",
+		Label:   "OpenLibrary",
+		IDLabel: "OpenLibrary work ID",
+		Test:    "OL893414W",
 		lookup: func(ctx context.Context, id string, _, _ int) (any, error) {
 			if p := providers.GetOpenLibrary(); p != nil {
 				return p.GetBookByID(ctx, id)
@@ -219,7 +258,11 @@ var mdProviders = []mdProvider{
 		},
 	},
 	{
-		Kind: "book", Key: "goodreads", Label: "Goodreads", IDLabel: "Goodreads book ID", Test: "234225",
+		Kind:    "book",
+		Key:     "goodreads",
+		Label:   "Goodreads",
+		IDLabel: "Goodreads book ID",
+		Test:    "234225",
 		lookup: func(ctx context.Context, id string, _, _ int) (any, error) {
 			if p := providers.GetGoodreads(); p != nil {
 				return p.GetBookByID(ctx, id)
@@ -229,9 +272,19 @@ var mdProviders = []mdProvider{
 		},
 	},
 
-	{Kind: "audiobook", Key: mdAppProvider, Label: "App lookup (all sources, can update the database)", IDLabel: "ASIN", Test: "B08G9PRS1K"},
 	{
-		Kind: "audiobook", Key: "openlibrary", Label: "OpenLibrary (book)", IDLabel: "OpenLibrary work ID", Test: "OL21745884W",
+		Kind:    "audiobook",
+		Key:     mdAppProvider,
+		Label:   "App lookup (all sources, can update the database)",
+		IDLabel: "ASIN",
+		Test:    "B08G9PRS1K",
+	},
+	{
+		Kind:    "audiobook",
+		Key:     "openlibrary",
+		Label:   "OpenLibrary (book)",
+		IDLabel: "OpenLibrary work ID",
+		Test:    "OL21745884W",
 		lookup: func(ctx context.Context, id string, _, _ int) (any, error) {
 			if p := providers.GetOpenLibrary(); p != nil {
 				return p.GetBookByID(ctx, id)
@@ -241,7 +294,11 @@ var mdProviders = []mdProvider{
 		},
 	},
 	{
-		Kind: "audiobook", Key: "goodreads", Label: "Goodreads (book)", IDLabel: "Goodreads book ID", Test: "54493402",
+		Kind:    "audiobook",
+		Key:     "goodreads",
+		Label:   "Goodreads (book)",
+		IDLabel: "Goodreads book ID",
+		Test:    "54493402",
 		lookup: func(ctx context.Context, id string, _, _ int) (any, error) {
 			if p := providers.GetGoodreads(); p != nil {
 				return p.GetBookByID(ctx, id)
@@ -261,15 +318,29 @@ var mdProviders = []mdProvider{
 		},
 	},
 	{
-		Kind: "audiobook", Key: "audible", Label: "Audible (US)", IDLabel: "ASIN", Test: "B08G9PRS1K",
+		Kind:    "audiobook",
+		Key:     "audible",
+		Label:   "Audible (US)",
+		IDLabel: "ASIN",
+		Test:    "B08G9PRS1K",
 		lookup: func(ctx context.Context, id string, _, _ int) (any, error) {
 			return providers.SharedAudible(string(audible.RegionUS)).SearchByASIN(ctx, id)
 		},
 	},
 
-	{Kind: "music", Key: mdAppProvider, Label: "App lookup (all sources, can update the database)", IDLabel: "MusicBrainz release ID", Test: "30e45d86-707d-4042-9df5-93724557aadb"},
 	{
-		Kind: "music", Key: "musicbrainz", Label: "MusicBrainz", IDLabel: "MusicBrainz release ID", Test: "30e45d86-707d-4042-9df5-93724557aadb",
+		Kind:    "music",
+		Key:     mdAppProvider,
+		Label:   "App lookup (all sources, can update the database)",
+		IDLabel: "MusicBrainz release ID",
+		Test:    "30e45d86-707d-4042-9df5-93724557aadb",
+	},
+	{
+		Kind:    "music",
+		Key:     "musicbrainz",
+		Label:   "MusicBrainz",
+		IDLabel: "MusicBrainz release ID",
+		Test:    "30e45d86-707d-4042-9df5-93724557aadb",
 		lookup: func(ctx context.Context, id string, _, _ int) (any, error) {
 			if p := providers.GetMusicBrainz(); p != nil {
 				return p.GetReleaseByID(ctx, id)
@@ -279,7 +350,11 @@ var mdProviders = []mdProvider{
 		},
 	},
 	{
-		Kind: "music", Key: "discogs", Label: "Discogs", IDLabel: "Discogs release ID", Test: "2879",
+		Kind:    "music",
+		Key:     "discogs",
+		Label:   "Discogs",
+		IDLabel: "Discogs release ID",
+		Test:    "2879",
 		lookup: func(ctx context.Context, id string, _, _ int) (any, error) {
 			n, err := mdInt(id)
 			if err != nil {
@@ -309,7 +384,11 @@ var mdProviders = []mdProvider{
 		},
 	},
 	{
-		Kind: "music", Key: "itunes", Label: "iTunes", IDLabel: "iTunes collection ID", Test: "697194953",
+		Kind:    "music",
+		Key:     "itunes",
+		Label:   "iTunes",
+		IDLabel: "iTunes collection ID",
+		Test:    "697194953",
 		lookup: func(ctx context.Context, id string, _, _ int) (any, error) {
 			n, err := mdInt(id)
 			if err != nil {
@@ -324,7 +403,11 @@ var mdProviders = []mdProvider{
 		},
 	},
 	{
-		Kind: "music", Key: "lastfm", Label: "Last.fm", IDLabel: "Artist | Album", Test: "Daft Punk | Discovery",
+		Kind:    "music",
+		Key:     "lastfm",
+		Label:   "Last.fm",
+		IDLabel: "Artist | Album",
+		Test:    "Daft Punk | Discovery",
 		lookup: func(ctx context.Context, id string, _, _ int) (any, error) {
 			artist, album, ok := strings.Cut(id, "|")
 			if !ok {
@@ -339,7 +422,11 @@ var mdProviders = []mdProvider{
 		},
 	},
 	{
-		Kind: "music", Key: "theaudiodb", Label: "TheAudioDB", IDLabel: "TheAudioDB album ID", Test: "2112973",
+		Kind:    "music",
+		Key:     "theaudiodb",
+		Label:   "TheAudioDB",
+		IDLabel: "TheAudioDB album ID",
+		Test:    "2112973",
 		lookup: func(ctx context.Context, id string, _, _ int) (any, error) {
 			if p := providers.GetTheAudioDB(); p != nil {
 				return p.GetTracksByAlbumID(ctx, id)
@@ -358,7 +445,10 @@ func findMDProvider(kind, key string) (*mdProvider, bool) {
 		key = mdAppProvider
 	}
 
-	i := slices.IndexFunc(mdProviders, func(p mdProvider) bool { return p.Kind == kind && p.Key == key })
+	i := slices.IndexFunc(
+		mdProviders,
+		func(p mdProvider) bool { return p.Kind == kind && p.Key == key },
+	)
 	if i < 0 {
 		return nil, false
 	}
@@ -400,7 +490,10 @@ func runMDLookup(p *mdProvider, id string, season, episode int) string {
 	}
 
 	if err != nil {
-		return renderAlert(fmt.Sprintf("%s lookup failed after %s: %v", p.Label, took, err), "danger")
+		return renderAlert(
+			fmt.Sprintf("%s lookup failed after %s: %v", p.Label, took, err),
+			"danger",
+		)
 	}
 
 	return renderComponentToString(renderMDResult(p, id, took, result))
@@ -425,6 +518,7 @@ func mdRows(result any) [][2]string {
 	}
 
 	var fields map[string]any
+
 	if err := json.Unmarshal(b, &fields); err != nil {
 		return [][2]string{{"value", string(b)}}
 	}
@@ -452,14 +546,17 @@ func mdRows(result any) [][2]string {
 			}
 
 			v = "true"
+
 		case float64:
 			if t == 0 {
 				continue
 			}
 
 			v = strconv.FormatFloat(t, 'f', -1, 64)
+
 		default:
 			raw, _ := json.Marshal(t)
+
 			v = string(raw)
 
 			if v == "[]" || v == "{}" {
@@ -487,7 +584,11 @@ func renderMDResult(p *mdProvider, id string, took time.Duration, result any) go
 	trs := make([]gomponents.Node, 0, len(rows))
 	for _, r := range rows {
 		trs = append(trs, html.Tr(
-			html.Th(html.Class("text-muted fw-normal text-nowrap"), html.Style("width: 14rem;"), gomponents.Text(r[0])),
+			html.Th(
+				html.Class("text-muted fw-normal text-nowrap"),
+				html.Style("width: 14rem;"),
+				gomponents.Text(r[0]),
+			),
 			html.Td(html.Style("word-break: break-word;"), gomponents.Text(r[1])),
 		))
 	}
@@ -495,9 +596,14 @@ func renderMDResult(p *mdProvider, id string, took time.Duration, result any) go
 	return html.Div(
 		html.Class("card border-0 shadow-sm"),
 		html.Div(
-			html.Class("card-header bg-transparent d-flex justify-content-between align-items-center"),
+			html.Class(
+				"card-header bg-transparent d-flex justify-content-between align-items-center",
+			),
 			html.Strong(gomponents.Text(p.Label+" · "+p.IDLabel+" "+id)),
-			html.Span(html.Class("badge bg-success"), gomponents.Textf("%d fields · %s", len(rows), took)),
+			html.Span(
+				html.Class("badge bg-success"),
+				gomponents.Textf("%d fields · %s", len(rows), took),
+			),
 		),
 		html.Div(
 			html.Class("card-body p-0"),
@@ -508,22 +614,24 @@ func renderMDResult(p *mdProvider, id string, took time.Duration, result any) go
 
 // imdbTitle is a row of the local IMDb database with its rating.
 type imdbTitle struct {
-	Tconst         string  `db:"tconst" json:"imdb_id"`
-	TitleType      string  `db:"title_type" json:"title_type"`
-	PrimaryTitle   string  `db:"primary_title" json:"primary_title"`
-	OriginalTitle  string  `db:"original_title" json:"original_title"`
-	IsAdult        bool    `db:"is_adult" json:"is_adult"`
-	StartYear      int     `db:"start_year" json:"start_year"`
-	EndYear        int     `db:"end_year" json:"end_year"`
+	Tconst         string  `db:"tconst"          json:"imdb_id"`
+	TitleType      string  `db:"title_type"      json:"title_type"`
+	PrimaryTitle   string  `db:"primary_title"   json:"primary_title"`
+	OriginalTitle  string  `db:"original_title"  json:"original_title"`
+	IsAdult        bool    `db:"is_adult"        json:"is_adult"`
+	StartYear      int     `db:"start_year"      json:"start_year"`
+	EndYear        int     `db:"end_year"        json:"end_year"`
 	RuntimeMinutes int     `db:"runtime_minutes" json:"runtime_minutes"`
-	Genres         string  `db:"genres" json:"genres"`
-	Rating         float64 `db:"rating" json:"rating"`
-	Votes          int     `db:"votes" json:"votes"`
+	Genres         string  `db:"genres"          json:"genres"`
+	Rating         float64 `db:"rating"          json:"rating"`
+	Votes          int     `db:"votes"           json:"votes"`
 
 	AlternativeTitles []string `db:"-" json:"alternative_titles,omitempty"`
 }
 
-var errMDNotInIMDb = errors.New("not in the local IMDb database - check that its title type is in [imdbindexer] indexed_types and that the IMDb import has run")
+var errMDNotInIMDb = errors.New(
+	"not in the local IMDb database - check that its title type is in [imdbindexer] indexed_types and that the IMDb import has run",
+)
 
 // imdbLocalTitle reads a title, its rating and alternative titles from the
 // local IMDb database (the init_imdb import).
@@ -533,18 +641,23 @@ func imdbLocalTitle(id string) (*imdbTitle, error) {
 		return nil, errMDBadID
 	}
 
-	rows := database.StructscanT[imdbTitle](true, 1,
+	rows := database.StructscanT[imdbTitle](
+		true,
+		1,
 		"select t.tconst, coalesce(t.title_type, '') as title_type, coalesce(t.primary_title, '') as primary_title, "+
 			"coalesce(t.original_title, '') as original_title, coalesce(t.is_adult, 0) as is_adult, "+
 			"coalesce(t.start_year, 0) as start_year, coalesce(t.end_year, 0) as end_year, "+
 			"coalesce(t.runtime_minutes, 0) as runtime_minutes, coalesce(t.genres, '') as genres, "+
 			"coalesce(r.average_rating, 0) as rating, coalesce(r.num_votes, 0) as votes "+
-			"from imdb_titles t left join imdb_ratings r on r.tconst = t.tconst where t.tconst = ?", id)
+			"from imdb_titles t left join imdb_ratings r on r.tconst = t.tconst where t.tconst = ?",
+		id,
+	)
 	if len(rows) == 0 {
 		return nil, errMDNotInIMDb
 	}
 
 	t := &rows[0]
+
 	t.AlternativeTitles = database.GetrowsN[string](true, 50,
 		"select distinct title || case when region != '' then ' [' || region || ']' else '' end "+
 			"from imdb_akas where tconst = ? and title != ? order by region limit 50", id, &t.PrimaryTitle)

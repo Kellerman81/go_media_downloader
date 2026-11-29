@@ -23,19 +23,19 @@ var (
 	errAudiobookIgnored = errors.New("audiobook ignored")
 	errAlbumIgnored     = errors.New("album ignored")
 	errArtistIgnored    = errors.New("artist ignored")
-	//errAuthorIgnored            = errors.New("author ignored")
+	// errAuthorIgnored            = errors.New("author ignored").
 	errIsbnEmpty              = errors.New("isbn empty")
 	errBookNotFoundInDatabase = errors.New("book not found in database")
-	//errAuthorIdentifierEmpty    = errors.New("author identifier empty")
-	//errAuthorNotFoundInDatabase = errors.New("author not found in database")
+	// errAuthorIdentifierEmpty    = errors.New("author identifier empty")
+	// errAuthorNotFoundInDatabase = errors.New("author not found in database").
 	errAsinEmpty                = errors.New("asin empty")
 	errAudiobookNotFoundInDB    = errors.New("audiobook not found in database")
 	errAlbumIdentifierEmpty     = errors.New("album identifier empty")
 	errAlbumNotFoundInDatabase  = errors.New("album not found in database")
 	errArtistIdentifierEmpty    = errors.New("artist identifier empty")
 	errArtistNotFoundInDatabase = errors.New("artist not found in database")
-	//errUseJobImportDBSeries     = errors.New("use JobImportDBSeries for series")
-	//errUnsupportedMediaType     = errors.New("unsupported media type")
+	// errUseJobImportDBSeries     = errors.New("use JobImportDBSeries for series")
+	// errUnsupportedMediaType     = errors.New("unsupported media type").
 
 	// The registry's shared instance, so imports, metadata refreshes and the web
 	// UI all go through one MusicBrainz rate limiter.
@@ -223,6 +223,7 @@ func checkaddMediaEntry(
 			Msg("Insert " + s.logItemType + " for")
 
 		var parentID uint
+
 		database.Scanrowsdyn(false,
 			"SELECT "+s.joinParentCol+" FROM "+s.joinTable+
 				" WHERE "+s.idCol+" = ? ORDER BY position ASC LIMIT 1",
@@ -1113,6 +1114,7 @@ func ensureListEntry(
 	}
 
 	var preferList string
+
 	if listid >= 0 && listid < len(cfgp.Lists) {
 		preferList = cfgp.Lists[listid].Name
 	}

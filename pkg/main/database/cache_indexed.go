@@ -194,6 +194,7 @@ func appendIndexTwoString(mapvar string, entry syncops.DbstaticTwoStringOneInt) 
 	}
 
 	var key1, key2 string
+
 	if entry.Str1 != "" {
 		key1 = normalizeKey(entry.Str1)
 	}
@@ -421,7 +422,9 @@ func CacheThreeStringIntIndexFuncGetYearFast(s string, id uint) uint16 {
 		s,
 		func(indexMap map[uint]*syncops.DbstaticThreeStringTwoInt) {
 			if entry, exists := indexMap[id]; exists {
-				year, found = uint16(entry.Num1), true //nolint:gosec // safe: value within target type range
+				year, found = uint16(
+					entry.Num1,
+				), true
 			}
 		},
 	)

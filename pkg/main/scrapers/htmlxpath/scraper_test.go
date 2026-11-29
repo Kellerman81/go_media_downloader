@@ -628,7 +628,12 @@ func TestPageRequestThroughChrome(t *testing.T) {
 	}
 
 	if req.URL.String() != page || req.Header.Get("User-Agent") == "" {
-		t.Errorf("direct request = %s UA=%q, want %s with a user agent", req.URL, req.Header.Get("User-Agent"), page)
+		t.Errorf(
+			"direct request = %s UA=%q, want %s with a user agent",
+			req.URL,
+			req.Header.Get("User-Agent"),
+			page,
+		)
 	}
 }
 
@@ -640,7 +645,9 @@ func TestCreateEpisodePlot(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	if err := database.ExecNErr("insert into dbseries (id, seriename) values (1, 'site')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbseries (id, seriename) values (1, 'site')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -651,8 +658,16 @@ func TestCreateEpisodePlot(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s, err := NewScraper(&Config{SiteName: "site", SerieName: "site", StartURL: srv.URL, URLXPath: ".", SceneNodeXPath: "//x", TitleXPath: ".", DateXPath: ".",
-		ScenePlotXPath: `//div[@class="desc"]`})
+	s, err := NewScraper(&Config{
+		SiteName:       "site",
+		SerieName:      "site",
+		StartURL:       srv.URL,
+		URLXPath:       ".",
+		SceneNodeXPath: "//x",
+		TitleXPath:     ".",
+		DateXPath:      ".",
+		ScenePlotXPath: `//div[@class="desc"]`,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -660,7 +675,11 @@ func TestCreateEpisodePlot(t *testing.T) {
 	s.dbserieID = 1
 	date := time.Date(2026, 11, 6, 0, 0, 0, 0, time.UTC)
 	overview := func(title string) string {
-		return database.Getdatarow[string](false, "select overview from dbserie_episodes where title = ?", title)
+		return database.Getdatarow[string](
+			false,
+			"select overview from dbserie_episodes where title = ?",
+			title,
+		)
 	}
 
 	ctx := context.Background()

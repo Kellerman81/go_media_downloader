@@ -100,7 +100,7 @@ func (p *Provider) AddTorrent(
 	ctx context.Context,
 	request apiexternal_v2.TorrentAddRequest,
 ) (*apiexternal_v2.TorrentAddResponse, error) {
-	args := map[string]any{}
+	args := make(map[string]any)
 
 	// An empty download-dir is not "use the default" for Transmission - it is
 	// taken literally, so only send it when a path is configured.
@@ -248,7 +248,7 @@ func (p *Provider) ListTorrents(
 
 	torrentsData, ok := arguments["torrents"].([]any)
 	if !ok {
-		torrentsData = []any{}
+		torrentsData = make([]any, 0)
 	}
 
 	torrents := make([]apiexternal_v2.TorrentInfo, 0, len(torrentsData))
@@ -568,7 +568,11 @@ func getStatusString(status int) string {
 // DownloadDir is Transmission's download folder, as Transmission sees it
 // (it has no per-category folders).
 func (p *Provider) DownloadDir(ctx context.Context, _ string) (string, error) {
-	response, err := p.makeRPCCall(ctx, "session-get", map[string]any{"fields": []string{"download-dir"}})
+	response, err := p.makeRPCCall(
+		ctx,
+		"session-get",
+		map[string]any{"fields": []string{"download-dir"}},
+	)
 	if err != nil {
 		return "", err
 	}
@@ -577,7 +581,9 @@ func (p *Provider) DownloadDir(ctx context.Context, _ string) (string, error) {
 	dir, _ := args["download-dir"].(string)
 
 	if response.Result != "success" || dir == "" {
-		return "", errors.New(logger.JoinStrings("no download folder in the answer: ", response.Result))
+		return "", errors.New(
+			logger.JoinStrings("no download folder in the answer: ", response.Result),
+		)
 	}
 
 	return dir, nil

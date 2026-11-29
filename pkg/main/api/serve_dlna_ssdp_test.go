@@ -13,7 +13,12 @@ import (
 func TestSSDPAnswerIP(t *testing.T) {
 	s := &ssdpServer{}
 
-	if ip := s.answerIP(&ipv4.ControlMessage{IfIndex: 1}, net.IPv4(127, 0, 0, 1)); !ip.Equal(net.IPv4(127, 0, 0, 1)) {
+	if ip := s.answerIP(
+		&ipv4.ControlMessage{IfIndex: 1},
+		net.IPv4(127, 0, 0, 1),
+	); !ip.Equal(
+		net.IPv4(127, 0, 0, 1),
+	) {
 		t.Errorf("loopback search answered with %v", ip)
 	}
 

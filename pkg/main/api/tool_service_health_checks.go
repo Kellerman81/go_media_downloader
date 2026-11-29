@@ -221,17 +221,17 @@ func checkIMDBService(retries int, _ bool) ServiceInfo {
 			service.Details["tables"] = tables
 
 			break
-		} else {
-			service.Status = "error"
+		}
 
-			service.ErrorMessage = fmt.Sprintf(
-				"No tables found in IMDB database (attempt %d/%d)",
-				attempt+1,
-				retries,
-			)
-			if attempt < retries-1 {
-				time.Sleep(100 * time.Millisecond) // Brief delay between retries
-			}
+		service.Status = "error"
+
+		service.ErrorMessage = fmt.Sprintf(
+			"No tables found in IMDB database (attempt %d/%d)",
+			attempt+1,
+			retries,
+		)
+		if attempt < retries-1 {
+			time.Sleep(100 * time.Millisecond) // Brief delay between retries
 		}
 	}
 
@@ -258,6 +258,7 @@ func pingMetadataProvider(name string, timeout time.Duration) error {
 		}
 
 		_, err = p.SearchByTitle(ctx, "test", 0, "")
+
 	case "tmdb":
 		p := providers.GetTMDB()
 		if p == nil {
@@ -265,6 +266,7 @@ func pingMetadataProvider(name string, timeout time.Duration) error {
 		}
 
 		_, err = p.SearchMovies(ctx, "test", 0)
+
 	case "tvdb":
 		p := providers.GetTVDB()
 		if p == nil {
@@ -272,6 +274,7 @@ func pingMetadataProvider(name string, timeout time.Duration) error {
 		}
 
 		_, err = p.SearchSeries(ctx, "test", 0)
+
 	case "tvmaze":
 		p := providers.GetTVMaze()
 		if p == nil {
@@ -286,7 +289,10 @@ func pingMetadataProvider(name string, timeout time.Duration) error {
 
 // traktTrendingMovies fetches up to limit trending movies from Trakt; it
 // doubles as the Trakt connectivity test.
-func traktTrendingMovies(timeout time.Duration, limit int) ([]apiexternal_v2.MovieSearchResult, error) {
+func traktTrendingMovies(
+	timeout time.Duration,
+	limit int,
+) ([]apiexternal_v2.MovieSearchResult, error) {
 	provider := providers.GetTrakt()
 	if provider == nil {
 		return nil, errTraktNotInitialized
@@ -324,21 +330,21 @@ func checkTraktService(timeout time.Duration, retries int, _ bool) ServiceInfo {
 				service.Status = "error"
 				service.ErrorMessage = err.Error()
 				break // Don't retry initialization/auth errors
-			} else {
-				service.Status = "timeout"
-
-				service.ErrorMessage = fmt.Sprintf(
-					"Connection failed (attempt %d/%d): %v",
-					attempt+1,
-					retries,
-					err,
-				)
-				if attempt < retries-1 {
-					time.Sleep(100 * time.Millisecond) // Brief delay between retries
-				}
-
-				continue
 			}
+
+			service.Status = "timeout"
+
+			service.ErrorMessage = fmt.Sprintf(
+				"Connection failed (attempt %d/%d): %v",
+				attempt+1,
+				retries,
+				err,
+			)
+			if attempt < retries-1 {
+				time.Sleep(100 * time.Millisecond) // Brief delay between retries
+			}
+
+			continue
 		}
 
 		service.Status = "online"
@@ -363,87 +369,87 @@ func checkIndexerServices(timeout time.Duration, _ int, _ bool) []ServiceInfo {
 	if len(indexers) == 0 {
 		// Return empty slice if no indexers configured - no mock data
 		return services
-	} else {
-		// Check real configured indexers
-		for _, indexer := range indexers {
-			service := ServiceInfo{
-				Name:    indexer.Name,
-				Type:    "Indexer",
-				URL:     indexer.URL,
-				Details: make(map[string]any),
+	}
+
+	// Check real configured indexers
+	for _, indexer := range indexers {
+		service := ServiceInfo{
+			Name:    indexer.Name,
+			Type:    "Indexer",
+			URL:     indexer.URL,
+			Details: make(map[string]any),
+		}
+
+		// Store indexer config details
+		service.Details["enabled"] = indexer.Enabled
+		service.Details["api_key_configured"] = indexer.Apikey != ""
+		service.Details["limit_calls"] = indexer.Limitercalls
+		service.Details["limit_seconds"] = indexer.Limiterseconds
+
+		// Only test enabled indexers
+		if !indexer.Enabled {
+			service.Status = "disabled"
+			service.ErrorMessage = "Indexer is disabled in configuration"
+			services = append(services, service)
+			continue
+		}
+
+		// Basic connectivity check
+		if strings.HasPrefix(indexer.URL, "http") {
+			startTime := time.Now()
+			client := &http.Client{Timeout: timeout}
+
+			// Try to perform a basic API query to test indexer functionality
+			testURL := indexer.URL
+			if !strings.HasSuffix(testURL, "/") {
+				testURL += "/"
 			}
 
-			// Store indexer config details
-			service.Details["enabled"] = indexer.Enabled
-			service.Details["api_key_configured"] = indexer.Apikey != ""
-			service.Details["limit_calls"] = indexer.Limitercalls
-			service.Details["limit_seconds"] = indexer.Limiterseconds
-
-			// Only test enabled indexers
-			if !indexer.Enabled {
-				service.Status = "disabled"
-				service.ErrorMessage = "Indexer is disabled in configuration"
-				services = append(services, service)
-				continue
+			// Create a basic caps query or RSS query to test API functionality
+			testURL += "api"
+			if indexer.Apikey != "" {
+				testURL += "?apikey=" + indexer.Apikey + "&t=caps"
+			} else {
+				testURL += "?t=caps"
 			}
 
-			// Basic connectivity check
-			if strings.HasPrefix(indexer.URL, "http") {
-				startTime := time.Now()
-				client := &http.Client{Timeout: timeout}
+			testReq, _ := http.NewRequestWithContext(
+				context.Background(),
+				http.MethodGet,
+				testURL,
+				nil,
+			)
+			if resp, err := client.Do(testReq); err != nil {
+				service.Status = "timeout"
+				service.ErrorMessage = err.Error()
+			} else {
+				service.Details["test_url"] = testURL
+				service.Details["status_code"] = resp.StatusCode
 
-				// Try to perform a basic API query to test indexer functionality
-				testURL := indexer.URL
-				if !strings.HasSuffix(testURL, "/") {
-					testURL += "/"
-				}
-
-				// Create a basic caps query or RSS query to test API functionality
-				testURL += "api"
-				if indexer.Apikey != "" {
-					testURL += "?apikey=" + indexer.Apikey + "&t=caps"
-				} else {
-					testURL += "?t=caps"
-				}
-
-				testReq, _ := http.NewRequestWithContext(
-					context.Background(),
-					http.MethodGet,
-					testURL,
-					nil,
-				)
-				if resp, err := client.Do(testReq); err != nil {
-					service.Status = "timeout"
-					service.ErrorMessage = err.Error()
-				} else {
-					service.Details["test_url"] = testURL
-					service.Details["status_code"] = resp.StatusCode
-
-					if resp.StatusCode >= 200 && resp.StatusCode < 400 {
-						service.Status = "online"
-						service.ResponseTime = time.Since(startTime)
-
-						resp.Body.Close()
-					} else if resp.StatusCode == 401 || resp.StatusCode == 403 {
-						service.Status = "error"
-						service.ErrorMessage = fmt.Sprintf(
-							"Authentication failed (HTTP %d) - check API key",
-							resp.StatusCode,
-						)
-					} else {
-						service.Status = "error"
-						service.ErrorMessage = fmt.Sprintf("HTTP %d", resp.StatusCode)
-					}
+				if resp.StatusCode >= 200 && resp.StatusCode < 400 {
+					service.Status = "online"
+					service.ResponseTime = time.Since(startTime)
 
 					resp.Body.Close()
+				} else if resp.StatusCode == 401 || resp.StatusCode == 403 {
+					service.Status = "error"
+					service.ErrorMessage = fmt.Sprintf(
+						"Authentication failed (HTTP %d) - check API key",
+						resp.StatusCode,
+					)
+				} else {
+					service.Status = "error"
+					service.ErrorMessage = fmt.Sprintf("HTTP %d", resp.StatusCode)
 				}
-			} else {
-				service.Status = "error"
-				service.ErrorMessage = "Invalid URL format"
-			}
 
-			services = append(services, service)
+				resp.Body.Close()
+			}
+		} else {
+			service.Status = "error"
+			service.ErrorMessage = "Invalid URL format"
 		}
+
+		services = append(services, service)
 	}
 
 	return services
@@ -452,7 +458,10 @@ func checkIndexerServices(timeout time.Duration, _ int, _ bool) []ServiceInfo {
 // testNotificationConnectivity runs the same check as the Settings page's
 // "Test Connection" button (testNotificationConfig), so the Service Health
 // dashboard reports genuine reachability instead of an assumed status.
-func testNotificationConnectivity(notification config.NotificationConfig, timeout time.Duration) error {
+func testNotificationConnectivity(
+	notification config.NotificationConfig,
+	timeout time.Duration,
+) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
@@ -477,6 +486,7 @@ func checkNotificationServices(timeout time.Duration, _ int, _ bool) []ServiceIn
 			Type:    "Notification",
 			Details: make(map[string]any),
 		}
+
 		service.Details["notification_type"] = notification.NotificationType
 
 		startTime := time.Now()
@@ -517,21 +527,21 @@ func checkOMDBService(timeout time.Duration, retries int, _ bool) ServiceInfo {
 				service.Status = "error"
 				service.ErrorMessage = err.Error()
 				break // Don't retry initialization/auth errors
-			} else {
-				service.Status = "timeout"
-
-				service.ErrorMessage = fmt.Sprintf(
-					"Connection failed (attempt %d/%d): %v",
-					attempt+1,
-					retries,
-					err,
-				)
-				if attempt < retries-1 {
-					time.Sleep(100 * time.Millisecond) // Brief delay between retries
-				}
-
-				continue
 			}
+
+			service.Status = "timeout"
+
+			service.ErrorMessage = fmt.Sprintf(
+				"Connection failed (attempt %d/%d): %v",
+				attempt+1,
+				retries,
+				err,
+			)
+			if attempt < retries-1 {
+				time.Sleep(100 * time.Millisecond) // Brief delay between retries
+			}
+
+			continue
 		}
 
 		service.Status = "online"
@@ -619,21 +629,21 @@ func checkTVDBService(timeout time.Duration, retries int, _ bool) ServiceInfo {
 				service.Status = "error"
 				service.ErrorMessage = err.Error()
 				break // Don't retry initialization/auth errors
-			} else {
-				service.Status = "timeout"
-
-				service.ErrorMessage = fmt.Sprintf(
-					"Connection failed (attempt %d/%d): %v",
-					attempt+1,
-					retries,
-					err,
-				)
-				if attempt < retries-1 {
-					time.Sleep(100 * time.Millisecond) // Brief delay between retries
-				}
-
-				continue
 			}
+
+			service.Status = "timeout"
+
+			service.ErrorMessage = fmt.Sprintf(
+				"Connection failed (attempt %d/%d): %v",
+				attempt+1,
+				retries,
+				err,
+			)
+			if attempt < retries-1 {
+				time.Sleep(100 * time.Millisecond) // Brief delay between retries
+			}
+
+			continue
 		}
 
 		service.Status = "online"
@@ -671,21 +681,21 @@ func checkTMDBService(timeout time.Duration, retries int, _ bool) ServiceInfo {
 				service.Status = "error"
 				service.ErrorMessage = err.Error()
 				break // Don't retry initialization/auth errors
-			} else {
-				service.Status = "timeout"
-
-				service.ErrorMessage = fmt.Sprintf(
-					"Connection failed (attempt %d/%d): %v",
-					attempt+1,
-					retries,
-					err,
-				)
-				if attempt < retries-1 {
-					time.Sleep(100 * time.Millisecond) // Brief delay between retries
-				}
-
-				continue
 			}
+
+			service.Status = "timeout"
+
+			service.ErrorMessage = fmt.Sprintf(
+				"Connection failed (attempt %d/%d): %v",
+				attempt+1,
+				retries,
+				err,
+			)
+			if attempt < retries-1 {
+				time.Sleep(100 * time.Millisecond) // Brief delay between retries
+			}
+
+			continue
 		}
 
 		service.Status = "online"
@@ -720,75 +730,105 @@ func collectMediaProbes() []mediaProbe {
 
 	// Music metadata providers.
 	if p := providers.GetMusicBrainz(); p != nil {
-		out = append(out, mediaProbe{"MusicBrainz", "Music", p.GetBaseURL(), func(ctx context.Context) error {
-			_, err := p.SearchArtists(ctx, "test", 1)
-			return err
-		}})
+		out = append(
+			out,
+			mediaProbe{"MusicBrainz", "Music", p.GetBaseURL(), func(ctx context.Context) error {
+				_, err := p.SearchArtists(ctx, "test", 1)
+				return err
+			}},
+		)
 	}
 
 	if p := providers.GetLastFM(); p != nil {
-		out = append(out, mediaProbe{"Last.fm", "Music", p.GetBaseURL(), func(ctx context.Context) error {
-			_, err := p.GetTopArtists(ctx, 1, 1)
-			return err
-		}})
+		out = append(
+			out,
+			mediaProbe{"Last.fm", "Music", p.GetBaseURL(), func(ctx context.Context) error {
+				_, err := p.GetTopArtists(ctx, 1, 1)
+				return err
+			}},
+		)
 	}
 
 	if p := providers.GetDiscogs(); p != nil {
-		out = append(out, mediaProbe{"Discogs", "Music", p.GetBaseURL(), func(ctx context.Context) error {
-			_, err := p.Search(ctx, "test", "artist", 1, 1)
-			return err
-		}})
+		out = append(
+			out,
+			mediaProbe{"Discogs", "Music", p.GetBaseURL(), func(ctx context.Context) error {
+				_, err := p.Search(ctx, "test", "artist", 1, 1)
+				return err
+			}},
+		)
 	}
 
 	if p := providers.GetDeezer(); p != nil {
-		out = append(out, mediaProbe{"Deezer", "Music", p.GetBaseURL(), func(ctx context.Context) error {
-			_, err := p.SearchAlbums(ctx, "test", 1)
-			return err
-		}})
+		out = append(
+			out,
+			mediaProbe{"Deezer", "Music", p.GetBaseURL(), func(ctx context.Context) error {
+				_, err := p.SearchAlbums(ctx, "test", 1)
+				return err
+			}},
+		)
 	}
 
 	if p := providers.GetTheAudioDB(); p != nil {
-		out = append(out, mediaProbe{"TheAudioDB", "Music", p.GetBaseURL(), func(ctx context.Context) error {
-			_, err := p.SearchAlbums(ctx, "test", "test")
-			return err
-		}})
+		out = append(
+			out,
+			mediaProbe{"TheAudioDB", "Music", p.GetBaseURL(), func(ctx context.Context) error {
+				_, err := p.SearchAlbums(ctx, "test", "test")
+				return err
+			}},
+		)
 	}
 
 	if p := providers.GetITunes(); p != nil {
-		out = append(out, mediaProbe{"iTunes", "Music", p.GetBaseURL(), func(ctx context.Context) error {
-			_, err := p.SearchAlbums(ctx, "test", "test", 1)
-			return err
-		}})
+		out = append(
+			out,
+			mediaProbe{"iTunes", "Music", p.GetBaseURL(), func(ctx context.Context) error {
+				_, err := p.SearchAlbums(ctx, "test", "test", 1)
+				return err
+			}},
+		)
 	}
 
 	if p := providers.GetAcoustID(); p != nil {
-		out = append(out, mediaProbe{"AcoustID", "Music", p.GetBaseURL(), func(ctx context.Context) error {
-			_, err := p.LookupByTrackID(ctx, "00000000-0000-0000-0000-000000000000")
-			return err
-		}})
+		out = append(
+			out,
+			mediaProbe{"AcoustID", "Music", p.GetBaseURL(), func(ctx context.Context) error {
+				_, err := p.LookupByTrackID(ctx, "00000000-0000-0000-0000-000000000000")
+				return err
+			}},
+		)
 	}
 
 	// Book metadata providers.
 	if p := providers.GetOpenLibrary(); p != nil {
-		out = append(out, mediaProbe{"OpenLibrary", "Book", p.GetBaseURL(), func(ctx context.Context) error {
-			_, err := p.SearchBooks(ctx, "test", "", 1)
-			return err
-		}})
+		out = append(
+			out,
+			mediaProbe{"OpenLibrary", "Book", p.GetBaseURL(), func(ctx context.Context) error {
+				_, err := p.SearchBooks(ctx, "test", "", 1)
+				return err
+			}},
+		)
 	}
 
 	if p := providers.GetGoodreads(); p != nil {
-		out = append(out, mediaProbe{"Goodreads", "Book", p.GetBaseURL(), func(ctx context.Context) error {
-			_, err := p.SearchBooks(ctx, "test", 1)
-			return err
-		}})
+		out = append(
+			out,
+			mediaProbe{"Goodreads", "Book", p.GetBaseURL(), func(ctx context.Context) error {
+				_, err := p.SearchBooks(ctx, "test", 1)
+				return err
+			}},
+		)
 	}
 
 	// Audiobook metadata providers.
 	if p := providers.GetAudnex(); p != nil {
-		out = append(out, mediaProbe{"Audnex", "Audiobook", p.GetBaseURL(), func(ctx context.Context) error {
-			_, err := p.SearchAuthorByName(ctx, "test")
-			return err
-		}})
+		out = append(
+			out,
+			mediaProbe{"Audnex", "Audiobook", p.GetBaseURL(), func(ctx context.Context) error {
+				_, err := p.SearchAuthorByName(ctx, "test")
+				return err
+			}},
+		)
 	}
 
 	for region, p := range providers.GetAllAudible() {
@@ -796,12 +836,18 @@ func collectMediaProbes() []mediaProbe {
 			continue
 		}
 
-		p := p
-
-		out = append(out, mediaProbe{"Audible (" + region + ")", "Audiobook", p.GetBaseURL(), func(ctx context.Context) error {
-			_, err := p.SearchAudiobooks(ctx, "test", 1)
-			return err
-		}})
+		out = append(
+			out,
+			mediaProbe{
+				"Audible (" + region + ")",
+				"Audiobook",
+				p.GetBaseURL(),
+				func(ctx context.Context) error {
+					_, err := p.SearchAudiobooks(ctx, "test", 1)
+					return err
+				},
+			},
+		)
 	}
 
 	return out

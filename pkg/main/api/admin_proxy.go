@@ -1,4 +1,4 @@
-// Package api - admin_proxy.go lets the session-authenticated admin UI's own
+// admin_proxy.go lets the session-authenticated admin UI's own
 // JavaScript trigger the small set of apikey-gated external API actions it
 // needs (starting a search, cancelling a queue item, etc.) without ever
 // embedding the real WebAPIKey in a rendered page. Previously wanted.go,
@@ -6,6 +6,7 @@
 // config.GetSettingsGeneral().WebAPIKey directly into client-side <script>
 // blocks - since that key doubles as the login-password fallback (auth.go),
 // every page view leaked the effective admin credential into plaintext HTML.
+
 package api
 
 import (
@@ -51,11 +52,16 @@ var adminProxyRoutes = []adminProxyRoute{
 		http.MethodGet,
 	},
 	{
-		regexp.MustCompile(`^/api/(?:movies|series|books|audiobooks|music)/search/[^/?]+/missing/[^/?]+$`),
+		regexp.MustCompile(
+			`^/api/(?:movies|series|books|audiobooks|music)/search/[^/?]+/missing/[^/?]+$`,
+		),
 		http.MethodGet,
 	},
 	{regexp.MustCompile(`^/api/music/discover/series/artist/\d+$`), http.MethodGet},
-	{regexp.MustCompile(`^/api/(?:movies|series|music|audiobooks|books)/refresh/\d+$`), http.MethodGet},
+	{
+		regexp.MustCompile(`^/api/(?:movies|series|music|audiobooks|books)/refresh/\d+$`),
+		http.MethodGet,
+	},
 }
 
 // adminProxyClient is a short-timeout client for the self-loopback call -
@@ -83,28 +89,33 @@ func HandleAdminAPIProxy(c *gin.Context) {
 	target := c.Query("path")
 	if target == "" {
 		sendBadRequest(c, "path query parameter is required")
+
 		return
 	}
 
 	u, err := url.Parse(target)
 	if err != nil || u.IsAbs() || u.Host != "" {
 		sendBadRequest(c, "path must be a relative in-app API path")
+
 		return
 	}
 
 	method, ok := resolveProxyMethod(u.Path)
 	if !ok {
 		sendForbidden(c, "path is not allowed through this proxy")
+
 		return
 	}
 
 	if acc := accessOf(c); !acc.Admin() && !acc.allowsProxyPath(u.Path) {
 		sendForbidden(c, "not allowed for this account")
+
 		return
 	}
 
 	q := u.Query()
 	q.Set(StrApikey, config.GetSettingsGeneral().WebAPIKey)
+
 	u.RawQuery = q.Encode()
 
 	target = "http://127.0.0.1:" + config.GetSettingsGeneral().WebPort + u.String()
@@ -112,6 +123,7 @@ func HandleAdminAPIProxy(c *gin.Context) {
 	req, err := http.NewRequestWithContext(c.Request.Context(), method, target, nil)
 	if err != nil {
 		sendBadRequest(c, "failed to build proxied request")
+
 		return
 	}
 
@@ -122,6 +134,7 @@ func HandleAdminAPIProxy(c *gin.Context) {
 		logErr := err
 
 		var uerr *url.Error
+
 		if errors.As(err, &uerr) {
 			logErr = uerr.Err
 		}

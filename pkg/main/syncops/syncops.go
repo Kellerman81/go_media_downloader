@@ -265,12 +265,14 @@ func QueueOperation(op SyncOperation) bool {
 	case m.opQueue <- op:
 	case <-m.ctx.Done():
 		resultChPool.Put(ch)
+
 		return false
 	}
 
 	select {
 	case ok := <-ch:
 		resultChPool.Put(ch)
+
 		return ok
 
 	case <-m.ctx.Done():
@@ -281,6 +283,7 @@ func QueueOperation(op SyncOperation) bool {
 		select {
 		case ok := <-ch:
 			resultChPool.Put(ch)
+
 			return ok
 
 		case <-time.After(5 * time.Second):
@@ -929,12 +932,14 @@ func processWorkerMapDelete(syncMapInterface any, op SyncOperation) bool {
 	case MapTypeSchedule:
 		if syncMap, ok := syncMapInterface.(*SyncMapUint[JobSchedule]); ok {
 			syncMap.Delete(op.KeyUint32)
+
 			return true
 		}
 
 	case MapTypeQueue:
 		if syncMap, ok := syncMapInterface.(*SyncMapUint[Job]); ok {
 			syncMap.Delete(op.KeyUint32)
+
 			return true
 		}
 
@@ -989,6 +994,7 @@ func sliceAppend[T comparable](syncMapInterface any, op SyncOperation) bool {
 
 	if !syncMap.Check(op.Key) {
 		syncMap.Add(op.Key, []T{value}, 0, false, 0)
+
 		return true
 	}
 

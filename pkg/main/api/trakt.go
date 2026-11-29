@@ -271,10 +271,7 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 		html.Div(
 			html.Class("mt-4 card border-0 shadow-sm border-primary mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #cfe2ff 0%, #b6d7ff 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-primary-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(

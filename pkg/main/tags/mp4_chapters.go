@@ -54,6 +54,7 @@ func ReadMP4Chapters(path string) ([]Chapter, error) {
 	}
 
 	var movie AudioTags
+
 	if b, ok := findChild(boxes, "mvhd"); ok {
 		parseMvhd(b, &movie)
 	}
@@ -158,7 +159,9 @@ func readChapterTrack(f *os.File, trak []byte) ([]Chapter, error) {
 	}
 
 	ms := func(t uint64) int64 {
-		return int64((t*1000 + uint64(timescale)/2) / uint64(timescale)) //nolint:gosec // bounded by the track duration
+		return int64(
+			(t*1000 + uint64(timescale)/2) / uint64(timescale),
+		)
 	}
 
 	read := sampleReader(f, offsets, sizes)
@@ -177,6 +180,7 @@ func readChapterTrack(f *os.File, trak []byte) ([]Chapter, error) {
 			StartMS:   ms(start),
 			RuntimeMS: ms(start+durations[i]) - ms(start),
 		}
+
 		start += durations[i]
 	}
 
@@ -295,7 +299,10 @@ func sampleOffsets(stbl []mp4box, sizes []uint32) ([]int64, error) {
 		}
 
 		for i := range n {
-			chunks = append(chunks, int64(binary.BigEndian.Uint64(co64[8+8*i:]))) //nolint:gosec // file offset
+			chunks = append(
+				chunks,
+				int64(binary.BigEndian.Uint64(co64[8+8*i:])),
+			)
 		}
 	}
 
@@ -333,6 +340,7 @@ func sampleOffsets(stbl []mp4box, sizes []uint32) ([]int64, error) {
 				}
 
 				offsets = append(offsets, off)
+
 				off += int64(sizes[len(offsets)-1])
 			}
 		}
@@ -357,7 +365,8 @@ func chapterText(sample []byte) string {
 		text = text[:n]
 	}
 
-	if len(text) >= 2 && (text[0] == 0xFE && text[1] == 0xFF || text[0] == 0xFF && text[1] == 0xFE) {
+	if len(text) >= 2 &&
+		(text[0] == 0xFE && text[1] == 0xFF || text[0] == 0xFF && text[1] == 0xFE) {
 		order := binary.ByteOrder(binary.BigEndian)
 		if text[0] == 0xFF {
 			order = binary.LittleEndian
@@ -401,15 +410,22 @@ func neroChapters(chpl []byte, movieMs int64) []Chapter {
 			break
 		}
 
-		start := int64(binary.BigEndian.Uint64(chpl[p:p+8]) / 10000) //nolint:gosec // 100 ns units to ms
+		start := int64(
+			binary.BigEndian.Uint64(chpl[p:p+8]) / 10000,
+		)
 		n := int(chpl[p+8])
+
 		p += 9
 
 		if len(chpl) < p+n {
 			break
 		}
 
-		chapters = append(chapters, Chapter{Title: strings.TrimSpace(string(chpl[p : p+n])), StartMS: start})
+		chapters = append(
+			chapters,
+			Chapter{Title: strings.TrimSpace(string(chpl[p : p+n])), StartMS: start},
+		)
+
 		p += n
 	}
 

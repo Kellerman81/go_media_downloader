@@ -117,6 +117,7 @@ func (p *Provider) SearchArtists(
 	logger.PlAddBuffer.Put(buf)
 
 	var response mbArtistSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -138,6 +139,7 @@ func (p *Provider) GetArtistByID(
 	logger.PlAddBuffer.Put(buf)
 
 	var response mbArtistResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -167,6 +169,7 @@ func (p *Provider) GetArtistReleases(
 	logger.PlAddBuffer.Put(buf)
 
 	var response mbReleaseSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -200,6 +203,7 @@ func (p *Provider) SearchReleases(
 	logger.PlAddBuffer.Put(buf)
 
 	var response mbReleaseSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, 0, err
 	}
@@ -223,6 +227,7 @@ func (p *Provider) GetReleaseByID(
 	logger.PlAddBuffer.Put(buf)
 
 	var response mbReleaseResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -244,6 +249,7 @@ func (p *Provider) GetReleaseByBarcode(
 	logger.PlAddBuffer.Put(buf)
 
 	var response mbReleaseSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -274,6 +280,7 @@ func (p *Provider) GetRecordingByID(
 	logger.PlAddBuffer.Put(buf)
 
 	var response mbRecordingResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -295,6 +302,7 @@ func (p *Provider) GetRecordingByISRC(
 	logger.PlAddBuffer.Put(buf)
 
 	var response mbISRCResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -321,10 +329,12 @@ func (p *Provider) GetReleaseIDsByDiscID(
 	endpoint := buf.String()
 	logger.PlAddBuffer.Put(buf)
 
+	type responseReleases struct {
+		ID string `json:"id"`
+	}
+
 	var response struct {
-		Releases []struct {
-			ID string `json:"id"`
-		} `json:"releases"`
+		Releases []responseReleases `json:"releases"`
 	}
 
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
@@ -357,6 +367,7 @@ func (p *Provider) GetReleaseIDsByISRC(
 	logger.PlAddBuffer.Put(buf)
 
 	var response mbISRCResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -371,11 +382,13 @@ func (p *Provider) GetReleaseIDsByISRC(
 	for i := range response.Recordings {
 		for j := range response.Recordings[i].Releases {
 			id := response.Recordings[i].Releases[j].ID
-			if id != "" {
-				if _, ok := seen[id]; !ok {
-					seen[id] = struct{}{}
-					ids = append(ids, id)
-				}
+			if id == "" {
+				continue
+			}
+
+			if _, ok := seen[id]; !ok {
+				seen[id] = struct{}{}
+				ids = append(ids, id)
 			}
 		}
 	}
@@ -401,6 +414,7 @@ func (p *Provider) GetReleaseGroupByID(
 	logger.PlAddBuffer.Put(buf)
 
 	var response mbReleaseGroupResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -423,6 +437,7 @@ func (p *Provider) GetLabelByID(ctx context.Context, mbid string) (*mbLabelRespo
 	logger.PlAddBuffer.Put(buf)
 
 	var response mbLabelResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}

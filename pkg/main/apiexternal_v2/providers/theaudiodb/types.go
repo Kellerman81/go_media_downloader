@@ -106,6 +106,7 @@ func convertTracksToDetails(albumID string, tracks []tadTrack) *apiexternal_v2.R
 		}
 
 		var dur time.Duration
+
 		if ms, err := strconv.ParseInt(t.IntDuration, 10, 64); err == nil && ms > 0 {
 			dur = time.Duration(ms) * time.Millisecond
 		}

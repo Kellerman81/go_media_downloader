@@ -27,7 +27,10 @@ func TestProvider(t *testing.T) {
 	p := NewProvider("k")
 	p.SetBaseURL(srv.URL)
 
-	if _, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Title: "T", Message: "M"}); err != nil {
+	if _, err := p.SendNotification(
+		context.Background(),
+		apiexternal_v2.NotificationRequest{Title: "T", Message: "M"},
+	); err != nil {
 		t.Fatal(err)
 	}
 

@@ -11,12 +11,18 @@ import (
 func TestAudiobookRuntimeHelpers(t *testing.T) {
 	ap := NewAudiobookParser()
 	res := &AudiobookParseResult{Files: []AudiobookFileInfo{
-		{Filename: "01.mp3", PartNumber: 1}, {Filename: "02.mp3", PartNumber: 2}, {Filename: "03.mp3", PartNumber: 3},
+		{
+			Filename:   "01.mp3",
+			PartNumber: 1,
+		},
+		{Filename: "02.mp3", PartNumber: 2},
+		{Filename: "03.mp3", PartNumber: 3},
 	}}
 
 	ap.UpdateFileRuntimes(res, map[string]int64{"01.mp3": 600_000, "02.mp3": 400_000})
 
-	if res.RuntimeMS != 1_000_000 || res.Files[0].RuntimeMS != 600_000 || res.Files[2].RuntimeMS != 0 {
+	if res.RuntimeMS != 1_000_000 || res.Files[0].RuntimeMS != 600_000 ||
+		res.Files[2].RuntimeMS != 0 {
 		t.Errorf("runtimes = %d %+v", res.RuntimeMS, res.Files)
 	}
 
@@ -679,7 +685,15 @@ func TestRegression_Audiobook(t *testing.T) {
 		{"George Orwell - 1984.m4b", "George Orwell", "1984", 1984, "", "", ""},
 		{"Author - Title (2019).m4b", "Author", "Title", 2019, "", "", ""},
 		{"Author - Title 2019.m4b", "Author", "Title", 2019, "", "", ""},
-		{"J.K. Rowling - Harry Potter [B012345678]", "J.K. Rowling", "Harry Potter", 0, "", "", "B012345678"},
+		{
+			"J.K. Rowling - Harry Potter [B012345678]",
+			"J.K. Rowling",
+			"Harry Potter",
+			0,
+			"",
+			"",
+			"B012345678",
+		},
 		{"Author - Casino 2", "Author", "Casino 2", 0, "", "", ""},
 		{"Author - Piano 3", "Author", "Piano 3", 0, "", "", ""},
 		{"Author - Volcano 3", "Author", "Volcano 3", 0, "", "", ""},
@@ -707,7 +721,10 @@ func TestRegression_SeriesKeepsAuthorTitle(t *testing.T) {
 		{"Author - Title Vol. 3", want{"Author", "Title", "Title", "3"}},
 		{"Author - Series #2", want{"Author", "Series", "Series", "2"}},
 		{"Author - Title, No. 4", want{"Author", "Title", "Title", "4"}},
-		{"Brandon Sanderson - The Final Empire (Mistborn Book 1)", want{"Brandon Sanderson", "The Final Empire", "Mistborn", "1"}},
+		{
+			"Brandon Sanderson - The Final Empire (Mistborn Book 1)",
+			want{"Brandon Sanderson", "The Final Empire", "Mistborn", "1"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -736,7 +753,13 @@ func TestRegression_AudiobookISBN(t *testing.T) {
 		t.Run(tt.input, func(t *testing.T) {
 			r := NewAudiobookParser().Parse(tt.input)
 			if r.ISBN13 != tt.isbn || r.Title != tt.title {
-				t.Errorf("got isbn=%q title=%q, want isbn=%q title=%q", r.ISBN13, r.Title, tt.isbn, tt.title)
+				t.Errorf(
+					"got isbn=%q title=%q, want isbn=%q title=%q",
+					r.ISBN13,
+					r.Title,
+					tt.isbn,
+					tt.title,
+				)
 			}
 		})
 	}

@@ -27,7 +27,11 @@ func TestWizardCheckFolders(t *testing.T) {
 	}
 
 	// Missing without create: reported, not created.
-	if p := wizardCheckFolders([]wizardFolder{{"EN", "import", imp}}, false); len(p) != 1 || !strings.Contains(p[0], "doesn't exist") {
+	if p := wizardCheckFolders(
+		[]wizardFolder{{"EN", "import", imp}},
+		false,
+	); len(p) != 1 ||
+		!strings.Contains(p[0], "doesn't exist") {
 		t.Errorf("missing: %v", p)
 	}
 
@@ -36,7 +40,12 @@ func TestWizardCheckFolders(t *testing.T) {
 	}
 
 	// With create: made; empty paths skipped.
-	if p := wizardCheckFolders([]wizardFolder{{"EN", "library", lib}, {"EN", "import", imp}, {"EN", "import", ""}}, true); len(p) != 0 {
+	if p := wizardCheckFolders(
+		[]wizardFolder{{"EN", "library", lib}, {"EN", "import", imp}, {"EN", "import", ""}},
+		true,
+	); len(
+		p,
+	) != 0 {
 		t.Errorf("valid: %v", p)
 	}
 
@@ -80,8 +89,10 @@ func TestHandleWizardStepSaveError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN")})
 
-	form := url.Values{"wizard_ctx_group_movies_enabled": {"1"}, "wizard_ctx_group_movies_name": {"X"},
-		"wizard_path_LibraryMovies": {"/no/such/folder/at/all"}}
+	form := url.Values{
+		"wizard_ctx_group_movies_enabled": {"1"}, "wizard_ctx_group_movies_name": {"X"},
+		"wizard_path_LibraryMovies": {"/no/such/folder/at/all"},
+	}
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -91,7 +102,8 @@ func TestHandleWizardStepSaveError(t *testing.T) {
 
 	HandleWizardStepSave(c)
 
-	if w.Header().Get("HX-Retarget") != "#wizardStepAlert" || !strings.Contains(w.Body.String(), "/no/such/folder/at/all") ||
+	if w.Header().Get("HX-Retarget") != "#wizardStepAlert" ||
+		!strings.Contains(w.Body.String(), "/no/such/folder/at/all") ||
 		strings.Contains(w.Body.String(), "wizardCarry") {
 		t.Fatalf("headers %v body %s", w.Header(), w.Body.String())
 	}
@@ -103,7 +115,11 @@ func TestHandleWizardRunJobUnknown(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(url.Values{"job": {"rm -rf"}, "config": {"movie_EN"}}.Encode()))
+	c.Request = httptest.NewRequest(
+		http.MethodPost,
+		"/",
+		strings.NewReader(url.Values{"job": {"rm -rf"}, "config": {"movie_EN"}}.Encode()),
+	)
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	HandleWizardRunJob(c)

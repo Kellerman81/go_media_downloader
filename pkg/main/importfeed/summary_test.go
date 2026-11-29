@@ -1296,7 +1296,13 @@ func localTracks(tracks ...dbTrack) ([]parser_v2.TrackInfo, int64) {
 	var total int64
 
 	for i, tr := range tracks {
-		out[i] = parser_v2.TrackInfo{Title: tr.title, TrackNumber: i + 1, DiscNumber: 1, RuntimeMS: tr.ms, Artist: "Pink Floyd"}
+		out[i] = parser_v2.TrackInfo{
+			Title:       tr.title,
+			TrackNumber: i + 1,
+			DiscNumber:  1,
+			RuntimeMS:   tr.ms,
+			Artist:      "Pink Floyd",
+		}
 		total += tr.ms
 	}
 

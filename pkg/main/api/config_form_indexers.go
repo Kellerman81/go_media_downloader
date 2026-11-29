@@ -65,10 +65,15 @@ func renderIndexersConfigSections(
 					}),
 				},
 				{
-					Name:  "",
-					Type:  "custom",
-					Value: renderConnectionTestControl(csrfToken, "/api/admin/indexers/test", indexerTestFields),
+					Name: "",
+					Type: "custom",
+					Value: renderConnectionTestControl(
+						csrfToken,
+						"/api/admin/indexers/test",
+						indexerTestFields,
+					),
 				},
+				{Name: "", Type: "custom", Value: renderIndexerScanControl()},
 				{Name: "Enabled", Type: "checkbox", Value: configv.Enabled, Options: nil},
 			}, group, comments, displayNames, accordionId),
 

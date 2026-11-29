@@ -14,7 +14,10 @@ import (
 const apiURL = "https://api.prowlapp.com/publicapi"
 
 // Prowl answers in XML; only the status code is used.
-var headers = map[string]string{"Accept": "*/*", "Content-Type": "application/x-www-form-urlencoded"}
+var headers = map[string]string{
+	"Accept":       "*/*",
+	"Content-Type": "application/x-www-form-urlencoded",
+}
 
 // Provider sends each notification as one Prowl event.
 type Provider struct {
@@ -24,7 +27,10 @@ type Provider struct {
 
 // NewProvider returns a provider for the Prowl API key.
 func NewProvider(apiKey string) *Provider {
-	return &Provider{BaseClient: base.NewBaseClient(base.ServiceConfig("prowl", apiURL)), apiKey: apiKey}
+	return &Provider{
+		BaseClient: base.NewBaseClient(base.ServiceConfig("prowl", apiURL)),
+		apiKey:     apiKey,
+	}
 }
 
 func (*Provider) GetProviderType() apiexternal_v2.NotificationProviderType {
@@ -44,7 +50,15 @@ func (p *Provider) SendNotification(
 		"description": {req.Message},
 	}
 
-	err := p.MakeRequestWithHeaders(ctx, http.MethodPost, "/add", strings.NewReader(form.Encode()), nil, nil, headers)
+	err := p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodPost,
+		"/add",
+		strings.NewReader(form.Encode()),
+		nil,
+		nil,
+		headers,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -54,5 +68,13 @@ func (p *Provider) SendNotification(
 
 // TestConnection checks the API key with Prowl's verify call.
 func (p *Provider) TestConnection(ctx context.Context) error {
-	return p.MakeRequestWithHeaders(ctx, http.MethodGet, "/verify?apikey="+url.QueryEscape(p.apiKey), nil, nil, nil, headers)
+	return p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodGet,
+		"/verify?apikey="+url.QueryEscape(p.apiKey),
+		nil,
+		nil,
+		nil,
+		headers,
+	)
 }

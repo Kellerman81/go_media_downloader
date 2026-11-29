@@ -13,11 +13,12 @@ import (
 // fail open).
 func freeDiskSpace(path string) int64 {
 	var st unix.Statfs_t
+
 	if err := unix.Statfs(path, &st); err != nil {
 		return -1
 	}
 
-	//nolint:gosec,unconvert // conversions vary by platform (Bavail types differ)
+	//nolint:gosec // conversions vary by platform (Bavail types differ)
 	return int64(st.Bavail) * statfsBlockSize(&st)
 }
 
@@ -32,6 +33,7 @@ func isCrossDevice(err error) bool {
 // freeDiskSpace.
 func DiskUsage(path string) (free, total uint64, err error) {
 	var st unix.Statfs_t
+
 	if err := unix.Statfs(path, &st); err != nil {
 		return 0, 0, err
 	}

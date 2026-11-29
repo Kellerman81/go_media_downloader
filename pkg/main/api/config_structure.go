@@ -90,32 +90,11 @@ func renderFolderStructurePage(csrfToken string) gomponents.Node {
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-folder header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(
-						html.Class("header-title"),
-						gomponents.Text("Folder Structure Organizer"),
-					),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Organize and structure a single folder using your media configuration templates. This tool will scan the folder, parse media files, and organize them according to your naming conventions.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Folder Structure Organizer",
+			"Organize and structure a single folder using your media configuration templates. This tool will scan the folder, parse media files, and organize them according to your naming conventions.",
 		),
-
 		html.Form(
 			html.Class("config-form"),
 			html.ID("folderStructureForm"),
@@ -216,21 +195,16 @@ func renderFolderStructurePage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		html.Div(
 			html.ID("structureResults"),
 			html.Class("mt-4"),
 			html.Style("min-height: 50px;"),
 		),
-
 		// Instructions
 		html.Div(
 			html.Class("mt-4 card border-0 shadow-sm border-info mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-info-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(
@@ -336,7 +310,6 @@ func renderFolderStructurePage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		html.Div(
 			html.Class("alert alert-warning border-0 mb-0"),
 			html.Style(
@@ -396,7 +369,7 @@ func previewFolderOrganization(
 				Error:    errw.Error(),
 			})
 
-			return nil // Continue processing other files
+			return nil //nolint:nilerr // the error is in the results; the walk goes on
 		}
 
 		if ctx.Err() != nil {
@@ -414,13 +387,19 @@ func previewFolderOrganization(
 			return nil
 		}
 
-		if ok, _ := scanner.CheckExtensionsType(mediaTypeConfig.IsType, false, sourcepathCfg, ext); !ok {
+		if ok, _ := scanner.CheckExtensionsType(
+			mediaTypeConfig.IsType,
+			false,
+			sourcepathCfg,
+			ext,
+		); !ok {
 			return nil
 		}
 
 		if logger.SlicesContainsPart2I(sourcepathCfg.Disallowed, fpath) ||
 			(sourcepathCfg.BlockedLen >= 1 && logger.SlicesContainsPart2I(sourcepathCfg.Blocked, fpath)) {
 			results.SkippedFiles++
+
 			results.FileOperations = append(results.FileOperations, FileOperation{
 				SourcePath: fpath,
 				Operation:  "skip",
@@ -432,19 +411,27 @@ func previewFolderOrganization(
 
 		results.ProcessedFiles++
 
-		preview, perr := structure.PreviewOrganizeFile(fpath, mediaTypeConfig, sourceTemplate, targetTemplate, manualID)
+		preview, perr := structure.PreviewOrganizeFile(
+			fpath,
+			mediaTypeConfig,
+			sourceTemplate,
+			targetTemplate,
+			manualID,
+		)
 		if perr != nil {
 			results.SkippedFiles++
+
 			results.FileOperations = append(results.FileOperations, FileOperation{
 				SourcePath: fpath,
 				Operation:  "skip",
 				Reason:     "Would not be organized: " + perr.Error(),
 			})
 
-			return nil
+			return nil //nolint:nilerr // the file is listed as skipped; the walk goes on
 		}
 
 		results.OrganizedFiles++
+
 		results.FileOperations = append(results.FileOperations, FileOperation{
 			SourcePath: fpath,
 			TargetPath: filepath.Join(preview.TargetFolder, preview.TargetFile+ext),
@@ -549,6 +536,7 @@ func organizeFolderWithResults(
 func HandleFolderStructure(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -574,6 +562,7 @@ func HandleFolderStructure(c *gin.Context) {
 
 	// Get the media configuration
 	var mediaTypeConfig *config.MediaTypeConfig
+
 	config.RangeSettingsMedia(func(_ string, media *config.MediaTypeConfig) error {
 		if strings.EqualFold(media.NamePrefix, mediaConfig) {
 			mediaTypeConfig = media
@@ -585,12 +574,14 @@ func HandleFolderStructure(c *gin.Context) {
 
 	if mediaTypeConfig == nil {
 		c.String(http.StatusOK, renderAlert("Media configuration not found", "danger"))
+
 		return
 	}
 
 	// Check if folder exists
 	if _, err := os.Stat(folderPath); os.IsNotExist(err) {
 		c.String(http.StatusOK, renderAlert("Folder path does not exist: "+folderPath, "danger"))
+
 		return
 	}
 
@@ -635,6 +626,7 @@ func HandleFolderStructure(c *gin.Context) {
 
 	if err != nil {
 		c.String(http.StatusOK, renderAlert("Organization failed: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -672,10 +664,7 @@ func renderFolderStructureResults(result map[string]any) string {
 			html.Div(
 				html.Class("card border-0 shadow-sm border-danger mb-4"),
 				html.Div(
-					html.Class("card-header border-0"),
-					html.Style(
-						"background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%); border-radius: 15px 15px 0 0;",
-					),
+					html.Class("card-header border-0 bg-danger-subtle"),
 					html.Div(
 						html.Class("d-flex align-items-center"),
 						html.Span(
@@ -760,10 +749,7 @@ func renderFolderStructureResults(result map[string]any) string {
 		html.Div(
 			html.Class("mt-3 card border-0 shadow-sm border-info mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-info-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(
@@ -846,6 +832,7 @@ func renderFolderStructureResults(result map[string]any) string {
 		maxDisplay := min(len(organizationResults.FileOperations), 20)
 
 		var operationItems []gomponents.Node
+
 		for i := range maxDisplay {
 			op := organizationResults.FileOperations[i]
 
@@ -926,6 +913,7 @@ func renderFolderStructureResults(result map[string]any) string {
 		)
 
 		var errorItems []gomponents.Node
+
 		for _, err := range organizationResults.Errors {
 			errorItems = append(errorItems, html.Div(
 				html.Class("list-group-item list-group-item-danger"),
@@ -951,10 +939,7 @@ func renderFolderStructureResults(result map[string]any) string {
 			html.Div(
 				html.Class("mt-3 card border-0 shadow-sm border-success mb-4"),
 				html.Div(
-					html.Class("card-header border-0"),
-					html.Style(
-						"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-					),
+					html.Class("card-header border-0 bg-success-subtle"),
 					html.Div(
 						html.Class("d-flex align-items-center"),
 						html.Span(
@@ -1061,10 +1046,7 @@ func renderFolderStructureResults(result map[string]any) string {
 			html.Div(
 				html.Class("mt-3 card border-0 shadow-sm border-warning mb-4"),
 				html.Div(
-					html.Class("card-header border-0"),
-					html.Style(
-						"background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%); border-radius: 15px 15px 0 0;",
-					),
+					html.Class("card-header border-0 bg-warning-subtle"),
 					html.Div(
 						html.Class("d-flex align-items-center"),
 						html.Span(
@@ -1115,14 +1097,14 @@ func renderFolderStructureResults(result map[string]any) string {
 
 	if organizationResults.ErrorFiles > 0 {
 		borderClass = "border-warning"
-		gradientStyle = "background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%); border-radius: 15px 15px 0 0;"
+		gradientStyle = "background: var(--bs-warning-bg-subtle);"
 		badgeClass = "bg-warning"
 		badgeIcon = "fas fa-exclamation-triangle"
 		badgeText = "Warning"
 		statusText = "Folder Organization Complete with Errors"
 	} else {
 		borderClass = "border-success"
-		gradientStyle = "background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;"
+		gradientStyle = "background: var(--bs-success-bg-subtle);"
 		badgeClass = "bg-success"
 		badgeIcon = "fas fa-check-circle"
 		badgeText = "Success"

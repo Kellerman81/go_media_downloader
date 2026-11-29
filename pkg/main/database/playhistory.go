@@ -33,7 +33,8 @@ func PlayProgress(h *PlayHistory, started bool) error {
 		plays = 1
 	}
 
-	return ExecNErr(`insert into play_history (username, kind, file_id, title, position, duration, completion, plays)
+	err := ExecNErr(
+		`insert into play_history (username, kind, file_id, title, position, duration, completion, plays)
 		values (?, ?, ?, ?, ?, ?, ?, 1)
 		on conflict (username, kind, file_id) do update set
 			title = case when excluded.title <> '' then excluded.title else title end,
@@ -43,23 +44,48 @@ func PlayProgress(h *PlayHistory, started bool) error {
 			plays = plays + ?,
 			started_at = case when ? = 1 then datetime('now','localtime') else started_at end,
 			updated_at = datetime('now','localtime')`,
-		&h.Username, &h.Kind, &h.FileID, &h.Title, &h.Position, &h.Duration, &completion, &plays, &plays, &plays)
+		&h.Username,
+		&h.Kind,
+		&h.FileID,
+		&h.Title,
+		&h.Position,
+		&h.Duration,
+		&completion,
+		&plays,
+		&plays,
+		&plays,
+	)
+	if err == nil && completion >= Watched {
+		shareWatched(h.Username, h.Kind, true, "?", &h.FileID)
+	}
+
+	return err
 }
 
 // PlayResume is the position to resume a file at for an account (0: from
 // the start).
 func PlayResume(username, kind string, fileID *uint) float64 {
-	return Getdatarow[float64](false,
+	return Getdatarow[float64](
+		false,
 		"select position from play_history where username = ? and kind = ? and file_id = ? and completion < 0.95",
-		username, kind, fileID)
+		username,
+		kind,
+		fileID,
+	)
 }
 
 // RecentPlays returns the latest plays, newest first (all accounts when
 // username is empty); files only marked watched aren't plays.
 func RecentPlays(username string, limit int) []PlayHistory {
-	return StructscanT[PlayHistory](false, uint(max(limit, 0)), //nolint:gosec // limit is not negative
+	return StructscanT[PlayHistory](
+		false,
+		uint(max(limit, 0)),
 		`select id, username, kind, file_id, title, position, duration, completion, plays, started_at, updated_at
-		from play_history where plays > 0 and (? = '' or username = ?) order by updated_at desc limit ?`, username, username, limit)
+		from play_history where plays > 0 and (? = '' or username = ?) order by updated_at desc limit ?`,
+		username,
+		username,
+		limit,
+	)
 }
 
 // PlayTotals sum up what an account played.
@@ -73,10 +99,16 @@ type PlayTotals struct {
 
 // UserPlayTotals sums the play history of an account.
 func UserPlayTotals(username string) PlayTotals {
-	r := StructscanT[PlayTotals](false, 1, "select count() as titles, coalesce(sum(plays), 0) as plays, "+
-		"coalesce(sum(completion * duration) / 3600.0, 0) as hours, "+
-		"coalesce(sum(completion >= ?), 0) as finished, coalesce(strftime('%Y-%m-%d %H:%M', max(updated_at)), '') as last "+
-		"from play_history where username = ? and plays > 0", Watched, username)
+	r := StructscanT[PlayTotals](
+		false,
+		1,
+		"select count() as titles, coalesce(sum(plays), 0) as plays, "+
+			"coalesce(sum(completion * duration) / 3600.0, 0) as hours, "+
+			"coalesce(sum(completion >= ?), 0) as finished, coalesce(strftime('%Y-%m-%d %H:%M', max(updated_at)), '') as last "+
+			"from play_history where username = ? and plays > 0",
+		Watched,
+		username,
+	)
 	if len(r) == 0 {
 		return PlayTotals{}
 	}
@@ -116,15 +148,35 @@ func PlayStatsBy(column string, days int) []PlayStat {
 // ContinuesPlay reports whether the account started the file before and
 // didn't finish it: playing it again continues that play.
 func ContinuesPlay(username, kind string, fileID *uint) bool {
-	return Getdatarow[bool](false, "select exists(select 1 from play_history where username = ? and kind = ? and file_id = ? "+
-		"and plays > 0 and completion < ?)", username, kind, fileID, Watched)
+	return Getdatarow[bool](
+		false,
+		"select exists(select 1 from play_history where username = ? and kind = ? and file_id = ? "+
+			"and plays > 0 and completion < ?)",
+		username,
+		kind,
+		fileID,
+		Watched,
+	)
 }
 
 // StartPlaySession records a play (play_sessions; resumed: it continues an
 // unfinished one) and returns its row.
-func StartPlaySession(username, kind string, fileID uint, title, mode, quality string, resumed bool) uint {
-	id, err := ExecNid("insert into play_sessions (username, kind, file_id, title, mode, quality, resumed) values (?, ?, ?, ?, ?, ?, ?)",
-		username, kind, fileID, title, mode, quality, resumed)
+func StartPlaySession(
+	username, kind string,
+	fileID uint,
+	title, mode, quality string,
+	resumed bool,
+) uint {
+	id, err := ExecNid(
+		"insert into play_sessions (username, kind, file_id, title, mode, quality, resumed) values (?, ?, ?, ?, ?, ?, ?)",
+		username,
+		kind,
+		fileID,
+		title,
+		mode,
+		quality,
+		resumed,
+	)
 	if err != nil {
 		return 0
 	}
@@ -134,8 +186,14 @@ func StartPlaySession(username, kind string, fileID uint, title, mode, quality s
 
 // AddPlaySeconds adds played time to a play and moves its end to now.
 func AddPlaySeconds(id uint, seconds float64, mode string) {
-	ExecN("update play_sessions set seconds = seconds + ?, ended_at = datetime('now','localtime'), "+
-		"mode = case when ? <> '' then ? else mode end where id = ?", seconds, mode, mode, id)
+	ExecN(
+		"update play_sessions set seconds = seconds + ?, ended_at = datetime('now','localtime'), "+
+			"mode = case when ? <> '' then ? else mode end where id = ?",
+		seconds,
+		mode,
+		mode,
+		id,
+	)
 }
 
 // PlaySession is a play for the viewing statistics.
@@ -163,7 +221,10 @@ const Watched = 0.95
 
 // PlayCompletions returns the account's completion of the files of a list
 // entry (files table and its column referencing the entry), by file id.
-func PlayCompletions(username, kind, filesTable, entryColumn string, entryID *uint64) map[uint]float64 {
+func PlayCompletions(
+	username, kind, filesTable, entryColumn string,
+	entryID *uint64,
+) map[uint]float64 {
 	rows := StructscanT[struct {
 		FileID     uint    `db:"file_id"`
 		Completion float64 `db:"completion"`
@@ -181,13 +242,72 @@ func PlayCompletions(username, kind, filesTable, entryColumn string, entryID *ui
 // SetWatched marks a file watched (completion 1, played from the start
 // next time) or unwatched (its history removed) for an account.
 func SetWatched(username, kind string, fileID *uint, watched bool) error {
+	shareWatched(username, kind, watched, "?", fileID)
+
 	if !watched {
-		return ExecNErr("delete from play_history where username = ? and kind = ? and file_id = ?", username, kind, fileID)
+		return ExecNErr(
+			"delete from play_history where username = ? and kind = ? and file_id = ?",
+			username,
+			kind,
+			fileID,
+		)
 	}
 
-	return ExecNErr(`insert into play_history (username, kind, file_id, completion, plays) values (?, ?, ?, 1, 0)
+	return ExecNErr(
+		`insert into play_history (username, kind, file_id, completion, plays) values (?, ?, ?, 1, 0)
 		on conflict (username, kind, file_id) do update set completion = 1, position = 0, updated_at = datetime('now','localtime')`,
-		username, kind, fileID)
+		username,
+		kind,
+		fileID,
+	)
+}
+
+// ShareWatched reports whether an account's watched state is shared with
+// the same movie or episode in its other groups; the api package sets it
+// (nil: never).
+var ShareWatched func(username string) bool
+
+// sameTitleFiles selects the files of the same movie (dbmovie) or episode
+// (dbserie_episode) in the other entries than the files of filesSQL; ""
+// for kinds without such a link.
+func sameTitleFiles(kind, filesSQL string) string {
+	switch kind {
+	case "movie":
+		return "select f2.id from movie_files f inner join movie_files f2 on f2.dbmovie_id = f.dbmovie_id and f2.movie_id <> f.movie_id " +
+			"where f.dbmovie_id > 0 and f.id in (" + filesSQL + ")"
+
+	case "episode":
+		return "select f2.id from serie_episode_files f inner join serie_episode_files f2 on f2.dbserie_episode_id = f.dbserie_episode_id " +
+			"and f2.serie_episode_id <> f.serie_episode_id where f.dbserie_episode_id > 0 and f.id in (" + filesSQL + ")"
+	}
+
+	return ""
+}
+
+// shareWatched marks the same movie or episode in the account's other
+// groups watched or unwatched like the files of filesSQL (args are its
+// parameters), when the account shares its watched state.
+func shareWatched(username, kind string, watched bool, filesSQL string, args ...any) {
+	others := sameTitleFiles(kind, filesSQL)
+	if others == "" || ShareWatched == nil || !ShareWatched(username) {
+		return
+	}
+
+	params := append([]any{username, kind}, args...)
+
+	if !watched {
+		ExecN(
+			"delete from play_history where username = ? and kind = ? and file_id in ("+others+")",
+			params...)
+
+		return
+	}
+
+	ExecN(
+		"insert into play_history (username, kind, file_id, completion, plays) select ?, ?, id, 1, 0 from ("+others+") where true "+
+			"on conflict (username, kind, file_id) do update set completion = 1, position = 0, updated_at = datetime('now','localtime') "+
+			"where completion < 1",
+		params...)
 }
 
 // PlayStaleDays: what an account last played longer ago than this isn't
@@ -197,8 +317,14 @@ const PlayStaleDays = "60"
 // DropContinue clears where the account stopped in the unfinished files of
 // a list entry: it leaves the Continue row and plays from the start.
 func DropContinue(username, kind, filesTable, entryColumn string, entryID *uint64) error {
-	return ExecNErr("update play_history set position = 0 where username = ? and kind = ? and completion < ? and file_id in "+
-		"(select id from "+filesTable+" where "+entryColumn+" = ?)", username, kind, Watched, entryID)
+	return ExecNErr(
+		"update play_history set position = 0 where username = ? and kind = ? and completion < ? and file_id in "+
+			"(select id from "+filesTable+" where "+entryColumn+" = ?)",
+		username,
+		kind,
+		Watched,
+		entryID,
+	)
 }
 
 // nextUpHidden is the settings key of the series an account removed from
@@ -212,10 +338,15 @@ func NextUpSeries(username string, limit int) []uint64 {
 	rows := StructscanT[struct {
 		ID   uint64 `db:"serie_id"`
 		Last string `db:"last"`
-	}](false, uint(max(limit, 0)), //nolint:gosec // limit is not negative
+	}](
+		false,
+		uint(max(limit, 0)),
 		"select f.serie_id, max(h.updated_at) as last from play_history h inner join serie_episode_files f on f.id = h.file_id "+
 			"where h.username = ? and h.kind = 'episode' group by f.serie_id "+
-			"having max(h.updated_at) >= datetime('now', 'localtime', '-"+PlayStaleDays+" days') order by last desc limit ?", username, limit)
+			"having max(h.updated_at) >= datetime('now', 'localtime', '-"+PlayStaleDays+" days') order by last desc limit ?",
+		username,
+		limit,
+	)
 
 	hidden := nextUpHiddenOf(username)
 	out := make([]uint64, 0, len(rows))
@@ -233,11 +364,20 @@ func NextUpSeries(username string, limit int) []uint64 {
 // episode of it again.
 func HideNextUp(username string, serieID uint64) error {
 	hidden := nextUpHiddenOf(username)
-	hidden[serieID] = Getdatarow[string](false, "select coalesce(max(h.updated_at), datetime('now', 'localtime')) from play_history h "+
-		"inner join serie_episode_files f on f.id = h.file_id where h.username = ? and h.kind = 'episode' and f.serie_id = ?", username, serieID)
+
+	hidden[serieID] = Getdatarow[string](
+		false,
+		"select coalesce(max(h.updated_at), datetime('now', 'localtime')) from play_history h "+
+			"inner join serie_episode_files f on f.id = h.file_id where h.username = ? and h.kind = 'episode' and f.serie_id = ?",
+		username,
+		serieID,
+	)
 
 	// Series not played for PlayStaleDays are gone from Next up anyway.
-	cut := Getdatarow[string](false, "select datetime('now', 'localtime', '-"+PlayStaleDays+" days')")
+	cut := Getdatarow[string](
+		false,
+		"select datetime('now', 'localtime', '-"+PlayStaleDays+" days')",
+	)
 	for id, last := range hidden {
 		if last < cut {
 			delete(hidden, id)
@@ -253,7 +393,7 @@ func HideNextUp(username string, serieID uint64) error {
 }
 
 func nextUpHiddenOf(username string) map[uint64]string {
-	hidden := map[uint64]string{}
+	hidden := make(map[uint64]string)
 	if s := GetUserSetting(username, nextUpHidden); s != "" {
 		_ = json.Unmarshal([]byte(s), &hidden)
 	}
@@ -313,12 +453,16 @@ func ContinuePlaying(username, kind string, lists []string, limit int) []Continu
 	// Several started files of one entry (parts, episodes): the latest only.
 	args = append(args, limit*8)
 
-	rows := StructscanT[ContinueItem](false, uint(max(limit, 0)), query+ //nolint:gosec // limit is not negative
-		" where h.username = ? and h.kind = ? and h.completion > 0.02 and h.completion < ? and h.position > 30"+
-		" and h.updated_at >= datetime('now', 'localtime', '-"+PlayStaleDays+" days')"+
-		" and e.listname collate nocase in (?"+strings.Repeat(", ?", len(lists)-1)+") order by h.updated_at desc, h.id desc limit ?", args...)
+	rows := StructscanT[ContinueItem](
+		false,
+		uint(max(limit, 0)),
+		query+
+			" where h.username = ? and h.kind = ? and h.completion > 0.02 and h.completion < ? and h.position > 30"+
+			" and h.updated_at >= datetime('now', 'localtime', '-"+PlayStaleDays+" days')"+
+			" and e.listname collate nocase in (?"+strings.Repeat(", ?", len(lists)-1)+") order by h.updated_at desc, h.id desc limit ?",
+		args...)
 
-	seen := map[uint]bool{}
+	seen := make(map[uint]bool)
 	out := rows[:0]
 
 	for _, r := range rows {
@@ -360,7 +504,9 @@ func bookProgress(r *ContinueItem) {
 		case p.ID == r.FileID:
 			r.Part = i + 1
 			length = max(length, r.Duration)
+
 			done += min(r.Position, length)
+
 		case r.Part == 0:
 			done += length // parts before the current one count as heard
 		}
@@ -380,16 +526,25 @@ func bookProgress(r *ContinueItem) {
 // LastPlayedFile is the file of a list entry (files table and its column
 // referencing the entry) the account played last (0: none).
 func LastPlayedFile(username, kind, filesTable, entryColumn string, entryID *uint64) uint {
-	return Getdatarow[uint](false, "select h.file_id from play_history h inner join "+filesTable+" f on f.id = h.file_id "+
-		"where h.username = ? and h.kind = ? and h.plays > 0 and f."+entryColumn+" = ? order by h.updated_at desc, h.id desc limit 1",
-		username, kind, entryID)
+	return Getdatarow[uint](
+		false,
+		"select h.file_id from play_history h inner join "+filesTable+" f on f.id = h.file_id "+
+			"where h.username = ? and h.kind = ? and h.plays > 0 and f."+entryColumn+" = ? order by h.updated_at desc, h.id desc limit 1",
+		username,
+		kind,
+		entryID,
+	)
 }
 
 // FinishAudiobook marks every part of an audiobook heard when the account
 // finished its last part (in playing order); true when it did.
 func FinishAudiobook(username string, fileID *uint) bool {
-	last := Getdatarow[uint](false, `select f2.id from audiobook_files f inner join audiobook_files f2 on f2.audiobook_id = f.audiobook_id
-		where f.id = ? order by coalesce(f2.disc_number, 0) desc, coalesce(f2.track_number, 0) desc, f2.location desc limit 1`, fileID)
+	last := Getdatarow[uint](
+		false,
+		`select f2.id from audiobook_files f inner join audiobook_files f2 on f2.audiobook_id = f.audiobook_id
+		where f.id = ? order by coalesce(f2.disc_number, 0) desc, coalesce(f2.track_number, 0) desc, f2.location desc limit 1`,
+		fileID,
+	)
 	if last == 0 || last != *fileID {
 		return false
 	}
@@ -401,15 +556,37 @@ func FinishAudiobook(username string, fileID *uint) bool {
 
 // SetEntryWatched marks every file of a list entry (files table and its
 // column referencing the entry) watched, or removes their history.
-func SetEntryWatched(username, kind, filesTable, entryColumn string, entryID *uint64, watched bool) error {
+func SetEntryWatched(
+	username, kind, filesTable, entryColumn string,
+	entryID *uint64,
+	watched bool,
+) error {
+	shareWatched(
+		username,
+		kind,
+		watched,
+		"select id from "+filesTable+" where "+entryColumn+" = ?",
+		entryID,
+	)
+
 	if !watched {
-		return ExecNErr("delete from play_history where username = ? and kind = ? and file_id in (select id from "+filesTable+
-			" where "+entryColumn+" = ?)", username, kind, entryID)
+		return ExecNErr(
+			"delete from play_history where username = ? and kind = ? and file_id in (select id from "+filesTable+
+				" where "+entryColumn+" = ?)",
+			username,
+			kind,
+			entryID,
+		)
 	}
 
-	return ExecNErr("insert into play_history (username, kind, file_id, completion, plays) select ?, ?, id, 1, 0 from "+filesTable+
-		" where "+entryColumn+" = ? on conflict (username, kind, file_id) do update set completion = 1, position = 0, "+
-		"updated_at = datetime('now','localtime')", username, kind, entryID)
+	return ExecNErr(
+		"insert into play_history (username, kind, file_id, completion, plays) select ?, ?, id, 1, 0 from "+filesTable+
+			" where "+entryColumn+" = ? on conflict (username, kind, file_id) do update set completion = 1, position = 0, "+
+			"updated_at = datetime('now','localtime')",
+		username,
+		kind,
+		entryID,
+	)
 }
 
 // ImportPlayPosition takes over where an account stopped in a file
@@ -421,6 +598,14 @@ func ImportPlayPosition(username, kind string, fileID *uint, position, duration 
 		completion = min(max(position/duration, 0), 1)
 	}
 
-	return ExecNErr(`insert or ignore into play_history (username, kind, file_id, position, duration, completion, plays)
-		values (?, ?, ?, ?, ?, ?, 0)`, username, kind, fileID, position, duration, completion)
+	return ExecNErr(
+		`insert or ignore into play_history (username, kind, file_id, position, duration, completion, plays)
+		values (?, ?, ?, ?, ?, ?, 0)`,
+		username,
+		kind,
+		fileID,
+		position,
+		duration,
+		completion,
+	)
 }

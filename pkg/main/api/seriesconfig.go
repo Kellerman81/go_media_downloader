@@ -18,11 +18,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/goccy/go-json"
-
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
+	"github.com/goccy/go-json"
 	"github.com/pelletier/go-toml/v2"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -32,7 +31,12 @@ import (
 func renderSeriesConfigPage(ctx *gin.Context) {
 	files, err := getSeriesConfigFiles()
 	if err != nil {
-		sendJSONError(ctx, http.StatusInternalServerError, "Error listing config files: "+err.Error())
+		sendJSONError(
+			ctx,
+			http.StatusInternalServerError,
+			"Error listing config files: "+err.Error(),
+		)
+
 		return
 	}
 
@@ -42,10 +46,16 @@ func renderSeriesConfigPage(ctx *gin.Context) {
 	}
 
 	var seriesConfig *config.MainManualConfig
+
 	if selectedFile != "" {
 		seriesConfig, err = loadSeriesConfigFile(selectedFile)
 		if err != nil {
-			sendJSONError(ctx, http.StatusInternalServerError, "Error loading config file: "+err.Error())
+			sendJSONError(
+				ctx,
+				http.StatusInternalServerError,
+				"Error loading config file: "+err.Error(),
+			)
+
 			return
 		}
 	}
@@ -59,6 +69,7 @@ func renderSeriesConfigPage(ctx *gin.Context) {
 	)
 
 	var buf strings.Builder
+
 	pageNode.Render(&buf)
 
 	ctx.Header("Content-Type", "text/html")
@@ -117,8 +128,8 @@ func listTypeFor(kind string) string {
 // they are taken as series files. Files without entries (e.g. copies of
 // config.toml) are left out.
 func getSeriesConfigFiles() ([]seriesConfigFile, error) {
-	used := map[string][]string{}
-	kinds := map[string]string{}
+	used := make(map[string][]string)
+	kinds := make(map[string]string)
 
 	config.RangeSettingsList(func(_ string, l *config.ListsConfig) {
 		kind, ok := manualConfigKinds[strings.ToLower(l.ListType)]
@@ -127,6 +138,7 @@ func getSeriesConfigFiles() ([]seriesConfigFile, error) {
 		}
 
 		name := filepath.Base(l.ManualConfigFile)
+
 		used[name] = append(used[name], l.Name)
 		kinds[name] = kind
 	})
@@ -140,7 +152,8 @@ func getSeriesConfigFiles() ([]seriesConfigFile, error) {
 
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.EqualFold(filepath.Ext(name), ".toml") || strings.EqualFold(name, "config.toml") {
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(name), ".toml") ||
+			strings.EqualFold(name, "config.toml") {
 			continue
 		}
 
@@ -154,7 +167,8 @@ func getSeriesConfigFiles() ([]seriesConfigFile, error) {
 		raw, err := os.ReadFile(path)
 		marked := markedKind(raw)
 
-		if err != nil || (used[name] == nil && marked == "" && !strings.Contains(string(raw), "[[config]]")) {
+		if err != nil ||
+			(used[name] == nil && marked == "" && !strings.Contains(string(raw), "[[config]]")) {
 			continue
 		}
 
@@ -164,8 +178,12 @@ func getSeriesConfigFiles() ([]seriesConfigFile, error) {
 		}
 
 		slices.Sort(used[name])
+
 		files = append(files, seriesConfigFile{
-			Name: name, Kind: cmp.Or(kinds[name], marked, "series"), Count: len(cfg.Config), Lists: used[name],
+			Name:  name,
+			Kind:  cmp.Or(kinds[name], marked, "series"),
+			Count: len(cfg.Config),
+			Lists: used[name],
 		})
 	}
 
@@ -233,7 +251,7 @@ func saveSeriesConfigFile(filename string, cfg *config.MainManualConfig) error {
 
 	// Keep other top-level sections and unknown [global] keys as they are;
 	// the known [global] keys come from cfg.Global.
-	other := map[string]any{}
+	other := make(map[string]any)
 	marker := ""
 
 	if raw, err := os.ReadFile(filePath); err == nil {
@@ -250,7 +268,7 @@ func saveSeriesConfigFile(filename string, cfg *config.MainManualConfig) error {
 
 	global, _ := other["global"].(map[string]any)
 	if global == nil {
-		global = map[string]any{}
+		global = make(map[string]any)
 	}
 
 	setOrDelete := func(key string, value any, set bool) {
@@ -305,12 +323,17 @@ func handleSeriesConfigCreate(ctx *gin.Context) {
 	kind := ctx.PostForm("kind")
 	if _, ok := manualKindInfo[kind]; !ok {
 		sendBadRequest(ctx, "unknown kind "+kind)
+
 		return
 	}
 
 	path, err := seriesConfigPath(name)
 	if err != nil {
-		sendBadRequest(ctx, "Use a plain file name like series_new.toml (not config.toml, no folders)")
+		sendBadRequest(
+			ctx,
+			"Use a plain file name like series_new.toml (not config.toml, no folders)",
+		)
+
 		return
 	}
 
@@ -333,6 +356,7 @@ func handleSeriesConfigCreate(ctx *gin.Context) {
 
 	if err != nil {
 		sendJSONError(ctx, http.StatusInternalServerError, "Error writing file: "+err.Error())
+
 		return
 	}
 
@@ -343,7 +367,13 @@ func handleSeriesConfigCreate(ctx *gin.Context) {
 func renderSeriesNewFileForm(csrfToken string) gomponents.Node {
 	kinds := make([]gomponents.Node, 0, len(manualKindInfo))
 	for _, k := range []string{"series", "audiobook", "music", "book"} {
-		kinds = append(kinds, html.Option(html.Value(k), gomponents.Text(manualKindInfo[k].Type+" ("+listTypeFor(k)+" list)")))
+		kinds = append(
+			kinds,
+			html.Option(
+				html.Value(k),
+				gomponents.Text(manualKindInfo[k].Type+" ("+listTypeFor(k)+" list)"),
+			),
+		)
 	}
 
 	return html.Div(
@@ -353,21 +383,49 @@ func renderSeriesNewFileForm(csrfToken string) gomponents.Node {
 			html.Method("POST"),
 			html.Action("/api/admin/seriesconfig/create"),
 			html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrfToken)),
-			html.Div(html.Class("col-sm-5"),
-				html.Label(html.Class("form-label small mb-1"), html.For("scNewName"), gomponents.Text("File name")),
-				html.Div(html.Class("input-group input-group-sm"),
-					html.Input(html.Class("form-control"), html.ID("scNewName"), html.Name("name"), html.Required(),
-						html.Pattern(`[A-Za-z0-9._\-]+`), html.Placeholder("series_kids")),
+			html.Div(
+				html.Class("col-sm-5"),
+				html.Label(
+					html.Class("form-label small mb-1"),
+					html.For("scNewName"),
+					gomponents.Text("File name"),
+				),
+				html.Div(
+					html.Class("input-group input-group-sm"),
+					html.Input(
+						html.Class("form-control"),
+						html.ID("scNewName"),
+						html.Name("name"),
+						html.Required(),
+						html.Pattern(`[A-Za-z0-9._\-]+`),
+						html.Placeholder("series_kids"),
+					),
 					html.Span(html.Class("input-group-text"), gomponents.Text(".toml")),
 				),
 			),
-			html.Div(html.Class("col-sm-4"),
-				html.Label(html.Class("form-label small mb-1"), html.For("scNewKind"), gomponents.Text("Contains")),
-				html.Select(html.Class("form-select form-select-sm"), html.ID("scNewKind"), html.Name("kind"), gomponents.Group(kinds)),
+			html.Div(
+				html.Class("col-sm-4"),
+				html.Label(
+					html.Class("form-label small mb-1"),
+					html.For("scNewKind"),
+					gomponents.Text("Contains"),
+				),
+				html.Select(
+					html.Class("form-select form-select-sm"),
+					html.ID("scNewKind"),
+					html.Name("kind"),
+					gomponents.Group(kinds),
+				),
 			),
 			html.Div(html.Class("col-sm-3"),
-				html.Button(html.Type("submit"), html.Class("btn btn-sm btn-primary w-100"),
-					html.I(html.Class("fa-solid fa-file-circle-plus me-1")), gomponents.Text("Create file")),
+				html.Button(
+					html.Type("submit"),
+					html.Class("btn btn-sm btn-primary w-100"),
+					html.I(
+						html.Class("fa-solid fa-file-circle-plus me-1"),
+					),
+					gomponents.Text("Create file"),
+				),
 			),
 		),
 	)
@@ -384,7 +442,9 @@ func renderSeriesImportHint(f seriesConfigFile) gomponents.Node {
 			html.Code(gomponents.Text(listTypeFor(f.Kind))),
 			gomponents.Text(" with Manual Config File Path "),
 			html.Code(gomponents.Text("./config/"+f.Name)),
-			gomponents.Text(" (or pick the file there), and add the list to a "+manualKindInfo[f.Kind].Type+" media group. "),
+			gomponents.Text(
+				" (or pick the file there), and add the list to a "+manualKindInfo[f.Kind].Type+" media group. ",
+			),
 			html.A(html.Href("/api/admin/config/lists"), gomponents.Text("Open the lists config")),
 		),
 	)
@@ -399,6 +459,7 @@ func handleSeriesConfigGlobal(ctx *gin.Context) {
 	cfg, err := loadSeriesConfigFile(filename)
 	if err != nil {
 		sendJSONError(ctx, http.StatusInternalServerError, "Error loading config: "+err.Error())
+
 		return
 	}
 
@@ -414,8 +475,10 @@ func handleSeriesConfigGlobal(ctx *gin.Context) {
 	}
 
 	identifiedby := ctx.PostForm("identifiedby")
-	if identifiedby != "" && identifiedby != "ep" && identifiedby != "date" && identifiedby != "title" {
+	if identifiedby != "" && identifiedby != "ep" && identifiedby != "date" &&
+		identifiedby != "title" {
 		sendBadRequest(ctx, "identifiedby must be ep, date, title or empty")
+
 		return
 	}
 
@@ -444,6 +507,7 @@ func handleSeriesConfigGlobal(ctx *gin.Context) {
 
 	if err := saveSeriesConfigFile(filename, cfg); err != nil {
 		sendJSONError(ctx, http.StatusInternalServerError, "Error saving config: "+err.Error())
+
 		return
 	}
 
@@ -451,16 +515,46 @@ func handleSeriesConfigGlobal(ctx *gin.Context) {
 }
 
 // renderSeriesGlobalForm renders the file defaults ([global]) form.
-func renderSeriesGlobalForm(filename, kind string, g *config.ManualGlobalConfig, csrfToken string) gomponents.Node {
+func renderSeriesGlobalForm(
+	filename, kind string,
+	g *config.ManualGlobalConfig,
+	csrfToken string,
+) gomponents.Node {
 	selectField := func(name, label, current string, options [][2]string) gomponents.Node {
-		opts := []gomponents.Node{html.Option(html.Value(""), gomponents.If(current == "", html.Selected()), gomponents.Text("— not set —"))}
+		opts := make([]gomponents.Node, 0, 1+len(options))
+
+		opts = append(opts,
+			html.Option(
+				html.Value(""),
+				gomponents.If(current == "", html.Selected()),
+				gomponents.Text("— not set —"),
+			),
+		)
+
 		for _, o := range options {
-			opts = append(opts, html.Option(html.Value(o[0]), gomponents.If(current == o[0], html.Selected()), gomponents.Text(o[1])))
+			opts = append(
+				opts,
+				html.Option(
+					html.Value(o[0]),
+					gomponents.If(current == o[0], html.Selected()),
+					gomponents.Text(o[1]),
+				),
+			)
 		}
 
-		return html.Div(html.Class("col-sm-6 col-lg-3"),
-			html.Label(html.Class("form-label small mb-1"), html.For("global-"+name), gomponents.Text(label)),
-			html.Select(html.Class("form-select form-select-sm"), html.ID("global-"+name), html.Name(name), gomponents.Group(opts)),
+		return html.Div(
+			html.Class("col-sm-6 col-lg-3"),
+			html.Label(
+				html.Class("form-label small mb-1"),
+				html.For("global-"+name),
+				gomponents.Text(label),
+			),
+			html.Select(
+				html.Class("form-select form-select-sm"),
+				html.ID("global-"+name),
+				html.Name(name),
+				gomponents.Group(opts),
+			),
 		)
 	}
 
@@ -476,22 +570,47 @@ func renderSeriesGlobalForm(filename, kind string, g *config.ManualGlobalConfig,
 	}
 
 	return html.Form(
-		html.Class("px-3 py-3 border-bottom bg-light"),
+		html.Class("px-3 py-3 border-bottom bg-body-tertiary"),
 		html.Method("POST"),
 		html.Action("/api/admin/seriesconfig/global"),
 		html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrfToken)),
 		html.Input(html.Type("hidden"), html.Name("file"), html.Value(filename)),
 		html.Div(html.Class("small fw-semibold mb-2"),
 			gomponents.Text("File defaults"),
-			html.Span(html.Class("text-muted fw-normal ms-2"),
-				gomponents.Text("([global]: used by every entry of this file that doesn't set the value itself)")),
+			html.Span(
+				html.Class("text-muted fw-normal ms-2"),
+				gomponents.Text(
+					"([global]: used by every entry of this file that doesn't set the value itself)",
+				),
+			),
 		),
 		html.Div(
 			html.Class("row g-2 align-items-end"),
-			gomponents.If(kind == "series" || g.Identifiedby != "",
-				selectField("identifiedby", "Identified by", g.Identifiedby, [][2]string{{"ep", "ep (S01E01)"}, {"date", "date (daily shows)"}, {"title", "title (episode title in the release name)"}})),
-			selectField("search", "Search", onOff(g.Search), [][2]string{{"on", "on"}, {"off", "off (dont_search)"}}),
-			selectField("upgrade", "Upgrades", onOff(g.Upgrade), [][2]string{{"on", "on"}, {"off", "off (dont_upgrade)"}}),
+			gomponents.If(
+				kind == "series" || g.Identifiedby != "",
+				selectField(
+					"identifiedby",
+					"Identified by",
+					g.Identifiedby,
+					[][2]string{
+						{"ep", "ep (S01E01)"},
+						{"date", "date (daily shows)"},
+						{"title", "title (episode title in the release name)"},
+					},
+				),
+			),
+			selectField(
+				"search",
+				"Search",
+				onOff(g.Search),
+				[][2]string{{"on", "on"}, {"off", "off (dont_search)"}},
+			),
+			selectField(
+				"upgrade",
+				"Upgrades",
+				onOff(g.Upgrade),
+				[][2]string{{"on", "on"}, {"off", "off (dont_upgrade)"}},
+			),
 			html.Div(html.Class("col-sm-6 col-lg-3"),
 				html.Button(html.Type("submit"), html.Class("btn btn-sm btn-outline-primary w-100"),
 					html.I(html.Class("fa-solid fa-save me-1")), gomponents.Text("Save defaults")),
@@ -539,7 +658,10 @@ func marshalSeriesConfig(cfg *config.MainManualConfig, other map[string]any) ([]
 			// from [global], so the default keeps applying; explicit ones are
 			// kept, also when false or empty.
 			if !cfg.Config[i].Explicit.Has(key) {
-				if def, ok := cfg.Global.DefaultFor(key); empty || (ok && value.Interface() == def) {
+				if def, ok := cfg.Global.DefaultFor(
+					key,
+				); empty ||
+					(ok && value.Interface() == def) {
 					continue
 				}
 			}
@@ -574,15 +696,10 @@ func renderSeriesConfigContent(
 ) gomponents.Node {
 	var selected seriesConfigFile
 
-	pills := make([]gomponents.Node, 0, len(files))
+	tabs := make([]pageTab, 0, len(files))
 	for _, f := range files {
 		if f.Name == selectedFile {
 			selected = f
-		}
-
-		class := "nav-link d-flex flex-column align-items-start py-2"
-		if f.Name == selectedFile {
-			class += " active"
 		}
 
 		usedBy := "not imported by a list"
@@ -590,46 +707,54 @@ func renderSeriesConfigContent(
 			usedBy = "list " + strings.Join(f.Lists, ", ") + " · " + manualKindInfo[f.Kind].Type
 		}
 
-		pills = append(pills, html.Li(html.Class("nav-item"),
-			html.A(html.Class(class), html.Href("/api/admin/seriesconfig?file="+url.QueryEscape(f.Name)),
-				html.Span(html.Class("fw-semibold"), html.I(html.Class("fa-solid "+manualKindInfo[f.Kind].Icon+" me-1")), gomponents.Text(f.Name),
-					html.Span(html.Class("badge bg-secondary ms-2"), gomponents.Text(strconv.Itoa(f.Count)))),
-				html.Small(html.Class("opacity-75"), gomponents.Text(usedBy)),
-			),
-		))
+		tabs = append(tabs, pageTab{
+			icon:   manualKindInfo[f.Kind].Icon,
+			label:  f.Name,
+			href:   "/api/admin/seriesconfig?file=" + url.QueryEscape(f.Name),
+			active: f.Name == selectedFile,
+			badge:  html.Span(html.Class("badge bg-secondary"), gomponents.Text(strconv.Itoa(f.Count))),
+			attrs:  []gomponents.Node{html.Title(usedBy)},
+		})
 	}
 
-	var fileSection gomponents.Node = html.P(html.Class("text-muted mb-0"), gomponents.Text(
-		"No config files found. Create one, then import it with a list of type seriesconfig, audiobookconfig, musicconfig or bookconfig (manual_config_file)."))
-	if len(pills) > 0 {
-		fileSection = html.Ul(html.Class("nav nav-pills gap-2"), gomponents.Group(pills))
+	// The panel: the selected file's entries.
+	content := html.P(html.Class("text-muted mb-0"), gomponents.Text("Pick a config file above."))
+	if selectedFile != "" && seriesConfig != nil {
+		content = html.Div(
+			gomponents.If(len(selected.Lists) > 0, html.P(
+				html.Class("small text-muted"),
+				gomponents.Text("Imported by list "+strings.Join(selected.Lists, ", ")+"."),
+			)),
+			gomponents.If(selected.Name != "" && len(selected.Lists) == 0, renderSeriesImportHint(selected)),
+			renderSeriesConfigEditor(selectedFile, fileKind(files, selectedFile), seriesConfig, csrfToken),
+		)
+	}
+
+	fileTabs := gomponents.Node(html.P(html.Class("text-muted"), gomponents.Text(
+		"No config files found. Create one, then import it with a list of type seriesconfig, audiobookconfig, musicconfig or bookconfig (manual_config_file).",
+	)))
+	if len(tabs) > 0 {
+		fileTabs = renderLinkTabs("Configuration files", tabs, content)
 	}
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader(
-			"fa-solid fa-tv",
+		renderPageHeaderActions(
 			"Series Configuration",
 			"The config files your seriesconfig, audiobookconfig, musicconfig and bookconfig lists import: which series, authors, artists and books are tracked and how they are searched and organized.",
-		),
-		html.Div(
-			html.Class("card border-0 shadow-sm mb-4"),
-			html.Div(html.Class("card-body"),
-				html.Div(html.Class("d-flex align-items-center mb-3"),
-					html.H6(html.Class("text-muted text-uppercase small mb-0 me-auto"), gomponents.Text("Configuration file")),
-					html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-primary"),
-						gomponents.Attr("data-bs-toggle", "collapse"), gomponents.Attr("data-bs-target", "#scNewFile"),
-						gomponents.Attr("aria-expanded", "false"), gomponents.Attr("aria-controls", "scNewFile"),
-						html.I(html.Class("fa-solid fa-file-circle-plus me-1")), gomponents.Text("New file")),
-				),
-				fileSection,
-				renderSeriesNewFileForm(csrfToken),
+			html.Button(
+				html.Type("button"),
+				html.Class("btn btn-sm btn-outline-primary text-nowrap"),
+				gomponents.Attr("data-bs-toggle", "collapse"),
+				gomponents.Attr("data-bs-target", "#scNewFile"),
+				gomponents.Attr("aria-expanded", "false"),
+				gomponents.Attr("aria-controls", "scNewFile"),
+				html.I(html.Class("fa-solid fa-file-circle-plus me-1")),
+				gomponents.Text("New file"),
 			),
 		),
-		gomponents.If(selected.Name != "" && len(selected.Lists) == 0, renderSeriesImportHint(selected)),
-		gomponents.If(selectedFile != "" && seriesConfig != nil,
-			renderSeriesConfigEditor(selectedFile, fileKind(files, selectedFile), seriesConfig, csrfToken),
-		),
+		html.Div(html.Class("mb-3"), renderSeriesNewFileForm(csrfToken)),
+		fileTabs,
 	)
 }
 
@@ -651,12 +776,19 @@ func renderSeriesConfigEditor(
 	csrfToken string,
 ) gomponents.Node {
 	if cfg == nil {
-		return html.Div(html.Class("alert alert-warning"), gomponents.Text("Error: Could not load configuration file."))
+		return html.Div(
+			html.Class("alert alert-warning"),
+			gomponents.Text("Error: Could not load configuration file."),
+		)
 	}
 
 	info := manualKindInfo[kind]
 
-	var body gomponents.Node = html.P(html.Class("text-muted text-center py-4 mb-0"), gomponents.Text("This file has no entries yet."))
+	body := html.P(
+		html.Class("text-muted text-center py-4 mb-0"),
+		gomponents.Text("This file has no entries yet."),
+	)
+
 	if len(cfg.Config) > 0 {
 		body = renderSeriesList(filename, kind, cfg.Config, csrfToken)
 	}
@@ -670,15 +802,30 @@ func renderSeriesConfigEditor(
 		html.Class("card border-0 shadow-sm"),
 		html.Div(
 			html.Class("card-header bg-transparent d-flex flex-wrap align-items-center gap-2"),
-			html.H5(html.Class("mb-0 me-auto"),
+			html.H5(
+				html.Class("mb-0 me-auto"),
 				html.I(html.Class("fa-solid "+info.Icon+" me-2 text-primary")),
 				gomponents.Text(filename),
-				html.Span(html.Class("text-muted fw-normal fs-6 ms-2"), gomponents.Textf("%d %s", len(cfg.Config), info.Noun)),
+				html.Span(
+					html.Class("text-muted fw-normal fs-6 ms-2"),
+					gomponents.Textf("%d %s", len(cfg.Config), info.Noun),
+				),
 			),
 			gomponents.If(len(cfg.Config) > 0, html.Input(
-				html.Type("search"), html.Class("form-control form-control-sm"), html.Style("max-width: 260px;"),
-				html.ID("scSearch"), html.Placeholder("Filter…"), gomponents.Attr("aria-label", "Filter entries"),
-				gomponents.Attr("oninput", `var q=this.value.toLowerCase();document.querySelectorAll('#scTable tbody tr').forEach(function(r){r.classList.toggle('d-none',q&&r.dataset.name.indexOf(q)<0);});`),
+				html.Type(
+					"search",
+				),
+				html.Class("form-control form-control-sm"),
+				html.Style("max-width: 260px;"),
+				html.ID(
+					"scSearch",
+				),
+				html.Placeholder("Filter…"),
+				gomponents.Attr("aria-label", "Filter entries"),
+				gomponents.Attr(
+					"oninput",
+					`var q=this.value.toLowerCase();document.querySelectorAll('#scTable tbody tr').forEach(function(r){r.classList.toggle('d-none',q&&r.dataset.name.indexOf(q)<0);});`,
+				),
 			)),
 			html.A(
 				html.Class("btn btn-primary btn-sm"),
@@ -687,7 +834,11 @@ func renderSeriesConfigEditor(
 				gomponents.Text(addLabel),
 			),
 		),
-		html.Div(html.Class("card-body p-0"), renderSeriesGlobalForm(filename, kind, &cfg.Global, csrfToken), body),
+		html.Div(
+			html.Class("card-body p-0"),
+			renderSeriesGlobalForm(filename, kind, &cfg.Global, csrfToken),
+			body,
+		),
 	)
 }
 
@@ -702,7 +853,7 @@ func renderSeriesList(
 		html.Table(
 			html.ID("scTable"),
 			html.Class("table table-hover align-middle mb-0"),
-			html.THead(html.Class("table-light"),
+			html.THead(
 				html.Tr(
 					html.Th(html.Class("ps-3"), gomponents.Text(map[string]string{
 						"series": "Series", "audiobook": "Name", "music": "Name", "book": "Name",
@@ -753,41 +904,86 @@ func renderSeriesRows(
 			search = html.Span(html.Class("badge bg-secondary"), gomponents.Text("Off"))
 		}
 
-		tvdb := gomponents.Node(html.Span(html.Class("text-muted"), gomponents.Text("–")))
+		tvdb := html.Span(html.Class("text-muted"), gomponents.Text("–"))
 		if who := cmp.Or(s.AuthorName, s.BookSeriesName); kind == "audiobook" || kind == "book" {
 			tvdb = gomponents.Text(cmp.Or(who, "–"))
 		} else if who := cmp.Or(s.ArtistName, s.AlbumSeriesName); kind == "music" {
 			tvdb = gomponents.Text(cmp.Or(who, "–"))
 		} else if s.TvdbID > 0 {
-			tvdb = html.A(html.Href(fmt.Sprintf("https://thetvdb.com/dereferrer/series/%d", s.TvdbID)),
-				html.Target("_blank"), html.Rel("noopener"), gomponents.Text(strconv.Itoa(s.TvdbID)))
+			tvdb = html.A(
+				html.Href(fmt.Sprintf("https://thetvdb.com/dereferrer/series/%d", s.TvdbID)),
+				html.Target(
+					"_blank",
+				),
+				html.Rel("noopener"),
+				gomponents.Text(strconv.Itoa(s.TvdbID)),
+			)
 		}
 
-		editURL := fmt.Sprintf("/api/admin/seriesconfig/edit?file=%s&index=%d", url.QueryEscape(filename), i)
+		editURL := fmt.Sprintf(
+			"/api/admin/seriesconfig/edit?file=%s&index=%d",
+			url.QueryEscape(filename),
+			i,
+		)
 
 		rows = append(rows, html.Tr(
-			html.Data("name", strings.ToLower(strings.Join(append([]string{s.Name, s.AuthorName, s.ArtistName,
-				s.BookSeriesName, s.AlbumSeriesName}, s.AlternateName...), " "))),
-			html.Td(html.Class("ps-3"),
-				html.A(html.Class("fw-semibold text-body text-decoration-none"), html.Href(editURL), gomponents.Text(s.Name)),
-				gomponents.If(len(s.AlternateName) > 0, html.Div(html.Class("small text-muted text-truncate"), html.Style("max-width: 420px;"),
-					gomponents.Text(strings.Join(s.AlternateName, ", ")))),
-				gomponents.If(s.DontUpgrade, html.Span(html.Class("badge bg-light text-dark border ms-0 mt-1"), gomponents.Text("no upgrades"))),
+			html.Data("name", strings.ToLower(strings.Join(append([]string{
+				s.Name, s.AuthorName, s.ArtistName,
+				s.BookSeriesName, s.AlbumSeriesName,
+			}, s.AlternateName...), " "))),
+			html.Td(
+				html.Class("ps-3"),
+				html.A(
+					html.Class("fw-semibold text-body text-decoration-none"),
+					html.Href(editURL),
+					gomponents.Text(s.Name),
+				),
+				gomponents.If(
+					len(s.AlternateName) > 0,
+					html.Div(
+						html.Class("small text-muted text-truncate"),
+						html.Style("max-width: 420px;"),
+						gomponents.Text(strings.Join(s.AlternateName, ", ")),
+					),
+				),
+				gomponents.If(
+					s.DontUpgrade,
+					html.Span(
+						html.Class("badge bg-body-tertiary text-body border ms-0 mt-1"),
+						gomponents.Text("no upgrades"),
+					),
+				),
 			),
 			html.Td(tvdb),
 			html.Td(seriesDefault(&series[i], "source", s.Source, "tvdb")),
-			gomponents.If(kind == "series", html.Td(seriesDefault(&series[i], "identifiedby", s.Identifiedby, "ep"))),
+			gomponents.If(
+				kind == "series",
+				html.Td(seriesDefault(&series[i], "identifiedby", s.Identifiedby, "ep")),
+			),
 			html.Td(search),
-			html.Td(html.Class("text-end pe-3 text-nowrap"),
-				html.A(html.Class("btn btn-sm btn-outline-primary me-1"), html.Href(editURL), html.Title("Edit"),
-					gomponents.Attr("aria-label", "Edit "+s.Name), html.I(html.Class("fa-solid fa-pen"))),
+			html.Td(
+				html.Class("text-end pe-3 text-nowrap"),
+				html.A(
+					html.Class("btn btn-sm btn-outline-primary me-1"),
+					html.Href(editURL),
+					html.Title("Edit"),
+					gomponents.Attr(
+						"aria-label",
+						"Edit "+s.Name,
+					),
+					html.I(html.Class("fa-solid fa-pen")),
+				),
 				html.Form(
 					html.Class("d-inline"),
 					html.Method("POST"),
 					html.Action("/api/admin/seriesconfig/delete"),
 					html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrfToken)),
 					html.Input(html.Type("hidden"), html.Name("file"), html.Value(filename)),
-					html.Input(html.Type("hidden"), html.Name("index"), html.Value(strconv.Itoa(i))),
+					html.Input(
+						html.Type("hidden"),
+						html.Name("index"),
+						html.Value(strconv.Itoa(i)),
+					),
 					html.Button(
 						html.Type("button"),
 						html.Class("btn btn-sm btn-outline-danger"),
@@ -795,7 +991,11 @@ func renderSeriesRows(
 						gomponents.Attr("aria-label", "Delete "+s.Name),
 						gomponents.Attr(
 							"onclick",
-							"var f=this.form; confirmAction('Delete series', 'Remove "+escapeJSString(s.Name)+" from "+escapeJSString(filename)+"? This cannot be undone.', function(){ f.submit(); });",
+							"var f=this.form; confirmAction('Delete series', 'Remove "+escapeJSString(
+								s.Name,
+							)+" from "+escapeJSString(
+								filename,
+							)+"? This cannot be undone.', function(){ f.submit(); });",
 						),
 						html.I(html.Class("fa-solid fa-trash")),
 					),
@@ -814,13 +1014,16 @@ func handleSeriesConfigDelete(ctx *gin.Context) {
 
 	if filename == "" || index == "" {
 		sendBadRequest(ctx, "Missing file or index parameter")
+
 		return
 	}
 
 	// Parse index
 	var idx int
+
 	if _, err := fmt.Sscanf(index, "%d", &idx); err != nil {
 		sendBadRequest(ctx, "Invalid index: "+err.Error())
+
 		return
 	}
 
@@ -828,12 +1031,14 @@ func handleSeriesConfigDelete(ctx *gin.Context) {
 	cfg, err := loadSeriesConfigFile(filename)
 	if err != nil {
 		sendJSONError(ctx, http.StatusInternalServerError, "Error loading config: "+err.Error())
+
 		return
 	}
 
 	// Validate index
 	if idx < 0 || idx >= len(cfg.Config) {
 		sendBadRequest(ctx, "Index out of range")
+
 		return
 	}
 
@@ -843,6 +1048,7 @@ func handleSeriesConfigDelete(ctx *gin.Context) {
 	// Save
 	if err := saveSeriesConfigFile(filename, cfg); err != nil {
 		sendJSONError(ctx, http.StatusInternalServerError, "Error saving config: "+err.Error())
+
 		return
 	}
 
@@ -857,13 +1063,16 @@ func handleSeriesConfigEdit(ctx *gin.Context) {
 
 	if filename == "" || index == "" {
 		sendBadRequest(ctx, "Missing file or index parameter")
+
 		return
 	}
 
 	// Parse index
 	var idx int
+
 	if _, err := fmt.Sscanf(index, "%d", &idx); err != nil {
 		sendBadRequest(ctx, "Invalid index: "+err.Error())
+
 		return
 	}
 
@@ -871,12 +1080,14 @@ func handleSeriesConfigEdit(ctx *gin.Context) {
 	cfg, err := loadSeriesConfigFile(filename)
 	if err != nil {
 		sendJSONError(ctx, http.StatusInternalServerError, "Error loading config: "+err.Error())
+
 		return
 	}
 
 	// Validate index
 	if idx < 0 || idx >= len(cfg.Config) {
 		sendBadRequest(ctx, "Index out of range")
+
 		return
 	}
 
@@ -891,6 +1102,7 @@ func handleSeriesConfigEdit(ctx *gin.Context) {
 	)
 
 	var buf strings.Builder
+
 	pageNode.Render(&buf)
 
 	ctx.Header("Content-Type", "text/html")
@@ -903,6 +1115,7 @@ func handleSeriesConfigAdd(ctx *gin.Context) {
 
 	if filename == "" {
 		sendBadRequest(ctx, "Missing file parameter")
+
 		return
 	}
 
@@ -911,6 +1124,7 @@ func handleSeriesConfigAdd(ctx *gin.Context) {
 	cfg, err := loadSeriesConfigFile(filename)
 	if err != nil {
 		sendJSONError(ctx, http.StatusInternalServerError, "Error loading config: "+err.Error())
+
 		return
 	}
 
@@ -936,6 +1150,7 @@ func handleSeriesConfigAdd(ctx *gin.Context) {
 	)
 
 	var buf strings.Builder
+
 	pageNode.Render(&buf)
 
 	ctx.Header("Content-Type", "text/html")
@@ -965,19 +1180,31 @@ func renderSeriesConfigForm(
 	return html.Div(
 		html.Class("config-section-enhanced"),
 		renderEnhancedPageHeader("fa-solid fa-tv", title, "Series config file "+filename),
-		html.A(html.Class("btn btn-link px-0 mb-3"), html.Href(backURL),
-			html.I(html.Class("fa-solid fa-arrow-left me-1")), gomponents.Text("Back to "+filename)),
+		html.A(
+			html.Class("btn btn-link px-0 mb-3"),
+			html.Href(backURL),
+			html.I(
+				html.Class("fa-solid fa-arrow-left me-1"),
+			),
+			gomponents.Text("Back to "+filename),
+		),
 		html.Form(
 			html.Class("config-form"),
 			html.Method("POST"),
 			html.Action("/api/admin/seriesconfig/update"),
 			html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrfToken)),
 			html.Input(html.Type("hidden"), html.Name("file"), html.Value(filename)),
-			gomponents.If(isEdit, html.Input(html.Type("hidden"), html.Name("index"), html.Value(strconv.Itoa(index)))),
+			gomponents.If(
+				isEdit,
+				html.Input(
+					html.Type("hidden"),
+					html.Name("index"),
+					html.Value(strconv.Itoa(index)),
+				),
+			),
 			renderSeriesConfigSections(serie, group, comments, displayNames),
 			html.Div(
-				html.Class("form-group submit-group-enhanced mt-4 p-4 rounded-3 d-flex flex-wrap gap-2 justify-content-center"),
-				html.Style("background: #f8f9fa; border: 1px solid #dee2e6;"),
+				html.Class("form-group submit-group-enhanced d-flex flex-wrap gap-2 mt-4 pt-3 border-top"),
 				html.Button(
 					html.Class("btn btn-primary"),
 					html.Type("submit"),
@@ -986,11 +1213,21 @@ func renderSeriesConfigForm(
 				),
 				html.A(
 					html.Class("btn btn-outline-info"),
-					html.Href(fmt.Sprintf("/api/admin/seriesconfig/helper?file=%s&index=%d", url.QueryEscape(filename), index)),
+					html.Href(
+						fmt.Sprintf(
+							"/api/admin/seriesconfig/helper?file=%s&index=%d",
+							url.QueryEscape(filename),
+							index,
+						),
+					),
 					html.I(html.Class("fa-solid fa-wand-magic-sparkles me-2")),
 					gomponents.Text("Scraper Helper"),
 				),
-				html.A(html.Class("btn btn-outline-secondary"), html.Href(backURL), gomponents.Text("Cancel")),
+				html.A(
+					html.Class("btn btn-outline-secondary"),
+					html.Href(backURL),
+					gomponents.Text("Cancel"),
+				),
 			),
 		),
 	)
@@ -1262,6 +1499,7 @@ func handleSeriesConfigUpdate(ctx *gin.Context) {
 
 	if filename == "" {
 		sendBadRequest(ctx, "Missing file parameter")
+
 		return
 	}
 
@@ -1269,6 +1507,7 @@ func handleSeriesConfigUpdate(ctx *gin.Context) {
 	cfg, err := loadSeriesConfigFile(filename)
 	if err != nil {
 		sendJSONError(ctx, http.StatusInternalServerError, "Error loading config: "+err.Error())
+
 		return
 	}
 
@@ -1279,29 +1518,35 @@ func handleSeriesConfigUpdate(ctx *gin.Context) {
 	if indexStr != "" {
 		// Edit existing entry
 		var idx int
+
 		if _, err := fmt.Sscanf(indexStr, "%d", &idx); err != nil {
 			sendBadRequest(ctx, "Invalid index: "+err.Error())
+
 			return
 		}
 
 		if idx < 0 || idx >= len(cfg.Config) {
 			sendBadRequest(ctx, "Index out of range")
+
 			return
 		}
 
 		serie.Explicit = cfg.Config[idx].Explicit
 
 		markSeriesOverrides(&serie, &cfg.Global)
+
 		cfg.Config[idx] = serie
 	} else {
 		// Add new entry
 		markSeriesOverrides(&serie, &cfg.Global)
+
 		cfg.Config = append(cfg.Config, serie)
 	}
 
 	// Save config
 	if err := saveSeriesConfigFile(filename, cfg); err != nil {
 		sendJSONError(ctx, http.StatusInternalServerError, "Error saving config: "+err.Error())
+
 		return
 	}
 
@@ -1331,7 +1576,10 @@ func markSeriesOverrides(serie *config.ManualConfig, global *config.ManualGlobal
 		serie.Source = ""
 	}
 
-	if _, ok := global.DefaultFor("identifiedby"); !ok && !serie.Explicit.Has("identifiedby") && serie.Identifiedby == "ep" {
+	if _, ok := global.DefaultFor(
+		"identifiedby",
+	); !ok && !serie.Explicit.Has("identifiedby") &&
+		serie.Identifiedby == "ep" {
 		serie.Identifiedby = ""
 	}
 }
@@ -1373,6 +1621,7 @@ func parseSerieConfigForm(ctx *gin.Context) config.ManualConfig {
 
 	if siteID := ctx.PostForm("serie_SiteID"); siteID != "" {
 		var id uint
+
 		fmt.Sscanf(siteID, "%d", &id)
 
 		serie.SiteID = id
@@ -1458,6 +1707,7 @@ func parseArrayField(value string) []string {
 	parts := strings.Split(value, ",")
 
 	var result []string
+
 	for _, part := range parts {
 		trimmed := strings.TrimSpace(part)
 		if trimmed != "" {
@@ -1477,6 +1727,7 @@ func handleScraperHelper(ctx *gin.Context) {
 
 	if filename == "" || index == "" {
 		sendBadRequest(ctx, "Missing file or index parameter")
+
 		return
 	}
 
@@ -1487,6 +1738,7 @@ func handleScraperHelper(ctx *gin.Context) {
 
 	// Fetch data if URL is provided
 	var discoveredData *ScraperDiscoveryData
+
 	if startURL != "" && scraperType != "" {
 		discoveredData = discoverScraperConfig(scraperType, startURL)
 	}
@@ -1502,6 +1754,7 @@ func handleScraperHelper(ctx *gin.Context) {
 	)
 
 	var buf strings.Builder
+
 	pageNode.Render(&buf)
 
 	ctx.Header("Content-Type", "text/html")
@@ -1730,14 +1983,6 @@ func discoverAlgoliaConfig(startURL string, data *ScraperDiscoveryData) {
 		return
 	}
 
-	// Decode base64 API key if needed
-	if strings.Contains(data.AlgoliaAPIKey, "=") {
-		// decoded, err := base64.StdEncoding.DecodeString(data.AlgoliaAPIKey)
-		// if err == nil {
-		// data.AlgoliaAPIKey = string(decoded)
-		//}
-	}
-
 	// Now fetch a sample to discover available filter values
 	fetchAlgoliaSample(startURL, data)
 }
@@ -1766,15 +2011,6 @@ func fetchAlgoliaSample(startURL string, data *ScraperDiscoveryData) {
 		url.QueryEscape(data.AlgoliaAPIKey),
 	)
 
-	// Helper function for min
-	min := func(a, b int) int {
-		if a < b {
-			return a
-		}
-
-		return b
-	}
-
 	// Try each possible index name
 	var (
 		successfulIndex string
@@ -1787,6 +2023,7 @@ func fetchAlgoliaSample(startURL string, data *ScraperDiscoveryData) {
 	var lastError string
 
 	var debugInfo string // Store debug information
+
 	for _, indexName := range possibleIndexNames {
 		// Request with faceting enabled - get ALL facets with counts
 		// This matches what the actual scraper does
@@ -1795,7 +2032,12 @@ func fetchAlgoliaSample(startURL string, data *ScraperDiscoveryData) {
 			indexName,
 		)
 
-		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, apiURL, strings.NewReader(requestBody))
+		req, err := http.NewRequestWithContext(
+			context.Background(),
+			http.MethodPost,
+			apiURL,
+			strings.NewReader(requestBody),
+		)
 		if err != nil {
 			lastError = fmt.Sprintf("Failed to create request for index '%s': %v", indexName, err)
 			continue // Try next index
@@ -1811,6 +2053,7 @@ func fetchAlgoliaSample(startURL string, data *ScraperDiscoveryData) {
 			lastError = fmt.Sprintf("Failed to fetch index '%s': %v", indexName, err)
 			continue // Try next index
 		}
+
 		// Drain and close here rather than deferring: this is a loop over
 		// candidate indexes, so a deferred Close would keep every response body
 		// open until the whole function returns.
@@ -1837,17 +2080,24 @@ func fetchAlgoliaSample(startURL string, data *ScraperDiscoveryData) {
 		}
 
 		if readErr != nil {
-			lastError = fmt.Sprintf("Failed to read response for index '%s': %v", indexName, readErr)
+			lastError = fmt.Sprintf(
+				"Failed to read response for index '%s': %v",
+				indexName,
+				readErr,
+			)
+
 			continue // Try next index
 		}
 
 		// Parse response with facets
+		type algoliaRespResults struct {
+			Facets map[string]map[string]int `json:"facets"`
+			Hits   []map[string]any          `json:"hits"`
+		}
+
 		var algoliaResp struct {
-			Results []struct {
-				Facets map[string]map[string]int `json:"facets"`
-				Hits   []map[string]any          `json:"hits"`
-			} `json:"results"`
-			Message string `json:"message"` // Algolia error message
+			Results []algoliaRespResults `json:"results"`
+			Message string               `json:"message"` // Algolia error message
 		}
 
 		if err := json.Unmarshal(body, &algoliaResp); err != nil {
@@ -1927,6 +2177,7 @@ func fetchAlgoliaSample(startURL string, data *ScraperDiscoveryData) {
 	// Extract all facets with their counts
 	for facetName, facetValues := range result.Facets {
 		var values []FacetValue
+
 		for value, count := range facetValues {
 			values = append(values, FacetValue{Value: value, Count: count})
 		}
@@ -1947,10 +2198,12 @@ func fetchAlgoliaSample(startURL string, data *ScraperDiscoveryData) {
 	}
 
 	// Extract field names from a sample hit
-	if len(result.Hits) > 0 {
-		for fieldName := range result.Hits[0] {
-			data.AlgoliaIndexFields = append(data.AlgoliaIndexFields, fieldName)
-		}
+	if len(result.Hits) <= 0 {
+		return
+	}
+
+	for fieldName := range result.Hits[0] {
+		data.AlgoliaIndexFields = append(data.AlgoliaIndexFields, fieldName)
 	}
 }
 
@@ -1974,6 +2227,7 @@ func discoverProject1ServiceConfig(startURL string, data *ScraperDiscoveryData) 
 
 	// Extract instance_token cookie
 	var instanceToken string
+
 	for _, cookie := range resp.Cookies() {
 		if cookie.Name == "instance_token" {
 			instanceToken = cookie.Value
@@ -2027,13 +2281,15 @@ func discoverProject1ServiceConfig(startURL string, data *ScraperDiscoveryData) 
 		Name string `json:"name"`
 	}
 
-	if err := json.Unmarshal(body, &collections); err == nil {
-		for _, col := range collections {
-			data.Collections = append(data.Collections, CollectionInfo{
-				ID:   col.ID,
-				Name: col.Name,
-			})
-		}
+	if json.Unmarshal(body, &collections) != nil {
+		return
+	}
+
+	for _, col := range collections {
+		data.Collections = append(data.Collections, CollectionInfo{
+			ID:   col.ID,
+			Name: col.Name,
+		})
 	}
 }
 

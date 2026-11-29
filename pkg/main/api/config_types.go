@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 
@@ -35,6 +36,9 @@ type FormFieldDefinition struct {
 	Value        any
 	DefaultValue any            `json:"default_value,omitempty"`
 	Options      []SelectOption `json:"options,omitempty"` // for select fields
+	// Addon is a button at the end of the field's input group (Generate,
+	// Find); text, password and number fields.
+	Addon gomponents.Node `json:"-"`
 }
 
 // Pre-configured validators for common config types.
@@ -134,7 +138,7 @@ var listsValidator = &ConfigValidator[config.ListsConfig]{
 			func(_ config.ListsConfig) []string {
 				// This demonstrates the validation pattern - in real usage this would access actual array fields
 				// For now, return empty slice to show the validation pattern works without errors
-				return []string{}
+				return make([]string, 0)
 			},
 		),
 	},
@@ -165,6 +169,10 @@ var regexValidator = &ConfigValidator[config.RegexConfig]{
 	},
 }
 
+// audioLanguageSources are the values of audio_language_source: the
+// track's tag first, or Whisper first.
+var audioLanguageSources = []string{"tags", "whisper"}
+
 var pathsValidator = &ConfigValidator[config.PathsConfig]{
 	ConfigType: "paths",
 	GetName:    func(c config.PathsConfig) string { return c.Name },
@@ -177,6 +185,13 @@ var pathsValidator = &ConfigValidator[config.PathsConfig]{
 			"min_video_size",
 			func(c config.PathsConfig) int { return c.MinVideoSize },
 		),
+		func(c config.PathsConfig) error {
+			if c.AudioLanguageSource != "" && !slices.Contains(audioLanguageSources, c.AudioLanguageSource) {
+				return errors.New("audio_language_source must be tags or whisper")
+			}
+
+			return nil
+		},
 		func(c config.PathsConfig) error {
 			if c.MinSize > 0 && c.MaxSize > 0 && c.MinSize > c.MaxSize {
 				return errors.New("minimum size cannot be greater than maximum size")

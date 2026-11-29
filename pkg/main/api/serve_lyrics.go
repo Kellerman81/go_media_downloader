@@ -85,6 +85,7 @@ func subGetLyrics(c *gin.Context) {
 	}
 
 	r := newSubResp()
+
 	r.Lyrics = &subLyrics{Artist: artist, Title: title, Text: text}
 	writeSub(c, r)
 }
@@ -93,13 +94,18 @@ func subGetLyrics(c *gin.Context) {
 // songLyrics), one line per line, not synced.
 func subGetLyricsBySongID(c *gin.Context) {
 	r := newSubResp()
-	r.LyricsList = &subLyricsList{Structured: []subStructuredLyrics{}}
+
+	r.LyricsList = &subLyricsList{Structured: make([]subStructuredLyrics, 0)}
 
 	if id, ok := subID(c, "tr"); ok {
 		rows, items := subQuery(c, jfTrack, " AND x.id = ?", []any{id}, "", 0, 1)
 		if len(rows) > 0 {
 			if text := trackLyrics(c.Request.Context(), &rows[0], items[0].Name); text != "" {
-				l := subStructuredLyrics{Lang: "xxx", DisplayArtist: rows[0].Artist, DisplayTitle: items[0].Name}
+				l := subStructuredLyrics{
+					Lang:          "xxx",
+					DisplayArtist: rows[0].Artist,
+					DisplayTitle:  items[0].Name,
+				}
 				for line := range strings.SplitSeq(text, "\n") {
 					l.Lines = append(l.Lines, subLyricsLine{Value: strings.TrimRight(line, "\r")})
 				}
@@ -117,14 +123,19 @@ func jfLyrics(c *gin.Context, p map[string]string) {
 	code, n, ok := parseJFID(p["id"])
 	if !ok || code != jfTrack {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	k := jfKinds[jfTrack]
 
-	rows, _ := jfRows(k, jfQuery{Groups: jfGroups(c), Cond: " AND x.id = ?", Args: []any{n}, NoTotal: true})
+	rows, _ := jfRows(
+		k,
+		jfQuery{Groups: jfGroups(c), Cond: " AND x.id = ?", Args: []any{n}, NoTotal: true},
+	)
 	if len(rows) == 0 {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -133,16 +144,24 @@ func jfLyrics(c *gin.Context, p map[string]string) {
 	text := trackLyrics(c.Request.Context(), &rows[0], items[0].Name)
 	if text == "" {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
-	lines := []gin.H{}
+	lines := make([]gin.H, 0)
 	for line := range strings.SplitSeq(text, "\n") {
 		lines = append(lines, gin.H{"Text": strings.TrimRight(line, "\r")})
 	}
 
-	c.JSON(http.StatusOK, gin.H{"Metadata": gin.H{"Artist": rows[0].Artist, "Title": items[0].Name, "Album": rows[0].ParentName, "IsSynced": false},
-		"Lyrics": lines})
+	c.JSON(http.StatusOK, gin.H{
+		"Metadata": gin.H{
+			"Artist":   rows[0].Artist,
+			"Title":    items[0].Name,
+			"Album":    rows[0].ParentName,
+			"IsSynced": false,
+		},
+		"Lyrics": lines,
+	})
 }
 
 func init() {

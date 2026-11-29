@@ -152,7 +152,7 @@ func convertDetailsToSeriesSearchResult(
 
 func convertDetailsToMovieDetails(details *omdbDetailsResponse) *apiexternal_v2.MovieDetails {
 	// Parse genres
-	genres := []apiexternal_v2.Genre{}
+	genres := make([]apiexternal_v2.Genre, 0)
 	if notAvailable(details.Genre) != "" {
 		genreNames := strings.Split(details.Genre, ", ")
 		for i, name := range genreNames {
@@ -164,7 +164,7 @@ func convertDetailsToMovieDetails(details *omdbDetailsResponse) *apiexternal_v2.
 	}
 
 	// Parse spoken languages
-	languages := []apiexternal_v2.SpokenLanguage{}
+	languages := make([]apiexternal_v2.SpokenLanguage, 0)
 	if notAvailable(details.Language) != "" {
 		langNames := strings.SplitSeq(details.Language, ", ")
 		for name := range langNames {

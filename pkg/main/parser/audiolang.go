@@ -110,12 +110,18 @@ func untaggedLanguage(tag string) bool {
 
 // DetectAudioLanguages identifies the audio tracks of file that have no
 // language tag (or "und") by listening, through the Whisper service from
-// whisper_url. languages is the file's track language list with each
+// whisper_url; with preferListening every track, the tag only where
+// Whisper isn't sure (audio_language_source = whisper: tags are often
+// wrong). languages is the file's track language list with each
 // identified track tagged (see trackLanguageTag); names are all names of the
 // identified languages (see languageAliases), for matching allowed_languages
 // in whatever form it lists them. Both are nil when no track was identified:
 // no untagged tracks, no whisper_url, or no confident result.
-func DetectAudioLanguages(ctx context.Context, file string) (languages, names []string, err error) {
+func DetectAudioLanguages(
+	ctx context.Context,
+	file string,
+	preferListening bool,
+) (languages, names []string, err error) {
 	client := getLangDetector()
 	if client == nil {
 		return nil, nil, nil
@@ -127,7 +133,7 @@ func DetectAudioLanguages(ctx context.Context, file string) (languages, names []
 	}
 
 	for track, tag := range tags {
-		if !untaggedLanguage(tag) {
+		if !untaggedLanguage(tag) && !preferListening {
 			languages = append(languages, tag)
 			continue
 		}
@@ -149,6 +155,7 @@ func DetectAudioLanguages(ctx context.Context, file string) (languages, names []
 			Str(logger.StrFile, file).
 			Int("track", track).
 			Str("language", code).
+			Str("tag", tag).
 			Msg("Detected audio language")
 
 		languages = append(languages, trackLanguageTag(code))
@@ -173,6 +180,7 @@ func probeAudioTags(ctx context.Context, file string) (float64, []string, error)
 	}
 
 	var res ffProbeJSON
+
 	if err := json.Unmarshal(out, &res); err != nil {
 		return 0, nil, fmt.Errorf("ffprobe audio tracks: %w", err)
 	}
@@ -217,7 +225,11 @@ type langClip struct {
 
 // voteLanguage sends each clip to Whisper and returns the language at least
 // langMinVotes confident clips agree on, or "" when there is none.
-func voteLanguage(ctx context.Context, client langDetector, clips []langClip) (code, name string, err error) {
+func voteLanguage(
+	ctx context.Context,
+	client langDetector,
+	clips []langClip,
+) (code, name string, err error) {
 	votes := make(map[string]int, len(clips))
 	names := make(map[string]string, len(clips))
 
@@ -237,6 +249,7 @@ func voteLanguage(ctx context.Context, client langDetector, clips []langClip) (c
 		}
 
 		votes[det.Code]++
+
 		names[det.Code] = det.Name
 	}
 
@@ -252,8 +265,14 @@ func voteLanguage(ctx context.Context, client langDetector, clips []langClip) (c
 // langClipPositions of its runtime, for several files one clip from the
 // middle of each of the files at langClipPositions of the book - chapter
 // files are often too short for separate clips. languages and names are as
-// for DetectAudioLanguages; both nil when the language stays unknown.
-func DetectBookLanguages(ctx context.Context, files []string, listen bool) (languages, names []string, err error) {
+// for DetectAudioLanguages; both nil when the language stays unknown. With
+// preferListening (audio_language_source = whisper) the book is listened to
+// first and the tags only count when Whisper isn't sure.
+func DetectBookLanguages(
+	ctx context.Context,
+	files []string,
+	listen, preferListening bool,
+) (languages, names []string, err error) {
 	if len(files) == 0 {
 		return nil, nil, nil
 	}
@@ -265,19 +284,17 @@ func DetectBookLanguages(ctx context.Context, files []string, listen bool) (lang
 		return nil, nil, err
 	}
 
+	var tagged []string
+
 	for _, tag := range tags {
 		if !untaggedLanguage(tag) {
-			languages = append(languages, tag)
+			tagged = append(tagged, tag)
 		}
 	}
 
-	if languages != nil || !listen {
-		return languages, nil, nil
-	}
-
 	client := getLangDetector()
-	if client == nil {
-		return nil, nil, nil
+	if !listen || client == nil || (tagged != nil && !preferListening) {
+		return tagged, nil, nil
 	}
 
 	var clips []langClip
@@ -301,6 +318,11 @@ func DetectBookLanguages(ctx context.Context, files []string, listen bool) (lang
 
 	code, name, err := voteLanguage(ctx, client, clips)
 	if err != nil || code == "" {
+		// Not sure (or not reachable): the tags, when the files have any.
+		if tagged != nil {
+			return tagged, nil, nil
+		}
+
 		return nil, nil, err
 	}
 
@@ -370,14 +392,40 @@ func clipStarts(duration float64) []float64 {
 func extractClip(ctx context.Context, file string, track int, start float64) ([]byte, error) {
 	var stderr bytes.Buffer
 
-	cmd := exec.CommandContext(ctx, ffmpegFilename(), "-nostdin", "-v", "error",
-		"-ss", strconv.FormatFloat(start, 'f', 0, 64), "-t", strconv.Itoa(langClipSeconds),
-		"-i", file, "-map", "0:a:"+strconv.Itoa(track), "-ac", "1", "-ar", "16000", "-f", "wav", "pipe:1")
+	cmd := exec.CommandContext(
+		ctx,
+		ffmpegFilename(),
+		"-nostdin",
+		"-v",
+		"error",
+		"-ss",
+		strconv.FormatFloat(start, 'f', 0, 64),
+		"-t",
+		strconv.Itoa(langClipSeconds),
+		"-i",
+		file,
+		"-map",
+		"0:a:"+strconv.Itoa(track),
+		"-ac",
+		"1",
+		"-ar",
+		"16000",
+		"-f",
+		"wav",
+		"pipe:1",
+	)
+
 	cmd.Stderr = &stderr
 
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("ffmpeg clip at %.0fs of track %d: %w: %s", start, track, err, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf(
+			"ffmpeg clip at %.0fs of track %d: %w: %s",
+			start,
+			track,
+			err,
+			strings.TrimSpace(stderr.String()),
+		)
 	}
 
 	return out, nil

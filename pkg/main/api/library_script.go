@@ -1,27 +1,25 @@
 package api
 
-import ()
-
 const libraryCSS = `
 .lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--lib-size,150px),1fr));gap:1rem}
 .lib-card{cursor:pointer;min-width:0}
 .lib-card:focus-visible{outline:2px solid var(--bs-primary,#3b7ddd);outline-offset:3px;border-radius:.5rem}
-.lib-cover{position:relative;aspect-ratio:2/3;border-radius:.5rem;overflow:hidden;background:#e9ecef;box-shadow:0 1px 3px rgba(0,0,0,.15);transition:transform .15s,box-shadow .15s}
+.lib-cover{position:relative;aspect-ratio:2/3;border-radius:.5rem;overflow:hidden;background:var(--bs-tertiary-bg);box-shadow:0 1px 3px rgba(0,0,0,.15);transition:transform .15s,box-shadow .15s}
 .lib-square .lib-cover{aspect-ratio:1/1}
 .lib-cover img{width:100%;height:100%;object-fit:cover;display:block}
 .lib-card:hover .lib-cover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.2)}
 .lib-badge{position:absolute;top:.4rem;right:.4rem}
 .lib-cover .lib-progress{position:absolute;left:.4rem;bottom:.4rem;opacity:.9}
 .lib-title{font-weight:600;font-size:.9rem;margin-top:.4rem}
-.lib-sub{font-size:.8rem;color:#6c757d}
-.lib-thumb{width:calc(var(--lib-size,150px) * .375);height:calc(var(--lib-size,150px) * .5625);object-fit:cover;background:#e9ecef;flex-shrink:0}
+.lib-sub{font-size:.8rem;color:var(--bs-secondary-color)}
+.lib-thumb{width:calc(var(--lib-size,150px) * .375);height:calc(var(--lib-size,150px) * .5625);object-fit:cover;background:var(--bs-tertiary-bg);flex-shrink:0}
 .lib-thumb-square{height:calc(var(--lib-size,150px) * .375)}
-.lib-detail-cover{width:200px;aspect-ratio:2/3;object-fit:cover;align-self:flex-start;background:#e9ecef}
+.lib-detail-cover{width:200px;aspect-ratio:2/3;object-fit:cover;align-self:flex-start;background:var(--bs-tertiary-bg)}
 .lib-detail-square{aspect-ratio:1/1}
 #libModal .edit-form-header{display:none}
-#libModal .lib-edit-section{border:1px solid #dee2e6;border-radius:.5rem;padding:0 1rem 1rem;margin-bottom:1.5rem;scroll-margin-top:1rem}
-#libModal .lib-edit-head{font-weight:600;font-size:1.05rem;padding:.75rem 0;margin-bottom:.5rem;border-bottom:1px solid #dee2e6}
-.lib-ep-thumb{width:96px;height:54px;object-fit:cover;background:#e9ecef;display:block}
+#libModal .lib-edit-section{border:1px solid var(--bs-border-color);border-radius:.5rem;padding:0 1rem 1rem;margin-bottom:1.5rem;scroll-margin-top:1rem}
+#libModal .lib-edit-head{font-weight:600;font-size:1.05rem;padding:.75rem 0;margin-bottom:.5rem;border-bottom:1px solid var(--bs-border-color)}
+.lib-ep-thumb{width:96px;height:54px;object-fit:cover;background:var(--bs-tertiary-bg);display:block}
 .d-contents{display:contents}
 .lib-selbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;padding:.6rem .75rem;margin-bottom:.75rem;background:var(--bs-body-bg,#fff);border:1px solid var(--bs-primary,#3b7ddd);border-radius:.5rem;box-shadow:0 2px 8px rgba(0,0,0,.1)}
 .lib-selecting [data-lib-id]{position:relative}
@@ -149,7 +147,7 @@ function libLoadCollection() {
 			mon.checked = !!d.monitored;
 			d.parts.forEach(function (p) {
 				var s = document.createElement('span');
-				s.className = 'badge ' + (p.have ? 'text-bg-success' : p.excluded ? 'text-bg-dark' : 'text-bg-light border');
+				s.className = 'badge ' + (p.have ? 'text-bg-success' : p.excluded ? 'text-bg-dark' : 'bg-body-tertiary text-body border');
 				s.title = p.have ? _t('In a list of this media group') : p.excluded ? _t('Excluded (Import Exclusions)') : _t('Not in this media group');
 				s.textContent = p.title + (p.year ? ' (' + p.year + ')' : '');
 				box.querySelector('.lib-coll-parts').appendChild(s);
@@ -686,6 +684,76 @@ function libShowGenre(kind, genre) {
 	var m = document.querySelector('.modal.show');
 	if (m) { bootstrap.Modal.getOrCreateInstance(m).hide(); }
 	htmx.trigger(form, 'change');
+}
+
+// libShare creates a download link of the entry (admins): how long it
+// works and an optional password, then the link to copy.
+function libShare(type, id, title) {
+	var old = document.getElementById('libShareBox');
+	if (old) { old.remove(); }
+	var wrap = document.createElement('div');
+	wrap.id = 'libShareBox';
+	wrap.className = 'position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center';
+	wrap.style.zIndex = 2100; wrap.style.background = 'rgba(0,0,0,.55)';
+	var box = document.createElement('div');
+	box.className = 'card shadow-lg';
+	box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'libShareTitle');
+	box.style.width = 'min(28rem, 92vw)';
+	var max = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10), min = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+	box.innerHTML = '<div class="card-header d-flex align-items-center">' +
+		'<h6 class="mb-0 flex-grow-1" id="libShareTitle"><i class="fa-solid fa-share-nodes me-2"></i>' + _t('Share as download link') + '</h6>' +
+		'<button type="button" class="btn-close lib-share-cancel" aria-label="' + _t('Close') + '"></button></div>' +
+		'<div class="card-body"><div class="small text-muted mb-2 text-break lib-share-label"></div>' +
+		'<div class="lib-share-form"><label class="form-label small" for="libShareExpires">' + _t('Works for') + '</label>' +
+		'<div class="d-flex gap-2 mb-2"><select class="form-select form-select-sm" id="libShareExpires">' +
+		'<option value="1h">' + _t('1 hour') + '</option><option value="1d">' + _t('1 day') + '</option>' +
+		'<option value="7d" selected>' + _t('7 days') + '</option><option value="30d">' + _t('30 days') + '</option>' +
+		'<option value="90d">' + _t('90 days') + '</option><option value="date">' + _t('Until a date…') + '</option></select>' +
+		'<input type="date" class="form-control form-control-sm d-none" id="libShareDate" min="' + min + '" max="' + max + '" aria-label="' + _t('Until') + '"></div>' +
+		'<label class="form-label small" for="libSharePassword">' + _t('Password (optional)') + '</label>' +
+		'<input type="text" class="form-control form-control-sm mb-3" id="libSharePassword" autocomplete="off" maxlength="200">' +
+		'<div class="text-end"><button type="button" class="btn btn-sm btn-secondary me-2 lib-share-cancel">' + _t('Cancel') + '</button>' +
+		'<button type="button" class="btn btn-sm btn-primary lib-share-create">' + _t('Create link') + '</button></div></div>' +
+		'<div class="lib-share-done d-none"><div class="input-group input-group-sm mb-2"><input type="text" class="form-control lib-share-url" readonly aria-label="' + _t('Link') + '">' +
+		'<button type="button" class="btn btn-primary lib-share-copy"><i class="fa-solid fa-copy me-1"></i>' + _t('Copy') + '</button></div>' +
+		'<div class="small text-muted lib-share-note"></div>' +
+		'<div class="text-end mt-3"><a class="btn btn-sm btn-outline-secondary me-2" href="/api/admin/shares">' + _t('All shared links') + '</a>' +
+		'<button type="button" class="btn btn-sm btn-secondary lib-share-cancel">' + _t('Close') + '</button></div></div></div>';
+	wrap.appendChild(box);
+	var close = function () { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+	var onKey = function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+	document.addEventListener('keydown', onKey, true);
+	wrap.addEventListener('click', function (e) { if (e.target === wrap) { close(); } });
+	box.querySelectorAll('.lib-share-cancel').forEach(function (b) { b.addEventListener('click', close); });
+	box.querySelector('.lib-share-label').textContent = title;
+	var sel = box.querySelector('#libShareExpires'), date = box.querySelector('#libShareDate');
+	sel.addEventListener('change', function () { date.classList.toggle('d-none', sel.value !== 'date'); if (sel.value === 'date') { date.focus(); } });
+	box.querySelector('.lib-share-create').addEventListener('click', function () {
+		var pw = box.querySelector('#libSharePassword').value;
+		var expires = sel.value === 'date' ? date.value : sel.value;
+		if (!expires) { date.classList.add('is-invalid'); return; }
+		var form = new URLSearchParams({ type: type, id: String(id), expires: expires, password: pw, csrf_token: libCsrf });
+		fetch('/api/admin/shares/create', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+			.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
+			.then(function (d) {
+				box.querySelector('.lib-share-form').classList.add('d-none');
+				box.querySelector('.lib-share-done').classList.remove('d-none');
+				var url = box.querySelector('.lib-share-url');
+				url.value = d.url;
+				url.select();
+				box.querySelector('.lib-share-note').textContent = _tf('Works until %s', new Date(d.expires * 1000).toLocaleString()) +
+					(pw ? ' · ' + _t('with password') : ' · ' + _t('anyone with the link can download'));
+			})
+			.catch(function (e) { libNotify('error', _t('No link created: ') + e.message); });
+	});
+	box.querySelector('.lib-share-copy').addEventListener('click', function () {
+		var url = box.querySelector('.lib-share-url');
+		(navigator.clipboard ? navigator.clipboard.writeText(url.value) : Promise.reject()).then(function () {
+			libNotify('success', _t('Link copied'));
+		}).catch(function () { url.select(); document.execCommand('copy'); });
+	});
+	document.body.appendChild(wrap);
+	sel.focus();
 }
 
 function libAction(kind, url) {

@@ -41,7 +41,10 @@ func TestPickReleaseIDForGroup(t *testing.T) {
 // fakeMusicBrainz points getMusicBrainzProvider at a server that answers with
 // respond(path) (an empty JSON object when it returns "") and returns the
 // provider plus the request URIs seen so far.
-func fakeMusicBrainz(t *testing.T, respond func(path string) string) (*musicbrainz.Provider, func() []string) {
+func fakeMusicBrainz(
+	t *testing.T,
+	respond func(path string) string,
+) (*musicbrainz.Provider, func() []string) {
 	t.Helper()
 
 	var (
@@ -118,7 +121,13 @@ func TestImportAlbumsBySeriesUsesSeriesID(t *testing.T) {
 	})
 
 	album := config.ManualConfig{AlbumSeriesName: "Bravo Hits", AlbumSeriesID: "sid1"}
-	if err := importAlbumsBySeries(context.Background(), &album, &config.MediaTypeConfig{}, -1, p); err != nil {
+	if err := importAlbumsBySeries(
+		context.Background(),
+		&album,
+		&config.MediaTypeConfig{},
+		-1,
+		p,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -171,7 +180,13 @@ func TestImportAlbumsBySeriesByName(t *testing.T) {
 	})
 
 	album := config.ManualConfig{AlbumSeriesName: "Future Trance"}
-	if err := importAlbumsBySeries(context.Background(), &album, &config.MediaTypeConfig{}, -1, p); err != nil {
+	if err := importAlbumsBySeries(
+		context.Background(),
+		&album,
+		&config.MediaTypeConfig{},
+		-1,
+		p,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -197,7 +212,10 @@ func TestImportAlbumsBySeriesByName(t *testing.T) {
 		}
 
 		if strings.HasPrefix(uri, "/release-group/") {
-			groupLookups = append(groupLookups, strings.SplitN(strings.TrimPrefix(uri, "/release-group/"), "?", 2)[0])
+			groupLookups = append(
+				groupLookups,
+				strings.SplitN(strings.TrimPrefix(uri, "/release-group/"), "?", 2)[0],
+			)
 		}
 	}
 
@@ -214,7 +232,13 @@ func TestImportAlbumsBySeriesNameFallbackIsPhrase(t *testing.T) {
 	p, seen := fakeMusicBrainz(t, nil)
 
 	album := config.ManualConfig{AlbumSeriesName: "Future Trance"}
-	if err := importAlbumsBySeries(context.Background(), &album, &config.MediaTypeConfig{}, -1, p); err != nil {
+	if err := importAlbumsBySeries(
+		context.Background(),
+		&album,
+		&config.MediaTypeConfig{},
+		-1,
+		p,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -225,7 +249,11 @@ func TestImportAlbumsBySeriesNameFallbackIsPhrase(t *testing.T) {
 
 	u, _ := url.Parse(uris[1])
 	if q := u.Query().Get("query"); u.Path != "/release" || q != `release:"Future Trance"` {
-		t.Errorf("fallback = %s (query %q), want the series name as a release-title phrase", uris[1], q)
+		t.Errorf(
+			"fallback = %s (query %q), want the series name as a release-title phrase",
+			uris[1],
+			q,
+		)
 	}
 }
 
@@ -234,16 +262,24 @@ func TestAddAlbumToDatabaseKnownAlbumNoLookups(t *testing.T) {
 
 	calls := countingMusicBrainz(t)
 
-	if err := database.ExecNErr(`insert into dbalbums (id, title, musicbrainz_release_id, musicbrainz_release_group_id, total_runtime_ms)
-		values (1, 'Known', 'rel1', 'rg1', 1000)`); err != nil {
+	if err := database.ExecNErr(
+		`insert into dbalbums (id, title, musicbrainz_release_id, musicbrainz_release_group_id, total_runtime_ms)
+		values (1, 'Known', 'rel1', 'rg1', 1000)`,
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := database.ExecNErr("insert into dbtracks (dbalbum_id, title, disc_number, track_number) values (1, 'T', 1, 1)"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbtracks (dbalbum_id, title, disc_number, track_number) values (1, 'T', 1, 1)",
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	release := apiexternal_v2.ReleaseSearchResult{Title: "Known", MusicBrainzID: "rel1", ReleaseGroupID: "rg1"}
+	release := apiexternal_v2.ReleaseSearchResult{
+		Title:          "Known",
+		MusicBrainzID:  "rel1",
+		ReleaseGroupID: "rg1",
+	}
 	_ = addAlbumToDatabase(context.Background(), &release, &config.MediaTypeConfig{}, -1, nil)
 
 	if n := calls.Load(); n != 0 {
@@ -259,7 +295,10 @@ func TestAddAlbumToDatabaseKnownAlbumNoLookups(t *testing.T) {
 	_ = addAlbumToDatabase(context.Background(), &release, &config.MediaTypeConfig{}, -1, nil)
 
 	if n := calls.Load(); n != 1 {
-		t.Errorf("known album without tracks made %d MusicBrainz calls, want 1 (release details)", n)
+		t.Errorf(
+			"known album without tracks made %d MusicBrainz calls, want 1 (release details)",
+			n,
+		)
 	}
 }
 
@@ -268,7 +307,11 @@ func TestAddAlbumToDatabaseNewAlbumLooksUp(t *testing.T) {
 
 	calls := countingMusicBrainz(t)
 
-	release := apiexternal_v2.ReleaseSearchResult{Title: "New", MusicBrainzID: "rel2", ReleaseGroupID: "rg2"}
+	release := apiexternal_v2.ReleaseSearchResult{
+		Title:          "New",
+		MusicBrainzID:  "rel2",
+		ReleaseGroupID: "rg2",
+	}
 	_ = addAlbumToDatabase(context.Background(), &release, &config.MediaTypeConfig{}, -1, nil)
 
 	// Release details plus the release-group series lookup.
@@ -276,7 +319,10 @@ func TestAddAlbumToDatabaseNewAlbumLooksUp(t *testing.T) {
 		t.Errorf("new album made %d MusicBrainz calls, want 2", n)
 	}
 
-	if got := database.Getdatarow[int](false, "select count() from dbalbums where musicbrainz_release_id = 'rel2'"); got != 1 {
+	if got := database.Getdatarow[int](
+		false,
+		"select count() from dbalbums where musicbrainz_release_id = 'rel2'",
+	); got != 1 {
 		t.Errorf("new album rows = %d, want 1", got)
 	}
 }
@@ -325,7 +371,9 @@ func TestImportAlbumsByArtistOneEditionPerAlbum(t *testing.T) {
 		}, ",") + `]}`
 	})
 
-	cfgp := &config.MediaTypeConfig{Data: []config.MediaDataConfig{{MBMediaFormats: []string{"CD"}}}}
+	cfgp := &config.MediaTypeConfig{
+		Data: []config.MediaDataConfig{{MBMediaFormats: []string{"CD"}}},
+	}
 	album := config.ManualConfig{ArtistName: "Artist", ArtistID: "a1"}
 
 	if err := importAlbumsByArtist(context.Background(), &album, cfgp, -1, p); err != nil {

@@ -66,6 +66,7 @@ func GenerateFingerprint(ctx context.Context, audioPath string) (*FingerprintRes
 	}
 
 	var result fpcalcOutput
+
 	if err := json.Unmarshal(output, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse fpcalc output: %w", err)
 	}
@@ -166,11 +167,14 @@ func FingerprintReleaseIDs(ctx context.Context, audioPath string) ([]string, err
 	releaseIDs := make([]string, 0, len(matches))
 
 	for i := range matches {
-		if id := matches[i].ReleaseID; id != "" {
-			if _, ok := seen[id]; !ok {
-				seen[id] = struct{}{}
-				releaseIDs = append(releaseIDs, id)
-			}
+		id := matches[i].ReleaseID
+		if id == "" {
+			continue
+		}
+
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			releaseIDs = append(releaseIDs, id)
 		}
 	}
 

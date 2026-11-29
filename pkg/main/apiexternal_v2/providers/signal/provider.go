@@ -26,6 +26,7 @@ type Provider struct {
 // recipient (a phone number or a group ID).
 func NewProvider(serverURL, sender, recipient string) *Provider {
 	cfg, clean := base.WithURLCredentials(base.ServiceConfig("signal", ""), serverURL)
+
 	cfg.BaseURL = strings.TrimRight(clean, "/")
 
 	return &Provider{BaseClient: base.NewBaseClient(cfg), sender: sender, recipient: recipient}
@@ -46,12 +47,21 @@ func (p *Provider) SendNotification(
 		text = req.Title + "\n" + req.Message
 	}
 
-	body, err := json.Marshal(map[string]any{"message": text, "number": p.sender, "recipients": []string{p.recipient}})
+	body, err := json.Marshal(
+		map[string]any{"message": text, "number": p.sender, "recipients": []string{p.recipient}},
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := p.MakeRequest(ctx, http.MethodPost, "/v2/send", bytes.NewReader(body), nil, nil); err != nil {
+	if err := p.MakeRequest(
+		ctx,
+		http.MethodPost,
+		"/v2/send",
+		bytes.NewReader(body),
+		nil,
+		nil,
+	); err != nil {
 		return nil, err
 	}
 
@@ -63,6 +73,7 @@ var errSenderNotRegistered = errors.New("the sender number is not registered on 
 // TestConnection checks that the server has the sender number registered.
 func (p *Provider) TestConnection(ctx context.Context) error {
 	var accounts []string
+
 	if err := p.MakeRequest(ctx, http.MethodGet, "/v1/accounts", nil, &accounts, nil); err != nil {
 		return err
 	}

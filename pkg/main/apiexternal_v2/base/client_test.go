@@ -100,7 +100,14 @@ func TestPostNotRetriedGetRetried(t *testing.T) {
 		CircuitBreakerThreshold: 100,
 	})
 
-	_ = bc.MakeRequest(context.Background(), http.MethodPost, "/add", strings.NewReader("{}"), nil, nil)
+	_ = bc.MakeRequest(
+		context.Background(),
+		http.MethodPost,
+		"/add",
+		strings.NewReader("{}"),
+		nil,
+		nil,
+	)
 
 	if got := hits.Load(); got != 1 {
 		t.Errorf("POST sent %d times, want 1", got)
@@ -194,7 +201,9 @@ func TestMakeRequestAcceptStatus(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	bc := NewBaseClient(ClientConfig{Name: "accept_test", BaseURL: srv.URL, Timeout: 5 * time.Second})
+	bc := NewBaseClient(
+		ClientConfig{Name: "accept_test", BaseURL: srv.URL, Timeout: 5 * time.Second},
+	)
 
 	var gotStatus int
 
@@ -256,11 +265,20 @@ func TestTokenNeedsRefresh(t *testing.T) {
 		tok  *oauth2.Token
 		want bool
 	}{
-		"nil":            {nil, true},
-		"empty":          {&oauth2.Token{}, true},
-		"expired":        {&oauth2.Token{AccessToken: "a", Expiry: time.Now().Add(-time.Minute)}, true},
-		"expiring soon":  {&oauth2.Token{AccessToken: "a", Expiry: time.Now().Add(3 * time.Minute)}, true},
-		"valid":          {&oauth2.Token{AccessToken: "a", Expiry: time.Now().Add(time.Hour)}, false},
+		"nil":   {nil, true},
+		"empty": {&oauth2.Token{}, true},
+		"expired": {
+			&oauth2.Token{AccessToken: "a", Expiry: time.Now().Add(-time.Minute)},
+			true,
+		},
+		"expiring soon": {
+			&oauth2.Token{AccessToken: "a", Expiry: time.Now().Add(3 * time.Minute)},
+			true,
+		},
+		"valid": {
+			&oauth2.Token{AccessToken: "a", Expiry: time.Now().Add(time.Hour)},
+			false,
+		},
 		"never expiring": {&oauth2.Token{AccessToken: "a"}, false},
 	}
 

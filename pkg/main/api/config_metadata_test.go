@@ -13,7 +13,8 @@ func TestRenderMetadataResultsReportsLookupFailure(t *testing.T) {
 		"note":       "check the id",
 	})
 
-	if !strings.Contains(out, "No movie data found") || strings.Contains(out, "Movie Metadata Retrieved") {
+	if !strings.Contains(out, "No movie data found") ||
+		strings.Contains(out, "Movie Metadata Retrieved") {
 		t.Fatalf("failure rendered as success: %s", out)
 	}
 }

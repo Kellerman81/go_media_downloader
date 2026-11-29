@@ -57,13 +57,19 @@ func StartDLNAAnnouncements() {
 				case on && srv == nil:
 					s, err := startSSDP()
 					if err != nil {
-						logger.Logtype("error", 0).Err(err).Msg("DLNA announcements (SSDP, UDP port 1900) not started")
+						logger.Logtype("error", 0).
+							Err(err).
+							Msg("DLNA announcements (SSDP, UDP port 1900) not started")
 					} else {
 						srv = s
-						logger.Logtype("info", 0).Int("interfaces", len(s.ifaces)).Msg("DLNA server announced")
+						logger.Logtype("info", 0).
+							Int("interfaces", len(s.ifaces)).
+							Msg("DLNA server announced")
 					}
+
 				case !on && srv != nil:
 					srv.stop()
+
 					srv = nil
 				}
 
@@ -76,6 +82,7 @@ func StartDLNAAnnouncements() {
 func startSSDP() (*ssdpServer, error) {
 	lc := net.ListenConfig{Control: func(_, _ string, rc syscall.RawConn) error {
 		var serr error
+
 		if err := rc.Control(func(fd uintptr) { serr = reuseAddr(fd) }); err != nil {
 			return err
 		}
@@ -93,7 +100,9 @@ func startSSDP() (*ssdpServer, error) {
 
 	ifaces, _ := net.Interfaces()
 	for _, ifc := range ifaces {
-		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagMulticast == 0 || ifc.Flags&net.FlagLoopback != 0 || ifaceIPv4(&ifc) == nil {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagMulticast == 0 ||
+			ifc.Flags&net.FlagLoopback != 0 ||
+			ifaceIPv4(&ifc) == nil {
 			continue
 		}
 
@@ -104,6 +113,7 @@ func startSSDP() (*ssdpServer, error) {
 
 	if len(s.ifaces) == 0 {
 		pc.Close()
+
 		return nil, net.ErrClosed
 	}
 
@@ -192,9 +202,16 @@ func (s *ssdpServer) notify(nts string) {
 		}
 
 		for _, nt := range append([]string{"uuid:" + dlnaUUID()}, ssdpTypes...) {
-			msg := "NOTIFY * HTTP/1.1\r\nHOST: " + ssdpAddr + "\r\nCACHE-CONTROL: max-age=" + strconv.Itoa(ssdpMaxAge) +
-				"\r\nLOCATION: " + ssdpLocation(ip) + "\r\nNT: " + nt + "\r\nNTS: " + nts + "\r\nSERVER: " + ssdpServerHeader() +
-				"\r\nUSN: " + ssdpUSN(nt) + "\r\n\r\n"
+			msg := "NOTIFY * HTTP/1.1\r\nHOST: " + ssdpAddr + "\r\nCACHE-CONTROL: max-age=" + strconv.Itoa(
+				ssdpMaxAge,
+			) +
+				"\r\nLOCATION: " + ssdpLocation(
+				ip,
+			) + "\r\nNT: " + nt + "\r\nNTS: " + nts + "\r\nSERVER: " + ssdpServerHeader() +
+				"\r\nUSN: " + ssdpUSN(
+				nt,
+			) + "\r\n\r\n"
+
 			_, _ = s.conn.WriteTo([]byte(msg), nil, dst)
 		}
 	}
@@ -221,7 +238,8 @@ func (s *ssdpServer) listen() {
 		}
 
 		req, err := http.ReadRequest(bufio.NewReader(bytes.NewReader(buf[:n])))
-		if err != nil || req.Method != "M-SEARCH" || !strings.Contains(req.Header.Get("Man"), "ssdp:discover") {
+		if err != nil || req.Method != "M-SEARCH" ||
+			!strings.Contains(req.Header.Get("Man"), "ssdp:discover") {
 			continue
 		}
 
@@ -253,9 +271,19 @@ func (s *ssdpServer) listen() {
 		}
 
 		for _, t := range types {
-			msg := "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=" + strconv.Itoa(ssdpMaxAge) + "\r\nDATE: " +
-				time.Now().UTC().Format(http.TimeFormat) + "\r\nEXT:\r\nLOCATION: " + ssdpLocation(ip) + "\r\nSERVER: " +
-				ssdpServerHeader() + "\r\nST: " + t + "\r\nUSN: " + ssdpUSN(t) + "\r\n\r\n"
+			msg := "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=" + strconv.Itoa(
+				ssdpMaxAge,
+			) + "\r\nDATE: " +
+				time.Now().
+					UTC().
+					Format(http.TimeFormat) +
+				"\r\nEXT:\r\nLOCATION: " + ssdpLocation(
+				ip,
+			) + "\r\nSERVER: " +
+				ssdpServerHeader() + "\r\nST: " + t + "\r\nUSN: " + ssdpUSN(
+				t,
+			) + "\r\n\r\n"
+
 			_, _ = s.conn.WriteTo([]byte(msg), nil, addr)
 		}
 	}

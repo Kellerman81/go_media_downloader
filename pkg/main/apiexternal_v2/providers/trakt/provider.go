@@ -54,16 +54,16 @@ type Provider struct {
 
 // NewProviderWithConfig creates a new Trakt provider with custom config.
 func NewProviderWithConfig(
-	config base.ClientConfig,
+	cfg base.ClientConfig,
 	clientID, clientSecret, redirectURI string,
 ) *Provider {
-	config.Name = "trakt"
-	if config.BaseURL == "" {
-		config.BaseURL = "https://api.trakt.tv"
+	cfg.Name = "trakt"
+	if cfg.BaseURL == "" {
+		cfg.BaseURL = "https://api.trakt.tv"
 	}
 
 	p := &Provider{
-		BaseClient:   base.NewBaseClient(config),
+		BaseClient:   base.NewBaseClient(cfg),
 		clientID:     clientID,
 		clientSecret: clientSecret,
 		redirectURI:  redirectURI,
@@ -170,6 +170,7 @@ func (p *Provider) SearchMovies(
 	}
 
 	var response traktSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -182,6 +183,7 @@ func (p *Provider) GetMovieByID(ctx context.Context, id int) (*apiexternal_v2.Mo
 	endpoint := fmt.Sprintf("/movies/%d?extended=full", id)
 
 	var response traktMovieResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -197,6 +199,7 @@ func (p *Provider) FindMovieByIMDbID(
 	endpoint := fmt.Sprintf("/search/imdb/%s?type=movie", url.PathEscape(imdbID))
 
 	var response traktSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -216,6 +219,7 @@ func (p *Provider) GetMovieExternalIDs(
 	endpoint := fmt.Sprintf("/movies/%d?extended=full", id)
 
 	var response traktMovieResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -231,6 +235,7 @@ func (p *Provider) GetMovieAlternativeTitles(
 	endpoint := fmt.Sprintf("/movies/%d/aliases", id)
 
 	var response []traktAlias
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -256,6 +261,7 @@ func (p *Provider) GetSeriesAlternativeTitles(
 	endpoint := fmt.Sprintf("/shows/%d/aliases", id)
 
 	var response []traktAlias
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -289,6 +295,7 @@ func (p *Provider) SearchSeries(
 	}
 
 	var response traktSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -304,6 +311,7 @@ func (p *Provider) GetSeriesByID(
 	endpoint := fmt.Sprintf("/shows/%d?extended=full", id)
 
 	var response traktShowResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -319,6 +327,7 @@ func (p *Provider) FindSeriesByIMDbID(
 	endpoint := fmt.Sprintf("/search/imdb/%s?type=show", url.PathEscape(imdbID))
 
 	var response traktSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -338,6 +347,7 @@ func (p *Provider) FindSeriesByTVDbID(
 	endpoint := fmt.Sprintf("/search/tvdb/%d?type=show", tvdbID)
 
 	var response traktSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -358,6 +368,7 @@ func (p *Provider) GetSeriesExternalIDs(
 	endpoint := fmt.Sprintf("/shows/%d?extended=full", id)
 
 	var response traktShowResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -377,6 +388,7 @@ func (p *Provider) GetAllSeasons(
 	endpoint := fmt.Sprintf("/shows/%d/seasons?extended=full", seriesID)
 
 	var response []traktSeasonResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -404,6 +416,7 @@ func (p *Provider) GetEpisodeDetails(
 	)
 
 	var response traktEpisode
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -420,6 +433,7 @@ func (p *Provider) GetSeasonEpisodes(
 	endpoint := fmt.Sprintf("/shows/%d/seasons/%d?extended=full,episodes", seriesID, seasonNumber)
 
 	var response []traktEpisode
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -452,6 +466,7 @@ func (p *Provider) GetPopularMovies(
 	}
 
 	var response traktPopularResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -475,6 +490,7 @@ func (p *Provider) GetPopularSeries(
 	}
 
 	var response traktPopularResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -498,6 +514,7 @@ func (p *Provider) GetTrendingMovies(
 	}
 
 	var response traktPopularResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -521,6 +538,7 @@ func (p *Provider) GetTrendingSeries(
 	}
 
 	var response traktPopularResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -544,6 +562,7 @@ func (p *Provider) GetUpcomingMovies(
 	}
 
 	var response traktPopularResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -560,6 +579,7 @@ func (p *Provider) GetMovieCredits(ctx context.Context, id int) (*apiexternal_v2
 	endpoint := fmt.Sprintf("/movies/%d/people", id)
 
 	var response traktCreditsResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -572,6 +592,7 @@ func (p *Provider) GetSeriesCredits(ctx context.Context, id int) (*apiexternal_v
 	endpoint := fmt.Sprintf("/shows/%d/people", id)
 
 	var response traktCreditsResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -634,8 +655,11 @@ func (p *Provider) videos(ctx context.Context, endpoint string) ([]apiexternal_v
 
 		// Trakt's types are lower case ("trailer"); TMDB's capitalized.
 		typ := strings.ToUpper(v.Type[:min(1, len(v.Type))]) + v.Type[min(1, len(v.Type)):]
-		out = append(out, apiexternal_v2.Video{Key: key, Name: v.Title, Site: "YouTube", Type: typ, Language: v.Language,
-			Official: v.Official, PublishedAt: v.PublishedAt})
+
+		out = append(out, apiexternal_v2.Video{
+			Key: key, Name: v.Title, Site: "YouTube", Type: typ, Language: v.Language,
+			Official: v.Official, PublishedAt: v.PublishedAt,
+		})
 	}
 
 	return out, nil
@@ -670,6 +694,7 @@ func (p *Provider) GetSimilarMovies(
 	endpoint := fmt.Sprintf("/movies/%d/related?extended=full", id)
 
 	var response []TraktMovie
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -698,6 +723,7 @@ func (p *Provider) GetSimilarSeries(
 	endpoint := fmt.Sprintf("/shows/%d/related?extended=full", id)
 
 	var response []TraktShow
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -727,6 +753,7 @@ func (p *Provider) GetMovieRecommendations(
 	endpoint := fmt.Sprintf("/movies/%d/recommendations?extended=full", id)
 
 	var response []TraktMovie
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -755,6 +782,7 @@ func (p *Provider) GetSeriesRecommendations(
 	endpoint := fmt.Sprintf("/shows/%d/recommendations?extended=full", id)
 
 	var response []TraktShow
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -790,6 +818,7 @@ func (p *Provider) GetWatchlist(
 	endpoint := fmt.Sprintf("/users/%s/watchlist/%s?extended=full", userID, mediaType)
 
 	var response traktPopularResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -818,6 +847,7 @@ func (p *Provider) GetTraktUserList(
 	}
 
 	var response []TraktUserListItem
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -842,6 +872,7 @@ func (p *Provider) GetTraktSerieAnticipated(
 	}
 
 	var response []traktAnticipatedItem
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response); err != nil {
 		return nil, err
 	}
@@ -873,6 +904,7 @@ func (p *Provider) RemoveMovieFromTraktUserList(
 	}
 
 	var response map[string]any
+
 	if err := p.MakeRequest(
 		ctx,
 		"POST",
@@ -911,6 +943,7 @@ func (p *Provider) RemoveSerieFromTraktUserList(
 	}
 
 	var response map[string]any
+
 	if err := p.MakeRequest(
 		ctx,
 		"POST",
@@ -945,6 +978,7 @@ func (p *Provider) loadTokenFromDisk() {
 		logger.Logtype(logger.StatusDebug, 1).
 			Str("path", tokenPath).
 			Msg("No existing Trakt token file found")
+
 		return
 	}
 
@@ -961,6 +995,7 @@ func (p *Provider) loadTokenFromDisk() {
 
 	// Parse token
 	var token apiexternal_v2.OAuthToken
+
 	if err := json.Unmarshal(data, &token); err != nil {
 		logger.Logtype(logger.StatusWarning, 0).
 			Err(err).
@@ -975,6 +1010,7 @@ func (p *Provider) loadTokenFromDisk() {
 		logger.Logtype(logger.StatusWarning, 0).
 			Str("path", tokenPath).
 			Msg("Trakt token file contains empty access token")
+
 		return
 	}
 
@@ -1022,6 +1058,7 @@ func (p *Provider) saveTokenToDisk(token *apiexternal_v2.OAuthToken) error {
 		logger.Logtype(logger.StatusError, 0).
 			Err(err).
 			Msg("Failed to marshal Trakt token to JSON")
+
 		return errors.New(logger.JoinStrings("failed to marshal token: ", err.Error()))
 	}
 
@@ -1149,6 +1186,7 @@ func (p *Provider) ExchangeCodeForToken(
 
 	// Calculate expiry time
 	var expiry time.Time
+
 	if tokenResp.ExpiresIn > 0 {
 		expiry = time.Unix(tokenResp.CreatedAt, 0).
 			Add(time.Duration(tokenResp.ExpiresIn) * time.Second)
@@ -1175,6 +1213,7 @@ func (p *Provider) ExchangeCodeForToken(
 		logger.Logtype(logger.StatusWarning, 0).
 			Err(err).
 			Msg("Failed to save Trakt token to disk after exchange")
+
 		// Don't fail the exchange if save fails - token is still valid in memory
 	}
 
@@ -1223,6 +1262,7 @@ func (p *Provider) RefreshToken(
 
 	// Calculate expiry time
 	var expiry time.Time
+
 	if tokenResp.ExpiresIn > 0 {
 		expiry = time.Unix(tokenResp.CreatedAt, 0).
 			Add(time.Duration(tokenResp.ExpiresIn) * time.Second)
@@ -1246,6 +1286,7 @@ func (p *Provider) RefreshToken(
 		logger.Logtype(logger.StatusWarning, 0).
 			Err(err).
 			Msg("Failed to save refreshed Trakt token to disk")
+
 		// Don't fail the refresh if save fails - token is still valid in memory
 	}
 
@@ -1272,6 +1313,7 @@ func (p *Provider) RevokeToken(_ context.Context, _ string) error {
 			Err(err).
 			Str("path", tokenPath).
 			Msg("Failed to remove Trakt token file")
+
 		// Don't fail the revoke if file removal fails
 	} else {
 		logger.Logtype(logger.StatusDebug, 1).
@@ -1288,6 +1330,7 @@ func (p *Provider) RevokeToken(_ context.Context, _ string) error {
 func (p *Provider) GetCurrentToken() *apiexternal_v2.OAuthToken {
 	p.tokenMutex.RLock()
 	defer p.tokenMutex.RUnlock()
+
 	return p.token
 }
 

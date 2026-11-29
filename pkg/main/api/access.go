@@ -21,6 +21,9 @@ type userAccess struct {
 	Role     string
 	Groups   []string // media configs (movie_DE); not used for admins
 	Features []string // database.Feature*; not used for admins
+	// Shares: parts of media groups the account doesn't have as a whole
+	// (account_shares; access_shares.go).
+	Shares []database.AccountShare
 	// App: the request comes from the desktop player (app mode, gmd_app
 	// cookie): only the end-user pages, compact layout.
 	App bool
@@ -39,6 +42,9 @@ func accessOf(c *gin.Context) *userAccess {
 	if v, ok := c.Get("session"); ok {
 		if s, ok := v.(*Session); ok {
 			acc = s.access()
+			if !acc.Admin() && acc.Name != "" {
+				acc.Shares = sharesOfAccount(acc.Name)
+			}
 		}
 	}
 
@@ -67,16 +73,23 @@ func (a *userAccess) CanDownload() bool { return a.Has(database.FeatureDownload)
 // CanUseApps: may log in from apps and devices.
 func (a *userAccess) CanUseApps() bool { return a.Has(database.FeatureApps) }
 
+// CanUpload: may upload pictures into an album of its own.
+func (a *userAccess) CanUpload() bool { return a.Has(database.FeatureUpload) }
+
+// CanShare: may create temporary share links of what it may see.
+func (a *userAccess) CanShare() bool { return a.Has(database.FeatureShare) }
+
 // CanReport: may report files as wrong (requestdelete).
 func (a *userAccess) CanReport() bool { return a.Has(database.FeatureRequestDelete) }
 
-// AllowsGroup reports whether the account may see the media config.
+// AllowsGroup reports whether the account may see the media config, as a
+// whole or a share of it (the listings then filter by the share).
 func (a *userAccess) AllowsGroup(name string) bool {
-	return a.Admin() || slices.ContainsFunc(a.Groups, func(g string) bool { return strings.EqualFold(g, name) })
+	return a.wholeGroup(name) || len(a.sharesOf(name)) > 0
 }
 
-// Lists are the list names of the allowed media groups (nil for admins:
-// all).
+// Lists are the list names of the media groups the account has as a whole
+// (nil for admins: all); shared parts of groups aren't in them.
 func (a *userAccess) Lists() []string {
 	if a.Admin() {
 		return nil
@@ -85,10 +98,13 @@ func (a *userAccess) Lists() []string {
 	var out []string
 
 	for _, g := range a.Groups {
-		if cfgp := config.GetSettingsMedia(g); cfgp != nil {
-			for i := range cfgp.Lists {
-				out = append(out, cfgp.Lists[i].Name)
-			}
+		cfgp := config.GetSettingsMedia(g)
+		if cfgp == nil {
+			continue
+		}
+
+		for i := range cfgp.Lists {
+			out = append(out, cfgp.Lists[i].Name)
 		}
 	}
 
@@ -97,23 +113,11 @@ func (a *userAccess) Lists() []string {
 
 // AllowsList reports whether the list belongs to an allowed media group.
 func (a *userAccess) AllowsList(listname string) bool {
-	return a.Admin() || slices.ContainsFunc(a.Lists(), func(l string) bool { return strings.EqualFold(l, listname) })
-}
-
-// listsIn is " IN (?, ...)" over the allowed lists and its arguments; a
-// condition that matches nothing without lists.
-func (a *userAccess) listsIn() (string, []any) {
-	lists := a.Lists()
-	if len(lists) == 0 {
-		return " IN (NULL)", nil
-	}
-
-	args := make([]any, len(lists))
-	for i := range lists {
-		args[i] = &lists[i]
-	}
-
-	return " COLLATE NOCASE IN (?" + strings.Repeat(", ?", len(lists)-1) + ")", args
+	return a.Admin() ||
+		slices.ContainsFunc(
+			a.Lists(),
+			func(l string) bool { return strings.EqualFold(l, listname) },
+		)
 }
 
 // entryTable is the list entry table of a media kind (movies, series, ...).
@@ -135,10 +139,10 @@ func (a *userAccess) allowsEntry(k *libKind, id any) bool {
 		return true
 	}
 
-	in, args := a.listsIn()
+	cond, args := a.entryCond(k, "e")
 
 	return database.Getdatarow[bool](false,
-		"SELECT EXISTS(SELECT 1 FROM "+k.entryTable()+" WHERE id = ? AND listname"+in+")",
+		"SELECT EXISTS(SELECT 1 FROM "+k.entryTable()+" e WHERE e.id = ? AND "+cond+")",
 		append([]any{id}, args...)...)
 }
 
@@ -149,10 +153,11 @@ func (a *userAccess) allowsDB(k *libKind, dbID any) bool {
 		return true
 	}
 
-	in, args := a.listsIn()
+	cond, args := a.entryCond(k, "e")
 
-	return database.Getdatarow[bool](false,
-		"SELECT EXISTS(SELECT 1 FROM "+k.entryTable()+" WHERE "+k.dbColumn()+" = ? AND listname"+in+")",
+	return database.Getdatarow[bool](
+		false,
+		"SELECT EXISTS(SELECT 1 FROM "+k.entryTable()+" e WHERE e."+k.dbColumn()+" = ? AND "+cond+")",
 		append([]any{dbID}, args...)...)
 }
 
@@ -163,11 +168,12 @@ func (a *userAccess) allowsFile(k *libKind, fileID any) bool {
 		return true
 	}
 
-	in, args := a.listsIn()
+	cond, args := a.entryCond(k, "e")
 
-	return database.Getdatarow[bool](false,
+	return database.Getdatarow[bool](
+		false,
 		"SELECT EXISTS(SELECT 1 FROM "+k.Files+" f INNER JOIN "+k.entryTable()+" e ON e.id = f."+k.FilesFK+
-			" WHERE f.id = ? AND e.listname"+in+")",
+			" WHERE f.id = ? AND "+cond+")",
 		append([]any{fileID}, args...)...)
 }
 
@@ -178,24 +184,47 @@ func (a *userAccess) allowsEpisode(episodeID any) bool {
 		return true
 	}
 
-	in, args := a.listsIn()
+	cond, args := a.entryCond(libKindByType("series"), "e")
 
-	return database.Getdatarow[bool](false,
-		"SELECT EXISTS(SELECT 1 FROM serie_episodes se INNER JOIN series e ON e.id = se.serie_id WHERE se.id = ? AND e.listname"+in+")",
+	return database.Getdatarow[bool](
+		false,
+		"SELECT EXISTS(SELECT 1 FROM serie_episodes se INNER JOIN series e ON e.id = se.serie_id WHERE se.id = ? AND "+cond+")",
 		append([]any{episodeID}, args...)...)
 }
 
-// userPaths are the pages and calls every account may use (GET, by path or
+// userPaths are the pages and calls every account may use (GET and HEAD, by path or
 // path prefix ending in "/"); their handlers limit the data to the
 // account's media groups.
 var userPaths = []string{
-	"/api/admin/library", "/api/admin/library/grid", "/api/admin/library/item", "/api/admin/library/random",
-	"/api/admin/library/filters", "/api/admin/library/links", "/api/admin/library/playlist", "/api/admin/library/trailer",
-	"/api/admin/library/extras", "/api/admin/library/playlists", "/api/admin/library/playlists/",
-	"/api/admin/library/playall", "/api/admin/library/cover/", "/api/admin/library/thumb/", "/api/admin/library/artist-image/", "/api/admin/library/read/", "/api/admin/library/play/",
-	"/api/admin/library/download/", "/api/admin/library/download-entry/", // the handlers check the download feature
-	"/api/admin/calendar", "/api/admin/calendar/content", "/api/admin/calendar/events",
-	"/api/admin/calendar/day-events", "/api/admin/calendar/ical",
+	"/api/admin/library",
+	"/api/admin/library/grid",
+	"/api/admin/library/item",
+	"/api/admin/library/random",
+	"/api/admin/library/filters",
+	"/api/admin/library/links",
+	"/api/admin/library/playlist",
+	"/api/admin/library/trailer",
+	"/api/admin/library/extras",
+	"/api/admin/library/playlists",
+	"/api/admin/library/playlists/",
+	"/api/admin/library/playall",
+	"/api/admin/library/cover/",
+	"/api/admin/library/thumb/",
+	"/api/admin/library/artist-image/",
+	"/api/admin/library/read/",
+	"/api/admin/library/play/",
+	"/api/admin/library/download/",
+	"/api/admin/library/download-entry/", // the handlers check the download feature
+	"/api/admin/library/continue-rows",
+	"/api/admin/photos",
+	"/api/admin/photos/", // the handlers check the picture groups; changes are admins only
+	"/api/admin/games",
+	"/api/admin/games/", // the handlers check the game groups; changes are admins only
+	"/api/admin/calendar",
+	"/api/admin/calendar/content",
+	"/api/admin/calendar/events",
+	"/api/admin/calendar/day-events",
+	"/api/admin/calendar/ical",
 	"/api/admin/help",
 }
 
@@ -204,8 +233,12 @@ var userPaths = []string{
 // approves. The bulk additions (an author's books, an artist's albums, a
 // music series) and manual entries stay with admins.
 var requestPaths = []string{
-	"/api/admin/metadata-search", "/api/admin/search/",
-	"/api/admin/add/movie", "/api/admin/add/series", "/api/admin/add/book", "/api/admin/add/audiobook",
+	"/api/admin/metadata-search",
+	"/api/admin/search/",
+	"/api/admin/add/movie",
+	"/api/admin/add/series",
+	"/api/admin/add/book",
+	"/api/admin/add/audiobook",
 	"/api/admin/add/album",
 }
 
@@ -238,7 +271,7 @@ func (a *userAccess) allowsRequestTarget(c *gin.Context) bool {
 
 		// Only the group's default list, the one Add Media offers them.
 		cfgp, listid := findCfgpAndListID(name, kind+"_", mediaEntriesForKind(kind))
-		if cfgp == nil || listid < 0 || !a.AllowsGroup(cfgp.NamePrefix) ||
+		if cfgp == nil || listid < 0 || !a.wholeGroup(cfgp.NamePrefix) ||
 			!strings.EqualFold(cfgp.Lists[listid].Name, defaultRequestList(cfgp)) {
 			return false
 		}
@@ -262,6 +295,10 @@ func (a *userAccess) allowsPath(method, path string) bool {
 		return true
 	case path == "/api/admin/account", strings.HasPrefix(path, "/api/admin/account/"):
 		return true // own password, settings, messages and mail address
+	case method == http.MethodPost && path == "/api/admin/games/played":
+		return true // the handler checks the game group
+	case method == http.MethodPost && path == "/api/admin/games/wanted/add":
+		return a.CanRequest()
 	case method == http.MethodPost && (path == "/api/admin/library/play/progress" || path == "/api/admin/library/watched" ||
 		path == "/api/admin/library/watched-entry" || path == "/api/admin/library/read/progress" ||
 		path == "/api/admin/library/continue-drop"):
@@ -270,7 +307,11 @@ func (a *userAccess) allowsPath(method, path string) bool {
 		return true // own playlists only: the handlers check the owner and the entries
 	case method == http.MethodPost && path == "/api/admin/library/report":
 		return a.CanReport()
-	case method == http.MethodGet && pathIn(path, userPaths):
+	case method == http.MethodPost && (path == "/api/admin/shares/create" || path == "/api/admin/shares/delete" || path == "/api/admin/photos/share"):
+		return a.CanShare() // the handlers check the entry, the pictures and the link's owner
+	case method == http.MethodPost && path == "/api/admin/photos/upload":
+		return a.CanUpload() // the handler checks the group's upload folder
+	case (method == http.MethodGet || method == http.MethodHead) && pathIn(path, userPaths):
 		return true
 	case path == "/api/admin/proxy":
 		return a.CanSearch() // the proxied path is checked by the proxy
@@ -295,7 +336,8 @@ func authorizeAccount(c *gin.Context) {
 		return
 	}
 
-	if c.Request.Method == http.MethodGet && c.GetHeader("HX-Request") == "" && c.GetHeader("X-Requested-With") == "" {
+	if c.Request.Method == http.MethodGet && c.GetHeader("HX-Request") == "" &&
+		c.GetHeader("X-Requested-With") == "" {
 		c.Redirect(http.StatusFound, homePath(a))
 	} else {
 		c.String(http.StatusForbidden, "not allowed for this account")
@@ -313,7 +355,10 @@ func (a *userAccess) calendarEvents(events []calendarEvent) []calendarEvent {
 
 	lists := a.Lists()
 	allowed := func(en calendarEntry) bool {
-		return slices.ContainsFunc(lists, func(l string) bool { return strings.EqualFold(l, en.List) })
+		return slices.ContainsFunc(
+			lists,
+			func(l string) bool { return strings.EqualFold(l, en.List) },
+		)
 	}
 
 	today := calendarToday()
@@ -326,12 +371,16 @@ func (a *userAccess) calendarEvents(events []calendarEvent) []calendarEvent {
 			continue
 		}
 
-		e.Entries = slices.DeleteFunc(slices.Clone(e.Entries), func(en calendarEntry) bool { return !allowed(en) })
+		e.Entries = slices.DeleteFunc(
+			slices.Clone(e.Entries),
+			func(en calendarEntry) bool { return !allowed(en) },
+		)
 		if len(e.Entries) == 0 {
 			continue
 		}
 
 		e.settle(today)
+
 		out = append(out, e)
 	}
 
@@ -339,7 +388,13 @@ func (a *userAccess) calendarEvents(events []calendarEvent) []calendarEvent {
 }
 
 // playLibKinds are the media kinds of the player's file kinds.
-var playLibKinds = map[string]string{"movie": "movie", "episode": "series", "track": "album", "audiobook": "audiobook", "book": "book"}
+var playLibKinds = map[string]string{
+	"movie":     "movie",
+	"episode":   "series",
+	"track":     "album",
+	"audiobook": "audiobook",
+	"book":      "book",
+}
 
 // playFileFor is playFile for the request's :kind/:id, when the file
 // belongs to one of the account's media groups.
@@ -347,7 +402,10 @@ func playFileFor(c *gin.Context) (string, playKind, bool) {
 	kind, id := c.Param("kind"), c.Param("id")
 
 	n, err := strconv.ParseUint(id, 10, 64)
-	if k := libKindByType(playLibKinds[kind]); err != nil || k == nil || !accessOf(c).allowsFile(k, &n) {
+	if k := libKindByType(
+		playLibKinds[kind],
+	); err != nil || k == nil ||
+		!accessOf(c).allowsFile(k, &n) {
 		return "", playKind{}, false
 	}
 

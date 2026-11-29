@@ -29,22 +29,38 @@ func TestParseDateAndYear(t *testing.T) {
 // along (saved by the metadata import).
 func TestConvertMovieDetailsCollection(t *testing.T) {
 	var in tmdbMovieDetails
-	if err := json.Unmarshal([]byte(`{"id":584,"title":"2 Fast 2 Furious","belongs_to_collection":{"id":9485,"name":"The Fast and the Furious Collection","poster_path":"/x.jpg"}}`), &in); err != nil {
+	if err := json.Unmarshal(
+		[]byte(
+			`{"id":584,"title":"2 Fast 2 Furious","belongs_to_collection":{"id":9485,"name":"The Fast and the Furious Collection","poster_path":"/x.jpg"}}`,
+		),
+		&in,
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if d := convertMovieDetails(&in); d.Collection == nil || d.Collection.ID != 9485 || d.Collection.Name != "The Fast and the Furious Collection" {
+	if d := convertMovieDetails(
+		&in,
+	); d.Collection == nil || d.Collection.ID != 9485 ||
+		d.Collection.Name != "The Fast and the Furious Collection" {
 		t.Fatalf("collection: %+v", d.Collection)
 	}
 
 	var full tmdbMovieDetails
-	if err := json.Unmarshal([]byte(`{"id":584,"credits":{"cast":[{"id":8167,"name":"Paul Walker","character":"Brian O'Conner"}]},`+
-		`"recommendations":{"results":[{"id":9799,"title":"The Fast and the Furious"}]},"similar":{"results":[{"id":1,"title":"A"},{"id":2,"title":"B"}]}}`), &full); err != nil {
+	if err := json.Unmarshal(
+		[]byte(
+			`{"id":584,"credits":{"cast":[{"id":8167,"name":"Paul Walker","character":"Brian O'Conner"}]},`+
+				`"recommendations":{"results":[{"id":9799,"title":"The Fast and the Furious"}]},"similar":{"results":[{"id":1,"title":"A"},{"id":2,"title":"B"}]}}`,
+		),
+		&full,
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if d := convertMovieDetails(&full); d.Credits == nil || d.Credits.Cast[0].Name != "Paul Walker" || len(d.Recommendations) != 1 ||
-		d.Recommendations[0].ID != 9799 || len(d.Similar) != 2 {
+	if d := convertMovieDetails(
+		&full,
+	); d.Credits == nil || d.Credits.Cast[0].Name != "Paul Walker" || len(d.Recommendations) != 1 ||
+		d.Recommendations[0].ID != 9799 ||
+		len(d.Similar) != 2 {
 		t.Fatalf("appended: %+v %+v %+v", d.Credits, d.Recommendations, d.Similar)
 	}
 

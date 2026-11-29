@@ -20,6 +20,7 @@ import (
 func HandleMediaCleanup(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -32,9 +33,11 @@ func HandleMediaCleanup(c *gin.Context) {
 	findEmpty := c.PostForm("cleanup_FindEmpty") == "on" ||
 		c.PostForm("cleanup_FindEmpty") == "true"
 	mediaTypes := c.PostForm("cleanup_MediaTypes")
+
 	if mediaTypes == "" {
 		mediaTypes = "all"
 	}
+
 	minFileSizeStr := c.PostForm("cleanup_MinFileSize")
 
 	if !findOrphans && !findDuplicates && !findBroken && !findEmpty {
@@ -42,10 +45,7 @@ func HandleMediaCleanup(c *gin.Context) {
 			html.Div(
 				html.Class("card border-0 shadow-sm border-warning mb-4"),
 				html.Div(
-					html.Class("card-header border-0"),
-					html.Style(
-						"background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%); border-radius: 15px 15px 0 0;",
-					),
+					html.Class("card-header border-0 bg-warning-subtle"),
 					html.Div(
 						html.Class("d-flex align-items-center"),
 						html.Span(
@@ -154,7 +154,14 @@ func HandleMediaCleanup(c *gin.Context) {
 			results,
 			html.Tr(
 				html.Td(gomponents.Text("Possible Duplicates:")),
-				html.Td(gomponents.Text(fmt.Sprintf("%d files with the same size as another file (size match only, contents not compared)", duplicateCount))),
+				html.Td(
+					gomponents.Text(
+						fmt.Sprintf(
+							"%d files with the same size as another file (size match only, contents not compared)",
+							duplicateCount,
+						),
+					),
+				),
 			),
 		)
 	}
@@ -202,7 +209,11 @@ func HandleMediaCleanup(c *gin.Context) {
 	if len(rejectedPaths) > 0 {
 		results = append(results, html.Tr(
 			html.Td(gomponents.Text("Paths Skipped:")),
-			html.Td(gomponents.Text(strings.Join(rejectedPaths, ", ")+" (not inside a configured media path)")),
+			html.Td(
+				gomponents.Text(
+					strings.Join(rejectedPaths, ", ")+" (not inside a configured media path)",
+				),
+			),
 		))
 	}
 
@@ -228,15 +239,15 @@ func HandleMediaCleanup(c *gin.Context) {
 		html.Class(alertClass),
 		html.Div(
 			html.Class("card-header border-0"),
-			html.Style("background: linear-gradient(135deg, "+func() string {
+			html.Style("background: var(--bs-"+func() string {
 				if totalIssues > 10 {
-					return "#f8d7da 0%, #f5c6cb 100%"
+					return "danger"
 				} else if totalIssues > 5 {
-					return "#fff3cd 0%, #ffeaa7 100%"
+					return "warning"
 				}
 
-				return "#d4edda 0%, #c3e6cb 100%"
-			}()+"); border-radius: 15px 15px 0 0;"),
+				return "success"
+			}()+"-bg-subtle);"),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(html.Class("badge "+func() string {
@@ -301,6 +312,7 @@ func collapseNestedPaths(paths []string) []string {
 	}
 
 	slices.Sort(sorted)
+
 	sorted = slices.Compact(sorted)
 
 	out := make([]string, 0, len(sorted))
@@ -364,29 +376,11 @@ func pathWithinAny(p string, roots []string) bool {
 func renderMediaCleanupWizardPage(csrfToken string) gomponents.Node {
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-broom header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Media Cleanup Wizard")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Find orphaned files, duplicates and broken links in your media library, and check and repair the database rows behind it.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Media Cleanup Wizard",
+			"Find orphaned files, duplicates and broken links in your media library, and check and repair the database rows behind it.",
 		),
-
 		html.Form(
 			html.Class("config-form"),
 			html.ID("cleanupForm"),
@@ -486,13 +480,11 @@ func renderMediaCleanupWizardPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		html.Div(
 			html.ID("cleanupResults"),
 			html.Class("mt-4"),
 			html.Style("min-height: 50px;"),
 		),
-
 		renderDatabaseChecksSection(csrfToken),
 	)
 }

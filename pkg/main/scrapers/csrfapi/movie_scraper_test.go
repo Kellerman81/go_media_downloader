@@ -65,7 +65,11 @@ func TestMovieScrapeErrors(t *testing.T) {
 			case "1":
 				calls.Add(1)
 				// Duplicate id must not be emitted twice (and must not trigger a TMDB search).
-				_, _ = w.Write([]byte(`{"movies":[{"title":"A","imdb":"tt1234567"},{"title":"A again","imdb":"tt1234567","year":2001}]}`))
+				_, _ = w.Write(
+					[]byte(
+						`{"movies":[{"title":"A","imdb":"tt1234567"},{"title":"A again","imdb":"tt1234567","year":2001}]}`,
+					),
+				)
 			default:
 				w.WriteHeader(http.StatusInternalServerError)
 			}

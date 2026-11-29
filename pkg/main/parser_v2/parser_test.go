@@ -479,14 +479,68 @@ func TestUnifiedParseResultAccessors(t *testing.T) {
 		year int
 		conf float64
 	}{
-		{"movie", UnifiedParseResult{MediaType: MediaTypeMovie, Video: &VideoParseResult{ParseResult: base("M", 1999, 0.9)}}, "M", 1999, 0.9},
-		{"series", UnifiedParseResult{MediaType: MediaTypeSeries, Video: &VideoParseResult{ParseResult: base("S", 2005, 0.8)}}, "S", 2005, 0.8},
-		{"book", UnifiedParseResult{MediaType: MediaTypeBook, Book: &BookParseResult{ParseResult: base("B", 2010, 0.7)}}, "B", 2010, 0.7},
-		{"audiobook", UnifiedParseResult{MediaType: MediaTypeAudiobook, Audiobook: &AudiobookParseResult{ParseResult: base("A", 2017, 0.6)}}, "A", 2017, 0.6},
-		{"music", UnifiedParseResult{MediaType: MediaTypeMusic, Music: &MusicParseResult{ParseResult: base("T", 1979, 0.5)}}, "T", 1979, 0.5},
+		{
+			"movie",
+			UnifiedParseResult{
+				MediaType: MediaTypeMovie,
+				Video:     &VideoParseResult{ParseResult: base("M", 1999, 0.9)},
+			},
+			"M",
+			1999,
+			0.9,
+		},
+		{
+			"series",
+			UnifiedParseResult{
+				MediaType: MediaTypeSeries,
+				Video:     &VideoParseResult{ParseResult: base("S", 2005, 0.8)},
+			},
+			"S",
+			2005,
+			0.8,
+		},
+		{
+			"book",
+			UnifiedParseResult{
+				MediaType: MediaTypeBook,
+				Book:      &BookParseResult{ParseResult: base("B", 2010, 0.7)},
+			},
+			"B",
+			2010,
+			0.7,
+		},
+		{
+			"audiobook",
+			UnifiedParseResult{
+				MediaType: MediaTypeAudiobook,
+				Audiobook: &AudiobookParseResult{ParseResult: base("A", 2017, 0.6)},
+			},
+			"A",
+			2017,
+			0.6,
+		},
+		{
+			"music",
+			UnifiedParseResult{
+				MediaType: MediaTypeMusic,
+				Music:     &MusicParseResult{ParseResult: base("T", 1979, 0.5)},
+			},
+			"T",
+			1979,
+			0.5,
+		},
 		// A type without its result, or the unknown type, yields zero values.
 		{"movie without result", UnifiedParseResult{MediaType: MediaTypeMovie}, "", 0, 0},
-		{"unknown", UnifiedParseResult{MediaType: MediaTypeUnknown, Video: &VideoParseResult{ParseResult: base("X", 0, 0)}}, "", 0, 0},
+		{
+			"unknown",
+			UnifiedParseResult{
+				MediaType: MediaTypeUnknown,
+				Video:     &VideoParseResult{ParseResult: base("X", 0, 0)},
+			},
+			"",
+			0,
+			0,
+		},
 	}
 
 	for _, c := range cases {
@@ -525,11 +579,17 @@ func TestParserParseWithPathDispatch(t *testing.T) {
 		}
 	}
 
-	if r := p.ParseWithPath("/audiobooks/Mythos.m4b"); r.Audiobook == nil || r.Audiobook.SourcePath != "/audiobooks/Mythos.m4b" {
+	if r := p.ParseWithPath(
+		"/audiobooks/Mythos.m4b",
+	); r.Audiobook == nil ||
+		r.Audiobook.SourcePath != "/audiobooks/Mythos.m4b" {
 		t.Errorf("audiobook SourcePath not set: %+v", r.Audiobook)
 	}
 
-	if r := p.ParseWithPath("/misc/readme.unknownext"); r.MediaType != MediaTypeUnknown || r.Video == nil {
+	if r := p.ParseWithPath(
+		"/misc/readme.unknownext",
+	); r.MediaType != MediaTypeUnknown ||
+		r.Video == nil {
 		t.Errorf("unknown extension = %+v", r)
 	}
 }
@@ -557,7 +617,10 @@ func TestParseAsType(t *testing.T) {
 	}
 
 	// Unknown falls back to auto-detection.
-	if r := p.ParseAsType("Breaking.Bad.S01E01.mkv", MediaTypeUnknown); r.MediaType != MediaTypeSeries {
+	if r := p.ParseAsType(
+		"Breaking.Bad.S01E01.mkv",
+		MediaTypeUnknown,
+	); r.MediaType != MediaTypeSeries {
 		t.Errorf("auto-detect fallback = %v", r.MediaType)
 	}
 

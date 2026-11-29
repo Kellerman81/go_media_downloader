@@ -294,6 +294,7 @@ func ParseFile(
 ) *database.ParseInfo {
 	m := database.PLParseInfo.Get()
 	ParseFileP(videofile, usepath, usefolder, cfgp, listid, m)
+
 	return m
 }
 
@@ -315,18 +316,21 @@ func ParseFileP(
 	// Handle audiobooks specially - they need ASIN from folder path
 	if cfgp != nil && cfgp.IsType == config.MediaTypeAudiobook {
 		parseAudiobookFileToParseInfo(videofile, usepath, usefolder, cfgp, listid, m)
+
 		return
 	}
 
 	// Handle books specially
 	if cfgp != nil && cfgp.IsType == config.MediaTypeBook {
 		parseBookFileToParseInfo(videofile, usepath, usefolder, cfgp, listid, m)
+
 		return
 	}
 
 	// Handle music specially
 	if cfgp != nil && cfgp.IsType == config.MediaTypeMusic {
 		parseMusicFileToParseInfo(videofile, usepath, usefolder, cfgp, listid, m)
+
 		return
 	}
 
@@ -419,6 +423,7 @@ func parseAudiobookFileToParseInfo(
 func extractASINFromPath(folderPath string) string {
 	// Split path into parts (handle both Unix and Windows paths)
 	var parts []string
+
 	if strings.Contains(folderPath, "/") {
 		parts = strings.Split(folderPath, "/")
 	} else {
@@ -681,6 +686,7 @@ func extractEpisodeInfo(vp *VideoParser, name string, m *database.ParseInfo) {
 			m.Season = parseInt(m.SeasonStr)
 			m.Episode = parseInt(m.EpisodeStr)
 			m.Identifier = formatIdentifier(m.Season, m.Episode)
+
 			m.Identifier += multiEpisodeSuffix(name, loc[5], m.Episode)
 		} else if len(loc) > 10 && loc[8] != -1 && loc[10] != -1 {
 			// NxNN format
@@ -748,6 +754,7 @@ func multiEpisodeSuffix(name string, pos, prev int) string {
 	for pos < len(name) {
 		i := pos
 		dash := false
+
 		if name[i] == '-' {
 			dash = true
 			i++
@@ -790,6 +797,7 @@ func multiEpisodeSuffix(name string, pos, prev int) string {
 		} else {
 			suffix += "E" + padInt(ep)
 		}
+
 		prev = ep
 		pos = i
 	}

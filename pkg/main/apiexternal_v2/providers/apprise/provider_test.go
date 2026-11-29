@@ -60,7 +60,10 @@ func TestStatelessModeRequiresURLs(t *testing.T) {
 		t.Fatal("expected error without urls and key")
 	}
 
-	if got := splitURLs(" a://x , ,b://y "); len(got) != 2 || got[0] != "a://x" || got[1] != "b://y" {
+	if got := splitURLs(
+		" a://x , ,b://y ",
+	); len(got) != 2 || got[0] != "a://x" ||
+		got[1] != "b://y" {
 		t.Errorf("splitURLs = %q", got)
 	}
 }

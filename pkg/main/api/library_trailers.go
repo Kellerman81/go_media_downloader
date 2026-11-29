@@ -84,7 +84,8 @@ func pickTrailer(videos []apiexternal_v2.Video, lang string) *libTrailer {
 			continue
 		}
 
-		if best == nil || cmp.Or(cmp.Compare(rank(v), rank(best)), v.PublishedAt.Compare(best.PublishedAt)) > 0 {
+		if best == nil ||
+			cmp.Or(cmp.Compare(rank(v), rank(best)), v.PublishedAt.Compare(best.PublishedAt)) > 0 {
 			best = v
 		}
 	}
@@ -112,8 +113,10 @@ func HandleLibraryTrailer(c *gin.Context) {
 	typ := c.Query("type")
 	id, err := strconv.ParseUint(c.Query("id"), 10, 64)
 
-	if (typ != "movie" && typ != "series") || err != nil || !accessOf(c).allowsDB(libKindByType(typ), &id) {
+	if (typ != "movie" && typ != "series") || err != nil ||
+		!accessOf(c).allowsDB(libKindByType(typ), &id) {
 		c.Status(http.StatusNoContent)
+
 		return
 	}
 
@@ -123,6 +126,7 @@ func HandleLibraryTrailer(c *gin.Context) {
 	t, err := trailerOf(ctx, typ, id, listLanguage(c.Query("list")))
 	if err != nil {
 		c.Status(http.StatusNoContent)
+
 		return
 	}
 
@@ -151,6 +155,7 @@ func trailerOf(ctx context.Context, typ string, id uint64, lang string) (*libTra
 func replyTrailer(c *gin.Context, t *libTrailer) {
 	if t == nil {
 		c.Status(http.StatusNoContent)
+
 		return
 	}
 

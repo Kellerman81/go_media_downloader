@@ -90,13 +90,24 @@ func TestParseGeneralClientSettings(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN")})
 
 	c := newFormContext(t, url.Values{
-		"general_ServerName": {"Home"}, "general_ServeWebDAV": {"on"}, "general_ServeJellyfin": {"on"},
-		"general_ServeDLNA": {"on"}, "general_DLNAUser": {"family"}, "general_DLNAURL": {"http://192.168.1.10:9090"},
+		"general_ServerName": {
+			"Home",
+		},
+		"general_ServeWebDAV":   {"on"},
+		"general_ServeJellyfin": {"on"},
+		"general_ServeDLNA": {
+			"on",
+		},
+		"general_DLNAUser": {"family"},
+		"general_DLNAURL":  {"http://192.168.1.10:9090"},
 	})
 
 	got, _ := parseGeneralConfig(c)
-	if got.ServerName != "Home" || !got.ServeWebDAV || !got.ServeJellyfin || got.ServeSubsonic || got.ServeOPDS || !got.ServeDLNA ||
-		got.DLNAUser != "family" || got.DLNAURL != "http://192.168.1.10:9090" {
+	if got.ServerName != "Home" || !got.ServeWebDAV || !got.ServeJellyfin || got.ServeSubsonic ||
+		got.ServeOPDS ||
+		!got.ServeDLNA ||
+		got.DLNAUser != "family" ||
+		got.DLNAURL != "http://192.168.1.10:9090" {
 		t.Fatalf("parsed: %+v", got)
 	}
 }

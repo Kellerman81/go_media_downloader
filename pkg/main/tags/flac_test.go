@@ -109,7 +109,8 @@ func TestFLACCoverKeepsOtherPictures(t *testing.T) {
 	frontPath := writeFile(t, dir, "front.bin", front)
 	backPath := writeFile(t, dir, "back.bin", back)
 
-	if out, err := exec.Command("metaflac", "--remove", "--block-type=PICTURE", path).CombinedOutput(); err != nil {
+	if out, err := exec.Command("metaflac", "--remove", "--block-type=PICTURE", path).
+		CombinedOutput(); err != nil {
 		t.Fatalf("metaflac remove: %v %s", err, out)
 	}
 
@@ -124,7 +125,11 @@ func TestFLACCoverKeepsOtherPictures(t *testing.T) {
 	h := NewFLACHandler()
 
 	before, _ := os.ReadFile(path)
-	if err := h.WriteTags(context.Background(), path, &AudioTags{CoverData: front, CoverMIME: "image/png"}); err != nil {
+	if err := h.WriteTags(
+		context.Background(),
+		path,
+		&AudioTags{CoverData: front, CoverMIME: "image/png"},
+	); err != nil {
 		t.Fatal(err)
 	}
 

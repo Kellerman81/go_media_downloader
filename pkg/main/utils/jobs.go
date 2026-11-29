@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +10,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -274,6 +274,7 @@ func newfilesloop(
 		logger.Logtype("error", 1).
 			Str(logger.StrConfig, data.TemplatePath).
 			Msg("config not found")
+
 		return errConfigNotFound
 	}
 
@@ -615,6 +616,7 @@ func processAudioDirectory(
 			logger.Logtype("debug", 0).
 				Str("folder", *dirPath).
 				Msg("Folder is blocked - skipping")
+
 			return nil
 		}
 	}
@@ -819,6 +821,7 @@ func ProcessAudioFolderAsAlbum(
 		logger.Logtype("debug", 0).
 			Str("folder", folder).
 			Msg("DEBUG: No audio files found")
+
 		return false
 	}
 
@@ -975,6 +978,7 @@ func processAudiobookFolder(
 	if listid == -1 {
 		listid = cfgp.GetMediaListsEntryListID(data.AddFoundList)
 	}
+
 	if album.DatabaseID == 0 && data.AddFound && album.ASIN != "" && listid != -1 {
 		logger.Logtype("info", 1).
 			Str("folder", folder).
@@ -1033,6 +1037,7 @@ func processAudiobookFolder(
 		logger.Logtype("debug", 0).
 			Str("folder", folder).
 			Msg("Track verification failed after all sorting attempts")
+
 		return false
 	}
 
@@ -1065,6 +1070,7 @@ func searchMusicBrainzByMetadata(
 	mbProvider := providers.GetMusicBrainz()
 	if mbProvider == nil {
 		logger.Logtype("error", 1).Msg("MusicBrainz provider not available")
+
 		return ""
 	}
 
@@ -1151,6 +1157,7 @@ func searchMusicBrainzByMetadata(
 
 		// Calculate total runtime from tracks
 		var mbTotalRuntimeMS int64
+
 		for i := range releaseDetails.Tracks {
 			mbTotalRuntimeMS += int64(releaseDetails.Tracks[i].DurationMs)
 		}
@@ -1158,7 +1165,8 @@ func searchMusicBrainzByMetadata(
 		// Without both runtimes only artist and track count were checked, and
 		// the search is fuzzy ("Greatest Hits" also returns "Greatest Hits
 		// II"): require the title itself to match before accepting.
-		if (totalRuntimeMS <= 0 || mbTotalRuntimeMS <= 0) && !mbTitleCompatible(album, result.Title) {
+		if (totalRuntimeMS <= 0 || mbTotalRuntimeMS <= 0) &&
+			!mbTitleCompatible(album, result.Title) {
 			logger.Logtype("debug", 2).
 				Str("mbid", result.ID).
 				Str("title", result.Title).
@@ -1389,6 +1397,7 @@ func processMusicFolder(
 		// makes the sum a partial total, which would reject the right release;
 		// report it as unknown instead.
 		var totalRuntimeMS int64
+
 		for i := range files {
 			audioTags := parser_v2.ReadTagsForFirstFile([]string{files[i]})
 			if audioTags == nil || audioTags.RuntimeMS <= 0 {
@@ -1434,6 +1443,7 @@ func processMusicFolder(
 	} else {
 		// Log which condition(s) failed
 		var reasons []string
+
 		if musicBrainzID != "" {
 			reasons = append(reasons, "already has MusicBrainzID")
 		}
@@ -1482,6 +1492,7 @@ func processMusicFolder(
 
 			// Get release group ID from dbalbums table
 			var releaseGroupID string
+
 			database.Scanrowsdyn(
 				false,
 				"SELECT musicbrainz_release_group_id FROM dbalbums WHERE musicbrainz_release_id = ?",
@@ -1597,6 +1608,7 @@ func processMusicFolder(
 		logger.Logtype("debug", 0).
 			Str("folder", folder).
 			Msg("DEBUG: Track verification failed after all sorting attempts")
+
 		// Continue anyway - we matched by count, sorting issues shouldn't block
 	}
 
@@ -1627,7 +1639,8 @@ func matchedListID(cfgp *config.MediaTypeConfig, table, dbCol string, dbID uint)
 
 	args := append([]any{&dbID}, configListArgs(cfgp)...)
 
-	listname := database.Getdatarow[string](false,
+	listname := database.Getdatarow[string](
+		false,
 		"select listname from "+table+" where "+dbCol+" = ? and listname in (?"+cfgp.ListsQu+") order by id limit 1",
 		args...)
 
@@ -1661,8 +1674,8 @@ func verifyAndSortTracks(album *parser_v2.AlbumInfo) bool {
 	tagged := slices.Clone(album.Tracks)
 
 	parser_v2.SortTracksByFilename(album.Tracks)
-	sort.SliceStable(album.Tracks, func(i, j int) bool {
-		return album.Tracks[i].DiscNumber < album.Tracks[j].DiscNumber
+	slices.SortStableFunc(album.Tracks, func(a, b parser_v2.TrackInfo) int {
+		return cmp.Compare(a.DiscNumber, b.DiscNumber)
 	})
 
 	pos := 0
@@ -1672,6 +1685,7 @@ func verifyAndSortTracks(album *parser_v2.AlbumInfo) bool {
 		}
 
 		pos++
+
 		album.Tracks[i].TrackNumber = pos
 	}
 
@@ -1809,6 +1823,7 @@ func addAudiobookFilesToDatabase(
 
 		// Update quality_reached based on current file priority vs cutoff
 		var reached int
+
 		if listid >= 0 && listid < len(cfgp.Lists) && cfgp.Lists[listid].CfgQuality != nil {
 			prio, _ := searcher.GetpriobyfilesAudio(
 				cfgp.IsType,
@@ -1865,6 +1880,7 @@ func addAlbumFilesToDatabase(
 
 	// Add each file to the database
 	filesAdded := 0
+
 	var dbtrackID uint
 
 	for i := range album.Tracks {
@@ -1948,6 +1964,7 @@ func addAlbumFilesToDatabase(
 
 		// Update quality_reached based on current file priority vs cutoff
 		var reached int
+
 		if listid >= 0 && listid < len(cfgp.Lists) && cfgp.Lists[listid].CfgQuality != nil {
 			prio, _ := searcher.GetpriobyfilesAudio(
 				cfgp.IsType,
@@ -2007,11 +2024,13 @@ func SingleJobs(
 
 	if job == "" || cfgpstr == "" || (config.GetSettingsGeneral().SchedulerDisabled && !force) {
 		logjob("skipped Job", cfgpstr, listname, job)
+
 		return nil
 	}
 
 	if err := logger.CheckContextEnded(rootctx); err != nil {
 		logjob("Job cancelled - context ended", cfgpstr, listname, job)
+
 		return err
 	}
 
@@ -2024,6 +2043,7 @@ func SingleJobs(
 		cfgp = config.GetSettingsMedia(cfgpstr)
 		if cfgp == nil {
 			logjob("config not found", cfgpstr, listname, job)
+
 			return errConfigNotFound
 		}
 	}
@@ -2062,6 +2082,7 @@ func SingleJobs(
 	}()
 
 	var err error
+
 	switch job {
 	case logger.StrRss:
 		err = runjobrss(rootctx, cfgp)
@@ -2076,6 +2097,7 @@ func SingleJobs(
 		} else if idxlist, ok := cfgp.ListsMapIdx[listname]; ok {
 			err = runjoblistfunc(rootctx, job, cfgp, idxlist)
 		}
+
 	default:
 		// Per-config jobs (data, datafull, structure, searches, ...) ignore the list index.
 		err = runjoblistfunc(rootctx, job, cfgp, -1)
@@ -2097,6 +2119,7 @@ func SingleJobs(
 // runjobrss runs the RSS search once per quality profile used by the config's lists.
 func runjobrss(rootctx context.Context, cfgp *config.MediaTypeConfig) error {
 	var firstErr error
+
 	for idx := range cfgp.ListsQualities {
 		if err := logger.CheckContextEnded(rootctx); err != nil {
 			return err
@@ -2133,6 +2156,7 @@ func runjobAllLists(
 	key uint32,
 ) error {
 	var firstErr error
+
 	for idx := range cfgp.Lists {
 		if err := logger.CheckContextEnded(rootctx); err != nil {
 			return err
@@ -2209,6 +2233,7 @@ func runjoblistfunc(
 	switch job {
 	case logger.StrData, logger.StrDataFull:
 		var err error
+
 		for _, data := range cfgp.DataMap {
 			if err := logger.CheckContextEnded(rootctx); err != nil {
 				return err
@@ -2268,6 +2293,7 @@ func runjoblistfunc(
 
 	case logger.StrClearHistory:
 		clearHistory(cfgp, listid)
+
 		return nil
 
 	case logger.StrFeeds:
@@ -2333,6 +2359,7 @@ func runjoblistfunc(
 		logger.Logtype("error", 1).
 			Str(logger.StrJob, job).
 			Msg("Switch not found")
+
 		return errSwitchNotFound
 	}
 
@@ -2548,6 +2575,7 @@ func checkmissing(rootctx context.Context, isType uint, listcfg *config.MediaLis
 	}
 
 	var err error
+
 	for idx := range arr {
 		if err := logger.CheckContextEnded(rootctx); err != nil {
 			return err
@@ -2601,6 +2629,7 @@ func checkmissingfiles(
 	)
 
 	var errret error
+
 	for _, entry := range entries {
 		logger.Logtype("info", 1).
 			Str(logger.StrFile, *row).
@@ -2659,7 +2688,7 @@ func checkmissingflag(
 
 // extraGlobalJobs are global jobs of packages utils can't import (the api's
 // file cache cleanup), registered from their init.
-var extraGlobalJobs = map[string]func(context.Context) error{}
+var extraGlobalJobs = make(map[string]func(context.Context) error)
 
 // RegisterGlobalJob adds a global job; call it from an init function.
 func RegisterGlobalJob(name string, fn func(context.Context) error) {
@@ -2675,6 +2704,7 @@ func LoadGlobalSchedulerConfig() {
 		"RefreshImdb": func(key uint32, _ context.Context) error {
 			FillImdb()
 			worker.RemoveQueueEntry(key)
+
 			return nil
 		},
 		"CheckDatabase": func(key uint32, _ context.Context) error {
@@ -2783,6 +2813,7 @@ func LoadSchedulerConfig() {
 func makeJobFunc(jobName, namePrefix string) func(uint32, context.Context) error {
 	return func(key uint32, ctx context.Context) error {
 		defer worker.RemoveQueueEntry(key)
+
 		return SingleJobs(ctx, jobName, namePrefix, "", false, key)
 	}
 }

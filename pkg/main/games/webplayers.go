@@ -1,0 +1,762 @@
+package games
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+)
+
+// The browser players besides EmulatorJS, fetched on first use and kept
+// next to the cover cache like EmulatorJS:
+//   - ScummVM's WebAssembly build plays the ScummVM games (every release
+//     ScummVM supports, also Windows, Macintosh and interactive fiction).
+//     It loads its engines and data, and the game's files, one by one over
+//     HTTP from /data (each folder listed by an index.json). The build is
+//     the one of scummvm.kuendig.io (from ScummVM's dists/emscripten by the
+//     port's author, all engines as plugins): ScummVM publishes none. The
+//     site rebuilds now and then, and core and plugins must be of one
+//     build, so the files are kept per build (the ETag of scummvm.wasm).
+//   - Boxedwine (Wine compiled to WebAssembly) plays Windows programs:
+//     16- and 32-bit ones with GDI or DirectDraw (no Direct3D or OpenGL).
+//     It takes the game as one zip, mounted as C:\files.
+
+// scummvmURL is where ScummVM's browser build is fetched from.
+const scummvmURL = "https://scummvm.kuendig.io/"
+
+// BoxedwineVersion is the Boxedwine release used (its web build).
+const BoxedwineVersion = "26R1.0"
+
+const boxedwineZip = "https://github.com/danoon2/Boxedwine/releases/download/" +
+	BoxedwineVersion + "/Boxedwine26R1Web.zip"
+
+// scummvmCheck is how often the build of scummvm.kuendig.io is checked.
+const scummvmCheck = 6 * time.Hour
+
+// boxedwineFiles are the files of Boxedwine's web build that are served
+// (the multi-threaded build with the Wine 6 file system).
+var boxedwineFiles = []string{
+	"boxedwine.html",
+	"boxedwine-shell.js",
+	"boxedwine.css",
+	"boxedwine.js",
+	"boxedwine.wasm",
+	"boxedwine.zip",
+}
+
+// scummvmClient fetches from scummvm.kuendig.io over HTTP/1.1: its server
+// resets Go's HTTP/2 streams after a few MB.
+var scummvmClient = &http.Client{
+	Timeout: 10 * time.Minute,
+	Transport: &http.Transport{
+		Proxy:        http.ProxyFromEnvironment,
+		TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{},
+	},
+}
+
+var (
+	svm struct {
+		sync.Mutex
+		build   string
+		checked time.Time
+	}
+	bwMu sync.Mutex
+)
+
+// playerDir is a player's folder next to EmulatorJS's.
+func playerDir(name string) string {
+	return filepath.Join(filepath.Dir(filepath.Dir(ejsDir())), name)
+}
+
+// scummvmDir is the folder of the current build of ScummVM's browser
+// build; a new build gets a new folder and the old ones go.
+func scummvmDir(ctx context.Context) (string, error) {
+	svm.Lock()
+	defer svm.Unlock()
+
+	base := playerDir("scummvm")
+	current := filepath.Join(base, "current")
+
+	if svm.build == "" {
+		if b, err := os.ReadFile(current); err == nil {
+			svm.build = strings.TrimSpace(string(b))
+		}
+	}
+
+	if svm.build != "" && time.Since(svm.checked) < scummvmCheck {
+		return filepath.Join(base, svm.build), nil
+	}
+
+	build, err := scummvmBuild(ctx)
+
+	svm.checked = time.Now()
+
+	switch {
+	case err != nil && svm.build == "":
+		return "", err
+	case err != nil:
+		return filepath.Join(base, svm.build), nil // the site is down: the last build
+	}
+
+	if build != svm.build {
+		if err := os.MkdirAll(base, 0o755); err != nil {
+			return "", err
+		}
+
+		if err := os.WriteFile(current, []byte(build), 0o644); err != nil {
+			return "", err
+		}
+
+		entries, _ := os.ReadDir(base)
+		for _, e := range entries {
+			if e.IsDir() && e.Name() != build {
+				os.RemoveAll(filepath.Join(base, e.Name()))
+			}
+		}
+
+		svm.build = build
+	}
+
+	return filepath.Join(base, build), nil
+}
+
+// scummvmBuild names the build scummvm.kuendig.io serves now.
+func scummvmBuild(ctx context.Context) (string, error) {
+	req, err := http.NewRequestWithContext(
+		context.WithoutCancel(ctx),
+		http.MethodHead,
+		scummvmURL+"scummvm.wasm",
+		nil,
+	)
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := scummvmClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+
+	resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("scummvm: HTTP %d", resp.StatusCode)
+	}
+
+	sum := sha256.Sum256([]byte(resp.Header.Get("ETag") + "|" + resp.Header.Get("Last-Modified")))
+
+	return hex.EncodeToString(sum[:6]), nil
+}
+
+// ScummVMFile returns the local copy of a file of ScummVM's browser build
+// (scummvm.js, scummvm.wasm, data/...), fetching it first.
+func ScummVMFile(ctx context.Context, rel string) (string, error) {
+	if !ejsPathRe.MatchString(rel) || strings.Contains(rel, "..") {
+		return "", ErrNoFile
+	}
+
+	dir, err := scummvmDir(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	return cachedFetch(
+		ctx,
+		scummvmClient,
+		scummvmURL+rel,
+		filepath.Join(dir, filepath.FromSlash(rel)),
+	)
+}
+
+// ScummVMDataIndex is the listing of /data: ScummVM's engine data and
+// plugins, and "game" (the game's files) instead of the site's demos.
+func ScummVMDataIndex(ctx context.Context) ([]byte, error) {
+	local, err := ScummVMFile(ctx, "data/index.json")
+	if err != nil {
+		return nil, err
+	}
+
+	b, err := os.ReadFile(local)
+	if err != nil {
+		return nil, err
+	}
+
+	var idx map[string]any
+
+	if err := json.Unmarshal(b, &idx); err != nil {
+		return nil, fmt.Errorf("scummvm data index: %w", err)
+	}
+
+	delete(idx, "games")
+
+	idx["game"] = map[string]any{}
+
+	return json.Marshal(idx)
+}
+
+// BoxedwineFile returns the local copy of a file of Boxedwine's web build
+// (boxedwineFiles), downloading and unpacking the release first.
+func BoxedwineFile(ctx context.Context, name string) (string, error) {
+	if !slices.Contains(boxedwineFiles, name) {
+		return "", ErrNoFile
+	}
+
+	dir := filepath.Join(playerDir("boxedwine"), BoxedwineVersion)
+	done := filepath.Join(dir, ".complete")
+
+	if !fileExists(done) {
+		bwMu.Lock()
+		defer bwMu.Unlock()
+
+		if !fileExists(done) {
+			if err := fetchBoxedwine(ctx, dir); err != nil {
+				return "", err
+			}
+		}
+	}
+
+	return filepath.Join(dir, name), nil
+}
+
+// fetchBoxedwine downloads the release and unpacks its multi-threaded web
+// build into dir.
+func fetchBoxedwine(ctx context.Context, dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+
+	release := filepath.Join(dir, "release.zip")
+	if _, err := cachedFetch(ctx, ejsClient, boxedwineZip, release); err != nil {
+		return fmt.Errorf("boxedwine: %w", err)
+	}
+
+	z, err := zip.OpenReader(release)
+	if err != nil {
+		return err
+	}
+	defer z.Close()
+
+	for _, f := range z.File {
+		name := path.Base(f.Name)
+		if path.Dir(f.Name) != "MultiThreaded" || !slices.Contains(boxedwineFiles, name) {
+			continue
+		}
+
+		dst := filepath.Join(dir, name)
+		os.Remove(dst)
+
+		if err := unzipFile(f, dst); err != nil {
+			return err
+		}
+	}
+
+	for _, name := range boxedwineFiles {
+		if !fileExists(filepath.Join(dir, name)) {
+			return fmt.Errorf("boxedwine: %s missing in the release", name)
+		}
+	}
+
+	os.Remove(release)
+
+	return os.WriteFile(filepath.Join(dir, ".complete"), nil, 0o644)
+}
+
+// WebTree is a game's files as a browser player sees them: the zip's
+// entries or the unpacked folder's files, without the folders all of them
+// are in. Close it after use.
+type WebTree struct {
+	files  map[string]contentFile // path -> file
+	top    string                 // the folder taken off ("A/B/")
+	closer io.Closer
+}
+
+// OpenWebTree reads the files of a game (a zip or an unpacked folder).
+func OpenWebTree(g *database.Game) (*WebTree, error) {
+	var (
+		files  []contentFile
+		closer io.Closer
+	)
+
+	if dir := GameDir(g.Location); dir != "" {
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+				return err
+			}
+
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+
+			rel, _ := filepath.Rel(dir, p)
+
+			files = append(files, contentFile{
+				name: filepath.ToSlash(rel),
+				size: info.Size(),
+				open: func() (io.ReadCloser, error) { return os.Open(p) },
+			})
+
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		z, err := zip.OpenReader(g.Location)
+		if err != nil {
+			return nil, err
+		}
+
+		closer = z
+
+		for _, f := range z.File {
+			if f.FileInfo().IsDir() {
+				continue
+			}
+
+			files = append(files, contentFile{
+				name: strings.ReplaceAll(f.Name, `\`, "/"),
+				size: int64(f.UncompressedSize64),
+				open: f.Open,
+			})
+		}
+	}
+
+	t := &WebTree{
+		files:  make(map[string]contentFile, len(files)),
+		top:    commonTop(files),
+		closer: closer,
+	}
+
+	for _, f := range files {
+		name := strings.TrimPrefix(f.name, t.top)
+		if name == "" || path.Base(name) == "index.json" ||
+			!filepath.IsLocal(filepath.FromSlash(name)) {
+			continue
+		}
+
+		f.name = name
+		t.files[name] = f
+	}
+
+	return t, nil
+}
+
+// commonTop is the folder ("A/B/") all files are in, "" none.
+func commonTop(files []contentFile) string {
+	top := ""
+
+	for {
+		next := ""
+
+		for i, f := range files {
+			rest := strings.TrimPrefix(f.name, top)
+
+			j := strings.Index(rest, "/")
+			if j <= 0 {
+				return top
+			}
+
+			if i == 0 {
+				next = rest[:j+1]
+			} else if rest[:j+1] != next {
+				return top
+			}
+		}
+
+		if next == "" {
+			return top
+		}
+
+		top += next
+	}
+}
+
+// notGameData are files beside a game's data that don't make a folder a
+// release (notes, pictures, launchers).
+var notGameData = []string{
+	".txt",
+	".nfo",
+	".pdf",
+	".htm",
+	".html",
+	".url",
+	".lnk",
+	".ico",
+	".jpg",
+	".jpeg",
+	".png",
+	".md",
+	".bat",
+}
+
+// Versions are the releases of a game whose top holds no game files (a zip
+// of several: Amiga, DOS EGA, ...): the top-most folders with game files,
+// the likeliest to play first (DOS, then Windows; VGA and EGA before CGA).
+// None: the game is one release.
+func (t *WebTree) Versions() []string {
+	data := map[string]bool{} // folders that hold game files themselves
+
+	for name := range t.files {
+		if slices.Contains(notGameData, strings.ToLower(path.Ext(name))) {
+			continue
+		}
+
+		dir := path.Dir(name)
+		if dir == "." {
+			return nil // game files at the top: one release
+		}
+
+		data[dir] = true
+	}
+
+	var dirs []string
+
+	for d := range data {
+		top := true
+		for p := path.Dir(d); p != "."; p = path.Dir(p) {
+			if data[p] {
+				top = false
+
+				break
+			}
+		}
+
+		if top {
+			dirs = append(dirs, d)
+		}
+	}
+
+	rank := func(d string) (int, int) {
+		tag := strings.ToLower(d)
+
+		platform := 2
+		switch {
+		case strings.Contains(tag, "dos"):
+			platform = 0
+		case strings.Contains(tag, "windows") || strings.Contains(tag, "pc"):
+			platform = 1
+		}
+
+		graphics := 1
+		switch {
+		case strings.Contains(tag, "vga"), strings.Contains(tag, "ega"):
+			graphics = 0
+		case strings.Contains(tag, "cga"), strings.Contains(tag, "hercules"):
+			graphics = 2
+		}
+
+		return platform, graphics
+	}
+
+	sort.Slice(dirs, func(i, j int) bool {
+		pi, gi := rank(dirs[i])
+		pj, gj := rank(dirs[j])
+
+		switch {
+		case pi != pj:
+			return pi < pj
+		case gi != gj:
+			return gi < gj
+		}
+
+		return dirs[i] < dirs[j]
+	})
+
+	return dirs
+}
+
+// Within is the tree of a folder of the game (a version).
+func (t *WebTree) Within(dir string) *WebTree {
+	sub := &WebTree{files: map[string]contentFile{}, top: t.top + dir + "/", closer: t.closer}
+
+	for name, f := range t.files {
+		if rest, ok := strings.CutPrefix(name, dir+"/"); ok {
+			f.name = rest
+			sub.files[rest] = f
+		}
+	}
+
+	return sub
+}
+
+// Close closes the game's zip.
+func (t *WebTree) Close() error {
+	if t.closer != nil {
+		return t.closer.Close()
+	}
+
+	return nil
+}
+
+// Index is ScummVM's listing of a folder ("" the game's top): files with
+// their size, folders as {}.
+func (t *WebTree) Index(dir string) ([]byte, bool) {
+	prefix := ""
+	if dir != "" {
+		prefix = dir + "/"
+	}
+
+	idx := map[string]any{}
+
+	for name, f := range t.files {
+		rest, ok := strings.CutPrefix(name, prefix)
+		if !ok {
+			continue
+		}
+
+		if i := strings.Index(rest, "/"); i >= 0 {
+			idx[rest[:i]] = map[string]any{}
+		} else {
+			idx[rest] = f.size
+		}
+	}
+
+	if len(idx) == 0 && dir != "" {
+		return nil, false
+	}
+
+	b, _ := json.Marshal(idx)
+
+	return b, true
+}
+
+// Open opens a file of the game.
+func (t *WebTree) Open(name string) (io.ReadCloser, int64, error) {
+	f, ok := t.files[name]
+	if !ok {
+		return nil, 0, os.ErrNotExist
+	}
+
+	r, err := f.open()
+
+	return r, f.size, err
+}
+
+// WindowsPrograms are the Windows programs of a game that may start it
+// (paths in its zip or unpacked folder), likeliest first: not installers,
+// near the top, named like the game, big.
+func WindowsPrograms(g *database.Game) []string {
+	t, err := OpenWebTree(g)
+	if err != nil {
+		return nil
+	}
+	defer t.Close()
+
+	type prog struct {
+		path        string
+		depth, size int
+		named       bool
+	}
+
+	word := strings.ToLower(firstWord(g.Title))
+
+	var progs []prog
+
+	for name, f := range t.files {
+		base := strings.ToLower(path.Base(name))
+		if path.Ext(base) != ".exe" || !dosProgramName(base) || exeKind(f.open) != "windows" {
+			continue
+		}
+
+		progs = append(progs, prog{
+			path:  t.top + name, // as Boxedwine sees it: the whole zip
+			depth: strings.Count(name, "/"),
+			size:  int(f.size >> 10),
+			named: word != "" && strings.Contains(base, word),
+		})
+	}
+
+	sort.Slice(progs, func(i, j int) bool {
+		a, b := progs[i], progs[j]
+		switch {
+		case a.named != b.named:
+			return a.named
+		case a.depth != b.depth:
+			return a.depth < b.depth
+		case a.size != b.size:
+			return a.size > b.size
+		}
+
+		return a.path < b.path
+	})
+
+	out := make([]string, 0, len(progs)+1)
+
+	// The program the collection's commands start comes first.
+	if l := LaunchOf(g); l != nil && l.Program != "" {
+		for name := range t.files {
+			if strings.EqualFold(name, l.Program) {
+				out = append(out, t.top+name)
+
+				break
+			}
+		}
+	}
+
+	for _, p := range progs {
+		if !slices.Contains(out, p.path) {
+			out = append(out, p.path)
+		}
+	}
+
+	return out
+}
+
+// firstWord is the first word of a title with at least 3 letters.
+func firstWord(title string) string {
+	for w := range strings.FieldsFuncSeq(title, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
+	}) {
+		if len(w) >= 3 && !strings.EqualFold(w, "the") {
+			return w
+		}
+	}
+
+	return ""
+}
+
+// WindowsDirs are the game's own Windows folders (WINDOWS\SYSTEM and
+// WINDOWS, as Boxedwine sees them under C:\files) where a collection with
+// a Windows 3.1 per game installed the game's DLLs; nil none.
+func WindowsDirs(g *database.Game) []string {
+	t, err := OpenWebTree(g)
+	if err != nil {
+		return nil
+	}
+	defer t.Close()
+
+	win, sys := t.windowsDirs()
+	if win == "" {
+		return nil
+	}
+
+	return []string{t.top + sys, t.top + win}
+}
+
+// windowsDirs are the tree's WINDOWS and WINDOWS/SYSTEM folders at its top
+// ("" none), as named in it.
+func (t *WebTree) windowsDirs() (string, string) {
+	for name := range t.files {
+		low := strings.ToLower(name)
+		if strings.HasPrefix(low, "windows/system/") {
+			return name[:len("windows")], name[:len("windows/system")]
+		}
+	}
+
+	return "", ""
+}
+
+// wineBuiltin are the Windows 3.1 modules Boxedwine's Wine has built in or
+// does itself: the game's copies must not replace them.
+var wineBuiltin = []string{
+	"commdlg.dll", "ctl3d.dll", "mmsystem.dll", "shell.dll", "ver.dll", "win87em.dll", "ddeml.dll",
+	// Win32s: Wine runs 32-bit programs itself.
+	"w32sys.dll", "win32s16.dll", "winmm16.dll",
+}
+
+// windowsOwnINIs are Windows' own settings files (Wine has its own).
+var windowsOwnINIs = []string{
+	"win.ini",
+	"system.ini",
+	"progman.ini",
+	"control.ini",
+	"winfile.ini",
+	"protocol.ini",
+	"dosapp.ini",
+}
+
+// boxedwineWindows is Wine's C:\WINDOWS in Boxedwine's file system.
+const boxedwineWindows = "home/username/.wine/drive_c/windows/"
+
+// WindowsOverlay writes the zip Boxedwine lays over its file system: the
+// DLLs (and other files a game installs there, like VB controls) of the
+// game's own WINDOWS\SYSTEM in Wine's, its own settings files of WINDOWS
+// in Wine's. Programs, drivers and the modules Wine has built in stay out.
+// False: the game has no Windows folders.
+func WindowsOverlay(g *database.Game, w io.Writer) (bool, error) {
+	t, err := OpenWebTree(g)
+	if err != nil {
+		return false, err
+	}
+	defer t.Close()
+
+	win, sys := t.windowsDirs()
+	if win == "" {
+		return false, nil
+	}
+
+	names := make([]string, 0, 64)
+	for name := range t.files {
+		names = append(names, name)
+	}
+
+	sort.Strings(names)
+
+	zw := zip.NewWriter(w)
+
+	for _, name := range names {
+		dir, base := path.Dir(name), strings.ToLower(path.Base(name))
+		ext := path.Ext(base)
+
+		var target string
+
+		switch {
+		case dir == sys && !slices.Contains(wineBuiltin, base) &&
+			!slices.Contains([]string{".exe", ".drv", ".386", ".com", ".mod", ".fon", ".ttf", ".fot"}, ext):
+			target = boxedwineWindows + "system/" + path.Base(name)
+		case dir == win && (ext == ".ini" && !slices.Contains(windowsOwnINIs, base) || ext == ".dll" && !slices.Contains(wineBuiltin, base)):
+			target = boxedwineWindows + path.Base(name)
+		default:
+			continue
+		}
+
+		if err := copyToZip(zw, target, t.files[name]); err != nil {
+			return true, err
+		}
+	}
+
+	return true, zw.Close()
+}
+
+// errNotZip: a game for Boxedwine is a zip or an unpacked folder.
+var errNotZip = errors.New("the game is no zip")
+
+// BoxedwineGame writes the game as the zip Boxedwine mounts: the zip
+// itself, or the unpacked folder packed.
+func BoxedwineGame(g *database.Game, w io.Writer) error {
+	if dir := GameDir(g.Location); dir != "" {
+		return WriteDirZip(w, dir, "")
+	}
+
+	if !strings.EqualFold(filepath.Ext(g.Location), ".zip") {
+		return errNotZip
+	}
+
+	f, err := os.Open(g.Location)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	_, err = io.Copy(w, f)
+
+	return err
+}

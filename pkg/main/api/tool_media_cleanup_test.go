@@ -6,7 +6,9 @@ import (
 )
 
 func TestCollapseNestedPaths(t *testing.T) {
-	got := collapseNestedPaths([]string{"/data/b", "/data", "/data/", "/database", "/other/x", "/other/x/y"})
+	got := collapseNestedPaths(
+		[]string{"/data/b", "/data", "/data/", "/database", "/other/x", "/other/x/y"},
+	)
 	want := []string{"/data", "/database", "/other/x"}
 
 	if !slices.Equal(got, want) {

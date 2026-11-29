@@ -111,7 +111,11 @@ func TestParseTimeLeft(t *testing.T) {
 }
 
 func TestSabCategoryDir(t *testing.T) {
-	cats := []sabCategory{{Name: "movies", Dir: "Movies"}, {Name: "tv", Dir: "/mnt/tv"}, {Name: "music"}}
+	cats := []sabCategory{
+		{Name: "movies", Dir: "Movies"},
+		{Name: "tv", Dir: "/mnt/tv"},
+		{Name: "music"},
+	}
 
 	for _, tc := range []struct{ category, want string }{
 		{"Movies", "/data/complete/Movies"}, // relative: below the completed folder

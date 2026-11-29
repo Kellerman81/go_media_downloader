@@ -117,9 +117,16 @@ func Started(isType uint, historyID *uint, client *string, downloadID string) {
 	err := database.ExecNErr(
 		"update "+k.history+" set download_client = ?, download_id = ?, download_state = ?, download_progress = 0, "+
 			"download_message = '', state_changed_at = datetime('now','localtime') where id = ?",
-		client, downloadID, Added, historyID)
+		client,
+		downloadID,
+		Added,
+		historyID,
+	)
 	if err != nil {
-		logger.Logtype("error", 0).Err(err).Uint("history_id", *historyID).Msg("Recording download state failed")
+		logger.Logtype("error", 0).
+			Err(err).
+			Uint("history_id", *historyID).
+			Msg("Recording download state failed")
 	}
 }
 
@@ -138,11 +145,16 @@ type row struct {
 }
 
 func (k *kind) rows(where string, args ...any) []row {
-	return database.StructscanT[row](false, 0,
+	return database.StructscanT[row](
+		false,
+		0,
 		"select id, download_client, download_id, download_state, download_progress, download_message, title, "+
 			k.mediaCol+" as media_id, (julianday('now','localtime') - julianday(coalesce(state_changed_at, downloaded_at))) * 86400 as age from "+
-			k.history+" where downloaded_at > datetime('now','localtime','-"+fmt.Sprint(trackDays)+" days') and "+where+
-			" order by id desc", args...)
+			k.history+" where downloaded_at > datetime('now','localtime','-"+fmt.Sprint(
+			trackDays,
+		)+" days') and "+where+
+			" order by id desc",
+		args...)
 }
 
 func (k *kind) set(r *row, state string, progress float64, message string) {
@@ -155,8 +167,18 @@ func (k *kind) set(r *row, state string, progress float64, message string) {
 		query += ", state_changed_at = datetime('now','localtime')"
 	}
 
-	if err := database.ExecNErr(query+" where id = ?", state, progress, message, &r.ID); err != nil {
-		logger.Logtype("error", 0).Err(err).Uint("history_id", r.ID).Msg("Updating download state failed")
+	if err := database.ExecNErr(
+		query+" where id = ?",
+		state,
+		progress,
+		message,
+		&r.ID,
+	); err != nil {
+		logger.Logtype("error", 0).
+			Err(err).
+			Uint("history_id", r.ID).
+			Msg("Updating download state failed")
+
 		return
 	}
 
@@ -184,7 +206,9 @@ func (k *kind) resetLastscan(mediaID *uint) {
 
 // normName compares release names regardless of separators and case.
 func normName(s string) string {
-	return strings.ToLower(strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(strings.TrimSpace(s)))
+	return strings.ToLower(
+		strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(strings.TrimSpace(s)),
+	)
 }
 
 // Check asks every client with open downloads for their state and updates
@@ -267,13 +291,20 @@ func checkRow(
 		k.set(r, Failed, st.Progress, st.Message)
 		k.resetLastscan(&r.MediaID)
 
-		if dlCfg != nil && dlCfg.RemoveFailed {
-			remover, ok := providers.GetDownloadClient(client).(apiexternal_v2.DownloadRemover)
-			if ok {
-				if err := remover.RemoveDownload(ctx, r.DlID, true); err != nil {
-					logger.Logtype("warn", 0).Err(err).Str("title", r.Title).Msg("Removing failed download failed")
-				}
-			}
+		if dlCfg == nil || !dlCfg.RemoveFailed {
+			break
+		}
+
+		remover, ok := providers.GetDownloadClient(client).(apiexternal_v2.DownloadRemover)
+		if !ok {
+			break
+		}
+
+		if err := remover.RemoveDownload(ctx, r.DlID, true); err != nil {
+			logger.Logtype("warn", 0).
+				Err(err).
+				Str("title", r.Title).
+				Msg("Removing failed download failed")
 		}
 
 	case apiexternal_v2.DownloadCompleted:
@@ -343,7 +374,9 @@ func Organized(isType uint, mediaIDs []uint, folder, file, reason, detail string
 
 	names := importNames(filepath.Base(folder))
 	if file != "" {
-		names = append(names, importNames(strings.TrimSuffix(filepath.Base(file), filepath.Ext(file)))...)
+		names = append(
+			names,
+			importNames(strings.TrimSuffix(filepath.Base(file), filepath.Ext(file)))...)
 	}
 
 	for i := range mediaIDs {
@@ -351,7 +384,13 @@ func Organized(isType uint, mediaIDs []uint, folder, file, reason, detail string
 			continue
 		}
 
-		rows := k.rows(k.mediaCol+" = ? and download_state in (?, ?, ?)", &mediaIDs[i], Added, Downloading, Completed)
+		rows := k.rows(
+			k.mediaCol+" = ? and download_state in (?, ?, ?)",
+			&mediaIDs[i],
+			Added,
+			Downloading,
+			Completed,
+		)
 		if len(rows) == 0 {
 			continue
 		}
@@ -367,6 +406,7 @@ func Organized(isType uint, mediaIDs []uint, folder, file, reason, detail string
 
 		if reason == "" {
 			k.set(r, Processed, 100, "")
+
 			continue
 		}
 

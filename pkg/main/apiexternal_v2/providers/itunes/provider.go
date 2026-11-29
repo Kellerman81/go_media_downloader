@@ -105,6 +105,7 @@ func (p *Provider) SearchAlbums(
 	logger.PlAddBuffer.Put(buf)
 
 	var resp itunesSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &resp, nil); err != nil {
 		return nil, err
 	}
@@ -126,6 +127,7 @@ func (p *Provider) GetAlbumTracks(
 	logger.PlAddBuffer.Put(buf)
 
 	var resp itunesLookupResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &resp, nil); err != nil {
 		return nil, err
 	}

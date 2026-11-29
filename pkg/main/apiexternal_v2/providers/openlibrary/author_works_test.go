@@ -16,8 +16,10 @@ import (
 // stay, each title once, with an edition in the wanted languages.
 func TestSelectAuthorWorks(t *testing.T) {
 	ken := func(title string, year, editions int, langs ...string) olSearchDoc {
-		return olSearchDoc{Title: title, FirstPublishYear: year, EditionCount: editions, Language: langs,
-			AuthorName: []string{"Ken Follett"}, AuthorKey: []string{"OL229268A"}}
+		return olSearchDoc{
+			Title: title, FirstPublishYear: year, EditionCount: editions, Language: langs,
+			AuthorName: []string{"Ken Follett"}, AuthorKey: []string{"OL229268A"},
+		}
 	}
 
 	other := ken("A Book About Follett", 2001, 3, "eng")
@@ -51,7 +53,13 @@ func TestSelectAuthorWorks(t *testing.T) {
 		titles = append(titles, d.Title+"/"+strconv.Itoa(d.EditionCount))
 	}
 
-	want := []string{"Die Nadel/1", "The Pillars of the Earth/111", "Triple/1", "Edge of Eternity/37", "Never/4"}
+	want := []string{
+		"Die Nadel/1",
+		"The Pillars of the Earth/111",
+		"Triple/1",
+		"Edge of Eternity/37",
+		"Never/4",
+	}
 	if !slices.Equal(titles, want) {
 		t.Errorf("works:\n got %v\nwant %v", titles, want)
 	}
@@ -77,16 +85,20 @@ func TestAuthorWorksPages(t *testing.T) {
 
 		docs := make([]olSearchDoc, n)
 		for i := range docs {
-			docs[i] = olSearchDoc{Key: "/works/OL" + strconv.Itoa(off+i) + "W", Title: "Book " + strconv.Itoa(off+i),
+			docs[i] = olSearchDoc{
+				Key: "/works/OL" + strconv.Itoa(off+i) + "W", Title: "Book " + strconv.Itoa(off+i),
 				FirstPublishYear: 1970 + i, EditionCount: 1, Language: []string{"eng"},
-				AuthorName: []string{"Ken Follett"}, AuthorKey: []string{"OL229268A"}}
+				AuthorName: []string{"Ken Follett"}, AuthorKey: []string{"OL229268A"},
+			}
 		}
 
 		_ = json.NewEncoder(w).Encode(olSearchResponse{NumFound: authorWorksPage + 30, Docs: docs})
 	}))
 	defer srv.Close()
 
-	p := NewProviderWithConfig(base.ClientConfig{BaseURL: srv.URL, RateLimitCalls: 100, RateLimitSeconds: 1})
+	p := NewProviderWithConfig(
+		base.ClientConfig{BaseURL: srv.URL, RateLimitCalls: 100, RateLimitSeconds: 1},
+	)
 
 	books, err := p.AuthorWorks(context.Background(), "Ken Follett", []string{"en"})
 	if err != nil {

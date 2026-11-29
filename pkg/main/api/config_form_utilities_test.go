@@ -24,8 +24,11 @@ func renderHelp(t *testing.T, text string) string {
 }
 
 func TestRenderFieldHelp(t *testing.T) {
-	out := renderHelp(t, "Specify the timestamp format.\nAvailable options:\n- 'rfc3339': 2023-01-15T14:30:45Z\n"+
-		"- 'iso8601': <b>x</b>\nDefault: 'rfc3339'\nSee https://example.org/tz for zones")
+	out := renderHelp(
+		t,
+		"Specify the timestamp format.\nAvailable options:\n- 'rfc3339': 2023-01-15T14:30:45Z\n"+
+			"- 'iso8601': <b>x</b>\nDefault: 'rfc3339'\nSee https://example.org/tz for zones",
+	)
 
 	for _, want := range []string{
 		`field-help-hint">Specify the timestamp format.</small>`,
@@ -46,7 +49,11 @@ func TestRenderFieldHelp(t *testing.T) {
 	}
 
 	// One short line: no toggle. Literal \n from config comments splits lines.
-	if out := renderHelp(t, "Just a hint."); strings.Contains(out, "field-help-toggle") || !strings.Contains(out, "Just a hint.") {
+	if out := renderHelp(
+		t,
+		"Just a hint.",
+	); strings.Contains(out, "field-help-toggle") ||
+		!strings.Contains(out, "Just a hint.") {
 		t.Errorf("single line: %s", out)
 	}
 
@@ -55,8 +62,13 @@ func TestRenderFieldHelp(t *testing.T) {
 	}
 
 	// Several links in one line (this used to panic).
-	if out := renderHelp(t, "Links:\nsee https://a.example/x and https://b.example/y now"); !strings.Contains(out,
-		`see <a href="https://a.example/x" target="_blank" rel="noopener">https://a.example/x</a> and <a href="https://b.example/y" target="_blank" rel="noopener">https://b.example/y</a> now`) {
+	if out := renderHelp(
+		t,
+		"Links:\nsee https://a.example/x and https://b.example/y now",
+	); !strings.Contains(
+		out,
+		`see <a href="https://a.example/x" target="_blank" rel="noopener">https://a.example/x</a> and <a href="https://b.example/y" target="_blank" rel="noopener">https://b.example/y</a> now`,
+	) {
 		t.Errorf("two links: %s", out)
 	}
 
@@ -70,8 +82,11 @@ func TestRenderChoiceChipsIMDbTypes(t *testing.T) {
 	field := createImdbConfigFields(&config.ImdbConfig{Indexedtypes: []string{"movie", "tvmovie"}, ImdbIDSize: 1})[0]
 
 	var b strings.Builder
-	if err := renderChoiceChips("imdb_Indexedtypes", choiceOptionsFrom(convertSelectOptionsToMap(field.Options), true),
-		field.Value.([]string)).Render(&b); err != nil {
+	if err := renderChoiceChips(
+		"imdb_Indexedtypes",
+		choiceOptionsFrom(convertSelectOptionsToMap(field.Options), true),
+		field.Value.([]string),
+	).Render(&b); err != nil {
 		t.Fatal(err)
 	}
 
@@ -116,7 +131,10 @@ func TestHelperToolFields(t *testing.T) {
 
 	// The scheduler form puts the button next to every cron field.
 	var b strings.Builder
-	if err := renderSchedulerForm(0, &config.SchedulerConfig{Name: "Default", CronFeeds: "0 */15 * * * *"}).Render(&b); err != nil {
+	if err := renderSchedulerForm(
+		0,
+		&config.SchedulerConfig{Name: "Default", CronFeeds: "0 */15 * * * *"},
+	).Render(&b); err != nil {
 		t.Fatal(err)
 	}
 
@@ -132,12 +150,16 @@ func TestHelperToolFields(t *testing.T) {
 	// Rows of array fields pass their own input; new rows get the button too.
 	b.Reset()
 
-	if err := renderRegexForm(0, &config.RegexConfig{Name: "r", Required: []string{`x`}}).Render(&b); err != nil {
+	if err := renderRegexForm(
+		0,
+		&config.RegexConfig{Name: "r", Required: []string{`x`}},
+	).Render(&b); err != nil {
 		t.Fatal(err)
 	}
 
 	rowButton := `openHelperTool('regex', this.parentElement.querySelector('input'))`
-	if out := b.String(); !strings.Contains(out, rowButton) || !strings.Contains(out, "data-row-html=") ||
+	if out := b.String(); !strings.Contains(out, rowButton) ||
+		!strings.Contains(out, "data-row-html=") ||
 		strings.Count(out, "openHelperTool(&#39;regex&#39;") == 0 {
 		t.Errorf("regex rows lack the helper button:\n%s", out)
 	}

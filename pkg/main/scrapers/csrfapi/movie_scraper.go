@@ -180,6 +180,7 @@ func (s *MovieScraper) Scrape(ctx context.Context, maxPages int) ([]string, erro
 			logger.Logtype("debug", 1).
 				Int("page", page+1).
 				Msg("No movies found, stopping pagination")
+
 			break
 		}
 
@@ -366,6 +367,7 @@ func (s *MovieScraper) scrapePage(ctx context.Context, apiURL string) ([]MovieDa
 	}
 
 	var data map[string]any
+
 	if err := json.Unmarshal(body, &data); err != nil {
 		return nil, fmt.Errorf("failed to parse JSON: %w", err)
 	}
@@ -377,6 +379,7 @@ func (s *MovieScraper) scrapePage(ctx context.Context, apiURL string) ([]MovieDa
 	}
 
 	var movies []MovieData
+
 	for i := range results {
 		movie := s.extractMovieData(results[i])
 		if movie.Title != "" {
@@ -529,6 +532,7 @@ func (s *MovieScraper) extractMovieData(data map[string]any) MovieData {
 				movie.Genre = v
 			case []any:
 				var genres []string
+
 				for i := range v {
 					if gs, ok := v[i].(string); ok {
 						genres = append(genres, gs)

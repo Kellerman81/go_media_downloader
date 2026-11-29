@@ -24,14 +24,20 @@ func TestAddTorrent(t *testing.T) {
 		switch {
 		case r.URL.Path == "/webapi/query.cgi":
 			if dsm6 {
-				io.WriteString(w, `{"success":true,"data":{"SYNO.API.Auth":{"path":"auth.cgi","maxVersion":3},`+
-					`"SYNO.DownloadStation.Task":{"path":"DownloadStation/task.cgi","maxVersion":3}}}`)
+				io.WriteString(
+					w,
+					`{"success":true,"data":{"SYNO.API.Auth":{"path":"auth.cgi","maxVersion":3},`+
+						`"SYNO.DownloadStation.Task":{"path":"DownloadStation/task.cgi","maxVersion":3}}}`,
+				)
 
 				return
 			}
 
-			io.WriteString(w, `{"success":true,"data":{"SYNO.API.Auth":{"path":"entry.cgi","maxVersion":7},`+
-				`"SYNO.DownloadStation2.Task":{"path":"entry.cgi","maxVersion":2}}}`)
+			io.WriteString(
+				w,
+				`{"success":true,"data":{"SYNO.API.Auth":{"path":"entry.cgi","maxVersion":7},`+
+					`"SYNO.DownloadStation2.Task":{"path":"entry.cgi","maxVersion":2}}}`,
+			)
 		case q.Get("api") == apiAuth:
 			logins++
 
@@ -55,7 +61,10 @@ func TestAddTorrent(t *testing.T) {
 	defer srv.Close()
 
 	p := NewProvider(srv.URL, "u", "pw")
-	if _, err := p.AddTorrent(context.Background(), apiexternal_v2.TorrentAddRequest{URL: "magnet:?x", SavePath: "dl/movies"}); err != nil {
+	if _, err := p.AddTorrent(
+		context.Background(),
+		apiexternal_v2.TorrentAddRequest{URL: "magnet:?x", SavePath: "dl/movies"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -65,7 +74,11 @@ func TestAddTorrent(t *testing.T) {
 	}
 
 	dsm6 = true
-	if _, err := NewProvider(srv.URL, "u", "pw").AddTorrent(context.Background(), apiexternal_v2.TorrentAddRequest{URL: "magnet:?y"}); err != nil {
+	if _, err := NewProvider(
+		srv.URL,
+		"u",
+		"pw",
+	).AddTorrent(context.Background(), apiexternal_v2.TorrentAddRequest{URL: "magnet:?y"}); err != nil {
 		t.Fatal(err)
 	}
 

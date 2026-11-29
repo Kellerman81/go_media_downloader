@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/gin-gonic/gin"
@@ -41,242 +42,242 @@ const (
 )
 
 type subResp struct {
-	XMLName       xml.Name `xml:"subsonic-response" json:"-"`
-	Xmlns         string   `xml:"xmlns,attr" json:"-"`
-	Status        string   `xml:"status,attr" json:"status"`
-	Version       string   `xml:"version,attr" json:"version"`
-	Type          string   `xml:"type,attr" json:"type"`
-	ServerVersion string   `xml:"serverVersion,attr" json:"serverVersion"`
-	OpenSubsonic  bool     `xml:"openSubsonic,attr" json:"openSubsonic"`
+	XMLName       xml.Name `json:"-"             xml:"subsonic-response"`
+	Xmlns         string   `json:"-"             xml:"xmlns,attr"`
+	Status        string   `json:"status"        xml:"status,attr"`
+	Version       string   `json:"version"       xml:"version,attr"`
+	Type          string   `json:"type"          xml:"type,attr"`
+	ServerVersion string   `json:"serverVersion" xml:"serverVersion,attr"`
+	OpenSubsonic  bool     `json:"openSubsonic"  xml:"openSubsonic,attr"`
 
-	Error         *subError      `xml:"error,omitempty" json:"error,omitempty"`
-	License       *subLicense    `xml:"license,omitempty" json:"license,omitempty"`
-	Extensions    []subExtension `xml:"openSubsonicExtensions,omitempty" json:"openSubsonicExtensions,omitempty"`
-	MusicFolders  *subFolders    `xml:"musicFolders,omitempty" json:"musicFolders,omitempty"`
-	Indexes       *subIndexes    `xml:"indexes,omitempty" json:"indexes,omitempty"`
-	Artists       *subIndexes    `xml:"artists,omitempty" json:"artists,omitempty"`
-	Artist        *subArtist     `xml:"artist,omitempty" json:"artist,omitempty"`
-	ArtistInfo    *subArtistInfo `xml:"artistInfo,omitempty" json:"artistInfo,omitempty"`
-	ArtistInfo2   *subArtistInfo `xml:"artistInfo2,omitempty" json:"artistInfo2,omitempty"`
-	Album         *subAlbum      `xml:"album,omitempty" json:"album,omitempty"`
-	AlbumInfo     *subAlbumInfo  `xml:"albumInfo,omitempty" json:"albumInfo,omitempty"`
-	Song          *subChild      `xml:"song,omitempty" json:"song,omitempty"`
-	Directory     *subDirectory  `xml:"directory,omitempty" json:"directory,omitempty"`
-	AlbumList     *subChildList  `xml:"albumList,omitempty" json:"albumList,omitempty"`
-	AlbumList2    *subAlbumList  `xml:"albumList2,omitempty" json:"albumList2,omitempty"`
-	RandomSongs   *subSongs      `xml:"randomSongs,omitempty" json:"randomSongs,omitempty"`
-	SongsByGenre  *subSongs      `xml:"songsByGenre,omitempty" json:"songsByGenre,omitempty"`
-	TopSongs      *subSongs      `xml:"topSongs,omitempty" json:"topSongs,omitempty"`
-	SimilarSongs  *subSongs      `xml:"similarSongs,omitempty" json:"similarSongs,omitempty"`
-	SimilarSongs2 *subSongs      `xml:"similarSongs2,omitempty" json:"similarSongs2,omitempty"`
-	Genres        *subGenres     `xml:"genres,omitempty" json:"genres,omitempty"`
-	SearchResult2 *subSearch     `xml:"searchResult2,omitempty" json:"searchResult2,omitempty"`
-	SearchResult3 *subSearch     `xml:"searchResult3,omitempty" json:"searchResult3,omitempty"`
-	Starred       *subSearch     `xml:"starred,omitempty" json:"starred,omitempty"`
-	Starred2      *subSearch     `xml:"starred2,omitempty" json:"starred2,omitempty"`
-	Playlists     *subPlaylists  `xml:"playlists,omitempty" json:"playlists,omitempty"`
-	Playlist      *subPlaylist   `xml:"playlist,omitempty" json:"playlist,omitempty"`
-	NowPlaying    *subEmptyList  `xml:"nowPlaying,omitempty" json:"nowPlaying,omitempty"`
-	ScanStatus    *subScanStatus `xml:"scanStatus,omitempty" json:"scanStatus,omitempty"`
-	User          *subUser       `xml:"user,omitempty" json:"user,omitempty"`
-	Bookmarks     *subEmptyList  `xml:"bookmarks,omitempty" json:"bookmarks,omitempty"`
-	Lyrics        *subLyrics     `xml:"lyrics,omitempty" json:"lyrics,omitempty"`
-	LyricsList    *subLyricsList `xml:"lyricsList,omitempty" json:"lyricsList,omitempty"`
-	Podcasts      *subEmptyList  `xml:"podcasts,omitempty" json:"podcasts,omitempty"`
-	RadioStations *subEmptyList  `xml:"internetRadioStations,omitempty" json:"internetRadioStations,omitempty"`
+	Error         *subError      `json:"error,omitempty"                  xml:"error,omitempty"`
+	License       *subLicense    `json:"license,omitempty"                xml:"license,omitempty"`
+	Extensions    []subExtension `json:"openSubsonicExtensions,omitempty" xml:"openSubsonicExtensions,omitempty"`
+	MusicFolders  *subFolders    `json:"musicFolders,omitempty"           xml:"musicFolders,omitempty"`
+	Indexes       *subIndexes    `json:"indexes,omitempty"                xml:"indexes,omitempty"`
+	Artists       *subIndexes    `json:"artists,omitempty"                xml:"artists,omitempty"`
+	Artist        *subArtist     `json:"artist,omitempty"                 xml:"artist,omitempty"`
+	ArtistInfo    *subArtistInfo `json:"artistInfo,omitempty"             xml:"artistInfo,omitempty"`
+	ArtistInfo2   *subArtistInfo `json:"artistInfo2,omitempty"            xml:"artistInfo2,omitempty"`
+	Album         *subAlbum      `json:"album,omitempty"                  xml:"album,omitempty"`
+	AlbumInfo     *subAlbumInfo  `json:"albumInfo,omitempty"              xml:"albumInfo,omitempty"`
+	Song          *subChild      `json:"song,omitempty"                   xml:"song,omitempty"`
+	Directory     *subDirectory  `json:"directory,omitempty"              xml:"directory,omitempty"`
+	AlbumList     *subChildList  `json:"albumList,omitempty"              xml:"albumList,omitempty"`
+	AlbumList2    *subAlbumList  `json:"albumList2,omitempty"             xml:"albumList2,omitempty"`
+	RandomSongs   *subSongs      `json:"randomSongs,omitempty"            xml:"randomSongs,omitempty"`
+	SongsByGenre  *subSongs      `json:"songsByGenre,omitempty"           xml:"songsByGenre,omitempty"`
+	TopSongs      *subSongs      `json:"topSongs,omitempty"               xml:"topSongs,omitempty"`
+	SimilarSongs  *subSongs      `json:"similarSongs,omitempty"           xml:"similarSongs,omitempty"`
+	SimilarSongs2 *subSongs      `json:"similarSongs2,omitempty"          xml:"similarSongs2,omitempty"`
+	Genres        *subGenres     `json:"genres,omitempty"                 xml:"genres,omitempty"`
+	SearchResult2 *subSearch     `json:"searchResult2,omitempty"          xml:"searchResult2,omitempty"`
+	SearchResult3 *subSearch     `json:"searchResult3,omitempty"          xml:"searchResult3,omitempty"`
+	Starred       *subSearch     `json:"starred,omitempty"                xml:"starred,omitempty"`
+	Starred2      *subSearch     `json:"starred2,omitempty"               xml:"starred2,omitempty"`
+	Playlists     *subPlaylists  `json:"playlists,omitempty"              xml:"playlists,omitempty"`
+	Playlist      *subPlaylist   `json:"playlist,omitempty"               xml:"playlist,omitempty"`
+	NowPlaying    *subEmptyList  `json:"nowPlaying,omitempty"             xml:"nowPlaying,omitempty"`
+	ScanStatus    *subScanStatus `json:"scanStatus,omitempty"             xml:"scanStatus,omitempty"`
+	User          *subUser       `json:"user,omitempty"                   xml:"user,omitempty"`
+	Bookmarks     *subEmptyList  `json:"bookmarks,omitempty"              xml:"bookmarks,omitempty"`
+	Lyrics        *subLyrics     `json:"lyrics,omitempty"                 xml:"lyrics,omitempty"`
+	LyricsList    *subLyricsList `json:"lyricsList,omitempty"             xml:"lyricsList,omitempty"`
+	Podcasts      *subEmptyList  `json:"podcasts,omitempty"               xml:"podcasts,omitempty"`
+	RadioStations *subEmptyList  `json:"internetRadioStations,omitempty"  xml:"internetRadioStations,omitempty"`
 }
 
 type subError struct {
-	Code    int    `xml:"code,attr" json:"code"`
-	Message string `xml:"message,attr" json:"message"`
+	Code    int    `json:"code"    xml:"code,attr"`
+	Message string `json:"message" xml:"message,attr"`
 }
 
 type subLicense struct {
-	Valid bool `xml:"valid,attr" json:"valid"`
+	Valid bool `json:"valid" xml:"valid,attr"`
 }
 
 type subExtension struct {
-	Name     string `xml:"name,attr" json:"name"`
-	Versions []int  `xml:"versions" json:"versions"`
+	Name     string `json:"name"     xml:"name,attr"`
+	Versions []int  `json:"versions" xml:"versions"`
 }
 
 type subFolder struct {
-	ID   int    `xml:"id,attr" json:"id"`
-	Name string `xml:"name,attr" json:"name"`
+	ID   int    `json:"id"   xml:"id,attr"`
+	Name string `json:"name" xml:"name,attr"`
 }
 
 type subFolders struct {
-	Folders []subFolder `xml:"musicFolder" json:"musicFolder"`
+	Folders []subFolder `json:"musicFolder" xml:"musicFolder"`
 }
 
 type subIndexes struct {
-	LastModified    int64      `xml:"lastModified,attr,omitempty" json:"lastModified,omitempty"`
-	IgnoredArticles string     `xml:"ignoredArticles,attr" json:"ignoredArticles"`
-	Index           []subIndex `xml:"index" json:"index"`
+	LastModified    int64      `json:"lastModified,omitempty" xml:"lastModified,attr,omitempty"`
+	IgnoredArticles string     `json:"ignoredArticles"        xml:"ignoredArticles,attr"`
+	Index           []subIndex `json:"index"                  xml:"index"`
 }
 
 type subIndex struct {
-	Name    string      `xml:"name,attr" json:"name"`
-	Artists []subArtist `xml:"artist" json:"artist"`
+	Name    string      `json:"name"   xml:"name,attr"`
+	Artists []subArtist `json:"artist" xml:"artist"`
 }
 
 type subArtist struct {
-	ID         string     `xml:"id,attr" json:"id"`
-	Name       string     `xml:"name,attr" json:"name"`
-	CoverArt   string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
-	AlbumCount int        `xml:"albumCount,attr,omitempty" json:"albumCount,omitempty"`
-	Albums     []subAlbum `xml:"album,omitempty" json:"album,omitempty"`
+	ID         string     `json:"id"                   xml:"id,attr"`
+	Name       string     `json:"name"                 xml:"name,attr"`
+	CoverArt   string     `json:"coverArt,omitempty"   xml:"coverArt,attr,omitempty"`
+	AlbumCount int        `json:"albumCount,omitempty" xml:"albumCount,attr,omitempty"`
+	Albums     []subAlbum `json:"album,omitempty"      xml:"album,omitempty"`
 }
 
 type subArtistInfo struct {
-	Biography      string `xml:"biography,omitempty" json:"biography,omitempty"`
-	LargeImageURL  string `xml:"largeImageUrl,omitempty" json:"largeImageUrl,omitempty"`
-	MediumImageURL string `xml:"mediumImageUrl,omitempty" json:"mediumImageUrl,omitempty"`
+	Biography      string `json:"biography,omitempty"      xml:"biography,omitempty"`
+	LargeImageURL  string `json:"largeImageUrl,omitempty"  xml:"largeImageUrl,omitempty"`
+	MediumImageURL string `json:"mediumImageUrl,omitempty" xml:"mediumImageUrl,omitempty"`
 }
 
 type subAlbumInfo struct {
-	Notes string `xml:"notes,omitempty" json:"notes,omitempty"`
+	Notes string `json:"notes,omitempty" xml:"notes,omitempty"`
 }
 
 type subAlbum struct {
-	ID        string     `xml:"id,attr" json:"id"`
-	Name      string     `xml:"name,attr" json:"name"`
-	Title     string     `xml:"title,attr,omitempty" json:"title,omitempty"`
-	Artist    string     `xml:"artist,attr,omitempty" json:"artist,omitempty"`
-	ArtistID  string     `xml:"artistId,attr,omitempty" json:"artistId,omitempty"`
-	CoverArt  string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
-	SongCount int        `xml:"songCount,attr" json:"songCount"`
-	Duration  int        `xml:"duration,attr" json:"duration"`
-	Created   string     `xml:"created,attr,omitempty" json:"created,omitempty"`
-	Year      int        `xml:"year,attr,omitempty" json:"year,omitempty"`
-	Genre     string     `xml:"genre,attr,omitempty" json:"genre,omitempty"`
-	PlayCount int        `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
-	Songs     []subChild `xml:"song,omitempty" json:"song,omitempty"`
+	ID        string     `json:"id"                  xml:"id,attr"`
+	Name      string     `json:"name"                xml:"name,attr"`
+	Title     string     `json:"title,omitempty"     xml:"title,attr,omitempty"`
+	Artist    string     `json:"artist,omitempty"    xml:"artist,attr,omitempty"`
+	ArtistID  string     `json:"artistId,omitempty"  xml:"artistId,attr,omitempty"`
+	CoverArt  string     `json:"coverArt,omitempty"  xml:"coverArt,attr,omitempty"`
+	SongCount int        `json:"songCount"           xml:"songCount,attr"`
+	Duration  int        `json:"duration"            xml:"duration,attr"`
+	Created   string     `json:"created,omitempty"   xml:"created,attr,omitempty"`
+	Year      int        `json:"year,omitempty"      xml:"year,attr,omitempty"`
+	Genre     string     `json:"genre,omitempty"     xml:"genre,attr,omitempty"`
+	PlayCount int        `json:"playCount,omitempty" xml:"playCount,attr,omitempty"`
+	Songs     []subChild `json:"song,omitempty"      xml:"song,omitempty"`
 }
 
 type subChild struct {
-	ID          string `xml:"id,attr" json:"id"`
-	Parent      string `xml:"parent,attr,omitempty" json:"parent,omitempty"`
-	IsDir       bool   `xml:"isDir,attr" json:"isDir"`
-	Title       string `xml:"title,attr" json:"title"`
-	Album       string `xml:"album,attr,omitempty" json:"album,omitempty"`
-	Artist      string `xml:"artist,attr,omitempty" json:"artist,omitempty"`
-	Track       int    `xml:"track,attr,omitempty" json:"track,omitempty"`
-	Year        int    `xml:"year,attr,omitempty" json:"year,omitempty"`
-	Genre       string `xml:"genre,attr,omitempty" json:"genre,omitempty"`
-	CoverArt    string `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
-	Size        int64  `xml:"size,attr,omitempty" json:"size,omitempty"`
-	ContentType string `xml:"contentType,attr,omitempty" json:"contentType,omitempty"`
-	Suffix      string `xml:"suffix,attr,omitempty" json:"suffix,omitempty"`
-	Duration    int    `xml:"duration,attr,omitempty" json:"duration,omitempty"`
-	BitRate     int    `xml:"bitRate,attr,omitempty" json:"bitRate,omitempty"`
-	Path        string `xml:"path,attr,omitempty" json:"path,omitempty"`
-	PlayCount   int    `xml:"playCount,attr,omitempty" json:"playCount,omitempty"`
-	DiscNumber  int    `xml:"discNumber,attr,omitempty" json:"discNumber,omitempty"`
-	Created     string `xml:"created,attr,omitempty" json:"created,omitempty"`
-	AlbumID     string `xml:"albumId,attr,omitempty" json:"albumId,omitempty"`
-	ArtistID    string `xml:"artistId,attr,omitempty" json:"artistId,omitempty"`
-	Type        string `xml:"type,attr,omitempty" json:"type,omitempty"`
-	MediaType   string `xml:"mediaType,attr,omitempty" json:"mediaType,omitempty"`
-	SongCount   int    `xml:"songCount,attr,omitempty" json:"songCount,omitempty"`
+	ID          string `json:"id"                    xml:"id,attr"`
+	Parent      string `json:"parent,omitempty"      xml:"parent,attr,omitempty"`
+	IsDir       bool   `json:"isDir"                 xml:"isDir,attr"`
+	Title       string `json:"title"                 xml:"title,attr"`
+	Album       string `json:"album,omitempty"       xml:"album,attr,omitempty"`
+	Artist      string `json:"artist,omitempty"      xml:"artist,attr,omitempty"`
+	Track       int    `json:"track,omitempty"       xml:"track,attr,omitempty"`
+	Year        int    `json:"year,omitempty"        xml:"year,attr,omitempty"`
+	Genre       string `json:"genre,omitempty"       xml:"genre,attr,omitempty"`
+	CoverArt    string `json:"coverArt,omitempty"    xml:"coverArt,attr,omitempty"`
+	Size        int64  `json:"size,omitempty"        xml:"size,attr,omitempty"`
+	ContentType string `json:"contentType,omitempty" xml:"contentType,attr,omitempty"`
+	Suffix      string `json:"suffix,omitempty"      xml:"suffix,attr,omitempty"`
+	Duration    int    `json:"duration,omitempty"    xml:"duration,attr,omitempty"`
+	BitRate     int    `json:"bitRate,omitempty"     xml:"bitRate,attr,omitempty"`
+	Path        string `json:"path,omitempty"        xml:"path,attr,omitempty"`
+	PlayCount   int    `json:"playCount,omitempty"   xml:"playCount,attr,omitempty"`
+	DiscNumber  int    `json:"discNumber,omitempty"  xml:"discNumber,attr,omitempty"`
+	Created     string `json:"created,omitempty"     xml:"created,attr,omitempty"`
+	AlbumID     string `json:"albumId,omitempty"     xml:"albumId,attr,omitempty"`
+	ArtistID    string `json:"artistId,omitempty"    xml:"artistId,attr,omitempty"`
+	Type        string `json:"type,omitempty"        xml:"type,attr,omitempty"`
+	MediaType   string `json:"mediaType,omitempty"   xml:"mediaType,attr,omitempty"`
+	SongCount   int    `json:"songCount,omitempty"   xml:"songCount,attr,omitempty"`
 }
 
 type subDirectory struct {
-	ID       string     `xml:"id,attr" json:"id"`
-	Parent   string     `xml:"parent,attr,omitempty" json:"parent,omitempty"`
-	Name     string     `xml:"name,attr" json:"name"`
-	Children []subChild `xml:"child" json:"child"`
+	ID       string     `json:"id"               xml:"id,attr"`
+	Parent   string     `json:"parent,omitempty" xml:"parent,attr,omitempty"`
+	Name     string     `json:"name"             xml:"name,attr"`
+	Children []subChild `json:"child"            xml:"child"`
 }
 
 type subChildList struct {
-	Albums []subChild `xml:"album" json:"album"`
+	Albums []subChild `json:"album" xml:"album"`
 }
 
 type subAlbumList struct {
-	Albums []subAlbum `xml:"album" json:"album"`
+	Albums []subAlbum `json:"album" xml:"album"`
 }
 
 type subSongs struct {
-	Songs []subChild `xml:"song" json:"song"`
+	Songs []subChild `json:"song" xml:"song"`
 }
 
 type subGenre struct {
-	Name       string `xml:",chardata" json:"value"`
-	SongCount  int    `xml:"songCount,attr" json:"songCount"`
-	AlbumCount int    `xml:"albumCount,attr" json:"albumCount"`
+	Name       string `json:"value"      xml:",chardata"`
+	SongCount  int    `json:"songCount"  xml:"songCount,attr"`
+	AlbumCount int    `json:"albumCount" xml:"albumCount,attr"`
 }
 
 type subGenres struct {
-	Genres []subGenre `xml:"genre" json:"genre"`
+	Genres []subGenre `json:"genre" xml:"genre"`
 }
 
 type subSearch struct {
-	Artists []subArtist `xml:"artist" json:"artist"`
-	Albums  []subAlbum  `xml:"album" json:"album"`
-	Songs   []subChild  `xml:"song" json:"song"`
+	Artists []subArtist `json:"artist" xml:"artist"`
+	Albums  []subAlbum  `json:"album"  xml:"album"`
+	Songs   []subChild  `json:"song"   xml:"song"`
 }
 
 type subEmptyList struct{}
 
 type subLyrics struct {
-	Artist string `xml:"artist,attr,omitempty" json:"artist,omitempty"`
-	Title  string `xml:"title,attr,omitempty" json:"title,omitempty"`
-	Text   string `xml:",chardata" json:"value"`
+	Artist string `json:"artist,omitempty" xml:"artist,attr,omitempty"`
+	Title  string `json:"title,omitempty"  xml:"title,attr,omitempty"`
+	Text   string `json:"value"            xml:",chardata"`
 }
 
 type subLyricsLine struct {
-	Value string `xml:",chardata" json:"value"`
+	Value string `json:"value" xml:",chardata"`
 }
 
 type subStructuredLyrics struct {
-	Lang          string          `xml:"lang,attr" json:"lang"`
-	Synced        bool            `xml:"synced,attr" json:"synced"`
-	DisplayArtist string          `xml:"displayArtist,attr,omitempty" json:"displayArtist,omitempty"`
-	DisplayTitle  string          `xml:"displayTitle,attr,omitempty" json:"displayTitle,omitempty"`
-	Lines         []subLyricsLine `xml:"line" json:"line"`
+	Lang          string          `json:"lang"                    xml:"lang,attr"`
+	Synced        bool            `json:"synced"                  xml:"synced,attr"`
+	DisplayArtist string          `json:"displayArtist,omitempty" xml:"displayArtist,attr,omitempty"`
+	DisplayTitle  string          `json:"displayTitle,omitempty"  xml:"displayTitle,attr,omitempty"`
+	Lines         []subLyricsLine `json:"line"                    xml:"line"`
 }
 
 type subLyricsList struct {
-	Structured []subStructuredLyrics `xml:"structuredLyrics" json:"structuredLyrics"`
+	Structured []subStructuredLyrics `json:"structuredLyrics" xml:"structuredLyrics"`
 }
 
 type subPlaylist struct {
-	ID        string     `xml:"id,attr" json:"id"`
-	Name      string     `xml:"name,attr" json:"name"`
-	Owner     string     `xml:"owner,attr" json:"owner"`
-	Public    bool       `xml:"public,attr" json:"public"`
-	SongCount int        `xml:"songCount,attr" json:"songCount"`
-	Duration  int        `xml:"duration,attr" json:"duration"`
-	Created   string     `xml:"created,attr" json:"created"`
-	Changed   string     `xml:"changed,attr" json:"changed"`
-	CoverArt  string     `xml:"coverArt,attr,omitempty" json:"coverArt,omitempty"`
-	Entries   []subChild `xml:"entry,omitempty" json:"entry,omitempty"`
+	ID        string     `json:"id"                 xml:"id,attr"`
+	Name      string     `json:"name"               xml:"name,attr"`
+	Owner     string     `json:"owner"              xml:"owner,attr"`
+	Public    bool       `json:"public"             xml:"public,attr"`
+	SongCount int        `json:"songCount"          xml:"songCount,attr"`
+	Duration  int        `json:"duration"           xml:"duration,attr"`
+	Created   string     `json:"created"            xml:"created,attr"`
+	Changed   string     `json:"changed"            xml:"changed,attr"`
+	CoverArt  string     `json:"coverArt,omitempty" xml:"coverArt,attr,omitempty"`
+	Entries   []subChild `json:"entry,omitempty"    xml:"entry,omitempty"`
 }
 
 type subPlaylists struct {
-	Playlists []subPlaylist `xml:"playlist" json:"playlist"`
+	Playlists []subPlaylist `json:"playlist" xml:"playlist"`
 }
 
 type subScanStatus struct {
-	Scanning bool `xml:"scanning,attr" json:"scanning"`
-	Count    int  `xml:"count,attr" json:"count"`
+	Scanning bool `json:"scanning" xml:"scanning,attr"`
+	Count    int  `json:"count"    xml:"count,attr"`
 }
 
 type subUser struct {
-	Username          string `xml:"username,attr" json:"username"`
-	ScrobblingEnabled bool   `xml:"scrobblingEnabled,attr" json:"scrobblingEnabled"`
-	AdminRole         bool   `xml:"adminRole,attr" json:"adminRole"`
-	SettingsRole      bool   `xml:"settingsRole,attr" json:"settingsRole"`
-	DownloadRole      bool   `xml:"downloadRole,attr" json:"downloadRole"`
-	UploadRole        bool   `xml:"uploadRole,attr" json:"uploadRole"`
-	PlaylistRole      bool   `xml:"playlistRole,attr" json:"playlistRole"`
-	CoverArtRole      bool   `xml:"coverArtRole,attr" json:"coverArtRole"`
-	CommentRole       bool   `xml:"commentRole,attr" json:"commentRole"`
-	PodcastRole       bool   `xml:"podcastRole,attr" json:"podcastRole"`
-	StreamRole        bool   `xml:"streamRole,attr" json:"streamRole"`
-	JukeboxRole       bool   `xml:"jukeboxRole,attr" json:"jukeboxRole"`
-	ShareRole         bool   `xml:"shareRole,attr" json:"shareRole"`
-	Folders           []int  `xml:"folder" json:"folder"`
+	Username          string `json:"username"          xml:"username,attr"`
+	ScrobblingEnabled bool   `json:"scrobblingEnabled" xml:"scrobblingEnabled,attr"`
+	AdminRole         bool   `json:"adminRole"         xml:"adminRole,attr"`
+	SettingsRole      bool   `json:"settingsRole"      xml:"settingsRole,attr"`
+	DownloadRole      bool   `json:"downloadRole"      xml:"downloadRole,attr"`
+	UploadRole        bool   `json:"uploadRole"        xml:"uploadRole,attr"`
+	PlaylistRole      bool   `json:"playlistRole"      xml:"playlistRole,attr"`
+	CoverArtRole      bool   `json:"coverArtRole"      xml:"coverArtRole,attr"`
+	CommentRole       bool   `json:"commentRole"       xml:"commentRole,attr"`
+	PodcastRole       bool   `json:"podcastRole"       xml:"podcastRole,attr"`
+	StreamRole        bool   `json:"streamRole"        xml:"streamRole,attr"`
+	JukeboxRole       bool   `json:"jukeboxRole"       xml:"jukeboxRole,attr"`
+	ShareRole         bool   `json:"shareRole"         xml:"shareRole,attr"`
+	Folders           []int  `json:"folder"            xml:"folder"`
 }
 
 // subParam reads a parameter from the query or a posted form.
@@ -310,19 +311,27 @@ func writeSub(c *gin.Context, r *subResp) {
 		out, err := json.Marshal(map[string]*subResp{"subsonic-response": r})
 		if err != nil {
 			c.AbortWithStatus(http.StatusInternalServerError)
+
 			return
 		}
 
-		if cb := subParam(c, "callback"); subParam(c, "f") == "jsonp" && subCallbackRe.MatchString(cb) {
+		if cb := subParam(
+			c,
+			"callback",
+		); subParam(c, "f") == "jsonp" &&
+			subCallbackRe.MatchString(cb) {
 			c.Data(http.StatusOK, "text/javascript; charset=utf-8", []byte(cb+"("+string(out)+");"))
+
 			return
 		}
 
 		c.Data(http.StatusOK, "application/json; charset=utf-8", out)
+
 	default:
 		out, err := xml.Marshal(r)
 		if err != nil {
 			c.AbortWithStatus(http.StatusInternalServerError)
+
 			return
 		}
 
@@ -334,6 +343,7 @@ var subCallbackRe = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$.]{0,63}$`)
 
 func subFail(c *gin.Context, code int, msg string) {
 	r := newSubResp()
+
 	r.Status, r.Error = "failed", &subError{Code: code, Message: msg}
 	writeSub(c, r)
 }
@@ -345,6 +355,7 @@ func subAuth(c *gin.Context) bool {
 	user := subParam(c, "u")
 	if user == "" {
 		subFail(c, subErrMissing, "Required parameter is missing: u")
+
 		return false
 	}
 
@@ -353,9 +364,16 @@ func subAuth(c *gin.Context) bool {
 		sum := md5.Sum([]byte(webPassword() + salt)) //nolint:gosec // defined by the protocol
 
 		if user != DefaultUsername || salt == "" ||
-			subtle.ConstantTimeCompare([]byte(strings.ToLower(tok)), []byte(hex.EncodeToString(sum[:]))) != 1 {
+			subtle.ConstantTimeCompare(
+				[]byte(strings.ToLower(tok)),
+				[]byte(hex.EncodeToString(sum[:])),
+			) != 1 {
 			if user != DefaultUsername {
-				subFail(c, subErrTokenLDA, "Token login is not supported for this account, use the password login")
+				subFail(
+					c,
+					subErrTokenLDA,
+					"Token login is not supported for this account, use the password login",
+				)
 			} else {
 				subFail(c, subErrLogin, "Wrong username or password")
 			}
@@ -373,6 +391,7 @@ func subAuth(c *gin.Context) bool {
 		b, err := hex.DecodeString(enc)
 		if err != nil {
 			subFail(c, subErrLogin, "Wrong username or password")
+
 			return false
 		}
 
@@ -381,12 +400,18 @@ func subAuth(c *gin.Context) bool {
 
 	acc, err := clientAuthenticate(c, user, pass)
 	if errors.Is(err, errClientNoApps) {
-		subFail(c, subErrNoAccess, "This account may not use apps and devices: an admin can allow it under Users")
+		subFail(
+			c,
+			subErrNoAccess,
+			"This account may not use apps and devices: an admin can allow it under Users",
+		)
+
 		return false
 	}
 
 	if err != nil {
 		subFail(c, subErrLogin, "Wrong username or password")
+
 		return false
 	}
 
@@ -406,10 +431,18 @@ func HandleSubsonic(c *gin.Context) {
 	h, ok := subsonicMethods[method]
 	if !ok {
 		subFail(c, subErrNotFound, "Unknown method: "+method)
+
 		return
 	}
 
 	h(c)
+}
+
+// HandleSubsonicRoot answers the API's address itself (/subsonic) like a
+// ping, without a login: apps check that the address is reachable before
+// they log in.
+func HandleSubsonicRoot(c *gin.Context) {
+	writeSub(c, newSubResp())
 }
 
 var subsonicMethods map[string]func(*gin.Context)
@@ -428,7 +461,10 @@ func init() {
 		"ping":       ok,
 		"getLicense": with(func(r *subResp) { r.License = &subLicense{Valid: true} }),
 		"getOpenSubsonicExtensions": with(func(r *subResp) {
-			r.Extensions = []subExtension{{Name: "formPost", Versions: []int{1}}, {Name: "songLyrics", Versions: []int{1}}}
+			r.Extensions = []subExtension{
+				{Name: "formPost", Versions: []int{1}},
+				{Name: "songLyrics", Versions: []int{1}},
+			}
 		}),
 		"getMusicFolders":   subMusicFolders,
 		"getIndexes":        func(c *gin.Context) { subArtistIndex(c, false) },
@@ -498,11 +534,15 @@ func subGroups(c *gin.Context) []libGroup {
 func subMusicFolders(c *gin.Context) {
 	lang := requestLanguage(c)
 	r := newSubResp()
-	r.MusicFolders = &subFolders{Folders: []subFolder{}}
+
+	r.MusicFolders = &subFolders{Folders: make([]subFolder, 0)}
 
 	groups := groupsOf(accessOf(c), "album")
 	for i := range groups {
-		r.MusicFolders.Folders = append(r.MusicFolders.Folders, subFolder{ID: i + 1, Name: groupTitle(&groups[i], lang)})
+		r.MusicFolders.Folders = append(
+			r.MusicFolders.Folders,
+			subFolder{ID: i + 1, Name: groupTitle(&groups[i], lang)},
+		)
 	}
 
 	writeSub(c, r)
@@ -511,9 +551,15 @@ func subMusicFolders(c *gin.Context) {
 func subGetUser(c *gin.Context) {
 	acc := accessOf(c)
 	r := newSubResp()
+
 	r.User = &subUser{
-		Username: acc.Name, ScrobblingEnabled: true, AdminRole: acc.Admin(), DownloadRole: acc.CanDownload(),
-		CoverArtRole: true, StreamRole: true, Folders: []int{},
+		Username:          acc.Name,
+		ScrobblingEnabled: true,
+		AdminRole:         acc.Admin(),
+		DownloadRole:      acc.CanDownload(),
+		CoverArtRole:      true,
+		StreamRole:        true,
+		Folders:           make([]int, 0),
 	}
 
 	for i := range groupsOf(acc, "album") {
@@ -534,9 +580,27 @@ const subArticles = "The El La Los Las Le Les Die Der Das"
 
 // subQuery runs an item query of the account's music groups without a
 // total.
-func subQuery(c *gin.Context, code byte, cond string, args []any, order string, start, limit int) ([]jfRow, []jfItem) {
+func subQuery(
+	c *gin.Context,
+	code byte,
+	cond string,
+	args []any,
+	order string,
+	start, limit int,
+) ([]jfRow, []jfItem) {
 	k := jfKinds[code]
-	rows, _ := jfRows(k, jfQuery{Groups: subGroups(c), Cond: cond, Args: args, Order: order, Start: start, Limit: limit, NoTotal: true})
+	rows, _ := jfRows(
+		k,
+		jfQuery{
+			Groups:  subGroups(c),
+			Cond:    cond,
+			Args:    args,
+			Order:   order,
+			Start:   start,
+			Limit:   limit,
+			NoTotal: true,
+		},
+	)
 
 	return rows, jfItems(k, rows, "", requestLanguage(c))
 }
@@ -552,7 +616,11 @@ func subArtists(c *gin.Context, cond string, args []any, start, limit int) []sub
 	out := make([]subArtist, 0, len(rows))
 	for i := range rows {
 		id := subArtistID(rows[i].ID)
-		out = append(out, subArtist{ID: id, Name: items[i].Name, CoverArt: id, AlbumCount: rows[i].Children})
+
+		out = append(
+			out,
+			subArtist{ID: id, Name: items[i].Name, CoverArt: id, AlbumCount: rows[i].Children},
+		)
 	}
 
 	return out
@@ -567,24 +635,21 @@ func subIndexKey(name string) string {
 		}
 	}
 
-	for _, r := range name {
-		if unicode.IsLetter(r) {
-			return strings.ToUpper(string(r))
-		}
-
-		break
+	// The first character: a letter, else "#".
+	if r, _ := utf8.DecodeRuneInString(name); unicode.IsLetter(r) {
+		return strings.ToUpper(string(r))
 	}
 
 	return "#"
 }
 
 func subArtistIndex(c *gin.Context, id3 bool) {
-	idx := &subIndexes{IgnoredArticles: subArticles, Index: []subIndex{}}
+	idx := &subIndexes{IgnoredArticles: subArticles, Index: make([]subIndex, 0)}
 	if !id3 {
 		idx.LastModified = time.Now().UnixMilli()
 	}
 
-	byKey := map[string]int{}
+	byKey := make(map[string]int)
 
 	for _, a := range subArtists(c, "", nil, 0, 0) {
 		if !id3 {
@@ -631,18 +696,21 @@ func subGetArtist(c *gin.Context) {
 	id, ok := subID(c, "ar")
 	if !ok {
 		subFail(c, subErrNotFound, "Artist not found")
+
 		return
 	}
 
 	art, albums, ok := subArtistAlbums(c, id)
 	if !ok {
 		subFail(c, subErrNotFound, "Artist not found")
+
 		return
 	}
 
 	art.Albums = albums
 
 	r := newSubResp()
+
 	r.Artist = art
 	writeSub(c, r)
 }
@@ -655,17 +723,27 @@ func subArtistAlbums(c *gin.Context, id uint64) (*subArtist, []subAlbum, bool) {
 		return nil, nil, false
 	}
 
-	return &subArtist{ID: subArtistID(id), Name: albums[0].Artist, CoverArt: subArtistID(id), AlbumCount: len(albums)}, albums, true
+	return &subArtist{
+		ID:         subArtistID(id),
+		Name:       albums[0].Artist,
+		CoverArt:   subArtistID(id),
+		AlbumCount: len(albums),
+	}, albums, true
 }
 
 func subGetArtistInfo(c *gin.Context, id3 bool) {
 	id, ok := subID(c, "ar")
 	if !ok {
 		subFail(c, subErrNotFound, "Artist not found")
+
 		return
 	}
 
-	bio := database.Getdatarow[string](false, "SELECT COALESCE(bio, '') FROM dbartists WHERE id = ?", &id)
+	bio := database.Getdatarow[string](
+		false,
+		"SELECT COALESCE(bio, '') FROM dbartists WHERE id = ?",
+		&id,
+	)
 	info := &subArtistInfo{Biography: bio}
 
 	r := newSubResp()
@@ -688,9 +766,20 @@ func subAlbums(c *gin.Context, cond string, args []any, order string, start, lim
 	for i := range rows {
 		r := &rows[i]
 		id := subAlbumID(r.ID)
+
 		out = append(out, subAlbum{
-			ID: id, Name: items[i].Name, Artist: r.Artist, ArtistID: subArtistID(r.ArtistID), CoverArt: id, SongCount: r.Children,
-			Duration: int(r.Runtime), Created: subTime(r.Created), Year: r.Year, Genre: firstGenre(r.Genres),
+			ID:        id,
+			Name:      items[i].Name,
+			Artist:    r.Artist,
+			ArtistID:  subArtistID(r.ArtistID),
+			CoverArt:  id,
+			SongCount: r.Children,
+			Duration: int(
+				r.Runtime,
+			),
+			Created: subTime(r.Created),
+			Year:    r.Year,
+			Genre:   firstGenre(r.Genres),
 		})
 	}
 
@@ -700,9 +789,20 @@ func subAlbums(c *gin.Context, cond string, args []any, order string, start, lim
 // child is the album as a folder (the non-ID3 calls).
 func (a *subAlbum) child() subChild {
 	return subChild{
-		ID: a.ID, Parent: a.ArtistID, IsDir: true, Title: a.Name, Album: a.Name, Artist: a.Artist, Year: a.Year,
-		Genre: a.Genre, CoverArt: a.CoverArt, Created: a.Created, Duration: a.Duration, SongCount: a.SongCount,
-		AlbumID: a.ID, ArtistID: a.ArtistID,
+		ID:        a.ID,
+		Parent:    a.ArtistID,
+		IsDir:     true,
+		Title:     a.Name,
+		Album:     a.Name,
+		Artist:    a.Artist,
+		Year:      a.Year,
+		Genre:     a.Genre,
+		CoverArt:  a.CoverArt,
+		Created:   a.Created,
+		Duration:  a.Duration,
+		SongCount: a.SongCount,
+		AlbumID:   a.ID,
+		ArtistID:  a.ArtistID,
 	}
 }
 
@@ -724,19 +824,23 @@ func subGetAlbum(c *gin.Context) {
 	id, ok := subID(c, "al")
 	if !ok {
 		subFail(c, subErrNotFound, "Album not found")
+
 		return
 	}
 
 	albums := subAlbums(c, " AND x.id = ?", []any{id}, "", 0, 1)
 	if len(albums) == 0 {
 		subFail(c, subErrNotFound, "Album not found")
+
 		return
 	}
 
 	a := albums[0]
+
 	a.Songs = subSongList(c, " AND x.parent_id = ?", []any{id}, subTrackOrder, 0, 0)
 
 	r := newSubResp()
+
 	r.Album = &a
 	writeSub(c, r)
 }
@@ -774,12 +878,20 @@ func subAlbumListOrder(c *gin.Context) (order, cond string, args []any, ok bool)
 		}
 
 		return "x.year", " AND x.year BETWEEN ? AND ?", []any{from, to}, true
+
 	case "byGenre":
-		return "x.name COLLATE NOCASE", subGenreCond, []any{"%," + subParam(c, "genre") + ",%"}, true
+		return "x.name COLLATE NOCASE", subGenreCond, []any{
+			"%," + subParam(c, "genre") + ",%",
+		}, true
+
 	case "frequent", "highest":
 		return subPlaysExpr + " DESC", " AND " + subPlaysExpr + " > 0", []any{user, user}, true
 	case "recent":
-		return subLastPlayedExpr + " DESC", " AND " + subLastPlayedExpr + " IS NOT NULL", []any{user, user}, true
+		return subLastPlayedExpr + " DESC", " AND " + subLastPlayedExpr + " IS NOT NULL", []any{
+			user,
+			user,
+		}, true
+
 	case "starred":
 		cond, args := favoriteCond(user, "album", "x.id")
 		return "x.name COLLATE NOCASE", " AND " + cond, args, true
@@ -792,17 +904,25 @@ func subGetAlbumList(c *gin.Context, id3 bool) {
 	order, cond, args, ok := subAlbumListOrder(c)
 	if !ok {
 		subFail(c, subErrMissing, "Required parameter is missing or unknown: type")
+
 		return
 	}
 
-	albums := subAlbums(c, cond, args, order, max(subInt(c, "offset", 0), 0), min(max(subInt(c, "size", 10), 1), 500))
+	albums := subAlbums(
+		c,
+		cond,
+		args,
+		order,
+		max(subInt(c, "offset", 0), 0),
+		min(max(subInt(c, "size", 10), 1), 500),
+	)
 
 	r := newSubResp()
 
 	if id3 {
 		r.AlbumList2 = &subAlbumList{Albums: albums}
 	} else {
-		r.AlbumList = &subChildList{Albums: []subChild{}}
+		r.AlbumList = &subChildList{Albums: make([]subChild, 0)}
 		for i := range albums {
 			r.AlbumList.Albums = append(r.AlbumList.Albums, albums[i].child())
 		}
@@ -812,16 +932,16 @@ func subGetAlbumList(c *gin.Context, id3 bool) {
 }
 
 func subGetGenres(c *gin.Context) {
-	in, args := listsOf(subGroups(c))
+	cond, args := groupsCond(subGroups(c), "e")
 
 	rows := database.StructscanT[struct {
 		Genres string `db:"genres"`
 		Songs  int    `db:"songs"`
 	}](false, 1024, "SELECT d.genres, (SELECT count() FROM album_files f WHERE f.album_id = e.id) AS songs FROM albums e "+
-		"INNER JOIN dbalbums d ON d.id = e.dbalbum_id WHERE COALESCE(d.genres, '') != '' AND e.listname"+in+
+		"INNER JOIN dbalbums d ON d.id = e.dbalbum_id WHERE COALESCE(d.genres, '') != '' AND "+cond+
 		" AND EXISTS (SELECT 1 FROM album_files f WHERE f.album_id = e.id)", args...)
 
-	counts := map[string]*subGenre{}
+	counts := make(map[string]*subGenre)
 
 	for _, r := range rows {
 		for g := range strings.SplitSeq(r.Genres, ",") {
@@ -835,6 +955,7 @@ func subGetGenres(c *gin.Context) {
 			}
 
 			counts[g].AlbumCount++
+
 			counts[g].SongCount += r.Songs
 		}
 	}
@@ -844,9 +965,13 @@ func subGetGenres(c *gin.Context) {
 		out = append(out, *g)
 	}
 
-	slices.SortFunc(out, func(a, b subGenre) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	slices.SortFunc(
+		out,
+		func(a, b subGenre) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) },
+	)
 
 	r := newSubResp()
+
 	r.Genres = &subGenres{Genres: out}
 	writeSub(c, r)
 }
@@ -859,7 +984,13 @@ const subTrackOrder = "x.pidx, x.idx, x.loc"
 var subTrackNumberRe = regexp.MustCompile(`^(\d{1,2}[-.])?\d{1,3}\s*[-._)]?\s+`)
 
 // subSongList returns songs (cond and order on the track query).
-func subSongList(c *gin.Context, cond string, args []any, order string, start, limit int) []subChild {
+func subSongList(
+	c *gin.Context,
+	cond string,
+	args []any,
+	order string,
+	start, limit int,
+) []subChild {
 	rows, items := subQuery(c, jfTrack, cond, args, order, start, limit)
 
 	out := make([]subChild, 0, len(rows))
@@ -874,11 +1005,37 @@ func subSong(r *jfRow, it *jfItem) subChild {
 	album := subAlbumID(r.ParentID)
 
 	s := subChild{
-		ID: subSongID(r.ID), Parent: album, Title: it.Name, Album: r.ParentName, Artist: r.Artist, Track: r.Idx, Year: r.Year,
-		Genre: firstGenre(r.Genres), CoverArt: album, Size: r.Size, ContentType: mediaContentType(r.Location),
-		Suffix: strings.TrimPrefix(strings.ToLower(path.Ext(r.Location)), "."), Duration: int(r.Runtime), BitRate: r.Bitrate,
-		Path: strings.TrimPrefix(strings.ReplaceAll(r.Location, "\\", "/"), "/"), DiscNumber: r.Pidx, Created: subTime(r.Created),
-		AlbumID: album, ArtistID: subArtistID(r.ArtistID), Type: "music", MediaType: "song",
+		ID: subSongID(
+			r.ID,
+		),
+		Parent: album,
+		Title:  it.Name,
+		Album:  r.ParentName,
+		Artist: r.Artist,
+		Track:  r.Idx,
+		Year:   r.Year,
+		Genre: firstGenre(
+			r.Genres,
+		),
+		CoverArt:    album,
+		Size:        r.Size,
+		ContentType: mediaContentType(r.Location),
+		Suffix: strings.TrimPrefix(
+			strings.ToLower(path.Ext(r.Location)),
+			".",
+		),
+		Duration: int(r.Runtime),
+		BitRate:  r.Bitrate,
+		Path: strings.TrimPrefix(
+			strings.ReplaceAll(r.Location, "\\", "/"),
+			"/",
+		),
+		DiscNumber: r.Pidx,
+		Created:    subTime(r.Created),
+		AlbumID:    album,
+		ArtistID:   subArtistID(r.ArtistID),
+		Type:       "music",
+		MediaType:  "song",
 	}
 
 	if s.BitRate == 0 && r.Runtime > 0 {
@@ -892,47 +1049,65 @@ func subGetSong(c *gin.Context) {
 	id, ok := subID(c, "tr")
 	if !ok {
 		subFail(c, subErrNotFound, "Song not found")
+
 		return
 	}
 
 	songs := subSongList(c, " AND x.id = ?", []any{id}, "", 0, 1)
 	if len(songs) == 0 {
 		subFail(c, subErrNotFound, "Song not found")
+
 		return
 	}
 
 	r := newSubResp()
+
 	r.Song = &songs[0]
 	writeSub(c, r)
 }
 
 func subGetRandomSongs(c *gin.Context) {
-	cond, args := "", []any{}
+	cond, args := "", make([]any, 0)
 
 	if g := subParam(c, "genre"); g != "" {
 		cond += subGenreCond
+
 		args = append(args, "%,"+g+",%")
 	}
 
 	if y := subInt(c, "fromYear", 0); y > 0 {
 		cond += " AND x.year >= ?"
+
 		args = append(args, y)
 	}
 
 	if y := subInt(c, "toYear", 0); y > 0 {
 		cond += " AND x.year <= ?"
+
 		args = append(args, y)
 	}
 
 	r := newSubResp()
-	r.RandomSongs = &subSongs{Songs: subSongList(c, cond, args, "random()", 0, min(max(subInt(c, "size", 10), 1), 500))}
+
+	r.RandomSongs = &subSongs{
+		Songs: subSongList(c, cond, args, "random()", 0, min(max(subInt(c, "size", 10), 1), 500)),
+	}
 	writeSub(c, r)
 }
 
 func subGetSongsByGenre(c *gin.Context) {
 	r := newSubResp()
-	r.SongsByGenre = &subSongs{Songs: subSongList(c, subGenreCond, []any{"%," + subParam(c, "genre") + ",%"},
-		"x.parent_name, "+subTrackOrder, max(subInt(c, "offset", 0), 0), min(max(subInt(c, "count", 10), 1), 500))}
+
+	r.SongsByGenre = &subSongs{
+		Songs: subSongList(
+			c,
+			subGenreCond,
+			[]any{"%," + subParam(c, "genre") + ",%"},
+			"x.parent_name, "+subTrackOrder,
+			max(subInt(c, "offset", 0), 0),
+			min(max(subInt(c, "count", 10), 1), 500),
+		),
+	}
 	writeSub(c, r)
 }
 
@@ -945,10 +1120,15 @@ func subGetDirectory(c *gin.Context) {
 		art, albums, ok := subArtistAlbums(c, id)
 		if !ok {
 			subFail(c, subErrNotFound, "Directory not found")
+
 			return
 		}
 
-		r.Directory = &subDirectory{ID: art.ID, Name: art.Name, Children: make([]subChild, 0, len(albums))}
+		r.Directory = &subDirectory{
+			ID:       art.ID,
+			Name:     art.Name,
+			Children: make([]subChild, 0, len(albums)),
+		}
 		for i := range albums {
 			r.Directory.Children = append(r.Directory.Children, albums[i].child())
 		}
@@ -962,12 +1142,17 @@ func subGetDirectory(c *gin.Context) {
 		albums := subAlbums(c, " AND x.id = ?", []any{id}, "", 0, 1)
 		if len(albums) == 0 {
 			subFail(c, subErrNotFound, "Directory not found")
+
 			return
 		}
 
 		a := albums[0]
+
 		r.Directory = &subDirectory{
-			ID: a.ID, Parent: a.ArtistID, Name: a.Name, Children: subSongList(c, " AND x.parent_id = ?", []any{id}, subTrackOrder, 0, 0),
+			ID:       a.ID,
+			Parent:   a.ArtistID,
+			Name:     a.Name,
+			Children: subSongList(c, " AND x.parent_id = ?", []any{id}, subTrackOrder, 0, 0),
 		}
 
 		writeSub(c, r)
@@ -986,19 +1171,36 @@ func subSearchAll(c *gin.Context, id3 bool) {
 		return max(subInt(c, offset, 0), 0), min(max(subInt(c, count, 20), 0), 500)
 	}
 
-	res := &subSearch{Artists: []subArtist{}, Albums: []subAlbum{}, Songs: []subChild{}}
+	res := &subSearch{
+		Artists: make([]subArtist, 0),
+		Albums:  make([]subAlbum, 0),
+		Songs:   make([]subChild, 0),
+	}
 
 	if start, n := page("artistCount", "artistOffset"); n > 0 {
 		res.Artists = subArtists(c, " AND x.name LIKE ?", []any{like}, start, n)
 	}
 
 	if start, n := page("albumCount", "albumOffset"); n > 0 {
-		res.Albums = subAlbums(c, " AND (x.name LIKE ? OR x.artist LIKE ?)", []any{like, like}, "x.name COLLATE NOCASE", start, n)
+		res.Albums = subAlbums(
+			c,
+			" AND (x.name LIKE ? OR x.artist LIKE ?)",
+			[]any{like, like},
+			"x.name COLLATE NOCASE",
+			start,
+			n,
+		)
 	}
 
 	if start, n := page("songCount", "songOffset"); n > 0 {
-		res.Songs = subSongList(c, " AND (x.name LIKE ? OR x.loc LIKE ? OR x.artist LIKE ?)", []any{like, like, like},
-			"x.parent_name, "+subTrackOrder, start, n)
+		res.Songs = subSongList(
+			c,
+			" AND (x.name LIKE ? OR x.loc LIKE ? OR x.artist LIKE ?)",
+			[]any{like, like, like},
+			"x.parent_name, "+subTrackOrder,
+			start,
+			n,
+		)
 	}
 
 	r := newSubResp()
@@ -1024,33 +1226,52 @@ func subGetCoverArt(c *gin.Context) {
 		albumID, _ = strconv.ParseUint(id[2:], 10, 64)
 	case strings.HasPrefix(id, "tr"):
 		n, _ := strconv.ParseUint(id[2:], 10, 64)
-		albumID = database.Getdatarow[uint64](false, "SELECT album_id FROM album_files WHERE id = ?", &n)
+
+		albumID = database.Getdatarow[uint64](
+			false,
+			"SELECT album_id FROM album_files WHERE id = ?",
+			&n,
+		)
+
 	case strings.HasPrefix(id, "ar"):
 		n, _ := strconv.ParseUint(id[2:], 10, 64)
 		if subArtistImage(c, n, full) {
 			return
 		}
 
-		in, args := listsOf(subGroups(c))
-		albumID = database.Getdatarow[uint64](false, "SELECT e.id FROM albums e INNER JOIN dbalbums d ON d.id = e.dbalbum_id WHERE "+
-			"COALESCE("+jfAlbumArtist+", 0) = ? AND EXISTS (SELECT 1 FROM album_files f WHERE f.album_id = e.id) AND e.listname"+in+" LIMIT 1",
+		cond, args := groupsCond(subGroups(c), "e")
+
+		albumID = database.Getdatarow[uint64](
+			false,
+			"SELECT e.id FROM albums e INNER JOIN dbalbums d ON d.id = e.dbalbum_id WHERE "+
+				"COALESCE("+jfAlbumArtist+", 0) = ? AND EXISTS (SELECT 1 FROM album_files f WHERE f.album_id = e.id) AND "+cond+" LIMIT 1",
 			append([]any{n}, args...)...)
 	}
 
 	k := libKindByType("album")
 	if albumID == 0 || !accessOf(c).allowsEntry(k, &albumID) {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
-	dbID := database.Getdatarow[uint64](false, "SELECT dbalbum_id FROM albums WHERE id = ?", &albumID)
+	dbID := database.Getdatarow[uint64](
+		false,
+		"SELECT dbalbum_id FROM albums WHERE id = ?",
+		&albumID,
+	)
 	serveCover(c, "album", dbID, full)
 }
 
 // subArtistImage sends an artist's own image, if it has one.
 func subArtistImage(c *gin.Context, id uint64, full bool) bool {
-	img := database.Getdatarow[string](false, "SELECT COALESCE(image_url, '') FROM dbartists WHERE id = ?", &id)
-	if !strings.HasPrefix(img, "http") || len(subArtists(c, " AND x.id = ?", []any{id}, 0, 1)) == 0 {
+	img := database.Getdatarow[string](
+		false,
+		"SELECT COALESCE(image_url, '') FROM dbartists WHERE id = ?",
+		&id,
+	)
+	if !strings.HasPrefix(img, "http") ||
+		len(subArtists(c, " AND x.id = ?", []any{id}, 0, 1)) == 0 {
 		return false
 	}
 
@@ -1075,6 +1296,7 @@ func subStream(c *gin.Context) {
 	id, ok := subID(c, "tr")
 	if !ok {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -1084,15 +1306,25 @@ func subStream(c *gin.Context) {
 	loc := database.Getdatarow[string](false, "SELECT location FROM album_files WHERE id = ?", &id)
 	ext := strings.TrimPrefix(strings.ToLower(path.Ext(loc)), ".")
 
-	rate := database.Getdatarow[int](false, "SELECT COALESCE(bitrate, 0) FROM album_files WHERE id = ?", &id)
+	rate := database.Getdatarow[int](
+		false,
+		"SELECT COALESCE(bitrate, 0) FROM album_files WHERE id = ?",
+		&id,
+	)
 	if rate == 0 {
-		size := database.Getdatarow[int64](false,
-			"SELECT CASE WHEN runtime_ms > 0 THEN file_size * 8 / runtime_ms ELSE 0 END FROM album_files WHERE id = ?", &id)
+		size := database.Getdatarow[int64](
+			false,
+			"SELECT CASE WHEN runtime_ms > 0 THEN file_size * 8 / runtime_ms ELSE 0 END FROM album_files WHERE id = ?",
+			&id,
+		)
+
 		rate = int(size)
 	}
 
-	if format == "raw" || ((format == "" || format == ext) && (maxRate == 0 || (rate > 0 && rate <= maxRate))) {
+	if format == "raw" ||
+		((format == "" || format == ext) && (maxRate == 0 || (rate > 0 && rate <= maxRate))) {
 		serveMediaFile(c, "track", id)
+
 		return
 	}
 
@@ -1101,7 +1333,10 @@ func subStream(c *gin.Context) {
 		kbps = 320
 	}
 
-	c.Params = gin.Params{{Key: "kind", Value: "track"}, {Key: "id", Value: strconv.FormatUint(id, 10)}}
+	c.Params = gin.Params{
+		{Key: "kind", Value: "track"},
+		{Key: "id", Value: strconv.FormatUint(id, 10)},
+	}
 	streamPlayFile(c, strconv.Itoa(kbps))
 }
 
@@ -1109,6 +1344,7 @@ func subDownload(c *gin.Context) {
 	id, ok := subID(c, "tr")
 	if !ok || !accessOf(c).CanDownload() {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -1146,22 +1382,47 @@ func subScrobble(c *gin.Context) {
 
 		if !submission {
 			_, _ = recordPlayProgress(acc.Name, playReport{
-				SID: sid, Kind: "track", FileID: n, State: "start", Dur: dur, Title: title, Mode: "direct", Quality: "original",
-				Client: c.ClientIP(),
+				SID:     sid,
+				Kind:    "track",
+				FileID:  n,
+				State:   "start",
+				Dur:     dur,
+				Title:   title,
+				Mode:    "direct",
+				Quality: "original",
+				Client:  c.ClientIP(),
 			})
 
 			continue
 		}
 
 		fid := uint(n)
-		h := database.PlayHistory{Username: acc.Name, Kind: "track", FileID: fid, Title: title, Position: dur, Duration: dur}
+		h := database.PlayHistory{
+			Username: acc.Name,
+			Kind:     "track",
+			FileID:   fid,
+			Title:    title,
+			Position: dur,
+			Duration: dur,
+		}
 
 		if err := database.PlayProgress(&h, true); err == nil {
-			session := database.StartPlaySession(acc.Name, "track", fid, title, "direct", "original", false)
+			session := database.StartPlaySession(
+				acc.Name,
+				"track",
+				fid,
+				title,
+				"direct",
+				"original",
+				false,
+			)
 			database.AddPlaySeconds(session, dur, "direct")
 		}
 
-		_, _ = recordPlayProgress(acc.Name, playReport{SID: sid, Kind: "track", FileID: n, State: "stop", Client: c.ClientIP()})
+		_, _ = recordPlayProgress(
+			acc.Name,
+			playReport{SID: sid, Kind: "track", FileID: n, State: "stop", Client: c.ClientIP()},
+		)
 	}
 
 	writeSub(c, newSubResp())
@@ -1214,9 +1475,10 @@ func subStar(c *gin.Context, on bool) {
 
 func subGetStarred(c *gin.Context, id3 bool) {
 	user := accName(accessOf(c))
-	res := &subSearch{Artists: []subArtist{}}
+	res := &subSearch{Artists: make([]subArtist, 0)}
 
 	cond, args := favoriteCond(user, "album", "x.id")
+
 	res.Albums = subAlbums(c, " AND "+cond, args, "x.name COLLATE NOCASE", 0, 0)
 
 	cond, args = favoriteCond(user, "track", "x.id")
@@ -1249,9 +1511,17 @@ func subPlaylistSongs(c *gin.Context, id uint) ([]subChild, []uint, int) {
 		return nil, nil, len(files)
 	}
 
-	rows, items := subQuery(c, jfTrack, " AND x.id IN (?"+strings.Repeat(", ?", len(ids)-1)+")", ids, "", 0, 0)
+	rows, items := subQuery(
+		c,
+		jfTrack,
+		" AND x.id IN (?"+strings.Repeat(", ?", len(ids)-1)+")",
+		ids,
+		"",
+		0,
+		0,
+	)
 
-	byID := map[uint64]subChild{}
+	byID := make(map[uint64]subChild)
 	for i := range rows {
 		byID[rows[i].ID] = subSong(&rows[i], &items[i])
 	}
@@ -1277,8 +1547,16 @@ func subPlaylistOf(c *gin.Context, p *database.Playlist, entries bool) (subPlayl
 	songs, _, files := subPlaylistSongs(c, p.ID)
 
 	out := subPlaylist{
-		ID: strconv.FormatUint(uint64(p.ID), 10), Name: p.Name, Owner: p.Username, Public: p.Shared, SongCount: len(songs),
-		Created: subTime(p.Updated), Changed: subTime(p.Updated),
+		ID: strconv.FormatUint(
+			uint64(p.ID),
+			10,
+		),
+		Name:      p.Name,
+		Owner:     p.Username,
+		Public:    p.Shared,
+		SongCount: len(songs),
+		Created:   subTime(p.Updated),
+		Changed:   subTime(p.Updated),
 	}
 
 	for _, s := range songs {
@@ -1292,7 +1570,7 @@ func subPlaylistOf(c *gin.Context, p *database.Playlist, entries bool) (subPlayl
 	if entries {
 		out.Entries = songs
 		if out.Entries == nil {
-			out.Entries = []subChild{}
+			out.Entries = make([]subChild, 0)
 		}
 	}
 
@@ -1301,7 +1579,8 @@ func subPlaylistOf(c *gin.Context, p *database.Playlist, entries bool) (subPlayl
 
 func subGetPlaylists(c *gin.Context) {
 	r := newSubResp()
-	r.Playlists = &subPlaylists{Playlists: []subPlaylist{}}
+
+	r.Playlists = &subPlaylists{Playlists: make([]subPlaylist, 0)}
 
 	for _, p := range database.GetPlaylists(accName(accessOf(c))) {
 		if pl, ok := subPlaylistOf(c, &p, false); ok {
@@ -1330,15 +1609,24 @@ func subSmartPlaylist(c *gin.Context, v *savedView, entries bool) (subPlaylist, 
 	var songs []subChild
 
 	for i := range rows {
-		songs = append(songs, subSongList(c, " AND x.parent_id = ?", []any{rows[i].ID}, subTrackOrder, 0, 0)...)
+		songs = append(
+			songs,
+			subSongList(c, " AND x.parent_id = ?", []any{rows[i].ID}, subTrackOrder, 0, 0)...)
 		if len(songs) >= libPlayAllMax {
 			break
 		}
 	}
 
 	out := subPlaylist{
-		ID: "sv" + strconv.FormatUint(smartID(v), 10), Name: v.Name, Owner: accName(accessOf(c)), SongCount: len(songs),
-		Created: subTime(""), Changed: subTime(""),
+		ID: "sv" + strconv.FormatUint(
+			smartID(v),
+			10,
+		),
+		Name:      v.Name,
+		Owner:     accName(accessOf(c)),
+		SongCount: len(songs),
+		Created:   subTime(""),
+		Changed:   subTime(""),
 	}
 
 	for _, s := range songs {
@@ -1352,7 +1640,7 @@ func subSmartPlaylist(c *gin.Context, v *savedView, entries bool) (subPlaylist, 
 	if entries {
 		out.Entries = songs
 		if out.Entries == nil {
-			out.Entries = []subChild{}
+			out.Entries = make([]subChild, 0)
 		}
 	}
 
@@ -1379,6 +1667,7 @@ func subGetPlaylist(c *gin.Context) {
 		if v, ok := smartView(accName(accessOf(c)), n); ok {
 			if pl, ok := subSmartPlaylist(c, v, true); ok {
 				r := newSubResp()
+
 				r.Playlist = &pl
 				writeSub(c, r)
 
@@ -1394,12 +1683,14 @@ func subGetPlaylist(c *gin.Context) {
 	p, ok := subPlaylistParam(c, "id")
 	if !ok {
 		subFail(c, subErrNotFound, "Playlist not found")
+
 		return
 	}
 
 	pl, _ := subPlaylistOf(c, p, true)
 
 	r := newSubResp()
+
 	r.Playlist = &pl
 	writeSub(c, r)
 }
@@ -1431,6 +1722,7 @@ func subCreatePlaylist(c *gin.Context) {
 		p = old
 		if old.Username != user {
 			subFail(c, 50, "Not your playlist")
+
 			return
 		}
 
@@ -1439,17 +1731,20 @@ func subCreatePlaylist(c *gin.Context) {
 		}
 	} else if err := database.SavePlaylist(p); err != nil {
 		subFail(c, subErrGeneric, err.Error())
+
 		return
 	}
 
 	if err := subAddSongs(c, p.ID, subParams(c, "songId")); err != nil {
 		subFail(c, subErrGeneric, err.Error())
+
 		return
 	}
 
 	pl, _ := subPlaylistOf(c, p, true)
 
 	r := newSubResp()
+
 	r.Playlist = &pl
 	writeSub(c, r)
 }
@@ -1463,6 +1758,7 @@ func subUpdatePlaylist(c *gin.Context) {
 	p, ok := subPlaylistParam(c, "playlistId")
 	if !ok || p.Username != user {
 		subFail(c, subErrNotFound, "Playlist not found")
+
 		return
 	}
 
@@ -1477,20 +1773,24 @@ func subUpdatePlaylist(c *gin.Context) {
 
 		if err := database.SavePlaylist(p); err != nil {
 			subFail(c, subErrGeneric, err.Error())
+
 			return
 		}
 	}
 
 	if remove := subParams(c, "songIndexToRemove"); len(remove) > 0 {
 		_, from, _ := subPlaylistSongs(c, p.ID)
-		kinds := map[uint]string{}
+		kinds := make(map[uint]string)
 
 		for _, it := range database.GetPlaylistItems(&p.ID) {
 			kinds[it.ID] = it.Kind
 		}
 
 		for _, s := range remove {
-			if i, err := strconv.Atoi(s); err == nil && i >= 0 && i < len(from) && kinds[from[i]] == "track" {
+			if i, err := strconv.Atoi(
+				s,
+			); err == nil && i >= 0 && i < len(from) &&
+				kinds[from[i]] == "track" {
 				_ = database.RemovePlaylistItem(user, &p.ID, &from[i])
 			}
 		}
@@ -1498,6 +1798,7 @@ func subUpdatePlaylist(c *gin.Context) {
 
 	if err := subAddSongs(c, p.ID, subParams(c, "songIdToAdd")); err != nil {
 		subFail(c, subErrGeneric, err.Error())
+
 		return
 	}
 
@@ -1508,6 +1809,7 @@ func subDeletePlaylist(c *gin.Context) {
 	p, ok := subPlaylistParam(c, "id")
 	if !ok || database.DeletePlaylist(accName(accessOf(c)), &p.ID) != nil {
 		subFail(c, subErrNotFound, "Playlist not found")
+
 		return
 	}
 

@@ -134,6 +134,7 @@ func (p *Provider) SendNotification(
 			}
 
 			var pushResp pushbulletPushResponse
+
 			if unmarshalErr := json.Unmarshal(body, &pushResp); unmarshalErr != nil {
 				return errors.New(
 					logger.JoinStrings("failed to decode response: ", unmarshalErr.Error()),

@@ -10,7 +10,9 @@ import (
 func TestWriteCollectedEpisodesToDB(t *testing.T) {
 	useTestDB(t)
 
-	if err := database.ExecNErr("insert into dbseries (id, seriename) values (1, 'Show')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbseries (id, seriename) values (1, 'Show')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -28,19 +30,31 @@ func TestWriteCollectedEpisodesToDB(t *testing.T) {
 		episodeKey(1, 2): {Season: 1, Episode: 2, Title: "Second", AbsoluteNumber: 2},
 	}, &dbid)
 
-	if got := database.Getdatarow[string](false, "select title from dbserie_episodes where dbserie_id = 1 and season = '1' and episode = '1'"); got != "Pilot" {
+	if got := database.Getdatarow[string](
+		false,
+		"select title from dbserie_episodes where dbserie_id = 1 and season = '1' and episode = '1'",
+	); got != "Pilot" {
 		t.Errorf("existing episode title = %q, want updated to Pilot", got)
 	}
 
-	if got := database.Getdatarow[string](false, "select identifier from dbserie_episodes where dbserie_id = 1 and episode = '2'"); got != "S01E02" {
+	if got := database.Getdatarow[string](
+		false,
+		"select identifier from dbserie_episodes where dbserie_id = 1 and episode = '2'",
+	); got != "S01E02" {
 		t.Errorf("inserted identifier = %q", got)
 	}
 
-	if got := database.Getdatarow[int](false, "select count() from dbserie_episodes where dbserie_id = 1 and episode = '2' and first_aired is null"); got != 1 {
+	if got := database.Getdatarow[int](
+		false,
+		"select count() from dbserie_episodes where dbserie_id = 1 and episode = '2' and first_aired is null",
+	); got != 1 {
 		t.Error("unknown air date not stored as NULL")
 	}
 
-	if got := database.Getdatarow[int](false, "select count() from dbserie_episodes where dbserie_id = 1"); got != 2 {
+	if got := database.Getdatarow[int](
+		false,
+		"select count() from dbserie_episodes where dbserie_id = 1",
+	); got != 2 {
 		t.Errorf("episode rows = %d, want 2", got)
 	}
 }
@@ -48,7 +62,9 @@ func TestWriteCollectedEpisodesToDB(t *testing.T) {
 func TestWriteCollectedEpisodesKeepsStoredValues(t *testing.T) {
 	useTestDB(t)
 
-	if err := database.ExecNErr("insert into dbseries (id, seriename) values (1, 'Show')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbseries (id, seriename) values (1, 'Show')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -67,8 +83,10 @@ func TestWriteCollectedEpisodesKeepsStoredValues(t *testing.T) {
 		episodeKey(0, 1): {Season: 0, Episode: 1, Title: "Special (new)"},
 	}, &dbid)
 
-	row := database.Getdatarow[string](false,
-		"select title || '|' || overview || '|' || poster || '|' || substr(first_aired, 1, 10) || '|' || absolute_episode from dbserie_episodes where dbserie_id = 1")
+	row := database.Getdatarow[string](
+		false,
+		"select title || '|' || overview || '|' || poster || '|' || substr(first_aired, 1, 10) || '|' || absolute_episode from dbserie_episodes where dbserie_id = 1",
+	)
 	if want := "Special (new)|The stored plot|p.jpg|2022-08-03|7"; row != want {
 		t.Errorf("row = %q, want %q", row, want)
 	}
@@ -78,7 +96,10 @@ func TestWriteCollectedEpisodesKeepsStoredValues(t *testing.T) {
 		episodeKey(0, 1): {Season: 0, Episode: 1, Overview: "New plot"},
 	}, &dbid)
 
-	if got := database.Getdatarow[string](false, "select overview || '|' || title from dbserie_episodes where dbserie_id = 1"); got != "New plot|Special (new)" {
+	if got := database.Getdatarow[string](
+		false,
+		"select overview || '|' || title from dbserie_episodes where dbserie_id = 1",
+	); got != "New plot|Special (new)" {
 		t.Errorf("after second refresh = %q", got)
 	}
 }

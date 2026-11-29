@@ -311,7 +311,7 @@ func renderAPITestingPage() gomponents.Node {
 									),
 									html.Span(
 										html.ID("apiKeyStatus"),
-										html.Class("input-group-text bg-light"),
+										html.Class("input-group-text bg-body-tertiary"),
 										html.I(html.Class("fas fa-question-circle text-muted")),
 									),
 								),
@@ -430,7 +430,9 @@ func renderAPITestingPage() gomponents.Node {
 								html.Button(
 									html.Type("button"),
 									html.Class("btn btn-secondary w-100"),
-									html.Title("Remove cached covers and subtitles nothing refers to any more"),
+									html.Title(
+										"Remove cached covers and subtitles nothing refers to any more",
+									),
 									gomponents.Attr(
 										"onclick",
 										"executeAPICall('GET', '/api/cache/cleanupfiles', '', 'File Cache Cleanup')",
@@ -751,17 +753,32 @@ func renderAPITestingPage() gomponents.Node {
 						html.Div(
 							html.Class("accordion"),
 							html.ID("endpointsAccordion"),
-
 							renderAPIEndpointsSection("All", "All Endpoints", apiEndpointsAll),
-							renderAPIEndpointsSection("Movies", "Movies Endpoints", apiEndpointsMovies),
-							renderAPIEndpointsSection("Series", "Series Endpoints", apiEndpointsSeries),
-							renderAPIEndpointsSection("Books", "Books Endpoints", apiEndpointsBooks),
+							renderAPIEndpointsSection(
+								"Movies",
+								"Movies Endpoints",
+								apiEndpointsMovies,
+							),
+							renderAPIEndpointsSection(
+								"Series",
+								"Series Endpoints",
+								apiEndpointsSeries,
+							),
+							renderAPIEndpointsSection(
+								"Books",
+								"Books Endpoints",
+								apiEndpointsBooks,
+							),
 							renderAPIEndpointsSection(
 								"Audiobooks",
 								"Audiobooks Endpoints",
 								apiEndpointsAudiobooks,
 							),
-							renderAPIEndpointsSection("Music", "Music Endpoints", apiEndpointsMusic),
+							renderAPIEndpointsSection(
+								"Music",
+								"Music Endpoints",
+								apiEndpointsMusic,
+							),
 							renderAPIEndpointsSection(
 								"General",
 								"General & System Endpoints",
@@ -775,16 +792,30 @@ func renderAPITestingPage() gomponents.Node {
 						),
 
 						html.Div(
-							html.Class("mt-3 p-3 bg-light rounded"),
+							html.Class("mt-3 p-3 bg-body-tertiary rounded"),
 							html.H6(html.Class("fw-bold mb-2"), gomponents.Text("Quick Reference")),
 							html.P(
 								html.Class("mb-1 small"),
 								html.Strong(gomponents.Text("Total Endpoints:")),
 								gomponents.Text(fmt.Sprintf(
 									" %d external API (apikey auth) + %d admin table routes (session auth)",
-									len(apiEndpointsAll)+len(apiEndpointsMovies)+len(apiEndpointsSeries)+
-										len(apiEndpointsBooks)+len(apiEndpointsAudiobooks)+len(apiEndpointsMusic)+
-										len(apiEndpointsGeneral),
+									len(
+										apiEndpointsAll,
+									)+len(
+										apiEndpointsMovies,
+									)+len(
+										apiEndpointsSeries,
+									)+
+										len(
+											apiEndpointsBooks,
+										)+len(
+										apiEndpointsAudiobooks,
+									)+len(
+										apiEndpointsMusic,
+									)+
+										len(
+											apiEndpointsGeneral,
+										),
 									len(apiEndpointsAdmin),
 								)),
 							),
@@ -856,7 +887,7 @@ func renderAPITestingPage() gomponents.Node {
 						html.Class("card-body p-2"),
 						html.Div(
 							html.ID("testResults"),
-							html.Class("bg-light p-2 rounded"),
+							html.Class("bg-body-tertiary p-2 rounded"),
 							html.Style(
 								"min-height: 400px; font-family: 'Courier New', monospace; white-space: pre-wrap; overflow: auto; font-size: 0.8rem; line-height: 1.3; resize: both; height: 600px;",
 							),

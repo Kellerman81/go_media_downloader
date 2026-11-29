@@ -1,11 +1,11 @@
 package importfeed
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -66,6 +66,7 @@ func MatchAudioFolderAsAlbumForced(
 		}
 
 		return matchAudiobookFolderToEntry(ctx, folder, files, cfgp, data, addToDatabase, dbMatch)
+
 	case config.MediaTypeMusic:
 		dbMatch := findOrImportAlbumByMBID(ctx, forcedID, cfgp, data)
 		if dbMatch == nil {
@@ -73,6 +74,7 @@ func MatchAudioFolderAsAlbumForced(
 		}
 
 		return matchMusicFolderToEntry(ctx, folder, files, cfgp, data, addToDatabase, dbMatch)
+
 	default:
 		return nil, "no_match", nil
 	}
@@ -102,6 +104,7 @@ func MatchAudioFolderAsAlbumByDBID(
 		}
 
 		return matchAudiobookFolderToEntry(ctx, folder, files, cfgp, data, addToDatabase, dbMatch)
+
 	case config.MediaTypeMusic:
 		dbMatch := database.FindAlbumByID(dbID)
 		if dbMatch == nil {
@@ -109,6 +112,7 @@ func MatchAudioFolderAsAlbumByDBID(
 		}
 
 		return matchMusicFolderToEntry(ctx, folder, files, cfgp, data, addToDatabase, dbMatch)
+
 	default:
 		return nil, "no_match", nil
 	}
@@ -140,11 +144,20 @@ func MatchAudioFolderAsAlbum(
 			// Fingerprint/LastFM fallback: only runs when normal matching found nothing.
 			folderArtist, folderAlbum, _ := parser_v2.ParseAudioFolder(folder)
 			if mbid := resolveAlbumMBID(ctx, folder, files, folderArtist, folderAlbum); mbid != "" {
-				result, status, report = matchMusicFolder(ctx, folder, files, cfgp, data, addToDatabase, mbid)
+				result, status, report = matchMusicFolder(
+					ctx,
+					folder,
+					files,
+					cfgp,
+					data,
+					addToDatabase,
+					mbid,
+				)
 			}
 		}
 
 		var keep uint
+
 		if result != nil && status == "" {
 			keep = result.DatabaseID
 		}
@@ -189,6 +202,7 @@ func ResolveAlbumFiles(folder string) (string, []string, string) {
 			combined []string
 			allDisc  = true
 		)
+
 		for _, e := range parentEntries {
 			if !e.IsDir() {
 				continue
@@ -231,6 +245,7 @@ func ResolveAlbumFiles(folder string) (string, []string, string) {
 			allDisc       = true
 			subCount      int
 		)
+
 		for i := range entries {
 			if !entries[i].IsDir() {
 				continue
@@ -352,12 +367,22 @@ func verifyASINChapterCount(
 	}
 
 	// Fewer files than chapters, but together as long as the book: cut differently.
-	if ok, _, _ := repackedTotalMatch(tracks, audnexChaptersTotalMs(chapters), len(chapters), data); ok {
+	if ok, _, _ := repackedTotalMatch(
+		tracks,
+		audnexChaptersTotalMs(chapters),
+		len(chapters),
+		data,
+	); ok {
 		return asin
 	}
 
 	if data != nil && data.AllowCountMismatchIfTotalMatch &&
-		runtimeDiffWithinTolerance(tracksTotalMs(tracks), audnexChaptersTotalMs(chapters), len(chapters), data) {
+		runtimeDiffWithinTolerance(
+			tracksTotalMs(tracks),
+			audnexChaptersTotalMs(chapters),
+			len(chapters),
+			data,
+		) {
 		return asin
 	}
 
@@ -417,11 +442,13 @@ func verifyASINChapterCount(
 			}
 
 			var audnexSubsetMs int64
+
 			for i := range fileCount {
 				audnexSubsetMs += chapters[i].LengthMs
 			}
 
 			var totalDiff int64
+
 			if hasRuntimes {
 				totalDiff = localTotalMs - audnexSubsetMs
 			} else {
@@ -489,6 +516,7 @@ func matchAudiobookFolder(
 
 	// ASIN resolution (requires ctx, tracks, cfgp — kept here, not in parseFolderMetadata).
 	var asin string
+
 	if len(asinOverride) > 0 && asinOverride[0] != "" {
 		asin = asinOverride[0]
 	} else {
@@ -643,6 +671,7 @@ func matchAudiobookFolder(
 	listid := cfgp.GetMediaListsEntryListID(data.AddFoundList)
 
 	var addFoundAudiobookEntry *database.AudiobookSearchResult
+
 	if album.DatabaseID == 0 && data.AddFound && album.ASIN != "" && listid != -1 {
 		logger.Logtype("info", 1).
 			Str("folder", folder).
@@ -723,10 +752,11 @@ func matchAudiobookFolder(
 	}
 
 	// Sort by album distance, best first (stable so equal-distance order is preserved).
-	sort.SliceStable(bestCandidates, func(i, j int) bool {
-		di := audiobookMatchDistance(bestCandidates[i], albumTitle, artist, fileCount)
-		dj := audiobookMatchDistance(bestCandidates[j], albumTitle, artist, fileCount)
-		return di < dj
+	slices.SortStableFunc(bestCandidates, func(a, b *database.AudiobookSearchResult) int {
+		return cmp.Compare(
+			audiobookMatchDistance(a, albumTitle, artist, fileCount),
+			audiobookMatchDistance(b, albumTitle, artist, fileCount),
+		)
 	})
 
 	isVA := IsVariousArtists(artist)
@@ -764,6 +794,7 @@ func matchAudiobookFolder(
 		}
 
 		var report *MatchReport
+
 		if len(bestCandidates) > 0 {
 			report = buildAudiobookFailureReport(
 				ctx, bestCandidates, validABMatches, album.Tracks, albumTitle, artist,
@@ -866,6 +897,7 @@ func matchAudiobookFolderToEntry(
 	tagData := parser_v2.ReadTagsForFirstFile(files)
 
 	var tagArtist, tagAlbumArtist, tagAlbum, tagGenre string
+
 	if tagData != nil {
 		tagArtist = tagData.Artist
 		tagAlbumArtist = tagData.AlbumArtist
@@ -910,7 +942,13 @@ func matchAudiobookFolderToEntry(
 	// being forced onto chapters.
 	matchedTracks, repacked := repackedAudiobookTracks(dbMatch, album.Tracks, dbTracks, data)
 	if !repacked {
-		result, matched, used := matchTracksByDistance(album.Tracks, dbTracks, isVA, true, &forcedData)
+		result, matched, used := matchTracksByDistance(
+			album.Tracks,
+			dbTracks,
+			isVA,
+			true,
+			&forcedData,
+		)
 
 		// Step 4: build the matched-tracks slice with next-best fallback for unmatched DB tracks.
 		matchedTracks = buildMatchedTracksWithFallback(
@@ -984,6 +1022,7 @@ func matchMusicFolderToEntry(
 	tagData := parser_v2.ReadTagsForFirstFile(files)
 
 	var tagArtist, tagAlbumArtist, tagAlbum, tagGenre string
+
 	if tagData != nil {
 		tagArtist = tagData.Artist
 		tagAlbumArtist = tagData.AlbumArtist
@@ -1131,6 +1170,7 @@ func matchMusicFolder(
 
 	// Select all candidates with matching track count for runtime verification
 	var bestCandidates []*database.AlbumSearchResult
+
 	if len(allMatches) > 0 {
 		bestCandidates = selectBestAlbumMatches(
 			allMatches,
@@ -1150,9 +1190,9 @@ func matchMusicFolder(
 			// No candidates passed the distance threshold.  Sort allMatches by
 			// album distance so the best-matching title is used as the fallback
 			// for searchAndImportAlternativeRelease (instead of an arbitrary first result).
-			sort.SliceStable(allMatches, func(i, j int) bool {
+			slices.SortStableFunc(allMatches, func(a, b *database.AlbumSearchResult) int {
 				di := albumMatchDistance(
-					allMatches[i],
+					a,
 					artist,
 					albumTitle,
 					musicBrainzID,
@@ -1163,7 +1203,7 @@ func matchMusicFolder(
 					data,
 				)
 				dj := albumMatchDistance(
-					allMatches[j],
+					b,
 					artist,
 					albumTitle,
 					musicBrainzID,
@@ -1174,7 +1214,7 @@ func matchMusicFolder(
 					data,
 				)
 
-				return di < dj
+				return cmp.Compare(di, dj)
 			})
 
 			dbMatch = allMatches[0]
@@ -1327,10 +1367,9 @@ func matchMusicFolder(
 		preScored = append(preScored, preScoredC{c, d})
 	}
 
-	sort.SliceStable(
-		preScored,
-		func(i, j int) bool { return preScored[i].dist < preScored[j].dist },
-	)
+	slices.SortStableFunc(preScored, func(a, b preScoredC) int {
+		return cmp.Compare(a.dist, b.dist)
+	})
 
 	validMatches := runMusicCandidatePasses(
 		ctx, preScored, album.Tracks, localTotalMs, isVA,
@@ -1392,10 +1431,9 @@ func matchMusicFolder(
 					fbPreScored = append(fbPreScored, preScoredC{c, d})
 				}
 
-				sort.SliceStable(
-					fbPreScored,
-					func(i, j int) bool { return fbPreScored[i].dist < fbPreScored[j].dist },
-				)
+				slices.SortStableFunc(fbPreScored, func(a, b preScoredC) int {
+					return cmp.Compare(a.dist, b.dist)
+				})
 
 				fbMatches := runMusicCandidatePasses(
 					ctx,
@@ -1637,6 +1675,7 @@ func searchAndImportAlternativeRelease(
 				}
 
 				var releaseTotalRuntimeMs int64
+
 				for j := range releaseDetails.Tracks {
 					releaseTotalRuntimeMs += releaseDetails.Tracks[j].Duration.Milliseconds()
 				}
@@ -1652,46 +1691,48 @@ func searchAndImportAlternativeRelease(
 					runtimeDiff = -runtimeDiff
 				}
 
-				if releaseTotalRuntimeMs == 0 || runtimeDiff <= toleranceMs {
-					if !existingHasFiles && len(existingCandidates) > 0 {
-						dbID, replaceOk := replaceExistingRelease(
-							ctx,
-							existingCandidates[0].ID,
-							&releases[i].MusicBrainzID,
-							cfgp,
-							listid,
-						)
-						if replaceOk {
-							logger.Logtype("info", 1).
-								Uint("databaseID", dbID).
-								Str("releaseID", releases[i].MusicBrainzID).
-								Msg("Replaced existing release with alternative")
+				if releaseTotalRuntimeMs != 0 && runtimeDiff > toleranceMs {
+					continue
+				}
 
-							return dbID, true
-						}
-					}
-
-					dbID, importErr := JobImportAlbums(
+				if !existingHasFiles && len(existingCandidates) > 0 {
+					dbID, replaceOk := replaceExistingRelease(
 						ctx,
-						releases[i].MusicBrainzID,
+						existingCandidates[0].ID,
+						&releases[i].MusicBrainzID,
 						cfgp,
 						listid,
-						true,
 					)
-					if importErr == nil && dbID != 0 {
-						logger.Logtype("debug", 0).
+					if replaceOk {
+						logger.Logtype("info", 1).
 							Uint("databaseID", dbID).
 							Str("releaseID", releases[i].MusicBrainzID).
-							Msg("Successfully imported alternative release as new entry")
+							Msg("Replaced existing release with alternative")
 
 						return dbID, true
 					}
-
-					logger.Logtype("debug", 0).
-						Str("releaseID", releases[i].MusicBrainzID).
-						Err(importErr).
-						Msg("Failed to import alternative release")
 				}
+
+				dbID, importErr := JobImportAlbums(
+					ctx,
+					releases[i].MusicBrainzID,
+					cfgp,
+					listid,
+					true,
+				)
+				if importErr == nil && dbID != 0 {
+					logger.Logtype("debug", 0).
+						Uint("databaseID", dbID).
+						Str("releaseID", releases[i].MusicBrainzID).
+						Msg("Successfully imported alternative release as new entry")
+
+					return dbID, true
+				}
+
+				logger.Logtype("debug", 0).
+					Str("releaseID", releases[i].MusicBrainzID).
+					Err(importErr).
+					Msg("Failed to import alternative release")
 			}
 		}
 	}
@@ -1701,6 +1742,7 @@ func searchAndImportAlternativeRelease(
 		if release, err := lfm.GetAlbumInfo(ctx, *artist, *albumTitle, ""); err == nil &&
 			release != nil && len(release.Tracks) == *fileCount {
 			var lfmTotalMs int64
+
 			for i := range release.Tracks {
 				lfmTotalMs += release.Tracks[i].Duration.Milliseconds()
 			}
@@ -1720,6 +1762,7 @@ func searchAndImportAlternativeRelease(
 				slug := logger.StringToSlugCachedP(albumTitle)
 
 				var existingID uint
+
 				if lfmMBID != "" {
 					// Last.fm returns a release-group MBID, not a specific release ID.
 					database.Scanrowsdyn(
@@ -1831,6 +1874,7 @@ func searchAndImportAlternativeRelease(
 				}
 
 				var dgTotalMs int64
+
 				for j := range release.Tracks {
 					dgTotalMs += release.Tracks[j].Duration.Milliseconds()
 				}
@@ -1850,6 +1894,7 @@ func searchAndImportAlternativeRelease(
 				}
 
 				var existingID uint
+
 				if release.DiscogsID != "" {
 					database.Scanrowsdyn(
 						false,
@@ -1947,6 +1992,7 @@ func searchAndImportAlternativeRelease(
 				}
 
 				var dzTotalMs int64
+
 				for j := range release.Tracks {
 					dzTotalMs += release.Tracks[j].Duration.Milliseconds()
 				}
@@ -1968,6 +2014,7 @@ func searchAndImportAlternativeRelease(
 				deezerIDStr := release.DeezerID
 
 				var existingID uint
+
 				if deezerIDStr != "" {
 					database.Scanrowsdyn(false,
 						`SELECT id FROM dbalbums WHERE deezer_id = ? LIMIT 1`,
@@ -2076,9 +2123,11 @@ func replaceExistingRelease(
 	if !startJobIfAbsent(*newMusicBrainzID) {
 		return existingDBID, true
 	}
+
 	defer endJob(*newMusicBrainzID)
 
 	var dbalbum database.Dbalbum
+
 	if err := dbalbum.GetDbalbumByIDP(&existingDBID); err != nil {
 		logger.Logtype("debug", 0).
 			Uint("existingDBID", existingDBID).
@@ -2099,7 +2148,12 @@ func replaceExistingRelease(
 	updateDbalbum(&dbalbum)
 
 	if listid >= 0 && listid < len(cfgp.Lists) {
-		if err := CheckaddAlbumEntry(&existingDBID, cfgp, &cfgp.Lists[listid], *newMusicBrainzID); err != nil {
+		if err := CheckaddAlbumEntry(
+			&existingDBID,
+			cfgp,
+			&cfgp.Lists[listid],
+			*newMusicBrainzID,
+		); err != nil {
 			logger.Logtype("debug", 0).
 				Uint("existingDBID", existingDBID).
 				Err(err).
@@ -2135,9 +2189,11 @@ func replaceExistingAudiobookRelease(
 	if !startJobIfAbsent(newASIN) {
 		return existingDBID, true
 	}
+
 	defer endJob(newASIN)
 
 	var dbaudiobook database.Dbaudiobook
+
 	if err := dbaudiobook.GetDbaudiobookByIDP(&existingDBID); err != nil {
 		logger.Logtype("debug", 0).
 			Uint("existingDBID", existingDBID).
@@ -2199,6 +2255,7 @@ func readSingleAudiobookFile(filePath string) singleAudiobookFile {
 	tagData, _ := parser_v2.ReadAudioTags(filePath)
 
 	var tagASIN string
+
 	if tagData != nil {
 		f.tagArtist = tagData.Artist
 		f.tagAlbumArtist = tagData.AlbumArtist
@@ -2291,6 +2348,7 @@ func MatchSingleAudiobookFile(
 		Msg("DEBUG: Parsed single audiobook file metadata")
 
 	var dbID uint
+
 	if dbMatch := findSingleAudiobookFileMatch(&f); dbMatch != nil {
 		dbID = dbMatch.ID
 	}
@@ -2304,7 +2362,13 @@ func MatchSingleAudiobookFile(
 			Str("title", f.albumTitle).
 			Msg("Single audiobook not in database - importing via addFound")
 
-		if importedID, importErr := JobImportAudiobooks(ctx, f.asin, cfgp, listid, true); importErr == nil {
+		if importedID, importErr := JobImportAudiobooks(
+			ctx,
+			f.asin,
+			cfgp,
+			listid,
+			true,
+		); importErr == nil {
 			dbID = importedID
 		}
 	}

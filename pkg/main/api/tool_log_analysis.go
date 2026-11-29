@@ -146,6 +146,7 @@ func renderLogAnalysisDashboardPage(csrfToken string) gomponents.Node {
 func HandleLogAnalysis(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -176,6 +177,7 @@ func HandleLogAnalysis(c *gin.Context) {
 	logDir, err := getLogDir()
 	if err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to locate log files: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -183,6 +185,7 @@ func HandleLogAnalysis(c *gin.Context) {
 		errorPattern, performanceMetrics, accessPattern, startTime)
 	if err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to analyze logs: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -222,7 +225,10 @@ func HandleLogAnalysis(c *gin.Context) {
 
 	covered := timeLabel(analysisResults.First) + " to " + timeLabel(analysisResults.Last)
 	if analysisResults.Truncated {
-		covered += fmt.Sprintf(" (newest %d entries; raise Max Lines to look further back)", maxLines)
+		covered += fmt.Sprintf(
+			" (newest %d entries; raise Max Lines to look further back)",
+			maxLines,
+		)
 	}
 
 	results := []gomponents.Node{
@@ -244,11 +250,15 @@ func HandleLogAnalysis(c *gin.Context) {
 	}
 
 	if analysisResults.Unparsed > 0 {
-		results = append(results, row("Unreadable Lines:", strconv.FormatInt(analysisResults.Unparsed, 10)))
+		results = append(
+			results,
+			row("Unreadable Lines:", strconv.FormatInt(analysisResults.Unparsed, 10)),
+		)
 	}
 
 	if errorPattern {
-		var top gomponents.Node = gomponents.Text("No warnings or errors")
+		top := gomponents.Text("No warnings or errors")
+
 		if len(analysisResults.TopErrors) > 0 {
 			top = itemList(analysisResults.TopErrors, func(it *CountedItem) string {
 				return fmt.Sprintf("%d × %s", it.Count, it.Name)
@@ -263,7 +273,11 @@ func HandleLogAnalysis(c *gin.Context) {
 	}
 
 	if (performanceMetrics || accessPattern) && analysisResults.Requests == 0 {
-		results = append(results, separator, row("Web Requests:", "No requests in weblogs.log for this time range"))
+		results = append(
+			results,
+			separator,
+			row("Web Requests:", "No requests in weblogs.log for this time range"),
+		)
 	} else if performanceMetrics || accessPattern {
 		results = append(results,
 			separator,
@@ -273,23 +287,49 @@ func HandleLogAnalysis(c *gin.Context) {
 	}
 
 	if performanceMetrics && analysisResults.Requests > 0 {
-		results = append(results,
+		results = append(
+			results,
 			row("Avg Response Time:", fmt.Sprintf("%.1f ms", analysisResults.AvgResponseMs)),
-			row("Max Response Time:", fmt.Sprintf("%.1f ms (%s)", analysisResults.MaxResponseMs, analysisResults.SlowestRequest)),
-			row(fmt.Sprintf("Requests ≥ %d ms:", slowRequestMs), strconv.FormatInt(analysisResults.SlowRequests, 10)),
-			html.Tr(html.Td(gomponents.Text("Slowest Endpoints (avg):")), html.Td(itemList(analysisResults.SlowestEndpoints,
-				func(it *CountedItem) string {
-					return fmt.Sprintf("%s: %.0f ms avg, %.0f ms max, %d requests", it.Name, it.AvgMs, it.MaxMs, it.Count)
-				}))),
+			row(
+				"Max Response Time:",
+				fmt.Sprintf(
+					"%.1f ms (%s)",
+					analysisResults.MaxResponseMs,
+					analysisResults.SlowestRequest,
+				),
+			),
+			row(
+				fmt.Sprintf("Requests ≥ %d ms:", slowRequestMs),
+				strconv.FormatInt(analysisResults.SlowRequests, 10),
+			),
+			html.Tr(
+				html.Td(gomponents.Text("Slowest Endpoints (avg):")),
+				html.Td(itemList(analysisResults.SlowestEndpoints,
+					func(it *CountedItem) string {
+						return fmt.Sprintf(
+							"%s: %.0f ms avg, %.0f ms max, %d requests",
+							it.Name,
+							it.AvgMs,
+							it.MaxMs,
+							it.Count,
+						)
+					})),
+			),
 		)
 	}
 
 	if accessPattern && analysisResults.Requests > 0 {
-		results = append(results,
+		results = append(
+			results,
 			row("Client Errors (4xx):", strconv.FormatInt(analysisResults.ClientErrors, 10)),
 			row("Server Errors (5xx):", strconv.FormatInt(analysisResults.ServerErrors, 10)),
-			html.Tr(html.Td(gomponents.Text("Most Requested:")), html.Td(itemList(analysisResults.TopEndpoints,
-				func(it *CountedItem) string { return fmt.Sprintf("%d × %s", it.Count, it.Name) }))),
+			html.Tr(
+				html.Td(gomponents.Text("Most Requested:")),
+				html.Td(itemList(
+					analysisResults.TopEndpoints,
+					func(it *CountedItem) string { return fmt.Sprintf("%d × %s", it.Count, it.Name) },
+				)),
+			),
 		)
 	}
 
@@ -334,15 +374,15 @@ func HandleLogAnalysis(c *gin.Context) {
 		html.Class(alertClass),
 		html.Div(
 			html.Class("card-header border-0"),
-			html.Style("background: linear-gradient(135deg, "+func() string {
+			html.Style("background: var(--bs-"+func() string {
 				if errorCount > 50 {
-					return "#f8d7da 0%, #f5c6cb 100%"
+					return "danger"
 				} else if errorCount > 10 {
-					return "#fff3cd 0%, #ffeaa7 100%"
+					return "warning"
 				}
 
-				return "#d1ecf1 0%, #bee5eb 100%"
-			}()+"); border-radius: 15px 15px 0 0;"),
+				return "info"
+			}()+"-bg-subtle);"),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(html.Class("badge "+func() string {

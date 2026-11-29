@@ -21,7 +21,13 @@ func TestTrimStringInclAfterString(t *testing.T) {
 
 	for _, tt := range tests {
 		if got := trimStringInclAfterString(tt.in, tt.trim); got != tt.want {
-			t.Errorf("trimStringInclAfterString(%q, %q) = %q, want %q", tt.in, tt.trim, got, tt.want)
+			t.Errorf(
+				"trimStringInclAfterString(%q, %q) = %q, want %q",
+				tt.in,
+				tt.trim,
+				got,
+				tt.want,
+			)
 		}
 	}
 }
@@ -64,12 +70,17 @@ name = " Dark "
 		t.Error("unknown series found")
 	}
 
-	missing := &config.MediaListsConfig{CfgList: &config.ListsConfig{ManualConfigFile: filepath.Join(t.TempDir(), "none.toml")}}
+	missing := &config.MediaListsConfig{
+		CfgList: &config.ListsConfig{ManualConfigFile: filepath.Join(t.TempDir(), "none.toml")},
+	}
 	if _, ok := Handler.SearchConfigByName("Dark", missing); ok {
 		t.Error("missing file reported a match")
 	}
 
-	if _, ok := Handler.SearchConfigByName("Dark", &config.MediaListsConfig{CfgList: &config.ListsConfig{}}); ok {
+	if _, ok := Handler.SearchConfigByName(
+		"Dark",
+		&config.MediaListsConfig{CfgList: &config.ListsConfig{}},
+	); ok {
 		t.Error("list without a manual config file reported a match")
 	}
 }
@@ -97,7 +108,14 @@ func TestMoveOtherFilesAfterOrganize(t *testing.T) {
 
 func TestCleanupAfterRemoveAndScheduler(t *testing.T) {
 	removed := false
-	if err := Handler.CleanupAfterRemove("", "", "", nil, func() { removed = true }); err != nil || !removed {
+	if err := Handler.CleanupAfterRemove(
+		"",
+		"",
+		"",
+		nil,
+		func() { removed = true },
+	); err != nil ||
+		!removed {
 		t.Errorf("CleanupAfterRemove = %v, removed %t", err, removed)
 	}
 
@@ -106,11 +124,19 @@ func TestCleanupAfterRemoveAndScheduler(t *testing.T) {
 		IntervalIndexerRssSeasonsAll: "1d", CronIndexerRssSeasonsAll: "0 3 * * *",
 	}
 
-	if i, c := Handler.GetSchedulerRssSeasons(sched, logger.StrRssSeasons); i != "6h" || c != "0 */6 * * *" {
+	if i, c := Handler.GetSchedulerRssSeasons(
+		sched,
+		logger.StrRssSeasons,
+	); i != "6h" ||
+		c != "0 */6 * * *" {
 		t.Errorf("rss seasons = %q %q", i, c)
 	}
 
-	if i, c := Handler.GetSchedulerRssSeasons(sched, logger.StrRssSeasonsAll); i != "1d" || c != "0 3 * * *" {
+	if i, c := Handler.GetSchedulerRssSeasons(
+		sched,
+		logger.StrRssSeasonsAll,
+	); i != "1d" ||
+		c != "0 3 * * *" {
 		t.Errorf("rss seasons all = %q %q", i, c)
 	}
 
@@ -118,7 +144,11 @@ func TestCleanupAfterRemoveAndScheduler(t *testing.T) {
 		t.Errorf("other job = %q %q", i, c)
 	}
 
-	if i, c := Handler.GetSchedulerRssArtistsAuthors(sched, logger.StrRssArtists); i != "" || c != "" {
+	if i, c := Handler.GetSchedulerRssArtistsAuthors(
+		sched,
+		logger.StrRssArtists,
+	); i != "" ||
+		c != "" {
 		t.Errorf("series artist job = %q %q", i, c)
 	}
 }

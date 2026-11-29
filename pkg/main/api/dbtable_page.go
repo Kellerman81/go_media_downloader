@@ -2,7 +2,7 @@ package api
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -56,7 +56,7 @@ func adminDatabaseContent(tableName string, csrfToken string) gomponents.Node {
 		Rows: func() []map[string]any {
 			if tableDefault.DefaultColumns == "" {
 				// logger.Logtype("warning", 2).Str("table", tableName).Str("defaultColumns", tableDefault.DefaultColumns).Msg("Empty DefaultColumns")
-				return []map[string]any{}
+				return make([]map[string]any, 0)
 			}
 
 			query := fmt.Sprintf(
@@ -80,60 +80,36 @@ func adminDatabaseContent(tableName string, csrfToken string) gomponents.Node {
 		// Enhanced main container with modern styling
 		html.Div(
 			html.Class("config-section-enhanced"),
-
 			// Enhanced status messages with modern alerts
 			html.Div(html.Class("alert-success-enhanced d-none"), html.ID("db-success")),
 			html.Div(html.Class("alert-danger-enhanced d-none"), html.ID("db-error")),
-
 			// Enhanced page header with AdminKit design
-			html.Div(
-				html.Class("page-header-enhanced"),
+			renderPageHeaderActions(
+				strings.ReplaceAll(tableName, "_", " "),
+				"Manage database records with advanced filtering and real-time operations",
 				html.Div(
-					html.Class("header-content"),
-					html.Div(
-						html.Class("header-icon-wrapper"),
-						html.I(html.Class("fas fa-database header-icon")),
+					html.Class("ms-auto d-flex gap-2"),
+					html.Button(
+						html.Class("btn btn-outline-secondary btn-sm"),
+						html.Type("button"),
+						html.Data("bs-toggle", "modal"),
+						html.Data("bs-target", "#addRecordModal"),
+						html.I(html.Class("fas fa-plus me-1")),
+						gomponents.Text("Add Record"),
 					),
-					html.Div(
-						html.Class("header-text"),
-						html.H2(
-							html.Class("header-title"),
-							gomponents.Text(strings.ReplaceAll(tableName, "_", " ")),
-						),
-						html.P(
-							html.Class("header-subtitle"),
-							gomponents.Text(
-								"Manage database records with advanced filtering and real-time operations",
-							),
-						),
-					),
-					html.Div(
-						html.Class("ms-auto d-flex gap-2"),
-						html.Button(
-							html.Class("btn btn-outline-secondary btn-sm"),
-							html.Type("button"),
-							html.Data("bs-toggle", "modal"),
-							html.Data("bs-target", "#addRecordModal"),
-							html.I(html.Class("fas fa-plus me-1")),
-							gomponents.Text("Add Record"),
-						),
-						html.Button(
-							html.Class("btn btn-outline-secondary btn-sm"),
-							html.Type("button"),
-							html.ID("refresh-table"),
-							html.I(html.Class("fas fa-sync-alt me-1")),
-							gomponents.Text("Refresh"),
-						),
+					html.Button(
+						html.Class("btn btn-outline-secondary btn-sm"),
+						html.Type("button"),
+						html.ID("refresh-table"),
+						html.I(html.Class("fas fa-sync-alt me-1")),
+						gomponents.Text("Refresh"),
 					),
 				),
 			),
-
 			// Button description region
 			adminButtonDescription(tableName),
-
 			// Enhanced custom filters
 			renderCustomFilters(tableName),
-
 			// Enhanced table container
 			html.Div(
 				html.Class("database-table-container"),
@@ -163,7 +139,7 @@ func adminModal() gomponents.Node {
 		html.ID("editFormModal"),
 
 		html.Div(
-			html.Class("modal-dialog modal-xl"),
+			html.Class("modal-dialog modal-xl modal-dialog-scrollable"),
 
 			html.Div(
 				html.Class("modal-content"),
@@ -202,23 +178,25 @@ func adminAddModal(tableName string, csrfToken string) gomponents.Node {
 		}
 
 		// Skip auto-generated fields
-		if columnName != "id" && columnName != "created_at" && columnName != "updated_at" {
-			// Initialize boolean-like fields as integers (0 = false) so they render as switches
-			if columnName == "missing" || columnName == "blacklisted" ||
-				columnName == "dont_search" ||
-				columnName == "dont_upgrade" ||
-				columnName == "use_regex" ||
-				columnName == "proper" ||
-				columnName == "extended" ||
-				columnName == "repack" ||
-				columnName == "ignore_runtime" ||
-				columnName == "adult" ||
-				columnName == "search_specials" ||
-				columnName == "quality_reached" {
-				emptyData[columnName] = 0
-			} else {
-				emptyData[columnName] = ""
-			}
+		if columnName == "id" || columnName == "created_at" || columnName == "updated_at" {
+			continue
+		}
+
+		// Initialize boolean-like fields as integers (0 = false) so they render as switches
+		if columnName == "missing" || columnName == "blacklisted" ||
+			columnName == "dont_search" ||
+			columnName == "dont_upgrade" ||
+			columnName == "use_regex" ||
+			columnName == "proper" ||
+			columnName == "extended" ||
+			columnName == "repack" ||
+			columnName == "ignore_runtime" ||
+			columnName == "adult" ||
+			columnName == "search_specials" ||
+			columnName == "quality_reached" {
+			emptyData[columnName] = 0
+		} else {
+			emptyData[columnName] = ""
 		}
 	}
 
@@ -350,6 +328,11 @@ func adminJavaScript() gomponents.Node {
 						};
 					}
 
+					// gmdRemoveBox is the entry a config form's remove button takes away.
+					window.gmdRemoveBox = function(btn) {
+						return btn.closest('.card') || btn.closest('[id$="_card"]') || btn.parentElement;
+					};
+
 					// confirmAction shows a Bootstrap modal confirm and invokes onConfirm when accepted.
 					// Replaces native confirm() so destructive actions match the app theme.
 					window.confirmAction = function(title, message, onConfirm, opts) {
@@ -420,6 +403,38 @@ func adminJavaScript() gomponents.Node {
 							// Secret fields render as password inputs; reveal the new key so the admin can note it.
 							if (el) { el.value = key; if (el.type === 'password') { el.type = 'text'; } }
 						});
+					};
+
+					// gmdFindTool asks the server where the program of a tool path
+					// setting is and fills the field with it (not saved).
+					window.gmdFindTool = function(btn, field, fieldName) {
+						var csrfInput = document.querySelector('input[name="csrf_token"]');
+						var el = document.querySelector('[name=' + CSS.escape(fieldName) + ']');
+						// The status line goes below the field (the button is in its input group).
+						var wrap = btn.closest('.form-group') || btn.parentNode;
+						var status = wrap.querySelector('.gmd-findtool-status');
+						if (!status) { status = document.createElement('small'); status.className = 'gmd-findtool-status d-block mt-1'; wrap.appendChild(status); }
+						var body = new URLSearchParams({ field: field, value: el ? el.value : '' });
+						btn.disabled = true;
+						status.className = 'text-muted gmd-findtool-status d-block mt-1';
+						status.textContent = 'Searching…';
+						fetch('/api/admin/findtool', {
+							method: 'POST',
+							headers: { 'X-CSRF-Token': csrfInput ? csrfInput.value : '' },
+							body: body
+						}).then(function(r) { return r.json(); }).then(function(res) {
+							if (res.found) {
+								if (el) { el.value = res.value; }
+								status.className = 'text-success gmd-findtool-status d-block mt-1';
+								status.textContent = 'Found ' + res.path + (res.version ? ' (' + res.version + ')' : '') + ' - remember to Save.';
+							} else {
+								status.className = 'text-danger gmd-findtool-status d-block mt-1';
+								status.textContent = res.message || res.error || 'Not found';
+							}
+						}).catch(function(e) {
+							status.className = 'text-danger gmd-findtool-status d-block mt-1';
+							status.textContent = String(e);
+						}).finally(function() { btn.disabled = false; });
 					};
 
 					// Route HTMX hx-confirm prompts through the styled modal instead of native confirm().
@@ -823,6 +838,7 @@ func getDropdownOptionByID(tableName, fieldName string, id *int) *map[string]any
 	case "qualities":
 		// Determine quality type based on field name
 		var typeFilter string
+
 		switch fieldName {
 		case "resolution_id":
 			typeFilter = " AND type = 1"
@@ -1051,6 +1067,7 @@ func renderTableEditForm(
 		parts := strings.Split(fieldName, "_")
 
 		var capitalizedParts []string
+
 		for _, part := range parts {
 			if len(part) > 0 {
 				capitalizedParts = append(capitalizedParts, strings.ToTitle(strings.ToLower(part)))
@@ -1065,7 +1082,7 @@ func renderTableEditForm(
 		sortedKeys = append(sortedKeys, col)
 	}
 
-	sort.Strings(sortedKeys)
+	slices.Sort(sortedKeys)
 
 	for _, col := range sortedKeys {
 		fieldData := data[col]
@@ -1116,15 +1133,7 @@ func renderTableEditForm(
 
 	return html.Div(
 		html.Class("edit-form-container"),
-		// Enhanced form header
-		html.Div(
-			html.Class("edit-form-header"),
-			html.H2(html.Class("edit-form-title"), gomponents.Text(formTitle)),
-			html.P(
-				html.Class("edit-form-subtitle"),
-				gomponents.Text("Complete the form fields below and save your changes"),
-			),
-		),
+		html.H5(html.Class("mb-3"), gomponents.Text(formTitle)),
 		// Enhanced form with modern styling
 		html.Form(
 			html.Method("post"),
@@ -1232,9 +1241,7 @@ func renderTable(tableInfo *TableInfo, csrfToken string) gomponents.Node {
 
 		// Check the alias (not the full col.Name) for priority assignment
 		switch columnAlias {
-		case "id":
-			addnode = html.Data("priority", "1")
-		case "title", "seriename", "name", "identifier", "listname", "filename", "year":
+		case "id", "title", "seriename", "name", "identifier", "listname", "filename", "year":
 			addnode = html.Data("priority", "1")
 
 		case "created_at", "updated_at", "release_date", "first_aired", "overview":

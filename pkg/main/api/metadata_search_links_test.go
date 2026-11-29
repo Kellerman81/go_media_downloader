@@ -33,8 +33,10 @@ func TestMetadataResultCardsCoversAndLinks(t *testing.T) {
 			[]string{`src="https://artworks.thetvdb.com/p.jpg"`, `href="https://thetvdb.com/dereferrer/series/81189"`},
 		},
 		"album": {
-			createMusicResultCard(&apiexternal_v2.ReleaseSearchResult{Title: "The Wall", ReleaseGroupID: "rg", DeezerID: 5, CoverURL: "https://c.example/a.jpg",
-				Artists: []apiexternal_v2.ArtistRef{{Name: "Pink Floyd"}}}, false),
+			createMusicResultCard(&apiexternal_v2.ReleaseSearchResult{
+				Title: "The Wall", ReleaseGroupID: "rg", DeezerID: 5, CoverURL: "https://c.example/a.jpg",
+				Artists: []apiexternal_v2.ArtistRef{{Name: "Pink Floyd"}},
+			}, false),
 			[]string{`src="https://c.example/a.jpg"`, `href="https://musicbrainz.org/release-group/rg"`, `href="https://www.deezer.com/album/5"`, `last.fm/music/Pink+Floyd/The+Wall`},
 		},
 		"book": {
@@ -55,7 +57,16 @@ func TestMetadataResultCardsCoversAndLinks(t *testing.T) {
 	}
 
 	// Only http(s) covers are shown.
-	if strings.Contains(renderNode(t, createAudiobookResultCard(apiexternal_v2.AudiobookSearchResult{CoverURL: "javascript:x"}, false)), "<img") {
+	if strings.Contains(
+		renderNode(
+			t,
+			createAudiobookResultCard(
+				apiexternal_v2.AudiobookSearchResult{CoverURL: "javascript:x"},
+				false,
+			),
+		),
+		"<img",
+	) {
 		t.Error("non-http cover rendered")
 	}
 }

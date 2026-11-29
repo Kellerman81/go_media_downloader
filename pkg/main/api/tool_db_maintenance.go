@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,29 +32,11 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-tools header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Database Maintenance")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Perform various database maintenance operations including integrity checks, backups, cleanup, and optimization tasks.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Database Maintenance",
+			"Perform various database maintenance operations including integrity checks, backups, cleanup, and optimization tasks.",
 		),
-
 		html.Div(
 			html.Class("row"),
 			html.Div(
@@ -161,7 +143,9 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 						hx.Post("/api/admin/dbmaintenance"),
 						hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 						hx.Vals("{\"action\": \"repairaudiorootpaths_apply\"}"),
-						hx.Confirm("Set each album/audiobook/book rootpath to the folder its files are in? Back up the database first."),
+						hx.Confirm(
+							"Set each album/audiobook/book rootpath to the folder its files are in? Back up the database first.",
+						),
 					),
 					html.Details(
 						html.Summary(gomponents.Text("Remove Old Jobs (with days parameter)")),
@@ -294,13 +278,11 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		html.Div(
 			html.ID("maintenanceResults"),
 			html.Class("mt-4"),
 			html.Style("min-height: 50px;"),
 		),
-
 		// Instructions
 		html.Div(
 			html.Class("mt-4 card border-0 shadow-sm border-info"),
@@ -363,7 +345,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 					html.Li(
 						html.Class("mb-2"),
 						html.Span(
-							html.Class("badge bg-dark me-2"),
+							html.Class("badge text-bg-secondary me-2"),
 							html.I(html.Class("fas fa-history me-1")),
 							gomponents.Text("Remove Jobs"),
 						),
@@ -399,6 +381,7 @@ func HandleDatabaseMaintenance(c *gin.Context) {
 	if action == "" {
 		// Try to get from JSON body
 		var reqData map[string]string
+
 		if err := c.ShouldBindJSON(&reqData); err == nil {
 			action = reqData["action"]
 		}
@@ -472,6 +455,7 @@ func performCleanupOrphans(dryRun bool) (string, string) {
 	found, err := database.CleanupOrphans(dryRun)
 
 	var total int64
+
 	for _, n := range found {
 		total += n
 	}
@@ -481,7 +465,7 @@ func performCleanupOrphans(dryRun bool) (string, string) {
 		tables = append(tables, fmt.Sprintf("%s: %d", t, n))
 	}
 
-	sort.Strings(tables)
+	slices.Sort(tables)
 
 	detail := ""
 	if len(tables) > 0 {
@@ -505,7 +489,9 @@ func performCleanupOrphans(dryRun bool) (string, string) {
 
 		return fmt.Sprintf(
 			"⚠️ Preview: %d orphaned rows in %d tables%s. Nothing was deleted - use \"Delete Orphaned Rows\" to remove them (deleting can orphan further child rows, which the delete also removes).",
-			total, len(found), detail,
+			total,
+			len(found),
+			detail,
 		), "warning"
 	}
 
@@ -524,15 +510,19 @@ func performCleanupOrphans(dryRun bool) (string, string) {
 func performRepairAudioRootpaths(apply bool) (string, string) {
 	res := structure.RepairAudioRootpaths(apply)
 
-	perTable := map[string]int{}
+	perTable := make(map[string]int)
 	for i := range res.Changes {
 		perTable[res.Changes[i].Table]++
 	}
 
 	summary := fmt.Sprintf(
 		"albums: %d to change (%d with files in several folders, skipped), audiobooks: %d to change (%d skipped), books: %d to change (%d skipped)",
-		perTable["albums"], res.Ambiguous["albums"], perTable["audiobooks"], res.Ambiguous["audiobooks"],
-		perTable["books"], res.Ambiguous["books"],
+		perTable["albums"],
+		res.Ambiguous["albums"],
+		perTable["audiobooks"],
+		res.Ambiguous["audiobooks"],
+		perTable["books"],
+		res.Ambiguous["books"],
 	)
 
 	if len(res.Changes) == 0 {
@@ -549,6 +539,7 @@ func performRepairAudioRootpaths(apply bool) (string, string) {
 		}
 
 		c := &res.Changes[i]
+
 		samples = append(samples, fmt.Sprintf("%s %d: %q -> %q", c.Table, c.ID, c.Old, c.New))
 	}
 
@@ -561,7 +552,8 @@ func performRepairAudioRootpaths(apply bool) (string, string) {
 
 	return fmt.Sprintf(
 		"✅ Rootpath repair applied - %s. Clear the cache so library scans see the new rootpaths. %s",
-		summary, strings.Join(samples, "; "),
+		summary,
+		strings.Join(samples, "; "),
 	), "success"
 }
 
@@ -638,6 +630,7 @@ func performFillIMDB(_ *gin.Context) (string, string) {
 func performClearCache(_ *gin.Context) (string, string) {
 	// Call the actual cache clear function
 	database.ClearCaches()
+
 	return "✅ Cache cleared successfully.", "success"
 }
 
@@ -662,6 +655,7 @@ func performRemoveOldJobs(c *gin.Context) (string, string) {
 	}
 
 	var removed int64
+
 	if res != nil {
 		removed, _ = res.RowsAffected()
 	}

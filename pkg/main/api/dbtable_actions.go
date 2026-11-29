@@ -82,7 +82,10 @@ func idSearchActions(apiPath, what, idName string) []rowAction {
 			Help:    "Search: Search by " + idName + " ID",
 		},
 		{
-			Label: "Search by Title", Icon: "fa-search-plus", Color: colorSearch2, Kind: actionSearch,
+			Label:   "Search by Title",
+			Icon:    "fa-search-plus",
+			Color:   colorSearch2,
+			Kind:    actionSearch,
 			URL:     apiPath + "{id}?searchByTitle=true&download=true",
 			Confirm: "Start search for this " + what + " by title?",
 			Help:    "Search+: Search by title",
@@ -93,7 +96,10 @@ func idSearchActions(apiPath, what, idName string) []rowAction {
 // listSearchAction starts the missing search for the row's whole list.
 func listSearchAction(apiGroup, what string) rowAction {
 	return rowAction{
-		Label: "Search Missing in List", Icon: "fa-search-plus", Color: colorSearch2, Kind: actionJob,
+		Label:   "Search Missing in List",
+		Icon:    "fa-search-plus",
+		Color:   colorSearch2,
+		Kind:    actionJob,
 		URL:     "/api/" + apiGroup + "/search/missing/{listname}",
 		Confirm: "Start search for missing " + what + " in list \"{listname}\"?",
 		Done:    "Search started for list {listname}",
@@ -105,19 +111,30 @@ func listSearchAction(apiGroup, what string) rowAction {
 // row's whole list (the job picks the artists/authors itself).
 func authorSearchAction(apiGroup, endpoint, what, icon string) rowAction {
 	return rowAction{
-		Label: "Search Missing " + what + " in List (" + endpoint + " search)", Icon: icon, Color: colorSearch, Kind: actionJob,
-		URL:     "/api/" + apiGroup + "/search/" + endpoint + "/missing/{listname}",
-		Confirm: "Search missing " + strings.ToLower(what) + " by " + endpoint + " in list \"{listname}\"?",
-		Done:    "Search started for missing " + strings.ToLower(what) + " in list {listname}",
-		Help:    "Search: Search missing " + strings.ToLower(what) + " by " + endpoint + " in this row's list",
+		Label: "Search Missing " + what + " in List (" + endpoint + " search)",
+		Icon:  icon,
+		Color: colorSearch,
+		Kind:  actionJob,
+		URL:   "/api/" + apiGroup + "/search/" + endpoint + "/missing/{listname}",
+		Confirm: "Search missing " + strings.ToLower(
+			what,
+		) + " by " + endpoint + " in list \"{listname}\"?",
+		Done: "Search started for missing " + strings.ToLower(what) + " in list {listname}",
+		Help: "Search: Search missing " + strings.ToLower(
+			what,
+		) + " by " + endpoint + " in this row's list",
 	}
 }
 
 // tableActions lists the per-row buttons of each admin database table in
 // addition to Edit and Delete, which every table has.
 var tableActions = map[string][]rowAction{
-	"movies":         append([]rowAction{filesAction("movie_files", "movie_id")}, idSearchActions("/api/movies/search/list/", "movie", "IMDB")...),
-	"serie_episodes": append([]rowAction{filesAction("serie_episode_files", "serie_episode_id")}, idSearchActions("/api/series/episodes/search/list/", "episode", "TVDB")...),
+	"movies": append(
+		[]rowAction{filesAction("movie_files", "movie_id")},
+		idSearchActions("/api/movies/search/list/", "movie", "IMDB")...),
+	"serie_episodes": append(
+		[]rowAction{filesAction("serie_episode_files", "serie_episode_id")},
+		idSearchActions("/api/series/episodes/search/list/", "episode", "TVDB")...),
 	"series": {{
 		Label: "RSS Search All Seasons", Icon: "fa-rss", Color: colorRSS, Kind: actionJob,
 		URL:     "/api/series/searchrss/seasons/id/{id}",
@@ -131,14 +148,20 @@ var tableActions = map[string][]rowAction{
 	"dbaudiobooks": {refreshAction("audiobooks", "audiobook")},
 	"dbbooks":      {refreshAction("books", "book")},
 	"albums":       {filesAction("album_files", "album_id"), listSearchAction("music", "albums")},
-	"audiobooks":   {filesAction("audiobook_files", "audiobook_id"), listSearchAction("audiobooks", "audiobooks")},
-	"books":        {filesAction("book_files", "book_id"), listSearchAction("books", "books")},
-	"dbartists":    {subTableAction("View Albums", "albums", "dbartist_id")},
+	"audiobooks": {
+		filesAction("audiobook_files", "audiobook_id"),
+		listSearchAction("audiobooks", "audiobooks"),
+	},
+	"books":     {filesAction("book_files", "book_id"), listSearchAction("books", "books")},
+	"dbartists": {subTableAction("View Albums", "albums", "dbartist_id")},
 	"artists": {
 		subTableAction("View Albums", "albums", "artist_id"),
 		authorSearchAction("music", "artists", "Albums", "fa-search"),
 		{
-			Label: "Discover Series Albums", Icon: "fa-layer-group", Color: colorDiscover, Kind: actionJob,
+			Label:   "Discover Series Albums",
+			Icon:    "fa-layer-group",
+			Color:   colorDiscover,
+			Kind:    actionJob,
 			URL:     "/api/music/discover/series/artist/{id}",
 			Confirm: "Discover and import series albums for artist #{id}?",
 			Done:    "Discover series albums queued for artist #{id}",
@@ -197,15 +220,22 @@ var typedIDColumns = map[string]map[string]typedIDLink{
 // translationTables are the metadata tables of the metadata_translations
 // media types.
 var translationTables = map[string]string{
-	"dbmovie": "dbmovies", "dbserie": "dbseries", "dbserie_episode": "dbserie_episodes",
-	"dbbook": "dbbooks", "dbaudiobook": "dbaudiobooks", "dbbook_series": "dbbook_series",
-	"dbartist": "dbartists", "dbauthor": "dbauthors", "dbnarrator": "dbnarrators", "dbalbum": "dbalbums",
+	"dbmovie":         "dbmovies",
+	"dbserie":         "dbseries",
+	"dbserie_episode": "dbserie_episodes",
+	"dbbook":          "dbbooks",
+	"dbaudiobook":     "dbaudiobooks",
+	"dbbook_series":   "dbbook_series",
+	"dbartist":        "dbartists",
+	"dbauthor":        "dbauthors",
+	"dbnarrator":      "dbnarrators",
+	"dbalbum":         "dbalbums",
 }
 
 // tableActionHelp is the help line above a table, built from its actions.
 func tableActionHelp(tableName string) string {
 	parts := []string{"Edit: Edit record", "Delete: Remove record"}
-	seen := map[string]struct{}{}
+	seen := make(map[string]struct{})
 
 	for _, a := range tableActions[tableName] {
 		if _, ok := seen[a.Help]; ok || a.Help == "" {
@@ -242,13 +272,13 @@ func tableScripts(tableInfo *TableInfo, csrfToken string, columnAliases []string
 		Table:       tableInfo.Name,
 		CSRF:        csrfToken,
 		Actions:     tableActions[tableInfo.Name],
-		IDLinks:     map[string]string{},
-		ChildLabels: map[string]string{},
-		TypedLinks:  map[string]typedIDLink{},
-		ChildTyped:  map[string]typedIDLink{},
+		IDLinks:     make(map[string]string),
+		ChildLabels: make(map[string]string),
+		TypedLinks:  make(map[string]typedIDLink),
+		ChildTyped:  make(map[string]typedIDLink),
 	}
 	if cfg.Actions == nil {
-		cfg.Actions = []rowAction{}
+		cfg.Actions = make([]rowAction, 0)
 	}
 
 	for i, alias := range columnAliases {
@@ -257,11 +287,14 @@ func tableScripts(tableInfo *TableInfo, csrfToken string, columnAliases []string
 			cfg.ChildLabels[tableInfo.Columns[i].DisplayName] = target
 		}
 
-		if tl, ok := typedIDColumns[tableInfo.Name][alias]; ok {
-			if slices.Contains(columnAliases, tl.By) {
-				cfg.TypedLinks[alias] = tl
-				cfg.ChildTyped[tableInfo.Columns[i].DisplayName] = tl
-			}
+		tl, ok := typedIDColumns[tableInfo.Name][alias]
+		if !ok {
+			continue
+		}
+
+		if slices.Contains(columnAliases, tl.By) {
+			cfg.TypedLinks[alias] = tl
+			cfg.ChildTyped[tableInfo.Columns[i].DisplayName] = tl
 		}
 	}
 

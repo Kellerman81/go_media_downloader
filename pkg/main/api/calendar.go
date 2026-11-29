@@ -106,14 +106,22 @@ func CalendarPageHandler(c *gin.Context) {
 					hx.Trigger("load"),
 					html.Div(
 						html.Class("text-center py-5"),
-						html.Div(html.Class("spinner-border text-secondary"), gomponents.Attr("role", "status")),
-						html.P(html.Class("mt-2 text-muted"), gomponents.Text(t("Loading calendar events..."))),
+						html.Div(
+							html.Class("spinner-border text-secondary"),
+							gomponents.Attr("role", "status"),
+						),
+						html.P(
+							html.Class("mt-2 text-muted"),
+							gomponents.Text(t("Loading calendar events...")),
+						),
 					),
 				),
 			),
 		),
 		calendarModalsAndScripts(),
-		html.Script(gomponents.Raw(fmt.Sprintf("window.calendarCanSearch = %t;", accessOf(c).CanSearch()))),
+		html.Script(
+			gomponents.Raw(fmt.Sprintf("window.calendarCanSearch = %t;", accessOf(c).CanSearch())),
+		),
 		// The Library's bottom-bar player, for "Play" in the event dialog.
 		playerDock(),
 		html.StyleEl(gomponents.Raw(playerCSS)),
@@ -131,6 +139,7 @@ func CalendarPageHandler(c *gin.Context) {
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
 	var buf strings.Builder
+
 	pageNode.Render(&buf)
 	c.String(http.StatusOK, buf.String())
 }
@@ -168,7 +177,7 @@ func getCalendarEventsFromQuery(c *gin.Context) []calendarEvent {
 	translateCalendarEvents(events, requestLanguage(c))
 
 	if events == nil {
-		events = []calendarEvent{}
+		events = make([]calendarEvent, 0)
 	}
 
 	return events
@@ -199,9 +208,18 @@ var (
 const agendaDays = 60
 
 func calendarStateFromQuery(c *gin.Context) calendarState {
-	st := calendarState{View: c.Query("view"), Filter: c.Query("filter"), OnlyMissing: c.Query("missing") == "1",
-		Group: c.Query("group"), Genre: strings.TrimSpace(c.Query("genre")), access: accessOf(c), lang: requestLanguage(c)}
-	if st.Group != "" && (libGroupByName(st.Group) == nil || !st.access.AllowsGroup(st.Group)) {
+	st := calendarState{
+		View:        c.Query("view"),
+		Filter:      c.Query("filter"),
+		OnlyMissing: c.Query("missing") == "1",
+		Group: c.Query(
+			"group",
+		),
+		Genre:  strings.TrimSpace(c.Query("genre")),
+		access: accessOf(c),
+		lang:   requestLanguage(c),
+	}
+	if st.Group != "" && (libGroupByName(st.Group) == nil || !st.access.wholeGroup(st.Group)) {
 		st.Group = ""
 	}
 
@@ -214,6 +232,7 @@ func calendarStateFromQuery(c *gin.Context) calendarState {
 	}
 
 	now := time.Now()
+
 	st.Date = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 
 	if d, err := time.Parse("2006-01-02", c.Query("date")); err == nil {
@@ -229,9 +248,11 @@ func (st calendarState) Range() (time.Time, time.Time) {
 	case "month":
 		first := time.Date(st.Date.Year(), st.Date.Month(), 1, 0, 0, 0, 0, time.UTC)
 		return first, first.AddDate(0, 1, -1)
+
 	case "week":
 		first := st.Date.AddDate(0, 0, -int(st.Date.Weekday()))
 		return first, first.AddDate(0, 0, 6)
+
 	default:
 		first := st.Date.AddDate(0, 0, -7)
 		return first, first.AddDate(0, 0, agendaDays-1)
@@ -256,7 +277,11 @@ func (st calendarState) Query(change func(*calendarState)) string {
 		change(&st)
 	}
 
-	q := url.Values{"view": {st.View}, "filter": {st.Filter}, "date": {st.Date.Format("2006-01-02")}}
+	q := url.Values{
+		"view":   {st.View},
+		"filter": {st.Filter},
+		"date":   {st.Date.Format("2006-01-02")},
+	}
 	if st.OnlyMissing {
 		q.Set("missing", "1")
 	}
@@ -304,7 +329,10 @@ func (st calendarState) filter(events []calendarEvent, withGenre bool) []calenda
 			}
 
 			e.Entries = slices.DeleteFunc(slices.Clone(e.Entries), func(en calendarEntry) bool {
-				return !slices.ContainsFunc(g.Lists, func(gl string) bool { return strings.EqualFold(gl, en.List) })
+				return !slices.ContainsFunc(
+					g.Lists,
+					func(gl string) bool { return strings.EqualFold(gl, en.List) },
+				)
 			})
 			if len(e.Entries) > 0 {
 				e.settle(today)
@@ -352,7 +380,12 @@ func CalendarICalHandler(c *gin.Context) {
 	st := calendarStateFromQuery(c)
 	start, end := st.Range()
 
-	name := fmt.Sprintf("media-calendar-%s-%s_%s.ics", st.Filter, start.Format("2006-01-02"), end.Format("2006-01-02"))
+	name := fmt.Sprintf(
+		"media-calendar-%s-%s_%s.ics",
+		st.Filter,
+		start.Format("2006-01-02"),
+		end.Format("2006-01-02"),
+	)
 
 	c.Header("Content-Type", "text/calendar; charset=utf-8")
 	c.Header("Content-Disposition", "attachment; filename="+name)
@@ -421,7 +454,12 @@ func getCalendarEvents(startDate, endDate time.Time, eventType string) []calenda
 
 		g := groups[e.Type+"|"+strings.ToLower(e.Listname)]
 		if g != "" && e.entryID > 0 {
-			e.LibraryURL = "/api/admin/library?group=" + url.QueryEscape(g) + "#" + e.Type + "/" + strconv.FormatUint(uint64(e.entryID), 10)
+			e.LibraryURL = "/api/admin/library?group=" + url.QueryEscape(
+				g,
+			) + "#" + e.Type + "/" + strconv.FormatUint(
+				uint64(e.entryID),
+				10,
+			)
 		}
 
 		e.Entries = []calendarEntry{{
@@ -436,7 +474,7 @@ func getCalendarEvents(startDate, endDate time.Time, eventType string) []calenda
 // calendarGroupIndex maps "type|list name" (lower case) to the media group
 // the list belongs to.
 func calendarGroupIndex() map[string]string {
-	idx := map[string]string{}
+	idx := make(map[string]string)
 
 	for _, g := range libraryGroups() {
 		for _, l := range g.Lists {
@@ -462,7 +500,15 @@ func mergeCalendarEvents(events []calendarEvent) []calendarEvent {
 		}
 
 		if len(e.Entries) == 0 {
-			e.Entries = []calendarEntry{{ID: e.ID, List: e.Listname, Downloaded: e.Downloaded, Monitored: e.Monitored, LibraryURL: e.LibraryURL}}
+			e.Entries = []calendarEntry{
+				{
+					ID:         e.ID,
+					List:       e.Listname,
+					Downloaded: e.Downloaded,
+					Monitored:  e.Monitored,
+					LibraryURL: e.LibraryURL,
+				},
+			}
 		}
 
 		i, ok := index[key]
@@ -500,6 +546,7 @@ func (e *calendarEvent) settle(today time.Time) {
 	var anyFile, wanted bool
 
 	e.Monitored = false
+
 	lists := make([]string, 0, len(e.Entries))
 	first := -1
 
@@ -733,7 +780,10 @@ func getSeriesCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 		}
 
 		if series.FileID > 0 {
-			event.ThumbURL = "/api/admin/library/thumb/episode/" + strconv.FormatUint(uint64(series.FileID), 10)
+			event.ThumbURL = "/api/admin/library/thumb/episode/" + strconv.FormatUint(
+				uint64(series.FileID),
+				10,
+			)
 		}
 
 		if series.EpisodeTitle != nil && strings.TrimSpace(*series.EpisodeTitle) != "" {
@@ -762,7 +812,14 @@ func getSeriesCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 
 		// Episodes of scraper lists link the page they were scraped from.
 		if libHTTPURL(series.ScraperURL) {
-			event.Links = append(event.Links, calendarExtLink{Label: t("Source"), URL: series.ScraperURL, Icon: "fa-solid fa-globe"})
+			event.Links = append(
+				event.Links,
+				calendarExtLink{
+					Label: t("Source"),
+					URL:   series.ScraperURL,
+					Icon:  "fa-solid fa-globe",
+				},
+			)
 		}
 
 		events = append(events, event)
@@ -1053,7 +1110,11 @@ func movieLinks(imdb string, tmdb, trakt int, website string) []calendarExtLink 
 	}
 
 	// The website is often the IMDb page again.
-	if libHTTPURL(website) && !slices.ContainsFunc(links, func(l calendarExtLink) bool { return sameURL(l.URL, website) }) {
+	if libHTTPURL(website) &&
+		!slices.ContainsFunc(
+			links,
+			func(l calendarExtLink) bool { return sameURL(l.URL, website) },
+		) {
 		add(t("Website"), "fa-solid fa-globe", website)
 	}
 
@@ -1084,7 +1145,11 @@ func seriesLinks(imdb string, tvdb, trakt int) []calendarExtLink {
 	}
 
 	if tvdb > 0 {
-		add("TheTVDB", "fa-solid fa-tv", "https://thetvdb.com/dereferrer/series/"+strconv.Itoa(tvdb))
+		add(
+			"TheTVDB",
+			"fa-solid fa-tv",
+			"https://thetvdb.com/dereferrer/series/"+strconv.Itoa(tvdb),
+		)
 	}
 
 	if trakt > 0 {
@@ -1101,29 +1166,59 @@ func albumLinks(a *AlbumCalendarQuery) []calendarExtLink {
 
 	switch {
 	case calendarID(a.MBGroup):
-		add("MusicBrainz", "fa-solid fa-compact-disc", "https://musicbrainz.org/release-group/"+url.PathEscape(a.MBGroup))
+		add(
+			"MusicBrainz",
+			"fa-solid fa-compact-disc",
+			"https://musicbrainz.org/release-group/"+url.PathEscape(a.MBGroup),
+		)
+
 	case calendarID(a.MBRelease):
-		add("MusicBrainz", "fa-solid fa-compact-disc", "https://musicbrainz.org/release/"+url.PathEscape(a.MBRelease))
+		add(
+			"MusicBrainz",
+			"fa-solid fa-compact-disc",
+			"https://musicbrainz.org/release/"+url.PathEscape(a.MBRelease),
+		)
 	}
 
 	switch {
 	case calendarID(a.DiscogsMstr):
-		add("Discogs", "fa-solid fa-record-vinyl", "https://www.discogs.com/master/"+url.PathEscape(a.DiscogsMstr))
+		add(
+			"Discogs",
+			"fa-solid fa-record-vinyl",
+			"https://www.discogs.com/master/"+url.PathEscape(a.DiscogsMstr),
+		)
+
 	case calendarID(a.DiscogsRel):
-		add("Discogs", "fa-solid fa-record-vinyl", "https://www.discogs.com/release/"+url.PathEscape(a.DiscogsRel))
+		add(
+			"Discogs",
+			"fa-solid fa-record-vinyl",
+			"https://www.discogs.com/release/"+url.PathEscape(a.DiscogsRel),
+		)
 	}
 
 	if calendarID(a.Deezer) {
-		add("Deezer", "fa-solid fa-headphones", "https://www.deezer.com/album/"+url.PathEscape(a.Deezer))
+		add(
+			"Deezer",
+			"fa-solid fa-headphones",
+			"https://www.deezer.com/album/"+url.PathEscape(a.Deezer),
+		)
 	}
 
 	if calendarID(a.Itunes) {
-		add("Apple Music", "fa-brands fa-apple", "https://music.apple.com/album/"+url.PathEscape(a.Itunes))
+		add(
+			"Apple Music",
+			"fa-brands fa-apple",
+			"https://music.apple.com/album/"+url.PathEscape(a.Itunes),
+		)
 	}
 
 	// Last.fm pages are addressed by name, so they need no stored ID.
 	if a.Artist != "" {
-		add("Last.fm", "fa-brands fa-lastfm", "https://www.last.fm/music/"+url.QueryEscape(a.Artist)+"/"+url.QueryEscape(a.Title))
+		add(
+			"Last.fm",
+			"fa-brands fa-lastfm",
+			"https://www.last.fm/music/"+url.QueryEscape(a.Artist)+"/"+url.QueryEscape(a.Title),
+		)
 	}
 
 	return links
@@ -1131,9 +1226,16 @@ func albumLinks(a *AlbumCalendarQuery) []calendarExtLink {
 
 // audibleSites maps the audible_region setting to the store's site.
 var audibleSites = map[string]string{
-	"us": "www.audible.com", "uk": "www.audible.co.uk", "ca": "www.audible.ca", "au": "www.audible.com.au",
-	"de": "www.audible.de", "fr": "www.audible.fr", "it": "www.audible.it", "es": "www.audible.es",
-	"in": "www.audible.in", "jp": "www.audible.co.jp",
+	"us": "www.audible.com",
+	"uk": "www.audible.co.uk",
+	"ca": "www.audible.ca",
+	"au": "www.audible.com.au",
+	"de": "www.audible.de",
+	"fr": "www.audible.fr",
+	"it": "www.audible.it",
+	"es": "www.audible.es",
+	"in": "www.audible.in",
+	"jp": "www.audible.co.jp",
 }
 
 // audibleRegionOf returns the audible_region of the media group a list
@@ -1155,11 +1257,23 @@ func audiobookLinks(a *AudiobookCalendarQuery, region string) []calendarExtLink 
 			site = audibleSites["us"]
 		}
 
-		links = append(links, calendarExtLink{Label: "Audible", Icon: "fa-brands fa-audible", URL: "https://" + site + "/pd/" + url.PathEscape(a.ASIN)})
+		links = append(
+			links,
+			calendarExtLink{
+				Label: "Audible",
+				Icon:  "fa-brands fa-audible",
+				URL:   "https://" + site + "/pd/" + url.PathEscape(a.ASIN),
+			},
+		)
 	}
 
-	links = append(links, calendarExtLink{Label: "Goodreads", Icon: "fa-brands fa-goodreads",
-		URL: "https://www.goodreads.com/search?q=" + url.QueryEscape(strings.TrimSpace(a.Title+" "+a.Author))})
+	links = append(links, calendarExtLink{
+		Label: "Goodreads",
+		Icon:  "fa-brands fa-goodreads",
+		URL: "https://www.goodreads.com/search?q=" + url.QueryEscape(
+			strings.TrimSpace(a.Title+" "+a.Author),
+		),
+	})
 
 	return links
 }
@@ -1171,18 +1285,43 @@ func bookLinks(b *BookCalendarQuery, author string) []calendarExtLink {
 
 	switch {
 	case calendarID(b.OpenLibrary):
-		add("Open Library", "fa-solid fa-book-open", "https://openlibrary.org/works/"+url.PathEscape(b.OpenLibrary))
+		add(
+			"Open Library",
+			"fa-solid fa-book-open",
+			"https://openlibrary.org/works/"+url.PathEscape(b.OpenLibrary),
+		)
+
 	case calendarID(b.ISBN):
-		add("Open Library", "fa-solid fa-book-open", "https://openlibrary.org/isbn/"+url.PathEscape(b.ISBN))
+		add(
+			"Open Library",
+			"fa-solid fa-book-open",
+			"https://openlibrary.org/isbn/"+url.PathEscape(b.ISBN),
+		)
 	}
 
 	switch {
 	case calendarID(b.Goodreads):
-		add("Goodreads", "fa-brands fa-goodreads", "https://www.goodreads.com/book/show/"+url.PathEscape(b.Goodreads))
+		add(
+			"Goodreads",
+			"fa-brands fa-goodreads",
+			"https://www.goodreads.com/book/show/"+url.PathEscape(b.Goodreads),
+		)
+
 	case calendarID(b.ISBN):
-		add("Goodreads", "fa-brands fa-goodreads", "https://www.goodreads.com/search?q="+url.QueryEscape(b.ISBN))
+		add(
+			"Goodreads",
+			"fa-brands fa-goodreads",
+			"https://www.goodreads.com/search?q="+url.QueryEscape(b.ISBN),
+		)
+
 	default:
-		add("Goodreads", "fa-brands fa-goodreads", "https://www.goodreads.com/search?q="+url.QueryEscape(strings.TrimSpace(b.Title+" "+author)))
+		add(
+			"Goodreads",
+			"fa-brands fa-goodreads",
+			"https://www.goodreads.com/search?q="+url.QueryEscape(
+				strings.TrimSpace(b.Title+" "+author),
+			),
+		)
 	}
 
 	return links
@@ -1355,6 +1494,7 @@ func escapeICalText(text string) string {
 // continuation starting with a space, without splitting a UTF-8 character.
 func foldICalLine(s string) string {
 	const limit = 75
+
 	if len(s) <= limit {
 		return s
 	}

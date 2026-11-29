@@ -70,18 +70,20 @@ func CleanupOrphans(dryRun bool) (map[string]int64, error) {
 					continue
 				}
 
-				if n > 0 {
-					deleted[table] += n
-					passDeleted += n
+				if n <= 0 {
+					continue
+				}
 
-					if !dryRun {
-						logger.Logtype("info", 3).
-							Str("table", table).
-							Str("column", fks[idx].Str2).
-							Str("parent", fks[idx].Str1).
-							Int64("deleted", n).
-							Msg("Removed orphaned rows")
-					}
+				deleted[table] += n
+				passDeleted += n
+
+				if !dryRun {
+					logger.Logtype("info", 3).
+						Str("table", table).
+						Str("column", fks[idx].Str2).
+						Str("parent", fks[idx].Str1).
+						Int64("deleted", n).
+						Msg("Removed orphaned rows")
 				}
 			}
 		}
@@ -106,7 +108,9 @@ func orphanRows(child string, fk *DbstaticThreeString, dryRun bool) (int64, erro
 
 	if dryRun {
 		var n int64
-		if err := dbData.QueryRowContext(sqlCTX, `SELECT COUNT(*) FROM "`+child+`"`+where).Scan(&n); err != nil {
+
+		if err := dbData.QueryRowContext(sqlCTX, `SELECT COUNT(*) FROM "`+child+`"`+where).
+			Scan(&n); err != nil {
 			return 0, fmt.Errorf("count orphans in %s (parent %s): %w", child, fk.Str1, err)
 		}
 
@@ -158,6 +162,7 @@ type ConsistencyResult struct {
 // Total is the sum of Counts.
 func (r *ConsistencyResult) Total() int64 {
 	var n int64
+
 	for _, c := range r.Counts {
 		n += c
 	}
@@ -239,6 +244,7 @@ func ConsistencyChecks() []ConsistencyCheck {
 	for _, ft := range mediaFileTables {
 		dupWhere := " FROM " + ft.files + " x WHERE EXISTS (SELECT 1 FROM " + ft.files +
 			" y WHERE y.location = x.location AND y." + ft.fk + " = x." + ft.fk + " AND y.id < x.id)"
+
 		dups = append(dups, checkPart{
 			table:  ft.files,
 			ids:    "SELECT x.id" + dupWhere,
@@ -254,6 +260,7 @@ func ConsistencyChecks() []ConsistencyCheck {
 
 		noFiles := "NOT EXISTS (SELECT 1 FROM " + ft.files + " f WHERE f." + ft.fk + " = p.id)"
 		missingWhere := " FROM " + ft.entries + " p WHERE coalesce(p.missing, 0) != (" + noFiles + ")"
+
 		missing = append(missing, checkPart{
 			table: ft.entries,
 			ids:   "SELECT p.id" + missingWhere,
@@ -264,6 +271,7 @@ func ConsistencyChecks() []ConsistencyCheck {
 		})
 
 		reachedWhere := " FROM " + ft.entries + " p WHERE p.quality_reached = 1 AND " + noFiles
+
 		reached = append(reached, checkPart{
 			table:  ft.entries,
 			ids:    "SELECT p.id" + reachedWhere,
@@ -332,14 +340,16 @@ func ConsistencyChecks() []ConsistencyCheck {
 func RunConsistencyCheck(key string, repair bool, sampleLimit int,
 	episodeQuality func(serieID uint, listname string) string,
 ) (ConsistencyResult, error) {
-	res := ConsistencyResult{Counts: map[string]int64{}}
+	res := ConsistencyResult{Counts: make(map[string]int64)}
 
 	switch key {
 	case "orphans":
 		counts, err := CleanupOrphans(!repair)
+
 		res.Counts = counts
 
 		return res, err
+
 	case episodeLinksKey:
 		return episodeLinks(repair, sampleLimit, episodeQuality)
 	}
@@ -375,7 +385,9 @@ func RunConsistencyCheck(key string, repair bool, sampleLimit int,
 		}
 
 		var n int64
-		if err := dbData.QueryRowContext(sqlCTX, "SELECT count(*) FROM ("+part.ids+")").Scan(&n); err != nil {
+
+		if err := dbData.QueryRowContext(sqlCTX, "SELECT count(*) FROM ("+part.ids+")").
+			Scan(&n); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", part.table, err))
 			continue
 		}
@@ -429,6 +441,7 @@ func queryEpisodeLinks() ([]episodeLink, error) {
 
 	for rows.Next() {
 		var l episodeLink
+
 		if err := rows.Scan(&l.serieID, &l.dbserieID, &l.episodeID); err != nil {
 			return nil, fmt.Errorf("missing episode links: %w", err)
 		}
@@ -444,7 +457,7 @@ func queryEpisodeLinks() ([]episodeLink, error) {
 func episodeLinks(repair bool, sampleLimit int,
 	episodeQuality func(serieID uint, listname string) string,
 ) (ConsistencyResult, error) {
-	res := ConsistencyResult{Counts: map[string]int64{}}
+	res := ConsistencyResult{Counts: make(map[string]int64)}
 
 	links, err := queryEpisodeLinks()
 	if err != nil || len(links) == 0 {
@@ -471,10 +484,16 @@ func episodeLinks(repair bool, sampleLimit int,
 				break
 			}
 
-			name := Getdatarow[string](false,
+			name := Getdatarow[string](
+				false,
 				"SELECT d.seriename || ' (' || s.listname || ')' FROM series s JOIN dbseries d ON d.id = s.dbserie_id WHERE s.id = ?",
-				&id)
-			res.Samples = append(res.Samples, fmt.Sprintf("%s: %d episodes", name, len(bySerie[id])))
+				&id,
+			)
+
+			res.Samples = append(
+				res.Samples,
+				fmt.Sprintf("%s: %d episodes", name, len(bySerie[id])),
+			)
 		}
 
 		return res, nil
@@ -490,9 +509,11 @@ func episodeLinks(repair bool, sampleLimit int,
 		// transaction, which holds the write lock.
 		quality := Getdatarow[string](false, "SELECT quality_profile FROM series WHERE id = ?", &id)
 		if quality == "" {
-			quality = Getdatarow[string](false,
+			quality = Getdatarow[string](
+				false,
 				"SELECT quality_profile FROM serie_episodes WHERE serie_id = ? AND coalesce(quality_profile, '') != '' LIMIT 1",
-				&id)
+				&id,
+			)
 		}
 
 		listname := Getdatarow[string](false, "SELECT listname FROM series WHERE id = ?", &id)
@@ -511,7 +532,10 @@ func episodeLinks(repair bool, sampleLimit int,
 			for i := range eps {
 				if err := exec(
 					"INSERT INTO serie_episodes (dbserie_id, serie_id, missing, quality_profile, dbserie_episode_id) VALUES (?, ?, 1, ?, ?)",
-					&eps[i].dbserieID, &eps[i].serieID, &quality, &eps[i].episodeID,
+					&eps[i].dbserieID,
+					&eps[i].serieID,
+					&quality,
+					&eps[i].episodeID,
 				); err != nil {
 					return err
 				}
@@ -528,7 +552,10 @@ func episodeLinks(repair bool, sampleLimit int,
 	}
 
 	if len(skipped) > 0 {
-		res.Note = "Skipped, no quality profile found (set one on the series or its list): " + strings.Join(skipped, ", ")
+		res.Note = "Skipped, no quality profile found (set one on the series or its list): " + strings.Join(
+			skipped,
+			", ",
+		)
 	}
 
 	if res.Total() > 0 {

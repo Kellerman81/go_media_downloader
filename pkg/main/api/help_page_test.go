@@ -25,7 +25,10 @@ func TestHelpSections(t *testing.T) {
 
 	has := func(acc *userAccess, title string) bool {
 		for _, s := range helpSections(acc, "") {
-			if slices.ContainsFunc(s.items, func(it helpItem) bool { return strings.Trim(it.title, "") == title }) {
+			if slices.ContainsFunc(
+				s.items,
+				func(it helpItem) bool { return strings.Trim(it.title, "") == title },
+			) {
 				return true
 			}
 		}
@@ -34,10 +37,19 @@ func TestHelpSections(t *testing.T) {
 	}
 
 	user := &userAccess{Name: "u", Role: database.RoleUser}
-	requester := &userAccess{Name: "r", Role: database.RoleRequestingUser, Features: []string{database.FeatureRequest}}
+	requester := &userAccess{
+		Name:     "r",
+		Role:     database.RoleRequestingUser,
+		Features: []string{database.FeatureRequest},
+	}
 	admin := &userAccess{Name: "a", Role: database.RoleAdmin}
 
-	if got := ids(user); !slices.Equal(got, []string{"help-library", "help-calendar", "help-account"}) {
+	if got := ids(
+		user,
+	); !slices.Equal(
+		got,
+		[]string{"help-library", "help-calendar", "help-account"},
+	) {
 		t.Errorf("user sections: %v", got)
 	}
 
@@ -47,11 +59,14 @@ func TestHelpSections(t *testing.T) {
 		}
 	}
 
-	if !slices.Contains(ids(requester), "help-add") || !has(requester, "Requests") || has(requester, "Whole catalogues and manual entries") {
+	if !slices.Contains(ids(requester), "help-add") || !has(requester, "Requests") ||
+		has(requester, "Whole catalogues and manual entries") {
 		t.Errorf("requester: %v", ids(requester))
 	}
 
-	if has(admin, "Requests") || !has(admin, "Whole catalogues and manual entries") || !has(admin, "Download") || !has(admin, "Apps and devices") {
+	if has(admin, "Requests") || !has(admin, "Whole catalogues and manual entries") ||
+		!has(admin, "Download") ||
+		!has(admin, "Apps and devices") {
 		t.Error("admin items")
 	}
 }
@@ -68,7 +83,8 @@ func TestHelpPage(t *testing.T) {
 	HelpPage(c)
 
 	body := w.Body.String()
-	if w.Code != http.StatusOK || !strings.Contains(body, `href="#help-calendar"`) || !strings.Contains(body, `id="help-account"`) ||
+	if w.Code != http.StatusOK || !strings.Contains(body, `href="#help-calendar"`) ||
+		!strings.Contains(body, `id="help-account"`) ||
 		strings.Contains(body, "help-add") {
 		t.Fatalf("help page: %d %s", w.Code, body)
 	}
@@ -82,7 +98,11 @@ func TestHelpApps(t *testing.T) {
 	g := config.GetSettingsGeneral()
 	g.ServeJellyfin, g.ServeWebDAV, g.ServeSubsonic, g.ServeOPDS, g.ServeDLNA = true, true, false, true, false
 
-	apps := &userAccess{Name: "a", Role: database.RoleUser, Features: []string{database.FeatureApps}}
+	apps := &userAccess{
+		Name:     "a",
+		Role:     database.RoleUser,
+		Features: []string{database.FeatureApps},
+	}
 
 	s := helpApps(apps, "https://media.example")
 	if s == nil {
@@ -106,5 +126,71 @@ func TestHelpApps(t *testing.T) {
 
 	if helpApps(&userAccess{Name: "u", Role: database.RoleUser}, "https://media.example") != nil {
 		t.Error("apps section for an account without the apps feature")
+	}
+}
+
+// TestHelpPhotosGames: Photos and Games are explained to accounts with
+// such groups (a share of a picture group is enough), uploading only to
+// accounts that may upload into one.
+func TestHelpPhotosGames(t *testing.T) {
+	pics, up := t.TempDir(), t.TempDir()
+	useTestConfig(t, config.MainConfig{
+		Paths: []config.PathsConfig{{Name: "pics", Path: pics}, {Name: "uploads", Path: up}},
+		Media: config.MediaConfig{
+			Movies: mediaGroup("EN"),
+			Pictures: []config.MediaTypeConfig{{
+				Name:       "family",
+				Data:       []config.MediaDataConfig{{TemplatePath: "pics"}},
+				DataImport: []config.MediaDataImportConfig{{TemplatePath: "uploads"}},
+			}},
+			Games: []config.MediaTypeConfig{{Name: "Games"}},
+		},
+	})
+	clearShareCache()
+	t.Cleanup(clearShareCache)
+
+	shared := []database.AccountShare{
+		{Username: "tiger", MediaGroup: "picture_family", Kind: "folder", Value: pics + "/Urlaub"},
+	}
+
+	find := func(acc *userAccess, id, title string) (bool, bool) {
+		for _, s := range helpSections(acc, "") {
+			if s.id == id {
+				return true, slices.ContainsFunc(
+					s.items,
+					func(it helpItem) bool { return title != "" && strings.Contains(it.title, title) },
+				)
+			}
+		}
+
+		return false, false
+	}
+
+	viewer := &userAccess{Name: "tiger", Role: database.RoleUser, Shares: shared}
+	if sec, up := find(viewer, "help-photos", "Uploading pictures"); !sec || up {
+		t.Errorf("share without upload: section %v, upload %v", sec, up)
+	}
+
+	uploader := &userAccess{
+		Name:     "tiger",
+		Role:     database.RoleUser,
+		Shares:   shared,
+		Features: []string{database.FeatureUpload},
+	}
+	if sec, up := find(uploader, "help-photos", "Uploading pictures"); !sec || !up {
+		t.Errorf("share with upload: section %v, upload %v", sec, up)
+	}
+
+	if sec, _ := find(viewer, "help-games", ""); sec {
+		t.Error("games without a game group")
+	}
+
+	gamer := &userAccess{Name: "g", Role: database.RoleUser, Groups: []string{"game_Games"}}
+	if sec, ctl := find(gamer, "help-games", "Controls"); !sec || !ctl {
+		t.Errorf("game group: section %v, controls %v", sec, ctl)
+	}
+
+	if sec, _ := find(gamer, "help-photos", ""); sec {
+		t.Error("photos without a picture group")
 	}
 }

@@ -1,4 +1,4 @@
-// Package api - connection_test.go adds live "Test Connection" buttons to the
+// connection_test.go adds live "Test Connection" buttons to the
 // Downloader, Indexer, Notification, and List Settings screens, so a user can
 // check credentials/connectivity for a row without saving first.
 //
@@ -15,11 +15,11 @@
 // isolate "just this row", and htmx's own "previous"/"closest" selector
 // extensions only work inside attributes like hx-include, not the plain
 // hx-vals "js:" JS the button below uses to read each field itself.
+
 package api
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -61,7 +61,7 @@ func renderConnectionTestControl(
 			b.WriteString(",")
 		}
 
-		suffixJSON, _ := json.Marshal(f.Suffix)
+		suffixJSON := jsonValue(f.Suffix)
 		fmt.Fprintf(
 			&b,
 			`%s: ((this.closest('.array-item-enhanced')||this.closest('form')||document).querySelector('[name$="_' + %s + '"]')||{}).value || ""`,
@@ -98,6 +98,7 @@ func HandleTestIndexerConnection(c *gin.Context) {
 	url := strings.TrimSpace(c.PostForm("url"))
 	if url == "" {
 		c.String(http.StatusOK, renderAlert("Enter a URL first.", "warning"))
+
 		return
 	}
 
@@ -115,10 +116,93 @@ func HandleTestIndexerConnection(c *gin.Context) {
 
 	if err := provider.TestConnection(ctx); err != nil {
 		c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+
 		return
 	}
 
 	c.String(http.StatusOK, renderAlert("Connection succeeded.", "success"))
+}
+
+// renderIndexerScanControl is the indexer form's "Scan capabilities": what
+// the indexer's t=caps says, with its values for max_entries and
+// limiter_calls_daily (static/js/indexer-caps.js).
+func renderIndexerScanControl() gomponents.Node {
+	return html.Div(
+		html.Class("mt-1"),
+		html.Button(
+			html.Class("btn btn-sm btn-outline-info"),
+			html.Type("button"),
+			gomponents.Attr("onclick", "gmdIndexerScan(this)"),
+			html.I(
+				html.Class("fa-solid fa-magnifying-glass-chart me-1"),
+			),
+			gomponents.Text("Scan capabilities"),
+		),
+		html.Div(html.Class("gmd-caps-out")),
+		html.Script(html.Src("/static/js/indexer-caps.js")),
+	)
+}
+
+// renderCategoryPickerControl is the quality indexer row's "Choose
+// categories…": the categories of the row's indexer to tick
+// (static/js/indexer-caps.js).
+func renderCategoryPickerControl() gomponents.Node {
+	return html.Div(
+		html.Class("mt-1"),
+		html.Button(
+			html.Class("btn btn-sm btn-outline-secondary"),
+			html.Type("button"),
+			gomponents.Attr("onclick", "gmdPickCategories(this)"),
+			html.I(html.Class("fa-solid fa-tags me-1")),
+			gomponents.Text("Choose categories…"),
+		),
+		html.Script(html.Src("/static/js/indexer-caps.js")),
+	)
+}
+
+// HandleIndexerCaps reads an indexer's capabilities (t=caps) as JSON
+// (/admin/indexers/caps): of the values in its form (url, apikey,
+// customapi, customurl; not saved yet), or of a saved indexer (name, from a
+// quality's indexer row). The page offers what fits its settings from it:
+// max_entries, limiter_calls_daily, the categories.
+func HandleIndexerCaps(c *gin.Context) {
+	cfg := newznab.ProviderConfig{
+		IndexerName: "caps-scan",
+		BaseURL:     strings.TrimSpace(c.PostForm("url")),
+		APIKey:      strings.TrimSpace(c.PostForm("apikey")),
+		CustomAPI:   strings.TrimSpace(c.PostForm("customapi")),
+		CustomURL:   strings.TrimSpace(c.PostForm("customurl")),
+	}
+
+	if name := strings.TrimSpace(c.PostForm("name")); name != "" {
+		ix := config.GetSettingsIndexer(name)
+		if ix == nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "unknown indexer " + name})
+
+			return
+		}
+
+		cfg.BaseURL, cfg.APIKey, cfg.CustomAPI, cfg.CustomURL = ix.URL, ix.Apikey, ix.Customapi, ix.Customurl
+		cfg.TimeoutSeconds = ix.TimeoutSeconds
+	}
+
+	if cfg.BaseURL == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Enter a URL first."})
+
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), wizardTestTimeout)
+	defer cancel()
+
+	scan, err := newznab.NewProvider(cfg).ScanCapabilities(ctx)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+
+		return
+	}
+
+	c.JSON(http.StatusOK, scan)
 }
 
 // HandleTestDownloaderConnection live-tests a download client's
@@ -136,19 +220,29 @@ func HandleTestDownloaderConnection(c *gin.Context) {
 
 	if dlType == "" || dlType == "drone" {
 		c.String(http.StatusOK, renderAlert("This client type has nothing to test.", "warning"))
+
 		return
 	}
 
 	if hostname == "" {
 		c.String(http.StatusOK, renderAlert("Enter a hostname first.", "warning"))
+
 		return
 	}
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), wizardTestTimeout)
 	defer cancel()
 
-	if err := wizardTestDownloaderConnection(ctx, dlType, hostname, port, username, password); err != nil {
+	if err := wizardTestDownloaderConnection(
+		ctx,
+		dlType,
+		hostname,
+		port,
+		username,
+		password,
+	); err != nil {
 		c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -184,6 +278,7 @@ func HandleTestNotificationConnection(c *gin.Context) {
 
 	if cfg.NotificationType == "" {
 		c.String(http.StatusOK, renderAlert("Choose a notification type first.", "warning"))
+
 		return
 	}
 
@@ -194,7 +289,11 @@ func HandleTestNotificationConnection(c *gin.Context) {
 
 	switch {
 	case errors.Is(err, providers.ErrNotificationField):
-		c.String(http.StatusOK, renderAlert("Fill in the required setting first ("+err.Error()+").", "warning"))
+		c.String(
+			http.StatusOK,
+			renderAlert("Fill in the required setting first ("+err.Error()+").", "warning"),
+		)
+
 	case err != nil:
 		c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
 	case cfg.NotificationType == "csv":
@@ -255,8 +354,14 @@ func HandleTestListConnection(c *gin.Context) {
 			return
 		}
 
-		if _, err := traktUserList(c.Request.Context(), username, listname, c.PostForm("traktlisttype")); err != nil {
+		if _, err := traktUserList(
+			c.Request.Context(),
+			username,
+			listname,
+			c.PostForm("traktlisttype"),
+		); err != nil {
 			c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+
 			return
 		}
 
@@ -265,6 +370,7 @@ func HandleTestListConnection(c *gin.Context) {
 	case strings.HasPrefix(listType, "traktmovie"), strings.HasPrefix(listType, "traktserie"):
 		if _, err := traktTrendingMovies(wizardTestTimeout, 1); err != nil {
 			c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+
 			return
 		}
 
@@ -286,11 +392,13 @@ func HandleTestListConnection(c *gin.Context) {
 		plexp := providers.GetPlex()
 		if plexp == nil {
 			c.String(http.StatusOK, renderAlert("Plex client not initialized.", "danger"))
+
 			return
 		}
 
 		if _, err := plexp.GetWatchlist(c.Request.Context(), serverURL, token); err != nil {
 			c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+
 			return
 		}
 
@@ -312,11 +420,18 @@ func HandleTestListConnection(c *gin.Context) {
 		jellyfinp := providers.GetJellyfin()
 		if jellyfinp == nil {
 			c.String(http.StatusOK, renderAlert("Jellyfin client not initialized.", "danger"))
+
 			return
 		}
 
-		if _, err := jellyfinp.GetWatchlist(c.Request.Context(), serverURL, token, strings.TrimSpace(c.PostForm("jellyfinusername"))); err != nil {
+		if _, err := jellyfinp.GetWatchlist(
+			c.Request.Context(),
+			serverURL,
+			token,
+			strings.TrimSpace(c.PostForm("jellyfinusername")),
+		); err != nil {
 			c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+
 			return
 		}
 
@@ -326,11 +441,13 @@ func HandleTestListConnection(c *gin.Context) {
 		path := strings.TrimSpace(c.PostForm("imdbcsvfile"))
 		if path == "" {
 			c.String(http.StatusOK, renderAlert("Enter a CSV file path first.", "warning"))
+
 			return
 		}
 
 		if _, err := os.Stat(path); err != nil {
 			c.String(http.StatusOK, renderAlert("Cannot access file: "+err.Error(), "danger"))
+
 			return
 		}
 
@@ -340,6 +457,7 @@ func HandleTestListConnection(c *gin.Context) {
 		listURL := strings.TrimSpace(c.PostForm("url"))
 		if listURL == "" {
 			c.String(http.StatusOK, renderAlert("Enter the list URL first.", "warning"))
+
 			return
 		}
 
@@ -358,11 +476,15 @@ func HandleTestListConnection(c *gin.Context) {
 
 		if err != nil {
 			c.String(http.StatusOK, renderAlert("Reading the list failed: "+err.Error(), "danger"))
+
 			return
 		}
 
-		c.String(http.StatusOK, renderAlert(fmt.Sprintf("Found %d movies on the first page, e.g. %s (%d).",
-			len(movies), movies[0].Title, movies[0].Year), "success"))
+		c.String(
+			http.StatusOK,
+			renderAlert(fmt.Sprintf("Found %d movies on the first page, e.g. %s (%d).",
+				len(movies), movies[0].Title, movies[0].Year), "success"),
+		)
 
 	default:
 		c.String(

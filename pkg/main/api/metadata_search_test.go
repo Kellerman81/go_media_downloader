@@ -50,7 +50,10 @@ func useTestConfig(t *testing.T, cfg config.MainConfig) {
 	cfg.Lists = append(cfg.Lists, config.ListsConfig{Name: "listA"})
 	cfg.Paths = append(cfg.Paths, config.PathsConfig{Name: "alpha"})
 	cfg.Quality = append(cfg.Quality, config.QualityConfig{Name: "HD"})
-	cfg.Scheduler = append(cfg.Scheduler, config.SchedulerConfig{Name: "Default", IntervalImdb: "3d"})
+	cfg.Scheduler = append(
+		cfg.Scheduler,
+		config.SchedulerConfig{Name: "Default", IntervalImdb: "3d"},
+	)
 
 	cnt, err := toml.Marshal(cfg)
 	if err != nil {
@@ -67,14 +70,22 @@ func useTestConfig(t *testing.T, cfg config.MainConfig) {
 }
 
 func mediaGroup(name string) []config.MediaTypeConfig {
-	return []config.MediaTypeConfig{{
-		Name: name, TemplateQuality: "HD", TemplateScheduler: "Default",
-		Data:  []config.MediaDataConfig{{TemplatePath: "alpha"}},
-		Lists: []config.MediaListsConfig{{Name: name + " List", TemplateList: "listA", TemplateQuality: "HD", Enabled: true}},
-	}}
+	return []config.MediaTypeConfig{
+		{
+			Name:              name,
+			TemplateQuality:   "HD",
+			TemplateScheduler: "Default",
+			Data:              []config.MediaDataConfig{{TemplatePath: "alpha"}},
+			Lists: []config.MediaListsConfig{
+				{Name: name + " List", TemplateList: "listA", TemplateQuality: "HD", Enabled: true},
+			},
+		},
+	}
 }
 
-var metadataSearchTabRe = regexp.MustCompile(`<a class="(nav-link[^"]*)" href="/api/admin/metadata-search\?type=(\w+)"`)
+var metadataSearchTabRe = regexp.MustCompile(
+	`<a class="(nav-link[^"]*)" href="/api/admin/metadata-search\?type=(\w+)"`,
+)
 
 func metadataSearchBody(t *testing.T, query string) (tabs []string, active, body string) {
 	t.Helper()
@@ -114,7 +125,14 @@ func TestMetadataSearchPage(t *testing.T) {
 	} {
 		tabs, active, body := metadataSearchBody(t, tc.query)
 		if !slices.Equal(tabs, all) || active != tc.active || !strings.Contains(body, tc.header) {
-			t.Errorf("%q: tabs %v, active %q, header %q found %v", tc.query, tabs, active, tc.header, strings.Contains(body, tc.header))
+			t.Errorf(
+				"%q: tabs %v, active %q, header %q found %v",
+				tc.query,
+				tabs,
+				active,
+				tc.header,
+				strings.Contains(body, tc.header),
+			)
 		}
 
 		// One form at a time: the other types' content isn't on the page.
@@ -125,7 +143,10 @@ func TestMetadataSearchPage(t *testing.T) {
 }
 
 func TestMetadataSearchPageOnlyConfiguredTypes(t *testing.T) {
-	useMediaConfig(t, config.MediaConfig{Music: mediaGroup("Music"), AudioBooks: mediaGroup("Audio")})
+	useMediaConfig(
+		t,
+		config.MediaConfig{Music: mediaGroup("Music"), AudioBooks: mediaGroup("Audio")},
+	)
 
 	tabs, active, _ := metadataSearchBody(t, "?type=movies")
 	if !slices.Equal(tabs, []string{"audiobooks", "music"}) || active != "audiobooks" {
@@ -141,11 +162,17 @@ func TestAddMovieExistingByImdb(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{Movies: append(mediaGroup("EN"), mediaGroup("DE")...)})
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"id":1592019,"imdb_id":"tt39096136","title":"Missing the Boat","release_date":"2026-02-14"}`))
+		w.Write(
+			[]byte(
+				`{"id":1592019,"imdb_id":"tt39096136","title":"Missing the Boat","release_date":"2026-02-14"}`,
+			),
+		)
 	}))
 	t.Cleanup(srv.Close)
 
-	providers.SetTMDB(tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"))
+	providers.SetTMDB(
+		tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"),
+	)
 	t.Cleanup(func() { providers.SetTMDB(nil) })
 
 	for _, q := range []string{
@@ -160,7 +187,11 @@ func TestAddMovieExistingByImdb(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	asAdmin(c)
-	c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader("tmdb_id=1592019&movie_list=EN+List&movie_quality_profile=HD"))
+	c.Request = httptest.NewRequest(
+		http.MethodPost,
+		"/",
+		strings.NewReader("tmdb_id=1592019&movie_list=EN+List&movie_quality_profile=HD"),
+	)
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	AddMovieToDatabase(c)
 
@@ -172,7 +203,14 @@ func TestAddMovieExistingByImdb(t *testing.T) {
 		t.Errorf("%d dbmovies rows, want the existing one only", n)
 	}
 
-	if lists := database.GetrowsN[string](false, 5, "select listname from movies where dbmovie_id = 9719 order by listname"); !slices.Equal(lists, []string{"DE List", "EN List"}) {
+	if lists := database.GetrowsN[string](
+		false,
+		5,
+		"select listname from movies where dbmovie_id = 9719 order by listname",
+	); !slices.Equal(
+		lists,
+		[]string{"DE List", "EN List"},
+	) {
 		t.Errorf("lists of the existing movie: %v", lists)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -45,23 +46,66 @@ type playTrack struct {
 }
 
 // imageSubCodecs can only be burned in.
-var imageSubCodecs = map[string]bool{"hdmv_pgs_subtitle": true, "dvd_subtitle": true, "dvb_subtitle": true, "xsub": true}
+var imageSubCodecs = map[string]bool{
+	"hdmv_pgs_subtitle": true,
+	"dvd_subtitle":      true,
+	"dvb_subtitle":      true,
+	"xsub":              true,
+}
 
 // textSubCodecs convert to cues.
-var textSubCodecs = map[string]bool{"subrip": true, "srt": true, "ass": true, "ssa": true, "mov_text": true, "webvtt": true, "text": true}
+var textSubCodecs = map[string]bool{
+	"subrip":   true,
+	"srt":      true,
+	"ass":      true,
+	"ssa":      true,
+	"mov_text": true,
+	"webvtt":   true,
+	"text":     true,
+}
 
 var subFileExts = map[string]bool{".srt": true, ".vtt": true, ".ass": true, ".ssa": true}
 
 var videoFileExts = map[string]bool{
-	".mkv": true, ".mp4": true, ".m4v": true, ".avi": true, ".webm": true, ".mov": true, ".wmv": true,
-	".ts": true, ".m2ts": true, ".mpg": true, ".mpeg": true, ".divx": true, ".flv": true,
+	".mkv":  true,
+	".mp4":  true,
+	".m4v":  true,
+	".avi":  true,
+	".webm": true,
+	".mov":  true,
+	".wmv":  true,
+	".ts":   true,
+	".m2ts": true,
+	".mpg":  true,
+	".mpeg": true,
+	".divx": true,
+	".flv":  true,
 }
 
 var langNames = map[string]string{
-	"en": "English", "de": "German", "fr": "French", "es": "Spanish", "it": "Italian", "ja": "Japanese", "nl": "Dutch",
-	"pt": "Portuguese", "ru": "Russian", "pl": "Polish", "sv": "Swedish", "da": "Danish", "no": "Norwegian",
-	"fi": "Finnish", "tr": "Turkish", "ko": "Korean", "zh": "Chinese", "cs": "Czech", "hu": "Hungarian", "el": "Greek",
-	"ar": "Arabic", "he": "Hebrew", "hi": "Hindi",
+	"en": "English",
+	"de": "German",
+	"fr": "French",
+	"es": "Spanish",
+	"it": "Italian",
+	"ja": "Japanese",
+	"nl": "Dutch",
+	"pt": "Portuguese",
+	"ru": "Russian",
+	"pl": "Polish",
+	"sv": "Swedish",
+	"da": "Danish",
+	"no": "Norwegian",
+	"fi": "Finnish",
+	"tr": "Turkish",
+	"ko": "Korean",
+	"zh": "Chinese",
+	"cs": "Czech",
+	"hu": "Hungarian",
+	"el": "Greek",
+	"ar": "Arabic",
+	"he": "Hebrew",
+	"hi": "Hindi",
 }
 
 // langCode normalises a language tag ("eng", "English", "en") to two
@@ -83,7 +127,7 @@ func trackNumberLabel(n int) string {
 
 // trackLabel is "English · AC3 5.1 · Director's comments".
 func trackLabel(t playTrack, n int, audio bool) string {
-	parts := []string{}
+	parts := make([]string, 0)
 
 	switch name := langNames[t.Lang]; {
 	case name != "":
@@ -129,14 +173,22 @@ type playSubInfo struct {
 func audioInfos(p playProbe) []playAudioInfo {
 	out := make([]playAudioInfo, 0, len(p.AudioTracks))
 	for i, t := range p.AudioTracks {
-		out = append(out, playAudioInfo{Index: t.Index, Label: trackLabel(t, i, true), Lang: t.Lang, Default: t.Default})
+		out = append(
+			out,
+			playAudioInfo{
+				Index:   t.Index,
+				Label:   trackLabel(t, i, true),
+				Lang:    t.Lang,
+				Default: t.Default,
+			},
+		)
 	}
 
 	return out
 }
 
 func subInfos(path string, p playProbe) []playSubInfo {
-	out := []playSubInfo{}
+	out := make([]playSubInfo, 0)
 
 	for i, t := range p.SubTracks {
 		if !imageSubCodecs[t.Codec] && !textSubCodecs[t.Codec] {
@@ -152,7 +204,16 @@ func subInfos(path string, p playProbe) []playSubInfo {
 			label += " – burned in"
 		}
 
-		out = append(out, playSubInfo{ID: "s" + strconv.Itoa(t.Index), Label: label, Lang: t.Lang, Forced: t.Forced, Image: imageSubCodecs[t.Codec]})
+		out = append(
+			out,
+			playSubInfo{
+				ID:     "s" + strconv.Itoa(t.Index),
+				Label:  label,
+				Lang:   t.Lang,
+				Forced: t.Forced,
+				Image:  imageSubCodecs[t.Codec],
+			},
+		)
 	}
 
 	for i, f := range externalSubs(path) {
@@ -161,7 +222,15 @@ func subInfos(path string, p playProbe) []playSubInfo {
 			label = langLabel(name) + " (" + f.Label + ")"
 		}
 
-		out = append(out, playSubInfo{ID: "x" + strconv.Itoa(i), Label: label + t(" – file"), Lang: f.Lang, Forced: f.Forced})
+		out = append(
+			out,
+			playSubInfo{
+				ID:     "x" + strconv.Itoa(i),
+				Label:  label + t(" – file"),
+				Lang:   f.Lang,
+				Forced: f.Forced,
+			},
+		)
 	}
 
 	return out
@@ -203,7 +272,7 @@ func externalSubs(video string) []extSub {
 
 	var out []extSub
 
-	add := func(folder, name string, any bool) {
+	add := func(folder, name string, anyLang bool) {
 		ext := strings.ToLower(filepath.Ext(name))
 		if !subFileExts[ext] {
 			return
@@ -214,7 +283,7 @@ func externalSubs(video string) []extSub {
 		rest := stem
 		if strings.HasPrefix(strings.ToLower(stem), lbase) {
 			rest = strings.Trim(stem[len(base):], ". _-")
-		} else if !any {
+		} else if !anyLang {
 			return
 		}
 
@@ -272,17 +341,32 @@ func externalSubs(video string) []extSub {
 type playSel struct {
 	Audio int // 0:a:N
 	Burn  int // 0:s:N burned in, -1 none
+	// BurnSub: a text subtitle (sN, xN) burned in (the account's sub_burn
+	// "always"), styled by SubStyle.
+	BurnSub  string
+	SubStyle subStyle
+
+	// The account's choices (My Account): upscale video up to this height
+	// (0: never), audio above the file's bitrate.
+	UpscaleTo  int
+	AudioAbove bool
+
+	// Karaoke: music without the vocals (player_karaoke.go).
+	Karaoke bool
 }
 
 // defaultSel plays the first audio track without burned-in subtitles.
 var defaultSel = playSel{Burn: -1}
 
 // isDefault: the file can be sent as it is.
-func (s playSel) isDefault() bool { return s.Audio == 0 && s.Burn < 0 }
+func (s playSel) isDefault() bool { return s.Audio == 0 && s.Burn < 0 && s.BurnSub == "" && !s.Karaoke }
 
 // selFromQuery reads a= and burn= and checks them against the file.
 func selFromQuery(c *gin.Context, p playProbe) (playSel, error) {
 	s := defaultSel
+	up := playUpscaleOf(accessOf(c))
+
+	s.UpscaleTo, s.AudioAbove = up.Video, up.Audio
 
 	if v := c.Query("a"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -291,6 +375,17 @@ func selFromQuery(c *gin.Context, p playProbe) (playSel, error) {
 		}
 
 		s.Audio = n
+	}
+
+	s.Karaoke = c.Query("karaoke") == "1"
+
+	if v := c.Query("burnsub"); v != "" {
+		if !burnSubRe.MatchString(v) {
+			return s, fmt.Errorf("unknown subtitle %q", v)
+		}
+
+		s.BurnSub = v
+		s.SubStyle = subStyleOf(accName(accessOf(c)))
 	}
 
 	if v := c.Query("burn"); v != "" {
@@ -310,6 +405,9 @@ type playCue struct {
 	Start float64 `json:"s"`
 	End   float64 `json:"e"`
 	Text  string  `json:"t"`
+	// W: karaoke lines' word start times, one per word of Text (split at
+	// white space); -1 for unknown ones before fillWordTimes.
+	W []float64 `json:"w,omitempty"`
 }
 
 // subCacheDir holds converted subtitles, next to the cover cache.
@@ -320,18 +418,33 @@ func subCacheDir() string {
 // HandlePlayerSub returns the cues of a text subtitle
 // (/admin/library/play/:kind/:id/sub/:sid).
 func HandlePlayerSub(c *gin.Context) {
-	path, pk, ok := playFileFor(c)
-	if !ok || pk.Audio {
-		c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
+	cues, status, msg := playerSubCues(c)
+	if status != http.StatusOK {
+		c.JSON(status, gin.H{"error": msg})
+
 		return
 	}
 
-	sid := c.Param("sid")
+	c.JSON(http.StatusOK, gin.H{"cues": cues})
+}
 
+// playerSubCues reads the text subtitle :sid of the request's :kind/:id;
+// on failure the HTTP status and message.
+func playerSubCues(c *gin.Context) ([]playCue, int, string) {
+	path, pk, ok := playFileFor(c)
+	if !ok || pk.Audio {
+		return nil, http.StatusNotFound, "file not found"
+	}
+
+	return subCuesOf(c.Request.Context(), path, c.Param("sid"))
+}
+
+// subCuesOf reads the text subtitle sid (sN: stream N of the file, xN: the
+// file N next to it) of the media file at path.
+func subCuesOf(ctx context.Context, path, sid string) ([]playCue, int, string) {
 	n, err := strconv.Atoi(sid[min(1, len(sid)):])
 	if err != nil || n < 0 || len(sid) < 2 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown subtitle"})
-		return
+		return nil, http.StatusBadRequest, "unknown subtitle"
 	}
 
 	// src is the file ffmpeg reads; mapArg picks the stream, all are the
@@ -343,10 +456,9 @@ func HandlePlayerSub(c *gin.Context) {
 
 	switch sid[0] {
 	case 's':
-		p, err := probeMedia(c.Request.Context(), path)
+		p, err := probeMedia(ctx, path)
 		if err != nil || n >= len(p.SubTracks) || !textSubCodecs[p.SubTracks[n].Codec] {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "unknown subtitle"})
-			return
+			return nil, http.StatusBadRequest, "unknown subtitle"
 		}
 
 		src, mapArg = path, "0:s:"+strconv.Itoa(n)
@@ -356,28 +468,33 @@ func HandlePlayerSub(c *gin.Context) {
 				all = append(all, "0:s:"+strconv.Itoa(t.Index))
 			}
 		}
+
 	case 'x':
 		subs := externalSubs(path)
 		if n >= len(subs) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "unknown subtitle"})
-			return
+			return nil, http.StatusBadRequest, "unknown subtitle"
 		}
 
 		src, mapArg = subs[n].Path, "0:s:0"
+
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown subtitle"})
-		return
+		return nil, http.StatusBadRequest, "unknown subtitle"
 	}
 
-	cues, err := subtitleCues(c.Request.Context(), src, mapArg, all)
+	cues, err := subtitleCues(ctx, src, mapArg, all)
 	if err != nil {
-		logger.Logtype("warn", 0).Err(err).Str("file", src).Msg("Player: subtitle conversion failed")
-		c.JSON(http.StatusInternalServerError, gin.H{"error": tf("The subtitle can't be read: %s", err.Error())})
+		logger.Logtype("warn", 0).
+			Err(err).
+			Str("file", src).
+			Msg("Player: subtitle conversion failed")
 
-		return
+		return nil, http.StatusInternalServerError, tf(
+			"The subtitle can't be read: %s",
+			err.Error(),
+		)
 	}
 
-	c.JSON(http.StatusOK, gin.H{"cues": cues})
+	return cues, http.StatusOK, ""
 }
 
 // subSourceExt is the file next to a source's cached subtitles that holds
@@ -395,7 +512,15 @@ func subSourceKey(src string) string {
 // the conversions of removed and replaced files.
 func subCacheName(src string, mod time.Time, mapArg string) string {
 	sum := sha1.Sum([]byte(mapArg))
-	return subSourceKey(src) + "-" + strconv.FormatInt(mod.UnixNano(), 10) + "-" + hex.EncodeToString(sum[:6]) + ".json"
+
+	return subSourceKey(
+		src,
+	) + "-" + strconv.FormatInt(
+		mod.UnixNano(),
+		10,
+	) + "-" + hex.EncodeToString(
+		sum[:6],
+	) + ".json"
 }
 
 // subLocks serialises the conversions of one file, so a second request
@@ -449,7 +574,11 @@ func subtitleCues(ctx context.Context, src, want string, all []string) ([]playCu
 	}
 
 	// The source path, for the cache cleanup (the names only hold its hash).
-	if err := os.WriteFile(filepath.Join(subCacheDir(), subSourceKey(src)+subSourceExt), []byte(src), 0o644); err != nil {
+	if err := os.WriteFile(
+		filepath.Join(subCacheDir(), subSourceKey(src)+subSourceExt),
+		[]byte(src),
+		0o644,
+	); err != nil {
 		return nil, err
 	}
 
@@ -465,7 +594,7 @@ func subtitleCues(ctx context.Context, src, want string, all []string) ([]playCu
 
 	cues, ok := cached(want)
 	if !ok {
-		return nil, fmt.Errorf("no subtitle written")
+		return nil, errors.New("no subtitle written")
 	}
 
 	return cues, nil
@@ -473,7 +602,12 @@ func subtitleCues(ctx context.Context, src, want string, all []string) ([]playCu
 
 // convertSubs converts streams of src to SRT in one ffmpeg run and stores
 // their cues in cacheFile(stream).
-func convertSubs(ctx context.Context, src string, streams []string, cacheFile func(string) string) error {
+func convertSubs(
+	ctx context.Context,
+	src string,
+	streams []string,
+	cacheFile func(string) string,
+) error {
 	ffmpeg, err := tags.ResolveFFmpeg()
 	if err != nil {
 		return err
@@ -528,9 +662,11 @@ func convertSubs(ctx context.Context, src string, streams []string, cacheFile fu
 }
 
 var (
-	srtTimeRe = regexp.MustCompile(`(\d+):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d+):(\d{2}):(\d{2})[,.](\d{3})`)
-	cueTagRe  = regexp.MustCompile(`</?([a-zA-Z]+)[^>]*>`)
-	assTagRe  = regexp.MustCompile(`\{\\[^}]*\}`)
+	srtTimeRe = regexp.MustCompile(
+		`(\d+):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d+):(\d{2}):(\d{2})[,.](\d{3})`,
+	)
+	cueTagRe = regexp.MustCompile(`</?([a-zA-Z]+)[^>]*>`)
+	assTagRe = regexp.MustCompile(`\{\\[^}]*\}`)
 )
 
 func srtSeconds(h, m, s, ms string) float64 {
@@ -544,7 +680,7 @@ func srtSeconds(h, m, s, ms string) float64 {
 
 // parseSRT reads ffmpeg's SRT output into cues.
 func parseSRT(s string) []playCue {
-	cues := []playCue{}
+	cues := make([]playCue, 0)
 	sc := bufio.NewScanner(strings.NewReader(strings.ReplaceAll(s, "\r\n", "\n")))
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 
@@ -577,7 +713,10 @@ func parseSRT(s string) []playCue {
 
 			flush()
 
-			cur = &playCue{Start: srtSeconds(m[1], m[2], m[3], m[4]), End: srtSeconds(m[5], m[6], m[7], m[8])}
+			cur = &playCue{
+				Start: srtSeconds(m[1], m[2], m[3], m[4]),
+				End:   srtSeconds(m[5], m[6], m[7], m[8]),
+			}
 
 			continue
 		}
@@ -588,6 +727,7 @@ func parseSRT(s string) []playCue {
 
 		if strings.TrimSpace(line) == "" {
 			flush()
+
 			continue
 		}
 
@@ -616,9 +756,13 @@ func cueText(s string) string {
 		switch tag := strings.ToLower(s[m[2]:m[3]]); tag {
 		case "i", "b", "u":
 			if strings.HasPrefix(s[m[0]:], "</") {
-				b.WriteString("</" + tag + ">")
+				b.WriteString("</")
+				b.WriteString(tag)
+				b.WriteString(">")
 			} else {
-				b.WriteString("<" + tag + ">")
+				b.WriteString("<")
+				b.WriteString(tag)
+				b.WriteString(">")
 			}
 		}
 

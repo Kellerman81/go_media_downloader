@@ -28,7 +28,13 @@ func asUser(c *gin.Context, role string, groups ...string) {
 func accessTestData(t *testing.T) {
 	t.Helper()
 
-	accessTestDataWith(t, config.MediaConfig{Movies: append(mediaGroup("EN"), mediaGroup("DE")...), Series: mediaGroup("X")})
+	accessTestDataWith(
+		t,
+		config.MediaConfig{
+			Movies: append(mediaGroup("EN"), mediaGroup("DE")...),
+			Series: mediaGroup("X"),
+		},
+	)
 }
 
 // accessTestDataWith is accessTestData with other media groups.
@@ -86,8 +92,12 @@ func TestUserAccessData(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/library?group=movie_EN", nil)
 	LibraryPage(c)
 
-	if body := w.Body.String(); !strings.Contains(body, "movie_DE") || strings.Contains(body, "group=movie_EN") ||
-		!strings.Contains(body, ".lib-admin, .lib-search, .lib-download, .lib-report { display: none") {
+	if body := w.Body.String(); !strings.Contains(body, "movie_DE") ||
+		strings.Contains(body, "group=movie_EN") ||
+		!strings.Contains(
+			body,
+			".lib-admin, .lib-search, .lib-download, .lib-report { display: none",
+		) {
 		t.Errorf("library page: groups or hidden actions wrong")
 	}
 
@@ -117,10 +127,17 @@ func TestUserAccessData(t *testing.T) {
 
 	// Calendar: entries of other groups are dropped, mixed events keep theirs.
 	events := de.calendarEvents([]calendarEvent{
-		{Title: "both", Entries: []calendarEntry{{ID: 1, List: "EN List"}, {ID: 2, List: "DE List", LibraryURL: "/de"}}},
+		{
+			Title: "both",
+			Entries: []calendarEntry{
+				{ID: 1, List: "EN List"},
+				{ID: 2, List: "DE List", LibraryURL: "/de"},
+			},
+		},
 		{Title: "english", Entries: []calendarEntry{{ID: 1, List: "EN List"}}},
 	})
-	if len(events) != 1 || events[0].ID != 2 || events[0].LibraryURL != "/de" || events[0].Listname != "DE List" {
+	if len(events) != 1 || events[0].ID != 2 || events[0].LibraryURL != "/de" ||
+		events[0].Listname != "DE List" {
 		t.Errorf("calendar events: %+v", events)
 	}
 }
@@ -130,8 +147,18 @@ func TestUserAccessPaths(t *testing.T) {
 	accessTestData(t)
 
 	user := &userAccess{Name: "u", Role: database.RoleUser, Groups: []string{"movie_DE"}}
-	searcher := &userAccess{Name: "s", Role: database.RoleSearchingUser, Groups: []string{"movie_DE"}, Features: []string{database.FeatureSearch}}
-	requester := &userAccess{Name: "r", Role: database.RoleRequestingUser, Groups: []string{"movie_DE"}, Features: []string{database.FeatureRequest}}
+	searcher := &userAccess{
+		Name:     "s",
+		Role:     database.RoleSearchingUser,
+		Groups:   []string{"movie_DE"},
+		Features: []string{database.FeatureSearch},
+	}
+	requester := &userAccess{
+		Name:     "r",
+		Role:     database.RoleRequestingUser,
+		Groups:   []string{"movie_DE"},
+		Features: []string{database.FeatureRequest},
+	}
 
 	for _, tc := range []struct {
 		acc          *userAccess
@@ -143,6 +170,9 @@ func TestUserAccessPaths(t *testing.T) {
 		{user, http.MethodGet, "/api/admin/calendar/content", true},
 		{user, http.MethodGet, "/api/admin/help", true},
 		{user, http.MethodGet, "/api/admin/paths/browse", false},
+		{user, http.MethodHead, "/api/admin/games/rom/5/x.gba", true},
+		{user, http.MethodHead, "/api/admin/paths/browse", false},
+		{user, http.MethodPost, "/api/admin/findtool", false},
 		{user, http.MethodPost, "/api/admin/library/continue-drop", true},
 		{user, http.MethodPost, "/api/admin/library/delete", false},
 		{user, http.MethodGet, "/api/admin/tableedit/movies/2", false},
@@ -196,7 +226,11 @@ func TestUserAccessPaths(t *testing.T) {
 	} {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/admin/add/movie", strings.NewReader(form))
+		c.Request = httptest.NewRequest(
+			http.MethodPost,
+			"/api/admin/add/movie",
+			strings.NewReader(form),
+		)
 		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 		if got := requester.allowsRequestTarget(c); got != want {
@@ -214,7 +248,13 @@ func TestUserAccessPaths(t *testing.T) {
 		t.Error("manual entry not hidden for a requesting user")
 	}
 
-	if _, _, admin := metadataSearchBodyAs(t, adminAccess); strings.Contains(admin, ".meta-manual, ") {
+	if _, _, admin := metadataSearchBodyAs(
+		t,
+		adminAccess,
+	); strings.Contains(
+		admin,
+		".meta-manual, ",
+	) {
 		t.Error("manual entry hidden for the admin")
 	}
 }
@@ -246,17 +286,43 @@ func TestUserAccounts(t *testing.T) {
 		return w.Body.String()
 	}
 
-	if body := post(HandleUserSave, url.Values{"username": {"Admin"}, "role": {"user"}, "password": {"secret123"}}); !strings.Contains(body, "built-in admin") {
+	if body := post(
+		HandleUserSave,
+		url.Values{"username": {"Admin"}, "role": {"user"}, "password": {"secret123"}},
+	); !strings.Contains(
+		body,
+		"built-in admin",
+	) {
 		t.Error("the admin name was accepted")
 	}
 
-	if body := post(HandleUserSave, url.Values{"username": {"anna"}, "role": {"user"}, "password": {"short"}}); !strings.Contains(body, "8 characters") {
+	if body := post(
+		HandleUserSave,
+		url.Values{"username": {"anna"}, "role": {"user"}, "password": {"short"}},
+	); !strings.Contains(
+		body,
+		"8 characters",
+	) {
 		t.Error("a short password was accepted")
 	}
 
-	post(HandleUserSave, url.Values{"username": {"anna"}, "role": {"searchinguser"}, "password": {"secret123"}, "groups": {"movie_DE", "serie_X"}})
+	post(
+		HandleUserSave,
+		url.Values{
+			"username": {"anna"},
+			"role":     {"searchinguser"},
+			"password": {"secret123"},
+			"groups":   {"movie_DE", "serie_X"},
+		},
+	)
 
-	if body := post(HandleUserSave, url.Values{"username": {"ANNA"}, "role": {"user"}, "password": {"secret123"}}); !strings.Contains(body, "already exists") {
+	if body := post(
+		HandleUserSave,
+		url.Values{"username": {"ANNA"}, "role": {"user"}, "password": {"secret123"}},
+	); !strings.Contains(
+		body,
+		"already exists",
+	) {
 		t.Error("a second anna was accepted")
 	}
 
@@ -279,7 +345,10 @@ func TestUserAccounts(t *testing.T) {
 	token := newRememberToken(key, "anna", sess.ExpiresAt)
 
 	u, _ := database.GetUserByName(new("anna"))
-	post(HandleUserPassword, url.Values{"id": {strconv.FormatUint(uint64(u.ID), 10)}, "password": {"another123"}})
+	post(
+		HandleUserPassword,
+		url.Values{"id": {strconv.FormatUint(uint64(u.ID), 10)}, "password": {"another123"}},
+	)
 
 	if _, ok := sessionStore.getSession(sess.ID); ok {
 		t.Error("session kept after a password reset")
@@ -308,13 +377,32 @@ func TestRequestDefaultList(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	group := mediaGroup("DE")
-	group[0].Lists = append(group[0].Lists, config.MediaListsConfig{Name: "DE Wishes", TemplateList: "listA", TemplateQuality: "HD", Enabled: true})
+	group[0].Lists = append(
+		group[0].Lists,
+		config.MediaListsConfig{
+			Name:            "DE Wishes",
+			TemplateList:    "listA",
+			TemplateQuality: "HD",
+			Enabled:         true,
+		},
+	)
 	group[0].Data[0].AddFoundList = "de wishes"
 	useMediaConfig(t, config.MediaConfig{Movies: append(group, mediaGroup("EN")...)})
 
-	requester := &userAccess{Name: "r", Role: database.RoleRequestingUser, Groups: []string{"movie_DE", "movie_EN"}, Features: []string{database.FeatureRequest}}
+	requester := &userAccess{
+		Name:     "r",
+		Role:     database.RoleRequestingUser,
+		Groups:   []string{"movie_DE", "movie_EN"},
+		Features: []string{database.FeatureRequest},
+	}
 
-	if got := getMediaListsByType(requester, "movie"); strings.Join(got, ",") != "DE Wishes,EN List" {
+	if got := getMediaListsByType(
+		requester,
+		"movie",
+	); strings.Join(
+		got,
+		",",
+	) != "DE Wishes,EN List" {
 		t.Errorf("offered lists: %v", got)
 	}
 
@@ -324,7 +412,11 @@ func TestRequestDefaultList(t *testing.T) {
 
 	for form, want := range map[string]bool{"movie_list=DE+Wishes": true, "movie_list=DE+List": false, "movie_list=EN+List": true} {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/admin/add/movie", strings.NewReader(form))
+		c.Request = httptest.NewRequest(
+			http.MethodPost,
+			"/api/admin/add/movie",
+			strings.NewReader(form),
+		)
 		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 		if got := requester.allowsRequestTarget(c); got != want {

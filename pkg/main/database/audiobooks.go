@@ -261,18 +261,25 @@ func FindAudiobookByTitleAuthor(title, author *string) (*AudiobookSearchResult, 
 		return nil, logger.ErrNotFoundDbaudiobook
 	}
 
-	Scanrowsdyn(false,
+	Scanrowsdyn(
+		false,
 		"SELECT id FROM dbaudiobooks WHERE title = ? COLLATE NOCASE OR slug = NULLIF(?, '') ORDER BY id LIMIT 1",
-		&result.ID, title, &slug,
+		&result.ID,
+		title,
+		&slug,
 	)
 
 	if result.ID > 0 {
 		return fillAudiobookResult(&result), nil
 	}
 
-	Scanrowsdyn(false,
+	Scanrowsdyn(
+		false,
 		"SELECT id FROM dbaudiobooks WHERE title LIKE ? OR slug LIKE NULLIF(?, '%%') ORDER BY length(title), id LIMIT 1",
-		&result.ID, &titlePattern, &slugPattern)
+		&result.ID,
+		&titlePattern,
+		&slugPattern,
+	)
 
 	if result.ID > 0 {
 		return fillAudiobookResult(&result), nil
@@ -378,7 +385,9 @@ func FindAudiobooksByTitleAuthor(
 			false,
 			remaining(),
 			"SELECT id FROM dbaudiobooks WHERE title = ? COLLATE NOCASE OR slug = NULLIF(?, '') COLLATE NOCASE",
-			title, &slug)
+			title,
+			&slug,
+		)
 
 		for i := range ids {
 			addResult(ids[i])
@@ -394,7 +403,10 @@ func FindAudiobooksByTitleAuthor(
 			false,
 			remaining(),
 			"SELECT id FROM dbaudiobooks WHERE title LIKE ? OR slug LIKE NULLIF(?, '%%') ORDER BY length(title), id LIMIT ?",
-			&titlePattern, &slugPattern, uint(maxResults))
+			&titlePattern,
+			&slugPattern,
+			uint(maxResults),
+		)
 
 		for i := range ids {
 			addResult(ids[i])
@@ -407,6 +419,7 @@ func FindAudiobooksByTitleAuthor(
 
 	if len(results) > 1 {
 		var authorName string
+
 		if author != nil {
 			authorName = *author
 		}
@@ -428,6 +441,7 @@ func fillAudiobookResult(result *AudiobookSearchResult) *AudiobookSearchResult {
 	}
 
 	var ab Dbaudiobook
+
 	if err := ab.GetDbaudiobookByIDP(&result.ID); err == nil {
 		result.Title = ab.Title
 		result.ASIN = ab.ASIN
@@ -461,9 +475,14 @@ func FindAudiobookByASIN(asin string) (*AudiobookSearchResult, error) {
 	var result AudiobookSearchResult
 
 	// Query for ASIN or audible_id match
-	Scanrowsdyn(false,
+	Scanrowsdyn(
+		false,
 		"SELECT id FROM dbaudiobooks WHERE asin = ? OR audible_id = ? ORDER BY asin = ? DESC, id LIMIT 1",
-		&result.ID, asin, asin, asin)
+		&result.ID,
+		asin,
+		asin,
+		asin,
+	)
 
 	if result.ID > 0 {
 		return fillAudiobookResult(&result), nil
@@ -537,6 +556,7 @@ func GetAudiobookByRootpath(rootpath string) (*Audiobook, error) {
 	}
 
 	var ab Audiobook
+
 	GetdatarowArgs(
 		"SELECT id, dbaudiobook_id, listname, rootpath, quality_profile FROM audiobooks WHERE rootpath = ? LIMIT 1",
 		rootpath,

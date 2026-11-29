@@ -31,133 +31,133 @@ type Jsondatarows struct {
 
 // Jsonok is the body of actions that finished synchronously.
 type Jsonok struct {
-	Data string `json:"data" example:"ok"`
+	Data string `example:"ok" json:"data"`
 }
 
 // Jsonstarted is the body of actions queued as a background job.
 type Jsonstarted struct {
-	Data string `json:"data" example:"started"`
+	Data string `example:"started" json:"data"`
 }
 
 // Success bodies whose text names what was done. One type per message so
 // Swagger UI can show the real text as the example.
 
 type Jsonjobstarted struct {
-	Data string `json:"data" example:"Job searchmissinginc started"`
+	Data string `example:"Job searchmissinginc started" json:"data"`
 }
 
 type Jsonsearchstarted struct {
-	Data string `json:"data" example:"Search started for book list Books"`
+	Data string `example:"Search started for book list Books" json:"data"`
 }
 
 type Jsonauthorsearchmissing struct {
-	Data string `json:"data" example:"Author search (missing) started for audiobook list Audiobooks"`
+	Data string `example:"Author search (missing) started for audiobook list Audiobooks" json:"data"`
 }
 
 type Jsonauthorsearchupgrade struct {
-	Data string `json:"data" example:"Author search (upgrade) started for audiobook list Audiobooks"`
+	Data string `example:"Author search (upgrade) started for audiobook list Audiobooks" json:"data"`
 }
 
 type Jsonartistsearchmissing struct {
-	Data string `json:"data" example:"Artist search (missing) started for music list Music"`
+	Data string `example:"Artist search (missing) started for music list Music" json:"data"`
 }
 
 type Jsonartistsearchupgrade struct {
-	Data string `json:"data" example:"Artist search (upgrade) started for music list Music"`
+	Data string `example:"Artist search (upgrade) started for music list Music" json:"data"`
 }
 
 type Jsonfeedsdate struct {
-	Data string `json:"data" example:"Feeds date import started for NewReleases (2026-11-01)"`
+	Data string `example:"Feeds date import started for NewReleases (2026-11-01)" json:"data"`
 }
 
 type Jsonauthorqueued struct {
-	Data string `json:"data" example:"Author B000APZOQA queued for import into audiobook_Audiobooks/Audiobooks"`
+	Data string `example:"Author B000APZOQA queued for import into audiobook_Audiobooks/Audiobooks" json:"data"`
 }
 
 type Jsonartistqueued struct {
-	Data string `json:"data" example:"Artist 0383dadf-2a4e-4d10-a46a-e9e041da8eb3 queued for import into music_Music/Music"`
+	Data string `example:"Artist 0383dadf-2a4e-4d10-a46a-e9e041da8eb3 queued for import into music_Music/Music" json:"data"`
 }
 
 type Jsondiscoverseries struct {
-	Data string `json:"data" example:"Discover series albums queued for artist #42 (3 series found)"`
+	Data string `example:"Discover series albums queued for artist #42 (3 series found)" json:"data"`
 }
 
 type Jsontraktauthurl struct {
-	Data string `json:"data" example:"https://trakt.tv/oauth/authorize?client_id=abc123&redirect_uri=urn%3Aietf%3Awg%3Aoauth%3A2.0%3Aoob&response_type=code&state=state"`
+	Data string `example:"https://trakt.tv/oauth/authorize?client_id=abc123&redirect_uri=urn%3Aietf%3Awg%3Aoauth%3A2.0%3Aoob&response_type=code&state=state" json:"data"`
 }
 
 type Jsonconfigreloaded struct {
-	Data string `json:"data" example:"config reloaded"`
+	Data string `example:"config reloaded" json:"data"`
 }
 
 type Jsoncacheadded struct {
-	Data string `json:"data" example:"Cache entry added successfully"`
+	Data string `example:"Cache entry added successfully" json:"data"`
 }
 
 type Jsoncacheremoved struct {
-	Data string `json:"data" example:"Cache entry removed successfully"`
+	Data string `example:"Cache entry removed successfully" json:"data"`
 }
 
 type Jsoncachecleared struct {
-	Data string `json:"data" example:"Cache type CacheMovie cleared successfully"`
+	Data string `example:"Cache type CacheMovie cleared successfully" json:"data"`
 }
 
 // Jsoncount is the body of database writes: the new row ID for an insert,
 // otherwise the number of affected rows.
 type Jsoncount struct {
-	Data int64 `json:"data" example:"1"`
+	Data int64 `example:"1" json:"data"`
 }
 
 // Jsonsuccess is the body of the media delete endpoints.
 type Jsonsuccess struct {
-	Success bool `json:"success" example:"true"`
+	Success bool `example:"true" json:"success"`
 }
 
 // Jsonsuccessmessage is the body of a canceled queue job.
 type Jsonsuccessmessage struct {
-	Success bool   `json:"success" example:"true"`
-	Message string `json:"message" example:"Queue job canceled successfully"`
+	Success bool   `example:"true"                            json:"success"`
+	Message string `example:"Queue job canceled successfully" json:"message"`
 }
 
 // Jsonoperation is the body of the admin table edits.
 type Jsonoperation struct {
-	Success bool   `json:"success" example:"true"`
-	Error   string `json:"error" example:""`
+	Success bool   `example:"true" json:"success"`
+	Error   string `example:""     json:"error"`
 }
 
 // Jsonerror is the generic error body.
 type Jsonerror struct {
-	Error string `json:"error" example:"error message"`
+	Error string `example:"error message" json:"error"`
 }
 
 // Jsonunauthorized is the 401 body of every apikey-protected endpoint.
 type Jsonunauthorized struct {
-	Error string `json:"error" example:"unauthorized - wrong apikey in query"`
+	Error string `example:"unauthorized - wrong apikey in query" json:"error"`
 }
 
 // Jsonbadrequest is a 400 body.
 type Jsonbadrequest struct {
-	Error string `json:"error" example:"Invalid id"`
+	Error string `example:"Invalid id" json:"error"`
 }
 
 // Jsonforbidden is the 403 body of failed database operations.
 type Jsonforbidden struct {
-	Error string `json:"error" example:"database is locked"`
+	Error string `example:"database is locked" json:"error"`
 }
 
 // Jsonnotfound is a 404 body.
 type Jsonnotfound struct {
-	Error string `json:"error" example:"movie configuration EN not found"`
+	Error string `example:"movie configuration EN not found" json:"error"`
 }
 
 // Jsonconflict is the 409 body of a job that is already queued.
 type Jsonconflict struct {
-	Error string `json:"error" example:"Job already queued: not queued"`
+	Error string `example:"Job already queued: not queued" json:"error"`
 }
 
 // Jsonservererror is a 500 body.
 type Jsonservererror struct {
-	Error string `json:"error" example:"Job not started: queue closed"`
+	Error string `example:"Job not started: queue closed" json:"error"`
 }
 
 // The types below carry data from other packages. swag resolves a package
@@ -190,8 +190,8 @@ type Jsontraktlistitems struct {
 
 // Jsoncachelist is the data of /api/cache/list.
 type Jsoncachelist struct {
-	AvailableTypes []string          `json:"available_types" example:"CacheMovie,CacheSeries,CacheDBMovie"`
-	Description    map[string]string `json:"description"`
+	AvailableTypes []string          `example:"CacheMovie,CacheSeries,CacheDBMovie" json:"available_types"`
+	Description    map[string]string `                                              json:"description"`
 }
 
 // Jsonconfigall documents /api/config/all. The real object has one key per

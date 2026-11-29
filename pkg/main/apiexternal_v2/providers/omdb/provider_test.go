@@ -29,9 +29,11 @@ func TestParseYear(t *testing.T) {
 
 func TestGetDetailsByIMDbMapsFields(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"Title":"M","Year":"1999","Genre":"N/A","Language":"English, French",
+		_, _ = w.Write(
+			[]byte(`{"Title":"M","Year":"1999","Genre":"N/A","Language":"English, French",
 "Plot":"N/A","Poster":"N/A","imdbRating":"N/A","imdbVotes":"1,234","Website":"https://example.org",
-"imdbID":"tt0133093","Type":"movie","Response":"True"}`))
+"imdbID":"tt0133093","Type":"movie","Response":"True"}`),
+		)
 	}))
 	defer srv.Close()
 
@@ -58,7 +60,11 @@ func TestGetDetailsByIMDbMapsFields(t *testing.T) {
 
 func TestSearchSeriesKeepsIMDbID(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"Search":[{"Title":"S","Year":"2011–2019","imdbID":"tt0944947","Type":"series","Poster":"N/A"}],"Response":"True"}`))
+		_, _ = w.Write(
+			[]byte(
+				`{"Search":[{"Title":"S","Year":"2011–2019","imdbID":"tt0944947","Type":"series","Poster":"N/A"}],"Response":"True"}`,
+			),
+		)
 	}))
 	defer srv.Close()
 

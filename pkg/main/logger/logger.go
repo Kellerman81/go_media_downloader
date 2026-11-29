@@ -106,7 +106,7 @@ func InitLogger(config Config) {
 	}
 
 	switch config.TimeFormat {
-	case "rfc3339":
+	case "rfc3339", "":
 		timeFormat = time.RFC3339Nano
 	case "iso8601":
 		timeFormat = "2006-01-02T15:04:05.000Z0700"
@@ -116,8 +116,6 @@ func InitLogger(config Config) {
 		timeFormat = time.RFC822
 	case "rfc850":
 		timeFormat = time.RFC850
-	case "":
-		timeFormat = time.RFC3339Nano
 	default:
 		timeFormat = config.TimeFormat
 	}

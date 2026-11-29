@@ -94,6 +94,7 @@ type TagHandler interface {
 // ReadCoverData will use it to preserve cover art without paying the cost on
 // the normal ReadTags path.
 type CoverTagReader interface {
+	// ReadTagsWithCover reads the file's tags including the embedded cover.
 	ReadTagsWithCover(filepath string) (*AudioTags, error)
 }
 

@@ -56,13 +56,19 @@ func useWantedConfig(t *testing.T) {
 	}
 
 	cfg := config.MainConfig{
-		General:   config.GeneralConfig{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
+		General: config.GeneralConfig{
+			JobSettings: config.JobSettings{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
+		},
 		Lists:     []config.ListsConfig{{Name: "listA"}},
 		Paths:     []config.PathsConfig{{Name: "alpha"}},
 		Quality:   []config.QualityConfig{{Name: "HD"}},
 		Scheduler: []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}},
 		Media: config.MediaConfig{Movies: []config.MediaTypeConfig{
-			group("EN", config.MediaListsConfig{Name: "EN Hallmark", Enabled: true}, config.MediaListsConfig{Name: "Solar Web"}),
+			group(
+				"EN",
+				config.MediaListsConfig{Name: "EN Hallmark", Enabled: true},
+				config.MediaListsConfig{Name: "Solar Web"},
+			),
 			group("DE", config.MediaListsConfig{Name: "DE Hallmark", Enabled: true}),
 		}},
 	}
@@ -96,7 +102,11 @@ func wantedTabBody(t *testing.T, query string) string {
 
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
-	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/admin/wanted/tab?media=movie"+query, nil)
+	ctx.Request = httptest.NewRequest(
+		http.MethodGet,
+		"/api/admin/wanted/tab?media=movie"+query,
+		nil,
+	)
 
 	renderWantedTab(ctx)
 
@@ -138,7 +148,11 @@ func TestWantedTabMultipleLists(t *testing.T) {
 		}
 	}
 
-	if body := wantedTabBody(t, "&group=DE"); strings.Contains(body, "Special Delivery") || !strings.Contains(body, "Showing 1–1 of 1") {
+	if body := wantedTabBody(
+		t,
+		"&group=DE",
+	); strings.Contains(body, "Special Delivery") ||
+		!strings.Contains(body, "Showing 1–1 of 1") {
 		t.Errorf("group filter not applied: %s", body)
 	}
 }
@@ -146,7 +160,12 @@ func TestWantedTabMultipleLists(t *testing.T) {
 func TestWantedPaginationKeepsFilters(t *testing.T) {
 	var b strings.Builder
 
-	wantedPagination("movie", wantedFilter{Search: "a b", Group: "EN", List: "EN Hallmark"}, 1, 3).Render(&b)
+	wantedPagination(
+		"movie",
+		wantedFilter{Search: "a b", Group: "EN", List: "EN Hallmark"},
+		1,
+		3,
+	).Render(&b)
 
 	if !strings.Contains(b.String(), "q=a+b&amp;group=EN&amp;list=EN+Hallmark&amp;page=2") {
 		t.Errorf("pagination drops filters: %s", b.String())

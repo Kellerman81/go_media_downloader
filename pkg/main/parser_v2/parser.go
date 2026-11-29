@@ -484,6 +484,7 @@ func (p *Parser) SetRuntimeMatcher(rm *RuntimeMatcher) {
 
 func Gettypeids(inval string, qualitytype []database.Qualities) uint {
 	var disableParserStringMatch bool
+
 	if general := config.GetSettingsGeneral(); general != nil {
 		disableParserStringMatch = general.DisableParserStringMatch
 	}

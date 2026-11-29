@@ -16,7 +16,13 @@ import (
 
 // TestWizardRecommendationsValid: every suggestion works as it is.
 func TestWizardRecommendationsValid(t *testing.T) {
-	types := map[string]string{"movies": "movie", "series": "series", "music": "music", "audiobooks": "audiobook", "books": "book"}
+	types := map[string]string{
+		"movies":     "movie",
+		"series":     "series",
+		"music":      "music",
+		"audiobooks": "audiobook",
+		"books":      "book",
+	}
 
 	for _, d := range wizardMediaGroupDefs {
 		for _, l := range wizardLangs {
@@ -25,7 +31,11 @@ func TestWizardRecommendationsValid(t *testing.T) {
 				t.Errorf("%s/%s: invalid patterns %v", d.key, l[0], bad)
 			}
 
-			if out, err := structure.TestParsertype(wizardRecommendedNaming(d.key, l[0]), types[d.key]); err != nil || out == "" {
+			if out, err := structure.TestParsertype(
+				wizardRecommendedNaming(d.key, l[0]),
+				types[d.key],
+			); err != nil ||
+				out == "" {
 				t.Errorf("%s/%s naming: %v %q", d.key, l[0], err, out)
 			}
 		}
@@ -93,12 +103,15 @@ func TestWizardBuildScheduler(t *testing.T) {
 	s := wizardRecommendedSchedule("music")
 
 	music := wizardBuildScheduler("music", "M", s)
-	if music.CronIndexerMissingTitle != s.Missing || music.CronIndexerMissing != "" || music.CronIndexerRssArtists == "" || music.CronIndexerRssAuthors != "" {
+	if music.CronIndexerMissingTitle != s.Missing || music.CronIndexerMissing != "" ||
+		music.CronIndexerRssArtists == "" ||
+		music.CronIndexerRssAuthors != "" {
 		t.Errorf("music: %+v", music)
 	}
 
 	movies := wizardBuildScheduler("movies", "F", wizardRecommendedSchedule("movies"))
-	if movies.CronIndexerMissing == "" || movies.CronIndexerMissingTitle != "" || movies.CronImdb == "" {
+	if movies.CronIndexerMissing == "" || movies.CronIndexerMissingTitle != "" ||
+		movies.CronImdb == "" {
 		t.Errorf("movies: %+v", movies)
 	}
 
@@ -128,9 +141,16 @@ func TestWizardSaveFinalizeRecommended(t *testing.T) {
 	}
 
 	// Invalid input: nothing is saved.
-	msg := post(url.Values{"wizard_rec_movies_shown": {"1"}, "wizard_rec_movies_lang": {"de"},
-		"wizard_rec_movies_rejected": {"(unclosed"}, "wizard_rec_movies_cron_rss": {"every now and then"}})
-	if !strings.Contains(msg, "Nothing was saved") || !strings.Contains(msg, "(unclosed") || !strings.Contains(msg, "every now and then") {
+	msg := post(url.Values{
+		"wizard_rec_movies_shown": {"1"},
+		"wizard_rec_movies_lang":  {"de"},
+		"wizard_rec_movies_rejected": {
+			"(unclosed",
+		},
+		"wizard_rec_movies_cron_rss": {"every now and then"},
+	})
+	if !strings.Contains(msg, "Nothing was saved") || !strings.Contains(msg, "(unclosed") ||
+		!strings.Contains(msg, "every now and then") {
 		t.Fatalf("invalid: %s", msg)
 	}
 
@@ -139,15 +159,23 @@ func TestWizardSaveFinalizeRecommended(t *testing.T) {
 	}
 
 	// Edited movie settings; music not shown: its recommendation.
-	msg = post(url.Values{"wizard_rec_movies_shown": {"1"}, "wizard_rec_movies_lang": {"de"},
-		"media_main_movies_wizard_naming": {"{{.Dbmovie.Title}}"}, "wizard_rec_movies_required": {" (?i)german "},
-		"wizard_rec_movies_cron_rss": {"0 */20 * * * *"}, "wizard_rec_movies_cron_scan": {""}})
+	msg = post(url.Values{
+		"wizard_rec_movies_shown": {"1"},
+		"wizard_rec_movies_lang":  {"de"},
+		"media_main_movies_wizard_naming": {
+			"{{.Dbmovie.Title}}",
+		},
+		"wizard_rec_movies_required":  {" (?i)german "},
+		"wizard_rec_movies_cron_rss":  {"0 */20 * * * *"},
+		"wizard_rec_movies_cron_scan": {""},
+	})
 	if !strings.Contains(msg, "saved") {
 		t.Fatalf("save: %s", msg)
 	}
 
 	film := config.GetSettingsMedia("movie_FilmDE")
-	if film == nil || film.Naming != "{{.Dbmovie.Title}}" || film.TemplateScheduler != "FilmDE-Schedule" {
+	if film == nil || film.Naming != "{{.Dbmovie.Title}}" ||
+		film.TemplateScheduler != "FilmDE-Schedule" {
 		t.Fatalf("movie group: %+v", film)
 	}
 
@@ -159,11 +187,15 @@ func TestWizardSaveFinalizeRecommended(t *testing.T) {
 		}
 	}
 
-	if regex == nil || len(regex.Required) != 1 || regex.Required[0] != "(?i)german" || len(regex.Rejected) != 0 {
+	if regex == nil || len(regex.Required) != 1 || regex.Required[0] != "(?i)german" ||
+		len(regex.Rejected) != 0 {
 		t.Fatalf("regex: %+v", regex)
 	}
 
-	if s := config.GetSettingsScheduler("FilmDE-Schedule"); s == nil || s.CronIndexerRss != "0 */20 * * * *" || s.CronScanData != "" || s.CronIndexerMissing == "" {
+	if s := config.GetSettingsScheduler(
+		"FilmDE-Schedule",
+	); s == nil || s.CronIndexerRss != "0 */20 * * * *" || s.CronScanData != "" ||
+		s.CronIndexerMissing == "" {
 		t.Fatalf("schedule: %+v", s)
 	}
 
@@ -176,23 +208,38 @@ func TestWizardSaveFinalizeRecommended(t *testing.T) {
 		t.Fatalf("music group: %+v", songs)
 	}
 
-	if s := config.GetSettingsScheduler("Songs-Schedule"); s == nil || s.CronIndexerRssArtists == "" {
+	if s := config.GetSettingsScheduler(
+		"Songs-Schedule",
+	); s == nil ||
+		s.CronIndexerRssArtists == "" {
 		t.Fatalf("music schedule: %+v", s)
 	}
 
 	// Organizing on, searches in batches, metadata in the group's language.
-	if !film.Structure || film.SearchmissingIncremental != 100 || film.SearchupgradeIncremental != 20 || film.MetadataLanguage != "de" {
-		t.Errorf("movie group settings: structure %v incremental %d/%d language %q",
-			film.Structure, film.SearchmissingIncremental, film.SearchupgradeIncremental, film.MetadataLanguage)
+	if !film.Structure || film.SearchmissingIncremental != 100 ||
+		film.SearchupgradeIncremental != 20 ||
+		film.MetadataLanguage != "de" {
+		t.Errorf(
+			"movie group settings: structure %v incremental %d/%d language %q",
+			film.Structure,
+			film.SearchmissingIncremental,
+			film.SearchupgradeIncremental,
+			film.MetadataLanguage,
+		)
 	}
 
-	if !songs.Structure || songs.SearchmissingIncremental != 50 || songs.MetadataLanguage != "" || len(songs.Data) != 1 {
+	if !songs.Structure || songs.SearchmissingIncremental != 50 || songs.MetadataLanguage != "" ||
+		len(songs.Data) != 1 {
 		t.Fatalf("music group settings: %+v", songs)
 	}
 
-	if d := songs.Data[0]; !d.EnableUnpacking || !d.WriteRenameLog || !d.EmbedArt || !d.AllowAlternativeReleases ||
-		d.PerTrackToleranceSeconds != 10 || d.PerTrackToleranceSecondsMax != 30 || !d.DiscoverSeriesAlbums ||
-		strings.Join(d.AllowedReleaseTypes, ",") != "Album,Compilation" || d.AllowCountMismatchIfTotalMatch {
+	if d := songs.Data[0]; !d.EnableUnpacking || !d.WriteRenameLog || !d.EmbedArt ||
+		!d.AllowAlternativeReleases ||
+		d.PerTrackToleranceSeconds != 10 ||
+		d.PerTrackToleranceSecondsMax != 30 ||
+		!d.DiscoverSeriesAlbums ||
+		strings.Join(d.AllowedReleaseTypes, ",") != "Album,Compilation" ||
+		d.AllowCountMismatchIfTotalMatch {
 		t.Errorf("music library path: %+v", d)
 	}
 }
@@ -203,9 +250,11 @@ func TestWizardSaveFinalizeAudioOptions(t *testing.T) {
 	t.Chdir(t.TempDir()) // the config backup goes to ./backup
 
 	// Shown and edited: art off, tolerance out of range.
-	form := url.Values{"wizard_rec_audiobooks_shown": {"1"}, "wizard_rec_audiobooks_lang": {"en"},
+	form := url.Values{
+		"wizard_rec_audiobooks_shown": {"1"}, "wizard_rec_audiobooks_lang": {"en"},
 		"wizard_rec_audiobooks_renamelog": {"1"}, "wizard_rec_audiobooks_altreleases": {"1"},
-		"wizard_rec_audiobooks_countmismatch": {"1"}, "wizard_rec_audiobooks_tolerance": {"500"}}
+		"wizard_rec_audiobooks_countmismatch": {"1"}, "wizard_rec_audiobooks_tolerance": {"500"},
+	}
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(form.Encode()))
@@ -223,12 +272,18 @@ func TestWizardSaveFinalizeAudioOptions(t *testing.T) {
 		t.Fatalf("group: %+v", g)
 	}
 
-	if d := g.Data[0]; !d.WriteRenameLog || d.EmbedArt || !d.AllowAlternativeReleases || !d.AllowCountMismatchIfTotalMatch ||
-		d.ReplaceEmbeddedChapters || d.PerTrackToleranceSeconds != 120 || !d.SkipSeriesTrackMatch || !d.EnableUnpacking {
+	if d := g.Data[0]; !d.WriteRenameLog || d.EmbedArt || !d.AllowAlternativeReleases ||
+		!d.AllowCountMismatchIfTotalMatch ||
+		d.ReplaceEmbeddedChapters ||
+		d.PerTrackToleranceSeconds != 120 ||
+		!d.SkipSeriesTrackMatch ||
+		!d.EnableUnpacking {
 		t.Errorf("library path: %+v", d)
 	}
 
-	if i := g.DataImport[0]; !i.AllowCountMismatchIfTotalMatch || i.ReplaceEmbeddedChapters || i.PerTrackToleranceSeconds != 120 || !i.EnableUnpacking {
+	if i := g.DataImport[0]; !i.AllowCountMismatchIfTotalMatch || i.ReplaceEmbeddedChapters ||
+		i.PerTrackToleranceSeconds != 120 ||
+		!i.EnableUnpacking {
 		t.Errorf("import path: %+v", i)
 	}
 
@@ -256,7 +311,11 @@ func TestWizardRecommendedCategories(t *testing.T) {
 		{"audiobooks", "any", "3030", "Audiobooks"},
 		{"books", "any", "7020", "Books"},
 	} {
-		if got := wizardRecommendedCategories(tc.key, tc.lang); got != tc.cats || !wizardCheckCategories(got) {
+		if got := wizardRecommendedCategories(
+			tc.key,
+			tc.lang,
+		); got != tc.cats ||
+			!wizardCheckCategories(got) {
 			t.Errorf("%s/%s categories: %q", tc.key, tc.lang, got)
 		}
 
@@ -274,12 +333,14 @@ func TestWizardRecommendedCategories(t *testing.T) {
 
 func TestWizardNotification(t *testing.T) {
 	csv := wizardNotification("series", "log", "csv", "added_data")
-	if csv.Title != "" || !strings.Contains(csv.Message, "{{.Season}};{{.Episode}}") || csv.MapNotification != "log" {
+	if csv.Title != "" || !strings.Contains(csv.Message, "{{.Season}};{{.Episode}}") ||
+		csv.MapNotification != "log" {
 		t.Errorf("csv: %+v", csv)
 	}
 
 	push := wizardNotification("movies", "pushover", "pushover", "upgraded_data")
-	if push.Title != "Replaced Movie in {{.Configuration}}" || push.ReplacedPrefix != "replaced" || push.Event != "upgraded_data" {
+	if push.Title != "Replaced Movie in {{.Configuration}}" || push.ReplacedPrefix != "replaced" ||
+		push.Event != "upgraded_data" {
 		t.Errorf("pushover: %+v", push)
 	}
 
@@ -307,14 +368,24 @@ func TestWizardSaveFinalizeDownloadAndNotify(t *testing.T) {
 
 		return c
 	}
-	state := wizardState{Groups: map[string]wizardGroupState{"series": {Enabled: true, Name: "TV", LibraryPath: "alpha"}}}
-	form := url.Values{"wizard_rec_series_shown": {"1"}, "wizard_rec_series_lang": {"de"},
+	state := wizardState{
+		Groups: map[string]wizardGroupState{
+			"series": {Enabled: true, Name: "TV", LibraryPath: "alpha"},
+		},
+	}
+	form := url.Values{
+		"wizard_rec_series_shown": {"1"}, "wizard_rec_series_lang": {"de"},
 		"wizard_rec_series_cats": {"5020, 5030"}, "wizard_rec_series_dlcat": {" Fernsehen "},
-		"wizard_rec_series_notify": {"phone", "unknown"}, "wizard_rec_series_ev_added_data": {"1"}}
+		"wizard_rec_series_notify": {"phone", "unknown"}, "wizard_rec_series_ev_added_data": {"1"},
+	}
 
 	// Bad categories: nothing planned.
 	bad := url.Values{"wizard_rec_series_shown": {"1"}, "wizard_rec_series_cats": {"TV"}}
-	if plan, msg := wizardPlanFinalize(request(bad), state); plan != nil || !strings.Contains(msg, "indexer categories") {
+	if plan, msg := wizardPlanFinalize(
+		request(bad),
+		state,
+	); plan != nil ||
+		!strings.Contains(msg, "indexer categories") {
 		t.Fatalf("bad categories: %d %s", len(plan), msg)
 	}
 
@@ -343,12 +414,14 @@ func TestWizardSaveFinalizeDownloadAndNotify(t *testing.T) {
 	}
 
 	q, _ := config.GetSettingsQualityOk("TV-Quality")
-	if len(q.Indexer) != 1 || q.Indexer[0].CategoriesIndexer != "5020,5030" || q.Indexer[0].CategoryDownloader != "Fernsehen" {
+	if len(q.Indexer) != 1 || q.Indexer[0].CategoriesIndexer != "5020,5030" ||
+		q.Indexer[0].CategoryDownloader != "Fernsehen" {
 		t.Fatalf("quality indexer: %+v", q.Indexer)
 	}
 
 	g := config.GetSettingsMedia("serie_TV")
-	if g == nil || len(g.Notification) != 1 || g.Notification[0].MapNotification != "phone" || g.Notification[0].Event != "added_data" {
+	if g == nil || len(g.Notification) != 1 || g.Notification[0].MapNotification != "phone" ||
+		g.Notification[0].Event != "added_data" {
 		t.Fatalf("notifications: %+v", g)
 	}
 }

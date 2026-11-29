@@ -83,6 +83,7 @@ func cloneMediaTypeConfigs(src []MediaTypeConfig) []MediaTypeConfig {
 // through a previously published snapshot.
 func cloneMainConfig(src *MainConfig) *MainConfig {
 	dst := *src
+
 	dst.Downloader = slices.Clone(src.Downloader)
 	dst.Indexers = slices.Clone(src.Indexers)
 	dst.Lists = slices.Clone(src.Lists)
@@ -101,6 +102,9 @@ func cloneMainConfig(src *MainConfig) *MainConfig {
 	dst.Media.Books = cloneMediaTypeConfigs(src.Media.Books)
 	dst.Media.AudioBooks = cloneMediaTypeConfigs(src.Media.AudioBooks)
 	dst.Media.Music = cloneMediaTypeConfigs(src.Media.Music)
+
+	dst.Media.Games = cloneMediaTypeConfigs(src.Media.Games)
+	dst.Media.Pictures = cloneMediaTypeConfigs(src.Media.Pictures)
 
 	return &dst
 }
@@ -127,7 +131,7 @@ type issueCollector struct {
 	seen   map[string]struct{}
 }
 
-func (c *issueCollector) add(key, format string, args ...any) {
+func (c *issueCollector) addf(key, format string, args ...any) {
 	if c.seen == nil {
 		c.seen = make(map[string]struct{})
 	}
@@ -160,16 +164,21 @@ func checkNames[T any](
 				return validationError("%s configuration %d missing name", section, i)
 			}
 
-			c.add("empty|"+section, "%s configuration %d missing name", section, i)
+			c.addf("empty|"+section, "%s configuration %d missing name", section, i)
 
 			continue
 		}
 
 		key := strings.ToLower(nm)
 		if j, ok := seen[key]; ok {
-			c.add("dup|"+section+"|"+key,
+			c.addf(
+				"dup|"+section+"|"+key,
 				"duplicate %s name '%s' (entries %d and %d; names are compared case-insensitively, only the first is used)",
-				section, nm, j, i)
+				section,
+				nm,
+				j,
+				i,
+			)
 
 			continue
 		}
@@ -182,18 +191,33 @@ func checkNames[T any](
 
 // validateMediaTypeConfigs: legacy marks movie/series, whose empty-name and
 // missing-data checks were always fatal.
-func validateMediaTypeConfigs(c *issueCollector, section string, items []MediaTypeConfig, legacy bool) error {
-	if err := checkNames(c, section, items, func(m *MediaTypeConfig) string { return m.Name }, legacy); err != nil {
+func validateMediaTypeConfigs(
+	c *issueCollector,
+	section string,
+	items []MediaTypeConfig,
+	legacy bool,
+) error {
+	if err := checkNames(
+		c,
+		section,
+		items,
+		func(m *MediaTypeConfig) string { return m.Name },
+		legacy,
+	); err != nil {
 		return err
 	}
 
 	for i := range items {
 		if len(items[i].Data) == 0 {
 			if legacy {
-				return validationError("%s configuration '%s' missing data paths", section, items[i].Name)
+				return validationError(
+					"%s configuration '%s' missing data paths",
+					section,
+					items[i].Name,
+				)
 			}
 
-			c.add("nodata|"+section+"|"+items[i].Name,
+			c.addf("nodata|"+section+"|"+items[i].Name,
 				"%s configuration '%s' missing data paths", section, items[i].Name)
 		}
 
@@ -226,7 +250,11 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 	}
 
 	if config.General.WorkerSearch > 100 {
-		c.add("worker_search", "invalid worker_search count %d, must be 1-100", config.General.WorkerSearch)
+		c.addf(
+			"worker_search",
+			"invalid worker_search count %d, must be 1-100",
+			config.General.WorkerSearch,
+		)
 	}
 
 	media := []struct {
@@ -239,6 +267,8 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		{"book", config.Media.Books, false},
 		{"audiobook", config.Media.AudioBooks, false},
 		{"music", config.Media.Music, false},
+		{"picture", config.Media.Pictures, false},
+		{"game", config.Media.Games, false},
 	}
 
 	var (
@@ -295,7 +325,13 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		return validationError("at least one indexer must be configured")
 	}
 
-	if err := checkNames(c, "indexer", config.Indexers, func(c *IndexersConfig) string { return c.Name }, true); err != nil {
+	if err := checkNames(
+		c,
+		"indexer",
+		config.Indexers,
+		func(c *IndexersConfig) string { return c.Name },
+		true,
+	); err != nil {
 		return err
 	}
 
@@ -309,7 +345,13 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		return validationError("at least one path configuration must be defined")
 	}
 
-	if err := checkNames(c, "path", config.Paths, func(c *PathsConfig) string { return c.Name }, true); err != nil {
+	if err := checkNames(
+		c,
+		"path",
+		config.Paths,
+		func(c *PathsConfig) string { return c.Name },
+		true,
+	); err != nil {
 		return err
 	}
 
@@ -317,15 +359,39 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		return validationError("at least one quality profile must be configured")
 	}
 
-	if err := checkNames(c, "quality", config.Quality, func(c *QualityConfig) string { return c.Name }, true); err != nil {
+	if err := checkNames(
+		c,
+		"quality",
+		config.Quality,
+		func(c *QualityConfig) string { return c.Name },
+		true,
+	); err != nil {
 		return err
 	}
 
 	_ = checkNames(c, "list", config.Lists, func(c *ListsConfig) string { return c.Name }, false)
-	_ = checkNames(c, "downloader", config.Downloader, func(c *DownloaderConfig) string { return c.Name }, false)
+	_ = checkNames(
+		c,
+		"downloader",
+		config.Downloader,
+		func(c *DownloaderConfig) string { return c.Name },
+		false,
+	)
 	_ = checkNames(c, "regex", config.Regex, func(c *RegexConfig) string { return c.Name }, false)
-	_ = checkNames(c, "scheduler", config.Scheduler, func(c *SchedulerConfig) string { return c.Name }, false)
-	_ = checkNames(c, "notification", config.Notification, func(c *NotificationConfig) string { return c.Name }, false)
+	_ = checkNames(
+		c,
+		"scheduler",
+		config.Scheduler,
+		func(c *SchedulerConfig) string { return c.Name },
+		false,
+	)
+	_ = checkNames(
+		c,
+		"notification",
+		config.Notification,
+		func(c *NotificationConfig) string { return c.Name },
+		false,
+	)
 
 	return nil
 }
@@ -355,7 +421,9 @@ func putFirst[T any](m map[string]*T, key string, v *T) bool {
 // logIssues logs every non-fatal issue of a snapshot as a warning.
 func logIssues(issues []configIssue) {
 	for _, is := range issues {
-		logger.Logtype("warn", 0).Str("issue", is.msg).Msg("config problem (not fatal when loading)")
+		logger.Logtype("warn", 0).
+			Str("issue", is.msg).
+			Msg("config problem (not fatal when loading)")
 	}
 }
 
@@ -370,6 +438,7 @@ func newIssues(before, after []configIssue) (introduced, preexisting []configIss
 	for _, is := range after {
 		if count[is.key] > 0 {
 			count[is.key]--
+
 			preexisting = append(preexisting, is)
 
 			continue
@@ -403,7 +472,7 @@ func resolveRef[T any](r *refResolver, m map[string]*T, kind, name, owner string
 		}
 	}
 
-	r.issues.add("ref|"+kind+"|"+strings.ToLower(name)+"|"+owner,
+	r.issues.addf("ref|"+kind+"|"+strings.ToLower(name)+"|"+owner,
 		"%s references %s '%s', which is not configured", owner, kind, name)
 
 	return nil
@@ -459,7 +528,23 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 	}
 
 	if len(snapshot.General.PlayerVideoProfiles) == 0 {
-		snapshot.General.PlayerVideoProfiles = []string{"1080p|1080|8000|192", "720p|720|4000|160", "480p|480|1500|128"}
+		snapshot.General.PlayerVideoProfiles = []string{
+			"8K 80 Mbps|4320|80000|320",
+			"4K 40 Mbps|2160|40000|320",
+			"4K 25 Mbps|2160|25000|256",
+			"4K 16 Mbps|2160|16000|256",
+			"1440p 12 Mbps|1440|12000|192",
+			"1440p 9 Mbps|1440|9000|192",
+			"1080p 20 Mbps|1080|20000|192",
+			"1080p 12 Mbps|1080|12000|192",
+			"1080p 10 Mbps|1080|10000|192",
+			"1080p|1080|8000|192",
+			"720p|720|4000|160",
+			"720p 3 Mbps|720|3000|160",
+			"720p 2 Mbps|720|2000|128",
+			"480p|480|1500|128",
+			"360p|360|700|96",
+		}
 	}
 
 	if len(snapshot.General.PlayerAudioBitrates) == 0 {
@@ -480,6 +565,50 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 
 	if snapshot.General.PlayerSpeedTestMinutes <= 0 {
 		snapshot.General.PlayerSpeedTestMinutes = 30
+	}
+
+	if snapshot.General.WatchedSyncPlexDirection == "" {
+		snapshot.General.WatchedSyncPlexDirection = "both"
+	}
+
+	if snapshot.General.WatchedSyncJellyfinDirection == "" {
+		snapshot.General.WatchedSyncJellyfinDirection = "both"
+	}
+
+	if snapshot.General.WatchedSyncTraktDirection == "" {
+		snapshot.General.WatchedSyncTraktDirection = "off"
+	}
+
+	if snapshot.General.GameCoverLookups <= 0 {
+		snapshot.General.GameCoverLookups = 2000
+	}
+
+	if snapshot.General.GameScanHours <= 0 {
+		snapshot.General.GameScanHours = 12
+	}
+
+	if snapshot.General.PhotoScanHours <= 0 {
+		snapshot.General.PhotoScanHours = 12
+	}
+
+	if snapshot.General.PhotoPlaceLookup == "" {
+		snapshot.General.PhotoPlaceLookup = "osm"
+	}
+
+	if snapshot.General.PlayerX264Preset == "" {
+		snapshot.General.PlayerX264Preset = "veryfast"
+	}
+
+	if snapshot.General.PlayerToneMapAlgorithm == "" {
+		snapshot.General.PlayerToneMapAlgorithm = "hable"
+	}
+
+	if snapshot.General.PlayerDeinterlace == "" {
+		snapshot.General.PlayerDeinterlace = "yadif"
+	}
+
+	if snapshot.General.PlayerDownmixBoost <= 0 {
+		snapshot.General.PlayerDownmixBoost = 1
 	}
 
 	if len(snapshot.General.SerieMetaSourcePriority) == 0 {
@@ -556,8 +685,21 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 		cfg.IndexerCfg = make([]*IndexersConfig, len(cfg.Indexer))
 		for idx2 := range cfg.Indexer {
 			ind := &cfg.Indexer[idx2]
-			ind.CfgDownloader = resolveRef(refs, snapshot.Downloader, "downloader", ind.TemplateDownloader, owner)
-			ind.CfgIndexer = resolveRef(refs, snapshot.Indexer, "indexer", ind.TemplateIndexer, owner)
+
+			ind.CfgDownloader = resolveRef(
+				refs,
+				snapshot.Downloader,
+				"downloader",
+				ind.TemplateDownloader,
+				owner,
+			)
+			ind.CfgIndexer = resolveRef(
+				refs,
+				snapshot.Indexer,
+				"indexer",
+				ind.TemplateIndexer,
+				owner,
+			)
 			cfg.IndexerCfg[idx2] = ind.CfgIndexer
 			ind.CfgPath = resolveRef(refs, snapshot.Path, "path", ind.TemplatePathNzb, owner)
 			ind.CfgRegex = resolveRef(refs, snapshot.Regex, "regex", ind.TemplateRegex, owner)
@@ -603,6 +745,21 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 			if cfg.Name != "" {
 				putFirst(snapshot.Media, m.prefix+cfg.Name, cfg)
 			}
+		}
+	}
+
+	// Picture and game groups resolve their paths and quality like the
+	// other media groups, but aren't in snapshot.Media: no jobs run for them.
+	for _, m := range []struct {
+		items  []MediaTypeConfig
+		prefix string
+		isType uint
+	}{
+		{tomlConfig.Media.Pictures, PicturePrefix, MediaTypePicture},
+		{tomlConfig.Media.Games, GamePrefix, MediaTypeGame},
+	} {
+		for idx := range m.items {
+			setupMediaTypeConfig(&m.items[idx], m.prefix, m.isType, snapshot, refs)
 		}
 	}
 

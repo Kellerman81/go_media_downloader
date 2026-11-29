@@ -23,8 +23,10 @@ type Provider struct {
 // chat, group or channel ID the bot posts to.
 func NewProvider(botToken, chatID string) *Provider {
 	return &Provider{
-		BaseClient: base.NewBaseClient(base.ServiceConfig("telegram", "https://api.telegram.org/bot"+botToken)),
-		chatID:     chatID,
+		BaseClient: base.NewBaseClient(
+			base.ServiceConfig("telegram", "https://api.telegram.org/bot"+botToken),
+		),
+		chatID: chatID,
 	}
 }
 
@@ -76,7 +78,15 @@ func (p *Provider) SendNotification(
 	}
 
 	var resp apiResponse
-	if err := p.MakeRequest(ctx, http.MethodPost, "/sendMessage", bytes.NewReader(body), &resp, nil); err != nil {
+
+	if err := p.MakeRequest(
+		ctx,
+		http.MethodPost,
+		"/sendMessage",
+		bytes.NewReader(body),
+		&resp,
+		nil,
+	); err != nil {
 		return nil, err
 	}
 
@@ -90,6 +100,7 @@ func (p *Provider) SendNotification(
 // TestConnection checks the bot token with getMe.
 func (p *Provider) TestConnection(ctx context.Context) error {
 	var resp apiResponse
+
 	if err := p.MakeRequest(ctx, http.MethodGet, "/getMe", nil, &resp, nil); err != nil {
 		return err
 	}

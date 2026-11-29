@@ -28,10 +28,20 @@ const (
 	FeatureDownload      = "download"      // download media files
 	FeatureRequestDelete = "requestdelete" // report files as wrong
 	FeatureApps          = "apps"          // log in from apps and devices (WebDAV, Jellyfin, Subsonic, OPDS)
+	FeatureUpload        = "upload"        // upload pictures into an album of its own
+	FeatureShare         = "share"         // create temporary share links of what it may see
 )
 
 // Features in the order the user page offers them.
-var Features = []string{FeatureSearch, FeatureRequest, FeatureDownload, FeatureRequestDelete, FeatureApps}
+var Features = []string{
+	FeatureSearch,
+	FeatureRequest,
+	FeatureDownload,
+	FeatureRequestDelete,
+	FeatureApps,
+	FeatureUpload,
+	FeatureShare,
+}
 
 // RoleFeatures are the features a role pre-sets; each can then be switched
 // per account.
@@ -100,8 +110,13 @@ const userColumns = "id, username, password_hash, role, media_groups, email, fea
 
 // GetUsers returns all accounts by name (not the built-in admin's row).
 func GetUsers() []User {
-	return StructscanT[User](false, 0, "select "+userColumns+" from users where not (username = ? and password_hash = '!') "+
-		"order by username collate nocase", SystemAdmin)
+	return StructscanT[User](
+		false,
+		0,
+		"select "+userColumns+" from users where not (username = ? and password_hash = '!') "+
+			"order by username collate nocase",
+		SystemAdmin,
+	)
 }
 
 // GetUserByName returns the account with this name (case-insensitive).
@@ -198,8 +213,14 @@ func InsertUser(u *User, password string) error {
 		return err
 	}
 
-	id, err := ExecNid("insert into users (username, password_hash, role, media_groups, features) values (?, ?, ?, ?, ?)",
-		&u.Username, &hash, &u.Role, &u.MediaGroups, &u.Features)
+	id, err := ExecNid(
+		"insert into users (username, password_hash, role, media_groups, features) values (?, ?, ?, ?, ?)",
+		&u.Username,
+		&hash,
+		&u.Role,
+		&u.MediaGroups,
+		&u.Features,
+	)
 	if err != nil {
 		return err
 	}
@@ -215,12 +236,21 @@ func UpdateUser(u *User) error {
 		return err
 	}
 
-	if existing, err := GetUserByName(&u.Username); err == nil && existing.ID != 0 && existing.ID != u.ID {
+	if existing, err := GetUserByName(
+		&u.Username,
+	); err == nil && existing.ID != 0 &&
+		existing.ID != u.ID {
 		return ErrUserExists
 	}
 
-	return ExecNErr("update users set username = ?, role = ?, media_groups = ?, features = ?, updated_at = datetime('now','localtime') where id = ?",
-		&u.Username, &u.Role, &u.MediaGroups, &u.Features, &u.ID)
+	return ExecNErr(
+		"update users set username = ?, role = ?, media_groups = ?, features = ?, updated_at = datetime('now','localtime') where id = ?",
+		&u.Username,
+		&u.Role,
+		&u.MediaGroups,
+		&u.Features,
+		&u.ID,
+	)
 }
 
 // SetUserPassword replaces the password of an account.
@@ -230,7 +260,11 @@ func SetUserPassword(id *uint, password string) error {
 		return err
 	}
 
-	return ExecNErr("update users set password_hash = ?, updated_at = datetime('now','localtime') where id = ?", &hash, id)
+	return ExecNErr(
+		"update users set password_hash = ?, updated_at = datetime('now','localtime') where id = ?",
+		&hash,
+		id,
+	)
 }
 
 // DeleteUser removes an account.
@@ -261,14 +295,23 @@ func SaveUserSettings(name, settings string) error {
 		return err
 	}
 
-	return ExecNErr("update users set settings = ?, updated_at = datetime('now','localtime') where username = ?", settings, name)
+	return ExecNErr(
+		"update users set settings = ?, updated_at = datetime('now','localtime') where username = ?",
+		settings,
+		name,
+	)
 }
 
 // GetUserSetting is one string value of an account's settings JSON ("" when
 // it isn't set).
 func GetUserSetting(name, key string) string {
-	return Getdatarow[string](false, "select coalesce(json_extract(case when json_valid(settings) then settings else '{}' end, "+
-		"'$.\"' || ? || '\"'), '') from users where username = ?", key, name)
+	return Getdatarow[string](
+		false,
+		"select coalesce(json_extract(case when json_valid(settings) then settings else '{}' end, "+
+			"'$.\"' || ? || '\"'), '') from users where username = ?",
+		key,
+		name,
+	)
 }
 
 // SetUserSetting stores one string value in the settings JSON of an
@@ -279,8 +322,13 @@ func SetUserSetting(name, key, value string) error {
 		return err
 	}
 
-	return ExecNErr("update users set settings = json_set(case when json_valid(settings) then settings else '{}' end, "+
-		"'$.\"' || ? || '\"', ?), updated_at = datetime('now','localtime') where username = ?", key, value, name)
+	return ExecNErr(
+		"update users set settings = json_set(case when json_valid(settings) then settings else '{}' end, "+
+			"'$.\"' || ? || '\"', ?), updated_at = datetime('now','localtime') where username = ?",
+		key,
+		value,
+		name,
+	)
 }
 
 // ensureSettingsRow creates the built-in admin's settings row on first use.
@@ -289,5 +337,9 @@ func ensureSettingsRow(name string) error {
 		return nil
 	}
 
-	return ExecNErr("insert or ignore into users (username, password_hash, role) values (?, '!', ?)", SystemAdmin, RoleAdmin)
+	return ExecNErr(
+		"insert or ignore into users (username, password_hash, role) values (?, '!', ?)",
+		SystemAdmin,
+		RoleAdmin,
+	)
 }

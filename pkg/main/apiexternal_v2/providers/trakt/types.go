@@ -148,6 +148,7 @@ func (it *traktPopularItem) UnmarshalJSON(b []byte) error {
 	type wrapped traktPopularItem
 
 	var w wrapped
+
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
@@ -160,6 +161,7 @@ func (it *traktPopularItem) UnmarshalJSON(b []byte) error {
 	// The endpoint decides whether a bare object is a movie or a show; the
 	// converters read only the one they need.
 	var movie TraktMovie
+
 	if err := json.Unmarshal(b, &movie); err != nil {
 		return err
 	}
@@ -169,6 +171,7 @@ func (it *traktPopularItem) UnmarshalJSON(b []byte) error {
 	}
 
 	var show TraktShow
+
 	if err := json.Unmarshal(b, &show); err != nil {
 		return err
 	}
@@ -311,7 +314,7 @@ func convertShowToDetails(show *traktShowResponse) *apiexternal_v2.SeriesDetails
 	}
 
 	// Convert network
-	networks := []apiexternal_v2.Network{}
+	networks := make([]apiexternal_v2.Network, 0)
 	if show.Network != "" {
 		networks = append(networks, apiexternal_v2.Network{
 			ID:            1,
@@ -434,7 +437,7 @@ func convertCredits(credits *traktCreditsResponse) *apiexternal_v2.Credits {
 		}
 	}
 
-	crew := []apiexternal_v2.CrewMember{}
+	crew := make([]apiexternal_v2.CrewMember, 0)
 	for department := range credits.Crew {
 		for i := range credits.Crew[department] {
 			crew = append(crew, apiexternal_v2.CrewMember{

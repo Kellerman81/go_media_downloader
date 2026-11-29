@@ -1,0 +1,535 @@
+package photos
+
+import (
+	"cmp"
+	"context"
+	"encoding/binary"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"sync"
+	"sync/atomic"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/immichml"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+)
+
+// The AI tags (photo_ai_url, Immich's machine-learning container):
+//   - content: CLIP compares the picture with each of ContentLabels ("a
+//     photo of a beach") and the most likely ones become content tags;
+//   - faces: found with their embeddings; a face joins the person whose
+//     mean embedding is closest (cosine similarity at least
+//     faceSimilarity), else starts a new person. Persons are named on the
+//     Photos page; named persons tag their pictures.
+
+// ContentLabel is a word CLIP tags pictures with, and the text it compares
+// the picture with.
+type ContentLabel struct {
+	Key, Prompt string
+}
+
+// ContentLabels are the contents pictures are tagged with.
+var ContentLabels = []ContentLabel{
+	{"beach", "a photo of a beach"},
+	{"mountains", "a photo of mountains"},
+	{"lake", "a photo of a lake"},
+	{"sea", "a photo of the sea"},
+	{"river", "a photo of a river"},
+	{"forest", "a photo of a forest"},
+	{"snow", "a photo of snow"},
+	{"sunset", "a photo of a sunset"},
+	{"sky", "a photo of the sky and clouds"},
+	{"city", "a photo of a city"},
+	{"street", "a photo of a street"},
+	{"building", "a photo of a building"},
+	{"church", "a photo of a church"},
+	{"castle", "a photo of a castle"},
+	{"bridge", "a photo of a bridge"},
+	{"night", "a photo taken at night"},
+	{"fireworks", "a photo of fireworks"},
+	{"garden", "a photo of a garden"},
+	{"flowers", "a photo of flowers"},
+	{"tree", "a photo of a tree"},
+	{"field", "a photo of a field"},
+	{"desert", "a photo of a desert"},
+	{"waterfall", "a photo of a waterfall"},
+	{"dog", "a photo of a dog"},
+	{"cat", "a photo of a cat"},
+	{"horse", "a photo of a horse"},
+	{"bird", "a photo of a bird"},
+	{"animals", "a photo of animals"},
+	{"car", "a photo of a car"},
+	{"bicycle", "a photo of a bicycle"},
+	{"motorcycle", "a photo of a motorcycle"},
+	{"train", "a photo of a train"},
+	{"airplane", "a photo of an airplane"},
+	{"boat", "a photo of a boat"},
+	{"food", "a photo of food"},
+	{"cake", "a photo of a cake"},
+	{"drinks", "a photo of drinks"},
+	{"party", "a photo of a party"},
+	{"wedding", "a photo of a wedding"},
+	{"birthday", "a photo of a birthday party"},
+	{"christmas", "a photo of christmas"},
+	{"baby", "a photo of a baby"},
+	{"children", "a photo of children"},
+	{"group", "a photo of a group of people"},
+	{"portrait", "a portrait photo of a person"},
+	{"selfie", "a selfie"},
+	{"sports", "a photo of sports"},
+	{"pool", "a photo of a swimming pool"},
+	{"playground", "a photo of a playground"},
+	{"concert", "a photo of a concert"},
+	{"museum", "a photo in a museum"},
+	{"kitchen", "a photo of a kitchen"},
+	{"room", "a photo of a living room"},
+	{"office", "a photo of an office"},
+	{"document", "a photo of a document"},
+	{"screenshot", "a screenshot"},
+	{"map", "a map"},
+	{"drawing", "a drawing"},
+	{"text", "an image of text"},
+}
+
+// Zero-shot settings: CLIP's logit scale, the share of the probability a
+// content needs, and how many a picture gets at most.
+const (
+	clipScale     = 100.0
+	contentMinP   = 0.2
+	contentMax    = 3
+	faceMinScore  = 0.7
+	faceMinPixels = 32
+	// faceSimilarity is the cosine similarity a face needs to join a
+	// person (Immich's default distance of 0.5).
+	faceSimilarity = 0.5
+	analysisSize   = 1440
+)
+
+var (
+	labelMu   sync.Mutex
+	labelURL  string
+	labelVecs [][]float32
+)
+
+// contentVectors are the CLIP embeddings of ContentLabels (asked once per
+// service address).
+func contentVectors(ctx context.Context, c *immichml.Client) ([][]float32, error) {
+	labelMu.Lock()
+	defer labelMu.Unlock()
+
+	if labelURL == c.BaseURL && len(labelVecs) == len(ContentLabels) {
+		return labelVecs, nil
+	}
+
+	vecs := make([][]float32, len(ContentLabels))
+
+	for i, l := range ContentLabels {
+		v, err := c.Text(ctx, l.Prompt)
+		if err != nil {
+			return nil, err
+		}
+
+		vecs[i] = normalize(v)
+	}
+
+	labelURL, labelVecs = c.BaseURL, vecs
+
+	return vecs, nil
+}
+
+func normalize(v []float32) []float32 {
+	var n float64
+
+	for _, x := range v {
+		n += float64(x) * float64(x)
+	}
+
+	n = math.Sqrt(n)
+	if n == 0 {
+		return v
+	}
+
+	out := make([]float32, len(v))
+	for i, x := range v {
+		out[i] = float32(float64(x) / n)
+	}
+
+	return out
+}
+
+func dot(a, b []float32) float64 {
+	var s float64
+
+	for i := range min(len(a), len(b)) {
+		s += float64(a[i]) * float64(b[i])
+	}
+
+	return s
+}
+
+// zeroShot are the contents a picture's embedding most likely shows.
+func zeroShot(img []float32, labels [][]float32) []string {
+	img = normalize(img)
+
+	logits := make([]float64, len(labels))
+	maxL := math.Inf(-1)
+
+	for i, l := range labels {
+		logits[i] = clipScale * dot(img, l)
+		maxL = math.Max(maxL, logits[i])
+	}
+
+	var sum float64
+
+	probs := make([]float64, len(labels))
+	for i, l := range logits {
+		probs[i] = math.Exp(l - maxL)
+
+		sum += probs[i]
+	}
+
+	idx := make([]int, len(labels))
+	for i := range idx {
+		idx[i] = i
+	}
+
+	slices.SortFunc(idx, func(a, b int) int { return cmp.Compare(probs[b], probs[a]) })
+
+	var out []string
+
+	for _, i := range idx[:min(contentMax, len(idx))] {
+		if probs[i]/sum >= contentMinP {
+			out = append(out, ContentLabels[i].Key)
+		}
+	}
+
+	return out
+}
+
+func vecBytes(v []float32) []byte {
+	b := make([]byte, 4*len(v))
+	for i, x := range v {
+		binary.LittleEndian.PutUint32(b[4*i:], math.Float32bits(x))
+	}
+
+	return b
+}
+
+func bytesVec(b []byte) []float32 {
+	v := make([]float32, len(b)/4)
+	for i := range v {
+		v[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[4*i:]))
+	}
+
+	return v
+}
+
+// person is a face group while analysing.
+type person struct {
+	id      uint
+	name    string
+	mean    []float32 // normalized mean of its faces
+	faces   int
+	changed bool
+}
+
+// assign returns the person a face (normalized embedding) belongs to,
+// starting a new one when none is close enough.
+func assign(persons *[]*person, emb []float32) *person {
+	var best *person
+
+	bestSim := faceSimilarity
+
+	for _, p := range *persons {
+		if s := dot(p.mean, emb); s >= bestSim {
+			best, bestSim = p, s
+		}
+	}
+
+	if best == nil {
+		best = &person{id: database.AddPicturePerson(vecBytes(emb)), mean: emb, faces: 1}
+		*persons = append(*persons, best)
+
+		return best
+	}
+
+	n := float32(best.faces)
+	mean := make([]float32, len(emb))
+
+	for i := range mean {
+		mean[i] = (best.mean[i]*n + emb[i]) / (n + 1)
+	}
+
+	best.mean, best.faces, best.changed = normalize(mean), best.faces+1, true
+
+	return best
+}
+
+// analysisImage is the picture upright as JPEG, at most analysisSize
+// pixels on its longest side (faces need some resolution, CLIP takes 224).
+func analysisImage(ctx context.Context, p *database.Picture) ([]byte, error) {
+	return renderImage(
+		ctx,
+		p,
+		fmt.Sprintf(
+			"scale=%d:%d:force_original_aspect_ratio=decrease:flags=lanczos,format=yuvj420p",
+			analysisSize,
+			analysisSize,
+		),
+		[]string{"-c:v", "mjpeg", "-q:v", "3", "-f", "image2pipe", "pipe:1"},
+	)
+}
+
+var (
+	analyzeMu      sync.Mutex
+	analyzing      atomic.Bool
+	analyzedRun    atomic.Int64 // pictures done in the running analysis
+	analyzeLastErr atomic.Pointer[string]
+)
+
+// AIStatus reports whether an analysis runs, how many pictures it has done
+// and why the last one stopped early ("" when it didn't).
+func AIStatus() (running bool, done int, lastErr string) {
+	if p := analyzeLastErr.Load(); p != nil {
+		lastErr = *p
+	}
+
+	return analyzing.Load(), int(analyzedRun.Load()), lastErr
+}
+
+func setAnalyzeErr(msg string) { analyzeLastErr.Store(&msg) }
+
+// AnalyzeAll has the AI service look at the pictures it hasn't seen (the
+// newest first); it stops when the service fails three times in a row.
+func AnalyzeAll(ctx context.Context) {
+	g := config.GetSettingsGeneral()
+	if g == nil || g.PhotoAIURL == "" {
+		return
+	}
+
+	analyzeMu.Lock()
+	defer analyzeMu.Unlock()
+
+	analyzing.Store(true)
+	analyzedRun.Store(0)
+	setAnalyzeErr("")
+
+	defer analyzing.Store(false)
+
+	client := immichml.New(g.PhotoAIURL)
+
+	labels, err := contentVectors(ctx, client)
+	if err != nil {
+		setAnalyzeErr("AI service not reachable: " + err.Error())
+		logger.Logtype("warn", 0).
+			Err(err).
+			Str("url", g.PhotoAIURL).
+			Msg("Photos: AI service not reachable")
+
+		return
+	}
+
+	var persons []*person
+
+	for _, p := range database.PicturePersons() {
+		persons = append(
+			persons,
+			&person{id: p.ID, name: p.Name, mean: normalize(bytesVec(p.Embedding)), faces: p.Faces},
+		)
+	}
+
+	defer func() {
+		for _, p := range persons {
+			if p.changed {
+				database.UpdatePicturePerson(p.id, vecBytes(p.mean), p.faces)
+			}
+		}
+	}()
+
+	database.RetryFailedAnalysis()
+
+	done, fails := 0, 0
+
+	for ctx.Err() == nil {
+		batch := database.PicturesToAnalyze(50)
+		if len(batch) == 0 {
+			break
+		}
+
+		for i := range batch {
+			if ctx.Err() != nil {
+				return
+			}
+
+			if err := analyzePicture(ctx, client, &batch[i], labels, &persons); err != nil {
+				database.SetPictureAIState(batch[i].ID, 2)
+
+				fails++
+
+				logger.Logtype("warn", 0).
+					Err(err).
+					Str("file", batch[i].Location).
+					Msg("Photos: AI analysis failed")
+
+				if fails >= 3 {
+					setAnalyzeErr("stopped after 3 failures in a row: " + err.Error())
+
+					return
+				}
+
+				continue
+			}
+
+			fails = 0
+			done++
+
+			analyzedRun.Add(1)
+
+			if done%200 == 0 {
+				logger.Logtype("info", 0).Int("done", done).Msg("Photos: AI analysis")
+			}
+		}
+	}
+
+	if done > 0 {
+		logger.Logtype("info", 0).
+			Int("done", done).
+			Int("persons", len(persons)).
+			Msg("Photos: AI analysis finished")
+	}
+}
+
+func analyzePicture(
+	ctx context.Context,
+	client *immichml.Client,
+	p *database.Picture,
+	labels [][]float32,
+	persons *[]*person,
+) error {
+	img, err := analysisImage(ctx, p)
+	if err != nil {
+		return err
+	}
+
+	res, err := client.Image(ctx, img, faceMinScore)
+	if err != nil {
+		return err
+	}
+
+	database.SetPictureTags(p.ID, "ai", "content", zeroShot(res.Clip, labels))
+
+	var (
+		faces []database.PictureFace
+		names []string
+	)
+
+	for _, f := range res.Faces {
+		if res.Width == 0 || res.Height == 0 || f.X2-f.X1 < faceMinPixels ||
+			f.Y2-f.Y1 < faceMinPixels ||
+			len(f.Embedding) == 0 {
+			continue
+		}
+
+		emb := normalize(f.Embedding)
+		who := assign(persons, emb)
+
+		if who.name != "" {
+			names = append(names, who.name)
+		}
+
+		w, h := float64(res.Width), float64(res.Height)
+		box := strconv.FormatFloat(
+			f.X1/w,
+			'f',
+			4,
+			64,
+		) + "," + strconv.FormatFloat(
+			f.Y1/h,
+			'f',
+			4,
+			64,
+		) + "," +
+			strconv.FormatFloat(
+				f.X2/w,
+				'f',
+				4,
+				64,
+			) + "," + strconv.FormatFloat(
+			f.Y2/h,
+			'f',
+			4,
+			64,
+		)
+
+		faces = append(
+			faces,
+			database.PictureFace{
+				PersonID:  who.id,
+				Box:       box,
+				Score:     f.Score,
+				Embedding: vecBytes(emb),
+			},
+		)
+	}
+
+	database.ReplacePictureFaces(p.ID, faces)
+	database.SetPictureTags(p.ID, "ai", "person", names)
+	database.SetPictureAIState(p.ID, 1)
+
+	return nil
+}
+
+// FaceImage is a square picture of a face (made once, kept in the cache).
+func FaceImage(ctx context.Context, f *database.PictureFace) (string, error) {
+	out := filepath.Join(CacheDir(), "faces", strconv.FormatUint(uint64(f.ID), 10)+".webp")
+	if _, err := os.Stat(out); err == nil {
+		return out, nil
+	}
+
+	p, err := database.GetPicture(f.PictureID)
+	if err != nil || p == nil {
+		return "", fmt.Errorf("picture of face %d: %w", f.ID, err)
+	}
+
+	var x1, y1, x2, y2 float64
+
+	if _, err := fmt.Sscanf(f.Box, "%g,%g,%g,%g", &x1, &y1, &x2, &y2); err != nil {
+		return "", err
+	}
+
+	// The face with a margin around it.
+	mx, my := (x2-x1)*0.35, (y2-y1)*0.35
+
+	x1, y1, x2, y2 = math.Max(0, x1-mx), math.Max(0, y1-my), math.Min(1, x2+mx), math.Min(1, y2+my)
+
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return "", err
+	}
+
+	tmp := out + ".part.webp"
+	chain := fmt.Sprintf(
+		"crop=iw*%.4f:ih*%.4f:iw*%.4f:ih*%.4f,scale=160:160:force_original_aspect_ratio=increase,crop=160:160",
+		x2-x1,
+		y2-y1,
+		x1,
+		y1,
+	)
+
+	if _, err := renderImage(
+		ctx,
+		p,
+		chain,
+		[]string{"-c:v", "libwebp", "-quality", "80", tmp},
+	); err != nil {
+		os.Remove(tmp)
+
+		return "", err
+	}
+
+	return out, os.Rename(tmp, out)
+}

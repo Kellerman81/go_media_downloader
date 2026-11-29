@@ -49,7 +49,10 @@ func TestQueryFlag(t *testing.T) {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodGet, "/?"+query, nil)
 
-		if got := [2]bool{queryFlag(c, "download", false), queryFlag(c, "download", true)}; got != want {
+		if got := [2]bool{
+			queryFlag(c, "download", false),
+			queryFlag(c, "download", true),
+		}; got != want {
 			t.Errorf("%q: %v, want %v", query, got, want)
 		}
 	}

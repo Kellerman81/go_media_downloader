@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/importfeed"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
 )
@@ -69,7 +71,7 @@ func parsePaginationParams(ctx *gin.Context) PaginationParams {
 
 			params.Page = page
 			if page >= 2 {
-				params.Offset = uint((page - 1) * limit) //nolint:gosec // guarded: page>=2, limit>0
+				params.Offset = uint((page - 1) * limit)
 			}
 		}
 	}
@@ -104,7 +106,7 @@ func boundPagination(params *PaginationParams) {
 
 	params.Offset = 0
 	if params.Page >= 2 {
-		params.Offset = uint(params.Page-1) * params.Limit //nolint:gosec // guarded: page>=2
+		params.Offset = uint(params.Page-1) * params.Limit
 	}
 }
 
@@ -132,7 +134,7 @@ func buildQuery(params PaginationParams) database.Querywithargs {
 	query := database.Querywithargs{}
 	if params.Limit > 0 {
 		query.Limit = params.Limit
-		query.Offset = int(params.Offset) //nolint:gosec // safe: value within target type range
+		query.Offset = int(params.Offset)
 	}
 
 	if params.Order != "" {
@@ -226,6 +228,7 @@ func getParamID(ctx *gin.Context, paramName string) (string, bool) {
 	id := ctx.Param(paramName)
 	if id == "" {
 		sendBadRequest(ctx, "Invalid or missing "+paramName)
+
 		return "", false
 	}
 
@@ -236,6 +239,7 @@ func getParamID(ctx *gin.Context, paramName string) (string, bool) {
 func bindJSONWithValidation(ctx *gin.Context, obj any) bool {
 	if err := ctx.ShouldBindJSON(obj); err != nil {
 		sendBadRequest(ctx, err.Error())
+
 		return false
 	}
 
@@ -246,10 +250,12 @@ func bindJSONWithValidation(ctx *gin.Context, obj any) bool {
 func handleDBInsertOrUpdate(ctx *gin.Context, result sql.Result, err error, isInsert bool) {
 	if err != nil {
 		sendForbidden(ctx, err.Error())
+
 		return
 	}
 
 	var rows int64
+
 	if isInsert {
 		rows, _ = result.LastInsertId()
 	} else {
@@ -376,11 +382,19 @@ func notifyManualAdd(kind, listName string, dbid uint, dbAdded bool) {
 // lists of one media kind ("movie", "serie", "book", "audiobook") and returns
 // the configured spelling. On failure it writes a 400 and returns false.
 func configuredListName(c *gin.Context, listName, kind string) (string, bool) {
-	if cfgp, listid := findCfgpAndListID(listName, kind+"_", mediaEntriesForKind(kind)); cfgp != nil && listid >= 0 {
+	if cfgp, listid := findCfgpAndListID(
+		listName,
+		kind+"_",
+		mediaEntriesForKind(kind),
+	); cfgp != nil &&
+		listid >= 0 {
 		return cfgp.Lists[listid].Name, true
 	}
 
-	c.JSON(http.StatusBadRequest, gin.H{"error": "List '" + listName + "' is not configured for " + kind + "s"})
+	c.JSON(
+		http.StatusBadRequest,
+		gin.H{"error": "List '" + listName + "' is not configured for " + kind + "s"},
+	)
 
 	return "", false
 }
@@ -388,7 +402,8 @@ func configuredListName(c *gin.Context, listName, kind string) (string, bool) {
 // getCSRFToken extracts CSRF token from gin context if available.
 func getCSRFToken(c *gin.Context) string {
 	if token, exists := c.Get("csrf_token"); exists {
-		return token.(string)
+		s, _ := token.(string)
+		return s
 	}
 
 	return ""
@@ -403,16 +418,31 @@ func setManualDownloadIndexer(c *gin.Context, nzb *apiexternal_v2.Nzbwithprio) b
 	name := c.Query("indexer")
 	if name == "" {
 		sendBadRequest(c, "indexer required")
+
 		return false
 	}
 
 	indexer := config.GetSettingsIndexer(name)
 	if indexer == nil {
 		sendBadRequest(c, "indexer "+name+" not found")
+
 		return false
 	}
 
 	nzb.NZB.Indexer = indexer
 
 	return true
+}
+
+// jsonValue is v as JSON for a page (a script literal, a data attribute);
+// what can't be encoded (a NaN number) is logged and becomes null.
+func jsonValue(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		logger.Logtype("warn", 1).Err(err).Msg("JSON for a page")
+
+		return []byte("null")
+	}
+
+	return b
 }

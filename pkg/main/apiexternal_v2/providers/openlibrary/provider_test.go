@@ -36,9 +36,16 @@ func TestSearchBooksEscapesQuery(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p := NewProviderWithConfig(base.ClientConfig{BaseURL: srv.URL, RateLimitCalls: 100, RateLimitSeconds: 1})
+	p := NewProviderWithConfig(
+		base.ClientConfig{BaseURL: srv.URL, RateLimitCalls: 100, RateLimitSeconds: 1},
+	)
 
-	if _, err := p.SearchBooks(context.Background(), `Dune: Messiah (Book 2) AC/DC`, "Frank Herbert", 5); err != nil {
+	if _, err := p.SearchBooks(
+		context.Background(),
+		`Dune: Messiah (Book 2) AC/DC`,
+		"Frank Herbert",
+		5,
+	); err != nil {
 		t.Fatalf("SearchBooks: %v", err)
 	}
 

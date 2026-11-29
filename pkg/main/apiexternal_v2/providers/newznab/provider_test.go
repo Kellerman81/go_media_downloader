@@ -2,9 +2,11 @@ package newznab
 
 import (
 	"context"
+	"encoding/xml"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -88,21 +90,62 @@ func TestErrorDocuments(t *testing.T) {
 		wantCode  string
 		ratelimit bool
 	}{
-		{"xml bad key", false, `<?xml version="1.0"?><error code="100" description="Incorrect user credentials"/>`, "100", false},
-		{"xml request limit", false, `<error code="500" description="Request limit reached"/>`, "500", true},
-		{"json nested", true, `{"error":{"code":"100","description":"Incorrect user credentials"}}`, "100", false},
-		{"json attributes", true, `{"error":{"@attributes":{"code":"501","description":"Download limit reached"}}}`, "501", true},
-		{"json flat numeric", true, `{"code":100,"description":"Incorrect user credentials"}`, "100", false},
+		{
+			"xml bad key",
+			false,
+			`<?xml version="1.0"?><error code="100" description="Incorrect user credentials"/>`,
+			"100",
+			false,
+		},
+		{
+			"xml request limit",
+			false,
+			`<error code="500" description="Request limit reached"/>`,
+			"500",
+			true,
+		},
+		{
+			"json nested",
+			true,
+			`{"error":{"code":"100","description":"Incorrect user credentials"}}`,
+			"100",
+			false,
+		},
+		{
+			"json attributes",
+			true,
+			`{"error":{"@attributes":{"code":"501","description":"Download limit reached"}}}`,
+			"501",
+			true,
+		},
+		{
+			"json flat numeric",
+			true,
+			`{"code":100,"description":"Incorrect user credentials"}`,
+			"100",
+			false,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := newTestProvider(t, ProviderConfig{OutputAsJSON: tt.json}, func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = w.Write([]byte(tt.body))
-			})
+			p := newTestProvider(
+				t,
+				ProviderConfig{OutputAsJSON: tt.json},
+				func(w http.ResponseWriter, _ *http.Request) {
+					_, _ = w.Write([]byte(tt.body))
+				},
+			)
 
-			_, err := p.ExecuteRequest(context.Background(), p.baseURL+"/api?t=search", "", nil, nil)
-			if !errors.Is(err, ErrIndexerAPI) || !strings.Contains(err.Error(), "code "+tt.wantCode) {
+			_, err := p.ExecuteRequest(
+				context.Background(),
+				p.baseURL+"/api?t=search",
+				"",
+				nil,
+				nil,
+			)
+			if !errors.Is(err, ErrIndexerAPI) ||
+				!strings.Contains(err.Error(), "code "+tt.wantCode) {
 				t.Fatalf("err = %v, want ErrIndexerAPI with code %s", err, tt.wantCode)
 			}
 
@@ -110,7 +153,12 @@ func TestErrorDocuments(t *testing.T) {
 
 			blocked := err != nil && strings.Contains(err.Error(), "server rate limit active")
 			if blocked != tt.ratelimit {
-				t.Errorf("second request blocked = %v, want %v (err %v)", blocked, tt.ratelimit, err)
+				t.Errorf(
+					"second request blocked = %v, want %v (err %v)",
+					blocked,
+					tt.ratelimit,
+					err,
+				)
 			}
 		})
 	}
@@ -124,16 +172,21 @@ func TestJSONTillIDReturnsBroke(t *testing.T) {
 
 	for name, body := range tests {
 		t.Run(name, func(t *testing.T) {
-			p := newTestProvider(t, ProviderConfig{OutputAsJSON: true}, func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = w.Write([]byte(body))
-			})
+			p := newTestProvider(
+				t,
+				ProviderConfig{OutputAsJSON: true},
+				func(w http.ResponseWriter, _ *http.Request) {
+					_, _ = w.Write([]byte(body))
+				},
+			)
 
 			res, err := p.ExecuteRequest(context.Background(), p.baseURL+"/rss", "id-2", nil, nil)
 			if !errors.Is(err, ErrBroke) || len(res) != 1 {
 				t.Fatalf("got %d results, err %v; want 1 and ErrBroke", len(res), err)
 			}
 
-			if name == "format2" && (res[0].NZB.IMDBID != "tt0133093" || res[0].NZB.Category != "2045") {
+			if name == "format2" &&
+				(res[0].NZB.IMDBID != "tt0133093" || res[0].NZB.Category != "2045") {
 				t.Errorf("imdb %q category %q", res[0].NZB.IMDBID, res[0].NZB.Category)
 			}
 		})
@@ -148,9 +201,24 @@ func TestCapsURLUsesCustomSettings(t *testing.T) {
 		wantQuery string
 	}{
 		{"default", ProviderConfig{APIKey: "k"}, "/api", "apikey=k&t=caps"},
-		{"custom api param", ProviderConfig{APIKey: "k", CustomAPI: "token"}, "/api", "token=k&t=caps"},
-		{"custom path", ProviderConfig{APIKey: "k", CustomURL: "/newznab/api"}, "/newznab/api", "apikey=k&t=caps"},
-		{"custom path with key", ProviderConfig{APIKey: "k", CustomURL: "/x/api?apikey=k"}, "/x/api", "apikey=k&t=caps"},
+		{
+			"custom api param",
+			ProviderConfig{APIKey: "k", CustomAPI: "token"},
+			"/api",
+			"token=k&t=caps",
+		},
+		{
+			"custom path",
+			ProviderConfig{APIKey: "k", CustomURL: "/newznab/api"},
+			"/newznab/api",
+			"apikey=k&t=caps",
+		},
+		{
+			"custom path with key",
+			ProviderConfig{APIKey: "k", CustomURL: "/x/api?apikey=k"},
+			"/x/api",
+			"apikey=k&t=caps",
+		},
 	}
 
 	for _, tt := range tests {
@@ -166,7 +234,13 @@ func TestCapsURLUsesCustomSettings(t *testing.T) {
 			})
 
 			if gotPath != tt.wantPath || gotQuery != tt.wantQuery {
-				t.Errorf("caps request = %s?%s, want %s?%s", gotPath, gotQuery, tt.wantPath, tt.wantQuery)
+				t.Errorf(
+					"caps request = %s?%s, want %s?%s",
+					gotPath,
+					gotQuery,
+					tt.wantPath,
+					tt.wantQuery,
+				)
 			}
 		})
 	}
@@ -200,5 +274,50 @@ func TestCustomEndpoint(t *testing.T) {
 			t.Errorf("CustomEndpoint(%q, %q, %q) = %q, want %q",
 				tt.customURL, tt.customAPI, tt.apiKey, got, tt.want)
 		}
+	}
+}
+
+// TestScanOf: a t=caps answer with everything (nZEDb's apilimits in either
+// spelling, search types with parameters, nested categories).
+func TestScanOf(t *testing.T) {
+	raw := `<?xml version="1.0"?><caps><server version="1.0" title="Indexer"/><limits max="100" default="50"/>
+<apilimits apicurrent="12" apimax="1000" grabcurrent="3" grabmax="25"/>
+<searching><search available="yes" supportedParams="q"/><tv-search available="yes" supportedParams="q,tvdbid,season,ep"/>
+<movie-search available="yes" supportedParams="q,imdbid"/><audio-search available="no" supportedParams="q"/></searching>
+<categories><category id="2000" name="Movies"><subcat id="2040" name="HD"/><subcat id="2045" name="UHD"/></category>
+<category id="7000" name="Books"><subcat id="7120" name="Ebook - DE"/></category></categories></caps>`
+
+	var caps newznabCaps
+	if err := xml.Unmarshal([]byte(raw), &caps); err != nil {
+		t.Fatal(err)
+	}
+
+	s := scanOf(&caps)
+	if s.ServerTitle != "Indexer" || s.MaxResults != 100 || s.DefaultLimit != 50 ||
+		s.APIMax != 1000 ||
+		s.APICurrent != 12 ||
+		s.GrabMax != 25 {
+		t.Errorf("limits: %+v", s)
+	}
+
+	if len(s.Searches) != 4 || s.Searches[1].Type != "tv-search" ||
+		!slices.Equal(s.Searches[1].Params, []string{"q", "tvdbid", "season", "ep"}) ||
+		s.Searches[3].Available {
+		t.Errorf("searches: %+v", s.Searches)
+	}
+
+	if len(s.Categories) != 2 || len(s.Categories[0].Subs) != 2 ||
+		s.Categories[1].Subs[0].ID != "7120" {
+		t.Errorf("categories: %+v", s.Categories)
+	}
+
+	var camel newznabCaps
+	_ = xml.Unmarshal(
+		[]byte(`<caps><apilimits apiCurrent="1" apiMax="500" grabMax="10"/></caps>`),
+		&camel,
+	)
+
+	if s := scanOf(&camel); s.APIMax != 500 || s.GrabMax != 10 {
+		t.Errorf("camel-case apilimits: %+v", s)
 	}
 }

@@ -361,65 +361,99 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 	updatedConfig := config.GetToml().General
 
 	builder := &ConfigBuilder{context: c, prefix: "general"}
-	builder.SetString(&updatedConfig.TimeFormat, "TimeFormat").
+	builder.
+		// ServerSettings
+		SetString(&updatedConfig.TimeFormat, "TimeFormat").
 		SetString(&updatedConfig.TimeZone, "TimeZone").
 		SetString(&updatedConfig.UserAgent, "UserAgent").
+		SetString(&updatedConfig.WebPort, "WebPort").
+		SetString(&updatedConfig.WebAPIKey, "WebAPIKey").
+		SetBool(&updatedConfig.WebPortalEnabled, "WebPortalEnabled").
+		SetBool(&updatedConfig.EnableFileWatcher, "EnableFileWatcher").
+		// LoggingSettings
 		SetString(&updatedConfig.LogLevel, "LogLevel").
 		SetString(&updatedConfig.DBLogLevel, "DBLogLevel").
 		SetInt(&updatedConfig.LogFileSize, "LogFileSize").
 		SetUint8(&updatedConfig.LogFileCount, "LogFileCount").
-		SetInt(&updatedConfig.WorkerMetadata, "WorkerMetadata").
-		SetInt(&updatedConfig.WorkerFiles, "WorkerFiles").
-		SetString(&updatedConfig.WebPort, "WebPort").
-		// SetBool(&updatedConfig.DisableVariableCleanup, "DisableVariableCleanup").
-		SetBool(&updatedConfig.DisableParserStringMatch, "DisableParserStringMatch").
-		SetBool(&updatedConfig.UseMediaCache, "UseMediaCache").
-		SetInt(&updatedConfig.CacheDuration, "CacheDuration").
-		// SetBool(&updatedConfig.DisableSwagger, "DisableSwagger").
-		SetString(&updatedConfig.WebAPIKey, "WebAPIKey").
 		SetBool(&updatedConfig.LogCompress, "LogCompress").
 		SetBool(&updatedConfig.LogToFileOnly, "LogToFileOnly").
 		SetBool(&updatedConfig.LogColorize, "LogColorize").
-		// SetBool(&updatedConfig.LogZeroValues, "LogZeroValues").
+		// JobSettings
+		SetInt(&updatedConfig.WorkerMetadata, "WorkerMetadata").
+		SetInt(&updatedConfig.WorkerFiles, "WorkerFiles").
 		SetInt(&updatedConfig.WorkerParse, "WorkerParse").
 		SetInt(&updatedConfig.WorkerSearch, "WorkerSearch").
+		SetInt(&updatedConfig.WorkerRSS, "WorkerRSS").
 		SetInt(&updatedConfig.WorkerIndexer, "WorkerIndexer").
-		SetBool(&updatedConfig.WebPortalEnabled, "WebPortalEnabled").
+		SetBool(&updatedConfig.SchedulerDisabled, "SchedulerDisabled").
+		SetBool(&updatedConfig.UseCronInsteadOfInterval, "UseCronInsteadOfInterval").
+		SetInt(&updatedConfig.FailedIndexerBlockTime, "FailedIndexerBlockTime").
+		// CacheSettings
+		SetBool(&updatedConfig.UseMediaCache, "UseMediaCache").
+		SetBool(&updatedConfig.UseFileCache, "UseFileCache").
+		SetBool(&updatedConfig.UseHistoryCache, "UseHistoryCache").
+		SetInt(&updatedConfig.CacheDuration, "CacheDuration").
+		SetBool(&updatedConfig.CacheAutoExtend, "CacheAutoExtend").
+		SetBool(&updatedConfig.UseIndexedCache, "UseIndexedCache").
+		SetInt(&updatedConfig.SearcherSize, "SearcherSize").
+		// DatabaseSettings
+		SetInt(&updatedConfig.MaxDatabaseBackups, "MaxDatabaseBackups").
+		SetBool(&updatedConfig.DatabaseBackupStopTasks, "DatabaseBackupStopTasks").
+		// MetadataSources
+		SetBool(&updatedConfig.MovieMetaSourceImdb, "MovieMetaSourceImdb").
+		SetBool(&updatedConfig.MovieMetaSourceTmdb, "MovieMetaSourceTmdb").
+		SetBool(&updatedConfig.MovieMetaSourceOmdb, "MovieMetaSourceOmdb").
+		SetBool(&updatedConfig.MovieMetaSourceTrakt, "MovieMetaSourceTrakt").
+		SetBool(&updatedConfig.MovieMetaSourcePlex, "MovieMetaSourcePlex").
+		SetBool(&updatedConfig.MovieMetaSourceJellyfin, "MovieMetaSourceJellyfin").
+		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceImdb, "MovieAlternateTitleMetaSourceImdb").
+		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceTmdb, "MovieAlternateTitleMetaSourceTmdb").
+		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceOmdb, "MovieAlternateTitleMetaSourceOmdb").
+		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceTrakt, "MovieAlternateTitleMetaSourceTrakt").
+		SetBool(&updatedConfig.SerieAlternateTitleMetaSourceImdb, "SerieAlternateTitleMetaSourceImdb").
+		SetBool(&updatedConfig.SerieAlternateTitleMetaSourceTrakt, "SerieAlternateTitleMetaSourceTrakt").
+		SetStringArrayFromForm(&updatedConfig.MovieMetaSourcePriority, "MovieMetaSourcePriority").
+		SetStringArrayFromForm(&updatedConfig.MovieRSSMetaSourcePriority, "MovieRSSMetaSourcePriority").
+		SetStringArrayFromForm(&updatedConfig.MovieParseMetaSourcePriority, "MovieParseMetaSourcePriority").
+		SetBool(&updatedConfig.SerieMetaSourceTmdb, "SerieMetaSourceTmdb").
+		SetBool(&updatedConfig.SerieMetaSourceTrakt, "SerieMetaSourceTrakt").
+		SetBool(&updatedConfig.SerieMetaSourcePlex, "SerieMetaSourcePlex").
+		SetBool(&updatedConfig.SerieMetaSourceJellyfin, "SerieMetaSourceJellyfin").
+		SetStringArrayFromForm(&updatedConfig.SerieMetaSourcePriority, "SerieMetaSourcePriority").
+		SetStringArrayFromForm(&updatedConfig.MusicMetaSourcePriority, "MusicMetaSourcePriority").
+		SetStringFloatMap(&updatedConfig.MusicMetaSourcePenalties, "MusicMetaSourcePenalties").
+		// ProviderKeys
+		SetString(&updatedConfig.OmdbAPIKey, "OmdbAPIKey").
 		SetString(&updatedConfig.TheMovieDBApiKey, "TheMovieDBApiKey").
 		SetString(&updatedConfig.TraktClientID, "TraktClientID").
 		SetString(&updatedConfig.TraktClientSecret, "TraktClientSecret").
 		SetString(&updatedConfig.TraktRedirectUrl, "TraktRedirectUrl").
-		SetBool(&updatedConfig.EnableFileWatcher, "EnableFileWatcher").
-		SetUint16(&updatedConfig.TraktTimeoutSeconds, "TraktTimeoutSeconds").
-		SetUint16(&updatedConfig.TvdbTimeoutSeconds, "TvdbTimeoutSeconds").
-		SetUint16(&updatedConfig.TmdbTimeoutSeconds, "TmdbTimeoutSeconds").
-		SetUint16(&updatedConfig.OmdbTimeoutSeconds, "OmdbTimeoutSeconds").
-		SetBool(&updatedConfig.DatabaseBackupStopTasks, "DatabaseBackupStopTasks").
-		SetInt(&updatedConfig.MaxDatabaseBackups, "MaxDatabaseBackups").
-		SetInt(&updatedConfig.FailedIndexerBlockTime, "FailedIndexerBlockTime").
-		SetBool(&updatedConfig.UseMediaFallback, "UseMediaFallback").
-		SetBool(&updatedConfig.UseMediainfo, "UseMediainfo").
-		SetString(&updatedConfig.MediainfoPath, "MediainfoPath").
-		SetString(&updatedConfig.FfprobePath, "FfprobePath").
-		SetString(&updatedConfig.MetaflacPath, "MetaflacPath").
-		SetString(&updatedConfig.UnrarPath, "UnrarPath").
-		SetString(&updatedConfig.SevenZipPath, "SevenZipPath").
-		SetString(&updatedConfig.WhisperURL, "WhisperURL").
-		SetString(&updatedConfig.HeadlessChromeURL, "HeadlessChromeURL").
-		SetString(&updatedConfig.UnzipPath, "UnzipPath").
-		SetString(&updatedConfig.TarPath, "TarPath").
-		SetBool(&updatedConfig.TvdbDisableTLSVerify, "TvdbDisableTLSVerify").
-		SetBool(&updatedConfig.OmdbDisableTLSVerify, "OmdbDisableTLSVerify").
-		SetBool(&updatedConfig.TraktDisableTLSVerify, "TraktDisableTLSVerify").
-		SetBool(&updatedConfig.TheMovieDBDisableTLSVerify, "TheMovieDBDisableTLSVerify").
-		SetInt(&updatedConfig.OmdbLimiterCalls, "OmdbLimiterCalls").
-		SetUint8(&updatedConfig.OmdbLimiterSeconds, "OmdbLimiterSeconds").
-		SetInt(&updatedConfig.TmdbLimiterCalls, "TmdbLimiterCalls").
-		SetUint8(&updatedConfig.TmdbLimiterSeconds, "TmdbLimiterSeconds").
-		SetInt(&updatedConfig.TvdbLimiterCalls, "TvdbLimiterCalls").
-		SetUint8(&updatedConfig.TvdbLimiterSeconds, "TvdbLimiterSeconds").
-		SetInt(&updatedConfig.TraktLimiterCalls, "TraktLimiterCalls").
+		SetString(&updatedConfig.GoodreadsAPIKey, "GoodreadsAPIKey").
+		SetString(&updatedConfig.DiscogsToken, "DiscogsToken").
+		SetString(&updatedConfig.AcoustIDAPIKey, "AcoustIDAPIKey").
+		SetString(&updatedConfig.LastFMAPIKey, "LastFMAPIKey").
+		SetString(&updatedConfig.TheAudioDBAPIKey, "TheAudioDBAPIKey").
+		// ProviderLimits
 		SetUint8(&updatedConfig.TraktLimiterSeconds, "TraktLimiterSeconds").
+		SetInt(&updatedConfig.TraktLimiterCalls, "TraktLimiterCalls").
+		SetUint8(&updatedConfig.TvdbLimiterSeconds, "TvdbLimiterSeconds").
+		SetInt(&updatedConfig.TvdbLimiterCalls, "TvdbLimiterCalls").
+		SetUint8(&updatedConfig.TmdbLimiterSeconds, "TmdbLimiterSeconds").
+		SetInt(&updatedConfig.TmdbLimiterCalls, "TmdbLimiterCalls").
+		SetUint8(&updatedConfig.OmdbLimiterSeconds, "OmdbLimiterSeconds").
+		SetInt(&updatedConfig.OmdbLimiterCalls, "OmdbLimiterCalls").
+		SetUint8(&updatedConfig.TvmazeLimiterSeconds, "TvmazeLimiterSeconds").
+		SetInt(&updatedConfig.TvmazeLimiterCalls, "TvmazeLimiterCalls").
+		SetBool(&updatedConfig.TheMovieDBDisableTLSVerify, "TheMovieDBDisableTLSVerify").
+		SetBool(&updatedConfig.TraktDisableTLSVerify, "TraktDisableTLSVerify").
+		SetBool(&updatedConfig.OmdbDisableTLSVerify, "OmdbDisableTLSVerify").
+		SetBool(&updatedConfig.TvdbDisableTLSVerify, "TvdbDisableTLSVerify").
+		SetBool(&updatedConfig.TvmazeDisableTLSVerify, "TvmazeDisableTLSVerify").
+		SetUint16(&updatedConfig.OmdbTimeoutSeconds, "OmdbTimeoutSeconds").
+		SetUint16(&updatedConfig.TmdbTimeoutSeconds, "TmdbTimeoutSeconds").
+		SetUint16(&updatedConfig.TvdbTimeoutSeconds, "TvdbTimeoutSeconds").
+		SetUint16(&updatedConfig.TraktTimeoutSeconds, "TraktTimeoutSeconds").
+		SetUint16(&updatedConfig.TvmazeTimeoutSeconds, "TvmazeTimeoutSeconds").
 		SetUint8(&updatedConfig.PlexLimiterSeconds, "PlexLimiterSeconds").
 		SetInt(&updatedConfig.PlexLimiterCalls, "PlexLimiterCalls").
 		SetUint16(&updatedConfig.PlexTimeoutSeconds, "PlexTimeoutSeconds").
@@ -428,67 +462,6 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetInt(&updatedConfig.JellyfinLimiterCalls, "JellyfinLimiterCalls").
 		SetUint16(&updatedConfig.JellyfinTimeoutSeconds, "JellyfinTimeoutSeconds").
 		SetBool(&updatedConfig.JellyfinDisableTLSVerify, "JellyfinDisableTLSVerify").
-		SetBool(&updatedConfig.UseFileBufferCopy, "UseFileBufferCopy").
-		SetBool(&updatedConfig.UseCronInsteadOfInterval, "UseCronInsteadOfInterval").
-		SetBool(&updatedConfig.SchedulerDisabled, "SchedulerDisabled").
-		SetInt(&updatedConfig.MoveBufferSizeKB, "MoveBufferSizeKB").
-		SetBool(&updatedConfig.SerieMetaSourceTrakt, "SerieMetaSourceTrakt").
-		SetBool(&updatedConfig.SerieMetaSourceTmdb, "SerieMetaSourceTmdb").
-		SetStringArrayFromForm(&updatedConfig.MovieParseMetaSourcePriority, "MovieParseMetaSourcePriority").
-		SetStringArrayFromForm(&updatedConfig.MovieRSSMetaSourcePriority, "MovieRSSMetaSourcePriority").
-		SetStringArrayFromForm(&updatedConfig.MovieMetaSourcePriority, "MovieMetaSourcePriority").
-		SetStringArrayFromForm(&updatedConfig.SerieMetaSourcePriority, "SerieMetaSourcePriority").
-		SetBool(&updatedConfig.MovieMetaSourcePlex, "MovieMetaSourcePlex").
-		SetBool(&updatedConfig.MovieMetaSourceJellyfin, "MovieMetaSourceJellyfin").
-		SetBool(&updatedConfig.SerieMetaSourcePlex, "SerieMetaSourcePlex").
-		SetBool(&updatedConfig.SerieMetaSourceJellyfin, "SerieMetaSourceJellyfin").
-		SetString(&updatedConfig.PlexServerURL, "PlexServerURL").
-		SetString(&updatedConfig.PlexToken, "PlexToken").
-		SetString(&updatedConfig.JellyfinServerURL, "JellyfinServerURL").
-		SetString(&updatedConfig.JellyfinToken, "JellyfinToken").
-		SetString(&updatedConfig.CoverCacheDir, "CoverCacheDir").
-		SetStringArrayFromForm(&updatedConfig.PlayerVideoProfiles, "PlayerVideoProfiles").
-		SetIntArray(&updatedConfig.PlayerAudioBitrates, "PlayerAudioBitrates").
-		SetInt(&updatedConfig.PlayerMaxTranscodes, "PlayerMaxTranscodes").
-		SetInt(&updatedConfig.PlayerMaxBandwidth, "PlayerMaxBandwidth").
-		SetInt(&updatedConfig.PlayerSpeedTestMinutes, "PlayerSpeedTestMinutes").
-		SetString(&updatedConfig.UserMailNotification, "UserMailNotification").
-		SetString(&updatedConfig.UserPushNotification, "UserPushNotification").
-		SetString(&updatedConfig.PlayerHWAccel, "PlayerHWAccel").
-		SetString(&updatedConfig.PlayerHWDevice, "PlayerHWDevice").
-		SetBool(&updatedConfig.ServeWebDAV, "ServeWebDAV").
-		SetBool(&updatedConfig.ServeJellyfin, "ServeJellyfin").
-		SetBool(&updatedConfig.ServeSubsonic, "ServeSubsonic").
-		SetBool(&updatedConfig.ServeOPDS, "ServeOPDS").
-		SetBool(&updatedConfig.ServeDLNA, "ServeDLNA").
-		SetString(&updatedConfig.DLNAUser, "DLNAUser").
-		SetString(&updatedConfig.DLNAURL, "DLNAURL").
-		SetString(&updatedConfig.ServerName, "ServerName").
-		SetString(&updatedConfig.WatchedSyncUser, "WatchedSyncUser").
-		SetBool(&updatedConfig.WatchedSyncPlex, "WatchedSyncPlex").
-		SetString(&updatedConfig.WatchedSyncJellyfinUser, "WatchedSyncJellyfinUser").
-		SetBool(&updatedConfig.SerieAlternateTitleMetaSourceTrakt, "SerieAlternateTitleMetaSourceTrakt").
-		SetBool(&updatedConfig.SerieAlternateTitleMetaSourceImdb, "SerieAlternateTitleMetaSourceImdb").
-		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceTrakt, "MovieAlternateTitleMetaSourceTrakt").
-		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceOmdb, "MovieAlternateTitleMetaSourceOmdb").
-		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceTmdb, "MovieAlternateTitleMetaSourceTmdb").
-		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceImdb, "MovieAlternateTitleMetaSourceImdb").
-		SetBool(&updatedConfig.MovieMetaSourceTrakt, "MovieMetaSourceTrakt").
-		SetBool(&updatedConfig.MovieMetaSourceOmdb, "MovieMetaSourceOmdb").
-		SetBool(&updatedConfig.MovieMetaSourceTmdb, "MovieMetaSourceTmdb").
-		SetBool(&updatedConfig.MovieMetaSourceImdb, "MovieMetaSourceImdb").
-		SetInt(&updatedConfig.SearcherSize, "SearcherSize").
-		SetBool(&updatedConfig.CacheAutoExtend, "CacheAutoExtend").
-		SetBool(&updatedConfig.UseHistoryCache, "UseHistoryCache").
-		SetBool(&updatedConfig.UseFileCache, "UseFileCache").
-		SetString(&updatedConfig.OmdbAPIKey, "OmdbAPIKey").
-		SetInt(&updatedConfig.WorkerRSS, "WorkerRSS").
-		// Book/Audiobook/Music Provider Settings
-		SetString(&updatedConfig.FpcalcPath, "FpcalcPath").
-		SetString(&updatedConfig.GoodreadsAPIKey, "GoodreadsAPIKey").
-		SetString(&updatedConfig.DiscogsToken, "DiscogsToken").
-		SetString(&updatedConfig.AcoustIDAPIKey, "AcoustIDAPIKey").
-		// Book/Audiobook/Music Provider Rate Limits
 		SetUint8(&updatedConfig.OpenLibraryLimiterSeconds, "OpenLibraryLimiterSeconds").
 		SetInt(&updatedConfig.OpenLibraryLimiterCalls, "OpenLibraryLimiterCalls").
 		SetUint8(&updatedConfig.GoodreadsLimiterSeconds, "GoodreadsLimiterSeconds").
@@ -505,27 +478,92 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetInt(&updatedConfig.AcoustIDLimiterCalls, "AcoustIDLimiterCalls").
 		SetUint8(&updatedConfig.LastFMLimiterSeconds, "LastFMLimiterSeconds").
 		SetInt(&updatedConfig.LastFMLimiterCalls, "LastFMLimiterCalls").
-		SetUint8(&updatedConfig.DeezerLimiterSeconds, "DeezerLimiterSeconds").
-		SetInt(&updatedConfig.DeezerLimiterCalls, "DeezerLimiterCalls").
 		SetUint8(&updatedConfig.ITunesLimiterSeconds, "ITunesLimiterSeconds").
 		SetInt(&updatedConfig.ITunesLimiterCalls, "ITunesLimiterCalls").
 		SetUint8(&updatedConfig.TheAudioDBLimiterSeconds, "TheAudioDBLimiterSeconds").
 		SetInt(&updatedConfig.TheAudioDBLimiterCalls, "TheAudioDBLimiterCalls").
-		// Cache
-		SetBool(&updatedConfig.UseIndexedCache, "UseIndexedCache").
-		// TVmaze
-		SetUint8(&updatedConfig.TvmazeLimiterSeconds, "TvmazeLimiterSeconds").
-		SetInt(&updatedConfig.TvmazeLimiterCalls, "TvmazeLimiterCalls").
-		SetBool(&updatedConfig.TvmazeDisableTLSVerify, "TvmazeDisableTLSVerify").
-		SetUint16(&updatedConfig.TvmazeTimeoutSeconds, "TvmazeTimeoutSeconds").
-		// Last.fm
-		SetString(&updatedConfig.LastFMAPIKey, "LastFMAPIKey").
-		// TheAudioDB
-		SetString(&updatedConfig.TheAudioDBAPIKey, "TheAudioDBAPIKey").
-		// Music metadata source priority
-		SetStringArrayFromForm(&updatedConfig.MusicMetaSourcePriority, "MusicMetaSourcePriority").
-		// Music metadata source penalties (provider -> penalty weight)
-		SetStringFloatMap(&updatedConfig.MusicMetaSourcePenalties, "MusicMetaSourcePenalties")
+		SetUint8(&updatedConfig.DeezerLimiterSeconds, "DeezerLimiterSeconds").
+		SetInt(&updatedConfig.DeezerLimiterCalls, "DeezerLimiterCalls").
+		// MediaServers
+		SetString(&updatedConfig.PlexServerURL, "PlexServerURL").
+		SetString(&updatedConfig.PlexToken, "PlexToken").
+		SetString(&updatedConfig.JellyfinServerURL, "JellyfinServerURL").
+		SetString(&updatedConfig.JellyfinToken, "JellyfinToken").
+		// LibrarySettings
+		SetString(&updatedConfig.CoverCacheDir, "CoverCacheDir").
+		SetStringArrayFromForm(&updatedConfig.PlayerVideoProfiles, "PlayerVideoProfiles").
+		SetIntArray(&updatedConfig.PlayerAudioBitrates, "PlayerAudioBitrates").
+		SetInt(&updatedConfig.PlayerMaxTranscodes, "PlayerMaxTranscodes").
+		SetInt(&updatedConfig.PlayerMaxBandwidth, "PlayerMaxBandwidth").
+		SetInt(&updatedConfig.PlayerSpeedTestMinutes, "PlayerSpeedTestMinutes").
+		SetString(&updatedConfig.PlayerHWAccel, "PlayerHWAccel").
+		SetString(&updatedConfig.PlayerHWDevice, "PlayerHWDevice").
+		SetString(&updatedConfig.PlayerX264Preset, "PlayerX264Preset").
+		SetInt(&updatedConfig.PlayerCRF, "PlayerCRF").
+		SetInt(&updatedConfig.PlayerThreads, "PlayerThreads").
+		SetInt(&updatedConfig.PlayerThrottleSeconds, "PlayerThrottleSeconds").
+		SetString(&updatedConfig.PlayerTranscodeDir, "PlayerTranscodeDir").
+		SetBool(&updatedConfig.PlayerToneMap, "PlayerToneMap").
+		SetString(&updatedConfig.PlayerToneMapAlgorithm, "PlayerToneMapAlgorithm").
+		SetBool(&updatedConfig.PlayerNoVideoTranscode, "PlayerNoVideoTranscode").
+		SetString(&updatedConfig.PlayerDeinterlace, "PlayerDeinterlace").
+		SetBool(&updatedConfig.PlayerDeinterlaceDouble, "PlayerDeinterlaceDouble").
+		SetFloat64(&updatedConfig.PlayerDownmixBoost, "PlayerDownmixBoost").
+		SetBool(&updatedConfig.PlayerUpscaleSharpen, "PlayerUpscaleSharpen").
+		SetString(&updatedConfig.CastURL, "CastURL").
+		SetString(&updatedConfig.KaraokeSeparationURL, "KaraokeSeparationURL").
+		// AppsSettings
+		SetBool(&updatedConfig.ServeWebDAV, "ServeWebDAV").
+		SetBool(&updatedConfig.ServeJellyfin, "ServeJellyfin").
+		SetBool(&updatedConfig.ServeSubsonic, "ServeSubsonic").
+		SetBool(&updatedConfig.ServeOPDS, "ServeOPDS").
+		SetBool(&updatedConfig.ServeDLNA, "ServeDLNA").
+		SetString(&updatedConfig.DLNAUser, "DLNAUser").
+		SetString(&updatedConfig.DLNAURL, "DLNAURL").
+		SetString(&updatedConfig.ServerName, "ServerName").
+		// WatchedSyncSettings
+		SetString(&updatedConfig.WatchedSyncUser, "WatchedSyncUser").
+		SetBool(&updatedConfig.WatchedSyncPlex, "WatchedSyncPlex").
+		SetString(&updatedConfig.WatchedSyncJellyfinUser, "WatchedSyncJellyfinUser").
+		SetString(&updatedConfig.WatchedSyncPlexDirection, "WatchedSyncPlexDirection").
+		SetString(&updatedConfig.WatchedSyncJellyfinDirection, "WatchedSyncJellyfinDirection").
+		SetString(&updatedConfig.WatchedSyncTraktDirection, "WatchedSyncTraktDirection").
+		SetBool(&updatedConfig.WatchedAcrossGroups, "WatchedAcrossGroups").
+		// UserNotifications
+		SetString(&updatedConfig.UserMailNotification, "UserMailNotification").
+		SetString(&updatedConfig.UserPushNotification, "UserPushNotification").
+		SetStringArrayFromForm(&updatedConfig.AdminContactNotifications, "AdminContactNotifications").
+
+		// ExternalTools
+		SetString(&updatedConfig.FfprobePath, "FfprobePath").
+		SetString(&updatedConfig.MediainfoPath, "MediainfoPath").
+		SetString(&updatedConfig.MetaflacPath, "MetaflacPath").
+		SetBool(&updatedConfig.UseMediainfo, "UseMediainfo").
+		SetBool(&updatedConfig.UseMediaFallback, "UseMediaFallback").
+		SetString(&updatedConfig.UnrarPath, "UnrarPath").
+		SetString(&updatedConfig.SevenZipPath, "SevenZipPath").
+		SetString(&updatedConfig.WhisperURL, "WhisperURL").
+		SetString(&updatedConfig.HeadlessChromeURL, "HeadlessChromeURL").
+		SetString(&updatedConfig.UnzipPath, "UnzipPath").
+		SetString(&updatedConfig.TarPath, "TarPath").
+		SetString(&updatedConfig.FpcalcPath, "FpcalcPath").
+		// FileHandling
+		SetInt(&updatedConfig.MoveBufferSizeKB, "MoveBufferSizeKB").
+		SetBool(&updatedConfig.DisableParserStringMatch, "DisableParserStringMatch").
+		SetBool(&updatedConfig.UseFileBufferCopy, "UseFileBufferCopy").
+		// PhotoSettings
+		SetInt(&updatedConfig.PhotoScanHours, "PhotoScanHours").
+		SetString(&updatedConfig.PhotoPlaceLookup, "PhotoPlaceLookup").
+		SetString(&updatedConfig.PhotoAIURL, "PhotoAIURL").
+		// GameSettings
+		SetInt(&updatedConfig.GameScanHours, "GameScanHours").
+		SetString(&updatedConfig.IGDBClientID, "IGDBClientID").
+		SetString(&updatedConfig.IGDBClientSecret, "IGDBClientSecret").
+		SetString(&updatedConfig.ScreenScraperDevID, "ScreenScraperDevID").
+		SetString(&updatedConfig.ScreenScraperDevPassword, "ScreenScraperDevPassword").
+		SetString(&updatedConfig.ScreenScraperUser, "ScreenScraperUser").
+		SetString(&updatedConfig.ScreenScraperPassword, "ScreenScraperPassword").
+		SetInt(&updatedConfig.GameCoverLookups, "GameCoverLookups")
 
 	return updatedConfig, builder.Err()
 }

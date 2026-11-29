@@ -22,19 +22,98 @@ func TestCapabilityMatrix(t *testing.T) {
 	}
 
 	want := map[uint]caps{
-		config.MediaTypeMovie:     {true, false, true, false, true, true, true, false, "movies", logger.StrMovie, logger.CacheUnmatchedMovie, logger.CacheFilesMovie},
-		config.MediaTypeSeries:    {true, true, false, true, true, false, false, false, "series", logger.StrSeries, logger.CacheUnmatchedSeries, logger.CacheFilesSeries},
-		config.MediaTypeMusic:     {false, false, false, false, false, false, false, true, "albums", "music", logger.CacheUnmatchedAlbum, logger.CacheFilesAlbum},
-		config.MediaTypeAudiobook: {false, false, false, false, false, false, false, true, "audiobooks", "audiobook", logger.CacheUnmatchedAudiobook, logger.CacheFilesAudiobook},
-		config.MediaTypeBook:      {false, false, false, false, false, false, false, false, "books", "book", logger.CacheUnmatchedBook, logger.CacheFilesBook},
+		config.MediaTypeMovie: {
+			true,
+			false,
+			true,
+			false,
+			true,
+			true,
+			true,
+			false,
+			"movies",
+			logger.StrMovie,
+			logger.CacheUnmatchedMovie,
+			logger.CacheFilesMovie,
+		},
+		config.MediaTypeSeries: {
+			true,
+			true,
+			false,
+			true,
+			true,
+			false,
+			false,
+			false,
+			"series",
+			logger.StrSeries,
+			logger.CacheUnmatchedSeries,
+			logger.CacheFilesSeries,
+		},
+		config.MediaTypeMusic: {
+			false,
+			false,
+			false,
+			false,
+			false,
+			false,
+			false,
+			true,
+			"albums",
+			"music",
+			logger.CacheUnmatchedAlbum,
+			logger.CacheFilesAlbum,
+		},
+		config.MediaTypeAudiobook: {
+			false,
+			false,
+			false,
+			false,
+			false,
+			false,
+			false,
+			true,
+			"audiobooks",
+			"audiobook",
+			logger.CacheUnmatchedAudiobook,
+			logger.CacheFilesAudiobook,
+		},
+		config.MediaTypeBook: {
+			false,
+			false,
+			false,
+			false,
+			false,
+			false,
+			false,
+			false,
+			"books",
+			"book",
+			logger.CacheUnmatchedBook,
+			logger.CacheFilesBook,
+		},
 	}
 
 	for mt, w := range want {
 		got := caps{
-			mediatype.SupportsIDSearch(mt), mediatype.SupportsSeasonSearch(mt), mediatype.RequiresYearCheck(mt),
-			mediatype.SupportsAbsoluteEpisode(mt), mediatype.SupportsVideoFile(mt), mediatype.ShouldCheckOldFilePriority(mt),
-			mediatype.IsExternalIDImdb(mt), mediatype.UsesGroupedFileProcessing(mt),
-			mediatype.GetTableName(mt), mediatype.GetCategoryName(mt), mediatype.GetCacheUnmatchedKey(mt), mediatype.GetCacheFilesKey(mt),
+			mediatype.SupportsIDSearch(
+				mt,
+			),
+			mediatype.SupportsSeasonSearch(mt),
+			mediatype.RequiresYearCheck(mt),
+			mediatype.SupportsAbsoluteEpisode(
+				mt,
+			),
+			mediatype.SupportsVideoFile(mt),
+			mediatype.ShouldCheckOldFilePriority(mt),
+			mediatype.IsExternalIDImdb(mt),
+			mediatype.UsesGroupedFileProcessing(mt),
+			mediatype.GetTableName(
+				mt,
+			),
+			mediatype.GetCategoryName(mt),
+			mediatype.GetCacheUnmatchedKey(mt),
+			mediatype.GetCacheFilesKey(mt),
 		}
 
 		if got != w {
@@ -50,12 +129,17 @@ func TestCapabilityMatrix(t *testing.T) {
 func TestUnregisteredType(t *testing.T) {
 	const unknown = 9999
 
-	if mediatype.Get(unknown) != nil || mediatype.SupportsIDSearch(unknown) || mediatype.GetTableName(unknown) != "" ||
-		mediatype.GetCacheFilesKey(unknown) != "" || mediatype.HasConfiguredExtensions(unknown, &config.PathsConfig{}) {
+	if mediatype.Get(unknown) != nil || mediatype.SupportsIDSearch(unknown) ||
+		mediatype.GetTableName(unknown) != "" ||
+		mediatype.GetCacheFilesKey(unknown) != "" ||
+		mediatype.HasConfiguredExtensions(unknown, &config.PathsConfig{}) {
 		t.Error("unregistered type returned a value")
 	}
 
-	if mediatype.ForType(unknown, func(mediatype.Handler) { t.Error("called for unregistered type") }) {
+	if mediatype.ForType(
+		unknown,
+		func(mediatype.Handler) { t.Error("called for unregistered type") },
+	) {
 		t.Error("ForType reported a handler")
 	}
 
@@ -129,14 +213,35 @@ func TestExtensionChecks(t *testing.T) {
 	check("empty other", r(mediatype.CheckOtherExtensions(empty, ".x")), res{true, true})
 
 	// Per type, the handler picks the matching list; checkother uses the other list.
-	check("movie .mkv", r(mediatype.CheckExtensions(config.MediaTypeMovie, false, pc, ".mkv")), res{true, false})
-	check("music .mkv", r(mediatype.CheckExtensions(config.MediaTypeMusic, false, pc, ".mkv")), res{false, false})
-	check("audiobook .flac", r(mediatype.CheckExtensions(config.MediaTypeAudiobook, false, pc, ".flac")), res{true, false})
-	check("book .epub", r(mediatype.CheckExtensions(config.MediaTypeBook, false, pc, ".epub")), res{true, false})
-	check("series other .srt", r(mediatype.CheckExtensions(config.MediaTypeSeries, true, pc, ".srt")), res{true, false})
+	check(
+		"movie .mkv",
+		r(mediatype.CheckExtensions(config.MediaTypeMovie, false, pc, ".mkv")),
+		res{true, false},
+	)
+	check(
+		"music .mkv",
+		r(mediatype.CheckExtensions(config.MediaTypeMusic, false, pc, ".mkv")),
+		res{false, false},
+	)
+	check(
+		"audiobook .flac",
+		r(mediatype.CheckExtensions(config.MediaTypeAudiobook, false, pc, ".flac")),
+		res{true, false},
+	)
+	check(
+		"book .epub",
+		r(mediatype.CheckExtensions(config.MediaTypeBook, false, pc, ".epub")),
+		res{true, false},
+	)
+	check(
+		"series other .srt",
+		r(mediatype.CheckExtensions(config.MediaTypeSeries, true, pc, ".srt")),
+		res{true, false},
+	)
 	check("unknown type", r(mediatype.CheckExtensions(9999, false, pc, ".mkv")), res{false, false})
 
-	if !mediatype.HasConfiguredExtensions(config.MediaTypeMovie, pc) || mediatype.HasConfiguredExtensions(config.MediaTypeMusic, empty) {
+	if !mediatype.HasConfiguredExtensions(config.MediaTypeMovie, pc) ||
+		mediatype.HasConfiguredExtensions(config.MediaTypeMusic, empty) {
 		t.Error("HasConfiguredExtensions gave a wrong answer")
 	}
 }

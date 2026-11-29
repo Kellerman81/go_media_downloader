@@ -11,7 +11,9 @@ import (
 func TestTranslations(t *testing.T) {
 	useUsersTestDB(t)
 
-	if err := ExecNErr("insert into dbmovies (id, title, overview) values (1, 'The Boat', 'A submarine.'), (2, 'Other', '')"); err != nil {
+	if err := ExecNErr(
+		"insert into dbmovies (id, title, overview) values (1, 'The Boat', 'A submarine.'), (2, 'Other', '')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -20,7 +22,10 @@ func TestTranslations(t *testing.T) {
 	SetTranslation("dbmovie", 2, "title", "de", "Anderer", "Other")
 
 	got := TranslationsIn("dbmovie", "de", []uint{1, 2, 3})
-	if want := map[string]string{"title": "Das Boot"}; !maps.Equal(got[1], want) || got[2]["title"] != "Anderer" || len(got) != 2 {
+	if want := map[string]string{
+		"title": "Das Boot",
+	}; !maps.Equal(got[1], want) || got[2]["title"] != "Anderer" ||
+		len(got) != 2 {
 		t.Fatalf("translations %v", got)
 	}
 
@@ -32,7 +37,11 @@ func TestTranslations(t *testing.T) {
 	SetTranslation("dbmovie", 1, "title", "de", "Das Boot", "The Boat")
 	SetTranslation("dbmovie", 1, "title", "de", "", "The Boat")
 
-	if tr := GetTranslations("dbmovie", 1); len(tr) != 1 || tr[0].Text != "Das Boot (1981)" || !tr[0].Manual {
+	if tr := GetTranslations(
+		"dbmovie",
+		1,
+	); len(tr) != 1 || tr[0].Text != "Das Boot (1981)" ||
+		!tr[0].Manual {
 		t.Errorf("manual translation %+v", tr)
 	}
 
@@ -51,7 +60,8 @@ func TestTranslations(t *testing.T) {
 		t.Errorf("%d translations left after deleting the movie", n)
 	}
 
-	if TranslationMediaType("dbserie_episodes") != "dbserie_episode" || TranslationMediaType("dbbook_series") != "dbbook_series" ||
+	if TranslationMediaType("dbserie_episodes") != "dbserie_episode" ||
+		TranslationMediaType("dbbook_series") != "dbbook_series" ||
 		TranslationMediaType("albums") != "" {
 		t.Error("TranslationMediaType")
 	}

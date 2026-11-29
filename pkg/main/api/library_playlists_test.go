@@ -64,22 +64,44 @@ func TestPlaylistHandlers(t *testing.T) {
 	w := callAs(anna, HandlePlaylistAdd, url.Values{"id": {annas}, "items": {
 		`[{"kind":"movie","entry":2},{"kind":"movie","entry":1},{"kind":"episode","entry":1,"item":5}]`,
 	}})
-	if !strings.Contains(w.Body.String(), `"added":1`) || !strings.Contains(w.Body.String(), `"skipped":2`) {
+	if !strings.Contains(w.Body.String(), `"added":1`) ||
+		!strings.Contains(w.Body.String(), `"skipped":2`) {
 		t.Errorf("anna adds: %s", w.Body)
 	}
 
-	if w := queryAs(anna, HandlePlaylistPlay, "id="+annas); !strings.Contains(w.Body.String(), `"id":12`) ||
+	if w := queryAs(
+		anna,
+		HandlePlaylistPlay,
+		"id="+annas,
+	); !strings.Contains(
+		w.Body.String(),
+		`"id":12`,
+	) ||
 		!strings.Contains(w.Body.String(), `"label":"Deutsch"`) {
 		t.Errorf("anna plays: %s", w.Body)
 	}
 
-	if w := queryAs(anna, HandlePlaylistView, "id="+annas); !strings.Contains(w.Body.String(), "Deutsch") ||
+	if w := queryAs(
+		anna,
+		HandlePlaylistView,
+		"id="+annas,
+	); !strings.Contains(
+		w.Body.String(),
+		"Deutsch",
+	) ||
 		!strings.Contains(w.Body.String(), "libPlaylistItem(&#39;remove&#39;") {
 		t.Errorf("anna's view: %s", w.Body)
 	}
 
 	shows := create(admin, "Shows")
-	callAs(admin, HandlePlaylistAdd, url.Values{"id": {shows}, "items": {`[{"kind":"series","entry":1},{"kind":"episode","entry":1,"item":6}]`}})
+	callAs(
+		admin,
+		HandlePlaylistAdd,
+		url.Values{
+			"id":    {shows},
+			"items": {`[{"kind":"series","entry":1},{"kind":"episode","entry":1,"item":6}]`},
+		},
+	)
 
 	w = queryAs(admin, HandlePlaylistPlay, "id="+shows)
 
@@ -97,16 +119,32 @@ func TestPlaylistHandlers(t *testing.T) {
 
 	callAs(admin, HandlePlaylistSave, url.Values{"id": {shows}, "name": {"Shows"}, "shared": {"1"}})
 
-	if w := queryAs(anna, HandlePlaylistPlay, "id="+shows); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"list":[]`) {
+	if w := queryAs(
+		anna,
+		HandlePlaylistPlay,
+		"id="+shows,
+	); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), `"list":[]`) {
 		t.Errorf("anna plays the shared list of a group she can't see: %d %s", w.Code, w.Body)
 	}
 
-	if w := queryAs(anna, HandlePlaylistView, "id="+shows); !strings.Contains(w.Body.String(), "not available") ||
+	if w := queryAs(
+		anna,
+		HandlePlaylistView,
+		"id="+shows,
+	); !strings.Contains(
+		w.Body.String(),
+		"not available",
+	) ||
 		strings.Contains(w.Body.String(), "libPlaylistItem(") {
 		t.Errorf("anna's view of the shared list: %s", w.Body)
 	}
 
-	if w := callAs(anna, HandlePlaylistDelete, url.Values{"id": {shows}}); w.Code != http.StatusNotFound {
+	if w := callAs(
+		anna,
+		HandlePlaylistDelete,
+		url.Values{"id": {shows}},
+	); w.Code != http.StatusNotFound {
 		t.Errorf("anna deletes the admin's list: %d", w.Code)
 	}
 }

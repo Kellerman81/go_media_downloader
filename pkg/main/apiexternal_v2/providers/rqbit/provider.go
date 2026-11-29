@@ -50,21 +50,37 @@ func (p *Provider) AddTorrent(
 		q.Set("output_folder", req.SavePath)
 	}
 
-	var resp struct {
-		Details struct {
-			InfoHash string `json:"info_hash"`
-			Name     string `json:"name"`
-		} `json:"details"`
+	type respDetails struct {
+		InfoHash string `json:"info_hash"`
+		Name     string `json:"name"`
 	}
 
-	err := p.MakeRequestWithHeaders(ctx, http.MethodPost, "/torrents?"+q.Encode(), strings.NewReader(req.URL), &resp, nil,
-		map[string]string{"Content-Type": "text/plain"})
+	var resp struct {
+		Details respDetails `json:"details"`
+	}
+
+	err := p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodPost,
+		"/torrents?"+q.Encode(),
+		strings.NewReader(req.URL),
+		&resp,
+		nil,
+		map[string]string{"Content-Type": "text/plain"},
+	)
 	if err != nil {
 		return nil, err
 	}
 
 	if req.Paused && resp.Details.InfoHash != "" {
-		err := p.MakeRequest(ctx, http.MethodPost, "/torrents/"+resp.Details.InfoHash+"/pause", nil, nil, nil)
+		err := p.MakeRequest(
+			ctx,
+			http.MethodPost,
+			"/torrents/"+resp.Details.InfoHash+"/pause",
+			nil,
+			nil,
+			nil,
+		)
 		if err != nil {
 			return nil, fmt.Errorf("rqbit: added but not paused: %w", err)
 		}

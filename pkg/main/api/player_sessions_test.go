@@ -59,11 +59,19 @@ func TestShuffleSkipNotRecorded(t *testing.T) {
 
 	anna := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_DE"}}
 	for _, st := range []struct{ state, pos string }{{"start", "0"}, {"play", "2"}, {"end", "200"}} {
-		callAs(anna, HandlePlayerProgress, url.Values{"sid": {"skip1234"}, "kind": {"movie"}, "id": {"12"}, "state": {st.state},
-			"pos": {st.pos}, "dur": {"6000"}, "title": {"Deutsch"}})
+		callAs(anna, HandlePlayerProgress, url.Values{
+			"sid": {"skip1234"}, "kind": {"movie"}, "id": {"12"}, "state": {st.state},
+			"pos": {st.pos}, "dur": {"6000"}, "title": {"Deutsch"},
+		})
 	}
 
-	if n := database.Getdatarow[int](false, "select count() from play_history") + database.Getdatarow[int](false, "select count() from play_sessions"); n != 0 {
+	if n := database.Getdatarow[int](
+		false,
+		"select count() from play_history",
+	) + database.Getdatarow[int](
+		false,
+		"select count() from play_sessions",
+	); n != 0 {
 		t.Errorf("%d history/session rows after skipping", n)
 	}
 }
@@ -129,8 +137,10 @@ func TestPlayerProgressAndStop(t *testing.T) {
 
 	anna := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_DE"}}
 	progress := func(s *Session, state, pos, id string) map[string]any {
-		w := callAs(s, HandlePlayerProgress, url.Values{"sid": {"abcd1234"}, "kind": {"movie"}, "id": {id}, "state": {state},
-			"pos": {pos}, "dur": {"1000"}, "title": {"Deutsch"}})
+		w := callAs(s, HandlePlayerProgress, url.Values{
+			"sid": {"abcd1234"}, "kind": {"movie"}, "id": {id}, "state": {state},
+			"pos": {pos}, "dur": {"1000"}, "title": {"Deutsch"},
+		})
 
 		var res map[string]any
 		_ = json.Unmarshal(w.Body.Bytes(), &res)
@@ -151,7 +161,8 @@ func TestPlayerProgressAndStop(t *testing.T) {
 	// recorded yet (less than 5% played).
 	progress(anna, "play", "3", "12")
 
-	if list := nowPlayingList(); len(list) != 1 || database.PlayResume("anna", "movie", new(uint(12))) != 0 ||
+	if list := nowPlayingList(); len(list) != 1 ||
+		database.PlayResume("anna", "movie", new(uint(12))) != 0 ||
 		database.Getdatarow[int](false, "select count() from play_sessions") != 0 {
 		t.Fatalf("recorded below 5%%: %+v", list)
 	}
@@ -171,16 +182,30 @@ func TestPlayerProgressAndStop(t *testing.T) {
 		t.Errorf("resume at %v, want 420", got)
 	}
 
-	if list := nowPlayingList(); len(list) != 1 || list[0].User != "anna" || list[0].Position != 420 {
+	if list := nowPlayingList(); len(list) != 1 || list[0].User != "anna" ||
+		list[0].Position != 420 {
 		t.Fatalf("now playing: %+v", list)
 	}
 
 	admin := &Session{UserID: DefaultUsername, Role: database.RoleAdmin}
-	if w := callAs(admin, HandleNowPlayingStop, url.Values{"sid": {"abcd1234"}, "message": {"Maintenance"}}); !strings.Contains(w.Body.String(), "Stopped") {
+	if w := callAs(
+		admin,
+		HandleNowPlayingStop,
+		url.Values{"sid": {"abcd1234"}, "message": {"Maintenance"}},
+	); !strings.Contains(
+		w.Body.String(),
+		"Stopped",
+	) {
 		t.Fatalf("stop: %s", w.Body)
 	}
 
-	if res := progress(anna, "play", "425", "12"); res["stop"] != true || res["message"] != "Maintenance" {
+	if res := progress(
+		anna,
+		"play",
+		"425",
+		"12",
+	); res["stop"] != true ||
+		res["message"] != "Maintenance" {
 		t.Errorf("progress after the stop: %v", res)
 	}
 
@@ -217,7 +242,10 @@ func TestAccountSettings(t *testing.T) {
 		t.Fatalf("save: %d", code)
 	}
 
-	if js := accountSettingsJS(adminAccess); !strings.Contains(js, `"lp-vol":"0.3"`) || strings.Contains(js, "</script>") {
+	if js := accountSettingsJS(
+		adminAccess,
+	); !strings.Contains(js, `"lp-vol":"0.3"`) ||
+		strings.Contains(js, "</script>") {
 		t.Errorf("settings for the page: %s", js)
 	}
 }
@@ -233,8 +261,10 @@ func TestContinueIsNotANewPlay(t *testing.T) {
 	anna := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_DE"}}
 	play := func(sid, pos string) {
 		send := func(state, p string) {
-			callAs(anna, HandlePlayerProgress, url.Values{"sid": {sid}, "kind": {"movie"}, "id": {"12"}, "state": {state},
-				"pos": {p}, "dur": {"1000"}, "title": {"Deutsch"}})
+			callAs(anna, HandlePlayerProgress, url.Values{
+				"sid": {sid}, "kind": {"movie"}, "id": {"12"}, "state": {state},
+				"pos": {p}, "dur": {"1000"}, "title": {"Deutsch"},
+			})
 		}
 
 		send("start", "0")
@@ -244,13 +274,20 @@ func TestContinueIsNotANewPlay(t *testing.T) {
 	}
 
 	plays := func() int {
-		return database.Getdatarow[int](false, "select plays from play_history where username = 'anna' and file_id = 12")
+		return database.Getdatarow[int](
+			false,
+			"select plays from play_history where username = 'anna' and file_id = 12",
+		)
 	}
 
 	play("first123", "300")
 	play("second12", "500")
 
-	if plays() != 1 || database.Getdatarow[int](false, "select count() from play_sessions where resumed = 1") != 1 {
+	if plays() != 1 ||
+		database.Getdatarow[int](
+			false,
+			"select count() from play_sessions where resumed = 1",
+		) != 1 {
 		t.Fatalf("after continuing: %d plays, sessions %v", plays(), database.PlaySessionsSince(1))
 	}
 

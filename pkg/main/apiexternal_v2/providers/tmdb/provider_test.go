@@ -18,14 +18,21 @@ func TestGetTMDBListMixedItemsAndStringID(t *testing.T) {
 
 	for name, id := range tests {
 		t.Run(name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = w.Write([]byte(`{"id":` + id + `,"item_count":2,"page":1,"total_pages":1,"items":[
+			srv := httptest.NewServer(
+				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					_, _ = w.Write(
+						[]byte(`{"id":` + id + `,"item_count":2,"page":1,"total_pages":1,"items":[
 {"id":603,"media_type":"movie","title":"The Matrix","release_date":"1999-03-30"},
-{"id":1396,"media_type":"tv","name":"Breaking Bad","first_air_date":"2008-01-20"}]}`))
-			}))
+{"id":1396,"media_type":"tv","name":"Breaking Bad","first_air_date":"2008-01-20"}]}`),
+					)
+				}),
+			)
 			defer srv.Close()
 
-			p := NewProviderWithConfig(base.ClientConfig{BaseURL: srv.URL + "/3", Timeout: 5 * time.Second}, "key")
+			p := NewProviderWithConfig(
+				base.ClientConfig{BaseURL: srv.URL + "/3", Timeout: 5 * time.Second},
+				"key",
+			)
 
 			res, err := p.GetTMDBList(context.Background(), 1, 1)
 			if err != nil {
@@ -51,7 +58,10 @@ func TestWithLanguage(t *testing.T) {
 	var queries []string
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		queries = append(queries, r.URL.Query().Get("language")+" "+r.URL.Query().Get("include_video_language"))
+		queries = append(
+			queries,
+			r.URL.Query().Get("language")+" "+r.URL.Query().Get("include_video_language"),
+		)
 		w.Write([]byte(`{"id":1,"results":[]}`))
 	}))
 	t.Cleanup(srv.Close)

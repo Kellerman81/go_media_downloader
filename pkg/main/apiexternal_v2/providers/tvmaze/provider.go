@@ -50,6 +50,7 @@ func (p *Provider) FindMovieByIMDbID(
 	endpoint := fmt.Sprintf("/lookup/shows?imdb=%s", url.QueryEscape(imdbID))
 
 	var response tvmazeShow
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -85,6 +86,7 @@ func (p *Provider) SearchSeries(
 	endpoint := fmt.Sprintf("/search/shows?q=%s", url.QueryEscape(query))
 
 	var response tvmazeSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -100,6 +102,7 @@ func (p *Provider) GetSeriesByID(
 	endpoint := fmt.Sprintf("/shows/%d", id)
 
 	var response tvmazeShow
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -123,6 +126,7 @@ func (p *Provider) FindSeriesByTVDbID(
 	endpoint := fmt.Sprintf("/lookup/shows?thetvdb=%d", tvdbID)
 
 	var response tvmazeShow
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}

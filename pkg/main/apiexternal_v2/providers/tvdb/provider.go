@@ -103,6 +103,7 @@ func (p *Provider) FindMovieByIMDbID(
 	endpoint := fmt.Sprintf("/search/series?imdbId=%s", url.QueryEscape(imdbID))
 
 	var response tvdbSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -130,6 +131,7 @@ func (p *Provider) SearchSeries(
 	}
 
 	var response tvdbSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -147,6 +149,7 @@ func (p *Provider) GetSeriesByID(
 	endpoint := fmt.Sprintf("/series/%d", id)
 
 	var response tvdbV2SeriesResponse
+
 	if err := p.getWithLanguage(ctx, endpoint, language, &response); err != nil {
 		return nil, err
 	}
@@ -178,6 +181,7 @@ func (p *Provider) GetSeriesExternalIDs(
 	endpoint := fmt.Sprintf("/series/%d", id)
 
 	var response tvdbV2SeriesResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -239,6 +243,7 @@ func (p *Provider) GetAllEpisodes(
 		endpoint := fmt.Sprintf("/series/%d/episodes?page=%d", seriesID, page)
 
 		var response tvdbV2EpisodesResponse
+
 		if err := p.getWithLanguage(ctx, endpoint, language, &response); err != nil {
 			return nil, err
 		}
@@ -276,6 +281,7 @@ func (p *Provider) GetSeriesAlternativeTitles(
 	endpoint := fmt.Sprintf("/series/%d", id)
 
 	var response tvdbV2SeriesResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -304,15 +310,16 @@ func (p *Provider) GetSeriesImages(
 	endpoint := fmt.Sprintf("/series/%d", id)
 
 	var response tvdbV2SeriesResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
 
 	// v2 API provides basic image paths in series response
 	images := &apiexternal_v2.ImageCollection{
-		Posters:   []apiexternal_v2.Image{},
-		Backdrops: []apiexternal_v2.Image{},
-		Logos:     []apiexternal_v2.Image{},
+		Posters:   make([]apiexternal_v2.Image, 0),
+		Backdrops: make([]apiexternal_v2.Image, 0),
+		Logos:     make([]apiexternal_v2.Image, 0),
 	}
 
 	if response.Data.Poster != "" {

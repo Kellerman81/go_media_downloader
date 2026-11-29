@@ -45,8 +45,14 @@ func mediaServerLimiterDefaults(seconds uint8, calls int) (uint8, int) {
 	return seconds, calls
 }
 
-func mediaServerClientConfig(seconds uint8, calls int, disableTLS bool, timeoutSeconds uint16) base.ClientConfig {
+func mediaServerClientConfig(
+	seconds uint8,
+	calls int,
+	disableTLS bool,
+	timeoutSeconds uint16,
+) base.ClientConfig {
 	seconds, calls = mediaServerLimiterDefaults(seconds, calls)
+
 	if timeoutSeconds == 0 {
 		timeoutSeconds = 30
 	}

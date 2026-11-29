@@ -21,7 +21,10 @@ func TestProvider(t *testing.T) {
 
 		if r.URL.Path != "/jsonrpc" {
 			w.WriteHeader(http.StatusBadRequest)
-			io.WriteString(w, `{"id":"gmd","jsonrpc":"2.0","error":{"code":1,"message":"Unauthorized"}}`)
+			io.WriteString(
+				w,
+				`{"id":"gmd","jsonrpc":"2.0","error":{"code":1,"message":"Unauthorized"}}`,
+			)
 
 			return
 		}

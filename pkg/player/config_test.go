@@ -22,7 +22,10 @@ func TestNormalizeURL(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	if err := saveConfig(dir, config{URL: "https://m.example.com", Browser: "/usr/bin/chromium"}); err != nil {
+	if err := saveConfig(
+		dir,
+		config{URL: "https://m.example.com", Browser: "/usr/bin/chromium"},
+	); err != nil {
 		t.Fatal(err)
 	}
 

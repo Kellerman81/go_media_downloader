@@ -10,6 +10,7 @@ package lyrics
 import (
 	"context"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -74,6 +75,7 @@ func fromLyricsOVH(ctx context.Context, c *base.BaseClient, artist, title string
 	endpoint := logger.JoinStrings("/", url.PathEscape(artist), "/", url.PathEscape(title))
 
 	var resp lyricsOVHResponse
+
 	if err := c.MakeRequest(ctx, "GET", endpoint, nil, &resp, nil); err != nil {
 		return ""
 	}
@@ -105,6 +107,7 @@ func fromLRCLIB(ctx context.Context, c *base.BaseClient, artist, title, album st
 	}
 
 	var resp lrclibResponse
+
 	if err := c.MakeRequest(ctx, "GET", "/get?"+params.Encode(), nil, &resp, nil); err != nil {
 		return ""
 	}
@@ -122,6 +125,36 @@ func fromLRCLIB(ctx context.Context, c *base.BaseClient, artist, title, album st
 	}
 
 	return ""
+}
+
+// FetchSynced returns LRCLIB's time-synced lyrics (LRC: "[mm:ss.xx]line")
+// of a track; duration (seconds, 0 unknown) helps LRCLIB pick the right
+// version. Empty when there are none.
+func FetchSynced(ctx context.Context, artist, title, album string, duration int) string {
+	if artist == "" || title == "" {
+		return ""
+	}
+
+	params := url.Values{}
+	params.Set("artist_name", artist)
+	params.Set("track_name", title)
+
+	if album != "" {
+		params.Set("album_name", album)
+	}
+
+	if duration > 0 {
+		params.Set("duration", strconv.Itoa(duration))
+	}
+
+	var resp lrclibResponse
+
+	if err := lrclibClient().MakeRequest(ctx, "GET", "/get?"+params.Encode(), nil, &resp, nil); err != nil ||
+		resp.Instrumental {
+		return ""
+	}
+
+	return strings.TrimSpace(resp.SyncedLyrics)
 }
 
 // ---------------------------------------------------------------------------
@@ -146,7 +179,8 @@ func stripLRC(s string) string {
 
 			tag := line[1:end]
 			if !isLRCTimeTag(tag) {
-				if !hadTag && strings.TrimSpace(line[end+1:]) == "" && strings.IndexByte(tag, ':') > 0 {
+				if !hadTag && strings.TrimSpace(line[end+1:]) == "" &&
+					strings.IndexByte(tag, ':') > 0 {
 					line = ""
 				}
 
@@ -170,7 +204,7 @@ func isLRCTimeTag(tag string) bool {
 		return false
 	}
 
-	for i := 0; i < len(tag); i++ {
+	for i := range len(tag) {
 		c := tag[i]
 		if (c < '0' || c > '9') && c != ':' && c != '.' {
 			return false

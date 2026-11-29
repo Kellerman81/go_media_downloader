@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -32,26 +31,72 @@ type metadataSearchTab struct {
 }
 
 var metadataSearchTabs = []metadataSearchTab{
-	{"movies", t("Movies"), "fa-film", func(m *config.MediaConfig) bool { return len(m.Movies) > 0 },
+	{
+		"movies",
+		t("Movies"),
+		"fa-film",
+		func(m *config.MediaConfig) bool { return len(m.Movies) > 0 },
 		func(csrf string, acc *userAccess) gomponents.Node {
-			return movieMetadataSearchContent(getMediaListsByType(acc, "movie"), getQualityProfileNames(), csrf)
-		}, "movie"},
-	{"series", t("Series"), "fa-tv", func(m *config.MediaConfig) bool { return len(m.Series) > 0 },
+			return movieMetadataSearchContent(
+				getMediaListsByType(acc, "movie"),
+				getQualityProfileNames(),
+				csrf,
+			)
+		},
+		"movie",
+	},
+	{
+		"series",
+		t("Series"),
+		"fa-tv",
+		func(m *config.MediaConfig) bool { return len(m.Series) > 0 },
 		func(csrf string, acc *userAccess) gomponents.Node {
-			return seriesMetadataSearchContent(getMediaListsByType(acc, "series"), getQualityProfileNames(), csrf)
-		}, "series"},
-	{"books", t("Books"), "fa-book", func(m *config.MediaConfig) bool { return len(m.Books) > 0 },
+			return seriesMetadataSearchContent(
+				getMediaListsByType(acc, "series"),
+				getQualityProfileNames(),
+				csrf,
+			)
+		},
+		"series",
+	},
+	{
+		"books",
+		t("Books"),
+		"fa-book",
+		func(m *config.MediaConfig) bool { return len(m.Books) > 0 },
 		func(csrf string, acc *userAccess) gomponents.Node {
-			return bookMetadataSearchContent(getMediaListsByType(acc, "book"), getQualityProfileNames(), csrf)
-		}, "book"},
-	{"audiobooks", t("Audiobooks"), "fa-headphones", func(m *config.MediaConfig) bool { return len(m.AudioBooks) > 0 },
+			return bookMetadataSearchContent(
+				getMediaListsByType(acc, "book"),
+				getQualityProfileNames(),
+				csrf,
+			)
+		},
+		"book",
+	},
+	{
+		"audiobooks",
+		t("Audiobooks"),
+		"fa-headphones",
+		func(m *config.MediaConfig) bool { return len(m.AudioBooks) > 0 },
 		func(csrf string, acc *userAccess) gomponents.Node {
-			return audiobookMetadataSearchContent(getMediaListsByType(acc, "audiobook"), getQualityProfileNames(), csrf)
-		}, "audiobook"},
-	{"music", t("Music"), "fa-music", func(m *config.MediaConfig) bool { return len(m.Music) > 0 },
+			return audiobookMetadataSearchContent(
+				getMediaListsByType(acc, "audiobook"),
+				getQualityProfileNames(),
+				csrf,
+			)
+		},
+		"audiobook",
+	},
+	{
+		"music",
+		t("Music"),
+		"fa-music",
+		func(m *config.MediaConfig) bool { return len(m.Music) > 0 },
 		func(csrf string, acc *userAccess) gomponents.Node {
 			return musicMetadataSearchContent(getMediaListsByType(acc, "music"), csrf)
-		}, "music"},
+		},
+		"music",
+	},
 }
 
 // MetadataSearchPage renders the Add Media page: a tab per configured media
@@ -71,7 +116,12 @@ func MetadataSearchPage(c *gin.Context) {
 		}
 	}
 
-	var content gomponents.Node = gomponents.Raw(renderAlert(t("No media configuration yet - add one under Configuration → Media first."), "info"))
+	content := gomponents.Raw(
+		renderAlert(
+			t("No media configuration yet - add one under Configuration → Media first."),
+			"info",
+		),
+	)
 
 	if len(tabs) > 0 {
 		active := tabs[0]
@@ -81,31 +131,35 @@ func MetadataSearchPage(c *gin.Context) {
 			}
 		}
 
-		items := make([]gomponents.Node, 0, len(tabs))
+		links := make([]pageTab, 0, len(tabs))
 		for _, tab := range tabs {
-			class := "nav-link"
-			if tab.Key == active.Key {
-				class += " active"
-			}
-
-			items = append(items, html.Li(html.Class("nav-item"),
-				html.A(html.Class(class), html.Href("/api/admin/metadata-search?type="+tab.Key),
-					html.I(html.Class("fa-solid "+tab.Icon+" me-1")), gomponents.Text(t(tab.Label))),
-			))
+			links = append(links, pageTab{
+				icon:   tab.Icon,
+				label:  t(tab.Label),
+				href:   "/api/admin/metadata-search?type=" + tab.Key,
+				active: tab.Key == active.Key,
+			})
 		}
 
 		content = html.Div(
-			html.Ul(html.Class("nav nav-tabs mb-4"), gomponents.Group(items)),
-			active.content(getCSRFToken(c), acc),
+			renderLinkTabs(t("Media type"), links, active.content(getCSRFToken(c), acc)),
 			// Manual entries (movies, series cards; book and audiobook tabs)
 			// are for admins: a request needs a search result.
 			gomponents.If(!acc.Admin(), html.StyleEl(gomponents.Raw(
-				".meta-manual, #bk4-tab, #ab4-tab, #bk4-pane, #ab4-pane { display: none !important; }"))),
+				".meta-manual, #bk4-tab, #ab4-tab, #bk4, #ab4 { display: none !important; }",
+			))),
 			// Non-admins get their groups' default lists; one is chosen for them.
-			gomponents.If(!acc.Admin(), html.Script(gomponents.Raw(`document.querySelectorAll('select[name$="_list"]').forEach(function (s) {
+			gomponents.If(
+				!acc.Admin(),
+				html.Script(
+					gomponents.Raw(
+						`document.querySelectorAll('select[name$="_list"]').forEach(function (s) {
 	var opts = [].filter.call(s.options, function (o) { return o.value !== ''; });
 	if (opts.length === 1 && !s.value) { s.value = opts[0].value; s.dispatchEvent(new Event('change', {bubbles: true})); }
-});`))),
+});`,
+					),
+				),
+			),
 		)
 	}
 
@@ -120,6 +174,7 @@ func MetadataSearchPage(c *gin.Context) {
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
 	var buf strings.Builder
+
 	pageNode.Render(&buf)
 	c.String(http.StatusOK, buf.String())
 }
@@ -127,7 +182,11 @@ func MetadataSearchPage(c *gin.Context) {
 // metadataSearchPrefixes are the media config name prefixes of the Add
 // Media types.
 var metadataSearchPrefixes = map[string]string{
-	"movie": "movie_", "series": "serie_", "book": "book_", "audiobook": "audiobook_", "music": "music_",
+	"movie":     "movie_",
+	"series":    "serie_",
+	"book":      "book_",
+	"audiobook": "audiobook_",
+	"music":     "music_",
 }
 
 // defaultRequestList is the list media requested for a group goes to: its
@@ -165,7 +224,7 @@ func getMediaListsByType(acc *userAccess, mediaType string) []string {
 	lists := make([]string, 0)
 
 	for _, media := range mediaEntriesForKind(kind) {
-		if acc != nil && !acc.AllowsGroup(metadataSearchPrefixes[mediaType]+media.Name) {
+		if acc != nil && !acc.wholeGroup(metadataSearchPrefixes[mediaType]+media.Name) {
 			continue
 		}
 
@@ -237,13 +296,23 @@ func configuredListQuality(c *gin.Context, listName, kind, quality string) bool 
 		return true
 	}
 
-	if cfgp, listid := findCfgpAndListID(listName, kind+"_", mediaEntriesForKind(kind)); cfgp != nil && listid >= 0 {
+	if cfgp, listid := findCfgpAndListID(
+		listName,
+		kind+"_",
+		mediaEntriesForKind(kind),
+	); cfgp != nil &&
+		listid >= 0 {
 		if allowed, _ := listQualityProfiles(cfgp, listid); slices.Contains(allowed, quality) {
 			return true
 		}
 	}
 
-	c.JSON(http.StatusBadRequest, gin.H{"error": tf("Quality profile '%s' is not configured for list '%s'", quality, listName)})
+	c.JSON(
+		http.StatusBadRequest,
+		gin.H{
+			"error": tf("Quality profile '%s' is not configured for list '%s'", quality, listName),
+		},
+	)
 
 	return false
 }
@@ -262,11 +331,13 @@ func listQualityScript(kind string, lists []string, pairs map[string]string) gom
 		}
 
 		for i := range cfgp.Lists {
-			if _, ok := byList[cfgp.Lists[i].Name]; ok || !slices.Contains(lists, cfgp.Lists[i].Name) {
+			if _, ok := byList[cfgp.Lists[i].Name]; ok ||
+				!slices.Contains(lists, cfgp.Lists[i].Name) {
 				continue
 			}
 
 			profiles, def := listQualityProfiles(cfgp, i)
+
 			byList[cfgp.Lists[i].Name] = selectQuality{Profiles: profiles, Default: def}
 		}
 	}
@@ -284,11 +355,15 @@ type selectQuality struct {
 // qualitySelectScript narrows each quality select to the profiles of the value
 // chosen in its paired source select. pairs maps source select id to quality
 // select id; placeholder is shown while the source has no known value.
-func qualitySelectScript(byValue map[string]selectQuality, pairs map[string]string, placeholder string) gomponents.Node {
+func qualitySelectScript(
+	byValue map[string]selectQuality,
+	pairs map[string]string,
+	placeholder string,
+) gomponents.Node {
 	// json.Marshal escapes <, > and &, so the data is safe inside <script>.
-	valueJSON, _ := json.Marshal(byValue)
-	pairJSON, _ := json.Marshal(pairs)
-	placeholderJSON, _ := json.Marshal(placeholder)
+	valueJSON := jsonValue(byValue)
+	pairJSON := jsonValue(pairs)
+	placeholderJSON := jsonValue(placeholder)
 
 	return html.Script(gomponents.Raw(`
 (function() {
@@ -334,26 +409,9 @@ func movieMetadataSearchContent(
 		html.Class("config-section-enhanced"),
 
 		// Page Header
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fas fa-search header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text(t("Movie Metadata Search"))),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							t("Search for movies across metadata sources and add them to your library"),
-						),
-					),
-				),
-			),
-		),
+		renderPageHeaderActions(t("Movie Metadata Search"), t(
+			"Search for movies across metadata sources and add them to your library",
+		)),
 
 		html.Div(
 			html.Class("container-fluid"),
@@ -615,30 +673,12 @@ func seriesMetadataSearchContent(
 		html.Class("config-section-enhanced"),
 
 		// Page Header
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fas fa-tv header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text(t("Series Metadata Search"))),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							t("Search for TV series across metadata sources and add them to your library"),
-						),
-					),
-				),
-			),
-		),
+		renderPageHeaderActions(t("Series Metadata Search"), t(
+			"Search for TV series across metadata sources and add them to your library",
+		)),
 
 		html.Div(
 			html.Class("container-fluid"),
-
 			// Search Form Card
 			html.Div(
 				html.Class("row g-4"),
@@ -869,15 +909,17 @@ func seriesMetadataSearchContent(
 					),
 				),
 			),
-
 			// Results area
 			html.Div(
 				html.ID("seriesSearchResults"),
 				html.Class("mt-4"),
 			),
-
 			seriesSearchScript(csrfToken),
-			listQualityScript("serie", mediaConfigs, map[string]string{"series_list": "series_quality_profile"}),
+			listQualityScript(
+				"serie",
+				mediaConfigs,
+				map[string]string{"series_list": "series_quality_profile"},
+			),
 		),
 	)
 }
@@ -911,12 +953,17 @@ func SearchMovieMetadata(c *gin.Context) {
 	title := c.PostForm("movie_title")
 	if title == "" {
 		c.String(http.StatusBadRequest, renderAlert(t("Title is required"), "warning"))
+
 		return
 	}
 
 	provider := providers.GetTMDB()
 	if provider == nil {
-		c.String(http.StatusInternalServerError, renderAlert("TMDB provider not available", "danger"))
+		c.String(
+			http.StatusInternalServerError,
+			renderAlert("TMDB provider not available", "danger"),
+		)
+
 		return
 	}
 
@@ -939,6 +986,7 @@ func SearchMovieMetadata(c *gin.Context) {
 		c.Header("Content-Type", "text/html; charset=utf-8")
 
 		var buf strings.Builder
+
 		html.Div(
 			html.Class("alert alert-warning text-center"),
 			gomponents.Text(tf("No movies found for: %s", title)),
@@ -957,12 +1005,16 @@ func SearchMovieMetadata(c *gin.Context) {
 
 	lists := haveLists(c, "movie")
 	for i := range results {
-		resultNodes = append(resultNodes, createMovieResultCard(results[i], haveMovie(lists, &results[i])))
+		resultNodes = append(
+			resultNodes,
+			createMovieResultCard(results[i], haveMovie(lists, &results[i])),
+		)
 	}
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
 	var buf strings.Builder
+
 	html.Div(resultNodes...).Render(&buf)
 	c.String(http.StatusOK, buf.String())
 }
@@ -972,12 +1024,17 @@ func SearchSeriesMetadata(c *gin.Context) {
 	title := c.PostForm("series_title")
 	if title == "" {
 		c.String(http.StatusBadRequest, renderAlert(t("Title is required"), "warning"))
+
 		return
 	}
 
 	provider := providers.GetTMDB()
 	if provider == nil {
-		c.String(http.StatusInternalServerError, renderAlert("TMDB provider not available", "danger"))
+		c.String(
+			http.StatusInternalServerError,
+			renderAlert("TMDB provider not available", "danger"),
+		)
+
 		return
 	}
 
@@ -1000,6 +1057,7 @@ func SearchSeriesMetadata(c *gin.Context) {
 		c.Header("Content-Type", "text/html; charset=utf-8")
 
 		var buf strings.Builder
+
 		html.Div(
 			html.Class("alert alert-warning text-center"),
 			gomponents.Text(tf("No series found for: %s", title)),
@@ -1018,12 +1076,16 @@ func SearchSeriesMetadata(c *gin.Context) {
 
 	lists := haveLists(c, "serie")
 	for i := range results {
-		resultNodes = append(resultNodes, createSeriesResultCard(results[i], haveSeries(lists, &results[i])))
+		resultNodes = append(
+			resultNodes,
+			createSeriesResultCard(results[i], haveSeries(lists, &results[i])),
+		)
 	}
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
 	var buf strings.Builder
+
 	html.Div(resultNodes...).Render(&buf)
 	c.String(http.StatusOK, buf.String())
 }
@@ -1189,12 +1251,14 @@ func AddMovieToDatabase(c *gin.Context) {
 	tmdbID, err := strconv.Atoi(tmdbIDStr)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Invalid TMDB ID")})
+
 		return
 	}
 
 	provider := providers.GetTMDB()
 	if provider == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": t("TMDB provider not initialized")})
+
 		return
 	}
 
@@ -1202,6 +1266,7 @@ func AddMovieToDatabase(c *gin.Context) {
 	defer cancel()
 
 	var lang string
+
 	if cfgp := mediaConfigForList("movie", listName); cfgp != nil {
 		lang = cfgp.MetadataLanguage
 	}
@@ -1223,7 +1288,9 @@ func AddMovieToDatabase(c *gin.Context) {
 		false,
 		1,
 		"SELECT id FROM dbmovies WHERE moviedb_id = ? OR (? != '' AND imdb_id = ?) ORDER BY id LIMIT 1",
-		&tmdbID, &movieDetails.IMDbID, &movieDetails.IMDbID,
+		&tmdbID,
+		&movieDetails.IMDbID,
+		&movieDetails.IMDbID,
 	)
 
 	var dbMovieID int
@@ -1276,6 +1343,7 @@ func AddMovieToDatabase(c *gin.Context) {
 		}
 
 		dbMovieID = int(newID)
+
 		newMovie := uint(newID) //nolint:gosec // a rowid
 		metadata.SaveMovieCollection(newMovie, movieDetails.Collection)
 		metadata.SaveMovieExtras(newMovie, movieDetails)
@@ -1314,11 +1382,20 @@ func AddMovieToDatabase(c *gin.Context) {
 		// constraint violation, disk full) was reported to the user as
 		// success even though the movie was never actually linked into the
 		// requested list.
-		c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add movie: ") + err.Error()})
+		c.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": t("Failed to add movie: ") + err.Error()},
+		)
+
 		return
 	}
 
-	notifyManualAdd("movie", listName, uint(dbMovieID), len(movieExists) == 0) //nolint:gosec // row ids are positive
+	notifyManualAdd(
+		"movie",
+		listName,
+		uint(dbMovieID),
+		len(movieExists) == 0,
+	)
 
 	c.JSON(http.StatusOK, gin.H{"success": t("Movie added successfully to ") + listName})
 }
@@ -1330,6 +1407,7 @@ func AddSeriesToDatabase(c *gin.Context) {
 
 	if tmdbIDStr == "" || listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("TMDB ID and list name are required")})
+
 		return
 	}
 
@@ -1345,12 +1423,14 @@ func AddSeriesToDatabase(c *gin.Context) {
 	tmdbID, err := strconv.Atoi(tmdbIDStr)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Invalid TMDB ID")})
+
 		return
 	}
 
 	provider := providers.GetTMDB()
 	if provider == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": t("TMDB provider not initialized")})
+
 		return
 	}
 
@@ -1358,6 +1438,7 @@ func AddSeriesToDatabase(c *gin.Context) {
 	defer cancel()
 
 	var lang string
+
 	if cfgp, _ := findSeriesCfgpAndListID(listName); cfgp != nil {
 		lang = cfgp.MetadataLanguage
 	}
@@ -1376,6 +1457,7 @@ func AddSeriesToDatabase(c *gin.Context) {
 	tvdbID := series.TVDbID
 	if tvdbID == 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("TVDB ID not found for this series")})
+
 		return
 	}
 
@@ -1481,7 +1563,11 @@ func AddSeriesToDatabase(c *gin.Context) {
 		// ExecN (the fire-and-forget variant previously used here) has no
 		// return value - a write failure here was reported to the user as
 		// success even though the series was never linked into the list.
-		c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add series: ") + err.Error()})
+		c.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": t("Failed to add series: ") + err.Error()},
+		)
+
 		return
 	}
 
@@ -1512,7 +1598,12 @@ func AddSeriesToDatabase(c *gin.Context) {
 		)
 	}
 
-	notifyManualAdd("serie", listName, uint(dbSeriesID), len(seriesExists) == 0) //nolint:gosec // row ids are positive
+	notifyManualAdd(
+		"serie",
+		listName,
+		uint(dbSeriesID),
+		len(seriesExists) == 0,
+	)
 
 	c.JSON(http.StatusOK, gin.H{"success": t("Series added successfully to ") + listName})
 }
@@ -1567,11 +1658,29 @@ func AddMovieManual(c *gin.Context) {
 
 	switch {
 	case imdbID != "":
-		existing = database.GetrowsN[int](false, 1, "SELECT id FROM dbmovies WHERE imdb_id = ? ORDER BY id LIMIT 1", &imdbID)
+		existing = database.GetrowsN[int](
+			false,
+			1,
+			"SELECT id FROM dbmovies WHERE imdb_id = ? ORDER BY id LIMIT 1",
+			&imdbID,
+		)
+
 	case year > 0:
-		existing = database.GetrowsN[int](false, 1, "SELECT id FROM dbmovies WHERE title = ? COLLATE NOCASE AND year = ? ORDER BY id LIMIT 1", &title, &year)
+		existing = database.GetrowsN[int](
+			false,
+			1,
+			"SELECT id FROM dbmovies WHERE title = ? COLLATE NOCASE AND year = ? ORDER BY id LIMIT 1",
+			&title,
+			&year,
+		)
+
 	default:
-		existing = database.GetrowsN[int](false, 1, "SELECT id FROM dbmovies WHERE title = ? COLLATE NOCASE ORDER BY id LIMIT 1", &title)
+		existing = database.GetrowsN[int](
+			false,
+			1,
+			"SELECT id FROM dbmovies WHERE title = ? COLLATE NOCASE ORDER BY id LIMIT 1",
+			&title,
+		)
 	}
 
 	nowTime := time.Now()
@@ -1581,10 +1690,19 @@ func AddMovieManual(c *gin.Context) {
 	if len(existing) > 0 {
 		dbMovieID = existing[0]
 
-		inList := database.GetrowsN[int](false, 1,
-			"SELECT count() FROM movies WHERE dbmovie_id = ? AND listname = ? COLLATE NOCASE", &dbMovieID, &listName)
+		inList := database.GetrowsN[int](
+			false,
+			1,
+			"SELECT count() FROM movies WHERE dbmovie_id = ? AND listname = ? COLLATE NOCASE",
+			&dbMovieID,
+			&listName,
+		)
 		if len(inList) > 0 && inList[0] > 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": tf("Movie already exists in list '%s'", listName)})
+			c.JSON(
+				http.StatusConflict,
+				gin.H{"error": tf("Movie already exists in list '%s'", listName)},
+			)
+
 			return
 		}
 	} else {
@@ -1624,7 +1742,11 @@ func AddMovieManual(c *gin.Context) {
 		)
 		if err != nil {
 			logger.Logtype("error", 0).Err(err).Msg("Failed to insert manual movie")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add movie to database")})
+			c.JSON(
+				http.StatusInternalServerError,
+				gin.H{"error": t("Failed to add movie to database")},
+			)
+
 			return
 		}
 
@@ -1639,11 +1761,20 @@ func AddMovieManual(c *gin.Context) {
 		&nowTime,
 		&nowTime,
 	); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add movie: ") + err.Error()})
+		c.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": t("Failed to add movie: ") + err.Error()},
+		)
+
 		return
 	}
 
-	notifyManualAdd("movie", listName, uint(dbMovieID), len(existing) == 0) //nolint:gosec // row ids are positive
+	notifyManualAdd(
+		"movie",
+		listName,
+		uint(dbMovieID),
+		len(existing) == 0,
+	)
 
 	c.JSON(http.StatusOK, gin.H{"success": t("Movie added manually to ") + listName})
 }
@@ -1666,6 +1797,7 @@ func AddSeriesManual(c *gin.Context) {
 
 	if seriename == "" || listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Series name and list name are required")})
+
 		return
 	}
 
@@ -1686,6 +1818,7 @@ func AddSeriesManual(c *gin.Context) {
 	// only taken when it can't be a different show: no TVDB id was given, or
 	// the row has none.
 	var existing []int
+
 	if tvdbID > 0 {
 		existing = database.GetrowsN[int](false, 1, manualSerieByTvdbQuery, &tvdbID)
 	}
@@ -1702,10 +1835,19 @@ func AddSeriesManual(c *gin.Context) {
 	if len(existing) > 0 {
 		dbSerieID = existing[0]
 
-		inList := database.GetrowsN[int](false, 1,
-			"SELECT count() FROM series WHERE dbserie_id = ? AND listname = ? COLLATE NOCASE", &dbSerieID, &listName)
+		inList := database.GetrowsN[int](
+			false,
+			1,
+			"SELECT count() FROM series WHERE dbserie_id = ? AND listname = ? COLLATE NOCASE",
+			&dbSerieID,
+			&listName,
+		)
 		if len(inList) > 0 && inList[0] > 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": tf("Series already exists in list '%s'", listName)})
+			c.JSON(
+				http.StatusConflict,
+				gin.H{"error": tf("Series already exists in list '%s'", listName)},
+			)
+
 			return
 		}
 	} else {
@@ -1742,7 +1884,11 @@ func AddSeriesManual(c *gin.Context) {
 		)
 		if err != nil {
 			logger.Logtype("error", 0).Err(err).Msg("Failed to insert manual series")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add series to database")})
+			c.JSON(
+				http.StatusInternalServerError,
+				gin.H{"error": t("Failed to add series to database")},
+			)
+
 			return
 		}
 
@@ -1765,11 +1911,20 @@ func AddSeriesManual(c *gin.Context) {
 		&nowTime,
 		&nowTime,
 	); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add series: ") + err.Error()})
+		c.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": t("Failed to add series: ") + err.Error()},
+		)
+
 		return
 	}
 
-	notifyManualAdd("serie", listName, uint(dbSerieID), len(existing) == 0) //nolint:gosec // row ids are positive
+	notifyManualAdd(
+		"serie",
+		listName,
+		uint(dbSerieID),
+		len(existing) == 0,
+	)
 
 	c.JSON(http.StatusOK, gin.H{"success": t("Series added manually to ") + listName})
 }
@@ -1790,6 +1945,7 @@ func genresToString(genres []apiexternal_v2.Genre) string {
 	}
 
 	var result strings.Builder
+
 	for i, genre := range genres {
 		if i > 0 {
 			result.WriteString(", ")
@@ -1807,6 +1963,7 @@ func spokenLanguagesToString(languages []apiexternal_v2.SpokenLanguage) string {
 	}
 
 	var result strings.Builder
+
 	for i, lang := range languages {
 		if i > 0 {
 			result.WriteString(", ")
@@ -2135,5 +2292,9 @@ func mediaConfigQualityScript(configID, qualityID string) gomponents.Node {
 		return nil
 	})
 
-	return qualitySelectScript(byConfig, map[string]string{configID: qualityID}, t("Select a media config first"))
+	return qualitySelectScript(
+		byConfig,
+		map[string]string{configID: qualityID},
+		t("Select a media config first"),
+	)
 }

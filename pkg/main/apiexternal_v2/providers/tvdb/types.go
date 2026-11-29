@@ -49,13 +49,16 @@ type tvdbV2Series struct {
 
 // tvdbV2EpisodesResponse represents the response from /series/:id/episodes endpoint.
 type tvdbV2EpisodesResponse struct {
-	Links struct {
-		First int  `json:"first"`
-		Last  int  `json:"last"`
-		Next  *int `json:"next"`
-		Prev  *int `json:"prev"`
-	} `json:"links"`
-	Data []tvdbV2Episode `json:"data"`
+	Links tvdbV2EpisodesResponseLinks `json:"links"`
+	Data  []tvdbV2Episode             `json:"data"`
+}
+
+// tvdbV2EpisodesResponseLinks is the Links part of tvdbV2EpisodesResponse.
+type tvdbV2EpisodesResponseLinks struct {
+	First int  `json:"first"`
+	Last  int  `json:"last"`
+	Next  *int `json:"next"`
+	Prev  *int `json:"prev"`
 }
 
 // tvdbV2Episode represents an episode in TVDB v2 API format.
@@ -108,7 +111,7 @@ func convertV2SeriesToDetails(series *tvdbV2Series) *apiexternal_v2.SeriesDetail
 	}
 
 	// Convert networks
-	networks := []apiexternal_v2.Network{}
+	networks := make([]apiexternal_v2.Network, 0)
 	if series.Network != "" {
 		networkID, _ := strconv.Atoi(series.NetworkID)
 

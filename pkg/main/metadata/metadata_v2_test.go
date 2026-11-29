@@ -11,7 +11,10 @@ import (
 )
 
 func TestParseDateString(t *testing.T) {
-	if got := ParseDateString("2024-02-29"); !got.Valid || !got.Time.Equal(time.Date(2024, 2, 29, 0, 0, 0, 0, time.UTC)) {
+	if got := ParseDateString(
+		"2024-02-29",
+	); !got.Valid ||
+		!got.Time.Equal(time.Date(2024, 2, 29, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("valid date = %+v", got)
 	}
 
@@ -69,8 +72,13 @@ func TestChapterValues(t *testing.T) {
 		startMs, lengthMs int64
 	}{
 		{
-			name:     "ms fields set",
-			ch:       apiexternal_v2.AudiobookChapter{ChapterNumber: 2, Number: 9, StartOffsetMs: 1000, LengthMs: 500},
+			name: "ms fields set",
+			ch: apiexternal_v2.AudiobookChapter{
+				ChapterNumber: 2,
+				Number:        9,
+				StartOffsetMs: 1000,
+				LengthMs:      500,
+			},
 			num:      2,
 			startMs:  1000,
 			lengthMs: 500,
@@ -140,15 +148,21 @@ func TestUpdateHelpers(t *testing.T) {
 	var u uint
 	var u16 uint16
 
-	if !UpdateInt64(&i64, 5, false) || UpdateInt64(&i64, 6, false) || UpdateInt64(&i64, 0, true) || !UpdateInt64(&i64, 7, true) || i64 != 7 {
+	if !UpdateInt64(&i64, 5, false) || UpdateInt64(&i64, 6, false) || UpdateInt64(&i64, 0, true) ||
+		!UpdateInt64(&i64, 7, true) ||
+		i64 != 7 {
 		t.Errorf("UpdateInt64 = %d", i64)
 	}
 
-	if !UpdateUint(&u, 5, false) || UpdateUint(&u, 6, false) || UpdateUint(&u, 0, true) || !UpdateUint(&u, 7, true) || u != 7 {
+	if !UpdateUint(&u, 5, false) || UpdateUint(&u, 6, false) || UpdateUint(&u, 0, true) ||
+		!UpdateUint(&u, 7, true) ||
+		u != 7 {
 		t.Errorf("UpdateUint = %d", u)
 	}
 
-	if !UpdateUint16(&u16, 1999, false) || UpdateUint16(&u16, 2000, false) || UpdateUint16(&u16, 0, true) || u16 != 1999 {
+	if !UpdateUint16(&u16, 1999, false) || UpdateUint16(&u16, 2000, false) ||
+		UpdateUint16(&u16, 0, true) ||
+		u16 != 1999 {
 		t.Errorf("UpdateUint16 = %d", u16)
 	}
 
@@ -184,7 +198,8 @@ func TestTimeConversions(t *testing.T) {
 		t.Errorf("TimeToNullTime = %+v", nt)
 	}
 
-	if ExtractYearFromDate(sql.NullTime{}) != 0 || ExtractYearFromDate(sql.NullTime{Time: now, Valid: true}) != 2024 {
+	if ExtractYearFromDate(sql.NullTime{}) != 0 ||
+		ExtractYearFromDate(sql.NullTime{Time: now, Valid: true}) != 2024 {
 		t.Error("ExtractYearFromDate")
 	}
 

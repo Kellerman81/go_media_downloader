@@ -43,7 +43,12 @@ func writeLogFile(t *testing.T, path string, modTime time.Time, lines ...string)
 }
 
 func logLine(at time.Time, level, message, errText string) string {
-	line := fmt.Sprintf(`{"level":%q,"time":%q,"message":%q`, level, at.Format(time.RFC3339), message)
+	line := fmt.Sprintf(
+		`{"level":%q,"time":%q,"message":%q`,
+		level,
+		at.Format(time.RFC3339),
+		message,
+	)
 	if errText != "" {
 		line += fmt.Sprintf(`,"error":%q`, errText)
 	}
@@ -52,8 +57,14 @@ func logLine(at time.Time, level, message, errText string) string {
 }
 
 func webLine(at time.Time, method, path string, elapsed float64, status int) string {
-	return fmt.Sprintf(`{"level":"info","method":%q,"path":%q,"time":%q,"elapsed_ms":%g,"status_code":%d,"message":"Request"}`,
-		method, path, at.Format(time.RFC3339), elapsed, status)
+	return fmt.Sprintf(
+		`{"level":"info","method":%q,"path":%q,"time":%q,"elapsed_ms":%g,"status_code":%d,"message":"Request"}`,
+		method,
+		path,
+		at.Format(time.RFC3339),
+		elapsed,
+		status,
+	)
 }
 
 func TestPerformLogAnalysis(t *testing.T) {
@@ -65,16 +76,29 @@ func TestPerformLogAnalysis(t *testing.T) {
 	writeLogFile(t, filepath.Join(dir, "downloader-2026-11-10T12-00-00.000.log"), ago(48*time.Hour),
 		logLine(ago(49*time.Hour), "error", "old", ""))
 	// Rotated (compressed) five hours ago, holding entries from 6h and 5h ago.
-	writeLogFile(t, filepath.Join(dir, "downloader-2026-11-12T07-00-00.000.log.gz"), ago(5*time.Hour),
+	writeLogFile(
+		t,
+		filepath.Join(dir, "downloader-2026-11-12T07-00-00.000.log.gz"),
+		ago(5*time.Hour),
 		logLine(ago(6*time.Hour), "error", "exec", "disk I/O error (8714)"),
-		logLine(ago(5*time.Hour), "debug", "Skipped", ""))
-	writeLogFile(t, filepath.Join(dir, "downloader.log"), now,
+		logLine(ago(5*time.Hour), "debug", "Skipped", ""),
+	)
+	writeLogFile(
+		t,
+		filepath.Join(dir, "downloader.log"),
+		now,
 		logLine(ago(30*time.Hour), "error", "too old", ""),
 		logLine(ago(3*time.Hour), "error", "exec", "disk I/O error (522)"),
 		logLine(ago(2*time.Hour), "warn", "skipped - disallowed", ""),
 		logLine(ago(2*time.Hour), "info", "a failed search mentioned in an info line", ""),
 		"not json",
-		logLine(ago(time.Hour), "error", "Media Search Failed", "dbalbum 42 not found\nsecond line"))
+		logLine(
+			ago(time.Hour),
+			"error",
+			"Media Search Failed",
+			"dbalbum 42 not found\nsecond line",
+		),
+	)
 	writeLogFile(t, filepath.Join(dir, "weblogs.log"), now,
 		webLine(ago(2*time.Hour), "GET", "/api/series/12/episodes?apikey=x", 40, 200),
 		webLine(ago(time.Hour), "GET", "/api/series/7/episodes", 60, 200),
@@ -87,19 +111,30 @@ func TestPerformLogAnalysis(t *testing.T) {
 	}
 
 	if len(r.Files) != 2 || r.TotalEntries != 6 || r.Unparsed != 1 {
-		t.Fatalf("files %v, entries %d, unparsed %d; want 2 files, 6 entries, 1 unparsed", r.Files, r.TotalEntries, r.Unparsed)
+		t.Fatalf(
+			"files %v, entries %d, unparsed %d; want 2 files, 6 entries, 1 unparsed",
+			r.Files,
+			r.TotalEntries,
+			r.Unparsed,
+		)
 	}
 
 	if r.ErrorCount != 3 || r.WarningCount != 1 || r.InfoCount != 1 || r.DebugCount != 1 {
-		t.Errorf("levels e/w/i/d = %d/%d/%d/%d, want 3/1/1/1 (by level field, not by words in the line)",
-			r.ErrorCount, r.WarningCount, r.InfoCount, r.DebugCount)
+		t.Errorf(
+			"levels e/w/i/d = %d/%d/%d/%d, want 3/1/1/1 (by level field, not by words in the line)",
+			r.ErrorCount,
+			r.WarningCount,
+			r.InfoCount,
+			r.DebugCount,
+		)
 	}
 
 	if !r.First.Equal(ago(6*time.Hour)) || !r.Last.Equal(ago(time.Hour)) {
 		t.Errorf("span %v .. %v", r.First, r.Last)
 	}
 
-	if len(r.TopErrors) != 3 || r.TopErrors[0] != (CountedItem{Name: "exec: disk I/O error (#)", Count: 2}) ||
+	if len(r.TopErrors) != 3 ||
+		r.TopErrors[0] != (CountedItem{Name: "exec: disk I/O error (#)", Count: 2}) ||
 		r.TopErrors[1].Name != "Media Search Failed: dbalbum # not found" {
 		t.Errorf("top errors = %+v", r.TopErrors)
 	}
@@ -109,7 +144,8 @@ func TestPerformLogAnalysis(t *testing.T) {
 		t.Errorf("web = %+v", r)
 	}
 
-	if len(r.TopEndpoints) == 0 || r.TopEndpoints[0] != (CountedItem{Name: "GET /api/series/:id/episodes", Count: 2, AvgMs: 50, MaxMs: 60}) {
+	if len(r.TopEndpoints) == 0 ||
+		r.TopEndpoints[0] != (CountedItem{Name: "GET /api/series/:id/episodes", Count: 2, AvgMs: 50, MaxMs: 60}) {
 		t.Errorf("top endpoints = %+v", r.TopEndpoints)
 	}
 
@@ -119,9 +155,16 @@ func TestPerformLogAnalysis(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if r.TotalEntries != 2 || !r.Truncated || r.ErrorCount != 1 || r.WarningCount != 1 || !r.First.Equal(ago(2*time.Hour)) {
-		t.Errorf("WARN, max 2: entries %d, truncated %v, errors %d, warnings %d, first %v; want the newest warning and error",
-			r.TotalEntries, r.Truncated, r.ErrorCount, r.WarningCount, r.First)
+	if r.TotalEntries != 2 || !r.Truncated || r.ErrorCount != 1 || r.WarningCount != 1 ||
+		!r.First.Equal(ago(2*time.Hour)) {
+		t.Errorf(
+			"WARN, max 2: entries %d, truncated %v, errors %d, warnings %d, first %v; want the newest warning and error",
+			r.TotalEntries,
+			r.Truncated,
+			r.ErrorCount,
+			r.WarningCount,
+			r.First,
+		)
 	}
 
 	if r.Requests != 0 || r.WebFiles != nil {
@@ -138,7 +181,17 @@ func TestPerformLogAnalysis(t *testing.T) {
 		t.Errorf("all: files %d, errors %d; want 3, 5", len(r.Files), r.ErrorCount)
 	}
 
-	if _, err := performLogAnalysis(dir, "errors", "24h", "ERROR", 10, false, false, false, now); err == nil {
+	if _, err := performLogAnalysis(
+		dir,
+		"errors",
+		"24h",
+		"ERROR",
+		10,
+		false,
+		false,
+		false,
+		now,
+	); err == nil {
 		t.Error("missing errors.log: no error")
 	}
 }

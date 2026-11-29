@@ -12,7 +12,11 @@ import (
 )
 
 // renderNotificationForm renders one row; idx is the row index used in the form field names.
-func renderNotificationForm(idx int, configv *config.NotificationConfig, csrfToken string) gomponents.Node {
+func renderNotificationForm(
+	idx int,
+	configv *config.NotificationConfig,
+	csrfToken string,
+) gomponents.Node {
 	comments := logger.GetFieldComments(configv)
 	displayNames := logger.GetFieldDisplayNames(configv)
 	group := "notifications_" + strconv.Itoa(idx)
@@ -76,9 +80,13 @@ func renderNotificationConfigSections(
 					}),
 				},
 				{
-					Name:  "",
-					Type:  "custom",
-					Value: renderConnectionTestControl(csrfToken, "/api/admin/notifications/test", notificationTestFields),
+					Name: "",
+					Type: "custom",
+					Value: renderConnectionTestControl(
+						csrfToken,
+						"/api/admin/notifications/test",
+						notificationTestFields,
+					),
 				},
 			}, group, comments, displayNames, accordionId),
 

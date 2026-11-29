@@ -19,7 +19,12 @@ func TestDropNestedPathJobs(t *testing.T) {
 		typ  uint
 	}
 
-	jobs := []job{{"/data/series", 1}, {"/data/series/anime", 1}, {"/data/series/books", 2}, {"/data/movies", 0}}
+	jobs := []job{
+		{"/data/series", 1},
+		{"/data/series/anime", 1},
+		{"/data/series/books", 2},
+		{"/data/movies", 0},
+	}
 
 	got := dropNestedPathJobs(jobs, func(j job) (string, uint) { return j.path, j.typ })
 	want := []job{{"/data/series", 1}, {"/data/series/books", 2}, {"/data/movies", 0}}
@@ -45,12 +50,18 @@ func TestWalkPath(t *testing.T) {
 	var progress atomic.Int64
 
 	st := walkPath(context.Background(), dir, config.MediaTypeMovie, &progress)
-	if st.FileCount != 2 || st.TotalSize != 10 || st.FolderCount != 3 || progress.Load() != 2 || st.Error != "" {
+	if st.FileCount != 2 || st.TotalSize != 10 || st.FolderCount != 3 || progress.Load() != 2 ||
+		st.Error != "" {
 		t.Fatalf("walk: %+v, progress %d", st, progress.Load())
 	}
 
 	// A missing folder says so instead of vanishing.
-	if st := walkPath(context.Background(), filepath.Join(dir, "gone"), config.MediaTypeMovie, &progress); st.Error != "folder not found" {
+	if st := walkPath(
+		context.Background(),
+		filepath.Join(dir, "gone"),
+		config.MediaTypeMovie,
+		&progress,
+	); st.Error != "folder not found" {
 		t.Fatalf("missing folder: %+v", st)
 	}
 }
@@ -65,18 +76,33 @@ func TestStorageScan(t *testing.T) {
 		return b.String()
 	}
 
-	if out := render(StorageStatistics{}); !strings.Contains(out, "Not scanned yet") || !strings.Contains(out, "Scan now") {
+	if out := render(
+		StorageStatistics{},
+	); !strings.Contains(out, "Not scanned yet") ||
+		!strings.Contains(out, "Scan now") {
 		t.Errorf("never scanned:\n%s", out)
 	}
 
-	if out := render(StorageStatistics{Scanning: true, ScannedFiles: 42}); !strings.Contains(out, "42 media files so far") ||
-		!strings.Contains(out, "load delay:3s") || !strings.Contains(out, "disabled") {
+	if out := render(
+		StorageStatistics{Scanning: true, ScannedFiles: 42},
+	); !strings.Contains(out, "42 media files so far") ||
+		!strings.Contains(out, "load delay:3s") ||
+		!strings.Contains(out, "disabled") {
 		t.Errorf("scanning:\n%s", out)
 	}
 
-	done := StorageStatistics{ScannedAt: time.Now(), Took: time.Minute, TotalPaths: 1,
-		ByPath: map[string]PathStatistic{"movie_EN (Movies)": {Path: "/data/movies", Error: "folder not found"}}}
-	if out := render(done); !strings.Contains(out, "folder not found") || !strings.Contains(out, "Scan again") || strings.Contains(out, "load delay") {
+	done := StorageStatistics{
+		ScannedAt:  time.Now(),
+		Took:       time.Minute,
+		TotalPaths: 1,
+		ByPath: map[string]PathStatistic{
+			"movie_EN (Movies)": {Path: "/data/movies", Error: "folder not found"},
+		},
+	}
+	if out := render(
+		done,
+	); !strings.Contains(out, "folder not found") || !strings.Contains(out, "Scan again") ||
+		strings.Contains(out, "load delay") {
 		t.Errorf("scanned:\n%s", out)
 	}
 

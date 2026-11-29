@@ -12,8 +12,13 @@ import (
 
 func TestWatchlistItemIDs(t *testing.T) {
 	item := WatchlistItem{
-		GUID:  "plex://movie/5d776",
-		GUIDS: []GUID{{ID: "tmdb://603"}, {ID: "tvdb://abc"}, {ID: "imdb://tt0133093"}, {ID: "tvdb://81189"}},
+		GUID: "plex://movie/5d776",
+		GUIDS: []GUID{
+			{ID: "tmdb://603"},
+			{ID: "tvdb://abc"},
+			{ID: "imdb://tt0133093"},
+			{ID: "tvdb://81189"},
+		},
 	}
 
 	if got := item.IMDbID(); got != "tt0133093" {
@@ -40,24 +45,32 @@ func TestWatchlistItemIDs(t *testing.T) {
 		t.Error("empty item returned an id")
 	}
 
-	if !(&WatchlistItem{Type: "movie"}).IsMovie() || !(&WatchlistItem{Type: "show"}).IsShow() || empty.IsMovie() {
+	if !(&WatchlistItem{Type: "movie"}).IsMovie() || !(&WatchlistItem{Type: "show"}).IsShow() ||
+		empty.IsMovie() {
 		t.Error("type checks")
 	}
 }
 
 func TestGetWatchlist(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/playlists/all" || r.URL.Query().Get("X-Plex-Token") != "tok" || r.URL.Query().Get("type") != "15" {
+		if r.URL.Path != "/playlists/all" || r.URL.Query().Get("X-Plex-Token") != "tok" ||
+			r.URL.Query().Get("type") != "15" {
 			http.Error(w, "bad request "+r.URL.String(), http.StatusBadRequest)
 			return
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"MediaContainer":{"Metadata":[{"type":"movie","title":"Heat","Guid":[{"id":"imdb://tt0113277"}]}]}}`))
+		_, _ = w.Write(
+			[]byte(
+				`{"MediaContainer":{"Metadata":[{"type":"movie","title":"Heat","Guid":[{"id":"imdb://tt0113277"}]}]}}`,
+			),
+		)
 	}))
 	defer srv.Close()
 
-	p := NewProviderWithConfig(base.ClientConfig{Timeout: 5 * time.Second, RateLimitCalls: 10, RateLimitSeconds: 1})
+	p := NewProviderWithConfig(
+		base.ClientConfig{Timeout: 5 * time.Second, RateLimitCalls: 10, RateLimitSeconds: 1},
+	)
 
 	items, err := p.GetWatchlist(context.Background(), srv.URL+"/", "tok")
 	if err != nil {

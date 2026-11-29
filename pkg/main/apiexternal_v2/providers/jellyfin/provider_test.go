@@ -11,7 +11,9 @@ import (
 )
 
 func TestWatchlistItemIDs(t *testing.T) {
-	item := WatchlistItem{ProviderIds: map[string]string{"Imdb": "tt0944947", "Tvdb": "121361", "Tmdb": "x"}}
+	item := WatchlistItem{
+		ProviderIds: map[string]string{"Imdb": "tt0944947", "Tvdb": "121361", "Tmdb": "x"},
+	}
 
 	if got := item.IMDbID(); got != "tt0944947" {
 		t.Errorf("IMDB = %q", got)
@@ -53,14 +55,20 @@ func TestGetWatchlist(t *testing.T) {
 		case r.URL.Path == "/Users" && r.URL.Query().Get("api_key") == "key":
 			_, _ = w.Write([]byte(`[{"Name":"Other","Id":"u1"},{"Name":"Kellers","Id":"u2"}]`))
 		case r.URL.Path == "/Users/u2/Items" && r.URL.Query().Get("IsFavorite") == "true":
-			_, _ = w.Write([]byte(`{"Items":[{"Name":"Dark","Type":"Series","ProviderIds":{"Tvdb":"334824"}}]}`))
+			_, _ = w.Write(
+				[]byte(
+					`{"Items":[{"Name":"Dark","Type":"Series","ProviderIds":{"Tvdb":"334824"}}]}`,
+				),
+			)
 		default:
 			http.Error(w, "bad request "+r.URL.String(), http.StatusBadRequest)
 		}
 	}))
 	defer srv.Close()
 
-	p := NewProviderWithConfig(base.ClientConfig{Timeout: 5 * time.Second, RateLimitCalls: 10, RateLimitSeconds: 1})
+	p := NewProviderWithConfig(
+		base.ClientConfig{Timeout: 5 * time.Second, RateLimitCalls: 10, RateLimitSeconds: 1},
+	)
 
 	items, err := p.GetWatchlist(context.Background(), srv.URL, "key", "kellers")
 	if err != nil {

@@ -15,11 +15,15 @@ func TestDeezerErrorPayloadWithStatus200(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/album/1" {
-			_, _ = w.Write([]byte(`{"error":{"type":"DataException","message":"no data","code":800}}`))
+			_, _ = w.Write(
+				[]byte(`{"error":{"type":"DataException","message":"no data","code":800}}`),
+			)
 			return
 		}
 
-		_, _ = w.Write([]byte(`{"error":{"type":"Exception","message":"Quota limit exceeded","code":4}}`))
+		_, _ = w.Write(
+			[]byte(`{"error":{"type":"Exception","message":"Quota limit exceeded","code":4}}`),
+		)
 	}))
 	defer srv.Close()
 
@@ -41,12 +45,22 @@ func TestGetAlbumByIDUsesTracksEndpoint(t *testing.T) {
 
 		switch {
 		case r.URL.Path == "/album/5":
-			_, _ = w.Write([]byte(`{"id":5,"title":"A","tracks":{"data":[{"title":"x"},{"title":"y"},{"title":"z"}]}}`))
+			_, _ = w.Write(
+				[]byte(
+					`{"id":5,"title":"A","tracks":{"data":[{"title":"x"},{"title":"y"},{"title":"z"}]}}`,
+				),
+			)
 		case r.URL.Path == "/album/5/tracks" && r.URL.Query().Get("index") == "":
 			next := "http://" + r.Host + "/album/5/tracks?limit=500&index=2"
-			_, _ = w.Write([]byte(`{"data":[{"title":"x","track_position":1,"disk_number":1,"isrc":"I1"},{"title":"y","track_position":1,"disk_number":2}],"total":3,"next":"` + next + `"}`))
+			_, _ = w.Write(
+				[]byte(
+					`{"data":[{"title":"x","track_position":1,"disk_number":1,"isrc":"I1"},{"title":"y","track_position":1,"disk_number":2}],"total":3,"next":"` + next + `"}`,
+				),
+			)
 		case r.URL.Path == "/album/5/tracks":
-			_, _ = w.Write([]byte(`{"data":[{"title":"z","track_position":2,"disk_number":2}],"total":3}`))
+			_, _ = w.Write(
+				[]byte(`{"data":[{"title":"z","track_position":2,"disk_number":2}],"total":3}`),
+			)
 		default:
 			http.NotFound(w, r)
 		}

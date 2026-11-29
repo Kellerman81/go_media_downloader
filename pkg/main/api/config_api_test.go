@@ -8,7 +8,10 @@ import (
 
 func TestRedactConfigSecrets(t *testing.T) {
 	in := map[string]any{
-		"general":         config.GeneralConfig{WebAPIKey: "webkey", TheMovieDBApiKey: "tmdb", WebPort: "9090"},
+		"general": config.GeneralConfig{
+			ServerSettings: config.ServerSettings{WebAPIKey: "webkey", WebPort: "9090"},
+			ProviderKeys:   config.ProviderKeys{TheMovieDBApiKey: "tmdb"},
+		},
 		"downloader_qbit": config.DownloaderConfig{Name: "qbit", Password: "pw", Username: "user"},
 		"indexer_x":       config.IndexersConfig{Name: "x", Apikey: "idxkey", URL: "http://x"},
 	}
@@ -39,8 +42,16 @@ func TestRedactConfigSecrets(t *testing.T) {
 }
 
 func TestMergeRedactedRestoresStoredSecrets(t *testing.T) {
-	cur := map[string]any{"Name": "x", "Password": configRedacted, "Nested": []any{map[string]any{"Apikey": configRedacted}}}
-	old := map[string]any{"Name": "x", "Password": "real", "Nested": []any{map[string]any{"Apikey": "k1"}}}
+	cur := map[string]any{
+		"Name":     "x",
+		"Password": configRedacted,
+		"Nested":   []any{map[string]any{"Apikey": configRedacted}},
+	}
+	old := map[string]any{
+		"Name":     "x",
+		"Password": "real",
+		"Nested":   []any{map[string]any{"Apikey": "k1"}},
+	}
 	if !mergeRedacted(cur, old) {
 		t.Fatal("expected a replacement")
 	}

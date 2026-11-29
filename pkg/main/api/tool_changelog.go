@@ -44,18 +44,27 @@ const (
 
 // ghCommit is the part of a GitHub commit the page shows.
 type ghCommit struct {
-	SHA     string `json:"sha"`
-	HTMLURL string `json:"html_url"`
-	Commit  struct {
-		Message string `json:"message"`
-		Author  struct {
-			Name string    `json:"name"`
-			Date time.Time `json:"date"`
-		} `json:"author"`
-		Committer struct {
-			Date time.Time `json:"date"`
-		} `json:"committer"`
-	} `json:"commit"`
+	SHA     string         `json:"sha"`
+	HTMLURL string         `json:"html_url"`
+	Commit  ghCommitCommit `json:"commit"`
+}
+
+// ghCommitCommit is the Commit part of ghCommit.
+type ghCommitCommit struct {
+	Message   string                  `json:"message"`
+	Author    ghCommitCommitAuthor    `json:"author"`
+	Committer ghCommitCommitCommitter `json:"committer"`
+}
+
+// ghCommitCommitAuthor is the Author part of ghCommitCommit.
+type ghCommitCommitAuthor struct {
+	Name string    `json:"name"`
+	Date time.Time `json:"date"`
+}
+
+// ghCommitCommitCommitter is the Committer part of ghCommitCommit.
+type ghCommitCommitCommitter struct {
+	Date time.Time `json:"date"`
 }
 
 type changelogPage struct {
@@ -66,13 +75,14 @@ type changelogPage struct {
 // Cached pages: GitHub allows 60 calls an hour without a login.
 var (
 	changelogMu    sync.Mutex
-	changelogCache = map[int]changelogPage{}
+	changelogCache = make(map[int]changelogPage)
 )
 
 // fetchChangelog loads a page of commits (newest first), from the cache
 // while it is fresh.
 func fetchChangelog(ctx context.Context, page int) ([]ghCommit, error) {
 	changelogMu.Lock()
+
 	cached, ok := changelogCache[page]
 	changelogMu.Unlock()
 
@@ -111,11 +121,13 @@ func fetchChangelog(ctx context.Context, page int) ([]ghCommit, error) {
 	}
 
 	var commits []ghCommit
+
 	if err := json.NewDecoder(resp.Body).Decode(&commits); err != nil {
 		return nil, err
 	}
 
 	changelogMu.Lock()
+
 	changelogCache[page] = changelogPage{commits: commits, at: time.Now()}
 	changelogMu.Unlock()
 
@@ -190,6 +202,7 @@ func buildPage(ctx context.Context, upTo int) int {
 
 func adminPageChangelog(ctx *gin.Context) {
 	page, _ := strconv.Atoi(ctx.Query("page"))
+
 	page = max(page, 1)
 
 	commits, err := fetchChangelog(ctx.Request.Context(), page)
@@ -211,23 +224,26 @@ func renderChangelogPage(commits []ghCommit, err error, page, buildPg int) gompo
 		in, by = nil, "missing"
 	}
 
-	return html.Div(html.Class("container-fluid"),
-		html.Div(html.Class("page-header-enhanced"),
-			html.Div(html.Class("header-content"),
-				html.Div(html.Class("header-icon-wrapper"), html.I(html.Class("fa-solid fa-code-commit header-icon"))),
-				html.Div(html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Changelog")),
-					html.P(html.Class("header-subtitle"),
-						gomponents.Text("The commits on GitHub, and which of them this build contains.")),
-				),
-			),
+	return html.Div(
+		html.Class("container-fluid"),
+		renderPageHeaderActions(
+			"Changelog",
+			"The commits on GitHub, and which of them this build contains.",
 		),
 		renderBuildCard(commits, in, by, page),
 		gomponents.If(err != nil, html.Div(html.Class("alert alert-warning"),
 			html.I(html.Class("fa-solid fa-triangle-exclamation me-2")),
 			gomponents.Textf("Can't load the commits from GitHub: %v", err))),
-		gomponents.If(err == nil && len(commits) == 0, html.Div(html.Class("alert alert-info"), gomponents.Text("No commits on this page."))),
-		renderCommitList(commits, in, map[bool]int{true: changelogFirstDays}[page == 1], renderChangelogPager(page, len(commits))),
+		gomponents.If(
+			err == nil && len(commits) == 0,
+			html.Div(html.Class("alert alert-info"), gomponents.Text("No commits on this page.")),
+		),
+		renderCommitList(
+			commits,
+			in,
+			map[bool]int{true: changelogFirstDays}[page == 1],
+			renderChangelogPager(page, len(commits)),
+		),
 	)
 }
 
@@ -235,10 +251,14 @@ func renderChangelogPage(commits []ghCommit, err error, page, buildPg int) gompo
 func renderBuildCard(commits []ghCommit, in []bool, by string, page int) gomponents.Node {
 	hash := strings.TrimSpace(buildHash)
 
-	hashNode := gomponents.Node(gomponents.Text("not recorded"))
+	hashNode := gomponents.Text("not recorded")
 	if knownHash(hash) {
-		hashNode = html.A(html.Href("https://github.com/"+changelogRepo+"/commit/"+hash), html.Target("_blank"), html.Rel("noopener"),
-			html.Code(gomponents.Text(hash)))
+		hashNode = html.A(
+			html.Href("https://github.com/"+changelogRepo+"/commit/"+hash),
+			html.Target("_blank"),
+			html.Rel("noopener"),
+			html.Code(gomponents.Text(hash)),
+		)
 	}
 
 	newer := 0
@@ -253,11 +273,21 @@ func renderBuildCard(commits []ghCommit, in []bool, by string, page int) gompone
 	switch {
 	case len(commits) == 0:
 	case by == "date":
-		note = gomponents.Textf("Built without a commit hash: commits up to the build date count as included. %d on this page are newer.", newer)
+		note = gomponents.Textf(
+			"Built without a commit hash: commits up to the build date count as included. %d on this page are newer.",
+			newer,
+		)
+
 	case by == "missing":
-		note = gomponents.Text("This build's commit isn't among the recent commits on GitHub (not pushed yet, or older).")
+		note = gomponents.Text(
+			"This build's commit isn't among the recent commits on GitHub (not pushed yet, or older).",
+		)
+
 	case by == "" && page == 1:
-		note = gomponents.Text("Neither a commit hash nor a build date was recorded for this build.")
+		note = gomponents.Text(
+			"Neither a commit hash nor a build date was recorded for this build.",
+		)
+
 	case newer > 0:
 		note = gomponents.Textf("%d newer commits on this page are not in this build.", newer)
 	case by == "hash":
@@ -265,7 +295,10 @@ func renderBuildCard(commits []ghCommit, in []bool, by string, page int) gompone
 	}
 
 	row := func(label string, v gomponents.Node) gomponents.Node {
-		return html.Tr(html.Th(html.Class("text-muted fw-normal pe-4"), gomponents.Text(label)), html.Td(v))
+		return html.Tr(
+			html.Th(html.Class("text-muted fw-normal pe-4"), gomponents.Text(label)),
+			html.Td(v),
+		)
 	}
 
 	orDash := func(s string) string {
@@ -276,8 +309,12 @@ func renderBuildCard(commits []ghCommit, in []bool, by string, page int) gompone
 		return s
 	}
 
-	return html.Div(html.Class("card mb-3"),
-		html.Div(html.Class("card-header"), html.H5(html.Class("card-title mb-0"), gomponents.Text("This build"))),
+	return html.Div(
+		html.Class("card mb-3"),
+		html.Div(
+			html.Class("card-header"),
+			html.H5(html.Class("card-title mb-0"), gomponents.Text("This build")),
+		),
 		html.Div(html.Class("card-body"),
 			html.Table(html.Class("table table-sm table-borderless mb-2 w-auto"),
 				html.TBody(
@@ -296,7 +333,12 @@ const changelogFirstDays = 5
 
 // renderCommitList shows the commits grouped by day, then the pager. With
 // days > 0 only the newest days show; a button shows the rest and the pager.
-func renderCommitList(commits []ghCommit, in []bool, days int, pager gomponents.Node) gomponents.Node {
+func renderCommitList(
+	commits []ghCommit,
+	in []bool,
+	days int,
+	pager gomponents.Node,
+) gomponents.Node {
 	if len(commits) == 0 {
 		return pager
 	}
@@ -309,13 +351,15 @@ func renderCommitList(commits []ghCommit, in []bool, days int, pager gomponents.
 	)
 
 	flush := func() {
-		if len(items) > 0 {
-			groups = append(groups, html.Div(html.Class("card mb-3"),
-				html.Div(html.Class("card-header py-2"), html.Strong(gomponents.Text(day))),
-				html.Ul(html.Class("list-group list-group-flush"), gomponents.Group(items))))
-			sizes = append(sizes, len(items))
-			items = nil
+		if len(items) <= 0 {
+			return
 		}
+
+		groups = append(groups, html.Div(html.Class("card mb-3"),
+			html.Div(html.Class("card-header py-2"), html.Strong(gomponents.Text(day))),
+			html.Ul(html.Class("list-group list-group-flush"), gomponents.Group(items))))
+		sizes = append(sizes, len(items))
+		items = nil
 	}
 
 	for i := range commits {
@@ -329,29 +373,65 @@ func renderCommitList(commits []ghCommit, in []bool, days int, pager gomponents.
 		}
 
 		title, body, _ := strings.Cut(strings.TrimSpace(c.Commit.Message), "\n")
+
 		body = strings.TrimSpace(body)
 
 		included := in == nil || in[i]
 		short := c.SHA
+
 		if len(short) > 7 {
 			short = short[:7]
 		}
 
 		isBuild := knownHash(buildHash) && strings.HasPrefix(c.SHA, strings.TrimSpace(buildHash))
 
-		items = append(items, html.Li(html.Class("list-group-item"+map[bool]string{false: " bg-body-tertiary"}[included]),
-			html.Div(html.Class("d-flex flex-wrap align-items-baseline gap-2"),
-				html.A(html.Href(c.HTMLURL), html.Target("_blank"), html.Rel("noopener"), html.Class("font-monospace small"), gomponents.Text(short)),
-				html.Span(html.Class("fw-semibold"+map[bool]string{false: " text-muted"}[included]), gomponents.Text(title)),
-				gomponents.If(isBuild, html.Span(html.Class("badge bg-success"), gomponents.Text("This build"))),
-				gomponents.If(in != nil && !included, html.Span(html.Class("badge bg-warning text-dark"), gomponents.Text("Not in this build"))),
-				html.Span(html.Class("ms-auto small text-muted"),
-					gomponents.Text(c.Commit.Author.Name+" · "+c.Commit.Committer.Date.Local().Format("15:04"))),
+		items = append(
+			items,
+			html.Li(
+				html.Class("list-group-item"+map[bool]string{false: " bg-body-tertiary"}[included]),
+				html.Div(
+					html.Class("d-flex flex-wrap align-items-baseline gap-2"),
+					html.A(
+						html.Href(c.HTMLURL),
+						html.Target("_blank"),
+						html.Rel("noopener"),
+						html.Class("font-monospace small"),
+						gomponents.Text(short),
+					),
+					html.Span(
+						html.Class("fw-semibold"+map[bool]string{false: " text-muted"}[included]),
+						gomponents.Text(title),
+					),
+					gomponents.If(
+						isBuild,
+						html.Span(html.Class("badge bg-success"), gomponents.Text("This build")),
+					),
+					gomponents.If(
+						in != nil && !included,
+						html.Span(
+							html.Class("badge bg-warning text-dark"),
+							gomponents.Text("Not in this build"),
+						),
+					),
+					html.Span(
+						html.Class("ms-auto small text-muted"),
+						gomponents.Text(
+							c.Commit.Author.Name+" · "+c.Commit.Committer.Date.Local().
+								Format("15:04"),
+						),
+					),
+				),
+				gomponents.If(body != "", html.Details(
+					html.Class("mt-1"),
+					html.Summary(html.Class("small text-muted"), gomponents.Text("Details")),
+					html.Pre(
+						html.Class("small mb-0 mt-1"),
+						html.Style("white-space:pre-wrap"),
+						gomponents.Text(body),
+					),
+				)),
 			),
-			gomponents.If(body != "", html.Details(html.Class("mt-1"),
-				html.Summary(html.Class("small text-muted"), gomponents.Text("Details")),
-				html.Pre(html.Class("small mb-0 mt-1"), html.Style("white-space:pre-wrap"), gomponents.Text(body)))),
-		))
+		)
 	}
 
 	flush()
@@ -367,9 +447,18 @@ func renderCommitList(commits []ghCommit, in []bool, days int, pager gomponents.
 
 	return gomponents.Group([]gomponents.Node{
 		gomponents.Group(groups[:days]),
-		html.Button(html.Type("button"), html.Class("btn btn-outline-secondary mb-3"),
-			gomponents.Attr("onclick", "this.nextElementSibling.classList.remove('d-none');this.remove()"),
-			html.I(html.Class("fa-solid fa-chevron-down me-1")), gomponents.Textf("Show older commits (%d more)", hidden)),
+		html.Button(
+			html.Type("button"),
+			html.Class("btn btn-outline-secondary mb-3"),
+			gomponents.Attr(
+				"onclick",
+				"this.nextElementSibling.classList.remove('d-none');this.remove()",
+			),
+			html.I(
+				html.Class("fa-solid fa-chevron-down me-1"),
+			),
+			gomponents.Textf("Show older commits (%d more)", hidden),
+		),
 		html.Div(html.Class("d-none"), gomponents.Group(groups[days:]), pager),
 	})
 }
@@ -380,12 +469,27 @@ func renderChangelogPager(page, count int) gomponents.Node {
 		return nil
 	}
 
-	return html.Nav(html.Class("d-flex justify-content-between mb-3"),
-		gomponents.If(page > 1, html.A(html.Class("btn btn-outline-secondary"), html.Href("/api/admin/changelog?page="+strconv.Itoa(page-1)),
-			html.I(html.Class("fa-solid fa-chevron-left me-1")), gomponents.Text("Newer"))),
+	return html.Nav(
+		html.Class("d-flex justify-content-between mb-3"),
+		gomponents.If(
+			page > 1,
+			html.A(
+				html.Class("btn btn-outline-secondary"),
+				html.Href("/api/admin/changelog?page="+strconv.Itoa(page-1)),
+				html.I(html.Class("fa-solid fa-chevron-left me-1")),
+				gomponents.Text("Newer"),
+			),
+		),
 		html.Span(),
-		gomponents.If(count >= changelogPerPage, html.A(html.Class("btn btn-outline-secondary"), html.Href("/api/admin/changelog?page="+strconv.Itoa(page+1)),
-			gomponents.Text("Older"), html.I(html.Class("fa-solid fa-chevron-right ms-1")))),
+		gomponents.If(
+			count >= changelogPerPage,
+			html.A(
+				html.Class("btn btn-outline-secondary"),
+				html.Href("/api/admin/changelog?page="+strconv.Itoa(page+1)),
+				gomponents.Text("Older"),
+				html.I(html.Class("fa-solid fa-chevron-right ms-1")),
+			),
+		),
 	)
 }
 
@@ -415,10 +519,19 @@ func buildSummary() string {
 // renderBuildFooter shows the build in the footer; for admins it links to
 // the changelog.
 func renderBuildFooter(admin bool) gomponents.Node {
-	text := html.Small(html.Class("text-muted"), html.Title("Version · commit · build date"), gomponents.Text(buildSummary()))
+	text := html.Small(
+		html.Class("text-muted"),
+		html.Title("Version · commit · build date"),
+		gomponents.Text(buildSummary()),
+	)
 	if !admin {
 		return text
 	}
 
-	return html.A(html.Href("/api/admin/changelog"), html.Class("text-decoration-none"), html.Title("Changelog"), text)
+	return html.A(
+		html.Href("/api/admin/changelog"),
+		html.Class("text-decoration-none"),
+		html.Title("Changelog"),
+		text,
+	)
 }

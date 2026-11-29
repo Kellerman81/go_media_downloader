@@ -46,11 +46,14 @@ func (*Provider) GetProviderType() apiexternal_v2.DownloadProviderType {
 func (*Provider) GetProviderName() string { return "aria2" }
 
 type rpcResponse struct {
-	Result json.RawMessage `json:"result"`
-	Error  *struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-	} `json:"error"`
+	Result json.RawMessage   `json:"result"`
+	Error  *rpcResponseError `json:"error"`
+}
+
+// rpcResponseError is the Error part of rpcResponse.
+type rpcResponseError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
 }
 
 func (p *Provider) call(ctx context.Context, method string, result any, params ...any) error {
@@ -58,7 +61,9 @@ func (p *Provider) call(ctx context.Context, method string, result any, params .
 		params = append([]any{"token:" + p.secret}, params...)
 	}
 
-	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": "gmd", "method": method, "params": params})
+	body, err := json.Marshal(
+		map[string]any{"jsonrpc": "2.0", "id": "gmd", "method": method, "params": params},
+	)
 	if err != nil {
 		return err
 	}
@@ -66,9 +71,18 @@ func (p *Provider) call(ctx context.Context, method string, result any, params .
 	// aria2 answers RPC errors with HTTP 400 and the error in the body.
 	var resp rpcResponse
 
-	err = p.MakeRequestAcceptStatus(ctx, http.MethodPost, "", bytes.NewReader(body), func(r *http.Response) error {
-		return json.NewDecoder(r.Body).Decode(&resp)
-	}, nil, http.StatusBadRequest, http.StatusUnauthorized)
+	err = p.MakeRequestAcceptStatus(
+		ctx,
+		http.MethodPost,
+		"",
+		bytes.NewReader(body),
+		func(r *http.Response) error {
+			return json.NewDecoder(r.Body).Decode(&resp)
+		},
+		nil,
+		http.StatusBadRequest,
+		http.StatusUnauthorized,
+	)
 	if err != nil {
 		return err
 	}
@@ -90,7 +104,7 @@ func (p *Provider) AddTorrent(
 	ctx context.Context,
 	req apiexternal_v2.TorrentAddRequest,
 ) (*apiexternal_v2.TorrentAddResponse, error) {
-	options := map[string]string{}
+	options := make(map[string]string)
 	if req.SavePath != "" {
 		options["dir"] = req.SavePath
 	}
@@ -100,6 +114,7 @@ func (p *Provider) AddTorrent(
 	}
 
 	var gid string
+
 	if err := p.call(ctx, "aria2.addUri", &gid, []string{req.URL}, options); err != nil {
 		return nil, err
 	}

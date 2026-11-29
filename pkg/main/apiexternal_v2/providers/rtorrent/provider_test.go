@@ -61,7 +61,10 @@ func TestRawTorrentIsBase64AndHashReturned(t *testing.T) {
 
 	data := []byte("d4:info\x00\xffe")
 
-	if _, err := p.AddTorrent(context.Background(), apiexternal_v2.TorrentAddRequest{TorrentData: data}); err != nil {
+	if _, err := p.AddTorrent(
+		context.Background(),
+		apiexternal_v2.TorrentAddRequest{TorrentData: data},
+	); err != nil {
 		t.Fatal(err)
 	}
 

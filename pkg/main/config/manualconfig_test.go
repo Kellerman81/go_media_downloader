@@ -28,12 +28,14 @@ dont_upgrade = true
 	unset, over := cfg.Config[0], cfg.Config[1]
 
 	// Unset fields take [global]; upgrade has no global default, so it stays.
-	if unset.Identifiedby != "date" || !unset.DontSearch || unset.DontUpgrade || unset.Explicit.Has("dont_search") {
+	if unset.Identifiedby != "date" || !unset.DontSearch || unset.DontUpgrade ||
+		unset.Explicit.Has("dont_search") {
 		t.Errorf("unset entry = %+v", unset)
 	}
 
 	// Explicit values win, also an explicit false.
-	if over.Identifiedby != "ep" || over.DontSearch || !over.DontUpgrade || !over.Explicit.Has("dont_search") {
+	if over.Identifiedby != "ep" || over.DontSearch || !over.DontUpgrade ||
+		!over.Explicit.Has("dont_search") {
 		t.Errorf("explicit entry = %+v", over)
 	}
 
@@ -63,7 +65,12 @@ func manualConfigBenchData() []byte {
 		fmt.Fprintf(&b, "[[config]]\nname = \"Series %d\"\ntvdb_id = %d\n", i, 100000+i)
 
 		if i%5 == 0 {
-			fmt.Fprintf(&b, "alternatename = [\"Series %d (2013)\", \"The Series %d\"]\nidentifiedby = \"date\"\n", i, i)
+			fmt.Fprintf(
+				&b,
+				"alternatename = [\"Series %d (2013)\", \"The Series %d\"]\nidentifiedby = \"date\"\n",
+				i,
+				i,
+			)
 		}
 	}
 
@@ -104,9 +111,15 @@ func TestScanManualKeys(t *testing.T) {
 
 	// An inline array of entries isn't followed by the scan: the generic
 	// decode still finds the keys.
-	cfg, err := DecodeManualConfig([]byte("config = [{name = 'A', dont_search = false}, {name = 'B'}]\n[global]\nsearch = false\n"))
-	if err != nil || len(cfg.Config) != 2 || !cfg.Config[0].Explicit.Has("dont_search") || cfg.Config[0].DontSearch ||
-		cfg.Config[1].Explicit.Has("dont_search") || !cfg.Config[1].DontSearch {
+	cfg, err := DecodeManualConfig(
+		[]byte(
+			"config = [{name = 'A', dont_search = false}, {name = 'B'}]\n[global]\nsearch = false\n",
+		),
+	)
+	if err != nil || len(cfg.Config) != 2 || !cfg.Config[0].Explicit.Has("dont_search") ||
+		cfg.Config[0].DontSearch ||
+		cfg.Config[1].Explicit.Has("dont_search") ||
+		!cfg.Config[1].DontSearch {
 		t.Fatalf("inline array: %+v, %v", cfg, err)
 	}
 }

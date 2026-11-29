@@ -40,9 +40,9 @@ func apiAudiobooksDBList(ctx *gin.Context) {
 
 	if params.Limit > 0 {
 		query += " limit " + strconv.Itoa(
-			int(params.Limit), //nolint:gosec // safe: value within target type range
+			int(params.Limit),
 		) + " offset " + strconv.Itoa(
-			int(params.Offset), //nolint:gosec // safe: value within target type range
+			int(params.Offset),
 		)
 	}
 
@@ -88,9 +88,9 @@ func apiAudiobooksListGet(ctx *gin.Context) {
 
 	if params.Limit > 0 {
 		query += " limit " + strconv.Itoa(
-			int(params.Limit), //nolint:gosec // safe: value within target type range
+			int(params.Limit),
 		) + " offset " + strconv.Itoa(
-			int(params.Offset), //nolint:gosec // safe: value within target type range
+			int(params.Offset),
 		)
 	}
 
@@ -120,13 +120,25 @@ func apiAudiobookDelete(ctx *gin.Context) {
 	}
 
 	// Delete audiobook files first
-	if err := database.ExecNErr("DELETE FROM audiobook_files WHERE audiobook_id = ?", &id); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete audiobook files: " + err.Error()})
+	if err := database.ExecNErr(
+		"DELETE FROM audiobook_files WHERE audiobook_id = ?",
+		&id,
+	); err != nil {
+		ctx.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": "Failed to delete audiobook files: " + err.Error()},
+		)
+
 		return
 	}
+
 	// Delete the audiobook
 	if err := database.ExecNErr("DELETE FROM audiobooks WHERE id = ?", &id); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete audiobook: " + err.Error()})
+		ctx.JSON(
+			http.StatusInternalServerError,
+			gin.H{"error": "Failed to delete audiobook: " + err.Error()},
+		)
+
 		return
 	}
 
@@ -218,7 +230,16 @@ func apiAudiobooksSearchList(c *gin.Context) {
 // @Router       /api/audiobooks/search/missing/{name} [get].
 func apiAudiobooksSearchMissing(c *gin.Context) {
 	listName := c.Param(StrName)
-	dispatchNamedConfigJob(c, logger.StrAudiobook, logger.StrAudiobook, listName, logger.StrSearchMissingInc, logger.StrSearchMissingInc+"_", "Search", "Search started for audiobook list "+listName)
+	dispatchNamedConfigJob(
+		c,
+		logger.StrAudiobook,
+		logger.StrAudiobook,
+		listName,
+		logger.StrSearchMissingInc,
+		logger.StrSearchMissingInc+"_",
+		"Search",
+		"Search started for audiobook list "+listName,
+	)
 }
 
 // @Summary      Clear the download history of a group or list
@@ -268,7 +289,16 @@ func apiAudiobooksClearHistoryID(c *gin.Context) {
 // @Router       /api/audiobooks/search/authors/missing/{name} [get].
 func apiAudiobooksSearchAuthorsMissing(c *gin.Context) {
 	listName := c.Param(StrName)
-	dispatchNamedConfigJob(c, logger.StrAudiobook, logger.StrAudiobook, listName, logger.StrRssAuthors, logger.StrRssAuthors+"_", "Search", "Author search (missing) started for audiobook list "+listName)
+	dispatchNamedConfigJob(
+		c,
+		logger.StrAudiobook,
+		logger.StrAudiobook,
+		listName,
+		logger.StrRssAuthors,
+		logger.StrRssAuthors+"_",
+		"Search",
+		"Author search (missing) started for audiobook list "+listName,
+	)
 }
 
 // @Summary      Search audiobook upgrades by author
@@ -284,7 +314,16 @@ func apiAudiobooksSearchAuthorsMissing(c *gin.Context) {
 // @Router       /api/audiobooks/search/authors/upgrade/{name} [get].
 func apiAudiobooksSearchAuthorsUpgrade(c *gin.Context) {
 	listName := c.Param(StrName)
-	dispatchNamedConfigJob(c, logger.StrAudiobook, logger.StrAudiobook, listName, logger.StrRssAuthorsUpgrade, logger.StrRssAuthorsUpgrade+"_", "Search", "Author search (upgrade) started for audiobook list "+listName)
+	dispatchNamedConfigJob(
+		c,
+		logger.StrAudiobook,
+		logger.StrAudiobook,
+		listName,
+		logger.StrRssAuthorsUpgrade,
+		logger.StrRssAuthorsUpgrade+"_",
+		"Search",
+		"Author search (upgrade) started for audiobook list "+listName,
+	)
 }
 
 // @Summary      Refresh the metadata of all audiobooks
@@ -403,7 +442,13 @@ func apiRetagAuthorAudiobooks(c *gin.Context) {
 // @Failure      500  {object}  Jsonservererror  "The job could not be queued"
 // @Router       /api/audiobooks/tag/all [get].
 func apiRetagAllAudiobooks(c *gin.Context) {
-	dispatchConfigFuncAll(c, logger.StrAudiobook, logger.StrAudiobook, "Retag All Audiobooks", utils.RetagAllAudiobooks)
+	dispatchConfigFuncAll(
+		c,
+		logger.StrAudiobook,
+		logger.StrAudiobook,
+		"Retag All Audiobooks",
+		utils.RetagAllAudiobooks,
+	)
 }
 
 // @Summary      Refresh audiobook metadata (incremental)
@@ -440,6 +485,7 @@ func apiAudiobooksAddAuthor(c *gin.Context) {
 
 	if authorID == "" {
 		sendBadRequest(c, "author_id query parameter is required")
+
 		return
 	}
 
@@ -448,12 +494,14 @@ func apiAudiobooksAddAuthor(c *gin.Context) {
 	cfgp := config.GetSettingsMedia(cfgpstr)
 	if cfgp == nil {
 		sendBadRequest(c, "audiobook config not found: "+cfgpstr)
+
 		return
 	}
 
 	listid, ok := cfgp.ListsMapIdx[listName]
 	if !ok {
 		sendBadRequest(c, "list "+listName+" not found in "+cfgpstr)
+
 		return
 	}
 
@@ -470,6 +518,7 @@ func apiAudiobooksAddAuthor(c *gin.Context) {
 		"Data",
 	); err != nil {
 		sendDispatchError(c, err)
+
 		return
 	}
 

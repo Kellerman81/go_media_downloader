@@ -263,7 +263,10 @@ func (d *feedResults) addIRCMatch(
 			return
 		}
 
-		d.Audiobooks = append(d.Audiobooks, config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true})
+		d.Audiobooks = append(
+			d.Audiobooks,
+			config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true},
+		)
 
 	case config.MediaTypeBook:
 		author := strings.TrimSpace(m["author"])
@@ -271,7 +274,10 @@ func (d *feedResults) addIRCMatch(
 			return
 		}
 
-		d.Books = append(d.Books, config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true})
+		d.Books = append(
+			d.Books,
+			config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true},
+		)
 	}
 }
 
@@ -432,6 +438,7 @@ func (s *ircSession) run(ctx context.Context, cl *config.ListsConfig) {
 	for {
 		if ctx.Err() != nil {
 			s.remove()
+
 			return
 		}
 
@@ -440,6 +447,7 @@ func (s *ircSession) run(ctx context.Context, cl *config.ListsConfig) {
 		err := s.connectAndListen(ctx, cl)
 		if ctx.Err() != nil {
 			s.remove()
+
 			return
 		}
 
@@ -451,6 +459,7 @@ func (s *ircSession) run(ctx context.Context, cl *config.ListsConfig) {
 		}
 
 		s.mu.Lock()
+
 		idle := time.Since(s.lastDrain)
 		s.mu.Unlock()
 
@@ -473,6 +482,7 @@ func (s *ircSession) run(ctx context.Context, cl *config.ListsConfig) {
 		select {
 		case <-ctx.Done():
 			s.remove()
+
 			return
 
 		case <-time.After(backoff):
@@ -485,6 +495,7 @@ func (s *ircSession) run(ctx context.Context, cl *config.ListsConfig) {
 // remove detaches this session from the registry (only if still the active one).
 func (s *ircSession) remove() {
 	ircSessionsMu.Lock()
+
 	if ircSessions[s.key] == s {
 		delete(ircSessions, s.key)
 	}
@@ -559,11 +570,13 @@ func (s *ircSession) connectAndListen(ctx context.Context, cl *config.ListsConfi
 		// Self-terminate a live connection whose buffer is no longer drained
 		// (the list was disabled or removed).
 		s.mu.Lock()
+
 		idle := time.Since(s.lastDrain)
 		s.mu.Unlock()
 
 		if idle > ircIdleStop {
 			s.cancel()
+
 			return nil
 		}
 
@@ -581,6 +594,7 @@ func (s *ircSession) connectAndListen(ctx context.Context, cl *config.ListsConfi
 			if isTimeout(rerr) && ctx.Err() == nil && !identifyBy.IsZero() &&
 				!time.Now().Before(identifyBy) {
 				identified(false, "timeout")
+
 				continue
 			}
 
@@ -623,6 +637,7 @@ func (s *ircSession) connectAndListen(ctx context.Context, cl *config.ListsConfi
 		if !identifyBy.IsZero() {
 			if done, ok := ircIdentifyResult(line); done {
 				identified(ok, line)
+
 				continue
 			}
 
@@ -651,6 +666,7 @@ func (s *ircSession) connectAndListen(ctx context.Context, cl *config.ListsConfi
 				}
 
 				nickRetries++
+
 				nick += "_"
 
 				if err := send("NICK " + nick); err != nil {
@@ -701,6 +717,7 @@ func (*ircSession) joinChannels(send func(string) error, cl *config.ListsConfig)
 // buffer is full.
 func (s *ircSession) appendLine(text string) {
 	s.mu.Lock()
+
 	if len(s.buffer) >= ircBufferMax {
 		delete(s.attempts, s.buffer[0])
 		copy(s.buffer, s.buffer[1:])
@@ -810,6 +827,7 @@ func (s *ircSession) waitDrain(ctx context.Context, window time.Duration) []stri
 			return s.drain()
 		case <-ticker.C:
 			s.mu.Lock()
+
 			n := len(s.buffer)
 			s.mu.Unlock()
 
@@ -852,6 +870,7 @@ func dialIRC(
 	tlsConn := tls.Client(conn, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
 	if err = tlsConn.HandshakeContext(ctx); err != nil {
 		conn.Close()
+
 		return nil, err
 	}
 
@@ -966,12 +985,15 @@ func stripIRCFormatting(s string) string {
 		case 0x02, 0x0F, 0x11, 0x16, 0x1D, 0x1E, 0x1F:
 		case 0x03: // colour: \x03[fg[,bg]] with up to two digits each
 			fg := ircColorDigits(s, i+1)
+
 			i += fg
 
 			if fg > 0 && i+2 < len(s) && s[i+1] == ',' && isASCIIDigit(s[i+2]) {
 				i++
+
 				i += ircColorDigits(s, i+1)
 			}
+
 		default:
 			b.WriteByte(c)
 		}
@@ -1036,6 +1058,7 @@ func ircPrivmsg(line string) (ircMessage, bool) {
 // isTimeout reports whether err is a network timeout (idle read deadline).
 func isTimeout(err error) bool {
 	var netErr net.Error
+
 	return errors.As(err, &netErr) && netErr.Timeout()
 }
 

@@ -100,6 +100,7 @@ func (p *Provider) SearchBooks(
 	}
 
 	var response olSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", searchURL, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -115,6 +116,7 @@ func (p *Provider) SearchByISBN(
 	endpoint := fmt.Sprintf("/isbn/%s.json", url.PathEscape(isbn))
 
 	var response olEditionResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -135,6 +137,7 @@ func (p *Provider) GetBookByID(
 	endpoint := olKeyPath(id, "works") + ".json"
 
 	var response olWorkResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -151,6 +154,7 @@ func (p *Provider) GetAuthorByID(
 	endpoint := olKeyPath(id, "authors") + ".json"
 
 	var response olAuthorResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -170,6 +174,7 @@ func (p *Provider) GetBooksByAuthor(
 	}
 
 	var response olAuthorWorksResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -189,6 +194,7 @@ func (p *Provider) GetEditionsByWork(
 	}
 
 	var response olEditionsResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}

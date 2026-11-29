@@ -22,7 +22,10 @@ func TestSendNotification(t *testing.T) {
 	defer srv.Close()
 
 	p := NewProvider(srv.URL + "/api/webhooks/1/tok")
-	if _, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Title: "T", Message: "M"}); err != nil {
+	if _, err := p.SendNotification(
+		context.Background(),
+		apiexternal_v2.NotificationRequest{Title: "T", Message: "M"},
+	); err != nil {
 		t.Fatal(err)
 	}
 

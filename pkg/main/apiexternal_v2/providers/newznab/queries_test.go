@@ -1,8 +1,9 @@
 package newznab
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"testing"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 )
 
 func TestBuildURL(t *testing.T) {
@@ -47,7 +48,12 @@ func TestBuildURL(t *testing.T) {
 		},
 		{
 			name: "custom url path below indexer url gets the api key",
-			row:  config.IndexersConfig{Name: "ind", URL: "http://h/", Apikey: "k", Customurl: "/newznab/api"},
+			row: config.IndexersConfig{
+				Name:      "ind",
+				URL:       "http://h/",
+				Apikey:    "k",
+				Customurl: "/newznab/api",
+			},
 			want: "http://h/newznab/api?apikey=k&cat=2000&dl=1&t=search",
 		},
 		{
@@ -59,12 +65,22 @@ func TestBuildURL(t *testing.T) {
 		},
 		{
 			name: "full custom url gets the api key",
-			row:  config.IndexersConfig{Name: "ind", URL: "http://h", Apikey: "k", Customurl: "https://c/api?x=1"},
+			row: config.IndexersConfig{
+				Name:      "ind",
+				URL:       "http://h",
+				Apikey:    "k",
+				Customurl: "https://c/api?x=1",
+			},
 			want: "https://c/api?x=1&apikey=k&cat=2000&dl=1&t=search",
 		},
 		{
 			name: "full custom url already carrying the key",
-			row:  config.IndexersConfig{Name: "ind", URL: "http://h", Apikey: "k", Customurl: "https://c/api?apikey=zz"},
+			row: config.IndexersConfig{
+				Name:      "ind",
+				URL:       "http://h",
+				Apikey:    "k",
+				Customurl: "https://c/api?apikey=zz",
+			},
 			want: "https://c/api?apikey=zz&cat=2000&dl=1&t=search",
 		},
 		{

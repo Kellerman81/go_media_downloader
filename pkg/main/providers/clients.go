@@ -94,7 +94,10 @@ func DownloadClientTypeNames() []string {
 
 // IsTorrentClient reports whether dlType is a torrent client.
 func IsTorrentClient(dlType string) bool {
-	i := slices.IndexFunc(downloadClientTypes, func(t DownloadClientType) bool { return t.Name == dlType })
+	i := slices.IndexFunc(
+		downloadClientTypes,
+		func(t DownloadClientType) bool { return t.Name == dlType },
+	)
 
 	return i >= 0 && downloadClientTypes[i].Torrent
 }
@@ -157,20 +160,35 @@ func NewDownloadClient(dlCfg *config.DownloaderConfig) (any, error) {
 		return aria2.NewProvider(host, port, dlCfg.Password, useSSL, rpcPath), nil
 
 	case "flood":
-		return flood.NewProvider(buildBaseURL(dlCfg.Hostname, dlCfg.Port, 3000), dlCfg.Username, dlCfg.Password)
+		return flood.NewProvider(
+			buildBaseURL(dlCfg.Hostname, dlCfg.Port, 3000),
+			dlCfg.Username,
+			dlCfg.Password,
+		)
 
 	case "utorrent":
-		return utorrent.NewProvider(buildBaseURL(dlCfg.Hostname, dlCfg.Port, 8080), dlCfg.Username, dlCfg.Password)
+		return utorrent.NewProvider(
+			buildBaseURL(dlCfg.Hostname, dlCfg.Port, 8080),
+			dlCfg.Username,
+			dlCfg.Password,
+		)
 
 	case "rqbit":
-		return rqbit.NewProvider(buildBaseURL(dlCfg.Hostname, dlCfg.Port, 3030), dlCfg.Username, dlCfg.Password), nil
+		return rqbit.NewProvider(
+			buildBaseURL(dlCfg.Hostname, dlCfg.Port, 3030),
+			dlCfg.Username,
+			dlCfg.Password,
+		), nil
 
 	case "tribler":
 		if dlCfg.Password == "" {
 			return nil, fmt.Errorf("downloader %q: %w", dlCfg.Name, errNoAPIKey)
 		}
 
-		return tribler.NewProvider(buildBaseURL(dlCfg.Hostname, dlCfg.Port, 20100), dlCfg.Password), nil
+		return tribler.NewProvider(
+			buildBaseURL(dlCfg.Hostname, dlCfg.Port, 20100),
+			dlCfg.Password,
+		), nil
 
 	case "downloadstation":
 		return downloadstation.NewProvider(
@@ -281,6 +299,7 @@ func SyncIndexerProviders() {
 		configured[idxCfg.Name] = struct{}{}
 
 		indexerMu.Lock()
+
 		built, ok := indexerConfigs[idxCfg.Name]
 		indexerMu.Unlock()
 
@@ -311,6 +330,7 @@ func registerIndexer(idxCfg *config.IndexersConfig) *newznab.Provider {
 	defer indexerMu.Unlock()
 
 	SetIndexer(idxCfg.Name, provider)
+
 	indexerConfigs[idxCfg.Name] = pcfg
 
 	return provider

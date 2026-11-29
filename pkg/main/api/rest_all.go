@@ -121,6 +121,7 @@ func checkauth(c *gin.Context) {
 	if !ok {
 		sendUnauthorized(c, "unauthorized - no apikey in query")
 		c.Abort()
+
 		return
 	}
 
@@ -141,12 +142,14 @@ func checkauth(c *gin.Context) {
 	if apikey == "" {
 		sendUnauthorized(c, "unauthorized - wrong apikey in query")
 		c.Abort()
+
 		return
 	}
 
 	if subtle.ConstantTimeCompare([]byte(apikey), []byte(expected)) != 1 {
 		sendUnauthorized(c, "unauthorized - wrong apikey in query")
 		c.Abort()
+
 		return
 	}
 

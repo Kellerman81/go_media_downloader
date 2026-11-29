@@ -388,6 +388,7 @@ func runUnpack(
 	args []string,
 ) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, command, args...)
+
 	cmd.Dir = filepath.Dir(archivePath)
 
 	if !streamsToStdout(args) {
@@ -517,10 +518,12 @@ func unpackArchivesInFolder(
 				Str(logger.StrFile, archiveFiles[i]).
 				Err(err).
 				Msg("Archive already extracted, skipping")
+
 			continue
 		}
 
 		activeUnpacks.Store(extractPath, struct{}{})
+
 		err := extractArchive(ctx, archiveFiles[i], extractPath)
 		activeUnpacks.Delete(extractPath)
 
@@ -570,7 +573,7 @@ func unpackInProgress(folder string, extracted []string) bool {
 
 	_ = filepath.WalkDir(folder, func(fpath string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() || !logger.HasSuffixI(d.Name(), "_unpack") {
-			return nil
+			return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 		}
 
 		if _, ok := activeUnpacks.Load(fpath); ok {

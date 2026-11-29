@@ -11,7 +11,13 @@ import (
 // weekday and hour.
 func TestComputeViewStats(t *testing.T) {
 	s := func(title, mode, start, end string, secs float64) database.PlaySession {
-		return database.PlaySession{Title: title, Mode: mode, StartedAt: start, EndedAt: end, Seconds: secs}
+		return database.PlaySession{
+			Title:     title,
+			Mode:      mode,
+			StartedAt: start,
+			EndedAt:   end,
+			Seconds:   secs,
+		}
 	}
 
 	v := computeViewStats([]database.PlaySession{

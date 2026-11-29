@@ -593,6 +593,7 @@ func convertRecordingToTrack(recording *mbRecordingResponse) *apiexternal_v2.Tra
 // Layout is selected by string length to avoid trying every format on each call.
 func parseMBDate(dateStr string) time.Time {
 	var layout string
+
 	switch len(dateStr) {
 	case 10:
 		layout = "2006-01-02"
@@ -616,6 +617,7 @@ func parseMBDate(dateStr string) time.Time {
 func extractYear(dateStr string) int {
 	if len(dateStr) >= 4 {
 		var year int
+
 		if _, err := time.Parse("2006", dateStr[:4]); err == nil {
 			year = parseMBDate(dateStr[:4]).Year()
 			return year

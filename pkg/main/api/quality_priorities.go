@@ -44,14 +44,23 @@ var qpSingleLists = []struct {
 	entries func() []database.Qualities
 	active  func(q *config.QualityConfig) bool
 }{
-	{qpList{"codec", "Video Codec"}, func() []database.Qualities { return database.DBConnect.GetcodecsIn },
-		func(q *config.QualityConfig) bool { return q.UseForPriorityCodec }},
-	{qpList{"audio", "Audio Codec"}, func() []database.Qualities { return database.DBConnect.GetaudiosIn },
-		func(q *config.QualityConfig) bool { return q.UseForPriorityAudio }},
+	{
+		qpList{"codec", "Video Codec"},
+		func() []database.Qualities { return database.DBConnect.GetcodecsIn },
+		func(q *config.QualityConfig) bool { return q.UseForPriorityCodec },
+	},
+	{
+		qpList{"audio", "Audio Codec"},
+		func() []database.Qualities { return database.DBConnect.GetaudiosIn },
+		func(q *config.QualityConfig) bool { return q.UseForPriorityAudio },
+	},
 	// Audio formats rank music and audiobook releases, only with Use Audio
 	// Format For Priority (parser and searcher skip them otherwise).
-	{qpList{"audio_format", "Audio Format"}, func() []database.Qualities { return database.DBConnect.GetaudioformatsIn },
-		func(q *config.QualityConfig) bool { return q.UseForPriorityAudioFormat }},
+	{
+		qpList{"audio_format", "Audio Format"},
+		func() []database.Qualities { return database.DBConnect.GetaudioformatsIn },
+		func(q *config.QualityConfig) bool { return q.UseForPriorityAudioFormat },
+	},
 }
 
 // qpEntry is one list entry with its effective value in a profile.
@@ -72,6 +81,7 @@ func qpWanted(list []string, name string) bool {
 // qpLists returns the lists that count for the profile, in display order.
 func qpLists(q *config.QualityConfig) []qpList {
 	var lists []qpList
+
 	if q.UseForPriorityResolution || q.UseForPriorityQuality {
 		lists = append(lists, qpList{qpPairKey, "Resolution + Source"})
 	}
@@ -110,7 +120,10 @@ func qpEntries(q *config.QualityConfig, key string) []qpEntry {
 				}
 
 				rv, qv, _ = previewCombinedReorder(q, r.Name, ql.Name, rv, qv)
-				entries = append(entries, qpEntry{Name: r.Name + "," + ql.Name, Value: rv + qv, Wanted: true})
+				entries = append(
+					entries,
+					qpEntry{Name: r.Name + "," + ql.Name, Value: rv + qv, Wanted: true},
+				)
 			}
 		}
 	} else {
@@ -140,7 +153,8 @@ func qpEntries(q *config.QualityConfig, key string) []qpEntry {
 // a single list's entries.
 func qpManaged(r *config.QualityReorderConfig, key string, names []string) bool {
 	if key == qpPairKey {
-		return strings.EqualFold(r.ReorderType, "combined_res_qual") && qpContainsFold(names, r.Name)
+		return strings.EqualFold(r.ReorderType, "combined_res_qual") &&
+			qpContainsFold(names, r.Name)
 	}
 
 	return strings.EqualFold(r.ReorderType, key) && qpContainsFold(names, r.Name)
@@ -192,6 +206,7 @@ func qpAssign(current []qpEntry, order []string, natural map[string]int) map[str
 		hasHi, hasLo := i > 0, j < len(order)
 
 		var hi, lo int
+
 		if hasHi {
 			hi = values[strings.ToLower(order[i-1])]
 		}
@@ -283,7 +298,8 @@ func qpAssignSlots(current []qpEntry, order []string) map[string]int {
 	for i, name := range order {
 		v := current[i].Value
 
-		moved := !strings.EqualFold(name, current[i].Name) || (i > 0 && !strings.EqualFold(order[i-1], current[i-1].Name))
+		moved := !strings.EqualFold(name, current[i].Name) ||
+			(i > 0 && !strings.EqualFold(order[i-1], current[i-1].Name))
 		if i > 0 && v >= prev && moved {
 			v = prev - 1
 		}
@@ -312,7 +328,12 @@ func qpCheckOrder(label string, current []qpEntry, order []string) error {
 	}
 
 	if len(seen) != len(want) {
-		return fmt.Errorf("%s: %d of %d entries sent - reload the page", label, len(seen), len(want))
+		return fmt.Errorf(
+			"%s: %d of %d entries sent - reload the page",
+			label,
+			len(seen),
+			len(want),
+		)
 	}
 
 	return nil
@@ -322,7 +343,10 @@ func qpCheckOrder(label string, current []qpEntry, order []string) error {
 // (list key -> entry names, best first) and the rules the editor generated.
 // Rules the editor doesn't manage are kept in place; generated rules are
 // appended, after any position rule, so their value is final.
-func qpBuildRules(q *config.QualityConfig, orders map[string][]string) (merged, generated []config.QualityReorderConfig, err error) {
+func qpBuildRules(
+	q *config.QualityConfig,
+	orders map[string][]string,
+) (merged, generated []config.QualityReorderConfig, err error) {
 	lists := qpLists(q)
 	current := make(map[string][]qpEntry, len(lists))
 
@@ -336,9 +360,16 @@ func qpBuildRules(q *config.QualityConfig, orders map[string][]string) (merged, 
 	// The profile without editor rules gives each entry's natural value; a
 	// rule is only needed where the new value differs from it.
 	natural := *q
-	natural.QualityReorder = slices.DeleteFunc(slices.Clone(q.QualityReorder), func(r config.QualityReorderConfig) bool {
-		return slices.ContainsFunc(lists, func(l qpList) bool { return qpManaged(&r, l.Key, entryNames(current[l.Key])) })
-	})
+
+	natural.QualityReorder = slices.DeleteFunc(
+		slices.Clone(q.QualityReorder),
+		func(r config.QualityReorderConfig) bool {
+			return slices.ContainsFunc(
+				lists,
+				func(l qpList) bool { return qpManaged(&r, l.Key, entryNames(current[l.Key])) },
+			)
+		},
+	)
 
 	merged = slices.Clone(natural.QualityReorder)
 
@@ -361,7 +392,10 @@ func qpBuildRules(q *config.QualityConfig, orders map[string][]string) (merged, 
 				continue
 			}
 
-			generated = append(generated, config.QualityReorderConfig{Name: name, ReorderType: ruleType, Newpriority: v})
+			generated = append(
+				generated,
+				config.QualityReorderConfig{Name: name, ReorderType: ruleType, Newpriority: v},
+			)
 		}
 	}
 
@@ -402,7 +436,9 @@ func qpEntryLabel(key, name string) string {
 }
 
 // qpFormRules reads the profile and the posted orders and builds the rules.
-func qpFormRules(c *gin.Context) (q *config.QualityConfig, merged, generated []config.QualityReorderConfig, err error) {
+func qpFormRules(
+	c *gin.Context,
+) (q *config.QualityConfig, merged, generated []config.QualityReorderConfig, err error) {
 	if err := c.Request.ParseForm(); err != nil {
 		return nil, nil, nil, err
 	}
@@ -428,7 +464,9 @@ func qpFormRules(c *gin.Context) (q *config.QualityConfig, merged, generated []c
 func adminPageQualityPriorities(ctx *gin.Context) {
 	var names []string
 
-	config.RangeSettingsQuality(func(name string, _ *config.QualityConfig) { names = append(names, name) })
+	config.RangeSettingsQuality(
+		func(name string, _ *config.QualityConfig) { names = append(names, name) },
+	)
 	slices.Sort(names)
 
 	selected := ctx.Query("profile")
@@ -436,9 +474,21 @@ func adminPageQualityPriorities(ctx *gin.Context) {
 		selected = ""
 	}
 
-	options := []gomponents.Node{html.Option(html.Value(""), gomponents.Text("-- select a quality profile --"))}
+	options := make([]gomponents.Node, 0, 1+len(names))
+
+	options = append(options,
+		html.Option(html.Value(""), gomponents.Text("-- select a quality profile --")),
+	)
+
 	for _, n := range names {
-		options = append(options, html.Option(html.Value(n), gomponents.If(n == selected, html.Selected()), gomponents.Text(n)))
+		options = append(
+			options,
+			html.Option(
+				html.Value(n),
+				gomponents.If(n == selected, html.Selected()),
+				gomponents.Text(n),
+			),
+		)
 	}
 
 	trigger := "change"
@@ -460,8 +510,13 @@ func adminPageQualityPriorities(ctx *gin.Context) {
 				html.P(html.Class("text-muted small"), gomponents.Text(
 					"Each list shows the profile's current order and values, best first. Drag entries (or use ↑ ↓) into the order you want: "+
 						"an entry takes the value of the slot it is moved to, so only moved entries get rules and everything else keeps its value. "+
-						"Releases where a part isn't recognized count 0 for that part; entries with negative values rank below them.")),
-				html.Label(html.Class("form-label"), html.For("qpProfile"), gomponents.Text("Quality Profile")),
+						"Releases where a part isn't recognized count 0 for that part; entries with negative values rank below them.",
+				)),
+				html.Label(
+					html.Class("form-label"),
+					html.For("qpProfile"),
+					gomponents.Text("Quality Profile"),
+				),
 				html.Select(
 					html.ID("qpProfile"), html.Name("profile"), html.Class("form-select"),
 					hx.Get("/api/admin/quality-priorities/editor"),
@@ -484,12 +539,17 @@ func HandleQualityPrioritiesEditor(c *gin.Context) {
 	q := config.GetSettingsQuality(c.Query("profile"))
 	if q == nil {
 		c.String(http.StatusOK, "")
+
 		return
 	}
 
 	lists := qpLists(q)
 	if len(lists) == 0 {
-		c.String(http.StatusOK, renderAlert("This profile uses no category for its priority.", "info"))
+		c.String(
+			http.StatusOK,
+			renderAlert("This profile uses no category for its priority.", "info"),
+		)
+
 		return
 	}
 
@@ -502,7 +562,10 @@ func HandleQualityPrioritiesEditor(c *gin.Context) {
 				note += " · not wanted"
 			}
 
-			items = append(items, qpItem(qpEntryLabel(l.Key, e.Name), "order_"+l.Key, e.Name, e.Wanted, note))
+			items = append(
+				items,
+				qpItem(qpEntryLabel(l.Key, e.Name), "order_"+l.Key, e.Name, e.Wanted, note),
+			)
 		}
 
 		col := "col-12 col-md-6 col-xl-3"
@@ -513,7 +576,11 @@ func HandleQualityPrioritiesEditor(c *gin.Context) {
 		columns = append(columns, html.Div(
 			html.Class(col+" mb-3"),
 			html.Div(html.Class("mb-2"), html.Strong(gomponents.Text(l.Label))),
-			html.Ul(html.Class("list-group qp-list"), html.Data("qp-sortable", "true"), gomponents.Group(items)),
+			html.Ul(
+				html.Class("list-group qp-list"),
+				html.Data("qp-sortable", "true"),
+				gomponents.Group(items),
+			),
 		))
 	}
 
@@ -523,8 +590,10 @@ func HandleQualityPrioritiesEditor(c *gin.Context) {
 		on    bool
 		label string
 	}{
-		{q.UseForPriorityResolution, "resolution"}, {q.UseForPriorityQuality, "source"},
-		{q.UseForPriorityCodec, "codec"}, {q.UseForPriorityAudio, "audio"},
+		{q.UseForPriorityResolution, "resolution"},
+		{q.UseForPriorityQuality, "source"},
+		{q.UseForPriorityCodec, "codec"},
+		{q.UseForPriorityAudio, "audio"},
 		// Named only for audio profiles (no video switch on).
 		{q.UseForPriorityAudioFormat || q.UseForPriorityResolution || q.UseForPriorityQuality ||
 			q.UseForPriorityCodec || q.UseForPriorityAudio, "audio format"},
@@ -534,7 +603,7 @@ func HandleQualityPrioritiesEditor(c *gin.Context) {
 		}
 	}
 
-	notes := []gomponents.Node{}
+	notes := make([]gomponents.Node, 0)
 	if len(off) > 0 {
 		notes = append(notes, html.P(html.Class("small text-muted"), gomponents.Text(
 			"Not used for priority by this profile, so not listed: "+strings.Join(off, ", ")+
@@ -581,8 +650,18 @@ func qpItem(label, field, value string, wanted bool, note string) gomponents.Nod
 		html.I(html.Class("fas fa-grip-vertical me-2 text-muted")),
 		html.Span(html.Class("flex-grow-1"), gomponents.Text(label)),
 		html.Small(html.Class("text-muted me-2"), gomponents.Text(note)),
-		html.Button(html.Type("button"), html.Class("btn btn-sm btn-link p-0 me-1 qp-up"), gomponents.Attr("aria-label", "Move up"), gomponents.Text("↑")),
-		html.Button(html.Type("button"), html.Class("btn btn-sm btn-link p-0 qp-down"), gomponents.Attr("aria-label", "Move down"), gomponents.Text("↓")),
+		html.Button(
+			html.Type("button"),
+			html.Class("btn btn-sm btn-link p-0 me-1 qp-up"),
+			gomponents.Attr("aria-label", "Move up"),
+			gomponents.Text("↑"),
+		),
+		html.Button(
+			html.Type("button"),
+			html.Class("btn btn-sm btn-link p-0 qp-down"),
+			gomponents.Attr("aria-label", "Move down"),
+			gomponents.Text("↓"),
+		),
 		html.Input(html.Type("hidden"), html.Name(field), html.Value(value)),
 	)
 }
@@ -593,10 +672,12 @@ func HandleQualityPrioritiesGenerate(c *gin.Context) {
 	q, merged, generated, err := qpFormRules(c)
 	if err != nil {
 		c.String(http.StatusOK, renderAlert(err.Error(), "danger"))
+
 		return
 	}
 
 	after := *q
+
 	after.QualityReorder = merged
 
 	tables := make([]gomponents.Node, 0)
@@ -626,16 +707,20 @@ func HandleQualityPrioritiesGenerate(c *gin.Context) {
 			html.Class("col-12 col-xl-6 mb-3"),
 			html.Strong(gomponents.Text(l.Label)),
 			html.Div(html.Style("max-height: 420px; overflow-y: auto;"),
-				html.Table(html.Class("table table-sm"),
-					html.THead(html.Tr(html.Th(gomponents.Text("#")), html.Th(gomponents.Text("Entry")),
-						html.Th(gomponents.Text("Value")), html.Th(gomponents.Text("Before")))),
+				html.Table(
+					html.Class("table table-sm"),
+					html.THead(
+						html.Tr(html.Th(gomponents.Text("#")), html.Th(gomponents.Text("Entry")),
+							html.Th(gomponents.Text("Value")), html.Th(gomponents.Text("Before"))),
+					),
 					html.TBody(gomponents.Group(rows)),
 				)),
 		))
 	}
 
-	var saveButton gomponents.Node = html.P(html.Class("text-muted"),
+	saveButton := html.P(html.Class("text-muted"),
 		gomponents.Text("The order matches the profile already; nothing to save."))
+
 	if !slices.Equal(merged, q.QualityReorder) {
 		saveButton = html.Button(
 			html.Type("button"), html.Class("btn btn-success"),
@@ -652,13 +737,19 @@ func HandleQualityPrioritiesGenerate(c *gin.Context) {
 			html.H5(gomponents.Text("Resulting order")),
 			html.Div(html.Class("row"), gomponents.Group(tables)),
 		)),
-		html.Div(html.Class("card border-0 shadow-sm mb-4"), html.Div(html.Class("card-body"),
+		html.Div(html.Class("card border-0 shadow-sm mb-4"), html.Div(
+			html.Class("card-body"),
 			html.H5(gomponents.Text("Reorder rules for "+q.Name)),
 			html.P(html.Class("small text-muted"), gomponents.Text(fmt.Sprintf(
 				"%d generated rule(s); the profile's other %d rule(s) are kept. This is the complete reorder list that will be saved:",
-				len(generated), len(merged)-len(generated)))),
-			html.Pre(html.Class("bg-light p-3 small"), html.Style("max-height: 360px; overflow-y: auto;"),
-				gomponents.Text(qpRulesTOML(merged))),
+				len(generated),
+				len(merged)-len(generated),
+			))),
+			html.Pre(
+				html.Class("bg-body-tertiary p-3 small"),
+				html.Style("max-height: 360px; overflow-y: auto;"),
+				gomponents.Text(qpRulesTOML(merged)),
+			),
 			saveButton,
 			html.Div(html.ID("qpSaveResult"), html.Class("mt-3")),
 		)),
@@ -671,14 +762,19 @@ func HandleQualityPrioritiesSave(c *gin.Context) {
 	q, merged, _, err := qpFormRules(c)
 	if err != nil {
 		c.String(http.StatusOK, renderAlert(err.Error(), "danger"))
+
 		return
 	}
 
 	updated := *q
+
 	updated.QualityReorder = merged
 
-	if err := config.UpdateCfgEntry(config.Conf{Name: "quality_" + q.Name, Data: updated}); err != nil {
+	if err := config.UpdateCfgEntry(
+		config.Conf{Name: "quality_" + q.Name, Data: updated},
+	); err != nil {
 		c.String(http.StatusOK, renderAlert("Saving failed: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -686,9 +782,14 @@ func HandleQualityPrioritiesSave(c *gin.Context) {
 	parser.GenerateCutoffPriorities()
 
 	// data-qp-saved tells the overlay (openPriorityEditor) that rules changed.
-	c.String(http.StatusOK, `<div data-qp-saved="`+stdhtml.EscapeString(q.Name)+`">`+renderAlert(fmt.Sprintf(
-		"Saved %d reorder rules to %s and rebuilt the priorities. Stored file priorities update on the next scan.",
-		len(merged), q.Name), "success")+`</div>`)
+	c.String(
+		http.StatusOK,
+		`<div data-qp-saved="`+stdhtml.EscapeString(q.Name)+`">`+renderAlert(fmt.Sprintf(
+			"Saved %d reorder rules to %s and rebuilt the priorities. Stored file priorities update on the next scan.",
+			len(merged),
+			q.Name,
+		), "success")+`</div>`,
+	)
 }
 
 const qpStyles = `

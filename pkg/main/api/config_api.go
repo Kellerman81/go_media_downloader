@@ -48,6 +48,7 @@ func redactConfigSecrets(v any) any {
 	}
 
 	var out any
+
 	if err := json.Unmarshal(b, &out); err != nil {
 		return nil
 	}
@@ -139,6 +140,7 @@ func mergeRedacted(cur, old any) bool {
 		o, _ := old.([]any)
 		for i, v := range c {
 			var ov any
+
 			if i < len(o) {
 				ov = o[i]
 			}
@@ -283,6 +285,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 	switch left {
 	case "general":
 		var getcfg config.GeneralConfig
+
 		if !bindJSONWithValidation(ctx, &getcfg) {
 			return
 		}
@@ -293,6 +296,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 	case "downloader":
 		var getcfg config.DownloaderConfig
+
 		if !bindJSONWithValidation(ctx, &getcfg) {
 			return
 		}
@@ -303,6 +307,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 	case logger.StrImdb:
 		var getcfg config.ImdbConfig
+
 		if !bindJSONWithValidation(ctx, &getcfg) {
 			return
 		}
@@ -313,6 +318,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 	case "indexer":
 		var getcfg config.IndexersConfig
+
 		if !bindJSONWithValidation(ctx, &getcfg) {
 			return
 		}
@@ -323,6 +329,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 	case "list":
 		var getcfg config.ListsConfig
+
 		if !bindJSONWithValidation(ctx, &getcfg) {
 			return
 		}
@@ -333,6 +340,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 	case "serie", "movie":
 		var getcfg config.MediaTypeConfig
+
 		if !bindJSONWithValidation(ctx, &getcfg) {
 			return
 		}
@@ -343,6 +351,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 	case "notification":
 		var getcfg config.NotificationConfig
+
 		if !bindJSONWithValidation(ctx, &getcfg) {
 			return
 		}
@@ -353,6 +362,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 	case "path":
 		var getcfg config.PathsConfig
+
 		if !bindJSONWithValidation(ctx, &getcfg) {
 			return
 		}
@@ -363,6 +373,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 	case "quality":
 		var getcfg config.QualityConfig
+
 		if !bindJSONWithValidation(ctx, &getcfg) {
 			return
 		}
@@ -373,6 +384,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 	case "regex":
 		var getcfg config.RegexConfig
+
 		if !bindJSONWithValidation(ctx, &getcfg) {
 			return
 		}
@@ -383,6 +395,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 	case "scheduler":
 		var getcfg config.SchedulerConfig
+
 		if !bindJSONWithValidation(ctx, &getcfg) {
 			return
 		}
@@ -393,11 +406,13 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 	default:
 		sendBadRequest(ctx, "Unknown config type: "+left)
+
 		return
 	}
 
 	if err != nil {
 		sendBadRequest(ctx, "Failed to update config: "+err.Error())
+
 		return
 	}
 

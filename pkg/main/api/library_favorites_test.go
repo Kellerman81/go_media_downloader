@@ -38,7 +38,10 @@ func TestLibraryFavorite(t *testing.T) {
 		t.Fatalf("favorites: %v", favs)
 	}
 
-	if lists := database.GetPlaylists("admin"); len(lists) != 1 || lists[0].Name != favoritesName || lists[0].Items != 2 {
+	if lists := database.GetPlaylists(
+		"admin",
+	); len(lists) != 1 || lists[0].Name != favoritesName ||
+		lists[0].Items != 2 {
 		t.Fatalf("playlists: %+v", lists)
 	}
 

@@ -58,12 +58,21 @@ func (p *Provider) SendNotification(
 	}
 
 	// JSON publishing keeps non-ASCII titles intact; the Title header would not.
-	body, err := json.Marshal(map[string]string{"topic": topic, "title": req.Title, "message": req.Message})
+	body, err := json.Marshal(
+		map[string]string{"topic": topic, "title": req.Title, "message": req.Message},
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := p.MakeRequest(ctx, http.MethodPost, "/", bytes.NewReader(body), nil, nil); err != nil {
+	if err := p.MakeRequest(
+		ctx,
+		http.MethodPost,
+		"/",
+		bytes.NewReader(body),
+		nil,
+		nil,
+	); err != nil {
 		return nil, err
 	}
 

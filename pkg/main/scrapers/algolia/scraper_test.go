@@ -2,7 +2,6 @@ package algolia
 
 import (
 	"context"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"io"
 	"net/http"
 	"net/url"
@@ -10,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
@@ -573,7 +573,11 @@ func (f *fakeTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		f.bodies = append(f.bodies, string(b))
 	}
 
-	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(f.handle(r))), Header: http.Header{}}, nil
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Body:       io.NopCloser(strings.NewReader(f.handle(r))),
+		Header:     http.Header{},
+	}, nil
 }
 
 func plotTestDB(t *testing.T) {
@@ -608,12 +612,17 @@ func TestBackfillPlots(t *testing.T) {
 	ft := &fakeTransport{handle: func(*http.Request) string {
 		return `{"results":[{"nbHits":2,"hits":[{"clip_id":101,"description":"Plot A"},{"clip_id":103,"description":""}]}]}`
 	}}
-	s := &Scraper{config: &Config{SiteName: "site"}, client: &http.Client{Transport: ft}, dbserieID: 1}
+	s := &Scraper{
+		config:    &Config{SiteName: "site"},
+		client:    &http.Client{Transport: ft},
+		dbserieID: 1,
+	}
 
 	s.backfillPlots(context.Background())
 
 	// One request for the episodes without a plot and a numeric id.
-	if len(ft.bodies) != 1 || !strings.Contains(ft.bodies[0], url.QueryEscape("clip_id=103 OR clip_id=101")) ||
+	if len(ft.bodies) != 1 ||
+		!strings.Contains(ft.bodies[0], url.QueryEscape("clip_id=103 OR clip_id=101")) ||
 		!strings.Contains(ft.bodies[0], "hitsPerPage=2") {
 		t.Errorf("requests = %q", ft.bodies)
 	}

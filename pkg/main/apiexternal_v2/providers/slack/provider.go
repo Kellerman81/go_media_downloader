@@ -55,7 +55,14 @@ func (p *Provider) SendNotification(
 		return nil, err
 	}
 
-	if err := p.MakeRequest(ctx, http.MethodPost, p.webhookURL, bytes.NewReader(body), nil, nil); err != nil {
+	if err := p.MakeRequest(
+		ctx,
+		http.MethodPost,
+		p.webhookURL,
+		bytes.NewReader(body),
+		nil,
+		nil,
+	); err != nil {
 		return nil, err
 	}
 

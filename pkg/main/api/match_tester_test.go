@@ -24,14 +24,22 @@ func TestRenderMTUpgrade(t *testing.T) {
 		check structure.AlbumUpgradeCheck
 		want  []string
 	}{
-		{"empty library", structure.AlbumUpgradeCheck{Allowed: true}, []string{"no files of this release yet"}},
+		{
+			"empty library",
+			structure.AlbumUpgradeCheck{Allowed: true},
+			[]string{"no files of this release yet"},
+		},
 		{"blocked", structure.AlbumUpgradeCheck{
 			Existing: lib, OldPriority: 110, NewPriority: 110, NewFiles: 1,
 		}, []string{"Processing will stop", "110 for the new files vs 110", "1 - Kapitel 1.mp3", "alert-danger"}},
 		{"upgrade", structure.AlbumUpgradeCheck{
 			Existing: lib, OldPriority: 100, NewPriority: 120, NewFiles: 1, Allowed: true,
 		}, []string{"count as an upgrade", "alert-info"}},
-		{"not compared", structure.AlbumUpgradeCheck{Existing: lib, Allowed: true}, []string{"do not block"}},
+		{
+			"not compared",
+			structure.AlbumUpgradeCheck{Existing: lib, Allowed: true},
+			[]string{"do not block"},
+		},
 	}
 
 	for _, tc := range cases {
@@ -125,7 +133,11 @@ func TestMTSources(t *testing.T) {
 	}
 
 	value := "0|" + filepath.Join(unprocessed, "no_match")
-	if idx, path, _, ok := mtResolveSource(cfgp, value); !ok || idx != 0 || path != filepath.Join(unprocessed, "no_match") {
+	if idx, path, _, ok := mtResolveSource(
+		cfgp,
+		value,
+	); !ok || idx != 0 ||
+		path != filepath.Join(unprocessed, "no_match") {
 		t.Errorf("resolve %q: %d %q %v", value, idx, path, ok)
 	}
 
@@ -162,7 +174,8 @@ func TestRenderMatchTesterPageGroupsConfigsByKind(t *testing.T) {
 		t.Error("group for a kind without config")
 	}
 
-	if mtKindOf(config.MediaTypeAudiobook).Key != "album" || mtKindOf(config.MediaTypeMovie).Key != "movie" {
+	if mtKindOf(config.MediaTypeAudiobook).Key != "album" ||
+		mtKindOf(config.MediaTypeMovie).Key != "movie" {
 		t.Error("kind from media type")
 	}
 }

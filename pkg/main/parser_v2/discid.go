@@ -1,11 +1,12 @@
 package parser_v2
 
 import (
+	"cmp"
 	"crypto/sha1" //nolint:gosec // SHA1 is mandated by the MusicBrainz DiscID specification; not used for security
 	"encoding/base64"
 	"fmt"
 	"math"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -88,7 +89,11 @@ func discIDFromTracks(entries []discIDTrack) (string, error) {
 
 		entries = kept
 		if len(entries) < 2 {
-			return "", fmt.Errorf("DiscID requires at least 2 tracks on disc %d (got %d)", firstDisc, len(entries))
+			return "", fmt.Errorf(
+				"DiscID requires at least 2 tracks on disc %d (got %d)",
+				firstDisc,
+				len(entries),
+			)
 		}
 	}
 
@@ -111,8 +116,8 @@ func discIDFromTracks(entries []discIDTrack) (string, error) {
 	}
 
 	if allTagged {
-		sort.Slice(entries, func(i, j int) bool {
-			return entries[i].trackNum < entries[j].trackNum
+		slices.SortFunc(entries, func(a, b discIDTrack) int {
+			return cmp.Compare(a.trackNum, b.trackNum)
 		})
 	}
 

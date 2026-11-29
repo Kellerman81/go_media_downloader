@@ -333,7 +333,11 @@ var rssSeasonsSearched struct {
 // longest ago, never searched ones first in random order, and marks them as
 // searched now. Unlike ORDER BY RANDOM() it gets through all series before
 // one comes up again.
-func pickRSSSeasonSeries(cfg string, rows []database.DbstaticTwoUint, n int) []database.DbstaticTwoUint {
+func pickRSSSeasonSeries(
+	cfg string,
+	rows []database.DbstaticTwoUint,
+	n int,
+) []database.DbstaticTwoUint {
 	rand.Shuffle(len(rows), func(i, j int) { rows[i], rows[j] = rows[j], rows[i] })
 
 	rssSeasonsSearched.Lock()
@@ -367,12 +371,15 @@ func pickRSSSeasonSeries(cfg string, rows []database.DbstaticTwoUint, n int) []d
 // the media config's missing_scan_release_date_pre days, as the missing
 // search does (unset: no limit). Episodes without an air date count.
 func rssAiredBefore(cfgp *config.MediaTypeConfig) string {
-	if len(cfgp.Data) == 0 || cfgp.Data[0].CfgPath == nil || cfgp.Data[0].CfgPath.MissingScanReleaseDatePre == 0 {
+	if len(cfgp.Data) == 0 || cfgp.Data[0].CfgPath == nil ||
+		cfgp.Data[0].CfgPath.MissingScanReleaseDatePre == 0 {
 		return ""
 	}
 
 	return " and (dbserie_episodes.first_aired < date('now','localtime','" +
-		strconv.Itoa(cfgp.Data[0].CfgPath.MissingScanReleaseDatePre) + " days') or dbserie_episodes.first_aired is null)"
+		strconv.Itoa(
+			cfgp.Data[0].CfgPath.MissingScanReleaseDatePre,
+		) + " days') or dbserie_episodes.first_aired is null)"
 }
 
 // SearchSeriesRSSSeasons searches the RSS feeds for the seasons with missing
@@ -447,7 +454,11 @@ const (
 // SearchSerieRSSSeasonsAll runs one RSS season search per season of a single
 // series, like SearchSeriesRSSSeasonsAll does for every series of a config.
 // Date-identified series get one name search instead.
-func SearchSerieRSSSeasonsAll(ctx context.Context, cfgp *config.MediaTypeConfig, serieid uint) error {
+func SearchSerieRSSSeasonsAll(
+	ctx context.Context,
+	cfgp *config.MediaTypeConfig,
+	serieid uint,
+) error {
 	row := database.DbstaticTwoUint{Num1: serieid}
 	database.Scanrowsdyn(false, "select dbserie_id from series where id = ?", &row.Num2, serieid)
 
@@ -623,6 +634,7 @@ func searchseason(
 	)
 
 	var err error
+
 	for i := range seasons {
 		if errctx := logger.CheckContextEnded(ctx); errctx != nil {
 			return errctx
@@ -709,6 +721,7 @@ func SearchSerieRSSSeasonSingle(
 		)
 		if err != nil && !errors.Is(err, logger.ErrDisabled) && !errors.Is(err, logger.ErrToWait) {
 			results.Close()
+
 			return nil, err
 		}
 
@@ -795,6 +808,7 @@ func searchseasonRows(
 	queryseason, queryseasoncount string,
 ) error {
 	var err error
+
 	for idx := range tbl {
 		if errctx := logger.CheckContextEnded(ctx); errctx != nil {
 			return errctx

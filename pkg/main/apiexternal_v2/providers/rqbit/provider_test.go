@@ -26,15 +26,22 @@ func TestAddTorrent(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	resp, err := NewProvider(srv.URL, "", "").AddTorrent(context.Background(), apiexternal_v2.TorrentAddRequest{
+	resp, err := NewProvider(
+		srv.URL,
+		"",
+		"",
+	).AddTorrent(context.Background(), apiexternal_v2.TorrentAddRequest{
 		URL: "magnet:?xt=urn:btih:abcd", SavePath: "/dl", Paused: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if query != "is_url=true&output_folder=%2Fdl&overwrite=true" || body != "magnet:?xt=urn:btih:abcd" ||
-		resp.Hash != "ABCD" || resp.Name != "Movie" || paused != http.MethodPost {
+	if query != "is_url=true&output_folder=%2Fdl&overwrite=true" ||
+		body != "magnet:?xt=urn:btih:abcd" ||
+		resp.Hash != "ABCD" ||
+		resp.Name != "Movie" ||
+		paused != http.MethodPost {
 		t.Errorf("got %s %s, pause %q -> %+v", query, body, paused, resp)
 	}
 }

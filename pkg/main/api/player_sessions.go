@@ -64,6 +64,7 @@ func (l *bandwidthLimiter) wait(ctx context.Context, n int) error {
 	}
 
 	at := l.next
+
 	l.next = at.Add(time.Duration(float64(n) / rate * float64(time.Second)))
 	l.mu.Unlock()
 
@@ -118,6 +119,7 @@ func (w *streamWriter) Write(b []byte) (int, error) {
 		}
 
 		m, err := w.ResponseWriter.Write(b[:n])
+
 		written += m
 		w.st.bytes.Add(int64(m))
 
@@ -133,7 +135,11 @@ func (w *streamWriter) Write(b []byte) (int, error) {
 
 func (w *streamWriter) WriteString(s string) (int, error) { return w.Write([]byte(s)) }
 
-func streamKey(user, kind, id string) string { return strings.ToLower(user) + "|" + kind + "|" + id }
+func streamKey(
+	user, kind, id string,
+) string {
+	return strings.ToLower(user) + "|" + kind + "|" + id
+}
 
 // streamGuard registers the request as a stream of kind/id: its writes
 // share the total bandwidth and an admin can cancel it. ok is false (and
@@ -144,6 +150,7 @@ func streamGuard(c *gin.Context, kind, id string) (done func(), ok bool) {
 
 	if streamBlocked(user, kind, id) {
 		c.String(http.StatusGone, t("stopped by an admin"))
+
 		return nil, false
 	}
 
@@ -198,7 +205,8 @@ func stopStreams(user, kind, id string) {
 	blockedStreams.Store(streamKey(user, kind, id), time.Now().Add(streamBlockTime))
 
 	activeStreams.Range(func(k, _ any) bool {
-		if st := k.(*activeStream); strings.EqualFold(st.user, user) && st.kind == kind && st.id == id {
+		if st := k.(*activeStream); strings.EqualFold(st.user, user) && st.kind == kind &&
+			st.id == id {
 			st.cancel()
 		}
 
@@ -266,7 +274,7 @@ const maxReportGap = 60 * time.Second
 
 var (
 	nowPlayingMu  sync.Mutex
-	nowPlayingMap = map[string]*nowPlaying{}
+	nowPlayingMap = make(map[string]*nowPlaying)
 	playerSIDRe   = regexp.MustCompile(`^[a-z0-9]{8,32}$`)
 )
 
@@ -283,6 +291,7 @@ func nowPlayingList() []nowPlaying {
 	for sid, p := range nowPlayingMap {
 		if time.Since(p.Updated) > nowPlayingTimeout {
 			delete(nowPlayingMap, sid)
+
 			continue
 		}
 
@@ -305,9 +314,11 @@ func HandlePlayerProgress(c *gin.Context) {
 	k := libKindByType(playLibKinds[kind])
 	acc := accessOf(c)
 
-	if !playerSIDRe.MatchString(sid) || err != nil || k == nil || !slices.Contains([]string{"start", "play", "pause", "end", "stop"}, state) ||
+	if !playerSIDRe.MatchString(sid) || err != nil || k == nil ||
+		!slices.Contains([]string{"start", "play", "pause", "end", "stop"}, state) ||
 		!acc.allowsFile(k, &fileID) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid progress"})
+
 		return
 	}
 
@@ -315,16 +326,26 @@ func HandlePlayerProgress(c *gin.Context) {
 	dur, _ := strconv.ParseFloat(c.PostForm("dur"), 64)
 
 	stopMsg, err := recordPlayProgress(acc.Name, playReport{
-		SID: sid, Kind: kind, FileID: fileID, State: state, Pos: pos, Dur: dur, Title: c.PostForm("title"),
-		Mode: c.PostForm("mode"), Quality: c.PostForm("quality"), Client: c.ClientIP(),
+		SID:     sid,
+		Kind:    kind,
+		FileID:  fileID,
+		State:   state,
+		Pos:     pos,
+		Dur:     dur,
+		Title:   c.PostForm("title"),
+		Mode:    c.PostForm("mode"),
+		Quality: c.PostForm("quality"),
+		Client:  c.ClientIP(),
 	})
 	if errors.Is(err, errForeignSID) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid progress"})
+
 		return
 	}
 
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
 		return
 	}
 
@@ -362,6 +383,7 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 	p := nowPlayingMap[r.SID]
 	if p != nil && !strings.EqualFold(p.User, user) {
 		nowPlayingMu.Unlock()
+
 		return "", errForeignSID
 	}
 
@@ -379,6 +401,7 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 		p.Started, p.played, p.counted, p.session = now, 0, false, 0
 	} else if p.lastState == "start" || p.lastState == "play" {
 		delta = min(now.Sub(p.lastAt), maxReportGap).Seconds()
+
 		p.played += delta
 	}
 
@@ -401,6 +424,7 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 		p.counted = true
 		p.session = database.StartPlaySession(user, r.Kind, fid, title, r.Mode, r.Quality, resumed)
 		database.AddPlaySeconds(p.session, p.played, r.Mode)
+
 	case record && delta > 0:
 		database.AddPlaySeconds(p.session, delta, r.Mode)
 	}
@@ -420,7 +444,14 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 	}
 
 	if record {
-		h := database.PlayHistory{Username: user, Kind: r.Kind, FileID: fid, Title: title, Position: pos, Duration: dur}
+		h := database.PlayHistory{
+			Username: user,
+			Kind:     r.Kind,
+			FileID:   fid,
+			Title:    title,
+			Position: pos,
+			Duration: dur,
+		}
 		if err := database.PlayProgress(&h, newPlay && !resumed); err != nil {
 			return stopMsg, err
 		}
@@ -437,12 +468,33 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 // NowPlayingPage shows who plays what, with a stop button
 // (/admin/nowplaying, admins).
 func NowPlayingPage(c *gin.Context) {
-	renderPageIn(c, "Now Playing", true, html.Div(html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader("fa-solid fa-circle-play", t("Now Playing"), t("Who is playing what in the Library player. Stop ends the playback; the account sees your message.")),
-		html.Div(html.ID("nowPlaying"), hx.Get("/api/admin/nowplaying/list"), hx.Trigger("load, every 5s"), hx.Swap("innerHTML")),
+	renderPageIn(c, "Now Playing", true, html.Div(
+		html.Class("config-section-enhanced"),
+		renderEnhancedPageHeader(
+			"fa-solid fa-circle-play",
+			t("Now Playing"),
+			t(
+				"Who is playing what in the Library player. Stop ends the playback; the account sees your message.",
+			),
+		),
+		html.Div(
+			html.ID("nowPlaying"),
+			hx.Get("/api/admin/nowplaying/list"),
+			hx.Trigger("load, every 5s"),
+			hx.Swap("innerHTML"),
+		),
 		// The play history and viewing stats of the Statistics page, loaded once.
-		html.Div(html.Class("mt-4"), hx.Get("/api/admin/statistics/plays"), hx.Trigger("load"), hx.Swap("innerHTML"),
-			html.P(html.Class("text-muted small"), gomponents.Text(t("Loading the play history..."))))))
+		html.Div(
+			html.Class("mt-4"),
+			hx.Get("/api/admin/statistics/plays"),
+			hx.Trigger("load"),
+			hx.Swap("innerHTML"),
+			html.P(
+				html.Class("text-muted small"),
+				gomponents.Text(t("Loading the play history...")),
+			),
+		),
+	))
 }
 
 // HandleNowPlayingList renders the active players and the latest plays.
@@ -459,9 +511,11 @@ func HandleNowPlayingStop(c *gin.Context) {
 	}
 
 	nowPlayingMu.Lock()
+
 	p := nowPlayingMap[c.PostForm("sid")]
 
 	var stopped nowPlaying
+
 	if p != nil {
 		p.stopMsg = msg[:min(len(msg), 300)]
 		stopped = *p
@@ -472,6 +526,7 @@ func HandleNowPlayingStop(c *gin.Context) {
 	alert := renderAlert(t("That player is no longer playing."), "warning")
 	if p != nil {
 		stopStreams(stopped.User, stopped.Kind, stopped.ID)
+
 		alert = renderAlert(tf("Stopped %s for %s.", stopped.Title, stopped.User), "success")
 	}
 
@@ -497,29 +552,82 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 		}
 
 		rows = append(rows, html.Tr(
-			html.Td(html.Strong(gomponents.Text(p.User)), html.Div(html.Class("small text-muted"), gomponents.Text(p.Client))),
-			html.Td(gomponents.Text(p.Title), html.Div(html.Class("small text-muted"), gomponents.Text(p.Kind+" · "+orDash(p.Quality)+" · "+orDash(p.Mode)))),
-			html.Td(html.Style("min-width:12rem"),
-				html.Div(html.Class("progress"), html.Style("height:.5rem"),
-					html.Div(html.Class("progress-bar"), html.Style("width:"+strconv.Itoa(pct)+"%"))),
-				html.Div(html.Class("small text-muted"), gomponents.Text(fmtClock(p.Position)+" / "+fmtClock(p.Duration)+" · "+state))),
-			html.Td(html.Class("small text-muted text-nowrap"), gomponents.Text(p.Started.Format("15:04"))),
-			html.Td(html.Form(html.Class("d-flex gap-1"),
-				hx.Post("/api/admin/nowplaying/stop"), hx.Headers(wizardCSRFHeader(csrf)), hx.Target("#nowPlaying"), hx.Swap("innerHTML"),
+			html.Td(
+				html.Strong(gomponents.Text(p.User)),
+				html.Div(html.Class("small text-muted"), gomponents.Text(p.Client)),
+			),
+			html.Td(
+				gomponents.Text(p.Title),
+				html.Div(
+					html.Class("small text-muted"),
+					gomponents.Text(p.Kind+" · "+orDash(p.Quality)+" · "+orDash(p.Mode)),
+				),
+			),
+			html.Td(
+				html.Style("min-width:12rem"),
+				html.Div(
+					html.Class("progress"),
+					html.Style("height:.5rem"),
+					html.Div(
+						html.Class("progress-bar"),
+						html.Style("width:"+strconv.Itoa(pct)+"%"),
+					),
+				),
+				html.Div(
+					html.Class("small text-muted"),
+					gomponents.Text(fmtClock(p.Position)+" / "+fmtClock(p.Duration)+" · "+state),
+				),
+			),
+			html.Td(
+				html.Class("small text-muted text-nowrap"),
+				gomponents.Text(p.Started.Format("15:04")),
+			),
+			html.Td(html.Form(
+				html.Class("d-flex gap-1"),
+				hx.Post(
+					"/api/admin/nowplaying/stop",
+				),
+				hx.Headers(wizardCSRFHeader(csrf)),
+				hx.Target("#nowPlaying"),
+				hx.Swap("innerHTML"),
 				html.Input(html.Type("hidden"), html.Name("sid"), html.Value(p.SID)),
-				html.Input(html.Type("text"), html.Class("form-control form-control-sm"), html.Name("message"),
-					html.Placeholder(t("Message (optional)")), gomponents.Attr("maxlength", "300")),
+				html.Input(
+					html.Type("text"),
+					html.Class("form-control form-control-sm"),
+					html.Name("message"),
+					html.Placeholder(t("Message (optional)")),
+					gomponents.Attr("maxlength", "300"),
+				),
 				html.Button(html.Type("submit"), html.Class("btn btn-sm btn-danger text-nowrap"),
-					html.I(html.Class("fa-solid fa-stop me-1")), gomponents.Text(t("Stop"))))),
+					html.I(html.Class("fa-solid fa-stop me-1")), gomponents.Text(t("Stop"))),
+			)),
 		))
 	}
 
-	current := gomponents.Node(html.P(html.Class("text-muted mb-0"), gomponents.Text(t("Nobody is playing anything."))))
+	current := html.P(
+		html.Class("text-muted mb-0"),
+		gomponents.Text(t("Nobody is playing anything.")),
+	)
+
 	if len(rows) > 0 {
-		current = html.Div(html.Class("table-responsive"), html.Table(html.Class("table table-sm align-middle mb-0"),
-			html.THead(html.Tr(html.Th(gomponents.Text(t("Account"))), html.Th(gomponents.Text(t("Playing"))),
-				html.Th(gomponents.Text(t("Progress"))), html.Th(gomponents.Text(t("Since"))), html.Th())),
-			html.TBody(gomponents.Group(rows))))
+		current = html.Div(
+			html.Class("table-responsive"),
+			html.Table(
+				html.Class("table table-sm align-middle mb-0"),
+				html.THead(
+					html.Tr(
+						html.Th(gomponents.Text(t("Account"))),
+						html.Th(gomponents.Text(t("Playing"))),
+						html.Th(
+							gomponents.Text(t("Progress")),
+						),
+						html.Th(gomponents.Text(t("Since"))),
+						html.Th(),
+					),
+				),
+				html.TBody(gomponents.Group(rows)),
+			),
+		)
 	}
 
 	limit := "unlimited"
@@ -527,10 +635,15 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 		limit = strconv.Itoa(mbit) + " Mbit/s"
 	}
 
-	return html.Div(gomponents.Raw(alert),
+	return html.Div(
+		gomponents.Raw(alert),
 		html.Div(html.Class("card mb-3"), html.Div(html.Class("card-body"), current)),
-		html.P(html.Class("small text-muted"), gomponents.Text(strconv.Itoa(streamCount())+" streams sending · total bandwidth "+limit+
-			" (player_max_bandwidth).")))
+		html.P(
+			html.Class("small text-muted"),
+			gomponents.Text(strconv.Itoa(streamCount())+" streams sending · total bandwidth "+limit+
+				" (player_max_bandwidth)."),
+		),
+	)
 }
 
 // fmtClock shows seconds as h:mm:ss or m:ss.
@@ -561,13 +674,19 @@ func HandleAccountSettings(c *gin.Context) {
 	body, err := io.ReadAll(io.LimitReader(c.Request.Body, maxSettingsBytes+1))
 
 	var obj map[string]any
+
 	if err != nil || len(body) > maxSettingsBytes || json.Unmarshal(body, &obj) != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": t("settings must be a JSON object of at most 64 KB")})
+		c.JSON(
+			http.StatusBadRequest,
+			gin.H{"error": t("settings must be a JSON object of at most 64 KB")},
+		)
+
 		return
 	}
 
 	if err := database.SaveUserSettings(accName(accessOf(c)), string(body)); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
 		return
 	}
 
@@ -580,6 +699,7 @@ func accountSettingsJS(acc *userAccess) string {
 	s := database.GetUserSettings(accName(acc))
 
 	var obj map[string]any
+
 	if json.Unmarshal([]byte(s), &obj) != nil {
 		return "{}"
 	}

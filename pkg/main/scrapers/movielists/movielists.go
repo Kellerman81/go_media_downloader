@@ -127,8 +127,10 @@ type ldList struct {
 // ldItems collects the Movie entries of a (possibly nested) ItemList.
 func ldItems(raw json.RawMessage, out *[]ldMovie) {
 	var items []json.RawMessage
+
 	if json.Unmarshal(raw, &items) != nil {
 		var nested ldList
+
 		if json.Unmarshal(raw, &nested) == nil && nested.ItemListElement != nil {
 			ldItems(nested.ItemListElement, out)
 		}
@@ -138,12 +140,14 @@ func ldItems(raw json.RawMessage, out *[]ldMovie) {
 
 	for _, it := range items {
 		var m ldMovie
+
 		if json.Unmarshal(it, &m) == nil && m.Type == "Movie" && m.Name != "" {
 			*out = append(*out, m)
 			continue
 		}
 
 		var nested ldList
+
 		if json.Unmarshal(it, &nested) == nil && nested.ItemListElement != nil {
 			ldItems(nested.ItemListElement, out)
 		}
@@ -172,11 +176,13 @@ func ParseRottenTomatoes(page string) []Movie {
 
 	for _, m := range reLDJSON.FindAllStringSubmatch(page, -1) {
 		var list ldList
+
 		if json.Unmarshal([]byte(m[1]), &list) != nil || list.Type != "ItemList" {
 			continue
 		}
 
 		var items []ldMovie
+
 		ldItems(list.ItemListElement, &items)
 
 		for _, it := range items {
@@ -197,6 +203,7 @@ func ParseRottenTomatoes(page string) []Movie {
 
 	for _, m := range reRTEditorial.FindAllStringSubmatch(page, -1) {
 		y, _ := strconv.Atoi(m[2])
+
 		out = append(out, Movie{Title: cleanTitle(m[1]), Year: y})
 	}
 
@@ -212,11 +219,12 @@ func (c *Client) Letterboxd(ctx context.Context, listURL string, maxPages int) (
 	}
 
 	base := strings.TrimRight(strings.SplitN(listURL, "?", 2)[0], "/") + "/"
+
 	base = regexp.MustCompile(`page/\d+/$`).ReplaceAllString(base, "")
 
 	var (
 		out  []Movie
-		seen = map[string]bool{}
+		seen = make(map[string]bool)
 	)
 
 	for p := 1; p <= maxPages; p++ {
@@ -240,12 +248,14 @@ func (c *Client) Letterboxd(ctx context.Context, listURL string, maxPages int) (
 
 		for _, m := range movies {
 			key := m.Title + "|" + strconv.Itoa(m.Year)
-			if !seen[key] {
-				seen[key] = true
-
-				out = append(out, m)
-				added++
+			if seen[key] {
+				continue
 			}
+
+			seen[key] = true
+
+			out = append(out, m)
+			added++
 		}
 
 		if added == 0 {

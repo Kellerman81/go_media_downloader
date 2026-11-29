@@ -1,10 +1,11 @@
 package api
 
 import (
+	"cmp"
 	"fmt"
 	stdhtml "html"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,93 +50,97 @@ func HandleQualityReorderRules(c *gin.Context) {
 	if qualityConfig == nil {
 		c.String(
 			http.StatusOK,
-			`<p class="text-danger mb-0 text-center">Quality profile "<strong>`+stdhtml.EscapeString(selectedProfile)+`</strong>" not found.</p>`,
+			`<p class="text-danger mb-0 text-center">Quality profile "<strong>`+stdhtml.EscapeString(
+				selectedProfile,
+			)+`</strong>" not found.</p>`,
 		)
 
 		return
 	}
 
 	// Build HTML for displaying existing reorder rules from the profile
-	var html strings.Builder
+	var out strings.Builder
 
 	if len(qualityConfig.QualityReorder) == 0 {
-		html.WriteString(
+		out.WriteString(
 			`<p class="text-muted mb-0 text-center">No reorder rules defined in profile: <strong>`,
 		)
-		html.WriteString(stdhtml.EscapeString(selectedProfile))
-		html.WriteString(`</strong>. Click 'Add Rule' to create one.</p>`)
+		out.WriteString(stdhtml.EscapeString(selectedProfile))
+		out.WriteString(`</strong>. Click 'Add Rule' to create one.</p>`)
 	} else {
-		html.WriteString(`<p class="text-info mb-3 text-center">Showing `)
-		html.WriteString(strconv.Itoa(len(qualityConfig.QualityReorder)))
-		html.WriteString(` reorder rule(s) from profile: <strong>`)
-		html.WriteString(stdhtml.EscapeString(selectedProfile))
-		html.WriteString(`</strong></p>`)
+		out.WriteString(`<p class="text-info mb-3 text-center">Showing `)
+		out.WriteString(strconv.Itoa(len(qualityConfig.QualityReorder)))
+		out.WriteString(` reorder rule(s) from profile: <strong>`)
+		out.WriteString(stdhtml.EscapeString(selectedProfile))
+		out.WriteString(`</strong></p>`)
 
 		// Display each reorder rule
 		for i, rule := range qualityConfig.QualityReorder {
 			ruleID := fmt.Sprintf("rule_%d_%d", time.Now().Unix(), i)
 
-			html.WriteString(`<div class="row mb-2 border rounded p-2 bg-white" data-rule-id="`)
-			html.WriteString(ruleID)
-			html.WriteString(`">`)
+			out.WriteString(`<div class="row mb-2 border rounded p-2 bg-white" data-rule-id="`)
+			out.WriteString(ruleID)
+			out.WriteString(`">`)
 
 			// Type column
-			html.WriteString(`<div class="col-md-2">`)
-			html.WriteString(
+			out.WriteString(`<div class="col-md-2">`)
+			out.WriteString(
 				`<select class="form-select form-select-sm" name="rule_type" disabled>`,
 			)
-			html.WriteString(`<option value="`)
-			html.WriteString(stdhtml.EscapeString(rule.ReorderType))
-			html.WriteString(`" selected>`)
-			html.WriteString(stdhtml.EscapeString(cases.Title(language.English).String(rule.ReorderType)))
-			html.WriteString(`</option>`)
-			html.WriteString(`</select>`)
-			html.WriteString(`</div>`)
+			out.WriteString(`<option value="`)
+			out.WriteString(stdhtml.EscapeString(rule.ReorderType))
+			out.WriteString(`" selected>`)
+			out.WriteString(
+				stdhtml.EscapeString(cases.Title(language.English).String(rule.ReorderType)),
+			)
+			out.WriteString(`</option>`)
+			out.WriteString(`</select>`)
+			out.WriteString(`</div>`)
 
 			// Pattern column
-			html.WriteString(`<div class="col-md-3">`)
-			html.WriteString(
+			out.WriteString(`<div class="col-md-3">`)
+			out.WriteString(
 				`<input type="text" class="form-control form-control-sm" name="rule_pattern" value="`,
 			)
-			html.WriteString(stdhtml.EscapeString(rule.Name))
-			html.WriteString(`" placeholder="Pattern/Name">`)
-			html.WriteString(`</div>`)
+			out.WriteString(stdhtml.EscapeString(rule.Name))
+			out.WriteString(`" placeholder="Pattern/Name">`)
+			out.WriteString(`</div>`)
 
 			// Priority column
-			html.WriteString(`<div class="col-md-2">`)
-			html.WriteString(
+			out.WriteString(`<div class="col-md-2">`)
+			out.WriteString(
 				`<input type="number" class="form-control form-control-sm" name="rule_priority" value="`,
 			)
-			html.WriteString(strconv.Itoa(rule.Newpriority))
-			html.WriteString(`" min="-1000000" max="1000000" step="1">`)
-			html.WriteString(`</div>`)
+			out.WriteString(strconv.Itoa(rule.Newpriority))
+			out.WriteString(`" min="-1000000" max="1000000" step="1">`)
+			out.WriteString(`</div>`)
 
 			// Enabled column
-			html.WriteString(`<div class="col-md-3">`)
-			html.WriteString(`<div class="form-check">`)
-			html.WriteString(
+			out.WriteString(`<div class="col-md-3">`)
+			out.WriteString(`<div class="form-check">`)
+			out.WriteString(
 				`<input type="checkbox" class="form-check-input" name="rule_enabled" checked>`,
 			)
-			html.WriteString(`<label class="form-check-label">Profile Rule (Editable)</label>`)
-			html.WriteString(`</div>`)
-			html.WriteString(`</div>`)
+			out.WriteString(`<label class="form-check-label">Profile Rule (Editable)</label>`)
+			out.WriteString(`</div>`)
+			out.WriteString(`</div>`)
 
 			// Actions column
-			html.WriteString(`<div class="col-md-2">`)
-			html.WriteString(`<small class="text-muted">From Config</small>`)
-			html.WriteString(`</div>`)
+			out.WriteString(`<div class="col-md-2">`)
+			out.WriteString(`<small class="text-muted">From Config</small>`)
+			out.WriteString(`</div>`)
 
-			html.WriteString(`</div>`)
+			out.WriteString(`</div>`)
 		}
 
-		html.WriteString(`<hr class="my-3">`)
-		html.WriteString(`<p class="text-muted small text-center mb-0">`)
-		html.WriteString(`The rules above are from the quality profile configuration. `)
-		html.WriteString(`Use 'Add Rule' to create temporary overrides for testing.`)
-		html.WriteString(`</p>`)
+		out.WriteString(`<hr class="my-3">`)
+		out.WriteString(`<p class="text-muted small text-center mb-0">`)
+		out.WriteString(`The rules above are from the quality profile configuration. `)
+		out.WriteString(`Use 'Add Rule' to create temporary overrides for testing.`)
+		out.WriteString(`</p>`)
 	}
 
-	c.String(http.StatusOK, html.String())
+	c.String(http.StatusOK, out.String())
 }
 
 // HandleQualityReorderAddRule handles HTMX requests for adding a new reorder rule.
@@ -228,12 +233,14 @@ func previewCombinedReorder(
 func HandleQualityReorder(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
 	selectedQuality := c.PostForm("selected_quality")
 	if selectedQuality == "" {
 		c.String(http.StatusOK, renderAlert("Please select a quality profile", "warning"))
+
 		return
 	}
 
@@ -253,6 +260,7 @@ func HandleQualityReorder(c *gin.Context) {
 	rulesProvided := reorderRulesJSON != ""
 
 	var tempReorderRules []config.QualityReorderConfig
+
 	if rulesProvided && reorderRulesJSON != "[]" {
 		// Parse JSON array of reorder rules
 		type TempReorderRule struct {
@@ -262,8 +270,10 @@ func HandleQualityReorder(c *gin.Context) {
 		}
 
 		var tempRules []TempReorderRule
+
 		if err := json.Unmarshal([]byte(reorderRulesJSON), &tempRules); err != nil {
 			c.String(http.StatusOK, renderAlert("Invalid reorder rules: "+err.Error(), "danger"))
+
 			return
 		}
 
@@ -293,7 +303,9 @@ func HandleQualityReorder(c *gin.Context) {
 
 	// Apply temporary reorder rule modifications
 	if rulesProvided {
-		qualityConfig.QualityReorder = append([]config.QualityReorderConfig{}, tempReorderRules...)
+		qualityConfig.QualityReorder = append(
+			make([]config.QualityReorderConfig, 0),
+			tempReorderRules...)
 		qualityConfig.QualityReorderLen = len(tempReorderRules)
 	}
 
@@ -315,11 +327,13 @@ func HandleQualityReorder(c *gin.Context) {
 			includeResolution = (len(qualityConfig.WantedResolution) == 0 || contains(qualityConfig.WantedResolution, res.Name))
 		}
 
-		if includeResolution {
-			// Apply resolution filter if specified
-			if filterResolution == "" || filterResolution == "all" || res.Name == filterResolution {
-				getresolutions = append(getresolutions, res)
-			}
+		if !includeResolution {
+			continue
+		}
+
+		// Apply resolution filter if specified
+		if filterResolution == "" || filterResolution == "all" || res.Name == filterResolution {
+			getresolutions = append(getresolutions, res)
 		}
 	}
 
@@ -335,11 +349,13 @@ func HandleQualityReorder(c *gin.Context) {
 			includeQuality = (len(qualityConfig.WantedQuality) == 0 || contains(qualityConfig.WantedQuality, qual.Name))
 		}
 
-		if includeQuality {
-			// Apply quality filter if specified
-			if filterQuality == "" || filterQuality == "all" || qual.Name == filterQuality {
-				getqualities = append(getqualities, qual)
-			}
+		if !includeQuality {
+			continue
+		}
+
+		// Apply quality filter if specified
+		if filterQuality == "" || filterQuality == "all" || qual.Name == filterQuality {
+			getqualities = append(getqualities, qual)
 		}
 	}
 
@@ -490,11 +506,12 @@ func HandleQualityReorder(c *gin.Context) {
 	}
 
 	// Sort by total priority (highest first)
-	sort.Slice(combinations, func(i, j int) bool {
-		return combinations[i].TotalPriority > combinations[j].TotalPriority
+	slices.SortFunc(combinations, func(a, b QualityCombination) int {
+		return cmp.Compare(b.TotalPriority, a.TotalPriority)
 	})
 
 	var rows []gomponents.Node
+
 	for i, combo := range combinations {
 		// Build combination display (only resolution + quality)
 		combinationDisplay := ""
@@ -608,9 +625,14 @@ func HandleQualityReorder(c *gin.Context) {
 	totalRulesCount := qualityConfig.QualityReorderLen
 
 	var rulesInfo string
+
 	if rulesProvided {
-		rulesInfo = fmt.Sprintf("Reorder Rules: %d configured, %d active in this preview (%d from the editor)",
-			originalRulesCount, totalRulesCount, tempRulesCount)
+		rulesInfo = fmt.Sprintf(
+			"Reorder Rules: %d configured, %d active in this preview (%d from the editor)",
+			originalRulesCount,
+			totalRulesCount,
+			tempRulesCount,
+		)
 	} else if originalRulesCount > 0 {
 		rulesInfo = fmt.Sprintf("Reorder Rules: %d configured", originalRulesCount)
 	} else {
@@ -668,7 +690,7 @@ func HandleQualityReorder(c *gin.Context) {
 		html.Div(
 			html.Class("card border-0 shadow-sm"),
 			html.Div(
-				html.Class("card-header bg-light"),
+				html.Class("card-header bg-body-tertiary"),
 				html.H5(html.Class("card-title mb-0"),
 					html.I(html.Class("fas fa-list-ol me-2 text-primary")),
 					gomponents.Text("Wanted Quality Priority Combinations: "+selectedQuality),
@@ -688,7 +710,6 @@ func HandleQualityReorder(c *gin.Context) {
 				html.Table(
 					html.Class("table table-hover mb-0"),
 					html.THead(
-						html.Class("table-light"),
 						html.Tr(
 							html.Th(html.Class("text-center"), gomponents.Text("Rank")),
 							html.Th(gomponents.Text("Resolution + Quality")),
@@ -713,12 +734,14 @@ func HandleQualityProfileRules(c *gin.Context) {
 	profileName := c.Query("profile")
 	if profileName == "" {
 		c.JSON(400, gin.H{"error": "Profile name is required"})
+
 		return
 	}
 
 	qualityConfig := config.GetSettingsQuality(profileName)
 	if qualityConfig == nil {
 		c.JSON(404, gin.H{"error": "Quality profile not found"})
+
 		return
 	}
 
@@ -729,6 +752,7 @@ func HandleQualityProfileRules(c *gin.Context) {
 	}
 
 	var rules []RuleResponse
+
 	for _, rule := range qualityConfig.QualityReorder {
 		rules = append(rules, RuleResponse{
 			Name:        rule.Name,
@@ -794,27 +818,10 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 	return html.Div(
 		html.Class("config-section-enhanced"),
 		// Enhanced page header
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fas fa-sort-amount-down header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Quality Reorder Testing")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Experiment with quality settings and preview the resulting order and priority",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Quality Reorder Testing",
+			"Experiment with quality settings and preview the resulting order and priority",
 		),
-
 		// Main form
 		html.Div(
 			html.Class("row"),
@@ -825,9 +832,6 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 					html.Style("border-radius: 15px; overflow: hidden;"),
 					html.Div(
 						html.Class("card-header border-0"),
-						html.Style(
-							"background: linear-gradient(135deg, #fff 0%, #f8f9fa 100%); padding: 1.5rem;",
-						),
 						html.H5(html.Class("card-title mb-0"),
 							html.I(html.Class("fas fa-cog me-2 text-primary")),
 							gomponents.Text("Quality Profile Selection"),
@@ -927,9 +931,6 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 										html.Style("border-radius: 10px;"),
 										html.Div(
 											html.Class("card-header border-0"),
-											html.Style(
-												"background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); padding: 1rem;",
-											),
 											html.H6(html.Class("card-title mb-0"),
 												html.I(html.Class("fas fa-filter me-2 text-info")),
 												gomponents.Text("Filter Options"),
@@ -1029,7 +1030,7 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 								),
 								html.Div(
 									html.ID("reorder-rules-container"),
-									html.Class("border rounded p-3 bg-light"),
+									html.Class("border rounded p-3 bg-body-tertiary"),
 									html.P(
 										html.Class("text-muted mb-0 text-center"),
 										gomponents.Text(
@@ -1084,20 +1085,18 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		// Results container
 		html.Div(
 			html.ID("quality-results"),
 			html.Class("mt-4"),
 		),
-
 		// Instructions card
 		html.Div(
 			html.Class("row mt-4"),
 			html.Div(
 				html.Class("col-12"),
 				html.Div(
-					html.Class("card border-0 shadow-sm bg-light"),
+					html.Class("card border-0 shadow-sm bg-body-tertiary"),
 					html.Div(
 						html.Class("card-body p-4"),
 						html.H6(html.Class("card-title text-muted mb-3"),
@@ -1146,7 +1145,6 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		// Complete JavaScript for Quality Reorder
 		html.Script(gomponents.Raw(`
 			$(document).ready(function() {

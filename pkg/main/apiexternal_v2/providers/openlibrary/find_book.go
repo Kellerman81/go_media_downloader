@@ -16,27 +16,43 @@ const findBookFields = "key,title,subtitle,author_name,author_key,first_publish_
 // olFindDoc is a search hit with the edition that matched.
 type olFindDoc struct {
 	olSearchDoc
-	Editions struct {
-		Docs []struct {
-			Title string `json:"title"`
-		} `json:"docs"`
-	} `json:"editions"`
+	Editions olFindDocEditions `json:"editions"`
+}
+
+// olFindDocEditions is the Editions part of olFindDoc.
+type olFindDocEditions struct {
+	Docs []olFindDocEditionsDocs `json:"docs"`
+}
+
+// olFindDocEditionsDocs is the Docs part of olFindDocEditions.
+type olFindDocEditionsDocs struct {
+	Title string `json:"title"`
 }
 
 // FindBook returns the work a book file names, by its title (also an
 // edition's: "Die Säulen der Erde" is "The Pillars of the Earth") and
 // author; nil when no hit has the author and the title.
-func (p *Provider) FindBook(ctx context.Context, title, author string) (*apiexternal_v2.BookSearchResult, error) {
+func (p *Provider) FindBook(
+	ctx context.Context,
+	title, author string,
+) (*apiexternal_v2.BookSearchResult, error) {
 	if strings.TrimSpace(title) == "" || strings.TrimSpace(author) == "" {
 		return nil, nil
 	}
 
-	endpoint := "/search.json?title=" + url.QueryEscape(title) + "&author=" + url.QueryEscape(author) +
-		"&limit=10&fields=" + url.QueryEscape(findBookFields)
+	endpoint := "/search.json?title=" + url.QueryEscape(
+		title,
+	) + "&author=" + url.QueryEscape(
+		author,
+	) +
+		"&limit=10&fields=" + url.QueryEscape(
+		findBookFields,
+	)
 
 	var response struct {
 		Docs []olFindDoc `json:"docs"`
 	}
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}

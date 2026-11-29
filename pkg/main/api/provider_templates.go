@@ -1,4 +1,4 @@
-// Package api - provider_templates.go adds Radarr/Sonarr-style "pick a known
+// provider_templates.go adds Radarr/Sonarr-style "pick a known
 // service, get the fields pre-filled" template pickers for Downloader,
 // Indexer, Notification and List forms, in both the Setup Wizard and the
 // full Settings screens.
@@ -19,11 +19,10 @@
 // would silently break the suffix match for any mixed-case field like
 // NotificationType or AppriseURLs. Attribute *values* aren't case-normalized,
 // so JSON blobs sidestep that entirely.
+
 package api
 
 import (
-	"encoding/json"
-
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -83,7 +82,7 @@ function applyGmdTemplate(selectEl) {
     el.classList.add('gmd-needs-input', 'border-warning');
     el.style.borderWidth = '2px';
     el.required = true;
-    var wrap = el.closest('.form-field-compact');
+    var wrap = el.closest('.form-group');
     var lbl = wrap ? wrap.querySelector('label') : null;
     labels.push(lbl ? lbl.textContent : field);
   });
@@ -100,20 +99,21 @@ function applyGmdTemplate(selectEl) {
 // it before the fields it fills in.
 func renderTemplateSelect(label string, templates []providerTemplate) gomponents.Node {
 	options := make([]gomponents.Node, 0, len(templates)+1)
+
 	options = append(
 		options,
 		html.Option(html.Value(""), gomponents.Text("-- Choose a template (optional) --")),
 	)
 
 	for _, t := range templates {
-		fieldsJSON, _ := json.Marshal(t.Fields)
+		fieldsJSON := jsonValue(t.Fields)
 
 		required := t.Required
 		if required == nil {
-			required = []string{}
+			required = make([]string, 0)
 		}
 
-		requiredJSON, _ := json.Marshal(required)
+		requiredJSON := jsonValue(required)
 
 		attrs := []gomponents.Node{
 			html.Value(t.Label),
@@ -126,29 +126,20 @@ func renderTemplateSelect(label string, templates []providerTemplate) gomponents
 	}
 
 	return html.Div(
-		html.Class("form-group mb-2"),
-		html.Div(
-			html.Class("form-field-compact p-2 border rounded"),
-			html.Style("background: #fffdf5; border: 1px solid #f0e0a0 !important;"),
-			html.Div(
-				html.Class("d-flex align-items-center mb-1"),
-				html.I(
-					html.Class("fa-solid fa-wand-magic-sparkles text-primary me-2"),
-					html.Style("font-size: 0.85em;"),
-				),
-				html.Label(gomponents.Text(label)),
-			),
-			html.Select(
-				html.Class("form-select"),
-				gomponents.Attr("onchange", "applyGmdTemplate(this)"),
-				gomponents.Group(options),
-			),
-			html.Small(
-				html.Class("text-muted"),
-				gomponents.Text("Pre-fills the fields below for a known service - fields outlined in orange still need your own value."),
-			),
-			html.Div(html.Class("gmd-required-hint small mt-2")),
+		html.Class("form-group mb-3"),
+		html.Label(html.Class("form-label"), gomponents.Text(label)),
+		html.Select(
+			html.Class("form-select"),
+			gomponents.Attr("onchange", "applyGmdTemplate(this)"),
+			gomponents.Group(options),
 		),
+		html.Small(
+			html.Class("form-text text-muted"),
+			gomponents.Text(
+				"Pre-fills the fields below for a known service - fields outlined in orange still need your own value.",
+			),
+		),
+		html.Div(html.Class("gmd-required-hint small mt-2")),
 		gmdTemplateScript,
 	)
 }
@@ -186,7 +177,13 @@ var downloaderTemplates = []providerTemplate{
 	downloaderPreset("uTorrent", "utorrent", "8080", "Username", "Password"),
 	downloaderPreset("rqbit", "rqbit", "3030"),
 	downloaderPreset("Tribler", "tribler", "20100", "Password"),
-	downloaderPreset("Synology Download Station", "downloadstation", "5000", "Username", "Password"),
+	downloaderPreset(
+		"Synology Download Station",
+		"downloadstation",
+		"5000",
+		"Username",
+		"Password",
+	),
 	{
 		Label:  "Drone (file only, no client)",
 		Fields: map[string]string{"DlType": "drone"},
@@ -269,8 +266,11 @@ var indexerTemplates = []providerTemplate{
 		Required: []string{"URL", "Apikey"}, // URL still needs YOURTRACKER replaced
 	},
 	{
-		Label:    "Torbox (Torrents)",
-		Fields:   map[string]string{"IndexerType": "newznab", "URL": "https://search-api.torbox.app/torznab"},
+		Label: "Torbox (Torrents)",
+		Fields: map[string]string{
+			"IndexerType": "newznab",
+			"URL":         "https://search-api.torbox.app/torznab",
+		},
 		Required: []string{"URL", "Apikey"},
 	},
 	{
@@ -291,8 +291,13 @@ var indexerTemplates = []providerTemplate{
 // value.
 func indexerPreset(label, url string) providerTemplate {
 	return providerTemplate{
-		Label:    label,
-		Fields:   indexerLimits(map[string]string{"IndexerType": "newznab", "URL": url}, "5", "20", ""),
+		Label: label,
+		Fields: indexerLimits(
+			map[string]string{"IndexerType": "newznab", "URL": url},
+			"5",
+			"20",
+			"",
+		),
 		Required: []string{"URL", "Apikey"},
 	}
 }
@@ -333,13 +338,19 @@ var notificationTemplates = []providerTemplate{
 		Required: []string{"Apikey"},
 	},
 	{
-		Label:    "Discord (webhook)",
-		Fields:   map[string]string{"NotificationType": "discord", "ServerURL": "https://discord.com/api/webhooks/{id}/{token}"},
+		Label: "Discord (webhook)",
+		Fields: map[string]string{
+			"NotificationType": "discord",
+			"ServerURL":        "https://discord.com/api/webhooks/{id}/{token}",
+		},
 		Required: []string{"ServerURL"},
 	},
 	{
-		Label:    "Slack (incoming webhook)",
-		Fields:   map[string]string{"NotificationType": "slack", "ServerURL": "https://hooks.slack.com/services/{T}/{B}/{token}"},
+		Label: "Slack (incoming webhook)",
+		Fields: map[string]string{
+			"NotificationType": "slack",
+			"ServerURL":        "https://hooks.slack.com/services/{T}/{B}/{token}",
+		},
 		Required: []string{"ServerURL"},
 	},
 	{
@@ -358,19 +369,38 @@ var notificationTemplates = []providerTemplate{
 		Required: []string{"ServerURL"},
 	},
 	{
-		Label:    "Signal (signal-cli-rest-api)",
-		Fields:   map[string]string{"NotificationType": "signal", "ServerURL": "http://localhost:8080"},
+		Label: "Signal (signal-cli-rest-api)",
+		Fields: map[string]string{
+			"NotificationType": "signal",
+			"ServerURL":        "http://localhost:8080",
+		},
 		Required: []string{"ServerURL", "Sender", "Recipient"},
 	},
-	{Label: "Join", Fields: map[string]string{"NotificationType": "join"}, Required: []string{"Apikey"}},
-	{Label: "Prowl", Fields: map[string]string{"NotificationType": "prowl"}, Required: []string{"Apikey"}},
+	{
+		Label:    "Join",
+		Fields:   map[string]string{"NotificationType": "join"},
+		Required: []string{"Apikey"},
+	},
+	{
+		Label:    "Prowl",
+		Fields:   map[string]string{"NotificationType": "prowl"},
+		Required: []string{"Apikey"},
+	},
 	{
 		Label:    "Pushcut",
 		Fields:   map[string]string{"NotificationType": "pushcut"},
 		Required: []string{"Apikey", "Recipient"},
 	},
-	{Label: "Pushsafer", Fields: map[string]string{"NotificationType": "pushsafer"}, Required: []string{"Apikey"}},
-	{Label: "Simplepush", Fields: map[string]string{"NotificationType": "simplepush"}, Required: []string{"Apikey"}},
+	{
+		Label:    "Pushsafer",
+		Fields:   map[string]string{"NotificationType": "pushsafer"},
+		Required: []string{"Apikey"},
+	},
+	{
+		Label:    "Simplepush",
+		Fields:   map[string]string{"NotificationType": "simplepush"},
+		Required: []string{"Apikey"},
+	},
 	{
 		Label:    "Mailgun",
 		Fields:   map[string]string{"NotificationType": "mailgun"},
@@ -443,17 +473,35 @@ const (
 var listTemplates = []providerTemplate{
 	// Movies
 	{
-		Label:  "Movies: Trakt Popular",
-		Fields: map[string]string{"ListType": "traktmoviepopular", "Limit": "20", "MinVotes": "200", "MinRating": "4.5"},
+		Label: "Movies: Trakt Popular",
+		Fields: map[string]string{
+			"ListType":  "traktmoviepopular",
+			"Limit":     "20",
+			"MinVotes":  "200",
+			"MinRating": "4.5",
+		},
 	},
 	{
-		Label:  "Movies: Trakt Trending",
-		Fields: map[string]string{"ListType": "traktmovietrending", "Limit": "20", "MinVotes": "200", "MinRating": "4.5"},
+		Label: "Movies: Trakt Trending",
+		Fields: map[string]string{
+			"ListType":  "traktmovietrending",
+			"Limit":     "20",
+			"MinVotes":  "200",
+			"MinRating": "4.5",
+		},
 	},
-	{Label: "Movies: Trakt Anticipated", Fields: map[string]string{"ListType": "traktmovieanticipated", "Limit": "20"}},
 	{
-		Label:    "Movies: Trakt Watchlist (removes added items)",
-		Fields:   map[string]string{"ListType": "traktpublicmovielist", "TraktListName": "watchlist", "TraktListType": "movie", "RemoveFromList": "true"},
+		Label:  "Movies: Trakt Anticipated",
+		Fields: map[string]string{"ListType": "traktmovieanticipated", "Limit": "20"},
+	},
+	{
+		Label: "Movies: Trakt Watchlist (removes added items)",
+		Fields: map[string]string{
+			"ListType":       "traktpublicmovielist",
+			"TraktListName":  "watchlist",
+			"TraktListType":  "movie",
+			"RemoveFromList": "true",
+		},
 		Required: []string{"TraktUsername"},
 	},
 	{
@@ -461,9 +509,18 @@ var listTemplates = []providerTemplate{
 		Fields:   map[string]string{"ListType": "traktpublicmovielist", "TraktListType": "movie"},
 		Required: []string{"TraktUsername", "TraktListName"},
 	},
-	{Label: "Movies: TMDB Popular", Fields: map[string]string{"ListType": "tmdbmoviepopular", "Limit": "20"}},
-	{Label: "Movies: TMDB Trending", Fields: map[string]string{"ListType": "tmdbmovietrending", "Limit": "20"}},
-	{Label: "Movies: TMDB Upcoming", Fields: map[string]string{"ListType": "tmdbmovieupcoming", "Limit": "20"}},
+	{
+		Label:  "Movies: TMDB Popular",
+		Fields: map[string]string{"ListType": "tmdbmoviepopular", "Limit": "20"},
+	},
+	{
+		Label:  "Movies: TMDB Trending",
+		Fields: map[string]string{"ListType": "tmdbmovietrending", "Limit": "20"},
+	},
+	{
+		Label:  "Movies: TMDB Upcoming",
+		Fields: map[string]string{"ListType": "tmdbmovieupcoming", "Limit": "20"},
+	},
 	{
 		Label:    "Movies: TMDB Discover (your query, e.g. sort_by=vote_average.desc&vote_count.gte=500)",
 		Fields:   map[string]string{"ListType": "tmdbmoviediscover", "TmdbPages": "5"},
@@ -475,63 +532,96 @@ var listTemplates = []providerTemplate{
 		Required: []string{"TmdbList"},
 	},
 	{
-		Label:    "Movies: IMDb list (export URL)",
-		Fields:   map[string]string{"ListType": "imdbcsv", "URL": "https://www.imdb.com/list/{listid}/export"},
+		Label: "Movies: IMDb list (export URL)",
+		Fields: map[string]string{
+			"ListType": "imdbcsv",
+			"URL":      "https://www.imdb.com/list/{listid}/export",
+		},
 		Required: []string{"URL"},
 	},
 	{
-		Label:    "Movies: IMDb CSV export file",
-		Fields:   map[string]string{"ListType": "imdbfile", "IMDBCSVFile": "./config/watchlist.csv"},
+		Label: "Movies: IMDb CSV export file",
+		Fields: map[string]string{
+			"ListType":    "imdbfile",
+			"IMDBCSVFile": "./config/watchlist.csv",
+		},
 		Required: []string{"IMDBCSVFile"},
 	},
 	{
 		Label: "Movies: Rotten Tomatoes - in theaters",
 		Fields: map[string]string{
-			"ListType": "rottentomatoes", "URL": "https://www.rottentomatoes.com/browse/movies_in_theaters/",
+			"ListType": "rottentomatoes",
+			"URL":      "https://www.rottentomatoes.com/browse/movies_in_theaters/",
 		},
 	},
 	{
 		Label: "Movies: Rotten Tomatoes - at home (streaming)",
 		Fields: map[string]string{
-			"ListType": "rottentomatoes", "URL": "https://www.rottentomatoes.com/browse/movies_at_home/",
+			"ListType": "rottentomatoes",
+			"URL":      "https://www.rottentomatoes.com/browse/movies_at_home/",
 		},
 	},
 	{
 		Label: "Movies: Rotten Tomatoes - best of all time",
 		Fields: map[string]string{
-			"ListType": "rottentomatoes", "URL": "https://editorial.rottentomatoes.com/guide/best-movies-of-all-time/",
+			"ListType": "rottentomatoes",
+			"URL":      "https://editorial.rottentomatoes.com/guide/best-movies-of-all-time/",
 		},
 	},
 	{
-		Label:    "Movies: Letterboxd watchlist",
-		Fields:   map[string]string{"ListType": "letterboxd", "URL": "https://letterboxd.com/{username}/watchlist/"},
+		Label: "Movies: Letterboxd watchlist",
+		Fields: map[string]string{
+			"ListType": "letterboxd",
+			"URL":      "https://letterboxd.com/{username}/watchlist/",
+		},
 		Required: []string{"URL"},
 	},
 	{
-		Label:    "Movies: Letterboxd list",
-		Fields:   map[string]string{"ListType": "letterboxd", "URL": "https://letterboxd.com/{username}/list/{list-name}/"},
+		Label: "Movies: Letterboxd list",
+		Fields: map[string]string{
+			"ListType": "letterboxd",
+			"URL":      "https://letterboxd.com/{username}/list/{list-name}/",
+		},
 		Required: []string{"URL"},
 	},
 
 	// Series
-	{Label: "Series: Trakt Popular", Fields: map[string]string{"ListType": "traktseriepopular", "Limit": "20"}},
-	{Label: "Series: Trakt Trending", Fields: map[string]string{"ListType": "traktserietrending", "Limit": "20"}},
-	{Label: "Series: Trakt Anticipated", Fields: map[string]string{"ListType": "traktserieanticipated", "Limit": "20"}},
+	{
+		Label:  "Series: Trakt Popular",
+		Fields: map[string]string{"ListType": "traktseriepopular", "Limit": "20"},
+	},
+	{
+		Label:  "Series: Trakt Trending",
+		Fields: map[string]string{"ListType": "traktserietrending", "Limit": "20"},
+	},
+	{
+		Label:  "Series: Trakt Anticipated",
+		Fields: map[string]string{"ListType": "traktserieanticipated", "Limit": "20"},
+	},
 	{
 		Label:    "Series: Trakt public list",
 		Fields:   map[string]string{"ListType": "traktpublicshowlist", "TraktListType": "show"},
 		Required: []string{"TraktUsername", "TraktListName"},
 	},
-	{Label: "Series: TMDB Popular", Fields: map[string]string{"ListType": "tmdbseriepopular", "Limit": "20"}},
-	{Label: "Series: TMDB Trending", Fields: map[string]string{"ListType": "tmdbserietrending", "Limit": "20"}},
+	{
+		Label:  "Series: TMDB Popular",
+		Fields: map[string]string{"ListType": "tmdbseriepopular", "Limit": "20"},
+	},
+	{
+		Label:  "Series: TMDB Trending",
+		Fields: map[string]string{"ListType": "tmdbserietrending", "Limit": "20"},
+	},
 	{
 		Label:    "Series: TMDB Discover (your query, e.g. with_networks=213)",
 		Fields:   map[string]string{"ListType": "tmdbshowdiscover", "TmdbPages": "5"},
 		Required: []string{"TmdbDiscover"},
 	},
 	{
-		Label:  "Series: series config file (Configuration -> Series Config)",
-		Fields: map[string]string{"ListType": "seriesconfig", "ManualConfigFile": "./config/series_en.toml"},
+		Label: "Series: series config file (Configuration -> Series Config)",
+		Fields: map[string]string{
+			"ListType":         "seriesconfig",
+			"ManualConfigFile": "./config/series_en.toml",
+		},
 	},
 
 	// Watchlists of the media server
@@ -546,16 +636,43 @@ var listTemplates = []providerTemplate{
 	},
 
 	// Music
-	{Label: "Music: Last.fm top artists", Fields: map[string]string{"ListType": "lastfmtopartists", "Limit": "50"}},
-	chartList("Music: Offizielle Charts - Top 100 albums (DE)", "musiccharts", "https://www.offiziellecharts.de/charts/album",
-		offizielleChartsEntry, ".//span[@class='info-title']", ".//span[@class='info-artist']", ""),
-	chartList("Music: Offizielle Charts - compilations (DE)", "musiccharts", "https://www.offiziellecharts.de/charts/compilation/",
-		offizielleChartsEntry, ".//span[@class='info-artist']", "", "Various Artists"),
-	chartList("Music: Offizielle Charts - compilations of the year (DE)", "musiccharts", "https://www.offiziellecharts.de/charts/compilation-jahr",
-		offizielleChartsEntry, ".//span[@class='info-title']", "", "Various Artists"),
 	{
-		Label:  "Music: music config file",
-		Fields: map[string]string{"ListType": "musicconfig", "ManualConfigFile": "./config/music.toml"},
+		Label:  "Music: Last.fm top artists",
+		Fields: map[string]string{"ListType": "lastfmtopartists", "Limit": "50"},
+	},
+	chartList(
+		"Music: Offizielle Charts - Top 100 albums (DE)",
+		"musiccharts",
+		"https://www.offiziellecharts.de/charts/album",
+		offizielleChartsEntry,
+		".//span[@class='info-title']",
+		".//span[@class='info-artist']",
+		"",
+	),
+	chartList(
+		"Music: Offizielle Charts - compilations (DE)",
+		"musiccharts",
+		"https://www.offiziellecharts.de/charts/compilation/",
+		offizielleChartsEntry,
+		".//span[@class='info-artist']",
+		"",
+		"Various Artists",
+	),
+	chartList(
+		"Music: Offizielle Charts - compilations of the year (DE)",
+		"musiccharts",
+		"https://www.offiziellecharts.de/charts/compilation-jahr",
+		offizielleChartsEntry,
+		".//span[@class='info-title']",
+		"",
+		"Various Artists",
+	),
+	{
+		Label: "Music: music config file",
+		Fields: map[string]string{
+			"ListType":         "musicconfig",
+			"ManualConfigFile": "./config/music.toml",
+		},
 	},
 
 	// Books and audiobooks
@@ -572,11 +689,17 @@ var listTemplates = []providerTemplate{
 		"https://www.bestsellerliste.de/spiegel-bestseller-hardcover-sachbuch/",
 		spiegelEntry, ".//span[@class='title']", ".//span[@class='author']", ""),
 	{
-		Label:  "Books: book config file",
-		Fields: map[string]string{"ListType": "bookconfig", "ManualConfigFile": "./config/books.toml"},
+		Label: "Books: book config file",
+		Fields: map[string]string{
+			"ListType":         "bookconfig",
+			"ManualConfigFile": "./config/books.toml",
+		},
 	},
 	{
-		Label:  "Audiobooks: audiobook config file",
-		Fields: map[string]string{"ListType": "audiobookconfig", "ManualConfigFile": "./config/audiobooks.toml"},
+		Label: "Audiobooks: audiobook config file",
+		Fields: map[string]string{
+			"ListType":         "audiobookconfig",
+			"ManualConfigFile": "./config/audiobooks.toml",
+		},
 	},
 }

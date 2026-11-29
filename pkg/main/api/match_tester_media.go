@@ -119,7 +119,17 @@ func (k *mtKind) columns() int {
 }
 
 func (k *mtKind) tableHead() gomponents.Node {
-	heads := []string{"", "Folder / file", "Have album", "Wanted album", "Have artist", "Wanted artist", "Tracks", "Score", "Status"}
+	heads := []string{
+		"",
+		"Folder / file",
+		"Have album",
+		"Wanted album",
+		"Have artist",
+		"Wanted artist",
+		"Tracks",
+		"Score",
+		"Status",
+	}
 	if !k.album() {
 		heads = []string{"", "File", "Release", "Have", "Wanted", "Score", "Status"}
 	}
@@ -156,6 +166,7 @@ func (e *mtEntry) bestDist() float64 {
 		if b := e.Media.Set.Best(); b != nil {
 			return b.Dist
 		}
+
 	case e.Entry != nil:
 		if b := e.Entry.Best(); b != nil {
 			return b.Dist
@@ -177,7 +188,10 @@ func (s *mtSession) testMediaFolder(folder string) []*mtEntry {
 			break
 		}
 
-		out = append(out, &mtEntry{Media: structure.PreviewMediaFile(s.ctx, f, folder, cfgp, data, cache)})
+		out = append(
+			out,
+			&mtEntry{Media: structure.PreviewMediaFile(s.ctx, f, folder, cfgp, data, cache)},
+		)
 	}
 
 	return out
@@ -187,9 +201,11 @@ func (s *mtSession) testMediaFolder(folder string) []*mtEntry {
 // the chosen one and what organizing with it would do.
 func (s *mtSession) handleMediaEntry(ctx *gin.Context, id int) {
 	s.mu.Lock()
+
 	e, ok := s.entries[id]
 
-	if ok && e.Media != nil && ctx.Query("cand") != "" && e.Media.Set.Candidate(ctx.Query("cand")) != nil {
+	if ok && e.Media != nil && ctx.Query("cand") != "" &&
+		e.Media.Set.Candidate(ctx.Query("cand")) != nil {
 		e.Chosen = ctx.Query("cand")
 	}
 
@@ -204,10 +220,12 @@ func (s *mtSession) handleMediaEntry(ctx *gin.Context, id int) {
 			mediaID, dbID = c.MediaID, c.DBID
 		}
 	}
+
 	s.mu.Unlock()
 
 	if !ok || e.Media == nil {
 		mtRender(ctx, mtAlert("warning", "Entry not found."))
+
 		return
 	}
 
@@ -250,35 +268,43 @@ func mtDispatchMedia(
 	data *config.MediaDataImportConfig,
 	setStatus func(status, msg string),
 ) {
-	err := worker.Dispatch("matchtester_"+cfgp.NamePrefix+"_"+e.Media.File, func(_ uint32, ctx context.Context) error {
-		setStatus(mtRunning, "")
+	err := worker.Dispatch(
+		"matchtester_"+cfgp.NamePrefix+"_"+e.Media.File,
+		func(_ uint32, ctx context.Context) error {
+			setStatus(mtRunning, "")
 
-		s.mu.Lock()
-		c := e.mediaCandidate()
-		s.mu.Unlock()
+			s.mu.Lock()
 
-		imp, err := importfeed.ImportMediaCandidate(ctx, c, cfgp, mtImportList(cfgp, data))
-		if err != nil {
-			setStatus(mtFailed, "creating the list entry: "+err.Error())
-			return err
-		}
+			c := e.mediaCandidate()
+			s.mu.Unlock()
 
-		// A retry after a failed organize must not import again.
-		s.mu.Lock()
-		c.MediaID, c.DBID, c.ListName = imp.MediaID, imp.DBID, imp.ListName
-		s.mu.Unlock()
+			imp, err := importfeed.ImportMediaCandidate(ctx, c, cfgp, mtImportList(cfgp, data))
+			if err != nil {
+				setStatus(mtFailed, "creating the list entry: "+err.Error())
 
-		err = structure.OrganizeMediaFile(ctx, e.Media.File, e.Media.Folder, cfgp, data,
-			mtDefaultTemplate(cfgp), imp.MediaID)
-		if err != nil {
-			setStatus(mtFailed, err.Error())
-			return err
-		}
+				return err
+			}
 
-		setStatus(mtDone, "")
+			// A retry after a failed organize must not import again.
+			s.mu.Lock()
 
-		return nil
-	}, worker.QueueData)
+			c.MediaID, c.DBID, c.ListName = imp.MediaID, imp.DBID, imp.ListName
+			s.mu.Unlock()
+
+			err = structure.OrganizeMediaFile(ctx, e.Media.File, e.Media.Folder, cfgp, data,
+				mtDefaultTemplate(cfgp), imp.MediaID)
+			if err != nil {
+				setStatus(mtFailed, err.Error())
+
+				return err
+			}
+
+			setStatus(mtDone, "")
+
+			return nil
+		},
+		worker.QueueData,
+	)
 	if err != nil {
 		setStatus(mtFailed, "not queued: "+err.Error())
 	}
@@ -340,10 +366,15 @@ func renderMTMediaEntryRow(s *mtSession, e *mtEntry, strong, medium float64) gom
 		html.Div(html.Class("small text-muted"), gomponents.Text(filepath.Base(p.Folder))),
 		gomponents.If(p.Unmatched, html.Span(
 			html.Class("badge bg-secondary"),
-			html.Title("on the unmatched list: the structure job skips this file until the list entry expires"),
+			html.Title(
+				"on the unmatched list: the structure job skips this file until the list entry expires",
+			),
 			gomponents.Text("unmatched list"),
 		)),
-		gomponents.If(p.Err != "" && c == nil, html.Div(html.Class("small text-danger"), gomponents.Text(p.Err))),
+		gomponents.If(
+			p.Err != "" && c == nil,
+			html.Div(html.Class("small text-danger"), gomponents.Text(p.Err)),
+		),
 	)
 
 	return html.Tr(
@@ -362,7 +393,12 @@ func renderMTMediaEntryRow(s *mtSession, e *mtEntry, strong, medium float64) gom
 
 // renderMTMediaSummaryCells renders the wanted and score cells of a media
 // entry row; oob swaps them in after a candidate change.
-func renderMTMediaSummaryCells(e *mtEntry, c *importfeed.MediaCandidate, strong, medium float64, oob bool) gomponents.Node {
+func renderMTMediaSummaryCells(
+	e *mtEntry,
+	c *importfeed.MediaCandidate,
+	strong, medium float64,
+	oob bool,
+) gomponents.Node {
 	idStr := strconv.Itoa(e.ID)
 
 	cell := func(suffix string, children ...gomponents.Node) gomponents.Node {
@@ -452,6 +488,7 @@ func renderMTMediaDetail(
 			if c.DBID == 0 {
 				extra = "after import"
 			}
+
 		case config.MediaTypeBook:
 			extra = c.Author
 		}
@@ -459,11 +496,22 @@ func renderMTMediaDetail(
 		candRows = append(candRows, html.Tr(
 			gomponents.If(isChosen, html.Class("table-active")),
 			html.Td(
-				gomponents.If(isChosen, html.Span(html.Class("badge bg-primary"), gomponents.Text("chosen"))),
+				gomponents.If(
+					isChosen,
+					html.Span(html.Class("badge bg-primary"), gomponents.Text("chosen")),
+				),
 				gomponents.If(!isChosen, html.Button(
 					html.Class("btn btn-outline-primary btn-sm"),
 					html.Type("button"),
-					hx.Get(fmt.Sprintf("%s/entry?sid=%s&id=%d&cand=%s", mtRoute, s.ID, e.ID, url.QueryEscape(c.Key))),
+					hx.Get(
+						fmt.Sprintf(
+							"%s/entry?sid=%s&id=%d&cand=%s",
+							mtRoute,
+							s.ID,
+							e.ID,
+							url.QueryEscape(c.Key),
+						),
+					),
 					hx.Target("#mt-detail-"+idStr),
 					hx.Swap("innerHTML"),
 					gomponents.Text("Use"),
@@ -473,8 +521,13 @@ func renderMTMediaDetail(
 			html.Td(
 				mtDiffText(c.Title, q.Title),
 				mtMatcherBadge(c),
-				gomponents.If(c.MatchedAs != "",
-					html.Div(html.Class("small text-muted"), gomponents.Text("matched as “"+c.MatchedAs+"”"))),
+				gomponents.If(
+					c.MatchedAs != "",
+					html.Div(
+						html.Class("small text-muted"),
+						gomponents.Text("matched as “"+c.MatchedAs+"”"),
+					),
+				),
 			),
 			html.Td(gomponents.Text(yearText(c.Year))),
 			html.Td(html.Class("small"), gomponents.Text(c.ExternalID)),
@@ -494,6 +547,7 @@ func renderMTMediaDetail(
 	headCells = append(headCells, html.Th(gomponents.Text("Source")))
 
 	var chosenNodes []gomponents.Node
+
 	if chosen != nil {
 		chosenNodes = append(chosenNodes, renderMTMediaFields(chosen, strong, medium))
 		if q.IsType == config.MediaTypeSeries && len(chosen.Episodes) > 0 {
@@ -507,7 +561,10 @@ func renderMTMediaDetail(
 			}
 		}
 
-		chosenNodes = append(chosenNodes, renderMTMediaPlan(chosen, plan, planErr, s.Kind, listName))
+		chosenNodes = append(
+			chosenNodes,
+			renderMTMediaPlan(chosen, plan, planErr, s.Kind, listName),
+		)
 	}
 
 	return html.Div(
@@ -545,7 +602,8 @@ func mtNonEmpty(values ...string) []string {
 func renderMTMediaFields(c *importfeed.MediaCandidate, strong, medium float64) gomponents.Node {
 	rows := make([]gomponents.Node, 0, len(c.Fields))
 	for _, f := range c.Fields {
-		var score gomponents.Node = html.Span(html.Class("text-muted small"), gomponents.Text("not scored"))
+		score := html.Span(html.Class("text-muted small"), gomponents.Text("not scored"))
+
 		if f.Scored {
 			score = mtScoreBadge(f.Dist, strong, medium)
 		}
@@ -559,7 +617,10 @@ func renderMTMediaFields(c *importfeed.MediaCandidate, strong, medium float64) g
 	}
 
 	return html.Div(
-		html.H6(html.Class("mt-2"), gomponents.Text("Comparison with "+mtTitleYear(c.Title, c.Year))),
+		html.H6(
+			html.Class("mt-2"),
+			gomponents.Text("Comparison with "+mtTitleYear(c.Title, c.Year)),
+		),
 		html.Table(
 			html.Class("table table-sm mb-3"),
 			html.THead(html.Tr(
@@ -583,9 +644,17 @@ func renderMTMediaEpisodes(c *importfeed.MediaCandidate) gomponents.Node {
 		case ep.DBEpisodeID == 0:
 			status = html.Span(html.Class("badge bg-danger"), gomponents.Text("not in the series"))
 		case c.MediaID == 0:
-			status = html.Span(html.Class("text-muted"), gomponents.Text("list entry created on import"))
+			status = html.Span(
+				html.Class("text-muted"),
+				gomponents.Text("list entry created on import"),
+			)
+
 		case ep.EpisodeID == 0:
-			status = html.Span(html.Class("badge bg-warning text-dark"), gomponents.Text("not in the list entry"))
+			status = html.Span(
+				html.Class("badge bg-warning text-dark"),
+				gomponents.Text("not in the list entry"),
+			)
+
 		case ep.Files > 0:
 			status = gomponents.Text(fmt.Sprintf("%d file(s) in the library", ep.Files))
 		default:
@@ -602,7 +671,11 @@ func renderMTMediaEpisodes(c *importfeed.MediaCandidate) gomponents.Node {
 	return html.Table(
 		html.Class("table table-sm mb-3"),
 		html.THead(html.Tr(
-			html.Th(gomponents.Text("Episode")), html.Th(gomponents.Text("Title")), html.Th(gomponents.Text("Library")),
+			html.Th(
+				gomponents.Text("Episode"),
+			),
+			html.Th(gomponents.Text("Title")),
+			html.Th(gomponents.Text("Library")),
 		)),
 		html.TBody(rows...),
 	)
@@ -619,6 +692,7 @@ func renderMTMediaPlan(
 	title := html.H6(html.Class("mt-2"), gomponents.Text("Organize plan"))
 
 	var notes []gomponents.Node
+
 	if c.MediaID == 0 {
 		notes = append(notes, html.Div(html.Class("small text-muted mb-1"), gomponents.Text(
 			"Processing first adds this "+kind.FileNoun+" to the list “"+listName+"”"+
@@ -635,10 +709,13 @@ func renderMTMediaPlan(
 	}
 
 	row := func(name string, value gomponents.Node) gomponents.Node {
-		return html.Tr(html.Th(html.Class("fw-normal text-muted"), gomponents.Text(name)), html.Td(value))
+		return html.Tr(
+			html.Th(html.Class("fw-normal text-muted"), gomponents.Text(name)),
+			html.Td(value),
+		)
 	}
 
-	rows := []gomponents.Node{}
+	rows := make([]gomponents.Node, 0)
 	if plan.TargetFile != "" {
 		rows = append(rows,
 			row("Target folder", html.Code(gomponents.Text(plan.TargetFolder))),
@@ -647,7 +724,13 @@ func renderMTMediaPlan(
 	}
 
 	if plan.Release != "" || plan.Priority != 0 {
-		rows = append(rows, row("Quality", gomponents.Text(fmt.Sprintf("%s (priority %d)", plan.Release, plan.Priority))))
+		rows = append(
+			rows,
+			row(
+				"Quality",
+				gomponents.Text(fmt.Sprintf("%s (priority %d)", plan.Release, plan.Priority)),
+			),
+		)
 	}
 
 	if len(plan.Languages) > 0 {
@@ -655,16 +738,32 @@ func renderMTMediaPlan(
 	}
 
 	if plan.RuntimeWanted != 0 || plan.RuntimeFound != 0 {
-		rows = append(rows, row("Runtime", gomponents.Text(fmt.Sprintf("%d min (wanted %d min)", plan.RuntimeFound, plan.RuntimeWanted))))
+		rows = append(
+			rows,
+			row(
+				"Runtime",
+				gomponents.Text(
+					fmt.Sprintf("%d min (wanted %d min)", plan.RuntimeFound, plan.RuntimeWanted),
+				),
+			),
+		)
 	}
 
 	if len(plan.OldFiles) > 0 {
 		files := make([]gomponents.Node, 0, len(plan.OldFiles)+1)
+
 		files = append(files, html.Div(gomponents.Text(fmt.Sprintf(
-			"%d file(s), priority %d - %s", len(plan.OldFiles), plan.OldPriority, coalesce(plan.OldFilesFate, "kept")))))
+			"%d file(s), priority %d - %s",
+			len(plan.OldFiles),
+			plan.OldPriority,
+			coalesce(plan.OldFilesFate, "kept"),
+		))))
 
 		for _, f := range plan.OldFiles {
-			files = append(files, html.Div(html.Class("small text-muted"), html.Code(gomponents.Text(f))))
+			files = append(
+				files,
+				html.Div(html.Class("small text-muted"), html.Code(gomponents.Text(f))),
+			)
 		}
 
 		rows = append(rows, row("Library files", gomponents.Group(files)))
@@ -680,14 +779,20 @@ func renderMTMediaPlan(
 		case blocked:
 			issues = append(issues, html.Div(html.Class("small text-muted mb-1"),
 				gomponents.Text("Later check, not reached: "+is.Text)))
+
 		case is.Deletes:
 			blocked = true
 
-			issues = append(issues, mtAlert("danger", "Not organized, the import file is deleted: "+is.Text))
+			issues = append(
+				issues,
+				mtAlert("danger", "Not organized, the import file is deleted: "+is.Text),
+			)
+
 		case is.Blocks:
 			blocked = true
 
 			issues = append(issues, mtAlert("warning", "Not organized: "+is.Text))
+
 		default:
 			issues = append(issues, mtAlert("info", is.Text))
 		}
@@ -703,6 +808,7 @@ func renderMTMediaPlan(
 		html.Table(html.Class("table table-sm mb-2"), html.TBody(rows...)),
 		gomponents.Group(issues),
 		html.Div(html.Class("small text-muted"), gomponents.Text(
-			"A manually chosen entry skips the quality profile's check_title, which only guards automatic matches.")),
+			"A manually chosen entry skips the quality profile's check_title, which only guards automatic matches.",
+		)),
 	)
 }

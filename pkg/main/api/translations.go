@@ -56,6 +56,7 @@ func libTranslateEpisodes(rows []libEpRow, lang string) {
 
 	for i := range rows {
 		r := &rows[i]
+
 		r.Title = firstText(epTr[r.EpDbID]["title"], r.Title)
 		r.Overview = firstText(epTr[r.EpDbID]["overview"], r.Overview)
 		r.Sub = firstText(serTr[r.DbID]["title"], r.Sub)
@@ -66,7 +67,7 @@ func libTranslateEpisodes(rows []libEpRow, lang string) {
 // events: movies, series (name, episode title and overview), audiobooks
 // and books.
 func translateCalendarEvents(events []calendarEvent, lang string) {
-	ids := map[string][]uint{}
+	ids := make(map[string][]uint)
 	key := func(s string) uint {
 		n, _ := strconv.ParseUint(s, 10, 64)
 		return uint(n)
@@ -98,6 +99,7 @@ func translateCalendarEvents(events []calendarEvent, lang string) {
 
 		if e.Type != "series" {
 			tr := trs[types[e.Type]][key(e.dbKey)]
+
 			e.Title = firstText(tr["title"], e.Title)
 			e.Overview = firstText(tr["overview"], tr["description"], e.Overview)
 
@@ -110,6 +112,7 @@ func translateCalendarEvents(events []calendarEvent, lang string) {
 		}
 
 		ep := trs["dbserie_episode"][key(e.dbKey)]
+
 		name = firstText(trs["dbserie"][key(e.coverKey)]["title"], name)
 		e.Overview = firstText(ep["overview"], e.Overview)
 
@@ -157,28 +160,36 @@ func translatePlayMeta(m *playMeta, kind, lang, dbID, epID string) {
 	switch kind {
 	case "movie":
 		tr := database.TranslationsIn("dbmovie", lang, []uint{uint(id)})[uint(id)]
+
 		m.Title = firstText(tr["title"], m.Title)
 		m.Overview = firstText(tr["overview"], m.Overview)
+
 	case "episode":
 		tr := database.TranslationsIn("dbserie", lang, []uint{uint(id)})[uint(id)]
 		rename(&m.Artist, tr["title"])
+
 		m.Overview = firstText(tr["overview"], m.Overview)
 
-		if ep, _ := strconv.ParseUint(epID, 10, 64); ep > 0 {
-			etr := database.TranslationsIn("dbserie_episode", lang, []uint{uint(ep)})[uint(ep)]
-			if v := etr["title"]; v != "" {
-				if m.Title == m.EpisodeTitle {
-					m.Title = v
-				}
+		ep, _ := strconv.ParseUint(epID, 10, 64)
+		if ep <= 0 {
+			break
+		}
 
-				m.EpisodeTitle = v
+		etr := database.TranslationsIn("dbserie_episode", lang, []uint{uint(ep)})[uint(ep)]
+		if v := etr["title"]; v != "" {
+			if m.Title == m.EpisodeTitle {
+				m.Title = v
 			}
 
-			m.EpisodeOverview = firstText(etr["overview"], m.EpisodeOverview)
+			m.EpisodeTitle = v
 		}
+
+		m.EpisodeOverview = firstText(etr["overview"], m.EpisodeOverview)
+
 	case "audiobook":
 		tr := database.TranslationsIn("dbaudiobook", lang, []uint{uint(id)})[uint(id)]
 		rename(&m.Album, tr["title"])
+
 		m.Overview = firstText(tr["description"], m.Overview)
 	}
 }

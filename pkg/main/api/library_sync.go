@@ -7,6 +7,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/jellyfin"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/plex"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/trakt"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -15,9 +16,11 @@ import (
 )
 
 // The watched state of one account (watched_sync_user) is synced with a
-// Plex server (as plex_token's account) and a Jellyfin server (as
-// watched_sync_jellyfin_user): what is watched on one side becomes watched
-// on the other; unwatching isn't passed on. Where the server stopped in a
+// Plex server (as plex_token's account), a Jellyfin server (as
+// watched_sync_jellyfin_user) and Trakt (the authorized account), each in
+// the direction configured (watched_sync_*_direction): both, import (to
+// the app) or export (from the app). What is watched on one side becomes
+// watched on the other; unwatching isn't passed on. Where the server stopped in a
 // film is taken over when the account has no history of it. Movies match
 // by IMDb or TMDB ID, episodes by their series' TVDB or IMDb ID with season
 // and episode number.
@@ -27,6 +30,7 @@ const watchedSyncJob = "SyncWatchedState"
 func init() {
 	utils.RegisterGlobalJob(watchedSyncJob, func(ctx context.Context) error {
 		syncWatchedState(ctx)
+
 		return nil
 	})
 }
@@ -79,6 +83,7 @@ type syncLocal struct {
 	Watched bool    `db:"watched"`
 	Started bool    `db:"started"`
 	Runtime float64 `db:"runtime"`
+	Episode bool    `db:"-"`
 }
 
 // syncLocals loads the account's movies or episodes with files and its
@@ -87,21 +92,28 @@ func syncLocals(user string, groups []libGroup, episode bool) []syncLocal {
 	w := strconv.FormatFloat(database.Watched, 'f', 2, 64)
 
 	if !episode {
-		in, args := listsOf(groupsOfType(groups, "movie"))
+		cond, args := groupsCond(groupsOfType(groups, "movie"), "e")
 
-		return database.StructscanT[syncLocal](false, 1024, `SELECT e.id AS entry, min(f.id) AS file, COALESCE(d.imdb_id, '') AS imdb,
+		return database.StructscanT[syncLocal](
+			false,
+			1024,
+			`SELECT e.id AS entry, min(f.id) AS file, COALESCE(d.imdb_id, '') AS imdb,
 			COALESCE(d.moviedb_id, 0) AS tmdb, 0 AS tvdb, 0 AS season, 0 AS number,
 			EXISTS (SELECT 1 FROM play_history h INNER JOIN movie_files hf ON hf.id = h.file_id WHERE hf.movie_id = e.id
 				AND h.username = ? AND h.kind = 'movie' AND h.completion >= `+w+`) AS watched,
 			EXISTS (SELECT 1 FROM play_history h INNER JOIN movie_files hf ON hf.id = h.file_id WHERE hf.movie_id = e.id
 				AND h.username = ? AND h.kind = 'movie') AS started, COALESCE(max(f.runtime_seconds), 0) AS runtime
 			FROM movie_files f INNER JOIN movies e ON e.id = f.movie_id INNER JOIN dbmovies d ON d.id = e.dbmovie_id
-			WHERE e.listname`+in+` GROUP BY e.id`, append([]any{user, user}, args...)...)
+			WHERE `+cond+` GROUP BY e.id`,
+			append([]any{user, user}, args...)...)
 	}
 
-	in, args := listsOf(groupsOfType(groups, "series"))
+	cond, args := groupsCond(groupsOfType(groups, "series"), "s")
 
-	return database.StructscanT[syncLocal](false, 4096, `SELECT se.id AS entry, min(f.id) AS file, COALESCE(d.imdb_id, '') AS imdb, 0 AS tmdb,
+	return database.StructscanT[syncLocal](
+		false,
+		4096,
+		`SELECT se.id AS entry, min(f.id) AS file, COALESCE(d.imdb_id, '') AS imdb, 0 AS tmdb,
 		COALESCE(d.thetvdb_id, 0) AS tvdb, CAST(COALESCE(de.season, '0') AS INTEGER) AS season,
 		CAST(COALESCE(de.episode, '0') AS INTEGER) AS number,
 		EXISTS (SELECT 1 FROM play_history h INNER JOIN serie_episode_files hf ON hf.id = h.file_id WHERE hf.serie_episode_id = se.id
@@ -111,7 +123,8 @@ func syncLocals(user string, groups []libGroup, episode bool) []syncLocal {
 		FROM serie_episode_files f INNER JOIN serie_episodes se ON se.id = f.serie_episode_id
 		INNER JOIN series s ON s.id = se.serie_id INNER JOIN dbseries d ON d.id = s.dbserie_id
 		INNER JOIN dbserie_episodes de ON de.id = se.dbserie_episode_id
-		WHERE s.listname`+in+` GROUP BY se.id`, append([]any{user, user}, args...)...)
+		WHERE `+cond+` GROUP BY se.id`,
+		append([]any{user, user}, args...)...)
 }
 
 func groupsOfType(groups []libGroup, typ string) []libGroup {
@@ -126,17 +139,47 @@ func groupsOfType(groups []libGroup, typ string) []libGroup {
 	return out
 }
 
-// syncWatched merges a server's state with the account's: watched there
-// becomes watched here and the other way (mark), a position there is taken
-// over when the account has no history. It returns how many items were
-// marked here and there.
-func syncWatched(ctx context.Context, user string, groups []libGroup, items []syncItem, mark func(context.Context, string) error) (int, int) {
-	locals := map[string]*syncLocal{}
+// syncDir is which way a sync goes: in (the other side to the app), out
+// (the app to the other side).
+type syncDir struct{ in, out bool }
+
+// syncDirOf reads a watched_sync_*_direction: both (the default), import,
+// export or off.
+func syncDirOf(s string) syncDir {
+	switch s {
+	case "import":
+		return syncDir{in: true}
+	case "export":
+		return syncDir{out: true}
+	case "off":
+		return syncDir{}
+	}
+
+	return syncDir{in: true, out: true}
+}
+
+// syncWatched merges the other side's state with the account's, in the
+// directions of dir: watched there becomes watched here (in) and the other
+// way (out, mark on a server), a position there is taken over when the
+// account has no history (in). missing, when set (Trakt, which lists only
+// what was watched), gets the account's watched items the other side
+// doesn't list (out). It returns how many items were marked here and
+// there.
+func syncWatched(ctx context.Context, user string, groups []libGroup, items []syncItem, dir syncDir,
+	mark func(context.Context, string) error, missing func([]*syncLocal) (int, error),
+) (int, int) {
+	locals := make(map[string]*syncLocal)
+
+	var all []*syncLocal
 
 	for _, episode := range []bool{false, true} {
 		rows := syncLocals(user, groups, episode)
 		for i := range rows {
 			r := &rows[i]
+
+			r.Episode = episode
+			all = append(all, r)
+
 			for _, k := range syncKeys(episode, r.Imdb, r.Tmdb, r.Tvdb, r.Season, r.Number) {
 				locals[k] = r
 			}
@@ -144,7 +187,7 @@ func syncWatched(ctx context.Context, user string, groups []libGroup, items []sy
 	}
 
 	imported, exported := 0, 0
-	seen := map[*syncLocal]bool{}
+	seen := make(map[*syncLocal]bool)
 
 	for _, it := range items {
 		if ctx.Err() != nil {
@@ -172,24 +215,56 @@ func syncWatched(ctx context.Context, user string, groups []libGroup, items []sy
 
 		switch {
 		case it.Watched && !l.Watched:
-			if database.SetEntryWatched(user, kind, table, column, &l.Entry, true) == nil {
+			if dir.in &&
+				database.SetEntryWatched(user, kind, table, column, &l.Entry, true) == nil {
 				imported++
 			}
+
 		case l.Watched && !it.Watched:
+			if !dir.out || mark == nil {
+				continue
+			}
+
 			if err := mark(ctx, it.Key); err == nil {
 				exported++
 			} else {
-				logger.Logtype("debug", 0).Err(err).Str("item", it.Key).Msg("Watched sync: not marked on the server")
+				logger.Logtype("debug", 0).
+					Err(err).
+					Str("item", it.Key).
+					Msg("Watched sync: not marked on the server")
 			}
-		case !l.Started && it.Position > 0:
+
+		case dir.in && !l.Started && it.Position > 0:
 			total := it.Total
 			if total <= 0 {
 				total = l.Runtime
 			}
 
-			if total > 0 && database.ImportPlayPosition(user, kind, &l.File, it.Position, total) == nil {
+			if total > 0 &&
+				database.ImportPlayPosition(user, kind, &l.File, it.Position, total) == nil {
 				imported++
 			}
+		}
+	}
+
+	if dir.out && missing != nil && ctx.Err() == nil {
+		var send []*syncLocal
+
+		for _, l := range all {
+			if l.Watched && !seen[l] {
+				send = append(send, l)
+			}
+		}
+
+		if len(send) > 0 {
+			n, err := missing(send)
+			if err != nil {
+				logger.Logtype("warn", 0).
+					Err(err).
+					Msg("Watched sync: not all marked on the other side")
+			}
+
+			exported += n
 		}
 	}
 
@@ -210,6 +285,7 @@ func syncWatchedState(ctx context.Context) {
 		u, err := database.GetUserByName(&user)
 		if err != nil || u.ID == 0 {
 			logger.Logtype("warn", 0).Str("user", user).Msg("Watched sync: unknown account")
+
 			return
 		}
 
@@ -218,30 +294,134 @@ func syncWatchedState(ctx context.Context) {
 
 	groups := groupsOf(acc, "movie", "series")
 
-	if g.WatchedSyncPlex && g.PlexServerURL != "" && g.PlexToken != "" && providers.GetPlex() != nil {
+	if d := syncDirOf(
+		g.WatchedSyncPlexDirection,
+	); g.WatchedSyncPlex && g.PlexServerURL != "" && g.PlexToken != "" &&
+		providers.GetPlex() != nil {
 		items, err := plexSyncItems(ctx, g.PlexServerURL, g.PlexToken)
 		if err != nil {
 			logger.Logtype("warn", 0).Err(err).Msg("Watched sync: Plex not read")
 		} else {
-			in, out := syncWatched(ctx, accName(acc), groups, items, func(ctx context.Context, key string) error {
-				return providers.GetPlex().Scrobble(ctx, g.PlexServerURL, g.PlexToken, key)
-			})
-			logger.Logtype("info", 0).Int("from_plex", in).Int("to_plex", out).Msg("Watched sync with Plex")
+			in, out := syncWatched(
+				ctx,
+				accName(acc),
+				groups,
+				items,
+				d,
+				func(ctx context.Context, key string) error {
+					return providers.GetPlex().Scrobble(ctx, g.PlexServerURL, g.PlexToken, key)
+				},
+				nil,
+			)
+			logger.Logtype("info", 0).
+				Int("from_plex", in).
+				Int("to_plex", out).
+				Msg("Watched sync with Plex")
 		}
 	}
 
-	if ju := strings.TrimSpace(g.WatchedSyncJellyfinUser); ju != "" && g.JellyfinServerURL != "" && g.JellyfinToken != "" &&
+	if ju, d := strings.TrimSpace(
+		g.WatchedSyncJellyfinUser,
+	), syncDirOf(
+		g.WatchedSyncJellyfinDirection,
+	); ju != "" && g.JellyfinServerURL != "" &&
+		g.JellyfinToken != "" &&
 		providers.GetJellyfin() != nil {
 		items, err := jellyfinSyncItems(ctx, g.JellyfinServerURL, g.JellyfinToken, ju)
 		if err != nil {
 			logger.Logtype("warn", 0).Err(err).Msg("Watched sync: Jellyfin not read")
 		} else {
-			in, out := syncWatched(ctx, accName(acc), groups, items, func(ctx context.Context, key string) error {
-				return providers.GetJellyfin().MarkPlayed(ctx, g.JellyfinServerURL, g.JellyfinToken, ju, key)
-			})
-			logger.Logtype("info", 0).Int("from_jellyfin", in).Int("to_jellyfin", out).Msg("Watched sync with Jellyfin")
+			in, out := syncWatched(
+				ctx,
+				accName(acc),
+				groups,
+				items,
+				d,
+				func(ctx context.Context, key string) error {
+					return providers.GetJellyfin().
+						MarkPlayed(ctx, g.JellyfinServerURL, g.JellyfinToken, ju, key)
+				},
+				nil,
+			)
+			logger.Logtype("info", 0).
+				Int("from_jellyfin", in).
+				Int("to_jellyfin", out).
+				Msg("Watched sync with Jellyfin")
 		}
 	}
+
+	if d := syncDirOf(g.WatchedSyncTraktDirection); d.in || d.out {
+		syncWatchedTrakt(ctx, accName(acc), groups, d)
+	}
+}
+
+// syncWatchedTrakt syncs with the authorized Trakt account: its history in,
+// the account's watched movies and episodes out (by IMDb, TMDB, TVDB ID).
+func syncWatchedTrakt(ctx context.Context, user string, groups []libGroup, d syncDir) {
+	tp := providers.GetTrakt()
+	if tp == nil || tp.GetCurrentToken() == nil {
+		logger.Logtype("warn", 0).
+			Msg("Watched sync: Trakt isn't authorized (Configuration, Trakt authorization)")
+
+		return
+	}
+
+	watched, err := tp.GetWatched(ctx)
+	if err != nil {
+		logger.Logtype("warn", 0).Err(err).Msg("Watched sync: Trakt not read")
+
+		return
+	}
+
+	items := make([]syncItem, 0, len(watched))
+	for _, w := range watched {
+		items = append(
+			items,
+			syncItem{
+				Episode: w.Episode,
+				Imdb:    w.IMDB,
+				Tmdb:    w.TMDB,
+				Tvdb:    w.TVDB,
+				Season:  w.Season,
+				Number:  w.Number,
+				Watched: true,
+			},
+		)
+	}
+
+	in, out := syncWatched(ctx, user, groups, items, d, nil, func(ls []*syncLocal) (int, error) {
+		return tp.AddToHistory(ctx, traktHistoryOf(ls))
+	})
+	logger.Logtype("info", 0).
+		Int("from_trakt", in).
+		Int("to_trakt", out).
+		Msg("Watched sync with Trakt")
+}
+
+// traktHistoryOf are the account's watched items as Trakt history entries:
+// those with an ID Trakt can find them by.
+func traktHistoryOf(ls []*syncLocal) []trakt.WatchedItem {
+	out := make([]trakt.WatchedItem, 0, len(ls))
+
+	for _, l := range ls {
+		if !strings.HasPrefix(l.Imdb, "tt") && l.Tmdb == 0 && l.Tvdb == 0 {
+			continue
+		}
+
+		out = append(
+			out,
+			trakt.WatchedItem{
+				Episode: l.Episode,
+				IMDB:    l.Imdb,
+				TMDB:    l.Tmdb,
+				TVDB:    l.Tvdb,
+				Season:  l.Season,
+				Number:  l.Number,
+			},
+		)
+	}
+
+	return out
 }
 
 // plexSyncItems reads the movies and episodes of a Plex server.
@@ -284,8 +464,12 @@ func plexSyncItems(ctx context.Context, serverURL, token string) ([]syncItem, er
 
 func plexSyncItem(it *plex.LibraryItem, show *plex.LibraryItem) syncItem {
 	s := syncItem{
-		Key: it.RatingKey, Watched: it.ViewCount > 0, Position: float64(it.ViewOffset) / 1000, Total: float64(it.Duration) / 1000,
-		Imdb: it.IMDbID(), Tmdb: it.TMDbID(),
+		Key:      it.RatingKey,
+		Watched:  it.ViewCount > 0,
+		Position: float64(it.ViewOffset) / 1000,
+		Total:    float64(it.Duration) / 1000,
+		Imdb:     it.IMDbID(),
+		Tmdb:     it.TMDbID(),
 	}
 
 	if show != nil {
@@ -298,7 +482,10 @@ func plexSyncItem(it *plex.LibraryItem, show *plex.LibraryItem) syncItem {
 
 // jellyfinSyncItems reads the movies and episodes of a Jellyfin server as
 // a user sees them.
-func jellyfinSyncItems(ctx context.Context, serverURL, apiKey, username string) ([]syncItem, error) {
+func jellyfinSyncItems(
+	ctx context.Context,
+	serverURL, apiKey, username string,
+) ([]syncItem, error) {
 	p := providers.GetJellyfin()
 
 	var out []syncItem
@@ -356,8 +543,12 @@ func jellyfinSyncItem(it *jellyfin.LibraryItem, series *jellyfin.LibraryItem) sy
 	tvdb, _ := strconv.Atoi(providerID("Tvdb"))
 
 	s := syncItem{
-		Key: it.Id, Watched: it.UserData.Played, Position: float64(it.UserData.PlaybackPositionTicks) / 1e7,
-		Total: float64(it.RunTimeTicks) / 1e7, Imdb: providerID("Imdb"), Tmdb: tmdb,
+		Key:      it.Id,
+		Watched:  it.UserData.Played,
+		Position: float64(it.UserData.PlaybackPositionTicks) / 1e7,
+		Total:    float64(it.RunTimeTicks) / 1e7,
+		Imdb:     providerID("Imdb"),
+		Tmdb:     tmdb,
 	}
 
 	if series != nil {

@@ -12,13 +12,41 @@ func seedAudiobooks(t *testing.T) {
 
 	db := useMigratedMainDB(t)
 
-	mustExec(t, db, "insert into dbauthors (id, name, slug) values (1, 'Stephen Fry', 'stephen-fry')")
-	mustExec(t, db, "insert into dbaudiobooks (id, title, slug, asin, audible_id) values (10, 'Mythos', 'mythos', 'B0759MNMD2', '')")
-	mustExec(t, db, "insert into dbaudiobooks (id, title, slug, asin, audible_id) values (11, 'Heroes', 'heroes', '', 'B07H8Q5SQD')")
-	mustExec(t, db, "insert into dbaudiobooks (id, title, slug, asin, audible_id) values (12, 'The Fry Chronicles', 'the-fry-chronicles', '', '')")
-	mustExec(t, db, "insert into dbaudiobook_titles (dbaudiobook_id, title, slug) values (11, 'Heroes: Mortals and Monsters', 'heroes-mortals-and-monsters')")
-	mustExec(t, db, "insert into dbaudiobook_authors (dbaudiobook_id, dbauthor_id) values (10, 1), (11, 1), (12, 1)")
-	mustExec(t, db, "insert into audiobooks (id, dbaudiobook_id, listname, rootpath, quality_profile) values (100, 10, 'Fantasy', '/data/books/Stephen Fry/Mythos', 'm4b')")
+	mustExec(
+		t,
+		db,
+		"insert into dbauthors (id, name, slug) values (1, 'Stephen Fry', 'stephen-fry')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbaudiobooks (id, title, slug, asin, audible_id) values (10, 'Mythos', 'mythos', 'B0759MNMD2', '')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbaudiobooks (id, title, slug, asin, audible_id) values (11, 'Heroes', 'heroes', '', 'B07H8Q5SQD')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbaudiobooks (id, title, slug, asin, audible_id) values (12, 'The Fry Chronicles', 'the-fry-chronicles', '', '')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbaudiobook_titles (dbaudiobook_id, title, slug) values (11, 'Heroes: Mortals and Monsters', 'heroes-mortals-and-monsters')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbaudiobook_authors (dbaudiobook_id, dbauthor_id) values (10, 1), (11, 1), (12, 1)",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into audiobooks (id, dbaudiobook_id, listname, rootpath, quality_profile) values (100, 10, 'Fantasy', '/data/books/Stephen Fry/Mythos', 'm4b')",
+	)
 }
 
 func TestAudiobookFileAndRootpathHelpers(t *testing.T) {
@@ -46,8 +74,27 @@ func TestAudiobookFileAndRootpathHelpers(t *testing.T) {
 	}
 
 	name, ext, format := "Mythos.m4b", ".m4b", "m4b"
-	size, runtime, bitrate, track, disc, dbID := int64(500<<20), int64(54_000_000), 64, 1, 1, uint(10)
-	if err := InsertAudiobookFile(100, &file, &name, &ext, &format, &format, &size, &bitrate, &runtime, &track, &disc, &dbID); err != nil {
+	size, runtime, bitrate, track, disc, dbID := int64(
+		500<<20,
+	), int64(
+		54_000_000,
+	), 64, 1, 1, uint(
+		10,
+	)
+	if err := InsertAudiobookFile(
+		100,
+		&file,
+		&name,
+		&ext,
+		&format,
+		&format,
+		&size,
+		&bitrate,
+		&runtime,
+		&track,
+		&disc,
+		&dbID,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -77,9 +124,21 @@ func TestAudiobookFileAndRootpathHelpers(t *testing.T) {
 func TestFindAudiobooksByTitleAuthor(t *testing.T) {
 	db := useMigratedMainDB(t)
 
-	mustExec(t, db, "insert into dbaudiobooks (id, title, slug, series_name, series_position) values (1, 'Children of Dune', 'children-of-dune', '', '')")
-	mustExec(t, db, "insert into dbaudiobooks (id, title, slug, series_name, series_position) values (2, 'Dune Messiah', 'dune-messiah', 'Dune', '2')")
-	mustExec(t, db, "insert into dbaudiobooks (id, title, slug, series_name, series_position) values (3, 'Dune', 'dune', 'Dune', '1')")
+	mustExec(
+		t,
+		db,
+		"insert into dbaudiobooks (id, title, slug, series_name, series_position) values (1, 'Children of Dune', 'children-of-dune', '', '')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbaudiobooks (id, title, slug, series_name, series_position) values (2, 'Dune Messiah', 'dune-messiah', 'Dune', '2')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbaudiobooks (id, title, slug, series_name, series_position) values (3, 'Dune', 'dune', 'Dune', '1')",
+	)
 
 	title := "Dune"
 
@@ -106,16 +165,33 @@ func TestFindAudiobooksByTitleAuthor(t *testing.T) {
 
 	one, err := FindAudiobookByTitleAuthor(&lower, nil)
 	if err != nil || one.ID != 3 {
-		t.Fatalf("FindAudiobookByTitleAuthor(%q) = %+v, %v; want ID 3 (case-insensitive exact match)", lower, one, err)
+		t.Fatalf(
+			"FindAudiobookByTitleAuthor(%q) = %+v, %v; want ID 3 (case-insensitive exact match)",
+			lower,
+			one,
+			err,
+		)
 	}
 }
 
 func TestFindAudiobookByTitleAuthorUsesAuthor(t *testing.T) {
 	db := useMigratedMainDB(t)
 
-	mustExec(t, db, "insert into dbauthors (id, name, slug) values (1, 'Frank Herbert', 'frank-herbert'), (2, 'Someone Else', 'someone-else')")
-	mustExec(t, db, "insert into dbaudiobooks (id, title, slug) values (1, 'Dune', 'dune'), (2, 'Dune', 'dune')")
-	mustExec(t, db, "insert into dbaudiobook_authors (dbaudiobook_id, dbauthor_id) values (1, 2), (2, 1)")
+	mustExec(
+		t,
+		db,
+		"insert into dbauthors (id, name, slug) values (1, 'Frank Herbert', 'frank-herbert'), (2, 'Someone Else', 'someone-else')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbaudiobooks (id, title, slug) values (1, 'Dune', 'dune'), (2, 'Dune', 'dune')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbaudiobook_authors (dbaudiobook_id, dbauthor_id) values (1, 2), (2, 1)",
+	)
 
 	title, author, other := "Dune", "frank herbert", "Nobody Known"
 
@@ -124,7 +200,13 @@ func TestFindAudiobookByTitleAuthorUsesAuthor(t *testing.T) {
 		t.Fatalf("with author: got %+v, %v; want ID 2", res, err)
 	}
 
-	if res, err := FindAudiobookByTitleAuthor(&title, &other); !errors.Is(err, logger.ErrNotFoundDbaudiobook) {
+	if res, err := FindAudiobookByTitleAuthor(
+		&title,
+		&other,
+	); !errors.Is(
+		err,
+		logger.ErrNotFoundDbaudiobook,
+	) {
 		t.Fatalf("unknown author must not fall back to title-only, got %+v", res)
 	}
 

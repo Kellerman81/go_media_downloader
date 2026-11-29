@@ -247,7 +247,8 @@ func TestAddTorrentLabel(t *testing.T) {
 			t.Errorf("label.add params = %v, want [movies]", got)
 		}
 
-		if got := f.params["label.set_torrent"]; len(got) != 2 || got[0] != labelTestHash || got[1] != "movies" {
+		if got := f.params["label.set_torrent"]; len(got) != 2 || got[0] != labelTestHash ||
+			got[1] != "movies" {
 			t.Errorf("label.set_torrent params = %v", got)
 		}
 	})
@@ -269,7 +270,8 @@ func TestAddTorrentLabel(t *testing.T) {
 		f := labelFake([]any{"Scheduler"}, nil, false)
 		addWithLabel(t, f, "movies")
 
-		if slices.Contains(f.methods, "label.set_torrent") || slices.Contains(f.methods, "label.get_labels") {
+		if slices.Contains(f.methods, "label.set_torrent") ||
+			slices.Contains(f.methods, "label.get_labels") {
 			t.Errorf("label calls made without the plugin: %v", f.methods)
 		}
 	})

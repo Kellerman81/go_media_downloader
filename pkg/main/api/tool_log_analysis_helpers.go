@@ -114,6 +114,7 @@ func getLogDir() (string, error) {
 func logFiles(dir, name string, since time.Time) []string {
 	rotated, _ := filepath.Glob(filepath.Join(dir, name+"-*.log"))
 	gz, _ := filepath.Glob(filepath.Join(dir, name+"-*.log.gz"))
+
 	rotated = append(rotated, gz...)
 
 	// lumberjack's backup names end in the rotation time, so they sort by age.
@@ -157,19 +158,27 @@ func parseLogTime(s string) (time.Time, bool) {
 // since keeps all) and at or above minLevel. Only the newest maxEntries are
 // returned; truncated reports whether older ones were dropped. Entries without
 // a parsable time are kept, as they can't be placed outside the range.
-func readLogEntries(files []string, since time.Time, minLevel int, maxEntries int) (entries []logEntry, unparsed int64, truncated bool, err error) {
+func readLogEntries(
+	files []string,
+	since time.Time,
+	minLevel int,
+	maxEntries int,
+) (entries []logEntry, unparsed int64, truncated bool, err error) {
 	ring := make([]logEntry, 0, min(maxEntries, 4096))
 	next := 0 // ring write position once it is full
 
 	for _, file := range files {
 		if err := scanLogFile(file, func(line []byte) {
 			var e logEntry
+
 			if jerr := json.Unmarshal(line, &e); jerr != nil {
 				var syntaxErr *json.SyntaxError
+
 				if errors.As(jerr, &syntaxErr) || e.Level == "" {
 					unparsed++
 					return
 				}
+
 				// A field of an unexpected type; the other fields are filled.
 			}
 
@@ -210,6 +219,7 @@ func scanLogFile(path string, fn func([]byte)) error {
 	defer f.Close()
 
 	var r io.Reader = f
+
 	if strings.HasSuffix(path, ".gz") {
 		gz, err := gzip.NewReader(f)
 		if err != nil {
@@ -254,6 +264,7 @@ func errorGroup(e *logEntry) string {
 	}
 
 	var text string
+
 	if json.Unmarshal(e.Error, &text) != nil {
 		text = string(e.Error)
 	}
@@ -284,7 +295,11 @@ func endpointGroup(e *logEntry) string {
 }
 
 // topCounted returns up to n items with the highest count.
-func topCounted(counts map[string]*CountedItem, n int, less func(a, b *CountedItem) int) []CountedItem {
+func topCounted(
+	counts map[string]*CountedItem,
+	n int,
+	less func(a, b *CountedItem) int,
+) []CountedItem {
 	items := make([]*CountedItem, 0, len(counts))
 	for _, it := range counts {
 		items = append(items, it)
@@ -317,6 +332,7 @@ func performLogAnalysis(
 	now time.Time,
 ) (*LogAnalysisResults, error) {
 	var since time.Time
+
 	if d, ok := logTimeRanges[timeRange]; ok {
 		since = now.Add(-d)
 	}
@@ -367,13 +383,15 @@ func performLogAnalysis(
 			results.DebugCount++
 		}
 
-		if errorPattern && logLevelRank[e.Level] >= logLevelRank["warn"] {
-			key := errorGroup(e)
-			if it := errorsByGroup[key]; it != nil {
-				it.Count++
-			} else {
-				errorsByGroup[key] = &CountedItem{Name: key, Count: 1}
-			}
+		if !errorPattern || logLevelRank[e.Level] < logLevelRank["warn"] {
+			continue
+		}
+
+		key := errorGroup(e)
+		if it := errorsByGroup[key]; it != nil {
+			it.Count++
+		} else {
+			errorsByGroup[key] = &CountedItem{Name: key, Count: 1}
 		}
 	}
 
@@ -390,7 +408,12 @@ func performLogAnalysis(
 }
 
 // analyzeWebLog fills the request statistics from weblogs.log.
-func analyzeWebLog(results *LogAnalysisResults, logDir string, since time.Time, maxEntries int) error {
+func analyzeWebLog(
+	results *LogAnalysisResults,
+	logDir string,
+	since time.Time,
+	maxEntries int,
+) error {
 	results.WebFiles = logFiles(logDir, webLogName, since)
 	if len(results.WebFiles) == 0 {
 		return nil
@@ -412,6 +435,7 @@ func analyzeWebLog(results *LogAnalysisResults, logDir string, since time.Time, 
 		}
 
 		results.Requests++
+
 		totalMs += e.Elapsed
 
 		if e.Elapsed > results.MaxResponseMs {
@@ -440,6 +464,7 @@ func analyzeWebLog(results *LogAnalysisResults, logDir string, since time.Time, 
 
 		it.AvgMs = (it.AvgMs*float64(it.Count) + e.Elapsed) / float64(it.Count+1)
 		it.Count++
+
 		it.MaxMs = max(it.MaxMs, e.Elapsed)
 	}
 

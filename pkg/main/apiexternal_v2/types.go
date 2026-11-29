@@ -30,13 +30,13 @@ type MovieSearchResult struct {
 	IMDbID        string    `json:"imdb_id,omitempty"` // Optional IMDb ID (OMDB provides this directly in search results)
 }
 
-// MovieDetails represents comprehensive movie information.
 // MovieCollectionRef names the collection a movie belongs to.
 type MovieCollectionRef struct {
 	ID   int    `json:"id"`
 	Name string `json:"name"`
 }
 
+// MovieDetails represents comprehensive movie information.
 type MovieDetails struct {
 	ID                  int                 `json:"id"`
 	IMDbID              string              `json:"imdb_id"`

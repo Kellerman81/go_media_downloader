@@ -142,6 +142,7 @@ func (mp *MusicParser) Parse(filename string) *MusicParseResult {
 
 	// Extract disc-track combined pattern first (e.g., "1-01 Track.mp3")
 	var trackInfo TrackInfo
+
 	if loc := mp.patterns.discTrack.FindStringSubmatchIndex(name); len(loc) > 4 {
 		trackInfo.DiscNumber = parseInt(name[loc[2]:loc[3]])
 		trackInfo.TrackNumber = parseInt(name[loc[4]:loc[5]])
@@ -239,6 +240,7 @@ func (mp *MusicParser) parseAlbumName(name string, result *MusicParseResult) {
 	for _, loc := range mp.patterns.releaseType.FindAllStringSubmatchIndex(cleanedName, -1) {
 		matchStr := cleanedName[loc[0]:loc[1]]
 		bracketed := matchStr[0] == '(' || matchStr[0] == '['
+
 		if !bracketed && strings.TrimSpace(cleanedName[loc[3]:]) != "" {
 			continue
 		}
@@ -409,11 +411,13 @@ func (mp *MusicParser) extractArtistAlbum(name string, result *MusicParseResult)
 
 		if !yearStart && !lhsIsYear && !lhsIsNumericPrefix {
 			mp.setArtistAlbumFromMatches(g1, g2, result)
+
 			return
 		}
 
 		if !yearStart && lhsIsNumericPrefix {
 			mp.extractArtistAlbum(g2, result)
+
 			return
 		}
 	}
@@ -725,6 +729,7 @@ func splitArtists(s string) []string {
 	parts := strings.Split(s, ",")
 
 	var artists []string
+
 	for i := range parts {
 		p := strings.TrimSpace(parts[i])
 		if p != "" {

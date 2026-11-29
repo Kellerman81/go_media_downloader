@@ -21,7 +21,14 @@ func TestTableJSONOrderBy(t *testing.T) {
 
 	for _, tt := range tests {
 		if got := tableJSONOrderBy(cols, tt.col, tt.dir, tt.def); got != tt.want {
-			t.Errorf("tableJSONOrderBy(%q,%q,%q) = %q, want %q", tt.col, tt.dir, tt.def, got, tt.want)
+			t.Errorf(
+				"tableJSONOrderBy(%q,%q,%q) = %q, want %q",
+				tt.col,
+				tt.dir,
+				tt.def,
+				got,
+				tt.want,
+			)
 		}
 	}
 }
@@ -40,7 +47,15 @@ func TestTableJSONPaging(t *testing.T) {
 	for _, tt := range tests {
 		size, start := tableJSONPaging(tt.length, tt.start)
 		if size != tt.wantSize || start != tt.wantStart {
-			t.Errorf("tableJSONPaging(%q,%q) = %d,%d want %d,%d", tt.length, tt.start, size, start, tt.wantSize, tt.wantStart)
+			t.Errorf(
+				"tableJSONPaging(%q,%q) = %d,%d want %d,%d",
+				tt.length,
+				tt.start,
+				size,
+				start,
+				tt.wantSize,
+				tt.wantStart,
+			)
 		}
 	}
 }

@@ -34,6 +34,7 @@ func refreshmusic(ctx context.Context, cfgp *config.MediaTypeConfig, arr []strin
 	}
 
 	var err error
+
 	for idx := range arr {
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err
@@ -75,6 +76,7 @@ func getrefreshalbumlistid(mbid *string, cfgp *config.MediaTypeConfig) int {
 		mbid,
 		mbid,
 	)
+
 	return cfgp.GetMediaListsEntryListID(listname)
 }
 
@@ -97,6 +99,7 @@ func RefreshAlbum(cfgp *config.MediaTypeConfig, id *string) error {
 func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint) error {
 	// Get album metadata from DB
 	var dbAlbum database.Dbalbum
+
 	if err := dbAlbum.GetDbalbumByIDP(&dbID); err != nil {
 		return err
 	}
@@ -225,6 +228,7 @@ func RetagArtistAlbums(ctx context.Context, cfgp *config.MediaTypeConfig, artist
 	)
 
 	var lastErr error
+
 	for i := range ids {
 		if err := RetagAlbum(ctx, cfgp, ids[i]); err != nil {
 			lastErr = err
@@ -245,12 +249,14 @@ func RetagAllAlbums(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 	}
 
 	// Scoped to this config's lists: the retag uses this config's settings.
-	ids := database.Getrowssize[uint](false,
+	ids := database.Getrowssize[uint](
+		false,
 		"SELECT count(DISTINCT f.dbalbum_id) FROM album_files f JOIN albums a ON a.id = f.album_id WHERE a.listname IN (?"+cfgp.ListsQu+")",
 		"SELECT DISTINCT f.dbalbum_id FROM album_files f JOIN albums a ON a.id = f.album_id WHERE a.listname IN (?"+cfgp.ListsQu+")",
 		configListArgs(cfgp)...)
 
 	var lastErr error
+
 	for i := range ids {
 		if err := RetagAlbum(ctx, cfgp, ids[i]); err != nil {
 			lastErr = err

@@ -18,7 +18,11 @@ func TestRequestsAndIDs(t *testing.T) {
 
 		switch r.URL.Path {
 		case "/search/shows":
-			_, _ = w.Write([]byte(`[{"score":1,"show":{"id":1,"name":"S","externals":{"thetvdb":81189,"imdb":"tt0903747"}}}]`))
+			_, _ = w.Write(
+				[]byte(
+					`[{"score":1,"show":{"id":1,"name":"S","externals":{"thetvdb":81189,"imdb":"tt0903747"}}}]`,
+				),
+			)
 		default:
 			_, _ = w.Write([]byte(`{"id":1,"name":"S"}`))
 		}

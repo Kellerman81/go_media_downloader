@@ -278,13 +278,32 @@ func riffChunk(fourcc string, body ...[]byte) []byte {
 func buildAVI() []byte {
 	avih := cat(le32(40_000), make([]byte, 12), le32(250), make([]byte, 36)) // 25 fps, 250 frames
 
-	bih := cat(le32(40), le32(720), le32(uint32(0xFFFFFE20)), make([]byte, 4), []byte("XVID"), make([]byte, 20)) // height -480
+	bih := cat(
+		le32(40),
+		le32(720),
+		le32(uint32(0xFFFFFE20)),
+		make([]byte, 4),
+		[]byte("XVID"),
+		make([]byte, 20),
+	) // height -480
 	wfx := cat(le16(0x2000), le16(6), le32(48000), make([]byte, 8))
 
-	hdrl := riffChunk("LIST", []byte("hdrl"),
+	hdrl := riffChunk(
+		"LIST",
+		[]byte("hdrl"),
 		riffChunk("avih", avih),
-		riffChunk("LIST", []byte("strl"), riffChunk("strh", []byte("vids"), make([]byte, 52)), riffChunk("strf", bih)),
-		riffChunk("LIST", []byte("strl"), riffChunk("strh", []byte("auds"), make([]byte, 52)), riffChunk("strf", wfx)),
+		riffChunk(
+			"LIST",
+			[]byte("strl"),
+			riffChunk("strh", []byte("vids"), make([]byte, 52)),
+			riffChunk("strf", bih),
+		),
+		riffChunk(
+			"LIST",
+			[]byte("strl"),
+			riffChunk("strh", []byte("auds"), make([]byte, 52)),
+			riffChunk("strf", wfx),
+		),
 		riffChunk("JUNK", []byte{1, 2, 3}), // odd size exercises word alignment
 	)
 
@@ -328,11 +347,13 @@ func TestNativeProbeSyntheticMP4(t *testing.T) {
 	}
 
 	v, a := streamsByType(r)
-	if v == nil || v.CodecName != "h264" || v.Width != 1920 || v.Height != 800 || v.language() != "" {
+	if v == nil || v.CodecName != "h264" || v.Width != 1920 || v.Height != 800 ||
+		v.language() != "" {
 		t.Errorf("video = %+v", v)
 	}
 
-	if a == nil || a.CodecName != "eac3" || a.Channels != 6 || a.SampleRate != "48000" || a.language() != "ger" {
+	if a == nil || a.CodecName != "eac3" || a.Channels != 6 || a.SampleRate != "48000" ||
+		a.language() != "ger" {
 		t.Errorf("audio = %+v", a)
 	}
 }
@@ -356,7 +377,8 @@ func TestNativeProbeSyntheticMKV(t *testing.T) {
 		t.Errorf("video = %+v", v)
 	}
 
-	if a == nil || a.CodecName != "eac3" || a.Channels != 6 || a.SampleRate != "48000" || a.language() != "ger" {
+	if a == nil || a.CodecName != "eac3" || a.Channels != 6 || a.SampleRate != "48000" ||
+		a.language() != "ger" {
 		t.Errorf("audio = %+v", a)
 	}
 }
@@ -404,14 +426,23 @@ func TestNativeProbeHeaderBeyondInitialRead(t *testing.T) {
 
 	avih := cat(le32(40_000), make([]byte, 12), le32(250), make([]byte, 36))
 	bih := cat(le32(40), le32(720), le32(480), make([]byte, 4), []byte("XVID"), make([]byte, 20))
-	hdrl := riffChunk("LIST", []byte("hdrl"),
+	hdrl := riffChunk(
+		"LIST",
+		[]byte("hdrl"),
 		riffChunk("avih", avih),
 		riffChunk("JUNK", pad),
-		riffChunk("LIST", []byte("strl"), riffChunk("strh", []byte("vids"), make([]byte, 52)), riffChunk("strf", bih)),
+		riffChunk(
+			"LIST",
+			[]byte("strl"),
+			riffChunk("strh", []byte("vids"), make([]byte, 52)),
+			riffChunk("strf", bih),
+		),
 	)
 	body := cat([]byte("AVI "), hdrl, riffChunk("LIST", []byte("movi"), make([]byte, 2048)))
 
-	r, err = nativeProbe(writeSample(t, "big.avi", cat([]byte("RIFF"), le32(uint32(len(body))), body)))
+	r, err = nativeProbe(
+		writeSample(t, "big.avi", cat([]byte("RIFF"), le32(uint32(len(body))), body)),
+	)
 	if err != nil {
 		t.Fatalf("avi: %v", err)
 	}
@@ -465,7 +496,8 @@ func TestMP4Boxes(t *testing.T) {
 	data := cat(mkBox("free", []byte("ab")), mkBox("skip"))
 
 	boxes := mp4Boxes(data)
-	if len(boxes) != 2 || boxes[0].typ != "free" || string(boxes[0].body) != "ab" || boxes[1].typ != "skip" {
+	if len(boxes) != 2 || boxes[0].typ != "free" || string(boxes[0].body) != "ab" ||
+		boxes[1].typ != "skip" {
 		t.Errorf("boxes = %+v", boxes)
 	}
 
@@ -589,14 +621,29 @@ func TestEbmlReaderTruncatedTail(t *testing.T) {
 }
 
 func TestCodecMaps(t *testing.T) {
-	mp4 := map[string]string{"avc3": "h264", "hev1": "hevc", "vp09": "vp9", "av01": "av1", "mp4v": "mpeg4", "xyz ": "xyz"}
+	mp4 := map[string]string{
+		"avc3": "h264",
+		"hev1": "hevc",
+		"vp09": "vp9",
+		"av01": "av1",
+		"mp4v": "mpeg4",
+		"xyz ": "xyz",
+	}
 	for in, want := range mp4 {
 		if got := mp4VideoCodec(in); got != want {
 			t.Errorf("mp4VideoCodec(%q) = %q, want %q", in, got, want)
 		}
 	}
 
-	mp4a := map[string]string{"mp4a": "aac", "ac-3": "ac3", "dtsh": "dts", ".mp3": "mp3", "fLaC": "flac", "Opus": "opus", "abc ": "abc"}
+	mp4a := map[string]string{
+		"mp4a": "aac",
+		"ac-3": "ac3",
+		"dtsh": "dts",
+		".mp3": "mp3",
+		"fLaC": "flac",
+		"Opus": "opus",
+		"abc ": "abc",
+	}
 	for in, want := range mp4a {
 		if got := mp4AudioCodec(in); got != want {
 			t.Errorf("mp4AudioCodec(%q) = %q, want %q", in, got, want)
@@ -614,8 +661,17 @@ func TestCodecMaps(t *testing.T) {
 	}
 
 	mkva := map[string]string{
-		"A_AAC/MPEG4/LC": "aac", "A_AC3": "ac3", "A_DTS/MA": "dts", "A_MPEG/L3": "mp3", "A_MPEG/L2": "mp2",
-		"A_FLAC": "flac", "A_OPUS": "opus", "A_VORBIS": "vorbis", "A_TRUEHD": "truehd", "A_PCM/INT/LIT": "pcm", "A_MS/ACM": "",
+		"A_AAC/MPEG4/LC": "aac",
+		"A_AC3":          "ac3",
+		"A_DTS/MA":       "dts",
+		"A_MPEG/L3":      "mp3",
+		"A_MPEG/L2":      "mp2",
+		"A_FLAC":         "flac",
+		"A_OPUS":         "opus",
+		"A_VORBIS":       "vorbis",
+		"A_TRUEHD":       "truehd",
+		"A_PCM/INT/LIT":  "pcm",
+		"A_MS/ACM":       "",
 	}
 	for in, want := range mkva {
 		if got := mkvAudioCodec(in); got != want {
@@ -623,14 +679,29 @@ func TestCodecMaps(t *testing.T) {
 		}
 	}
 
-	avi := map[string]string{"x264": "h264", "HEVC": "hevc", "DX50": "divx", "MP43": "msmpeg4", "FMP4": "mpeg4", "WVC1": "vc1", "MJPG": "mjpg"}
+	avi := map[string]string{
+		"x264": "h264",
+		"HEVC": "hevc",
+		"DX50": "divx",
+		"MP43": "msmpeg4",
+		"FMP4": "mpeg4",
+		"WVC1": "vc1",
+		"MJPG": "mjpg",
+	}
 	for in, want := range avi {
 		if got := aviVideoCodec(in); got != want {
 			t.Errorf("aviVideoCodec(%q) = %q, want %q", in, got, want)
 		}
 	}
 
-	avia := map[uint16]string{0x0055: "mp3", 0x2001: "ac3", 0x0001: "pcm", 0x00FF: "aac", 0x0161: "wmav2", 0x9999: ""}
+	avia := map[uint16]string{
+		0x0055: "mp3",
+		0x2001: "ac3",
+		0x0001: "pcm",
+		0x00FF: "aac",
+		0x0161: "wmav2",
+		0x9999: "",
+	}
 	for in, want := range avia {
 		if got := aviAudioCodec(in); got != want {
 			t.Errorf("aviAudioCodec(%#x) = %q, want %q", in, got, want)

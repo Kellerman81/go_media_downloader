@@ -10,7 +10,10 @@ import (
 )
 
 func TestSearchWithoutTokenFailsClearly(t *testing.T) {
-	p := NewProviderWithConfig(base.ClientConfig{BaseURL: "http://127.0.0.1:1", UserAgent: "test"}, "")
+	p := NewProviderWithConfig(
+		base.ClientConfig{BaseURL: "http://127.0.0.1:1", UserAgent: "test"},
+		"",
+	)
 
 	_, err := p.Search(context.Background(), "x", "release", 1, 1)
 	if !errors.Is(err, logger.ErrDisabled) {

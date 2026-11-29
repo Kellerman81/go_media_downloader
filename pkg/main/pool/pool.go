@@ -165,10 +165,12 @@ func (p *Poolobj[t]) Get() *t {
 	select {
 	case obj := <-p.objs:
 		p.stats.Hits.Add(1)
+
 		return obj
 
 	default:
 		p.stats.Misses.Add(1)
+
 		return p.NewObj()
 	}
 }
@@ -185,6 +187,7 @@ func (p *Poolobj[t]) NewObj() *t {
 	p.stats.Creates.Add(1)
 
 	var bo t
+
 	if p.constructor != nil {
 		p.constructor(&bo)
 	}
@@ -218,12 +221,14 @@ func (p *Poolobj[t]) PutWithError(bo *t) error {
 	// is going to drop anyway; the non-blocking send below stays authoritative.
 	if len(p.objs) >= cap(p.objs) {
 		p.stats.Fails.Add(1)
+
 		return ErrPoolFull
 	}
 
 	if p.destructor != nil {
 		if p.destructor(bo) {
 			p.stats.Rejects.Add(1)
+
 			return ErrInvalidOperation
 		}
 	}
@@ -234,6 +239,7 @@ func (p *Poolobj[t]) PutWithError(bo *t) error {
 
 	default:
 		p.stats.Fails.Add(1)
+
 		return ErrPoolFull
 	}
 }
@@ -286,6 +292,7 @@ func NewPool[t any](
 ) *Poolobj[t] {
 	p := &Poolobj[t]{}
 	p.Init(maxsize, initcreate, constructor, destructor)
+
 	return p
 }
 
@@ -299,6 +306,7 @@ func (p *Poolobj[t]) Len() int {
 func (p *Poolobj[t]) Cap() int {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
+
 	return p.maxSize
 }
 
@@ -306,6 +314,7 @@ func (p *Poolobj[t]) Cap() int {
 // This provides comprehensive observability into pool performance.
 func (p *Poolobj[t]) Stats() PoolStatsSnapshot {
 	snap := p.stats.Snapshot()
+
 	snap.CurrentSize = int64(len(p.objs))
 
 	return snap
@@ -418,6 +427,7 @@ func (s *SizedWaitGroup) AddWithContext(ctx context.Context) error {
 	case s.current <- struct{}{}:
 		atomic.AddInt64(&s.stats.Currently, 1)
 		s.wg.Add(1)
+
 		return nil
 
 	case <-ctx.Done():
@@ -434,6 +444,7 @@ func (s *SizedWaitGroup) TryAdd() bool {
 	case s.current <- struct{}{}:
 		atomic.AddInt64(&s.stats.Currently, 1)
 		s.wg.Add(1)
+
 		return true
 
 	default:
@@ -478,6 +489,7 @@ func (s *SizedWaitGroup) WaitWithContext(ctx context.Context) error {
 func (s *SizedWaitGroup) WaitWithTimeout(timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
+
 	return s.WaitWithContext(ctx)
 }
 

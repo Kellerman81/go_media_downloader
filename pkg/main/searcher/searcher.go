@@ -189,6 +189,7 @@ func Init() {
 		cs.processedNorm = make(map[string]struct{}, defaultProcessedCap)
 	}, func(cs *ConfigSearcher) bool {
 		cs.reset()
+
 		return false
 	})
 }
@@ -372,6 +373,7 @@ func (s *ConfigSearcher) MediaSearch(
 	}
 
 	s.searchlog("info", "Search for media id", p)
+
 	// logger.Logtype("debug", 1).Uint("mediaid", mediaid).Bool("titlesearch", titlesearch).Msg("Pre Alternative Titles")
 
 	if titlesearch || s.Quality.BackupSearchForTitle || s.Quality.BackupSearchForAlternateTitle {
@@ -383,9 +385,11 @@ func (s *ConfigSearcher) MediaSearch(
 
 	// logger.Logtype("debug", 1).Uint("mediaid", mediaid).Msg("Pre searchindexers")
 	s.searchindexers(ctx, false, p)
+
 	// logger.Logtype("debug", 1).Uint("mediaid", mediaid).Msg("Post searchindexers")
 	if atomic.LoadInt32(&s.Done) == 0 && len(s.Raw.Arr) == 0 {
 		s.searchlog("warn", "All searches failed", p)
+
 		return nil
 	}
 
@@ -582,7 +586,7 @@ func (s *ConfigSearcher) searchnameid(
 	}
 
 	// Title-based search
-	if usequerysearch && (!s.Quality.CheckUntilFirstFound || len(local.Arr) <= 0) {
+	if usequerysearch && (!s.Quality.CheckUntilFirstFound || len(local.Arr) == 0) {
 		logger.Logtype("debug", 2).
 			Str(logger.StrIndexer, indcfg.Name).
 			Str("search_type", s.searchActionType).
@@ -632,7 +636,15 @@ func (s *ConfigSearcher) performTitleSearch(
 			searchQuery = p.e.SearchFor
 		}
 
-		if err = s.executeQuerySearch(ctx, p, indcfg, cats, searchQuery, "Title", results); err == nil {
+		if err = s.executeQuerySearch(
+			ctx,
+			p,
+			indcfg,
+			cats,
+			searchQuery,
+			"Title",
+			results,
+		); err == nil {
 			if s.Quality.CheckUntilFirstFound && len(results.Arr) > 0 {
 				return nil
 			}
@@ -770,6 +782,7 @@ func (s *ConfigSearcher) Download() {
 
 		// Download based on media type using appropriate handler
 		var err error
+
 		switch s.Cfgp.IsType {
 		case config.MediaTypeMovie:
 			err = downloader.DownloadMovie(s.Cfgp, entry)
@@ -918,6 +931,7 @@ func (s *ConfigSearcher) searchparse(
 		}
 
 		var qual *config.QualityConfig
+
 		if isRSS {
 			skip, q := s.getmediadatarss(entry, -1, false)
 			if skip {
@@ -940,6 +954,7 @@ func (s *ConfigSearcher) searchparse(
 			qual = s.getentryquality(&entry.Info)
 			if qual == nil {
 				s.logdenied("unknown Quality", entry)
+
 				continue
 			}
 		}
@@ -1047,6 +1062,7 @@ func (s *ConfigSearcher) executeQuerySearch(
 func (s *ConfigSearcher) getmediadata(sourceentry, entry *apiexternal_v2.Nzbwithprio) bool {
 	if sourceentry == nil {
 		s.logdenied("no sourceentry", entry)
+
 		return true
 	}
 
@@ -1105,6 +1121,7 @@ func (s *ConfigSearcher) getmediadatarss(
 		if entry.Info.DbmovieID == 0 &&
 			(!addifnotfound || !logger.HasPrefixI(entry.NZB.IMDBID, logger.StrTt)) {
 			s.logdenied("unwanted DBMovie", entry)
+
 			return true, nil
 		}
 
@@ -1119,6 +1136,7 @@ func (s *ConfigSearcher) getmediadatarss(
 
 	if reason := handler.ValidateRSSIDs(entry); reason != "" {
 		s.logdenied(reason, entry)
+
 		return true, nil
 	}
 
@@ -1189,11 +1207,13 @@ func (s *ConfigSearcher) handleMovieImport(
 		bl, err := importfeed.AllowMovieImport(&entry.NZB.IMDBID, s.Cfgp.Lists[addinlistid].CfgList)
 		if err != nil {
 			s.logdenied(err.Error(), entry)
+
 			return true
 		}
 
 		if !bl {
 			s.logdenied("unallowed DBMovie", entry)
+
 			return true
 		}
 
@@ -1206,6 +1226,7 @@ func (s *ConfigSearcher) handleMovieImport(
 		)
 		if err != nil {
 			s.logdenied(err.Error(), entry)
+
 			return true
 		}
 	}
@@ -1227,6 +1248,7 @@ func (s *ConfigSearcher) handleMovieImport(
 			)
 			if err != nil {
 				s.logdenied(err.Error(), entry)
+
 				return true
 			}
 
@@ -1600,6 +1622,7 @@ func searchArtistsOrAuthors(
 
 	// Build query key based on missing/upgrade
 	var queryKey, queryEndKey string
+
 	if isMusic {
 		if forMissing {
 			queryKey = "SearchArtistsMissing"
@@ -1667,6 +1690,7 @@ func searchArtistsOrAuthors(
 		Msg("Starting artist/author search")
 
 	var err error
+
 	for i := range rows {
 		if errctx := logger.CheckContextEnded(ctx); errctx != nil {
 			return errctx
@@ -1709,6 +1733,7 @@ func searchSingleArtistOrAuthor(
 
 	// Get first available quality config
 	var quality *config.QualityConfig
+
 	for _, lst := range cfgp.Lists {
 		if lst.CfgQuality != nil {
 			quality = lst.CfgQuality
@@ -1844,6 +1869,7 @@ func calcPrioFromFiles(
 	collectOldFiles := getold && wantedprio != -1
 
 	var oldf []string
+
 	if collectOldFiles {
 		oldf = make([]string, 0, n)
 	}
@@ -1876,7 +1902,9 @@ func calcPrioFromFiles(
 	return minPrio, oldf
 }
 
-// If wantedprio is -1 it will not return any file paths.
+// Getpriobyfiles returns the lowest priority of the entry's video files and,
+// with getold, their paths when wantedprio is above it. If wantedprio is -1
+// it will not return any file paths.
 //
 // Optimized: Cached condition checks outside the loop to avoid repeated evaluation.
 func Getpriobyfiles(
@@ -1915,7 +1943,12 @@ func Getpriobyfiles(
 // search in between sees the entry as missing and grabs it again. ok is false
 // when a pending download's quality is unknown (audio types, or ids missing
 // from the profile): the entry must then not be grabbed at all.
-func withPending(isType uint, id *uint, minPrio int, qualcfg *config.QualityConfig) (prio int, ok bool) {
+func withPending(
+	isType uint,
+	id *uint,
+	minPrio int,
+	qualcfg *config.QualityConfig,
+) (prio int, ok bool) {
 	if id == nil || *id == 0 || qualcfg == nil {
 		return minPrio, true
 	}
@@ -2082,6 +2115,7 @@ func calculateAudioFilePriority(
 
 	// Look up audio format ID from qualities table
 	var audioformat uint
+
 	if qualcfg.UseForPriorityAudioFormat || useall {
 		audioformat = database.GetAudioFormatID(file.Format)
 	}
@@ -2141,17 +2175,20 @@ func calculateAudioBitratePriorityFromFile(bitrate int, format string) int {
 func (s *ConfigSearcher) validateBasicEntry(entry *apiexternal_v2.Nzbwithprio) bool {
 	if entry.NZB.DownloadURL == "" {
 		s.logdenied("no url", entry)
+
 		return false
 	}
 
 	if entry.NZB.Title == "" {
 		s.logdenied("no title", entry)
+
 		return false
 	}
 
 	entry.NZB.Title = logger.Trim(entry.NZB.Title, ' ')
 	if len(entry.NZB.Title) <= 3 {
 		s.logdenied("short title", entry)
+
 		return false
 	}
 
@@ -2259,9 +2296,15 @@ func (s *ConfigSearcher) getminimumpriority(
 
 	var ok bool
 
-	entry.MinimumPriority, ok = withPending(s.Cfgp.IsType, &entry.Info.TempID, entry.MinimumPriority, cfgqual)
+	entry.MinimumPriority, ok = withPending(
+		s.Cfgp.IsType,
+		&entry.Info.TempID,
+		entry.MinimumPriority,
+		cfgqual,
+	)
 	if !ok {
 		s.logdenied("download pending", entry)
+
 		return true
 	}
 
@@ -2269,11 +2312,13 @@ func (s *ConfigSearcher) getminimumpriority(
 	if entry.MinimumPriority != 0 {
 		if entry.DontUpgrade {
 			s.logdenied("disabled Upgrade", entry)
+
 			return true
 		}
 	} else {
 		if entry.DontSearch {
 			s.logdenied("disabled Search", entry)
+
 			return true
 		}
 	}

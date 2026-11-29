@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/gin-gonic/gin"
 )
@@ -33,7 +34,14 @@ func getAs(s *Session, h gin.HandlerFunc, params ...string) *httptest.ResponseRe
 // the account's groups; albums come as one ZIP.
 func TestLibraryDownload(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	accessTestData(t)
+	accessTestDataWith(
+		t,
+		config.MediaConfig{
+			Movies: append(mediaGroup("EN"), mediaGroup("DE")...),
+			Series: mediaGroup("X"),
+			Music:  mediaGroup("Music"),
+		},
+	)
 
 	dir := t.TempDir()
 	for i, name := range []string{"01.flac", "02.flac"} {
@@ -43,7 +51,10 @@ func TestLibraryDownload(t *testing.T) {
 		}
 
 		if i == 0 {
-			if err := database.ExecNErr("update movie_files set location = ? where id = 12", loc); err != nil {
+			if err := database.ExecNErr(
+				"update movie_files set location = ? where id = 12",
+				loc,
+			); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -51,7 +62,7 @@ func TestLibraryDownload(t *testing.T) {
 
 	for _, q := range []string{
 		"insert into dbalbums (id, title) values (1, 'Album')",
-		"insert into albums (id, dbalbum_id, listname) values (1, 1, 'DE List')",
+		"insert into albums (id, dbalbum_id, listname) values (1, 1, 'Music List')",
 		"insert into album_files (id, album_id, dbalbum_id, location, track_number) values (1, 1, 1, '" + filepath.Join(dir, "01.flac") +
 			"', 1), (2, 1, 1, '" + filepath.Join(dir, "02.flac") + "', 2)",
 	} {
@@ -61,25 +72,66 @@ func TestLibraryDownload(t *testing.T) {
 	}
 
 	plain := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_DE"}}
-	loader := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_DE"}, Features: []string{database.FeatureDownload}}
+	loader := &Session{
+		UserID:   "anna",
+		Role:     database.RoleUser,
+		Groups:   []string{"movie_DE"},
+		Features: []string{database.FeatureDownload},
+	}
 
-	if w := getAs(plain, HandleLibraryDownload, "type", "movie", "id", "12"); w.Code != http.StatusForbidden {
+	if w := getAs(
+		plain,
+		HandleLibraryDownload,
+		"type",
+		"movie",
+		"id",
+		"12",
+	); w.Code != http.StatusForbidden {
 		t.Errorf("without the feature: %d", w.Code)
 	}
 
-	if w := getAs(loader, HandleLibraryDownload, "type", "movie", "id", "11"); w.Code != http.StatusNotFound {
+	if w := getAs(
+		loader,
+		HandleLibraryDownload,
+		"type",
+		"movie",
+		"id",
+		"11",
+	); w.Code != http.StatusNotFound {
 		t.Errorf("file of another group: %d", w.Code)
 	}
 
-	if w := getAs(loader, HandleLibraryDownload, "type", "movie", "id", "12"); w.Code != http.StatusOK || w.Body.String() != "track 01.flac" ||
+	if w := getAs(
+		loader,
+		HandleLibraryDownload,
+		"type",
+		"movie",
+		"id",
+		"12",
+	); w.Code != http.StatusOK ||
+		w.Body.String() != "track 01.flac" ||
 		w.Header().Get("Content-Disposition") != `attachment; filename=01.flac` {
 		t.Errorf("download: %d %q %q", w.Code, w.Body, w.Header().Get("Content-Disposition"))
 	}
 
+	// The album's group is checked by kind: a movie group's list doesn't open it.
+	if w := getAs(
+		loader,
+		HandleLibraryDownloadEntry,
+		"type",
+		"album",
+		"id",
+		"1",
+	); w.Code != http.StatusNotFound {
+		t.Errorf("album of a group the account doesn't have: %d", w.Code)
+	}
+
+	loader.Groups = append(loader.Groups, "music_Music")
 	w := getAs(loader, HandleLibraryDownloadEntry, "type", "album", "id", "1")
 
 	zr, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
-	if err != nil || len(zr.File) != 2 || zr.File[0].Name != "01.flac" || zr.File[1].Name != "02.flac" {
+	if err != nil || len(zr.File) != 2 || zr.File[0].Name != "01.flac" ||
+		zr.File[1].Name != "02.flac" {
 		t.Fatalf("album ZIP: %d, %v", w.Code, err)
 	}
 }
@@ -91,14 +143,28 @@ func TestLibraryReport(t *testing.T) {
 	accessTestData(t)
 
 	plain := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_DE"}}
-	reporter := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_DE"}, Features: []string{database.FeatureRequestDelete}}
-	form := url.Values{"type": {"movie"}, "id": {"12"}, "reason": {"language"}, "note": {"English audio"}}
+	reporter := &Session{
+		UserID:   "anna",
+		Role:     database.RoleUser,
+		Groups:   []string{"movie_DE"},
+		Features: []string{database.FeatureRequestDelete},
+	}
+	form := url.Values{
+		"type":   {"movie"},
+		"id":     {"12"},
+		"reason": {"language"},
+		"note":   {"English audio"},
+	}
 
 	if w := callAs(plain, HandleLibraryReport, form); w.Code != http.StatusForbidden {
 		t.Errorf("without the feature: %d", w.Code)
 	}
 
-	if w := callAs(reporter, HandleLibraryReport, url.Values{"type": {"movie"}, "id": {"11"}}); w.Code != http.StatusNotFound {
+	if w := callAs(
+		reporter,
+		HandleLibraryReport,
+		url.Values{"type": {"movie"}, "id": {"11"}},
+	); w.Code != http.StatusNotFound {
 		t.Errorf("file of another group: %d", w.Code)
 	}
 
@@ -116,11 +182,16 @@ func TestLibraryReport(t *testing.T) {
 	}
 
 	admin := &Session{UserID: DefaultUsername, Role: database.RoleAdmin}
-	if w := callAs(admin, HandleReportResolve, url.Values{"id": {"1"}, "action": {"research"}}); w.Code != http.StatusOK {
+	if w := callAs(
+		admin,
+		HandleReportResolve,
+		url.Values{"id": {"1"}, "action": {"research"}},
+	); w.Code != http.StatusOK {
 		t.Fatalf("resolve: %d", w.Code)
 	}
 
-	if database.CountMediaReports() != 0 || database.Getdatarow[int](false, "select count() from movie_files where id = 12") != 0 ||
+	if database.CountMediaReports() != 0 ||
+		database.Getdatarow[int](false, "select count() from movie_files where id = 12") != 0 ||
 		!database.Getdatarow[bool](false, "select missing from movies where id = 2") {
 		t.Error("the file wasn't deleted, the report not closed or the movie not missing")
 	}

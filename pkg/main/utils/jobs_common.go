@@ -85,6 +85,7 @@ func checkreachedflag(
 		cfgp.IsType == config.MediaTypeBook
 
 	var minPrio int
+
 	for idx := range arr {
 		if err := logger.CheckContextEnded(rootctx); err != nil {
 			return err
@@ -167,12 +168,14 @@ func jobImportParseCommon(
 		if m.DbserieID == 0 || m.SerieID == 0 {
 			m.TempTitle = pathv
 			m.AddUnmatched(cfgp, &list.Name, logger.ErrNotFoundDbserie)
+
 			return logger.ErrNotFoundDbserie
 		}
 	} else if mediaID == 0 && (cfgp.IsType != config.MediaTypeMovie || !addfound) {
 		// Movies with addfound fall through to the add-found import below.
 		m.TempTitle = pathv
 		m.AddUnmatched(cfgp, &list.Name, logger.ErrNotFound)
+
 		return logger.ErrNotFoundMovie
 	}
 
@@ -191,6 +194,7 @@ func jobImportParseCommon(
 				}
 
 				var bl bool
+
 				if m.Imdb != "" {
 					m.MovieFindDBIDByImdbParser()
 
@@ -232,6 +236,7 @@ func jobImportParseCommon(
 					importfeed.MovieFindImdbIDByTitle(cfgp.Data[0].AddFound, m, cfgp)
 
 					var err error
+
 					if m.DbmovieID == 0 {
 						m.DbmovieID, err = importfeed.JobImportMovies(
 							m.Imdb,
@@ -265,6 +270,7 @@ func jobImportParseCommon(
 			if m.MovieID == 0 {
 				m.TempTitle = pathv
 				m.AddUnmatched(cfgp, &list.Name, logger.ErrNotFoundMovie)
+
 				return logger.ErrNotFoundMovie
 			}
 		}
@@ -275,6 +281,7 @@ func jobImportParseCommon(
 			if err != nil || len(m.Episodes) == 0 {
 				m.TempTitle = pathv
 				m.AddUnmatched(cfgp, &list.Name, err)
+
 				return err
 			}
 		}
@@ -295,6 +302,7 @@ func jobImportParseCommon(
 
 	// Calculate quality reached
 	var reached int
+
 	if m.Priority >= list.CfgQuality.CutoffPriority {
 		reached = 1
 	}
@@ -344,6 +352,7 @@ func jobImportParseCommon(
 			updateProfile := mtstrings.GetStringsMap(cfgp.IsType, "UpdateQualityProfileByID")
 
 			var count uint
+
 			for idx := range m.Episodes {
 				database.Scanrowsdyn(false, countQuery, &count, &m.File, &m.Episodes[idx].Num1)
 
@@ -366,6 +375,7 @@ func jobImportParseCommon(
 				if qualityProfileName != "" {
 					database.ExecN(updateProfile, &qualityProfileName, &m.Episodes[idx].Num1)
 				}
+
 				// deleteUnmatched already runs once, unconditionally, for
 				// this path after the switch below - no need to repeat it
 				// per episode for a multi-episode file.
@@ -454,6 +464,7 @@ func jobImportParseBook(
 	if m.BookID == 0 {
 		m.TempTitle = pathv
 		m.AddUnmatched(cfgp, &list.Name, logger.ErrNotFoundBook)
+
 		return logger.ErrNotFoundBook
 	}
 
@@ -465,6 +476,7 @@ func jobImportParseBook(
 	// Calculate quality reached (format-only for books, matching the
 	// existing-file score the cutoff is checked against on rescans)
 	var reached int
+
 	if parser.ComparablePriority(m, cfgp) >= list.CfgQuality.CutoffPriority {
 		reached = 1
 	}
@@ -610,6 +622,7 @@ func importFeedEntries(
 			}
 
 			var existing []uint
+
 			if !config.GetSettingsGeneral().UseMediaCache && listnamefilter != "" {
 				existing = database.GetrowsNuncached[uint](
 					database.Getdatarow[uint](
@@ -748,6 +761,7 @@ func importFeedEntries(
 				logger.Logtype("warn", 1).
 					Str("config", cfgp.NamePrefix).
 					Msg("No audiobooks found in feed - check config file format")
+
 				return nil
 			}
 

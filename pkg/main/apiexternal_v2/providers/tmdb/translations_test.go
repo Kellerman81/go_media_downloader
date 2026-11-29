@@ -24,7 +24,8 @@ func TestPickTranslations(t *testing.T) {
 		t.Fatalf("translations %+v", got)
 	}
 
-	if got[0].Language != "de" || got[0].Title != "Das Boot" || got[1].Title != "The Boat" || got[1].Tagline != "Dive" {
+	if got[0].Language != "de" || got[0].Title != "Das Boot" || got[1].Title != "The Boat" ||
+		got[1].Tagline != "Dive" {
 		t.Errorf("picked %+v", got)
 	}
 }

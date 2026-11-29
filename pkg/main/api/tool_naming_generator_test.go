@@ -125,7 +125,10 @@ func TestNamingFieldsPerType(t *testing.T) {
 	}
 
 	// Filtering must not have touched the full list.
-	if again, _ := getFieldsForDataType("parser"); len(again) != len(all) || !has(again, "Dbmovie.Title") {
+	if again, _ := getFieldsForDataType(
+		"parser",
+	); len(again) != len(all) ||
+		!has(again, "Dbmovie.Title") {
 		t.Error("full field list changed")
 	}
 }
@@ -180,7 +183,8 @@ func TestRenderNamingGeneratorPagePrefill(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !strings.Contains(b.String(), `<option value="movie" selected>`) || strings.Contains(b.String(), `hx-trigger="load"`) {
+	if !strings.Contains(b.String(), `<option value="movie" selected>`) ||
+		strings.Contains(b.String(), `hx-trigger="load"`) {
 		t.Error("unknown type should fall back to movie without a check on load")
 	}
 }

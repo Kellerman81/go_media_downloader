@@ -39,10 +39,11 @@ const (
 	EventRequest   = "request"   // its request approved or declined
 	EventAvailable = "available" // a title it requested downloaded
 	EventReport    = "report"    // a file it reported reviewed or handled
+	EventMessage   = "message"   // the admin answered its message
 )
 
 // Events are the events in the order My Account lists them.
-var Events = []string{EventRequest, EventAvailable, EventReport}
+var Events = []string{EventRequest, EventAvailable, EventReport, EventMessage}
 
 // The channels of a message.
 const (
@@ -121,7 +122,10 @@ func NotifyUser(username, event, title, message, link string) {
 
 	if slices.Contains(channels, ChannelWeb) {
 		if err := database.AddUserNotification(username, title, message, link); err != nil {
-			logger.Logtype("error", 1).Err(err).Str("user", username).Msg("User notification not saved")
+			logger.Logtype("error", 1).
+				Err(err).
+				Str("user", username).
+				Msg("User notification not saved")
 		}
 	}
 
@@ -133,21 +137,40 @@ func NotifyUser(username, event, title, message, link string) {
 	if cfg := MailNotification(); cfg != nil && slices.Contains(channels, ChannelMail) {
 		if email := database.GetUserEmail(username); email != "" {
 			enqueueSend(func() {
-				if err := sendNotificationTo(cfg, map[string]string{"to": email}, body, "Go Media: "+title); err != nil {
-					logger.Logtype("warn", 0).Err(err).Str("user", username).Msg("User mail not sent")
+				if err := sendNotificationTo(
+					cfg,
+					map[string]string{"to": email},
+					body,
+					"Go Media: "+title,
+				); err != nil {
+					logger.Logtype("warn", 0).
+						Err(err).
+						Str("user", username).
+						Msg("User mail not sent")
 				}
 			})
 		}
 	}
 
-	if cfg, option := PushNotification(); cfg != nil && slices.Contains(channels, ChannelPush) {
-		if target := database.GetUserSetting(username, PushTargetSetting); target != "" {
-			enqueueSend(func() {
-				if err := sendNotificationTo(cfg, map[string]string{option: target}, body, title); err != nil {
-					logger.Logtype("warn", 0).Err(err).Str("user", username).Msg("User push not sent")
-				}
-			})
-		}
+	cfg, option := PushNotification()
+	if cfg == nil || !slices.Contains(channels, ChannelPush) {
+		return
+	}
+
+	if target := database.GetUserSetting(username, PushTargetSetting); target != "" {
+		enqueueSend(func() {
+			if err := sendNotificationTo(
+				cfg,
+				map[string]string{option: target},
+				body,
+				title,
+			); err != nil {
+				logger.Logtype("warn", 0).
+					Err(err).
+					Str("user", username).
+					Msg("User push not sent")
+			}
+		})
 	}
 }
 
@@ -164,7 +187,11 @@ func SendTestPush(target, title, message string) error {
 
 // sendNotificationTo is SendNotification with options naming another
 // recipient ("to" for mail, the pushTypes option for push).
-func sendNotificationTo(cfg *config.NotificationConfig, options map[string]string, message, title string) error {
+func sendNotificationTo(
+	cfg *config.NotificationConfig,
+	options map[string]string,
+	message, title string,
+) error {
 	cm, ok := apiexternal_v2.GetGlobalClientManager()
 	if !ok {
 		return errNotificationNotRegistered
@@ -178,7 +205,10 @@ func sendNotificationTo(cfg *config.NotificationConfig, options map[string]strin
 	ctx, cancel := sendContext()
 	defer cancel()
 
-	_, err := provider.SendNotification(ctx, apiexternal_v2.NotificationRequest{Title: title, Message: message, Options: options})
+	_, err := provider.SendNotification(
+		ctx,
+		apiexternal_v2.NotificationRequest{Title: title, Message: message, Options: options},
+	)
 
 	return err
 }

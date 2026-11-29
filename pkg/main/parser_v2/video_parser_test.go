@@ -566,7 +566,15 @@ func TestRegression_VideoParseFileP(t *testing.T) {
 		{"Show.S01E01E02E03.720p.mkv", "Show", 0, "S01E01E02E03", 1, "720p", ""},
 		{"Show.S01E01-E03.720p.mkv", "Show", 0, "S01E01-E03", 1, "720p", ""},
 		// A year as the season (TheTVDB numbers yearly series like that).
-		{"Terra.X.S2026E39.Ozeanien.GERMAN.DOKU.720p.HDTV.x264-TMSF", "Terra X", 0, "S2026E39", 39, "720p", "HDTV"},
+		{
+			"Terra.X.S2026E39.Ozeanien.GERMAN.DOKU.720p.HDTV.x264-TMSF",
+			"Terra X",
+			0,
+			"S2026E39",
+			39,
+			"720p",
+			"HDTV",
+		},
 		{"Show.S01E02-720p-GRP.mkv", "Show", 0, "S01E02", 2, "720p", ""},
 		// Episode-only marker needs a boundary.
 		{"Se7en.1995.1080p.mkv", "Se7en", 1995, "", 0, "1080p", ""},
@@ -679,8 +687,12 @@ func TestExtractQualityInfoFromDB(t *testing.T) {
 	var r VideoParseResult
 	vp.extractQualityInfoFromDB("Movie.2020.4K.BDRip.HEVC.DTS-GRP", &r)
 
-	if r.Resolution != "2160p" || r.ResolutionID != 2 || r.Quality != "BluRay" || r.QualityID != 10 ||
-		r.Codec != "x265" || r.CodecID != 20 || r.Audio != "DTS" || r.AudioID != 30 {
+	if r.Resolution != "2160p" || r.ResolutionID != 2 || r.Quality != "BluRay" ||
+		r.QualityID != 10 ||
+		r.Codec != "x265" ||
+		r.CodecID != 20 ||
+		r.Audio != "DTS" ||
+		r.AudioID != 30 {
 		t.Errorf("string matches = %+v", r)
 	}
 

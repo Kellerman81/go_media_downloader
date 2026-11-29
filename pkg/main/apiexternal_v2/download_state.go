@@ -32,6 +32,7 @@ type DownloadStateLister interface {
 // DownloadRemover is implemented by download clients that can remove a
 // download, optionally with its data.
 type DownloadRemover interface {
+	// RemoveDownload removes the download id, with its data when deleteData is set.
 	RemoveDownload(ctx context.Context, id string, deleteData bool) error
 }
 

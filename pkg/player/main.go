@@ -22,8 +22,17 @@ func main() {
 func run() error {
 	urlFlag := flag.String("url", "", "portal address to use and remember")
 	setupFlag := flag.Bool("setup", false, "ask for the portal address again")
-	browserFlag := flag.String("browser", "", "browser to use and remember (path of Edge, Chrome or Chromium)")
-	systemFlag := flag.Bool("system-browser", false, "open the portal in the default browser instead of an app window")
+	browserFlag := flag.String(
+		"browser",
+		"",
+		"browser to use and remember (path of Edge, Chrome or Chromium)",
+	)
+	systemFlag := flag.Bool(
+		"system-browser",
+		false,
+		"open the portal in the default browser instead of an app window",
+	)
+
 	flag.Parse()
 
 	dir, err := appDir()

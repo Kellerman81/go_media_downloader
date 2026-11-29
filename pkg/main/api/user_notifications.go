@@ -24,7 +24,7 @@ import (
 func HandleAccountNotifications(c *gin.Context) {
 	items := database.OpenUserNotifications(accName(accessOf(c)))
 	if items == nil {
-		items = []database.UserNotification{}
+		items = make([]database.UserNotification, 0)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"items": items})
@@ -38,6 +38,7 @@ func HandleAccountNotificationDismiss(c *gin.Context) {
 
 	if err := database.DismissUserNotification(accName(accessOf(c)), &id); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
 		return
 	}
 
@@ -50,37 +51,80 @@ func HandleAccountEmail(c *gin.Context) {
 	email := strings.TrimSpace(c.PostForm("email"))
 	reply := func(msg, level string) {
 		c.Header("Content-Type", "text/html")
-		c.String(http.StatusOK, renderComponentToString(renderEmailForm(getCSRFToken(c), email, renderAlert(msg, level))))
+		c.String(
+			http.StatusOK,
+			renderComponentToString(
+				renderEmailForm(getCSRFToken(c), email, renderAlert(msg, level)),
+			),
+		)
 	}
 
 	if email != "" {
 		if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
 			reply(t("That doesn't look like an e-mail address."), "danger")
+
 			return
 		}
 	}
 
 	if err := database.SetUserEmail(accName(accessOf(c)), email); err != nil {
 		reply(t("Not saved: ")+err.Error(), "danger")
+
 		return
 	}
 
-	reply(map[bool]string{true: t("No more mails."), false: tf("Saved: messages also go to %s.", email)}[email == ""], "success")
+	reply(
+		map[bool]string{true: t("No more mails."), false: tf("Saved: messages also go to %s.", email)}[email == ""],
+		"success",
+	)
 }
 
 // renderEmailForm is My Account's address for update mails.
 func renderEmailForm(csrf, email, alert string) gomponents.Node {
-	return html.Div(html.ID("accountEmail"), gomponents.Raw(alert),
-		html.Div(html.Class("card mt-3"), html.Style("max-width: 32rem"), html.Div(html.Class("card-body"),
-			html.H5(html.Class("card-title"), gomponents.Text(t("Update mails"))),
-			html.P(html.Class("small text-muted"), gomponents.Text(
-				t("Get your messages (requests approved or declined, requested titles downloaded, reports handled) by mail as well. Leave it empty for messages in the web interface only."))),
-			html.Form(hx.Post("/api/admin/account/email"), hx.Headers(wizardCSRFHeader(csrf)), hx.Target("#accountEmail"), hx.Swap("outerHTML"),
-				html.Div(html.Class("mb-3"),
-					html.Label(html.Class("form-label"), html.For("acc_email"), gomponents.Text(t("E-mail address"))),
-					html.Input(html.Type("email"), html.Class("form-control"), html.ID("acc_email"), html.Name("email"), html.Value(email),
-						gomponents.Attr("autocomplete", "email"))),
-				html.Button(html.Type("submit"), html.Class("btn btn-primary"), gomponents.Text(t("Save")))))))
+	return html.Div(
+		html.ID("accountEmail"),
+		gomponents.Raw(alert),
+		html.Div(
+			html.Class("card mt-3"),
+			html.Style("max-width: 32rem"),
+			html.Div(
+				html.Class("card-body"),
+				html.H5(html.Class("card-title"), gomponents.Text(t("Update mails"))),
+				html.P(html.Class("small text-muted"), gomponents.Text(
+					t(
+						"Get your messages (requests approved or declined, requested titles downloaded, reports handled) by mail as well. Leave it empty for messages in the web interface only.",
+					),
+				)),
+				html.Form(
+					hx.Post("/api/admin/account/email"),
+					hx.Headers(wizardCSRFHeader(csrf)),
+					hx.Target("#accountEmail"),
+					hx.Swap("outerHTML"),
+					html.Div(
+						html.Class("mb-3"),
+						html.Label(
+							html.Class("form-label"),
+							html.For("acc_email"),
+							gomponents.Text(t("E-mail address")),
+						),
+						html.Input(
+							html.Type("email"),
+							html.Class("form-control"),
+							html.ID("acc_email"),
+							html.Name("email"),
+							html.Value(email),
+							gomponents.Attr("autocomplete", "email"),
+						),
+					),
+					html.Button(
+						html.Type("submit"),
+						html.Class("btn btn-primary"),
+						gomponents.Text(t("Save")),
+					),
+				),
+			),
+		),
+	)
 }
 
 // accountEvents are the events an account gets messages of: requests only
@@ -100,7 +144,11 @@ func accountEvents(acc *userAccess) []string {
 }
 
 // pushTargetLabels name an account's recipient per push notification type.
-var pushTargetLabels = map[string]string{"ntfy": t("ntfy topic"), "pushover": t("Pushover user key"), "telegram": t("Telegram chat ID")}
+var pushTargetLabels = map[string]string{
+	"ntfy":     t("ntfy topic"),
+	"pushover": t("Pushover user key"),
+	"telegram": t("Telegram chat ID"),
+}
 
 // HandleAccountMessages stores which channels the account gets each event's
 // messages on and its push recipient (/admin/account/messages: <event>=<channel>
@@ -111,11 +159,17 @@ func HandleAccountMessages(c *gin.Context) {
 
 	reply := func(msg, level string) {
 		c.Header("Content-Type", "text/html")
-		c.String(http.StatusOK, renderComponentToString(renderMessagesForm(getCSRFToken(c), acc, renderAlert(msg, level))))
+		c.String(
+			http.StatusOK,
+			renderComponentToString(
+				renderMessagesForm(getCSRFToken(c), acc, renderAlert(msg, level)),
+			),
+		)
 	}
 
 	if err := c.Request.ParseForm(); err != nil {
 		reply(t("Not saved: ")+err.Error(), "danger")
+
 		return
 	}
 
@@ -123,7 +177,8 @@ func HandleAccountMessages(c *gin.Context) {
 	// Channels the card can't offer now (greyed out or not shown) aren't
 	// sent: their stored choice stays.
 	kept := map[string]bool{
-		providers.ChannelMail: providers.MailNotification() == nil || database.GetUserEmail(name) == "",
+		providers.ChannelMail: providers.MailNotification() == nil ||
+			database.GetUserEmail(name) == "",
 		providers.ChannelPush: pushCfg == nil,
 	}
 
@@ -140,13 +195,19 @@ func HandleAccountMessages(c *gin.Context) {
 
 		if err := providers.SetNotifyChannels(name, e, chosen); err != nil {
 			reply(t("Not saved: ")+err.Error(), "danger")
+
 			return
 		}
 	}
 
 	if pushCfg != nil {
-		if err := database.SetUserSetting(name, providers.PushTargetSetting, strings.TrimSpace(c.PostForm("push_target"))); err != nil {
+		if err := database.SetUserSetting(
+			name,
+			providers.PushTargetSetting,
+			strings.TrimSpace(c.PostForm("push_target")),
+		); err != nil {
 			reply(t("Not saved: ")+err.Error(), "danger")
+
 			return
 		}
 	}
@@ -160,11 +221,17 @@ func HandleAccountPushTest(c *gin.Context) {
 	target := strings.TrimSpace(c.PostForm("push_target"))
 	if target == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Enter the recipient first.")})
+
 		return
 	}
 
-	if err := providers.SendTestPush(target, "Go Media", t("Push messages reach you here.")); err != nil {
+	if err := providers.SendTestPush(
+		target,
+		"Go Media",
+		t("Push messages reach you here."),
+	); err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+
 		return
 	}
 
@@ -190,6 +257,7 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 		providers.EventRequest:   t("Request approved or declined"),
 		providers.EventAvailable: t("Requested title downloaded"),
 		providers.EventReport:    t("Reported file handled"),
+		providers.EventMessage:   t("The admin answered your message"),
 	}
 	channels := []struct {
 		id, label string
@@ -221,38 +289,103 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 		cells := []gomponents.Node{html.Td(gomponents.Text(labels[e]))}
 
 		for _, ch := range channels {
-			cells = append(cells, html.Td(html.Class("text-center"),
-				html.Input(html.Type("checkbox"), html.Class("form-check-input"), html.Name(e), html.Value(ch.id),
+			cells = append(cells, html.Td(
+				html.Class("text-center"),
+				html.Input(
+					html.Type("checkbox"),
+					html.Class("form-check-input"),
+					html.Name(e),
+					html.Value(ch.id),
 					gomponents.Attr("aria-label", labels[e]+": "+ch.label),
-					gomponents.If(slices.Contains(on, ch.id), html.Checked()), gomponents.If(ch.off, html.Disabled()))))
+					gomponents.If(
+						slices.Contains(on, ch.id),
+						html.Checked(),
+					),
+					gomponents.If(ch.off, html.Disabled()),
+				),
+			))
 		}
 
 		rows = append(rows, html.Tr(cells...))
 	}
 
 	var push gomponents.Node
+
 	if pushCfg != nil {
 		label := pushTargetLabels[pushCfg.NotificationType]
-		push = html.Div(html.Class("mb-3"),
+
+		push = html.Div(
+			html.Class("mb-3"),
 			html.Label(html.Class("form-label"), html.For("acc_push"), gomponents.Text(label)),
-			html.Div(html.Class("input-group"),
-				html.Input(html.Type("text"), html.Class("form-control"), html.ID("acc_push"), html.Name("push_target"),
-					html.Value(database.GetUserSetting(name, providers.PushTargetSetting)), gomponents.Attr("autocomplete", "off")),
-				html.Button(html.Type("button"), html.Class("btn btn-outline-secondary"), gomponents.Text(t("Send test")),
-					gomponents.Attr("onclick", "accPushTest(this)"))),
-			html.Div(html.ID("acc_push_result"), html.Class("small mt-1"), gomponents.Attr("aria-live", "polite")))
+			html.Div(
+				html.Class("input-group"),
+				html.Input(
+					html.Type("text"),
+					html.Class("form-control"),
+					html.ID("acc_push"),
+					html.Name("push_target"),
+					html.Value(
+						database.GetUserSetting(name, providers.PushTargetSetting),
+					),
+					gomponents.Attr("autocomplete", "off"),
+				),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-outline-secondary"),
+					gomponents.Text(t("Send test")),
+					gomponents.Attr("onclick", "accPushTest(this)"),
+				),
+			),
+			html.Div(
+				html.ID("acc_push_result"),
+				html.Class("small mt-1"),
+				gomponents.Attr("aria-live", "polite"),
+			),
+		)
 	}
 
-	return html.Div(html.ID("accountMessages"), gomponents.Raw(alert),
-		html.Div(html.Class("card mt-3"), html.Style("max-width: 32rem"), html.Div(html.Class("card-body"),
-			html.H5(html.Class("card-title"), gomponents.Text(t("Messages"))),
-			html.P(html.Class("small text-muted"), gomponents.Text(t("Choose where each kind of message reaches you."))),
-			gomponents.If(mailOff, html.P(html.Class("small text-muted"), gomponents.Text(t("Mail needs an e-mail address above.")))),
-			html.Form(hx.Post("/api/admin/account/messages"), hx.Headers(wizardCSRFHeader(csrf)), hx.Target("#accountMessages"), hx.Swap("outerHTML"),
-				html.Table(html.Class("table table-sm align-middle"), html.THead(html.Tr(head...)), html.TBody(rows...)),
-				push,
-				html.Button(html.Type("submit"), html.Class("btn btn-primary"), gomponents.Text(t("Save")))))),
-		gomponents.If(pushCfg != nil, html.Script(gomponents.Raw(`window.accPushTest = function (btn) {
+	return html.Div(
+		html.ID("accountMessages"),
+		gomponents.Raw(alert),
+		html.Div(
+			html.Class("card mt-3"),
+			html.Style("max-width: 32rem"),
+			html.Div(
+				html.Class("card-body"),
+				html.H5(html.Class("card-title"), gomponents.Text(t("Messages"))),
+				html.P(
+					html.Class("small text-muted"),
+					gomponents.Text(t("Choose where each kind of message reaches you.")),
+				),
+				gomponents.If(
+					mailOff,
+					html.P(
+						html.Class("small text-muted"),
+						gomponents.Text(t("Mail needs an e-mail address above.")),
+					),
+				),
+				html.Form(
+					hx.Post("/api/admin/account/messages"),
+					hx.Headers(wizardCSRFHeader(csrf)),
+					hx.Target("#accountMessages"),
+					hx.Swap("outerHTML"),
+					html.Table(
+						html.Class("table table-sm align-middle"),
+						html.THead(html.Tr(head...)),
+						html.TBody(rows...),
+					),
+					push,
+					html.Button(
+						html.Type("submit"),
+						html.Class("btn btn-primary"),
+						gomponents.Text(t("Save")),
+					),
+				),
+			),
+		),
+		gomponents.If(
+			pushCfg != nil,
+			html.Script(gomponents.Raw(`window.accPushTest = function (btn) {
 	var v = document.getElementById('acc_push').value, out = document.getElementById('acc_push_result');
 	var show = function (msg, ok) { out.textContent = msg; out.className = 'small mt-1 ' + (ok ? 'text-success' : 'text-danger'); };
 	btn.disabled = true;
@@ -262,8 +395,15 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 		.then(function (d) { show(d.success || d.error, !!d.success); })
 		.catch(function (e) { show(String(e), false); })
 		.finally(function () { btn.disabled = false; });
-};`))))
+};`)),
+		),
+	)
 }
+
+// settingMessagesRead is the newest message the account has seen in the
+// bell's list: the bell counts only newer ones (the list keeps them until
+// they are dismissed).
+const settingMessagesRead = "msg_read"
 
 // notificationBell is the top bar's bell with the account's open messages
 // (accounts only: the built-in admin login gets none).
@@ -273,18 +413,47 @@ func notificationBell(acc *userAccess) gomponents.Node {
 	}
 
 	return gomponents.Group([]gomponents.Node{
-		html.Li(html.Class("nav-item dropdown me-2"),
-			html.A(html.Class("nav-link position-relative"), html.Href("#"), html.ID("gmdBell"), html.Data("bs-toggle", "dropdown"),
-				gomponents.Attr("data-bs-auto-close", "outside"), html.Title(t("Messages")), gomponents.Attr("aria-label", t("Messages")),
+		html.Li(
+			html.Class("nav-item dropdown me-2"),
+			html.A(
+				html.Class("nav-link position-relative"),
+				html.Href("#"),
+				html.ID("gmdBell"),
+				html.Data("bs-toggle", "dropdown"),
+				gomponents.Attr(
+					"data-bs-auto-close",
+					"outside",
+				),
+				html.Title(t("Messages")),
+				gomponents.Attr("aria-label", t("Messages")),
 				html.I(html.Class("fa-solid fa-bell")),
-				html.Span(html.Class("badge rounded-pill bg-danger position-absolute top-0 start-100 translate-middle d-none"), html.ID("gmdBellCount"))),
-			html.Div(html.Class("dropdown-menu dropdown-menu-end p-0"), html.ID("gmdBellMenu"), html.Style("width:min(24rem,92vw)"))),
+				html.Span(
+					html.Class(
+						"badge rounded-pill bg-danger position-absolute top-0 start-100 translate-middle d-none",
+					),
+					html.ID("gmdBellCount"),
+				),
+			),
+			html.Div(
+				html.Class("dropdown-menu dropdown-menu-end p-0"),
+				html.ID("gmdBellMenu"),
+				html.Style("width:min(24rem,92vw)"),
+			),
+		),
 		html.Script(gomponents.Raw(bellScript)),
 	})
 }
 
 const bellScript = `(function () {
-	var KEY = 'gmd-seen-msg:' + (window.gmdUser || ''), menu, count;
+	var KEY = 'gmd-seen-msg:' + (window.gmdUser || ''), menu, count, newest = 0;
+	function readUpTo() { return +((window.gmdSettings || {}).msg_read || 0); }
+	// Opening the list reads what it shows: the count goes, the messages stay.
+	function markRead() {
+		if (newest <= readUpTo()) { return; }
+		if (typeof gmdSetSetting === 'function') { gmdSetSetting('msg_read', String(newest)).catch(function () {}); }
+		else if (window.gmdSettings) { window.gmdSettings.msg_read = newest; }
+		count.classList.add('d-none');
+	}
 	function csrf() { var m = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie); return m ? decodeURIComponent(m[1]) : ''; }
 	function esc(t) { var d = document.createElement('div'); d.textContent = t || ''; return d.innerHTML; }
 	function seen(v) { try { if (v === undefined) { return +(localStorage.getItem(KEY) || 0); } localStorage.setItem(KEY, String(v)); } catch (e) { return 0; } }
@@ -293,8 +462,11 @@ const bellScript = `(function () {
 			body: new URLSearchParams({ id: String(id), csrf_token: csrf() }), headers: { 'X-CSRF-Token': csrf() } }).then(load).catch(function () {});
 	}
 	function render(items) {
-		count.textContent = items.length;
-		count.classList.toggle('d-none', !items.length);
+		var read = readUpTo(), unread = items.filter(function (n) { return n.id > read; }).length;
+		newest = items.reduce(function (m, n) { return Math.max(m, n.id); }, 0);
+		count.textContent = unread;
+		count.classList.toggle('d-none', !unread);
+		if (menu.classList.contains('show')) { markRead(); }
 		var html = '<div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom"><strong>' + _t('Messages') + '</strong>' +
 			(items.length ? '<button type="button" class="btn btn-link btn-sm p-0" data-dismiss="0">' + _t('Dismiss all') + '</button>' : '') + '</div>';
 		html += items.length ? items.map(function (n) {
@@ -335,6 +507,7 @@ const bellScript = `(function () {
 			if (b) { e.preventDefault(); dismiss(+b.dataset.dismiss); return; }
 			if (e.target.closest('[data-notify]')) { Notification.requestPermission().then(load); }
 		});
+		document.getElementById('gmdBell').addEventListener('shown.bs.dropdown', markRead);
 		load();
 		setInterval(load, 60000);
 	});

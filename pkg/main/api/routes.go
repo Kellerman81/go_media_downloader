@@ -16,6 +16,7 @@ import (
 // All routes require API key authentication.
 func AddGeneralRoutes(routerapi *gin.RouterGroup) {
 	routerapi.Use(checkauth)
+
 	{
 		routerapi.GET("/trakt/authorize", apiTraktGetAuthURL)
 		routerapi.GET("/trakt/token/:code", apiTraktGetStoreToken)
@@ -99,13 +100,35 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/login", handleLogin)
 	routerapi.GET("/logout", handleLogout)
 
+	// Chromecast: the device has no login, the URLs carry a token signed for
+	// one file (player_cast.go).
+	routerapi.GET("/cast/:token/:kind/:id/stream", HandleCastStream)
+	routerapi.HEAD("/cast/:token/:kind/:id/stream", HandleCastStream)
+	routerapi.GET("/cast/:token/:kind/:id/sub/:sid", HandleCastSub)
+	routerapi.GET("/cast/:token/:kind/:id/hls/:sid/:file", HandleCastHLS)
+	routerapi.GET("/castcover/:token/:kind/:id/:type/:cid", HandleCastCover)
+
+	// Share links: public, the token is the access (share_links.go).
+	routerapi.GET("/share/:token", HandleSharePage)
+	routerapi.POST("/share/:token", HandleSharePassword)
+	routerapi.GET("/share/:token/file/:fid", HandleShareFile)
+	routerapi.GET("/share/:token/zip", HandleShareZip)
+	routerapi.GET("/share/:token/cover", HandleShareCover)
+	routerapi.GET("/share/:token/grid", HandleSharePhotoGrid)
+	routerapi.GET("/share/:token/thumb/:id", HandleSharePhotoThumb)
+	routerapi.GET("/share/:token/view/:id", HandleSharePhotoView)
+	routerapi.GET("/share/:token/original/:id", HandleSharePhotoOriginal)
+	routerapi.OPTIONS("/cast/*path", HandleCastOptions)
+
 	// All admin and manage routes are automatically protected by the middleware
 	routerapi.GET("/admin", apiAdminInterface)
 	routerapi.POST("/admin/paths/check", HandlePathCheck)
 	routerapi.GET("/admin/paths/browse", HandlePathBrowse)
 	routerapi.POST("/admin/proxy", HandleAdminAPIProxy)
 	routerapi.POST("/admin/generate-apikey", HandleGenerateAPIKey)
+	routerapi.POST("/admin/findtool", HandleFindTool)
 	routerapi.POST("/admin/indexers/test", HandleTestIndexerConnection)
+	routerapi.POST("/admin/indexers/caps", HandleIndexerCaps)
 	routerapi.POST("/admin/downloader/test", HandleTestDownloaderConnection)
 	routerapi.POST("/admin/notifications/test", HandleTestNotificationConnection)
 	routerapi.POST("/admin/lists/test", HandleTestListConnection)
@@ -240,6 +263,50 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/requests", RequestsPage)
 	routerapi.GET("/admin/nowplaying", NowPlayingPage)
 	routerapi.GET("/admin/reports", ReportsPage)
+	routerapi.GET("/admin/shares", SharesPage)
+	routerapi.GET("/admin/games", GamesPage)
+	routerapi.GET("/admin/games/grid", HandleGameGrid)
+	routerapi.GET("/admin/games/item/:id", HandleGameItem)
+	routerapi.GET("/admin/games/cover/:id", HandleGameCover)
+	routerapi.GET("/admin/games/rom/:id/*name", HandleGameROM)
+	routerapi.HEAD("/admin/games/rom/:id/*name", HandleGameROM)
+	routerapi.GET("/admin/games/download/:id", HandleGameDownload)
+	routerapi.GET("/admin/games/bios/:id", HandleGameBios)
+	routerapi.HEAD("/admin/games/bios/:id", HandleGameBios)
+	routerapi.GET("/admin/games/ejs/*path", HandleGameEJS)
+	routerapi.GET("/admin/games/play/:id", HandleGamePlay)
+	routerapi.GET("/admin/games/scummvm/:id/*file", HandleGameScummVM)
+	routerapi.GET("/admin/games/boxedwine/:id/*file", HandleGameBoxedwine)
+	routerapi.POST("/admin/games/played", HandleGamePlayed)
+	routerapi.POST("/admin/games/favorite", HandleGameFavorite)
+	routerapi.POST("/admin/games/unpack/:id", HandleGameUnpack)
+	routerapi.GET("/admin/games/igdb", HandleGameIGDB)
+	routerapi.GET("/admin/games/wanted", HandleGameWantedList)
+	routerapi.POST("/admin/games/wanted/add", HandleGameWantedAdd)
+	routerapi.POST("/admin/games/wanted/search", HandleGameWantedSearch)
+	routerapi.POST("/admin/games/wanted/delete", HandleGameWantedDelete)
+	routerapi.GET("/admin/games/scan", HandleGameScan)
+	routerapi.POST("/admin/games/scan", HandleGameScan)
+	routerapi.GET("/admin/photos", PhotosPage)
+	routerapi.GET("/admin/photos/grid", HandlePhotoGrid)
+	routerapi.GET("/admin/photos/thumb/:id", HandlePhotoThumb)
+	routerapi.GET("/admin/photos/view/:id", HandlePhotoView)
+	routerapi.GET("/admin/photos/original/:id", HandlePhotoOriginal)
+	routerapi.GET("/admin/photos/info/:id", HandlePhotoInfo)
+	routerapi.GET("/admin/photos/scan", HandlePhotoScan)
+	routerapi.POST("/admin/photos/scan", HandlePhotoScan)
+	routerapi.POST("/admin/photos/tag", HandlePhotoTag)
+	routerapi.POST("/admin/photos/favorite", HandlePhotoFavorite)
+	routerapi.POST("/admin/photos/delete/:id", HandlePhotoDelete)
+	routerapi.POST("/admin/photos/share", HandlePhotoShare)
+	routerapi.GET("/admin/photos/persons", PhotoPersonsPage)
+	routerapi.GET("/admin/photos/ai", HandlePhotoAI)
+	routerapi.POST("/admin/photos/upload", HandlePhotoUpload)
+	routerapi.POST("/admin/photos/ai", HandlePhotoAI)
+	routerapi.GET("/admin/photos/face/:id", HandlePhotoFace)
+	routerapi.POST("/admin/photos/person", HandlePhotoPersonName)
+	routerapi.POST("/admin/shares/create", HandleShareCreate)
+	routerapi.POST("/admin/shares/delete", HandleShareDelete)
 	routerapi.GET("/admin/exclusions", ExclusionsPage)
 	routerapi.POST("/admin/exclusions/delete", HandleExclusionDelete)
 	routerapi.GET("/admin/exclusions/search", HandleExclusionSearch)
@@ -252,6 +319,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/library/watched", HandleLibraryWatched)
 	routerapi.POST("/admin/library/watched-entry", HandleLibraryWatchedEntry)
 	routerapi.POST("/admin/library/continue-drop", HandleLibraryContinueDrop)
+	routerapi.GET("/admin/library/continue-rows", HandleLibraryContinueRows)
 	routerapi.POST("/admin/library/collection/add", HandleLibraryCollectionAdd)
 	routerapi.GET("/admin/library/download-entry/:type/:id", HandleLibraryDownloadEntry)
 	routerapi.POST("/admin/library/report", HandleLibraryReport)
@@ -263,6 +331,10 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/account/notifications/dismiss", HandleAccountNotificationDismiss)
 	routerapi.POST("/admin/account/email", HandleAccountEmail)
 	routerapi.POST("/admin/account/messages", HandleAccountMessages)
+	routerapi.POST("/admin/account/contact", HandleAccountContact)
+	routerapi.POST("/admin/account/contact/reply", HandleAccountContactReply)
+	routerapi.GET("/admin/messages", AdminMessagesPage)
+	routerapi.POST("/admin/messages/:id", HandleContactMessage)
 	routerapi.POST("/admin/account/push-test", HandleAccountPushTest)
 	routerapi.POST("/admin/library/play/progress", HandlePlayerProgress)
 	routerapi.POST("/admin/requests/approve", HandleRequestApprove)
@@ -270,6 +342,9 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/users/save", HandleUserSave)
 	routerapi.POST("/admin/users/delete", HandleUserDelete)
 	routerapi.POST("/admin/users/password", HandleUserPassword)
+	routerapi.POST("/admin/users/shares", HandleUserShareAdd)
+	routerapi.POST("/admin/users/shares/delete", HandleUserShareDelete)
+	routerapi.GET("/admin/users/share-values", HandleUserShareValues)
 	routerapi.GET("/admin/users/activity", HandleUserActivity)
 	routerapi.GET("/admin/account", AccountPage)
 	routerapi.POST("/admin/account", HandleAccountPassword)
@@ -303,6 +378,8 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/library/play/:kind/:id/hls", HandlePlayerHLSStart)
 	routerapi.GET("/admin/library/play/:kind/:id/sub/:sid", HandlePlayerSub)
 	routerapi.GET("/admin/library/play/hls/:sid/:file", HandlePlayerHLSFile)
+	routerapi.GET("/admin/library/play/:kind/:id/cast", HandlePlayerCast)
+	routerapi.GET("/admin/library/play/:kind/:id/karaoke", HandlePlayerKaraoke)
 	routerapi.GET("/admin/calendar/content", CalendarContentHandler)
 	routerapi.GET("/admin/calendar/events", CalendarEventsHandler)
 	routerapi.GET("/admin/calendar/day-events", CalendarDayEventsHandler)
@@ -552,6 +629,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 		}
 
 		var form gomponents.Node
+
 		switch configType {
 		case "path":
 			if cfg := config.GetSettingsPath(configName); cfg != nil {
@@ -608,7 +686,11 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 		case "regex":
 			for _, cfg := range config.GetSettingsRegexAll() {
 				if cfg.Name == configName {
-					form = renderConfigPreviewReadonly("Regex: "+configName, renderRegexForm(0, &cfg))
+					form = renderConfigPreviewReadonly(
+						"Regex: "+configName,
+						renderRegexForm(0, &cfg),
+					)
+
 					break
 				}
 			}
@@ -632,6 +714,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 		}
 
 		var buf strings.Builder
+
 		form.Render(&buf)
 		ctx.Header("Content-Type", "text/html")
 		ctx.String(http.StatusOK, buf.String())
@@ -646,6 +729,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 // All routes require API key authentication.
 func AddAllRoutes(rg *gin.RouterGroup) {
 	rg.Use(checkauth)
+
 	{
 		rg.GET("/feeds", apiAllGetFeeds)
 		rg.GET("/data", apiAllGetData)
@@ -663,6 +747,7 @@ func AddAllRoutes(rg *gin.RouterGroup) {
 
 func AddMoviesRoutes(routermovies *gin.RouterGroup) {
 	routermovies.Use(checkauth)
+
 	{
 		routermovies.GET("/all/refresh", apirefreshMoviesInc)
 		routermovies.GET("/all/refreshall", apirefreshMovies)
@@ -697,6 +782,7 @@ func AddMoviesRoutes(routermovies *gin.RouterGroup) {
 
 func AddSeriesRoutes(routerseries *gin.RouterGroup) {
 	routerseries.Use(checkauth)
+
 	{
 		routerseries.GET("/", apiSeriesGet)
 		routerseries.POST("/", updateDBSeries)
@@ -755,6 +841,7 @@ func AddSeriesRoutes(routerseries *gin.RouterGroup) {
 // AddBooksRoutes adds routes for book management.
 func AddBooksRoutes(routerbooks *gin.RouterGroup) {
 	routerbooks.Use(checkauth)
+
 	{
 		routerbooks.GET("/", apiBooksDBList)
 		routerbooks.GET("/list/:name", apiBooksListGet)
@@ -784,6 +871,7 @@ func AddBooksRoutes(routerbooks *gin.RouterGroup) {
 // AddAudiobooksRoutes adds routes for audiobook management.
 func AddAudiobooksRoutes(routeraudiobooks *gin.RouterGroup) {
 	routeraudiobooks.Use(checkauth)
+
 	{
 		routeraudiobooks.GET("/all/refresh", apirefreshAudiobooksInc)
 		routeraudiobooks.GET("/all/refreshall", apirefreshAudiobooks)
@@ -818,6 +906,7 @@ func AddAudiobooksRoutes(routeraudiobooks *gin.RouterGroup) {
 // AddMusicRoutes adds routes for music/album management.
 func AddMusicRoutes(routermusic *gin.RouterGroup) {
 	routermusic.Use(checkauth)
+
 	{
 		routermusic.GET("/all/refresh", apirefreshMusicInc)
 		routermusic.GET("/all/refreshall", apirefreshMusic)
@@ -879,7 +968,11 @@ func AddClientRoutes(router *gin.Engine) {
 		dav.Handle(m, "/*path", HandleWebDAV)
 	}
 
-	opds := router.Group("/opds", serveEnabled(func(g *config.GeneralConfig) bool { return g.ServeOPDS }), basicAuth("OPDS"))
+	opds := router.Group(
+		"/opds",
+		serveEnabled(func(g *config.GeneralConfig) bool { return g.ServeOPDS }),
+		basicAuth("OPDS"),
+	)
 	opds.GET("", HandleOPDSRoot)
 	opds.GET("/new", HandleOPDSNew)
 	opds.GET("/authors", HandleOPDSAuthors)
@@ -890,13 +983,26 @@ func AddClientRoutes(router *gin.Engine) {
 	opds.GET("/cover/:id", HandleOPDSCover)
 	opds.GET("/file/:id/*name", HandleOPDSFile)
 
-	subsonic := router.Group("/subsonic/rest", serveEnabled(func(g *config.GeneralConfig) bool { return g.ServeSubsonic }), i18nMiddleware)
+	subsonicOn := serveEnabled(func(g *config.GeneralConfig) bool { return g.ServeSubsonic })
+	subsonic := router.Group("/subsonic/rest", subsonicOn, i18nMiddleware)
 	subsonic.GET("/:method", HandleSubsonic)
 	subsonic.POST("/:method", HandleSubsonic)
+	// Apps check the server address itself first (Amperfy): a 404 there
+	// reads as "server not reachable".
+	router.GET("/subsonic", subsonicOn, HandleSubsonicRoot)
+	router.GET("/subsonic/", subsonicOn, HandleSubsonicRoot)
 
-	router.Any("/jellyfin/*path", serveEnabled(func(g *config.GeneralConfig) bool { return g.ServeJellyfin }), HandleJellyfin)
+	router.Any(
+		"/jellyfin/*path",
+		serveEnabled(func(g *config.GeneralConfig) bool { return g.ServeJellyfin }),
+		HandleJellyfin,
+	)
 
-	dlna := router.Group("/dlna", serveEnabled(func(g *config.GeneralConfig) bool { return g.ServeDLNA }), dlnaGuard)
+	dlna := router.Group(
+		"/dlna",
+		serveEnabled(func(g *config.GeneralConfig) bool { return g.ServeDLNA }),
+		dlnaGuard,
+	)
 	dlna.GET("/device.xml", HandleDLNADevice)
 	dlna.GET("/cd.xml", HandleDLNACDSCPD)
 	dlna.GET("/cm.xml", HandleDLNACMSCPD)

@@ -193,6 +193,7 @@ func renderExternalServiceHealthCheckPage(csrfToken string) gomponents.Node {
 func HandleServiceHealth(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -346,6 +347,7 @@ func HandleServiceHealth(c *gin.Context) {
 		}
 
 		var successRate float64
+
 		if healthResults.TotalServices > 0 {
 			successRate = float64(healthResults.OnlineServices) /
 				float64(healthResults.TotalServices) * 100
@@ -382,25 +384,28 @@ func HandleServiceHealth(c *gin.Context) {
 
 		// Add each failed service dynamically
 		for _, service := range healthResults.ServiceDetails {
-			if service.Status != "online" && service.Status != "disabled" {
-				errorMsg := service.ErrorMessage
-				if errorMsg == "" {
-					errorMsg = fmt.Sprintf("Service unavailable (status: %s)", service.Status)
-				}
-
-				results = append(
-					results,
-					html.Tr(
-						html.Td(gomponents.Text(service.Name+":")),
-						html.Td(gomponents.Text(errorMsg)),
-					),
-				)
+			if service.Status == "online" || service.Status == "disabled" {
+				continue
 			}
+
+			errorMsg := service.ErrorMessage
+			if errorMsg == "" {
+				errorMsg = fmt.Sprintf("Service unavailable (status: %s)", service.Status)
+			}
+
+			results = append(
+				results,
+				html.Tr(
+					html.Td(gomponents.Text(service.Name+":")),
+					html.Td(gomponents.Text(errorMsg)),
+				),
+			)
 		}
 	}
 
 	// Calculate overall score based on actual service health
 	var serviceOverallScore float64
+
 	if totalServices > 0 {
 		serviceHealthRatio := float64(onlineServices) / float64(totalServices)
 
@@ -459,15 +464,15 @@ func HandleServiceHealth(c *gin.Context) {
 		html.Class(alertClass),
 		html.Div(
 			html.Class("card-header border-0"),
-			html.Style("background: linear-gradient(135deg, "+func() string {
+			html.Style("background: var(--bs-"+func() string {
 				if failedServices >= totalServices/2 {
-					return "#f8d7da 0%, #f5c6cb 100%"
+					return "danger"
 				} else if failedServices > 0 {
-					return "#fff3cd 0%, #ffeaa7 100%"
+					return "warning"
 				}
 
-				return "#d4edda 0%, #c3e6cb 100%"
-			}()+"); border-radius: 15px 15px 0 0;"),
+				return "success"
+			}()+"-bg-subtle);"),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(html.Class("badge "+func() string {

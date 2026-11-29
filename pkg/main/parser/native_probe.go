@@ -212,6 +212,7 @@ func readTopLevelBox(f *os.File, want string) ([]byte, error) {
 		switch size {
 		case 1:
 			var ext [8]byte
+
 			if _, err := io.ReadFull(f, ext[:]); err != nil {
 				return nil, err
 			}
@@ -343,6 +344,7 @@ func parseMdhdLanguage(b []byte) string {
 	}
 
 	var off int
+
 	if b[0] == 1 {
 		off = 4 + 8 + 8 + 4 + 8 // version/flags, ctime, mtime, timescale, duration
 	} else {
@@ -476,6 +478,7 @@ func readEbmlID(b []byte) (uint64, int) {
 	}
 
 	var v uint64
+
 	for i := range length {
 		v = v<<8 | uint64(b[i])
 	}
@@ -514,6 +517,7 @@ func ebmlVintLength(first byte) int {
 
 func ebmlUint(b []byte) uint64 {
 	var v uint64
+
 	for i := range b {
 		v = v<<8 | uint64(b[i])
 	}
@@ -670,10 +674,12 @@ func parseMKVTracks(content []byte) []ffProbeStream {
 			break
 		}
 
-		if id == ebmlTrackEntry {
-			if st, ok := parseMKVTrackEntry(c); ok {
-				streams = append(streams, st)
-			}
+		if id != ebmlTrackEntry {
+			continue
+		}
+
+		if st, ok := parseMKVTrackEntry(c); ok {
+			streams = append(streams, st)
 		}
 	}
 
@@ -868,10 +874,12 @@ func parseAVI(head []byte, final bool) (*ffProbeJSON, error) {
 			}
 
 		case "LIST":
-			if len(body) >= 4 && string(body[0:4]) == "strl" {
-				if st, ok := parseAVIStream(body[4:]); ok {
-					out.Streams = append(out.Streams, st)
-				}
+			if len(body) < 4 || string(body[0:4]) != "strl" {
+				break
+			}
+
+			if st, ok := parseAVIStream(body[4:]); ok {
+				out.Streams = append(out.Streams, st)
 			}
 		}
 	})

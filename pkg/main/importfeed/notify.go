@@ -64,14 +64,18 @@ func fillListEvent(e *ListEvent, isType uint) bool {
 			return false
 		}
 
-		e.Type, e.Title, e.Year, e.Identifier = "book", e.Dbbook.Title, yearString(int(e.Dbbook.Year)), e.Dbbook.ISBN13
+		e.Type, e.Title, e.Year, e.Identifier = "book", e.Dbbook.Title, yearString(
+			int(e.Dbbook.Year),
+		), e.Dbbook.ISBN13
 
 	case config.MediaTypeAudiobook:
 		if e.Dbaudiobook.GetDbaudiobookByIDP(&e.DBID) != nil {
 			return false
 		}
 
-		e.Type, e.Title, e.Year = "audiobook", e.Dbaudiobook.Title, yearString(int(e.Dbaudiobook.Year))
+		e.Type, e.Title, e.Year = "audiobook", e.Dbaudiobook.Title, yearString(
+			int(e.Dbaudiobook.Year),
+		)
 		e.Identifier = e.Dbaudiobook.ASIN
 
 	case config.MediaTypeMusic:

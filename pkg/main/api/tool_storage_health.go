@@ -142,6 +142,7 @@ func renderStorageHealthMonitorPage(csrfToken string) gomponents.Node {
 func HandleStorageHealth(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -228,6 +229,7 @@ func HandleStorageHealth(c *gin.Context) {
 			}
 
 			var displayText string
+
 			if pathInfo.TotalBytes > 0 {
 				freeGB := float64(pathInfo.FreeBytes) / (1024 * 1024 * 1024)
 
@@ -260,6 +262,7 @@ func HandleStorageHealth(c *gin.Context) {
 		}
 
 		var permissionText string
+
 		if permissionsFailed == 0 {
 			permissionText = "All paths have read/write access ✓"
 		} else {
@@ -329,6 +332,7 @@ func HandleStorageHealth(c *gin.Context) {
 
 	// Calculate overall score based on actual path health
 	var overallScore float64
+
 	if totalPaths > 0 {
 		healthyScore := (float64(healthyPaths) / float64(totalPaths)) * 100
 		warningPenalty := (float64(warningPaths) / float64(totalPaths)) * 20
@@ -381,6 +385,7 @@ func HandleStorageHealth(c *gin.Context) {
 		// Add specific alerts for each problematic path
 		for _, pathInfo := range healthResults.PathsDetails {
 			var alertText string
+
 			switch pathInfo.Status {
 			case "critical":
 				alertText = fmt.Sprintf(
@@ -446,16 +451,16 @@ func HandleStorageHealth(c *gin.Context) {
 		html.Class(alertClass),
 		html.Div(
 			html.Class("card-header border-0"),
-			html.Style("background: linear-gradient(135deg, "+func() string {
+			html.Style("background: var(--bs-"+func() string {
 				switch healthResults.OverallStatus {
 				case "critical":
-					return "#f8d7da 0%, #f5c6cb 100%" // Red gradient
+					return "danger" // Red gradient
 				case "warning":
-					return "#fff3cd 0%, #ffeaa7 100%" // Orange gradient
+					return "warning" // Orange gradient
 				default: // "healthy"
-					return "#d4edda 0%, #c3e6cb 100%" // Green gradient
+					return "success" // Green gradient
 				}
-			}()+"); border-radius: 15px 15px 0 0;"),
+			}()+"-bg-subtle);"),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(html.Class("badge "+func() string {

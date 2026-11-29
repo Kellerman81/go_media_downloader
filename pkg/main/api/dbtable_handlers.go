@@ -39,6 +39,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 	// Handle both GET and POST parameters
 	var search, page, idLookup, mediaConfig string
+
 	if ctx.Request.Method == "POST" {
 		search = ctx.PostForm("search")
 		page = ctx.DefaultPostForm("page", "1")
@@ -72,12 +73,13 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			option := getDropdownOptionByID(tableName, fieldName, &idVal)
 			if option != nil {
 				sendSelect2Response(ctx, []map[string]any{*option}, false)
+
 				return
 			}
 		}
 
 		// If ID lookup fails, return empty result
-		sendSelect2Response(ctx, []map[string]any{}, false)
+		sendSelect2Response(ctx, make([]map[string]any, 0), false)
 
 		return
 	}
@@ -90,7 +92,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 	// Build search filter
 	searchFilter := ""
 
-	searchArgs := []any{}
+	searchArgs := make([]any, 0)
 	if search != "" {
 		switch tableName {
 		case "dbmovies":
@@ -122,7 +124,10 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			// The search page's episode picker (field serie_id) sends the
 			// selected series id as the search term; every other caller sends
 			// free text, where a number is an episode title/identifier term.
-			if seriesID, err := strconv.Atoi(search); err == nil && seriesID > 0 && fieldName == "serie_id" {
+			if seriesID, err := strconv.Atoi(
+				search,
+			); err == nil && seriesID > 0 &&
+				fieldName == "serie_id" {
 				searchFilter = " WHERE series.id = ?"
 
 				searchArgs = append(searchArgs, seriesID)
@@ -360,6 +365,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 	case "qualities":
 		// Determine quality type based on field name
 		var typeFilter string
+
 		switch fieldName {
 		case "resolution_id":
 			typeFilter = " AND type = 1"
@@ -717,12 +723,14 @@ func apiAdminTableInsert(ctx *gin.Context) {
 	if strings.Contains(contentType, "application/json") {
 		if err := ctx.BindJSON(&data); err != nil {
 			sendErrorResponse(ctx, http.StatusBadRequest, err.Error())
+
 			return
 		}
 	} else {
 		// Handle form data
 		if err := ctx.Request.ParseForm(); err != nil {
 			sendErrorResponse(ctx, http.StatusBadRequest, err.Error())
+
 			return
 		}
 
@@ -766,6 +774,7 @@ func apiAdminTableUpdate(ctx *gin.Context) {
 	index, err := strconv.Atoi(indexStr)
 	if err != nil {
 		sendErrorResponse(ctx, http.StatusBadRequest, "invalid index")
+
 		return
 	}
 
@@ -776,12 +785,14 @@ func apiAdminTableUpdate(ctx *gin.Context) {
 	if strings.Contains(contentType, "application/json") {
 		if err := ctx.BindJSON(&data); err != nil {
 			sendErrorResponse(ctx, http.StatusBadRequest, err.Error())
+
 			return
 		}
 	} else {
 		// Handle form data
 		if err := ctx.Request.ParseForm(); err != nil {
 			sendErrorResponse(ctx, http.StatusBadRequest, err.Error())
+
 			return
 		}
 
@@ -801,6 +812,7 @@ func apiAdminTableUpdate(ctx *gin.Context) {
 		// form could never switch a flag column back off.
 		if database.GetTableDefaults(tableName).Table == "" {
 			sendBadRequest(ctx, "unknown table: "+tableName)
+
 			return
 		}
 
@@ -837,6 +849,7 @@ func apiAdminTableDelete(ctx *gin.Context) {
 	index, err := strconv.Atoi(indexStr)
 	if err != nil {
 		sendErrorResponse(ctx, http.StatusBadRequest, "invalid index")
+
 		return
 	}
 
@@ -852,8 +865,10 @@ func apiAdminTableDelete(ctx *gin.Context) {
 // @Router       /api/admin [get].
 func apiAdminInterface(ctx *gin.Context) {
 	if sessVal, exists := ctx.Get("session"); exists {
-		if sess, ok := sessVal.(*Session); ok && !sess.WizardDismissed && wizardConfigLooksDefault() {
+		if sess, ok := sessVal.(*Session); ok && !sess.WizardDismissed &&
+			wizardConfigLooksDefault() {
 			ctx.Redirect(http.StatusFound, "/api/admin/wizard")
+
 			return
 		}
 	}
@@ -863,6 +878,7 @@ func apiAdminInterface(ctx *gin.Context) {
 	pageContent := adminPage()
 
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
+
 	// Add CSRF token as a JavaScript variable in the head
 	pageWithCSRF := strings.Replace(pageContent, "</head>",
 		fmt.Sprintf("<script>window.csrfToken = '%s';</script></head>", csrfToken), 1)
@@ -881,10 +897,14 @@ func apiAdminTableDataJson(ctx *gin.Context) {
 	tabledefault := database.GetTableDefaults(tableName)
 	if tabledefault.Table == "" {
 		sendBadRequest(ctx, "unknown table")
+
 		return
 	}
 
-	size, start := tableJSONPaging(getParam(ctx, "iDisplayLength", "10"), getParam(ctx, "iDisplayStart", "0"))
+	size, start := tableJSONPaging(
+		getParam(ctx, "iDisplayLength", "10"),
+		getParam(ctx, "iDisplayStart", "0"),
+	)
 	columns := strings.Split(tabledefault.DefaultColumns, ",")
 	orderby := tableJSONOrderBy(
 		columns,
@@ -909,6 +929,7 @@ func apiAdminTableDataJson(ctx *gin.Context) {
 
 		if searchValue != "" && tabledefault.DefaultQuery != "" {
 			queryCondition := strings.TrimSpace(tabledefault.DefaultQuery)
+
 			queryCondition = strings.TrimPrefix(queryCondition, "WHERE ")
 			queryCondition = strings.TrimPrefix(queryCondition, "where ")
 			conditions = append(conditions, queryCondition)
@@ -1034,6 +1055,7 @@ func apiAdminTableDataEditForm(ctx *gin.Context) {
 	// table name interpolated into the query below.
 	if database.GetTableDefaults(tableName).Table == "" {
 		sendBadRequest(ctx, "unknown table: "+tableName)
+
 		return
 	}
 
@@ -1044,12 +1066,14 @@ func apiAdminTableDataEditForm(ctx *gin.Context) {
 	rows := database.GetrowsType(nil, false, 1, "SELECT * FROM "+tableName+" WHERE id = ?", &id)
 	if len(rows) == 0 {
 		sendBadRequest(ctx, "record not found")
+
 		return
 	}
 
 	rowMap := rows[0]
 
 	var buf strings.Builder
+
 	renderTableEditForm(tableName, rowMap, id, getCSRFToken(ctx)).Render(&buf)
 
 	if mediaType := database.TranslationMediaType(tableName); mediaType != "" {
@@ -1057,6 +1081,7 @@ func apiAdminTableDataEditForm(ctx *gin.Context) {
 			renderTranslationsEditor(mediaType, uint(n)).Render(&buf)
 		}
 	}
+
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
 	ctx.String(http.StatusOK, buf.String())
 }

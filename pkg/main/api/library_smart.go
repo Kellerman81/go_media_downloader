@@ -25,6 +25,7 @@ type savedView struct {
 // savedViews returns the account's saved views.
 func savedViews(user string) []savedView {
 	var settings map[string]any
+
 	if json.Unmarshal([]byte(database.GetUserSettings(user)), &settings) != nil {
 		return nil
 	}
@@ -32,6 +33,7 @@ func savedViews(user string) []savedView {
 	raw, _ := settings["lib-saved-views"].(string)
 
 	var views []savedView
+
 	if json.Unmarshal([]byte(raw), &views) != nil {
 		return nil
 	}
@@ -64,6 +66,7 @@ func smartEntries(acc *userAccess, lang string, v *savedView) (byte, []any) {
 	}
 
 	q := libQueryOf(params, acc, lang)
+
 	q.Page, q.Size = 1, smartMax
 
 	g := libGroupByName(q.Group)
@@ -105,7 +108,15 @@ func smartRows(acc *userAccess, lang string, v *savedView) (byte, []jfRow) {
 		return code, nil
 	}
 
-	rows, _ := jfRows(jfKinds[code], jfQuery{Groups: groupsOf(acc), Cond: " AND x.id IN (?" + strings.Repeat(", ?", len(ids)-1) + ")", Args: ids, NoTotal: true})
+	rows, _ := jfRows(
+		jfKinds[code],
+		jfQuery{
+			Groups:  groupsOf(acc),
+			Cond:    " AND x.id IN (?" + strings.Repeat(", ?", len(ids)-1) + ")",
+			Args:    ids,
+			NoTotal: true,
+		},
+	)
 
 	byID := make(map[uint64]jfRow, len(rows))
 	for _, r := range rows {

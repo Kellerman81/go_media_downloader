@@ -41,12 +41,21 @@ func (p *Provider) SendNotification(
 	ctx context.Context,
 	req apiexternal_v2.NotificationRequest,
 ) (*apiexternal_v2.NotificationResponse, error) {
-	body, err := json.Marshal(map[string][]embed{"embeds": {{Title: req.Title, Description: req.Message}}})
+	body, err := json.Marshal(
+		map[string][]embed{"embeds": {{Title: req.Title, Description: req.Message}}},
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := p.MakeRequest(ctx, http.MethodPost, p.webhookURL, bytes.NewReader(body), nil, nil); err != nil {
+	if err := p.MakeRequest(
+		ctx,
+		http.MethodPost,
+		p.webhookURL,
+		bytes.NewReader(body),
+		nil,
+		nil,
+	); err != nil {
 		return nil, err
 	}
 

@@ -37,7 +37,8 @@ func TestRequestMediaArrived(t *testing.T) {
 	RequestMediaArrived("series", 3)
 
 	got := database.OpenUserNotifications("bea")
-	if len(got) != 1 || got[0].Title != "Now available: Show" || got[0].Link != "/api/admin/library#series/3" {
+	if len(got) != 1 || got[0].Title != "Now available: Show" ||
+		got[0].Link != "/api/admin/library#series/3" {
 		t.Errorf("bea's messages: %+v", got)
 	}
 
@@ -77,13 +78,17 @@ func TestNotifyUserChannels(t *testing.T) {
 	})
 
 	loadTestConfig(t, config.Configfile, &config.MainConfig{
-		Notification: []config.NotificationConfig{{Name: "Push", NotificationType: "ntfy", ServerURL: srv.URL, Recipient: "admin-topic"}},
+		Notification: []config.NotificationConfig{
+			{Name: "Push", NotificationType: "ntfy", ServerURL: srv.URL, Recipient: "admin-topic"},
+		},
 	})
 	RegisterNotificationProviders()
 
 	config.GetSettingsGeneral().UserPushNotification = "Push"
 
-	if err := database.ExecNErr("insert into users (username, password_hash, role) values ('ann', 'x', 'requestinguser')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into users (username, password_hash, role) values ('ann', 'x', 'requestinguser')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -140,7 +145,14 @@ func TestNotifyUserChannels(t *testing.T) {
 
 	slices.Sort(titles)
 
-	if want := []string{"Report handled: C", "Request approved: A", "Request approved: B"}; !slices.Equal(titles, want) {
+	if want := []string{
+		"Report handled: C",
+		"Request approved: A",
+		"Request approved: B",
+	}; !slices.Equal(
+		titles,
+		want,
+	) {
 		t.Errorf("bell: %v, want %v", titles, want)
 	}
 

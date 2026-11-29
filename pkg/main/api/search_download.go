@@ -65,29 +65,11 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-magnifying-glass-arrow-right header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Search & Download")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Search for movies, TV series, episodes, music, books and audiobooks across your configured indexers. View results and optionally download selected items.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Search & Download",
+			"Search for movies, TV series, episodes, music, books and audiobooks across your configured indexers. View results and optionally download selected items.",
 		),
-
 		html.Form(
 			html.Class("config-form"),
 			html.ID("searchForm"),
@@ -98,7 +80,7 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 
 				// Search Configuration Card
 				html.Div(
-					html.Class("form-card"),
+					html.Class("card form-card"),
 					html.Div(
 						html.Class("card-header"),
 						html.I(html.Class("fas fa-cog card-icon")),
@@ -142,10 +124,10 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 
 				// Search Parameters Card
 				html.Div(
-					html.Class("form-card"),
+					html.Class("card form-card"),
 					html.Div(
 						html.Class("card-header"),
-						html.I(html.Class("fas fa-target card-icon")),
+						html.I(html.Class("fas fa-crosshairs card-icon")),
 						html.H5(html.Class("card-title"), gomponents.Text("Search Parameters")),
 						html.P(
 							html.Class("card-subtitle"),
@@ -154,16 +136,25 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 					),
 					html.Div(
 						html.Class("card-body"),
-
-						searchItemSelect("MovieID", "Movie", "movies", "-- Select Movie --", "search_MediaConfig"),
-						searchItemSelect("SerieID", "Series", "series", "-- Select Series --", "search_MediaConfig"),
-
+						searchItemSelect(
+							"MovieID",
+							"Movie",
+							"movies",
+							"-- Select Movie --",
+							"search_MediaConfig",
+						),
+						searchItemSelect(
+							"SerieID",
+							"Series",
+							"series",
+							"-- Select Series --",
+							"search_MediaConfig",
+						),
 						renderFormGroup("search", map[string]string{
 							"SeasonNum": "Season number (for episode searches and series RSS with specific season)",
 						}, map[string]string{
 							"SeasonNum": "Season Number",
 						}, "SeasonNum", "number", "", nil),
-
 						html.Div(
 							html.Class("form-group-enhanced mb-4"),
 							html.Div(
@@ -190,9 +181,20 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 								),
 							),
 						),
-
-						searchItemSelect("AlbumID", "Album", "albums", "-- Select Album --", "search_MediaConfig"),
-						searchItemSelect("BookID", "Book", "books", "-- Select Book --", "search_MediaConfig"),
+						searchItemSelect(
+							"AlbumID",
+							"Album",
+							"albums",
+							"-- Select Album --",
+							"search_MediaConfig",
+						),
+						searchItemSelect(
+							"BookID",
+							"Book",
+							"books",
+							"-- Select Book --",
+							"search_MediaConfig",
+						),
 						searchItemSelect(
 							"AudiobookID",
 							"Audiobook",
@@ -208,7 +210,7 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 			html.Div(
 				html.Class("form-actions-enhanced"),
 				html.Button(
-					html.Class("btn-action-primary"),
+					html.Class("btn btn-primary"),
 					html.ID("searchButton"),
 					html.Type("button"),
 					hx.Target("#searchResults"),
@@ -216,7 +218,7 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 					hx.Post("/api/admin/searchdownload"),
 					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 					hx.Include("#searchForm"),
-					html.I(html.Class("fas fa-search action-icon")),
+					html.I(html.Class("fas fa-search action-icon me-1")),
 					html.Span(
 						html.Class("action-text"),
 						html.ID("searchButtonText"),
@@ -225,24 +227,22 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 				),
 				html.Button(
 					html.Type("button"),
-					html.Class("btn-action-secondary"),
+					html.Class("btn btn-outline-secondary"),
 					gomponents.Attr(
 						"onclick",
 						"document.getElementById('searchForm').reset(); document.getElementById('searchResults').innerHTML = '';",
 					),
-					html.I(html.Class("fas fa-undo action-icon")),
+					html.I(html.Class("fas fa-undo action-icon me-1")),
 					html.Span(html.Class("action-text"), gomponents.Text("Reset Form")),
 				),
 			),
 		),
-
 		// Enhanced results container
 		html.Div(
 			html.Class("results-container-enhanced"),
 			html.ID("searchResults"),
 			// Search results will be injected here
 		),
-
 		// Enhanced help section with modern styling
 		html.Div(
 			html.Class("help-section-enhanced"),
@@ -340,7 +340,6 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		// CSS for loading indicator
 		html.StyleEl(gomponents.Raw(`
 			#searchButton {
@@ -378,7 +377,6 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 				display: block;
 			}
 		`)),
-
 		// JavaScript for dynamic field visibility and episode loading
 		// Simplified JavaScript for Search Download - HTMX handles field visibility and episode loading
 		html.Script(gomponents.Raw(`
@@ -602,7 +600,6 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 				}, 500);
 			}
 		`)),
-
 		// Full page overlay to prevent clicks during search
 		html.Div(
 			html.Class("search-overlay"),
@@ -615,31 +612,19 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 // media row (movies.id, series.id, albums.id, ...), scoped to the media config
 // selected in the configSource element.
 func searchItemSelect(id, label, table, placeholder, configSource string) gomponents.Node {
+	// form-group-enhanced: the page's script shows and hides the field by it.
 	return html.Div(
-		html.Class("form-group-enhanced mb-4"),
-		html.Div(
-			html.Class("form-field-card p-3 border rounded-3"),
-			html.Style(
-				"background: #ffffff; border: 1px solid #dee2e6 !important; transition: all 0.3s ease; box-shadow: 0 1px 2px rgba(0,0,0,0.03);",
-			),
-			html.Div(
-				html.Class("d-flex align-items-center mb-2"),
-				html.I(
-					html.Class("fa-solid fa-list text-primary me-2"),
-					gomponents.Attr("aria-hidden", "true"),
-				),
-				createFormLabel(id, label, false),
-			),
-			html.Select(
-				html.ID(id),
-				html.Name(id),
-				html.Class("form-select choices-ajax"),
-				html.Data("ajax-url", "/api/admin/dropdown/"+table+"/id"),
-				html.Data("placeholder", placeholder),
-				html.Data("allow-clear", "true"),
-				html.Data("config-source", configSource),
-				html.Option(gomponents.Attr("value", ""), gomponents.Text(placeholder)),
-			),
+		html.Class("form-group form-group-enhanced mb-3"),
+		createFormLabel(id, label, false),
+		html.Select(
+			html.ID(id),
+			html.Name(id),
+			html.Class("form-select choices-ajax"),
+			html.Data("ajax-url", "/api/admin/dropdown/"+table+"/id"),
+			html.Data("placeholder", placeholder),
+			html.Data("allow-clear", "true"),
+			html.Data("config-source", configSource),
+			html.Option(gomponents.Attr("value", ""), gomponents.Text(placeholder)),
 		),
 	)
 }
@@ -648,6 +633,7 @@ func searchItemSelect(id, label, table, placeholder, configSource string) gompon
 func HandleSearchDownload(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -703,6 +689,7 @@ func HandleSearchDownload(c *gin.Context) {
 			movieID, err = strconv.Atoi(movieIDStr)
 			if err != nil {
 				c.String(http.StatusOK, renderAlert("Invalid Movie ID", "danger"))
+
 				return
 			}
 		}
@@ -712,6 +699,7 @@ func HandleSearchDownload(c *gin.Context) {
 			serieID, err = strconv.Atoi(serieIDStr)
 			if err != nil {
 				c.String(http.StatusOK, renderAlert("Invalid Series ID", "danger"))
+
 				return
 			}
 		}
@@ -744,6 +732,7 @@ func HandleSearchDownload(c *gin.Context) {
 	)
 	if err != nil {
 		c.String(http.StatusOK, renderAlert("Search failed: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -787,6 +776,7 @@ func formatFileSize(bytes int64) string {
 	}
 
 	const unit = 1024
+
 	if bytes < unit {
 		return fmt.Sprintf("%d B", bytes)
 	}
@@ -848,7 +838,10 @@ func performSearch(
 	case "movies_search":
 		// logger.Logtype("info", 1).Any("id", movieID).Msg("movie search")
 		if (*movieID) <= 0 {
-			return &SearchResults{Accepted: []SearchResult{}, Denied: []SearchResult{}}, nil
+			return &SearchResults{
+				Accepted: make([]SearchResult, 0),
+				Denied:   make([]SearchResult, 0),
+			}, nil
 		}
 
 		// Get movie from database
@@ -863,6 +856,7 @@ func performSearch(
 
 		// Find the appropriate list config
 		var listConfig *config.MediaListsConfig
+
 		for _, list := range mediaTypeConfig.Lists {
 			if strings.EqualFold(list.Name, movie.Listname) {
 				listConfig = &list
@@ -885,7 +879,10 @@ func performSearch(
 
 	case "series_rss":
 		if (*serieID) <= 0 {
-			return &SearchResults{Accepted: []SearchResult{}, Denied: []SearchResult{}}, nil
+			return &SearchResults{
+				Accepted: make([]SearchResult, 0),
+				Denied:   make([]SearchResult, 0),
+			}, nil
 		}
 
 		// Get series from database
@@ -914,7 +911,10 @@ func performSearch(
 
 	case "series_search":
 		if (*serieID) <= 0 {
-			return &SearchResults{Accepted: []SearchResult{}, Denied: []SearchResult{}}, nil
+			return &SearchResults{
+				Accepted: make([]SearchResult, 0),
+				Denied:   make([]SearchResult, 0),
+			}, nil
 		}
 
 		// Get series from database
@@ -928,6 +928,7 @@ func performSearch(
 
 		// Find the appropriate list config
 		var listConfig *config.MediaListsConfig
+
 		for _, list := range mediaTypeConfig.Lists {
 			if strings.EqualFold(list.Name, serie.Listname) {
 				listConfig = &list
@@ -1017,7 +1018,10 @@ func performSearch(
 
 	case "series_episode_search":
 		if (*episodeID) <= 0 {
-			return &SearchResults{Accepted: []SearchResult{}, Denied: []SearchResult{}}, nil
+			return &SearchResults{
+				Accepted: make([]SearchResult, 0),
+				Denied:   make([]SearchResult, 0),
+			}, nil
 		}
 
 		// Get episode from database to get series info
@@ -1043,6 +1047,7 @@ func performSearch(
 
 		// Find the appropriate list config
 		var listConfig *config.MediaListsConfig
+
 		for _, list := range mediaTypeConfig.Lists {
 			if strings.EqualFold(list.Name, serie.Listname) {
 				listConfig = &list
@@ -1080,7 +1085,10 @@ func performSearch(
 
 	case "music_search", "books_search", "audiobooks_search":
 		if itemID <= 0 {
-			return &SearchResults{Accepted: []SearchResult{}, Denied: []SearchResult{}}, nil
+			return &SearchResults{
+				Accepted: make([]SearchResult, 0),
+				Denied:   make([]SearchResult, 0),
+			}, nil
 		}
 
 		id := uint(itemID)
@@ -1106,7 +1114,10 @@ func performSearch(
 	}
 
 	if searchResults == nil {
-		return &SearchResults{Accepted: []SearchResult{}, Denied: []SearchResult{}}, nil
+		return &SearchResults{
+			Accepted: make([]SearchResult, 0),
+			Denied:   make([]SearchResult, 0),
+		}, nil
 	}
 
 	defer searchResults.Close()
@@ -1158,10 +1169,7 @@ func renderSearchResults(results *SearchResults, searchType, mediaConfig string)
 			html.Div(
 				html.Class("card border-0 shadow-sm border-warning mb-4"),
 				html.Div(
-					html.Class("card-header border-0"),
-					html.Style(
-						"background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%); border-radius: 15px 15px 0 0;",
-					),
+					html.Class("card-header border-0 bg-warning-subtle"),
 					html.Div(
 						html.Class("d-flex align-items-center"),
 						html.Span(
@@ -1266,10 +1274,7 @@ func renderSearchResults(results *SearchResults, searchType, mediaConfig string)
 		html.Div(
 			html.Class("card border-0 shadow-sm border-success mb-5"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-success-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center justify-content-between"),
 					html.Div(
@@ -1322,10 +1327,7 @@ func renderSearchResults(results *SearchResults, searchType, mediaConfig string)
 		html.Div(
 			html.Class("card border-0 shadow-sm border-danger mb-5"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #f8d7da 0%, #f1aeb5 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-danger-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center justify-content-between"),
 					html.Div(

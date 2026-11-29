@@ -8,23 +8,37 @@ import (
 )
 
 type status struct {
-	GID             string   `json:"gid"`
-	Status          string   `json:"status"` // active, waiting, paused, error, complete, removed
-	TotalLength     string   `json:"totalLength"`
-	CompletedLength string   `json:"completedLength"`
-	ErrorMessage    string   `json:"errorMessage"`
-	InfoHash        string   `json:"infoHash"`
-	FollowedBy      []string `json:"followedBy"`
-	Following       string   `json:"following"`
-	Bittorrent      struct {
-		Info struct {
-			Name string `json:"name"`
-		} `json:"info"`
-	} `json:"bittorrent"`
+	GID             string           `json:"gid"`
+	Status          string           `json:"status"` // active, waiting, paused, error, complete, removed
+	TotalLength     string           `json:"totalLength"`
+	CompletedLength string           `json:"completedLength"`
+	ErrorMessage    string           `json:"errorMessage"`
+	InfoHash        string           `json:"infoHash"`
+	FollowedBy      []string         `json:"followedBy"`
+	Following       string           `json:"following"`
+	Bittorrent      statusBittorrent `json:"bittorrent"`
+}
+
+// statusBittorrent is the Bittorrent part of status.
+type statusBittorrent struct {
+	Info statusBittorrentInfo `json:"info"`
+}
+
+// statusBittorrentInfo is the Info part of statusBittorrent.
+type statusBittorrentInfo struct {
+	Name string `json:"name"`
 }
 
 var statusKeys = []string{
-	"gid", "status", "totalLength", "completedLength", "errorMessage", "infoHash", "followedBy", "following", "bittorrent",
+	"gid",
+	"status",
+	"totalLength",
+	"completedLength",
+	"errorMessage",
+	"infoHash",
+	"followedBy",
+	"following",
+	"bittorrent",
 }
 
 func (s *status) state() apiexternal_v2.DownloadState {
@@ -32,6 +46,7 @@ func (s *status) state() apiexternal_v2.DownloadState {
 	done, _ := strconv.ParseFloat(s.CompletedLength, 64)
 
 	var progress float64
+
 	if total > 0 {
 		progress = done / total * 100
 	}
@@ -54,7 +69,9 @@ func (s *status) state() apiexternal_v2.DownloadState {
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister, keyed by gid
 // and info hash. A torrent URL's gid reports the torrent it was followed by.
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	var all []status
 
 	// Stopped first: a torrent URL's fetch finishes into the stopped list and
@@ -68,6 +85,7 @@ func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v
 		{"aria2.tellWaiting", []any{0, 1000, statusKeys}},
 	} {
 		var list []status
+
 		if err := p.call(ctx, call.method, &list, call.params...); err != nil {
 			return nil, err
 		}
@@ -118,6 +136,7 @@ func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v
 // delete data, so deleteData is ignored.
 func (p *Provider) RemoveDownload(ctx context.Context, id string, _ bool) error {
 	var s status
+
 	if err := p.call(ctx, "aria2.tellStatus", &s, id, statusKeys); err != nil {
 		return err
 	}

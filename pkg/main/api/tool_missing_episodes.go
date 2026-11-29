@@ -46,7 +46,11 @@ func renderMissingEpisodesFinderPage(csrfToken string) gomponents.Node {
 
 					html.Div(
 						html.Class("form-group mb-3"),
-						html.Label(html.Class("form-label"), html.For("missing_SerieID"), gomponents.Text("Series")),
+						html.Label(
+							html.Class("form-label"),
+							html.For("missing_SerieID"),
+							gomponents.Text("Series"),
+						),
 						html.Select(
 							html.ID("missing_SerieID"),
 							html.Name("missing_SerieID"),
@@ -56,8 +60,12 @@ func renderMissingEpisodesFinderPage(csrfToken string) gomponents.Node {
 							html.Data("allow-clear", "true"),
 							html.Option(html.Value(""), gomponents.Text("All series")),
 						),
-						html.Small(html.Class("form-text text-muted"),
-							gomponents.Text("Type to search your tracked series (name - list); leave empty to scan all series")),
+						html.Small(
+							html.Class("form-text text-muted"),
+							gomponents.Text(
+								"Type to search your tracked series (name - list); leave empty to scan all series",
+							),
+						),
 					),
 
 					renderFormGroup("missing", map[string]string{
@@ -168,8 +176,12 @@ func renderMissingEpisodesFinderPage(csrfToken string) gomponents.Node {
 // missingEpisodesQualityOptions lists "default" (the series' own media
 // config quality) plus every configured quality profile name.
 func missingEpisodesQualityOptions() []string {
-	opts := []string{"default"}
-	for _, qc := range config.GetSettingsQualityAll() {
+	quals := config.GetSettingsQualityAll()
+	opts := make([]string, 0, 1+len(quals))
+
+	opts = append(opts, "default")
+
+	for _, qc := range quals {
 		opts = append(opts, qc.Name)
 	}
 
@@ -184,6 +196,7 @@ const maxMissingEpisodeSearches = 100
 func HandleMissingEpisodes(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -228,11 +241,18 @@ func HandleMissingEpisodes(c *gin.Context) {
 
 		queryArgs = append(queryArgs, serieID)
 
-		seriesLabel = database.Getdatarow[string](false,
+		seriesLabel = database.Getdatarow[string](
+			false,
 			"SELECT COALESCE(dbseries.seriename, '(missing #' || series.dbserie_id || ')') || ' - ' || series.listname "+
-				"FROM series LEFT JOIN dbseries ON dbseries.id = series.dbserie_id WHERE series.id = ?", &serieID)
+				"FROM series LEFT JOIN dbseries ON dbseries.id = series.dbserie_id WHERE series.id = ?",
+			&serieID,
+		)
 		if seriesLabel == "" {
-			c.String(http.StatusOK, renderAlert(fmt.Sprintf("Series %d not found", serieID), "warning"))
+			c.String(
+				http.StatusOK,
+				renderAlert(fmt.Sprintf("Series %d not found", serieID), "warning"),
+			)
+
 			return
 		}
 	}
@@ -340,14 +360,24 @@ func HandleMissingEpisodes(c *gin.Context) {
 				return
 			}
 
-			downloadNote = fmt.Sprintf("%d episodes queued for search (background job)", len(toSearch))
+			downloadNote = fmt.Sprintf(
+				"%d episodes queued for search (background job)",
+				len(toSearch),
+			)
 			if eligible > len(toSearch) {
-				downloadNote += fmt.Sprintf(" - capped at %d of %d eligible, run again for the rest", maxMissingEpisodeSearches, eligible)
+				downloadNote += fmt.Sprintf(
+					" - capped at %d of %d eligible, run again for the rest",
+					maxMissingEpisodeSearches,
+					eligible,
+				)
 			}
 		}
 
 		if ignored > 0 {
-			downloadNote += fmt.Sprintf("; %d episodes with searching disabled were not searched", ignored)
+			downloadNote += fmt.Sprintf(
+				"; %d episodes with searching disabled were not searched",
+				ignored,
+			)
 		}
 	}
 
@@ -428,16 +458,18 @@ func HandleMissingEpisodes(c *gin.Context) {
 					"SELECT season, episode, title FROM dbserie_episodes WHERE id = ?",
 					&missingEpisodes[i].DbserieEpisodeID)
 
-				if len(episodeDetails) > 0 {
-					ep := episodeDetails[0]
-
-					episodeTitle := fmt.Sprintf("S%02sE%02s", ep.Season, ep.Episode)
-					if ep.Title != "" {
-						episodeTitle += " - " + ep.Title
-					}
-
-					sampleEpisodes = append(sampleEpisodes, episodeTitle)
+				if len(episodeDetails) <= 0 {
+					continue
 				}
+
+				ep := episodeDetails[0]
+
+				episodeTitle := fmt.Sprintf("S%02sE%02s", ep.Season, ep.Episode)
+				if ep.Title != "" {
+					episodeTitle += " - " + ep.Title
+				}
+
+				sampleEpisodes = append(sampleEpisodes, episodeTitle)
 			}
 
 			if len(sampleEpisodes) > 0 {
@@ -490,9 +522,13 @@ func HandleMissingEpisodes(c *gin.Context) {
 				&episode.DbserieEpisodeID)
 
 			var seriesLabel string
-			database.Scanrowsdyn(false,
+
+			database.Scanrowsdyn(
+				false,
 				"SELECT dbseries.seriename || ' (' || series.listname || ')' FROM series INNER JOIN dbseries ON dbseries.id = series.dbserie_id WHERE series.id = ?",
-				&seriesLabel, &episode.SerieID)
+				&seriesLabel,
+				&episode.SerieID,
+			)
 
 			if len(episodeDetails) > 0 && seriesLabel != "" {
 				ep := episodeDetails[0]
@@ -518,15 +554,15 @@ func HandleMissingEpisodes(c *gin.Context) {
 			html.Class(alertClass),
 			html.Div(
 				html.Class("card-header border-0"),
-				html.Style("background: linear-gradient(135deg, "+func() string {
+				html.Style("background: var(--bs-"+func() string {
 					if totalMissing == 0 {
-						return "#d4edda 0%, #c3e6cb 100%"
+						return "success"
 					} else if totalMissing > 20 {
-						return "#fff3cd 0%, #ffeaa7 100%"
+						return "warning"
 					}
 
-					return "#d1ecf1 0%, #bee5eb 100%"
-				}()+"); border-radius: 15px 15px 0 0;"),
+					return "info"
+				}()+"-bg-subtle);"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(html.Class("badge "+func() string {
@@ -607,15 +643,15 @@ func HandleMissingEpisodes(c *gin.Context) {
 			html.Class(alertClass),
 			html.Div(
 				html.Class("card-header border-0"),
-				html.Style("background: linear-gradient(135deg, "+func() string {
+				html.Style("background: var(--bs-"+func() string {
 					if totalMissing == 0 {
-						return "#d4edda 0%, #c3e6cb 100%"
+						return "success"
 					} else if totalMissing > 20 {
-						return "#fff3cd 0%, #ffeaa7 100%"
+						return "warning"
 					}
 
-					return "#d1ecf1 0%, #bee5eb 100%"
-				}()+"); border-radius: 15px 15px 0 0;"),
+					return "info"
+				}()+"-bg-subtle);"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(html.Class("badge "+func() string {

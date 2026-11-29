@@ -62,6 +62,7 @@ func (p *Provider) WithLanguage(lang string) *Provider {
 	}
 
 	cp := *p
+
 	cp.language = lang
 
 	return &cp
@@ -135,10 +136,15 @@ func (p *Provider) SearchMovies(
 
 // GetMovieByID retrieves detailed movie information by TMDB ID.
 func (p *Provider) GetMovieByID(ctx context.Context, id int) (*apiexternal_v2.MovieDetails, error) {
-	url := fmt.Sprintf("%s/movie/%d?append_to_response=alternative_titles,credits,recommendations,similar", p.baseURL, id)
+	reqURL := fmt.Sprintf(
+		"%s/movie/%d?append_to_response=alternative_titles,credits,recommendations,similar",
+		p.baseURL,
+		id,
+	)
 
 	var response tmdbMovieDetails
-	if err := p.request(ctx, url, &response, nil); err != nil {
+
+	if err := p.request(ctx, reqURL, &response, nil); err != nil {
 		return nil, err
 	}
 
@@ -157,7 +163,12 @@ func (p *Provider) FindMovieByIMDbID(
 		TVResults    []tmdbSeriesSearchResult `json:"tv_results"`
 	}
 
-	if err := p.request(ctx, reqURL, &response, func() bool { return len(response.MovieResults) == 0 && len(response.TVResults) == 0 }); err != nil {
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.MovieResults) == 0 && len(response.TVResults) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -172,10 +183,11 @@ func (p *Provider) GetMovieExternalIDs(
 	ctx context.Context,
 	id int,
 ) (*apiexternal_v2.ExternalIDs, error) {
-	url := fmt.Sprintf("%s/movie/%d/external_ids", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/movie/%d/external_ids", p.baseURL, id)
 
 	var response tmdbExternalIDs
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, err
 	}
 
@@ -213,14 +225,15 @@ func (p *Provider) GetSeriesByID(
 	ctx context.Context,
 	id int,
 ) (*apiexternal_v2.SeriesDetails, error) {
-	url := fmt.Sprintf(
+	reqURL := fmt.Sprintf(
 		"%s/tv/%d?append_to_response=alternative_titles,credits,external_ids,recommendations,similar",
 		p.baseURL,
 		id,
 	)
 
 	var response tmdbSeriesDetails
-	if err := p.request(ctx, url, &response, nil); err != nil {
+
+	if err := p.request(ctx, reqURL, &response, nil); err != nil {
 		return nil, err
 	}
 
@@ -241,13 +254,18 @@ func (p *Provider) FindSeriesByTVDbID(
 	ctx context.Context,
 	tvdbID int,
 ) (*apiexternal_v2.SeriesDetails, error) {
-	url := fmt.Sprintf("%s/find/%d?external_source=tvdb_id", p.baseURL, tvdbID)
+	reqURL := fmt.Sprintf("%s/find/%d?external_source=tvdb_id", p.baseURL, tvdbID)
 
 	var response struct {
 		TVResults []tmdbSeriesSearchResult `json:"tv_results"`
 	}
 
-	if err := p.request(ctx, url, &response, func() bool { return len(response.TVResults) == 0 }); err != nil {
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.TVResults) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -266,10 +284,11 @@ func (p *Provider) GetSeriesExternalIDs(
 	ctx context.Context,
 	id int,
 ) (*apiexternal_v2.ExternalIDs, error) {
-	url := fmt.Sprintf("%s/tv/%d/external_ids", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/tv/%d/external_ids", p.baseURL, id)
 
 	var response tmdbExternalIDs
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, err
 	}
 
@@ -289,10 +308,11 @@ type TVExternalIDs struct {
 // GetTVExternal retrieves external IDs (IMDB, TVDB, etc.) for a TV show
 // Maps to TMDB API v3 endpoint: /tv/{tv_id}/external_ids.
 func (p *Provider) GetTVExternal(ctx context.Context, tvID int) (*TVExternalIDs, error) {
-	url := fmt.Sprintf("%s/tv/%d/external_ids", p.baseURL, tvID)
+	reqURL := fmt.Sprintf("%s/tv/%d/external_ids", p.baseURL, tvID)
 
 	var response tmdbExternalIDs
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, errors.New(logger.JoinStrings("failed to get TV external IDs: ", err.Error()))
 	}
 
@@ -317,11 +337,12 @@ func (p *Provider) GetEpisodeDetails(
 	seasonNumber int,
 	episodeNumber int,
 ) (*apiexternal_v2.Episode, error) {
-	url := fmt.Sprintf("%s/tv/%d/season/%d/episode/%d?append_to_response=credits",
+	reqURL := fmt.Sprintf("%s/tv/%d/season/%d/episode/%d?append_to_response=credits",
 		p.baseURL, seriesID, seasonNumber, episodeNumber)
 
 	var response tmdbEpisode
-	if err := p.request(ctx, url, &response, nil); err != nil {
+
+	if err := p.request(ctx, reqURL, &response, nil); err != nil {
 		return nil, err
 	}
 
@@ -337,7 +358,7 @@ func (p *Provider) GetPopularMovies(
 	ctx context.Context,
 	page int,
 ) (*apiexternal_v2.PopularMoviesResponse, error) {
-	url := fmt.Sprintf("%s/movie/popular?page=%d", p.baseURL, page)
+	reqURL := fmt.Sprintf("%s/movie/popular?page=%d", p.baseURL, page)
 
 	var response struct {
 		Page         int                     `json:"page"`
@@ -346,7 +367,7 @@ func (p *Provider) GetPopularMovies(
 		Results      []tmdbMovieSearchResult `json:"results"`
 	}
 
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, err
 	}
 
@@ -363,7 +384,7 @@ func (p *Provider) GetPopularSeries(
 	ctx context.Context,
 	page int,
 ) (*apiexternal_v2.PopularSeriesResponse, error) {
-	url := fmt.Sprintf("%s/tv/popular?page=%d", p.baseURL, page)
+	reqURL := fmt.Sprintf("%s/tv/popular?page=%d", p.baseURL, page)
 
 	var response struct {
 		Page         int                      `json:"page"`
@@ -372,7 +393,7 @@ func (p *Provider) GetPopularSeries(
 		Results      []tmdbSeriesSearchResult `json:"results"`
 	}
 
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, err
 	}
 
@@ -389,7 +410,7 @@ func (p *Provider) GetTrendingMovies(
 	ctx context.Context,
 	page int,
 ) (*apiexternal_v2.PopularMoviesResponse, error) {
-	url := fmt.Sprintf("%s/trending/movie/week?page=%d", p.baseURL, page)
+	reqURL := fmt.Sprintf("%s/trending/movie/week?page=%d", p.baseURL, page)
 
 	var response struct {
 		Page         int                     `json:"page"`
@@ -398,7 +419,7 @@ func (p *Provider) GetTrendingMovies(
 		Results      []tmdbMovieSearchResult `json:"results"`
 	}
 
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, err
 	}
 
@@ -415,7 +436,7 @@ func (p *Provider) GetTrendingSeries(
 	ctx context.Context,
 	page int,
 ) (*apiexternal_v2.PopularSeriesResponse, error) {
-	url := fmt.Sprintf("%s/trending/tv/week?page=%d", p.baseURL, page)
+	reqURL := fmt.Sprintf("%s/trending/tv/week?page=%d", p.baseURL, page)
 
 	var response struct {
 		Page         int                      `json:"page"`
@@ -424,7 +445,7 @@ func (p *Provider) GetTrendingSeries(
 		Results      []tmdbSeriesSearchResult `json:"results"`
 	}
 
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, err
 	}
 
@@ -441,7 +462,7 @@ func (p *Provider) GetUpcomingMovies(
 	ctx context.Context,
 	page int,
 ) (*apiexternal_v2.PopularMoviesResponse, error) {
-	url := fmt.Sprintf("%s/movie/upcoming?page=%d", p.baseURL, page)
+	reqURL := fmt.Sprintf("%s/movie/upcoming?page=%d", p.baseURL, page)
 
 	var response struct {
 		Page         int                     `json:"page"`
@@ -450,7 +471,7 @@ func (p *Provider) GetUpcomingMovies(
 		Results      []tmdbMovieSearchResult `json:"results"`
 	}
 
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, err
 	}
 
@@ -471,13 +492,13 @@ func (p *Provider) GetMovieAlternativeTitles(
 	ctx context.Context,
 	id int,
 ) ([]apiexternal_v2.AlternativeTitle, error) {
-	url := fmt.Sprintf("%s/movie/%d/alternative_titles", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/movie/%d/alternative_titles", p.baseURL, id)
 
 	var response struct {
 		Titles []tmdbAlternativeTitle `json:"titles"`
 	}
 
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, err
 	}
 
@@ -489,13 +510,13 @@ func (p *Provider) GetSeriesAlternativeTitles(
 	ctx context.Context,
 	id int,
 ) ([]apiexternal_v2.AlternativeTitle, error) {
-	url := fmt.Sprintf("%s/tv/%d/alternative_titles", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/tv/%d/alternative_titles", p.baseURL, id)
 
 	var response struct {
 		Results []tmdbAlternativeTitle `json:"results"`
 	}
 
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, err
 	}
 
@@ -508,10 +529,16 @@ func (p *Provider) GetSeriesAlternativeTitles(
 
 // GetMovieCredits retrieves credits for a movie.
 func (p *Provider) GetMovieCredits(ctx context.Context, id int) (*apiexternal_v2.Credits, error) {
-	url := fmt.Sprintf("%s/movie/%d/credits", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/movie/%d/credits", p.baseURL, id)
 
 	var response tmdbCredits
-	if err := p.request(ctx, url, &response, func() bool { return len(response.Cast) == 0 && len(response.Crew) == 0 }); err != nil {
+
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.Cast) == 0 && len(response.Crew) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -520,10 +547,16 @@ func (p *Provider) GetMovieCredits(ctx context.Context, id int) (*apiexternal_v2
 
 // GetSeriesCredits retrieves credits for a TV series.
 func (p *Provider) GetSeriesCredits(ctx context.Context, id int) (*apiexternal_v2.Credits, error) {
-	url := fmt.Sprintf("%s/tv/%d/credits", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/tv/%d/credits", p.baseURL, id)
 
 	var response tmdbCredits
-	if err := p.request(ctx, url, &response, func() bool { return len(response.Cast) == 0 && len(response.Crew) == 0 }); err != nil {
+
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.Cast) == 0 && len(response.Crew) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -539,11 +572,13 @@ func (p *Provider) GetMovieImages(
 	ctx context.Context,
 	id int,
 ) (*apiexternal_v2.ImageCollection, error) {
-	url := fmt.Sprintf("%s/movie/%d/images", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/movie/%d/images", p.baseURL, id)
 
 	var response tmdbImageCollection
-	if err := p.request(ctx, url, &response, func() bool {
-		return len(response.Backdrops) == 0 && len(response.Posters) == 0 && len(response.Logos) == 0
+
+	if err := p.request(ctx, reqURL, &response, func() bool {
+		return len(response.Backdrops) == 0 && len(response.Posters) == 0 &&
+			len(response.Logos) == 0
 	}); err != nil {
 		return nil, err
 	}
@@ -556,11 +591,13 @@ func (p *Provider) GetSeriesImages(
 	ctx context.Context,
 	id int,
 ) (*apiexternal_v2.ImageCollection, error) {
-	url := fmt.Sprintf("%s/tv/%d/images", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/tv/%d/images", p.baseURL, id)
 
 	var response tmdbImageCollection
-	if err := p.request(ctx, url, &response, func() bool {
-		return len(response.Backdrops) == 0 && len(response.Posters) == 0 && len(response.Logos) == 0
+
+	if err := p.request(ctx, reqURL, &response, func() bool {
+		return len(response.Backdrops) == 0 && len(response.Posters) == 0 &&
+			len(response.Logos) == 0
 	}); err != nil {
 		return nil, err
 	}
@@ -579,14 +616,23 @@ func videoLanguages(languages []string) string {
 
 // GetMovieVideos retrieves videos for a movie, in the given languages
 // (ISO 639-1; TMDB's default without).
-func (p *Provider) GetMovieVideos(ctx context.Context, id int, languages ...string) ([]apiexternal_v2.Video, error) {
-	url := fmt.Sprintf("%s/movie/%d/videos", p.baseURL, id) + videoLanguages(languages)
+func (p *Provider) GetMovieVideos(
+	ctx context.Context,
+	id int,
+	languages ...string,
+) ([]apiexternal_v2.Video, error) {
+	reqURL := fmt.Sprintf("%s/movie/%d/videos", p.baseURL, id) + videoLanguages(languages)
 
 	var response struct {
 		Results []tmdbVideo `json:"results"`
 	}
 
-	if err := p.request(ctx, url, &response, func() bool { return len(response.Results) == 0 }); err != nil {
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.Results) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -595,14 +641,23 @@ func (p *Provider) GetMovieVideos(ctx context.Context, id int, languages ...stri
 
 // GetSeriesVideos retrieves videos for a TV series, in the given languages
 // (ISO 639-1; TMDB's default without).
-func (p *Provider) GetSeriesVideos(ctx context.Context, id int, languages ...string) ([]apiexternal_v2.Video, error) {
-	url := fmt.Sprintf("%s/tv/%d/videos", p.baseURL, id) + videoLanguages(languages)
+func (p *Provider) GetSeriesVideos(
+	ctx context.Context,
+	id int,
+	languages ...string,
+) ([]apiexternal_v2.Video, error) {
+	reqURL := fmt.Sprintf("%s/tv/%d/videos", p.baseURL, id) + videoLanguages(languages)
 
 	var response struct {
 		Results []tmdbVideo `json:"results"`
 	}
 
-	if err := p.request(ctx, url, &response, func() bool { return len(response.Results) == 0 }); err != nil {
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.Results) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -618,13 +673,18 @@ func (p *Provider) GetSimilarMovies(
 	ctx context.Context,
 	id int,
 ) ([]apiexternal_v2.MovieSearchResult, error) {
-	url := fmt.Sprintf("%s/movie/%d/similar", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/movie/%d/similar", p.baseURL, id)
 
 	var response struct {
 		Results []tmdbMovieSearchResult `json:"results"`
 	}
 
-	if err := p.request(ctx, url, &response, func() bool { return len(response.Results) == 0 }); err != nil {
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.Results) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -636,13 +696,18 @@ func (p *Provider) GetSimilarSeries(
 	ctx context.Context,
 	id int,
 ) ([]apiexternal_v2.SeriesSearchResult, error) {
-	url := fmt.Sprintf("%s/tv/%d/similar", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/tv/%d/similar", p.baseURL, id)
 
 	var response struct {
 		Results []tmdbSeriesSearchResult `json:"results"`
 	}
 
-	if err := p.request(ctx, url, &response, func() bool { return len(response.Results) == 0 }); err != nil {
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.Results) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -654,13 +719,18 @@ func (p *Provider) GetMovieRecommendations(
 	ctx context.Context,
 	id int,
 ) ([]apiexternal_v2.MovieSearchResult, error) {
-	url := fmt.Sprintf("%s/movie/%d/recommendations", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/movie/%d/recommendations", p.baseURL, id)
 
 	var response struct {
 		Results []tmdbMovieSearchResult `json:"results"`
 	}
 
-	if err := p.request(ctx, url, &response, func() bool { return len(response.Results) == 0 }); err != nil {
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.Results) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -672,13 +742,18 @@ func (p *Provider) GetSeriesRecommendations(
 	ctx context.Context,
 	id int,
 ) ([]apiexternal_v2.SeriesSearchResult, error) {
-	url := fmt.Sprintf("%s/tv/%d/recommendations", p.baseURL, id)
+	reqURL := fmt.Sprintf("%s/tv/%d/recommendations", p.baseURL, id)
 
 	var response struct {
 		Results []tmdbSeriesSearchResult `json:"results"`
 	}
 
-	if err := p.request(ctx, url, &response, func() bool { return len(response.Results) == 0 }); err != nil {
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.Results) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -702,10 +777,11 @@ func (p *Provider) GetTMDBList(
 	}
 
 	// Auth is sent as a header, so this is the only query string on the URL.
-	url := fmt.Sprintf("%s/list/%d?page=%d", p.baseURL, listID, page)
+	reqURL := fmt.Sprintf("%s/list/%d?page=%d", p.baseURL, listID, page)
 
 	var response TMDBListResponse
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, err
 	}
 
@@ -715,7 +791,7 @@ func (p *Provider) GetTMDBList(
 // RemoveFromTMDBList removes a movie from a TMDB list
 // This is a provider-specific method not in the base interface.
 func (p *Provider) RemoveFromTMDBList(ctx context.Context, listID int, mediaID int) error {
-	url := fmt.Sprintf("%s/list/%d/remove_item", p.baseURL, listID)
+	reqURL := fmt.Sprintf("%s/list/%d/remove_item", p.baseURL, listID)
 
 	// Create request body
 	requestBody := map[string]any{
@@ -736,7 +812,7 @@ func (p *Provider) RemoveFromTMDBList(ctx context.Context, listID int, mediaID i
 	return p.baseClient.MakeRequestWithHeaders(
 		ctx,
 		"POST",
-		url,
+		reqURL,
 		bytes.NewReader(bodyBytes),
 		nil,
 		func(resp *http.Response) error {
@@ -775,7 +851,7 @@ func (p *Provider) DiscoverMovies(
 	page int,
 ) (*apiexternal_v2.PopularMoviesResponse, error) {
 	// Build the discover URL with pagination
-	url := fmt.Sprintf("%s/discover/movie?page=%d", p.baseURL, page)
+	reqURL := fmt.Sprintf("%s/discover/movie?page=%d", p.baseURL, page)
 
 	// Append custom filter parameters if provided
 	if params != "" {
@@ -783,7 +859,7 @@ func (p *Provider) DiscoverMovies(
 		params = strings.TrimPrefix(params, "&")
 		params = strings.TrimPrefix(params, "?")
 
-		url += "&" + params
+		reqURL += "&" + params
 	}
 
 	var response struct {
@@ -793,7 +869,12 @@ func (p *Provider) DiscoverMovies(
 		Results      []tmdbMovieSearchResult `json:"results"`
 	}
 
-	if err := p.request(ctx, url, &response, func() bool { return len(response.Results) == 0 }); err != nil {
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.Results) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -824,7 +905,7 @@ func (p *Provider) DiscoverTV(
 	page int,
 ) (*apiexternal_v2.PopularSeriesResponse, error) {
 	// Build the discover URL with pagination
-	url := fmt.Sprintf("%s/discover/tv?page=%d", p.baseURL, page)
+	reqURL := fmt.Sprintf("%s/discover/tv?page=%d", p.baseURL, page)
 
 	// Append custom filter parameters if provided
 	if params != "" {
@@ -832,7 +913,7 @@ func (p *Provider) DiscoverTV(
 		params = strings.TrimPrefix(params, "&")
 		params = strings.TrimPrefix(params, "?")
 
-		url += "&" + params
+		reqURL += "&" + params
 	}
 
 	var response struct {
@@ -842,7 +923,12 @@ func (p *Provider) DiscoverTV(
 		Results      []tmdbSeriesSearchResult `json:"results"`
 	}
 
-	if err := p.request(ctx, url, &response, func() bool { return len(response.Results) == 0 }); err != nil {
+	if err := p.request(
+		ctx,
+		reqURL,
+		&response,
+		func() bool { return len(response.Results) == 0 },
+	); err != nil {
 		return nil, err
 	}
 
@@ -861,7 +947,12 @@ func (p *Provider) DiscoverTV(
 // request is makeRequest asking again in the fallback language when the
 // answer is a 404 or empty (empty: nil for "only a 404 is nothing"). The
 // target is cleared before the second answer is read into it.
-func (p *Provider) request(ctx context.Context, reqURL string, target any, empty func() bool) error {
+func (p *Provider) request(
+	ctx context.Context,
+	reqURL string,
+	target any,
+	empty func() bool,
+) error {
 	err := p.makeRequest(ctx, reqURL, target)
 	if p.fallback == "" || p.language != "" {
 		return err
@@ -892,7 +983,8 @@ func (p *Provider) makeRequest(ctx context.Context, reqURL string, target any) e
 		endpoint = after // +3 to skip over "/3/"
 	}
 
-	if p.language != "" && !strings.Contains(endpoint, "?language=") && !strings.Contains(endpoint, "&language=") {
+	if p.language != "" && !strings.Contains(endpoint, "?language=") &&
+		!strings.Contains(endpoint, "&language=") {
 		sep := "?"
 		if strings.Contains(endpoint, "?") {
 			sep = "&"
@@ -949,14 +1041,20 @@ type CollectionPart struct {
 
 // GetMovieCollectionID returns the collection a movie belongs to (0: none).
 func (p *Provider) GetMovieCollectionID(ctx context.Context, movieID int) (int, string, error) {
-	var response struct {
-		Collection *struct {
-			ID   int    `json:"id"`
-			Name string `json:"name"`
-		} `json:"belongs_to_collection"`
+	type responseCollection struct {
+		ID   int    `json:"id"`
+		Name string `json:"name"`
 	}
 
-	if err := p.makeRequest(ctx, fmt.Sprintf("%s/movie/%d", p.baseURL, movieID), &response); err != nil {
+	var response struct {
+		Collection *responseCollection `json:"belongs_to_collection"`
+	}
+
+	if err := p.makeRequest(
+		ctx,
+		fmt.Sprintf("%s/movie/%d", p.baseURL, movieID),
+		&response,
+	); err != nil {
 		return 0, "", err
 	}
 
@@ -970,7 +1068,12 @@ func (p *Provider) GetMovieCollectionID(ctx context.Context, movieID int) (int, 
 // GetCollection returns a collection with its movies, oldest first.
 func (p *Provider) GetCollection(ctx context.Context, id int) (*MovieCollection, error) {
 	var response MovieCollection
-	if err := p.makeRequest(ctx, fmt.Sprintf("%s/collection/%d", p.baseURL, id), &response); err != nil {
+
+	if err := p.makeRequest(
+		ctx,
+		fmt.Sprintf("%s/collection/%d", p.baseURL, id),
+		&response,
+	); err != nil {
 		return nil, err
 	}
 
@@ -1001,20 +1104,24 @@ func (p *Provider) GetSeriesReviews(ctx context.Context, id int) ([]Review, erro
 	return p.reviews(ctx, fmt.Sprintf("%s/tv/%d/reviews", p.baseURL, id))
 }
 
-func (p *Provider) reviews(ctx context.Context, url string) ([]Review, error) {
-	var response struct {
-		Results []struct {
-			Author        string `json:"author"`
-			AuthorDetails struct {
-				Rating *float64 `json:"rating"`
-			} `json:"author_details"`
-			Content   string `json:"content"`
-			CreatedAt string `json:"created_at"`
-			URL       string `json:"url"`
-		} `json:"results"`
+func (p *Provider) reviews(ctx context.Context, reqURL string) ([]Review, error) {
+	type responseResultsAuthorDetails struct {
+		Rating *float64 `json:"rating"`
 	}
 
-	if err := p.makeRequest(ctx, url, &response); err != nil {
+	type responseResults struct {
+		Author        string                       `json:"author"`
+		AuthorDetails responseResultsAuthorDetails `json:"author_details"`
+		Content       string                       `json:"content"`
+		CreatedAt     string                       `json:"created_at"`
+		URL           string                       `json:"url"`
+	}
+
+	var response struct {
+		Results []responseResults `json:"results"`
+	}
+
+	if err := p.makeRequest(ctx, reqURL, &response); err != nil {
 		return nil, err
 	}
 

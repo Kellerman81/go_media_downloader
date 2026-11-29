@@ -43,7 +43,9 @@ func queueState(status string) string {
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister with the queue
 // and the history, keyed by NZBID.
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	result, err := p.makeJSONRPCCall(ctx, "listgroups", []any{})
 	if err != nil {
 		return nil, err
@@ -117,7 +119,12 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData boo
 }
 
 // AddNZBURL adds the NZB at nzbURL as name and returns its NZBID.
-func (p *Provider) AddNZBURL(ctx context.Context, nzbURL, category, name string, priority int, paused bool) (string, error) {
+func (p *Provider) AddNZBURL(
+	ctx context.Context,
+	nzbURL, category, name string,
+	priority int,
+	paused bool,
+) (string, error) {
 	id, err := p.AddNZBExtended(ctx, nzbURL, category, name, priority, paused)
 	if err != nil || id <= 0 {
 		return "", err

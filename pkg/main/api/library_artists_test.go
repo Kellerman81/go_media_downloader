@@ -15,7 +15,9 @@ func TestLibraryArtists(t *testing.T) {
 	clientTestData(t)
 
 	_, body := libGet(t, HandleLibraryGrid, "group=music_M&view=artists")
-	if !strings.Contains(body, "Band") || !strings.Contains(body, "libShowArtist(&#34;1&#34;)") && !strings.Contains(body, `libShowArtist("1")`) {
+	if !strings.Contains(body, "Band") ||
+		!strings.Contains(body, "libShowArtist(&#34;1&#34;)") &&
+			!strings.Contains(body, `libShowArtist("1")`) {
 		t.Fatalf("artists: %.800s", body)
 	}
 
@@ -24,7 +26,14 @@ func TestLibraryArtists(t *testing.T) {
 		t.Fatalf("albums of the artist: %.800s", body)
 	}
 
-	if _, body = libGet(t, HandleLibraryGrid, "group=music_M&artist=99&filter=all"); strings.Contains(body, "Record") {
+	if _, body = libGet(
+		t,
+		HandleLibraryGrid,
+		"group=music_M&artist=99&filter=all",
+	); strings.Contains(
+		body,
+		"Record",
+	) {
 		t.Fatalf("albums of another artist: %.800s", body)
 	}
 

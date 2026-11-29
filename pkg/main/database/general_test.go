@@ -55,7 +55,11 @@ func TestGetSettingTemplatesFor(t *testing.T) {
 func TestPopulateAllSlugsFixesMissingAndStale(t *testing.T) {
 	db := useMigratedMainDB(t)
 
-	mustExec(t, db, "insert into dbbooks (id, title, slug) values (1, 'Wilde Wellen', ''), (2, 'Гарри Поттер', 'Garri-Potter'), (3, '!!!', '')")
+	mustExec(
+		t,
+		db,
+		"insert into dbbooks (id, title, slug) values (1, 'Wilde Wellen', ''), (2, 'Гарри Поттер', 'Garri-Potter'), (3, '!!!', '')",
+	)
 	mustExec(t, db, "insert into dbartists (id, name, slug) values (1, 'Harry Styles', null)")
 
 	PopulateAllSlugs(false)
@@ -73,7 +77,11 @@ func TestPopulateAllSlugsFixesMissingAndStale(t *testing.T) {
 	}
 
 	var artist string
-	if err := db.Get(&artist, "select slug from dbartists where id = 1"); err != nil || artist != "harry-styles" {
+	if err := db.Get(
+		&artist,
+		"select slug from dbartists where id = 1",
+	); err != nil ||
+		artist != "harry-styles" {
 		t.Errorf("dbartists slug = %q (%v), want harry-styles", artist, err)
 	}
 }

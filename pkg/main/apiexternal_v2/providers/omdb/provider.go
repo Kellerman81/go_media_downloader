@@ -60,12 +60,13 @@ func (p *Provider) SearchMovies(
 	}
 
 	var response omdbSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
 
 	if response.Response == "False" {
-		return []apiexternal_v2.MovieSearchResult{}, nil
+		return make([]apiexternal_v2.MovieSearchResult, 0), nil
 	}
 
 	return convertSearchResults(response.Search, "omdb"), nil
@@ -86,6 +87,7 @@ func (p *Provider) FindMovieByIMDbID(
 	endpoint := logger.JoinStrings("/?i=", url.QueryEscape(imdbID), "&plot=full")
 
 	var response omdbDetailsResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -125,12 +127,13 @@ func (p *Provider) SearchSeries(
 	}
 
 	var response omdbSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
 
 	if response.Response == "False" {
-		return []apiexternal_v2.SeriesSearchResult{}, nil
+		return make([]apiexternal_v2.SeriesSearchResult, 0), nil
 	}
 
 	return convertSearchToSeriesResults(response.Search, "omdb"), nil
@@ -164,6 +167,7 @@ func (p *Provider) GetDetailsByIMDb(
 	endpoint := logger.JoinStrings("/?i=", url.QueryEscape(imdbID), "&plot=full")
 
 	var response omdbDetailsResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -188,16 +192,20 @@ func (p *Provider) SearchByTitle(
 	}
 
 	if mediaType != "" {
-		endpoint += logger.JoinStrings("&type=", url.QueryEscape(mediaType)) // movie, series, episode
+		endpoint += logger.JoinStrings(
+			"&type=",
+			url.QueryEscape(mediaType),
+		) // movie, series, episode
 	}
 
 	var response omdbSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
 
 	if response.Response == "False" {
-		return []OmdbSearchResult{}, nil
+		return make([]OmdbSearchResult, 0), nil
 	}
 
 	return response.Search, nil

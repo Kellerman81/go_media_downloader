@@ -264,6 +264,7 @@ func importAlbumsByArtist(
 	// importAllReleasesByMBID fetches all releases for a given MusicBrainz artist ID, paginating as needed.
 	importAllReleasesByMBID := func(mbid string) error {
 		const pageSize = 100
+
 		for offset := 0; ; offset += pageSize {
 			if err := logger.CheckContextEnded(ctx); err != nil {
 				return err
@@ -369,8 +370,21 @@ func importAlbumsBySeries(
 	}
 
 	if album.AlbumSeriesName != "" {
-		if releaseGroupIDs := seriesReleaseGroupsByName(ctx, album.AlbumSeriesName); len(releaseGroupIDs) > 0 {
-			addSeriesReleaseGroups(ctx, releaseGroupIDs, "", cfgp, listid, allowedTypes, mediaFormats)
+		if releaseGroupIDs := seriesReleaseGroupsByName(
+			ctx,
+			album.AlbumSeriesName,
+		); len(
+			releaseGroupIDs,
+		) > 0 {
+			addSeriesReleaseGroups(
+				ctx,
+				releaseGroupIDs,
+				"",
+				cfgp,
+				listid,
+				allowedTypes,
+				mediaFormats,
+			)
 
 			return nil
 		}
@@ -487,6 +501,7 @@ func importSingleAlbum(
 
 				return false
 			})
+
 		if best != -1 {
 			return addAlbumToDatabase(ctx, &releases[best], cfgp, listid, &album.ArtistName)
 		}
@@ -521,7 +536,10 @@ func resolveReleaseIDFromGroup(ctx context.Context, releaseGroupID string) strin
 
 // pickReleaseIDForGroup picks the first official release of the group from
 // search results, falling back to any release of the group.
-func pickReleaseIDForGroup(releases []apiexternal_v2.ReleaseSearchResult, releaseGroupID string) string {
+func pickReleaseIDForGroup(
+	releases []apiexternal_v2.ReleaseSearchResult,
+	releaseGroupID string,
+) string {
 	fallback := ""
 	for i := range releases {
 		if releases[i].MusicBrainzID == "" ||
@@ -555,6 +573,7 @@ func addAlbumToDatabase(
 
 	// Check if album already exists by various IDs
 	var existingID uint
+
 	if release.MusicBrainzID != "" {
 		database.Scanrowsdyn(false,
 			"SELECT id FROM dbalbums WHERE musicbrainz_release_id = ?",
@@ -627,8 +646,12 @@ func addAlbumToDatabase(
 		if release.MusicBrainzID == "" && release.ReleaseGroupID != "" {
 			// Only the release group is known; GetReleaseByID and the
 			// musicbrainz_release_id column need an actual release of it.
-			if releaseID := resolveReleaseIDFromGroup(ctx, release.ReleaseGroupID); releaseID != "" {
+			if releaseID := resolveReleaseIDFromGroup(
+				ctx,
+				release.ReleaseGroupID,
+			); releaseID != "" {
 				r := *release
+
 				r.MusicBrainzID = releaseID
 				release = &r
 			}
@@ -640,9 +663,12 @@ func addAlbumToDatabase(
 
 			var err error
 
-			releaseDetails, err = retryOnRateLimit(ctx, func() (*apiexternal_v2.ReleaseDetails, error) {
-				return mbProvider.GetReleaseByID(ctx, mbid)
-			})
+			releaseDetails, err = retryOnRateLimit(
+				ctx,
+				func() (*apiexternal_v2.ReleaseDetails, error) {
+					return mbProvider.GetReleaseByID(ctx, mbid)
+				},
+			)
 			if err == nil && releaseDetails != nil {
 				// Calculate total runtime from tracks
 				for i := range releaseDetails.Tracks {
@@ -787,6 +813,7 @@ func addAlbumToDatabase(
 		// helper called from inside it would deadlock on that same lock.
 		for i := range releaseDetails.Tracks {
 			var existingTrack uint
+
 			// Check if track already exists
 			database.Scanrowsdyn(
 				false,
@@ -836,73 +863,79 @@ func addAlbumToDatabase(
 		// One transaction for all per-track/per-artist inserts of this release -
 		// per-statement implicit transactions pay a full fsync each, and this loop
 		// can run tens to hundreds of times for a single release import.
-		_ = database.ExecNTxNid(func(exec func(querystring string, args ...any) (int64, error)) error {
-			for pi := range plans {
-				plan := &plans[pi]
-				i := plan.trackIdx
-				dbtrackID := plan.existingTrackID
+		_ = database.ExecNTxNid(
+			func(exec func(querystring string, args ...any) (int64, error)) error {
+				for pi := range plans {
+					plan := &plans[pi]
+					i := plan.trackIdx
+					dbtrackID := plan.existingTrackID
 
-				if dbtrackID == 0 {
-					runtimeMs := releaseDetails.Tracks[i].Duration.Milliseconds()
+					if dbtrackID == 0 {
+						runtimeMs := releaseDetails.Tracks[i].Duration.Milliseconds()
 
-					newID, err := exec(
-						`INSERT INTO dbtracks (dbalbum_id, title, track_number, disc_number, runtime_ms, acoustid)
+						newID, err := exec(
+							`INSERT INTO dbtracks (dbalbum_id, title, track_number, disc_number, runtime_ms, acoustid)
 						 VALUES (?, ?, ?, ?, ?, ?)`,
-						&dbalbumID,
-						&releaseDetails.Tracks[i].Title,
-						&releaseDetails.Tracks[i].Position,
-						&releaseDetails.Tracks[i].DiscNumber,
-						&runtimeMs,
-						&releaseDetails.Tracks[i].AcoustID,
-					)
-					if err == nil {
-						dbtrackID = logger.Int64ToUint(newID)
+							&dbalbumID,
+							&releaseDetails.Tracks[i].Title,
+							&releaseDetails.Tracks[i].Position,
+							&releaseDetails.Tracks[i].DiscNumber,
+							&runtimeMs,
+							&releaseDetails.Tracks[i].AcoustID,
+						)
+						if err == nil {
+							dbtrackID = logger.Int64ToUint(newID)
+						}
 					}
-				}
 
-				if dbtrackID == 0 {
-					continue
-				}
-
-				for _, ap := range plan.artists {
-					if ap.existingRelation != 0 {
+					if dbtrackID == 0 {
 						continue
 					}
 
-					_, _ = exec(
-						`INSERT INTO dbtrack_artists (dbtrack_id, dbartist_id, position)
-						 VALUES (?, ?, ?)`,
-						&dbtrackID, &ap.artistID, &ap.idx,
-					)
-				}
-			}
+					for _, ap := range plan.artists {
+						if ap.existingRelation != 0 {
+							continue
+						}
 
-			return nil
-		})
+						_, _ = exec(
+							`INSERT INTO dbtrack_artists (dbtrack_id, dbartist_id, position)
+						 VALUES (?, ?, ?)`,
+							&dbtrackID, &ap.artistID, &ap.idx,
+						)
+					}
+				}
+
+				return nil
+			},
+		)
 	}
 
 	// Add artists to the database and create relationships
 	var artistID uint
+
 	for idx := range release.Artists {
 		if release.Artists[idx].Name == "" {
 			continue
 		}
 
 		artistID = addOrGetArtist(&release.Artists[idx].Name, &release.Artists[idx].ID)
-		if artistID > 0 {
-			// Check if relationship already exists
-			var existingRelation uint
-			database.Scanrowsdyn(false,
-				"SELECT id FROM dbalbum_artists WHERE dbalbum_id = ? AND dbartist_id = ?",
-				&existingRelation, &dbalbumID, &artistID)
+		if artistID <= 0 {
+			continue
+		}
 
-			if existingRelation == 0 {
-				_, _ = database.ExecNid(
-					`INSERT INTO dbalbum_artists (dbalbum_id, dbartist_id, position)
+		// Check if relationship already exists
+		var existingRelation uint
+
+		database.Scanrowsdyn(false,
+			"SELECT id FROM dbalbum_artists WHERE dbalbum_id = ? AND dbartist_id = ?",
+			&existingRelation, &dbalbumID, &artistID)
+
+		if existingRelation == 0 {
+			_, _ = database.ExecNid(
+				`INSERT INTO dbalbum_artists (dbalbum_id, dbartist_id, position)
 					 VALUES (?, ?, ?)`,
-					&dbalbumID, &artistID, &idx,
-				)
-			}
+				&dbalbumID, &artistID, &idx,
+			)
 		}
 	}
 
@@ -915,6 +948,7 @@ func addAlbumToDatabase(
 
 		if idx == -1 {
 			var artistNameMBID string
+
 			if releaseDetails != nil {
 				if di := slices.IndexFunc(
 					releaseDetails.Artists,
@@ -927,6 +961,7 @@ func addAlbumToDatabase(
 			artistID := addOrGetArtist(artistName, &artistNameMBID)
 			if artistID > 0 {
 				var existingRelation uint
+
 				database.Scanrowsdyn(false,
 					"SELECT id FROM dbalbum_artists WHERE dbalbum_id = ? AND dbartist_id = ?",
 					&existingRelation, &dbalbumID, &artistID)
@@ -969,7 +1004,6 @@ func addAlbumToDatabase(
 			}
 
 			dbartistID = 0
-			existingTrackedID = 0
 
 			artistSlugSearch = logger.StringToSlugCached(relArtistRef.Name)
 			database.Scanrowsdyn(
@@ -985,7 +1019,13 @@ func addAlbumToDatabase(
 			}
 
 			// Check if tracked artist already exists under any list of this config
-			existingTrackedID = trackedIDInConfigList("artists", "dbartist_id", &dbartistID, cfgp, listName2)
+			existingTrackedID = trackedIDInConfigList(
+				"artists",
+				"dbartist_id",
+				&dbartistID,
+				cfgp,
+				listName2,
+			)
 
 			// Determine if this is the primary artist we want to track
 			isPrimary := !isMultiArtist ||
@@ -1002,18 +1042,20 @@ func addAlbumToDatabase(
 					 VALUES (?, ?, ?, 0)`,
 					&dbartistID, &listName2, &trackMode,
 				)
-				if err == nil {
-					newID := logger.Int64ToUint(result)
-					if isPrimary {
-						trackedArtistID = newID
-					}
-
-					logger.Logtype("debug", 1).
-						Str("artist", relArtistRef.Name).
-						Str("list", listName2).
-						Str("track_mode", trackMode).
-						Msg("Added artist to tracking list")
+				if err != nil {
+					continue
 				}
+
+				newID := logger.Int64ToUint(result)
+				if isPrimary {
+					trackedArtistID = newID
+				}
+
+				logger.Logtype("debug", 1).
+					Str("artist", relArtistRef.Name).
+					Str("list", listName2).
+					Str("track_mode", trackMode).
+					Msg("Added artist to tracking list")
 			} else if isPrimary {
 				trackedArtistID = existingTrackedID
 			}
@@ -1034,7 +1076,13 @@ func addAlbumToDatabase(
 		)
 
 		if dbartistID > 0 {
-			trackedArtistID = trackedIDInConfigList("artists", "dbartist_id", &dbartistID, cfgp, listName2)
+			trackedArtistID = trackedIDInConfigList(
+				"artists",
+				"dbartist_id",
+				&dbartistID,
+				cfgp,
+				listName2,
+			)
 
 			if trackedArtistID == 0 {
 				result, err := database.ExecNid(
@@ -1051,6 +1099,7 @@ func addAlbumToDatabase(
 
 	// Shared list-entry logic: ignore/replace lists and one entry per media config.
 	spec := albumEntrySpec()
+
 	spec.trackedParentID = trackedArtistID
 
 	if err := checkaddMediaEntry(
@@ -1067,7 +1116,9 @@ func addAlbumToDatabase(
 		// Link an existing album entry to the artist if not already linked
 		_, _ = database.ExecNid(
 			`UPDATE albums SET artist_id = ? WHERE dbalbum_id = ? AND listname = ? COLLATE NOCASE AND artist_id = 0`,
-			&trackedArtistID, &dbalbumID, &listName2,
+			&trackedArtistID,
+			&dbalbumID,
+			&listName2,
 		)
 	}
 
@@ -1201,6 +1252,7 @@ func DiscoverAndAddArtistAlbums(
 
 		// Skip if we already have this album
 		var existingID uint
+
 		if releases[i].MusicBrainzID != "" {
 			database.Scanrowsdyn(
 				false,
@@ -1273,28 +1325,40 @@ func DiscoverAndAddArtistAlbums(
 
 // mbReleaseGroupSeriesResponse is the JSON response shape for a release-group?inc=series-rels request.
 type mbReleaseGroupSeriesResponse struct {
-	Relations []struct {
-		Type       string `json:"type"`
-		TypeID     string `json:"type-id"`
-		TargetType string `json:"target-type"`
-		Series     struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-			Type string `json:"type"`
-		} `json:"series"`
-	} `json:"relations"`
+	Relations []mbReleaseGroupSeriesResponseRelations `json:"relations"`
+}
+
+// mbReleaseGroupSeriesResponseRelations is the Relations part of mbReleaseGroupSeriesResponse.
+type mbReleaseGroupSeriesResponseRelations struct {
+	Type       string                                      `json:"type"`
+	TypeID     string                                      `json:"type-id"`
+	TargetType string                                      `json:"target-type"`
+	Series     mbReleaseGroupSeriesResponseRelationsSeries `json:"series"`
+}
+
+// mbReleaseGroupSeriesResponseRelationsSeries is the Series part of mbReleaseGroupSeriesResponseRelations.
+type mbReleaseGroupSeriesResponseRelationsSeries struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
 }
 
 // mbSeriesReleaseGroupsResponse is the JSON response shape for a series?inc=release-group-rels request.
 type mbSeriesReleaseGroupsResponse struct {
-	Relations []struct {
-		Type         string `json:"type"`
-		TargetType   string `json:"target-type"`
-		ReleaseGroup struct {
-			ID    string `json:"id"`
-			Title string `json:"title"`
-		} `json:"release_group"` // MusicBrainz relations use underscores here
-	} `json:"relations"`
+	Relations []mbSeriesReleaseGroupsResponseRelations `json:"relations"`
+}
+
+// mbSeriesReleaseGroupsResponseRelations is the Relations part of mbSeriesReleaseGroupsResponse.
+type mbSeriesReleaseGroupsResponseRelations struct {
+	Type         string                                             `json:"type"`
+	TargetType   string                                             `json:"target-type"`
+	ReleaseGroup mbSeriesReleaseGroupsResponseRelationsReleaseGroup `json:"release_group"` // MusicBrainz relations use underscores here
+}
+
+// mbSeriesReleaseGroupsResponseRelationsReleaseGroup is the ReleaseGroup part of mbSeriesReleaseGroupsResponseRelations.
+type mbSeriesReleaseGroupsResponseRelationsReleaseGroup struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 // getSeriesIDFromReleaseGroup retrieves the series ID and name if the release group is part of a series.
@@ -1307,6 +1371,7 @@ func getSeriesIDFromReleaseGroup(
 	endpoint := logger.JoinStrings("/release-group/", releaseGroupID, "?inc=series-rels&fmt=json")
 
 	var response mbReleaseGroupSeriesResponse
+
 	if err := mbProvider.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return "", "", fmt.Errorf("failed to get release group series: %w", err)
 	}
@@ -1334,12 +1399,14 @@ func getReleaseGroupsInSeries(ctx context.Context, seriesID string) ([]string, e
 	endpoint := logger.JoinStrings("/series/", seriesID, "?inc=release-group-rels&fmt=json")
 
 	var response mbSeriesReleaseGroupsResponse
+
 	if err := mbProvider.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, fmt.Errorf("failed to get series release groups: %w", err)
 	}
 
 	// Extract all release group IDs
 	var releaseGroupIDs []string
+
 	for i := range response.Relations {
 		if response.Relations[i].TargetType == "release_group" &&
 			response.Relations[i].Type == "part of" {
@@ -1361,11 +1428,14 @@ func getReleaseGroupsInSeries(ctx context.Context, seriesID string) ([]string, e
 
 // mbSeriesSearchResponse is the JSON response shape of a /series?query= search.
 type mbSeriesSearchResponse struct {
-	Series []struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-		Type string `json:"type"`
-	} `json:"series"`
+	Series []mbSeriesSearchResponseSeries `json:"series"`
+}
+
+// mbSeriesSearchResponseSeries is the Series part of mbSeriesSearchResponse.
+type mbSeriesSearchResponseSeries struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
 }
 
 // seriesReleaseGroupsByName returns the release groups of the release group
@@ -1380,8 +1450,13 @@ func seriesReleaseGroupsByName(ctx context.Context, name string) []string {
 	)
 
 	var response mbSeriesSearchResponse
+
 	if err := getMusicBrainzProvider().MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
-		logger.Logtype("debug", 1).Err(err).Str("series", name).Msg("MusicBrainz series search failed")
+		logger.Logtype("debug", 1).
+			Err(err).
+			Str("series", name).
+			Msg("MusicBrainz series search failed")
+
 		return nil
 	}
 
@@ -1392,7 +1467,8 @@ func seriesReleaseGroupsByName(ctx context.Context, name string) []string {
 
 	for i := range response.Series {
 		sr := &response.Series[i]
-		if !strings.EqualFold(sr.Name, name) || !strings.EqualFold(sr.Type, "Release group series") {
+		if !strings.EqualFold(sr.Name, name) ||
+			!strings.EqualFold(sr.Type, "Release group series") {
 			continue
 		}
 
@@ -1448,6 +1524,7 @@ func addSeriesReleaseGroups(
 		// Skip if we already have this album - before the details call, so a
 		// known series costs no MusicBrainz request per volume.
 		var existingID uint
+
 		database.Scanrowsdyn(
 			false,
 			"SELECT id FROM dbalbums WHERE musicbrainz_release_group_id = ?",
@@ -1459,6 +1536,7 @@ func addSeriesReleaseGroups(
 			logger.Logtype("debug", 2).
 				Str("release_group_id", releaseGroupIDs[j]).
 				Msg("Album already in database, skipping")
+
 			continue
 		}
 
@@ -1500,16 +1578,20 @@ func addSeriesReleaseGroups(
 				logger.Logtype("debug", 2).
 					Str("release_group_id", releaseGroupIDs[j]).
 					Msg("No individual releases found for format check, skipping")
+
 				continue
 			}
 
 			for i := range rgReleases {
-				if releaseMatchesMBFormats(&rgReleases[i], mediaFormats) {
-					r := rgReleases[i]
-
-					releaseToAdd = &r
-					break
+				if !releaseMatchesMBFormats(&rgReleases[i], mediaFormats) {
+					continue
 				}
+
+				r := rgReleases[i]
+
+				releaseToAdd = &r
+
+				break
 			}
 
 			if releaseToAdd == nil {

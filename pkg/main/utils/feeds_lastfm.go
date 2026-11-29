@@ -77,6 +77,7 @@ func (d *feedResults) getlastfmtopartists(
 		logger.Logtype("warn", 1).
 			Str("list", list.Name).
 			Msg("lastfmtopartists: no entries returned from Last.fm")
+
 		return nil
 	}
 

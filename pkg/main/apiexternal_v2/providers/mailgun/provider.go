@@ -44,6 +44,7 @@ func NewProvider(apiKey, apiURL, from string, to []string) (*Provider, error) {
 	}
 
 	cfg := base.ServiceConfig("mailgun", strings.TrimRight(apiURL, "/"))
+
 	cfg.AuthType, cfg.Username, cfg.Password = base.AuthBasic, "api", apiKey
 
 	return &Provider{BaseClient: base.NewBaseClient(cfg), domain: domain, from: from, to: to}, nil
@@ -62,14 +63,24 @@ func (p *Provider) SendNotification(
 	// Options["to"] sends to another address than the configured one (a
 	// user's update mails).
 	to := p.to
-	if addr := strings.TrimSpace(req.Options["to"]); addr != "" && !strings.ContainsAny(addr, "\r\n") {
+	if addr := strings.TrimSpace(
+		req.Options["to"],
+	); addr != "" &&
+		!strings.ContainsAny(addr, "\r\n") {
 		to = []string{addr}
 	}
 
 	form := url.Values{"from": {p.from}, "to": to, "subject": {req.Title}, "text": {req.Message}}
 
-	err := p.MakeRequestWithHeaders(ctx, http.MethodPost, "/"+p.domain+"/messages", strings.NewReader(form.Encode()),
-		nil, nil, map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+	err := p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodPost,
+		"/"+p.domain+"/messages",
+		strings.NewReader(form.Encode()),
+		nil,
+		nil,
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+	)
 	if err != nil {
 		return nil, err
 	}

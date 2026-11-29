@@ -464,7 +464,10 @@ func loadAudiobookConfig(file string) ([]config.ManualConfig, error) {
 }
 
 // RecordDownloadHistory records an audiobook download in the audiobook_histories table.
-func (*handler) RecordDownloadHistory(nzb *apiexternal_v2.Nzbwithprio, targetPath string) (uint, error) {
+func (*handler) RecordDownloadHistory(
+	nzb *apiexternal_v2.Nzbwithprio,
+	targetPath string,
+) (uint, error) {
 	var (
 		audiobookID, dbaudiobookID uint
 		qualityProfile             string
@@ -491,6 +494,7 @@ func (*handler) RecordDownloadHistory(nzb *apiexternal_v2.Nzbwithprio, targetPat
 	}
 
 	var indexerName string
+
 	if nzb.NZB.Indexer != nil {
 		indexerName = nzb.NZB.Indexer.Name
 	}
@@ -662,6 +666,7 @@ func (h *handler) FillNotifyData(
 	id *uint,
 ) (title, year, externalID, series, season, episode, identifier string, ok bool) {
 	var dbaudiobook database.Dbaudiobook
+
 	if dbaudiobook.GetDbaudiobookByIDP(id) != nil {
 		return "", "", "", "", "", "", "", false
 	}
@@ -719,6 +724,7 @@ func (*handler) FillNamingData(
 
 	// Get primary author information
 	var authorID uint
+
 	database.Scanrowsdyn(false,
 		`SELECT dbauthor_id FROM dbaudiobook_authors
 		 WHERE dbaudiobook_id = ?
@@ -728,6 +734,7 @@ func (*handler) FillNamingData(
 
 	if authorID > 0 {
 		var author database.Dbauthor
+
 		if author.GetDbauthorByIDP(&authorID) == nil {
 			data.Author = author
 		}

@@ -19,6 +19,7 @@ func renderQueuePage(ctx *gin.Context) {
 	pageNode := page("Queue Monitor", false, false, true, renderQueueGrid())
 
 	var buf strings.Builder
+
 	pageNode.Render(&buf)
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
 	ctx.String(http.StatusOK, buf.String())
@@ -27,6 +28,7 @@ func renderQueuePage(ctx *gin.Context) {
 // renderQueuePartial returns just the live queue card fragment for HTMX polling.
 func renderQueuePartial(ctx *gin.Context) {
 	var buf strings.Builder
+
 	renderQueueCard().Render(&buf)
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
 	ctx.String(http.StatusOK, buf.String())
@@ -48,53 +50,34 @@ func renderQueueGrid() gomponents.Node {
 
 // queueHeader renders the static page header with manual refresh / pause controls.
 func queueHeader() gomponents.Node {
-	return html.Div(
-		html.Class("page-header-enhanced"),
+	return renderPageHeaderActions(
+		"Queue Monitor",
+		"Real-time monitoring of active job queues and background tasks",
 		html.Div(
-			html.Class("header-content"),
-			html.Div(
-				html.Class("header-icon-wrapper"),
+			html.Class("ms-auto d-flex align-items-center gap-2"),
+			html.Button(
+				html.Type("button"),
+				html.ID("queue-pause-btn"),
+				html.Class("btn btn-outline-secondary btn-sm"),
+				gomponents.Attr("aria-label", "Pause automatic queue refresh"),
 				html.I(
-					html.Class("fas fa-tasks header-icon"),
+					html.Class("fas fa-pause me-1"),
 					gomponents.Attr("aria-hidden", "true"),
 				),
+				html.Span(html.ID("queue-pause-label"), gomponents.Text("Pause")),
 			),
-			html.Div(
-				html.Class("header-text"),
-				html.H2(html.Class("header-title"), gomponents.Text("Queue Monitor")),
-				html.P(
-					html.Class("header-subtitle"),
-					gomponents.Text(
-						"Real-time monitoring of active job queues and background tasks",
-					),
+			html.Button(
+				html.Type("button"),
+				html.Class("btn btn-outline-secondary btn-sm"),
+				gomponents.Attr("aria-label", "Refresh queue now"),
+				htmx.Get("/api/admin/queue/partial"),
+				htmx.Target("#queue-refresh-region"),
+				htmx.Swap("innerHTML"),
+				html.I(
+					html.Class("fas fa-sync-alt me-1"),
+					gomponents.Attr("aria-hidden", "true"),
 				),
-			),
-			html.Div(
-				html.Class("ms-auto d-flex align-items-center gap-2"),
-				html.Button(
-					html.Type("button"),
-					html.ID("queue-pause-btn"),
-					html.Class("btn btn-outline-secondary btn-sm"),
-					gomponents.Attr("aria-label", "Pause automatic queue refresh"),
-					html.I(
-						html.Class("fas fa-pause me-1"),
-						gomponents.Attr("aria-hidden", "true"),
-					),
-					html.Span(html.ID("queue-pause-label"), gomponents.Text("Pause")),
-				),
-				html.Button(
-					html.Type("button"),
-					html.Class("btn btn-outline-secondary btn-sm"),
-					gomponents.Attr("aria-label", "Refresh queue now"),
-					htmx.Get("/api/admin/queue/partial"),
-					htmx.Target("#queue-refresh-region"),
-					htmx.Swap("innerHTML"),
-					html.I(
-						html.Class("fas fa-sync-alt me-1"),
-						gomponents.Attr("aria-hidden", "true"),
-					),
-					gomponents.Text("Refresh"),
-				),
+				gomponents.Text("Refresh"),
 			),
 		),
 	)
@@ -123,6 +106,7 @@ func renderQueueCard() gomponents.Node {
 
 	for _, i := range ids {
 		value := queues[i]
+
 		queueData = append(queueData, map[string]any{
 			"id":      i,
 			"queue":   value.Queue,
@@ -132,7 +116,8 @@ func renderQueueCard() gomponents.Node {
 		})
 	}
 
-	var rows []gomponents.Node
+	rows := make([]gomponents.Node, 0, len(queueData))
+
 	for _, item := range queueData {
 		rows = append(rows, html.Tr(
 			html.Style("border-left: 4px solid #007bff; transition: all 0.2s;"),
@@ -148,14 +133,17 @@ func renderQueueCard() gomponents.Node {
 				html.Style("padding: 1rem; vertical-align: middle;"),
 				html.Span(
 					html.Class("fw-semibold"),
-					html.Style("color: #495057;"),
+					html.Style("color: var(--bs-body-color);"),
 					gomponents.Text(fmt.Sprintf("%v", item["queue"])),
 				),
 			),
 			html.Td(
 				html.Style("padding: 1rem; vertical-align: middle;"),
 				html.Div(
-					html.I(html.Class("fas fa-cog me-2"), html.Style("color: #6c757d;")),
+					html.I(
+						html.Class("fas fa-cog me-2"),
+						html.Style("color: var(--bs-secondary-color);"),
+					),
 					html.Span(gomponents.Text(fmt.Sprintf("%v", item["job"]))),
 				),
 			),
@@ -202,25 +190,22 @@ func renderQueueCard() gomponents.Node {
 				html.Style("border-radius: 15px; overflow: hidden;"),
 				html.Div(
 					html.Class("card-header border-0"),
-					html.Style(
-						"background: linear-gradient(135deg, #fff 0%, #f8f9fa 100%); padding: 1.5rem;",
-					),
 					html.Div(
 						html.Class("d-flex align-items-center justify-content-between"),
 						html.Div(
 							html.Class("d-flex align-items-center"),
 							html.I(
 								html.Class("fas fa-list-alt me-2"),
-								html.Style("color: #6c757d; font-size: 1.2rem;"),
+								html.Style("color: var(--bs-secondary-color); font-size: 1.2rem;"),
 							),
 							html.H5(
 								html.Class("card-title mb-0"),
-								html.Style("color: #495057; font-weight: 600;"),
+								html.Style("color: var(--bs-body-color); font-weight: 600;"),
 								gomponents.Text("Active Queue Items"),
 							),
 						),
 						html.Div(
-							html.Class("badge badge-primary px-3 py-2"),
+							html.Class("badge text-bg-primary px-3 py-2"),
 							html.Style(
 								"background: linear-gradient(45deg, #007bff, #0056b3); border-radius: 20px;",
 							),
@@ -237,7 +222,7 @@ func renderQueueCard() gomponents.Node {
 								html.Class("text-center p-5"),
 								html.I(
 									html.Class("fas fa-inbox mb-3"),
-									html.Style("font-size: 4rem; color: #dee2e6;"),
+									html.Style("font-size: 4rem; color: var(--bs-border-color);"),
 								),
 								html.H5(
 									html.Class("text-muted mb-2"),
@@ -258,47 +243,46 @@ func renderQueueCard() gomponents.Node {
 								html.Class("table table-hover mb-0"),
 								html.Style("background: transparent;"),
 								html.THead(
-									html.Class("table-light"),
 									html.Tr(
 										html.Th(
 											gomponents.Attr("scope", "col"),
 											html.Style(
-												"border-top: none; color: #495057; font-weight: 600; padding: 1rem;",
+												"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem;",
 											),
 											gomponents.Text("ID"),
 										),
 										html.Th(
 											gomponents.Attr("scope", "col"),
 											html.Style(
-												"border-top: none; color: #495057; font-weight: 600; padding: 1rem;",
+												"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem;",
 											),
 											gomponents.Text("Queue"),
 										),
 										html.Th(
 											gomponents.Attr("scope", "col"),
 											html.Style(
-												"border-top: none; color: #495057; font-weight: 600; padding: 1rem;",
+												"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem;",
 											),
 											gomponents.Text("Job"),
 										),
 										html.Th(
 											gomponents.Attr("scope", "col"),
 											html.Style(
-												"border-top: none; color: #495057; font-weight: 600; padding: 1rem;",
+												"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem;",
 											),
 											gomponents.Text("Added"),
 										),
 										html.Th(
 											gomponents.Attr("scope", "col"),
 											html.Style(
-												"border-top: none; color: #495057; font-weight: 600; padding: 1rem;",
+												"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem;",
 											),
 											gomponents.Text("Started"),
 										),
 										html.Th(
 											gomponents.Attr("scope", "col"),
 											html.Style(
-												"border-top: none; color: #495057; font-weight: 600; padding: 1rem; text-align: center;",
+												"border-top: none; color: var(--bs-body-color); font-weight: 600; padding: 1rem; text-align: center;",
 											),
 											gomponents.Text("Actions"),
 										),

@@ -31,7 +31,11 @@ func mediaConfigOfList(listname string) *config.MediaTypeConfig {
 	var found *config.MediaTypeConfig
 
 	config.RangeSettingsMedia(func(_ string, cfgp *config.MediaTypeConfig) error {
-		if found == nil && slices.ContainsFunc(cfgp.Lists, func(l config.MediaListsConfig) bool { return strings.EqualFold(l.Name, listname) }) {
+		if found == nil &&
+			slices.ContainsFunc(
+				cfgp.Lists,
+				func(l config.MediaListsConfig) bool { return strings.EqualFold(l.Name, listname) },
+			) {
 			found = cfgp
 		}
 

@@ -349,11 +349,18 @@ func TestCSVParse(t *testing.T) {
 
 func newTestProcessor(t *testing.T, cfg imdbConfig) *imdbProcessor {
 	t.Helper()
-	p, err := newimdbProcessor(context.Background(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	p, err := newimdbProcessor(
+		context.Background(),
+		cfg,
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := sql.Open("sqlite", "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)")
+	db, err := sql.Open(
+		"sqlite",
+		"file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)",
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +437,8 @@ func TestProcessTitlesAndAkas(t *testing.T) {
 	}
 	var title string
 	var runtime sql.NullInt64
-	if err := p.db.QueryRow("select primary_title, runtime_minutes from imdb_titles where tconst='tt0090555'").Scan(&title, &runtime); err != nil {
+	if err := p.db.QueryRow("select primary_title, runtime_minutes from imdb_titles where tconst='tt0090555'").
+		Scan(&title, &runtime); err != nil {
 		t.Fatal(err)
 	}
 	if title != "\"Crocodile\" Dundee" || runtime.Int64 != 97 {
@@ -454,11 +462,18 @@ func TestProcessTitlesAndAkas(t *testing.T) {
 	}
 	var ordering, isOrig int
 	var lang, types string
-	if err := p.db.QueryRow("select ordering, language, types, is_original_title from imdb_akas where tconst='tt0090555' and ordering=2").Scan(&ordering, &lang, &types, &isOrig); err != nil {
+	if err := p.db.QueryRow("select ordering, language, types, is_original_title from imdb_akas where tconst='tt0090555' and ordering=2").
+		Scan(&ordering, &lang, &types, &isOrig); err != nil {
 		t.Fatal(err)
 	}
 	if ordering != 2 || types != "original" || isOrig != 1 {
-		t.Errorf("full aka columns not populated: ordering=%d language=%q types=%q is_original=%d", ordering, lang, types, isOrig)
+		t.Errorf(
+			"full aka columns not populated: ordering=%d language=%q types=%q is_original=%d",
+			ordering,
+			lang,
+			types,
+			isOrig,
+		)
 	}
 
 	for _, idx := range []string{
@@ -467,7 +482,9 @@ func TestProcessTitlesAndAkas(t *testing.T) {
 		"idx_imdb_titles_slug", "idx_imdb_titles_start_year",
 		"idx_imdb_akas_slug", "idx_imdb_akas_title", "idx_imdb_akas_tconst",
 	} {
-		if err := p.db.QueryRow("select count(*) from sqlite_master where type='index' and name=?", idx).Scan(&n); err != nil || n != 1 {
+		if err := p.db.QueryRow("select count(*) from sqlite_master where type='index' and name=?", idx).
+			Scan(&n); err != nil ||
+			n != 1 {
 			t.Errorf("index %s missing", idx)
 		}
 	}
@@ -621,7 +638,8 @@ func csvgetintarr_optimized1(record string) int {
 }
 
 func csvgetfloatarr_optimized1(record string) float32 {
-	if len(record) == 0 || record == "0" || record == "0.0" || (len(record) == 2 && record == "\\N") {
+	if len(record) == 0 || record == "0" || record == "0.0" ||
+		(len(record) == 2 && record == "\\N") {
 		return 0
 	}
 	flo, err := strconv.ParseFloat(record, 32)
@@ -734,28 +752,48 @@ func TestCsvgetuint32arr_Correctness(t *testing.T) {
 		t.Run("original_"+test.input, func(t *testing.T) {
 			result := csvgetuint32arr_original(test.input)
 			if result != test.expected {
-				t.Errorf("original: input %q expected %d, got %d", test.input, test.expected, result)
+				t.Errorf(
+					"original: input %q expected %d, got %d",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized1_"+test.input, func(t *testing.T) {
 			result := csvgetuint32arr_optimized1(test.input)
 			if result != test.expected {
-				t.Errorf("optimized1: input %q expected %d, got %d", test.input, test.expected, result)
+				t.Errorf(
+					"optimized1: input %q expected %d, got %d",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized2_"+test.input, func(t *testing.T) {
 			result := csvgetuint32arr_optimized2(test.input)
 			if result != test.expected {
-				t.Errorf("optimized2: input %q expected %d, got %d", test.input, test.expected, result)
+				t.Errorf(
+					"optimized2: input %q expected %d, got %d",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized3_"+test.input, func(t *testing.T) {
 			result := csvgetuint32arr_optimized3(test.input)
 			if result != test.expected {
-				t.Errorf("optimized3: input %q expected %d, got %d", test.input, test.expected, result)
+				t.Errorf(
+					"optimized3: input %q expected %d, got %d",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 	}
@@ -779,28 +817,48 @@ func TestCsvgetintarr_Correctness(t *testing.T) {
 		t.Run("original_"+test.input, func(t *testing.T) {
 			result := csvgetintarr_original(test.input)
 			if result != test.expected {
-				t.Errorf("original: input %q expected %d, got %d", test.input, test.expected, result)
+				t.Errorf(
+					"original: input %q expected %d, got %d",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized1_"+test.input, func(t *testing.T) {
 			result := csvgetintarr_optimized1(test.input)
 			if result != test.expected {
-				t.Errorf("optimized1: input %q expected %d, got %d", test.input, test.expected, result)
+				t.Errorf(
+					"optimized1: input %q expected %d, got %d",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized2_"+test.input, func(t *testing.T) {
 			result := csvgetintarr_optimized2(test.input)
 			if result != test.expected {
-				t.Errorf("optimized2: input %q expected %d, got %d", test.input, test.expected, result)
+				t.Errorf(
+					"optimized2: input %q expected %d, got %d",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized3_"+test.input, func(t *testing.T) {
 			result := csvgetintarr_optimized3(test.input)
 			if result != test.expected {
-				t.Errorf("optimized3: input %q expected %d, got %d", test.input, test.expected, result)
+				t.Errorf(
+					"optimized3: input %q expected %d, got %d",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 	}
@@ -825,28 +883,48 @@ func TestCsvgetfloatarr_Correctness(t *testing.T) {
 		t.Run("original_"+test.input, func(t *testing.T) {
 			result := csvgetfloatarr_original(test.input)
 			if result != test.expected {
-				t.Errorf("original: input %q expected %f, got %f", test.input, test.expected, result)
+				t.Errorf(
+					"original: input %q expected %f, got %f",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized1_"+test.input, func(t *testing.T) {
 			result := csvgetfloatarr_optimized1(test.input)
 			if result != test.expected {
-				t.Errorf("optimized1: input %q expected %f, got %f", test.input, test.expected, result)
+				t.Errorf(
+					"optimized1: input %q expected %f, got %f",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized2_"+test.input, func(t *testing.T) {
 			result := csvgetfloatarr_optimized2(test.input)
 			if result != test.expected {
-				t.Errorf("optimized2: input %q expected %f, got %f", test.input, test.expected, result)
+				t.Errorf(
+					"optimized2: input %q expected %f, got %f",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized3_"+test.input, func(t *testing.T) {
 			result := csvgetfloatarr_optimized3(test.input)
 			if result != test.expected {
-				t.Errorf("optimized3: input %q expected %f, got %f", test.input, test.expected, result)
+				t.Errorf(
+					"optimized3: input %q expected %f, got %f",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 	}
@@ -1132,28 +1210,48 @@ func TestUnescapeString_Correctness(t *testing.T) {
 		t.Run("original_"+test.input, func(t *testing.T) {
 			result := unescapeString_original(test.input)
 			if result != test.expected {
-				t.Errorf("original: input %q expected %q, got %q", test.input, test.expected, result)
+				t.Errorf(
+					"original: input %q expected %q, got %q",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized1_"+test.input, func(t *testing.T) {
 			result := unescapeString_optimized1(test.input)
 			if result != test.expected {
-				t.Errorf("optimized1: input %q expected %q, got %q", test.input, test.expected, result)
+				t.Errorf(
+					"optimized1: input %q expected %q, got %q",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized2_"+test.input, func(t *testing.T) {
 			result := unescapeString_optimized2(test.input)
 			if result != test.expected {
-				t.Errorf("optimized2: input %q expected %q, got %q", test.input, test.expected, result)
+				t.Errorf(
+					"optimized2: input %q expected %q, got %q",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized3_"+test.input, func(t *testing.T) {
 			result := unescapeString_optimized3(test.input)
 			if result != test.expected {
-				t.Errorf("optimized3: input %q expected %q, got %q", test.input, test.expected, result)
+				t.Errorf(
+					"optimized3: input %q expected %q, got %q",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 	}
@@ -1463,28 +1561,48 @@ func TestStringToSlug_Correctness(t *testing.T) {
 		t.Run("original_"+test.input, func(t *testing.T) {
 			result := stringToSlug_original(test.input)
 			if result != test.expected {
-				t.Errorf("original: input %q expected %q, got %q", test.input, test.expected, result)
+				t.Errorf(
+					"original: input %q expected %q, got %q",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized1_"+test.input, func(t *testing.T) {
 			result := stringToSlug_optimized1(test.input)
 			if result != test.expected {
-				t.Errorf("optimized1: input %q expected %q, got %q", test.input, test.expected, result)
+				t.Errorf(
+					"optimized1: input %q expected %q, got %q",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized2_"+test.input, func(t *testing.T) {
 			result := stringToSlug_optimized2(test.input)
 			if result != test.expected {
-				t.Errorf("optimized2: input %q expected %q, got %q", test.input, test.expected, result)
+				t.Errorf(
+					"optimized2: input %q expected %q, got %q",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 
 		t.Run("optimized3_"+test.input, func(t *testing.T) {
 			result := stringToSlug_optimized3(test.input)
 			if result != test.expected {
-				t.Errorf("optimized3: input %q expected %q, got %q", test.input, test.expected, result)
+				t.Errorf(
+					"optimized3: input %q expected %q, got %q",
+					test.input,
+					test.expected,
+					result,
+				)
 			}
 		})
 	}

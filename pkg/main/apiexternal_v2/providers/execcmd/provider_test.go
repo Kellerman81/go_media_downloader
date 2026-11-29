@@ -23,11 +23,16 @@ func script(t *testing.T, body string) string {
 
 func TestSendNotification(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
-	p := NewProvider(script(t, `printf '%s|%s|%s|%s' "$1" "$2" "$GMD_TITLE" "$GMD_MESSAGE" > `+out+"\n"))
+	p := NewProvider(
+		script(t, `printf '%s|%s|%s|%s' "$1" "$2" "$GMD_TITLE" "$GMD_MESSAGE" > `+out+"\n"),
+	)
 
 	// Shell syntax in the text must arrive literally.
 	title, msg := "Heat; rm -rf /tmp/x", "$(id) `id`"
-	if _, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Title: title, Message: msg}); err != nil {
+	if _, err := p.SendNotification(
+		context.Background(),
+		apiexternal_v2.NotificationRequest{Title: title, Message: msg},
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -38,7 +43,10 @@ func TestSendNotification(t *testing.T) {
 
 	failing := NewProvider(script(t, "echo broken >&2\nexit 3\n"))
 
-	_, err := failing.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Message: "m"})
+	_, err := failing.SendNotification(
+		context.Background(),
+		apiexternal_v2.NotificationRequest{Message: "m"},
+	)
 	if err == nil || !strings.Contains(err.Error(), "broken") {
 		t.Errorf("failure not reported with output: %v", err)
 	}

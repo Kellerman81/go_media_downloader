@@ -17,6 +17,7 @@ func init() {
 	// Register movie-specific functions with the mediatype handler
 	// movies.RegisterImportParse(jobImportMovieParseV2)
 	movies.RegisterRefresh(refreshMoviesWrapper)
+
 	// movies.RegisterInitialFill(InitialFillMovies)
 }
 
@@ -259,6 +260,7 @@ func refreshmovies(
 	defer summary.Log(cfgp.NamePrefix, "refresh")
 
 	var err error
+
 	for idx := range arr {
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err

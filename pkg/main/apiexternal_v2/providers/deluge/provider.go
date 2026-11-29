@@ -89,7 +89,7 @@ func (p *Provider) AddTorrent(
 	ctx context.Context,
 	request apiexternal_v2.TorrentAddRequest,
 ) (*apiexternal_v2.TorrentAddResponse, error) {
-	options := map[string]any{}
+	options := make(map[string]any)
 
 	// An empty download_location would override Deluge's default path with "".
 	if request.SavePath != "" {
@@ -197,7 +197,7 @@ func (p *Provider) AddTorrent(
 // Deluge has no per-torrent priority in its core API, so the downloader
 // priority setting is not applied to Deluge.
 func (p *Provider) setLabel(ctx context.Context, hash, label string) error {
-	plugins, err := p.call(ctx, "core.get_enabled_plugins", []any{})
+	plugins, err := p.call(ctx, "core.get_enabled_plugins", make([]any, 0))
 	if err != nil {
 		return err
 	}
@@ -209,7 +209,7 @@ func (p *Provider) setLabel(ctx context.Context, hash, label string) error {
 	// The Label plugin only accepts lowercase label ids.
 	label = strings.ToLower(label)
 
-	labels, err := p.call(ctx, "label.get_labels", []any{})
+	labels, err := p.call(ctx, "label.get_labels", make([]any, 0))
 	if err != nil {
 		return err
 	}
@@ -273,7 +273,7 @@ func (p *Provider) ListTorrents(
 	}
 
 	// First parameter is filter dict (empty for all torrents), second is keys
-	result, err := p.call(ctx, "core.get_torrents_status", []any{map[string]any{}, keys})
+	result, err := p.call(ctx, "core.get_torrents_status", []any{make(map[string]any), keys})
 	if err != nil {
 		return nil, err
 	}
@@ -396,7 +396,7 @@ func (p *Provider) TestConnection(ctx context.Context) error {
 
 // daemonConnected reports whether the web UI is attached to a daemon.
 func (p *Provider) daemonConnected(ctx context.Context) (bool, error) {
-	result, err := p.call(ctx, "web.connected", []any{})
+	result, err := p.call(ctx, "web.connected", make([]any, 0))
 	if err != nil {
 		return false, err
 	}
@@ -459,17 +459,17 @@ func (p *Provider) authenticate(ctx context.Context) error {
 // reconnect to the daemon by itself, so this must also run when a still-valid
 // session reports itself disconnected - not only right after auth.login.
 func (p *Provider) connectDaemon(ctx context.Context) error {
-	connResult, err := p.makeRPCCall(ctx, "web.connected", []any{})
+	connResult, err := p.makeRPCCall(ctx, "web.connected", make([]any, 0))
 	if err == nil {
 		if connected, ok := connResult.(bool); ok && connected {
 			return nil
 		}
 	}
 
-	result, err := p.makeRPCCall(ctx, "web.get_hosts", []any{})
+	result, err := p.makeRPCCall(ctx, "web.get_hosts", make([]any, 0))
 	if err != nil {
 		// Older web UIs without host management are connected implicitly.
-		return nil
+		return nil //nolint:nilerr // older web UIs have no host management and are connected
 	}
 
 	hosts, ok := result.([]any)
@@ -507,7 +507,7 @@ func (p *Provider) call(ctx context.Context, method string, params []any) (any, 
 	if err != nil && !errors.Is(err, errNotAuthenticated) && !strings.HasPrefix(method, "web.") {
 		// A daemon (core.*) call fails while the web UI is detached from the
 		// daemon, e.g. after a deluge restart: reattach and retry once.
-		if connected, cerr := p.makeRPCCall(ctx, "web.connected", []any{}); cerr == nil {
+		if connected, cerr := p.makeRPCCall(ctx, "web.connected", make([]any, 0)); cerr == nil {
 			if ok, _ := connected.(bool); !ok {
 				if p.connectDaemon(ctx) == nil {
 					return p.makeRPCCall(ctx, method, params)

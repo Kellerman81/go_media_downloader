@@ -421,6 +421,7 @@ func (rm *RuntimeMatcher) MatchRuntime(expectedMS, actualMS int64) bool {
 // Returns match status and confidence (0.0-1.0).
 func (rm *RuntimeMatcher) MatchTotalRuntime(expectedMS int64, tracks []TrackInfo) (bool, float64) {
 	var totalActual int64
+
 	for i := range tracks {
 		totalActual += tracks[i].RuntimeMS
 	}

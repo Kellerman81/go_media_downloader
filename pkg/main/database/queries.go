@@ -163,6 +163,7 @@ func getGlobalVarMutex() *sync.RWMutex {
 func GetDBConnect() DBGlobal {
 	globalVarMu.RLock()
 	defer globalVarMu.RUnlock()
+
 	return DBConnect
 }
 
@@ -178,6 +179,7 @@ func SetDBConnect(dbConnect DBGlobal) {
 func GetDBVersion() string {
 	globalVarMu.RLock()
 	defer globalVarMu.RUnlock()
+
 	return DBVersion
 }
 
@@ -193,6 +195,7 @@ func SetDBVersion(version string) {
 func GetDBLogLevel() string {
 	globalVarMu.RLock()
 	defer globalVarMu.RUnlock()
+
 	return DBLogLevel
 }
 
@@ -236,6 +239,7 @@ func queryGenericsT[t any](size uint, rows *sqlx.Rows, querystring string) []t {
 		u   t
 		err error
 	)
+
 	for rows.Next() {
 		u = zero
 		if isSimple {
@@ -386,6 +390,7 @@ func Structscan[t any](querystring string, imdb bool, id ...any) (*t, error) {
 	err := row.StructScan(&u)
 	if err != nil {
 		logSQLError(err, querystring)
+
 		return nil, err
 	}
 
@@ -422,20 +427,24 @@ func StructscanT[t any](imdb bool, size uint, querystring string, args ...any) [
 	rows, err := queryxContext(querystring, imdb, args)
 	if err != nil {
 		logSQLError(err, querystring)
+
 		return nil
 	}
 	defer rows.Close()
 
 	var result []t
+
 	if size != 0 {
 		result = make([]t, 0, size)
 	}
 
 	var u t
+
 	for rows.Next() {
 		err = rows.StructScan(&u)
 		if err != nil {
 			logSQLError(err, querystring)
+
 			continue
 		}
 
@@ -490,6 +499,7 @@ type QueryParams struct {
 
 func GetTableDefaults(table string) QueryParams {
 	var q QueryParams
+
 	switch table {
 	case "dbmovies":
 		q.Table = "dbmovies"
@@ -929,6 +939,96 @@ func GetTableDefaults(table string) QueryParams {
 		q.DefaultOrderBy = " order by updated_at desc"
 		q.Object = PlayHistory{}
 
+	case "games":
+		q.Table = "games"
+		q.DefaultColumns = "id,created_at,updated_at,media_group,system,location,title,region,year,flags,file_size,cover,favorite,igdb_id,ss_id,crc"
+		q.DefaultQuery = " where id like ? or media_group like ? or system like ? or title like ? or location like ?"
+		q.DefaultQueryParamCount = 5
+		q.DefaultOrderBy = " order by title collate nocase"
+		q.Object = Game{}
+
+	case "game_wanted":
+		q.Table = "game_wanted"
+		q.DefaultColumns = "id,created_at,updated_at,media_group,system,igdb_id,title,year,status,release_title,download_id,message,searched_at,added_by"
+		q.DefaultQuery = " where id like ? or media_group like ? or system like ? or title like ? or status like ? or release_title like ?"
+		q.DefaultQueryParamCount = 6
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = GameWanted{}
+
+	case "contact_messages":
+		q.Table = "contact_messages"
+		q.DefaultColumns = "id,created_at,username,reason,message,done"
+		q.DefaultQuery = " where id like ? or username like ? or reason like ? or message like ?"
+		q.DefaultQueryParamCount = 4
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = ContactMessage{}
+
+	case "contact_replies":
+		q.Table = "contact_replies"
+		q.DefaultColumns = "id,created_at,message_id,username,from_admin,message"
+		q.DefaultQuery = " where id like ? or message_id like ? or username like ? or message like ?"
+		q.DefaultQueryParamCount = 4
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = ContactReply{}
+
+	case "account_shares":
+		q.Table = "account_shares"
+		q.DefaultColumns = "id,created_at,username,media_group,kind,value"
+		q.DefaultQuery = " where id like ? or username like ? or media_group like ? or kind like ? or value like ?"
+		q.DefaultQueryParamCount = 5
+		q.DefaultOrderBy = " order by username, media_group, kind"
+		q.Object = AccountShare{}
+
+	case "pictures":
+		q.Table = "pictures"
+		q.DefaultColumns = "id,created_at,updated_at,media_group,location,folder,file_size,width,height,orientation,taken_at,taken_source,camera,lens,latitude,longitude,place,country,rating,favorite,ai_state"
+		q.DefaultQuery = " where id like ? or media_group like ? or location like ? or camera like ? or place like ?"
+		q.DefaultQueryParamCount = 5
+		q.DefaultOrderBy = " order by taken_at desc"
+		q.Object = Picture{}
+
+	case "picture_tags":
+		q.Table = "picture_tags"
+		q.DefaultColumns = "id,picture_id,kind,value,source"
+		q.DefaultQuery = " where id like ? or picture_id like ? or kind like ? or value like ? or source like ?"
+		q.DefaultQueryParamCount = 5
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = PictureTag{}
+
+	case "picture_persons":
+		q.Table = "picture_persons"
+		// The face embeddings stay out of the grid.
+		q.DefaultColumns = "id,created_at,name,faces"
+		q.DefaultQuery = " where id like ? or name like ?"
+		q.DefaultQueryParamCount = 2
+		q.DefaultOrderBy = " order by faces desc"
+		q.Object = PicturePerson{}
+
+	case "picture_faces":
+		q.Table = "picture_faces"
+		q.DefaultColumns = "id,picture_id,person_id,box,score"
+		q.DefaultQuery = " where id like ? or picture_id like ? or person_id like ?"
+		q.DefaultQueryParamCount = 3
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = PictureFace{}
+
+	case "geo_places":
+		q.Table = "geo_places"
+		q.DefaultColumns = "lat_key,lon_key,place,country,created_at"
+		q.DefaultQuery = " where place like ? or country like ?"
+		q.DefaultQueryParamCount = 2
+		q.DefaultOrderBy = " order by created_at desc"
+		q.Object = GeoPlace{}
+
+	case "share_links":
+		q.Table = "share_links"
+		// password_hash stays out of the grid.
+		q.DefaultColumns = "id,created_at,token,kind,entry_id,title,expires_at,created_by,downloads,last_download,selection"
+		q.DefaultQuery = " where id like ? or token like ? or kind like ? or title like ? or created_by like ?"
+		q.DefaultQueryParamCount = 5
+		q.DefaultOrderBy = " order by created_at desc"
+		q.Object = ShareLink{}
+
 	case "media_reports":
 		q.Table = "media_reports"
 		q.DefaultColumns = "id,created_at,username,kind,file_id,title,reason,note"
@@ -984,6 +1084,7 @@ func GetTableDefaults(table string) QueryParams {
 		q.DefaultQueryParamCount = 4
 		q.DefaultOrderBy = " order by playlist_id, position"
 		q.Object = PlaylistItem{}
+
 	case "media_cast":
 		q.Table = "media_cast"
 		q.DefaultColumns = "id,created_at,updated_at,kind,db_id,position,person_id,name,character,profile"
@@ -1386,6 +1487,7 @@ func ScanrowsNArr(imdb bool, querystring string, obj any, args []any) {
 	row := queryRowContext(querystring, imdb, args)
 	if row == nil {
 		checkerrorvalue(obj)
+
 		return
 	}
 
@@ -1489,6 +1591,7 @@ func scandatarow(imdb bool, querystring string, s any, args []any) {
 	row := queryRowContext(querystring, imdb, args)
 	if row == nil {
 		checkerrorvalue(s)
+
 		return
 	}
 
@@ -1505,6 +1608,7 @@ func ScanRowVal2[A, B, R any](query string, arg1 A, arg2 B) R {
 	stmtp, cached := globalCache.getXStmt(query, false)
 	if stmtp == nil {
 		var zero R
+
 		return zero
 	}
 
@@ -1513,6 +1617,7 @@ func ScanRowVal2[A, B, R any](query string, arg1 A, arg2 B) R {
 	}
 
 	var result R
+
 	// ErrNoRows is routine here (lookup misses); logSQLError skips it but
 	// surfaces real failures that were previously swallowed.
 	logSQLError(stmtp.QueryRowContext(sqlCTX, arg1, arg2).Scan(&result), query)
@@ -1596,6 +1701,7 @@ func queryxContext(querystring string, imdb bool, args []any) (*sqlx.Rows, error
 		logger.Logtype("error", 1).
 			Str(strQuery, querystring).
 			Msg("stmt failed")
+
 		return &sqlx.Rows{}, logger.ErrNotAllowed
 	}
 
@@ -1625,6 +1731,7 @@ func Getdatarow[o any](imdb bool, querystring string, args ...any) o {
 	stmtp, cached := globalCache.getXStmt(querystring, imdb)
 	if stmtp == nil {
 		var zero o
+
 		return zero
 	}
 
@@ -1633,6 +1740,7 @@ func Getdatarow[o any](imdb bool, querystring string, args ...any) o {
 	}
 
 	var s o
+
 	// ErrNoRows is routine here (lookup misses); logSQLError skips it but
 	// surfaces real failures that were previously swallowed.
 	logSQLError(stmtp.QueryRowContext(sqlCTX, args...).Scan(&s), querystring)
@@ -1735,6 +1843,7 @@ func GetrowsN[t any](imdb bool, size uint, querystring string, args ...any) []t 
 	rows, err := queryxContext(querystring, imdb, args)
 	if err != nil || rows == nil {
 		logSQLError(err, querystring)
+
 		return nil
 	}
 
@@ -1750,6 +1859,7 @@ func GetrowsType(_ any, imdb bool, size uint, querystring string, args ...any) [
 	rows, err := queryxContext(querystring, imdb, args)
 	if err != nil || rows == nil {
 		logSQLError(err, querystring)
+
 		return nil
 	}
 
@@ -1792,6 +1902,7 @@ func GetrowsNuncached[t DbstaticTwoUint | DbstaticOneStringOneUInt | uint](
 	rows, err := dbData.QueryxContext(sqlCTX, querystring, args...)
 	if err != nil {
 		logSQLError(err, querystring)
+
 		return nil
 	}
 	defer rows.Close()
@@ -2091,6 +2202,7 @@ func queryrowfulllockconnect(query string) string {
 func DBQuickCheck() string {
 	logger.Logtype("info", 0).
 		Msg("Check Database for Errors")
+
 	return queryrowfulllockconnect("PRAGMA quick_check;")
 }
 
@@ -2102,6 +2214,7 @@ func DBQuickCheck() string {
 func DBIntegrityCheck() string {
 	logger.Logtype("info", 0).
 		Msg("Check Database for Integrity")
+
 	return queryrowfulllockconnect("PRAGMA integrity_check;")
 }
 
@@ -2139,6 +2252,7 @@ func GetDbstaticTwoStringOneInt(
 
 	// Filter elements that match the ID
 	var result []syncops.DbstaticTwoStringOneInt
+
 	for idx := range s {
 		if s[idx].Num == id {
 			result = append(result, s[idx])
@@ -2248,6 +2362,7 @@ func validateImdbDBFile(path string) error {
 	defer db.Close()
 
 	var hasRows bool
+
 	if err := db.Get(&hasRows, "select exists(select 1 from imdb_titles)"); err != nil {
 		return fmt.Errorf("%s: query imdb_titles: %w", path, err)
 	}

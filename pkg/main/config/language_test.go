@@ -16,7 +16,10 @@ func TestLanguageCode(t *testing.T) {
 // become codes, and only then is the config reported as changed.
 func TestNormalizeMetadataLanguages(t *testing.T) {
 	cfg := MainConfig{Media: MediaConfig{
-		Movies: []MediaTypeConfig{{Name: "EN", MetadataLanguage: "English"}, {Name: "DE", MetadataLanguage: "German"}},
+		Movies: []MediaTypeConfig{
+			{Name: "EN", MetadataLanguage: "English"},
+			{Name: "DE", MetadataLanguage: "German"},
+		},
 		Series: []MediaTypeConfig{{Name: "DE", MetadataLanguage: "de"}, {Name: "X"}},
 	}}
 
@@ -41,7 +44,8 @@ func TestLanguageNames(t *testing.T) {
 	}
 
 	for code, name := range LanguageNames {
-		if len(code) != 2 || code[0] < 'a' || code[0] > 'z' || code[1] < 'a' || code[1] > 'z' || name == "" {
+		if len(code) != 2 || code[0] < 'a' || code[0] > 'z' || code[1] < 'a' || code[1] > 'z' ||
+			name == "" {
 			t.Errorf("%q: %q", code, name)
 		}
 	}

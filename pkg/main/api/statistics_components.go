@@ -19,11 +19,11 @@ func renderMovieCard(stats MovieStatistics) gomponents.Node {
 		html.H1(html.Class("display-4 text-primary"), gomponents.Textf("%d", stats.TotalMovies)),
 		html.P(
 			html.Class("text-muted mb-2"),
-			html.I(html.Class("fa-solid fa-film mr-2")),
+			html.I(html.Class("fa-solid fa-film me-2")),
 			gomponents.Text("Total Movies"),
 		),
 		html.P(html.Class("mb-0"),
-			html.Span(html.Class("text-success mr-3"),
+			html.Span(html.Class("text-success me-3"),
 				gomponents.Textf("%d Available", stats.AvailableMovies)),
 			gomponents.Text(" | "),
 			html.Span(html.Class("text-danger"),
@@ -39,7 +39,7 @@ func renderSeriesCard(stats SeriesStatistics) gomponents.Node {
 		html.H1(html.Class("display-4 text-success"), gomponents.Textf("%d", stats.TotalSeries)),
 		html.P(
 			html.Class("text-muted mb-2"),
-			html.I(html.Class("fa-solid fa-tv mr-2")),
+			html.I(html.Class("fa-solid fa-tv me-2")),
 			gomponents.Text("Total Series"),
 		),
 		html.P(
@@ -64,7 +64,13 @@ func storageRefresh(url, swap string, stats StorageStatistics) gomponents.Node {
 		trigger += ", every 3s"
 	}
 
-	return gomponents.Group([]gomponents.Node{gomponents.Attr("hx-get", url), gomponents.Attr("hx-trigger", trigger), gomponents.Attr("hx-swap", swap)})
+	return gomponents.Group(
+		[]gomponents.Node{
+			gomponents.Attr("hx-get", url),
+			gomponents.Attr("hx-trigger", trigger),
+			gomponents.Attr("hx-swap", swap),
+		},
+	)
 }
 
 // storageScanButton starts a scan and shows the details again.
@@ -74,9 +80,19 @@ func storageScanButton(stats StorageStatistics, class string) gomponents.Node {
 		label = "Scan again"
 	}
 
-	return html.Button(html.Type("button"), html.Class("btn btn-sm "+class), gomponents.If(stats.Scanning, html.Disabled()),
-		gomponents.Attr("hx-get", storageStatsURL+"?type=detail&scan=1"), gomponents.Attr("hx-target", "#statStorage"), gomponents.Attr("hx-swap", "innerHTML"),
-		html.I(html.Class("fa-solid fa-magnifying-glass-chart me-1")), gomponents.Text(label))
+	return html.Button(
+		html.Type("button"),
+		html.Class("btn btn-sm "+class),
+		gomponents.If(stats.Scanning, html.Disabled()),
+		gomponents.Attr(
+			"hx-get",
+			storageStatsURL+"?type=detail&scan=1",
+		),
+		gomponents.Attr("hx-target", "#statStorage"),
+		gomponents.Attr("hx-swap", "innerHTML"),
+		html.I(html.Class("fa-solid fa-magnifying-glass-chart me-1")),
+		gomponents.Text(label),
+	)
 }
 
 // storageScanState is one line on the scan: running, never run, or when
@@ -88,7 +104,11 @@ func storageScanState(stats StorageStatistics) string {
 	case stats.ScannedAt.IsZero():
 		return "Not scanned yet"
 	default:
-		return fmt.Sprintf("Scanned %s ago (took %s)", formatDuration(int64(time.Since(stats.ScannedAt).Seconds())), stats.Took)
+		return fmt.Sprintf(
+			"Scanned %s ago (took %s)",
+			formatDuration(int64(time.Since(stats.ScannedAt).Seconds())),
+			stats.Took,
+		)
 	}
 }
 
@@ -104,14 +124,21 @@ func renderStorageCard(stats StorageStatistics) gomponents.Node {
 		html.H1(html.Class("display-4 text-info"), gomponents.Text(files)),
 		html.P(
 			html.Class("text-muted mb-2"),
-			html.I(html.Class("fa-solid fa-hdd mr-2")),
+			html.I(html.Class("fa-solid fa-hdd me-2")),
 			gomponents.Text("Files on disk"),
 		),
 		html.P(html.Class("mb-0 small"), gomponents.Text(storageScanState(stats))),
 		gomponents.If(stats.Partial, html.P(html.Class("mb-0 text-warning small"),
 			gomponents.Text("Partial: the scan timed out, counts are incomplete"),
 		)),
-		gomponents.If(stats.ScannedAt.IsZero() && !stats.Scanning, html.A(html.Href("#stat-storage"), html.Class("small"), gomponents.Text("Scan in Storage"))),
+		gomponents.If(
+			stats.ScannedAt.IsZero() && !stats.Scanning,
+			html.A(
+				html.Href("#stat-storage"),
+				html.Class("small"),
+				gomponents.Text("Scan in Storage"),
+			),
+		),
 	)
 }
 
@@ -124,7 +151,7 @@ func renderSystemCard(stats SystemStatistics) gomponents.Node {
 		html.H1(html.Class("display-4 text-warning"), gomponents.Text(uptime)),
 		html.P(
 			html.Class("text-muted mb-2"),
-			html.I(html.Class("fa-solid fa-server mr-2")),
+			html.I(html.Class("fa-solid fa-server me-2")),
 			gomponents.Text("Uptime"),
 		),
 		html.P(html.Class("mb-0"),
@@ -140,11 +167,11 @@ func renderLibraryCard(stats MediaLibraryStats, label, icon, colorClass string) 
 		html.H1(html.Class("display-4 "+colorClass), gomponents.Textf("%d", stats.Total)),
 		html.P(
 			html.Class("text-muted mb-2"),
-			html.I(html.Class(icon+" mr-2")),
+			html.I(html.Class(icon+" me-2")),
 			gomponents.Text(label),
 		),
 		html.P(html.Class("mb-0"),
-			html.Span(html.Class("text-success mr-3"),
+			html.Span(html.Class("text-success me-3"),
 				gomponents.Textf("%d Available", stats.Available)),
 			gomponents.Text(" | "),
 			html.Span(html.Class("text-danger"),
@@ -176,7 +203,7 @@ func renderMediaDetailsCard(
 	byQuality, byList map[string]int,
 	headerClass, qualityBadge, icon, title string,
 ) gomponents.Node {
-	qualityRows := []gomponents.Node{}
+	qualityRows := make([]gomponents.Node, 0)
 	if len(byQuality) == 0 {
 		qualityRows = append(qualityRows, html.Tr(
 			html.Td(gomponents.Attr("colspan", "2"), html.Class("text-center text-muted"),
@@ -185,6 +212,7 @@ func renderMediaDetailsCard(
 	} else {
 		for _, quality := range slices.Sorted(maps.Keys(byQuality)) {
 			count := byQuality[quality]
+
 			qualityRows = append(qualityRows, html.Tr(
 				html.Td(gomponents.Text(quality)),
 				html.Td(
@@ -198,7 +226,7 @@ func renderMediaDetailsCard(
 		}
 	}
 
-	listRows := []gomponents.Node{}
+	listRows := make([]gomponents.Node, 0)
 	if len(byList) == 0 {
 		listRows = append(listRows, html.Tr(
 			html.Td(gomponents.Attr("colspan", "2"), html.Class("text-center text-muted"),
@@ -207,12 +235,13 @@ func renderMediaDetailsCard(
 	} else {
 		for _, list := range slices.Sorted(maps.Keys(byList)) {
 			count := byList[list]
+
 			listRows = append(listRows, html.Tr(
 				html.Td(gomponents.Text(list)),
 				html.Td(
 					html.Class("text-right"),
 					html.Span(
-						html.Class("badge badge-info text-dark"),
+						html.Class("badge text-bg-info"),
 						gomponents.Textf("%d", count),
 					),
 				),
@@ -259,8 +288,8 @@ func renderMovieDetails(stats MovieStatistics) gomponents.Node {
 	return renderMediaDetailsCard(
 		stats.ByQuality, stats.ByList,
 		"card-header bg-primary text-white",
-		"badge badge-primary text-dark",
-		"fa-solid fa-film mr-2",
+		"badge text-bg-primary",
+		"fa-solid fa-film me-2",
 		"Movie Details",
 	)
 }
@@ -270,8 +299,8 @@ func renderSeriesDetails(stats SeriesStatistics) gomponents.Node {
 	return renderMediaDetailsCard(
 		stats.ByQuality, stats.ByList,
 		"card-header bg-success text-white",
-		"badge badge-success text-dark",
-		"fa-solid fa-tv mr-2",
+		"badge text-bg-success",
+		"fa-solid fa-tv me-2",
 		"Series Details",
 	)
 }
@@ -280,16 +309,28 @@ func renderSeriesDetails(stats SeriesStatistics) gomponents.Node {
 func renderStorageDetails(stats StorageStatistics) gomponents.Node {
 	header := html.Div(
 		html.Class("card-header bg-info text-white d-flex flex-wrap align-items-center gap-2"),
-		html.H5(html.Class("mb-0 me-auto"), html.I(html.Class("fa-solid fa-hdd mr-2")), gomponents.Text("Storage Details")),
-		html.Span(html.Class("small text-body-secondary"), gomponents.Text(storageScanState(stats))),
-		storageScanButton(stats, "btn-outline-primary"),
+		html.H5(
+			html.Class("mb-0 me-auto"),
+			html.I(html.Class("fa-solid fa-hdd me-2")),
+			gomponents.Text("Storage Details"),
+		),
+		html.Span(
+			html.Class("small text-white opacity-75"),
+			gomponents.Text(storageScanState(stats)),
+		),
+		storageScanButton(stats, "btn-light"),
 	)
 
 	// While a scan runs the details reload until it's done.
 	var poll gomponents.Node
+
 	if stats.Scanning {
-		poll = html.Div(gomponents.Attr("hx-get", storageStatsURL+"?type=detail"), gomponents.Attr("hx-trigger", "load delay:3s"),
-			gomponents.Attr("hx-target", "#statStorage"), gomponents.Attr("hx-swap", "innerHTML"))
+		poll = html.Div(
+			gomponents.Attr("hx-get", storageStatsURL+"?type=detail"),
+			gomponents.Attr("hx-trigger", "load delay:3s"),
+			gomponents.Attr("hx-target", "#statStorage"),
+			gomponents.Attr("hx-swap", "innerHTML"),
+		)
 	}
 
 	if stats.ScannedAt.IsZero() {
@@ -304,11 +345,12 @@ func renderStorageDetails(stats StorageStatistics) gomponents.Node {
 	}
 
 	var totalSize int64
+
 	for _, path := range stats.ByPath {
 		totalSize += path.TotalSize
 	}
 
-	pathRows := []gomponents.Node{}
+	pathRows := make([]gomponents.Node, 0)
 	if len(stats.ByPath) == 0 {
 		pathRows = append(pathRows, html.Tr(
 			html.Td(gomponents.Attr("colspan", "5"), html.Class("text-center text-muted"),
@@ -325,7 +367,10 @@ func renderStorageDetails(stats StorageStatistics) gomponents.Node {
 		case info.Error != "":
 			note = html.Div(html.Class("small text-danger"), gomponents.Text(info.Error))
 		case info.Partial:
-			note = html.Div(html.Class("small text-warning"), gomponents.Text("partial - the scan timed out"))
+			note = html.Div(
+				html.Class("small text-warning"),
+				gomponents.Text("partial - the scan timed out"),
+			)
 		}
 
 		pathRows = append(pathRows, html.Tr(
@@ -335,16 +380,25 @@ func renderStorageDetails(stats StorageStatistics) gomponents.Node {
 					gomponents.Textf("%d entries could not be read", info.Unreadable)))),
 			html.Td(html.Class("text-end"), gomponents.Textf("%d", info.FileCount)),
 			html.Td(html.Class("text-end"), gomponents.Textf("%d", info.FolderCount)),
-			html.Td(html.Class("text-end text-nowrap"), gomponents.Text(formatBytes(uint64(info.TotalSize)))),
+			html.Td(
+				html.Class("text-end text-nowrap"),
+				gomponents.Text(formatBytes(uint64(info.TotalSize))),
+			),
 		))
 	}
 
 	return gomponents.Group([]gomponents.Node{
 		header,
-		html.Div(html.Class("card-body"),
+		html.Div(
+			html.Class("card-body"),
 			poll,
-			gomponents.If(stats.Partial, html.Div(html.Class("alert alert-warning py-2"),
-				gomponents.Textf("The scan stopped after %s: the counts of the marked folders are incomplete.", storageScanTimeout))),
+			gomponents.If(stats.Partial, html.Div(
+				html.Class("alert alert-warning py-2"),
+				gomponents.Textf(
+					"The scan stopped after %s: the counts of the marked folders are incomplete.",
+					storageScanTimeout,
+				),
+			)),
 			html.Div(html.Class("row mb-3"),
 				html.Div(html.Class("col-md-4"),
 					html.H6(html.Class("text-muted"), gomponents.Text("Total Files")),
@@ -360,18 +414,21 @@ func renderStorageDetails(stats StorageStatistics) gomponents.Node {
 				),
 			),
 			html.H6(html.Class("text-muted"), gomponents.Text("By Storage Path")),
-			html.Div(html.Class("table-responsive"), html.Table(html.Class("table table-sm table-hover"),
-				html.THead(
-					html.Tr(
-						html.Th(gomponents.Text("Media Type")),
-						html.Th(gomponents.Text("Path")),
-						html.Th(html.Class("text-end"), gomponents.Text("Files")),
-						html.Th(html.Class("text-end"), gomponents.Text("Folders")),
-						html.Th(html.Class("text-end"), gomponents.Text("Size")),
+			html.Div(
+				html.Class("table-responsive"),
+				html.Table(html.Class("table table-sm table-hover"),
+					html.THead(
+						html.Tr(
+							html.Th(gomponents.Text("Media Type")),
+							html.Th(gomponents.Text("Path")),
+							html.Th(html.Class("text-end"), gomponents.Text("Files")),
+							html.Th(html.Class("text-end"), gomponents.Text("Folders")),
+							html.Th(html.Class("text-end"), gomponents.Text("Size")),
+						),
 					),
+					html.TBody(pathRows...),
 				),
-				html.TBody(pathRows...),
-			)),
+			),
 		),
 	})
 }
@@ -403,7 +460,7 @@ func renderWorkerPoolStats(stats worker.Stats) gomponents.Node {
 		failedCell := gomponents.Textf("%d", s.FailedTasks)
 		if s.FailedTasks > 0 {
 			failedCell = html.Span(
-				html.Class("badge badge-danger text-dark"),
+				html.Class("badge text-bg-danger"),
 				gomponents.Textf("%d", s.FailedTasks),
 			)
 		}
@@ -411,7 +468,7 @@ func renderWorkerPoolStats(stats worker.Stats) gomponents.Node {
 		droppedCell := gomponents.Textf("%d", s.DroppedTasks)
 		if s.DroppedTasks > 0 {
 			droppedCell = html.Span(
-				html.Class("badge badge-warning"),
+				html.Class("badge text-bg-warning"),
 				gomponents.Textf("%d", s.DroppedTasks),
 			)
 		}
@@ -422,7 +479,7 @@ func renderWorkerPoolStats(stats worker.Stats) gomponents.Node {
 			html.Td(
 				html.Class("text-center"),
 				html.Span(
-					html.Class("badge badge-primary text-dark"),
+					html.Class("badge text-bg-primary"),
 					gomponents.Textf("%d", s.RunningWorkers),
 				),
 			),
@@ -431,7 +488,7 @@ func renderWorkerPoolStats(stats worker.Stats) gomponents.Node {
 			html.Td(
 				html.Class("text-center"),
 				html.Span(
-					html.Class("badge badge-success text-dark"),
+					html.Class("badge text-bg-success"),
 					gomponents.Textf("%d", s.SuccessfulTasks),
 				),
 			),
@@ -442,10 +499,10 @@ func renderWorkerPoolStats(stats worker.Stats) gomponents.Node {
 
 	return html.Div(
 		html.Div(
-			html.Class("card-header bg-dark text-white"),
+			html.Class("card-header bg-secondary text-white"),
 			html.H5(
 				html.Class("mb-0"),
-				html.I(html.Class("fa-solid fa-cogs mr-2")),
+				html.I(html.Class("fa-solid fa-cogs me-2")),
 				gomponents.Text("Worker Pool Statistics"),
 			),
 		),
@@ -470,11 +527,12 @@ func renderWorkerPoolStats(stats worker.Stats) gomponents.Node {
 
 // renderHTTPClientStats renders the HTTP client statistics.
 func renderHTTPClientStats(stats HTTPStatistics) gomponents.Node {
-	rows := []gomponents.Node{}
+	rows := make([]gomponents.Node, 0)
 	hasClients := false
 
 	for _, name := range slices.Sorted(maps.Keys(stats.ClientStats)) {
 		client := stats.ClientStats[name]
+
 		hasClients = true
 
 		totalReqs := client.RequestsTotal
@@ -512,7 +570,7 @@ func renderHTTPClientStats(stats HTTPStatistics) gomponents.Node {
 			html.Td(
 				html.Class("text-center"),
 				html.Span(
-					html.Class("badge badge-"+rateClass+" text-dark"),
+					html.Class("badge text-bg-"+rateClass),
 					gomponents.Text(rateText),
 				),
 			),
@@ -534,7 +592,7 @@ func renderHTTPClientStats(stats HTTPStatistics) gomponents.Node {
 			html.Class("card-header bg-secondary text-white"),
 			html.H5(
 				html.Class("mb-0"),
-				html.I(html.Class("fa-solid fa-globe mr-2")),
+				html.I(html.Class("fa-solid fa-globe me-2")),
 				gomponents.Text("HTTP Client Statistics"),
 			),
 		),
@@ -569,11 +627,12 @@ func renderProviderStats(
 	title string,
 	colorClass string,
 ) gomponents.Node {
-	rows := []gomponents.Node{}
+	rows := make([]gomponents.Node, 0)
 	hasProviders := false
 
 	for _, name := range slices.Sorted(maps.Keys(stats.ProviderStats)) {
 		provider := stats.ProviderStats[name]
+
 		hasProviders = true
 
 		totalReqs := provider.RequestsTotal
@@ -617,7 +676,7 @@ func renderProviderStats(
 			html.Td(
 				html.Class("text-center"),
 				html.Span(
-					html.Class("badge badge-"+rateClass+" text-dark"),
+					html.Class("badge text-bg-"+rateClass),
 					gomponents.Text(rateText),
 				),
 			),
@@ -639,7 +698,7 @@ func renderProviderStats(
 			html.Class("card-header bg-"+colorClass+" text-white"),
 			html.H5(
 				html.Class("mb-0"),
-				html.I(html.Class("fa-solid fa-plug mr-2")),
+				html.I(html.Class("fa-solid fa-plug me-2")),
 				gomponents.Text(title),
 			),
 		),

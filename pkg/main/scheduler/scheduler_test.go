@@ -1,6 +1,8 @@
 package scheduler
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/syncops"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
+	"github.com/pelletier/go-toml/v2"
 	"github.com/robfig/cron/v3"
 )
 
@@ -205,5 +208,80 @@ func TestRefreshJobsHaveScheduleFields(t *testing.T) {
 
 	if len(seen) != 10 {
 		t.Errorf("%d refresh jobs mapped, want 10", len(seen))
+	}
+}
+
+// TestPictureGameSchedules: the photo and game jobs are scheduled while
+// picture or game groups exist, the scans every photo_scan_hours /
+// game_scan_hours (12 by default).
+func TestPictureGameSchedules(t *testing.T) {
+	load := func(cfg config.MainConfig) {
+		t.Helper()
+
+		old := config.Configfile
+		config.Configfile = filepath.Join(t.TempDir(), "config.toml")
+		t.Cleanup(func() { config.Configfile = old })
+
+		cfg.General.WorkerFiles, cfg.General.WorkerParse, cfg.General.WorkerSearch = 1, 1, 1
+		cfg.Paths = []config.PathsConfig{{Name: "alpha", Path: t.TempDir()}}
+		cfg.Quality = []config.QualityConfig{{Name: "HD"}}
+		cfg.Scheduler = []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}}
+		cfg.Media.Movies = []config.MediaTypeConfig{{
+			Name: "EN", TemplateQuality: "HD", TemplateScheduler: "Default",
+			Data: []config.MediaDataConfig{{TemplatePath: "alpha"}},
+		}}
+
+		b, err := toml.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(config.Configfile, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := config.Loadallsettings(true); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	intervals := func() map[string]string {
+		out := map[string]string{}
+		for _, s := range collectSchedules() {
+			out[s.jobname] = s.interval
+		}
+
+		return out
+	}
+
+	load(config.MainConfig{})
+
+	for _, job := range []string{"ScanPhotos", "ScanGames", "GameDownloads"} {
+		if _, ok := intervals()[job]; ok {
+			t.Errorf("%s scheduled without groups", job)
+		}
+	}
+
+	load(config.MainConfig{
+		General: config.GeneralConfig{PhotoSettings: config.PhotoSettings{PhotoScanHours: 6}},
+		Media: config.MediaConfig{
+			Pictures: []config.MediaTypeConfig{
+				{Name: "family", Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}},
+			},
+			Games: []config.MediaTypeConfig{
+				{Name: "retro", Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}},
+			},
+		},
+	})
+
+	got := intervals()
+	for job, want := range map[string]string{"ScanPhotos": "6h", "ScanGames": "12h", "GameDownloads": "30m"} {
+		if got[job] != want {
+			t.Errorf("%s: interval %q, want %q", job, got[job], want)
+		}
+
+		if _, err := parseInterval(got[job]); err != nil {
+			t.Errorf("%s: %v", job, err)
+		}
 	}
 }

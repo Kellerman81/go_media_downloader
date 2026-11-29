@@ -66,7 +66,9 @@ func TestImportQualityConfigAndYearCandidate(t *testing.T) {
 func TestCheckaddmovieentryNotifiesAddedToList(t *testing.T) {
 	useTestDB(t)
 
-	if err := database.ExecNErr("insert into dbmovies (id, title, year, imdb_id) values (1, 'Heat', 1995, 'tt0113277')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbmovies (id, title, year, imdb_id) values (1, 'Heat', 1995, 'tt0113277')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -93,7 +95,9 @@ func TestCheckaddmovieentryNotifiesAddedToList(t *testing.T) {
 func TestCheckaddmovieentryExclusion(t *testing.T) {
 	useTestDB(t)
 
-	if err := database.ExecNErr("insert into dbmovies (id, title, imdb_id) values (1, 'Old', 'tt0001')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbmovies (id, title, imdb_id) values (1, 'Old', 'tt0001')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -102,17 +106,41 @@ func TestCheckaddmovieentryExclusion(t *testing.T) {
 	}
 
 	count := func(list string) int {
-		return database.Getdatarow[int](false, "select count() from movies where dbmovie_id = 1 and listname = ?", list)
+		return database.Getdatarow[int](
+			false,
+			"select count() from movies where dbmovie_id = 1 and listname = ?",
+			list,
+		)
 	}
 
-	de := &config.MediaTypeConfig{Name: "DE", NamePrefix: "movie_DE", Lists: []config.MediaListsConfig{{Name: "DE List"}}}
-	en := &config.MediaTypeConfig{Name: "EN", NamePrefix: "movie_EN", Lists: []config.MediaListsConfig{{Name: "EN List"}}}
+	de := &config.MediaTypeConfig{
+		Name:       "DE",
+		NamePrefix: "movie_DE",
+		Lists:      []config.MediaListsConfig{{Name: "DE List"}},
+	}
+	en := &config.MediaTypeConfig{
+		Name:       "EN",
+		NamePrefix: "movie_EN",
+		Lists:      []config.MediaListsConfig{{Name: "EN List"}},
+	}
 
-	if err := Checkaddmovieentry(new(uint(1)), de, &de.Lists[0], "tt0001"); err != nil || count("DE List") != 0 {
+	if err := Checkaddmovieentry(
+		new(uint(1)),
+		de,
+		&de.Lists[0],
+		"tt0001",
+	); err != nil ||
+		count("DE List") != 0 {
 		t.Errorf("excluded group: %v, %d rows", err, count("DE List"))
 	}
 
-	if err := Checkaddmovieentry(new(uint(1)), en, &en.Lists[0], "tt0001"); err != nil || count("EN List") != 1 {
+	if err := Checkaddmovieentry(
+		new(uint(1)),
+		en,
+		&en.Lists[0],
+		"tt0001",
+	); err != nil ||
+		count("EN List") != 1 {
 		t.Errorf("other group: %v, %d rows", err, count("EN List"))
 	}
 }
@@ -135,10 +163,14 @@ func TestMovieOfNewImdb(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	providers.SetTMDB(tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"))
+	providers.SetTMDB(
+		tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"),
+	)
 	t.Cleanup(func() { providers.SetTMDB(nil) })
 
-	if err := database.ExecNErr("insert into dbmovies (id, title, year, imdb_id, moviedb_id) values (9538, 'To Barcelona, with Love', 2025, 'tt36778003', 1474447)"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbmovies (id, title, year, imdb_id, moviedb_id) values (9538, 'To Barcelona, with Love', 2025, 'tt36778003', 1474447)",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -146,7 +178,10 @@ func TestMovieOfNewImdb(t *testing.T) {
 		t.Fatalf("known film: %d, want 9538", id)
 	}
 
-	if imdb := database.Getdatarow[string](false, "select imdb_id from dbmovies where id = 9538"); imdb != "tt35775356" {
+	if imdb := database.Getdatarow[string](
+		false,
+		"select imdb_id from dbmovies where id = 9538",
+	); imdb != "tt35775356" {
 		t.Errorf("imdb id %q, want the new tt35775356", imdb)
 	}
 

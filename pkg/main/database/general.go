@@ -328,6 +328,7 @@ func SetVars() {
 	defer mu.Unlock()
 
 	var totalAudioCap, totalCodecCap, totalQualityCap, totalResolutionCap int
+
 	// prepare regexes - if you don't do this - you might get a memory leak
 	DBConnect.GetresolutionsIn = getqualityregexes(
 		"select * from qualities where type=1 order by priority desc",
@@ -452,6 +453,7 @@ func SetVars() {
 
 	config.RangeSettingsMedia(func(_ string, media *config.MediaTypeConfig) error {
 		SetVarsType(media.IsType, media)
+
 		return nil
 	})
 
@@ -1394,7 +1396,11 @@ func populateTableSlugs(tableName, nameColumn string, force bool) {
 	records := GetrowsN[syncops.DbstaticTwoStringOneInt](
 		false,
 		0,
-		fmt.Sprintf("SELECT COALESCE(%s, ''), COALESCE(slug, ''), id FROM %s", nameColumn, tableName),
+		fmt.Sprintf(
+			"SELECT COALESCE(%s, ''), COALESCE(slug, ''), id FROM %s",
+			nameColumn,
+			tableName,
+		),
 	)
 	if len(records) == 0 {
 		return
@@ -1439,6 +1445,7 @@ func UpgradeIMDB() {
 	)
 	if err != nil {
 		logger.Logtype("error", 1).Err(err).Msg("migration failed")
+
 		return
 	}
 
@@ -1494,6 +1501,7 @@ func GetMediaListIDGetListname(cfgp *config.MediaTypeConfig, mediaid *uint) int 
 	if cfgp == nil {
 		logger.Logtype("error", 0).
 			Msg("the config couldnt be found")
+
 		return -1
 	}
 
@@ -1577,6 +1585,7 @@ func GetSettingTemplatesFor(key string) map[string][]string {
 	}
 
 	options := make([]string, 0, len(qualities)+1)
+
 	options = append(options, "")
 
 	for idx := range qualities {

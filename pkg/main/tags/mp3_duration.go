@@ -190,11 +190,13 @@ func mp3Duration(path string) (time.Duration, error) {
 
 	// Skip an ID3v2 tag if present (10-byte header + syncsafe size [+ footer]).
 	var hdr [10]byte
+
 	if _, err := io.ReadFull(f, hdr[:]); err != nil {
 		return 0, err
 	}
 
 	var audioStart int64
+
 	if string(hdr[0:3]) == "ID3" {
 		size := int64(hdr[6]&0x7f)<<21 | int64(hdr[7]&0x7f)<<14 |
 			int64(hdr[8]&0x7f)<<7 | int64(hdr[9]&0x7f)
@@ -228,12 +230,15 @@ func mp3Duration(path string) (time.Duration, error) {
 			continue
 		}
 
-		if h, ok := parseMP3FrameHeader(buf[i : i+4]); ok {
-			fh = h
-			frameOffset = i
-
-			break
+		h, ok := parseMP3FrameHeader(buf[i : i+4])
+		if !ok {
+			continue
 		}
+
+		fh = h
+		frameOffset = i
+
+		break
 	}
 
 	if frameOffset < 0 {
@@ -325,6 +330,7 @@ func mp3CountFrames(f *os.File, start int64) (count, walked int64) {
 		}
 
 		count++
+
 		walked += int64(flen)
 
 		if _, err := br.Discard(flen - 4); err != nil {

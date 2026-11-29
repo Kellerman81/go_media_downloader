@@ -109,7 +109,11 @@ func TestCleanupFileCache(t *testing.T) {
 	// The source notes; orphan.mkv's is old and has no conversions.
 	orphan := filepath.Join(media, "orphan.mkv")
 	for _, src := range []string{video, filepath.Join(media, "gone.mkv"), loose, sidecar, orphan} {
-		if err := os.WriteFile(filepath.Join(subs, subSourceKey(src)+subSourceExt), []byte(src), 0o644); err != nil {
+		if err := os.WriteFile(
+			filepath.Join(subs, subSourceKey(src)+subSourceExt),
+			[]byte(src),
+			0o644,
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -132,7 +136,14 @@ func TestCleanupFileCache(t *testing.T) {
 		return out
 	}
 
-	wantCovers := []string{"epthumb-7.jpg", "movie-1-123.tmp", "movie-1-t400.jpg", "movie-1.jpg", "notes.txt", "series-1.png"}
+	wantCovers := []string{
+		"epthumb-7.jpg",
+		"movie-1-123.tmp",
+		"movie-1-t400.jpg",
+		"movie-1.jpg",
+		"notes.txt",
+		"series-1.png",
+	}
 	if got := names(covers); !slices.Equal(got, wantCovers) {
 		t.Errorf("covers left: %v, want %v", got, wantCovers)
 	}

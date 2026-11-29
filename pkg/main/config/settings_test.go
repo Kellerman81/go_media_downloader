@@ -47,10 +47,17 @@ func TestGetMusicMetaSourcePriority(t *testing.T) {
 		t.Errorf("defaults = %v, want %v", got, want)
 	}
 
-	useSnapshot(t, &ConfigSnapshot{General: &GeneralConfig{
-		MusicMetaSourcePriority: []string{"lastfm", "discogs", "acoustid"},
-		LastFMAPIKey:            "key",
-	}})
+	useSnapshot(
+		t,
+		&ConfigSnapshot{
+			General: &GeneralConfig{
+				MetadataSources: MetadataSources{
+					MusicMetaSourcePriority: []string{"lastfm", "discogs", "acoustid"},
+				},
+				ProviderKeys: ProviderKeys{LastFMAPIKey: "key"},
+			},
+		},
+	)
 
 	if got := GetMusicMetaSourcePriority(); !slices.Equal(got, []string{"lastfm", "discogs"}) {
 		t.Errorf("configured = %v", got)
@@ -58,9 +65,16 @@ func TestGetMusicMetaSourcePriority(t *testing.T) {
 }
 
 func TestGetMusicSourcePenalty(t *testing.T) {
-	useSnapshot(t, &ConfigSnapshot{General: &GeneralConfig{
-		MusicMetaSourcePenalties: map[string]float64{"deezer": 0.05},
-	}})
+	useSnapshot(
+		t,
+		&ConfigSnapshot{
+			General: &GeneralConfig{
+				MetadataSources: MetadataSources{
+					MusicMetaSourcePenalties: map[string]float64{"deezer": 0.05},
+				},
+			},
+		},
+	)
 
 	if got := GetMusicSourcePenalty("deezer"); got != 0.05 {
 		t.Errorf("deezer = %v", got)
@@ -97,7 +111,10 @@ func TestSettingsRangesAndLists(t *testing.T) {
 	var lists []string
 
 	RangeSettingsMediaLists("movie_EN", func(l *MediaListsConfig) { lists = append(lists, l.Name) })
-	RangeSettingsMediaLists("does-not-exist", func(*MediaListsConfig) { t.Error("called for a missing media key") })
+	RangeSettingsMediaLists(
+		"does-not-exist",
+		func(*MediaListsConfig) { t.Error("called for a missing media key") },
+	)
 
 	if !slices.Equal(lists, []string{"imdb", "trakt"}) {
 		t.Errorf("RangeSettingsMediaLists = %v", lists)
@@ -154,10 +171,31 @@ func TestFfprobeExecutable(t *testing.T) {
 	}
 
 	for setting, want := range map[string]string{"": name, dir: filepath.Join(dir, name), prog: prog} {
-		useSnapshot(t, &ConfigSnapshot{General: &GeneralConfig{FfprobePath: setting}})
+		useSnapshot(
+			t,
+			&ConfigSnapshot{
+				General: &GeneralConfig{ExternalTools: ExternalTools{FfprobePath: setting}},
+			},
+		)
 
 		if got := FfprobeExecutable(); got != want {
 			t.Errorf("%q: got %q, want %q", setting, got, want)
 		}
+	}
+}
+
+func TestWantsSystem(t *testing.T) {
+	q := &QualityConfig{WantedSystem: []string{"snes", "DOS"}}
+
+	if !q.WantsSystem("dos") || !q.WantsSystem("SNES") || q.WantsSystem("psx") {
+		t.Error("wanted_system not applied")
+	}
+
+	if !(&QualityConfig{}).WantsSystem("psx") {
+		t.Error("an empty wanted_system must accept every system")
+	}
+
+	if (*QualityConfig)(nil).WantsSystem("snes") {
+		t.Error("no quality profile accepts nothing")
 	}
 }

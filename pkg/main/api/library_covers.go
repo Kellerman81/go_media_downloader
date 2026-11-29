@@ -72,11 +72,13 @@ func HandleLibraryCover(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if _, ok := coverSources[c.Param("type")]; !ok || err != nil {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	if k := libKindByType(c.Param("type")); k == nil || !accessOf(c).allowsDB(k, &id) {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -151,12 +153,30 @@ func mediaServerCover(kind string, id *uint64) (string, error) {
 
 	switch kind {
 	case "movie":
-		imdb = database.Getdatarow[string](false, "SELECT COALESCE(imdb_id, '') FROM dbmovies WHERE id = ?", id)
-		tmdb = database.Getdatarow[int](false, "SELECT COALESCE(moviedb_id, 0) FROM dbmovies WHERE id = ?", id)
+		imdb = database.Getdatarow[string](
+			false,
+			"SELECT COALESCE(imdb_id, '') FROM dbmovies WHERE id = ?",
+			id,
+		)
+		tmdb = database.Getdatarow[int](
+			false,
+			"SELECT COALESCE(moviedb_id, 0) FROM dbmovies WHERE id = ?",
+			id,
+		)
+
 	case "series":
 		msKind = "show"
-		imdb = database.Getdatarow[string](false, "SELECT COALESCE(imdb_id, '') FROM dbseries WHERE id = ?", id)
-		tvdb = database.Getdatarow[int](false, "SELECT COALESCE(thetvdb_id, 0) FROM dbseries WHERE id = ?", id)
+		imdb = database.Getdatarow[string](
+			false,
+			"SELECT COALESCE(imdb_id, '') FROM dbseries WHERE id = ?",
+			id,
+		)
+		tvdb = database.Getdatarow[int](
+			false,
+			"SELECT COALESCE(thetvdb_id, 0) FROM dbseries WHERE id = ?",
+			id,
+		)
+
 	default:
 		return "", errNoCover
 	}
@@ -168,8 +188,10 @@ func mediaServerCover(kind string, id *uint64) (string, error) {
 
 	path, err := cachedCover(kind, *id, server, posterURL)
 	if err != nil {
-		logger.Logtype("debug", 0).Err(errors.New(strings.ReplaceAll(err.Error(), posterURL, "<"+server+">"))).
-			Str("source", server).Msg("Media server cover not loadable")
+		logger.Logtype("debug", 0).
+			Err(errors.New(strings.ReplaceAll(err.Error(), posterURL, "<"+server+">"))).
+			Str("source", server).
+			Msg("Media server cover not loadable")
 	}
 
 	return path, err
@@ -200,8 +222,11 @@ func localCover(kind string, id *uint64) (string, error) {
 		order = "COALESCE(disc_number, 0), COALESCE(track_number, 0), location"
 	}
 
-	loc := database.Getdatarow[string](false,
-		"SELECT location FROM "+src[0]+" WHERE "+src[1]+" = ? AND location != '' ORDER BY "+order+" LIMIT 1", id)
+	loc := database.Getdatarow[string](
+		false,
+		"SELECT location FROM "+src[0]+" WHERE "+src[1]+" = ? AND location != '' ORDER BY "+order+" LIMIT 1",
+		id,
+	)
 	if loc == "" {
 		return "", errNoCover
 	}
@@ -272,7 +297,12 @@ func cachedCover(kind string, id uint64, key, fetchURL string) (string, error) {
 // key, storing what load returns (the image and its content type or file
 // extension) when the cache has none from that source; one load per item
 // at a time, failures wait coverRetryAfter.
-func cachedCoverWith(kind string, id uint64, key string, load func() ([]byte, string, error)) (string, error) {
+func cachedCoverWith(
+	kind string,
+	id uint64,
+	key string,
+	load func() ([]byte, string, error),
+) (string, error) {
 	base := kind + "-" + strconv.FormatUint(id, 10)
 	tag := coverSrcTag(key)
 	dir := coverCacheDir()
@@ -282,7 +312,10 @@ func cachedCoverWith(kind string, id uint64, key string, load func() ([]byte, st
 	}
 
 	failKey := base + ":" + tag
-	if failed, ok := coverFailures.Load(failKey); ok && time.Since(failed.(time.Time)) < coverRetryAfter {
+	if failed, ok := coverFailures.Load(
+		failKey,
+	); ok &&
+		time.Since(failed.(time.Time)) < coverRetryAfter {
 		return "", errNoCover
 	}
 
@@ -297,6 +330,7 @@ func cachedCoverWith(kind string, id uint64, key string, load func() ([]byte, st
 	data, typ, err := load()
 	if err == nil {
 		var path string
+
 		if path, err = saveCover(dir, base, tag, data, typ); err == nil {
 			return path, nil
 		}
@@ -372,7 +406,12 @@ func readCover(r io.Reader) ([]byte, error) {
 
 // downloadCover loads an image and its content type.
 func downloadCover(fetchURL string) ([]byte, string, error) {
-	resp, err := coverClient.Get(fetchURL)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, fetchURL, nil)
+	if err != nil {
+		return nil, "", err
+	}
+
+	resp, err := coverClient.Do(req) // the client has its own timeout
 	if err != nil {
 		return nil, "", err
 	}
@@ -411,6 +450,7 @@ func storeCover(dir, base, typeOrExt string, r io.Reader) (string, error) {
 
 	if err != nil {
 		os.Remove(tmp.Name())
+
 		return "", err
 	}
 
@@ -418,12 +458,14 @@ func storeCover(dir, base, typeOrExt string, r io.Reader) (string, error) {
 	// over the share too.
 	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
 		os.Remove(tmp.Name())
+
 		return "", err
 	}
 
 	path := filepath.Join(dir, base+coverExt(typeOrExt))
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		os.Remove(tmp.Name())
+
 		return "", err
 	}
 
@@ -459,8 +501,10 @@ func frameCover(kind string, id *uint64) (string, error) {
 // (/admin/library/thumb/episode/:id, a serie_episode_files ID).
 func HandleLibraryThumb(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if c.Param("kind") != "episode" || err != nil || !accessOf(c).allowsFile(libKindByType("series"), &id) {
+	if c.Param("kind") != "episode" || err != nil ||
+		!accessOf(c).allowsFile(libKindByType("series"), &id) {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -480,12 +524,25 @@ func HandleLibraryThumb(c *gin.Context) {
 // serie_episode_files ID): the episode's image from TheTVDB, else a cached
 // frame of the file.
 func episodeThumbFile(id uint64) (string, error) {
-	de := database.Getdatarow[uint64](false, "SELECT COALESCE(dbserie_episode_id, 0) FROM serie_episode_files WHERE id = ?", &id)
-	if p, err := cachedColumnImage("episode", de, "SELECT COALESCE(poster, '') FROM dbserie_episodes WHERE id = ?", tvdbImageBase); err == nil {
+	de := database.Getdatarow[uint64](
+		false,
+		"SELECT COALESCE(dbserie_episode_id, 0) FROM serie_episode_files WHERE id = ?",
+		&id,
+	)
+	if p, err := cachedColumnImage(
+		"episode",
+		de,
+		"SELECT COALESCE(poster, '') FROM dbserie_episodes WHERE id = ?",
+		tvdbImageBase,
+	); err == nil {
 		return p, nil
 	}
 
-	loc := database.Getdatarow[string](false, "SELECT location FROM serie_episode_files WHERE id = ?", &id)
+	loc := database.Getdatarow[string](
+		false,
+		"SELECT location FROM serie_episode_files WHERE id = ?",
+		&id,
+	)
 	if loc == "" {
 		return "", errNoCover
 	}
@@ -544,7 +601,8 @@ func grabFrame(loc string) ([]byte, error) {
 	}
 
 	out, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", strconv.FormatFloat(at, 'f', 1, 64),
-		"-i", loc, "-frames:v", "1", "-vf", "scale=480:-2", "-f", "image2", "-c:v", "mjpeg", "-q:v", "4", "pipe:1").Output()
+		"-i", loc, "-frames:v", "1", "-vf", "scale=480:-2", "-f", "image2", "-c:v", "mjpeg", "-q:v", "4", "pipe:1").
+		Output()
 	if err != nil {
 		return nil, fmt.Errorf("frame of %s: %w", loc, err)
 	}

@@ -25,11 +25,16 @@ func TestDeleteWithExclusion(t *testing.T) {
 	}
 
 	admin := &Session{UserID: DefaultUsername, Role: database.RoleAdmin}
-	if w := callAs(admin, HandleLibraryDelete, url.Values{"type": {"movie"}, "id": {"2"}, "exclude": {"1"}}); w.Code != http.StatusOK {
+	if w := callAs(
+		admin,
+		HandleLibraryDelete,
+		url.Values{"type": {"movie"}, "id": {"2"}, "exclude": {"1"}},
+	); w.Code != http.StatusOK {
 		t.Fatalf("delete: %d %s", w.Code, w.Body)
 	}
 
-	if !database.ImportExcluded("movie", "movie_DE", new(uint(2))) || database.ImportExcluded("movie", "movie_EN", new(uint(2))) {
+	if !database.ImportExcluded("movie", "movie_DE", new(uint(2))) ||
+		database.ImportExcluded("movie", "movie_EN", new(uint(2))) {
 		t.Error("not excluded for DE only")
 	}
 

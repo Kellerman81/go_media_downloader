@@ -5,10 +5,26 @@ package logger
 func LuceneEscapeTo(buf *AddBuffer, s string) {
 	for _, c := range s {
 		switch c {
-		case '+', '-', '!', '(', ')', '{', '}', '[', ']', '^', '"', '~', '*', '?', ':', '\\', '/':
-			buf.WriteByte('\\')
-		case '&', '|':
-			// && and || are two-character operators; escape each rune individually.
+		// && and || are two-character operators: each rune is escaped.
+		case '+',
+			'-',
+			'!',
+			'(',
+			')',
+			'{',
+			'}',
+			'[',
+			']',
+			'^',
+			'"',
+			'~',
+			'*',
+			'?',
+			':',
+			'\\',
+			'/',
+			'&',
+			'|':
 			buf.WriteByte('\\')
 		}
 

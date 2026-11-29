@@ -15,10 +15,22 @@ func TestListJobEnabled(t *testing.T) {
 		list config.MediaListsConfig
 		want bool
 	}{
-		{"disabled media list", config.MediaListsConfig{Enabled: false, CfgList: &config.ListsConfig{Enabled: true}}, false},
+		{
+			"disabled media list",
+			config.MediaListsConfig{Enabled: false, CfgList: &config.ListsConfig{Enabled: true}},
+			false,
+		},
 		{"no template list", config.MediaListsConfig{Enabled: true}, false},
-		{"disabled template list", config.MediaListsConfig{Enabled: true, CfgList: &config.ListsConfig{Enabled: false}}, false},
-		{"enabled", config.MediaListsConfig{Enabled: true, CfgList: &config.ListsConfig{Enabled: true}}, true},
+		{
+			"disabled template list",
+			config.MediaListsConfig{Enabled: true, CfgList: &config.ListsConfig{Enabled: false}},
+			false,
+		},
+		{
+			"enabled",
+			config.MediaListsConfig{Enabled: true, CfgList: &config.ListsConfig{Enabled: true}},
+			true,
+		},
 	}
 
 	for _, tt := range tests {

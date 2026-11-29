@@ -308,16 +308,29 @@ func TestMP3WritePreservesUnmodelledFrames(t *testing.T) {
 
 	tag.SetVersion(3)
 	tag.AddFrame("TYER", id3v2.TextFrame{Encoding: id3v2.EncodingISO, Text: "1987"})
-	tag.AddFrame("POPM", id3v2.PopularimeterFrame{Email: "a@b", Rating: 200, Counter: big.NewInt(5)})
+	tag.AddFrame(
+		"POPM",
+		id3v2.PopularimeterFrame{Email: "a@b", Rating: 200, Counter: big.NewInt(5)},
+	)
 	tag.AddFrame("PRIV", id3v2.UnknownFrame{Body: []byte("owner\x00secret")})
-	tag.AddFrame("TXXX", id3v2.UserDefinedTextFrame{Encoding: id3v2.EncodingUTF8, Description: "MyKey", Value: "keep"})
+	tag.AddFrame(
+		"TXXX",
+		id3v2.UserDefinedTextFrame{
+			Encoding:    id3v2.EncodingUTF8,
+			Description: "MyKey",
+			Value:       "keep",
+		},
+	)
 	tag.AddFrame("TXXX", id3v2.UserDefinedTextFrame{
 		Encoding: id3v2.EncodingUTF8, Description: "REPLAYGAIN_TRACK_GAIN", Value: "-4.20 dB",
 	})
 	tag.AddFrame("TXXX", id3v2.UserDefinedTextFrame{
 		Encoding: id3v2.EncodingUTF8, Description: "MUSICBRAINZ_ALBUMID", Value: "old-rel",
 	})
-	tag.AddFrame("UFID", id3v2.UFIDFrame{OwnerIdentifier: "http://example.org", Identifier: []byte("x1")})
+	tag.AddFrame(
+		"UFID",
+		id3v2.UFIDFrame{OwnerIdentifier: "http://example.org", Identifier: []byte("x1")},
+	)
 	tag.AddFrame("APIC", id3v2.PictureFrame{
 		Encoding: id3v2.EncodingUTF8, MimeType: "image/jpeg", PictureType: id3v2.PTBackCover,
 		Description: "back", Picture: []byte{0xFF, 0xD8, 0xFF, 1},
@@ -331,7 +344,11 @@ func TestMP3WritePreservesUnmodelledFrames(t *testing.T) {
 
 	h := NewMP3Handler()
 
-	if err := h.WriteTags(context.Background(), path, &AudioTags{Title: "New", MBReleaseID: "new-rel"}); err != nil {
+	if err := h.WriteTags(
+		context.Background(),
+		path,
+		&AudioTags{Title: "New", MBReleaseID: "new-rel"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -340,8 +357,15 @@ func TestMP3WritePreservesUnmodelledFrames(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got.Title != "New" || got.Year != 1987 || got.ReplayGainTrack != -4.2 || got.MBReleaseID != "new-rel" {
-		t.Fatalf("title=%q year=%d rg=%v rel=%q", got.Title, got.Year, got.ReplayGainTrack, got.MBReleaseID)
+	if got.Title != "New" || got.Year != 1987 || got.ReplayGainTrack != -4.2 ||
+		got.MBReleaseID != "new-rel" {
+		t.Fatalf(
+			"title=%q year=%d rg=%v rel=%q",
+			got.Title,
+			got.Year,
+			got.ReplayGainTrack,
+			got.MBReleaseID,
+		)
 	}
 
 	tag, err = id3v2.Open(path, id3v2.Options{Parse: true})
@@ -363,7 +387,8 @@ func TestMP3WritePreservesUnmodelledFrames(t *testing.T) {
 		}
 	}
 
-	if descs["MyKey"] != 1 || descs["MUSICBRAINZ_ALBUMID"] != 0 || descs["MusicBrainz Album Id"] != 1 {
+	if descs["MyKey"] != 1 || descs["MUSICBRAINZ_ALBUMID"] != 0 ||
+		descs["MusicBrainz Album Id"] != 1 {
 		t.Errorf("TXXX after write: %v", descs)
 	}
 
@@ -381,7 +406,11 @@ func TestMP3WritePreservesUnmodelledFrames(t *testing.T) {
 	defer tag.Close()
 
 	if len(tag.GetFrames("TYER")) != 0 || tag.GetTextFrame("TDRC").Text != "2001" {
-		t.Errorf("year frames: TYER=%d TDRC=%q", len(tag.GetFrames("TYER")), tag.GetTextFrame("TDRC").Text)
+		t.Errorf(
+			"year frames: TYER=%d TDRC=%q",
+			len(tag.GetFrames("TYER")),
+			tag.GetTextFrame("TDRC").Text,
+		)
 	}
 
 	if got, _ := h.ReadTags(path); got.MBRecordingID != "" {

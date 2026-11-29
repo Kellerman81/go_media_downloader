@@ -24,7 +24,15 @@ func TestChecknzbtitleB(t *testing.T) {
 
 	for _, tt := range tests {
 		if got := ChecknzbtitleB(tt.title, "", tt.nzb, tt.pm1, tt.year); got != tt.want {
-			t.Errorf("ChecknzbtitleB(%q, %q, %d, %t) = %t, want %t", tt.title, tt.nzb, tt.year, tt.pm1, got, tt.want)
+			t.Errorf(
+				"ChecknzbtitleB(%q, %q, %d, %t) = %t, want %t",
+				tt.title,
+				tt.nzb,
+				tt.year,
+				tt.pm1,
+				got,
+				tt.want,
+			)
 		}
 	}
 }

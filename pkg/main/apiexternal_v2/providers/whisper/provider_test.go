@@ -24,7 +24,10 @@ func TestDetectLanguage(t *testing.T) {
 		gotFile = string(b)
 
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"detected_language":"german","language_code":"de","confidence":0.93}`)
+		_, _ = io.WriteString(
+			w,
+			`{"detected_language":"german","language_code":"de","confidence":0.93}`,
+		)
 	}))
 	defer srv.Close()
 

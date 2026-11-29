@@ -25,19 +25,30 @@ func TestLibraryCollections(t *testing.T) {
 	}
 
 	_, out := libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all&view=collections")
-	if !strings.Contains(out, "The Fast and the Furious Collection") || strings.Contains(out, "Single Collection") ||
-		!strings.Contains(out, "libShowCollection(9485)") || !strings.Contains(out, "/api/admin/library/cover/movie/3") ||
+	if !strings.Contains(out, "The Fast and the Furious Collection") ||
+		strings.Contains(out, "Single Collection") ||
+		!strings.Contains(out, "libShowCollection(9485)") ||
+		!strings.Contains(out, "/api/admin/library/cover/movie/3") ||
 		!strings.Contains(out, "2003–2007") {
 		t.Errorf("collections view:\n%.3000s", out)
 	}
 
-	if _, out := libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all&view=collections&q=nothing"); strings.Contains(out, "Furious") {
+	if _, out := libGet(
+		t,
+		HandleLibraryGrid,
+		"group=movie_EN&filter=all&view=collections&q=nothing",
+	); strings.Contains(
+		out,
+		"Furious",
+	) {
 		t.Errorf("search on collection names:\n%.2000s", out)
 	}
 
 	_, out = libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all&coll=9485")
-	if strings.Count(out, `class="lib-card"`) != 3 || !strings.Contains(out, "libShowCollection(0)") ||
-		!strings.Contains(out, "Movie 05") || strings.Contains(out, "Movie 09") {
+	if strings.Count(out, `class="lib-card"`) != 3 ||
+		!strings.Contains(out, "libShowCollection(0)") ||
+		!strings.Contains(out, "Movie 05") ||
+		strings.Contains(out, "Movie 09") {
 		t.Errorf("collection filter:\n%.3000s", out)
 	}
 }

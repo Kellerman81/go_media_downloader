@@ -184,34 +184,40 @@ func (s *Scraper) getOrCreateSerie(_ context.Context) error {
 //   - error: Any errors during fetch or parse
 func (s *Scraper) fetchPage(ctx context.Context, pageNum int) (*html.Node, error) {
 	// Build URL based on pagination type
-	var url string
+	var pageURL string
+
 	if s.config.PageURLPattern != "" {
 		// Use custom pattern
 		var pageValue int
+
 		if s.config.PaginationType == "offset" {
 			pageValue = pageNum * s.config.PageIncrement
 		} else {
 			pageValue = pageNum + 1 // Convert 0-indexed to 1-indexed
 		}
 
-		url = strings.ReplaceAll(s.config.PageURLPattern, "{page}", fmt.Sprintf("%d", pageValue))
+		pageURL = strings.ReplaceAll(
+			s.config.PageURLPattern,
+			"{page}",
+			fmt.Sprintf("%d", pageValue),
+		)
 	} else {
-		url = s.config.StartURL
+		pageURL = s.config.StartURL
 	}
 
-	return s.fetchURL(ctx, url)
+	return s.fetchURL(ctx, pageURL)
 }
 
 // fetchURL loads and parses one page, after the site's wait time.
-func (s *Scraper) fetchURL(ctx context.Context, url string) (*html.Node, error) {
-	req, err := pageRequest(ctx, s.config.ChromeURL, url)
+func (s *Scraper) fetchURL(ctx context.Context, pageURL string) (*html.Node, error) {
+	req, err := pageRequest(ctx, s.config.ChromeURL, pageURL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
 	// Enforce the configured delay per site (host), shared across all scraper
 	// configs targeting the same site rather than only between this scrape's pages.
-	sitethrottle.Wait(ctx, siteHost(url), time.Duration(s.config.WaitSeconds)*time.Second)
+	sitethrottle.Wait(ctx, siteHost(pageURL), time.Duration(s.config.WaitSeconds)*time.Second)
 
 	resp, err := s.client.Do(req)
 	if err != nil {
@@ -301,6 +307,7 @@ func (*Scraper) extractActors(node *html.Node, xpath string) string {
 	}
 
 	var actors []string
+
 	for _, actorNode := range actorNodes {
 		actor := strings.TrimSpace(htmlquery.InnerText(actorNode))
 		if actor != "" {
@@ -398,7 +405,8 @@ func episodeOverview(plot, actors string) string {
 // scenePlot loads the plot from the scene's own page when ScenePlotXPath is
 // set, the episode has no plot yet and the run's page budget allows it.
 func (s *Scraper) scenePlot(ctx context.Context, episodeURL, storedOverview, actors string) string {
-	if s.config.ScenePlotXPath == "" || episodeURL == "" || s.scenePlotFetches >= maxScenePlotFetches ||
+	if s.config.ScenePlotXPath == "" || episodeURL == "" ||
+		s.scenePlotFetches >= maxScenePlotFetches ||
 		(storedOverview != "" && storedOverview != actors) {
 		return ""
 	}
@@ -408,7 +416,8 @@ func (s *Scraper) scenePlot(ctx context.Context, episodeURL, storedOverview, act
 	doc, err := s.fetchURL(ctx, episodeURL)
 	if err != nil {
 		logger.Logtype(logger.StatusWarning, 0).Err(err).
-			Str("site", s.config.SiteName).Str("url", episodeURL).Msg("Failed to load scene page for the plot")
+			Str("site", s.config.SiteName).
+			Str("url", episodeURL).Msg("Failed to load scene page for the plot")
 
 		return ""
 	}
@@ -434,8 +443,13 @@ func (s *Scraper) createEpisode(
 	)
 
 	var stored string
+
 	if existingID > 0 {
-		stored = database.Getdatarow[string](false, "SELECT COALESCE(overview, '') FROM dbserie_episodes WHERE id = ?", &existingID)
+		stored = database.Getdatarow[string](
+			false,
+			"SELECT COALESCE(overview, '') FROM dbserie_episodes WHERE id = ?",
+			&existingID,
+		)
 	}
 
 	if plot == "" {
@@ -597,7 +611,7 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 			title := s.extractText(sceneNode, s.config.TitleXPath, s.config.TitleAttribute)
 			// Resolve possibly-relative hrefs against the page base so the stored
 			// scraper URL is usable for re-scraping later.
-			url := resolveURL(
+			pageURL := resolveURL(
 				s.config.StartURL,
 				s.extractText(sceneNode, s.config.URLXPath, s.config.URLAttribute),
 			)
@@ -605,6 +619,7 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 			actors := s.extractActors(sceneNode, s.config.ActorsXPath)
 
 			var plot string
+
 			if s.config.PlotXPath != "" {
 				plot = s.extractText(sceneNode, s.config.PlotXPath, "")
 			}
@@ -633,7 +648,7 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 			}
 
 			// Create episode
-			if err := s.createEpisode(ctx, title, url, date, actors, plot); err != nil {
+			if err := s.createEpisode(ctx, title, pageURL, date, actors, plot); err != nil {
 				logger.Logtype(logger.StatusError, 0).
 					Err(err).
 					Str("site", s.config.SiteName).

@@ -4,10 +4,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/goccy/go-json"
-
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/audible"
+	"github.com/goccy/go-json"
 )
 
 // parseAudnexDate parses Audnex release dates, which are ISO timestamps
@@ -28,6 +27,7 @@ type flexibleFloat float64
 func (f *flexibleFloat) UnmarshalJSON(data []byte) error {
 	// Try to unmarshal as float64 first
 	var floatVal float64
+
 	if err := json.Unmarshal(data, &floatVal); err == nil {
 		*f = flexibleFloat(floatVal)
 		return nil
@@ -35,6 +35,7 @@ func (f *flexibleFloat) UnmarshalJSON(data []byte) error {
 
 	// Try to unmarshal as string
 	var strVal string
+
 	if err := json.Unmarshal(data, &strVal); err == nil {
 		if strVal == "" {
 			*f = 0
@@ -44,7 +45,7 @@ func (f *flexibleFloat) UnmarshalJSON(data []byte) error {
 		parsed, err := strconv.ParseFloat(strVal, 64)
 		if err != nil {
 			*f = 0
-			return nil // Don't fail on parse errors, just use 0
+			return nil //nolint:nilerr // an unparsable number reads as 0
 		}
 
 		*f = flexibleFloat(parsed)
@@ -120,6 +121,7 @@ type flexibleSeriesList []audnexSeries
 func (f *flexibleSeriesList) UnmarshalJSON(data []byte) error {
 	// Try to unmarshal as array first
 	var arr []audnexSeries
+
 	if err := json.Unmarshal(data, &arr); err == nil {
 		*f = arr
 		return nil
@@ -127,19 +129,20 @@ func (f *flexibleSeriesList) UnmarshalJSON(data []byte) error {
 
 	// Try to unmarshal as single object
 	var single audnexSeries
+
 	if err := json.Unmarshal(data, &single); err == nil {
 		// Only add if it has meaningful data
 		if single.ASIN != "" || single.Name != "" {
 			*f = []audnexSeries{single}
 		} else {
-			*f = []audnexSeries{}
+			*f = make([]audnexSeries, 0)
 		}
 
 		return nil
 	}
 
 	// Default to empty slice
-	*f = []audnexSeries{}
+	*f = make([]audnexSeries, 0)
 
 	return nil
 }

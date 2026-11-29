@@ -40,7 +40,8 @@ func buildURL(
 	switch {
 	case rss && row.Customrssurl != "":
 		// Documented as a path below the indexer URL or a full URL.
-		if !strings.HasPrefix(row.Customrssurl, "http://") && !strings.HasPrefix(row.Customrssurl, "https://") {
+		if !strings.HasPrefix(row.Customrssurl, "http://") &&
+			!strings.HasPrefix(row.Customrssurl, "https://") {
 			bld.WriteString(strings.TrimRight(row.URL, "/"))
 
 			if !strings.HasPrefix(row.Customrssurl, "/") {
@@ -55,6 +56,7 @@ func buildURL(
 
 			dlWritten = true
 		}
+
 	case !rss && row.Customurl != "":
 		// Customurl may be a path below the indexer URL or a full URL.
 		endpoint := CustomEndpoint(row.Customurl, row.Customapi, row.Apikey)
@@ -73,6 +75,7 @@ func buildURL(
 
 			dlWritten = true
 		}
+
 	case row.Customapi != "":
 		bld.WriteString(row.URL)
 
@@ -146,6 +149,7 @@ func buildURL(
 	for idx := range cfgqual.Indexer {
 		if strings.EqualFold(cfgqual.Indexer[idx].TemplateIndexer, row.Name) {
 			bld.WriteString(cfgqual.Indexer[idx].AdditionalQueryParams)
+
 			break
 		}
 	}
@@ -174,6 +178,7 @@ func (p *Provider) process(
 	}
 
 	var firstid string
+
 	for idx := range result {
 		if firstid == "" {
 			firstid = result[idx].NZB.ID
@@ -402,4 +407,48 @@ func (p *Provider) QueryRSS(
 	}
 
 	return firstid, err
+}
+
+// QuerySearch searches the indexer by free text in the given categories
+// (comma-separated newznab ids), outside a media group's quality profile:
+// the games category uses it.
+func (p *Provider) QuerySearch(
+	ctx context.Context,
+	cfgind *config.IndexersConfig,
+	query, categories string,
+) ([]apiexternal_v2.Nzbwithprio, error) {
+	if query == "" {
+		return nil, nil
+	}
+
+	qual := &config.QualityConfig{
+		Name: "search",
+		Indexer: []config.QualityIndexerConfig{
+			{TemplateIndexer: cfgind.Name, CategoriesIndexer: categories},
+		},
+	}
+
+	b := logger.PlAddBuffer.Get()
+	defer logger.PlAddBuffer.Put(b)
+
+	b.WriteString("&t=search&q=")
+	b.WriteString(url.QueryEscape(query))
+
+	if cfgind.MaxEntries != 0 {
+		b.WriteString(bqlimit)
+		b.WriteUInt16(cfgind.MaxEntries)
+	}
+
+	var results apiexternal_v2.NzbSlice
+
+	_, _, err := p.process(
+		ctx,
+		cfgind,
+		qual,
+		buildURL(false, 0, qual, cfgind, b.Bytes()),
+		"",
+		&results,
+	)
+
+	return results.Arr, err
 }

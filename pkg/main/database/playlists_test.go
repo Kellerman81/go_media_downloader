@@ -16,11 +16,21 @@ func TestPlaylists(t *testing.T) {
 		t.Fatalf("create: %+v, %v", mine, err)
 	}
 
-	if err := SavePlaylist(&Playlist{Username: "bea", Name: "evening"}); !errors.Is(err, ErrPlaylistExists) {
+	if err := SavePlaylist(
+		&Playlist{Username: "bea", Name: "evening"},
+	); !errors.Is(
+		err,
+		ErrPlaylistExists,
+	) {
 		t.Errorf("duplicate name: %v", err)
 	}
 
-	if err := SavePlaylist(&Playlist{Username: "bea", Name: "  "}); !errors.Is(err, ErrPlaylistName) {
+	if err := SavePlaylist(
+		&Playlist{Username: "bea", Name: "  "},
+	); !errors.Is(
+		err,
+		ErrPlaylistName,
+	) {
 		t.Errorf("empty name: %v", err)
 	}
 
@@ -70,7 +80,12 @@ func TestPlaylists(t *testing.T) {
 		t.Errorf("lists of cid: %+v", lists)
 	}
 
-	if err := RemovePlaylistItem("bea", &mine.ID, &got[0].ID); err != nil || len(GetPlaylistItems(&mine.ID)) != 2 {
+	if err := RemovePlaylistItem(
+		"bea",
+		&mine.ID,
+		&got[0].ID,
+	); err != nil ||
+		len(GetPlaylistItems(&mine.ID)) != 2 {
 		t.Errorf("remove: %v", err)
 	}
 
@@ -78,7 +93,11 @@ func TestPlaylists(t *testing.T) {
 		t.Errorf("cid deleted bea's list: %v", err)
 	}
 
-	if err := DeletePlaylist("bea", &mine.ID); err != nil || len(GetPlaylistItems(&mine.ID)) != 0 || len(GetPlaylists("bea")) != 0 {
+	if err := DeletePlaylist(
+		"bea",
+		&mine.ID,
+	); err != nil || len(GetPlaylistItems(&mine.ID)) != 0 ||
+		len(GetPlaylists("bea")) != 0 {
 		t.Errorf("delete: %v", err)
 	}
 }

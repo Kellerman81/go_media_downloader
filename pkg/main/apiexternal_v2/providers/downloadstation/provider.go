@@ -23,7 +23,9 @@ const (
 	errNoAuth = 119 // "SID not found": the session expired
 )
 
-var errNoTaskAPI = errors.New("download station: no task API found - is Download Station installed?")
+var errNoTaskAPI = errors.New(
+	"download station: no task API found - is Download Station installed?",
+)
 
 // Provider talks to one DiskStation.
 type Provider struct {
@@ -41,11 +43,14 @@ type apiInfo struct {
 }
 
 type apiResponse[T any] struct {
-	Success bool `json:"success"`
-	Data    T    `json:"data"`
-	Error   struct {
-		Code int `json:"code"`
-	} `json:"error"`
+	Success bool             `json:"success"`
+	Data    T                `json:"data"`
+	Error   apiResponseError `json:"error"`
+}
+
+// apiResponseError is the Error part of apiResponse.
+type apiResponseError struct {
+	Code int `json:"code"`
 }
 
 type apiError int
@@ -68,7 +73,15 @@ func (*Provider) GetProviderName() string { return "downloadstation" }
 
 func get[T any](ctx context.Context, p *Provider, path string, q url.Values) (T, error) {
 	var resp apiResponse[T]
-	if err := p.MakeRequest(ctx, http.MethodGet, "/"+path+"?"+q.Encode(), nil, &resp, nil); err != nil {
+
+	if err := p.MakeRequest(
+		ctx,
+		http.MethodGet,
+		"/"+path+"?"+q.Encode(),
+		nil,
+		&resp,
+		nil,
+	); err != nil {
 		return resp.Data, err
 	}
 
@@ -105,8 +118,17 @@ func (p *Provider) session(ctx context.Context) (map[string]apiInfo, string, err
 		data, err := get[struct {
 			SID string `json:"sid"`
 		}](ctx, p, auth.Path, url.Values{
-			"api": {apiAuth}, "version": {strconv.Itoa(min(auth.MaxVersion, authMaxV))}, "method": {"login"},
-			"account": {p.username}, "passwd": {p.password}, "session": {"DownloadStation"}, "format": {"sid"},
+			"api": {
+				apiAuth,
+			},
+			"version": {strconv.Itoa(min(auth.MaxVersion, authMaxV))},
+			"method":  {"login"},
+			"account": {
+				p.username,
+			},
+			"passwd":  {p.password},
+			"session": {"DownloadStation"},
+			"format":  {"sid"},
 		})
 		if err != nil {
 			return nil, "", err
@@ -120,6 +142,7 @@ func (p *Provider) session(ctx context.Context) (map[string]apiInfo, string, err
 
 func (p *Provider) dropSession() {
 	p.mu.Lock()
+
 	p.sid = ""
 	p.mu.Unlock()
 }
@@ -136,6 +159,7 @@ func (p *Provider) create(ctx context.Context, rawURL, destination string) error
 
 	if task, ok := apis[apiTask2]; ok {
 		path = task.Path
+
 		q.Set("api", apiTask2)
 		q.Set("version", "2")
 		q.Set("type", "url")
@@ -143,6 +167,7 @@ func (p *Provider) create(ctx context.Context, rawURL, destination string) error
 		q.Set("create_list", "false")
 	} else if task, ok := apis[apiTask1]; ok {
 		path = task.Path
+
 		q.Set("api", apiTask1)
 		q.Set("version", "1")
 		q.Set("uri", rawURL)
@@ -168,6 +193,7 @@ func (p *Provider) AddTorrent(
 	err := p.create(ctx, req.URL, req.SavePath)
 	if errors.Is(err, apiError(errNoAuth)) {
 		p.dropSession()
+
 		err = p.create(ctx, req.URL, req.SavePath)
 	}
 

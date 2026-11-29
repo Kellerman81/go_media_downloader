@@ -74,38 +74,38 @@ const indexerQuotaBlock = 3 * time.Hour
 //
 // Returns:
 //   - *Provider: Configured Newznab/Torznab provider instance
-func NewProvider(config ProviderConfig) *Provider {
+func NewProvider(cfg ProviderConfig) *Provider {
 	// Use configured timeout or default to 60 seconds if not specified
 	timeout := 60 * time.Second
-	if config.TimeoutSeconds > 0 {
-		timeout = time.Duration(config.TimeoutSeconds) * time.Second
+	if cfg.TimeoutSeconds > 0 {
+		timeout = time.Duration(cfg.TimeoutSeconds) * time.Second
 	}
 
 	// Use configured rate limits or defaults
-	rateLimitCalls := config.LimiterCalls
+	rateLimitCalls := cfg.LimiterCalls
 	if rateLimitCalls <= 0 {
 		rateLimitCalls = 5 // Default: 200 calls per hour
 	}
 
-	rateLimitSeconds := int(config.LimiterSeconds)
+	rateLimitSeconds := int(cfg.LimiterSeconds)
 	if rateLimitSeconds == 0 {
 		rateLimitSeconds = 20 // Default: 1 hour
 	}
 
-	rateLimitPer24h := config.LimiterCallsDaily
+	rateLimitPer24h := cfg.LimiterCallsDaily
 
 	// Use indexer name if provided, otherwise default to "newznab"
-	clientName := config.IndexerName
+	clientName := cfg.IndexerName
 	if clientName == "" {
 		clientName = "newznab"
 	}
 
 	clientConfig := base.ClientConfig{
 		Name:                    clientName,
-		BaseURL:                 config.BaseURL,
+		BaseURL:                 cfg.BaseURL,
 		Timeout:                 timeout,
 		AuthType:                base.AuthNone, // API key in URL
-		APIKey:                  config.APIKey,
+		APIKey:                  cfg.APIKey,
 		RateLimitCalls:          rateLimitCalls,
 		RateLimitSeconds:        rateLimitSeconds,
 		RateLimitPer24h:         rateLimitPer24h,
@@ -119,10 +119,10 @@ func NewProvider(config ProviderConfig) *Provider {
 	// Downloads are rare (1-2 per thousands of searches) so they should be tracked separately
 	downloadClientConfig := base.ClientConfig{
 		Name:                    clientName + "_download",
-		BaseURL:                 config.BaseURL,
+		BaseURL:                 cfg.BaseURL,
 		Timeout:                 timeout,
 		AuthType:                base.AuthNone,
-		APIKey:                  config.APIKey,
+		APIKey:                  cfg.APIKey,
 		RateLimitCalls:          rateLimitCalls,
 		RateLimitSeconds:        rateLimitSeconds,
 		RateLimitPer24h:         rateLimitPer24h,
@@ -135,18 +135,18 @@ func NewProvider(config ProviderConfig) *Provider {
 	p := &Provider{
 		BaseClient:     base.NewBaseClient(clientConfig),
 		DownloadClient: base.NewBaseClient(downloadClientConfig),
-		baseURL:        config.BaseURL,
-		apiKey:         config.APIKey,
-		outputAsJSON:   config.OutputAsJSON,
-		customAPI:      config.CustomAPI,
-		customURL:      config.CustomURL,
-		isTorznab: logger.ContainsI(config.BaseURL, "torznab") ||
-			logger.ContainsI(config.BaseURL, "torrent"),
+		baseURL:        cfg.BaseURL,
+		apiKey:         cfg.APIKey,
+		outputAsJSON:   cfg.OutputAsJSON,
+		customAPI:      cfg.CustomAPI,
+		customURL:      cfg.CustomURL,
+		isTorznab: logger.ContainsI(cfg.BaseURL, "torznab") ||
+			logger.ContainsI(cfg.BaseURL, "torrent"),
 	}
 
 	// Fetch indexer capabilities and cache supported category IDs for resolution inference.
 	// Skip for disabled indexers to avoid unnecessary network requests.
-	if config.Enabled {
+	if cfg.Enabled {
 		if caps, err := p.GetCapabilities(context.Background()); err == nil {
 			p.SupportedCategories = flattenCategoryIDs(caps.Categories)
 		}
@@ -177,6 +177,16 @@ func (p *Provider) GetProviderName() string {
 func (p *Provider) GetCapabilities(
 	ctx context.Context,
 ) (*apiexternal_v2.IndexerCapabilities, error) {
+	caps, err := p.fetchCaps(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return convertCapabilities(caps), nil
+}
+
+// fetchCaps reads the indexer's t=caps answer.
+func (p *Provider) fetchCaps(ctx context.Context) (*newznabCaps, error) {
 	var caps newznabCaps
 
 	err := p.MakeRequest(
@@ -193,6 +203,7 @@ func (p *Provider) GetCapabilities(
 
 			if decodeErr := xml.Unmarshal(body, &caps); decodeErr != nil {
 				var apiErr newznabXMLError
+
 				if xml.Unmarshal(body, &apiErr) == nil {
 					return p.indexerError(apiErr.Code, apiErr.Description)
 				}
@@ -207,7 +218,7 @@ func (p *Provider) GetCapabilities(
 		return nil, err
 	}
 
-	return convertCapabilities(&caps), nil
+	return &caps, nil
 }
 
 // CustomEndpoint returns an indexer's API endpoint with its API key
@@ -278,6 +289,7 @@ func (p *Provider) ExecuteRequest(
 
 	err := p.MakeRequest(ctx, "GET", requestURL, nil, nil, func(resp *http.Response) error {
 		var err error
+
 		// If JSON output is enabled, try JSON parsing with format fallback
 		if p.outputAsJSON {
 			ret, err = p.parseJSONResponse(resp.Body, tillid)
@@ -351,7 +363,7 @@ func (p *Provider) parseXMLResponse(
 	ind *config.IndexersConfig,
 	qual *config.QualityConfig,
 ) ([]apiexternal_v2.Nzbwithprio, error) {
-	results := []apiexternal_v2.Nzbwithprio{}
+	results := make([]apiexternal_v2.Nzbwithprio, 0)
 	decoder := xml.NewDecoder(body)
 
 	decoder.Strict = false
@@ -628,6 +640,7 @@ func (p *Provider) parseJSONResponse(
 	}
 
 	var apiErr jsonErrorDoc
+
 	if json.Unmarshal(bodyBytes, &apiErr) == nil {
 		if code, description, ok := apiErr.details(); ok {
 			return nil, p.indexerError(code, description)
@@ -636,6 +649,7 @@ func (p *Provider) parseJSONResponse(
 
 	// Try format 1 first (nested channel structure)
 	var format1 searchResponseJSON1
+
 	if err := json.Unmarshal(bodyBytes, &format1); err == nil {
 		if len(format1.Channel.Item) > 0 {
 			return p.convertJSON1Items(format1.Channel.Item, tillid)
@@ -644,6 +658,7 @@ func (p *Provider) parseJSONResponse(
 
 	// Try format 2 (flat structure)
 	var format2 searchResponseJSON2
+
 	if err := json.Unmarshal(bodyBytes, &format2); err != nil {
 		return nil, errors.New(
 			logger.JoinStrings("failed to parse JSON in any supported format: ", err.Error()),
@@ -651,7 +666,7 @@ func (p *Provider) parseJSONResponse(
 	}
 
 	if len(format2.Item) == 0 {
-		return []apiexternal_v2.Nzbwithprio{}, nil
+		return make([]apiexternal_v2.Nzbwithprio, 0), nil
 	}
 
 	return p.convertJSON2Items(format2.Item, tillid)
@@ -920,8 +935,22 @@ type newznabCaps struct {
 	XMLName    xml.Name          `xml:"caps"`
 	Server     newznabServer     `xml:"server"`
 	Limits     newznabLimits     `xml:"limits"`
+	APILimits  newznabAPILimits  `xml:"apilimits"`
 	Searching  newznabSearching  `xml:"searching"`
 	Categories []newznabCategory `xml:"categories>category"`
+}
+
+// newznabAPILimits are the daily API and grab limits some indexers report
+// (nZEDb, NNTmux), in either spelling.
+type newznabAPILimits struct {
+	APIMax      int `xml:"apimax,attr"`
+	APIMaxC     int `xml:"apiMax,attr"`
+	APICurrent  int `xml:"apicurrent,attr"`
+	APICurrentC int `xml:"apiCurrent,attr"`
+	GrabMax     int `xml:"grabmax,attr"`
+	GrabMaxC    int `xml:"grabMax,attr"`
+	GrabCurrent int `xml:"grabcurrent,attr"`
+	GrabCurC    int `xml:"grabCurrent,attr"`
 }
 
 type newznabServer struct {
@@ -938,10 +967,13 @@ type newznabSearching struct {
 	Search      newznabSearch `xml:"search"`
 	TVSearch    newznabSearch `xml:"tv-search"`
 	MovieSearch newznabSearch `xml:"movie-search"`
+	AudioSearch newznabSearch `xml:"audio-search"`
+	BookSearch  newznabSearch `xml:"book-search"`
 }
 
 type newznabSearch struct {
-	Available string `xml:"available,attr"`
+	Available       string `xml:"available,attr"`
+	SupportedParams string `xml:"supportedParams,attr"`
 }
 
 type newznabCategory struct {
@@ -955,7 +987,7 @@ type newznabCategory struct {
 //
 
 func convertCapabilities(caps *newznabCaps) *apiexternal_v2.IndexerCapabilities {
-	searchModes := []string{}
+	searchModes := make([]string, 0)
 	if caps.Searching.Search.Available == "yes" {
 		searchModes = append(searchModes, "search")
 	}
@@ -1014,4 +1046,98 @@ func flattenCategoryIDs(cats []apiexternal_v2.IndexerCategory) []string {
 	collect(cats)
 
 	return ids
+}
+
+// CapsScan is everything an indexer's t=caps tells about it, for setting it
+// up: the server, the result limits, the daily API and grab limits (when
+// reported), the search types with their parameters and the categories.
+type CapsScan struct {
+	ServerTitle   string         `json:"serverTitle"`
+	ServerVersion string         `json:"serverVersion"`
+	MaxResults    int            `json:"maxResults"`
+	DefaultLimit  int            `json:"defaultLimit"`
+	APIMax        int            `json:"apiMax"`
+	APICurrent    int            `json:"apiCurrent"`
+	GrabMax       int            `json:"grabMax"`
+	GrabCurrent   int            `json:"grabCurrent"`
+	Searches      []CapsSearch   `json:"searches"`
+	Categories    []CapsCategory `json:"categories"`
+}
+
+// CapsSearch is a search type: whether it is available and its parameters
+// (q, imdbid, tvdbid, season, ep, ...).
+type CapsSearch struct {
+	Type      string   `json:"type"`
+	Available bool     `json:"available"`
+	Params    []string `json:"params"`
+}
+
+// CapsCategory is a category with its subcategories.
+type CapsCategory struct {
+	ID   string         `json:"id"`
+	Name string         `json:"name"`
+	Subs []CapsCategory `json:"subs,omitempty"`
+}
+
+// ScanCapabilities reads the indexer's t=caps and returns all of it.
+func (p *Provider) ScanCapabilities(ctx context.Context) (*CapsScan, error) {
+	caps, err := p.fetchCaps(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return scanOf(caps), nil
+}
+
+func scanOf(caps *newznabCaps) *CapsScan {
+	l := caps.APILimits
+	out := &CapsScan{
+		ServerTitle: caps.Server.Title, ServerVersion: caps.Server.Version,
+		MaxResults: caps.Limits.Max, DefaultLimit: caps.Limits.Default,
+		APIMax: max(l.APIMax, l.APIMaxC), APICurrent: max(l.APICurrent, l.APICurrentC),
+		GrabMax: max(l.GrabMax, l.GrabMaxC), GrabCurrent: max(l.GrabCurrent, l.GrabCurC),
+	}
+
+	for _, s := range []struct {
+		name string
+		s    newznabSearch
+	}{
+		{"search", caps.Searching.Search},
+		{"tv-search", caps.Searching.TVSearch},
+		{"movie-search", caps.Searching.MovieSearch},
+		{"audio-search", caps.Searching.AudioSearch},
+		{"book-search", caps.Searching.BookSearch},
+	} {
+		if s.s.Available == "" {
+			continue
+		}
+
+		var params []string
+
+		for _, p := range strings.Split(s.s.SupportedParams, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				params = append(params, p)
+			}
+		}
+
+		out.Searches = append(
+			out.Searches,
+			CapsSearch{Type: s.name, Available: s.s.Available == "yes", Params: params},
+		)
+	}
+
+	var cats func([]newznabCategory) []CapsCategory
+
+	cats = func(in []newznabCategory) []CapsCategory {
+		res := make([]CapsCategory, 0, len(in))
+		for _, c := range in {
+			res = append(res, CapsCategory{ID: c.ID, Name: c.Name, Subs: cats(c.Subcategories)})
+		}
+
+		return res
+	}
+
+	out.Categories = cats(caps.Categories)
+
+	return out
 }

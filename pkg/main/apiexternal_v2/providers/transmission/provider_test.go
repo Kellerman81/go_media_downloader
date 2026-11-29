@@ -41,7 +41,11 @@ func TestAddTorrentSessionHandshakeAndDuplicate(t *testing.T) {
 
 		gotArgs = req.Arguments
 
-		_, _ = w.Write([]byte(`{"result":"success","arguments":{"torrent-duplicate":{"hashString":"abc123","id":1}}}`))
+		_, _ = w.Write(
+			[]byte(
+				`{"result":"success","arguments":{"torrent-duplicate":{"hashString":"abc123","id":1}}}`,
+			),
+		)
 	}))
 	defer srv.Close()
 
@@ -131,7 +135,9 @@ func TestAddTorrentSendsBandwidthPriority(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&req)
 			gotArgs = req.Arguments
 
-			_, _ = w.Write([]byte(`{"result":"success","arguments":{"torrent-added":{"hashString":"h"}}}`))
+			_, _ = w.Write(
+				[]byte(`{"result":"success","arguments":{"torrent-added":{"hashString":"h"}}}`),
+			)
 		}))
 
 		p := NewProvider(srv.URL+"/", "", "")
@@ -157,7 +163,15 @@ func TestAddTorrentSendsBandwidthPriority(t *testing.T) {
 }
 
 func TestGetStatusString(t *testing.T) {
-	want := []string{"stopped", "check_waiting", "checking", "download_waiting", "downloading", "seed_waiting", "seeding"}
+	want := []string{
+		"stopped",
+		"check_waiting",
+		"checking",
+		"download_waiting",
+		"downloading",
+		"seed_waiting",
+		"seeding",
+	}
 	for i, w := range want {
 		if got := getStatusString(i); got != w {
 			t.Errorf("getStatusString(%d) = %q, want %q", i, got, w)

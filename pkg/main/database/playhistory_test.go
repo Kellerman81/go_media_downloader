@@ -8,7 +8,14 @@ import "testing"
 func TestPlayProgress(t *testing.T) {
 	useUsersTestDB(t)
 
-	h := PlayHistory{Username: "bea", Kind: "movie", FileID: 7, Title: "Film", Position: 0, Duration: 1000}
+	h := PlayHistory{
+		Username: "bea",
+		Kind:     "movie",
+		FileID:   7,
+		Title:    "Film",
+		Position: 0,
+		Duration: 1000,
+	}
 	for _, step := range []struct {
 		pos     float64
 		started bool
@@ -20,7 +27,8 @@ func TestPlayProgress(t *testing.T) {
 	}
 
 	rows := RecentPlays("bea", 10)
-	if len(rows) != 1 || rows[0].Plays != 1 || rows[0].Position != 300 || rows[0].Completion != 0.6 {
+	if len(rows) != 1 || rows[0].Plays != 1 || rows[0].Position != 300 ||
+		rows[0].Completion != 0.6 {
 		t.Fatalf("history after one play: %+v", rows)
 	}
 
@@ -42,11 +50,19 @@ func TestPlayProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if rows := RecentPlays("", 10); len(rows) != 1 || rows[0].Plays != 2 || rows[0].Completion != 0 {
+	if rows := RecentPlays(
+		"",
+		10,
+	); len(rows) != 1 || rows[0].Plays != 2 ||
+		rows[0].Completion != 0 {
 		t.Errorf("history after the second play: %+v", rows)
 	}
 
-	if stats := PlayStatsBy("username", 30); len(stats) != 1 || stats[0].Key != "bea" || stats[0].Plays != 2 {
+	if stats := PlayStatsBy(
+		"username",
+		30,
+	); len(stats) != 1 || stats[0].Key != "bea" ||
+		stats[0].Plays != 2 {
 		t.Errorf("stats by account: %+v", stats)
 	}
 }
@@ -76,8 +92,14 @@ func TestWatchedAndContinue(t *testing.T) {
 		}
 	}
 
-	if items := ContinuePlaying("bea", "movie", []string{"EN List"}, 10); len(items) != 1 || items[0].FileID != 11 ||
-		items[0].Title != "A" || items[0].Sub != "2020" || items[0].DbID != 1 {
+	if items := ContinuePlaying(
+		"bea",
+		"movie",
+		[]string{"EN List"},
+		10,
+	); len(items) != 1 || items[0].FileID != 11 ||
+		items[0].Title != "A" || items[0].Sub != "2020" ||
+		items[0].DbID != 1 {
 		t.Fatalf("continue: %+v", items)
 	}
 
@@ -85,7 +107,13 @@ func TestWatchedAndContinue(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if items := ContinuePlaying("bea", "movie", []string{"EN List", "DE List"}, 10); len(items) != 1 || items[0].FileID != 13 {
+	if items := ContinuePlaying(
+		"bea",
+		"movie",
+		[]string{"EN List", "DE List"},
+		10,
+	); len(items) != 1 ||
+		items[0].FileID != 13 {
 		t.Errorf("continue after watching A: %+v", items)
 	}
 
@@ -97,7 +125,15 @@ func TestWatchedAndContinue(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if c := PlayCompletions("bea", "movie", "movie_files", "movie_id", new(uint64(1))); len(c) != 0 {
+	if c := PlayCompletions(
+		"bea",
+		"movie",
+		"movie_files",
+		"movie_id",
+		new(uint64(1)),
+	); len(
+		c,
+	) != 0 {
 		t.Errorf("completions after unwatching: %v", c)
 	}
 }
@@ -143,11 +179,24 @@ func TestLastPlayedFile(t *testing.T) {
 	}
 
 	for _, id := range []uint{1, 2} {
-		if err := PlayProgress(&PlayHistory{Username: "bea", Kind: "audiobook", FileID: id, Position: 60, Duration: 3600}, true); err != nil {
+		if err := PlayProgress(
+			&PlayHistory{
+				Username: "bea",
+				Kind:     "audiobook",
+				FileID:   id,
+				Position: 60,
+				Duration: 3600,
+			},
+			true,
+		); err != nil {
 			t.Fatal(err)
 		}
 
-		if err := ExecNErr("update play_history set updated_at = datetime('now', '-' || ? || ' minutes') where file_id = ?", 10-id, id); err != nil {
+		if err := ExecNErr(
+			"update play_history set updated_at = datetime('now', '-' || ? || ' minutes') where file_id = ?",
+			10-id,
+			id,
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -184,7 +233,14 @@ func TestFinishAudiobook(t *testing.T) {
 		t.Fatal("the last part didn't finish the book")
 	}
 
-	if c := PlayCompletions("bea", "audiobook", "audiobook_files", "audiobook_id", new(uint64(1))); len(c) != 3 || c[1] != 1 || c[3] != 1 {
+	if c := PlayCompletions(
+		"bea",
+		"audiobook",
+		"audiobook_files",
+		"audiobook_id",
+		new(uint64(1)),
+	); len(c) != 3 || c[1] != 1 ||
+		c[3] != 1 {
 		t.Errorf("completions %v", c)
 	}
 }
@@ -213,7 +269,11 @@ func TestContinueAudiobook(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if err := ExecNErr("update play_history set updated_at = datetime('now', '-' || ? || ' minutes') where file_id = ?", 10-i, h.FileID); err != nil {
+		if err := ExecNErr(
+			"update play_history set updated_at = datetime('now', '-' || ? || ' minutes') where file_id = ?",
+			10-i,
+			h.FileID,
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -224,7 +284,8 @@ func TestContinueAudiobook(t *testing.T) {
 	}
 
 	// Part 2 at 30 of 60 minutes: 1.5 h of 2.5 h done, 1 h left.
-	if it := items[0]; it.FileID != 2 || it.Part != 2 || it.Parts != 3 || it.Left != 3600 || it.Progress != 0.6 {
+	if it := items[0]; it.FileID != 2 || it.Part != 2 || it.Parts != 3 || it.Left != 3600 ||
+		it.Progress != 0.6 {
 		t.Errorf("item %+v", it)
 	}
 }
@@ -249,7 +310,112 @@ func TestUserPlayTotals(t *testing.T) {
 	}
 
 	got := UserPlayTotals("BEA")
-	if got.Titles != 2 || got.Plays != 2 || got.Hours != 1.5 || got.Finished != 1 || got.Last == "" {
+	if got.Titles != 2 || got.Plays != 2 || got.Hours != 1.5 || got.Finished != 1 ||
+		got.Last == "" {
 		t.Errorf("totals: %+v", got)
+	}
+}
+
+// TestShareWatched: for accounts that share their watched state, the same
+// movie (dbmovie) and episode (dbserie_episode) in other groups follow a
+// file marked watched or unwatched or played to the end; progress isn't
+// shared, nor the state of accounts that don't share.
+func TestShareWatched(t *testing.T) {
+	useUsersTestDB(t)
+
+	for _, q := range []string{
+		"insert into dbmovies (id, title, year) values (1, 'A', 2020), (3, 'C', 2022)",
+		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 1, 'DE List'), (3, 3, 'EN List')",
+		"insert into movie_files (id, movie_id, dbmovie_id, location) values (11, 1, 1, '/en/a'), (21, 2, 1, '/de/a'), (22, 2, 1, '/de/a2'), (31, 3, 3, '/en/c')",
+		"insert into dbseries (id, seriename) values (1, 'S')",
+		"insert into dbserie_episodes (id, dbserie_id, season, episode, identifier) values (1, 1, '1', '1', 'S01E01'), (2, 1, '1', '2', 'S01E02')",
+		"insert into series (id, dbserie_id, listname) values (1, 1, 'EN List'), (2, 1, 'DE List')",
+		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id) values (1, 1, 1, 1), (2, 2, 1, 1), (3, 2, 1, 2)",
+		"insert into serie_episode_files (id, location, serie_id, serie_episode_id, dbserie_episode_id, dbserie_id) values " +
+			"(101, '/en/s1', 1, 1, 1, 1), (201, '/de/s1', 2, 2, 1, 1), (202, '/de/s2', 2, 3, 2, 1)",
+	} {
+		if err := ExecNErr(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+
+	old := ShareWatched
+	t.Cleanup(func() { ShareWatched = old })
+
+	ShareWatched = func(user string) bool { return user == "bea" }
+
+	watched := func(user, kind string, file uint) bool {
+		return Getdatarow[bool](
+			false,
+			"select exists(select 1 from play_history where username = ? and kind = ? and file_id = ? and completion >= ?)",
+			user,
+			kind,
+			file,
+			Watched,
+		)
+	}
+
+	f11 := uint(11)
+	if err := SetWatched("bea", "movie", &f11, true); err != nil {
+		t.Fatal(err)
+	}
+
+	if !watched("bea", "movie", 21) || !watched("bea", "movie", 22) || watched("bea", "movie", 31) {
+		t.Error("marking watched isn't shared with the same movie only")
+	}
+
+	f21 := uint(21)
+	if err := SetWatched("bea", "movie", &f21, false); err != nil {
+		t.Fatal(err)
+	}
+
+	if watched("bea", "movie", 11) || watched("bea", "movie", 21) {
+		t.Error("unwatched isn't shared")
+	}
+
+	if err := SetWatched("cy", "movie", &f11, true); err != nil {
+		t.Fatal(err)
+	}
+
+	if watched("cy", "movie", 21) {
+		t.Error("shared for an account that doesn't share")
+	}
+
+	if err := PlayProgress(
+		&PlayHistory{Username: "bea", Kind: "movie", FileID: 21, Position: 3000, Duration: 6000},
+		true,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if watched("bea", "movie", 11) {
+		t.Error("progress shared")
+	}
+
+	if err := PlayProgress(
+		&PlayHistory{Username: "bea", Kind: "movie", FileID: 21, Position: 5900, Duration: 6000},
+		false,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if !watched("bea", "movie", 11) {
+		t.Error("played to the end isn't shared")
+	}
+
+	serie := uint64(1)
+	if err := SetEntryWatched(
+		"bea",
+		"episode",
+		"serie_episode_files",
+		"serie_id",
+		&serie,
+		true,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if !watched("bea", "episode", 201) || watched("bea", "episode", 202) {
+		t.Error("a series marked watched isn't shared episode by episode")
 	}
 }

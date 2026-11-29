@@ -12,7 +12,10 @@ import (
 // the scheme is https, and the URL path without a trailing slash. A port in
 // the hostname wins over cfgPort; with neither, defaultPort is used, and with
 // no default either, 80 or 443.
-func SplitHostURL(raw string, cfgPort, defaultPort int) (host string, port int, useSSL bool, path string) {
+func SplitHostURL(
+	raw string,
+	cfgPort, defaultPort int,
+) (host string, port int, useSSL bool, path string) {
 	raw = strings.TrimSpace(raw)
 	if !strings.Contains(raw, "://") {
 		raw = "http://" + raw

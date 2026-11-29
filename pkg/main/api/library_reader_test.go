@@ -25,7 +25,8 @@ func TestLibraryReader(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 	HandleLibraryRead(c)
 
-	if w.Code != http.StatusOK || w.Body.String() != "data of novel.epub" || w.Header().Get("Content-Type") != "application/epub+zip" {
+	if w.Code != http.StatusOK || w.Body.String() != "data of novel.epub" ||
+		w.Header().Get("Content-Type") != "application/epub+zip" {
 		t.Fatalf("read: %d %q %s", w.Code, w.Body, w.Header().Get("Content-Type"))
 	}
 
@@ -42,11 +43,21 @@ func TestLibraryReader(t *testing.T) {
 		t.Fatalf("range: %d %q", w.Code, w.Body)
 	}
 
-	if w := callAs(admin, HandleLibraryReadProgress, url.Values{"id": {"51"}, "pct": {"0.4"}}); w.Code >= http.StatusMultipleChoices {
+	if w := callAs(
+		admin,
+		HandleLibraryReadProgress,
+		url.Values{"id": {"51"}, "pct": {"0.4"}},
+	); w.Code >= http.StatusMultipleChoices {
 		t.Fatalf("progress: %d %s", w.Code, w.Body)
 	}
 
-	if c := database.PlayCompletions("admin", "book", "book_files", "book_id", new(uint64(1))); c[51] != 0.4 {
+	if c := database.PlayCompletions(
+		"admin",
+		"book",
+		"book_files",
+		"book_id",
+		new(uint64(1)),
+	); c[51] != 0.4 {
 		t.Fatalf("completion: %v", c)
 	}
 
@@ -57,20 +68,53 @@ func TestLibraryReader(t *testing.T) {
 
 	callAs(admin, HandleLibraryReadProgress, url.Values{"id": {"51"}, "pct": {"0.97"}})
 
-	if _, body := libGet(t, HandleLibraryGrid, "group=book_B&filter=watched"); !strings.Contains(body, "Novel") || !strings.Contains(body, "Read") {
+	if _, body := libGet(
+		t,
+		HandleLibraryGrid,
+		"group=book_B&filter=watched",
+	); !strings.Contains(body, "Novel") ||
+		!strings.Contains(body, "Read") {
 		t.Fatalf("read filter: %.600s", body)
 	}
 
-	if w := callAs(admin, HandleLibraryWatched, url.Values{"kind": {"book"}, "id": {"51"}, "watched": {"0"}}); w.Code >= http.StatusMultipleChoices {
+	if w := callAs(
+		admin,
+		HandleLibraryWatched,
+		url.Values{"kind": {"book"}, "id": {"51"}, "watched": {"0"}},
+	); w.Code >= http.StatusMultipleChoices {
 		t.Fatalf("unmark: %d", w.Code)
 	}
 
-	if _, body := libGet(t, HandleLibraryGrid, "group=book_B&filter=unwatched"); !strings.Contains(body, "Novel") {
+	if _, body := libGet(
+		t,
+		HandleLibraryGrid,
+		"group=book_B&filter=unwatched",
+	); !strings.Contains(
+		body,
+		"Novel",
+	) {
 		t.Fatalf("unread filter: %.600s", body)
 	}
 
 	anna := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_EN"}}
-	if w := callAs(anna, HandleLibraryReadProgress, url.Values{"id": {"51"}, "pct": {"0.5"}}); w.Code != http.StatusBadRequest {
+	if w := callAs(
+		anna,
+		HandleLibraryReadProgress,
+		url.Values{"id": {"51"}, "pct": {"0.5"}},
+	); w.Code != http.StatusBadRequest {
 		t.Fatalf("anna: %d", w.Code)
+	}
+}
+
+// TestReaderKind: EPUB and PDF are read as they are, MOBI/AZW3 and DOCX
+// converted in the browser first; LIT and other formats aren't read.
+func TestReaderKind(t *testing.T) {
+	for loc, want := range map[string]string{
+		"/b/a.epub": "epub", "/b/a.PDF": "pdf", "/b/a.mobi": "mobi", "/b/a.azw3": "mobi", "/b/a.azw": "mobi", "/b/a.prc": "mobi",
+		`C:\b\a.docx`: "docx", "/b/a.lit": "", "/b/a.fb2": "", "/b/a": "",
+	} {
+		if got := readerKind(loc); got != want {
+			t.Errorf("%s: %q, want %q", loc, got, want)
+		}
 	}
 }

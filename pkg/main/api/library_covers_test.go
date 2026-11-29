@@ -43,7 +43,10 @@ func TestLibraryCoverCache(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if err := database.ExecNErr("update dbmovies set poster = ? where id = 1", srv.URL+"/p.png"); err != nil {
+	if err := database.ExecNErr(
+		"update dbmovies set poster = ? where id = 1",
+		srv.URL+"/p.png",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -69,7 +72,10 @@ func TestLibraryCoverCache(t *testing.T) {
 		t.Errorf("cover loaded %d times", loads)
 	}
 
-	if files, _ := filepath.Glob(filepath.Join(defaultCoverCacheDir, "movie-1*")); len(files) != 1 || filepath.Base(files[0]) != "movie-1.png" {
+	if files, _ := filepath.Glob(
+		filepath.Join(defaultCoverCacheDir, "movie-1*"),
+	); len(files) != 1 ||
+		filepath.Base(files[0]) != "movie-1.png" {
 		t.Errorf("cache files = %v", files)
 	}
 
@@ -97,8 +103,12 @@ func TestLibraryCoverFromPlex(t *testing.T) {
 		case "/library/sections":
 			w.Write([]byte(`{"MediaContainer":{"Directory":[{"key":"1","type":"movie"}]}}`))
 		case "/library/sections/1/all":
-			w.Write([]byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"10","title":"Inception","thumb":"/library/metadata/10/thumb/1",
-				"Guid":[{"id":"imdb://tt1375666"}]}]}}`))
+			w.Write(
+				[]byte(
+					`{"MediaContainer":{"Metadata":[{"ratingKey":"10","title":"Inception","thumb":"/library/metadata/10/thumb/1",
+				"Guid":[{"id":"imdb://tt1375666"}]}]}}`,
+				),
+			)
 		case "/photo/:/transcode":
 			if r.URL.Query().Get("url") != "/library/metadata/10/thumb/1" {
 				w.WriteHeader(http.StatusNotFound)
@@ -115,14 +125,21 @@ func TestLibraryCoverFromPlex(t *testing.T) {
 	defer srv.Close()
 
 	useTestConfig(t, config.MainConfig{
-		General: config.GeneralConfig{PlexServerURL: srv.URL, PlexToken: "secret-token", MovieMetaSourcePlex: true,
-			MovieMetaSourcePriority: []string{"plex"}},
+		General: config.GeneralConfig{
+			MediaServers: config.MediaServers{PlexServerURL: srv.URL, PlexToken: "secret-token"},
+			MetadataSources: config.MetadataSources{
+				MovieMetaSourcePlex:     true,
+				MovieMetaSourcePriority: []string{"plex"},
+			},
+		},
 		Media: config.MediaConfig{Movies: mediaGroup("EN")},
 	})
 	providers.RegisterMediaServerProviders()
 	t.Chdir(t.TempDir())
 
-	if err := database.ExecNErr("insert into dbmovies (id, title, imdb_id) values (1, 'Inception', 'tt1375666'), (2, 'Other', 'tt0')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbmovies (id, title, imdb_id) values (1, 'Inception', 'tt1375666'), (2, 'Other', 'tt0')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -147,7 +164,6 @@ func TestLibraryCoverFromPlex(t *testing.T) {
 	if w := coverRequest(t, "movie", "2"); !strings.Contains(w.Body.String(), "<svg") {
 		t.Error("no placeholder")
 	}
-
 }
 
 func TestLibraryCoverFromFiles(t *testing.T) {
@@ -170,7 +186,11 @@ func TestLibraryCoverFromFiles(t *testing.T) {
 	tagged := filepath.Join(withTag, "01.mp3")
 	os.WriteFile(tagged, []byte("not really audio"), 0o644)
 
-	if err := tags.WriteTags(context.Background(), tagged, &tags.AudioTags{Title: "T", CoverData: []byte("\xff\xd8embedded"), CoverMIME: "image/jpeg"}); err != nil {
+	if err := tags.WriteTags(
+		context.Background(),
+		tagged,
+		&tags.AudioTags{Title: "T", CoverData: []byte("\xff\xd8embedded"), CoverMIME: "image/jpeg"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -208,11 +228,15 @@ func TestLibraryCoverFromFrame(t *testing.T) {
 
 	video := filepath.Join(t.TempDir(), "ep.mkv")
 	if out, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=4",
-		"-c:v", "libx264", video).CombinedOutput(); err != nil {
+		"-c:v", "libx264", video).
+		CombinedOutput(); err != nil {
 		t.Skipf("ffmpeg: %v %s", err, out)
 	}
 
-	if err := database.ExecNErr("insert into serie_episode_files (id, serie_id, serie_episode_id, dbserie_id, location) values (5, 1, 1, 1, ?)", video); err != nil {
+	if err := database.ExecNErr(
+		"insert into serie_episode_files (id, serie_id, serie_episode_id, dbserie_id, location) values (5, 1, 1, 1, ?)",
+		video,
+	); err != nil {
 		t.Fatal(err)
 	}
 

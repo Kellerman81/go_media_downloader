@@ -22,13 +22,22 @@ func TestAccountEventNotification(t *testing.T) {
 
 	csv := filepath.Join(t.TempDir(), "events.csv")
 	de, en := mediaGroup("DE"), mediaGroup("EN")
-	de[0].Notification = []config.MediaNotificationConfig{{MapNotification: "log", Event: providers.EventReported,
-		Message: "{{.User}} reported {{.Title}} ({{.Reason}}: {{.Note}}) {{.File}} in {{.Configuration}}/{{.List}} {{.URL}}"}}
-	en[0].Notification = []config.MediaNotificationConfig{{MapNotification: "log", Event: providers.EventReported, Message: "EN {{.Title}}"}}
+	de[0].Notification = []config.MediaNotificationConfig{
+		{
+			MapNotification: "log",
+			Event:           providers.EventReported,
+			Message:         "{{.User}} reported {{.Title}} ({{.Reason}}: {{.Note}}) {{.File}} in {{.Configuration}}/{{.List}} {{.URL}}",
+		},
+	}
+	en[0].Notification = []config.MediaNotificationConfig{
+		{MapNotification: "log", Event: providers.EventReported, Message: "EN {{.Title}}"},
+	}
 
 	useTestConfig(t, config.MainConfig{
-		Media:        config.MediaConfig{Movies: append(de, en...)},
-		Notification: []config.NotificationConfig{{Name: "log", NotificationType: "csv", Outputto: csv}},
+		Media: config.MediaConfig{Movies: append(de, en...)},
+		Notification: []config.NotificationConfig{
+			{Name: "log", NotificationType: "csv", Outputto: csv},
+		},
 	})
 
 	for _, s := range []string{
@@ -41,8 +50,22 @@ func TestAccountEventNotification(t *testing.T) {
 		}
 	}
 
-	reporter := &Session{UserID: "robin", Role: database.RoleUser, Groups: []string{"movie_DE"}, Features: []string{database.FeatureRequestDelete}}
-	if w := callAs(reporter, HandleLibraryReport, url.Values{"type": {"movie"}, "id": {"12"}, "reason": {"language"}, "note": {"English audio"}}); w.Code != http.StatusOK {
+	reporter := &Session{
+		UserID:   "robin",
+		Role:     database.RoleUser,
+		Groups:   []string{"movie_DE"},
+		Features: []string{database.FeatureRequestDelete},
+	}
+	if w := callAs(
+		reporter,
+		HandleLibraryReport,
+		url.Values{
+			"type":   {"movie"},
+			"id":     {"12"},
+			"reason": {"language"},
+			"note":   {"English audio"},
+		},
+	); w.Code != http.StatusOK {
 		t.Fatalf("report: %d %s", w.Code, w.Body)
 	}
 
@@ -52,7 +75,10 @@ func TestAccountEventNotification(t *testing.T) {
 	}
 
 	want := "robin reported Deutsch (Wrong language: English audio) de.mkv in DE/DE List http://example.com/api/admin/reports"
-	if got := strings.TrimSpace(string(b)); !strings.Contains(got, want) || strings.Contains(got, "EN ") {
+	if got := strings.TrimSpace(
+		string(b),
+	); !strings.Contains(got, want) ||
+		strings.Contains(got, "EN ") {
 		t.Errorf("notification %q, want %q", got, want)
 	}
 }

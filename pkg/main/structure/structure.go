@@ -315,21 +315,24 @@ func TestInputnotifier(parsestring string) (string, error) {
 			SeriesPosition: "1",
 			RuntimeMinutes: 660,
 		},
-		DbaudiobookChapter: database.DbaudiobookChapter{Title: "An Unexpected Party", ChapterNumber: 1},
-		Title:              "Breaking Bad",
-		Year:               "2008",
-		Season:             "1",
-		Episode:            "1",
-		Series:             "Breaking Bad",
-		EpisodeTitle:       "Pilot",
-		Configuration:      "series-hd",
-		SourcePath:         "/downloads/Breaking.Bad.S01E01.Pilot.1080p.BluRay.x264-ROVERS.mkv",
-		Targetpath:         "/media/tv/Breaking Bad/Season 01/Breaking Bad - S01E01 - Pilot.mkv",
-		Imdb:               "tt0903747",
-		Tvdb:               "81189",
-		Time:               "2024-01-15 14:30:00",
-		ReplacedPrefix:     "Replaced: ",
-		Replaced:           []string{"/old/Breaking.Bad.S01E01.720p.mkv"},
+		DbaudiobookChapter: database.DbaudiobookChapter{
+			Title:         "An Unexpected Party",
+			ChapterNumber: 1,
+		},
+		Title:          "Breaking Bad",
+		Year:           "2008",
+		Season:         "1",
+		Episode:        "1",
+		Series:         "Breaking Bad",
+		EpisodeTitle:   "Pilot",
+		Configuration:  "series-hd",
+		SourcePath:     "/downloads/Breaking.Bad.S01E01.Pilot.1080p.BluRay.x264-ROVERS.mkv",
+		Targetpath:     "/media/tv/Breaking Bad/Season 01/Breaking Bad - S01E01 - Pilot.mkv",
+		Imdb:           "tt0903747",
+		Tvdb:           "81189",
+		Time:           "2024-01-15 14:30:00",
+		ReplacedPrefix: "Replaced: ",
+		Replaced:       []string{"/old/Breaking.Bad.S01E01.720p.mkv"},
 		Source: &database.ParseInfo{
 			Title:      "Breaking Bad",
 			Year:       uint16(2008),
@@ -501,13 +504,16 @@ func TestParsertype(parsestring, mediaType string) (string, error) {
 		forparser.Title = "Inception"
 		forparser.TitleSource = "Inception.2010.1080p.BluRay.x264-SPARKS"
 		forparser.Identifier = ""
+
 	case "music":
 		forparser.Title = "Time"
 		forparser.TitleSource = ""
+
 	case "audiobook":
 		forparser.Title = "An Unexpected Party"
 		forparser.Track = 1
 		forparser.TitleSource = ""
+
 	case "book":
 		forparser.TitleSource = ""
 	}
@@ -667,12 +673,12 @@ func folderHasRecentFiles(folder string) bool {
 
 	_ = filepath.WalkDir(folder, func(_ string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
-			return nil
+			return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 		}
 
 		info, infoErr := d.Info()
 		if infoErr != nil {
-			return nil
+			return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 		}
 
 		if logger.TimeAfter(info.ModTime(), cutoff) {
@@ -827,6 +833,7 @@ func (s *Organizer) validateLanguage(
 
 	// Language not allowed - extract lang info once for logging
 	var foundLang, wantedLang string
+
 	if len(m.Languages) > 0 {
 		foundLang = m.Languages[0]
 	}
@@ -868,9 +875,16 @@ func (s *Organizer) languageOK(ctx context.Context, m *database.ParseInfo, file 
 	var names []string
 
 	if s.targetpathCfg.DetectAudioLanguage {
-		languages, detected, err := parser.DetectAudioLanguages(ctx, file)
+		languages, detected, err := parser.DetectAudioLanguages(
+			ctx,
+			file,
+			s.targetpathCfg.AudioLanguageSource == "whisper",
+		)
 		if err != nil {
-			logger.Logtype("warn", 1).Err(err).Str(logger.StrFile, file).Msg("audio language detection failed")
+			logger.Logtype("warn", 1).
+				Err(err).
+				Str(logger.StrFile, file).
+				Msg("audio language detection failed")
 		} else if detected != nil {
 			m.Languages, names = languages, detected
 		}
@@ -923,7 +937,12 @@ func (s *Organizer) validateAudiobookLanguage(
 		files[i] = album.Tracks[i].Filepath
 	}
 
-	languages, names, err := parser.DetectBookLanguages(ctx, files, s.targetpathCfg.DetectAudioLanguage)
+	languages, names, err := parser.DetectBookLanguages(
+		ctx,
+		files,
+		s.targetpathCfg.DetectAudioLanguage,
+		s.targetpathCfg.AudioLanguageSource == "whisper",
+	)
 	if err != nil {
 		logger.Logtype("warn", 1).
 			Err(err).
@@ -1100,6 +1119,7 @@ func (s *Organizer) GenerateNamingTemplate(o *Organizerdata, m *database.ParseIn
 		o.Filename = ""
 
 		logger.Logtype("warn", 0).Uint("type", s.Cfgp.IsType).Msg("Handler is nil")
+
 		return
 	}
 
@@ -1175,7 +1195,10 @@ func (s *Organizer) GenerateNamingTemplate(o *Organizerdata, m *database.ParseIn
 
 	var err error
 
-	bl, o.Foldername, err = logger.ParseStringTemplate(protectTemplateSeparators(o.Foldername), &forparser)
+	bl, o.Foldername, err = logger.ParseStringTemplate(
+		protectTemplateSeparators(o.Foldername),
+		&forparser,
+	)
 	o.Foldername = folderSepReplacer.Replace(o.Foldername)
 
 	if bl {
@@ -1240,6 +1263,7 @@ func protectTemplateSeparators(tmpl string) string {
 	}
 
 	var b strings.Builder
+
 	b.Grow(len(tmpl))
 
 	inAction := false
@@ -1249,12 +1273,16 @@ func protectTemplateSeparators(tmpl string) string {
 			inAction = true
 
 			b.WriteString("{{")
+
 			i++
+
 		case inAction && strings.HasPrefix(tmpl[i:], "}}"):
 			inAction = false
 
 			b.WriteString("}}")
+
 			i++
+
 		case !inAction && tmpl[i] == '/':
 			b.WriteByte(templateSlash)
 		case !inAction && tmpl[i] == '\\':
@@ -1432,9 +1460,11 @@ func (s *Organizer) moveMediaFile(o *Organizerdata) (string, error) {
 		useGeneratedFilenames := len(o.Filenames) == len(o.MediaFiles)
 
 		var firstMovedPath string
+
 		for idx, mediaFile := range o.MediaFiles {
 			// Use generated filename if available and lengths match, otherwise use original
 			var trackFilename string
+
 			if useGeneratedFilenames && o.Filenames[idx] != "" {
 				trackFilename = o.Filenames[idx]
 			} else {
@@ -1506,6 +1536,7 @@ func (s *Organizer) moveRemoveOldMediaFile(
 
 	// Pre-compute target path for moves
 	var moveTargetPath string
+
 	if move {
 		moveTargetPath = filepath.Join(
 			s.targetpathCfg.MoveReplacedTargetPath,
@@ -1525,12 +1556,14 @@ func (s *Organizer) moveRemoveOldMediaFile(
 		logger.Logtype("info", 1).
 			Str(logger.StrFile, oldfile).
 			Msg("old file no longer on disk - removing stale entry")
+
 	case lerr != nil:
 		return lerr
 	case move:
 		if _, err := scanner.MoveFile(oldfile, nil, moveTargetPath, "", moveOpts); err != nil {
 			return err
 		}
+
 	default:
 		if _, err := scanner.RemoveFile(oldfile); err != nil {
 			return err
@@ -1568,6 +1601,7 @@ func (s *Organizer) moveRemoveOldMediaFile(
 				logger.Logtype("error", 0).
 					Err(err).
 					Msg("delete Files")
+
 				continue
 			}
 
@@ -1595,6 +1629,7 @@ func (s *Organizer) dropOldFileRecord(oldfile string, oldfilep *string, id *uint
 
 	if id != nil {
 		database.ExecNMap(s.Cfgp.IsType, logger.DBDeleteFileByIDLocation, id, oldfilep)
+
 		return
 	}
 
@@ -1757,7 +1792,7 @@ func (s *Organizer) Organize(
 	// Parse runtime string to uint
 	if m.RuntimeStr != "" && m.RuntimeStr != "0" {
 		if getrun, err := strconv.Atoi(m.RuntimeStr); err == nil {
-			runtime = uint(getrun) //nolint:gosec // safe: value within target type range
+			runtime = uint(getrun)
 		}
 	}
 
@@ -1827,6 +1862,7 @@ func (s *Organizer) Organize(
 	// overwrite it, so it is stashed in the replaced folder first and put back
 	// if the new file cannot be moved in.
 	var stashedFrom, stashedTo string
+
 	if moveReplaced && len(o.MediaFiles) == 0 {
 		planned := scanner.PlannedMovePath(
 			o.MediaFile,
@@ -1880,6 +1916,7 @@ func (s *Organizer) Organize(
 	// FillNamingData expects the same id GenerateNamingTemplate got (namingID:
 	// serie_episodes id for series).
 	var notifyDbID *uint
+
 	switch s.Cfgp.IsType {
 	case config.MediaTypeMovie:
 		notifyDbID = &m.DbmovieID
@@ -1914,6 +1951,7 @@ func (s *Organizer) Organize(
 
 	// Calculate quality reached
 	var reached int
+
 	if parser.ComparablePriority(m, s.Cfgp) >= cfgquality.CutoffPriority {
 		reached = 1
 	}
@@ -2104,6 +2142,7 @@ func (s *Organizer) moveremoveoldfiles(
 	oldfiles []string,
 ) error {
 	var err error
+
 	for idx := range oldfiles {
 		if usecompare {
 			// Skip only when this "old" entry is literally the exact file we
@@ -2231,8 +2270,19 @@ func (s *Organizer) notify(
 // whether it is at least m's on the searcher's format scale. Library files of
 // an unrecognised format never block, like unscorable movie files. Unlike
 // movies, and like albums, the import file is kept.
-func bookLowerQuality(m *database.ParseInfo, cfgp *config.MediaTypeConfig, cfgquality *config.QualityConfig) (int, bool) {
-	old, _ := searcher.GetpriobyfilesAudio(config.MediaTypeBook, &m.BookID, true, -1, cfgquality, false)
+func bookLowerQuality(
+	m *database.ParseInfo,
+	cfgp *config.MediaTypeConfig,
+	cfgquality *config.QualityConfig,
+) (int, bool) {
+	old, _ := searcher.GetpriobyfilesAudio(
+		config.MediaTypeBook,
+		&m.BookID,
+		true,
+		-1,
+		cfgquality,
+		false,
+	)
 
 	return old, old > parser.BookFormatPriority("") && old >= parser.ComparablePriority(m, cfgp)
 }
@@ -2258,6 +2308,7 @@ func (s *Organizer) GetSeriesEpisodes(
 	parser.GetPriorityMapQual(m, s.Cfgp, cfgquality, true, true)
 
 	var bl bool
+
 	if len(m.Episodes) == 1 {
 		oldPrio, getoldfiles := searcher.Getpriobyfiles(
 			config.MediaTypeSeries,
@@ -2418,6 +2469,7 @@ func OrganizeSingleFolder(
 		logger.Logtype("error", 1).
 			Str(logger.StrConfig, data.TemplatePath).
 			Msg("structure not found")
+
 		return logger.ErrNotFound
 	}
 
@@ -2430,6 +2482,7 @@ func OrganizeSingleFolder(
 			Str(logger.StrPath, folder).
 			Err(err).
 			Msg("Failed to unpack archives")
+
 		// Continue processing even if unpacking fails
 	}
 
@@ -2438,6 +2491,7 @@ func OrganizeSingleFolder(
 		logger.Logtype("info", 1).
 			Str(logger.StrPath, folder).
 			Msg("skipped - folder has recently modified files")
+
 		return nil
 	}
 
@@ -2445,6 +2499,7 @@ func OrganizeSingleFolder(
 		logger.Logtype("info", 1).
 			Str(logger.StrPath, folder).
 			Msg("skipped - unpacking in progress")
+
 		return nil
 	}
 
@@ -2456,6 +2511,7 @@ func OrganizeSingleFolder(
 			logger.Logtype("warn", 1).
 				Str(logger.StrPath, folder).
 				Msg("skipped - unpacking")
+
 			return nil
 		}
 
@@ -2464,6 +2520,7 @@ func OrganizeSingleFolder(
 			logger.Logtype("warn", 1).
 				Str(logger.StrPath, folder).
 				Msg("skipped - disallowed")
+
 			return nil
 		}
 
@@ -2545,12 +2602,14 @@ func OrganizeSingleFolder(
 				Msg("skipped - unpacking")
 
 			continue
+
 		case skipDisallowed:
 			logger.Logtype("warn", 1).
 				Str(logger.StrFile, fpath).
 				Msg("skipped - disallowed")
 
 			continue
+
 		default:
 			continue
 		}
@@ -2623,8 +2682,8 @@ func WrapLooseBookFiles(dir string) int {
 		return 0
 	}
 
-	groups := map[string][]string{}
-	books := map[string]bool{}
+	groups := make(map[string][]string)
+	books := make(map[string]bool)
 
 	for _, e := range entries {
 		if e.IsDir() {
@@ -2638,6 +2697,7 @@ func WrapLooseBookFiles(dir string) int {
 
 		ext := filepath.Ext(e.Name())
 		base := strings.TrimSpace(strings.TrimSuffix(e.Name(), ext))
+
 		if base == "" || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
@@ -2658,6 +2718,7 @@ func WrapLooseBookFiles(dir string) int {
 		target := filepath.Join(dir, base)
 		if err := os.MkdirAll(target, 0o777); err != nil {
 			logger.Logtype("error", 1).Str(logger.StrPath, target).Err(err).Msg("loose book files")
+
 			continue
 		}
 
@@ -2665,7 +2726,11 @@ func WrapLooseBookFiles(dir string) int {
 
 		for _, name := range names {
 			if err := os.Rename(filepath.Join(dir, name), filepath.Join(target, name)); err != nil {
-				logger.Logtype("error", 1).Str(logger.StrFile, filepath.Join(dir, name)).Err(err).Msg("loose book files")
+				logger.Logtype("error", 1).
+					Str(logger.StrFile, filepath.Join(dir, name)).
+					Err(err).
+					Msg("loose book files")
+
 				continue
 			}
 
@@ -2678,7 +2743,10 @@ func WrapLooseBookFiles(dir string) int {
 	}
 
 	if wrapped > 0 {
-		logger.Logtype("info", 1).Str(logger.StrPath, dir).Int("folders", wrapped).Msg("Put loose book files into folders")
+		logger.Logtype("info", 1).
+			Str(logger.StrPath, dir).
+			Int("folders", wrapped).
+			Msg("Put loose book files into folders")
 	}
 
 	return wrapped
@@ -2698,6 +2766,7 @@ func (s *Organizer) walkorganizefolder(
 		logger.Logtype("error", 1).
 			Str(logger.StrFile, fpath).
 			Msg("parse failed")
+
 		return false, "no_match", nil
 	}
 
@@ -2707,6 +2776,7 @@ func (s *Organizer) walkorganizefolder(
 	handler := mediatype.Get(s.Cfgp.IsType)
 
 	var err error
+
 	if s.manualID != 0 {
 		_, err = forceMediaIDs(m, cfgp, &s.manualID)
 	} else {
@@ -2740,6 +2810,7 @@ func (s *Organizer) walkorganizefolder(
 				if s.sourcepathCfg.Name == "" {
 					m.TempTitle = fpath
 					m.AddUnmatched(cfgp, &logger.StrStructure, errSmallFile)
+
 					return false, "small_file", nil
 				}
 
@@ -2772,6 +2843,7 @@ func (s *Organizer) walkorganizefolder(
 				logger.Logtype("error", 1).
 					Str(logger.StrFile, fpath).
 					Msg("file modified too recently")
+
 				return false, "", errTooRecentlyModified
 			}
 		}
@@ -2807,6 +2879,7 @@ func (s *Organizer) walkorganizefolder(
 		if !handler.ValidateIDs(m) {
 			m.TempTitle = fpath
 			m.AddUnmatched(cfgp, &logger.StrStructure, errNoValidIDs)
+
 			return false, "no_match", nil
 		}
 	}
@@ -2839,6 +2912,7 @@ func (s *Organizer) walkorganizefolder(
 	if dbid == 0 {
 		m.TempTitle = fpath
 		m.AddUnmatched(cfgp, &logger.StrStructure, errNoDbidFound)
+
 		return false, "no_match", nil
 	}
 
@@ -2853,6 +2927,7 @@ func (s *Organizer) walkorganizefolder(
 	if m.ListID == -1 {
 		m.TempTitle = fpath
 		m.AddUnmatched(cfgp, &logger.StrStructure, errNoListIDFound)
+
 		return false, "no_list", nil
 	}
 
@@ -2938,6 +3013,7 @@ func mediaEntryIDs(isType uint, m *database.ParseInfo) []uint {
 		}
 
 		return ids
+
 	case config.MediaTypeBook:
 		return []uint{m.BookID}
 	case config.MediaTypeAudiobook:
@@ -2955,6 +3031,7 @@ func mediaEntryIDs(isType uint, m *database.ParseInfo) []uint {
 func recordOrganized(isType uint, ids []uint, folder, file, reason string, err error) {
 	if err == nil {
 		downloadstate.Organized(isType, ids, folder, file, "", "")
+
 		return
 	}
 
@@ -3004,6 +3081,7 @@ func (s *Organizer) checksubfiles(folder, videofile, rootpath string) bool {
 		logger.Logtype("warn", 1).
 			Str(logger.StrFile, videofile).
 			Msg("skipped - too many files")
+
 		return true
 	}
 
@@ -3095,6 +3173,7 @@ func NewStructure(
 		logger.Logtype("error", 1).
 			Str(logger.StrConfig, sourcepathstr).
 			Msg("structure source not found")
+
 		return nil
 	}
 
@@ -3103,6 +3182,7 @@ func NewStructure(
 		logger.Logtype("error", 1).
 			Str(logger.StrConfig, targetpathstr).
 			Msg("structure target not found")
+
 		return nil
 	}
 
@@ -3170,7 +3250,8 @@ func computeRootpath(file string, cfgp *config.MediaTypeConfig) (rootpath string
 		best = p
 	}
 
-	if best != "" && (cfgp.IsType == config.MediaTypeMusic || cfgp.IsType == config.MediaTypeAudiobook) {
+	if best != "" &&
+		(cfgp.IsType == config.MediaTypeMusic || cfgp.IsType == config.MediaTypeAudiobook) {
 		return audioRootpath(file, best)
 	}
 
@@ -3372,6 +3453,7 @@ func PreviewOrganizeFile(
 
 	// Resolve the naming ID the same way Organize does for each media type.
 	var namingID *uint
+
 	switch cfgp.IsType {
 	case config.MediaTypeSeries:
 		if err := m.Getepisodestoimport(); err != nil {

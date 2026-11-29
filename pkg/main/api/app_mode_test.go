@@ -19,11 +19,19 @@ func TestPageLayouts(t *testing.T) {
 		t.Error("admin page without the sidebar mode script or footer")
 	}
 
-	user := &userAccess{Name: "anna", Role: database.RoleUser, Features: []string{database.FeatureRequestDelete}, App: true}
+	user := &userAccess{
+		Name:     "anna",
+		Role:     database.RoleUser,
+		Features: []string{database.FeatureRequestDelete},
+		App:      true,
+	}
 	app := renderComponentToString(pageAs(user, "Library", false, false, false))
 
 	if strings.Contains(app, "<footer") || !strings.Contains(app, `class="gmd-app"`) ||
-		!strings.Contains(app, "window.gmdCanReport = true") || strings.Contains(app, "/api/admin/config/") {
+		!strings.Contains(
+			app,
+			"window.gmdCanReport = true",
+		) || strings.Contains(app, "/api/admin/config/") {
 		t.Error("app page: footer, class, report flag or admin links wrong")
 	}
 }

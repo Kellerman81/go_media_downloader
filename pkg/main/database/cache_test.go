@@ -195,7 +195,13 @@ func TestGlobalCacheDataRaces(t *testing.T) {
 func TestClearCacheTypeOnlyClearsTargetKey(t *testing.T) {
 	NewCache(time.Hour, time.Hour)
 
-	cache.itemstwoint.Add(logger.CacheMovie, []syncops.DbstaticOneStringTwoInt{{Str: "l", Num1: 1, Num2: 2}}, 0, false, 0)
+	cache.itemstwoint.Add(
+		logger.CacheMovie,
+		[]syncops.DbstaticOneStringTwoInt{{Str: "l", Num1: 1, Num2: 2}},
+		0,
+		false,
+		0,
+	)
 	cache.itemsstring.Add(logger.CacheFilesMovie, []string{"/a"}, 0, false, 0)
 
 	t.Cleanup(func() {

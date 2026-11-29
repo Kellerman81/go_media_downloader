@@ -29,7 +29,10 @@ func TestSendNotificationUsesHeaderToken(t *testing.T) {
 
 	p := NewProviderWithConfig(base.ClientConfig{}, host+"/sub", port, "secret", false)
 
-	resp, err := p.SendNotification(context.Background(), apiexternal_v2.NotificationRequest{Title: "t", Message: "m"})
+	resp, err := p.SendNotification(
+		context.Background(),
+		apiexternal_v2.NotificationRequest{Title: "t", Message: "m"},
+	)
 	if err != nil || !resp.Success || resp.MessageID != "7" {
 		t.Fatalf("SendNotification = %+v, %v", resp, err)
 	}

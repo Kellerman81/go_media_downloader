@@ -506,21 +506,37 @@ func TestPutWithError(t *testing.T) {
 
 func TestPoolStatsSnapshotDerived(t *testing.T) {
 	var zero PoolStatsSnapshot
-	if zero.HitRate() != 0 || zero.AverageGetTime() != 0 || zero.AveragePutTime() != 0 || zero.AverageCreateTime() != 0 {
+	if zero.HitRate() != 0 || zero.AverageGetTime() != 0 || zero.AveragePutTime() != 0 ||
+		zero.AverageCreateTime() != 0 {
 		t.Error("zero snapshot has non-zero derived values")
 	}
 
 	s := PoolStatsSnapshot{
-		Gets: 4, Hits: 3, Puts: 2, Creates: 1,
-		TotalGetTime: int64(8 * time.Millisecond), TotalPutTime: int64(4 * time.Millisecond), TotalCreateTime: int64(time.Second),
+		Gets:    4,
+		Hits:    3,
+		Puts:    2,
+		Creates: 1,
+		TotalGetTime: int64(
+			8 * time.Millisecond,
+		),
+		TotalPutTime:    int64(4 * time.Millisecond),
+		TotalCreateTime: int64(time.Second),
 	}
 
-	if s.HitRate() != 0.75 || s.AverageGetTime() != 2*time.Millisecond || s.AveragePutTime() != 2*time.Millisecond ||
+	if s.HitRate() != 0.75 || s.AverageGetTime() != 2*time.Millisecond ||
+		s.AveragePutTime() != 2*time.Millisecond ||
 		s.AverageCreateTime() != time.Second {
-		t.Errorf("derived = %v %v %v %v", s.HitRate(), s.AverageGetTime(), s.AveragePutTime(), s.AverageCreateTime())
+		t.Errorf(
+			"derived = %v %v %v %v",
+			s.HitRate(),
+			s.AverageGetTime(),
+			s.AveragePutTime(),
+			s.AverageCreateTime(),
+		)
 	}
 
-	if str := s.String(); !strings.Contains(str, "Hits=3 (75.0%)") || !strings.Contains(str, "AvgCreateTime=1s") {
+	if str := s.String(); !strings.Contains(str, "Hits=3 (75.0%)") ||
+		!strings.Contains(str, "AvgCreateTime=1s") {
 		t.Errorf("String = %q", str)
 	}
 }

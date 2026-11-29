@@ -70,6 +70,7 @@ func triggerEpisodeDownloads(
 
 		// Find media configuration for this series
 		var mediaConfig *config.MediaTypeConfig
+
 		config.RangeSettingsMedia(func(_ string, media *config.MediaTypeConfig) error {
 			// Check if this series belongs to this media config
 			for _, listName := range media.Lists {
@@ -95,6 +96,7 @@ func triggerEpisodeDownloads(
 
 		// Get quality configuration
 		var qualityConfig *config.QualityConfig
+
 		if qualityProfile != "" && qualityProfile != "default" {
 			if qc, exists := config.GetSettingsQualityOk(qualityProfile); exists {
 				qualityConfig = qc
@@ -170,6 +172,7 @@ func triggerEpisodeSearch(
 	if searcherInstance == nil {
 		return errors.New("failed to create searcher instance")
 	}
+
 	defer searcherInstance.Close()
 
 	// Log the search attempt

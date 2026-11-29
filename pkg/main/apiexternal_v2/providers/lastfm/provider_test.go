@@ -18,7 +18,9 @@ func TestLastFMErrorPayload(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p := NewProviderWithConfig(base.ClientConfig{BaseURL: srv.URL + "/", UserAgent: "test", APIKey: "k"})
+	p := NewProviderWithConfig(
+		base.ClientConfig{BaseURL: srv.URL + "/", UserAgent: "test", APIKey: "k"},
+	)
 
 	_, err := p.GetAlbumInfo(context.Background(), "a", "b", "")
 	if !errors.Is(err, logger.ErrNotFound) {

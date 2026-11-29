@@ -24,13 +24,26 @@ func TestAddNZBURLPaused(t *testing.T) {
 			_, _ = w.Write([]byte(`{"status":true,"nzo_ids":["SABnzbd_nzo_1"]}`))
 		})
 
-		id, err := p.AddNZBURL(context.Background(), "http://x/a.nzb", "", "n", tc.priority, tc.paused)
+		id, err := p.AddNZBURL(
+			context.Background(),
+			"http://x/a.nzb",
+			"",
+			"n",
+			tc.priority,
+			tc.paused,
+		)
 		if err != nil || id != "SABnzbd_nzo_1" {
 			t.Fatalf("add: %q %v", id, err)
 		}
 
 		if got != tc.want {
-			t.Errorf("priority %d paused %t: sent %q, want %q", tc.priority, tc.paused, got, tc.want)
+			t.Errorf(
+				"priority %d paused %t: sent %q, want %q",
+				tc.priority,
+				tc.paused,
+				got,
+				tc.want,
+			)
 		}
 	}
 }

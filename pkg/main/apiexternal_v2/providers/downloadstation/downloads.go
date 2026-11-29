@@ -36,9 +36,12 @@ type task struct {
 	Size        int64             `json:"size"`
 	Status      any               `json:"status"` // string in v1, number in v2
 	StatusExtra map[string]string `json:"status_extra"`
-	Additional  struct {
-		Transfer map[string]any `json:"transfer"`
-	} `json:"additional"`
+	Additional  taskAdditional    `json:"additional"`
+}
+
+// taskAdditional is the Additional part of task.
+type taskAdditional struct {
+	Transfer map[string]any `json:"transfer"`
 }
 
 func (t *task) state() apiexternal_v2.DownloadState {
@@ -109,6 +112,7 @@ func (p *Provider) taskCallRetry(ctx context.Context, q url.Values, out any, ret
 	data, err := get[map[string]any](ctx, p, path, q)
 	if retry && errors.Is(err, apiError(errNoAuth)) {
 		p.dropSession()
+
 		return p.taskCallRetry(ctx, q, out, false)
 	}
 
@@ -126,13 +130,19 @@ func (p *Provider) taskCallRetry(ctx context.Context, q url.Values, out any, ret
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister, keyed by task
 // id. The add call returns no id; it is found by comparing task lists.
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	var data struct {
 		Tasks []task `json:"tasks"` // v1
 		Task  []task `json:"task"`  // v2
 	}
 
-	if err := p.taskCall(ctx, url.Values{"method": {"list"}, "additional": {"transfer"}}, &data); err != nil {
+	if err := p.taskCall(
+		ctx,
+		url.Values{"method": {"list"}, "additional": {"transfer"}},
+		&data,
+	); err != nil {
 		return nil, err
 	}
 
@@ -147,5 +157,9 @@ func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v
 // RemoveDownload implements apiexternal_v2.DownloadRemover. Download Station
 // always deletes the incomplete data of a removed task.
 func (p *Provider) RemoveDownload(ctx context.Context, id string, _ bool) error {
-	return p.taskCall(ctx, url.Values{"method": {"delete"}, "id": {id}, "force_complete": {strconv.FormatBool(false)}}, nil)
+	return p.taskCall(
+		ctx,
+		url.Values{"method": {"delete"}, "id": {id}, "force_complete": {strconv.FormatBool(false)}},
+		nil,
+	)
 }

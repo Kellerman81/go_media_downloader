@@ -113,7 +113,8 @@ func movieGetTmdbMetadata(movie *database.Dbmovie, overwrite bool, lang string) 
 			return nil
 		}
 
-		moviedb, err := provider.WithFallbackLanguage(lang).FindMovieByIMDbID(context.Background(), movie.ImdbID)
+		moviedb, err := provider.WithFallbackLanguage(lang).
+			FindMovieByIMDbID(context.Background(), movie.ImdbID)
 		if err != nil || moviedb == nil || len(moviedb.MovieResults) == 0 {
 			if errors.Is(err, logger.ErrNotFound) {
 				return nil
@@ -199,7 +200,11 @@ func movieGetTmdbMetadata(movie *database.Dbmovie, overwrite bool, lang string) 
 // language (English). When they have no overview, as for a German
 // production without an English translation, the overview and tagline come
 // from lang (a media group's metadata_language) instead of staying empty.
-func TmdbMovieDetails(ctx context.Context, id int, lang string) (*apiexternal_v2.MovieDetails, error) {
+func TmdbMovieDetails(
+	ctx context.Context,
+	id int,
+	lang string,
+) (*apiexternal_v2.MovieDetails, error) {
 	provider := providers.GetTMDB()
 	if provider == nil {
 		return nil, errTmdbNotFound
@@ -212,7 +217,12 @@ func TmdbMovieDetails(ctx context.Context, id int, lang string) (*apiexternal_v2
 
 	local, err := provider.WithLanguage(lang).GetMovieByID(ctx, id)
 	if err != nil {
-		logger.Logtype("debug", 1).Err(err).Int(logger.StrID, id).Str("language", lang).Msg("tmdb movie details")
+		logger.Logtype("debug", 1).
+			Err(err).
+			Int(logger.StrID, id).
+			Str("language", lang).
+			Msg("tmdb movie details")
+
 		return details, nil
 	}
 
@@ -234,12 +244,28 @@ func ListedLanguage(typ string, dbID uint, tvdbID int) string {
 
 	switch {
 	case typ == "movie" && dbID > 0:
-		lists = database.GetrowsN[string](false, 10, "SELECT DISTINCT listname FROM movies WHERE dbmovie_id = ?", &dbID)
+		lists = database.GetrowsN[string](
+			false,
+			10,
+			"SELECT DISTINCT listname FROM movies WHERE dbmovie_id = ?",
+			&dbID,
+		)
+
 	case typ == "series" && dbID > 0:
-		lists = database.GetrowsN[string](false, 10, "SELECT DISTINCT listname FROM series WHERE dbserie_id = ?", &dbID)
+		lists = database.GetrowsN[string](
+			false,
+			10,
+			"SELECT DISTINCT listname FROM series WHERE dbserie_id = ?",
+			&dbID,
+		)
+
 	case typ == "series" && tvdbID > 0:
-		lists = database.GetrowsN[string](false, 10,
-			"SELECT DISTINCT listname FROM series WHERE dbserie_id IN (SELECT id FROM dbseries WHERE thetvdb_id = ?)", &tvdbID)
+		lists = database.GetrowsN[string](
+			false,
+			10,
+			"SELECT DISTINCT listname FROM series WHERE dbserie_id IN (SELECT id FROM dbseries WHERE thetvdb_id = ?)",
+			&tvdbID,
+		)
 	}
 
 	var lang string
@@ -250,7 +276,10 @@ func ListedLanguage(typ string, dbID uint, tvdbID int) string {
 		}
 
 		for i := range cfgp.Lists {
-			if slices.ContainsFunc(lists, func(l string) bool { return strings.EqualFold(l, cfgp.Lists[i].Name) }) {
+			if slices.ContainsFunc(
+				lists,
+				func(l string) bool { return strings.EqualFold(l, cfgp.Lists[i].Name) },
+			) {
 				lang = cfgp.MetadataLanguage
 				return true
 			}
@@ -285,7 +314,12 @@ func SaveMovieCollection(dbmovieID uint, coll *apiexternal_v2.MovieCollectionRef
 		id, name = coll.ID, coll.Name
 	}
 
-	database.ExecN("UPDATE dbmovies SET collection_id = ?, collection_name = ? WHERE id = ?", &id, &name, dbmovieID)
+	database.ExecN(
+		"UPDATE dbmovies SET collection_id = ?, collection_name = ? WHERE id = ?",
+		&id,
+		&name,
+		dbmovieID,
+	)
 }
 
 // movieGetOmdbMetadata retrieves movie metadata from the OMDB API and merges it into the provided Dbmovie struct.
@@ -323,14 +357,19 @@ func movieGetOmdbMetadata(movie *database.Dbmovie, overwrite bool) {
 	}
 
 	if omdbdetails.VoteAverage > 0 {
-		UpdateFloat32(&movie.VoteAverage, float32(math.Round(omdbdetails.VoteAverage*10)/10), overwrite)
+		UpdateFloat32(
+			&movie.VoteAverage,
+			float32(math.Round(omdbdetails.VoteAverage*10)/10),
+			overwrite,
+		)
 	}
 
 	if omdbdetails.Year > 0 && (movie.Year == 0 || overwrite) {
 		movie.Year = uint16(omdbdetails.Year)
 	}
 
-	if omdbdetails.Runtime > 0 && shouldUpdateRuntime(movie.Runtime, omdbdetails.Runtime, overwrite) {
+	if omdbdetails.Runtime > 0 &&
+		shouldUpdateRuntime(movie.Runtime, omdbdetails.Runtime, overwrite) {
 		movie.Runtime = omdbdetails.Runtime
 	}
 }
@@ -444,6 +483,7 @@ func Getmoviemetadata(
 	priorities := generalSettings.MovieMetaSourcePriority
 
 	var errTmdb, errTrakt, errImdb error
+
 	for i := range priorities {
 		// On refresh, only the highest-priority source may overwrite existing
 		// fields; every later source fills gaps only. This keeps the source
@@ -464,7 +504,10 @@ func Getmoviemetadata(
 			// Skipped unless movie_meta_source_plex/_jellyfin is on.
 			if err := movieGetMediaServerMetadata(dbmovie, priorities[i], overwrite); err != nil &&
 				!errors.Is(err, errMediaServerOff) {
-				logger.Logtype("warn", 1).Err(err).Str("source", priorities[i]).Uint(logger.StrID, dbmovie.ID).
+				logger.Logtype("warn", 1).
+					Err(err).
+					Str("source", priorities[i]).
+					Uint(logger.StrID, dbmovie.ID).
 					Msg("Get media server movie metadata")
 			}
 		}
@@ -831,7 +874,8 @@ func serieGetMetadataTmdb(serie *database.Dbserie, overwrite bool, lang string) 
 		return errTmdbNotFound
 	}
 
-	moviedb, err := provider.WithFallbackLanguage(lang).FindSeriesByTVDbID(context.Background(), serie.ThetvdbID)
+	moviedb, err := provider.WithFallbackLanguage(lang).
+		FindSeriesByTVDbID(context.Background(), serie.ThetvdbID)
 	if err != nil {
 		return err
 	}
@@ -889,6 +933,7 @@ func serieGetMetadataTrakt(serie *database.Dbserie, overwrite bool) error {
 	}
 
 	var runtime int
+
 	if len(traktdetails.EpisodeRunTime) > 0 {
 		runtime = traktdetails.EpisodeRunTime[0]
 	}
@@ -915,7 +960,12 @@ func serieGetMetadataTrakt(serie *database.Dbserie, overwrite bool) error {
 
 	// Handle dates
 	if !traktdetails.FirstAirDate.IsZero() {
-		UpdateString(&serie.Firstaired, traktdetails.FirstAirDate.Format("2006-01-02"), overwrite, nil)
+		UpdateString(
+			&serie.Firstaired,
+			traktdetails.FirstAirDate.Format("2006-01-02"),
+			overwrite,
+			nil,
+		)
 	}
 
 	return nil
@@ -975,7 +1025,12 @@ func serieGetMetadataTvdb(
 	UpdateString(&serie.Status, tvdbdetails.Status, overwrite, nil)
 
 	if !tvdbdetails.FirstAirDate.IsZero() {
-		UpdateString(&serie.Firstaired, tvdbdetails.FirstAirDate.Format("2006-01-02"), overwrite, nil)
+		UpdateString(
+			&serie.Firstaired,
+			tvdbdetails.FirstAirDate.Format("2006-01-02"),
+			overwrite,
+			nil,
+		)
 	}
 
 	if len(tvdbdetails.Networks) > 0 {
@@ -998,7 +1053,10 @@ func serieGetMetadataTvdb(
 	}
 
 	// Handle numeric fields with string conversion
-	if rating := float32(tvdbdetails.VoteAverage); (serie.Siterating == "" || overwrite) && rating != 0 {
+	if rating := float32(
+		tvdbdetails.VoteAverage,
+	); (serie.Siterating == "" || overwrite) &&
+		rating != 0 {
 		serie.Siterating = strconv.FormatFloat(float64(rating), 'f', 1, 32)
 	}
 
@@ -1060,12 +1118,14 @@ func SerieGetMetadata(
 			if errors.Is(err, logger.ErrNotFound) {
 				continue
 			}
+
 		case "tmdb":
 			if !querytmdb || serie.ThetvdbID == 0 {
 				continue
 			}
 
 			err = serieGetMetadataTmdb(serie, ow, fallbackLang)
+
 		case "trakt":
 			if !querytrakt || serie.ImdbID == "" {
 				continue
@@ -1075,11 +1135,13 @@ func SerieGetMetadata(
 			if err == nil && len(config.GetSettingsImdb().Indexedlanguages) > 0 {
 				aliases = processTraktSerieAliases(serie, aliases)
 			}
+
 		case sourcePlex, sourceJellyfin:
 			err = serieGetMediaServerMetadata(serie, source, ow)
 			if errors.Is(err, errMediaServerOff) {
 				continue
 			}
+
 		default:
 			continue
 		}

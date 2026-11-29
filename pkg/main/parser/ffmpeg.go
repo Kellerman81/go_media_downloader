@@ -39,18 +39,24 @@ func (s *ffProbeStream) language() string {
 }
 
 type ffProbeJSON struct {
-	Streams []ffProbeStream `json:"streams"`
-	Format  struct {
-		// Duration is a string containing the duration of the media
-		Duration string            `json:"duration"`
-		Filename string            `json:"filename"`
-		BitRate  string            `json:"bit_rate"`
-		Tags     map[string]string `json:"tags"`
-	} `json:"format"`
-	Error struct {
-		String string `json:"string"`
-		Code   int    `json:"code"`
-	} `json:"error"`
+	Streams []ffProbeStream   `json:"streams"`
+	Format  ffProbeJSONFormat `json:"format"`
+	Error   ffProbeJSONError  `json:"error"`
+}
+
+// ffProbeJSONFormat is the Format part of ffProbeJSON.
+type ffProbeJSONFormat struct {
+	// Duration is a string containing the duration of the media
+	Duration string            `json:"duration"`
+	Filename string            `json:"filename"`
+	BitRate  string            `json:"bit_rate"`
+	Tags     map[string]string `json:"tags"`
+}
+
+// ffProbeJSONError is the Error part of ffProbeJSON.
+type ffProbeJSONError struct {
+	String string `json:"string"`
+	Code   int    `json:"code"`
 }
 
 // CheckAnalyzerPaths verifies at startup that the configured media analyzer
@@ -65,14 +71,15 @@ func CheckAnalyzerPaths() {
 			Msg("ffprobe executable not found - check FfprobePath; media analysis will fail")
 	}
 
-	if config.GetSettingsGeneral().UseMediainfo ||
-		config.GetSettingsGeneral().UseMediaFallback {
-		if _, err := exec.LookPath(getmediainfoFilename()); err != nil {
-			logger.Logtype("warn", 2).
-				Str(logger.StrPath, getmediainfoFilename()).
-				Err(err).
-				Msg("mediainfo executable not found - check MediainfoPath; media analysis will fail")
-		}
+	if !config.GetSettingsGeneral().UseMediainfo && !config.GetSettingsGeneral().UseMediaFallback {
+		return
+	}
+
+	if _, err := exec.LookPath(getmediainfoFilename()); err != nil {
+		logger.Logtype("warn", 2).
+			Str(logger.StrPath, getmediainfoFilename()).
+			Err(err).
+			Msg("mediainfo executable not found - check MediainfoPath; media analysis will fail")
 	}
 }
 
@@ -207,6 +214,7 @@ func ExecCmdJSON[T mediaInfoJSON | ffProbeJSON](
 	// unconditional failure discarded otherwise-good, parseable results; a
 	// genuine failure is still caught below when outputBuf isn't valid JSON.
 	var result T
+
 	if err := json.Unmarshal(outputBuf.Bytes(), &result); err != nil {
 		return err
 	}

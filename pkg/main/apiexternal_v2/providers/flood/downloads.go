@@ -23,7 +23,9 @@ func downloadState(status []string, percent float64) string {
 }
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister.
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	if err := p.login(ctx); err != nil {
 		return nil, err
 	}
@@ -44,7 +46,10 @@ func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v
 	out := make(map[string]apiexternal_v2.DownloadState, len(resp.Torrents))
 	for hash, t := range resp.Torrents {
 		out[apiexternal_v2.NormalizeDownloadID(hash)] = apiexternal_v2.DownloadState{
-			Name: t.Name, State: downloadState(t.Status, t.PercentComplete), Progress: t.PercentComplete, Message: t.Message,
+			Name:     t.Name,
+			State:    downloadState(t.Status, t.PercentComplete),
+			Progress: t.PercentComplete,
+			Message:  t.Message,
 		}
 	}
 
@@ -57,5 +62,9 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData boo
 		return err
 	}
 
-	return p.post(ctx, "/torrents/delete", map[string]any{"hashes": []string{id}, "deleteData": deleteData})
+	return p.post(
+		ctx,
+		"/torrents/delete",
+		map[string]any{"hashes": []string{id}, "deleteData": deleteData},
+	)
 }

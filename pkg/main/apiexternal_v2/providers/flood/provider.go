@@ -30,6 +30,7 @@ func NewProvider(baseURL, username, password string) (*Provider, error) {
 	}
 
 	bc := base.NewBaseClient(base.ServiceConfig("flood", strings.TrimRight(baseURL, "/")+"/api"))
+
 	bc.GetHTTPClient().Jar = jar
 
 	return &Provider{BaseClient: bc, username: username, password: password}, nil
@@ -54,7 +55,11 @@ func (p *Provider) post(ctx context.Context, endpoint string, payload any) error
 // login (re)creates the session cookie. Adds are rare, so it runs before
 // each one instead of tracking the session's expiry.
 func (p *Provider) login(ctx context.Context) error {
-	return p.post(ctx, "/auth/authenticate", map[string]string{"username": p.username, "password": p.password})
+	return p.post(
+		ctx,
+		"/auth/authenticate",
+		map[string]string{"username": p.username, "password": p.password},
+	)
 }
 
 // AddTorrent adds a magnet link or torrent URL. The category becomes a tag.

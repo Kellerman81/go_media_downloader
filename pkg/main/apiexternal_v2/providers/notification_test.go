@@ -254,7 +254,9 @@ func TestAppriseNotification(t *testing.T) {
 	// ========================================
 
 	if slices.Contains(urls, "pover://user@key") {
-		t.Skip("Apprise urls still hold the placeholder - edit the parameters above to run this test")
+		t.Skip(
+			"Apprise urls still hold the placeholder - edit the parameters above to run this test",
+		)
 	}
 
 	provider := apprise.NewProvider(host, port, token, urls, useSSL)

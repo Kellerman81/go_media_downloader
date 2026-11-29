@@ -50,13 +50,38 @@ func TestManualAddLookupsAgainstSchema(t *testing.T) {
 	}{
 		{"serie by tvdb", manualSerieByTvdbQuery, []any{100}, 1},
 		{"serie by name, no tvdb given", manualSerieByNameQuery, []any{"known show", 0}, 1},
-		{"serie name of a different tvdb show", manualSerieByNameQuery, []any{"Known Show", 200}, 0},
+		{
+			"serie name of a different tvdb show",
+			manualSerieByNameQuery,
+			[]any{"Known Show", 200},
+			0,
+		},
 		{"serie name of a row without tvdb", manualSerieByNameQuery, []any{"BARE SHOW", 300}, 2},
 		{"audiobook by asin", manualAudiobookByASINQuery, []any{"B001"}, 1},
-		{"audiobook by title, no asin given", manualAudiobookByTitleQuery, []any{"book one", ""}, 1},
-		{"audiobook title of a different asin", manualAudiobookByTitleQuery, []any{"Book One", "B999"}, 0},
-		{"audiobook by title and author", manualAudiobookByTitleAuthorQuery, []any{"book two", "", "jane doe"}, 2},
-		{"audiobook title, other author", manualAudiobookByTitleAuthorQuery, []any{"Book Two", "", "John Roe"}, 0},
+		{
+			"audiobook by title, no asin given",
+			manualAudiobookByTitleQuery,
+			[]any{"book one", ""},
+			1,
+		},
+		{
+			"audiobook title of a different asin",
+			manualAudiobookByTitleQuery,
+			[]any{"Book One", "B999"},
+			0,
+		},
+		{
+			"audiobook by title and author",
+			manualAudiobookByTitleAuthorQuery,
+			[]any{"book two", "", "jane doe"},
+			2,
+		},
+		{
+			"audiobook title, other author",
+			manualAudiobookByTitleAuthorQuery,
+			[]any{"Book Two", "", "John Roe"},
+			0,
+		},
 	}
 
 	for _, tt := range tests {

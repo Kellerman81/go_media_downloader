@@ -206,7 +206,7 @@ func getMovieStatistics(_ context.Context) (MovieStatistics, error) {
 		ORDER BY count DESC`)
 	for _, l := range listData {
 		if l.Str != "" {
-			stats.ByList[l.Str] = int(l.Num) //nolint:gosec // safe: value within target type range
+			stats.ByList[l.Str] = int(l.Num)
 		}
 	}
 
@@ -238,7 +238,7 @@ func getSeriesStatistics(_ context.Context) (SeriesStatistics, error) {
 	stats.MissingSeries = stats.TotalSeries - stats.AvailableSeries
 
 	// Total episodes
-	stats.TotalEpisodes = int( //nolint:gosec // safe: value within target type range
+	stats.TotalEpisodes = int(
 		database.Getdatarow[uint](false, "SELECT COUNT(*) FROM serie_episodes"),
 	)
 
@@ -286,7 +286,7 @@ func getSeriesStatistics(_ context.Context) (SeriesStatistics, error) {
 		ORDER BY count DESC`)
 	for _, l := range listData {
 		if l.Str != "" {
-			stats.ByList[l.Str] = int(l.Num) //nolint:gosec // safe: value within target type range
+			stats.ByList[l.Str] = int(l.Num)
 		}
 	}
 
@@ -448,9 +448,11 @@ func startStorageScan() bool {
 		defer cancel()
 
 		stats := collectStorageStatistics(ctx, &storageScan.files)
+
 		stats.ScannedAt, stats.Took = time.Now(), time.Since(start).Round(time.Second)
 
 		storageScan.mu.Lock()
+
 		storageScan.last, storageScan.running = stats, false
 		storageScan.mu.Unlock()
 	}()
@@ -475,7 +477,8 @@ func storageStatus() StorageStatistics {
 // getStorageStatistics is the last scan for the JSON API, starting a new one
 // when there is none or it is older than storageScanMaxAge.
 func getStorageStatistics() StorageStatistics {
-	if st := storageStatus(); st.ScannedAt.IsZero() || time.Since(st.ScannedAt) > storageScanMaxAge {
+	if st := storageStatus(); st.ScannedAt.IsZero() ||
+		time.Since(st.ScannedAt) > storageScanMaxAge {
 		startStorageScan()
 	}
 
@@ -513,7 +516,11 @@ func collectStorageStatistics(ctx context.Context, progress *atomic.Int64) Stora
 				continue
 			}
 
-			addPath(mediaName+" ("+dataConfig.CfgPath.Name+")", dataConfig.CfgPath.Path, mediaConfig.IsType)
+			addPath(
+				mediaName+" ("+dataConfig.CfgPath.Name+")",
+				dataConfig.CfgPath.Path,
+				mediaConfig.IsType,
+			)
 		}
 
 		for _, importConfig := range mediaConfig.DataImport {
@@ -559,6 +566,7 @@ func collectStorageStatistics(ctx context.Context, progress *atomic.Int64) Stora
 
 		// Paths that failed stay in, with the reason.
 		stats.ByPath[jobs[i].key] = ps
+
 		stats.TotalFileCount += ps.FileCount
 		stats.TotalPaths++
 	}
@@ -603,7 +611,12 @@ func dropNestedPathJobs[T any](jobs []T, key func(T) (string, uint)) []T {
 // walkPath walks a filesystem path and returns statistics, counting files that
 // match the media type stored at that path (video, audio, audiobook or ebook);
 // progress counts them as they're found.
-func walkPath(ctx context.Context, rootPath string, mediaType uint, progress *atomic.Int64) PathStatistic {
+func walkPath(
+	ctx context.Context,
+	rootPath string,
+	mediaType uint,
+	progress *atomic.Int64,
+) PathStatistic {
 	stat := PathStatistic{
 		Path: rootPath,
 	}
@@ -644,7 +657,9 @@ func walkPath(ctx context.Context, rootPath string, mediaType uint, progress *at
 			ext := strings.ToLower(filepath.Ext(d.Name()))
 			if isMediaFileForType(ext, mediaType) {
 				stat.FileCount++
+
 				progress.Add(1)
+
 				if info, err := d.Info(); err == nil {
 					stat.TotalSize += info.Size()
 				}
@@ -927,9 +942,11 @@ func getDownloadProviderStatistics() ProviderStatistics {
 // getSystemStatistics retrieves system performance statistics.
 func getSystemStatistics() SystemStatistics {
 	var mem runtime.MemStats
+
 	runtime.ReadMemStats(&mem)
 
 	var gc debug.GCStats
+
 	debug.ReadGCStats(&gc)
 
 	numGoroutines := runtime.NumGoroutine()
@@ -1001,6 +1018,7 @@ func apiStatistics(ctx *gin.Context) {
 	if err != nil {
 		logger.Logtype(logger.StatusError, 0).Err(err).Msg("Failed to gather statistics")
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
 		return
 	}
 
@@ -1016,6 +1034,7 @@ func webStatisticsData(ctx *gin.Context) {
 	if err != nil {
 		logger.Logtype(logger.StatusError, 1).Err(err).Msg("Failed to gather statistics")
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
 		return
 	}
 
@@ -1039,6 +1058,7 @@ func apiMovieStatistics(ctx *gin.Context) {
 	if err != nil {
 		logger.Logtype(logger.StatusError, 0).Err(err).Msg("Failed to get movie statistics")
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
 		return
 	}
 
@@ -1062,6 +1082,7 @@ func apiSeriesStatistics(ctx *gin.Context) {
 	if err != nil {
 		logger.Logtype(logger.StatusError, 0).Err(err).Msg("Failed to get series statistics")
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
 		return
 	}
 
@@ -1105,6 +1126,7 @@ func webStatisticsMovies(ctx *gin.Context) {
 	}
 
 	var component gomponents.Node
+
 	if cardType == "summary" {
 		component = renderMovieCard(stats)
 	} else {
@@ -1137,6 +1159,7 @@ func webStatisticsSeries(ctx *gin.Context) {
 	}
 
 	var component gomponents.Node
+
 	if cardType == "summary" {
 		component = renderSeriesCard(stats)
 	} else {
@@ -1162,6 +1185,7 @@ func webStatisticsMusic(ctx *gin.Context) {
 	stats := getMusicStatistics()
 
 	var component gomponents.Node
+
 	if statTypeParam(ctx) == "summary" {
 		component = renderLibraryCard(
 			stats,
@@ -1171,8 +1195,8 @@ func webStatisticsMusic(ctx *gin.Context) {
 		)
 	} else {
 		component = renderLibraryDetails(stats,
-			"card-header bg-danger text-white", "badge badge-danger text-dark",
-			"fa-solid fa-compact-disc mr-2", "Music Details")
+			"card-header bg-danger text-white", "badge text-bg-danger",
+			"fa-solid fa-compact-disc me-2", "Music Details")
 	}
 
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
@@ -1184,12 +1208,13 @@ func webStatisticsBooks(ctx *gin.Context) {
 	stats := getBookStatistics()
 
 	var component gomponents.Node
+
 	if statTypeParam(ctx) == "summary" {
 		component = renderLibraryCard(stats, "Total Books", "fa-solid fa-book", "text-warning")
 	} else {
 		component = renderLibraryDetails(stats,
-			"card-header bg-warning text-dark", "badge badge-warning text-dark",
-			"fa-solid fa-book mr-2", "Book Details")
+			"card-header bg-warning text-dark", "badge text-bg-warning",
+			"fa-solid fa-book me-2", "Book Details")
 	}
 
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
@@ -1201,6 +1226,7 @@ func webStatisticsAudiobooks(ctx *gin.Context) {
 	stats := getAudiobookStatistics()
 
 	var component gomponents.Node
+
 	if statTypeParam(ctx) == "summary" {
 		component = renderLibraryCard(
 			stats,
@@ -1210,8 +1236,8 @@ func webStatisticsAudiobooks(ctx *gin.Context) {
 		)
 	} else {
 		component = renderLibraryDetails(stats,
-			"card-header bg-secondary text-white", "badge badge-secondary text-dark",
-			"fa-solid fa-headphones mr-2", "Audiobook Details")
+			"card-header bg-secondary text-white", "badge text-bg-secondary",
+			"fa-solid fa-headphones me-2", "Audiobook Details")
 	}
 
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
@@ -1235,6 +1261,7 @@ func webStatisticsStorage(ctx *gin.Context) {
 	}
 
 	var component gomponents.Node
+
 	if cardType == "summary" {
 		component = renderStorageCard(stats)
 	} else {

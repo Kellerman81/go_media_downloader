@@ -150,6 +150,7 @@ func (m *Manager) ReadCoverData(path string) (data []byte, mime string) {
 	ext := logger.FileExt(path)
 
 	m.mu.RLock()
+
 	handler, ok := m.handlers[ext]
 	m.mu.RUnlock()
 
@@ -197,6 +198,7 @@ func IsSupported(path string) bool {
 // Width is 2 by default, 3 if total >= 100, 4 if total >= 1000.
 func formatPaddedNum(num, total int) string {
 	var width int
+
 	switch {
 	case total >= 1000:
 		width = 4

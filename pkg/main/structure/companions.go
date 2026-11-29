@@ -85,21 +85,25 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 	mediaDir := filepath.Dir(o.MediaFile)
 	wholeFolder := s.Cfgp.IsType != config.MediaTypeSeries && o.Folder != "" &&
 		filepath.Clean(o.Folder) != filepath.Clean(s.sourcepathCfg.Path) &&
-		strings.HasPrefix(filepath.Clean(mediaDir)+string(filepath.Separator), filepath.Clean(o.Folder)+string(filepath.Separator))
+		strings.HasPrefix(
+			filepath.Clean(mediaDir)+string(filepath.Separator),
+			filepath.Clean(o.Folder)+string(filepath.Separator),
+		)
 
 	var files []string
 
 	if wholeFolder {
 		_ = filepath.WalkDir(o.Folder, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || path == o.MediaFile {
-				return nil
+				return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 			}
 
 			if !logger.SlicesContainsI(exts, filepath.Ext(path)) {
 				return nil
 			}
 
-			if s.sourcepathCfg.BlockedLen >= 1 && logger.SlicesContainsPart2I(s.sourcepathCfg.Blocked, path) {
+			if s.sourcepathCfg.BlockedLen >= 1 &&
+				logger.SlicesContainsPart2I(s.sourcepathCfg.Blocked, path) {
 				return nil
 			}
 
@@ -111,7 +115,8 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 		entries, _ := os.ReadDir(mediaDir)
 		for _, e := range entries {
 			path := filepath.Join(mediaDir, e.Name())
-			if e.IsDir() || path == o.MediaFile || !logger.SlicesContainsI(exts, filepath.Ext(e.Name())) {
+			if e.IsDir() || path == o.MediaFile ||
+				!logger.SlicesContainsI(exts, filepath.Ext(e.Name())) {
 				continue
 			}
 
@@ -149,13 +154,19 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 		newpath, err := scanner.MoveFile(f, s.sourcepathCfg, o.TargetPath, o.Filename+suffix, opts)
 		if err != nil {
 			if !errors.Is(err, logger.ErrNotFound) {
-				logger.Logtype("error", 1).Str(logger.StrFile, f).Err(err).Msg("companion file move")
+				logger.Logtype("error", 1).
+					Str(logger.StrFile, f).
+					Err(err).
+					Msg("companion file move")
 			}
 
 			continue
 		}
 
-		o.RenamedFiles = append(o.RenamedFiles, RenameEntry{OldName: filepath.Base(f), NewName: filepath.Base(newpath)})
+		o.RenamedFiles = append(
+			o.RenamedFiles,
+			RenameEntry{OldName: filepath.Base(f), NewName: filepath.Base(newpath)},
+		)
 	}
 }
 
@@ -226,7 +237,7 @@ func (s *Organizer) retireOldAlbumFolders(o *Organizerdata, retired []string, mo
 
 		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
-				return nil
+				return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 			}
 
 			if parser_v2.HasExtension(path, parser_v2.AudioExtensions) {
@@ -240,15 +251,26 @@ func (s *Organizer) retireOldAlbumFolders(o *Organizerdata, retired []string, mo
 		})
 
 		if hasAudio {
-			logger.Logtype("info", 1).Str(logger.StrPath, dir).Msg("old album folder still holds audio files - left in place")
+			logger.Logtype("info", 1).
+				Str(logger.StrPath, dir).
+				Msg("old album folder still holds audio files - left in place")
+
 			continue
 		}
 
 		for _, f := range leftovers {
 			var err error
+
 			if move {
 				rel, _ := filepath.Rel(filepath.Dir(dir), filepath.Dir(f))
-				_, err = scanner.MoveFile(f, nil, filepath.Join(s.targetpathCfg.MoveReplacedTargetPath, rel), "", opts)
+
+				_, err = scanner.MoveFile(
+					f,
+					nil,
+					filepath.Join(s.targetpathCfg.MoveReplacedTargetPath, rel),
+					"",
+					opts,
+				)
 			} else {
 				_, err = scanner.RemoveFile(f)
 			}

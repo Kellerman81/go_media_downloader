@@ -6,7 +6,15 @@ import (
 )
 
 func TestCircuitBreakerLifecycleAndReset(t *testing.T) {
-	cb := newCircuitBreaker(CircuitBreakerConfig{Threshold: 2, Timeout: time.Hour, HalfOpenMax: 1, MaxOpenTime: 24 * time.Hour}, "test")
+	cb := newCircuitBreaker(
+		CircuitBreakerConfig{
+			Threshold:   2,
+			Timeout:     time.Hour,
+			HalfOpenMax: 1,
+			MaxOpenTime: 24 * time.Hour,
+		},
+		"test",
+	)
 
 	cb.RecordFailure()
 	cb.RecordSuccess() // a success while closed clears the count

@@ -22,7 +22,10 @@ type Provider struct {
 
 // NewProvider returns a provider for the Simplepush key.
 func NewProvider(key string) *Provider {
-	return &Provider{BaseClient: base.NewBaseClient(base.ServiceConfig("simplepush", apiURL)), key: key}
+	return &Provider{
+		BaseClient: base.NewBaseClient(base.ServiceConfig("simplepush", apiURL)),
+		key:        key,
+	}
 }
 
 func (*Provider) GetProviderType() apiexternal_v2.NotificationProviderType {
@@ -39,8 +42,15 @@ func (p *Provider) send(ctx context.Context, title, message string) error {
 		Message string `json:"message"`
 	}
 
-	err := p.MakeRequestWithHeaders(ctx, http.MethodPost, "", strings.NewReader(form.Encode()), &resp, nil,
-		map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+	err := p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodPost,
+		"",
+		strings.NewReader(form.Encode()),
+		&resp,
+		nil,
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+	)
 	if err != nil {
 		return err
 	}

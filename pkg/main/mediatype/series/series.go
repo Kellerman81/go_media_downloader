@@ -529,7 +529,10 @@ func loadSeriesConfig(file string) ([]config.ManualConfig, error) {
 }
 
 // RecordDownloadHistory records a series episode download in the serie_episode_histories table.
-func (*handler) RecordDownloadHistory(nzb *apiexternal_v2.Nzbwithprio, targetPath string) (uint, error) {
+func (*handler) RecordDownloadHistory(
+	nzb *apiexternal_v2.Nzbwithprio,
+	targetPath string,
+) (uint, error) {
 	var (
 		serieID, dbserieID, dbserieEpisodeID uint
 		qualityProfile                       string
@@ -567,6 +570,7 @@ func (*handler) RecordDownloadHistory(nzb *apiexternal_v2.Nzbwithprio, targetPat
 	}
 
 	var indexerName string
+
 	if nzb.NZB.Indexer != nil {
 		indexerName = nzb.NZB.Indexer.Name
 	}
@@ -781,11 +785,13 @@ func (h *handler) FillNotifyData(
 	id *uint,
 ) (title, year, externalID, series, season, episode, identifier string, ok bool) {
 	var dbserieEpisode database.DbserieEpisode
+
 	if dbserieEpisode.GetDbserieEpisodesByIDP(id) != nil {
 		return "", "", "", "", "", "", "", false
 	}
 
 	var dbserie database.Dbserie
+
 	if dbserie.GetDbserieByIDP(&dbserieEpisode.DbserieID) != nil {
 		return "", "", "", "", "", "", "", false
 	}
@@ -825,6 +831,7 @@ func (*handler) FillNamingData(
 
 	// Populate Serie entry for aliases and per-list data
 	var serieID uint
+
 	database.Scanrowsdyn(false, "select serie_id from serie_episodes where id = ?", &serieID, dbid)
 
 	if serieID != 0 {
@@ -832,6 +839,7 @@ func (*handler) FillNamingData(
 	}
 
 	var episodetitle, serietitle string
+
 	if len(m.Episodes) > 0 {
 		episodetitle = database.Getdatarow[string](
 			false,
@@ -1023,6 +1031,7 @@ func (*handler) CleanupAfterRemove(
 	removeOtherFilesFn func(),
 ) error {
 	removeOtherFilesFn()
+
 	return nil
 }
 

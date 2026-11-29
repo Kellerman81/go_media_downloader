@@ -131,7 +131,6 @@ func (p *Provider) SendNotification(
 		if timestamp, ok := request.Options["timestamp"]; ok && timestamp != "" {
 			params.Set("timestamp", timestamp)
 		}
-
 	}
 
 	// Emergency priority requires retry and expire; Pushover rejects the
@@ -236,6 +235,7 @@ func (p *Provider) TestConnection(ctx context.Context) error {
 	}
 
 	var pushoverResp pushoverResponse
+
 	if err := json.Unmarshal(body, &pushoverResp); err != nil {
 		return errors.New(logger.JoinStrings("failed to decode response: ", err.Error()))
 	}

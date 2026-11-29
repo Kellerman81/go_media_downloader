@@ -147,11 +147,22 @@ func TestSearcherReset(t *testing.T) {
 	s.reset()
 
 	if s.Quality != nil || s.searchActionType != "" || s.isSeasonSearch || s.Done != 0 {
-		t.Errorf("state not cleared: quality=%v action=%q season=%t done=%d", s.Quality, s.searchActionType, s.isSeasonSearch, s.Done)
+		t.Errorf(
+			"state not cleared: quality=%v action=%q season=%t done=%d",
+			s.Quality,
+			s.searchActionType,
+			s.isSeasonSearch,
+			s.Done,
+		)
 	}
 
 	if len(s.Accepted) != 0 || len(s.Denied) != 0 || cap(s.Denied) != 3 {
-		t.Errorf("slices not truncated in place: %d %d cap %d", len(s.Accepted), len(s.Denied), cap(s.Denied))
+		t.Errorf(
+			"slices not truncated in place: %d %d cap %d",
+			len(s.Accepted),
+			len(s.Denied),
+			cap(s.Denied),
+		)
 	}
 
 	if len(s.downloadedMap) != 0 || len(s.indexerConfigMap) != 0 || len(s.processedURLs) != 0 {
@@ -186,7 +197,11 @@ func TestSortAcceptedByPriority(t *testing.T) {
 	// number, whatever its priority.
 	byTitle := mk("by-title", 90)
 	byTitle.Info.TitleMatched = true
-	accepted = []apiexternal_v2.Nzbwithprio{byTitle, mk("s2026e39-low", 10), mk("s2026e39-high", 40)}
+	accepted = []apiexternal_v2.Nzbwithprio{
+		byTitle,
+		mk("s2026e39-low", 10),
+		mk("s2026e39-high", 40),
+	}
 	sortAcceptedByPriority(accepted)
 
 	for i, w := range []string{"s2026e39-high", "s2026e39-low", "by-title"} {
@@ -237,8 +252,10 @@ func TestWithPending(t *testing.T) {
 
 	exec("insert into dbmovies (id, title, imdb_id) values (1, 'Heat', 'tt0113277')")
 	exec("insert into movies (id, dbmovie_id, listname) values (1, 1, 'L')")
-	exec("insert into movie_histories (title, url, downloaded_at, movie_id, dbmovie_id, resolution_id, download_state) " +
-		"values ('Heat.1995.720p', 'u', datetime('now','localtime'), 1, 1, 999, 'added')")
+	exec(
+		"insert into movie_histories (title, url, downloaded_at, movie_id, dbmovie_id, resolution_id, download_state) " +
+			"values ('Heat.1995.720p', 'u', datetime('now','localtime'), 1, 1, 999, 'added')",
+	)
 
 	if _, ok := withPending(config.MediaTypeMovie, &id, 0, qual); ok {
 		t.Error("pending download of unknown quality not blocking")
@@ -252,8 +269,10 @@ func TestWithPending(t *testing.T) {
 
 	exec("insert into dbaudiobooks (id, title) values (1, 'Book')")
 	exec("insert into audiobooks (id, dbaudiobook_id, listname) values (1, 1, 'L')")
-	exec("insert into audiobook_histories (title, url, downloaded_at, audiobook_id, dbaudiobook_id, download_state) " +
-		"values ('Book', 'u', datetime('now','localtime'), 1, 1, 'downloading')")
+	exec(
+		"insert into audiobook_histories (title, url, downloaded_at, audiobook_id, dbaudiobook_id, download_state) " +
+			"values ('Book', 'u', datetime('now','localtime'), 1, 1, 'downloading')",
+	)
 
 	if _, ok := withPending(config.MediaTypeAudiobook, &id, 0, qual); ok {
 		t.Error("pending audiobook download not blocking")

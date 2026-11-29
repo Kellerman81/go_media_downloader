@@ -91,7 +91,13 @@ func NewProvider(
 		scheme = "https"
 	}
 
-	baseURL := fmt.Sprintf("%s://%s:%d%s/jsonrpc", scheme, host, port, strings.TrimSuffix(urlBase, "/"))
+	baseURL := fmt.Sprintf(
+		"%s://%s:%d%s/jsonrpc",
+		scheme,
+		host,
+		port,
+		strings.TrimSuffix(urlBase, "/"),
+	)
 
 	config := base.ClientConfig{
 		Name:                    "nzbget",

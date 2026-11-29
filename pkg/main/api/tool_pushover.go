@@ -25,29 +25,11 @@ func renderPushoverTestPage(csrfToken string) gomponents.Node {
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
-
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fa-solid fa-paper-plane header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text("Notification Test Message")),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							"Send a test message through any configured notification to verify it is working correctly.",
-						),
-					),
-				),
-			),
+		renderPageHeaderActions(
+			"Notification Test Message",
+			"Send a test message through any configured notification to verify it is working correctly.",
 		),
-
 		html.Form(
 			html.Class("config-form"),
 			html.ID("pushoverForm"),
@@ -91,11 +73,16 @@ func renderPushoverTestPage(csrfToken string) gomponents.Node {
 					html.P(
 						gomponents.Text(
 							"The message is sent through the selected configuration with its own type and settings. "+
-								"Every notification type works: "+strings.Join(providers.NotificationTypeNames(), ", ")+".",
+								"Every notification type works: "+strings.Join(
+								providers.NotificationTypeNames(),
+								", ",
+							)+".",
 						),
 					),
 					html.P(
-						gomponents.Text("A CSV notification appends the message to its output file; exec runs its command."),
+						gomponents.Text(
+							"A CSV notification appends the message to its output file; exec runs its command.",
+						),
 					),
 					html.P(
 						html.Class("mt-3"),
@@ -130,7 +117,6 @@ func renderPushoverTestPage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
-
 		html.Div(
 			html.ID("pushoverResults"),
 			html.Class("mt-4"),
@@ -143,6 +129,7 @@ func renderPushoverTestPage(csrfToken string) gomponents.Node {
 func HandlePushoverTest(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -164,6 +151,7 @@ func HandlePushoverTest(c *gin.Context) {
 	notifCfg := config.GetSettingsNotification(notificationConfig)
 	if notifCfg == nil {
 		c.String(http.StatusOK, renderAlert("Notification configuration not found", "danger"))
+
 		return
 	}
 
@@ -171,11 +159,13 @@ func HandlePushoverTest(c *gin.Context) {
 
 	if messageText == "" {
 		c.String(http.StatusOK, renderAlert("Please provide message text", "warning"))
+
 		return
 	}
 
 	if messageTitle == "" && !isCSV {
 		c.String(http.StatusOK, renderAlert("Please provide a message title", "warning"))
+
 		return
 	}
 
@@ -200,14 +190,12 @@ func HandlePushoverTest(c *gin.Context) {
 	}
 
 	var result gomponents.Node
+
 	if err != nil {
 		result = html.Div(
 			html.Class("card border-0 shadow-sm border-danger mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-danger-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(
@@ -233,7 +221,7 @@ func HandlePushoverTest(c *gin.Context) {
 					),
 					html.P(
 						html.Class("mb-2"),
-						html.Style("color: #495057;"),
+						html.Style("color: var(--bs-body-color);"),
 						gomponents.Text("Failed to send "+notifCfg.NotificationType+" message:"),
 					),
 					html.P(
@@ -245,7 +233,7 @@ func HandlePushoverTest(c *gin.Context) {
 					),
 					html.P(
 						html.Class("mb-0"),
-						html.Style("color: #495057;"),
+						html.Style("color: var(--bs-body-color);"),
 						gomponents.Text(
 							"Please check your notification configuration and try again.",
 						),
@@ -257,10 +245,7 @@ func HandlePushoverTest(c *gin.Context) {
 		result = html.Div(
 			html.Class("card border-0 shadow-sm border-success mb-4"),
 			html.Div(
-				html.Class("card-header border-0"),
-				html.Style(
-					"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-				),
+				html.Class("card-header border-0 bg-success-subtle"),
 				html.Div(
 					html.Class("d-flex align-items-center"),
 					html.Span(
@@ -282,7 +267,7 @@ func HandlePushoverTest(c *gin.Context) {
 					html.Class("card-body p-3"),
 					html.P(
 						html.Class("mb-3 text-center"),
-						html.Style("color: #495057;"),
+						html.Style("color: var(--bs-body-color);"),
 						gomponents.Text(
 							"Test message sent via "+notifCfg.NotificationType+" with the following details:",
 						),
@@ -397,7 +382,7 @@ func HandlePushoverTest(c *gin.Context) {
 						html.Style("color: #28a745; font-size: 0.9rem;"),
 					),
 					html.Small(
-						html.Style("color: #495057; line-height: 1.4;"),
+						html.Style("color: var(--bs-body-color); line-height: 1.4;"),
 						html.Strong(gomponents.Text("Next Step: ")),
 						gomponents.Text("Check your device to confirm the message was received."),
 					),

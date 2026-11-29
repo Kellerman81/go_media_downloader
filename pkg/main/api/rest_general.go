@@ -43,9 +43,11 @@ type apiparse struct {
 // @Router       /api/debugstats [get].
 func apiDebugStats(ctx *gin.Context) {
 	var gc debug.GCStats
+
 	debug.ReadGCStats(&gc)
 
 	var mem runtime.MemStats
+
 	runtime.ReadMemStats(&mem)
 
 	gcjson, _ := json.Marshal(gc)
@@ -197,11 +199,13 @@ func apiDBRefreshSlugs(ctx *gin.Context) {
 // @Router       /api/parse/string [post].
 func apiParseString(ctx *gin.Context) {
 	var getcfg apiparse
+
 	if !bindJSONWithValidation(ctx, &getcfg) {
 		return
 	}
 
 	var cfgv string
+
 	if getcfg.Typ == logger.StrMovie {
 		cfgv = "movie_" + getcfg.Config
 	} else {
@@ -228,11 +232,13 @@ func apiParseString(ctx *gin.Context) {
 // @Router       /api/parse/file [post].
 func apiParseFile(ctx *gin.Context) {
 	var getcfg apiparse
+
 	if !bindJSONWithValidation(ctx, &getcfg) {
 		return
 	}
 
 	var cfgv string
+
 	if getcfg.Typ == logger.StrMovie {
 		cfgv = "movie_" + getcfg.Config
 	} else {
@@ -335,6 +341,7 @@ func apiScheduleQueue(ctx *gin.Context) {
 	id, err := strconv.ParseUint(ctx.Param("id"), 10, 32)
 	if err != nil {
 		sendBadRequest(ctx, "Invalid schedule ID format")
+
 		return
 	}
 
@@ -354,11 +361,13 @@ func setSchedulePaused(ctx *gin.Context, paused bool) {
 	id, err := strconv.ParseUint(ctx.Param("id"), 10, 32)
 	if err != nil {
 		sendBadRequest(ctx, "Invalid schedule ID format")
+
 		return
 	}
 
 	if !worker.SetSchedulePaused(uint32(id), paused) {
 		sendNotFound(ctx, "Schedule not found")
+
 		return
 	}
 
@@ -435,7 +444,12 @@ func apiDBIntegrity(ctx *gin.Context) {
 func apiDBCleanupOrphans(ctx *gin.Context) {
 	deleted, err := database.CleanupOrphans(false)
 	if err != nil {
-		sendJSONError(ctx, http.StatusInternalServerError, "orphan cleanup incomplete: "+err.Error())
+		sendJSONError(
+			ctx,
+			http.StatusInternalServerError,
+			"orphan cleanup incomplete: "+err.Error(),
+		)
+
 		return
 	}
 
@@ -466,6 +480,7 @@ func apiDBClear(ctx *gin.Context) {
 	// otherwise any apikey holder could DELETE/VACUUM arbitrary tables.
 	if database.GetTableDefaults(tableName).Table == "" {
 		sendBadRequest(ctx, "Unknown table: "+tableName)
+
 		return
 	}
 
@@ -503,6 +518,7 @@ func apiDBDelete(ctx *gin.Context) {
 	// allowlist before being concatenated into the query.
 	if database.GetTableDefaults(tableName).Table == "" {
 		sendBadRequest(ctx, "Unknown table: "+tableName)
+
 		return
 	}
 
@@ -548,17 +564,20 @@ func apiDBRemoveOldJobs(ctx *gin.Context) {
 	queryParam, ok := ctx.GetQuery("days")
 	if !ok {
 		sendForbidden(ctx, "days missing")
+
 		return
 	}
 
 	if queryParam == "" {
 		sendForbidden(ctx, "days empty")
+
 		return
 	}
 
 	days, _ := strconv.Atoi(queryParam)
 	if days == 0 {
 		sendSuccess(ctx, StrOK)
+
 		return
 	}
 
@@ -600,6 +619,7 @@ func apiQualityDelete(ctx *gin.Context) {
 
 	if _, err := database.DeleteRow("qualities", logger.FilterByID, &id); err != nil {
 		sendBadRequest(ctx, "Failed to delete quality: "+err.Error())
+
 		return
 	}
 
@@ -624,6 +644,7 @@ func apiQualityDelete(ctx *gin.Context) {
 // @Router       /api/quality [post].
 func apiQualityUpdate(ctx *gin.Context) {
 	var quality database.Qualities
+
 	if !bindJSONWithValidation(ctx, &quality) {
 		return
 	}
@@ -664,6 +685,7 @@ func apiQualityUpdate(ctx *gin.Context) {
 
 	if writeErr != nil {
 		sendBadRequest(ctx, "Failed to save quality: "+writeErr.Error())
+
 		return
 	}
 
@@ -694,6 +716,7 @@ func apiListQualityPriorities(ctx *gin.Context) {
 
 	if !config.CheckGroup("quality_", name) {
 		sendNotFound(ctx, "quality not found")
+
 		return
 	}
 
@@ -748,6 +771,7 @@ type apiNameInput struct {
 // @Router       /api/naming [post].
 func apiNamingGenerate(ctx *gin.Context) {
 	var cfg apiNameInput
+
 	if !bindJSONWithValidation(ctx, &cfg) {
 		return
 	}
@@ -760,12 +784,14 @@ func apiNamingGenerate(ctx *gin.Context) {
 		)
 		if err != nil || movie == nil {
 			sendBadRequest(ctx, "movie not found")
+
 			return
 		}
 
 		cfgp := config.GetSettingsMedia(cfg.CfgMedia)
 		if cfgp == nil || len(cfgp.DataImport) == 0 || len(cfgp.Data) == 0 {
 			sendBadRequest(ctx, "media config not found or has no data/data_import templates")
+
 			return
 		}
 
@@ -774,7 +800,11 @@ func apiNamingGenerate(ctx *gin.Context) {
 			cfgp.DataImport[0].TemplatePath,
 			cfgp.Data[0].TemplatePath, false, false, 0)
 		if s == nil {
-			sendBadRequest(ctx, "failed to create organizer - check that Structure is enabled for this config")
+			sendBadRequest(
+				ctx,
+				"failed to create organizer - check that Structure is enabled for this config",
+			)
+
 			return
 		}
 
@@ -798,6 +828,7 @@ func apiNamingGenerate(ctx *gin.Context) {
 
 		if m == nil || m.ListID < 0 || m.ListID >= len(cfgp.Lists) {
 			sendBadRequest(ctx, "file could not be parsed or list not found")
+
 			return
 		}
 
@@ -816,12 +847,15 @@ func apiNamingGenerate(ctx *gin.Context) {
 		)
 		if err != nil || series == nil {
 			sendBadRequest(ctx, "series not found")
+
 			return
 		}
+
 		// defer logger.ClearVar(&series)
 		cfgp := config.GetSettingsMedia(cfg.CfgMedia)
 		if cfgp == nil || len(cfgp.DataImport) == 0 || len(cfgp.Data) == 0 {
 			sendBadRequest(ctx, "media config not found or has no data/data_import templates")
+
 			return
 		}
 
@@ -832,7 +866,11 @@ func apiNamingGenerate(ctx *gin.Context) {
 			false, false, 0,
 		)
 		if s == nil {
-			sendBadRequest(ctx, "failed to create organizer - check that Structure is enabled for this config")
+			sendBadRequest(
+				ctx,
+				"failed to create organizer - check that Structure is enabled for this config",
+			)
+
 			return
 		}
 
@@ -856,6 +894,7 @@ func apiNamingGenerate(ctx *gin.Context) {
 
 		if m == nil || m.ListID < 0 || m.ListID >= len(cfgp.Lists) {
 			sendBadRequest(ctx, "file could not be parsed or list not found")
+
 			return
 		}
 
@@ -864,8 +903,10 @@ func apiNamingGenerate(ctx *gin.Context) {
 
 		m.SerieID = series.ID
 		m.DbserieID = series.DbserieID
+
 		if err := m.Getepisodestoimport(); err != nil || len(m.Episodes) == 0 {
 			sendBadRequest(ctx, "no matching episode found for this file in the selected series")
+
 			return
 		}
 
@@ -906,11 +947,13 @@ type apiCacheAddJSON struct {
 // @Router       /api/structure [post].
 func apiStructure(ctx *gin.Context) {
 	var cfg apiStructureJSON
+
 	if !bindJSONWithValidation(ctx, &cfg) {
 		return
 	}
 
 	var getconfig string
+
 	if strings.EqualFold(cfg.Grouptype, logger.StrMovie) {
 		getconfig = "movie_" + cfg.Configentry
 	}
@@ -922,27 +965,32 @@ func apiStructure(ctx *gin.Context) {
 	// defer media.Close()
 	if config.GetSettingsMedia(getconfig).Name != cfg.Configentry {
 		sendBadRequest(ctx, "media config not found")
+
 		return
 	}
 
 	if !config.CheckGroup("path_", cfg.Sourcepathtemplate) {
 		sendBadRequest(ctx, "source config not found")
+
 		return
 	}
 
 	if !config.CheckGroup("path_", cfg.Targetpathtemplate) {
 		sendBadRequest(ctx, "target config not found")
+
 		return
 	}
 
 	if !scanner.CheckFileExist(cfg.Folder) {
 		sendBadRequest(ctx, "folder not found")
+
 		return
 	}
 
 	cfgp := config.GetSettingsMedia(getconfig)
 
 	var cfgimport *config.MediaDataImportConfig
+
 	for _, imp := range cfgp.DataImport {
 		if strings.EqualFold(imp.TemplatePath, cfg.Sourcepathtemplate) {
 			cfgimport = &imp
@@ -998,43 +1046,51 @@ type apiAlbumForceMatchJSON struct {
 // @Router       /api/album/force-match [post].
 func apiAlbumForceMatch(ctx *gin.Context) {
 	var cfg apiAlbumForceMatchJSON
+
 	if !bindJSONWithValidation(ctx, &cfg) {
 		return
 	}
 
 	var getconfig string
+
 	if strings.EqualFold(cfg.Grouptype, "music") {
 		getconfig = "music_" + cfg.Configentry
 	} else if strings.EqualFold(cfg.Grouptype, "audiobook") {
 		getconfig = "audiobook_" + cfg.Configentry
 	} else {
 		sendBadRequest(ctx, "grouptype must be music or audiobook")
+
 		return
 	}
 
 	if config.GetSettingsMedia(getconfig).Name != cfg.Configentry {
 		sendBadRequest(ctx, "media config not found")
+
 		return
 	}
 
 	if !config.CheckGroup("path_", cfg.Sourcepathtemplate) {
 		sendBadRequest(ctx, "source config not found")
+
 		return
 	}
 
 	if !config.CheckGroup("path_", cfg.Targetpathtemplate) {
 		sendBadRequest(ctx, "target config not found")
+
 		return
 	}
 
 	if !scanner.CheckFileExist(cfg.Folder) {
 		sendBadRequest(ctx, "folder not found")
+
 		return
 	}
 
 	cfgp := config.GetSettingsMedia(getconfig)
 
 	var cfgimport *config.MediaDataImportConfig
+
 	for _, imp := range cfgp.DataImport {
 		if strings.EqualFold(imp.TemplatePath, cfg.Sourcepathtemplate) {
 			cfgimport = &imp
@@ -1052,6 +1108,7 @@ func apiAlbumForceMatch(ctx *gin.Context) {
 	)
 	if s == nil {
 		sendBadRequest(ctx, "failed to create organizer")
+
 		return
 	}
 
@@ -1065,6 +1122,7 @@ func apiAlbumForceMatch(ctx *gin.Context) {
 	)
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+
 		return
 	}
 
@@ -1089,12 +1147,14 @@ func apiQueueCancel(ctx *gin.Context) {
 	idStr := ctx.Param("id")
 	if idStr == "" {
 		sendBadRequest(ctx, "Missing queue ID")
+
 		return
 	}
 
 	id, err := strconv.ParseUint(idStr, 10, 32)
 	if err != nil {
 		sendBadRequest(ctx, "Invalid queue ID format")
+
 		return
 	}
 
@@ -1191,6 +1251,7 @@ func apiCacheList(ctx *gin.Context) {
 // @Router       /api/cache/add [post].
 func apiCacheAdd(ctx *gin.Context) {
 	var req apiCacheAddJSON
+
 	if !bindJSONWithValidation(ctx, &req) {
 		return
 	}
@@ -1208,6 +1269,7 @@ func apiCacheAdd(ctx *gin.Context) {
 
 	if !valid {
 		sendBadRequest(ctx, "Invalid cache type. Use /api/cache/list to see available types")
+
 		return
 	}
 
@@ -1236,6 +1298,7 @@ func apiCacheRemove(ctx *gin.Context) {
 	key := ctx.Param("key")
 	if key == "" {
 		sendBadRequest(ctx, "Missing cache key")
+
 		return
 	}
 
@@ -1260,6 +1323,7 @@ func apiCacheClear(ctx *gin.Context) {
 	cacheType := ctx.Param("type")
 	if cacheType == "" {
 		sendBadRequest(ctx, "Missing cache type")
+
 		return
 	}
 
@@ -1276,6 +1340,7 @@ func apiCacheClear(ctx *gin.Context) {
 
 	if !valid {
 		sendBadRequest(ctx, "Invalid cache type. Use /api/cache/list to see available types")
+
 		return
 	}
 

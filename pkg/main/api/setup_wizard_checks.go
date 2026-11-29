@@ -49,12 +49,19 @@ func wizardCheckFolders(folders []wizardFolder, create bool) []string {
 				problems = append(problems, label+": can't be created ("+err.Error()+")")
 				continue
 			}
+
 		case os.IsNotExist(err):
-			problems = append(problems, label+" doesn't exist (tick \"Create folders\" or create it)")
+			problems = append(
+				problems,
+				label+" doesn't exist (tick \"Create folders\" or create it)",
+			)
+
 			continue
+
 		case err != nil:
 			problems = append(problems, label+": "+err.Error())
 			continue
+
 		case !info.IsDir():
 			problems = append(problems, label+" is a file, not a folder")
 			continue
@@ -69,9 +76,22 @@ func wizardCheckFolders(folders []wizardFolder, create bool) []string {
 			other := filepath.Clean(u.path)
 			switch {
 			case other == clean:
-				problems = append(problems, fmt.Sprintf("%s is also the %s %s folder", label, u.group, u.kind))
+				problems = append(
+					problems,
+					fmt.Sprintf("%s is also the %s %s folder", label, u.group, u.kind),
+				)
+
 			case wizardInside(clean, other) || wizardInside(other, clean):
-				problems = append(problems, fmt.Sprintf("%s and the %s %s folder %s are inside each other", label, u.group, u.kind, u.path))
+				problems = append(
+					problems,
+					fmt.Sprintf(
+						"%s and the %s %s folder %s are inside each other",
+						label,
+						u.group,
+						u.kind,
+						u.path,
+					),
+				)
 			}
 		}
 
@@ -89,7 +109,11 @@ func wizardInside(path, dir string) bool {
 
 // wizardClientDir asks a download client for the folder it puts finished
 // downloads of category in (as the client sees it).
-func wizardClientDir(ctx context.Context, dl *config.DownloaderConfig, category string) (string, error) {
+func wizardClientDir(
+	ctx context.Context,
+	dl *config.DownloaderConfig,
+	category string,
+) (string, error) {
 	client, err := providers.NewDownloadClient(dl)
 	if err != nil {
 		return "", err
@@ -99,7 +123,10 @@ func wizardClientDir(ctx context.Context, dl *config.DownloaderConfig, category 
 		DownloadDir(ctx context.Context, category string) (string, error)
 	})
 	if !ok {
-		return "", fmt.Errorf("%s can't report its download folder; check it in the client", dl.DlType)
+		return "", fmt.Errorf(
+			"%s can't report its download folder; check it in the client",
+			dl.DlType,
+		)
 	}
 
 	return d.DownloadDir(ctx, category)
@@ -139,13 +166,23 @@ func wizardDirVerdict(clientDir, importDir string) (msg, level string) {
 // (/admin/wizard/test/dlfolders, from the Finalize step).
 func HandleWizardCheckDownloadFolders(c *gin.Context) {
 	_ = c.Request.ParseForm()
+
 	state := readWizardState(c)
 
 	c.Header("Content-Type", "text/html")
 
 	dl := config.GetSettingsDownloader(state.Downloader)
 	if dl == nil {
-		c.String(http.StatusOK, renderAlert("No download client was set up in this run (step "+fmt.Sprint(wizStepDownloader)+").", "warning"))
+		c.String(
+			http.StatusOK,
+			renderAlert(
+				"No download client was set up in this run (step "+fmt.Sprint(
+					wizStepDownloader,
+				)+").",
+				"warning",
+			),
+		)
+
 		return
 	}
 
@@ -170,24 +207,46 @@ func HandleWizardCheckDownloadFolders(c *gin.Context) {
 			result = gomponents.Raw(renderAlert(err.Error(), "warning"))
 		} else {
 			msg, level := wizardDirVerdict(dir, importDir)
-			result = html.Div(html.Code(gomponents.Text(dir)), gomponents.Raw(renderAlert(msg, level)))
+
+			result = html.Div(
+				html.Code(gomponents.Text(dir)),
+				gomponents.Raw(renderAlert(msg, level)),
+			)
 		}
 
 		rows = append(rows, html.Tr(
-			html.Td(html.Strong(gomponents.Text(g.Name)), html.Div(html.Class("small text-muted"), gomponents.Text("category: "+category))),
-			html.Td(result)))
+			html.Td(
+				html.Strong(gomponents.Text(g.Name)),
+				html.Div(html.Class("small text-muted"), gomponents.Text("category: "+category)),
+			),
+			html.Td(result),
+		))
 	}
 
-	c.String(http.StatusOK, renderComponentToString(html.Table(html.Class("table table-sm align-middle"),
-		html.THead(html.Tr(html.Th(gomponents.Text("Group")), html.Th(gomponents.Text("Where "+dl.Name+" puts finished downloads")))),
-		html.TBody(gomponents.Group(rows)))))
+	c.String(
+		http.StatusOK,
+		renderComponentToString(html.Table(
+			html.Class("table table-sm align-middle"),
+			html.THead(
+				html.Tr(
+					html.Th(gomponents.Text("Group")),
+					html.Th(gomponents.Text("Where "+dl.Name+" puts finished downloads")),
+				),
+			),
+			html.TBody(gomponents.Group(rows)),
+		)),
+	)
 }
 
 // wizardFinishJobs are the jobs the Finish page offers per group.
 var wizardFinishJobs = []struct{ job, label, hint string }{
 	{"data", "Scan library", "Reads the files already in the library folder"},
 	{"feeds", "Import lists", "Adds the wanted entries of the group's lists"},
-	{"searchmissinginc", "Search missing", "Searches the indexers for a first batch of missing entries"},
+	{
+		"searchmissinginc",
+		"Search missing",
+		"Searches the indexers for a first batch of missing entries",
+	},
 }
 
 // HandleWizardRunJob starts a job from the Finish page
@@ -198,17 +257,24 @@ func HandleWizardRunJob(c *gin.Context) {
 	job, cfgName := c.PostForm("job"), c.PostForm("config")
 
 	status := func(msg, level string) {
-		c.String(http.StatusOK, renderComponentToString(html.Span(html.Class("small text-"+level), gomponents.Text(msg))))
+		c.String(
+			http.StatusOK,
+			renderComponentToString(
+				html.Span(html.Class("small text-"+level), gomponents.Text(msg)),
+			),
+		)
 	}
 
 	if job == "imdb" {
 		status(performFillIMDB(c))
+
 		return
 	}
 
 	cfgp := config.GetSettingsMedia(cfgName)
 	if cfgp == nil || !slices.Contains(jobTypesFor(cfgp), job) {
 		status("Unknown job "+job+" for "+cfgName, "warning")
+
 		return
 	}
 
@@ -218,6 +284,7 @@ func HandleWizardRunJob(c *gin.Context) {
 	}, "Data")
 	if err != nil {
 		status("Failed to start: "+err.Error(), "danger")
+
 		return
 	}
 
@@ -227,12 +294,26 @@ func HandleWizardRunJob(c *gin.Context) {
 // renderWizardNextSteps is the Finish page's "first runs" section.
 func renderWizardNextSteps(state wizardState, csrfToken string) gomponents.Node {
 	button := func(label, job, cfgName, hint string) gomponents.Node {
-		return html.Div(html.Class("d-inline-flex align-items-center gap-2 me-3 mb-2"),
-			html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-success"), html.Title(hint),
-				hx.Post("/api/admin/wizard/run"), hx.Vals(fmt.Sprintf(`{"job": %s, "config": %s}`, jsString(job), jsString(cfgName))),
-				hx.Headers(wizardCSRFHeader(csrfToken)), hx.Target("next span"), hx.Swap("innerHTML"),
-				html.I(html.Class("fa-solid fa-play me-1")), gomponents.Text(label)),
-			html.Span(html.Class("small")))
+		return html.Div(
+			html.Class("d-inline-flex align-items-center gap-2 me-3 mb-2"),
+			html.Button(
+				html.Type("button"),
+				html.Class("btn btn-sm btn-outline-success"),
+				html.Title(hint),
+				hx.Post(
+					"/api/admin/wizard/run",
+				),
+				hx.Vals(fmt.Sprintf(`{"job": %s, "config": %s}`, jsString(job), jsString(cfgName))),
+				hx.Headers(
+					wizardCSRFHeader(csrfToken),
+				),
+				hx.Target("next span"),
+				hx.Swap("innerHTML"),
+				html.I(html.Class("fa-solid fa-play me-1")),
+				gomponents.Text(label),
+			),
+			html.Span(html.Class("small")),
+		)
 	}
 
 	var rows []gomponents.Node
@@ -248,6 +329,7 @@ func renderWizardNextSteps(state wizardState, csrfToken string) gomponents.Node 
 		}
 
 		video = video || d.qualityKind == "video"
+
 		jobs := jobTypesFor(cfgp)
 
 		buttons := make([]gomponents.Node, 0, len(wizardFinishJobs))
@@ -267,17 +349,20 @@ func renderWizardNextSteps(state wizardState, csrfToken string) gomponents.Node 
 	}
 
 	var imdb gomponents.Node
+
 	if video {
 		imdb = html.Div(html.Class("mt-2"),
 			html.P(html.Class("small text-muted mb-1"), gomponents.Text(
-				"Movies and series are matched with a local IMDb database. Building it downloads the IMDb datasets and takes 10 to 30 minutes; the schedule refreshes it later.")),
+				"Movies and series are matched with a local IMDb database. Building it downloads the IMDb datasets and takes 10 to 30 minutes; the schedule refreshes it later.",
+			)),
 			button("Build IMDb database", "imdb", "", "Runs init_imdb"))
 	}
 
 	return html.Div(
 		html.H6(html.Class("mt-3"), gomponents.Text("First runs")),
 		html.P(html.Class("small text-muted mb-2"), gomponents.Text(
-			"The schedule starts these on its own; run them now to see results right away. Start with Scan library when the library folder already has files.")),
+			"The schedule starts these on its own; run them now to see results right away. Start with Scan library when the library folder already has files.",
+		)),
 		html.Ul(html.Class("list-group mb-2"), gomponents.Group(rows)),
 		imdb)
 }

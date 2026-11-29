@@ -14,17 +14,40 @@ import (
 // The Activity popups of the user management page: what an account played,
 // reported and requested.
 
-var userActivityTitles = map[string]string{"plays": "Plays", "reports": "Reports", "requests": "Requests"}
+var userActivityTitles = map[string]string{
+	"plays":    "Plays",
+	"reports":  "Reports",
+	"requests": "Requests",
+}
 
-var entryKindLabels = map[string]string{"movie": "Movie", "series": "Series", "album": "Album", "audiobook": "Audiobook", "book": "Book"}
+var entryKindLabels = map[string]string{
+	"movie":     "Movie",
+	"series":    "Series",
+	"album":     "Album",
+	"audiobook": "Audiobook",
+	"book":      "Book",
+}
 
 // userActivityButtons open the popups; each shows its count.
 func userActivityButtons(id, name string, a database.UserActivity) gomponents.Node {
 	btn := func(what, icon string, n int) gomponents.Node {
-		return html.Button(html.Type("button"), html.Class("btn btn-sm me-1 "+map[bool]string{true: "btn-outline-info", false: "btn-outline-secondary"}[n > 0]),
+		return html.Button(
+			html.Type("button"),
+			html.Class(
+				"btn btn-sm me-1 "+map[bool]string{true: "btn-outline-info", false: "btn-outline-secondary"}[n > 0],
+			),
 			html.Title(userActivityTitles[what]+" of "+name),
-			gomponents.Attr("onclick", "usersActivity("+id+", "+jsString(what)+", "+jsString(userActivityTitles[what]+" of "+name)+")"),
-			html.I(html.Class("fa-solid "+icon+" me-1")), gomponents.Text(strconv.Itoa(n)))
+			gomponents.Attr(
+				"onclick",
+				"usersActivity("+id+", "+jsString(
+					what,
+				)+", "+jsString(
+					userActivityTitles[what]+" of "+name,
+				)+")",
+			),
+			html.I(html.Class("fa-solid "+icon+" me-1")),
+			gomponents.Text(strconv.Itoa(n)),
+		)
 	}
 
 	return gomponents.Group([]gomponents.Node{
@@ -36,14 +59,26 @@ func userActivityButtons(id, name string, a database.UserActivity) gomponents.No
 
 // userActivityModal is the one dialog the popups load into.
 func userActivityModal() gomponents.Node {
-	return html.Div(html.Class("modal fade"), html.ID("usersActivityModal"), html.TabIndex("-1"), html.Role("dialog"),
+	return html.Div(
+		html.Class("modal fade"),
+		html.ID("usersActivityModal"),
+		html.TabIndex("-1"),
+		html.Role("dialog"),
 		html.Aria("labelledby", "usersActivityTitle"),
 		html.Div(html.Class("modal-dialog modal-xl modal-dialog-scrollable"),
 			html.Div(html.Class("modal-content"),
-				html.Div(html.Class("modal-header"),
+				html.Div(
+					html.Class("modal-header"),
 					html.H5(html.Class("modal-title"), html.ID("usersActivityTitle")),
-					html.Button(html.Type("button"), html.Class("btn-close"), html.Data("bs-dismiss", "modal"), html.Aria("label", "Close"))),
-				html.Div(html.Class("modal-body")))))
+					html.Button(
+						html.Type("button"),
+						html.Class("btn-close"),
+						html.Data("bs-dismiss", "modal"),
+						html.Aria("label", "Close"),
+					),
+				),
+				html.Div(html.Class("modal-body")))),
+	)
 }
 
 // HandleUserActivity renders a popup's content
@@ -52,6 +87,7 @@ func HandleUserActivity(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Query("id"), 10, 64)
 	if err != nil {
 		c.String(http.StatusBadRequest, "invalid id")
+
 		return
 	}
 
@@ -60,6 +96,7 @@ func HandleUserActivity(c *gin.Context) {
 	u, err := database.GetUserByID(&id)
 	if err != nil || u.ID == 0 {
 		c.String(http.StatusNotFound, "no such account")
+
 		return
 	}
 
@@ -74,10 +111,12 @@ func HandleUserActivity(c *gin.Context) {
 		node = renderUserRequests(u.Username)
 	default:
 		c.String(http.StatusBadRequest, "unknown activity")
+
 		return
 	}
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
+
 	_ = node.Render(c.Writer)
 }
 
@@ -87,8 +126,11 @@ func activityTable(heads []string, rows []gomponents.Node) gomponents.Node {
 		ths[i] = html.Th(gomponents.Text(h))
 	}
 
-	return html.Div(html.Class("table-responsive"), html.Table(html.Class("table table-sm table-striped align-middle mb-0"),
-		html.THead(html.Tr(ths...)), html.TBody(rows...)))
+	return html.Div(
+		html.Class("table-responsive"),
+		html.Table(html.Class("table table-sm table-striped align-middle mb-0"),
+			html.THead(html.Tr(ths...)), html.TBody(rows...)),
+	)
 }
 
 func activityEmpty(text string) gomponents.Node {
@@ -113,6 +155,7 @@ func renderUserPlays(username string) gomponents.Node {
 	for i := range plays {
 		h := &plays[i]
 		pct := 0
+
 		if h.Completion > 0 {
 			pct = int(h.Completion*100 + 0.5)
 		}
@@ -123,20 +166,35 @@ func renderUserPlays(username string) gomponents.Node {
 		}
 
 		rows = append(rows, html.Tr(
-			html.Td(html.Class("small text-nowrap text-muted"), gomponents.Text(shortTime(h.UpdatedAt))),
+			html.Td(
+				html.Class("small text-nowrap text-muted"),
+				gomponents.Text(shortTime(h.UpdatedAt)),
+			),
 			html.Td(html.Class("small"), gomponents.Text(orDash(playKindLabels[h.Kind]))),
 			html.Td(gomponents.Text(orDash(h.Title))),
 			html.Td(html.Class("text-end"), gomponents.Text(strconv.Itoa(h.Plays))),
-			html.Td(html.Style("min-width: 8rem"),
-				html.Div(html.Class("progress"), html.Style("height: .9rem"), html.Title(strconv.Itoa(pct)+"%"),
-					html.Div(html.Class("progress-bar "+bar), html.Style("width: "+strconv.Itoa(pct)+"%"),
-						gomponents.Text(strconv.Itoa(pct)+"%")))),
+			html.Td(
+				html.Style("min-width: 8rem"),
+				html.Div(
+					html.Class("progress"),
+					html.Style("height: .9rem"),
+					html.Title(strconv.Itoa(pct)+"%"),
+					html.Div(
+						html.Class("progress-bar "+bar),
+						html.Style("width: "+strconv.Itoa(pct)+"%"),
+						gomponents.Text(strconv.Itoa(pct)+"%"),
+					),
+				),
+			),
 		))
 	}
 
 	note := gomponents.Node(nil)
 	if t.Titles > len(plays) {
-		note = html.P(html.Class("small text-muted mt-2 mb-0"), gomponents.Textf("The last %d of %d files.", len(plays), t.Titles))
+		note = html.P(
+			html.Class("small text-muted mt-2 mb-0"),
+			gomponents.Textf("The last %d of %d files.", len(plays), t.Titles),
+		)
 	}
 
 	return gomponents.Group([]gomponents.Node{
@@ -167,6 +225,7 @@ func renderUserReports(username string) gomponents.Node {
 	for i := range reports {
 		r := &reports[i]
 		reason := database.ReportReasons[r.Reason]
+
 		if reason == "" {
 			reason = r.Reason
 		}
@@ -198,16 +257,29 @@ func renderUserRequests(username string) gomponents.Node {
 
 	for i := range requests {
 		r := &requests[i]
-		status := html.Span(html.Class("badge text-bg-secondary"), gomponents.Text("Waiting for approval"))
+		status := html.Span(
+			html.Class("badge text-bg-secondary"),
+			gomponents.Text("Waiting for approval"),
+		)
+
 		if r.Status == "approved" {
-			status = html.Span(html.Class("badge text-bg-info"), gomponents.Text("Approved, waiting for download"))
+			status = html.Span(
+				html.Class("badge text-bg-info"),
+				gomponents.Text("Approved, waiting for download"),
+			)
 		}
 
 		rows = append(rows, html.Tr(
 			html.Td(html.Class("small text-nowrap text-muted"), gomponents.Text(r.CreatedAt)),
 			html.Td(html.Class("small"), gomponents.Text(orDash(entryKindLabels[r.Kind]))),
-			html.Td(html.A(html.Href("/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10)),
-				gomponents.Text(orDash(r.Title)))),
+			html.Td(
+				html.A(
+					html.Href(
+						"/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
+					),
+					gomponents.Text(orDash(r.Title)),
+				),
+			),
 			html.Td(html.Class("small"), gomponents.Text(orDash(r.Listname))),
 			html.Td(status),
 		))
@@ -234,6 +306,7 @@ func renderActivityHandled(username string, prefixes ...string) gomponents.Node 
 	for i := range msgs {
 		m := &msgs[i]
 		head, title, _ := strings.Cut(m.Title, ": ")
+
 		rows = append(rows, html.Tr(
 			html.Td(html.Class("small text-nowrap text-muted"), gomponents.Text(m.CreatedAt)),
 			html.Td(html.Class("small text-nowrap"), gomponents.Text(head)),
@@ -247,5 +320,7 @@ func renderActivityHandled(username string, prefixes ...string) gomponents.Node 
 		list = activityTable([]string{"When", "Outcome", "Title", "Message"}, rows)
 	}
 
-	return gomponents.Group([]gomponents.Node{html.H6(html.Class("mt-4 mb-2"), gomponents.Text("Handled")), list})
+	return gomponents.Group(
+		[]gomponents.Node{html.H6(html.Class("mt-4 mb-2"), gomponents.Text("Handled")), list},
+	)
 }

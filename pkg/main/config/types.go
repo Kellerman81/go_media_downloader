@@ -276,145 +276,318 @@ type MainConfig struct {
 }
 
 type GeneralConfig struct {
+	ServerSettings
+	LoggingSettings
+	JobSettings
+	CacheSettings
+	DatabaseSettings
+	MetadataSources
+	ProviderKeys
+	ProviderLimits
+	MediaServers
+	LibrarySettings
+	AppsSettings
+	WatchedSyncSettings
+	UserNotifications
+	ExternalTools
+	FileHandling
+	PhotoSettings
+	GameSettings
+}
+
+// GameSettings are the [general] settings of the games category.
+type GameSettings struct {
+	// GameScanHours is how often the game folders are scanned
+	GameScanHours int `comment:"How often the folders of the [[media.games]] groups are scanned for new and removed games, in hours.\nDefault: 12" displayname:"Game Scan Interval (hours)" longcomment:"The game folders are scanned this often (and two minutes after the start); the Games page also has a button to scan now. A scan only reads the folders, not the files.\nDefault: 12" toml:"game_scan_hours"`
+
+	// IGDBClientID and IGDBClientSecret are a Twitch developer application
+	IGDBClientID     string `comment:"Client ID of a Twitch developer application, for IGDB (game search and wanted games).\nEmpty: no IGDB" displayname:"IGDB Client ID (Twitch)"     longcomment:"IGDB (the game database of Twitch) is searched when adding wanted games on the Games page: titles, release years, platforms and covers.\nCreate an application at dev.twitch.tv/console (free; OAuth redirect http://localhost, category Application Integration) and enter its Client ID and a Client Secret here." toml:"igdb_client_id"`
+	IGDBClientSecret string `comment:"Client secret of the Twitch developer application (IGDB)"                                              displayname:"IGDB Client Secret (Twitch)"                                                                                                                                                                                                                                                                                                                                   toml:"igdb_client_secret"`
+
+	// ScreenScraper identifies ROMs and supplies their covers
+	ScreenScraperDevID       string `comment:"ScreenScraper developer ID: identifies ROMs by checksum for their covers.\nEmpty: no ScreenScraper" displayname:"ScreenScraper Developer ID"       longcomment:"ScreenScraper identifies ROM files by their CRC32 and supplies box art for the Games page. Its API needs developer credentials (devid and devpassword, requested in the ScreenScraper forum) and works better with a user account (more requests per day, faster).\nThe covers are fetched slowly in the background, at most game_cover_lookups_per_day." toml:"screenscraper_devid"`
+	ScreenScraperDevPassword string `comment:"ScreenScraper developer password"                                                                   displayname:"ScreenScraper Developer Password"                                                                                                                                                                                                                                                                                                                                                                        toml:"screenscraper_devpassword"`
+	ScreenScraperUser        string `comment:"ScreenScraper user name (optional, raises the daily limit)"                                         displayname:"ScreenScraper User"                                                                                                                                                                                                                                                                                                                                                                                      toml:"screenscraper_user"`
+	ScreenScraperPassword    string `comment:"ScreenScraper user password"                                                                        displayname:"ScreenScraper Password"                                                                                                                                                                                                                                                                                                                                                                                  toml:"screenscraper_password"`
+	// GameCoverLookups is how many ROMs are looked up per day
+	GameCoverLookups int `comment:"How many ROMs ScreenScraper is asked about per day (the best file of each game first).\nDefault: 2000" displayname:"Game Cover Lookups per Day" toml:"game_cover_lookups_per_day"`
+}
+
+// PhotoSettings are the [general] settings of the pictures category: how
+// often the folders are scanned, place names, the AI service.
+type PhotoSettings struct {
+	// PhotoScanHours is how often the picture folders are scanned
+	PhotoScanHours int `comment:"How often the folders of the [[media.pictures]] groups are scanned for new and changed pictures, in hours.\nDefault: 12" displayname:"Photo Scan Interval (hours)" longcomment:"The folders of the pictures groups are scanned this often (and once after the start): new pictures are read (date, camera, position, the tags and persons of XMP sidecars), removed ones dropped, thumbnails made ahead.\nA scan only reads files that are new or changed since the last one.\nThe Photos page also has a button to scan now.\nDefault: 12" toml:"photo_scan_hours"`
+
+	// PhotoPlaceLookup names the places of GPS positions
+	PhotoPlaceLookup string `comment:"Name the places of the pictures' GPS positions: osm (OpenStreetMap's Nominatim) or off.\nDefault: osm" displayname:"Photo Place Names" longcomment:"Pictures with a GPS position get the name of the place (town and country) to filter and search by.\nosm: asks OpenStreetMap's Nominatim service (at most one request per second, each position rounded to about 1 km and asked once; the answers are kept in the database). The positions leave your network.\noff: no place names; the position is still shown with a map link.\nDefault: osm" toml:"photo_place_lookup"`
+
+	// PhotoAIURL is an Immich machine-learning service for content and face tags
+	PhotoAIURL string `comment:"URL of an Immich machine-learning service for content tags and face recognition of pictures.\nEmpty: no AI tags" displayname:"Photo AI Service" longcomment:"Address of the machine-learning container of Immich (ghcr.io/immich-app/immich-machine-learning, port 3003), which runs locally.\nWith it the scan also tags what a picture shows (beach, dog, snow, ...: CLIP compares the picture with a list of words) and finds faces; faces that look alike are grouped as one person, which you name on the Photos page.\nThe models are downloaded by the container on first use; a GPU is not needed, but helps with many pictures.\nExample: 'http://192.168.1.10:3003'" toml:"photo_ai_url"`
+}
+
+// ServerSettings are the [general] settings of the web server: port, API key, time format and zone, user agent.
+type ServerSettings struct {
 	// TimeFormat defines the time format to use, options are rfc3339, iso8601, rfc1123, rfc822, rfc850 - default: rfc3339
 	TimeFormat string `comment:"Specify the timestamp format used in logs and API responses.\nAvailable options:\n- 'rfc3339': 2023-01-15T14:30:45Z (recommended)" displayname:"Log Timestamp Format" longcomment:"Specify the timestamp format used in logs and API responses.\nAvailable options:\n- 'rfc3339': 2023-01-15T14:30:45Z (recommended, ISO 8601 compatible)\n- 'iso8601': 2023-01-15T14:30:45+00:00\n- 'rfc1123': Sun, 15 Jan 2023 14:30:45 GMT\n- 'rfc822': 15 Jan 23 14:30 GMT\n- 'rfc850': Sunday, 15-Jan-23 14:30:45 GMT\nDefault: 'rfc3339'" toml:"time_format"`
+
 	// TimeZone defines the timezone to use, options are local, utc or one from IANA Time Zone database
 	TimeZone string `comment:"Set the timezone for timestamp display and scheduling.\nOptions:\n- 'local': Use system's local timezone\n- 'utc': Use UTC" displayname:"Application Timezone" longcomment:"Set the timezone for timestamp display and scheduling.\nOptions:\n- 'local': Use system's local timezone\n- 'utc': Use Coordinated Universal Time\n- IANA timezone: Use specific timezone (e.g., 'America/New_York', 'Europe/London')\nFind IANA timezones at: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones\nExample: 'America/Los_Angeles' or 'Europe/Berlin'" toml:"time_zone"`
+
 	// UserAgent defines the User-Agent string sent with HTTP requests to external APIs - default: go-media-downloader/2.0
 	UserAgent string `comment:"User-Agent string sent with HTTP requests to external APIs.\nSome APIs require a descriptive User-Agent for identification" displayname:"HTTP User-Agent String" longcomment:"User-Agent string sent with HTTP requests to external APIs.\nSome APIs require a descriptive User-Agent for identification and rate limiting.\nUsed by MusicBrainz, Discogs, and other services that track API usage.\nFormat: 'AppName/Version (contact info or URL)'\nExample: 'MyMediaApp/1.0 (https://example.com)'\nDefault: 'go-media-downloader/2.0'" toml:"user_agent"`
+
+	// WebPort defines port for web interface and API - default: 9090
+	WebPort string `comment:"TCP port number for the web interface and API server.\nThe application will listen on this" displayname:"Web Interface Port" longcomment:"TCP port number for the web interface and API server.\nThe application will listen on this port for HTTP connections.\nMake sure the port is not used by other applications.\nCommon alternatives: 8080, 8090, 9091\nExample: '9090' or '8080'\nDefault: '9090'" toml:"webport"`
+
+	// WebAPIKey defines API key for API calls - default: mysecure
+	WebAPIKey string `comment:"API key required for authentication with the REST API.\nUsed by third-party applications and scripts to" displayname:"Web API Key" longcomment:"API key required for authentication with the REST API.\nUsed by third-party applications and scripts to access the API.\nAlso serves as the default admin password for the web interface.\nUse a strong, unique key for security.\nExample: 'mySecureApiKey123'\nDefault: 'mysecure' (change this!)" toml:"webapikey"`
+
+	// WebPortalEnabled enables/disables web portal - default: false
+	WebPortalEnabled bool `comment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides" displayname:"Enable Web Interface" longcomment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides a user-friendly interface for configuration and monitoring.\nWhen false, only API access is available.\nDefault: false" toml:"web_portal_enabled"`
+
+	// UseGoDir                           bool     `toml:"use_godir"`
+	// ConcurrentScheduler                int      `toml:"concurrent_scheduler"`
+	// EnableFileWatcher specifies whether the file watcher functionality is enabled
+	// When set to true, the application will monitor specified directories for file changes
+	// Default is false
+	EnableFileWatcher bool `comment:"Enable automatic monitoring of configuration file changes.\nWhen true, the application will watch the config file" displayname:"Enable Configuration File Watcher" longcomment:"Enable automatic monitoring of configuration file changes.\nWhen true, the application will watch the config file and reload changes automatically.\nAllows configuration updates without restarting the application.\nUseful for live configuration adjustments during operation.\nMay consume additional system resources for file monitoring.\nDefault: false (manual restart required for config changes)" toml:"enable_file_watcher"`
+}
+
+// LoggingSettings are the [general] settings of the log files.
+type LoggingSettings struct {
 	// LogLevel defines the log level to use, options are info or debug - default: info
 	LogLevel string `comment:"Set the application logging verbosity level.\nOptions:\n- 'info': Standard logging with important events and errors\n- 'debug': Detailed logging" displayname:"Application Log Level" longcomment:"Set the application logging verbosity level.\nOptions:\n- 'info': Standard logging with important events and errors\n- 'debug': Detailed logging including debug information (verbose)\nUse 'info' for normal operation, 'debug' for troubleshooting.\nWarning: Debug level generates large log files.\nDefault: 'info'" toml:"log_level"`
+
 	// DBLogLevel defines the database log level to use, options are info or debug (not recommended) - default: info
 	DBLogLevel string `comment:"Set the database operation logging level.\nOptions:\n- 'info': Log important database operations only\n- 'debug': Log all SQL queries" displayname:"Database Log Level" longcomment:"Set the database operation logging level.\nOptions:\n- 'info': Log important database operations only\n- 'debug': Log all SQL queries and database operations (very verbose)\nWarning: Debug level creates extremely large logs and impacts performance.\nOnly use 'debug' for database troubleshooting.\nDefault: 'info'" toml:"db_log_level"`
+
 	// LogFileSize defines the size in MB for the log files - default: 5
 	LogFileSize int `comment:"Maximum size in megabytes for each log file before rotation.\nWhen a log file reaches this size, it will be rotated" displayname:"Log File Size MB" longcomment:"Maximum size in megabytes for each log file before rotation.\nWhen a log file reaches this size, it will be rotated and a new file started.\nLarger files mean less frequent rotation but harder to manage.\nSmaller files rotate more often but are easier to read.\nRecommended range: 5-50 MB\nDefault: 5 (0 = 10)" toml:"log_file_size"`
+
 	// LogFileCount defines how many log files to keep - default: 5
 	LogFileCount uint8 `comment:"Number of rotated log files to retain before deletion.\nWhen log rotation occurs, this many old files will be kept" displayname:"Rotated Log File Count" longcomment:"Number of rotated log files to retain before deletion.\nWhen log rotation occurs, this many old files will be kept.\nHigher values preserve more history but use more disk space.\n0 is treated as the default.\nRecommended range: 1-10\nDefault: 5" toml:"log_file_count"`
+
 	// LogCompress defines whether to compress old log files - default: false
 	LogCompress bool `comment:"Enable compression of rotated log files to save disk space.\nWhen true, old log files are compressed using gzip" displayname:"Compress Old Log Files" longcomment:"Enable compression of rotated log files to save disk space.\nWhen true, old log files are compressed using gzip compression.\nThis significantly reduces disk usage but makes logs harder to read directly.\nUse true if disk space is limited and you rarely need to read old logs.\nDefault: false" toml:"log_compress"`
+
 	// LogToFileOnly defines whether to only log to file and not console - default: false
 	LogToFileOnly bool `comment:"Disable console output and log only to files.\nWhen true, all log messages go only to log files" displayname:"Log Only To Files" longcomment:"Disable console output and log only to files.\nWhen true, all log messages go only to log files, not the console.\nUseful for background services or when console output causes issues.\nWhen false, logs appear both in files and console output.\nDefault: false (logs to both console and file)" toml:"log_to_file_only"`
+
 	// LogColorize defines whether to use colors in console output - default: false
 	LogColorize bool `comment:"Enable colored console output for better log readability.\nWhen true, different log levels are displayed in different colors" displayname:"Enable Colored Console Output" longcomment:"Enable colored console output for better log readability.\nWhen true, different log levels are displayed in different colors\n(errors in red, warnings in yellow, etc.).\nMay not work properly in all terminal environments.\nDisable if colors cause display issues or when redirecting output.\nDefault: false" toml:"log_colorize"`
+}
+
+// JobSettings are the [general] settings of the workers, the scheduler and the jobs.
+type JobSettings struct {
 	// LogZeroValues determines whether to log variables without a value.
 	// LogZeroValues bool `toml:"log_zero_values"  displayname:"Log Empty Values"              comment:"Include empty/zero values in log output for debugging.\nWhen true, variables with empty strings and zero numbers are logged"                    longcomment:"Include empty/zero values in log output for debugging.\nWhen true, variables with empty strings, zero numbers, etc. are logged.\nUseful for debugging configuration issues but creates more verbose logs.\nWhen false, only variables with actual values are logged.\nDefault: false"`
 	// WorkerMetadata defines how many parallel jobs of list retrievals to run - default: 1
 	WorkerMetadata int `comment:"Number of parallel workers for metadata and list retrieval tasks.\nHigher values speed up processing but may overwhelm external APIs" displayname:"Metadata Worker Threads" longcomment:"Number of parallel workers for metadata and list retrieval tasks.\nHigher values speed up processing of IMDB lists, Trakt lists, etc.\nToo many workers may overwhelm external APIs or cause rate limiting.\nRecommended range: 1-5 depending on your system and API limits.\nDefault: 1" toml:"worker_metadata"`
+
 	// WorkerFiles defines how many parallel jobs of file scanning to run - default: 1
 	WorkerFiles int `comment:"Number of parallel workers for file system scanning operations.\nHigher values can speed up large library scans" displayname:"File Scanner Worker Threads" longcomment:"Number of parallel workers for file system scanning operations.\nHigher values can speed up large library scans but increase I/O load.\nMore workers may cause issues with network storage or slow drives.\nRecommended: Keep at 1 unless you have very fast local storage.\nDefault: 1" toml:"worker_files"`
 
 	// WorkerParse defines how many parallel parsings to run for list retrievals - default: 1
 	WorkerParse int `comment:"Number of parallel workers for parsing list data (RSS, CSV, etc.).\nHigher values speed up processing but increase CPU usage" displayname:"List Parser Worker Threads" longcomment:"Number of parallel workers for parsing list data (RSS, CSV, etc.).\nHigher values speed up processing of large lists and feeds.\nMore workers increase CPU usage but reduce processing time.\nUseful when importing large IMDB lists or processing many RSS feeds.\nThe same pool parses new files found during data scans.\nRecommended range: 1-4\nDefault: 1" toml:"worker_parse"`
+
 	// WorkerSearch defines how many parallel search jobs to run - default: 1
 	WorkerSearch int `comment:"Number of parallel workers for search operations (missing/upgrade scans).\nHigher values speed up searches but increase resource usage" displayname:"Search Worker Threads" longcomment:"Number of parallel workers for search operations (missing/upgrade scans).\nHigher values speed up searches but increase resource usage.\nToo many workers may overwhelm indexers or cause rate limiting.\nBalance between speed and indexer limits/system resources.\nRecommended range: 1-3\nDefault: 1" toml:"worker_search"`
+
 	// WorkerRSS defines how many parallel rss jobs to run - default: 1
 	WorkerRSS int `comment:"Number of parallel workers for RSS feed processing.\nHigher values speed up RSS feed checks and parsing" displayname:"RSS Worker Threads" longcomment:"Number of parallel workers for RSS feed processing.\nHigher values speed up RSS feed checks and parsing.\nToo many workers may cause issues with feed servers or rate limits.\nIncrease only if you have many RSS feeds and fast internet.\nRecommended range: 1-3\nDefault: 1" toml:"worker_rss"`
+
 	// WorkerIndexer defines how many indexers to query in parallel for each scan job - default: 1
 	WorkerIndexer int `comment:"Number of indexers to query simultaneously during searches.\nHigher values speed up searches by querying multiple indexers" displayname:"Parallel Indexer Workers" longcomment:"Number of indexers to query simultaneously during searches.\nHigher values speed up searches by querying multiple indexers at once.\nToo many may trigger rate limits or overwhelm your connection.\nBalance between search speed and indexer API limits.\nRecommended range: 1-5 depending on indexer count and limits\nDefault: 1" toml:"worker_indexer"`
-	// OmdbAPIKey is the API key for OMDB - get one at https://www.omdbapi.com/apikey.aspx
-	OmdbAPIKey string `comment:"API key for OMDb (Open Movie Database) service.\nRequired for enhanced movie metadata, ratings, and poster information" displayname:"OMDb API Key" longcomment:"API key for OMDb (Open Movie Database) service.\nRequired for enhanced movie metadata, ratings, and poster information.\nGet a free API key at: https://www.omdbapi.com/apikey.aspx\nLeave empty if you don't want OMDb integration.\nExample: 'a1b2c3d4'" toml:"omdb_apikey"`
+
+	// SchedulerDisabled enables/disables scheduler - default false
+	SchedulerDisabled bool `comment:"Disable all automated scheduled tasks.\nWhen true, automatic searches, scans, and maintenance tasks are disabled.\nOnly manual" displayname:"Disable All Schedulers" longcomment:"Disable all automated scheduled tasks.\nWhen true, automatic searches, scans, and maintenance tasks are disabled.\nOnly manual operations will be performed.\nUseful for troubleshooting or when running tasks manually.\nDefault: false (scheduler enabled)" toml:"scheduler_disabled"`
+
+	// UseCronInsteadOfInterval defines whether to convert intervals to cron strings - default: false
+	UseCronInsteadOfInterval bool `comment:"Convert scheduler intervals to cron expressions for better performance.\nWhen true, simple intervals are internally converted to cron format" displayname:"Use Cron For Intervals" longcomment:"Convert scheduler intervals to cron expressions for better performance.\nWhen true, simple intervals are internally converted to cron formats.\nThis improves scheduler performance and provides more precise timing.\nWhen false, intervals are used as-is (simpler but less efficient).\nRecommended for systems with many scheduled tasks.\nDefault: false" toml:"use_cron_instead_of_interval"`
+
+	// FailedIndexerBlockTime specifies how long in minutes an indexer should be blocked after failures
+	FailedIndexerBlockTime int `comment:"Duration in minutes to temporarily block an indexer after consecutive failures.\nWhen an indexer fails repeatedly," displayname:"Failed Indexer Block Minutes" longcomment:"Duration in minutes to temporarily block an indexer after consecutive failures.\nWhen an indexer fails repeatedly, it's blocked for this time period.\nPrevents wasting resources on consistently failing indexers.\nAfter the block period, the indexer is retried automatically.\nLonger times reduce load on failing indexers, shorter times retry sooner.\nTypical range: 1-60 minutes\nDefault: 5" toml:"failed_indexer_block_time"`
+
+	// Jobs To Run
+	Jobs map[string]func(uint32, context.Context) error `json:"-" toml:"-"`
+}
+
+// CacheSettings are the [general] settings of the in-memory caches.
+type CacheSettings struct {
 	// UseMediaCache defines whether to cache movies and series in RAM for better performance - default: false
 	UseMediaCache bool `comment:"Cache movie and TV series information in RAM for faster access.\nWhen enabled, media metadata is kept in memory" displayname:"Cache Media In RAM" longcomment:"Cache movie and TV series information in RAM for faster access.\nWhen enabled, media metadata is kept in memory to speed up searches and UI.\nUses more RAM but significantly improves performance for large libraries.\nRecommended for libraries with 1000+ items and sufficient RAM.\nDefault: false" toml:"use_media_cache"`
+
 	// UseFileCache defines whether to cache all files in RAM - default: false
 	UseFileCache bool `comment:"Cache complete file listings in RAM for faster file operations.\nWhen enabled, all file paths and metadata are cached" displayname:"Cache Files In RAM" longcomment:"Cache complete file listings in RAM for faster file operations.\nWhen enabled, all file paths and metadata are kept in memory.\nDramatically speeds up file scans but uses significant RAM.\nRecommended only for large libraries with fast systems and ample RAM.\nDefault: false" toml:"use_file_cache"`
+
 	// UseHistoryCache defines whether to cache downloaded entry history in RAM - default: false
 	UseHistoryCache bool `comment:"Cache download history in RAM to prevent duplicate downloads.\nWhen enabled, download history is kept in memory" displayname:"Cache History In RAM" longcomment:"Cache download history in RAM to prevent duplicate downloads.\nWhen enabled, download history is kept in memory for faster duplicate checking.\nImproves performance when processing many search results.\nUses moderate RAM but significantly speeds up duplicate detection.\nDefault: false" toml:"use_history_cache"`
+
 	// CacheDuration defines hours after which cached data will be refreshed - default: 12
-	CacheDuration  int `comment:"Number of hours before cached data expires and gets refreshed.\nAfter this time, cached data is considered stale" displayname:"Cache Duration Hours" longcomment:"Number of hours before cached data expires and gets refreshed.\nAfter this time, cached data is considered stale and will be reloaded.\nLower values keep data fresher but increase database load.\nHigher values reduce load but may show outdated information.\nRecommended range: 6-24 hours\nDefault: 12" toml:"cache_duration"`
+	CacheDuration int `comment:"Number of hours before cached data expires and gets refreshed.\nAfter this time, cached data is considered stale" displayname:"Cache Duration Hours" longcomment:"Number of hours before cached data expires and gets refreshed.\nAfter this time, cached data is considered stale and will be reloaded.\nLower values keep data fresher but increase database load.\nHigher values reduce load but may show outdated information.\nRecommended range: 6-24 hours\nDefault: 12" toml:"cache_duration"`
+
 	CacheDuration2 int `toml:"-"`
+
 	// CacheAutoExtend defines whether cache expiration will be reset on access - default: false
 	CacheAutoExtend bool `comment:"Reset cache expiration timer when data is accessed.\nWhen true, frequently accessed data stays cached longer" displayname:"Extend Cache On Access" longcomment:"Reset cache expiration timer when data is accessed.\nWhen true, frequently accessed data stays cached longer.\nPrevents cache expiration for actively used data.\nWhen false, all cached data expires after the set duration regardless of usage.\nDefault: false" toml:"cache_auto_extend"`
+
 	// UseIndexedCache enables O(1) hash-based indexes for cache lookups - default: false
 	UseIndexedCache bool `comment:"Enable hash-based indexes for faster cache lookups.\nDramatically improves performance for large media libraries" displayname:"Use Indexed Cache Lookups" longcomment:"Enable hash-based indexes for faster cache lookups.\nBuilds secondary hash indexes on cached data for O(1) lookups instead of O(n) scans.\nBenefits increase with library size (10,000+ items see 1000x+ speedup).\nMemory overhead: ~20% of cache size.\nRecommended for libraries with 1000+ movies/series.\nDefault: false" toml:"use_indexed_cache"`
+
 	// SearcherSize defines initial size of found entries slice - default: 5000
 	SearcherSize int `comment:"Initial memory allocation size for search result storage.\nHigher values reduce memory reallocations during large searches" displayname:"Search Result Buffer Size" longcomment:"Initial memory allocation size for search result storage.\nHigher values reduce memory reallocations during large searches.\nCalculate as: (number of indexers) × (max entries per search) × (alternate titles).\nToo low causes frequent reallocations, too high wastes memory.\nRecommended range: 1000-10000\nDefault: 5000\nCurrently not used by the searcher (kept for config compatibility)." toml:"searcher_size"`
+}
+
+// DatabaseSettings are the [general] settings of the database backups.
+type DatabaseSettings struct {
+	// MaxDatabaseBackups defines the maximum number of database backups to retain
+	MaxDatabaseBackups int `comment:"Maximum number of database backup files to keep before deleting old ones.\nAutomatic backups are created" displayname:"Maximum Database Backups" longcomment:"Maximum number of database backup files to keep before deleting old ones.\nAutomatic backups are created during maintenance and configuration changes.\nOlder backups beyond this limit are automatically deleted.\nSet to 0 to completely disable database backups (not recommended).\nHigher values preserve more backup history but use more disk space.\nRecommended range: 3-10 backups\nDefault: 0 (backups disabled)" toml:"max_database_backups"`
+
+	// DatabaseBackupStopTasks specifies whether to stop background tasks during database backups
+	DatabaseBackupStopTasks bool `comment:"Pause all background tasks and schedulers during database backup operations.\nWhen true, searches, scans, and scheduled" displayname:"Stop Tasks During Backup" longcomment:"Pause all background tasks and schedulers during database backup operations.\nWhen true, searches, scans, and scheduled tasks are suspended during backups.\nThis ensures database consistency but temporarily halts all operations.\nWhen false, tasks continue running during backups (may cause inconsistencies).\nRecommended: true for data integrity, false for minimal downtime.\nDefault: false" toml:"database_backup_stop_tasks"`
+}
+
+// MetadataSources are the [general] settings of where movie, series and music metadata and alternate titles come from, in which order.
+type MetadataSources struct {
 	// MovieMetaSourceImdb defines whether to scan IMDB for movie metadata - default: false
 	MovieMetaSourceImdb bool `comment:"Enable IMDB as a metadata source for movies.\nWhen true, movie information like ratings, cast, plot, etc will be fetched" displayname:"Movie IMDB Metadata" longcomment:"Enable IMDB as a metadata source for movies.\nWhen true, movie information like ratings, cast, plot, etc. will be fetched from IMDB.\nRequires local IMDB database setup (see imdbindexer section).\nProvides comprehensive movie data but requires significant setup.\nDefault: false" toml:"movie_meta_source_imdb"`
 
 	// MovieMetaSourceTmdb defines whether to scan TMDb for movie metadata - default: false
 	MovieMetaSourceTmdb bool `comment:"Enable The Movie Database (TMDb) as a metadata source for movies.\nWhen true, movie information will be fetched from TMDb" displayname:"Movie TMDb Metadata" longcomment:"Enable The Movie Database (TMDb) as a metadata source for movies.\nWhen true, movie information will be fetched from TMDb API.\nRequires themoviedb_apikey to be configured.\nProvides high-quality movie metadata with posters and backdrops.\nDefault: false" toml:"movie_meta_source_tmdb"`
+
 	// MovieMetaSourceOmdb defines whether to scan OMDB for movie metadata - default: false
 	MovieMetaSourceOmdb bool `comment:"Enable Open Movie Database (OMDb) as a metadata source for movies.\nWhen true, movie information will be fetched from OMDb" displayname:"Movie OMDb Metadata" longcomment:"Enable Open Movie Database (OMDb) as a metadata source for movies.\nWhen true, movie information will be fetched from OMDb API.\nRequires omdb_apikey to be configured.\nProvides movie ratings, plot summaries, and basic metadata.\nDefault: false" toml:"movie_meta_source_omdb"`
+
 	// MovieMetaSourceTrakt defines whether to scan Trakt for movie metadata - default: false
 	MovieMetaSourceTrakt bool `comment:"Enable Trakt as a metadata source for movies.\nWhen true, movie information will be fetched from Trakt API" displayname:"Movie Trakt Metadata" longcomment:"Enable Trakt as a metadata source for movies.\nWhen true, movie information will be fetched from Trakt API.\nRequires Trakt authentication (client ID/secret) to be configured.\nProvides user ratings, watch statistics, and social features.\nDefault: false" toml:"movie_meta_source_trakt"`
+
 	// MovieMetaSourcePlex defines whether to use the Plex server as a movie metadata source - default: false
 	MovieMetaSourcePlex bool `comment:"Enable your Plex server as a metadata source for movies.\nFills empty fields of movies Plex has, matched by IMDB/TMDb ID" displayname:"Movie Plex Metadata" longcomment:"Enable your Plex server (plex_server_url, plex_token) as a metadata source for movies.\nOnly movies in your Plex libraries are found, matched by IMDB or TMDb ID.\nPlex answers in its library language, which helps when other sources lack a translation.\nAdd 'plex' to movie_meta_source_priority to set its position; it is skipped while this is off.\nDefault: false" toml:"movie_meta_source_plex"`
+
 	// MovieMetaSourceJellyfin defines whether to use the Jellyfin server as a movie metadata source - default: false
 	MovieMetaSourceJellyfin bool `comment:"Enable your Jellyfin server as a metadata source for movies.\nFills empty fields of movies Jellyfin has, matched by IMDB/TMDb ID" displayname:"Movie Jellyfin Metadata" longcomment:"Enable your Jellyfin server (jellyfin_server_url, jellyfin_token) as a metadata source for movies.\nOnly movies in your Jellyfin libraries are found, matched by IMDB or TMDb ID.\nAdd 'jellyfin' to movie_meta_source_priority to set its position; it is skipped while this is off.\nDefault: false" toml:"movie_meta_source_jellyfin"`
+
 	// MovieAlternateTitleMetaSourceImdb defines whether to scan IMDB for alternate movie titles - default: false
 	MovieAlternateTitleMetaSourceImdb bool `comment:"Fetch alternate movie titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved" displayname:"Movie IMDB Alternate Titles" longcomment:"Fetch alternate movie titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved from IMDB.\nHelps find releases with different naming conventions or translations.\nRequires movie_meta_source_imdb to be enabled.\nDefault: false" toml:"movie_alternate_title_meta_source_imdb"`
+
 	// MovieAlternateTitleMetaSourceTmdb defines whether to scan TMDb for alternate movie titles - default: false
 	MovieAlternateTitleMetaSourceTmdb bool `comment:"Fetch alternate movie titles from TMDb to improve search results.\nWhen true, international titles and alternate names are retrieved" displayname:"Movie TMDb Alternate Titles" longcomment:"Fetch alternate movie titles from TMDb to improve search results.\nWhen true, international titles and alternate names are retrieved from TMDb.\nImproves matching of releases with regional or translated titles.\nRequires movie_meta_source_tmdb to be enabled.\nDefault: false" toml:"movie_alternate_title_meta_source_tmdb"`
+
 	// MovieAlternateTitleMetaSourceOmdb defines whether to scan OMDB for alternate movie titles - default: false
 	MovieAlternateTitleMetaSourceOmdb bool `comment:"Fetch alternate movie titles from OMDb to improve search results.\nWhen true, alternative titles are retrieved from OMDb API" displayname:"Movie OMDb Alternate Titles" longcomment:"Fetch alternate movie titles from OMDb to improve search results.\nWhen true, alternative titles are retrieved from OMDb API.\nProvides additional title variations for better release matching.\nRequires movie_meta_source_omdb to be enabled.\nDefault: false" toml:"movie_alternate_title_meta_source_omdb"`
+
 	// MovieAlternateTitleMetaSourceTrakt defines whether to scan Trakt for alternate movie titles - default: false
 	MovieAlternateTitleMetaSourceTrakt bool `comment:"Fetch alternate movie titles from Trakt to improve search results.\nWhen true, alternative titles and aliases are retrieved" displayname:"Movie Trakt Alternate Titles" longcomment:"Fetch alternate movie titles from Trakt to improve search results.\nWhen true, alternative titles and aliases are retrieved from Trakt API.\nProvides community-contributed title variations for better matching.\nRequires movie_meta_source_trakt to be enabled.\nDefault: false" toml:"movie_alternate_title_meta_source_trakt"`
+
 	// SerieAlternateTitleMetaSourceImdb defines whether to scan IMDB for alternate series titles - default: false
 	SerieAlternateTitleMetaSourceImdb bool `comment:"Fetch alternate TV series titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved" displayname:"Series IMDB Alternate Titles" longcomment:"Fetch alternate TV series titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved from IMDB.\nHelps find releases with different naming conventions or translations.\nRequires IMDB database setup and appropriate series metadata source.\nDefault: false" toml:"serie_alternate_title_meta_source_imdb"`
+
 	// SerieAlternateTitleMetaSourceTrakt defines whether to scan Trakt for alternate series titles - default: false
 	SerieAlternateTitleMetaSourceTrakt bool `comment:"Fetch alternate TV series titles from Trakt to improve search results.\nWhen true, alternative titles and aliases are retrieved" displayname:"Series Trakt Alternate Titles" longcomment:"Fetch alternate TV series titles from Trakt to improve search results.\nWhen true, alternative titles and aliases are retrieved from Trakt API.\nProvides community-contributed title variations for better matching.\nRequires serie_meta_source_trakt to be enabled.\nDefault: false" toml:"serie_alternate_title_meta_source_trakt"`
+
 	// MovieMetaSourcePriority defines priority order to scan metadata providers for movies - overrides individual settings
 	MovieMetaSourcePriority []string `comment:"Priority order for movie metadata providers.\nWhen specified, this overrides individual movie_meta_source_* settings" displayname:"Movie Metadata Source Priority" longcomment:"Priority order for movie metadata providers.\nList providers in order of preference: first is tried first; on a refresh only the first may overwrite stored fields, later ones fill gaps.\nAvailable options: 'imdb', 'tmdb', 'omdb', 'trakt', 'plex', 'jellyfin'\n'plex' and 'jellyfin' are skipped unless movie_meta_source_plex / movie_meta_source_jellyfin is on.\nExample: ['tmdb', 'imdb', 'omdb', 'plex']\nDefault: imdb, tmdb, omdb, trakt" multiline:"true" toml:"movie_meta_source_priority"`
+
 	// MovieRSSMetaSourcePriority defines priority order to scan metadata providers for movie RSS - overrides individual settings
 	MovieRSSMetaSourcePriority []string `comment:"Priority order for movie metadata when processing RSS feeds.\nWhen specified, this overrides individual movie_meta_source_* settings" displayname:"Movie RSS Metadata Priority" longcomment:"Priority order for movie metadata when processing RSS feeds.\nWhen specified, this overrides individual movie_meta_source_* settings for RSS imports.\nList providers in order of preference for RSS-discovered movies.\nAvailable options: 'imdb', 'tmdb', 'omdb', 'trakt'\nExample: ['tmdb', 'imdb']\nLeave empty to use individual settings." multiline:"true" toml:"movie_rss_meta_source_priority"`
 
 	// MovieParseMetaSourcePriority defines priority order to scan metadata providers for movie file parsing - overrides individual settings
 	MovieParseMetaSourcePriority []string `comment:"Priority order for movie metadata when parsing files.\nWhen specified, this overrides individual movie_meta_source_* settings for parsing" displayname:"Movie Parse Metadata Priority" longcomment:"Priority order for movie metadata when parsing files.\nWhen specified, this overrides individual movie_meta_source_* settings for file parsing.\nList providers in order of preference for identifying movies from filenames.\nAvailable options: 'imdb', 'tmdb', 'omdb', 'trakt'\nExample: ['imdb', 'tmdb']\nLeave empty to use individual settings." multiline:"true" toml:"movie_parse_meta_source_priority"`
+
 	// SerieMetaSourceTmdb defines whether to scan TMDb for series metadata - default: false
 	SerieMetaSourceTmdb bool `comment:"Enable The Movie Database (TMDb) as a metadata source for TV series.\nWhen true, series information" displayname:"Series TMDb Metadata" longcomment:"Enable The Movie Database (TMDb) as a metadata source for TV series.\nWhen true, series information will be fetched from TMDb API.\nRequires themoviedb_apikey to be configured.\nProvides high-quality series metadata with posters and episode information.\nDefault: false" toml:"serie_meta_source_tmdb"`
+
 	// SerieMetaSourceTrakt defines whether to scan Trakt for series metadata - default: false
 	SerieMetaSourceTrakt bool `comment:"Enable Trakt as a metadata source for TV series.\nWhen true, series information will be fetched" displayname:"Series Trakt Metadata" longcomment:"Enable Trakt as a metadata source for TV series.\nWhen true, series information will be fetched from Trakt API.\nRequires Trakt authentication (client ID/secret) to be configured.\nProvides user ratings, watch statistics, and social features for series.\nDefault: false" toml:"serie_meta_source_trakt"`
+
 	// SerieMetaSourcePlex defines whether to use the Plex server as a series metadata source - default: false
 	SerieMetaSourcePlex bool `comment:"Enable your Plex server as a metadata source for TV series and episodes.\nFills empty fields of series Plex has, matched by TVDB/IMDB/TMDb ID" displayname:"Series Plex Metadata" longcomment:"Enable your Plex server (plex_server_url, plex_token) as a metadata source for TV series and their episodes.\nOnly series in your Plex libraries are found, matched by TVDB, IMDB or TMDb ID.\nEpisode titles, plots and air dates fill gaps the other sources leave, e.g. plots in your library language.\nAdd 'plex' to serie_meta_source_priority to set its position; it is skipped while this is off.\nDefault: false" toml:"serie_meta_source_plex"`
+
 	// SerieMetaSourceJellyfin defines whether to use the Jellyfin server as a series metadata source - default: false
 	SerieMetaSourceJellyfin bool `comment:"Enable your Jellyfin server as a metadata source for TV series and episodes.\nFills empty fields of series Jellyfin has, matched by TVDB/IMDB/TMDb ID" displayname:"Series Jellyfin Metadata" longcomment:"Enable your Jellyfin server (jellyfin_server_url, jellyfin_token) as a metadata source for TV series and their episodes.\nOnly series in your Jellyfin libraries are found, matched by TVDB, IMDB or TMDb ID.\nAdd 'jellyfin' to serie_meta_source_priority to set its position; it is skipped while this is off.\nDefault: false" toml:"serie_meta_source_jellyfin"`
+
 	// SerieMetaSourcePriority defines the order of the series metadata sources
 	SerieMetaSourcePriority []string `comment:"Priority order for TV series metadata providers.\nThe first source that answers may overwrite on refresh; later ones only fill gaps" displayname:"Series Metadata Source Priority" longcomment:"Priority order for TV series metadata providers.\nAvailable: tvdb, tvmaze, tmdb, trakt, plex, jellyfin\nThe first source that delivers data may overwrite stored fields on a refresh; every later source only fills empty fields.\ntmdb, trakt, plex and jellyfin also need their serie_meta_source_* switch.\nEpisodes are listed by TVDB when it is in the list; the other sources fill gaps in this order.\nDefault: tvdb, tvmaze, tmdb, trakt (the order before this setting existed)" multiline:"true" toml:"serie_meta_source_priority"`
-	// MoveBufferSizeKB defines buffer size in KB to use if file buffer copy enabled - default: 1024
-	MoveBufferSizeKB int `comment:"File buffer size in kilobytes for file operations.\nLarger buffers can improve file copy/move performance but use more RAM" displayname:"File Buffer Size KB" longcomment:"File buffer size in kilobytes for file operations.\nLarger buffers can improve file copy/move performance but use more RAM.\nUseful when moving large files or working with network storage.\nRecommended range: 64-4096 KB depending on system and storage type.\nDefault: 1024" toml:"move_buffer_size_kb"`
-	// WebPort defines port for web interface and API - default: 9090
-	WebPort string `comment:"TCP port number for the web interface and API server.\nThe application will listen on this" displayname:"Web Interface Port" longcomment:"TCP port number for the web interface and API server.\nThe application will listen on this port for HTTP connections.\nMake sure the port is not used by other applications.\nCommon alternatives: 8080, 8090, 9091\nExample: '9090' or '8080'\nDefault: '9090'" toml:"webport"`
-	// WebAPIKey defines API key for API calls - default: mysecure
-	WebAPIKey string `comment:"API key required for authentication with the REST API.\nUsed by third-party applications and scripts to" displayname:"Web API Key" longcomment:"API key required for authentication with the REST API.\nUsed by third-party applications and scripts to access the API.\nAlso serves as the default admin password for the web interface.\nUse a strong, unique key for security.\nExample: 'mySecureApiKey123'\nDefault: 'mysecure' (change this!)" toml:"webapikey"`
-	// WebPortalEnabled enables/disables web portal - default: false
-	WebPortalEnabled bool `comment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides" displayname:"Enable Web Interface" longcomment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides a user-friendly interface for configuration and monitoring.\nWhen false, only API access is available.\nDefault: false" toml:"web_portal_enabled"`
+
+	// MusicMetaSourcePriority controls which music metadata providers are active and in what order.
+	// An empty list enables all providers in the default order: musicbrainz → acoustid → lastfm → discogs → deezer.
+	// To disable a provider, omit it from the list.
+	// Note: removing 'musicbrainz' severely limits matching — it is the track-listing source
+	// for candidates not yet fully populated in the database.
+	MusicMetaSourcePriority []string `comment:"Active music metadata providers in priority order.\nEmpty = all available providers in default order (musicbrainz → acoustid → lastfm → discogs → deezer → theaudiodb → itunes).\nTo disable a provider, omit it from the list." displayname:"Music Metadata Source Priority" longcomment:"Controls which music metadata providers are active and the order they are tried.\nEmpty list (default): all available providers are used in the default order:\n  musicbrainz → acoustid → lastfm → discogs → deezer → theaudiodb → itunes\nTo disable a provider, simply omit it:\n  ['musicbrainz', 'lastfm', 'discogs'] - skip AcoustID fingerprinting\n  ['musicbrainz', 'discogs'] - skip both AcoustID and Last.fm\nNote: 'acoustid' and 'lastfm' also require their API keys to be configured.\nWarning: removing 'musicbrainz' from the list will break track-listing lookups\nfor albums not yet fully populated in the local database." multiline:"true" toml:"music_meta_source_priority"`
+
+	// MusicMetaSourcePenalties adds a fixed distance penalty for candidates from specific
+	// metadata providers. Keys are provider names (e.g. "discogs", "lastfm"), values are
+	// penalty amounts added to albumDistanceWithTracks before recommendation is evaluated.
+	// A positive value makes a provider's candidates harder to match; use 0.0 to disable.
+	// Example: {"discogs": 0.1} adds 0.10 to every Discogs candidate's distance score.
+	MusicMetaSourcePenalties map[string]float64 `comment:"Distance penalty added to candidates from specific metadata providers.\nKeys are provider names (e.g. 'discogs', 'lastfm'), values are the extra distance.\nPositive value = harder to match." displayname:"Music Metadata Source Penalties" toml:"music_meta_source_penalties"`
+}
+
+// ProviderKeys are the [general] settings of the accounts at the metadata providers: API keys, tokens, Trakt app.
+type ProviderKeys struct {
+	// OmdbAPIKey is the API key for OMDB - get one at https://www.omdbapi.com/apikey.aspx
+	OmdbAPIKey string `comment:"API key for OMDb (Open Movie Database) service.\nRequired for enhanced movie metadata, ratings, and poster information" displayname:"OMDb API Key" longcomment:"API key for OMDb (Open Movie Database) service.\nRequired for enhanced movie metadata, ratings, and poster information.\nGet a free API key at: https://www.omdbapi.com/apikey.aspx\nLeave empty if you don't want OMDb integration.\nExample: 'a1b2c3d4'" toml:"omdb_apikey"`
+
 	// TheMovieDBApiKey defines API key for TMDb - get from: https://www.themoviedb.org/settings/api
 	TheMovieDBApiKey string `comment:"API key for The Movie Database (TMDb) service.\nRequired for TMDb metadata integration (posters, plot, cast," displayname:"TMDb API Key" longcomment:"API key for The Movie Database (TMDb) service.\nRequired for TMDb metadata integration (posters, plot, cast, etc.).\nGet a free API key by registering at: https://www.themoviedb.org/settings/api\nLeave empty if you don't want TMDb integration.\nExample: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'" toml:"themoviedb_apikey"`
+
 	// TraktClientID defines client ID for Trakt - get from: https://trakt.tv/oauth/applications/new
 	TraktClientID string `comment:"Client ID for Trakt API integration.\nRequired for Trakt features like list syncing and user ratings.\nNote: Trakt currently requires a paid account (Trakt VIP) for API access." displayname:"Trakt Client ID" longcomment:"Client ID for Trakt API integration.\nRequired for Trakt features like list syncing and user ratings.\nNote: Trakt currently requires a paid account (Trakt VIP) for API access.\nCreate an application at: https://trakt.tv/oauth/applications/new\nUse 'http://localhost:9090' as the redirect URI.\nLeave empty if you don't want Trakt integration.\nExample: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0'" toml:"trakt_client_id"`
+
 	// TraktClientSecret defines client secret for Trakt application
 	TraktClientSecret string `comment:"Client secret for your Trakt application.\nThis is the secret key paired with your Trakt client" displayname:"Trakt Client Secret" longcomment:"Client secret for your Trakt application.\nThis is the secret key paired with your Trakt client ID.\nFound in your application settings on Trakt after creating the application.\nKeep this secret and do not share it publicly.\nRequired if using Trakt integration.\nExample: 'z9y8x7w6v5u4t3s2r1q0p9o8n7m6l5k4j3i2h1g0'" toml:"trakt_client_secret"`
 
 	TraktRedirectUrl string `comment:"Redirect Url for your Trakt application.\nThis is the Redirect Url paired with your Trakt client" displayname:"Trakt Redirect Url" longcomment:"Redirect Url for your Trakt application.\nThis is the Redirect Url paired with your Trakt client ID.\nFound in your application settings on Trakt after creating the application.\nRequired if using Trakt integration.\nExample: 'http://localhost:9090/'" toml:"trakt_redirect_url"`
-	// SchedulerDisabled enables/disables scheduler - default false
-	SchedulerDisabled bool `comment:"Disable all automated scheduled tasks.\nWhen true, automatic searches, scans, and maintenance tasks are disabled.\nOnly manual" displayname:"Disable All Schedulers" longcomment:"Disable all automated scheduled tasks.\nWhen true, automatic searches, scans, and maintenance tasks are disabled.\nOnly manual operations will be performed.\nUseful for troubleshooting or when running tasks manually.\nDefault: false (scheduler enabled)" toml:"scheduler_disabled"`
 
-	// DisableParserStringMatch defines whether to disable string matching in parsers - default: false
-	DisableParserStringMatch bool `comment:"Disable string-based parsing and use only regex for field matching.\nWhen true, only regex patterns are used for file identification" displayname:"Disable String Matching Parser" longcomment:"Disable string-based parsing and use only regex for field matching.\nWhen true, only regex patterns are used to identify release information.\nThis may decrease performance but can increase parsing accuracy.\nUseful when string matching produces too many false positives.\nWhen false, both string matching and regex are used (faster).\nDefault: false (use both string matching and regex)" toml:"disable_parser_string_match"`
-	// UseCronInsteadOfInterval defines whether to convert intervals to cron strings - default: false
-	UseCronInsteadOfInterval bool `comment:"Convert scheduler intervals to cron expressions for better performance.\nWhen true, simple intervals are internally converted to cron format" displayname:"Use Cron For Intervals" longcomment:"Convert scheduler intervals to cron expressions for better performance.\nWhen true, simple intervals are internally converted to cron formats.\nThis improves scheduler performance and provides more precise timing.\nWhen false, intervals are used as-is (simpler but less efficient).\nRecommended for systems with many scheduled tasks.\nDefault: false" toml:"use_cron_instead_of_interval"`
-	// UseFileBufferCopy defines whether to use buffered file copy - default: false
-	UseFileBufferCopy bool `comment:"Enable buffered file copying for potentially improved performance.\nWhen true, files are copied using a buffer of configured size" displayname:"Use Buffered File Copy" longcomment:"Enable buffered file copying for potentially improved performance.\nWhen true, files are copied using a buffer of configured size.\nMay improve performance on some systems but not recommended generally.\nCan cause issues with network storage or slow drives.\nBuffer size is controlled by move_buffer_size_kb setting.\nDefault: false (not recommended)" toml:"use_file_buffer_copy"`
+	// GoodreadsAPIKey is the API key for Goodreads (deprecated but still partially functional)
+	GoodreadsAPIKey string `comment:"API key for Goodreads book metadata service.\nNote: Goodreads API is deprecated but some endpoints still work" displayname:"Goodreads API Key" longcomment:"API key for Goodreads book metadata service.\nNote: Goodreads API is deprecated but some endpoints still function.\nGet a key at: https://www.goodreads.com/api/keys\nProvides book metadata, ratings, and reviews.\nRequired for Goodreads provider integration.\nLeave empty to disable Goodreads integration." toml:"goodreads_apikey"`
+
+	// DiscogsToken is the personal access token for Discogs API
+	DiscogsToken string `comment:"Personal access token for Discogs music database API.\nProvides higher rate limits than unauthenticated access" displayname:"Discogs Personal Access Token" longcomment:"Personal access token for Discogs music database API.\nProvides higher rate limits (60/min vs 25/min) than unauthenticated access.\nGenerate at: https://www.discogs.com/settings/developers\nUsed for music release metadata, artist info, and catalog lookups.\nOptional: Discogs works without authentication but with lower limits." toml:"discogs_token"`
+
+	// AcoustIDAPIKey is the API key for AcoustID audio fingerprint lookups
+	AcoustIDAPIKey string `comment:"API key for AcoustID audio fingerprint identification service.\nRequired for identifying music by audio fingerprint" displayname:"AcoustID API Key" longcomment:"API key for AcoustID audio fingerprint identification service.\nRequired for identifying music files by their audio fingerprint.\nRegister at: https://acoustid.org/api-key\nWorks with chromaprint/fpcalc to match unknown audio files.\nRequired for AcoustID provider integration.\nLeave empty to disable fingerprint-based identification." toml:"acoustid_apikey"`
+
+	// LastFMAPIKey is the API key for Last.fm - get one at https://www.last.fm/api/account/create
+	LastFMAPIKey string `comment:"API key for Last.fm music metadata and chart service.\nRequired for chart.getTopArtists, artist.getInfo, album.getInfo, and similar endpoints" displayname:"Last.fm API Key" longcomment:"API key for Last.fm music metadata and chart service.\nRequired for all Last.fm API calls including:\n- chart.getTopArtists / chart.getTopTracks (global charts)\n- geo.getTopArtists (charts by country)\n- tag.getTopAlbums (charts by genre)\n- artist.getInfo / album.getInfo (metadata lookups)\n- artist.search / album.search\nGet a free key at: https://www.last.fm/api/account/create\nLeave empty to disable Last.fm integration." toml:"lastfm_apikey"`
+
+	// TheAudioDBAPIKey defines the API key for TheAudioDB - defaults to the free public key "2"
+	TheAudioDBAPIKey string `comment:"API key for TheAudioDB. Leave empty to use the free public key (key 123).\nA paid key unlocks higher-resolution artwork and additional endpoints." displayname:"TheAudioDB API Key" toml:"theaudiodb_api_key"`
+}
+
+// ProviderLimits are the [general] settings of how the providers are called: rate limits, timeouts, TLS checks.
+type ProviderLimits struct {
 	// DisableSwagger defines whether to disable Swagger API docs - default: false
 	// DisableSwagger bool `toml:"disable_swagger"              displayname:"Disable API Documentation"      comment:"Disable automatic Swagger API documentation generation.\nWhen true, the Swagger UI and API docs are not generated or served"                  longcomment:"Disable automatic Swagger API documentation generation.\nWhen true, the Swagger UI and API docs are not generated or served.\nThis can slightly improve startup time and reduce memory usage.\nUseful in production environments where API docs are not needed.\nWhen false, API documentation is available at /swagger endpoint.\nDefault: false (Swagger enabled)"`
 	// TraktLimiterSeconds defines seconds limit for Trakt API calls - default: 1
 	TraktLimiterSeconds uint8 `comment:"Time window in seconds for Trakt API rate limiting.\nDefines the time period over which API call limits are applied" displayname:"Trakt Rate Limit Seconds" longcomment:"Time window in seconds for Trakt API rate limiting.\nDefines the time period over which API call limits are applied.\nWorks together with trakt_limiter_calls to prevent API rate limit violations.\nTrakt's API limits change, so adjust based on current Trakt documentation.\nLower values provide more granular rate limiting control.\nDefault: 1 (one second time window)" toml:"trakt_limiter_seconds"`
+
 	// TraktLimiterCalls defines calls limit for Trakt API in defined seconds - default: 1
 	TraktLimiterCalls int `comment:"Maximum number of API calls allowed to Trakt within the defined time window.\nWorks with trakt_limiter_seconds" displayname:"Trakt Calls Per Window" longcomment:"Maximum number of API calls allowed to Trakt within the defined time window.\nWorks with trakt_limiter_seconds to enforce rate limiting.\nIf you exceed this limit, requests will be delayed to comply with limits.\nCheck Trakt's current API documentation for their actual rate limits.\nConservative values prevent API key suspension due to rate limit violations.\nDefault: 1 (one call per time window)" toml:"trakt_limiter_calls"`
+
 	// TvdbLimiterSeconds defines seconds limit for TVDB API calls - default: 1
 	TvdbLimiterSeconds uint8 `comment:"Time window in seconds for TVDB API rate limiting.\nDefines the time period over which TVDB" displayname:"TVDB Rate Limit Seconds" longcomment:"Time window in seconds for TVDB API rate limiting.\nDefines the time period over which TVDB API call limits are applied.\nWorks together with tvdb_limiter_calls to prevent API rate limit violations.\nTVDB's API has specific rate limits that change over time.\nAdjust based on current TVDB API documentation and your subscription level.\nDefault: 1 (one second time window)" toml:"tvdb_limiter_seconds"`
+
 	// TvdbLimiterCalls defines calls limit for TVDB API in defined seconds - default: 1
 	TvdbLimiterCalls int `comment:"Maximum number of API calls allowed to TVDB within the defined time window.\nWorks with tvdb_limiter_seconds" displayname:"TVDB Calls Per Window" longcomment:"Maximum number of API calls allowed to TVDB within the defined time window.\nWorks with tvdb_limiter_seconds to enforce rate limiting.\nTVDB has different rate limits for free vs paid subscriptions.\nExceeding limits may result in temporary API access suspension.\nCheck your TVDB subscription level and current API documentation.\nDefault: 1 (one call per time window)" toml:"tvdb_limiter_calls"`
+
 	// TmdbLimiterSeconds defines seconds limit for TMDb API calls - default: 1
 	TmdbLimiterSeconds uint8 `comment:"Time window in seconds for TMDb API rate limiting.\nDefines the time period over which TMDb" displayname:"TMDb Rate Limit Seconds" longcomment:"Time window in seconds for TMDb API rate limiting.\nDefines the time period over which TMDb API call limits are applied.\nWorks together with tmdb_limiter_calls to prevent API rate limit violations.\nTMDb has generous rate limits but they can change based on usage patterns.\nAdjust based on current TMDb API documentation and your usage needs.\nDefault: 1 (one second time window)" toml:"tmdb_limiter_seconds"`
+
 	// TmdbLimiterCalls defines calls limit for TMDb API in defined seconds - default: 1
 	TmdbLimiterCalls int `comment:"Maximum number of API calls allowed to TMDb within the defined time window.\nWorks with tmdb_limiter_seconds" displayname:"TMDb Calls Per Window" longcomment:"Maximum number of API calls allowed to TMDb within the defined time window.\nWorks with tmdb_limiter_seconds to enforce rate limiting.\nTMDb typically allows 40 requests per 10 seconds for free accounts.\nExceeding limits may result in temporary API throttling or blocks.\nAdjust based on your TMDb API key limits and usage requirements.\nDefault: 1 (one call per time window)" toml:"tmdb_limiter_calls"`
+
 	// OmdbLimiterSeconds defines seconds limit for OMDb API calls - default: 1
 	OmdbLimiterSeconds uint8 `comment:"Time window in seconds for OMDb API rate limiting.\nDefines the time period over which OMDb" displayname:"OMDb Rate Limit Seconds" longcomment:"Time window in seconds for OMDb API rate limiting.\nDefines the time period over which OMDb API call limits are applied.\nWorks together with omdb_limiter_calls to prevent API rate limit violations.\nOMDb has strict rate limits that vary by subscription tier.\nFree tier typically allows 1000 calls per day with rate restrictions.\nDefault: 1 (one second time window)" toml:"omdb_limiter_seconds"`
+
 	// OmdbLimiterCalls defines calls limit for OMDb API in defined seconds - default: 1
 	OmdbLimiterCalls int `comment:"Maximum number of API calls allowed to OMDb within the defined time window.\nWorks with omdb_limiter_seconds" displayname:"OMDb Calls Per Window" longcomment:"Maximum number of API calls allowed to OMDb within the defined time window.\nWorks with omdb_limiter_seconds to enforce rate limiting.\nOMDb free tier allows 1000 calls/day, paid tiers have higher limits.\nExceeding daily limits results in API key suspension until reset.\nConservative rate limiting prevents accidental limit violations.\nDefault: 1 (one call per time window)" toml:"omdb_limiter_calls"`
+
 	// TvmazeLimiterSeconds defines seconds limit for TVmaze API calls - default: 1
 	TvmazeLimiterSeconds uint8 `comment:"Time window in seconds for TVmaze API rate limiting.\nDefines the time period over which TVmaze" displayname:"TVmaze Rate Limit Seconds" longcomment:"Time window in seconds for TVmaze API rate limiting.\nDefines the time period over which TVmaze API call limits are applied.\nWorks together with tvmaze_limiter_calls to prevent API rate limit violations.\nTVmaze has no API key requirement but enforces reasonable rate limits.\nBe respectful with request frequency to maintain good API citizenship.\nDefault: 1 (one second time window)" toml:"tvmaze_limiter_seconds"`
+
 	// TvmazeLimiterCalls defines calls limit for TVmaze API in defined seconds - default: 1
 	TvmazeLimiterCalls int `comment:"Maximum number of API calls allowed to TVmaze within the defined time window.\nWorks with tvmaze_limiter_seconds" displayname:"TVmaze Calls Per Window" longcomment:"Maximum number of API calls allowed to TVmaze within the defined time window.\nWorks with tvmaze_limiter_seconds to enforce rate limiting.\nTVmaze doesn't publish official rate limits but prefers reasonable usage.\nTypical usage should stay well under their informal limits.\nConservative rate limiting ensures continued access to their free API.\nDefault: 1 (one call per time window)" toml:"tvmaze_limiter_calls"`
 
@@ -438,33 +611,6 @@ type GeneralConfig struct {
 	// Setting this to true may increase performance but reduces security
 	TvmazeDisableTLSVerify bool `comment:"Disable SSL/TLS certificate verification for TVmaze API requests.\nWhen true, SSL certificates are not validated (INSECURE).\nMay" displayname:"TVmaze Disable SSL Verification" longcomment:"Disable SSL/TLS certificate verification for TVmaze API requests.\nWhen true, SSL certificates are not validated (INSECURE).\nMay slightly improve performance but significantly reduces security.\nOnly enable if you have certificate issues and understand the risks.\nAPI requests could be intercepted through compromised connections.\nDefault: false (secure connections with certificate verification)" toml:"tvmaze_disable_tls_verify"`
 
-	// FfprobePath specifies the folder containing the ffprobe executable
-	// Used for media analysis
-	FfprobePath string `comment:"Folder containing the ffprobe executable for media file analysis.\nThe executable name is appended automatically" displayname:"FFprobe Folder" longcomment:"Folder containing the ffprobe executable for media file analysis.\nThe executable name (ffprobe / ffprobe.exe) is appended automatically; ffmpeg is looked up in the same folder for MP4 tagging.\nFfprobe is part of FFmpeg and is used to extract media file information.\nRequired for video duration, codec, and quality detection.\nDownload FFmpeg from: https://ffmpeg.org/download.html\nExample: '/usr/bin' or 'C:\\FFmpeg\\bin'\nDefault: empty (ffprobe is searched in PATH)" toml:"ffprobe_path"`
-
-	// MediainfoPath specifies the folder containing the mediainfo executable
-	// Used as an alternative to ffprobe for media analysis
-	MediainfoPath string `comment:"Folder containing the MediaInfo executable for media file analysis.\nThe executable name is appended automatically" displayname:"MediaInfo Folder" longcomment:"Folder containing the MediaInfo executable for media file analysis.\nThe executable name (mediainfo / mediainfo.exe) is appended automatically.\nMediaInfo is an alternative to ffprobe for extracting media information.\nSome users prefer it for certain file formats or analysis accuracy.\nDownload from: https://mediaarea.net/en/MediaInfo/Download\nExample: '/usr/bin' or 'C:\\MediaInfo'\nDefault: empty (mediainfo is searched in PATH)" toml:"mediainfo_path"`
-
-	// MetaflacPath specifies the path to the metaflac executable
-	// Used for writing FLAC audio file tags
-	MetaflacPath string `comment:"Absolute path to the metaflac executable for FLAC tag editing.\nSpecifying the full path improves performance" displayname:"Metaflac Executable Path" longcomment:"Absolute path to the metaflac executable for FLAC audio tag editing.\nSpecifying the full path improves performance by avoiding PATH searches.\nMetaflac is part of the FLAC reference implementation and is used to read/write FLAC metadata.\nRequired for writing tags to FLAC audio files (reading works without it).\nDownload FLAC tools from: https://xiph.org/flac/download.html\nExample: '/usr/bin/metaflac' or 'C:\\FLAC\\metaflac.exe'\nDefault: 'metaflac' (searches in PATH)" toml:"metaflac_path"`
-
-	// UseMediainfo specifies whether to use mediainfo instead of ffprobe for media analysis
-	UseMediainfo bool `comment:"Use MediaInfo instead of ffprobe as the primary media analysis tool.\nWhen true, MediaInfo is used" displayname:"Use MediaInfo Over FFprobe" longcomment:"Use MediaInfo instead of ffprobe as the primary media analysis tool.\nWhen true, MediaInfo is used for all media file analysis tasks.\nWhen false, ffprobe (FFmpeg) is used for media analysis.\nMediaInfo may provide different information or work better with certain formats.\nRequires mediainfo_path to be properly configured.\nDefault: false (use ffprobe)" toml:"use_mediainfo"`
-
-	// UseMediaFallback specifies whether to use mediainfo as a fallback if ffprobe fails
-	UseMediaFallback bool `comment:"Use MediaInfo as a backup when ffprobe fails to analyze media files.\nWhen true, if ffprobe" displayname:"Use MediaInfo As Fallback" longcomment:"Use MediaInfo as a backup when ffprobe fails to analyze media files.\nWhen true, if ffprobe fails, MediaInfo will be tried automatically.\nProvides redundancy for media analysis in case one tool fails.\nUseful when dealing with problematic or unusual file formats.\nRequires both ffprobe_path and mediainfo_path to be configured.\nDefault: false (no fallback)" toml:"use_media_fallback"`
-
-	// FailedIndexerBlockTime specifies how long in minutes an indexer should be blocked after failures
-	FailedIndexerBlockTime int `comment:"Duration in minutes to temporarily block an indexer after consecutive failures.\nWhen an indexer fails repeatedly," displayname:"Failed Indexer Block Minutes" longcomment:"Duration in minutes to temporarily block an indexer after consecutive failures.\nWhen an indexer fails repeatedly, it's blocked for this time period.\nPrevents wasting resources on consistently failing indexers.\nAfter the block period, the indexer is retried automatically.\nLonger times reduce load on failing indexers, shorter times retry sooner.\nTypical range: 1-60 minutes\nDefault: 5" toml:"failed_indexer_block_time"`
-
-	// MaxDatabaseBackups defines the maximum number of database backups to retain
-	MaxDatabaseBackups int `comment:"Maximum number of database backup files to keep before deleting old ones.\nAutomatic backups are created" displayname:"Maximum Database Backups" longcomment:"Maximum number of database backup files to keep before deleting old ones.\nAutomatic backups are created during maintenance and configuration changes.\nOlder backups beyond this limit are automatically deleted.\nSet to 0 to completely disable database backups (not recommended).\nHigher values preserve more backup history but use more disk space.\nRecommended range: 3-10 backups\nDefault: 0 (backups disabled)" toml:"max_database_backups"`
-
-	// DatabaseBackupStopTasks specifies whether to stop background tasks during database backups
-	DatabaseBackupStopTasks bool `comment:"Pause all background tasks and schedulers during database backup operations.\nWhen true, searches, scans, and scheduled" displayname:"Stop Tasks During Backup" longcomment:"Pause all background tasks and schedulers during database backup operations.\nWhen true, searches, scans, and scheduled tasks are suspended during backups.\nThis ensures database consistency but temporarily halts all operations.\nWhen false, tasks continue running during backups (may cause inconsistencies).\nRecommended: true for data integrity, false for minimal downtime.\nDefault: false" toml:"database_backup_stop_tasks"`
-
 	// DisableVariableCleanup specifies whether to disable cleanup of variables after use
 	// This may reduce RAM usage but variables will persist
 	// Default is false
@@ -472,141 +618,46 @@ type GeneralConfig struct {
 	// OmdbTimeoutSeconds defines the HTTP timeout in seconds for OMDb API calls
 	// Default is 10 seconds
 	OmdbTimeoutSeconds uint16 `comment:"HTTP request timeout in seconds for OMDb API calls.\nMaximum time to wait for OMDb API" displayname:"OMDb Request Timeout Seconds" longcomment:"HTTP request timeout in seconds for OMDb API calls.\nMaximum time to wait for OMDb API responses before timing out.\nOMDb responses are typically fast but may vary based on server load.\nLonger timeouts accommodate network latency and server delays.\nShorter timeouts provide faster error detection but may cause false failures.\nTypical range: 5-30 seconds\nDefault: 10" toml:"omdb_timeout_seconds"`
+
 	// TmdbTimeoutSeconds defines the HTTP timeout in seconds for TMDb API calls
 	// Default is 10 seconds
 	TmdbTimeoutSeconds uint16 `comment:"HTTP request timeout in seconds for TMDb API calls.\nMaximum time to wait for TMDb API" displayname:"TMDb Request Timeout Seconds" longcomment:"HTTP request timeout in seconds for TMDb API calls.\nMaximum time to wait for TMDb API responses before timing out.\nTMDb generally has fast response times but may vary during peak usage.\nImage and artwork requests may take longer than metadata requests.\nBalance between patience for slow responses and quick error detection.\nTypical range: 5-30 seconds\nDefault: 10" toml:"tmdb_timeout_seconds"`
+
 	// TvdbTimeoutSeconds defines the HTTP timeout in seconds for TVDB API calls
 	// Default is 10 seconds
 	TvdbTimeoutSeconds uint16 `comment:"HTTP request timeout in seconds for TVDB API calls.\nMaximum time to wait for TVDB API" displayname:"TVDB Request Timeout Seconds" longcomment:"HTTP request timeout in seconds for TVDB API calls.\nMaximum time to wait for TVDB API responses before timing out.\nLonger timeouts are more forgiving of network issues but slower to fail.\nShorter timeouts fail faster but may miss responses on slow connections.\nBalance between responsiveness and reliability based on your connection.\nTypical range: 5-30 seconds\nDefault: 10" toml:"tvdb_timeout_seconds"`
+
 	// TraktTimeoutSeconds defines the HTTP timeout in seconds for Trakt API calls
 	// Default is 10 seconds
 	TraktTimeoutSeconds uint16 `comment:"HTTP request timeout in seconds for Trakt API calls.\nMaximum time to wait for Trakt API" displayname:"Trakt Request Timeout Seconds" longcomment:"HTTP request timeout in seconds for Trakt API calls.\nMaximum time to wait for Trakt API responses before timing out.\nTrakt OAuth operations may take longer than simple API calls.\nLonger timeouts accommodate OAuth flows and complex requests.\nShorter timeouts provide faster failure detection.\nTypical range: 5-30 seconds\nDefault: 10" toml:"trakt_timeout_seconds"`
+
 	// TvmazeTimeoutSeconds defines the HTTP timeout in seconds for TVmaze API calls
 	// Default is 10 seconds
 	TvmazeTimeoutSeconds uint16 `comment:"HTTP request timeout in seconds for TVmaze API calls.\nMaximum time to wait for TVmaze API" displayname:"TVmaze Request Timeout Seconds" longcomment:"HTTP request timeout in seconds for TVmaze API calls.\nMaximum time to wait for TVmaze API responses before timing out.\nTVmaze generally has fast response times and good reliability.\nLonger timeouts accommodate network latency and peak usage times.\nShorter timeouts provide faster error detection for failing requests.\nTypical range: 5-30 seconds\nDefault: 10" toml:"tvmaze_timeout_seconds"`
 
 	// PlexLimiterSeconds defines seconds limit for Plex API calls - default: 1
 	PlexLimiterSeconds uint8 `comment:"Time window in seconds for Plex API rate limiting.\nDefines the time period over which Plex API call limits are applied" displayname:"Plex Rate Limit Seconds" longcomment:"Time window in seconds for Plex API rate limiting.\nDefines the time period over which Plex API call limits are applied.\nWorks together with plex_limiter_calls to prevent API rate limit violations.\nPlex servers typically have generous rate limits but may vary by setup.\nLower values provide more granular rate limiting control.\nDefault: 1 (one second time window); 0 or unset also means 1" toml:"plex_limiter_seconds"`
+
 	// PlexLimiterCalls defines calls limit for Plex API in defined seconds - default: 10
 	PlexLimiterCalls int `comment:"Maximum number of API calls allowed to Plex within the defined time window.\nWorks with plex_limiter_seconds" displayname:"Plex Calls Per Window" longcomment:"Maximum number of API calls allowed to Plex within the defined time window.\nWorks with plex_limiter_seconds to enforce rate limiting.\nPlex servers typically handle many concurrent requests well.\nAdjust based on your Plex server's performance and network capacity.\nConservative values prevent overwhelming your Plex server.\nDefault: 10 (ten calls per time window); 0 or unset also means 10" toml:"plex_limiter_calls"`
+
 	// PlexTimeoutSeconds defines the HTTP timeout in seconds for Plex API calls - default: 30
 	PlexTimeoutSeconds uint16 `comment:"HTTP request timeout in seconds for Plex API calls.\nMaximum time to wait for Plex API" displayname:"Plex Request Timeout Seconds" longcomment:"HTTP request timeout in seconds for Plex API calls.\nMaximum time to wait for Plex API responses before timing out.\nPlex servers may respond slower on older hardware or with large libraries.\nWatchlist operations typically complete quickly but vary by server load.\nBalance between patience for slow responses and quick error detection.\nTypical range: 10-60 seconds\nDefault: 30" toml:"plex_timeout_seconds"`
+
 	// PlexDisableTLSVerify specifies whether to disable TLS certificate verification for Plex API calls - default: false
 	PlexDisableTLSVerify bool `comment:"Disable TLS certificate verification for Plex API calls.\nWhen true, self-signed or invalid certificates are accepted" displayname:"Plex Disable TLS Verification" longcomment:"Disable TLS certificate verification for Plex API calls.\nWhen true, self-signed or invalid certificates are accepted.\nUseful for local Plex servers with self-signed certificates.\nSecurity risk: enables man-in-the-middle attacks.\nOnly enable for trusted local networks or development environments.\nDefault: false (verify certificates)" toml:"plex_disable_tls_verify"`
-	// PlexServerURL is the Plex server used as metadata and cover source
-	PlexServerURL string `comment:"URL of your Plex server for metadata and covers.\nUsed by movie_meta_source_plex and serie_meta_source_plex" displayname:"Plex Server URL" longcomment:"URL of your Plex server, used when Plex is enabled as a metadata source (movie_meta_source_plex, serie_meta_source_plex).\nWatchlist lists keep their own server settings.\nExample: 'http://192.168.1.10:32400'" toml:"plex_server_url"`
-	// PlexToken is the X-Plex-Token for PlexServerURL
-	PlexToken string `comment:"X-Plex-Token for the Plex server above.\nRequired when Plex is a metadata source" displayname:"Plex Token" longcomment:"X-Plex-Token of an account with access to the libraries on the Plex server above.\nSee https://support.plex.tv/articles/204059436 for how to find it." toml:"plex_token"`
 
 	// JellyfinLimiterSeconds defines seconds limit for Jellyfin API calls - default: 1
 	JellyfinLimiterSeconds uint8 `comment:"Time window in seconds for Jellyfin API rate limiting.\nDefines the time period over which Jellyfin API call limits are applied" displayname:"Jellyfin Rate Limit Seconds" longcomment:"Time window in seconds for Jellyfin API rate limiting.\nDefines the time period over which Jellyfin API call limits are applied.\nWorks together with jellyfin_limiter_calls to prevent API rate limit violations.\nJellyfin servers typically have generous rate limits but may vary by setup.\nLower values provide more granular rate limiting control.\nDefault: 1 (one second time window); 0 or unset also means 1" toml:"jellyfin_limiter_seconds"`
+
 	// JellyfinLimiterCalls defines calls limit for Jellyfin API in defined seconds - default: 10
 	JellyfinLimiterCalls int `comment:"Maximum number of API calls allowed to Jellyfin within the defined time window.\nWorks with jellyfin_limiter_seconds" displayname:"Jellyfin Calls Per Window" longcomment:"Maximum number of API calls allowed to Jellyfin within the defined time window.\nWorks with jellyfin_limiter_seconds to enforce rate limiting.\nJellyfin servers typically handle many concurrent requests well.\nAdjust based on your Jellyfin server's performance and network capacity.\nConservative values prevent overwhelming your Jellyfin server.\nDefault: 10 (ten calls per time window); 0 or unset also means 10" toml:"jellyfin_limiter_calls"`
+
 	// JellyfinTimeoutSeconds defines the HTTP timeout in seconds for Jellyfin API calls - default: 30
 	JellyfinTimeoutSeconds uint16 `comment:"HTTP request timeout in seconds for Jellyfin API calls.\nMaximum time to wait for Jellyfin API" displayname:"Jellyfin Request Timeout Seconds" longcomment:"HTTP request timeout in seconds for Jellyfin API calls.\nMaximum time to wait for Jellyfin API responses before timing out.\nJellyfin servers may respond slower on older hardware or with large libraries.\nFavorites/watchlist operations typically complete quickly but vary by server load.\nBalance between patience for slow responses and quick error detection.\nTypical range: 10-60 seconds\nDefault: 30" toml:"jellyfin_timeout_seconds"`
+
 	// JellyfinDisableTLSVerify specifies whether to disable TLS certificate verification for Jellyfin API calls - default: false
 	JellyfinDisableTLSVerify bool `comment:"Disable TLS certificate verification for Jellyfin API calls.\nWhen true, self-signed or invalid certificates are accepted" displayname:"Jellyfin Disable TLS Verification" longcomment:"Disable TLS certificate verification for Jellyfin API calls.\nWhen true, self-signed or invalid certificates are accepted.\nUseful for local Jellyfin servers with self-signed certificates.\nSecurity risk: enables man-in-the-middle attacks.\nOnly enable for trusted local networks or development environments.\nDefault: false (verify certificates)" toml:"jellyfin_disable_tls_verify"`
-	// JellyfinServerURL is the Jellyfin server used as metadata and cover source
-	JellyfinServerURL string `comment:"URL of your Jellyfin server for metadata and covers.\nUsed by movie_meta_source_jellyfin and serie_meta_source_jellyfin" displayname:"Jellyfin Server URL" longcomment:"URL of your Jellyfin server, used when Jellyfin is enabled as a metadata source (movie_meta_source_jellyfin, serie_meta_source_jellyfin).\nWatchlist lists keep their own server settings.\nExample: 'http://192.168.1.10:8096'" toml:"jellyfin_server_url"`
-	// JellyfinToken is the API key for JellyfinServerURL
-	JellyfinToken string `comment:"API key for the Jellyfin server above.\nRequired when Jellyfin is a metadata source" displayname:"Jellyfin API Key" longcomment:"API key of the Jellyfin server above (Dashboard > API Keys)." toml:"jellyfin_token"`
-
-	// CoverCacheDir is the folder the Library page caches covers in
-	CoverCacheDir string `comment:"Folder for cached covers and posters of the Library page.\nDefault: ./cache/covers" displayname:"Cover Cache Folder" longcomment:"Folder where the Library page stores covers and posters after loading them once from TMDb, TheTVDB, the music and book providers, Plex or Jellyfin.\nIn Docker, map it to a volume so the cache survives container updates.\nThe folder can be emptied any time; covers are loaded again when shown.\nDefault: ./cache/covers" toml:"cover_cache_dir"`
-
-	// PlayerVideoProfiles are the transcoding qualities of the Library player
-	PlayerVideoProfiles []string `comment:"Video qualities the Library player can transcode to.\nFormat: name|height|video kbit/s|audio kbit/s" displayname:"Player Video Qualities" longcomment:"Video qualities offered by the Library player when a file can't be played as it is (e.g. MKV/AVI) or a lower bitrate is wanted.\nOne entry per quality: name|height|video kbit/s|audio kbit/s\nThe height is a maximum: smaller videos keep their size.\nTranscoding uses ffmpeg (next to ffprobe_path, or from PATH) and costs CPU.\nDefault: 1080p|1080|8000|192, 720p|720|4000|160, 480p|480|1500|128" multiline:"true" toml:"player_video_profiles"`
-	// PlayerAudioBitrates are the audio transcoding bitrates of the Library player
-	PlayerAudioBitrates []int `comment:"Audio bitrates (kbit/s) the Library player can transcode music and audiobooks to.\nDefault: 320, 192, 128, 64" displayname:"Player Audio Bitrates" longcomment:"Audio bitrates in kbit/s offered by the Library player for music and audiobooks.\nThe original file is played as it is when the browser supports it (MP3, FLAC, M4A, M4B, OGG, Opus, WAV); other files are transcoded to AAC.\nDefault: 320, 192, 128, 64" toml:"player_audio_bitrates"`
-	// PlayerMaxTranscodes limits concurrent player transcodes
-	PlayerMaxTranscodes int `comment:"Maximum number of files the Library player transcodes at the same time.\nDefault: 2" displayname:"Player Max Transcodes" longcomment:"Maximum number of simultaneous ffmpeg transcodes for the Library player. Further requests are refused until one ends.\nDirect playback of browser-compatible files doesn't count.\nDefault: 2" toml:"player_max_transcodes"`
-	// PlayerMaxBandwidth caps the bandwidth of all player streams together
-	PlayerMaxBandwidth int `comment:"Total bandwidth in Mbit/s all Library player streams may use together (all users).\n0 = unlimited" displayname:"Player Max Bandwidth (Mbit/s)" longcomment:"Total bandwidth in Mbit/s all Library player streams may use together, across all users\n(direct files, converted streams, HLS segments and the connection test).\nStreams share it; the player's connection test then measures what is left,\nso the quality list offers what plays without stalls.\n0 = unlimited.\nExample: 40 for a 50 Mbit/s upload" toml:"player_max_bandwidth"`
-	// PlayerSpeedTestMinutes is how long a measured connection speed is used
-	PlayerSpeedTestMinutes int `comment:"Minutes a browser keeps the measured connection speed before the player measures again.\nDefault: 30" displayname:"Player Connection Check Minutes" longcomment:"Minutes a browser keeps the measured connection speed (in a cookie) before the player\nmeasures it again. Laptops and phones change networks, so it is not kept for good.\nDefault: 30" toml:"player_speedtest_minutes"`
-	// UserMailNotification names the [[notification]] that sends the accounts' update mails
-	UserMailNotification string `comment:"Name of a [[notification]] of type sendmail, mailgun or sendgrid that sends the accounts' update mails.\nEmpty: no mails" displayname:"User Update Mails Via" longcomment:"Name of a [[notification]] entry of type sendmail, mailgun or sendgrid.\nAccounts with an e-mail address (My Account) get their messages by mail as well:\na request approved or declined, a requested title downloaded, a reported file handled.\nThe entry's sender is used; the recipient is the account's address.\nEmpty: messages only in the web interface.\nExample: 'Mail'" toml:"user_mail_notification"`
-	// UserPushNotification names the [[notification]] that sends the accounts' push messages
-	UserPushNotification string `comment:"Name of a [[notification]] of type ntfy, pushover or telegram that sends the accounts' push messages.\nEmpty: no push" displayname:"User Push Messages Via" longcomment:"Name of a [[notification]] entry of type ntfy, pushover or telegram.\nAccounts enter their own recipient in My Account and choose per event whether it is pushed:\nan ntfy topic, a Pushover user key or a Telegram chat ID.\nThe entry's server, app token or bot is used; only the recipient is the account's.\nEmpty: no push messages.\nExample: 'Ntfy'" toml:"user_push_notification"`
-	// PlayerHWAccel selects GPU encoding for player transcodes
-	PlayerHWAccel string `comment:"GPU encoding for the Library player: none, vaapi (Intel/AMD) or qsv (Intel Quick Sync).\nDefault: none" displayname:"Player Hardware Acceleration" longcomment:"Lets the GPU encode the Library player's converted video instead of the CPU, so higher qualities convert in real time.\nvaapi works with Intel and AMD GPUs, qsv with Intel Quick Sync. In Docker, pass the GPU into the container (e.g. --device /dev/dri).\nIf the GPU encoder fails, the player falls back to the CPU and retries the GPU after 10 minutes.\nDefault: none" toml:"player_hwaccel"`
-	// PlayerHWDevice is the GPU render device for vaapi/qsv
-	PlayerHWDevice string `comment:"GPU render device for player_hwaccel.\nDefault: /dev/dri/renderD128" displayname:"Player GPU Device" longcomment:"Render device of the GPU used by player_hwaccel. With several GPUs, renderD129 is usually the second one.\nDefault: /dev/dri/renderD128" toml:"player_hwaccel_device"`
-
-	// ServeWebDAV shares the media folders read-only over WebDAV (/dav)
-	ServeWebDAV bool `comment:"Share the media folders read-only over WebDAV at /dav.\nFor Infuse, VLC, nPlayer, Finder and Explorer" displayname:"WebDAV Share" longcomment:"Shares the folders of the media groups read-only over WebDAV at <web address>/dav.\nApps such as Infuse (iPhone, iPad, Apple TV), VLC and nPlayer browse and play the files from there; Finder and Explorer can mount it.\nThe login is that of the web interface; each account sees the folders of its media groups.\nDefault: false" toml:"serve_webdav"`
-	// ServeJellyfin answers the Jellyfin API (/jellyfin) for Jellyfin apps
-	ServeJellyfin bool `comment:"Answer the Jellyfin API at /jellyfin, so Jellyfin apps (Infuse, Swiftfin, Jellyfin TV apps) show the library" displayname:"Jellyfin API" longcomment:"Answers the part of the Jellyfin API that apps need to browse and play: Infuse, Swiftfin, Findroid and the Jellyfin apps for TVs.\nServer address in the app: <web address>/jellyfin, login as in the web interface.\nMovies, series, music and audiobooks of the account's media groups, with the translations of its language, watched state and resume positions shared with the Library.\nFiles are sent as they are (no transcoding): use apps that play the formats themselves (Infuse, Swiftfin).\nDefault: false" toml:"serve_jellyfin"`
-	// ServeSubsonic answers the Subsonic API (/subsonic) for music apps
-	ServeSubsonic bool `comment:"Answer the Subsonic API at /subsonic for music apps (play:Sub, Substreamer, Amperfy, Symfonium)" displayname:"Subsonic API (Music)" longcomment:"Answers the Subsonic API at <web address>/subsonic for music apps such as play:Sub, Substreamer, Amperfy, Symfonium and DSub.\nLogin as in the web interface. The apps must send the password itself ('legacy' or plain password login): the accounts' passwords are stored as hashes, so the token login works only for the admin login.\nDefault: false" toml:"serve_subsonic"`
-	// ServeOPDS offers the books as OPDS catalog (/opds)
-	ServeOPDS bool `comment:"Offer the books as an OPDS catalog at /opds for reader apps (KOReader, Moon+ Reader, Librera, Thorium)" displayname:"OPDS Catalog (Books)" longcomment:"Offers the books of the account's media groups as an OPDS catalog at <web address>/opds, for reader apps such as KOReader, Moon+ Reader, Librera, Thorium and Panels.\nLogin as in the web interface.\nDefault: false" toml:"serve_opds"`
-	// ServeDLNA announces a DLNA/UPnP media server in the local network
-	ServeDLNA bool `comment:"Announce a DLNA/UPnP media server in the local network for smart TVs, consoles and VLC.\nNeeds host networking in Docker" displayname:"DLNA Media Server" longcomment:"Announces a DLNA/UPnP media server in the local network (SSDP on UDP port 1900): smart TVs, consoles, VLC and other DLNA players find it without setup.\nDLNA has no login: only devices in the local network are answered (no requests through a reverse proxy), and it shows the media groups of the account in dlna_user.\nIn Docker it needs host networking, otherwise the announcements don't leave the container.\nDefault: false" toml:"serve_dlna"`
-	// DLNAUser is the account whose media groups DLNA shows
-	DLNAUser string `comment:"Account whose media groups the DLNA server shows.\nEmpty: all media groups" displayname:"DLNA Account" longcomment:"Name of the account whose media groups the DLNA server shows; its watched state is not changed by DLNA players.\nEmpty: all media groups (the admin login).\nExample: 'family'" toml:"dlna_user"`
-	// DLNAURL is the address the DLNA server announces
-	DLNAURL string `comment:"Address the DLNA server announces, when the one it finds isn't reachable by the TVs.\nEmpty: found automatically" displayname:"DLNA Address" longcomment:"Address (scheme, IP and port of the web server) the DLNA server announces to the devices.\nEmpty: the address of the network interface a device asks on, with the web port. Set it when that address isn't reachable by the devices (another port mapping).\nExample: 'http://192.168.1.10:9090'" toml:"dlna_url"`
-	// WatchedSyncUser is the account whose watched state syncs with Plex/Jellyfin
-	WatchedSyncUser string `comment:"Account whose watched state is synced with the Plex and Jellyfin servers below.\nEmpty: no sync" displayname:"Watched Sync Account" longcomment:"Name of the account (admin for the built-in login) whose watched state is synced every 6 hours with the Plex server (plex_server_url, plex_token) and/or the Jellyfin server (jellyfin_server_url, jellyfin_token).\nWhat is watched on one side is marked watched on the other; unwatching isn't passed on. Where the server stopped in a film is taken over when the account has no history of it.\nMovies match by IMDb/TMDB ID, episodes by the series' TVDB/IMDb ID and season and episode number.\nEmpty: no sync" toml:"watched_sync_user"`
-	// WatchedSyncPlex syncs with the Plex server (its token's account)
-	WatchedSyncPlex bool `comment:"Sync the watched state with the Plex server (the account of plex_token)" displayname:"Watched Sync With Plex" longcomment:"Syncs the watched state of watched_sync_user with the Plex server of plex_server_url, as the account plex_token belongs to.\nDefault: false" toml:"watched_sync_plex"`
-	// WatchedSyncJellyfinUser is the Jellyfin user whose watched state syncs
-	WatchedSyncJellyfinUser string `comment:"Jellyfin user whose watched state is synced with watched_sync_user.\nEmpty: no sync with Jellyfin" displayname:"Watched Sync Jellyfin User" longcomment:"Name of the user on the Jellyfin server of jellyfin_server_url whose watched state is synced with watched_sync_user (jellyfin_token must be an API key).\nEmpty: no sync with Jellyfin" toml:"watched_sync_jellyfin_user"`
-	// ServerName is the name the apps and devices show
-	ServerName string `comment:"Name the apps and TVs show for this server (Jellyfin, DLNA).\nDefault: Media Downloader" displayname:"Server Name" longcomment:"Name of this server in Jellyfin apps and on DLNA devices.\nDefault: Media Downloader" toml:"server_name"`
-
-	// Jobs To Run
-	Jobs map[string]func(uint32, context.Context) error `json:"-" toml:"-"`
-	// UseGoDir                           bool     `toml:"use_godir"`
-	// ConcurrentScheduler                int      `toml:"concurrent_scheduler"`
-	// EnableFileWatcher specifies whether the file watcher functionality is enabled
-	// When set to true, the application will monitor specified directories for file changes
-	// Default is false
-	EnableFileWatcher bool `comment:"Enable automatic monitoring of configuration file changes.\nWhen true, the application will watch the config file" displayname:"Enable Configuration File Watcher" longcomment:"Enable automatic monitoring of configuration file changes.\nWhen true, the application will watch the config file and reload changes automatically.\nAllows configuration updates without restarting the application.\nUseful for live configuration adjustments during operation.\nMay consume additional system resources for file monitoring.\nDefault: false (manual restart required for config changes)" toml:"enable_file_watcher"`
-
-	// UnrarPath specifies the path to the unrar executable for unpacking RAR archives
-	UnrarPath string `comment:"Absolute path to the unrar executable for extracting RAR archives.\nSpecifying the full path improves performance" displayname:"Unrar Executable Path" longcomment:"Absolute path to the unrar executable for extracting RAR archives.\nSpecifying the full path improves performance by avoiding PATH searches.\nRequired for unpacking RAR archives before media file organization.\nDownload from: https://www.rarlab.com/download.htm\nExample: '/usr/bin/unrar' or 'C:\\Program Files\\WinRAR\\unrar.exe'\nDefault: 'unrar' (search in PATH)" toml:"unrar_path"`
-
-	// SevenZipPath specifies the path to the 7z executable for unpacking various archive formats
-	SevenZipPath string `comment:"Absolute path to the 7z executable for extracting multiple archive formats.\nSpecifying the full path improves performance" displayname:"7-Zip Executable Path" longcomment:"Absolute path to the 7z executable for extracting multiple archive formats.\nSpecifying the full path improves performance by avoiding PATH searches.\nSupports: ZIP, 7Z, RAR, TAR, GZIP, BZIP2, XZ and many other formats.\nRecommended as primary unpacker due to wide format support.\nDownload from: https://www.7-zip.org/download.html\nExample: '/usr/bin/7z' or 'C:\\Program Files\\7-Zip\\7z.exe'\nDefault: '7z' (search in PATH)" toml:"7zip_path"`
-
-	// WhisperURL is the base URL of a Whisper ASR webservice used to detect
-	// the spoken language of untagged audio tracks
-	WhisperURL string `comment:"Base URL of a Whisper ASR webservice for detecting the spoken language of audio tracks.\nEmpty disables" displayname:"Whisper Service URL" longcomment:"Base URL of a Whisper ASR webservice for detecting the spoken language of audio tracks.\nUsed by paths with detect_audio_language enabled, for audio tracks without a language tag (or tagged und).\nRecommended container: onerahmet/openai-whisper-asr-webservice with ASR_ENGINE=faster_whisper and ASR_MODEL=small.\nffmpeg must be available next to ffprobe or in PATH.\nExample: 'http://192.168.1.10:9000'\nDefault: empty (no language detection)" toml:"whisper_url"`
-
-	// HeadlessChromeURL is the base URL of a browserless headless Chrome that
-	// loads the pages of chart, bestseller and htmlxpath scrapes
-	HeadlessChromeURL string `comment:"Base URL of a headless Chrome (browserless) that loads chart, bestseller and htmlxpath scraper pages.\nEmpty fetches them directly" displayname:"Headless Chrome URL" longcomment:"Base URL of a headless Chrome service with the browserless /content API (e.g. container ghcr.io/browserless/chromium).\nWhen set, musiccharts and bookbestsellers lists, htmlxpath movie scraper lists and htmlxpath series scrapers\nload their pages through it instead of a direct HTTP request,\nfor sites that only serve a real browser.\nExample: 'http://192.168.1.59:9222'\nDefault: empty (direct request)" toml:"headless_chrome_url"`
-
-	// UnzipPath specifies the path to the unzip executable for unpacking ZIP archives
-	UnzipPath string `comment:"Absolute path to the unzip executable for extracting ZIP archives.\nSpecifying the full path improves performance" displayname:"Unzip Executable Path" longcomment:"Absolute path to the unzip executable for extracting ZIP archives.\nSpecifying the full path improves performance by avoiding PATH searches.\nUsed as fallback for ZIP files if 7-Zip is not available.\nAvailable on most Unix-like systems by default.\nExample: '/usr/bin/unzip' or 'C:\\Windows\\System32\\tar.exe'\nDefault: 'unzip' (search in PATH)" toml:"unzip_path"`
-
-	// TarPath specifies the path to the tar executable for unpacking TAR archives
-	TarPath string `comment:"Absolute path to the tar executable for extracting TAR, TAR.GZ, TAR.BZ2 archives.\nSpecifying the full path improves performance" displayname:"Tar Executable Path" longcomment:"Absolute path to the tar executable for extracting TAR, TAR.GZ, TAR.BZ2 archives.\nSpecifying the full path improves performance by avoiding PATH searches.\nUsed for TAR-based archives including compressed variants.\nAvailable on most Unix-like systems and modern Windows.\nExample: '/usr/bin/tar' or 'C:\\Windows\\System32\\tar.exe'\nDefault: 'tar' (search in PATH)" toml:"tar_path"`
-
-	// FpcalcPath specifies the path to the fpcalc executable for audio fingerprinting
-	FpcalcPath string `comment:"Absolute path to the fpcalc (chromaprint) executable for audio fingerprinting.\nSpecifying the full path improves performance" displayname:"Fpcalc Executable Path" longcomment:"Absolute path to the fpcalc (chromaprint) executable for audio fingerprinting.\nSpecifying the full path improves performance by avoiding PATH searches.\nRequired for AcoustID audio identification and music fingerprinting.\nDownload chromaprint from: https://acoustid.org/chromaprint\nExample: '/usr/bin/fpcalc' or 'C:\\chromaprint\\fpcalc.exe'\nDefault: 'fpcalc' (search in PATH)" toml:"fpcalc_path"`
-
-	//
-	// Book/Audiobook/Music Provider API Keys and Settings
-	//
-
-	// GoodreadsAPIKey is the API key for Goodreads (deprecated but still partially functional)
-	GoodreadsAPIKey string `comment:"API key for Goodreads book metadata service.\nNote: Goodreads API is deprecated but some endpoints still work" displayname:"Goodreads API Key" longcomment:"API key for Goodreads book metadata service.\nNote: Goodreads API is deprecated but some endpoints still function.\nGet a key at: https://www.goodreads.com/api/keys\nProvides book metadata, ratings, and reviews.\nRequired for Goodreads provider integration.\nLeave empty to disable Goodreads integration." toml:"goodreads_apikey"`
-
-	// DiscogsToken is the personal access token for Discogs API
-	DiscogsToken string `comment:"Personal access token for Discogs music database API.\nProvides higher rate limits than unauthenticated access" displayname:"Discogs Personal Access Token" longcomment:"Personal access token for Discogs music database API.\nProvides higher rate limits (60/min vs 25/min) than unauthenticated access.\nGenerate at: https://www.discogs.com/settings/developers\nUsed for music release metadata, artist info, and catalog lookups.\nOptional: Discogs works without authentication but with lower limits." toml:"discogs_token"`
-
-	// AcoustIDAPIKey is the API key for AcoustID audio fingerprint lookups
-	AcoustIDAPIKey string `comment:"API key for AcoustID audio fingerprint identification service.\nRequired for identifying music by audio fingerprint" displayname:"AcoustID API Key" longcomment:"API key for AcoustID audio fingerprint identification service.\nRequired for identifying music files by their audio fingerprint.\nRegister at: https://acoustid.org/api-key\nWorks with chromaprint/fpcalc to match unknown audio files.\nRequired for AcoustID provider integration.\nLeave empty to disable fingerprint-based identification." toml:"acoustid_apikey"`
-
-	// LastFMAPIKey is the API key for Last.fm - get one at https://www.last.fm/api/account/create
-	LastFMAPIKey string `comment:"API key for Last.fm music metadata and chart service.\nRequired for chart.getTopArtists, artist.getInfo, album.getInfo, and similar endpoints" displayname:"Last.fm API Key" longcomment:"API key for Last.fm music metadata and chart service.\nRequired for all Last.fm API calls including:\n- chart.getTopArtists / chart.getTopTracks (global charts)\n- geo.getTopArtists (charts by country)\n- tag.getTopAlbums (charts by genre)\n- artist.getInfo / album.getInfo (metadata lookups)\n- artist.search / album.search\nGet a free key at: https://www.last.fm/api/account/create\nLeave empty to disable Last.fm integration." toml:"lastfm_apikey"`
-
-	//
-	// Book/Audiobook/Music Provider Rate Limits
-	//
 
 	// OpenLibraryLimiterSeconds defines seconds limit for OpenLibrary API calls - 0 = built-in 60
 	OpenLibraryLimiterSeconds uint8 `comment:"Time window in seconds for OpenLibrary API rate limiting.\nDefines the time period over which API call limits are applied" displayname:"OpenLibrary Rate Limit Seconds" longcomment:"Time window in seconds for OpenLibrary API rate limiting.\nDefines the time period over which OpenLibrary API call limits are applied.\nWorks together with openlibrary_limiter_calls to prevent rate limit violations.\nOpenLibrary is a free service - be respectful with request frequency.\nDefault: 0 = built-in limit (100 calls per 60 seconds for the shared provider, 10 per second for lazily created instances)" toml:"openlibrary_limiter_seconds"`
@@ -662,9 +713,6 @@ type GeneralConfig struct {
 	// ITunesLimiterCalls defines calls limit for iTunes API in defined seconds - default: 20
 	ITunesLimiterCalls int `comment:"Maximum number of API calls allowed to iTunes within the defined time window." displayname:"iTunes Calls Per Window" longcomment:"Maximum number of API calls allowed to the iTunes Search API within the defined time window.\nApple does not publish a hard rate limit; 20 requests per minute is a safe conservative default.\nDefault: 20 (twenty calls per time window)" toml:"itunes_limiter_calls"`
 
-	// TheAudioDBAPIKey defines the API key for TheAudioDB - defaults to the free public key "2"
-	TheAudioDBAPIKey string `comment:"API key for TheAudioDB. Leave empty to use the free public key (key 123).\nA paid key unlocks higher-resolution artwork and additional endpoints." displayname:"TheAudioDB API Key" toml:"theaudiodb_api_key"`
-
 	// TheAudioDBLimiterSeconds defines seconds limit for TheAudioDB API calls - default: 1
 	TheAudioDBLimiterSeconds uint8 `comment:"Time window in seconds for TheAudioDB API rate limiting." displayname:"TheAudioDB Rate Limit Seconds" longcomment:"Time window in seconds for TheAudioDB API rate limiting.\nDefault: 1 (one second time window)" toml:"theaudiodb_limiter_seconds"`
 
@@ -676,20 +724,208 @@ type GeneralConfig struct {
 
 	// DeezerLimiterCalls defines calls limit for Deezer API in defined seconds - default: 50
 	DeezerLimiterCalls int `comment:"Maximum number of API calls allowed to Deezer within the defined time window.\nWorks with deezer_limiter_seconds" displayname:"Deezer Calls Per Window" longcomment:"Maximum number of API calls allowed to Deezer within the defined time window.\nWorks with deezer_limiter_seconds to enforce rate limiting.\nDeezer allows approximately 50 requests per 5 seconds (public API).\nDefault: 50 (fifty calls per time window)" toml:"deezer_limiter_calls"`
+}
 
-	// MusicMetaSourcePriority controls which music metadata providers are active and in what order.
-	// An empty list enables all providers in the default order: musicbrainz → acoustid → lastfm → discogs → deezer.
-	// To disable a provider, omit it from the list.
-	// Note: removing 'musicbrainz' severely limits matching — it is the track-listing source
-	// for candidates not yet fully populated in the database.
-	MusicMetaSourcePriority []string `comment:"Active music metadata providers in priority order.\nEmpty = all available providers in default order (musicbrainz → acoustid → lastfm → discogs → deezer → theaudiodb → itunes).\nTo disable a provider, omit it from the list." displayname:"Music Metadata Source Priority" longcomment:"Controls which music metadata providers are active and the order they are tried.\nEmpty list (default): all available providers are used in the default order:\n  musicbrainz → acoustid → lastfm → discogs → deezer → theaudiodb → itunes\nTo disable a provider, simply omit it:\n  ['musicbrainz', 'lastfm', 'discogs'] - skip AcoustID fingerprinting\n  ['musicbrainz', 'discogs'] - skip both AcoustID and Last.fm\nNote: 'acoustid' and 'lastfm' also require their API keys to be configured.\nWarning: removing 'musicbrainz' from the list will break track-listing lookups\nfor albums not yet fully populated in the local database." multiline:"true" toml:"music_meta_source_priority"`
+// MediaServers are the [general] settings of the Plex and Jellyfin servers (metadata, watched sync).
+type MediaServers struct {
+	// PlexServerURL is the Plex server used as metadata and cover source
+	PlexServerURL string `comment:"URL of your Plex server for metadata and covers.\nUsed by movie_meta_source_plex and serie_meta_source_plex" displayname:"Plex Server URL" longcomment:"URL of your Plex server, used when Plex is enabled as a metadata source (movie_meta_source_plex, serie_meta_source_plex).\nWatchlist lists keep their own server settings.\nExample: 'http://192.168.1.10:32400'" toml:"plex_server_url"`
 
-	// MusicMetaSourcePenalties adds a fixed distance penalty for candidates from specific
-	// metadata providers. Keys are provider names (e.g. "discogs", "lastfm"), values are
-	// penalty amounts added to albumDistanceWithTracks before recommendation is evaluated.
-	// A positive value makes a provider's candidates harder to match; use 0.0 to disable.
-	// Example: {"discogs": 0.1} adds 0.10 to every Discogs candidate's distance score.
-	MusicMetaSourcePenalties map[string]float64 `comment:"Distance penalty added to candidates from specific metadata providers.\nKeys are provider names (e.g. 'discogs', 'lastfm'), values are the extra distance.\nPositive value = harder to match." displayname:"Music Metadata Source Penalties" toml:"music_meta_source_penalties"`
+	// PlexToken is the X-Plex-Token for PlexServerURL
+	PlexToken string `comment:"X-Plex-Token for the Plex server above.\nRequired when Plex is a metadata source" displayname:"Plex Token" longcomment:"X-Plex-Token of an account with access to the libraries on the Plex server above.\nSee https://support.plex.tv/articles/204059436 for how to find it." toml:"plex_token"`
+
+	// JellyfinServerURL is the Jellyfin server used as metadata and cover source
+	JellyfinServerURL string `comment:"URL of your Jellyfin server for metadata and covers.\nUsed by movie_meta_source_jellyfin and serie_meta_source_jellyfin" displayname:"Jellyfin Server URL" longcomment:"URL of your Jellyfin server, used when Jellyfin is enabled as a metadata source (movie_meta_source_jellyfin, serie_meta_source_jellyfin).\nWatchlist lists keep their own server settings.\nExample: 'http://192.168.1.10:8096'" toml:"jellyfin_server_url"`
+
+	// JellyfinToken is the API key for JellyfinServerURL
+	JellyfinToken string `comment:"API key for the Jellyfin server above.\nRequired when Jellyfin is a metadata source" displayname:"Jellyfin API Key" longcomment:"API key of the Jellyfin server above (Dashboard > API Keys)." toml:"jellyfin_token"`
+}
+
+// LibrarySettings are the [general] settings of the Library: cover cache, the player and its transcoder.
+type LibrarySettings struct {
+	// CoverCacheDir is the folder the Library page caches covers in
+	CoverCacheDir string `comment:"Folder for cached covers and posters of the Library page.\nDefault: ./cache/covers" displayname:"Cover Cache Folder" longcomment:"Folder where the Library page stores covers and posters after loading them once from TMDb, TheTVDB, the music and book providers, Plex or Jellyfin.\nIn Docker, map it to a volume so the cache survives container updates.\nThe folder can be emptied any time; covers are loaded again when shown.\nDefault: ./cache/covers" toml:"cover_cache_dir"`
+
+	// PlayerVideoProfiles are the transcoding qualities of the Library player
+	PlayerVideoProfiles []string `comment:"Video qualities the Library player can transcode to.\nFormat: name|height|video kbit/s|audio kbit/s" displayname:"Player Video Qualities" longcomment:"Video qualities offered by the Library player when a file can't be played as it is (e.g. MKV/AVI) or a lower bitrate is wanted, and the heights accounts may upscale to (My Account).\nOne entry per quality: name|height|video kbit/s|audio kbit/s\nThe height is a maximum: smaller videos keep their size unless the account allows upscaling. Keep the names: accounts store the name of the quality they chose.\nVideo bitrates for H.264 (the player's codec), from 'good' to 'very good':\n- 8K (4320): 50000-100000 kbit/s\n- 4K (2160): 16000-45000\n- 1440p: 9000-16000\n- 1080p: 6000-20000\n- 720p: 2000-5000\n- 480p: 1000-2000\n- 360p: 500-1000\nAudio: 96-128 kbit/s for small qualities, 160-192 for 720p/1080p, 256-320 for 4K/8K.\nThe connection needs about video + audio bitrate plus 20 % (e.g. 1080p 8 Mbit/s: about 10 Mbit/s).\nTranscoding uses ffmpeg (next to ffprobe_path, or from PATH) and costs CPU: 1080p works on most CPUs, 4K in real time needs player_hw_accel (VA-API, Quick Sync), 8K mostly can't be converted in real time and is only useful for upscaling to an 8K TV.\nDefault: 8K 80 Mbps|4320|80000|320, 4K 40 Mbps|2160|40000|320, 4K 25 Mbps|2160|25000|256, 4K 16 Mbps|2160|16000|256, 1440p 12 Mbps|1440|12000|192, 1440p 9 Mbps|1440|9000|192, 1080p 20 Mbps|1080|20000|192, 1080p 12 Mbps|1080|12000|192, 1080p 10 Mbps|1080|10000|192, 1080p|1080|8000|192, 720p|720|4000|160, 720p 3 Mbps|720|3000|160, 720p 2 Mbps|720|2000|128, 480p|480|1500|128, 360p|360|700|96" multiline:"true" toml:"player_video_profiles"`
+
+	// PlayerAudioBitrates are the audio transcoding bitrates of the Library player
+	PlayerAudioBitrates []int `comment:"Audio bitrates (kbit/s) the Library player can transcode music and audiobooks to.\nDefault: 320, 192, 128, 64" displayname:"Player Audio Bitrates" longcomment:"Audio bitrates in kbit/s offered by the Library player for music and audiobooks.\nThe original file is played as it is when the browser supports it (MP3, FLAC, M4A, M4B, OGG, Opus, WAV); other files are transcoded to AAC.\nDefault: 320, 192, 128, 64" toml:"player_audio_bitrates"`
+
+	// PlayerMaxTranscodes limits concurrent player transcodes
+	PlayerMaxTranscodes int `comment:"Maximum number of files the Library player transcodes at the same time.\nDefault: 2" displayname:"Player Max Transcodes" longcomment:"Maximum number of simultaneous ffmpeg transcodes for the Library player. Further requests are refused until one ends.\nDirect playback of browser-compatible files doesn't count.\nDefault: 2" toml:"player_max_transcodes"`
+
+	// PlayerMaxBandwidth caps the bandwidth of all player streams together
+	PlayerMaxBandwidth int `comment:"Total bandwidth in Mbit/s all Library player streams may use together (all users).\n0 = unlimited" displayname:"Player Max Bandwidth (Mbit/s)" longcomment:"Total bandwidth in Mbit/s all Library player streams may use together, across all users\n(direct files, converted streams, HLS segments and the connection test).\nStreams share it; the player's connection test then measures what is left,\nso the quality list offers what plays without stalls.\n0 = unlimited.\nExample: 40 for a 50 Mbit/s upload" toml:"player_max_bandwidth"`
+
+	// PlayerSpeedTestMinutes is how long a measured connection speed is used
+	PlayerSpeedTestMinutes int `comment:"Minutes a browser keeps the measured connection speed before the player measures again.\nDefault: 30" displayname:"Player Connection Check Minutes" longcomment:"Minutes a browser keeps the measured connection speed (in a cookie) before the player\nmeasures it again. Laptops and phones change networks, so it is not kept for good.\nDefault: 30" toml:"player_speedtest_minutes"`
+
+	// PlayerHWAccel selects GPU encoding for player transcodes
+	PlayerHWAccel string `comment:"GPU encoding for the Library player: none, vaapi (Intel/AMD) or qsv (Intel Quick Sync).\nDefault: none" displayname:"Player Hardware Acceleration" longcomment:"Lets the GPU encode the Library player's converted video instead of the CPU, so higher qualities convert in real time.\nvaapi works with Intel and AMD GPUs, qsv with Intel Quick Sync. In Docker, pass the GPU into the container (e.g. --device /dev/dri).\nIf the GPU encoder fails, the player falls back to the CPU and retries the GPU after 10 minutes.\nDefault: none" toml:"player_hwaccel"`
+
+	// PlayerHWDevice is the GPU render device for vaapi/qsv
+	PlayerHWDevice string `comment:"GPU render device for player_hwaccel.\nDefault: /dev/dri/renderD128" displayname:"Player GPU Device" longcomment:"Render device of the GPU used by player_hwaccel. With several GPUs, renderD129 is usually the second one.\nDefault: /dev/dri/renderD128" toml:"player_hwaccel_device"`
+
+	// PlayerX264Preset is the x264 speed/quality preset of converted video
+	PlayerX264Preset string `comment:"x264 preset for converted video: ultrafast to slow.\nDefault: veryfast" displayname:"Player x264 Preset" longcomment:"Speed/quality trade-off of the CPU encoder (libx264). Slower presets give a better picture at the same bitrate but need more CPU: if a quality no longer converts in real time, it stalls.\nultrafast, superfast, veryfast, faster, fast, medium, slow.\nNot used by player_hwaccel.\nDefault: veryfast" toml:"player_x264_preset"`
+
+	// PlayerCRF converts with a constant quality instead of a bitrate (0: off)
+	PlayerCRF int `comment:"Constant Rate Factor of converted video (0 = fixed bitrate).\nTypical 18-28, lower is better" displayname:"Player CRF (quality)" longcomment:"With a value, converted video keeps a constant quality (x264 CRF, 0-51, lower is better, 23 is x264's default) and the quality's bitrate is only the upper limit: simple scenes need less data, the picture is better at the same limit.\n0 converts at the quality's fixed bitrate.\nNot used by player_hwaccel.\nDefault: 0" toml:"player_crf"`
+
+	// PlayerThreads limits ffmpeg's threads per conversion (0: automatic)
+	PlayerThreads int `comment:"Threads per conversion (0 = automatic)" displayname:"Player Transcode Threads" longcomment:"Maximum number of threads one conversion uses. Fewer threads leave CPU for other work but may not convert fast enough to play without stalls.\nDefault: 0 (automatic)" toml:"player_threads"`
+
+	// PlayerThrottleSeconds: the head start a conversion gets before it runs at playback speed (0: off)
+	PlayerThrottleSeconds int `comment:"Seconds a conversion runs ahead before it is throttled to playback speed (0 = off)" displayname:"Player Throttle Buffer (s)" longcomment:"A conversion first converts this many seconds as fast as it can, then only as fast as the video plays: less CPU while watching, but seeking ahead past the converted part restarts it.\n0 converts at full speed. Needs ffmpeg 6.1 or newer.\nDefault: 0" toml:"player_throttle_seconds"`
+
+	// PlayerTranscodeDir is the folder of the player's HLS segments
+	PlayerTranscodeDir string `comment:"Folder for the player's temporary HLS segments (empty = next to the cover cache)" displayname:"Player Transcode Folder" longcomment:"Folder for the temporary segments of HLS streams (iPhone, iPad, Safari); they go into its subfolder gmd-hls, which is emptied on every start. It should be on a local disk; a network share or a RAM disk is not recommended.\nEmpty: a folder hls next to cover_cache_dir." toml:"player_transcode_dir"`
+
+	// PlayerToneMap converts HDR video to SDR when it is converted
+	PlayerToneMap bool `comment:"Tone map HDR video to SDR when converting.\nWithout it, converted HDR looks dark and pale" displayname:"Player HDR Tone Mapping" longcomment:"Converted HDR video (HDR10, HLG) is tone mapped to SDR (BT.709), so it isn't dark and pale on normal screens. Needs an ffmpeg with zscale (libzimg); costs CPU.\nDefault: false" toml:"player_tonemap"`
+
+	// PlayerToneMapAlgorithm is the tone mapping curve
+	PlayerToneMapAlgorithm string `comment:"Tone mapping algorithm: hable, mobius, reinhard or clip.\nDefault: hable" displayname:"Player Tone Mapping Algorithm" longcomment:"Curve player_tonemap maps HDR brightness with: hable keeps detail in highlights and shadows, mobius keeps colours closer to the source, reinhard is simple and bright, clip cuts everything above SDR.\nDefault: hable" toml:"player_tonemap_algorithm"`
+
+	// PlayerNoVideoTranscode never converts the video stream
+	PlayerNoVideoTranscode bool `comment:"Never convert video: only repackage it (audio may still be converted)" displayname:"Player Disable Video Transcoding" longcomment:"Video is never converted: files the browser can't play as they are only get repackaged (the video copied) and their audio converted. Saves CPU; videos in codecs the browser doesn't know won't play, and the qualities and upscaling aren't offered.\nDefault: false" toml:"player_disable_video_transcode"`
+
+	// PlayerDeinterlace is the deinterlacer of converted interlaced video
+	PlayerDeinterlace string `comment:"Deinterlacer for converted interlaced video: off, yadif or bwdif.\nDefault: yadif" displayname:"Player Deinterlacing" longcomment:"Interlaced video (TV recordings, DVDs) shows combing on computer screens: it is deinterlaced when it is converted. bwdif is a little sharper than yadif and costs a little more CPU. off switches it off.\nDefault: yadif" toml:"player_deinterlace"`
+
+	// PlayerDeinterlaceDouble doubles the frame rate when deinterlacing
+	PlayerDeinterlaceDouble bool `comment:"Deinterlace to double the frame rate (bob)" displayname:"Player Double Rate Deinterlacing" longcomment:"Every field becomes a frame (50 instead of 25 frames per second): motion is as smooth as on a TV, at twice the work for the encoder.\nDefault: false" toml:"player_deinterlace_double"`
+
+	// PlayerDownmixBoost raises the volume of multichannel audio mixed down to stereo
+	PlayerDownmixBoost float64 `comment:"Volume factor for surround audio mixed down to stereo (1 = unchanged).\nDefault: 1" displayname:"Player Downmix Boost" longcomment:"Surround sound (5.1, 7.1) mixed down to stereo is often quiet, the dialogue especially. This factor raises it: 2 is twice as loud. 1 leaves it as it is.\nDefault: 1" toml:"player_downmix_boost"`
+
+	// PlayerUpscaleSharpen sharpens video the player scales up
+	PlayerUpscaleSharpen bool `comment:"Sharpen video that is scaled up (Lanczos plus a light unsharp mask)" displayname:"Player Upscale Sharpening" longcomment:"Upscaled video (My Account, upscale) is always scaled with Lanczos, which keeps edges sharper than the default. This adds a light unsharp mask on top, against the softness of upscaled video. Costs a little CPU.\nDefault: false" toml:"player_upscale_sharpen"`
+
+	// CastURL is the address a Chromecast loads the media from
+	CastURL string `comment:"Address a Chromecast or Apple TV (AirPlay) loads the media from, when the page's own address isn't reachable by it.\nEmpty: the address the web interface is opened with" displayname:"Chromecast Address" longcomment:"Scheme, host and port of the web server as a Chromecast or Apple TV reaches it. The player's Cast and AirPlay buttons hand the device URLs below this address (signed for one file, valid 12 hours).\nEmpty: the address the web interface is opened with. Casting needs the web interface opened over HTTPS (Chrome offers the Cast SDK only there), and the device then loads over HTTPS too: it needs a certificate it trusts (e.g. Let's Encrypt) and a name it can resolve - Chromecasts often ask Google's DNS, so a name only your router knows doesn't work.\nExample: 'https://media.example.org'" toml:"cast_url"`
+
+	// KaraokeSeparationURL is a stem-separation service for clean karaoke
+	KaraokeSeparationURL string `comment:"URL of an AI stem-separation service for the player's karaoke mode.\nEmpty: vocals are removed with ffmpeg only" displayname:"Karaoke Separation Service" longcomment:"The player's karaoke mode (music) removes the vocals with ffmpeg at once: it cancels what is in the middle of the stereo mix, which works for most studio recordings but leaves reverb and backing vocals.\nWith this URL the first karaoke play of a track also sends the song to an AI separation service; its instrumental is kept in the cache folder and used from then on (the player switches to it when it is ready).\nSetup (Demucs, ready in the repository folder docker/karaoke-separator):\n1. Copy that folder (Dockerfile and server.py) to the server, e.g. /mnt/user/appdata/karaoke-separator.\n2. In a terminal there: docker build -t karaoke-separator .  (downloads about 2 GB once)\n3. docker run -d --name karaoke-separator --restart unless-stopped -p 9013:8000 karaoke-separator\n4. Enter http://<server-ip>:9013/ here and save. http://<server-ip>:9013/health answers ok when it runs.\nIt runs on the CPU (no GPU needed): a song takes about its length up to a few times that and 2-3 GB RAM; one song at a time.\nAny other service works too that gets POST <url> with the song as multipart field 'file' and answers with the instrumental audio (WAV, FLAC or MP3).\nExample: 'http://192.168.1.10:9013/'" toml:"karaoke_separation_url"`
+}
+
+// AppsSettings are the [general] settings of the protocols apps and devices use: WebDAV, Jellyfin, Subsonic, OPDS, DLNA.
+type AppsSettings struct {
+	// ServeWebDAV shares the media folders read-only over WebDAV (/dav)
+	ServeWebDAV bool `comment:"Share the media folders read-only over WebDAV at /dav.\nFor Infuse, VLC, nPlayer, Finder and Explorer" displayname:"WebDAV Share" longcomment:"Shares the folders of the media groups read-only over WebDAV at <web address>/dav.\nApps such as Infuse (iPhone, iPad, Apple TV), VLC and nPlayer browse and play the files from there; Finder and Explorer can mount it.\nThe login is that of the web interface; each account sees the folders of its media groups.\nDefault: false" toml:"serve_webdav"`
+
+	// ServeJellyfin answers the Jellyfin API (/jellyfin) for Jellyfin apps
+	ServeJellyfin bool `comment:"Answer the Jellyfin API at /jellyfin, so Jellyfin apps (Infuse, Swiftfin, Jellyfin TV apps) show the library" displayname:"Jellyfin API" longcomment:"Answers the part of the Jellyfin API that apps need to browse and play: Infuse, Swiftfin, Findroid and the Jellyfin apps for TVs.\nServer address in the app: <web address>/jellyfin, login as in the web interface.\nMovies, series, music and audiobooks of the account's media groups, with the translations of its language, watched state and resume positions shared with the Library.\nFiles are sent as they are (no transcoding): use apps that play the formats themselves (Infuse, Swiftfin).\nDefault: false" toml:"serve_jellyfin"`
+
+	// ServeSubsonic answers the Subsonic API (/subsonic) for music apps
+	ServeSubsonic bool `comment:"Answer the Subsonic API at /subsonic for music apps (play:Sub, Substreamer, Amperfy, Symfonium)" displayname:"Subsonic API (Music)" longcomment:"Answers the Subsonic API at <web address>/subsonic for music apps such as play:Sub, Substreamer, Amperfy, Symfonium and DSub.\nLogin as in the web interface. The apps must send the password itself ('legacy' or plain password login): the accounts' passwords are stored as hashes, so the token login works only for the admin login.\nDefault: false" toml:"serve_subsonic"`
+
+	// ServeOPDS offers the books as OPDS catalog (/opds)
+	ServeOPDS bool `comment:"Offer the books as an OPDS catalog at /opds for reader apps (KOReader, Moon+ Reader, Librera, Thorium)" displayname:"OPDS Catalog (Books)" longcomment:"Offers the books of the account's media groups as an OPDS catalog at <web address>/opds, for reader apps such as KOReader, Moon+ Reader, Librera, Thorium and Panels.\nLogin as in the web interface.\nDefault: false" toml:"serve_opds"`
+
+	// ServeDLNA announces a DLNA/UPnP media server in the local network
+	ServeDLNA bool `comment:"Announce a DLNA/UPnP media server in the local network for smart TVs, consoles and VLC.\nNeeds host networking in Docker" displayname:"DLNA Media Server" longcomment:"Announces a DLNA/UPnP media server in the local network (SSDP on UDP port 1900): smart TVs, consoles, VLC and other DLNA players find it without setup.\nDLNA has no login: only devices in the local network are answered (no requests through a reverse proxy), and it shows the media groups of the account in dlna_user.\nIn Docker it needs host networking, otherwise the announcements don't leave the container.\nDefault: false" toml:"serve_dlna"`
+
+	// DLNAUser is the account whose media groups DLNA shows
+	DLNAUser string `comment:"Account whose media groups the DLNA server shows.\nEmpty: all media groups" displayname:"DLNA Account" longcomment:"Name of the account whose media groups the DLNA server shows; its watched state is not changed by DLNA players.\nEmpty: all media groups (the admin login).\nExample: 'family'" toml:"dlna_user"`
+
+	// DLNAURL is the address the DLNA server announces
+	DLNAURL string `comment:"Address the DLNA server announces, when the one it finds isn't reachable by the TVs.\nEmpty: found automatically" displayname:"DLNA Address" longcomment:"Address (scheme, IP and port of the web server) the DLNA server announces to the devices.\nEmpty: the address of the network interface a device asks on, with the web port. Set it when that address isn't reachable by the devices (another port mapping).\nExample: 'http://192.168.1.10:9090'" toml:"dlna_url"`
+
+	// ServerName is the name the apps and devices show
+	ServerName string `comment:"Name the apps and TVs show for this server (Jellyfin, DLNA).\nDefault: Media Downloader" displayname:"Server Name" longcomment:"Name of this server in Jellyfin apps and on DLNA devices.\nDefault: Media Downloader" toml:"server_name"`
+}
+
+// WatchedSyncSettings are the [general] settings of the watched state sync with Plex, Jellyfin and Trakt.
+type WatchedSyncSettings struct {
+	// WatchedSyncUser is the account whose watched state syncs with Plex/Jellyfin
+	WatchedSyncUser string `comment:"Account whose watched state is synced with the Plex and Jellyfin servers and Trakt below.\nEmpty: no sync" displayname:"Watched Sync Account" longcomment:"Name of the account (admin for the built-in login) whose watched state is synced every 6 hours with the Plex server (plex_server_url, plex_token) and/or the Jellyfin server (jellyfin_server_url, jellyfin_token).\nWhat is watched on one side is marked watched on the other; unwatching isn't passed on. Where the server stopped in a film is taken over when the account has no history of it.\nMovies match by IMDb/TMDB ID, episodes by the series' TVDB/IMDb ID and season and episode number.\nEmpty: no sync" toml:"watched_sync_user"`
+
+	// WatchedSyncPlex syncs with the Plex server (its token's account)
+	WatchedSyncPlex bool `comment:"Sync the watched state with the Plex server (the account of plex_token)" displayname:"Watched Sync With Plex" longcomment:"Syncs the watched state of watched_sync_user with the Plex server of plex_server_url, as the account plex_token belongs to.\nDefault: false" toml:"watched_sync_plex"`
+
+	// WatchedSyncJellyfinUser is the Jellyfin user whose watched state syncs
+	WatchedSyncJellyfinUser string `comment:"Jellyfin user whose watched state is synced with watched_sync_user.\nEmpty: no sync with Jellyfin" displayname:"Watched Sync Jellyfin User" longcomment:"Name of the user on the Jellyfin server of jellyfin_server_url whose watched state is synced with watched_sync_user (jellyfin_token must be an API key).\nEmpty: no sync with Jellyfin" toml:"watched_sync_jellyfin_user"`
+
+	// WatchedSyncPlexDirection: both, import (Plex to the app) or export (the app to Plex)
+	WatchedSyncPlexDirection string `comment:"Direction of the Plex sync: both, import (Plex to the app) or export (the app to Plex).\nDefault: both" displayname:"Watched Sync Plex Direction" longcomment:"Which way the watched state goes between watched_sync_user and Plex (watched_sync_plex):\nboth: watched on one side becomes watched on the other.\nimport: what is watched on Plex becomes watched here (and where Plex stopped in a film is taken over); nothing is marked on Plex.\nexport: what is watched here is marked on Plex; nothing comes back.\nDefault: both" toml:"watched_sync_plex_direction"`
+
+	// WatchedSyncJellyfinDirection: both, import or export
+	WatchedSyncJellyfinDirection string `comment:"Direction of the Jellyfin sync: both, import (Jellyfin to the app) or export (the app to Jellyfin).\nDefault: both" displayname:"Watched Sync Jellyfin Direction" longcomment:"Which way the watched state goes between watched_sync_user and watched_sync_jellyfin_user:\nboth: watched on one side becomes watched on the other.\nimport: what is watched on Jellyfin becomes watched here (and where Jellyfin stopped in a film is taken over); nothing is marked on Jellyfin.\nexport: what is watched here is marked on Jellyfin; nothing comes back.\nDefault: both" toml:"watched_sync_jellyfin_direction"`
+
+	// WatchedSyncTraktDirection: off, both, import or export
+	WatchedSyncTraktDirection string `comment:"Sync the watched state with Trakt (the authorized account): off, both, import (Trakt to the app) or export (the app to Trakt).\nDefault: off" displayname:"Watched Sync Trakt Direction" longcomment:"Syncs the watched state of watched_sync_user with the Trakt account authorized under Configuration (Trakt authorization):\nboth: watched on one side becomes watched on the other.\nimport: Trakt's history becomes watched here.\nexport: what is watched here is added to Trakt's history, also titles Trakt doesn't list yet (by IMDb, TMDB or TVDB ID).\noff: no sync with Trakt.\nTrakt keeps no position in a film, and unwatching isn't passed on.\nDefault: off" toml:"watched_sync_trakt_direction"`
+	// WatchedAcrossGroups shares the watched state with the same title in other groups
+	WatchedAcrossGroups bool `comment:"A movie or episode marked watched (or played to the end) counts as watched in every media group that has it, too.\nAccounts can choose otherwise on their page" displayname:"Watched Across Groups" longcomment:"When on, marking a movie or an episode watched or unwatched, or playing it to the end, does the same for that movie or episode in the other media groups (the same title in movie_EN and movie_DE, a series in serie_EN and serie_DE), for the account that watched it. Only the watched state is shared, not where playback stopped.\nThis is the default for every account; each account can switch it on or off for itself under My Account.\nDefault: false" toml:"watched_across_groups"`
+}
+
+// UserNotifications are the [general] settings of the accounts' own mails and push messages.
+type UserNotifications struct {
+	// UserMailNotification names the [[notification]] that sends the accounts' update mails
+	UserMailNotification string `comment:"Name of a [[notification]] of type sendmail, mailgun or sendgrid that sends the accounts' update mails.\nEmpty: no mails" displayname:"User Update Mails Via" longcomment:"Name of a [[notification]] entry of type sendmail, mailgun or sendgrid.\nAccounts with an e-mail address (My Account) get their messages by mail as well:\na request approved or declined, a requested title downloaded, a reported file handled.\nThe entry's sender is used; the recipient is the account's address.\nEmpty: messages only in the web interface.\nExample: 'Mail'" toml:"user_mail_notification"`
+
+	// UserPushNotification names the [[notification]] that sends the accounts' push messages
+	UserPushNotification string `comment:"Name of a [[notification]] of type ntfy, pushover or telegram that sends the accounts' push messages.\nEmpty: no push" displayname:"User Push Messages Via" longcomment:"Name of a [[notification]] entry of type ntfy, pushover or telegram.\nAccounts enter their own recipient in My Account and choose per event whether it is pushed:\nan ntfy topic, a Pushover user key or a Telegram chat ID.\nThe entry's server, app token or bot is used; only the recipient is the account's.\nEmpty: no push messages.\nExample: 'Ntfy'" toml:"user_push_notification"`
+
+	// AdminContactNotifications name the [[notification]] entries that pass on the accounts' messages
+	AdminContactNotifications []string `comment:"Names of [[notification]] entries that pass on the messages accounts send the admin from My Account.\nEmpty: the messages are only on the Messages page" displayname:"Admin Contact Notifications" longcomment:"Accounts can write the admin from My Account (a reason and a text). Every message is kept on the Messages page (admin sidebar) and also sent to each [[notification]] named here, e.g. a pushover or sendmail entry.\nExample: ['pushover-admin']" multiline:"true" toml:"admin_contact_notifications"`
+}
+
+// ExternalTools are the [general] settings of the programs and services the app calls.
+type ExternalTools struct {
+	// FfprobePath specifies the folder containing the ffprobe executable
+	// Used for media analysis
+	FfprobePath string `comment:"Folder containing the ffprobe executable for media file analysis.\nThe executable name is appended automatically" displayname:"FFprobe Folder" longcomment:"Folder containing the ffprobe executable for media file analysis.\nThe executable name (ffprobe / ffprobe.exe) is appended automatically; ffmpeg is looked up in the same folder for MP4 tagging.\nFfprobe is part of FFmpeg and is used to extract media file information.\nRequired for video duration, codec, and quality detection.\nDownload FFmpeg from: https://ffmpeg.org/download.html\nExample: '/usr/bin' or 'C:\\FFmpeg\\bin'\nDefault: empty (ffprobe is searched in PATH)" toml:"ffprobe_path"`
+
+	// MediainfoPath specifies the folder containing the mediainfo executable
+	// Used as an alternative to ffprobe for media analysis
+	MediainfoPath string `comment:"Folder containing the MediaInfo executable for media file analysis.\nThe executable name is appended automatically" displayname:"MediaInfo Folder" longcomment:"Folder containing the MediaInfo executable for media file analysis.\nThe executable name (mediainfo / mediainfo.exe) is appended automatically.\nMediaInfo is an alternative to ffprobe for extracting media information.\nSome users prefer it for certain file formats or analysis accuracy.\nDownload from: https://mediaarea.net/en/MediaInfo/Download\nExample: '/usr/bin' or 'C:\\MediaInfo'\nDefault: empty (mediainfo is searched in PATH)" toml:"mediainfo_path"`
+
+	// MetaflacPath specifies the path to the metaflac executable
+	// Used for writing FLAC audio file tags
+	MetaflacPath string `comment:"Absolute path to the metaflac executable for FLAC tag editing.\nSpecifying the full path improves performance" displayname:"Metaflac Executable Path" longcomment:"Absolute path to the metaflac executable for FLAC audio tag editing.\nSpecifying the full path improves performance by avoiding PATH searches.\nMetaflac is part of the FLAC reference implementation and is used to read/write FLAC metadata.\nRequired for writing tags to FLAC audio files (reading works without it).\nDownload FLAC tools from: https://xiph.org/flac/download.html\nExample: '/usr/bin/metaflac' or 'C:\\FLAC\\metaflac.exe'\nDefault: 'metaflac' (searches in PATH)" toml:"metaflac_path"`
+
+	// UseMediainfo specifies whether to use mediainfo instead of ffprobe for media analysis
+	UseMediainfo bool `comment:"Use MediaInfo instead of ffprobe as the primary media analysis tool.\nWhen true, MediaInfo is used" displayname:"Use MediaInfo Over FFprobe" longcomment:"Use MediaInfo instead of ffprobe as the primary media analysis tool.\nWhen true, MediaInfo is used for all media file analysis tasks.\nWhen false, ffprobe (FFmpeg) is used for media analysis.\nMediaInfo may provide different information or work better with certain formats.\nRequires mediainfo_path to be properly configured.\nDefault: false (use ffprobe)" toml:"use_mediainfo"`
+
+	// UseMediaFallback specifies whether to use mediainfo as a fallback if ffprobe fails
+	UseMediaFallback bool `comment:"Use MediaInfo as a backup when ffprobe fails to analyze media files.\nWhen true, if ffprobe" displayname:"Use MediaInfo As Fallback" longcomment:"Use MediaInfo as a backup when ffprobe fails to analyze media files.\nWhen true, if ffprobe fails, MediaInfo will be tried automatically.\nProvides redundancy for media analysis in case one tool fails.\nUseful when dealing with problematic or unusual file formats.\nRequires both ffprobe_path and mediainfo_path to be configured.\nDefault: false (no fallback)" toml:"use_media_fallback"`
+
+	// UnrarPath specifies the path to the unrar executable for unpacking RAR archives
+	UnrarPath string `comment:"Absolute path to the unrar executable for extracting RAR archives.\nSpecifying the full path improves performance" displayname:"Unrar Executable Path" longcomment:"Absolute path to the unrar executable for extracting RAR archives.\nSpecifying the full path improves performance by avoiding PATH searches.\nRequired for unpacking RAR archives before media file organization.\nDownload from: https://www.rarlab.com/download.htm\nExample: '/usr/bin/unrar' or 'C:\\Program Files\\WinRAR\\unrar.exe'\nDefault: 'unrar' (search in PATH)" toml:"unrar_path"`
+
+	// SevenZipPath specifies the path to the 7z executable for unpacking various archive formats
+	SevenZipPath string `comment:"Absolute path to the 7z executable for extracting multiple archive formats.\nSpecifying the full path improves performance" displayname:"7-Zip Executable Path" longcomment:"Absolute path to the 7z executable for extracting multiple archive formats.\nSpecifying the full path improves performance by avoiding PATH searches.\nSupports: ZIP, 7Z, RAR, TAR, GZIP, BZIP2, XZ and many other formats.\nRecommended as primary unpacker due to wide format support.\nDownload from: https://www.7-zip.org/download.html\nExample: '/usr/bin/7z' or 'C:\\Program Files\\7-Zip\\7z.exe'\nDefault: '7z' (search in PATH)" toml:"7zip_path"`
+
+	// WhisperURL is the base URL of a Whisper ASR webservice used to detect
+	// the spoken language of untagged audio tracks
+	WhisperURL string `comment:"Base URL of a Whisper ASR webservice for detecting the spoken language of audio tracks.\nEmpty disables" displayname:"Whisper Service URL" longcomment:"Base URL of a Whisper ASR webservice for detecting the spoken language of audio tracks.\nUsed by [[paths]] entries with detect_audio_language enabled (Configuration > Paths: Detect Audio Language; not a media setting),\nfor audio tracks without a language tag (or tagged und).\nRecommended container: onerahmet/openai-whisper-asr-webservice with ASR_ENGINE=faster_whisper and ASR_MODEL=small.\nffmpeg must be available next to ffprobe or in PATH.\nExample: 'http://192.168.1.10:9000'\nDefault: empty (no language detection)" toml:"whisper_url"`
+
+	// HeadlessChromeURL is the base URL of a browserless headless Chrome that
+	// loads the pages of chart, bestseller and htmlxpath scrapes
+	HeadlessChromeURL string `comment:"Base URL of a headless Chrome (browserless) that loads chart, bestseller and htmlxpath scraper pages.\nEmpty fetches them directly" displayname:"Headless Chrome URL" longcomment:"Base URL of a headless Chrome service with the browserless /content API (e.g. container ghcr.io/browserless/chromium).\nWhen set, musiccharts and bookbestsellers lists, htmlxpath movie scraper lists and htmlxpath series scrapers\nload their pages through it instead of a direct HTTP request,\nfor sites that only serve a real browser.\nExample: 'http://192.168.1.59:9222'\nDefault: empty (direct request)" toml:"headless_chrome_url"`
+
+	// UnzipPath specifies the path to the unzip executable for unpacking ZIP archives
+	UnzipPath string `comment:"Absolute path to the unzip executable for extracting ZIP archives.\nSpecifying the full path improves performance" displayname:"Unzip Executable Path" longcomment:"Absolute path to the unzip executable for extracting ZIP archives.\nSpecifying the full path improves performance by avoiding PATH searches.\nUsed as fallback for ZIP files if 7-Zip is not available.\nAvailable on most Unix-like systems by default.\nExample: '/usr/bin/unzip' or 'C:\\Windows\\System32\\tar.exe'\nDefault: 'unzip' (search in PATH)" toml:"unzip_path"`
+
+	// TarPath specifies the path to the tar executable for unpacking TAR archives
+	TarPath string `comment:"Absolute path to the tar executable for extracting TAR, TAR.GZ, TAR.BZ2 archives.\nSpecifying the full path improves performance" displayname:"Tar Executable Path" longcomment:"Absolute path to the tar executable for extracting TAR, TAR.GZ, TAR.BZ2 archives.\nSpecifying the full path improves performance by avoiding PATH searches.\nUsed for TAR-based archives including compressed variants.\nAvailable on most Unix-like systems and modern Windows.\nExample: '/usr/bin/tar' or 'C:\\Windows\\System32\\tar.exe'\nDefault: 'tar' (search in PATH)" toml:"tar_path"`
+
+	// FpcalcPath specifies the path to the fpcalc executable for audio fingerprinting
+	FpcalcPath string `comment:"Absolute path to the fpcalc (chromaprint) executable for audio fingerprinting.\nSpecifying the full path improves performance" displayname:"Fpcalc Executable Path" longcomment:"Absolute path to the fpcalc (chromaprint) executable for audio fingerprinting.\nSpecifying the full path improves performance by avoiding PATH searches.\nRequired for AcoustID audio identification and music fingerprinting.\nDownload chromaprint from: https://acoustid.org/chromaprint\nExample: '/usr/bin/fpcalc' or 'C:\\chromaprint\\fpcalc.exe'\nDefault: 'fpcalc' (search in PATH)" toml:"fpcalc_path"`
+}
+
+// FileHandling are the [general] settings of moving files and parsing names.
+type FileHandling struct {
+	// MoveBufferSizeKB defines buffer size in KB to use if file buffer copy enabled - default: 1024
+	MoveBufferSizeKB int `comment:"File buffer size in kilobytes for file operations.\nLarger buffers can improve file copy/move performance but use more RAM" displayname:"File Buffer Size KB" longcomment:"File buffer size in kilobytes for file operations.\nLarger buffers can improve file copy/move performance but use more RAM.\nUseful when moving large files or working with network storage.\nRecommended range: 64-4096 KB depending on system and storage type.\nDefault: 1024" toml:"move_buffer_size_kb"`
+
+	// DisableParserStringMatch defines whether to disable string matching in parsers - default: false
+	DisableParserStringMatch bool `comment:"Disable string-based parsing and use only regex for field matching.\nWhen true, only regex patterns are used for file identification" displayname:"Disable String Matching Parser" longcomment:"Disable string-based parsing and use only regex for field matching.\nWhen true, only regex patterns are used to identify release information.\nThis may decrease performance but can increase parsing accuracy.\nUseful when string matching produces too many false positives.\nWhen false, both string matching and regex are used (faster).\nDefault: false (use both string matching and regex)" toml:"disable_parser_string_match"`
+
+	// UseFileBufferCopy defines whether to use buffered file copy - default: false
+	UseFileBufferCopy bool `comment:"Enable buffered file copying for potentially improved performance.\nWhen true, files are copied using a buffer of configured size" displayname:"Use Buffered File Copy" longcomment:"Enable buffered file copying for potentially improved performance.\nWhen true, files are copied using a buffer of configured size.\nMay improve performance on some systems but not recommended generally.\nCan cause issues with network storage or slow drives.\nBuffer size is controlled by move_buffer_size_kb setting.\nDefault: false (not recommended)" toml:"use_file_buffer_copy"`
 }
 
 // ImdbConfig defines the configuration for the IMDb indexer.
@@ -729,6 +965,11 @@ type MediaConfig struct {
 	Books      []MediaTypeConfig
 	AudioBooks []MediaTypeConfig
 	Music      []MediaTypeConfig
+	// Pictures are folders of pictures for the Photos page; they are not
+	// downloaded, only scanned (not media groups of the download jobs).
+	Pictures []MediaTypeConfig `comment:"Picture groups for the Photos page: data are the picture folders ([[paths]]), scanned with their subfolders.\nNothing is downloaded" displayname:"Picture Groups" longcomment:"Picture groups for the Photos page; accounts see a group when picture_<name> is among their media groups.\ndata: the [[paths]] with the pictures (JPEG, PNG, GIF, WebP, AVIF, HEIC/HEIF, TIFF, BMP), scanned with all their subfolders, which are the albums. Files are only read, never changed.\nOf the path, blocked skips folders and files whose path contains one of its words, min_size skips smaller files (MB).\nQuality, scheduler, lists and naming are not used." toml:"pictures"`
+	// Games are game collections for the Games page (ROMs played in the browser).
+	Games []MediaTypeConfig `comment:"Game groups for the Games page: data are the game folders ([[paths]]), data_import the folders of finished downloads" displayname:"Game Groups" longcomment:"Game groups for the Games page; accounts see a group when game_<name> is among their media groups.\ndata: the [[paths]] with games. A folder with one subfolder per system (snes, n64, gba, segaMD, psx, ... each with the ROMs in it or in roms/, BIOS files in bios/<system>.zip) is a ROM folder; any other folder holds one ZIP per game and its system comes from the folder name: eXoDOS is DOS (played in the browser), eXoWin3x/eXoWin9x Windows, others (eXoScummVM, eXoAppleIIGS, ...) are listed for download.\ntemplate_quality: wanted games are searched on the indexers of this [[quality]] with its categories_indexer and sent to its template_downloader (category_downloader; a drone downloader writes to template_path_nzb).\ndata_import: the [[paths]] where the download client puts finished downloads; they are moved into the first fitting data folder.\nScheduler, lists and naming are not used." toml:"games"`
 }
 
 // MediaTypeConfig defines the configuration for a media type like movies or series.
@@ -782,14 +1023,14 @@ type MediaTypeConfig struct {
 
 	// Data contains the media data configs
 	Data    []MediaDataConfig        `comment:"Storage path configurations for this media group.\nDefines where media files will be stored and how" displayname:"Storage Path Configurations" longcomment:"Storage path configurations for this media group.\nDefines where media files will be stored and how they're organized.\nEach entry specifies:\n- Path template reference (from paths section)\n- Minimum and maximum file sizes\n- Upgrade behavior and file management rules\nMultiple data entries allow different storage tiers or locations.\nExample: Separate entries for different quality levels or storage devices.\nRequired: At least one data configuration must be defined." toml:"data"`
-	DataMap map[int]*MediaDataConfig `toml:"-"`
+	DataMap map[int]*MediaDataConfig `                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               toml:"-"`
 
 	// DataLen is the number of data configs (not set in TOML)
 	DataLen int `toml:"-"`
 
 	// DataImport contains media data import configs
 	DataImport    []MediaDataImportConfig        `comment:"Configuration for importing existing media files into the library.\nDefines how to scan and process media" displayname:"Import Path Configurations" longcomment:"Configuration for importing existing media files into the library.\nDefines how to scan and process media files already on your system.\nEach entry specifies:\n- Paths to scan for existing media\n- Import behavior and file handling rules\n- Whether to move, copy, or link existing files\nUseful for migrating from other media managers or adding existing collections.\nOptional: Only needed if importing existing media files." toml:"data_import"`
-	DataImportMap map[int]*MediaDataImportConfig `toml:"-"`
+	DataImportMap map[int]*MediaDataImportConfig `                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    toml:"-"`
 
 	// Lists contains media lists configs
 	Lists []MediaListsConfig `comment:"External list integrations for automatic media discovery.\nConnects to various sources to automatically add new media" displayname:"External List Integrations" longcomment:"External list integrations for automatic media discovery.\nConnects to various sources to automatically add new media to your wanted list.\nEach entry can reference:\n- List template configurations (from lists section)\n- IMDB lists, Trakt lists, RSS feeds\n- Custom lists and watchlists\nAllows automatic discovery of new releases based on your preferences.\nOptional: Only needed if using automatic list-based media discovery." toml:"lists"`
@@ -1133,7 +1374,7 @@ type ListsConfig struct {
 	// URL is the url of the list
 	URL string `comment:"URL for the list source (when applicable).\nRequired for:\n- Trakt public lists: Full Trakt list URL\n-" displayname:"External List URL" longcomment:"URL for the list source (when applicable).\nRequired for:\n- Trakt public lists: Full Trakt list URL\n- RSS feeds: RSS feed URL\n- IMDB watchlists: IMDB watchlist URL\nNot needed for popular/trending lists or local files.\nExample: 'https://trakt.tv/users/username/lists/listname'\nExample: 'https://rss.example.com/movies.xml'" toml:"url"`
 	// Enabled indicates if this template is active
-	Enabled     bool   `comment:"Enable or disable this list configuration.\nWhen true, this list will be processed during scheduled imports.\nWhen" displayname:"Enable List Processing" longcomment:"Enable or disable this list configuration.\nWhen true, this list will be processed during scheduled imports.\nWhen false, this list is ignored and won't be imported.\nUseful for temporarily disabling a list without deleting the config.\nDefault: false when omitted - set it to true explicitly."                                                            toml:"enabled"`
+	Enabled     bool   `comment:"Enable or disable this list configuration.\nWhen true, this list will be processed during scheduled imports.\nWhen" displayname:"Enable List Processing" longcomment:"Enable or disable this list configuration.\nWhen true, this list will be processed during scheduled imports.\nWhen false, this list is ignored and won't be imported.\nUseful for temporarily disabling a list without deleting the config.\nDefault: false when omitted - set it to true explicitly."                 toml:"enabled"`
 	IMDBCSVFile string `comment:"Path to IMDB CSV export file (for type 'imdbcsv').\nThis should be a CSV file exported"                             displayname:"IMDB CSV File Path"     longcomment:"Path to IMDB CSV export file (for type 'imdbcsv').\nThis should be a CSV file exported from IMDB containing movie/show data.\nPath can be absolute or relative to the application directory.\nRequired when type is 'imdbcsv', ignored for other types.\nExample: './config/movies.csv' or '/path/to/imdb-export.csv'" toml:"imdb_csv_file"`
 	// ManualConfigFile is the path of the toml file for manual media configuration
 	// Used for series, audiobooks, and music manual monitoring
@@ -1161,11 +1402,11 @@ type ListsConfig struct {
 	// URLExtensions for discover
 	TmdbDiscover []string `comment:"TMDB Discover API URL parameters for dynamic content discovery.\nUse TMDB Discover API parameters to find" displayname:"TMDB Discover Parameters" longcomment:"TMDB Discover API URL parameters for dynamic content discovery.\nUse TMDB Discover API parameters to find movies/shows matching specific criteria.\nParameters should be in URL query format without the base URL.\nSee TMDB API docs: https://developer.themoviedb.org/reference/discover-movie\nSee TMDB API docs: https://developer.themoviedb.org/reference/discover-tv\nExample: ['sort_by=popularity.desc&vote_average.gte=7']\nExample: ['with_genres=28,12&release_date.gte=2020-01-01']" toml:"tmdb_discover"`
 	// List IDs of TMDB Lists
-	TmdbList []int `comment:"List of TMDB list IDs to import from.\nThese are numeric IDs of public lists on"                       displayname:"TMDB List IDs"           longcomment:"List of TMDB list IDs to import from.\nThese are numeric IDs of public lists on The Movie Database.\nFind list IDs in TMDB list URLs: themoviedb.org/list/{ID}\nMultiple list IDs can be specified to import from several lists.\nRequires themoviedb_apikey to be configured in general settings.\nExample: [1, 28, 1000] for list IDs 1, 28, and 1000"      toml:"tmdb_list"`
+	TmdbList []int `comment:"List of TMDB list IDs to import from.\nThese are numeric IDs of public lists on" displayname:"TMDB List IDs" longcomment:"List of TMDB list IDs to import from.\nThese are numeric IDs of public lists on The Movie Database.\nFind list IDs in TMDB list URLs: themoviedb.org/list/{ID}\nMultiple list IDs can be specified to import from several lists.\nRequires themoviedb_apikey to be configured in general settings.\nExample: [1, 28, 1000] for list IDs 1, 28, and 1000" toml:"tmdb_list"`
 	// TmdbPages is how many result pages to request per TMDB discover query and
 	// per TMDB list. TMDB returns 20 items per page.
-	TmdbPages      int  `comment:"Number of TMDB result pages to fetch per discover query and per list.\nTMDB returns 20 items per page, so 5 pages" displayname:"TMDB Pages To Fetch" longcomment:"Number of TMDB result pages to fetch per discover query and per TMDB list.\nTMDB returns 20 items per page, so 5 pages yields up to 100 items.\nApplies to tmdb_discover and tmdb_list for both movies and series.\nPaging stops early once TMDB reports no further pages, so a value higher\nthan the real page count costs nothing.\nEach page is a separate rate-limited API call - keep this modest.\nUse 0 or 1 for the previous single-page behaviour.\nExample: 5 for up to 100 items\nDefault: 1 (one page)" toml:"tmdb_pages"`
-	RemoveFromList bool `comment:"Remove items from the list after successful processing.\nWhen true, items are removed from the source" displayname:"Remove After Processing" longcomment:"Remove items from the list after successful processing.\nWhen true, items are removed from the source list after being imported.\nUseful for one-time imports or clearing processed items from lists.\nWhen false, items remain in the list for future processing.\nCaution: This permanently modifies the source list.\nDefault: false (keep items in list)" toml:"remove_from_list"`
+	TmdbPages      int  `comment:"Number of TMDB result pages to fetch per discover query and per list.\nTMDB returns 20 items per page, so 5 pages" displayname:"TMDB Pages To Fetch"     longcomment:"Number of TMDB result pages to fetch per discover query and per TMDB list.\nTMDB returns 20 items per page, so 5 pages yields up to 100 items.\nApplies to tmdb_discover and tmdb_list for both movies and series.\nPaging stops early once TMDB reports no further pages, so a value higher\nthan the real page count costs nothing.\nEach page is a separate rate-limited API call - keep this modest.\nUse 0 or 1 for the previous single-page behaviour.\nExample: 5 for up to 100 items\nDefault: 1 (one page)" toml:"tmdb_pages"`
+	RemoveFromList bool `comment:"Remove items from the list after successful processing.\nWhen true, items are removed from the source"             displayname:"Remove After Processing" longcomment:"Remove items from the list after successful processing.\nWhen true, items are removed from the source list after being imported.\nUseful for one-time imports or clearing processed items from lists.\nWhen false, items remain in the list for future processing.\nCaution: This permanently modifies the source list.\nDefault: false (keep items in list)"                                                                                                                                                        toml:"remove_from_list"`
 
 	// SkipEmptySize indicates if releases with an empty size are allowed when
 	// searching this list's own custom RSS feed (searcher.validateSize's
@@ -1388,7 +1629,7 @@ type IndexersConfig struct {
 
 	// MaxEntries is the maximum number of entries to process, default is 100
 	MaxEntries    uint16 `comment:"Maximum number of search results to retrieve per query.\nHigher values get more results but increase" displayname:"Maximum Search Results" longcomment:"Maximum number of search results to retrieve per query.\nHigher values get more results but increase processing time and API usage.\nSome indexers have limits on how many results they return.\nTypical range: 50-500 depending on indexer capabilities.\nDefault: 100" toml:"max_entries"`
-	MaxEntriesStr string `toml:"-"`
+	MaxEntriesStr string `                                                                                                                                                                                                                                                                                                                                                                                                                                          toml:"-"`
 	// RssEntriesloop is the number of rss calls to make to find last processed release, default is 2
 	RssEntriesloop uint8 `comment:"Number of RSS feed pages to check for finding the last processed release.\nHigher values ensure" displayname:"RSS Feed Pages" longcomment:"Number of RSS feed pages to check for finding the last processed release.\nHigher values ensure no releases are missed but increase API usage.\nUsed to determine where to resume RSS processing after downtime.\nIncrease if you frequently miss releases during outages.\nRange: 1-10 depending on indexer activity and downtime frequency.\nDefault: 2" toml:"rss_entries_loop"`
 
@@ -1431,7 +1672,7 @@ type IndexersConfig struct {
 	TimeoutSeconds uint16 `comment:"Maximum time to wait for indexer responses (in seconds).\nRequests taking longer than this will be" displayname:"Request Timeout Seconds" longcomment:"Maximum time to wait for indexer responses (in seconds).\nRequests taking longer than this will be cancelled.\nSet higher for slow indexers, lower for fast ones.\nToo low causes timeouts, too high delays error detection.\nTypical range: 30-120 seconds depending on indexer performance.\nExample: 60 for average indexers, 120 for slow ones\nDefault: 60" toml:"timeout_seconds"`
 
 	TrustWithIMDBIDs bool `comment:"trust indexer imdb ids - can be problematic for RSS scans - some indexers tag wrong"                       displayname:"Trust Indexer IMDB IDs" toml:"trust_with_imdb_ids"`
-	TrustWithTVDBIDs bool `comment:"Trust TVDB IDs provided by this indexer for TV show identification.\nWhen true, indexer-provided TVDB IDs" displayname:"Trust Indexer TVDB IDs" longcomment:"Trust TVDB IDs provided by this indexer for TV show identification.\nWhen true, indexer-provided TVDB IDs are used for matching.\nWhen false, titles are used for matching instead of IDs.\nSome indexers provide incorrect TVDB IDs, especially in RSS feeds.\nDisable if you notice incorrect TV show matches from this indexer.\nDefault: false (don't trust indexer TVDB IDs)" toml:"trust_with_tvdb_ids"`
+	TrustWithTVDBIDs bool `comment:"Trust TVDB IDs provided by this indexer for TV show identification.\nWhen true, indexer-provided TVDB IDs" displayname:"Trust Indexer TVDB IDs" toml:"trust_with_tvdb_ids" longcomment:"Trust TVDB IDs provided by this indexer for TV show identification.\nWhen true, indexer-provided TVDB IDs are used for matching.\nWhen false, titles are used for matching instead of IDs.\nSome indexers provide incorrect TVDB IDs, especially in RSS feeds.\nDisable if you notice incorrect TV show matches from this indexer.\nDefault: false (don't trust indexer TVDB IDs)"`
 
 	// CheckTitleOnIDSearch is a bool indicating if the title of the release should be checked during an id based search? - default: false
 	CheckTitleOnIDSearch bool `comment:"Verify release titles even when searching by IMDB/TVDB ID.\nWhen true, both ID and title must" displayname:"Verify Title On ID Search" longcomment:"Verify release titles even when searching by IMDB/TVDB ID.\nWhen true, both ID and title must match for a release to be accepted.\nWhen false, only the ID needs to match (faster but less accurate).\nUseful when trust_with_imdb_ids or trust_with_tvdb_ids is enabled.\nHelps prevent incorrect matches from indexers with unreliable IDs.\nDefault: false (ID matching only)" toml:"check_title_on_id_search"`
@@ -1519,6 +1760,8 @@ type PathsConfig struct {
 
 	// DetectAudioLanguage lets untagged audio tracks be identified by listening
 	DetectAudioLanguage bool `comment:"Detect the spoken language of audio tracks without a language tag (or tagged und).\nNeeds whisper_url" displayname:"Detect Audio Language" longcomment:"Detect the spoken language of audio tracks without a language tag (or tagged und).\nThree short clips per untagged track are sent to the Whisper service from whisper_url in [general];\nthe detected language then replaces the missing tag for the allowed_languages check.\nTracks whose language cannot be determined keep counting as untagged.\nAudiobooks: a single file gets three clips over its runtime, several files one clip each from three files spread over the book.\nNeeds whisper_url and ffmpeg.\nDefault: false" toml:"detect_audio_language"`
+	// AudioLanguageSource is what decides a track's language with detect_audio_language: tags or whisper
+	AudioLanguageSource string `comment:"What decides the audio language with detect_audio_language: tags (the track's language tag, Whisper only without one) or whisper (Whisper listens to every track, the tag only when it isn't sure).\nDefault: tags" displayname:"Audio Language Source" longcomment:"How detect_audio_language finds the language of an audio track:\ntags: the track's language tag counts; Whisper only listens to tracks without one (or tagged und). Fast, but a wrongly tagged track (German tagged, English spoken) passes.\nwhisper: Whisper listens to every track and its result counts; the tag is only used when Whisper isn't sure or whisper_url can't be reached. Catches wrong tags, but sends three clips per track to Whisper.\nAudiobooks the same: the files' tags, or the book listened to first.\nNeeds detect_audio_language and whisper_url.\nDefault: tags" toml:"audio_language_source"`
 	// DeleteDisallowed indicates if media with disallowed strings should be deleted, default false
 	DeleteDisallowed bool `comment:"Automatically delete files containing disallowed strings.\nWhen true, files matching disallowed patterns are deleted after download.\nWhen" displayname:"Delete Disallowed Files" longcomment:"Automatically delete files containing disallowed strings.\nWhen true, files matching disallowed patterns are deleted after download.\nWhen false, files are kept but not organized (safer option).\nOnly affects files matching strings in the disallowed list.\nCaution: This permanently deletes files - use with care.\nDefault: false" toml:"delete_disallowed"`
 	// CheckRuntime indicates if runtime should be checked before import, default false
@@ -1597,6 +1840,8 @@ type QualityConfig struct {
 	WantedAudio []string `comment:"List of acceptable audio codecs and formats for this profile.\nReleases not matching these audio specifications" displayname:"Accepted Audio Codecs" longcomment:"List of acceptable audio codecs and formats for this profile.\nReleases not matching these audio specifications will be rejected.\nLeave empty to accept all audio formats without filtering.\nCommon values: 'DTS', 'AC3', 'AAC', 'FLAC', 'TrueHD', 'Atmos'\nExample: ['DTS', 'TrueHD', 'Atmos'] for high-quality audio only" multiline:"true" toml:"wanted_audio"`
 	// WantedCodec is video codecs which are wanted - others are skipped - empty = allow all
 	WantedCodec []string `comment:"List of acceptable video codecs for this profile.\nReleases not matching these video encoding standards will" displayname:"Accepted Video Codecs" longcomment:"List of acceptable video codecs for this profile.\nReleases not matching these video encoding standards will be rejected.\nLeave empty to accept all video codecs without filtering.\nCommon values: 'x264', 'x265', 'H.264', 'H.265', 'HEVC', 'AV1'\nExample: ['x265', 'HEVC'] for modern efficient encoding only" multiline:"true" toml:"wanted_codec"`
+	// WantedSystem are the game systems wanted games may be added for - empty = all
+	WantedSystem []string `comment:"Game systems wanted games may be added for (snes, gba, psx, dos, windows, ...).\nEmpty: all systems; only used by [[media.games]] groups" displayname:"Accepted Game Systems" longcomment:"Game systems that wanted games may be added for on the Games page, for the [[media.games]] groups using this quality profile. The Add game dialog offers only these systems, and wanted games of other systems are not searched.\nUse the system ids of the ROM folders: nes, snes, n64, gb, gbc, gba, nds, psx, segaMD, segaMS, segaGG, segaCD, sega32x, segaSaturn, atari2600, lynx, pce, arcade, dos, windows, ...\nEmpty: all systems.\nExample: ['snes', 'gba', 'psx', 'dos']" toml:"wanted_system"`
 	// WantedResolutionLen is the length of the WantedResolution slice
 	WantedResolutionLen int `toml:"-"`
 	// WantedQualityLen is the length of the WantedQuality slice
@@ -1655,7 +1900,7 @@ type QualityConfig struct {
 
 	// Indexer is a []QualityIndexerConfig for configs of the indexers to be used for this quality
 	Indexer    []QualityIndexerConfig `comment:"List of indexer configurations specific to this quality profile.\nDefines which indexers to use and their" displayname:"Indexer Configurations" longcomment:"List of indexer configurations specific to this quality profile.\nDefines which indexers to use and their specific settings for this profile.\nEach entry maps to an indexer template and can override default settings.\nAllows different search strategies per quality profile.\nRequired - must specify at least one indexer for searches to work." toml:"indexers"`
-	IndexerCfg []*IndexersConfig      `toml:"-"`
+	IndexerCfg []*IndexersConfig      `                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             toml:"-"`
 
 	// TitleStripSuffixForSearchLen is a int for the length of the TitleStripSuffixForSearch slice
 	TitleStripSuffixForSearchLen int `toml:"-"`
@@ -1935,6 +2180,7 @@ func (cfgp *MediaTypeConfig) GetMediaListsEntryListID(listname string) int {
 
 	if cfgp == nil {
 		logger.Logtype("error", 0).Msg("the config couldnt be found")
+
 		return -1
 	}
 
@@ -1964,10 +2210,6 @@ func (cfgp *MediaTypeConfig) GetMediaQualityConfigStr(str string) *QualityConfig
 	return GetSettingsQuality(str)
 }
 
-// Getlistnamefilterignore returns a SQL WHERE clause to filter movies
-// by list name ignore lists. If the list has ignore lists configured,
-// it will generate a clause to exclude movies in those lists.
-// Otherwise returns empty string.
 // GetTmdbPages returns how many TMDB result pages to request, defaulting to a
 // single page when unset so an existing config keeps its current behaviour.
 func (l *ListsConfig) GetTmdbPages() int {
@@ -1978,6 +2220,10 @@ func (l *ListsConfig) GetTmdbPages() int {
 	return l.TmdbPages
 }
 
+// Getlistnamefilterignore returns a SQL WHERE clause to filter movies
+// by list name ignore lists. If the list has ignore lists configured,
+// it will generate a clause to exclude movies in those lists.
+// Otherwise returns empty string.
 func (list *MediaListsConfig) Getlistnamefilterignore() string {
 	if list.IgnoreMapListsLen >= 1 {
 		return ("listname in (?" + list.IgnoreMapListsQu + ") and ")

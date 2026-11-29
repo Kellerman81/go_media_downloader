@@ -128,7 +128,14 @@ func TestQueueOperationReturnsFailure(t *testing.T) {
 	defer Shutdown()
 
 	// Unregistered MapType.
-	if QueueOperation(SyncOperation{OpType: OpSyncMapAdd, MapType: MapTypeTwoInt, Key: "x", Value: []DbstaticOneStringTwoInt{}}) {
+	if QueueOperation(
+		SyncOperation{
+			OpType:  OpSyncMapAdd,
+			MapType: MapTypeTwoInt,
+			Key:     "x",
+			Value:   []DbstaticOneStringTwoInt{},
+		},
+	) {
 		t.Error("expected failure for unregistered MapType")
 	}
 
@@ -136,7 +143,9 @@ func TestQueueOperationReturnsFailure(t *testing.T) {
 	sm := NewSyncMap[[]string](10)
 	RegisterSyncMap(MapTypeString, sm)
 
-	if QueueOperation(SyncOperation{OpType: OpSyncMapAdd, MapType: MapTypeString, Key: "x", Value: 42}) {
+	if QueueOperation(
+		SyncOperation{OpType: OpSyncMapAdd, MapType: MapTypeString, Key: "x", Value: 42},
+	) {
 		t.Error("expected failure for mismatched value type")
 	}
 	if sm.Check("x") {
@@ -144,7 +153,14 @@ func TestQueueOperationReturnsFailure(t *testing.T) {
 	}
 
 	// A well-formed operation still succeeds.
-	if !QueueOperation(SyncOperation{OpType: OpSyncMapAdd, MapType: MapTypeString, Key: "y", Value: []string{"ok"}}) {
+	if !QueueOperation(
+		SyncOperation{
+			OpType:  OpSyncMapAdd,
+			MapType: MapTypeString,
+			Key:     "y",
+			Value:   []string{"ok"},
+		},
+	) {
 		t.Error("expected success for well-formed operation")
 	}
 }
@@ -897,7 +913,8 @@ func TestQueueAtomicStringOps(t *testing.T) {
 	sm := NewSyncMap[[]string](4)
 	RegisterSyncMap(MapTypeString, sm)
 
-	if !QueueAtomicAppendString(MapTypeString, "k", "a") || !QueueAtomicAppendString(MapTypeString, "k", "b") ||
+	if !QueueAtomicAppendString(MapTypeString, "k", "a") ||
+		!QueueAtomicAppendString(MapTypeString, "k", "b") ||
 		!QueueAtomicAppendString(MapTypeString, "k", "a") {
 		t.Fatal("append reported failure")
 	}
@@ -906,7 +923,8 @@ func TestQueueAtomicStringOps(t *testing.T) {
 		t.Fatalf("after append = %v, want [a b] (duplicates skipped)", got)
 	}
 
-	if !QueueAtomicRemoveString(MapTypeString, "k", "a") || !QueueAtomicRemoveString(MapTypeString, "k", "zz") ||
+	if !QueueAtomicRemoveString(MapTypeString, "k", "a") ||
+		!QueueAtomicRemoveString(MapTypeString, "k", "zz") ||
 		!QueueAtomicRemoveString(MapTypeString, "missing", "a") {
 		t.Fatal("remove reported failure")
 	}
@@ -918,7 +936,8 @@ func TestQueueAtomicStringOps(t *testing.T) {
 	// Atomic string ops only apply to the string map type.
 	RegisterSyncMap(MapTypeTwoString, NewSyncMap[[]DbstaticTwoStringOneInt](1))
 
-	if QueueAtomicAppendString(MapTypeTwoString, "k", "a") || QueueAtomicRemoveString(MapTypeTwoString, "k", "a") {
+	if QueueAtomicAppendString(MapTypeTwoString, "k", "a") ||
+		QueueAtomicRemoveString(MapTypeTwoString, "k", "a") {
 		t.Error("atomic string op on a non-string map reported success")
 	}
 }
@@ -992,7 +1011,10 @@ func TestQueueDeleteFuncsAllMapTypes(t *testing.T) {
 
 	two.Add("k", []DbstaticTwoStringOneInt{{Str1: "a"}}, 0, false, 0)
 
-	if !QueueSyncMapDeleteFunc(MapTypeTwoString, func(v []DbstaticTwoStringOneInt) bool { return len(v) == 1 }) ||
+	if !QueueSyncMapDeleteFunc(
+		MapTypeTwoString,
+		func(v []DbstaticTwoStringOneInt) bool { return len(v) == 1 },
+	) ||
 		two.Check("k") {
 		t.Error("typed DeleteFunc on twostring map failed")
 	}

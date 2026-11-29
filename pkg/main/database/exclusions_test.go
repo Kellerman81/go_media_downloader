@@ -41,7 +41,10 @@ func TestImportExclusions(t *testing.T) {
 		t.Fatalf("exclusions: %+v", ex)
 	}
 
-	if err := DeleteImportExclusion(&ex[0].ID); err != nil || ImportExcluded("movie", "movie_DE", new(uint(1))) {
+	if err := DeleteImportExclusion(
+		&ex[0].ID,
+	); err != nil ||
+		ImportExcluded("movie", "movie_DE", new(uint(1))) {
 		t.Errorf("still excluded after removing: %v", err)
 	}
 }
@@ -50,7 +53,13 @@ func TestImportExclusions(t *testing.T) {
 func TestMonitoredCollections(t *testing.T) {
 	useUsersTestDB(t)
 
-	if err := MonitorCollection(10, "Saga", "EN List", true); err != nil || !CollectionMonitored(10, "en list") {
+	if err := MonitorCollection(
+		10,
+		"Saga",
+		"EN List",
+		true,
+	); err != nil ||
+		!CollectionMonitored(10, "en list") {
 		t.Fatalf("monitored: %v", err)
 	}
 
@@ -62,7 +71,13 @@ func TestMonitoredCollections(t *testing.T) {
 		t.Errorf("collections: %+v", m)
 	}
 
-	if err := MonitorCollection(10, "", "EN List", false); err != nil || CollectionMonitored(10, "EN List") {
+	if err := MonitorCollection(
+		10,
+		"",
+		"EN List",
+		false,
+	); err != nil ||
+		CollectionMonitored(10, "EN List") {
 		t.Errorf("still monitored: %v", err)
 	}
 }
@@ -89,22 +104,46 @@ func TestSearchExclusionCandidates(t *testing.T) {
 	}
 
 	got := SearchExclusionCandidates("movie", "movie_EN", []string{"en watch"}, "the matrix", 10)
-	if len(got) != 2 || got[0].DBID != 2 || !got[0].Excluded || got[0].Year != 1999 || got[0].Listed ||
-		got[1].DBID != 1 || got[1].Excluded || !got[1].Listed {
+	if len(got) != 2 || got[0].DBID != 2 || !got[0].Excluded || got[0].Year != 1999 ||
+		got[0].Listed ||
+		got[1].DBID != 1 ||
+		got[1].Excluded ||
+		!got[1].Listed {
 		t.Errorf("by title: %+v", got)
 	}
 
 	// The copy shares the excluded IMDb ID; another group has no exclusion.
-	if got := SearchExclusionCandidates("movie", "movie_DE", nil, "tt0133093", 10); len(got) != 2 || got[0].Excluded || got[1].Excluded {
+	if got := SearchExclusionCandidates(
+		"movie",
+		"movie_DE",
+		nil,
+		"tt0133093",
+		10,
+	); len(got) != 2 || got[0].Excluded ||
+		got[1].Excluded {
 		t.Errorf("by id in another group: %+v", got)
 	}
 
-	if got := SearchExclusionCandidates("movie", "movie_EN", nil, "tt0133093", 10); len(got) != 2 || !got[0].Excluded || !got[1].Excluded {
+	if got := SearchExclusionCandidates(
+		"movie",
+		"movie_EN",
+		nil,
+		"tt0133093",
+		10,
+	); len(got) != 2 || !got[0].Excluded ||
+		!got[1].Excluded {
 		t.Errorf("by id: %+v", got)
 	}
 
-	if got := SearchExclusionCandidates("series", "serie_EN", nil, "77", 10); len(got) != 1 || got[0].Title != "The Matrix Show" ||
-		got[0].Year != 2010 || got[0].ExtID != "77" {
+	if got := SearchExclusionCandidates(
+		"series",
+		"serie_EN",
+		nil,
+		"77",
+		10,
+	); len(got) != 1 || got[0].Title != "The Matrix Show" ||
+		got[0].Year != 2010 ||
+		got[0].ExtID != "77" {
 		t.Errorf("series by TVDB ID: %+v", got)
 	}
 

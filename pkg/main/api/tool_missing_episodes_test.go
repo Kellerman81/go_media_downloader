@@ -46,17 +46,33 @@ func TestHandleMissingEpisodesFilters(t *testing.T) {
 		name, form string
 		want       int
 	}{
-		{"one series, aired, any date", "missing_SerieID=1&missing_OnlyAired=on&missing_DateRange=all", 4},
-		{"one series, aired, last 30 days", "missing_SerieID=1&missing_OnlyAired=on&missing_DateRange=30", 3},
+		{
+			"one series, aired, any date",
+			"missing_SerieID=1&missing_OnlyAired=on&missing_DateRange=all",
+			4,
+		},
+		{
+			"one series, aired, last 30 days",
+			"missing_SerieID=1&missing_OnlyAired=on&missing_DateRange=30",
+			3,
+		},
 		{"one series, not only aired", "missing_SerieID=1&missing_DateRange=all", 5},
-		{"all series, aired, any date", "missing_SerieID=&missing_OnlyAired=on&missing_DateRange=all", 5},
+		{
+			"all series, aired, any date",
+			"missing_SerieID=&missing_OnlyAired=on&missing_DateRange=all",
+			5,
+		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
 			ctx, _ := gin.CreateTestContext(w)
-			ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/missing-episodes", strings.NewReader(tc.form))
+			ctx.Request = httptest.NewRequest(
+				http.MethodPost,
+				"/api/admin/missing-episodes",
+				strings.NewReader(tc.form),
+			)
 			ctx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 			HandleMissingEpisodes(ctx)
@@ -64,7 +80,11 @@ func TestHandleMissingEpisodesFilters(t *testing.T) {
 			want := fmt.Sprintf("<td>Missing Episodes:</td><td>%d</td>", tc.want)
 			if !strings.Contains(w.Body.String(), want) {
 				i := strings.Index(w.Body.String(), "Missing Episodes:")
-				t.Errorf("want %q, got %q", want, w.Body.String()[max(i, 0):min(max(i, 0)+60, w.Body.Len())])
+				t.Errorf(
+					"want %q, got %q",
+					want,
+					w.Body.String()[max(i, 0):min(max(i, 0)+60, w.Body.Len())],
+				)
 			}
 		})
 	}

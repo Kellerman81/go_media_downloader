@@ -100,10 +100,21 @@ func TestWriteTagsKeepsCover(t *testing.T) {
 	for ext, codec := range fixtures {
 		t.Run(ext, func(t *testing.T) {
 			path := filepath.Join(dir, "a"+ext)
-			genFixture(t, append(append([]string{"-f", "lavfi", "-i", "sine=frequency=440:duration=2"}, codec...), path)...)
+			genFixture(
+				t,
+				append(
+					append(
+						[]string{"-f", "lavfi", "-i", "sine=frequency=440:duration=2"},
+						codec...),
+					path,
+				)...)
 
 			ctx := context.Background()
-			if err := WriteTags(ctx, path, &AudioTags{Title: "First", CoverData: cover, CoverMIME: "image/jpeg"}); err != nil {
+			if err := WriteTags(
+				ctx,
+				path,
+				&AudioTags{Title: "First", CoverData: cover, CoverMIME: "image/jpeg"},
+			); err != nil {
 				t.Fatal(err)
 			}
 
@@ -111,7 +122,11 @@ func TestWriteTagsKeepsCover(t *testing.T) {
 				t.Fatalf("cover not written (%d bytes)", len(got))
 			}
 
-			if err := WriteTags(ctx, path, &AudioTags{Title: "Second", Artist: "Someone"}); err != nil {
+			if err := WriteTags(
+				ctx,
+				path,
+				&AudioTags{Title: "Second", Artist: "Someone"},
+			); err != nil {
 				t.Fatal(err)
 			}
 

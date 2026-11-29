@@ -36,7 +36,10 @@ func albumOrganizer(lib, dl string, replaceLower, moveReplaced bool) *Organizer 
 	}
 
 	return &Organizer{
-		Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeMusic, DataMap: map[int]*config.MediaDataConfig{0: {CfgPath: target}}},
+		Cfgp: &config.MediaTypeConfig{
+			IsType:  config.MediaTypeMusic,
+			DataMap: map[int]*config.MediaDataConfig{0: {CfgPath: target}},
+		},
 		sourcepathCfg: &config.PathsConfig{
 			Name: "music nzb", Path: dl,
 			AllowedAudioExtensions: []string{".flac", ".mp3"}, AllowedAudioExtensionsLen: 2,
@@ -54,11 +57,23 @@ func TestMoveAlbumIntoPlaceReplacesWholeAlbum(t *testing.T) {
 		base := t.TempDir()
 		lib, dl := filepath.Join(base, "Music"), filepath.Join(base, "dl")
 		oldDir := filepath.Join(lib, "G", "General Base", "In Trance (1992)")
-		oldTracks := []string{filepath.Join(oldDir, "CD1", "01 - In Trance.mp3"), filepath.Join(oldDir, "CD1", "02 - Base Of Love.mp3")}
-		writeFiles(t, append(oldTracks, filepath.Join(oldDir, "cover.jpg"), filepath.Join(oldDir, "CD1", "album.cue"))...)
+		oldTracks := []string{
+			filepath.Join(oldDir, "CD1", "01 - In Trance.mp3"),
+			filepath.Join(oldDir, "CD1", "02 - Base Of Love.mp3"),
+		}
+		writeFiles(
+			t,
+			append(
+				oldTracks,
+				filepath.Join(oldDir, "cover.jpg"),
+				filepath.Join(oldDir, "CD1", "album.cue"),
+			)...)
 
 		rel := filepath.Join(dl, "General_Base-In_Trance-WEB-FLAC")
-		newTracks := []string{filepath.Join(rel, "01-in_trance.flac"), filepath.Join(rel, "02-base_of_love.flac")}
+		newTracks := []string{
+			filepath.Join(rel, "01-in_trance.flac"),
+			filepath.Join(rel, "02-base_of_love.flac"),
+		}
 		writeFiles(t, newTracks...)
 
 		var old []database.AudioFilePrio
@@ -68,13 +83,24 @@ func TestMoveAlbumIntoPlaceReplacesWholeAlbum(t *testing.T) {
 
 		s := albumOrganizer(lib, dl, !moveReplaced, moveReplaced)
 		target := filepath.Join(lib, "G", "General Base", "In Trance")
-		o := &Organizerdata{Folder: rel, MediaFiles: newTracks, Filenames: []string{"01 - In Trance", "02 - Base Of Love"}, Foldername: filepath.Join("G", "General Base", "In Trance")}
+		o := &Organizerdata{
+			Folder:     rel,
+			MediaFiles: newTracks,
+			Filenames:  []string{"01 - In Trance", "02 - Base Of Love"},
+			Foldername: filepath.Join("G", "General Base", "In Trance"),
+		}
 
 		if _, err := s.moveAlbumIntoPlace(context.Background(), rel, o, old, true); err != nil {
 			t.Fatal(err)
 		}
 
-		if got := listDir(t, target); !slices.Equal(got, []string{"01 - In Trance.flac", "02 - Base Of Love.flac"}) {
+		if got := listDir(
+			t,
+			target,
+		); !slices.Equal(
+			got,
+			[]string{"01 - In Trance.flac", "02 - Base Of Love.flac"},
+		) {
 			t.Errorf("move=%t: new album = %v", moveReplaced, got)
 		}
 
@@ -153,11 +179,17 @@ func TestAppendRenameLogKeepsEarlierEntries(t *testing.T) {
 }
 
 func TestBuildAlbumDataConfigCopiesRecThresholds(t *testing.T) {
-	cfgp := &config.MediaTypeConfig{Data: []config.MediaDataConfig{{StrongRecThresh: 0.07, MediumRecThresh: 0.5}}}
+	cfgp := &config.MediaTypeConfig{
+		Data: []config.MediaDataConfig{{StrongRecThresh: 0.07, MediumRecThresh: 0.5}},
+	}
 
 	got := AlbumDataConfig(&config.MediaDataImportConfig{MediumRecThresh: 0.4}, cfgp)
 	if got.MediumRecThresh != 0.4 || got.StrongRecThresh != 0.07 {
-		t.Errorf("thresholds = %v / %v, want 0.07 / 0.4 (import wins, data fills gaps)", got.StrongRecThresh, got.MediumRecThresh)
+		t.Errorf(
+			"thresholds = %v / %v, want 0.07 / 0.4 (import wins, data fills gaps)",
+			got.StrongRecThresh,
+			got.MediumRecThresh,
+		)
 	}
 }
 
@@ -196,7 +228,13 @@ func TestAlbumUpgradeCheck(t *testing.T) {
 		t.Errorf("check = %+v, want allowed without priorities and 1 new file", check)
 	}
 
-	if check := albumUpgradeCheck(&config.MediaTypeConfig{}, 0, album, old[1:]); len(check.Existing) != 0 || !check.Allowed {
+	if check := albumUpgradeCheck(
+		&config.MediaTypeConfig{},
+		0,
+		album,
+		old[1:],
+	); len(check.Existing) != 0 ||
+		!check.Allowed {
 		t.Errorf("only stale rows: check = %+v, want no existing files and allowed", check)
 	}
 }
@@ -205,7 +243,10 @@ func TestAssignAudiobookChapters(t *testing.T) {
 	chapters := func(lengths ...int64) []apiexternal_v2.AudiobookChapter {
 		out := make([]apiexternal_v2.AudiobookChapter, len(lengths))
 		for i, l := range lengths {
-			out[i] = apiexternal_v2.AudiobookChapter{Title: "Kapitel " + strconv.Itoa(i+1), LengthMs: l}
+			out[i] = apiexternal_v2.AudiobookChapter{
+				Title:    "Kapitel " + strconv.Itoa(i+1),
+				LengthMs: l,
+			}
 		}
 
 		return out
@@ -231,14 +272,17 @@ func TestAssignAudiobookChapters(t *testing.T) {
 		{
 			"same count: by position",
 			chapters(100_000, 200_000), files(150_000, 150_000),
-			[]string{"Kapitel 1", "Kapitel 2"}, [][2]int{{1, 1}, {2, 2}},
+			[]string{"Kapitel 1", "Kapitel 2"},
+			[][2]int{{1, 1}, {2, 2}},
 			"one file per chapter",
 		},
 		{
 			// Chapters of 10 and 5 min, files of 5 min: three files.
 			"more files: chapter each file starts in",
-			chapters(600_000, 300_000), files(300_000, 300_000, 300_000),
-			[]string{"Kapitel 1", "Kapitel 1", "Kapitel 2"}, [][2]int{{1, 1}, {1, 1}, {2, 2}},
+			chapters(600_000, 300_000),
+			files(300_000, 300_000, 300_000),
+			[]string{"Kapitel 1", "Kapitel 1", "Kapitel 2"},
+			[][2]int{{1, 1}, {1, 1}, {2, 2}},
 			"3 files for 2 chapters, mapped by runtime (files 0:15:00, chapters 0:15:00, difference 0.0s)",
 		},
 		{
@@ -246,20 +290,26 @@ func TestAssignAudiobookChapters(t *testing.T) {
 			// each file on the two chapters it holds.
 			"fewer files: first chapter of each file",
 			chapters(300_000, 300_000, 300_000, 300_000), files(599_500, 599_500),
-			[]string{"Kapitel 1", "Kapitel 3"}, [][2]int{{1, 2}, {3, 4}},
+			[]string{"Kapitel 1", "Kapitel 3"},
+			[][2]int{{1, 2}, {3, 4}},
 			"2 files for 4 chapters",
 		},
 		{
 			"chapter with Duration only",
-			[]apiexternal_v2.AudiobookChapter{{Title: "A", Duration: time.Minute}, {Title: "B", Duration: time.Minute}},
+			[]apiexternal_v2.AudiobookChapter{
+				{Title: "A", Duration: time.Minute},
+				{Title: "B", Duration: time.Minute},
+			},
 			files(30_000, 30_000, 60_000),
-			[]string{"A", "A", "B"}, [][2]int{{1, 1}, {1, 1}, {2, 2}},
+			[]string{"A", "A", "B"},
+			[][2]int{{1, 1}, {1, 1}, {2, 2}},
 			"mapped by runtime",
 		},
 		{
 			"single file: all chapters",
 			chapters(100_000, 200_000), files(300_000),
-			[]string{"Kapitel 1"}, [][2]int{{1, 2}},
+			[]string{"Kapitel 1"},
+			[][2]int{{1, 2}},
 			"one file for all 2 chapters",
 		},
 	}
@@ -271,7 +321,10 @@ func TestAssignAudiobookChapters(t *testing.T) {
 		}
 
 		for i := range tc.tracks {
-			if span := [2]int{tc.tracks[i].ChapterFirst, tc.tracks[i].ChapterLast}; span != tc.spans[i] {
+			if span := [2]int{
+				tc.tracks[i].ChapterFirst,
+				tc.tracks[i].ChapterLast,
+			}; span != tc.spans[i] {
 				t.Errorf("%s: track %d covers %v, want %v", tc.name, i+1, span, tc.spans[i])
 			}
 		}
@@ -297,7 +350,11 @@ func TestWriteChapterSpan(t *testing.T) {
 
 	for _, tc := range cases {
 		var b strings.Builder
-		writeChapterSpan(&b, &parser_v2.TrackInfo{ChapterFirst: tc.first, ChapterLast: tc.last}, titles)
+		writeChapterSpan(
+			&b,
+			&parser_v2.TrackInfo{ChapterFirst: tc.first, ChapterLast: tc.last},
+			titles,
+		)
 
 		if b.String() != tc.want {
 			t.Errorf("%d-%d: got %q, want %q", tc.first, tc.last, b.String(), tc.want)
@@ -306,8 +363,14 @@ func TestWriteChapterSpan(t *testing.T) {
 }
 
 func TestEmbeddedChapterNote(t *testing.T) {
-	own := []tags.Chapter{{Title: "001 - Kapitel 1.1", RuntimeMS: 1000}, {Title: "002 - Kapitel 1.2", StartMS: 1000, RuntimeMS: 1000}}
-	titled := []tags.Chapter{{Title: "Kapitel 1", RuntimeMS: 1000}, {Title: "Kapitel 1", StartMS: 1000, RuntimeMS: 1000}}
+	own := []tags.Chapter{
+		{Title: "001 - Kapitel 1.1", RuntimeMS: 1000},
+		{Title: "002 - Kapitel 1.2", StartMS: 1000, RuntimeMS: 1000},
+	}
+	titled := []tags.Chapter{
+		{Title: "Kapitel 1", RuntimeMS: 1000},
+		{Title: "Kapitel 1", StartMS: 1000, RuntimeMS: 1000},
+	}
 	replaced := []tags.Chapter{{Title: "Kapitel 1", RuntimeMS: 2000}}
 
 	tests := []struct {
@@ -318,12 +381,24 @@ func TestEmbeddedChapterNote(t *testing.T) {
 	}{
 		{"no chapters", parser_v2.TrackInfo{}, 3, ""},
 		{"kept", parser_v2.TrackInfo{Chapters: own}, 3, "its 2 embedded chapters are kept"},
-		{"same cuts", parser_v2.TrackInfo{Chapters: own, ReleaseChapters: titled}, 2,
-			"its 2 embedded chapters get the book's chapter titles"},
-		{"titled by start", parser_v2.TrackInfo{Chapters: own, ReleaseChapters: titled}, 1,
-			"its 2 embedded chapters are kept, each titled after the book chapter it starts in"},
-		{"replaced", parser_v2.TrackInfo{Chapters: own, ReleaseChapters: replaced}, 1,
-			"its 2 embedded chapters are replaced by the book's 1, start times scaled to the file's runtime"},
+		{
+			"same cuts",
+			parser_v2.TrackInfo{Chapters: own, ReleaseChapters: titled},
+			2,
+			"its 2 embedded chapters get the book's chapter titles",
+		},
+		{
+			"titled by start",
+			parser_v2.TrackInfo{Chapters: own, ReleaseChapters: titled},
+			1,
+			"its 2 embedded chapters are kept, each titled after the book chapter it starts in",
+		},
+		{
+			"replaced",
+			parser_v2.TrackInfo{Chapters: own, ReleaseChapters: replaced},
+			1,
+			"its 2 embedded chapters are replaced by the book's 1, start times scaled to the file's runtime",
+		},
 	}
 
 	for _, tt := range tests {
@@ -335,7 +410,10 @@ func TestEmbeddedChapterNote(t *testing.T) {
 
 func TestCollectAlbumFolders(t *testing.T) {
 	cfgp := &config.MediaTypeConfig{IsType: config.MediaTypeAudiobook}
-	pathCfg := &config.PathsConfig{AllowedAudioExtensions: []string{".mp3"}, AllowedAudioExtensionsLen: 1}
+	pathCfg := &config.PathsConfig{
+		AllowedAudioExtensions:    []string{".mp3"},
+		AllowedAudioExtensionsLen: 1,
+	}
 
 	mk := func(t *testing.T, files ...string) string {
 		t.Helper()
@@ -379,7 +457,11 @@ func TestCollectAlbumFolders(t *testing.T) {
 		want  []string
 	}{
 		{"audio at the top", []string{"01.mp3", "cover.jpg"}, []string{"."}},
-		{"artist/album nesting", []string{"A/01.mp3", "B/01.mp3", "C/info.txt"}, []string{"A", "B"}},
+		{
+			"artist/album nesting",
+			[]string{"A/01.mp3", "B/01.mp3", "C/info.txt"},
+			[]string{"A", "B"},
+		},
 		{"disc set", []string{"CD1/01.mp3", "CD2/01.mp3"}, []string{"."}},
 		// No album anywhere below: the folder itself, to be unpacked or
 		// moved to move_unprocessed as no_files.
@@ -390,7 +472,13 @@ func TestCollectAlbumFolders(t *testing.T) {
 
 	for _, tt := range tests {
 		root := mk(t, tt.files...)
-		if got := rel(root, CollectAlbumFolders(context.Background(), root, cfgp, pathCfg)); !slices.Equal(got, tt.want) {
+		if got := rel(
+			root,
+			CollectAlbumFolders(context.Background(), root, cfgp, pathCfg),
+		); !slices.Equal(
+			got,
+			tt.want,
+		) {
 			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}
 	}

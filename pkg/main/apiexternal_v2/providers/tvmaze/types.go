@@ -133,7 +133,7 @@ func convertShowToDetails(show *tvmazeShow) *apiexternal_v2.SeriesDetails {
 	}
 
 	// Convert network
-	networks := []apiexternal_v2.Network{}
+	networks := make([]apiexternal_v2.Network, 0)
 	if show.Network != nil {
 		networks = append(networks, apiexternal_v2.Network{
 			ID:            show.Network.ID,

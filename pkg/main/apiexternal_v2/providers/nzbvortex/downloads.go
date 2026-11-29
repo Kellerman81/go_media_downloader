@@ -58,7 +58,14 @@ func (p *Provider) queue(ctx context.Context) ([]queueItem, error) {
 		}
 
 		q := url.Values{"sessionid": {sid}, "limitDone": {"100"}}
-		if err := p.MakeRequest(ctx, http.MethodGet, "/nzb?"+q.Encode(), nil, &resp, nil); err != nil {
+		if err := p.MakeRequest(
+			ctx,
+			http.MethodGet,
+			"/nzb?"+q.Encode(),
+			nil,
+			&resp,
+			nil,
+		); err != nil {
 			return nil, err
 		}
 
@@ -72,7 +79,9 @@ func (p *Provider) queue(ctx context.Context) ([]queueItem, error) {
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister, keyed by the
 // add_uuid AddNZBURL returns.
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	items, err := p.queue(ctx)
 	if err != nil {
 		return nil, err
@@ -96,7 +105,11 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData boo
 	}
 
 	for _, it := range items {
-		if apiexternal_v2.NormalizeDownloadID(it.AddUUID) != apiexternal_v2.NormalizeDownloadID(id) {
+		if apiexternal_v2.NormalizeDownloadID(
+			it.AddUUID,
+		) != apiexternal_v2.NormalizeDownloadID(
+			id,
+		) {
 			continue
 		}
 
@@ -110,7 +123,14 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData boo
 			return err
 		}
 
-		return p.MakeRequest(ctx, http.MethodGet, "/nzb/"+strconv.Itoa(it.ID)+action+"?sessionid="+url.QueryEscape(sid), nil, nil, nil)
+		return p.MakeRequest(
+			ctx,
+			http.MethodGet,
+			"/nzb/"+strconv.Itoa(it.ID)+action+"?sessionid="+url.QueryEscape(sid),
+			nil,
+			nil,
+			nil,
+		)
 	}
 
 	return errNotQueued

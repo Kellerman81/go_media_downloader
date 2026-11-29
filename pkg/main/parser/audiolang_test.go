@@ -41,7 +41,13 @@ func TestClipStarts(t *testing.T) {
 }
 
 func TestLanguageNames(t *testing.T) {
-	if got := languageNames("de", "german"); !slices.Equal(got, []string{"de", "ger", "deu", "German", "Deutsch"}) {
+	if got := languageNames(
+		"de",
+		"german",
+	); !slices.Equal(
+		got,
+		[]string{"de", "ger", "deu", "German", "Deutsch"},
+	) {
 		t.Errorf("languageNames(de) = %v", got)
 	}
 
@@ -114,16 +120,21 @@ func testVideo(t *testing.T) string {
 func TestDetectAudioLanguages(t *testing.T) {
 	file := testVideo(t)
 
-	det := &fakeDetector{answers: []whisper.Detection{{Name: "english", Code: "en", Confidence: 0.95}}}
+	det := &fakeDetector{
+		answers: []whisper.Detection{{Name: "english", Code: "en", Confidence: 0.95}},
+	}
 	useDetector(t, det)
 
-	languages, names, err := DetectAudioLanguages(context.Background(), file)
+	languages, names, err := DetectAudioLanguages(context.Background(), file, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	if !slices.Equal(languages, []string{"ger", "eng"}) {
-		t.Errorf("languages = %v, want the German tag kept and the untagged track as eng", languages)
+		t.Errorf(
+			"languages = %v, want the German tag kept and the untagged track as eng",
+			languages,
+		)
 	}
 
 	if !slices.Equal(names, []string{"en", "eng", "English"}) {
@@ -131,7 +142,11 @@ func TestDetectAudioLanguages(t *testing.T) {
 	}
 
 	if det.clips != len(langClipPositions) {
-		t.Errorf("%d clips sent, want %d (the tagged track must not be checked)", det.clips, len(langClipPositions))
+		t.Errorf(
+			"%d clips sent, want %d (the tagged track must not be checked)",
+			det.clips,
+			len(langClipPositions),
+		)
 	}
 }
 
@@ -145,7 +160,7 @@ func TestDetectAudioLanguagesUnsure(t *testing.T) {
 		{Code: "de", Confidence: 0.5},
 	}})
 
-	languages, names, err := DetectAudioLanguages(context.Background(), file)
+	languages, names, err := DetectAudioLanguages(context.Background(), file, false)
 	if err != nil || languages != nil || names != nil {
 		t.Errorf("unsure detection changed the result: %v, %v, %v", languages, names, err)
 	}
@@ -154,7 +169,11 @@ func TestDetectAudioLanguagesUnsure(t *testing.T) {
 func TestDetectAudioLanguagesDisabled(t *testing.T) {
 	useDetector(t, nil)
 
-	languages, names, err := DetectAudioLanguages(context.Background(), "/does/not/exist.mkv")
+	languages, names, err := DetectAudioLanguages(
+		context.Background(),
+		"/does/not/exist.mkv",
+		false,
+	)
 	if err != nil || languages != nil || names != nil {
 		t.Errorf("without whisper_url: %v, %v, %v", languages, names, err)
 	}
@@ -194,12 +213,22 @@ func testChapters(t *testing.T, n int, seconds, language string) []string {
 	for i := range files {
 		files[i] = filepath.Join(dir, fmt.Sprintf("%02d.m4a", i+1))
 
-		args := []string{"-v", "error", "-f", "lavfi", "-i", "sine=duration=" + seconds, "-c:a", "aac"}
+		args := []string{
+			"-v",
+			"error",
+			"-f",
+			"lavfi",
+			"-i",
+			"sine=duration=" + seconds,
+			"-c:a",
+			"aac",
+		}
 		if language != "" {
 			args = append(args, "-metadata:s:a:0", "language="+language)
 		}
 
-		if out, err := exec.Command("ffmpeg", append(args, files[i])...).CombinedOutput(); err != nil {
+		if out, err := exec.Command("ffmpeg", append(args, files[i])...).
+			CombinedOutput(); err != nil {
 			t.Fatalf("creating test file: %v: %s", err, out)
 		}
 	}
@@ -216,8 +245,9 @@ func TestDetectBookLanguages(t *testing.T) {
 	det := &fakeDetector{answers: german}
 	useDetector(t, det)
 
-	languages, names, err := DetectBookLanguages(context.Background(), chapters, true)
-	if err != nil || !slices.Equal(languages, []string{"ger"}) || !slices.Contains(names, "Deutsch") {
+	languages, names, err := DetectBookLanguages(context.Background(), chapters, true, false)
+	if err != nil || !slices.Equal(languages, []string{"ger"}) ||
+		!slices.Contains(names, "Deutsch") {
 		t.Errorf("chapter files: %v, %v, %v", languages, names, err)
 	}
 
@@ -231,20 +261,38 @@ func TestDetectBookLanguages(t *testing.T) {
 	det = &fakeDetector{answers: german}
 	useDetector(t, det)
 
-	if languages, _, err := DetectBookLanguages(context.Background(), single, true); err != nil ||
-		!slices.Equal(languages, []string{"ger"}) || det.clips != 3 {
+	if languages, _, err := DetectBookLanguages(
+		context.Background(),
+		single,
+		true,
+		false,
+	); err != nil ||
+		!slices.Equal(languages, []string{"ger"}) ||
+		det.clips != 3 {
 		t.Errorf("single file: %v, %v, %d clips", languages, err, det.clips)
 	}
 
 	// Without listening, or when Whisper is unsure, the language stays unknown.
-	if languages, names, err := DetectBookLanguages(context.Background(), chapters, false); err != nil ||
-		languages != nil || names != nil {
+	if languages, names, err := DetectBookLanguages(
+		context.Background(),
+		chapters,
+		false,
+		false,
+	); err != nil ||
+		languages != nil ||
+		names != nil {
 		t.Errorf("listen off: %v, %v, %v", languages, names, err)
 	}
 
 	useDetector(t, &fakeDetector{answers: []whisper.Detection{{Code: "de", Confidence: 0.4}}})
 
-	if languages, _, err := DetectBookLanguages(context.Background(), chapters, true); err != nil || languages != nil {
+	if languages, _, err := DetectBookLanguages(
+		context.Background(),
+		chapters,
+		true,
+		false,
+	); err != nil ||
+		languages != nil {
 		t.Errorf("unsure: %v, %v", languages, err)
 	}
 
@@ -254,8 +302,87 @@ func TestDetectBookLanguages(t *testing.T) {
 	det = &fakeDetector{answers: german}
 	useDetector(t, det)
 
-	if languages, names, err := DetectBookLanguages(context.Background(), tagged, true); err != nil ||
-		!slices.Equal(languages, []string{"eng"}) || names != nil || det.clips != 0 {
+	if languages, names, err := DetectBookLanguages(
+		context.Background(),
+		tagged,
+		true,
+		false,
+	); err != nil ||
+		!slices.Equal(languages, []string{"eng"}) || names != nil ||
+		det.clips != 0 {
 		t.Errorf("tagged: %v, %v, %v, %d clips", languages, names, err, det.clips)
+	}
+}
+
+// TestDetectAudioLanguagesPreferListening: with audio_language_source =
+// whisper every track is listened to and Whisper beats a wrong tag (German
+// tagged, English spoken); when Whisper isn't sure the tags stay.
+func TestDetectAudioLanguagesPreferListening(t *testing.T) {
+	file := testVideo(t)
+
+	det := &fakeDetector{
+		answers: []whisper.Detection{{Name: "english", Code: "en", Confidence: 0.95}},
+	}
+	useDetector(t, det)
+
+	languages, names, err := DetectAudioLanguages(context.Background(), file, true)
+	if err != nil || !slices.Equal(languages, []string{"eng", "eng"}) ||
+		!slices.Contains(names, "English") {
+		t.Errorf(
+			"languages = %v, names = %v, %v: the German tag should be overruled",
+			languages,
+			names,
+			err,
+		)
+	}
+
+	if det.clips != 2*len(langClipPositions) {
+		t.Errorf("%d clips sent, want %d (both tracks)", det.clips, 2*len(langClipPositions))
+	}
+
+	useDetector(t, &fakeDetector{answers: []whisper.Detection{{Code: "en", Confidence: 0.3}}})
+
+	if languages, names, err := DetectAudioLanguages(
+		context.Background(),
+		file,
+		true,
+	); err != nil || languages != nil ||
+		names != nil {
+		t.Errorf("unsure: %v, %v, %v (the tags should stay)", languages, names, err)
+	}
+}
+
+// TestDetectBookLanguagesPreferListening: a tagged book is listened to
+// first; Whisper's language beats the tag, the tag counts when it is unsure.
+func TestDetectBookLanguagesPreferListening(t *testing.T) {
+	tagged := testChapters(t, 6, "20", "eng")
+
+	det := &fakeDetector{
+		answers: []whisper.Detection{{Name: "german", Code: "de", Confidence: 0.9}},
+	}
+	useDetector(t, det)
+
+	if languages, names, err := DetectBookLanguages(
+		context.Background(),
+		tagged,
+		true,
+		true,
+	); err != nil ||
+		!slices.Equal(languages, []string{"ger"}) || !slices.Contains(names, "Deutsch") ||
+		det.clips == 0 {
+		t.Errorf("tagged, listened: %v, %v, %v, %d clips", languages, names, err, det.clips)
+	}
+
+	useDetector(t, &fakeDetector{answers: []whisper.Detection{{Code: "de", Confidence: 0.3}}})
+
+	if languages, names, err := DetectBookLanguages(
+		context.Background(),
+		tagged,
+		true,
+		true,
+	); err != nil ||
+		!slices.Equal(languages, []string{"eng"}) ||
+		names != nil {
+		t.Errorf("unsure: %v, %v, %v (the tag should count)", languages, names, err)
 	}
 }

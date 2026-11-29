@@ -7,14 +7,19 @@ import (
 
 // playerDock is the element the bottom-bar player (playerJS) lives in.
 func playerDock() gomponents.Node {
-	return html.Div(html.ID("libPlayer"), html.Class("lp-dock d-none"), html.Role("region"), gomponents.Attr("aria-label", t("Player")))
+	return html.Div(
+		html.ID("libPlayer"),
+		html.Class("lp-dock d-none"),
+		html.Role("region"),
+		gomponents.Attr("aria-label", t("Player")),
+	)
 }
 
 // playerCSS and playerJS are the bottom-bar player, shared by the Library
 // and the calendar. The page provides an element #libPlayer (playerDock).
 const playerCSS = `
 #libPlayer .lp-shuffle.active,#libPlayer .lp-repeat.active{color:#fff;background:var(--bs-primary,#3b7ddd);border-color:var(--bs-primary,#3b7ddd)}
-.lp-dock{position:fixed;left:0;right:0;bottom:0;z-index:1065;background:var(--bs-body-bg,#fff);border-top:1px solid #dee2e6;box-shadow:0 -4px 16px rgba(0,0,0,.15);padding:.5rem 1rem}
+.lp-dock{position:fixed;left:0;right:0;bottom:0;z-index:1065;background:var(--bs-body-bg,#fff);border-top:1px solid var(--bs-border-color);box-shadow:0 -4px 16px rgba(0,0,0,.15);padding:.5rem 1rem}
 .lp-bar{display:flex;align-items:center;gap:.75rem}
 .lp-tl{position:relative;height:24px;cursor:pointer;touch-action:none;outline:none}
 .lp-tl-track{position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:rgba(128,128,128,.35);overflow:hidden;transition:height .1s,margin .1s}
@@ -31,6 +36,29 @@ const playerCSS = `
 .lp-media{flex:0 0 auto;cursor:pointer}
 .lp-media video{width:160px;height:90px;object-fit:contain;display:block}
 .lp-cover{width:64px;height:64px;object-fit:cover;border-radius:.375rem;display:block}
+.lp-lyrics{position:relative;max-height:38vh;overflow-y:auto;text-align:center;font-size:1.3rem;line-height:1.55;padding:.25rem .5rem 1rem;scroll-behavior:smooth}
+.lp-lyrics .lp-ly{opacity:.4;transition:opacity .25s,transform .25s;cursor:pointer;padding:.05rem 0}
+.lp-lyrics .lp-ly.now{opacity:1;font-weight:600;color:var(--bs-primary,#3b7ddd);transform:scale(1.06)}
+.lp-lyrics .lp-ly.now .lp-w{opacity:.55;transition:opacity .08s,color .08s}
+.lp-lyrics .lp-ly.now .lp-w.sung{opacity:1;color:var(--bs-warning,#ffc107)}
+.lp-lyrics.lp-ly-plain{font-size:1rem}
+#libPlayer.lp-kfs{position:fixed;inset:0;z-index:2060;max-height:none;border-radius:0;display:flex;flex-direction:column;justify-content:flex-end;
+ background:#0b0d10;color:#f8f9fa}
+#libPlayer.lp-kfs::before{content:"";position:absolute;inset:0;background:var(--lp-kfs-cover) center/cover no-repeat;filter:blur(28px) brightness(.35);
+ transform:scale(1.1);z-index:-1}
+#libPlayer.lp-kfs .lp-panel{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;min-height:0;max-height:none}
+#libPlayer.lp-kfs .lp-media,#libPlayer.lp-kfs .lp-list,#libPlayer.lp-kfs .lp-chapters{display:none!important}
+#libPlayer.lp-kfs .text-muted{color:#adb5bd!important}
+#libPlayer.lp-kfs .lp-lyrics{max-height:none;flex:1 1 auto;font-size:clamp(1.6rem,4vw,3.2rem);line-height:1.45;padding:2rem 1rem}
+#libPlayer.lp-kfs .lp-lyrics .lp-ly{opacity:.3}#libPlayer.lp-kfs .lp-lyrics .lp-ly.now{opacity:1;color:#fff;transform:scale(1.04)}
+#libPlayer.lp-kfs .lp-lyrics .lp-ly.now .lp-w.sung{color:#ffc107}
+#libPlayer.lp-kfs .lp-ly-note{font-size:.9rem}
+#libPlayer.lp-kfs .btn-outline-secondary{color:#dee2e6;border-color:rgba(255,255,255,.35)}.lp-lyrics.lp-ly-plain .lp-ly{opacity:.9;cursor:default}
+#libPlayer .lp-karaoke.active{color:#fff;background:var(--bs-primary,#3b7ddd);border-color:var(--bs-primary,#3b7ddd)}
+.lp-cast-screen{width:160px;height:90px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;background:#111;color:#e9ecef;border-radius:.375rem;text-align:center;overflow:hidden;padding:.25rem}
+.lp-cast-screen img{max-height:60%;max-width:100%;object-fit:contain;border-radius:.25rem}
+.lp-expanded .lp-cast-screen{width:100%;height:40vh}
+#libPlayer .lp-cast.active{color:#fff;background:var(--bs-primary,#3b7ddd);border-color:var(--bs-primary,#3b7ddd)}
 .lp-panel{display:none}
 .lp-expanded .lp-panel{display:block}
 .lp-expanded .lp-bar{flex-wrap:wrap}
@@ -41,7 +69,7 @@ body.lp-docked{padding-bottom:var(--lp-h,0)}
 body.lp-docked .modal-dialog{margin-bottom:calc(var(--lp-h,0px) + var(--bs-modal-margin,1.75rem))}
 body.lp-docked .modal-dialog-scrollable{height:calc(100% - var(--bs-modal-margin,1.75rem)*2 - var(--lp-h,0px))}
 body.lp-docked .modal-dialog-centered{min-height:calc(100% - var(--bs-modal-margin,1.75rem)*2 - var(--lp-h,0px))}
-@media (max-width:575px){.lp-media video{width:96px;height:54px}.lp-cover{width:48px;height:48px}.lp-vol{display:none}}
+@media (max-width:575px){.lp-lyrics{font-size:1.05rem;max-height:32vh}.lp-media video,.lp-cast-screen{width:96px;height:54px}#libPlayer:not(.lp-expanded) .lp-cast-screen img,#libPlayer:not(.lp-expanded) .lp-cast-screen div{display:none}.lp-cover{width:48px;height:48px}.lp-vol{display:none}}
 #libPlayer:fullscreen,#libPlayer.lp-fullwin{background:#000;color:#fff;padding:1rem;display:flex;flex-direction:column;justify-content:center;overflow:auto}
 #libPlayer.lp-fullwin{top:0;height:100vh;height:100dvh;z-index:1080;border-top:0;box-shadow:none;padding-bottom:max(1rem,env(safe-area-inset-bottom))}
 body.lp-fullwin-on{overflow:hidden}
@@ -50,6 +78,8 @@ body.lp-fullwin-on{overflow:hidden}
 #libPlayer:fullscreen video{width:100%;height:auto;max-height:calc(100vh - 8rem)}
 #libPlayer.lp-fullwin video{width:100%;height:auto;max-height:calc(100vh - 9rem);max-height:calc(100dvh - 9rem)}
 #libPlayer:fullscreen .lp-panel,#libPlayer.lp-fullwin .lp-panel{display:none!important}
+#libPlayer.lp-kfs .lp-panel,#libPlayer.lp-kfs:fullscreen .lp-panel{display:flex!important}
+#libPlayer.lp-kfs,#libPlayer.lp-kfs:fullscreen{flex-direction:column;justify-content:flex-end;align-items:stretch}
 #libPlayer:fullscreen .btn-outline-secondary,#libPlayer.lp-fullwin .btn-outline-secondary{color:#fff;border-color:#adb5bd}
 #libPlayer.lp-fullwin .text-muted{color:#ced4da!important}
 #libPlayer.lp-overlay{padding:0}
@@ -200,11 +230,35 @@ function lpReport(state, pos) {
 	var body = new URLSearchParams({ sid: lp.sid, kind: it.kind, id: it.id, state: state,
 		pos: String(Math.floor(pos === undefined ? lpPosition() : pos)), dur: String(Math.floor(lp.info.duration || 0)),
 		title: [m.title || it.label, m.sub || lp.entry].filter(Boolean).join(' · '), quality: q ? q.value : '',
-		mode: lp.hlsSid ? 'hls' : (q && q.value !== 'original') ? 'transcode' : (lp.info.mode || '') });
+		mode: lp.cast ? 'cast' : lpAirPlaying() ? 'airplay' : lp.hlsSid ? 'hls' : (q && q.value !== 'original') ? 'transcode' : (lp.info.mode || '') });
 	fetch('/api/admin/library/play/progress', { method: 'POST', credentials: 'same-origin', body: body, keepalive: state === 'stop',
 		headers: { 'X-CSRF-Token': lpCsrf() } })
 		.then(function (r) { return r.ok ? r.json() : null; })
-		.then(function (d) { if (d && d.stop && lp === mine) { lp.sid = ''; lpClose(); lpStoppedNote(d.message); } })
+		.then(function (d) {
+			if (d && d.stop && lp === mine) { lp.sid = ''; lpClose(); lpStoppedNote(d.message); }
+			if (state === 'end') { libPlayFinished(it.kind, it.id); }
+			if (state === 'end' || state === 'stop') { libRefreshContinue(); }
+		})
+		.catch(function () {});
+}
+
+// libPlayFinished shows a file that played to the end as watched in an
+// open detail dialog (its row's button, play button and filter state).
+function libPlayFinished(kind, id) {
+	if (typeof libWatchedRow !== 'function') { return; }
+	document.querySelectorAll('tr[data-wid="' + id + '"]').forEach(function (row) {
+		if (row.querySelector('[data-play-kind="' + kind + '"]')) { libWatchedRow(row, kind, id, true); }
+	});
+}
+
+// libRefreshContinue reloads the Library's Continue and Next up rows: what
+// finished leaves them, what stopped part-way comes in.
+function libRefreshContinue() {
+	var rows = document.getElementById('libContinueRows'), group = document.querySelector('#libForm [name="group"]');
+	if (!rows || !group) { return; }
+	fetch('/api/admin/library/continue-rows?group=' + encodeURIComponent(group.value), { credentials: 'same-origin' })
+		.then(function (r) { return r.ok ? r.text() : null; })
+		.then(function (html) { if (html !== null && rows.isConnected) { rows.outerHTML = html; } })
 		.catch(function () {});
 }
 
@@ -364,6 +418,7 @@ function lpPlayList(list, idx, entry, cover) {
 	var rates = [0.75, 1, 1.25, 1.5, 1.75, 2];
 	box.innerHTML =
 		'<div class="lp-panel">' +
+		'<div class="lp-lyrics d-none" aria-live="polite"></div>' +
 		'<div class="lp-chapters d-flex flex-wrap gap-1 mb-2 d-none"></div>' +
 		'<div class="lp-list list-group mb-2 d-none" style="max-height:30vh;overflow-y:auto;position:relative"></div></div>' +
 		'<div class="lp-bar">' +
@@ -383,7 +438,9 @@ function lpPlayList(list, idx, entry, cover) {
 		lpBtn('lp-prev', 'fa-backward-step', _t('Previous (P)')) + lpBtn('lp-back', 'fa-rotate-left', _t('Back 10 seconds (←)')) +
 		'<button type="button" class="btn btn-sm btn-primary lp-play" title="' + _t('Play or pause (Space)') + '" aria-label="' + _t('Play or pause') + '"><i class="fa-solid fa-play"></i></button>' +
 		lpBtn('lp-fwd', 'fa-rotate-right', _t('Forward 10 seconds (→)')) + lpBtn('lp-next', 'fa-forward-step', _t('Next (N)')) +
-		(music ? lpBtn('lp-shuffle', 'fa-shuffle', _t('Shuffle')) + lpBtn('lp-repeat', 'fa-repeat', _t('Repeat')) : '') +
+		(music ? lpBtn('lp-shuffle', 'fa-shuffle', _t('Shuffle')) + lpBtn('lp-repeat', 'fa-repeat', _t('Repeat')) +
+			lpBtn('lp-karaoke', 'fa-microphone-lines', _t('Karaoke: without vocals, with the lyrics')) +
+			lpBtn('lp-kfull d-none', 'fa-expand', _t('Karaoke in full screen (Esc ends it)')) : '') +
 		(book ? '<select class="form-select form-select-sm w-auto lp-rate" title="' + _t('Speed') + '" aria-label="' + _t('Speed') + '">' +
 			rates.map(function (r) { return '<option value="' + r + '">' + r + '×</option>'; }).join('') + '</select>' +
 			'<select class="form-select form-select-sm w-auto lp-sleep" title="' + _t('Sleep timer') + '" aria-label="' + _t('Sleep timer') + '">' +
@@ -396,6 +453,9 @@ function lpPlayList(list, idx, entry, cover) {
 		'<select class="form-select form-select-sm w-auto lp-audio d-none" style="max-width:14rem" title="' + _t('Audio track') + '" aria-label="' + _t('Audio track') + '"></select>' +
 		'<select class="form-select form-select-sm w-auto lp-subs d-none" style="max-width:14rem" title="' + _t('Subtitles') + '" aria-label="' + _t('Subtitles') + '"></select>' +
 		'<select class="form-select form-select-sm w-auto lp-quality" style="max-width:22rem" aria-label="' + _t('Quality') + '"></select>' +
+		'<button type="button" class="btn btn-sm btn-outline-secondary lp-airplay d-none" title="' + _t('Play on an Apple TV (AirPlay)') + '" aria-label="' + _t('Play on an Apple TV (AirPlay)') + '">' + lpAirPlayIcon + '</button>' +
+		'<button type="button" class="btn btn-sm btn-outline-secondary lp-cast d-none" title="' + _t('Play on a Chromecast') + '" aria-label="' + _t('Play on a Chromecast') + '"><i class="fa-brands fa-chromecast"></i></button>' +
+		lpBtn('lp-castinfo d-none', 'fa-tv', _t('Play on a TV or speaker')) +
 		lpBtn('lp-about', 'fa-circle-info', _t('Details (I)')) +
 		(window.gmdCanReport ? lpBtn('lp-report', 'fa-flag', _t('Report this file as wrong (quality, language, content)')) : '') +
 		lpBtn('lp-show-chapters d-none', 'fa-bookmark', _t('Show the chapters')) +
@@ -406,6 +466,10 @@ function lpPlayList(list, idx, entry, cover) {
 		'</div></div></div>';
 	lpQ('.lp-entry').textContent = lp.entry && lp.entry !== list[lp.idx].label ? '· ' + lp.entry : '';
 	lpQ('.lp-about').addEventListener('click', function () { lpAbout(); });
+	lpQ('.lp-cast').addEventListener('click', lpCastToggle);
+	lpQ('.lp-castinfo').addEventListener('click', lpCastInfo);
+	if (lpQ('.lp-kfull')) { lpQ('.lp-kfull').addEventListener('click', lpKaraokeFull); }
+	lpQ('.lp-airplay').addEventListener('click', function () { if (lp && lp.el && lp.el.webkitShowPlaybackTargetPicker) { lp.el.webkitShowPlaybackTargetPicker(); } });
 	var rep = lpQ('.lp-report');
 	if (rep) {
 		rep.addEventListener('click', function () {
@@ -435,7 +499,9 @@ function lpPlayList(list, idx, entry, cover) {
 		});
 	});
 	lpQ('.lp-quality').addEventListener('change', function () {
-		lpStore(lp.audio ? 'lp-q-audio' : 'lp-q-video', this.value);
+		// Music keeps its bitrate; a video quality picked here holds until
+		// the player closes (the account's settings choose the next time).
+		if (lp.info && lp.info.audio) { lpStore('lp-q-audio', this.value); } else { lp.qPicked = this.value; }
 		lpDiscardPre();
 		lpStart(lpPosition());
 	});
@@ -467,6 +533,7 @@ function lpPlayList(list, idx, entry, cover) {
 			lpStore('lp-repeat', lp.repeat); lpDiscardPre(); lpShowModes();
 		});
 		lpShowModes();
+		lpQ('.lp-karaoke').addEventListener('click', lpKaraokeToggle);
 	}
 	if (book) {
 		var rate = lpQ('.lp-rate');
@@ -491,6 +558,10 @@ function lpPlayList(list, idx, entry, cover) {
 	// both element types are made and started here, still in the tap. Only
 	// there: other browsers mark an element started without a source as
 	// playing.
+	// A Chromecast connected before plays the list.
+	lpCastLoad();
+	lpCastShowButton();
+	if (lpCastSession()) { lpCastAttach(); }
 	lp.ready = lpUseHLS() ? { audio: lpUnlock(lpMakeEl(true)), video: lpUnlock(lpMakeEl(false)) } : {};
 	// The connection is measured before the stream starts, so the two don't
 	// share the line (a result is kept for 30 minutes). A multi-part
@@ -617,11 +688,12 @@ function lpMakeEl(audio) {
 	el.addEventListener('ended', mine(lpEnded));
 	el.addEventListener('play', mine(function () { lp.userPaused = false; lp.buffering = null; lpShowInfo(); lpShowState(); }));
 	el.addEventListener('pause', mine(function () { if (!lp.buffering) { lp.userPaused = true; lp.pausedAt = Date.now(); lpReport('pause'); } lpShowState(); }));
-	el.addEventListener('waiting', mine(function () { if (!lp.userPaused && !lp.buffering && !el.ended) { lpBuffer(true); } }));
+	el.addEventListener('waiting', mine(function () { if (!lp.userPaused && !lp.buffering && !el.ended) { lpBuffer(true); lpStallStep(); } }));
 	el.addEventListener('progress', mine(lpShowBuffered));
 	el.addEventListener('volumechange', mine(lpShowState));
 	el.addEventListener('loadedmetadata', mine(function () { lpApplyRate(el); lpShowInfo(); }));
 	el.addEventListener('click', mine(lpToggle));
+	lpAirPlayWatch(el, mine);
 	// A broken stream (e.g. an HLS session removed during a long pause)
 	// restarts at the position, twice at most per file.
 	el.addEventListener('error', mine(function () {
@@ -646,6 +718,7 @@ function lpPlaceEl(el) {
 	if (old && old !== el) { lpUnfeed(old); old.pause(); old.removeAttribute('src'); old.load(); old.remove(); }
 	media.appendChild(el);
 	lp.el = el;
+	lpAirPlayShowButton();
 }
 
 // lpCoverSrc is the playing file's cover (info.meta.cover), else the one of
@@ -657,7 +730,7 @@ function lpCoverSrc() {
 // lpShowCover shows the cover next to audio (tracks of a mixed playlist
 // each get their own album's).
 function lpShowCover() {
-	var media = lpQ('.lp-media'), img = media.querySelector('img'), src = lpCoverSrc();
+	var media = lpQ('.lp-media'), img = media.querySelector(':scope > .lp-cover'), src = lpCoverSrc();
 	if (!lp.el || lp.el.tagName !== 'AUDIO' || !src) { if (img) { img.remove(); } return; }
 	if (!img) {
 		img = document.createElement('img'); img.className = 'lp-cover'; img.alt = '';
@@ -719,7 +792,7 @@ function lpApply(info, preEl, startAt) {
 	if (preEl && lpSelParams()) { lpDiscard({ el: preEl }); preEl = null; startAt = 0; }
 	if (preEl) {
 		lpPlaceEl(preEl);
-	} else if (!lp.el || (lp.el.tagName === 'AUDIO') !== info.audio) {
+	} else if (!lp.cast && (!lp.el || (lp.el.tagName === 'AUDIO') !== info.audio)) {
 		lpPlaceEl(lpTake(info.audio));
 	}
 	lpShowCover();
@@ -737,6 +810,7 @@ function lpApply(info, preEl, startAt) {
 	lpShowTracks();
 	if (lpSubById(lp.sel.sub)) { lpSetSub(lp.sel.sub, false); } else { lpApplySubs(); }
 	lpShowChapters();
+	lpKaraokeLoad();
 	lpQ('.lp-dur').textContent = lpFmt(lpTotal());
 	lpTlShow(lpAbs());
 	lpQ('.lp-full').classList.toggle('d-none', info.audio);
@@ -769,9 +843,63 @@ function lpApply(info, preEl, startAt) {
 	lpStart(t);
 }
 
+// lpWantedQuality is the quality a file starts with. Music: the bitrate
+// picked last. Video: one picked in this player, else the account's
+// setting (My Account) for the home network or the internet: at most that
+// quality ("" the original), the original when it is smaller
+// (q_small_original), and with q_auto the best one the connection and the
+// server's conversion speed carry.
 function lpWantedQuality(info) {
-	var wanted = lpStore(info.audio ? 'lp-q-audio' : 'lp-q-video');
-	return info.qualities.some(function (q) { return q.value === wanted; }) ? wanted : 'original';
+	var byValue = function (v) { return info.qualities.filter(function (q) { return q.value === v; })[0]; };
+	if (info.audio) {
+		var w = lpStore('lp-q-audio');
+		return byValue(w) ? w : 'original';
+	}
+	if (lp.qPicked && byValue(lp.qPicked)) { return lp.qPicked; }
+	var s = window.gmdSettings || {}, orig = info.qualities[0];
+	var cap = byValue((info.local ? s.q_home : s.q_internet) || '');
+	if (cap && cap.value === 'original') { cap = null; }
+	// A cap above the file isn't offered (no upscaling): the original is less.
+	var wanted = cap ? cap.value : 'original';
+	if (cap && s.q_small_original === '1' && info.mode !== 'transcode' && orig && orig.kbps && orig.kbps <= cap.kbps) { wanted = 'original'; }
+	var net = lpNet();
+	if (s.q_auto === '1' && net) {
+		var limit = cap ? cap.kbps : Infinity;
+		var fits = function (q) {
+			return (q.kbps || 0) <= net * 0.75 && (q.kbps || 0) <= limit && (!q.converted || !q.speed || q.speed >= 1.1);
+		};
+		if (!fits(byValue(wanted))) {
+			var best = null, low = null;
+			info.qualities.forEach(function (q) {
+				if (fits(q) && (!best || q.kbps > best.kbps)) { best = q; }
+				if (q.converted && (!low || q.kbps < low.kbps)) { low = q; }
+			});
+			// Nothing fits: the smallest stalls least.
+			wanted = (best || low || byValue(wanted)).value;
+		}
+	}
+	return wanted;
+}
+
+// lpStallStep: with automatic quality, a video that stalls three times in
+// a minute goes on a step lower (not one picked by hand).
+function lpStallStep() {
+	var s = window.gmdSettings || {};
+	if (s.q_auto !== '1' || !lp || !lp.info || lp.info.audio || lp.qPicked) { return; }
+	var now = Date.now();
+	lp.stalls = (lp.stalls || []).filter(function (t) { return now - t < 60000; });
+	lp.stalls.push(now);
+	if (lp.stalls.length < 3) { return; }
+	var sel = lpQ('.lp-quality'), cur = lp.info.qualities.filter(function (q) { return q.value === sel.value; })[0], lower = null;
+	lp.info.qualities.forEach(function (q) {
+		if (q.converted && cur && (q.kbps || 0) < (cur.kbps || 0) && (!lower || q.kbps > lower.kbps)) { lower = q; }
+	});
+	if (!lower) { return; }
+	lp.stalls = [];
+	sel.value = lower.value;
+	libNotify('info', _tf('Playback kept stalling: switched to %s', lower.label));
+	lpDiscardPre();
+	lpStart(lpPosition());
 }
 
 function lpShowChapters() {
@@ -799,7 +927,13 @@ function lpDirect() { return lp.info.mode === 'direct' && lpQ('.lp-quality').val
 // lp.offset. The languages last chosen are preferred for the next file.
 function lpFind(arr, fn) { for (var i = 0; i < arr.length; i++) { if (fn(arr[i])) { return arr[i]; } } return null; }
 
+// lpPickTracks chooses a file's audio and subtitle tracks: by the
+// account's languages (My Account, tracks_auto), else by the ones picked
+// last. Picture subtitles are never chosen by themselves (burning them in
+// converts the video).
 function lpPickTracks(info) {
+	var st = window.gmdSettings || {};
+	if (st.tracks_auto === '1') { return lpPickTracksByAccount(info, st); }
 	var sel = { audio: 0, sub: '' };
 	var at = info.audioTracks || [], subs = info.subtitles || [];
 	var al = lpStore('lp-audio-lang') || '';
@@ -814,14 +948,60 @@ function lpPickTracks(info) {
 	return sel;
 }
 
+// lpPickTracksByAccount: the audio track in audio_lang (the default one
+// among several), else the file's default; subtitles by sub_mode: off,
+// forced (the forced ones in sub_lang or the audio's language), always
+// (sub_lang) or foreign (sub_lang when the audio isn't in audio_lang, else
+// the forced ones).
+function lpPickTracksByAccount(info, st) {
+	var sel = { audio: 0, sub: '' };
+	var at = info.audioTracks || [], subs = (info.subtitles || []).filter(function (x) { return !x.image; });
+	var al = st.audio_lang || '', sl = st.sub_lang || '', mode = st.sub_mode || 'foreign';
+	var a = (al && (lpFind(at, function (t) { return t.lang === al && t.default; }) || lpFind(at, function (t) { return t.lang === al; }))) ||
+		lpFind(at, function (t) { return t.default; });
+	if (a) { sel.audio = a.index; }
+	var audioLang = at[sel.audio] ? at[sel.audio].lang : '';
+	var full = function (lang) { return lang ? lpFind(subs, function (x) { return x.lang === lang && !x.forced; }) || lpFind(subs, function (x) { return x.lang === lang; }) : null; };
+	var forced = function () {
+		return lpFind(subs, function (x) { return x.forced && sl && x.lang === sl; }) || lpFind(subs, function (x) { return x.forced && audioLang && x.lang === audioLang; });
+	};
+	var s = null;
+	switch (mode) {
+	case 'off': break;
+	case 'always': s = full(sl) || forced(); break;
+	case 'forced': s = forced(); break;
+	default: s = (al && audioLang && audioLang !== al) ? full(sl) || forced() : forced();
+	}
+	if (s) { sel.sub = s.id; }
+	return sel;
+}
+
 function lpSubById(id) { return id && lp.info ? lpFind(lp.info.subtitles || [], function (x) { return x.id === id; }) : null; }
 
 function lpSelParams() {
-	if (!lp || !lp.sel || lp.audio) { return ''; }
+	if (!lp || !lp.sel) { return ''; }
+	if (lp.audio) { return lp.karaoke && lpItem().kind === 'track' ? '&karaoke=1' : ''; }
 	var p = lp.sel.audio ? '&a=' + lp.sel.audio : '';
 	var s = lpSubById(lp.sel.sub);
-	if (s && s.image) { p += '&burn=' + s.id.slice(1); }
+	if (s && s.image) { p += '&burn=' + s.id.slice(1); } else if (lpBurned(s)) { p += '&burnsub=' + encodeURIComponent(s.id); }
 	return p;
+}
+
+// lpBurned: the subtitle is burned into the picture: picture subtitles
+// always, text subtitles when the account wants them burned in (sub_burn).
+function lpBurned(s) {
+	return !!s && (s.image || ((window.gmdSettings || {}).sub_burn === 'always' && !lp.audio));
+}
+
+// lpSubCSS styles the player's text subtitles as the account chose
+// (colour, size; the position goes on each cue in lpApplySubs).
+function lpSubCSS() {
+	var st = window.gmdSettings || {};
+	var color = { yellow: '#ffe14d', green: '#5cff7a', cyan: '#5ce1ff', red: '#ff6b6b' }[st.sub_color] || '#ffffff';
+	var size = { tiny: 60, small: 80, large: 130, huge: 170 }[st.sub_size] || 100;
+	var el = document.getElementById('lpSubCSS');
+	if (!el) { el = document.createElement('style'); el.id = 'lpSubCSS'; document.head.appendChild(el); }
+	el.textContent = '#libPlayer video::cue{color:' + color + ';font-size:' + size + '%;background:rgba(0,0,0,.55);text-shadow:0 0 3px #000}';
 }
 
 function lpShowTracks() {
@@ -850,8 +1030,10 @@ function lpSetSub(id, user) {
 	lp.sel.sub = id;
 	lp.cues = null;
 	if (user) { lpStore('lp-sub-lang', s ? (s.lang || '') : ''); }
-	if (user && ((old && old.image) || (s && s.image))) { lpDiscardPre(); lpStart(lpPosition()); }
-	if (s && !s.image) { lpLoadCues(s); } else { lpApplySubs(); }
+	// The Chromecast gets a text subtitle with the stream (a picture one restarts it below).
+	if (lp.cast && user && !(lpBurned(old) || lpBurned(s))) { lpCastPlay(lpPosition()); }
+	if (user && (lpBurned(old) || lpBurned(s))) { lpDiscardPre(); lpStart(lpPosition()); }
+	if (s && !lpBurned(s)) { lpLoadCues(s); } else { lpApplySubs(); }
 }
 
 function lpLoadCues(s) {
@@ -890,9 +1072,17 @@ function lpApplySubs() {
 	while (tr.cues && tr.cues.length) { tr.removeCue(tr.cues[0]); }
 	if (!cues.length) { tr.mode = 'disabled'; return; }
 	var off = lp.offset || 0, Cue = window.VTTCue || window.TextTrackCue;
+	// The account's position: lines from the bottom (raised clears the
+	// controls), or the first line at the top.
+	var line = { raised: -4, top: 0 }[(window.gmdSettings || {}).sub_pos];
+	lpSubCSS();
 	cues.forEach(function (c) {
 		if (c.e - off <= 0) { return; }
-		try { tr.addCue(new Cue(Math.max(0, c.s - off), c.e - off, c.t)); } catch (e) { /* a cue the browser refuses */ }
+		try {
+			var cue = new Cue(Math.max(0, c.s - off), c.e - off, c.t);
+			if (line !== undefined && 'line' in cue) { cue.snapToLines = true; cue.line = line; }
+			tr.addCue(cue);
+		} catch (e) { /* a cue the browser refuses */ }
 	});
 	tr.mode = 'showing';
 }
@@ -1066,6 +1256,8 @@ function lpStopHLS() {
 }
 
 function lpStart(t) {
+	if (lp.cast) { lpCastPlay(t); return; }
+	if (lpAirPlaying()) { lpAirPlayStart(t); return; }
 	var q = lpQ('.lp-quality').value;
 	lpUnfeed(lp.el);
 	lp.el.controls = false;
@@ -1136,7 +1328,7 @@ function lpNextIndex(auto) {
 // lpPreload starts loading the next entry some seconds before the current
 // one ends, so it plays without a gap.
 function lpPreload() {
-	if (lp.pre || lp.repeat === 'one' || !lp.info || lp.list.length < 2 || (lp.sleep && lp.sleep.mode === 'file')) { return; }
+	if (lp.pre || lp.cast || lp.karaoke || lpAirPlaying() || lp.repeat === 'one' || !lp.info || lp.list.length < 2 || (lp.sleep && lp.sleep.mode === 'file')) { return; }
 	// Video over HLS starts its own session when it plays.
 	if (!lp.audio && lpUseHLS()) { return; }
 	var left = (lp.info.duration || 0) - lpPosition();
@@ -1186,6 +1378,8 @@ function lpInRanges(ranges, t) {
 // so it doesn't stutter.
 function lpBuffer(stall) {
 	if (!lp || !lp.el) { return; }
+	// The Chromecast buffers itself.
+	if (lp.cast) { lp.buffering = null; return; }
 	var el = lp.el, token = {}, since = Date.now();
 	lp.buffering = token;
 	if (!el.paused) { el.pause(); }
@@ -1231,12 +1425,18 @@ function lpShowInfo() {
 	if (!lp || !lp.info) { return; }
 	var sel = lpQ('.lp-quality');
 	// Another audio track repackages a direct file; burning in converts.
-	var extra = lpSelParams(), burn = extra.indexOf('burn=') >= 0;
+	var extra = lpSelParams(), burn = /burn(sub)?=/.test(extra);
 	var mode = burn ? 'transcode' : lp.info.mode === 'direct' && extra ? 'remux' : lp.info.mode;
 	var text = lpDirect() ? _t('Original file')
 		: sel.value === 'original' ? (mode === 'remux' ? _t('Original, repackaged') : _t('Original, converted'))
 		: _t('Converted to ') + lp.info.qualities[sel.selectedIndex].label;
 	if (burn) { text += _t(' · subtitles burned in'); }
+	if (lp.audio && lp.karaoke && lpItem().kind === 'track') { text = _t('Karaoke, converted'); }
+	if (lpAirPlaying()) { text = 'AirPlay · ' + (lp.airplayDirect ? _t('original file') : _t('converted')); }
+	if (lp.cast) {
+		text = _tf('On %s', lp.cast.device) + ' · ' + (lp.cast.loading ? _t('loading…') : lp.cast.direct ? _t('original file') : _t('converted')) +
+			(burn ? _t(' · subtitles burned in') : '');
+	}
 	if (!lp.audio && lp.el && lp.el.videoHeight) { text += ' · ' + lp.el.videoWidth + '×' + lp.el.videoHeight; }
 	if (lp.hlsSid) { text += ' · HLS'; }
 	if (lp.subNote) { text += ' · ' + lp.subNote; }
@@ -1257,12 +1457,14 @@ function lpShowState() {
 	lpQ('.lp-mute').innerHTML = '<i class="fa-solid ' + (lp.el.muted || lp.el.volume === 0 ? 'fa-volume-xmark' : 'fa-volume-high') + '"></i>';
 	lpQ('.lp-vol').value = lp.el.muted ? 0 : lp.el.volume;
 	lpVolShow(lp.el.muted ? 0 : lp.el.volume);
-	lpStore('lp-vol', String(lp.el.volume));
+	// The TV's volume isn't this browser's.
+	if (!lp.cast) { lpStore('lp-vol', String(lp.el.volume)); }
 	if ('mediaSession' in navigator) { navigator.mediaSession.playbackState = lp.el.paused && !lp.buffering ? 'paused' : 'playing'; }
 }
 
 function lpToggle() {
 	if (!lp || !lp.el) { return; }
+	if (lp.cast) { if (lp.el.paused) { lp.el.play(); } else { lp.el.pause(); } return; }
 	if (lp.buffering) { lp.buffering = null; lp.userPaused = true; lpShowInfo(); lpShowState(); return; }
 	if (lp.el.paused) {
 		if (lpStale()) { lp.pausedAt = 0; lpRestartBroken(); return; }
@@ -1343,6 +1545,11 @@ function lpFullWindow(on) {
 function lpSeek(t) {
 	if (!lp || !lp.el) { return; }
 	t = Math.max(0, lp.info && lp.info.duration ? Math.min(t, lp.info.duration - 1) : t);
+	if (lp.cast) {
+		// The device seeks in a file it plays as it is; a converted stream restarts there.
+		if (lp.cast.direct && !lp.cast.loading) { lp.el.currentTime = t; } else { lpCastPlay(t); }
+		return;
+	}
 	if (lpDirect()) {
 		lp.el.currentTime = t;
 	} else if (t >= lp.offset && lpReachable(lp.el, t - lp.offset)) {
@@ -1522,6 +1729,7 @@ function lpTick() {
 	lpQ('.lp-chapters').querySelectorAll('[data-start]').forEach(function (b) { b.classList.toggle('active', b === cur); });
 	if (lp.el.lpFeed && lp.el.lpFeed.broken && !lp.el.paused && lpAhead() < 5) { lpRestartBroken(); return; }
 	lpSleepTick(abs);
+	lpKaraokeTick();
 	lpPreload();
 	lpSessionPosition();
 }
@@ -1635,6 +1843,506 @@ function lpSessionClear() {
 	});
 }
 
+// ---- Karaoke ----
+// Music without the vocals (the server's filter, or the AI service's
+// instrumental once it is there) and the lyrics: timed ones highlight the
+// line being sung and keep it in the middle; a click on a line jumps there.
+function lpKaraokeToggle() {
+	lp.karaoke = !lp.karaoke;
+	lpKaraokeShow();
+	lpDiscardPre();
+	if (lp.info) { lpStart(lpPosition()); lpKaraokeLoad(); }
+}
+
+function lpKaraokeShow() {
+	var b = lpQ('.lp-karaoke'), box = lpQ('.lp-lyrics'), f = lpQ('.lp-kfull');
+	if (b) { b.classList.toggle('active', !!lp.karaoke); b.setAttribute('aria-pressed', lp.karaoke ? 'true' : 'false'); }
+	if (f) { f.classList.toggle('d-none', !lp.karaoke); }
+	if (!lp.karaoke) { lpKaraokeFullEnd(); }
+	if (box) { box.classList.toggle('d-none', !lp.karaoke); }
+	if (lp.karaoke && lpSize() !== 'expanded') { lp.sized = true; lpSetSize('expanded'); }
+	lpDockSpace();
+}
+
+function lpKaraokeLoad() {
+	var box = lpQ('.lp-lyrics');
+	clearTimeout(lp.kTimer);
+	lp.kLines = null;
+	lp.kCur = -1;
+	if (!box) { return; }
+	if (!lp.karaoke || lpItem().kind !== 'track') { box.innerHTML = ''; return; }
+	var mine = lp, idx = lp.idx;
+	box.innerHTML = '<div class="small text-muted py-3"><span class="spinner-border spinner-border-sm me-2"></span>' + _t('Looking for the lyrics…') + '</div>';
+	fetch(lpBase() + '/karaoke', { credentials: 'same-origin' })
+		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
+		.then(function (d) {
+			if (lp !== mine || lp.idx !== idx || !lp.karaoke) { return; }
+			lp.kLines = d.lines || [];
+			lp.kSynced = !!d.synced;
+			lp.kSource = d.source || '';
+			lp.kStem = d.stem;
+			lp.kStereo = d.stereo;
+			lpKaraokeRender();
+			lpKaraokeWatchStem();
+		})
+		.catch(function (e) { if (lp === mine) { box.textContent = _t('The lyrics can’t be loaded: ') + e.message; } });
+}
+
+function lpKaraokeRender() {
+	var box = lpQ('.lp-lyrics');
+	box.innerHTML = '<div class="small text-muted mb-2 lp-ly-note"></div>';
+	box.classList.toggle('lp-ly-plain', !lp.kSynced);
+	lpKaraokeNote();
+	if (!lp.kLines.length) {
+		var none = document.createElement('div');
+		none.className = 'text-muted py-3';
+		none.textContent = _t('No lyrics found for this track.');
+		box.appendChild(none);
+		return;
+	}
+	lp.kLines.forEach(function (l, i) {
+		var d = document.createElement('div');
+		d.className = 'lp-ly';
+		d.dataset.i = i;
+		var words = (l.t || '').split(/\s+/).filter(Boolean);
+		if (lp.kSynced && l.w && l.w.length === words.length) {
+			// One span per word: lpKaraokeWords lights them up as they are sung.
+			words.forEach(function (w, k) {
+				var s = document.createElement('span');
+				s.className = 'lp-w';
+				s.dataset.w = l.w[k];
+				s.textContent = w;
+				d.appendChild(s);
+				if (k < words.length - 1) { d.appendChild(document.createTextNode(' ')); }
+			});
+		} else {
+			d.textContent = l.t || (lp.kSynced ? '♪' : ' ');
+		}
+		if (lp.kSynced) { d.addEventListener('click', function () { lpSeekAbs(lpPartStart() + l.s); }); }
+		box.appendChild(d);
+	});
+	lp.kCur = -1;
+	lpKaraokeTick();
+}
+
+function lpKaraokeNote() {
+	var n = lpQ('.lp-ly-note');
+	if (!n) { return; }
+	var src = { lrc: _t('lyrics file'), tag: _t('lyrics tag'), lrclib: 'LRCLIB', whisper: _t('recognized by Whisper'), web: 'LyricsOVH/LRCLIB' }[lp.kSource];
+	var parts = [];
+	if (src) { parts.push(_tf('Lyrics: %s', src) + (lp.kSynced ? '' : ' ' + _t('(without times)'))); }
+	if (lp.kStem !== 'ready' && lp.kStereo === false) {
+		parts.push(_t('mono recording: the vocals can’t be removed'));
+	} else {
+		parts.push({ ready: _t('vocals removed by AI'), working: _t('AI separation running, the filter reduces the vocals meanwhile'),
+			failed: _t('AI separation failed, the filter reduces the vocals') }[lp.kStem] || _t('the filter reduces the vocals'));
+	}
+	n.textContent = parts.join(' · ');
+}
+
+function lpKaraokeTick() {
+	if (!lp.karaoke || !lp.kLines || !lp.kSynced) { return; }
+	var t = lpPosition(), cur = -1;
+	for (var i = 0; i < lp.kLines.length; i++) { if (lp.kLines[i].s <= t + 0.15) { cur = i; } else { break; } }
+	if (cur !== lp.kCur) {
+		lp.kCur = cur;
+		var box = lpQ('.lp-lyrics');
+		box.querySelectorAll('.lp-ly.now').forEach(function (e) { e.classList.remove('now'); });
+		var el = cur >= 0 ? box.querySelector('.lp-ly[data-i="' + cur + '"]') : null;
+		if (el) { el.classList.add('now'); box.scrollTop = el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2; }
+	}
+	lpKaraokeWords();
+}
+
+// lpKaraokeWords lights up the words of the current line that were sung;
+// while it has unsung words it follows the playback frame by frame
+// (timeupdate comes only a few times a second).
+function lpKaraokeWords() {
+	var box = lpQ('.lp-lyrics'), el = box && lp.kCur >= 0 ? box.querySelector('.lp-ly[data-i="' + lp.kCur + '"]') : null;
+	if (!el) { return; }
+	var t = lpPosition() + 0.05, open = false;
+	el.querySelectorAll('.lp-w').forEach(function (w) {
+		var sung = parseFloat(w.dataset.w) <= t;
+		w.classList.toggle('sung', sung);
+		if (!sung) { open = true; }
+	});
+	if (open && !lp.kRaf && lp.karaoke && lp.el && !lp.el.paused) {
+		lp.kRaf = requestAnimationFrame(function () { lp.kRaf = 0; lpKaraokeWords(); });
+	}
+}
+
+// lpKaraokeFull shows the karaoke over the whole screen (the browser's
+// full screen, else the window): big lyrics on the darkened cover, the
+// controls below. Esc or the button again ends it.
+function lpKaraokeFull() {
+	var box = document.getElementById('libPlayer');
+	if (box.classList.contains('lp-kfs')) { lpKaraokeFullEnd(); return; }
+	box.classList.add('lp-kfs');
+	box.style.setProperty('--lp-kfs-cover', lp.cover ? 'url("' + lp.cover.replace(/"/g, '%22') + '")' : 'none');
+	var f = lpQ('.lp-kfull');
+	if (f) { f.classList.add('active'); f.querySelector('i').className = 'fa-solid fa-compress'; }
+	if (box.requestFullscreen) { box.requestFullscreen().catch(function () {}); }
+	lp.kCur = -1;
+	lpKaraokeTick();
+}
+
+function lpKaraokeFullEnd() {
+	var box = document.getElementById('libPlayer');
+	if (!box || !box.classList.contains('lp-kfs')) { return; }
+	box.classList.remove('lp-kfs');
+	var f = lpQ('.lp-kfull');
+	if (f) { f.classList.remove('active'); f.querySelector('i').className = 'fa-solid fa-expand'; }
+	if (document.fullscreenElement === box && document.exitFullscreen) { document.exitFullscreen().catch(function () {}); }
+	lp.kCur = -1;
+	lpKaraokeTick();
+}
+
+// Esc in the browser's full screen ends it there first; the mode follows.
+document.addEventListener('fullscreenchange', function () {
+	var box = document.getElementById('libPlayer');
+	if (box && box.classList.contains('lp-kfs') && document.fullscreenElement !== box) { lpKaraokeFullEnd(); }
+});
+
+// lpKaraokeWatchStem switches to the AI instrumental when the service
+// finished it.
+function lpKaraokeWatchStem() {
+	clearTimeout(lp.kTimer);
+	if (lp.kStem !== 'working') { return; }
+	var mine = lp, idx = lp.idx;
+	lp.kTimer = setTimeout(function () {
+		if (lp !== mine || lp.idx !== idx || !lp.karaoke) { return; }
+		fetch(lpBase() + '/karaoke?state=1', { credentials: 'same-origin' })
+			.then(function (r) { return r.ok ? r.json() : null; })
+			.then(function (d) {
+				if (!d || lp !== mine || lp.idx !== idx || !lp.karaoke) { return; }
+				lp.kStem = d.stem;
+				lpKaraokeNote();
+				// Near the end the next play gets it.
+				if (d.stem === 'ready' && lpPosition() < (lp.info.duration || 0) - 5) { lpDiscardPre(); lpStart(lpPosition()); }
+				if (d.stem === 'working') { lpKaraokeWatchStem(); }
+			})
+			.catch(function () { lpKaraokeWatchStem(); });
+	}, 15000);
+}
+
+// ---- AirPlay ----
+// Safari offers AirPlay on the media element (its own device list). The
+// Apple TV loads the element's URL without the login, so while the element
+// plays there it gets URLs signed for the file (HandlePlayerCast with
+// target=airplay): the file itself, or converted video as HLS. Choosing
+// the browser again goes back to the usual stream.
+var lpAirPlayIcon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px">' +
+	'<path d="M3 3h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-3.5l-1.6-2H20V5H4v10h3.1l-1.6 2H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/>' +
+	'<path d="M12 13l6 8H6z"/></svg>';
+
+function lpAirPlaying() { return !!(lp && lp.el && lp.el.webkitCurrentPlaybackTargetIsWireless); }
+
+// lpAirPlayWatch shows the button while an AirPlay device is there and
+// switches the stream when the element moves to or from one.
+function lpAirPlayWatch(el, mine) {
+	if (!window.WebKitPlaybackTargetAvailabilityEvent) { return; }
+	el.setAttribute('x-webkit-airplay', 'allow');
+	el.addEventListener('webkitplaybacktargetavailabilitychanged', function (e) {
+		el.lpAirPlayAvailable = e.availability === 'available';
+		if (lp && lp.el === el) { lpAirPlayShowButton(); }
+	});
+	el.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', mine(function () {
+		lpAirPlayShowButton();
+		lpDiscardPre();
+		lpStart(lpPosition());
+	}));
+}
+
+function lpAirPlayShowButton() {
+	var b = lp && lpQ('.lp-airplay');
+	if (!b) { return; }
+	b.classList.toggle('d-none', !(lp.el && lp.el.lpAirPlayAvailable));
+	b.classList.toggle('active', lpAirPlaying());
+	lpCastInfoShow();
+}
+
+function lpAirPlayStart(t) {
+	var el = lp.el, mine = lp, q = lpQ('.lp-quality').value, prev = lp.hlsSid || '';
+	lpUnfeed(el);
+	lp.hlsSid = '';
+	lp.offset = t;
+	fetch(lpBase() + '/cast?target=airplay&q=' + encodeURIComponent(q) + '&start=' + Math.floor(t) + lpSelParams() +
+		'&pid=a' + lpPid + '&prev=' + encodeURIComponent(prev), { credentials: 'same-origin' })
+		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
+		.then(function (d) {
+			if (lp !== mine || lp.el !== el) {
+				if (d.session) { fetch('/api/admin/library/play/hls/' + d.session + '/stop', { credentials: 'same-origin' }).catch(function () {}); }
+				return;
+			}
+			lp.hlsSid = d.session || '';
+			lp.airplayDirect = !!d.direct;
+			lp.offset = d.direct ? 0 : (d.start || 0);
+			var at = Math.max(0, t - lp.offset);
+			if (at > 0.05) { el.addEventListener('loadedmetadata', function f() { el.removeEventListener('loadedmetadata', f); el.currentTime = at; }); }
+			el.src = (d.base || location.origin) + d.url;
+			el.play().catch(function () {});
+			lp.userPaused = false;
+			lpShowInfo();
+			lpShowState();
+		})
+		.catch(function (e) { libNotify('error', _t('Can\'t play over AirPlay: ') + e.message); });
+}
+
+// ---- Chromecast ----
+// Google's Cast SDK (Chrome and Edge, only on HTTPS pages) is loaded when the
+// player opens. Its button shows while a Chromecast is in the network.
+// While casting, lp.cast stands in for the media element (lpCastEl): the
+// player's controls, timeline, position reports and playlist work as
+// before, and the device plays URLs the server signed for it
+// (HandlePlayerCast). Ending the session goes on in the browser, paused.
+var lpCastState = { loading: false, ctx: null, player: null, ctrl: null };
+
+function lpCastLoad() {
+	if (lpCastState.loading || !window.isSecureContext || !window.chrome) { return; }
+	lpCastState.loading = true;
+	window.__onGCastApiAvailable = function (ok) { if (ok) { lpCastInit(); } };
+	var s = document.createElement('script');
+	s.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
+	s.async = true;
+	document.head.appendChild(s);
+}
+
+function lpCastInit() {
+	var fw = cast.framework, ctx = fw.CastContext.getInstance();
+	ctx.setOptions({ receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
+	lpCastState.ctx = ctx;
+	lpCastState.player = new fw.RemotePlayer();
+	lpCastState.ctrl = new fw.RemotePlayerController(lpCastState.player);
+	ctx.addEventListener(fw.CastContextEventType.CAST_STATE_CHANGED, lpCastShowButton);
+	ctx.addEventListener(fw.CastContextEventType.SESSION_STATE_CHANGED, function (e) {
+		if (e.sessionState === fw.SessionState.SESSION_STARTED) { lpCastStart(); }
+		if (e.sessionState === fw.SessionState.SESSION_ENDED) { lpCastEnd(); }
+	});
+	lpCastState.ctrl.addEventListener(fw.RemotePlayerEventType.ANY_CHANGE, lpCastChanged);
+	lpCastShowButton();
+}
+
+function lpCastSession() { return lpCastState.ctx ? lpCastState.ctx.getCurrentSession() : null; }
+
+function lpCastShowButton() {
+	var b = lp && lpQ('.lp-cast');
+	lpCastInfoShow();
+	if (!b || !lpCastState.ctx) { return; }
+	var st = lpCastState.ctx.getCastState(), S = cast.framework.CastState;
+	b.classList.toggle('d-none', st === S.NO_DEVICES_AVAILABLE);
+	b.classList.toggle('active', st === S.CONNECTED);
+	var label = st === S.CONNECTED ? _t('Stop playing on the Chromecast') : _t('Play on a Chromecast');
+	b.title = label;
+	b.setAttribute('aria-label', label);
+	lpCastInfoShow();
+}
+
+// lpCastInfoShow shows the TV button while neither the Chromecast nor the
+// AirPlay button can show: it explains why (lpCastInfo).
+function lpCastInfoShow() {
+	var i = lp && lpQ('.lp-castinfo');
+	if (!i) { return; }
+	var cast = lpQ('.lp-cast'), air = lpQ('.lp-airplay');
+	i.classList.toggle('d-none', !(cast && cast.classList.contains('d-none') && air && air.classList.contains('d-none')));
+}
+
+// lpCastInfo says why no device is offered and what helps.
+function lpCastInfo() {
+	var why;
+	if (!window.isSecureContext) {
+		why = _t('Chromecast needs the page over HTTPS.');
+	} else if (!window.chrome) {
+		why = _t('Chromecast works in Chrome and Edge (in Brave after switching on Media Router).');
+	} else if (navigator.brave && !lpCastState.ctx) {
+		why = _t('In Brave, switch on “Media Router” under brave://settings/extensions and restart Brave.');
+	} else if (!lpCastState.ctx) {
+		why = _t('Google’s Chromecast library didn’t load (blocked by an extension or the network?).');
+	} else {
+		why = _t('No Chromecast was found in this network.') + (navigator.brave ? ' ' + _t('In Brave, switch on “Media Router” under brave://settings/extensions and restart Brave.') : '');
+	}
+	libNotify('info', why + ' ' + _t('AirPlay works in Safari on Mac, iPhone and iPad. Other TVs: the Jellyfin or DLNA access under My Account → Apps and devices.'));
+}
+
+// lpCastToggle opens Chrome's device list, or ends the session.
+function lpCastToggle() {
+	var ctx = lpCastState.ctx;
+	if (!ctx) { return; }
+	if (lpCastSession()) { ctx.endCurrentSession(true); return; }
+	ctx.requestSession().catch(function (e) {
+		if (e !== chrome.cast.ErrorCode.CANCEL && e !== 'cancel') { libNotify('error', _t('Can\'t connect to the Chromecast: ') + e); }
+	});
+}
+
+// lpCastStart moves what plays to the device that just connected.
+function lpCastStart() {
+	if (!lp || lp.cast) { return; }
+	var pos = lpPosition();
+	lpDiscardPre();
+	lpStopHLS();
+	lpCastAttach();
+	if (lp.info) { lpStart(pos); }
+}
+
+function lpCastAttach() {
+	var sess = lpCastSession(), dev = sess && sess.getCastDevice();
+	lp.cast = lpCastEl((dev && dev.friendlyName) || 'Chromecast');
+	lp.buffering = null;
+	lpPlaceEl(lp.cast.el);
+	lpCastShowButton();
+}
+
+// lpCastEnd goes on in the browser where the device was, paused.
+function lpCastEnd() {
+	if (!lp || !lp.cast) { lpCastShowButton(); return; }
+	var pos = lpPosition();
+	lp.cast = null;
+	lpPlaceEl(lpTake(!!lp.audio));
+	lpCastShowButton();
+	if (!lp.info) { return; }
+	lpShowCover();
+	lpStart(pos);
+	lp.buffering = null;
+	lp.el.pause();
+	lp.userPaused = true;
+	lpShowInfo();
+	lpShowState();
+}
+
+var lpNoRanges = { length: 0, start: function () { return 0; }, end: function () { return 0; } };
+
+// lpCastEl is the stand-in for the media element: a picture of the cover
+// and the device's name, with the element's properties (time, paused,
+// volume) answered by the remote player.
+function lpCastEl(device) {
+	var el = document.createElement('div');
+	el.className = 'lp-cast-screen';
+	el.innerHTML = '<img alt="" class="d-none"><div class="small"><i class="fa-brands fa-chromecast me-1"></i><span></span></div>';
+	el.querySelector('span').textContent = _tf('Playing on %s', device);
+	var c = { el: el, device: device, time: 0, direct: false, loading: false, ended: false };
+	var P = function () { return lpCastState.player; }, C = function () { return lpCastState.ctrl; };
+	var loaded = function () { return lp && lp.cast === c && P() && P().isMediaLoaded; };
+	var fixed = function (v) { return { get: function () { return v; }, set: function () {} }; };
+	Object.defineProperties(el, {
+		currentTime: {
+			get: function () { return c.time; },
+			set: function (v) { c.time = v; if (loaded()) { P().currentTime = v; C().seek(); } }
+		},
+		paused: { get: function () { return !loaded() || P().isPaused; } },
+		ended: { get: function () { return c.ended; } },
+		volume: {
+			get: function () { return P() ? P().volumeLevel : 1; },
+			set: function (v) { if (P() && P().isConnected) { P().volumeLevel = v; C().setVolumeLevel(); } }
+		},
+		muted: {
+			get: function () { return !!(P() && P().isMuted); },
+			set: function (v) { if (P() && P().isConnected && P().isMuted !== !!v) { C().muteOrUnmute(); } }
+		},
+		buffered: fixed(lpNoRanges), seekable: fixed(lpNoRanges), readyState: fixed(4),
+		videoWidth: fixed(0), videoHeight: fixed(0), playbackRate: fixed(1), defaultPlaybackRate: fixed(1), controls: fixed(false)
+	});
+	el.play = function () {
+		if (loaded()) { if (P().isPaused) { C().playOrPause(); } } else if (!c.loading && lp && lp.cast === c) { lpCastPlay(lpPosition()); }
+		return Promise.resolve();
+	};
+	el.pause = function () { if (loaded() && !P().isPaused) { C().playOrPause(); } };
+	// Closing the player stops the device (the session stays for the next file).
+	el.load = function () { if (loaded()) { C().stop(); } };
+	el.addEventListener('click', function () { if (lp && lp.cast === c) { lpToggle(); } });
+	return c;
+}
+
+// lpCastChanged follows the remote player: position, play and pause,
+// volume, and the end of the file.
+function lpCastChanged(e) {
+	if (!lp || !lp.cast || lp.cast.loading) { return; }
+	var c = lp.cast, p = lpCastState.player;
+	switch (e.field) {
+		case 'currentTime':
+			if (p.isMediaLoaded && lp.info) { c.time = p.currentTime; lpTick(); }
+			break;
+		case 'isPaused':
+			if (p.isPaused) { lp.userPaused = true; lp.pausedAt = Date.now(); lpReport('pause'); } else { lp.userPaused = false; }
+			lpShowState();
+			break;
+		case 'volumeLevel': case 'isMuted':
+			lpShowState();
+			break;
+		case 'playerState':
+			if (p.playerState === chrome.cast.media.PlayerState.IDLE) {
+				var sess = lpCastSession(), m = sess && sess.getMediaSession();
+				var reason = m && m.idleReason;
+				if (reason === chrome.cast.media.IdleReason.FINISHED && !c.ended) { c.ended = true; lpEnded(); }
+				if (reason === chrome.cast.media.IdleReason.ERROR) { libNotify('error', _t('The Chromecast can\'t play this file')); }
+			}
+			lpShowState();
+			break;
+	}
+}
+
+// lpCastPlay has the device play the current file from t seconds: the
+// server picks the file itself or a stream converted for the device.
+function lpCastPlay(t) {
+	var c = lp.cast, mine = lp, sess = lpCastSession(), s = lpSubById(lp.sel && lp.sel.sub);
+	if (!sess) { return; }
+	c.loading = true;
+	c.ended = false;
+	lp.offset = t;
+	c.time = 0;
+	lpShowInfo();
+	var img = c.el.querySelector('img'), cover = lpCoverSrc();
+	img.classList.toggle('d-none', !cover);
+	if (cover && img.getAttribute('src') !== cover) { img.src = cover; }
+	var qs = 'q=' + encodeURIComponent(lpQ('.lp-quality').value) + '&start=' + Math.floor(t) + lpSelParams() + '&pid=c' + lpPid +
+		(s && !s.image ? '&sub=' + encodeURIComponent(s.id) : '');
+	fetch(lpBase() + '/cast?' + qs, { credentials: 'same-origin' })
+		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
+		.then(function (d) {
+			if (lp !== mine || lp.cast !== c) { return null; }
+			var origin = d.base || location.origin, m = (lp.info && lp.info.meta) || {}, it = lpItem();
+			c.direct = !!d.direct;
+			lp.offset = d.start || 0;
+			c.time = Math.max(0, t - lp.offset);
+			var mi = new chrome.cast.media.MediaInfo(origin + d.url, d.type);
+			mi.streamType = chrome.cast.media.StreamType.BUFFERED;
+			if (lp.info && lp.info.duration) { mi.duration = lp.info.duration - lp.offset; }
+			var md = new chrome.cast.media.GenericMediaMetadata();
+			md.title = m.title || it.label;
+			md.subtitle = m.sub || lp.entry || '';
+			var pre = '/api/admin/library/cover/';
+			if (cover.indexOf(pre) === 0) { md.images = [new chrome.cast.Image(origin + d.cover + cover.slice(pre.length))]; }
+			mi.metadata = md;
+			if (d.sub) {
+				var tr = new chrome.cast.media.Track(1, chrome.cast.media.TrackType.TEXT);
+				tr.trackContentId = origin + d.sub;
+				tr.trackContentType = 'text/vtt';
+				tr.subtype = chrome.cast.media.TextTrackType.SUBTITLES;
+				tr.name = s.label || '';
+				tr.language = s.lang || '';
+				mi.tracks = [tr];
+			}
+			var req = new chrome.cast.media.LoadRequest(mi);
+			req.autoplay = true;
+			req.currentTime = c.time;
+			if (d.sub) { req.activeTrackIds = [1]; }
+			return sess.loadMedia(req);
+		})
+		.then(function (err) {
+			if (lp !== mine || lp.cast !== c) { return; }
+			c.loading = false;
+			if (err) { throw new Error(err); }
+			lp.userPaused = false;
+			lpShowInfo();
+			lpShowState();
+		})
+		.catch(function (e) {
+			if (lp !== mine || lp.cast !== c) { return; }
+			c.loading = false;
+			lpShowInfo();
+			lpShowState();
+			libNotify('error', _t('Can\'t play on the Chromecast: ') + (e && e.message ? e.message : e));
+		});
+}
+
 // ---- Keyboard ----
 // Space play/pause, ←/→ 10 seconds, N/P next/previous, M mute, F full
 // screen; not while typing in a field.
@@ -1653,7 +2361,10 @@ document.addEventListener('keydown', function (e) {
 		case 'm': case 'M': lp.el.muted = !lp.el.muted; break;
 		case 'f': case 'F': lpFullscreen(); break;
 		case 'i': case 'I': lpAbout(); break;
-		case 'Escape': if (document.getElementById('libPlayer').classList.contains('lp-fullwin')) { lpFullWindow(false); } break;
+		case 'Escape':
+			if (document.getElementById('libPlayer').classList.contains('lp-kfs')) { lpKaraokeFullEnd(); break; }
+			if (document.getElementById('libPlayer').classList.contains('lp-fullwin')) { lpFullWindow(false); }
+			break;
 	}
 });
 

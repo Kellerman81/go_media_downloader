@@ -18,7 +18,10 @@ func TestPickFoundBook(t *testing.T) {
 	}
 
 	docs := []olFindDoc{
-		doc("Death of a Salesman - Tod eines Handlungsreisenden von Arthur Miller.", "Arthur Miller"),
+		doc(
+			"Death of a Salesman - Tod eines Handlungsreisenden von Arthur Miller.",
+			"Arthur Miller",
+		),
 		doc("The Pillars of the Earth", "Someone Else", "Die Säulen der Erde"),
 		doc("The Pillars of the Earth", "Ken Follett", "Die Saulen der Erde."),
 		doc("Das vertauschte Gesicht", "Åke Edwardson"),

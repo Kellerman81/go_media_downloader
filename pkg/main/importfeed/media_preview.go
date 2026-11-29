@@ -1,10 +1,11 @@
 package importfeed
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -221,8 +222,8 @@ func FindMediaCandidates(
 		scoreMediaCandidate(q, c)
 	}
 
-	sort.SliceStable(col.out, func(i, j int) bool {
-		return col.out[i].Dist < col.out[j].Dist
+	slices.SortStableFunc(col.out, func(a, b *MediaCandidate) int {
+		return cmp.Compare(a.Dist, b.Dist)
 	})
 
 	// The matcher's pick stays even when it scores below the cap.
@@ -255,21 +256,35 @@ func (col *mediaCollector) addDB(dbid uint, source string) *MediaCandidate {
 	switch col.q.IsType {
 	case config.MediaTypeMovie:
 		var orig string
+
 		database.GetdatarowArgs(
 			"select coalesce(title, ''), coalesce(original_title, ''), coalesce(year, 0), coalesce(imdb_id, '') from dbmovies where id = ?",
-			dbid, &c.Title, &orig, &c.Year, &c.ExternalID,
+			dbid,
+			&c.Title,
+			&orig,
+			&c.Year,
+			&c.ExternalID,
 		)
-		c.altTitles = append(database.GetrowsN[string](false, mediaAltTitleLimit,
-			"select title from dbmovie_titles where dbmovie_id = ? and title != '' limit 30", dbid), orig)
+
+		c.altTitles = append(database.GetrowsN[string](
+			false,
+			mediaAltTitleLimit,
+			"select title from dbmovie_titles where dbmovie_id = ? and title != '' limit 30",
+			dbid,
+		), orig)
 
 	case config.MediaTypeSeries:
 		var (
 			firstaired string
 			tvdb       int
 		)
+
 		database.GetdatarowArgs(
 			"select coalesce(seriename, ''), coalesce(firstaired, ''), coalesce(thetvdb_id, 0) from dbseries where id = ?",
-			dbid, &c.Title, &firstaired, &tvdb,
+			dbid,
+			&c.Title,
+			&firstaired,
+			&tvdb,
 		)
 
 		if len(firstaired) >= 4 {
@@ -280,14 +295,24 @@ func (col *mediaCollector) addDB(dbid uint, source string) *MediaCandidate {
 			c.ExternalID = strconv.Itoa(tvdb)
 		}
 
-		c.altTitles = database.GetrowsN[string](false, mediaAltTitleLimit,
-			"select title from dbserie_alternates where dbserie_id = ? and title != '' limit 30", dbid)
+		c.altTitles = database.GetrowsN[string](
+			false,
+			mediaAltTitleLimit,
+			"select title from dbserie_alternates where dbserie_id = ? and title != '' limit 30",
+			dbid,
+		)
 
 	case config.MediaTypeBook:
 		var isbn10 string
+
 		database.GetdatarowArgs(
 			"select coalesce(b.title, ''), coalesce(b.year, 0), coalesce(b.isbn_13, ''), coalesce(b.isbn_10, ''), coalesce(a.name, '') from dbbooks b left join dbauthors a on a.id = b.dbauthor_id where b.id = ?",
-			dbid, &c.Title, &c.Year, &c.ExternalID, &isbn10, &c.Author,
+			dbid,
+			&c.Title,
+			&c.Year,
+			&c.ExternalID,
+			&isbn10,
+			&c.Author,
 		)
 
 		if c.ExternalID == "" {
@@ -333,6 +358,7 @@ func (col *mediaCollector) addExternal(
 
 	if dbid := dbLookup(extID); dbid != 0 {
 		col.addDB(dbid, PreviewSourceDatabase)
+
 		return
 	}
 
@@ -355,7 +381,11 @@ func (col *mediaCollector) addExternal(
 
 // addSearch adds the results of a provider search, running it only when the
 // cache has no results for source and key yet.
-func (col *mediaCollector) addSearch(source, key string, search func() []mediaExt, dbLookup func(string) uint) {
+func (col *mediaCollector) addSearch(
+	source, key string,
+	search func() []mediaExt,
+	dbLookup func(string) uint,
+) {
 	if col.ctx.Err() != nil {
 		return
 	}
@@ -400,9 +430,12 @@ func (col *mediaCollector) movieCandidates() {
 				title string
 				year  int
 			)
+
 			database.GetdatarowArgsImdb(
 				"select coalesce(primary_title, ''), coalesce(start_year, 0) from imdb_titles where tconst = ?",
-				&imdb, &title, &year,
+				&imdb,
+				&title,
+				&year,
 			)
 			col.addExternal(MediaSourceImdb, imdb, title, year, "", movieDBIDByImdb)
 		}
@@ -415,7 +448,8 @@ func (col *mediaCollector) movieCandidates() {
 	slug := logger.StringToSlugCached(q.Title)
 	col.addDBRows(
 		"select id from dbmovies where title = ?1 COLLATE NOCASE or original_title = ?1 COLLATE NOCASE or slug = ?2 union select dbmovie_id from dbmovie_titles where title = ?1 COLLATE NOCASE or slug = ?2 limit 10",
-		&q.Title, &slug,
+		&q.Title,
+		&slug,
 	)
 
 	general := config.GetSettingsGeneral()
@@ -434,7 +468,8 @@ func (col *mediaCollector) movieCandidates() {
 					true,
 					mediaProviderLimit,
 					"select t.tconst, t.primary_title, coalesce(t.start_year, 0) from imdb_titles t left join imdb_ratings r on r.tconst = t.tconst where (t.primary_title = ?1 COLLATE NOCASE or t.original_title = ?1 COLLATE NOCASE or t.slug = ?2) and t.title_type in "+imdbMovieTitleTypes+" order by coalesce(r.num_votes, 0) desc limit 5",
-					&q.Title, &slug,
+					&q.Title,
+					&slug,
 				)
 
 				out := make([]mediaExt, 0, len(rows))
@@ -454,14 +489,22 @@ func (col *mediaCollector) movieCandidates() {
 			search = func() []mediaExt {
 				results, err := tmdbp.SearchMovies(ctx, q.Title, 0)
 				if err != nil {
-					logger.Logtype("debug", 1).Err(err).Str(logger.StrTitle, q.Title).Msg("match preview: tmdb search failed")
+					logger.Logtype("debug", 1).
+						Err(err).
+						Str(logger.StrTitle, q.Title).
+						Msg("match preview: tmdb search failed")
+
 					return nil
 				}
 
 				var out []mediaExt
 
 				for _, r := range results[:min(len(results), mediaProviderLimit)] {
-					imdb := database.Getdatarow[string](false, "select imdb_id from dbmovies where moviedb_id = ?", &r.ID)
+					imdb := database.Getdatarow[string](
+						false,
+						"select imdb_id from dbmovies where moviedb_id = ?",
+						&r.ID,
+					)
 					if imdb == "" {
 						ext, err := tmdbp.GetMovieExternalIDs(ctx, r.ID)
 						if err != nil || ext == nil {
@@ -491,13 +534,20 @@ func (col *mediaCollector) movieCandidates() {
 			search = func() []mediaExt {
 				results, err := omdbp.SearchByTitle(ctx, q.Title, 0, "movie")
 				if err != nil {
-					logger.Logtype("debug", 1).Err(err).Str(logger.StrTitle, q.Title).Msg("match preview: omdb search failed")
+					logger.Logtype("debug", 1).
+						Err(err).
+						Str(logger.StrTitle, q.Title).
+						Msg("match preview: omdb search failed")
+
 					return nil
 				}
 
 				out := make([]mediaExt, 0, mediaProviderLimit)
 				for _, r := range results[:min(len(results), mediaProviderLimit)] {
-					out = append(out, mediaExt{id: r.ImdbID, title: r.Title, year: logger.StringToInt(r.Year)})
+					out = append(
+						out,
+						mediaExt{id: r.ImdbID, title: r.Title, year: logger.StringToInt(r.Year)},
+					)
 				}
 
 				return out
@@ -517,9 +567,17 @@ func serieDBIDByTvdb(tvdb string) uint {
 	return database.Getdatarow[uint](false, "select id from dbseries where thetvdb_id = ?", tvdb)
 }
 
-func seriesExts(results []apiexternal_v2.SeriesSearchResult, err error, source, title string) []mediaExt {
+func seriesExts(
+	results []apiexternal_v2.SeriesSearchResult,
+	err error,
+	source, title string,
+) []mediaExt {
 	if err != nil {
-		logger.Logtype("debug", 1).Err(err).Str(logger.StrTitle, title).Msg("match preview: " + source + " search failed")
+		logger.Logtype("debug", 1).
+			Err(err).
+			Str(logger.StrTitle, title).
+			Msg("match preview: " + source + " search failed")
+
 		return nil
 	}
 
@@ -574,7 +632,8 @@ func (col *mediaCollector) serieCandidates() {
 		slug := logger.StringToSlugCached(t)
 		col.addDBRows(
 			"select id from dbseries where seriename = ?1 COLLATE NOCASE or slug = ?2 union select dbserie_id from dbserie_alternates where title = ?1 COLLATE NOCASE or slug = ?2 limit 10",
-			&t, &slug,
+			&t,
+			&slug,
 		)
 	}
 
@@ -615,8 +674,11 @@ func serieEpisodes(q *MediaQuery, dbid, serieID uint) []MediaEpisode {
 				&ep.EpisodeID, &ep.DBEpisodeID, serieID)
 
 			if ep.EpisodeID != 0 {
-				ep.Files = database.Getdatarow[int](false,
-					"select count() from serie_episode_files where serie_episode_id = ?", &ep.EpisodeID)
+				ep.Files = database.Getdatarow[int](
+					false,
+					"select count() from serie_episode_files where serie_episode_id = ?",
+					&ep.EpisodeID,
+				)
 			}
 		}
 
@@ -628,18 +690,26 @@ func serieEpisodes(q *MediaQuery, dbid, serieID uint) []MediaEpisode {
 		for _, e := range q.Episodes {
 			ident := fmt.Sprintf("S%02dE%02d", season, e)
 			episode := strconv.Itoa(e)
-			lookup(ident,
+			lookup(
+				ident,
 				"select coalesce(title, ''), id from dbserie_episodes where dbserie_id = ? and ((season = ? and episode = ?) or identifier = ? COLLATE NOCASE) limit 1",
-				&dbid, &q.Season, &episode, &ident)
+				&dbid,
+				&q.Season,
+				&episode,
+				&ident,
+			)
 		}
 
 		return out
 	}
 
 	if q.Identifier != "" {
-		lookup(q.Identifier,
+		lookup(
+			q.Identifier,
 			"select coalesce(title, ''), id from dbserie_episodes where dbserie_id = ?1 and (identifier = ?2 COLLATE NOCASE or identifier = replace(?2, '.', ' ') COLLATE NOCASE or identifier = replace(?2, '.', '-') COLLATE NOCASE or identifier = replace(?2, ' ', '-') COLLATE NOCASE) limit 1",
-			&dbid, &q.Identifier)
+			&dbid,
+			&q.Identifier,
+		)
 	}
 
 	return out
@@ -671,6 +741,7 @@ func mediaListEntry(cfgp *config.MediaTypeConfig, dbid uint) (uint, string) {
 	query := "select id from " + table + " where " + col + " = ? and listname = ? COLLATE NOCASE"
 	for i := range cfgp.Lists {
 		var id uint
+
 		database.Scanrowsdyn(false, query, &id, dbid, &cfgp.Lists[i].Name)
 
 		if id != 0 {
@@ -725,7 +796,8 @@ func (col *mediaCollector) bookCandidates() {
 	slug := logger.StringToSlugCached(q.Title)
 	col.addDBRows(
 		"select id from dbbooks where title = ?1 COLLATE NOCASE or slug = ?2 union select dbbook_id from dbbook_titles where title = ?1 COLLATE NOCASE or slug = ?2 limit 10",
-		&q.Title, &slug,
+		&q.Title,
+		&slug,
 	)
 
 	if ol == nil {
@@ -735,7 +807,11 @@ func (col *mediaCollector) bookCandidates() {
 	col.addSearch(MediaSourceOpenLibrary, q.Author+"|"+q.Title, func() []mediaExt {
 		results, err := ol.SearchBooks(ctx, q.Title, q.Author, mediaProviderLimit)
 		if err != nil {
-			logger.Logtype("debug", 1).Err(err).Str(logger.StrTitle, q.Title).Msg("match preview: openlibrary search failed")
+			logger.Logtype("debug", 1).
+				Err(err).
+				Str(logger.StrTitle, q.Title).
+				Msg("match preview: openlibrary search failed")
+
 			return nil
 		}
 
@@ -772,12 +848,14 @@ func mediaIDs(q *MediaQuery, c *MediaCandidate) (string, string, string) {
 		}
 
 		return "IMDb", have, c.ExternalID
+
 	case config.MediaTypeSeries:
 		if q.Tvdb == 0 {
 			return "TVDB", "", c.ExternalID
 		}
 
 		return "TVDB", strconv.Itoa(q.Tvdb), c.ExternalID
+
 	default:
 		norm := strings.NewReplacer("-", "", " ", "")
 
@@ -790,6 +868,7 @@ func mediaIDs(q *MediaQuery, c *MediaCandidate) (string, string, string) {
 // translated title still is the right movie.
 func scoreMediaCandidate(q *MediaQuery, c *MediaCandidate) {
 	d := newBeetsDistance()
+
 	d.weightOverride = mediaWeights
 
 	c.Fields = c.Fields[:0]
@@ -834,10 +913,10 @@ func scoreMediaCandidate(q *MediaQuery, c *MediaCandidate) {
 
 	yf := MediaField{Name: "Year", Have: yearString(q.Year), Wanted: yearString(c.Year)}
 	if q.Year != 0 && c.Year != 0 {
-		switch diff := q.Year - c.Year; {
-		case diff == 0:
+		switch diff := q.Year - c.Year; diff {
+		case 0:
 			yf.Dist = 0
-		case diff == 1 || diff == -1:
+		case 1, -1:
 			yf.Dist = 0.5
 		default:
 			yf.Dist = 1
@@ -880,6 +959,7 @@ func scoreMediaCandidate(q *MediaQuery, c *MediaCandidate) {
 				missing++
 
 				ef.Wanted += "missing"
+
 			default:
 				ef.Wanted += ep.Identifier
 				if ep.Title != "" {
@@ -896,6 +976,7 @@ func scoreMediaCandidate(q *MediaQuery, c *MediaCandidate) {
 		}
 
 		d.add("episode", ef.Dist)
+
 		c.Fields = append(c.Fields, ef)
 	}
 
@@ -947,6 +1028,7 @@ func ImportMediaCandidate(
 			TvdbID: logger.StringToInt(c.ExternalID),
 		}, 0, cfgp, listid)
 		dbid = serieDBIDByTvdb(c.ExternalID)
+
 	case config.MediaTypeBook:
 		dbid, err = JobImportBooks(ctx, c.ExternalID, cfgp, listid, true)
 	default:

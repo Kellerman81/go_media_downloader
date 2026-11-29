@@ -27,7 +27,9 @@ func downloadState(status, errKind int, progress float64) string {
 }
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister.
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	response, err := p.makeRPCCall(ctx, "torrent-get", map[string]any{
 		"fields": []string{"hashString", "name", "status", "percentDone", "error", "errorString"},
 	})

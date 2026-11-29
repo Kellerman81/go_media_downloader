@@ -73,17 +73,20 @@ func searchEpisodesConcurrently(
 
 			errsub := results.MediaSearch(ctx, media, episodeID, titlesearch, false, false)
 			if errsub != nil {
-				if !errors.Is(errsub, logger.ErrDisabled) {
-					logger.Logtype("error", 2).
-						Any(logger.StrID, &episodeID).
-						Str("typ", logger.StrSeries).
-						Err(errsub).
-						Msg("Search Failed")
-
-					mu.Lock()
-					lasterr = errsub
-					mu.Unlock()
+				if errors.Is(errsub, logger.ErrDisabled) {
+					return
 				}
+
+				logger.Logtype("error", 2).
+					Any(logger.StrID, &episodeID).
+					Str("typ", logger.StrSeries).
+					Err(errsub).
+					Msg("Search Failed")
+
+				mu.Lock()
+
+				lasterr = errsub
+				mu.Unlock()
 			} else if download && len(results.Accepted) >= 1 {
 				results.Download()
 			}
@@ -437,6 +440,7 @@ func apiseriesJobs(c *gin.Context) {
 // @Router       /api/series [post].
 func updateDBSeries(c *gin.Context) {
 	var dbserie database.Dbserie
+
 	if !bindJSONWithValidation(c, &dbserie) {
 		return
 	}
@@ -586,6 +590,7 @@ func updateDBSeries(c *gin.Context) {
 // @Router       /api/series/episodes [post].
 func updateDBEpisode(c *gin.Context) {
 	var dbserieepisode database.DbserieEpisode
+
 	if !bindJSONWithValidation(c, &dbserieepisode) {
 		return
 	}
@@ -663,6 +668,7 @@ func updateDBEpisode(c *gin.Context) {
 // @Router       /api/series/list [post].
 func updateSeries(c *gin.Context) {
 	var serie database.Serie
+
 	if !bindJSONWithValidation(c, &serie) {
 		return
 	}
@@ -716,6 +722,7 @@ func updateSeries(c *gin.Context) {
 // @Router       /api/series/episodes/list [post].
 func updateEpisode(c *gin.Context) {
 	var serieepisode database.SerieEpisode
+
 	if !bindJSONWithValidation(c, &serieepisode) {
 		return
 	}
@@ -815,6 +822,7 @@ func apirefreshSerie(c *gin.Context) {
 	)
 
 	var cfgp *config.MediaTypeConfig
+
 	config.RangeSettingsMediaBreak(func(_ string, media *config.MediaTypeConfig) bool {
 		if !strings.HasPrefix(media.NamePrefix, logger.StrSerie) {
 			return false
@@ -838,6 +846,7 @@ func apirefreshSerie(c *gin.Context) {
 	// for a different series.
 	if cfgp == nil {
 		sendNotFound(c, "No series configuration found")
+
 		return
 	}
 
@@ -845,6 +854,7 @@ func apirefreshSerie(c *gin.Context) {
 		return utils.RefreshSerie(cfgp, &id)
 	}, "Feeds"); err != nil {
 		sendDispatchError(c, err)
+
 		return
 	}
 
@@ -905,6 +915,7 @@ const seriesWantedMissing = "serie_episodes where serie_id = ? and missing = 1 a
 func apiSeriesSearch(c *gin.Context) {
 	titlesearch, download := queryFlag(c, "searchByTitle", true), queryFlag(c, "download", true)
 	from := "serie_episodes where serie_id = ?"
+
 	if queryFlag(c, "missing", false) {
 		from = seriesWantedMissing
 	}
@@ -915,8 +926,10 @@ func apiSeriesSearch(c *gin.Context) {
 	)
 	if serie == nil {
 		sendNotFound(c, "Series not found")
+
 		return
 	}
+
 	// defer logger.ClearVar(&serie)
 
 	found := false
@@ -927,32 +940,44 @@ func apiSeriesSearch(c *gin.Context) {
 		}
 
 		for idxlist := range media.Lists {
-			if strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
-				if err := worker.Dispatch(
-					"searchseries_series_"+media.Name+"_"+strconv.Itoa(
-						int(serie.ID),
-					),
-					func(_ uint32, ctx context.Context) error {
-						episodes := database.GetrowsN[uint](
-							false,
-							database.Getdatarow[uint](false, "select count() from "+from, &serie.ID),
-							"select id from "+from,
-							&serie.ID,
-						)
-
-						return searchEpisodesConcurrently(ctx, media, episodes, titlesearch, download)
-					},
-					"Search",
-				); err != nil {
-					sendDispatchError(c, err)
-				} else {
-					sendSuccess(c, StrStarted)
-				}
-
-				found = true
-
-				return nil
+			if !strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
+				continue
 			}
+
+			if err := worker.Dispatch(
+				"searchseries_series_"+media.Name+"_"+strconv.Itoa(
+					int(serie.ID),
+				),
+				func(_ uint32, ctx context.Context) error {
+					episodes := database.GetrowsN[uint](
+						false,
+						database.Getdatarow[uint](
+							false,
+							"select count() from "+from,
+							&serie.ID,
+						),
+						"select id from "+from,
+						&serie.ID,
+					)
+
+					return searchEpisodesConcurrently(
+						ctx,
+						media,
+						episodes,
+						titlesearch,
+						download,
+					)
+				},
+				"Search",
+			); err != nil {
+				sendDispatchError(c, err)
+			} else {
+				sendSuccess(c, StrStarted)
+			}
+
+			found = true
+
+			return nil
 		}
 
 		return nil
@@ -984,10 +1009,13 @@ func apiSeriesSearchSeason(c *gin.Context) {
 		database.Querywithargs{Where: logger.FilterByID},
 		c.Param(logger.StrID),
 	)
+
 	if serie == nil {
 		sendNotFound(c, "Series not found")
+
 		return
 	}
+
 	// defer logger.ClearVar(&serie)
 	season := c.Param("season")
 
@@ -999,38 +1027,46 @@ func apiSeriesSearchSeason(c *gin.Context) {
 		}
 
 		for idxlist := range media.Lists {
-			if strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
-				if err := worker.Dispatch(
-					"searchseriesseason_series_"+media.Name+"_"+strconv.Itoa(
-						int(serie.ID), //nolint:gosec // safe: value within target type range
-					)+"_"+season,
-					func(_ uint32, ctx context.Context) error {
-						episodes := database.GetrowsN[uint](
+			if !strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
+				continue
+			}
+
+			if err := worker.Dispatch(
+				"searchseriesseason_series_"+media.Name+"_"+strconv.Itoa(
+					int(serie.ID),
+				)+"_"+season,
+				func(_ uint32, ctx context.Context) error {
+					episodes := database.GetrowsN[uint](
+						false,
+						database.Getdatarow[uint](
 							false,
-							database.Getdatarow[uint](
-								false,
-								"select count() from serie_episodes where serie_id = ? and dbserie_episode_id in (select id from dbserie_episodes where season = ?)",
-								&serie.ID,
-								&season,
-							),
-							"select id from serie_episodes where serie_id = ? and dbserie_episode_id in (select id from dbserie_episodes where season = ?)",
+							"select count() from serie_episodes where serie_id = ? and dbserie_episode_id in (select id from dbserie_episodes where season = ?)",
 							&serie.ID,
 							&season,
-						)
+						),
+						"select id from serie_episodes where serie_id = ? and dbserie_episode_id in (select id from dbserie_episodes where season = ?)",
+						&serie.ID,
+						&season,
+					)
 
-						return searchEpisodesConcurrently(ctx, media, episodes, titlesearch, download)
-					},
-					"Search",
-				); err != nil {
-					sendDispatchError(c, err)
-				} else {
-					sendSuccess(c, StrStarted)
-				}
-
-				found = true
-
-				return nil
+					return searchEpisodesConcurrently(
+						ctx,
+						media,
+						episodes,
+						titlesearch,
+						download,
+					)
+				},
+				"Search",
+			); err != nil {
+				sendDispatchError(c, err)
+			} else {
+				sendSuccess(c, StrStarted)
 			}
+
+			found = true
+
+			return nil
 		}
 
 		return nil
@@ -1060,8 +1096,10 @@ func apiSeriesSearchRSS(c *gin.Context) {
 	)
 	if serie == nil {
 		sendNotFound(c, "Series not found")
+
 		return
 	}
+
 	// defer logger.ClearVar(&serie)
 
 	found := false
@@ -1072,27 +1110,30 @@ func apiSeriesSearchRSS(c *gin.Context) {
 		}
 
 		for idxlist := range media.Lists {
-			if strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
-				if err := worker.Dispatch(
-					"searchseriesrss_series_"+media.Name+"_"+strconv.Itoa(
-						int(serie.ID), //nolint:gosec // safe: value within target type range
-					),
-					func(uint32, context.Context) error {
-						s, err := searcher.SearchSerieRSSSeasonSingle(&serie.ID, "", false, media)
-						s.Close()
-						return err
-					},
-					"Search",
-				); err != nil {
-					sendDispatchError(c, err)
-				} else {
-					sendSuccess(c, StrStarted)
-				}
-
-				found = true
-
-				return nil
+			if !strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
+				continue
 			}
+
+			if err := worker.Dispatch(
+				"searchseriesrss_series_"+media.Name+"_"+strconv.Itoa(
+					int(serie.ID),
+				),
+				func(uint32, context.Context) error {
+					s, err := searcher.SearchSerieRSSSeasonSingle(&serie.ID, "", false, media)
+					s.Close()
+
+					return err
+				},
+				"Search",
+			); err != nil {
+				sendDispatchError(c, err)
+			} else {
+				sendSuccess(c, StrStarted)
+			}
+
+			found = true
+
+			return nil
 		}
 
 		return nil
@@ -1120,8 +1161,10 @@ func apiSeriesSearchRSSList(c *gin.Context) {
 	)
 	if serie == nil {
 		sendNotFound(c, "Series not found")
+
 		return
 	}
+
 	// defer logger.ClearVar(&serie)
 
 	found := false
@@ -1132,33 +1175,38 @@ func apiSeriesSearchRSSList(c *gin.Context) {
 		}
 
 		for idxlist := range media.Lists {
-			if strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
-				found = true
+			if !strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
+				continue
+			}
 
-				searchresults, err := searcher.SearchSerieRSSSeasonSingle(
-					&serie.ID,
-					"",
-					false,
-					media,
-				)
-				if err != nil {
-					c.JSON(http.StatusNoContent, "Failed")
-					return err
-				}
-				defer searchresults.Close()
+			found = true
 
-				if len(searchresults.Raw.Arr) == 0 {
-					c.JSON(http.StatusNoContent, "Failed")
-					return err
-				}
+			searchresults, err := searcher.SearchSerieRSSSeasonSingle(
+				&serie.ID,
+				"",
+				false,
+				media,
+			)
+			if err != nil {
+				c.JSON(http.StatusNoContent, "Failed")
 
-				c.JSON(
-					http.StatusOK,
-					gin.H{"accepted": searchresults.Accepted, "denied": searchresults.Denied},
-				)
-				// searchresults.Close()
 				return err
 			}
+			defer searchresults.Close()
+
+			if len(searchresults.Raw.Arr) == 0 {
+				c.JSON(http.StatusNoContent, "Failed")
+
+				return err
+			}
+
+			c.JSON(
+				http.StatusOK,
+				gin.H{"accepted": searchresults.Accepted, "denied": searchresults.Denied},
+			)
+
+			// searchresults.Close()
+			return err
 		}
 
 		return nil
@@ -1188,6 +1236,7 @@ func apiSeriesSearchRSSSeasons(c *gin.Context) {
 	)
 	if err != nil || serie == nil {
 		sendNotFound(c, "Series not found")
+
 		return
 	}
 
@@ -1199,25 +1248,27 @@ func apiSeriesSearchRSSSeasons(c *gin.Context) {
 		}
 
 		for idxlist := range media.Lists {
-			if strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
-				if err := worker.Dispatch(
-					"searchseriesrssseasons_series_"+media.Name+"_"+strconv.Itoa(
-						int(serie.ID), //nolint:gosec // safe: value within target type range
-					),
-					func(_ uint32, ctx context.Context) error {
-						return searcher.SearchSerieRSSSeasonsAll(ctx, media, serie.ID)
-					},
-					"Search",
-				); err != nil {
-					sendDispatchError(c, err)
-				} else {
-					sendSuccess(c, StrStarted)
-				}
-
-				found = true
-
-				return nil
+			if !strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
+				continue
 			}
+
+			if err := worker.Dispatch(
+				"searchseriesrssseasons_series_"+media.Name+"_"+strconv.Itoa(
+					int(serie.ID),
+				),
+				func(_ uint32, ctx context.Context) error {
+					return searcher.SearchSerieRSSSeasonsAll(ctx, media, serie.ID)
+				},
+				"Search",
+			); err != nil {
+				sendDispatchError(c, err)
+			} else {
+				sendSuccess(c, StrStarted)
+			}
+
+			found = true
+
+			return nil
 		}
 
 		return nil
@@ -1248,8 +1299,10 @@ func apiSeriesSearchRSSSeason(c *gin.Context) {
 	)
 	if serie == nil {
 		sendNotFound(c, "Series not found")
+
 		return
 	}
+
 	// defer logger.ClearVar(&serie)
 	season := c.Param("season")
 
@@ -1261,33 +1314,35 @@ func apiSeriesSearchRSSSeason(c *gin.Context) {
 		}
 
 		for idxlist := range media.Lists {
-			if strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
-				if err := worker.Dispatch(
-					"searchseriesrssseason_series_"+media.Name+"_"+strconv.Itoa(
-						int(serie.ID), //nolint:gosec // safe: value within target type range
-					)+"_"+season,
-					func(uint32, context.Context) error {
-						s, err := searcher.SearchSerieRSSSeasonSingle(
-							&serie.ID,
-							season,
-							true,
-							media,
-						)
-						s.Close()
-
-						return err
-					},
-					"Search",
-				); err != nil {
-					sendDispatchError(c, err)
-				} else {
-					sendSuccess(c, StrStarted)
-				}
-
-				found = true
-
-				return nil
+			if !strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
+				continue
 			}
+
+			if err := worker.Dispatch(
+				"searchseriesrssseason_series_"+media.Name+"_"+strconv.Itoa(
+					int(serie.ID),
+				)+"_"+season,
+				func(uint32, context.Context) error {
+					s, err := searcher.SearchSerieRSSSeasonSingle(
+						&serie.ID,
+						season,
+						true,
+						media,
+					)
+					s.Close()
+
+					return err
+				},
+				"Search",
+			); err != nil {
+				sendDispatchError(c, err)
+			} else {
+				sendSuccess(c, StrStarted)
+			}
+
+			found = true
+
+			return nil
 		}
 
 		return nil
@@ -1315,14 +1370,17 @@ func apiSeriesSearchRSSSeason(c *gin.Context) {
 func apiSeriesEpisodeSearch(c *gin.Context) {
 	titlesearch, download := queryFlag(c, "searchByTitle", true), queryFlag(c, "download", true)
 	id, _ := strconv.Atoi(c.Param(logger.StrID))
-	uid := uint(id) //nolint:gosec // safe: value within target type range
+	uid := uint(id)
 	dbid := c.Param(logger.StrID)
 	serieid := database.Getdatarow[uint](false, database.QuerySerieEpisodesGetSerieIDByID, &dbid)
 	serie, _ := database.GetSeries(database.Querywithargs{Where: logger.FilterByID}, &serieid)
+
 	if serie == nil {
 		sendNotFound(c, "Series not found")
+
 		return
 	}
+
 	// defer logger.ClearVar(&serie)
 
 	found := false
@@ -1333,44 +1391,46 @@ func apiSeriesEpisodeSearch(c *gin.Context) {
 		}
 
 		for idxlist := range media.Lists {
-			if strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
-				if err := worker.Dispatch(
-					"searchseriesepisode_series_"+media.Name+"_"+strconv.Itoa(id),
-					func(_ uint32, ctx context.Context) error {
-						results := searcher.NewSearcher(media, nil, "", nil)
-
-						err := results.MediaSearch(ctx, media, uid, titlesearch, false, false)
-						if err != nil {
-							if !errors.Is(err, logger.ErrDisabled) {
-								logger.Logtype("error", 2).
-									Any(logger.StrID, &uid).
-									Str("typ", logger.StrSeries).
-									Err(err).
-									Msg("Search Failed")
-
-								return err
-							}
-						} else {
-							if download && len(results.Accepted) >= 1 {
-								results.Download()
-							}
-						}
-
-						results.Close()
-
-						return nil
-					},
-					"Search",
-				); err != nil {
-					sendDispatchError(c, err)
-				} else {
-					sendSuccess(c, StrStarted)
-				}
-
-				found = true
-
-				return nil
+			if !strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
+				continue
 			}
+
+			if err := worker.Dispatch(
+				"searchseriesepisode_series_"+media.Name+"_"+strconv.Itoa(id),
+				func(_ uint32, ctx context.Context) error {
+					results := searcher.NewSearcher(media, nil, "", nil)
+
+					err := results.MediaSearch(ctx, media, uid, titlesearch, false, false)
+					if err != nil {
+						if !errors.Is(err, logger.ErrDisabled) {
+							logger.Logtype("error", 2).
+								Any(logger.StrID, &uid).
+								Str("typ", logger.StrSeries).
+								Err(err).
+								Msg("Search Failed")
+
+							return err
+						}
+					} else {
+						if download && len(results.Accepted) >= 1 {
+							results.Download()
+						}
+					}
+
+					results.Close()
+
+					return nil
+				},
+				"Search",
+			); err != nil {
+				sendDispatchError(c, err)
+			} else {
+				sendSuccess(c, StrStarted)
+			}
+
+			found = true
+
+			return nil
 		}
 
 		return nil
@@ -1401,8 +1461,10 @@ func apiSeriesEpisodeSearchList(c *gin.Context) {
 	)
 	if serieepi == nil {
 		sendNotFound(c, "Episode not found")
+
 		return
 	}
+
 	// defer logger.ClearVar(&serieepi)
 
 	serie, _ := database.GetSeries(
@@ -1411,8 +1473,10 @@ func apiSeriesEpisodeSearchList(c *gin.Context) {
 	)
 	if serie == nil {
 		sendNotFound(c, "Series not found")
+
 		return
 	}
+
 	// defer logger.ClearVar(&serie)
 
 	titlesearch := queryFlag(c, "searchByTitle", false)
@@ -1425,32 +1489,36 @@ func apiSeriesEpisodeSearchList(c *gin.Context) {
 		}
 
 		for idxlist := range media.Lists {
-			if strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
-				found = true
-
-				ctx := context.Background()
-				searchresults := searcher.NewSearcher(media, nil, "", nil)
-
-				err := searchresults.MediaSearch(ctx, media, serieepi.ID, titlesearch, false, false)
-				if err != nil {
-					str := "failed with " + err.Error()
-					c.JSON(http.StatusNotFound, str)
-					searchresults.Close()
-					return err
-				}
-
-				if queryFlag(c, "download", false) {
-					searchresults.Download()
-				}
-
-				c.JSON(
-					http.StatusOK,
-					gin.H{"accepted": searchresults.Accepted, "denied": searchresults.Denied},
-				)
-				searchresults.Close()
-				// searchnow.Close()
-				return nil
+			if !strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
+				continue
 			}
+
+			found = true
+
+			ctx := context.Background()
+			searchresults := searcher.NewSearcher(media, nil, "", nil)
+
+			err := searchresults.MediaSearch(ctx, media, serieepi.ID, titlesearch, false, false)
+			if err != nil {
+				str := "failed with " + err.Error()
+				c.JSON(http.StatusNotFound, str)
+				searchresults.Close()
+
+				return err
+			}
+
+			if queryFlag(c, "download", false) {
+				searchresults.Download()
+			}
+
+			c.JSON(
+				http.StatusOK,
+				gin.H{"accepted": searchresults.Accepted, "denied": searchresults.Denied},
+			)
+			searchresults.Close()
+
+			// searchnow.Close()
+			return nil
 		}
 
 		return nil
@@ -1497,6 +1565,7 @@ func apiSeriesRssSearchList(c *gin.Context) {
 				str := "failed with " + err.Error()
 				c.JSON(http.StatusNotFound, str)
 				searchresults.Close()
+
 				return err
 			}
 
@@ -1535,6 +1604,7 @@ func apiSeriesEpisodeSearchDownload(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param(logger.StrID), 10, 64)
 	if err != nil || id == 0 {
 		sendBadRequest(c, "Invalid episode id")
+
 		return
 	}
 
@@ -1544,6 +1614,7 @@ func apiSeriesEpisodeSearchDownload(c *gin.Context) {
 	)
 	if err != nil || serieepi == nil || serieepi.ID == 0 {
 		sendNotFound(c, "Episode not found")
+
 		return
 	}
 
@@ -1553,16 +1624,19 @@ func apiSeriesEpisodeSearchDownload(c *gin.Context) {
 	)
 	if err != nil || serie == nil {
 		sendNotFound(c, "Series not found")
+
 		return
 	}
 
 	var nzb apiexternal_v2.Nzbwithprio
+
 	if !bindJSONWithValidation(c, &nzb) {
 		return
 	}
 
 	if nzb.NzbepisodeID != 0 && nzb.NzbepisodeID != serieepi.ID {
 		sendBadRequest(c, "nzb_episode_id does not match the episode id in the path")
+
 		return
 	}
 
@@ -1580,17 +1654,19 @@ func apiSeriesEpisodeSearchDownload(c *gin.Context) {
 		}
 
 		for idxlist := range media.Lists {
-			if strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
-				if err := downloader.DownloadSeriesEpisode(media, &nzb); err != nil {
-					sendJSONError(c, http.StatusInternalServerError, err.Error())
-				} else {
-					sendSuccess(c, StrStarted)
-				}
-
-				found = true
-
-				return nil
+			if !strings.EqualFold(media.Lists[idxlist].Name, serie.Listname) {
+				continue
 			}
+
+			if err := downloader.DownloadSeriesEpisode(media, &nzb); err != nil {
+				sendJSONError(c, http.StatusInternalServerError, err.Error())
+			} else {
+				sendSuccess(c, StrStarted)
+			}
+
+			found = true
+
+			return nil
 		}
 
 		return nil
@@ -1650,6 +1726,7 @@ func apiSeriesMetadataGet(ctx *gin.Context) {
 	tvdbID, err := strconv.Atoi(ctx.Param("tvdb"))
 	if err != nil || tvdbID == 0 {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid tvdb id"})
+
 		return
 	}
 
@@ -1658,6 +1735,7 @@ func apiSeriesMetadataGet(ctx *gin.Context) {
 	dbserie.ThetvdbID = tvdbID
 
 	var querytmdb, querytrakt bool
+
 	if queryParam, ok := ctx.GetQuery("provider"); ok {
 		switch queryParam {
 		case "tmdb":

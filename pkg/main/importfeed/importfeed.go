@@ -25,7 +25,7 @@ var (
 	errIncludedGenreNotFound = errors.New("included genre not found")
 	errSeriesSkipped         = errors.New("series skip for")
 	errListidNotSet          = errors.New("listid not set")
-	//errLoadingConfig         = errors.New("loading config")
+	// errLoadingConfig         = errors.New("loading config").
 	errJobnameMissing     = errors.New("jobname missing")
 	errTvdbNotInitialized = errors.New("tvdb provider not initialized")
 	importJobRunning      = syncops.NewSyncMap[struct{}](10)
@@ -60,7 +60,10 @@ func checkimdbyearsingle(
 
 // importQualityConfig returns the quality profile that governs the entry being
 // imported: the profile of the list it came from, else the media config default.
-func importQualityConfig(m *database.ParseInfo, cfgp *config.MediaTypeConfig) *config.QualityConfig {
+func importQualityConfig(
+	m *database.ParseInfo,
+	cfgp *config.MediaTypeConfig,
+) *config.QualityConfig {
 	if cfgp == nil {
 		return nil
 	}
@@ -112,6 +115,7 @@ func MovieFindImdbIDByTitle(
 
 	if m.Title == "" {
 		m.Cleanimdbdbmovie()
+
 		return
 	}
 
@@ -123,13 +127,7 @@ func MovieFindImdbIDByTitle(
 	}
 
 	if m.DbmovieID != 0 {
-		if config.GetSettingsGeneral().UseMediaCache {
-			m.CacheThreeStringIntIndexFuncGetImdb()
-
-			if m.DbmovieID != 0 {
-				return
-			}
-		} else {
+		if !config.GetSettingsGeneral().UseMediaCache {
 			database.Scanrowsdyn(
 				false,
 				"select imdb_id from dbmovies where id = ?",
@@ -139,10 +137,17 @@ func MovieFindImdbIDByTitle(
 
 			return
 		}
+
+		m.CacheThreeStringIntIndexFuncGetImdb()
+
+		if m.DbmovieID != 0 {
+			return
+		}
 	}
 
 	if !addifnotfound {
 		m.Cleanimdbdbmovie()
+
 		return
 	}
 
@@ -208,151 +213,173 @@ func processprovider(
 	slug *string,
 ) bool {
 	var haveyear int
+
 	switch provider {
 	case logger.StrImdb:
-		if config.GetSettingsGeneral().MovieMetaSourceImdb {
-			// Only movie-like title types; most-voted first so a well-known
-			// film beats an obscure same-named one.
-			arr := database.GetrowsN[database.DbstaticOneStringOneInt](
-				true,
-				database.Getdatarow[uint](
-					false,
-					"select count() from imdb_titles where (primary_title = ? COLLATE NOCASE or original_title = ? COLLATE NOCASE or slug = ?) and title_type in "+imdbMovieTitleTypes,
-					&m.Title,
-					&m.Title,
-					slug,
-				),
-				"select t.tconst, coalesce(t.start_year, 0) from imdb_titles t left join imdb_ratings r on r.tconst = t.tconst where (t.primary_title = ? COLLATE NOCASE or t.original_title = ? COLLATE NOCASE or t.slug = ?) and t.title_type in "+imdbMovieTitleTypes+" order by coalesce(r.num_votes, 0) desc",
-				&m.Title,
-				&m.Title,
-				slug,
-			)
-			if idx := pickImdbYearCandidate(arr, m, cfgp); idx != -1 {
-				m.Imdb = arr[idx].Str
-				m.MovieFindDBIDByImdbParser()
-				return true
-			}
-
-			arr2 := database.Getrowssize[string](
-				true,
-				"select count() from (select distinct tconst from imdb_akas where title = ? COLLATE NOCASE or slug = ?)",
-				"select distinct tconst from imdb_akas where title = ? COLLATE NOCASE or slug = ?",
-				&m.Title,
-				slug,
-			)
-			for idx := range arr2 {
-				haveyear = 0
-				database.Scanrowsdyn(
-					true,
-					"select coalesce(start_year, 0) from imdb_titles where tconst = ? and title_type in "+imdbMovieTitleTypes,
-					&haveyear,
-					&arr2[idx],
-				)
-
-				if checkimdbyearsingle(m, cfgp, &arr2[idx], haveyear) {
-					m.Imdb = arr2[idx]
-					m.MovieFindDBIDByImdbParser()
-					return true
-				}
-			}
-
-			m.Cleanimdbdbmovie()
+		if !config.GetSettingsGeneral().MovieMetaSourceImdb {
+			break
 		}
 
+		// Only movie-like title types; most-voted first so a well-known
+		// film beats an obscure same-named one.
+		arr := database.GetrowsN[database.DbstaticOneStringOneInt](
+			true,
+			database.Getdatarow[uint](
+				false,
+				"select count() from imdb_titles where (primary_title = ? COLLATE NOCASE or original_title = ? COLLATE NOCASE or slug = ?) and title_type in "+imdbMovieTitleTypes,
+				&m.Title,
+				&m.Title,
+				slug,
+			),
+			"select t.tconst, coalesce(t.start_year, 0) from imdb_titles t left join imdb_ratings r on r.tconst = t.tconst where (t.primary_title = ? COLLATE NOCASE or t.original_title = ? COLLATE NOCASE or t.slug = ?) and t.title_type in "+imdbMovieTitleTypes+" order by coalesce(r.num_votes, 0) desc",
+			&m.Title,
+			&m.Title,
+			slug,
+		)
+		if idx := pickImdbYearCandidate(arr, m, cfgp); idx != -1 {
+			m.Imdb = arr[idx].Str
+			m.MovieFindDBIDByImdbParser()
+
+			return true
+		}
+
+		arr2 := database.Getrowssize[string](
+			true,
+			"select count() from (select distinct tconst from imdb_akas where title = ? COLLATE NOCASE or slug = ?)",
+			"select distinct tconst from imdb_akas where title = ? COLLATE NOCASE or slug = ?",
+			&m.Title,
+			slug,
+		)
+		for idx := range arr2 {
+			haveyear = 0
+			database.Scanrowsdyn(
+				true,
+				"select coalesce(start_year, 0) from imdb_titles where tconst = ? and title_type in "+imdbMovieTitleTypes,
+				&haveyear,
+				&arr2[idx],
+			)
+
+			if !checkimdbyearsingle(m, cfgp, &arr2[idx], haveyear) {
+				continue
+			}
+
+			m.Imdb = arr2[idx]
+			m.MovieFindDBIDByImdbParser()
+
+			return true
+		}
+
+		m.Cleanimdbdbmovie()
+
 	case "tmdb":
-		if config.GetSettingsGeneral().MovieMetaSourceTmdb {
-			if m.Title == "" {
-				m.Cleanimdbdbmovie()
-				return true
-			}
+		if !config.GetSettingsGeneral().MovieMetaSourceTmdb {
+			break
+		}
 
-			tmdbp := providers.GetTMDB()
-			if tmdbp == nil {
-				m.Cleanimdbdbmovie()
-				return false
-			}
+		if m.Title == "" {
+			m.Cleanimdbdbmovie()
 
-			tbl, err := tmdbp.SearchMovies(context.Background(), m.Title, 0)
-			if err != nil {
-				// API failure: fall through to the next provider in the chain
-				// instead of aborting the whole lookup.
-				m.Cleanimdbdbmovie()
-				return false
-			}
+			return true
+		}
 
-			for idx := range tbl {
-				m.Imdb = ""
-				database.Scanrowsdyn(
-					false,
-					"select imdb_id from dbmovies where moviedb_id = ?",
-					&m.Imdb,
-					&tbl[idx].ID,
+		tmdbp := providers.GetTMDB()
+		if tmdbp == nil {
+			m.Cleanimdbdbmovie()
+
+			return false
+		}
+
+		tbl, err := tmdbp.SearchMovies(context.Background(), m.Title, 0)
+		if err != nil {
+			// API failure: fall through to the next provider in the chain
+			// instead of aborting the whole lookup.
+			m.Cleanimdbdbmovie()
+
+			return false
+		}
+
+		for idx := range tbl {
+			m.Imdb = ""
+			database.Scanrowsdyn(
+				false,
+				"select imdb_id from dbmovies where moviedb_id = ?",
+				&m.Imdb,
+				&tbl[idx].ID,
+			)
+
+			if m.Imdb == "" {
+				moviedbexternal, err := tmdbp.GetMovieExternalIDs(
+					context.Background(),
+					tbl[idx].ID,
 				)
-
-				if m.Imdb == "" {
-					moviedbexternal, err := tmdbp.GetMovieExternalIDs(context.Background(), tbl[idx].ID)
-					if err != nil || moviedbexternal.IMDbID == "" {
-						continue
-					}
-
-					m.Imdb = moviedbexternal.IMDbID
-				}
-
-				haveyear = 0
-				database.Scanrowsdyn(
-					true,
-					"select start_year from imdb_titles where tconst = ?",
-					&haveyear,
-					&m.Imdb,
-				)
-
-				// Validate the year when both sides are known so the first TMDB
-				// title hit can't win for a same-named movie from another year.
-				// When either year is unavailable (e.g. no local IMDB database)
-				// accept the candidate as before.
-				if haveyear != 0 && m.Year != 0 &&
-					!checkimdbyearsingle(m, cfgp, &m.Imdb, haveyear) {
+				if err != nil || moviedbexternal.IMDbID == "" {
 					continue
 				}
 
-				m.MovieFindDBIDByImdbParser()
-
-				return true
+				m.Imdb = moviedbexternal.IMDbID
 			}
 
-			m.Cleanimdbdbmovie()
+			haveyear = 0
+			database.Scanrowsdyn(
+				true,
+				"select start_year from imdb_titles where tconst = ?",
+				&haveyear,
+				&m.Imdb,
+			)
+
+			// Validate the year when both sides are known so the first TMDB
+			// title hit can't win for a same-named movie from another year.
+			// When either year is unavailable (e.g. no local IMDB database)
+			// accept the candidate as before.
+			if haveyear != 0 && m.Year != 0 &&
+				!checkimdbyearsingle(m, cfgp, &m.Imdb, haveyear) {
+				continue
+			}
+
+			m.MovieFindDBIDByImdbParser()
+
+			return true
 		}
+
+		m.Cleanimdbdbmovie()
 
 	case "omdb":
-		if config.GetSettingsGeneral().MovieMetaSourceOmdb {
-			omdbp := providers.GetOMDB()
-			if omdbp == nil || m.Title == "" {
-				m.Cleanimdbdbmovie()
-				return false
-			}
-
-			tbl, err := omdbp.SearchByTitle(context.Background(), m.Title, 0, "")
-			if err != nil {
-				// API failure: fall through to the next provider in the chain.
-				m.Cleanimdbdbmovie()
-				return false
-			}
-
-			for idx := range tbl {
-				if checkimdbyearsingle(
-					m,
-					cfgp,
-					&tbl[idx].ImdbID,
-					logger.StringToInt(tbl[idx].Year),
-				) {
-					m.Imdb = tbl[idx].ImdbID
-					m.MovieFindDBIDByImdbParser()
-					return true
-				}
-			}
-
-			m.Cleanimdbdbmovie()
+		if !config.GetSettingsGeneral().MovieMetaSourceOmdb {
+			break
 		}
+
+		omdbp := providers.GetOMDB()
+		if omdbp == nil || m.Title == "" {
+			m.Cleanimdbdbmovie()
+
+			return false
+		}
+
+		tbl, err := omdbp.SearchByTitle(context.Background(), m.Title, 0, "")
+		if err != nil {
+			// API failure: fall through to the next provider in the chain.
+			m.Cleanimdbdbmovie()
+
+			return false
+		}
+
+		for idx := range tbl {
+			if !checkimdbyearsingle(
+				m,
+				cfgp,
+				&tbl[idx].ImdbID,
+				logger.StringToInt(tbl[idx].Year),
+			) {
+				continue
+			}
+
+			m.Imdb = tbl[idx].ImdbID
+			m.MovieFindDBIDByImdbParser()
+
+			return true
+		}
+
+		m.Cleanimdbdbmovie()
 
 	default:
 		// An unrecognized provider name (e.g. a config typo) must not look
@@ -434,20 +461,41 @@ func movieOfNewImdb(imdb, lang string) uint {
 
 	tmdbID := found.MovieResults[0].ID
 
-	database.GetdatarowArgs("select id, coalesce(imdb_id, ''), coalesce(title, ''), coalesce(slug, ''), coalesce(year, 0) from dbmovies "+
-		"where moviedb_id = ? order by id limit 1", &tmdbID, &row.ID, &row.ImdbID, &row.Title, &row.Slug, &row.Year)
+	database.GetdatarowArgs(
+		"select id, coalesce(imdb_id, ''), coalesce(title, ''), coalesce(slug, ''), coalesce(year, 0) from dbmovies "+
+			"where moviedb_id = ? order by id limit 1",
+		&tmdbID,
+		&row.ID,
+		&row.ImdbID,
+		&row.Title,
+		&row.Slug,
+		&row.Year,
+	)
 
 	if row.ID == 0 {
 		return 0
 	}
 
-	if err := database.ExecNErr("update dbmovies set imdb_id = ? where id = ?", &imdb, &row.ID); err != nil {
-		logger.Logtype("error", 1).Err(err).Str(logger.StrImdb, imdb).Uint(logger.StrID, row.ID).Msg("IMDb id not switched")
+	if err := database.ExecNErr(
+		"update dbmovies set imdb_id = ? where id = ?",
+		&imdb,
+		&row.ID,
+	); err != nil {
+		logger.Logtype("error", 1).
+			Err(err).
+			Str(logger.StrImdb, imdb).
+			Uint(logger.StrID, row.ID).
+			Msg("IMDb id not switched")
+
 		return 0
 	}
 
-	logger.Logtype("info", 1).Str(logger.StrImdb, imdb).Str("old_imdb", row.ImdbID).Uint(logger.StrID, row.ID).
-		Int("tmdb", tmdbID).Msg("Movie known under another IMDb id: switched to the new one")
+	logger.Logtype("info", 1).
+		Str(logger.StrImdb, imdb).
+		Str("old_imdb", row.ImdbID).
+		Uint(logger.StrID, row.ID).
+		Int("tmdb", tmdbID).
+		Msg("Movie known under another IMDb id: switched to the new one")
 
 	if config.GetSettingsGeneral().UseMediaCache {
 		database.AppendCacheThreeString(logger.CacheDBMovie, syncops.DbstaticThreeStringTwoInt{
@@ -755,6 +803,7 @@ func Checkaddmovieentry(
 	}
 
 	var getcount uint
+
 	if cfgplist.IgnoreMapListsLen >= 1 {
 		if config.GetSettingsGeneral().UseMediaCache {
 			dbidn := *dbid
@@ -1041,16 +1090,19 @@ func findSerieConfigByName(seriesName string) (*config.ManualConfig, *config.Med
 
 		// Check each list in this media config
 		for listIdx := range mediaCfg.Lists {
-			if serieConfig, found := handler.SearchConfigByName(
+			serieConfig, found := handler.SearchConfigByName(
 				searchName,
 				&mediaCfg.Lists[listIdx],
-			); found {
-				foundSerie = serieConfig
-				foundCfgp = mediaCfg
-				foundListID = listIdx
-
-				return true
+			)
+			if !found {
+				continue
 			}
+
+			foundSerie = serieConfig
+			foundCfgp = mediaCfg
+			foundListID = listIdx
+
+			return true
 		}
 
 		return false
@@ -1260,6 +1312,7 @@ func jobImportDBSeries(
 					Err(err).
 					Str("series", serieconfig.Name).
 					Msg("Scraper execution failed")
+
 				// Don't return error - continue with series creation even if scraper fails
 			}
 		}
@@ -1279,14 +1332,14 @@ func jobImportDBSeries(
 		}
 
 		if count == 0 {
-			if addnew {
-				insertdbserie(serieconfig, &dbserie)
-
-				if dbserie.ID != 0 {
-					dbserieadded = true
-				}
-			} else {
+			if !addnew {
 				return logger.ErrNotAllowed
+			}
+
+			insertdbserie(serieconfig, &dbserie)
+
+			if dbserie.ID != 0 {
+				dbserieadded = true
 			}
 		} else if count >= 1 && serieconfig.TvdbID != 0 {
 			database.Scanrowsdyn(
@@ -1437,7 +1490,10 @@ func jobImportDBSeries(
 						}
 
 						if cfgp.MetadataTitleLanguagesLen == 0 ||
-							logger.SlicesContainsI(cfgp.MetadataTitleLanguages, tbl[idx].ISO3166_1) {
+							logger.SlicesContainsI(
+								cfgp.MetadataTitleLanguages,
+								tbl[idx].ISO3166_1,
+							) {
 							titles = append(
 								titles,
 								database.DbstaticOneStringOneUInt{
@@ -1445,7 +1501,11 @@ func jobImportDBSeries(
 									Str: tbl[idx].Title,
 								},
 							)
-							addalternateserietitle(&dbserie.ID, &tbl[idx].Title, &tbl[idx].ISO3166_1)
+							addalternateserietitle(
+								&dbserie.ID,
+								&tbl[idx].Title,
+								&tbl[idx].ISO3166_1,
+							)
 						}
 					}
 				}
@@ -1495,6 +1555,7 @@ func jobImportDBSeries(
 					priorities := config.GetSettingsGeneral().SerieMetaSourcePriority
 
 					var episodes map[string]*collectedEpisode
+
 					if dbserie.ThetvdbID != 0 && slices.Contains(priorities, logger.StrTvdb) {
 						var err error
 
@@ -1519,11 +1580,18 @@ func jobImportDBSeries(
 					for _, source := range priorities {
 						switch source {
 						case "trakt":
-							if config.GetSettingsGeneral().SerieMetaSourceTrakt && dbserie.ImdbID != "" {
+							if config.GetSettingsGeneral().SerieMetaSourceTrakt &&
+								dbserie.ImdbID != "" {
 								mergeTraktIntoCollectedEpisodes(dbserie.ImdbID, episodes)
 							}
+
 						case "plex", "jellyfin":
-							mergeMediaServerIntoCollectedEpisodes(source, dbserie.ImdbID, dbserie.ThetvdbID, episodes)
+							mergeMediaServerIntoCollectedEpisodes(
+								source,
+								dbserie.ImdbID,
+								dbserie.ThetvdbID,
+								episodes,
+							)
 						}
 					}
 
@@ -1592,7 +1660,8 @@ func jobImportDBSeries(
 			database.RefreshMediaCacheList(config.MediaTypeSeries, true)
 		}
 
-		if !existsInConfigList("series", "dbserie_id", &dbserie.ID, cfgp) && !excludedFromImport("series", cfgp, &dbserie.ID) {
+		if !existsInConfigList("series", "dbserie_id", &dbserie.ID, cfgp) &&
+			!excludedFromImport("series", cfgp, &dbserie.ID) {
 			logger.Logtype("debug", 2).
 				Str(logger.StrListname, cfgp.Lists[listid].Name).
 				Int(logger.StrTvdb, serieconfig.TvdbID).
@@ -1835,32 +1904,34 @@ func addalternateserietitle(dbserieid *uint, title *string, regionin ...*string)
 		"select count() from dbserie_alternates where dbserie_id = ? and title = ? COLLATE NOCASE",
 		dbserieid,
 		title,
-	) == 0 {
-		slug := logger.StringToSlugCachedP(title)
+	) != 0 {
+		return
+	}
 
-		if len(regionin) > 0 {
-			database.ExecN(
-				"Insert into dbserie_alternates (title, slug, dbserie_id, region) values (?, ?, ?, ?)",
-				title,
-				&slug,
-				dbserieid,
-				regionin[0],
-			)
-		} else {
-			database.ExecN(
-				"Insert into dbserie_alternates (title, slug, dbserie_id) values (?, ?, ?)",
-				title,
-				&slug,
-				dbserieid,
-			)
-		}
+	slug := logger.StringToSlugCachedP(title)
 
-		if config.GetSettingsGeneral().UseMediaCache {
-			database.AppendCacheTwoString(
-				logger.CacheDBSeriesAlt,
-				syncops.DbstaticTwoStringOneInt{Str1: *title, Str2: slug, Num: *dbserieid},
-			)
-		}
+	if len(regionin) > 0 {
+		database.ExecN(
+			"Insert into dbserie_alternates (title, slug, dbserie_id, region) values (?, ?, ?, ?)",
+			title,
+			&slug,
+			dbserieid,
+			regionin[0],
+		)
+	} else {
+		database.ExecN(
+			"Insert into dbserie_alternates (title, slug, dbserie_id) values (?, ?, ?)",
+			title,
+			&slug,
+			dbserieid,
+		)
+	}
+
+	if config.GetSettingsGeneral().UseMediaCache {
+		database.AppendCacheTwoString(
+			logger.CacheDBSeriesAlt,
+			syncops.DbstaticTwoStringOneInt{Str1: *title, Str2: slug, Num: *dbserieid},
+		)
 	}
 }
 

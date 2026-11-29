@@ -81,7 +81,11 @@ func TestOGGWriteTagsFFmpegVerified(t *testing.T) {
 			}
 
 			// Re-tag without a cover: the multi-page cover must survive.
-			if err := h.WriteTags(context.Background(), path, &AudioTags{Title: "Again"}); err != nil {
+			if err := h.WriteTags(
+				context.Background(),
+				path,
+				&AudioTags{Title: "Again"},
+			); err != nil {
 				t.Fatal(err)
 			}
 
@@ -415,7 +419,9 @@ func TestBuildOggPagesMultiPage(t *testing.T) {
 
 func TestOGGWriteTagsMultiPageCover(t *testing.T) {
 	cover := bytes.Repeat([]byte{0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4}, 30000) // 240 KB
-	picBlock := (&OGGHandler{}).buildPictureBlock(&AudioTags{CoverData: cover, CoverMIME: "image/jpeg"})
+	picBlock := (&OGGHandler{}).buildPictureBlock(
+		&AudioTags{CoverData: cover, CoverMIME: "image/jpeg"},
+	)
 	orig := synthOpus(t, []string{
 		"TITLE=Old",
 		"ARTISTS=Keep A; Keep B",
@@ -437,11 +443,20 @@ func TestOGGWriteTagsMultiPageCover(t *testing.T) {
 	}
 
 	if !bytes.Equal(got.CoverData, cover) || got.TrackNumber != 3 || got.TotalTracks != 12 {
-		t.Fatalf("multi-page read: cover=%d track=%d/%d", len(got.CoverData), got.TrackNumber, got.TotalTracks)
+		t.Fatalf(
+			"multi-page read: cover=%d track=%d/%d",
+			len(got.CoverData),
+			got.TrackNumber,
+			got.TotalTracks,
+		)
 	}
 
 	// Write without a cover: existing cover and unknown keys must survive.
-	if err := h.WriteTags(context.Background(), path, &AudioTags{Title: "New", Album: "Alb"}); err != nil {
+	if err := h.WriteTags(
+		context.Background(),
+		path,
+		&AudioTags{Title: "New", Album: "Alb"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -454,7 +469,12 @@ func TestOGGWriteTagsMultiPageCover(t *testing.T) {
 	}
 
 	if got.Title != "New" || got.Album != "Alb" || !bytes.Equal(got.CoverData, cover) {
-		t.Fatalf("after write: title=%q album=%q cover=%d", got.Title, got.Album, len(got.CoverData))
+		t.Fatalf(
+			"after write: title=%q album=%q cover=%d",
+			got.Title,
+			got.Album,
+			len(got.CoverData),
+		)
 	}
 
 	hd, err := h.readOggHeaders(bufio.NewReader(bytes.NewReader(data)), true)
@@ -476,7 +496,11 @@ func TestOGGWriteTagsMultiPageCover(t *testing.T) {
 	}
 
 	// Replace the cover with a tiny one: header shrinks, audio pages get renumbered.
-	if err := h.WriteTags(context.Background(), path, &AudioTags{CoverData: []byte{0xFF, 0xD8, 0xFF, 0xE0}}); err != nil {
+	if err := h.WriteTags(
+		context.Background(),
+		path,
+		&AudioTags{CoverData: []byte{0xFF, 0xD8, 0xFF, 0xE0}},
+	); err != nil {
 		t.Fatal(err)
 	}
 

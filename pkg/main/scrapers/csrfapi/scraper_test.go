@@ -780,7 +780,10 @@ func TestParseDateFormats(t *testing.T) {
 	}
 
 	custom := &Scraper{config: &Config{DateFormat: "02.01.2006"}}
-	if got, err := custom.parseDate("15.03.2024"); err != nil || got.Format("2006-01-02") != "2024-03-15" {
+	if got, err := custom.parseDate(
+		"15.03.2024",
+	); err != nil ||
+		got.Format("2006-01-02") != "2024-03-15" {
 		t.Errorf("custom DateFormat: got %v, %v", got, err)
 	}
 
@@ -856,7 +859,10 @@ func csrfServer(t *testing.T, rejectStatus int, body string) (*httptest.Server, 
 		switch {
 		case r.URL.Path == "/start":
 			n := tokens.Add(1)
-			http.SetCookie(w, &http.Cookie{Name: "_csrf", Value: "tok" + string(rune('0'+n)), Path: "/"})
+			http.SetCookie(
+				w,
+				&http.Cookie{Name: "_csrf", Value: "tok" + string(rune('0'+n)), Path: "/"},
+			)
 			w.WriteHeader(http.StatusOK)
 		case strings.HasPrefix(r.URL.Path, "/api"):
 			want := "tok" + string(rune('0'+tokens.Load()))
@@ -911,7 +917,11 @@ func TestFetchAPIPageRefreshesCSRFToken(t *testing.T) {
 		}
 
 		if tokens.Load() != 2 {
-			t.Errorf("status %d: expected exactly one token refresh, got %d fetches", status, tokens.Load())
+			t.Errorf(
+				"status %d: expected exactly one token refresh, got %d fetches",
+				status,
+				tokens.Load(),
+			)
 		}
 	}
 }

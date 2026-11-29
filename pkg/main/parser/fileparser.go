@@ -162,7 +162,11 @@ func GlobalScanPatterns() []GlobalScanPattern {
 	out := make([]GlobalScanPattern, 0, len(globalscanpatterns))
 	for i := range globalscanpatterns {
 		p := &globalscanpatterns[i]
-		out = append(out, GlobalScanPattern{Name: p.name, Regex: p.re, Last: p.last, Group: p.getgroup})
+
+		out = append(
+			out,
+			GlobalScanPattern{Name: p.name, Regex: p.re, Last: p.last, Group: p.getgroup},
+		)
 	}
 
 	return out
@@ -335,6 +339,7 @@ func LoadDBPatterns() {
 
 	if len(scanpatterns) >= 1 {
 		scanpatternsMu.RUnlock()
+
 		return
 	}
 
@@ -561,6 +566,7 @@ func parseffprobe(m *database.ParseInfo, quality *config.QualityConfig, result *
 	var redetermineprio bool
 
 	var n int
+
 	for i := range result.Streams {
 		if result.Streams[i].language() != "" &&
 			strings.EqualFold(result.Streams[i].CodecType, "audio") {
@@ -660,6 +666,7 @@ func updateVideo(m *database.ParseInfo, stream *ffProbeStream) bool {
 	normalizeDimensions(m)
 
 	var resolutionChanged bool
+
 	if getreso := m.Parseresolution(); getreso != "" &&
 		(m.Resolution == "" || !strings.EqualFold(getreso, m.Resolution)) {
 		m.Resolution = getreso
@@ -790,6 +797,7 @@ func updateVideoFromMediaInfo(m *database.ParseInfo, track *mediaInfoTrack) bool
 	normalizeDimensions(m)
 
 	var resolutionChanged bool
+
 	if getreso := m.Parseresolution(); getreso != "" &&
 		(m.Resolution == "" || !strings.EqualFold(getreso, m.Resolution)) {
 		m.Resolution = getreso
@@ -814,12 +822,14 @@ func GetPriorityMapQual(
 	if cfgp != nil &&
 		(cfgp.IsType == config.MediaTypeMusic || cfgp.IsType == config.MediaTypeAudiobook) {
 		GetPriorityMapQualAudio(m, cfgp, quality, useall)
+
 		return
 	}
 
 	// Check if this is a book type (ebooks)
 	if cfgp != nil && cfgp.IsType == config.MediaTypeBook {
 		GetPriorityMapQualBook(m, cfgp, quality, useall)
+
 		return
 	}
 
@@ -1278,6 +1288,7 @@ func GetPriorityMapQualAudio(
 	}
 
 	var defaultQuality string
+
 	if cfgp != nil {
 		defaultQuality = cfgp.DefaultQuality
 	}
@@ -1292,6 +1303,7 @@ func GetPriorityMapQualAudio(
 		Msg("GetPriorityMapQualAudio debug")
 
 	var audioformat uint
+
 	if quality.UseForPriorityAudioFormat || useall {
 		audioformat = m.AudioFormatID
 	}

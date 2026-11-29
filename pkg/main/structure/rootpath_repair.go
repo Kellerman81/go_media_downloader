@@ -29,7 +29,12 @@ type RootpathRepairResult struct {
 // or the one above a disc subfolder.
 func audioFileFolder(location string) string {
 	dir := filepath.Dir(location)
-	if parent := filepath.Dir(dir); importfeed.IsDiscSubfolder(filepath.Base(dir), filepath.Base(parent)) {
+	if parent := filepath.Dir(
+		dir,
+	); importfeed.IsDiscSubfolder(
+		filepath.Base(dir),
+		filepath.Base(parent),
+	) {
 		return parent
 	}
 
@@ -61,10 +66,12 @@ func bookLibraryRoots() []string {
 		}
 
 		for _, data := range cfgp.DataMap {
-			if data.CfgPath != nil {
-				if p := strings.TrimRight(data.CfgPath.Path, "/\\"); p != "" {
-					roots = append(roots, filepath.Clean(p))
-				}
+			if data.CfgPath == nil {
+				continue
+			}
+
+			if p := strings.TrimRight(data.CfgPath.Path, "/\\"); p != "" {
+				roots = append(roots, filepath.Clean(p))
 			}
 		}
 
@@ -110,7 +117,7 @@ func planRootpathRepairs(
 		case folder != "" && folder != rows[start].Str1 && rows[start].Num > 0:
 			changes = append(changes, RootpathChange{
 				Table: table,
-				ID:    uint(rows[start].Num), //nolint:gosec // ids are positive
+				ID:    uint(rows[start].Num),
 				Old:   rows[start].Str1,
 				New:   folder,
 			})
@@ -143,6 +150,7 @@ func RepairAudioRootpaths(apply bool) RootpathRepairResult {
 		rows := database.GetrowsN[database.DbstaticTwoStringOneRInt](false, 0, t.query)
 
 		changes, ambiguous := planRootpathRepairs(t.table, rows, t.folderOf)
+
 		res.Changes = append(res.Changes, changes...)
 		res.Ambiguous[t.table] = ambiguous
 
@@ -159,7 +167,11 @@ func RepairAudioRootpaths(apply bool) RootpathRepairResult {
 			case "audiobooks":
 				err = database.UpdateAudiobookRootpath(changes[i].ID, changes[i].New)
 			default:
-				database.ExecN("UPDATE books SET rootpath = ? WHERE id = ?", &changes[i].New, &changes[i].ID)
+				database.ExecN(
+					"UPDATE books SET rootpath = ? WHERE id = ?",
+					&changes[i].New,
+					&changes[i].ID,
+				)
 			}
 
 			if err != nil {

@@ -36,7 +36,8 @@ func TestPageRequest(t *testing.T) {
 	}
 	resp.Body.Close()
 
-	if got.Method != http.MethodPost || got.Path != "/content" || got.ContentType != "application/json" {
+	if got.Method != http.MethodPost || got.Path != "/content" ||
+		got.ContentType != "application/json" {
 		t.Errorf("browserless request = %s %s (%s), want POST /content (application/json)",
 			got.Method, got.Path, got.ContentType)
 	}

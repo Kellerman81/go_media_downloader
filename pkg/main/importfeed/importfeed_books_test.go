@@ -219,7 +219,9 @@ func TestImportAudiobooksByAuthor_DanBrown(t *testing.T) {
 // This simulates what importAudiobooksByAuthor does but for a single known ASIN.
 func TestImportAndMergeAudiobook_SingleBook(t *testing.T) {
 	if testing.Short() {
-		t.Skip("manual test hitting live Audible/Audnex APIs with a hardcoded ASIN that can go stale")
+		t.Skip(
+			"manual test hitting live Audible/Audnex APIs with a hardcoded ASIN that can go stale",
+		)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Minute)
@@ -787,7 +789,12 @@ func TestFetchGoodreadsAuthorBooksPaginates(t *testing.T) {
 		2: {{ID: "3"}},
 	}}
 
-	if got := fetchGoodreadsAuthorBooks(context.Background(), f, "a"); len(got) != 3 || f.calls != 3 {
+	if got := fetchGoodreadsAuthorBooks(
+		context.Background(),
+		f,
+		"a",
+	); len(got) != 3 ||
+		f.calls != 3 {
 		t.Errorf("books=%d calls=%d, want 3/3", len(got), f.calls)
 	}
 
@@ -798,7 +805,12 @@ func TestFetchGoodreadsAuthorBooksPaginates(t *testing.T) {
 		f.pages[i] = same
 	}
 
-	if got := fetchGoodreadsAuthorBooks(context.Background(), f, "a"); len(got) != 1 || f.calls != 2 {
+	if got := fetchGoodreadsAuthorBooks(
+		context.Background(),
+		f,
+		"a",
+	); len(got) != 1 ||
+		f.calls != 2 {
 		t.Errorf("repeating pages: books=%d calls=%d, want 1/2", len(got), f.calls)
 	}
 }
@@ -818,7 +830,16 @@ func TestAddBookSeries(t *testing.T) {
 		{Title: "Never", ISBN13: "9780593300015"},
 	} {
 		// No list: the book is written, then the list entry is refused.
-		if err := addBookToDatabase(context.Background(), &b, cfgp, -1, "Ken Follett"); !errors.Is(err, logger.ErrListnameEmpty) {
+		if err := addBookToDatabase(
+			context.Background(),
+			&b,
+			cfgp,
+			-1,
+			"Ken Follett",
+		); !errors.Is(
+			err,
+			logger.ErrListnameEmpty,
+		) {
 			t.Fatalf("%s: %v", b.Title, err)
 		}
 	}
@@ -829,12 +850,17 @@ func TestAddBookSeries(t *testing.T) {
 		Position string `db:"series_position"`
 	}
 
-	rows := database.StructscanT[row](false, 3, "select title, coalesce(dbbook_series_id, 0) as series_id, series_position from dbbooks order by id")
+	rows := database.StructscanT[row](
+		false,
+		3,
+		"select title, coalesce(dbbook_series_id, 0) as series_id, series_position from dbbooks order by id",
+	)
 	if len(rows) != 3 {
 		t.Fatalf("books: %+v", rows)
 	}
 
-	if rows[0].SeriesID == 0 || rows[1].SeriesID != rows[0].SeriesID || rows[0].Position != "1" || rows[1].Position != "2" {
+	if rows[0].SeriesID == 0 || rows[1].SeriesID != rows[0].SeriesID || rows[0].Position != "1" ||
+		rows[1].Position != "2" {
 		t.Errorf("series books: %+v", rows[:2])
 	}
 
@@ -866,7 +892,9 @@ func TestTranslateBook(t *testing.T) {
 	mockOpenLibrary(t, editions)
 
 	// Imported before titles were fetched.
-	if err := database.ExecNErr("insert into dbbooks (id, title, slug, openlibrary_id) values (7, 'Eye of the Needle', 'eye-of-the-needle', 'OL1914053W')"); err != nil {
+	if err := database.ExecNErr(
+		"insert into dbbooks (id, title, slug, openlibrary_id) values (7, 'Eye of the Needle', 'eye-of-the-needle', 'OL1914053W')",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -875,7 +903,16 @@ func TestTranslateBook(t *testing.T) {
 		{ID: "/works/OL1914022W", Title: "The Pillars of the Earth", ProviderType: apiexternal_v2.ProviderOpenLibrary},
 		{ID: "/works/OL1914053W", Title: "Eye of the Needle", ProviderType: apiexternal_v2.ProviderOpenLibrary},
 	} {
-		if err := addBookToDatabase(context.Background(), &b, cfgp, -1, "Ken Follett"); !errors.Is(err, logger.ErrListnameEmpty) {
+		if err := addBookToDatabase(
+			context.Background(),
+			&b,
+			cfgp,
+			-1,
+			"Ken Follett",
+		); !errors.Is(
+			err,
+			logger.ErrListnameEmpty,
+		) {
 			t.Fatalf("%s: %v", b.Title, err)
 		}
 	}
@@ -886,12 +923,23 @@ func TestTranslateBook(t *testing.T) {
 		Region string `db:"region"`
 	}
 
-	tr := database.StructscanT[title](false, 4, "select d.title as book, m.translation as title, m.language as region from metadata_translations m "+
-		"inner join dbbooks d on d.id = m.media_id where m.media_type = 'dbbook' and m.field = 'title' order by d.title")
-	alt := database.StructscanT[title](false, 4, "select d.title as book, t.title, coalesce(t.region, '') as region from dbbook_titles t "+
-		"inner join dbbooks d on d.id = t.dbbook_id order by d.title")
+	tr := database.StructscanT[title](
+		false,
+		4,
+		"select d.title as book, m.translation as title, m.language as region from metadata_translations m "+
+			"inner join dbbooks d on d.id = m.media_id where m.media_type = 'dbbook' and m.field = 'title' order by d.title",
+	)
+	alt := database.StructscanT[title](
+		false,
+		4,
+		"select d.title as book, t.title, coalesce(t.region, '') as region from dbbook_titles t "+
+			"inner join dbbooks d on d.id = t.dbbook_id order by d.title",
+	)
 
-	want := []title{{"Eye of the Needle", "Die Nadel", "de"}, {"The Pillars of the Earth", "Die Säulen der Erde", "de"}}
+	want := []title{
+		{"Eye of the Needle", "Die Nadel", "de"},
+		{"The Pillars of the Earth", "Die Säulen der Erde", "de"},
+	}
 	if len(tr) != 2 || tr[0] != want[0] || tr[1] != want[1] {
 		t.Errorf("translations: %+v", tr)
 	}
@@ -911,12 +959,26 @@ func bookTestConfig(t *testing.T) {
 	t.Cleanup(func() { config.Configfile = oldFile })
 
 	cfg := config.MainConfig{
-		General: config.GeneralConfig{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
-		Media: config.MediaConfig{Books: []config.MediaTypeConfig{{
-			Name: "Books", MetadataLanguage: "de", TemplateQuality: "Book", TemplateScheduler: "Default",
-			Data:  []config.MediaDataConfig{{TemplatePath: "books"}},
-			Lists: []config.MediaListsConfig{{Name: "Book Library", TemplateList: "BookLibrary", TemplateQuality: "Book", Enabled: true}},
-		}}},
+		General: config.GeneralConfig{
+			JobSettings: config.JobSettings{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
+		},
+		Media: config.MediaConfig{Books: []config.MediaTypeConfig{
+			{
+				Name:              "Books",
+				MetadataLanguage:  "de",
+				TemplateQuality:   "Book",
+				TemplateScheduler: "Default",
+				Data:              []config.MediaDataConfig{{TemplatePath: "books"}},
+				Lists: []config.MediaListsConfig{
+					{
+						Name:            "Book Library",
+						TemplateList:    "BookLibrary",
+						TemplateQuality: "Book",
+						Enabled:         true,
+					},
+				},
+			},
+		}},
 		Lists:     []config.ListsConfig{{Name: "BookLibrary"}},
 		Paths:     []config.PathsConfig{{Name: "books"}},
 		Quality:   []config.QualityConfig{{Name: "Book"}},
@@ -953,7 +1015,11 @@ func mockOpenLibrary(t *testing.T, paths map[string]string) {
 	t.Cleanup(srv.Close)
 
 	old := providers.GetOpenLibrary()
-	providers.SetOpenLibrary(openlibrary.NewProviderWithConfig(base.ClientConfig{BaseURL: srv.URL, RateLimitCalls: 100, RateLimitSeconds: 1}))
+	providers.SetOpenLibrary(
+		openlibrary.NewProviderWithConfig(
+			base.ClientConfig{BaseURL: srv.URL, RateLimitCalls: 100, RateLimitSeconds: 1},
+		),
+	)
 	t.Cleanup(func() { providers.SetOpenLibrary(old) })
 }
 
@@ -971,20 +1037,38 @@ func TestAddFoundBook(t *testing.T) {
 
 	cfgp := config.GetSettingsMedia("book_Books")
 
-	id := AddFoundBook(context.Background(), "Kingsbridge 01 - Die Säulen der Erde", "Ken Follett", cfgp, 0)
+	id := AddFoundBook(
+		context.Background(),
+		"Kingsbridge 01 - Die Säulen der Erde",
+		"Ken Follett",
+		cfgp,
+		0,
+	)
 	if id == 0 {
 		t.Fatal("not added")
 	}
 
-	if title := database.Getdatarow[string](false, "select title from dbbooks where id = ?", &id); title != "The Pillars of the Earth" {
+	if title := database.Getdatarow[string](
+		false,
+		"select title from dbbooks where id = ?",
+		&id,
+	); title != "The Pillars of the Earth" {
 		t.Errorf("title %q", title)
 	}
 
-	if n := database.Getdatarow[int](false, "select count() from books where dbbook_id = ? and listname = 'Book Library'", &id); n != 1 {
+	if n := database.Getdatarow[int](
+		false,
+		"select count() from books where dbbook_id = ? and listname = 'Book Library'",
+		&id,
+	); n != 1 {
 		t.Errorf("%d list entries", n)
 	}
 
-	if n := database.Getdatarow[int](false, "select count() from dbbook_titles where dbbook_id = ? and title = 'Die Säulen der Erde'", &id); n != 1 {
+	if n := database.Getdatarow[int](
+		false,
+		"select count() from dbbook_titles where dbbook_id = ? and title = 'Die Säulen der Erde'",
+		&id,
+	); n != 1 {
 		t.Errorf("%d alternate titles", n)
 	}
 

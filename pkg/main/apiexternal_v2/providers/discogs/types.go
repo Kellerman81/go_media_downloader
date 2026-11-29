@@ -306,6 +306,7 @@ func convertSearchResultsToReleases(
 		title := results[i].Title
 
 		var artists []apiexternal_v2.ArtistRef
+
 		if idx := strings.Index(title, " - "); idx >= 0 {
 			artists = []apiexternal_v2.ArtistRef{{Name: title[:idx]}}
 			title = title[idx+3:]
@@ -651,6 +652,7 @@ func convertMasterToDetails(master *discogsMasterResponse) *apiexternal_v2.Relea
 	if len(master.Tracklist) > 0 {
 		tracks := make([]apiexternal_v2.Track, 0, len(master.Tracklist))
 		seq := 0
+
 		for i := range master.Tracklist {
 			t := &master.Tracklist[i]
 			if t.Type != "track" && t.Type != "" {
@@ -813,17 +815,18 @@ func parseDuration(durStr string) time.Duration {
 		return 0
 	}
 
-	var total time.Duration
+	seconds := 0
+
 	for i := range parts {
 		n, err := strconv.Atoi(parts[i])
 		if err != nil || n < 0 {
 			return 0
 		}
 
-		total = total*60 + time.Duration(n)
+		seconds = seconds*60 + n
 	}
 
-	return total * time.Second
+	return time.Duration(seconds) * time.Second
 }
 
 // parseVinylSidePosition parses a vinyl-style position string ("A1", "A-1",
@@ -914,6 +917,7 @@ func parseDiscTrack(pos string) (disc, track int) {
 
 	parseDigits := func(s string) int {
 		var n int
+
 		for i := range s {
 			if s[i] >= '0' && s[i] <= '9' {
 				n = n*10 + int(s[i]-'0')

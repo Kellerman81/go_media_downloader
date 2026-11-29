@@ -45,23 +45,46 @@ func TestFindBrowserLinux(t *testing.T) {
 
 	brave := exe(filepath.Join(flatpakDir, "com.brave.Browser"))
 	b := findBrowser()
-	wantProfile := filepath.Join(home, ".var", "app", "com.brave.Browser", "go-media-player-profile")
+	wantProfile := filepath.Join(
+		home,
+		".var",
+		"app",
+		"com.brave.Browser",
+		"go-media-player-profile",
+	)
 
 	if b.Exe != brave || b.profileDir("/cfg") != wantProfile {
 		t.Errorf("flatpak Brave: %+v, profile %q", b, b.profileDir("/cfg"))
 	}
 
-	if args := appWindow(b, "/cfg", "http://x/").Args; !slices.Contains(args, "--user-data-dir="+wantProfile) {
+	if args := appWindow(
+		b,
+		"/cfg",
+		"http://x/",
+	).Args; !slices.Contains(
+		args,
+		"--user-data-dir="+wantProfile,
+	) {
 		t.Errorf("app window args %v", args)
 	}
 
 	snap := exe(filepath.Join(snapBin, "chromium"))
-	if b := findBrowser(); b.Exe != snap || b.profileDir("/cfg") != filepath.Join(home, "snap", "chromium", "common", "go-media-player-profile") {
+	if b := findBrowser(); b.Exe != snap ||
+		b.profileDir(
+			"/cfg",
+		) != filepath.Join(
+			home,
+			"snap",
+			"chromium",
+			"common",
+			"go-media-player-profile",
+		) {
 		t.Errorf("snap before flatpak: %+v", b)
 	}
 
 	opt := exe(linuxOptPaths[0])
-	if b := findBrowser(); b.Exe != opt || b.profileDir("/cfg") != filepath.Join("/cfg", "profile") {
+	if b := findBrowser(); b.Exe != opt ||
+		b.profileDir("/cfg") != filepath.Join("/cfg", "profile") {
 		t.Errorf("/opt before snap: %+v", b)
 	}
 

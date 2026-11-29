@@ -39,22 +39,33 @@ func TestExtrasInLibrary(t *testing.T) {
 		t.Errorf("movies %+v", movies)
 	}
 
-	shows := []extraTitle{{ID: 3, Title: "harbor lights", Year: 2021}, {ID: 4, Title: "Harbor Lights", Year: 1999}}
+	shows := []extraTitle{
+		{ID: 3, Title: "harbor lights", Year: 2021},
+		{ID: 4, Title: "Harbor Lights", Year: 1999},
+	}
 	markInLibrary("series", []string{"TV List"}, shows)
 
 	if shows[0].EntryID != 9 || shows[1].EntryID != 0 {
 		t.Errorf("series %+v", shows)
 	}
 
-	e := &libExtras{Source: "TMDB",
-		Cast:    []apiexternal_v2.CastMember{{Name: "Edward Norton", Character: "Narrator", ProfilePath: "/n.jpg"}},
-		Videos:  []apiexternal_v2.Video{{Key: "abc", Name: "Clip", Site: "YouTube", Type: "Clip"}, {Key: "tr1", Name: "Trailer", Site: "YouTube", Type: "Trailer"}},
+	e := &libExtras{
+		Source: "TMDB",
+		Cast: []apiexternal_v2.CastMember{
+			{Name: "Edward Norton", Character: "Narrator", ProfilePath: "/n.jpg"},
+		},
+		Videos: []apiexternal_v2.Video{
+			{Key: "abc", Name: "Clip", Site: "YouTube", Type: "Clip"},
+			{Key: "tr1", Name: "Trailer", Site: "YouTube", Type: "Trailer"},
+		},
 		Reviews: []tmdb.Review{{Author: "Jo", Rating: 8, Content: "Great."}},
 	}
 
 	out := renderComponentToString(renderExtras("movie", e, movies, nil))
-	for _, want := range []string{"Edward Norton", "Narrator", "https://image.tmdb.org/t/p/w185/n.jpg", "i.ytimg.com/vi/tr1/",
-		"In library", "openLibraryItem(&#34;movie&#34;, 7)", "themoviedb.org/movie/1", "Jo · ★ 8.0", "Great."} {
+	for _, want := range []string{
+		"Edward Norton", "Narrator", "https://image.tmdb.org/t/p/w185/n.jpg", "i.ytimg.com/vi/tr1/",
+		"In library", "openLibraryItem(&#34;movie&#34;, 7)", "themoviedb.org/movie/1", "Jo · ★ 8.0", "Great.",
+	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("tab lacks %s", want)
 		}
@@ -79,13 +90,20 @@ func TestStoredExtras(t *testing.T) {
 		}
 	}
 
-	if err := database.SaveMediaExtras("movie", 41, []database.MediaCast{{PersonID: 7, Name: "Paul Walker", Character: "Brian"}},
-		[]database.MediaRelated{{TMDB: 4200, Title: "Other One", Year: 2003}}, nil); err != nil {
+	if err := database.SaveMediaExtras(
+		"movie",
+		41,
+		[]database.MediaCast{{PersonID: 7, Name: "Paul Walker", Character: "Brian"}},
+		[]database.MediaRelated{{TMDB: 4200, Title: "Other One", Year: 2003}},
+		nil,
+	); err != nil {
 		t.Fatal(err)
 	}
 
 	e := loadExtras(t.Context(), "movie", new(uint64(41)), "en")
-	if e == nil || len(e.Cast) != 1 || e.Cast[0].Name != "Paul Walker" || len(e.Recommendations) != 1 || e.Recommendations[0].ID != 4200 {
+	if e == nil || len(e.Cast) != 1 || e.Cast[0].Name != "Paul Walker" ||
+		len(e.Recommendations) != 1 ||
+		e.Recommendations[0].ID != 4200 {
 		t.Fatalf("stored extras: %+v", e)
 	}
 
@@ -96,13 +114,23 @@ func TestStoredExtras(t *testing.T) {
 		t.Errorf("cast not clickable:\n%s", b.String())
 	}
 
-	if _, out := libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all&cast=paul+walker"); !strings.Contains(out, "Stored One") ||
-		strings.Contains(out, "Other One") || !strings.Contains(out, "libShowCast(&#39;&#39;, &#39;&#39;)") {
+	if _, out := libGet(
+		t,
+		HandleLibraryGrid,
+		"group=movie_EN&filter=all&cast=paul+walker",
+	); !strings.Contains(out, "Stored One") ||
+		strings.Contains(out, "Other One") ||
+		!strings.Contains(out, "libShowCast(&#39;&#39;, &#39;&#39;)") {
 		t.Errorf("cast filter:\n%.3000s", out)
 	}
 
 	// The search finds the cast too.
-	if _, out := libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all&q=walker"); !strings.Contains(out, "Stored One") || strings.Contains(out, "Other One") {
+	if _, out := libGet(
+		t,
+		HandleLibraryGrid,
+		"group=movie_EN&filter=all&q=walker",
+	); !strings.Contains(out, "Stored One") ||
+		strings.Contains(out, "Other One") {
 		t.Errorf("cast search:\n%.3000s", out)
 	}
 }
@@ -118,7 +146,10 @@ func TestLiveExtrasSaved(t *testing.T) {
 
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/credits"):
-			fmt.Fprint(w, `{"cast":[{"id":58225,"name":"Ross Patterson","character":"Himself","profile_path":"/r.jpg"}]}`)
+			fmt.Fprint(
+				w,
+				`{"cast":[{"id":58225,"name":"Ross Patterson","character":"Himself","profile_path":"/r.jpg"}]}`,
+			)
 		case strings.HasSuffix(r.URL.Path, "/recommendations"):
 			fmt.Fprint(w, `{"results":[{"id":77,"title":"Recommended"}]}`)
 		default:
@@ -127,7 +158,9 @@ func TestLiveExtrasSaved(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	providers.SetTMDB(tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"))
+	providers.SetTMDB(
+		tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"),
+	)
 	t.Cleanup(func() { providers.SetTMDB(nil) })
 
 	for _, q := range []string{
@@ -143,16 +176,30 @@ func TestLiveExtrasSaved(t *testing.T) {
 		t.Fatalf("live extras: %+v", e)
 	}
 
-	if c := database.MediaCastOf("movie", 51); len(c) != 1 || c[0].PersonID != 58225 || len(database.MediaRelatedOf("movie", 51, database.RelationRecommended)) != 1 {
+	if c := database.MediaCastOf(
+		"movie",
+		51,
+	); len(c) != 1 || c[0].PersonID != 58225 ||
+		len(database.MediaRelatedOf("movie", 51, database.RelationRecommended)) != 1 {
 		t.Fatalf("not saved: %+v", c)
 	}
 
-	if _, out := libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all&cast=Ross+Patterson"); !strings.Contains(out, "Live One") || strings.Contains(out, "Unrelated") {
+	if _, out := libGet(
+		t,
+		HandleLibraryGrid,
+		"group=movie_EN&filter=all&cast=Ross+Patterson",
+	); !strings.Contains(out, "Live One") ||
+		strings.Contains(out, "Unrelated") {
 		t.Errorf("cast filter after live load:\n%.3000s", out)
 	}
 
-	if _, out := libGet(t, HandleLibraryGrid, "group=movie_EN&filter=all&cast=Nobody+Known"); !strings.Contains(out, "The cast of a title is saved") ||
-		!strings.Contains(out, "libShowCast(&#39;&#39;, &#39;&#39;)") || !strings.Contains(out, "Titles with Nobody Known") {
+	if _, out := libGet(
+		t,
+		HandleLibraryGrid,
+		"group=movie_EN&filter=all&cast=Nobody+Known",
+	); !strings.Contains(out, "The cast of a title is saved") ||
+		!strings.Contains(out, "libShowCast(&#39;&#39;, &#39;&#39;)") ||
+		!strings.Contains(out, "Titles with Nobody Known") {
 		t.Errorf("empty cast filter:\n%.3000s", out)
 	}
 }

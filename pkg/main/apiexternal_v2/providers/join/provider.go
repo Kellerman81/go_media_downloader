@@ -22,7 +22,11 @@ type Provider struct {
 // NewProvider returns a provider for apiKey. deviceIDs is a comma-separated
 // list of device IDs; empty sends to all devices.
 func NewProvider(apiKey, deviceIDs string) *Provider {
-	return &Provider{BaseClient: base.NewBaseClient(base.ServiceConfig("join", apiURL)), apiKey: apiKey, deviceIDs: deviceIDs}
+	return &Provider{
+		BaseClient: base.NewBaseClient(base.ServiceConfig("join", apiURL)),
+		apiKey:     apiKey,
+		deviceIDs:  deviceIDs,
+	}
 }
 
 func (*Provider) GetProviderType() apiexternal_v2.NotificationProviderType {
@@ -40,7 +44,15 @@ func (p *Provider) call(ctx context.Context, endpoint string, q url.Values) erro
 	q.Set("apikey", p.apiKey)
 
 	var resp apiResponse
-	if err := p.MakeRequest(ctx, http.MethodGet, endpoint+"?"+q.Encode(), nil, &resp, nil); err != nil {
+
+	if err := p.MakeRequest(
+		ctx,
+		http.MethodGet,
+		endpoint+"?"+q.Encode(),
+		nil,
+		&resp,
+		nil,
+	); err != nil {
 		return err
 	}
 

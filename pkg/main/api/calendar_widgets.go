@@ -33,15 +33,35 @@ var calendarTypeFilters = []struct {
 	Key, Label, Icon string
 	configured       func(*config.MediaConfig) bool
 }{
-	{"movies", t("Movies"), "fa-film", func(m *config.MediaConfig) bool { return len(m.Movies) > 0 }},
+	{
+		"movies",
+		t("Movies"),
+		"fa-film",
+		func(m *config.MediaConfig) bool { return len(m.Movies) > 0 },
+	},
 	{"series", t("Series"), "fa-tv", func(m *config.MediaConfig) bool { return len(m.Series) > 0 }},
-	{"albums", t("Albums"), "fa-compact-disc", func(m *config.MediaConfig) bool { return len(m.Music) > 0 }},
-	{"audiobooks", t("Audiobooks"), "fa-headphones", func(m *config.MediaConfig) bool { return len(m.AudioBooks) > 0 }},
+	{
+		"albums",
+		t("Albums"),
+		"fa-compact-disc",
+		func(m *config.MediaConfig) bool { return len(m.Music) > 0 },
+	},
+	{
+		"audiobooks",
+		t("Audiobooks"),
+		"fa-headphones",
+		func(m *config.MediaConfig) bool { return len(m.AudioBooks) > 0 },
+	},
 	{"books", t("Books"), "fa-book", func(m *config.MediaConfig) bool { return len(m.Books) > 0 }},
 }
 
 // calendarLink is a toolbar control that reloads the calendar with another state.
-func calendarLink(st calendarState, change func(*calendarState), class string, nodes ...gomponents.Node) gomponents.Node {
+func calendarLink(
+	st calendarState,
+	change func(*calendarState),
+	class string,
+	nodes ...gomponents.Node,
+) gomponents.Node {
 	q := st.Query(change)
 
 	return html.Button(append([]gomponents.Node{
@@ -71,7 +91,7 @@ func calendarSearchItems(events []calendarEvent) (string, int) {
 		ID   uint   `json:"id"`
 	}
 
-	items := []item{}
+	items := make([]item, 0)
 
 	for _, e := range events {
 		if !e.Overdue {
@@ -85,7 +105,7 @@ func calendarSearchItems(events []calendarEvent) (string, int) {
 		}
 	}
 
-	data, _ := json.Marshal(items)
+	data := jsonValue(items)
 
 	return string(data), len(items)
 }
@@ -107,14 +127,27 @@ func calendarSearchButton(st calendarState, events []calendarEvent, label string
 	run := func(byTitle bool) gomponents.Node {
 		return gomponents.Group([]gomponents.Node{
 			html.Data("items", data),
-			gomponents.Attr("onclick", fmt.Sprintf("calendarBulkSearch(JSON.parse(this.dataset.items), %t)", byTitle)),
+			gomponents.Attr(
+				"onclick",
+				fmt.Sprintf("calendarBulkSearch(JSON.parse(this.dataset.items), %t)", byTitle),
+			),
 		})
 	}
 
-	button := html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-danger"),
-		html.Title(t("Search everything that is released and still missing, one after the other")), run(false),
-		html.I(html.Class("fa-solid fa-magnifying-glass me-1")), gomponents.Text(main))
-	if !slices.ContainsFunc(events, func(e calendarEvent) bool { return e.Overdue && (e.Type == "movie" || e.Type == "series") }) {
+	button := html.Button(
+		html.Type("button"),
+		html.Class("btn btn-sm btn-outline-danger"),
+		html.Title(
+			t("Search everything that is released and still missing, one after the other"),
+		),
+		run(false),
+		html.I(html.Class("fa-solid fa-magnifying-glass me-1")),
+		gomponents.Text(main),
+	)
+	if !slices.ContainsFunc(
+		events,
+		func(e calendarEvent) bool { return e.Overdue && (e.Type == "movie" || e.Type == "series") },
+	) {
 		return button
 	}
 
@@ -124,33 +157,57 @@ func calendarSearchButton(st calendarState, events []calendarEvent, label string
 			html.I(html.Class("fa-solid "+icon+" me-2")), gomponents.Text(text)))
 	}
 
-	return html.Div(html.Class("btn-group"),
+	return html.Div(
+		html.Class("btn-group"),
 		button,
-		html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-danger dropdown-toggle dropdown-toggle-split"),
-			html.Data("bs-toggle", "dropdown"), html.Aria("expanded", "false"),
-			html.Span(html.Class("visually-hidden"), gomponents.Text(t("Choose how to search")))),
+		html.Button(
+			html.Type("button"),
+			html.Class("btn btn-sm btn-outline-danger dropdown-toggle dropdown-toggle-split"),
+			html.Data("bs-toggle", "dropdown"),
+			html.Aria("expanded", "false"),
+			html.Span(html.Class("visually-hidden"), gomponents.Text(t("Choose how to search"))),
+		),
 		html.Ul(html.Class("dropdown-menu dropdown-menu-end"),
 			item(false, "fa-magnifying-glass", t("Search by ID (IMDb / TVDB)")),
-			item(true, "fa-magnifying-glass-plus", t("Search by title"))))
+			item(true, "fa-magnifying-glass-plus", t("Search by title"))),
+	)
 }
 
 // calendarSelects are the media group and genre selects; they reload the
 // calendar with the changed parameter.
 func calendarSelects(st calendarState, genres []string) gomponents.Node {
 	sel := func(param, label, current string, opts [][2]string) gomponents.Node {
-		nodes := []gomponents.Node{html.Option(html.Value(""), gomponents.Text(label))}
+		nodes := make([]gomponents.Node, 0, 1+len(opts))
+
+		nodes = append(nodes, html.Option(html.Value(""), gomponents.Text(label)))
+
 		for _, o := range opts {
-			nodes = append(nodes, html.Option(html.Value(o[0]), gomponents.If(strings.EqualFold(o[0], current), html.Selected()), gomponents.Text(o[1])))
+			nodes = append(
+				nodes,
+				html.Option(
+					html.Value(o[0]),
+					gomponents.If(strings.EqualFold(o[0], current), html.Selected()),
+					gomponents.Text(o[1]),
+				),
+			)
 		}
 
-		return html.Select(html.Class("form-select form-select-sm w-auto"), gomponents.Attr("aria-label", label),
+		return html.Select(
+			html.Class("form-select form-select-sm w-auto"),
+			gomponents.Attr("aria-label", label),
 			html.Data("query", st.Query(nil)),
-			gomponents.Attr("onchange", "calendarSetParam(this.dataset.query, "+jsString(param)+", this.value)"), gomponents.Group(nodes))
+			gomponents.Attr(
+				"onchange",
+				"calendarSetParam(this.dataset.query, "+jsString(param)+", this.value)",
+			),
+			gomponents.Group(nodes),
+		)
 	}
 
 	var groups [][2]string
+
 	for _, g := range libraryGroups() {
-		if st.access == nil || st.access.AllowsGroup(g.Name) {
+		if st.access == nil || st.access.wholeGroup(g.Name) {
 			groups = append(groups, [2]string{g.Name, g.Name})
 		}
 	}
@@ -160,7 +217,11 @@ func calendarSelects(st calendarState, genres []string) gomponents.Node {
 		gen = append(gen, [2]string{g, g})
 	}
 
-	if st.Genre != "" && !slices.ContainsFunc(genres, func(g string) bool { return strings.EqualFold(g, st.Genre) }) {
+	if st.Genre != "" &&
+		!slices.ContainsFunc(
+			genres,
+			func(g string) bool { return strings.EqualFold(g, st.Genre) },
+		) {
 		gen = append(gen, [2]string{st.Genre, st.Genre})
 	}
 
@@ -169,7 +230,11 @@ func calendarSelects(st calendarState, genres []string) gomponents.Node {
 		gomponents.If(len(gen) > 0, sel("genre", t("Any genre"), st.Genre, gen)))
 }
 
-func renderCalendarToolbar(st calendarState, events []calendarEvent, genres []string) gomponents.Node {
+func renderCalendarToolbar(
+	st calendarState,
+	events []calendarEvent,
+	genres []string,
+) gomponents.Node {
 	button := func(active bool) string {
 		if active {
 			return "btn btn-sm btn-primary"
@@ -178,19 +243,40 @@ func renderCalendarToolbar(st calendarState, events []calendarEvent, genres []st
 		return "btn btn-sm btn-outline-primary"
 	}
 
-	views := []gomponents.Node{}
+	views := make([]gomponents.Node, 0, len(calendarViews))
 	viewLabels := map[string]string{"month": t("Month"), "week": t("Week"), "agenda": t("Agenda")}
+
 	for _, v := range calendarViews {
-		views = append(views, calendarLink(st, func(s *calendarState) { s.View = v }, button(st.View == v),
-			gomponents.Text(viewLabels[v])))
+		views = append(
+			views,
+			calendarLink(st, func(s *calendarState) { s.View = v }, button(st.View == v),
+				gomponents.Text(viewLabels[v])),
+		)
 	}
 
-	types := []gomponents.Node{calendarLink(st, func(s *calendarState) { s.Filter = "all" }, button(st.Filter == "all"), gomponents.Text(t("All")))}
+	types := []gomponents.Node{
+		calendarLink(
+			st,
+			func(s *calendarState) { s.Filter = "all" },
+			button(st.Filter == "all"),
+			gomponents.Text(t("All")),
+		),
+	}
 	if media := config.GetSettingsMediaAll(); media != nil {
 		for _, tp := range calendarTypeFilters {
 			if tp.configured(media) || st.Filter == tp.Key {
-				types = append(types, calendarLink(st, func(s *calendarState) { s.Filter = tp.Key }, button(st.Filter == tp.Key),
-					html.I(html.Class("fa-solid "+tp.Icon+" me-1")), gomponents.Text(t(tp.Label))))
+				types = append(
+					types,
+					calendarLink(
+						st,
+						func(s *calendarState) { s.Filter = tp.Key },
+						button(st.Filter == tp.Key),
+						html.I(
+							html.Class("fa-solid "+tp.Icon+" me-1"),
+						),
+						gomponents.Text(t(tp.Label)),
+					),
+				)
 			}
 		}
 	}
@@ -240,31 +326,77 @@ func renderCalendarToolbar(st calendarState, events []calendarEvent, genres []st
 	missingSwitch := html.Div(
 		html.Class("form-check form-switch mb-0 ps-0 d-flex align-items-center gap-2"),
 		html.Input(
-			html.Class("form-check-input m-0"), html.Style("float: none;"), html.Type("checkbox"), html.ID("calOnlyMissing"),
+			html.Class(
+				"form-check-input m-0",
+			),
+			html.Style("float: none;"),
+			html.Type("checkbox"),
+			html.ID("calOnlyMissing"),
 			gomponents.If(st.OnlyMissing, html.Checked()),
-			hx.Get("/api/admin/calendar/content?"+st.Query(func(s *calendarState) { s.OnlyMissing = !s.OnlyMissing })),
+			hx.Get(
+				"/api/admin/calendar/content?"+st.Query(
+					func(s *calendarState) { s.OnlyMissing = !s.OnlyMissing },
+				),
+			),
 			hx.Target("#calendar-content"),
-			hx.PushURL("/api/admin/calendar?"+st.Query(func(s *calendarState) { s.OnlyMissing = !s.OnlyMissing })),
+			hx.PushURL(
+				"/api/admin/calendar?"+st.Query(
+					func(s *calendarState) { s.OnlyMissing = !s.OnlyMissing },
+				),
+			),
 			hx.Trigger("change"),
 		),
-		html.Label(html.Class("form-check-label"), html.For("calOnlyMissing"), gomponents.Text(t("Only missing"))),
+		html.Label(
+			html.Class("form-check-label"),
+			html.For("calOnlyMissing"),
+			gomponents.Text(t("Only missing")),
+		),
 	)
 
 	return html.Div(
 		html.Class("mb-3"),
 		html.Div(
 			html.Class("d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2"),
-			html.Div(html.Class("btn-group"), gomponents.Attr("role", "group"), gomponents.Group(views)),
+			html.Div(
+				html.Class("btn-group"),
+				gomponents.Attr("role", "group"),
+				gomponents.Group(views),
+			),
 			html.Div(
 				html.Class("d-flex align-items-center gap-2"),
-				calendarLink(st, func(s *calendarState) { s.Date = s.Step(-1) }, "btn btn-sm btn-outline-secondary",
-					gomponents.Attr("aria-label", t("Previous")), html.I(html.Class("fas fa-chevron-left"))),
-				calendarLink(st, func(s *calendarState) { s.Date = todayDate }, "btn btn-sm btn-outline-secondary", gomponents.Text(t("Today"))),
-				calendarLink(st, func(s *calendarState) { s.Date = s.Step(1) }, "btn btn-sm btn-outline-secondary",
-					gomponents.Attr("aria-label", t("Next")), html.I(html.Class("fas fa-chevron-right"))),
+				calendarLink(
+					st,
+					func(s *calendarState) { s.Date = s.Step(-1) },
+					"btn btn-sm btn-outline-secondary",
+					gomponents.Attr(
+						"aria-label",
+						t("Previous"),
+					),
+					html.I(html.Class("fas fa-chevron-left")),
+				),
+				calendarLink(
+					st,
+					func(s *calendarState) { s.Date = todayDate },
+					"btn btn-sm btn-outline-secondary",
+					gomponents.Text(t("Today")),
+				),
+				calendarLink(
+					st,
+					func(s *calendarState) { s.Date = s.Step(1) },
+					"btn btn-sm btn-outline-secondary",
+					gomponents.Attr(
+						"aria-label",
+						t("Next"),
+					),
+					html.I(html.Class("fas fa-chevron-right")),
+				),
 				html.H5(html.Class("mb-0 ms-2"), gomponents.Text(calendarPeriodLabel(st))),
 			),
-			html.Div(html.Class("btn-group flex-wrap"), gomponents.Attr("role", "group"), gomponents.Group(types)),
+			html.Div(
+				html.Class("btn-group flex-wrap"),
+				gomponents.Attr("role", "group"),
+				gomponents.Group(types),
+			),
 		),
 		html.Div(
 			html.Class("d-flex flex-wrap align-items-center justify-content-between gap-2"),
@@ -296,7 +428,10 @@ func CalendarContentHandler(c *gin.Context) {
 	events := base
 
 	if st.Genre != "" {
-		events = slices.DeleteFunc(slices.Clone(base), func(e calendarEvent) bool { return !calendarHasGenre(e.genre, st.Genre) })
+		events = slices.DeleteFunc(
+			slices.Clone(base),
+			func(e calendarEvent) bool { return !calendarHasGenre(e.genre, st.Genre) },
+		)
 	}
 
 	var view gomponents.Node
@@ -311,7 +446,12 @@ func CalendarContentHandler(c *gin.Context) {
 	}
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
-	c.String(http.StatusOK, renderComponentToString(html.Div(renderCalendarToolbar(st, events, genres), view)))
+	c.String(
+		http.StatusOK,
+		renderComponentToString(
+			html.Div(renderCalendarToolbar(st, events, genres), renderCalendarLegend(), view),
+		),
+	)
 }
 
 func calendarToday() time.Time {
@@ -332,7 +472,10 @@ func eventsByDay(events []calendarEvent) map[string][]calendarEvent {
 
 func renderAgendaView(events []calendarEvent) gomponents.Node {
 	if len(events) == 0 {
-		return html.P(html.Class("text-muted text-center py-4"), gomponents.Text(t("No events in this period.")))
+		return html.P(
+			html.Class("text-muted text-center py-4"),
+			gomponents.Text(t("No events in this period.")),
+		)
 	}
 
 	byDay := eventsByDay(events)
@@ -340,7 +483,7 @@ func renderAgendaView(events []calendarEvent) gomponents.Node {
 
 	var (
 		sections []gomponents.Node
-		seen     = map[string]bool{}
+		seen     = make(map[string]bool)
 	)
 
 	for _, e := range events {
@@ -358,7 +501,11 @@ func renderAgendaView(events []calendarEvent) gomponents.Node {
 		case day == today:
 			class = "text-primary border-bottom border-primary pb-1 mb-2"
 
-			heading = append(heading, html.Span(html.Class("badge bg-primary ms-2"), gomponents.Text(t("Today"))))
+			heading = append(
+				heading,
+				html.Span(html.Class("badge bg-primary ms-2"), gomponents.Text(t("Today"))),
+			)
+
 		case day < today:
 			class += " opacity-75"
 		}
@@ -383,32 +530,52 @@ func renderEventRows(events []calendarEvent) []gomponents.Node {
 			title = append(title, html.Span(html.Class("text-muted ms-2"), gomponents.Text(ep)))
 		}
 
-		meta := []gomponents.Node{}
+		meta := make([]gomponents.Node, 0)
 		if event.Listname != "" {
-			meta = append(meta, html.Span(html.Class("badge bg-secondary me-1"), gomponents.Text(event.Listname)))
+			meta = append(
+				meta,
+				html.Span(html.Class("badge bg-secondary me-1"), gomponents.Text(event.Listname)),
+			)
 		}
 
 		if event.Network != "" {
-			meta = append(meta, html.Span(html.Class("text-info me-2"), gomponents.Text(event.Network)))
+			meta = append(
+				meta,
+				html.Span(html.Class("text-info me-2"), gomponents.Text(event.Network)),
+			)
 		}
 
 		if event.IMDBRating > 0 {
-			meta = append(meta, html.Span(html.Class("text-warning"), html.I(html.Class("fas fa-star me-1")),
-				gomponents.Text(formatRating(event.IMDBRating))))
+			meta = append(
+				meta,
+				html.Span(html.Class("text-warning"), html.I(html.Class("fas fa-star me-1")),
+					gomponents.Text(formatRating(event.IMDBRating))),
+			)
 		}
 
 		if event.New {
-			title = append(title, html.Span(html.Class("badge bg-info ms-2"), gomponents.Text(t("New"))))
+			title = append(
+				title,
+				html.Span(html.Class("badge bg-info ms-2"), gomponents.Text(t("New"))),
+			)
 		}
 
-		var thumb gomponents.Node = html.I(html.Class("fa-solid " + calendarTypeIcon(event.Type) + " text-muted mt-1"))
+		thumb := html.I(html.Class("fa-solid " + calendarTypeIcon(event.Type) + " text-muted mt-1"))
+
 		if event.ThumbURL != "" {
-			thumb = html.Img(html.Class("rounded flex-shrink-0 calendar-thumb"), html.Src(event.ThumbURL), html.Alt(""), gomponents.Attr("loading", "lazy"))
+			thumb = html.Img(
+				html.Class("rounded flex-shrink-0 calendar-thumb"),
+				html.Src(event.ThumbURL),
+				html.Alt(""),
+				gomponents.Attr("loading", "lazy"),
+			)
 		}
 
 		rows = append(rows, html.Button(
 			html.Type("button"),
-			html.Class("list-group-item list-group-item-action d-flex align-items-start gap-3 py-2"),
+			html.Class(
+				"list-group-item list-group-item-action d-flex align-items-start gap-3 py-2",
+			),
 			html.Style("border-left: 4px solid "+getEventBadgeColor(event)+";"),
 			calendarEventAttrs(event),
 			thumb,
@@ -416,9 +583,19 @@ func renderEventRows(events []calendarEvent) []gomponents.Node {
 				html.Class("flex-grow-1 text-start"),
 				html.Div(gomponents.Group(title)),
 				gomponents.If(len(meta) > 0, html.Div(html.Class("small"), gomponents.Group(meta))),
-				gomponents.If(event.Overview != "", html.Div(html.Class("small text-muted"), gomponents.Text(truncateText(event.Overview, 160)))),
+				gomponents.If(
+					event.Overview != "",
+					html.Div(
+						html.Class("small text-muted"),
+						gomponents.Text(truncateText(event.Overview, 160)),
+					),
+				),
 			),
-			html.Span(html.Class("badge"), html.Style("background-color: "+getEventBadgeColor(event)+";"), gomponents.Text(calendarStatusLabel(event))),
+			html.Span(
+				html.Class("badge"),
+				html.Style("background-color: "+getEventBadgeColor(event)+";"),
+				gomponents.Text(calendarStatusLabel(event)),
+			),
 		))
 	}
 
@@ -455,14 +632,28 @@ func renderMonthView(st calendarState, events []calendarEvent) gomponents.Node {
 		header = append(header, html.Div(html.Class("col py-2"), gomponents.Text(d)))
 	}
 
-	rows := []gomponents.Node{html.Div(html.Class("row g-0 text-center fw-bold bg-light border-bottom small"), gomponents.Group(header))}
+	rows := []gomponents.Node{
+		html.Div(
+			html.Class("row g-0 text-center fw-bold bg-body-tertiary border-bottom small"),
+			gomponents.Group(header),
+		),
+	}
 
 	day := first.AddDate(0, 0, -int(first.Weekday()))
 	for day.Compare(last) <= 0 {
 		cells := make([]gomponents.Node, 0, 7)
 
 		for range 7 {
-			cells = append(cells, renderMonthCell(st, day, byDay[dayKey(day)], day.Month() == first.Month(), day.Equal(today)))
+			cells = append(
+				cells,
+				renderMonthCell(
+					st,
+					day,
+					byDay[dayKey(day)],
+					day.Month() == first.Month(),
+					day.Equal(today),
+				),
+			)
 			day = day.AddDate(0, 0, 1)
 		}
 
@@ -472,14 +663,28 @@ func renderMonthView(st calendarState, events []calendarEvent) gomponents.Node {
 	return html.Div(html.Class("border rounded overflow-hidden"), gomponents.Group(rows))
 }
 
-func renderMonthCell(st calendarState, day time.Time, events []calendarEvent, inMonth, isToday bool) gomponents.Node {
+func renderMonthCell(
+	st calendarState,
+	day time.Time,
+	events []calendarEvent,
+	inMonth, isToday bool,
+) gomponents.Node {
 	if !inMonth {
-		return html.Div(html.Class("col border-end bg-light"), html.Style("min-height: 110px;"))
+		return html.Div(
+			html.Class("col border-end bg-body-tertiary"),
+			html.Style("min-height: 110px;"),
+		)
 	}
 
 	number := html.Div(html.Class("small fw-bold mb-1"), gomponents.Text(strconv.Itoa(day.Day())))
 	if isToday {
-		number = html.Div(html.Class("mb-1"), html.Span(html.Class("badge rounded-pill bg-primary"), gomponents.Text(strconv.Itoa(day.Day()))))
+		number = html.Div(
+			html.Class("mb-1"),
+			html.Span(
+				html.Class("badge rounded-pill bg-primary"),
+				gomponents.Text(strconv.Itoa(day.Day())),
+			),
+		)
 	}
 
 	content := []gomponents.Node{number}
@@ -491,7 +696,10 @@ func renderMonthCell(st calendarState, day time.Time, events []calendarEvent, in
 				html.Type("button"),
 				html.Class("btn btn-link btn-sm p-0 small"),
 				html.Data("query", st.Query(nil)),
-				gomponents.Attr("onclick", fmt.Sprintf("showMoreEvents('%s', this.dataset.query)", dayKey(day))),
+				gomponents.Attr(
+					"onclick",
+					fmt.Sprintf("showMoreEvents('%s', this.dataset.query)", dayKey(day)),
+				),
 				gomponents.Text(tf("+%d more", calendarEventCount(groups[monthMaxEvents:]))),
 			))
 
@@ -530,7 +738,11 @@ func renderMonthCell(st calendarState, day time.Time, events []calendarEvent, in
 		class += " bg-primary bg-opacity-10"
 	}
 
-	return html.Div(html.Class(class), html.Style("min-height: 110px; min-width: 0;"), gomponents.Group(content))
+	return html.Div(
+		html.Class(class),
+		html.Style("min-height: 110px; min-width: 0;"),
+		gomponents.Group(content),
+	)
 }
 
 func renderWeekView(st calendarState, events []calendarEvent) gomponents.Node {
@@ -547,13 +759,16 @@ func renderWeekView(st calendarState, events []calendarEvent) gomponents.Node {
 		if day.Equal(today) {
 			headClass += " bg-primary text-white"
 		} else {
-			headClass += " bg-light"
+			headClass += " bg-body-tertiary"
 		}
 
 		card := func(event calendarEvent) gomponents.Node {
 			label := []gomponents.Node{html.Strong(gomponents.Text(event.Title))}
 			if event.New {
-				label = append(label, html.Span(html.Class("badge bg-info ms-1"), gomponents.Text(t("New"))))
+				label = append(
+					label,
+					html.Span(html.Class("badge bg-info ms-1"), gomponents.Text(t("New"))),
+				)
 			}
 
 			if ep := episodeCode(event); ep != "" {
@@ -561,19 +776,33 @@ func renderWeekView(st calendarState, events []calendarEvent) gomponents.Node {
 			}
 
 			if event.Listname != "" {
-				label = append(label, html.Div(html.Class("opacity-75 text-truncate"), gomponents.Text(event.Listname)))
+				label = append(
+					label,
+					html.Div(
+						html.Class("opacity-75 text-truncate"),
+						gomponents.Text(event.Listname),
+					),
+				)
 			}
 
 			return html.Div(
 				html.Class("rounded p-2 mb-2 small"),
-				html.Style("cursor: pointer; border-left: 4px solid "+getEventBadgeColor(event)+"; background-color: "+
-					getEventBackgroundColor(event)+"; color: "+getEventTextColor(event)+";"),
+				html.Style(
+					"cursor: pointer; border-left: 4px solid "+getEventBadgeColor(
+						event,
+					)+"; background-color: "+
+						getEventBackgroundColor(
+							event,
+						)+"; color: "+getEventTextColor(
+						event,
+					)+";",
+				),
 				calendarEventAttrs(event),
 				gomponents.Group(label),
 			)
 		}
 
-		items := []gomponents.Node{}
+		items := make([]gomponents.Node, 0)
 		for _, grp := range groupCalendarEvents(byDay[dayKey(day)]) {
 			if len(grp) == 1 {
 				items = append(items, card(grp[0]))
@@ -590,7 +819,10 @@ func renderWeekView(st calendarState, events []calendarEvent) gomponents.Node {
 		))
 	}
 
-	return html.Div(html.Class("border rounded overflow-hidden"), html.Div(html.Class("row g-0"), gomponents.Group(cols)))
+	return html.Div(
+		html.Class("border rounded overflow-hidden"),
+		html.Div(html.Class("row g-0"), gomponents.Group(cols)),
+	)
 }
 
 // CalendarDayEventsHandler lists the events of one day (?date=, with the
@@ -600,10 +832,20 @@ func CalendarDayEventsHandler(c *gin.Context) {
 
 	events := st.filter(getCalendarEvents(st.Date, st.Date, st.Filter), true)
 
-	var content gomponents.Node = html.P(html.Class("text-muted text-center"), gomponents.Text(t("No events on this day.")))
+	content := html.P(
+		html.Class("text-muted text-center"),
+		gomponents.Text(t("No events on this day.")),
+	)
+
 	if len(events) > 0 {
 		content = gomponents.Group([]gomponents.Node{
-			gomponents.If(calendarSearchButton(st, events, "") != nil, html.Div(html.Class("mb-2 text-end"), calendarSearchButton(st, events, t("Search all missing of this day")))),
+			gomponents.If(
+				calendarSearchButton(st, events, "") != nil,
+				html.Div(
+					html.Class("mb-2 text-end"),
+					calendarSearchButton(st, events, t("Search all missing of this day")),
+				),
+			),
 			html.Div(html.Class("list-group"), gomponents.Group(renderEventRows(events))),
 		})
 	}
@@ -628,7 +870,7 @@ func calendarStatusLabel(event calendarEvent) string {
 func groupCalendarEvents(events []calendarEvent) [][]calendarEvent {
 	var (
 		groups [][]calendarEvent
-		index  = map[string]int{}
+		index  = make(map[string]int)
 	)
 
 	for _, e := range events {
@@ -666,7 +908,10 @@ func calendarEventCount(groups [][]calendarEvent) int {
 
 // calendarGroupNode is a collapsed series ("girlsway ×3") that shows its
 // episodes on click; its colour is the most urgent of its episodes.
-func calendarGroupNode(grp []calendarEvent, item func(calendarEvent) gomponents.Node) gomponents.Node {
+func calendarGroupNode(
+	grp []calendarEvent,
+	item func(calendarEvent) gomponents.Node,
+) gomponents.Node {
 	worst := grp[0]
 	for _, e := range grp {
 		if e.Overdue || (!e.Downloaded && worst.Downloaded) {
@@ -694,6 +939,45 @@ func calendarGroupNode(grp []calendarEvent, item func(calendarEvent) gomponents.
 			gomponents.Textf("%s ×%d", name, len(grp)),
 		),
 		html.Div(html.Class("calendar-group-items ps-2"), gomponents.Group(children)),
+	)
+}
+
+// renderCalendarLegend explains the event colors (taken from the same
+// functions as the events, so the two can't drift apart) and the badges.
+func renderCalendarLegend() gomponents.Node {
+	item := func(e calendarEvent, label, help string) gomponents.Node {
+		return html.Span(html.Class("d-inline-flex align-items-center me-3 mb-1"), html.Title(help),
+			html.Span(html.Class("d-inline-block rounded me-1"),
+				html.Style("width:.9rem;height:.9rem;background-color:"+getEventBadgeColor(e)+";")),
+			html.Span(gomponents.Text(label)),
+			html.Span(html.Class("text-muted ms-1"), gomponents.Text("– "+help)))
+	}
+
+	return html.Div(
+		html.Class("calendar-legend small d-flex flex-wrap align-items-center mb-3"),
+		html.Role("note"),
+		gomponents.Attr("aria-label", t("Legend")),
+		html.Span(html.Class("fw-semibold me-2 mb-1"), gomponents.Text(t("Legend")+":")),
+		item(calendarEvent{Downloaded: true}, t("Downloaded"), t("all files are there")),
+		item(
+			calendarEvent{Partial: true},
+			t("Partly downloaded"),
+			t("some files are there, others still wanted"),
+		),
+		item(calendarEvent{Overdue: true}, t("Overdue"), t("released, wanted and still missing")),
+		item(calendarEvent{Monitored: true}, t("Monitored"), t("not out yet, will be searched")),
+		item(calendarEvent{}, t("Unmonitored"), t("not searched")),
+		html.Span(
+			html.Class("d-inline-flex align-items-center me-3 mb-1"),
+			html.Span(html.Class("badge bg-info me-1"), gomponents.Text(t("New"))),
+			html.Span(
+				html.Class("text-muted"),
+				gomponents.Text("– "+t("a file came in the last 24 hours")),
+			),
+		),
+		html.Span(html.Class("d-inline-flex align-items-center mb-1"),
+			html.Span(html.Class("badge rounded-pill bg-primary me-1"), gomponents.Text("1")),
+			html.Span(html.Class("text-muted"), gomponents.Text("– "+t("today")))),
 	)
 }
 

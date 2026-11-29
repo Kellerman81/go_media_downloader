@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	html2 "html"
 	"slices"
@@ -94,22 +93,26 @@ func renderConfigPreviewReadonly(title string, content gomponents.Node) gomponen
 	)
 }
 
-// renderEnhancedPageHeader creates a standardized enhanced page header with gradient background.
-func renderEnhancedPageHeader(iconClass, title, subtitle string) gomponents.Node {
+// renderEnhancedPageHeader is a page's heading the template's way: the
+// title and a muted line below. iconClass is no longer shown.
+func renderEnhancedPageHeader(_, title, subtitle string) gomponents.Node {
+	return renderPageHeaderActions(title, subtitle)
+}
+
+// renderPageHeaderActions is a page's heading with buttons on its right
+// (Refresh, ...).
+func renderPageHeaderActions(title, subtitle string, actions ...gomponents.Node) gomponents.Node {
 	return html.Div(
-		html.Class("page-header-enhanced"),
+		html.Class("gmd-page-header d-flex flex-wrap flex-md-nowrap align-items-start gap-2 mb-3"),
 		html.Div(
-			html.Class("header-content"),
-			html.Div(
-				html.Class("header-icon-wrapper"),
-				html.I(html.Class(iconClass+" header-icon")),
-			),
-			html.Div(
-				html.Class("header-text"),
-				html.H2(html.Class("header-title"), gomponents.Text(title)),
-				html.P(html.Class("header-subtitle"), gomponents.Text(subtitle)),
+			html.Class("flex-grow-1"),
+			html.H1(html.Class("h3 mb-1"), gomponents.Text(title)),
+			gomponents.If(
+				subtitle != "",
+				html.P(html.Class("text-muted mb-0"), gomponents.Text(subtitle)),
 			),
 		),
+		gomponents.Group(actions),
 	)
 }
 
@@ -142,8 +145,8 @@ func renderGenericConfigSection[T any](
 	items := getNodeSlice()
 	defer putNodeSlice(items)
 
-	for i, config := range configs {
-		items = append(items, renderItemFunc(i, config, csrfToken))
+	for i, cfg := range configs {
+		items = append(items, renderItemFunc(i, cfg, csrfToken))
 	}
 
 	containerContent := getNodeSlice()
@@ -156,22 +159,7 @@ func renderGenericConfigSection[T any](
 	return html.Div(
 		html.Class("config-section-enhanced"),
 
-		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fas fa-"+options.Icon+" header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text(options.Title)),
-					html.P(html.Class("header-subtitle"), gomponents.Text(options.Subtitle)),
-				),
-			),
-		),
+		renderEnhancedPageHeader("", options.Title, options.Subtitle),
 
 		html.Form(
 			html.Class("config-form"),
@@ -203,29 +191,15 @@ func renderConfigSection[T any](
 	renderForm func(int, *T) gomponents.Node,
 ) gomponents.Node {
 	elements := make([]gomponents.Node, 0, len(configList))
-	for i, config := range configList {
-		elements = append(elements, renderForm(i, &config))
+	for i, cfg := range configList {
+		elements = append(elements, renderForm(i, &cfg))
 	}
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
 
 		// Enhanced page header with gradient background
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(html.Class("fas fa-"+options.SectionIcon+" header-icon")),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text(options.SectionTitle)),
-					html.P(html.Class("header-subtitle"), gomponents.Text(options.SectionSubtitle)),
-				),
-			),
-		),
+		renderPageHeaderActions(options.SectionTitle, options.SectionSubtitle),
 
 		html.Form(
 			html.Class("config-form"),
@@ -275,12 +249,12 @@ func renderArrayItemFormWithIndex(
 	prefix string,
 	i int,
 	headerText string,
-	config any,
+	cfg any,
 	fields []FormFieldDefinition,
 ) gomponents.Node {
 	group := prefix + "_" + strconv.Itoa(i)
-	comments := logger.GetFieldComments(config)
-	displayNames := logger.GetFieldDisplayNames(config)
+	comments := logger.GetFieldComments(cfg)
+	displayNames := logger.GetFieldDisplayNames(cfg)
 	collapseId := group + "_collapse"
 
 	// Create form groups for all fields
@@ -302,21 +276,17 @@ func renderArrayItemFormWithIndex(
 
 	return html.Div(
 		html.Class(ClassArrayItem),
-		html.Style("margin: 10px; padding: 10px;"),
 		html.Div(
-			html.Class(ClassCardHeader),
-			gomponents.Attr(
-				"style",
-				"cursor: pointer; display: flex; justify-content: space-between; align-items: center;",
-			),
+			html.Class(ClassCardHeader+" d-flex justify-content-between align-items-center"),
+			html.Style("cursor: pointer;"),
 			gomponents.Attr("data-bs-toggle", "collapse"),
 			gomponents.Attr("data-bs-target", "#"+collapseId),
 			gomponents.Attr("aria-expanded", "true"),
 			gomponents.Attr("aria-controls", collapseId),
 			gomponents.Text(headerText),
-			html.Span(
-				html.Class(ClassBadge),
-				gomponents.Text("▼"),
+			html.I(
+				html.Class("fa-solid fa-chevron-down text-muted"),
+				gomponents.Attr("aria-hidden", "true"),
 			),
 		),
 		html.Div(
@@ -336,12 +306,12 @@ func renderArrayItemFormWithNameAndIndex(
 	mainname string,
 	i int,
 	headerText string,
-	config any,
+	cfg any,
 	fields []FormFieldDefinition,
 ) gomponents.Node {
 	group := namePrefix + "_" + mainname + "_" + strconv.Itoa(i)
-	comments := logger.GetFieldComments(config)
-	displayNames := logger.GetFieldDisplayNames(config)
+	comments := logger.GetFieldComments(cfg)
+	displayNames := logger.GetFieldDisplayNames(cfg)
 	collapseId := group + "_collapse"
 
 	// Create form groups for all fields
@@ -363,21 +333,17 @@ func renderArrayItemFormWithNameAndIndex(
 
 	return html.Div(
 		html.Class(ClassArrayItem),
-		html.Style("margin: 10px; padding: 10px;"),
 		html.Div(
-			html.Class(ClassCardHeader),
-			gomponents.Attr(
-				"style",
-				"cursor: pointer; display: flex; justify-content: space-between; align-items: center;",
-			),
+			html.Class(ClassCardHeader+" d-flex justify-content-between align-items-center"),
+			html.Style("cursor: pointer;"),
 			gomponents.Attr("data-bs-toggle", "collapse"),
 			gomponents.Attr("data-bs-target", "#"+collapseId),
 			gomponents.Attr("aria-expanded", "true"),
 			gomponents.Attr("aria-controls", collapseId),
 			gomponents.Text(headerText+" "+mainname),
-			html.Span(
-				html.Class(ClassBadge),
-				gomponents.Text("▼"),
+			html.I(
+				html.Class("fa-solid fa-chevron-down text-muted"),
+				gomponents.Attr("aria-hidden", "true"),
 			),
 		),
 		html.Div(
@@ -430,25 +396,19 @@ func renderConfigGroupWithParent(
 
 	return html.Div(
 		html.Class("accordion-item"),
-		html.Style("border: 1px solid #dee2e6; border-radius: 8px; margin-bottom: 0.5rem;"),
 		html.H2(
 			html.Class("accordion-header"),
 			html.ID("heading"+id),
 			html.Button(
-				html.Class("accordion-button"),
-				gomponents.If(!expanded, gomponents.Attr("class", "accordion-button collapsed")),
-				html.Style(
-					"background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); border: none; padding: 0.75rem 1rem; font-weight: 600;",
-				),
+				html.Class("accordion-button"+map[bool]string{false: " collapsed"}[expanded]),
 				html.Type("button"),
 				gomponents.Attr("data-bs-toggle", "collapse"),
 				gomponents.Attr("data-bs-target", "#collapse"+id),
 				gomponents.Attr("aria-expanded", fmt.Sprintf("%t", expanded)),
 				gomponents.Attr("aria-controls", "collapse"+id),
-				html.I(html.Class("fas fa-cog me-2 text-primary")),
 				gomponents.Text(title),
 				html.Span(
-					html.Class("badge bg-primary ms-2"),
+					html.Class("badge text-bg-secondary ms-2"),
 					gomponents.Text(fmt.Sprintf("%d", len(fields))),
 				),
 			),
@@ -459,8 +419,7 @@ func renderConfigGroupWithParent(
 			gomponents.Attr("aria-labelledby", "heading"+id),
 			gomponents.Attr("data-bs-parent", "#"+parentAccordion),
 			html.Div(
-				html.Class("accordion-body p-3"),
-				html.Style("background-color: #fdfdfe;"),
+				html.Class("accordion-body"),
 				// Use compact grid layout for fields
 				renderCompactFormFields(group, comments, displayNames, fields),
 			),
@@ -487,7 +446,7 @@ func renderCompactFormFields(
 
 			rowFields = append(rowFields, html.Div(
 				html.Class("col-md-6 mb-3"),
-				renderFormGroup(
+				renderFormGroupAddon(
 					group,
 					comments,
 					displayNames,
@@ -495,6 +454,7 @@ func renderCompactFormFields(
 					field.Type,
 					field.Value,
 					convertSelectOptionsToMap(field.Options),
+					field.Addon,
 				),
 			))
 		}
@@ -505,7 +465,7 @@ func renderCompactFormFields(
 
 			rowFields = append(rowFields, html.Div(
 				html.Class("col-md-6 mb-3"),
-				renderFormGroup(
+				renderFormGroupAddon(
 					group,
 					comments,
 					displayNames,
@@ -513,6 +473,7 @@ func renderCompactFormFields(
 					field.Type,
 					field.Value,
 					convertSelectOptionsToMap(field.Options),
+					field.Addon,
 				),
 			))
 		}
@@ -535,7 +496,7 @@ func renderAlert(message string, typev string) string {
 // jsString returns s as a JavaScript string literal. The result is meant for
 // attribute values (onclick etc.), which gomponents HTML-escapes on output.
 func jsString(s string) string {
-	b, _ := json.Marshal(s)
+	b := jsonValue(s)
 	return string(b)
 }
 
@@ -564,20 +525,44 @@ func renderLanguageSelect(fieldName string, value any) gomponents.Node {
 		codes = append(codes, code)
 	}
 
-	slices.SortFunc(codes, func(a, b string) int { return strings.Compare(config.LanguageNames[a], config.LanguageNames[b]) })
+	slices.SortFunc(
+		codes,
+		func(a, b string) int { return strings.Compare(config.LanguageNames[a], config.LanguageNames[b]) },
+	)
 
-	opts := []gomponents.Node{html.Option(html.Value(""), gomponents.If(current == "", html.Selected()), gomponents.Text("— not set —"))}
+	opts := []gomponents.Node{
+		html.Option(
+			html.Value(""),
+			gomponents.If(current == "", html.Selected()),
+			gomponents.Text("— not set —"),
+		),
+	}
 
 	if current != "" && config.LanguageNames[current] == "" {
-		opts = append(opts, html.Option(html.Value(current), html.Selected(), gomponents.Text(current+" (not an ISO 639-1 code)")))
+		opts = append(
+			opts,
+			html.Option(
+				html.Value(current),
+				html.Selected(),
+				gomponents.Text(current+" (not an ISO 639-1 code)"),
+			),
+		)
 	}
 
 	for _, code := range codes {
-		opts = append(opts, html.Option(html.Value(code), gomponents.If(code == current, html.Selected()),
-			gomponents.Text(config.LanguageNames[code]+" ("+code+")")))
+		opts = append(
+			opts,
+			html.Option(html.Value(code), gomponents.If(code == current, html.Selected()),
+				gomponents.Text(config.LanguageNames[code]+" ("+code+")")),
+		)
 	}
 
-	return html.Select(html.Class("form-select"), html.ID(fieldName), html.Name(fieldName), gomponents.Group(opts))
+	return html.Select(
+		html.Class("form-select"),
+		html.ID(fieldName),
+		html.Name(fieldName),
+		gomponents.Group(opts),
+	)
 }
 
 // arrayPresentMarker renders the hidden marker that tells the parser an array
@@ -628,35 +613,23 @@ func renderFormGroup(
 	value any,
 	options map[string][]string,
 ) gomponents.Node {
-	var (
-		input     gomponents.Node
-		iconClass string
-	)
+	return renderFormGroupAddon(group, comments, displayNames, name, inputType, value, options, nil)
+}
 
-	// Add icons based on input type
-
-	switch inputType {
-	case "text":
-		iconClass = "fa-solid fa-font"
-	case "password":
-		iconClass = "fa-solid fa-key"
-	case "number":
-		iconClass = "fa-solid fa-hashtag"
-	case "select", "selectarray":
-		iconClass = "fa-solid fa-list"
-	case "language":
-		iconClass = "fa-solid fa-language"
-	case "checkbox":
-		iconClass = "fa-solid fa-toggle-on"
-	case "textarea":
-		iconClass = "fa-solid fa-align-left"
-	case "array", "arrayselect", "arrayselectarray", "arrayint":
-		iconClass = "fa-solid fa-layer-group"
-	case "floatmap":
-		iconClass = "fa-solid fa-sliders"
-	default:
-		iconClass = "fa-solid fa-cog"
-	}
+// renderFormGroupAddon is a config field the template's way: the label
+// above, the input (with addon: in an input group with that button), the
+// help below. The wrapper's form-group class is what the config search
+// looks for.
+func renderFormGroupAddon(
+	group string,
+	comments map[string]string,
+	displayNames map[string]string,
+	name, inputType string,
+	value any,
+	options map[string][]string,
+	addon gomponents.Node,
+) gomponents.Node {
+	var input gomponents.Node
 
 	switch inputType {
 	case "removebutton":
@@ -670,8 +643,10 @@ func renderFormGroup(
 		}
 
 		return gomponents.Text("")
+
 	case "selectarray":
 		values, _ := value.([]string)
+
 		input = html.Div(
 			renderChoiceChips(group+"_"+name, choiceOptionsFrom(options, true), values),
 			arrayPresentMarker(group+"_"+name),
@@ -683,7 +658,10 @@ func renderFormGroup(
 		// An unset value gets its own empty option. Without it the browser
 		// preselects the first option, and saving the form writes that value.
 		if current, _ := value.(string); current == "" {
-			optionElements = append(optionElements, html.Option(html.Value(""), html.Selected(), gomponents.Text("— not set —")))
+			optionElements = append(
+				optionElements,
+				html.Option(html.Value(""), html.Selected(), gomponents.Text("— not set —")),
+			)
 		}
 
 		if opts, ok := options["options"]; ok {
@@ -720,6 +698,7 @@ func renderFormGroup(
 	case "selectwithpreview":
 		// Select with preview link and modal - used for template reference fields
 		var optionElements []gomponents.Node
+
 		if opts, ok := options["options"]; ok {
 			opts2 := sort.StringSlice(selectOptionsWithCurrent(opts, value))
 			opts2.Sort()
@@ -791,6 +770,7 @@ func renderFormGroup(
 
 	case "checkbox":
 		var addnode gomponents.Node
+
 		switch val := value.(type) {
 		case bool:
 			if val {
@@ -831,21 +811,30 @@ func renderFormGroup(
 		if suggestions := options["values"]; len(suggestions) > 0 {
 			listID := group + "_" + name + "_suggestions"
 			opts := make([]gomponents.Node, 0, len(suggestions))
+
 			for _, v := range suggestions {
 				opts = append(opts, html.Option(html.Value(v)))
 			}
 
 			input = html.Div(
-				createFormField("text", group+"_"+name, value.(string), "", []gomponents.Node{gomponents.Attr("list", listID)}),
+				createFormField(
+					"text",
+					group+"_"+name,
+					value.(string),
+					"",
+					[]gomponents.Node{gomponents.Attr("list", listID)},
+				),
 				html.DataList(html.ID(listID), gomponents.Group(opts)),
 			)
 		} else {
 			input = createFormField("text", group+"_"+name, value.(string), "", nil)
 		}
+
 	case "password":
 		input = createFormField("password", group+"_"+name, value.(string), "", nil)
 	case "number":
 		var setvalue string
+
 		switch val := value.(type) {
 		case int:
 			setvalue = fmt.Sprintf("%d", val)
@@ -902,19 +891,23 @@ func renderFormGroup(
 		}
 
 		input = html.Div(append(nodes, arrayAddRowButton(
-			`<input class="form-control me-2" type="text" name="`+html2.EscapeString(fieldName)+`">`+toolButton,
+			`<input class="form-control me-2" type="text" name="`+html2.EscapeString(
+				fieldName,
+			)+`">`+toolButton,
 		))...)
 
 	case "arrayselectarray":
 		fieldName := group + "_" + name
 
 		var opts2 sort.StringSlice
+
 		if opts, ok := options["options"]; ok {
 			opts2 = sort.StringSlice(slices.Clone(opts))
 			opts2.Sort()
 		}
 
 		var optionString strings.Builder
+
 		for _, opt := range opts2 {
 			optionString.WriteString("<option value=\"")
 			optionString.WriteString(html2.EscapeString(opt))
@@ -969,6 +962,7 @@ func renderFormGroup(
 
 		if opts, ok := options["options"]; ok {
 			var values []string
+
 			switch val := value.(type) {
 			case []string:
 				values = val
@@ -979,6 +973,7 @@ func renderFormGroup(
 
 			for _, opt := range opts2 {
 				var selected bool
+
 				switch val := value.(type) {
 				case []string:
 					selected = slices.Contains(values, opt)
@@ -1038,7 +1033,9 @@ func renderFormGroup(
 		}
 
 		input = html.Div(append(nodes, arrayAddRowButton(
-			`<input class="form-control me-2" type="number" name="`+html2.EscapeString(fieldName)+`">`,
+			`<input class="form-control me-2" type="number" name="`+html2.EscapeString(
+				fieldName,
+			)+`">`,
 		))...)
 
 	case "floatmap":
@@ -1050,7 +1047,7 @@ func renderFormGroup(
 			keys = append(keys, k)
 		}
 
-		sort.Strings(keys)
+		slices.Sort(keys)
 
 		nodes := []gomponents.Node{
 			html.ID(fieldName + "-container"),
@@ -1091,6 +1088,7 @@ func renderFormGroup(
 	}
 
 	var commentNode gomponents.Node
+
 	if comment := comments[name]; comment != "" {
 		commentNode = renderFieldHelp(group+"-"+name, comment)
 	}
@@ -1105,43 +1103,27 @@ func renderFormGroup(
 		input = withHelperTool(tool, group+"_"+name, input)
 	}
 
+	if addon != nil {
+		input = html.Div(html.Class("input-group"), input, addon)
+	}
+
 	if inputType == "checkbox" {
 		return html.Div(
-			html.Class("form-group-enhanced mb-4"),
+			html.Class("form-group mb-3"),
 			html.Div(
-				html.Class("form-check-wrapper p-3 border rounded-3 bg-light"),
-				html.Style(
-					"background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); border: 1px solid #dee2e6 !important; transition: all 0.2s ease;",
-				),
-				html.Div(
-					html.Class("form-check form-switch"),
-					html.I(html.Class(iconClass+" text-primary me-2")),
-					input,
-					createFormLabel(group+"_"+name, displayName, true),
-				),
-				commentNode,
+				html.Class("form-check form-switch"),
+				input,
+				createFormLabel(group+"_"+name, displayName, true),
 			),
+			commentNode,
 		)
 	}
 
 	return html.Div(
-		html.Class("form-group mb-2"),
-		html.Div(
-			html.Class("form-field-compact p-2 border rounded"),
-			html.Style(
-				"background: #ffffff; border: 1px solid #e3e6ea !important; transition: border-color 0.15s ease-in-out;",
-			),
-			html.Div(
-				html.Class("d-flex align-items-center mb-1"),
-				html.I(
-					html.Class(iconClass+" text-primary me-2"),
-					html.Style("font-size: 0.85em;"),
-				),
-				createFormLabel(group+"_"+name, displayName, false),
-			),
-			input,
-			commentNode,
-		),
+		html.Class("form-group mb-3"),
+		createFormLabel(group+"_"+name, displayName, false),
+		input,
+		commentNode,
 	)
 }
 

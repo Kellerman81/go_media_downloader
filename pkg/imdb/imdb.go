@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"os/signal"
 	"path"
@@ -23,15 +24,12 @@ import (
 	"time"
 	"unicode"
 
-	_ "net/http/pprof"
-
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/sqlite" // modernc driver for runMigrations
 	_ "github.com/golang-migrate/migrate/v4/source/file"     // file:// migration source
+	"github.com/h2non/filetype"
 	"github.com/mozillazg/go-unidecode/table"
 	"github.com/pelletier/go-toml/v2"
-
-	"github.com/h2non/filetype"
 	"modernc.org/sqlite"
 )
 
@@ -46,14 +44,16 @@ type imdbConfig struct {
 	UseMemory        bool     `toml:"use_memory"`
 }
 
-// Validate validates the configuration and sets defaults
+// Validate validates the configuration and sets defaults.
 func (c *imdbConfig) Validate() error {
 	if c.ImdbIDSize <= 0 {
 		c.ImdbIDSize = DefaultImdbIDSize
 	}
+
 	if c.ImdbIDSize > MaxImdbIDSize {
 		return fmt.Errorf("imdbid_size %d exceeds maximum %d", c.ImdbIDSize, MaxImdbIDSize)
 	}
+
 	return nil
 }
 
@@ -65,37 +65,37 @@ const (
 	configfile = "./config/config.toml"
 	tempDBPath = "./databases/imdbtemp.db"
 
-	// Default configuration values
+	// Default configuration values.
 	DefaultImdbIDSize = 1200000
 
-	// Maximum values for safety
+	// Maximum values for safety.
 	MaxImdbIDSize = 20000000
 
-	// Optimized batch processing constants
+	// Optimized batch processing constants.
 	SQLParamBatch    = 99    // Max records per SQL batch (SQLite limit: 999 params, titles have 10 params: 99*10=990)
 	ValueArgsCapInit = 50000 // Pre-allocated buffers
 
 	// tsvMaxLineSize bounds a single dataset line; IMDb rows are far below this.
 	tsvMaxLineSize = 1024 * 1024
 
-	// Buffer sizes
+	// Buffer sizes.
 	BufferPoolSize = 100
 )
 
-// Build info variables (set by build flags)
+// Build info variables (set by build flags).
 var (
 	version    string
 	buildstamp string
 	githash    string
 )
 
-// Global objects that need to be package-level
+// Global objects that need to be package-level.
 var (
 	PlBuffer  = newPool(BufferPoolSize, 0, nil, func(b *bytes.Buffer) { b.Reset() })
 	nilStruct = struct{}{}
 )
 
-// Character substitution maps for slug generation
+// Character substitution maps for slug generation.
 var (
 	substituteRuneSpace = map[rune]string{
 		'&':  "and",
@@ -164,10 +164,12 @@ func csvgetintarr(record string) int {
 	if record == "" || record == "0" || record == "\\N" {
 		return 0
 	}
+
 	getint, err := strconv.Atoi(record)
 	if err != nil {
 		return 0
 	}
+
 	return getint
 }
 
@@ -178,10 +180,12 @@ func csvgetuint32arr(record string) uint32 {
 	if record == "" || record == "0" || record == "\\N" {
 		return 0
 	}
+
 	getint, err := strconv.ParseUint(strings.TrimLeft(record, "t"), 10, 0)
 	if err != nil {
 		return 0
 	}
+
 	return uint32(getint)
 }
 
@@ -191,10 +195,12 @@ func csvgetfloatarr(record string) float32 {
 	if record == "" || record == "0" || record == "0.0" || record == "\\N" {
 		return 0
 	}
+
 	flo, err := strconv.ParseFloat(record, 32)
 	if err != nil {
 		return 0
 	}
+
 	return float32(flo)
 }
 
@@ -205,10 +211,12 @@ func csvgetboolarr(record string) bool {
 	if record == "" || record == "\\N" {
 		return false
 	}
+
 	switch record {
 	case "1", "t", "T", "true", "TRUE", "True":
 		return true
 	}
+
 	return false
 }
 
@@ -233,6 +241,7 @@ func run() error {
 	// Setup signal handling for graceful shutdown
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+
 	go func() {
 		sig := <-sigChan
 		logger.Info("Received shutdown signal", "signal", sig)
@@ -259,9 +268,11 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("failed to create processor: %w", err)
 	}
+
 	runErr := processor.Run(ctx)
 	if closeErr := processor.Close(); closeErr != nil {
 		logger.Error("Error closing processor", "error", closeErr)
+
 		if runErr == nil {
 			runErr = closeErr
 		}
@@ -273,20 +284,29 @@ func run() error {
 			logger.Warn("Failed to remove dataset file", "file", name, "error", err)
 		}
 	}
+
 	if runErr != nil {
 		// The main app swaps in imdbtemp.db after a successful exit; never leave
 		// a partial one behind.
 		if err := os.Remove(tempDBPath); err != nil && !os.IsNotExist(err) {
-			logger.Error("Failed to remove incomplete temp database", "file", tempDBPath, "error", err)
+			logger.Error(
+				"Failed to remove incomplete temp database",
+				"file",
+				tempDBPath,
+				"error",
+				err,
+			)
 		}
+
 		return fmt.Errorf("import process failed: %w", runErr)
 	}
 
 	logger.Info("IMDB import completed successfully")
+
 	return nil
 }
 
-// loadCfgDataDBImproved loads configuration with proper error handling and validation
+// loadCfgDataDBImproved loads configuration with proper error handling and validation.
 func loadCfgDataDBImproved() (imdbConfig, error) {
 	content, err := os.ReadFile(configfile)
 	if err != nil {
@@ -294,6 +314,7 @@ func loadCfgDataDBImproved() (imdbConfig, error) {
 	}
 
 	var mainCfg mainConfig
+
 	if err := toml.Unmarshal(content, &mainCfg); err != nil {
 		return imdbConfig{}, fmt.Errorf("failed to parse config file: %w", err)
 	}
@@ -307,11 +328,13 @@ func loadCfgDataDBImproved() (imdbConfig, error) {
 	return cfg, nil
 }
 
-// validateAndSetDefaults validates configuration and sets reasonable defaults
+// validateAndSetDefaults validates configuration and sets reasonable defaults.
 func validateAndSetDefaults(cfg *imdbConfig) error {
 	// Validate indexed types
 	if len(cfg.Indexedtypes) == 0 {
-		return fmt.Errorf("indexedtypes cannot be empty - at least one title type must be specified")
+		return fmt.Errorf(
+			"indexedtypes cannot be empty - at least one title type must be specified",
+		)
 	}
 
 	validTitleTypes := map[string]bool{
@@ -324,6 +347,7 @@ func validateAndSetDefaults(cfg *imdbConfig) error {
 		if titleType == "" {
 			return fmt.Errorf("empty title type found in indexedtypes")
 		}
+
 		if !validTitleTypes[titleType] {
 			// Log warning but don't fail - IMDB might have new types
 			// logger would be available if this was a method, but for now just continue
@@ -346,9 +370,11 @@ func unescapeString(record string) string {
 	if record == "" || record == "\\N" {
 		return ""
 	}
+
 	if strings.ContainsRune(record, '&') {
 		return html.UnescapeString(record)
 	}
+
 	return record
 }
 
@@ -363,8 +389,10 @@ func stringToSlug(instr string) string {
 	if len(inbyte) == 0 {
 		return ""
 	}
+
 	inbyte = bytes.TrimRight(inbyte, "- ")
 	inbyte = bytes.TrimLeft(inbyte, "- ")
+
 	return string(inbyte)
 }
 
@@ -375,31 +403,42 @@ func stringToSlug(instr string) string {
 // a more filesystem-friendly ASCII format.
 func unidecode2(s string) []byte {
 	ret := PlBuffer.Get()
-	var laststr string
-	var lastrune rune
+
+	var (
+		laststr  string
+		lastrune rune
+	)
+
 	// var c byte
 	// Fast check for '&' using byte indexing instead of ContainsRune
 	if strings.ContainsRune(s, '&') {
 		s = html.UnescapeString(s)
 	}
+
 	ret.Grow(len(s) + 10)
+
 	for _, r := range s {
 		if val, ok := substituteRuneSpace[r]; ok {
 			if laststr != "" && val == laststr {
 				continue
 			}
+
 			if lastrune == '-' && val == "-" {
 				continue
 			}
+
 			ret.WriteString(val)
+
 			laststr = val
 			if val == "-" {
 				lastrune = '-'
 			} else {
 				lastrune = ' '
 			}
+
 			continue
 		}
+
 		if laststr != "" {
 			laststr = ""
 		}
@@ -408,36 +447,46 @@ func unidecode2(s string) []byte {
 			if 'A' <= r && r <= 'Z' {
 				r += 'a' - 'A'
 			}
+
 			if _, ok := subRune[r]; !ok {
 				if lastrune == '-' {
 					continue
 				}
+
 				lastrune = '-'
+
 				ret.WriteRune('-')
 			} else {
 				if lastrune == '-' && r == '-' {
 					continue
 				}
+
 				lastrune = r
 				ret.WriteRune(r)
 			}
+
 			continue
 		}
+
 		if r > 0xeffff {
 			continue
 		}
 
 		section := r >> 8   // Chop off the last two hex digits
 		position := r % 256 // Last two hex digits
+
 		if tb, ok := table.Tables[section]; ok {
 			if len(tb) > int(position) {
 				if len(tb[position]) >= 1 {
 					if tb[position][0] > unicode.MaxASCII && lastrune != '-' {
 						lastrune = '-'
+
 						ret.WriteRune('-')
+
 						continue
 					}
 				}
+
 				// Transliterations may hold capitals, spaces or punctuation
 				// ("Ri ", "E"): apply the ASCII rules so the slug matches the
 				// main module's logger.StringToSlug output.
@@ -447,23 +496,30 @@ func unidecode2(s string) []byte {
 					if 'A' <= c && c <= 'Z' {
 						c += 'a' - 'A'
 					}
+
 					if _, ok := subRune[c]; !ok {
 						if lastrune != '-' {
 							lastrune = '-'
+
 							ret.WriteRune('-')
 						}
+
 						continue
 					}
+
 					if lastrune == '-' && c == '-' {
 						continue
 					}
+
 					lastrune = c
 					ret.WriteRune(c)
 				}
 			}
 		}
 	}
+
 	defer PlBuffer.Put(ret)
+
 	return ret.Bytes()
 }
 
@@ -503,16 +559,25 @@ func (s *stallReader) Read(b []byte) (int, error) {
 	if n > 0 {
 		s.timer.Reset(downloadStallTimeout)
 	}
+
 	return n, err
 }
 
 // downloadFile downloads the content from the given URL
 // and saves it to a file in the given directory with the given filename.
 // Non-200 responses, truncated bodies and stalled transfers are errors.
-func downloadFile(ctx context.Context, saveIn string, fileprefix string, filename string, url string) error {
+func downloadFile(
+	ctx context.Context,
+	saveIn string,
+	fileprefix string,
+	filename string,
+	url string,
+) error {
 	ctx, cancelMax := context.WithTimeout(ctx, downloadMaxDuration)
 	defer cancelMax()
+
 	ctx, cancel := context.WithCancelCause(ctx)
+
 	defer cancel(nil)
 
 	timer := time.AfterFunc(downloadStallTimeout, func() { cancel(errDownloadStalled) })
@@ -522,14 +587,17 @@ func downloadFile(ctx context.Context, saveIn string, fileprefix string, filenam
 	if err != nil {
 		return err
 	}
+
 	resp, err := downloadClient.Do(req)
 	if err != nil {
 		if cause := context.Cause(ctx); cause != nil {
 			return fmt.Errorf("%w: %w", cause, err)
 		}
+
 		return err
 	}
 	defer resp.Body.Close()
+
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("unexpected HTTP status %s for %s", resp.Status, url)
 	}
@@ -538,26 +606,33 @@ func downloadFile(ctx context.Context, saveIn string, fileprefix string, filenam
 	if len(filename) == 0 {
 		filename = path.Base(resp.Request.URL.String())
 	}
+
 	if len(fileprefix) >= 1 {
 		filename = fileprefix + filename
 	}
+
 	out, err := os.Create(path.Join(saveIn, filename))
 	if err != nil {
 		return err
 	}
+
 	_, err = io.Copy(out, &stallReader{r: resp.Body, timer: timer})
 	if err == nil {
 		err = out.Sync()
 	}
+
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
+
 	if err != nil {
 		if cause := context.Cause(ctx); cause != nil {
 			return fmt.Errorf("%w: %w", cause, err)
 		}
+
 		return err
 	}
+
 	return nil
 }
 
@@ -570,6 +645,7 @@ func gunzip(source string, target string) error {
 		return err
 	}
 	defer in.Close()
+
 	reader, err := gzip.NewReader(bufio.NewReaderSize(in, 1<<20))
 	if err != nil {
 		return fmt.Errorf("open gzip %s: %w", source, err)
@@ -585,8 +661,10 @@ func gunzip(source string, target string) error {
 		if rmErr := os.Remove(target); rmErr != nil && !os.IsNotExist(rmErr) {
 			slog.Warn("Failed to remove partial file", "file", target, "error", rmErr)
 		}
+
 		return fmt.Errorf("extract %s: %w", source, err)
 	}
+
 	return nil
 }
 
@@ -599,29 +677,34 @@ func copyfile(path string, mode os.FileMode, src io.Reader) error {
 	if err != nil {
 		return err
 	}
+
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 	if err != nil {
 		return err
 	}
+
 	_, err = io.Copy(file, src)
 	if err == nil {
 		err = file.Sync()
 	}
+
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
+
 	return err
 }
 
 // match reads the first 512 bytes, calls types.Match and returns a reader
-// for the whole stream
+// for the whole stream.
 func match(r *gzip.Reader) (io.Reader, error) {
 	buffer := make([]byte, 512)
 
 	n, err := r.Read(buffer)
-	if err != nil && err != io.EOF {
+	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, err
 	}
+
 	_, err = filetype.Match(buffer)
 
 	return io.MultiReader(bytes.NewBuffer(buffer[:n]), r), err
@@ -651,18 +734,24 @@ type poolobj[T any] struct {
 // the pool.
 func newPool[T any](maxsize, initcreate int, constructor func(*T), destructor func(*T)) poolobj[T] {
 	var a poolobj[T]
+
 	a.constructor = constructor
 	a.objs = make(chan *T, maxsize)
+
 	if initcreate > 0 {
-		for i := 0; i < initcreate; i++ {
+		for range initcreate {
 			var bo T
+
 			if a.constructor != nil {
 				a.constructor(&bo)
 			}
+
 			a.objs <- &bo
 		}
 	}
+
 	a.destructor = destructor
+
 	return a
 }
 
@@ -673,10 +762,13 @@ func (p *poolobj[T]) Get() *T {
 	if len(p.objs) >= 1 {
 		return <-p.objs
 	}
+
 	var bo T
+
 	if p.constructor != nil {
 		p.constructor(&bo)
 	}
+
 	return &bo
 }
 
@@ -687,20 +779,22 @@ func (p *poolobj[T]) Put(bo *T) {
 	if bo == nil {
 		return
 	}
+
 	if len(p.objs) < cap(p.objs) {
 		if p.destructor != nil {
 			p.destructor(bo)
 		}
+
 		p.objs <- bo
 	}
 }
 
-// ProgressReporter interface for reporting processing progress
+// ProgressReporter interface for reporting processing progress.
 type ProgressReporter interface {
 	Report(stage string, current, total int64, message string)
 }
 
-// DefaultProgressReporter provides basic console progress reporting
+// DefaultProgressReporter provides basic console progress reporting.
 type DefaultProgressReporter struct {
 	logger *slog.Logger
 }
@@ -708,13 +802,25 @@ type DefaultProgressReporter struct {
 func (p *DefaultProgressReporter) Report(stage string, current, total int64, message string) {
 	if total > 0 {
 		percent := float64(current) / float64(total) * 100
-		p.logger.Info("Progress", "stage", stage, "current", current, "total", total, "percent", fmt.Sprintf("%.1f%%", percent), "message", message)
+		p.logger.Info(
+			"Progress",
+			"stage",
+			stage,
+			"current",
+			current,
+			"total",
+			total,
+			"percent",
+			fmt.Sprintf("%.1f%%", percent),
+			"message",
+			message,
+		)
 	} else {
 		p.logger.Info("Progress", "stage", stage, "current", current, "message", message)
 	}
 }
 
-// imdbProcessor encapsulates all IMDB processing state and behavior
+// imdbProcessor encapsulates all IMDB processing state and behavior.
 type imdbProcessor struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -744,7 +850,7 @@ type imdbProcessor struct {
 	batchRowsGenre int
 }
 
-// Run executes the complete IMDB import process
+// Run executes the complete IMDB import process.
 func (p *imdbProcessor) Run(ctx context.Context) error {
 	p.logger.Info("Starting IMDB import process")
 
@@ -762,37 +868,48 @@ func (p *imdbProcessor) Run(ctx context.Context) error {
 	startTime := time.Now()
 	// Download IMDB files
 	p.progress.Report("download", 0, 3, "Downloading IMDB datasets")
+
 	if err := p.downloadIMDBFiles(ctx); err != nil {
 		return fmt.Errorf("failed to download IMDB files: %w", err)
 	}
+
 	elapsed := time.Since(startTime)
 	timeDownload := elapsed.String()
 
 	startTime = time.Now()
 	// Process titles
 	p.progress.Report("titles", 0, 0, "Processing titles")
+
 	if err := p.processTitles(ctx); err != nil {
 		return fmt.Errorf("failed to process titles: %w", err)
 	}
+
 	elapsed = time.Since(startTime)
+
 	timetitles := elapsed.String()
 
 	startTime = time.Now()
 	// Process alternative titles (akas)
 	p.progress.Report("akas", 0, 0, "Processing alternative titles")
+
 	if err := p.processAkas(ctx); err != nil {
 		return fmt.Errorf("failed to process akas: %w", err)
 	}
+
 	elapsed = time.Since(startTime)
+
 	timeakas := elapsed.String()
 
 	startTime = time.Now()
 	// Process ratings
 	p.progress.Report("ratings", 0, 0, "Processing ratings")
+
 	if err := p.processRatings(ctx); err != nil {
 		return fmt.Errorf("failed to process ratings: %w", err)
 	}
+
 	elapsed = time.Since(startTime)
+
 	timeratings := elapsed.String()
 
 	// Finalize
@@ -811,10 +928,11 @@ func (p *imdbProcessor) Run(ctx context.Context) error {
 	)
 
 	p.logger.Info("IMDB import process completed successfully")
+
 	return nil
 }
 
-// initDatabase initializes the database connection and schema
+// initDatabase initializes the database connection and schema.
 func (p *imdbProcessor) initDatabase() error {
 	// Remove existing temp database
 	if err := os.Remove(tempDBPath); err != nil && !os.IsNotExist(err) {
@@ -825,6 +943,7 @@ func (p *imdbProcessor) initDatabase() error {
 	if err != nil {
 		return fmt.Errorf("failed to initialize database: %w", err)
 	}
+
 	p.db = db
 
 	// Setup schema based on memory mode
@@ -846,7 +965,7 @@ func (p *imdbProcessor) initDatabase() error {
 	return nil
 }
 
-// setupProcessing prepares the processor for data processing
+// setupProcessing prepares the processor for data processing.
 func (p *imdbProcessor) setupProcessing() error {
 	// Validate configuration before proceeding
 	if err := p.validateProcessorConfig(); err != nil {
@@ -858,6 +977,7 @@ func (p *imdbProcessor) setupProcessing() error {
 	if err != nil {
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
+
 	p.tx = tx
 
 	// Initialize title map based on indexed types
@@ -873,7 +993,7 @@ func (p *imdbProcessor) setupProcessing() error {
 	return nil
 }
 
-// executeSQL executes SQL with direct database writes for speed
+// executeSQL executes SQL with direct database writes for speed.
 func (p *imdbProcessor) executeSQL(query string, last bool, args []any) error {
 	// Simple direct execution without retry overhead
 	if p.tx == nil {
@@ -881,6 +1001,7 @@ func (p *imdbProcessor) executeSQL(query string, last bool, args []any) error {
 		if err != nil {
 			return fmt.Errorf("failed to begin transaction: %w", err)
 		}
+
 		p.tx = tx
 	}
 
@@ -894,16 +1015,19 @@ func (p *imdbProcessor) executeSQL(query string, last bool, args []any) error {
 		if err := p.tx.Commit(); err != nil {
 			return fmt.Errorf("failed to commit transaction: %w", err)
 		}
+
 		p.tx = nil
 	}
 
 	return nil
 }
 
-// buildSQLBatch builds SQL batch statements quickly without validation overhead
+// buildSQLBatch builds SQL batch statements quickly without validation overhead.
 func (p *imdbProcessor) buildSQLBatch(sqlTemplate string, paramTemplate string, isGenre bool) {
-	var builder *strings.Builder
-	var valueArgs *[]any
+	var (
+		builder   *strings.Builder
+		valueArgs *[]any
+	)
 
 	if isGenre {
 		builder = &p.sqlBuildGenre
@@ -918,7 +1042,9 @@ func (p *imdbProcessor) buildSQLBatch(sqlTemplate string, paramTemplate string, 
 	} else {
 		builder.WriteString(",")
 	}
+
 	builder.WriteString(paramTemplate)
+
 	if isGenre {
 		p.batchRowsGenre++
 	} else {
@@ -926,15 +1052,18 @@ func (p *imdbProcessor) buildSQLBatch(sqlTemplate string, paramTemplate string, 
 	}
 }
 
-// finalize completes the import process with comprehensive cleanup
+// finalize completes the import process with comprehensive cleanup.
 func (p *imdbProcessor) finalize() error {
 	startTime := time.Now()
+
 	p.logger.Info("Starting finalization process")
 
 	// Commit any pending transactions
 	if p.tx != nil {
 		err := p.tx.Commit()
+
 		p.tx = nil
+
 		if err != nil {
 			return fmt.Errorf("failed to commit final transaction: %w", err)
 		}
@@ -947,6 +1076,7 @@ func (p *imdbProcessor) finalize() error {
 
 	if p.config.UseMemory {
 		p.logger.Info("Copying in-memory database to disk")
+
 		if err := p.backupToFile(tempDBPath); err != nil {
 			return fmt.Errorf("failed to copy in-memory database to disk: %w", err)
 		}
@@ -975,7 +1105,7 @@ func (p *imdbProcessor) finalize() error {
 	return nil
 }
 
-// ImportStats holds statistics about the import process
+// ImportStats holds statistics about the import process.
 type ImportStats struct {
 	TotalTitles    int
 	TotalAkas      int
@@ -984,32 +1114,36 @@ type ImportStats struct {
 	DatabaseSizeMB float64
 }
 
-// gatherImportStats collects comprehensive statistics about the imported data
+// gatherImportStats collects comprehensive statistics about the imported data.
 func (p *imdbProcessor) gatherImportStats() (*ImportStats, error) {
 	stats := &ImportStats{}
 
 	// Count titles
-	if err := p.db.QueryRow("SELECT COUNT(*) FROM imdb_titles").Scan(&stats.TotalTitles); err != nil {
+	if err := p.db.QueryRow("SELECT COUNT(*) FROM imdb_titles").
+		Scan(&stats.TotalTitles); err != nil {
 		return nil, fmt.Errorf("failed to count titles: %w", err)
 	}
 
 	// Count akas if table exists
 	if _, err := p.db.Exec("SELECT 1 FROM imdb_akas LIMIT 1"); err == nil {
-		if err := p.db.QueryRow("SELECT COUNT(*) FROM imdb_akas").Scan(&stats.TotalAkas); err != nil {
+		if err := p.db.QueryRow("SELECT COUNT(*) FROM imdb_akas").
+			Scan(&stats.TotalAkas); err != nil {
 			p.logger.Warn("Failed to count akas", "error", err)
 		}
 	}
 
 	// Count genres if table exists
 	if _, err := p.db.Exec("SELECT 1 FROM imdb_genres LIMIT 1"); err == nil {
-		if err := p.db.QueryRow("SELECT COUNT(*) FROM imdb_genres").Scan(&stats.TotalGenres); err != nil {
+		if err := p.db.QueryRow("SELECT COUNT(*) FROM imdb_genres").
+			Scan(&stats.TotalGenres); err != nil {
 			p.logger.Warn("Failed to count genres", "error", err)
 		}
 	}
 
 	// Count ratings if table exists
 	if _, err := p.db.Exec("SELECT 1 FROM imdb_ratings LIMIT 1"); err == nil {
-		if err := p.db.QueryRow("SELECT COUNT(*) FROM imdb_ratings").Scan(&stats.TotalRatings); err != nil {
+		if err := p.db.QueryRow("SELECT COUNT(*) FROM imdb_ratings").
+			Scan(&stats.TotalRatings); err != nil {
 			p.logger.Warn("Failed to count ratings", "error", err)
 		}
 	}
@@ -1022,7 +1156,7 @@ func (p *imdbProcessor) gatherImportStats() (*ImportStats, error) {
 	return stats, nil
 }
 
-// optimizeFinalDatabase applies final optimizations to the database
+// optimizeFinalDatabase applies final optimizations to the database.
 func (p *imdbProcessor) optimizeFinalDatabase() error {
 	optimizations := []struct {
 		name string
@@ -1037,6 +1171,7 @@ func (p *imdbProcessor) optimizeFinalDatabase() error {
 
 	for _, opt := range optimizations {
 		p.logger.Debug("Applying database optimization", "operation", opt.name)
+
 		if _, err := p.db.Exec(opt.sql); err != nil {
 			p.logger.Warn("Failed to apply optimization", "operation", opt.name, "error", err)
 		}
@@ -1076,13 +1211,13 @@ func (p *imdbProcessor) backupToFile(path string) error {
 	})
 }
 
-// validateProcessorConfig does minimal validation for performance
+// validateProcessorConfig does minimal validation for performance.
 func (p *imdbProcessor) validateProcessorConfig() error {
 	// Skip validation for maximum performance
 	return nil
 }
 
-// initImdbdb initializes a SQLite database connection with proper error handling
+// initImdbdb initializes a SQLite database connection with proper error handling.
 func (p *imdbProcessor) initImdbdb(dbfile string) (*sql.DB, error) {
 	dbPath := "./databases/" + dbfile + ".db"
 
@@ -1100,6 +1235,7 @@ func (p *imdbProcessor) initImdbdb(dbfile string) (*sql.DB, error) {
 	pragmas := "_pragma=page_size(16384)&_pragma=foreign_keys(1)&_pragma=journal_mode(OFF)" +
 		"&_pragma=synchronous(OFF)&_pragma=busy_timeout(60000)"
 	connStr := fmt.Sprintf("file:%s?cache=shared&%s", dbPath, pragmas)
+
 	if p.config.UseMemory {
 		connStr = fmt.Sprintf("file:%s?mode=memory&cache=shared&%s", dbPath, pragmas)
 	}
@@ -1117,18 +1253,21 @@ func (p *imdbProcessor) initImdbdb(dbfile string) (*sql.DB, error) {
 	// Test connection
 	if err := db.Ping(); err != nil {
 		db.Close()
+
 		return nil, fmt.Errorf("failed to ping database: %w", err)
 	}
 
 	return db, nil
 }
 
-// commitBatch commits a batch when size is reached with optimized SQL building
+// commitBatch commits a batch when size is reached with optimized SQL building.
 func (p *imdbProcessor) commitBatch(isGenre bool, force bool) error {
-	var builder *strings.Builder
-	var valueArgs *[]any
-	var rows *int
-	var paramLimit int
+	var (
+		builder    *strings.Builder
+		valueArgs  *[]any
+		rows       *int
+		paramLimit int
+	)
 
 	if isGenre {
 		builder = &p.sqlBuildGenre
@@ -1149,8 +1288,10 @@ func (p *imdbProcessor) commitBatch(isGenre bool, force bool) error {
 			lost := *rows
 			// Always reset: a failed batch must not be re-sent with every later flush.
 			builder.Reset()
+
 			*valueArgs = (*valueArgs)[:0]
 			*rows = 0
+
 			if err != nil {
 				return fmt.Errorf("batch insert failed, %d rows lost: %w", lost, err)
 			}
@@ -1160,7 +1301,7 @@ func (p *imdbProcessor) commitBatch(isGenre bool, force bool) error {
 	return nil
 }
 
-// downloadIMDBFiles downloads the required IMDB dataset files
+// downloadIMDBFiles downloads the required IMDB dataset files.
 func (p *imdbProcessor) downloadIMDBFiles(ctx context.Context) error {
 	files := []struct {
 		name string
@@ -1178,7 +1319,12 @@ func (p *imdbProcessor) downloadIMDBFiles(ctx context.Context) error {
 		default:
 		}
 
-		p.progress.Report("download", int64(i), int64(len(files)), fmt.Sprintf("Downloading %s", file.name))
+		p.progress.Report(
+			"download",
+			int64(i),
+			int64(len(files)),
+			fmt.Sprintf("Downloading %s", file.name),
+		)
 
 		// A .tsv left over from an earlier run must never be imported in place
 		// of a failed download/extract.
@@ -1196,6 +1342,7 @@ func (p *imdbProcessor) downloadIMDBFiles(ctx context.Context) error {
 		if rmErr := os.Remove("./" + file.name); rmErr != nil && !os.IsNotExist(rmErr) {
 			p.logger.Warn("Failed to remove compressed file", "file", file.name, "error", rmErr)
 		}
+
 		if err != nil {
 			return fmt.Errorf("failed to download/extract %s: %w", file.name, err)
 		}
@@ -1204,7 +1351,7 @@ func (p *imdbProcessor) downloadIMDBFiles(ctx context.Context) error {
 	return nil
 }
 
-// createInMemorySchema creates optimized database schema in memory
+// createInMemorySchema creates optimized database schema in memory.
 func (p *imdbProcessor) createInMemorySchema() error {
 	schemas := []string{
 		// Schema migration tracking
@@ -1285,6 +1432,7 @@ func (p *imdbProcessor) createInMemorySchema() error {
 	// Execute all schema statements with proper error handling
 	for i, stmt := range schemas {
 		p.logger.Debug("Executing schema statement", "step", i+1, "total", len(schemas))
+
 		if _, err := p.db.Exec(stmt); err != nil {
 			return fmt.Errorf("failed to execute schema statement %d: %w", i+1, err)
 		}
@@ -1314,10 +1462,11 @@ func (p *imdbProcessor) createInMemorySchema() error {
 	}
 
 	p.logger.Info("Created optimized in-memory schema", "tables", 4, "indexes", 18)
+
 	return nil
 }
 
-// runMigrations runs database migrations
+// runMigrations runs database migrations.
 func (p *imdbProcessor) runMigrations() error {
 	m, err := migrate.New(
 		"file://./schema/imdbdb",
@@ -1328,14 +1477,14 @@ func (p *imdbProcessor) runMigrations() error {
 	}
 	defer m.Close()
 
-	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
+	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		return fmt.Errorf("migration failed: %w", err)
 	}
 
 	return nil
 }
 
-// processTitles processes the titles dataset
+// processTitles processes the titles dataset.
 func (p *imdbProcessor) processTitles(ctx context.Context) error {
 	p.logger.Info("Processing titles dataset")
 
@@ -1361,16 +1510,19 @@ func (p *imdbProcessor) processTitles(ctx context.Context) error {
 	if err := p.commitBatch(false, true); err != nil {
 		return fmt.Errorf("failed to commit final titles batch: %w", err)
 	}
+
 	if err := p.commitBatch(true, true); err != nil {
 		return fmt.Errorf("failed to commit final genres batch: %w", err)
 	}
 
 	clear(p.titleMap)
+
 	p.titleMap = nil
+
 	return nil
 }
 
-// processAkas processes the alternative titles dataset
+// processAkas processes the alternative titles dataset.
 func (p *imdbProcessor) processAkas(ctx context.Context) error {
 	p.logger.Info("Processing akas dataset")
 
@@ -1394,7 +1546,9 @@ func (p *imdbProcessor) processAkas(ctx context.Context) error {
 	}
 
 	clear(p.akaMap)
+
 	p.akaMap = nil
+
 	return nil
 }
 
@@ -1405,6 +1559,7 @@ func (p *imdbProcessor) initAkaFilter() {
 	p.akaMap = make(map[string]struct{}, len(p.config.Indexedlanguages))
 	p.allowEmptyLang = false
 	p.allLangs = len(p.config.Indexedlanguages) == 0
+
 	for _, lang := range p.config.Indexedlanguages {
 		if lang == "" || lang == "\\N" {
 			p.allowEmptyLang = true
@@ -1414,7 +1569,7 @@ func (p *imdbProcessor) initAkaFilter() {
 	}
 }
 
-// processRatings processes the ratings dataset
+// processRatings processes the ratings dataset.
 func (p *imdbProcessor) processRatings(ctx context.Context) error {
 	p.logger.Info("Processing ratings dataset")
 
@@ -1449,6 +1604,7 @@ type tsvReader struct {
 func newTSVReader(r io.Reader) *tsvReader {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), tsvMaxLineSize)
+
 	return &tsvReader{sc: sc}
 }
 
@@ -1459,9 +1615,12 @@ func (t *tsvReader) Read() ([]string, error) {
 		if err := t.sc.Err(); err != nil {
 			return nil, fmt.Errorf("read error after line %d: %w", t.line, err)
 		}
+
 		return nil, io.EOF
 	}
+
 	t.line++
+
 	return strings.Split(strings.TrimSuffix(t.sc.Text(), "\r"), "\t"), nil
 }
 
@@ -1471,8 +1630,10 @@ func (t *tsvReader) readHeader() error {
 		if errors.Is(err, io.EOF) {
 			return errors.New("failed to read header: file is empty")
 		}
+
 		return fmt.Errorf("failed to read header: %w", err)
 	}
+
 	return nil
 }
 
@@ -1488,7 +1649,17 @@ const malformedLogLimit = 20
 func (m *malformedLines) add(line, fields, want int) {
 	m.count++
 	if m.count <= malformedLogLimit {
-		m.logger.Warn("Skipping malformed line", "file", m.file, "line", line, "fields", fields, "expected", want)
+		m.logger.Warn(
+			"Skipping malformed line",
+			"file",
+			m.file,
+			"line",
+			line,
+			"fields",
+			fields,
+			"expected",
+			want,
+		)
 	}
 }
 
@@ -1498,12 +1669,13 @@ func (m *malformedLines) report() {
 	}
 }
 
-// processTitlesCSV processes title records from a TSV file
+// processTitlesCSV processes title records from a TSV file.
 func (p *imdbProcessor) processTitlesCSV(ctx context.Context, file io.Reader) error {
 	reader := newTSVReader(file)
 	if err := reader.readHeader(); err != nil {
 		return err
 	}
+
 	malformed := malformedLines{logger: p.logger, file: "title.basics.tsv"}
 
 	// Initialize performance tracking
@@ -1523,9 +1695,10 @@ func (p *imdbProcessor) processTitlesCSV(ctx context.Context, file io.Reader) er
 		}
 
 		record, err := reader.Read()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
+
 		if err != nil {
 			return err
 		}
@@ -1534,7 +1707,9 @@ func (p *imdbProcessor) processTitlesCSV(ctx context.Context, file io.Reader) er
 
 		if len(record) != 9 {
 			errorCount++
+
 			malformed.add(reader.line, len(record), 9)
+
 			continue
 		}
 
@@ -1563,6 +1738,7 @@ func (p *imdbProcessor) processTitlesCSV(ctx context.Context, file io.Reader) er
 	}
 
 	malformed.report()
+
 	elapsed := time.Since(startTime)
 	avgRate := float64(rowCount) / elapsed.Seconds()
 
@@ -1579,7 +1755,7 @@ func (p *imdbProcessor) processTitlesCSV(ctx context.Context, file io.Reader) er
 	return nil
 }
 
-// processTitleRecord processes a single title record using batch processing
+// processTitleRecord processes a single title record using batch processing.
 func (p *imdbProcessor) processTitleRecord(record []string) error {
 	if len(record) < 9 {
 		return fmt.Errorf("invalid record length: %d", len(record))
@@ -1598,6 +1774,7 @@ func (p *imdbProcessor) processTitleRecord(record []string) error {
 	// Cache the title ID for later use
 	if p.imdbCache != nil {
 		tconst := csvgetuint32arr(record[0])
+
 		p.imdbCache[tconst] = nilStruct
 	}
 
@@ -1625,7 +1802,20 @@ func (p *imdbProcessor) processTitleRecord(record []string) error {
 			"(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			false,
 		)
-		p.valueArgs = append(p.valueArgs, tconst, titleType, primaryTitle, slug, originalTitle, isAdult, startYear, endYear, runtimeMinutes, genres)
+
+		p.valueArgs = append(
+			p.valueArgs,
+			tconst,
+			titleType,
+			primaryTitle,
+			slug,
+			originalTitle,
+			isAdult,
+			startYear,
+			endYear,
+			runtimeMinutes,
+			genres,
+		)
 
 		// Commit title batch first to satisfy foreign key constraints for genres
 		if err := p.commitBatch(false, true); err != nil {
@@ -1647,7 +1837,16 @@ func (p *imdbProcessor) processTitleRecord(record []string) error {
 			"(?, ?, ?, ?, ?, ?)",
 			false,
 		)
-		p.valueArgs = append(p.valueArgs, tconst, titleType, primaryTitle, slug, startYear, runtimeMinutes)
+
+		p.valueArgs = append(
+			p.valueArgs,
+			tconst,
+			titleType,
+			primaryTitle,
+			slug,
+			startYear,
+			runtimeMinutes,
+		)
 
 		// Commit title batch for short indexing
 		if err := p.commitBatch(false, false); err != nil {
@@ -1658,7 +1857,7 @@ func (p *imdbProcessor) processTitleRecord(record []string) error {
 	return nil
 }
 
-// processGenresBatch processes genre information for a title using batch processing
+// processGenresBatch processes genre information for a title using batch processing.
 func (p *imdbProcessor) processGenresBatch(tconst, genres string) error {
 	if genres == "" || genres == "\\N" {
 		return nil
@@ -1676,6 +1875,7 @@ func (p *imdbProcessor) processGenresBatch(tconst, genres string) error {
 					"(?, ?)",
 					true,
 				)
+
 				p.valueArgsGenre = append(p.valueArgsGenre, tconst, genre)
 			}
 		}
@@ -1687,6 +1887,7 @@ func (p *imdbProcessor) processGenresBatch(tconst, genres string) error {
 			"(?, ?)",
 			true,
 		)
+
 		p.valueArgsGenre = append(p.valueArgsGenre, tconst, genres)
 	}
 
@@ -1698,13 +1899,15 @@ func (p *imdbProcessor) processGenresBatch(tconst, genres string) error {
 	return nil
 }
 
-// processAkasCSV processes alternative title records from a TSV file
+// processAkasCSV processes alternative title records from a TSV file.
 func (p *imdbProcessor) processAkasCSV(ctx context.Context, file io.Reader) error {
 	reader := newTSVReader(file)
 	if err := reader.readHeader(); err != nil {
 		return err
 	}
+
 	malformed := malformedLines{logger: p.logger, file: "title.akas.tsv"}
+
 	defer malformed.report()
 
 	rowCount := 0
@@ -1716,15 +1919,17 @@ func (p *imdbProcessor) processAkasCSV(ctx context.Context, file io.Reader) erro
 		}
 
 		record, err := reader.Read()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
+
 		if err != nil {
 			return err
 		}
 
 		if len(record) != 8 {
 			malformed.add(reader.line, len(record), 8)
+
 			continue
 		}
 
@@ -1739,10 +1944,11 @@ func (p *imdbProcessor) processAkasCSV(ctx context.Context, file io.Reader) erro
 	}
 
 	p.logger.Info("Completed akas processing", "total_rows", rowCount)
+
 	return nil
 }
 
-// processAkaRecord processes a single alternative title record
+// processAkaRecord processes a single alternative title record.
 func (p *imdbProcessor) processAkaRecord(record []string) error {
 	if len(record) < 4 {
 		return fmt.Errorf("invalid record length: %d", len(record))
@@ -1780,7 +1986,19 @@ func (p *imdbProcessor) processAkaRecord(record []string) error {
 			"(?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			false,
 		)
-		p.valueArgs = append(p.valueArgs, tconst, ordering, title, slug, region, language, types, attributes, isOriginalTitle)
+
+		p.valueArgs = append(
+			p.valueArgs,
+			tconst,
+			ordering,
+			title,
+			slug,
+			region,
+			language,
+			types,
+			attributes,
+			isOriginalTitle,
+		)
 	} else {
 		// Short indexing with essential fields only
 		// Add to batch instead of individual exec
@@ -1789,6 +2007,7 @@ func (p *imdbProcessor) processAkaRecord(record []string) error {
 			"(?, ?, ?, ?)",
 			false,
 		)
+
 		p.valueArgs = append(p.valueArgs, tconst, title, slug, region)
 	}
 
@@ -1800,25 +2019,30 @@ func (p *imdbProcessor) processAkaRecord(record []string) error {
 	return nil
 }
 
-// shouldIndexLanguage checks if a language/region should be indexed
+// shouldIndexLanguage checks if a language/region should be indexed.
 func (p *imdbProcessor) shouldIndexLanguage(region string) bool {
 	if p.allLangs {
 		return true
 	}
+
 	if region == "" || region == "\\N" {
 		return p.allowEmptyLang
 	}
+
 	_, ok := p.akaMap[region]
+
 	return ok
 }
 
-// processRatingsCSV processes rating records from a TSV file
+// processRatingsCSV processes rating records from a TSV file.
 func (p *imdbProcessor) processRatingsCSV(ctx context.Context, file io.Reader) error {
 	reader := newTSVReader(file)
 	if err := reader.readHeader(); err != nil {
 		return err
 	}
+
 	malformed := malformedLines{logger: p.logger, file: "title.ratings.tsv"}
+
 	defer malformed.report()
 
 	rowCount := 0
@@ -1830,15 +2054,17 @@ func (p *imdbProcessor) processRatingsCSV(ctx context.Context, file io.Reader) e
 		}
 
 		record, err := reader.Read()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
+
 		if err != nil {
 			return err
 		}
 
 		if len(record) != 3 {
 			malformed.add(reader.line, len(record), 3)
+
 			continue
 		}
 
@@ -1853,10 +2079,11 @@ func (p *imdbProcessor) processRatingsCSV(ctx context.Context, file io.Reader) e
 	}
 
 	p.logger.Info("Completed ratings processing", "total_rows", rowCount)
+
 	return nil
 }
 
-// processRatingRecord processes a single rating record
+// processRatingRecord processes a single rating record.
 func (p *imdbProcessor) processRatingRecord(record []string) error {
 	if len(record) < 3 {
 		return fmt.Errorf("invalid record length: %d", len(record))
@@ -1880,6 +2107,7 @@ func (p *imdbProcessor) processRatingRecord(record []string) error {
 		"(?, ?, ?)",
 		false,
 	)
+
 	p.valueArgs = append(p.valueArgs, tconst, numVotes, averageRating)
 
 	// Check if we need to commit batch
@@ -1890,7 +2118,7 @@ func (p *imdbProcessor) processRatingRecord(record []string) error {
 	return nil
 }
 
-// Close cleans up resources used by the processor
+// Close cleans up resources used by the processor.
 func (p *imdbProcessor) Close() error {
 	p.cancel()
 
@@ -1902,6 +2130,7 @@ func (p *imdbProcessor) Close() error {
 		if err := p.tx.Rollback(); err != nil {
 			errs = append(errs, err)
 		}
+
 		p.tx = nil
 	}
 
@@ -1916,6 +2145,7 @@ func (p *imdbProcessor) Close() error {
 	clear(p.imdbCache)
 	clear(p.titleMap)
 	clear(p.akaMap)
+
 	p.imdbCache = nil
 	p.titleMap = nil
 	p.akaMap = nil
@@ -1923,11 +2153,16 @@ func (p *imdbProcessor) Close() error {
 	if len(errs) > 0 {
 		return fmt.Errorf("multiple errors during close: %v", errs)
 	}
+
 	return nil
 }
 
-// NewimdbProcessor creates a new IMDB processor with the given configuration
-func newimdbProcessor(ctx context.Context, config imdbConfig, logger *slog.Logger) (*imdbProcessor, error) {
+// NewimdbProcessor creates a new IMDB processor with the given configuration.
+func newimdbProcessor(
+	ctx context.Context,
+	config imdbConfig,
+	logger *slog.Logger,
+) (*imdbProcessor, error) {
 	if err := config.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid config: %w", err)
 	}

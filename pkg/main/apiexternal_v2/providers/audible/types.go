@@ -98,9 +98,12 @@ type audibleDistribution struct {
 
 // audibleContentMetadataResponse is the /1.0/content/{asin}/metadata response.
 type audibleContentMetadataResponse struct {
-	ContentMetadata struct {
-		ChapterInfo audibleChapterInfo `json:"chapter_info"`
-	} `json:"content_metadata"`
+	ContentMetadata audibleContentMetadataResponseContentMetadata `json:"content_metadata"`
+}
+
+// audibleContentMetadataResponseContentMetadata is the ContentMetadata part of audibleContentMetadataResponse.
+type audibleContentMetadataResponseContentMetadata struct {
+	ChapterInfo audibleChapterInfo `json:"chapter_info"`
 }
 
 // audibleChapterInfo contains chapter information.

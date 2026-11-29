@@ -9,7 +9,9 @@ import (
 func TestGetregexcfgAndIndexerContext(t *testing.T) {
 	rgx := &config.RegexConfig{Name: "strict"}
 	ind := &config.IndexersConfig{Name: "geek"}
-	qual := &config.QualityConfig{Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "GEEK", CfgRegex: rgx}}}
+	qual := &config.QualityConfig{
+		Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "GEEK", CfgRegex: rgx}},
+	}
 
 	results := make([]Nzbwithprio, 2)
 	PopulateIndexerContext(results, ind, qual)
@@ -22,11 +24,14 @@ func TestGetregexcfgAndIndexerContext(t *testing.T) {
 		t.Errorf("Getregexcfg = %v, want the quality's regex", got)
 	}
 
-	if results[0].Getregexcfg(nil) != nil || results[0].Getregexcfg(&config.QualityConfig{}) != nil {
+	if results[0].Getregexcfg(nil) != nil ||
+		results[0].Getregexcfg(&config.QualityConfig{}) != nil {
 		t.Error("regex returned without indexers in the quality")
 	}
 
-	other := &config.QualityConfig{Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "slug", CfgRegex: rgx}}}
+	other := &config.QualityConfig{
+		Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "slug", CfgRegex: rgx}},
+	}
 	if results[0].Getregexcfg(other) != nil {
 		t.Error("regex returned for an indexer not in the quality")
 	}

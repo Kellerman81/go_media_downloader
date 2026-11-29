@@ -15,8 +15,14 @@ func TestRedactQuery(t *testing.T) {
 		{"a=1&b=2", "a=1&b=2"},
 		{"apikey=secret", "apikey=REDACTED"},
 		{"ApiKey=secret&x=1", "ApiKey=REDACTED&x=1"},
-		{"x=1&api_key=s&token=t&password=p&key=k", "x=1&api_key=REDACTED&token=REDACTED&password=REDACTED&key=REDACTED"},
-		{"general_WebAPIKey=abc&downloader_Password=pw&csrf_token=c", "general_WebAPIKey=REDACTED&downloader_Password=REDACTED&csrf_token=REDACTED"},
+		{
+			"x=1&api_key=s&token=t&password=p&key=k",
+			"x=1&api_key=REDACTED&token=REDACTED&password=REDACTED&key=REDACTED",
+		},
+		{
+			"general_WebAPIKey=abc&downloader_Password=pw&csrf_token=c",
+			"general_WebAPIKey=REDACTED&downloader_Password=REDACTED&csrf_token=REDACTED",
+		},
 		{"monkey=1&keyboard=2", "monkey=1&keyboard=2"},
 		{"api%6Bey=s", "api%6Bey=REDACTED"},
 		{"flag&apikey=s", "flag&apikey=REDACTED"},
@@ -24,7 +30,10 @@ func TestRedactQuery(t *testing.T) {
 		{"client=s&meta=x", "client=REDACTED&meta=x"},
 		{"X-Plex-Token=s&type=15", "X-Plex-Token=REDACTED&type=15"},
 		{"u=admin&p=secret&id=tr1", "u=admin&p=REDACTED&id=tr1"},
-		{"u=admin&t=26719a1196d2a940705a59634eb18eab&s=c19b2d&v=1.16.1", "u=admin&t=REDACTED&s=c19b2d&v=1.16.1"},
+		{
+			"u=admin&t=26719a1196d2a940705a59634eb18eab&s=c19b2d&v=1.16.1",
+			"u=admin&t=REDACTED&s=c19b2d&v=1.16.1",
+		},
 	}
 
 	for _, tt := range tests {
@@ -35,7 +44,9 @@ func TestRedactQuery(t *testing.T) {
 }
 
 func TestRedactURL(t *testing.T) {
-	if got := RedactURL("http://h/api/admin?apikey=s&a=1"); got != "http://h/api/admin?apikey=REDACTED&a=1" {
+	if got := RedactURL(
+		"http://h/api/admin?apikey=s&a=1",
+	); got != "http://h/api/admin?apikey=REDACTED&a=1" {
 		t.Errorf("got %q", got)
 	}
 

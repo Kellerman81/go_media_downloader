@@ -146,6 +146,7 @@ func (p *Provider) SearchAudiobooks(
 	logger.PlAddBuffer.Put(buf)
 
 	var response audibleSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -169,6 +170,7 @@ func (p *Provider) SearchByASIN(
 	logger.PlAddBuffer.Put(buf)
 
 	var response audibleProductResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -179,7 +181,10 @@ func (p *Provider) SearchByASIN(
 	if info, err := p.getChapterInfo(ctx, asin); err == nil {
 		response.Product.Chapters = *info
 	} else {
-		logger.Logtype("debug", 0).Err(err).Str("asin", asin).Msg("audible chapter info unavailable")
+		logger.Logtype("debug", 0).
+			Err(err).
+			Str("asin", asin).
+			Msg("audible chapter info unavailable")
 	}
 
 	return convertProductToDetails(&response.Product), nil
@@ -192,6 +197,7 @@ func (p *Provider) getChapterInfo(ctx context.Context, asin string) (*audibleCha
 	)
 
 	var response audibleContentMetadataResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -226,6 +232,7 @@ func (p *Provider) SearchByAuthor(
 	logger.PlAddBuffer.Put(buf)
 
 	var response audibleSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -260,6 +267,7 @@ func (p *Provider) SearchByNarrator(
 	logger.PlAddBuffer.Put(buf)
 
 	var response audibleSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
@@ -294,6 +302,7 @@ func (p *Provider) SearchByTitle(
 	logger.PlAddBuffer.Put(buf)
 
 	var response audibleSearchResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}

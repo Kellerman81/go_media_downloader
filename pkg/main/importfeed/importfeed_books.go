@@ -103,7 +103,11 @@ const goodreadsAuthorMaxPages = 10
 // goodreadsAuthorBooksFetcher is the part of the Goodreads provider used for
 // paging through an author's books.
 type goodreadsAuthorBooksFetcher interface {
-	GetBooksByAuthor(ctx context.Context, authorID string, page int) ([]apiexternal_v2.BookSearchResult, error)
+	GetBooksByAuthor(
+		ctx context.Context,
+		authorID string,
+		page int,
+	) ([]apiexternal_v2.BookSearchResult, error)
 }
 
 // fetchGoodreadsAuthorBooks pages through an author's book list until a page
@@ -148,6 +152,7 @@ func fetchGoodreadsAuthorBooks(
 			}
 
 			seen[key] = struct{}{}
+
 			all = append(all, books[i])
 			added++
 		}
@@ -243,7 +248,12 @@ func importBooksByAuthor(
 // (three searches at most). The file's title becomes an alternate title of
 // the book, so the file matches it. Returns the dbbook id, 0 when nothing
 // was found.
-func AddFoundBook(ctx context.Context, title, author string, cfgp *config.MediaTypeConfig, listid int) uint {
+func AddFoundBook(
+	ctx context.Context,
+	title, author string,
+	cfgp *config.MediaTypeConfig,
+	listid int,
+) uint {
 	ol := providers.GetOpenLibrary()
 	if ol == nil || listid < 0 || strings.TrimSpace(author) == "" {
 		return 0
@@ -262,6 +272,7 @@ func AddFoundBook(ctx context.Context, title, author string, cfgp *config.MediaT
 		book, err := ol.FindBook(ctx, t, author)
 		if err != nil {
 			logger.Logtype("debug", 1).Err(err).Str("book", t).Msg("add found book")
+
 			return 0
 		}
 
@@ -269,14 +280,30 @@ func AddFoundBook(ctx context.Context, title, author string, cfgp *config.MediaT
 			continue
 		}
 
-		if err := addBookToDatabase(ctx, book, cfgp, listid, author); err != nil && !errors.Is(err, logger.ErrListnameEmpty) {
+		if err := addBookToDatabase(
+			ctx,
+			book,
+			cfgp,
+			listid,
+			author,
+		); err != nil &&
+			!errors.Is(err, logger.ErrListnameEmpty) {
 			logger.Logtype("error", 1).Err(err).Str("book", book.Title).Msg("add found book")
+
 			return 0
 		}
 
-		olid, slug := book.ID[strings.LastIndexByte(book.ID, '/')+1:], logger.StringToSlugCached(book.Title)
-		id := database.Getdatarow[uint](false,
-			"select id from dbbooks where openlibrary_id = ? or slug = ? order by openlibrary_id = ? desc limit 1", &olid, &slug, &olid)
+		olid, slug := book.ID[strings.LastIndexByte(book.ID, '/')+1:], logger.StringToSlugCached(
+			book.Title,
+		)
+		id := database.Getdatarow[uint](
+			false,
+			"select id from dbbooks where openlibrary_id = ? or slug = ? order by openlibrary_id = ? desc limit 1",
+			&olid,
+			&slug,
+			&olid,
+		)
+
 		if id == 0 {
 			return 0
 		}
@@ -287,7 +314,11 @@ func AddFoundBook(ctx context.Context, title, author string, cfgp *config.MediaT
 
 		TranslateBook(ctx, id)
 
-		logger.Logtype("info", 0).Str("file title", title).Str("book", book.Title).Uint("id", id).Msg("Added found book")
+		logger.Logtype("info", 0).
+			Str("file title", title).
+			Str("book", book.Title).
+			Uint("id", id).
+			Msg("Added found book")
 
 		return id
 	}
@@ -300,6 +331,7 @@ func AddFoundBook(ctx context.Context, title, author string, cfgp *config.MediaT
 // release search and matching use: German releases carry the German title.
 func TranslateBook(ctx context.Context, id uint) {
 	var b database.Dbbook
+
 	if b.GetDbbookByIDP(&id) != nil {
 		return
 	}
@@ -446,10 +478,21 @@ func bookSeriesID(name string) uint {
 	slug := logger.StringToSlugCached(name)
 
 	var id uint
-	database.Scanrowsdyn(false, "SELECT id FROM dbbook_series WHERE name = ? COLLATE NOCASE OR slug = ?", &id, &name, &slug)
+
+	database.Scanrowsdyn(
+		false,
+		"SELECT id FROM dbbook_series WHERE name = ? COLLATE NOCASE OR slug = ?",
+		&id,
+		&name,
+		&slug,
+	)
 
 	if id == 0 {
-		if res, err := database.ExecNid("INSERT INTO dbbook_series (name, slug) VALUES (?, ?)", &name, &slug); err == nil {
+		if res, err := database.ExecNid(
+			"INSERT INTO dbbook_series (name, slug) VALUES (?, ?)",
+			&name,
+			&slug,
+		); err == nil {
 			id = logger.Int64ToUint(res)
 		}
 	}
@@ -470,6 +513,7 @@ func addBookToDatabase(
 
 	// Check if book already exists by various IDs
 	var existingID uint
+
 	if book.ISBN13 != "" {
 		database.Scanrowsdyn(
 			false,
@@ -531,6 +575,7 @@ func addBookToDatabase(
 	} else {
 		// Determine provider ID fields
 		var goodreadsID, openlibraryID string
+
 		switch book.ProviderType {
 		case apiexternal_v2.ProviderGoodreads:
 			goodreadsID = book.ID
@@ -543,6 +588,7 @@ func addBookToDatabase(
 		// The series is a dbbook_series row (dbbooks has no series name);
 		// NULL without one.
 		var seriesID any
+
 		if id := bookSeriesID(book.SeriesName); id > 0 {
 			seriesID = id
 		}
@@ -596,20 +642,23 @@ func addBookToDatabase(
 		}
 
 		authorID := AddOrGetAuthor(author)
-		if authorID > 0 {
-			// Check if relationship already exists
-			var existingRelation uint
-			database.Scanrowsdyn(false,
-				"SELECT id FROM dbbook_authors WHERE dbbook_id = ? AND dbauthor_id = ?",
-				&existingRelation, &dbbookID, &authorID)
+		if authorID <= 0 {
+			continue
+		}
 
-			if existingRelation == 0 {
-				_, _ = database.ExecNid(
-					`INSERT INTO dbbook_authors (dbbook_id, dbauthor_id, role, position)
+		// Check if relationship already exists
+		var existingRelation uint
+
+		database.Scanrowsdyn(false,
+			"SELECT id FROM dbbook_authors WHERE dbbook_id = ? AND dbauthor_id = ?",
+			&existingRelation, &dbbookID, &authorID)
+
+		if existingRelation == 0 {
+			_, _ = database.ExecNid(
+				`INSERT INTO dbbook_authors (dbbook_id, dbauthor_id, role, position)
 					 VALUES (?, ?, 'author', ?)`,
-					&dbbookID, &authorID, &idx,
-				)
-			}
+				&dbbookID, &authorID, &idx,
+			)
 		}
 	}
 
@@ -621,6 +670,7 @@ func addBookToDatabase(
 			authorID := AddOrGetAuthor(authorName)
 			if authorID > 0 {
 				var existingRelation uint
+
 				database.Scanrowsdyn(false,
 					"SELECT id FROM dbbook_authors WHERE dbbook_id = ? AND dbauthor_id = ?",
 					&existingRelation, &dbbookID, &authorID)
@@ -642,6 +692,7 @@ func addBookToDatabase(
 		fullSlug := logger.StringToSlugCached(fullTitle)
 
 		var existingTitle uint
+
 		database.Scanrowsdyn(false,
 			"SELECT id FROM dbbook_titles WHERE dbbook_id = ? AND slug = ?",
 			&existingTitle, &dbbookID, &fullSlug)
@@ -657,8 +708,11 @@ func addBookToDatabase(
 
 	// Its titles in the group languages; a book imported before gets them
 	// the first time the feed finds it again.
-	if existingID == 0 || database.Getdatarow[int](false,
-		"select count() from metadata_translations where media_type = 'dbbook' and media_id = ? and field = 'title'", &dbbookID) == 0 {
+	if existingID == 0 || database.Getdatarow[int](
+		false,
+		"select count() from metadata_translations where media_type = 'dbbook' and media_id = ? and field = 'title'",
+		&dbbookID,
+	) == 0 {
 		TranslateBook(ctx, dbbookID)
 	}
 
@@ -692,7 +746,13 @@ func addBookToDatabase(
 			}
 
 			// Check if tracked author already exists under any list of this config
-			existingTrackedID := trackedIDInConfigList("authors", "dbauthor_id", &dbauthorID, cfgp, listName)
+			existingTrackedID := trackedIDInConfigList(
+				"authors",
+				"dbauthor_id",
+				&dbauthorID,
+				cfgp,
+				listName,
+			)
 
 			// Determine if this is the primary author we want to track.
 			// When authorName names a specific author, only that author is
@@ -715,18 +775,20 @@ func addBookToDatabase(
 					 VALUES (?, ?, ?, 0)`,
 					&dbauthorID, &listName, &trackMode,
 				)
-				if err == nil {
-					newID := logger.Int64ToUint(result)
-					if isPrimary {
-						trackedAuthorID = newID
-					}
-
-					logger.Logtype("debug", 1).
-						Str("author", author).
-						Str("list", listName).
-						Str("track_mode", trackMode).
-						Msg("Added author to tracking list")
+				if err != nil {
+					continue
 				}
+
+				newID := logger.Int64ToUint(result)
+				if isPrimary {
+					trackedAuthorID = newID
+				}
+
+				logger.Logtype("debug", 1).
+					Str("author", author).
+					Str("list", listName).
+					Str("track_mode", trackMode).
+					Msg("Added author to tracking list")
 			} else if isPrimary {
 				trackedAuthorID = existingTrackedID
 			}
@@ -738,7 +800,13 @@ func addBookToDatabase(
 		dbauthorID := AddOrGetAuthor(authorName)
 
 		if dbauthorID > 0 {
-			existingTrackedID := trackedIDInConfigList("authors", "dbauthor_id", &dbauthorID, cfgp, listName)
+			existingTrackedID := trackedIDInConfigList(
+				"authors",
+				"dbauthor_id",
+				&dbauthorID,
+				cfgp,
+				listName,
+			)
 
 			if existingTrackedID == 0 {
 				result, err := database.ExecNid(
@@ -757,9 +825,16 @@ func addBookToDatabase(
 
 	// Shared list-entry logic: ignore/replace lists and one entry per media config.
 	spec := bookEntrySpec()
+
 	spec.trackedParentID = trackedAuthorID
 
-	if err := checkaddMediaEntry(&dbbookID, cfgp, &cfgp.Lists[listid], book.Title, spec); err != nil {
+	if err := checkaddMediaEntry(
+		&dbbookID,
+		cfgp,
+		&cfgp.Lists[listid],
+		book.Title,
+		spec,
+	); err != nil {
 		if errors.Is(err, errBookIgnored) {
 			return nil
 		}
@@ -771,7 +846,9 @@ func addBookToDatabase(
 		// Link an existing book entry to the author if not already linked
 		_, _ = database.ExecNid(
 			`UPDATE books SET author_id = ? WHERE dbbook_id = ? AND listname = ? COLLATE NOCASE AND author_id = 0`,
-			&trackedAuthorID, &dbbookID, &listName,
+			&trackedAuthorID,
+			&dbbookID,
+			&listName,
 		)
 	}
 
@@ -1266,36 +1343,6 @@ func importAudiobooksBySeries(
 		seriesName = seriesID
 	}
 
-	// Try Audnex first if we have a series ASIN
-	if audnexProvider != nil && seriesID != "" {
-		// series, err := audnexProvider.(ctx, seriesID)
-		// if err == nil && series != nil && len(series.Books) > 0 {
-		// 	for _, b := range series.Books {
-		// 		if err := logger.CheckContextEnded(ctx); err != nil {
-		// 			return err
-		// 		}
-		// 		// Try using ISBN13 as ASIN (Audible uses ISBN for some books)
-		// 		asin := b.ISBN13
-		// 		if asin == "" {
-		// 			asin = b.ISBN10
-		// 		}
-		// 		if asin != "" {
-		// 			// Build complete audiobook record from multiple providers
-		// 			// No initial search result available - will fetch from Audnex
-		// 			if err := importAndMergeAudiobook(ctx, asin, nil, audnexProvider, grProvider, cfgp, listid); err != nil {
-		// 				logger.Logtype("error", 1).Err(err).Str("audiobook", b.Title).Str("asin", asin).Msg("Failed to import audiobook")
-		// 			}
-		// 		} else {
-		// 			// Fallback to book data if no ASIN/ISBN available
-		// 			if err := addAudiobookFromBookToDatabase(ctx, &b, cfgp, listid); err != nil {
-		// 				logger.Logtype("error", 1).Err(err).Str("audiobook", b.Title).Msg("Failed to add audiobook")
-		// 			}
-		// 		}
-		// 	}
-		// 	return nil
-		// }
-	}
-
 	// Fallback to OpenLibrary search
 	if seriesName != "" {
 		books, err := olProvider.SearchBooks(ctx, seriesName, "", 100)
@@ -1426,6 +1473,7 @@ func AddOrGetAuthor(authorName string) uint {
 	)
 	if err != nil {
 		logger.Logtype("error", 1).Err(err).Str("author", authorName).Msg("Failed to insert author")
+
 		return 0
 	}
 
@@ -1441,6 +1489,7 @@ func AddOrGetNarrator(narratorName string) uint {
 
 	// Check if narrator already exists
 	var narratorID uint
+
 	database.Scanrowsdyn(
 		false,
 		"SELECT id FROM dbnarrators WHERE name = ? COLLATE NOCASE ORDER BY id LIMIT 1",
@@ -1547,6 +1596,7 @@ func addAudiobookDetailToDatabase(
 
 	// Check if audiobook already exists by various IDs
 	var existingID uint
+
 	if details.ASIN != "" {
 		database.Scanrowsdyn(
 			false,
@@ -1647,19 +1697,22 @@ func addAudiobookDetailToDatabase(
 		}
 
 		authorID := AddOrGetAuthor(authorName)
-		if authorID > 0 {
-			var existingRelation uint
-			database.Scanrowsdyn(false,
-				"SELECT id FROM dbaudiobook_authors WHERE dbaudiobook_id = ? AND dbauthor_id = ?",
-				&existingRelation, &dbaudiobookID, &authorID)
+		if authorID <= 0 {
+			continue
+		}
 
-			if existingRelation == 0 {
-				_, _ = database.ExecNid(
-					`INSERT INTO dbaudiobook_authors (dbaudiobook_id, dbauthor_id, role, position)
+		var existingRelation uint
+
+		database.Scanrowsdyn(false,
+			"SELECT id FROM dbaudiobook_authors WHERE dbaudiobook_id = ? AND dbauthor_id = ?",
+			&existingRelation, &dbaudiobookID, &authorID)
+
+		if existingRelation == 0 {
+			_, _ = database.ExecNid(
+				`INSERT INTO dbaudiobook_authors (dbaudiobook_id, dbauthor_id, role, position)
 					 VALUES (?, ?, 'author', ?)`,
-					&dbaudiobookID, &authorID, &idx,
-				)
-			}
+				&dbaudiobookID, &authorID, &idx,
+			)
 		}
 	}
 
@@ -1670,23 +1723,26 @@ func addAudiobookDetailToDatabase(
 		}
 
 		narratorID := AddOrGetNarrator(narratorName)
-		if narratorID > 0 {
-			var existingRelation uint
-			database.Scanrowsdyn(
-				false,
-				"SELECT id FROM dbaudiobook_narrators WHERE dbaudiobook_id = ? AND dbnarrator_id = ?",
-				&existingRelation,
-				&dbaudiobookID,
-				&narratorID,
-			)
+		if narratorID <= 0 {
+			continue
+		}
 
-			if existingRelation == 0 {
-				_, _ = database.ExecNid(
-					`INSERT INTO dbaudiobook_narrators (dbaudiobook_id, dbnarrator_id, position)
+		var existingRelation uint
+
+		database.Scanrowsdyn(
+			false,
+			"SELECT id FROM dbaudiobook_narrators WHERE dbaudiobook_id = ? AND dbnarrator_id = ?",
+			&existingRelation,
+			&dbaudiobookID,
+			&narratorID,
+		)
+
+		if existingRelation == 0 {
+			_, _ = database.ExecNid(
+				`INSERT INTO dbaudiobook_narrators (dbaudiobook_id, dbnarrator_id, position)
 					 VALUES (?, ?, ?)`,
-					&dbaudiobookID, &narratorID, &idx,
-				)
-			}
+				&dbaudiobookID, &narratorID, &idx,
+			)
 		}
 	}
 
@@ -1698,6 +1754,7 @@ func addAudiobookDetailToDatabase(
 
 	for i := range chapters {
 		var existingChapter uint
+
 		database.Scanrowsdyn(false,
 			"SELECT id FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? AND chapter_number = ?",
 			&existingChapter, &dbaudiobookID, &chapters[i].ChapterNumber)
@@ -1735,6 +1792,7 @@ func addAudiobookDetailToDatabase(
 	mainSlug := logger.StringToSlugCached(details.Title)
 
 	var existingMainTitle uint
+
 	database.Scanrowsdyn(false,
 		"SELECT id FROM dbaudiobook_titles WHERE dbaudiobook_id = ? AND slug = ?",
 		&existingMainTitle, &dbaudiobookID, &mainSlug)
@@ -1753,6 +1811,7 @@ func addAudiobookDetailToDatabase(
 		fullSlug := logger.StringToSlugCached(fullTitle)
 
 		var existingTitle uint
+
 		database.Scanrowsdyn(false,
 			"SELECT id FROM dbaudiobook_titles WHERE dbaudiobook_id = ? AND slug = ?",
 			&existingTitle, &dbaudiobookID, &fullSlug)
@@ -1796,7 +1855,13 @@ func addAudiobookDetailToDatabase(
 			}
 
 			// Check if tracked author already exists under any list of this config
-			existingTrackedID := trackedIDInConfigList("authors", "dbauthor_id", &dbauthorID, cfgp, listName2)
+			existingTrackedID := trackedIDInConfigList(
+				"authors",
+				"dbauthor_id",
+				&dbauthorID,
+				cfgp,
+				listName2,
+			)
 
 			// Determine if this is the primary author we want to track
 			isPrimary := idx == 0 || !isMultiAuthor
@@ -1812,18 +1877,20 @@ func addAudiobookDetailToDatabase(
 					 VALUES (?, ?, ?, 0)`,
 					&dbauthorID, &listName2, &trackMode,
 				)
-				if err == nil {
-					newID := logger.Int64ToUint(result)
-					if isPrimary {
-						trackedAuthorID = newID
-					}
-
-					logger.Logtype("debug", 1).
-						Str("author", authorName).
-						Str("list", listName2).
-						Str("track_mode", trackMode).
-						Msg("Added author to tracking list")
+				if err != nil {
+					continue
 				}
+
+				newID := logger.Int64ToUint(result)
+				if isPrimary {
+					trackedAuthorID = newID
+				}
+
+				logger.Logtype("debug", 1).
+					Str("author", authorName).
+					Str("list", listName2).
+					Str("track_mode", trackMode).
+					Msg("Added author to tracking list")
 			} else if isPrimary {
 				trackedAuthorID = existingTrackedID
 			}
@@ -1835,12 +1902,19 @@ func addAudiobookDetailToDatabase(
 		dbauthorID := AddOrGetAuthor(details.Authors[0])
 
 		if dbauthorID > 0 {
-			trackedAuthorID = trackedIDInConfigList("authors", "dbauthor_id", &dbauthorID, cfgp, listName2)
+			trackedAuthorID = trackedIDInConfigList(
+				"authors",
+				"dbauthor_id",
+				&dbauthorID,
+				cfgp,
+				listName2,
+			)
 		}
 	}
 
 	// Shared list-entry logic: ignore/replace lists and one entry per media config.
 	spec := audiobookEntrySpec()
+
 	spec.trackedParentID = trackedAuthorID
 
 	if err := checkaddMediaEntry(
@@ -1857,7 +1931,9 @@ func addAudiobookDetailToDatabase(
 		// Link an existing audiobook entry to the author if not already linked
 		_, _ = database.ExecNid(
 			`UPDATE audiobooks SET author_id = ? WHERE dbaudiobook_id = ? AND listname = ? COLLATE NOCASE AND author_id = 0`,
-			&trackedAuthorID, &dbaudiobookID, &listName2,
+			&trackedAuthorID,
+			&dbaudiobookID,
+			&listName2,
 		)
 	}
 
@@ -1882,6 +1958,7 @@ func addAudiobookFromBookToDatabase(
 	// rows from this path carry no ASIN; earlier versions stored the ISBN in
 	// asin, so those rows are still matched by it.
 	var existingID uint
+
 	if book.ISBN13 != "" {
 		database.Scanrowsdyn(
 			false,
@@ -1929,6 +2006,7 @@ func addAudiobookFromBookToDatabase(
 		// Don't store OpenLibrary work IDs (starting with "/works/") or OpenLibrary IDs (starting with "OL") in audible_id field
 		// The audible_id field should only contain actual Audible ASINs (which typically start with "B0")
 		var audibleID *string
+
 		if book.ID != "" && !strings.Contains(book.ID, "/works/") &&
 			!strings.HasPrefix(book.ID, "OL") {
 			// This might be an actual ASIN, store it
@@ -1980,19 +2058,22 @@ func addAudiobookFromBookToDatabase(
 		}
 
 		authorID := AddOrGetAuthor(authorName)
-		if authorID > 0 {
-			var existingRelation uint
-			database.Scanrowsdyn(false,
-				"SELECT id FROM dbaudiobook_authors WHERE dbaudiobook_id = ? AND dbauthor_id = ?",
-				&existingRelation, &dbaudiobookID, &authorID)
+		if authorID <= 0 {
+			continue
+		}
 
-			if existingRelation == 0 {
-				_, _ = database.ExecNid(
-					`INSERT INTO dbaudiobook_authors (dbaudiobook_id, dbauthor_id, role, position)
+		var existingRelation uint
+
+		database.Scanrowsdyn(false,
+			"SELECT id FROM dbaudiobook_authors WHERE dbaudiobook_id = ? AND dbauthor_id = ?",
+			&existingRelation, &dbaudiobookID, &authorID)
+
+		if existingRelation == 0 {
+			_, _ = database.ExecNid(
+				`INSERT INTO dbaudiobook_authors (dbaudiobook_id, dbauthor_id, role, position)
 					 VALUES (?, ?, 'author', ?)`,
-					&dbaudiobookID, &authorID, &idx,
-				)
-			}
+				&dbaudiobookID, &authorID, &idx,
+			)
 		}
 	}
 
@@ -2002,6 +2083,7 @@ func addAudiobookFromBookToDatabase(
 		fullSlug := logger.StringToSlugCached(fullTitle)
 
 		var existingTitle uint
+
 		database.Scanrowsdyn(false,
 			"SELECT id FROM dbaudiobook_titles WHERE dbaudiobook_id = ? AND slug = ?",
 			&existingTitle, &dbaudiobookID, &fullSlug)
@@ -2092,6 +2174,7 @@ func DiscoverAndAddAuthorAudiobooks(
 		logger.Logtype("debug", 1).
 			Str("author", authorName).
 			Msg("Audnex provider not available")
+
 		return 0
 	}
 
@@ -2154,6 +2237,7 @@ func DiscoverAndAddAuthorAudiobooks(
 
 		// Skip if we already have this audiobook
 		var existingID uint
+
 		if audiobooks[i].ASIN != "" {
 			database.Scanrowsdyn(false, "SELECT id FROM dbaudiobooks WHERE asin = ?",
 				&existingID, &audiobooks[i].ASIN)

@@ -588,7 +588,9 @@ func TestBuildArtistAlbumSearchBindsAllTitleWords(t *testing.T) {
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if got := string(BuildArtistAlbumSearch("Hits", VariousArtistsName)); got != `(release:"Hits"^4 OR release:(Hits))` {
+	if got := string(
+		BuildArtistAlbumSearch("Hits", VariousArtistsName),
+	); got != `(release:"Hits"^4 OR release:(Hits))` {
 		t.Fatalf("VA query: %s", got)
 	}
 }
@@ -864,17 +866,31 @@ func TestAddFilesClearsMissing(t *testing.T) {
 		}
 	}
 
-	music := &config.MediaTypeConfig{IsType: config.MediaTypeMusic, Lists: []config.MediaListsConfig{{Name: "Music Library"}},
-		ListsNames: []string{"Music Library"}, ListsLen: 1}
-	books := &config.MediaTypeConfig{IsType: config.MediaTypeAudiobook, Lists: []config.MediaListsConfig{{Name: "Audiobook Library"}},
-		ListsNames: []string{"Audiobook Library"}, ListsLen: 1}
+	music := &config.MediaTypeConfig{
+		IsType: config.MediaTypeMusic, Lists: []config.MediaListsConfig{{Name: "Music Library"}},
+		ListsNames: []string{"Music Library"}, ListsLen: 1,
+	}
+	books := &config.MediaTypeConfig{
+		IsType:     config.MediaTypeAudiobook,
+		Lists:      []config.MediaListsConfig{{Name: "Audiobook Library"}},
+		ListsNames: []string{"Audiobook Library"},
+		ListsLen:   1,
+	}
 
-	album := &parser_v2.AlbumInfo{DatabaseID: 1, Tracks: []parser_v2.TrackInfo{{Filepath: "/m/01.flac", Filename: "01.flac", TrackNumber: 1}}}
+	album := &parser_v2.AlbumInfo{
+		DatabaseID: 1,
+		Tracks: []parser_v2.TrackInfo{
+			{Filepath: "/m/01.flac", Filename: "01.flac", TrackNumber: 1},
+		},
+	}
 	if !addAlbumFilesToDatabase(context.Background(), "/m", album, music, 0) {
 		t.Fatal("album files not added")
 	}
 
-	book := &parser_v2.AlbumInfo{DatabaseID: 1, Tracks: []parser_v2.TrackInfo{{Filepath: "/b/book.m4b", Filename: "book.m4b"}}}
+	book := &parser_v2.AlbumInfo{
+		DatabaseID: 1,
+		Tracks:     []parser_v2.TrackInfo{{Filepath: "/b/book.m4b", Filename: "book.m4b"}},
+	}
 	if !addAudiobookFilesToDatabase(context.Background(), "/b", book, books, 0) {
 		t.Fatal("audiobook files not added")
 	}

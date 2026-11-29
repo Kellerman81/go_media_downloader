@@ -36,7 +36,9 @@ func trackedFileLocations(mediaTypes string) []string {
 			continue
 		}
 
-		locations = append(locations, database.GetrowsN[string](false, 0, "SELECT location FROM "+ft.table)...)
+		locations = append(
+			locations,
+			database.GetrowsN[string](false, 0, "SELECT location FROM "+ft.table)...)
 	}
 
 	return locations
@@ -73,7 +75,7 @@ func performEmptyDirectoriesCheck(scanPaths []string, minFileSize int64) int {
 
 		_ = filepath.WalkDir(basePath, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
-				return nil // Continue on errors
+				return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 			}
 
 			if d.IsDir() {
@@ -90,7 +92,7 @@ func performEmptyDirectoriesCheck(scanPaths []string, minFileSize int64) int {
 
 			if minFileSize > 0 {
 				if info, statErr := d.Info(); statErr != nil || info.Size() < minFileSize {
-					return nil
+					return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 				}
 			}
 
@@ -134,7 +136,7 @@ func performOrphanedFilesCheck(scanPaths []string, mediaTypes string, minFileSiz
 
 		err := filepath.WalkDir(basePath, func(path string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
-				return nil
+				return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 			}
 
 			// Check if it's a media file and meets size requirements
@@ -144,7 +146,7 @@ func performOrphanedFilesCheck(scanPaths []string, mediaTypes string, minFileSiz
 
 			if minFileSize > 0 {
 				if info, statErr := d.Info(); statErr != nil || info.Size() < minFileSize {
-					return nil
+					return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 				}
 			}
 
@@ -176,7 +178,7 @@ func performDuplicateFilesCheck(scanPaths []string, minFileSize int64) int {
 
 		err := filepath.WalkDir(basePath, func(path string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
-				return nil
+				return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 			}
 
 			if !isMediaFile(path) {
@@ -185,7 +187,7 @@ func performDuplicateFilesCheck(scanPaths []string, minFileSize int64) int {
 
 			info, statErr := d.Info()
 			if statErr != nil {
-				return nil
+				return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 			}
 
 			size := info.Size()
@@ -244,6 +246,7 @@ func renderDatabaseChecksSection(csrfToken string) gomponents.Node {
 	items := make([]gomponents.Node, 0, len(checks))
 	for _, c := range checks {
 		id := "dbcheck_" + c.Key
+
 		items = append(items, html.Div(
 			html.Class("form-check mb-2"),
 			html.Input(html.Class("form-check-input"), html.Type("checkbox"), html.ID(id),
@@ -277,15 +280,23 @@ func renderDatabaseChecksSection(csrfToken string) gomponents.Node {
 		html.P(html.Class("text-muted"), gomponents.Text(
 			"Rows in the database that contradict each other. Check shows what is affected without changing anything; "+
 				"Repair fixes the selected checks in the listed order. Back up the database first "+
-				"(Database Maintenance → Backup).")),
+				"(Database Maintenance → Backup).",
+		)),
 		html.Form(
 			html.ID("dbChecksForm"),
 			gomponents.Group(items),
 			html.Div(
 				html.Class("form-group submit-group mt-3"),
 				button("Check Database", "fa-magnifying-glass", "btn-primary", "preview"),
-				button("Repair Selected", "fa-wrench", "btn-danger", "repair",
-					hx.Confirm("Repair the selected database checks? Rows are deleted or changed; this cannot be undone without a backup.")),
+				button(
+					"Repair Selected",
+					"fa-wrench",
+					"btn-danger",
+					"repair",
+					hx.Confirm(
+						"Repair the selected database checks? Rows are deleted or changed; this cannot be undone without a backup.",
+					),
+				),
 			),
 		),
 		html.Div(html.ID("dbChecksResults"), html.Class("mt-4")),
@@ -297,12 +308,14 @@ func renderDatabaseChecksSection(csrfToken string) gomponents.Node {
 func HandleDatabaseChecks(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
 	selected := c.PostFormArray("check")
 	if len(selected) == 0 {
 		c.String(http.StatusOK, renderAlert("Select at least one check.", "warning"))
+
 		return
 	}
 
@@ -318,7 +331,13 @@ func HandleDatabaseChecks(c *gin.Context) {
 			continue
 		}
 
-		res, err := database.RunConsistencyCheck(check.Key, repair, dbCheckSamples, seriesEpisodeQuality)
+		res, err := database.RunConsistencyCheck(
+			check.Key,
+			repair,
+			dbCheckSamples,
+			seriesEpisodeQuality,
+		)
+
 		total += res.Total()
 
 		rows = append(rows, renderDatabaseCheckRow(&check, &res, err, repair))
@@ -332,6 +351,7 @@ func HandleDatabaseChecks(c *gin.Context) {
 		title = fmt.Sprintf("Repair finished: %d rows changed", total)
 	case total > 0:
 		class = "alert-warning"
+
 		title += " - nothing was changed"
 	}
 
@@ -349,7 +369,12 @@ func HandleDatabaseChecks(c *gin.Context) {
 	)))
 }
 
-func renderDatabaseCheckRow(check *database.ConsistencyCheck, res *database.ConsistencyResult, err error, repair bool) gomponents.Node {
+func renderDatabaseCheckRow(
+	check *database.ConsistencyCheck,
+	res *database.ConsistencyResult,
+	err error,
+	repair bool,
+) gomponents.Node {
 	tables := make([]string, 0, len(res.Counts))
 	for t, n := range res.Counts {
 		tables = append(tables, fmt.Sprintf("%s: %d", t, n))
@@ -357,7 +382,7 @@ func renderDatabaseCheckRow(check *database.ConsistencyCheck, res *database.Cons
 
 	slices.Sort(tables)
 
-	details := []gomponents.Node{}
+	details := make([]gomponents.Node, 0)
 	if len(tables) > 0 {
 		details = append(details, html.Div(gomponents.Text(strings.Join(tables, ", "))))
 	}
@@ -381,7 +406,10 @@ func renderDatabaseCheckRow(check *database.ConsistencyCheck, res *database.Cons
 	}
 
 	if err != nil {
-		details = append(details, html.Div(html.Class("text-danger"), gomponents.Text("Error: "+err.Error())))
+		details = append(
+			details,
+			html.Div(html.Class("text-danger"), gomponents.Text("Error: "+err.Error())),
+		)
 	}
 
 	if len(details) == 0 {

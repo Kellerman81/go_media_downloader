@@ -13,7 +13,11 @@ import (
 // csvNotifyConfig returns a media config whose event notifications append
 // "{{.Event}};{{.Type}};{{.Title}};{{.Year}};{{.Identifier}};{{.List}}" to a
 // csv file, and that file.
-func csvNotifyConfig(t *testing.T, isType uint, events ...string) (*config.MediaTypeConfig, string) {
+func csvNotifyConfig(
+	t *testing.T,
+	isType uint,
+	events ...string,
+) (*config.MediaTypeConfig, string) {
 	t.Helper()
 
 	file := filepath.Join(t.TempDir(), "events.csv")

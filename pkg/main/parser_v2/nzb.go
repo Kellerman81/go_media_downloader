@@ -163,6 +163,7 @@ func (n *NZBPreprocessor) Clean(input string) string {
 		if len(seg) > 2 && seg[0] == '[' && seg[len(seg)-1] == ']' {
 			seg = strings.TrimSpace(seg[1 : len(seg)-1])
 		}
+
 		if n.looksLikeMediaFilename(seg) && len(seg) > 10 {
 			return seg
 		}

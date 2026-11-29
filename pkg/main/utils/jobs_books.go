@@ -29,6 +29,7 @@ func refreshbooks(ctx context.Context, cfgp *config.MediaTypeConfig, arr []strin
 	}
 
 	var err error
+
 	for idx := range arr {
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err
@@ -78,5 +79,6 @@ func getrefreshbooklistid(isbn *string, cfgp *config.MediaTypeConfig) int {
 		"SELECT b.listname FROM books b JOIN dbbooks db ON b.dbbook_id = db.id WHERE db.isbn_13 = ?",
 		isbn,
 	)
+
 	return cfgp.GetMediaListsEntryListID(listname)
 }

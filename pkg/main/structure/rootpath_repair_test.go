@@ -22,7 +22,11 @@ func TestPlanRootpathRepairs(t *testing.T) {
 		{Str1: "/m/L/La Caina/Vue Mer (2006)", Str2: "/m/L/La Caina/Vue Mer (2006)/01.mp3", Num: 5},
 		{Str1: "/m/L/La Caina/Vue Mer (2006)", Str2: "/m/L/La Caina/Other (2006)/01.mp3", Num: 5},
 		// Album folder named like a disc directly below the artist.
-		{Str1: "/m/S/Santana/Moonflower (Disc 1)", Str2: "/m/S/Santana/Moonflower (Disc 1)/01.flac", Num: 6},
+		{
+			Str1: "/m/S/Santana/Moonflower (Disc 1)",
+			Str2: "/m/S/Santana/Moonflower (Disc 1)/01.flac",
+			Num:  6,
+		},
 	}
 
 	changes, ambiguous := planRootpathRepairs("albums", rows, audioFileFolder)

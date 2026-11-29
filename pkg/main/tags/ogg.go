@@ -55,11 +55,13 @@ func parseIDHeader(data []byte, tags *AudioTags) {
 		return
 	}
 
-	if len(data) > 29 && data[0] == 0x01 && string(data[1:7]) == "vorbis" {
-		tags.Channels = int(data[11])
-		tags.SampleRate = int(binary.LittleEndian.Uint32(data[12:16]))
-		tags.Bitrate = int(binary.LittleEndian.Uint32(data[20:24])) / 1000 // nominal, kbps
+	if len(data) <= 29 || data[0] != 0x01 || string(data[1:7]) != "vorbis" {
+		return
 	}
+
+	tags.Channels = int(data[11])
+	tags.SampleRate = int(binary.LittleEndian.Uint32(data[12:16]))
+	tags.Bitrate = int(binary.LittleEndian.Uint32(data[20:24])) / 1000 // nominal, kbps
 }
 
 // oggPage represents an OGG page header and data.
@@ -81,7 +83,9 @@ const oggMaxHeaderBytes = 64 << 20
 
 // errOggUnsupportedCodec marks Ogg streams that are neither Vorbis nor Opus
 // (e.g. Ogg FLAC, Speex), which carry no comment header this package parses.
-var errOggUnsupportedCodec = errors.New("unsupported OGG codec (only Vorbis and Opus are supported)")
+var errOggUnsupportedCodec = errors.New(
+	"unsupported OGG codec (only Vorbis and Opus are supported)",
+)
 
 // oggHeaders holds the codec header packets of an Ogg Vorbis/Opus stream.
 type oggHeaders struct {
@@ -138,6 +142,7 @@ func (h *OGGHandler) readOggHeaders(r io.Reader, strict bool) (*oggHeaders, erro
 	case len(first.Data) >= 8 && string(first.Data[:8]) == "OpusHead":
 		hd.opus = true
 		need = 2
+
 	case len(first.Data) >= 7 && first.Data[0] == 0x01 && string(first.Data[1:7]) == "vorbis":
 		need = 3
 	default:
@@ -176,6 +181,7 @@ func (h *OGGHandler) readOggHeaders(r io.Reader, strict bool) (*oggHeaders, erro
 
 		for i, l := range page.SegmentTable {
 			cur = append(cur, page.Data[pos:pos+int(l)]...)
+
 			pos += int(l)
 
 			total += int(l)
@@ -281,6 +287,7 @@ func (*OGGHandler) readPage(r io.Reader) (*oggPage, error) {
 
 	// Calculate total data size
 	var dataSize int
+
 	for i := range page.SegmentTable {
 		dataSize += int(page.SegmentTable[i])
 	}
@@ -297,7 +304,9 @@ func (*OGGHandler) readPage(r io.Reader) (*oggPage, error) {
 // parseVorbisCommentPacket parses the Vorbis comment packet data (vendor
 // length onward). Comments parsed before a malformed entry are kept.
 func (h *OGGHandler) parseVorbisCommentPacket(data []byte, tags *AudioTags) {
-	_, comments, _, _ := parseVorbisCommentList(data)
+	_, comments, _, _ := parseVorbisCommentList(
+		data,
+	)
 
 	for _, comment := range comments {
 		key, value, ok := strings.Cut(comment, "=")
@@ -315,6 +324,7 @@ func (h *OGGHandler) setTagValue(key, value string, tags *AudioTags) {
 	// Cover art (base64 encoded in METADATA_BLOCK_PICTURE)
 	case "METADATA_BLOCK_PICTURE":
 		h.parsePictureBlock(value, tags)
+
 	case "COVERART": // Legacy cover art format
 		if decoded, err := base64.StdEncoding.DecodeString(value); err == nil {
 			tags.CoverData = decoded
@@ -352,10 +362,12 @@ func (*OGGHandler) parsePictureBlock(encoded string, tags *AudioTags) {
 	}
 
 	mime := string(data[off : off+mimeLen])
+
 	off += mimeLen
 
 	// Skip description, then width, height, depth, colors (16 bytes).
 	descLen := uint64(binary.BigEndian.Uint32(data[off : off+4]))
+
 	off += 4
 
 	if off+descLen+16+4 > n {
@@ -365,6 +377,7 @@ func (*OGGHandler) parsePictureBlock(encoded string, tags *AudioTags) {
 	off += descLen + 16
 
 	picLen := uint64(binary.BigEndian.Uint32(data[off : off+4]))
+
 	off += 4
 
 	if off+picLen > n {
@@ -429,7 +442,10 @@ func (h *OGGHandler) WriteTags(_ context.Context, filepath string, tags *AudioTa
 
 	hd, err := h.readOggHeaders(br, true)
 	if err != nil {
-		return &ErrWriteFailed{Path: filepath, Reason: "cannot rewrite OGG comments: " + err.Error()}
+		return &ErrWriteFailed{
+			Path:   filepath,
+			Reason: "cannot rewrite OGG comments: " + err.Error(),
+		}
 	}
 
 	offset, ok := commentHeaderPayload(hd.packets[1])
@@ -438,6 +454,7 @@ func (h *OGGHandler) WriteTags(_ context.Context, filepath string, tags *AudioTa
 	}
 
 	headers := make([][]byte, 0, len(hd.packets)-1)
+
 	headers = append(headers, h.buildCommentPacket(hd.packets[1], offset, hd.opus, tags))
 	headers = append(headers, hd.packets[2:]...)
 
@@ -559,15 +576,24 @@ func (h *OGGHandler) buildCommentPacket(old []byte, offset int, opus bool, tags 
 
 	var n [4]byte
 
-	binary.LittleEndian.PutUint32(n[:], uint32(len(vendor))) //nolint:gosec // bounded by packet size
+	binary.LittleEndian.PutUint32(
+		n[:],
+		uint32(len(vendor)),
+	)
 	buf.Write(n[:])
 	buf.WriteString(vendor)
 
-	binary.LittleEndian.PutUint32(n[:], uint32(len(comments))) //nolint:gosec // bounded by packet size
+	binary.LittleEndian.PutUint32(
+		n[:],
+		uint32(len(comments)),
+	)
 	buf.Write(n[:])
 
 	for i := range comments {
-		binary.LittleEndian.PutUint32(n[:], uint32(len(comments[i]))) //nolint:gosec // bounded by packet size
+		binary.LittleEndian.PutUint32(
+			n[:],
+			uint32(len(comments[i])),
+		)
 		buf.Write(n[:])
 		buf.WriteString(comments[i])
 	}
@@ -648,7 +674,9 @@ func buildOggPages(packets [][]byte, version uint8, serial, seq uint32, eos bool
 	for _, p := range packets {
 		for off := 0; ; {
 			l := min(255, len(p)-off)
+
 			segs = append(segs, oggSeg{data: p[off : off+l], end: l < 255})
+
 			off += l
 
 			if l < 255 {
@@ -666,6 +694,7 @@ func buildOggPages(packets [][]byte, version uint8, serial, seq uint32, eos bool
 		chunk := segs[start:min(start+255, len(segs))]
 
 		var flags byte
+
 		if continued {
 			flags |= 0x01
 		}
@@ -680,6 +709,7 @@ func buildOggPages(packets [][]byte, version uint8, serial, seq uint32, eos bool
 
 		for i := range chunk {
 			lacing[i] = byte(len(chunk[i].data)) //nolint:gosec // segment length <= 255
+
 			bodyLen += len(chunk[i].data)
 
 			if chunk[i].end {
@@ -689,11 +719,16 @@ func buildOggPages(packets [][]byte, version uint8, serial, seq uint32, eos bool
 
 		page := make([]byte, 27+len(lacing)+bodyLen)
 		copy(page, "OggS")
+
 		page[4] = version
 		page[5] = flags
-		binary.LittleEndian.PutUint64(page[6:14], uint64(granule)) //nolint:gosec // -1 is the Ogg "no granule" marker
+		binary.LittleEndian.PutUint64(
+			page[6:14],
+			uint64(granule),
+		)
 		binary.LittleEndian.PutUint32(page[14:18], serial)
 		binary.LittleEndian.PutUint32(page[18:22], seq)
+
 		page[26] = byte(len(lacing)) //nolint:gosec // <= 255 by construction
 		copy(page[27:], lacing)
 
@@ -706,6 +741,7 @@ func buildOggPages(packets [][]byte, version uint8, serial, seq uint32, eos bool
 
 		pages = append(pages, page)
 		seq++
+
 		continued = !chunk[len(chunk)-1].end
 	}
 
@@ -747,6 +783,7 @@ func copyOggPagesRenumbered(dst io.Writer, src io.Reader, serial, delta uint32) 
 		}
 
 		nseg := int(buf[26])
+
 		buf = buf[:27+nseg]
 
 		if n, err := io.ReadFull(src, buf[27:]); err != nil {
@@ -759,6 +796,7 @@ func copyOggPagesRenumbered(dst io.Writer, src io.Reader, serial, delta uint32) 
 		}
 
 		hl := len(buf)
+
 		buf = buf[:hl+bodyLen]
 
 		if n, err := io.ReadFull(src, buf[hl:]); err != nil {
@@ -794,6 +832,7 @@ func writePartialPage(dst io.Writer, partial []byte, err error) error {
 // field must be zero while it is computed.
 func oggCRC(data []byte) uint32 {
 	var crc uint32
+
 	for _, b := range data {
 		crc = (crc << 8) ^ oggCRCTable[byte(crc>>24)^b]
 	}

@@ -1,12 +1,12 @@
 package importfeed
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -162,6 +162,7 @@ func PreviewAudioFolder(
 		}
 
 		return []*PreviewEntry{previewAudiobookFolder(ctx, folder, files, cfgp, data)}
+
 	default:
 		return []*PreviewEntry{{Folder: folder, Err: "unsupported media type"}}
 	}
@@ -250,9 +251,11 @@ func previewMusicFolder(
 		dbMatches = append(dbMatches, matches...)
 	}
 
-	sort.SliceStable(dbMatches, func(i, j int) bool {
-		return albumMatchDistance(dbMatches[i], artist, albumTitle, mbid, "", "", meta.Year, fileCount, data) <
-			albumMatchDistance(dbMatches[j], artist, albumTitle, mbid, "", "", meta.Year, fileCount, data)
+	slices.SortStableFunc(dbMatches, func(a, b *database.AlbumSearchResult) int {
+		return cmp.Compare(
+			albumMatchDistance(a, artist, albumTitle, mbid, "", "", meta.Year, fileCount, data),
+			albumMatchDistance(b, artist, albumTitle, mbid, "", "", meta.Year, fileCount, data),
+		)
 	})
 
 	for i := range dbMatches {
@@ -274,11 +277,13 @@ func previewMusicFolder(
 		if id := existing(); id != 0 {
 			if c := database.FindAlbumByID(id); c != nil {
 				addDB(c)
+
 				return
 			}
 		}
 
 		var totalMs int64
+
 		for i := range release.Tracks {
 			totalMs += releaseTrackMs(&release.Tracks[i])
 		}
@@ -292,6 +297,7 @@ func previewMusicFolder(
 			TotalRuntime: int(totalMs),
 			Source:       source,
 		}
+
 		if source == PreviewSourceMusicBrainz {
 			c.MusicBrainzReleaseID = externalID
 		}
@@ -334,7 +340,13 @@ func previewMusicFolder(
 		}
 
 		if mc.dbTracks == nil {
-			mc.dbTracks = resolveTracksForMatching(ctx, mc.c.ID, mc.c.MusicBrainzReleaseID, mc.c.Title, mc.c.Artist)
+			mc.dbTracks = resolveTracksForMatching(
+				ctx,
+				mc.c.ID,
+				mc.c.MusicBrainzReleaseID,
+				mc.c.Title,
+				mc.c.Artist,
+			)
 		}
 
 		// Like the matcher: a release without a track list can't be verified,
@@ -344,6 +356,7 @@ func previewMusicFolder(
 		}
 
 		pc := mc.pc
+
 		pc.Title = mc.c.Title
 		pc.Artist = mc.c.Artist
 		pc.Year = mc.c.Year
@@ -353,11 +366,23 @@ func previewMusicFolder(
 			pc.RuntimeMS += mc.dbTracks[i].RuntimeMs
 		}
 
-		pc.AlbumDist = albumMatchDistance(mc.c, artist, albumTitle, mbid, "", "", meta.Year, fileCount, data)
+		pc.AlbumDist = albumMatchDistance(
+			mc.c,
+			artist,
+			albumTitle,
+			mbid,
+			"",
+			"",
+			meta.Year,
+			fileCount,
+			data,
+		)
 		pc.Rows, pc.Missing, pc.Extra = previewTrackRows(tracks, mc.dbTracks, isVA, false, data)
 
 		candData := data
+
 		pc.CountOK = trackCountAllowed(data, pc.Missing, pc.Extra)
+
 		if !pc.CountOK && countMismatchTotalMatch(data,
 			albumMetaDistance(mc.c, artist, albumTitle, mbid, meta.Year, data),
 			localTotalMs, pc.RuntimeMS, pc.Tracks) {
@@ -365,7 +390,17 @@ func previewMusicFolder(
 			candData = withCountMismatchAllowed(data)
 		}
 
-		pc.Dist = albumDistanceWithTracks(mc.c, artist, albumTitle, mbid, meta.Year, tracks, mc.dbTracks, isVA, candData)
+		pc.Dist = albumDistanceWithTracks(
+			mc.c,
+			artist,
+			albumTitle,
+			mbid,
+			meta.Year,
+			tracks,
+			mc.dbTracks,
+			isVA,
+			candData,
+		)
 
 		entry.Candidates = append(entry.Candidates, pc)
 	}
@@ -402,7 +437,11 @@ func previewMusicBrainz(
 
 	existing := func(id string) func() uint {
 		return func() uint {
-			return database.Getdatarow[uint](false, "SELECT id FROM dbalbums WHERE musicbrainz_release_id = ?", id)
+			return database.Getdatarow[uint](
+				false,
+				"SELECT id FROM dbalbums WHERE musicbrainz_release_id = ?",
+				id,
+			)
 		}
 	}
 
@@ -430,13 +469,22 @@ func previewMusicBrainz(
 	}
 
 	releases = slices.DeleteFunc(releases, func(r apiexternal_v2.ReleaseSearchResult) bool {
-		return r.MusicBrainzID == "" || seen["mb:"+r.MusicBrainzID] || !namesMatch(r.Title, albumTitle)
+		return r.MusicBrainzID == "" || seen["mb:"+r.MusicBrainzID] ||
+			!namesMatch(r.Title, albumTitle)
 	})
 
 	// Releases with as many tracks as there are files first: those are the
 	// editions the folder most likely holds.
-	sort.SliceStable(releases, func(i, j int) bool {
-		return (releases[i].TrackCount == fileCount) && (releases[j].TrackCount != fileCount)
+	slices.SortStableFunc(releases, func(a, b apiexternal_v2.ReleaseSearchResult) int {
+		am, bm := a.TrackCount == fileCount, b.TrackCount == fileCount
+		switch {
+		case am && !bm:
+			return -1
+		case bm && !am:
+			return 1
+		}
+
+		return 0
 	})
 
 	for i := range releases {
@@ -464,7 +512,11 @@ func previewMusicProvider(
 				return 0
 			}
 
-			return database.Getdatarow[uint](false, "SELECT id FROM dbalbums WHERE "+column+" = ? LIMIT 1", value)
+			return database.Getdatarow[uint](
+				false,
+				"SELECT id FROM dbalbums WHERE "+column+" = ? LIMIT 1",
+				value,
+			)
 		}
 	}
 
@@ -509,11 +561,16 @@ func previewMusicProvider(
 			}
 
 			var masterID string
+
 			if release.MasterID > 0 {
 				masterID = strconv.Itoa(release.MasterID)
 			}
 
-			addRelease(source, release.DiscogsID, release, byColumn("discogs_release_id", release.DiscogsID),
+			addRelease(
+				source,
+				release.DiscogsID,
+				release,
+				byColumn("discogs_release_id", release.DiscogsID),
 				&syntheticAlbum{
 					title:            releaseTitleName(release.Title, &albumTitle),
 					discogsReleaseID: release.DiscogsID,
@@ -523,7 +580,9 @@ func previewMusicProvider(
 					label:            release.Label,
 					country:          release.Country,
 					coverURL:         release.CoverURL,
-				}, false)
+				},
+				false,
+			)
 		}
 
 	case "deezer":
@@ -537,8 +596,16 @@ func previewMusicProvider(
 			return
 		}
 
-		sort.SliceStable(results, func(i, j int) bool {
-			return results[i].TrackCount == fileCount && results[j].TrackCount != fileCount
+		slices.SortStableFunc(results, func(a, b apiexternal_v2.ReleaseSearchResult) int {
+			am, bm := a.TrackCount == fileCount, b.TrackCount == fileCount
+			switch {
+			case am && !bm:
+				return -1
+			case bm && !am:
+				return 1
+			}
+
+			return 0
 		})
 
 		for i := range results {
@@ -694,8 +761,13 @@ func (a *audiobookCandidates) addDB(c *database.AudiobookSearchResult) {
 	}
 
 	a.cands = append(a.cands, &audiobookPreviewCand{
-		pc: &PreviewCandidate{Key: key, Source: PreviewSourceDatabase, DBID: c.ID, ExternalID: c.ASIN},
-		c:  c,
+		pc: &PreviewCandidate{
+			Key:        key,
+			Source:     PreviewSourceDatabase,
+			DBID:       c.ID,
+			ExternalID: c.ASIN,
+		},
+		c: c,
 	})
 }
 
@@ -706,6 +778,7 @@ func (a *audiobookCandidates) addAudible(r *apiexternal_v2.AudiobookSearchResult
 
 	if c, _ := database.FindAudiobookByASIN(r.ASIN); c != nil {
 		a.addDB(c)
+
 		return
 	}
 
@@ -753,6 +826,7 @@ func (a *audiobookCandidates) collect(
 
 		if c, _ := database.FindAudiobookByASIN(asin); c != nil {
 			a.addDB(c)
+
 			continue
 		}
 
@@ -783,9 +857,11 @@ func (a *audiobookCandidates) collect(
 		}
 	}
 
-	sort.SliceStable(dbMatches, func(i, j int) bool {
-		return audiobookMatchDistance(dbMatches[i], title, author, fileCount) <
-			audiobookMatchDistance(dbMatches[j], title, author, fileCount)
+	slices.SortStableFunc(dbMatches, func(a, b *database.AudiobookSearchResult) int {
+		return cmp.Compare(
+			audiobookMatchDistance(a, title, author, fileCount),
+			audiobookMatchDistance(b, title, author, fileCount),
+		)
 	})
 
 	for i := range dbMatches {
@@ -825,7 +901,9 @@ func (a *audiobookCandidates) collect(
 		}, title, author, 0)
 	}
 
-	sort.SliceStable(found, func(i, j int) bool { return distOf(&found[i]) < distOf(&found[j]) })
+	slices.SortStableFunc(found, func(a, b apiexternal_v2.AudiobookSearchResult) int {
+		return cmp.Compare(distOf(&a), distOf(&b))
+	})
 
 	added := 0
 	for i := range found {
@@ -864,6 +942,7 @@ func (a *audiobookCandidates) score(
 		}
 
 		pc := ac.pc
+
 		pc.Title = ac.c.Title
 		pc.Artist = ac.c.Author
 		pc.Tracks = len(dbTracks)
@@ -873,19 +952,27 @@ func (a *audiobookCandidates) score(
 		}
 
 		if ac.c.ID != 0 {
-			pc.Year = database.Getdatarow[int](false, "SELECT year FROM dbaudiobooks WHERE id = ?", &ac.c.ID)
+			pc.Year = database.Getdatarow[int](
+				false,
+				"SELECT year FROM dbaudiobooks WHERE id = ?",
+				&ac.c.ID,
+			)
 			if pc.Artist == "" {
 				// Only for display: the distance above scores what the matcher sees.
-				pc.Artist = strings.Join(database.Getrowssize[string](false,
+				pc.Artist = strings.Join(database.Getrowssize[string](
+					false,
 					"SELECT count() FROM dbaudiobook_authors WHERE dbaudiobook_id = ?",
 					`SELECT a.name FROM dbauthors a JOIN dbaudiobook_authors aa ON aa.dbauthor_id = a.id
-					  WHERE aa.dbaudiobook_id = ?`, &ac.c.ID), ", ")
+					  WHERE aa.dbaudiobook_id = ?`,
+					&ac.c.ID,
+				), ", ")
 			}
 		}
 
 		pc.AlbumDist = audiobookMatchDistance(ac.c, title, author, len(tracks))
 
 		candData := data
+
 		pc.CountOK = true
 
 		if len(tracks) == 1 && len(dbTracks) > 1 {
@@ -893,7 +980,13 @@ func (a *audiobookCandidates) score(
 			if len(tracks[0].Chapters) == len(dbTracks) {
 				// The chapter pairing, when audiobookDistanceWithTracks scores it
 				// (every chapter paired); otherwise the total decides.
-				rows, missing, extra := previewTrackRows(embeddedChapterTracks(&tracks[0]), dbTracks, isVA, true, data)
+				rows, missing, extra := previewTrackRows(
+					embeddedChapterTracks(&tracks[0]),
+					dbTracks,
+					isVA,
+					true,
+					data,
+				)
 				if missing == 0 && extra == 0 {
 					pc.Rows = rows
 				}
@@ -904,8 +997,9 @@ func (a *audiobookCandidates) score(
 			pc.Rows, pc.Missing, pc.Extra = previewTrackRows(tracks, dbTracks, isVA, true, data)
 
 			pc.CountOK = trackCountAllowed(data, pc.Missing, pc.Extra)
-			if !pc.CountOK && countMismatchTotalMatch(data, audiobookMetaDistance(ac.c, title, author),
-				tracksTotalMs(tracks), pc.RuntimeMS, pc.Tracks) {
+			if !pc.CountOK &&
+				countMismatchTotalMatch(data, audiobookMetaDistance(ac.c, title, author),
+					tracksTotalMs(tracks), pc.RuntimeMS, pc.Tracks) {
 				pc.CountOK = true
 				candData = withCountMismatchAllowed(data)
 			}
@@ -946,7 +1040,15 @@ func previewAudiobookFolder(
 	}
 
 	ac := &audiobookCandidates{seen: make(map[string]bool)}
-	ac.collect(ctx, asins, buildAudiobookSearchPairs(meta), title, author, len(files), cfgp.AudibleRegion)
+	ac.collect(
+		ctx,
+		asins,
+		buildAudiobookSearchPairs(meta),
+		title,
+		author,
+		len(files),
+		cfgp.AudibleRegion,
+	)
 	ac.score(ctx, entry, tracks, title, author, cfgp.AudibleRegion, data)
 
 	finishPreviewEntry(entry)
@@ -975,8 +1077,24 @@ func previewEpisodeFile(
 	}
 
 	ac := &audiobookCandidates{seen: make(map[string]bool)}
-	ac.collect(ctx, []string{f.asin}, singleAudiobookSearchPairs(&f), f.albumTitle, f.artist, 1, cfgp.AudibleRegion)
-	ac.score(ctx, entry, []parser_v2.TrackInfo{f.track}, f.albumTitle, f.artist, cfgp.AudibleRegion, data)
+	ac.collect(
+		ctx,
+		[]string{f.asin},
+		singleAudiobookSearchPairs(&f),
+		f.albumTitle,
+		f.artist,
+		1,
+		cfgp.AudibleRegion,
+	)
+	ac.score(
+		ctx,
+		entry,
+		[]parser_v2.TrackInfo{f.track},
+		f.albumTitle,
+		f.artist,
+		cfgp.AudibleRegion,
+		data,
+	)
 
 	finishPreviewEntry(entry)
 
@@ -992,6 +1110,7 @@ func singleFilePreviewRow(
 	data *config.MediaDataConfig,
 ) PreviewTrack {
 	var chaptersMs int64
+
 	for i := range dbTracks {
 		chaptersMs += dbTracks[i].RuntimeMs
 	}
@@ -1030,14 +1149,20 @@ func repackedPreviewRows(
 	rows := make([]PreviewTrack, len(repacked))
 	for i := range repacked {
 		t := &repacked[i]
+
 		rows[i] = PreviewTrack{
-			LocalFile:       t.Filename,
-			LocalTitle:      t.Title,
-			LocalArtist:     t.Artist,
-			LocalTrack:      t.TrackNumber,
-			LocalDisc:       1,
-			LocalRuntimeMS:  t.RuntimeMS,
-			WantedTitle:     fmt.Sprintf("%s (part %d, %d chapters in total)", c.Title, i+1, chapters),
+			LocalFile:      t.Filename,
+			LocalTitle:     t.Title,
+			LocalArtist:    t.Artist,
+			LocalTrack:     t.TrackNumber,
+			LocalDisc:      1,
+			LocalRuntimeMS: t.RuntimeMS,
+			WantedTitle: fmt.Sprintf(
+				"%s (part %d, %d chapters in total)",
+				c.Title,
+				i+1,
+				chapters,
+			),
 			WantedArtist:    c.Author,
 			WantedTrack:     t.TrackNumber,
 			WantedDisc:      1,
@@ -1092,8 +1217,10 @@ func previewTrackRows(
 		}
 
 		var row PreviewTrack
+
 		wanted(&row, i)
 		local(&row, &result[i])
+
 		row.Dist = trackDistance(&result[i], &scored[i], isVA, isAudiobook, data)
 		rows = append(rows, row)
 	}
@@ -1105,6 +1232,7 @@ func previewTrackRows(
 
 		row := PreviewTrack{Missing: true, Dist: 1}
 		wanted(&row, i)
+
 		rows = append(rows, row)
 		missing++
 	}
@@ -1116,6 +1244,7 @@ func previewTrackRows(
 
 		row := PreviewTrack{Extra: true, Dist: 1}
 		local(&row, &tracks[j])
+
 		rows = append(rows, row)
 		extra++
 	}
@@ -1125,8 +1254,8 @@ func previewTrackRows(
 
 // finishPreviewEntry sorts the candidates closest first and drops the tail.
 func finishPreviewEntry(entry *PreviewEntry) {
-	sort.SliceStable(entry.Candidates, func(i, j int) bool {
-		return entry.Candidates[i].Dist < entry.Candidates[j].Dist
+	slices.SortStableFunc(entry.Candidates, func(a, b *PreviewCandidate) int {
+		return cmp.Compare(a.Dist, b.Dist)
 	})
 
 	if len(entry.Candidates) > previewMaxCandidates {
@@ -1165,8 +1294,10 @@ func ImportPreviewCandidate(
 		id, err = JobImportAlbums(ctx, c.ExternalID, cfgp, listid, true)
 	case c.synth != nil && c.release != nil:
 		trackCount := len(c.release.Tracks)
+
 		id = insertSyntheticAlbum(ctx, c.synth, c.release.Artists, &entry.Artist,
 			c.release.Tracks, c.sequential, &trackCount, entry.Folder, c.Source)
+
 	default:
 		return 0, errPreviewNotImportable
 	}

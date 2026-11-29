@@ -27,7 +27,11 @@ func NewProvider(privateKey, devices string) *Provider {
 		devices = "a"
 	}
 
-	return &Provider{BaseClient: base.NewBaseClient(base.ServiceConfig("pushsafer", apiURL)), privateKey: privateKey, devices: devices}
+	return &Provider{
+		BaseClient: base.NewBaseClient(base.ServiceConfig("pushsafer", apiURL)),
+		privateKey: privateKey,
+		devices:    devices,
+	}
 }
 
 func (*Provider) GetProviderType() apiexternal_v2.NotificationProviderType {
@@ -45,8 +49,15 @@ func (p *Provider) send(ctx context.Context, title, message string) error {
 		Error  string `json:"error"`
 	}
 
-	err := p.MakeRequestWithHeaders(ctx, http.MethodPost, "", strings.NewReader(form.Encode()), &resp, nil,
-		map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+	err := p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodPost,
+		"",
+		strings.NewReader(form.Encode()),
+		&resp,
+		nil,
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+	)
 	if err != nil {
 		return err
 	}

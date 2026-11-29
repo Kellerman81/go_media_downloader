@@ -37,6 +37,7 @@ func specForType(isType uint) (dupTableSpec, bool) {
 			fileTable: "movie_files", fileFK: "movie_id",
 			histTable: "movie_histories", histFK: "movie_id",
 		}, true
+
 	case config.MediaTypeSeries:
 		return dupTableSpec{
 			label: "series", table: "series", idCol: "dbserie_id",
@@ -44,18 +45,21 @@ func specForType(isType uint) (dupTableSpec, bool) {
 			histTable: "serie_episode_histories", histFK: "serie_id",
 			childTable: "serie_episodes", childFK: "serie_id",
 		}, true
+
 	case config.MediaTypeBook:
 		return dupTableSpec{
 			label: "book", table: "books", idCol: "dbbook_id",
 			fileTable: "book_files", fileFK: "book_id",
 			histTable: "book_histories", histFK: "book_id",
 		}, true
+
 	case config.MediaTypeAudiobook:
 		return dupTableSpec{
 			label: "audiobook", table: "audiobooks", idCol: "dbaudiobook_id",
 			fileTable: "audiobook_files", fileFK: "audiobook_id",
 			histTable: "audiobook_histories", histFK: "audiobook_id",
 		}, true
+
 	case config.MediaTypeMusic:
 		return dupTableSpec{
 			label: "album", table: "albums", idCol: "dbalbum_id",
@@ -91,6 +95,7 @@ func trackerSpecForType(isType uint) ([]dupTableSpec, bool) {
 				},
 			},
 		}, true
+
 	case config.MediaTypeMusic:
 		return []dupTableSpec{
 			{
@@ -127,6 +132,7 @@ func CleanupListDuplicates(apply bool) {
 
 		if spec, ok := specForType(cfgp.IsType); ok {
 			g, d := dedupTableForConfig(spec, cfgp, cfgp.IsType, apply)
+
 			totalGroups += g
 			totalDeleted += d
 		}
@@ -136,6 +142,7 @@ func CleanupListDuplicates(apply bool) {
 		if specs, ok := trackerSpecForType(cfgp.IsType); ok {
 			for _, spec := range specs {
 				g, d := dedupTableForConfig(spec, cfgp, cfgp.IsType, apply)
+
 				totalGroups += g
 				totalDeleted += d
 			}
@@ -145,6 +152,7 @@ func CleanupListDuplicates(apply bool) {
 	})
 
 	eg, ed := cleanupDuplicateEpisodes(apply)
+
 	totalGroups += eg
 	totalDeleted += ed
 
@@ -189,6 +197,7 @@ func dedupTableForConfig(
 	for i := range dupIDs {
 		if g, d := dedupeGroup(spec, cfgp.Name, inClause, dupIDs[i], listargs, isType, apply); g {
 			groups++
+
 			deleted += d
 		}
 	}
@@ -207,6 +216,7 @@ func dedupeGroup(
 	apply bool,
 ) (bool, int) {
 	args := make([]any, 0, len(listargs)+1)
+
 	args = append(args, &dbid)
 	args = append(args, listargs...)
 
@@ -315,6 +325,7 @@ func pickKeeper(spec dupTableSpec, ids []uint, isType uint) uint {
 			prio     int
 			episodes int
 		)
+
 		switch {
 		case isType == config.MediaTypeSeries && spec.childTable != "":
 			// A series row; serie_episodes rows (episodeDupSpec) fall through
@@ -328,12 +339,14 @@ func pickKeeper(spec dupTableSpec, ids []uint, isType uint) uint {
 
 		// For series, coverage (episodes with files) wins over quality so the
 		// row that loses the most data is never the one kept.
-		if !scored || episodes > bestEpisodes || (episodes == bestEpisodes && prio > bestPrio) {
-			scored = true
-			bestPrio = prio
-			bestEpisodes = episodes
-			best = withFiles[id]
+		if !(!scored || episodes > bestEpisodes || (episodes == bestEpisodes && prio > bestPrio)) {
+			continue
 		}
+
+		scored = true
+		bestPrio = prio
+		bestEpisodes = episodes
+		best = withFiles[id]
 	}
 
 	if !scored {
@@ -354,8 +367,17 @@ func seriesFileScore(serieID *uint, qualcfg *config.QualityConfig) (int, int) {
 		serieID)
 
 	var sum int
+
 	for i := range episodeIDs {
-		prio, _ := searcher.Getpriobyfiles(config.MediaTypeSeries, &episodeIDs[i], true, -1, qualcfg, false)
+		prio, _ := searcher.Getpriobyfiles(
+			config.MediaTypeSeries,
+			&episodeIDs[i],
+			true,
+			-1,
+			qualcfg,
+			false,
+		)
+
 		sum += prio
 	}
 
@@ -402,10 +424,13 @@ func cleanupDuplicateEpisodes(apply bool) (int, int) {
 	var groups, deleted int
 
 	for i := range pairs {
-		ids := database.Getrowssize[uint](false,
+		ids := database.Getrowssize[uint](
+			false,
 			"select count() from serie_episodes where serie_id = ? and dbserie_episode_id = ?",
 			"select id from serie_episodes where serie_id = ? and dbserie_episode_id = ? order by id",
-			&pairs[i].Num1, &pairs[i].Num2)
+			&pairs[i].Num1,
+			&pairs[i].Num2,
+		)
 		if len(ids) < 2 {
 			continue
 		}
@@ -419,7 +444,10 @@ func cleanupDuplicateEpisodes(apply bool) (int, int) {
 
 			if apply {
 				database.ExecN("delete from serie_episode_files where serie_episode_id = ?", &id)
-				database.ExecN("delete from serie_episode_histories where serie_episode_id = ?", &id)
+				database.ExecN(
+					"delete from serie_episode_histories where serie_episode_id = ?",
+					&id,
+				)
 				database.ExecN("delete from serie_episodes where id = ?", &id)
 			}
 

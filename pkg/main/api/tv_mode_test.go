@@ -39,12 +39,25 @@ func TestTVMode(t *testing.T) {
 		t.Fatal("app=0 must win")
 	}
 
-	out := renderComponentToString(pageAs(&userAccess{Name: "admin", Role: "admin", App: true, TV: true}, "Library", false, false, false))
+	out := renderComponentToString(
+		pageAs(
+			&userAccess{Name: "admin", Role: "admin", App: true, TV: true},
+			"Library",
+			false,
+			false,
+			false,
+		),
+	)
 	if !strings.Contains(out, "gmd-tv") || !strings.Contains(out, "shown.bs.modal") {
 		t.Fatal("page lacks the TV mode")
 	}
 
-	if out := renderComponentToString(pageAs(&userAccess{Name: "admin", Role: "admin"}, "Library", false, false, false)); strings.Contains(out, "gmd-tv") {
+	if out := renderComponentToString(
+		pageAs(&userAccess{Name: "admin", Role: "admin"}, "Library", false, false, false),
+	); strings.Contains(
+		out,
+		"gmd-tv",
+	) {
 		t.Fatal("TV mode on a normal page")
 	}
 }

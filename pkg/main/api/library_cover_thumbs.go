@@ -93,7 +93,7 @@ type coverSrc struct {
 // coverSrcOf returns the source tag a cached cover names ("" none).
 func coverSrcOf(path string, st os.FileInfo) string {
 	if v, ok := coverSrcs.Load(path); ok {
-		if c := v.(coverSrc); c.mod.Equal(st.ModTime()) && c.size == st.Size() {
+		if c, ok := v.(coverSrc); ok && c.mod.Equal(st.ModTime()) && c.size == st.Size() {
 			return c.tag
 		}
 	}
@@ -132,6 +132,7 @@ func jpegSrcTag(head []byte) string {
 func jpegWithSrc(data []byte, tag string) []byte {
 	payload := coverSrcPrefix + tag
 	out := make([]byte, 0, len(data)+4+len(payload))
+
 	out = append(out, 0xFF, 0xD8, 0xFF, 0xFE, byte((len(payload)+2)>>8), byte(len(payload)+2))
 	out = append(out, payload...)
 
@@ -157,6 +158,7 @@ func saveCover(dir, base, tag string, data []byte, typeOrExt string) (string, er
 				}
 
 				var buf bytes.Buffer
+
 				if err := jpeg.Encode(&buf, onWhite(img), &jpeg.Options{Quality: 85}); err == nil &&
 					(ext != ".jpg" || buf.Len() < len(data)) {
 					data, ext = buf.Bytes(), ".jpg"
@@ -188,7 +190,14 @@ func saveCover(dir, base, tag string, data []byte, typeOrExt string) (string, er
 	os.Remove(filepath.Join(dir, base+"-t400.jpg"))
 
 	if st, err := os.Stat(path); err == nil {
-		coverSrcs.Store(path, coverSrc{mod: st.ModTime(), size: st.Size(), tag: jpegSrcTag(data[:min(len(data), 64)])})
+		coverSrcs.Store(
+			path,
+			coverSrc{
+				mod:  st.ModTime(),
+				size: st.Size(),
+				tag:  jpegSrcTag(data[:min(len(data), 64)]),
+			},
+		)
 	}
 
 	return path, nil
@@ -258,11 +267,17 @@ func coverThumb(path string) string {
 
 	if err != nil || src.Bounds().Dx() <= coverThumbWidth*5/4 {
 		smallCovers.Store(path, st.ModTime())
+
 		return path
 	}
 
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, shrinkImage(src, coverThumbWidth), &jpeg.Options{Quality: 85}); err != nil {
+
+	if err := jpeg.Encode(
+		&buf,
+		shrinkImage(src, coverThumbWidth),
+		&jpeg.Options{Quality: 85},
+	); err != nil {
 		return path
 	}
 
@@ -298,13 +313,23 @@ func shrinkImage(src image.Image, w int) *image.RGBA {
 				row := rgba.Pix[sy*rgba.Stride:]
 				for sx := x0; sx < x1; sx++ {
 					p := row[sx*4 : sx*4+4]
+
 					r, g, bl, a = r+uint32(p[0]), g+uint32(p[1]), bl+uint32(p[2]), a+uint32(p[3])
 					n++
 				}
 			}
 
 			o := dst.Pix[y*dst.Stride+x*4:]
-			o[0], o[1], o[2], o[3] = uint8(r/n), uint8(g/n), uint8(bl/n), uint8(a/n) //nolint:gosec // averages of bytes
+
+			o[0], o[1], o[2], o[3] = uint8(
+				r/n,
+			), uint8(
+				g/n,
+			), uint8(
+				bl/n,
+			), uint8(
+				a/n,
+			)
 		}
 	}
 

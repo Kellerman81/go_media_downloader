@@ -219,7 +219,15 @@ func TestRegression_Book(t *testing.T) {
 		series   string
 		position string
 	}{
-		{"J.K. Rowling - Harry Potter [B012345678]", "J.K. Rowling", "Harry Potter", "", "", "", ""},
+		{
+			"J.K. Rowling - Harry Potter [B012345678]",
+			"J.K. Rowling",
+			"Harry Potter",
+			"",
+			"",
+			"",
+			"",
+		},
 		{"Title 9781234567890 2020", "", "Title 9781234567890 2020", "", "", "", ""},
 		{"Title 9780306406157 2020.epub", "", "Title 2020", "9780306406157", "", "", ""},
 		{"Title 978-0-306-40615-7.epub", "", "Title", "9780306406157", "", "", ""},

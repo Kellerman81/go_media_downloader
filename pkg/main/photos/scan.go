@@ -1,0 +1,344 @@
+package photos
+
+import (
+	"context"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+)
+
+// ScanStats is what a scan did.
+type ScanStats struct {
+	Group                 string
+	Found, Added, Changed int
+	Removed, Failed       int
+	Duration              time.Duration
+	RootsMissing          []string
+}
+
+// skippedDirs are always left out: tools' thumbnail and trash folders.
+var skippedDirs = []string{
+	"@eadir",
+	"#recycle",
+	"#snapshot",
+	"$recycle.bin",
+	"system volume information",
+	".thumbnails",
+	"lost+found",
+}
+
+var (
+	scanMu      sync.Mutex
+	scanRunning atomic.Bool
+	lastScan    atomic.Pointer[[]ScanStats]
+)
+
+// Scanning reports whether a scan runs.
+func Scanning() bool { return scanRunning.Load() }
+
+// LastScan is the result of the last finished scan (nil before one).
+func LastScan() []ScanStats {
+	if p := lastScan.Load(); p != nil {
+		return *p
+	}
+
+	return nil
+}
+
+// ScanAll scans every picture group, removes the pictures of groups no
+// longer configured, then names places and makes thumbnails ahead. Only one
+// scan runs at a time; a second call waits for it.
+func ScanAll(ctx context.Context) []ScanStats {
+	scanMu.Lock()
+	defer scanMu.Unlock()
+
+	scanRunning.Store(true)
+	defer scanRunning.Store(false)
+
+	groups := config.GetSettingsPictureAll()
+	names := make([]string, 0, len(groups))
+	stats := make([]ScanStats, 0, len(groups))
+
+	for i := range groups {
+		if groups[i].Name == "" {
+			continue
+		}
+
+		names = append(names, groups[i].Name)
+
+		st := ScanGroup(ctx, &groups[i])
+
+		stats = append(stats, st)
+
+		logger.Logtype("info", 0).
+			Str("group", st.Group).
+			Int("found", st.Found).
+			Int("added", st.Added).
+			Int("changed", st.Changed).
+			Int("removed", st.Removed).
+			Int("failed", st.Failed).
+			Dur("took", st.Duration).
+			Msg("Photos: scan")
+	}
+
+	database.DeletePictureGroupsExcept(names)
+	lastScan.Store(&stats)
+
+	if ctx.Err() == nil {
+		LookupPlaces(ctx)
+	}
+
+	if ctx.Err() == nil {
+		AnalyzeAll(ctx)
+	}
+
+	if ctx.Err() == nil {
+		MakeThumbs(ctx)
+	}
+
+	return stats
+}
+
+// pictureRoot is a folder of a picture group: its data paths and its
+// upload paths (data_import: the accounts' albums).
+type pictureRoot struct {
+	template string
+	path     *config.PathsConfig
+	upload   bool
+}
+
+func pictureRoots(g *config.MediaTypeConfig) []pictureRoot {
+	out := make([]pictureRoot, 0, len(g.Data)+len(g.DataImport))
+	for i := range g.Data {
+		out = append(out, pictureRoot{template: g.Data[i].TemplatePath, path: g.Data[i].CfgPath})
+	}
+
+	for i := range g.DataImport {
+		out = append(
+			out,
+			pictureRoot{
+				template: g.DataImport[i].TemplatePath,
+				path:     g.DataImport[i].CfgPath,
+				upload:   true,
+			},
+		)
+	}
+
+	return out
+}
+
+// knownUnder reports whether a known picture lies in the folder.
+func knownUnder(known map[string]database.PictureFileState, root string) bool {
+	for l := range known {
+		if strings.HasPrefix(l, root+"/") {
+			return true
+		}
+	}
+
+	return false
+}
+
+// UploadRoot is the folder accounts upload pictures of the group to (its
+// first data_import path; "" without one).
+func UploadRoot(g *config.MediaTypeConfig) string {
+	for i := range g.DataImport {
+		if p := g.DataImport[i].CfgPath; p != nil && p.Path != "" {
+			return filepath.Clean(p.Path)
+		}
+	}
+
+	return ""
+}
+
+// ScanGroup reads the new and changed files of a group's folders and drops
+// the pictures whose files are gone (not when a folder can't be read: a
+// share that is down must not empty the group).
+func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
+	start := time.Now()
+	st := ScanStats{Group: g.Name}
+
+	known := make(map[string]database.PictureFileState)
+	for _, f := range database.PictureFileStates(g.Name) {
+		known[f.Location] = f
+	}
+
+	seen := make(map[string]bool, len(known))
+	complete := true
+
+	for _, r := range pictureRoots(g) {
+		p := r.path
+		if p == nil || p.Path == "" {
+			st.RootsMissing = append(st.RootsMissing, r.template)
+			complete = false
+
+			continue
+		}
+
+		root := filepath.Clean(p.Path)
+
+		// The path's blocked words skip folders and files containing them.
+		blocked := make([]string, 0, len(p.Blocked))
+		for _, b := range p.Blocked {
+			if b = strings.ToLower(strings.TrimSpace(b)); b != "" {
+				blocked = append(blocked, b)
+			}
+		}
+
+		isBlocked := func(name string) bool {
+			low := strings.ToLower(name)
+
+			return slices.ContainsFunc(
+				blocked,
+				func(b string) bool { return strings.Contains(low, b) },
+			)
+		}
+
+		if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
+			// An upload folder nobody uploaded to yet isn't missing.
+			if r.upload && !knownUnder(known, root) {
+				continue
+			}
+
+			st.RootsMissing = append(st.RootsMissing, root)
+			complete = false
+
+			continue
+		}
+
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+
+			if err != nil {
+				// An unreadable subfolder: what was in it stays.
+				if d != nil && d.IsDir() {
+					complete = false
+					return fs.SkipDir
+				}
+
+				return nil
+			}
+
+			name := d.Name()
+
+			if d.IsDir() {
+				if path != root &&
+					(strings.HasPrefix(name, ".") || slices.Contains(skippedDirs, strings.ToLower(name)) || isBlocked(name)) {
+					return fs.SkipDir
+				}
+
+				return nil
+			}
+
+			if _, ok := Extensions[strings.ToLower(filepath.Ext(name))]; !ok ||
+				strings.HasPrefix(name, ".") ||
+				isBlocked(name) {
+				return nil
+			}
+
+			info, err := d.Info()
+			if err != nil || info.Size() < p.MinSizeByte || info.Size() == 0 {
+				return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
+			}
+
+			st.Found++
+
+			seen[path] = true
+
+			old, had := known[path]
+			if had && old.FileSize == info.Size() && old.FileMtime == info.ModTime().Unix() {
+				return nil
+			}
+
+			if err := storePicture(g.Name, root, path, info); err != nil {
+				st.Failed++
+
+				logger.Logtype("warn", 0).Err(err).Str("file", path).Msg("Photos: file not read")
+
+				return nil
+			}
+
+			if had {
+				st.Changed++
+			} else {
+				st.Added++
+			}
+
+			return nil
+		})
+		if err != nil {
+			complete = false
+		}
+	}
+
+	if complete {
+		var gone []uint
+
+		for loc, f := range known {
+			if !seen[loc] {
+				gone = append(gone, f.ID)
+			}
+		}
+
+		database.DeletePictures(gone)
+
+		st.Removed = len(gone)
+	}
+
+	st.Duration = time.Since(start)
+
+	return st
+}
+
+// storePicture reads a file's metadata into the pictures table.
+func storePicture(group, root, path string, info fs.FileInfo) error {
+	m, err := ReadMeta(path)
+	if err != nil {
+		return err
+	}
+
+	folder, _ := filepath.Rel(root, filepath.Dir(path))
+	if folder == "." {
+		folder = ""
+	}
+
+	p := database.Picture{
+		MediaGroup:  group,
+		Location:    path,
+		Folder:      filepath.ToSlash(folder),
+		FileSize:    info.Size(),
+		FileMtime:   info.ModTime().Unix(),
+		Width:       m.Width,
+		Height:      m.Height,
+		Orientation: m.Orientation,
+		TakenAt:     m.Taken.Format(time.DateTime),
+		TakenSource: m.TakenSource,
+		Camera:      m.Camera,
+		Lens:        m.Lens,
+		Rating:      m.Rating,
+	}
+
+	if m.HasGPS {
+		p.Latitude, p.Longitude = &m.Lat, &m.Lon
+	}
+
+	id, err := database.UpsertPicture(&p)
+	if err != nil {
+		return err
+	}
+
+	database.SetPictureTags(id, "xmp", "tag", m.Tags)
+	database.SetPictureTags(id, "xmp", "person", m.Persons)
+
+	return nil
+}

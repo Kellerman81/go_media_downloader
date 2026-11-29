@@ -18,6 +18,7 @@ import (
 // createAlert creates a standardized alert component.
 func createAlert(message, alertType string) gomponents.Node {
 	var icon string
+
 	switch alertType {
 	case "success":
 		icon = "fas fa-check-circle"
@@ -31,9 +32,9 @@ func createAlert(message, alertType string) gomponents.Node {
 		icon = "fas fa-bell"
 	}
 
+	// AdminKit's outline alert: the icon in a coloured block on the left.
 	return html.Div(
-		html.Class("alert alert-"+alertType+" alert-column alert-dismissible shadow-sm"),
-		html.Style("border-radius: 10px; padding: 1rem 1.25rem;"),
+		html.Class("alert alert-"+alertType+" alert-outline alert-dismissible"),
 		html.Role("alert"),
 		html.Button(
 			html.Type("button"),
@@ -41,19 +42,8 @@ func createAlert(message, alertType string) gomponents.Node {
 			html.Data("bs-dismiss", "alert"),
 			html.Aria("label", "Close"),
 		),
-		html.Div(
-			html.Class("d-flex align-items-center"),
-			html.Div(
-				html.Class("alert-icon me-3"),
-				html.Style("font-size: 1.25rem;"),
-				html.I(html.Class(icon)),
-			),
-			html.Div(
-				html.Class("alert-message flex-grow-1"),
-				html.Style("font-weight: 500; line-height: 1.4;"),
-				gomponents.Text(message),
-			),
-		),
+		html.Div(html.Class("alert-icon"), html.I(html.Class(icon+" fa-fw"))),
+		html.Div(html.Class("alert-message"), gomponents.Text(message)),
 	)
 }
 
@@ -136,11 +126,13 @@ func createFormField(
 
 // createButton creates a standardized button component.
 func createButton(text, buttonType, cssClass string, attrs ...gomponents.Node) gomponents.Node {
-	buttonAttrs := []gomponents.Node{
+	buttonAttrs := make([]gomponents.Node, 0, 3+len(attrs))
+
+	buttonAttrs = append(buttonAttrs,
 		html.Type(buttonType),
 		html.Class(cssClass),
 		gomponents.Text(text),
-	}
+	)
 
 	buttonAttrs = append(buttonAttrs, attrs...)
 
@@ -177,53 +169,48 @@ func parseUintOrDefault(s string, defaultValue uint) uint {
 
 // Button utilities
 
-// createRemoveButton creates a standardized remove button.
+// createRemoveButton removes the entry (the card) it sits in, after asking;
+// hovering it frames that card in red, so it is clear what goes.
 func createRemoveButton(float bool) gomponents.Node {
-	floatText := ""
+	class := "btn btn-sm btn-outline-danger gmd-remove-btn mt-2"
 	if float {
-		floatText = " float: right;"
+		class += " float-end"
 	}
 
 	return html.Button(
-		html.Class(ClassBtnDanger+" btn-lg shadow-sm mt-2"),
-		html.Style(
-			"background: linear-gradient(135deg, #dc3545 0%, #c82333 100%); border: none; transition: all 0.3s ease; padding: 0.75rem 2rem;"+floatText,
-		),
+		html.Class(class),
 		html.Type("button"),
+		html.Title("Removes this whole entry with all its settings (applies when you save)"),
 		html.I(html.Class("fa-solid fa-trash me-2")),
-		gomponents.Text("Remove Item"),
-		// Attr("onclick", "if(confirm('Are you sure you want to remove this item?') && this.parentElement.parentElement.parentElement) this.parentElement.parentElement.parentElement.remove()"),
-		// gomponents.Attr("onclick", "this.parentElement.parentElement.parentElement.remove()"),
-		gomponents.Attr("onclick", `
-			// For array items, remove the card container
-			const arrayItem = this.closest('.card');
-			if (arrayItem) {
-				arrayItem.remove();
-				return;
-			}
-			
-			// For main forms, remove the card container (ID ends with _card)
-			const cardElement = this.closest('[id$="_card"]');
-			if (cardElement) {
-				cardElement.remove();
-				return;
-			}
-			
-			// Fallback to parent element removal
-			this.parentElement.remove();
-		`),
-		// Attr("onmouseover", "this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(220, 53, 69, 0.4)'"),
-		// Attr("onmouseout", "this.style.transform='translateY(0)'; this.style.boxShadow='0 2px 4px rgba(0,0,0,0.1)'"),
+		gomponents.Text("Remove this entry"),
+		gomponents.Attr(
+			"onmouseenter",
+			"var b=gmdRemoveBox(this); if (b) { b.classList.add('gmd-remove-target'); }",
+		),
+		gomponents.Attr(
+			"onmouseleave",
+			"var b=gmdRemoveBox(this); if (b) { b.classList.remove('gmd-remove-target'); }",
+		),
+		gomponents.Attr(
+			"onfocus",
+			"var b=gmdRemoveBox(this); if (b) { b.classList.add('gmd-remove-target'); }",
+		),
+		gomponents.Attr(
+			"onblur",
+			"var b=gmdRemoveBox(this); if (b) { b.classList.remove('gmd-remove-target'); }",
+		),
+		gomponents.Attr("onclick", `var b = gmdRemoveBox(this);
+			if (!b) { return; }
+			var title = (b.querySelector('.card-header, [data-bs-toggle="collapse"]') || {}).textContent || '';
+			confirmAction('Remove entry', 'Remove "' + title.trim() + '" with all its settings? It is gone once you save the configuration.',
+				function () { b.remove(); }, { confirmLabel: 'Remove' });`),
 	)
 }
 
 // createAddButton creates a standardized add button with HTMX.
 func createAddButton(text, target, endpoint, csrfToken string) gomponents.Node {
 	return html.Button(
-		html.Class(ClassBtnSuccess+" btn-lg shadow-sm mt-2"),
-		html.Style(
-			"background: linear-gradient(135deg, #28a745 0%, #20c997 100%); border: none; transition: all 0.3s ease; padding: 0.75rem 2rem;",
-		),
+		html.Class("btn btn-outline-success mt-2"),
 		html.Type("button"),
 		html.I(html.Class("fa-solid fa-plus me-2")),
 		gomponents.Text(text),
@@ -231,14 +218,6 @@ func createAddButton(text, target, endpoint, csrfToken string) gomponents.Node {
 		hx.Swap("beforeend"),
 		hx.Post(endpoint),
 		hx.Headers(createHTMXHeaders(csrfToken)),
-		gomponents.Attr(
-			"onmouseover",
-			"this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(40, 167, 69, 0.4)'",
-		),
-		gomponents.Attr(
-			"onmouseout",
-			"this.style.transform='translateY(0)'; this.style.boxShadow='0 2px 4px rgba(0,0,0,0.1)'",
-		),
 	)
 }
 
@@ -263,10 +242,7 @@ func createFormLabel(forID, text string, checkbox bool) gomponents.Node {
 // createSubmitButton creates a standardized submit button with HTMX.
 func createSubmitButton(text, target, endpoint, csrfToken string) gomponents.Node {
 	return html.Button(
-		html.Class(ClassBtnPrimary+" btn-lg shadow-sm"),
-		html.Style(
-			"background: linear-gradient(135deg, #0d6efd 0%, #0056b3 100%); border: none; transition: all 0.3s ease; padding: 0.75rem 2rem;",
-		),
+		html.Class(ClassBtnPrimary),
 		html.I(html.Class("fa-solid fa-save me-2")),
 		gomponents.Text(text),
 		html.Type("submit"),
@@ -274,14 +250,6 @@ func createSubmitButton(text, target, endpoint, csrfToken string) gomponents.Nod
 		hx.Swap("innerHTML"),
 		hx.Post(endpoint),
 		hx.Headers(createHTMXHeaders(csrfToken)),
-		gomponents.Attr(
-			"onmouseover",
-			"this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(13, 110, 253, 0.4)'",
-		),
-		gomponents.Attr(
-			"onmouseout",
-			"this.style.transform='translateY(0)'; this.style.boxShadow='0 2px 4px rgba(0,0,0,0.1)'",
-		),
 	)
 }
 
@@ -291,10 +259,7 @@ func createSubmitButton(text, target, endpoint, csrfToken string) gomponents.Nod
 // with ?backup=1, which HandleConfigUpdate checks for.
 func createBackupSubmitButton(text, target, endpoint, csrfToken string) gomponents.Node {
 	return html.Button(
-		html.Class(ClassBtnSecondary+" btn-lg shadow-sm ms-3"),
-		html.Style(
-			"background: linear-gradient(135deg, #6f42c1 0%, #4b2e83 100%); border: none; transition: all 0.3s ease; padding: 0.75rem 2rem; color: #fff;",
-		),
+		html.Class("btn btn-outline-primary"),
 		html.I(html.Class("fa-solid fa-shield-halved me-2")),
 		gomponents.Text(text),
 		html.Type("submit"),
@@ -302,14 +267,6 @@ func createBackupSubmitButton(text, target, endpoint, csrfToken string) gomponen
 		hx.Swap("innerHTML"),
 		hx.Post(endpoint+"?backup=1"),
 		hx.Headers(createHTMXHeaders(csrfToken)),
-		gomponents.Attr(
-			"onmouseover",
-			"this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(111, 66, 193, 0.4)'",
-		),
-		gomponents.Attr(
-			"onmouseout",
-			"this.style.transform='translateY(0)'; this.style.boxShadow='0 2px 4px rgba(0,0,0,0.1)'",
-		),
 	)
 }
 
@@ -317,23 +274,12 @@ func createBackupSubmitButton(text, target, endpoint, csrfToken string) gomponen
 func createResetButton(text string) gomponents.Node {
 	return html.Button(
 		html.Type("button"),
-		html.Class(ClassBtnSecondary+" btn-lg shadow-sm ms-3"),
-		html.Style(
-			"background: linear-gradient(135deg, #6c757d 0%, #495057 100%); border: none; transition: all 0.3s ease; padding: 0.75rem 2rem;",
-		),
+		html.Class("btn btn-outline-secondary"),
 		html.I(html.Class("fa-solid fa-undo me-2")),
 		gomponents.Text(text),
 		gomponents.Attr(
 			"onclick",
 			"confirmAction('Reset fields', 'Reset all fields? Unsaved changes will be lost.', function(){ window.location.reload(); });",
-		),
-		gomponents.Attr(
-			"onmouseover",
-			"this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(108, 117, 125, 0.4)'",
-		),
-		gomponents.Attr(
-			"onmouseout",
-			"this.style.transform='translateY(0)'; this.style.boxShadow='0 2px 4px rgba(0,0,0,0.1)'",
 		),
 	)
 }
@@ -348,27 +294,25 @@ func createHTMXHeaders(csrfToken string) string {
 // createFormSubmitGroup creates a standardized form submit group with HTMX.
 func createFormSubmitGroup(text, target, endpoint, csrfToken string) gomponents.Node {
 	return html.Div(
-		html.Class("form-group submit-group-enhanced mt-5 p-4 rounded-3"),
-		html.Style(
-			"background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); border: 1px solid #dee2e6; text-align: center;",
-		),
-		html.H5(
-			html.Class("mb-3 text-muted"),
-			html.I(html.Class("fa-solid fa-cogs me-2")),
-			gomponents.Text("Configuration Actions"),
-		),
-		html.Div(
-			html.Class("d-flex justify-content-center align-items-center flex-wrap gap-0"),
-			createSubmitButton(text, target, endpoint, csrfToken),
-			createBackupSubmitButton("Backup & Save Configuration", target, endpoint, csrfToken),
-			createResetButton("Reset"),
-		),
+		html.Class("form-group submit-group-enhanced d-flex flex-wrap gap-2 mt-4 pt-3 border-top"),
+		createSubmitButton(text, target, endpoint, csrfToken),
+		createBackupSubmitButton("Backup & Save Configuration", target, endpoint, csrfToken),
+		createResetButton("Reset"),
 	)
 }
 
 // fieldHelpLabels are line prefixes rendered as bold labels in field help.
 var fieldHelpLabels = []string{
-	"Default", "Example", "Examples", "Recommended", "Range", "Typical range", "Note", "Format", "Warning", "Tip",
+	"Default",
+	"Example",
+	"Examples",
+	"Recommended",
+	"Range",
+	"Typical range",
+	"Note",
+	"Format",
+	"Warning",
+	"Tip",
 }
 
 var fieldHelpURL = regexp.MustCompile(`https?://[^\s'")]+`)
@@ -396,7 +340,10 @@ func renderFieldHelp(id, text string) gomponents.Node {
 		hint, rest = truncateText(hint, fieldHelpHintLen), lines
 	}
 
-	hintNode := html.Small(html.Class("form-text text-muted field-help-hint"), gomponents.Text(hint))
+	hintNode := html.Small(
+		html.Class("form-text text-muted field-help-hint"),
+		gomponents.Text(hint),
+	)
 	if len(rest) == 0 {
 		return html.Div(html.Class("mt-1"), hintNode)
 	}
@@ -459,11 +406,18 @@ func fieldHelpBody(lines []string) []gomponents.Node {
 			continue
 		}
 
-		if label, value, ok := strings.Cut(l, ":"); ok && slices.ContainsFunc(fieldHelpLabels, func(p string) bool {
-			return strings.EqualFold(p, strings.TrimSpace(label))
-		}) {
-			out = append(out, html.P(append([]gomponents.Node{html.Strong(gomponents.Text(label + ":"))},
-				fieldHelpText(value)...)...))
+		if label, value, ok := strings.Cut(
+			l,
+			":",
+		); ok &&
+			slices.ContainsFunc(fieldHelpLabels, func(p string) bool {
+				return strings.EqualFold(p, strings.TrimSpace(label))
+			}) {
+			out = append(
+				out,
+				html.P(append([]gomponents.Node{html.Strong(gomponents.Text(label + ":"))},
+					fieldHelpText(value)...)...),
+			)
 
 			continue
 		}
@@ -484,8 +438,16 @@ func fieldHelpText(s string) []gomponents.Node {
 	)
 
 	for _, m := range fieldHelpURL.FindAllStringIndex(s, -1) {
-		nodes = append(nodes, gomponents.Text(s[last:m[0]]),
-			html.A(html.Href(s[m[0]:m[1]]), html.Target("_blank"), html.Rel("noopener"), gomponents.Text(s[m[0]:m[1]])))
+		nodes = append(
+			nodes,
+			gomponents.Text(s[last:m[0]]),
+			html.A(
+				html.Href(s[m[0]:m[1]]),
+				html.Target("_blank"),
+				html.Rel("noopener"),
+				gomponents.Text(s[m[0]:m[1]]),
+			),
+		)
 		last = m[1]
 	}
 
@@ -520,24 +482,45 @@ func renderChoiceChips(name string, opts []choiceOption, selected []string) gomp
 
 		label := []gomponents.Node{gomponents.Text(o.Label)}
 		if o.Label != o.Value {
-			label = append(label, html.Span(html.Class("choice-chip-value"), gomponents.Text(o.Value)))
+			label = append(
+				label,
+				html.Span(html.Class("choice-chip-value"), gomponents.Text(o.Value)),
+			)
 		}
 
 		class := "btn btn-sm btn-outline-primary rounded-pill choice-chip"
 		if o.Note != "" {
 			class = "btn btn-sm btn-outline-warning rounded-pill choice-chip"
 
-			label = append(label, html.Span(html.Class("choice-chip-value"), gomponents.Text("– "+o.Note)))
+			label = append(
+				label,
+				html.Span(html.Class("choice-chip-value"), gomponents.Text("– "+o.Note)),
+			)
 		}
 
-		chips = append(chips,
-			html.Input(html.Type("checkbox"), html.Class("btn-check"), html.ID(id), html.Name(name), html.Value(o.Value),
-				gomponents.Attr("autocomplete", "off"), gomponents.If(slices.Contains(selected, o.Value), html.Checked())),
+		chips = append(
+			chips,
+			html.Input(
+				html.Type("checkbox"),
+				html.Class("btn-check"),
+				html.ID(id),
+				html.Name(name),
+				html.Value(o.Value),
+				gomponents.Attr(
+					"autocomplete",
+					"off",
+				),
+				gomponents.If(slices.Contains(selected, o.Value), html.Checked()),
+			),
 			html.Label(html.Class(class), html.For(id), gomponents.Group(label)),
 		)
 	}
 
-	return html.Div(html.Class("d-flex flex-wrap gap-2 choice-chips"), gomponents.Attr("role", "group"), gomponents.Group(chips))
+	return html.Div(
+		html.Class("d-flex flex-wrap gap-2 choice-chips"),
+		gomponents.Attr("role", "group"),
+		gomponents.Group(chips),
+	)
 }
 
 // choiceOptionsFrom builds chip options from a form field's option map:
@@ -562,7 +545,10 @@ func choiceOptionsFrom(options map[string][]string, sortByValue bool) []choiceOp
 	}
 
 	if sortByValue && len(labels) != len(values) {
-		slices.SortFunc(out, func(a, b choiceOption) int { return strings.Compare(a.Value, b.Value) })
+		slices.SortFunc(
+			out,
+			func(a, b choiceOption) int { return strings.Compare(a.Value, b.Value) },
+		)
 	}
 
 	return out
@@ -591,11 +577,14 @@ func helperToolFor(displayName string) string {
 	switch {
 	case displayName == "File Naming Template":
 		return "naming"
-	case displayName == "Notification Title Template", displayName == "Notification Message Template":
+	case displayName == "Notification Title Template",
+		displayName == "Notification Message Template":
 		return "notification"
 	case strings.HasSuffix(displayName, "Cron Schedule"):
 		return "cron"
-	case displayName == "Required Pattern Matches", displayName == "Rejected Pattern Matches", displayName == "IRC Announce Regex":
+	case displayName == "Required Pattern Matches",
+		displayName == "Rejected Pattern Matches",
+		displayName == "IRC Announce Regex":
 		return "regex"
 	}
 
@@ -615,7 +604,10 @@ func withHelperTool(tool, fieldName string, input gomponents.Node) gomponents.No
 			html.Class("btn btn-outline-primary"),
 			html.Title(label),
 			gomponents.Attr("aria-label", label),
-			gomponents.Attr("onclick", "openHelperTool("+jsString(tool)+", "+jsString(fieldName)+")"),
+			gomponents.Attr(
+				"onclick",
+				"openHelperTool("+jsString(tool)+", "+jsString(fieldName)+")",
+			),
 			html.I(html.Class("fa-solid fa-wand-magic-sparkles")),
 		),
 	)
@@ -645,8 +637,12 @@ func helperToolRowButton(tool string) string {
 // (?embed=1) in a modal and writes the result back into the config field.
 func helperToolScript() gomponents.Node {
 	return gomponents.Group([]gomponents.Node{
-		html.StyleEl(gomponents.Raw(`.helper-embed{background:#f5f7fb}.helper-embed .page-header-enhanced{display:none}` +
-			`#helperToolModal iframe{width:100%;height:75vh;border:0;display:block}`)),
+		html.StyleEl(
+			gomponents.Raw(
+				`.helper-embed{background:var(--bs-body-bg)}.helper-embed .page-header-enhanced,.helper-embed .gmd-page-header{display:none}` +
+					`#helperToolModal iframe{width:100%;height:75vh;border:0;display:block}`,
+			),
+		),
 		html.Script(gomponents.Raw(helperToolJS)),
 	})
 }

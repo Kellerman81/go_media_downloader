@@ -75,7 +75,10 @@ type user struct {
 }
 
 // GetWatchlist retrieves the favorite movies and series of a user.
-func (p *Provider) GetWatchlist(ctx context.Context, serverURL, apiKey, username string) ([]WatchlistItem, error) {
+func (p *Provider) GetWatchlist(
+	ctx context.Context,
+	serverURL, apiKey, username string,
+) ([]WatchlistItem, error) {
 	if serverURL == "" || apiKey == "" || username == "" {
 		return nil, errMissingServer
 	}

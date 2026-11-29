@@ -55,7 +55,10 @@ func traktExchangeCode(ctx context.Context, code string) (*apiexternal_v2.OAuthT
 }
 
 // traktUserList returns the items of a Trakt user list or watchlist.
-func traktUserList(ctx context.Context, username, listname, listtype string) ([]trakt.TraktUserListItem, error) {
+func traktUserList(
+	ctx context.Context,
+	username, listname, listtype string,
+) ([]trakt.TraktUserListItem, error) {
 	if username == "" || listname == "" || listtype == "" {
 		return nil, logger.ErrNotFound
 	}

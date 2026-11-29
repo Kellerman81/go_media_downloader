@@ -38,11 +38,17 @@ func TestConvertValueForColumn(t *testing.T) {
 func TestUnknownAdminColumn(t *testing.T) {
 	types := map[string]string{"id": "INTEGER", "title": "TEXT"}
 
-	if col := unknownAdminColumn(map[string]any{"Title": "x", "csrf_token": "t"}, types); col != "" {
+	if col := unknownAdminColumn(
+		map[string]any{"Title": "x", "csrf_token": "t"},
+		types,
+	); col != "" {
 		t.Errorf("known columns reported unknown: %q", col)
 	}
 
-	if col := unknownAdminColumn(map[string]any{"title = 1; drop table x; --": "x"}, types); col == "" {
+	if col := unknownAdminColumn(
+		map[string]any{"title = 1; drop table x; --": "x"},
+		types,
+	); col == "" {
 		t.Error("injected column name was accepted")
 	}
 }

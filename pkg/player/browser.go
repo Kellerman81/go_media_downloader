@@ -24,7 +24,10 @@ var (
 		"chromium", "chromium-browser", "brave-browser", "brave", "vivaldi", "vivaldi-stable",
 	}
 	linuxOptPaths = []string{
-		"/opt/microsoft/msedge/msedge", "/opt/google/chrome/chrome", "/opt/brave.com/brave/brave", "/opt/vivaldi/vivaldi",
+		"/opt/microsoft/msedge/msedge",
+		"/opt/google/chrome/chrome",
+		"/opt/brave.com/brave/brave",
+		"/opt/vivaldi/vivaldi",
 	}
 	snapNames  = []string{"chromium", "brave", "vivaldi"}
 	flatpakIDs = []string{

@@ -28,6 +28,7 @@ func handleConfigUpdate[T any](
 ) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -60,6 +61,7 @@ func handleConfigUpdate[T any](
 func HandleGeneralConfigUpdate(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data", "danger"))
+
 		return
 	}
 
@@ -106,6 +108,7 @@ func HandleGeneralConfigUpdate(c *gin.Context) {
 func HandleImdbConfigUpdate(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data", "danger"))
+
 		return
 	}
 
@@ -154,6 +157,7 @@ func HandleImdbConfigUpdate(c *gin.Context) {
 func HandleMediaConfigUpdate(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -162,7 +166,7 @@ func HandleMediaConfigUpdate(c *gin.Context) {
 
 	var (
 		newConfig config.MediaConfig
-		errs      [5]error
+		errs      [7]error
 	)
 
 	newConfig.Movies, errs[0] = parseMediaConfigs(c, "movies")
@@ -170,6 +174,8 @@ func HandleMediaConfigUpdate(c *gin.Context) {
 	newConfig.Books, errs[2] = parseMediaConfigs(c, "books")
 	newConfig.AudioBooks, errs[3] = parseMediaConfigs(c, "audiobooks")
 	newConfig.Music, errs[4] = parseMediaConfigs(c, "music")
+	newConfig.Pictures, errs[5] = parseMediaConfigs(c, "pictures")
+	newConfig.Games, errs[6] = parseMediaConfigs(c, "games")
 
 	if err := errors.Join(errs[:]...); err != nil {
 		c.String(
@@ -418,6 +424,7 @@ func HandleConfigUpdate(c *gin.Context) {
 func HandleTestParse(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -429,6 +436,7 @@ func HandleTestParse(c *gin.Context) {
 
 	if filename == "" {
 		c.String(http.StatusOK, renderAlert("Please enter a filename to parse", "warning"))
+
 		return
 	}
 
@@ -456,7 +464,10 @@ func HandleTestParse(c *gin.Context) {
 	if !slices.Contains(configQualityProfiles(cfgp), qualityKey) {
 		c.String(
 			http.StatusOK,
-			renderAlert(fmt.Sprintf("Quality %s is not configured for %s", qualityKey, configKey), "danger"),
+			renderAlert(
+				fmt.Sprintf("Quality %s is not configured for %s", qualityKey, configKey),
+				"danger",
+			),
 		)
 
 		return
@@ -466,6 +477,7 @@ func HandleTestParse(c *gin.Context) {
 	m := parser_v2.ParseFile(filename, usePath, useFolder, cfgp, -1)
 	if m == nil {
 		c.String(http.StatusOK, renderAlert("ParseFile returned nil - parsing failed", "danger"))
+
 		return
 	}
 
@@ -488,6 +500,7 @@ func HandleTestParse(c *gin.Context) {
 func HandleTraktAuth(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+
 		return
 	}
 
@@ -495,6 +508,7 @@ func HandleTraktAuth(c *gin.Context) {
 	if action == "" {
 		// Try to get from JSON body
 		var reqData map[string]string
+
 		if err := c.ShouldBindJSON(&reqData); err == nil {
 			action = reqData["action"]
 		}
@@ -536,6 +550,7 @@ func handleGetTraktAuthURL(c *gin.Context) {
 	authURL := traktAuthURL()
 	if authURL == "" {
 		c.String(http.StatusOK, renderAlert("Failed to generate authorization URL", "danger"))
+
 		return
 	}
 
@@ -543,10 +558,7 @@ func handleGetTraktAuthURL(c *gin.Context) {
 		html.Class("card border-0 shadow-sm border-info mb-4"),
 
 		html.Div(
-			html.Class("card-header border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%); border-radius: 15px 15px 0 0;",
-			),
+			html.Class("card-header border-0 bg-info-subtle"),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(
@@ -565,10 +577,7 @@ func handleGetTraktAuthURL(c *gin.Context) {
 			html.Div(
 				html.Class("card border-0 shadow-sm border-primary mb-4"),
 				html.Div(
-					html.Class("card-header border-0"),
-					html.Style(
-						"background: linear-gradient(135deg, #cfe2ff 0%, #b6d7ff 100%); border-radius: 15px 15px 0 0;",
-					),
+					html.Class("card-header border-0 bg-primary-subtle"),
 					html.Div(
 						html.Class("d-flex align-items-center justify-content-between"),
 						html.Div(
@@ -594,7 +603,7 @@ func handleGetTraktAuthURL(c *gin.Context) {
 					html.Class("card-body text-center"),
 					html.P(
 						html.Class("mb-3"),
-						html.Style("color: #495057;"),
+						html.Style("color: var(--bs-body-color);"),
 						gomponents.Text(
 							"Click the button below to authorize this application on Trakt.tv:",
 						),
@@ -622,7 +631,7 @@ func handleGetTraktAuthURL(c *gin.Context) {
 				),
 				html.Div(
 					html.Class("card border-0 mt-2"),
-					html.Style("background: #f8f9fa; border-radius: 6px;"),
+					html.Style("background: var(--bs-tertiary-bg); border-radius: 6px;"),
 					html.Div(
 						html.Class("card-body p-3"),
 						html.Label(
@@ -632,7 +641,7 @@ func handleGetTraktAuthURL(c *gin.Context) {
 						html.Textarea(
 							html.Class("form-control"),
 							html.Style(
-								"background: white; border: 1px solid #dee2e6; border-radius: 6px; font-family: monospace; font-size: 0.875rem;",
+								"background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 6px; font-family: monospace; font-size: 0.875rem;",
 							),
 							gomponents.Attr("readonly", "true"),
 							gomponents.Attr("rows", "3"),
@@ -654,7 +663,7 @@ func handleGetTraktAuthURL(c *gin.Context) {
 							html.Style("color: #0d6efd; font-size: 0.9rem;"),
 						),
 						html.Small(
-							html.Style("color: #495057; line-height: 1.4;"),
+							html.Style("color: var(--bs-body-color); line-height: 1.4;"),
 							html.Strong(gomponents.Text("Next Step: ")),
 							gomponents.Text(
 								"After authorization, copy the code from the redirect URL and use it in Step 2 below.",
@@ -674,6 +683,7 @@ func handleStoreTraktToken(c *gin.Context) {
 	authCode := c.PostForm("trakt_AuthCode")
 	if authCode == "" {
 		c.String(http.StatusOK, renderAlert("Please enter the authorization code", "warning"))
+
 		return
 	}
 
@@ -694,10 +704,7 @@ func handleStoreTraktToken(c *gin.Context) {
 		html.Class("card border-0 shadow-sm border-success mb-4"),
 
 		html.Div(
-			html.Class("card-header border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-			),
+			html.Class("card-header border-0 bg-success-subtle"),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(
@@ -722,7 +729,7 @@ func handleStoreTraktToken(c *gin.Context) {
 					html.Class("card-body p-3"),
 					html.P(
 						html.Class("mb-3"),
-						html.Style("color: #495057;"),
+						html.Style("color: var(--bs-body-color);"),
 						gomponents.Text(
 							"Your Trakt token has been stored successfully. The application now has access to your Trakt account.",
 						),
@@ -874,10 +881,7 @@ func handleRevokeTraktToken(c *gin.Context) {
 		html.Class("card border-0 shadow-sm border-success mb-4"),
 
 		html.Div(
-			html.Class("card-header border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-			),
+			html.Class("card-header border-0 bg-success-subtle"),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(
@@ -906,7 +910,7 @@ func handleRevokeTraktToken(c *gin.Context) {
 					),
 					html.P(
 						html.Class("mb-0"),
-						html.Style("color: #495057;"),
+						html.Style("color: var(--bs-body-color);"),
 						gomponents.Text(
 							"Your Trakt authentication has been revoked successfully. The application no longer has access to your Trakt account.",
 						),
@@ -935,6 +939,7 @@ func handleTestTraktAPI(c *gin.Context) {
 	token := traktToken()
 	if token == nil || token.AccessToken == "" {
 		c.String(http.StatusOK, renderAlert("No valid Trakt token available", "danger"))
+
 		return
 	}
 
@@ -952,6 +957,7 @@ func handleTestTraktAPI(c *gin.Context) {
 	}
 
 	var movieRows []gomponents.Node
+
 	for i, movie := range movies {
 		movieRows = append(movieRows,
 			html.Tr(
@@ -968,10 +974,7 @@ func handleTestTraktAPI(c *gin.Context) {
 		html.Class("card border-0 shadow-sm border-success mb-4"),
 
 		html.Div(
-			html.Class("card-header border-0"),
-			html.Style(
-				"background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 15px 15px 0 0;",
-			),
+			html.Class("card-header border-0 bg-success-subtle"),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(
@@ -996,7 +999,7 @@ func handleTestTraktAPI(c *gin.Context) {
 					html.Class("card-body p-3"),
 					html.P(
 						html.Class("mb-3"),
-						html.Style("color: #495057;"),
+						html.Style("color: var(--bs-body-color);"),
 						gomponents.Text(
 							fmt.Sprintf(
 								"Successfully retrieved %d popular movies from Trakt:",

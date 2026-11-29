@@ -66,7 +66,7 @@ func (d *lfmDuration) UnmarshalJSON(data []byte) error {
 	n, err := strconv.Atoi(s)
 	if err != nil {
 		*d = 0
-		return nil
+		return nil //nolint:nilerr // an unparsable number reads as 0
 	}
 
 	*d = lfmDuration(n)
@@ -110,18 +110,21 @@ type lfmChartTopArtistsResponse struct {
 // -------- chart.getTopTracks --------
 
 type lfmChartTrack struct {
-	Name       string `json:"name"`
-	Duration   string `json:"duration"`
-	Playcount  string `json:"playcount"`
-	Listeners  string `json:"listeners"`
-	MBID       string `json:"mbid"`
-	URL        string `json:"url"`
-	Streamable struct {
-		Text      string `json:"#text"`
-		Fulltrack string `json:"fulltrack"`
-	} `json:"streamable"`
-	Artist lfmChartArtist `json:"artist"`
-	Image  []lfmImage     `json:"image"`
+	Name       string                  `json:"name"`
+	Duration   string                  `json:"duration"`
+	Playcount  string                  `json:"playcount"`
+	Listeners  string                  `json:"listeners"`
+	MBID       string                  `json:"mbid"`
+	URL        string                  `json:"url"`
+	Streamable lfmChartTrackStreamable `json:"streamable"`
+	Artist     lfmChartArtist          `json:"artist"`
+	Image      []lfmImage              `json:"image"`
+}
+
+// lfmChartTrackStreamable is the Streamable part of lfmChartTrack.
+type lfmChartTrackStreamable struct {
+	Text      string `json:"#text"`
+	Fulltrack string `json:"fulltrack"`
 }
 
 type lfmChartTracksWrapper struct {
@@ -158,15 +161,18 @@ type lfmGeoTopTracksResponse struct {
 // -------- tag.getTopAlbums --------
 
 type lfmTagAlbum struct {
-	Name   string     `json:"name"`
-	MBID   string     `json:"mbid"`
-	URL    string     `json:"url"`
-	Image  []lfmImage `json:"image"`
-	Artist struct {
-		Name string `json:"name"`
-		MBID string `json:"mbid"`
-		URL  string `json:"url"`
-	} `json:"artist"`
+	Name   string            `json:"name"`
+	MBID   string            `json:"mbid"`
+	URL    string            `json:"url"`
+	Image  []lfmImage        `json:"image"`
+	Artist lfmTagAlbumArtist `json:"artist"`
+}
+
+// lfmTagAlbumArtist is the Artist part of lfmTagAlbum.
+type lfmTagAlbumArtist struct {
+	Name string `json:"name"`
+	MBID string `json:"mbid"`
+	URL  string `json:"url"`
 }
 
 type lfmTagAlbumsWrapper struct {
@@ -181,25 +187,34 @@ type lfmTagTopAlbumsResponse struct {
 // -------- artist.getInfo --------
 
 type lfmArtistInfo struct {
-	Name       string     `json:"name"`
-	MBID       string     `json:"mbid"`
-	URL        string     `json:"url"`
-	Image      []lfmImage `json:"image"`
-	Streamable string     `json:"streamable"`
-	OnTour     string     `json:"ontour"`
-	Stats      struct {
-		Listeners string `json:"listeners"`
-		Playcount string `json:"playcount"`
-	} `json:"stats"`
-	Similar struct {
-		Artist []struct {
-			Name  string     `json:"name"`
-			URL   string     `json:"url"`
-			Image []lfmImage `json:"image"`
-		} `json:"artist"`
-	} `json:"similar"`
-	Tags lfmTagList `json:"tags"`
-	Bio  lfmBio     `json:"bio"`
+	Name       string               `json:"name"`
+	MBID       string               `json:"mbid"`
+	URL        string               `json:"url"`
+	Image      []lfmImage           `json:"image"`
+	Streamable string               `json:"streamable"`
+	OnTour     string               `json:"ontour"`
+	Stats      lfmArtistInfoStats   `json:"stats"`
+	Similar    lfmArtistInfoSimilar `json:"similar"`
+	Tags       lfmTagList           `json:"tags"`
+	Bio        lfmBio               `json:"bio"`
+}
+
+// lfmArtistInfoStats is the Stats part of lfmArtistInfo.
+type lfmArtistInfoStats struct {
+	Listeners string `json:"listeners"`
+	Playcount string `json:"playcount"`
+}
+
+// lfmArtistInfoSimilar is the Similar part of lfmArtistInfo.
+type lfmArtistInfoSimilar struct {
+	Artist []lfmArtistInfoSimilarArtist `json:"artist"`
+}
+
+// lfmArtistInfoSimilarArtist is the Artist part of lfmArtistInfoSimilar.
+type lfmArtistInfoSimilarArtist struct {
+	Name  string     `json:"name"`
+	URL   string     `json:"url"`
+	Image []lfmImage `json:"image"`
 }
 
 type lfmArtistInfoResponse struct {
@@ -209,36 +224,48 @@ type lfmArtistInfoResponse struct {
 // -------- album.getInfo --------
 
 type lfmAlbumTrack struct {
-	Name       string      `json:"name"`
-	URL        string      `json:"url"`
-	Duration   lfmDuration `json:"duration"` // bare number or quoted string of seconds
-	Streamable struct {
-		Text      string `json:"#text"`
-		Fulltrack string `json:"fulltrack"`
-	} `json:"streamable"`
-	Attr struct {
-		Rank lfmDuration `json:"rank"` // bare number or quoted string
-	} `json:"@attr"`
-	Artist struct {
-		Name string `json:"name"`
-		MBID string `json:"mbid"`
-		URL  string `json:"url"`
-	} `json:"artist"`
+	Name       string                  `json:"name"`
+	URL        string                  `json:"url"`
+	Duration   lfmDuration             `json:"duration"` // bare number or quoted string of seconds
+	Streamable lfmAlbumTrackStreamable `json:"streamable"`
+	Attr       lfmAlbumTrackAttr       `json:"@attr"`
+	Artist     lfmAlbumTrackArtist     `json:"artist"`
+}
+
+// lfmAlbumTrackStreamable is the Streamable part of lfmAlbumTrack.
+type lfmAlbumTrackStreamable struct {
+	Text      string `json:"#text"`
+	Fulltrack string `json:"fulltrack"`
+}
+
+// lfmAlbumTrackAttr is the Attr part of lfmAlbumTrack.
+type lfmAlbumTrackAttr struct {
+	Rank lfmDuration `json:"rank"` // bare number or quoted string
+}
+
+// lfmAlbumTrackArtist is the Artist part of lfmAlbumTrack.
+type lfmAlbumTrackArtist struct {
+	Name string `json:"name"`
+	MBID string `json:"mbid"`
+	URL  string `json:"url"`
 }
 
 type lfmAlbumInfo struct {
-	Name   string `json:"name"`
-	Artist string `json:"artist"`
-	MBID   string `json:"mbid"`
-	URL    string `json:"url"`
-	Image  []lfmImage
-	Tracks struct {
-		Track []lfmAlbumTrack `json:"track"`
-	} `json:"tracks"`
-	Tags      lfmTagList `json:"tags"`
-	Wiki      lfmWiki    `json:"wiki"`
-	Listeners string     `json:"listeners"`
-	Playcount string     `json:"playcount"`
+	Name      string `json:"name"`
+	Artist    string `json:"artist"`
+	MBID      string `json:"mbid"`
+	URL       string `json:"url"`
+	Image     []lfmImage
+	Tracks    lfmAlbumInfoTracks `json:"tracks"`
+	Tags      lfmTagList         `json:"tags"`
+	Wiki      lfmWiki            `json:"wiki"`
+	Listeners string             `json:"listeners"`
+	Playcount string             `json:"playcount"`
+}
+
+// lfmAlbumInfoTracks is the Tracks part of lfmAlbumInfo.
+type lfmAlbumInfoTracks struct {
+	Track []lfmAlbumTrack `json:"track"`
 }
 
 type lfmAlbumInfoResponse struct {
@@ -257,17 +284,26 @@ type lfmArtistSearchResult struct {
 }
 
 type lfmArtistSearchResponse struct {
-	Results struct {
-		ArtistMatches struct {
-			Artist []lfmArtistSearchResult `json:"artist"`
-		} `json:"artistmatches"`
-		Attr struct {
-			For string `json:"for"`
-		} `json:"@attr"`
-		OpenSearchTotalResults string `json:"opensearch:totalResults"`
-		OpenSearchStartIndex   string `json:"opensearch:startIndex"`
-		OpenSearchItemsPerPage string `json:"opensearch:itemsPerPage"`
-	} `json:"results"`
+	Results lfmArtistSearchResponseResults `json:"results"`
+}
+
+// lfmArtistSearchResponseResults is the Results part of lfmArtistSearchResponse.
+type lfmArtistSearchResponseResults struct {
+	ArtistMatches          lfmArtistSearchResponseResultsArtistMatches `json:"artistmatches"`
+	Attr                   lfmArtistSearchResponseResultsAttr          `json:"@attr"`
+	OpenSearchTotalResults string                                      `json:"opensearch:totalResults"`
+	OpenSearchStartIndex   string                                      `json:"opensearch:startIndex"`
+	OpenSearchItemsPerPage string                                      `json:"opensearch:itemsPerPage"`
+}
+
+// lfmArtistSearchResponseResultsArtistMatches is the ArtistMatches part of lfmArtistSearchResponseResults.
+type lfmArtistSearchResponseResultsArtistMatches struct {
+	Artist []lfmArtistSearchResult `json:"artist"`
+}
+
+// lfmArtistSearchResponseResultsAttr is the Attr part of lfmArtistSearchResponseResults.
+type lfmArtistSearchResponseResultsAttr struct {
+	For string `json:"for"`
 }
 
 // -------- album.search --------
@@ -282,14 +318,20 @@ type lfmAlbumSearchResult struct {
 }
 
 type lfmAlbumSearchResponse struct {
-	Results struct {
-		AlbumMatches struct {
-			Album []lfmAlbumSearchResult `json:"album"`
-		} `json:"albummatches"`
-		OpenSearchTotalResults string `json:"opensearch:totalResults"`
-		OpenSearchStartIndex   string `json:"opensearch:startIndex"`
-		OpenSearchItemsPerPage string `json:"opensearch:itemsPerPage"`
-	} `json:"results"`
+	Results lfmAlbumSearchResponseResults `json:"results"`
+}
+
+// lfmAlbumSearchResponseResults is the Results part of lfmAlbumSearchResponse.
+type lfmAlbumSearchResponseResults struct {
+	AlbumMatches           lfmAlbumSearchResponseResultsAlbumMatches `json:"albummatches"`
+	OpenSearchTotalResults string                                    `json:"opensearch:totalResults"`
+	OpenSearchStartIndex   string                                    `json:"opensearch:startIndex"`
+	OpenSearchItemsPerPage string                                    `json:"opensearch:itemsPerPage"`
+}
+
+// lfmAlbumSearchResponseResultsAlbumMatches is the AlbumMatches part of lfmAlbumSearchResponseResults.
+type lfmAlbumSearchResponseResultsAlbumMatches struct {
+	Album []lfmAlbumSearchResult `json:"album"`
 }
 
 // -------- ChartEntry (shared result type) --------

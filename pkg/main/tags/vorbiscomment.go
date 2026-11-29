@@ -146,26 +146,56 @@ var vorbisFields = []vorbisField{
 
 		return formatPaddedNum(t.TotalTracks, t.TotalTracks)
 	}},
-	{[]string{"DISCNUMBER", "DISC"}, func(t *AudioTags) string { return vorbisPositive(t.DiscNumber) }},
-	{[]string{"DISCTOTAL", "TOTALDISCS", "DISCC"}, func(t *AudioTags) string { return vorbisPositive(t.TotalDiscs) }},
+	{
+		[]string{"DISCNUMBER", "DISC"},
+		func(t *AudioTags) string { return vorbisPositive(t.DiscNumber) },
+	},
+	{
+		[]string{"DISCTOTAL", "TOTALDISCS", "DISCC"},
+		func(t *AudioTags) string { return vorbisPositive(t.TotalDiscs) },
+	},
 	{[]string{"COMMENT", "DESCRIPTION"}, func(t *AudioTags) string { return t.Comment }},
 	{[]string{"COMPOSER"}, func(t *AudioTags) string { return t.Composer }},
 	{[]string{"CONDUCTOR"}, func(t *AudioTags) string { return t.Conductor }},
 	{[]string{"LABEL", "ORGANIZATION", "PUBLISHER"}, func(t *AudioTags) string { return t.Label }},
-	{[]string{"CATALOGNUMBER", "CATALOG", "LABELNO"}, func(t *AudioTags) string { return t.CatalogNum }},
+	{
+		[]string{"CATALOGNUMBER", "CATALOG", "LABELNO"},
+		func(t *AudioTags) string { return t.CatalogNum },
+	},
 	{[]string{"ISRC"}, func(t *AudioTags) string { return t.ISRC }},
 	{[]string{"LYRICS", "UNSYNCEDLYRICS"}, func(t *AudioTags) string { return t.Lyrics }},
 	{[]string{"COPYRIGHT"}, func(t *AudioTags) string { return t.Copyright }},
-	{[]string{"MUSICBRAINZ_TRACKID", "MUSICBRAINZ_RECORDINGID"}, func(t *AudioTags) string { return t.MBRecordingID }},
-	{[]string{"MUSICBRAINZ_ALBUMID", "MUSICBRAINZ_RELEASEID"}, func(t *AudioTags) string { return t.MBReleaseID }},
-	{[]string{"MUSICBRAINZ_RELEASEGROUPID"}, func(t *AudioTags) string { return t.MBReleaseGroupID }},
+	{
+		[]string{"MUSICBRAINZ_TRACKID", "MUSICBRAINZ_RECORDINGID"},
+		func(t *AudioTags) string { return t.MBRecordingID },
+	},
+	{
+		[]string{"MUSICBRAINZ_ALBUMID", "MUSICBRAINZ_RELEASEID"},
+		func(t *AudioTags) string { return t.MBReleaseID },
+	},
+	{
+		[]string{"MUSICBRAINZ_RELEASEGROUPID"},
+		func(t *AudioTags) string { return t.MBReleaseGroupID },
+	},
 	{[]string{"MUSICBRAINZ_ARTISTID"}, func(t *AudioTags) string { return t.MBArtistID }},
 	{[]string{"MUSICBRAINZ_ALBUMARTISTID"}, func(t *AudioTags) string { return t.MBAlbumArtistID }},
 	{[]string{"ACOUSTID_ID"}, func(t *AudioTags) string { return t.AcoustID }},
-	{[]string{"REPLAYGAIN_TRACK_GAIN"}, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrack, "%.2f dB") }},
-	{[]string{"REPLAYGAIN_TRACK_PEAK"}, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrackPeak, "%.6f") }},
-	{[]string{"REPLAYGAIN_ALBUM_GAIN"}, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbum, "%.2f dB") }},
-	{[]string{"REPLAYGAIN_ALBUM_PEAK"}, func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbumPeak, "%.6f") }},
+	{
+		[]string{"REPLAYGAIN_TRACK_GAIN"},
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrack, "%.2f dB") },
+	},
+	{
+		[]string{"REPLAYGAIN_TRACK_PEAK"},
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainTrackPeak, "%.6f") },
+	},
+	{
+		[]string{"REPLAYGAIN_ALBUM_GAIN"},
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbum, "%.2f dB") },
+	},
+	{
+		[]string{"REPLAYGAIN_ALBUM_PEAK"},
+		func(t *AudioTags) string { return vorbisFloat(t.ReplayGainAlbumPeak, "%.6f") },
+	},
 }
 
 // vorbisCommentUpdate returns the comments to write for tags as "KEY=value"
@@ -215,9 +245,11 @@ func parseVorbisCommentList(data []byte) (vendor string, comments []string, rest
 	}
 
 	vendor = string(data[off : off+vendorLen])
+
 	off += vendorLen
 
 	count := uint64(binary.LittleEndian.Uint32(data[off : off+4]))
+
 	off += 4
 
 	// Each comment needs at least its 4-byte length; this also bounds the
@@ -234,6 +266,7 @@ func parseVorbisCommentList(data []byte) (vendor string, comments []string, rest
 		}
 
 		l := uint64(binary.LittleEndian.Uint32(data[off : off+4]))
+
 		off += 4
 
 		if off+l > n {
@@ -241,6 +274,7 @@ func parseVorbisCommentList(data []byte) (vendor string, comments []string, rest
 		}
 
 		comments = append(comments, string(data[off:off+l]))
+
 		off += l
 	}
 

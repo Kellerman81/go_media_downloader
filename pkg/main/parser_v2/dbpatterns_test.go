@@ -9,7 +9,11 @@ func TestRegression_MatchStringAllOccurrences(t *testing.T) {
 		Audios: []DBPattern{{Name: "DD", Strings: []string{"dd"}}},
 	}
 
-	if name, idx, _ := ps.MatchString("Eddie.Murphy.DD.5.1", PatternTypeAudio); name != "DD" || idx != 13 {
+	if name, idx, _ := ps.MatchString(
+		"Eddie.Murphy.DD.5.1",
+		PatternTypeAudio,
+	); name != "DD" ||
+		idx != 13 {
 		t.Errorf("MatchString = %q at %d, want DD at 13", name, idx)
 	}
 

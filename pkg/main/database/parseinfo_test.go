@@ -24,22 +24,60 @@ func seedMusic(t *testing.T) {
 
 	db := useMigratedMainDB(t)
 
-	mustExec(t, db, "insert into dbartists (id, name, sort_name, slug) values (1, 'Pink Floyd', 'Floyd, Pink', 'pink-floyd')")
-	mustExec(t, db, "insert into dbartists (id, name, slug) values (2, 'Various Artists', 'various-artists')")
+	mustExec(
+		t,
+		db,
+		"insert into dbartists (id, name, sort_name, slug) values (1, 'Pink Floyd', 'Floyd, Pink', 'pink-floyd')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbartists (id, name, slug) values (2, 'Various Artists', 'various-artists')",
+	)
 	mustExec(t, db, "insert into dbartists (id, name, slug) values (3, 'Prince', 'prince')")
-	mustExec(t, db, "insert into dbartist_aliases (dbartist_id, alias, slug) values (3, 'The Artist Formerly Known as Prince', 'the-artist-formerly-known-as-prince')")
+	mustExec(
+		t,
+		db,
+		"insert into dbartist_aliases (dbartist_id, alias, slug) values (3, 'The Artist Formerly Known as Prince', 'the-artist-formerly-known-as-prince')",
+	)
 
 	mustExec(t, db, "insert into dbalbums (id, title, slug) values (10, 'The Wall', 'the-wall')")
-	mustExec(t, db, "insert into dbalbums (id, title, slug) values (11, 'Wish You Were Here', 'wish-you-were-here')")
-	mustExec(t, db, "insert into dbalbums (id, title, slug) values (12, 'Bravo Hits 58', 'bravo-hits-58')")
-	mustExec(t, db, "insert into dbalbums (id, title, slug) values (13, 'Purple Rain', 'purple-rain')")
-	mustExec(t, db, "insert into dbalbum_titles (dbalbum_id, title, slug) values (11, 'WYWH', 'wywh')")
+	mustExec(
+		t,
+		db,
+		"insert into dbalbums (id, title, slug) values (11, 'Wish You Were Here', 'wish-you-were-here')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbalbums (id, title, slug) values (12, 'Bravo Hits 58', 'bravo-hits-58')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbalbums (id, title, slug) values (13, 'Purple Rain', 'purple-rain')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbalbum_titles (dbalbum_id, title, slug) values (11, 'WYWH', 'wywh')",
+	)
 
 	for _, link := range [][2]int{{10, 1}, {11, 1}, {12, 2}, {13, 3}} {
-		mustExec(t, db, "insert into dbalbum_artists (dbalbum_id, dbartist_id) values (?, ?)", link[0], link[1])
+		mustExec(
+			t,
+			db,
+			"insert into dbalbum_artists (dbalbum_id, dbartist_id) values (?, ?)",
+			link[0],
+			link[1],
+		)
 	}
 
-	mustExec(t, db, "insert into albums (id, dbalbum_id, listname, rootpath, quality_profile) values (100, 10, 'Rock', '/data/music/Pink Floyd/The Wall', 'lossless')")
+	mustExec(
+		t,
+		db,
+		"insert into albums (id, dbalbum_id, listname, rootpath, quality_profile) values (100, 10, 'Rock', '/data/music/Pink Floyd/The Wall', 'lossless')",
+	)
 }
 
 func TestFindDbalbumByArtistFirst(t *testing.T) {
@@ -56,7 +94,11 @@ func TestFindDbalbumByArtistFirst(t *testing.T) {
 		{"Pink Floyd - WYWH", 11, "Pink Floyd"},                       // alternate title
 		{"floyd, pink - the wall", 10, "floyd, pink"},                 // sort name
 		{"Pink Floyd - The Wall Deluxe Experience", 10, "Pink Floyd"}, // prefix match
-		{"The Artist Formerly Known as Prince - Purple Rain", 13, "The Artist Formerly Known as Prince"},
+		{
+			"The Artist Formerly Known as Prince - Purple Rain",
+			13,
+			"The Artist Formerly Known as Prince",
+		},
 		{"VA - Bravo Hits Vol. 58", 12, "Various Artists"}, // VA is expanded
 		// A later volume of a stored title is a different release.
 		{"Pink Floyd - The Wall Part 2", 0, ""},
@@ -137,14 +179,22 @@ func TestFindDbaudiobookByAuthorFirst(t *testing.T) {
 	m.FindDbaudiobookByAuthorFirstFromWantedList([]string{"fantasy"})
 
 	if m.DbaudiobookID != 10 || m.AudiobookID != 100 {
-		t.Errorf("wanted list: DbaudiobookID = %d, AudiobookID = %d, want 10, 100", m.DbaudiobookID, m.AudiobookID)
+		t.Errorf(
+			"wanted list: DbaudiobookID = %d, AudiobookID = %d, want 10, 100",
+			m.DbaudiobookID,
+			m.AudiobookID,
+		)
 	}
 
 	m = ParseInfo{File: "Stephen Fry - Mythos [ungekürzt]"}
 	m.FindDbaudiobookByAuthorFirstFromWantedList([]string{"Fantasy"})
 
 	if m.DbaudiobookID != 10 || m.AudiobookID != 100 {
-		t.Errorf("wanted list brackets: DbaudiobookID = %d, AudiobookID = %d", m.DbaudiobookID, m.AudiobookID)
+		t.Errorf(
+			"wanted list brackets: DbaudiobookID = %d, AudiobookID = %d",
+			m.DbaudiobookID,
+			m.AudiobookID,
+		)
 	}
 
 	m = ParseInfo{File: "Stephen Fry - Heroes"}
@@ -178,14 +228,34 @@ func TestStripTrailingBrackets(t *testing.T) {
 func TestFindDbbookReleaseNames(t *testing.T) {
 	db := useMigratedMainDB(t)
 
-	mustExec(t, db, "insert into dbauthors (id, name, slug) values (1, 'Ken Follett', 'ken-follett')")
-	mustExec(t, db, "insert into dbbooks (id, title, slug) values (1, 'The Pillars of the Earth', 'the-pillars-of-the-earth'), "+
-		"(2, 'Eye of the Needle', 'eye-of-the-needle'), (3, 'Never', 'never'), (4, 'Armor of Light', 'armor-of-light'), "+
-		"(5, 'Edge of Eternity', 'edge-of-eternity'), (6, 'The Hammer of Eden', 'the-hammer-of-eden'), (7, 'Kingsbridge', 'kingsbridge')")
-	mustExec(t, db, "insert into dbbook_titles (dbbook_id, title, slug, region) values (1, 'Die Säulen der Erde', 'die-saeulen-der-erde', 'de'), "+
-		"(2, 'Die Nadel', 'die-nadel', 'de')")
-	mustExec(t, db, "insert into dbbook_authors (dbbook_id, dbauthor_id) values (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1)")
-	mustExec(t, db, "insert into books (id, dbbook_id, listname) values (101, 1, 'Book Library'), (102, 2, 'Book Library'), (103, 3, 'Book Library')")
+	mustExec(
+		t,
+		db,
+		"insert into dbauthors (id, name, slug) values (1, 'Ken Follett', 'ken-follett')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbbooks (id, title, slug) values (1, 'The Pillars of the Earth', 'the-pillars-of-the-earth'), "+
+			"(2, 'Eye of the Needle', 'eye-of-the-needle'), (3, 'Never', 'never'), (4, 'Armor of Light', 'armor-of-light'), "+
+			"(5, 'Edge of Eternity', 'edge-of-eternity'), (6, 'The Hammer of Eden', 'the-hammer-of-eden'), (7, 'Kingsbridge', 'kingsbridge')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbbook_titles (dbbook_id, title, slug, region) values (1, 'Die Säulen der Erde', 'die-saeulen-der-erde', 'de'), "+
+			"(2, 'Die Nadel', 'die-nadel', 'de')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbbook_authors (dbbook_id, dbauthor_id) values (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1)",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into books (id, dbbook_id, listname) values (101, 1, 'Book Library'), (102, 2, 'Book Library'), (103, 3, 'Book Library')",
+	)
 
 	for raw, want := range map[string]uint{
 		"Follett, Ken - Kingsbridge 01 - Die Saeulen der Erde":                      1,
@@ -226,7 +296,13 @@ func TestFindDbbookReleaseNames(t *testing.T) {
 		m.FindDbbookByAuthorFirstFromWantedList([]string{"Book Library"})
 
 		if m.DbbookID != want[0] || m.BookID != want[1] {
-			t.Errorf("wanted list %q: DbbookID = %d, BookID = %d, want %v", raw, m.DbbookID, m.BookID, want)
+			t.Errorf(
+				"wanted list %q: DbbookID = %d, BookID = %d, want %v",
+				raw,
+				m.DbbookID,
+				m.BookID,
+				want,
+			)
 		}
 	}
 }
@@ -263,12 +339,32 @@ func TestBookTitleCandidates(t *testing.T) {
 func TestFindDbbookByAuthorFirst(t *testing.T) {
 	db := useMigratedMainDB(t)
 
-	mustExec(t, db, "insert into dbauthors (id, name, slug) values (1, 'Brandon Sanderson', 'brandon-sanderson')")
-	mustExec(t, db, "insert into dbbooks (id, title, slug) values (10, 'The Way of Kings', 'the-way-of-kings')")
-	mustExec(t, db, "insert into dbbooks (id, title, slug) values (11, 'Words of Radiance', 'words-of-radiance')")
-	mustExec(t, db, "insert into dbbook_titles (dbbook_id, title, slug) values (11, 'Stormlight 2', 'stormlight-2')")
+	mustExec(
+		t,
+		db,
+		"insert into dbauthors (id, name, slug) values (1, 'Brandon Sanderson', 'brandon-sanderson')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbbooks (id, title, slug) values (10, 'The Way of Kings', 'the-way-of-kings')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbbooks (id, title, slug) values (11, 'Words of Radiance', 'words-of-radiance')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbbook_titles (dbbook_id, title, slug) values (11, 'Stormlight 2', 'stormlight-2')",
+	)
 	mustExec(t, db, "insert into dbbooks (id, title, slug) values (12, 'Elantris', 'elantris')")
-	mustExec(t, db, "insert into dbbook_authors (dbbook_id, dbauthor_id) values (10, 1), (11, 1), (12, 1)")
+	mustExec(
+		t,
+		db,
+		"insert into dbbook_authors (dbbook_id, dbauthor_id) values (10, 1), (11, 1), (12, 1)",
+	)
 	mustExec(t, db, "insert into books (id, dbbook_id, listname) values (100, 10, 'Fantasy')")
 
 	tests := []struct {
@@ -305,7 +401,11 @@ func TestFindDbbookByAuthorFirst(t *testing.T) {
 	m.FindDbbookByAuthorFirstFromWantedList([]string{"Fantasy"})
 
 	if m.DbbookID != 10 || m.BookID != 100 {
-		t.Errorf("wanted list prefix: DbbookID = %d, BookID = %d, want 10, 100", m.DbbookID, m.BookID)
+		t.Errorf(
+			"wanted list prefix: DbbookID = %d, BookID = %d, want 10, 100",
+			m.DbbookID,
+			m.BookID,
+		)
 	}
 
 	m = ParseInfo{File: "Brandon Sanderson - The Way of Kings Book 2"}
@@ -515,7 +615,12 @@ func TestParseInfoPoolMissListID(t *testing.T) {
 	defer m.Close()
 
 	if m.ListID != -1 || m.Retail || len(m.Episodes) != 0 {
-		t.Fatalf("recycled ParseInfo not reset: ListID=%d Retail=%v Episodes=%v", m.ListID, m.Retail, m.Episodes)
+		t.Fatalf(
+			"recycled ParseInfo not reset: ListID=%d Retail=%v Episodes=%v",
+			m.ListID,
+			m.Retail,
+			m.Episodes,
+		)
 	}
 }
 
@@ -523,8 +628,16 @@ func TestSetDBEpisodeIDfromMIgnoresEmptyIdentifier(t *testing.T) {
 	db := useMigratedMainDB(t)
 
 	mustExec(t, db, "insert into dbseries (id, seriename) values (1, 'Show')")
-	mustExec(t, db, "insert into dbserie_episodes (id, dbserie_id, season, episode, identifier) values (1, 1, '', '', '')")
-	mustExec(t, db, "insert into dbserie_episodes (id, dbserie_id, season, episode, identifier) values (2, 1, '1', '2', 'S01E02')")
+	mustExec(
+		t,
+		db,
+		"insert into dbserie_episodes (id, dbserie_id, season, episode, identifier) values (1, 1, '', '', '')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbserie_episodes (id, dbserie_id, season, episode, identifier) values (2, 1, '1', '2', 'S01E02')",
+	)
 
 	m := ParseInfo{DbserieID: 1, ListID: -1}
 	m.SetDBEpisodeIDfromM()
@@ -545,12 +658,28 @@ func TestAlbumAndBookCreditChecks(t *testing.T) {
 	db := useMigratedMainDB(t)
 
 	mustExec(t, db, "insert into dbartists (id, name, slug) values (1, 'Prince', 'prince')")
-	mustExec(t, db, "insert into dbartist_aliases (dbartist_id, alias, slug) values (1, 'The Artist', 'the-artist')")
-	mustExec(t, db, "insert into dbalbums (id, title, slug) values (1, 'Emancipation', 'emancipation')")
+	mustExec(
+		t,
+		db,
+		"insert into dbartist_aliases (dbartist_id, alias, slug) values (1, 'The Artist', 'the-artist')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbalbums (id, title, slug) values (1, 'Emancipation', 'emancipation')",
+	)
 	mustExec(t, db, "insert into dbalbum_artists (dbalbum_id, dbartist_id) values (1, 1)")
 
-	mustExec(t, db, "insert into dbauthors (id, name, slug) values (1, 'Main Author', 'main-author'), (2, 'Co Author', 'co-author')")
-	mustExec(t, db, "insert into dbbooks (id, title, slug, dbauthor_id) values (1, 'Joint Work', 'joint-work', 1)")
+	mustExec(
+		t,
+		db,
+		"insert into dbauthors (id, name, slug) values (1, 'Main Author', 'main-author'), (2, 'Co Author', 'co-author')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbbooks (id, title, slug, dbauthor_id) values (1, 'Joint Work', 'joint-work', 1)",
+	)
 	mustExec(t, db, "insert into dbbook_authors (dbbook_id, dbauthor_id) values (1, 2)")
 
 	for _, tt := range []struct {
@@ -625,7 +754,13 @@ func TestParsegroup(t *testing.T) {
 	m.Parsegroup("extended", false, []string{"extended"})
 
 	if m.Resolution != "1080p" || m.Quality != "BluRay" || m.Codec != "x264" || m.Audio != "DTS" {
-		t.Errorf("got resolution=%q quality=%q codec=%q audio=%q", m.Resolution, m.Quality, m.Codec, m.Audio)
+		t.Errorf(
+			"got resolution=%q quality=%q codec=%q audio=%q",
+			m.Resolution,
+			m.Quality,
+			m.Codec,
+			m.Audio,
+		)
 	}
 
 	if !m.Proper || m.Repack || m.Extended {
@@ -813,7 +948,11 @@ func TestPrefixTitleMatch(t *testing.T) {
 		{"Cabin Fever 2 (2012) MP3", "Cabin Fever", false},
 		// Edition, year, catalog and scene tags still match.
 		{"Bravo Hits", "Bravo Hits", true},
-		{"All Killer No Filler-25th Anniversary Edition-Remastered-CD-FLAC", "All Killer No Filler", true},
+		{
+			"All Killer No Filler-25th Anniversary Edition-Remastered-CD-FLAC",
+			"All Killer No Filler",
+			true,
+		},
 		{"Triple 9 (Original Motion Picture Soundtrack)-WEB", "Triple 9", true},
 		{"Helden der Schlacht (Die Rom-Serie 18) [ungekürzt]", "Helden der Schlacht", true},
 		{"Top 50 Rock Vibes 2024", "Top 50", true},
@@ -854,7 +993,12 @@ func TestLongestPrefixMatch(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		if got := longestPrefixMatch(tt.release, logger.StringToSlugCached(tt.release), len(stored), get); got != tt.want {
+		if got := longestPrefixMatch(
+			tt.release,
+			logger.StringToSlugCached(tt.release),
+			len(stored),
+			get,
+		); got != tt.want {
 			t.Errorf("longestPrefixMatch(%q) = %d, want %d", tt.release, got, tt.want)
 		}
 	}
@@ -894,9 +1038,21 @@ func TestRegexGetMatchesStr1(t *testing.T) {
 	SetStaticRegexp(strRegexSeriesTitle)
 	SetStaticRegexp(strRegexSeriesTitleDate)
 
-	mustExec(t, db, "insert into dbseries (id, seriename, slug) values (1, 'The Daily Show', 'the-daily-show')")
-	mustExec(t, db, "insert into dbseries (id, seriename, slug) values (2, 'Grey''s Anatomy', 'greys-anatomy')")
-	mustExec(t, db, "insert into dbserie_alternates (dbserie_id, title, slug) values (2, 'Die jungen Ärzte', 'die-jungen-arzte')")
+	mustExec(
+		t,
+		db,
+		"insert into dbseries (id, seriename, slug) values (1, 'The Daily Show', 'the-daily-show')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbseries (id, seriename, slug) values (2, 'Grey''s Anatomy', 'greys-anatomy')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbserie_alternates (dbserie_id, title, slug) values (2, 'Die jungen Ärzte', 'die-jungen-arzte')",
+	)
 
 	series := &config.MediaTypeConfig{IsType: config.MediaTypeSeries}
 
@@ -919,7 +1075,12 @@ func TestRegexGetMatchesStr1(t *testing.T) {
 		m.RegexGetMatchesStr1(series)
 
 		if m.DbserieID != tt.want {
-			t.Errorf("RegexGetMatchesStr1(%q) DbserieID = %d, want %d", tt.file, m.DbserieID, tt.want)
+			t.Errorf(
+				"RegexGetMatchesStr1(%q) DbserieID = %d, want %d",
+				tt.file,
+				m.DbserieID,
+				tt.want,
+			)
 		}
 	}
 }
@@ -929,20 +1090,68 @@ func TestPreferOriginalDbserie(t *testing.T) {
 
 	// Shaped like production: the 1998 show's main name is its German title,
 	// so the bare "Charmed" name lookup hits the 2018 remake first.
-	mustExec(t, db, "insert into dbseries (id, seriename, slug, firstaired) values (48, 'Charmed - Zauberhafte Hexen', 'charmed-zauberhafte-hexen', '1998-10-07')")
-	mustExec(t, db, "insert into dbseries (id, seriename, slug, firstaired) values (49, 'Charmed', 'charmed', '2018-10-14')")
-	mustExec(t, db, "insert into dbserie_alternates (dbserie_id, title, slug) values (48, 'Charmed', 'charmed')")
-	mustExec(t, db, "insert into dbserie_alternates (dbserie_id, title, slug) values (49, 'Charmed (2018)', 'charmed-2018')")
-	mustExec(t, db, "insert into dbserie_alternates (dbserie_id, title, slug) values (48, 'Charmed (1998)', 'charmed-1998')")
-	mustExec(t, db, "insert into dbseries (id, seriename, slug, firstaired) values (105, 'MacGyver', 'macgyver', '2016-09-23')")
-	mustExec(t, db, "insert into dbseries (id, seriename, slug, firstaired) values (263, 'MacGyver', 'macgyver', '1985-09-29')")
-	mustExec(t, db, "insert into dbserie_alternates (dbserie_id, title, slug) values (105, 'MacGyver 2016', 'macgyver-2016')")
-	mustExec(t, db, "insert into dbserie_alternates (dbserie_id, title, slug) values (263, 'MacGyver (1985)', 'macgyver-1985')")
+	mustExec(
+		t,
+		db,
+		"insert into dbseries (id, seriename, slug, firstaired) values (48, 'Charmed - Zauberhafte Hexen', 'charmed-zauberhafte-hexen', '1998-10-07')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbseries (id, seriename, slug, firstaired) values (49, 'Charmed', 'charmed', '2018-10-14')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbserie_alternates (dbserie_id, title, slug) values (48, 'Charmed', 'charmed')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbserie_alternates (dbserie_id, title, slug) values (49, 'Charmed (2018)', 'charmed-2018')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbserie_alternates (dbserie_id, title, slug) values (48, 'Charmed (1998)', 'charmed-1998')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbseries (id, seriename, slug, firstaired) values (105, 'MacGyver', 'macgyver', '2016-09-23')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbseries (id, seriename, slug, firstaired) values (263, 'MacGyver', 'macgyver', '1985-09-29')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbserie_alternates (dbserie_id, title, slug) values (105, 'MacGyver 2016', 'macgyver-2016')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbserie_alternates (dbserie_id, title, slug) values (263, 'MacGyver (1985)', 'macgyver-1985')",
+	)
 	// A title shared only through a stray alias: no year-qualified names, so
 	// the main-name hit stands although the alias owner is older.
-	mustExec(t, db, "insert into dbseries (id, seriename, slug, firstaired) values (144, 'Quantico', 'quantico', '2015-08-30')")
-	mustExec(t, db, "insert into dbseries (id, seriename, slug, firstaired) values (246, 'Criminal Minds', 'criminal-minds', '2005-09-22')")
-	mustExec(t, db, "insert into dbserie_alternates (dbserie_id, title, slug) values (246, 'Quantico', 'quantico')")
+	mustExec(
+		t,
+		db,
+		"insert into dbseries (id, seriename, slug, firstaired) values (144, 'Quantico', 'quantico', '2015-08-30')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbseries (id, seriename, slug, firstaired) values (246, 'Criminal Minds', 'criminal-minds', '2005-09-22')",
+	)
+	mustExec(
+		t,
+		db,
+		"insert into dbserie_alternates (dbserie_id, title, slug) values (246, 'Quantico', 'quantico')",
+	)
 
 	tests := []struct {
 		title string
@@ -989,7 +1198,14 @@ func TestEpisodeNumbers(t *testing.T) {
 
 		season, episodes := m.EpisodeNumbers()
 		if season != tt.wantSeason || !slices.Equal(episodes, tt.wantEpisodes) {
-			t.Errorf("%s: season %q episodes %v, want %q %v", tt.identifier, season, episodes, tt.wantSeason, tt.wantEpisodes)
+			t.Errorf(
+				"%s: season %q episodes %v, want %q %v",
+				tt.identifier,
+				season,
+				episodes,
+				tt.wantSeason,
+				tt.wantEpisodes,
+			)
 		}
 	}
 }
@@ -1012,7 +1228,10 @@ func TestFileDetails(t *testing.T) {
 		t.Errorf("probed bitrate not kept: %d", bitrate)
 	}
 
-	if size, bitrate, langs := (&ParseInfo{}).FileDetails(filepath.Join(t.TempDir(), "gone")); size != 0 || bitrate != 0 || langs != "" {
+	if size, bitrate, langs := (&ParseInfo{}).FileDetails(
+		filepath.Join(t.TempDir(), "gone"),
+	); size != 0 || bitrate != 0 ||
+		langs != "" {
 		t.Errorf("missing file: %d %d %q", size, bitrate, langs)
 	}
 }

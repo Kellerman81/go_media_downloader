@@ -1,9 +1,10 @@
 package database
 
 import (
+	"context"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -33,7 +34,7 @@ func useMigratedTestDB(schemaDir string, target **sqlx.DB) (func(), error) {
 		return nil, os.ErrNotExist
 	}
 
-	sort.Strings(files)
+	slices.Sort(files)
 
 	db, err := sqlx.Open("sqlite", ":memory:")
 	if err != nil {
@@ -46,11 +47,13 @@ func useMigratedTestDB(schemaDir string, target **sqlx.DB) (func(), error) {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			db.Close()
+
 			return nil, err
 		}
 
-		if _, err := db.Exec(string(b)); err != nil {
+		if _, err := db.ExecContext(context.Background(), string(b)); err != nil {
 			db.Close()
+
 			return nil, err
 		}
 	}
@@ -60,12 +63,15 @@ func useMigratedTestDB(schemaDir string, target **sqlx.DB) (func(), error) {
 	cache.ristrettoStmt.Clear()
 
 	prev := *target
+
 	*target = db
 
 	return func() {
 		// Statements are cached by SQL text; drop the ones bound to this db.
 		cache.ristrettoStmt.Clear()
+
 		*target = prev
+
 		db.Close()
 	}, nil
 }

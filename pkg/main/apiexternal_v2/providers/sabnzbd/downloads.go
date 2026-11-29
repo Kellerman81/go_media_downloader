@@ -55,18 +55,27 @@ func historyState(status string) string {
 
 // DownloadStates implements apiexternal_v2.DownloadStateLister with the
 // queue and the last 500 history entries, keyed by nzo_id.
-func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v2.DownloadState, error) {
+func (p *Provider) DownloadStates(
+	ctx context.Context,
+) (map[string]apiexternal_v2.DownloadState, error) {
 	var queue sabQueueResult
 	if err := p.getJSON(ctx, url.Values{"mode": {"queue"}, "limit": {"500"}}, &queue); err != nil {
 		return nil, err
 	}
 
 	var history sabHistoryResult
-	if err := p.getJSON(ctx, url.Values{"mode": {"history"}, "limit": {"500"}}, &history); err != nil {
+	if err := p.getJSON(
+		ctx,
+		url.Values{"mode": {"history"}, "limit": {"500"}},
+		&history,
+	); err != nil {
 		return nil, err
 	}
 
-	out := make(map[string]apiexternal_v2.DownloadState, len(queue.Queue.Slots)+len(history.History.Slots))
+	out := make(
+		map[string]apiexternal_v2.DownloadState,
+		len(queue.Queue.Slots)+len(history.History.Slots),
+	)
 
 	for _, slot := range queue.Queue.Slots {
 		t := p.convertSlotToTorrentInfo(slot)
@@ -82,7 +91,11 @@ func (p *Provider) DownloadStates(ctx context.Context) (map[string]apiexternal_v
 	}
 
 	for _, slot := range history.History.Slots {
-		s := apiexternal_v2.DownloadState{Name: slot.Name, State: historyState(slot.Status), Message: slot.FailMessage}
+		s := apiexternal_v2.DownloadState{
+			Name:    slot.Name,
+			State:   historyState(slot.Status),
+			Message: slot.FailMessage,
+		}
 		if s.State == apiexternal_v2.DownloadCompleted {
 			s.Progress = 100
 		}
@@ -134,7 +147,12 @@ const sabPaused = -2
 // AddNZBURL adds the NZB at nzbURL as name and returns its nzo_id. SABnzbd
 // has no separate paused flag: a paused job is added with priority -2,
 // which replaces the configured priority.
-func (p *Provider) AddNZBURL(ctx context.Context, nzbURL, category, name string, priority int, paused bool) (string, error) {
+func (p *Provider) AddNZBURL(
+	ctx context.Context,
+	nzbURL, category, name string,
+	priority int,
+	paused bool,
+) (string, error) {
 	if paused {
 		priority = sabPaused
 	}

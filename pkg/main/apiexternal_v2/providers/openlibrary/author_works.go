@@ -30,8 +30,10 @@ const (
 var (
 	// authorWorksJunk are titles that are no book of their own: collections,
 	// sets and shop displays.
-	authorWorksJunk = regexp.MustCompile(`(?i)reader'?s digest|select ?editions|box(ed)? set|gift pack|\bdisplay\b|\bpack\b|s/wx|` +
-		`\bomnibus\b|condensed|best ?sellers|dumpbin|collection \d|\bbooks? set\b|trilog(y|ía) `)
+	authorWorksJunk = regexp.MustCompile(
+		`(?i)reader'?s digest|select ?editions|box(ed)? set|gift pack|\bdisplay\b|\bpack\b|s/wx|` +
+			`\bomnibus\b|condensed|best ?sellers|dumpbin|collection \d|\bbooks? set\b|trilog(y|ía) `,
+	)
 	// authorWorksMulti are volumes of several titles ("X; Y", "X / Y").
 	authorWorksMulti = regexp.MustCompile(`;|/`)
 	// authorWorksBrackets are notes in a title: "(French Edition)", "[Paperback]".
@@ -44,13 +46,23 @@ var (
 // authors at most), only titles with an edition in one of languages
 // (ISO 639-1; empty: any), without collections and sets, each title once
 // (the work with the most editions).
-func (p *Provider) AuthorWorks(ctx context.Context, author string, languages []string) ([]apiexternal_v2.BookSearchResult, error) {
+func (p *Provider) AuthorWorks(
+	ctx context.Context,
+	author string,
+	languages []string,
+) ([]apiexternal_v2.BookSearchResult, error) {
 	var docs []olSearchDoc
 
 	for page := range authorWorksMaxPages {
-		endpoint := fmt.Sprintf("/search.json?author=%s&limit=%d&offset=%d", url.QueryEscape(author), authorWorksPage, page*authorWorksPage)
+		endpoint := fmt.Sprintf(
+			"/search.json?author=%s&limit=%d&offset=%d",
+			url.QueryEscape(author),
+			authorWorksPage,
+			page*authorWorksPage,
+		)
 
 		var response olSearchResponse
+
 		if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 			if page == 0 {
 				return nil, err
@@ -76,7 +88,7 @@ func selectAuthorWorks(docs []olSearchDoc, author string, languages []string) []
 		return nil
 	}
 
-	best := map[string]int{} // normalized title -> index in out
+	best := make(map[string]int) // normalized title -> index in out
 
 	var out []olSearchDoc
 
@@ -87,16 +99,18 @@ func selectAuthorWorks(docs []olSearchDoc, author string, languages []string) []
 		}
 
 		d.Title = cleanWorkTitle(d.Title, author)
-		if d.Title == "" || authorWorksJunk.MatchString(d.Title) || authorWorksMulti.MatchString(d.Title) || !inLanguages(d.Language, languages) {
+		if d.Title == "" || authorWorksJunk.MatchString(d.Title) ||
+			authorWorksMulti.MatchString(d.Title) ||
+			!inLanguages(d.Language, languages) {
 			continue
 		}
 
-		norm := normalizeWorkTitle(d.Title)
-		if norm == "" {
+		normTitle := normalizeWorkTitle(d.Title)
+		if normTitle == "" {
 			continue
 		}
 
-		if j, ok := best[norm]; ok {
+		if j, ok := best[normTitle]; ok {
 			if d.EditionCount > out[j].EditionCount {
 				out[j] = *d
 			}
@@ -104,11 +118,14 @@ func selectAuthorWorks(docs []olSearchDoc, author string, languages []string) []
 			continue
 		}
 
-		best[norm] = len(out)
+		best[normTitle] = len(out)
 		out = append(out, *d)
 	}
 
-	slices.SortStableFunc(out, func(a, b olSearchDoc) int { return a.FirstPublishYear - b.FirstPublishYear })
+	slices.SortStableFunc(
+		out,
+		func(a, b olSearchDoc) int { return a.FirstPublishYear - b.FirstPublishYear },
+	)
 
 	return out
 }
@@ -116,17 +133,19 @@ func selectAuthorWorks(docs []olSearchDoc, author string, languages []string) []
 // authorKeyOf is the OpenLibrary key of the author: the one most of the
 // works named after the author carry.
 func authorKeyOf(docs []olSearchDoc, author string) string {
-	counts := map[string]int{}
+	counts := make(map[string]int)
 
 	for i := range docs {
 		for j, name := range docs[i].AuthorName {
-			if j < len(docs[i].AuthorKey) && strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(author)) {
+			if j < len(docs[i].AuthorKey) &&
+				strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(author)) {
 				counts[docs[i].AuthorKey[j]]++
 			}
 		}
 	}
 
 	var key string
+
 	for k, n := range counts {
 		if n > counts[key] || (n == counts[key] && k < key) {
 			key = k
@@ -161,7 +180,10 @@ func cleanWorkTitle(title, author string) string {
 		title = strings.TrimSpace(title[:i])
 	}
 
-	if t := strings.Join(strings.Fields(authorWorksBrackets.ReplaceAllString(title, " ")), " "); t != "" {
+	if t := strings.Join(
+		strings.Fields(authorWorksBrackets.ReplaceAllString(title, " ")),
+		" ",
+	); t != "" {
 		title = t
 	}
 
@@ -184,6 +206,7 @@ func cleanWorkTitle(title, author string) string {
 // ("Die Brücken der Freiheit." and "Die Brucken Der Freiheit" are one).
 func normalizeWorkTitle(title string) string {
 	t := strings.ToLower(authorWorksBrackets.ReplaceAllString(title, ""))
+
 	t = authorWorksArticle.ReplaceAllString(strings.TrimSpace(t), "")
 
 	return strings.Map(func(r rune) rune {

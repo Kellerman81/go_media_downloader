@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -176,63 +177,65 @@ func validateNoForbiddenValues[T any](
 }
 
 // validateRange checks if a numeric value is within a valid range.
-func validateRange(value int, min int, max int, fieldName string) error {
-	if value < min || value > max {
-		return fmt.Errorf("invalid %s: %d (must be between %d and %d)", fieldName, value, min, max)
+func validateRange(value int, lo int, hi int, fieldName string) error {
+	if value < lo || value > hi {
+		return fmt.Errorf("invalid %s: %d (must be between %d and %d)", fieldName, value, lo, hi)
 	}
 
 	return nil
 }
 
 // Validation function.
-func validateGeneralConfig(config *config.GeneralConfig) error {
+func validateGeneralConfig(cfg *config.GeneralConfig) error {
 	// Add your validation logic here
-	if config.TimeFormat == "" {
-		return errors.New("time format cannot be empty")
-	}
-
+	// Empty is the default (rfc3339, logger.InitLogger); the app's own
+	// default config writes it so.
 	validTimeFormats := []string{"rfc3339", "iso8601", "rfc1123", "rfc822", "rfc850"}
-
-	isValidTimeFormat := slices.Contains(validTimeFormats, config.TimeFormat)
-
-	if !isValidTimeFormat {
+	if cfg.TimeFormat != "" && !slices.Contains(validTimeFormats, cfg.TimeFormat) {
 		return errors.New("invalid time format")
 	}
 
 	// Mirrors the levels logger.InitLogger understands (case-insensitive).
-	if !strings.EqualFold(config.LogLevel, "info") &&
-		!strings.EqualFold(config.LogLevel, "debug") &&
-		!strings.EqualFold(config.LogLevel, "warning") {
+	if !strings.EqualFold(cfg.LogLevel, "info") &&
+		!strings.EqualFold(cfg.LogLevel, "debug") &&
+		!strings.EqualFold(cfg.LogLevel, "warning") {
 		return errors.New("log level must be 'info', 'debug' or 'warning'")
 	}
 
 	// 0 is the default (10 MB, logger.InitLogger).
-	if config.LogFileSize < 0 {
+	if cfg.LogFileSize < 0 {
 		return errors.New("log file size must not be negative")
 	}
 
-	if config.WebPort == "" {
+	if cfg.WebPort == "" {
 		return errors.New("web port cannot be empty")
 	}
 
-	return nil
+	return validatePlayerConfig(cfg)
 }
 
 // validateImdbConfig validates IMDB configuration.
-func validateImdbConfig(config *config.ImdbConfig) error {
-	if config.ImdbIDSize <= 0 {
+func validateImdbConfig(cfg *config.ImdbConfig) error {
+	if cfg.ImdbIDSize <= 0 {
 		return errors.New("IMDB ID size must be greater than 0")
 	}
 
 	// init_imdb matches the types exactly, so a wrongly cased type never matches.
-	for _, indexedType := range config.Indexedtypes {
-		if slices.ContainsFunc(imdbTitleTypes, func(t choiceOption) bool { return t.Value == indexedType }) {
+	for _, indexedType := range cfg.Indexedtypes {
+		if slices.ContainsFunc(
+			imdbTitleTypes,
+			func(t choiceOption) bool { return t.Value == indexedType },
+		) {
 			continue
 		}
 
 		for _, t := range imdbTitleTypes {
 			if strings.EqualFold(t.Value, indexedType) {
-				return fmt.Errorf("invalid indexed type %q: IMDb's type is %q (case matters)", indexedType, t.Value)
+				return fmt.Errorf(
+					"invalid indexed type %q: IMDb's type is %q (case matters)",
+					indexedType,
+					t.Value,
+				)
 			}
 		}
 
@@ -280,12 +283,12 @@ func validateRegexConfig(configs []config.RegexConfig) error {
 
 // validateQualityConfig validates quality configuration.
 func validateQualityConfig(configs []config.QualityConfig) error {
-	for _, config := range configs {
-		if config.Name == "" {
+	for _, cfg := range configs {
+		if cfg.Name == "" {
 			return errors.New("quality name cannot be empty")
 		}
 
-		if config.UseForPriorityMinDifference < 0 {
+		if cfg.UseForPriorityMinDifference < 0 {
 			return errors.New("priority minimum difference cannot be negative")
 		}
 	}
@@ -299,11 +302,11 @@ func validateSchedulerConfig(configs []config.SchedulerConfig) error {
 }
 
 // ValidateConfig applies all validation rules to a config object.
-func (v *ConfigValidationSet) ValidateConfig(config any) error {
+func (v *ConfigValidationSet) ValidateConfig(cfg any) error {
 	// Use reflection to get field values and apply validators
 	// This is a simplified implementation - in a real scenario you'd use reflection
 	for _, rule := range v.Rules {
-		if err := rule.Validator(config); err != nil {
+		if err := rule.Validator(cfg); err != nil {
 			return err
 		}
 	}
@@ -330,4 +333,96 @@ func createExampleValidatorWithForbiddenValues() *ConfigValidator[config.ListsCo
 			// validateNoForbiddenValues("categories", []string{"adult", "illegal"}, func(c config.ListsConfig) []string { return c.Categories }),
 		},
 	}
+}
+
+// The player's transcoder choices (empty: the default).
+var (
+	playerX264Presets = []string{
+		"ultrafast",
+		"superfast",
+		"veryfast",
+		"faster",
+		"fast",
+		"medium",
+		"slow",
+	}
+	playerToneMapAlgorithms = []string{"hable", "mobius", "reinhard", "clip"}
+	playerDeinterlacers     = []string{"yadif", "bwdif", "off"}
+	// syncDirections of the watched sync; Plex and Jellyfin have no "off"
+	// (watched_sync_plex, watched_sync_jellyfin_user switch them).
+	syncDirections = []string{"off", "both", "import", "export"}
+)
+
+// validatePlayerConfig checks the Library player's transcoder settings.
+func validatePlayerConfig(g *config.GeneralConfig) error {
+	oneOf := func(name, v string, list []string) error {
+		if v != "" && !slices.Contains(list, v) {
+			return fmt.Errorf("%s must be one of %s", name, strings.Join(list, ", "))
+		}
+
+		return nil
+	}
+
+	switch {
+	case g.PlayerCRF < 0 || g.PlayerCRF > 51:
+		return errors.New("player_crf must be between 0 and 51")
+	case g.PlayerThreads < 0:
+		return errors.New("player_threads must not be negative")
+	case g.PlayerThrottleSeconds < 0:
+		return errors.New("player_throttle_seconds must not be negative")
+	case g.PlayerDownmixBoost < 0 || g.PlayerDownmixBoost > 10:
+		return errors.New("player_downmix_boost must be between 0 and 10")
+	case g.GameCoverLookups < 0:
+		return errors.New("game_cover_lookups_per_day must not be negative")
+	case g.GameScanHours < 0:
+		return errors.New("game_scan_hours must not be negative")
+	case g.PhotoScanHours < 0:
+		return errors.New("photo_scan_hours must not be negative")
+	case g.PhotoPlaceLookup != "" && !slices.Contains(photoPlaceLookups, g.PhotoPlaceLookup):
+		return errors.New("photo_place_lookup must be osm or off")
+	case g.PhotoAIURL != "" && !validServiceURL(g.PhotoAIURL):
+		return errors.New("photo_ai_url must be an http(s) address like http://192.168.1.10:3003")
+	case g.KaraokeSeparationURL != "" && !validServiceURL(g.KaraokeSeparationURL):
+		return errors.New(
+			"karaoke_separation_url must be an http(s) address like http://192.168.1.10:8000/separate",
+		)
+
+	case g.CastURL != "" && !validCastURL(g.CastURL):
+		return errors.New(
+			"cast_url must be an address like https://media.example.org (scheme, host, optional port, no path)",
+		)
+	}
+
+	return errors.Join(
+		oneOf("player_x264_preset", g.PlayerX264Preset, playerX264Presets),
+		oneOf("watched_sync_plex_direction", g.WatchedSyncPlexDirection, syncDirections[1:]),
+		oneOf(
+			"watched_sync_jellyfin_direction",
+			g.WatchedSyncJellyfinDirection,
+			syncDirections[1:],
+		),
+		oneOf("watched_sync_trakt_direction", g.WatchedSyncTraktDirection, syncDirections),
+		oneOf("player_tonemap_algorithm", g.PlayerToneMapAlgorithm, playerToneMapAlgorithms),
+		oneOf("player_deinterlace", g.PlayerDeinterlace, playerDeinterlacers),
+	)
+}
+
+// validCastURL: http(s), a host, no path beyond "/".
+func validCastURL(v string) bool {
+	u, err := url.Parse(v)
+
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" &&
+		strings.Trim(u.Path, "/") == "" &&
+		u.RawQuery == "" &&
+		u.Fragment == ""
+}
+
+// photoPlaceLookups are the choices of photo_place_lookup.
+var photoPlaceLookups = []string{"osm", "off"}
+
+// validServiceURL: http(s) with a host; a path is fine.
+func validServiceURL(v string) bool {
+	u, err := url.Parse(v)
+
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }

@@ -57,7 +57,14 @@ func TestShouldUpdateRuntime(t *testing.T) {
 
 	for _, tt := range tests {
 		if got := shouldUpdateRuntime(tt.current, tt.next, tt.overwrite); got != tt.want {
-			t.Errorf("shouldUpdateRuntime(%d, %d, %t) = %t, want %t", tt.current, tt.next, tt.overwrite, got, tt.want)
+			t.Errorf(
+				"shouldUpdateRuntime(%d, %d, %t) = %t, want %t",
+				tt.current,
+				tt.next,
+				tt.overwrite,
+				got,
+				tt.want,
+			)
 		}
 	}
 }
@@ -81,7 +88,14 @@ func TestShouldUpdateSerieRuntime(t *testing.T) {
 
 	for _, tt := range tests {
 		if got := shouldUpdateSerieRuntime(tt.current, tt.next, tt.overwrite); got != tt.want {
-			t.Errorf("shouldUpdateSerieRuntime(%q, %d, %t) = %t, want %t", tt.current, tt.next, tt.overwrite, got, tt.want)
+			t.Errorf(
+				"shouldUpdateSerieRuntime(%q, %d, %t) = %t, want %t",
+				tt.current,
+				tt.next,
+				tt.overwrite,
+				got,
+				tt.want,
+			)
 		}
 	}
 }
@@ -99,7 +113,10 @@ func TestBuildCommaSeparated(t *testing.T) {
 		t.Errorf("single = %q", got)
 	}
 
-	if got := buildCommaSeparated([]genre{{"Drama"}, {"Crime"}, {"Thriller"}}, name); got != "Drama,Crime,Thriller" {
+	if got := buildCommaSeparated(
+		[]genre{{"Drama"}, {"Crime"}, {"Thriller"}},
+		name,
+	); got != "Drama,Crime,Thriller" {
 		t.Errorf("multiple = %q", got)
 	}
 }
@@ -109,10 +126,21 @@ func TestBuildCommaSeparated(t *testing.T) {
 func TestExtrasConversion(t *testing.T) {
 	credits := &apiexternal_v2.Credits{}
 	for i := range database.MaxStoredCast + 3 {
-		credits.Cast = append(credits.Cast, apiexternal_v2.CastMember{ID: i + 1, Name: "Actor", Character: "Role", ProfilePath: "/p.jpg"})
+		credits.Cast = append(
+			credits.Cast,
+			apiexternal_v2.CastMember{
+				ID:          i + 1,
+				Name:        "Actor",
+				Character:   "Role",
+				ProfilePath: "/p.jpg",
+			},
+		)
 	}
 
-	if c := CastFrom(credits); len(c) != database.MaxStoredCast || c[0].PersonID != 1 || c[0].Profile != "/p.jpg" {
+	if c := CastFrom(
+		credits,
+	); len(c) != database.MaxStoredCast || c[0].PersonID != 1 ||
+		c[0].Profile != "/p.jpg" {
 		t.Fatalf("cast: %d %+v", len(c), c[:1])
 	}
 
@@ -120,12 +148,24 @@ func TestExtrasConversion(t *testing.T) {
 		t.Fatal("no credits")
 	}
 
-	r := RelatedMovies([]apiexternal_v2.MovieSearchResult{{ID: 584, Title: "2 Fast 2 Furious", ReleaseDate: time.Date(2003, 6, 5, 0, 0, 0, 0, time.UTC), VoteAverage: 6.4}})
+	r := RelatedMovies(
+		[]apiexternal_v2.MovieSearchResult{
+			{
+				ID:          584,
+				Title:       "2 Fast 2 Furious",
+				ReleaseDate: time.Date(2003, 6, 5, 0, 0, 0, 0, time.UTC),
+				VoteAverage: 6.4,
+			},
+		},
+	)
 	if len(r) != 1 || r[0].TMDB != 584 || r[0].Year != 2003 || r[0].Rating != 6.4 {
 		t.Fatalf("related: %+v", r)
 	}
 
-	if s := RelatedSeries([]apiexternal_v2.SeriesSearchResult{{ID: 1, Name: "Show"}}); len(s) != 1 || s[0].Year != 0 || s[0].Title != "Show" {
+	if s := RelatedSeries(
+		[]apiexternal_v2.SeriesSearchResult{{ID: 1, Name: "Show"}},
+	); len(s) != 1 || s[0].Year != 0 ||
+		s[0].Title != "Show" {
 		t.Fatalf("series: %+v", s)
 	}
 }
@@ -142,7 +182,11 @@ func TestTmdbMovieDetails(t *testing.T) {
 
 		switch {
 		case r.URL.Path == "/3/movie/1" && lang == "de":
-			w.Write([]byte(`{"id":1,"title":"Terra X - Wilde Winterwelten","overview":"Mit Einbruch der Kälte","tagline":"Winter"}`))
+			w.Write(
+				[]byte(
+					`{"id":1,"title":"Terra X - Wilde Winterwelten","overview":"Mit Einbruch der Kälte","tagline":"Winter"}`,
+				),
+			)
 		case r.URL.Path == "/3/movie/1":
 			w.Write([]byte(`{"id":1,"title":"Terra X - Wilde Winterwelten","overview":""}`))
 		default:
@@ -151,13 +195,16 @@ func TestTmdbMovieDetails(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	providers.SetTMDB(tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"))
+	providers.SetTMDB(
+		tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"),
+	)
 	t.Cleanup(func() { providers.SetTMDB(nil) })
 
 	ctx := context.Background()
 
 	d, err := TmdbMovieDetails(ctx, 1, "de")
-	if err != nil || d.Overview != "Mit Einbruch der Kälte" || d.Tagline != "Winter" || d.Title != "Terra X - Wilde Winterwelten" {
+	if err != nil || d.Overview != "Mit Einbruch der Kälte" || d.Tagline != "Winter" ||
+		d.Title != "Terra X - Wilde Winterwelten" {
 		t.Fatalf("german only: %+v, %v", d, err)
 	}
 
@@ -188,16 +235,26 @@ func TestListedLanguage(t *testing.T) {
 
 	group := func(name, lang, list string) config.MediaTypeConfig {
 		return config.MediaTypeConfig{
-			Name: name, MetadataLanguage: lang, TemplateQuality: "HD", TemplateScheduler: "Default",
-			Data:  []config.MediaDataConfig{{TemplatePath: "alpha"}},
-			Lists: []config.MediaListsConfig{{Name: list, TemplateList: "listA", TemplateQuality: "HD", Enabled: true}},
+			Name:              name,
+			MetadataLanguage:  lang,
+			TemplateQuality:   "HD",
+			TemplateScheduler: "Default",
+			Data:              []config.MediaDataConfig{{TemplatePath: "alpha"}},
+			Lists: []config.MediaListsConfig{
+				{Name: list, TemplateList: "listA", TemplateQuality: "HD", Enabled: true},
+			},
 		}
 	}
 
 	cfg := config.MainConfig{
-		General: config.GeneralConfig{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
+		General: config.GeneralConfig{
+			JobSettings: config.JobSettings{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
+		},
 		Media: config.MediaConfig{
-			Movies: []config.MediaTypeConfig{group("EN", "en", "EN List"), group("DE", "de", "DE List")},
+			Movies: []config.MediaTypeConfig{
+				group("EN", "en", "EN List"),
+				group("DE", "de", "DE List"),
+			},
 			Series: []config.MediaTypeConfig{group("X", "de", "X List")},
 		},
 		Lists:     []config.ListsConfig{{Name: "listA"}},
@@ -236,8 +293,13 @@ func TestListedLanguage(t *testing.T) {
 		tvdb int
 		want string
 	}{
-		{"movie", 1, 0, ""}, {"movie", 2, 0, "de"}, {"movie", 3, 0, "de"}, {"movie", 9, 0, ""},
-		{"series", 5, 0, "de"}, {"series", 0, 81189, "de"}, {"series", 0, 999, ""},
+		{"movie", 1, 0, ""},
+		{"movie", 2, 0, "de"},
+		{"movie", 3, 0, "de"},
+		{"movie", 9, 0, ""},
+		{"series", 5, 0, "de"},
+		{"series", 0, 81189, "de"},
+		{"series", 0, 999, ""},
 	} {
 		if got := ListedLanguage(tc.typ, tc.id, tc.tvdb); got != tc.want {
 			t.Errorf("%s %d/%d: %q, want %q", tc.typ, tc.id, tc.tvdb, got, tc.want)

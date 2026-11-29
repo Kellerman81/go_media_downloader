@@ -1,9 +1,10 @@
 package api
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"strings"
 	"testing"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 )
 
 // Every proxied row button must pass the admin proxy allowlist, and every

@@ -43,6 +43,7 @@ func serveEnabled(on func(*config.GeneralConfig) bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !on(config.GetSettingsGeneral()) {
 			c.AbortWithStatus(http.StatusNotFound)
+
 			return
 		}
 
@@ -68,7 +69,9 @@ var (
 	// errClientNoApps: the login is right, but the account may not use apps
 	// (the "apps" feature). Told apart so the app doesn't report a wrong
 	// password.
-	errClientNoApps = errors.New("this account may not use apps and devices: an admin can allow it under Users")
+	errClientNoApps = errors.New(
+		"this account may not use apps and devices: an admin can allow it under Users",
+	)
 )
 
 // clientAuthenticate checks the login of an app, with the web login's
@@ -81,7 +84,7 @@ func clientAuthenticate(c *gin.Context, user, password string) (*userAccess, err
 
 	key := sha256.Sum256([]byte(user + "\x00" + password))
 	if v, ok := clientLogins.Load(key); ok {
-		if l := v.(clientLogin); time.Now().Before(l.until) {
+		if l, ok := v.(clientLogin); ok && time.Now().Before(l.until) {
 			return l.acc, nil
 		}
 
@@ -96,6 +99,7 @@ func clientAuthenticate(c *gin.Context, user, password string) (*userAccess, err
 	acc, ok := authenticateUser(user, password)
 	if !ok {
 		loginLimiter.fail(ip, now)
+
 		return nil, errClientLogin
 	}
 
@@ -113,7 +117,10 @@ func clientAuthenticate(c *gin.Context, user, password string) (*userAccess, err
 // helpers (accessOf, requestLanguage, streamGuard) work as for the web
 // interface.
 func setClientSession(c *gin.Context, acc *userAccess) {
-	c.Set("session", &Session{UserID: acc.Name, Role: acc.Role, Groups: acc.Groups, Features: acc.Features})
+	c.Set(
+		"session",
+		&Session{UserID: acc.Name, Role: acc.Role, Groups: acc.Groups, Features: acc.Features},
+	)
 }
 
 // basicAuth logs in with HTTP Basic authentication (WebDAV, OPDS); it
@@ -131,6 +138,7 @@ func basicAuth(realm string) gin.HandlerFunc {
 			c.Abort()
 
 			return
+
 		case !ok || err != nil:
 			c.Header("WWW-Authenticate", `Basic realm="`+realm+`", charset="UTF-8"`)
 			c.AbortWithStatus(http.StatusUnauthorized)
@@ -150,6 +158,7 @@ func groupsOf(acc *userAccess, types ...string) []libGroup {
 
 	for _, g := range libraryGroups() {
 		if (len(types) == 0 || slices.Contains(types, g.Kind.Type)) && acc.AllowsGroup(g.Name) {
+			g.Shares = acc.sharesOf(g.Name)
 			out = append(out, g)
 		}
 	}
@@ -164,7 +173,8 @@ func groupTitle(g *libGroup, lang string) string {
 	label := trText(lang, g.Kind.Label)
 
 	suffix := strings.TrimPrefix(g.Name, g.Kind.Prefix)
-	if suffix == "" || strings.EqualFold(suffix, label) || strings.EqualFold(suffix, trText("en", g.Kind.Label)) {
+	if suffix == "" || strings.EqualFold(suffix, label) ||
+		strings.EqualFold(suffix, trText("en", g.Kind.Label)) {
 		return label
 	}
 
@@ -177,24 +187,6 @@ func trText(lang, s string) string {
 	return string(translateOutput([]byte(s), lang))
 }
 
-// listsOf is " IN (?, ...)" over the lists of the groups and its
-// arguments; a condition that matches nothing without lists.
-func listsOf(groups []libGroup) (string, []any) {
-	var args []any
-
-	for i := range groups {
-		for j := range groups[i].Lists {
-			args = append(args, groups[i].Lists[j])
-		}
-	}
-
-	if len(args) == 0 {
-		return " IN (NULL)", nil
-	}
-
-	return " COLLATE NOCASE IN (?" + strings.Repeat(", ?", len(args)-1) + ")", args
-}
-
 // serveMediaFile sends a file of a play kind (movie, episode, track,
 // audiobook) as it is, with range requests, as a stream of the account
 // (bandwidth, Now Playing's stop button).
@@ -202,12 +194,14 @@ func serveMediaFile(c *gin.Context, kind string, fileID uint64) {
 	k := libKindByType(playLibKinds[kind])
 	if k == nil || !accessOf(c).allowsFile(k, &fileID) {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	loc, _, ok := playFile(kind, strconv.FormatUint(fileID, 10))
 	if !ok {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -215,6 +209,7 @@ func serveMediaFile(c *gin.Context, kind string, fileID uint64) {
 	if !ok {
 		return
 	}
+
 	defer done()
 
 	if ct := mediaContentType(loc); ct != "" {
@@ -227,18 +222,56 @@ func serveMediaFile(c *gin.Context, kind string, fileID uint64) {
 // mediaTypes are the content types of the media files by extension (the
 // system's mime.types often lacks them in slim containers).
 var mediaTypes = map[string]string{
-	".mkv": "video/x-matroska", ".mp4": "video/mp4", ".m4v": "video/mp4", ".avi": "video/x-msvideo", ".ts": "video/mp2t",
-	".m2ts": "video/mp2t", ".mov": "video/quicktime", ".wmv": "video/x-ms-wmv", ".webm": "video/webm", ".mpg": "video/mpeg",
-	".mpeg": "video/mpeg", ".flv": "video/x-flv", ".ogv": "video/ogg",
-	".mp3": "audio/mpeg", ".flac": "audio/flac", ".m4a": "audio/mp4", ".m4b": "audio/mp4", ".aac": "audio/aac",
-	".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav", ".wma": "audio/x-ms-wma",
-	".alac": "audio/mp4", ".aiff": "audio/aiff", ".aif": "audio/aiff", ".dsf": "audio/x-dsf", ".ape": "audio/x-ape",
-	".epub": "application/epub+zip", ".pdf": "application/pdf", ".mobi": "application/x-mobipocket-ebook",
-	".azw": "application/vnd.amazon.ebook", ".azw3": "application/vnd.amazon.ebook", ".cbz": "application/vnd.comicbook+zip",
-	".cbr": "application/vnd.comicbook-rar", ".fb2": "application/x-fictionbook+xml", ".djvu": "image/vnd.djvu",
-	".txt": "text/plain; charset=utf-8", ".rtf": "application/rtf", ".doc": "application/msword",
-	".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif",
-	".srt": "application/x-subrip", ".vtt": "text/vtt", ".ass": "text/x-ssa", ".ssa": "text/x-ssa", ".nfo": "text/xml",
+	".mkv":  "video/x-matroska",
+	".mp4":  "video/mp4",
+	".m4v":  "video/mp4",
+	".avi":  "video/x-msvideo",
+	".ts":   "video/mp2t",
+	".m2ts": "video/mp2t",
+	".mov":  "video/quicktime",
+	".wmv":  "video/x-ms-wmv",
+	".webm": "video/webm",
+	".mpg":  "video/mpeg",
+	".mpeg": "video/mpeg",
+	".flv":  "video/x-flv",
+	".ogv":  "video/ogg",
+	".mp3":  "audio/mpeg",
+	".flac": "audio/flac",
+	".m4a":  "audio/mp4",
+	".m4b":  "audio/mp4",
+	".aac":  "audio/aac",
+	".ogg":  "audio/ogg",
+	".oga":  "audio/ogg",
+	".opus": "audio/ogg",
+	".wav":  "audio/wav",
+	".wma":  "audio/x-ms-wma",
+	".alac": "audio/mp4",
+	".aiff": "audio/aiff",
+	".aif":  "audio/aiff",
+	".dsf":  "audio/x-dsf",
+	".ape":  "audio/x-ape",
+	".epub": "application/epub+zip",
+	".pdf":  "application/pdf",
+	".mobi": "application/x-mobipocket-ebook",
+	".azw":  "application/vnd.amazon.ebook",
+	".azw3": "application/vnd.amazon.ebook",
+	".cbz":  "application/vnd.comicbook+zip",
+	".cbr":  "application/vnd.comicbook-rar",
+	".fb2":  "application/x-fictionbook+xml",
+	".djvu": "image/vnd.djvu",
+	".txt":  "text/plain; charset=utf-8",
+	".rtf":  "application/rtf",
+	".doc":  "application/msword",
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".png":  "image/png",
+	".webp": "image/webp",
+	".gif":  "image/gif",
+	".srt":  "application/x-subrip",
+	".vtt":  "text/vtt",
+	".ass":  "text/x-ssa",
+	".ssa":  "text/x-ssa",
+	".nfo":  "text/xml",
 }
 
 // mediaContentType is the content type of a media file ("" unknown).
@@ -260,13 +293,32 @@ func fileSeconds(c *gin.Context, kind string, fileID uint64, loc string) float64
 
 	switch kind {
 	case "movie":
-		secs = database.Getdatarow[float64](false, "SELECT COALESCE(runtime_seconds, 0) FROM movie_files WHERE id = ?", &fileID)
+		secs = database.Getdatarow[float64](
+			false,
+			"SELECT COALESCE(runtime_seconds, 0) FROM movie_files WHERE id = ?",
+			&fileID,
+		)
+
 	case "episode":
-		secs = database.Getdatarow[float64](false, "SELECT COALESCE(runtime_seconds, 0) FROM serie_episode_files WHERE id = ?", &fileID)
+		secs = database.Getdatarow[float64](
+			false,
+			"SELECT COALESCE(runtime_seconds, 0) FROM serie_episode_files WHERE id = ?",
+			&fileID,
+		)
+
 	case "track":
-		secs = database.Getdatarow[float64](false, "SELECT COALESCE(runtime_ms, 0) / 1000.0 FROM album_files WHERE id = ?", &fileID)
+		secs = database.Getdatarow[float64](
+			false,
+			"SELECT COALESCE(runtime_ms, 0) / 1000.0 FROM album_files WHERE id = ?",
+			&fileID,
+		)
+
 	case "audiobook":
-		secs = database.Getdatarow[float64](false, "SELECT COALESCE(runtime_ms, 0) / 1000.0 FROM audiobook_files WHERE id = ?", &fileID)
+		secs = database.Getdatarow[float64](
+			false,
+			"SELECT COALESCE(runtime_ms, 0) / 1000.0 FROM audiobook_files WHERE id = ?",
+			&fileID,
+		)
 	}
 
 	if secs > 0 || loc == "" {
@@ -284,7 +336,8 @@ func fileSeconds(c *gin.Context, kind string, fileID uint64, loc string) float64
 // network: DLNA has no login. Requests through a reverse proxy (with
 // forwarding headers) never count, whatever address they name.
 func localRequest(r *http.Request) bool {
-	if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("X-Real-Ip") != "" || r.Header.Get("Forwarded") != "" {
+	if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("X-Real-Ip") != "" ||
+		r.Header.Get("Forwarded") != "" {
 		return false
 	}
 
@@ -302,7 +355,8 @@ func localRequest(r *http.Request) bool {
 // that are on (My Account).
 func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 	g := config.GetSettingsGeneral()
-	if !acc.CanUseApps() || !(g.ServeJellyfin || g.ServeWebDAV || g.ServeSubsonic || g.ServeOPDS || g.ServeDLNA) {
+	if !acc.CanUseApps() ||
+		(!g.ServeJellyfin && !g.ServeWebDAV && !g.ServeSubsonic && !g.ServeOPDS && !g.ServeDLNA) {
 		return nil
 	}
 
@@ -318,25 +372,81 @@ func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 			return
 		}
 
-		rows = append(rows, html.Li(html.Class("list-group-item"),
-			html.Div(html.Class("fw-semibold"), html.I(html.Class("fa-solid "+icon+" me-2 text-primary")), gomponents.Text(name)),
-			gomponents.If(address != "", html.Div(html.Class("my-1"), html.Code(html.Class("user-select-all"), gomponents.Text(address)))),
-			html.Div(html.Class("small text-muted"), gomponents.Text(text))))
+		rows = append(rows, html.Li(
+			html.Class("list-group-item"),
+			html.Div(
+				html.Class("fw-semibold"),
+				html.I(html.Class("fa-solid "+icon+" me-2 text-primary")),
+				gomponents.Text(name),
+			),
+			gomponents.If(
+				address != "",
+				html.Div(
+					html.Class("my-1"),
+					html.Code(html.Class("user-select-all"), gomponents.Text(address)),
+				),
+			),
+			html.Div(html.Class("small text-muted"), gomponents.Text(text)),
+		))
 	}
 
-	row(g.ServeJellyfin, "fa-tv", "Jellyfin", base+"/jellyfin",
-		t("Infuse, Swiftfin, Findroid and the Jellyfin apps for TVs: add a Jellyfin server with this address and log in as here."))
-	row(g.ServeWebDAV, "fa-folder-open", "WebDAV", base+"/dav",
-		t("Infuse, nPlayer, Finder or Explorer: the folders of your media, read only. In VLC, open the address as a network stream: a folder plays as a playlist. Log in as here. Windows Explorer refuses files over 50 MB (FileSizeLimitInBytes of the WebClient service): play videos with VLC instead."))
-	row(g.ServeSubsonic, "fa-music", "Subsonic", base+"/subsonic",
-		t("play:Sub, Substreamer, Amperfy, Symfonium: your music. Switch on the plain password (legacy) login in the app."))
-	row(g.ServeOPDS, "fa-book", "OPDS", base+"/opds", t("KOReader, Moon+ Reader, Librera, Thorium: your books. Log in as here."))
-	row(g.ServeDLNA, "fa-network-wired", "DLNA", "",
-		tf("TVs and players in the home network find \"%s\" by themselves, without a login.", serverName()))
+	row(
+		g.ServeJellyfin,
+		"fa-tv",
+		"Jellyfin",
+		base+"/jellyfin",
+		t(
+			"Infuse, Swiftfin, Findroid and the Jellyfin apps for TVs: add a Jellyfin server with this address and log in as here.",
+		),
+	)
+	row(
+		g.ServeWebDAV,
+		"fa-folder-open",
+		"WebDAV",
+		base+"/dav",
+		t(
+			"Infuse, nPlayer, Finder or Explorer: the folders of your media, read only. In VLC, open the address as a network stream: a folder plays as a playlist. Log in as here. Windows Explorer refuses files over 50 MB (FileSizeLimitInBytes of the WebClient service): play videos with VLC instead.",
+		),
+	)
+	row(
+		g.ServeSubsonic,
+		"fa-music",
+		"Subsonic",
+		base+"/subsonic",
+		t(
+			"play:Sub, Substreamer, Amperfy, Symfonium: your music. Switch on the plain password (legacy) login in the app.",
+		),
+	)
+	row(
+		g.ServeOPDS,
+		"fa-book",
+		"OPDS",
+		base+"/opds",
+		t("KOReader, Moon+ Reader, Librera, Thorium: your books. Log in as here."),
+	)
+	row(
+		g.ServeDLNA,
+		"fa-network-wired",
+		"DLNA",
+		"",
+		tf(
+			"TVs and players in the home network find \"%s\" by themselves, without a login.",
+			serverName(),
+		),
+	)
 
 	return html.Div(html.Class("card mt-4"), html.Style("max-width: 48rem"),
-		html.Div(html.Class("card-body"),
+		html.Div(
+			html.Class("card-body"),
 			html.H5(html.Class("card-title"), gomponents.Text(t("Apps and devices"))),
-			html.P(html.Class("card-text small text-muted"), gomponents.Text(t("Watch and listen to the library in other apps. Your watched state and playlists are the same there."))),
-			html.Ul(html.Class("list-group"), gomponents.Group(rows))))
+			html.P(
+				html.Class("card-text small text-muted"),
+				gomponents.Text(
+					t(
+						"Watch and listen to the library in other apps. Your watched state and playlists are the same there.",
+					),
+				),
+			),
+			html.Ul(html.Class("list-group"), gomponents.Group(rows)),
+		))
 }

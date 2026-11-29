@@ -330,6 +330,7 @@ func getAudnexProvider() *audnex.Provider {
 	audnexOnce.Do(func() {
 		audnexProvider = audnex.NewProvider()
 	})
+
 	return audnexProvider
 }
 
@@ -481,6 +482,7 @@ func AudiobookGetMetadata(
 		)
 		if audibleErr != nil {
 			logger.Logtype("debug", 2).Err(audibleErr).Msg("Audible lookup failed, trying Audnex")
+
 			// If Audible failed completely, try Audnex
 			if err := audiobookUpdateFromAudnex(
 				ctx,
@@ -566,13 +568,14 @@ func audiobookUpdateFromAudible(
 // It uses Levenshtein distance to find the best match, similar to beets-audible plugin.
 func audiobookSupplementFromGoodreads(ctx context.Context, audiobook *database.Dbaudiobook) error {
 	if config.GetSettingsGeneral().GoodreadsAPIKey == "" {
-		return errors.New("Goodreads API key not configured")
+		return errors.New("goodreads API key not configured")
 	}
 
 	provider := getGoodreadsProvider()
 
 	// Get the primary author name for the search query
 	var authorName string
+
 	database.Scanrowsdyn(false,
 		`SELECT a.name FROM dbauthors a
 		 JOIN dbaudiobook_authors aa ON a.id = aa.dbauthor_id
@@ -835,6 +838,7 @@ func getOrCreateAuthorID(authorName *string) uint {
 // missing. Returns 0 on failure.
 func getOrCreateNarratorID(narratorName *string) uint {
 	var dbnarratorID uint
+
 	// COLLATE NOCASE matches getOrCreateAuthorID/getOrCreateArtistID -
 	// AudiobookGetMetadata tries Audible then falls back to Audnex for the
 	// same audiobook, and a case-only difference between the two providers'
@@ -1028,7 +1032,8 @@ func applyAudiobookDetails(
 
 	// Audible rarely supplies ISBN or Goodreads ID, so without this lookup
 	// every refresh inserted another orphan dbbooks row.
-	if dbbookID == 0 && details.Title != "" && len(details.Authors) > 0 && details.Authors[0] != "" {
+	if dbbookID == 0 && details.Title != "" && len(details.Authors) > 0 &&
+		details.Authors[0] != "" {
 		database.Scanrowsdyn(
 			false,
 			`SELECT b.id FROM dbbooks b
@@ -1046,6 +1051,7 @@ func applyAudiobookDetails(
 
 	if dbbookID == 0 {
 		var publishDate string
+
 		if !details.ReleaseDate.IsZero() {
 			publishDate = details.ReleaseDate.Format("2006-01-02")
 		}
@@ -1362,7 +1368,11 @@ func applyAlbumDetails(
 				continue
 			}
 
-			dbartistID, created := getOrCreateArtistID(&details.Artists[idx].Name, &details.Artists[idx].ID, artistCache)
+			dbartistID, created := getOrCreateArtistID(
+				&details.Artists[idx].Name,
+				&details.Artists[idx].ID,
+				artistCache,
+			)
 			if dbartistID == 0 {
 				continue
 			}
@@ -1389,6 +1399,7 @@ func applyAlbumDetails(
 	// Populate dbtracks and dbtrack_artists tables
 	if len(details.Tracks) == 0 || album.ID == 0 {
 		runBatchedInserts(batch)
+
 		return
 	}
 
@@ -1419,7 +1430,11 @@ func applyAlbumDetails(
 	for i := range details.Tracks {
 		for idx := range details.Tracks[i].Artists {
 			if details.Tracks[i].Artists[idx].Name != "" {
-				_, _ = getOrCreateArtistID(&details.Tracks[i].Artists[idx].Name, &details.Tracks[i].Artists[idx].ID, artistCache)
+				_, _ = getOrCreateArtistID(
+					&details.Tracks[i].Artists[idx].Name,
+					&details.Tracks[i].Artists[idx].ID,
+					artistCache,
+				)
 			}
 		}
 	}
@@ -1548,6 +1563,7 @@ func getOrCreateArtistID(name, mbid *string, cache map[string]uint) (uint, bool)
 // artist and persists it.
 func enrichNewArtist(ctx context.Context, dbartistID uint) {
 	var dbartist database.Dbartist
+
 	if err := dbartist.GetDbartistByIDP(&dbartistID); err != nil {
 		return
 	}
@@ -1635,6 +1651,7 @@ func applyArtistDetails(
 
 		// Check if alias already exists
 		var existingAlias uint
+
 		database.Scanrowsdyn(false,
 			"SELECT id FROM dbartist_aliases WHERE dbartist_id = ? AND alias = ? COLLATE NOCASE",
 			&existingAlias, &artist.ID, &aliasName)

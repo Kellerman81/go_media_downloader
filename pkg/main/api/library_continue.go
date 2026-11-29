@@ -3,9 +3,11 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -27,15 +29,47 @@ func libWatchedMark(kind string, fileID uint, watched map[uint]float64) gomponen
 	}
 
 	if c >= database.Watched {
-		return html.Button(html.Type("button"), html.Class("btn btn-sm btn-success py-0 me-1"),
+		return html.Button(
+			html.Type("button"),
+			html.Class("btn btn-sm btn-success py-0 me-1"),
 			html.Title(done),
-			gomponents.Attr("onclick", "libWatched("+jsString(kind)+", "+id+", false, this)"), html.I(html.Class("fa-solid fa-check")))
+			gomponents.Attr(
+				"onclick",
+				"libWatched("+jsString(kind)+", "+id+", false, this)",
+			),
+			html.I(html.Class("fa-solid fa-check")),
+		)
 	}
 
-	return html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-secondary py-0 me-1"), html.Title(mark),
+	return html.Button(
+		html.Type("button"),
+		html.Class("btn btn-sm btn-outline-secondary py-0 me-1"),
+		html.Title(mark),
 		gomponents.Attr("onclick", "libWatched("+jsString(kind)+", "+id+", true, this)"),
-		gomponents.If(c > 0.02, html.Span(html.Class("small"), gomponents.Text(strconv.Itoa(int(c*100))+"%"))),
-		gomponents.If(c <= 0.02, html.I(html.Class("fa-regular fa-eye"))))
+		gomponents.If(
+			c > 0.02,
+			html.Span(html.Class("small"), gomponents.Text(strconv.Itoa(int(c*100))+"%")),
+		),
+		gomponents.If(c <= 0.02, html.I(html.Class("fa-regular fa-eye"))),
+	)
+}
+
+func init() { database.ShareWatched = watchedAcrossGroups }
+
+// watchedAcrossGroups reports whether the account's watched state is shared
+// with the same movie or episode in its other media groups: its own choice
+// (My Account), else the server's watched_across_groups.
+func watchedAcrossGroups(user string) bool {
+	switch database.GetUserSetting(user, settingWatchedGroups) {
+	case "1":
+		return true
+	case "0":
+		return false
+	}
+
+	g := config.GetSettingsGeneral()
+
+	return g != nil && g.WatchedAcrossGroups
 }
 
 // HandleLibraryWatched marks files watched or not for the account
@@ -48,6 +82,7 @@ func HandleLibraryWatched(c *gin.Context) {
 
 	if k == nil || len(ids) == 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("file not found")})
+
 		return
 	}
 
@@ -57,6 +92,7 @@ func HandleLibraryWatched(c *gin.Context) {
 		id, err := strconv.ParseUint(s, 10, 64)
 		if err != nil || !accessOf(c).allowsFile(k, &id) {
 			c.JSON(http.StatusNotFound, gin.H{"error": t("file not found")})
+
 			return
 		}
 
@@ -64,8 +100,14 @@ func HandleLibraryWatched(c *gin.Context) {
 	}
 
 	for i := range files {
-		if err := database.SetWatched(accName(accessOf(c)), kind, &files[i], c.PostForm("watched") == "1"); err != nil {
+		if err := database.SetWatched(
+			accName(accessOf(c)),
+			kind,
+			&files[i],
+			c.PostForm("watched") == "1",
+		); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
 			return
 		}
 	}
@@ -82,17 +124,27 @@ func HandleLibraryWatchedEntry(c *gin.Context) {
 
 	if k == nil || err != nil || !accessOf(c).allowsEntry(k, &id) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "unknown entry"})
+
 		return
 	}
 
 	kind := watchKinds[k.Type]
 	if kind == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": tf("%s have no watched state", k.Label)})
+
 		return
 	}
 
-	if err := database.SetEntryWatched(accName(accessOf(c)), kind, k.Files, k.FilesFK, &id, c.PostForm("watched") == "1"); err != nil {
+	if err := database.SetEntryWatched(
+		accName(accessOf(c)),
+		kind,
+		k.Files,
+		k.FilesFK,
+		&id,
+		c.PostForm("watched") == "1",
+	); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
 		return
 	}
 
@@ -114,10 +166,20 @@ func minutesLeft(secs float64) string {
 
 // watchKinds are the player kinds whose files make a list entry watched
 // (heard): albums when every track was played.
-var watchKinds = map[string]string{"movie": "movie", "series": "episode", "audiobook": "audiobook", "album": "track", "book": "book"}
+var watchKinds = map[string]string{
+	"movie":     "movie",
+	"series":    "episode",
+	"audiobook": "audiobook",
+	"album":     "track",
+	"book":      "book",
+}
 
 // continueKinds are the player kinds a group's Continue row shows.
-var continueKinds = map[string]string{"movie": "movie", "series": "episode", "audiobook": "audiobook"}
+var continueKinds = map[string]string{
+	"movie":     "movie",
+	"series":    "episode",
+	"audiobook": "audiobook",
+}
 
 // libContinueRow lists what the account started in the group and didn't
 // finish; a click plays on where it stopped.
@@ -128,6 +190,13 @@ func libContinueRow(user string, g *libGroup) gomponents.Node {
 	}
 
 	items := database.ContinuePlaying(user, kind, g.Lists, 12)
+	if g.Shares != nil {
+		items = slices.DeleteFunc(
+			items,
+			func(it database.ContinueItem) bool { return !entryInGroup(g, it.EntryID) },
+		)
+	}
+
 	if len(items) == 0 {
 		return nil
 	}
@@ -136,7 +205,10 @@ func libContinueRow(user string, g *libGroup) gomponents.Node {
 
 	for i := range items {
 		it := &items[i]
-		cover := "/api/admin/library/cover/" + g.Kind.Type + "/" + strconv.FormatUint(uint64(it.DbID), 10)
+		cover := "/api/admin/library/cover/" + g.Kind.Type + "/" + strconv.FormatUint(
+			uint64(it.DbID),
+			10,
+		)
 
 		sub := it.Sub
 		if it.Parts > 1 {
@@ -153,21 +225,43 @@ func libContinueRow(user string, g *libGroup) gomponents.Node {
 			info = sub + " · " + info
 		}
 
-		cards = append(cards, html.Div(html.Class("lib-continue-card"), html.Title(label),
-			gomponents.Attr("onclick", "libContinue("+jsString(kind)+", "+strconv.FormatUint(uint64(it.FileID), 10)+", "+
-				strconv.FormatUint(uint64(it.EntryID), 10)+", "+jsString(label)+", "+jsString(it.Title)+", "+jsString(cover)+")"),
-			html.Div(html.Class("lib-cover"+map[bool]string{true: " lib-continue-square"}[g.Kind.Square]),
+		cards = append(cards, html.Div(
+			html.Class("lib-continue-card"),
+			html.Title(label),
+			gomponents.Attr(
+				"onclick",
+				"libContinue("+jsString(kind)+", "+strconv.FormatUint(uint64(it.FileID), 10)+", "+
+					strconv.FormatUint(
+						uint64(it.EntryID),
+						10,
+					)+", "+jsString(label)+", "+jsString(it.Title)+", "+jsString(cover)+")",
+			),
+			html.Div(
+				html.Class(
+					"lib-cover"+map[bool]string{true: " lib-continue-square"}[g.Kind.Square],
+				),
 				html.Img(html.Src(cover), html.Alt(""), gomponents.Attr("loading", "lazy")),
 				libContinueDrop("continue", g.Kind.Type, uint64(it.EntryID), t("Don’t continue")),
-				html.Div(html.Class("lib-continue-bar"), html.Div(html.Style("width:"+strconv.Itoa(int(it.Progress*100))+"%")))),
+				html.Div(
+					html.Class("lib-continue-bar"),
+					html.Div(html.Style("width:"+strconv.Itoa(int(it.Progress*100))+"%")),
+				),
+			),
 			html.Div(html.Class("lib-title text-truncate"), gomponents.Text(it.Title)),
-			html.Div(html.Class("lib-sub text-truncate"), gomponents.Text(info))))
+			html.Div(html.Class("lib-sub text-truncate"), gomponents.Text(info)),
+		))
 	}
 
-	return html.Div(html.Class("mb-4"),
-		html.H6(html.Class("text-muted mb-2"), html.I(html.Class("fa-solid fa-clock-rotate-left me-1")), gomponents.Text(t("Continue"))),
+	return html.Div(
+		html.Class("mb-4"),
+		html.H6(
+			html.Class("text-muted mb-2"),
+			html.I(html.Class("fa-solid fa-clock-rotate-left me-1")),
+			gomponents.Text(t("Continue")),
+		),
 		html.Div(html.Class("lib-continue"), gomponents.Group(cards)),
-		html.StyleEl(gomponents.Raw(libContinueCSS)))
+		html.StyleEl(gomponents.Raw(libContinueCSS)),
+	)
 }
 
 // libContinueCSS styles the Continue and Next up rows.
@@ -182,10 +276,18 @@ const libContinueCSS = `.lib-continue{display:flex;gap:1rem;overflow-x:auto;padd
 // libContinueDrop is the button on a Continue or Next up card that removes
 // it from the row.
 func libContinueDrop(row, typ string, entryID uint64, title string) gomponents.Node {
-	return html.Button(html.Type("button"), html.Class("lib-continue-drop"), html.Title(title), html.Aria("label", title),
-		gomponents.Attr("onclick", "event.stopPropagation(); libContinueDrop(this, "+jsString(row)+", "+jsString(typ)+", "+
-			strconv.FormatUint(entryID, 10)+")"),
-		html.I(html.Class("fa-solid fa-xmark")))
+	return html.Button(
+		html.Type("button"),
+		html.Class("lib-continue-drop"),
+		html.Title(title),
+		html.Aria("label", title),
+		gomponents.Attr(
+			"onclick",
+			"event.stopPropagation(); libContinueDrop(this, "+jsString(row)+", "+jsString(typ)+", "+
+				strconv.FormatUint(entryID, 10)+")",
+		),
+		html.I(html.Class("fa-solid fa-xmark")),
+	)
 }
 
 // HandleLibraryContinueDrop removes a list entry from the account's
@@ -198,14 +300,17 @@ func HandleLibraryContinueDrop(c *gin.Context) {
 	k := libKindByType(c.PostForm("type"))
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
 
-	if err != nil || k == nil || (row != "continue" && row != "nextup") || !accessOf(c).allowsEntry(k, &id) {
+	if err != nil || k == nil || (row != "continue" && row != "nextup") ||
+		!accessOf(c).allowsEntry(k, &id) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "unknown entry"})
+
 		return
 	}
 
 	kind := continueKinds[k.Type]
 	if kind == "" || (row == "nextup" && k.Type != "series") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "no such row"})
+
 		return
 	}
 
@@ -221,6 +326,7 @@ func HandleLibraryContinueDrop(c *gin.Context) {
 
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
 		return
 	}
 
@@ -233,7 +339,13 @@ func HandleLibraryContinueDrop(c *gin.Context) {
 // one it finished, not finished itself, specials left out; with
 // skipStarted not one it stopped in either (the Continue row has it). Rows
 // of the Jellyfin episode query.
-func nextEpisodes(groups []libGroup, user string, series []uint64, limit int, skipStarted bool) []jfRow {
+func nextEpisodes(
+	groups []libGroup,
+	user string,
+	series []uint64,
+	limit int,
+	skipStarted bool,
+) []jfRow {
 	if series == nil {
 		series = database.NextUpSeries(user, 50)
 	}
@@ -250,11 +362,14 @@ func nextEpisodes(groups []libGroup, user string, series []uint64, limit int, sk
 				"CAST(de.episode AS INTEGER)) FROM play_history h INNER JOIN serie_episode_files f ON f.id = h.file_id " +
 				"INNER JOIN dbserie_episodes de ON de.id = f.dbserie_episode_id WHERE h.username = ? AND h.kind = 'episode' " +
 				"AND h.completion >= " + w + " AND f.serie_id = ? AND CAST(de.season AS INTEGER) > 0), 0)",
-			Args:  []any{sid, user, sid},
-			Order: "x.pidx, x.idx", Limit: 1, NoTotal: true,
+			Args:    []any{sid, user, sid},
+			Order:   "x.pidx, x.idx",
+			Limit:   1,
+			NoTotal: true,
 		})
 
-		if skipStarted && len(rows) > 0 && database.PlayResume(user, "episode", new(uint(rows[0].FileID))) > 0 {
+		if skipStarted && len(rows) > 0 &&
+			database.PlayResume(user, "episode", new(uint(rows[0].FileID))) > 0 {
 			continue
 		}
 
@@ -288,18 +403,36 @@ func libNextUpRow(user, lang string, g *libGroup) gomponents.Node {
 		ep := fmt.Sprintf("S%02dE%02d", r.Pidx, r.Idx)
 		label := it.SeriesName + " " + ep + " " + it.Name
 
-		cards = append(cards, html.Div(html.Class("lib-continue-card"), html.Title(label),
-			gomponents.Attr("onclick", "libContinue('episode', "+strconv.FormatUint(r.FileID, 10)+", "+
-				strconv.FormatUint(r.ParentID, 10)+", "+jsString(label)+", "+jsString(it.SeriesName)+", "+jsString(cover)+")"),
+		cards = append(cards, html.Div(
+			html.Class("lib-continue-card"),
+			html.Title(label),
+			gomponents.Attr(
+				"onclick",
+				"libContinue('episode', "+strconv.FormatUint(r.FileID, 10)+", "+
+					strconv.FormatUint(
+						r.ParentID,
+						10,
+					)+", "+jsString(label)+", "+jsString(it.SeriesName)+", "+jsString(cover)+")",
+			),
 			html.Div(html.Class("lib-cover"),
 				html.Img(html.Src(cover), html.Alt(""), gomponents.Attr("loading", "lazy")),
 				libContinueDrop("nextup", "series", r.ParentID, t("Remove from Next up"))),
 			html.Div(html.Class("lib-title text-truncate"), gomponents.Text(it.SeriesName)),
-			html.Div(html.Class("lib-sub text-truncate"), gomponents.Text(strings.TrimSpace(ep+" "+it.Name)))))
+			html.Div(
+				html.Class("lib-sub text-truncate"),
+				gomponents.Text(strings.TrimSpace(ep+" "+it.Name)),
+			),
+		))
 	}
 
-	return html.Div(html.Class("mb-4"),
-		html.H6(html.Class("text-muted mb-2"), html.I(html.Class("fa-solid fa-forward me-1")), gomponents.Text(t("Next up"))),
+	return html.Div(
+		html.Class("mb-4"),
+		html.H6(
+			html.Class("text-muted mb-2"),
+			html.I(html.Class("fa-solid fa-forward me-1")),
+			gomponents.Text(t("Next up")),
+		),
 		html.Div(html.Class("lib-continue"), gomponents.Group(cards)),
-		html.StyleEl(gomponents.Raw(libContinueCSS)))
+		html.StyleEl(gomponents.Raw(libContinueCSS)),
+	)
 }

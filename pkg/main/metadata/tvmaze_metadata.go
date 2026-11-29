@@ -138,7 +138,10 @@ func lookupTVmazeShow(serie *database.Dbserie) (*apiexternal_v2.SeriesDetails, s
 }
 
 // lookupByTVDBID attempts to find a show using TVDB ID, with IMDB fallback.
-func lookupByTVDBID(provider *tvmaze.Provider, serie *database.Dbserie) (*apiexternal_v2.SeriesDetails, string, error) {
+func lookupByTVDBID(
+	provider *tvmaze.Provider,
+	serie *database.Dbserie,
+) (*apiexternal_v2.SeriesDetails, string, error) {
 	logger.Logtype("debug", 2).
 		Int(logger.StrTvdb, serie.ThetvdbID).
 		Str(logger.StrTitle, serie.Seriename).

@@ -69,10 +69,12 @@ func (d *downloadertype) downloadNzb() error {
 			Err(errNoQualityIndexer).
 			Str("nzb", d.Nzb.NZB.Title).
 			Msg("Error get Nzb Config")
+
 		return errNoQualityIndexer
 	}
 
 	var nzbIndexer string
+
 	if d.Nzb.NZB.Indexer != nil {
 		nzbIndexer = d.Nzb.NZB.Indexer.Name
 	}
@@ -118,6 +120,7 @@ func (d *downloadertype) downloadNzb() error {
 			logger.Logtype("error", 0).
 				Err(logger.ErrPathTemplateNotFound).
 				Msg("Error get Nzb Config")
+
 			return logger.ErrPathTemplateNotFound
 		}
 
@@ -125,6 +128,7 @@ func (d *downloadertype) downloadNzb() error {
 			logger.Logtype("error", 0).
 				Err(errDownloaderTemplateNotFound).
 				Msg("Error get Nzb Config")
+
 			return errDownloaderTemplateNotFound
 		}
 
@@ -165,6 +169,7 @@ func (d *downloadertype) downloadNzb() error {
 		logger.Logtype("error", 0).
 			Err(err).
 			Msg("Download")
+
 		return err
 	}
 
@@ -201,7 +206,8 @@ func (d *downloadertype) stateLister() apiexternal_v2.DownloadStateLister {
 // id cannot be known otherwise: a torrent URL (unlike a magnet) carries no
 // info hash, and some clients' add calls return none.
 func (d *downloadertype) snapshotDownloads() map[string]apiexternal_v2.DownloadState {
-	if !providers.IsTorrentClient(d.DownloaderCfg.DlType) || base.InfoHashFromURL(d.Nzb.NZB.DownloadURL) != "" {
+	if !providers.IsTorrentClient(d.DownloaderCfg.DlType) ||
+		base.InfoHashFromURL(d.Nzb.NZB.DownloadURL) != "" {
 		return nil
 	}
 
@@ -239,6 +245,7 @@ func (d *downloadertype) findNewDownload(before map[string]apiexternal_v2.Downlo
 		}
 
 		var added []string
+
 		for id, st := range now {
 			if _, ok := before[id]; !ok {
 				if strings.EqualFold(st.Name, d.Nzb.NZB.Title) {
@@ -280,19 +287,22 @@ func (d *downloadertype) savePath() string {
 // downloadNzbType records the download in the history, with the client
 // and its download id for the download state tracking.
 func (d *downloadertype) downloadNzbType(isType uint, savePath, downloadID string) {
-	if handler := mediatype.Get(isType); handler != nil {
-		historyID, err := handler.RecordDownloadHistory(d.Nzb, savePath)
-		if err != nil {
-			logger.Logtype("error", 0).
-				Err(err).
-				Str("nzb", d.Nzb.NZB.Title).
-				Msg("Error recording download history")
-
-			return
-		}
-
-		downloadstate.Started(isType, &historyID, &d.DownloaderCfg.Name, downloadID)
+	handler := mediatype.Get(isType)
+	if handler == nil {
+		return
 	}
+
+	historyID, err := handler.RecordDownloadHistory(d.Nzb, savePath)
+	if err != nil {
+		logger.Logtype("error", 0).
+			Err(err).
+			Str("nzb", d.Nzb.NZB.Title).
+			Msg("Error recording download history")
+
+		return
+	}
+
+	downloadstate.Started(isType, &historyID, &d.DownloaderCfg.Name, downloadID)
 }
 
 // getdownloadtargetfolder returns the target download folder path for a download based on whether it is a movie or TV show download.
@@ -303,6 +313,7 @@ func (d *downloadertype) getdownloadtargetfolder() string {
 	if handler := mediatype.Get(d.Cfgp.IsType); handler != nil {
 		// Get the external ID from the appropriate db entity
 		var externalID string
+
 		switch d.Cfgp.IsType {
 		case config.MediaTypeMovie:
 			externalID = d.Dbmovie.ImdbID
@@ -372,12 +383,18 @@ func (d *downloadertype) downloadByDrone() error {
 
 	urlv := logger.Checkhtmlentities(d.Nzb.NZB.DownloadURL)
 
-	return providers.EnsureIndexer(d.IndexerCfg).Download(context.Background(), urlv, d.TargetCfg.Path, filename)
+	return providers.EnsureIndexer(d.IndexerCfg).
+		Download(context.Background(), urlv, d.TargetCfg.Path, filename)
 }
 
 // nzbURLAdder is the add call of the Usenet clients; it returns the job id.
 type nzbURLAdder interface {
-	AddNZBURL(ctx context.Context, nzbURL, category, name string, priority int, paused bool) (string, error)
+	AddNZBURL(
+		ctx context.Context,
+		nzbURL, category, name string,
+		priority int,
+		paused bool,
+	) (string, error)
 }
 
 // downloadByClient sends the release to the downloader's client and returns
@@ -414,9 +431,16 @@ func (d *downloadertype) downloadByClient() (string, error) {
 		}
 
 		return addedID(resp, url), nil
+
 	case nzbURLAdder:
-		return c.AddNZBURL(ctx, logger.Checkhtmlentities(d.Nzb.NZB.DownloadURL), d.Category, d.Targetfile,
-			d.DownloaderCfg.Priority, d.DownloaderCfg.AddPaused)
+		return c.AddNZBURL(
+			ctx,
+			logger.Checkhtmlentities(d.Nzb.NZB.DownloadURL),
+			d.Category,
+			d.Targetfile,
+			d.DownloaderCfg.Priority,
+			d.DownloaderCfg.AddPaused,
+		)
 	}
 
 	return "", errUnknownDownloader
@@ -430,7 +454,9 @@ func (d *downloadertype) delugeOptions() map[string]string {
 		return nil
 	}
 
-	options := map[string]string{"move_completed": strconv.FormatBool(d.DownloaderCfg.DelugeMoveAfter)}
+	options := map[string]string{
+		"move_completed": strconv.FormatBool(d.DownloaderCfg.DelugeMoveAfter),
+	}
 	// Like download_location, an empty move_completed_path would replace
 	// Deluge's own default with "".
 	if d.DownloaderCfg.DelugeMoveTo != "" {
@@ -459,7 +485,10 @@ func addedID(resp *apiexternal_v2.TorrentAddResponse, rawURL string) string {
 
 // torrentAdder is the add call the torrent download clients share.
 type torrentAdder interface {
-	AddTorrent(ctx context.Context, req apiexternal_v2.TorrentAddRequest) (*apiexternal_v2.TorrentAddResponse, error)
+	AddTorrent(
+		ctx context.Context,
+		req apiexternal_v2.TorrentAddRequest,
+	) (*apiexternal_v2.TorrentAddResponse, error)
 }
 
 // newDownloader initializes a new downloadertype struct.
@@ -499,6 +528,7 @@ func DownloadMovie(cfgp *config.MediaTypeConfig, nzb *apiexternal_v2.Nzbwithprio
 	}
 
 	d.Quality = database.GetMediaQualityConfig(cfgp, &nzb.NzbmovieID)
+
 	return d.downloadNzb()
 }
 
@@ -548,6 +578,7 @@ func DownloadSeriesEpisode(cfgp *config.MediaTypeConfig, nzb *apiexternal_v2.Nzb
 	}
 
 	d.Quality = database.GetMediaQualityConfig(cfgp, &nzb.NzbepisodeID)
+
 	return d.downloadNzb()
 }
 
@@ -577,6 +608,7 @@ func DownloadBook(cfgp *config.MediaTypeConfig, nzb *apiexternal_v2.Nzbwithprio)
 	}
 
 	d.Quality = database.GetMediaQualityConfig(cfgp, &nzb.NzbbookID)
+
 	return d.downloadNzb()
 }
 
@@ -606,6 +638,7 @@ func DownloadAudiobook(cfgp *config.MediaTypeConfig, nzb *apiexternal_v2.Nzbwith
 	}
 
 	d.Quality = database.GetMediaQualityConfig(cfgp, &nzb.NzbaudiobookID)
+
 	return d.downloadNzb()
 }
 
@@ -635,5 +668,31 @@ func DownloadAlbum(cfgp *config.MediaTypeConfig, nzb *apiexternal_v2.Nzbwithprio
 	}
 
 	d.Quality = database.GetMediaQualityConfig(cfgp, &nzb.NzbalbumID)
+
 	return d.downloadNzb()
+}
+
+// DownloadRelease sends a release that belongs to no media group (a wanted
+// game) to a download client and returns the client's id for it. The
+// caller keeps track of it: no history, quality or notification.
+func DownloadRelease(
+	downloaderCfg *config.DownloaderConfig,
+	indexerCfg *config.IndexersConfig,
+	category, name, dronePath string,
+	nzb *apiexternal_v2.Nzbwithprio,
+) (string, error) {
+	d := &downloadertype{
+		Nzb:           nzb,
+		DownloaderCfg: downloaderCfg,
+		IndexerCfg:    indexerCfg,
+		Category:      category,
+		Targetfile:    name,
+	}
+
+	if downloaderCfg.DlType == "drone" {
+		d.TargetCfg = &config.PathsConfig{Path: dronePath}
+		return "", d.downloadByDrone()
+	}
+
+	return d.downloadByClient()
 }

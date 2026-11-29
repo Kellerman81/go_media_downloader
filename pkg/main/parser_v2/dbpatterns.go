@@ -69,6 +69,7 @@ func (ps *DBPatternStore) LoadDBPatterns() {
 
 	if ps.loaded {
 		ps.mu.RUnlock()
+
 		return
 	}
 
@@ -180,6 +181,7 @@ func (ps *DBPatternStore) Reload() {
 func (ps *DBPatternStore) IsLoaded() bool {
 	ps.mu.RLock()
 	defer ps.mu.RUnlock()
+
 	return ps.loaded
 }
 

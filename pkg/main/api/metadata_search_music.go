@@ -45,29 +45,9 @@ func musicMetadataSearchContent(mediaConfigs []string, csrfToken string) gompone
 		html.Class("config-section-enhanced"),
 
 		// Page Header
-		html.Div(
-			html.Class("page-header-enhanced"),
-			html.Div(
-				html.Class("header-content"),
-				html.Div(
-					html.Class("header-icon-wrapper"),
-					html.I(
-						html.Class("fas fa-music header-icon"),
-						gomponents.Attr("aria-hidden", "true"),
-					),
-				),
-				html.Div(
-					html.Class("header-text"),
-					html.H2(html.Class("header-title"), gomponents.Text(t("Add Music"))),
-					html.P(
-						html.Class("header-subtitle"),
-						gomponents.Text(
-							t("Search configured music metadata providers and add albums, artists or compilations to your library"),
-						),
-					),
-				),
-			),
-		),
+		renderPageHeaderActions(t("Add Music"), t(
+			"Search configured music metadata providers and add albums, artists or compilations to your library",
+		)),
 
 		html.Div(
 			html.Class("container-fluid"),
@@ -75,23 +55,21 @@ func musicMetadataSearchContent(mediaConfigs []string, csrfToken string) gompone
 			html.Input(html.Type("hidden"), html.ID("music_csrf"), html.Value(csrfToken)),
 
 			// Mode tabs
-			html.Ul(
-				html.Class("nav nav-tabs mb-3"),
-				html.Role("tablist"),
-				musicTab("m1", "fas fa-compact-disc", t("Single Album"), true),
-				musicTab("m2", "fas fa-user-plus", t("Full Artist"), false),
-				musicTab("m3", "fas fa-list-check", t("Selected Albums"), false),
-				musicTab("m4", "fas fa-layer-group", t("Series / Compilation"), false),
-			),
-
-			html.Div(
-				html.Class("tab-content"),
+			musicTabs(
+				[]pageTab{
+					{id: "m1", icon: "fas fa-compact-disc", label: t("Single Album")},
+					{id: "m2", icon: "fas fa-user-plus", label: t("Full Artist")},
+					{id: "m3", icon: "fas fa-list-check", label: t("Selected Albums")},
+					{id: "m4", icon: "fas fa-layer-group", label: t("Series / Compilation")},
+				},
 
 				// --- Mode 1: Single Album ---
 				musicTabPane("m1", true,
 					musicCardWrap(
 						t("Search for a single album"),
-						t("Enter an album title (and optionally an artist), pick a provider, then add any match."),
+						t(
+							"Enter an album title (and optionally an artist), pick a provider, then add any match.",
+						),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
 							musicProviderSelectCol("m1_provider", albumProviders),
@@ -120,7 +98,9 @@ func musicMetadataSearchContent(mediaConfigs []string, csrfToken string) gompone
 				musicTabPane("m2", false,
 					musicCardWrap(
 						t("Add a complete artist"),
-						t("Search for an artist, confirm the correct match using the album previews, then add the whole catalogue. Only releases matching the selected types and formats are imported."),
+						t(
+							"Search for an artist, confirm the correct match using the album previews, then add the whole catalogue. Only releases matching the selected types and formats are imported.",
+						),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
 							musicProviderSelectCol("m2_provider", artistProviders),
@@ -143,7 +123,9 @@ func musicMetadataSearchContent(mediaConfigs []string, csrfToken string) gompone
 				musicTabPane("m3", false,
 					musicCardWrap(
 						t("Add selected albums of an artist"),
-						t("Search for an artist, list their releases, then pick exactly which albums to add."),
+						t(
+							"Search for an artist, list their releases, then pick exactly which albums to add.",
+						),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
 							musicProviderSelectCol("m3_provider", artistProviders),
@@ -168,7 +150,9 @@ func musicMetadataSearchContent(mediaConfigs []string, csrfToken string) gompone
 					false,
 					musicCardWrap(
 						t("Series / Compilation (e.g. Bravo Hits, Now That's What I Call Music)"),
-						t("Search for a compilation/series name to preview its releases, then import all of them at once."),
+						t(
+							"Search for a compilation/series name to preview its releases, then import all of them at once.",
+						),
 						html.Div(
 							html.Class("row g-3 align-items-end"),
 							musicInputCol(
@@ -192,51 +176,32 @@ func musicMetadataSearchContent(mediaConfigs []string, csrfToken string) gompone
 }
 
 // musicTab renders a single nav-tab button.
-func musicTab(key, icon, label string, active bool) gomponents.Node {
-	cls := "nav-link"
-	if active {
-		cls = "nav-link active"
+// musicTabs are the mode tabs of the music, book and audiobook forms: heads
+// give each pane (by id) its icon and label.
+func musicTabs(heads []pageTab, panes ...pageTab) gomponents.Node {
+	for i := range panes {
+		for _, h := range heads {
+			if h.id == panes[i].id {
+				panes[i].icon, panes[i].label = h.icon, h.label
+			}
+		}
 	}
 
-	return html.Li(
-		html.Class("nav-item"),
-		html.Role("presentation"),
-		html.Button(
-			html.Class(cls),
-			html.ID(key+"-tab"),
-			html.Type("button"),
-			html.Role("tab"),
-			html.Data("bs-toggle", "tab"),
-			html.Data("bs-target", "#"+key+"-pane"),
-			gomponents.Attr("aria-controls", key+"-pane"),
-			html.I(html.Class(icon+" me-1"), gomponents.Attr("aria-hidden", "true")),
-			gomponents.Text(label),
-		),
-	)
+	return renderHorizontalTabs(t("Search mode"), panes)
 }
 
-// musicTabPane wraps tab-pane content.
-func musicTabPane(key string, active bool, children ...gomponents.Node) gomponents.Node {
-	cls := "tab-pane fade"
-	if active {
-		cls = "tab-pane fade show active"
-	}
-
-	return html.Div(
-		append([]gomponents.Node{
-			html.Class(cls),
-			html.ID(key + "-pane"),
-			html.Role("tabpanel"),
-			gomponents.Attr("aria-labelledby", key+"-tab"),
-		}, children...)...,
-	)
+// musicTabPane is a mode tab's pane.
+func musicTabPane(key string, active bool, children ...gomponents.Node) pageTab {
+	return pageTab{id: key, active: active, body: gomponents.Group(children)}
 }
 
 // musicCardWrap wraps a form in a titled card with a description.
 func musicCardWrap(title, desc string, children ...gomponents.Node) gomponents.Node {
-	body := []gomponents.Node{
+	body := make([]gomponents.Node, 0, 1+len(children))
+
+	body = append(body,
 		html.P(html.Class("text-muted small mb-3"), gomponents.Text(desc)),
-	}
+	)
 
 	body = append(body, children...)
 
@@ -322,7 +287,10 @@ func musicFilterRow(prefix string) gomponents.Node {
 	typeChecks := make([]gomponents.Node, 0, len(musicReleaseTypeOptions))
 	// The values stay MusicBrainz' names; only the labels are translated.
 	for _, rt := range musicReleaseTypeOptions {
-		typeChecks = append(typeChecks, musicCheck(prefix+"_type_"+rt, prefix+"_type", rt, t(rt), false))
+		typeChecks = append(
+			typeChecks,
+			musicCheck(prefix+"_type_"+rt, prefix+"_type", rt, t(rt), false),
+		)
 	}
 
 	formatChecks := make([]gomponents.Node, 0, len(musicFormatOptions))
@@ -429,7 +397,10 @@ func releaseBadges(r *apiexternal_v2.ReleaseSearchResult) gomponents.Node {
 	if r.Country != "" {
 		badges = append(
 			badges,
-			html.Span(html.Class("badge bg-light text-dark me-1"), gomponents.Text(r.Country)),
+			html.Span(
+				html.Class("badge bg-body-tertiary border text-body me-1"),
+				gomponents.Text(r.Country),
+			),
 		)
 	}
 
@@ -518,6 +489,7 @@ func SearchMusicMetadata(c *gin.Context) {
 
 	if title == "" && artist == "" {
 		renderMusicAlert(c, t("Please enter an album title or artist"), "warning")
+
 		return
 	}
 
@@ -538,7 +510,10 @@ func SearchMusicMetadata(c *gin.Context) {
 	if len(results) == 0 {
 		msg := t("No albums found.")
 		if fellBack {
-			msg = tf("No albums found (%s is not configured; MusicBrainz was searched instead).", musicProviderLabel(provider))
+			msg = tf(
+				"No albums found (%s is not configured; MusicBrainz was searched instead).",
+				musicProviderLabel(provider),
+			)
 		}
 
 		renderMusicAlert(c, msg, "warning")
@@ -579,6 +554,7 @@ func AddAlbumToDatabase(c *gin.Context) {
 	listName := c.PostForm("music_list")
 	if listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("List name is required")})
+
 		return
 	}
 
@@ -598,8 +574,10 @@ func AddAlbumToDatabase(c *gin.Context) {
 	// Preferred path: full release JSON from a provider search.
 	if releaseStr := c.PostForm("release"); releaseStr != "" {
 		var release apiexternal_v2.ReleaseSearchResult
+
 		if err := json.Unmarshal([]byte(releaseStr), &release); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": t("Invalid release data")})
+
 			return
 		}
 
@@ -624,7 +602,11 @@ func AddAlbumToDatabase(c *gin.Context) {
 	// Legacy path: MusicBrainz id (+ optional series discovery).
 	mbid := c.PostForm("mbid")
 	if mbid == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": t("Release data or MusicBrainz ID is required")})
+		c.JSON(
+			http.StatusBadRequest,
+			gin.H{"error": t("Release data or MusicBrainz ID is required")},
+		)
+
 		return
 	}
 
@@ -659,6 +641,7 @@ func SearchMusicArtists(c *gin.Context) {
 
 	if query == "" {
 		renderMusicAlert(c, t("Please enter an artist name"), "warning")
+
 		return
 	}
 
@@ -675,6 +658,7 @@ func SearchMusicArtists(c *gin.Context) {
 
 	if len(artists) == 0 {
 		renderMusicAlert(c, tf("No artists found for: %s", query), "warning")
+
 		return
 	}
 
@@ -694,6 +678,7 @@ func SearchMusicArtists(c *gin.Context) {
 			defer wg.Done()
 
 			result, _ := musicArtistReleases(ctx, provider, &artists[i], 5)
+
 			previews[i] = result
 		}()
 	}
@@ -743,6 +728,7 @@ func createArtistCard(
 	}
 
 	var previewBlock gomponents.Node
+
 	if len(previewNodes) > 0 {
 		previewBlock = html.Ul(
 			append([]gomponents.Node{html.Class("small text-muted mb-0 mt-1")}, previewNodes...)...)
@@ -756,6 +742,7 @@ func createArtistCard(
 	artistJSON, _ := json.Marshal(artist)
 
 	var meta []string
+
 	if artist.Type != "" {
 		meta = append(meta, artist.Type)
 	}
@@ -769,6 +756,7 @@ func createArtistCard(
 	}
 
 	var actionBtn gomponents.Node
+
 	if mode == "m3" {
 		actionBtn = html.Button(
 			html.Type("button"),
@@ -842,12 +830,15 @@ func AddArtistAlbumsFiltered(c *gin.Context) {
 
 	if artistStr == "" || listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Artist and list are required")})
+
 		return
 	}
 
 	var artist apiexternal_v2.ArtistSearchResult
+
 	if err := json.Unmarshal([]byte(artistStr), &artist); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Invalid artist data")})
+
 		return
 	}
 
@@ -903,11 +894,15 @@ func AddArtistAlbumsFiltered(c *gin.Context) {
 				Int("added", added).
 				Msg("AddArtist: completed")
 
-			return nil
+			return nil //nolint:nilerr // albums that fail are counted, the job itself succeeded
 		},
 		"Data",
 	); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": tf("Could not queue the import: %s", err.Error())})
+		c.JSON(
+			http.StatusConflict,
+			gin.H{"error": tf("Could not queue the import: %s", err.Error())},
+		)
+
 		return
 	}
 
@@ -928,12 +923,15 @@ func ListArtistReleasesForSelection(c *gin.Context) {
 
 	if artistStr == "" {
 		renderMusicAlert(c, t("Missing artist data"), "danger")
+
 		return
 	}
 
 	var artist apiexternal_v2.ArtistSearchResult
+
 	if err := json.Unmarshal([]byte(artistStr), &artist); err != nil {
 		renderMusicAlert(c, t("Invalid artist data"), "danger")
+
 		return
 	}
 
@@ -945,6 +943,7 @@ func ListArtistReleasesForSelection(c *gin.Context) {
 	releases, err := musicArtistReleases(ctx, provider, &artist, 200)
 	if err != nil {
 		renderMusicAlert(c, t("Failed to list releases: ")+err.Error(), "danger")
+
 		return
 	}
 
@@ -1008,6 +1007,7 @@ func AddSelectedAlbums(c *gin.Context) {
 	listName := c.PostForm("music_list")
 	if listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("List name is required")})
+
 		return
 	}
 
@@ -1024,12 +1024,15 @@ func AddSelectedAlbums(c *gin.Context) {
 	releasesStr := c.PostForm("releases")
 	if releasesStr == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("No albums selected")})
+
 		return
 	}
 
 	var releases []apiexternal_v2.ReleaseSearchResult
+
 	if err := json.Unmarshal([]byte(releasesStr), &releases); err != nil || len(releases) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Invalid selection data")})
+
 		return
 	}
 
@@ -1059,11 +1062,15 @@ func AddSelectedAlbums(c *gin.Context) {
 				Int("added", added).
 				Msg("AddSelectedAlbums: completed")
 
-			return nil
+			return nil //nolint:nilerr // albums that fail are counted, the job itself succeeded
 		},
 		"Data",
 	); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": tf("Could not queue the import: %s", err.Error())})
+		c.JSON(
+			http.StatusConflict,
+			gin.H{"error": tf("Could not queue the import: %s", err.Error())},
+		)
+
 		return
 	}
 
@@ -1087,6 +1094,7 @@ func SearchMusicSeriesMetadata(c *gin.Context) {
 
 	if seriesName == "" {
 		renderMusicAlert(c, t("Series name is required"), "warning")
+
 		return
 	}
 
@@ -1104,13 +1112,14 @@ func SearchMusicSeriesMetadata(c *gin.Context) {
 
 	if len(results) == 0 {
 		renderMusicAlert(c, tf("No releases found for series: %s", seriesName), "warning")
+
 		return
 	}
 
 	nodes := []gomponents.Node{
 		html.Div(
 			html.Class(
-				"d-flex justify-content-between align-items-center mb-3 p-3 bg-light rounded",
+				"d-flex justify-content-between align-items-center mb-3 p-3 bg-body-tertiary rounded",
 			),
 			html.H6(
 				html.Class("mb-0"),
@@ -1142,6 +1151,7 @@ func DiscoverSeriesAlbumsByName(c *gin.Context) {
 
 	if seriesName == "" || listName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Series name and list name are required")})
+
 		return
 	}
 
@@ -1176,7 +1186,11 @@ func DiscoverSeriesAlbumsByName(c *gin.Context) {
 		},
 		"Data",
 	); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": tf("Could not queue the import: %s", err.Error())})
+		c.JSON(
+			http.StatusConflict,
+			gin.H{"error": tf("Could not queue the import: %s", err.Error())},
+		)
+
 		return
 	}
 
@@ -1203,6 +1217,7 @@ func renderMusicHTML(c *gin.Context, node gomponents.Node) {
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
 	var buf strings.Builder
+
 	node.Render(&buf)
 	c.String(http.StatusOK, buf.String())
 }

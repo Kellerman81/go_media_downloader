@@ -34,7 +34,11 @@ type libraryResponse struct {
 
 const libraryPageSize = 500
 
-func (p *Provider) items(ctx context.Context, serverURL, apiKey, path string, params url.Values) ([]LibraryItem, error) {
+func (p *Provider) items(
+	ctx context.Context,
+	serverURL, apiKey, path string,
+	params url.Values,
+) ([]LibraryItem, error) {
 	if serverURL == "" || apiKey == "" {
 		return nil, errMissingLibraryServer
 	}
@@ -49,7 +53,14 @@ func (p *Provider) items(ctx context.Context, serverURL, apiKey, path string, pa
 
 		var response libraryResponse
 
-		err := p.MakeRequest(ctx, http.MethodGet, strings.TrimSuffix(serverURL, "/")+path+"?"+params.Encode(), nil, &response, nil)
+		err := p.MakeRequest(
+			ctx,
+			http.MethodGet,
+			strings.TrimSuffix(serverURL, "/")+path+"?"+params.Encode(),
+			nil,
+			&response,
+			nil,
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -63,7 +74,10 @@ func (p *Provider) items(ctx context.Context, serverURL, apiKey, path string, pa
 
 // LibraryItems returns all items of a type ("Movie" or "Series") with their
 // provider IDs.
-func (p *Provider) LibraryItems(ctx context.Context, serverURL, apiKey, itemType string) ([]LibraryItem, error) {
+func (p *Provider) LibraryItems(
+	ctx context.Context,
+	serverURL, apiKey, itemType string,
+) ([]LibraryItem, error) {
 	return p.items(ctx, serverURL, apiKey, "/Items", url.Values{
 		"Recursive":        {"true"},
 		"IncludeItemTypes": {itemType},
@@ -72,10 +86,19 @@ func (p *Provider) LibraryItems(ctx context.Context, serverURL, apiKey, itemType
 }
 
 // SeriesEpisodes returns all episodes of a series (by its Jellyfin ID).
-func (p *Provider) SeriesEpisodes(ctx context.Context, serverURL, apiKey, seriesID string) ([]LibraryItem, error) {
-	return p.items(ctx, serverURL, apiKey, "/Shows/"+url.PathEscape(seriesID)+"/Episodes", url.Values{
-		"Fields": {"Overview,PremiereDate"},
-	})
+func (p *Provider) SeriesEpisodes(
+	ctx context.Context,
+	serverURL, apiKey, seriesID string,
+) ([]LibraryItem, error) {
+	return p.items(
+		ctx,
+		serverURL,
+		apiKey,
+		"/Shows/"+url.PathEscape(seriesID)+"/Episodes",
+		url.Values{
+			"Fields": {"Overview,PremiereDate"},
+		},
+	)
 }
 
 // ServerID returns the server's ID, which Jellyfin Web links
@@ -89,7 +112,14 @@ func (p *Provider) ServerID(ctx context.Context, serverURL, apiKey string) (stri
 		ID string `json:"Id"`
 	}
 
-	err := p.MakeRequest(ctx, http.MethodGet, strings.TrimSuffix(serverURL, "/")+"/System/Info/Public?api_key="+url.QueryEscape(apiKey), nil, &info, nil)
+	err := p.MakeRequest(
+		ctx,
+		http.MethodGet,
+		strings.TrimSuffix(serverURL, "/")+"/System/Info/Public?api_key="+url.QueryEscape(apiKey),
+		nil,
+		&info,
+		nil,
+	)
 	if err != nil {
 		return "", err
 	}
@@ -99,7 +129,10 @@ func (p *Provider) ServerID(ctx context.Context, serverURL, apiKey string) (stri
 
 // UserItems returns all items of a type ("Movie", "Series", "Episode")
 // with the user's state (UserData) and provider IDs.
-func (p *Provider) UserItems(ctx context.Context, serverURL, apiKey, username, itemType string) ([]LibraryItem, error) {
+func (p *Provider) UserItems(
+	ctx context.Context,
+	serverURL, apiKey, username, itemType string,
+) ([]LibraryItem, error) {
 	uid, err := p.userID(ctx, strings.TrimSuffix(serverURL, "/"), apiKey, username)
 	if err != nil {
 		return nil, err
@@ -113,7 +146,10 @@ func (p *Provider) UserItems(ctx context.Context, serverURL, apiKey, username, i
 }
 
 // MarkPlayed marks an item played for a user.
-func (p *Provider) MarkPlayed(ctx context.Context, serverURL, apiKey, username, itemID string) error {
+func (p *Provider) MarkPlayed(
+	ctx context.Context,
+	serverURL, apiKey, username, itemID string,
+) error {
 	serverURL = strings.TrimSuffix(serverURL, "/")
 
 	uid, err := p.userID(ctx, serverURL, apiKey, username)
@@ -121,6 +157,13 @@ func (p *Provider) MarkPlayed(ctx context.Context, serverURL, apiKey, username, 
 		return err
 	}
 
-	return p.MakeRequest(ctx, http.MethodPost, serverURL+"/Users/"+url.PathEscape(uid)+"/PlayedItems/"+url.PathEscape(itemID)+
-		"?api_key="+url.QueryEscape(apiKey), nil, nil, nil)
+	return p.MakeRequest(
+		ctx,
+		http.MethodPost,
+		serverURL+"/Users/"+url.PathEscape(uid)+"/PlayedItems/"+url.PathEscape(itemID)+
+			"?api_key="+url.QueryEscape(apiKey),
+		nil,
+		nil,
+		nil,
+	)
 }

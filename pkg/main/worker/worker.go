@@ -242,6 +242,7 @@ func (*wrappedLogger) Error(err error, msg string, keysAndValues ...any) {
 //   - ListSchedule: Active schedules with next run times
 func GetStats() Stats {
 	poolsMu.RLock()
+
 	st := Stats{
 		WorkerIndex:    GetWorkerStats(workerPoolIndexer),
 		WorkerIndexRSS: GetWorkerStats(workerPoolIndexerRSS),
@@ -251,6 +252,7 @@ func GetStats() Stats {
 		WorkerFiles:    GetWorkerStats(workerPoolFiles),
 		WorkerMeta:     GetWorkerStats(workerPoolMetadata),
 	}
+
 	poolsMu.RUnlock()
 
 	st.ListQueue = GetQueues()
@@ -506,9 +508,7 @@ func getcron(queue string) *cron.Cron {
 		return cronWorkerData
 	case QueueFeeds:
 		return cronWorkerFeeds
-	case QueueSearch:
-		return cronWorkerSearch
-	case QueueRSS:
+	case QueueSearch, QueueRSS:
 		return cronWorkerSearch
 	}
 
@@ -687,11 +687,13 @@ func acquireQueueSlot(name, queue string, id uint32) (pond.Pool, error) {
 		name,
 	); err != nil {
 		releaseJobName(name, id)
+
 		return nil, err
 	}
 
 	if err := reserveQueueSlot(lastAdded, name); err != nil {
 		releaseJobName(name, id)
+
 		return nil, err
 	}
 
@@ -768,6 +770,7 @@ func addjob(
 		logger.Logtype("error", 1).
 			Str(logger.StrJob, name).
 			Msg("empty func")
+
 		return ErrNotQueued
 	}
 
@@ -1014,6 +1017,7 @@ func DispatchEvery(
 				// logged and the schedule keeps running.
 				func() {
 					defer logger.HandlePanic()
+
 					queueScheduledRun(cfgpstr, name, jobname, queue, schedulerID)
 				}()
 			}
@@ -1053,6 +1057,7 @@ func RemoveSchedule(id uint32) {
 		if s.CancelFunc != nil {
 			s.CancelFunc()
 		}
+
 	case ScheduleTypeCron:
 		if dc := getcron(s.Queue); dc != nil {
 			dc.Remove(s.CronID)
@@ -1081,6 +1086,7 @@ func Dispatch(name string, fn func(uint32, context.Context) error, queue string)
 		logger.Logtype("error", 1).
 			Str(logger.StrJob, name).
 			Msg("empty func")
+
 		return ErrNotQueued
 	}
 
@@ -1128,36 +1134,36 @@ func executeJob(s syncops.Job) error {
 	if s.Cfgpstr == "" {
 		if jobFunc := config.GetSettingsGeneral().Jobs[s.JobName]; jobFunc != nil {
 			return jobFunc(s.ID, s.Ctx)
-		} else {
-			logger.Logtype("error", 2).
-				Str("job", s.JobName).
-				Str("cfgp", s.Cfgpstr).
-				Msg("Cron Job not found")
-
-			return errCronJobNotFound
-		}
-	} else {
-		cfg := config.GetSettingsMedia(s.Cfgpstr)
-		if cfg == nil {
-			logger.Logtype("error", 2).
-				Str("job", s.JobName).
-				Str("cfgp", s.Cfgpstr).
-				Msg("Cron Job Config not found")
-
-			return errCronJobConfigNotFound
 		}
 
-		if jobFunc := cfg.Jobs[s.JobName]; jobFunc != nil {
-			return jobFunc(s.ID, s.Ctx)
-		} else {
-			logger.Logtype("error", 2).
-				Str("job", s.JobName).
-				Str("cfgp", s.Cfgpstr).
-				Msg("Cron Job not found")
+		logger.Logtype("error", 2).
+			Str("job", s.JobName).
+			Str("cfgp", s.Cfgpstr).
+			Msg("Cron Job not found")
 
-			return errCronJobNotFound
-		}
+		return errCronJobNotFound
 	}
+
+	cfg := config.GetSettingsMedia(s.Cfgpstr)
+	if cfg == nil {
+		logger.Logtype("error", 2).
+			Str("job", s.JobName).
+			Str("cfgp", s.Cfgpstr).
+			Msg("Cron Job Config not found")
+
+		return errCronJobConfigNotFound
+	}
+
+	if jobFunc := cfg.Jobs[s.JobName]; jobFunc != nil {
+		return jobFunc(s.ID, s.Ctx)
+	}
+
+	logger.Logtype("error", 2).
+		Str("job", s.JobName).
+		Str("cfgp", s.Cfgpstr).
+		Msg("Cron Job not found")
+
+	return errCronJobNotFound
 }
 
 // runjob creates a closure that wraps a job function with lifecycle management.
@@ -1406,8 +1412,10 @@ func pauseWorkerPools(ctx context.Context, wait, grace time.Duration) {
 	self, inJob := ctx.Value(jobCtxKey{}).(jobCtxInfo)
 
 	poolsMu.Lock()
+
 	if staleSweeperCancel != nil {
 		staleSweeperCancel()
+
 		staleSweeperCancel = nil
 	}
 
@@ -1434,6 +1442,7 @@ func pauseWorkerPools(ctx context.Context, wait, grace time.Duration) {
 			case inJob && pools[i] == self.pool:
 				pools[i].Stop()
 				waitForOtherTasks(pools[i])
+
 			default:
 				pools[i].StopAndWait()
 			}
@@ -1486,12 +1495,14 @@ func waitForOtherTasks(p pond.Pool) {
 // and ensures system stability during shutdown or maintenance operations.
 func Cleanqueue() error {
 	poolsMu.RLock()
+
 	pools := map[string]pond.Pool{
 		QueueData:   workerPoolFiles,
 		QueueFeeds:  workerPoolMetadata,
 		QueueSearch: workerPoolSearch,
 		QueueRSS:    workerPoolRSS,
 	}
+
 	poolsMu.RUnlock()
 
 	for queueName, pool := range pools {
@@ -1557,7 +1568,9 @@ func GetGlobalQueueSet() *syncops.SyncMapUint[syncops.Job] {
 
 func addRecentJob(jobname string) {
 	poolsMu.RLock()
+
 	rc := recentJobs
+
 	poolsMu.RUnlock()
 
 	if rc == nil {
@@ -1574,7 +1587,9 @@ func addRecentJob(jobname string) {
 // to prevent duplicate job submissions and reduce system load.
 func isRecentJob(jobname string) bool {
 	poolsMu.RLock()
+
 	rc := recentJobs
+
 	poolsMu.RUnlock()
 
 	if rc == nil {
@@ -1601,6 +1616,7 @@ func checkQueue(jobname string) bool {
 	idx := strings.LastIndexByte(jobname, '_')
 
 	var inQueue bool
+
 	if idx <= 0 || idx >= len(jobname)-1 {
 		inQueue = checkQueueStarted(jobname, false, "", "")
 	} else {

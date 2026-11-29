@@ -48,6 +48,7 @@ func (p *Provider) SendNotification(
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, p.command, req.Title, req.Message)
+
 	cmd.Env = append(os.Environ(), "GMD_TITLE="+req.Title, "GMD_MESSAGE="+req.Message)
 
 	var out bytes.Buffer

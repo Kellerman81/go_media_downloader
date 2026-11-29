@@ -183,11 +183,20 @@ func TestCoverSource(t *testing.T) {
 		t.Fatalf("source tag from the file %q", got)
 	}
 
-	if thumb := coverThumb(p); !strings.HasSuffix(thumb, "movie-1-t400.jpg") || imageWidth(t, thumb) != coverThumbWidth {
+	if thumb := coverThumb(
+		p,
+	); !strings.HasSuffix(thumb, "movie-1-t400.jpg") ||
+		imageWidth(t, thumb) != coverThumbWidth {
 		t.Fatalf("thumbnail %q", thumb)
 	}
 
-	if again, _ := cachedCoverWith("movie", 1, "https://a/poster.jpg", load(big, "image/jpeg")); again != p || loads != 1 {
+	if again, _ := cachedCoverWith(
+		"movie",
+		1,
+		"https://a/poster.jpg",
+		load(big, "image/jpeg"),
+	); again != p ||
+		loads != 1 {
 		t.Fatalf("same source loaded again: %q, %d loads", again, loads)
 	}
 
@@ -213,7 +222,12 @@ func TestCoverSource(t *testing.T) {
 	}
 
 	// WebP is stored as it is; the JPEG it replaces goes.
-	p5, err := cachedCoverWith("album", 2, "https://c/cover.webp", load([]byte("RIFF....WEBPVP8 "), "image/webp"))
+	p5, err := cachedCoverWith(
+		"album",
+		2,
+		"https://c/cover.webp",
+		load([]byte("RIFF....WEBPVP8 "), "image/webp"),
+	)
 	if err != nil || filepath.Base(p5) != "album-2.webp" {
 		t.Fatalf("WebP stored as %q: %v", p5, err)
 	}
