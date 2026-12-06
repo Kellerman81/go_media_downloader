@@ -19,9 +19,16 @@ pkg/main/schema/
 pkg/main/temp/
 pkg/main/tmpdupanalysis/
 
-# Notes and write-ups; README.md stays (GitHub front page, copied into the image).
+# Notes and write-ups; the published documents stay: README.md (GitHub front
+# page, copied into the image), the root documents sync_to_github.sh copies
+# and the issue templates.
 *.md
 !/README.md
+!/CREDITS.md
+!/CONTRIBUTING.md
+!/DISCLAIMER.md
+!/TRANSLATIONS.md
+!/.github/**/*.md
 
 # Local config data (the Go sources in that folder stay tracked).
 pkg/main/config/*.toml
