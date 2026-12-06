@@ -16,8 +16,8 @@ import (
 )
 
 // The watched state of one account (watched_sync_user) is synced with a
-// Plex server (as plex_token's account), a Jellyfin server (as
-// watched_sync_jellyfin_user) and Trakt (the authorized account), each in
+// Plex server (as plex_token's account), a Jellyfin or Emby server (as
+// watched_sync_jellyfin_user, watched_sync_emby_user) and Trakt (the authorized account), each in
 // the direction configured (watched_sync_*_direction): both, import (to
 // the app) or export (from the app). What is watched on one side becomes
 // watched on the other; unwatching isn't passed on. Where the server stopped in a
@@ -320,39 +320,48 @@ func syncWatchedState(ctx context.Context) {
 		}
 	}
 
-	if ju, d := strings.TrimSpace(
-		g.WatchedSyncJellyfinUser,
-	), syncDirOf(
-		g.WatchedSyncJellyfinDirection,
-	); ju != "" && g.JellyfinServerURL != "" &&
-		g.JellyfinToken != "" &&
-		providers.GetJellyfin() != nil {
-		items, err := jellyfinSyncItems(ctx, g.JellyfinServerURL, g.JellyfinToken, ju)
-		if err != nil {
-			logger.Logtype("warn", 0).Err(err).Msg("Watched sync: Jellyfin not read")
-		} else {
-			in, out := syncWatched(
-				ctx,
-				accName(acc),
-				groups,
-				items,
-				d,
-				func(ctx context.Context, key string) error {
-					return providers.GetJellyfin().
-						MarkPlayed(ctx, g.JellyfinServerURL, g.JellyfinToken, ju, key)
-				},
-				nil,
-			)
-			logger.Logtype("info", 0).
-				Int("from_jellyfin", in).
-				Int("to_jellyfin", out).
-				Msg("Watched sync with Jellyfin")
-		}
-	}
+	// Emby's API is Jellyfin's: the same sync with the Emby server.
+	syncWatchedJellyfin(ctx, accName(acc), groups, "Jellyfin", g.JellyfinServerURL, g.JellyfinToken,
+		g.WatchedSyncJellyfinUser, g.WatchedSyncJellyfinDirection)
+	syncWatchedJellyfin(ctx, accName(acc), groups, "Emby", g.EmbyServerURL, g.EmbyToken,
+		g.WatchedSyncEmbyUser, g.WatchedSyncEmbyDirection)
 
 	if d := syncDirOf(g.WatchedSyncTraktDirection); d.in || d.out {
 		syncWatchedTrakt(ctx, accName(acc), groups, d)
 	}
+}
+
+// syncWatchedJellyfin syncs with a user of a Jellyfin or Emby server.
+func syncWatchedJellyfin(
+	ctx context.Context,
+	user string,
+	groups []libGroup,
+	name, server, token, serverUser, dir string,
+) {
+	su := strings.TrimSpace(serverUser)
+	if su == "" || server == "" || token == "" || providers.GetJellyfin() == nil {
+		return
+	}
+
+	items, err := jellyfinSyncItems(ctx, server, token, su)
+	if err != nil {
+		logger.Logtype("warn", 0).Err(err).Str("server", name).Msg("Watched sync: server not read")
+
+		return
+	}
+
+	in, out := syncWatched(ctx, user, groups, items, syncDirOf(dir),
+		func(ctx context.Context, key string) error {
+			return providers.GetJellyfin().MarkPlayed(ctx, server, token, su, key)
+		},
+		nil,
+	)
+
+	logger.Logtype("info", 0).
+		Str("server", name).
+		Int("in", in).
+		Int("out", out).
+		Msg("Watched sync with " + name)
 }
 
 // syncWatchedTrakt syncs with the authorized Trakt account: its history in,

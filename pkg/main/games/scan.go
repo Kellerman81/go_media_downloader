@@ -2,6 +2,8 @@ package games
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,6 +25,18 @@ type ScanStats struct {
 	Found, Added, Changed, Removed int
 	Duration                       time.Duration
 	Missing                        []string
+}
+
+// notGameFile: the file is no game of the system (a readme, picture, save,
+// ...). .md is a readme, except in Mega Drive/Genesis folders: there it is
+// the ROM.
+func notGameFile(name, system string) bool {
+	ext := strings.ToLower(filepath.Ext(name))
+	if ext == ".md" && system == "segaMD" {
+		return false
+	}
+
+	return slices.Contains(skippedExts, ext)
 }
 
 // skippedExts are files in game folders that aren't games.
@@ -132,6 +146,30 @@ func ScanAll(ctx context.Context) []ScanStats {
 	return stats
 }
 
+// ScanOne scans one game group, as one scan (a running one finishes
+// first).
+func ScanOne(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
+	scanMu.Lock()
+	defer scanMu.Unlock()
+
+	scanRunning.Store(true)
+	defer scanRunning.Store(false)
+
+	st := ScanGroup(ctx, g)
+	lastScan.Store(&[]ScanStats{st})
+
+	logger.Logtype("info", 0).
+		Str("group", st.Group).
+		Int("found", st.Found).
+		Int("added", st.Added).
+		Int("changed", st.Changed).
+		Int("removed", st.Removed).
+		Dur("took", st.Duration).
+		Msg("Games: scan")
+
+	return st
+}
+
 // source is a folder of games of one system.
 type source struct {
 	dir       string
@@ -239,6 +277,18 @@ func sources(g *config.MediaTypeConfig) ([]source, []string) {
 
 // ScanGroup reads the new and changed games of a group and drops those
 // whose files are gone (not when a folder can't be read).
+// isLaunchFolder reports whether a folder is a collection's launch folder
+// (!win3x/<game>/dosbox.conf, see LaunchOf): start files, not games.
+func isLaunchFolder(path, name string) bool {
+	if !strings.HasPrefix(name, "!") {
+		return false
+	}
+
+	confs, _ := filepath.Glob(filepath.Join(path, "*", "dosbox.conf"))
+
+	return len(confs) > 0
+}
+
 func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 	start := time.Now()
 	st := ScanStats{Group: g.Name}
@@ -320,7 +370,10 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 				}
 
 				if strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".unpacking") ||
-					slices.Contains(skippedDirs, strings.ToLower(name)) {
+					slices.Contains(
+						skippedDirs,
+						strings.ToLower(name),
+					) || isLaunchFolder(path, name) {
 					return fs.SkipDir
 				}
 
@@ -334,6 +387,15 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 					return fs.SkipDir
 				}
 
+				// A console dump of several files: the folder is the game.
+				if SystemByID(src.system).Folders && filepath.Dir(path) == src.dir {
+					if size, mtime := dirState(path); size > 0 {
+						add(path, name+".zip", size, mtime)
+					}
+
+					return fs.SkipDir
+				}
+
 				if !src.recursive {
 					return fs.SkipDir
 				}
@@ -341,8 +403,7 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 				return nil
 			}
 
-			if strings.HasPrefix(name, ".") ||
-				slices.Contains(skippedExts, strings.ToLower(filepath.Ext(name))) {
+			if strings.HasPrefix(name, ".") || notGameFile(name, src.system) {
 				return nil
 			}
 
@@ -455,4 +516,64 @@ func (c *coverIndex) find(title string) string {
 	}
 
 	return c.byKey[coverKey(title)]
+}
+
+// DeleteGame deletes a game's file (an unpacked game's or a dump's whole
+// folder) and its row. The files must lie inside one of the group's data
+// paths, never be one of them.
+func DeleteGame(g *database.Game) error {
+	groups := config.GetSettingsGameAll()
+	for i := range groups {
+		if groups[i].Name == g.MediaGroup {
+			return deleteGame(&groups[i], g)
+		}
+	}
+
+	return fmt.Errorf("unknown game group %s", g.MediaGroup)
+}
+
+func deleteGame(cfg *config.MediaTypeConfig, g *database.Game) error {
+	scanMu.Lock()
+	defer scanMu.Unlock()
+
+	target := filepath.Clean(g.Location)
+	if dir := GameDir(target); dir != "" {
+		target = dir
+	}
+
+	if !insideDataPath(cfg, target) {
+		return fmt.Errorf("%s is not inside the group's folders", target)
+	}
+
+	if _, err := os.Lstat(target); err == nil {
+		if err := os.RemoveAll(target); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+
+	database.DeleteGames([]uint{g.ID})
+
+	return nil
+}
+
+// insideDataPath reports whether path lies below one of the group's data
+// paths.
+func insideDataPath(g *config.MediaTypeConfig, path string) bool {
+	for i := range g.Data {
+		p := g.Data[i].CfgPath
+		if p == nil || p.Path == "" {
+			continue
+		}
+
+		rel, err := filepath.Rel(filepath.Clean(p.Path), path)
+		if err == nil && rel != "." && rel != ".." &&
+			!strings.HasPrefix(rel, ".."+string(filepath.Separator)) &&
+			!filepath.IsAbs(rel) {
+			return true
+		}
+	}
+
+	return false
 }

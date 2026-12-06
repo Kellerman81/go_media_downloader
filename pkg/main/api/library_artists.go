@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -48,6 +49,9 @@ func renderLibraryArtists(g *libGroup, q libQuery) gomponents.Node {
 		cards = append(cards, html.Div(
 			html.Class("lib-card"),
 			html.Title(items[i].Name),
+			html.Data("lib-set", "artist"),
+			html.Data("lib-set-id", id),
+			html.Data("lib-title", items[i].Name),
 			gomponents.Attr(
 				"onclick",
 				"libShowArtist("+jsString(id)+")",
@@ -60,6 +64,7 @@ func renderLibraryArtists(g *libGroup, q libQuery) gomponents.Node {
 					html.Alt(""),
 					gomponents.Attr("loading", "lazy"),
 				),
+				libMoreButton(),
 			),
 			html.Div(html.Class("lib-title text-truncate"), gomponents.Text(items[i].Name)),
 			html.Div(
@@ -71,6 +76,7 @@ func renderLibraryArtists(g *libGroup, q libQuery) gomponents.Node {
 
 	return gomponents.Group([]gomponents.Node{
 		libCountLine(q, total, "%d artists", false),
+		libPagerTop(q, total),
 		html.Div(html.Class("lib-grid lib-square"), gomponents.Group(cards)),
 		libPager(q, total),
 	})
@@ -95,7 +101,15 @@ func libArtistChip(g *libGroup, q libQuery) gomponents.Node {
 		name = items[0].Name
 	}
 
-	return html.Div(html.Class("mb-2"),
+	return html.Div(
+		html.Class("mb-2 d-flex align-items-center gap-2"),
+		libRateButton(
+			"artist",
+			uint(artist),
+			database.RatingOf(q.User, "artist", uint(artist)),
+			false,
+			"",
+		),
 		html.Span(
 			html.Class("badge bg-primary fs-6 fw-normal"),
 			html.I(html.Class("fa-solid fa-user me-1")),
@@ -110,7 +124,8 @@ func libArtistChip(g *libGroup, q libQuery) gomponents.Node {
 				gomponents.Attr("aria-label", t("All albums")),
 				gomponents.Attr("onclick", "libShowArtist('')"),
 			),
-		))
+		),
+	)
 }
 
 // HandleLibraryArtistImage serves an artist's image, else the cover of one

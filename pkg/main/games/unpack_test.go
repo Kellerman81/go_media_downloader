@@ -66,7 +66,7 @@ func TestUnpack(t *testing.T) {
 	}
 
 	g := game(c64)
-	database.SetGameFavorite(g.ID, true)
+	database.ExecN("update games set favorite = 1 where id = ?", &g.ID)
 
 	folder, err := unpack(context.Background(), g)
 	if err != nil {
@@ -100,8 +100,12 @@ func TestUnpack(t *testing.T) {
 		t.Errorf("unpacked C64 game plays as %q", got)
 	}
 
-	if ServesFolder(u) || ROMName(u) != "ADV1.D64" {
-		t.Errorf("C64 disk goes alone: folder %v, name %q", ServesFolder(u), ROMName(u))
+	if ServesFolder(u, PlayAs(u)) || ROMName(u, PlayAs(u)) != "ADV1.D64" {
+		t.Errorf(
+			"C64 disk goes alone: folder %v, name %q",
+			ServesFolder(u, PlayAs(u)),
+			ROMName(u, PlayAs(u)),
+		)
 	}
 
 	if _, err := unpack(context.Background(), game(dos)); err != nil {
@@ -111,12 +115,13 @@ func TestUnpack(t *testing.T) {
 	ScanGroup(context.Background(), grp)
 
 	d := game(filepath.Join(dir, "Quest (DOS)", "QUEST.EXE"))
-	if PlayAs(d).ID != "dos" || !ServesFolder(d) || ROMName(d) != "Quest (DOS).zip" {
+	if PlayAs(d).ID != "dos" || !ServesFolder(d, PlayAs(d)) ||
+		ROMName(d, PlayAs(d)) != "Quest (DOS).zip" {
 		t.Errorf(
 			"DOS folder: plays as %q, folder %v, name %q",
 			PlayAs(d).ID,
-			ServesFolder(d),
-			ROMName(d),
+			ServesFolder(d, PlayAs(d)),
+			ROMName(d, PlayAs(d)),
 		)
 	}
 

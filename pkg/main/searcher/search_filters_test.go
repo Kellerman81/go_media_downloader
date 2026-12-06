@@ -2,9 +2,12 @@ package searcher
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/newznab"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	_ "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/audiobooks"
@@ -596,5 +599,110 @@ func TestCheckSingleTrack(t *testing.T) {
 		if got := s.checksingletrack(&entry); got != tt.want {
 			t.Errorf("checksingletrack(%q) = %v, want %v", tt.title, got, tt.want)
 		}
+	}
+}
+
+// TestDelayAndSeeders: delay_minutes holds back young releases (not those
+// without a date), min_seeders rejects torrents reporting fewer.
+func TestDelayAndSeeders(t *testing.T) {
+	s := newTestSearcher(config.MediaTypeMovie)
+	q := &config.QualityConfig{DelayMinutes: 60, MinSeeders: 5}
+
+	mk := func(age time.Duration, seeders int, known bool) *apiexternal_v2.Nzbwithprio {
+		e := release("x", 0)
+		if age >= 0 {
+			e.NZB.PubDate = time.Now().Add(-age)
+		}
+
+		e.NZB.Seeders, e.NZB.SeedersKnown = seeders, known
+
+		return e
+	}
+
+	for _, c := range []struct {
+		e      *apiexternal_v2.Nzbwithprio
+		reason string
+	}{
+		{mk(10*time.Minute, 0, false), "release too new (delay_minutes)"},
+		{mk(2*time.Hour, 0, false), ""},
+		{mk(-1, 0, false), ""},
+		{mk(2*time.Hour, 2, true), "too few seeders (min_seeders)"},
+		{mk(2*time.Hour, 9, true), ""},
+	} {
+		if got := s.filterTestQualityWanted(
+			c.e,
+			q,
+		); got != (c.reason != "") ||
+			c.e.Reason != c.reason {
+			t.Errorf("%v: reject=%t reason=%q, want %q", c.e.NZB.PubDate, got, c.e.Reason, c.reason)
+		}
+	}
+}
+
+// TestWaitForCutoff: below the cutoff the download waits until the oldest
+// release of the same media is wait_for_cutoff_hours old; at the cutoff,
+// or without dates, it doesn't.
+func TestWaitForCutoff(t *testing.T) {
+	s := newTestSearcher(config.MediaTypeMovie)
+	q := &config.QualityConfig{WaitForCutoffHours: 6, CutoffPriority: 100}
+
+	mk := func(movie uint, prio int, age time.Duration) apiexternal_v2.Nzbwithprio {
+		e := release("x", 0)
+		e.NzbmovieID, e.Info.Priority = movie, prio
+		if age >= 0 {
+			e.NZB.PubDate = time.Now().Add(-age)
+		}
+
+		return *e
+	}
+
+	s.Accepted = []apiexternal_v2.Nzbwithprio{
+		mk(1, 50, time.Hour),
+		mk(1, 40, 2*time.Hour),
+		mk(2, 50, 8*time.Hour),
+		mk(3, 120, 0),
+		mk(4, 50, -1),
+	}
+
+	for i, want := range []bool{true, true, false, false, false} {
+		if _, wait := s.waitForCutoff(&s.Accepted[i], q); wait != want {
+			t.Errorf("entry %d: wait %t, want %t", i, wait, want)
+		}
+	}
+
+	if until, _ := s.waitForCutoff(
+		&s.Accepted[0],
+		q,
+	); time.Until(until) > 4*time.Hour+time.Minute ||
+		time.Until(until) < 4*time.Hour-time.Minute {
+		t.Errorf("waits until %v: not 6 h after the oldest release (2 h ago)", until)
+	}
+
+	if _, wait := s.waitForCutoff(
+		&s.Accepted[0],
+		&config.QualityConfig{CutoffPriority: 100},
+	); wait {
+		t.Error("waits without wait_for_cutoff_hours")
+	}
+}
+
+// TestNzbContentsReason: a blocked extension (the defaults, or the
+// configured list) rejects; archives and media pass.
+func TestNzbContentsReason(t *testing.T) {
+	c := newznab.NZBContents{Files: []string{"Movie.part01.rar", "Movie.nfo", "Movie.LNK"}}
+
+	if r := nzbContentsReason(c, nil); !strings.Contains(r, "Movie.LNK") {
+		t.Errorf("default list: %q", r)
+	}
+
+	if r := nzbContentsReason(c, []string{".iso"}); r != "" {
+		t.Errorf("own list: %q", r)
+	}
+
+	if r := nzbContentsReason(
+		newznab.NZBContents{Files: []string{"a.mkv", "a.srt"}},
+		nil,
+	); r != "" {
+		t.Errorf("clean release: %q", r)
 	}
 }

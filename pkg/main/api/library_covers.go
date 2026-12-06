@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/comics"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -41,6 +42,7 @@ var coverSources = map[string]struct{ Table, Column, Base string }{
 	"album":     {"dbalbums", "cover_url", ""},
 	"audiobook": {"dbaudiobooks", "cover_url", ""},
 	"book":      {"dbbooks", "cover_url", ""},
+	"comic":     {"dbcomics", "cover_url", ""},
 }
 
 var (
@@ -104,6 +106,13 @@ func libraryCoverFile(typ string, id uint64) (string, error) {
 	src, ok := coverSources[typ]
 	if !ok {
 		return "", errNoCover
+	}
+
+	// A comic's own first page is its cover (the stored one is the series').
+	if typ == "comic" {
+		if path, err := comicPageCover(&id); err == nil {
+			return path, nil
+		}
 	}
 
 	stored := database.Getdatarow[string](false,
@@ -250,6 +259,31 @@ func localCover(kind string, id *uint64) (string, error) {
 		}
 
 		return data, mimeType, nil
+	})
+}
+
+// comicPageCover is the first page of a comic's first archive (dbcomic id).
+func comicPageCover(id *uint64) (string, error) {
+	loc := database.Getdatarow[string](
+		false,
+		"SELECT location FROM comic_files WHERE dbcomic_id = ? AND location != '' ORDER BY id LIMIT 1",
+		id,
+	)
+	if loc == "" {
+		return "", errNoCover
+	}
+
+	if _, ok := comics.Extensions[strings.ToLower(filepath.Ext(loc))]; !ok {
+		return "", errNoCover
+	}
+
+	return cachedCoverWith("comic", *id, "page:"+loc, func() ([]byte, string, error) {
+		b, name, err := comics.Page(context.Background(), loc, 0)
+		if err != nil {
+			return nil, "", err
+		}
+
+		return b, filepath.Ext(name), nil
 	})
 }
 

@@ -515,6 +515,7 @@ func main() {
 	utils.Refreshcache(config.MediaTypeSeries)
 	utils.Refreshcache(config.MediaTypeMovie)
 	utils.Refreshcache(config.MediaTypeBook)
+	utils.Refreshcache(config.MediaTypeComic)
 	utils.Refreshcache(config.MediaTypeAudiobook)
 	utils.Refreshcache(config.MediaTypeMusic)
 	logger.Logtype("info", 0).Msg("Starting Scheduler")
@@ -528,6 +529,8 @@ func main() {
 	// response instead of crashing the connection (which surfaces as a 502 behind
 	// a reverse proxy).
 	router.Use(gin.Recovery(), logger.GinLogger(), logger.ErrorLogger())
+	// web_portal_enabled = false: only the REST API and the app endpoints.
+	router.Use(api.WebPortalGate)
 
 	// router.Use(ginlog.SetLogger(ginlog.WithLogger(func(_ *gin.Context, l zerolog.Logger) zerolog.Logger {
 	// 	return l.Output(gin.DefaultWriter).With().Logger()
@@ -544,8 +547,8 @@ func main() {
 
 	// router.Use(ginlog.Logger(logger.Log), cors.New(corsconfig), gin.Recovery())
 	router.Static("/static", "./static")
-	// Serve the browser's default /favicon.ico request with the small app icon.
-	router.StaticFile("/favicon.ico", "./static/img/icons/icon-32x32.png")
+	// /favicon.ico, the site's icon and web app manifest (brand_icon, brand_name).
+	api.AddBrandRoutes(router)
 
 	// The web app manifest's type, which slim images have no mime.types for.
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
@@ -570,6 +573,7 @@ func main() {
 	api.AddMoviesRoutes(routerapi.Group("/movies"))
 	api.AddSeriesRoutes(routerapi.Group("/series"))
 	api.AddBooksRoutes(routerapi.Group("/books"))
+	api.AddComicsRoutes(routerapi.Group("/comics"))
 	api.AddAudiobooksRoutes(routerapi.Group("/audiobooks"))
 	api.AddMusicRoutes(routerapi.Group("/music"))
 	api.AddClientRoutes(router)

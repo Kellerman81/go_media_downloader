@@ -72,13 +72,16 @@ func renderFolderStructurePage(csrfToken string) gomponents.Node {
 	// Get available media configurations
 	media := config.GetSettingsMediaAll()
 
-	mediaConfigs := make([]string, 0, len(media.Movies)+len(media.Series))
-	for i := range media.Movies {
-		mediaConfigs = append(mediaConfigs, media.Movies[i].NamePrefix)
-	}
+	// Every media group the organizer sorts: movies, series, music,
+	// audiobooks, books and comics.
+	var mediaConfigs []string
 
-	for i := range media.Series {
-		mediaConfigs = append(mediaConfigs, media.Series[i].NamePrefix)
+	for _, group := range [][]config.MediaTypeConfig{
+		media.Movies, media.Series, media.Music, media.AudioBooks, media.Books, media.Comics,
+	} {
+		for i := range group {
+			mediaConfigs = append(mediaConfigs, group[i].NamePrefix)
+		}
 	}
 
 	cfgdata := config.GetSettingsPathAll()

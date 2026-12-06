@@ -2,9 +2,11 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
@@ -110,4 +112,70 @@ func TMDBMovieIMDbID(ctx context.Context, title string, year int) (string, error
 	}
 
 	return ids.IMDbID, nil
+}
+
+// TVDB's search needs a login (an API key the config doesn't have); its
+// lookups by ID don't. Shows are found by name on Trakt or TMDB instead,
+// whose results carry the TVDB ID.
+
+// ErrNoTVDBSearch: neither Trakt nor TMDB is set up to find TVDB IDs.
+var ErrNoTVDBSearch = errors.New("a Trakt client ID or a TMDB API key is needed to find TVDB IDs (TVDB's search needs a login)")
+
+// TMDBSeriesTVDB finds shows by name on TMDB and returns the first max of
+// them with their TVDB ID (TVDbID; one request per show), shows without
+// one left out.
+func TMDBSeriesTVDB(ctx context.Context, name string, max int) ([]apiexternal_v2.SeriesSearchResult, error) {
+	tm := GetTMDB()
+	if tm == nil || config.GetSettingsGeneral().TheMovieDBApiKey == "" {
+		return nil, ErrNoTVDBSearch
+	}
+
+	res, err := tm.SearchSeries(ctx, name, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]apiexternal_v2.SeriesSearchResult, 0, min(len(res), max))
+
+	for _, r := range res[:min(len(res), max)] {
+		ext, err := tm.GetTVExternal(ctx, r.ID)
+		if err != nil {
+			return out, err
+		}
+
+		if ext.TVDbID > 0 {
+			r.TVDbID = ext.TVDbID
+			out = append(out, r)
+		}
+	}
+
+	return out, nil
+}
+
+// SeriesTVDBSearch finds shows by name with their TVDB ID (TVDbID): on
+// Trakt when it is set up (one request), else on TMDB (the first max).
+// source names the one asked.
+func SeriesTVDBSearch(
+	ctx context.Context,
+	name string,
+	max int,
+) (results []apiexternal_v2.SeriesSearchResult, source string, err error) {
+	if tr := GetTrakt(); tr != nil && config.GetSettingsGeneral().TraktClientID != "" {
+		res, err := tr.SearchSeries(ctx, name, 0)
+		if err != nil {
+			return nil, "Trakt", err
+		}
+
+		for _, r := range res {
+			if r.TVDbID > 0 {
+				results = append(results, r)
+			}
+		}
+
+		return results, "Trakt", nil
+	}
+
+	results, err = TMDBSeriesTVDB(ctx, name, max)
+
+	return results, "TMDB", err
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/scanner"
 )
 
 var (
@@ -30,12 +31,14 @@ type downloadertype struct {
 	Dbserie        database.Dbserie
 	Dbserieepisode database.DbserieEpisode
 	Dbbook         database.Dbbook
+	Dbcomic        database.Dbcomic
 	Dbaudiobook    database.Dbaudiobook
 	Dbalbum        database.Dbalbum
 	Movie          database.Movie
 	Serie          database.Serie
 	Serieepisode   database.SerieEpisode
 	Book           database.Book
+	Comic          database.Comic
 	Audiobook      database.Audiobook
 	Album          database.Album
 	Category       string
@@ -64,6 +67,20 @@ type downloadertype struct {
 // The function sets up all necessary configuration before delegating to the specific
 // downloader implementation (SABnzbd, NZBGet, etc.) for the actual download operation.
 func (d *downloadertype) downloadNzb() error {
+	// min_free_space_gb: nothing is downloaded for a full library drive.
+	if d.Cfgp != nil && len(d.Cfgp.Data) > 0 && d.Cfgp.Data[0].CfgPath != nil &&
+		d.Cfgp.Data[0].CfgPath.Path != "" {
+		if low, free := scanner.LowDiskSpace(d.Cfgp.Data[0].CfgPath.Path, 0); low {
+			logger.Logtype("warn", 0).
+				Str("path", d.Cfgp.Data[0].CfgPath.Path).
+				Int64("free", free).
+				Str("nzb", d.Nzb.NZB.Title).
+				Msg("Download skipped: library drive below min_free_space_gb")
+
+			return logger.ErrLowDiskSpace
+		}
+	}
+
 	if d.Quality == nil || len(d.Quality.Indexer) == 0 {
 		logger.Logtype("error", 0).
 			Err(errNoQualityIndexer).
@@ -116,7 +133,9 @@ func (d *downloadertype) downloadNzb() error {
 			Str("Quality", d.Quality.Name).
 			Msg("Downloader nzb config NOT found - quality")
 
-		if d.Quality.Indexer[0].CfgPath == nil {
+		first := fittingEntry(d.Quality, d.Nzb.NZB.IsTorrent)
+
+		if d.Quality.Indexer[first].CfgPath == nil {
 			logger.Logtype("error", 0).
 				Err(logger.ErrPathTemplateNotFound).
 				Msg("Error get Nzb Config")
@@ -124,7 +143,7 @@ func (d *downloadertype) downloadNzb() error {
 			return logger.ErrPathTemplateNotFound
 		}
 
-		if d.Quality.Indexer[0].CfgDownloader == nil {
+		if d.Quality.Indexer[first].CfgDownloader == nil {
 			logger.Logtype("error", 0).
 				Err(errDownloaderTemplateNotFound).
 				Msg("Error get Nzb Config")
@@ -133,14 +152,25 @@ func (d *downloadertype) downloadNzb() error {
 		}
 
 		logger.Logtype("debug", 1).
-			Str("categories", d.Quality.Indexer[0].CategoryDownloader).
-			Msg("Downloader nzb config NOT found - use first")
+			Str("categories", d.Quality.Indexer[first].CategoryDownloader).
+			Msg("Downloader nzb config NOT found - use first fitting")
 
-		d.IndexerCfg = d.Quality.Indexer[0].CfgIndexer
-		d.Category = d.Quality.Indexer[0].CategoryDownloader
-		d.TargetCfg = d.Quality.Indexer[0].CfgPath
-		d.Downloader = d.Quality.Indexer[0].TemplateDownloader
-		d.DownloaderCfg = d.Quality.Indexer[0].CfgDownloader
+		d.IndexerCfg = d.Quality.Indexer[first].CfgIndexer
+		d.Category = d.Quality.Indexer[first].CategoryDownloader
+		d.TargetCfg = d.Quality.Indexer[first].CfgPath
+		d.Downloader = d.Quality.Indexer[first].TemplateDownloader
+		d.DownloaderCfg = d.Quality.Indexer[first].CfgDownloader
+	}
+
+	if !clientTakes(d.DownloaderCfg.DlType, d.Nzb.NZB.IsTorrent) {
+		logger.Logtype("error", 0).
+			Err(errClientProtocol).
+			Str("nzb", d.Nzb.NZB.Title).
+			Str("downloader", d.Downloader).
+			Bool("torrent", d.Nzb.NZB.IsTorrent).
+			Msg("Download refused: the download client doesn't take this kind of release")
+
+		return errClientProtocol
 	}
 
 	d.Targetfile = d.getdownloadtargetfolder()
@@ -328,6 +358,9 @@ func (d *downloadertype) getdownloadtargetfolder() string {
 			} else if d.Dbbook.ISBN13 != "" {
 				externalID = d.Dbbook.ISBN13
 			}
+
+		case config.MediaTypeComic:
+			externalID = d.Dbcomic.ComicvineID
 
 		case config.MediaTypeAudiobook:
 			if d.Dbaudiobook.AudibleID != "" {
@@ -612,6 +645,31 @@ func DownloadBook(cfgp *config.MediaTypeConfig, nzb *apiexternal_v2.Nzbwithprio)
 	return d.downloadNzb()
 }
 
+// DownloadComic initializes a downloader for a comic entry and its
+// metadata, sets the quality config, and calls the download method.
+func DownloadComic(cfgp *config.MediaTypeConfig, nzb *apiexternal_v2.Nzbwithprio) error {
+	d := newDownloader(cfgp, nzb)
+
+	if err := d.Comic.GetComicByIDP(&nzb.NzbcomicID); err != nil {
+		logger.Logtype("error", 1).Uint("comic not found", nzb.NzbcomicID).Err(err).Msg("not found")
+
+		return err
+	}
+
+	if err := d.Dbcomic.GetDbcomicByIDP(&d.Comic.DbcomicID); err != nil {
+		logger.Logtype("error", 1).
+			Uint("dbcomic not found", d.Comic.DbcomicID).
+			Err(err).
+			Msg("not found")
+
+		return err
+	}
+
+	d.Quality = database.GetMediaQualityConfig(cfgp, &nzb.NzbcomicID)
+
+	return d.downloadNzb()
+}
+
 // DownloadAudiobook initializes a downloader, gets the audiobook and related database
 // objects by ID, sets the quality config, and calls the download method.
 func DownloadAudiobook(cfgp *config.MediaTypeConfig, nzb *apiexternal_v2.Nzbwithprio) error {
@@ -695,4 +753,30 @@ func DownloadRelease(
 	}
 
 	return d.downloadByClient()
+}
+
+// errClientProtocol: a torrent for a Usenet client or an NZB for a torrent
+// client.
+var errClientProtocol = errors.New(
+	"the download client doesn't take this kind of release (torrent/usenet)",
+)
+
+// clientTakes reports whether a download client of the type takes a
+// torrent (torrent) or an NZB release; drone takes both.
+func clientTakes(dlType string, torrent bool) bool {
+	return dlType == "drone" || providers.IsTorrentClient(dlType) == torrent
+}
+
+// fittingEntry is the first indexer entry of the quality whose client takes
+// a release of the protocol (a torrent never goes to a Usenet client, an
+// NZB never to a torrent client); else 0, refused by downloadNzb.
+func fittingEntry(q *config.QualityConfig, torrent bool) int {
+	for idx := range q.Indexer {
+		if q.Indexer[idx].CfgPath != nil && q.Indexer[idx].CfgDownloader != nil &&
+			clientTakes(q.Indexer[idx].CfgDownloader.DlType, torrent) {
+			return idx
+		}
+	}
+
+	return 0
 }

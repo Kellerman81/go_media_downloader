@@ -1,9 +1,13 @@
 package parser_v2
 
 import (
+	"archive/zip"
+	"os"
+	"path/filepath"
 	"regexp"
 	"testing"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 )
 
@@ -753,5 +757,73 @@ func TestMiniResolutionDetected(t *testing.T) {
 
 	if m.Resolution != "1080p" || m.ResolutionID != 1 {
 		t.Errorf("ParseInfo resolution = %q (%d), want 1080p (1)", m.Resolution, m.ResolutionID)
+	}
+}
+
+// TestAudioBitrateParsed: the bitrate a music or audiobook release names
+// reaches the parse info (min_audio_bitrate and the bitrate bonus read it).
+func TestAudioBitrateParsed(t *testing.T) {
+	for _, tc := range []struct {
+		isType uint
+		name   string
+		want   int
+	}{
+		{config.MediaTypeMusic, "Artist - Album (2020) [MP3 192kbps]", 192},
+		{config.MediaTypeAudiobook, "Author - Book (2019) 64kbps", 64},
+	} {
+		m := &database.ParseInfo{}
+		ParseFileP(tc.name, false, false, &config.MediaTypeConfig{IsType: tc.isType}, -1, m)
+
+		if m.AudioBitrate != tc.want {
+			t.Errorf("%s: bitrate %d, want %d", tc.name, m.AudioBitrate, tc.want)
+		}
+	}
+}
+
+// TestComicInfoParse: a scanned archive tagged with ComicInfo.xml is the
+// comic of its tags (and of its Comic Vine issue), whatever it is called;
+// a release name isn't opened.
+func TestComicInfoParse(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	if err := database.ExecNErr(
+		"insert into dbcomics (id, title, series_name, number, unit, comicvine_id, slug) values (5, 'Saga #12', 'Saga', '12', 'issue', '412345', 'saga')",
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	file := filepath.Join(t.TempDir(), "scan0001.cbz")
+
+	f, err := os.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	z := zip.NewWriter(f)
+	w, _ := z.Create("ComicInfo.xml")
+	_, _ = w.Write([]byte(`<ComicInfo><Series>Saga</Series><Number>012</Number><Year>2013</Year>` +
+		`<Web>https://comicvine.gamespot.com/saga-12/4000-412345/</Web></ComicInfo>`))
+	z.Close()
+	f.Close()
+
+	cfg := &config.MediaTypeConfig{IsType: config.MediaTypeComic}
+
+	m := &database.ParseInfo{ListID: -1}
+	ParseFileP(file, true, false, cfg, -1, m)
+
+	if m.Title != "Saga #12" || m.Year != 2013 || !m.ComicInfo || m.DbcomicID != 5 {
+		t.Fatalf("tagged file: %+v", m)
+	}
+
+	m = &database.ParseInfo{ListID: -1}
+	ParseFileP(file, false, false, cfg, -1, m)
+
+	if m.ComicInfo || m.DbcomicID != 0 {
+		t.Fatalf("release name opened the file: %+v", m)
 	}
 }

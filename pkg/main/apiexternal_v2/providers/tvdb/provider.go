@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -91,53 +90,8 @@ func (p *Provider) getWithLanguage(
 }
 
 //
-// Movie Methods (TVDB is primarily for TV, limited movie support)
-//
-
-// FindMovieByIMDbID - TVDB focuses on TV series.
-func (p *Provider) FindMovieByIMDbID(
-	ctx context.Context,
-	imdbID string,
-) (*apiexternal_v2.FindByIMDbResult, error) {
-	// TVDB v2 can search by IMDb ID
-	endpoint := fmt.Sprintf("/search/series?imdbId=%s", url.QueryEscape(imdbID))
-
-	var response tvdbSearchResponse
-
-	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
-		return nil, err
-	}
-
-	result := &apiexternal_v2.FindByIMDbResult{
-		TVResults: convertSearchResults(response.Data, "tvdb"),
-	}
-
-	return result, nil
-}
-
-//
 // TV Series Methods (TVDB's primary focus)
 //
-
-// SearchSeries searches for TV series by title.
-func (p *Provider) SearchSeries(
-	ctx context.Context,
-	query string,
-	year int,
-) ([]apiexternal_v2.SeriesSearchResult, error) {
-	endpoint := fmt.Sprintf("/search/series?name=%s", url.QueryEscape(query))
-	if year > 0 {
-		endpoint += fmt.Sprintf("&year=%d", year)
-	}
-
-	var response tvdbSearchResponse
-
-	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
-		return nil, err
-	}
-
-	return convertSearchResults(response.Data, "tvdb"), nil
-}
 
 // GetSeriesByID retrieves detailed series information by TVDB ID.
 // language (e.g. "de") selects the translation; empty uses TVDB's default.
@@ -155,14 +109,6 @@ func (p *Provider) GetSeriesByID(
 	}
 
 	return convertV2SeriesToDetails(&response.Data), nil
-}
-
-// FindSeriesByIMDbID finds TV series by IMDb ID.
-func (p *Provider) FindSeriesByIMDbID(
-	ctx context.Context,
-	imdbID string,
-) (*apiexternal_v2.FindByIMDbResult, error) {
-	return p.FindMovieByIMDbID(ctx, imdbID)
 }
 
 // FindSeriesByTVDbID finds TV series by TVDb ID (direct lookup).

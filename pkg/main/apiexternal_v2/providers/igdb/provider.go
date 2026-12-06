@@ -152,18 +152,47 @@ func (c *Client) Search(
 	platforms []int,
 	limit int,
 ) ([]Game, error) {
-	token, err := c.accessToken(ctx)
+	body, err := c.query(ctx, "/games", searchQuery(name, platforms, limit,
+		"name,summary,first_release_date,cover.image_id,platforms"))
 	if err != nil {
 		return nil, err
 	}
 
-	// Apicalypse: quotes in the search text are escaped.
-	q := `search "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).
-		Replace(name) +
-		`"; fields name,summary,first_release_date,cover.image_id,platforms; limit ` +
-		strconv.Itoa(
-			min(max(limit, 1), 50),
-		) + ";"
+	var raw []gameJSON
+
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, fmt.Errorf("igdb: %w", err)
+	}
+
+	out := make([]Game, 0, len(raw))
+	for _, g := range raw {
+		year := 0
+		if g.FirstReleaseDate > 0 {
+			year = time.Unix(g.FirstReleaseDate, 0).UTC().Year()
+		}
+
+		out = append(
+			out,
+			Game{
+				ID:        g.ID,
+				Name:      g.Name,
+				Year:      year,
+				Summary:   g.Summary,
+				CoverID:   g.Cover.ImageID,
+				Platforms: g.Platforms,
+			},
+		)
+	}
+
+	return out, nil
+}
+
+// searchQuery is an Apicalypse search of a name with the fields, on one of
+// the platforms when given.
+func searchQuery(name string, platforms []int, limit int, fields string) string {
+	// Quotes in the search text are escaped.
+	q := `search "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(name) +
+		`"; fields ` + fields + `; limit ` + strconv.Itoa(min(max(limit, 1), 50)) + ";"
 
 	if len(platforms) > 0 {
 		ids := make([]string, len(platforms))
@@ -174,10 +203,21 @@ func (c *Client) Search(
 		q += " where platforms = (" + strings.Join(ids, ",") + ");"
 	}
 
+	return q
+}
+
+// query posts an Apicalypse query to an endpoint ("/games") and returns
+// the answer.
+func (c *Client) query(ctx context.Context, endpoint, q string) ([]byte, error) {
+	token, err := c.accessToken(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPost,
-		APIURL+"/games",
+		APIURL+endpoint,
 		strings.NewReader(q),
 	)
 	if err != nil {
@@ -211,30 +251,119 @@ func (c *Client) Search(
 		)
 	}
 
-	var raw []gameJSON
+	return body, nil
+}
+
+// Details is a game with what the detail view shows: genres, the release
+// dates by platform and region, and the age ratings.
+type Details struct {
+	ID         uint
+	Name       string
+	Summary    string
+	CoverID    string
+	Platforms  []int
+	Genres     []string
+	Releases   []Release
+	AgeRatings []AgeRating
+}
+
+// Release is a release date of a game on a platform in a region
+// ("europe", "north_america", "japan", "worldwide", ...).
+type Release struct {
+	Date     int64 // unix seconds, 0 unknown
+	Platform int
+	Region   string
+}
+
+// AgeRating is a rating of an organization ("PEGI", "ESRB", "USK", ...):
+// Rating is its category ("12", "T", ...).
+type AgeRating struct {
+	Organization string
+	Rating       string
+}
+
+type detailsJSON struct {
+	ID        uint          `json:"id"`
+	Name      string        `json:"name"`
+	Summary   string        `json:"summary"`
+	Cover     gameJSONCover `json:"cover"`
+	Platforms []int         `json:"platforms"`
+	Genres    []struct {
+		Name string `json:"name"`
+	} `json:"genres"`
+	ReleaseDates []struct {
+		Date          int64 `json:"date"`
+		Platform      int   `json:"platform"`
+		ReleaseRegion struct {
+			Region string `json:"region"`
+		} `json:"release_region"`
+	} `json:"release_dates"`
+	AgeRatings []struct {
+		Organization struct {
+			Name string `json:"name"`
+		} `json:"organization"`
+		RatingCategory struct {
+			Rating string `json:"rating"`
+		} `json:"rating_category"`
+	} `json:"age_ratings"`
+}
+
+// detailFields are the fields of SearchDetails.
+const detailFields = "name,summary,cover.image_id,platforms,genres.name," +
+	"release_dates.date,release_dates.platform,release_dates.release_region.region," +
+	"age_ratings.organization.name,age_ratings.rating_category.rating"
+
+// SearchDetails is Search with the details of each game.
+func (c *Client) SearchDetails(
+	ctx context.Context,
+	name string,
+	platforms []int,
+	limit int,
+) ([]Details, error) {
+	body, err := c.query(ctx, "/games", searchQuery(name, platforms, limit, detailFields))
+	if err != nil {
+		return nil, err
+	}
+
+	var raw []detailsJSON
 
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return nil, fmt.Errorf("igdb: %w", err)
 	}
 
-	out := make([]Game, 0, len(raw))
-	for _, g := range raw {
-		year := 0
-		if g.FirstReleaseDate > 0 {
-			year = time.Unix(g.FirstReleaseDate, 0).UTC().Year()
+	out := make([]Details, 0, len(raw))
+
+	for i := range raw {
+		r := &raw[i]
+		d := Details{
+			ID:        r.ID,
+			Name:      r.Name,
+			Summary:   r.Summary,
+			CoverID:   r.Cover.ImageID,
+			Platforms: r.Platforms,
 		}
 
-		out = append(
-			out,
-			Game{
-				ID:        g.ID,
-				Name:      g.Name,
-				Year:      year,
-				Summary:   g.Summary,
-				CoverID:   g.Cover.ImageID,
-				Platforms: g.Platforms,
-			},
-		)
+		for _, g := range r.Genres {
+			d.Genres = append(d.Genres, g.Name)
+		}
+
+		for _, rd := range r.ReleaseDates {
+			d.Releases = append(
+				d.Releases,
+				Release{Date: rd.Date, Platform: rd.Platform, Region: rd.ReleaseRegion.Region},
+			)
+		}
+
+		for _, a := range r.AgeRatings {
+			if a.Organization.Name != "" && a.RatingCategory.Rating != "" {
+				d.AgeRatings = append(
+					d.AgeRatings,
+					AgeRating{Organization: a.Organization.Name, Rating: a.RatingCategory.Rating},
+				)
+			}
+		}
+
+		out = append(out, d)
 	}
 
 	return out, nil
@@ -287,4 +416,20 @@ var Platforms = map[string][]int{
 	"msx":      {27, 53},
 	"vectrex":  {70},
 	"odyssey2": {133},
+	// Download-only consoles.
+	"dreamcast":  {23},
+	"gc":         {21},
+	"wii":        {5},
+	"wiiu":       {41},
+	"switch":     {130},
+	"n3ds":       {37},
+	"ps2":        {8},
+	"ps3":        {9},
+	"ps4":        {48},
+	"ps5":        {167},
+	"psvita":     {46},
+	"xbox":       {11},
+	"xbox360":    {12},
+	"xboxone":    {49},
+	"xboxseries": {169},
 }

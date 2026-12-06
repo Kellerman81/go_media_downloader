@@ -22,6 +22,7 @@ const (
 	MediaTypeMusic
 	MediaTypePicture
 	MediaTypeGame
+	MediaTypeComic
 	MediaTypeCustom uint = 999
 )
 
@@ -153,7 +154,7 @@ func setupMediaTypeConfig(
 	snapshot *ConfigSnapshot,
 	refs *refResolver,
 ) {
-	owner := prefix + mediaConfig.Name
+	owner := TemplateUse{Section: "media", Owner: prefix + mediaConfig.Name}
 
 	// Initialize maps
 	mediaConfig.DataMap = make(map[int]*MediaDataConfig, len(mediaConfig.Data))
@@ -163,7 +164,7 @@ func setupMediaTypeConfig(
 	for idx2 := range mediaConfig.Data {
 		data := &mediaConfig.Data[idx2]
 
-		data.CfgPath = resolveRef(refs, snapshot.Path, "path", data.TemplatePath, owner)
+		data.CfgPath = resolveRef(refs, snapshot.Path, "path", data.TemplatePath, withField(owner, "data"))
 		mediaConfig.DataMap[idx2] = data
 	}
 
@@ -171,7 +172,7 @@ func setupMediaTypeConfig(
 	for idx2 := range mediaConfig.DataImport {
 		data := &mediaConfig.DataImport[idx2]
 
-		data.CfgPath = resolveRef(refs, snapshot.Path, "path", data.TemplatePath, owner)
+		data.CfgPath = resolveRef(refs, snapshot.Path, "path", data.TemplatePath, withField(owner, "data_import"))
 		mediaConfig.DataImportMap[idx2] = data
 	}
 
@@ -184,7 +185,7 @@ func setupMediaTypeConfig(
 			snapshot.Notification,
 			"notification",
 			n.MapNotification,
-			owner,
+			withField(owner, "notification"),
 		)
 	}
 
@@ -194,16 +195,16 @@ func setupMediaTypeConfig(
 		snapshot.Quality,
 		"quality",
 		mediaConfig.TemplateQuality,
-		owner,
+		withField(owner, "template_quality"),
 	)
 	mediaConfig.CfgScheduler = resolveRef(
 		refs,
 		snapshot.Scheduler,
 		"scheduler",
 		mediaConfig.TemplateScheduler,
-		owner,
+		withField(owner, "template_scheduler"),
 	)
-	mediaConfig.NamePrefix = owner
+	mediaConfig.NamePrefix = owner.Owner
 	mediaConfig.IsType = isMediaType
 	mediaConfig.MetadataLanguage = LanguageCode(mediaConfig.MetadataLanguage)
 
@@ -237,22 +238,22 @@ func setupMediaListConfig(
 	snapshot *ConfigSnapshot,
 	refs *refResolver,
 ) {
-	owner := mediaConfig.NamePrefix + " list " + listConfig.Name
+	owner := TemplateUse{Section: "media", Owner: mediaConfig.NamePrefix, List: listConfig.Name}
 
-	listConfig.CfgList = resolveRef(refs, snapshot.List, "list", listConfig.TemplateList, owner)
+	listConfig.CfgList = resolveRef(refs, snapshot.List, "list", listConfig.TemplateList, withField(owner, "template_list"))
 	listConfig.CfgQuality = resolveRef(
 		refs,
 		snapshot.Quality,
 		"quality",
 		listConfig.TemplateQuality,
-		owner,
+		withField(owner, "template_quality"),
 	)
 	listConfig.CfgScheduler = resolveRef(
 		refs,
 		snapshot.Scheduler,
 		"scheduler",
 		listConfig.TemplateScheduler,
-		owner,
+		withField(owner, "template_scheduler"),
 	)
 
 	listConfig.IgnoreMapListsQu = ""
@@ -485,6 +486,9 @@ const PicturePrefix = "picture_"
 // GamePrefix starts the access name of a game group (game_<name>).
 const GamePrefix = "game_"
 
+// ComicPrefix starts the access name of a comic group (comic_<name>).
+const ComicPrefix = "comic_"
+
 // mediaSliceFor maps a media entry key (e.g. "movie_EN") to its slice and prefix.
 func mediaSliceFor(t *MainConfig, name string) (*[]MediaTypeConfig, string) {
 	switch {
@@ -502,6 +506,8 @@ func mediaSliceFor(t *MainConfig, name string) (*[]MediaTypeConfig, string) {
 		return &t.Media.Pictures, PicturePrefix
 	case strings.HasPrefix(name, GamePrefix):
 		return &t.Media.Games, GamePrefix
+	case strings.HasPrefix(name, ComicPrefix):
+		return &t.Media.Comics, ComicPrefix
 	}
 
 	return nil, ""
@@ -766,6 +772,8 @@ func UpdateCfgEntryAny(configIn any) error {
 			t.Quality = data
 		case []RegexConfig:
 			t.Regex = data
+		case []ExportConfig:
+			t.Export = data
 		case []SchedulerConfig:
 			t.Scheduler = data
 		default:
@@ -817,8 +825,9 @@ func ClearCfg() {
 				LogCompress:  false,
 			},
 			ServerSettings: ServerSettings{
-				WebAPIKey: "mysecure",
-				WebPort:   "9090",
+				WebAPIKey:        "mysecure",
+				WebPort:          "9090",
+				WebPortalEnabled: true,
 			},
 			JobSettings: JobSettings{
 				WorkerMetadata:    1,
@@ -880,9 +889,7 @@ func ClearCfg() {
 			RssEntriesloop: 2,
 		}},
 		Lists: []ListsConfig{{
-			Name:     "initial",
-			ListType: "traktmovieanticipated",
-			Limit:    "20",
+			ListBaseSettings: ListBaseSettings{Name: "initial", ListType: "traktmovieanticipated", Limit: "20"},
 		}},
 		Media: MediaConfig{
 			Movies: []MediaTypeConfig{{
@@ -920,6 +927,7 @@ func ClearCfg() {
 		}},
 		Paths: []PathsConfig{{
 			Name:                   "initial",
+			Upgrade:                true,
 			AllowedVideoExtensions: []string{".avi", ".mkv", ".mp4"},
 			AllowedOtherExtensions: []string{".idx", ".sub", ".srt"},
 		}},

@@ -1,13 +1,17 @@
 package parser_v2
 
 import (
+	"cmp"
+	"context"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/comics"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -327,6 +331,14 @@ func ParseFileP(
 		return
 	}
 
+	// Comics: the series and number of the name, as their title ("Saga #12"),
+	// so a release fits only the comic of its number.
+	if cfgp != nil && cfgp.IsType == config.MediaTypeComic {
+		parseComicFileToParseInfo(videofile, usepath, listid, m)
+
+		return
+	}
+
 	// Handle music specially
 	if cfgp != nil && cfgp.IsType == config.MediaTypeMusic {
 		parseMusicFileToParseInfo(videofile, usepath, usefolder, cfgp, listid, m)
@@ -416,6 +428,8 @@ func parseAudiobookFileToParseInfo(
 	if result.Year > 0 {
 		m.Year = uint16(result.Year)
 	}
+
+	m.AudioBitrate = result.Bitrate
 }
 
 // extractASINFromPath attempts to extract ASIN from an audiobook folder path.
@@ -522,6 +536,83 @@ func parseBookFileToParseInfo(
 	}
 }
 
+// parseComicFileToParseInfo parses a comic file or release name: its title
+// is the series with the number, its quality the format (CBZ, CBR, ...).
+func parseComicFileToParseInfo(path string, usepath bool, listid int, m *database.ParseInfo) {
+	m.ListID = listid
+
+	name := path
+	if usepath {
+		name = filepath.Base(path)
+	}
+
+	m.File = name
+
+	n := comics.ParseName(name)
+
+	m.Title = comics.ComicTitle(n.Title, n.Number, n.Unit)
+
+	if n.Year > 0 {
+		m.Year = uint16(n.Year) //nolint:gosec // a year
+	}
+
+	// A file (not a release name) tagged with ComicInfo.xml is what its tags
+	// say; with a Comic Vine issue id it is that comic.
+	if usepath {
+		comicInfoToParseInfo(path, n, m)
+	}
+
+	// The format: the extension, else a word of the release name.
+	m.Quality = strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".")
+	if _, ok := comics.Extensions["."+m.Quality]; !ok {
+		m.Quality = ""
+
+		for _, f := range []string{"cbz", "cbr", "cb7", "pdf", "epub"} {
+			if logger.ContainsI(name, f) {
+				m.Quality = f
+
+				break
+			}
+		}
+	}
+}
+
+// comicInfoToParseInfo takes series, number and year from the archive's
+// ComicInfo.xml, and the comic of its Comic Vine issue id.
+func comicInfoToParseInfo(path string, n comics.Name, m *database.ParseInfo) {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".cbz", ".cbr", ".cb7", ".zip", ".rar", ".7z":
+	default:
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	ci, err := comics.ReadComicInfo(ctx, path)
+	if err != nil || ci.Series == "" {
+		return
+	}
+
+	number := comics.NormNumber(ci.Number)
+
+	unit := "issue"
+	if n.Unit != "" && n.Number == number {
+		unit = n.Unit // the name says volume or chapter
+	}
+
+	m.Title = comics.ComicTitle(ci.Series, number, unit)
+	m.ComicInfo = true
+
+	if year := cmp.Or(ci.Year, ci.VolumeYear()); year > 0 {
+		m.Year = uint16(year) //nolint:gosec // a year
+	}
+
+	if id := database.FindDbcomicByComicvine(ci.ComicVineIssueID()); id != 0 {
+		m.DbcomicID = id
+	}
+}
+
 // parseMusicFileToParseInfo parses a music file to extract metadata.
 // For NZB titles like "Alabama Shakes - At The Loveless Barn (2014) FLAC",
 // this uses ParseAlbumTitle to properly extract artist, album, year, and format.
@@ -586,6 +677,8 @@ func parseMusicFileToParseInfo(
 	// Set MusicBrainz ID and UPC if parsed
 	m.MusicBrainzID = result.MusicBrainzReleaseID
 	m.UPC = result.UPC
+
+	m.AudioBitrate = result.Bitrate
 }
 
 // parseFileToParseInfo parses a filename and populates a ParseInfo struct.

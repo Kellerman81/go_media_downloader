@@ -17,6 +17,7 @@ require (
 	github.com/mewkiz/flac v1.0.14 //flac audio parser
 	github.com/mozillazg/go-unidecode v0.2.0 //unidecode tables
 	github.com/pelletier/go-toml/v2 v2.4.3 //toml config parser
+	github.com/nwaples/rardecode/v2 v2.4.6 //RAR archives (CBR comics)
 	github.com/robfig/cron/v3 v3.0.1 //scheduler
 	github.com/rs/zerolog v1.35.1 //logging
 	github.com/stretchr/testify v1.12.1 // indirect; testing toolkit

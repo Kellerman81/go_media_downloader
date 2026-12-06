@@ -84,7 +84,10 @@ func useConfig(t *testing.T, cfg config.MainConfig) {
 	t.Cleanup(func() { config.Configfile = old })
 
 	cfg.General.WorkerFiles, cfg.General.WorkerParse, cfg.General.WorkerSearch = 1, 1, 1
-	cfg.Lists = append(cfg.Lists, config.ListsConfig{Name: "listA"})
+	cfg.Lists = append(
+		cfg.Lists,
+		config.ListsConfig{ListBaseSettings: config.ListBaseSettings{Name: "listA"}},
+	)
 	cfg.Paths = append(cfg.Paths, config.PathsConfig{Name: "alpha"})
 	cfg.Quality = append(cfg.Quality, config.QualityConfig{Name: "HD"})
 	cfg.Scheduler = append(
@@ -203,7 +206,7 @@ func TestWantedFlow(t *testing.T) {
 		t.Fatal(added, err)
 	}
 
-	SearchWanted(context.Background(), 0)
+	SearchWanted(context.Background(), 0, "")
 
 	if open := database.GameWantedByStatus(
 		database.GameWantedOpen,
@@ -213,7 +216,8 @@ func TestWantedFlow(t *testing.T) {
 		t.Errorf("unwanted system: %+v / %s", open, searched)
 	}
 
-	if !strings.Contains(searched, "t=search") || !strings.Contains(searched, "q=ActRaiser") ||
+	// The platform is searched with the title first.
+	if !strings.Contains(searched, "t=search") || !strings.Contains(searched, "q=ActRaiser+snes") ||
 		!strings.Contains(searched, "cat=1000") {
 		t.Errorf("search: %s", searched)
 	}
@@ -261,6 +265,34 @@ func TestWantedFlow(t *testing.T) {
 	if _, err := os.Stat(folder); !os.IsNotExist(err) {
 		t.Error("download folder left")
 	}
+
+	// Search & Download: every release with its fit, the fitting first; a
+	// manual download becomes a wanted game being downloaded.
+	g := config.GetSettingsGame("retro")
+
+	rels, errs := SearchReleases(context.Background(), g, "snes", "ActRaiser")
+	if len(errs) > 0 || len(rels) != 2 || rels[0].Score < 0 ||
+		!strings.Contains(rels[0].Title, "SNES") ||
+		rels[1].Score >= 0 {
+		t.Fatalf("releases %+v, errors %v", rels, errs)
+	}
+
+	if err := DownloadGameRelease(g, "psx", "Wild Arms", "admin", &rels[0]); err == nil {
+		t.Error("a system outside wanted_system was downloaded")
+	}
+
+	if err := DownloadGameRelease(g, "snes", "Soul Blazer", "admin", &rels[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	if m := database.FindGameWanted(
+		"retro",
+		"snes",
+		"Soul Blazer",
+	); m == nil ||
+		m.Status != database.GameWantedDownloading {
+		t.Errorf("manual download: %+v", m)
+	}
 }
 
 // TestImportPCGame: a PC game folder is packed as "Title (Year).zip" into
@@ -297,5 +329,117 @@ func TestImportPCGame(t *testing.T) {
 
 	if strings.Join(names, ",") != "data/level.dat,myst.exe" {
 		t.Errorf("zip: %v", names)
+	}
+}
+
+// TestImportConsoleDump: a console dump of several files is kept whole in
+// a folder of the game's name, in a new system folder of the ROM folder;
+// the scan takes the folder as one game.
+func TestImportConsoleDump(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	root := t.TempDir()
+	roms, src := filepath.Join(root, "roms"), filepath.Join(root, "dl", "Demons.Souls.PS3-DUPLEX")
+	touch(t, filepath.Join(roms, "snes", "Super Mario World (USA).sfc"))
+	touch(t, filepath.Join(src, "PS3_GAME", "PARAM.SFO"))
+	touch(t, filepath.Join(src, "PS3_GAME", "ICON0.PNG"))
+	touch(t, filepath.Join(src, "PS3_GAME", "USRDIR", "data.dat"))
+	touch(t, filepath.Join(src, "demons.souls.nfo"))
+	touch(t, filepath.Join(src, "demons.souls.sfv"))
+
+	g := &config.MediaTypeConfig{Name: "consoles", Data: dataPaths(roms)}
+
+	dest, err := importDownload(
+		g,
+		&database.GameWanted{Title: "Demon's Souls", Year: 2009, System: "ps3"},
+		src,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := filepath.Join(roms, "ps3", "Demon's Souls (2009)"); dest != want {
+		t.Fatalf("dest %s, want %s", dest, want)
+	}
+
+	for _, f := range []string{"PS3_GAME/PARAM.SFO", "PS3_GAME/ICON0.PNG", "PS3_GAME/USRDIR/data.dat"} {
+		if _, err := os.Stat(filepath.Join(dest, f)); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(dest, "demons.souls.nfo")); err == nil {
+		t.Error("the nfo came along")
+	}
+
+	// A single-file dump stays a file.
+	touch(t, filepath.Join(roms, "switch", "Mario Kart 8 Deluxe (USA).nsp"))
+
+	st := ScanGroup(context.Background(), g)
+	if st.Found != 3 {
+		t.Fatalf("scan: %+v", st)
+	}
+
+	got := map[string]database.Game{}
+	for _, gm := range database.StructscanT[database.Game](false, 0, "select "+database.GameColumns+" from games") {
+		got[gm.Title] = gm
+	}
+
+	if d := got["Demon's Souls"]; d.System != "ps3" || d.Location != dest || d.Year != 2009 ||
+		d.FileSize != 12 {
+		t.Errorf("folder game: %+v", d)
+	}
+
+	if m := got["Mario Kart 8 Deluxe"]; m.System != "switch" || m.Region != "USA" {
+		t.Errorf("file game: %+v", m)
+	}
+
+	if PlayAs(&database.Game{System: "ps3"}).Playable() {
+		t.Error("ps3 plays in the browser")
+	}
+}
+
+// TestCollectionKnows: a found game is in the collection by IGDB ID or by
+// its title as the file names give it, or wanted; other systems and groups
+// don't count.
+func TestCollectionKnows(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	for _, q := range []string{
+		"insert into games (media_group, system, location, title, igdb_id) values ('Games', 'gbc', '/g/Tetris DX (World).gbc', 'Tetris DX', 0)," +
+			" ('Games', 'gbc', '/g/Pokemon.gbc', 'Pokemon Gold', 1234), ('Games', 'gb', '/g/Tetris.gb', 'Tetris', 0), ('Other', 'gbc', '/o/Zelda.gbc', 'Zelda', 0)",
+		"insert into game_wanted (media_group, system, igdb_id, title) values ('Games', 'gbc', 99, 'Magical Tetris Challenge')",
+	} {
+		if err := database.ExecNErr(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	knows := CollectionKnows("Games", "gbc")
+
+	for _, tc := range []struct {
+		id           uint
+		name         string
+		have, wanted bool
+	}{
+		{1, "Tetris DX", true, false},
+		{1234, "Pokémon Gold Version", true, false},
+		{99, "Magical Tetris Challenge", false, true},
+		{5, "Tetris", false, false}, // the gb one
+		{6, "Zelda", false, false},  // another group
+	} {
+		if have, wanted := knows(tc.id, tc.name); have != tc.have || wanted != tc.wanted {
+			t.Errorf("%s: have %v wanted %v", tc.name, have, wanted)
+		}
 	}
 }

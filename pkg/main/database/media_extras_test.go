@@ -23,8 +23,21 @@ func TestMediaExtras(t *testing.T) {
 		cast,
 		recs,
 		[]MediaRelated{{TMDB: 3, Title: "Three"}},
+		[]MediaCompany{
+			{Role: CompanyNetwork, CompanyID: 9, Name: "Net"},
+			{Role: CompanyProduction, CompanyID: 5, Name: "Crown Media"},
+			{Role: CompanyProduction, CompanyID: 6, Name: "Other"},
+		},
 	); err != nil {
 		t.Fatal(err)
+	}
+
+	if got := MediaCompaniesOf(
+		"movie",
+		7,
+	); len(got) != 3 || got[0].Name != "Crown Media" ||
+		got[2].Role != CompanyNetwork {
+		t.Fatalf("companies: %+v", got)
 	}
 
 	if got := MediaCastOf(
@@ -45,11 +58,11 @@ func TestMediaExtras(t *testing.T) {
 	}
 
 	// A refresh replaces everything; another kind with the same id is apart.
-	if err := SaveMediaExtras("movie", 7, cast[:1], nil, nil); err != nil {
+	if err := SaveMediaExtras("movie", 7, cast[:1], nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := SaveMediaExtras("series", 7, cast[1:2], nil, nil); err != nil {
+	if err := SaveMediaExtras("series", 7, cast[1:2], nil, nil, []MediaCompany{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -65,10 +78,16 @@ func TestMediaExtras(t *testing.T) {
 		t.Fatalf("series: %+v", got)
 	}
 
+	// nil companies keep the saved ones.
+	if got := MediaCompaniesOf("movie", 7); len(got) != 3 {
+		t.Fatalf("companies kept: %+v", got)
+	}
+
 	// Deleting the title removes its rows, the other kind's stay.
 	DeleteMediaExtras("movie", "7")
 
-	if len(MediaCastOf("movie", 7)) != 0 || len(MediaCastOf("series", 7)) != 1 {
+	if len(MediaCastOf("movie", 7)) != 0 || len(MediaCastOf("series", 7)) != 1 ||
+		len(MediaCompaniesOf("movie", 7)) != 0 {
 		t.Fatal("delete")
 	}
 }

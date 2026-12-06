@@ -208,11 +208,31 @@ type PlaySession struct {
 	Resumed   bool    `db:"resumed"`
 }
 
+// PlayStatSession is a play for the statistics: the session and the list
+// of what was played (a game: its game group).
+type PlayStatSession struct {
+	PlaySession
+
+	List   string `db:"list"`
+	FileID uint   `db:"file_id"`
+}
+
+// playSessionList is the list of a session's file, by its kind.
+const playSessionList = `coalesce(case s.kind
+	when 'movie' then (select m.listname from movie_files f inner join movies m on m.id = f.movie_id where f.id = s.file_id)
+	when 'episode' then (select r.listname from serie_episode_files f inner join series r on r.id = f.serie_id where f.id = s.file_id)
+	when 'track' then (select a.listname from album_files f inner join albums a on a.id = f.album_id where f.id = s.file_id)
+	when 'audiobook' then (select a.listname from audiobook_files f inner join audiobooks a on a.id = f.audiobook_id where f.id = s.file_id)
+	when 'book' then (select b.listname from book_files f inner join books b on b.id = f.book_id where f.id = s.file_id)
+	when 'game' then (select g.media_group from games g where g.id = s.file_id)
+	end, '')`
+
 // PlaySessionsSince returns the plays of the last days, oldest first.
-func PlaySessionsSince(days int) []PlaySession {
-	return StructscanT[PlaySession](false, 256, "select username, kind, title, mode, "+
-		"strftime('%Y-%m-%d %H:%M:%S', started_at) as started_at, strftime('%Y-%m-%d %H:%M:%S', ended_at) as ended_at, seconds, resumed "+
-		"from play_sessions where started_at >= datetime('now','localtime', '-' || ? || ' days') order by started_at", days)
+func PlaySessionsSince(days int) []PlayStatSession {
+	return StructscanT[PlayStatSession](false, 256, "select s.username, s.kind, s.title, s.mode, "+
+		"strftime('%Y-%m-%d %H:%M:%S', s.started_at) as started_at, strftime('%Y-%m-%d %H:%M:%S', s.ended_at) as ended_at, "+
+		"s.seconds, s.resumed, s.file_id, "+playSessionList+" as list "+
+		"from play_sessions s where s.started_at >= datetime('now','localtime', '-' || ? || ' days') order by s.started_at", days)
 }
 
 // Watched is the completion from which a file counts as watched (or

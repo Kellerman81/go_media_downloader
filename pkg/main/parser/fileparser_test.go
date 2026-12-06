@@ -750,3 +750,35 @@ func TestParseffprobeBitrate(t *testing.T) {
 		t.Errorf("runtime %d s, bitrate %d kbit/s, want 5400 and 8123", m.Runtime, m.Bitrate)
 	}
 }
+
+// TestLosslessBonus: prefer_lossless lifts a lossless release (by format or
+// by name) above every lossy one; without it nothing changes.
+func TestLosslessBonus(t *testing.T) {
+	prefer := &config.QualityConfig{PreferLossless: true}
+
+	for _, tc := range []struct {
+		m    database.ParseInfo
+		want int
+	}{
+		{database.ParseInfo{AudioFormat: "flac"}, losslessPriorityBonus},
+		{database.ParseInfo{File: "Artist - Album (2020) [FLAC 24bit]"}, losslessPriorityBonus},
+		{database.ParseInfo{File: "Artist - Album (2020) [MP3 320]"}, 0},
+		{database.ParseInfo{AudioFormat: "mp3", File: "Album FLAC rip"}, 0},
+		{database.ParseInfo{File: "Flacky Band - Album"}, 0},
+	} {
+		if got := losslessBonus(&tc.m, prefer); got != tc.want {
+			t.Errorf("%+v: %d, want %d", tc.m, got, tc.want)
+		}
+	}
+
+	if losslessBonus(&database.ParseInfo{AudioFormat: "flac"}, &config.QualityConfig{}) != 0 {
+		t.Error("bonus without prefer_lossless")
+	}
+
+	// With the seeded format priorities (lossless DSD 85 the lowest, lossy
+	// OPUS 60 the highest) the bonus puts every lossless release above every
+	// lossy one with the best bitrate bonus.
+	if 60+calculateAudioBitratePriority(320, "opus") >= 85+losslessPriorityBonus {
+		t.Error("a 320 kbps lossy release still outranks the weakest lossless one")
+	}
+}

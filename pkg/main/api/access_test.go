@@ -175,6 +175,11 @@ func TestUserAccessPaths(t *testing.T) {
 		{user, http.MethodPost, "/api/admin/findtool", false},
 		{user, http.MethodPost, "/api/admin/library/continue-drop", true},
 		{user, http.MethodPost, "/api/admin/library/delete", false},
+		{user, http.MethodPost, "/api/admin/games/favorite", true},
+		{user, http.MethodPost, "/api/admin/library/rate", true},
+		{user, http.MethodPost, "/api/admin/suggestions/run", false},
+		{user, http.MethodPost, "/api/admin/photos/favorite", true},
+		{user, http.MethodPost, "/api/admin/photos/tag", false},
 		{user, http.MethodGet, "/api/admin/tableedit/movies/2", false},
 		{user, http.MethodGet, "/api/admin/config/general", false},
 		{user, http.MethodGet, "/api/admin/users", false},
@@ -191,6 +196,7 @@ func TestUserAccessPaths(t *testing.T) {
 		{requester, http.MethodPost, "/api/admin/add/artist-albums", false},
 		{requester, http.MethodPost, "/api/admin/discover/series-albums", false},
 		{requester, http.MethodGet, "/api/admin/requests", false},
+		{requester, http.MethodGet, "/api/admin/inbox", false},
 		{requester, http.MethodPost, "/api/admin/proxy", false},
 		{adminAccess, http.MethodGet, "/api/admin/config/general", true},
 	} {
@@ -288,7 +294,7 @@ func TestUserAccounts(t *testing.T) {
 
 	if body := post(
 		HandleUserSave,
-		url.Values{"username": {"Admin"}, "role": {"user"}, "password": {"secret123"}},
+		url.Values{"username": {"Admin"}, "role": {"user"}, "password": {"Secret12345"}},
 	); !strings.Contains(
 		body,
 		"built-in admin",
@@ -301,7 +307,7 @@ func TestUserAccounts(t *testing.T) {
 		url.Values{"username": {"anna"}, "role": {"user"}, "password": {"short"}},
 	); !strings.Contains(
 		body,
-		"8 characters",
+		"at least 10 characters and 3 of",
 	) {
 		t.Error("a short password was accepted")
 	}
@@ -311,14 +317,14 @@ func TestUserAccounts(t *testing.T) {
 		url.Values{
 			"username": {"anna"},
 			"role":     {"searchinguser"},
-			"password": {"secret123"},
+			"password": {"Secret12345"},
 			"groups":   {"movie_DE", "serie_X"},
 		},
 	)
 
 	if body := post(
 		HandleUserSave,
-		url.Values{"username": {"ANNA"}, "role": {"user"}, "password": {"secret123"}},
+		url.Values{"username": {"ANNA"}, "role": {"user"}, "password": {"Secret12345"}},
 	); !strings.Contains(
 		body,
 		"already exists",
@@ -326,7 +332,7 @@ func TestUserAccounts(t *testing.T) {
 		t.Error("a second anna was accepted")
 	}
 
-	acc, ok := authenticateUser("Anna", "secret123")
+	acc, ok := authenticateUser("Anna", "Secret12345")
 	if !ok || acc.Name != "anna" || acc.Role != database.RoleSearchingUser || len(acc.Groups) != 2 {
 		t.Fatalf("login: %+v %v", acc, ok)
 	}
@@ -347,7 +353,7 @@ func TestUserAccounts(t *testing.T) {
 	u, _ := database.GetUserByName(new("anna"))
 	post(
 		HandleUserPassword,
-		url.Values{"id": {strconv.FormatUint(uint64(u.ID), 10)}, "password": {"another123"}},
+		url.Values{"id": {strconv.FormatUint(uint64(u.ID), 10)}, "password": {"Another12345"}},
 	)
 
 	if _, ok := sessionStore.getSession(sess.ID); ok {
@@ -360,13 +366,13 @@ func TestUserAccounts(t *testing.T) {
 		t.Error("old remembered login still valid")
 	}
 
-	if _, ok := authenticateUser("anna", "another123"); !ok {
+	if _, ok := authenticateUser("anna", "Another12345"); !ok {
 		t.Error("the new password doesn't work")
 	}
 
 	post(HandleUserDelete, url.Values{"id": {strconv.FormatUint(uint64(u.ID), 10)}})
 
-	if _, ok := authenticateUser("anna", "another123"); ok {
+	if _, ok := authenticateUser("anna", "Another12345"); ok {
 		t.Error("a deleted account logged in")
 	}
 }

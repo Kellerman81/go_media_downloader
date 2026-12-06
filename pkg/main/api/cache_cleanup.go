@@ -36,6 +36,7 @@ var coverOwners = map[string]struct{ table, column string }{
 	"album":     {"albums", "dbalbum_id"},
 	"audiobook": {"audiobooks", "dbaudiobook_id"},
 	"book":      {"books", "dbbook_id"},
+	"comic":     {"comics", "dbcomic_id"},
 	"epthumb":   {"serie_episode_files", "id"},
 }
 
@@ -82,6 +83,8 @@ func CleanupFileCache(ctx context.Context) (cacheCleanupResult, error) {
 	}
 
 	err := cleanupSubs(ctx, &res)
+
+	cleanupSprites(ctx, &res)
 
 	logger.Logtype("info", 0).
 		Int("covers", res.Covers).

@@ -15,6 +15,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/csrfapi"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/htmlxpath"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/project1service"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/theporndb"
 )
 
 // ScraperType represents the type of scraper.
@@ -29,7 +30,24 @@ const (
 	ScraperTypeHTMLXPath ScraperType = "htmlxpath"
 	// ScraperTypeCSRFAPI is the CSRF API scraper type.
 	ScraperTypeCSRFAPI ScraperType = "csrfapi"
+	// ScraperTypeThePornDB reads a ThePornDB site (source = "theporndb").
+	ScraperTypeThePornDB ScraperType = "theporndb"
 )
+
+// scraperTypeOf is the scraper of a series: ThePornDB for source
+// "theporndb", scraper_type for source "scraper".
+func scraperTypeOf(cfg *config.ManualConfig) (ScraperType, error) {
+	switch {
+	case strings.EqualFold(cfg.Source, "theporndb"):
+		return ScraperTypeThePornDB, nil
+	case !strings.EqualFold(cfg.Source, "scraper"):
+		return "", fmt.Errorf("series %s does not use a scraper (source = %s)", cfg.Name, cfg.Source)
+	case cfg.ScraperType == "":
+		return "", fmt.Errorf("series %s has scraper source but no scraper_type configured", cfg.Name)
+	}
+
+	return ScraperType(strings.ToLower(cfg.ScraperType)), nil
+}
 
 // Scraper is the common interface that all scrapers must implement.
 type Scraper interface {
@@ -94,29 +112,17 @@ func (s *Service) GetScrapersForSeries(serieName string, firstPageDBOnly bool) (
 		return nil, err
 	}
 
-	// Check if series has scraper source
-	if !strings.EqualFold(seriesCfg.Source, "scraper") {
-		return nil, fmt.Errorf(
-			"series %s does not use scraper source (source = %s)",
-			serieName,
-			seriesCfg.Source,
-		)
-	}
-
-	// Validate scraper type is configured
-	if seriesCfg.ScraperType == "" {
-		return nil, fmt.Errorf(
-			"series %s has scraper source but no scraper_type configured",
-			serieName,
-		)
+	scraperType, err := scraperTypeOf(seriesCfg)
+	if err != nil {
+		return nil, err
 	}
 
 	// Create scraper based on the series configuration
-	scraper, err := s.createScraperFromSerieConfig(seriesCfg, firstPageDBOnly)
+	scraper, err := s.createScraperFromSerieConfig(seriesCfg, scraperType, firstPageDBOnly)
 	if err != nil {
 		logger.Logtype(logger.StatusError, 0).
 			Err(err).
-			Str("scraper_type", seriesCfg.ScraperType).
+			Str("scraper_type", string(scraperType)).
 			Str("series", serieName).
 			Msg("Failed to create scraper")
 
@@ -153,24 +159,10 @@ func (s *Service) RunScrapersForSeries(
 		return 0, err
 	}
 
-	// Validate scraper configuration
-	if !strings.EqualFold(seriesCfg.Source, "scraper") {
-		return 0, fmt.Errorf(
-			"series %s does not use scraper source (source = %s)",
-			serieName,
-			seriesCfg.Source,
-		)
+	scraperType, err := scraperTypeOf(seriesCfg)
+	if err != nil {
+		return 0, err
 	}
-
-	if seriesCfg.ScraperType == "" {
-		return 0, fmt.Errorf(
-			"series %s has scraper source but no scraper_type configured",
-			serieName,
-		)
-	}
-
-	// Get the scraper type
-	scraperType := ScraperType(strings.ToLower(seriesCfg.ScraperType))
 
 	// Get the lock for this scraper type to ensure only one scraper of this type runs at a time
 	lock := s.getScraperLock(scraperType)
@@ -316,11 +308,17 @@ func (*Service) findSeriesConfig(serieName string) (*config.ManualConfig, error)
 //   - error: Any errors during scraper creation
 func (s *Service) createScraperFromSerieConfig(
 	cfg *config.ManualConfig,
+	scraperType ScraperType,
 	firstPageDBOnly bool,
 ) (Scraper, error) {
-	scraperType := ScraperType(strings.ToLower(cfg.ScraperType))
-
 	switch scraperType {
+	case ScraperTypeThePornDB:
+		return theporndb.NewScraper(&theporndb.Config{
+			SerieName:       cfg.Name,
+			APIKey:          config.GetSettingsGeneral().ThePornDBAPIKey,
+			Site:            cfg.ThePornDBSite,
+			FirstPageDBOnly: firstPageDBOnly,
+		})
 	case ScraperTypeProject1Service:
 		return s.createProject1ServiceScraperFromSerie(cfg, firstPageDBOnly)
 	case ScraperTypeAlgolia:

@@ -96,6 +96,7 @@ func TestStoredExtras(t *testing.T) {
 		[]database.MediaCast{{PersonID: 7, Name: "Paul Walker", Character: "Brian"}},
 		[]database.MediaRelated{{TMDB: 4200, Title: "Other One", Year: 2003}},
 		nil,
+		nil,
 	); err != nil {
 		t.Fatal(err)
 	}

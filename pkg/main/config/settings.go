@@ -11,6 +11,35 @@ import (
 // GetSettingsGeneral returns the general settings. Before a config is loaded
 // (startup, tests) it returns a zero-value config rather than nil: ~190 call
 // sites read fields off it directly, and a fresh value per call means no caller
+// TemplateUses are the references to the template of that kind ("path",
+// "downloader", "indexer", "list", "notification", "quality", "regex",
+// "scheduler") and name, in config order: where it is used.
+func TemplateUses(kind, name string) []TemplateUse {
+	snap := getCurrentConfig()
+	if snap == nil {
+		return nil
+	}
+
+	return slices.Clone(snap.uses[useKey(kind, name)])
+}
+
+// Issues are the problems the loaded config has that don't stop it from
+// loading (dangling template references, duplicate names, ...), as the log
+// reports them at start.
+func Issues() []string {
+	snap := getCurrentConfig()
+	if snap == nil {
+		return nil
+	}
+
+	out := make([]string, 0, len(snap.issues))
+	for _, is := range snap.issues {
+		out = append(out, is.msg)
+	}
+
+	return out
+}
+
 // can mutate shared state through it.
 func GetSettingsGeneral() *GeneralConfig {
 	currentSnapshot := getCurrentConfig()
@@ -73,6 +102,31 @@ func GetSettingsGame(name string) *MediaTypeConfig {
 	return nil
 }
 
+// GetSettingsComicAll returns the comic groups ([[media.comics]]).
+func GetSettingsComicAll() []MediaTypeConfig {
+	currentSnapshot := getCurrentConfig()
+	if currentSnapshot == nil {
+		return nil
+	}
+
+	return currentSnapshot.cachetoml.Media.Comics
+}
+
+// GetSettingsComic returns a comic group by its access name (comic_<name>)
+// or name; nil for an unknown one.
+func GetSettingsComic(name string) *MediaTypeConfig {
+	name = strings.TrimPrefix(name, ComicPrefix)
+
+	all := GetSettingsComicAll()
+	for i := range all {
+		if strings.EqualFold(all[i].Name, name) {
+			return &all[i]
+		}
+	}
+
+	return nil
+}
+
 // GetSettingsPictureAll returns the picture groups ([[media.pictures]]).
 func GetSettingsPictureAll() []MediaTypeConfig {
 	currentSnapshot := getCurrentConfig()
@@ -123,6 +177,16 @@ func GetSettingsDownloaderAll() []DownloaderConfig {
 	}
 
 	return currentSnapshot.cachetoml.Downloader
+}
+
+// GetSettingsExportAll returns the exports.
+func GetSettingsExportAll() []ExportConfig {
+	currentSnapshot := getCurrentConfig()
+	if currentSnapshot == nil {
+		return nil
+	}
+
+	return currentSnapshot.cachetoml.Export
 }
 
 func GetSettingsRegexAll() []RegexConfig {

@@ -387,6 +387,14 @@ func validatePlayerConfig(g *config.GeneralConfig) error {
 			"karaoke_separation_url must be an http(s) address like http://192.168.1.10:8000/separate",
 		)
 
+	case g.PublicURL != "" && !validServiceURL(g.PublicURL):
+		return errors.New("public_url must be an http(s) address like https://media.example.org")
+
+	case !validBrandIcon(g.BrandIcon):
+		return errors.New(
+			"brand_icon must be an http(s) URL or a picture file that exists on the server",
+		)
+
 	case g.CastURL != "" && !validCastURL(g.CastURL):
 		return errors.New(
 			"cast_url must be an address like https://media.example.org (scheme, host, optional port, no path)",
@@ -401,6 +409,7 @@ func validatePlayerConfig(g *config.GeneralConfig) error {
 			g.WatchedSyncJellyfinDirection,
 			syncDirections[1:],
 		),
+		oneOf("watched_sync_emby_direction", g.WatchedSyncEmbyDirection, syncDirections[1:]),
 		oneOf("watched_sync_trakt_direction", g.WatchedSyncTraktDirection, syncDirections),
 		oneOf("player_tonemap_algorithm", g.PlayerToneMapAlgorithm, playerToneMapAlgorithms),
 		oneOf("player_deinterlace", g.PlayerDeinterlace, playerDeinterlacers),

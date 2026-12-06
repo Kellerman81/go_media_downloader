@@ -416,7 +416,11 @@ function libRead(id, kind, title, at, name) {
 		break;
 	default: open = libReaderBusy(libReaderOpenEpub(url, at), _t('Loading book…'));
 	}
-	open.catch(function (e) { area.innerHTML = ''; libNotify('error', _t('Can\'t open the book: ') + e.message); });
+	open.catch(function (e) {
+		area.innerHTML = '';
+		libNotify('error', _t('Can\'t open the book: ') + e.message);
+		if (window.gmdMediaError) { gmdMediaError('books', 'book', id, kind + ': ' + e.message); }
+	});
 }
 
 // ---- EPUB ----

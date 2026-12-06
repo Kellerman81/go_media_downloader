@@ -22,12 +22,13 @@ type ManualKeys uint64
 
 // manualKeyBits maps each TOML key of ManualConfig to its bit.
 var manualKeyBits = func() map[string]ManualKeys {
-	t := reflect.TypeFor[ManualConfig]()
-	bits := make(map[string]ManualKeys, t.NumField())
+	fields := reflect.VisibleFields(reflect.TypeFor[ManualConfig]())
+	bits := make(map[string]ManualKeys, len(fields))
 
-	for i := range t.NumField() {
-		key, _, _ := strings.Cut(t.Field(i).Tag.Get("toml"), ",")
-		if key == "" || key == "-" {
+	// The fields of the setting groups too (embedded structs).
+	for _, f := range fields {
+		key, _, _ := strings.Cut(f.Tag.Get("toml"), ",")
+		if f.Anonymous || key == "" || key == "-" {
 			continue
 		}
 

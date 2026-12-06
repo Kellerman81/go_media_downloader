@@ -23,7 +23,7 @@ func TestUserFeaturesAndSettings(t *testing.T) {
 	useUsersTestDB(t)
 
 	u := User{Username: "bea", Role: RoleUser, Features: "download, bogus,requestdelete"}
-	if err := InsertUser(&u, "password123"); err != nil {
+	if err := InsertUser(&u, "Password123"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -63,7 +63,7 @@ func TestUserFeaturesAndSettings(t *testing.T) {
 
 	if err := InsertUser(
 		&User{Username: "Admin", Role: RoleUser},
-		"password123",
+		"Password123",
 	); !errors.Is(
 		err,
 		ErrUserReserved,
@@ -109,7 +109,7 @@ func TestUserActivities(t *testing.T) {
 func TestSetUserSetting(t *testing.T) {
 	useUsersTestDB(t)
 
-	if err := InsertUser(&User{Username: "bea", Role: RoleUser}, "password123"); err != nil {
+	if err := InsertUser(&User{Username: "bea", Role: RoleUser}, "Password123"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -144,5 +144,30 @@ func TestSetUserSetting(t *testing.T) {
 	); err != nil ||
 		GetUserSettings("bea") != `{"theme":"light"}` {
 		t.Errorf("after broken settings: %s, %v", GetUserSettings("bea"), err)
+	}
+}
+
+// TestCheckPasswordRules: by default 10 characters and 3 of the 4 kinds.
+func TestCheckPasswordRules(t *testing.T) {
+	for pw, ok := range map[string]bool{
+		"Password123":  true,  // lower, upper, digit
+		"password-123": true,  // lower, other, digit
+		"Kennwort äÖ!": true,  // letters of any script count
+		"password123":  false, // two kinds
+		"Pass-12":      false, // too short
+		"ÄÖÜäöü12345":  true,
+	} {
+		err := CheckPasswordRules(pw)
+		if (err == nil) != ok {
+			t.Errorf("%q: %v", pw, err)
+		}
+
+		if err != nil && !errors.Is(err, ErrUserPassword) {
+			t.Errorf("%q: not ErrUserPassword: %v", pw, err)
+		}
+	}
+
+	if _, err := HashPassword("short"); !errors.Is(err, ErrUserPassword) {
+		t.Errorf("HashPassword accepted a weak password: %v", err)
 	}
 }

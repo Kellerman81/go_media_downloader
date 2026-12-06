@@ -737,7 +737,7 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 
 	case "pl":
 		user := accName(accessOf(d.c))
-		playlists, views := database.GetPlaylists(user), savedViews(user)
+		playlists, views := database.GetPlaylists(user), savedViews(accessOf(d.c))
 
 		total := len(playlists) + len(views)
 
@@ -775,7 +775,7 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 		return total, true
 
 	case "sv":
-		v, ok := smartView(accName(accessOf(d.c)), num(1))
+		v, ok := smartView(accessOf(d.c), num(1))
 		if !ok {
 			return 0, false
 		}

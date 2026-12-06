@@ -627,6 +627,35 @@ var listTemplates = []providerTemplate{
 	// Watchlists of the media server
 	{Label: "Plex Watchlist", Fields: map[string]string{"ListType": "plexwatchlist"}},
 	{Label: "Jellyfin Watchlist", Fields: map[string]string{"ListType": "jellyfinwatchlist"}},
+	{
+		Label:  "Emby Favorites (the Jellyfin fields with the Emby server)",
+		Fields: map[string]string{"ListType": "embywatchlist"},
+	},
+	{
+		Label:    "Radarr library",
+		Fields:   map[string]string{"ListType": "radarrlist", "URL": "http://radarr:7878"},
+		Required: []string{"APIKey"},
+	},
+	{
+		Label:    "Sonarr library",
+		Fields:   map[string]string{"ListType": "sonarrlist", "URL": "http://sonarr:8989"},
+		Required: []string{"APIKey"},
+	},
+	{
+		Label:    "Kitsu anime (watching and planned)",
+		Fields:   map[string]string{"ListType": "kitsuanime"},
+		Required: []string{"User"},
+	},
+	{
+		Label:    "MyAnimeList anime (watching and planned)",
+		Fields:   map[string]string{"ListType": "myanimelist"},
+		Required: []string{"User", "APIKey"},
+	},
+	{
+		Label:    "TheTVDB favorites",
+		Fields:   map[string]string{"ListType": "tvdbfavorites"},
+		Required: []string{"APIKey", "User"},
+	},
 
 	// Feeds
 	{

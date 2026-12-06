@@ -13,7 +13,6 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/omdb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/tmdb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/trakt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/tvdb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 )
@@ -24,10 +23,6 @@ const (
 
 	// Test IMDb ID for The Shawshank Redemption (1994) - well-known movie for baseline testing
 	testIMDbIDShawshank = "tt0111161"
-
-	// Test IMDb IDs for TV shows (TVDB is primarily for TV series)
-	testIMDbIDBreakingBad   = "tt0903747" // Breaking Bad
-	testIMDbIDGameOfThrones = "tt0944947" // Game of Thrones
 
 	// Test TVDB IDs
 	testTVDBIDBreakingBad = 81189 // Breaking Bad
@@ -342,79 +337,6 @@ func testOMDBMovieLookup(
 	}
 }
 
-func TestTVDBFindSeriesByIMDbID(t *testing.T) {
-	// Use official NewTvdbClient constructor to initialize the global provider
-	// Note: TVDB authentication is handled internally, no API key needed in config
-	providers.RegisterTVDB(1, 1, false, 30)
-
-	// Get the provider from global registry
-	provider := providers.GetTVDB()
-	if provider == nil {
-		t.Fatal("TVDB provider not initialized by NewTvdbClient")
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	// Test with TV shows (TVDB is primarily for TV series)
-	t.Run("BreakingBad", func(t *testing.T) {
-		t.Logf(
-			"Testing TVDB FindSeriesByIMDbID for IMDb ID: %s (Breaking Bad)",
-			testIMDbIDBreakingBad,
-		)
-		testTVDBSeriesLookup(t, provider, ctx, testIMDbIDBreakingBad)
-	})
-
-	t.Run("GameOfThrones", func(t *testing.T) {
-		t.Logf(
-			"Testing TVDB FindSeriesByIMDbID for IMDb ID: %s (Game of Thrones)",
-			testIMDbIDGameOfThrones,
-		)
-		testTVDBSeriesLookup(t, provider, ctx, testIMDbIDGameOfThrones)
-	})
-}
-
-func testTVDBSeriesLookup(
-	t *testing.T,
-	provider *tvdb.Provider,
-	ctx context.Context,
-	imdbID string,
-) {
-	result, err := provider.FindSeriesByIMDbID(ctx, imdbID)
-	if err != nil {
-		// TVDB requires authentication - skip test if we get 401 or rate limit error
-		errStr := err.Error()
-		if strings.Contains(errStr, "HTTP 401") || strings.Contains(errStr, "rate limit") {
-			t.Skipf("TVDB authentication required (no credentials configured): %v", err)
-		}
-		t.Fatalf("TVDB FindSeriesByIMDbID failed: %v", err)
-	}
-
-	if result == nil {
-		t.Fatal("TVDB returned nil result")
-	}
-
-	if len(result.TVResults) == 0 {
-		t.Fatal("TVDB returned no TV series results")
-	}
-
-	series := result.TVResults[0]
-	t.Logf("TVDB Series found:")
-	t.Logf("  - ID: %d", series.ID)
-	t.Logf("  - Name: %s", series.Name)
-	t.Logf("  - First Air Date: %s", series.FirstAirDate)
-	t.Logf("  - Overview: %s", series.Overview)
-	t.Logf("  - Provider: %s", series.ProviderName)
-
-	if series.Name == "" {
-		t.Error("TVDB series name is empty")
-	}
-
-	if series.ProviderName != "tvdb" {
-		t.Errorf("TVDB provider name incorrect: got %s, want tvdb", series.ProviderName)
-	}
-}
-
 func TestTVDBGetSeriesByID(t *testing.T) {
 	// Use official NewTvdbClient constructor to initialize the global provider
 	providers.RegisterTVDB(1, 1, false, 30)
@@ -480,7 +402,6 @@ func TestAllProviders(t *testing.T) {
 	})
 
 	t.Run("TVDB", func(t *testing.T) {
-		TestTVDBFindSeriesByIMDbID(t)
 		TestTVDBGetSeriesByID(t)
 	})
 }

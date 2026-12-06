@@ -126,12 +126,14 @@ func renderQualityForm(idx int, configv *config.QualityConfig, csrfToken string)
 			gomponents.Attr("aria-controls", collapseId),
 			html.I(html.Class("fas fa-star me-2 text-primary")),
 			gomponents.Text("Quality "+configv.Name),
+			templateUsesBadge("quality", configv.Name),
 		),
 		html.Div(
 			html.ID(collapseId),
 			html.Class(ClassCollapse),
 			html.Div(
 				html.Class(ClassCardBody),
+				renderTemplateUses("quality", configv.Name),
 				// Organized quality sections
 				renderQualityConfigSections(idx, configv, group, comments, displayNames, csrfToken),
 			),
@@ -410,6 +412,31 @@ func renderQualityConfigSections(
 					Value:   configv.UseForPriorityMinDifference,
 					Options: nil,
 				},
+				{Name: "DelayMinutes", Type: "number", Value: configv.DelayMinutes},
+				{Name: "WaitForCutoffHours", Type: "number", Value: configv.WaitForCutoffHours},
+				{
+					Name:  "PreferProtocol",
+					Type:  "select",
+					Value: configv.PreferProtocol,
+					Options: convertMapToSelectOptions(
+						map[string][]string{"options": {"usenet", "torrent"}},
+					),
+				},
+				{
+					Name:  "PreferProtocolWaitHours",
+					Type:  "number",
+					Value: configv.PreferProtocolWaitHours,
+				},
+				{Name: "MinSeeders", Type: "number", Value: configv.MinSeeders},
+				{Name: "CheckNzbContents", Type: "checkbox", Value: configv.CheckNzbContents},
+				{Name: "BlockedReleaseFiles", Type: "array", Value: configv.BlockedReleaseFiles},
+				{Name: "WaitForHomeRelease", Type: "checkbox", Value: configv.WaitForHomeRelease},
+				{
+					Name:  "HomeReleaseDaysBefore",
+					Type:  "number",
+					Value: configv.HomeReleaseDaysBefore,
+				},
+				{Name: "TheatricalToHomeDays", Type: "number", Value: configv.TheatricalToHomeDays},
 			},
 			group,
 			comments,
@@ -446,6 +473,7 @@ func renderQualityConfigSections(
 			"/api/manage/qualityreorder/form/"+strconv.Itoa(idx),
 			csrfToken,
 			accordionId,
+			typesVideo+" "+typesAudio,
 		),
 
 		// Indexer Settings
@@ -457,6 +485,7 @@ func renderQualityConfigSections(
 			"/api/manage/qualityindexer/form/"+strconv.Itoa(idx),
 			csrfToken,
 			accordionId,
+			typesIndexed,
 		),
 	)
 }
@@ -477,6 +506,7 @@ func renderQualityConfig(configv []config.QualityConfig, csrfToken string) gompo
 			"Quality Configuration",
 			"Configure quality profiles, resolution settings, codec preferences, and indexer priorities for media downloads.",
 		),
+		renderTypeFilter(),
 
 		html.Form(
 			html.Class("config-form"),

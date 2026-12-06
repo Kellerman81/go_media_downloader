@@ -230,6 +230,7 @@ func PreviewMediaFile(
 		ISBN:       m.ISBN,
 		Author:     m.Artist,
 		Identifier: m.Identifier,
+		File:       m.File,
 	}
 
 	switch cfgp.IsType {
@@ -384,6 +385,11 @@ func PlanMediaFile(
 		namingID = &m.DbbookID
 		plan.OldFiles = database.GetrowsN[string](false, 0,
 			"select location from book_files where book_id = ?", &m.BookID)
+
+	case config.MediaTypeComic:
+		namingID = &m.DbcomicID
+		plan.OldFiles = database.GetrowsN[string](false, 0,
+			"select location from comic_files where comic_id = ?", &m.ComicID)
 	}
 
 	if m.RuntimeStr != "" && m.RuntimeStr != "0" {
@@ -428,7 +434,7 @@ func PlanMediaFile(
 		}
 	}
 
-	if cfgp.IsType == config.MediaTypeBook {
+	if cfgp.IsType == config.MediaTypeBook || cfgp.IsType == config.MediaTypeComic {
 		var lower bool
 
 		if plan.OldPriority, lower = bookLowerQuality(m, cfgp, cfgQuality); lower {

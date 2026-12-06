@@ -375,7 +375,7 @@ func TestJellyfin(t *testing.T) {
 	}
 
 	// anna: only the movie group; series and their files stay hidden.
-	ha := jfLogin(t, f, "anna", "secret12")
+	ha := jfLogin(t, f, "anna", "Secret1234")
 
 	var annaViews jfTestResult
 	jfGetJSON(t, f, ha, "/jellyfin/UserViews", &annaViews)
@@ -392,7 +392,7 @@ func TestJellyfin(t *testing.T) {
 
 	// A new password ends the app's login.
 	u, _ := database.GetUserByName(new("anna"))
-	if err := database.SetUserPassword(&u.ID, "another12"); err != nil {
+	if err := database.SetUserPassword(&u.ID, "Another1234"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -514,7 +514,7 @@ func TestJellyfinPlaylistsAndFavorites(t *testing.T) {
 	}
 
 	// anna neither sees nor deletes the admin's playlist.
-	ha := jfLogin(t, f, "anna", "secret12")
+	ha := jfLogin(t, f, "anna", "Secret1234")
 	if w := f.do(
 		t,
 		http.MethodDelete,

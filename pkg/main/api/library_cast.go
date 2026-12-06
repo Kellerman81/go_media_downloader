@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -12,7 +13,19 @@ func libCastChip(g *libGroup, q libQuery) gomponents.Node {
 		return nil
 	}
 
-	return html.Div(html.Class("mb-2"),
+	person := database.Getdatarow[uint](
+		false,
+		"SELECT person_id FROM media_cast WHERE kind = ? AND name = ? COLLATE NOCASE AND person_id > 0 LIMIT 1",
+		libCastKind(g.Kind),
+		&q.Cast,
+	)
+
+	return html.Div(
+		html.Class("mb-2 d-flex align-items-center gap-2"),
+		gomponents.If(
+			person > 0,
+			libRateButton("person", person, database.RatingOf(q.User, "person", person), false, ""),
+		),
 		html.Span(
 			html.Class("badge bg-primary fs-6 fw-normal"),
 			html.I(
@@ -29,5 +42,6 @@ func libCastChip(g *libGroup, q libQuery) gomponents.Node {
 				gomponents.Attr("aria-label", t("Show all again")),
 				gomponents.Attr("onclick", "libShowCast('', '')"),
 			),
-		))
+		),
+	)
 }

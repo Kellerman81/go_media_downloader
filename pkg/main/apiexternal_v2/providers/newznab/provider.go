@@ -40,6 +40,7 @@ type ProviderConfig struct {
 	LimiterSeconds    uint8  // Time window in seconds for rate limiting (default: 3600)
 	LimiterCallsDaily int    // Maximum number of API calls allowed per day (default: 2000)
 	Enabled           bool   // Whether this indexer is active; skips capability fetch if false
+	Protocol          string // usenet or torrent; "" guessed from the URL
 }
 
 // Provider implements the IndexerProvider interface for Newznab/Torznab.
@@ -140,8 +141,9 @@ func NewProvider(cfg ProviderConfig) *Provider {
 		outputAsJSON:   cfg.OutputAsJSON,
 		customAPI:      cfg.CustomAPI,
 		customURL:      cfg.CustomURL,
-		isTorznab: logger.ContainsI(cfg.BaseURL, "torznab") ||
-			logger.ContainsI(cfg.BaseURL, "torrent"),
+		isTorznab: strings.EqualFold(cfg.Protocol, "torrent") ||
+			(!strings.EqualFold(cfg.Protocol, "usenet") &&
+				(logger.ContainsI(cfg.BaseURL, "torznab") || logger.ContainsI(cfg.BaseURL, "torrent"))),
 	}
 
 	// Fetch indexer capabilities and cache supported category IDs for resolution inference.
@@ -520,6 +522,11 @@ func (p *Provider) parseXMLResponse(
 						t.Attr[valueidx].Value,
 					)
 
+				case "seeders":
+					if n, err := strconv.Atoi(t.Attr[valueidx].Value); err == nil {
+						currentNZB.Seeders, currentNZB.SeedersKnown = n, true
+					}
+
 				case "size", "length":
 					if currentNZB.Size != 0 {
 						break
@@ -720,6 +727,11 @@ func (p *Provider) convertJSON1Items(
 			switch items[i].Attributes[j].Attribute.Name {
 			case "imdb", "imdbid":
 				nzb.IMDBID = normalizeImdbID(items[i].Attributes[j].Attribute.Value)
+			case "seeders":
+				if n, err := strconv.Atoi(items[i].Attributes[j].Attribute.Value); err == nil {
+					nzb.Seeders, nzb.SeedersKnown = n, true
+				}
+
 			case "tvdbid":
 				if id, err := strconv.Atoi(items[i].Attributes[j].Attribute.Value); err == nil {
 					nzb.TVDBID = id
@@ -839,6 +851,11 @@ func (*Provider) processAttributeForNzb(
 	switch name {
 	case "imdb", "imdbid":
 		nzb.IMDBID = normalizeImdbID(value)
+	case "seeders":
+		if n, err := strconv.Atoi(value); err == nil {
+			nzb.Seeders, nzb.SeedersKnown = n, true
+		}
+
 	case "tvdbid":
 		if id, err := strconv.Atoi(value); err == nil {
 			nzb.TVDBID = id

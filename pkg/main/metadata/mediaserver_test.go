@@ -94,7 +94,7 @@ func useMediaServerConfig(t *testing.T, general config.GeneralConfig) {
 				},
 			},
 		}},
-		Lists:     []config.ListsConfig{{Name: "listA"}},
+		Lists:     []config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "listA"}}},
 		Paths:     []config.PathsConfig{{Name: "alpha"}},
 		Quality:   []config.QualityConfig{{Name: "HD"}},
 		Scheduler: []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}},

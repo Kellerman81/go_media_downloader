@@ -114,6 +114,8 @@ func (s *ConfigSearcher) handleRSSSearch(
 			Err(err).
 			Msg("RSS search failed for indexer")
 
+		recordIndexerFail(ctx, &indcfg.URL, err)
+
 		return err
 	}
 

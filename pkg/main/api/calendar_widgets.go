@@ -53,6 +53,12 @@ var calendarTypeFilters = []struct {
 		func(m *config.MediaConfig) bool { return len(m.AudioBooks) > 0 },
 	},
 	{"books", t("Books"), "fa-book", func(m *config.MediaConfig) bool { return len(m.Books) > 0 }},
+	{
+		"comics",
+		t("Comics"),
+		"fa-book-open",
+		func(m *config.MediaConfig) bool { return len(m.Comics) > 0 },
+	},
 }
 
 // calendarLink is a toolbar control that reloads the calendar with another state.
@@ -208,7 +214,7 @@ func calendarSelects(st calendarState, genres []string) gomponents.Node {
 
 	for _, g := range libraryGroups() {
 		if st.access == nil || st.access.wholeGroup(g.Name) {
-			groups = append(groups, [2]string{g.Name, g.Name})
+			groups = append(groups, [2]string{g.Name, groupDisplayName(g.Name)})
 		}
 	}
 
@@ -614,6 +620,8 @@ func calendarTypeIcon(t string) string {
 		return "fa-headphones"
 	case "book":
 		return "fa-book"
+	case "comic":
+		return "fa-book-open"
 	}
 
 	return "fa-calendar"

@@ -60,7 +60,7 @@ func TestUserNotifications(t *testing.T) {
 	}
 
 	r := MediaRequest{Username: "bea", Kind: "movie", EntryID: 5, Listname: "L", Title: "Film"}
-	if err := HoldMediaRequest(&r); err != nil {
+	if err := AddMediaRequest(&r); err != nil {
 		t.Fatal(err)
 	}
 
@@ -100,5 +100,23 @@ func TestUserNotificationsTitled(t *testing.T) {
 
 	if got := UserNotificationsTitled("bea"); got != nil {
 		t.Errorf("without prefixes: %+v", got)
+	}
+}
+
+// TestSetUserEmailSystemAdmin: the built-in admin's address is kept in its
+// settings row, created on the first save.
+func TestSetUserEmailSystemAdmin(t *testing.T) {
+	useUsersTestDB(t)
+
+	if err := SetUserEmail(
+		SystemAdmin,
+		"admin@example.org",
+	); err != nil ||
+		GetUserEmail(SystemAdmin) != "admin@example.org" {
+		t.Fatalf("email %q, %v", GetUserEmail(SystemAdmin), err)
+	}
+
+	if err := SetUserEmail("nobody", "x@example.org"); err != nil || GetUserEmail("nobody") != "" {
+		t.Fatalf("unknown account got an address: %v", err)
 	}
 }

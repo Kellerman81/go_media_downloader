@@ -512,7 +512,7 @@ func apiAudiobooksAddAuthor(c *gin.Context) {
 			// Import all audiobooks by this author into dbaudiobooks and audiobooks.
 			// CheckaddAudiobookEntry (called internally) creates the authors tracking entry.
 			return importfeed.JobImportDBAudiobook(ctx, &config.ManualConfig{
-				AuthorID: authorIDCopy,
+				ManualBookSettings: config.ManualBookSettings{AuthorID: authorIDCopy},
 			}, 0, cfgp, listid)
 		},
 		"Data",

@@ -534,13 +534,16 @@ func ImportFeedsWithURL(
 
 	listCopy.CfgList = &cfgCopy
 
-	return importnewsingle(ctx, cfgp, &listCopy, listid)
+	return importnewsingle(ctx, cfgp, &listCopy, listid, true)
 }
 
+// importnewsingle imports a list's feed; a list without add_found only
+// when the import was asked for by hand (manual).
 func importnewsingle(
 	ctx context.Context, cfgp *config.MediaTypeConfig,
 	list *config.MediaListsConfig,
 	listid int,
+	manual bool,
 ) error {
 	if err := logger.CheckContextEnded(ctx); err != nil {
 		return err
@@ -557,6 +560,15 @@ func importnewsingle(
 
 	if !list.Enabled || !list.CfgList.Enabled {
 		return logger.ErrDisabled
+	}
+
+	if !list.Addfound && !manual {
+		logger.Logtype("info", 2).
+			Str(logger.StrConfig, cfgp.NamePrefix).
+			Str(logger.StrListname, list.Name).
+			Msg("list not imported: add_found is off, add its entries on the List Review page")
+
+		return nil
 	}
 
 	feed, err := Feeds(ctx, cfgp, list, false)
@@ -746,6 +758,16 @@ func importFeedEntries(
 
 					importfeed.JobImportDBBook(ctx, &feed.Books[idx], idx, cfgp, listid)
 				})
+			}
+		}
+
+	case config.MediaTypeComic:
+		for idx := range feed.Comics {
+			if _, err := importfeed.ImportComicWant(cfgp, listid, &feed.Comics[idx]); err != nil {
+				logger.Logtype("error", 1).
+					Err(err).
+					Str("series", feed.Comics[idx].Series.Name).
+					Msg("Import comics")
 			}
 		}
 

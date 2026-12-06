@@ -23,6 +23,7 @@ type NamingData struct {
 	Dbaudiobook        database.Dbaudiobook
 	DbaudiobookChapter database.DbaudiobookChapter
 	Dbbook             database.Dbbook
+	Dbcomic            database.Dbcomic
 	Dbalbum            database.Dbalbum
 	Dbtrack            database.Dbtrack
 	Author             database.Dbauthor
@@ -590,6 +591,29 @@ func CheckAudioExtensions(pathcfg *config.PathsConfig, ext string) (bool, bool) 
 
 	if pathcfg.AllowedAudioExtensionsNoRenameLen > 0 &&
 		logger.SlicesContainsI(pathcfg.AllowedAudioExtensionsNoRename, ext) {
+		return true, true
+	}
+
+	return false, false
+}
+
+// DefaultComicExtensions are the comic files without allowed_comic_extensions.
+var DefaultComicExtensions = []string{".cbz", ".cbr", ".cb7", ".pdf", ".epub"}
+
+// CheckComicExtensions validates if a file extension is allowed for comic
+// files: the configured ones, else DefaultComicExtensions (a folder of
+// comics holds covers and info files that aren't comics).
+func CheckComicExtensions(pathcfg *config.PathsConfig, ext string) (bool, bool) {
+	if pathcfg.AllowedComicExtensionsLen == 0 {
+		return logger.SlicesContainsI(DefaultComicExtensions, ext), false
+	}
+
+	if logger.SlicesContainsI(pathcfg.AllowedComicExtensions, ext) {
+		return true, false
+	}
+
+	if pathcfg.AllowedComicExtensionsNoRenameLen > 0 &&
+		logger.SlicesContainsI(pathcfg.AllowedComicExtensionsNoRename, ext) {
 		return true, true
 	}
 

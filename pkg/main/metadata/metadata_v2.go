@@ -231,6 +231,11 @@ var titleConfigs = map[uint]TitleConfig{
 		ParentIDColumn: "dbbook_id",
 		CacheKey:       "CacheTitlesBook",
 	},
+	config.MediaTypeComic: {
+		TableName:      "dbcomic_titles",
+		ParentIDColumn: "dbcomic_id",
+		CacheKey:       logger.CacheTitlesComic,
+	},
 	config.MediaTypeAudiobook: {
 		TableName:      "dbaudiobook_titles",
 		ParentIDColumn: "dbaudiobook_id",

@@ -139,3 +139,16 @@ func TestConfigHelpersWithoutSnapshot(t *testing.T) {
 
 	RangeSettingsList(func(string, *ListsConfig) { t.Error("ranged without a config") })
 }
+
+// TestExportYearRange: years, ranges and open ranges; anything else is refused.
+func TestExportYearRange(t *testing.T) {
+	for v, want := range map[string][3]int{
+		"2005": {2005, 2005, 1}, "1990-1999": {1990, 1999, 1}, "-1980": {0, 1980, 1},
+		"2010-": {2010, 0, 1}, "-": {0, 0, 0}, "abc": {0, 0, 0}, "1999-1990": {0, 0, 0},
+	} {
+		from, to, ok := ExportYearRange(v)
+		if ok != (want[2] == 1) || (ok && (from != want[0] || to != want[1])) {
+			t.Errorf("%q: %d %d %v", v, from, to, ok)
+		}
+	}
+}

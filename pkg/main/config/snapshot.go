@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -46,6 +47,8 @@ type ConfigSnapshot struct {
 	ValidatedAt  time.Time
 	// issues are non-fatal problems found while building (see configIssue).
 	issues []configIssue
+	// uses are the references to each template (TemplateUses).
+	uses map[string][]TemplateUse
 }
 
 var (
@@ -90,6 +93,7 @@ func cloneMainConfig(src *MainConfig) *MainConfig {
 	dst.Notification = slices.Clone(src.Notification)
 	dst.Paths = slices.Clone(src.Paths)
 	dst.Regex = slices.Clone(src.Regex)
+	dst.Export = slices.Clone(src.Export)
 	dst.Scheduler = slices.Clone(src.Scheduler)
 
 	dst.Quality = slices.Clone(src.Quality)
@@ -104,6 +108,7 @@ func cloneMainConfig(src *MainConfig) *MainConfig {
 	dst.Media.Music = cloneMediaTypeConfigs(src.Media.Music)
 
 	dst.Media.Games = cloneMediaTypeConfigs(src.Media.Games)
+	dst.Media.Comics = cloneMediaTypeConfigs(src.Media.Comics)
 	dst.Media.Pictures = cloneMediaTypeConfigs(src.Media.Pictures)
 
 	return &dst
@@ -269,6 +274,7 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		{"music", config.Media.Music, false},
 		{"picture", config.Media.Pictures, false},
 		{"game", config.Media.Games, false},
+		{"comic", config.Media.Comics, false},
 	}
 
 	var (
@@ -309,7 +315,7 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 
 	if mediaCount == 0 {
 		return validationError(
-			"at least one media type (movies, series, books, audiobooks or music) must be configured",
+			"at least one media type (movies, series, books, audiobooks, music or comics) must be configured",
 		)
 	}
 
@@ -378,6 +384,16 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		false,
 	)
 	_ = checkNames(c, "regex", config.Regex, func(c *RegexConfig) string { return c.Name }, false)
+	_ = checkNames(
+		c,
+		"export",
+		config.Export,
+		func(c *ExportConfig) string { return c.Name },
+		false,
+	)
+	checkExports(config, c)
+	checkProtocols(config, c)
+
 	_ = checkNames(
 		c,
 		"scheduler",
@@ -450,28 +466,92 @@ func newIssues(before, after []configIssue) (introduced, preexisting []configIss
 	return introduced, preexisting
 }
 
-// refResolver resolves template references and records dangling ones as issues.
+// refResolver resolves template references, records dangling ones as
+// issues and resolved ones as uses (TemplateUses).
 type refResolver struct {
 	issues *issueCollector
+	uses   map[string][]TemplateUse
 }
 
-// resolveRef looks a template up by exact name first and falls back to a
-// case-insensitive match, mirroring the EqualFold fallbacks in the accessors.
-func resolveRef[T any](r *refResolver, m map[string]*T, kind, name, owner string) *T {
-	if name == "" {
-		return nil
+// TemplateUse is a reference to a template ([[paths]], [[downloader]],
+// [[quality]], ...): who refers to it and with which setting.
+type TemplateUse struct {
+	// Section is what refers: "media" (a media group or one of its lists),
+	// "quality", "general" or "export".
+	Section string
+	// Owner is the media group with prefix (movie_EN), the quality, export
+	// or "general".
+	Owner string
+	// List is the media list of the group that refers ("" the group
+	// itself), for a quality the indexer of its [[quality.indexers]] row.
+	List string
+	// Field is the setting (TOML name) holding the reference.
+	Field string
+}
+
+// String is the referring entry the way config issues name it.
+func (u TemplateUse) String() string {
+	switch {
+	case u.Section == "quality" && u.List != "":
+		return "quality_" + u.Owner + " indexer " + u.List
+	case u.Section == "quality":
+		return "quality_" + u.Owner
+	case u.Section == "export":
+		return "export '" + u.Owner + "'"
+	case u.List != "":
+		return u.Owner + " list " + u.List
 	}
 
+	return u.Owner
+}
+
+func useKey(kind, name string) string { return kind + "\x00" + strings.ToLower(name) }
+
+// lookupRef is the template of that name (exact, else case-insensitive).
+func lookupRef[T any](m map[string]*T, name string) (string, *T) {
 	if v, ok := m[name]; ok {
-		return v
+		return name, v
 	}
 
 	for k, v := range m {
 		if strings.EqualFold(k, name) {
-			return v
+			return k, v
 		}
 	}
 
+	return "", nil
+}
+
+// recordUse notes a reference to an existing template; dangling ones are
+// reported by the checks of their section.
+func recordUse[T any](r *refResolver, m map[string]*T, kind, name string, use TemplateUse) {
+	if name == "" {
+		return
+	}
+
+	if k, v := lookupRef(m, name); v != nil {
+		if r.uses == nil {
+			r.uses = make(map[string][]TemplateUse)
+		}
+
+		r.uses[useKey(kind, k)] = append(r.uses[useKey(kind, k)], use)
+	}
+}
+
+// resolveRef looks a template up by exact name first and falls back to a
+// case-insensitive match, mirroring the EqualFold fallbacks in the accessors.
+func resolveRef[T any](r *refResolver, m map[string]*T, kind, name string, use TemplateUse) *T {
+	if name == "" {
+		return nil
+	}
+
+	if _, v := lookupRef(m, name); v != nil {
+		recordUse(r, m, kind, name, use)
+
+		return v
+	}
+
+	owner := use.String()
 	r.issues.addf("ref|"+kind+"|"+strings.ToLower(name)+"|"+owner,
 		"%s references %s '%s', which is not configured", owner, kind, name)
 
@@ -575,6 +655,10 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 		snapshot.General.WatchedSyncJellyfinDirection = "both"
 	}
 
+	if snapshot.General.WatchedSyncEmbyDirection == "" {
+		snapshot.General.WatchedSyncEmbyDirection = "both"
+	}
+
 	if snapshot.General.WatchedSyncTraktDirection == "" {
 		snapshot.General.WatchedSyncTraktDirection = "off"
 	}
@@ -661,6 +745,8 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 		cfg.AllowedAudioExtensionsNoRenameLen = len(cfg.AllowedAudioExtensionsNoRename)
 		cfg.AllowedBookExtensionsLen = len(cfg.AllowedBookExtensions)
 		cfg.AllowedBookExtensionsNoRenameLen = len(cfg.AllowedBookExtensionsNoRename)
+		cfg.AllowedComicExtensionsLen = len(cfg.AllowedComicExtensions)
+		cfg.AllowedComicExtensionsNoRenameLen = len(cfg.AllowedComicExtensionsNoRename)
 		cfg.BlockedLen = len(cfg.Blocked)
 		cfg.DisallowedLen = len(cfg.Disallowed)
 		cfg.MaxSizeByte = int64(cfg.MaxSize) * 1024 * 1024
@@ -680,29 +766,44 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 
 	for idx := range tomlConfig.Quality {
 		cfg := &tomlConfig.Quality[idx]
-		owner := "quality_" + cfg.Name
+		owner := TemplateUse{Section: "quality", Owner: cfg.Name}
 		// Build indexer configuration references
 		cfg.IndexerCfg = make([]*IndexersConfig, len(cfg.Indexer))
 		for idx2 := range cfg.Indexer {
 			ind := &cfg.Indexer[idx2]
+			owner := owner
+
+			owner.List = ind.TemplateIndexer
 
 			ind.CfgDownloader = resolveRef(
 				refs,
 				snapshot.Downloader,
 				"downloader",
 				ind.TemplateDownloader,
-				owner,
+				withField(owner, "template_downloader"),
 			)
 			ind.CfgIndexer = resolveRef(
 				refs,
 				snapshot.Indexer,
 				"indexer",
 				ind.TemplateIndexer,
-				owner,
+				withField(owner, "template_indexer"),
 			)
 			cfg.IndexerCfg[idx2] = ind.CfgIndexer
-			ind.CfgPath = resolveRef(refs, snapshot.Path, "path", ind.TemplatePathNzb, owner)
-			ind.CfgRegex = resolveRef(refs, snapshot.Regex, "regex", ind.TemplateRegex, owner)
+			ind.CfgPath = resolveRef(
+				refs,
+				snapshot.Path,
+				"path",
+				ind.TemplatePathNzb,
+				withField(owner, "template_path_nzb"),
+			)
+			ind.CfgRegex = resolveRef(
+				refs,
+				snapshot.Regex,
+				"regex",
+				ind.TemplateRegex,
+				withField(owner, "template_regex"),
+			)
 		}
 
 		cfg.IndexerLen = len(cfg.Indexer)
@@ -734,6 +835,7 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 		{tomlConfig.Media.Books, "book_", MediaTypeBook},
 		{tomlConfig.Media.AudioBooks, "audiobook_", MediaTypeAudiobook},
 		{tomlConfig.Media.Music, "music_", MediaTypeMusic},
+		{tomlConfig.Media.Comics, ComicPrefix, MediaTypeComic},
 	}
 
 	for _, m := range media {
@@ -763,9 +865,11 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 		}
 	}
 
+	recordOtherUses(tomlConfig, snapshot, refs)
 	carryOverJobs(snapshot)
 
 	snapshot.issues = issues.issues
+	snapshot.uses = refs.uses
 
 	return snapshot, nil
 }
@@ -818,4 +922,281 @@ func validateGeneralConfig(cfg *GeneralConfig) error {
 	}
 
 	return nil
+}
+
+// The values an export takes (ExportConfig).
+var (
+	ExportSources = []string{"database", "media_lists", "list", "playlist"}
+	// ExportMediaTypes are what an export exports.
+	ExportMediaTypes = []string{"movie", "series", "music", "audiobook"}
+	ExportTargets    = []string{
+		"list",
+		"csv",
+		"json",
+		"letterboxd",
+		"m3u",
+		"pls",
+		"plex_playlist",
+		"jellyfin_playlist",
+		"emby_playlist",
+	}
+	// ExportPathStyles are the path styles of the m3u and pls targets.
+	ExportPathStyles = []string{"auto", "windows", "posix"}
+	// ExportListTypes are the [[lists]] types an export can write to.
+	ExportListTypes = []string{
+		"tmdblist",
+		"tmdbshowlist",
+		"traktpublicmovielist",
+		"traktpublicshowlist",
+		"plexwatchlist",
+		"jellyfinwatchlist",
+		"embywatchlist",
+	}
+)
+
+// checkExports reports exports whose settings don't fit together.
+func checkExports(config *MainConfig, c *issueCollector) {
+	list := func(name string) *ListsConfig {
+		for i := range config.Lists {
+			if strings.EqualFold(config.Lists[i].Name, name) {
+				return &config.Lists[i]
+			}
+		}
+
+		return nil
+	}
+
+	for i := range config.Export {
+		e := &config.Export[i]
+		key := "export|" + strings.ToLower(e.Name)
+
+		bad := func(format string, args ...any) {
+			c.addf(key+"|"+format, "export '"+e.Name+"': "+format, args...)
+		}
+
+		if !slices.Contains(ExportMediaTypes, e.MediaType) {
+			bad(
+				"media_type must be one of %s, not %q",
+				strings.Join(ExportMediaTypes, ", "),
+				e.MediaType,
+			)
+		}
+
+		if (e.MediaType == "music" || e.MediaType == "audiobook") &&
+			(!slices.Contains([]string{"database", "media_lists", "playlist"}, e.Source) ||
+				!slices.Contains([]string{"csv", "json", "m3u", "pls"}, e.Target)) {
+			bad(
+				"media_type %s exports from database, media_lists or playlist to csv, json, m3u or pls",
+				e.MediaType,
+			)
+		}
+
+		if e.FilterWatched != "" && e.FilterWatched != "watched" && e.FilterWatched != "unwatched" {
+			bad("filter_watched must be watched, unwatched or empty, not %q", e.FilterWatched)
+		}
+
+		for _, y := range e.FilterYears {
+			if _, _, ok := ExportYearRange(y); !ok {
+				bad("filter_years entry %q must be a year or a range (1990-1999, -1980, 2010-)", y)
+			}
+		}
+
+		if e.Source != "database" && e.Source != "media_lists" &&
+			(len(e.FilterGenres) > 0 || len(e.FilterYears) > 0 ||
+				e.FilterWatched != "" || len(e.FilterFolders) > 0 || len(e.FilterPeople) > 0) {
+			bad("the filters apply to the database and media_lists sources only")
+		}
+
+		if !slices.Contains(ExportSources, e.Source) {
+			bad("source must be one of %s, not %q", strings.Join(ExportSources, ", "), e.Source)
+		}
+
+		if !slices.Contains(ExportTargets, e.Target) {
+			bad("target must be one of %s, not %q", strings.Join(ExportTargets, ", "), e.Target)
+		}
+
+		if e.PathStyle != "" && !slices.Contains(ExportPathStyles, e.PathStyle) {
+			bad(
+				"path_style must be one of %s, not %q",
+				strings.Join(ExportPathStyles, ", "),
+				e.PathStyle,
+			)
+		}
+
+		for _, m := range e.PathMap {
+			if from, _, ok := strings.Cut(m, "="); !ok || strings.TrimSpace(from) == "" {
+				bad("path_map entry %q must be 'server path=target path'", m)
+			}
+		}
+
+		if e.Mode != "" && e.Mode != "add" && e.Mode != "sync" {
+			bad("mode must be add or sync, not %q", e.Mode)
+		}
+
+		switch e.Source {
+		case "list":
+			if list(e.SourceList) == nil {
+				bad("source_list %q is not configured", e.SourceList)
+			}
+
+		case "media_lists":
+			if len(e.SourceLists) == 0 {
+				bad("the media_lists source needs source_lists")
+			}
+
+		case "playlist":
+			if !strings.Contains(e.SourcePlaylist, "/") {
+				bad("source_playlist must be owner/name")
+			}
+		}
+
+		switch e.Target {
+		case "list":
+			if l := list(e.TargetList); l == nil {
+				bad("target_list %q is not configured", e.TargetList)
+			} else if !slices.Contains(ExportListTypes, l.ListType) {
+				bad(
+					"target_list %q has type %q, which can't be written (%s)",
+					e.TargetList,
+					l.ListType,
+					strings.Join(ExportListTypes, ", "),
+				)
+			}
+
+		case "csv", "json", "letterboxd", "m3u", "pls":
+			if e.TargetFile == "" {
+				bad("the %s target needs target_file", e.Target)
+			}
+
+		case "plex_playlist", "jellyfin_playlist", "emby_playlist":
+			if e.PlaylistName == "" {
+				bad("the %s target needs playlist_name", e.Target)
+			}
+
+			if e.Target != "plex_playlist" && e.JellyfinUser == "" {
+				bad("the %s target needs jellyfin_user (the Jellyfin or Emby user)", e.Target)
+			}
+		}
+	}
+}
+
+// checkProtocols reports protocol settings other than usenet and torrent.
+func checkProtocols(config *MainConfig, c *issueCollector) {
+	ok := func(v string) bool {
+		return v == "" || strings.EqualFold(v, "usenet") || strings.EqualFold(v, "torrent")
+	}
+
+	for i := range config.Indexers {
+		if !ok(config.Indexers[i].Protocol) {
+			c.addf(
+				"protocol|indexer|"+config.Indexers[i].Name,
+				"indexer '%s': protocol must be usenet or torrent, not %q",
+				config.Indexers[i].Name,
+				config.Indexers[i].Protocol,
+			)
+		}
+	}
+
+	for i := range config.Quality {
+		if !ok(config.Quality[i].PreferProtocol) {
+			c.addf(
+				"protocol|quality|"+config.Quality[i].Name,
+				"quality '%s': prefer_protocol must be usenet or torrent, not %q",
+				config.Quality[i].Name,
+				config.Quality[i].PreferProtocol,
+			)
+		}
+	}
+}
+
+func withField(u TemplateUse, field string) TemplateUse {
+	u.Field = field
+	return u
+}
+
+// recordOtherUses notes the references outside the media groups and
+// qualities: the notifications of [general] and the lists of the exports.
+func recordOtherUses(cfg *MainConfig, snapshot *ConfigSnapshot, refs *refResolver) {
+	g := &cfg.General
+	general := TemplateUse{Section: "general", Owner: "general"}
+
+	recordUse(
+		refs,
+		snapshot.Notification,
+		"notification",
+		g.UserMailNotification,
+		withField(general, "user_mail_notification"),
+	)
+	recordUse(
+		refs,
+		snapshot.Notification,
+		"notification",
+		g.UserPushNotification,
+		withField(general, "user_push_notification"),
+	)
+
+	for _, n := range g.AdminContactNotifications {
+		recordUse(
+			refs,
+			snapshot.Notification,
+			"notification",
+			n,
+			withField(general, "admin_contact_notifications"),
+		)
+	}
+
+	for _, n := range g.AdminUploadNotifications {
+		recordUse(
+			refs,
+			snapshot.Notification,
+			"notification",
+			n,
+			withField(general, "admin_upload_notifications"),
+		)
+	}
+
+	for i := range cfg.Export {
+		e := TemplateUse{Section: "export", Owner: cfg.Export[i].Name}
+		recordUse(
+			refs,
+			snapshot.List,
+			"list",
+			cfg.Export[i].SourceList,
+			withField(e, "source_list"),
+		)
+		recordUse(
+			refs,
+			snapshot.List,
+			"list",
+			cfg.Export[i].TargetList,
+			withField(e, "target_list"),
+		)
+	}
+}
+
+// ExportYearRange reads a filter_years entry: a year (2005), a range
+// (1990-1999) or an open one (-1980, 2010-); from, to 0 when open.
+func ExportYearRange(v string) (from, to int, ok bool) {
+	v = strings.TrimSpace(v)
+
+	a, b, isRange := strings.Cut(v, "-")
+	if !isRange {
+		b = a
+	}
+
+	year := func(s string) (int, bool) {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return 0, isRange
+		}
+
+		n, err := strconv.Atoi(s)
+
+		return n, err == nil && n >= 1000 && n <= 9999
+	}
+
+	from, okA := year(a)
+	to, okB := year(b)
+
+	return from, to, okA && okB && (from > 0 || to > 0) && (from == 0 || to == 0 || from <= to)
 }

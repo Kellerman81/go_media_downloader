@@ -21,130 +21,123 @@ func renderStatsPage(ctx *gin.Context) {
 	ctx.String(http.StatusOK, buf.String())
 }
 
+// statsGridKind is a media type of the statistics grid: its items (aliased
+// i, with the list name in listCol) and how its rows look.
+type statsGridKind struct {
+	label, icon, color, badge string
+	from, listCol             string
+}
+
+var statsGridKinds = []statsGridKind{
+	{"Movies", "fa-film", "#007bff", "bg-primary", "movies i", "i.listname"},
+	{
+		"Episodes",
+		"fa-tv",
+		"#28a745",
+		"bg-success",
+		"serie_episodes i JOIN series s ON s.id = i.serie_id",
+		"s.listname",
+	},
+	{"Music", "fa-compact-disc", "#dc3545", "bg-danger", "albums i", "i.listname"},
+	{"Audiobooks", "fa-headphones", "#17a2b8", "bg-info", "audiobooks i", "i.listname"},
+	{"Books", "fa-book", "#fcb92c", "bg-warning text-dark", "books i", "i.listname"},
+	{"Comics", "fa-book-open", "#6f42c1", "bg-secondary", "comics i", "i.listname"},
+}
+
+// statsGridRow is a list's numbers (-1: the kind has no such number).
+type statsGridRow struct {
+	kind                              *statsGridKind
+	List                              string
+	Total, Missing, Finished, Upgrade int
+}
+
+// statsGridRows are the lists of every media type with their numbers (one
+// query per type), and the game collections: their files and the games
+// still wanted.
+func statsGridRows() []statsGridRow {
+	var out []statsGridRow
+
+	for k := range statsGridKinds {
+		kind := &statsGridKinds[k]
+
+		for _, r := range database.StructscanT[struct {
+			List     string `db:"list"`
+			Total    int    `db:"total"`
+			Missing  int    `db:"missing"`
+			Finished int    `db:"finished"`
+			Upgrade  int    `db:"upgrade"`
+		}](false, 8, "SELECT "+kind.listCol+" AS list, COUNT(*) AS total, COALESCE(SUM(i.missing = 1), 0) AS missing, "+
+			"COALESCE(SUM(i.quality_reached = 1), 0) AS finished, COALESCE(SUM(i.quality_reached = 0 AND i.missing = 0), 0) AS upgrade "+
+			"FROM "+kind.from+" WHERE "+kind.listCol+" IS NOT NULL AND "+kind.listCol+" != '' GROUP BY "+kind.listCol+
+			" ORDER BY "+kind.listCol+" COLLATE NOCASE") {
+			out = append(out, statsGridRow{
+				kind:     kind,
+				List:     r.List,
+				Total:    r.Total,
+				Missing:  r.Missing,
+				Finished: r.Finished,
+				Upgrade:  r.Upgrade,
+			})
+		}
+	}
+
+	games := &statsGridKind{"Games", "fa-gamepad", "#fd7e14", "bg-dark", "", ""}
+
+	for _, r := range database.StructscanT[struct {
+		List    string `db:"list"`
+		Total   int    `db:"total"`
+		Missing int    `db:"missing"`
+	}](false, 4, "SELECT g.media_group AS list, COUNT(*) AS total, "+
+		"(SELECT COUNT(*) FROM game_wanted w WHERE w.media_group = g.media_group AND w.status != 'done') AS missing "+
+		"FROM games g GROUP BY g.media_group ORDER BY g.media_group COLLATE NOCASE") {
+		out = append(
+			out,
+			statsGridRow{
+				kind:     games,
+				List:     r.List,
+				Total:    r.Total,
+				Missing:  r.Missing,
+				Finished: -1,
+				Upgrade:  -1,
+			},
+		)
+	}
+
+	return out
+}
+
 func renderStatsGrid() gomponents.Node {
-	id := 0
-
-	movieLists := database.GetrowsN[string](
-		false,
-		5,
-		"select distinct listname from movies where listname is not null and listname != ''",
-	)
-	seriesLists := database.GetrowsN[string](
-		false,
-		5,
-		"select distinct listname from series where listname is not null and listname != ''",
-	)
-
-	statsData := make([]map[string]any, 0, len(movieLists)+len(seriesLists))
-
-	for idx := range movieLists {
-		all := database.Getdatarow[uint](
-			false,
-			"select count(*) from movies where listname = ? COLLATE NOCASE",
-			&movieLists[idx],
-		)
-		missing := database.Getdatarow[uint](
-			false,
-			"select count(*) from movies where listname = ? COLLATE NOCASE and missing=1",
-			&movieLists[idx],
-		)
-		reached := database.Getdatarow[uint](
-			false,
-			"select count(*) from movies where listname = ? COLLATE NOCASE and quality_reached=1",
-			&movieLists[idx],
-		)
-		upgrade := database.Getdatarow[uint](
-			false,
-			"select count(*) from movies where listname = ? COLLATE NOCASE and quality_reached=0 and missing=0",
-			&movieLists[idx],
-		)
-
-		statsData = append(statsData, map[string]any{
-			"id":       id,
-			"typ":      "movies",
-			"list":     movieLists[idx],
-			"total":    all,
-			"missing":  missing,
-			"finished": reached,
-			"upgrade":  upgrade,
-		})
-		id++
-	}
-
-	for idx := range seriesLists {
-		all := database.Getdatarow[uint](
-			false,
-			"select count(*) from serie_episodes where serie_id in (Select id from series where listname = ? COLLATE NOCASE)",
-			&seriesLists[idx],
-		)
-		missing := database.Getdatarow[uint](
-			false,
-			"select count(*) from serie_episodes where serie_id in (Select id from series where listname = ? COLLATE NOCASE) and missing=1",
-			&seriesLists[idx],
-		)
-		reached := database.Getdatarow[uint](
-			false,
-			"select count(*) from serie_episodes where serie_id in (Select id from series where listname = ? COLLATE NOCASE) and quality_reached=1",
-			&seriesLists[idx],
-		)
-		upgrade := database.Getdatarow[uint](
-			false,
-			"select count(*) from serie_episodes where serie_id in (Select id from series where listname = ? COLLATE NOCASE) and quality_reached=0 and missing=0",
-			&seriesLists[idx],
-		)
-
-		statsData = append(statsData, map[string]any{
-			"id":       id,
-			"typ":      "episodes",
-			"list":     seriesLists[idx],
-			"total":    all,
-			"missing":  missing,
-			"finished": reached,
-			"upgrade":  upgrade,
-		})
-		id++
-	}
+	statsData := statsGridRows()
 
 	var rows []gomponents.Node
 
-	for _, stat := range statsData {
-		typ, _ := stat["typ"].(string)
+	count := func(n int) string {
+		if n < 0 {
+			return "–"
+		}
 
+		return fmt.Sprintf("%d", n)
+	}
+
+	for id, stat := range statsData {
 		rows = append(rows, html.Tr(
-			html.Style("border-left: 4px solid "+func() string {
-				if typ == "movies" {
-					return "#007bff"
-				}
-
-				return "#28a745"
-			}()+"; transition: all 0.2s;"),
+			html.Style("border-left: 4px solid "+stat.kind.color+"; transition: all 0.2s;"),
 			html.Td(
 				html.Style("padding: 1rem; vertical-align: middle;"),
 				html.Span(
 					html.Class("badge bg-secondary"),
 					html.Style("font-size: 0.875rem; border-radius: 15px;"),
-					gomponents.Text(fmt.Sprintf("#%d", stat["id"].(int))),
+					gomponents.Text(fmt.Sprintf("#%d", id)),
 				),
 			),
 			html.Td(
 				html.Style("padding: 1rem; vertical-align: middle;"),
-				func() gomponents.Node {
-					if typ == "movies" {
-						return html.Span(
-							html.Class("badge bg-primary px-3 py-2"),
-							html.Style("border-radius: 15px;"),
-							html.I(html.Class("fas fa-film me-1")),
-							gomponents.Text("Movies"),
-						)
-					}
-
-					return html.Span(
-						html.Class("badge bg-success px-3 py-2"),
-						html.Style("border-radius: 15px;"),
-						html.I(html.Class("fas fa-tv me-1")),
-						gomponents.Text("Episodes"),
-					)
-				}(),
+				html.Span(
+					html.Class("badge "+stat.kind.badge+" px-3 py-2"),
+					html.Style("border-radius: 15px;"),
+					html.I(html.Class("fas "+stat.kind.icon+" me-1")),
+					gomponents.Text(stat.kind.label),
+				),
 			),
 			html.Td(
 				html.Style("padding: 1rem; vertical-align: middle;"),
@@ -156,7 +149,7 @@ func renderStatsGrid() gomponents.Node {
 					html.Span(
 						html.Class("fw-semibold"),
 						html.Style("color: var(--bs-body-color);"),
-						gomponents.Text(stat["list"].(string)),
+						gomponents.Text(stat.List),
 					),
 				),
 			),
@@ -166,7 +159,7 @@ func renderStatsGrid() gomponents.Node {
 					html.Class("badge bg-secondary px-3 py-2"),
 					html.Style("border-radius: 15px;"),
 					html.I(html.Class("fas fa-database me-1")),
-					gomponents.Text(fmt.Sprintf("%d", stat["total"].(uint))),
+					gomponents.Text(count(stat.Total)),
 				),
 			),
 			html.Td(
@@ -175,7 +168,7 @@ func renderStatsGrid() gomponents.Node {
 					html.Class("badge bg-warning px-3 py-2"),
 					html.Style("border-radius: 15px;"),
 					html.I(html.Class("fas fa-exclamation-triangle me-1")),
-					gomponents.Text(fmt.Sprintf("%d", stat["missing"].(uint))),
+					gomponents.Text(count(stat.Missing)),
 				),
 			),
 			html.Td(
@@ -184,7 +177,7 @@ func renderStatsGrid() gomponents.Node {
 					html.Class("badge bg-success px-3 py-2"),
 					html.Style("border-radius: 15px;"),
 					html.I(html.Class("fas fa-check-circle me-1")),
-					gomponents.Text(fmt.Sprintf("%d", stat["finished"].(uint))),
+					gomponents.Text(count(stat.Finished)),
 				),
 			),
 			html.Td(
@@ -193,7 +186,7 @@ func renderStatsGrid() gomponents.Node {
 					html.Class("badge bg-info px-3 py-2"),
 					html.Style("border-radius: 15px;"),
 					html.I(html.Class("fas fa-arrow-up me-1")),
-					gomponents.Text(fmt.Sprintf("%d", stat["upgrade"].(uint))),
+					gomponents.Text(count(stat.Upgrade)),
 				),
 			),
 		))

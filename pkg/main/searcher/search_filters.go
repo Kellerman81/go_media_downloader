@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -26,6 +27,23 @@ func (s *ConfigSearcher) filterTestQualityWanted(
 ) bool {
 	if quality == nil {
 		return false
+	}
+
+	// delay_minutes: a release younger than that waits for a later search.
+	if quality.DelayMinutes > 0 && !entry.NZB.PubDate.IsZero() &&
+		time.Since(entry.NZB.PubDate) < time.Duration(quality.DelayMinutes)*time.Minute {
+		entry.Reason = "release too new (delay_minutes)"
+		s.logdenied("", entry)
+
+		return true
+	}
+
+	// min_seeders: a torrent the indexer reports too few seeders for.
+	if quality.MinSeeders > 0 && entry.NZB.SeedersKnown && entry.NZB.Seeders < quality.MinSeeders {
+		entry.Reason = "too few seeders (min_seeders)"
+		s.logdenied("", entry)
+
+		return true
 	}
 
 	// Check Resolution
@@ -111,6 +129,21 @@ func (s *ConfigSearcher) filterTestQualityWanted(
 
 			return true
 		}
+	}
+
+	// min_audio_bitrate: a release naming a lower bitrate (not a lossless one).
+	if !entry.Info.IsAudioBitrateAcceptable(quality) {
+		logger.Logtype("debug", 0).
+			Str(logger.StrReason, "audio bitrate too low").
+			Str(logger.StrTitle, entry.NZB.Title).
+			Int(logger.StrFound, entry.Info.AudioBitrate).
+			Int(logger.StrWanted, quality.MinAudioBitrate).
+			Msg(skippedstr)
+
+		entry.Reason = "audio bitrate too low"
+		s.logdenied("", entry)
+
+		return true
 	}
 
 	return false

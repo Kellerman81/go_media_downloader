@@ -59,7 +59,7 @@ func useWantedConfig(t *testing.T) {
 		General: config.GeneralConfig{
 			JobSettings: config.JobSettings{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
 		},
-		Lists:     []config.ListsConfig{{Name: "listA"}},
+		Lists:     []config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "listA"}}},
 		Paths:     []config.PathsConfig{{Name: "alpha"}},
 		Quality:   []config.QualityConfig{{Name: "HD"}},
 		Scheduler: []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}},

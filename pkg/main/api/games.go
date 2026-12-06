@@ -2,11 +2,13 @@ package api
 
 import (
 	"archive/zip"
+	"compress/flate"
 	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -25,7 +27,9 @@ import (
 // see (game_<name> among its media groups), played in the browser with
 // EmulatorJS where the system has a core, else listed for download.
 
-const gamePageSize = 120
+// gameDefaultPageSize is the games of a page unless the account chose
+// another size (libPageSizes; 0 all).
+const gameDefaultPageSize = 100
 
 // gameGroups are the game groups of the account.
 func gameGroups(acc *userAccess) []string {
@@ -42,20 +46,32 @@ func gameGroups(acc *userAccess) []string {
 
 // gameQuery is the grid's filter.
 type gameQuery struct {
-	Group, System, Search, Sort string
-	Variants                    bool // every file, not the best one per title
-	Hidden                      bool // bad dumps, hacks, pirate copies too
-	Fav                         bool
-	Page                        int
-	Lang                        string
+	Group, Search, Sort string
+	System, Genre       []string // several: any of them
+	YearFrom, YearTo    int      // release year, 0 open
+	Age                 int      // highest age rating, -1 any
+	Variants            bool     // every file, not the best one per title
+	Hidden              bool     // bad dumps, hacks, pirate copies too
+	Fav                 bool
+	User                string // whose favorites
+	Page                int    // from 1
+	Size                int    // games per page, 0 all
+	Lang                string
 }
+
+// gameAges are the age filter's choices.
+var gameAges = []int{0, 6, 12, 16, 18}
+
+// gameReleaseYear is a game's year: of its release date, else of its file
+// name.
+const gameReleaseYear = "coalesce(nullif(cast(substr(g.release_date, 1, 4) as integer), 0), g.year)"
 
 func gameQueryOf(v url.Values, lang string) gameQuery {
 	q := gameQuery{
 		Group: v.Get(
 			"group",
 		),
-		System: v.Get("system"),
+		System: filterValues(v["system"]),
 		Search: strings.TrimSpace(v.Get("q")),
 		Sort:   v.Get("sort"),
 		Variants: v.Get(
@@ -64,9 +80,29 @@ func gameQueryOf(v url.Values, lang string) gameQuery {
 		Hidden: v.Get("hidden") == "1",
 		Fav:    v.Get("fav") == "1",
 		Lang:   lang,
+		Genre:  filterValues(v["genre"]),
+		Age:    -1,
 	}
 
 	q.Page, _ = strconv.Atoi(v.Get("page"))
+	if q.Page < 1 {
+		q.Page = 1
+	}
+
+	// Any size up to 1000 works; the page offers libPageSizes.
+	q.Size = gameDefaultPageSize
+	if v.Get("size") == "all" {
+		q.Size = 0
+	} else if n, err := strconv.Atoi(v.Get("size")); err == nil && n > 0 && n <= 1000 {
+		q.Size = n
+	}
+
+	q.YearFrom, _ = strconv.Atoi(v.Get("year_from"))
+	q.YearTo, _ = strconv.Atoi(v.Get("year_to"))
+
+	if a, err := strconv.Atoi(v.Get("age")); err == nil && slices.Contains(gameAges, a) {
+		q.Age = a
+	}
 
 	return q
 }
@@ -74,10 +110,26 @@ func gameQueryOf(v url.Values, lang string) gameQuery {
 func (q gameQuery) values() url.Values {
 	v := url.Values{}
 
-	for k, s := range map[string]string{"group": q.Group, "system": q.System, "q": q.Search, "sort": q.Sort} {
+	for k, s := range map[string]string{"group": q.Group, "q": q.Search, "sort": q.Sort} {
 		if s != "" {
 			v.Set(k, s)
 		}
+	}
+
+	for k, s := range map[string][]string{"system": q.System, "genre": q.Genre} {
+		if len(s) > 0 {
+			v[k] = s
+		}
+	}
+
+	for k, n := range map[string]int{"year_from": q.YearFrom, "year_to": q.YearTo} {
+		if n > 0 {
+			v.Set(k, strconv.Itoa(n))
+		}
+	}
+
+	if q.Age >= 0 {
+		v.Set("age", strconv.Itoa(q.Age))
 	}
 
 	for k, b := range map[string]bool{"variants": q.Variants, "hidden": q.Hidden, "fav": q.Fav} {
@@ -86,7 +138,23 @@ func (q gameQuery) values() url.Values {
 		}
 	}
 
+	if q.Page > 1 {
+		v.Set("page", strconv.Itoa(q.Page))
+	}
+
+	if q.Size != gameDefaultPageSize {
+		v.Set("size", q.sizeParam())
+	}
+
 	return v
+}
+
+func (q gameQuery) sizeParam() string {
+	if q.Size == 0 {
+		return "all"
+	}
+
+	return strconv.Itoa(q.Size)
 }
 
 // gameFlagSQL is true for games with one of the flags.
@@ -103,25 +171,58 @@ func (q gameQuery) where() (string, []any) {
 	conds := []string{"g.media_group = ? collate nocase"}
 	args := []any{q.Group}
 
-	if q.System != "" {
-		conds = append(conds, "g.system = ?")
-		args = append(args, q.System)
+	if len(q.System) > 0 {
+		conds = append(conds, "g.system in (?"+strings.Repeat(",?", len(q.System)-1)+")")
+		for _, s := range q.System {
+			args = append(args, s)
+		}
 	}
 
 	if !q.Hidden {
 		conds = append(conds, "not "+gameFlagSQL(games.Hidden))
 	}
 
+	// The account's favorites (settings fav_games).
 	if q.Fav {
-		conds = append(conds, "g.favorite = 1")
+		conds = append(conds, "g.id in (select value from json_each(?))")
+		args = append(args, itemFavoritesJSON(q.User, favGamesKey))
 	}
 
 	for _, w := range strings.Fields(q.Search) {
-		conds = append(conds, `(g.title like ? escape '\' or g.location like ? escape '\')`)
+		conds = append(
+			conds,
+			`(g.title like ? escape '\' or g.location like ? escape '\' or g.summary like ? escape '\')`,
+		)
 
 		like := "%" + likeEscape(w) + "%"
 
-		args = append(args, like, like)
+		args = append(args, like, like, like)
+	}
+
+	if len(q.Genre) > 0 {
+		genre := make([]string, len(q.Genre))
+		for i, g := range q.Genre {
+			genre[i] = "instr(', ' || lower(g.genres) || ', ', ', ' || lower(?) || ', ') > 0"
+			args = append(args, g)
+		}
+
+		conds = append(conds, "("+strings.Join(genre, " or ")+")")
+	}
+
+	if q.YearFrom > 0 {
+		conds = append(conds, gameReleaseYear+" >= ?")
+		args = append(args, q.YearFrom)
+	}
+
+	if q.YearTo > 0 {
+		conds = append(conds, gameReleaseYear+" between 1 and ?")
+		args = append(args, q.YearTo)
+	}
+
+	// Games without a rating stay.
+	if q.Age >= 0 {
+		conds = append(conds, "g.age_min <= ?")
+		args = append(args, q.Age)
 	}
 
 	return strings.Join(conds, " and "), args
@@ -155,7 +256,8 @@ func (q gameQuery) order() string {
 	case "added":
 		return " order by id desc"
 	case "year":
-		return " order by year = 0, year, title collate nocase"
+		return " order by coalesce(nullif(cast(substr(release_date, 1, 4) as integer), 0), year) = 0, " +
+			"coalesce(nullif(release_date, ''), year), title collate nocase"
 	}
 
 	return " order by title collate nocase, system"
@@ -176,13 +278,27 @@ func (q gameQuery) from() (string, []any) {
 func gameRows(q gameQuery) []database.Game {
 	from, args := q.from()
 
-	args = append(args, gamePageSize, q.Page*gamePageSize)
+	// All: no limit (-1).
+	limit, offset := -1, 0
+	if q.Size > 0 {
+		limit, offset = q.Size, (max(q.Page, 1)-1)*q.Size
+	}
 
-	return database.StructscanT[database.Game](
+	args = append(args, limit, offset)
+
+	rows := database.StructscanT[database.Game](
 		false,
-		gamePageSize,
+		uint(max(limit, 0)),
 		"select "+database.GameColumns+" from "+from+q.order()+" limit ? offset ?",
 		args...)
+
+	// Favorite is the account's.
+	favs := itemFavoriteSet(q.User, favGamesKey)
+	for i := range rows {
+		rows[i].Favorite = favs[rows[i].ID]
+	}
+
+	return rows
 }
 
 func gameCount(q gameQuery) int {
@@ -190,15 +306,53 @@ func gameCount(q gameQuery) int {
 	return database.Getdatarow[int](false, "select count() from "+from, args...)
 }
 
-// gameSystems are the systems of a group with their number of titles.
-func gameSystems(group string) []photoFacet {
-	return database.StructscanT[photoFacet](
+// gameGenres are the genres of the games matching the query's other
+// filters (search, system, years, age, ...), sorted.
+func gameGenres(q gameQuery) []photoFacet {
+	q.Genre = nil
+
+	where, args := q.where()
+
+	rows := database.StructscanT[photoFacet](false, 0,
+		"select g.genres as value, count(distinct g.system || lower(g.title)) as n from games g "+
+			"where "+where+" and g.genres <> '' group by g.genres", args...)
+
+	counts := map[string]int{}
+
+	for _, r := range rows {
+		for g := range strings.SplitSeq(r.Value, ",") {
+			if g = strings.TrimSpace(g); g != "" {
+				counts[g] += r.Count
+			}
+		}
+	}
+
+	out := make([]photoFacet, 0, len(counts))
+	for g, n := range counts {
+		out = append(out, photoFacet{Value: g, Count: n})
+	}
+
+	sortFacets(out, nil)
+
+	return out
+}
+
+// gameSystems are the systems of the games matching the query's other
+// filters, sorted by name.
+func gameSystems(q gameQuery) []photoFacet {
+	q.System = nil
+
+	where, args := q.where()
+
+	out := database.StructscanT[photoFacet](
 		false,
 		64,
-		"select system as value, count(distinct lower(title)) as n from games "+
-			"where media_group = ? collate nocase group by system order by system collate nocase",
-		group,
-	)
+		"select g.system as value, count(distinct lower(g.title)) as n from games g where "+where+" group by g.system",
+		args...)
+
+	sortFacets(out, func(v string) string { return games.SystemByID(v).Title })
+
+	return out
 }
 
 // gameOf is the request's :id game when the account may see its group.
@@ -252,73 +406,105 @@ func HandleGameROM(c *gin.Context) {
 
 	// EmulatorJS unpacks archives and starts their first file; DOSBox Pure
 	// needs the game's ZIP whole (it finds the program itself): the ZIP goes
-	// inside another one as .dosz. An unpacked game's folder is packed on
-	// the way (its main file first).
+	// inside another one as .dosz. An unpacked game's folder is packed too
+	// (its main file first).
 	dir := games.GameDir(g.Location)
 	zipped := strings.EqualFold(filepath.Ext(g.Location), ".zip")
-	dos := games.PlayAs(g).ID == "dos"
+	sys := games.PlayWith(g, c.Query("as"))
+	dos := sys.ID == "dos"
 
-	if !(dos && (zipped || dir != "")) && !games.ServesFolder(g) {
+	if !(dos && (zipped || dir != "")) && !games.ServesFolder(g, sys) {
 		c.File(g.Location)
 
 		return
 	}
 
-	if c.Request.Method == http.MethodHead {
-		return // EmulatorJS asks first; the size is unknown before packing
-	}
-
-	var err error
-
+	// Packed once into the cache and sent from there, with its size (HEAD
+	// too: EmulatorJS asks first, which builds it).
 	launch := games.LaunchOf(g)
 
-	switch {
-	case !dos:
-		err = games.WriteDirZip(c.Writer, dir, g.Location)
-	case launch != nil:
-		// The collection's start: C: with DOSBOX.CONF, inside as .dosz.
-		zw := zip.NewWriter(c.Writer)
-
-		var w io.Writer
-
-		name := strings.TrimSuffix(filepath.Base(g.Location), filepath.Ext(g.Location)) + ".dosz"
-		if w, err = zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store}); err == nil {
-			if err = games.WriteDOSBoxGame(w, g, launch); err == nil {
-				err = zw.Close()
-			}
-		}
-
-	case zipped:
-		zw := zip.NewWriter(c.Writer)
-		if err = zipFile(
-			zw,
-			g.Location,
-			strings.TrimSuffix(filepath.Base(g.Location), filepath.Ext(g.Location))+".dosz",
-		); err == nil {
-			err = zw.Close()
-		}
-
-	default:
-		zw := zip.NewWriter(c.Writer)
-
-		var w io.Writer
-
-		if w, err = zw.CreateHeader(
-			&zip.FileHeader{Name: filepath.Base(dir) + ".dosz", Method: zip.Store},
-		); err == nil {
-			if err = games.WriteDirZip(w, dir, ""); err == nil {
-				err = zw.Close()
-			}
-		}
+	conf := ""
+	if launch != nil && dos {
+		conf = launch.Conf
 	}
 
+	key := games.PackKey(g.Location, g.FileSize, g.FileMtime, sys.Key(), conf)
+
+	pack, err := games.CachedPack(key, func(out io.Writer) error {
+		return writeGamePack(out, g, sys, launch, dir, zipped)
+	})
 	if err != nil {
 		logger.Logtype("warn", 0).
 			Err(err).
 			Str("file", g.Location).
-			Msg("Games: sending the game failed")
+			Msg("Games: packing the game failed")
+		logger.Media(logger.MediaGames).
+			Err(err).
+			Str("file", g.Location).
+			Msg("packing the game failed")
 		c.AbortWithStatus(http.StatusInternalServerError)
+
+		return
 	}
+
+	c.File(pack)
+}
+
+// writeGamePack writes what EmulatorJS gets for a game it can't take as it
+// is: an unpacked folder as a zip; for DOSBox Pure the game (the
+// collection's start: C: with DOSBOX.CONF; a zip; a folder) as .dosz in a
+// zip. The outer zip is compressed for the way (EmulatorJS unpacks it); the
+// .dosz stays stored, as DOSBox Pure reads in it.
+func writeGamePack(
+	out io.Writer,
+	g *database.Game,
+	sys games.System,
+	launch *games.DOSBoxLaunch,
+	dir string,
+	zipped bool,
+) error {
+	if sys.ID != "dos" {
+		return games.WriteDirZip(out, dir, g.Location)
+	}
+
+	zw := zip.NewWriter(out)
+	zw.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) {
+		return flate.NewWriter(w, flate.BestSpeed)
+	})
+
+	base := strings.TrimSuffix(filepath.Base(g.Location), filepath.Ext(g.Location))
+
+	var err error
+
+	switch {
+	case launch != nil:
+		var w io.Writer
+
+		if w, err = zw.CreateHeader(
+			&zip.FileHeader{Name: base + ".dosz", Method: zip.Deflate},
+		); err == nil {
+			err = games.WriteDOSBoxGame(w, g, launch)
+		}
+
+	case zipped:
+		// Already compressed: stored.
+		err = zipFile(zw, g.Location, base+".dosz")
+
+	default:
+		var w io.Writer
+
+		if w, err = zw.CreateHeader(
+			&zip.FileHeader{Name: filepath.Base(dir) + ".dosz", Method: zip.Deflate},
+		); err == nil {
+			err = games.WriteDirZip(w, dir, "")
+		}
+	}
+
+	if err != nil {
+		return err
+	}
+
+	return zw.Close()
 }
 
 // HandleGameDownload sends a game's file as download
@@ -335,8 +521,13 @@ func HandleGameDownload(c *gin.Context) {
 		return
 	}
 
-	// An unpacked game: its folder as a zip.
-	if dir := games.GameDir(g.Location); dir != "" {
+	// An unpacked game or a console dump of several files: its folder as a zip.
+	dir := games.GameDir(g.Location)
+	if st, err := os.Stat(g.Location); err == nil && st.IsDir() {
+		dir = g.Location
+	}
+
+	if dir != "" {
 		c.Header("Content-Type", "application/zip")
 		c.Header("Content-Disposition", attachment(filepath.Base(dir)+".zip"))
 
@@ -386,6 +577,43 @@ func HandleGameUnpack(c *gin.Context) {
 
 	go games.UnpackAndScan(context.Background(), g)
 
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+// HandleGameDelete deletes a game's file (an unpacked game's folder) and
+// its row (/admin/games/delete/:id, admins).
+func HandleGameDelete(c *gin.Context) {
+	if !accessOf(c).Admin() {
+		c.JSON(http.StatusForbidden, gin.H{"error": t("Only admins can delete games.")})
+
+		return
+	}
+
+	g := gameOf(c)
+	if g == nil {
+		return
+	}
+
+	if games.Scanning() {
+		c.JSON(
+			http.StatusConflict,
+			gin.H{"error": t("A scan or unpack is running: try again when it's done.")},
+		)
+
+		return
+	}
+
+	if err := games.DeleteGame(g); err != nil {
+		logger.Logtype("error", 0).Err(err).Str("file", g.Location).Msg("Games: delete")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
+		return
+	}
+
+	logger.Logtype("info", 0).
+		Str("file", g.Location).
+		Str("user", accessOf(c).Name).
+		Msg("Games: deleted")
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -476,17 +704,36 @@ func HandleGamePlayed(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"session": session})
 }
 
-// HandleGameFavorite marks a game as favorite (/admin/games/favorite: id,
-// on=1), admins only.
+// HandleGameFavorite marks a game as a favorite of the account
+// (/admin/games/favorite: id, on=1), of a group it sees.
 func HandleGameFavorite(c *gin.Context) {
+	acc := accessOf(c)
+
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
-	if err != nil || !accessOf(c).Admin() {
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Unknown game")})
 
 		return
 	}
 
-	database.SetGameFavorite(uint(id), c.PostForm("on") == "1")
+	g, err := database.GetGame(uint(id))
+	if err != nil || g == nil || g.ID == 0 || !acc.wholeGroup(config.GamePrefix+g.MediaGroup) {
+		c.JSON(http.StatusNotFound, gin.H{"error": t("Unknown game")})
+
+		return
+	}
+
+	if err := setItemFavorites(
+		accName(acc),
+		favGamesKey,
+		[]uint{g.ID},
+		c.PostForm("on") == "1",
+	); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
+		return
+	}
+
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -545,7 +792,8 @@ func init() {
 		defer cancel()
 
 		games.ImportFinished(ctx)
-		games.SearchWanted(ctx, 0)
+		games.SearchWanted(ctx, 0, "")
+		games.LookupMetadata(ctx) // first: its covers save ScreenScraper lookups
 		games.LookupCovers(ctx)
 
 		return nil

@@ -84,6 +84,9 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 		cards = append(cards, html.Div(
 			html.Class("lib-card"),
 			html.Title(c.Name),
+			html.Data("lib-set", "collection"),
+			html.Data("lib-set-id", strconv.Itoa(c.ID)),
+			html.Data("lib-title", c.Name),
 			gomponents.Attr(
 				"onclick",
 				"libShowCollection("+strconv.Itoa(c.ID)+")",
@@ -100,6 +103,7 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 					html.Class("badge text-bg-primary position-absolute top-0 end-0 m-1"),
 					gomponents.Text(strconv.Itoa(c.Movies)),
 				),
+				libMoreButton(),
 			),
 			html.Div(html.Class("lib-title text-truncate"), gomponents.Text(c.Name)),
 			html.Div(
@@ -111,6 +115,7 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 
 	return gomponents.Group([]gomponents.Node{
 		libCountLine(q, total, "%d collections", false),
+		libPagerTop(q, total),
 		html.Div(html.Class("lib-grid"), gomponents.Group(cards)),
 		libPager(q, total),
 	})

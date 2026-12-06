@@ -1303,6 +1303,9 @@ func subStream(c *gin.Context) {
 	format := subParam(c, "format")
 	maxRate := subInt(c, "maxBitRate", 0)
 
+	// Apps rarely report what they play: the stream shows it in Now Playing.
+	subNowPlaying(c, id)
+
 	loc := database.Getdatarow[string](false, "SELECT location FROM album_files WHERE id = ?", &id)
 	ext := strings.TrimPrefix(strings.ToLower(path.Ext(loc)), ".")
 
@@ -1378,20 +1381,10 @@ func subScrobble(c *gin.Context) {
 		song := subSong(&rows[0], &items[0])
 		title := song.Artist + " - " + song.Title
 		dur := fileSeconds(c, "track", n, rows[0].Location)
-		sid := "subsonic" + strconv.FormatUint(n, 36)
+		sid := subPlayerSID(c)
 
 		if !submission {
-			_, _ = recordPlayProgress(acc.Name, playReport{
-				SID:     sid,
-				Kind:    "track",
-				FileID:  n,
-				State:   "start",
-				Dur:     dur,
-				Title:   title,
-				Mode:    "direct",
-				Quality: "original",
-				Client:  c.ClientIP(),
-			})
+			subNowPlaying(c, n)
 
 			continue
 		}
@@ -1419,13 +1412,64 @@ func subScrobble(c *gin.Context) {
 			database.AddPlaySeconds(session, dur, "direct")
 		}
 
-		_, _ = recordPlayProgress(
-			acc.Name,
-			playReport{SID: sid, Kind: "track", FileID: n, State: "stop", Client: c.ClientIP()},
-		)
+		endNowPlaying(sid, "track", strconv.FormatUint(n, 10))
 	}
 
 	writeSub(c, newSubResp())
+}
+
+// subPlayerSID is the Now Playing entry of an account's app (the c
+// parameter names the app): its next song replaces the last one.
+func subPlayerSID(c *gin.Context) string {
+	app := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+
+		return r
+	}, subParam(c, "c"))
+
+	return "subsonic:" + strings.ToLower(accessOf(c).Name) + ":" + app[:min(len(app), 40)]
+}
+
+// subNowPlaying shows a song an app streams or announces in Now Playing;
+// more requests for the same song (ranges, the scrobble) keep its start.
+func subNowPlaying(c *gin.Context, trackID uint64) {
+	acc := accessOf(c)
+	if acc.Name == "" {
+		return
+	}
+
+	rows, items := subQuery(c, jfTrack, " AND x.id = ?", []any{trackID}, "", 0, 1)
+	if len(rows) == 0 {
+		return
+	}
+
+	song := subSong(&rows[0], &items[0])
+	sid, id := subPlayerSID(c), strconv.FormatUint(trackID, 10)
+
+	state := "start"
+	if kind, cur := nowPlayingFile(sid); kind == "track" && cur == id {
+		state = "play"
+	}
+
+	client := subParam(c, "c")
+	if client == "" {
+		client = c.ClientIP()
+	}
+
+	_, _ = recordPlayProgress(acc.Name, playReport{
+		SID:     sid,
+		Kind:    "track",
+		FileID:  trackID,
+		State:   state,
+		Dur:     fileSeconds(c, "track", trackID, rows[0].Location),
+		Title:   song.Artist + " - " + song.Title,
+		Mode:    "direct",
+		Quality: "original",
+		Client:  client,
+		Passive: true,
+	})
 }
 
 // --- favorites and playlists ------------------------------------------------
@@ -1588,7 +1632,7 @@ func subGetPlaylists(c *gin.Context) {
 		}
 	}
 
-	for _, v := range savedViews(accName(accessOf(c))) {
+	for _, v := range savedViews(accessOf(c)) {
 		if pl, ok := subSmartPlaylist(c, &v, false); ok {
 			r.Playlists.Playlists = append(r.Playlists.Playlists, pl)
 		}
@@ -1664,7 +1708,7 @@ func subPlaylistParam(c *gin.Context, name string) (*database.Playlist, bool) {
 
 func subGetPlaylist(c *gin.Context) {
 	if n, ok := subID(c, "sv"); ok {
-		if v, ok := smartView(accName(accessOf(c)), n); ok {
+		if v, ok := smartView(accessOf(c), n); ok {
 			if pl, ok := subSmartPlaylist(c, v, true); ok {
 				r := newSubResp()
 

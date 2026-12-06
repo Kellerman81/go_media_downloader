@@ -1,0 +1,6 @@
+{{- /* Deutsch. An account request was declined. Fields: .User and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}deine Kontoanfrage{{end}}
+
+{{define "text"}}Deine Anfrage für das Konto {{.User}} wurde abgelehnt.{{end}}
+
+{{define "content"}}<p style="margin:0">Deine Anfrage für das Konto <strong>{{.User}}</strong> wurde abgelehnt.</p>{{end}}

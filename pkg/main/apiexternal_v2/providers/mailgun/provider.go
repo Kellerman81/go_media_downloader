@@ -71,6 +71,11 @@ func (p *Provider) SendNotification(
 	}
 
 	form := url.Values{"from": {p.from}, "to": to, "subject": {req.Title}, "text": {req.Message}}
+	// Inline images would need a multipart upload: mailgun mails link
+	// their images (the mail templates know).
+	if req.HTML != "" {
+		form.Set("html", req.HTML)
+	}
 
 	err := p.MakeRequestWithHeaders(
 		ctx,

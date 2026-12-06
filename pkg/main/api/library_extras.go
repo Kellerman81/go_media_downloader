@@ -324,6 +324,7 @@ func loadExtras(ctx context.Context, typ string, id *uint64, lang string) *libEx
 					metadata.CastFrom(credits),
 					related[0],
 					related[1],
+					nil,
 				); err != nil {
 					logger.Logtype("warn", 0).Err(err).Str("type", typ).Msg("Cast not saved")
 				}

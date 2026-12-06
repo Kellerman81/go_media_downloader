@@ -58,6 +58,14 @@ var exclusionTables = map[string]struct{ table, expr, title, year, entries, entr
 		"books",
 		"dbbook_id",
 	},
+	"comic": {
+		"dbcomics",
+		"COALESCE(NULLIF(comicvine_id, ''), COALESCE(anilist_id, ''))",
+		"title",
+		"COALESCE(year, 0)",
+		"comics",
+		"dbcomic_id",
+	},
 }
 
 // AddImportExclusion keeps the list imports of mediaGroup from adding the

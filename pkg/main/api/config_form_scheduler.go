@@ -29,12 +29,14 @@ func renderSchedulerForm(idx int, configv *config.SchedulerConfig) gomponents.No
 			gomponents.Attr("aria-controls", collapseId),
 			html.I(html.Class("fas fa-clock me-2 text-primary")),
 			gomponents.Text("Scheduler "+configv.Name),
+			templateUsesBadge("scheduler", configv.Name),
 		),
 		html.Div(
 			html.ID(collapseId),
 			html.Class(ClassCollapse),
 			html.Div(
 				html.Class(ClassCardBody),
+				renderTemplateUses("scheduler", configv.Name),
 				// Organized scheduler sections
 				renderSchedulerConfigSections(configv, group, comments, displayNames),
 			),
@@ -433,6 +435,7 @@ func renderSchedulerConfig(configv []config.SchedulerConfig, csrfToken string) g
 		AddButtonText:   "Add Scheduler",
 		AddFormPath:     "/api/manage/scheduler/form",
 		UpdatePath:      "/api/admin/config/scheduler/update",
+		TypeFilter:      true,
 	}
 
 	return renderConfigSection(configv, csrfToken, options, renderSchedulerForm)

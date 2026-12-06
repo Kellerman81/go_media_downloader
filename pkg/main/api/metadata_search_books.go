@@ -610,9 +610,16 @@ func createBookResultCard(book apiexternal_v2.BookSearchResult, have bool) gompo
 					}(),
 					metaLinks(bookResultLinks(&book)),
 				),
-				metaAddButton(have, "btn btn-success btn-sm add-book-btn ms-3",
+				metaAddButton(
+					have,
+					"btn btn-success btn-sm add-book-btn ms-3",
 					html.Data("openlibrary-id", openLibraryWorkID(book.ID)),
 					html.Data("isbn", book.ISBN13),
+					html.Data("title", book.Title),
+					gomponents.If(
+						book.PublishYear > 0,
+						html.Data("year", strconv.Itoa(book.PublishYear)),
+					),
 					html.I(html.Class("fas fa-plus me-1"), gomponents.Attr("aria-hidden", "true")),
 					gomponents.Text(t("Add Book")),
 				),
@@ -635,8 +642,15 @@ func bookSelectionList(results []apiexternal_v2.BookSearchResult) gomponents.Nod
 		items = append(items, html.Label(
 			html.Class("form-check d-flex align-items-center gap-2 mb-0"),
 			html.Input(
-				html.Type("checkbox"), html.Class("form-check-input book-select-check mt-0"),
-				html.Data("openlibrary-id", openLibraryWorkID(b.ID)), html.Data("isbn", b.ISBN13),
+				html.Type("checkbox"),
+				html.Class("form-check-input book-select-check mt-0"),
+				html.Data("openlibrary-id", openLibraryWorkID(b.ID)),
+				html.Data("isbn", b.ISBN13),
+				html.Data(
+					"title",
+					b.Title,
+				),
+				gomponents.If(b.PublishYear > 0, html.Data("year", strconv.Itoa(b.PublishYear))),
 			),
 			html.Span(html.Class("form-check-label"), gomponents.Text(title)),
 		))
@@ -694,7 +708,9 @@ func AddBooksByAuthor(c *gin.Context) {
 		func(_ uint32, ctx context.Context) error {
 			err := importfeed.JobImportDBBook(
 				ctx,
-				&config.ManualConfig{AuthorName: authorCopy},
+				&config.ManualConfig{
+					ManualBookSettings: config.ManualBookSettings{AuthorName: authorCopy},
+				},
 				0,
 				cfgp,
 				listid,
@@ -880,8 +896,15 @@ func createAudiobookResultCard(ab apiexternal_v2.AudiobookSearchResult, have boo
 					}(),
 					metaLinks(audiobookResultLinks(&ab)),
 				),
-				metaAddButton(have, "btn btn-success btn-sm add-audiobook-btn ms-3",
+				metaAddButton(
+					have,
+					"btn btn-success btn-sm add-audiobook-btn ms-3",
 					html.Data("asin", ab.ASIN),
+					html.Data("title", ab.Title),
+					gomponents.If(
+						ab.ReleaseYear > 0,
+						html.Data("year", strconv.Itoa(ab.ReleaseYear)),
+					),
 					html.I(html.Class("fas fa-plus me-1"), gomponents.Attr("aria-hidden", "true")),
 					gomponents.Text(t("Add Audiobook")),
 				),
@@ -905,7 +928,8 @@ func audiobookSelectionList(results []apiexternal_v2.AudiobookSearchResult) gomp
 			html.Class("form-check d-flex align-items-center gap-2 mb-0"),
 			html.Input(
 				html.Type("checkbox"), html.Class("form-check-input ab-select-check mt-0"),
-				html.Data("asin", ab.ASIN),
+				html.Data("asin", ab.ASIN), html.Data("title", ab.Title),
+				gomponents.If(ab.ReleaseYear > 0, html.Data("year", strconv.Itoa(ab.ReleaseYear))),
 			),
 			html.Span(html.Class("form-check-label"), gomponents.Text(label)),
 		))
@@ -963,7 +987,9 @@ func AddAudiobooksByAuthor(c *gin.Context) {
 		func(_ uint32, ctx context.Context) error {
 			err := importfeed.JobImportDBAudiobook(
 				ctx,
-				&config.ManualConfig{AuthorName: authorCopy},
+				&config.ManualConfig{
+					ManualBookSettings: config.ManualBookSettings{AuthorName: authorCopy},
+				},
 				0,
 				cfgp,
 				listid,
@@ -1781,6 +1807,8 @@ document.addEventListener('click', function(e){
 		p.append('openlibrary_id', add.getAttribute('data-openlibrary-id')||'');
 		p.append('isbn', add.getAttribute('data-isbn')||'');
 		p.append('book_list', list);
+		p.append('request_title', add.getAttribute('data-title')||'');
+		p.append('request_year', add.getAttribute('data-year')||'');
 		bkPost('/api/admin/add/book',p).then(function(r){return r.json();}).then(function(d){
 			if(d.success){ showToaster('success',d.success); add.innerHTML='<i class="fas fa-check me-1"></i>' + _t('Added'); add.classList.remove('btn-success'); add.classList.add('btn-outline-success'); }
 			else { showToaster('error',d.error||_t('Failed to add book')); add.innerHTML=orig; add.disabled=false; }
@@ -1809,6 +1837,8 @@ document.addEventListener('click', function(e){
 				p.append('openlibrary_id', c.getAttribute('data-openlibrary-id')||'');
 				p.append('isbn', c.getAttribute('data-isbn')||'');
 				p.append('book_list', list2);
+				p.append('request_title', c.getAttribute('data-title')||'');
+				p.append('request_year', c.getAttribute('data-year')||'');
 				return bkPost('/api/admin/add/book',p).then(function(r){return r.json();}).then(function(d){return !!d.success;}).catch(function(){return false;});
 			});
 			Promise.all(jobs).then(function(res){
@@ -1904,6 +1934,8 @@ document.addEventListener('click', function(e){
 		var p=new URLSearchParams();
 		p.append('asin', add.getAttribute('data-asin')||'');
 		p.append('audiobook_list', list);
+		p.append('request_title', add.getAttribute('data-title')||'');
+		p.append('request_year', add.getAttribute('data-year')||'');
 		p.append('audiobook_region', regionEl?regionEl.value:'');
 		abPost('/api/admin/add/audiobook',p).then(function(r){return r.json();}).then(function(d){
 			if(d.success){ showToaster('success',d.success); add.innerHTML='<i class="fas fa-check me-1"></i>' + _t('Added'); add.classList.remove('btn-success'); add.classList.add('btn-outline-success'); }
@@ -1935,6 +1967,8 @@ document.addEventListener('click', function(e){
 				p.append('asin', c.getAttribute('data-asin')||'');
 				p.append('audiobook_list', list2);
 				p.append('audiobook_region', region2);
+				p.append('request_title', c.getAttribute('data-title')||'');
+				p.append('request_year', c.getAttribute('data-year')||'');
 				return abPost('/api/admin/add/audiobook',p).then(function(r){return r.json();}).then(function(d){return !!d.success;}).catch(function(){return false;});
 			});
 			Promise.all(jobs).then(function(res){

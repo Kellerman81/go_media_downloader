@@ -46,7 +46,7 @@ func TestSelectAuthorWorks(t *testing.T) {
 		anthology,
 	}
 
-	got := selectAuthorWorks(docs, "Ken Follett", []string{"en", "de"})
+	got := selectAuthorWorks(docs, "Ken Follett", "", []string{"en", "de"})
 
 	var titles []string
 	for _, d := range got {
@@ -64,8 +64,17 @@ func TestSelectAuthorWorks(t *testing.T) {
 		t.Errorf("works:\n got %v\nwant %v", titles, want)
 	}
 
-	if got := selectAuthorWorks(docs, "Nobody", nil); got != nil {
+	if got := selectAuthorWorks(docs, "Nobody", "", nil); got != nil {
 		t.Errorf("unknown author: %v", got)
+	}
+
+	// A namesake with fewer works: the given key picks it.
+	namesake := ken("Another Book", 2005, 1, "eng")
+	namesake.AuthorKey = []string{"OL16835661A"}
+
+	got = selectAuthorWorks(append(docs, namesake), "Ken Follett", "OL16835661A", nil)
+	if len(got) != 1 || got[0].Title != "Another Book" {
+		t.Errorf("by key: %+v", got)
 	}
 }
 
@@ -100,7 +109,7 @@ func TestAuthorWorksPages(t *testing.T) {
 		base.ClientConfig{BaseURL: srv.URL, RateLimitCalls: 100, RateLimitSeconds: 1},
 	)
 
-	books, err := p.AuthorWorks(context.Background(), "Ken Follett", []string{"en"})
+	books, err := p.AuthorWorks(context.Background(), "Ken Follett", "", []string{"en"})
 	if err != nil {
 		t.Fatal(err)
 	}

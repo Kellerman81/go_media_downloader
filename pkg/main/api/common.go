@@ -354,6 +354,8 @@ func mediaEntriesForKind(kind string) []config.MediaTypeConfig {
 		return allMedia.Series
 	case "book":
 		return allMedia.Books
+	case "comic":
+		return allMedia.Comics
 	case "audiobook":
 		return allMedia.AudioBooks
 	case "music":

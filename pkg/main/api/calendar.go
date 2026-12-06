@@ -94,7 +94,9 @@ func CalendarPageHandler(c *gin.Context) {
 		renderEnhancedPageHeader(
 			"fas fa-calendar-alt",
 			t("Calendar"),
-			t("Release dates of the movies, episodes, albums, audiobooks and books in your lists"),
+			t(
+				"Release dates of the movies, episodes, albums, audiobooks, books and comics in your lists",
+			),
 		),
 		html.Div(
 			html.Class("card border-0 shadow-sm"),
@@ -201,7 +203,7 @@ type calendarState struct {
 
 var (
 	calendarViews   = []string{"month", "week", "agenda"}
-	calendarFilters = []string{"all", "movies", "series", "albums", "audiobooks", "books"}
+	calendarFilters = []string{"all", "movies", "series", "albums", "audiobooks", "books", "comics"}
 )
 
 // agendaDays is the length of the agenda view; it starts a week before its date.
@@ -440,6 +442,10 @@ func getCalendarEvents(startDate, endDate time.Time, eventType string) []calenda
 
 	if eventType == "all" || eventType == "books" {
 		events = append(events, getBookCalendarEvents(startDate, endDate)...)
+	}
+
+	if eventType == "all" || eventType == "comics" {
+		events = append(events, getComicCalendarEvents(startDate, endDate)...)
 	}
 
 	// Covers come from the Library's cover cache (with its fallbacks), and
@@ -1079,6 +1085,88 @@ func getBookCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 		}
 
 		events = append(events, event)
+	}
+
+	return events
+}
+
+// getComicCalendarEvents are the comics by release date (Comic Vine
+// issues), with their publisher.
+func getComicCalendarEvents(startDate, endDate time.Time) []calendarEvent {
+	rows := database.StructscanT[struct {
+		ID          uint    `db:"id"`
+		DbID        uint    `db:"db_id"`
+		Title       string  `db:"title"`
+		PublishDate *string `db:"publish_date"`
+		Year        int     `db:"year"`
+		Description string  `db:"description"`
+		Publisher   string  `db:"publisher"`
+		Genres      string  `db:"genres"`
+		ComicVine   string  `db:"comicvine"`
+		Listname    string  `db:"listname"`
+		Downloaded  bool    `db:"downloaded"`
+		Monitored   bool    `db:"monitored"`
+		IsNew       bool    `db:"is_new"`
+	}](false, 0, `
+		SELECT c.id, c.dbcomic_id AS db_id, COALESCE(d.title, '') AS title, d.publish_date, COALESCE(d.year, 0) AS year,
+			COALESCE(d.description, '') AS description, COALESCE(d.publisher, '') AS publisher, COALESCE(d.genres, '') AS genres,
+			COALESCE(d.comicvine_id, '') AS comicvine, c.listname,
+			EXISTS (SELECT 1 FROM comic_files f WHERE f.comic_id = c.id AND f.created_at >= datetime('now', '-1 day')) AS is_new,
+			EXISTS (SELECT 1 FROM comic_files f WHERE f.comic_id = c.id) AS downloaded,
+			CASE WHEN c.dont_search = 0 THEN 1 ELSE 0 END AS monitored
+		FROM comics c
+		INNER JOIN dbcomics d ON d.id = c.dbcomic_id
+		WHERE d.publish_date >= ? AND d.publish_date < ?
+		ORDER BY d.publish_date ASC
+	`, startDate.Format("2006-01-02"), endDate.AddDate(0, 0, 1).Format("2006-01-02"))
+
+	events := make([]calendarEvent, 0, len(rows))
+
+	for _, r := range rows {
+		if r.PublishDate == nil {
+			continue
+		}
+
+		date, ok := parseCalendarDate(*r.PublishDate)
+		if !ok {
+			continue
+		}
+
+		e := calendarEvent{
+			ID:         r.ID,
+			Title:      r.Title,
+			Type:       "comic",
+			Date:       date,
+			Year:       r.Year,
+			Downloaded: r.Downloaded,
+			Monitored:  r.Monitored,
+			Status:     getMovieStatus(r.Downloaded, r.Monitored),
+			Listname:   r.Listname,
+			Network:    r.Publisher,
+			Overview:   r.Description,
+			New:        r.IsNew,
+			genre:      r.Genres,
+			dbKey: strconv.FormatUint(
+				uint64(r.DbID),
+				10,
+			),
+			entryID:  r.ID,
+			coverKey: strconv.FormatUint(uint64(r.DbID), 10),
+		}
+
+		if calendarID(r.ComicVine) {
+			e.Links = []calendarExtLink{
+				{
+					Label: "Comic Vine",
+					Icon:  "fa-solid fa-book-open",
+					URL: "https://comicvine.gamespot.com/issue/4000-" + url.PathEscape(
+						r.ComicVine,
+					) + "/",
+				},
+			}
+		}
+
+		events = append(events, e)
 	}
 
 	return events

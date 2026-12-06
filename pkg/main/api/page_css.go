@@ -144,53 +144,15 @@ func addCSS() gomponents.Node {
 						gap: 1rem;
 						align-items: end;
 					}
-					.dataTables_wrapper .dataTables_length { float: left; margin: 0 1rem 1rem 0; }
-					.dataTables_wrapper .dataTables_length label,
-					.dataTables_wrapper .dataTables_filter label { display: flex; align-items: center; white-space: nowrap; margin: 0; }
-					.dataTables_wrapper .dataTables_filter { float: right; margin-bottom: 1rem; }
-					.dataTables_wrapper .dataTables_length select,
-					.dataTables_wrapper .dataTables_filter input {
-						background-color: var(--bs-body-bg);
-						color: var(--bs-body-color);
-						border: var(--bs-border-width) solid var(--bs-border-color);
-						border-radius: var(--bs-border-radius);
-						padding: .25rem .5rem;
-						margin: 0 .5rem;
-					}
-					.dataTables_wrapper .dataTables_filter input { min-width: 200px; margin-right: 0; }
-					.dataTables_wrapper .dataTables_info,
-					.dataTables_wrapper .dataTables_paginate { margin-top: 1rem; }
-					.dataTables_wrapper .dataTables_info { float: left; color: var(--bs-secondary-color); line-height: 2rem; }
-					.dataTables_wrapper .dataTables_paginate { float: right; }
-					.dataTables_wrapper .dataTables_paginate .paginate_button {
-						display: inline-block;
-						padding: .25rem .65rem;
-						margin-left: -1px;
-						border: var(--bs-border-width) solid var(--bs-border-color);
-						color: var(--bs-primary) !important;
-						background: transparent;
-						text-decoration: none !important;
-						cursor: pointer;
-					}
-					.dataTables_wrapper .dataTables_paginate .paginate_button:first-child { border-radius: var(--bs-border-radius) 0 0 var(--bs-border-radius); }
-					.dataTables_wrapper .dataTables_paginate .paginate_button:last-child { border-radius: 0 var(--bs-border-radius) var(--bs-border-radius) 0; }
-					.dataTables_wrapper .dataTables_paginate .paginate_button:hover { background: var(--bs-tertiary-bg); }
-					.dataTables_wrapper .dataTables_paginate .paginate_button.current {
-						background: var(--bs-primary);
-						border-color: var(--bs-primary);
-						color: #fff !important;
-					}
-					.dataTables_wrapper .dataTables_paginate .paginate_button.disabled {
-						color: var(--bs-secondary-color) !important;
-						cursor: not-allowed;
-						background: transparent;
-					}
-					
+					/* DataTables 3 (in AdminKit's app.js) is styled by app.css;
+					   only the sticky actions column is ours. */
+					/* The responsive expand arrow stays on the line of the first value. */
+					.dt-container table td.dtr-control { white-space: nowrap; }
 					/* Actions Column Visibility and Styling */
 					/* Not the responsive detail rows: their one cell is also the last
 					   child and would get nowrap, centering and the sticky column. */
-					.dataTables_wrapper table th:last-child,
-					.dataTables_wrapper table tr:not(.child) > td:last-child {
+					.dt-container table th:last-child,
+					.dt-container table tr:not(.child) > td:last-child {
 						/* width 1% + nowrap sizes the column to its buttons (artists have five) */
 						min-width: 120px !important;
 						width: 1% !important;
@@ -203,30 +165,30 @@ func addCSS() gomponents.Node {
 						border-left: var(--bs-border-width) solid var(--bs-border-color) !important;
 					}
 					
-					.dataTables_wrapper table tr.child > td {
+					.dt-container table tr.child > td {
 						white-space: normal;
 						text-align: left;
 					}
 
-					.dataTables_wrapper table tr.child .dtr-data {
+					.dt-container table tr.child .dtr-data {
 						overflow-wrap: anywhere;
 					}
 
 					/* Actions column header styling */
-					.dataTables_wrapper table th:last-child {
+					.dt-container table th:last-child {
 						background: var(--bs-tertiary-bg) !important;
 						font-weight: 600;
 					}
 					
 					/* Row hover effect - maintain actions column background */
-					.dataTables_wrapper table tbody tr:not(.child):hover > td:last-child {
+					.dt-container table tbody tr:not(.child):hover > td:last-child {
 						background: var(--bs-tertiary-bg) !important;
 					}
 					
 					/* Ensure actions column is always visible on mobile */
 					@media (max-width: 768px) {
-						.dataTables_wrapper table th:last-child,
-						.dataTables_wrapper table tr:not(.child) > td:last-child {
+						.dt-container table th:last-child,
+						.dt-container table tr:not(.child) > td:last-child {
 							min-width: 100px !important;
 						}
 					}

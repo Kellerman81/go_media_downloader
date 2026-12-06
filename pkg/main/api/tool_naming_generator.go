@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/games"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/structure"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -34,7 +35,9 @@ var ngTypes = []struct{ Value, Label string }{
 	{"series", "Series (media group → naming)"},
 	{"music", "Music (media group → naming)"},
 	{"book", "Books (media group → naming)"},
+	{"comic", "Comics (media group → naming)"},
 	{"audiobook", "Audiobooks (media group → naming)"},
+	{"game", "Games (game group → naming)"},
 	{"notification", "Notification title and message"},
 }
 
@@ -65,7 +68,8 @@ var ngTypeFields = map[string][]string{
 		"Disc",
 		"TotalDiscs",
 	},
-	"book": {"Dbbook", "Author", "BookSeries", "Source", "Title"},
+	"book":  {"Dbbook", "Author", "BookSeries", "Source", "Title"},
+	"comic": {"Dbcomic", "Source", "Title"},
 	"audiobook": {
 		"Dbaudiobook",
 		"DbaudiobookChapter",
@@ -94,8 +98,8 @@ func ngKnownType(dataType string) bool {
 // ngKind maps a template type to the data it is rendered with: "notification"
 // or "parser" (naming). Unknown types are naming templates.
 func ngKind(dataType string) string {
-	if dataType == "notification" {
-		return "notification"
+	if dataType == "notification" || dataType == "game" {
+		return dataType
 	}
 
 	return "parser"
@@ -132,6 +136,21 @@ var ngExamples = []struct{ Label, DataType, Template string }{
 		"Book: author / series / title",
 		"book",
 		`{{if .Author.Name}}{{.Author.Name}}{{else}}Unknown Author{{end}}/{{if .BookSeries.Name}}{{.BookSeries.Name}}/{{if .Dbbook.SeriesPosition}}{{.Dbbook.SeriesPosition}} - {{end}}{{end}}{{.Dbbook.Title}}{{if .Dbbook.Year}} ({{.Dbbook.Year}}){{end}}/{{.Author.Name}} - {{.Dbbook.Title}}`,
+	},
+	{
+		"Game: title (year)",
+		"game",
+		`{{.Game.Title}}{{if .Game.Year}} ({{.Game.Year}}){{end}}`,
+	},
+	{
+		"Game: title (region)",
+		"game",
+		`{{.Game.Title}}{{if .Game.Region}} ({{.Game.Region}}){{end}}`,
+	},
+	{
+		"Comic: series / title",
+		"comic",
+		`{{.Dbcomic.SeriesName}}{{if .Dbcomic.Year}} ({{.Dbcomic.Year}}){{end}}/{{.Dbcomic.Title}}`,
 	},
 	{
 		"Audiobook: letter / author / series / title / part",
@@ -481,9 +500,12 @@ func HandleNamingCheck(ctx *gin.Context) {
 		return
 	}
 
-	if ngKind(dataType) == "notification" {
+	switch ngKind(dataType) {
+	case "notification":
 		output, err = structure.TestInputnotifier(template)
-	} else {
+	case "game":
+		output, err = games.TestNaming(template)
+	default:
 		output, err = structure.TestParsertype(template, dataType)
 	}
 
@@ -668,6 +690,10 @@ func getFieldsForDataType(dataType string) ([]TemplateField, []TemplateStructure
 
 	if dataType == "notification" {
 		return getNotificationFields(), structures
+	}
+
+	if dataType == "game" {
+		return gameNamingFields(), structures
 	}
 
 	fields := getParserFields()
@@ -1490,6 +1516,64 @@ func getParserFields() []TemplateField {
 			Description: "Disc number",
 			Example:     "1",
 			Category:    "Music - Track",
+		},
+
+		// ---- Comic (Dbcomic) ----
+		{
+			Name:        "Dbcomic.Title",
+			Type:        "string",
+			Template:    "{{.Dbcomic.Title}}",
+			Description: "Comic title: series and number",
+			Example:     "Saga #12",
+			Category:    "Comic",
+		},
+		{
+			Name:        "Dbcomic.SeriesName",
+			Type:        "string",
+			Template:    "{{.Dbcomic.SeriesName}}",
+			Description: "Series (volume) name",
+			Example:     "Saga",
+			Category:    "Comic",
+		},
+		{
+			Name:        "Dbcomic.Number",
+			Type:        "string",
+			Template:    "{{.Dbcomic.Number}}",
+			Description: "Issue, volume or chapter number",
+			Example:     "12",
+			Category:    "Comic",
+		},
+		{
+			Name:        "Dbcomic.Unit",
+			Type:        "string",
+			Template:    "{{.Dbcomic.Unit}}",
+			Description: "issue, volume or chapter",
+			Example:     "issue",
+			Category:    "Comic",
+		},
+		{
+			Name:        "Dbcomic.Kind",
+			Type:        "string",
+			Template:    "{{.Dbcomic.Kind}}",
+			Description: "comic or manga",
+			Example:     "comic",
+			Category:    "Comic",
+		},
+		{
+			Name:        "Dbcomic.Publisher",
+			Type:        "string",
+			Template:    "{{.Dbcomic.Publisher}}",
+			Description: "Publisher",
+			Example:     "Image",
+			Category:    "Comic",
+		},
+		{
+			Name:        "Dbcomic.Year",
+			Type:        "int",
+			Template:    "{{.Dbcomic.Year}}",
+			Description: "Release year",
+			Example:     "2013",
+			Category:    "Comic",
 		},
 
 		// ---- Book (Dbbook) ----
@@ -2844,9 +2928,12 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 	if verification.Valid {
 		var err error
 
-		if kind == "notification" {
+		switch kind {
+		case "notification":
 			_, err = structure.TestInputnotifier(templateStr)
-		} else {
+		case "game":
+			_, err = games.TestNaming(templateStr)
+		default:
 			_, err = structure.TestParsertype(templateStr, dataType)
 		}
 
@@ -2995,4 +3082,30 @@ func calculateSimilarity(s1, s2 string) int {
 	}
 
 	return (common * 100) / maxLen
+}
+
+// gameNamingFields are the fields of a game group's naming template
+// (games.NamingData): the imported game's file or folder name, without
+// extension. Without a template a game is named Title (Year).
+func gameNamingFields() []TemplateField {
+	field := func(name, typ, desc, example string) TemplateField {
+		return TemplateField{
+			Name: name, Type: typ, Template: "{{." + name + "}}",
+			Description: desc, Example: example, Category: "Game",
+		}
+	}
+
+	return []TemplateField{
+		field("Game.Title", "string", "The wanted game's title (IGDB)", "Super Metroid"),
+		field("Game.Year", "int", "Release year (0: unknown)", "1994"),
+		field("Game.System", "string", "System id", "snes"),
+		field("Game.SystemTitle", "string", "System name", "Super Nintendo"),
+		field("Game.Region", "string", "Region read from the release name", "USA"),
+		field(
+			"Game.Release",
+			"string",
+			"The downloaded release's name",
+			"Super.Metroid.USA.SNES-GoodSet",
+		),
+	}
 }

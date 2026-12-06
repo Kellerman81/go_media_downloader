@@ -219,6 +219,8 @@ type RenderConfigOptions struct {
 	AddEndpoint    string
 	FormContainer  string
 	SubmitEndpoint string
+	// TypeFilter shows "Show settings for": fields of other media types hide.
+	TypeFilter bool
 }
 
 // formRowIndexes returns the distinct numeric row indexes n of form keys
@@ -307,6 +309,8 @@ type ConfigSectionOptions struct {
 	AddButtonText   string
 	AddFormPath     string
 	UpdatePath      string
+	// TypeFilter shows "Show settings for": fields of other media types hide.
+	TypeFilter bool
 }
 
 // getFormField builds a form field name and retrieves its value.
@@ -428,6 +432,7 @@ func createListsConfig(index string, c *gin.Context) (config.ListsConfig, error)
 		SetStringArrayFromForm(&cfg.TmdbDiscover, "TmdbDiscover").
 		SetIntArray(&cfg.TmdbList, "TmdbList").
 		SetInt(&cfg.TmdbPages, "TmdbPages").
+		SetString(&cfg.ListSync, "ListSync").
 		SetString(&cfg.Limit, "Limit").
 		SetInt(&cfg.MinVotes, "MinVotes").
 		SetFloat32(&cfg.MinRating, "MinRating").
@@ -439,6 +444,8 @@ func createListsConfig(index string, c *gin.Context) (config.ListsConfig, error)
 		SetString(&cfg.JellyfinServerURL, "JellyfinServerURL").
 		SetString(&cfg.JellyfinToken, "JellyfinToken").
 		SetString(&cfg.JellyfinUsername, "JellyfinUsername").
+		SetString(&cfg.APIKey, "APIKey").
+		SetString(&cfg.User, "User").
 		// IRC announce
 		SetString(&cfg.IRCServer, "IRCServer").
 		SetBool(&cfg.IRCUseTLS, "IRCUseTLS").
@@ -531,6 +538,7 @@ func createIndexersConfig(index string, c *gin.Context) (config.IndexersConfig, 
 		SetBool(&cfg.DisableCompression, "DisableCompression").
 		SetUint16(&cfg.TimeoutSeconds, "TimeoutSeconds").
 		SetBool(&cfg.TrustWithIMDBIDs, "TrustWithIMDBIDs").
+		SetString(&cfg.Protocol, "Protocol").
 		SetBool(&cfg.TrustWithTVDBIDs, "TrustWithTVDBIDs").
 		SetBool(&cfg.CheckTitleOnIDSearch, "CheckTitleOnIDSearch")
 
@@ -565,6 +573,8 @@ func createPathsConfig(index string, c *gin.Context) (config.PathsConfig, error)
 		SetStringArrayFromForm(&cfg.AllowedAudioExtensionsNoRename, "AllowedAudioExtensionsNoRename").
 		SetStringArrayFromForm(&cfg.AllowedBookExtensions, "AllowedBookExtensions").
 		SetStringArrayFromForm(&cfg.AllowedBookExtensionsNoRename, "AllowedBookExtensionsNoRename").
+		SetStringArrayFromForm(&cfg.AllowedComicExtensions, "AllowedComicExtensions").
+		SetStringArrayFromForm(&cfg.AllowedComicExtensionsNoRename, "AllowedComicExtensionsNoRename").
 		SetStringArrayFromForm(&cfg.Blocked, "Blocked").
 		SetStringArrayFromForm(&cfg.Disallowed, "Disallowed").
 		SetStringArrayFromForm(&cfg.AllowedLanguages, "AllowedLanguages").
@@ -823,7 +833,17 @@ func createQualityConfig(index string, c *gin.Context) (config.QualityConfig, er
 		SetBool(&qualityConfig.PreferLossless, "PreferLossless").
 		SetInt(&qualityConfig.MinAudioBitrate, "MinAudioBitrate").
 		SetStringArrayFromForm(&qualityConfig.WantedAudioFormats, "WantedAudioFormats").
-		SetInt(&qualityConfig.UseForPriorityMinDifference, "UseForPriorityMinDifference")
+		SetInt(&qualityConfig.UseForPriorityMinDifference, "UseForPriorityMinDifference").
+		SetUint16(&qualityConfig.DelayMinutes, "DelayMinutes").
+		SetUint16(&qualityConfig.WaitForCutoffHours, "WaitForCutoffHours").
+		SetString(&qualityConfig.PreferProtocol, "PreferProtocol").
+		SetUint16(&qualityConfig.PreferProtocolWaitHours, "PreferProtocolWaitHours").
+		SetInt(&qualityConfig.MinSeeders, "MinSeeders").
+		SetBool(&qualityConfig.CheckNzbContents, "CheckNzbContents").
+		SetStringArrayFromForm(&qualityConfig.BlockedReleaseFiles, "BlockedReleaseFiles").
+		SetBool(&qualityConfig.WaitForHomeRelease, "WaitForHomeRelease").
+		SetUint16(&qualityConfig.HomeReleaseDaysBefore, "HomeReleaseDaysBefore").
+		SetUint16(&qualityConfig.TheatricalToHomeDays, "TheatricalToHomeDays")
 
 	// Parse nested configurations
 	reorder, err := createQualityReorderConfigs(index, c)

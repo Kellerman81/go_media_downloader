@@ -2,11 +2,14 @@ package api
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/gin-gonic/gin"
 )
 
 // TestHandleAccountSetting: a known setting is stored in the account's
@@ -75,9 +78,89 @@ func TestAccountSettingUpscale(t *testing.T) {
 		{settingSubLang, "", true},
 		{settingSubMode, "foreign", true},
 		{settingSubMode, "sometimes", false},
+		{settingPlayerSize, "", true},
+		{settingPlayerSize, "mini", true},
+		{settingPlayerSize, "fullscreen", true},
+		{settingPlayerSize, "huge", false},
+		{settingSkipIntro, "1", true},
+		{settingSkipIntro, "", true},
+		{settingSkipIntro, "yes", false},
 	} {
 		if got := accountSettingAllowed(tc.key, tc.value); got != tc.ok {
 			t.Errorf("%s=%q: %v", tc.key, tc.value, got)
 		}
+	}
+}
+
+// TestRenderPlayerSizeSetting: the saved size is preselected, the bigger
+// player (the default) stores as "".
+func TestRenderPlayerSizeSetting(t *testing.T) {
+	out := renderComponentToString(renderPlayerSizeSetting("fullwin", "save()"))
+	if !strings.Contains(out, `<option value="fullwin" selected>`) ||
+		!strings.Contains(out, `<option value="">`) ||
+		!strings.Contains(out, `name="player_size"`) {
+		t.Errorf("size select: %s", out)
+	}
+
+	if out := renderComponentToString(
+		renderPlayerSizeSetting("", "save()"),
+	); !strings.Contains(
+		out,
+		`<option value="" selected>`,
+	) {
+		t.Errorf("default not selected: %s", out)
+	}
+}
+
+// TestLastGridView: a page opened with only the group takes the account's
+// saved state of that group; with other parameters (a link) it doesn't.
+func TestLastGridView(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+	gin.SetMode(gin.TestMode)
+
+	if !accountSettingAllowed("view_lib_movie_EN", "filter=missing&sort=year&view=list") ||
+		accountSettingAllowed("view_other_x", "a=b") || accountSettingAllowed("view_lib_", "a=b") {
+		t.Fatal("view keys")
+	}
+
+	database.ExecN("insert into users (username, password_hash, role) values ('anna', 'x', 'user')")
+
+	if err := database.SetUserSetting(
+		"anna",
+		"view_lib_movie_EN",
+		"filter=missing&sort=year&page=4",
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	open := func(query string) (url.Values, bool) {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/library?"+query, nil)
+		c.Set(
+			"session",
+			&Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_EN"}},
+		)
+
+		return lastGridView(c, "lib", "movie_EN")
+	}
+
+	if v, ok := open(
+		"group=movie_EN",
+	); !ok || v.Get("sort") != "year" || v.Get("group") != "movie_EN" ||
+		v.Has("page") {
+		t.Errorf("saved view: %v %v", ok, v)
+	}
+
+	if v, ok := open(""); !ok || v.Get("filter") != "missing" {
+		t.Errorf("without a group in the address: %v %v", ok, v)
+	}
+
+	if _, ok := open("group=movie_EN&filter=all"); ok {
+		t.Error("a link with filters took the saved view")
 	}
 }

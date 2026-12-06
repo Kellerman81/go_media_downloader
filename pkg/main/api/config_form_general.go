@@ -24,6 +24,8 @@ func renderGeneralConfig(configv *config.GeneralConfig, csrfToken string) gompon
 			"General Configuration",
 			"Configure general application settings including logging, timeouts, paths, and basic operational parameters.",
 		),
+		renderTypeFilter(),
+		html.Script(gomponents.Raw(generalTestScript)),
 		html.Form(
 			html.Class("config-form"),
 
@@ -104,6 +106,10 @@ func renderGeneralConfigSections(
 					Addon: renderGenerateAPIKeyButton(group + "_WebAPIKey"),
 				},
 				{Name: "WebPortalEnabled", Type: "checkbox", Value: configv.WebPortalEnabled},
+				{Name: "PublicURL", Type: "text", Value: configv.PublicURL},
+				{Name: "RegistrationEnabled", Type: "checkbox", Value: configv.RegistrationEnabled},
+				{Name: "PasswordMinLength", Type: "number", Value: configv.PasswordMinLength},
+				{Name: "PasswordCharClasses", Type: "number", Value: configv.PasswordCharClasses},
 				{Name: "EnableFileWatcher", Type: "checkbox", Value: configv.EnableFileWatcher},
 			}, group, comments, displayNames),
 
@@ -181,6 +187,8 @@ func renderGeneralConfigSections(
 		// MetadataSources
 		renderConfigGroup("Metadata Sources", "metadata", false,
 			[]FormFieldDefinition{
+				{Name: "CertificationCountry", Type: "text", Value: configv.CertificationCountry},
+				{Name: "AgeLimitShowUnrated", Type: "checkbox", Value: configv.AgeLimitShowUnrated},
 				{Name: "MovieMetaSourceImdb", Type: "checkbox", Value: configv.MovieMetaSourceImdb},
 				{Name: "MovieMetaSourceTmdb", Type: "checkbox", Value: configv.MovieMetaSourceTmdb},
 				{Name: "MovieMetaSourceOmdb", Type: "checkbox", Value: configv.MovieMetaSourceOmdb},
@@ -282,6 +290,14 @@ func renderGeneralConfigSections(
 				{Name: "AcoustIDAPIKey", Type: "password", Value: configv.AcoustIDAPIKey},
 				{Name: "LastFMAPIKey", Type: "password", Value: configv.LastFMAPIKey},
 				{Name: "TheAudioDBAPIKey", Type: "password", Value: configv.TheAudioDBAPIKey},
+				{Name: "OpenSubtitlesAPIKey", Type: "password", Value: configv.OpenSubtitlesAPIKey},
+				{Name: "OpenSubtitlesUser", Type: "text", Value: configv.OpenSubtitlesUser},
+				{
+					Name:  "OpenSubtitlesPassword",
+					Type:  "password",
+					Value: configv.OpenSubtitlesPassword,
+				},
+				{Name: "ThePornDBAPIKey", Type: "password", Value: configv.ThePornDBAPIKey},
 			}, group, comments, displayNames),
 
 		// ProviderLimits
@@ -420,12 +436,19 @@ func renderGeneralConfigSections(
 			}, group, comments, displayNames),
 
 		// MediaServers
-		renderConfigGroup("Plex and Jellyfin Servers", "media_servers", false,
+		renderConfigGroup("Plex, Jellyfin and Emby Servers", "media_servers", false,
 			[]FormFieldDefinition{
 				{Name: "PlexServerURL", Type: "text", Value: configv.PlexServerURL},
 				{Name: "PlexToken", Type: "password", Value: configv.PlexToken},
 				{Name: "JellyfinServerURL", Type: "text", Value: configv.JellyfinServerURL},
 				{Name: "JellyfinToken", Type: "password", Value: configv.JellyfinToken},
+				{Name: "EmbyServerURL", Type: "text", Value: configv.EmbyServerURL},
+				{Name: "EmbyToken", Type: "password", Value: configv.EmbyToken},
+				{Name: "RefreshMediaServers", Type: "checkbox", Value: configv.RefreshMediaServers},
+				{Name: "MediaServerPathMap", Type: "array", Value: configv.MediaServerPathMap},
+				{Name: "PlexPathMap", Type: "array", Value: configv.PlexPathMap},
+				{Name: "JellyfinPathMap", Type: "array", Value: configv.JellyfinPathMap},
+				{Name: "EmbyPathMap", Type: "array", Value: configv.EmbyPathMap},
 			}, group, comments, displayNames),
 
 		// LibrarySettings
@@ -446,7 +469,7 @@ func renderGeneralConfigSections(
 					Type:  "select",
 					Value: configv.PlayerHWAccel,
 					Options: convertMapToSelectOptions(
-						map[string][]string{"options": {"none", "vaapi", "qsv"}},
+						map[string][]string{"options": {"none", "auto", "vaapi", "qsv", "nvenc"}},
 					),
 				},
 				{Name: "PlayerHWDevice", Type: "text", Value: configv.PlayerHWDevice},
@@ -542,6 +565,15 @@ func renderGeneralConfigSections(
 						map[string][]string{"options": syncDirections[1:]},
 					),
 				},
+				{Name: "WatchedSyncEmbyUser", Type: "text", Value: configv.WatchedSyncEmbyUser},
+				{
+					Name:  "WatchedSyncEmbyDirection",
+					Type:  "select",
+					Value: configv.WatchedSyncEmbyDirection,
+					Options: convertMapToSelectOptions(
+						map[string][]string{"options": syncDirections[1:]},
+					),
+				},
 				{
 					Name:  "WatchedSyncTraktDirection",
 					Type:  "select",
@@ -551,6 +583,7 @@ func renderGeneralConfigSections(
 					),
 				},
 				{Name: "WatchedAcrossGroups", Type: "checkbox", Value: configv.WatchedAcrossGroups},
+				{Name: "SuggestionsEnabled", Type: "checkbox", Value: configv.SuggestionsEnabled},
 			}, group, comments, displayNames),
 
 		// UserNotifications
@@ -562,6 +595,13 @@ func renderGeneralConfigSections(
 					Name:    "AdminContactNotifications",
 					Type:    "arrayselectarray",
 					Value:   configv.AdminContactNotifications,
+					Options: notificationOptions(),
+				},
+				{Name: "UploadDir", Type: "text", Value: configv.UploadDir},
+				{
+					Name:    "AdminUploadNotifications",
+					Type:    "arrayselectarray",
+					Value:   configv.AdminUploadNotifications,
 					Options: notificationOptions(),
 				},
 			}, group, comments, displayNames),
@@ -633,6 +673,7 @@ func renderGeneralConfigSections(
 					Value: configv.DisableParserStringMatch,
 				},
 				{Name: "UseFileBufferCopy", Type: "checkbox", Value: configv.UseFileBufferCopy},
+				{Name: "MinFreeSpaceGB", Type: "number", Value: configv.MinFreeSpaceGB},
 			}, group, comments, displayNames),
 
 		// PhotoSettings
@@ -669,6 +710,22 @@ func renderGeneralConfigSections(
 					Value: configv.ScreenScraperPassword,
 				},
 				{Name: "GameCoverLookups", Type: "number", Value: configv.GameCoverLookups},
+				{Name: "TheGamesDBKey", Type: "password", Value: configv.TheGamesDBKey},
+			}, group, comments, displayNames),
+
+		// ComicSettings
+		renderConfigGroup("Comics", "comics", false,
+			[]FormFieldDefinition{
+				{Name: "ComicVineKey", Type: "password", Value: configv.ComicVineKey},
+			}, group, comments, displayNames),
+
+		// BrandingSettings
+		renderConfigGroup("Branding", "branding", false,
+			[]FormFieldDefinition{
+				{Name: "BrandName", Type: "text", Value: configv.BrandName},
+				{Name: "BrandSubtitle", Type: "text", Value: configv.BrandSubtitle},
+				{Name: "BrandIcon", Type: "text", Value: configv.BrandIcon},
+				{Name: "BrandCSS", Type: "textarea", Value: configv.BrandCSS},
 			}, group, comments, displayNames),
 	)
 }

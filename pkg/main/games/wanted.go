@@ -92,6 +92,22 @@ var platformWords = map[string][]string{
 	"windows": {"pc", "windows", "win", "gog", "steam", "repack"},
 	"msx":     {"msx"},
 	"vectrex": {"vectrex"},
+	// Download-only consoles: the names scene releases use.
+	"dreamcast":  {"dreamcast", "dc"},
+	"gc":         {"ngc", "gamecube", "gc"},
+	"wii":        {"wii"},
+	"wiiu":       {"wiiu", "wii u"},
+	"switch":     {"nsw", "switch"},
+	"n3ds":       {"3ds"},
+	"ps2":        {"ps2", "playstation 2"},
+	"ps3":        {"ps3", "playstation 3"},
+	"ps4":        {"ps4", "playstation 4"},
+	"ps5":        {"ps5", "playstation 5"},
+	"psvita":     {"psv", "vita", "psvita"},
+	"xbox":       {"xbox"},
+	"xbox360":    {"xbox360", "x360", "xbox 360"},
+	"xboxone":    {"xboxone", "xbox one", "xone"},
+	"xboxseries": {"xboxsx", "xbox series", "xsx"},
 }
 
 // rejectWords mark releases that aren't the game itself.
@@ -184,15 +200,16 @@ func ReleaseScore(w *database.GameWanted, nzb *apiexternal_v2.Nzb) int {
 	return score
 }
 
-// SearchWanted searches the wanted games due (or one by id, at once) and
-// sends the best releases to the download clients.
-func SearchWanted(ctx context.Context, onlyID uint) {
+// SearchWanted searches the wanted games due (or one by id, at once; of
+// one game group when group isn't "") and sends the best releases to the
+// download clients.
+func SearchWanted(ctx context.Context, onlyID uint, group string) {
 	for _, w := range database.GameWantedByStatus(database.GameWantedOpen) {
 		if ctx.Err() != nil {
 			return
 		}
 
-		if onlyID != 0 && w.ID != onlyID {
+		if onlyID != 0 && w.ID != onlyID || group != "" && !strings.EqualFold(w.MediaGroup, group) {
 			continue
 		}
 
@@ -226,6 +243,255 @@ func searchOne(ctx context.Context, w *database.GameWanted) {
 		return
 	}
 
+	// With the platform in the query first: an indexer returns a limited
+	// number of results, and for a common title the right platform's
+	// release can be beyond them. Then the title alone (releases that name
+	// the platform differently, PC games in a PC category).
+	queries := []string{w.Title}
+	if words := platformWords[w.System]; len(words) > 0 {
+		queries = []string{w.Title + " " + words[0], w.Title}
+	}
+
+	var (
+		best   *apiexternal_v2.Nzbwithprio
+		bestQI *config.QualityIndexerConfig
+		errs   []string
+	)
+
+	for _, q := range queries {
+		if best, bestQI, errs = bestRelease(ctx, g.CfgQuality, w, q); best != nil {
+			break
+		}
+	}
+
+	if best == nil {
+		w.Message = "no fitting release found"
+		if len(errs) > 0 {
+			w.Message += " (" + strings.Join(errs, "; ") + ")"
+		}
+
+		database.SetGameWanted(w, true)
+
+		return
+	}
+
+	sendRelease(w, bestQI, best)
+}
+
+// sendRelease sends a release of a wanted game to the download client of
+// its indexer entry and notes the outcome on the wanted game.
+func sendRelease(
+	w *database.GameWanted,
+	qi *config.QualityIndexerConfig,
+	nzb *apiexternal_v2.Nzbwithprio,
+) {
+	dl := qi.CfgDownloader
+	if dl == nil {
+		w.Message = "unknown download client " + qi.TemplateDownloader
+		database.SetGameWanted(w, true)
+
+		return
+	}
+
+	category := qi.CategoryDownloader
+	if category == "" {
+		category = "games"
+	}
+
+	dronePath := ""
+	if qi.CfgPath != nil {
+		dronePath = qi.CfgPath.Path
+	}
+
+	if dl.DlType == "drone" && dronePath == "" {
+		w.Message = "the indexer of the quality profile has no template_path_nzb for " + dl.Name
+		database.SetGameWanted(w, true)
+
+		return
+	}
+
+	id, err := downloader.DownloadRelease(
+		dl,
+		qi.CfgIndexer,
+		category,
+		nzb.NZB.Title,
+		dronePath,
+		nzb,
+	)
+	if err != nil {
+		w.Message = "sending to " + dl.Name + " failed: " + err.Error()
+		database.SetGameWanted(w, true)
+
+		return
+	}
+
+	w.Status, w.ReleaseTitle, w.DownloadID, w.Message = database.GameWantedDownloading, nzb.NZB.Title, id, "sent to "+dl.Name
+	database.SetGameWanted(w, true)
+	logger.Logtype("info", 0).
+		Str("game", w.Title).
+		Str("release", nzb.NZB.Title).
+		Str("downloader", dl.Name).
+		Msg("Games: release sent")
+}
+
+// GameRelease is a release an indexer search found for a game.
+type GameRelease struct {
+	Title       string
+	Indexer     string // the indexer entry's name (of the quality)
+	DownloadURL string
+	Category    string
+	Size        int64
+	Torrent     bool
+	Score       int // <0: doesn't fit (title, platform, reject words, regex)
+}
+
+// SearchReleases searches the indexers of the game group's quality for a
+// game (with its platform first, like the wanted search) and returns every
+// release found, the fitting ones first, and the indexers' errors.
+func SearchReleases(
+	ctx context.Context,
+	g *config.MediaTypeConfig,
+	system, title string,
+) ([]GameRelease, []string) {
+	if g == nil || g.CfgQuality == nil || len(g.CfgQuality.Indexer) == 0 {
+		return nil, []string{"the game group has no quality profile with indexers"}
+	}
+
+	w := &database.GameWanted{System: system, Title: title}
+
+	queries := []string{title}
+	if words := platformWords[system]; len(words) > 0 {
+		queries = []string{title + " " + words[0], title}
+	}
+
+	var (
+		out  []GameRelease
+		errs []string
+		seen = make(map[string]bool)
+	)
+
+	for _, q := range queries {
+		for i := range g.CfgQuality.Indexer {
+			qi := &g.CfgQuality.Indexer[i]
+
+			idx := qi.CfgIndexer
+			if idx == nil || !idx.Enabled {
+				continue
+			}
+
+			cats := qi.CategoriesIndexer
+			if cats == "" {
+				cats = "1000,4000"
+			}
+
+			results, err := providers.EnsureIndexer(idx).QuerySearch(ctx, idx, q, cats)
+			if err != nil {
+				errs = append(errs, idx.Name+": "+err.Error())
+				continue
+			}
+
+			for j := range results {
+				nzb := &results[j].NZB
+				if seen[nzb.DownloadURL] {
+					continue
+				}
+
+				seen[nzb.DownloadURL] = true
+
+				score := ReleaseScore(w, nzb)
+				if !regexFits(qi.CfgRegex, nzb.Title) {
+					score = -1
+				}
+
+				out = append(out, GameRelease{
+					Title:       nzb.Title,
+					Indexer:     qi.TemplateIndexer,
+					DownloadURL: nzb.DownloadURL,
+					Category:    nzb.Category,
+					Size:        nzb.Size,
+					Torrent:     nzb.IsTorrent,
+					Score:       score,
+				})
+			}
+		}
+	}
+
+	slices.SortStableFunc(out, func(a, b GameRelease) int { return b.Score - a.Score })
+
+	return out, errs
+}
+
+// DownloadGameRelease sends a release found by SearchReleases to the
+// download client of its indexer entry and records the game as wanted and
+// downloading, so the import moves the finished download into the
+// collection. Systems outside the quality's wanted_system are refused.
+func DownloadGameRelease(
+	g *config.MediaTypeConfig,
+	system, title, user string,
+	r *GameRelease,
+) error {
+	if g == nil || g.CfgQuality == nil {
+		return errors.New("the game group has no quality profile")
+	}
+
+	if !g.CfgQuality.WantsSystem(system) {
+		return fmt.Errorf(
+			"the system %s is not in wanted_system of the quality profile %s",
+			system,
+			g.CfgQuality.Name,
+		)
+	}
+
+	var qi *config.QualityIndexerConfig
+
+	for i := range g.CfgQuality.Indexer {
+		if g.CfgQuality.Indexer[i].TemplateIndexer == r.Indexer {
+			qi = &g.CfgQuality.Indexer[i]
+		}
+	}
+
+	if qi == nil || qi.CfgIndexer == nil {
+		return fmt.Errorf("the quality profile has no indexer %s", r.Indexer)
+	}
+
+	w := &database.GameWanted{MediaGroup: g.Name, System: system, Title: title, AddedBy: user}
+	if _, err := database.AddGameWanted(w); err != nil {
+		return err
+	}
+
+	stored := database.FindGameWanted(g.Name, system, title)
+	if stored == nil {
+		return errors.New("the wanted game could not be stored")
+	}
+
+	nzb := &apiexternal_v2.Nzbwithprio{NZB: apiexternal_v2.Nzb{
+		Title:       r.Title,
+		DownloadURL: r.DownloadURL,
+		Category:    r.Category,
+		Size:        r.Size,
+		IsTorrent:   r.Torrent,
+		Indexer:     qi.CfgIndexer,
+		Quality:     g.CfgQuality,
+	}}
+
+	sendRelease(stored, qi, nzb)
+
+	if stored.Status != database.GameWantedDownloading {
+		return errors.New(stored.Message)
+	}
+
+	return nil
+}
+
+// bestRelease searches the quality's indexers for query and returns the
+// best fitting release of the wanted game (nil none) with its indexer, and
+// the indexers' errors.
+func bestRelease(
+	ctx context.Context,
+	quality *config.QualityConfig,
+	w *database.GameWanted,
+	query string,
+) (*apiexternal_v2.Nzbwithprio, *config.QualityIndexerConfig, []string) {
 	var (
 		best      *apiexternal_v2.Nzbwithprio
 		bestQI    *config.QualityIndexerConfig
@@ -233,8 +499,8 @@ func searchOne(ctx context.Context, w *database.GameWanted) {
 		errs      []string
 	)
 
-	for i := range g.CfgQuality.Indexer {
-		qi := &g.CfgQuality.Indexer[i]
+	for i := range quality.Indexer {
+		qi := &quality.Indexer[i]
 
 		idx := qi.CfgIndexer
 		if idx == nil {
@@ -251,7 +517,7 @@ func searchOne(ctx context.Context, w *database.GameWanted) {
 			cats = "1000,4000"
 		}
 
-		results, err := providers.EnsureIndexer(idx).QuerySearch(ctx, idx, w.Title, cats)
+		results, err := providers.EnsureIndexer(idx).QuerySearch(ctx, idx, query, cats)
 		if err != nil {
 			errs = append(errs, idx.Name+": "+err.Error())
 			continue
@@ -268,64 +534,7 @@ func searchOne(ctx context.Context, w *database.GameWanted) {
 		}
 	}
 
-	if best == nil {
-		w.Message = "no fitting release found"
-		if len(errs) > 0 {
-			w.Message += " (" + strings.Join(errs, "; ") + ")"
-		}
-
-		database.SetGameWanted(w, true)
-
-		return
-	}
-
-	dl := bestQI.CfgDownloader
-	if dl == nil {
-		w.Message = "unknown download client " + bestQI.TemplateDownloader
-		database.SetGameWanted(w, true)
-
-		return
-	}
-
-	category := bestQI.CategoryDownloader
-	if category == "" {
-		category = "games"
-	}
-
-	dronePath := ""
-	if bestQI.CfgPath != nil {
-		dronePath = bestQI.CfgPath.Path
-	}
-
-	if dl.DlType == "drone" && dronePath == "" {
-		w.Message = "the indexer of the quality profile has no template_path_nzb for " + dl.Name
-		database.SetGameWanted(w, true)
-
-		return
-	}
-
-	id, err := downloader.DownloadRelease(
-		dl,
-		bestQI.CfgIndexer,
-		category,
-		best.NZB.Title,
-		dronePath,
-		best,
-	)
-	if err != nil {
-		w.Message = "sending to " + dl.Name + " failed: " + err.Error()
-		database.SetGameWanted(w, true)
-
-		return
-	}
-
-	w.Status, w.ReleaseTitle, w.DownloadID, w.Message = database.GameWantedDownloading, best.NZB.Title, id, "sent to "+dl.Name
-	database.SetGameWanted(w, true)
-	logger.Logtype("info", 0).
-		Str("game", w.Title).
-		Str("release", best.NZB.Title).
-		Str("downloader", dl.Name).
-		Msg("Games: release sent")
+	return best, bestQI, errs
 }
 
 // stableAge is how long a finished download must be unchanged before it is
@@ -467,6 +676,10 @@ func targetDir(g *config.MediaTypeConfig, system string) (string, error) {
 		if SystemByID(system).EJS != "" && system != "dos" {
 			return filepath.Join(f.dir, system, "roms"), nil
 		}
+
+		if SystemByID(system).Folders {
+			return filepath.Join(f.dir, system), nil
+		}
 	}
 
 	return "", errors.New("no folder for system " + system)
@@ -516,15 +729,25 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 		return "", err
 	}
 
+	// One file takes the game's name when the group has a naming template;
+	// several keep theirs (a cue sheet names its bin files).
+	named := func(file string) string {
+		if strings.TrimSpace(g.Naming) == "" {
+			return filepath.Base(file)
+		}
+
+		return gameFileName(g, w) + strings.ToLower(filepath.Ext(file))
+	}
+
 	if !st.IsDir() {
-		return dest, moveFile(src, filepath.Join(dest, filepath.Base(src)))
+		return dest, moveFile(src, filepath.Join(dest, named(src)))
 	}
 
 	var files []string
 
 	_ = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() &&
-			!slices.Contains(skippedExts, strings.ToLower(filepath.Ext(p))) &&
+			!notGameFile(p, w.System) &&
 			!slices.Contains(
 				[]string{".sfv", ".nzb", ".par2", ".srr"},
 				strings.ToLower(filepath.Ext(p)),
@@ -541,17 +764,7 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 
 	pc := w.System == "windows" || w.System == "dos"
 	if pc && (len(files) != 1 || !strings.EqualFold(filepath.Ext(files[0]), ".zip")) {
-		name := w.Title
-		if w.Year > 0 {
-			name += fmt.Sprintf(" (%d)", w.Year)
-		}
-
-		target := filepath.Join(
-			dest,
-			strings.NewReplacer("/", "-", ":", " -", "?", "", "*", "", "\"", "'").
-				Replace(name)+
-				".zip",
-		)
+		target := filepath.Join(dest, gameFileName(g, w)+".zip")
 		if err := zipFolder(src, target); err != nil {
 			return "", err
 		}
@@ -559,8 +772,54 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 		return dest, os.RemoveAll(src)
 	}
 
+	// A dump of several files stays together, whole (PARAM.SFO, icons and
+	// data files belong to it), in a folder of the game's name.
+	if SystemByID(w.System).Folders {
+		files = files[:0]
+
+		_ = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() &&
+				!slices.Contains(releaseJunk, strings.ToLower(filepath.Ext(p))) {
+				files = append(files, p)
+			}
+
+			return nil
+		})
+	}
+
+	if SystemByID(w.System).Folders && len(files) > 1 {
+		dest = filepath.Join(dest, gameFileName(g, w))
+		if err := os.MkdirAll(dest, 0o755); err != nil {
+			return "", err
+		}
+
+		for _, f := range files {
+			rel, err := filepath.Rel(src, f)
+			if err != nil {
+				return "", err
+			}
+
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(dest, rel)), 0o755); err != nil {
+				return "", err
+			}
+
+			if err := moveFile(f, filepath.Join(dest, rel)); err != nil {
+				return "", err
+			}
+		}
+
+		_ = os.RemoveAll(src)
+
+		return dest, nil
+	}
+
 	for _, f := range files {
-		if err := moveFile(f, filepath.Join(dest, filepath.Base(f))); err != nil {
+		name := filepath.Base(f)
+		if len(files) == 1 {
+			name = named(f)
+		}
+
+		if err := moveFile(f, filepath.Join(dest, name)); err != nil {
 			return "", err
 		}
 	}
@@ -569,6 +828,9 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 
 	return dest, nil
 }
+
+// releaseJunk are the files of a release that aren't the game.
+var releaseJunk = []string{".sfv", ".nzb", ".par2", ".srr", ".nfo"}
 
 // moveFile moves a file, copying across file systems; an existing target
 // is not overwritten.
@@ -660,4 +922,44 @@ func zipFolder(dir, target string) error {
 	}
 
 	return os.Rename(target+".part", target)
+}
+
+// CollectionKnows reports for found games (Add Media's IGDB search) whether
+// a group already has them on a system: a file of the game (by IGDB ID, or
+// by title, as file names give it) or a wanted entry.
+func CollectionKnows(group, system string) func(igdbID uint, name string) (have, wanted bool) {
+	type row struct {
+		Title  string `db:"title"`
+		IgdbID uint   `db:"igdb_id"`
+	}
+
+	haveIDs, haveTitles := map[uint]bool{}, map[string]bool{}
+
+	for _, r := range database.StructscanT[row](false, 0,
+		"select distinct title, igdb_id from games where media_group = ? collate nocase and system = ?", &group, &system) {
+		if r.IgdbID > 0 {
+			haveIDs[r.IgdbID] = true
+		}
+
+		haveTitles[matchKey(r.Title)] = true
+	}
+
+	wantedIDs, wantedTitles := map[uint]bool{}, map[string]bool{}
+
+	for _, r := range database.StructscanT[row](false, 0,
+		"select title, igdb_id from game_wanted where media_group = ? collate nocase and system = ?", &group, &system) {
+		if r.IgdbID > 0 {
+			wantedIDs[r.IgdbID] = true
+		}
+
+		wantedTitles[matchKey(r.Title)] = true
+	}
+
+	return func(igdbID uint, name string) (bool, bool) {
+		key := matchKey(name)
+
+		return (igdbID > 0 && haveIDs[igdbID]) ||
+				haveTitles[key], (igdbID > 0 && wantedIDs[igdbID]) ||
+				wantedTitles[key]
+	}
 }

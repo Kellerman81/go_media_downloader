@@ -29,6 +29,7 @@ type ListEvent struct {
 	Dbmovie     database.Dbmovie
 	Dbserie     database.Dbserie
 	Dbbook      database.Dbbook
+	Dbcomic     database.Dbcomic
 	Dbaudiobook database.Dbaudiobook
 	Dbalbum     database.Dbalbum
 }
@@ -67,6 +68,14 @@ func fillListEvent(e *ListEvent, isType uint) bool {
 		e.Type, e.Title, e.Year, e.Identifier = "book", e.Dbbook.Title, yearString(
 			int(e.Dbbook.Year),
 		), e.Dbbook.ISBN13
+
+	case config.MediaTypeComic:
+		if e.Dbcomic.GetDbcomicByIDP(&e.DBID) != nil {
+			return false
+		}
+
+		e.Type, e.Title, e.Year = "comic", e.Dbcomic.Title, yearString(int(e.Dbcomic.Year))
+		e.Identifier = e.Dbcomic.ComicvineID
 
 	case config.MediaTypeAudiobook:
 		if e.Dbaudiobook.GetDbaudiobookByIDP(&e.DBID) != nil {

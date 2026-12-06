@@ -22,14 +22,17 @@ func TestGetBookBestsellers_SpiegelHardcoverBelletristik(t *testing.T) {
 	}
 
 	cfgList := &config.ListsConfig{
-		Name:     "spiegel-hardcover-belletristik",
-		ListType: "bookbestsellers",
-		Enabled:  true,
-		URL:      "https://www.bestsellerliste.de/spiegel-bestseller-hardcover-belletristik/",
-
-		ChartEntryNodeXPath: "//ol[contains(@class,'list')]/li",
-		ChartTitleXPath:     ".//span[@class='title']",
-		ChartArtistXPath:    ".//span[@class='author']",
+		ListBaseSettings: config.ListBaseSettings{
+			Name:     "spiegel-hardcover-belletristik",
+			ListType: "bookbestsellers",
+			Enabled:  true,
+			URL:      "https://www.bestsellerliste.de/spiegel-bestseller-hardcover-belletristik/",
+		},
+		ListChartSettings: config.ListChartSettings{
+			ChartEntryNodeXPath: "//ol[contains(@class,'list')]/li",
+			ChartTitleXPath:     ".//span[@class='title']",
+			ChartArtistXPath:    ".//span[@class='author']",
+		},
 	}
 
 	list := &config.MediaListsConfig{
@@ -75,17 +78,26 @@ func TestGetBookBestsellersAudiobookConfig(t *testing.T) {
 	list := &config.MediaListsConfig{
 		Name: "spiegel-hardcover-belletristik",
 		CfgList: &config.ListsConfig{
-			ListType:            "bookbestsellers",
-			URL:                 srv.URL,
-			ChartEntryNodeXPath: "//ol[contains(@class,'list')]/li",
-			ChartTitleXPath:     ".//span[@class='title']",
-			ChartArtistXPath:    ".//span[@class='author']",
+			ListBaseSettings: config.ListBaseSettings{ListType: "bookbestsellers", URL: srv.URL},
+			ListChartSettings: config.ListChartSettings{
+				ChartEntryNodeXPath: "//ol[contains(@class,'list')]/li",
+				ChartTitleXPath:     ".//span[@class='title']",
+				ChartArtistXPath:    ".//span[@class='author']",
+			},
 		},
 	}
 
 	want := []config.ManualConfig{
-		{Name: "Der Nachtzug", AuthorName: "Sebastian Fitzek", SingleTitle: true},
-		{Name: "A Court of Splintered Harmony", AuthorName: "Sarah J. Maas", SingleTitle: true},
+		{
+			ManualEntrySettings: config.ManualEntrySettings{Name: "Der Nachtzug"},
+			ManualBookSettings:  config.ManualBookSettings{AuthorName: "Sebastian Fitzek"},
+			SingleTitle:         true,
+		},
+		{
+			ManualEntrySettings: config.ManualEntrySettings{Name: "A Court of Splintered Harmony"},
+			ManualBookSettings:  config.ManualBookSettings{AuthorName: "Sarah J. Maas"},
+			SingleTitle:         true,
+		},
 	}
 
 	for _, tc := range []struct {
@@ -118,8 +130,10 @@ func TestGetBookBestsellersAudiobookConfig(t *testing.T) {
 					tc.isType,
 					i,
 					config.ManualConfig{
-						Name:        got[i].Name,
-						AuthorName:  got[i].AuthorName,
+						ManualEntrySettings: config.ManualEntrySettings{Name: got[i].Name},
+						ManualBookSettings: config.ManualBookSettings{
+							AuthorName: got[i].AuthorName,
+						},
 						SingleTitle: got[i].SingleTitle,
 					},
 					want[i],
@@ -139,18 +153,20 @@ func TestGetMusicCharts_OffizielleChartsCompilations(t *testing.T) {
 	}
 
 	cfgList := &config.ListsConfig{
-		Name:     "offiziellecharts-compilations",
-		ListType: "musiccharts",
-		Enabled:  true,
-		URL:      "https://www.offiziellecharts.de/charts/compilation/",
-
-		ChartEntryNodeXPath: "//tr[contains(@class,'drill-down-link')]",
-		ChartTitleXPath:     ".//span[@class='info-artist']",
-		ChartArtistXPath:    "",
-		ChartDefaultArtist:  "Various Artists",
-
-		ChartDateURLPattern: "https://www.offiziellecharts.de/charts/compilation/for-date-{date}",
-		ChartDateFormat:     "timestamp_ms",
+		ListBaseSettings: config.ListBaseSettings{
+			Name:     "offiziellecharts-compilations",
+			ListType: "musiccharts",
+			Enabled:  true,
+			URL:      "https://www.offiziellecharts.de/charts/compilation/",
+		},
+		ListChartSettings: config.ListChartSettings{
+			ChartEntryNodeXPath: "//tr[contains(@class,'drill-down-link')]",
+			ChartTitleXPath:     ".//span[@class='info-artist']",
+			ChartArtistXPath:    "",
+			ChartDefaultArtist:  "Various Artists",
+			ChartDateURLPattern: "https://www.offiziellecharts.de/charts/compilation/for-date-{date}",
+			ChartDateFormat:     "timestamp_ms",
+		},
 	}
 
 	list := &config.MediaListsConfig{

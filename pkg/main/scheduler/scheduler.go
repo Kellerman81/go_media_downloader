@@ -51,7 +51,8 @@ var (
 // mediaJobNames are the per-media-config schedules, in registration order.
 var mediaJobNames = []string{
 	"refreshseriesfull", "refreshseriesinc", "refreshmoviesfull", "refreshmoviesinc",
-	"refreshbooksfull", "refreshbooksinc", "refreshaudiobooksfull", "refreshaudiobooksinc",
+	"refreshbooksfull", "refreshbooksinc", "refreshcomicsfull", "refreshcomicsinc",
+	"refreshaudiobooksfull", "refreshaudiobooksinc",
 	"refreshmusicfull", "refreshmusicinc",
 	logger.StrSearchMissingInc, logger.StrSearchMissingFull, logger.StrSearchUpgradeInc,
 	logger.StrSearchUpgradeFull, logger.StrSearchMissingIncTitle, logger.StrSearchMissingFullTitle,
@@ -231,7 +232,10 @@ func collectSchedules() []scheduleSpec {
 		{watchedSyncInterval(), "", "Sync Watched State", worker.QueueFeeds, "SyncWatchedState"},
 		{hoursIf(len(config.GetSettingsPictureAll()) > 0, config.GetSettingsGeneral().PhotoScanHours), "", "Scan Photos", worker.QueueData, "ScanPhotos"},
 		{hoursIf(len(config.GetSettingsGameAll()) > 0, config.GetSettingsGeneral().GameScanHours), "", "Scan Games", worker.QueueData, "ScanGames"},
+		{map[bool]string{true: "6h"}[config.GetSettingsGeneral().TheMovieDBApiKey != ""], "", "Fill Age Ratings", worker.QueueData, "FillAgeRatings"},
 		{map[bool]string{true: "30m"}[len(config.GetSettingsGameAll()) > 0], "", "Games: Downloads and Covers", worker.QueueFeeds, "GameDownloads"},
+		{exportsInterval(), "", "Run Exports", worker.QueueFeeds, "RunExports"},
+		{map[bool]string{true: "24h"}[config.GetSettingsGeneral().SuggestionsEnabled], "", "Find Suggestions", worker.QueueFeeds, "FindSuggestions"},
 	} {
 		if g.interval == "" && g.cron == "" {
 			continue
@@ -276,6 +280,18 @@ func watchedSyncInterval() string {
 	}
 
 	return "6h"
+}
+
+// exportsInterval checks every 15 minutes for exports whose interval is
+// over (utils.RunDueExports), while an enabled export has one.
+func exportsInterval() string {
+	for _, e := range config.GetSettingsExportAll() {
+		if e.Enabled && strings.TrimSpace(e.Interval) != "" {
+			return "15m"
+		}
+	}
+
+	return ""
 }
 
 // hoursIf is an interval of hours (12 when not set), "" when off: the
@@ -357,12 +373,13 @@ func mediaSchedule(
 			return def.IntervalFeedsRefreshMovies, def.CronFeedsRefreshMovies
 		}
 
-	case "refreshbooksfull":
+	// Comics follow the book refresh intervals.
+	case "refreshbooksfull", "refreshcomicsfull":
 		if def != nil {
 			return def.IntervalFeedsRefreshBooksFull, def.CronFeedsRefreshBooksFull
 		}
 
-	case "refreshbooksinc":
+	case "refreshbooksinc", "refreshcomicsinc":
 		if def != nil {
 			return def.IntervalFeedsRefreshBooks, def.CronFeedsRefreshBooks
 		}
@@ -492,6 +509,13 @@ func dispatchCron(s scheduleSpec, cronstr string) (uint32, bool) {
 	logger.Logtype("debug", 0).Str("name", s.name).Str("cron", cronstr).Msg("Cron added")
 
 	return id, true
+}
+
+// ValidInterval reports why a scheduler interval can't be used (nil: it
+// can; the config check).
+func ValidInterval(s string) error {
+	_, err := parseInterval(s)
+	return err
 }
 
 // parseInterval parses a scheduler interval: Go duration syntax ("90m",

@@ -32,13 +32,15 @@ func TestSeriesConfigPath(t *testing.T) {
 
 func TestMarshalSeriesConfig(t *testing.T) {
 	in := &config.MainManualConfig{Config: []config.ManualConfig{
-		{Name: "12 Monkeys", TvdbID: 272644},
+		{ManualEntrySettings: config.ManualEntrySettings{Name: "12 Monkeys", TvdbID: 272644}},
 		{
-			Name:          "Atlantis 2013",
-			TvdbID:        248596,
-			AlternateName: []string{"Atlantis (2013)"},
-			DontSearch:    true,
-			Source:        "tvdb",
+			ManualEntrySettings: config.ManualEntrySettings{
+				Name:          "Atlantis 2013",
+				TvdbID:        248596,
+				AlternateName: []string{"Atlantis (2013)"},
+				DontSearch:    true,
+				Source:        "tvdb",
+			},
 		},
 	}}
 
@@ -115,7 +117,13 @@ dont_search = false
 
 	// Editing: a value differing from the default becomes explicit, one equal
 	// to it stays unset.
-	edited := config.ManualConfig{Name: "Unset", Identifiedby: "ep", DontSearch: true}
+	edited := config.ManualConfig{
+		ManualEntrySettings: config.ManualEntrySettings{
+			Name:         "Unset",
+			Identifiedby: "ep",
+			DontSearch:   true,
+		},
+	}
 	markSeriesOverrides(&edited, &cfg.Global)
 
 	if !edited.Explicit.Has("identifiedby") || edited.Explicit.Has("dont_search") {
@@ -123,7 +131,13 @@ dont_search = false
 	}
 
 	// Built-in defaults posted back for an unset field stay unset.
-	plain := config.ManualConfig{Name: "P", Source: "tvdb", Identifiedby: "ep"}
+	plain := config.ManualConfig{
+		ManualEntrySettings: config.ManualEntrySettings{
+			Name:         "P",
+			Source:       "tvdb",
+			Identifiedby: "ep",
+		},
+	}
 	markSeriesOverrides(&plain, &config.ManualGlobalConfig{})
 
 	if plain.Source != "" || plain.Identifiedby != "" {
@@ -266,7 +280,9 @@ func TestHandleSeriesConfigCreate(t *testing.T) {
 
 	// Saving entries keeps the kind marker.
 	if err := saveSeriesConfigFile("audio_new.toml", &config.MainManualConfig{
-		Config: []config.ManualConfig{{Name: "Some Author"}},
+		Config: []config.ManualConfig{
+			{ManualEntrySettings: config.ManualEntrySettings{Name: "Some Author"}},
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -296,5 +312,85 @@ func TestHandleSeriesConfigCreate(t *testing.T) {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("page lacks %s", want)
 		}
+	}
+}
+
+// TestSeriesConfigComics: a comic file is created and saved with its kind,
+// keeps the comic fields and lists their numbers.
+func TestSeriesConfigComics(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	if err := os.Mkdir("config", 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	w := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(w)
+	ctx.Request = httptest.NewRequest(
+		http.MethodPost,
+		"/",
+		strings.NewReader(url.Values{"name": {"comics"}, "kind": {"comic"}}.Encode()),
+	)
+	ctx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	if handleSeriesConfigCreate(ctx); ctx.Writer.Status() != http.StatusSeeOther {
+		t.Fatalf("create: %d", ctx.Writer.Status())
+	}
+
+	entry := config.ManualConfig{
+		ManualEntrySettings: config.ManualEntrySettings{Name: "Saga"},
+		ManualComicSettings: config.ManualComicSettings{
+			ComicNumbers: "1-12, 15",
+			ComicUnit:    "volume",
+			ComicKind:    "comic",
+			ComicYear:    2012,
+		},
+	}
+	if err := saveSeriesConfigFile(
+		"comics.toml",
+		&config.MainManualConfig{Config: []config.ManualConfig{entry}},
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := loadSeriesConfigFile("comics.toml")
+	if err != nil || len(cfg.Config) != 1 || cfg.Config[0].ComicNumbers != "1-12, 15" ||
+		cfg.Config[0].ComicUnit != "volume" ||
+		cfg.Config[0].ComicKind != "comic" ||
+		cfg.Config[0].ComicYear != 2012 {
+		t.Fatalf("loaded: %+v %v", cfg, err)
+	}
+
+	files, _ := getSeriesConfigFiles()
+	if len(files) != 1 || files[0].Kind != "comic" {
+		t.Fatalf("files: %+v", files)
+	}
+
+	out := renderComponentToString(renderSeriesList("comics.toml", "comic", cfg.Config, "tok"))
+	if !strings.Contains(out, "1-12, 15 volume") || !strings.Contains(out, "Numbers") {
+		t.Errorf("list: %s", out)
+	}
+}
+
+// TestSeriesConfigFilterBrandID: the project1service brand filter is in
+// the form and survives a save.
+func TestSeriesConfigFilterBrandID(t *testing.T) {
+	comments, names := getSerieConfigMetadata()
+
+	form := renderComponentToString(renderSeriesConfigSections(
+		&config.ManualConfig{ManualScraperSettings: config.ManualScraperSettings{FilterBrandID: 42}},
+		"series", "serie", comments, names))
+	if !strings.Contains(form, `name="serie_FilterBrandID"`) || !strings.Contains(form, `value="42"`) {
+		t.Error("form lacks filter_brand_id")
+	}
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/",
+		strings.NewReader(url.Values{"serie_Name": {"x"}, "serie_FilterBrandID": {"42"}}.Encode()))
+	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	if s := parseSerieConfigForm(c); s.FilterBrandID != 42 {
+		t.Errorf("saved filter_brand_id %d", s.FilterBrandID)
 	}
 }

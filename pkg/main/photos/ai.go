@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -532,4 +533,70 @@ func FaceImage(ctx context.Context, f *database.PictureFace) (string, error) {
 	}
 
 	return out, os.Rename(tmp, out)
+}
+
+// ErrAnalyzing: the analysis is running, which keeps the persons in memory.
+var ErrAnalyzing = errors.New("the picture analysis is running")
+
+// MoveFace gives one face another person: the person with the name (a new
+// one when nobody has it), or a new unknown person for "". The means of
+// both persons follow, so later scans match their faces correctly.
+func MoveFace(faceID uint, name string) error {
+	if !analyzeMu.TryLock() {
+		return ErrAnalyzing
+	}
+
+	defer analyzeMu.Unlock()
+
+	f, err := database.GetPictureFace(faceID)
+	if err != nil || f == nil || f.ID == 0 {
+		return fmt.Errorf("face %d: %w", faceID, logger.ErrNotFound)
+	}
+
+	target := uint(0)
+	if name != "" {
+		target = database.PicturePersonByName(name)
+	}
+
+	if target == f.PersonID && target != 0 {
+		return nil
+	}
+
+	if target == 0 {
+		target = database.AddPicturePerson(f.Embedding)
+		if target == 0 {
+			return fmt.Errorf("new person for face %d: %w", faceID, logger.ErrNotFound)
+		}
+
+		if name != "" {
+			database.NamePicturePerson(target, name)
+		}
+	}
+
+	old := f.PersonID
+	database.SetPictureFacePerson(f.ID, target)
+
+	for _, id := range []uint{old, target} {
+		embs := database.PicturePersonEmbeddings(id)
+		if len(embs) == 0 {
+			continue
+		}
+
+		var mean []float32
+
+		for _, b := range embs {
+			v := normalize(bytesVec(b))
+			if mean == nil {
+				mean = make([]float32, len(v))
+			}
+
+			for i := range min(len(v), len(mean)) {
+				mean[i] += v[i]
+			}
+		}
+
+		database.UpdatePicturePerson(id, vecBytes(normalize(mean)), len(embs))
+	}
+
+	return nil
 }

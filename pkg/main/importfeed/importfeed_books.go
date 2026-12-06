@@ -3,6 +3,7 @@ package importfeed
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -165,6 +166,9 @@ func fetchGoodreadsAuthorBooks(
 	return all
 }
 
+// openLibraryAuthorKey is an OpenLibrary author key (OL229268A).
+var openLibraryAuthorKey = regexp.MustCompile(`^OL\d+A$`)
+
 // importBooksByAuthor imports all books by an author.
 func importBooksByAuthor(
 	ctx context.Context,
@@ -187,6 +191,13 @@ func importBooksByAuthor(
 
 	if book.AuthorName != "" {
 		authorName = book.AuthorName
+	}
+
+	// An OpenLibrary author key (the series config editor's search) picks
+	// the author among namesakes; any other ID is a Goodreads one.
+	olKey := ""
+	if openLibraryAuthorKey.MatchString(authorID) {
+		olKey, authorID = authorID, ""
 	}
 
 	// Try to get author's books from providers
@@ -215,7 +226,7 @@ func importBooksByAuthor(
 	// 100 search hits), with an edition in English or the group's metadata
 	// language, each title once.
 	if authorName != "" {
-		books, err := olProvider.AuthorWorks(ctx, authorName, authorWorkLanguages(cfgp))
+		books, err := olProvider.AuthorWorks(ctx, authorName, olKey, authorWorkLanguages(cfgp))
 		if err == nil {
 			for i := range books {
 				if err := logger.CheckContextEnded(ctx); err != nil {

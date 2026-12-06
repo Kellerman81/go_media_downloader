@@ -5,11 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/comics"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -25,6 +27,8 @@ const (
 	MediaSourceTvdb        = "tvdb"
 	MediaSourceTrakt       = "trakt"
 	MediaSourceOpenLibrary = "openlibrary"
+	MediaSourceComicVine   = "comicvine"
+	MediaSourceAniList     = "anilist"
 )
 
 const (
@@ -61,6 +65,8 @@ type MediaQuery struct {
 	Identifier string
 	Season     string
 	Episodes   []int
+	// File is the file's name (comics read series and number from it).
+	File string
 }
 
 // MediaField is one row of a candidate's field comparison.
@@ -104,6 +110,15 @@ type MediaCandidate struct {
 	Episodes   []MediaEpisode
 
 	altTitles []string
+	// comic is the series a provider's comic candidate is imported from.
+	comic *comicCandidate
+}
+
+// comicCandidate is what importing a comic candidate needs: the file's
+// series, number and unit, and the provider's series.
+type comicCandidate struct {
+	name   comics.Name
+	series ComicSeries
 }
 
 // MediaCandidateSet is the scored candidates of one file.
@@ -162,11 +177,15 @@ type mediaExt struct {
 // safe for concurrent use.
 type MediaSearchCache struct {
 	results map[string][]mediaExt
+	comics  map[string][]ComicSeriesResult
 }
 
 // NewMediaSearchCache returns an empty search cache.
 func NewMediaSearchCache() *MediaSearchCache {
-	return &MediaSearchCache{results: make(map[string][]mediaExt)}
+	return &MediaSearchCache{
+		results: make(map[string][]mediaExt),
+		comics:  make(map[string][]ComicSeriesResult),
+	}
 }
 
 type mediaCollector struct {
@@ -216,6 +235,8 @@ func FindMediaCandidates(
 		col.serieCandidates()
 	case config.MediaTypeBook:
 		col.bookCandidates()
+	case config.MediaTypeComic:
+		col.comicCandidates()
 	}
 
 	for _, c := range col.out {
@@ -321,6 +342,29 @@ func (col *mediaCollector) addDB(dbid uint, source string) *MediaCandidate {
 
 		c.altTitles = database.GetrowsN[string](false, mediaAltTitleLimit,
 			"select title from dbbook_titles where dbbook_id = ? and title != '' limit 30", dbid)
+
+	case config.MediaTypeComic:
+		var cv, al string
+
+		database.GetdatarowArgs(
+			"select coalesce(title, ''), coalesce(year, 0), coalesce(comicvine_id, ''), coalesce(anilist_id, ''), coalesce(publisher, '') from dbcomics where id = ?",
+			dbid,
+			&c.Title,
+			&c.Year,
+			&cv,
+			&al,
+			&c.Author,
+		)
+
+		switch {
+		case cv != "":
+			c.ExternalID = MediaSourceComicVine + ":" + cv
+		case al != "":
+			c.ExternalID = MediaSourceAniList + ":" + al
+		}
+
+		c.altTitles = database.GetrowsN[string](false, mediaAltTitleLimit,
+			"select title from dbcomic_titles where dbcomic_id = ? and title != '' limit 30", dbid)
 	}
 
 	c.MediaID, c.ListName = mediaListEntry(col.cfgp, dbid)
@@ -637,9 +681,10 @@ func (col *mediaCollector) serieCandidates() {
 		)
 	}
 
-	if tvdbp := providers.GetTVDB(); tvdbp != nil {
+	// TVDB's search needs a login: TMDB finds the shows and their TVDB IDs.
+	if providers.GetTMDB() != nil && config.GetSettingsGeneral().TheMovieDBApiKey != "" {
 		col.addSearch(MediaSourceTvdb, q.Title, func() []mediaExt {
-			res, err := tvdbp.SearchSeries(ctx, q.Title, 0)
+			res, err := providers.TMDBSeriesTVDB(ctx, q.Title, mediaProviderLimit)
 			return seriesExts(res, err, MediaSourceTvdb, q.Title)
 		}, serieDBIDByTvdb)
 	}
@@ -725,6 +770,8 @@ func mediaListTable(isType uint) (string, string) {
 		return "series", "dbserie_id"
 	case config.MediaTypeBook:
 		return "books", "dbbook_id"
+	case config.MediaTypeComic:
+		return "comics", "dbcomic_id"
 	}
 
 	return "", ""
@@ -827,6 +874,78 @@ func (col *mediaCollector) bookCandidates() {
 	}, bookDBIDByISBN)
 }
 
+// ── Comics ───────────────────────────────────────────────────────────────────
+
+// comicCandidates are the comics of the file's series in the database (the
+// same number first) and the series Comic Vine and AniList know by its name,
+// as the comic of the file's number.
+func (col *mediaCollector) comicCandidates() {
+	name := filepath.Base(col.q.File)
+	if name == "" || name == "." {
+		name = col.q.Title
+	}
+
+	n := comics.ParseName(name)
+	if n.Title == "" {
+		return
+	}
+
+	slug := logger.StringToSlugCached(n.Title)
+	number := n.Number
+
+	if id := database.FindDbcomic(slug, number); id != 0 {
+		col.addDB(id, PreviewSourceDatabase)
+	}
+
+	col.addDBRows(
+		"select id from dbcomics where slug = ?1 or slug = ?2 union select dbcomic_id from dbcomic_titles where slug = ?1 limit 10",
+		&slug,
+		logger.StringToSlugCached(comics.ComicTitle(n.Title, number, n.Unit)),
+	)
+
+	key := MediaSourceComicVine + "|" + slug
+
+	results, ok := col.cache.comics[key]
+	if !ok && col.ctx.Err() == nil {
+		var err error
+
+		results, err = SearchComicSeries(col.ctx, n.Title)
+		if err != nil {
+			logger.Logtype("debug", 1).Err(err).Str(logger.StrTitle, n.Title).
+				Msg("match preview: comic series search failed")
+		}
+
+		col.cache.comics[key] = results
+	}
+
+	for i := range results[:min(len(results), mediaProviderLimit)] {
+		s := results[i].ComicSeries
+
+		source, id := MediaSourceComicVine, s.ComicvineVolumeID
+		if id == "" {
+			source, id = MediaSourceAniList, s.AnilistID
+		}
+
+		extID := source + ":volume:" + id
+		if id == "" || col.byExt[extID] != nil {
+			continue
+		}
+
+		c := &MediaCandidate{
+			Key:        source + ":" + id,
+			Source:     source,
+			ExternalID: extID,
+			Title:      comics.ComicTitle(s.Name, number, n.Unit),
+			Year:       s.Year,
+			Author:     s.Publisher,
+			comic:      &comicCandidate{name: n, series: s},
+		}
+
+		col.byExt[extID] = c
+		col.out = append(col.out, c)
+	}
+}
+
 // ── Scoring ──────────────────────────────────────────────────────────────────
 
 func yearString(y int) string {
@@ -855,6 +974,9 @@ func mediaIDs(q *MediaQuery, c *MediaCandidate) (string, string, string) {
 		}
 
 		return "TVDB", strconv.Itoa(q.Tvdb), c.ExternalID
+
+	case config.MediaTypeComic:
+		return "ID", "", c.ExternalID
 
 	default:
 		norm := strings.NewReplacer("-", "", " ", "")
@@ -1006,7 +1128,7 @@ func ImportMediaCandidate(
 		return MediaImport{MediaID: c.MediaID, DBID: c.DBID, ListName: c.ListName}, nil
 	}
 
-	if c.ExternalID == "" {
+	if c.ExternalID == "" && c.comic == nil {
 		return MediaImport{}, errMediaNoID
 	}
 
@@ -1024,13 +1146,22 @@ func ImportMediaCandidate(
 		dbid, err = JobImportMovies(c.ExternalID, cfgp, listid, true, false)
 	case config.MediaTypeSeries:
 		err = JobImportDBSeries(ctx, &config.ManualConfig{
-			Name:   c.Title,
-			TvdbID: logger.StringToInt(c.ExternalID),
+			ManualEntrySettings: config.ManualEntrySettings{
+				Name:   c.Title,
+				TvdbID: logger.StringToInt(c.ExternalID),
+			},
 		}, 0, cfgp, listid)
 		dbid = serieDBIDByTvdb(c.ExternalID)
 
 	case config.MediaTypeBook:
 		dbid, err = JobImportBooks(ctx, c.ExternalID, cfgp, listid, true)
+	case config.MediaTypeComic:
+		if c.comic == nil {
+			return MediaImport{}, errPreviewNotImportable
+		}
+
+		dbid, err = AddComic(cfgp, listid, c.comic.name.Title, c.comic.name, &c.comic.series)
+
 	default:
 		return MediaImport{}, errPreviewNotImportable
 	}

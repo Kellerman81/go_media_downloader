@@ -227,6 +227,9 @@ type ParseInfo struct {
 	Audio      string `json:"audio,omitempty"`
 	RuntimeStr string `json:"-"`
 	TempTitle  string
+	// ComicInfo: Title (and Year) of a comic come from the archive's
+	// ComicInfo.xml, not from the file name.
+	ComicInfo bool
 	// Identifier is an identifier string
 	Identifier string `json:"identifier,omitempty"`
 	// TitleMatched: the episode was found by its title (MatchEpisodeByTitle),
@@ -283,6 +286,10 @@ type ParseInfo struct {
 	DbbookID uint `json:"dbbookid,omitempty"`
 	// BookID is the application ID of the book
 	BookID uint `json:"bookid,omitempty"`
+	// DbcomicID is the database ID of the comic
+	DbcomicID uint `json:"dbcomicid,omitempty"`
+	// ComicID is the application ID of the comic
+	ComicID uint `json:"comicid,omitempty"`
 	// DbaudiobookID is the database ID of the audiobook
 	DbaudiobookID uint `json:"dbaudiobookid,omitempty"`
 	// AudiobookID is the application ID of the audiobook
@@ -837,6 +844,8 @@ func GetDBIDofType(isType uint, m *ParseInfo) uint {
 		return m.DbserieID
 	case config.MediaTypeBook:
 		return m.DbbookID
+	case config.MediaTypeComic:
+		return m.DbcomicID
 	case config.MediaTypeAudiobook:
 		return m.DbaudiobookID
 	case config.MediaTypeMusic:
@@ -3695,19 +3704,34 @@ func (m *ParseInfo) IsAudioFormatWanted(quality *config.QualityConfig) bool {
 	return false
 }
 
-// IsAudioBitrateAcceptable checks if the audio bitrate meets the minimum requirement.
-// Returns true if bitrate >= minimum or if no minimum is set (0).
+// IsAudioBitrateAcceptable checks if the audio bitrate meets the minimum
+// requirement (min_audio_bitrate). No minimum, a lossless release (its
+// bitrate varies with the content) and a release that names no bitrate pass.
 func (m *ParseInfo) IsAudioBitrateAcceptable(quality *config.QualityConfig) bool {
-	if quality == nil || quality.MinAudioBitrate <= 0 {
-		return true // No minimum, allow all
+	if quality == nil || quality.MinAudioBitrate <= 0 || m.AudioBitrate <= 0 {
+		return true
 	}
 
-	// For lossless formats, always accept (bitrate varies with content)
-	if logger.SlicesContainsI(losslessAudioFormats, m.AudioFormat) {
+	if m.IsLossless() {
 		return true
 	}
 
 	return m.AudioBitrate >= quality.MinAudioBitrate
+}
+
+// losslessWordRe finds a lossless format named in a release or file name.
+var losslessWordRe = regexp.MustCompile(
+	`(?i)(?:^|[^a-z0-9])(?:flac|alac|wav|aiff|ape|wavpack|dsd|dsf|lossless)(?:[^a-z0-9]|$)`,
+)
+
+// IsLossless reports whether the release is lossless: by its audio format,
+// else by a lossless format its name mentions.
+func (m *ParseInfo) IsLossless() bool {
+	if m.AudioFormat != "" {
+		return logger.SlicesContainsI(losslessAudioFormats, m.AudioFormat)
+	}
+
+	return losslessWordRe.MatchString(m.File)
 }
 
 // Gettypeids searches through the provided qualitytype slice to find a match for

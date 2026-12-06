@@ -634,11 +634,10 @@ func copyFileVerified(src, dst string) error {
 	}
 
 	// Fail fast with a clear error instead of at the end of a long copy.
-	// freeDiskSpace returns -1 when it cannot be determined (fail open).
-	if free := freeDiskSpace(filepath.Dir(dst)); free >= 0 && free < srcInfo.Size() {
+	if low, free := LowDiskSpace(filepath.Dir(dst), srcInfo.Size()); low {
 		return errors.New(
 			"insufficient disk space: need " + strconv.FormatInt(srcInfo.Size(), 10) +
-				" bytes, have " + strconv.FormatInt(free, 10),
+				" bytes and min_free_space_gb kept free, have " + strconv.FormatInt(free, 10),
 		)
 	}
 
@@ -709,4 +708,30 @@ func AppendCsv(fpath, line string) {
 	}
 
 	f.Sync()
+}
+
+// LowDiskSpace reports whether the drive of dir has less than need bytes
+// plus the min_free_space_gb reserve free, and the free bytes. A drive
+// whose space can't be read counts as having enough (fail open).
+func LowDiskSpace(dir string, need int64) (bool, int64) {
+	var reserve int64
+
+	if g := config.GetSettingsGeneral(); g != nil {
+		reserve = int64(g.MinFreeSpaceGB) << 30
+	}
+
+	return lowDiskSpace(freeDiskSpace, dir, need, reserve)
+}
+
+func lowDiskSpace(freeOf func(string) int64, dir string, need, reserve int64) (bool, int64) {
+	if need <= 0 && reserve == 0 {
+		return false, -1
+	}
+
+	free := freeOf(dir)
+	if free < 0 {
+		return false, free
+	}
+
+	return free-need < reserve, free
 }

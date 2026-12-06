@@ -27,6 +27,8 @@ type libItem struct {
 	Last    uint                     // the file the account played last (Play goes on there)
 	Lang    string                   // the account's language (metadata translations)
 	Favs    map[string]map[uint]bool // the account's favorites (favoriteSet)
+	// Ratings: the account's ratings of the title, its episodes or tracks.
+	Ratings map[string]map[uint]int
 	// CanShare: the account may create a download link of it.
 	CanShare bool
 }
@@ -68,6 +70,7 @@ func HandleLibraryItem(c *gin.Context) {
 
 	it.Lang = requestLanguage(c)
 	it.Favs = favoriteSet(accName(accessOf(c)))
+	it.Ratings = libItemRatings(accName(accessOf(c)), k)
 
 	acc := accessOf(c)
 
@@ -357,6 +360,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 							it.Favs["track"][tr.FileID],
 							true,
 						),
+						libRateButton("track", tr.ID, it.Ratings["track"][tr.ID], true, ""),
 						libWatchedMark("track", tr.FileID, it.Watched),
 						libPartDeleteButtons("file", k.Type, tr.FileID, true),
 					})),
@@ -411,6 +415,8 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 						libReadButton(f.ID, f.Location, it.Title, readFrom(it.Watched[f.ID]), true),
 					),
 					gomponents.If(k.Type == "book", libWatchedMark("book", f.ID, it.Watched)),
+					gomponents.If(k.Type == "comic", libComicReadButton(f.ID, f.Location)),
+					gomponents.If(k.Type == "comic", libWatchedMark("comic", f.ID, it.Watched)),
 				),
 				html.Td(html.Class("font-monospace small text-break"), gomponents.Text(f.Location)),
 				html.Td(html.Class("small"), gomponents.Text(f.Quality)),
@@ -510,6 +516,10 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 					gomponents.If(
 						e.FileID > 0,
 						libFavoriteButton("episode", it.ID, e.ID, it.Favs["episode"][e.ID], true),
+					),
+					gomponents.If(
+						e.FileID > 0,
+						libRateButton("episode", e.DbID, it.Ratings["episode"][e.DbID], true, ""),
 					),
 					gomponents.If(
 						!e.HasFiles && !e.DontSearch,
@@ -660,6 +670,8 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 			playKind != "",
 			libFavoriteButton(k.Type, it.ID, 0, it.Favs[k.Type][it.ID], false),
 		),
+		libRateButton(k.Type, it.DbID, it.Ratings[k.Type][it.DbID], false, ""),
+		libCreatorRating(it),
 		gomponents.If(k.Type == "book", libFirstReadButton(files, it)),
 		libEntryDownload(k, it.ID, len(files)),
 		gomponents.If(
@@ -940,6 +952,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 					),
 					libMissingReason(it, fileCount, tracks),
 					libRatingBadge(k, it.DbID),
+					libAgeBadge(k, it.DbID),
 				),
 				html.Div(
 					html.Class("text-muted small mb-2"),

@@ -528,3 +528,30 @@ func TestMkdirAllModeEveryLevel(t *testing.T) {
 		t.Fatalf("existing parent mode changed to %v", fi.Mode().Perm())
 	}
 }
+
+// TestLowDiskSpace: a file or the min_free_space_gb reserve that doesn't fit
+// is low; unknown free space and no reserve are not.
+func TestLowDiskSpace(t *testing.T) {
+	tenGB := int64(10) << 30
+	free := func(n int64) func(string) int64 { return func(string) int64 { return n } }
+
+	for _, tc := range []struct {
+		free, need, reserve int64
+		low                 bool
+	}{
+		{tenGB, 1 << 30, 5 << 30, false},
+		{tenGB, 6 << 30, 5 << 30, true},
+		{tenGB, 0, 20 << 30, true},
+		{tenGB, 0, 0, false},
+		{-1, 1 << 40, 5 << 30, false},
+		{100, 200, 0, true},
+	} {
+		if low, _ := lowDiskSpace(free(tc.free), "/x", tc.need, tc.reserve); low != tc.low {
+			t.Errorf("free %d need %d reserve %d: %v", tc.free, tc.need, tc.reserve, low)
+		}
+	}
+
+	if low, _ := LowDiskSpace(t.TempDir(), 0); low {
+		t.Error("no reserve configured, nothing needed: low")
+	}
+}

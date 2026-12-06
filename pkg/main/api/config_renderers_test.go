@@ -117,3 +117,47 @@ func TestRenderLanguageSelect(t *testing.T) {
 		t.Error("German before French")
 	}
 }
+
+// TestArraySelectArrayValues: the selects save the option values, not their
+// labels, and a saved label selects its value.
+func TestArraySelectArrayValues(t *testing.T) {
+	opts := convertSelectOptionsToMap(
+		[]SelectOption{
+			{Value: "3do", Label: "3DO (3do)"},
+			{Value: "amiga", Label: "Amiga (amiga)"},
+		},
+	)
+	out := renderComponentToString(
+		renderFormGroupAddon("quality", nil, nil, "WantedSystem", "arrayselectarray",
+			[]string{"3DO (3do)", "amiga"}, opts, nil),
+	)
+
+	if strings.Contains(out, `value="3DO (3do)"`) ||
+		strings.Contains(out, `value=&#34;3DO (3do)&#34;`) {
+		t.Errorf("label used as value: %s", out)
+	}
+
+	if strings.Count(out, `<option value="3do" selected>`) != 1 ||
+		strings.Count(out, `<option value="amiga" selected>`) != 1 ||
+		!strings.Contains(out, `&lt;option value=&#34;amiga&#34;&gt;Amiga (amiga)&lt;/option&gt;`) {
+		t.Errorf("selects: %s", out)
+	}
+}
+
+// TestNotificationMessageTextarea: the media notification's message is a
+// multi-line field (8 rows, line breaks kept) with its helper tool button.
+func TestNotificationMessageTextarea(t *testing.T) {
+	out := renderComponentToString(renderFormGroupAddon("media_main_movies_0_notification_0", nil,
+		map[string]string{"Message": "Notification Message Template"}, "Message", "textarea",
+		"<p>{{.Title}}</p>\nline two", nil, nil))
+
+	if !strings.Contains(
+		out,
+		`<textarea class="form-control font-monospace" id="media_main_movies_0_notification_0_Message"`,
+	) ||
+		!strings.Contains(out, `rows="8"`) ||
+		!strings.Contains(out, "&lt;p&gt;{{.Title}}&lt;/p&gt;\nline two</textarea>") ||
+		!strings.Contains(out, "openHelperTool") {
+		t.Errorf("field: %s", out)
+	}
+}

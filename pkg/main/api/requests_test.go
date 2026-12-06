@@ -17,9 +17,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// TestRequestable: a requesting user's addition is held back from searching
-// and recorded; an admin's isn't. Approve lets it be searched, reject
-// removes it.
+// TestRequestable: a requesting user's addition is stored as a request,
+// nothing is added; an admin's is added. Approve runs the stored call into
+// the chosen list and quality, reject drops the request (and an older
+// request's held entry).
 func TestRequestable(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -39,48 +40,70 @@ func TestRequestable(t *testing.T) {
 		config.MediaConfig{Movies: append(mediaGroup("EN"), de...), Series: mediaGroup("X")},
 	)
 
-	// Stands in for an Add Media handler: creates a list entry.
+	// Stands in for an Add Media handler: adds dbmovie 99 to the list once.
 	add := func(c *gin.Context) {
-		database.ExecN("insert into movies (dbmovie_id, listname) values (2, 'DE List')")
-		c.JSON(http.StatusOK, gin.H{"success": "Movie added successfully to DE List"})
+		list, quality := c.PostForm("movie_list"), c.PostForm("movie_quality_profile")
+		if database.Getdatarow[bool](
+			false,
+			"select exists(select 1 from movies where dbmovie_id = 99 and listname = ?)",
+			&list,
+		) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Movie already exists in " + list})
+
+			return
+		}
+
+		database.ExecN(
+			"insert into movies (dbmovie_id, listname, quality_profile) values (99, ?, ?)",
+			&list,
+			&quality,
+		)
+		c.JSON(http.StatusOK, gin.H{"success": "Movie added successfully to " + list})
 	}
 
-	call := func(setSession func(*gin.Context)) string {
+	const route = "/admin/add/movie"
+
+	requestHandlers[route] = add
+
+	t.Cleanup(func() { delete(requestHandlers, route) })
+
+	movies := func() uint { return database.Getdatarow[uint](false, "select count() from movies") }
+
+	call := func(setSession func(*gin.Context), form string) string {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		setSession(c)
-		c.Request = httptest.NewRequest(
-			http.MethodPost,
-			"/api/admin/add/movie",
-			strings.NewReader("movie_list=DE+List"),
-		)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api"+route, strings.NewReader(form))
 		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		requestable("movie", add)(c)
+		requestable("movie", route, add)(c)
 
-		return w.Body.String()
+		return string(translateOutput(w.Body.Bytes(), "en"))
 	}
 
-	body := call(func(c *gin.Context) { asUser(c, database.RoleRequestingUser, "movie_DE") })
-	if !strings.Contains(body, "Requested: Deutsch") || !strings.Contains(body, "approve") {
-		t.Fatalf("request reply: %s", body)
+	user := func(c *gin.Context) { asUser(c, database.RoleRequestingUser, "movie_DE") }
+	form := "tmdb_id=603&request_title=Deutsch&request_year=2001&movie_list=DE+List&movie_quality_profile=&csrf_token=x"
+	before := movies()
+
+	body := call(user, form)
+	if !strings.Contains(body, "Requested: Deutsch") || !strings.Contains(body, "approve") ||
+		movies() != before {
+		t.Fatalf("request reply: %s, %d entries (was %d)", body, movies(), before)
 	}
 
 	reqs := database.GetMediaRequests()
 	if len(reqs) != 1 || reqs[0].Username != "anna" || reqs[0].Kind != "movie" ||
-		reqs[0].Listname != "DE List" {
+		reqs[0].Listname != "DE List" || !reqs[0].Pending() || reqs[0].Year != 2001 ||
+		reqs[0].ExternalID != "tmdb:603" || strings.Contains(reqs[0].AddForm, "csrf") {
 		t.Fatalf("requests: %+v", reqs)
 	}
 
-	entry := reqs[0].EntryID
-	if !database.Getdatarow[bool](false, "select dont_search from movies where id = ?", &entry) {
-		t.Fatal("requested entry would be searched")
+	if body := call(user, form); !strings.Contains(body, "requested already") {
+		t.Errorf("second request: %s", body)
 	}
 
-	// An admin's addition is not a request.
-	if body := call(
-		asAdmin,
-	); !strings.Contains(body, "added successfully") ||
-		database.CountMediaRequests() != 1 {
+	// An admin's addition is added at once.
+	if body := call(asAdmin, form); !strings.Contains(body, "added successfully") ||
+		database.CountMediaRequests() != 1 || movies() != before+1 {
 		t.Errorf("admin addition: %s, %d requests", body, database.CountMediaRequests())
 	}
 
@@ -101,17 +124,19 @@ func TestRequestable(t *testing.T) {
 		return w.Body.String()
 	}
 
-	// The requests page offers the lists of the request's group only, and
-	// the quality profiles.
+	// The requests page offers the lists of the request's group only, the
+	// quality profiles, and links the title's TMDB page.
 	if page := renderComponentToString(
 		renderRequests("tok", ""),
 	); !strings.Contains(page, `<option value="DE List" selected>`) ||
 		!strings.Contains(page, `"DE Wishes"`) || strings.Contains(page, `"EN List"`) ||
-		!strings.Contains(page, `name="quality"`) {
+		!strings.Contains(page, `name="quality"`) ||
+		!strings.Contains(page, `href="https://www.themoviedb.org/movie/603"`) ||
+		!strings.Contains(page, "Deutsch (2001)") {
 		t.Errorf("requests page: %s", page)
 	}
 
-	// DE List has this movie already (row 2): not twice.
+	// DE List has this movie already (the admin added it): the call's error.
 	if body := post(
 		HandleRequestApprove,
 		reqs[0].ID,
@@ -119,8 +144,9 @@ func TestRequestable(t *testing.T) {
 		"DE List",
 	); !strings.Contains(
 		body,
-		"already has",
-	) {
+		"already exists",
+	) ||
+		database.CountMediaRequests() != 1 {
 		t.Errorf("duplicate approve: %s", body)
 	}
 
@@ -138,47 +164,60 @@ func TestRequestable(t *testing.T) {
 	}
 
 	if body := post(
-		HandleRequestApprove,
-		reqs[0].ID,
-		"list",
-		"DE Wishes",
-		"quality",
-		"HD",
-	); !strings.Contains(
-		body,
-		"moved to DE Wishes",
-	) {
+		HandleRequestApprove, reqs[0].ID, "list", "DE Wishes", "quality", "HD",
+	); !strings.Contains(body, "moved to DE Wishes") {
 		t.Fatalf("approve: %s", body)
 	}
 
-	if database.Getdatarow[bool](false, "select dont_search from movies where id = ?", &entry) ||
+	r, _ := database.GetMediaRequest(&reqs[0].ID)
+	if r.EntryID == 0 || r.Status != "approved" || r.Listname != "DE Wishes" ||
 		database.CountMediaRequests() != 0 {
-		t.Error("approved entry still held back")
+		t.Fatalf("approved request: %+v", r)
 	}
 
 	if got := database.Getdatarow[string](
 		false,
-		"select listname || '/' || quality_profile from movies where id = ?",
-		&entry,
-	); got != "DE Wishes/HD" {
+		"select listname || '/' || quality_profile || '/' || dont_search from movies where id = ?",
+		&r.EntryID,
+	); got != "DE Wishes/HD/0" {
 		t.Errorf("approved entry: %s", got)
 	}
 
-	// Reject removes the entry.
-	call(func(c *gin.Context) { asUser(c, database.RoleRequestingUser, "movie_DE") })
+	// Reject drops the request; nothing was added.
+	before = movies()
+	call(user, "tmdb_id=604&request_title=Other&movie_list=DE+List&movie_quality_profile=HD")
 	reqs = database.GetMediaRequests()
 
-	if body := post(HandleRequestReject, reqs[0].ID); !strings.Contains(body, "rejected") {
+	if body := post(HandleRequestReject, reqs[0].ID); !strings.Contains(body, "Other rejected.") ||
+		database.CountMediaRequests() != 0 || movies() != before {
 		t.Fatalf("reject: %s", body)
 	}
 
-	if database.Getdatarow[uint](
-		false,
-		"select count() from movies where id = ?",
-		&reqs[0].EntryID,
-	) != 0 ||
-		database.CountMediaRequests() != 0 {
-		t.Error("rejected entry kept")
+	// A request from before migration 57 has its entry, held back: reject
+	// removes it.
+	database.ExecN(
+		"insert into movies (dbmovie_id, listname, dont_search) values (2, 'EN List', 1)",
+	)
+	held := database.MediaRequest{
+		Username: "anna",
+		Kind:     "movie",
+		EntryID:  database.MaxEntryID("movie"),
+		Listname: "EN List",
+		Title:    "Old",
+	}
+	if err := database.AddMediaRequest(&held); err != nil {
+		t.Fatal(err)
+	}
+
+	if body := post(
+		HandleRequestReject,
+		held.ID,
+	); !strings.Contains(
+		body,
+		"removed from EN List",
+	) ||
+		database.Getdatarow[uint](false, "select count() from movies where id = ?", &held.EntryID) != 0 {
+		t.Errorf("reject of an older request: %s", body)
 	}
 }
 
@@ -203,9 +242,11 @@ func TestHeldSeries(t *testing.T) {
 		Listname: "X List",
 		Title:    "Show",
 	}
-	if err := database.HoldMediaRequest(&r); err != nil {
+	if err := database.AddMediaRequest(&r); err != nil {
 		t.Fatal(err)
 	}
+
+	database.ExecN("update series set dont_search = 1 where id = 1")
 
 	if !disabled() {
 		t.Error("episode of a held series is searched")

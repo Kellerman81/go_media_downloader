@@ -44,22 +44,23 @@ var adminProxyRoutes = []adminProxyRoute{
 	{regexp.MustCompile(`^/api/series/searchrss/seasons/id/\d+$`), http.MethodGet},
 	{regexp.MustCompile(`^/api/music/search/list/\d+$`), http.MethodGet},
 	{regexp.MustCompile(`^/api/books/search/list/\d+$`), http.MethodGet},
+	{regexp.MustCompile(`^/api/comics/search/list/\d+$`), http.MethodGet},
 	{regexp.MustCompile(`^/api/audiobooks/search/list/\d+$`), http.MethodGet},
 	{regexp.MustCompile(`^/api/queue/cancel/[^/?]+$`), http.MethodDelete},
 	{regexp.MustCompile(`^/api/scheduler/(?:stop|start|queue)/\d+$`), http.MethodPost},
 	{
-		regexp.MustCompile(`^/api/(?:books|audiobooks|music)/search/missing/[^/?]+$`),
+		regexp.MustCompile(`^/api/(?:books|comics|audiobooks|music)/search/missing/[^/?]+$`),
 		http.MethodGet,
 	},
 	{
 		regexp.MustCompile(
-			`^/api/(?:movies|series|books|audiobooks|music)/search/[^/?]+/missing/[^/?]+$`,
+			`^/api/(?:movies|series|books|comics|audiobooks|music)/search/[^/?]+/missing/[^/?]+$`,
 		),
 		http.MethodGet,
 	},
 	{regexp.MustCompile(`^/api/music/discover/series/artist/\d+$`), http.MethodGet},
 	{
-		regexp.MustCompile(`^/api/(?:movies|series|music|audiobooks|books)/refresh/\d+$`),
+		regexp.MustCompile(`^/api/(?:movies|series|music|audiobooks|books|comics)/refresh/\d+$`),
 		http.MethodGet,
 	},
 }

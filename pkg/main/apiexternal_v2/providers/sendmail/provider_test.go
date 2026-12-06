@@ -2,8 +2,15 @@ package sendmail
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/base64"
+	"io"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
 	"net"
+	"net/mail"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +34,8 @@ func TestBuildMessageHeaders(t *testing.T) {
 			[]string{"a@x.org"},
 			"Grüße",
 			"line1\nline2",
+			"",
+			nil,
 			time.Unix(0, 0).UTC(),
 		),
 	)
@@ -137,5 +146,86 @@ func TestSendWithoutCredentialsSkipsAuth(t *testing.T) {
 	got := strings.Join(<-cmds, " ")
 	if got != "EHLO MAIL RCPT RCPT DATA QUIT" {
 		t.Errorf("commands = %q", got)
+	}
+}
+
+// TestBuildMessageHTML: multipart/related holding the alternatives (text,
+// HTML) and then the inline image (Content-ID), the way Gmail sends them.
+func TestBuildMessageHTML(t *testing.T) {
+	raw := buildMessage(
+		"me@example.org",
+		[]string{"a@x.org"},
+		"Hi",
+		"plain text",
+		`<p>html <img src="cid:gmd-icon"></p>`,
+		[]apiexternal_v2.InlineImage{
+			{CID: "gmd-icon", Name: "icon.png", ContentType: "image/png", Data: []byte("PNGDATA")},
+		},
+		time.Unix(0, 0).UTC(),
+	)
+
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mt, params, _ := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if mt != "multipart/related" {
+		t.Fatalf("type %q", mt)
+	}
+
+	rr := multipart.NewReader(msg.Body, params["boundary"])
+
+	alt, _ := rr.NextPart()
+	at, aparams, _ := mime.ParseMediaType(alt.Header.Get("Content-Type"))
+	if at != "multipart/alternative" {
+		t.Fatalf("alternative: %q", at)
+	}
+
+	ar := multipart.NewReader(alt, aparams["boundary"])
+
+	text, _ := ar.NextPart()
+	if b, _ := io.ReadAll(
+		quotedprintable.NewReader(text),
+	); string(b) != "plain text" ||
+		!strings.HasPrefix(text.Header.Get("Content-Type"), "text/plain") {
+		t.Fatalf("text part: %q", b)
+	}
+
+	htmlPart, _ := ar.NextPart()
+	if b, _ := io.ReadAll(
+		quotedprintable.NewReader(htmlPart),
+	); !strings.Contains(
+		string(b),
+		`cid:gmd-icon`,
+	) {
+		t.Fatalf("html: %q", b)
+	}
+
+	img, _ := rr.NextPart()
+	data, _ := io.ReadAll(base64.NewDecoder(base64.StdEncoding, img))
+	if img.Header.Get("Content-ID") != "<gmd-icon>" ||
+		img.Header.Get("X-Attachment-Id") != "gmd-icon" ||
+		string(data) != "PNGDATA" {
+		t.Fatalf("image: %v %q", img.Header, data)
+	}
+
+	// Without images: just the alternatives.
+	raw = buildMessage(
+		"me@example.org",
+		[]string{"a@x.org"},
+		"Hi",
+		"plain",
+		"<p>x</p>",
+		nil,
+		time.Unix(0, 0).UTC(),
+	)
+	if msg, _ := mail.ReadMessage(
+		bytes.NewReader(raw),
+	); !strings.HasPrefix(
+		msg.Header.Get("Content-Type"),
+		"multipart/alternative",
+	) {
+		t.Fatalf("no images: %q", msg.Header.Get("Content-Type"))
 	}
 }

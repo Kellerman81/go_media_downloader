@@ -1704,6 +1704,8 @@ func (*Organizer) recordImportedAlbum(
 		addAlbumFilesToDatabase(ctx, targetPath, album, cfgp, listEntryID)
 	}
 
+	providers.MediaImported(cfgp, targetPath)
+
 	if listEntryID == 0 {
 		return
 	}

@@ -472,6 +472,21 @@ func HandlePlayerCast(c *gin.Context) {
 			typ = "audio/mpeg"
 		}
 
+		// Karaoke music on a Chromecast: a video with the lyrics, for the TV.
+		if !video && !airplay && pk.Audio && c.Query("karaoke") == "1" {
+			q.Set("kvideo", "1")
+
+			typ = "video/mp4"
+
+			// The picture draws the lyrics from the cache: loaded first.
+			loadKaraokeLyrics(
+				c.Request.Context(),
+				path,
+				playMetaOf(kind, id, path, requestLanguage(c), p),
+				p.Duration,
+			)
+		}
+
 		out["url"], out["type"], out["start"] = base+"/stream?"+q.Encode(), typ, shown
 	}
 

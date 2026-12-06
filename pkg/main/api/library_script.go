@@ -7,9 +7,18 @@ const libraryCSS = `
 .lib-cover{position:relative;aspect-ratio:2/3;border-radius:.5rem;overflow:hidden;background:var(--bs-tertiary-bg);box-shadow:0 1px 3px rgba(0,0,0,.15);transition:transform .15s,box-shadow .15s}
 .lib-square .lib-cover{aspect-ratio:1/1}
 .lib-cover img{width:100%;height:100%;object-fit:cover;display:block}
+/* The filters stay undimmed while the grid loads: the dimming would make an open filter dropdown see-through, the covers showing through it. */
+#libForm.htmx-request{opacity:1}
 .lib-card:hover .lib-cover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.2)}
 .lib-badge{position:absolute;top:.4rem;right:.4rem}
-.lib-cover .lib-progress{position:absolute;left:.4rem;bottom:.4rem;opacity:.9}
+/* Over the cover in both themes: Bootstrap's dark badge turns light grey in dark mode. */
+.lib-cover .lib-progress{position:absolute;left:.4rem;bottom:.4rem;background:rgba(0,0,0,.78);color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.6)}
+/* The cover's watched switch: shown on hover, always when watched. */
+.lib-watch{position:absolute;left:.3rem;top:.3rem;width:1.9rem;height:1.9rem;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;
+ display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s;z-index:3}
+.lib-watch.on{background:var(--bs-success,#198754);opacity:1}
+.lib-card:hover .lib-watch,.lib-watch:focus-visible{opacity:1}
+@media (hover:none){.lib-watch{opacity:.85}}
 .lib-title{font-weight:600;font-size:.9rem;margin-top:.4rem}
 .lib-sub{font-size:.8rem;color:var(--bs-secondary-color)}
 .lib-thumb{width:calc(var(--lib-size,150px) * .375);height:calc(var(--lib-size,150px) * .5625);object-fit:cover;background:var(--bs-tertiary-bg);flex-shrink:0}
@@ -35,10 +44,38 @@ const libraryCSS = `
 
 const libraryJS = `
 var libCsrf = {{csrf}};
+// The saved views other accounts share of the groups this one sees.
+var libSharedViews = {{shared}};
 
 var libCurrent = null;
 
-function libReloadGrid() { htmx.trigger('#libForm', 'change'); }
+// libReloadGrid shows the grid again as it is now (same page, view and
+// filters): the last request that filled it, else the form's.
+var libGridURL = '';
+document.addEventListener('htmx:afterRequest', function (e) {
+	var d = e.detail;
+	if (d.successful && d.target && d.target.id === 'libGrid' && d.xhr && d.xhr.responseURL &&
+		(d.requestConfig || {}).verb === 'get') { libGridURL = d.xhr.responseURL; }
+});
+function libReloadGrid() {
+	var g = document.getElementById('libGrid');
+	if (!libGridURL && g) { libGridURL = g.dataset.url || ''; }
+	if (!libGridURL) { htmx.trigger('#libForm', 'change'); return; }
+	var y = window.scrollY;
+	htmx.ajax('GET', libGridURL, { target: '#libGrid', swap: 'innerHTML' }).then(function () { window.scrollTo(0, y); });
+}
+
+// libToggleWatched switches an entry's watched (heard, read) state from its
+// cover, then shows the grid again on its page.
+function libToggleWatched(btn, e) {
+	if (e) { e.preventDefault(); e.stopPropagation(); }
+	btn.disabled = true;
+	var on = !btn.classList.contains('on');
+	var form = new URLSearchParams({ type: btn.dataset.type, id: btn.dataset.id, watched: on ? '1' : '0', csrf_token: libCsrf });
+	fetch('/api/admin/library/watched-entry', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+		.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } libReloadGrid(); if (typeof libRefreshContinue === 'function') { libRefreshContinue(); } })
+		.catch(function (err) { btn.disabled = false; libNotify('error', err.message); });
+}
 
 // The episode list of a series follows the grid's filter unless filter is given.
 // The open entry is kept in the address (#movie/12), so reloading, the back
@@ -436,7 +473,7 @@ function libPlayAll(shuffle) {
 
 // ---- Saved views ----
 // A saved view is the form (group, search, filters, sort, view, page size)
-// under a name, kept in this browser. Opening one loads the page with it.
+// under a name, kept in the account. Each media group lists its own.
 function libSavedViews() {
 	try { return JSON.parse(lpStore('lib-saved-views') || '[]') || []; } catch (e) { return []; }
 }
@@ -444,12 +481,22 @@ function libSavedViews() {
 function libSavedRender() {
 	var menu = document.getElementById('libSavedMenu');
 	if (!menu) { return; }
-	var views = libSavedViews(), esc = function (t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
-	var html = views.map(function (v, i) {
+	var g = document.querySelector('#libForm [name="group"]'), group = g ? g.value : '';
+	var esc = function (t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+	var inGroup = function (v) { return new URLSearchParams(v.params).get('group') === group; };
+	var views = libSavedViews().filter(inGroup);
+	var html = views.map(function (v) {
 		return '<li class="d-flex align-items-center"><a class="dropdown-item text-truncate" href="/api/admin/library?' + esc(v.params) + '" title="' + esc(v.name) + '">' + esc(v.name) + '</a>' +
-			'<button type="button" class="btn btn-sm btn-link text-danger px-2" title="' + _t('Delete this saved view') + '" onclick="libDeleteSaved(' + i + ', event)"><i class="fa-solid fa-xmark"></i></button></li>';
+			'<button type="button" class="btn btn-sm btn-link px-1' + (v.shared ? '' : ' text-muted') + '" title="' + (v.shared ? _t('Shared with the other accounts - click to stop sharing') : _t('Share with the other accounts')) + '" data-view="' + esc(v.name) + '" onclick="libShareSaved(this.dataset.view, event)"><i class="fa-solid ' + (v.shared ? 'fa-users' : 'fa-user') + '"></i></button>' +
+			'<button type="button" class="btn btn-sm btn-link text-danger px-2" title="' + _t('Delete this saved view') + '" data-view="' + esc(v.name) + '" onclick="libDeleteSaved(this.dataset.view, event)"><i class="fa-solid fa-xmark"></i></button></li>';
 	}).join('');
 	if (!views.length) { html = '<li><span class="dropdown-item-text small text-muted">' + _t('No saved views yet.') + '</span></li>'; }
+	var shared = (window.libSharedViews || []).filter(inGroup);
+	if (shared.length) {
+		html += '<li><hr class="dropdown-divider"></li><li><h6 class="dropdown-header">' + _t('Shared by other accounts') + '</h6></li>' + shared.map(function (v) {
+			return '<li><a class="dropdown-item text-truncate" href="/api/admin/library?' + esc(v.params) + '" title="' + esc(v.name) + '">' + esc(v.name) + ' <span class="small text-muted">' + esc(_tf('by %s', v.owner)) + '</span></a></li>';
+		}).join('');
+	}
 	menu.innerHTML = html + '<li><hr class="dropdown-divider"></li>' +
 		'<li><a class="dropdown-item" href="#" onclick="libSaveView(); return false;"><i class="fa-solid fa-plus me-2"></i>' + _t('Save current view…') + '</a></li>';
 }
@@ -460,39 +507,49 @@ function libSaveView() {
 	params.delete('seed');
 	var name = prompt(_t('Name for this view (search and filters):'), params.get('q') || params.get('group') || '');
 	if (!name || !(name = name.trim())) { return; }
-	var views = libSavedViews().filter(function (v) { return v.name !== name; });
-	views.push({ name: name, params: params.toString() });
+	// The same name in another group is another view.
+	var all = libSavedViews(), same = function (v) { return v.name === name && new URLSearchParams(v.params).get('group') === params.get('group'); };
+	var wasShared = all.some(function (v) { return same(v) && v.shared; });
+	var views = all.filter(function (v) { return !same(v); });
+	views.push(wasShared ? { name: name, params: params.toString(), shared: true } : { name: name, params: params.toString() });
 	views.sort(function (a, b) { return a.name.localeCompare(b.name); });
 	lpStore('lib-saved-views', JSON.stringify(views));
 	libSavedRender();
 	libNotify('success', _t('Saved "') + name + '".');
 }
 
-function libDeleteSaved(i, e) {
+// libShareSaved shares a saved view with the other accounts or stops it.
+function libShareSaved(name, e) {
 	if (e) { e.preventDefault(); e.stopPropagation(); }
+	var g = document.querySelector('#libForm [name="group"]'), group = g ? g.value : '';
 	var views = libSavedViews();
-	views.splice(i, 1);
+	views.forEach(function (v) {
+		if (v.name === name && new URLSearchParams(v.params).get('group') === group) {
+			if (v.shared) { delete v.shared; } else { v.shared = true; }
+		}
+	});
+	lpStore('lib-saved-views', JSON.stringify(views));
+	libSavedRender();
+}
+
+function libDeleteSaved(name, e) {
+	if (e) { e.preventDefault(); e.stopPropagation(); }
+	var g = document.querySelector('#libForm [name="group"]'), group = g ? g.value : '';
+	var views = libSavedViews().filter(function (v) { return v.name !== name || new URLSearchParams(v.params).get('group') !== group; });
 	lpStore('lib-saved-views', JSON.stringify(views));
 	libSavedRender();
 }
 libSavedRender();
 
 // libSetPageSize shows size entries per page ("all" for all), from page 1.
-// Remembered in the browser; a page opened without a size uses it.
-function libSetPageSize(size, keep) {
+// The account keeps it with the group's other filters (the page opens with
+// it; no reload after the page has shown another size).
+function libSetPageSize(size) {
 	var f = document.getElementById('libSize');
 	if (!f) { return; }
 	f.value = size;
-	if (!keep) { lpStore('lib-page-size', size); }
 	htmx.trigger(document.getElementById('libForm'), 'change');
 }
-(function () {
-	var size = lpStore('lib-page-size'), f = document.getElementById('libSize');
-	if (!f || !size || size === f.value || /[?&]size=/.test(location.search)) { return; }
-	// htmx sets the form up once the page has loaded.
-	var apply = function () { libSetPageSize(size, true); };
-	if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', apply); } else { apply(); }
-})();
 
 // The grid's search, filters, order, view and page go into the address
 // after every grid request (the form, the pager, a reload), so reloading the
@@ -586,10 +643,28 @@ function libPlayRandom(list) {
 }
 
 // libSwitchGroup shows another media group without leaving the page.
+// libRememberGroup keeps the shown media group for the next visit of the
+// Library (the server reads the cookie).
+function libRememberGroup(group) {
+	if (group) { document.cookie = 'gmd_lib_group=' + encodeURIComponent(group) + '; path=/api/admin/library; max-age=31536000; SameSite=Lax'; }
+}
+(function () {
+	var f = document.getElementById('libForm'), g = f && f.querySelector('[name="group"]');
+	if (g) { libRememberGroup(g.value); }
+})();
+
 function libSwitchGroup(e, a) {
 	if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) { return true; }
+	libRememberGroup(a.dataset.group);
+	// A group with filters, sort and view the account left it with opens
+	// with them (the server applies them on a load with only the group).
+	if (window.gmdSettings && window.gmdSettings['view_lib_' + a.dataset.group]) {
+		location.href = '/api/admin/library?group=' + encodeURIComponent(a.dataset.group);
+		return false;
+	}
 	var form = document.getElementById('libForm');
 	form.querySelector('[name="group"]').value = a.dataset.group;
+	libSavedRender();
 	form.querySelector('[name="q"]').value = '';
 	document.querySelectorAll('[data-group]').forEach(function (x) { x.classList.toggle('active', x === a); });
 	// The episode view belongs to series groups.
@@ -604,6 +679,7 @@ function libSwitchGroup(e, a) {
 	if (!movies && coView.checked) { document.getElementById('libViewgrid').checked = true; }
 	document.getElementById('libArtist').value = '';
 	document.getElementById('libColl').value = '0';
+	libFilterBack = null;
 	document.getElementById('libCast').value = '';
 	history.replaceState(null, '', a.href);
 	libSelectMode(false);
@@ -612,32 +688,64 @@ function libSwitchGroup(e, a) {
 		.then(function (r) { return r.text(); })
 		.catch(function () { return ''; })
 		.then(function (html) {
-			var row = document.getElementById('libFilters2');
-			if (row && html) { row.outerHTML = html; }
+			var row = document.getElementById('libFilters2'), adv = document.getElementById('libAdvanced');
+			// The answer holds both rows: the old advanced row goes.
+			if (row && html) { if (adv) { adv.remove(); } row.outerHTML = html; }
 			htmx.trigger(form, 'change');
 		});
 	return false;
 }
 
 
-// libShowArtist shows the albums of an artist ('' : all albums again).
+// libFilterBack is the view (and sort) the grid had when an artist or a
+// collection was opened from it; clearing that filter goes back to it.
+var libFilterBack = null;
+
+function libFilterRemember() {
+	var form = document.getElementById('libForm'), view = form && form.querySelector('[name="view"]:checked');
+	var sort = form && form.querySelector('[name="sort"]'), rev = document.getElementById('libRev');
+	libFilterBack = { view: view ? view.id : '', sort: sort ? sort.value : '', rev: rev ? rev.value : '' };
+}
+
+function libFilterReturn() {
+	var back = libFilterBack, form = document.getElementById('libForm');
+	libFilterBack = null;
+	if (!back || !form) { return; }
+	var view = back.view && document.getElementById(back.view);
+	if (view) { view.checked = true; }
+	var sort = form.querySelector('[name="sort"]'), rev = document.getElementById('libRev');
+	if (sort && back.sort) { sort.value = back.sort; }
+	if (rev) { rev.value = back.rev; }
+}
+
+// libShowArtist shows the albums of an artist ('' : back to where it was
+// opened from, all albums).
 function libShowArtist(id) {
+	if (id !== '') {
+		libFilterRemember();
+		document.getElementById('libViewgrid').checked = true;
+	} else {
+		libFilterReturn();
+	}
 	document.getElementById('libArtist').value = id;
-	if (id !== '') { document.getElementById('libViewgrid').checked = true; }
 	htmx.trigger(document.getElementById('libForm'), 'change');
 }
 
 // libShowCollection shows the movies of a TMDB collection, oldest first
-// (sort year reversed; 0: all movies again); from the dialog it closes it.
+// (sort year reversed; 0: back to where it was opened from, all movies);
+// from the dialog it closes it.
 function libShowCollection(id) {
 	var form = document.getElementById('libForm');
-	document.getElementById('libColl').value = id;
 	if (id) {
+		libFilterRemember();
 		document.getElementById('libViewgrid').checked = true;
 		var sort = form.querySelector('[name="sort"]'), rev = document.getElementById('libRev');
 		if (sort) { sort.value = 'year'; }
 		if (rev) { rev.value = '1'; }
+	} else {
+		libFilterReturn();
 	}
+	document.getElementById('libColl').value = id;
 	var m = document.querySelector('.modal.show');
 	if (m) { bootstrap.Modal.getOrCreateInstance(m).hide(); }
 	htmx.trigger(form, 'change');
@@ -711,7 +819,8 @@ function libShare(type, id, title) {
 		'<option value="90d">' + _t('90 days') + '</option><option value="date">' + _t('Until a date…') + '</option></select>' +
 		'<input type="date" class="form-control form-control-sm d-none" id="libShareDate" min="' + min + '" max="' + max + '" aria-label="' + _t('Until') + '"></div>' +
 		'<label class="form-label small" for="libSharePassword">' + _t('Password (optional)') + '</label>' +
-		'<input type="text" class="form-control form-control-sm mb-3" id="libSharePassword" autocomplete="off" maxlength="200">' +
+		'<input type="text" class="form-control form-control-sm" id="libSharePassword" autocomplete="off" minlength="4" maxlength="200" aria-describedby="libSharePasswordNote">' +
+		'<div class="form-text mb-3" id="libSharePasswordNote">' + _t('At least 4 characters. Whoever opens the link has to enter it; empty: no password.') + '</div>' +
 		'<div class="text-end"><button type="button" class="btn btn-sm btn-secondary me-2 lib-share-cancel">' + _t('Cancel') + '</button>' +
 		'<button type="button" class="btn btn-sm btn-primary lib-share-create">' + _t('Create link') + '</button></div></div>' +
 		'<div class="lib-share-done d-none"><div class="input-group input-group-sm mb-2"><input type="text" class="form-control lib-share-url" readonly aria-label="' + _t('Link') + '">' +

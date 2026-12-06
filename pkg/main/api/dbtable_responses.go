@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -21,12 +22,16 @@ func createOption(value, text string, selected bool) gomponents.Node {
 }
 
 // Response helper functions.
-func sendDataTablesResponse(ctx *gin.Context, total, final int, data any) {
-	ctx.JSON(http.StatusOK, gin.H{
-		"sEcho":                getParamValue(ctx, "sEcho"),
-		"iTotalRecords":        total,
-		"iTotalDisplayRecords": final,
-		"aaData":               data,
+// sendDataTablesResponse answers a DataTables server-side request (its
+// draw counter comes back as sent).
+func sendDataTablesResponse(ctx *gin.Context, total, final int, data [][]string) {
+	draw, _ := strconv.Atoi(getParamValue(ctx, "draw"))
+
+	ctx.JSON(http.StatusOK, DataTablesResponse{
+		Echo:                draw,
+		TotalRecords:        total,
+		TotalDisplayRecords: final,
+		Data:                data,
 	})
 }
 

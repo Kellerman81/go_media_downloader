@@ -251,3 +251,51 @@ var Systems = map[string]int{
 	"dos":        135,
 	"windows":    138,
 }
+
+// CheckCredentials asks ScreenScraper for the account behind the
+// credentials (ssuserInfos.php): nil when the developer login (and the user
+// login, when given) is accepted.
+func CheckCredentials(ctx context.Context, cred Credentials) error {
+	if cred.DevID == "" || cred.DevPassword == "" {
+		return ErrNoCredentials
+	}
+
+	q := url.Values{
+		"devid":       {cred.DevID},
+		"devpassword": {cred.DevPassword},
+		"softname":    {SoftName},
+		"output":      {"json"},
+	}
+	if cred.User != "" {
+		q.Set("ssid", cred.User)
+		q.Set("sspassword", cred.Password)
+	}
+
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		APIURL+"/ssuserInfos.php?"+q.Encode(),
+		nil,
+	)
+	if err != nil {
+		return err
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+
+	switch {
+	case resp.StatusCode == 429 || resp.StatusCode == 430 || resp.StatusCode == 431:
+		return ErrQuota
+	case resp.StatusCode != http.StatusOK:
+		return fmt.Errorf("screenscraper: HTTP %d: %s", resp.StatusCode,
+			strings.TrimSpace(string(body[:min(len(body), 200)])))
+	}
+
+	return nil
+}

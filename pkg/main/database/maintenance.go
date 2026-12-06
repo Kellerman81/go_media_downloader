@@ -178,6 +178,7 @@ var mediaFileTables = []struct{ entries, files, fk string }{
 	{"albums", "album_files", "album_id"},
 	{"audiobooks", "audiobook_files", "audiobook_id"},
 	{"books", "book_files", "book_id"},
+	{"comics", "comic_files", "comic_id"},
 }
 
 // requiredRefs are reference columns that are never 0 in a valid row. The
@@ -191,6 +192,7 @@ var requiredRefs = []struct{ table, column string }{
 	{"albums", "dbalbum_id"},
 	{"audiobooks", "dbaudiobook_id"},
 	{"books", "dbbook_id"},
+	{"comics", "dbcomic_id"},
 }
 
 // missingEpisodeLinks lists (serie_id, dbserie_id, dbserie_episode_id) for

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -18,8 +19,18 @@ func PhotosPage(c *gin.Context) {
 	groups := photoGroups(acc)
 	q := photoQueryOf(c.Request.URL.Query())
 
+	q.Lang = requestLanguage(c)
+	q.User = accName(acc)
+
 	if !slices.Contains(groups, q.Group) && len(groups) > 0 {
 		q.Group = groups[0]
+	}
+
+	// The group's filters and sort as the account left them.
+	if v, ok := lastGridView(c, "photos", q.Group); ok {
+		q = photoQueryOf(v)
+		q.Lang = requestLanguage(c)
+		q.User = accName(acc)
 	}
 
 	q.limitTo(acc)
@@ -42,7 +53,7 @@ func PhotosPage(c *gin.Context) {
 
 	renderPageIn(c, t("Photos"), false, html.Div(
 		html.Class("config-section-enhanced"),
-		html.StyleEl(gomponents.Raw(photosCSS)),
+		html.StyleEl(gomponents.Raw(photosCSS+ctxMenuCSS)),
 		renderEnhancedPageHeader(
 			"fa-solid fa-images",
 			t("Photos"),
@@ -63,7 +74,7 @@ func PhotosPage(c *gin.Context) {
 				)+
 					", phGroup = "+jsString(
 					q.Group,
-				)+";\n"+photosJS,
+				)+";\n"+ctxMenuJS+photosJS+photoMenuJS,
 			),
 		),
 	))
@@ -74,7 +85,7 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 	for _, g := range groups {
 		tabs = append(tabs, pageTab{
 			icon:   "fa-images",
-			label:  g,
+			label:  collectionDisplayName(config.GetSettingsPicture(g), g),
 			href:   "/api/admin/photos?group=" + url.QueryEscape(g),
 			active: g == q.Group,
 		})
@@ -82,63 +93,16 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 
 	facets := photoFacets(q)
 
-	sel := func(name, all, current string, opts []photoFacet, label func(string) string) gomponents.Node {
-		nodes := make([]gomponents.Node, 0, 1+len(opts))
-
-		nodes = append(nodes, html.Option(html.Value(""), gomponents.Text(all)))
-
-		for _, o := range opts {
-			text := o.Value
-			if label != nil {
-				text = label(o.Value)
-			}
-
-			nodes = append(
-				nodes,
-				html.Option(html.Value(o.Value), gomponents.If(o.Value == current, html.Selected()),
-					gomponents.Text(text+" ("+strconv.Itoa(o.Count)+")")),
-			)
-		}
-
-		return html.Select(
-			html.Class(
-				"form-select form-select-sm ph-filter-sel"+map[bool]string{true: " d-none", false: ""}[len(opts) == 0],
-			),
-			html.Name(name),
-			gomponents.Attr("aria-label", all),
-			gomponents.Group(nodes),
-		)
+	sel := func(name, all string, current []string, opts []photoFacet, label func(string) string) gomponents.Node {
+		return photoFilterSelect(name, all, current, opts, label, false)
 	}
 
-	months := make([]photoFacet, 0)
+	months := make([]photoFacet, 0, 12)
 	for m := 1; m <= 12; m++ {
 		months = append(months, photoFacet{Value: twoDigits(m)})
 	}
 
-	monthSel := html.Select(
-		html.Class("form-select form-select-sm ph-filter-sel"),
-		html.Name("month"),
-		gomponents.Attr(
-			"aria-label",
-			t("All months"),
-		),
-		html.Option(html.Value(""), gomponents.Text(t("All months"))),
-		gomponents.Group(func() []gomponents.Node {
-			out := make([]gomponents.Node, 0, 12)
-			for _, m := range months {
-				out = append(
-					out,
-					html.Option(
-						html.Value(m.Value),
-						gomponents.If(m.Value == q.Month, html.Selected()),
-						gomponents.Text(m.Value),
-					),
-				)
-			}
-
-			return out
-		}()),
-	)
+	monthSel := photoFilterSelect("month", t("All months"), q.Month, months, nil, false)
 
 	sorts := [][2]string{
 		{"", t("Newest first")},
@@ -329,13 +293,15 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 					gomponents.Attr("onclick", "phSelAll()"),
 					gomponents.Text(t("All loaded")),
 				),
-				html.Button(
-					html.Type("button"),
-					html.Class("btn btn-sm btn-light"),
-					gomponents.Attr("onclick", "phTagSelected()"),
-					html.I(html.Class("fa-solid fa-tag me-1")),
-					gomponents.Text(t("Tag…")),
-				),
+				// Tagging the selection is off for now: a typed tag can't be
+				// chosen from the existing ones (phTagSelected stays).
+				// html.Button(
+				// 	html.Type("button"),
+				// 	html.Class("btn btn-sm btn-light"),
+				// 	gomponents.Attr("onclick", "phTagSelected()"),
+				// 	html.I(html.Class("fa-solid fa-tag me-1")),
+				// 	gomponents.Text(t("Tag…")),
+				// ),
 				html.Button(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-light"),
@@ -363,9 +329,70 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 	})
 }
 
+// photoFilterSelect is the dropdown of a filter with its choices, several
+// of them meaning any; oob sends it with a grid page to replace the one of
+// the form (hx-swap-oob).
+func photoFilterSelect(
+	name, all string,
+	current []string,
+	opts []photoFacet,
+	label func(string) string,
+	oob bool,
+) gomponents.Node {
+	choices := make([][2]string, 0, len(opts))
+	counts := make([]int, 0, len(opts))
+
+	for _, o := range opts {
+		text := o.Value
+		if label != nil {
+			text = label(o.Value)
+		}
+
+		choices = append(choices, [2]string{o.Value, text})
+		counts = append(counts, o.Count)
+	}
+
+	class := "ph-filter-sel"
+	if len(opts) == 0 {
+		class += " d-none"
+	}
+
+	return multiPick{
+		id: "phSel-" + name, class: class, name: name, any: all,
+		title: t("Several: pictures with any of them"), chosen: current, opts: choices, counts: counts, oob: oob,
+	}.node()
+}
+
+// photoFilterSelects are the filters' selects with the choices the query
+// leaves, sent with the first page of the grid.
+func photoFilterSelects(q photoQuery) gomponents.Node {
+	f := photoFacets(q)
+
+	return gomponents.Group([]gomponents.Node{
+		photoFilterSelect("folder", t("All albums"), q.Folder, f["folder"], photoFolderLabel, true),
+		photoFilterSelect("year", t("All years"), q.Year, f["year"], nil, true),
+		photoFilterSelect("person", t("All persons"), q.Person, f["person"], nil, true),
+		photoFilterSelect("tag", t("All tags"), q.Tag, f["tag"], nil, true),
+		photoFilterSelect(
+			"content",
+			t("All contents"),
+			q.Content,
+			f["content"],
+			contentLabel,
+			true,
+		),
+		photoFilterSelect("place", t("All places"), q.Place, f["place"], nil, true),
+		photoFilterSelect("camera", t("All cameras"), q.Camera, f["camera"], nil, true),
+	})
+}
+
 // HandlePhotoGrid answers a page of the grid (/admin/photos/grid).
 func HandlePhotoGrid(c *gin.Context) {
 	q := photoQueryOf(c.Request.URL.Query())
+
+	q.Lang = requestLanguage(c)
+	q.User = accName(accessOf(c))
+
 	if !slices.Contains(photoGroups(accessOf(c)), q.Group) {
 		c.String(http.StatusNotFound, renderAlert(t("Unknown picture group"), "warning"))
 
@@ -377,6 +404,11 @@ func HandlePhotoGrid(c *gin.Context) {
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
 	_ = renderPhotoGrid(q, "/api/admin/photos", c.Query("prev")).Render(c.Writer)
+
+	// A changed filter: the others show what is left with it.
+	if q.Page == 0 && c.GetHeader("HX-Request") != "" {
+		_ = photoFilterSelects(q).Render(c.Writer)
+	}
 }
 
 // renderPhotoGrid is a page of tiles with a header per month; the first
@@ -438,6 +470,16 @@ func renderPhotoGrid(q photoQuery, base, prev string) gomponents.Node {
 				),
 				gomponents.If(p.Favorite, html.I(html.Class("fa-solid fa-star ph-fav"))),
 				html.Span(html.Class("ph-check"), html.I(html.Class("fa-solid fa-check"))),
+				// The picture's menu (the Photos page, not a shared link's).
+				gomponents.If(base == "/api/admin/photos", html.Button(
+					html.Type("button"),
+					html.Class("gmd-more"),
+					html.Title(t("More")),
+					gomponents.Attr("aria-label", t("More")),
+					gomponents.Attr("aria-haspopup", "menu"),
+					gomponents.Attr("onclick", "phMenuButton(this, event)"),
+					html.I(html.Class("fa-solid fa-ellipsis-vertical")),
+				)),
 			),
 		)
 	}

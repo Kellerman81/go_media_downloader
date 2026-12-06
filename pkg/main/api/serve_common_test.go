@@ -17,7 +17,7 @@ import (
 
 // clientFixture is a library for the apps' protocols: a movie, a series
 // with two episodes, an album, an audiobook and a book, each with a file
-// in dir; every protocol on; the account "anna" (password "secret12")
+// in dir; every protocol on; the account "anna" (password "Secret1234")
 // sees only the movie group, "noapps" too, but without the apps feature.
 type clientFixture struct {
 	dir    string
@@ -44,6 +44,7 @@ func clientTestData(t *testing.T) *clientFixture {
 		Music:      group("M"),
 		AudioBooks: group("A"),
 		Books:      group("B"),
+		Comics:     group("C"),
 	}}
 	cfg.General = config.GeneralConfig{
 		AppsSettings: config.AppsSettings{
@@ -60,7 +61,7 @@ func clientTestData(t *testing.T) *clientFixture {
 	useTestConfig(t, cfg)
 	useRememberSecret(t)
 
-	for _, f := range []string{"movie.mkv", "e1.mkv", "e2.mkv", "01 - Song.mp3", "part1.mp3", "novel.epub"} {
+	for _, f := range []string{"movie.mkv", "e1.mkv", "e2.mkv", "01 - Song.mp3", "part1.mp3", "novel.epub", "saga 2.cbz"} {
 		if err := os.WriteFile(filepath.Join(dir, f), []byte("data of "+f), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -92,6 +93,9 @@ func clientTestData(t *testing.T) *clientFixture {
 		"insert into dbbooks (id, title, dbauthor_id, year, description) values (1, 'Novel', 1, 2010, 'A story')",
 		"insert into books (id, dbbook_id, listname) values (1, 1, 'B List')",
 		"insert into book_files (id, book_id, dbbook_id, location, file_size) values (51, 1, 1, '" + loc("novel.epub") + "', 19)",
+		"insert into dbcomics (id, title, series_name, number, unit, publisher, year) values (1, 'Saga #2', 'Saga', '2', 'issue', 'Image', 2012)",
+		"insert into comics (id, dbcomic_id, listname) values (1, 1, 'C List')",
+		"insert into comic_files (id, comic_id, dbcomic_id, location, file_size) values (61, 1, 1, '" + loc("saga 2.cbz") + "', 19)",
 	} {
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatalf("%s: %v", s, err)
@@ -105,14 +109,14 @@ func clientTestData(t *testing.T) *clientFixture {
 			MediaGroups: "movie_EN",
 			Features:    database.FeatureApps,
 		},
-		"secret12",
+		"Secret1234",
 	); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := database.InsertUser(
 		&database.User{Username: "noapps", Role: database.RoleUser, MediaGroups: "movie_EN"},
-		"secret12",
+		"Secret1234",
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +170,7 @@ func TestClientAuthenticate(t *testing.T) {
 	if acc, err := clientAuthenticate(
 		c,
 		"anna",
-		"secret12",
+		"Secret1234",
 	); err != nil || acc.Name != "anna" || !acc.AllowsGroup("movie_EN") ||
 		acc.AllowsGroup("serie_X") {
 		t.Fatalf("anna: %+v %v", acc, err)
@@ -182,7 +186,7 @@ func TestClientAuthenticate(t *testing.T) {
 
 	// The right password of an account without the apps feature: told apart,
 	// a wrong one isn't.
-	if _, err := clientAuthenticate(c, "noapps", "secret12"); !errors.Is(err, errClientNoApps) {
+	if _, err := clientAuthenticate(c, "noapps", "Secret1234"); !errors.Is(err, errClientNoApps) {
 		t.Fatalf("account without the apps feature: %v", err)
 	}
 
@@ -197,7 +201,7 @@ func TestClientAuthenticate(t *testing.T) {
 
 	clientLogins.Clear()
 
-	if _, err := clientAuthenticate(c, "anna", "secret12"); err == nil {
+	if _, err := clientAuthenticate(c, "anna", "Secret1234"); err == nil {
 		t.Fatal("login accepted during the lockout")
 	}
 
@@ -214,7 +218,7 @@ func TestClientNoApps(t *testing.T) {
 		"PROPFIND",
 		"/dav/",
 		nil,
-		basicHeader("noapps", "secret12"),
+		basicHeader("noapps", "Secret1234"),
 	); w.Code != http.StatusForbidden ||
 		w.Header().Get("WWW-Authenticate") != "" ||
 		!strings.Contains(w.Body.String(), "may not use apps") {
@@ -236,7 +240,7 @@ func TestClientNoApps(t *testing.T) {
 		http.MethodGet,
 		"/opds",
 		nil,
-		basicHeader("noapps", "secret12"),
+		basicHeader("noapps", "Secret1234"),
 	); w.Code != http.StatusForbidden {
 		t.Errorf("OPDS: %d", w.Code)
 	}
@@ -244,7 +248,7 @@ func TestClientNoApps(t *testing.T) {
 	if w := f.do(
 		t,
 		http.MethodGet,
-		"/subsonic/rest/ping.view?u=noapps&p=secret12",
+		"/subsonic/rest/ping.view?u=noapps&p=Secret1234",
 		nil,
 		nil,
 	); !strings.Contains(
@@ -262,7 +266,7 @@ func TestClientNoApps(t *testing.T) {
 		t,
 		http.MethodPost,
 		"/jellyfin/Users/AuthenticateByName",
-		strings.NewReader(`{"Username":"noapps","Pw":"secret12"}`),
+		strings.NewReader(`{"Username":"noapps","Pw":"Secret1234"}`),
 		h,
 	); w.Code != http.StatusForbidden {
 		t.Errorf("Jellyfin: %d %s", w.Code, w.Body)
@@ -303,7 +307,7 @@ func TestServeEnabled(t *testing.T) {
 		http.MethodGet,
 		"/opds",
 		nil,
-		basicHeader("anna", "secret12"),
+		basicHeader("anna", "Secret1234"),
 	); w.Code != http.StatusNotFound {
 		t.Fatalf("OPDS switched off: %d", w.Code)
 	}

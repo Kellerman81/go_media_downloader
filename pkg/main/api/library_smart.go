@@ -16,17 +16,20 @@ import (
 // smartMax caps the entries of a smart playlist.
 const smartMax = 500
 
-// savedView is a saved view of the Library page.
+// savedView is a saved view of the Library page. A shared one is offered
+// to the other accounts that see its media group, named with its owner.
 type savedView struct {
 	Name   string `json:"name"`
 	Params string `json:"params"`
+	Shared bool   `json:"shared,omitempty"`
+	Owner  string `json:"-"`
 }
 
-// savedViews returns the account's saved views.
-func savedViews(user string) []savedView {
+// accountViews returns the saved views kept in an account's settings.
+func accountViews(settingsJSON string) []savedView {
 	var settings map[string]any
 
-	if json.Unmarshal([]byte(database.GetUserSettings(user)), &settings) != nil {
+	if json.Unmarshal([]byte(settingsJSON), &settings) != nil {
 		return nil
 	}
 
@@ -41,12 +44,85 @@ func savedViews(user string) []savedView {
 	return views
 }
 
-// smartID is a saved view's ID (a hash of its name).
+// viewGroup is the media group a saved view shows.
+func viewGroup(v *savedView) string {
+	params, err := url.ParseQuery(v.Params)
+	if err != nil {
+		return ""
+	}
+
+	return params.Get("group")
+}
+
+// savedViews returns the account's saved views, then the ones other
+// accounts share of the media groups it sees.
+func savedViews(acc *userAccess) []savedView {
+	user := accName(acc)
+	views := accountViews(database.GetUserSettings(user))
+
+	return append(views, sharedViews(acc)...)
+}
+
+// sharedViews returns the views other accounts share of the media groups
+// the account sees, as "name (owner)".
+func sharedViews(acc *userAccess) []savedView {
+	user := accName(acc)
+
+	var out []savedView
+
+	for _, u := range database.StructscanT[database.User](false, 0,
+		"select username, settings from users where username <> ? collate nocase and settings like '%shared%'", user) {
+		for _, v := range accountViews(u.Settings) {
+			if !v.Shared || !acc.AllowsGroup(viewGroup(&v)) {
+				continue
+			}
+
+			v.Owner = u.Username
+
+			v.Name += " (" + u.Username + ")"
+
+			out = append(out, v)
+		}
+	}
+
+	return out
+}
+
+// sharedViewsJSON is the views others share, for the Library page.
+func sharedViewsJSON(views []savedView) string {
+	type shared struct {
+		Name   string `json:"name"`
+		Owner  string `json:"owner"`
+		Params string `json:"params"`
+	}
+
+	out := make([]shared, 0, len(views))
+	for _, v := range views {
+		out = append(
+			out,
+			shared{
+				Name:   strings.TrimSuffix(v.Name, " ("+v.Owner+")"),
+				Owner:  v.Owner,
+				Params: v.Params,
+			},
+		)
+	}
+
+	b, err := json.Marshal(out)
+	if err != nil {
+		return "[]"
+	}
+
+	return string(b)
+}
+
+// smartID is a saved view's ID (a hash of its name, which names the owner
+// of another account's view).
 func smartID(v *savedView) uint64 { return uint64(crc32.ChecksumIEEE([]byte(v.Name))) }
 
-// smartView returns the account's saved view with the ID.
-func smartView(user string, id uint64) (*savedView, bool) {
-	for _, v := range savedViews(user) {
+// smartView returns the saved view with the ID the account sees.
+func smartView(acc *userAccess, id uint64) (*savedView, bool) {
+	for _, v := range savedViews(acc) {
 		if smartID(&v) == id {
 			return &v, true
 		}

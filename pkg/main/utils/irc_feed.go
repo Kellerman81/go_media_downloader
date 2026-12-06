@@ -247,7 +247,12 @@ func (d *feedResults) addIRCMatch(
 			tvdb = resolveSeriesTvdb(title, year)
 		}
 
-		d.Series = append(d.Series, config.ManualConfig{Name: title, TvdbID: tvdb})
+		d.Series = append(
+			d.Series,
+			config.ManualConfig{
+				ManualEntrySettings: config.ManualEntrySettings{Name: title, TvdbID: tvdb},
+			},
+		)
 
 	case config.MediaTypeMusic:
 		artist := strings.TrimSpace(m["artist"])
@@ -255,7 +260,13 @@ func (d *feedResults) addIRCMatch(
 			return
 		}
 
-		d.Albums = append(d.Albums, config.ManualConfig{Name: title, ArtistName: artist})
+		d.Albums = append(
+			d.Albums,
+			config.ManualConfig{
+				ManualEntrySettings: config.ManualEntrySettings{Name: title},
+				ManualMusicSettings: config.ManualMusicSettings{ArtistName: artist},
+			},
+		)
 
 	case config.MediaTypeAudiobook:
 		author := strings.TrimSpace(m["author"])
@@ -265,7 +276,11 @@ func (d *feedResults) addIRCMatch(
 
 		d.Audiobooks = append(
 			d.Audiobooks,
-			config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true},
+			config.ManualConfig{
+				ManualEntrySettings: config.ManualEntrySettings{Name: title},
+				ManualBookSettings:  config.ManualBookSettings{AuthorName: author},
+				SingleTitle:         true,
+			},
 		)
 
 	case config.MediaTypeBook:
@@ -276,7 +291,11 @@ func (d *feedResults) addIRCMatch(
 
 		d.Books = append(
 			d.Books,
-			config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true},
+			config.ManualConfig{
+				ManualEntrySettings: config.ManualEntrySettings{Name: title},
+				ManualBookSettings:  config.ManualBookSettings{AuthorName: author},
+				SingleTitle:         true,
+			},
 		)
 	}
 }

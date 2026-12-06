@@ -10,8 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	mrand "math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,6 +118,10 @@ type probeCacheEntry struct {
 
 var probeCache sync.Map // path -> probeCacheEntry
 
+// playerThrottleRate is the read speed after the throttle's head start
+// (player_throttle_seconds), in multiples of playback speed.
+const playerThrottleRate = "1.5"
+
 // probeMedia reads duration and codecs of a file with ffprobe (cached by
 // path and modification time).
 func probeMedia(ctx context.Context, path string) (playProbe, error) {
@@ -134,6 +141,18 @@ func probeMedia(ctx context.Context, path string) (playProbe, error) {
 		"-show_format", "-show_streams", path).
 		Output()
 	if err != nil {
+		// ffprobe says why on stderr ("<path>: Invalid data found when
+		// processing input"); the path is left out, the caller has it.
+		var ee *exec.ExitError
+
+		if errors.As(err, &ee) {
+			if msg := strings.TrimSpace(
+				strings.TrimPrefix(strings.TrimSpace(string(ee.Stderr)), path+":"),
+			); msg != "" {
+				return playProbe{}, fmt.Errorf("ffprobe: %s (%w)", msg, err)
+			}
+		}
+
 		return playProbe{}, fmt.Errorf("ffprobe: %w", err)
 	}
 
@@ -152,6 +171,11 @@ func probeMedia(ctx context.Context, path string) (playProbe, error) {
 	type rawStreamsTags struct {
 		Language string `json:"language"`
 		Title    string `json:"title"`
+		Rotate   string `json:"rotate"` // older muxers
+	}
+
+	type rawSideData struct {
+		Rotation float64 `json:"rotation"` // display matrix
 	}
 
 	type rawStreams struct {
@@ -164,6 +188,7 @@ func probeMedia(ctx context.Context, path string) (playProbe, error) {
 		Channels      int                   `json:"channels"`
 		Disposition   rawStreamsDisposition `json:"disposition"`
 		Tags          rawStreamsTags        `json:"tags"`
+		SideData      []rawSideData         `json:"side_data_list"`
 	}
 
 	var raw struct {
@@ -194,6 +219,21 @@ func probeMedia(ctx context.Context, path string) (playProbe, error) {
 		switch {
 		case s.CodecType == "video" && s.Disposition.AttachedPic == 0 && p.VCodec == "":
 			p.VCodec, p.Height, p.Width = s.CodecName, s.Height, s.Width
+
+			// Phone videos stored sideways with a rotation: ffmpeg turns the
+			// frames upright, so the picture is as wide as the stored one is
+			// high (quality class, scaling).
+			rot, _ := strconv.ParseFloat(s.Tags.Rotate, 64)
+			for _, sd := range s.SideData {
+				if sd.Rotation != 0 {
+					rot = sd.Rotation
+				}
+			}
+
+			if r := int(math.Abs(rot)) % 180; r == 90 {
+				p.Width, p.Height = p.Height, p.Width
+			}
+
 			p.HDR = s.ColorTransfer == "smpte2084" || s.ColorTransfer == "arib-std-b67"
 			p.Transfer = s.ColorTransfer
 			p.Interlaced = slices.Contains([]string{"tt", "bb", "tb", "bt"}, s.FieldOrder)
@@ -272,14 +312,6 @@ var playDetailQueries = map[string]string{
 	"audiobook": `SELECT COALESCE(f.audiobook_id, 0) AS entry_id, COALESCE(CAST(NULLIF(d.year, 0) AS TEXT), '') AS year, COALESCE(d.description, '') AS overview,
 		'' AS rating, '' AS ep_title, '' AS aired, '' AS ep_overview
 		FROM audiobook_files f INNER JOIN dbaudiobooks d ON d.id = f.dbaudiobook_id WHERE f.id = ?`,
-}
-
-// playEntryTypes are the Library entry types of the player's file kinds.
-var playEntryTypes = map[string]string{
-	"movie":     "movie",
-	"episode":   "series",
-	"track":     "album",
-	"audiobook": "audiobook",
 }
 
 // addPlayDetails fills the Info panel's details of a file into m.
@@ -512,7 +544,16 @@ const (
 	settingAudioLang  = "audio_lang"
 	settingSubLang    = "sub_lang"
 	settingSubMode    = "sub_mode"
+
+	// player_size: the size a video opens in (mini, expanded, fullwin,
+	// fullscreen; "" expanded); skip_intro: "1" leaves the media group's
+	// intro video out.
+	settingPlayerSize = "player_size"
+	settingSkipIntro  = "skip_intro"
 )
+
+// playerSizes are the choices of player_size.
+var playerSizes = []string{"mini", "expanded", "fullwin", "fullscreen"}
 
 // subModes are the values of sub_mode.
 var subModes = []string{"off", "foreign", "always", "forced"}
@@ -699,10 +740,23 @@ func HandlePlayerInfo(c *gin.Context) {
 
 	p, err := probeMedia(c.Request.Context(), path)
 	if err != nil {
-		c.JSON(
-			http.StatusInternalServerError,
-			gin.H{"error": t("the file can't be read: ") + err.Error()},
-		)
+		if c.Request.Context().Err() == nil {
+			logger.Media(logger.MediaPlayer).
+				Err(err).
+				Str("file", path).
+				Msg("file can't be read (ffprobe)")
+		}
+
+		msg := t("the file can't be read: ") + err.Error()
+		if strings.Contains(err.Error(), "Invalid data found") {
+			// No container ffprobe knows: a broken or encrypted download,
+			// not something another quality could play.
+			msg = t(
+				"the file is damaged or isn't a video file: download it again.",
+			) + " (" + err.Error() + ")"
+		}
+
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
 
 		return
 	}
@@ -838,9 +892,151 @@ func HandlePlayerInfo(c *gin.Context) {
 	if !audioOnly {
 		res["audioTracks"] = audioInfos(p)
 		res["subtitles"] = subInfos(path, p)
+
+		if cfg := playFileGroup(c.Param("kind"), uint(fileID)); cfg != nil {
+			if picks := playIntroPicks(cfg); len(picks) > 0 {
+				urls := make([]string, len(picks))
+				for i, n := range picks {
+					urls[i] = "/api/admin/library/play/intro/" + url.PathEscape(
+						cfg.NamePrefix,
+					) + "?n=" + strconv.Itoa(
+						n,
+					)
+				}
+
+				res["intros"] = urls
+			}
+		}
 	}
 
 	c.JSON(http.StatusOK, res)
+}
+
+// playFileGroup is the media group of a played file (nil: none).
+func playFileGroup(kind string, fileID uint) *config.MediaTypeConfig {
+	k := libKindByType(playLibKinds[kind])
+	if k == nil {
+		return nil
+	}
+
+	listname := database.Getdatarow[string](
+		false,
+		"SELECT e.listname FROM "+k.entryTable()+" e INNER JOIN "+k.Files+
+			" f ON f."+k.FilesFK+" = e.id WHERE f.id = ?",
+		&fileID,
+	)
+
+	return mediaConfigOfList(listname)
+}
+
+// introCandidates are the paths of a group's intro_video in their order:
+// "," separates the videos played one after another, "|" the alternatives
+// one of which is picked at random.
+func introCandidates(cfg *config.MediaTypeConfig) [][]string {
+	var parts [][]string
+
+	for _, part := range strings.Split(cfg.IntroVideo, ",") {
+		var alts []string
+
+		for _, p := range strings.Split(part, "|") {
+			if p = strings.TrimSpace(p); p != "" {
+				alts = append(alts, p)
+			}
+		}
+
+		if len(alts) > 0 {
+			parts = append(parts, alts)
+		}
+	}
+
+	return parts
+}
+
+// introFileOK reports whether an intro video file is there.
+func introFileOK(p string) bool {
+	st, err := os.Stat(p)
+
+	return err == nil && !st.IsDir()
+}
+
+// playIntroPicks picks the intro videos of one play: per ","-part one of
+// its existing "|" alternatives at random; the numbers count every path of
+// intro_video from 0 (what HandlePlayerIntro's n takes).
+func playIntroPicks(cfg *config.MediaTypeConfig) []int {
+	var (
+		picks []int
+		base  int
+	)
+
+	for _, alts := range introCandidates(cfg) {
+		var ok []int
+
+		for i, p := range alts {
+			if introFileOK(p) {
+				ok = append(ok, base+i)
+			}
+		}
+
+		if len(ok) > 0 {
+			picks = append(picks, ok[mrand.IntN(len(ok))]) //nolint:gosec // not security relevant
+		}
+
+		base += len(alts)
+	}
+
+	return picks
+}
+
+// playIntroFile is the intro video number n of the group (its paths
+// counted from 0), "" when it isn't there.
+func playIntroFile(cfg *config.MediaTypeConfig, n int) string {
+	i := 0
+
+	for _, alts := range introCandidates(cfg) {
+		for _, p := range alts {
+			if i == n {
+				if introFileOK(p) {
+					return p
+				}
+
+				return ""
+			}
+
+			i++
+		}
+	}
+
+	return ""
+}
+
+// HandlePlayerIntro sends a media group's intro video
+// (/admin/library/play/intro/:group), to accounts that see the group.
+func HandlePlayerIntro(c *gin.Context) {
+	name := c.Param("group")
+
+	cfg := config.GetSettingsMedia(name)
+	if cfg == nil || !accessOf(c).AllowsGroup(name) {
+		c.AbortWithStatus(http.StatusNotFound)
+
+		return
+	}
+
+	n, _ := strconv.Atoi(c.Query("n"))
+
+	p := playIntroFile(cfg, n)
+	if p == "" {
+		c.AbortWithStatus(http.StatusNotFound)
+
+		return
+	}
+
+	c.Header("Cache-Control", "private, max-age=3600")
+
+	if ct := mediaContentType(p); ct != "" {
+		c.Header("Content-Type", ct)
+	}
+
+	c.File(p)
 }
 
 var (
@@ -973,7 +1169,7 @@ func speedKey(audioOnly bool, p playProbe, quality, hw string) string {
 // ffmpegArgs builds the ffmpeg arguments of a remux or transcode to
 // fragmented MP4 (video) or MP3 (audio) on stdout. quality is "original" or
 // a profile/bitrate; sel picks the audio track and a subtitle to burn in.
-// hw is "none", "vaapi" or "qsv"; usedHW reports whether the GPU encodes
+// hw is "none", "vaapi", "qsv" or "nvenc"; usedHW reports whether the GPU encodes
 // (only video conversions use it).
 func ffmpegArgs(
 	path string,
@@ -992,21 +1188,9 @@ func ffmpegArgs(
 
 	usedHW = hw != "none" && !audioOnly && !copyVideo
 
-	dev := config.GetSettingsGeneral().PlayerHWDevice
-	if usedHW && hw == "vaapi" {
-		args = append(args, "-vaapi_device", dev)
-	}
-
-	if usedHW && hw == "qsv" {
-		args = append(
-			args,
-			"-init_hw_device",
-			"vaapi=va:"+dev,
-			"-init_hw_device",
-			"qsv=qs@va",
-			"-filter_hw_device",
-			"qs",
-		)
+	hwInit, hwUpload, hwCodec := hwEncoder(hw, config.GetSettingsGeneral().PlayerHWDevice)
+	if usedHW {
+		args = append(args, hwInit...)
 	}
 
 	if start > 0 {
@@ -1022,12 +1206,16 @@ func ffmpegArgs(
 	// Some containers (AVI with packed B-frames) carry no timestamp on every
 	// other frame; ffmpeg 7 then writes broken ones (negative, or a frame
 	// lasting seconds), which leaves browsers stuck seeking or buffering.
-	// The throttle: a head start, then the file is read at playback speed.
+	// The throttle: a head start, then the file is read at 1.5 times
+	// playback speed. At 1.0 the lead could only shrink: every jump forward
+	// within the buffer used some of it up for good, until a few seconds
+	// were left. Faster, the lead grows back; the player stops reading at
+	// lpFeedAhead, which pauses the conversion until it needs more.
 	if g := config.GetSettingsGeneral(); g.PlayerThrottleSeconds > 0 {
 		args = append(
 			args,
 			"-readrate",
-			"1",
+			playerThrottleRate,
 			"-readrate_initial_burst",
 			strconv.Itoa(g.PlayerThrottleSeconds),
 		)
@@ -1062,8 +1250,17 @@ func ffmpegArgs(
 
 		// Plain MP3, not fragmented MP4: browsers play an audio-only fMP4
 		// stream badly (Chrome re-requests it and gives up).
+		af := ""
 		if sel.Karaoke && in == path && karaokeStereo(p) {
-			args = append(args, "-af", karaokeFilter)
+			af = karaokeFilter
+		}
+
+		if sel.KaraokeVideo {
+			return karaokeVideoArgs(args, path, start, kbps, af)
+		}
+
+		if af != "" {
+			args = append(args, "-af", af)
 		}
 
 		return append(
@@ -1149,15 +1346,10 @@ func ffmpegArgs(
 			var codec []string
 
 			switch {
-			case usedHW && hw == "vaapi":
-				chain += ",format=nv12,hwupload"
+			case usedHW:
+				chain += hwUpload
 
-				codec = []string{"-c:v", "h264_vaapi"}
-
-			case usedHW && hw == "qsv":
-				chain += ",format=nv12,hwupload=extra_hw_frames=64"
-
-				codec = []string{"-c:v", "h264_qsv", "-preset", "veryfast"}
+				codec = hwCodec
 
 			default:
 				codec = []string{
@@ -1311,11 +1503,16 @@ var (
 	hwRetryWait = 10 * time.Minute
 )
 
-// playerHWAccel is the configured GPU encoding, or "none" while it failed
-// in the last hwRetryWait.
+// playerHWAccel is the configured GPU encoding ("auto": the one found to
+// work, see detectHWAccel), or "none" while it failed in the last
+// hwRetryWait.
 func playerHWAccel() string {
 	hw := config.GetSettingsGeneral().PlayerHWAccel
-	if hw != "vaapi" && hw != "qsv" {
+	if hw == "auto" {
+		hw = autoHWAccel()
+	}
+
+	if !slices.Contains(hwEncoders, hw) {
 		return "none"
 	}
 
@@ -1474,7 +1671,7 @@ func streamPlayFile(c *gin.Context, quality string) {
 	}
 
 	contentType := "video/mp4"
-	if pk.Audio || p.VCodec == "" {
+	if (pk.Audio || p.VCodec == "") && !sel.KaraokeVideo {
 		contentType = "audio/mpeg"
 	}
 
@@ -1526,6 +1723,12 @@ func streamPlayFile(c *gin.Context, quality string) {
 			Str("file", path).
 			Str("ffmpeg", strings.TrimSpace(stderr.messages())).
 			Msg("Player: ffmpeg failed")
+		logger.Media(logger.MediaPlayer).
+			Err(waitErr).
+			Str("file", path).
+			Str("quality", quality).
+			Str("ffmpeg", strings.TrimSpace(stderr.messages())).
+			Msg("stream conversion failed")
 	}
 }
 
@@ -2201,6 +2404,11 @@ func startHLS(
 					Str("file", path).
 					Str("ffmpeg", strings.TrimSpace(stderr.messages())).
 					Msg("Player: HLS conversion failed")
+				logger.Media(logger.MediaPlayer).
+					Err(waitErr).
+					Str("file", path).
+					Str("ffmpeg", strings.TrimSpace(stderr.messages())).
+					Msg("HLS conversion failed")
 			}
 
 			close(s.done)

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -96,6 +97,19 @@ var wantedSections = []wantedSection{
 		Where:      "b.missing = 1",
 		SearchExpr: "db.title",
 		OrderBy:    "ORDER BY CASE WHEN db.title IS NULL OR db.title = '' THEN 1 ELSE 0 END, db.title, b.listname",
+	},
+	{
+		Key:        "comic",
+		Kind:       "comic",
+		Title:      "Comics",
+		Icon:       "fas fa-book-open",
+		LabelExpr:  "dc.title",
+		IDExpr:     "c.id",
+		ListExpr:   "c.listname",
+		From:       "FROM comics c JOIN dbcomics dc ON dc.id = c.dbcomic_id",
+		Where:      "c.missing = 1",
+		SearchExpr: "(dc.title || ' ' || dc.series_name)",
+		OrderBy:    "ORDER BY dc.series_name, cast(nullif(dc.number, '') as real), c.listname",
 	},
 	{
 		// Author comes from dbaudiobook_authors -> dbauthors. The title can be
@@ -424,6 +438,10 @@ func renderWantedContent() gomponents.Node {
 		})
 	}
 
+	if tab := wantedGamesTab(); tab != nil {
+		tabs = append(tabs, *tab)
+	}
+
 	return html.Div(
 		html.Class("config-section-enhanced"),
 		// Page header.
@@ -691,6 +709,7 @@ func wantedScript() gomponents.Node {
 					case 'episode':   return '/api/series/episodes/search/list/' + id + '?download=true';
 					case 'album':     return '/api/music/search/list/' + id + '?download=true';
 					case 'book':      return '/api/books/search/list/' + id + '?download=true';
+					case 'comic':     return '/api/comics/search/list/' + id + '?download=true';
 					case 'audiobook': return '/api/audiobooks/search/list/' + id + '?download=true';
 				}
 				return null;
@@ -725,4 +744,50 @@ func wantedScript() gomponents.Node {
 			});
 		})();
 	`))
+}
+
+// wantedGamesTab is the Wanted tab of the game groups' wanted games (nil
+// without game groups): a list per group, loaded with its buttons from the
+// Games page.
+func wantedGamesTab() *pageTab {
+	groups := config.GetSettingsGameAll()
+	if len(groups) == 0 {
+		return nil
+	}
+
+	open := len(database.GameWantedByStatus(database.GameWantedOpen)) +
+		len(database.GameWantedByStatus(database.GameWantedDownloading))
+
+	lists := make([]gomponents.Node, 0, len(groups))
+	for i := range groups {
+		lists = append(
+			lists,
+			html.H6(
+				html.Class("fw-semibold mt-3"),
+				gomponents.Text(config.GamePrefix+groups[i].Name),
+			),
+			html.Div(
+				hx.Get("/api/admin/games/wanted?group="+url.QueryEscape(groups[i].Name)),
+				hx.Trigger("load"),
+				hx.Swap("innerHTML"),
+				html.Span(html.Class("spinner-border spinner-border-sm")),
+			),
+		)
+	}
+
+	return &pageTab{
+		id:    "wanted-games",
+		icon:  "fa-gamepad",
+		label: "Games",
+		badge: html.Span(html.Class("badge bg-secondary"), gomponents.Textf("%d", open)),
+		body: html.Div(
+			html.P(
+				html.Class("text-muted small"),
+				gomponents.Text(
+					"Wanted games of the game groups; add games on the Games page or under Add Media.",
+				),
+			),
+			gomponents.Group(lists),
+		),
+	}
 }

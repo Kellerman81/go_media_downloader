@@ -57,3 +57,25 @@ func TestSearchBooksEscapesQuery(t *testing.T) {
 		t.Errorf("author = %q", gotAuthor)
 	}
 }
+
+// TestSearchAuthors: the author search's keys and works, most works first.
+func TestSearchAuthors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/search/authors.json" || r.URL.Query().Get("q") != "Ken Follett" {
+			t.Errorf("request %s", r.URL)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"docs":[{"key":"OL16835661A","name":"Ken Follett","work_count":0},` +
+			`{"key":"OL229268A","name":"Ken Follett","birth_date":"5 June 1949","top_work":"The Pillars of the Earth","work_count":327}]}`))
+	}))
+	defer srv.Close()
+
+	p := NewProviderWithConfig(base.ClientConfig{BaseURL: srv.URL})
+
+	got, err := p.SearchAuthors(context.Background(), "Ken Follett", 10)
+	if err != nil || len(got) != 2 || got[0].Key != "OL229268A" || got[0].WorkCount != 327 ||
+		got[0].TopWork != "The Pillars of the Earth" {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

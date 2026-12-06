@@ -122,7 +122,7 @@ func TestWizardToolNeeds(t *testing.T) {
 	}
 
 	// No groups chosen: everything counts.
-	if kinds := wizardMediaKinds(wizardState{}); len(kinds) != 4 {
+	if kinds := wizardMediaKinds(wizardState{}); len(kinds) != 5 {
 		t.Errorf("kinds without groups: %v", kinds)
 	}
 }

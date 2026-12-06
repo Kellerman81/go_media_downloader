@@ -1235,3 +1235,28 @@ func TestFileDetails(t *testing.T) {
 		t.Errorf("missing file: %d %d %q", size, bitrate, langs)
 	}
 }
+
+// TestIsAudioBitrateAcceptable: min_audio_bitrate rejects a release naming a
+// lower bitrate, not a lossless one, one naming none, or without a minimum.
+func TestIsAudioBitrateAcceptable(t *testing.T) {
+	q := &config.QualityConfig{MinAudioBitrate: 256}
+
+	for _, tc := range []struct {
+		m    ParseInfo
+		want bool
+	}{
+		{ParseInfo{AudioBitrate: 192, File: "Album MP3 192kbps"}, false},
+		{ParseInfo{AudioBitrate: 320, File: "Album MP3 320kbps"}, true},
+		{ParseInfo{File: "Album MP3"}, true},
+		{ParseInfo{AudioBitrate: 128, AudioFormat: "flac"}, true},
+		{ParseInfo{AudioBitrate: 128, File: "Album [FLAC] 128kbps"}, true},
+	} {
+		if got := tc.m.IsAudioBitrateAcceptable(q); got != tc.want {
+			t.Errorf("%+v: %v, want %v", tc.m, got, tc.want)
+		}
+	}
+
+	if !(&ParseInfo{AudioBitrate: 64}).IsAudioBitrateAcceptable(&config.QualityConfig{}) {
+		t.Error("rejected without a minimum")
+	}
+}

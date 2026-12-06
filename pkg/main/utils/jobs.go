@@ -202,7 +202,7 @@ func InitialFill(mediaType uint) {
 				continue
 			}
 
-			err := importnewsingle(ctx, media, &media.Lists[idx2], idx2)
+			err := importnewsingle(ctx, media, &media.Lists[idx2], idx2, false)
 			if err != nil {
 				logger.Logtype("error", 0).
 					Err(err).
@@ -292,8 +292,8 @@ func newfilesloop(
 		return newfilesloopGrouped(ctx, cfgp, data)
 	}
 
-	// For books, use dedicated book processing (no video/audio parsing)
-	if cfgp.IsType == config.MediaTypeBook {
+	// For books and comics, use dedicated processing (no video/audio parsing)
+	if cfgp.IsType == config.MediaTypeBook || cfgp.IsType == config.MediaTypeComic {
 		return newfilesloopBook(ctx, cfgp, data)
 	}
 
@@ -506,8 +506,32 @@ func newfilesloopBook(
 
 				defer m.Close()
 
-				err := parser.GetDBIDs(m, cfgp, true, false)
+				// A comic's import with add_found adds it while looking it up;
+				// books add theirs by ISBN in jobImportParseBook.
+				comic := cfgp.IsType == config.MediaTypeComic
+
+				err := parser.GetDBIDs(m, cfgp, true, comic && data.AddFound)
+
+				// A library folder's add_found adds the comic to its add_found_list.
+				if err != nil && comic && data.AddFound && glblistid >= 0 {
+					if id := importfeed.AddFoundComic(
+						ctx,
+						filepath.Base(fpath),
+						cfgp,
+						glblistid,
+					); id != 0 {
+						err = parser.GetDBIDs(m, cfgp, true, false)
+					}
+				}
+
 				if err != nil {
+					if comic {
+						if l := cfgp.GetMediaListsEntryListID(data.AddFoundList); l >= 0 {
+							m.TempTitle = fpath
+							m.AddUnmatched(cfgp, &cfgp.Lists[l].Name, err)
+						}
+					}
+
 					logger.Logtype("warn", 1).
 						Str(logger.StrFile, fpath).
 						Err(err).
@@ -532,7 +556,12 @@ func newfilesloopBook(
 					return
 				}
 
-				err = jobImportParseBook(m, fpath, cfgp, &cfgp.Lists[listid], data.AddFound)
+				if comic {
+					err = jobImportParseComic(m, fpath, cfgp, &cfgp.Lists[listid])
+				} else {
+					err = jobImportParseBook(m, fpath, cfgp, &cfgp.Lists[listid], data.AddFound)
+				}
+
 				if err != nil {
 					logger.Logtype("error", 1).
 						Str(logger.StrFile, fpath).
@@ -2298,7 +2327,7 @@ func runjoblistfunc(
 
 	case logger.StrFeeds:
 		if cfgp.Lists[listid].CfgList != nil {
-			err := importnewsingle(rootctx, cfgp, &cfgp.Lists[listid], listid)
+			err := importnewsingle(rootctx, cfgp, &cfgp.Lists[listid], listid, false)
 
 			if err != nil && !errors.Is(err, logger.ErrDisabled) {
 				logger.Logtype("error", 1).
@@ -2337,21 +2366,7 @@ func runjoblistfunc(
 			searchtitle = true
 		}
 
-		if strings.Contains(job, "inctitle") {
-			searchtitle = true
-
-			searchinterval = cfgp.SearchmissingIncremental
-			if searchinterval == 0 {
-				searchinterval = 20
-			}
-		}
-
-		if strings.HasSuffix(job, "inc") {
-			searchinterval = cfgp.SearchmissingIncremental
-			if searchinterval == 0 {
-				searchinterval = 20
-			}
-		}
+		searchinterval = incrementalLimit(job, cfgp)
 
 		return jobsearchmedia(rootctx, cfgp, searchmissing, searchtitle, searchinterval)
 
@@ -2424,6 +2439,26 @@ func getSearchQueryForMedia(mediaType uint, mediaid *uint) string {
 // or missing files based on the provided config, search type, and interval.
 // It builds a database query, executes it to get a list of media IDs,
 // then calls MediaSearch on each ID to perform the actual search.
+// incrementalLimit is how many items an incremental search job takes: the
+// missing searches search_missing_incremental, the upgrade searches
+// search_upgrade_incremental (both default 20); 0 (all) for the full ones.
+func incrementalLimit(job string, cfgp *config.MediaTypeConfig) uint16 {
+	if !strings.HasSuffix(job, "inc") && !strings.Contains(job, "inctitle") {
+		return 0
+	}
+
+	limit := cfgp.SearchmissingIncremental
+	if !strings.Contains(job, "missing") {
+		limit = cfgp.SearchupgradeIncremental
+	}
+
+	if limit == 0 {
+		limit = 20
+	}
+
+	return limit
+}
+
 func jobsearchmedia(
 	ctx context.Context, cfgp *config.MediaTypeConfig,
 	searchmissing, searchtitle bool,
@@ -2443,6 +2478,17 @@ func jobsearchmedia(
 			scaninterval = cfgp.Data[0].CfgPath.MissingScanInterval
 			scandatepre = cfgp.Data[0].CfgPath.MissingScanReleaseDatePre
 		} else {
+			// The library path's upgrade = false switches the upgrade
+			// searches of the group off.
+			if !cfgp.Data[0].CfgPath.Upgrade {
+				logger.Logtype("info", 1).
+					Str(logger.StrConfig, cfgp.NamePrefix).
+					Str("path", cfgp.Data[0].TemplatePath).
+					Msg("Upgrade search skipped: the path has upgrade = false")
+
+				return nil
+			}
+
 			scaninterval = cfgp.Data[0].CfgPath.UpgradeScanInterval
 		}
 	}

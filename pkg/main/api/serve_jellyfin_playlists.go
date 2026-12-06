@@ -131,7 +131,7 @@ func jfPlaylistItemOf(p *database.Playlist) jfItem {
 func jfPlaylistList(c *gin.Context) []jfItem {
 	user := accName(accessOf(c))
 	lists := database.GetPlaylists(user)
-	views := savedViews(user)
+	views := savedViews(accessOf(c))
 	out := make([]jfItem, 0, len(lists)+len(views))
 
 	for _, p := range lists {
@@ -172,7 +172,7 @@ func jfSmartEntries(c *gin.Context, id string, start, limit int) bool {
 
 	acc := accessOf(c)
 
-	v, ok := smartView(accName(acc), n)
+	v, ok := smartView(acc, n)
 	if !ok {
 		return false
 	}

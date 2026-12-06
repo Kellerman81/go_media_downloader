@@ -1,0 +1,8 @@
+{{- /* A file the account reported was checked and kept. Fields: .Item .Title .Message .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}report reviewed: {{.Item}}{{end}}
+
+{{define "text"}}{{.Message}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#6c757d">Report reviewed</span></p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Item}}</p>
+<p style="margin:0">An admin checked the file you reported and kept it. Thank you for telling us.</p>{{end}}

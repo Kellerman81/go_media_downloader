@@ -141,6 +141,7 @@ type OverallStatistics struct {
 	Series     SeriesStatistics  `json:"series"`
 	Music      MediaLibraryStats `json:"music"`
 	Books      MediaLibraryStats `json:"books"`
+	Comics     MediaLibraryStats `json:"comics"`
 	Audiobooks MediaLibraryStats `json:"audiobooks"`
 	Storage    StorageStatistics `json:"storage"`
 	HTTP       HTTPStatistics    `json:"http"`
@@ -376,6 +377,11 @@ func getBookStatistics() MediaLibraryStats {
 	return getLibraryStatistics("books", "book_files", "book_id")
 }
 
+// getComicStatistics returns comic library statistics.
+func getComicStatistics() MediaLibraryStats {
+	return getLibraryStatistics("comics", "comic_files", "comic_id")
+}
+
 // getAudiobookStatistics returns audiobook library statistics.
 func getAudiobookStatistics() MediaLibraryStats {
 	return getLibraryStatistics("audiobooks", "audiobook_files", "audiobook_id")
@@ -395,6 +401,8 @@ func mediaTypeConfigured(kind string) bool {
 		return len(allMedia.Music) > 0
 	case "book":
 		return len(allMedia.Books) > 0
+	case "comic":
+		return len(allMedia.Comics) > 0
 	case "audiobook":
 		return len(allMedia.AudioBooks) > 0
 	}
@@ -720,7 +728,7 @@ func isMediaFileForType(ext string, mediaType uint) bool {
 		return audioExtensions[ext]
 	case config.MediaTypeAudiobook:
 		return audiobookExtensions[ext]
-	case config.MediaTypeBook:
+	case config.MediaTypeBook, config.MediaTypeComic:
 		return bookExtensions[ext]
 	default:
 		return videoExtensions[ext] || audioExtensions[ext] ||
@@ -990,6 +998,7 @@ func gatherAllStatistics(ctx context.Context) (OverallStatistics, error) {
 
 	overall.Music = getMusicStatistics()
 	overall.Books = getBookStatistics()
+	overall.Comics = getComicStatistics()
 	overall.Audiobooks = getAudiobookStatistics()
 	overall.Storage = getStorageStatistics()
 	overall.HTTP = getHTTPStatistics()
@@ -1197,6 +1206,29 @@ func webStatisticsMusic(ctx *gin.Context) {
 		component = renderLibraryDetails(stats,
 			"card-header bg-danger text-white", "badge text-bg-danger",
 			"fa-solid fa-compact-disc me-2", "Music Details")
+	}
+
+	ctx.Header("Content-Type", "text/html; charset=utf-8")
+
+	_ = component.Render(ctx.Writer)
+}
+
+func webStatisticsComics(ctx *gin.Context) {
+	stats := getComicStatistics()
+
+	var component gomponents.Node
+
+	if statTypeParam(ctx) == "summary" {
+		component = renderLibraryCard(
+			stats,
+			"Total Comics",
+			"fa-solid fa-book-open",
+			"text-secondary",
+		)
+	} else {
+		component = renderLibraryDetails(stats,
+			"card-header bg-secondary text-white", "badge text-bg-secondary",
+			"fa-solid fa-book-open me-2", "Comic Details")
 	}
 
 	ctx.Header("Content-Type", "text/html; charset=utf-8")

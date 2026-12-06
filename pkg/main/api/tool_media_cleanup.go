@@ -90,7 +90,7 @@ func HandleMediaCleanup(c *gin.Context) {
 	brokenCount := 0
 	emptyCount := 0
 
-	scanPaths, rejectedPaths := cleanupScanPaths(c.PostForm("cleanup_Paths"))
+	scanPaths, rejectedPaths := cleanupScanPaths(c.PostForm("cleanup_Paths"), mediaTypes)
 
 	// Perform requested scans
 	if findBroken {
@@ -283,14 +283,37 @@ func HandleMediaCleanup(c *gin.Context) {
 	c.String(http.StatusOK, renderComponentToString(result))
 }
 
-// configuredMediaRoots returns the deduplicated library paths of every
-// configured media group.
-func configuredMediaRoots() []string {
+// cleanupGroups are the media groups of a cleanup media type ("all":
+// every type).
+func cleanupGroups(mediaType string) [][]config.MediaTypeConfig {
 	media := config.GetSettingsMediaAll()
+	if media == nil {
+		return nil
+	}
 
+	byType := map[string][]config.MediaTypeConfig{
+		"movies": media.Movies, "series": media.Series, "books": media.Books,
+		"audiobooks": media.AudioBooks, "music": media.Music, "comics": media.Comics,
+		"pictures": media.Pictures, "games": media.Games,
+	}
+	if g, ok := byType[mediaType]; ok {
+		return [][]config.MediaTypeConfig{g}
+	}
+
+	out := make([][]config.MediaTypeConfig, 0, len(byType))
+	for _, g := range byType {
+		out = append(out, g)
+	}
+
+	return out
+}
+
+// cleanupRoots returns the deduplicated library paths of the media groups
+// of a cleanup media type ("all": every type).
+func cleanupRoots(mediaType string) []string {
 	var roots []string
 
-	for _, group := range [][]config.MediaTypeConfig{media.Movies, media.Series, media.Books, media.AudioBooks, media.Music} {
+	for _, group := range cleanupGroups(mediaType) {
 		for i := range group {
 			for _, pathCfg := range group[i].Data {
 				if pathCfg.CfgPath != nil && pathCfg.CfgPath.Path != "" {
@@ -328,8 +351,13 @@ func collapseNestedPaths(paths []string) []string {
 // cleanupScanPaths turns the cleanup tool's newline-separated path input into
 // the list of paths to scan. Only paths inside a configured media root are
 // accepted (the rest are returned as rejected); empty input means all roots.
-func cleanupScanPaths(input string) (scan, rejected []string) {
-	roots := configuredMediaRoots()
+// Game folders aren't walked: their scan lists every file as a game or part
+// of one, so only the broken-links check covers them.
+func cleanupScanPaths(input, mediaType string) (scan, rejected []string) {
+	roots := cleanupRoots(mediaType)
+	gameRoots := cleanupRoots("games")
+
+	roots = slices.DeleteFunc(roots, func(p string) bool { return pathWithinAny(p, gameRoots) })
 
 	if strings.TrimSpace(input) == "" {
 		return roots, nil
@@ -440,7 +468,17 @@ func renderMediaCleanupWizardPage(csrfToken string) gomponents.Node {
 					}, map[string]string{
 						"MediaTypes": "Media Types",
 					}, "MediaTypes", "select", "all", map[string][]string{
-						"options": {"all", "movies", "series", "books", "audiobooks", "music"},
+						"options": {
+							"all",
+							"movies",
+							"series",
+							"books",
+							"audiobooks",
+							"music",
+							"comics",
+							"pictures",
+							"games",
+						},
 					}),
 
 					renderFormGroup("cleanup", map[string]string{

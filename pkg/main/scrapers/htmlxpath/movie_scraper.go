@@ -241,7 +241,7 @@ func (s *MovieScraper) appendMovieImdbID(
 // scrapePage fetches and parses a single page, returning movie data.
 func (s *MovieScraper) scrapePage(ctx context.Context, url string) ([]MovieData, error) {
 	// Fetch the page
-	req, err := pageRequest(ctx, s.config.ChromeURL, url)
+	req, err := PageRequest(ctx, s.config.ChromeURL, url)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}

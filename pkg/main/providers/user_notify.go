@@ -1,9 +1,11 @@
 package providers
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -112,8 +114,15 @@ func MailNotification() *config.NotificationConfig {
 // event: a message in the web interface, a mail (with an address and a mail
 // notification configured) and a push (with a recipient and a push
 // notification configured). link is a page of the web interface
-// ("/api/admin/...").
+// ("/api/admin/..."). The mail is the generic "notification" template.
 func NotifyUser(username, event, title, message, link string) {
+	NotifyUserMail(username, event, title, message, link, "notification", nil)
+}
+
+// NotifyUserMail is NotifyUser whose mail is the template of a kind
+// (MailKinds) with its own fields; every mail also has .Title, .Message,
+// .Link (absolute) and .Lang (the account's language).
+func NotifyUserMail(username, event, title, message, link, mailKind string, fields map[string]any) {
 	if username == "" {
 		return
 	}
@@ -129,42 +138,64 @@ func NotifyUser(username, event, title, message, link string) {
 		}
 	}
 
+	abs := ""
+	if base := PublicURL(); base != "" && strings.HasPrefix(link, "/") {
+		abs = base + link
+	}
+
 	body := message
-	if base, _ := portalURL.Load().(string); base != "" && strings.HasPrefix(link, "/") {
-		body += "\n\n" + base + link
+	if abs != "" {
+		body += "\n\n" + abs
+	}
+
+	all := map[string]any{
+		"Title":   title,
+		"Message": message,
+		"Link":    abs,
+		"Lang":    userLang(username),
+	}
+	for k, v := range fields {
+		all[k] = v
 	}
 
 	if cfg := MailNotification(); cfg != nil && slices.Contains(channels, ChannelMail) {
 		if email := database.GetUserEmail(username); email != "" {
-			enqueueSend(func() {
-				if err := sendNotificationTo(
-					cfg,
-					map[string]string{"to": email},
-					body,
-					"Go Media: "+title,
-				); err != nil {
-					logger.Logtype("warn", 0).
-						Err(err).
-						Str("user", username).
-						Msg("User mail not sent")
-				}
-			})
+			m, err := buildMail(cfg, mailKind, all)
+			if err != nil {
+				logger.Logtype("warn", 0).Err(err).Str("user", username).Msg("User mail not made")
+			} else {
+				enqueueSend(func() {
+					if err := sendMail(cfg, email, m); err != nil {
+						logger.Logtype("warn", 0).
+							Err(err).
+							Str("user", username).
+							Msg("User mail not sent")
+					}
+				})
+			}
 		}
 	}
 
-	cfg, option := PushNotification()
-	if cfg == nil || !slices.Contains(channels, ChannelPush) {
+	if !slices.Contains(channels, ChannelPush) {
 		return
 	}
 
 	if target := database.GetUserSetting(username, PushTargetSetting); target != "" {
+		// The push is the template's subject and text (the mail's text
+		// part), else the message as it is.
+		ptitle, ptext := title, body
+		if t, x, err := PushText(mailKind, all); err == nil && x != "" {
+			ptitle, ptext = t, x
+		}
+
 		enqueueSend(func() {
-			if err := sendNotificationTo(
-				cfg,
-				map[string]string{option: target},
-				body,
-				title,
-			); err != nil {
+			if err := sendPush(
+				target,
+				ptitle,
+				ptext,
+				abs,
+			); err != nil &&
+				!errors.Is(err, errNotificationNotRegistered) {
 				logger.Logtype("warn", 0).
 					Err(err).
 					Str("user", username).
@@ -172,6 +203,130 @@ func NotifyUser(username, event, title, message, link string) {
 			}
 		})
 	}
+}
+
+// sendPush pushes a message to a recipient through the push notification;
+// link opens on a tap (Pushover, ntfy), Telegram has it in the text.
+func sendPush(target, title, text, link string) error {
+	cfg, option := PushNotification()
+	if cfg == nil {
+		return errNotificationNotRegistered
+	}
+
+	options := map[string]string{option: target}
+	if link != "" {
+		options["url"], options["url_title"], options["click"] = link, "Open", link
+	}
+
+	return sendNotificationTo(cfg, options, text, title)
+}
+
+// LangSeenSetting is the account setting with the language of its browser
+// when it last used the web interface (its mails' language while it keeps
+// "lang" on "auto").
+const LangSeenSetting = "lang_seen"
+
+// userLang is an account's language for its mails and push messages: the
+// one it chose, else its browser's, else English.
+func userLang(username string) string {
+	if l := database.GetUserSetting(username, "lang"); l != "" && l != "auto" {
+		return l
+	}
+
+	if l := database.GetUserSetting(username, LangSeenSetting); l != "" {
+		return l
+	}
+
+	return "en"
+}
+
+// langSeen remembers which language was stored last per account, so a
+// page request writes only when the browser's language changes.
+var langSeen sync.Map
+
+// RememberBrowserLang stores the language of an account's browser (see
+// LangSeenSetting).
+func RememberBrowserLang(username, lang string) {
+	if username == "" || lang == "" || database.Getdb(false) == nil {
+		return
+	}
+
+	key := strings.ToLower(username)
+	if old, ok := langSeen.Load(key); ok && old == lang {
+		return
+	}
+
+	if database.GetUserSetting(username, LangSeenSetting) != lang {
+		if err := database.SetUserSetting(username, LangSeenSetting, lang); err != nil {
+			return
+		}
+	}
+
+	langSeen.Store(key, lang)
+}
+
+// withLang adds the account's language to mail fields (.Lang).
+func withLang(username string, fields map[string]any) map[string]any {
+	out := map[string]any{"Lang": userLang(username)}
+	for k, v := range fields {
+		out[k] = v
+	}
+
+	return out
+}
+
+// MailUser mails an account a mail of a kind (MailKinds) at its address
+// right away, whatever its message choices (password resets); false
+// without an address or a mail notification.
+func MailUser(username, kind string, fields map[string]any) bool {
+	cfg := MailNotification()
+	if cfg == nil {
+		return false
+	}
+
+	email := database.GetUserEmail(username)
+	if email == "" {
+		return false
+	}
+
+	m, err := buildMail(cfg, kind, withLang(username, fields))
+	if err != nil {
+		logger.Logtype("warn", 0).
+			Err(err).
+			Str("user", username).
+			Str("mail", kind).
+			Msg("User mail not made")
+
+		return false
+	}
+
+	enqueueSend(func() {
+		if err := sendMail(cfg, email, m); err != nil {
+			logger.Logtype("warn", 0).Err(err).Str("user", username).Msg("User mail not sent")
+		}
+	})
+
+	return true
+}
+
+// MailUserNow is MailUser that waits for the mail server's answer.
+func MailUserNow(username, kind string, fields map[string]any) error {
+	cfg := MailNotification()
+	if cfg == nil {
+		return errNotificationNotRegistered
+	}
+
+	email := database.GetUserEmail(username)
+	if email == "" {
+		return errors.New("the account has no mail address")
+	}
+
+	m, err := buildMail(cfg, kind, withLang(username, fields))
+	if err != nil {
+		return err
+	}
+
+	return sendMail(cfg, email, m)
 }
 
 // SendTestPush pushes a test message to a recipient right away (My
@@ -222,8 +377,9 @@ func RequestMediaArrived(kind string, entryID uint) {
 	}
 
 	for _, r := range database.TakeApprovedRequests(kind, entryID) {
-		NotifyUser(r.Username, EventAvailable, "Now available: "+r.Title,
+		NotifyUserMail(r.Username, EventAvailable, "Now available: "+r.Title,
 			r.Title+" you requested was downloaded and can be played in the Library.",
-			"/api/admin/library#"+kind+"/"+strconv.FormatUint(uint64(entryID), 10))
+			"/api/admin/library#"+kind+"/"+strconv.FormatUint(uint64(entryID), 10),
+			"available", map[string]any{"Item": r.Title})
 	}
 }

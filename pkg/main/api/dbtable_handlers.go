@@ -21,6 +21,7 @@ var dropdownListnameColumns = map[string]string{
 	"albums":     "albums.listname",
 	"books":      "books.listname",
 	"audiobooks": "audiobooks.listname",
+	"comics":     "comics.listname",
 	"artists":    "artists.listname",
 	"authors":    "authors.listname",
 }
@@ -142,6 +143,11 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 			searchArgs = append(searchArgs, "%"+search+"%")
 
+		case "dbcomics":
+			searchFilter = " WHERE title LIKE ?"
+
+			searchArgs = append(searchArgs, "%"+search+"%")
+
 		// Book tables
 		case "dbbooks":
 			searchFilter = " WHERE title LIKE ?"
@@ -170,6 +176,11 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		case "book_series":
 			searchFilter = " WHERE dbbook_series.name LIKE ?"
+
+			searchArgs = append(searchArgs, "%"+search+"%")
+
+		case "comics":
+			searchFilter = " WHERE dbcomics.title LIKE ?"
 
 			searchArgs = append(searchArgs, "%"+search+"%")
 
@@ -405,6 +416,26 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			options = append(options, createSelect2Option(quality.Num, quality.Str))
 		}
 
+	case "dbcomics":
+		query := fmt.Sprintf(
+			"SELECT title, id FROM dbcomics%s ORDER BY series_name, number LIMIT ? OFFSET ?",
+			searchFilter,
+		)
+		entries := database.GetrowsN[database.DbstaticOneStringOneInt](
+			false,
+			uint(pageSize+1),
+			query,
+			searchArgs...)
+
+		hasMore = len(entries) > pageSize
+		if hasMore {
+			entries = entries[:pageSize]
+		}
+
+		for _, e := range entries {
+			options = append(options, createSelect2Option(e.Num, e.Str))
+		}
+
 	// Book tables
 	case "dbbooks":
 		query := fmt.Sprintf(
@@ -424,6 +455,26 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for _, book := range books {
 			options = append(options, createSelect2Option(book.Num, book.Str))
+		}
+
+	case "comics":
+		query := fmt.Sprintf(
+			"SELECT COALESCE(dbcomics.title, '(missing #' || comics.dbcomic_id || ')') || ' - ' || comics.listname, comics.id FROM comics LEFT JOIN dbcomics ON comics.dbcomic_id = dbcomics.id%s ORDER BY CASE WHEN dbcomics.title IS NULL OR dbcomics.title = '' THEN 1 ELSE 0 END, dbcomics.series_name, dbcomics.number LIMIT ? OFFSET ?",
+			searchFilter,
+		)
+		entries := database.GetrowsN[database.DbstaticOneStringOneInt](
+			false,
+			uint(pageSize+1),
+			query,
+			searchArgs...)
+
+		hasMore = len(entries) > pageSize
+		if hasMore {
+			entries = entries[:pageSize]
+		}
+
+		for _, e := range entries {
+			options = append(options, createSelect2Option(e.Num, e.Str))
 		}
 
 	case "dbauthors":
@@ -902,17 +953,17 @@ func apiAdminTableDataJson(ctx *gin.Context) {
 	}
 
 	size, start := tableJSONPaging(
-		getParam(ctx, "iDisplayLength", "10"),
-		getParam(ctx, "iDisplayStart", "0"),
+		getParam(ctx, "length", "10"),
+		getParam(ctx, "start", "0"),
 	)
 	columns := strings.Split(tabledefault.DefaultColumns, ",")
 	orderby := tableJSONOrderBy(
 		columns,
-		getParam(ctx, "iSortCol_0", ""),
-		getParam(ctx, "sSortDir_0", "asc"),
+		getParam(ctx, "order[0][column]", ""),
+		getParam(ctx, "order[0][dir]", "asc"),
 		tabledefault.DefaultOrderBy,
 	)
-	searchValue := getParamValue(ctx, "sSearch")
+	searchValue := getParamValue(ctx, "search[value]")
 
 	customFilters, customArgs := buildCustomFilters(tableName, ctx)
 

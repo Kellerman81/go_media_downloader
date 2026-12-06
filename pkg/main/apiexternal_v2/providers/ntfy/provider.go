@@ -58,9 +58,15 @@ func (p *Provider) SendNotification(
 	}
 
 	// JSON publishing keeps non-ASCII titles intact; the Title header would not.
-	body, err := json.Marshal(
-		map[string]string{"topic": topic, "title": req.Title, "message": req.Message},
-	)
+	msg := map[string]string{"topic": topic, "title": req.Title, "message": req.Message}
+
+	// Options["click"] opens a page when the message is tapped.
+	if c := req.Options["click"]; strings.HasPrefix(c, "http://") ||
+		strings.HasPrefix(c, "https://") {
+		msg["click"] = c
+	}
+
+	body, err := json.Marshal(msg)
 	if err != nil {
 		return nil, err
 	}

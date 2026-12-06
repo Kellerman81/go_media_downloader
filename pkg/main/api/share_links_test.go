@@ -365,3 +365,92 @@ func TestShareLinkRights(t *testing.T) {
 		t.Errorf("own delete: %s", w.Body)
 	}
 }
+
+// TestShareMediaLink: a shared title links to its Library entry, shared
+// pictures to the Photos page with their filter; a title that is gone to
+// nothing.
+func TestShareMediaLink(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{Music: mediaGroup("M")}})
+
+	if err := database.ExecNErr(
+		"insert into albums (id, dbalbum_id, listname) values (4, 4, 'M List')",
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	album := &database.ShareLink{Kind: "album", EntryID: 4}
+	if got := shareMediaLink(album); got != "/api/admin/library?group=music_M#album/4" {
+		t.Errorf("album: %q", got)
+	}
+
+	if got := shareMediaLink(&database.ShareLink{Kind: "album", EntryID: 9}); got != "" {
+		t.Errorf("gone: %q", got)
+	}
+
+	pics := &database.ShareLink{
+		Kind:      shareKindPictures,
+		Selection: `{"group":"family","filter":"folder=Norwegen"}`,
+	}
+	if got := shareMediaLink(pics); got != "/api/admin/photos?folder=Norwegen&group=family" {
+		t.Errorf("pictures: %q", got)
+	}
+}
+
+// TestRenderSharesExpired: expired links come hidden behind the switch,
+// shown when it was on (after a delete); with only expired links the
+// table hides with them.
+func TestRenderSharesExpired(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+	gin.SetMode(gin.TestMode)
+
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/shares", nil)
+
+	render := func(show bool) string {
+		return renderComponentToString(renderShares(c, "", "", show))
+	}
+
+	past := time.Now().UTC().Add(-time.Hour).Format(database.ShareTimeFormat)
+	if err := database.AddShareLink(&database.ShareLink{
+		Token: "old00000000000000000", Kind: "album", EntryID: 4, Title: "Old", ExpiresAt: past, CreatedBy: "anna",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	out := render(false)
+	if !strings.Contains(out, `<div class="table-responsive share-expired d-none">`) ||
+		!strings.Contains(out, `<tr class="share-expired d-none">`) ||
+		!strings.Contains(out, "No active links.") || !strings.Contains(out, "with their downloads") {
+		t.Errorf("only expired, hidden: %s", out)
+	}
+
+	if out := render(true); !strings.Contains(out, `<tr class="share-expired">`) ||
+		!strings.Contains(out, `id="shareShowExpired" name="expired" value="1" checked`) ||
+		!strings.Contains(out, `<div class="table-responsive share-expired">`) {
+		t.Errorf("only expired, shown: %s", out)
+	}
+
+	future := time.Now().UTC().Add(time.Hour).Format(database.ShareTimeFormat)
+	if err := database.AddShareLink(&database.ShareLink{
+		Token: "new00000000000000000", Kind: "album", EntryID: 4, Title: "New", ExpiresAt: future, CreatedBy: "anna",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if out := render(false); !strings.Contains(out, `<div class="table-responsive">`) ||
+		!strings.Contains(out, `<tr class="share-expired d-none">`) || strings.Contains(out, "No active links.") ||
+		!strings.Contains(out, "New") {
+		t.Errorf("active and expired: %s", out)
+	}
+}

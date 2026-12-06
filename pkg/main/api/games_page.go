@@ -1,13 +1,17 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/games"
 	"github.com/gin-gonic/gin"
@@ -22,8 +26,16 @@ func GamesPage(c *gin.Context) {
 	groups := gameGroups(acc)
 	q := gameQueryOf(c.Request.URL.Query(), requestLanguage(c))
 
+	q.User = accName(acc)
+
 	if !slices.Contains(groups, q.Group) && len(groups) > 0 {
 		q.Group = groups[0]
+	}
+
+	// The group's filters, sort and page size as the account left them.
+	if v, ok := lastGridView(c, "games", q.Group); ok {
+		q = gameQueryOf(v, requestLanguage(c))
+		q.User = accName(acc)
 	}
 
 	content := html.Div(
@@ -41,7 +53,11 @@ func GamesPage(c *gin.Context) {
 
 	renderPageIn(c, t("Games"), false, html.Div(
 		html.Class("config-section-enhanced"),
-		html.StyleEl(gomponents.Raw(gamesCSS)),
+		html.StyleEl(
+			gomponents.Raw(
+				gamesCSS+ctxMenuCSS+".gm-art .gmd-more{left:.3rem;top:.3rem;right:auto;bottom:auto}",
+			),
+		),
 		renderEnhancedPageHeader(
 			"fa-solid fa-gamepad",
 			t("Games"),
@@ -54,7 +70,8 @@ func GamesPage(c *gin.Context) {
 					getCSRFToken(c),
 				)+", gmGroup = "+jsString(
 					q.Group,
-				)+";\n"+gamesJS,
+				)+", gmAdmin = "+strconv.FormatBool(acc.Admin())+
+					", gmDownload = "+strconv.FormatBool(acc.CanDownload())+";\n"+ctxMenuJS+gamesJS+gameMenuJS,
 			),
 		),
 	))
@@ -65,27 +82,41 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 	for _, g := range groups {
 		tabs = append(tabs, pageTab{
 			icon:   "fa-gamepad",
-			label:  g,
+			label:  collectionDisplayName(config.GetSettingsGame(g), g),
 			href:   "/api/admin/games?group=" + url.QueryEscape(g),
 			active: g == q.Group,
 		})
 	}
 
-	systems := gameSystems(q.Group)
-	systemOpts := make([]gomponents.Node, 0, 1+len(systems))
+	ageOpts := []gomponents.Node{html.Option(html.Value(""), gomponents.Text(t("Any age rating")))}
+	for _, a := range gameAges {
+		ageOpts = append(
+			ageOpts,
+			html.Option(html.Value(strconv.Itoa(a)), gomponents.If(a == q.Age, html.Selected()),
+				gomponents.Text(tf("Up to %d years", a))),
+		)
+	}
 
-	systemOpts = append(systemOpts, html.Option(html.Value(""), gomponents.Text(t("All systems"))))
-
-	for _, s := range systems {
-		label := games.SystemByID(s.Value).Title
-		if !games.SystemByID(s.Value).Playable() {
-			label += " ⬇"
+	yearInput := func(name, label string, v int) gomponents.Node {
+		val := ""
+		if v > 0 {
+			val = strconv.Itoa(v)
 		}
 
-		systemOpts = append(
-			systemOpts,
-			html.Option(html.Value(s.Value), gomponents.If(s.Value == q.System, html.Selected()),
-				gomponents.Text(label+" ("+strconv.Itoa(s.Count)+")")),
+		return html.Input(
+			html.Type(
+				"number",
+			),
+			html.Class("form-control form-control-sm"),
+			html.Style("width:6.5rem"),
+			html.Name(
+				name,
+			),
+			html.Value(val),
+			html.Min("1970"),
+			html.Max("2100"),
+			html.Placeholder(label),
+			gomponents.Attr("aria-label", label),
 		)
 	}
 
@@ -137,6 +168,12 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 				),
 				gomponents.Attr("onsubmit", "return false"),
 				html.Input(html.Type("hidden"), html.Name("group"), html.Value(q.Group)),
+				html.Input(
+					html.Type("hidden"),
+					html.Name("size"),
+					html.ID("gmSize"),
+					html.Value(q.sizeParam()),
+				),
 				html.Div(
 					html.Class("card-body d-flex flex-wrap gap-2 align-items-center"),
 					html.Input(
@@ -151,12 +188,16 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 						html.Placeholder(t("Search games…")),
 						gomponents.Attr("aria-label", t("Search")),
 					),
+					gameSystemSelect(q, false),
+					gameGenreSelect(q, false),
+					yearInput("year_from", t("From year"), q.YearFrom),
+					yearInput("year_to", t("To year"), q.YearTo),
 					html.Select(
 						html.Class("form-select form-select-sm"),
-						html.Style("width:auto;max-width:18rem"),
-						html.Name("system"),
-						gomponents.Attr("aria-label", t("System")),
-						gomponents.Group(systemOpts),
+						html.Style("width:auto"),
+						html.Name("age"),
+						gomponents.Attr("aria-label", t("Age rating")),
+						gomponents.Group(ageOpts),
 					),
 					html.Select(
 						html.Class("form-select form-select-sm"),
@@ -199,7 +240,11 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 				),
 			),
 			renderGameWantedSection(q.Group, acc, csrf),
-			html.Div(html.ID("gmGrid"), renderGameGrid(q)),
+			html.Div(
+				html.ID("gmGrid"),
+				html.Data("url", "/api/admin/games/grid?"+q.values().Encode()),
+				renderGameGrid(q),
+			),
 		})),
 		html.Div(
 			html.ID("gmModal"),
@@ -214,9 +259,71 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 	})
 }
 
+// gameSystemSelect is the system filter with the games per system that
+// match the other filters; oob: sent along with a grid page, it replaces the
+// form's (hx-swap-oob).
+func gameSystemSelect(q gameQuery, oob bool) gomponents.Node {
+	systems := gameSystems(q)
+	for _, s := range q.System {
+		if !slices.ContainsFunc(systems, func(f photoFacet) bool { return f.Value == s }) {
+			systems = append([]photoFacet{{Value: s}}, systems...)
+		}
+	}
+
+	opts := make([][2]string, 0, len(systems))
+	counts := make([]int, 0, len(systems))
+
+	for _, s := range systems {
+		label := games.SystemByID(s.Value).Title
+		if !games.SystemByID(s.Value).Playable() {
+			label += " ⬇"
+		}
+
+		opts = append(opts, [2]string{s.Value, label})
+		counts = append(counts, s.Count)
+	}
+
+	return multiPick{
+		id: "gmSel-system", style: "max-width:18rem", name: "system", any: t("All systems"),
+		title: t("Several: games of any of them"), chosen: q.System, opts: opts, counts: counts, oob: oob,
+	}.node()
+}
+
+// gameGenreSelect is the genre filter like gameSystemSelect; hidden while
+// no game has a genre.
+func gameGenreSelect(q gameQuery, oob bool) gomponents.Node {
+	genres := gameGenres(q)
+	for _, g := range q.Genre {
+		if !slices.ContainsFunc(genres, func(f photoFacet) bool { return strings.EqualFold(f.Value, g) }) {
+			genres = append([]photoFacet{{Value: g}}, genres...)
+		}
+	}
+
+	opts := make([][2]string, 0, len(genres))
+	counts := make([]int, 0, len(genres))
+
+	for _, g := range genres {
+		opts = append(opts, [2]string{g.Value, g.Value})
+		counts = append(counts, g.Count)
+	}
+
+	class := ""
+	if len(genres) == 0 {
+		class = "d-none"
+	}
+
+	return multiPick{
+		id: "gmSel-genre", class: class, style: "max-width:14rem", name: "genre", any: t("All genres"),
+		title: t("Several: games of any of them"), chosen: q.Genre, opts: opts, counts: counts, oob: oob,
+	}.node()
+}
+
 // HandleGameGrid answers a page of the grid (/admin/games/grid).
 func HandleGameGrid(c *gin.Context) {
 	q := gameQueryOf(c.Request.URL.Query(), requestLanguage(c))
+
+	q.User = accName(accessOf(c))
+
 	if !slices.Contains(gameGroups(accessOf(c)), q.Group) {
 		c.String(http.StatusNotFound, renderAlert(t("Unknown game collection"), "warning"))
 
@@ -226,6 +333,12 @@ func HandleGameGrid(c *gin.Context) {
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
 	_ = renderGameGrid(q).Render(c.Writer)
+
+	// The filters' choices follow the search and the other filters.
+	if c.GetHeader("HX-Request") != "" {
+		_ = gameSystemSelect(q, true).Render(c.Writer)
+		_ = gameGenreSelect(q, true).Render(c.Writer)
+	}
 }
 
 // gameSystemColor is a stable color per system for cards without a cover.
@@ -252,23 +365,18 @@ func gameSystemColor(system string) string {
 }
 
 func renderGameGrid(q gameQuery) gomponents.Node {
-	rows := gameRows(q)
-	nodes := make([]gomponents.Node, 0, len(rows)+2)
-
-	if q.Page == 0 {
-		total := gameCount(q)
-		if total == 0 {
-			return html.P(html.Class("text-muted"), gomponents.Text(t("No games here.")))
-		}
-
-		nodes = append(
-			nodes,
-			html.Div(
-				html.Class("small text-muted mb-2 gm-count"),
-				gomponents.Text(tf("%d games", total)),
-			),
-		)
+	total := gameCount(q)
+	if total == 0 {
+		return html.P(html.Class("text-muted"), gomponents.Text(t("No games here.")))
 	}
+
+	// A page past the end (fewer games after a filter): the last one.
+	if q.Size > 0 && (q.Page-1)*q.Size >= total {
+		q.Page = (total + q.Size - 1) / q.Size
+	}
+
+	rows := gameRows(q)
+	nodes := make([]gomponents.Node, 0, len(rows))
 
 	for i := range rows {
 		g := &rows[i]
@@ -309,12 +417,23 @@ func renderGameGrid(q gameQuery) gomponents.Node {
 			meta = append(meta, strconv.Itoa(g.Year))
 		}
 
+		// The players the game starts in, for its menu (key, name).
+		opts := games.PlayOptions(g)
+		plays := make([][2]string, 0, len(opts))
+
+		for _, o := range opts {
+			plays = append(plays, [2]string{o.Key(), o.PlayerTitle()})
+		}
+
 		nodes = append(
 			nodes,
 			html.A(
 				html.Class("gm-card"),
 				html.Href("#"),
 				html.Data("id", id),
+				html.Data("title", g.Title),
+				gomponents.If(g.Favorite, html.Data("fav", "1")),
+				html.Data("play", string(jsonValue(plays))),
 				gomponents.Attr("onclick", "return gmOpen("+id+")"),
 				html.Div(
 					html.Class("gm-art"),
@@ -328,6 +447,15 @@ func renderGameGrid(q gameQuery) gomponents.Node {
 						),
 					),
 					gomponents.If(g.Favorite, html.I(html.Class("fa-solid fa-star gm-fav"))),
+					html.Button(
+						html.Type("button"),
+						html.Class("gmd-more"),
+						html.Title(t("More")),
+						gomponents.Attr("aria-label", t("More")),
+						gomponents.Attr("aria-haspopup", "menu"),
+						gomponents.Attr("onclick", "gmMenuButton(this, event)"),
+						html.I(html.Class("fa-solid fa-ellipsis-vertical")),
+					),
 				),
 				html.Div(
 					html.Class("gm-name text-truncate"),
@@ -342,29 +470,107 @@ func renderGameGrid(q gameQuery) gomponents.Node {
 		)
 	}
 
-	if len(rows) == gamePageSize {
-		next := q.values()
-		next.Set("page", strconv.Itoa(q.Page+1))
+	return gomponents.Group([]gomponents.Node{
+		gameCountLine(q, total),
+		gamePager(q, total, true),
+		html.Div(html.Class("gm-grid"), gomponents.Group(nodes)),
+		gamePager(q, total, false),
+	})
+}
 
-		nodes = append(
-			nodes,
-			html.Div(
-				html.Class("gm-more"),
-				hx.Get("/api/admin/games/grid?"+next.Encode()),
-				hx.Trigger("revealed"),
-				hx.Swap(
-					"outerHTML",
-				),
-				html.Span(html.Class("spinner-border spinner-border-sm text-secondary")),
+// gameCountLine is "123 games" with the per-page choice (gmSetPageSize).
+func gameCountLine(q gameQuery, total int) gomponents.Node {
+	opts := make([]gomponents.Node, 0, len(libPageSizes)+1)
+	if !slices.Contains(libPageSizes, q.Size) {
+		opts = append(
+			opts,
+			html.Option(html.Value(q.sizeParam()), html.Selected(), gomponents.Text(q.sizeParam())),
+		)
+	}
+
+	for _, n := range libPageSizes {
+		v, label := strconv.Itoa(n), strconv.Itoa(n)
+		if n == 0 {
+			v, label = "all", t("All")
+		}
+
+		opts = append(
+			opts,
+			html.Option(
+				html.Value(v),
+				gomponents.If(n == q.Size, html.Selected()),
+				gomponents.Text(label),
 			),
 		)
 	}
 
-	if q.Page > 0 {
-		return gomponents.Group(nodes)
+	return html.Div(html.Class("d-flex align-items-center gap-2 text-muted small mb-2"),
+		gomponents.Text(tf("%d games", total)),
+		html.Span(gomponents.Text("·")),
+		html.Label(html.For("gmPageSize"), gomponents.Text(t("Per page"))),
+		html.Select(html.Class("form-select form-select-sm w-auto"), html.ID("gmPageSize"),
+			gomponents.Attr("onchange", "gmSetPageSize(this.value)"), gomponents.Group(opts)))
+}
+
+// gamePager is the pager above (top: without the page line) or below the
+// games.
+func gamePager(q gameQuery, total int, top bool) gomponents.Node {
+	if q.Size == 0 {
+		return nil
 	}
 
-	return html.Div(html.Class("gm-grid"), gomponents.Group(nodes))
+	pages := (total + q.Size - 1) / q.Size
+	if pages <= 1 {
+		return nil
+	}
+
+	link := func(page int, label string, disabled, active bool) gomponents.Node {
+		v := q
+
+		v.Page = page
+
+		class := "page-item"
+		if disabled {
+			class += " disabled"
+		}
+
+		if active {
+			class += " active"
+		}
+
+		return html.Li(html.Class(class), html.A(html.Class("page-link"), html.Href("#"),
+			hx.Get("/api/admin/games/grid?"+v.values().Encode()), hx.Target("#gmGrid"),
+			hx.Swap("innerHTML show:#gmGrid:top"), gomponents.Text(label)))
+	}
+
+	nodes := []gomponents.Node{link(q.Page-1, "‹", q.Page <= 1, false)}
+
+	for p := max(1, q.Page-3); p <= min(pages, q.Page+3); p++ {
+		nodes = append(nodes, link(p, strconv.Itoa(p), false, p == q.Page))
+	}
+
+	nodes = append(nodes, link(q.Page+1, "›", q.Page >= pages, false))
+
+	if top {
+		return html.Nav(
+			html.Class("mb-3"),
+			gomponents.Attr("aria-label", t("Pages")),
+			html.Ul(
+				html.Class("pagination pagination-sm justify-content-center flex-wrap mb-0"),
+				gomponents.Group(nodes),
+			),
+		)
+	}
+
+	return html.Nav(
+		html.Class("mt-3"),
+		gomponents.Attr("aria-label", t("Pages")),
+		html.Ul(html.Class("pagination justify-content-center flex-wrap"), gomponents.Group(nodes)),
+		html.P(
+			html.Class("text-center text-muted small"),
+			gomponents.Text(tf("Page %d of %d", q.Page, pages)),
+		),
+	)
 }
 
 // gameFlagLabels are the flags as shown.
@@ -398,6 +604,8 @@ func HandleGameItem(c *gin.Context) {
 	acc := accessOf(c)
 	sys := games.SystemByID(g.System)
 	play := games.PlayAs(g)
+
+	g.Favorite = itemFavoriteSet(accName(acc), favGamesKey)[g.ID]
 
 	line := func(v *database.Game, main bool) gomponents.Node {
 		id := strconv.FormatUint(uint64(v.ID), 10)
@@ -444,11 +652,7 @@ func HandleGameItem(c *gin.Context) {
 					gomponents.Group(badges),
 				),
 			),
-			gomponents.If(
-				games.PlayAs(v).Playable(),
-				html.A(html.Class("btn btn-sm btn-success"), html.Href("/api/admin/games/play/"+id),
-					html.I(html.Class("fa-solid fa-play me-1")), gomponents.Text(t("Play"))),
-			),
+			gamePlayButton(v, id),
 			gomponents.If(
 				acc.CanDownload(),
 				html.A(
@@ -504,6 +708,7 @@ func HandleGameItem(c *gin.Context) {
 			),
 		),
 		html.Div(html.Class("modal-body"),
+			gomponents.Raw(c.GetString(gameItemNote)),
 			html.Div(html.Class("d-flex flex-wrap gap-3 mb-3"), cover,
 				html.Div(
 					html.Class("flex-grow-1"),
@@ -513,14 +718,22 @@ func HandleGameItem(c *gin.Context) {
 							html.Class("badge text-bg-primary me-1"),
 							gomponents.Text(sys.Title),
 						),
-						gomponents.If(
-							g.Year > 0,
-							html.Span(
-								html.Class("badge bg-body-tertiary border text-body me-1"),
-								gomponents.Text(strconv.Itoa(g.Year)),
-							),
-						),
+						gameDateBadge(g),
+						gomponents.If(g.AgeRating != "", html.Span(
+							html.Class("badge text-bg-warning me-1"),
+							html.Title(t("Age rating")),
+							gomponents.Text(g.AgeRating),
+						)),
 					),
+					gomponents.If(
+						g.Genres != "",
+						html.Div(html.Class("mb-1"), gameGenreBadges(g.Genres)),
+					),
+					gomponents.If(g.Summary != "", html.P(
+						html.Class("small mb-2"),
+						html.Style("max-height:12rem;overflow-y:auto;white-space:pre-line"),
+						gomponents.Text(g.Summary),
+					)),
 					gomponents.If(
 						!play.Playable() && g.System == "windows" && games.LaunchOf(g) != nil,
 						html.P(
@@ -604,26 +817,41 @@ func HandleGameItem(c *gin.Context) {
 							),
 						),
 					),
+					// The account's own favorites.
+					html.Button(
+						html.Type("button"),
+						html.Class("btn btn-sm btn-outline-warning mt-2"),
+						gomponents.Attr(
+							"onclick",
+							"gmFav("+strconv.FormatUint(
+								uint64(g.ID),
+								10,
+							)+", "+strconv.FormatBool(
+								!g.Favorite,
+							)+")",
+						),
+						html.I(
+							html.Class("fa-solid fa-star me-1"),
+						),
+						gomponents.Text(
+							map[bool]string{true: t("Remove from favorites"), false: t("Add to favorites")}[g.Favorite],
+						),
+					),
 					gomponents.If(
 						acc.Admin(),
 						html.Button(
 							html.Type("button"),
-							html.Class("btn btn-sm btn-outline-warning mt-2"),
-							gomponents.Attr(
-								"onclick",
-								"gmFav("+strconv.FormatUint(
-									uint64(g.ID),
-									10,
-								)+", "+strconv.FormatBool(
-									!g.Favorite,
-								)+")",
+							html.Class("btn btn-sm btn-outline-secondary mt-2 ms-1"),
+							html.Title(
+								t(
+									"Asks IGDB or TheGamesDB again for genres, description, release date, age rating and cover",
+								),
 							),
-							html.I(
-								html.Class("fa-solid fa-star me-1"),
-							),
-							gomponents.Text(
-								map[bool]string{true: t("Remove from favorites"), false: t("Add to favorites")}[g.Favorite],
-							),
+							hx.Post("/api/admin/games/meta/"+strconv.FormatUint(uint64(g.ID), 10)),
+							hx.Target("#gmModalBody"),
+							hx.Swap("innerHTML"),
+							html.I(html.Class("fa-solid fa-circle-info me-1")),
+							gomponents.Text(t("Look up details")),
 						),
 					),
 					gomponents.If(
@@ -645,6 +873,29 @@ func HandleGameItem(c *gin.Context) {
 							gomponents.Text(t("Unpack")),
 						),
 					),
+					gomponents.If(
+						acc.Admin(),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-sm btn-outline-danger mt-2 ms-1"),
+							html.Title(
+								t(
+									"Deletes the game's file (an unpacked game's folder) from the disk",
+								),
+							),
+							gomponents.Attr(
+								"onclick",
+								"gmDelete("+strconv.FormatUint(
+									uint64(g.ID),
+									10,
+								)+", "+jsString(
+									g.Title,
+								)+")",
+							),
+							html.I(html.Class("fa-solid fa-trash me-1")),
+							gomponents.Text(t("Delete")),
+						),
+					),
 				)),
 			line(g, true),
 			gomponents.If(len(vnodes) > 0, html.Details(
@@ -659,6 +910,85 @@ func HandleGameItem(c *gin.Context) {
 	}).Render(c.Writer)
 }
 
+// gameDateBadge is the release date (else the year of the file name).
+func gameDateBadge(g *database.Game) gomponents.Node {
+	text := g.ReleaseDate
+	if text == "" && g.Year > 0 {
+		text = strconv.Itoa(g.Year)
+	}
+
+	if text == "" {
+		return nil
+	}
+
+	return html.Span(
+		html.Class("badge bg-body-tertiary border text-body me-1"),
+		html.Title(t("Released")),
+		gomponents.Text(text),
+	)
+}
+
+// gameGenreBadges are the genres, each a filter of the grid.
+func gameGenreBadges(genres string) gomponents.Node {
+	var nodes []gomponents.Node
+
+	for g := range strings.SplitSeq(genres, ",") {
+		if g = strings.TrimSpace(g); g == "" {
+			continue
+		}
+
+		nodes = append(nodes, html.A(
+			html.Href("#"),
+			html.Class("badge text-bg-info text-decoration-none me-1"),
+			gomponents.Attr("onclick", "return gmGenre("+jsString(g)+")"),
+			gomponents.Text(g),
+		))
+	}
+
+	return gomponents.Group(nodes)
+}
+
+// gameItemNote is the context key of a note above the details.
+const gameItemNote = "gmItemNote"
+
+// HandleGameMeta looks a game up again and answers its details
+// (/admin/games/meta/:id, admins).
+func HandleGameMeta(c *gin.Context) {
+	g := gameOf(c)
+	if g == nil {
+		return
+	}
+
+	if !accessOf(c).Admin() {
+		c.AbortWithStatus(http.StatusForbidden)
+
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), time.Minute)
+	defer cancel()
+
+	switch err := games.LookupGame(ctx, g.ID); {
+	case errors.Is(err, games.ErrNoMetaSource):
+		c.Set(
+			gameItemNote,
+			renderAlert(
+				t("Set up IGDB or TheGamesDB in the General configuration (Games) first."),
+				"warning",
+			),
+		)
+
+	case err != nil:
+		c.Set(gameItemNote, renderAlert(err.Error(), "danger"))
+	default:
+		if n, _ := database.GetGame(g.ID); n != nil && n.MetaState != database.GameMetaFound {
+			c.Set(gameItemNote, renderAlert(t("IGDB and TheGamesDB don't know this game."), "info"))
+		}
+	}
+
+	HandleGameItem(c)
+}
+
 // gamePlayNote says how a game of another system plays in the browser.
 func gamePlayNote(g *database.Game, play games.System) string {
 	switch {
@@ -666,6 +996,7 @@ func gamePlayNote(g *database.Game, play games.System) string {
 		return t(
 			"Plays in the browser with DOSBox, set up as in its collection (with its CD where it needs one).",
 		)
+
 	case play.ID == "dos":
 		return t("The DOS version of this game plays in the browser with DOSBox.")
 	}
@@ -686,6 +1017,55 @@ func gameFileLabel(location string) string {
 	return filepath.Base(dir) + string(filepath.Separator) + rel
 }
 
+// gamePlayButton is a game file's Play button (its automatic player) with
+// the other players it may start in (PlayOptions) as a dropdown; nil when
+// it doesn't play in the browser.
+func gamePlayButton(g *database.Game, id string) gomponents.Node {
+	opts := games.PlayOptions(g)
+	if len(opts) == 0 {
+		return nil
+	}
+
+	play := html.A(
+		html.Class("btn btn-sm btn-success"),
+		html.Href("/api/admin/games/play/"+id),
+		html.Title(tf("Play with %s", opts[0].PlayerTitle())),
+		html.I(html.Class("fa-solid fa-play me-1")),
+		gomponents.Text(t("Play")),
+	)
+
+	if len(opts) == 1 {
+		return play
+	}
+
+	items := make([]gomponents.Node, 0, len(opts))
+	for i, o := range opts {
+		label := tf("Play with %s", o.PlayerTitle())
+		if i == 0 {
+			label += " · " + t("automatic")
+		}
+
+		items = append(items, html.Li(html.A(
+			html.Class("dropdown-item"),
+			html.Href("/api/admin/games/play/"+id+"?as="+url.QueryEscape(o.Key())),
+			gomponents.Text(label),
+		)))
+	}
+
+	return html.Div(
+		html.Class("btn-group"),
+		play,
+		html.Button(
+			html.Type("button"),
+			html.Class("btn btn-sm btn-success dropdown-toggle dropdown-toggle-split"),
+			gomponents.Attr("data-bs-toggle", "dropdown"),
+			gomponents.Attr("aria-expanded", "false"),
+			gomponents.Attr("aria-label", t("Play with another emulator")),
+		),
+		html.Ul(html.Class("dropdown-menu dropdown-menu-end"), gomponents.Group(items)),
+	)
+}
+
 // HandleGamePlay is the emulator page (/admin/games/play/:id): a page of
 // its own, without anything from other sites, so it can be cross-origin
 // isolated (DOSBox Pure and PPSSPP need threads).
@@ -695,7 +1075,8 @@ func HandleGamePlay(c *gin.Context) {
 		return
 	}
 
-	sys := games.PlayAs(g)
+	// ?as= plays it with another player of PlayOptions.
+	sys := games.PlayWith(g, c.Query("as"))
 	if !sys.Playable() {
 		c.String(http.StatusBadRequest, t("This system can’t be played in the browser"))
 
@@ -703,6 +1084,11 @@ func HandleGamePlay(c *gin.Context) {
 	}
 
 	id := strconv.FormatUint(uint64(g.ID), 10)
+
+	romQuery := ""
+	if c.Query("as") != "" {
+		romQuery = "?as=" + url.QueryEscape(sys.Key())
+	}
 
 	// ScummVM and Boxedwine load their files relative to their page.
 	switch sys.Player {
@@ -722,9 +1108,11 @@ func HandleGamePlay(c *gin.Context) {
 		"EJS_core":       sys.EJS,
 		"EJS_gameName":   g.Title,
 		"EJS_pathtodata": "/api/admin/games/ejs/",
-		"EJS_gameUrl":    "/api/admin/games/rom/" + id + "/" + url.PathEscape(games.ROMName(g)),
-		"EJS_color":      "#3b7ddd",
-		"EJS_threads":    sys.Threads,
+		"EJS_gameUrl": "/api/admin/games/rom/" + id + "/" + url.PathEscape(
+			games.ROMName(g, sys),
+		) + romQuery,
+		"EJS_color":   "#3b7ddd",
+		"EJS_threads": sys.Threads,
 		// No copies of cores and games in the browser's IndexedDB: the
 		// server's cache is enough, and a stale or broken copy there kept
 		// games from starting in one browser only.
@@ -786,7 +1174,7 @@ func HandleGamePlay(c *gin.Context) {
 			),
 			html.Div(html.ID("game")),
 			html.Div(html.ID("diag"), html.Role("alert")),
-			html.Script(gomponents.Raw(gameDiagJS())),
+			html.Script(gomponents.Raw(gameDiagJS(id))),
 			html.Script(
 				gomponents.Raw(
 					strings.Join(vars, "\n")+"\n"+gamePlayJS(id)+"\n"+forceCoreOptionsJS(forced),
@@ -841,8 +1229,9 @@ document.addEventListener('mousemove', wake); wake();`
 
 // gameDiagJS collects the errors of the play page and shows them with
 // hints when the game doesn't start (WebGL missing, Brave's shields).
-func gameDiagJS() string {
+func gameDiagJS(gameID string) string {
 	return `(function () {
+	var gameID = ` + jsString(gameID) + `;
 	var errs = [];
 	var oe = console.error;
 	console.error = function () { errs.push(Array.prototype.map.call(arguments, String).join(' ')); oe.apply(console, arguments); };
@@ -864,6 +1253,11 @@ func gameDiagJS() string {
 		hints.forEach(function (h) { var li = document.createElement('li'); li.textContent = h; d.querySelector('ul').appendChild(li); });
 		if (errs.length) { var pre = document.createElement('pre'); pre.textContent = errs.slice(-8).join('\n'); d.appendChild(pre); }
 		d.style.display = 'block';
+		// Into the games media log, with the game's file.
+		var tok = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie);
+		fetch('/api/admin/account/media-error', { method: 'POST', credentials: 'same-origin',
+			body: new URLSearchParams({ area: 'games', kind: 'game', id: gameID, message: 'did not start: ' + errs.slice(-8).join(' | ') }),
+			headers: { 'X-CSRF-Token': tok ? decodeURIComponent(tok[1]) : '' } }).catch(function () {});
 	}
 	// Watched from the click on Start: not running after 20 s, or the
 	// emulator's own failure message, shows the box.

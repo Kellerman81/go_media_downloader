@@ -1171,7 +1171,9 @@ func DiscoverSeriesAlbumsByName(c *gin.Context) {
 		func(_ uint32, ctx context.Context) error {
 			err := importfeed.JobImportDBAlbum(
 				ctx,
-				&config.ManualConfig{AlbumSeriesName: nameCopy},
+				&config.ManualConfig{
+					ManualMusicSettings: config.ManualMusicSettings{AlbumSeriesName: nameCopy},
+				},
 				0,
 				cfgp,
 				listid,

@@ -43,11 +43,12 @@ import (
 //   - Book/Album series (BookSeriesName/AlbumSeriesName set)
 //   - Single item (only Name set)
 type feedResults struct {
-	Series     []config.ManualConfig // Configuration for a TV series
-	Movies     []string              // Slice of movie IDs as strings
-	Books      []config.ManualConfig // Configuration for books (author, book series, or single book)
-	Audiobooks []config.ManualConfig // Configuration for audiobooks (author, book series, or single audiobook)
-	Albums     []config.ManualConfig // Configuration for music (artist, album series, or single album)
+	Series     []config.ManualConfig  // Configuration for a TV series
+	Movies     []string               // Slice of movie IDs as strings
+	Books      []config.ManualConfig  // Configuration for books (author, book series, or single book)
+	Audiobooks []config.ManualConfig  // Configuration for audiobooks (author, book series, or single audiobook)
+	Albums     []config.ManualConfig  // Configuration for music (artist, album series, or single album)
+	Comics     []importfeed.ComicWant // Comic series with the numbers wanted
 	AddAll     bool
 
 	// ircKey/ircLines are the IRC session and announce lines this feed
@@ -121,6 +122,12 @@ func Init() {
 			clear(b.Books)
 
 			b.Books = b.Books[:0]
+		}
+
+		if len(b.Comics) > 0 {
+			clear(b.Comics)
+
+			b.Comics = b.Comics[:0]
 		}
 
 		if len(b.Audiobooks) > 0 {
@@ -399,6 +406,10 @@ func tmdbMovieIMDbID(tmdbID int) (string, error) {
 
 // tmdbSerieTVDbID returns the TVDB ID of a TMDB series, 0 when unknown.
 func tmdbSerieTVDbID(tmdbID int) int {
+	if v, ok := tmdbTVDbIDs.Load(tmdbID); ok {
+		return v.(int)
+	}
+
 	provider := providers.GetTMDB()
 	if provider == nil {
 		return 0
@@ -409,36 +420,25 @@ func tmdbSerieTVDbID(tmdbID int) int {
 		return 0
 	}
 
+	tmdbTVDbIDs.Store(tmdbID, ids.TVDbID)
+
 	return ids.TVDbID
 }
+
+// tmdbTVDbIDs caches the TVDB IDs of TMDB series (dbseries has no TMDB ID):
+// list imports and exports ask for the same series every run.
+var tmdbTVDbIDs sync.Map // TMDB ID -> TVDB ID
 
 // processTmdbSeriesResults processes TMDB series search results and adds series to d.Series.
 func (d *feedResults) processTmdbSeriesResults(
 	arr []apiexternal_v2.SeriesSearchResult,
-	_ *config.MediaListsConfig,
+	cfglist *config.MediaListsConfig,
 ) error {
-	var imdbid string
-
 	for idx := range arr {
-		database.Scanrowsdyn(
-			false,
-			"select id from dbseries where moviedb_id = ?",
-			&imdbid,
-			&arr[idx].ID,
-		)
-
-		if imdbid != "" && !d.AddAll {
-			continue
+		// Series are known by their TVDB ID (dbseries has no TMDB ID).
+		if tvdbID := tmdbSerieTVDbID(arr[idx].ID); tvdbID != 0 {
+			checkaddtvdbfeed(tvdbID, arr[idx].Name, cfglist, d)
 		}
-
-		tvdbID := tmdbSerieTVDbID(arr[idx].ID)
-		if tvdbID == 0 {
-			continue
-		}
-
-		d.Series = append(d.Series, config.ManualConfig{
-			Name: arr[idx].Name, TvdbID: tvdbID,
-		})
 	}
 
 	return nil
@@ -574,8 +574,6 @@ func (d *feedResults) gettmdbshowdiscover(cfglist *config.MediaListsConfig, lang
 		return nil
 	}
 
-	var imdbid string
-
 	tmdbp := providers.GetTMDB().WithFallbackLanguage(lang)
 	tmdbLimiter := tmdbp.GetRateLimiter()
 
@@ -599,27 +597,14 @@ func (d *feedResults) gettmdbshowdiscover(cfglist *config.MediaListsConfig, lang
 			}
 
 			for idx := range arr.Results {
-				database.Scanrowsdyn(
-					false,
-					"select id from dbseries where moviedb_id = ?",
-					&imdbid,
-					&arr.Results[idx].ID,
-				)
-
-				if imdbid != "" && !d.AddAll {
-					continue
+				if _, cached := tmdbTVDbIDs.Load(arr.Results[idx].ID); !cached {
+					waitRateLimiter(tmdbLimiter)
 				}
 
-				waitRateLimiter(tmdbLimiter)
-
-				tvdbID := tmdbSerieTVDbID(arr.Results[idx].ID)
-				if tvdbID == 0 {
-					continue
+				// Series are known by their TVDB ID (dbseries has no TMDB ID).
+				if tvdbID := tmdbSerieTVDbID(arr.Results[idx].ID); tvdbID != 0 {
+					checkaddtvdbfeed(tvdbID, arr.Results[idx].Name, cfglist, d)
 				}
-
-				d.Series = append(d.Series, config.ManualConfig{
-					Name: arr.Results[idx].Name, TvdbID: tvdbID,
-				})
 			}
 
 			// TMDB reports how many pages the query actually has; stop there so a
@@ -641,8 +626,6 @@ func (d *feedResults) gettmdbshowlist(cfglist *config.MediaListsConfig) error {
 	if len(cfglist.CfgList.TmdbList) == 0 {
 		return nil
 	}
-
-	var imdbid string
 
 	tmdbp := providers.GetTMDB()
 	tmdbLimiter := tmdbp.GetRateLimiter()
@@ -666,19 +649,11 @@ func (d *feedResults) gettmdbshowlist(cfglist *config.MediaListsConfig) error {
 			}
 
 			for idx := range arr.Items {
-				database.Scanrowsdyn(
-					false,
-					"select id from dbseries where moviedb_id = ?",
-					&imdbid,
-					&arr.Items[idx].ID,
-				)
-
-				if imdbid != "" && !d.AddAll {
-					continue
+				if _, cached := tmdbTVDbIDs.Load(arr.Items[idx].ID); !cached {
+					waitRateLimiter(tmdbLimiter)
 				}
 
-				waitRateLimiter(tmdbLimiter)
-
+				// Series are known by their TVDB ID (dbseries has no TMDB ID).
 				tvdbID := tmdbSerieTVDbID(arr.Items[idx].ID)
 				if tvdbID == 0 {
 					continue
@@ -690,7 +665,7 @@ func (d *feedResults) gettmdbshowlist(cfglist *config.MediaListsConfig) error {
 					name = arr.Items[idx].Name
 				}
 
-				d.Series = append(d.Series, config.ManualConfig{Name: name, TvdbID: tvdbID})
+				checkaddtvdbfeed(tvdbID, name, cfglist, d)
 			}
 
 			// TMDB reports how many pages the query actually has; stop there so a
@@ -734,7 +709,13 @@ func checkaddtvdbfeed(
 	d *feedResults,
 ) bool {
 	if tvdbid == 0 {
-		d.Series = append(d.Series, config.ManualConfig{Name: name, TvdbID: tvdbid})
+		d.Series = append(
+			d.Series,
+			config.ManualConfig{
+				ManualEntrySettings: config.ManualEntrySettings{Name: name, TvdbID: tvdbid},
+			},
+		)
+
 		return true
 	}
 
@@ -748,7 +729,13 @@ func checkaddtvdbfeed(
 			&cfglist.Name,
 		) == 0 ||
 		d.AddAll {
-		d.Series = append(d.Series, config.ManualConfig{Name: name, TvdbID: tvdbid})
+		d.Series = append(
+			d.Series,
+			config.ManualConfig{
+				ManualEntrySettings: config.ManualEntrySettings{Name: name, TvdbID: tvdbid},
+			},
+		)
+
 		return true
 	}
 
@@ -1248,17 +1235,25 @@ func Feeds(
 		return d, d.getmoviesitelist(ctx, cfgp, list)
 
 	case "traktpublicshowlist":
-		return d, d.gettraktserielist(4, list)
+		return d, d.listSync(list, "Trakt", func() error { return d.gettraktserielist(4, list) },
+			func(ctx context.Context) (int, error) { return exportTraktList(ctx, list, true) })
+
 	case "imdbcsv":
 		return d, d.getimdbcsv(list)
 	case "imdbfile":
 		return d, d.getimdbfile(list)
 	case "tmdblist":
-		return d, d.gettmdblist(list)
+		return d, d.listSync(list, "TMDB", func() error { return d.gettmdblist(list) },
+			func(ctx context.Context) (int, error) { return exportTMDBList(ctx, list, false) })
+
 	case "tmdbshowlist":
-		return d, d.gettmdbshowlist(list)
+		return d, d.listSync(list, "TMDB", func() error { return d.gettmdbshowlist(list) },
+			func(ctx context.Context) (int, error) { return exportTMDBList(ctx, list, true) })
+
 	case "traktpublicmovielist":
-		return d, d.gettraktmovielist(4, list)
+		return d, d.listSync(list, "Trakt", func() error { return d.gettraktmovielist(4, list) },
+			func(ctx context.Context) (int, error) { return exportTraktList(ctx, list, false) })
+
 	case "traktmoviepopular":
 		return d, d.gettraktmovielist(1, list)
 	case "traktmovieanticipated":
@@ -1288,9 +1283,20 @@ func Feeds(
 	case "newznabrss":
 		return d, searcher.Getnewznabrss(ctx, cfgp, list)
 	case "plexwatchlist":
-		return d, d.getplexwatchlist(list)
+		return d, d.listSync(list, "Plex", func() error { return d.getplexwatchlist(list) },
+			func(ctx context.Context) (int, error) { return exportPlexWatchlist(ctx, list) })
+
 	case "jellyfinwatchlist":
-		return d, d.getjellyfinwatchlist(list)
+		return d, d.listSync(list, "Jellyfin", func() error { return d.getjellyfinwatchlist(list) },
+			func(ctx context.Context) (int, error) { return exportJellyfinFavorites(ctx, list) })
+
+	case "embywatchlist":
+		// Emby's API is Jellyfin's (the list's jellyfin_* fields name the Emby server).
+		return d, d.listSync(list, "Emby", func() error { return d.getjellyfinwatchlist(list) },
+			func(ctx context.Context) (int, error) { return exportJellyfinFavorites(ctx, list) })
+
+	case "radarrlist", "sonarrlist", "kitsuanime", "myanimelist", "tvdbfavorites":
+		return d, d.getlistsource(ctx, list)
 	case "audiobookconfig":
 		var err error
 
@@ -1307,6 +1313,42 @@ func Feeds(
 		var err error
 
 		d.Books, err = getbookconfig(list.CfgList)
+		return d, err
+
+	// Comics: a TOML file of series with their numbers (manual_config_file),
+	// an AniList user's manga (url: the user name) or Comic Vine volumes
+	// (url: their ids, comma-separated; needs comic_vine_apikey).
+	case "comicconfig":
+		var err error
+
+		d.Comics, err = importfeed.ComicWantsFromConfig(ctx, list.CfgList.ManualConfigFile)
+		return d, err
+
+	case "anilistmanga":
+		var err error
+
+		d.Comics, err = importfeed.ComicWantsFromAniList(ctx, strings.TrimSpace(list.CfgList.URL))
+		return d, err
+
+	case "comicvinevolume":
+		key := strings.TrimSpace(config.GetSettingsGeneral().ComicVineKey)
+		if key == "" {
+			return d, errors.New("comicvinevolume lists need comic_vine_apikey")
+		}
+
+		var ids []uint
+
+		for f := range strings.SplitSeq(list.CfgList.URL, ",") {
+			f = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(f), "4050-"))
+			if n, err := strconv.ParseUint(f, 10, 64); err == nil && n > 0 {
+				ids = append(ids, uint(n))
+			}
+		}
+
+		var err error
+
+		d.Comics, err = importfeed.ComicWantsFromComicVine(ctx, key, ids)
+
 		return d, err
 
 	case "musicconfig":
@@ -1972,7 +2014,13 @@ func (d *feedResults) getmusiccharts(ctx context.Context, cfglist *config.MediaL
 		artistMatch: "EXISTS (SELECT 1 FROM dbalbum_artists x JOIN dbartists y ON y.id = x.dbartist_id " +
 			"WHERE x.dbalbum_id = dbalbums.id AND LOWER(y.name) = LOWER(?))",
 		appendResult: func(title, artist string) {
-			d.Albums = append(d.Albums, config.ManualConfig{Name: title, ArtistName: artist})
+			d.Albums = append(
+				d.Albums,
+				config.ManualConfig{
+					ManualEntrySettings: config.ManualEntrySettings{Name: title},
+					ManualMusicSettings: config.ManualMusicSettings{ArtistName: artist},
+				},
+			)
 		},
 	})
 }
@@ -2011,7 +2059,11 @@ func (d *feedResults) getbookbestsellers(
 		appendResult: func(title, author string) {
 			d.Books = append(
 				d.Books,
-				config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true},
+				config.ManualConfig{
+					ManualEntrySettings: config.ManualEntrySettings{Name: title},
+					ManualBookSettings:  config.ManualBookSettings{AuthorName: author},
+					SingleTitle:         true,
+				},
 			)
 		},
 	}
@@ -2025,7 +2077,11 @@ func (d *feedResults) getbookbestsellers(
 		sc.appendResult = func(title, author string) {
 			d.Audiobooks = append(
 				d.Audiobooks,
-				config.ManualConfig{Name: title, AuthorName: author, SingleTitle: true},
+				config.ManualConfig{
+					ManualEntrySettings: config.ManualEntrySettings{Name: title},
+					ManualBookSettings:  config.ManualBookSettings{AuthorName: author},
+					SingleTitle:         true,
+				},
 			)
 		}
 	}

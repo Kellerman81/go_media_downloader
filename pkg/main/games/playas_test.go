@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -121,5 +122,60 @@ func TestPlayAs(t *testing.T) {
 
 	if got := PlayAs(&database.Game{System: "snes", Location: "x.sfc"}); got.EJS != "snes" {
 		t.Errorf("snes: %q", got.EJS)
+	}
+}
+
+// TestPlayOptions: a Windows game also offers DOSBox, a ScummVM game
+// DOSBox and Boxedwine besides ScummVM, a console game only its core;
+// PlayWith takes an offered choice and falls back to PlayAs otherwise.
+func TestPlayOptions(t *testing.T) {
+	dir := t.TempDir()
+
+	win := filepath.Join(dir, "Pinball (1995).zip")
+	writeZip(t, win, map[string][]byte{"P/PINBALL.EXE": exe("PE")})
+
+	keys := func(g *database.Game) []string {
+		var out []string
+		for _, s := range PlayOptions(g) {
+			out = append(out, s.Key())
+		}
+
+		return out
+	}
+
+	w := &database.Game{System: "windows", Location: win, FileSize: 1000}
+	if got := keys(w); !slices.Equal(got, []string{"boxedwine", "dos"}) {
+		t.Errorf("windows: %v", got)
+	}
+
+	sc := &database.Game{
+		System:   "scummvm",
+		Location: filepath.Join(dir, "missing.zip"),
+		FileSize: 1000,
+	}
+	if got := keys(sc); !slices.Equal(got, []string{"scummvm", "dos", "boxedwine"}) {
+		t.Errorf("scummvm: %v", got)
+	}
+
+	snes := &database.Game{
+		System:   "snes",
+		Location: filepath.Join(dir, "Zelda.sfc"),
+		FileSize: 1000,
+	}
+	if got := keys(snes); !slices.Equal(got, []string{"snes"}) {
+		t.Errorf("snes: %v", got)
+	}
+
+	if got := PlayWith(w, "dos"); got.ID != "dos" {
+		t.Errorf("windows as dos: %+v", got)
+	}
+
+	if got := PlayWith(snes, "dos"); got.ID != "snes" {
+		t.Errorf("snes as dos (not offered): %+v", got)
+	}
+
+	big := &database.Game{System: "windows", Location: win, FileSize: maxDOSZip + 1}
+	if got := keys(big); slices.Contains(got, "dos") {
+		t.Errorf("too big for DOSBox: %v", got)
 	}
 }

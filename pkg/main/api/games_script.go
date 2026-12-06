@@ -3,7 +3,6 @@ package api
 // gamesCSS and gamesJS are the grid and dialog of the Games page.
 const gamesCSS = `
 .gm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.75rem}
-.gm-count,.gm-more{grid-column:1/-1}.gm-more{text-align:center;padding:1rem}
 .gm-card{display:block;color:inherit;text-decoration:none;min-width:0}
 .gm-card:focus-visible{outline:3px solid var(--bs-primary,#3b7ddd);outline-offset:2px;border-radius:.4rem}
 .gm-art{position:relative;aspect-ratio:3/4;border-radius:.4rem;overflow:hidden;background:rgba(128,128,128,.15)}
@@ -20,6 +19,17 @@ const gamesCSS = `
 `
 
 const gamesJS = `
+// gmSetPageSize shows size games per page ("all" for all), from page 1.
+// The account keeps it with the group's other filters (the page opens with
+// it; no reload after the page has shown another size).
+function gmSetPageSize(size) {
+	var f = document.getElementById('gmSize');
+	if (!f) { return; }
+	f.value = size;
+	htmx.trigger(document.getElementById('gmForm'), 'change');
+}
+try { localStorage.removeItem('gm-page-size'); } catch (e) {}
+
 function gmPlaceholder(img) {
 	var d = document.createElement('div');
 	d.className = 'gm-ph'; d.style.background = img.dataset.color;
@@ -34,8 +44,37 @@ function gmOpen(id) {
 	bootstrap.Modal.getOrCreateInstance(m).show();
 	fetch('/api/admin/games/item/' + id, { credentials: 'same-origin' })
 		.then(function (r) { return r.text(); })
-		.then(function (html) { document.getElementById('gmModalBody').innerHTML = html; });
+		.then(function (html) {
+			var b = document.getElementById('gmModalBody');
+			b.innerHTML = html;
+			if (window.htmx) { htmx.process(b); }
+		});
 	return false;
+}
+
+// gmGenre filters the grid by a genre of the details.
+function gmGenre(name) {
+	var box = document.getElementById('gmSel-genre');
+	if (!box) { return false; }
+	bootstrap.Modal.getOrCreateInstance(document.getElementById('gmModal')).hide();
+	libMultiSet(box, name);
+	return false;
+}
+
+// gmReloadGrid shows the grid again on its page: the last request that
+// filled it, else the page's first.
+var gmGridURL = '';
+document.addEventListener('htmx:afterRequest', function (e) {
+	var d = e.detail;
+	if (d.successful && d.target && d.target.id === 'gmGrid' && d.xhr && d.xhr.responseURL &&
+		(d.requestConfig || {}).verb === 'get') { gmGridURL = d.xhr.responseURL; }
+});
+function gmReloadGrid() {
+	var g = document.getElementById('gmGrid');
+	var u = gmGridURL || (g && g.dataset.url);
+	if (!u) { htmx.trigger('#gmForm', 'change'); return; }
+	var y = window.scrollY;
+	htmx.ajax('GET', u, { target: '#gmGrid', swap: 'innerHTML' }).then(function () { window.scrollTo(0, y); });
 }
 
 function gmPost(url, data) {
@@ -48,7 +87,7 @@ function gmPost(url, data) {
 function gmFav(id, on) {
 	gmPost('/api/admin/games/favorite', { id: String(id), on: on ? '1' : '' }).then(function () {
 		gmOpen(id);
-		htmx.trigger('#gmForm', 'change');
+		gmReloadGrid();
 	}).catch(function (e) { alert(e.message); });
 }
 
@@ -104,7 +143,7 @@ function gmUnpack(id) {
 						if (d.running) { poll(); return; }
 						var u = d.unpack || {};
 						if (typeof showToaster === 'function') { showToaster(u.error ? 'error' : 'success', u.error || _t('Unpacked')); } else if (u.error) { alert(u.error); }
-						htmx.trigger('#gmForm', 'change');
+						gmReloadGrid();
 						gmOpen(id);
 					}).catch(poll);
 				}, 2000);
@@ -113,6 +152,20 @@ function gmUnpack(id) {
 	};
 	var msg = _t('Unpack this game? Its zip is unpacked into a folder of the same name and then deleted; the folder is scanned as one game.');
 	if (typeof confirmAction === 'function') { confirmAction(_t('Unpack game'), msg, go, { confirmLabel: _t('Unpack') }); } else if (confirm(msg)) { go(); }
+}
+
+// gmDelete deletes a game's file (an unpacked game's folder) after asking.
+function gmDelete(id, title) {
+	var go = function () {
+		gmPost('/api/admin/games/delete/' + id, {}).then(function () {
+			var m = document.getElementById('gmModal');
+			if (m && m.classList.contains('show')) { bootstrap.Modal.getOrCreateInstance(m).hide(); }
+			if (typeof showToaster === 'function') { showToaster('success', _t('Deleted')); }
+			gmReloadGrid();
+		}).catch(function (e) { alert(e.message); });
+	};
+	var msg = _tf('Delete "%s"? Its file (an unpacked game\'s folder) is deleted from the disk.', title || '');
+	if (typeof confirmAction === 'function') { confirmAction(_t('Delete game'), msg, go, { confirmLabel: _t('Delete'), danger: true }); } else if (confirm(msg)) { go(); }
 }
 
 function gmScan() {
@@ -132,4 +185,51 @@ function gmScan() {
 		})();
 	}).catch(function (e) { alert(e.message); });
 }
+`
+
+// gameMenuJS is a game's menu (right click, long press, its "⋮"): play (with
+// each player it may start in), details, download, and for admins favorite
+// and a new metadata lookup.
+const gameMenuJS = `
+function gmMenu(card, x, y) {
+	var id = card.dataset.id, items = [], plays = [];
+	try { plays = JSON.parse(card.dataset.play || '[]'); } catch (e) {}
+	plays.forEach(function (p, i) {
+		items.push({ icon: i ? 'fa-gamepad' : 'fa-play', label: i ? _tf('Play with %s', p[1]) : _t('Play'), fn: function () {
+			location.href = '/api/admin/games/play/' + id + (i ? '?as=' + encodeURIComponent(p[0]) : '');
+		} });
+	});
+	items.push({ icon: 'fa-circle-info', label: _t('Details'), fn: function () { gmOpen(+id); } });
+	if (window.gmDownload) { items.push({ icon: 'fa-download', label: _t('Download'), fn: function () { location.href = '/api/admin/games/download/' + id; } }); }
+	// Favorites are the account's own.
+	var fav = card.dataset.fav === '1';
+	items.push('-');
+	items.push({ icon: 'fa-star', label: fav ? _t('Remove from favorites') : _t('Add to favorites'), fn: function () {
+		gmPost('/api/admin/games/favorite', { id: id, on: fav ? '' : '1' }).then(function () { gmReloadGrid(); })
+			.catch(function (e) { alert(e.message); });
+	} });
+	if (window.gmAdmin) {
+		// The lookup answers with the game's dialog (and a note when nothing
+		// was found), shown like the dialog's own button does.
+		items.push({ icon: 'fa-rotate', label: _t('Look up details'), fn: function () {
+			var body = document.getElementById('gmModalBody');
+			body.innerHTML = '<div class="modal-body text-center p-4"><span class="spinner-border"></span></div>';
+			bootstrap.Modal.getOrCreateInstance(document.getElementById('gmModal')).show();
+			htmx.ajax('POST', '/api/admin/games/meta/' + id, { target: '#gmModalBody', swap: 'innerHTML', headers: { 'X-CSRF-Token': gmCsrf }, values: { csrf_token: gmCsrf } })
+				.then(function () { gmReloadGrid(); });
+		} });
+		items.push('-');
+		items.push({ icon: 'fa-trash', label: _t('Delete with the files'), danger: true, fn: function () { gmDelete(id, card.dataset.title); } });
+	}
+	gmdMenu(x, y, card.dataset.title, items);
+}
+
+function gmMenuButton(btn, e) { gmdMenuBelow(btn, e, function (x, y) { gmMenu(btn.closest('.gm-card'), x, y); }); }
+
+document.addEventListener('contextmenu', function (e) {
+	var c = e.target.closest && e.target.closest('#gmGrid .gm-card');
+	if (!c) { return; }
+	e.preventDefault();
+	gmMenu(c, e.clientX, e.clientY);
+});
 `

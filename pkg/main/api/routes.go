@@ -98,6 +98,10 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/", handleRootRedirect)
 	routerapi.GET("/login", loginPage)
 	routerapi.POST("/login", handleLogin)
+	routerapi.GET("/login/reset", HandleLoginReset)
+	routerapi.POST("/login/reset", HandleLoginReset)
+	routerapi.GET("/login/register", HandleLoginRegister)
+	routerapi.POST("/login/register", HandleLoginRegister)
 	routerapi.GET("/logout", handleLogout)
 
 	// Chromecast: the device has no login, the URLs carry a token signed for
@@ -145,9 +149,12 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/wizard/run", HandleWizardRunJob)
 	routerapi.GET("/admin/config/:configtype", adminPageConfig)
 	routerapi.POST("/admin/config/:configtype/update", HandleConfigUpdate)
+	routerapi.POST("/admin/configtest/general", HandleGeneralSettingTest)
 	routerapi.GET("/admin/seriesconfig", renderSeriesConfigPage)
 	routerapi.GET("/admin/seriesconfig/add", handleSeriesConfigAdd)
 	routerapi.GET("/admin/seriesconfig/edit", handleSeriesConfigEdit)
+	routerapi.GET("/admin/seriesconfig/lookup", HandleSeriesConfigLookup)
+	routerapi.POST("/admin/seriesconfig/detect", HandleSeriesConfigDetect)
 	routerapi.POST("/admin/seriesconfig/delete", handleSeriesConfigDelete)
 	routerapi.POST("/admin/seriesconfig/update", handleSeriesConfigUpdate)
 	routerapi.POST("/admin/seriesconfig/global", handleSeriesConfigGlobal)
@@ -159,6 +166,9 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/moviemetadata", HandleMovieMetadata)
 	routerapi.GET("/admin/traktauth", adminPageTraktAuth)
 	routerapi.POST("/admin/traktauth", HandleTraktAuth)
+	routerapi.GET("/admin/tmdbauth", adminPageTMDBAuth)
+	routerapi.POST("/admin/tmdbauth", HandleTMDBAuth)
+	routerapi.GET("/admin/tmdbauth/callback", HandleTMDBAuthCallback)
 	routerapi.GET("/admin/namingtest", adminPageNamingTest)
 	routerapi.POST("/admin/namingtest", HandleNamingTest)
 	routerapi.GET("/admin/jobmanagement", adminPageJobManagement)
@@ -169,13 +179,23 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/debugstats", HandleDebugStats)
 	routerapi.GET("/admin/dbmaintenance", adminPageDatabaseMaintenance)
 	routerapi.POST("/admin/dbmaintenance", HandleDatabaseMaintenance)
+	routerapi.GET("/admin/dbmaintenance/backups", HandleBackupList)
+	routerapi.GET("/admin/dbmaintenance/backup/:name", HandleBackupDownload)
+	routerapi.GET("/admin/dbmaintenance/config", HandleConfigDownload)
 	routerapi.GET("/admin/searchdownload", adminPageSearchDownload)
 	routerapi.POST("/admin/searchdownload", HandleSearchDownload)
+	routerapi.POST("/admin/searchdownload/games", HandleGameSearchDownload)
+	routerapi.POST("/admin/searchdownload/games/download", HandleGameSearchDownloadSend)
 	routerapi.GET("/admin/pushovertest", adminPagePushoverTest)
 	routerapi.POST("/admin/pushovertest", HandlePushoverTest)
 	routerapi.GET("/admin/logviewer", adminPageLogViewer)
 	routerapi.GET("/admin/changelog", adminPageChangelog)
 	routerapi.POST("/admin/logviewer", HandleLogViewer)
+	routerapi.GET("/admin/logviewer/download", HandleLogViewerDownload)
+	routerapi.GET("/admin/cache", adminPageCacheManager)
+	routerapi.GET("/admin/cache/folders", HandleCacheFolders)
+	routerapi.POST("/admin/cache/empty", HandleCacheEmpty)
+	routerapi.POST("/admin/cache/cleanup", HandleCacheCleanup)
 	routerapi.GET("/admin/feedparse", adminPageFeedParsing)
 	routerapi.POST("/admin/feedparse", HandleFeedParsing)
 	routerapi.POST("/admin/feed-lists", HandleFeedLists)
@@ -202,7 +222,33 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/storage-health", adminPageStorageHealth)
 	routerapi.POST("/admin/storage-health", HandleStorageHealth)
 	routerapi.POST("/admin/storage-health/monitor", HandleStorageHealth)
+	routerapi.POST("/admin/account-requests/approve", HandleAccountRequestApprove)
+	routerapi.POST("/admin/account-requests/decline", HandleAccountRequestDecline)
+	routerapi.GET("/admin/failed-downloads", adminPageFailedDownloads)
+	routerapi.GET("/admin/failed-downloads/list", HandleFailedDownloadsList)
+	routerapi.POST("/admin/account/media-error", HandleMediaErrorReport)
+	routerapi.GET("/admin/exports", adminPageExports)
+	routerapi.POST("/admin/exports/run", HandleExportRun)
+	routerapi.GET("/admin/list-review", adminPageListReview)
+	routerapi.GET("/admin/list-review/items", HandleListReviewItems)
+	routerapi.POST("/admin/list-review/add", HandleListReviewAdd)
+	routerapi.GET("/admin/suggestions", adminPageSuggestions)
+	routerapi.GET("/admin/mail-templates", adminPageMailTemplates)
+	routerapi.POST("/admin/mail-templates/preview", HandleMailTemplatePreview)
+	routerapi.POST("/admin/mail-templates/save", HandleMailTemplateSave)
+	routerapi.POST("/admin/mail-templates/reset", HandleMailTemplateReset)
+	routerapi.POST("/admin/mail-templates/test", HandleMailTemplateTest)
+	routerapi.POST("/admin/mail-templates/push-test", HandleMailTemplatePushTest)
+	routerapi.GET("/admin/suggestions/status", HandleSuggestionStatus)
+	routerapi.POST("/admin/suggestions/run", HandleSuggestionRun)
+	routerapi.POST("/admin/suggestions/add", HandleSuggestionAdd)
+	routerapi.POST("/admin/suggestions/dismiss", HandleSuggestionDismiss)
+	routerapi.GET("/admin/list-review/poster", HandleListReviewPoster)
+	routerapi.GET("/admin/config-check", adminPageConfigCheck)
+	routerapi.POST("/admin/config-check", HandleConfigCheck)
 	routerapi.GET("/admin/service-health", adminPageServiceHealth)
+	routerapi.GET("/admin/connection-check", adminPageConnectionCheck)
+	routerapi.POST("/admin/connection-check", HandleConnectionCheck)
 	routerapi.POST("/admin/service-health", HandleServiceHealth)
 	routerapi.POST("/admin/service-health/quick", HandleServiceHealth)
 
@@ -226,6 +272,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/statistics/series", webStatisticsSeries)
 	routerapi.GET("/admin/statistics/music", webStatisticsMusic)
 	routerapi.GET("/admin/statistics/books", webStatisticsBooks)
+	routerapi.GET("/admin/statistics/comics", webStatisticsComics)
 	routerapi.GET("/admin/statistics/audiobooks", webStatisticsAudiobooks)
 	routerapi.GET("/admin/statistics/storage", webStatisticsStorage)
 	routerapi.GET("/admin/statistics/workers", webStatisticsWorkers)
@@ -237,6 +284,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/statistics/activity", webStatisticsActivity)
 	routerapi.GET("/admin/statistics/backlog", webStatisticsBacklog)
 	routerapi.GET("/admin/statistics/plays", webStatisticsPlays)
+	routerapi.GET("/admin/statistics/collections", webStatisticsCollections)
 	routerapi.GET("/admin/statistics/jobs", webStatisticsJobs)
 	routerapi.GET("/admin/statistics/quality", webStatisticsQuality)
 
@@ -260,13 +308,15 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/library", LibraryPage)
 	routerapi.GET("/admin/help", HelpPage)
 	routerapi.GET("/admin/users", UsersPage)
-	routerapi.GET("/admin/requests", RequestsPage)
+	routerapi.GET("/admin/inbox", InboxPage)
+	routerapi.GET("/admin/requests", inboxRedirect("requests"))
 	routerapi.GET("/admin/nowplaying", NowPlayingPage)
-	routerapi.GET("/admin/reports", ReportsPage)
+	routerapi.GET("/admin/reports", inboxRedirect("reports"))
 	routerapi.GET("/admin/shares", SharesPage)
 	routerapi.GET("/admin/games", GamesPage)
 	routerapi.GET("/admin/games/grid", HandleGameGrid)
 	routerapi.GET("/admin/games/item/:id", HandleGameItem)
+	routerapi.POST("/admin/games/meta/:id", HandleGameMeta)
 	routerapi.GET("/admin/games/cover/:id", HandleGameCover)
 	routerapi.GET("/admin/games/rom/:id/*name", HandleGameROM)
 	routerapi.HEAD("/admin/games/rom/:id/*name", HandleGameROM)
@@ -280,6 +330,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/games/played", HandleGamePlayed)
 	routerapi.POST("/admin/games/favorite", HandleGameFavorite)
 	routerapi.POST("/admin/games/unpack/:id", HandleGameUnpack)
+	routerapi.POST("/admin/games/delete/:id", HandleGameDelete)
 	routerapi.GET("/admin/games/igdb", HandleGameIGDB)
 	routerapi.GET("/admin/games/wanted", HandleGameWantedList)
 	routerapi.POST("/admin/games/wanted/add", HandleGameWantedAdd)
@@ -305,6 +356,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/photos/ai", HandlePhotoAI)
 	routerapi.GET("/admin/photos/face/:id", HandlePhotoFace)
 	routerapi.POST("/admin/photos/person", HandlePhotoPersonName)
+	routerapi.POST("/admin/photos/facename", HandlePhotoFaceName)
 	routerapi.POST("/admin/shares/create", HandleShareCreate)
 	routerapi.POST("/admin/shares/delete", HandleShareDelete)
 	routerapi.GET("/admin/exclusions", ExclusionsPage)
@@ -318,6 +370,8 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/library/collection", HandleLibraryCollection)
 	routerapi.POST("/admin/library/watched", HandleLibraryWatched)
 	routerapi.POST("/admin/library/watched-entry", HandleLibraryWatchedEntry)
+	routerapi.GET("/admin/library/entry-menu", HandleLibraryEntryMenu)
+	routerapi.GET("/admin/library/set-menu", HandleLibrarySetMenu)
 	routerapi.POST("/admin/library/continue-drop", HandleLibraryContinueDrop)
 	routerapi.GET("/admin/library/continue-rows", HandleLibraryContinueRows)
 	routerapi.POST("/admin/library/collection/add", HandleLibraryCollectionAdd)
@@ -333,7 +387,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/account/messages", HandleAccountMessages)
 	routerapi.POST("/admin/account/contact", HandleAccountContact)
 	routerapi.POST("/admin/account/contact/reply", HandleAccountContactReply)
-	routerapi.GET("/admin/messages", AdminMessagesPage)
+	routerapi.GET("/admin/messages", inboxRedirect("messages"))
 	routerapi.POST("/admin/messages/:id", HandleContactMessage)
 	routerapi.POST("/admin/account/push-test", HandleAccountPushTest)
 	routerapi.POST("/admin/library/play/progress", HandlePlayerProgress)
@@ -347,8 +401,16 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/users/share-values", HandleUserShareValues)
 	routerapi.GET("/admin/users/activity", HandleUserActivity)
 	routerapi.GET("/admin/account", AccountPage)
+	routerapi.POST("/admin/account/upload", HandleAccountUpload)
+	routerapi.GET("/admin/inbox/upload", HandleUploadDownload)
+	routerapi.POST("/admin/inbox/upload/delete", HandleUploadDelete)
 	routerapi.POST("/admin/account", HandleAccountPassword)
 	routerapi.GET("/admin/library/grid", HandleLibraryGrid)
+	routerapi.GET("/admin/library/comic/:id", HandleLibraryComic)
+	routerapi.GET("/admin/library/comic/:id/pages", HandleLibraryComicPages)
+	routerapi.GET("/admin/library/comic/:id/page/:n", HandleLibraryComicPage)
+	routerapi.GET("/admin/library/comic/:id/file", HandleLibraryComicFile)
+	routerapi.POST("/admin/library/comic/progress", HandleLibraryComicProgress)
 	routerapi.GET("/admin/library/item", HandleLibraryItem)
 	routerapi.GET("/admin/library/random", HandleLibraryRandom)
 	routerapi.GET("/admin/library/filters", HandleLibraryFilters)
@@ -362,6 +424,9 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/library/playlists/delete", HandlePlaylistDelete)
 	routerapi.POST("/admin/library/playlists/add", HandlePlaylistAdd)
 	routerapi.POST("/admin/library/playlists/favorite", HandleLibraryFavorite)
+	routerapi.POST("/admin/library/rate", HandleLibraryRate)
+	routerapi.POST("/admin/library/suggest-drop", HandleLibrarySuggestDrop)
+	routerapi.GET("/admin/library/suggest-row", HandleLibrarySuggestRow)
 	routerapi.POST("/admin/library/playlists/remove", HandlePlaylistRemove)
 	routerapi.POST("/admin/library/playlists/move", HandlePlaylistMove)
 	routerapi.GET("/admin/library/cover/:type/:id", HandleLibraryCover)
@@ -372,10 +437,12 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/library/delete", HandleLibraryDelete)
 	routerapi.POST("/admin/library/delete-part", HandleLibraryDeletePart)
 	routerapi.GET("/admin/library/play/speedtest", HandlePlayerSpeedTest)
+	routerapi.GET("/admin/library/play/intro/:group", HandlePlayerIntro)
 	routerapi.GET("/admin/library/play/book", HandlePlayerBook)
 	routerapi.GET("/admin/library/play/:kind/:id/info", HandlePlayerInfo)
 	routerapi.GET("/admin/library/play/:kind/:id/stream", HandlePlayerStream)
 	routerapi.GET("/admin/library/play/:kind/:id/hls", HandlePlayerHLSStart)
+	routerapi.GET("/admin/library/play/:kind/:id/sprite", HandlePlayerSprite)
 	routerapi.GET("/admin/library/play/:kind/:id/sub/:sid", HandlePlayerSub)
 	routerapi.GET("/admin/library/play/hls/:sid/:file", HandlePlayerHLSFile)
 	routerapi.GET("/admin/library/play/:kind/:id/cast", HandlePlayerCast)
@@ -390,23 +457,25 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/search/movies", SearchMovieMetadata)
 	routerapi.POST("/admin/search/series", SearchSeriesMetadata)
 	routerapi.POST("/admin/search/books", SearchBookMetadata)
+	routerapi.GET("/admin/search/comics", HandleComicSeriesSearch)
 	routerapi.POST("/admin/search/audiobooks", SearchAudiobookMetadata)
 	routerapi.POST("/admin/search/music", SearchMusicMetadata)
 	routerapi.POST("/admin/search/music/series", SearchMusicSeriesMetadata)
 	routerapi.POST("/admin/search/music/artist", SearchMusicArtists)
 	routerapi.POST("/admin/search/music/artist-releases", ListArtistReleasesForSelection)
 	routerapi.POST("/admin/discover/series-albums", DiscoverSeriesAlbumsByName)
-	routerapi.POST("/admin/add/movie", requestable("movie", AddMovieToDatabase))
-	routerapi.POST("/admin/add/series", requestable("series", AddSeriesToDatabase))
-	routerapi.POST("/admin/add/book", requestable("book", AddBookToDatabase))
-	routerapi.POST("/admin/add/audiobook", requestable("audiobook", AddAudiobookToDatabase))
-	routerapi.POST("/admin/add/movie/manual", requestable("movie", AddMovieManual))
-	routerapi.POST("/admin/add/series/manual", requestable("series", AddSeriesManual))
-	routerapi.POST("/admin/add/book/manual", requestable("book", AddBookManual))
-	routerapi.POST("/admin/add/audiobook/manual", requestable("audiobook", AddAudiobookManual))
+	postRequestable(routerapi, "/admin/add/movie", "movie", AddMovieToDatabase)
+	postRequestable(routerapi, "/admin/add/series", "series", AddSeriesToDatabase)
+	postRequestable(routerapi, "/admin/add/book", "book", AddBookToDatabase)
+	postRequestable(routerapi, "/admin/add/comic", "comic", HandleAddComic)
+	postRequestable(routerapi, "/admin/add/audiobook", "audiobook", AddAudiobookToDatabase)
+	postRequestable(routerapi, "/admin/add/movie/manual", "movie", AddMovieManual)
+	postRequestable(routerapi, "/admin/add/series/manual", "series", AddSeriesManual)
+	postRequestable(routerapi, "/admin/add/book/manual", "book", AddBookManual)
+	postRequestable(routerapi, "/admin/add/audiobook/manual", "audiobook", AddAudiobookManual)
 	routerapi.POST("/admin/add/book/author", AddBooksByAuthor)
 	routerapi.POST("/admin/add/audiobook/author", AddAudiobooksByAuthor)
-	routerapi.POST("/admin/add/album", requestable("album", AddAlbumToDatabase))
+	postRequestable(routerapi, "/admin/add/album", "album", AddAlbumToDatabase)
 	routerapi.POST("/admin/add/artist-albums", AddArtistAlbumsFiltered)
 	routerapi.POST("/admin/add/albums-selected", AddSelectedAlbums)
 
@@ -467,7 +536,9 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 
 		renderAddedRow(ctx, renderListsForm(
 			idx,
-			&config.ListsConfig{Name: "new" + strconv.Itoa(idx)},
+			&config.ListsConfig{
+				ListBaseSettings: config.ListBaseSettings{Name: "new" + strconv.Itoa(idx)},
+			},
 			getCSRFToken(ctx),
 		))
 	})
@@ -491,7 +562,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 
 		renderAddedRow(ctx, renderPathsForm(
 			idx,
-			&config.PathsConfig{Name: "new" + strconv.Itoa(idx)},
+			&config.PathsConfig{Name: "new" + strconv.Itoa(idx), Upgrade: true},
 			getCSRFToken(ctx),
 		))
 	})
@@ -506,6 +577,22 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			&config.NotificationConfig{Name: "new" + strconv.Itoa(idx)},
 			getCSRFToken(ctx),
 		))
+	})
+	routerapi.Any("/manage/export/form", func(ctx *gin.Context) {
+		idx, ok := nextRowIndexFromForm(ctx, "export_", "_Name")
+		if !ok {
+			return
+		}
+
+		renderAddedRow(ctx, renderExportForm(idx, &config.ExportConfig{
+			Name: "new" + strconv.Itoa(
+				idx,
+			),
+			MediaType: "movie",
+			Source:    "database",
+			Target:    "csv",
+			Mode:      "add",
+		}))
 	})
 	routerapi.Any("/manage/regex/form", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "regex_", "_Name")
@@ -611,7 +698,10 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			return
 		}
 
-		renderAddedRow(ctx, renderMediaListsForm(prefix, idx, &config.MediaListsConfig{}))
+		renderAddedRow(
+			ctx,
+			renderMediaListsForm(prefix, idx, &config.MediaListsConfig{Addfound: true}),
+		)
 	})
 
 	// Config preview endpoint - returns readonly HTML view of a config item
@@ -864,6 +954,32 @@ func AddBooksRoutes(routerbooks *gin.RouterGroup) {
 			routerbookssearch.GET("/history/clearid/:id", apiBooksClearHistoryID)
 			routerbookssearch.GET("/authors/missing/:name", apiBooksSearchAuthorsMissing)
 			routerbookssearch.GET("/authors/upgrade/:name", apiBooksSearchAuthorsUpgrade)
+		}
+	}
+}
+
+// AddComicsRoutes adds routes for comic management.
+func AddComicsRoutes(routercomics *gin.RouterGroup) {
+	routercomics.Use(checkauth)
+
+	{
+		routercomics.GET("/", apiComicsDBList)
+		routercomics.GET("/list/:name", apiComicsListGet)
+		routercomics.DELETE("/:id", apiComicDelete)
+
+		routercomics.GET("/refresh/:id", apirefreshComic)
+
+		routercomics.GET("/job/:job", apiComicsAllJobs)
+		routercomics.GET("/job/:job/:name", apiComicsJobs)
+
+		routercomics.GET("/rss/search/list/:group", apiComicsRssSearchList)
+
+		routercomicssearch := routercomics.Group("/search")
+		{
+			routercomicssearch.GET("/list/:id", apiComicsSearchList)
+			routercomicssearch.GET("/missing/:name", apiComicsSearchMissing)
+			routercomicssearch.GET("/history/clear/:name", apiComicsClearHistoryName)
+			routercomicssearch.GET("/history/clearid/:id", apiComicsClearHistoryID)
 		}
 	}
 }

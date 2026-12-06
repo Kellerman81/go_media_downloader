@@ -22,12 +22,14 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/newznab"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scheduler"
 	"github.com/gin-gonic/gin"
@@ -165,7 +167,8 @@ func wizardConfigLooksDefault() bool {
 		return false
 	}
 
-	return len(media.Books) == 0 && len(media.AudioBooks) == 0 && len(media.Music) == 0
+	return len(media.Books) == 0 && len(media.AudioBooks) == 0 && len(media.Music) == 0 &&
+		len(media.Comics) == 0
 }
 
 // HandleWizardDismiss marks the current session as having seen the wizard so
@@ -393,6 +396,9 @@ func renderWizardFragment(step int, csrfToken string, state wizardState) gompone
 	)
 }
 
+// wizardProgressBar shows the steps; every other step is a button that goes
+// there (with the choices so far, without saving the current step), e.g.
+// to correct an earlier step a save complains about.
 func wizardProgressBar(active int) gomponents.Node {
 	items := make([]gomponents.Node, 0, len(wizardStepLabels))
 
@@ -407,13 +413,52 @@ func wizardProgressBar(active int) gomponents.Node {
 			class = "badge rounded-pill bg-success me-2 mb-2"
 		}
 
-		items = append(
-			items,
-			html.Span(html.Class(class), gomponents.Text(fmt.Sprintf("%d. %s", n, label))),
-		)
+		text := gomponents.Text(fmt.Sprintf("%d. %s", n, label))
+		if n == active {
+			items = append(
+				items,
+				html.Span(html.Class(class), gomponents.Attr("aria-current", "step"), text),
+			)
+
+			continue
+		}
+
+		items = append(items, html.Button(
+			html.Type("button"),
+			html.Class(class+" border-0 wizard-step-link"),
+			html.Title(
+				"Go to this step (what you entered on this page and didn't save is dropped)",
+			),
+			wizardGoTo(n),
+			text,
+		))
 	}
 
-	return html.Div(html.Class("mb-3"), gomponents.Group(items))
+	return html.Div(
+		html.Class("mb-3"),
+		html.Nav(gomponents.Attr("aria-label", "Wizard steps"), gomponents.Group(items)),
+	)
+}
+
+// wizardGoTo are the htmx attributes that show step n with the choices so
+// far.
+func wizardGoTo(n int) gomponents.Node {
+	return gomponents.Group([]gomponents.Node{
+		hx.Target("#wizard-step-content"),
+		hx.Swap("innerHTML"),
+		hx.Get(fmt.Sprintf("/api/admin/wizard/step/%d", n)),
+		hx.Include("#wizardCarry"),
+	})
+}
+
+// wizardGoToButton is a button to step n, for messages about another step.
+func wizardGoToButton(n int) gomponents.Node {
+	return html.Button(
+		html.Type("button"),
+		html.Class("btn btn-sm btn-outline-primary ms-2"),
+		wizardGoTo(n),
+		gomponents.Text(fmt.Sprintf("Go to step %d: %s", n, wizardStepLabels[n-1])),
+	)
 }
 
 func wizardCSRFHeader(csrfToken string) string {
@@ -501,13 +546,13 @@ func wizardNonEmpty(values []string) []string {
 // wizard can create, including which per-type quality/extension defaults to
 // use.
 type wizardMediaGroupDef struct {
-	key           string // stable identifier: "movies","series","music","audiobooks","books"
+	key           string // stable identifier: "movies","series","music","audiobooks","books","comics"
 	enabledField  string
 	nameField     string
 	label         string
 	defaultName   string
 	audibleRegion string
-	qualityKind   string // "video","music","audiobook","book" - drives extension + quality defaults
+	qualityKind   string // "video","music","audiobook","book","comic" - drives extension + quality defaults
 	target        func(*config.MediaConfig) *[]config.MediaTypeConfig
 }
 
@@ -538,6 +583,11 @@ var wizardMediaGroupDefs = []wizardMediaGroupDef{
 		label: "Books", defaultName: "Books", qualityKind: "book",
 		target: func(mc *config.MediaConfig) *[]config.MediaTypeConfig { return &mc.Books },
 	},
+	{
+		key: "comics", enabledField: "EnableComics", nameField: "NameComics",
+		label: "Comics", defaultName: "Comics", qualityKind: "comic",
+		target: func(mc *config.MediaConfig) *[]config.MediaTypeConfig { return &mc.Comics },
+	},
 }
 
 func wizardEnabledGroups(state wizardState) []wizardMediaGroupDef {
@@ -565,6 +615,8 @@ func wizardApplyExtensions(cfg *config.PathsConfig, kind string) {
 		cfg.AllowedAudioExtensions = []string{".mp3", ".flac", ".m4a", ".m4b", ".ogg", ".opus"}
 	case "book":
 		cfg.AllowedBookExtensions = []string{".epub", ".pdf", ".mobi", ".azw3"}
+	case "comic":
+		cfg.AllowedComicExtensions = slices.Clone(mediatype.DefaultComicExtensions)
 	}
 }
 
@@ -578,6 +630,8 @@ func wizardExtensionHint(kind string) string {
 		return "audiobook files (.mp3/.m4b/.flac)"
 	case "book":
 		return "ebook files (.epub/.pdf/.mobi/.azw3)"
+	case "comic":
+		return "comic files (.cbz/.cbr/.cb7/.pdf/.epub)"
 	default:
 		return "files"
 	}
@@ -726,7 +780,11 @@ func renderWizardStepPaths(csrfToken string, state wizardState) gomponents.Node 
 				fmt.Sprintf("Step %d: Storage Paths", wizStepPaths),
 				"No media groups were selected in the first step, so there's nothing to create paths for here. Go back to it to pick some, or continue and add paths later under Settings -> Paths.",
 			),
-			html.Div(html.Class("mt-3"), wizardNextButton(wizStepPaths, "Continue ->")),
+			html.Div(
+				html.Class("mt-3"),
+				wizardNextButton(wizStepPaths, "Continue ->"),
+				wizardGoToButton(wizStepGroups),
+			),
 		)
 	}
 
@@ -846,7 +904,7 @@ func wizardSavePathsStep(
 		g := groups[d.key]
 
 		if lib := strings.TrimSpace(c.PostForm("wizard_path_Library" + d.label)); lib != "" {
-			cfg := config.PathsConfig{Name: g.Name + "-Library", Path: lib}
+			cfg := config.PathsConfig{Name: g.Name + "-Library", Path: lib, Upgrade: true}
 			wizardApplyExtensions(&cfg, d.qualityKind)
 
 			if err := config.UpdateCfgEntry(
@@ -1345,7 +1403,11 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 				fmt.Sprintf("Step %d: Finalize Groups", wizStepFinalize),
 				"No media groups were selected in the first step, so there's nothing to finalize.",
 			),
-			html.Div(html.Class("mt-3"), wizardNextButton(wizStepFinalize, "Finish")),
+			html.Div(
+				html.Class("mt-3"),
+				wizardNextButton(wizStepFinalize, "Finish"),
+				wizardGoToButton(wizStepGroups),
+			),
 		)
 	}
 
@@ -1465,10 +1527,15 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 	}
 
 	if conflicts := wizardConflicts(live, wizardEnabledGroups(state), state); len(conflicts) > 0 {
-		return nil, renderAlert(
-			"Nothing was saved: these already exist and the wizard would overwrite them: "+
-				strings.Join(conflicts, ", ")+
-				". Choose different group names in the first step, or edit the existing entries under Settings.",
+		return nil, renderAlertNode(
+			gomponents.Group([]gomponents.Node{
+				gomponents.Text(
+					"Nothing was saved: these already exist and the wizard would overwrite them: " +
+						strings.Join(conflicts, ", ") +
+						". Choose different group names in the first step, or edit the existing entries under Settings.",
+				),
+				wizardGoToButton(wizStepGroups),
+			}),
 			"danger",
 		)
 	}
@@ -1532,6 +1599,8 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 				TemplateQuality:   qualityName,
 				TemplateScheduler: schedulerName,
 				Enabled:           true,
+				// Imported by itself; off, its entries wait on List Review.
+				Addfound: true,
 			})
 		}
 
@@ -1576,6 +1645,21 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 	return plan, ""
 }
 
+// cloneMediaConfig copies every kind's groups: the whole media section is
+// saved, so a kind left out would lose its groups.
+func cloneMediaConfig(live *config.MediaConfig) config.MediaConfig {
+	return config.MediaConfig{
+		Movies:     slices.Clone(live.Movies),
+		Series:     slices.Clone(live.Series),
+		Books:      slices.Clone(live.Books),
+		AudioBooks: slices.Clone(live.AudioBooks),
+		Music:      slices.Clone(live.Music),
+		Pictures:   slices.Clone(live.Pictures),
+		Games:      slices.Clone(live.Games),
+		Comics:     slices.Clone(live.Comics),
+	}
+}
+
 func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 	plan, alert := wizardPlanFinalize(c, state)
 	if len(plan) == 0 {
@@ -1590,16 +1674,9 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 		)
 	}
 
-	// Deep-copy the slices - GetSettingsMediaAll returns a pointer straight into
-	// the live snapshot, so mutating it in place would race with readers.
-	live := config.GetSettingsMediaAll()
-	mc := config.MediaConfig{
-		Movies:     append([]config.MediaTypeConfig(nil), live.Movies...),
-		Series:     append([]config.MediaTypeConfig(nil), live.Series...),
-		Books:      append([]config.MediaTypeConfig(nil), live.Books...),
-		AudioBooks: append([]config.MediaTypeConfig(nil), live.AudioBooks...),
-		Music:      append([]config.MediaTypeConfig(nil), live.Music...),
-	}
+	// GetSettingsMediaAll returns a pointer straight into the live snapshot,
+	// so mutating it in place would race with readers.
+	mc := cloneMediaConfig(config.GetSettingsMediaAll())
 
 	created := make([]string, 0, len(plan))
 
@@ -1826,7 +1903,7 @@ func renderWizardStepFinish(state wizardState, csrfToken string) gomponents.Node
 	groupCount := 0
 	if media != nil {
 		groupCount = len(media.Movies) + len(media.Series) + len(media.Music) +
-			len(media.AudioBooks) + len(media.Books)
+			len(media.AudioBooks) + len(media.Books) + len(media.Comics)
 	}
 
 	body := []gomponents.Node{

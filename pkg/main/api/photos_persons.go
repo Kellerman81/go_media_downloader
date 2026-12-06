@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -278,6 +279,50 @@ func HandlePhotoPersonName(c *gin.Context) {
 
 	kept := database.NamePicturePerson(uint(id), name)
 	c.JSON(http.StatusOK, gin.H{"ok": true, "merged": kept != uint(id)})
+}
+
+// HandlePhotoFaceName names a face of the info panel
+// (/admin/photos/facename: id, name): an unknown face names its person,
+// all faces that look alike; a named one moves alone to the person of the
+// name, or to a new unknown person for an empty name.
+func HandlePhotoFaceName(c *gin.Context) {
+	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
+	name := strings.TrimSpace(c.PostForm("name"))
+
+	if err != nil || !accessOf(c).Admin() || len(name) > 100 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": t("Unknown person")})
+
+		return
+	}
+
+	f, err := database.GetPictureFace(uint(id))
+	if err != nil || f == nil || f.ID == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": t("Unknown person")})
+
+		return
+	}
+
+	var current string
+
+	database.GetdatarowArgs("select name from picture_persons where id = ?", &f.PersonID, &current)
+
+	switch {
+	case current == "" && name != "" && f.PersonID > 0:
+		database.NamePicturePerson(f.PersonID, name)
+	default:
+		if err := photos.MoveFace(f.ID, name); err != nil {
+			msg := err.Error()
+			if errors.Is(err, photos.ErrAnalyzing) {
+				msg = t("The picture analysis is running; try again when it is done.")
+			}
+
+			c.JSON(http.StatusConflict, gin.H{"error": msg})
+
+			return
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
 // photoAIEnabled: an AI service is configured.

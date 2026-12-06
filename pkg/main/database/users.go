@@ -2,9 +2,13 @@ package database
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -15,6 +19,10 @@ const (
 	RoleUser           = "user"           // view and play
 	RoleSearchingUser  = "searchinguser"  // + search and download
 	RoleRequestingUser = "requestinguser" // + request new media
+
+	// RolePending is an account request from the login page: no password,
+	// no login, until an admin approves it (ApproveAccountRequest).
+	RolePending = "pending"
 )
 
 // Roles in the order the user page offers them.
@@ -28,7 +36,7 @@ const (
 	FeatureDownload      = "download"      // download media files
 	FeatureRequestDelete = "requestdelete" // report files as wrong
 	FeatureApps          = "apps"          // log in from apps and devices (WebDAV, Jellyfin, Subsonic, OPDS)
-	FeatureUpload        = "upload"        // upload pictures into an album of its own
+	FeatureUpload        = "upload"        // upload pictures into an album of its own, other files into upload_dir
 	FeatureShare         = "share"         // create temporary share links of what it may see
 )
 
@@ -59,7 +67,7 @@ const SystemAdmin = "admin"
 var (
 	ErrUserExists   = errors.New("a user with this name already exists")
 	ErrUserInvalid  = errors.New("username and role are required")
-	ErrUserPassword = errors.New("the password needs at least 8 characters")
+	ErrUserPassword = errors.New("the password breaks the password rules")
 	ErrUserReserved = errors.New(`the name "admin" belongs to the built-in admin login`)
 )
 
@@ -113,9 +121,10 @@ func GetUsers() []User {
 	return StructscanT[User](
 		false,
 		0,
-		"select "+userColumns+" from users where not (username = ? and password_hash = '!') "+
+		"select "+userColumns+" from users where not (username = ? and password_hash = '!') and role <> ? "+
 			"order by username collate nocase",
 		SystemAdmin,
+		RolePending,
 	)
 }
 
@@ -163,11 +172,77 @@ func UserActivities() map[string]UserActivity {
 	return out
 }
 
-// HashPassword returns the bcrypt hash of a password of at least 8
-// characters.
+// PasswordRuleError is a password that breaks the rules of [general]
+// (password_min_length, password_char_classes); it is ErrUserPassword.
+type PasswordRuleError struct {
+	MinLength, Classes int
+}
+
+func (e *PasswordRuleError) Error() string {
+	return fmt.Sprintf(
+		"the password needs at least %d characters and %d of: lowercase letters, uppercase letters, digits, other characters",
+		e.MinLength,
+		e.Classes,
+	)
+}
+
+func (e *PasswordRuleError) Is(target error) bool { return target == ErrUserPassword }
+
+// PasswordRules are the configured minimum length (at least 8) and the
+// number of character kinds (1-4) a password needs.
+func PasswordRules() (minLength, classes int) {
+	g := config.GetSettingsGeneral()
+
+	minLength, classes = 10, 3
+	if g.PasswordMinLength > 0 {
+		minLength = max(g.PasswordMinLength, 8)
+	}
+
+	if g.PasswordCharClasses > 0 {
+		classes = min(g.PasswordCharClasses, 4)
+	}
+
+	return minLength, classes
+}
+
+// CheckPasswordRules reports a password that breaks the rules.
+func CheckPasswordRules(password string) error {
+	minLength, classes := PasswordRules()
+
+	var lower, upper, digit, other bool
+
+	for _, r := range password {
+		switch {
+		case unicode.IsLower(r):
+			lower = true
+		case unicode.IsUpper(r):
+			upper = true
+		case unicode.IsDigit(r):
+			digit = true
+		default:
+			other = true
+		}
+	}
+
+	n := 0
+	for _, has := range []bool{lower, upper, digit, other} {
+		if has {
+			n++
+		}
+	}
+
+	if utf8.RuneCountInString(password) < minLength || n < classes {
+		return &PasswordRuleError{MinLength: minLength, Classes: classes}
+	}
+
+	return nil
+}
+
+// HashPassword returns the bcrypt hash of a password that keeps the rules
+// (CheckPasswordRules).
 func HashPassword(password string) (string, error) {
-	if len(password) < 8 {
-		return "", ErrUserPassword
+	if err := CheckPasswordRules(password); err != nil {
+		return "", err
 	}
 
 	h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -341,5 +416,79 @@ func ensureSettingsRow(name string) error {
 		"insert or ignore into users (username, password_hash, role) values (?, '!', ?)",
 		SystemAdmin,
 		RoleAdmin,
+	)
+}
+
+// AccountRequest is an account asked for on the login page.
+type AccountRequest struct {
+	ID        uint   `db:"id"`
+	Username  string `db:"username"`
+	Email     string `db:"email"`
+	Name      string `db:"name"`
+	Reason    string `db:"reason"`
+	CreatedAt string `db:"created_at"`
+}
+
+// InsertAccountRequest stores an account request (a users row of role
+// pending, without password).
+func InsertAccountRequest(username, email, name, reason string) error {
+	username = strings.TrimSpace(username)
+	if username == "" {
+		return ErrUserInvalid
+	}
+
+	if strings.EqualFold(username, SystemAdmin) {
+		return ErrUserReserved
+	}
+
+	if existing, err := GetUserByName(&username); err == nil && existing.ID != 0 {
+		return ErrUserExists
+	}
+
+	return ExecNErr(
+		"insert into users (username, password_hash, role, email, settings) values (?, '', ?, ?, json_object('request_name', ?, 'request_reason', ?))",
+		&username,
+		RolePending,
+		&email,
+		&name,
+		&reason,
+	)
+}
+
+// GetAccountRequests returns the open account requests, oldest first.
+func GetAccountRequests() []AccountRequest {
+	return StructscanT[AccountRequest](
+		false,
+		0,
+		"select id, username, email, coalesce(json_extract(settings, '$.request_name'), '') as name, "+
+			"coalesce(json_extract(settings, '$.request_reason'), '') as reason, created_at from users "+
+			"where role = ? and json_valid(settings) order by created_at, id",
+		RolePending,
+	)
+}
+
+// CountAccountRequests counts the open account requests.
+func CountAccountRequests() int {
+	return Getdatarow[int](false, "select count(*) from users where role = ?", RolePending)
+}
+
+// ApproveAccountRequest turns an account request into an account of the
+// role with the password.
+func ApproveAccountRequest(id *uint, role, password string) error {
+	if !slices.Contains(Roles, role) {
+		return ErrUserInvalid
+	}
+
+	hash, err := HashPassword(password)
+	if err != nil {
+		return err
+	}
+
+	return ExecNErr(
+		"update users set role = ?, password_hash = ?, settings = '{}', updated_at = datetime('now','localtime') where id = ? and role = ?",
+		&role,
+		&hash,
+		id,
+		RolePending,
 	)
 }

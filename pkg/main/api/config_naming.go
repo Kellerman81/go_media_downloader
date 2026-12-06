@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/games"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
@@ -27,7 +29,19 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 	lists := make(
 		[]string,
 		0,
-		len(media.Movies)+len(media.Series)+len(media.Music)+len(media.Books)+len(media.AudioBooks),
+		len(
+			media.Movies,
+		)+len(
+			media.Series,
+		)+len(
+			media.Music,
+		)+len(
+			media.Books,
+		)+len(
+			media.AudioBooks,
+		)+len(
+			media.Comics,
+		),
 	)
 	for i := range media.Movies {
 		lists = append(lists, media.Movies[i].NamePrefix)
@@ -47,6 +61,22 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 
 	for i := range media.AudioBooks {
 		lists = append(lists, media.AudioBooks[i].NamePrefix)
+	}
+
+	for i := range media.Comics {
+		lists = append(lists, media.Comics[i].NamePrefix)
+	}
+
+	for i := range media.Games {
+		lists = append(lists, media.Games[i].NamePrefix)
+	}
+
+	systems := make([]gomponents.Node, 0, len(games.Systems()))
+	for _, sys := range games.Systems() {
+		systems = append(
+			systems,
+			html.Option(html.Value(sys.ID), gomponents.Text(sys.Title+" ("+sys.ID+")")),
+		)
 	}
 
 	return html.Div(
@@ -76,7 +106,15 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 					}, map[string]string{
 						"MediaType": "Media Type",
 					}, "MediaType", "select", "movie", map[string][]string{
-						"options": {"movie", "serie", "book", "audiobook", "music"},
+						"options": {
+							"movie",
+							"serie",
+							"book",
+							"audiobook",
+							"music",
+							"comic",
+							"game",
+						},
 					}),
 
 					renderFormGroup("naming", map[string]string{
@@ -140,6 +178,17 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 						),
 					),
 					html.Div(
+						html.ID("comicFields"),
+						html.Style("display: none;"),
+						searchItemSelect(
+							"naming_ComicID",
+							"Comic",
+							"comics",
+							"-- Select Comic --",
+							"naming_ConfigKey",
+						),
+					),
+					html.Div(
 						html.ID("audiobookFields"),
 						html.Style("display: none;"),
 						searchItemSelect(
@@ -148,6 +197,55 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 							"audiobooks",
 							"-- Select Audiobook --",
 							"naming_ConfigKey",
+						),
+					),
+					// A game is named on import from the wanted game: its
+					// title, year and system.
+					html.Div(
+						html.ID("gameFields"),
+						html.Style("display: none;"),
+						html.Div(
+							html.Class("form-group mb-3"),
+							html.Label(
+								html.Class("form-label"),
+								html.For("naming_GameTitle"),
+								gomponents.Text("Game title"),
+							),
+							html.Input(
+								html.Class("form-control"),
+								html.ID("naming_GameTitle"),
+								html.Name("naming_GameTitle"),
+								html.Value("Super Metroid"),
+							),
+						),
+						html.Div(
+							html.Class("form-group mb-3"),
+							html.Label(
+								html.Class("form-label"),
+								html.For("naming_GameYear"),
+								gomponents.Text("Year"),
+							),
+							html.Input(
+								html.Class("form-control"),
+								html.Type("number"),
+								html.ID("naming_GameYear"),
+								html.Name("naming_GameYear"),
+								html.Value("1994"),
+							),
+						),
+						html.Div(
+							html.Class("form-group mb-3"),
+							html.Label(
+								html.Class("form-label"),
+								html.For("naming_GameSystem"),
+								gomponents.Text("System"),
+							),
+							html.Select(
+								html.Class("form-select"),
+								html.ID("naming_GameSystem"),
+								html.Name("naming_GameSystem"),
+								gomponents.Group(systems),
+							),
 						),
 					),
 					html.Div(
@@ -271,7 +369,7 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 		// that type, and rescope the pickers when the config changes.
 		html.Script(gomponents.Raw(`
 			(function(){
-				var pickers = {movie: 'naming_MovieID', serie: 'naming_SerieID', book: 'naming_BookID', audiobook: 'naming_AudiobookID', music: 'naming_AlbumID'};
+				var pickers = {movie: 'naming_MovieID', serie: 'naming_SerieID', book: 'naming_BookID', audiobook: 'naming_AudiobookID', music: 'naming_AlbumID', comic: 'naming_ComicID'};
 				function show(id,on){var e=document.getElementById(id); if(e) e.style.display = on ? '' : 'none';}
 				function filterConfigs(type, cfg){
 					var first=null, keep=false;
@@ -305,7 +403,9 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 						show('serieFields', t==='serie');
 						show('bookFields', t==='book');
 						show('audiobookFields', t==='audiobook');
+						show('comicFields', t==='comic');
 						show('musicFields', t==='music');
+						show('gameFields', t==='game');
 						if (cfg) filterConfigs(t, cfg);
 					}
 					sel.addEventListener('change', upd);
@@ -457,9 +557,15 @@ func HandleNamingTest(c *gin.Context) {
 		return
 	}
 
-	// Book, audiobook and music share one by-DB-id naming preview.
+	if mediaType == "game" {
+		namingTestGame(c, configKey, filePath)
+
+		return
+	}
+
+	// Book, audiobook, music and comics share one by-DB-id naming preview.
 	switch mediaType {
-	case "book", "audiobook", "music":
+	case "book", "audiobook", "music", "comic":
 		var idStr, table, fk string
 
 		switch mediaType {
@@ -469,6 +575,8 @@ func HandleNamingTest(c *gin.Context) {
 			idStr, table, fk = c.PostForm("naming_AudiobookID"), "audiobooks", "dbaudiobook_id"
 		case "music":
 			idStr, table, fk = c.PostForm("naming_AlbumID"), "albums", "dbalbum_id"
+		case "comic":
+			idStr, table, fk = c.PostForm("naming_ComicID"), "comics", "dbcomic_id"
 		}
 
 		namingTestByDBID(
@@ -733,6 +841,8 @@ func namingIDLabel(mediaType string) string {
 		return "Audiobook ID"
 	case "music":
 		return "Album ID"
+	case "comic":
+		return "Comic ID"
 	default:
 		return "Series ID"
 	}
@@ -1185,4 +1295,66 @@ func renderNamingResults(
 	)
 
 	return renderComponentToString(results)
+}
+
+// namingTestGame shows where the import puts a downloaded file of a wanted
+// game of a game group (its naming template, else Title (Year) for packed
+// PC games and the file's own name).
+func namingTestGame(c *gin.Context, configKey, filePath string) {
+	g := config.GetSettingsGame(strings.TrimPrefix(configKey, config.GamePrefix))
+	if g == nil {
+		c.String(http.StatusOK, renderAlert("Unknown game group "+configKey, "danger"))
+
+		return
+	}
+
+	year, _ := strconv.Atoi(c.PostForm("naming_GameYear"))
+	w := &database.GameWanted{
+		MediaGroup:   g.Name,
+		Title:        strings.TrimSpace(c.PostForm("naming_GameTitle")),
+		Year:         year,
+		System:       c.PostForm("naming_GameSystem"),
+		ReleaseTitle: strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath)),
+	}
+
+	if w.Title == "" {
+		c.String(http.StatusOK, renderAlert("Please enter the game's title", "warning"))
+
+		return
+	}
+
+	target, err := games.ImportTarget(g, w, filePath)
+	if err != nil {
+		c.String(
+			http.StatusOK,
+			renderAlert("No folder of the group takes this system: "+err.Error(), "danger"),
+		)
+
+		return
+	}
+
+	naming := g.Naming
+	if naming == "" {
+		naming = "(none: Title (Year) for packed PC games and multi-file dumps, else the file's name)"
+	}
+
+	c.String(http.StatusOK, renderComponentToString(html.Div(
+		html.Class("card border-0 shadow-sm"),
+		html.Div(html.Class("card-body"),
+			html.Table(html.Class("table table-sm mb-0"), html.TBody(
+				html.Tr(
+					html.Td(html.Strong(gomponents.Text("Naming template:"))),
+					html.Td(html.Code(gomponents.Text(naming))),
+				),
+				html.Tr(
+					html.Td(html.Strong(gomponents.Text("Folder:"))),
+					html.Td(gomponents.Text(filepath.Dir(target))),
+				),
+				html.Tr(
+					html.Td(html.Strong(gomponents.Text("File:"))),
+					html.Td(gomponents.Text(filepath.Base(target))),
+				),
+			)),
+		),
+	)))
 }

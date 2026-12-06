@@ -833,6 +833,16 @@ func GetPriorityMapQual(
 		return
 	}
 
+	// Comics: by their format, like books.
+	if cfgp != nil && cfgp.IsType == config.MediaTypeComic {
+		m.Priority = ComicFormatPriority(m.Quality)
+		if quality.UseForPriorityOther || useall {
+			applyPriorityModifiers(m)
+		}
+
+		return
+	}
+
 	if m.ResolutionID == 0 {
 		m.ResolutionID = m.Gettypeids(m.Resolution, database.DBConnect.GetresolutionsIn)
 	}
@@ -909,6 +919,18 @@ func GetPriorityMapQual(
 	}
 }
 
+// losslessPriorityBonus is what prefer_lossless adds to a lossless release.
+const losslessPriorityBonus = 50
+
+// losslessBonus is the prefer_lossless bonus of a release.
+func losslessBonus(m *database.ParseInfo, quality *config.QualityConfig) int {
+	if quality.PreferLossless && m.IsLossless() {
+		return losslessPriorityBonus
+	}
+
+	return 0
+}
+
 // calculateAudioBitratePriority returns priority bonus based on audio bitrate.
 // Higher bitrates get higher priority, especially for lossy formats.
 func calculateAudioBitratePriority(bitrate int, format string) int {
@@ -981,7 +1003,30 @@ func ComparablePriority(m *database.ParseInfo, cfgp *config.MediaTypeConfig) int
 		return BookFormatPriority(m.Quality)
 	}
 
+	if cfgp != nil && cfgp.IsType == config.MediaTypeComic {
+		return ComicFormatPriority(m.Quality)
+	}
+
 	return m.Priority
+}
+
+// ComicFormatPriority is the score of a comic's format: CBZ (zip, read
+// fastest) before CBR, CB7, PDF and EPUB.
+func ComicFormatPriority(format string) int {
+	switch {
+	case logger.ContainsI(format, "cbz"):
+		return 150
+	case logger.ContainsI(format, "cbr"):
+		return 145
+	case logger.ContainsI(format, "cb7"):
+		return 140
+	case logger.ContainsI(format, "pdf"):
+		return 130
+	case logger.ContainsI(format, "epub"):
+		return 125
+	}
+
+	return 100
 }
 
 // calculateBookFormatPriority returns priority bonus based on ebook format.
@@ -1328,6 +1373,10 @@ func GetPriorityMapQualAudio(
 	if quality.UseForPriorityAudioBitrate || useall {
 		m.Priority += calculateAudioBitratePriority(m.AudioBitrate, m.AudioFormat)
 	}
+
+	// prefer_lossless: a lossless release outranks every lossy one (format
+	// priorities span 20 to 100, the best lossy bitrate adds 30).
+	m.Priority += losslessBonus(m, quality)
 
 	// Bit depth bonus for hi-res audio (24-bit, 32-bit)
 	if m.AudioBitDepth >= 24 {

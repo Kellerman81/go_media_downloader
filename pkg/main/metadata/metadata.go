@@ -139,6 +139,11 @@ func movieGetTmdbMetadata(movie *database.Dbmovie, overwrite bool, lang string) 
 		return logger.UnquoteUnescape(logger.Checkhtmlentities(title))
 	})
 
+	// The age rating comes along (new movies get it from FillAgeRatings).
+	if movie.ID > 0 {
+		storeAgeRating(false, movie.ID, moviedbdetails.Certifications)
+	}
+
 	if (movie.Slug == "" || overwrite) && movie.Title != "" {
 		movie.Slug = logger.StringToSlugCached(movie.Title)
 	}
@@ -191,6 +196,7 @@ func movieGetTmdbMetadata(movie *database.Dbmovie, overwrite bool, lang string) 
 	}
 
 	SaveMovieCollection(movie.ID, moviedbdetails.Collection)
+	SaveMovieHomeRelease(movie.ID, moviedbdetails)
 	SaveMovieExtras(movie.ID, moviedbdetails)
 
 	return nil
@@ -298,6 +304,22 @@ func metadataLanguage(cfgp *config.MediaTypeConfig) string {
 	}
 
 	return cfgp.MetadataLanguage
+}
+
+// SaveMovieHomeRelease keeps the earliest digital and physical release
+// dates of a dbmovies row (wait_for_home_release), written apart like the
+// collection.
+func SaveMovieHomeRelease(dbmovieID uint, d *apiexternal_v2.MovieDetails) {
+	if dbmovieID == 0 || d == nil {
+		return
+	}
+
+	database.ExecN(
+		"UPDATE dbmovies SET digital_release = ?, physical_release = ? WHERE id = ?",
+		&d.DigitalRelease,
+		&d.PhysicalRelease,
+		dbmovieID,
+	)
 }
 
 // SaveMovieCollection keeps the TMDB collection of a dbmovies row (0: in
@@ -845,6 +867,11 @@ func collectTitleLanguages() []string {
 		for _, lang := range mediaCfg.MetadataTitleLanguages {
 			if !logger.SlicesContainsI(langs, lang) {
 				langs = append(langs, lang)
+			}
+
+			// IMDb and Trakt write the United Kingdom as GB.
+			if strings.EqualFold(lang, "UK") && !logger.SlicesContainsI(langs, "GB") {
+				langs = append(langs, "GB")
 			}
 		}
 

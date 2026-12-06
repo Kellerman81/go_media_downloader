@@ -43,12 +43,17 @@ func photoGroups(acc *userAccess) []string {
 
 // photoQuery is the grid's filter.
 type photoQuery struct {
-	Group                       string
-	Search                      string
-	Folder                      string
-	Year, Month                 string
-	Tag, Person, Content, Place string
-	Camera                      string
+	// Lang is the language the labels are shown in (their sort order).
+	Lang string
+	// User is whose favorites the grid marks and filters ("": a share link).
+	User   string
+	Group  string
+	Search string
+	// The filters of several values each (any of them).
+	Folder                      []string
+	Year, Month                 []string
+	Tag, Person, Content, Place []string
+	Camera                      []string
 	Fav                         bool
 	Sort                        string // new (default), old, added
 	IDs                         []uint // a shared selection
@@ -98,17 +103,15 @@ func photoQueryOf(v url.Values) photoQuery {
 		Group: v.Get(
 			"group",
 		),
-		Search: strings.TrimSpace(v.Get("q")),
-		Folder: v.Get("folder"),
-		Year:   v.Get("year"),
-		Month:  v.Get("month"),
-		Tag: v.Get(
-			"tag",
-		),
-		Person:  v.Get("person"),
-		Content: v.Get("content"),
-		Place:   v.Get("place"),
-		Camera:  v.Get("camera"),
+		Search:  strings.TrimSpace(v.Get("q")),
+		Folder:  filterValues(v["folder"]),
+		Year:    filterValues(v["year"]),
+		Month:   filterValues(v["month"]),
+		Tag:     filterValues(v["tag"]),
+		Person:  filterValues(v["person"]),
+		Content: filterValues(v["content"]),
+		Place:   filterValues(v["place"]),
+		Camera:  filterValues(v["camera"]),
 		Fav:     v.Get("fav") == "1",
 		Sort:    v.Get("sort"),
 	}
@@ -122,12 +125,15 @@ func photoQueryOf(v url.Values) photoQuery {
 func (q photoQuery) values() url.Values {
 	v := url.Values{}
 
-	for k, s := range map[string]string{
-		"group": q.Group, "q": q.Search, "folder": q.Folder, "year": q.Year, "month": q.Month, "tag": q.Tag, "person": q.Person,
-		"content": q.Content, "place": q.Place, "camera": q.Camera, "sort": q.Sort,
-	} {
+	for k, s := range map[string]string{"group": q.Group, "q": q.Search, "sort": q.Sort} {
 		if s != "" {
 			v.Set(k, s)
+		}
+	}
+
+	for k, s := range q.filters() {
+		if len(s) > 0 {
+			v[k] = s
 		}
 	}
 
@@ -148,49 +154,68 @@ func (q photoQuery) where() (string, []any) {
 		args = append(args, q.restrictArgs...)
 	}
 
-	switch {
-	case strings.HasPrefix(q.Folder, "/"):
-		// A root folder of the group (album folders are relative to it).
-		conds = append(conds, "p.location like ? escape '\\'")
-		args = append(args, likeEscape(strings.TrimSuffix(q.Folder, "/"))+"/%")
+	if len(q.Folder) > 0 {
+		var ors []string
 
-	case q.Folder != "":
-		conds = append(conds, "(p.folder = ? or p.folder like ? escape '\\')")
-		args = append(args, q.Folder, likeEscape(q.Folder)+"/%")
+		for _, f := range q.Folder {
+			if strings.HasPrefix(f, "/") {
+				// A root folder of the group (album folders are relative to it).
+				ors = append(ors, "p.location like ? escape '\\'")
+				args = append(args, likeEscape(strings.TrimSuffix(f, "/"))+"/%")
+
+				continue
+			}
+
+			ors = append(ors, "p.folder = ? or p.folder like ? escape '\\'")
+			args = append(args, f, likeEscape(f)+"/%")
+		}
+
+		conds = append(conds, "("+strings.Join(ors, " or ")+")")
 	}
 
-	if len(q.Year) == 4 {
-		conds = append(conds, "substr(p.taken_at, 1, 4) = ?")
-		args = append(args, q.Year)
-	}
+	in := func(expr string, values []string, size int) {
+		var list []any
 
-	if len(q.Month) == 2 {
-		conds = append(conds, "substr(p.taken_at, 6, 2) = ?")
-		args = append(args, q.Month)
-	}
+		for _, v := range values {
+			if size == 0 || len(v) == size {
+				list = append(list, v)
+			}
+		}
 
-	for kind, v := range map[string]string{"tag": q.Tag, "person": q.Person, "content": q.Content} {
-		if v != "" {
-			conds = append(
-				conds,
-				"exists (select 1 from picture_tags t where t.picture_id = p.id and t.kind = ? and t.value = ? collate nocase)",
-			)
-			args = append(args, kind, v)
+		if len(list) > 0 {
+			conds = append(conds, expr+" in (?"+strings.Repeat(",?", len(list)-1)+")")
+			args = append(args, list...)
 		}
 	}
 
-	if q.Place != "" {
-		conds = append(conds, "p.place = ?")
-		args = append(args, q.Place)
+	in("substr(p.taken_at, 1, 4)", q.Year, 4)
+	in("substr(p.taken_at, 6, 2)", q.Month, 2)
+	in("p.place", q.Place, 0)
+	in("p.camera", q.Camera, 0)
+
+	// Several values of a kind: pictures with any of them.
+	for _, kind := range []string{"tag", "person", "content"} {
+		values := q.filters()[kind]
+		if len(values) == 0 {
+			continue
+		}
+
+		conds = append(
+			conds,
+			"exists (select 1 from picture_tags t where t.picture_id = p.id and t.kind = ? and t.value collate nocase in (?"+
+				strings.Repeat(",?", len(values)-1)+"))",
+		)
+
+		args = append(args, kind)
+		for _, v := range values {
+			args = append(args, v)
+		}
 	}
 
-	if q.Camera != "" {
-		conds = append(conds, "p.camera = ?")
-		args = append(args, q.Camera)
-	}
-
+	// The account's favorites (settings fav_photos).
 	if q.Fav {
-		conds = append(conds, "p.favorite = 1")
+		conds = append(conds, "p.id in (select value from json_each(?))")
+		args = append(args, itemFavoritesJSON(q.User, favPhotosKey))
 	}
 
 	if len(q.IDs) > 0 {
@@ -213,6 +238,28 @@ func (q photoQuery) where() (string, []any) {
 	}
 
 	return strings.Join(conds, " and "), args
+}
+
+// filters are the query's filters of several values by parameter name.
+func (q photoQuery) filters() map[string][]string {
+	return map[string][]string{
+		"folder": q.Folder, "year": q.Year, "month": q.Month, "tag": q.Tag, "person": q.Person,
+		"content": q.Content, "place": q.Place, "camera": q.Camera,
+	}
+}
+
+// filterValues are a filter parameter's values without the empty ones and
+// repeats.
+func filterValues(v []string) []string {
+	var out []string
+
+	for _, s := range v {
+		if s = strings.TrimSpace(s); s != "" && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+
+	return out
 }
 
 func (q photoQuery) order() string {
@@ -239,11 +286,23 @@ func photoRows(q photoQuery) []database.Picture {
 
 	args = append(args, photoPageSize, q.Page*photoPageSize)
 
-	return database.StructscanT[database.Picture](
+	rows := database.StructscanT[database.Picture](
 		false,
 		photoPageSize,
 		"select "+photoColumns+" from pictures p where "+where+q.order()+" limit ? offset ?",
 		args...)
+
+	// Favorite is the account's (none on a share link).
+	favs := map[uint]bool{}
+	if q.User != "" {
+		favs = itemFavoriteSet(q.User, favPhotosKey)
+	}
+
+	for i := range rows {
+		rows[i].Favorite = favs[rows[i].ID]
+	}
+
+	return rows
 }
 
 func photoCount(q photoQuery) int {
@@ -288,6 +347,14 @@ func HandlePhotoView(c *gin.Context) {
 func servePhotoSize(c *gin.Context, p *database.Picture, size string) {
 	path, err := photos.Thumb(c.Request.Context(), p, size)
 	if err != nil {
+		if c.Request.Context().Err() == nil {
+			logger.Media(logger.MediaPhotos).
+				Err(err).
+				Str("file", p.Location).
+				Str("size", size).
+				Msg("thumbnail failed")
+		}
+
 		c.Header("Cache-Control", "no-store")
 		c.Data(http.StatusOK, "image/svg+xml", []byte(coverPlaceholder))
 
@@ -301,6 +368,13 @@ func servePhotoSize(c *gin.Context, p *database.Picture, size string) {
 func servePhotoView(c *gin.Context, p *database.Picture) {
 	path, err := photos.ViewFile(c.Request.Context(), p)
 	if err != nil {
+		if c.Request.Context().Err() == nil {
+			logger.Media(logger.MediaPhotos).
+				Err(err).
+				Str("file", p.Location).
+				Msg("viewer picture failed")
+		}
+
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return
@@ -353,6 +427,17 @@ type photoInfo struct {
 	Favorite bool           `json:"favorite"`
 	Tags     []photoInfoTag `json:"tags"`
 	Path     string         `json:"path,omitempty"` // admins only
+	// Faces the AI found, with the known names to pick from (admins only).
+	Faces []photoInfoFace `json:"faces,omitempty"`
+	Names []string        `json:"names,omitempty"`
+}
+
+// photoInfoFace is a face of the picture: Name "" is an unknown person,
+// Group the faces of its person.
+type photoInfoFace struct {
+	ID    uint   `json:"id"`
+	Name  string `json:"name"`
+	Group int    `json:"group"`
 }
 
 // HandlePhotoInfo answers a picture's details (/admin/photos/info/:id).
@@ -383,7 +468,7 @@ func HandlePhotoInfo(c *gin.Context) {
 		Lat:      p.Latitude,
 		Lon:      p.Longitude,
 		Rating:   p.Rating,
-		Favorite: p.Favorite,
+		Favorite: itemFavoriteSet(accName(accessOf(c)), favPhotosKey)[p.ID],
 		Tags:     make([]photoInfoTag, 0),
 	}
 
@@ -401,6 +486,18 @@ func HandlePhotoInfo(c *gin.Context) {
 
 	if accessOf(c).Admin() {
 		info.Path = p.Location
+
+		for _, f := range database.PictureFacesOf(p.ID) {
+			info.Faces = append(info.Faces, photoInfoFace{ID: f.ID, Name: f.Name, Group: f.Group})
+		}
+
+		if len(info.Faces) > 0 {
+			for _, ps := range database.PicturePersons() {
+				if ps.Name != "" {
+					info.Names = append(info.Names, ps.Name)
+				}
+			}
+		}
 	}
 
 	c.JSON(http.StatusOK, info)
@@ -456,17 +553,27 @@ func HandlePhotoTag(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true, "count": len(ids)})
 }
 
-// HandlePhotoFavorite marks pictures as favorites (/admin/photos/favorite:
-// id (several), on=1), admins only.
+// HandlePhotoFavorite marks pictures as favorites of the account
+// (/admin/photos/favorite: id (several), on=1), of groups it sees.
 func HandlePhotoFavorite(c *gin.Context) {
 	ids := photoIDs(c)
-	if !accessOf(c).Admin() || len(ids) == 0 {
+	if len(ids) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Unknown picture")})
 
 		return
 	}
 
-	database.SetPictureFavorite(ids, c.PostForm("on") == "1")
+	if err := setItemFavorites(
+		accName(accessOf(c)),
+		favPhotosKey,
+		ids,
+		c.PostForm("on") == "1",
+	); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
+		return
+	}
+
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -671,27 +778,35 @@ type photoFacet struct {
 }
 
 // photoFacets are the filter choices of the query's group (as far as the
-// account may see it).
+// account may see it): each with the other filters applied, not its own, so
+// a choice narrows the others. A chosen value stays among them. All are
+// sorted by name (years newest first).
 func photoFacets(pq photoQuery) map[string][]photoFacet {
-	cond, base := "p.media_group = ? collate nocase", []any{pq.Group}
-	if pq.restrict != "" {
-		cond += " and " + pq.restrict
+	// without is the condition of the query without one of its filters.
+	without := func(clear func(*photoQuery)) (string, []any) {
+		qq := pq
 
-		base = append(base, pq.restrictArgs...)
+		qq.Page = 0
+		clear(&qq)
+
+		return qq.where()
 	}
 
-	q := func(sql string, args ...any) []photoFacet {
+	q := func(clear func(*photoQuery), sql string, args ...any) []photoFacet {
+		cond, base := without(clear)
+
 		return database.StructscanT[photoFacet](
 			false,
 			64,
-			sql,
-			append(slices.Clone(base), args...)...)
+			strings.ReplaceAll(sql, "{cond}", cond),
+			append(base, args...)...)
 	}
 
-	tags := func(kind string) []photoFacet {
+	tags := func(kind string, clear func(*photoQuery)) []photoFacet {
 		return q(
+			clear,
 			`select t.value as value, count() as n from picture_tags t join pictures p on p.id = t.picture_id
-			where `+cond+` and t.kind = ? group by t.value collate nocase order by n desc, value limit 500`,
+			where {cond} and t.kind = ? group by t.value collate nocase order by n desc, value limit 500`,
 			kind,
 		)
 	}
@@ -699,6 +814,7 @@ func photoFacets(pq photoQuery) map[string][]photoFacet {
 	// The group's root folders come first: as a whole, they are albums too.
 	var folders []photoFacet
 
+	cond, base := without(func(x *photoQuery) { x.Folder = nil })
 	for _, root := range pq.albumRoots() {
 		n := database.Getdatarow[int](
 			false,
@@ -710,29 +826,85 @@ func photoFacets(pq photoQuery) map[string][]photoFacet {
 		}
 	}
 
-	folders = append(folders, q(
-		`select folder as value, count() as n from pictures p where `+cond+` and folder != ''
-		group by folder order by folder collate nocase`,
-	)...)
+	albums := q(func(x *photoQuery) { x.Folder = nil },
+		`select folder as value, count() as n from pictures p where {cond} and folder != ''
+		group by folder`)
+	sortFacets(albums, nil)
 
-	return map[string][]photoFacet{
+	folders = append(folders, albums...)
+
+	years := q(
+		func(x *photoQuery) { x.Year = nil },
+		`select substr(taken_at, 1, 4) as value, count() as n from pictures p where {cond} and taken_at != ''
+		group by value order by value desc`,
+	)
+
+	out := map[string][]photoFacet{
 		"folder": folders,
-		"year": q(
-			`select substr(taken_at, 1, 4) as value, count() as n from pictures p where ` + cond + ` and taken_at != ''
-			group by value order by value desc`,
-		),
+		"year":   years,
 		"place": q(
-			`select place as value, count() as n from pictures p where ` + cond + ` and place not in ('', '-')
+			func(x *photoQuery) { x.Place = nil },
+			`select place as value, count() as n from pictures p where {cond} and place not in ('', '-')
 			group by place order by n desc, place limit 500`,
 		),
-		"camera": q(
-			`select camera as value, count() as n from pictures p where ` + cond + ` and camera != ''
-			group by camera order by n desc limit 200`,
-		),
-		"tag":     tags("tag"),
-		"person":  tags("person"),
-		"content": tags("content"),
+		"camera": q(func(x *photoQuery) { x.Camera = nil },
+			`select camera as value, count() as n from pictures p where {cond} and camera != ''
+			group by camera order by n desc limit 200`),
+		"tag":     tags("tag", func(x *photoQuery) { x.Tag = nil }),
+		"person":  tags("person", func(x *photoQuery) { x.Person = nil }),
+		"content": tags("content", func(x *photoQuery) { x.Content = nil }),
 	}
+
+	for _, k := range []string{"place", "camera", "tag", "person"} {
+		sortFacets(out[k], nil)
+	}
+
+	// The content labels are translated: sorted as the account reads them.
+	lang := pq.Lang
+	if lang == "" {
+		lang = "en"
+	}
+
+	sortFacets(out["content"], contentSortLabel(lang))
+
+	// A chosen value stays, also where the other filters leave none of it.
+	for k, values := range pq.filters() {
+		if _, ok := out[k]; !ok {
+			continue
+		}
+
+		for _, v := range values {
+			if !slices.ContainsFunc(
+				out[k],
+				func(f photoFacet) bool { return strings.EqualFold(f.Value, v) },
+			) {
+				out[k] = append(out[k], photoFacet{Value: v})
+			}
+		}
+	}
+
+	return out
+}
+
+// contentSortLabel is a content tag's label in a language, to sort by.
+func contentSortLabel(lang string) func(string) string {
+	return func(v string) string { return string(translateOutput([]byte(contentLabel(v)), lang)) }
+}
+
+// sortFacets sorts facets by their name (or label), case-insensitively.
+func sortFacets(f []photoFacet, label func(string) string) {
+	name := func(v string) string {
+		if label != nil {
+			v = label(v)
+		}
+
+		return strings.ToLower(v)
+	}
+
+	slices.SortFunc(
+		f,
+		func(a, b photoFacet) int { return strings.Compare(name(a.Value), name(b.Value)) },
+	)
 }
 
 // photoFileExists: the picture's file is still there (shared originals).

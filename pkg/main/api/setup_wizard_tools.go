@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,7 +45,7 @@ type wizardTool struct {
 	set  func(*config.GeneralConfig, string)
 }
 
-// wizardMediaKinds are the kinds (video, music, audiobook, book) of the
+// wizardMediaKinds are the kinds (video, music, audiobook, book, comic) of the
 // chosen groups; all of them when none were chosen.
 func wizardMediaKinds(state wizardState) map[string]bool {
 	kinds := make(map[string]bool)
@@ -85,7 +86,7 @@ var wizardTools = []wizardTool{
 				return "required", "Reads runtime, resolution, codecs and languages of downloads; music tags; the player"
 			}
 
-			return "", "Not used for books"
+			return "", "Not used for books and comics"
 		},
 		get: func(g *config.GeneralConfig) string { return g.FfprobePath },
 		set: func(g *config.GeneralConfig, v string) { g.FfprobePath = v },
@@ -102,13 +103,18 @@ var wizardTools = []wizardTool{
 				return "recommended", "Converts video and audio for the in-browser player; covers; MP4/M4B tags. Found next to ffprobe, else on the PATH"
 			}
 
-			return "", "Not used for books"
+			return "", "Not used for books and comics"
 		},
 	},
 	{
 		key: "7zip", label: "7-Zip", bin: "7z", args: nil, pkg: "7zip",
-		need: func(map[string]bool) (string, string) {
-			return "recommended", "Unpacks downloaded archives; handles every format (.rar, .zip, .7z, .tar) when a tool below is missing"
+		need: func(kinds map[string]bool) (string, string) {
+			why := "Unpacks downloaded archives; handles every format (.rar, .zip, .7z, .tar) when a tool below is missing"
+			if kinds["comic"] {
+				why += "; opens .cb7 comics"
+			}
+
+			return "recommended", why
 		},
 		get: func(g *config.GeneralConfig) string { return g.SevenZipPath },
 		set: func(g *config.GeneralConfig, v string) { g.SevenZipPath = v },
@@ -582,12 +588,12 @@ func renderWizardStepTools(
 		dev = devs[0]
 	}
 
-	devNote := "No GPU render device (/dev/dri/renderD*) was found: keep \"none\" (CPU), or pass the device into the container."
+	devNote := "No GPU render device (/dev/dri/renderD*) was found: VA-API and Quick Sync need one passed into the container; NVIDIA's NVENC needs the NVIDIA container runtime (--runtime=nvidia). Else keep \"none\" (CPU)."
 	if len(devs) > 0 {
 		devNote = "GPU render device found: " + strings.Join(
 			devs,
 			", ",
-		) + ". VA-API suits AMD and Intel, Quick Sync Intel only. A failing GPU falls back to the CPU."
+		) + ". VA-API suits AMD and Intel, Quick Sync Intel only, NVENC NVIDIA; auto tests them and takes the first that works. A failing GPU falls back to the CPU."
 	}
 
 	opt := func(v, label string) gomponents.Node {
@@ -629,8 +635,10 @@ func renderWizardStepTools(
 								"none",
 								"none (CPU)",
 							),
+							opt("auto", "auto (the first GPU encoder that works)"),
 							opt("vaapi", "VA-API (AMD, Intel)"),
 							opt("qsv", "Quick Sync (Intel)"),
+							opt("nvenc", "NVENC (NVIDIA)"),
 						),
 					),
 					html.Div(
@@ -723,7 +731,7 @@ func wizardSaveToolsStep(c *gin.Context) string {
 	}
 
 	if hw, ok := c.GetPostForm("wizard_player_hwaccel"); ok {
-		if hw != "vaapi" && hw != "qsv" {
+		if hw != "auto" && !slices.Contains(hwEncoders, hw) {
 			hw = "none"
 		}
 

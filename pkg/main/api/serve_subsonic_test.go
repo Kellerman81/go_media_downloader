@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 )
@@ -60,7 +61,7 @@ func TestSubsonic(t *testing.T) {
 	if w := f.do(
 		t,
 		http.MethodGet,
-		"/subsonic/rest/ping.view?u=anna&p=enc:"+hex.EncodeToString([]byte("secret12")),
+		"/subsonic/rest/ping.view?u=anna&p=enc:"+hex.EncodeToString([]byte("Secret1234")),
 		nil,
 		nil,
 	); !strings.Contains(
@@ -166,12 +167,48 @@ func TestSubsonic(t *testing.T) {
 	if w := f.do(
 		t,
 		http.MethodGet,
-		"/subsonic/rest/stream.view?u=admin&p=adminpass&id=tr31",
+		"/subsonic/rest/stream.view?u=admin&p=adminpass&c=test&id=tr31",
 		nil,
 		nil,
 	); w.Code != http.StatusOK ||
 		w.Body.String() != "data of 01 - Song.mp3" {
 		t.Fatalf("stream: %d %q", w.Code, w.Body)
+	}
+
+	// The stream shows the song in Now Playing (apps report no progress),
+	// once per app; it stays past the 90 s of the Library player.
+	f.do(
+		t,
+		http.MethodGet,
+		"/subsonic/rest/stream.view?u=admin&p=adminpass&c=test&id=tr31",
+		nil,
+		nil,
+	)
+
+	var playing []nowPlaying
+
+	for _, p := range nowPlayingList() {
+		if strings.HasPrefix(p.SID, "subsonic:admin:") {
+			playing = append(playing, p)
+		}
+	}
+
+	if len(playing) != 1 || playing[0].ID != "31" || playing[0].Kind != "track" ||
+		!strings.Contains(playing[0].Title, "Song") {
+		t.Fatalf("now playing: %+v", playing)
+	}
+
+	nowPlayingMu.Lock()
+	p := nowPlayingMap[playing[0].SID]
+	p.Updated, p.Started, p.Duration = time.Now().
+		Add(-5*time.Minute),
+		time.Now().
+			Add(-5*time.Minute),
+		600
+	nowPlayingMu.Unlock()
+
+	if len(nowPlayingList()) == 0 {
+		t.Error("a passive player is gone before the song's end")
 	}
 
 	// A played song: history, then "frequent" and "recent" lists it.
@@ -186,6 +223,10 @@ func TestSubsonic(t *testing.T) {
 		t.Fatalf("plays after scrobble: %d", n)
 	}
 
+	if kind, _ := nowPlayingFile(playing[0].SID); kind != "" {
+		t.Error("the finished song is still playing")
+	}
+
 	for _, typ := range []string{"frequent", "recent"} {
 		if body := call("getAlbumList2", "type="+typ); !strings.Contains(body, `id="al1"`) {
 			t.Errorf("getAlbumList2 %s after a play: %s", typ, body)
@@ -196,7 +237,7 @@ func TestSubsonic(t *testing.T) {
 	if w := f.do(
 		t,
 		http.MethodGet,
-		"/subsonic/rest/getAlbum.view?u=anna&p=secret12&id=al1",
+		"/subsonic/rest/getAlbum.view?u=anna&p=Secret1234&id=al1",
 		nil,
 		nil,
 	); !strings.Contains(
@@ -209,7 +250,7 @@ func TestSubsonic(t *testing.T) {
 	if w := f.do(
 		t,
 		http.MethodGet,
-		"/subsonic/rest/stream.view?u=anna&p=secret12&id=tr31",
+		"/subsonic/rest/stream.view?u=anna&p=Secret1234&id=tr31",
 		nil,
 		nil,
 	); w.Code != http.StatusNotFound {

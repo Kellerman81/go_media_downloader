@@ -160,6 +160,7 @@ func renderGenericConfigSection[T any](
 		html.Class("config-section-enhanced"),
 
 		renderEnhancedPageHeader("", options.Title, options.Subtitle),
+		gomponents.If(options.TypeFilter, renderTypeFilter()),
 
 		html.Form(
 			html.Class("config-form"),
@@ -200,6 +201,7 @@ func renderConfigSection[T any](
 
 		// Enhanced page header with gradient background
 		renderPageHeaderActions(options.SectionTitle, options.SectionSubtitle),
+		gomponents.If(options.TypeFilter, renderTypeFilter()),
 
 		html.Form(
 			html.Class("config-form"),
@@ -262,7 +264,7 @@ func renderArrayItemFormWithIndex(
 	for _, field := range fields {
 		formGroups = append(
 			formGroups,
-			renderFormGroup(
+			html.Div(fieldTypesAttr(field.Name), renderFormGroup(
 				group,
 				comments,
 				displayNames,
@@ -270,7 +272,7 @@ func renderArrayItemFormWithIndex(
 				field.Type,
 				field.Value,
 				convertSelectOptionsToMap(field.Options),
-			),
+			)),
 		)
 	}
 
@@ -407,8 +409,9 @@ func renderConfigGroupWithParent(
 				gomponents.Attr("aria-expanded", fmt.Sprintf("%t", expanded)),
 				gomponents.Attr("aria-controls", "collapse"+id),
 				gomponents.Text(title),
+				// The type filter rewrites it to "shown of all".
 				html.Span(
-					html.Class("badge text-bg-secondary ms-2"),
+					html.Class("badge text-bg-secondary ms-2 cfg-count"),
 					gomponents.Text(fmt.Sprintf("%d", len(fields))),
 				),
 			),
@@ -434,63 +437,37 @@ func renderCompactFormFields(
 	displayNames map[string]string,
 	fields []FormFieldDefinition,
 ) gomponents.Node {
-	var formRows []gomponents.Node
-
-	// Group fields into rows of 2 for better space utilization
-	for i := 0; i < len(fields); i += 2 {
-		var rowFields []gomponents.Node
-
-		// First field in row
-		if i < len(fields) {
-			field := fields[i]
-
-			rowFields = append(rowFields, html.Div(
-				html.Class("col-md-6 mb-3"),
-				renderFormGroupAddon(
-					group,
-					comments,
-					displayNames,
-					field.Name,
-					field.Type,
-					field.Value,
-					convertSelectOptionsToMap(field.Options),
-					field.Addon,
-				),
-			))
-		}
-
-		// Second field in row (if exists)
-		if i+1 < len(fields) {
-			field := fields[i+1]
-
-			rowFields = append(rowFields, html.Div(
-				html.Class("col-md-6 mb-3"),
-				renderFormGroupAddon(
-					group,
-					comments,
-					displayNames,
-					field.Name,
-					field.Type,
-					field.Value,
-					convertSelectOptionsToMap(field.Options),
-					field.Addon,
-				),
-			))
-		}
-
-		// Create row
-		formRows = append(formRows, html.Div(
-			html.Class("row"),
-			gomponents.Group(rowFields),
+	// One wrapping row of half-width fields: a field hidden for another
+	// media type leaves no gap.
+	cols := make([]gomponents.Node, 0, len(fields))
+	for _, field := range fields {
+		cols = append(cols, html.Div(
+			html.Class("col-md-6 mb-3"),
+			fieldTypesAttr(field.Name),
+			renderFormGroupAddon(
+				group,
+				comments,
+				displayNames,
+				field.Name,
+				field.Type,
+				field.Value,
+				convertSelectOptionsToMap(field.Options),
+				field.Addon,
+			),
 		))
 	}
 
-	return gomponents.Group(formRows)
+	return html.Div(html.Class("row"), gomponents.Group(cols))
 }
 
 // renderAlert creates a dismissible alert with icons using optimized createAlert.
 func renderAlert(message string, typev string) string {
 	return renderComponentToString(createAlert(message, typev))
+}
+
+// renderAlertNode is renderAlert with any content.
+func renderAlertNode(content gomponents.Node, typev string) string {
+	return renderComponentToString(createAlertWith(content, typev))
 }
 
 // jsString returns s as a JavaScript string literal. The result is meant for
@@ -630,6 +607,12 @@ func renderFormGroupAddon(
 	addon gomponents.Node,
 ) gomponents.Node {
 	var input gomponents.Node
+
+	// General: a Test button for the services, the folder browser for
+	// upload_dir (config_general_tests.go).
+	if group == "general" && addon == nil {
+		addon = generalFieldAddon(name)
+	}
 
 	switch inputType {
 	case "removebutton":
@@ -798,11 +781,17 @@ func renderFormGroupAddon(
 		}
 
 	case "textarea":
+		// Message templates (also HTML mails) get room for several lines.
+		rows := "3"
+		if helperToolFor(displayNames[name]) == "notification" {
+			rows = "8"
+		}
+
 		input = html.Textarea(
-			html.Class(ClassFormControl),
+			html.Class(ClassFormControl+" font-monospace"),
 			html.ID(group+"_"+name),
 			html.Name(group+"_"+name),
-			html.Rows("3"),
+			html.Rows(rows),
 			gomponents.Text(fmt.Sprintf("%v", value)),
 		)
 
@@ -899,20 +888,21 @@ func renderFormGroupAddon(
 	case "arrayselectarray":
 		fieldName := group + "_" + name
 
-		var opts2 sort.StringSlice
-
-		if opts, ok := options["options"]; ok {
-			opts2 = sort.StringSlice(slices.Clone(opts))
-			opts2.Sort()
-		}
+		// "values" are what is saved, "options" their labels
+		// (convertSelectOptionsToMap); without "values" both are the same.
+		opts := choiceOptionsFrom(options, false)
+		slices.SortFunc(
+			opts,
+			func(a, b choiceOption) int { return strings.Compare(a.Label, b.Label) },
+		)
 
 		var optionString strings.Builder
 
-		for _, opt := range opts2 {
+		for _, opt := range opts {
 			optionString.WriteString("<option value=\"")
-			optionString.WriteString(html2.EscapeString(opt))
+			optionString.WriteString(html2.EscapeString(opt.Value))
 			optionString.WriteString("\">")
-			optionString.WriteString(html2.EscapeString(opt))
+			optionString.WriteString(html2.EscapeString(opt.Label))
 			optionString.WriteString("</option>")
 		}
 
@@ -922,20 +912,31 @@ func renderFormGroupAddon(
 		}
 
 		for _, v := range value.([]string) {
-			optionElements := make([]gomponents.Node, 0, len(opts2)+1)
-			for _, opt := range selectOptionsWithCurrent(opts2, v) {
-				if opt == v {
-					optionElements = append(optionElements, html.Option(
-						html.Value(opt),
-						gomponents.Text(opt),
-						html.Selected(),
-					))
-				} else {
-					optionElements = append(optionElements, html.Option(
-						html.Value(opt),
-						gomponents.Text(opt),
-					))
-				}
+			// A saved label (an older form saved those) selects its value,
+			// so the next save stores the value again.
+			cur := v
+			if i := slices.IndexFunc(
+				opts,
+				func(o choiceOption) bool { return o.Value == v || o.Label == v },
+			); i >= 0 {
+				cur = opts[i].Value
+			}
+
+			optionElements := make([]gomponents.Node, 0, len(opts)+1)
+			for _, opt := range opts {
+				optionElements = append(optionElements, html.Option(
+					html.Value(opt.Value),
+					gomponents.Text(opt.Label),
+					gomponents.If(opt.Value == cur, html.Selected()),
+				))
+			}
+
+			if !slices.ContainsFunc(opts, func(o choiceOption) bool { return o.Value == cur }) &&
+				cur != "" {
+				optionElements = append(
+					optionElements,
+					html.Option(html.Value(cur), gomponents.Text(cur), html.Selected()),
+				)
 			}
 
 			nodes = append(nodes, html.Div(
@@ -1099,7 +1100,10 @@ func renderFormGroupAddon(
 		displayName = fieldNameToUserFriendly(name)
 	}
 
-	if tool := helperToolFor(displayName); tool != "" && inputType == "text" {
+	if tool := helperToolFor(
+		displayName,
+	); tool != "" &&
+		(inputType == "text" || inputType == "textarea") {
 		input = withHelperTool(tool, group+"_"+name, input)
 	}
 
@@ -1138,7 +1142,7 @@ func renderFormFields(
 	for _, field := range fields {
 		formGroups = append(
 			formGroups,
-			renderFormGroup(
+			html.Div(fieldTypesAttr(field.Name), renderFormGroup(
 				group,
 				comments,
 				displayNames,
@@ -1146,7 +1150,7 @@ func renderFormFields(
 				field.Type,
 				field.Value,
 				convertSelectOptionsToMap(field.Options),
-			),
+			)),
 		)
 	}
 

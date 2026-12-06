@@ -187,6 +187,8 @@ func InitLogger(config Config) {
 		log = logctx.Logger()
 	}
 
+	mediaLogRotation = config
+
 	// Web request logging goes to its own file only (not stdout, downloader.log,
 	// or errors.log).
 	webLog = zerolog.New(&lumberjack.Logger{

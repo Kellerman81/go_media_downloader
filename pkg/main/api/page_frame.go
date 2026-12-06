@@ -18,7 +18,24 @@ import (
 // is listed last as a fallback so an icon always shows even before the sized
 // files have been generated.
 func faviconLinks() gomponents.Node {
-	const dir = "/static/img/icons/"
+	const dir = defaultIconDir
+
+	name, _ := brandNames()
+	tail := []gomponents.Node{
+		// Installable as an app (home screen, own window).
+		html.Link(html.Rel("manifest"), html.Href("/brand/manifest.webmanifest")),
+		html.Meta(html.Name("theme-color"), html.Content("#222e3c")),
+		html.Meta(html.Name("mobile-web-app-capable"), html.Content("yes")),
+		html.Meta(html.Name("apple-mobile-web-app-capable"), html.Content("yes")),
+		html.Meta(html.Name("apple-mobile-web-app-title"), html.Content(name)),
+	}
+
+	if icon, _ := brandIconSetting(); icon != "" {
+		return gomponents.Group(append([]gomponents.Node{
+			html.Link(html.Rel("icon"), html.Type(brandIconType()), html.Href(brandIconURL(""))),
+			html.Link(html.Rel("apple-touch-icon"), html.Href(brandIconURL(""))),
+		}, append(tail, faviconScript())...))
+	}
 
 	sized := func(rel, size string) gomponents.Node {
 		return html.Link(
@@ -29,7 +46,7 @@ func faviconLinks() gomponents.Node {
 		)
 	}
 
-	return gomponents.Group([]gomponents.Node{
+	return gomponents.Group(append([]gomponents.Node{
 		sized("icon", "16x16"),
 		sized("icon", "32x32"),
 		sized("icon", "192x192"),
@@ -40,18 +57,16 @@ func faviconLinks() gomponents.Node {
 		),
 		// Fallback used when none of the sized files exist yet.
 		html.Link(html.Rel("icon"), html.Type("image/png"), html.Href(dir+"app-icon.png")),
-		// Installable as an app (home screen, own window).
-		html.Link(html.Rel("manifest"), html.Href("/static/manifest.webmanifest")),
-		html.Meta(html.Name("theme-color"), html.Content("#222e3c")),
-		html.Meta(html.Name("mobile-web-app-capable"), html.Content("yes")),
-		html.Meta(html.Name("apple-mobile-web-app-capable"), html.Content("yes")),
-		html.Meta(html.Name("apple-mobile-web-app-title"), html.Content("Go Media")),
-		html.Script(
-			gomponents.Raw(
-				"if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }",
-			),
+	}, append(tail, faviconScript())...))
+}
+
+// faviconScript registers the installed web app's service worker.
+func faviconScript() gomponents.Node {
+	return html.Script(
+		gomponents.Raw(
+			"if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }",
 		),
-	})
+	)
 }
 
 // csrfAutoAttachScript adds the session's CSRF token (from the JS-readable
@@ -109,7 +124,6 @@ func csrfAutoAttachScript() gomponents.Node {
 func pageScripts() gomponents.Node {
 	return gomponents.Group([]gomponents.Node{
 		html.Script(html.Src("/static/js/app.js")),
-		html.Script(html.Src("/static/js/datatables.js")),
 	})
 }
 
@@ -133,7 +147,7 @@ func pageHead(pageTitle string) gomponents.Node {
 		addCSS(),
 		themeStyle(),
 		helperToolScript(),
-		// adminStyles(),
+		brandStyle(), // last: overrides the program's styles
 	)
 }
 
@@ -152,7 +166,7 @@ func renderPageIn(ctx *gin.Context, title string, management bool, content gompo
 	if ctx.Query("embed") == "1" {
 		node = html.Doctype(html.HTML(
 			html.Lang("en"),
-			pageHead(title+" · Media Downloader"),
+			pageHead(title+" · "+brandFullName()),
 			html.Body(
 				html.Class("helper-embed"),
 				pageScripts(),
@@ -197,9 +211,9 @@ func pageAs(
 	activeManagement bool,
 	addcontent ...gomponents.Node,
 ) gomponents.Node {
-	pageTitle := "Media Downloader Management"
+	pageTitle := brandFullName()
 	if strings.TrimSpace(title) != "" {
-		pageTitle = title + " · Media Downloader"
+		pageTitle = title + " · " + pageTitle
 	}
 
 	app := acc != nil && acc.App
@@ -481,6 +495,10 @@ func copyrightLine(year int) string {
 	years := "2025"
 	if year > 2025 {
 		years += "–" + strconv.Itoa(year)
+	}
+
+	if brandIsOwn() {
+		return "© " + years + " " + brandFullName() + " · powered by Go Media Downloader"
 	}
 
 	return "© " + years + " Go Media Downloader - Advanced Media Automation"

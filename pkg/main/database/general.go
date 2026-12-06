@@ -1126,6 +1126,20 @@ func SetVarsType(isType uint, media *config.MediaTypeConfig) {
 			}
 		}
 
+	case config.MediaTypeComic:
+		{
+			for _, cfgplist := range media.ListsMap {
+				globalCache.addStaticXStmt(
+					logger.JoinStrings(
+						"select count() from comics where listname in (?",
+						cfgplist.IgnoreMapListsQu,
+						") and dbcomic_id = ?",
+					),
+					false,
+				)
+			}
+		}
+
 	case config.MediaTypeAudiobook:
 		{
 			for _, cfgplist := range media.ListsMap {
@@ -1180,6 +1194,10 @@ func PopulateAllSlugs(force bool) {
 	// Books tables
 	populateTableSlugs("dbbooks", "title", force)
 	populateTableSlugs("dbbook_titles", "title", force)
+
+	// Comics: dbcomics.slug is the series' slug (set when added), only the
+	// alternate titles get theirs from the title.
+	populateTableSlugs("dbcomic_titles", "title", force)
 
 	// Audiobooks tables
 	populateTableSlugs("dbaudiobooks", "title", force)
@@ -1607,3 +1625,13 @@ func GetSettingTemplatesFor(key string) map[string][]string {
 // needed for music and audiobooks: (references from beets) fetchart, Chromaprint/Acoustid, Discogs, musicbrainz, audible, goodreads, embedart, autotagger
 // for movies: maybe a trailer downloader and a subtitle downloader
 // the idea would be to use the authors and series for all - but the series/dbseries can be empty - its just needed for naming and for searching series only - but we need then for series and authors an option to define if we want to search books, audiobooks and/or music
+
+// RecordIndexerFail notes that a query of the indexer (by its URL) failed
+// now: failed_indexer_block_time keeps it out of searches for a while.
+func RecordIndexerFail(url *string) {
+	ExecN("delete from indexer_fails where indexer = ?", url)
+
+	// Stored as the driver writes time values, as isIndexerBlocked compares.
+	now := logger.TimeGetNow()
+	ExecN("insert into indexer_fails (indexer, last_fail) values (?, ?)", url, &now)
+}

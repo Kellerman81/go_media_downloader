@@ -14,6 +14,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -212,8 +213,9 @@ func renderGenerateAPIKeyButton(fieldName string) gomponents.Node {
 // dummyPasswordHash is checked for unknown user names, so a login takes as
 // long whether the name exists or not.
 var dummyPasswordHash = sync.OnceValue(func() string {
-	h, _ := database.HashPassword("no-such-user-password")
-	return h
+	// Not HashPassword: the rules don't matter here and could refuse it.
+	h, _ := bcrypt.GenerateFromPassword([]byte("no-such-user-password"), bcrypt.DefaultCost)
+	return string(h)
 })
 
 // authenticateUser checks the credentials: the built-in admin (admin + web
@@ -228,7 +230,7 @@ func authenticateUser(username, password string) (*userAccess, bool) {
 	}
 
 	u, err := database.GetUserByName(&username)
-	if err != nil || u.ID == 0 {
+	if err != nil || u.ID == 0 || u.Role == database.RolePending {
 		database.CheckPassword(dummyPasswordHash(), password)
 
 		return nil, false
@@ -245,12 +247,18 @@ func authenticateUser(username, password string) (*userAccess, bool) {
 
 // accessOfUser is the access of an account.
 func accessOfUser(u *database.User) *userAccess {
-	return &userAccess{
+	acc := &userAccess{
 		Name:     u.Username,
 		Role:     u.Role,
 		Groups:   u.Groups(),
 		Features: u.FeatureList(),
 	}
+
+	if !acc.Admin() {
+		acc.setAgeLimit()
+	}
+
+	return acc
 }
 
 // homePath is where an account lands after login: the dashboard for
@@ -415,7 +423,7 @@ func loginPage(c *gin.Context) {
 					html.Name("viewport"),
 					html.Content("width=device-width, initial-scale=1, shrink-to-fit=no"),
 				),
-				html.Title(t("Go Media Downloader - Sign In")),
+				html.TitleEl(gomponents.Text(tf("%s - Sign In", brandFullName()))),
 				faviconLinks(),
 				// AdminKit (Bootstrap, Font Awesome, Inter) and the color mode
 				// of this browser, like every page; nothing from other sites.
@@ -454,8 +462,8 @@ func loginPage(c *gin.Context) {
 										html.Div(
 											html.Class("logo-icon"),
 											html.Img(
-												html.Src("/static/img/icons/icon-192x192.png"),
-												html.Alt("Go Media Downloader"),
+												html.Src(brandIconURL("192x192")),
+												html.Alt(brandFullName()),
 											),
 										),
 										html.H1(
@@ -464,7 +472,7 @@ func loginPage(c *gin.Context) {
 										),
 										html.P(
 											html.Class("lead"),
-											gomponents.Text(t("Sign in to Go Media Downloader")),
+											gomponents.Text(tf("Sign in to %s", brandFullName())),
 										),
 									),
 
@@ -479,6 +487,15 @@ func loginPage(c *gin.Context) {
 												gomponents.If(
 													errorMsg != "",
 													createAlert(errorMsg, "danger"),
+												),
+												gomponents.If(
+													c.Query("info") == "reset",
+													createAlert(
+														t(
+															"If the account has a mail address, a temporary password is on its way. It works for one hour.",
+														),
+														"info",
+													),
 												),
 												// Login form
 												html.Form(
@@ -559,6 +576,24 @@ func loginPage(c *gin.Context) {
 															),
 														),
 													),
+													gomponents.If(resetAvailable(), html.Div(
+														html.Class(
+															"small mt-2 d-flex justify-content-between",
+														),
+														html.A(
+															html.Href("/api/login/reset"),
+															gomponents.Text(t("Forgot password?")),
+														),
+														gomponents.If(
+															registrationAvailable(),
+															html.A(
+																html.Href("/api/login/register"),
+																gomponents.Text(
+																	t("Request an account"),
+																),
+															),
+														),
+													)),
 
 													html.Div(
 														html.Class("d-grid gap-2 mt-3"),
@@ -669,6 +704,22 @@ func handleLogin(c *gin.Context) {
 	password := c.PostForm("password")
 
 	acc, ok := authenticateUser(username, password)
+
+	// A temporary password from "Forgot password?" becomes the password;
+	// My Account then asks for a new one.
+	temporary := false
+	if !ok && !strings.EqualFold(username, DefaultUsername) {
+		if u, err := database.GetUserByName(
+			&username,
+		); err == nil && u.ID != 0 &&
+			u.Role != database.RolePending &&
+			useTemporaryPassword(u, password, time.Now()) {
+			database.TouchUserLogin(&u.ID)
+
+			acc, ok, temporary = accessOfUser(u), true, true
+		}
+	}
+
 	if !ok {
 		loginLimiter.fail(ip, time.Now())
 		c.Redirect(http.StatusFound, "/api/login?error=Invalid+credentials")
@@ -694,9 +745,16 @@ func handleLogin(c *gin.Context) {
 	setSessionCookie(c, session.ID, int(SessionDuration.Seconds()))
 	setCSRFCookie(c, session.CSRFToken, int(SessionDuration.Seconds()))
 
+	// The language of its mails while it keeps "lang" on "auto".
+	providers.RememberBrowserLang(acc.Name, browserLanguage(c.GetHeader("Accept-Language")))
+
 	home := homePath(acc)
 	if appMode(c) {
 		home = appHome
+	}
+
+	if temporary {
+		home = "/api/admin/account?pwreset=1"
 	}
 
 	c.Redirect(http.StatusFound, home)
@@ -862,13 +920,14 @@ func NotFoundPage(c *gin.Context) {
 					html.Name("viewport"),
 					html.Content("width=device-width, initial-scale=1, shrink-to-fit=no"),
 				),
-				html.Title("404 - Page Not Found | Go Media Downloader"),
+				html.TitleEl(gomponents.Text("404 - Page Not Found | "+brandFullName())),
 				faviconLinks(),
 				// AdminKit and the color mode of this browser, like every page.
 				themeHead(),
 				html.StyleEl(
 					gomponents.Raw(`.display-1 { font-size: 6rem; color: var(--bs-primary); }`),
 				),
+				brandStyle(),
 			),
 			html.Body(
 				html.Script(html.Src("/static/js/app.js")),

@@ -34,7 +34,7 @@ func testMainConfig() *MainConfig {
 		},
 		Downloader: []DownloaderConfig{{Name: "dl2"}, {Name: "dl1"}},
 		Indexers:   []IndexersConfig{{Name: "idx", URL: "http://x"}},
-		Lists:      []ListsConfig{{Name: "listA"}},
+		Lists:      []ListsConfig{{ListBaseSettings: ListBaseSettings{Name: "listA"}}},
 		Paths:      []PathsConfig{{Name: "zeta"}, {Name: "alpha"}, {Name: "mid"}},
 		Quality: []QualityConfig{{
 			Name:    "HD",

@@ -135,7 +135,9 @@ func findLaunch(src string) *DOSBoxLaunch {
 
 		l := &DOSBoxLaunch{Conf: conf, Top: top}
 		if s, err := readLaunch(l); err == nil {
-			l.analyze(s)
+			files := launchFileIndex(src, top)
+			l.analyze(s.autoexec, "", files, 0)
+			files.close()
 		}
 
 		return l
@@ -190,23 +192,28 @@ func launchByBat(launchDirs []string, name string) string {
 }
 
 // analyze notes from the commands whether they start Windows (and which
-// program in it) and mount a CD.
-func (l *DOSBoxLaunch) analyze(s *dosboxSetup) {
-	cwd := ""
-
-	for _, line := range s.autoexec {
-		cmd := strings.TrimSpace(strings.TrimPrefix(line, "@"))
+// program in it, the first one) and mount a CD. It follows the game's
+// batch files the commands call (a menu: "call run", whose choices start
+// Windows), from the C: folder cwd; it returns the folder they end in.
+func (l *DOSBoxLaunch) analyze(lines []string, cwd string, files *launchFiles, depth int) string {
+	for _, line := range lines {
+		cmd := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "@"))
 		low := strings.ToLower(cmd)
 		fields := strings.Fields(cmd)
 
 		switch {
+		case len(fields) == 0:
 		case strings.HasPrefix(low, "imgmount "):
 			l.CD = true
 		case low == "c:" || low == `cd \` || low == "cd\\":
 			cwd = ""
-		case strings.HasPrefix(low, "cd ") && len(fields) == 2:
-			cwd = joinDOSPath(cwd, fields[1])
-		case len(fields) > 0 && strings.EqualFold(fields[0], "win"):
+		case (strings.EqualFold(fields[0], "cd") || strings.EqualFold(fields[0], "chdir")) && len(fields) == 2:
+			// A folder that isn't there leaves DOS where it was.
+			if dir := joinDOSPath(cwd, fields[1]); files == nil || files.hasDir(dir) {
+				cwd = dir
+			}
+
+		case strings.EqualFold(fields[0], "win"):
 			l.Windows = true
 
 			for _, a := range fields[1:] {
@@ -214,15 +221,126 @@ func (l *DOSBoxLaunch) analyze(s *dosboxSetup) {
 					continue
 				}
 
-				l.Program = joinDOSPath(cwd, a)
-				if path.Ext(l.Program) == "" {
-					l.Program += ".exe"
+				if l.Program == "" {
+					l.Program = joinDOSPath(cwd, a)
+					if path.Ext(l.Program) == "" {
+						l.Program += ".exe"
+					}
 				}
 
 				break
 			}
+
+		case depth < 3 && files != nil:
+			name := fields[0]
+			if strings.EqualFold(name, "call") && len(fields) > 1 {
+				name = fields[1]
+			}
+
+			if path.Ext(name) == "" {
+				name += ".bat"
+			}
+
+			if !strings.EqualFold(path.Ext(name), ".bat") {
+				continue
+			}
+
+			if b := files.read(joinDOSPath(cwd, name)); b != nil {
+				cwd = l.analyze(
+					strings.Split(strings.ReplaceAll(string(b), "\r", ""), "\n"),
+					cwd,
+					files,
+					depth+1,
+				)
+			}
 		}
 	}
+
+	return cwd
+}
+
+// launchFiles are the files of a zipped or unpacked game by their C: path
+// (lower case, "/"-separated, without the zip's top folder).
+type launchFiles struct {
+	zip   *zip.ReadCloser
+	files map[string]func() (io.ReadCloser, error)
+	dirs  map[string]bool
+}
+
+// launchFileIndex lists a game's files (nil when they can't be read).
+func launchFileIndex(src, top string) *launchFiles {
+	g := &launchFiles{
+		files: map[string]func() (io.ReadCloser, error){},
+		dirs:  map[string]bool{"": true},
+	}
+	prefix := strings.ToLower(top) + "/"
+
+	add := func(name string, open func() (io.ReadCloser, error)) {
+		rel := strings.TrimPrefix(strings.ToLower(strings.ReplaceAll(name, `\`, "/")), prefix)
+
+		g.files[rel] = open
+
+		for d := path.Dir(rel); d != "." && d != "/" && !g.dirs[d]; d = path.Dir(d) {
+			g.dirs[d] = true
+		}
+	}
+
+	if strings.EqualFold(filepath.Ext(src), ".zip") {
+		z, err := zip.OpenReader(src)
+		if err != nil {
+			return nil
+		}
+
+		g.zip = z
+
+		for _, f := range z.File {
+			if !f.FileInfo().IsDir() {
+				add(f.Name, f.Open)
+			}
+		}
+
+		return g
+	}
+
+	_ = filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil //nolint:nilerr // an unreadable entry is skipped
+		}
+
+		if rel, err := filepath.Rel(src, p); err == nil {
+			add(filepath.ToSlash(rel), func() (io.ReadCloser, error) { return os.Open(p) })
+		}
+
+		return nil
+	})
+
+	return g
+}
+
+func (g *launchFiles) close() {
+	if g != nil && g.zip != nil {
+		g.zip.Close()
+	}
+}
+
+func (g *launchFiles) hasDir(dir string) bool { return g.dirs[strings.ToLower(dir)] }
+
+// read is a small file of the game (a batch file); nil when it isn't there.
+func (g *launchFiles) read(name string) []byte {
+	open := g.files[strings.ToLower(name)]
+	if open == nil {
+		return nil
+	}
+
+	r, err := open()
+	if err != nil {
+		return nil
+	}
+	defer r.Close()
+
+	b, _ := io.ReadAll(io.LimitReader(r, 64<<10))
+
+	return b
 }
 
 // joinDOSPath is p (absolute C:\..., or relative) from the C: folder cwd,

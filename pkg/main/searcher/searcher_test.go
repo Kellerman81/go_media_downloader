@@ -1,14 +1,20 @@
 package searcher
 
 import (
+	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/pelletier/go-toml/v2"
 )
 
 func TestVaAlternateName(t *testing.T) {
@@ -276,5 +282,161 @@ func TestWithPending(t *testing.T) {
 
 	if _, ok := withPending(config.MediaTypeAudiobook, &id, 0, qual); ok {
 		t.Error("pending audiobook download not blocking")
+	}
+}
+
+// TestHomeReleaseFrom: the earliest home release less the days before; a
+// movie without one waits theatrical_to_home_days after the cinema (none
+// configured: no wait).
+func TestHomeReleaseFrom(t *testing.T) {
+	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	q := &config.QualityConfig{HomeReleaseDaysBefore: 3, TheatricalToHomeDays: 60}
+
+	for _, tc := range []struct {
+		digital, physical, theatrical string
+		wait                          bool
+		from                          string
+	}{
+		{"2026-06-10", "2026-07-01", "2026-04-01", true, "2026-06-07"},
+		{"", "2026-06-03", "", false, "2026-05-31"},
+		{"", "", "2026-05-01", true, "2026-06-30"},
+		{"", "", "2026-03-01", false, "2026-04-30"},
+	} {
+		from, wait := homeReleaseFrom(tc.digital, tc.physical, tc.theatrical, q, now)
+		if wait != tc.wait || from.Format("2006-01-02") != tc.from {
+			t.Errorf("%+v: wait %t from %s", tc, wait, from.Format("2006-01-02"))
+		}
+	}
+
+	if _, wait := homeReleaseFrom("", "", "2026-05-20", &config.QualityConfig{}, now); wait {
+		t.Error("waits without dates and theatrical_to_home_days")
+	}
+}
+
+// TestIndexerFailBlocks: a failed query keeps the indexer out for
+// failed_indexer_block_time; no results, a rate limit or a cancel don't.
+func TestIndexerFailBlocks(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	useSearcherConfig(t)
+	config.GetSettingsGeneral().FailedIndexerBlockTime = 30
+
+	s := &ConfigSearcher{}
+	bad, quiet := "http://bad", "http://quiet"
+
+	recordIndexerFail(context.Background(), &bad, errors.New("HTTP 500"))
+	recordIndexerFail(context.Background(), &quiet, logger.Errnoresults)
+
+	if !s.isIndexerBlocked(&bad) || s.isIndexerBlocked(&quiet) {
+		t.Errorf("blocked: bad %t quiet %t", s.isIndexerBlocked(&bad), s.isIndexerBlocked(&quiet))
+	}
+
+	config.GetSettingsGeneral().FailedIndexerBlockTime = 0
+	if s.isIndexerBlocked(&bad) {
+		t.Error("blocked with failed_indexer_block_time = 0")
+	}
+}
+
+// useSearcherConfig loads a minimal config (a movie group) for tests that
+// read [general].
+func useSearcherConfig(t *testing.T) {
+	t.Helper()
+
+	old := config.Configfile
+	config.Configfile = filepath.Join(t.TempDir(), "config.toml")
+	t.Cleanup(func() { config.Configfile = old })
+
+	cfg := config.MainConfig{}
+	cfg.General.WorkerFiles, cfg.General.WorkerParse, cfg.General.WorkerSearch = 1, 1, 1
+	cfg.Lists = []config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "listA"}}}
+	cfg.Paths = []config.PathsConfig{{Name: "alpha"}}
+	cfg.Quality = []config.QualityConfig{{Name: "HD"}}
+	cfg.Scheduler = []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}}
+	cfg.Media.Movies = []config.MediaTypeConfig{{
+		Name: "EN", TemplateQuality: "HD", TemplateScheduler: "Default",
+		Data: []config.MediaDataConfig{{TemplatePath: "alpha"}},
+	}}
+
+	b, err := toml.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(config.Configfile, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := config.Loadallsettings(true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestPreferProtocol: releases of the preferred protocol come first; one
+// of the other protocol waits prefer_protocol_wait_hours after the oldest
+// of its media appeared.
+func TestPreferProtocol(t *testing.T) {
+	s := newTestSearcher(config.MediaTypeMovie)
+	q := &config.QualityConfig{PreferProtocol: "usenet", PreferProtocolWaitHours: 6}
+
+	mk := func(title string, movie uint, torrent bool, age time.Duration) apiexternal_v2.Nzbwithprio {
+		e := apiexternal_v2.Nzbwithprio{}
+		e.NZB.Title, e.NZB.IsTorrent, e.NzbmovieID = title, torrent, movie
+		e.NZB.PubDate = time.Now().Add(-age)
+
+		return e
+	}
+
+	s.Accepted = []apiexternal_v2.Nzbwithprio{
+		mk(
+			"t1",
+			1,
+			true,
+			time.Hour,
+		),
+		mk("u1", 1, false, time.Hour),
+		mk("t2", 2, true, 2*time.Hour),
+		mk("t3", 3, true, 8*time.Hour),
+	}
+
+	preferProtocolFirst(
+		s.Accepted,
+		func(*apiexternal_v2.Nzbwithprio) *config.QualityConfig { return q },
+	)
+
+	var order []string
+	for i := range s.Accepted {
+		order = append(order, s.Accepted[i].NZB.Title)
+	}
+
+	if strings.Join(order, ",") != "u1,t1,t2,t3" {
+		t.Errorf("order %v", order)
+	}
+
+	for i, want := range []bool{false, true, true, false} {
+		if _, wait := s.waitForProtocol(&s.Accepted[i], q); wait != want {
+			t.Errorf("%s: wait %t, want %t", s.Accepted[i].NZB.Title, wait, want)
+		}
+	}
+
+	if _, wait := s.waitForProtocol(
+		&s.Accepted[2],
+		&config.QualityConfig{PreferProtocol: "usenet"},
+	); wait {
+		t.Error("waits without prefer_protocol_wait_hours")
+	}
+
+	none := []apiexternal_v2.Nzbwithprio{mk("t", 1, true, 0), mk("u", 1, false, 0)}
+	preferProtocolFirst(
+		none,
+		func(*apiexternal_v2.Nzbwithprio) *config.QualityConfig { return nil },
+	)
+
+	if none[0].NZB.Title != "t" {
+		t.Error("reordered without prefer_protocol")
 	}
 }

@@ -57,7 +57,11 @@ name = " Dark "
 		t.Fatal(err)
 	}
 
-	list := &config.MediaListsConfig{CfgList: &config.ListsConfig{ManualConfigFile: file}}
+	list := &config.MediaListsConfig{
+		CfgList: &config.ListsConfig{
+			ListBaseSettings: config.ListBaseSettings{ManualConfigFile: file},
+		},
+	}
 
 	for name, want := range map[string]int{"breaking bad": 81189, "bb": 81189, "во все тяжкие": 81189, "dark": 0} {
 		cfg, ok := Handler.SearchConfigByName(name, list)
@@ -71,7 +75,11 @@ name = " Dark "
 	}
 
 	missing := &config.MediaListsConfig{
-		CfgList: &config.ListsConfig{ManualConfigFile: filepath.Join(t.TempDir(), "none.toml")},
+		CfgList: &config.ListsConfig{
+			ListBaseSettings: config.ListBaseSettings{
+				ManualConfigFile: filepath.Join(t.TempDir(), "none.toml"),
+			},
+		},
 	}
 	if _, ok := Handler.SearchConfigByName("Dark", missing); ok {
 		t.Error("missing file reported a match")

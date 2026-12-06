@@ -137,7 +137,8 @@ var calendarTypes = {
 	series: { label: _t('Episode'), icon: 'fa-tv' },
 	album: { label: _t('Album'), icon: 'fa-compact-disc' },
 	audiobook: { label: _t('Audiobook'), icon: 'fa-headphones' },
-	book: { label: _t('Book'), icon: 'fa-book' }
+	book: { label: _t('Book'), icon: 'fa-book' },
+	comic: { label: _t('Comic'), icon: 'fa-book-open' }
 };
 
 var calendarStatusClass = { Downloaded: 'bg-success', 'Partly downloaded': 'bg-info text-dark', Monitored: 'bg-warning text-dark', Unmonitored: 'bg-secondary' };
@@ -243,7 +244,7 @@ function showEventDetails(ev) {
 // short gives icon-only search buttons for the per-group rows.
 function calendarEntryActions(type, en, short) {
 	var esc = escapeCalendarHtml, a = '';
-	if (en.downloaded && en.id > 0 && type !== 'book') {
+	if (en.downloaded && en.id > 0 && type !== 'book' && type !== 'comic') {
 		a += '<button class="btn btn-sm btn-success" onclick="calendarPlay(\'' + type + '\', ' + en.id + ')"><i class="fa-solid fa-play me-1"></i>' + _t('Play') + '</button>';
 	}
 	if (en.libraryUrl) {
@@ -268,7 +269,8 @@ function calendarEntryActions(type, en, short) {
 var calendarSearchTypes = {
 	album: { path: '/api/music/search/list/', noun: 'album' },
 	audiobook: { path: '/api/audiobooks/search/list/', noun: 'audiobook' },
-	book: { path: '/api/books/search/list/', noun: 'book' }
+	book: { path: '/api/books/search/list/', noun: 'book' },
+	comic: { path: '/api/comics/search/list/', noun: 'comic' }
 };
 
 function searchCalendarEvent(id, type, searchByTitle) {

@@ -30,8 +30,31 @@ type ManualGlobalConfig struct {
 	Search *bool `comment:"Default for searches: false sets dont_search for all series" displayname:"Default Search" toml:"search"`
 }
 
-// ManualConfig defines the configuration for a TV series.
+// ManualConfig is an entry of a manual config file (seriesconfig,
+// audiobookconfig, bookconfig, musicconfig and comicconfig lists): a series,
+// author, artist, book, album or comic series. Its settings come in groups
+// by what uses them; the TOML keys are all at the entry's level.
 type ManualConfig struct {
+	ManualEntrySettings
+	ManualScraperSettings
+	ManualBookSettings
+	ManualMusicSettings
+	ManualComicSettings
+
+	// Explicit holds the TOML keys the entry sets in its file, so file
+	// defaults ([global]) only fill unset fields and a save keeps explicit
+	// values, also false or empty ones. Filled by DecodeManualConfig.
+	Explicit ManualKeys `toml:"-"`
+
+	// SingleTitle makes book and audiobook imports look up Name alone, with
+	// AuthorName only narrowing the match. Without it an AuthorName imports the
+	// author's whole catalogue. Set for scraped title+author lists; never in TOML.
+	SingleTitle bool `toml:"-"`
+}
+
+// ManualEntrySettings are what every entry has: its name, other names,
+// how it is searched and where its metadata comes from.
+type ManualEntrySettings struct {
 	// Name is the primary name for the series
 	Name string `comment:"Primary name for the TV series" displayname:"Primary Series Name" longcomment:"Enter the primary name for this TV series.\nThis should be the most commonly used title for the show.\nExample: 'Breaking Bad' or 'Game of Thrones'" toml:"name"`
 
@@ -62,14 +85,16 @@ type ManualConfig struct {
 	IgnoreRuntime bool `comment:"Set to true to skip runtime validation for this series.\nWhen false, downloaded episodes are checked for completeness" displayname:"Skip Runtime Validation" longcomment:"Set to true to skip runtime validation for this series.\nWhen false, downloaded episodes are checked against expected runtimeto ensure they're complete and not fake/incomplete files.\nSet to true for shows with highly variable episode lengthsor when runtime checking causes issues with legitimate files.\nDefault: false (runtime checking enabled)" toml:"ignore_runtime"`
 
 	// Source specifies the metadata source, e.g. none, tvdb, or scraper
-	Source string `comment:"Specify the metadata source for this series information.\nAvailable options:\n- 'tvdb' to use TheTVDB.com for episode data\n- 'scraper' to use external content scrapers\n- 'none' to disable metadata" displayname:"Metadata Source Provider" longcomment:"Specify the metadata source for this series information.\nAvailable options:\n- 'tvdb' to use TheTVDB.com for episode information and metadata\n- 'scraper' to use external content scrapers configured in the scrapers section\n- 'none' to disable automatic metadata fetching\nWhen using 'scraper', the series name must match the serie_name configured in at least one scraper entry.\nScrapers automatically fetch and create episodes from external APIs.\nDefault: 'tvdb' (recommended for most series)" toml:"source"`
+	Source string `comment:"Specify the metadata source for this series information.\nAvailable options:\n- 'tvdb' to use TheTVDB.com for episode data\n- 'scraper' to use external content scrapers\n- 'theporndb' to take the scenes of a ThePornDB site\n- 'none' to disable metadata" displayname:"Metadata Source Provider" longcomment:"Specify the metadata source for this series information.\nAvailable options:\n- 'tvdb' to use TheTVDB.com for episode information and metadata\n- 'scraper' to use external content scrapers configured in the scrapers section\n- 'theporndb' to take the scenes of a ThePornDB site as episodes (by date; needs theporndb_apikey in the general settings, the site from theporndb_site or the series name)\n- 'none' to disable automatic metadata fetching\nWhen using 'scraper', the series name must match the serie_name configured in at least one scraper entry.\nScrapers automatically fetch and create episodes from external APIs.\nDefault: 'tvdb' (recommended for most series)" toml:"source"`
 
 	// Target defines a specific path to use for the media
 	// This path must also be in the media data section
 	Target string `comment:"Optionally specify a custom path where this series should be stored.\nThis overrides the default path settings" displayname:"Custom Storage Path" longcomment:"Optionally specify a custom path where this series should be stored.\nThis overrides the default path settings for this specific series.\nThe path must be an absolute path and must also be configuredin the paths section of your configuration.\nLeave empty to use default path settings.\nExample: '/media/tv/special-shows/SeriesName'Note: The path must exist and be accessible to the application." toml:"target"`
+}
 
-	// --- Scraper Configuration (when source = "scraper") ---
-
+// ManualScraperSettings set up the scraper of a series whose source is
+// "scraper".
+type ManualScraperSettings struct {
 	// ScraperType is the type of scraper to use (project1service, algolia, htmlxpath, csrfapi)
 	ScraperType string `comment:"Type of scraper to use when source='scraper'.\nOptions: 'project1service', 'algolia', 'htmlxpath', 'csrfapi'" displayname:"Scraper Type" longcomment:"Type of scraper to use when source='scraper'.\nAvailable options:\n- 'project1service': Project1Service API scraper\n- 'algolia': Algolia search API scraper\n- 'htmlxpath': HTML/XPath scraper for static pages\n- 'csrfapi': CSRF-protected JSON API scraper\nOnly used when source='scraper'.\nExample: 'algolia' or 'htmlxpath'" toml:"scraper_type"`
 
@@ -81,6 +106,9 @@ type ManualConfig struct {
 
 	// SiteID is the numeric ID for the site
 	SiteID uint `comment:"Numeric ID for the site.\nUsed for logging and reference" displayname:"Site ID" longcomment:"Numeric ID for the site.\nOptional field used primarily for logging and reference.\nCan match external site IDs if applicable.\nExample: 123 or 0" toml:"site_id"`
+
+	// ThePornDBSite is the ThePornDB site of a series with source "theporndb".
+	ThePornDBSite string `comment:"ThePornDB site (id, uuid or slug) when source='theporndb'.\nEmpty: the site named like the series" displayname:"ThePornDB Site" longcomment:"The ThePornDB site whose scenes become the episodes when source='theporndb': its id, uuid or slug (Search finds it by the series name).\nEmpty: the site whose name is the series name (letters and digits compared).\nExisting episodes of the same date are kept and only filled, so a series can switch from a site scraper to ThePornDB.\nExample: '187' or 'moms-teach-sex'" toml:"theporndb_site"`
 
 	// FilterCollectionID is the collection ID filter (Project1Service only)
 	FilterCollectionID int `comment:"Filter by collection ID.Only for Project1Service scrapers" displayname:"Collection ID Filter" longcomment:"Filter releases by collection ID.Only for Project1Service scrapers, set to 0 to disable filtering.\nTo find the collection ID: Navigate to the site, filter by your desired site/collection, then copy the numeric ID from the URL (e.g., if URL is '.../collection/123', use 123).\nExample: 123 or 0" toml:"filter_collection_id"`
@@ -186,9 +214,11 @@ type ManualConfig struct {
 
 	// WaitSeconds is the seconds to wait between requests
 	WaitSeconds int `comment:"Seconds to wait between requests.\nDefault: 2" displayname:"Wait Seconds" longcomment:"Seconds to wait between requests to avoid rate limiting.\nDefault: 2 seconds.\nExample: 2 for normal sites, 15 for rate-limited sites" toml:"wait_seconds"`
+}
 
-	// --- Audiobook Configuration (for audiobook media type) ---
-
+// ManualBookSettings are an audiobook or book entry's author or book
+// series to monitor.
+type ManualBookSettings struct {
 	// AuthorName is the author name to monitor for audiobooks
 	AuthorName string `comment:"Author name to monitor for audiobooks.\nAll books by this author will be added" displayname:"Author Name" longcomment:"Author name to monitor for audiobooks.\nWhen set, all audiobooks by this author will be automatically added to your library.\nLeave empty if monitoring a specific book or book series instead.\nExample: 'Dan Brown' or 'Stephen King'" toml:"author_name"`
 
@@ -200,9 +230,11 @@ type ManualConfig struct {
 
 	// BookSeriesID is the external ID for the book series
 	BookSeriesID string `comment:"External ID for the book series" displayname:"Book Series ID" longcomment:"External ID for the book series from metadata sources.\nUse Audible series ID, Goodreads series ID, or similar.\nExample: 'B0182NWM9I' for Audible" toml:"book_series_id"`
+}
 
-	// --- Music Configuration (for music/album media type) ---
-
+// ManualMusicSettings are a music entry's artist or album series to
+// monitor and which releases count.
+type ManualMusicSettings struct {
 	// ArtistName is the artist name to monitor for music
 	ArtistName string `comment:"Artist name to monitor for music.\nAll albums by this artist will be added" displayname:"Artist Name" longcomment:"Artist name to monitor for music.\nWhen set, all albums by this artist will be automatically added to your library.\nLeave empty if monitoring a specific album series instead.\nExample: 'The Beatles' or 'Pink Floyd'" toml:"artist_name"`
 
@@ -226,16 +258,21 @@ type ManualConfig struct {
 	// non-standard formats to be matched and imported during structuring, even when MBMediaFormats
 	// restricts discovery to CD / Digital Media only.
 	AllowAllFormatsWhenStructuring bool `comment:"Skip the MBMediaFormats filter when structuring already-downloaded files. Allows Vinyl and other formats to be imported during structuring." displayname:"Allow All Formats When Structuring" longcomment:"When true, the MBMediaFormats format filter is bypassed during structuring (organizing already-downloaded files).\nThis allows Vinyl, Cassette, and other non-standard formats to be matched and imported from MusicBrainz when structuring, even if MBMediaFormats restricts discovery to CD / Digital Media only.\nUseful when you have downloaded Vinyl rips that need to be organized." toml:"allow_all_formats_when_structuring"`
+}
 
-	// Explicit holds the TOML keys the entry sets in its file, so file
-	// defaults ([global]) only fill unset fields and a save keeps explicit
-	// values, also false or empty ones. Filled by DecodeManualConfig.
-	Explicit ManualKeys `toml:"-"`
+// ManualComicSettings are a comic series entry's numbers.
+type ManualComicSettings struct {
+	// ComicNumbers are the issues, volumes or chapters wanted of the series.
+	ComicNumbers string `comment:"Numbers wanted of the comic series: ranges and single numbers.\nExample: '1-12, 15'" displayname:"Numbers" longcomment:"The issues, volumes or chapters of the series (Name) to add: ranges and single numbers separated by commas.\nExample: '1-12, 15'" toml:"numbers"`
 
-	// SingleTitle makes book and audiobook imports look up Name alone, with
-	// AuthorName only narrowing the match. Without it an AuthorName imports the
-	// author's whole catalogue. Set for scraped title+author lists; never in TOML.
-	SingleTitle bool `toml:"-"`
+	// ComicUnit is what the numbers count: issue (default), volume or chapter.
+	ComicUnit string `comment:"What the numbers count: issue (default), volume or chapter" displayname:"Unit" longcomment:"What the numbers count: 'issue' (default), 'volume' or 'chapter'. Volumes and chapters are looked up on AniList first, issues on Comic Vine." toml:"unit"`
+
+	// ComicKind is comic or manga: where the series is looked up first.
+	ComicKind string `comment:"comic or manga: where the series is looked up first" displayname:"Comic or Manga" longcomment:"'comic' (Comic Vine first) or 'manga' (AniList first). Empty: from the unit." toml:"kind"`
+
+	// ComicYear is the year the series started, to tell series of the same name apart.
+	ComicYear int `comment:"Year the series started (optional)" displayname:"Start Year" longcomment:"The year the series started, to tell series of the same name apart. 0: not used." toml:"year"`
 }
 
 // MainConfig defines the overall configuration.
@@ -271,6 +308,10 @@ type MainConfig struct {
 	// QualityConfig contains configuration for quality
 	Quality []QualityConfig `comment:"Quality profile configurations defining preferred media characteristics.\nSet desired video resolutions, audio quality, codecs, and behavior" displayname:"Quality Profile Configurations" longcomment:"Quality profile configurations defining preferred media characteristics.\nSet desired video resolutions, audio quality, codecs, and search behavior.\nEach profile can have different indexer and quality preferences.\nRequired section - must define at least one quality profile." toml:"quality"`
 
+	// Export are the exports of movies or series to lists, files, services
+	// and media server playlists.
+	Export []ExportConfig `comment:"Exports of movies or series from the database, media lists, another list or a playlist\nto a list of another service, a file or a Plex/Jellyfin playlist" toml:"export"`
+
 	// SchedulerConfig contains configuration for scheduler
 	Scheduler []SchedulerConfig `comment:"Task scheduler configurations for automated operations.\nDefine intervals or cron schedules for searches, scans, backups,\nand other maintenance tasks" displayname:"Task Scheduler Configurations" longcomment:"Task scheduler configurations for automated operations.\nDefine intervals or cron schedules for searches, scans, backups,\nand other maintenance tasks. Controls when and how often tasks run.\nRequired section - must define at least one scheduler configuration." toml:"scheduler"`
 }
@@ -293,6 +334,28 @@ type GeneralConfig struct {
 	FileHandling
 	PhotoSettings
 	GameSettings
+	ComicSettings
+	BrandingSettings
+}
+
+// ComicSettings are the [general] settings of the comics category
+// ([[media.comics]]).
+type ComicSettings struct {
+	// ComicVineKey is a Comic Vine API key for the series' details
+	ComicVineKey string `comment:"Comic Vine API key: publisher, start year, description and cover of comic series.\nEmpty: only AniList (manga)" displayname:"Comic Vine API Key" longcomment:"Comic Vine (comicvine.gamespot.com) describes comic series: publisher, start year, description and cover. Get a free key after signing up at comicvine.gamespot.com/api.\nManga are looked up on AniList, which needs no key. Each series is looked up once, slowly in the background (Comic Vine allows 200 requests an hour)." toml:"comic_vine_apikey"`
+}
+
+// BrandingSettings are the [general] settings of the pages' look: name,
+// icon and own CSS.
+type BrandingSettings struct {
+	// BrandName is the name in the sidebar, titles and the installed app
+	BrandName string `comment:"Name of the site in the sidebar, page titles, the sign-in page and the installed app.\nDefault: Go Media" displayname:"Site Name" longcomment:"The name shown at the top of the sidebar (first line), in the browser tab, on the sign-in page, in the footer and as the name of the installed web app.\nTogether with the subtitle it is the full name: 'Go Media' and 'Downloader' make 'Go Media Downloader'.\nThe apps and TVs show server_name instead.\nDefault: Go Media" toml:"brand_name"`
+	// BrandSubtitle is the sidebar's second line
+	BrandSubtitle string `comment:"Second line under the name in the sidebar; also appended to the name in titles.\nDefault: Downloader (only with the default name)" displayname:"Site Subtitle" longcomment:"The small line under the name at the top of the sidebar. The full name of the site is the name and this subtitle.\nWith the default name the default subtitle is Downloader; with an own name it is empty unless set here." toml:"brand_subtitle"`
+	// BrandIcon is an own icon: a URL or a picture file on the server
+	BrandIcon string `comment:"Own icon of the site: a picture file on the server or an http(s) URL.\nEmpty: the program's icon" displayname:"Site Icon" longcomment:"Replaces the icon in the sidebar, on the sign-in page, as the browser tab icon (favicon) and of the installed web app.\nA file is a path on the server (in Docker: inside the container, e.g. '/config/logo.png'); PNG, SVG, WebP or JPEG, square, at least 192x192 pixels.\nAn http(s) URL is loaded by the browser from there.\nExample: '/config/logo.png'" toml:"brand_icon"`
+	// BrandCSS is own CSS added to every page
+	BrandCSS string `comment:"Own CSS added to every page after the program's styles, to change colors and classes.\nEmpty: none" displayname:"Own CSS" longcomment:"CSS rules added to every page (admin and end-user pages, the sign-in page) after all of the program's styles, so they override them.\nThe pages use Bootstrap 5 (AdminKit), so its variables and classes can be changed, for example:\n:root { --bs-primary: #8e44ad; --bs-primary-rgb: 142,68,173; }\n.btn-primary { --bs-btn-bg: #8e44ad; --bs-btn-border-color: #8e44ad; --bs-btn-hover-bg: #6c3483; }\n.sidebar, .sidebar-content, .sidebar-link, a.sidebar-link { background: #2c1a3a; }\nA mistake here can make pages hard to use; empty the field to go back." toml:"brand_css"`
 }
 
 // GameSettings are the [general] settings of the games category.
@@ -311,6 +374,9 @@ type GameSettings struct {
 	ScreenScraperPassword    string `comment:"ScreenScraper user password"                                                                        displayname:"ScreenScraper Password"                                                                                                                                                                                                                                                                                                                                                                                  toml:"screenscraper_password"`
 	// GameCoverLookups is how many ROMs are looked up per day
 	GameCoverLookups int `comment:"How many ROMs ScreenScraper is asked about per day (the best file of each game first).\nDefault: 2000" displayname:"Game Cover Lookups per Day" toml:"game_cover_lookups_per_day"`
+
+	// TheGamesDBKey is a TheGamesDB API key for game details IGDB doesn't have
+	TheGamesDBKey string `comment:"TheGamesDB API key: game descriptions, genres, release dates, ESRB ratings and box art where IGDB has none.\nEmpty: no TheGamesDB" displayname:"TheGamesDB API Key" longcomment:"TheGamesDB (thegamesdb.net) is asked about games IGDB doesn't know or when IGDB isn't set up. Request a public API key in TheGamesDB's forum.\nA public key has 1000 calls a month; the lookup asks TheGamesDB how many are left (which costs nothing) and stops when none are, so the allowance is never exceeded. One call covers one game." toml:"thegamesdb_apikey"`
 }
 
 // PhotoSettings are the [general] settings of the pictures category: how
@@ -343,8 +409,24 @@ type ServerSettings struct {
 	// WebAPIKey defines API key for API calls - default: mysecure
 	WebAPIKey string `comment:"API key required for authentication with the REST API.\nUsed by third-party applications and scripts to" displayname:"Web API Key" longcomment:"API key required for authentication with the REST API.\nUsed by third-party applications and scripts to access the API.\nAlso serves as the default admin password for the web interface.\nUse a strong, unique key for security.\nExample: 'mySecureApiKey123'\nDefault: 'mysecure' (change this!)" toml:"webapikey"`
 
-	// WebPortalEnabled enables/disables web portal - default: false
-	WebPortalEnabled bool `comment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides" displayname:"Enable Web Interface" longcomment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides a user-friendly interface for configuration and monitoring.\nWhen false, only API access is available.\nDefault: false" toml:"web_portal_enabled"`
+	// PublicURL is the address the web interface is reached at from outside
+	PublicURL string `comment:"The address the web interface is reached at from outside (links in mails and notifications).\nEmpty: the address of the last request" displayname:"Public Address" longcomment:"The address the web interface is reached at from outside, e.g. https://media.example.org,\nbehind a reverse proxy with its path, e.g. https://example.org/media.\nLinks in mails (account approved, password reset, notifications) and in push messages use it.\nEmpty: the address the web interface was last reached at (X-Forwarded-Proto and X-Forwarded-Host of a reverse proxy are honoured,\nbut not a path prefix). Example: 'https://media.example.org'" toml:"public_url"`
+
+	// WebPortalEnabled serves the web interface (WebPortalGate) - default: true
+	WebPortalEnabled bool `comment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides" displayname:"Enable Web Interface" longcomment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides a user-friendly interface for configuration and monitoring.\nWhen false, no web page is served (login, admin and end-user pages, share links): only the REST API (/api/movies, /api/series, ...), the app endpoints (Jellyfin, Subsonic, WebDAV, OPDS, DLNA) and Swagger answer. Turn it back on in this file.\nDefault: true" toml:"web_portal_enabled"`
+
+	// SuggestionsEnabled finds movies and series to add (Suggestions page,
+	// job Find Suggestions daily) - default: false
+	SuggestionsEnabled bool `comment:"Suggest movies and series to add, from what the database has." displayname:"Suggest Titles To Add" longcomment:"Look for movies and series to add that fit what the database has: its genres, decades, cast and studios,\nmore for titles with files, played often or rated well. Candidates come from the TMDB recommendations\nsaved with the metadata, the local IMDb database and TMDB Discover. The job Find Suggestions runs daily;\nthe results are on the Suggestions page (Library Tasks). Default: false" toml:"suggestions_enabled"`
+
+	// RegistrationEnabled offers "Request an account" on the login page - default: false
+	RegistrationEnabled bool `comment:"Offer \"Request an account\" on the login page.\nNeeds user_mail_notification: the login goes out by mail once an admin approves." displayname:"Account Requests On The Login Page" longcomment:"Offer \"Request an account\" on the login page: a visitor enters a user name, a mail address and why,\nthe request waits in the Inbox, and an approved account gets its login by mail.\nNeeds user_mail_notification (a mail notification). Default: false" toml:"registration_enabled"`
+
+	// PasswordMinLength is the shortest password an account may set - default: 10
+	PasswordMinLength int `comment:"Shortest password an account may set (web accounts).\nDefault: 10 (0 = default, at least 8)" displayname:"Password Minimum Length" longcomment:"Shortest password an account may set for the web interface.\nChecked when a password is set or changed; existing passwords keep working.\nDefault: 10 (0 = default). Values below 8 count as 8." toml:"password_min_length"`
+
+	// PasswordCharClasses is how many kinds of characters a password needs - default: 3
+	PasswordCharClasses int `comment:"How many of the four kinds of characters a password needs:\nlowercase letters, uppercase letters, digits, other characters.\nDefault: 3 (0 = default, 1 = any)" displayname:"Password Character Kinds" longcomment:"How many of the four kinds of characters a password needs:\nlowercase letters, uppercase letters, digits and other characters (space, punctuation, ...).\nDefault: 3 (\"3 of 4\"; 0 = default). 1 accepts any password of the minimum length." toml:"password_char_classes"`
 
 	// UseGoDir                           bool     `toml:"use_godir"`
 	// ConcurrentScheduler                int      `toml:"concurrent_scheduler"`
@@ -450,6 +532,11 @@ type DatabaseSettings struct {
 
 // MetadataSources are the [general] settings of where movie, series and music metadata and alternate titles come from, in which order.
 type MetadataSources struct {
+	// CertificationCountry is the country whose age ratings movies and series get
+	CertificationCountry string `comment:"Country whose age ratings (certifications) movies and series get, as a two-letter code: DE (FSK), US (MPAA, TV), GB (BBFC), FR, AT, CH, ...\nDefault: US" displayname:"Age Rating Country" longcomment:"Movies and series get the age rating of this country from TMDb (a TMDb API key is needed); when it has none, the US rating is used. The rating limits what accounts with an age limit (user management) see.\nThe ratings are fetched in the background a few hundred at a time (job FillAgeRatings, every 6 hours) and with each metadata refresh.\nExample: 'DE'. Default: US" toml:"certification_country"`
+	// AgeLimitShowUnrated lets accounts with an age limit see titles without a known rating
+	AgeLimitShowUnrated bool `comment:"Accounts with an age limit also see movies and series without a known age rating.\nDefault: false (hidden)" displayname:"Age Limit: Show Unrated" longcomment:"An account with an age limit (user management) sees movies and series up to that age. Titles whose rating isn't known yet (not fetched yet, or TMDb has none for the country or the US) are hidden from it unless this is on.\nDefault: false" toml:"age_limit_show_unrated"`
+
 	// MovieMetaSourceImdb defines whether to scan IMDB for movie metadata - default: false
 	MovieMetaSourceImdb bool `comment:"Enable IMDB as a metadata source for movies.\nWhen true, movie information like ratings, cast, plot, etc will be fetched" displayname:"Movie IMDB Metadata" longcomment:"Enable IMDB as a metadata source for movies.\nWhen true, movie information like ratings, cast, plot, etc. will be fetched from IMDB.\nRequires local IMDB database setup (see imdbindexer section).\nProvides comprehensive movie data but requires significant setup.\nDefault: false" toml:"movie_meta_source_imdb"`
 
@@ -530,8 +617,11 @@ type ProviderKeys struct {
 	// OmdbAPIKey is the API key for OMDB - get one at https://www.omdbapi.com/apikey.aspx
 	OmdbAPIKey string `comment:"API key for OMDb (Open Movie Database) service.\nRequired for enhanced movie metadata, ratings, and poster information" displayname:"OMDb API Key" longcomment:"API key for OMDb (Open Movie Database) service.\nRequired for enhanced movie metadata, ratings, and poster information.\nGet a free API key at: https://www.omdbapi.com/apikey.aspx\nLeave empty if you don't want OMDb integration.\nExample: 'a1b2c3d4'" toml:"omdb_apikey"`
 
+	// ThePornDBAPIKey is the API token of ThePornDB - get one at https://theporndb.net (API Tokens)
+	ThePornDBAPIKey string `comment:"API token for ThePornDB.\nUsed by series with source='theporndb'" displayname:"ThePornDB API Token" longcomment:"API token for ThePornDB (theporndb.net).\nUsed only by series whose source is 'theporndb': their episodes are the scenes of a ThePornDB site.\nCreate a free account and a token on its API Tokens page.\nLeave empty if you don't use ThePornDB.\nExample: 'AbCdEf123...'" toml:"theporndb_apikey"`
+
 	// TheMovieDBApiKey defines API key for TMDb - get from: https://www.themoviedb.org/settings/api
-	TheMovieDBApiKey string `comment:"API key for The Movie Database (TMDb) service.\nRequired for TMDb metadata integration (posters, plot, cast," displayname:"TMDb API Key" longcomment:"API key for The Movie Database (TMDb) service.\nRequired for TMDb metadata integration (posters, plot, cast, etc.).\nGet a free API key by registering at: https://www.themoviedb.org/settings/api\nLeave empty if you don't want TMDb integration.\nExample: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'" toml:"themoviedb_apikey"`
+	TheMovieDBApiKey string `comment:"API Read Access Token or API Key for The Movie Database (TMDb).\nThe token is needed to sync TMDB lists (list_sync)" displayname:"TMDb API Key" longcomment:"Credential for The Movie Database (TMDb): posters, plot, cast, popular and discover lists, etc.\nBoth credentials of https://www.themoviedb.org/settings/api work: the API Read Access Token (the long 'eyJ...' one) or the short API Key.\nSyncing TMDB lists (list_sync, TMDB login) needs the API Read Access Token.\nLeave empty if you don't want TMDb integration.\nExample: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6' or 'eyJhbGciOiJIUzI1NiJ9...'" toml:"themoviedb_apikey"`
 
 	// TraktClientID defines client ID for Trakt - get from: https://trakt.tv/oauth/applications/new
 	TraktClientID string `comment:"Client ID for Trakt API integration.\nRequired for Trakt features like list syncing and user ratings.\nNote: Trakt currently requires a paid account (Trakt VIP) for API access." displayname:"Trakt Client ID" longcomment:"Client ID for Trakt API integration.\nRequired for Trakt features like list syncing and user ratings.\nNote: Trakt currently requires a paid account (Trakt VIP) for API access.\nCreate an application at: https://trakt.tv/oauth/applications/new\nUse 'http://localhost:9090' as the redirect URI.\nLeave empty if you don't want Trakt integration.\nExample: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0'" toml:"trakt_client_id"`
@@ -551,10 +641,19 @@ type ProviderKeys struct {
 	AcoustIDAPIKey string `comment:"API key for AcoustID audio fingerprint identification service.\nRequired for identifying music by audio fingerprint" displayname:"AcoustID API Key" longcomment:"API key for AcoustID audio fingerprint identification service.\nRequired for identifying music files by their audio fingerprint.\nRegister at: https://acoustid.org/api-key\nWorks with chromaprint/fpcalc to match unknown audio files.\nRequired for AcoustID provider integration.\nLeave empty to disable fingerprint-based identification." toml:"acoustid_apikey"`
 
 	// LastFMAPIKey is the API key for Last.fm - get one at https://www.last.fm/api/account/create
-	LastFMAPIKey string `comment:"API key for Last.fm music metadata and chart service.\nRequired for chart.getTopArtists, artist.getInfo, album.getInfo, and similar endpoints" displayname:"Last.fm API Key" longcomment:"API key for Last.fm music metadata and chart service.\nRequired for all Last.fm API calls including:\n- chart.getTopArtists / chart.getTopTracks (global charts)\n- geo.getTopArtists (charts by country)\n- tag.getTopAlbums (charts by genre)\n- artist.getInfo / album.getInfo (metadata lookups)\n- artist.search / album.search\nGet a free key at: https://www.last.fm/api/account/create\nLeave empty to disable Last.fm integration." toml:"lastfm_apikey"`
+	LastFMAPIKey string `comment:"API key for Last.fm music metadata and chart service.\nRequired for chart.getTopArtists, artist.getInfo, album.getInfo, and similar endpoints" displayname:"Last.fm API Key" longcomment:"API key for Last.fm music metadata and chart service.\nRequired for all Last.fm API calls including:\n- chart.getTopArtists / chart.getTopTracks (global charts)\n- geo.getTopArtists (charts by country)\n- tag.getTopAlbums (charts by genre)\n- artist.getInfo / album.getInfo (metadata lookups)\n- artist.search / album.search\nGet a api key at: https://www.last.fm/api/account/create - Pro Subscription required\nLeave empty to disable Last.fm integration." toml:"lastfm_apikey"`
 
 	// TheAudioDBAPIKey defines the API key for TheAudioDB - defaults to the free public key "2"
 	TheAudioDBAPIKey string `comment:"API key for TheAudioDB. Leave empty to use the free public key (key 123).\nA paid key unlocks higher-resolution artwork and additional endpoints." displayname:"TheAudioDB API Key" toml:"theaudiodb_api_key"`
+
+	// OpenSubtitlesAPIKey enables subtitle downloads from OpenSubtitles.com
+	OpenSubtitlesAPIKey string `comment:"API key of OpenSubtitles.com for subtitle downloads (subtitle_languages of a media group)" displayname:"OpenSubtitles API Key" longcomment:"API key of an OpenSubtitles.com consumer (opensubtitles.com > Profile > API consumers).\nWith it, movies and episodes of media groups with subtitle_languages get missing subtitles after import.\nWithout a login 5 downloads per day are allowed." toml:"opensubtitles_api_key"`
+
+	// OpenSubtitlesUser is the OpenSubtitles.com account for more downloads
+	OpenSubtitlesUser string `comment:"OpenSubtitles.com user name (optional: more downloads per day)" displayname:"OpenSubtitles User" toml:"opensubtitles_user"`
+
+	// OpenSubtitlesPassword is the password of OpenSubtitlesUser
+	OpenSubtitlesPassword string `comment:"OpenSubtitles.com password" displayname:"OpenSubtitles Password" toml:"opensubtitles_password"`
 }
 
 // ProviderLimits are the [general] settings of how the providers are called: rate limits, timeouts, TLS checks.
@@ -739,6 +838,27 @@ type MediaServers struct {
 
 	// JellyfinToken is the API key for JellyfinServerURL
 	JellyfinToken string `comment:"API key for the Jellyfin server above.\nRequired when Jellyfin is a metadata source" displayname:"Jellyfin API Key" longcomment:"API key of the Jellyfin server above (Dashboard > API Keys)." toml:"jellyfin_token"`
+
+	// EmbyServerURL is an Emby server told about imported files
+	EmbyServerURL string `comment:"URL of an Emby server to refresh after imports (refresh_media_servers)" displayname:"Emby Server URL" longcomment:"URL of an Emby server; with refresh_media_servers it is told about every imported file.\nExample: 'http://192.168.1.10:8096'" toml:"emby_server_url"`
+
+	// EmbyToken is the API key for EmbyServerURL
+	EmbyToken string `comment:"API key for the Emby server above" displayname:"Emby API Key" longcomment:"API key of the Emby server above (Settings > Advanced > API Keys)." toml:"emby_token"`
+
+	// RefreshMediaServers tells the servers above about imported files
+	RefreshMediaServers bool `comment:"Refresh the Plex, Jellyfin and Emby servers above after files were imported" displayname:"Refresh Media Servers After Import" longcomment:"After files were organized into the library, the media servers above scan them: Plex the section holding the folder (only that folder when a section's folder matches, else every section of the type), Jellyfin and Emby the new files' folders.\nImports within a minute are sent together.\nDefault: false" toml:"refresh_media_servers"`
+
+	// MediaServerPathMap maps the app's paths to the media servers' paths
+	MediaServerPathMap []string `comment:"Path prefixes the media servers see the library under: 'app=server' entries.\nplex_path_map, jellyfin_path_map and emby_path_map replace it per server" displayname:"Media Server Path Mapping" longcomment:"When the media servers see the library under other paths (Docker volumes), map the beginning of a path: 'app path=server path', one per entry; the longest matching prefix counts.\nApplies to every server without its own mapping (plex_path_map, jellyfin_path_map, emby_path_map).\nExample: ['/data2=/mnt/archive', '/data/EN_Series=/tv/en']\nDefault: [] (same paths)" toml:"media_server_path_map"`
+
+	// PlexPathMap replaces MediaServerPathMap for the Plex server
+	PlexPathMap []string `comment:"Path mapping for Plex only, instead of media_server_path_map: 'app=server' entries" displayname:"Plex Path Mapping" longcomment:"When Plex sees the library under other paths than Jellyfin and Emby, its own 'app path=server path' entries. When set, media_server_path_map doesn't apply to Plex.\nExample: ['/data2=/mnt/archive']\nDefault: [] (media_server_path_map)" toml:"plex_path_map"`
+
+	// JellyfinPathMap replaces MediaServerPathMap for the Jellyfin server
+	JellyfinPathMap []string `comment:"Path mapping for Jellyfin only, instead of media_server_path_map: 'app=server' entries" displayname:"Jellyfin Path Mapping" longcomment:"When Jellyfin sees the library under other paths than Plex and Emby, its own 'app path=server path' entries. When set, media_server_path_map doesn't apply to Jellyfin.\nExample: ['/data2=/media']\nDefault: [] (media_server_path_map)" toml:"jellyfin_path_map"`
+
+	// EmbyPathMap replaces MediaServerPathMap for the Emby server
+	EmbyPathMap []string `comment:"Path mapping for Emby only, instead of media_server_path_map: 'app=server' entries" displayname:"Emby Path Mapping" longcomment:"When Emby sees the library under other paths than Plex and Jellyfin, its own 'app path=server path' entries. When set, media_server_path_map doesn't apply to Emby.\nExample: ['/data2=/mnt/media']\nDefault: [] (media_server_path_map)" toml:"emby_path_map"`
 }
 
 // LibrarySettings are the [general] settings of the Library: cover cache, the player and its transcoder.
@@ -762,9 +882,9 @@ type LibrarySettings struct {
 	PlayerSpeedTestMinutes int `comment:"Minutes a browser keeps the measured connection speed before the player measures again.\nDefault: 30" displayname:"Player Connection Check Minutes" longcomment:"Minutes a browser keeps the measured connection speed (in a cookie) before the player\nmeasures it again. Laptops and phones change networks, so it is not kept for good.\nDefault: 30" toml:"player_speedtest_minutes"`
 
 	// PlayerHWAccel selects GPU encoding for player transcodes
-	PlayerHWAccel string `comment:"GPU encoding for the Library player: none, vaapi (Intel/AMD) or qsv (Intel Quick Sync).\nDefault: none" displayname:"Player Hardware Acceleration" longcomment:"Lets the GPU encode the Library player's converted video instead of the CPU, so higher qualities convert in real time.\nvaapi works with Intel and AMD GPUs, qsv with Intel Quick Sync. In Docker, pass the GPU into the container (e.g. --device /dev/dri).\nIf the GPU encoder fails, the player falls back to the CPU and retries the GPU after 10 minutes.\nDefault: none" toml:"player_hwaccel"`
+	PlayerHWAccel string `comment:"GPU encoding for the Library player: none, auto (the first that works), vaapi (Intel/AMD), qsv (Intel Quick Sync) or nvenc (NVIDIA).\nDefault: none" displayname:"Player Hardware Acceleration" longcomment:"Lets the GPU encode the Library player's converted video instead of the CPU, so higher qualities convert in real time.\nvaapi works with Intel and AMD GPUs, qsv with Intel Quick Sync, nvenc with NVIDIA GPUs. auto tests nvenc, qsv and vaapi once (a short test encode each) and uses the first that works; the log names the result.\nIn Docker, pass the GPU into the container (e.g. --device /dev/dri for vaapi and qsv; the NVIDIA container runtime, --runtime=nvidia, for nvenc).\nIf the GPU encoder fails, the player falls back to the CPU and retries the GPU after 10 minutes.\nDefault: none" toml:"player_hwaccel"`
 
-	// PlayerHWDevice is the GPU render device for vaapi/qsv
+	// PlayerHWDevice is the GPU render device for vaapi/qsv (not nvenc)
 	PlayerHWDevice string `comment:"GPU render device for player_hwaccel.\nDefault: /dev/dri/renderD128" displayname:"Player GPU Device" longcomment:"Render device of the GPU used by player_hwaccel. With several GPUs, renderD129 is usually the second one.\nDefault: /dev/dri/renderD128" toml:"player_hwaccel_device"`
 
 	// PlayerX264Preset is the x264 speed/quality preset of converted video
@@ -777,7 +897,7 @@ type LibrarySettings struct {
 	PlayerThreads int `comment:"Threads per conversion (0 = automatic)" displayname:"Player Transcode Threads" longcomment:"Maximum number of threads one conversion uses. Fewer threads leave CPU for other work but may not convert fast enough to play without stalls.\nDefault: 0 (automatic)" toml:"player_threads"`
 
 	// PlayerThrottleSeconds: the head start a conversion gets before it runs at playback speed (0: off)
-	PlayerThrottleSeconds int `comment:"Seconds a conversion runs ahead before it is throttled to playback speed (0 = off)" displayname:"Player Throttle Buffer (s)" longcomment:"A conversion first converts this many seconds as fast as it can, then only as fast as the video plays: less CPU while watching, but seeking ahead past the converted part restarts it.\n0 converts at full speed. Needs ffmpeg 6.1 or newer.\nDefault: 0" toml:"player_throttle_seconds"`
+	PlayerThrottleSeconds int `comment:"Seconds a conversion runs ahead before it is throttled to 1.5 times playback speed (0 = off)" displayname:"Player Throttle Buffer (s)" longcomment:"A conversion first converts this many seconds as fast as it can, then at 1.5 times the speed the video plays, so the lead grows back after a jump forward; the player stops reading 120 s ahead, which pauses the conversion: less CPU while watching, but seeking ahead past the converted part restarts it.\n0 converts at full speed. Needs ffmpeg 6.1 or newer.\nDefault: 0" toml:"player_throttle_seconds"`
 
 	// PlayerTranscodeDir is the folder of the player's HLS segments
 	PlayerTranscodeDir string `comment:"Folder for the player's temporary HLS segments (empty = next to the cover cache)" displayname:"Player Transcode Folder" longcomment:"Folder for the temporary segments of HLS streams (iPhone, iPad, Safari); they go into its subfolder gmd-hls, which is emptied on every start. It should be on a local disk; a network share or a RAM disk is not recommended.\nEmpty: a folder hls next to cover_cache_dir." toml:"player_transcode_dir"`
@@ -807,7 +927,7 @@ type LibrarySettings struct {
 	CastURL string `comment:"Address a Chromecast or Apple TV (AirPlay) loads the media from, when the page's own address isn't reachable by it.\nEmpty: the address the web interface is opened with" displayname:"Chromecast Address" longcomment:"Scheme, host and port of the web server as a Chromecast or Apple TV reaches it. The player's Cast and AirPlay buttons hand the device URLs below this address (signed for one file, valid 12 hours).\nEmpty: the address the web interface is opened with. Casting needs the web interface opened over HTTPS (Chrome offers the Cast SDK only there), and the device then loads over HTTPS too: it needs a certificate it trusts (e.g. Let's Encrypt) and a name it can resolve - Chromecasts often ask Google's DNS, so a name only your router knows doesn't work.\nExample: 'https://media.example.org'" toml:"cast_url"`
 
 	// KaraokeSeparationURL is a stem-separation service for clean karaoke
-	KaraokeSeparationURL string `comment:"URL of an AI stem-separation service for the player's karaoke mode.\nEmpty: vocals are removed with ffmpeg only" displayname:"Karaoke Separation Service" longcomment:"The player's karaoke mode (music) removes the vocals with ffmpeg at once: it cancels what is in the middle of the stereo mix, which works for most studio recordings but leaves reverb and backing vocals.\nWith this URL the first karaoke play of a track also sends the song to an AI separation service; its instrumental is kept in the cache folder and used from then on (the player switches to it when it is ready).\nSetup (Demucs, ready in the repository folder docker/karaoke-separator):\n1. Copy that folder (Dockerfile and server.py) to the server, e.g. /mnt/user/appdata/karaoke-separator.\n2. In a terminal there: docker build -t karaoke-separator .  (downloads about 2 GB once)\n3. docker run -d --name karaoke-separator --restart unless-stopped -p 9013:8000 karaoke-separator\n4. Enter http://<server-ip>:9013/ here and save. http://<server-ip>:9013/health answers ok when it runs.\nIt runs on the CPU (no GPU needed): a song takes about its length up to a few times that and 2-3 GB RAM; one song at a time.\nAny other service works too that gets POST <url> with the song as multipart field 'file' and answers with the instrumental audio (WAV, FLAC or MP3).\nExample: 'http://192.168.1.10:9013/'" toml:"karaoke_separation_url"`
+	KaraokeSeparationURL string `comment:"URL of an AI stem-separation service for the player's karaoke mode.\nEmpty: vocals are removed with ffmpeg only" displayname:"Karaoke Separation Service" longcomment:"The player's karaoke mode (music) removes the vocals with ffmpeg at once: it cancels what is in the middle of the stereo mix, which works for most studio recordings but leaves reverb and backing vocals.\nWith this URL the first karaoke play of a track also sends the song to an AI separation service; its instrumental is kept in the cache folder and used from then on (the player switches to it when it is ready).\nSetup (Demucs): the wiki page General, section Karaoke, has a Docker Compose file that builds the service (about 2 GB once); start it with docker compose up -d --build and enter http://<server-ip>:9013/ here. http://<server-ip>:9013/health answers ok when it runs.\nIt runs on the CPU (no GPU needed): a song takes about its length up to a few times that and 2-3 GB RAM; one song at a time.\nAny other service works too that gets POST <url> with the song as multipart field 'file' and answers with the instrumental audio (WAV, FLAC or MP3).\nExample: 'http://192.168.1.10:9013/'" toml:"karaoke_separation_url"`
 }
 
 // AppsSettings are the [general] settings of the protocols apps and devices use: WebDAV, Jellyfin, Subsonic, OPDS, DLNA.
@@ -816,7 +936,7 @@ type AppsSettings struct {
 	ServeWebDAV bool `comment:"Share the media folders read-only over WebDAV at /dav.\nFor Infuse, VLC, nPlayer, Finder and Explorer" displayname:"WebDAV Share" longcomment:"Shares the folders of the media groups read-only over WebDAV at <web address>/dav.\nApps such as Infuse (iPhone, iPad, Apple TV), VLC and nPlayer browse and play the files from there; Finder and Explorer can mount it.\nThe login is that of the web interface; each account sees the folders of its media groups.\nDefault: false" toml:"serve_webdav"`
 
 	// ServeJellyfin answers the Jellyfin API (/jellyfin) for Jellyfin apps
-	ServeJellyfin bool `comment:"Answer the Jellyfin API at /jellyfin, so Jellyfin apps (Infuse, Swiftfin, Jellyfin TV apps) show the library" displayname:"Jellyfin API" longcomment:"Answers the part of the Jellyfin API that apps need to browse and play: Infuse, Swiftfin, Findroid and the Jellyfin apps for TVs.\nServer address in the app: <web address>/jellyfin, login as in the web interface.\nMovies, series, music and audiobooks of the account's media groups, with the translations of its language, watched state and resume positions shared with the Library.\nFiles are sent as they are (no transcoding): use apps that play the formats themselves (Infuse, Swiftfin).\nDefault: false" toml:"serve_jellyfin"`
+	ServeJellyfin bool `comment:"Answer the Jellyfin API at /jellyfin, so Jellyfin apps (Infuse, Swiftfin, Jellyfin TV apps) show the library" displayname:"Jellyfin API" longcomment:"Answers the part of the Jellyfin API that apps need to browse and play: Infuse, Swiftfin, Findroid and the Jellyfin apps for TVs.\nServer address in the app: <web address>/jellyfin, login as in the web interface.\nMovies, series, music and audiobooks of the account's media groups, with the translations of its language, watched state and resume positions shared with the Library.\nVideo an app cannot play as it is gets converted (HLS) like in the Library player (player_video_profiles, player_max_transcodes).\nDefault: false" toml:"serve_jellyfin"`
 
 	// ServeSubsonic answers the Subsonic API (/subsonic) for music apps
 	ServeSubsonic bool `comment:"Answer the Subsonic API at /subsonic for music apps (play:Sub, Substreamer, Amperfy, Symfonium)" displayname:"Subsonic API (Music)" longcomment:"Answers the Subsonic API at <web address>/subsonic for music apps such as play:Sub, Substreamer, Amperfy, Symfonium and DSub.\nLogin as in the web interface. The apps must send the password itself ('legacy' or plain password login): the accounts' passwords are stored as hashes, so the token login works only for the admin login.\nDefault: false" toml:"serve_subsonic"`
@@ -837,10 +957,10 @@ type AppsSettings struct {
 	ServerName string `comment:"Name the apps and TVs show for this server (Jellyfin, DLNA).\nDefault: Media Downloader" displayname:"Server Name" longcomment:"Name of this server in Jellyfin apps and on DLNA devices.\nDefault: Media Downloader" toml:"server_name"`
 }
 
-// WatchedSyncSettings are the [general] settings of the watched state sync with Plex, Jellyfin and Trakt.
+// WatchedSyncSettings are the [general] settings of the watched state sync with Plex, Jellyfin, Emby and Trakt.
 type WatchedSyncSettings struct {
 	// WatchedSyncUser is the account whose watched state syncs with Plex/Jellyfin
-	WatchedSyncUser string `comment:"Account whose watched state is synced with the Plex and Jellyfin servers and Trakt below.\nEmpty: no sync" displayname:"Watched Sync Account" longcomment:"Name of the account (admin for the built-in login) whose watched state is synced every 6 hours with the Plex server (plex_server_url, plex_token) and/or the Jellyfin server (jellyfin_server_url, jellyfin_token).\nWhat is watched on one side is marked watched on the other; unwatching isn't passed on. Where the server stopped in a film is taken over when the account has no history of it.\nMovies match by IMDb/TMDB ID, episodes by the series' TVDB/IMDb ID and season and episode number.\nEmpty: no sync" toml:"watched_sync_user"`
+	WatchedSyncUser string `comment:"Account whose watched state is synced with the Plex, Jellyfin and Emby servers and Trakt below.\nEmpty: no sync" displayname:"Watched Sync Account" longcomment:"Name of the account (admin for the built-in login) whose watched state is synced every 6 hours with the Plex server (plex_server_url, plex_token) and/or the Jellyfin server (jellyfin_server_url, jellyfin_token).\nWhat is watched on one side is marked watched on the other; unwatching isn't passed on. Where the server stopped in a film is taken over when the account has no history of it.\nMovies match by IMDb/TMDB ID, episodes by the series' TVDB/IMDb ID and season and episode number.\nEmpty: no sync" toml:"watched_sync_user"`
 
 	// WatchedSyncPlex syncs with the Plex server (its token's account)
 	WatchedSyncPlex bool `comment:"Sync the watched state with the Plex server (the account of plex_token)" displayname:"Watched Sync With Plex" longcomment:"Syncs the watched state of watched_sync_user with the Plex server of plex_server_url, as the account plex_token belongs to.\nDefault: false" toml:"watched_sync_plex"`
@@ -853,6 +973,12 @@ type WatchedSyncSettings struct {
 
 	// WatchedSyncJellyfinDirection: both, import or export
 	WatchedSyncJellyfinDirection string `comment:"Direction of the Jellyfin sync: both, import (Jellyfin to the app) or export (the app to Jellyfin).\nDefault: both" displayname:"Watched Sync Jellyfin Direction" longcomment:"Which way the watched state goes between watched_sync_user and watched_sync_jellyfin_user:\nboth: watched on one side becomes watched on the other.\nimport: what is watched on Jellyfin becomes watched here (and where Jellyfin stopped in a film is taken over); nothing is marked on Jellyfin.\nexport: what is watched here is marked on Jellyfin; nothing comes back.\nDefault: both" toml:"watched_sync_jellyfin_direction"`
+
+	// WatchedSyncEmbyUser is the Emby user whose watched state syncs
+	WatchedSyncEmbyUser string `comment:"Emby user whose watched state is synced with watched_sync_user.\nEmpty: no sync with Emby" displayname:"Watched Sync Emby User" longcomment:"Name of the user on the Emby server of emby_server_url whose watched state is synced with watched_sync_user (emby_token must be an API key).\nEmpty: no sync with Emby" toml:"watched_sync_emby_user"`
+
+	// WatchedSyncEmbyDirection: both, import or export
+	WatchedSyncEmbyDirection string `comment:"Direction of the Emby sync: both, import (Emby to the app) or export (the app to Emby).\nDefault: both" displayname:"Watched Sync Emby Direction" longcomment:"Which way the watched state goes between watched_sync_user and watched_sync_emby_user:\nboth: watched on one side becomes watched on the other.\nimport: what is watched on Emby becomes watched here (and where Emby stopped in a film is taken over); nothing is marked on Emby.\nexport: what is watched here is marked on Emby; nothing comes back.\nDefault: both" toml:"watched_sync_emby_direction"`
 
 	// WatchedSyncTraktDirection: off, both, import or export
 	WatchedSyncTraktDirection string `comment:"Sync the watched state with Trakt (the authorized account): off, both, import (Trakt to the app) or export (the app to Trakt).\nDefault: off" displayname:"Watched Sync Trakt Direction" longcomment:"Syncs the watched state of watched_sync_user with the Trakt account authorized under Configuration (Trakt authorization):\nboth: watched on one side becomes watched on the other.\nimport: Trakt's history becomes watched here.\nexport: what is watched here is added to Trakt's history, also titles Trakt doesn't list yet (by IMDb, TMDB or TVDB ID).\noff: no sync with Trakt.\nTrakt keeps no position in a film, and unwatching isn't passed on.\nDefault: off" toml:"watched_sync_trakt_direction"`
@@ -870,6 +996,10 @@ type UserNotifications struct {
 
 	// AdminContactNotifications name the [[notification]] entries that pass on the accounts' messages
 	AdminContactNotifications []string `comment:"Names of [[notification]] entries that pass on the messages accounts send the admin from My Account.\nEmpty: the messages are only on the Messages page" displayname:"Admin Contact Notifications" longcomment:"Accounts can write the admin from My Account (a reason and a text). Every message is kept on the Messages page (admin sidebar) and also sent to each [[notification]] named here, e.g. a pushover or sendmail entry.\nExample: ['pushover-admin']" multiline:"true" toml:"admin_contact_notifications"`
+	// UploadDir is the folder accounts with the upload feature put files in, one subfolder each
+	UploadDir string `comment:"Folder accounts with the upload feature put files in (any kind), each in a subfolder of its name; the admin screens them.\nEmpty: no uploads besides pictures" displayname:"Upload Folder" longcomment:"Accounts with the upload feature can upload files from My Account (tab Upload) into <this folder>/<account name>/, keeping the subfolders of an uploaded folder. Nothing is added to the library by itself: the admin screens the files in the Inbox (tab Uploads), downloads or deletes them and moves what he keeps into the media folders.\nadmin_upload_notifications tell the admin about new uploads.\nIn Docker map it to a volume. Not one of the media folders.\nExample: '/data/uploads'" toml:"upload_dir"`
+	// AdminUploadNotifications name the [[notification]] entries that tell the admin about uploads
+	AdminUploadNotifications []string `comment:"Names of [[notification]] entries that tell the admin when an account uploaded files into upload_dir.\nEmpty: only the Inbox shows them" displayname:"Upload Notifications" toml:"admin_upload_notifications"`
 }
 
 // ExternalTools are the [general] settings of the programs and services the app calls.
@@ -926,6 +1056,9 @@ type FileHandling struct {
 
 	// UseFileBufferCopy defines whether to use buffered file copy - default: false
 	UseFileBufferCopy bool `comment:"Enable buffered file copying for potentially improved performance.\nWhen true, files are copied using a buffer of configured size" displayname:"Use Buffered File Copy" longcomment:"Enable buffered file copying for potentially improved performance.\nWhen true, files are copied using a buffer of configured size.\nMay improve performance on some systems but not recommended generally.\nCan cause issues with network storage or slow drives.\nBuffer size is controlled by move_buffer_size_kb setting.\nDefault: false (not recommended)" toml:"use_file_buffer_copy"`
+
+	// MinFreeSpaceGB is the space kept free on the library drives
+	MinFreeSpaceGB uint16 `comment:"Free space in GB to keep on the library drives (0 = no check)" displayname:"Minimum Free Space (GB)" longcomment:"Free space in GB the library drives keep: no release is sent to the download client while the first data path of its media group has less, and no file is copied into the library when less would remain.\nMoves on the same drive need no space and always run.\nDefault: 0 (no check)" toml:"min_free_space_gb"`
 }
 
 // ImdbConfig defines the configuration for the IMDb indexer.
@@ -936,7 +1069,7 @@ type ImdbConfig struct {
 	Indexedtypes []string `comment:"Specify which types of media to import from the IMDB database.\nThis controls what content types" displayname:"Media Types To Index" longcomment:"Specify which types of media to import from the IMDB database.\nThis controls what content types are downloaded and indexed locally.\nValid options:\n- 'movie': Feature films and theatrical releases\n- 'tvMovie': Made-for-TV movies and TV films\n- 'tvSeries': TV shows, series, and episodic content\n- 'video': Direct-to-video releases, web series, shorts\nExample: ['movie', 'tvSeries'] to import only movies and TV shows\nLeave empty to disable IMDB indexing entirely\nWarning: Importing all types requires significant disk space (10+ GB)" multiline:"true" toml:"indexed_types"`
 
 	// Indexedlanguages is an array of strings specifying the languages to use for titles
-	// Examples: "DE", "UK", "US"
+	// Examples: "DE", "GB", "US" (IMDb writes the United Kingdom as GB; UK is read as GB)
 	// Include '' or '\N' for global titles
 	// Default is empty array which imports all languages
 	Indexedlanguages []string `comment:"Filter IMDB titles by language/region to reduce database size.\nSpecify which languages and regions you want" displayname:"Languages To Index" longcomment:"Filter IMDB titles by language/region to reduce database size.\nSpecify which languages and regions you want to include in your local IMDB index.\nUse standard region codes for language variants:\n- 'US': English (United States)\n- 'GB' or 'UK': English (United Kingdom)\n- 'DE': German titles\n- 'FR': French titles\n- 'ES': Spanish titles\n- '': Include titles without specific language designation (original/international)\nExample: ['US', 'GB', ''] for English titles plus international\nLeave empty to import all languages (requires more storage)" multiline:"true" toml:"indexed_languages"`
@@ -969,13 +1102,21 @@ type MediaConfig struct {
 	// downloaded, only scanned (not media groups of the download jobs).
 	Pictures []MediaTypeConfig `comment:"Picture groups for the Photos page: data are the picture folders ([[paths]]), scanned with their subfolders.\nNothing is downloaded" displayname:"Picture Groups" longcomment:"Picture groups for the Photos page; accounts see a group when picture_<name> is among their media groups.\ndata: the [[paths]] with the pictures (JPEG, PNG, GIF, WebP, AVIF, HEIC/HEIF, TIFF, BMP), scanned with all their subfolders, which are the albums. Files are only read, never changed.\nOf the path, blocked skips folders and files whose path contains one of its words, min_size skips smaller files (MB).\nQuality, scheduler, lists and naming are not used." toml:"pictures"`
 	// Games are game collections for the Games page (ROMs played in the browser).
-	Games []MediaTypeConfig `comment:"Game groups for the Games page: data are the game folders ([[paths]]), data_import the folders of finished downloads" displayname:"Game Groups" longcomment:"Game groups for the Games page; accounts see a group when game_<name> is among their media groups.\ndata: the [[paths]] with games. A folder with one subfolder per system (snes, n64, gba, segaMD, psx, ... each with the ROMs in it or in roms/, BIOS files in bios/<system>.zip) is a ROM folder; any other folder holds one ZIP per game and its system comes from the folder name: eXoDOS is DOS (played in the browser), eXoWin3x/eXoWin9x Windows, others (eXoScummVM, eXoAppleIIGS, ...) are listed for download.\ntemplate_quality: wanted games are searched on the indexers of this [[quality]] with its categories_indexer and sent to its template_downloader (category_downloader; a drone downloader writes to template_path_nzb).\ndata_import: the [[paths]] where the download client puts finished downloads; they are moved into the first fitting data folder.\nScheduler, lists and naming are not used." toml:"games"`
+	Games []MediaTypeConfig `comment:"Game groups for the Games page: data are the game folders ([[paths]]), data_import the folders of finished downloads" displayname:"Game Groups" longcomment:"Game groups for the Games page; accounts see a group when game_<name> is among their media groups.\ndata: the [[paths]] with games. A folder with one subfolder per system (snes, n64, gba, segaMD, psx, ... each with the ROMs in it or in roms/, BIOS files in bios/<system>.zip) is a ROM folder; any other folder holds one ZIP per game and its system comes from the folder name (dos, win3x, win9x, scummvm, dreamm, ...). In the browser ROMs play with EmulatorJS, DOS games with DOSBox, ScummVM games with ScummVM, Windows games with Boxedwine; the others are listed for download.\ntemplate_quality: wanted games are searched on the indexers of this [[quality]] with its categories_indexer and sent to its template_downloader (category_downloader; a drone downloader writes to template_path_nzb).\ndata_import: the [[paths]] where the download client puts finished downloads; they are moved into the first fitting data folder.\nnaming: the name of an imported game, e.g. '{{.Game.Title}} ({{.Game.Year}})' (fields: Title, Year, System, SystemTitle, Region, Release); empty: zipped PC games and multi-file dumps are named Title (Year), a single ROM keeps its file name.\nScheduler and lists are not used." toml:"games"`
+	// Comics are comic and manga groups, handled like books: lists, search, download, sorting in.
+	Comics []MediaTypeConfig `comment:"Comic and manga groups: like books, with lists, quality, search, download and naming; read in the Library" displayname:"Comic Groups" longcomment:"Comic and manga groups work like the book groups: their lists bring the wanted comics (Comic Vine volumes, AniList manga), the indexers of the quality profile are searched, downloads are sorted into the data folders with the naming template, and the Library reads them in the browser (CBZ, CBR, CB7 page by page, PDF and EPUB in the reader). One comic is an issue, a volume or a collected edition.\nAccounts see a group when comic_<name> is among their media groups." toml:"comics"`
 }
 
 // MediaTypeConfig defines the configuration for a media type like movies or series.
 type MediaTypeConfig struct {
 	// Name is the name of the media group - keep it unique
 	Name string `comment:"Unique identifier name for this media group configuration.\nThis name is used throughout the application to" displayname:"Media Group Name" longcomment:"Unique identifier name for this media group configuration.\nThis name is used throughout the application to reference this specific media setup.\nMust be unique across all media groups (both series and movies).\nChoose descriptive names that indicate the purpose or characteristics:\n- Content type: 'anime', 'documentaries', 'foreign-films'\n- Quality tier: 'movies-4k', 'tv-hd', 'series-sd'\n- Storage location: 'nas-movies', 'local-tv'\nUsed in logs, web interface, and when configuring other sections.\nExample: 'movies-uhd' for a 4K movie collection" toml:"name"`
+
+	// DisplayName is the name the end-user pages show for the group
+	DisplayName string `comment:"Name the end-user pages (Library, Photos, Games, Calendar) and the apps show for this group.\nEmpty: the name" displayname:"Display Name" longcomment:"The name accounts see for this media group on the Library, Photos and Games pages, in the Calendar and in the apps (Jellyfin, DLNA, ...), e.g. 'Movies (English)' instead of EN. The admin pages keep the name (movie_EN).\nEmpty: the name" toml:"display_name"`
+
+	// IntroVideo is a video the player shows before each video of the group.
+	IntroVideo string `comment:"Video file(s) the player shows before each movie or episode of the group (skippable): ',' one after another, '|' one at random.\nEmpty: none" displayname:"Intro Video" longcomment:"Full path of a video file the player shows before each movie or episode of this group that starts from its beginning (not when resuming, casting or over AirPlay). It can be skipped. Use a format browsers play as it is (MP4 with H.264 and AAC).\nSeveral videos: ',' plays them one after another, '|' picks one of them at random each time; missing files are left out.\nEmpty: no intro.\nExamples: '/data/intros/cinema.mp4', '/data/intros/a.mp4|/data/intros/b.mp4', '/data/intros/trailer1.mp4|/data/intros/trailer2.mp4,/data/intros/cinema.mp4'" toml:"intro_video"`
 
 	// NamePrefix is not set in the TOML config
 	NamePrefix string `toml:"-"`
@@ -1054,6 +1195,9 @@ type MediaTypeConfig struct {
 
 	// Notification contains notification configs
 	Notification []MediaNotificationConfig `comment:"Notification settings for this specific media group.\nDefines how and when you'll be alerted about media" displayname:"Notification Configurations" longcomment:"Notification settings for this specific media group.\nDefines how and when you'll be alerted about media events.\nEach entry can reference:\n- Notification template configurations (from [notification] section)\n- Events to notify about (downloads, upgrades, failures)\n- Specific notification channels (Pushover, email, webhooks)\nAllows different notification preferences per media type.\nOptional: Only needed if you want notifications for this media group." toml:"notification"`
+
+	// SubtitleLanguages are the subtitles fetched for imported files
+	SubtitleLanguages []string `comment:"Subtitle languages to download for imported movies and episodes (ISO 639-1, e.g. en, de)" displayname:"Subtitle Languages" longcomment:"After a movie or episode was imported, a subtitle of each of these languages that isn't beside the file yet is downloaded from OpenSubtitles.com (opensubtitles_api_key in [general]) and saved as NAME.LANGUAGE.srt.\nExample: ['en', 'de']\nDefault: [] (none)" toml:"subtitle_languages"`
 
 	// AudibleRegion specifies the Audible marketplace region for audiobook metadata
 	// Valid values: us, uk, ca, au, de, fr, it, es, in, jp
@@ -1291,6 +1435,8 @@ type MediaDataImportConfig struct {
 type MediaListsConfig struct {
 	// Name is the name of the list - use this name in ignore or replace lists
 	Name string `comment:"Unique identifier name for this media list configuration within the media group.\nThis name is used" displayname:"List Configuration Name" longcomment:"Unique identifier name for this media list configuration within the media group.\nThis name is used to reference this list in other configurations and operations.\nMust be unique within this media group but can be reused across different media groups.\nUsed when referencing this list in:\n- ignore_template_lists and replace_template_lists of other lists\n- add_found_list references in data configurations\n- Log messages and web interface displays\nChoose descriptive names that indicate the list's purpose or source.\nExample: 'imdb-watchlist', 'trakt-collection', 'manual-movies'" toml:"name"`
+	// DisplayName is the list's name on the end-user pages
+	DisplayName string `comment:"Name the Library shows for this list (its list filter). Empty: the name" displayname:"Display Name" toml:"display_name"`
 	// TemplateList is the template to use for the list
 	TemplateList string `comment:"Name of the list configuration template to use for external list integration.\nReferences a list configuration" displayname:"External List Template" longcomment:"Name of the list configuration template to use for external list integration.\nReferences a list configuration defined in the lists section.\nThe list template controls:\n- External list source (IMDB lists, Trakt lists, RSS feeds, etc.)\n- Update frequency and synchronization behavior\n- Filtering and processing rules for list entries\n- Authentication credentials for accessing external lists\nMust exactly match the 'name' field of a lists configuration.\nLeave empty if this is a manual list without external synchronization.\nExample: 'imdb-top250' for an IMDB top movies list template" toml:"template_list"`
 	// CfgList is the pointer to the ListsConfig
@@ -1315,8 +1461,8 @@ type MediaListsConfig struct {
 	ReplaceMapListsLen int `toml:"-"`
 	// Enabled indicates if this configuration is active
 	Enabled bool `comment:"Enable or disable this list configuration.\nWhen true, this list is actively processed and its entries" displayname:"Enable List Processing" longcomment:"Enable or disable this list configuration.\nWhen true, this list is actively processed and its entries are managed.\nWhen false, this list is ignored during all operations:\n- No synchronization with external sources\n- No processing of list entries\n- No searches or downloads triggered by this list\nUseful for temporarily disabling lists without deleting the configuration.\nAlso useful during testing or when lists are under maintenance.\nDefault: false (list disabled)" toml:"enabled"`
-	// Addfound indicates if entries not already watched should be added when found
-	Addfound bool `comment:"Automatically add discovered media to this list when found during file scans.\nWhen true, media files" displayname:"Auto Add Found Media" longcomment:"Automatically add discovered media to this list when found during file scans.\nWhen true, media files found during library scans are automatically added to this list.\nUseful for building lists from existing media collections:\n- Scan existing movie folders to populate a 'discovered-movies' list\n- Find TV series already on disk and add to 'existing-shows' list\n- Import media from shared storage or external drives\nWhen false, only manually added or externally synchronized entries are in the list.\nWorks in conjunction with the media group's data configuration settings.\nDefault: false (manual/external list management only)" toml:"add_found"`
+	// Addfound: the list import adds the entries by itself (else List Review)
+	Addfound bool `comment:"The list import adds the entries of the list's source by itself.\nOff: they are only shown on the List Review page, to add one by one." displayname:"Auto Add Found Media" longcomment:"The list import (the feeds job) adds the entries of the list's source by itself.\nOff: the job leaves the list alone; Library Tasks -> List Review shows what the source holds\n(title, year, cover, links) and adds single entries.\nDefault for new lists: true" toml:"add_found"`
 }
 
 // MediaNotificationConfig defines the configuration for notifications about media events.
@@ -1365,71 +1511,131 @@ type DownloaderConfig struct {
 	Enabled bool `comment:"Enable or disable this downloader configuration.\nWhen true, this downloader can be used by quality profiles.\nWhen" displayname:"Enable Downloader Configuration" longcomment:"Enable or disable this downloader configuration.\nWhen true, this downloader can be used by quality profiles.\nWhen false, this downloader is ignored and won't receive downloads.\nUseful for temporarily disabling a downloader without deleting the config.\nDefault: false when omitted - set it to true explicitly." toml:"enabled"`
 }
 
-// ListsConfig defines the configuration for lists.
+// ListsConfig defines the configuration for lists. Its settings come in
+// groups by the list types that use them; the TOML keys are all at the
+// list's level.
 type ListsConfig struct {
+	ListBaseSettings
+	ListTraktSettings
+	ListTmdbSettings
+	ListServerSettings
+	ListMovieScraperSettings
+	ListChartSettings
+	ListIRCSettings
+}
+
+// ListBaseSettings are what every list has: its name, type and source, and
+// the filters of what it brings.
+type ListBaseSettings struct {
 	// Name is the name of the template
 	Name string `comment:"Unique name for this list configuration.\nUsed to identify this list in logs and management interfaces.\nChoose" displayname:"List Configuration Name" longcomment:"Unique name for this list configuration.\nUsed to identify this list in logs and management interfaces.\nChoose a descriptive name that indicates the list source and purpose.\nExample: 'imdb-top250', 'trakt-watchlist', 'popular-movies'" toml:"name"`
+
 	// ListType is the type of the list
-	ListType string `comment:"Type of list source to import from.\nAvailable options:\n- 'imdbcsv': IMDB CSV export file\n- 'imdbfile': IMDB" displayname:"List Source Type" longcomment:"Type of list source to import from.\nAvailable options:\n- 'imdbcsv': IMDB CSV export file\n- 'imdbfile': IMDB watchlist file\n- 'seriesconfig': Local TOML series configuration\n- 'moviescraper': Movie scraper (HTML/XPath or CSRF API)\n- 'rottentomatoes': Rotten Tomatoes browse page or editorial guide (url), matched by title and year\n- 'letterboxd': Letterboxd watchlist or list (url), matched by title and year\n- 'traktpublicmovielist': Public Trakt movie list\n- 'traktpublicshowlist': Public Trakt TV show list\n- 'traktmoviepopular': Trakt popular movies\n- 'traktmovieanticipated': Trakt anticipated movies\n- 'traktmovietrending': Trakt trending movies\n- 'traktseriepopular': Trakt popular TV series\n- 'traktserieanticipated': Trakt anticipated TV series\n- 'traktserietrending': Trakt trending TV series\n- 'tmdbmoviepopular': TMDB popular movies\n- 'tmdbmovietrending': TMDB trending movies\n- 'tmdbmovieupcoming': TMDB upcoming movies\n- 'tmdbseriepopular': TMDB popular TV series\n- 'tmdbserietrending': TMDB trending TV series\n- 'newznabrss': Newznab RSS feed\n- 'plexwatchlist': Plex user watchlist\n- 'jellyfinwatchlist': Jellyfin user watchlist\n- 'irc': IRC announce-channel monitoring (uses the irc_* settings)\nExample: 'imdbcsv' or 'traktmoviepopular' or 'tmdbmoviepopular' or 'moviescraper'" toml:"type"`
+	ListType string `comment:"Type of list source to import from.\nAvailable options:\n- 'imdbcsv': IMDB CSV export file\n- 'imdbfile': IMDB" displayname:"List Source Type" longcomment:"Type of list source to import from.\nAvailable options:\n- 'imdbcsv': IMDB CSV export file\n- 'imdbfile': IMDB watchlist file\n- 'seriesconfig': Local TOML series configuration\n- 'moviescraper': Movie scraper (HTML/XPath or CSRF API)\n- 'rottentomatoes': Rotten Tomatoes browse page or editorial guide (url), matched by title and year\n- 'letterboxd': Letterboxd watchlist or list (url), matched by title and year\n- 'traktpublicmovielist': Public Trakt movie list\n- 'traktpublicshowlist': Public Trakt TV show list\n- 'traktmoviepopular': Trakt popular movies\n- 'traktmovieanticipated': Trakt anticipated movies\n- 'traktmovietrending': Trakt trending movies\n- 'traktseriepopular': Trakt popular TV series\n- 'traktserieanticipated': Trakt anticipated TV series\n- 'traktserietrending': Trakt trending TV series\n- 'tmdbmoviepopular': TMDB popular movies\n- 'tmdbmovietrending': TMDB trending movies\n- 'tmdbmovieupcoming': TMDB upcoming movies\n- 'tmdbseriepopular': TMDB popular TV series\n- 'tmdbserietrending': TMDB trending TV series\n- 'newznabrss': Newznab RSS feed\n- 'plexwatchlist': Plex user watchlist\n- 'jellyfinwatchlist': Jellyfin user watchlist\n- 'embywatchlist': Emby user favorites (the jellyfin_* settings with the Emby server)\n- 'radarrlist': the movies of a Radarr library (url, api_key)\n- 'sonarrlist': the series of a Sonarr library (url, api_key)\n- 'kitsuanime': the anime a Kitsu user watches or plans (user)\n- 'myanimelist': the anime a MyAnimeList user watches or plans (user, api_key = client id; added by title)\n- 'tvdbfavorites': TheTVDB favorites (api_key = v4 project key, user = subscriber PIN)\n- 'irc': IRC announce-channel monitoring (uses the irc_* settings)\n- 'comicconfig': Local TOML file of comic series and their numbers (manual_config_file)\n- 'anilistmanga': An AniList user's manga list (url: the user name)\n- 'comicvinevolume': Comic Vine volumes, all their issues (url: volume ids, comma-separated)\nExample: 'imdbcsv' or 'traktmoviepopular' or 'tmdbmoviepopular' or 'moviescraper'" toml:"type"`
+
 	// URL is the url of the list
 	URL string `comment:"URL for the list source (when applicable).\nRequired for:\n- Trakt public lists: Full Trakt list URL\n-" displayname:"External List URL" longcomment:"URL for the list source (when applicable).\nRequired for:\n- Trakt public lists: Full Trakt list URL\n- RSS feeds: RSS feed URL\n- IMDB watchlists: IMDB watchlist URL\nNot needed for popular/trending lists or local files.\nExample: 'https://trakt.tv/users/username/lists/listname'\nExample: 'https://rss.example.com/movies.xml'" toml:"url"`
+
 	// Enabled indicates if this template is active
-	Enabled     bool   `comment:"Enable or disable this list configuration.\nWhen true, this list will be processed during scheduled imports.\nWhen" displayname:"Enable List Processing" longcomment:"Enable or disable this list configuration.\nWhen true, this list will be processed during scheduled imports.\nWhen false, this list is ignored and won't be imported.\nUseful for temporarily disabling a list without deleting the config.\nDefault: false when omitted - set it to true explicitly."                 toml:"enabled"`
-	IMDBCSVFile string `comment:"Path to IMDB CSV export file (for type 'imdbcsv').\nThis should be a CSV file exported"                             displayname:"IMDB CSV File Path"     longcomment:"Path to IMDB CSV export file (for type 'imdbcsv').\nThis should be a CSV file exported from IMDB containing movie/show data.\nPath can be absolute or relative to the application directory.\nRequired when type is 'imdbcsv', ignored for other types.\nExample: './config/movies.csv' or '/path/to/imdb-export.csv'" toml:"imdb_csv_file"`
+	Enabled bool `comment:"Enable or disable this list configuration.\nWhen true, this list will be processed during scheduled imports.\nWhen" displayname:"Enable List Processing" longcomment:"Enable or disable this list configuration.\nWhen true, this list will be processed during scheduled imports.\nWhen false, this list is ignored and won't be imported.\nUseful for temporarily disabling a list without deleting the config.\nDefault: false when omitted - set it to true explicitly." toml:"enabled"`
+
+	IMDBCSVFile string `comment:"Path to IMDB CSV export file (for type 'imdbcsv').\nThis should be a CSV file exported" displayname:"IMDB CSV File Path" longcomment:"Path to IMDB CSV export file (for type 'imdbcsv').\nThis should be a CSV file exported from IMDB containing movie/show data.\nPath can be absolute or relative to the application directory.\nRequired when type is 'imdbcsv', ignored for other types.\nExample: './config/movies.csv' or '/path/to/imdb-export.csv'" toml:"imdb_csv_file"`
+
 	// ManualConfigFile is the path of the toml file for manual media configuration
 	// Used for series, audiobooks, and music manual monitoring
 	ManualConfigFile string `comment:"Path to TOML manual configuration file.\nUsed for series, audiobooks, and music manual monitoring" displayname:"Manual Config File Path" longcomment:"Path to TOML manual configuration file.\nThis file contains manual media definitions for:\n- TV series with custom settings\n- Audiobooks by author or book series\n- Music by artist or album series\nPath can be absolute or relative to the application directory.\nExample: './config/series.toml', './config/audiobooks.toml', or './config/music.toml'" toml:"manual_config_file"`
-	// TraktUsername is the username who owns the trakt list
-	TraktUsername string `comment:"Trakt username for public list access (for Trakt list types).\nThis is the username of the" displayname:"Trakt List Owner Username" longcomment:"Trakt username for public list access (for Trakt list types).\nThis is the username of the person who created/owns the Trakt list.\nRequired for public Trakt lists (traktpublicmovielist, traktpublicshowlist).\nNot needed for popular/trending lists as they don't belong to specific users.\nExample: 'moviefan123' or 'tvshowlover'" toml:"trakt_username"`
-	// TraktListName is the listname of the trakt list
-	TraktListName string `comment:"Name of the Trakt list to import (for public Trakt lists).\nThis is the list name" displayname:"Trakt List Name" longcomment:"Name of the Trakt list to import (for public Trakt lists).\nThis is the list name as it appears in the Trakt URL.\nRequired for public Trakt lists (traktpublicmovielist, traktpublicshowlist).\nNot needed for popular/trending lists.\nExample: 'my-favorites' or 'must-watch-movies'" toml:"trakt_listname"`
-	// TraktListType is the listtype of the trakt list
-	TraktListType string `comment:"Content type for Trakt lists (for Trakt list types).\nSpecifies whether the list contains movies or" displayname:"Trakt Content Type" longcomment:"Content type for Trakt lists (for Trakt list types).\nSpecifies whether the list contains movies or TV shows.\nAvailable options:\n- 'movie': List contains movies\n- 'show': List contains TV shows/series\nRequired for public Trakt lists to determine content type.\nExample: 'movie' for movie lists, 'show' for TV series lists" toml:"trakt_listtype"`
+
 	// Limit is how many entries should only be processed
 	Limit string `comment:"Maximum number of items to import from this list.\nSet to limit large lists to prevent" displayname:"Maximum Items To Import" longcomment:"Maximum number of items to import from this list.\nSet to limit large lists to prevent overwhelming the system.\nUse '0' or leave empty to import all items from the list.\nHigher numbers import more items but take longer to process.\nUseful for testing or limiting popular lists to top items.\nExample: '50' for top 50 items, '0' for all items\nDefault: '0' (all items)" toml:"limit"`
+
 	// MinVotes only import if that number of imdb votes have been reached
 	MinVotes int `comment:"Minimum IMDB vote count required for import (filtering criterion).\nOnly items with at least this many" displayname:"Minimum IMDB Vote Count" longcomment:"Minimum IMDB vote count required for import (filtering criterion).\nOnly items with at least this many IMDB votes will be imported.\nHelps filter out obscure or low-quality content.\nSet to 0 to disable vote filtering.\nHigher values result in more popular/mainstream content.\nExample: 1000 for moderately popular, 10000 for very popular\nDefault: 0 (no filtering)" toml:"min_votes"`
+
 	// MinRating only import if that imdb rating has been reached
 	MinRating float32 `comment:"Minimum IMDB rating required for import (filtering criterion).\nOnly items with at least this IMDB rating" displayname:"Minimum IMDB Rating" longcomment:"Minimum IMDB rating required for import (filtering criterion).\nOnly items with at least this IMDB rating will be imported.\nHelps filter out low-quality or poorly rated content.\nRating scale is 0.0 to 10.0 (IMDB standard).\nSet to 0.0 to disable rating filtering.\nExample: 6.5 for decent quality, 7.5 for high quality\nDefault: 0.0 (no filtering)" toml:"min_rating"`
+
 	// Excludegenre don't import if it's one of the configured genres
 	Excludegenre []string `comment:"List of genres to exclude from import (filtering criterion).\nItems matching any of these genres will" displayname:"Genres To Exclude" longcomment:"List of genres to exclude from import (filtering criterion).\nItems matching any of these genres will be skipped during import.\nUse exact genre names as they appear in IMDB/TMDB/Trakt.\nCommon genres: Action, Comedy, Drama, Horror, Romance, Sci-Fi, Thriller\nLeave empty to disable genre exclusion filtering.\nExample: ['Horror', 'Documentary', 'Reality-TV']" multiline:"true" toml:"exclude_genre"`
+
 	// Includegenre only import if it's one of the configured genres
 	Includegenre []string `comment:"List of genres to include in import (filtering criterion).\nOnly items matching at least one of" displayname:"Genres To Include" longcomment:"List of genres to include in import (filtering criterion).\nOnly items matching at least one of these genres will be imported.\nUse exact genre names as they appear in IMDB/TMDB/Trakt.\nCommon genres: Action, Comedy, Drama, Horror, Romance, Sci-Fi, Thriller\nLeave empty to disable genre inclusion filtering (import all genres).\nExample: ['Action', 'Sci-Fi', 'Thriller']" multiline:"true" toml:"include_genre"`
+
 	// ExcludegenreLen is the length of Excludegenre
 	ExcludegenreLen int `toml:"-"`
+
 	// IncludegenreLen is the length of Includegenre
 	IncludegenreLen int `toml:"-"`
-	// URLExtensions for discover
-	TmdbDiscover []string `comment:"TMDB Discover API URL parameters for dynamic content discovery.\nUse TMDB Discover API parameters to find" displayname:"TMDB Discover Parameters" longcomment:"TMDB Discover API URL parameters for dynamic content discovery.\nUse TMDB Discover API parameters to find movies/shows matching specific criteria.\nParameters should be in URL query format without the base URL.\nSee TMDB API docs: https://developer.themoviedb.org/reference/discover-movie\nSee TMDB API docs: https://developer.themoviedb.org/reference/discover-tv\nExample: ['sort_by=popularity.desc&vote_average.gte=7']\nExample: ['with_genres=28,12&release_date.gte=2020-01-01']" toml:"tmdb_discover"`
-	// List IDs of TMDB Lists
-	TmdbList []int `comment:"List of TMDB list IDs to import from.\nThese are numeric IDs of public lists on" displayname:"TMDB List IDs" longcomment:"List of TMDB list IDs to import from.\nThese are numeric IDs of public lists on The Movie Database.\nFind list IDs in TMDB list URLs: themoviedb.org/list/{ID}\nMultiple list IDs can be specified to import from several lists.\nRequires themoviedb_apikey to be configured in general settings.\nExample: [1, 28, 1000] for list IDs 1, 28, and 1000" toml:"tmdb_list"`
-	// TmdbPages is how many result pages to request per TMDB discover query and
-	// per TMDB list. TMDB returns 20 items per page.
-	TmdbPages      int  `comment:"Number of TMDB result pages to fetch per discover query and per list.\nTMDB returns 20 items per page, so 5 pages" displayname:"TMDB Pages To Fetch"     longcomment:"Number of TMDB result pages to fetch per discover query and per TMDB list.\nTMDB returns 20 items per page, so 5 pages yields up to 100 items.\nApplies to tmdb_discover and tmdb_list for both movies and series.\nPaging stops early once TMDB reports no further pages, so a value higher\nthan the real page count costs nothing.\nEach page is a separate rate-limited API call - keep this modest.\nUse 0 or 1 for the previous single-page behaviour.\nExample: 5 for up to 100 items\nDefault: 1 (one page)" toml:"tmdb_pages"`
-	RemoveFromList bool `comment:"Remove items from the list after successful processing.\nWhen true, items are removed from the source"             displayname:"Remove After Processing" longcomment:"Remove items from the list after successful processing.\nWhen true, items are removed from the source list after being imported.\nUseful for one-time imports or clearing processed items from lists.\nWhen false, items remain in the list for future processing.\nCaution: This permanently modifies the source list.\nDefault: false (keep items in list)"                                                                                                                                                        toml:"remove_from_list"`
+
+	RemoveFromList bool `comment:"Remove items from the list after successful processing.\nWhen true, items are removed from the source" displayname:"Remove After Processing" longcomment:"Remove items from the list after successful processing.\nWhen true, items are removed from the source list after being imported.\nUseful for one-time imports or clearing processed items from lists.\nWhen false, items remain in the list for future processing.\nCaution: This permanently modifies the source list.\nDefault: false (keep items in list)" toml:"remove_from_list"`
+
+	// ListSync is which way the list syncs with the list it reads: import
+	// (the default), export or both.
+	ListSync string `comment:"Which way the list syncs with its source list: import (default), export or both.\nFor tmdblist, tmdbshowlist, traktpublicmovielist, traktpublicshowlist, plexwatchlist, jellyfinwatchlist and embywatchlist" displayname:"List Sync" longcomment:"Which way the list syncs with the list it reads (tmdblist and tmdbshowlist: the first tmdb_list; traktpublicmovielist and traktpublicshowlist: the Trakt user list or watchlist; plexwatchlist: the Plex watchlist; jellyfinwatchlist, embywatchlist: the Jellyfin or Emby user's favorites):\n- 'import' (default): its titles are added to the media lists using this list\n- 'export': the titles of the media lists using this list are added to it (nothing is imported)\n- 'both': both ways\nExport writes as the authorized account: TMDB and Trakt need their authorization (TMDB/Trakt Authenticate). Plex, Jellyfin and Emby only take titles their server has. Removals aren't passed on." toml:"list_sync"`
 
 	// SkipEmptySize indicates if releases with an empty size are allowed when
 	// searching this list's own custom RSS feed (searcher.validateSize's
 	// per-list fallback, distinct from QualityIndexerConfig.SkipEmptySize
 	// which only applies to real configured indexers)
 	SkipEmptySize bool `comment:"Skip releases with no reported file size when searching this list's own feed.\nWhen true, releases without" displayname:"Skip Empty Size Releases (List)" longcomment:"Skip releases with no reported file size when searching this list's own custom feed.\nWhen true, releases without size information are ignored for this list.\nWhen false (default), releases with missing size information are processed normally.\nOnly relevant for list types that search their own feed directly (e.g. custom RSS lists);\nignored for lists that only import a static set of items (e.g. IMDB CSV, Trakt popular).\nDefault: false" toml:"skip_empty_size"`
+}
 
+// ListTraktSettings are the Trakt list (user, list) of a trakt list type.
+type ListTraktSettings struct {
+	// TraktUsername is the username who owns the trakt list
+	TraktUsername string `comment:"Trakt username for public list access (for Trakt list types).\nThis is the username of the" displayname:"Trakt List Owner Username" longcomment:"Trakt username for public list access (for Trakt list types).\nThis is the username of the person who created/owns the Trakt list.\nRequired for public Trakt lists (traktpublicmovielist, traktpublicshowlist).\nNot needed for popular/trending lists as they don't belong to specific users.\nExample: 'moviefan123' or 'tvshowlover'" toml:"trakt_username"`
+
+	// TraktListName is the listname of the trakt list
+	TraktListName string `comment:"Name of the Trakt list to import (for public Trakt lists).\nThis is the list name" displayname:"Trakt List Name" longcomment:"Name of the Trakt list to import (for public Trakt lists).\nThis is the list name as it appears in the Trakt URL.\nRequired for public Trakt lists (traktpublicmovielist, traktpublicshowlist).\nNot needed for popular/trending lists.\nExample: 'my-favorites' or 'must-watch-movies'" toml:"trakt_listname"`
+
+	// TraktListType is the listtype of the trakt list
+	TraktListType string `comment:"Content type for Trakt lists (for Trakt list types).\nSpecifies whether the list contains movies or" displayname:"Trakt Content Type" longcomment:"Content type for Trakt lists (for Trakt list types).\nSpecifies whether the list contains movies or TV shows.\nAvailable options:\n- 'movie': List contains movies\n- 'show': List contains TV shows/series\nRequired for public Trakt lists to determine content type.\nExample: 'movie' for movie lists, 'show' for TV series lists" toml:"trakt_listtype"`
+}
+
+// ListTmdbSettings are the TMDB discover queries and lists of a tmdb list
+// type.
+type ListTmdbSettings struct {
+	// URLExtensions for discover
+	TmdbDiscover []string `comment:"TMDB Discover API URL parameters for dynamic content discovery.\nUse TMDB Discover API parameters to find" displayname:"TMDB Discover Parameters" longcomment:"TMDB Discover API URL parameters for dynamic content discovery.\nUse TMDB Discover API parameters to find movies/shows matching specific criteria.\nParameters should be in URL query format without the base URL.\nSee TMDB API docs: https://developer.themoviedb.org/reference/discover-movie\nSee TMDB API docs: https://developer.themoviedb.org/reference/discover-tv\nExample: ['sort_by=popularity.desc&vote_average.gte=7']\nExample: ['with_genres=28,12&release_date.gte=2020-01-01']" toml:"tmdb_discover"`
+
+	// List IDs of TMDB Lists
+	TmdbList []int `comment:"List of TMDB list IDs to import from.\nThese are numeric IDs of public lists on" displayname:"TMDB List IDs" longcomment:"List of TMDB list IDs to import from.\nThese are numeric IDs of public lists on The Movie Database.\nFind list IDs in TMDB list URLs: themoviedb.org/list/{ID}\nMultiple list IDs can be specified to import from several lists.\nRequires themoviedb_apikey to be configured in general settings.\nExample: [1, 28, 1000] for list IDs 1, 28, and 1000" toml:"tmdb_list"`
+
+	// TmdbPages is how many result pages to request per TMDB discover query and
+	// per TMDB list. TMDB returns 20 items per page.
+	TmdbPages int `comment:"Number of TMDB result pages to fetch per discover query and per list.\nTMDB returns 20 items per page, so 5 pages" displayname:"TMDB Pages To Fetch" longcomment:"Number of TMDB result pages to fetch per discover query and per TMDB list.\nTMDB returns 20 items per page, so 5 pages yields up to 100 items.\nApplies to tmdb_discover and tmdb_list for both movies and series.\nPaging stops early once TMDB reports no further pages, so a value higher\nthan the real page count costs nothing.\nEach page is a separate rate-limited API call - keep this modest.\nUse 0 or 1 for the previous single-page behaviour.\nExample: 5 for up to 100 items\nDefault: 1 (one page)" toml:"tmdb_pages"`
+}
+
+// ListServerSettings are the Plex or Jellyfin server of a watchlist list.
+type ListServerSettings struct {
 	// PlexServerURL is the URL of the Plex Media Server
 	PlexServerURL string `comment:"URL of the Plex Media Server for watchlist access.\nShould include protocol and port if needed" displayname:"Plex Server URL" longcomment:"URL of the Plex Media Server for watchlist access.\nShould include protocol (http:// or https://) and port if needed.\nRequired for Plex watchlist integration (type 'plexwatchlist').\nExample: 'https://plex.example.com:32400' or 'http://192.168.1.100:32400'\nLeave empty if not using Plex integration." toml:"plex_server_url"`
+
 	// PlexToken is the authentication token for Plex API access
 	PlexToken string `comment:"Plex authentication token for API access.\nRequired to access Plex watchlists and user data" displayname:"Plex Authentication Token" longcomment:"Plex authentication token for API access.\nRequired to access Plex watchlists and user data.\nGet your token from Plex Web App: Account Settings > Privacy > Show Token\nOr use the Plex API to generate a token programmatically.\nRequired for Plex watchlist integration (type 'plexwatchlist').\nExample: 'xxxxxxxxxxxxxxxxxxxx'\nKeep this token secret and secure." toml:"plex_token"`
+
 	// PlexUsername is the Plex username for watchlist access
 	PlexUsername string `comment:"Plex username whose watchlist to import from.\nThis should be the username of the Plex account" displayname:"Plex Username" longcomment:"Plex username whose watchlist to import from.\nThis should be the username of the Plex account whose watchlist you want to monitor.\nRequired for Plex watchlist integration (type 'plexwatchlist').\nUsually the same as your Plex account email or display name.\nExample: 'john.doe@example.com' or 'moviefan123'" toml:"plex_username"`
 
 	// JellyfinServerURL is the URL of the Jellyfin Media Server
 	JellyfinServerURL string `comment:"URL of the Jellyfin Media Server for watchlist access.\nShould include protocol and port if needed" displayname:"Jellyfin Server URL" longcomment:"URL of the Jellyfin Media Server for watchlist access.\nShould include protocol (http:// or https://) and port if needed.\nRequired for Jellyfin watchlist integration (type 'jellyfinwatchlist').\nExample: 'https://jellyfin.example.com:8096' or 'http://192.168.1.100:8096'\nLeave empty if not using Jellyfin integration." toml:"jellyfin_server_url"`
+
 	// JellyfinToken is the authentication token for Jellyfin API access
 	JellyfinToken string `comment:"Jellyfin API key for authentication and access.\nRequired to access Jellyfin watchlists and user data" displayname:"Jellyfin API Key" longcomment:"Jellyfin API key for authentication and access.\nRequired to access Jellyfin watchlists and user data.\nGenerate from Jellyfin Admin Dashboard > API Keys > Add API Key\nRequired for Jellyfin watchlist integration (type 'jellyfinwatchlist').\nExample: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'\nKeep this API key secret and secure." toml:"jellyfin_token"`
+
 	// JellyfinUsername is the Jellyfin username for watchlist access
 	JellyfinUsername string `comment:"Jellyfin username whose watchlist to import from.\nThis should be the username of the Jellyfin user account" displayname:"Jellyfin Username" longcomment:"Jellyfin username whose watchlist to import from.\nThis should be the username of the Jellyfin user account whose watchlist you want to monitor.\nRequired for Jellyfin watchlist integration (type 'jellyfinwatchlist').\nExample: 'john_doe' or 'moviefan123'" toml:"jellyfin_username"`
 
-	// --- Movie Scraper Configuration (when listtype = "moviescraper") ---
+	// APIKey is the key a list service needs (Radarr/Sonarr API key,
+	// MyAnimeList client id, TheTVDB v4 project key)
+	APIKey string `comment:"API key of the list's service (radarrlist, sonarrlist: their API key; myanimelist: the client id; tvdbfavorites: a TheTVDB v4 API key)" displayname:"List API Key" toml:"api_key"`
 
+	// User is the account a list service reads (Kitsu, MyAnimeList user
+	// name; TheTVDB subscriber PIN)
+	User string `comment:"User of the list's service (kitsuanime, myanimelist: the user name; tvdbfavorites: the subscriber PIN)" displayname:"List User" toml:"user"`
+}
+
+// ListMovieScraperSettings set up the scraper of a moviescraper list.
+type ListMovieScraperSettings struct {
 	// MovieScraperType is the type of scraper to use for movies
 	MovieScraperType string `comment:"Type of scraper for movie import.\nOptions: 'htmlxpath', 'csrfapi'" displayname:"Movie Scraper Type" longcomment:"Type of scraper to use for movie import when type='moviescraper'.\nAvailable options:\n- 'htmlxpath': HTML/XPath scraper for static web pages\n- 'csrfapi': CSRF-protected JSON API scraper\nRequired when type is 'moviescraper', ignored for other types.\nExample: 'htmlxpath' for HTML pages, 'csrfapi' for API endpoints" toml:"movie_scraper_type"`
 
@@ -1441,8 +1647,6 @@ type ListsConfig struct {
 
 	// MovieScraperSiteID is the numeric ID for the scraping site
 	MovieScraperSiteID uint `comment:"Numeric ID for the scraping site.\nReference only - not used by the scrapers" displayname:"Movie Scraper Site ID" longcomment:"Numeric ID for the movie scraping site.\nReference only: the scrapers do not read or log it.\nCan match external site IDs if applicable.\nExample: 123 or 0 (default)" toml:"movie_scraper_site_id"`
-
-	// --- HTML/XPath Movie Scraper Settings ---
 
 	// MovieSceneNodeXPath is the XPath to select movie containers
 	MovieSceneNodeXPath string `comment:"XPath selector for movie containers.\nRequired for htmlxpath scraper type" displayname:"Movie Node XPath" longcomment:"XPath expression to select each movie/item container element on the page.\nRequired for htmlxpath scraper type.\nEach matched node represents one movie to be imported.\nExample: '//div[@class=\"movie-item\"]' or '//article[contains(@class,\"film\")]'" toml:"movie_scene_node_xpath"`
@@ -1483,8 +1687,6 @@ type ListsConfig struct {
 	// MoviePageURLPattern is the URL pattern with {page} placeholder
 	MoviePageURLPattern string `comment:"URL pattern with {page} placeholder.\nRequired for htmlxpath multi-page scraping" displayname:"Movie Page URL Pattern" longcomment:"URL pattern with {page} placeholder for pagination.\nRequired for htmlxpath scraper when scraping multiple pages.\nThe {page} placeholder will be replaced with page number or offset value.\nExample: 'https://example.com/movies/page/{page}' or 'https://example.com/films?offset={page}'" toml:"movie_page_url_pattern"`
 
-	// --- CSRF API Movie Scraper Settings ---
-
 	// MovieCSRFCookieName is the name of the cookie containing CSRF token
 	MovieCSRFCookieName string `comment:"Name of cookie containing CSRF token.\nRequired for csrfapi scraper type" displayname:"Movie CSRF Cookie Name" longcomment:"Name of the cookie containing CSRF/XSRF token.\nRequired for csrfapi scraper type.\nToken will be extracted from this cookie after visiting start_url.\nExample: '_csrf', 'csrf_token', 'XSRF-TOKEN', or 'csrftoken'" toml:"movie_csrf_cookie_name"`
 
@@ -1521,19 +1723,16 @@ type ListsConfig struct {
 	// MovieReleaseDateField is the JSON field for release date
 	MovieReleaseDateField string `comment:"JSON field name for release date.\nOptional for csrfapi scraper type" displayname:"Movie Release Date Field" longcomment:"JSON field name for full release date in API response objects.\nOptional for csrfapi scraper type.\nUse this instead of year_field for more precise date information.\nExample: 'releaseDate', 'release_date', 'premiered', or 'first_air_date'" toml:"movie_release_date_field"`
 
-	// --- Common Movie Scraper Settings ---
-
 	// MovieDateFormat is the date format string (Go time format)
 	MovieDateFormat string `comment:"Date format string (Go time format).\nLeave empty for ISO 8601" displayname:"Movie Date Format" longcomment:"Date format string in Go time format for parsing dates.\nLeave empty for automatic ISO 8601 parsing.\nExamples:\n- '2006-01-02' for YYYY-MM-DD format\n- 'Jan 2, 2006' for 'May 15, 2024' format\n- '2006' for just year\n- '' (empty) for automatic ISO 8601 parsing" toml:"movie_date_format"`
 
 	// MovieWaitSeconds is the seconds to wait between requests
 	MovieWaitSeconds int `comment:"Seconds to wait between requests.\nDefault: 2" displayname:"Movie Wait Seconds" longcomment:"Seconds to wait between scraper requests to avoid rate limiting.\nDefault: 2 seconds if not specified.\nIncrease for strict rate-limited sites to avoid being blocked.\nExample: 2 for normal sites, 5 for careful scraping, 15 for strict rate limits" toml:"movie_wait_seconds"`
+}
 
-	// --- Chart/Bestseller Scraper Configuration (when listtype = "musiccharts" or "bookbestsellers") ---
-	// Use the URL field as the full chart URL (including optional date path segments).
-	// offiziellecharts.de date example:  URL + "/for-date-1772209337000"
-	// officialcharts.com  date example:  URL + "/20260220/7502/"
-
+// ListChartSettings set up the chart or bestseller page of a musiccharts
+// or bookbestsellers list.
+type ListChartSettings struct {
 	// ChartEntryNodeXPath is the XPath to select each chart/bestseller entry node
 	ChartEntryNodeXPath string `comment:"XPath selector for chart/bestseller entries.\nRequired for musiccharts and bookbestsellers list types" displayname:"Chart Entry Node XPath" longcomment:"XPath expression to select each chart or bestseller entry element on the page.\nRequired for musiccharts and bookbestsellers list types.\nExample (offiziellecharts.de): '//tr[contains(@class,\"drill-down-link\")]'\nExample (officialcharts.com):  '//li[contains(@class,\"chart-item\")]'\nExample (bestsellerliste.de): '//ol[contains(@class,\"list\")]/li'" toml:"chart_entry_node_xpath"`
 
@@ -1567,9 +1766,10 @@ type ListsConfig struct {
 	//   "timestamp"               - Unix second timestamp, e.g. 1704412800
 	// Any other value is treated as a Go time layout string, e.g. "20060102" for YYYYMMDD.
 	ChartDateFormat string `comment:"How to format the date in the URL.\n'timestamp_ms' = Unix ms, 'timestamp' = Unix s, or a Go time layout like '20060102'" displayname:"Chart Date Format" longcomment:"Controls how the date value is formatted when building the date-specific URL.\nSpecial values:\n  'timestamp_ms' or empty - Unix millisecond timestamp (e.g. 1704412800000)\n  'timestamp'             - Unix second timestamp   (e.g. 1704412800)\nAny other value is used as a Go time.Format layout string:\n  '20060102' for YYYYMMDD  (officialcharts.com)\n  '2006-01-02' for ISO date\nDefault: 'timestamp_ms' (empty)" toml:"chart_date_format"`
+}
 
-	// --- IRC announce feed (when listtype = "irc") ---
-
+// ListIRCSettings set up the IRC announce channel of an irc list.
+type ListIRCSettings struct {
 	// IRCServer is the IRC server address in host:port form (e.g. "irc.tracker.org:6697").
 	IRCServer string `comment:"IRC server address as host:port (for type 'irc').\nExample: 'irc.tracker.org:6697'" displayname:"IRC Server" longcomment:"IRC server to connect to for announce-channel monitoring (type 'irc').\nFormat is host:port, e.g. 'irc.tracker.org:6697'.\nUse the TLS port (commonly 6697) together with irc_use_tls = true." toml:"irc_server"`
 
@@ -1671,6 +1871,10 @@ type IndexersConfig struct {
 	// TimeoutSeconds is the timeout in seconds for queries
 	TimeoutSeconds uint16 `comment:"Maximum time to wait for indexer responses (in seconds).\nRequests taking longer than this will be" displayname:"Request Timeout Seconds" longcomment:"Maximum time to wait for indexer responses (in seconds).\nRequests taking longer than this will be cancelled.\nSet higher for slow indexers, lower for fast ones.\nToo low causes timeouts, too high delays error detection.\nTypical range: 30-120 seconds depending on indexer performance.\nExample: 60 for average indexers, 120 for slow ones\nDefault: 60" toml:"timeout_seconds"`
 
+	// Protocol is usenet or torrent ("" guessed from the URL: torznab or
+	// torrent in it means torrent).
+	Protocol string `comment:"usenet or torrent; empty: guessed from the URL (torznab or torrent in it: torrent)." displayname:"Protocol" longcomment:"What the indexer finds: usenet (NZB files) or torrent.\nEmpty: guessed from the URL - torznab or torrent in it means torrent, else usenet.\nSet it for indexers whose URL doesn't tell, such as Prowlarr or Jackett ones.\nUsed for prefer_protocol of the qualities and to send releases only to a fitting download client." toml:"protocol"`
+
 	TrustWithIMDBIDs bool `comment:"trust indexer imdb ids - can be problematic for RSS scans - some indexers tag wrong"                       displayname:"Trust Indexer IMDB IDs" toml:"trust_with_imdb_ids"`
 	TrustWithTVDBIDs bool `comment:"Trust TVDB IDs provided by this indexer for TV show identification.\nWhen true, indexer-provided TVDB IDs" displayname:"Trust Indexer TVDB IDs" toml:"trust_with_tvdb_ids" longcomment:"Trust TVDB IDs provided by this indexer for TV show identification.\nWhen true, indexer-provided TVDB IDs are used for matching.\nWhen false, titles are used for matching instead of IDs.\nSome indexers provide incorrect TVDB IDs, especially in RSS feeds.\nDisable if you notice incorrect TV show matches from this indexer.\nDefault: false (don't trust indexer TVDB IDs)"`
 
@@ -1715,12 +1919,20 @@ type PathsConfig struct {
 	AllowedBookExtensionsNoRename []string `comment:"List of ebook file extensions that will be copied but NOT renamed.\nThese files are preserved" displayname:"Book Extensions No Rename" longcomment:"List of ebook file extensions that will be copied but NOT renamed.\nThese files are preserved with their original names.\nInclude the dot (.) prefix for each extension.\nExample: ['.txt', '.original.pdf']" multiline:"true" toml:"allowed_book_extensions_no_rename"`
 	// AllowedBookExtensionsNoRenameLen is the number of book extensions not to rename
 	AllowedBookExtensionsNoRenameLen int `toml:"-"`
+	// AllowedComicExtensions lists the allowed comic file extensions
+	AllowedComicExtensions []string `comment:"List of comic file extensions.\nThese files are considered main media files for comics. Empty: .cbz, .cbr, .cb7, .pdf, .epub" displayname:"Allowed Comic Extensions" toml:"allowed_comic_extensions"`
+	// AllowedComicExtensionsLen is the number of allowed comic extensions
+	AllowedComicExtensionsLen int `toml:"-"`
+	// AllowedComicExtensionsNoRename lists comic extensions that should not be renamed
+	AllowedComicExtensionsNoRename []string `comment:"List of comic file extensions that will be copied but NOT renamed." displayname:"Comic Extensions (No Rename)" toml:"allowed_comic_extensions_no_rename"`
+	// AllowedComicExtensionsNoRenameLen is the number of comic extensions not to rename
+	AllowedComicExtensionsNoRenameLen int `toml:"-"`
 	// Blocked lists strings that will block processing of files
 	Blocked []string `comment:"List of strings that prevent file processing when found in filenames or paths.\nFiles containing any" displayname:"Blocked File Patterns" longcomment:"List of strings that prevent file processing when found in filenames or paths.\nFiles containing any of these strings will be completely ignored.\nUse for blocking unwanted content, file types, or release groups.\nStrings are case-insensitive and can be partial matches.\nExample: ['sample', 'trailer', 'RARBG', 'password']" multiline:"true" toml:"blocked"`
 	// BlockedLen is the number of blocked strings
 	BlockedLen int `toml:"-"`
 	// Upgrade indicates if media should be upgraded
-	Upgrade bool `comment:"Enable automatic quality upgrades for media in this path.\nWhen true, the system will search for better quality versions of existing files" displayname:"Enable Quality Upgrades" longcomment:"Enable automatic quality upgrades for media in this path.\nWhen true, the system will search for better quality versions of existing files.\nUpgrades happen based on quality profiles (resolution, codec, etc.).\nWhen false, no upgrade searches are performed for this path.\nDefault: false" toml:"upgrade"`
+	Upgrade bool `comment:"Enable automatic quality upgrades for media in this path.\nWhen true, the system will search for better quality versions of existing files" displayname:"Enable Quality Upgrades" longcomment:"Enable automatic quality upgrades for media in this path.\nWhen true, the system will search for better quality versions of existing files.\nUpgrades happen based on quality profiles (resolution, codec, etc.).\nWhen false, no upgrade searches are performed for this path.\nIt counts on a media group's first data path (its library), like upgrade_scan_interval.\nDefault: false; new paths get true" toml:"upgrade"`
 	// MinSize is the minimum media size in MB for searches
 	MinSize int `comment:"Minimum file size in megabytes for search filtering.\nReleases smaller than this size will be rejected" displayname:"Minimum File Size MB" longcomment:"Minimum file size in megabytes for search filtering.\nReleases smaller than this size will be rejected during searches.\nHelps filter out low-quality releases, samples, and fake files.\nSet to 0 to disable minimum size filtering.\nTypical values: 100MB for TV episodes, 1000MB for movies\nExample: 500 for 500MB minimum" toml:"min_size"`
 	// MaxSize is the maximum media size in MB for searches
@@ -1924,6 +2136,36 @@ type QualityConfig struct {
 	// UseForPriorityMinDifference is the min difference to use a release for upgrade
 	UseForPriorityMinDifference int `comment:"Minimum priority score difference required to trigger an upgrade.\nOnly releases with priority scores this much" displayname:"Minimum Priority Upgrade Difference" longcomment:"Minimum priority score difference required to trigger an upgrade.\nOnly releases with priority scores this much higher will replace existing files.\nHigher values make upgrades more selective, lower values more aggressive.\nSet to 0 to upgrade for any improvement, however small.\nHelps prevent excessive upgrading for marginal improvements.\nTypical values: 0-50, where 0 = any improvement, 20 = significant improvement only\nDefault: 0 (upgrade for any improvement)" toml:"use_for_priority_min_difference"`
 
+	// DelayMinutes holds back releases younger than this
+	DelayMinutes uint16 `comment:"Minutes a release must be up before it is downloaded (0 = at once)" displayname:"Release Delay (Minutes)" longcomment:"Releases younger than this (by their publish date) are passed over; a later search takes them.\nGives a fresh Usenet post time to reach every server, and better releases time to appear.\nDefault: 0" toml:"delay_minutes"`
+
+	// WaitForCutoffHours waits for a release reaching the cutoff
+	WaitForCutoffHours uint16 `comment:"Hours to wait for a release reaching the cutoff before taking the best one found (0 = take it at once)" displayname:"Wait For Cutoff Quality (Hours)" longcomment:"While the best acceptable release of an item stays below cutoff_quality/cutoff_resolution, the download waits until the oldest acceptable release is this many hours old; then the best one found is downloaded.\nA release reaching the cutoff is downloaded at once.\nDefault: 0" toml:"wait_for_cutoff_hours"`
+
+	// PreferProtocol is the protocol whose releases come first ("" none).
+	PreferProtocol string `comment:"usenet or torrent: releases of this protocol are taken first; empty: no preference." displayname:"Preferred Protocol" longcomment:"usenet or torrent: an accepted release of this protocol is taken before releases of the other one,\nwhatever their priority. Empty: no preference (the best release wins).\nSee prefer_protocol_wait_hours for how long the other protocol waits." toml:"prefer_protocol"`
+
+	// PreferProtocolWaitHours holds back releases of the other protocol.
+	PreferProtocolWaitHours uint16 `comment:"Hours a release of the other protocol waits for one of the preferred (0 = takes it at once)." displayname:"Wait For Preferred Protocol (Hours)" longcomment:"With prefer_protocol: a release of the other protocol is only taken once it is out this many hours\n(from its publish date, the oldest of the title) and still no release of the preferred protocol was found.\n0: taken at once when there is no preferred one." toml:"prefer_protocol_wait_hours"`
+
+	// MinSeeders rejects torrents with fewer seeders
+	MinSeeders int `comment:"Minimum seeders of a torrent release (0 = no check)" displayname:"Minimum Seeders" longcomment:"Torrent releases (torznab) with fewer seeders are rejected; releases whose indexer reports no seeders pass.\nDefault: 0" toml:"min_seeders"`
+
+	// CheckNzbContents reads the NZB of a release before it is sent
+	CheckNzbContents bool `comment:"Read the NZB of a release before sending it: its size when the indexer gave none, and its files" displayname:"Check NZB Contents" longcomment:"Before a Usenet release is sent to the download client, its NZB is fetched: a release without a size gets its size from the NZB (and must fit the size limits of its path), and a release containing a file of blocked_release_files is rejected (the next best one is tried).\nCosts one NZB download per release sent.\nDefault: false" toml:"check_nzb_contents"`
+
+	// WaitForHomeRelease holds a movie's missing search until its home release
+	WaitForHomeRelease bool `comment:"Search missing movies only from shortly before their digital or disc release (TMDB dates)" displayname:"Wait For Home Release" longcomment:"The scheduled missing searches of a movie start home_release_days_before days before its earliest digital or physical release (from TMDB, filled when a movie is added or refreshed).\nA movie without those dates waits until theatrical_to_home_days after its theatrical release (0: no wait).\nThe RSS search and manual searches are not held back.\nDefault: false" toml:"wait_for_home_release"`
+
+	// HomeReleaseDaysBefore starts the search before the home release
+	HomeReleaseDaysBefore uint16 `comment:"Days before the digital or disc release the search of a movie starts (wait_for_home_release)" displayname:"Search Days Before Home Release" toml:"home_release_days_before"`
+
+	// TheatricalToHomeDays estimates the home release without TMDB dates
+	TheatricalToHomeDays uint16 `comment:"Days after the theatrical release a movie without home release dates is searched from (wait_for_home_release; 0 = at once)" displayname:"Theatrical To Home Release (Days)" longcomment:"Used when TMDB has no digital or physical release date for a movie.\nTypical: 45-90.\nDefault: 0" toml:"theatrical_to_home_days"`
+
+	// BlockedReleaseFiles are file extensions a release must not contain
+	BlockedReleaseFiles []string `comment:"File extensions a release must not contain (check_nzb_contents)" displayname:"Blocked Release Files" longcomment:"Extensions of files that mark a fake or harmful release; with check_nzb_contents a release containing one is rejected.\nDefault (empty): .exe, .lnk, .scr, .bat, .cmd, .vbs, .js, .msi, .com, .pif" toml:"blocked_release_files"`
+
 	// UseForPriorityAudioFormat indicates if audio format should be used for priority (music/audiobooks)
 	UseForPriorityAudioFormat bool `comment:"Include audio format in priority calculations for music/audiobooks.\nWhen true, lossless formats (FLAC) get higher priority than lossy (MP3)." displayname:"Use Audio Format For Priority" longcomment:"Include audio format in priority calculations for music/audiobooks.\nWhen true, lossless formats (FLAC, ALAC, WAV) get higher priority than lossy (MP3, AAC, OGG).\nHelps automatically prefer lossless audio over compressed formats.\nRecommended for audiophiles who want the highest quality audio.\nDefault: false, Recommended: true for music" toml:"use_for_priority_audio_format"`
 	// UseForPriorityAudioBitrate indicates if audio bitrate should be used for priority (music/audiobooks)
@@ -1933,7 +2175,7 @@ type QualityConfig struct {
 	// WantedAudioFormatsLen is the length of the WantedAudioFormats slice
 	WantedAudioFormatsLen int `toml:"-"`
 	// MinAudioBitrate is the minimum audio bitrate in kbps to accept (0 = no minimum)
-	MinAudioBitrate int `comment:"Minimum audio bitrate in kbps to accept (0 = no minimum).\nReleases below this bitrate will be rejected." displayname:"Minimum Audio Bitrate" longcomment:"Minimum audio bitrate in kbps to accept (0 = no minimum).\nReleases below this bitrate will be rejected.\nTypical values: 128, 192, 256, 320 for lossy; 0 for lossless (varies).\nDefault: 0 (no minimum)" toml:"min_audio_bitrate"`
+	MinAudioBitrate int `comment:"Minimum audio bitrate in kbps to accept (0 = no minimum).\nReleases below this bitrate will be rejected." displayname:"Minimum Audio Bitrate" longcomment:"Minimum audio bitrate in kbps to accept (0 = no minimum).\nReleases naming a lower bitrate (e.g. 192kbps) are rejected; releases naming none and lossless ones pass.\nTypical values: 128, 192, 256, 320 for lossy; 0 for lossless (varies).\nDefault: 0 (no minimum)" toml:"min_audio_bitrate"`
 	// PreferLossless indicates if lossless audio formats should be preferred over lossy
 	PreferLossless bool `comment:"Prefer lossless audio formats (FLAC, ALAC) over lossy (MP3, AAC).\nLossless releases will get priority bonus." displayname:"Prefer Lossless Audio" longcomment:"Prefer lossless audio formats (FLAC, ALAC, WAV) over lossy (MP3, AAC, OGG).\nLossless releases will get a significant priority bonus.\nUseful for maintaining an audiophile-quality music library.\nDefault: false, Recommended: true for music" toml:"prefer_lossless"`
 }
@@ -2172,6 +2414,24 @@ type Conf struct {
 }
 
 // GetMediaListsEntryListID returns the index position of the list with the given
+// TitleRegionAllowed reports whether alternate titles of the region (IMDb
+// or Trakt country code) are wanted: metadata_title_languages lists it, or
+// is empty. UK stands for GB, which IMDb and Trakt write.
+func (cfgp *MediaTypeConfig) TitleRegionAllowed(region string) bool {
+	if cfgp.MetadataTitleLanguagesLen == 0 {
+		return true
+	}
+
+	for _, l := range cfgp.MetadataTitleLanguages {
+		if strings.EqualFold(l, region) ||
+			(strings.EqualFold(l, "UK") && strings.EqualFold(region, "GB")) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // name in the MediaTypeConfig. Returns -1 if no match is found.
 func (cfgp *MediaTypeConfig) GetMediaListsEntryListID(listname string) int {
 	if listname == "" {
@@ -2325,4 +2585,104 @@ func (ind *IndexersConfig) Getlistbyindexer() *ListsConfig {
 	}
 
 	return nil
+}
+
+// ExportConfig is an export ([[export]]): the movies or series of a source
+// written to a target, adding what the target lacks or (sync) also
+// removing what the source doesn't have.
+type ExportConfig struct {
+	// Name identifies the export.
+	Name string `comment:"Unique name of the export." displayname:"Name" longcomment:"Unique name of the export; the Exports page and the log name it." toml:"name"`
+
+	// Enabled runs the export on its interval and allows running it by hand.
+	Enabled bool `comment:"Run the export (on its interval, or by hand on the Exports page)." displayname:"Enabled" longcomment:"Run the export: on its interval, or by hand on the Exports page." toml:"enabled"`
+
+	// MediaType is what is exported: movie or series.
+	MediaType string `comment:"What is exported: movie, series, music or audiobook." displayname:"Media Type" longcomment:"What is exported: movie, series, music (albums) or audiobook.\nMovies are matched by IMDb ID, series by TheTVDB ID.\nmusic and audiobook: from the database, media lists or a playlist, to csv, json, m3u or pls only." toml:"media_type"`
+
+	// Source is where the titles come from.
+	Source string `comment:"Where the titles come from: database, media_lists, list or playlist." displayname:"Source" longcomment:"Where the titles come from:\n- database: every movie or series of the media groups (source_groups; empty: all)\n- media_lists: the media lists named in source_lists\n- list: what the [[lists]] entry source_list holds (its source, e.g. a Trakt or IMDb list)\n- playlist: a playlist of the web interface (source_playlist, \"owner/name\")" toml:"source"`
+
+	// SourceGroups are the media groups of the database source.
+	SourceGroups []string `comment:"Media groups the database source takes (e.g. movie_EN); empty: all of the media type." displayname:"Source Media Groups" longcomment:"Media groups the database source takes, by their name with prefix (movie_EN, serie_DE).\nEmpty: all groups of the media type." toml:"source_groups"`
+
+	// SourceLists are the media lists of the media_lists source.
+	SourceLists []string `comment:"Media list names the media_lists source takes." displayname:"Source Media Lists" longcomment:"Names of the media lists ([[media.*.lists]] name) the media_lists source takes." toml:"source_lists"`
+
+	// SourceList is the [[lists]] entry of the list source.
+	SourceList string `comment:"[[lists]] name whose source the list source reads." displayname:"Source List" longcomment:"Name of the [[lists]] entry whose source (Trakt list, IMDb list, TMDB list, ...) the list source reads." toml:"source_list"`
+
+	// SourcePlaylist is the playlist ("owner/name") of the playlist source.
+	SourcePlaylist string `comment:"Playlist of the playlist source: owner/name." displayname:"Source Playlist" longcomment:"Playlist of the web interface the playlist source takes, as owner/name (e.g. anna/Weekend).\nIts movies and series (episodes count as their series) are exported." toml:"source_playlist"`
+
+	// SourceFilter narrows the database and media list sources.
+	SourceFilter string `comment:"Which entries of the database and media_lists sources: all, downloaded or missing." displayname:"Source Filter" longcomment:"Which entries of the database and media_lists sources are exported:\n- all (default)\n- downloaded: with a file (series: with an episode file)\n- missing: without" toml:"source_filter"`
+
+	// The filters narrow the database and media_lists sources further; each
+	// is a list whose values are alternatives ("any of"), the filters all
+	// have to match.
+
+	// FilterGenres keeps the entries of one of these genres.
+	FilterGenres []string `comment:"Only entries of one of these genres (database and media_lists sources)." displayname:"Filter Genres" longcomment:"Only entries with one of these genres (database and media_lists sources), as the metadata names them.\nAudiobooks have no genres.\nExample: ['Music', 'Musical'] for a playlist of music films\nEmpty: all genres." multiline:"true" toml:"filter_genres"`
+
+	// FilterYears keeps the entries of one of these years or ranges.
+	FilterYears []string `comment:"Only entries of these years or year ranges (2005, 1990-1999, -1980, 2010-)." displayname:"Filter Years" longcomment:"Only entries from one of these years or ranges (database and media_lists sources): a year (2005), a range (1990-1999) or an open range (-1980: up to 1980, 2010-: from 2010).\nExample: ['1980-1989', '1995']\nEmpty: all years." multiline:"true" toml:"filter_years"`
+
+	// FilterWatched keeps the watched or the unwatched entries of an account.
+	FilterWatched string `comment:"Only entries filter_account watched (heard) completely, or those it didn't: watched, unwatched or empty." displayname:"Filter Watched" longcomment:"watched: only entries whose files filter_account played to the end (heard, for music and audiobooks); unwatched: only the others; empty: all.\nDatabase and media_lists sources." toml:"filter_watched"`
+
+	// FilterAccount is the account of filter_watched.
+	FilterAccount string `comment:"Account whose watched state filter_watched uses (default: admin)." displayname:"Filter Account" longcomment:"The account whose played files filter_watched looks at.\nDefault: admin (the built-in login)." toml:"filter_account"`
+
+	// FilterFolders keeps the entries with a file below one of these folders.
+	FilterFolders []string `comment:"Only entries with files below one of these folders (paths as the server sees them)." displayname:"Filter Folders" longcomment:"Only entries with a file below one of these folders, as the server sees them (database and media_lists sources). The m3u and pls targets take only the files below them.\nExample: ['/data/Music/Soundtracks']\nEmpty: all folders." multiline:"true" toml:"filter_folders"`
+
+	// FilterPeople keeps the entries with one of these people.
+	FilterPeople []string `comment:"Only entries with one of these people: cast (movies, series), artist (music), author (audiobooks)." displayname:"Filter Cast / Artist / Author" longcomment:"Only entries with one of these people (database and media_lists sources): a cast member for movies and series, an artist for music, an author for audiobooks. Full names, case does not matter.\nExample: ['Candace Cameron Bure', 'Lacey Chabert']\nEmpty: everyone." multiline:"true" toml:"filter_people"`
+
+	// Target is where the titles go.
+	Target string `comment:"Where the titles go: list, csv, json, letterboxd, m3u, pls, plex_playlist, jellyfin_playlist or emby_playlist." displayname:"Target" longcomment:"Where the titles go:\n- list: the [[lists]] entry target_list (types tmdblist, tmdbshowlist, traktpublicmovielist, traktpublicshowlist,\n  plexwatchlist, jellyfinwatchlist, embywatchlist: their account settings say which list)\n- csv: target_file with imdb_id, tvdb_id, title, year\n- json: target_file as a JSON array\n- letterboxd: target_file in Letterboxd's import format (movies)\n- m3u / pls: target_file as a playlist of the titles' files (with a playlist source every item: movies, episodes, tracks, audiobooks), paths mapped by path_map\n- plex_playlist / jellyfin_playlist / emby_playlist: playlist_name on the server of the general settings (titles the server has)" toml:"target"`
+
+	// TargetList is the [[lists]] entry of the list target.
+	TargetList string `comment:"[[lists]] name the list target writes to." displayname:"Target List" longcomment:"Name of the [[lists]] entry the list target writes to; its type and account settings say where." toml:"target_list"`
+
+	// TargetFile is the file of the csv, json, letterboxd, m3u and pls targets.
+	TargetFile string `comment:"File of the csv, json, letterboxd, m3u and pls targets." displayname:"Target File" longcomment:"Path of the file the csv, json, letterboxd, m3u and pls targets write (replaced on every run), on the server.\nFor m3u, a name ending in .m3u8 tells players it is UTF-8." toml:"target_file"`
+
+	// PathMap maps the server's paths to those of the system a playlist file
+	// (m3u, pls) is played on.
+	PathMap []string `comment:"m3u and pls: map the server's folders to the playing system's: 'server path=target path'." displayname:"Path Map" longcomment:"For the m3u and pls targets: the playlist is played on another system (a PC, a TV, a NAS share), which sees the files under other paths.\nEach entry maps the beginning of a path: 'server path=target path'; the longest that fits wins, paths without one stay as they are.\nIn Docker the server path is the container's.\nExample: ['/data2=\\\\nas\\archive', '/data/EN_Series=Z:\\EN_Series', '/data/DE_Series=/mnt/tv/de']" multiline:"true" toml:"path_map"`
+
+	// PathStyle is how the playlist writes paths.
+	PathStyle string `comment:"m3u and pls: auto, windows or posix paths." displayname:"Path Style" longcomment:"How the m3u and pls targets write paths:\n- auto (default): backslashes when the mapped path is a Windows one (a drive letter like Z: or a share like \\\\nas), else as they are\n- windows: backslashes and CRLF line ends\n- posix: forward slashes" toml:"path_style"`
+
+	// PlaylistPerFolder writes a playlist per series, artist and album, or author and book.
+	PlaylistPerFolder bool `comment:"m3u and pls: also one playlist per series (series), per artist and per album (music), per author and per book (audiobooks)." displayname:"One Playlist per Folder" longcomment:"m3u and pls: besides target_file, one playlist per series (series), per artist and per album (music) or per author and per book (audiobooks), in the folder of target_file, named after them with its extension (Artist.m3u8, Artist - Album.m3u8). Ignored for movies." toml:"playlist_per_folder"`
+
+	// PlaylistName is the playlist of the plex_playlist and jellyfin_playlist targets.
+	PlaylistName string `comment:"Playlist name on Plex or Jellyfin (created when missing)." displayname:"Playlist Name" longcomment:"Name of the playlist on the Plex or Jellyfin server; created when missing." toml:"playlist_name"`
+
+	// JellyfinUser owns the Jellyfin playlist.
+	JellyfinUser string `comment:"Jellyfin or Emby user that owns the playlist." displayname:"Jellyfin / Emby User" longcomment:"Jellyfin or Emby user the playlist is created for (jellyfin_playlist, emby_playlist)." toml:"jellyfin_user"`
+
+	// Mode is add or sync.
+	Mode string `comment:"add: only add what the target lacks; sync: also remove what the source doesn't have." displayname:"Mode" longcomment:"add (default): only add what the target lacks.\nsync: also remove from the target what the source doesn't have.\nFiles are written whole either way." toml:"mode"`
+
+	// Interval is how often the export runs.
+	Interval string `comment:"How often the export runs, e.g. 12h or 1d; empty: only by hand." displayname:"Interval" longcomment:"How often the export runs (minutes m, hours h, days d), e.g. 12h or 1d.\nEmpty: only by hand on the Exports page." toml:"interval"`
+}
+
+// Torrent reports whether the indexer finds torrents: protocol, else its
+// URL (torznab or torrent in it).
+func (c *IndexersConfig) Torrent() bool {
+	switch strings.ToLower(c.Protocol) {
+	case "torrent":
+		return true
+	case "usenet":
+		return false
+	}
+
+	u := strings.ToLower(c.URL)
+
+	return strings.Contains(u, "torznab") || strings.Contains(u, "torrent")
 }

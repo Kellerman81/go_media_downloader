@@ -404,7 +404,7 @@ func HandleTestListConnection(c *gin.Context) {
 
 		c.String(http.StatusOK, renderAlert("Connection succeeded.", "success"))
 
-	case listType == "jellyfinwatchlist":
+	case listType == "jellyfinwatchlist" || listType == "embywatchlist":
 		serverURL := strings.TrimSpace(c.PostForm("jellyfinserverurl"))
 		token := strings.TrimSpace(c.PostForm("jellyfintoken"))
 

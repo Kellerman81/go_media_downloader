@@ -257,7 +257,7 @@ func TestListedLanguage(t *testing.T) {
 			},
 			Series: []config.MediaTypeConfig{group("X", "de", "X List")},
 		},
-		Lists:     []config.ListsConfig{{Name: "listA"}},
+		Lists:     []config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "listA"}}},
 		Paths:     []config.PathsConfig{{Name: "alpha"}},
 		Quality:   []config.QualityConfig{{Name: "HD"}},
 		Scheduler: []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}},

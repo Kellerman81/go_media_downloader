@@ -2,12 +2,17 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
@@ -17,20 +22,38 @@ import (
 	"maragu.dev/gomponents/html"
 )
 
-// A requestinguser's Add Media call creates the list entry as for an admin,
-// but held back from searching (dont_search) and recorded in
-// media_requests, until an admin approves it on the Requests page.
+// A requestinguser's Add Media call isn't run: it is stored in
+// media_requests with the title, year and external id it names, and run
+// (as the approving admin) when an admin approves it on the Requests page.
 
 // requestListField is the form field naming the target list, per kind.
 var requestListField = map[string][]string{
-	"movie":  {"movie_list", "manualMovie_list"},
-	"series": {"series_list", "manualSeries_list"},
-	"book": {
-		"book_list",
-		"manualBook_list",
-	},
+	"movie":     {"movie_list", "manualMovie_list"},
+	"series":    {"series_list", "manualSeries_list"},
+	"comic":     {"comic_list"},
+	"book":      {"book_list", "manualBook_list"},
 	"audiobook": {"audiobook_list", "manualAudiobook_list"},
 	"album":     {"music_list"},
+}
+
+// requestQualityField is the form field naming the quality profile, per
+// kind (the others take the list's).
+var requestQualityField = map[string][]string{
+	"movie":     {"movie_quality_profile", "manualMovie_quality_profile"},
+	"series":    {"series_quality_profile"},
+	"book":      {"book_quality_profile", "manualBook_quality_profile"},
+	"audiobook": {"audiobook_quality_profile", "manualAudiobook_quality_profile"},
+}
+
+// requestHandlers are the Add Media handlers by route, to run a request's
+// call when it is approved.
+var requestHandlers = map[string]gin.HandlerFunc{}
+
+// postRequestable registers an Add Media route whose calls are requests
+// for non-admins.
+func postRequestable(r gin.IRoutes, path, kind string, h gin.HandlerFunc) {
+	requestHandlers[path] = h
+	r.POST(path, requestable(kind, path, h))
 }
 
 // bufferedWriter holds a handler's response so it can be changed before it
@@ -49,10 +72,9 @@ func (w *bufferedWriter) Status() int                       { return w.status }
 func (w *bufferedWriter) Written() bool                     { return w.body.Len() > 0 }
 func (w *bufferedWriter) Size() int                         { return w.body.Len() }
 
-// requestable wraps an Add Media handler of one kind: for a non-admin
-// (with the request feature) the entries it creates are held back as
-// requests.
-func requestable(kind string, h gin.HandlerFunc) gin.HandlerFunc {
+// requestable wraps an Add Media handler of one kind: an admin's call runs
+// it, a non-admin's (with the request feature) is stored as a request.
+func requestable(kind, route string, h gin.HandlerFunc) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		acc := accessOf(c)
 		if acc.Admin() {
@@ -61,77 +83,246 @@ func requestable(kind string, h gin.HandlerFunc) gin.HandlerFunc {
 			return
 		}
 
+		if err := c.Request.ParseForm(); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+
+			return
+		}
+
+		form := c.Request.PostForm
+		form.Del("csrf_token")
+
 		var listname string
 
 		for _, f := range requestListField[kind] {
-			if v := strings.TrimSpace(c.PostForm(f)); v != "" {
+			if v := strings.TrimSpace(form.Get(f)); v != "" {
 				listname = v
 			}
 		}
 
-		before := database.MaxEntryID(kind)
+		if listname == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": t("Select a list first")})
 
-		orig := c.Writer
-		buf := &bufferedWriter{ResponseWriter: orig, status: http.StatusOK}
+			return
+		}
 
-		c.Writer = buf
+		title, year, external := requestInfo(kind, form)
+		if title == "" {
+			title = external
+		}
 
-		h(c)
-
-		c.Writer = orig
-
-		var held []string
-
-		if buf.status == http.StatusOK && listname != "" {
-			k := libKindByType(kind)
-
-			for _, id := range database.NewEntryIDs(kind, before, &listname) {
-				title := ""
-				if it := loadLibraryItem(k, new(uint64(id))); it != nil {
-					title = it.Title
-				}
-
-				r := database.MediaRequest{
-					Username: acc.Name,
-					Kind:     kind,
-					EntryID:  id,
-					Listname: listname,
-					Title:    title,
-				}
-				if err := database.HoldMediaRequest(&r); err == nil {
-					held = append(held, title)
-					notifyAccountEvent(c, providers.EventRequested, "/api/admin/requests",
-						&accountEvent{List: listname, User: acc.Name, Type: kind, Title: title})
-				}
+		r := database.MediaRequest{
+			Username:   acc.Name,
+			Kind:       kind,
+			Listname:   listname,
+			Title:      title,
+			Year:       year,
+			ExternalID: external,
+			AddRoute:   route,
+			AddForm:    form.Encode(),
+		}
+		if err := database.AddMediaRequest(&r); err != nil {
+			msg := err.Error()
+			if errors.Is(err, database.ErrRequestOpen) {
+				msg = tf("%s is requested already: an admin has to approve it.", title)
 			}
+
+			c.JSON(http.StatusConflict, gin.H{"error": msg})
+
+			return
 		}
 
-		body := buf.body.Bytes()
-
-		if len(held) > 0 {
-			body, _ = json.Marshal(gin.H{"success": "Requested: " + strings.Join(held, ", ") +
-				". An admin has to approve it before it is searched."})
-		}
-
-		for k, v := range buf.Header() {
-			orig.Header()[k] = v
-		}
-
-		orig.WriteHeader(buf.status)
-
-		_, _ = orig.Write(body)
+		notifyAccountEvent(
+			c,
+			providers.EventRequested,
+			"/api/admin/inbox#inbox-requests",
+			&accountEvent{List: listname, User: acc.Name, Type: kind, Title: title},
+		)
+		c.JSON(http.StatusOK, gin.H{
+			"success": tf("Requested: %s. An admin has to approve it before it is added.", title),
+		})
 	}
 }
 
-// RequestsPage lists the open requests (/admin/requests, admins).
-func RequestsPage(c *gin.Context) {
-	renderPageIn(c, "Requests", true, html.Div(html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader(
-			"fa-solid fa-inbox",
-			"Requests",
-			"Media requesting users added. It is in their list but not searched until you approve it; rejecting removes it again.",
-		),
-		html.Div(html.ID("requestsContent"), renderRequests(getCSRFToken(c), ""))))
+// requestInfo is the title, year and external id ("source:id") an Add
+// Media call names. The searches' add buttons send request_title and
+// request_year with the id; the manual forms and comics have their own
+// fields, an album its release.
+func requestInfo(kind string, form url.Values) (string, int, string) {
+	first := func(fields ...string) string {
+		for _, f := range fields {
+			if v := strings.TrimSpace(form.Get(f)); v != "" {
+				return v
+			}
+		}
+
+		return ""
+	}
+
+	title := first("request_title", "manualMovie_title", "manualSeries_seriename",
+		"manualBook_title", "manualAudiobook_title", "name")
+	yearText := first("request_year", "manualMovie_year", "manualBook_year", "year",
+		"manualSeries_firstaired")
+
+	if len(yearText) > 4 {
+		yearText = yearText[:4] // a first-aired date
+	}
+
+	year, _ := strconv.Atoi(yearText)
+
+	var external string
+
+	switch {
+	case form.Get("tmdb_id") != "":
+		external = "tmdb:" + form.Get("tmdb_id")
+	case form.Get("manualMovie_imdb_id") != "":
+		external = "imdb:" + form.Get("manualMovie_imdb_id")
+	case form.Get("manualSeries_thetvdb_id") != "":
+		external = "tvdb:" + form.Get("manualSeries_thetvdb_id")
+	case form.Get("openlibrary_id") != "":
+		external = "openlibrary:" + form.Get("openlibrary_id")
+	case first("isbn", "manualBook_isbn") != "":
+		external = "isbn:" + first("isbn", "manualBook_isbn")
+	case first("asin", "manualAudiobook_asin") != "":
+		external = "asin:" + first("asin", "manualAudiobook_asin")
+	case form.Get("mbid") != "":
+		external = "musicbrainz:" + form.Get("mbid")
+	case form.Get("cv") != "":
+		external = "comicvine:" + form.Get("cv")
+	case form.Get("anilist") != "":
+		external = "anilist:" + form.Get("anilist")
+	}
+
+	if rel := form.Get("release"); kind == "album" && rel != "" {
+		var r apiexternal_v2.ReleaseSearchResult
+
+		if json.Unmarshal([]byte(rel), &r) == nil {
+			title = r.Title
+			if len(r.Artists) > 0 {
+				title = r.Artists[0].Name + " - " + r.Title
+			}
+
+			year = r.ReleaseYear
+			if year == 0 && !r.ReleaseDate.IsZero() {
+				year = r.ReleaseDate.Year()
+			}
+
+			switch {
+			case r.MusicBrainzID != "":
+				external = "musicbrainz:" + r.MusicBrainzID
+			case r.ID != "":
+				external = string(r.ProviderType) + ":" + r.ID
+			}
+		}
+	}
+
+	return title, year, external
+}
+
+// requestExternalURL is the page of a request's external id ("" none).
+func requestExternalURL(kind, external string) string {
+	src, id, ok := strings.Cut(external, ":")
+	if !ok || id == "" {
+		return ""
+	}
+
+	id = url.PathEscape(id)
+
+	switch src {
+	case "tmdb":
+		if kind == "series" {
+			return "https://www.themoviedb.org/tv/" + id
+		}
+
+		return "https://www.themoviedb.org/movie/" + id
+
+	case "imdb":
+		return "https://www.imdb.com/title/" + id + "/"
+	case "tvdb":
+		return "https://thetvdb.com/?tab=series&id=" + id
+	case "openlibrary":
+		return "https://openlibrary.org/works/" + id
+	case "isbn":
+		return "https://openlibrary.org/isbn/" + id
+	case "asin":
+		return "https://www.audible.com/pd/" + id
+	case "musicbrainz":
+		return "https://musicbrainz.org/release/" + id
+	case "comicvine":
+		return "https://comicvine.gamespot.com/volume/4050-" + id + "/"
+	case "anilist":
+		return "https://anilist.co/manga/" + id
+	}
+
+	return ""
+}
+
+// runRequest runs a pending request's Add Media call as the approving
+// admin, into listname with quality ("" keeps the call's), and returns the
+// entry it created.
+func runRequest(c *gin.Context, r *database.MediaRequest, listname, quality string) (uint, error) {
+	h := requestHandlers[r.AddRoute]
+	if h == nil {
+		return 0, fmt.Errorf("unknown add call %s", r.AddRoute)
+	}
+
+	form, err := url.ParseQuery(r.AddForm)
+	if err != nil {
+		return 0, err
+	}
+
+	for _, f := range requestListField[r.Kind] {
+		if form.Has(f) {
+			form.Set(f, listname)
+		}
+	}
+
+	if quality != "" {
+		for _, f := range requestQualityField[r.Kind] {
+			if form.Has(f) {
+				form.Set(f, quality)
+			}
+		}
+	}
+
+	req, err := http.NewRequestWithContext(
+		c.Request.Context(),
+		http.MethodPost,
+		"/api"+r.AddRoute,
+		strings.NewReader(form.Encode()),
+	)
+	if err != nil {
+		return 0, err
+	}
+
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	before := database.MaxEntryID(r.Kind)
+
+	run := c.Copy()
+
+	run.Request = req
+
+	buf := &bufferedWriter{ResponseWriter: c.Writer, status: http.StatusOK}
+
+	run.Writer = buf
+
+	h(run)
+
+	ids := database.NewEntryIDs(r.Kind, before, &listname)
+	if len(ids) > 0 {
+		return ids[0], nil
+	}
+
+	var reply struct {
+		Error string `json:"error"`
+	}
+
+	if json.Unmarshal(buf.body.Bytes(), &reply) == nil && reply.Error != "" {
+		return 0, errors.New(reply.Error)
+	}
+
+	return 0, fmt.Errorf("nothing was added to %s (HTTP %d)", listname, buf.status)
 }
 
 func renderRequests(csrf, alert string) gomponents.Node {
@@ -168,13 +359,30 @@ func renderRequests(csrf, alert string) gomponents.Node {
 		k := libKindByType(r.Kind)
 		rowID := "req" + strconv.FormatUint(uint64(r.ID), 10)
 
-		title := gomponents.Text(r.Title)
-		if k != nil {
+		label := r.Title
+		if r.Year > 0 {
+			label += " (" + strconv.Itoa(r.Year) + ")"
+		}
+
+		title := gomponents.Text(label)
+
+		switch u := requestExternalURL(r.Kind, r.ExternalID); {
+		case r.Pending() && u != "":
+			title = html.A(
+				html.Href(u),
+				html.Target("_blank"),
+				html.Rel("noopener noreferrer"),
+				html.Title(r.ExternalID),
+				gomponents.Text(label),
+				html.I(html.Class("fa-solid fa-arrow-up-right-from-square ms-1 small")),
+			)
+
+		case !r.Pending() && k != nil:
 			title = html.A(
 				html.Href(
 					"/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
 				),
-				gomponents.Text(r.Title),
+				gomponents.Text(label),
 			)
 		}
 
@@ -184,7 +392,7 @@ func renderRequests(csrf, alert string) gomponents.Node {
 			html.Td(gomponents.Text(r.Kind)),
 			html.Td(title),
 			html.Td(requestListSelect(r)),
-			html.Td(requestQualitySelect(qualities, database.RequestEntryQuality(r))),
+			html.Td(requestQualitySelect(qualities, requestQuality(r))),
 			html.Td(
 				html.Class("text-end text-nowrap"),
 				html.Button(
@@ -209,7 +417,7 @@ func renderRequests(csrf, alert string) gomponents.Node {
 					"fa-xmark",
 					"Reject",
 					r.ID,
-					"Remove "+r.Title+" from "+r.Listname+"?",
+					map[bool]string{true: "Reject the request for " + r.Title + "?", false: "Remove " + r.Title + " from " + r.Listname + "?"}[r.Pending()],
 				),
 			)))
 	}
@@ -297,23 +505,45 @@ func HandleRequestApprove(c *gin.Context) {
 		return
 	}
 
+	where := ""
+	if listname != "" && !strings.EqualFold(listname, r.Listname) {
+		where = " (moved to " + listname + ")"
+	}
+
+	// A request made since migration 57: its entry is created now.
+	if r.Pending() {
+		target := cmp.Or(listname, r.Listname)
+
+		entry, err := runRequest(c, r, target, quality)
+		if err != nil {
+			requestsReply(c, "Not approved: "+err.Error(), "danger")
+
+			return
+		}
+
+		if err := database.SetRequestEntry(r, entry, target); err != nil {
+			requestsReply(c, "Not approved: "+err.Error(), "danger")
+
+			return
+		}
+
+		listname = ""
+	}
+
 	if err := database.ApproveMediaRequest(r, listname, quality); err != nil {
 		requestsReply(c, "Not approved: "+err.Error(), "danger")
 
 		return
 	}
 
-	where := ""
-	if listname != "" && !strings.EqualFold(listname, r.Listname) {
-		where = " (moved to " + listname + ")"
-	}
-
-	providers.NotifyUser(
+	providers.NotifyUserMail(
 		r.Username,
 		providers.EventRequest,
 		"Request approved: "+r.Title,
 		r.Title+" was approved and will be searched. You get another message once it was downloaded.",
 		"/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
+		"request_approved",
+		map[string]any{"Item": r.Title},
 	)
 	requestsReply(
 		c,
@@ -331,7 +561,8 @@ func HandleRequestReject(c *gin.Context) {
 		return
 	}
 
-	if k := libKindByType(r.Kind); k != nil {
+	// An older request's entry exists already.
+	if k := libKindByType(r.Kind); k != nil && r.EntryID != 0 {
 		if err := deleteLibraryEntry(k, new(uint64(r.EntryID))); err != nil {
 			requestsReply(c, "Not removed: "+err.Error(), "danger")
 
@@ -340,23 +571,39 @@ func HandleRequestReject(c *gin.Context) {
 	}
 
 	_ = database.CloseMediaRequest(&r.ID)
-	providers.NotifyUser(
+	providers.NotifyUserMail(
 		r.Username,
 		providers.EventRequest,
 		"Request declined: "+r.Title,
-		r.Title+" was declined by an admin and removed again.",
+		r.Title+" was declined by an admin.",
 		"",
+		"request_declined",
+		map[string]any{"Item": r.Title},
 	)
+
+	if r.EntryID == 0 {
+		requestsReply(c, r.Title+" rejected.", "success")
+
+		return
+	}
+
 	requestsReply(c, r.Title+" rejected and removed from "+r.Listname+".", "success")
 }
 
-// requestConfigPrefix is the media config name prefix of a request kind.
-var requestConfigPrefix = map[string]string{
-	"movie":     "movie",
-	"series":    "serie",
-	"album":     "music",
-	"audiobook": "audiobook",
-	"book":      "book",
+// requestQuality is the quality profile a request's entry has or gets.
+func requestQuality(r *database.MediaRequest) string {
+	if !r.Pending() {
+		return database.RequestEntryQuality(r)
+	}
+
+	form, _ := url.ParseQuery(r.AddForm)
+	for _, f := range requestQualityField[r.Kind] {
+		if v := form.Get(f); v != "" {
+			return v
+		}
+	}
+
+	return ""
 }
 
 // requestGroupLists are the lists of the media group a request's list

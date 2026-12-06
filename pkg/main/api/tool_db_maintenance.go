@@ -372,6 +372,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 				),
 			),
 		),
+		renderBackupsSection(),
 	)
 }
 
@@ -405,6 +406,8 @@ func HandleDatabaseMaintenance(c *gin.Context) {
 		message, alertClass = performRepairAudioRootpaths(true)
 	case "backup":
 		message, alertClass = performBackup(c)
+		c.Header("HX-Trigger", "gmdBackups") // the Backups list reloads
+
 	case "vacuum":
 		message, alertClass = performVacuum(c)
 	case "fillimdb":

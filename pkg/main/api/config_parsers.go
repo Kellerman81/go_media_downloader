@@ -124,6 +124,8 @@ func parseMediaTypeConfig(
 	builder := NewConfigBuilder(c, fmt.Sprintf("media_main_%s_%s", mediaType, index), "")
 
 	builder.SetStringRequired(&cfg.Name, "Name").
+		SetString(&cfg.DisplayName, "DisplayName").
+		SetString(&cfg.IntroVideo, "IntroVideo").
 		SetString(&cfg.DefaultQuality, "DefaultQuality").
 		SetString(&cfg.DefaultResolution, "DefaultResolution").
 		SetString(&cfg.Naming, "Naming").
@@ -134,7 +136,8 @@ func parseMediaTypeConfig(
 		SetBool(&cfg.Structure, "Structure").
 		SetUint16(&cfg.SearchmissingIncremental, "SearchmissingIncremental").
 		SetUint16(&cfg.SearchupgradeIncremental, "SearchupgradeIncremental").
-		SetString(&cfg.AudibleRegion, "AudibleRegion")
+		SetString(&cfg.AudibleRegion, "AudibleRegion").
+		SetStringArrayFromForm(&cfg.SubtitleLanguages, "SubtitleLanguages")
 
 	return cfg, builder.Err()
 }
@@ -278,7 +281,8 @@ func parseMediaListsConfigs(
 			continue
 		}
 
-		builder.SetString(&cfg.TemplateList, "TemplateList").
+		builder.SetString(&cfg.DisplayName, "DisplayName").
+			SetString(&cfg.TemplateList, "TemplateList").
 			SetString(&cfg.TemplateQuality, "TemplateQuality").
 			SetString(&cfg.TemplateScheduler, "TemplateScheduler").
 			SetStringArrayFromForm(&cfg.IgnoreMapLists, "IgnoreMapLists").
@@ -367,8 +371,13 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetString(&updatedConfig.TimeZone, "TimeZone").
 		SetString(&updatedConfig.UserAgent, "UserAgent").
 		SetString(&updatedConfig.WebPort, "WebPort").
+		SetString(&updatedConfig.PublicURL, "PublicURL").
 		SetString(&updatedConfig.WebAPIKey, "WebAPIKey").
 		SetBool(&updatedConfig.WebPortalEnabled, "WebPortalEnabled").
+		SetBool(&updatedConfig.RegistrationEnabled, "RegistrationEnabled").
+		SetBool(&updatedConfig.SuggestionsEnabled, "SuggestionsEnabled").
+		SetInt(&updatedConfig.PasswordMinLength, "PasswordMinLength").
+		SetInt(&updatedConfig.PasswordCharClasses, "PasswordCharClasses").
 		SetBool(&updatedConfig.EnableFileWatcher, "EnableFileWatcher").
 		// LoggingSettings
 		SetString(&updatedConfig.LogLevel, "LogLevel").
@@ -400,6 +409,8 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetInt(&updatedConfig.MaxDatabaseBackups, "MaxDatabaseBackups").
 		SetBool(&updatedConfig.DatabaseBackupStopTasks, "DatabaseBackupStopTasks").
 		// MetadataSources
+		SetString(&updatedConfig.CertificationCountry, "CertificationCountry").
+		SetBool(&updatedConfig.AgeLimitShowUnrated, "AgeLimitShowUnrated").
 		SetBool(&updatedConfig.MovieMetaSourceImdb, "MovieMetaSourceImdb").
 		SetBool(&updatedConfig.MovieMetaSourceTmdb, "MovieMetaSourceTmdb").
 		SetBool(&updatedConfig.MovieMetaSourceOmdb, "MovieMetaSourceOmdb").
@@ -424,6 +435,7 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetStringFloatMap(&updatedConfig.MusicMetaSourcePenalties, "MusicMetaSourcePenalties").
 		// ProviderKeys
 		SetString(&updatedConfig.OmdbAPIKey, "OmdbAPIKey").
+		SetString(&updatedConfig.ThePornDBAPIKey, "ThePornDBAPIKey").
 		SetString(&updatedConfig.TheMovieDBApiKey, "TheMovieDBApiKey").
 		SetString(&updatedConfig.TraktClientID, "TraktClientID").
 		SetString(&updatedConfig.TraktClientSecret, "TraktClientSecret").
@@ -433,6 +445,9 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetString(&updatedConfig.AcoustIDAPIKey, "AcoustIDAPIKey").
 		SetString(&updatedConfig.LastFMAPIKey, "LastFMAPIKey").
 		SetString(&updatedConfig.TheAudioDBAPIKey, "TheAudioDBAPIKey").
+		SetString(&updatedConfig.OpenSubtitlesAPIKey, "OpenSubtitlesAPIKey").
+		SetString(&updatedConfig.OpenSubtitlesUser, "OpenSubtitlesUser").
+		SetString(&updatedConfig.OpenSubtitlesPassword, "OpenSubtitlesPassword").
 		// ProviderLimits
 		SetUint8(&updatedConfig.TraktLimiterSeconds, "TraktLimiterSeconds").
 		SetInt(&updatedConfig.TraktLimiterCalls, "TraktLimiterCalls").
@@ -489,6 +504,13 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetString(&updatedConfig.PlexToken, "PlexToken").
 		SetString(&updatedConfig.JellyfinServerURL, "JellyfinServerURL").
 		SetString(&updatedConfig.JellyfinToken, "JellyfinToken").
+		SetString(&updatedConfig.EmbyServerURL, "EmbyServerURL").
+		SetString(&updatedConfig.EmbyToken, "EmbyToken").
+		SetBool(&updatedConfig.RefreshMediaServers, "RefreshMediaServers").
+		SetStringArrayFromForm(&updatedConfig.MediaServerPathMap, "MediaServerPathMap").
+		SetStringArrayFromForm(&updatedConfig.PlexPathMap, "PlexPathMap").
+		SetStringArrayFromForm(&updatedConfig.JellyfinPathMap, "JellyfinPathMap").
+		SetStringArrayFromForm(&updatedConfig.EmbyPathMap, "EmbyPathMap").
 		// LibrarySettings
 		SetString(&updatedConfig.CoverCacheDir, "CoverCacheDir").
 		SetStringArrayFromForm(&updatedConfig.PlayerVideoProfiles, "PlayerVideoProfiles").
@@ -527,12 +549,16 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetString(&updatedConfig.WatchedSyncJellyfinUser, "WatchedSyncJellyfinUser").
 		SetString(&updatedConfig.WatchedSyncPlexDirection, "WatchedSyncPlexDirection").
 		SetString(&updatedConfig.WatchedSyncJellyfinDirection, "WatchedSyncJellyfinDirection").
+		SetString(&updatedConfig.WatchedSyncEmbyUser, "WatchedSyncEmbyUser").
+		SetString(&updatedConfig.WatchedSyncEmbyDirection, "WatchedSyncEmbyDirection").
 		SetString(&updatedConfig.WatchedSyncTraktDirection, "WatchedSyncTraktDirection").
 		SetBool(&updatedConfig.WatchedAcrossGroups, "WatchedAcrossGroups").
 		// UserNotifications
 		SetString(&updatedConfig.UserMailNotification, "UserMailNotification").
 		SetString(&updatedConfig.UserPushNotification, "UserPushNotification").
 		SetStringArrayFromForm(&updatedConfig.AdminContactNotifications, "AdminContactNotifications").
+		SetString(&updatedConfig.UploadDir, "UploadDir").
+		SetStringArrayFromForm(&updatedConfig.AdminUploadNotifications, "AdminUploadNotifications").
 
 		// ExternalTools
 		SetString(&updatedConfig.FfprobePath, "FfprobePath").
@@ -550,6 +576,7 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		// FileHandling
 		SetInt(&updatedConfig.MoveBufferSizeKB, "MoveBufferSizeKB").
 		SetBool(&updatedConfig.DisableParserStringMatch, "DisableParserStringMatch").
+		SetUint16(&updatedConfig.MinFreeSpaceGB, "MinFreeSpaceGB").
 		SetBool(&updatedConfig.UseFileBufferCopy, "UseFileBufferCopy").
 		// PhotoSettings
 		SetInt(&updatedConfig.PhotoScanHours, "PhotoScanHours").
@@ -563,7 +590,15 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetString(&updatedConfig.ScreenScraperDevPassword, "ScreenScraperDevPassword").
 		SetString(&updatedConfig.ScreenScraperUser, "ScreenScraperUser").
 		SetString(&updatedConfig.ScreenScraperPassword, "ScreenScraperPassword").
-		SetInt(&updatedConfig.GameCoverLookups, "GameCoverLookups")
+		SetInt(&updatedConfig.GameCoverLookups, "GameCoverLookups").
+		SetString(&updatedConfig.TheGamesDBKey, "TheGamesDBKey").
+		// ComicSettings
+		SetString(&updatedConfig.ComicVineKey, "ComicVineKey").
+		// BrandingSettings
+		SetString(&updatedConfig.BrandName, "BrandName").
+		SetString(&updatedConfig.BrandSubtitle, "BrandSubtitle").
+		SetString(&updatedConfig.BrandIcon, "BrandIcon").
+		SetString(&updatedConfig.BrandCSS, "BrandCSS")
 
 	return updatedConfig, builder.Err()
 }

@@ -1180,6 +1180,13 @@ func TestStringRemoveAllRunesP(t *testing.T) {
 			runes:    []byte{'!', '@', '#'},
 			expected: "teststring",
 		},
+		{
+			// Multi-byte characters stay whole (Hydra got "Gro\xc3e").
+			name:     "UTF-8 characters",
+			input:    "Basil, der Große Mäusedetektiv (1986) & mehr",
+			runes:    []byte{'&', '(', ')'},
+			expected: "Basil, der Große Mäusedetektiv 1986  mehr",
+		},
 	}
 
 	for _, tt := range tests {
@@ -1249,6 +1256,13 @@ func TestStringReplaceWith(t *testing.T) {
 			t:        ' ',
 			expected: "test test",
 		},
+		{
+			name:     "UTF-8 characters",
+			input:    "Große_Mäuse",
+			r:        '_',
+			t:        ' ',
+			expected: "Große Mäuse",
+		},
 	}
 
 	for _, tt := range tests {
@@ -1310,6 +1324,13 @@ func TestStringReplaceWithP(t *testing.T) {
 			r:        '2',
 			t:        '0',
 			expected: "10301",
+		},
+		{
+			name:     "UTF-8 characters",
+			input:    "Große_Mäuse",
+			r:        '_',
+			t:        ' ',
+			expected: "Große Mäuse",
 		},
 	}
 
@@ -1485,5 +1506,24 @@ func TestGetFieldTagsEmbedded(t *testing.T) {
 	); d["A"] != "Field A" || d["B"] != "Field B" ||
 		len(d) != 2 {
 		t.Errorf("display names: %v", d)
+	}
+}
+
+// TestGetFieldComments: the long comment, else the short one; embedded
+// structs' fields count.
+func TestGetFieldComments(t *testing.T) {
+	type inner struct {
+		Short string `comment:"short only"`
+	}
+
+	type cfg struct {
+		inner
+		Long string `comment:"short" longcomment:"long one"`
+		None string
+	}
+
+	c := GetFieldComments(&cfg{})
+	if c["Long"] != "long one" || c["Short"] != "short only" || c["None"] != "" {
+		t.Errorf("comments: %v", c)
 	}
 }

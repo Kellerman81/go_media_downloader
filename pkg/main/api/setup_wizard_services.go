@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/comicvine"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/tmdb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
@@ -58,9 +60,17 @@ var wizardServices = []wizardService{
 		get:     func(g *config.GeneralConfig) string { return g.TheMovieDBApiKey },
 		set:     func(g *config.GeneralConfig, s string) { g.TheMovieDBApiKey = s },
 		test: func(ctx context.Context, v func(string) string) (bool, string) {
+			// Either credential: the API Read Access Token goes as Bearer,
+			// the short API Key as api_key (the TMDB provider does the same).
+			key := v("tmdb")
+			if tmdb.IsReadAccessToken(key) {
+				return wizardHTTPCheck(ctx, "https://api.themoviedb.org/3/configuration",
+					map[string]string{"Authorization": "Bearer " + key}, nil)
+			}
+
 			return wizardHTTPCheck(
 				ctx,
-				"https://api.themoviedb.org/3/configuration?api_key="+url.QueryEscape(v("tmdb")),
+				"https://api.themoviedb.org/3/configuration?api_key="+url.QueryEscape(key),
 				nil,
 				nil,
 			)
@@ -244,6 +254,25 @@ var wizardServices = []wizardService{
 				nil,
 				nil,
 			)
+		},
+	},
+	{
+		key:     "comicvine",
+		label:   "Comic Vine API key",
+		section: "Comics",
+		kinds:   []string{"comic"},
+		level:   "recommended",
+		why:     "Details of comic series and their issues; manga come from AniList without a key.",
+		link:    "https://comicvine.gamespot.com/api/",
+		secret:  true,
+		get:     func(g *config.GeneralConfig) string { return g.ComicVineKey },
+		set:     func(g *config.GeneralConfig, s string) { g.ComicVineKey = s },
+		test: func(ctx context.Context, v func(string) string) (bool, string) {
+			if _, err := comicvine.SearchVolumes(ctx, v("comicvine"), "saga"); err != nil {
+				return false, err.Error()
+			}
+
+			return true, "OK"
 		},
 	},
 	{
@@ -701,16 +730,18 @@ func wizardSaveServicesStep(c *gin.Context) string {
 }
 
 // wizardLimit is a metadata service's request limit: calls per seconds and a
-// timeout.
+// timeout, with the recommended values below what the service allows (note).
 type wizardLimit struct {
 	key, label string
 	get        func(*config.GeneralConfig) (calls, seconds, timeout int)
 	set        func(g *config.GeneralConfig, calls, seconds, timeout int)
+	rec        [3]int // calls, seconds, timeout
+	note       string
 }
 
-// wizardLimits are the movie/series services' limits. 2 calls per second with
-// a 20 s timeout is what long-running setups use; music and book services
-// keep their built-in limits (MusicBrainz' 1 per second and so on).
+// wizardLimits are the movie/series services' limits; music and book
+// services keep their built-in limits (MusicBrainz' 1 per second and so
+// on).
 var wizardLimits = []wizardLimit{
 	{
 		"tmdb", "TMDb",
@@ -720,6 +751,8 @@ var wizardLimits = []wizardLimit{
 		func(g *config.GeneralConfig, c, s, t int) {
 			g.TmdbLimiterCalls, g.TmdbLimiterSeconds, g.TmdbTimeoutSeconds = c, uint8(s), uint16(t)
 		},
+		[3]int{20, 1, 20},
+		"allows about 50 calls a second",
 	},
 	{
 		"omdb", "OMDb",
@@ -729,6 +762,8 @@ var wizardLimits = []wizardLimit{
 		func(g *config.GeneralConfig, c, s, t int) {
 			g.OmdbLimiterCalls, g.OmdbLimiterSeconds, g.OmdbTimeoutSeconds = c, uint8(s), uint16(t)
 		},
+		[3]int{1, 1, 20},
+		"free keys: 1,000 calls a day",
 	},
 	{
 		"trakt", "Trakt",
@@ -742,6 +777,8 @@ var wizardLimits = []wizardLimit{
 				t,
 			)
 		},
+		[3]int{3, 1, 20},
+		"allows 1,000 calls in 5 minutes",
 	},
 	{
 		"tvdb", "TheTVDB",
@@ -751,15 +788,35 @@ var wizardLimits = []wizardLimit{
 		func(g *config.GeneralConfig, c, s, t int) {
 			g.TvdbLimiterCalls, g.TvdbLimiterSeconds, g.TvdbTimeoutSeconds = c, uint8(s), uint16(t)
 		},
+		[3]int{10, 1, 20},
+		"no published limit",
+	},
+	{
+		"tvmaze", "TVmaze",
+		func(g *config.GeneralConfig) (int, int, int) {
+			return g.TvmazeLimiterCalls, int(g.TvmazeLimiterSeconds), int(g.TvmazeTimeoutSeconds)
+		},
+		func(g *config.GeneralConfig, c, s, t int) {
+			g.TvmazeLimiterCalls, g.TvmazeLimiterSeconds, g.TvmazeTimeoutSeconds = c, uint8(
+				s,
+			), uint16(
+				t,
+			)
+		},
+		[3]int{20, 10, 20},
+		"allows 20 calls in 10 seconds",
 	},
 }
 
-// wizardLimitValues are a service's limits to show: the configured ones, the
-// recommendation where unset.
+// wizardLimitValues are a service's limits to show: the configured ones,
+// the recommendation where unset or still the first start's 1 call a second.
 func wizardLimitValues(l wizardLimit, g *config.GeneralConfig) (calls, seconds, timeout int) {
 	calls, seconds, timeout = l.get(g)
+	if calls == 0 || seconds == 0 || (calls == 1 && seconds == 1 && l.rec != [3]int{1, 1, 20}) {
+		calls, seconds = l.rec[0], l.rec[1]
+	}
 
-	return cmp.Or(calls, 2), cmp.Or(seconds, 1), cmp.Or(timeout, 20)
+	return calls, seconds, cmp.Or(timeout, l.rec[2])
 }
 
 func renderWizardLimits(g *config.GeneralConfig) gomponents.Node {
@@ -779,15 +836,34 @@ func renderWizardLimits(g *config.GeneralConfig) gomponents.Node {
 		c, s, t := wizardLimitValues(l, g)
 		p := "wizard_limit_" + l.key + "_"
 
+		rec := strconv.Itoa(
+			l.rec[0],
+		) + " / " + strconv.Itoa(
+			l.rec[1],
+		) + " s, " + strconv.Itoa(
+			l.rec[2],
+		) + " s"
+
 		rows = append(rows, html.Tr(html.Td(gomponents.Text(l.label)),
-			html.Td(num(p+"calls", c)), html.Td(num(p+"seconds", s)), html.Td(num(p+"timeout", t))))
+			html.Td(num(p+"calls", c)), html.Td(num(p+"seconds", s)), html.Td(num(p+"timeout", t)),
+			html.Td(
+				html.Class("small text-muted wiz-limit-rec"),
+				html.Data(
+					"calls",
+					strconv.Itoa(l.rec[0]),
+				),
+				html.Data("seconds", strconv.Itoa(l.rec[1])),
+				html.Data("timeout", strconv.Itoa(l.rec[2])),
+				html.Data("prefix", p),
+				gomponents.Text(rec+" ("+l.note+")"),
+			)))
 	}
 
 	return html.Div(html.Class("card mb-3"), html.Div(html.Class("card-body"),
 		html.H5(html.Class("card-title"), gomponents.Text("Request limits")),
 		html.P(html.Class("small text-muted"), gomponents.Text(
-			"How often the metadata services may be asked. Too many requests get you blocked; 2 calls per second with a 20 s timeout is a safe choice. "+
-				"Music and book services use built-in limits (MusicBrainz allows 1 call per second).",
+			"How often the metadata services may be asked. Too many requests get you blocked, too few make imports slow. "+
+				"The recommendation stays below what each service allows. Music and book services use built-in limits (MusicBrainz allows 1 call per second).",
 		)),
 		html.Table(
 			html.Class("table table-sm align-middle mb-0"),
@@ -799,10 +875,67 @@ func renderWizardLimits(g *config.GeneralConfig) gomponents.Node {
 						gomponents.Text("Per seconds"),
 					),
 					html.Th(gomponents.Text("Timeout (s)")),
+					html.Th(gomponents.Text("Recommended")),
 				),
 			),
 			html.TBody(gomponents.Group(rows)),
+		),
+		html.Button(
+			html.Type("button"),
+			html.Class("btn btn-sm btn-outline-secondary mt-2"),
+			gomponents.Attr(
+				"onclick",
+				`document.querySelectorAll('.wiz-limit-rec').forEach(function (td) {
+	['calls', 'seconds', 'timeout'].forEach(function (f) { var i = document.querySelector('[name="' + td.dataset.prefix + f + '"]'); if (i) { i.value = td.dataset[f]; } });
+})`,
+			),
+			gomponents.Text("Use the recommended limits"),
 		)))
+}
+
+// wizardImdbTypes are IMDb's title types (title.basics titleType).
+var wizardImdbTypes = [][2]string{
+	{"movie", "Movies"},
+	{"tvMovie", "TV movies"},
+	{"video", "Video releases"},
+	{"short", "Short films"},
+	{"tvSeries", "Series"},
+	{"tvMiniSeries", "Mini-series"},
+	{"tvSpecial", "TV specials"},
+	{"tvShort", "TV shorts"},
+	{"tvPilot", "Pilots"},
+	{"tvEpisode", "Episodes (very many, rarely needed)"},
+	{"videoGame", "Video games"},
+}
+
+// wizardImdbRegions are common regions of IMDb's alternate titles
+// (title.akas region: ISO 3166 codes, GB for the United Kingdom).
+var wizardImdbRegions = [][2]string{
+	{"\\N", "Original title"},
+	{"XWW", "World-wide"},
+	{"US", "USA"},
+	{"GB", "United Kingdom"},
+	{"CA", "Canada"},
+	{"AU", "Australia"},
+	{"IE", "Ireland"},
+	{"NZ", "New Zealand"},
+	{"DE", "Germany"},
+	{"AT", "Austria"},
+	{"CH", "Switzerland"},
+	{"FR", "France"},
+	{"BE", "Belgium"},
+	{"NL", "Netherlands"},
+	{"ES", "Spain"},
+	{"IT", "Italy"},
+	{"PT", "Portugal"},
+	{"BR", "Brazil"},
+	{"DK", "Denmark"},
+	{"SE", "Sweden"},
+	{"NO", "Norway"},
+	{"FI", "Finland"},
+	{"PL", "Poland"},
+	{"JP", "Japan"},
+	{"IN", "India"},
 }
 
 // wizardRecommendedImdb is the IMDb import suggestion: the title types the
@@ -811,15 +944,15 @@ func renderWizardLimits(g *config.GeneralConfig) gomponents.Node {
 func wizardRecommendedImdb(state wizardState) config.ImdbConfig {
 	cfg := config.ImdbConfig{
 		Indexedtypes:     []string{"movie", "tvMovie", "video"},
-		Indexedlanguages: []string{"US", "UK", "\\N"},
+		Indexedlanguages: []string{"US", "GB", "\\N"},
 		Indexfull:        true,
 		UseMemory:        true,
 		ImdbIDSize:       12000000,
 	}
 
 	for _, d := range wizardEnabledGroups(state) {
-		if d.key == "series" {
-			cfg.Indexedtypes = append(cfg.Indexedtypes, "tvSeries")
+		if d.key == "series" && !slices.Contains(cfg.Indexedtypes, "tvSeries") {
+			cfg.Indexedtypes = append(cfg.Indexedtypes, "tvSeries", "tvMiniSeries")
 		}
 
 		if d.qualityKind == "video" && wizardDefaultLang(d, state.Groups[d.key].Name) == "de" &&
@@ -860,38 +993,28 @@ func renderWizardImdb(state wizardState) gomponents.Node {
 		html.P(html.Class("small text-muted"), gomponents.Text(
 			"A local copy of IMDb's title lists matches releases to movies and series without asking a service. It is imported by init_imdb (System Tools) on its schedule.",
 		)),
-		html.Div(html.Class("row"),
-			html.Div(
-				html.Class("col-md-6 mb-2"),
-				html.Label(html.Class("form-label mb-1"), gomponents.Text("Title types")),
-				html.Input(
-					html.Type("text"),
-					html.Class("form-control"),
-					html.Name("wizard_imdb_types"),
-					html.Value(strings.Join(rec.Indexedtypes, ", ")),
-				),
-				html.Div(
-					html.Class("form-text"),
-					gomponents.Text("movie, tvMovie, tvSeries, video, short, tvEpisode …"),
-				),
+		// The form is there (no box ticked still saves).
+		html.Input(html.Type("hidden"), html.Name("wizard_imdb"), html.Value("1")),
+		html.Label(html.Class("form-label mb-1"), gomponents.Text("Title types")),
+		wizardImdbChecks("wizard_imdb_types", wizardImdbTypes, rec.Indexedtypes),
+		html.Label(
+			html.Class("form-label mb-1 mt-2"),
+			gomponents.Text("Regions of alternate titles"),
+		),
+		wizardImdbChecks("wizard_imdb_regions", wizardImdbRegions, rec.Indexedlanguages),
+		html.Div(
+			html.Class("mb-2"),
+			html.Input(
+				html.Type("text"),
+				html.Class("form-control form-control-sm"),
+				html.Name("wizard_imdb_regions"),
+				html.Placeholder("Other regions, e.g. MX, KR"),
+				html.Value(strings.Join(wizardImdbOther(rec.Indexedlanguages), ", ")),
 			),
 			html.Div(
-				html.Class("col-md-6 mb-2"),
-				html.Label(
-					html.Class("form-label mb-1"),
-					gomponents.Text("Regions of alternate titles"),
-				),
-				html.Input(
-					html.Type("text"),
-					html.Class("form-control"),
-					html.Name("wizard_imdb_regions"),
-					html.Value(strings.Join(rec.Indexedlanguages, ", ")),
-				),
-				html.Div(
-					html.Class("form-text"),
-					gomponents.Text(
-						"US, UK, DE, FR … — \\N keeps the original titles (no region).",
-					),
+				html.Class("form-text"),
+				gomponents.Text(
+					"IMDb's two-letter country codes (GB, not UK). No region ticked: all regions.",
 				),
 			),
 		),
@@ -910,18 +1033,65 @@ func renderWizardImdb(state wizardState) gomponents.Node {
 	))
 }
 
-// wizardSaveImdb stores the IMDb import settings of the form.
-func wizardSaveImdb(c *gin.Context) error {
-	if _, ok := c.GetPostForm("wizard_imdb_types"); !ok {
-		return nil
+// wizardImdbChecks are the boxes of a list of choices, ticked as in on.
+func wizardImdbChecks(name string, choices [][2]string, on []string) gomponents.Node {
+	boxes := make([]gomponents.Node, 0, len(choices))
+
+	for _, ch := range choices {
+		id := "wiz" + strings.NewReplacer("\\", "", "_", "").Replace(name+ch[0])
+
+		boxes = append(boxes, html.Div(
+			html.Class("form-check form-check-inline"),
+			html.Input(
+				html.Type("checkbox"),
+				html.Class("form-check-input"),
+				html.ID(id),
+				html.Name(name),
+				html.Value(ch[0]),
+				gomponents.If(slices.Contains(on, ch[0]), html.Checked()),
+			),
+			html.Label(html.Class("form-check-label small"), html.For(id), gomponents.Text(ch[1]),
+				html.Span(html.Class("text-muted ms-1"), gomponents.Text(ch[0]))),
+		))
 	}
 
+	return html.Div(html.Class("mb-1"), gomponents.Group(boxes))
+}
+
+// wizardImdbOther are the regions that aren't one of the boxes.
+func wizardImdbOther(regions []string) []string {
+	var out []string
+
+	for _, r := range regions {
+		if !slices.ContainsFunc(wizardImdbRegions, func(ch [2]string) bool { return ch[0] == r }) {
+			out = append(out, r)
+		}
+	}
+
+	return out
+}
+
+// wizardSaveImdb stores the IMDb import settings of the form.
+func wizardSaveImdb(c *gin.Context) error {
+	if _, ok := c.GetPostForm("wizard_imdb"); !ok {
+		if _, ok := c.GetPostForm("wizard_imdb_types"); !ok {
+			return nil
+		}
+	}
+
+	// Ticked boxes and comma separated text; UK is IMDb's GB.
 	split := func(field string) []string {
 		var out []string
 
-		for _, v := range strings.Split(c.PostForm(field), ",") {
-			if v = strings.TrimSpace(v); v != "" {
-				out = append(out, v)
+		for _, f := range c.PostFormArray(field) {
+			for v := range strings.SplitSeq(f, ",") {
+				if v = strings.TrimSpace(v); strings.EqualFold(v, "UK") {
+					v = "GB"
+				}
+
+				if v != "" && !slices.Contains(out, v) {
+					out = append(out, v)
+				}
 			}
 		}
 

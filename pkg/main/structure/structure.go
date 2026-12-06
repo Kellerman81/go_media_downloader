@@ -26,6 +26,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scanner"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/searcher"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/subtitles"
 	"github.com/mozillazg/go-unidecode"
 )
 
@@ -62,6 +63,7 @@ type parsertype struct {
 	Dbaudiobook        database.Dbaudiobook
 	DbaudiobookChapter database.DbaudiobookChapter
 	Dbbook             database.Dbbook
+	Dbcomic            database.Dbcomic
 	Dbalbum            database.Dbalbum
 	Dbtrack            database.Dbtrack
 	Author             database.Dbauthor
@@ -516,6 +518,19 @@ func TestParsertype(parsestring, mediaType string) (string, error) {
 
 	case "book":
 		forparser.TitleSource = ""
+
+	case "comic":
+		forparser.TitleSource = ""
+		forparser.Title = "Saga #12"
+		forparser.Dbcomic = database.Dbcomic{
+			Title:      "Saga #12",
+			SeriesName: "Saga",
+			Number:     "12",
+			Unit:       "issue",
+			Kind:       "comic",
+			Publisher:  "Image",
+			Year:       2013,
+		}
 	}
 
 	_, outstr, err := logger.ParseStringTemplate(parsestring, &forparser)
@@ -1185,7 +1200,8 @@ func (s *Organizer) GenerateNamingTemplate(o *Organizerdata, m *database.ParseIn
 						o.Foldername = getfoldername
 					}
 				}
-			} else if s.Cfgp.IsType == config.MediaTypeMusic || s.Cfgp.IsType == config.MediaTypeAudiobook || s.Cfgp.IsType == config.MediaTypeBook {
+			} else if s.Cfgp.IsType == config.MediaTypeMusic || s.Cfgp.IsType == config.MediaTypeAudiobook || s.Cfgp.IsType == config.MediaTypeBook ||
+				s.Cfgp.IsType == config.MediaTypeComic {
 				// Rootpath already includes the full album folder path,
 				// so clear Foldername to avoid duplication.
 				o.Foldername = ""
@@ -1770,6 +1786,23 @@ func (s *Organizer) Organize(
 			&m.BookID,
 		)
 
+	case config.MediaTypeComic:
+		if m.DbcomicID == 0 {
+			return logger.ErrNotFoundDbcomic
+		}
+
+		mediaID = &m.ComicID
+		dbMediaID = &m.DbcomicID
+		namingID = &m.DbcomicID
+
+		// Every existing file of the comic is replaced by the new one.
+		oldfiles = database.GetrowsN[string](
+			false,
+			0,
+			"select location from comic_files where comic_id = ?",
+			&m.ComicID,
+		)
+
 	case config.MediaTypeAudiobook:
 		if m.DbaudiobookID == 0 {
 			return logger.ErrNotFoundDbaudiobook
@@ -1837,7 +1870,7 @@ func (s *Organizer) Organize(
 		}
 	}
 
-	if s.Cfgp.IsType == config.MediaTypeBook {
+	if s.Cfgp.IsType == config.MediaTypeBook || s.Cfgp.IsType == config.MediaTypeComic {
 		if _, lower := bookLowerQuality(m, s.Cfgp, cfgquality); lower {
 			return errLowerQuality
 		}
@@ -1924,6 +1957,8 @@ func (s *Organizer) Organize(
 		notifyDbID = &m.Episodes[0].Num2
 	case config.MediaTypeBook:
 		notifyDbID = &m.DbbookID
+	case config.MediaTypeComic:
+		notifyDbID = &m.DbcomicID
 	case config.MediaTypeAudiobook:
 		notifyDbID = &m.DbaudiobookID
 	case config.MediaTypeMusic:
@@ -1943,7 +1978,7 @@ func (s *Organizer) Organize(
 
 	// Write rename log if configured (movies/series/books)
 	if s.Cfgp.IsType == config.MediaTypeMovie || s.Cfgp.IsType == config.MediaTypeSeries ||
-		s.Cfgp.IsType == config.MediaTypeBook {
+		s.Cfgp.IsType == config.MediaTypeBook || s.Cfgp.IsType == config.MediaTypeComic {
 		if dataCfg := s.getDataConfig(); dataCfg != nil && dataCfg.WriteRenameLog {
 			s.writeRenameLogSingle(o.TargetPath, o.Folder, o, m)
 		}
@@ -1994,6 +2029,13 @@ func (s *Organizer) Organize(
 			&m.BookID, &m.DbbookID,
 		)
 		database.ExecN(updateQuery, &reached, &m.BookID)
+
+	case config.MediaTypeComic:
+		database.ExecN(insertQuery,
+			&newpath, &filebase, &fileext, &cfgquality.Name,
+			&m.ComicID, &m.DbcomicID,
+		)
+		database.ExecN(updateQuery, &reached, &m.ComicID)
 
 	case config.MediaTypeAudiobook:
 		database.ExecN(insertQuery,
@@ -2201,7 +2243,12 @@ func (s *Organizer) notify(
 		providers.RequestMediaArrived("audiobook", m.AudiobookID)
 	case config.MediaTypeBook:
 		providers.RequestMediaArrived("book", m.BookID)
+	case config.MediaTypeComic:
+		providers.RequestMediaArrived("comic", m.ComicID)
 	}
+
+	providers.MediaImported(s.Cfgp, filepath.Join(o.TargetPath, o.Filename))
+	subtitles.AfterImport(s.Cfgp, m, filepath.Join(o.TargetPath, o.Filename))
 
 	notify := inputNotifier{
 		Targetpath:    filepath.Join(o.TargetPath, o.Filename),
@@ -2275,16 +2322,26 @@ func bookLowerQuality(
 	cfgp *config.MediaTypeConfig,
 	cfgquality *config.QualityConfig,
 ) (int, bool) {
+	id := &m.BookID
+	if cfgp.IsType == config.MediaTypeComic {
+		id = &m.ComicID
+	}
+
 	old, _ := searcher.GetpriobyfilesAudio(
-		config.MediaTypeBook,
-		&m.BookID,
+		cfgp.IsType,
+		id,
 		true,
 		-1,
 		cfgquality,
 		false,
 	)
 
-	return old, old > parser.BookFormatPriority("") && old >= parser.ComparablePriority(m, cfgp)
+	floor := parser.BookFormatPriority("")
+	if cfgp.IsType == config.MediaTypeComic {
+		floor = parser.ComicFormatPriority("")
+	}
+
+	return old, old > floor && old >= parser.ComparablePriority(m, cfgp)
 }
 
 // GetSeriesEpisodes checks existing files for a series episode, determines if a new file
@@ -2781,6 +2838,18 @@ func (s *Organizer) walkorganizefolder(
 		_, err = forceMediaIDs(m, cfgp, &s.manualID)
 	} else {
 		err = parser.GetDBIDs(m, cfgp, true, addFound)
+
+		// The name didn't match: the release's .nfo may name the IMDb (or
+		// TVDB) id.
+		if (err != nil || !s.hasValidIDs(m)) && idsFromNfo(m, fpath, cfgp.IsType) {
+			logger.Logtype("info", 1).
+				Str(logger.StrFile, fpath).
+				Str("imdb", m.Imdb).
+				Str("tvdb", m.Tvdb).
+				Msg("ids from the .nfo")
+
+			err = parser.GetDBIDs(m, cfgp, true, addFound)
+		}
 	}
 
 	if err != nil || !s.hasValidIDs(m) {
@@ -3016,6 +3085,8 @@ func mediaEntryIDs(isType uint, m *database.ParseInfo) []uint {
 
 	case config.MediaTypeBook:
 		return []uint{m.BookID}
+	case config.MediaTypeComic:
+		return []uint{m.ComicID}
 	case config.MediaTypeAudiobook:
 		return []uint{m.AudiobookID}
 	case config.MediaTypeMusic:
@@ -3255,7 +3326,7 @@ func computeRootpath(file string, cfgp *config.MediaTypeConfig) (rootpath string
 		return audioRootpath(file, best)
 	}
 
-	if best != "" && cfgp.IsType == config.MediaTypeBook {
+	if best != "" && (cfgp.IsType == config.MediaTypeBook || cfgp.IsType == config.MediaTypeComic) {
 		return bookRootpath(file, best)
 	}
 
@@ -3471,6 +3542,9 @@ func PreviewOrganizeFile(
 
 	case config.MediaTypeBook:
 		namingID = &m.DbbookID
+
+	case config.MediaTypeComic:
+		namingID = &m.DbcomicID
 
 	default:
 		namingID = &dbid

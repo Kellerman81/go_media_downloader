@@ -1,6 +1,7 @@
 package tmdb
 
 import (
+	"strings"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -39,6 +40,16 @@ type tmdbSeriesSearchResult struct {
 }
 
 type tmdbMovieDetails struct {
+	ReleaseDates *struct {
+		Results []struct {
+			Country      string `json:"iso_3166_1"`
+			ReleaseDates []struct {
+				Certification string `json:"certification"`
+				ReleaseDate   string `json:"release_date"`
+				Type          int    `json:"type"`
+			} `json:"release_dates"`
+		} `json:"results"`
+	} `json:"release_dates,omitempty"`
 	ID                  int                                `json:"id"`
 	IMDbID              string                             `json:"imdb_id"`
 	Title               string                             `json:"title"`
@@ -79,6 +90,12 @@ type tmdbSeriesResults struct {
 }
 
 type tmdbSeriesDetails struct {
+	ContentRatings *struct {
+		Results []struct {
+			Country string `json:"iso_3166_1"`
+			Rating  string `json:"rating"`
+		} `json:"results"`
+	} `json:"content_ratings,omitempty"`
 	ID                  int                        `json:"id"`
 	Name                string                     `json:"name"`
 	OriginalName        string                     `json:"original_name"`
@@ -353,6 +370,44 @@ func convertMovieDetails(tmdb *tmdbMovieDetails) *apiexternal_v2.MovieDetails {
 		details.Similar = convertMovieSearchResults(tmdb.Similar.Results)
 	}
 
+	// The earliest digital (type 4) and physical (type 5) release anywhere.
+	if tmdb.ReleaseDates != nil {
+		for _, r := range tmdb.ReleaseDates.Results {
+			for _, d := range r.ReleaseDates {
+				day := d.ReleaseDate[:min(len(d.ReleaseDate), 10)]
+				if len(day) != 10 {
+					continue
+				}
+
+				switch d.Type {
+				case 4:
+					if details.DigitalRelease == "" || day < details.DigitalRelease {
+						details.DigitalRelease = day
+					}
+
+				case 5:
+					if details.PhysicalRelease == "" || day < details.PhysicalRelease {
+						details.PhysicalRelease = day
+					}
+				}
+			}
+		}
+	}
+
+	// The first certification a country's releases name.
+	if tmdb.ReleaseDates != nil {
+		for _, r := range tmdb.ReleaseDates.Results {
+			for _, d := range r.ReleaseDates {
+				if c := strings.TrimSpace(d.Certification); c != "" {
+					details.Certifications = append(details.Certifications,
+						apiexternal_v2.Certification{Country: r.Country, Rating: c})
+
+					break
+				}
+			}
+		}
+	}
+
 	return details
 }
 
@@ -412,6 +467,15 @@ func convertSeriesDetails(tmdb *tmdbSeriesDetails) *apiexternal_v2.SeriesDetails
 
 	if tmdb.Similar != nil {
 		details.Similar = convertSeriesSearchResults(tmdb.Similar.Results)
+	}
+
+	if tmdb.ContentRatings != nil {
+		for _, r := range tmdb.ContentRatings.Results {
+			if c := strings.TrimSpace(r.Rating); c != "" {
+				details.Certifications = append(details.Certifications,
+					apiexternal_v2.Certification{Country: r.Country, Rating: c})
+			}
+		}
 	}
 
 	return details

@@ -1,0 +1,428 @@
+package api
+
+import (
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/gin-gonic/gin"
+	"maragu.dev/gomponents"
+	hx "maragu.dev/gomponents-htmx"
+	"maragu.dev/gomponents/html"
+)
+
+// The Cache Manager (/admin/cache): the folders of the file cache - the
+// cover cache folder and its siblings - with their size, and a button to
+// empty one. Only folders the program makes are listed, so a cover cache
+// configured into a shared folder can't empty anything else.
+
+// cacheFolder is a folder of the file cache the program makes.
+type cacheFolder struct {
+	name   string // folder name; ending in "-" a prefix (jellyfin-web-<version>)
+	label  string
+	about  string
+	keep   []string // subfolders emptying leaves alone
+	costly bool     // emptying costs a long rebuild
+}
+
+// cacheFolders are the known folders; the covers folder is added by
+// knownCacheFolders under its configured name.
+var cacheFolders = []cacheFolder{
+	{
+		name:  "subs",
+		label: "Subtitles",
+		about: "Subtitles converted for the player. Converted again when played.",
+	},
+	{
+		name:  "hls",
+		label: "Transcoding",
+		about: "Segments of running transcodes. Emptied on every start; can't be emptied while something is played.",
+	},
+	{
+		name:   "karaoke",
+		label:  "Karaoke",
+		about:  "Vocals separated from songs. Separating a song again takes minutes.",
+		costly: true,
+	},
+	{
+		name:  "photos",
+		label: "Photo previews",
+		about: "Grid and viewer sizes of pictures and the face crops. Made again when shown.",
+	},
+	{
+		name:  "gamecovers",
+		label: "Game covers",
+		about: "Resized game covers, made again when shown. Covers looked up on ScreenScraper (ss) are kept.",
+		keep:  []string{"ss"},
+	},
+	{
+		name:  "gamepacks",
+		label: "Game packages",
+		about: "Games packed for the browser emulators (DOSBox games, unpacked folders). Packed again when played; unused ones are removed after 30 days.",
+	},
+	{
+		name:  "emulatorjs",
+		label: "EmulatorJS",
+		about: "The emulator files and cores, downloaded again when a game is played.",
+	},
+	{
+		name:  "scummvm",
+		label: "ScummVM",
+		about: "The browser build of ScummVM, downloaded again when a game is played.",
+	},
+	{
+		name:  "boxedwine",
+		label: "Boxedwine",
+		about: "The browser build of Boxedwine, downloaded again when a game is played.",
+	},
+	{
+		name:  "jellyfin-web-",
+		label: "Jellyfin web client",
+		about: "Jellyfin's web client, downloaded again when opened.",
+	},
+}
+
+// cacheDirs is the folder the cache folders are in and the name of the
+// covers folder among them.
+type cacheDirs struct{ root, covers string }
+
+func currentCacheDirs() cacheDirs {
+	dir := filepath.Clean(coverCacheDir())
+
+	return cacheDirs{root: filepath.Dir(dir), covers: filepath.Base(dir)}
+}
+
+func (cd cacheDirs) known() []cacheFolder {
+	return append([]cacheFolder{
+		{
+			name:  cd.covers,
+			label: "Covers",
+			about: "Covers, posters and episode thumbnails of the Library. Loaded again from the providers when shown.",
+		},
+	}, cacheFolders...)
+}
+
+// cacheFolderInfo is a cache folder found on disk with its size.
+type cacheFolderInfo struct {
+	cacheFolder
+	dir   string // its name on disk
+	files int
+	bytes int64
+}
+
+// cacheFolderOf returns the known folder a folder of the cache root is.
+func (cd cacheDirs) folderOf(name string) (cacheFolder, bool) {
+	for _, f := range cd.known() {
+		if name == f.name || (strings.HasSuffix(f.name, "-") && strings.HasPrefix(name, f.name)) {
+			return f, true
+		}
+	}
+
+	return cacheFolder{}, false
+}
+
+// cacheFolderInfos lists the known folders in the cache root with their
+// size.
+func (cd cacheDirs) infos() ([]cacheFolderInfo, error) {
+	entries, err := os.ReadDir(cd.root)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+
+		return nil, err
+	}
+
+	out := make([]cacheFolderInfo, 0, len(entries))
+
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+
+		f, ok := cd.folderOf(e.Name())
+		if !ok {
+			continue
+		}
+
+		info := cacheFolderInfo{cacheFolder: f, dir: e.Name()}
+
+		_ = filepath.WalkDir(
+			filepath.Join(cd.root, e.Name()),
+			func(_ string, d fs.DirEntry, err error) error {
+				if err != nil || d.IsDir() {
+					return nil
+				}
+
+				if st, err := d.Info(); err == nil {
+					info.files++
+
+					info.bytes += st.Size()
+				}
+
+				return nil
+			},
+		)
+
+		out = append(out, info)
+	}
+
+	return out, nil
+}
+
+// emptyCacheFolder removes what is in a cache folder but its kept
+// subfolders; the folder itself stays.
+func (cd cacheDirs) empty(f cacheFolder, dir string) (int64, error) {
+	path := filepath.Join(cd.root, dir)
+
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return 0, err
+	}
+
+	var freed int64
+
+	for _, e := range entries {
+		if e.IsDir() && logger.SlicesContainsI(f.keep, e.Name()) {
+			continue
+		}
+
+		p := filepath.Join(path, e.Name())
+
+		_ = filepath.WalkDir(p, func(_ string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				if st, err := d.Info(); err == nil {
+					freed += st.Size()
+				}
+			}
+
+			return nil
+		})
+
+		if err := os.RemoveAll(p); err != nil {
+			return freed, err
+		}
+	}
+
+	return freed, nil
+}
+
+// activeTranscodes counts the running HLS transcodes.
+func activeTranscodes() int {
+	n := 0
+
+	hlsSessions.Range(func(_, _ any) bool {
+		n++
+		return true
+	})
+
+	return n
+}
+
+func adminPageCacheManager(c *gin.Context) {
+	csrf := getCSRFToken(c)
+
+	renderPageIn(c, "Cache Manager", true, html.Div(html.Class("config-section-enhanced"),
+		renderPageHeaderActions(
+			"Cache Manager",
+			"The folders of the file cache next to the cover cache ("+currentCacheDirs().root+"): what each holds, its size, and emptying it.",
+			html.Button(
+				html.Type("button"),
+				html.Class("btn btn-outline-primary text-nowrap"),
+				html.Title("Removes covers, thumbnails and subtitles nothing uses any more"),
+				hx.Post("/api/admin/cache/cleanup"),
+				hx.Headers(wizardCSRFHeader(csrf)),
+				hx.Target("#cacheFolders"),
+				html.I(html.Class("fa-solid fa-broom me-2")), gomponents.Text("Remove unused"),
+			),
+		),
+		html.Div(
+			html.ID("cacheFolders"),
+			hx.Get("/api/admin/cache/folders"),
+			hx.Trigger("load"),
+			html.Div(
+				html.Class("text-muted"),
+				html.Span(
+					html.Class("spinner-border spinner-border-sm me-2"),
+				),
+				gomponents.Text("Measuring the folders…"),
+			),
+		),
+	))
+}
+
+// HandleCacheFolders is the table of the folders (/admin/cache/folders).
+func HandleCacheFolders(c *gin.Context) {
+	writeCacheFolders(c, "")
+}
+
+// HandleCacheEmpty empties a folder (/admin/cache/empty: folder).
+func HandleCacheEmpty(c *gin.Context) {
+	dir, cd := c.PostForm("folder"), currentCacheDirs()
+
+	f, ok := cd.folderOf(dir)
+	if !ok || dir != filepath.Base(dir) || strings.Contains(dir, "..") {
+		writeCacheFolders(c, renderAlert("Not a cache folder: "+dir, "danger"))
+
+		return
+	}
+
+	if f.name == "hls" {
+		if n := activeTranscodes(); n > 0 {
+			writeCacheFolders(
+				c,
+				renderAlert(
+					strconv.Itoa(n)+" transcodes are running; the folder is emptied when they end.",
+					"warning",
+				),
+			)
+
+			return
+		}
+	}
+
+	freed, err := cd.empty(f, dir)
+	if err != nil {
+		logger.Logtype("error", 0).Err(err).Str("folder", dir).Msg("Cache manager: emptying failed")
+		writeCacheFolders(c, renderAlert("Emptying "+dir+" failed: "+err.Error(), "danger"))
+
+		return
+	}
+
+	logger.Logtype("info", 0).
+		Str("folder", dir).
+		Int64("bytes", freed).
+		Msg("Cache manager: folder emptied")
+	writeCacheFolders(c, renderAlert(f.label+" emptied: "+cacheSize(freed)+" freed.", "success"))
+}
+
+// HandleCacheCleanup runs the file cache cleanup (/admin/cache/cleanup).
+func HandleCacheCleanup(c *gin.Context) {
+	res, err := CleanupFileCache(c.Request.Context())
+	if err != nil {
+		writeCacheFolders(c, renderAlert("Cleanup failed: "+err.Error(), "danger"))
+
+		return
+	}
+
+	writeCacheFolders(c, renderAlert(
+		"Removed "+strconv.Itoa(
+			res.Covers,
+		)+" covers, "+strconv.Itoa(
+			res.Subtitles,
+		)+" subtitles and "+
+			strconv.Itoa(
+				res.Temp,
+			)+" temporary files: "+cacheSize(
+			res.Bytes,
+		)+" freed.",
+		"success",
+	))
+}
+
+// cacheSize is a size for the page; formatFileSize calls 0 unknown.
+func cacheSize(b int64) string {
+	if b <= 0 {
+		return "0 B"
+	}
+
+	return formatFileSize(b)
+}
+
+func writeCacheFolders(c *gin.Context, alert string) {
+	c.Header("Content-Type", "text/html; charset=utf-8")
+
+	infos, err := currentCacheDirs().infos()
+	if err != nil {
+		c.String(
+			http.StatusOK,
+			alert+renderAlert("The cache folder can't be read: "+err.Error(), "danger"),
+		)
+
+		return
+	}
+
+	_ = gomponents.Group([]gomponents.Node{
+		gomponents.Raw(alert),
+		renderCacheFolders(infos, getCSRFToken(c)),
+	}).Render(c.Writer)
+}
+
+func renderCacheFolders(infos []cacheFolderInfo, csrf string) gomponents.Node {
+	if len(infos) == 0 {
+		return gomponents.Raw(renderAlert("The cache is empty.", "info"))
+	}
+
+	var total int64
+
+	rows := make([]gomponents.Node, 0, len(infos))
+
+	for _, f := range infos {
+		total += f.bytes
+
+		confirm := "Empty " + f.label + " (" + cacheSize(f.bytes) + ")?"
+		if f.costly {
+			confirm += " Rebuilding it takes long."
+		}
+
+		rows = append(rows, html.Tr(
+			html.Td(
+				html.Div(html.Class("fw-semibold"), gomponents.Text(f.label)),
+				html.Code(html.Class("small"), gomponents.Text(f.dir)),
+				html.Div(html.Class("small text-muted d-md-none"), gomponents.Text(f.about)),
+			),
+			html.Td(
+				html.Class("small text-muted d-none d-md-table-cell"),
+				gomponents.Text(f.about),
+			),
+			html.Td(html.Class("text-end text-nowrap"), gomponents.Text(strconv.Itoa(f.files))),
+			html.Td(html.Class("text-end text-nowrap"), gomponents.Text(cacheSize(f.bytes))),
+			html.Td(html.Class("text-end"),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-danger text-nowrap"),
+					gomponents.If(f.files == 0, html.Disabled()),
+					hx.Post("/api/admin/cache/empty"),
+					hx.Vals(string(jsonValue(map[string]string{"folder": f.dir}))),
+					hx.Headers(wizardCSRFHeader(csrf)),
+					hx.Target("#cacheFolders"),
+					hx.Confirm(confirm),
+					html.Title("Empty"),
+					html.I(html.Class("fa-solid fa-trash")),
+					html.Span(html.Class("d-none d-sm-inline ms-1"), gomponents.Text("Empty")),
+				),
+			),
+		))
+	}
+
+	return html.Div(html.Class("card"),
+		html.Div(html.Class("card-body"),
+			html.Div(html.Class("table-responsive"),
+				html.Table(html.Class("table table-sm align-middle mb-0"),
+					html.THead(html.Tr(
+						html.Th(gomponents.Text("Folder")),
+						html.Th(html.Class("d-none d-md-table-cell"), gomponents.Text("Holds")),
+						html.Th(html.Class("text-end"), gomponents.Text("Files")),
+						html.Th(html.Class("text-end"), gomponents.Text("Size")),
+						html.Th(),
+					)),
+					html.TBody(rows...),
+					html.TFoot(html.Tr(
+						html.Th(gomponents.Text("Total")),
+						html.Th(html.Class("d-none d-md-table-cell")),
+						html.Th(),
+						html.Th(
+							html.Class("text-end text-nowrap"),
+							gomponents.Text(cacheSize(total)),
+						),
+						html.Th(),
+					)),
+				),
+			),
+		),
+	)
+}

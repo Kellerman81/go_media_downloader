@@ -224,3 +224,67 @@ func TestWizardRecommendedImdb(t *testing.T) {
 		t.Errorf("with series: %v", both.Indexedtypes)
 	}
 }
+
+// TestWizardImdbChecks: ticked boxes and the text field together, UK saved
+// as IMDb's GB, no box ticked still saves.
+func TestWizardImdbChecks(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN")})
+
+	save := func(form url.Values) *config.ImdbConfig {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(form.Encode()))
+		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+		if err := wizardSaveImdb(c); err != nil {
+			t.Fatal(err)
+		}
+
+		return config.GetSettingsImdb()
+	}
+
+	imdb := save(url.Values{
+		"wizard_imdb":         {"1"},
+		"wizard_imdb_types":   {"movie", "tvMiniSeries"},
+		"wizard_imdb_regions": {"\\N", "US", "uk, MX, US"},
+	})
+	if strings.Join(imdb.Indexedtypes, "|") != "movie|tvMiniSeries" ||
+		strings.Join(imdb.Indexedlanguages, "|") != "\\N|US|GB|MX" {
+		t.Errorf("imdb: %v %v", imdb.Indexedtypes, imdb.Indexedlanguages)
+	}
+
+	if imdb = save(
+		url.Values{"wizard_imdb": {"1"}, "wizard_imdb_types": {"movie"}},
+	); len(
+		imdb.Indexedlanguages,
+	) != 0 {
+		t.Errorf("no region ticked: %v", imdb.Indexedlanguages)
+	}
+
+	if got := wizardImdbOther([]string{"\\N", "GB", "MX"}); strings.Join(got, ",") != "MX" {
+		t.Errorf("other regions: %v", got)
+	}
+}
+
+// TestWizardLimitValues: unset and first-start limits show the
+// recommendation, chosen ones stay.
+func TestWizardLimitValues(t *testing.T) {
+	tmdb, omdb := wizardLimits[0], wizardLimits[1]
+
+	g := &config.GeneralConfig{}
+	g.TmdbLimiterCalls, g.TmdbLimiterSeconds = 1, 1
+	g.OmdbLimiterCalls, g.OmdbLimiterSeconds = 1, 1
+
+	if c, s, to := wizardLimitValues(tmdb, g); c != 20 || s != 1 || to != 20 {
+		t.Errorf("tmdb first start: %d/%d/%d", c, s, to)
+	}
+
+	if c, s, _ := wizardLimitValues(omdb, g); c != 1 || s != 1 {
+		t.Errorf("omdb: %d/%d", c, s)
+	}
+
+	g.TmdbLimiterCalls, g.TmdbLimiterSeconds, g.TmdbTimeoutSeconds = 5, 2, 30
+	if c, s, to := wizardLimitValues(tmdb, g); c != 5 || s != 2 || to != 30 {
+		t.Errorf("tmdb chosen: %d/%d/%d", c, s, to)
+	}
+}

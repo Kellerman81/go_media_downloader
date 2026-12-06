@@ -285,6 +285,7 @@ func newznabProviderConfig(idxCfg *config.IndexersConfig) newznab.ProviderConfig
 		LimiterSeconds:    limiterSeconds,
 		LimiterCallsDaily: idxCfg.LimitercallsDaily,
 		Enabled:           idxCfg.Enabled,
+		Protocol:          idxCfg.Protocol,
 	}
 }
 

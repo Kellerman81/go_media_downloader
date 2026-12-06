@@ -10,7 +10,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 )
 
-// The cast, recommendations and similar titles of movies and series are
+// The cast, recommendations, similar titles and companies of movies and series are
 // saved with their metadata (database.SaveMediaExtras). Movies get them
 // with the TMDB details the import loads anyway (append_to_response);
 // series, whose metadata comes from TVDB, cost two TMDB requests (find by
@@ -44,6 +44,36 @@ func yearOf(t time.Time) int {
 	}
 
 	return t.Year()
+}
+
+// CompaniesFrom converts TMDB production companies and networks for saving
+// (never nil: an empty list clears the saved ones).
+func CompaniesFrom(
+	production []apiexternal_v2.ProductionCompany,
+	networks []apiexternal_v2.Network,
+) []database.MediaCompany {
+	out := make([]database.MediaCompany, 0, len(production)+len(networks))
+	for _, c := range production {
+		out = append(out, database.MediaCompany{
+			Role:      database.CompanyProduction,
+			CompanyID: c.ID,
+			Name:      c.Name,
+			Logo:      c.LogoPath,
+			Country:   c.OriginCountry,
+		})
+	}
+
+	for _, n := range networks {
+		out = append(out, database.MediaCompany{
+			Role:      database.CompanyNetwork,
+			CompanyID: n.ID,
+			Name:      n.Name,
+			Logo:      n.LogoPath,
+			Country:   n.OriginCountry,
+		})
+	}
+
+	return out
 }
 
 // RelatedMovies converts TMDB movie results for saving.
@@ -97,6 +127,7 @@ func SaveMovieExtras(dbmovieID uint, d *apiexternal_v2.MovieDetails) {
 		CastFrom(d.Credits),
 		RelatedMovies(d.Recommendations),
 		RelatedMovies(d.Similar),
+		CompaniesFrom(d.ProductionCompanies, nil),
 	); err != nil {
 		logger.Logtype("warn", 1).Err(err).Uint(logger.StrID, dbmovieID).Msg("Movie cast not saved")
 	}
@@ -131,6 +162,7 @@ func serieSaveTmdbExtras(serie *database.Dbserie, lang string) {
 		CastFrom(d.Credits),
 		RelatedSeries(d.Recommendations),
 		RelatedSeries(d.Similar),
+		CompaniesFrom(d.ProductionCompanies, d.Networks),
 	); err != nil {
 		logger.Logtype("warn", 1).Err(err).Uint(logger.StrID, serie.ID).Msg("Series cast not saved")
 	}

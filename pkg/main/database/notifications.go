@@ -78,6 +78,10 @@ func GetUserEmail(username string) string {
 
 // SetUserEmail stores the address an account gets update mails at.
 func SetUserEmail(username, email string) error {
+	if err := ensureSettingsRow(username); err != nil {
+		return err
+	}
+
 	return ExecNErr(
 		"update users set email = ?, updated_at = datetime('now','localtime') where username = ?",
 		email,

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"strings"
+
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -15,6 +17,11 @@ type helpItem struct {
 	title, text string
 	examples    [][2]string // what to type, what it finds
 	address     string      // shown to copy (the apps' server addresses)
+	link, label string      // a link after the text
+	notice      string      // a provider's required notice, shown as is
+	logo        string      // a provider's logo, before the text
+	links       [][3]string // more links (address, label, icon) after the text
+	icon        string      // a small icon before the title: an image address or Font Awesome classes
 }
 
 type helpSection struct {
@@ -375,7 +382,82 @@ func helpSections(acc *userAccess, base string) []helpSection {
 		sections = append(sections, *apps)
 	}
 
-	return sections
+	return append(sections, helpFeedback(acc), helpCredits())
+}
+
+// projectURL is the project on GitHub, where problems and feature requests
+// go (CONTRIBUTING.md).
+const projectURL = "https://github.com/Kellerman81/go_media_downloader"
+
+// helpFeedback is the section on problems, wishes and responsible use:
+// admins go to the GitHub project, accounts to their admin.
+func helpFeedback(acc *userAccess) helpSection {
+	s := helpSection{
+		id:    "help-feedback",
+		icon:  "fa-comments",
+		title: t("Problems and wishes"),
+	}
+
+	if !acc.Admin() {
+		s.intro = t("This server is run by its admin: tell them about problems and wishes.")
+		s.items = []helpItem{
+			{
+				title: t("Contact the admin"),
+				text: t(
+					"On My Account, Messages, Contact the admin sends a message to the admins. Say what you did, what happened and on which title.",
+				),
+				link:  "/api/admin/account",
+				label: t("My Account"),
+			},
+		}
+
+		return s
+	}
+
+	s.intro = t(
+		"Problems and feature requests go to the GitHub project of go_media_downloader. Search the existing issues and the wiki first.",
+	)
+	s.items = []helpItem{
+		{
+			title: t("Report a problem"),
+			text: t(
+				"Open an issue with the bug report template: what happened and what you expected, the steps, the version (bottom of the page), the logs and the part of the config that matters.",
+			),
+			link:  projectURL + "/issues/new?template=bug_report.md",
+			label: t("New bug report"),
+		},
+		{
+			title: t("Logs"),
+			text: t(
+				"System, Log Viewer: downloader and errors for jobs, searches and downloads; media_player, media_photos, media_books and media_games for playing and viewing problems, with the file. Download shows what you send. Remove API keys, passwords and tokens from everything you post.",
+			),
+			link:  "/api/admin/logviewer",
+			label: t("Log Viewer"),
+		},
+		{
+			title: t("Request a feature"),
+			text: t(
+				"Open an issue with the feature request template: what you want to do and why, with a real example.",
+			),
+			link:  projectURL + "/issues/new?template=feature_request.md",
+			label: t("New feature request"),
+		},
+		{
+			title: t("Security problems"),
+			text:  t("Report them privately to the project, not in a public issue."),
+			link:  projectURL + "/security/advisories/new", label: t("Report privately"),
+		},
+		{
+			title: t("Responsible use"),
+			text: t(
+				"The program hosts and links no media: it uses the services, indexers and download clients you set up. Use them by their rules with your own keys and accounts, keep their limits, and only download what you may. What you do with it is your responsibility.",
+			),
+			link:  projectURL + "/blob/main/DISCLAIMER.md",
+			label: t("Read the disclaimer"),
+		},
+	}
+
+	return s
 }
 
 // helpPhotos is the Photos page's section; upload: the account may upload
@@ -633,6 +715,47 @@ func helpApps(acc *userAccess, base string) *helpSection {
 }
 
 // helpExamples is the table of what to type and what it finds.
+// helpLinks are the links of an item, comma-separated, opening in a new
+// tab.
+func helpLinks(links [][3]string) gomponents.Node {
+	if len(links) == 0 {
+		return nil
+	}
+
+	nodes := make([]gomponents.Node, 0, 2*len(links))
+	for i, l := range links {
+		if i > 0 {
+			nodes = append(nodes, gomponents.Text(", "))
+		}
+
+		nodes = append(nodes, html.A(html.Class("text-nowrap"), html.Href(l[0]), html.Target("_blank"),
+			html.Rel("noopener noreferrer"), helpIcon(l[2], "1rem"), gomponents.Text(l[1])))
+	}
+
+	return html.Div(html.Class("mt-1"), gomponents.Group(nodes))
+}
+
+// helpIcon is a small icon before a name: an image (alt empty, the name
+// follows) or Font Awesome classes ("fa-..."; solid unless they name a
+// style); nil for none.
+func helpIcon(icon, size string) gomponents.Node {
+	switch {
+	case icon == "":
+		return nil
+	case strings.HasPrefix(icon, "fa-"):
+		if !strings.Contains(icon, " ") {
+			icon = "fa-solid " + icon
+		}
+
+		return html.I(html.Class(icon+" fa-fw text-muted me-2"), html.Style("width:"+size),
+			gomponents.Attr("aria-hidden", "true"))
+	default:
+		return html.Img(html.Src(icon), html.Alt(""), html.Class("me-2 rounded-1"),
+			html.Style("width:"+size+";height:"+size+";object-fit:contain;vertical-align:-.2em"),
+			gomponents.Attr("loading", "lazy"))
+	}
+}
+
 func helpExamples(examples [][2]string) gomponents.Node {
 	if len(examples) == 0 {
 		return nil
@@ -672,7 +795,7 @@ func HelpPage(c *gin.Context) {
 	for _, s := range sections {
 		items := make([]gomponents.Node, 0, len(s.items))
 		for _, it := range s.items {
-			items = append(items, html.Dt(html.Class("col-sm-3"), gomponents.Text(it.title)),
+			items = append(items, html.Dt(html.Class("col-sm-3"), helpIcon(it.icon, "1.25rem"), gomponents.Text(it.title)),
 				html.Dd(
 					html.Class("col-sm-9"),
 					gomponents.If(
@@ -682,7 +805,28 @@ func HelpPage(c *gin.Context) {
 							html.Code(html.Class("user-select-all"), gomponents.Text(it.address)),
 						),
 					),
+					gomponents.If(it.logo != "", html.Div(html.Class("mb-1"), html.Img(
+						html.Src(it.logo), html.Alt(it.title), html.Style("height: 1rem"),
+					))),
 					gomponents.Text(it.text),
+					helpLinks(it.links),
+					gomponents.If(it.notice != "", html.Div(
+						html.Class("small text-muted fst-italic"),
+						gomponents.Text(it.notice),
+					)),
+					gomponents.If(it.link != "", html.Div(html.Class("mt-1"), html.A(
+						html.Href(it.link),
+						gomponents.If(
+							strings.HasPrefix(it.link, "http"),
+							gomponents.Group(
+								[]gomponents.Node{
+									html.Target("_blank"),
+									html.Rel("noopener noreferrer"),
+								},
+							),
+						),
+						gomponents.Text(it.label),
+					))),
 					helpExamples(it.examples),
 				))
 		}

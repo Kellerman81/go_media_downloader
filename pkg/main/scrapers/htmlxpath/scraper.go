@@ -210,7 +210,7 @@ func (s *Scraper) fetchPage(ctx context.Context, pageNum int) (*html.Node, error
 
 // fetchURL loads and parses one page, after the site's wait time.
 func (s *Scraper) fetchURL(ctx context.Context, pageURL string) (*html.Node, error) {
-	req, err := pageRequest(ctx, s.config.ChromeURL, pageURL)
+	req, err := PageRequest(ctx, s.config.ChromeURL, pageURL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -238,9 +238,9 @@ func (s *Scraper) fetchURL(ctx context.Context, pageURL string) (*html.Node, err
 	return doc, nil
 }
 
-// pageRequest returns the request for page url, through the headless Chrome
+// PageRequest returns the request for page url, through the headless Chrome
 // at chromeURL when set.
-func pageRequest(ctx context.Context, chromeURL, pageURL string) (*http.Request, error) {
+func PageRequest(ctx context.Context, chromeURL, pageURL string) (*http.Request, error) {
 	req, err := headless.PageRequest(ctx, chromeURL, pageURL)
 	if err == nil && chromeURL == "" {
 		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")

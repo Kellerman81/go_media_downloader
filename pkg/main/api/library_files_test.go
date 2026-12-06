@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -179,6 +180,16 @@ func TestLibraryReport(t *testing.T) {
 	reports := database.GetMediaReports()
 	if len(reports) != 1 || reports[0].Reason != "language" || reports[0].Title != "de.mkv" {
 		t.Fatalf("reports: %+v", reports)
+	}
+
+	// The inbox links the reported file's entry in the Library.
+	if out := renderComponentToString(
+		renderReports("", ""),
+	); !strings.Contains(
+		out,
+		`href="/api/admin/library?group=movie_DE#movie/2"`,
+	) {
+		t.Errorf("report without a Library link: %s", out)
 	}
 
 	admin := &Session{UserID: DefaultUsername, Role: database.RoleAdmin}

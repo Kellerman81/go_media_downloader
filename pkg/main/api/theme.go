@@ -2,8 +2,10 @@ package api
 
 import (
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -22,6 +24,12 @@ var themes = []string{"light", "dark", "auto"}
 // accountSettingAllowed reports whether a page may set the setting key to
 // value (/admin/account/setting).
 func accountSettingAllowed(key, value string) bool {
+	if savedViewKey(key) {
+		_, err := url.ParseQuery(value)
+
+		return err == nil && len(value) <= 2000
+	}
+
 	switch key {
 	case "theme":
 		return slices.Contains(themes, value)
@@ -31,7 +39,11 @@ func accountSettingAllowed(key, value string) bool {
 		h, err := strconv.Atoi(value)
 		return value == "" || (err == nil && slices.Contains(upscaleHeights(), h))
 
-	case settingUpscaleAudio, settingQualityAuto, settingQualitySmall, settingTracksAuto:
+	case settingUpscaleAudio,
+		settingQualityAuto,
+		settingQualitySmall,
+		settingTracksAuto,
+		settingSuggestions:
 		return value == "" || value == "1"
 	case settingAudioLang, settingSubLang:
 		return value == "" || config.LanguageNames[value] != ""
@@ -45,6 +57,10 @@ func accountSettingAllowed(key, value string) bool {
 
 	case settingSubMode:
 		return value == "" || slices.Contains(subModes, value)
+	case settingPlayerSize:
+		return value == "" || slices.Contains(playerSizes, value)
+	case settingSkipIntro:
+		return value == "" || value == "1"
 	case settingQualityInternet, settingQualityHome:
 		return value == "" ||
 			slices.ContainsFunc(
@@ -91,6 +107,13 @@ const themeHeadScript = `(function () {
 	};
 	// gmdSetSetting stores one account setting; also in gmdSettings, which
 	// the player saves as a whole.
+	// gmdMediaError reports a media error the page saw (media logs).
+	window.gmdMediaError = function (area, kind, id, msg) {
+		var tok = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie);
+		fetch('/api/admin/account/media-error', { method: 'POST', credentials: 'same-origin',
+			body: new URLSearchParams({ area: area, kind: kind || '', id: String(id || ''), message: msg || '' }),
+			headers: { 'X-CSRF-Token': tok ? decodeURIComponent(tok[1]) : '' } }).catch(function () {});
+	};
 	window.gmdSetSetting = function (k, v) {
 		if (window.gmdSettings) { window.gmdSettings[k] = v; }
 		var tok = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie);
@@ -98,6 +121,19 @@ const themeHeadScript = `(function () {
 			body: new URLSearchParams({ key: k, value: v }),
 			headers: { 'X-CSRF-Token': tok ? decodeURIComponent(tok[1]) : '' } });
 	};
+	// The filters, sort and view of a Library, Photos or Games grid are kept
+	// per group in the account (view_<page>_<group>); opening the page with
+	// only the group brings them back.
+	document.addEventListener('htmx:afterRequest', function (e) {
+		var d = e.detail, page = d && d.target && { libGrid: 'lib', phGrid: 'photos', gmGrid: 'games' }[d.target.id];
+		if (!page || !d.successful || !d.xhr || !d.xhr.responseURL || (d.requestConfig || {}).verb !== 'get') { return; }
+		var p = new URL(d.xhr.responseURL).searchParams, g = p.get('group');
+		if (!g) { return; }
+		['group', 'page', 'seed', 'csrf_token'].forEach(function (k) { p.delete(k); });
+		var key = 'view_' + page + '_' + g, v = p.toString();
+		if (window.gmdSettings && (window.gmdSettings[key] || '') === v) { return; }
+		window.gmdSetSetting(key, v).catch(function () {});
+	});
 	window.gmdSetLang = function (l) {
 		if (window.gmdSettings) { window.gmdSettings.lang = l; }
 		var tok = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie);
@@ -211,7 +247,11 @@ func themeMenuItems() gomponents.Node {
 		item("dark", "fa-moon", t("Dark")),
 		item("auto", "fa-circle-half-stroke", t("Like the system")),
 		html.Div(html.Class("dropdown-divider")),
-		html.H6(html.Class("dropdown-header"), gomponents.Text(t("Language"))),
+		html.H6(
+			html.Class("dropdown-header"),
+			html.Title(t("Also the language of your mails and push messages")),
+			gomponents.Text(t("Language")),
+		),
 		gomponents.Group(langs),
 		html.Div(html.Class("dropdown-divider")),
 	})
@@ -234,4 +274,46 @@ func HandleAccountSetting(c *gin.Context) {
 	}
 
 	c.Status(http.StatusNoContent)
+}
+
+// savedViewPages are the pages whose grid state an account keeps per group.
+var savedViewPages = []string{"lib", "photos", "games"}
+
+// savedViewKey reports whether key holds the saved grid state of a page's
+// group (view_lib_movie_EN).
+func savedViewKey(key string) bool {
+	for _, p := range savedViewPages {
+		if rest, ok := strings.CutPrefix(key, "view_"+p+"_"); ok && rest != "" && len(rest) <= 200 {
+			return true
+		}
+	}
+
+	return false
+}
+
+// lastGridView is the account's saved state of a page's group (page: lib,
+// photos, games) when the request names nothing but the group, with the
+// group set; false: open as requested.
+func lastGridView(c *gin.Context, page, group string) (url.Values, bool) {
+	if group == "" {
+		return nil, false
+	}
+
+	for k := range c.Request.URL.Query() {
+		if k != "group" {
+			return nil, false
+		}
+	}
+
+	saved, err := url.ParseQuery(
+		database.GetUserSetting(accName(accessOf(c)), "view_"+page+"_"+group),
+	)
+	if err != nil || len(saved) == 0 {
+		return nil, false
+	}
+
+	saved.Set("group", group)
+	saved.Del("page")
+
+	return saved, true
 }

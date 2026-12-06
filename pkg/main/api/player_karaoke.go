@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -402,12 +403,29 @@ func loadKaraokeLyrics(
 	m playMeta,
 	duration float64,
 ) karaokeLyrics {
-	if v, ok := karaokeLyricsCache.Load(path); ok && time.Now().Before(v.(karaokeLyrics).until) {
+	return loadLyrics(ctx, path, m, duration, true)
+}
+
+// loadLyrics is loadKaraokeLyrics; without whisper only the lyrics found
+// quickly (files, tags, the lyrics services), cached apart.
+func loadLyrics(
+	ctx context.Context,
+	path string,
+	m playMeta,
+	duration float64,
+	whisper bool,
+) karaokeLyrics {
+	key := path
+	if !whisper {
+		key += "\x00quick"
+	}
+
+	if v, ok := karaokeLyricsCache.Load(key); ok && time.Now().Before(v.(karaokeLyrics).until) {
 		out, _ := v.(karaokeLyrics)
 		return out
 	}
 
-	res := findKaraokeLyrics(ctx, path, m, duration)
+	res := findKaraokeLyrics(ctx, path, m, duration, whisper)
 
 	res.until = time.Now().Add(lyricsCacheTime)
 
@@ -419,7 +437,7 @@ func loadKaraokeLyrics(
 		res.Lines = make([]playCue, 0)
 	}
 
-	karaokeLyricsCache.Store(path, res)
+	karaokeLyricsCache.Store(key, res)
 
 	return res
 }
@@ -429,6 +447,7 @@ func findKaraokeLyrics(
 	path string,
 	m playMeta,
 	duration float64,
+	useWhisper bool,
 ) karaokeLyrics {
 	if b, err := os.ReadFile(
 		strings.TrimSuffix(path, filepath.Ext(path)) + ".lrc",
@@ -451,7 +470,7 @@ func findKaraokeLyrics(
 		return karaokeLyrics{Lines: parseLRC(synced), Synced: true, Source: "lrclib"}
 	}
 
-	if w := providers.GetWhisper(); w != nil {
+	if w := providers.GetWhisper(); w != nil && useWhisper {
 		if st, err := os.Stat(path); err == nil && st.Size() < 100<<20 {
 			if audio, err := os.ReadFile(path); err == nil {
 				wctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
@@ -495,10 +514,38 @@ func findKaraokeLyrics(
 	return karaokeLyrics{}
 }
 
+// karaokePrefetching are the files whose lyrics are being loaded ahead.
+var karaokePrefetching sync.Map // path -> true
+
+// karaokePrefetch starts the separation of a track and loads its lyrics in
+// the background (the next track of the player's list, while the current
+// one plays), once at a time per file.
+func karaokePrefetch(path string, m playMeta, duration float64) {
+	karaokeStem(path, true)
+
+	if v, ok := karaokeLyricsCache.Load(path); ok && time.Now().Before(v.(karaokeLyrics).until) {
+		return
+	}
+
+	if _, busy := karaokePrefetching.LoadOrStore(path, true); busy {
+		return
+	}
+
+	go func() {
+		defer karaokePrefetching.Delete(path)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+		defer cancel()
+
+		loadKaraokeLyrics(ctx, path, m, duration)
+	}()
+}
+
 // HandlePlayerKaraoke answers a track's karaoke data
 // (/admin/library/play/:kind/:id/karaoke): the lyrics and the state of the
 // separated instrumental (starting the separation); with state=1 only the
-// state.
+// state; with prefetch=1 it starts both in the background and answers at
+// once (the player's next track).
 func HandlePlayerKaraoke(c *gin.Context) {
 	path, pk, ok := playFileFor(c)
 	if !ok || !pk.Audio {
@@ -510,6 +557,33 @@ func HandlePlayerKaraoke(c *gin.Context) {
 	p, err := probeMedia(c.Request.Context(), path)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": t("the file can't be read")})
+
+		return
+	}
+
+	if c.Query("prefetch") == "1" {
+		karaokePrefetch(
+			path,
+			playMetaOf(c.Param("kind"), c.Param("id"), path, requestLanguage(c), p),
+			p.Duration,
+		)
+		c.Status(http.StatusAccepted)
+
+		return
+	}
+
+	// Lyrics alone (the Lyrics button): the song keeps its vocals, so no
+	// separation; Whisper only when asked (it takes minutes).
+	if c.Query("lyrics") == "1" {
+		m := playMetaOf(c.Param("kind"), c.Param("id"), path, requestLanguage(c), p)
+		l := loadLyrics(c.Request.Context(), path, m, p.Duration, c.Query("whisper") == "1")
+
+		c.JSON(http.StatusOK, gin.H{
+			"lines":   l.Lines,
+			"synced":  l.Synced,
+			"source":  l.Source,
+			"whisper": providers.GetWhisper() != nil,
+		})
 
 		return
 	}
@@ -529,4 +603,161 @@ func HandlePlayerKaraoke(c *gin.Context) {
 	out["lines"], out["synced"], out["source"] = l.Lines, l.Synced, l.Source
 
 	c.JSON(http.StatusOK, out)
+}
+
+// karaokeVideo* is the picture of a karaoke video (casting to a TV): the
+// lyrics on a dark background.
+const (
+	karaokeVideoSize = "1280x720"
+	karaokeVideoBG   = "0x101018"
+)
+
+// karaokeVideoArgs ends ffmpeg's arguments (args: up to the song's input)
+// for a karaoke video: the lyrics the player loaded drawn on a background,
+// the song (through af, the vocal filter, when set) as AAC, as fragmented
+// MP4.
+func karaokeVideoArgs(
+	args []string,
+	path string,
+	start float64,
+	kbps int,
+	af string,
+) ([]string, bool, error) {
+	ass, err := karaokeASSFile(path, start)
+	if err != nil {
+		return nil, false, err
+	}
+
+	graph, audio := "[1:v]ass="+ffFilterPath(ass)+"[v]", "0:a:0"
+	if af != "" {
+		graph += ";[0:a:0]" + af + "[a]"
+
+		audio = "[a]"
+	}
+
+	return append(
+		args,
+		"-f",
+		"lavfi",
+		"-i",
+		"color=c="+karaokeVideoBG+":s="+karaokeVideoSize+":r=25",
+		"-filter_complex",
+		graph,
+		"-map",
+		"[v]",
+		"-map",
+		audio,
+		"-c:v",
+		"libx264",
+		"-preset",
+		"veryfast",
+		"-tune",
+		"stillimage",
+		"-pix_fmt",
+		"yuv420p",
+		"-g",
+		"50",
+		"-c:a",
+		"aac",
+		"-b:a",
+		strconv.Itoa(min(max(kbps, 128), 320))+"k",
+		"-ar",
+		"44100",
+		"-ac",
+		"2",
+		"-shortest",
+		"-f",
+		"mp4",
+		"-movflags",
+		"frag_keyframe+empty_moov+default_base_moof",
+		"pipe:1",
+	), false, nil
+}
+
+// karaokeASSFile writes the karaoke video's lyrics as ASS for a stream
+// that starts at start: the line being sung large, its words lighting up as
+// they are sung (\kf), the next line below it. Without synced lyrics (the
+// player loads them when karaoke starts) the picture stays empty.
+func karaokeASSFile(path string, start float64) (string, error) {
+	var lines []playCue
+
+	if v, ok := karaokeLyricsCache.Load(path); ok {
+		if l := v.(karaokeLyrics); l.Synced {
+			lines = l.Lines
+		}
+	}
+
+	var b strings.Builder
+
+	b.WriteString(
+		"[Script Info]\nScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\nScaledBorderAndShadow: yes\nWrapStyle: 0\n\n",
+	)
+	b.WriteString(
+		"[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, " +
+			"Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV\n",
+	)
+	// Sung words turn gold (Primary) from white (Secondary).
+	b.WriteString(
+		"Style: Sing,Sans,62,&H0000D7FF,&H00FFFFFF,&H00000000,&H80000000,1,1,3,1,5,60,60,0\n",
+	)
+	b.WriteString(
+		"Style: Next,Sans,42,&H00A0A0A0,&H00A0A0A0,&H00000000,&H80000000,0,1,2,0,5,60,60,0\n\n",
+	)
+	b.WriteString("[Events]\nFormat: Layer, Start, End, Style, Text\n")
+
+	for i, l := range lines {
+		if l.End-start <= 0 {
+			continue
+		}
+
+		fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Sing,{\\pos(640,330)}%s\n",
+			assTime(l.Start-start), assTime(l.End-start), karaokeASSWords(l))
+
+		if i+1 < len(lines) {
+			fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Next,{\\pos(640,450)}%s\n",
+				assTime(l.Start-start), assTime(l.End-start), assText(lines[i+1].Text))
+		}
+	}
+
+	sum := sha1.Sum(fmt.Appendf(nil, "karaoke|%s|%.3f|%d", path, start, len(lines)))
+	out := filepath.Join(subCacheDir(), "karaoke-"+hex.EncodeToString(sum[:10])+".ass")
+
+	if err := os.MkdirAll(subCacheDir(), 0o755); err != nil {
+		return "", err
+	}
+
+	return out, os.WriteFile(out, []byte(b.String()), 0o644)
+}
+
+// karaokeASSWords is a line with a \kf tag per word: the time from the
+// word's start to the next one's (the line's end for the last), after a
+// pause until the first word.
+func karaokeASSWords(l playCue) string {
+	words := strings.Fields(l.Text)
+	if len(words) == 0 || len(l.W) != len(words) {
+		return assText(l.Text)
+	}
+
+	cs := func(sec float64) int { return max(int(sec*100+0.5), 0) }
+
+	var b strings.Builder
+
+	if lead := cs(l.W[0] - l.Start); lead > 0 {
+		fmt.Fprintf(&b, "{\\k%d}", lead)
+	}
+
+	for j, w := range words {
+		end := l.End
+		if j+1 < len(words) {
+			end = l.W[j+1]
+		}
+
+		if j > 0 {
+			b.WriteString(" ")
+		}
+
+		fmt.Fprintf(&b, "{\\kf%d}%s", cs(end-l.W[j]), assText(w))
+	}
+
+	return b.String()
 }

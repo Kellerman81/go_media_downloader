@@ -343,6 +343,10 @@ func getFieldMapping(dbField string) FieldMapping {
 		return FieldMapping{"DbauthorID", "Database Author ID"}
 	case "book_id":
 		return FieldMapping{"BookID", "Book ID"}
+	case "dbcomic_id":
+		return FieldMapping{"DbcomicID", "Database Comic ID"}
+	case "comic_id":
+		return FieldMapping{"ComicID", "Comic ID"}
 	case "isbn_13":
 		return FieldMapping{"ISBN13", "ISBN-13"}
 	case "isbn_10":
@@ -834,6 +838,8 @@ func getReferenceTable(fieldName string) string {
 		"dbauthor_id":      "dbauthors",
 		"book_id":          "books",
 		"dbbook_series_id": "dbbook_series",
+		"dbcomic_id":       "dbcomics",
+		"comic_id":         "comics",
 		// Audiobook tables
 		"dbaudiobook_id": "dbaudiobooks",
 		"dbnarrator_id":  "dbnarrators",

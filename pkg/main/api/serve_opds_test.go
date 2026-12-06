@@ -35,6 +35,66 @@ func TestOPDS(t *testing.T) {
 		}
 	}
 
+	// Comics: their group, in the search and recently added, downloads.
+	w = f.do(t, http.MethodGet, "/opds/group/comic_C", nil, admin)
+	for _, want := range []string{
+		"<title>Saga #2</title>", `href="/opds/file/c61/saga%202.cbz"`, `type="application/vnd.comicbook+zip"`,
+		`href="/opds/cover/c1"`, "<dc:publisher>Image<", "urn:gmd:comic:1",
+	} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("comic feed lacks %s: %s", want, w.Body)
+		}
+	}
+
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/opds/search?q=saga",
+		nil,
+		admin,
+	); !strings.Contains(
+		w.Body.String(),
+		"<title>Saga #2</title>",
+	) ||
+		strings.Contains(w.Body.String(), "Novel") {
+		t.Errorf("comic search: %s", w.Body)
+	}
+
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/opds/new",
+		nil,
+		admin,
+	); !strings.Contains(
+		w.Body.String(),
+		"Saga #2",
+	) ||
+		!strings.Contains(w.Body.String(), "Novel") {
+		t.Errorf("recently added: %s", w.Body)
+	}
+
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/opds/file/c61/saga%202.cbz",
+		nil,
+		admin,
+	); w.Code != http.StatusOK ||
+		w.Body.String() != "data of saga 2.cbz" {
+		t.Errorf("comic download: %d %q", w.Code, w.Body)
+	}
+
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/opds/file/c61/x.cbz",
+		nil,
+		basicHeader("anna", "Secret1234"),
+	); w.Code != http.StatusNotFound {
+		t.Errorf("anna downloads the comic: %d", w.Code)
+	}
+
 	if w := f.do(
 		t,
 		http.MethodGet,
@@ -86,7 +146,7 @@ func TestOPDS(t *testing.T) {
 	}
 
 	// anna has no book group.
-	anna := basicHeader("anna", "secret12")
+	anna := basicHeader("anna", "Secret1234")
 	if w := f.do(
 		t,
 		http.MethodGet,

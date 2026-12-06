@@ -48,7 +48,143 @@ func gameWantSystems(group string) []games.System {
 		}
 	}
 
+	slices.SortFunc(out, func(a, b games.System) int {
+		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+	})
+
 	return out
+}
+
+// gameSystemMakers group the systems of the Add game list by maker (the
+// rest: Other).
+var gameSystemMakers = []struct {
+	label string
+	ids   []string
+}{
+	{"Sony", []string{"psx", "psp", "ps2", "ps3", "ps4", "ps5", "psvita"}},
+	{"Microsoft", []string{"xbox", "xbox360", "xboxone", "xboxseries"}},
+	{
+		"Nintendo",
+		[]string{
+			"nes",
+			"snes",
+			"n64",
+			"gb",
+			"gbc",
+			"gba",
+			"nds",
+			"vb",
+			"gc",
+			"wii",
+			"wiiu",
+			"switch",
+			"n3ds",
+		},
+	},
+	{
+		"Sega",
+		[]string{
+			"segaMS",
+			"segaSG",
+			"segaMD",
+			"segaGG",
+			"segaCD",
+			"sega32x",
+			"segaSaturn",
+			"dreamcast",
+		},
+	},
+	{"Atari", []string{"atari2600", "atari5200", "atari7800", "lynx", "jaguar"}},
+	{"Computers", []string{"amiga", "c64", "dos", "windows", "msx", "scummvm", "doom"}},
+}
+
+// gameSystemListLabel is a system's name in the Add game list: the first
+// PlayStation is named PS1 there, the name in file names stays.
+func gameSystemListLabel(s games.System) string {
+	if s.ID == "psx" {
+		return s.Title + " (PS1)"
+	}
+
+	return s.Title
+}
+
+// gameSystemOptgroups are the systems as options grouped by maker, each
+// group in the order of systems (sorted by name).
+func gameSystemOptgroups(systems []games.System) []gomponents.Node {
+	out := make([]gomponents.Node, 0, len(gameSystemMakers)+1)
+	used := make(map[string]bool, len(systems))
+
+	group := func(label string, in func(id string) bool) {
+		var opts []gomponents.Node
+
+		for _, s := range systems {
+			if !used[s.ID] && in(s.ID) {
+				used[s.ID] = true
+				opts = append(
+					opts,
+					html.Option(html.Value(s.ID), gomponents.Text(gameSystemListLabel(s))),
+				)
+			}
+		}
+
+		if len(opts) > 0 {
+			out = append(
+				out,
+				html.OptGroup(gomponents.Attr("label", label), gomponents.Group(opts)),
+			)
+		}
+	}
+
+	for _, m := range gameSystemMakers {
+		group(m.label, func(id string) bool { return slices.Contains(m.ids, id) })
+	}
+
+	group("Other", func(string) bool { return true })
+
+	return out
+}
+
+// gameSystemsNote says that the group's quality limits the systems games
+// can be added for (wanted_system), with the way to change it for admins;
+// nil when it doesn't.
+func gameSystemsNote(group string, acc *userAccess) gomponents.Node {
+	g := config.GetSettingsGame(group)
+	if g == nil || g.CfgQuality == nil || len(g.CfgQuality.WantedSystem) == 0 {
+		return nil
+	}
+
+	all := 0
+
+	for _, s := range games.Systems() {
+		if len(igdb.Platforms[s.ID]) > 0 {
+			all++
+		}
+	}
+
+	n := len(gameWantSystems(group))
+	if n >= all {
+		return nil
+	}
+
+	return html.P(
+		html.Class("small text-muted mb-2"),
+		gomponents.Text(
+			tf(
+				"%s: only the %d of %d systems its quality %s accepts (wanted_system).",
+				group,
+				n,
+				all,
+				g.CfgQuality.Name,
+			),
+		),
+		gomponents.If(acc.Admin(), gomponents.Group([]gomponents.Node{
+			gomponents.Text(" "),
+			html.A(
+				html.Href("/api/admin/config/quality"),
+				gomponents.Text(t("Add more systems in the quality settings")),
+			),
+		})),
+	)
 }
 
 // gameSystemOptions are the systems for wanted_system of the quality form.
@@ -60,6 +196,10 @@ func gameSystemOptions() []SelectOption {
 			out = append(out, SelectOption{Value: s.ID, Label: s.Title + " (" + s.ID + ")"})
 		}
 	}
+
+	slices.SortFunc(out, func(a, b SelectOption) int {
+		return strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label))
+	})
 
 	return out
 }
@@ -105,8 +245,16 @@ func HandleGameIGDB(c *gin.Context) {
 		return
 	}
 
+	// What the collection (group) has or wants of the system already.
+	knows := func(uint, string) (bool, bool) { return false, false }
+	if group := c.Query("group"); group != "" && accessOf(c).wholeGroup(config.GamePrefix+group) {
+		knows = games.CollectionKnows(group, c.Query("system"))
+	}
+
 	out := make([]gin.H, 0, len(found))
 	for _, f := range found {
+		have, wanted := knows(uint(f.ID), f.Name)
+
 		out = append(
 			out,
 			gin.H{
@@ -115,6 +263,8 @@ func HandleGameIGDB(c *gin.Context) {
 				"year":    f.Year,
 				"cover":   igdb.CoverURL(f.CoverID),
 				"summary": f.Summary,
+				"have":    have,
+				"wanted":  wanted,
 			},
 		)
 	}
@@ -161,7 +311,7 @@ func HandleGameWantedAdd(c *gin.Context) {
 
 	if added {
 		// Searched at once rather than at the next round.
-		go games.SearchWanted(context.Background(), 0)
+		go games.SearchWanted(context.Background(), 0, "")
 	}
 
 	c.JSON(http.StatusOK, gin.H{"added": added})
@@ -192,7 +342,13 @@ var gameWantedBadges = map[string][2]string{
 	database.GameWantedDone:        {"text-bg-success", t("in the collection")},
 }
 
+// renderGameWanted is a group's wanted list; its buttons replace it (the
+// .gm-wanted around it), so several lists can be on one page.
 func renderGameWanted(group string, acc *userAccess, csrf string) gomponents.Node {
+	return html.Div(html.Class("gm-wanted"), renderGameWantedList(group, acc, csrf))
+}
+
+func renderGameWantedList(group string, acc *userAccess, csrf string) gomponents.Node {
 	list := database.GameWantedList(group)
 	if len(list) == 0 {
 		return html.P(
@@ -218,10 +374,8 @@ func renderGameWanted(group string, acc *userAccess, csrf string) gomponents.Nod
 				),
 				hx.Vals(`{"id": "`+id+`", "group": "`+group+`"}`),
 				hx.Headers(wizardCSRFHeader(csrf)),
-				hx.Target(
-					"#gmWanted",
-				),
-				hx.Swap("innerHTML"),
+				hx.Target("closest .gm-wanted"),
+				hx.Swap("outerHTML"),
 				gomponents.If(confirm != "", hx.Confirm(confirm)),
 				html.I(html.Class("fa-solid "+icon)),
 			)
@@ -308,7 +462,7 @@ func HandleGameWantedSearch(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Minute)
 	defer cancel()
 
-	games.SearchWanted(ctx, uint(id))
+	games.SearchWanted(ctx, uint(id), "")
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
@@ -338,10 +492,7 @@ func renderGameWantedSection(group string, acc *userAccess, csrf string) gompone
 		return nil
 	}
 
-	opts := make([]gomponents.Node, 0, 40)
-	for _, s := range gameWantSystems(group) {
-		opts = append(opts, html.Option(html.Value(s.ID), gomponents.Text(s.Title)))
-	}
+	opts := gameSystemOptgroups(gameWantSystems(group))
 
 	return gomponents.Group([]gomponents.Node{
 		html.Details(
@@ -414,6 +565,7 @@ func renderGameWantedSection(group string, acc *userAccess, csrf string) gompone
 								),
 							),
 						)),
+						gameSystemsNote(group, acc),
 						html.Form(
 							html.Class("d-flex flex-wrap gap-2 mb-3"),
 							gomponents.Attr("onsubmit", "return gmIGDBSearch(this)"),

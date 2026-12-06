@@ -517,11 +517,13 @@ func (p *Provider) AddNZBExtended(
 	priority int,
 	addPaused bool,
 ) (int, error) {
-	// Download the NZB file using BaseClient infrastructure
+	// Download the NZB file using BaseClient infrastructure. The download
+	// request accepts any type: with Accept: application/json, NZBHydra2
+	// refuses the NZB link with "HTTP 406 No acceptable representation".
 	var buf bytes.Buffer
 	var contentDisposition string
 
-	err := p.MakeRequest(
+	err := p.MakeRequestForDownload(
 		ctx,
 		"GET",
 		nzbURL,

@@ -4,6 +4,7 @@ package sendgrid
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/mail"
@@ -65,6 +66,14 @@ type content struct {
 	Value string `json:"value"`
 }
 
+type attachment struct {
+	Content     string `json:"content"`
+	Type        string `json:"type"`
+	Filename    string `json:"filename"`
+	Disposition string `json:"disposition"`
+	ContentID   string `json:"content_id"`
+}
+
 type personalization struct {
 	To []address `json:"to"`
 }
@@ -73,12 +82,39 @@ func (p *Provider) SendNotification(
 	ctx context.Context,
 	req apiexternal_v2.NotificationRequest,
 ) (*apiexternal_v2.NotificationResponse, error) {
-	body, err := json.Marshal(map[string]any{
+	msg := map[string]any{
 		"personalizations": []personalization{{To: recipients(p.to, req.Options["to"])}},
 		"from":             p.from,
 		"subject":          req.Title,
 		"content":          []content{{Type: "text/plain", Value: req.Message}},
-	})
+	}
+
+	if req.HTML != "" {
+		msg["content"] = []content{
+			{Type: "text/plain", Value: req.Message},
+			{Type: "text/html", Value: req.HTML},
+		}
+
+		var att []attachment
+
+		for _, img := range req.Inline {
+			att = append(att, attachment{
+				Content: base64.StdEncoding.EncodeToString(
+					img.Data,
+				),
+				Type:        img.ContentType,
+				Filename:    img.Name,
+				Disposition: "inline",
+				ContentID:   img.CID,
+			})
+		}
+
+		if len(att) > 0 {
+			msg["attachments"] = att
+		}
+	}
+
+	body, err := json.Marshal(msg)
 	if err != nil {
 		return nil, err
 	}

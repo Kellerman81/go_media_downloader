@@ -1,0 +1,6 @@
+{{- /* An account request was declined. Fields: .User and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}your account request{{end}}
+
+{{define "text"}}Your request for the account {{.User}} was declined.{{end}}
+
+{{define "content"}}<p style="margin:0">Your request for the account <strong>{{.User}}</strong> was declined.</p>{{end}}

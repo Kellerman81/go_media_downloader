@@ -195,6 +195,8 @@ var idColumnTables = map[string]string{
 	"author_id":          "authors",
 	"dbbook_series_id":   "dbbook_series",
 	"book_series_id":     "book_series",
+	"dbcomic_id":         "dbcomics",
+	"comic_id":           "comics",
 	"dbaudiobook_id":     "dbaudiobooks",
 	"audiobook_id":       "audiobooks",
 	"dbnarrator_id":      "dbnarrators",
@@ -351,14 +353,14 @@ const tableScript = `
 	}
 
 	oTable = $('.datatable').DataTable({
-		"bDestroy": true,
-		"bFilter": true,
-		"bSort": true,
-		"bPaginate": true,
+		destroy: true,
+		searching: true,
+		ordering: true,
+		paging: true,
 		responsive: true,
 		// No initial sort column, so the first load uses the table's own
 		// DefaultOrderBy (database.GetTableDefaults); a header click sorts.
-		"aaSorting": [],
+		order: [],
 		// Sort, page length and search are kept per table page in the browser
 		// (localStorage, no expiry). Not the page number, and not the search
 		// on a link to rows (?id= / filter-*): either could hide those rows.
@@ -379,35 +381,47 @@ const tableScript = `
 				data.search.search = '';
 			}
 		},
-		"bProcessing": true,
-		"bServerSide": true,
-		"sAjaxSource": "/api/admin/tablejson/" + encodeURIComponent(cfg.table),
-		"fnServerData": function(sSource, aoData, fnCallback) {
+		processing: true,
+		serverSide: true,
+		// The page, search and sort of DataTables plus the custom filters
+		// (/api/admin/tablejson: draw, start, length, search[value],
+		// order[0][column], order[0][dir], filter-*).
+		ajax: function(data, callback) {
+			var params = new URLSearchParams();
+			params.append('draw', data.draw);
+			params.append('start', data.start);
+			params.append('length', data.length);
+			params.append('search[value]', (data.search && data.search.value) || '');
+			if (data.order && data.order.length) {
+				params.append('order[0][column]', data.order[0].column);
+				params.append('order[0][dir]', data.order[0].dir);
+			}
 			// filter-* URL parameters come from links such as "View Files".
 			var urlParams = new URLSearchParams(window.location.search);
 			urlParams.forEach(function(value, key) {
 				if (key.indexOf('filter-') === 0) {
-					aoData.push({ "name": key, "value": value });
+					params.append(key, value);
 				}
 			});
 			var idValue = urlParams.get('id');
 			if (idValue && !urlParams.has('filter-id')) {
-				aoData.push({ "name": "filter-id", "value": idValue });
+				params.append('filter-id', idValue);
 			}
 			$('.custom-filter').each(function() {
 				var value = $(this).val();
 				if (value) {
-					aoData.push({ "name": $(this).attr('id'), "value": value });
+					params.append($(this).attr('id'), value);
 				}
 			});
 			$.ajax({
-				"dataType": 'json',
-				"type": "POST",
-				"url": sSource,
-				"data": aoData,
-				"headers": { "X-CSRF-Token": cfg.csrf },
-				"success": fnCallback,
-				"error": function(xhr, error, code) {
+				dataType: 'json',
+				type: 'POST',
+				url: '/api/admin/tablejson/' + encodeURIComponent(cfg.table),
+				data: params.toString(),
+				contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
+				headers: { 'X-CSRF-Token': cfg.csrf },
+				success: callback,
+				error: function(xhr, error, code) {
 					console.error('Table data request failed:', error, code, xhr.responseText);
 				}
 			});

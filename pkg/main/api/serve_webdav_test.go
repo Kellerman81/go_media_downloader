@@ -121,7 +121,7 @@ func TestWebDAV(t *testing.T) {
 	}
 
 	// anna sees only her group.
-	anna := basicHeader("anna", "secret12")
+	anna := basicHeader("anna", "Secret1234")
 	if w := f.do(
 		t,
 		"PROPFIND",

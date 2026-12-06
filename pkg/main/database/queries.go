@@ -662,6 +662,55 @@ func GetTableDefaults(table string) QueryParams {
 		q.DefaultOrderBy = " order by book_files.id desc"
 		q.Object = BookFile{}
 
+	// Comics section
+	case "dbcomics":
+		q.Table = "dbcomics"
+		q.DefaultColumns = "id,created_at,updated_at,title,original_title,series_name,number,unit,kind,comicvine_id,comicvine_volume_id,anilist_id,description,publisher,publish_date,page_count,language,genres,cover_url,age_min,average_rating,year,slug"
+		q.DefaultQuery = " where id like ? or title like ? or series_name like ? or comicvine_id like ? or anilist_id like ? or slug like ?"
+		q.DefaultQueryParamCount = 6
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = Dbcomic{}
+
+	case "comics":
+		q.Table = "comics LEFT JOIN dbcomics ON comics.dbcomic_id = dbcomics.id"
+		q.DefaultColumns = "comics.id as id,comics.created_at as created_at,comics.updated_at as updated_at,comics.lastscan as lastscan,comics.blacklisted as blacklisted,comics.quality_reached as quality_reached,comics.quality_profile as quality_profile,comics.missing as missing,comics.dont_upgrade as dont_upgrade,comics.dont_search as dont_search,comics.listname as listname,comics.rootpath as rootpath,comics.dbcomic_id as dbcomic_id,dbcomics.title as comic_title"
+		q.DefaultQuery = " where comics.id like ? or comics.quality_profile like ? or comics.listname like ? or comics.rootpath like ? or comics.dbcomic_id like ?"
+		q.DefaultQueryParamCount = 5
+		q.DefaultOrderBy = " order by comics.id desc"
+		q.Object = Comic{}
+
+	case "comic_files":
+		q.Table = "comic_files LEFT JOIN dbcomics ON comic_files.dbcomic_id = dbcomics.id"
+		q.DefaultColumns = "comic_files.id as id,comic_files.created_at as created_at,comic_files.updated_at as updated_at,comic_files.location as location,comic_files.filename as filename,comic_files.extension as extension,comic_files.format as format,comic_files.quality_profile as quality_profile,comic_files.comic_id as comic_id,comic_files.dbcomic_id as dbcomic_id,comic_files.file_size as file_size,dbcomics.title as comic_title"
+		q.DefaultQuery = " where comic_files.id like ? or comic_files.location like ? or comic_files.filename like ? or comic_files.format like ? or comic_files.comic_id like ? or comic_files.dbcomic_id like ?"
+		q.DefaultQueryParamCount = 6
+		q.DefaultOrderBy = " order by comic_files.id desc"
+		q.Object = ComicFile{}
+
+	case "comic_histories":
+		q.Table = "comic_histories LEFT JOIN dbcomics ON comic_histories.dbcomic_id = dbcomics.id"
+		q.DefaultColumns = "comic_histories.id as id,comic_histories.created_at as created_at,comic_histories.updated_at as updated_at,comic_histories.downloaded_at as downloaded_at,comic_histories.title as title,comic_histories.url as url,comic_histories.indexer as indexer,comic_histories.type as type,comic_histories.target as target,comic_histories.quality_profile as quality_profile,comic_histories.blacklisted as blacklisted,comic_histories.comic_id as comic_id,comic_histories.dbcomic_id as dbcomic_id,dbcomics.title as comic_title,comic_histories.download_state as download_state,comic_histories.download_progress as download_progress,comic_histories.download_client as download_client,comic_histories.download_message as download_message"
+		q.DefaultQuery = " where comic_histories.id like ? or comic_histories.title like ? or comic_histories.indexer like ? or comic_histories.quality_profile like ? or comic_histories.comic_id like ? or comic_histories.dbcomic_id like ? or comic_histories.download_state like ?"
+		q.DefaultQueryParamCount = 7
+		q.DefaultOrderBy = " order by comic_histories.downloaded_at desc"
+		q.Object = ComicHistory{}
+
+	case "comic_file_unmatcheds":
+		q.Table = "comic_file_unmatcheds"
+		q.DefaultColumns = "id,created_at,updated_at,listname,filepath,last_checked,parsed_data"
+		q.DefaultQuery = " where id like ? or listname like ? or filepath like ?"
+		q.DefaultQueryParamCount = 3
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = ComicFileUnmatched{}
+
+	case "dbcomic_titles":
+		q.Table = "dbcomic_titles LEFT JOIN dbcomics ON dbcomic_titles.dbcomic_id = dbcomics.id"
+		q.DefaultColumns = "dbcomic_titles.id as id,dbcomic_titles.created_at as created_at,dbcomic_titles.updated_at as updated_at,dbcomic_titles.title as title,dbcomic_titles.slug as slug,dbcomic_titles.region as region,dbcomic_titles.dbcomic_id as dbcomic_id,dbcomics.title as comic_title"
+		q.DefaultQuery = " where dbcomic_titles.id like ? or dbcomic_titles.title like ? or dbcomic_titles.slug like ? or dbcomic_titles.region like ?"
+		q.DefaultQueryParamCount = 4
+		q.DefaultOrderBy = " order by dbcomic_titles.id desc"
+		q.Object = DbcomicTitle{}
+
 	// Audiobooks section
 	case "dbaudiobooks":
 		q.Table = "dbaudiobooks"
@@ -1100,6 +1149,22 @@ func GetTableDefaults(table string) QueryParams {
 		q.DefaultQueryParamCount = 6
 		q.DefaultOrderBy = " order by kind, db_id, relation, position"
 		q.Object = MediaRelatedRow{}
+
+	case "media_companies":
+		q.Table = "media_companies"
+		q.DefaultColumns = "id,created_at,updated_at,kind,db_id,role,position,company_id,name,logo,country"
+		q.DefaultQuery = " where id like ? or kind like ? or db_id like ? or company_id like ? or name like ?"
+		q.DefaultQueryParamCount = 5
+		q.DefaultOrderBy = " order by kind, db_id, role, position"
+		q.Object = MediaCompanyRow{}
+
+	case "ratings":
+		q.Table = "ratings"
+		q.DefaultColumns = "id,created_at,updated_at,username,kind,item_id,rating"
+		q.DefaultQuery = " where id like ? or username like ? or kind like ? or item_id like ?"
+		q.DefaultQueryParamCount = 4
+		q.DefaultOrderBy = " order by username, kind, item_id"
+		q.Object = RatingRow{}
 
 	case "metadata_translations":
 		q.Table = "metadata_translations"

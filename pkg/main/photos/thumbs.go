@@ -161,16 +161,44 @@ func renderImage(
 		return nil, err
 	}
 
+	out, err := runImageFFmpeg(ctx, ffmpeg, p.Location, p.Orientation, chain, output)
+	if err == nil || !isHEIFExt(p.Location) {
+		return out, err
+	}
+
+	// ffmpeg refuses some HEIF files (iPhone pictures whose thumbnail item
+	// it can't place: "HEIF thumbnail doesn't reference a stream"). libheif's
+	// heif-dec reads them; its picture is already turned upright.
+	png, derr := heifDecode(ctx, p.Location)
+	if derr != nil {
+		return nil, fmt.Errorf("%w; %w", err, derr)
+	}
+
+	defer os.Remove(png)
+
+	return runImageFFmpeg(ctx, ffmpeg, png, 0, chain, output)
+}
+
+// runImageFFmpeg runs ffmpeg on the first frame of input: the EXIF
+// orientation applied here for files other than HEIF (which carry their
+// turn in the container, applied by ffmpeg), then chain, then output.
+func runImageFFmpeg(
+	ctx context.Context,
+	ffmpeg, input string,
+	orientation int,
+	chain string,
+	output []string,
+) ([]byte, error) {
 	args := []string{"-hide_banner", "-loglevel", "error", "-y"}
-	if !isHEIFExt(p.Location) {
+	if !isHEIFExt(input) {
 		args = append(args, "-noautorotate")
 
-		if f := orientFilter[p.Orientation]; f != "" {
+		if f := orientFilter[orientation]; f != "" {
 			chain = f + "," + chain
 		}
 	}
 
-	args = append(args, "-i", p.Location, "-vf", chain, "-frames:v", "1")
+	args = append(args, "-i", input, "-vf", chain, "-frames:v", "1")
 	args = append(args, output...)
 
 	var stdout, stderr strings.Builder
@@ -184,6 +212,45 @@ func renderImage(
 	}
 
 	return []byte(stdout.String()), nil
+}
+
+// heifDecode decodes a HEIF/AVIF picture with libheif's heif-dec (older
+// versions: heif-convert) into a temporary PNG, turned upright; the caller
+// removes it.
+func heifDecode(ctx context.Context, path string) (string, error) {
+	var bin string
+
+	for _, name := range []string{"heif-dec", "heif-convert"} {
+		if b, err := exec.LookPath(name); err == nil {
+			bin = b
+			break
+		}
+	}
+
+	if bin == "" {
+		return "", errors.New("heif-dec (libheif-examples) not installed")
+	}
+
+	f, err := os.CreateTemp("", "gmd-heif-*.png")
+	if err != nil {
+		return "", err
+	}
+
+	png := f.Name()
+	f.Close()
+
+	if out, err := exec.CommandContext(ctx, bin, path, png).CombinedOutput(); err != nil {
+		os.Remove(png)
+
+		msg := strings.TrimSpace(string(out))
+		if i := strings.LastIndexByte(msg, '\n'); i >= 0 {
+			msg = msg[i+1:]
+		}
+
+		return "", fmt.Errorf("heif-dec: %w: %s", err, msg)
+	}
+
+	return png, nil
 }
 
 // ViewFile is the file the viewer shows: the picture itself when browsers
@@ -224,6 +291,10 @@ func MakeThumbs(ctx context.Context) {
 					Err(err).
 					Str("file", all[i].Location).
 					Msg("Photos: thumbnail failed")
+				logger.Media(logger.MediaPhotos).
+					Err(err).
+					Str("file", all[i].Location).
+					Msg("thumbnail failed")
 			}
 
 			continue

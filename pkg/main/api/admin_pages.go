@@ -12,7 +12,7 @@ import (
 )
 
 func adminPage() string {
-	pageNode := page("Go Media Downloader", false, false, false, renderModernAdminIntro())
+	pageNode := page(brandFullName(), false, false, false, renderModernAdminIntro())
 
 	// Render to string
 	var buf strings.Builder
@@ -82,6 +82,12 @@ func adminPageConfig(ctx *gin.Context) {
 		configv := config.GetSettingsQualityAll()
 
 		title, content = "Config Quality", renderQualityConfig(configv, csrfToken)
+
+	case "export":
+		title, content = "Config Export", renderExportConfig(
+			config.GetSettingsExportAll(),
+			csrfToken,
+		)
 
 	case "regex":
 		configv := config.GetSettingsRegexAll()
@@ -216,7 +222,10 @@ func adminPageDatabaseMaintenance(ctx *gin.Context) {
 
 func adminPageSearchDownload(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page("Search & Download", false, false, true, renderSearchDownloadPage(csrfToken))
+	pageNode := page("Search & Download", false, false, true, gomponents.Group([]gomponents.Node{
+		renderSearchDownloadPage(csrfToken),
+		renderGameSearchDownload(csrfToken),
+	}))
 
 	var buf strings.Builder
 

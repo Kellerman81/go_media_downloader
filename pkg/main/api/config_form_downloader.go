@@ -153,15 +153,27 @@ func renderDownloaderConfigSections(
 // renderOptimizedArrayItemForm creates an optimized array item form with organized sections.
 func renderOptimizedArrayItemForm(
 	itemType, name, displayName string,
-	_ any,
+	cfg any,
 	sectionsContent gomponents.Node,
 ) gomponents.Node {
+	// A list concerns the media types its list type feeds.
+	var listTypes gomponents.Node
+
+	if l, ok := cfg.(*config.ListsConfig); ok {
+		listTypes = gomponents.Group([]gomponents.Node{
+			gomponents.Attr("data-list-item", ""),
+			gomponents.If(listTypeMediaTypes[l.ListType] != "",
+				gomponents.Attr("data-media-types", listTypeMediaTypes[l.ListType])),
+		})
+	}
+
 	// Sanitize name for use in HTML ID (replace spaces and special characters)
 	sanitizedName := strings.ReplaceAll(strings.ReplaceAll(name, " ", "-"), "_", "-")
 	collapseId := itemType + "_" + sanitizedName + "_collapse"
 
 	return html.Div(
 		html.Class(ClassArrayItem),
+		listTypes,
 		html.Button(
 			html.Class("card-header accordion-button w-100 border-0 px-3 py-3 fw-semibold"),
 			html.Type("button"),
@@ -171,12 +183,14 @@ func renderOptimizedArrayItemForm(
 			gomponents.Attr("aria-controls", collapseId),
 			html.I(html.Class("fas fa-folder me-2 text-primary")),
 			gomponents.Text(displayName+" "+name),
+			templateUsesBadge(templateUseKinds[itemType], name),
 		),
 		html.Div(
 			html.ID(collapseId),
 			html.Class("collapse"),
 			html.Div(
 				html.Class(ClassCardBody),
+				renderTemplateUses(templateUseKinds[itemType], name),
 				sectionsContent,
 			),
 		),

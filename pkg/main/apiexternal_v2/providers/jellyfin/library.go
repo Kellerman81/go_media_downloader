@@ -1,7 +1,9 @@
 package jellyfin
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -19,7 +21,8 @@ type LibraryItem struct {
 	IndexNumber       int      `json:"IndexNumber,omitempty"`       // episode number
 	ParentIndexNumber int      `json:"ParentIndexNumber,omitempty"` // season of an episode
 	Genres            []string `json:"Genres,omitempty"`
-	SeriesID          string   `json:"SeriesId,omitempty"` // series of an episode
+	SeriesID          string   `json:"SeriesId,omitempty"`       // series of an episode
+	PlaylistItemID    string   `json:"PlaylistItemId,omitempty"` // the item's entry in a playlist
 }
 
 // RuntimeMinutes converts the item's runtime ticks to minutes.
@@ -165,5 +168,101 @@ func (p *Provider) MarkPlayed(
 		nil,
 		nil,
 		nil,
+	)
+}
+
+// MarkFavorite marks an item a favorite of a user (the watchlist the
+// jellyfinwatchlist lists read).
+func (p *Provider) MarkFavorite(
+	ctx context.Context,
+	serverURL, apiKey, username, itemID string,
+) error {
+	serverURL = strings.TrimSuffix(serverURL, "/")
+
+	uid, err := p.userID(ctx, serverURL, apiKey, username)
+	if err != nil {
+		return err
+	}
+
+	return p.MakeRequest(
+		ctx,
+		http.MethodPost,
+		serverURL+"/Users/"+url.PathEscape(uid)+"/FavoriteItems/"+url.PathEscape(itemID)+
+			"?api_key="+url.QueryEscape(apiKey),
+		nil,
+		nil,
+		nil,
+	)
+}
+
+// UnmarkFavorite removes an item from a user's favorites.
+func (p *Provider) UnmarkFavorite(
+	ctx context.Context,
+	serverURL, apiKey, username, itemID string,
+) error {
+	serverURL = strings.TrimSuffix(serverURL, "/")
+
+	uid, err := p.userID(ctx, serverURL, apiKey, username)
+	if err != nil {
+		return err
+	}
+
+	return p.MakeRequest(
+		ctx,
+		http.MethodDelete,
+		serverURL+"/Users/"+url.PathEscape(uid)+"/FavoriteItems/"+url.PathEscape(itemID)+
+			"?api_key="+url.QueryEscape(apiKey),
+		nil,
+		nil,
+		nil,
+	)
+}
+
+// MediaUpdated tells a Jellyfin (or Emby: same API) server that files were
+// added or changed, so it scans their folders; without paths it refreshes
+// the whole library.
+func (p *Provider) MediaUpdated(
+	ctx context.Context,
+	serverURL, apiKey string,
+	paths []string,
+) error {
+	if serverURL == "" || apiKey == "" {
+		return errMissingLibraryServer
+	}
+
+	serverURL = strings.TrimSuffix(serverURL, "/")
+
+	if len(paths) == 0 {
+		return p.MakeRequest(ctx, http.MethodPost,
+			serverURL+"/Library/Refresh?api_key="+url.QueryEscape(apiKey), nil, nil, nil)
+	}
+
+	type update struct {
+		Path       string `json:"Path"`
+		UpdateType string `json:"UpdateType"`
+	}
+
+	body := struct {
+		Updates []update `json:"Updates"`
+	}{}
+	for _, path := range paths {
+		body.Updates = append(body.Updates, update{Path: path, UpdateType: "Created"})
+	}
+
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+
+	return p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodPost,
+		serverURL+"/Library/Media/Updated?api_key="+url.QueryEscape(
+			apiKey,
+		),
+		bytes.NewReader(b),
+		nil,
+		nil,
+		map[string]string{"Content-Type": "application/json"},
 	)
 }

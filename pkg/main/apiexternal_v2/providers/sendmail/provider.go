@@ -5,13 +5,17 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"strconv"
 	"strings"
 	"time"
@@ -109,8 +113,16 @@ func splitRecipients(list []string) []string {
 }
 
 // buildMessage renders the RFC 5322 message: UTF-8 text/plain body in
-// quoted-printable, RFC 2047 encoded subject.
-func buildMessage(from string, to []string, subject, body string, now time.Time) []byte {
+// quoted-printable, RFC 2047 encoded subject. With html it is
+// multipart/alternative (the text, then the HTML), inside a
+// multipart/related with the inline images.
+func buildMessage(
+	from string,
+	to []string,
+	subject, body, html string,
+	inline []apiexternal_v2.InlineImage,
+	now time.Time,
+) []byte {
 	domain := "localhost"
 	if at := strings.LastIndexByte(from, '@'); at >= 0 && at+1 < len(from) {
 		domain = strings.TrimRight(from[at+1:], ">")
@@ -128,17 +140,99 @@ func buildMessage(from string, to []string, subject, body string, now time.Time)
 	buf.WriteString("Date: " + now.Format(time.RFC1123Z) + "\r\n")
 	buf.WriteString("Message-ID: <" + hex.EncodeToString(rnd[:]) + "@" + domain + ">\r\n")
 	buf.WriteString("MIME-Version: 1.0\r\n")
-	buf.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
-	buf.WriteString("Content-Transfer-Encoding: quoted-printable\r\n\r\n")
 
-	qp := quotedprintable.NewWriter(&buf)
+	if html == "" {
+		buf.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
+		buf.WriteString("Content-Transfer-Encoding: quoted-printable\r\n\r\n")
+		writeQP(&buf, body)
+		buf.WriteString("\r\n")
 
-	_, _ = qp.Write([]byte(body))
-	_ = qp.Close()
+		return buf.Bytes()
+	}
 
-	buf.WriteString("\r\n")
+	// The text and the HTML as alternatives; with inline images those are
+	// the first part of a multipart/related holding the images, the way
+	// Gmail sends them itself (it shows no images nested the other way).
+	var alt bytes.Buffer
+
+	altW := multipart.NewWriter(&alt)
+
+	textPart, _ := altW.CreatePart(textproto.MIMEHeader{
+		"Content-Type":              {"text/plain; charset=utf-8"},
+		"Content-Transfer-Encoding": {"quoted-printable"},
+	})
+	writeQP(textPart, body)
+
+	htmlPart, _ := altW.CreatePart(textproto.MIMEHeader{
+		"Content-Type":              {"text/html; charset=utf-8"},
+		"Content-Transfer-Encoding": {"quoted-printable"},
+	})
+	writeQP(htmlPart, html)
+
+	_ = altW.Close()
+
+	altType := "multipart/alternative; boundary=" + altW.Boundary()
+
+	if len(inline) == 0 {
+		buf.WriteString("Content-Type: " + altType + "\r\n\r\n")
+		buf.Write(alt.Bytes())
+
+		return buf.Bytes()
+	}
+
+	rel := multipart.NewWriter(&buf)
+	buf.WriteString(
+		"Content-Type: multipart/related; boundary=" + rel.Boundary() + `; type="multipart/alternative"` + "\r\n\r\n",
+	)
+
+	altPart, _ := rel.CreatePart(textproto.MIMEHeader{"Content-Type": {altType}})
+
+	_, _ = altPart.Write(alt.Bytes())
+
+	for _, img := range inline {
+		cid := stripCRLF(img.CID)
+		part, _ := rel.CreatePart(textproto.MIMEHeader{
+			"Content-Type": {
+				stripCRLF(
+					img.ContentType,
+				) + `; name="` + strings.ReplaceAll(
+					stripCRLF(img.Name),
+					`"`,
+					"",
+				) + `"`,
+			},
+			"Content-Transfer-Encoding": {"base64"},
+			"Content-ID":                {"<" + cid + ">"},
+			"X-Attachment-Id":           {cid},
+			"Content-Disposition": {
+				`inline; filename="` + strings.ReplaceAll(stripCRLF(img.Name), `"`, "") + `"`,
+			},
+		})
+		writeBase64(part, img.Data)
+	}
+
+	_ = rel.Close()
 
 	return buf.Bytes()
+}
+
+// writeQP writes s quoted-printable.
+func writeQP(w io.Writer, s string) {
+	qp := quotedprintable.NewWriter(w)
+
+	_, _ = qp.Write([]byte(s))
+	_ = qp.Close()
+}
+
+// writeBase64 writes data base64 in lines of 76 characters.
+func writeBase64(w io.Writer, data []byte) {
+	enc := base64.StdEncoding.EncodeToString(data)
+	for len(enc) > 76 {
+		_, _ = io.WriteString(w, enc[:76]+"\r\n")
+		enc = enc[76:]
+	}
+
+	_, _ = io.WriteString(w, enc+"\r\n")
 }
 
 // dial connects to the SMTP server honouring ctx, using implicit TLS on port
@@ -250,6 +344,8 @@ func (p *Provider) SendNotification(
 		cleanRecipients,
 		stripCRLF(request.Title),
 		request.Message,
+		request.HTML,
+		request.Inline,
 		time.Now(),
 	)
 

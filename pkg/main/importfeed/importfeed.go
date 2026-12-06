@@ -1138,7 +1138,9 @@ func JobImportDBSeriesStatic(
 	}
 
 	return jobImportDBSeries(
-		&config.ManualConfig{TvdbID: row.Num, Name: row.Str1},
+		&config.ManualConfig{
+			ManualEntrySettings: config.ManualEntrySettings{TvdbID: row.Num, Name: row.Str1},
+		},
 		cfgp,
 		cfgp.GetMediaListsEntryListID(row.Str2),
 		true,
@@ -1259,7 +1261,8 @@ func jobImportDBSeries(
 		}
 	}
 
-	if strings.EqualFold(serieconfig.Source, "scraper") {
+	// ThePornDB fills a series the way a scraper does.
+	if strings.EqualFold(serieconfig.Source, "scraper") || strings.EqualFold(serieconfig.Source, "theporndb") {
 		// Look up existing series by name
 		dbserie.ID = findDbserieByName(&serieconfig.Name, serieconfig.TvdbID)
 
@@ -1463,8 +1466,7 @@ func jobImportDBSeries(
 							continue
 						}
 
-						if cfgp.MetadataTitleLanguagesLen == 0 ||
-							logger.SlicesContainsI(cfgp.MetadataTitleLanguages, arr[idx].Str2) {
+						if cfgp.TitleRegionAllowed(arr[idx].Str2) {
 							titles = append(
 								titles,
 								database.DbstaticOneStringOneUInt{
@@ -1489,11 +1491,7 @@ func jobImportDBSeries(
 							continue
 						}
 
-						if cfgp.MetadataTitleLanguagesLen == 0 ||
-							logger.SlicesContainsI(
-								cfgp.MetadataTitleLanguages,
-								tbl[idx].ISO3166_1,
-							) {
+						if cfgp.TitleRegionAllowed(tbl[idx].ISO3166_1) {
 							titles = append(
 								titles,
 								database.DbstaticOneStringOneUInt{

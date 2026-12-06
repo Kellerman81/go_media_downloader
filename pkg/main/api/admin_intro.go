@@ -311,6 +311,7 @@ func renderDashboardCards() gomponents.Node {
 	for _, t := range []simpleType{
 		{media != nil && len(media.Music) > 0, "fas fa-compact-disc", "#d63384", "Albums", "albums"},
 		{media != nil && len(media.Books) > 0, "fas fa-book", "#fd7e14", "Books", "books"},
+		{media != nil && len(media.Comics) > 0, "fas fa-book-open", "#6c757d", "Comics", "comics"},
 		{media != nil && len(media.AudioBooks) > 0, "fas fa-headphones", "#20c997", "Audiobooks", "audiobooks"},
 	} {
 		if !t.configured {
@@ -323,6 +324,8 @@ func renderDashboardCards() gomponents.Node {
 			countRow("SELECT COUNT(*) FROM "+t.table), fmt.Sprintf("%d missing", missing),
 			"/api/admin/database/"+t.table, missing > 0))
 	}
+
+	cards = append(cards, collectionCards()...)
 
 	schedules := worker.GetSchedules()
 
@@ -359,6 +362,56 @@ func renderDashboardCards() gomponents.Node {
 		),
 		dashboardSystemLine(),
 	})
+}
+
+// collectionCards are the dashboard cards of the picture and game groups
+// (none without such groups), linking to their pages.
+func collectionCards() []gomponents.Node {
+	var cards []gomponents.Node
+
+	if len(config.GetSettingsPictureAll()) > 0 {
+		var pictures, albums, persons int
+
+		for _, g := range database.PictureGroupStats() {
+			pictures += g.Pictures
+			albums += g.Albums
+			persons += g.Persons
+		}
+
+		cards = append(cards, statCard("fas fa-images", "#198754", "Photos", pictures,
+			fmt.Sprintf("%d albums · %d persons", albums, persons), "/api/admin/photos", false))
+	}
+
+	if len(config.GetSettingsGameAll()) > 0 {
+		var count, wanted int
+
+		systems := make(map[string]bool)
+
+		for _, g := range database.GameGroupStats() {
+			count += g.Games
+			wanted += g.Wanted
+
+			for _, s := range database.GameSystemStats(g.Group) {
+				systems[s.System] = true
+			}
+		}
+
+		cards = append(cards, statCard(
+			"fas fa-gamepad",
+			"#6f42c1",
+			"Games",
+			count,
+			fmt.Sprintf(
+				"%d systems · %d wanted",
+				len(systems),
+				wanted,
+			),
+			"/api/admin/games",
+			wanted > 0,
+		))
+	}
+
+	return cards
 }
 
 // statCard renders a single library statistic card linking to its table.
@@ -400,6 +453,9 @@ func statCard(icon, color, title string, count int, sub, href string, warn bool)
 // recentDownload is one row of the recent downloads panel.
 type recentDownload struct {
 	Kind    string  `db:"kind"`
+	LibType string  `db:"lib_type"`
+	Entry   uint    `db:"entry"`
+	List    string  `db:"list"`
 	Title   string  `db:"title"`
 	Indexer string  `db:"indexer"`
 	At      string  `db:"at"`
@@ -434,14 +490,24 @@ func downloadStateBadge(r *recentDownload) gomponents.Node {
 
 // dashboardRecentDownloads lists the latest grabs over all media types.
 func dashboardRecentDownloads() gomponents.Node {
-	const perType = "SELECT * FROM (SELECT '%s' AS kind, title, indexer, strftime('%%Y-%%m-%%d %%H:%%M', downloaded_at) AS at, download_state, download_progress, download_message FROM %s ORDER BY downloaded_at DESC LIMIT 8)"
+	// Each with its entry (an episode: its series) and the entry's list,
+	// for the Library link.
+	const perType = "SELECT * FROM (SELECT '%s' AS kind, '%s' AS lib_type, h.%s AS entry, " +
+		"COALESCE((SELECT e.listname FROM %s e WHERE e.id = h.%s), '') AS list, title, indexer, " +
+		"strftime('%%Y-%%m-%%d %%H:%%M', downloaded_at) AS at, download_state, download_progress, download_message " +
+		"FROM %s h ORDER BY downloaded_at DESC LIMIT 8)"
+
+	part := func(kind, libType, key, entries, hist string) string {
+		return fmt.Sprintf(perType, kind, libType, key, entries, key, hist)
+	}
 
 	parts := []string{
-		fmt.Sprintf(perType, "Movie", "movie_histories"),
-		fmt.Sprintf(perType, "Episode", "serie_episode_histories"),
-		fmt.Sprintf(perType, "Album", "album_histories"),
-		fmt.Sprintf(perType, "Book", "book_histories"),
-		fmt.Sprintf(perType, "Audiobook", "audiobook_histories"),
+		part("Movie", "movie", "movie_id", "movies", "movie_histories"),
+		part("Episode", "series", "serie_id", "series", "serie_episode_histories"),
+		part("Album", "album", "album_id", "albums", "album_histories"),
+		part("Book", "book", "book_id", "books", "book_histories"),
+		part("Comic", "comic", "comic_id", "comics", "comic_histories"),
+		part("Audiobook", "audiobook", "audiobook_id", "audiobooks", "audiobook_histories"),
 	}
 
 	rows := database.StructscanT[recentDownload](false, 8,
@@ -469,7 +535,13 @@ func dashboardRecentDownloads() gomponents.Node {
 						html.Class("badge bg-body-tertiary border text-body me-2"),
 						gomponents.Text(r.Kind),
 					),
-					html.Span(html.Title(r.Title), gomponents.Text(r.Title)),
+					html.Span(
+						html.Title(r.Title),
+						playTitleLinkOf(
+							libEntryLink(libKindByType(r.LibType), r.Entry, r.List),
+							r.Title,
+						),
+					),
 					downloadStateBadge(r),
 				),
 				html.Small(
@@ -928,13 +1000,26 @@ func addMediaGuideLinks() []guideLink {
 		)
 	}
 
-	if len(media.Music) == 0 || len(media.Books) == 0 || len(media.AudioBooks) == 0 {
+	if len(media.Games) > 0 {
+		links = append(
+			links,
+			guideLink{
+				"fas fa-gamepad",
+				"Games",
+				"Find games on IGDB and add them to a game group's wanted games",
+				"/api/admin/metadata-search?type=games",
+			},
+		)
+	}
+
+	if len(media.Music) == 0 || len(media.Books) == 0 || len(media.AudioBooks) == 0 ||
+		len(media.Pictures) == 0 || len(media.Games) == 0 {
 		links = append(
 			links,
 			guideLink{
 				"fas fa-photo-film",
 				"More media types",
-				"Enable music, books or audiobooks under Configuration → Media",
+				"Enable music, books, audiobooks, photos or games under Configuration → Media",
 				"/api/admin/config/media",
 			},
 		)

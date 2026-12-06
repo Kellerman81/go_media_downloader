@@ -1,9 +1,6 @@
 package api
 
 import (
-	"strconv"
-
-	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -55,19 +52,6 @@ func createNavbarFor(acc *userAccess, activeDatabase bool) gomponents.Node {
 				link("/api/admin/help", "fa-circle-question", t("Help")),
 				link("/api/logout", "fa-right-from-bracket", t("Log out")),
 			)),
-	)
-}
-
-// requestsBadge is the number of open media requests, when there are any.
-func requestsBadge() gomponents.Node {
-	n := database.CountMediaRequests()
-	if n == 0 {
-		return nil
-	}
-
-	return html.Span(
-		html.Class("badge bg-warning text-dark ms-2"),
-		gomponents.Text(strconv.FormatUint(uint64(n), 10)),
 	)
 }
 
@@ -136,8 +120,7 @@ var (
 		{href: "/api/admin/calendar", icon: "fa-calendar-alt", label: "Calendar"},
 		{href: "/api/admin/metadata-search", icon: "fa-plus", label: "Add Media"},
 		{href: "/api/admin/wanted", icon: "fa-bullseye", label: "Wanted"},
-		{href: "/api/admin/requests", icon: "fa-inbox", label: "Requests", badge: requestsBadge},
-		{href: "/api/admin/messages", icon: "fa-envelope", label: "Messages", badge: messagesBadge},
+		{href: "/api/admin/inbox", icon: "fa-inbox", label: "Inbox", badge: inboxBadge},
 		{href: "/api/admin/help", icon: "fa-circle-question", label: "Help"},
 	}
 	adminNavSections = []navSection{
@@ -148,7 +131,6 @@ var (
 			{href: "/api/admin/nowplaying", icon: "fa-circle-play", label: "Now Playing"},
 			{href: "/api/admin/statistics", icon: "fa-chart-line", label: "Statistics Dashboard"},
 			{href: "/api/admin/grid/stats", icon: "fa-chart-bar", label: "Media Statistics"},
-			{href: "/api/admin/reports", icon: "fa-flag", label: "Reports"},
 			{href: "/api/admin/shares", icon: "fa-share-nodes", label: "Shared Links"},
 		}},
 		{id: "LibraryTasks", icon: "fa-wand-sparkles", label: "Library Tasks", links: []navLink{
@@ -162,11 +144,20 @@ var (
 				icon:  "fa-exclamation-triangle",
 				label: "Missing Episodes",
 			},
+			{
+				href:  "/api/admin/failed-downloads",
+				icon:  "fa-triangle-exclamation",
+				label: "Failed Downloads",
+			},
+			{href: "/api/admin/list-review", icon: "fa-list-check", label: "List Review"},
+			{href: "/api/admin/suggestions", icon: "fa-wand-magic-sparkles", label: "Suggestions"},
+			{href: "/api/admin/exports", icon: "fa-file-export", label: "Exports"},
 			{href: "/api/admin/media-cleanup", icon: "fa-broom", label: "Media Cleanup"},
 			{href: "/api/admin/exclusions", icon: "fa-ban", label: "Import Exclusions"},
 		}},
 		{id: "Configuration", icon: "fa-gear", label: "Configuration", links: []navLink{
 			{href: "/api/admin/wizard", icon: "fa-wand-magic-sparkles", label: "Setup Wizard"},
+			{href: "/api/admin/config-check", icon: "fa-clipboard-check", label: "Config Check"},
 			{href: "/api/admin/config/general", icon: "fa-sliders", label: "General"},
 			{href: "/api/admin/config/media", icon: "fa-video", label: "Media"},
 			{href: "/api/admin/config/paths", icon: "fa-folder", label: "Paths"},
@@ -176,11 +167,14 @@ var (
 			{href: "/api/admin/config/indexers", icon: "fa-search", label: "Indexers"},
 			{href: "/api/admin/config/downloader", icon: "fa-download", label: "Downloader"},
 			{href: "/api/admin/config/notifications", icon: "fa-bell", label: "Notifications"},
+			{href: "/api/admin/mail-templates", icon: "fa-envelope", label: "Mail Templates"},
 			{href: "/api/admin/config/scheduler", icon: "fa-clock", label: "Scheduler"},
+			{href: "/api/admin/config/export", icon: "fa-file-export", label: "Export"},
 			{href: "/api/admin/config/imdb", icon: "fa-film", label: "Imdb"},
 			{href: "/api/admin/seriesconfig", icon: "fa-tv", label: "Series Config"},
 			{href: "/api/admin/users", icon: "fa-users", label: "Users"},
 			{href: "/api/admin/traktauth", icon: "fa-key", label: "Trakt Authenticate"},
+			{href: "/api/admin/tmdbauth", icon: "fa-key", label: "TMDB Authenticate"},
 		}},
 		{id: "Helpers", icon: "fa-toolbox", label: "Config Helpers", links: []navLink{
 			{
@@ -207,11 +201,18 @@ var (
 			{href: "/api/admin/api-testing", icon: "fa-cogs", label: "API Testing"},
 		}},
 		{id: "System", icon: "fa-server", label: "System", links: []navLink{
+			{href: "/api/admin/config-check", icon: "fa-clipboard-check", label: "Config Check"},
 			{href: "/api/admin/service-health", icon: "fa-heartbeat", label: "Service Health"},
+			{
+				href:  "/api/admin/connection-check",
+				icon:  "fa-plug-circle-check",
+				label: "Connection Check",
+			},
 			{href: "/api/admin/storage-health", icon: "fa-hdd", label: "Storage Health"},
 			{href: "/api/admin/logviewer", icon: "fa-file-text", label: "Log Viewer"},
 			{href: "/api/admin/log-analysis", icon: "fa-chart-line", label: "Log Analysis"},
 			{href: "/api/admin/dbmaintenance", icon: "fa-tools", label: "Database Maintenance"},
+			{href: "/api/admin/cache", icon: "fa-box-archive", label: "Cache Manager"},
 			{href: "/api/admin/debugstats", icon: "fa-bug", label: "Debug Statistics"},
 			{href: "/api/admin/changelog", icon: "fa-code-commit", label: "Changelog"},
 			{href: "/swagger/", icon: "fa-book", label: "API Docs", newTab: true},
@@ -336,9 +337,12 @@ func createNavbar(activeDatabase bool) gomponents.Node {
 	)
 }
 
-// sidebarBrand is the sidebar's top: the icon, "Go Media" and "Downloader",
+// sidebarBrand is the sidebar's top: the icon, the name and the subtitle
+// (brand_name, brand_subtitle: "Go Media" and "Downloader"),
 // a link to href (the start page of the account's menu).
 func sidebarBrand(href string) gomponents.Node {
+	name, sub := brandNames()
+
 	return html.A(
 		html.Class("sidebar-brand"),
 		html.Href(href),
@@ -346,20 +350,20 @@ func sidebarBrand(href string) gomponents.Node {
 			html.Class("d-flex align-items-center"),
 			html.Img(
 				html.Class("me-3"),
-				html.Src("/static/img/icons/icon-48x48.png"),
-				html.Alt("Go Media Downloader"),
+				html.Src(brandIconURL("48x48")),
+				html.Alt(brandFullName()),
 				html.Style("width:32px;height:32px;border-radius:6px;"),
 			),
 			html.Div(
 				html.Span(
 					html.Class("sidebar-brand-text align-middle d-block"),
-					gomponents.Text("Go Media"),
+					gomponents.Text(name),
 				),
-				html.Small(
+				gomponents.If(sub != "", html.Small(
 					html.Class("text-white-50 d-block"),
 					html.Style("font-size: 0.7rem; margin-top: -2px;"),
-					gomponents.Text("Downloader"),
-				),
+					gomponents.Text(sub),
+				)),
 			),
 		),
 	)

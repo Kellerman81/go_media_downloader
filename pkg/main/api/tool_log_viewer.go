@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,25 @@ import (
 )
 
 // renderLogViewerPage renders a page for viewing log files.
+// logViewerFiles are the logs the viewer reads (logs/<name>.log).
+var logViewerFiles = []string{
+	"downloader",
+	"errors",
+	"media_player",
+	"media_photos",
+	"media_books",
+	"media_games",
+}
+
+// logViewerFile is a known log name, else downloader.
+func logViewerFile(name string) string {
+	if slices.Contains(logViewerFiles, name) {
+		return name
+	}
+
+	return "downloader"
+}
+
 func renderLogViewerPage(csrfToken string) gomponents.Node {
 	return html.Div(
 		html.Class("config-section-enhanced"),
@@ -49,6 +69,14 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 					html.H5(html.Class("form-section-title"), gomponents.Text("Filter Options")),
 
 					renderFormGroup("log", map[string]string{
+						"LogFile": "downloader: the main log; errors: its errors; media_*: errors of playing and viewing media, with the file's path",
+					}, map[string]string{
+						"LogFile": "Log File",
+					}, "LogFile", "select", "downloader", map[string][]string{
+						"options": logViewerFiles,
+					}),
+
+					renderFormGroup("log", map[string]string{
 						"LogLevel": "Filter logs by level (leave empty for all)",
 					}, map[string]string{
 						"LogLevel": "Log Level Filter",
@@ -62,31 +90,47 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 				html.Class("form-group submit-group"),
 				html.Button(
 					html.Class("btn btn-primary"),
+					html.Type("button"),
+					hx.Target("#logResults"),
+					hx.Swap("innerHTML"),
+					hx.Post("/api/admin/logviewer"),
+					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+					hx.Include("#logForm"),
+					html.I(html.Class("fas fa-sync-alt me-2")),
 					gomponents.Text("Load Log"),
-					html.Type("button"),
-					hx.Target("#logResults"),
-					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/logviewer"),
-					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
-					hx.Include("#logForm"),
-					html.I(html.Class("fas fa-sync-alt me-1")),
 				),
+				// Polls only while switched on (the click toggles it).
 				html.Button(
-					html.Class("btn btn-info ml-2"),
-					gomponents.Text("Auto-Refresh"),
+					html.Class("btn btn-outline-info ms-2"),
 					html.Type("button"),
 					hx.Target("#logResults"),
 					hx.Swap("innerHTML"),
 					hx.Post("/api/admin/logviewer"),
 					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 					hx.Include("#logForm"),
-					hx.Trigger("every 5s"),
+					hx.Trigger("click, every 5s [window.gmdLogAuto]"),
 					html.ID("autoRefreshBtn"),
-					html.I(html.Class("fas fa-play me-1")),
+					gomponents.Attr("aria-pressed", "false"),
+					gomponents.Attr(
+						"onclick",
+						"window.gmdLogAuto = !window.gmdLogAuto; this.setAttribute('aria-pressed', window.gmdLogAuto); "+
+							"this.classList.toggle('active', window.gmdLogAuto); this.querySelector('i').className = 'fas ' + (window.gmdLogAuto ? 'fa-pause' : 'fa-play') + ' me-2';",
+					),
+					html.I(html.Class("fas fa-play me-2")),
+					gomponents.Text("Auto-Refresh"),
+				),
+				// The lines shown (count and level of the form) as a file.
+				html.Button(
+					html.Class("btn btn-outline-secondary ms-2"),
+					html.Type("button"),
+					gomponents.Attr("onclick", "var f = document.getElementById('logForm'); "+
+						"location.href = '/api/admin/logviewer/download?' + new URLSearchParams({ lines: (f.querySelector('[name=log_LineCount]') || {}).value || '', level: (f.querySelector('[name=log_LogLevel]') || {}).value || '', file: (f.querySelector('[name=log_LogFile]') || {}).value || '' });"),
+					html.I(html.Class("fas fa-download me-2")),
+					gomponents.Text("Download"),
 				),
 				html.Button(
 					html.Type("button"),
-					html.Class("btn btn-secondary ml-2"),
+					html.Class("btn btn-secondary ms-2"),
 					gomponents.Attr(
 						"onclick",
 						"document.getElementById('logForm').reset(); document.getElementById('logResults').innerHTML = '';",
@@ -166,6 +210,36 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 const maxLogViewerLines = 10000
 
 // HandleLogViewer handles log viewing requests.
+// HandleLogViewerDownload sends the lines the viewer shows as a file
+// (/admin/logviewer/download?lines=&level=).
+func HandleLogViewerDownload(c *gin.Context) {
+	lineCount := 100
+	if parsed, err := strconv.Atoi(c.Query("lines")); err == nil && parsed > 0 {
+		lineCount = min(parsed, maxLogViewerLines)
+	}
+
+	file := logViewerFile(c.Query("file"))
+
+	lines, err := readLastLines(
+		filepath.Join("logs", file+".log"),
+		lineCount,
+		c.Query("level"),
+	)
+	if err != nil {
+		c.String(http.StatusInternalServerError, "Failed to read log file: "+err.Error())
+
+		return
+	}
+
+	name := file + "-" + time.Now().Format("20060102-150405")
+	if level := c.Query("level"); level != "" {
+		name += "-" + level
+	}
+
+	c.Header("Content-Disposition", attachment(name+".log"))
+	c.Data(http.StatusOK, "text/plain; charset=utf-8", []byte(strings.Join(lines, "\n")+"\n"))
+}
+
 func HandleLogViewer(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
@@ -184,7 +258,7 @@ func HandleLogViewer(c *gin.Context) {
 	}
 
 	// Read log file
-	logPath := filepath.Join("logs", "downloader.log")
+	logPath := filepath.Join("logs", logViewerFile(c.PostForm("log_LogFile"))+".log")
 
 	lines, err := readLastLines(logPath, lineCount, logLevel)
 	if err != nil {
@@ -257,7 +331,7 @@ func HandleLogViewer(c *gin.Context) {
 			html.Div(
 				html.Class("log-container"),
 				html.Style(
-					"max-height: 400px; overflow-y: auto; background: #f8f9fa; padding: 10px; border-radius: 4px;",
+					"max-height: 400px; overflow-y: auto; background: var(--bs-tertiary-bg); color: var(--bs-body-color); padding: 10px; border-radius: 4px;",
 				),
 				gomponents.Group(logNodes),
 			),

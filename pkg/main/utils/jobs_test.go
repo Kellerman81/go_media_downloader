@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
 )
 
@@ -17,18 +18,33 @@ func TestListJobEnabled(t *testing.T) {
 	}{
 		{
 			"disabled media list",
-			config.MediaListsConfig{Enabled: false, CfgList: &config.ListsConfig{Enabled: true}},
+			config.MediaListsConfig{
+				Enabled: false,
+				CfgList: &config.ListsConfig{
+					ListBaseSettings: config.ListBaseSettings{Enabled: true},
+				},
+			},
 			false,
 		},
 		{"no template list", config.MediaListsConfig{Enabled: true}, false},
 		{
 			"disabled template list",
-			config.MediaListsConfig{Enabled: true, CfgList: &config.ListsConfig{Enabled: false}},
+			config.MediaListsConfig{
+				Enabled: true,
+				CfgList: &config.ListsConfig{
+					ListBaseSettings: config.ListBaseSettings{Enabled: false},
+				},
+			},
 			false,
 		},
 		{
 			"enabled",
-			config.MediaListsConfig{Enabled: true, CfgList: &config.ListsConfig{Enabled: true}},
+			config.MediaListsConfig{
+				Enabled: true,
+				CfgList: &config.ListsConfig{
+					ListBaseSettings: config.ListBaseSettings{Enabled: true},
+				},
+			},
 			true,
 		},
 	}
@@ -43,7 +59,13 @@ func TestListJobEnabled(t *testing.T) {
 func TestRunjobAllListsSkipsDisabledAndHonoursCancel(t *testing.T) {
 	cfgp := &config.MediaTypeConfig{
 		Lists: []config.MediaListsConfig{
-			{Name: "a", Enabled: false, CfgList: &config.ListsConfig{Enabled: true}},
+			{
+				Name:    "a",
+				Enabled: false,
+				CfgList: &config.ListsConfig{
+					ListBaseSettings: config.ListBaseSettings{Enabled: true},
+				},
+			},
 			{Name: "b", Enabled: true},
 		},
 	}
@@ -121,5 +143,71 @@ func TestVerifyAndSortTracksRestoresTaggedNumbers(t *testing.T) {
 		if album.Tracks[i].TrackNumber != 3 {
 			t.Errorf("track %d number = %d; want the tagged 3", i, album.Tracks[i].TrackNumber)
 		}
+	}
+}
+
+// TestIncrementalLimit: missing searches take search_missing_incremental,
+// upgrade searches search_upgrade_incremental, 20 when unset, full ones all.
+func TestIncrementalLimit(t *testing.T) {
+	cfgp := &config.MediaTypeConfig{SearchmissingIncremental: 100, SearchupgradeIncremental: 15}
+
+	for job, want := range map[string]uint16{
+		logger.StrSearchMissingInc:       100,
+		logger.StrSearchMissingIncTitle:  100,
+		logger.StrSearchUpgradeInc:       15,
+		logger.StrSearchUpgradeIncTitle:  15,
+		logger.StrSearchUpgradeFull:      0,
+		logger.StrSearchMissingFullTitle: 0,
+	} {
+		if got := incrementalLimit(job, cfgp); got != want {
+			t.Errorf("%s: %d, want %d", job, got, want)
+		}
+	}
+
+	if got := incrementalLimit(logger.StrSearchUpgradeInc, &config.MediaTypeConfig{}); got != 20 {
+		t.Errorf("default: %d", got)
+	}
+}
+
+// TestUpgradeSearchFollowsPath: a group whose library path has upgrade =
+// false runs no upgrade search; its missing search still runs (and here
+// fails for want of lists).
+func TestUpgradeSearchFollowsPath(t *testing.T) {
+	cfgp := &config.MediaTypeConfig{
+		Data: []config.MediaDataConfig{
+			{TemplatePath: "lib", CfgPath: &config.PathsConfig{Name: "lib"}},
+		},
+		DataLen: 1,
+	}
+
+	if err := jobsearchmedia(context.Background(), cfgp, false, false, 0); err != nil {
+		t.Errorf("upgrade search with upgrade = false: %v", err)
+	}
+
+	if err := jobsearchmedia(
+		context.Background(),
+		cfgp,
+		true,
+		false,
+		0,
+	); !errors.Is(
+		err,
+		errNoLists,
+	) {
+		t.Errorf("missing search: %v", err)
+	}
+
+	cfgp.Data[0].CfgPath.Upgrade = true
+	if err := jobsearchmedia(
+		context.Background(),
+		cfgp,
+		false,
+		false,
+		0,
+	); !errors.Is(
+		err,
+		errNoLists,
+	) {
+		t.Errorf("upgrade search with upgrade = true: %v", err)
 	}
 }

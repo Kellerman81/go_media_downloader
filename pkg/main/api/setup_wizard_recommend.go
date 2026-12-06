@@ -62,7 +62,7 @@ func wizardRecommendedRegex(key, lang string) (required, rejected []string) {
 	switch key {
 	case "music":
 		return nil, []string{reJunk, reSpam, `(?i)(\b|_)karaoke(\b|_)`}
-	case "audiobooks", "books":
+	case "audiobooks", "books", "comics":
 		return nil, []string{reJunk, reSpam}
 	}
 
@@ -108,6 +108,8 @@ func wizardRecommendedNaming(key, lang string) string {
 		return `{{if .Author.Name}}{{firstLetter .Author.Name}}{{else}}_{{end}}/{{if .Author.Name}}{{.Author.Name}}{{else}}{{.Dbaudiobook.Title}}{{end}}{{if .BookSeries.Name}}/{{.BookSeries.Name}}{{end}}/{{if and .BookSeries.Name .Dbbook.SeriesPosition}}{{.Dbbook.SeriesPosition}} - {{end}}{{.Dbaudiobook.Title}}{{if .Dbaudiobook.ASIN}} ({{.Dbaudiobook.ASIN}}){{end}}/{{if gt .TotalDiscs 1}}{{.Disc}}-{{end}}{{.Track}} - {{.Title}}`
 	case "books":
 		return `{{.Author.Name}}/{{.Dbbook.Title}} ({{.Dbbook.Year}})/{{.Dbbook.Title}}`
+	case "comics":
+		return `{{.Dbcomic.SeriesName}}{{if .Dbcomic.Year}} ({{.Dbcomic.Year}}){{end}}/{{.Dbcomic.Title}}`
 	}
 
 	return ""
@@ -150,7 +152,7 @@ func wizardRecommendedQuality(key, lang string) config.QualityConfig {
 			TitleStripSuffixForSearch:  []string{"unabridged", "abridged", "audiobook"},
 		}
 
-	case "books":
+	case "books", "comics":
 		return config.QualityConfig{
 			SearchForTitleIfEmpty: true,
 			BackupSearchForTitle:  true,
@@ -280,9 +282,12 @@ func wizardBuildScheduler(key, name string, s wizardSchedule) config.SchedulerCo
 		sc.CronFeeds = "0 0 1 * * *"
 		sc.CronScanDataimport = "0 0 */8 * * *"
 
-		if key == "music" {
+		// Comics have no author searches.
+		switch key {
+		case "music":
 			sc.CronIndexerRssArtists, sc.CronIndexerRssArtistsUpgrade = "0 0 * * * *", "0 0 * * * *"
-		} else {
+		case "comics":
+		default:
 			sc.CronIndexerRssAuthors, sc.CronIndexerRssAuthorsUpgrade = "0 0 * * * *", "0 0 * * * *"
 		}
 	}
@@ -877,14 +882,14 @@ func wizardRecommendedCategories(key, lang string) string {
 		return cats[2]
 	}
 
-	return map[string]string{"music": "3010,3040", "audiobooks": "3030", "books": "7020"}[key]
+	return map[string]string{"music": "3010,3040", "audiobooks": "3030", "books": "7020", "comics": "7030"}[key]
 }
 
 // wizardRecommendedDlCategory is the download client category of a group:
 // one per group, named like the media kind plus DE for German (Movies,
 // MoviesDE, Series, ...), as in production.
 func wizardRecommendedDlCategory(key, lang string) string {
-	name := map[string]string{"movies": "Movies", "series": "Series", "music": "Music", "audiobooks": "Audiobooks", "books": "Books"}[key]
+	name := map[string]string{"movies": "Movies", "series": "Series", "music": "Music", "audiobooks": "Audiobooks", "books": "Books", "comics": "Comics"}[key]
 	if lang == "de" {
 		name += "DE"
 	}
@@ -924,7 +929,7 @@ var wizardNotifyEvents = []struct {
 func wizardNotification(key, target, notifType, event string) config.MediaNotificationConfig {
 	n := config.MediaNotificationConfig{MapNotification: target, Event: event}
 
-	noun := map[string]string{"movies": "Movie", "series": "Episode", "music": "Album", "audiobooks": "Audiobook", "books": "Book"}[key]
+	noun := map[string]string{"movies": "Movie", "series": "Episode", "music": "Album", "audiobooks": "Audiobook", "books": "Book", "comics": "Comic"}[key]
 
 	if event == "added_download" {
 		if notifType == "csv" {

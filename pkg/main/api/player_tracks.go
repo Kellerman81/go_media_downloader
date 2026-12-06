@@ -351,8 +351,10 @@ type playSel struct {
 	UpscaleTo  int
 	AudioAbove bool
 
-	// Karaoke: music without the vocals (player_karaoke.go).
-	Karaoke bool
+	// Karaoke: music without the vocals (player_karaoke.go); KaraokeVideo
+	// adds a picture with the lyrics (a TV when casting).
+	Karaoke      bool
+	KaraokeVideo bool
 }
 
 // defaultSel plays the first audio track without burned-in subtitles.
@@ -378,6 +380,7 @@ func selFromQuery(c *gin.Context, p playProbe) (playSel, error) {
 	}
 
 	s.Karaoke = c.Query("karaoke") == "1"
+	s.KaraokeVideo = s.Karaoke && c.Query("kvideo") == "1"
 
 	if v := c.Query("burnsub"); v != "" {
 		if !burnSubRe.MatchString(v) {

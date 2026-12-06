@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -26,11 +27,22 @@ var featureLabels = map[string]string{
 	database.FeatureDownload:      "Download media files",
 	database.FeatureRequestDelete: "Report files as wrong (quality, language, content)",
 	database.FeatureApps:          "Use apps and devices (Jellyfin, WebDAV, Subsonic, OPDS)",
-	database.FeatureUpload:        "Upload pictures (into an album of its own in the picture groups with an upload folder)",
+	database.FeatureUpload:        "Upload pictures (into an album of its own in the picture groups with an upload folder) and other files (into the upload folder, screened by the admin)",
 	database.FeatureShare:         "Create temporary share links of what it may see (listed on its account page)",
 }
 
+// roleLabels are the roles' names on the admin pages, which are English
+// (like featureLabels); the account page shows them translated
+// (roleLabelsTr).
 var roleLabels = map[string]string{
+	database.RoleUser:           "User: view and play",
+	database.RoleSearchingUser:  "Searching user: view, play and search",
+	database.RoleRequestingUser: "Requesting user: view, play and request media",
+	database.RoleAdmin:          "Admin: everything",
+}
+
+// roleLabelsTr are roleLabels for the end-user pages, translated.
+var roleLabelsTr = map[string]string{
 	database.RoleUser:           t("User: view and play"),
 	database.RoleSearchingUser:  t("Searching user: view, play and search"),
 	database.RoleRequestingUser: t("Requesting user: view, play and request media"),
@@ -170,7 +182,11 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 		renderUserForm(csrf, edit),
 		shareCard,
 		userActivityModal(),
-		html.Script(gomponents.Raw(`function usersActivity(id, what, title) {
+		html.Script(
+			gomponents.Raw(
+				"var usersPwRule = "+jsString(
+					passwordRuleEnglish(),
+				)+";\n"+`function usersActivity(id, what, title) {
 	var modal = document.getElementById('usersActivityModal');
 	modal.querySelector('.modal-title').textContent = title;
 	var body = modal.querySelector('.modal-body');
@@ -182,10 +198,13 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 		.catch(function (e) { body.innerHTML = '<div class="alert alert-danger mb-0"></div>'; body.firstChild.textContent = e.message; });
 }
 function usersResetPassword(id, name) {
-	var pw = prompt('New password for ' + name + ' (at least 8 characters):');
+	var pw = prompt('New password for ' + name + ' (' + usersPwRule + '):');
 	if (!pw) { return; }
 	htmx.ajax('POST', '/api/admin/users/password', {target: '#usersContent', swap: 'innerHTML', values: {id: id, password: pw}});
-}`)))
+}`,
+			),
+		),
+	)
 }
 
 // shortTime shows a stored local time ("2026-11-15 09:43:33", which the
@@ -229,6 +248,8 @@ func userFeatureBadges(u *database.User) gomponents.Node {
 
 // renderUserForm is the add form, or the edit form of u.
 func renderUserForm(csrf string, u *database.User) gomponents.Node {
+	minLength, _ := database.PasswordRules()
+
 	title, button := "Add an account", "Add"
 	if u != nil {
 		title, button = "Edit "+u.Username, "Save"
@@ -385,14 +406,18 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 						html.Class("form-control"),
 						html.ID("userPassword"),
 						html.Name("password"),
-						html.MinLength(
-							"8",
-						),
+						html.MinLength(strconv.Itoa(minLength)),
 						html.Required(),
 						gomponents.Attr("autocomplete", "new-password"),
 					),
-					html.Div(html.Class("form-text"), gomponents.Text("At least 8 characters.")),
+					html.Div(
+						html.Class("form-text"),
+						gomponents.Text(
+							"Password rules: "+passwordRuleEnglish()+" (General settings: password_min_length, password_char_classes).",
+						),
+					),
 				)),
+				renderUserAgeLimit(u),
 				html.Div(
 					html.Class("col-12"),
 					html.Div(html.Class("form-label"), gomponents.Text("Media groups")),
@@ -468,6 +493,16 @@ func HandleUserSave(c *gin.Context) {
 		return
 	}
 
+	maxAge := -1
+	if n, err := strconv.Atoi(
+		c.PostForm("max_age"),
+	); err == nil &&
+		slices.Contains(ageLimitAges, n) {
+		maxAge = n
+	}
+
+	defer clearAgeCache()
+
 	if u.ID == 0 {
 		if err := database.InsertUser(&u, c.PostForm("password")); err != nil {
 			usersReply(c, nil, "Not added: "+err.Error(), "danger")
@@ -475,6 +510,7 @@ func HandleUserSave(c *gin.Context) {
 			return
 		}
 
+		database.SetUserMaxAge(u.Username, maxAge)
 		usersReply(c, nil, "Account "+u.Username+" added.", "success")
 
 		return
@@ -492,6 +528,8 @@ func HandleUserSave(c *gin.Context) {
 
 		return
 	}
+
+	database.SetUserMaxAge(u.Username, maxAge)
 
 	if !strings.EqualFold(old.Username, u.Username) {
 		database.RenameAccountShares(old.Username, u.Username)
@@ -573,12 +611,18 @@ func AccountPage(c *gin.Context) {
 	if acc.Name == DefaultUsername {
 		tabs = append(
 			tabs,
-			pageTab{id: "acc-account", icon: "fa-key", label: t("Login"), body: gomponents.Raw(
-				renderAlert(
+			pageTab{id: "acc-account", icon: "fa-key", label: t("Login"), body: html.Div(
+				gomponents.Raw(renderAlert(
 					t(
 						"This is the built-in admin login. Its password is the web API key: change it under Configuration → General.",
 					),
 					"info",
+				)),
+				// Account requests, messages and reports also reach the
+				// built-in admin by mail.
+				gomponents.If(
+					providers.MailNotification() != nil,
+					renderEmailForm(csrf, database.GetUserEmail(acc.Name), ""),
 				),
 			)},
 		)
@@ -586,7 +630,11 @@ func AccountPage(c *gin.Context) {
 		tabs = append(
 			tabs,
 			pageTab{id: "acc-account", icon: "fa-key", label: t("Login"), body: html.Div(
-				html.Div(html.ID("accountContent"), renderAccountForm(csrf, "")),
+				html.Div(
+					html.ID("accountContent"),
+					renderAccountForm(csrf, map[bool]string{true: renderAlert(
+						t("You signed in with a temporary password. Choose a new one now."), "warning")}[c.Query("pwreset") == "1"]),
+				),
 				gomponents.If(
 					providers.MailNotification() != nil,
 					renderEmailForm(csrf, database.GetUserEmail(acc.Name), ""),
@@ -607,6 +655,13 @@ func AccountPage(c *gin.Context) {
 						gomponents.If(!acc.Admin(), renderContactForm(csrf, acc.Name, "")),
 					),
 				},
+			)
+		}
+
+		if up := renderAccountUpload(acc); up != nil {
+			tabs = append(
+				tabs,
+				pageTab{id: "acc-upload", icon: "fa-upload", label: t("Upload"), body: up},
 			)
 		}
 
@@ -650,7 +705,7 @@ func AccountPage(c *gin.Context) {
 		renderEnhancedPageHeader(
 			"fa-solid fa-user",
 			t("My Account"),
-			tf("Signed in as %s (%s).", acc.Name, roleLabels[acc.Role]),
+			tf("Signed in as %s (%s).", acc.Name, roleLabelsTr[acc.Role]),
 		),
 		renderHorizontalTabs(t("Sections"), tabs),
 	))
@@ -756,129 +811,161 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 		)
 	}
 
-	return html.Div(
-		html.Class("card mt-3"),
-		html.Style("max-width: 40rem"),
-		html.Div(
-			html.Class("card-body"),
-			html.H5(html.Class("card-title"), gomponents.Text(t("Playback"))),
-			check(
-				settingQualityAuto,
-				t("Adjust the quality automatically"),
-				t(
-					"The player starts with the best quality the connection carries without stalls (up to the quality below) and steps down when playback keeps stalling.",
-				),
-			),
-			html.H6(
-				html.Class("mt-4 pb-1 border-bottom fw-semibold"),
-				gomponents.Text(t("Internet streaming")),
-			),
-			quality(
-				settingQualityInternet,
-				t("Video quality"),
-				t("Maximum (original)"),
-				t(
-					"The quality videos start with outside the home network. Too high a bitrate starts late and stalls more often.",
-				),
-			),
-			check(
-				settingQualitySmall,
-				t("Play smaller videos in original quality"),
-				t(
-					"When a video’s own bitrate is below the quality above, it plays unconverted: the original quality, but it may stall.",
-				),
-			),
-			html.H6(
-				html.Class("mt-4 pb-1 border-bottom fw-semibold"),
-				gomponents.Text(t("Home network streaming")),
-			),
-			quality(settingQualityHome, t("Video quality"), t("Recommended (original)"),
-				t("The quality videos start with in the home network (Wi-Fi, LAN).")),
-			html.H6(
-				html.Class("mt-4 pb-1 border-bottom fw-semibold"),
-				gomponents.Text(t("Audio and subtitles")),
-			),
-			check(
-				settingTracksAuto,
-				t("Select audio and subtitle tracks automatically"),
-				t(
-					"Where possible, audio and subtitle tracks in the preferred languages are chosen. Otherwise the languages picked last are used.",
-				),
-			),
-			languageSelect(
-				settingAudioLang,
-				t("Preferred audio language"),
-				setting(settingAudioLang),
-				save,
-			),
-			html.Div(
-				html.Class("mb-3"),
-				html.Label(
-					html.Class("form-label"),
-					html.For("acc_"+settingSubMode),
-					gomponents.Text(t("Subtitle mode")),
-				),
-				html.Select(
-					html.Class("form-select"),
-					html.ID("acc_"+settingSubMode),
-					html.Name(settingSubMode),
-					gomponents.Attr("onchange", save),
-					gomponents.Group(subModeOptions(setting(settingSubMode))),
-				),
-			),
-			languageSelect(
-				settingSubLang,
-				t("Preferred subtitle language"),
-				setting(settingSubLang),
-				save,
-			),
-			renderSubStyleSettings(setting, save),
-			renderWatchedGroupsSetting(setting(settingWatchedGroups), save),
-			html.H6(
-				html.Class("mt-4 pb-1 border-bottom fw-semibold"),
-				gomponents.Text(t("Upscaling")),
-			),
-			html.P(
-				html.Class("small text-muted"),
-				gomponents.Text(
+	// The sections as tabs beside each other (the tab grew too long for one
+	// column).
+	return renderVerticalTabs(t("Playback"), []pageTab{
+		{
+			id:    "acc-play-player",
+			icon:  "fa-circle-play",
+			label: t("Player"),
+			body: html.Div(html.Style("max-width: 40rem"),
+				renderPlayerSizeSetting(setting(settingPlayerSize), save),
+				check(
+					settingSkipIntro,
+					t("Skip the intro video"),
 					t(
-						"The player offers conversions up to the file’s own resolution and bitrate: more adds no detail, only data. Allow more here, for a TV that upscales badly.",
+						"Media groups can play an intro video before a movie or episode; it is left out.",
+					),
+				),
+				check(
+					settingQualityAuto,
+					t("Adjust the quality automatically"),
+					t(
+						"The player starts with the best quality the connection carries without stalls (up to the quality below) and steps down when playback keeps stalling.",
 					),
 				),
 			),
-			html.Div(
-				html.Class("mb-3"),
-				html.Label(
-					html.Class("form-label"),
-					html.For("acc_upscale_video"),
-					gomponents.Text(t("Upscale video up to")),
+		},
+		{
+			id:    "acc-play-quality",
+			icon:  "fa-gauge-high",
+			label: t("Quality"),
+			body: html.Div(html.Style("max-width: 40rem"),
+				html.H6(
+					html.Class("mt-4 pb-1 border-bottom fw-semibold"),
+					gomponents.Text(t("Internet streaming")),
 				),
-				html.Select(
-					html.Class("form-select"),
-					html.ID("acc_upscale_video"),
-					html.Name(settingUpscaleVideo),
-					gomponents.Attr("onchange", save),
-					gomponents.Group(ups),
+				quality(
+					settingQualityInternet,
+					t("Video quality"),
+					t("Maximum (original)"),
+					t(
+						"The quality videos start with outside the home network. Too high a bitrate starts late and stalls more often.",
+					),
+				),
+				check(
+					settingQualitySmall,
+					t("Play smaller videos in original quality"),
+					t(
+						"When a video’s own bitrate is below the quality above, it plays unconverted: the original quality, but it may stall.",
+					),
+				),
+				html.H6(
+					html.Class("mt-4 pb-1 border-bottom fw-semibold"),
+					gomponents.Text(t("Home network streaming")),
+				),
+				quality(settingQualityHome, t("Video quality"), t("Recommended (original)"),
+					t("The quality videos start with in the home network (Wi-Fi, LAN).")),
+			),
+		},
+		{
+			id:    "acc-play-tracks",
+			icon:  "fa-closed-captioning",
+			label: t("Audio and subtitles"),
+			body: html.Div(html.Style("max-width: 40rem"),
+				check(
+					settingTracksAuto,
+					t("Select audio and subtitle tracks automatically"),
+					t(
+						"Where possible, audio and subtitle tracks in the preferred languages are chosen. Otherwise the languages picked last are used.",
+					),
+				),
+				languageSelect(
+					settingAudioLang,
+					t("Preferred audio language"),
+					setting(settingAudioLang),
+					save,
+				),
+				html.Div(
+					html.Class("mb-3"),
+					html.Label(
+						html.Class("form-label"),
+						html.For("acc_"+settingSubMode),
+						gomponents.Text(t("Subtitle mode")),
+					),
+					html.Select(
+						html.Class("form-select"),
+						html.ID("acc_"+settingSubMode),
+						html.Name(settingSubMode),
+						gomponents.Attr("onchange", save),
+						gomponents.Group(subModeOptions(setting(settingSubMode))),
+					),
+				),
+				languageSelect(
+					settingSubLang,
+					t("Preferred subtitle language"),
+					setting(settingSubLang),
+					save,
+				),
+				renderSubStyleSettings(setting, save),
+			),
+		},
+		{
+			id:    "acc-play-library",
+			icon:  "fa-photo-film",
+			label: t("Library"),
+			body: html.Div(html.Style("max-width: 40rem"),
+				renderWatchedGroupsSetting(setting(settingWatchedGroups), save),
+				renderSuggestionsSetting(setting(settingSuggestions) == "1", save),
+			),
+		},
+		{
+			id:    "acc-play-upscale",
+			icon:  "fa-up-right-and-down-left-from-center",
+			label: t("Upscaling"),
+			body: html.Div(html.Style("max-width: 40rem"),
+				html.P(
+					html.Class("small text-muted"),
+					gomponents.Text(
+						t(
+							"The player offers conversions up to the file’s own resolution and bitrate: more adds no detail, only data. Allow more here, for a TV that upscales badly.",
+						),
+					),
+				),
+				html.Div(
+					html.Class("mb-3"),
+					html.Label(
+						html.Class("form-label"),
+						html.For("acc_upscale_video"),
+						gomponents.Text(t("Upscale video up to")),
+					),
+					html.Select(
+						html.Class("form-select"),
+						html.ID("acc_upscale_video"),
+						html.Name(settingUpscaleVideo),
+						gomponents.Attr("onchange", save),
+						gomponents.Group(ups),
+					),
+				),
+				html.Div(
+					html.Class("form-check"),
+					html.Input(
+						html.Type("checkbox"),
+						html.Class("form-check-input"),
+						html.ID("acc_upscale_audio"),
+						html.Name(settingUpscaleAudio),
+						gomponents.If(up.Audio, html.Checked()),
+						gomponents.Attr("onchange", save),
+					),
+					html.Label(
+						html.Class("form-check-label"),
+						html.For("acc_upscale_audio"),
+						gomponents.Text(t("Offer audio bitrates above the file’s own")),
+					),
 				),
 			),
-			html.Div(
-				html.Class("form-check"),
-				html.Input(
-					html.Type("checkbox"),
-					html.Class("form-check-input"),
-					html.ID("acc_upscale_audio"),
-					html.Name(settingUpscaleAudio),
-					gomponents.If(up.Audio, html.Checked()),
-					gomponents.Attr("onchange", save),
-				),
-				html.Label(
-					html.Class("form-check-label"),
-					html.For("acc_upscale_audio"),
-					gomponents.Text(t("Offer audio bitrates above the file’s own")),
-				),
-			),
-		),
-	)
+		},
+	})
 }
 
 // renderWatchedGroupsSetting is the account's choice whether a title
@@ -931,7 +1018,9 @@ func renderWatchedGroupsSetting(cur, save string) gomponents.Node {
 }
 
 func renderAccountForm(csrf, alert string) gomponents.Node {
-	field := func(name, label string) gomponents.Node {
+	minLength, _ := database.PasswordRules()
+
+	field := func(name, label, note string) gomponents.Node {
 		return html.Div(
 			html.Class("mb-3"),
 			html.Label(html.Class("form-label"), html.For("acc_"+name), gomponents.Text(label)),
@@ -941,11 +1030,18 @@ func renderAccountForm(csrf, alert string) gomponents.Node {
 				html.ID("acc_"+name),
 				html.Name(name),
 				html.Required(),
+				gomponents.If(name != "current", html.MinLength(strconv.Itoa(minLength))),
+				gomponents.If(note != "", gomponents.Attr("aria-describedby", "acc_"+name+"_note")),
 				gomponents.Attr(
 					"autocomplete",
 					map[bool]string{true: "current-password", false: "new-password"}[name == "current"],
 				),
 			),
+			gomponents.If(note != "", html.Div(
+				html.Class("form-text"),
+				html.ID("acc_"+name+"_note"),
+				gomponents.Text(note),
+			)),
 		)
 	}
 
@@ -962,9 +1058,9 @@ func renderAccountForm(csrf, alert string) gomponents.Node {
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#accountContent"),
 					hx.Swap("innerHTML"),
-					field("current", t("Current password")),
-					field("password", t("New password (at least 8 characters)")),
-					field("confirm", t("New password again")),
+					field("current", t("Current password"), ""),
+					field("password", t("New password"), tf("Requirements: %s.", passwordRuleText())),
+					field("confirm", t("New password again"), t("The same password once more.")),
 					html.Button(
 						html.Type("submit"),
 						html.Class("btn btn-primary"),
@@ -1011,7 +1107,12 @@ func HandleAccountPassword(c *gin.Context) {
 	}
 
 	if err := database.SetUserPassword(&u.ID, c.PostForm("password")); err != nil {
-		reply(tf("Not changed: %s", t(err.Error())), "danger")
+		msg := t(err.Error())
+		if errors.Is(err, database.ErrUserPassword) {
+			msg = tf("the password needs %s", passwordRuleText())
+		}
+
+		reply(tf("Not changed: %s", msg), "danger")
 
 		return
 	}
@@ -1108,4 +1209,79 @@ func subModeOptions(cur string) []gomponents.Node {
 	}
 
 	return out
+}
+
+// renderPlayerSizeSetting is the size videos open in: the small player,
+// the bigger one (default), the browser window or the whole screen.
+func renderPlayerSizeSetting(cur, save string) gomponents.Node {
+	opts := make([]gomponents.Node, 0, len(playerSizes))
+	labels := map[string]string{
+		"mini":       t("Small player"),
+		"expanded":   t("Bigger player"),
+		"fullwin":    t("Full window"),
+		"fullscreen": t("Full screen"),
+	}
+
+	for _, v := range playerSizes {
+		value := v
+		if v == "expanded" {
+			value = "" // the default
+		}
+
+		opts = append(opts, html.Option(
+			html.Value(value),
+			gomponents.If(cur == value || cur == v, html.Selected()),
+			gomponents.Text(labels[v]),
+		))
+	}
+
+	return html.Div(
+		html.Class("mb-3"),
+		html.Label(
+			html.Class("form-label"),
+			html.For("acc_"+settingPlayerSize),
+			gomponents.Text(t("Open videos in")),
+		),
+		html.Select(
+			html.Class("form-select"),
+			html.ID("acc_"+settingPlayerSize),
+			html.Name(settingPlayerSize),
+			gomponents.Attr("onchange", save),
+			gomponents.Group(opts),
+		),
+		html.Div(html.Class("form-text"), gomponents.Text(
+			t(
+				"The size of the player when a video starts. Full screen needs the browser’s consent: where it refuses, the player fills the window.",
+			),
+		)),
+	)
+}
+
+// passwordRuleText describes the password rules (CheckPasswordRules) in the
+// page's language.
+func passwordRuleText() string {
+	minLength, classes := database.PasswordRules()
+	if classes <= 1 {
+		return tf("at least %d characters", minLength)
+	}
+
+	return tf(
+		"at least %d characters, %d of: lowercase, uppercase, digits, other characters",
+		minLength,
+		classes,
+	)
+}
+
+// passwordRuleEnglish is passwordRuleText for the admin pages.
+func passwordRuleEnglish() string {
+	minLength, classes := database.PasswordRules()
+	if classes <= 1 {
+		return fmt.Sprintf("at least %d characters", minLength)
+	}
+
+	return fmt.Sprintf(
+		"at least %d characters, %d of: lowercase, uppercase, digits, other characters",
+		minLength,
+		classes,
+	)
 }

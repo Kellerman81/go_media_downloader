@@ -170,6 +170,10 @@ func groupsOf(acc *userAccess, types ...string) []libGroup {
 // the group's own name ("Movies EN"), the type alone when the group is
 // named after it.
 func groupTitle(g *libGroup, lang string) string {
+	if d := groupDisplayName(g.Name); d != g.Name {
+		return d
+	}
+
 	label := trText(lang, g.Kind.Label)
 
 	suffix := strings.TrimPrefix(g.Name, g.Kind.Prefix)
@@ -257,6 +261,7 @@ var mediaTypes = map[string]string{
 	".azw3": "application/vnd.amazon.ebook",
 	".cbz":  "application/vnd.comicbook+zip",
 	".cbr":  "application/vnd.comicbook-rar",
+	".cb7":  "application/x-cb7",
 	".fb2":  "application/x-fictionbook+xml",
 	".djvu": "image/vnd.djvu",
 	".txt":  "text/plain; charset=utf-8",

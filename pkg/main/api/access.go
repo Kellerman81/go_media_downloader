@@ -30,6 +30,10 @@ type userAccess struct {
 	// TV: a TV's browser (TV mode, gmd_tv cookie): app mode for the remote
 	// control.
 	TV bool
+	// AgeLimited: the account sees movies and series only up to MaxAge
+	// (users.max_age; access_age.go).
+	AgeLimited bool
+	MaxAge     int
 }
 
 var adminAccess = &userAccess{Name: DefaultUsername, Role: database.RoleAdmin}
@@ -44,6 +48,7 @@ func accessOf(c *gin.Context) *userAccess {
 			acc = s.access()
 			if !acc.Admin() && acc.Name != "" {
 				acc.Shares = sharesOfAccount(acc.Name)
+				acc.setAgeLimit()
 			}
 		}
 	}
@@ -216,6 +221,9 @@ var userPaths = []string{
 	"/api/admin/library/download/",
 	"/api/admin/library/download-entry/", // the handlers check the download feature
 	"/api/admin/library/continue-rows",
+	"/api/admin/library/suggest-row",
+	"/api/admin/library/entry-menu",
+	"/api/admin/library/set-menu",
 	"/api/admin/photos",
 	"/api/admin/photos/", // the handlers check the picture groups; changes are admins only
 	"/api/admin/games",
@@ -250,6 +258,7 @@ var requestListFields = map[string]string{
 	"book_list": "book", "manualBook_list": "book",
 	"audiobook_list": "audiobook", "manualAudiobook_list": "audiobook",
 	"music_list": "music",
+	"comic_list": "comic",
 }
 
 // allowsRequestTarget reports whether an add call names only lists of the
@@ -295,13 +304,17 @@ func (a *userAccess) allowsPath(method, path string) bool {
 		return true
 	case path == "/api/admin/account", strings.HasPrefix(path, "/api/admin/account/"):
 		return true // own password, settings, messages and mail address
-	case method == http.MethodPost && path == "/api/admin/games/played":
-		return true // the handler checks the game group
+	case method == http.MethodPost && (path == "/api/admin/games/played" || path == "/api/admin/games/favorite" ||
+		path == "/api/admin/photos/favorite"):
+		return true // the handlers check the group; favorites are the account's own
 	case method == http.MethodPost && path == "/api/admin/games/wanted/add":
 		return a.CanRequest()
+	case method == http.MethodPost && path == "/api/admin/library/comic/progress":
+		return true // the handler checks the file
 	case method == http.MethodPost && (path == "/api/admin/library/play/progress" || path == "/api/admin/library/watched" ||
 		path == "/api/admin/library/watched-entry" || path == "/api/admin/library/read/progress" ||
-		path == "/api/admin/library/continue-drop"):
+		path == "/api/admin/library/continue-drop" || path == "/api/admin/library/rate" ||
+		path == "/api/admin/library/suggest-drop"):
 		return true
 	case method == http.MethodPost && strings.HasPrefix(path, "/api/admin/library/playlists/"):
 		return true // own playlists only: the handlers check the owner and the entries
@@ -387,15 +400,6 @@ func (a *userAccess) calendarEvents(events []calendarEvent) []calendarEvent {
 	return out
 }
 
-// playLibKinds are the media kinds of the player's file kinds.
-var playLibKinds = map[string]string{
-	"movie":     "movie",
-	"episode":   "series",
-	"track":     "album",
-	"audiobook": "audiobook",
-	"book":      "book",
-}
-
 // playFileFor is playFile for the request's :kind/:id, when the file
 // belongs to one of the account's media groups.
 func playFileFor(c *gin.Context) (string, playKind, bool) {
@@ -424,6 +428,7 @@ var userProxySearches = []struct {
 	{regexp.MustCompile(`^/api/music/search/list/(\d+)$`), "album"},
 	{regexp.MustCompile(`^/api/audiobooks/search/list/(\d+)$`), "audiobook"},
 	{regexp.MustCompile(`^/api/books/search/list/(\d+)$`), "book"},
+	{regexp.MustCompile(`^/api/comics/search/list/(\d+)$`), "comic"},
 }
 
 // allowsProxyPath reports whether a non-admin may call the proxied API

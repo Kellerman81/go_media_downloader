@@ -1,0 +1,8 @@
+{{- /* Deutsch. A file the account reported was checked and kept. Fields: .Item .Title .Message .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}Meldung geprüft: {{.Item}}{{end}}
+
+{{define "text"}}Ein Admin hat {{.Item}}, das du gemeldet hast, geprüft und die Datei behalten.{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#6c757d">Meldung geprüft</span></p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Item}}</p>
+<p style="margin:0">Ein Admin hat die gemeldete Datei geprüft und behalten. Danke für den Hinweis.</p>{{end}}

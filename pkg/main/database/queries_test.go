@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
@@ -278,5 +280,51 @@ func TestGetrowsTypeAndGetrowsN(t *testing.T) {
 		[]uint{1, 2},
 	) {
 		t.Errorf("GetrowsN[uint] = %v, want [1 2]", ids)
+	}
+}
+
+// TestTableDefaultsQuery: every table the Database pages browse runs its
+// page query (columns, search with its arguments, order) on the migrated
+// schema.
+func TestTableDefaultsQuery(t *testing.T) {
+	restore, err := UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	src, err := os.ReadFile("queries.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := string(src)
+	body = body[strings.Index(body, "func GetTableDefaults("):]
+	body = body[:strings.Index(body, "\n}\n")]
+
+	tables := regexp.MustCompile(`(?m)^\tcase "([a-z_]+)":`).FindAllStringSubmatch(body, -1)
+	if len(tables) < 50 {
+		t.Fatalf("only %d tables found", len(tables))
+	}
+
+	for _, m := range tables {
+		q := GetTableDefaults(m[1])
+
+		args := make([]any, 0, q.DefaultQueryParamCount)
+		for range q.DefaultQueryParamCount {
+			args = append(args, "%x%")
+		}
+
+		rows, err := Getdb(
+			false,
+		).Query("select "+q.DefaultColumns+" from "+q.Table+" "+q.DefaultQuery+" "+q.DefaultOrderBy+" limit 1", args...)
+		if err != nil {
+			t.Errorf("%s: %v", m[1], err)
+
+			continue
+		}
+
+		_ = rows.Close()
 	}
 }

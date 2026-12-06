@@ -29,13 +29,26 @@ const playerCSS = `
 .lp-tl-knob{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--bs-primary,#3b7ddd);box-shadow:0 0 0 2px var(--bs-body-bg,#fff)}
 .lp-tl:focus-visible .lp-tl-knob{box-shadow:0 0 0 2px var(--bs-body-bg,#fff),0 0 0 4px rgba(59,125,221,.5)}
 .lp-tl-hover{position:absolute;top:4px;bottom:4px;width:2px;margin-left:-1px;background:rgba(128,128,128,.8);pointer-events:none}
+.lp-tl-prev{position:absolute;bottom:calc(100% + 1.4rem);transform:translateX(-50%);width:160px;height:90px;border-radius:.25rem;background-color:#000;background-repeat:no-repeat;box-shadow:0 2px 8px rgba(0,0,0,.5);pointer-events:none}
 .lp-tl-tip{position:absolute;bottom:100%;transform:translateX(-50%);background:#212529;color:#fff;font-size:.75rem;line-height:1.2;padding:.15rem .4rem;border-radius:.25rem;white-space:nowrap;pointer-events:none}
 .lp-pos,.lp-dur{min-width:3.2em;font-variant-numeric:tabular-nums}
 .lp-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:.2rem}
 .lp-head{min-width:0}
 .lp-media{flex:0 0 auto;cursor:pointer}
+.lp-media.lp-introing{position:relative}.lp-media.lp-introing>video:not(.lp-intro){display:none}
+.lp-intro-skip{position:absolute;right:.5rem;bottom:.5rem;z-index:5}
+/* Full window and fullscreen: the controls lie over the bottom of the video. */
+#libPlayer.lp-fullwin .lp-intro-skip,#libPlayer:fullscreen .lp-intro-skip{bottom:auto;top:1rem;right:1rem}
 .lp-media video{width:160px;height:90px;object-fit:contain;display:block}
 .lp-cover{width:64px;height:64px;object-fit:cover;border-radius:.375rem;display:block}
+.lp-cover.lp-cover-video{flex:0 0 auto;width:auto;height:90px;aspect-ratio:2/3}
+.lp-expanded .lp-cover.lp-cover-video,#libPlayer:fullscreen .lp-cover-video,#libPlayer.lp-fullwin .lp-cover-video{width:auto;height:110px;margin:0}
+#libPlayer.lp-overlay .lp-cover-video{position:absolute;left:1.25rem;bottom:max(1rem,env(safe-area-inset-bottom));z-index:3;height:120px;transition:opacity .35s;box-shadow:0 2px 12px rgba(0,0,0,.6)}
+#libPlayer.lp-overlay:has(.lp-cover-video) .lp-main{padding-left:calc(1.25rem + 80px + 1rem)}
+#libPlayer.lp-overlay.lp-idle .lp-cover-video{opacity:0;pointer-events:none}
+.lp-cover,.lp-about-box img,.lib-detail-cover{cursor:zoom-in}
+.gmd-zoom{position:fixed;inset:0;z-index:2100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;cursor:zoom-out;padding:1rem}
+.gmd-zoom img{max-width:100%;max-height:100%;object-fit:contain;border-radius:.375rem;box-shadow:0 8px 32px rgba(0,0,0,.6)}
 .lp-lyrics{position:relative;max-height:38vh;overflow-y:auto;text-align:center;font-size:1.3rem;line-height:1.55;padding:.25rem .5rem 1rem;scroll-behavior:smooth}
 .lp-lyrics .lp-ly{opacity:.4;transition:opacity .25s,transform .25s;cursor:pointer;padding:.05rem 0}
 .lp-lyrics .lp-ly.now{opacity:1;font-weight:600;color:var(--bs-primary,#3b7ddd);transform:scale(1.06)}
@@ -54,7 +67,7 @@ const playerCSS = `
 #libPlayer.lp-kfs .lp-lyrics .lp-ly.now .lp-w.sung{color:#ffc107}
 #libPlayer.lp-kfs .lp-ly-note{font-size:.9rem}
 #libPlayer.lp-kfs .btn-outline-secondary{color:#dee2e6;border-color:rgba(255,255,255,.35)}.lp-lyrics.lp-ly-plain .lp-ly{opacity:.9;cursor:default}
-#libPlayer .lp-karaoke.active{color:#fff;background:var(--bs-primary,#3b7ddd);border-color:var(--bs-primary,#3b7ddd)}
+#libPlayer .lp-lyricsbtn.active,#libPlayer .lp-karaoke.active{color:#fff;background:var(--bs-primary,#3b7ddd);border-color:var(--bs-primary,#3b7ddd)}
 .lp-cast-screen{width:160px;height:90px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;background:#111;color:#e9ecef;border-radius:.375rem;text-align:center;overflow:hidden;padding:.25rem}
 .lp-cast-screen img{max-height:60%;max-width:100%;object-fit:contain;border-radius:.25rem}
 .lp-expanded .lp-cast-screen{width:100%;height:40vh}
@@ -69,7 +82,7 @@ body.lp-docked{padding-bottom:var(--lp-h,0)}
 body.lp-docked .modal-dialog{margin-bottom:calc(var(--lp-h,0px) + var(--bs-modal-margin,1.75rem))}
 body.lp-docked .modal-dialog-scrollable{height:calc(100% - var(--bs-modal-margin,1.75rem)*2 - var(--lp-h,0px))}
 body.lp-docked .modal-dialog-centered{min-height:calc(100% - var(--bs-modal-margin,1.75rem)*2 - var(--lp-h,0px))}
-@media (max-width:575px){.lp-lyrics{font-size:1.05rem;max-height:32vh}.lp-media video,.lp-cast-screen{width:96px;height:54px}#libPlayer:not(.lp-expanded) .lp-cast-screen img,#libPlayer:not(.lp-expanded) .lp-cast-screen div{display:none}.lp-cover{width:48px;height:48px}.lp-vol{display:none}}
+@media (max-width:575px){.lp-lyrics{font-size:1.05rem;max-height:32vh}.lp-media video,.lp-cast-screen{width:96px;height:54px}#libPlayer:not(.lp-expanded) .lp-cast-screen img,#libPlayer:not(.lp-expanded) .lp-cast-screen div{display:none}.lp-cover{width:48px;height:48px}#libPlayer:not(.lp-expanded):not(.lp-fullwin) .lp-cover.lp-cover-video{width:auto;height:54px}.lp-vol{display:none}}
 #libPlayer:fullscreen,#libPlayer.lp-fullwin{background:#000;color:#fff;padding:1rem;display:flex;flex-direction:column;justify-content:center;overflow:auto}
 #libPlayer.lp-fullwin{top:0;height:100vh;height:100dvh;z-index:1080;border-top:0;box-shadow:none;padding-bottom:max(1rem,env(safe-area-inset-bottom))}
 body.lp-fullwin-on{overflow:hidden}
@@ -104,6 +117,35 @@ body.lp-fullwin-on{overflow:hidden}
 `
 
 const playerJS = `
+// gmdZoom shows a cover big (the original for the Library's covers); a
+// click or Escape closes it.
+function gmdZoom(src) {
+	if (!src) { return; }
+	if (src.indexOf('/api/admin/library/cover/') === 0 && src.indexOf('size=') < 0) {
+		src += (src.indexOf('?') < 0 ? '?' : '&') + 'size=full';
+	}
+	var o = document.createElement('div');
+	o.className = 'gmd-zoom';
+	o.setAttribute('role', 'dialog');
+	o.setAttribute('aria-label', _t('Cover'));
+	var img = document.createElement('img');
+	img.alt = '';
+	img.src = src;
+	o.appendChild(img);
+	function close() { o.remove(); document.removeEventListener('keydown', key, true); }
+	function key(e) { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } }
+	o.addEventListener('click', close);
+	document.addEventListener('keydown', key, true);
+	document.body.appendChild(o);
+}
+document.addEventListener('click', function (e) {
+	var img = e.target.closest && e.target.closest('.lp-cover, .lp-about-box img, .lib-detail-cover');
+	if (!img) { return; }
+	e.preventDefault();
+	e.stopPropagation();
+	gmdZoom(img.getAttribute('src'));
+});
+
 // ---- Player ----
 // The player is a bar docked at the bottom of the page with its own
 // controls. Direct files can be seeked by the browser; repackaged and
@@ -224,7 +266,8 @@ function lpNet() {
 
 // lpReport sends the position to the server (play history, resume, the
 // admins' Now Playing); its answer can stop the player with a message.
-function lpReport(state, pos) {
+// watched: the file just reached the watched mark (the Library refreshes).
+function lpReport(state, pos, watched) {
 	if (!lp || !lp.info || !lp.sid) { return; }
 	var it = lpItem(), m = lp.info.meta || {}, mine = lp, q = lpQ('.lp-quality');
 	var body = new URLSearchParams({ sid: lp.sid, kind: it.kind, id: it.id, state: state,
@@ -236,8 +279,11 @@ function lpReport(state, pos) {
 		.then(function (r) { return r.ok ? r.json() : null; })
 		.then(function (d) {
 			if (d && d.stop && lp === mine) { lp.sid = ''; lpClose(); lpStoppedNote(d.message); }
-			if (state === 'end') { libPlayFinished(it.kind, it.id); }
-			if (state === 'end' || state === 'stop') { libRefreshContinue(); }
+			if (state === 'end' || watched) { libPlayFinished(it.kind, it.id); }
+			if (state === 'end' || state === 'stop' || watched) { libRefreshContinue(); }
+			// The entry's card shows it watched: at the mark, and at the end
+			// (a short file may reach the mark before the server counts it).
+			if (watched || state === 'end') { libRefreshGridBehind(); }
 		})
 		.catch(function () {});
 }
@@ -249,6 +295,12 @@ function libPlayFinished(kind, id) {
 	document.querySelectorAll('tr[data-wid="' + id + '"]').forEach(function (row) {
 		if (row.querySelector('[data-play-kind="' + kind + '"]')) { libWatchedRow(row, kind, id, true); }
 	});
+}
+
+// libRefreshGridBehind reloads the Library grid on its page (the cards
+// show what was watched), when the page has one.
+function libRefreshGridBehind() {
+	if (typeof libReloadGrid === 'function' && document.getElementById('libGrid')) { libReloadGrid(); }
 }
 
 // libRefreshContinue reloads the Library's Continue and Next up rows: what
@@ -323,12 +375,38 @@ function libContinueDrop(btn, row, type, id) {
 		.catch(function (e) { libNotify('error', e.message); });
 }
 
+// libSuggestDrop takes a title out of "Suggested for you" for good.
+function libSuggestDrop(btn, type, id) {
+	var form = new URLSearchParams({ type: type, id: String(id), csrf_token: libCsrf });
+	fetch('/api/admin/library/suggest-drop', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+		.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } btn.closest('.lib-continue-card').remove(); })
+		.catch(function (e) { libNotify('error', e.message); });
+}
+
 // libWatchedButton is the HTML of a row's watched toggle.
+// libWatchVerb is how the watched state of a kind is called (watchVerb).
+function libWatchVerb(kind) {
+	if (kind === 'track' || kind === 'album' || kind === 'audiobook') { return 'heard'; }
+	if (kind === 'book' || kind === 'comic') { return 'read'; }
+	return 'watched';
+}
+
+// libWatchLabel is a label of the watched state of a kind: done (the state),
+// undo (unmark the done state), mark, unmark.
+function libWatchLabel(kind, which) {
+	var v = libWatchVerb(kind);
+	var labels = {
+		watched: { done: _t('Watched - click to mark as not watched'), mark: _t('Mark as watched'), unmark: _t('Mark as not watched') },
+		heard: { done: _t('Heard - click to mark as not heard'), mark: _t('Mark as heard'), unmark: _t('Mark as not heard') },
+		read: { done: _t('Read - click to mark as not read'), mark: _t('Mark as read'), unmark: _t('Mark as not read') }
+	};
+	return labels[v][which];
+}
+
 function libWatchedButton(kind, id, on) {
-	var book = kind === 'book';
 	return on
-		? '<button type="button" class="btn btn-sm btn-success py-0 me-1" title="' + (book ? _t('Read - click to mark as not read') : _t('Watched - click to mark as not watched')) + '" onclick="libWatched(\'' + kind + '\', ' + id + ', false, this)"><i class="fa-solid fa-check"></i></button>'
-		: '<button type="button" class="btn btn-sm btn-outline-secondary py-0 me-1" title="' + (book ? _t('Mark as read') : _t('Mark as watched')) + '" onclick="libWatched(\'' + kind + '\', ' + id + ', true, this)"><i class="fa-regular fa-eye"></i></button>';
+		? '<button type="button" class="btn btn-sm btn-success py-0 me-1" title="' + libWatchLabel(kind, 'done') + '" onclick="libWatched(\'' + kind + '\', ' + id + ', false, this)"><i class="fa-solid fa-check"></i></button>'
+		: '<button type="button" class="btn btn-sm btn-outline-secondary py-0 me-1" title="' + libWatchLabel(kind, 'mark') + '" onclick="libWatched(\'' + kind + '\', ' + id + ', true, this)"><i class="fa-regular fa-eye"></i></button>';
 }
 
 // libWatchedRow shows a list row as watched or not.
@@ -432,13 +510,14 @@ function lpPlayList(list, idx, entry, cover) {
 		'<input type="text" class="form-control form-control-sm d-none lp-goto" inputmode="numeric" placeholder="' + _t('h:mm:ss') + '" aria-label="' + _t('Jump to time') + '" style="width:6rem">' +
 		'<div class="flex-grow-1 lp-tl" role="slider" tabindex="0" aria-label="' + _t('Position') + '" aria-valuemin="0" title="' + _t('Click or drag to jump') + '">' +
 		'<div class="lp-tl-track"><div class="lp-tl-buf"></div><div class="lp-tl-fill"></div></div>' +
-		'<div class="lp-tl-hover d-none"></div><div class="lp-tl-knob"></div><div class="lp-tl-tip d-none"></div></div>' +
+		'<div class="lp-tl-hover d-none"></div><div class="lp-tl-knob"></div><div class="lp-tl-prev d-none"></div><div class="lp-tl-tip d-none"></div></div>' +
 		'<span class="small lp-dur">0:00</span></div>' +
 		'<div class="d-flex flex-wrap align-items-center gap-1 lp-controls">' +
 		lpBtn('lp-prev', 'fa-backward-step', _t('Previous (P)')) + lpBtn('lp-back', 'fa-rotate-left', _t('Back 10 seconds (←)')) +
 		'<button type="button" class="btn btn-sm btn-primary lp-play" title="' + _t('Play or pause (Space)') + '" aria-label="' + _t('Play or pause') + '"><i class="fa-solid fa-play"></i></button>' +
 		lpBtn('lp-fwd', 'fa-rotate-right', _t('Forward 10 seconds (→)')) + lpBtn('lp-next', 'fa-forward-step', _t('Next (N)')) +
 		(music ? lpBtn('lp-shuffle', 'fa-shuffle', _t('Shuffle')) + lpBtn('lp-repeat', 'fa-repeat', _t('Repeat')) +
+			lpBtn('lp-lyricsbtn', 'fa-align-center', _t('Lyrics')) +
 			lpBtn('lp-karaoke', 'fa-microphone-lines', _t('Karaoke: without vocals, with the lyrics')) +
 			lpBtn('lp-kfull d-none', 'fa-expand', _t('Karaoke in full screen (Esc ends it)')) : '') +
 		(book ? '<select class="form-select form-select-sm w-auto lp-rate" title="' + _t('Speed') + '" aria-label="' + _t('Speed') + '">' +
@@ -534,6 +613,7 @@ function lpPlayList(list, idx, entry, cover) {
 		});
 		lpShowModes();
 		lpQ('.lp-karaoke').addEventListener('click', lpKaraokeToggle);
+		lpQ('.lp-lyricsbtn').addEventListener('click', lpLyricsToggle);
 	}
 	if (book) {
 		var rate = lpQ('.lp-rate');
@@ -639,6 +719,7 @@ function lpMarkQualities() {
 }
 
 function lpShowModes() {
+	lpSessionSteps();
 	var sh = lpQ('.lp-shuffle'), rp = lpQ('.lp-repeat');
 	if (!sh || !rp) { return; }
 	sh.classList.toggle('active', lp.shuffle);
@@ -691,17 +772,68 @@ function lpMakeEl(audio) {
 	el.addEventListener('waiting', mine(function () { if (!lp.userPaused && !lp.buffering && !el.ended) { lpBuffer(true); lpStallStep(); } }));
 	el.addEventListener('progress', mine(lpShowBuffered));
 	el.addEventListener('volumechange', mine(lpShowState));
-	el.addEventListener('loadedmetadata', mine(function () { lpApplyRate(el); lpShowInfo(); }));
+	el.addEventListener('playing', mine(function () { if (el.tagName === 'VIDEO') { lpWake(true); } }));
+	el.addEventListener('pause', mine(function () { lpWake(false); }));
+	el.addEventListener('ended', mine(function () { lpWake(false); }));
+	el.addEventListener('loadedmetadata', mine(function () {
+		lpApplyRate(el); lpShowInfo();
+		// Sound but no picture: the browser can't decode the video codec.
+		if (el.tagName === 'VIDEO' && !el.videoWidth && !el.videoHeight) { lpConvertFallback('no picture'); }
+	}));
 	el.addEventListener('click', mine(lpToggle));
 	lpAirPlayWatch(el, mine);
 	// A broken stream (e.g. an HLS session removed during a long pause)
 	// restarts at the position, twice at most per file.
 	el.addEventListener('error', mine(function () {
-		if (!el.getAttribute('src') || lpDirect() || (lp.retries || 0) >= 2) { return; }
+		if (!el.getAttribute('src')) { return; }
+		var it = lpItem(), me = el.error;
+		if (window.gmdMediaError && it) {
+			gmdMediaError('player', it.kind, it.id, 'media error ' + (me ? me.code + ' ' + (me.message || '') : '') +
+				' (' + (lpDirect() ? 'direct' : 'stream') + ', try ' + ((lp.retries || 0) + 1) + ')');
+		}
+		if (me && (me.code === 3 || me.code === 4) && lpConvertFallback('media error ' + me.code)) { return; }
+		if (lpDirect() || (lp.retries || 0) >= 2) { return; }
 		lp.retries = (lp.retries || 0) + 1;
 		lpStart(lpPosition());
 	}));
 	return el;
+}
+
+// lpWake keeps the screen on while a video plays (Screen Wake Lock; only
+// on https or localhost). The browser drops the lock when the page is
+// hidden; it is taken again when the page shows while still playing.
+var lpWakeLock = null;
+function lpWake(on) {
+	if (!on) {
+		if (lpWakeLock) { lpWakeLock.release().catch(function () {}); lpWakeLock = null; }
+		return;
+	}
+	if (lpWakeLock || !navigator.wakeLock) { return; }
+	navigator.wakeLock.request('screen').then(function (l) {
+		lpWakeLock = l;
+		l.addEventListener('release', function () { if (lpWakeLock === l) { lpWakeLock = null; } });
+	}).catch(function () {});
+}
+document.addEventListener('visibilitychange', function () {
+	if (document.visibilityState === 'visible' && lp && lp.el && lp.el.tagName === 'VIDEO' && !lp.el.paused) { lpWake(true); }
+});
+
+// lpConvertFallback plays the best converted quality when the browser
+// can't decode a file played as it is (direct): the server only knows the
+// codec, not whether this browser decodes it (AV1, 10-bit H.264, ...).
+// For this file only; the next one starts with the account's quality.
+function lpConvertFallback(why) {
+	if (!lp || !lp.el || lp.el.tagName !== 'VIDEO' || !lpDirect()) { return false; }
+	var sel = lpQ('.lp-quality'), o = null;
+	for (var i = 0; i < sel.options.length && !o; i++) { if (sel.options[i].value !== 'original') { o = sel.options[i]; } }
+	if (!o) { return false; }
+	var it = lpItem();
+	if (window.gmdMediaError && it) { gmdMediaError('player', it.kind, it.id, 'direct play failed (' + why + '), converting'); }
+	sel.value = o.value;
+	libNotify('info', _t('This browser can’t play the file as it is: it is converted.'));
+	lpDiscardPre();
+	lpStart(lpPosition());
+	return true;
 }
 
 function lpApplyRate(el) {
@@ -727,13 +859,19 @@ function lpCoverSrc() {
 	return (lp.info && lp.info.meta && lp.info.meta.cover) || lp.cover || '';
 }
 
-// lpShowCover shows the cover next to audio (tracks of a mixed playlist
-// each get their own album's).
+// lpShowCover shows the cover left of the controls: for audio it is the
+// media box (tracks of a mixed playlist each get their own album's); a
+// video's stands between the video and the controls, in every size.
 function lpShowCover() {
-	var media = lpQ('.lp-media'), img = media.querySelector(':scope > .lp-cover'), src = lpCoverSrc();
-	if (!lp.el || lp.el.tagName !== 'AUDIO' || !src) { if (img) { img.remove(); } return; }
-	if (!img) {
-		img = document.createElement('img'); img.className = 'lp-cover'; img.alt = '';
+	var media = lpQ('.lp-media'), main = lpQ('.lp-main'), src = lpCoverSrc();
+	var img = media.querySelector(':scope > .lp-cover') || main.parentNode.querySelector(':scope > .lp-cover');
+	if (!lp.el || !src) { if (img) { img.remove(); } return; }
+	if (!img) { img = document.createElement('img'); img.alt = ''; }
+	var video = lp.el.tagName === 'VIDEO';
+	img.className = 'lp-cover' + (video ? ' lp-cover-video' : '');
+	if (video) {
+		if (img.nextSibling !== main) { main.parentNode.insertBefore(img, main); }
+	} else if (img.parentNode !== media) {
 		media.insertBefore(img, media.firstChild);
 	}
 	if (img.getAttribute('src') !== src) { img.src = src; }
@@ -742,6 +880,7 @@ function lpShowCover() {
 // lpLoad plays entry i, at startAt seconds into it when given (else where
 // it was left). A preloaded entry starts right away.
 function lpLoad(i, startAt) {
+	if (lp.introEnd) { lp.introEnd(true); }
 	lp.idx = i;
 	lp.retries = 0;
 	lp.played[i] = true;
@@ -759,15 +898,63 @@ function lpLoad(i, startAt) {
 	var pre = lp.pre;
 	lp.pre = null;
 	if (pre && pre.idx === i && pre.info && pre.el && startAt === undefined) {
-		lpApply(pre.info, pre.el, 0);
+		lpIntro(pre.info, 0, i, function () { lpApply(pre.info, pre.el, 0); });
 		return;
 	}
 	if (pre) { lpDiscard(pre); }
 	var mine = lp;
 	fetch(lpBase() + '/info', { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
-		.then(function (info) { if (lp === mine && lp.idx === i) { lpApply(info, null, startAt); } })
+		.then(function (info) { if (lp === mine && lp.idx === i) { lpIntro(info, startAt, i, function () { lpApply(info, null, startAt); }); } })
 		.catch(function (e) { libNotify('error', _t('Can\'t play: ') + e.message); });
+}
+
+// lpIntro plays the media group's intro videos (info.intros, one after
+// another) before a video that starts from its beginning, in an element of
+// its own over the player (Skip ends them all), then go(); not for music,
+// when resuming, casting or over AirPlay.
+function lpIntro(info, startAt, i, go) {
+	var intros = info.intros || [];
+	if (info.audio || !intros.length || lp.cast || lpAirPlaying() || (startAt || 0) > 1 || info.resume > 1 ||
+		(window.gmdSettings || {}).skip_intro === '1') { go(); return; }
+	var at = 0;
+	var media = lpQ('.lp-media'), mine = lp, done = false;
+	if (lp.el) { lp.el.pause(); }
+	if (!lp.sized) { lp.sized = true; lpOpenSize(); }
+	var v = document.createElement('video');
+	v.className = 'lp-intro rounded bg-black';
+	v.setAttribute('playsinline', '');
+	v.src = intros[0];
+	var skip = document.createElement('button');
+	skip.type = 'button';
+	skip.className = 'btn btn-sm btn-light lp-intro-skip';
+	skip.textContent = _t('Skip intro');
+	// cancel: another entry is loaded, the file isn't started.
+	function end(cancel) {
+		if (done) { return; }
+		done = true;
+		if (mine.introEnd === end) { mine.introEnd = null; }
+		v.pause(); v.removeAttribute('src'); v.load(); v.remove(); skip.remove();
+		media.classList.remove('lp-introing');
+		if (cancel !== true && lp === mine && lp.idx === i) { go(); }
+	}
+	lp.introEnd = end;
+	// The next intro video, or the file after the last.
+	function next() {
+		if (done) { return; }
+		if (++at >= intros.length) { end(); return; }
+		v.src = intros[at];
+		v.play().catch(function () { v.muted = true; v.play().catch(function () { next(); }); });
+	}
+	v.addEventListener('ended', next);
+	v.addEventListener('error', next);
+	v.addEventListener('click', function (e) { e.stopPropagation(); });
+	skip.addEventListener('click', function (e) { e.stopPropagation(); end(); });
+	media.classList.add('lp-introing');
+	media.appendChild(v);
+	media.appendChild(skip);
+	// Browsers may refuse sound without a click: then muted.
+	v.play().catch(function () { v.muted = true; v.play().catch(function () { end(); }); });
 }
 
 // lpShowMeta shows what is playing: the track, part, movie or episode, and
@@ -814,10 +1001,11 @@ function lpApply(info, preEl, startAt) {
 	lpQ('.lp-dur').textContent = lpFmt(lpTotal());
 	lpTlShow(lpAbs());
 	lpQ('.lp-full').classList.toggle('d-none', info.audio);
-	// Video opens in the bigger player, unless the size was chosen already.
+	// Video opens in the account's player size (the bigger player), unless
+	// the size was chosen already.
 	if (!info.audio && !lp.sized) {
 		lp.sized = true;
-		lpSetSize('expanded');
+		lpOpenSize();
 	}
 	lpSizeButton();
 	lpSessionMeta();
@@ -1118,8 +1306,9 @@ var lpFeedAhead = 120;
 // quick jumps don't fill player_max_transcodes with streams already left.
 var lpPid = Math.random().toString(36).slice(2, 10);
 
-function lpMSEType() {
-	var audio = !lp.info.audioTracks || lp.info.audioTracks.length > 0;
+function lpMSEType(info) {
+	info = info || lp.info;
+	var audio = !info.audioTracks || info.audioTracks.length > 0;
 	var type = 'video/mp4; codecs="avc1.640028' + (audio ? ',mp4a.40.2' : '') + '"';
 	return window.MediaSource && MediaSource.isTypeSupported(type) ? type : '';
 }
@@ -1131,8 +1320,9 @@ function lpUnfeed(el) { if (el && el.lpFeed) { el.lpFeed.abort(); el.lpFeed = nu
 // breaks off (the connection dropped, e.g. a proxy closing it during a long
 // pause) marks the feed broken; the player restarts it where it is
 // (lpRestartBroken) instead of treating that as the end.
-function lpFeed(el, url, t) {
-	var type = lpMSEType();
+// info: the file's, when el isn't the playing one yet (lpPreload).
+function lpFeed(el, url, t, info) {
+	var type = lpMSEType(info), fileInfo = info || lp.info;
 	if (!type || lp.noMSE) { return false; }
 	var ms = new MediaSource(), ctrl = new AbortController(), blobURL = URL.createObjectURL(ms);
 	var queue = [], done = false, reading = false, reader = null, sb = null, alive = true, first = true;
@@ -1148,7 +1338,7 @@ function lpFeed(el, url, t) {
 		if (!alive) { return; }
 		lpUnfeed(el);
 		if (window.console) { console.warn('player: MSE failed, plain stream instead', e); }
-		if (lp && lp.el === el) { lp.noMSE = true; lpStart(lpPosition()); }
+		if (lp && lp.el === el) { lp.noMSE = true; lpStart(lpPosition()); } else { el.src = url; el.load(); }
 	}
 	function ahead() { var b = sb.buffered; return b.length ? b.end(b.length - 1) - el.currentTime : 0; }
 	function read() {
@@ -1158,12 +1348,7 @@ function lpFeed(el, url, t) {
 		reader.read().then(function (res) {
 			reading = false;
 			if (!alive) { return; }
-			if (res.done) {
-				// Ended before the end of the file: the connection was cut.
-				var b = sb.buffered, end = lp.offset + (b.length ? b.end(b.length - 1) : 0);
-				if (lp.info && lp.info.duration && end < lp.info.duration - 3) { broke(new Error(_tf('stream ended at %d s', Math.floor(end)))); return; }
-				done = true;
-			} else { queue.push(res.value); }
+			if (res.done) { done = true; } else { queue.push(res.value); }
 			pump();
 			read();
 		}).catch(function (e) { reading = false; broke(e); });
@@ -1197,6 +1382,11 @@ function lpFeed(el, url, t) {
 			return;
 		}
 		if (done) {
+			// Everything received is appended now: ended before the end of
+			// the file, the connection was cut. (Checked before the queue
+			// was appended, a short file looked cut at 0 s.)
+			var b = sb.buffered, end = lp.offset + (b.length ? b.end(b.length - 1) : 0), info = lp.el === el ? lp.info : fileInfo;
+			if (!feed.broken && info && info.duration && end < info.duration - 3) { broke(new Error(_tf('stream ended at %d s', Math.floor(end)))); return; }
 			if (ms.readyState === 'open') { try { ms.endOfStream(); } catch (e) { /* closed meanwhile */ } }
 			return;
 		}
@@ -1344,8 +1534,13 @@ function lpPreload() {
 			if (!info || !lp || lp.pre !== pre) { return; }
 			var el = lpMakeEl(info.audio);
 			var q = lpWantedQuality(info);
-			el.src = lpBaseOf(it) + '/stream?q=' + encodeURIComponent(q) + (info.mode === 'direct' && q === 'original' ? '' : '&start=0');
-			el.load();
+			// A converted video goes through lpFeed like a started one: as a
+			// plain src the browser reads only a few seconds ahead.
+			var url = lpBaseOf(it) + '/stream?q=' + encodeURIComponent(q) + (info.mode === 'direct' && q === 'original' ? '' : '&start=0');
+			if (info.audio || info.mode === 'direct' && q === 'original' || !lpFeed(el, url, 0, info)) {
+				el.src = url;
+				el.load();
+			}
 			pre.info = info;
 			pre.el = el;
 		})
@@ -1511,6 +1706,27 @@ function lpSetSize(size) {
 	lpFullWindow(size === 'fullwin');
 }
 
+// lpOpenSize opens a video in the account's player size (player_size:
+// mini, expanded, fullwin or fullscreen; default expanded). Full screen
+// needs the browser's consent so soon after the click: refused, the player
+// fills the window instead.
+function lpOpenSize() {
+	var want = (window.gmdSettings || {}).player_size || 'expanded';
+	if (want !== 'fullscreen') {
+		lpSetSize(['mini', 'expanded', 'fullwin'].indexOf(want) >= 0 ? want : 'expanded');
+		return;
+	}
+	lpSetSize('expanded');
+	var box = document.getElementById('libPlayer');
+	if (document.fullscreenElement || document.webkitFullscreenElement) { return; }
+	var fs = box.requestFullscreen || box.webkitRequestFullscreen;
+	if (!fs || document.fullscreenEnabled === false) { lpFullWindow(true); return; }
+	try {
+		var p = fs.call(box);
+		if (p && p.catch) { p.catch(function () { lpFullWindow(true); }); }
+	} catch (e) { lpFullWindow(true); }
+}
+
 // lpSizeButton shows what the size button does next.
 function lpSizeButton() {
 	var b = document.querySelector('#libPlayer .lp-expand');
@@ -1645,8 +1861,43 @@ function lpParseTime(s) {
 	return parts.reduce(function (acc, p) { return acc * 60 + +p; }, 0);
 }
 
+// lpSprite is the timeline preview of the playing video (player_sprite.go):
+// asked for on the first hover, again every 10 s while the server makes it.
+// cb gets the sprite URL once it is there.
+function lpSprite(cb) {
+	if (!lp || !lp.el || lp.el.tagName !== 'VIDEO' || lp.book || lp.cast) { return; }
+	var base = lpBase();
+	if (!lp.sprite || lp.sprite.base !== base) {
+		if (lp.sprite && lp.sprite.url) { URL.revokeObjectURL(lp.sprite.url); }
+		lp.sprite = { base: base, state: '' };
+	}
+	var sp = lp.sprite;
+	if (sp.state === 'ready') { cb(sp.url); return; }
+	if (sp.state) { return; }
+	sp.state = 'asking';
+	var tries = 0;
+	(function ask() {
+		fetch(base + '/sprite', { credentials: 'same-origin' }).then(function (r) {
+			if (r.status === 200) {
+				return r.blob().then(function (b) { sp.url = URL.createObjectURL(b); sp.state = 'ready'; });
+			}
+			if (r.status === 202 && ++tries < 60 && lp && lp.sprite === sp) { setTimeout(ask, 10000); return; }
+			sp.state = 'none';
+		}).catch(function () { sp.state = 'none'; });
+	})();
+}
+
 function lpTimeline() {
-	var tl = lpQ('.lp-tl'), tip = lpQ('.lp-tl-tip'), hover = lpQ('.lp-tl-hover');
+	var tl = lpQ('.lp-tl'), tip = lpQ('.lp-tl-tip'), hover = lpQ('.lp-tl-hover'), prev = lpQ('.lp-tl-prev');
+	function showPrev(p) {
+		lpSprite(function (url) {
+			var n = Math.min(99, Math.max(0, Math.floor(p.t / lpTotal() * 100)));
+			prev.style.backgroundImage = 'url(' + url + ')';
+			prev.style.backgroundPosition = (-(n % 10) * 160) + 'px ' + (-Math.floor(n / 10) * 90) + 'px';
+			prev.style.left = p.x;
+			prev.classList.remove('d-none');
+		});
+	}
 	function at(e) {
 		var r = tl.getBoundingClientRect(), f = r.width ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0;
 		return { t: f * lpTotal(), x: f * 100 + '%' };
@@ -1657,8 +1908,9 @@ function lpTimeline() {
 		hover.style.left = p.x;
 		tip.classList.remove('d-none');
 		hover.classList.remove('d-none');
+		showPrev(p);
 	}
-	function hideTip() { tip.classList.add('d-none'); hover.classList.add('d-none'); }
+	function hideTip() { tip.classList.add('d-none'); hover.classList.add('d-none'); prev.classList.add('d-none'); }
 	tl.addEventListener('pointermove', function (e) {
 		if (!lp || !lpTotal()) { return; }
 		var p = at(e);
@@ -1722,6 +1974,10 @@ function lpTick() {
 	lpQ('.lp-pos').textContent = lpFmt(abs);
 	lpShowBuffered();
 	var now = Date.now();
+	// At the watched mark (95%) the file counts as watched: tell the server
+	// now and show it in the Library behind the player.
+	var reached = lp.info && lp.info.duration > 0 && lp.watchedIdx !== lp.idx && abs >= lp.info.duration * 0.95;
+	if (reached) { lp.watchedIdx = lp.idx; lp.reported = now; lpReport('play', abs, true); } else
 	if (!lp.el.paused && (!lp.reported || now - lp.reported > 10000)) { lp.reported = now; lpReport('play'); }
 	// The chapter being played is highlighted.
 	var cur = null;
@@ -1752,7 +2008,10 @@ function lpStep(d, auto) {
 		if (lp.pre && lp.pre.idx >= 0) { lpLoad(lp.pre.idx); return; }
 		var next = lpNextIndex(auto);
 		if (next < 0 && !auto && lp.shuffle) { next = lpNextIndex(false); }
-		if (next >= 0) { lpLoad(next); }
+		if (next >= 0) { lpLoad(next); return; }
+		// A video that played to the end with nothing after it closes the
+		// player (music stays, to play on).
+		if (auto && !lp.audio) { lpClose(); }
 		return;
 	}
 	lpDiscardPre();
@@ -1811,11 +2070,24 @@ function lpSessionHandlers() {
 	var set = function (action, fn) { try { ms.setActionHandler(action, fn); } catch (e) { /* not supported */ } };
 	set('play', function () { if (lp && lp.el && lp.el.paused) { lpToggle(); } });
 	set('pause', function () { if (lp && lp.el && !lp.el.paused) { lpToggle(); } });
-	set('previoustrack', function () { lpStep(-1, false); });
-	set('nexttrack', function () { lpStep(1, false); });
+	set('stop', function () { lpClose(); });
 	set('seekbackward', function (d) { lpJump(-((d && d.seekOffset) || 10)); });
 	set('seekforward', function (d) { lpJump((d && d.seekOffset) || 10); });
 	set('seekto', function (d) { if (d && d.seekTime !== undefined) { lpSeekAbs(d.seekTime); } });
+	lpSessionSteps();
+}
+
+// lpSessionSteps offers previous and next to the system's media controls
+// (taskbar, lock screen, media keys) only when there is an entry to go
+// to: without a handler the browser leaves the button out or greys it.
+function lpSessionSteps() {
+	if (!('mediaSession' in navigator) || !lp || !lp.list) { return; }
+	var n = lp.list.length, shuffle = lp.shuffle && n > 1;
+	var prev = shuffle ? lp.hist.length >= 2 : (lp.idx > 0 || (lp.repeat === 'all' && n > 1));
+	var next = shuffle || lp.idx + 1 < n || (lp.repeat === 'all' && n > 1);
+	var set = function (action, fn) { try { navigator.mediaSession.setActionHandler(action, fn); } catch (e) { /* not supported */ } };
+	set('previoustrack', prev ? function () { lpStep(-1, false); } : null);
+	set('nexttrack', next ? function () { lpStep(1, false); } : null);
 }
 
 function lpSessionMeta() {
@@ -1825,6 +2097,7 @@ function lpSessionMeta() {
 	var m = (lp.info && lp.info.meta) || {};
 	navigator.mediaSession.metadata = new MediaMetadata({ title: m.title || lpItem().label, artist: m.artist || lp.entry || '',
 		album: m.album || lp.entry || '', artwork: art });
+	lpSessionSteps();
 }
 
 function lpSessionPosition() {
@@ -1838,7 +2111,7 @@ function lpSessionClear() {
 	if (!('mediaSession' in navigator)) { return; }
 	navigator.mediaSession.metadata = null;
 	navigator.mediaSession.playbackState = 'none';
-	['play', 'pause', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto'].forEach(function (a) {
+	['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto'].forEach(function (a) {
 		try { navigator.mediaSession.setActionHandler(a, null); } catch (e) { /* ignore */ }
 	});
 }
@@ -1854,38 +2127,68 @@ function lpKaraokeToggle() {
 	if (lp.info) { lpStart(lpPosition()); lpKaraokeLoad(); }
 }
 
+// lpLyricsToggle shows the lyrics with the song as it is (the vocals stay):
+// those found quickly; Whisper only by its button.
+function lpLyricsToggle() {
+	lp.lyrics = !lp.lyrics;
+	lpKaraokeShow();
+	if (lp.info) { lpKaraokeLoad(); }
+}
+
+// lpLyricsOn: the lyrics are shown (karaoke or the Lyrics button).
+function lpLyricsOn() { return !!(lp && (lp.karaoke || lp.lyrics)); }
+
 function lpKaraokeShow() {
-	var b = lpQ('.lp-karaoke'), box = lpQ('.lp-lyrics'), f = lpQ('.lp-kfull');
+	var b = lpQ('.lp-karaoke'), box = lpQ('.lp-lyrics'), f = lpQ('.lp-kfull'), lb = lpQ('.lp-lyricsbtn');
 	if (b) { b.classList.toggle('active', !!lp.karaoke); b.setAttribute('aria-pressed', lp.karaoke ? 'true' : 'false'); }
+	if (lb) { lb.classList.toggle('active', !!lp.lyrics); lb.setAttribute('aria-pressed', lp.lyrics ? 'true' : 'false'); }
 	if (f) { f.classList.toggle('d-none', !lp.karaoke); }
 	if (!lp.karaoke) { lpKaraokeFullEnd(); }
-	if (box) { box.classList.toggle('d-none', !lp.karaoke); }
-	if (lp.karaoke && lpSize() !== 'expanded') { lp.sized = true; lpSetSize('expanded'); }
+	if (box) { box.classList.toggle('d-none', !lpLyricsOn()); }
+	if (lpLyricsOn() && lpSize() !== 'expanded') { lp.sized = true; lpSetSize('expanded'); }
 	lpDockSpace();
 }
 
-function lpKaraokeLoad() {
+// lpKaraokeLoad loads the lyrics of the track: for karaoke with the
+// separation state, else (the Lyrics button) only the lyrics; whisper asks
+// Whisper to recognize them.
+function lpKaraokeLoad(whisper) {
 	var box = lpQ('.lp-lyrics');
 	clearTimeout(lp.kTimer);
 	lp.kLines = null;
 	lp.kCur = -1;
 	if (!box) { return; }
-	if (!lp.karaoke || lpItem().kind !== 'track') { box.innerHTML = ''; return; }
-	var mine = lp, idx = lp.idx;
-	box.innerHTML = '<div class="small text-muted py-3"><span class="spinner-border spinner-border-sm me-2"></span>' + _t('Looking for the lyrics…') + '</div>';
-	fetch(lpBase() + '/karaoke', { credentials: 'same-origin' })
+	if (!lpLyricsOn() || lpItem().kind !== 'track') { box.innerHTML = ''; return; }
+	var mine = lp, idx = lp.idx, karaoke = !!lp.karaoke;
+	box.innerHTML = '<div class="small text-muted py-3"><span class="spinner-border spinner-border-sm me-2"></span>' +
+		(whisper ? _t('Whisper is recognizing the lyrics… (this can take a few minutes)') : _t('Looking for the lyrics…')) + '</div>';
+	fetch(lpBase() + '/karaoke' + (karaoke ? '' : '?lyrics=1' + (whisper ? '&whisper=1' : '')), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
-			if (lp !== mine || lp.idx !== idx || !lp.karaoke) { return; }
+			if (lp !== mine || lp.idx !== idx || !lpLyricsOn() || !!lp.karaoke !== karaoke) { return; }
 			lp.kLines = d.lines || [];
 			lp.kSynced = !!d.synced;
 			lp.kSource = d.source || '';
 			lp.kStem = d.stem;
 			lp.kStereo = d.stereo;
+			lp.kWhisper = !!d.whisper;
+			lp.kAsked = !!whisper;
 			lpKaraokeRender();
-			lpKaraokeWatchStem();
+			if (karaoke) { lpKaraokeWatchStem(); lpKaraokePrefetch(); }
 		})
 		.catch(function (e) { if (lp === mine) { box.textContent = _t('The lyrics can’t be loaded: ') + e.message; } });
+}
+
+// lpKaraokePrefetch has the server get the next track's lyrics and
+// instrumental ready while this one plays (in list order; a shuffle picks
+// the next track only when it comes).
+function lpKaraokePrefetch() {
+	if (lp.shuffle || lp.repeat === 'one' || lp.list.length < 2) { return; }
+	var i = lp.idx + 1;
+	if (i >= lp.list.length) { if (lp.repeat !== 'all') { return; } i = 0; }
+	var it = lp.list[i];
+	if (!it || it.kind !== 'track') { return; }
+	fetch(lpBaseOf(it) + '/karaoke?prefetch=1', { credentials: 'same-origin' }).catch(function () {});
 }
 
 function lpKaraokeRender() {
@@ -1898,6 +2201,16 @@ function lpKaraokeRender() {
 		none.className = 'text-muted py-3';
 		none.textContent = _t('No lyrics found for this track.');
 		box.appendChild(none);
+		// Without lyrics: Whisper (the AI service) can recognize them.
+		if (!lp.karaoke && lp.kWhisper && !lp.kAsked) {
+			var w = document.createElement('button');
+			w.type = 'button';
+			w.className = 'btn btn-sm btn-outline-primary';
+			w.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles me-1"></i>';
+			w.appendChild(document.createTextNode(_t('Recognize the lyrics with Whisper (AI)')));
+			w.addEventListener('click', function () { lpKaraokeLoad(true); });
+			box.appendChild(w);
+		}
 		return;
 	}
 	lp.kLines.forEach(function (l, i) {
@@ -1931,6 +2244,10 @@ function lpKaraokeNote() {
 	var src = { lrc: _t('lyrics file'), tag: _t('lyrics tag'), lrclib: 'LRCLIB', whisper: _t('recognized by Whisper'), web: 'LyricsOVH/LRCLIB' }[lp.kSource];
 	var parts = [];
 	if (src) { parts.push(_tf('Lyrics: %s', src) + (lp.kSynced ? '' : ' ' + _t('(without times)'))); }
+	if (!lp.karaoke) {
+		n.textContent = parts.join(' · ');
+		return;
+	}
 	if (lp.kStem !== 'ready' && lp.kStereo === false) {
 		parts.push(_t('mono recording: the vocals can’t be removed'));
 	} else {
@@ -1941,7 +2258,7 @@ function lpKaraokeNote() {
 }
 
 function lpKaraokeTick() {
-	if (!lp.karaoke || !lp.kLines || !lp.kSynced) { return; }
+	if (!lpLyricsOn() || !lp.kLines || !lp.kSynced) { return; }
 	var t = lpPosition(), cur = -1;
 	for (var i = 0; i < lp.kLines.length; i++) { if (lp.kLines[i].s <= t + 0.15) { cur = i; } else { break; } }
 	if (cur !== lp.kCur) {
@@ -1966,7 +2283,7 @@ function lpKaraokeWords() {
 		w.classList.toggle('sung', sung);
 		if (!sung) { open = true; }
 	});
-	if (open && !lp.kRaf && lp.karaoke && lp.el && !lp.el.paused) {
+	if (open && !lp.kRaf && lpLyricsOn() && lp.el && !lp.el.paused) {
 		lp.kRaf = requestAnimationFrame(function () { lp.kRaf = 0; lpKaraokeWords(); });
 	}
 }
@@ -2344,13 +2661,30 @@ function lpCastPlay(t) {
 }
 
 // ---- Keyboard ----
-// Space play/pause, ←/→ 10 seconds, N/P next/previous, M mute, F full
-// screen; not while typing in a field.
+// Space play/pause, ←/→ 10 seconds (Shift: 5), ↑/↓ volume, 0-9 to 0-90 %,
+// Home/End start/end, N/P next/previous, M mute, F full screen; not while
+// typing in a field. In TV mode the arrows move the focus instead, except
+// ←/→ while nothing but the player has it.
 document.addEventListener('keydown', function (e) {
 	if (!lp || !lp.el || e.ctrlKey || e.metaKey || e.altKey) { return; }
 	var t = e.target, tag = t && t.tagName;
 	if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) { return; }
+	var tv = document.body.classList.contains('gmd-tv');
+	if (/^[0-9]$/.test(e.key) && lpTotal() > 0 && !lp.audio) {
+		e.preventDefault(); lpSeekAbs(lpTotal() * (+e.key) / 10); return;
+	}
+	if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+		e.preventDefault(); lpJump(e.key === 'ArrowLeft' ? -5 : 5); return;
+	}
+	if (!tv && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+		e.preventDefault();
+		var v = Math.min(1, Math.max(0, Math.round(((lp.el.muted ? 0 : lp.el.volume) + (e.key === 'ArrowUp' ? 0.1 : -0.1)) * 20) / 20));
+		lp.el.muted = false; lp.el.volume = v;
+		return;
+	}
 	switch (e.key) {
+		case 'Home': e.preventDefault(); lpSeekAbs(0); break;
+		case 'End': if (lpTotal() > 0) { e.preventDefault(); lpSeekAbs(lpTotal() - 5); } break;
 		case ' ': case 'k': case 'K':
 			if (tag === 'BUTTON' && e.key === ' ') { return; }
 			e.preventDefault(); lpToggle(); break;
@@ -2378,7 +2712,9 @@ function lpStop() {
 }
 
 function lpClose() {
+	if (lp && lp.introEnd) { lp.introEnd(true); }
 	lpStop();
+	lpWake(false);
 	lpSessionClear();
 	var box = document.getElementById('libPlayer');
 	if (box) { box.classList.add('d-none'); box.innerHTML = ''; }

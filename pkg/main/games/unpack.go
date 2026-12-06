@@ -70,10 +70,11 @@ func unpackedTop(dir string) string {
 	return ""
 }
 
-// ROMName is the file name the emulator gets for a game: an unpacked game
-// whose folder goes whole (DOS, disc images) is a zip.
-func ROMName(g *database.Game) string {
-	if dir := GameDir(g.Location); dir != "" && folderWhole(g) {
+// ROMName is the file name the emulator gets for a game played as sys
+// (PlayWith): an unpacked game whose folder goes whole (DOS, disc images)
+// is a zip.
+func ROMName(g *database.Game, sys System) string {
+	if dir := GameDir(g.Location); dir != "" && folderWhole(g, sys) {
 		return filepath.Base(dir) + ".zip"
 	}
 
@@ -81,14 +82,15 @@ func ROMName(g *database.Game) string {
 }
 
 // folderWhole: the game's main file needs the rest of its folder.
-func folderWhole(g *database.Game) bool {
-	return PlayAs(g).ID == "dos" ||
+func folderWhole(g *database.Game, sys System) bool {
+	return sys.ID == "dos" ||
 		slices.Contains(leadExts, strings.ToLower(filepath.Ext(g.Location)))
 }
 
-// ServesFolder reports whether the emulator gets the game's folder as a zip.
-func ServesFolder(g *database.Game) bool {
-	return GameDir(g.Location) != "" && folderWhole(g)
+// ServesFolder reports whether the emulator gets the game's folder as a zip
+// (played as sys).
+func ServesFolder(g *database.Game, sys System) bool {
+	return GameDir(g.Location) != "" && folderWhole(g, sys)
 }
 
 // UnpackAndScan unpacks a game's zip and scans its group, as one scan (the

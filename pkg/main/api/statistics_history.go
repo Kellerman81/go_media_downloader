@@ -29,11 +29,17 @@ type historyMedia struct {
 	titleExpr string
 	resExpr   string // current resolution of a video item, empty for audio/books
 	color     string
+	// libType and entryExpr link an item to the Library: its kind there and
+	// the entry it opens (an episode opens its series).
+	libType   string
+	entryExpr string
 }
 
 var historyMedias = []historyMedia{
 	{
 		label:     "Movies",
+		libType:   "movie",
+		entryExpr: "i.id",
 		from:      "movies i",
 		listCol:   "i.listname",
 		hist:      "movie_histories",
@@ -45,6 +51,8 @@ var historyMedias = []historyMedia{
 	},
 	{
 		label:     "Episodes",
+		libType:   "series",
+		entryExpr: "i.serie_id",
 		from:      "serie_episodes i JOIN series s ON s.id = i.serie_id",
 		listCol:   "s.listname",
 		hist:      "serie_episode_histories",
@@ -56,6 +64,8 @@ var historyMedias = []historyMedia{
 	},
 	{
 		label:     "Music",
+		libType:   "album",
+		entryExpr: "i.id",
 		kind:      "music",
 		from:      "albums i",
 		listCol:   "i.listname",
@@ -67,6 +77,8 @@ var historyMedias = []historyMedia{
 	},
 	{
 		label:     "Books",
+		libType:   "book",
+		entryExpr: "i.id",
 		kind:      "book",
 		from:      "books i",
 		listCol:   "i.listname",
@@ -78,6 +90,8 @@ var historyMedias = []historyMedia{
 	},
 	{
 		label:     "Audiobooks",
+		libType:   "audiobook",
+		entryExpr: "i.id",
 		kind:      "audiobook",
 		from:      "audiobooks i",
 		listCol:   "i.listname",
@@ -86,6 +100,19 @@ var historyMedias = []historyMedia{
 		titleFrom: "JOIN dbaudiobooks t ON t.id = i.dbaudiobook_id",
 		titleExpr: "t.title",
 		color:     "#17a2b8",
+	},
+	{
+		label:     "Comics",
+		libType:   "comic",
+		entryExpr: "i.id",
+		kind:      "comic",
+		from:      "comics i",
+		listCol:   "i.listname",
+		hist:      "comic_histories",
+		histKey:   "comic_id",
+		titleFrom: "JOIN dbcomics t ON t.id = i.dbcomic_id",
+		titleExpr: "t.title",
+		color:     "#6f42c1",
 	},
 }
 
@@ -218,6 +245,9 @@ type downloadActivity struct {
 // never satisfies it (failed or wrong import), so it stays wanted.
 type repeatedItem struct {
 	Type      string
+	Link      string
+	Entry     uint   `db:"entry"`
+	List      string `db:"list"`
 	Title     string `db:"title"`
 	Downloads int    `db:"downloads"`
 	Releases  int    `db:"releases"`
@@ -272,11 +302,11 @@ func getDownloadActivity(rng activityRange) downloadActivity {
 		))
 
 		for _, r := range database.StructscanT[repeatedItem](false, 10,
-			"SELECT "+m.titleExpr+" AS title, COUNT(*) AS downloads, COUNT(DISTINCT h.title) AS releases,"+
+			"SELECT "+m.entryExpr+" AS entry, "+m.listCol+" AS list, "+m.titleExpr+" AS title, COUNT(*) AS downloads, COUNT(DISTINCT h.title) AS releases,"+
 				" MAX(h.downloaded_at) AS last FROM "+m.hist+" h, "+m.from+" "+m.titleFrom+
 				" WHERE i.id = h."+m.histKey+" AND h.downloaded_at >= ? GROUP BY h."+m.histKey+
 				" HAVING COUNT(*) >= 3 ORDER BY downloads DESC LIMIT 10", &since) {
-			r.Type = m.label
+			r.Type, r.Link = m.label, libEntryLink(libKindByType(m.libType), r.Entry, r.List)
 			a.Looping = append(a.Looping, r)
 		}
 
@@ -502,7 +532,7 @@ func loopingRows(items []repeatedItem) []gomponents.Node {
 		}
 
 		rows = append(rows, html.Tr(
-			html.Td(gomponents.Text(truncateString(it.Title, 70))),
+			html.Td(playTitleLinkOf(it.Link, truncateString(it.Title, 70))),
 			html.Td(gomponents.Text(it.Type)),
 			html.Td(html.Class(cls), gomponents.Textf("%d", it.Downloads)),
 			html.Td(html.Class("text-end"), gomponents.Textf("%d", it.Releases)),
@@ -808,7 +838,16 @@ type distribution struct {
 type belowCutoff struct {
 	Label string
 	Count int
-	Items []database.DbstaticThreeString // title, resolution, list
+	Items []cutoffItem
+}
+
+// cutoffItem is an item below its cutoff with its Library link.
+type cutoffItem struct {
+	Title string `db:"title"`
+	Res   string `db:"res"`
+	List  string `db:"list"`
+	Entry uint   `db:"entry"`
+	Link  string
 }
 
 type libraryQuality struct {
@@ -864,10 +903,18 @@ func getLibraryQuality() libraryQuality {
 		q.BelowCutoff = append(q.BelowCutoff, belowCutoff{
 			Label: m.label,
 			Count: database.Getdatarow[int](false, "SELECT COUNT(*) FROM "+m.from+where),
-			Items: database.GetrowsN[database.DbstaticThreeString](false, 10,
-				"SELECT "+m.titleExpr+", "+res+", "+m.listCol+" FROM "+m.from+" "+m.titleFrom+where+
-					" ORDER BY i.updated_at DESC LIMIT 10"),
+			Items: database.StructscanT[cutoffItem](
+				false,
+				10,
+				"SELECT "+m.titleExpr+" AS title, "+res+" AS res, "+m.listCol+" AS list, "+m.entryExpr+" AS entry FROM "+
+					m.from+" "+m.titleFrom+where+" ORDER BY i.updated_at DESC LIMIT 10",
+			),
 		})
+
+		items := q.BelowCutoff[len(q.BelowCutoff)-1].Items
+		for i := range items {
+			items[i].Link = libEntryLink(libKindByType(m.libType), items[i].Entry, items[i].List)
+		}
 	}
 
 	return q
@@ -902,13 +949,13 @@ func renderLibraryQuality(q libraryQuality) gomponents.Node {
 		rows := make([]gomponents.Node, 0, len(b.Items))
 		for _, it := range b.Items {
 			res := gomponents.Node(nil)
-			if it.Str2 != "" {
-				res = html.Span(html.Class("badge bg-secondary ms-1"), gomponents.Text(it.Str2))
+			if it.Res != "" {
+				res = html.Span(html.Class("badge bg-secondary ms-1"), gomponents.Text(it.Res))
 			}
 
 			rows = append(rows, html.Tr(
-				html.Td(gomponents.Text(truncateString(it.Str1, 60)), res),
-				html.Td(html.Small(html.Class("text-muted"), gomponents.Text(it.Str3))),
+				html.Td(playTitleLinkOf(it.Link, truncateString(it.Title, 60)), res),
+				html.Td(html.Small(html.Class("text-muted"), gomponents.Text(it.List))),
 			))
 		}
 

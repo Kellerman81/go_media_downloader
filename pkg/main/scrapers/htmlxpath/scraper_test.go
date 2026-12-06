@@ -608,7 +608,7 @@ func TestPageKeyDetectsRepeatedPage(t *testing.T) {
 func TestPageRequestThroughChrome(t *testing.T) {
 	const page = "https://site.example/videos/2"
 
-	req, err := pageRequest(t.Context(), "http://chrome.example:9222", page)
+	req, err := PageRequest(t.Context(), "http://chrome.example:9222", page)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -622,7 +622,7 @@ func TestPageRequestThroughChrome(t *testing.T) {
 		t.Errorf("siteHost = %q, want site.example (throttle per site, not per chrome)", h)
 	}
 
-	req, err = pageRequest(t.Context(), "", page)
+	req, err = PageRequest(t.Context(), "", page)
 	if err != nil {
 		t.Fatal(err)
 	}

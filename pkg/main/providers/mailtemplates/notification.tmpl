@@ -1,0 +1,10 @@
+{{- /* The account's messages it chose to get by mail (a request arrived, an answer of the admin, ...). Fields: .Title .Message .Link (the page, "" none) and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}{{.Title}}{{end}}
+
+{{define "text"}}{{.Message}}{{if .Link}}
+
+{{.Link}}{{end}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 6px;font-size:17px;font-weight:600">{{.Title}}</p>
+<p style="margin:0 0 16px;white-space:pre-line">{{.Message}}</p>
+{{if .Link}}<p style="margin:0"><a href="{{.Link}}" style="display:inline-block;background:#3b7ddd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">Open</a></p>{{end}}{{end}}

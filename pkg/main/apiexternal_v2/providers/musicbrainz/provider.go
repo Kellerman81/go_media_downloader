@@ -454,3 +454,34 @@ func clampLimit(limit int) int {
 
 	return min(limit, 100)
 }
+
+// Series is a MusicBrainz series (a compilation or release group series).
+type Series struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Type           string `json:"type"`
+	Disambiguation string `json:"disambiguation"`
+}
+
+// SearchSeries finds series by name.
+func (p *Provider) SearchSeries(ctx context.Context, query string, limit int) ([]Series, error) {
+	var response struct {
+		Series []Series `json:"series"`
+	}
+
+	buf := logger.PlAddBuffer.Get()
+	buf.WriteString("/series?query=")
+	buf.WriteURL(query)
+	buf.WriteString("&limit=")
+	buf.WriteInt(clampLimit(limit))
+	buf.WriteString("&fmt=json")
+
+	endpoint := buf.String()
+	logger.PlAddBuffer.Put(buf)
+
+	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
+		return nil, err
+	}
+
+	return response.Series, nil
+}

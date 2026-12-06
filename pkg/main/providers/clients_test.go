@@ -24,7 +24,7 @@ func loadTestConfig(t *testing.T, file string, cfg *config.MainConfig) {
 	cfg.General = config.GeneralConfig{
 		JobSettings: config.JobSettings{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
 	}
-	cfg.Lists = []config.ListsConfig{{Name: "listA"}}
+	cfg.Lists = []config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "listA"}}}
 	cfg.Paths = []config.PathsConfig{{Name: "alpha"}}
 	cfg.Quality = []config.QualityConfig{{Name: "HD"}}
 	cfg.Scheduler = []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}}

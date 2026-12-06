@@ -1,0 +1,11 @@
+{{- /* A media request of the account was approved. Fields: .Item (the title) .Title .Message .Link .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}request approved: {{.Item}}{{end}}
+
+{{define "text"}}{{.Message}}{{if .Link}}
+
+{{.Link}}{{end}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#198754">Request approved</span></p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Item}}</p>
+<p style="margin:0 0 20px">It was approved and will be searched. You get another mail once it was downloaded.</p>
+{{if .Link}}<p style="margin:0"><a href="{{.Link}}" style="display:inline-block;background:#3b7ddd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">Show in the Library</a></p>{{end}}{{end}}

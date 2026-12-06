@@ -13,8 +13,9 @@ import (
 
 // Account shares give an account part of a media group it doesn't have as
 // a whole (account_shares): pictures by folder, the other media by genre,
-// year (from-to) or list. Values of one kind are alternatives, kinds must
-// all match. AllowsGroup is true for such a group; everything that lists
+// year (from-to), list or single titles (title, collection, artist,
+// author). Values of one kind are alternatives, kinds must all match; the
+// single-title kinds are alternatives of each other. AllowsGroup is true for such a group; everything that lists
 // or serves its media adds the share's condition (groupCond, pictureCond),
 // what can't filter (calendar, requests, WebDAV, games) asks wholeGroup.
 
@@ -38,8 +39,9 @@ func sharesOfAccount(username string) []database.AccountShare {
 func clearShareCache() { shareCache.Clear() }
 
 // wholeGroup reports whether the account has the media group as a whole.
+// An age limit makes a movie or series group a part (the age share).
 func (a *userAccess) wholeGroup(name string) bool {
-	return a.Admin() || containsFold(a.Groups, name)
+	return a.Admin() || (containsFold(a.Groups, name) && !a.ageLimits(name))
 }
 
 // sharesOf are the account's shares of a media group it doesn't have as a
@@ -47,6 +49,11 @@ func (a *userAccess) wholeGroup(name string) bool {
 func (a *userAccess) sharesOf(name string) []database.AccountShare {
 	if a.wholeGroup(name) {
 		return nil
+	}
+
+	// The whole group up to the age: no other shares of it count.
+	if containsFold(a.Groups, name) {
+		return []database.AccountShare{a.ageShare(name)}
 	}
 
 	var out []database.AccountShare
@@ -63,6 +70,11 @@ func (a *userAccess) sharesOf(name string) []database.AccountShare {
 			out,
 			database.AccountShare{Username: a.Name, MediaGroup: name, Kind: "folder", Value: dir},
 		)
+	}
+
+	// The limit narrows what the account has of a group; it never adds one.
+	if len(out) > 0 && a.ageLimits(name) {
+		out = append(out, a.ageShare(name))
 	}
 
 	return out
@@ -148,6 +160,18 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 		conds = append(conds, "("+strings.Join(or, " OR ")+")")
 	}
 
+	if ages := shareValues(g.Shares, "age"); len(ages) > 0 && k.Age != "" {
+		maxAge, _ := strconv.Atoi(ages[0])
+
+		cond := k.Age + " BETWEEN 0 AND ?"
+		if ageLimitShowsUnrated() {
+			cond = "(" + k.Age + " < 0 OR " + cond + ")"
+		}
+
+		conds = append(conds, cond)
+		args = append(args, maxAge)
+	}
+
 	if years := shareValues(g.Shares, "year"); len(years) > 0 {
 		var or []string
 
@@ -179,11 +203,68 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 		conds = append(conds, "("+strings.Join(or, " OR ")+")")
 	}
 
+	if items, itemArgs := shareItemsCond(k, g.Shares); items != "" {
+		conds = append(conds, items)
+		args = append(args, itemArgs...)
+	}
+
 	return alias + ".id IN (SELECT x.id FROM " + k.entryTable() + " x INNER JOIN " + k.DbTable + " d ON d.id = x." + k.dbColumn() +
 		" WHERE " + strings.Join(
 		conds,
 		" AND ",
 	) + ")", args
+}
+
+// shareItemsCond is the condition of a group's single-title shares on the
+// metadata row d: any of the titles, collections, artists and authors
+// ("" without such shares, "0 = 1" when none fits the kind).
+func shareItemsCond(k *libKind, shares []database.AccountShare) (string, []any) {
+	var (
+		or    []string
+		args  []any
+		found bool
+	)
+
+	add := func(kind, cond string) {
+		var ids []any
+
+		for _, v := range shareValues(shares, kind) {
+			if n, err := strconv.ParseUint(v, 10, 64); err == nil {
+				ids = append(ids, n)
+			}
+		}
+
+		if len(shareValues(shares, kind)) > 0 {
+			found = true
+		}
+
+		if len(ids) == 0 || cond == "" {
+			return
+		}
+
+		or = append(or, strings.Replace(cond, "?", "?"+strings.Repeat(", ?", len(ids)-1), 1))
+		args = append(args, ids...)
+	}
+
+	add("title", "d.id IN (?)")
+	add("collection", map[bool]string{true: "d.collection_id IN (?)"}[k.Type == "movie"])
+	add(
+		"artist",
+		map[bool]string{true: "d.id IN (SELECT dbalbum_id FROM dbalbum_artists WHERE dbartist_id IN (?))"}[k.Type == "album"],
+	)
+	add("author", map[string]string{
+		"audiobook": "d.id IN (SELECT dbaudiobook_id FROM dbaudiobook_authors WHERE dbauthor_id IN (?))",
+		"book":      "d.dbauthor_id IN (?)",
+	}[k.Type])
+
+	switch {
+	case !found:
+		return "", nil
+	case len(or) == 0:
+		return "0 = 1", nil
+	}
+
+	return "(" + strings.Join(or, " OR ") + ")", args
 }
 
 // groupsCond is the condition that an entry is in one of the groups (as

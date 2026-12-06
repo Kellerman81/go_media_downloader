@@ -1,8 +1,11 @@
 package database
 
 // AccountShare gives an account part of a media group it doesn't have as a
-// whole (account_shares): Kind is folder (pictures), genre, year (from-to)
-// or list; values of one kind are alternatives, kinds must all match.
+// whole (account_shares): Kind is folder (pictures), genre, year (from-to),
+// list, or single titles: title (metadata row id), collection (TMDB
+// collection id), artist or author (dbartists/dbauthors id). Values of one
+// kind are alternatives, kinds must all match; the single-title kinds are
+// alternatives of each other.
 type AccountShare struct {
 	ID         uint   `db:"id"`
 	CreatedAt  string `db:"created_at"`
@@ -13,7 +16,16 @@ type AccountShare struct {
 }
 
 // AccountShareKinds are the filters a share can have.
-var AccountShareKinds = []string{"folder", "genre", "year", "list"}
+var AccountShareKinds = []string{
+	"folder",
+	"genre",
+	"year",
+	"list",
+	"title",
+	"collection",
+	"artist",
+	"author",
+}
 
 // AccountSharesOf returns an account's shares.
 func AccountSharesOf(username string) []AccountShare {

@@ -91,6 +91,7 @@ var manualConfigKinds = map[string]string{
 	"audiobookconfig": "audiobook",
 	"musicconfig":     "music",
 	"bookconfig":      "book",
+	"comicconfig":     "comic",
 }
 
 // manualKindMarker is the first line of a file created on the page. It keeps
@@ -641,17 +642,15 @@ func marshalSeriesConfig(cfg *config.MainManualConfig, other map[string]any) ([]
 		b.WriteString("[[config]]\n")
 
 		v := reflect.ValueOf(cfg.Config[i])
-		t := v.Type()
 
-		for f := range t.NumField() {
-			field := t.Field(f)
-
+		// The fields of the setting groups too (embedded structs), in order.
+		for _, field := range reflect.VisibleFields(v.Type()) {
 			key, _, _ := strings.Cut(field.Tag.Get("toml"), ",")
-			if !field.IsExported() || key == "" || key == "-" {
+			if field.Anonymous || !field.IsExported() || key == "" || key == "-" {
 				continue
 			}
 
-			value := v.Field(f)
+			value := v.FieldByIndex(field.Index)
 			empty := value.IsZero() || (value.Kind() == reflect.Slice && value.Len() == 0)
 
 			// Unset fields stay unset, also those DecodeManualConfig filled
@@ -684,6 +683,7 @@ var manualKindInfo = map[string]struct{ Icon, Noun, Type string }{
 	"audiobook": {"fa-headphones", "entries", "audiobooks"},
 	"music":     {"fa-music", "entries", "music"},
 	"book":      {"fa-book", "entries", "books"},
+	"comic":     {"fa-book-open", "series", "comics"},
 }
 
 // renderSeriesConfigContent renders the file selection and the entries of
@@ -731,7 +731,7 @@ func renderSeriesConfigContent(
 	}
 
 	fileTabs := gomponents.Node(html.P(html.Class("text-muted"), gomponents.Text(
-		"No config files found. Create one, then import it with a list of type seriesconfig, audiobookconfig, musicconfig or bookconfig (manual_config_file).",
+		"No config files found. Create one, then import it with a list of type seriesconfig, audiobookconfig, musicconfig, bookconfig or comicconfig (manual_config_file).",
 	)))
 	if len(tabs) > 0 {
 		fileTabs = renderLinkTabs("Configuration files", tabs, content)
@@ -741,7 +741,7 @@ func renderSeriesConfigContent(
 		html.Class("config-section-enhanced"),
 		renderPageHeaderActions(
 			"Series Configuration",
-			"The config files your seriesconfig, audiobookconfig, musicconfig and bookconfig lists import: which series, authors, artists and books are tracked and how they are searched and organized.",
+			"The config files your seriesconfig, audiobookconfig, musicconfig, bookconfig and comicconfig lists import: which series, authors, artists, books and comics are tracked and how they are searched and organized.",
 			html.Button(
 				html.Type("button"),
 				html.Class("btn btn-sm btn-outline-primary text-nowrap"),
@@ -756,6 +756,16 @@ func renderSeriesConfigContent(
 		html.Div(html.Class("mb-3"), renderSeriesNewFileForm(csrfToken)),
 		fileTabs,
 	)
+}
+
+// seriesFileKind returns the kind of the config file name.
+func seriesFileKind(name string) string {
+	files, err := getSeriesConfigFiles()
+	if err != nil {
+		return "series"
+	}
+
+	return fileKind(files, name)
 }
 
 // fileKind returns the kind of a listed file; series for an unlisted one.
@@ -856,10 +866,11 @@ func renderSeriesList(
 			html.THead(
 				html.Tr(
 					html.Th(html.Class("ps-3"), gomponents.Text(map[string]string{
-						"series": "Series", "audiobook": "Name", "music": "Name", "book": "Name",
+						"series": "Series", "audiobook": "Name", "music": "Name", "book": "Name", "comic": "Series",
 					}[kind])),
 					html.Th(gomponents.Text(map[string]string{
 						"series": "TVDB ID", "audiobook": "Author / series", "music": "Artist / album series", "book": "Author / series",
+						"comic": "Numbers",
 					}[kind])),
 					html.Th(gomponents.Text("Source")),
 					gomponents.If(kind == "series", html.Th(gomponents.Text("Identified by"))),
@@ -909,6 +920,8 @@ func renderSeriesRows(
 			tvdb = gomponents.Text(cmp.Or(who, "–"))
 		} else if who := cmp.Or(s.ArtistName, s.AlbumSeriesName); kind == "music" {
 			tvdb = gomponents.Text(cmp.Or(who, "–"))
+		} else if kind == "comic" {
+			tvdb = gomponents.Text(cmp.Or(strings.TrimSpace(s.ComicNumbers+" "+s.ComicUnit), "–"))
 		} else if s.TvdbID > 0 {
 			tvdb = html.A(
 				html.Href(fmt.Sprintf("https://thetvdb.com/dereferrer/series/%d", s.TvdbID)),
@@ -1130,8 +1143,7 @@ func handleSeriesConfigAdd(ctx *gin.Context) {
 
 	// A new series starts with the file's defaults ([global]).
 	emptySerie := &config.ManualConfig{
-		Identifiedby: cmp.Or(cfg.Global.Identifiedby, "ep"),
-		Source:       "tvdb",
+		ManualEntrySettings: config.ManualEntrySettings{Identifiedby: cmp.Or(cfg.Global.Identifiedby, "ep"), Source: "tvdb"},
 	}
 	if cfg.Global.Upgrade != nil {
 		emptySerie.DontUpgrade = !*cfg.Global.Upgrade
@@ -1180,6 +1192,7 @@ func renderSeriesConfigForm(
 	return html.Div(
 		html.Class("config-section-enhanced"),
 		renderEnhancedPageHeader("fa-solid fa-tv", title, "Series config file "+filename),
+		html.Script(gomponents.Raw(seriesLookupScript)),
 		html.A(
 			html.Class("btn btn-link px-0 mb-3"),
 			html.Href(backURL),
@@ -1202,7 +1215,7 @@ func renderSeriesConfigForm(
 					html.Value(strconv.Itoa(index)),
 				),
 			),
-			renderSeriesConfigSections(serie, group, comments, displayNames),
+			renderSeriesConfigSections(serie, seriesFileKind(filename), group, comments, displayNames),
 			html.Div(
 				html.Class("form-group submit-group-enhanced d-flex flex-wrap gap-2 mt-4 pt-3 border-top"),
 				html.Button(
@@ -1243,7 +1256,7 @@ func getSerieConfigMetadata() (map[string]string, map[string]string) {
 // renderSeriesConfigSections organizes series config fields into logical groups.
 func renderSeriesConfigSections(
 	serie *config.ManualConfig,
-	group string,
+	kind, group string,
 	comments map[string]string,
 	displayNames map[string]string,
 ) gomponents.Node {
@@ -1254,6 +1267,13 @@ func renderSeriesConfigSections(
 
 	accordionId := "serieConfigAccordion-" + sanitizedName
 
+	// Book files import an author's works from OpenLibrary (by its author
+	// key) and a series by Goodreads ID, audiobook files from Audible.
+	authorSearch, bookSeriesSearch := seriesSearchAddon("author"), seriesSearchAddon("bookseries")
+	if kind == "book" {
+		authorSearch, bookSeriesSearch = seriesSearchAddon("bookauthor"), nil
+	}
+
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
@@ -1262,7 +1282,7 @@ func renderSeriesConfigSections(
 		renderConfigGroupWithParent("Basic Settings", "basic-serie-"+sanitizedName, true,
 			[]FormFieldDefinition{
 				{Name: "Name", Type: "text", Value: serie.Name, Options: nil},
-				{Name: "TvdbID", Type: "number", Value: serie.TvdbID, Options: nil},
+				{Name: "TvdbID", Type: "number", Value: serie.TvdbID, Options: nil, Addon: seriesIDSearchAddon("tvdb", "Name")},
 				{Name: "AlternateName", Type: "array", Value: serie.AlternateName, Options: nil},
 				{Name: "DisallowedName", Type: "array", Value: serie.DisallowedName, Options: nil},
 				// Unset means "ep" and "tvdb" to the importer; show those instead
@@ -1281,8 +1301,12 @@ func renderSeriesConfigSections(
 					Type:  "select",
 					Value: cmp.Or(serie.Source, "tvdb"),
 					Options: convertMapToSelectOptions(map[string][]string{
-						"options": {"tvdb", "scraper", "none"},
+						"options": {"tvdb", "scraper", "theporndb", "none"},
 					}),
+				},
+				{
+					Name: "ThePornDBSite", Type: "text", Value: serie.ThePornDBSite,
+					Addon: seriesIDSearchAddon("theporndb", "Name"),
 				},
 				{Name: "Target", Type: "text", Value: serie.Target, Options: nil},
 			}, group, comments, displayNames, accordionId),
@@ -1323,7 +1347,7 @@ func renderSeriesConfigSections(
 						"options": {"project1service", "algolia", "htmlxpath", "csrfapi"},
 					}),
 				},
-				{Name: "StartURL", Type: "text", Value: serie.StartURL, Options: nil},
+				{Name: "StartURL", Type: "text", Value: serie.StartURL, Options: nil, Addon: seriesDetectAddon()},
 				{Name: "SiteURL", Type: "text", Value: serie.SiteURL, Options: nil},
 				{Name: "SiteID", Type: "number", Value: serie.SiteID, Options: nil},
 			},
@@ -1345,6 +1369,7 @@ func renderSeriesConfigSections(
 					Value:   serie.FilterCollectionID,
 					Options: nil,
 				},
+				{Name: "FilterBrandID", Type: "number", Value: serie.FilterBrandID},
 				{Name: "SiteFilterName", Type: "text", Value: serie.SiteFilterName, Options: nil},
 				{Name: "SerieFilterName", Type: "text", Value: serie.SerieFilterName, Options: nil},
 				{
@@ -1457,14 +1482,45 @@ func renderSeriesConfigSections(
 
 		// Audiobook Configuration
 		renderConfigGroupWithParent(
-			"Audiobook Configuration",
+			map[bool]string{true: "Book Configuration", false: "Audiobook Configuration"}[kind == "book"],
 			"audiobook-"+sanitizedName,
 			false,
 			[]FormFieldDefinition{
-				{Name: "AuthorName", Type: "text", Value: serie.AuthorName, Options: nil},
+				{Name: "AuthorName", Type: "text", Value: serie.AuthorName, Options: nil, Addon: authorSearch},
 				{Name: "AuthorID", Type: "text", Value: serie.AuthorID, Options: nil},
-				{Name: "BookSeriesName", Type: "text", Value: serie.BookSeriesName, Options: nil},
+				{Name: "BookSeriesName", Type: "text", Value: serie.BookSeriesName, Options: nil, Addon: bookSeriesSearch},
 				{Name: "BookSeriesID", Type: "text", Value: serie.BookSeriesID, Options: nil},
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
+
+		// Comic Configuration
+		renderConfigGroupWithParent(
+			"Comic Configuration",
+			"comic-"+sanitizedName,
+			false,
+			[]FormFieldDefinition{
+				{Name: "ComicNumbers", Type: "text", Value: serie.ComicNumbers, Options: nil},
+				{
+					Name:  "ComicUnit",
+					Type:  "select",
+					Value: cmp.Or(serie.ComicUnit, "issue"),
+					Options: convertMapToSelectOptions(map[string][]string{
+						"options": {"issue", "volume", "chapter"},
+					}),
+				},
+				{
+					Name:  "ComicKind",
+					Type:  "select",
+					Value: serie.ComicKind,
+					Options: convertMapToSelectOptions(map[string][]string{
+						"options": {"", "comic", "manga"},
+					}),
+				},
+				{Name: "ComicYear", Type: "number", Value: serie.ComicYear, Options: nil},
 			},
 			group,
 			comments,
@@ -1478,9 +1534,9 @@ func renderSeriesConfigSections(
 			"music-"+sanitizedName,
 			false,
 			[]FormFieldDefinition{
-				{Name: "ArtistName", Type: "text", Value: serie.ArtistName, Options: nil},
+				{Name: "ArtistName", Type: "text", Value: serie.ArtistName, Options: nil, Addon: seriesSearchAddon("artist")},
 				{Name: "ArtistID", Type: "text", Value: serie.ArtistID, Options: nil},
-				{Name: "AlbumSeriesName", Type: "text", Value: serie.AlbumSeriesName, Options: nil},
+				{Name: "AlbumSeriesName", Type: "text", Value: serie.AlbumSeriesName, Options: nil, Addon: seriesSearchAddon("albumseries")},
 				{Name: "AlbumSeriesID", Type: "text", Value: serie.AlbumSeriesID, Options: nil},
 				{Name: "MBMediaFormats", Type: "array", Value: serie.MBMediaFormats, Options: nil},
 			},
@@ -1606,6 +1662,7 @@ func parseSerieConfigForm(ctx *gin.Context) config.ManualConfig {
 
 	serie.Identifiedby = ctx.PostForm("serie_Identifiedby")
 	serie.Source = ctx.PostForm("serie_Source")
+	serie.ThePornDBSite = strings.TrimSpace(ctx.PostForm("serie_ThePornDBSite"))
 	serie.Target = ctx.PostForm("serie_Target")
 
 	// Checkboxes (only present if checked)
@@ -1629,6 +1686,10 @@ func parseSerieConfigForm(ctx *gin.Context) config.ManualConfig {
 
 	if filterID := ctx.PostForm("serie_FilterCollectionID"); filterID != "" {
 		fmt.Sscanf(filterID, "%d", &serie.FilterCollectionID)
+	}
+
+	if brandID := ctx.PostForm("serie_FilterBrandID"); brandID != "" {
+		fmt.Sscanf(brandID, "%d", &serie.FilterBrandID)
 	}
 
 	serie.SiteFilterName = ctx.PostForm("serie_SiteFilterName")
@@ -1683,6 +1744,18 @@ func parseSerieConfigForm(ctx *gin.Context) config.ManualConfig {
 	serie.AuthorID = ctx.PostForm("serie_AuthorID")
 	serie.BookSeriesName = ctx.PostForm("serie_BookSeriesName")
 	serie.BookSeriesID = ctx.PostForm("serie_BookSeriesID")
+
+	// Comic fields; the unit shown as its default (issue) stays unset.
+	serie.ComicNumbers = strings.TrimSpace(ctx.PostForm("serie_ComicNumbers"))
+	serie.ComicKind = ctx.PostForm("serie_ComicKind")
+
+	if unit := ctx.PostForm("serie_ComicUnit"); unit != "issue" {
+		serie.ComicUnit = unit
+	}
+
+	if year := ctx.PostForm("serie_ComicYear"); year != "" {
+		fmt.Sscanf(year, "%d", &serie.ComicYear)
+	}
 
 	// Music fields
 	serie.ArtistName = ctx.PostForm("serie_ArtistName")

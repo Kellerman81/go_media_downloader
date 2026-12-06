@@ -1401,3 +1401,60 @@ func (p *Provider) EnsureValidToken(ctx context.Context) error {
 
 	return nil
 }
+
+// AddToTraktList adds movies (by IMDb ID) and shows (by TVDB ID) to a list
+// of the authorized user, or to its watchlist (listname "watchlist"). It
+// returns how many Trakt added.
+func (p *Provider) AddToTraktList(
+	ctx context.Context,
+	username, listname string,
+	imdbIDs []string,
+	tvdbIDs []int,
+) (int, error) {
+	endpoint := fmt.Sprintf("/users/%s/lists/%s/items", username, listname)
+	if listname == "watchlist" {
+		endpoint = "/sync/watchlist"
+	}
+
+	body := map[string]any{}
+
+	if len(imdbIDs) > 0 {
+		movies := make([]map[string]any, 0, len(imdbIDs))
+		for _, id := range imdbIDs {
+			movies = append(movies, map[string]any{"ids": map[string]any{"imdb": id}})
+		}
+
+		body["movies"] = movies
+	}
+
+	if len(tvdbIDs) > 0 {
+		shows := make([]map[string]any, 0, len(tvdbIDs))
+		for _, id := range tvdbIDs {
+			shows = append(shows, map[string]any{"ids": map[string]any{"tvdb": id}})
+		}
+
+		body["shows"] = shows
+	}
+
+	if len(body) == 0 {
+		return 0, nil
+	}
+
+	b, err := json.Marshal(body)
+	if err != nil {
+		return 0, err
+	}
+
+	var response struct {
+		Added struct {
+			Movies int `json:"movies"`
+			Shows  int `json:"shows"`
+		} `json:"added"`
+	}
+
+	if err := p.MakeRequest(ctx, "POST", endpoint, bytes.NewReader(b), &response); err != nil {
+		return 0, err
+	}
+
+	return response.Added.Movies + response.Added.Shows, nil
+}

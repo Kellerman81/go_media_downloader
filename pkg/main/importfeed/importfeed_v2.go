@@ -224,10 +224,13 @@ func checkaddMediaEntry(
 
 		var parentID uint
 
-		database.Scanrowsdyn(false,
-			"SELECT "+s.joinParentCol+" FROM "+s.joinTable+
-				" WHERE "+s.idCol+" = ? ORDER BY position ASC LIMIT 1",
-			&parentID, dbid)
+		// Comics have no tracked parent (no join table).
+		if s.joinTable != "" {
+			database.Scanrowsdyn(false,
+				"SELECT "+s.joinParentCol+" FROM "+s.joinTable+
+					" WHERE "+s.idCol+" = ? ORDER BY position ASC LIMIT 1",
+				&parentID, dbid)
+		}
 
 		logger.Logtype("debug", 1).
 			Uint("db"+s.logItemType+"_id", *dbid).
@@ -271,13 +274,12 @@ func checkaddMediaEntry(
 			Uint("tracked_"+s.parentLabel+"_id", trackedParentID).
 			Msg(s.fnLabel + ": Inserting " + s.logItemType + " with " + s.parentLabel + "_id")
 
-		mediaid, err := database.ExecNid(
-			s.itemInsertSQL,
-			&cfgplist.Name,
-			dbid,
-			&cfgplist.TemplateQuality,
-			&trackedParentID,
-		)
+		args := []any{&cfgplist.Name, dbid, &cfgplist.TemplateQuality}
+		if s.joinTable != "" {
+			args = append(args, &trackedParentID)
+		}
+
+		mediaid, err := database.ExecNid(s.itemInsertSQL, args...)
 		if err != nil {
 			return err
 		}

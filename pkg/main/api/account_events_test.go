@@ -74,7 +74,7 @@ func TestAccountEventNotification(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := "robin reported Deutsch (Wrong language: English audio) de.mkv in DE/DE List http://example.com/api/admin/reports"
+	want := "robin reported Deutsch (Wrong language: English audio) de.mkv in DE/DE List http://example.com/api/admin/inbox#inbox-reports"
 	if got := strings.TrimSpace(
 		string(b),
 	); !strings.Contains(got, want) ||

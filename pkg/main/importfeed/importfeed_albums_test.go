@@ -120,7 +120,12 @@ func TestImportAlbumsBySeriesUsesSeriesID(t *testing.T) {
 		return ""
 	})
 
-	album := config.ManualConfig{AlbumSeriesName: "Bravo Hits", AlbumSeriesID: "sid1"}
+	album := config.ManualConfig{
+		ManualMusicSettings: config.ManualMusicSettings{
+			AlbumSeriesName: "Bravo Hits",
+			AlbumSeriesID:   "sid1",
+		},
+	}
 	if err := importAlbumsBySeries(
 		context.Background(),
 		&album,
@@ -179,7 +184,9 @@ func TestImportAlbumsBySeriesByName(t *testing.T) {
 		return ""
 	})
 
-	album := config.ManualConfig{AlbumSeriesName: "Future Trance"}
+	album := config.ManualConfig{
+		ManualMusicSettings: config.ManualMusicSettings{AlbumSeriesName: "Future Trance"},
+	}
 	if err := importAlbumsBySeries(
 		context.Background(),
 		&album,
@@ -231,7 +238,9 @@ func TestImportAlbumsBySeriesNameFallbackIsPhrase(t *testing.T) {
 	// No series found: the release title is searched as a phrase.
 	p, seen := fakeMusicBrainz(t, nil)
 
-	album := config.ManualConfig{AlbumSeriesName: "Future Trance"}
+	album := config.ManualConfig{
+		ManualMusicSettings: config.ManualMusicSettings{AlbumSeriesName: "Future Trance"},
+	}
 	if err := importAlbumsBySeries(
 		context.Background(),
 		&album,
@@ -338,7 +347,12 @@ func TestReleaseImportFilters(t *testing.T) {
 		t.Errorf("from media config: types %v, formats %v", types, formats)
 	}
 
-	_, formats = releaseImportFilters(&config.ManualConfig{MBMediaFormats: []string{"Vinyl"}}, cfgp)
+	_, formats = releaseImportFilters(
+		&config.ManualConfig{
+			ManualMusicSettings: config.ManualMusicSettings{MBMediaFormats: []string{"Vinyl"}},
+		},
+		cfgp,
+	)
 	if !slices.Equal(formats, []string{"Vinyl"}) {
 		t.Errorf("entry formats must win, got %v", formats)
 	}
@@ -374,7 +388,9 @@ func TestImportAlbumsByArtistOneEditionPerAlbum(t *testing.T) {
 	cfgp := &config.MediaTypeConfig{
 		Data: []config.MediaDataConfig{{MBMediaFormats: []string{"CD"}}},
 	}
-	album := config.ManualConfig{ArtistName: "Artist", ArtistID: "a1"}
+	album := config.ManualConfig{
+		ManualMusicSettings: config.ManualMusicSettings{ArtistName: "Artist", ArtistID: "a1"},
+	}
 
 	if err := importAlbumsByArtist(context.Background(), &album, cfgp, -1, p); err != nil {
 		t.Fatal(err)

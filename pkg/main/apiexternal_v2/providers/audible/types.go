@@ -178,6 +178,7 @@ func convertSearchResults(products []audibleProduct) []apiexternal_v2.AudiobookS
 		if len(products[i].Series) > 0 {
 			result.Series = products[i].Series[0].Title
 			result.SeriesPosition = products[i].Series[0].Sequence
+			result.SeriesASIN = products[i].Series[0].ASIN
 		}
 
 		results = append(results, result)

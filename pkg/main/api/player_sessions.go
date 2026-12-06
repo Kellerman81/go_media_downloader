@@ -257,6 +257,7 @@ type nowPlaying struct {
 	lastAt    time.Time // when it came
 	played    float64   // seconds played of the current file
 	counted   bool      // the file played long enough to be recorded
+	passive   bool      // an app that reports no progress (Subsonic): shown for the file's length
 }
 
 // minPlayedShare is how much of a file has to be played before it counts
@@ -281,6 +282,61 @@ var (
 // nowPlayingTimeout: a player that didn't report for this long is gone.
 const nowPlayingTimeout = 90 * time.Second
 
+// passiveTimeout: a passive player of a file of unknown length is gone
+// after this long.
+const passiveTimeout = 10 * time.Minute
+
+// alive reports whether the player still plays: it reported lately, or a
+// passive one is within its file's length.
+func (p *nowPlaying) alive() bool {
+	if time.Since(p.Updated) <= nowPlayingTimeout {
+		return true
+	}
+
+	if !p.passive {
+		return false
+	}
+
+	if p.Duration > 0 {
+		return time.Since(
+			p.Started,
+		) <= time.Duration(
+			p.Duration*float64(time.Second),
+		)+nowPlayingTimeout
+	}
+
+	return time.Since(p.Updated) <= passiveTimeout
+}
+
+// nowPlayingFile is the kind and file id a player plays ("" none).
+func nowPlayingFile(sid string) (string, string) {
+	nowPlayingMu.Lock()
+	defer nowPlayingMu.Unlock()
+
+	if p := nowPlayingMap[sid]; p != nil && p.alive() {
+		return p.Kind, p.ID
+	}
+
+	return "", ""
+}
+
+// nowPlayingFileID is a player's file id as a number (0 unknown).
+func nowPlayingFileID(id string) uint {
+	n, _ := strconv.ParseUint(id, 10, 64)
+	return uint(n)
+}
+
+// endNowPlaying removes a player when it still plays the file (an app's
+// late report of a file it finished mustn't end the next one).
+func endNowPlaying(sid, kind, id string) {
+	nowPlayingMu.Lock()
+	defer nowPlayingMu.Unlock()
+
+	if p := nowPlayingMap[sid]; p != nil && p.Kind == kind && p.ID == id {
+		delete(nowPlayingMap, sid)
+	}
+}
+
 // nowPlayingList returns the active players, longest playing first.
 func nowPlayingList() []nowPlaying {
 	nowPlayingMu.Lock()
@@ -289,13 +345,21 @@ func nowPlayingList() []nowPlaying {
 	out := make([]nowPlaying, 0, len(nowPlayingMap))
 
 	for sid, p := range nowPlayingMap {
-		if time.Since(p.Updated) > nowPlayingTimeout {
+		if !p.alive() {
 			delete(nowPlayingMap, sid)
 
 			continue
 		}
 
-		out = append(out, *p)
+		cp := *p
+		if p.passive && p.State != "pause" {
+			cp.Position = time.Since(p.Started).Seconds()
+			if p.Duration > 0 {
+				cp.Position = min(cp.Position, p.Duration)
+			}
+		}
+
+		out = append(out, cp)
 	}
 
 	slices.SortFunc(out, func(a, b nowPlaying) int { return a.Started.Compare(b.Started) })
@@ -365,6 +429,9 @@ type playReport struct {
 	Mode    string
 	Quality string
 	Client  string
+	// Passive: the player reports no progress (Subsonic apps): Now Playing
+	// shows it for the file's length, the position estimated.
+	Passive bool
 }
 
 // errForeignSID: the player session belongs to another account.
@@ -412,8 +479,9 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 		enough = p.played >= minPlayedShare*dur
 	}
 
-	newPlay := !p.counted && enough
-	record := p.counted || newPlay
+	// A passive app's song is recorded by its scrobble, not here.
+	newPlay := !p.counted && enough && !r.Passive
+	record := (p.counted || newPlay) && !r.Passive
 
 	// Playing on in an unfinished file continues that play: no new one.
 	fid := uint(r.FileID)
@@ -432,6 +500,7 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 	p.lastState, p.lastAt = state, now
 	p.Kind, p.ID, p.Title, p.State, p.Position, p.Duration = r.Kind, id, title, state, pos, dur
 	p.Quality, p.Mode, p.Client, p.Updated = r.Quality, r.Mode, r.Client, now
+	p.passive = r.Passive
 
 	if state == "stop" || stopMsg != "" {
 		delete(nowPlayingMap, r.SID)
@@ -557,7 +626,7 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 				html.Div(html.Class("small text-muted"), gomponents.Text(p.Client)),
 			),
 			html.Td(
-				gomponents.Text(p.Title),
+				playTitleLink(p.Kind, nowPlayingFileID(p.ID), p.Title),
 				html.Div(
 					html.Class("small text-muted"),
 					gomponents.Text(p.Kind+" · "+orDash(p.Quality)+" · "+orDash(p.Mode)),
@@ -684,7 +753,18 @@ func HandleAccountSettings(c *gin.Context) {
 		return
 	}
 
-	if err := database.SaveUserSettings(accName(accessOf(c)), string(body)); err != nil {
+	// The favorites of games and pictures are the server's (another page may
+	// have changed them since this page loaded the settings).
+	user := accName(accessOf(c))
+	keepOwnedSettings(user, obj)
+
+	if body, err = json.Marshal(obj); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+
+		return
+	}
+
+	if err := database.SaveUserSettings(user, string(body)); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 
 		return

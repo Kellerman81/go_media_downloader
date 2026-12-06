@@ -375,7 +375,7 @@ func TestImportAudiobooksByAuthorFlow(t *testing.T) {
 	}
 
 	mockBook := &config.ManualConfig{
-		AuthorName: "Dan Brown",
+		ManualBookSettings: config.ManualBookSettings{AuthorName: "Dan Brown"},
 	}
 
 	// Initialize providers
@@ -979,7 +979,9 @@ func bookTestConfig(t *testing.T) {
 				},
 			},
 		}},
-		Lists:     []config.ListsConfig{{Name: "BookLibrary"}},
+		Lists: []config.ListsConfig{
+			{ListBaseSettings: config.ListBaseSettings{Name: "BookLibrary"}},
+		},
 		Paths:     []config.PathsConfig{{Name: "books"}},
 		Quality:   []config.QualityConfig{{Name: "Book"}},
 		Scheduler: []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}},

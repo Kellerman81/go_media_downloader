@@ -273,7 +273,8 @@ func pingMetadataProvider(name string, timeout time.Duration) error {
 			return errProviderNotInitialized
 		}
 
-		_, err = p.SearchSeries(ctx, "test", 0)
+		// The lookup by ID the app uses (its search needs a login).
+		_, err = p.GetSeriesByID(ctx, 81189, "")
 
 	case "tvmaze":
 		p := providers.GetTVMaze()

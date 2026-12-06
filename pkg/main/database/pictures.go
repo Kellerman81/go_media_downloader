@@ -388,6 +388,112 @@ func NamePicturePerson(id uint, name string) uint {
 	return id
 }
 
+// PictureFaceInfo is a face of a picture with its person: Name is "" for
+// an unknown one, Group the faces of the person.
+type PictureFaceInfo struct {
+	ID       uint   `db:"id"`
+	PersonID uint   `db:"person_id"`
+	Name     string `db:"name"`
+	Group    int    `db:"grp"`
+}
+
+// PictureFacesOf are the faces of a picture from left to right.
+func PictureFacesOf(pictureID uint) []PictureFaceInfo {
+	return StructscanT[PictureFaceInfo](
+		false,
+		0,
+		`select f.id, f.person_id, coalesce(p.name, '') as name,
+		(select count() from picture_faces g where g.person_id = f.person_id and f.person_id > 0) as grp
+		from picture_faces f left join picture_persons p on p.id = f.person_id
+		where f.picture_id = ? order by cast(f.box as real)`,
+		&pictureID,
+	)
+}
+
+// PicturePersonByName is the id of the person with the name (0: none).
+func PicturePersonByName(name string) uint {
+	return Getdatarow[uint](
+		false,
+		"select id from picture_persons where name = ? collate nocase",
+		&name,
+	)
+}
+
+// PicturePersonEmbeddings are the embeddings of a person's faces.
+func PicturePersonEmbeddings(personID uint) [][]byte {
+	type row struct {
+		Embedding []byte `db:"embedding"`
+	}
+
+	rows := StructscanT[row](
+		false,
+		0,
+		"select embedding from picture_faces where person_id = ?",
+		&personID,
+	)
+	out := make([][]byte, 0, len(rows))
+
+	for _, r := range rows {
+		out = append(out, r.Embedding)
+	}
+
+	return out
+}
+
+// SetPictureFacePerson moves a face to another person: the picture's AI
+// person tag follows, and a person left without faces is removed.
+func SetPictureFacePerson(faceID, personID uint) {
+	var pictureID, oldID uint
+
+	GetdatarowArgs(
+		"select picture_id, person_id from picture_faces where id = ?",
+		&faceID,
+		&pictureID,
+		&oldID,
+	)
+
+	if pictureID == 0 || oldID == personID {
+		return
+	}
+
+	var oldName, newName string
+
+	GetdatarowArgs("select name from picture_persons where id = ?", &oldID, &oldName)
+	GetdatarowArgs("select name from picture_persons where id = ?", &personID, &newName)
+
+	ExecN("update picture_faces set person_id = ? where id = ?", &personID, &faceID)
+
+	// The old name stays while another face of that person is in the picture.
+	if oldName != "" && Getdatarow[int](
+		false,
+		"select count() from picture_faces where picture_id = ? and person_id = ?",
+		&pictureID,
+		&oldID,
+	) == 0 {
+		ExecN(
+			"delete from picture_tags where picture_id = ? and kind = 'person' and source = 'ai' and value = ? collate nocase",
+			&pictureID,
+			&oldName,
+		)
+	}
+
+	if newName != "" {
+		ExecN(
+			"insert or ignore into picture_tags (picture_id, kind, value, source) values (?, 'person', ?, 'ai')",
+			&pictureID,
+			&newName,
+		)
+	}
+
+	if Getdatarow[int](
+		false,
+		"select count() from picture_faces where person_id = ?",
+		&oldID,
+	) == 0 {
+		ExecN("delete from picture_persons where id = ?", &oldID)
+	}
+}
+
 // PictureAIStats counts the pictures by AI analysis state and the faces
 // and persons found.
 type PictureAIStats struct {
@@ -415,4 +521,59 @@ func GetPictureAIStats() PictureAIStats {
 	}
 
 	return r[0]
+}
+
+// PictureGroupStat is what the Statistics page shows of a picture group.
+type PictureGroupStat struct {
+	Group     string `db:"media_group"`
+	Pictures  int    `db:"pictures"`
+	Bytes     int64  `db:"bytes"`
+	Albums    int    `db:"albums"`
+	Oldest    string `db:"oldest"`
+	Newest    string `db:"newest"`
+	WithPlace int    `db:"with_place"`
+	Favorites int    `db:"favorites"`
+	Analyzed  int    `db:"analyzed"`
+	Tagged    int    `db:"tagged"`
+	Persons   int    `db:"persons"`
+}
+
+// PictureGroupStats are the statistics of every picture group.
+func PictureGroupStats() []PictureGroupStat {
+	return StructscanT[PictureGroupStat](false, 4, "select p.media_group, count() as pictures, "+
+		"coalesce(sum(p.file_size), 0) as bytes, count(distinct p.folder) as albums, "+
+		"coalesce(min(nullif(substr(p.taken_at, 1, 10), '')), '') as oldest, coalesce(max(substr(p.taken_at, 1, 10)), '') as newest, "+
+		"coalesce(sum(p.place <> ''), 0) as with_place, "+
+		// Favorites are per account (settings fav_photos): the pictures any marked.
+		"(select count(distinct f.value) from users u, json_each(case when json_valid(u.settings) then (case when json_valid(json_extract(u.settings, '$.fav_photos')) "+
+		"then json_extract(u.settings, '$.fav_photos') else '[]' end) else '[]' end) f inner join pictures x on x.id = f.value "+
+		"where x.media_group = p.media_group) as favorites, "+
+		"coalesce(sum(p.ai_state = 1), 0) as analyzed, "+
+		"(select count(distinct t.picture_id) from picture_tags t inner join pictures q on q.id = t.picture_id "+
+		"where q.media_group = p.media_group and t.kind in ('tag', 'content')) as tagged, "+
+		"(select count(distinct t.value) from picture_tags t inner join pictures q on q.id = t.picture_id "+
+		"where q.media_group = p.media_group and t.kind = 'person') as persons "+
+		"from pictures p group by p.media_group order by p.media_group")
+}
+
+// PictureTop is a value of a picture group with its count (camera, place).
+type PictureTop struct {
+	Value string `db:"value"`
+	Count int    `db:"count"`
+}
+
+// PictureTopValues are the most common cameras or places of a group.
+func PictureTopValues(group, column string, limit int) []PictureTop {
+	if column != "camera" && column != "place" {
+		return nil
+	}
+
+	return StructscanT[PictureTop](
+		false,
+		uint(limit),
+		"select "+column+" as value, count() as count from pictures "+
+			"where media_group = ? and "+column+" <> '' group by "+column+" order by 2 desc limit ?",
+		group,
+		limit,
+	)
 }

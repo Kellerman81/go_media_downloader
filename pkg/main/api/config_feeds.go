@@ -58,6 +58,15 @@ var feedParsingTypes = []SelectOption{
 		Value: "jellyfinwatchlist",
 		Label: "Jellyfin Watchlist - Import from a Jellyfin Watchlist",
 	},
+	{
+		Value: "embywatchlist",
+		Label: "Emby Favorites - Import (or export, list_sync) the favorites of an Emby user",
+	},
+	{Value: "radarrlist", Label: "Radarr - Import the movies of a Radarr library"},
+	{Value: "sonarrlist", Label: "Sonarr - Import the series of a Sonarr library"},
+	{Value: "kitsuanime", Label: "Kitsu - Anime a Kitsu user watches or plans"},
+	{Value: "myanimelist", Label: "MyAnimeList - Anime a MyAnimeList user watches or plans"},
+	{Value: "tvdbfavorites", Label: "TheTVDB Favorites - Favorite series of a TheTVDB subscriber"},
 	{Value: "moviescraper", Label: "Movie Scraper - Scrape Movies from an API or Website"},
 	{
 		Value: "rottentomatoes",
@@ -96,9 +105,10 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 	// Get available media configurations
 	media := config.GetSettingsMediaAll()
 
-	// All media group types - movies, series, books, audiobooks and music.
+	// All media group types with lists - movies, series, books, comics,
+	// audiobooks and music.
 	mediaGroups := [][]config.MediaTypeConfig{
-		media.Movies, media.Series, media.Books, media.AudioBooks, media.Music,
+		media.Movies, media.Series, media.Books, media.Comics, media.AudioBooks, media.Music,
 	}
 
 	var (
@@ -449,7 +459,7 @@ func HandleFeedLists(c *gin.Context) {
 	mediaToLists := make(map[string][]string)
 
 	for _, group := range [][]config.MediaTypeConfig{
-		media.Movies, media.Series, media.Books, media.AudioBooks, media.Music,
+		media.Movies, media.Series, media.Books, media.Comics, media.AudioBooks, media.Music,
 	} {
 		for i := range group {
 			cfg := &group[i]

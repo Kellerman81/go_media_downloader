@@ -227,6 +227,7 @@ func renderMediaListsForm(prefix string, i int, configv *config.MediaListsConfig
 	fields := []FormFieldDefinition{
 		{Name: "", Type: "removebutton", Value: "", Options: nil},
 		{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
+		{Name: "DisplayName", Type: "text", Value: configv.DisplayName, Options: nil},
 		{
 			Name:    "TemplateList",
 			Type:    "selectwithpreview",
@@ -276,7 +277,7 @@ func renderMediaNotificationForm(
 			),
 		},
 		{Name: "Title", Type: "text", Value: configv.Title, Options: nil},
-		{Name: "Message", Type: "text", Value: configv.Message, Options: nil},
+		{Name: "Message", Type: "textarea", Value: configv.Message, Options: nil},
 		{Name: "ReplacedPrefix", Type: "text", Value: configv.ReplacedPrefix, Options: nil},
 	}
 
@@ -299,6 +300,7 @@ func renderMediaForm(
 
 	return html.Div(
 		html.Class(ClassArrayItem),
+		gomponents.Attr("data-group-type", mediaGroupTypeKey[typev]),
 		html.Button(
 			html.Class("card-header accordion-button w-100 border-0 px-3 py-3 fw-semibold"),
 			html.Type("button"),
@@ -377,6 +379,14 @@ func renderMediaConfigSections(
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
+				{Name: "DisplayName", Type: "text", Value: configv.DisplayName, Options: nil},
+				{Name: "IntroVideo", Type: "text", Value: configv.IntroVideo, Options: nil},
+				{
+					Name:    "SubtitleLanguages",
+					Type:    "array",
+					Value:   configv.SubtitleLanguages,
+					Options: nil,
+				},
 				{Name: "Naming", Type: "text", Value: configv.Naming, Options: nil},
 				{
 					Name:    "MetadataLanguage",
@@ -482,9 +492,10 @@ func renderMediaConfigSections(
 			"/api/manage/mediadata/form/"+typev+"/"+idx,
 			csrfToken,
 			accordionId,
+			"",
 		),
 
-		// Data Import
+		// Data Import (pictures are only scanned)
 		renderMediaArraySection(
 			"Data Import",
 			"import-"+typev+"-"+configv.Name,
@@ -493,9 +504,10 @@ func renderMediaConfigSections(
 			"/api/manage/mediaimport/form/"+typev+"/"+idx,
 			csrfToken,
 			accordionId,
+			typesIndexed,
 		),
 
-		// Lists
+		// Lists (games and pictures have none)
 		renderMediaArraySection(
 			"Lists",
 			"lists-"+typev+"-"+configv.Name,
@@ -504,6 +516,7 @@ func renderMediaConfigSections(
 			"/api/manage/medialists/form/"+typev+"/"+idx,
 			csrfToken,
 			accordionId,
+			typesDownload,
 		),
 
 		// Notifications
@@ -515,15 +528,17 @@ func renderMediaConfigSections(
 			"/api/manage/medianotification/form/"+typev+"/"+idx,
 			csrfToken,
 			accordionId,
+			typesDownload,
 		),
 	)
 }
 
 // renderMediaArraySection creates a collapsible section for array-based configurations.
+// types are the media types it concerns ("" all).
 func renderMediaArraySection(
 	title, id string,
 	items []gomponents.Node,
-	addButtonText, addEndpoint, csrfToken, parentAccordion string,
+	addButtonText, addEndpoint, csrfToken, parentAccordion, types string,
 ) gomponents.Node {
 	collapseClass := "accordion-collapse collapse"
 
@@ -539,6 +554,7 @@ func renderMediaArraySection(
 
 	return html.Div(
 		html.Class("accordion-item"),
+		gomponents.If(types != "", gomponents.Attr("data-media-types", types)),
 		html.H2(
 			html.Class("accordion-header"),
 			html.ID("heading"+id),
@@ -645,6 +661,8 @@ func renderMediaConfig(configv *config.MediaConfig, csrfToken string) gomponents
 
 		html.Form(
 			html.Class("config-form"),
+			// Each group shows the fields of its own media type.
+			typeFilterScript(),
 
 			// Series section
 			html.Div(
@@ -744,6 +762,15 @@ func renderMediaConfig(configv *config.MediaConfig, csrfToken string) gomponents
 				csrfToken,
 				t(
 					"Game collections for the Games page: ROMs played in the browser, zipped DOS and Windows games. Accounts see a group when game_GROUPNAME is among their media groups.",
+				),
+			),
+			renderMediaGroupSection(
+				"Comics",
+				"comics",
+				configv.Comics,
+				csrfToken,
+				t(
+					"Comic and manga groups, handled like books: lists, quality, indexer search, download and naming. The Library reads them in the browser (CBZ, CBR, CB7 page by page, PDF and EPUB). Accounts see a group when comic_GROUPNAME is among their media groups.",
 				),
 			),
 

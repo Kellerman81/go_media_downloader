@@ -18,10 +18,82 @@ type Game struct {
 	SsID       uint   `db:"ss_id"`
 	CRC        string `db:"crc"`
 	CreatedAt  string `db:"created_at"`
+	GameMeta
+}
+
+// GameMeta is what IGDB or TheGamesDB tell about a game.
+type GameMeta struct {
+	Genres      string `db:"genres"`       // comma-separated names
+	Summary     string `db:"summary"`      // description
+	ReleaseDate string `db:"release_date"` // YYYY-MM-DD
+	AgeRating   string `db:"age_rating"`   // "PEGI 12, ESRB T"
+	AgeMin      int    `db:"age_min"`      // the age of the preferred rating, 0 none
+	TgdbID      uint   `db:"tgdb_id"`
+	MetaState   int    `db:"meta_state"` // 0 not looked up, 1 found, 2 not found
 }
 
 // GameColumns are the columns of Game.
-const GameColumns = "id, media_group, system, location, title, region, year, flags, file_size, file_mtime, cover, favorite, igdb_id, ss_id, crc, created_at"
+const GameColumns = "id, media_group, system, location, title, region, year, flags, file_size, file_mtime, cover, favorite, igdb_id, ss_id, crc, created_at, " +
+	"genres, summary, release_date, age_rating, age_min, tgdb_id, meta_state"
+
+// Game metadata states.
+const (
+	GameMetaNone     = 0
+	GameMetaFound    = 1
+	GameMetaNotFound = 2
+	GameMetaTGDB     = 3 // not on IGDB, TheGamesDB still to ask (its allowance was used up)
+)
+
+// GamesWithoutMeta are games not looked up yet, the newest first; with
+// tgdb also those only TheGamesDB is still to be asked about.
+func GamesWithoutMeta(limit int, tgdb bool) []Game {
+	return StructscanT[Game](
+		false,
+		0,
+		"select "+GameColumns+" from games where meta_state = 0 or (? and meta_state = 3) order by id desc limit ?",
+		&tgdb,
+		&limit,
+	)
+}
+
+// SetGameMeta stores what was found (state 1) or that nothing was (2);
+// the cover only when given, the ids only when found.
+func SetGameMeta(id uint, igdbID uint, m *GameMeta, cover string) {
+	ExecN(
+		`update games set genres = ?, summary = ?, release_date = ?, age_rating = ?, age_min = ?, tgdb_id = ?, meta_state = ?,
+		igdb_id = case when ? > 0 then ? else igdb_id end, cover = case when ? <> '' then ? else cover end where id = ?`,
+		&m.Genres,
+		&m.Summary,
+		&m.ReleaseDate,
+		&m.AgeRating,
+		&m.AgeMin,
+		&m.TgdbID,
+		&m.MetaState,
+		&igdbID,
+		&igdbID,
+		&cover,
+		&cover,
+		&id,
+	)
+}
+
+// GameMetaSibling is another file of the same game (system and title)
+// whose metadata was found, nil none.
+func GameMetaSibling(g *Game) *Game {
+	r := StructscanT[Game](false, 1, "select "+GameColumns+
+		" from games where system = ? and lower(title) = lower(?) and meta_state = 1 and id != ? limit 1",
+		&g.System, &g.Title, &g.ID)
+	if len(r) == 0 {
+		return nil
+	}
+
+	return &r[0]
+}
+
+// ResetGameMeta has a game looked up again.
+func ResetGameMeta(id uint) {
+	ExecN("update games set meta_state = 0 where id = ?", &id)
+}
 
 // GameFileState is what a scan compares to see whether a file changed.
 type GameFileState struct {
@@ -112,11 +184,6 @@ func GetGame(id uint) (*Game, error) {
 	return Structscan[Game]("select "+GameColumns+" from games where id = ?", false, &id)
 }
 
-// SetGameFavorite marks or unmarks a game as favorite.
-func SetGameFavorite(id uint, on bool) {
-	ExecN("update games set favorite = ? where id = ?", &on, &id)
-}
-
 // GameWanted is a wanted game (game_wanted).
 type GameWanted struct {
 	ID           uint   `db:"id"`
@@ -169,6 +236,25 @@ func AddGameWanted(w *GameWanted) (bool, error) {
 		&w.CoverURL,
 		&w.AddedBy,
 	)
+}
+
+// FindGameWanted is a group's wanted game of a system by its title (one
+// added without IGDB); nil none.
+func FindGameWanted(group, system, title string) *GameWanted {
+	list := StructscanT[GameWanted](
+		false,
+		1,
+		"select "+gameWantedColumns+" from game_wanted where media_group = ? and system = ? "+
+			"and igdb_id = 0 and title = ? limit 1",
+		group,
+		system,
+		title,
+	)
+	if len(list) == 0 {
+		return nil
+	}
+
+	return &list[0]
 }
 
 // GameWantedList returns the wanted games of a group (all states), newest first.
@@ -246,5 +332,46 @@ func SetGameMatch(id, ssID uint, crc, cover string) {
 		&cover,
 		&cover,
 		&id,
+	)
+}
+
+// GameGroupStat is what the Statistics page shows of a game group.
+type GameGroupStat struct {
+	Group     string `db:"media_group"`
+	Games     int    `db:"games"`
+	Bytes     int64  `db:"bytes"`
+	Systems   int    `db:"systems"`
+	Favorites int    `db:"favorites"`
+	Covers    int    `db:"covers"`
+	Wanted    int    `db:"wanted"`
+}
+
+// GameGroupStats are the statistics of every game group.
+func GameGroupStats() []GameGroupStat {
+	return StructscanT[GameGroupStat](false, 4, "select g.media_group, count() as games, "+
+		"coalesce(sum(g.file_size), 0) as bytes, count(distinct g.system) as systems, "+
+		// Favorites are per account (settings fav_games): the games any marked.
+		"(select count(distinct f.value) from users u, json_each(case when json_valid(u.settings) then (case when json_valid(json_extract(u.settings, '$.fav_games')) "+
+		"then json_extract(u.settings, '$.fav_games') else '[]' end) else '[]' end) f inner join games x on x.id = f.value "+
+		"where x.media_group = g.media_group) as favorites, coalesce(sum(g.cover <> ''), 0) as covers, "+
+		"(select count() from game_wanted w where w.media_group = g.media_group and w.status <> 'done') as wanted "+
+		"from games g group by g.media_group order by g.media_group")
+}
+
+// GameSystemStat is a system of a game group with its games.
+type GameSystemStat struct {
+	System string `db:"system"`
+	Games  int    `db:"games"`
+	Bytes  int64  `db:"bytes"`
+}
+
+// GameSystemStats are the systems of a game group, the biggest first.
+func GameSystemStats(group string) []GameSystemStat {
+	return StructscanT[GameSystemStat](
+		false,
+		32,
+		"select system, count() as games, coalesce(sum(file_size), 0) as bytes "+
+			"from games where media_group = ? group by system order by 2 desc",
+		group,
 	)
 }

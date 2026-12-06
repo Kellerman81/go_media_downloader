@@ -42,6 +42,9 @@ func TestScanGroup(t *testing.T) {
 	touch(t, filepath.Join(roms, "snes", "bios", "snes.zip"))
 	touch(t, filepath.Join(roms, "snes", "videos", "Super Mario World (USA).mp4"))
 	touch(t, filepath.Join(roms, "gba", "Advance Wars (Europe).gba"))
+	// .md: the ROM in a Mega Drive/Genesis folder, a readme elsewhere.
+	touch(t, filepath.Join(roms, "genesis", "Sonic the Hedgehog (Europe).md"))
+	touch(t, filepath.Join(roms, "snes", "roms", "README.md"))
 	touch(t, filepath.Join(roms, "config", "snes.json"))
 	win := filepath.Join(root, "eXoWin3x", "eXo", "eXoWin3x")
 	touch(t, filepath.Join(win, "1942 - The Pacific Air War Gold (1994).zip"))
@@ -59,7 +62,7 @@ func TestScanGroup(t *testing.T) {
 	g := &config.MediaTypeConfig{Name: "retro", Data: dataPaths(roms, win)}
 
 	st := ScanGroup(context.Background(), g)
-	if st.Found != 4 || st.Added != 4 || len(st.Missing) != 0 {
+	if st.Found != 5 || st.Added != 5 || len(st.Missing) != 0 {
 		t.Fatalf("scan: %+v", st)
 	}
 
@@ -72,6 +75,10 @@ func TestScanGroup(t *testing.T) {
 
 	for _, gm := range all {
 		got[gm.Title] = gm
+	}
+
+	if got["Sonic the Hedgehog"].System != "segaMD" {
+		t.Errorf("Mega Drive ROM: %+v", got["Sonic the Hedgehog"])
 	}
 
 	if s := got["Super Mario World"]; s.System != "snes" || s.Region != "USA" {
@@ -91,6 +98,20 @@ func TestScanGroup(t *testing.T) {
 		t.Error("cover of a game without one")
 	}
 
+	// A data folder holding the collection's folder: the launch folder beside
+	// the zips holds start files, not games.
+	col := t.TempDir()
+	touch(t, filepath.Join(col, "eXoWin3x", "SimCity 2000 (1993).zip"))
+	touch(t, filepath.Join(col, "eXoWin3x", "!win3x", "SimC23x", "dosbox.conf"))
+	touch(t, filepath.Join(col, "eXoWin3x", "!win3x", "SimC23x", "SimCity 2000 (1993).bat"))
+
+	if st := ScanGroup(
+		context.Background(),
+		&config.MediaTypeConfig{Name: "col", Data: dataPaths(col)},
+	); st.Found != 1 {
+		t.Errorf("collection with a launch folder: %+v", st)
+	}
+
 	os.Remove(filepath.Join(win, "Myst (1993).zip"))
 
 	missing := &config.MediaTypeConfig{
@@ -101,7 +122,7 @@ func TestScanGroup(t *testing.T) {
 		t.Errorf("with a missing folder: %+v", st)
 	}
 
-	if st := ScanGroup(context.Background(), g); st.Removed != 1 || st.Found != 3 {
+	if st := ScanGroup(context.Background(), g); st.Removed != 1 || st.Found != 4 {
 		t.Errorf("after removing: %+v", st)
 	}
 }
@@ -158,5 +179,70 @@ func TestFolders(t *testing.T) {
 	); err != nil ||
 		dir != filepath.Join(root, "roms", "nes", "roms") {
 		t.Errorf("new system folder: %s %v", dir, err)
+	}
+}
+
+// TestDeleteGame: a file is deleted, an unpacked game with its folder, a
+// dump folder whole; nothing outside or being a data path is touched.
+func TestDeleteGame(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	root := t.TempDir()
+	roms := filepath.Join(root, "roms")
+	file := filepath.Join(roms, "snes", "Mario (USA).sfc")
+	touch(t, file)
+	unpacked := filepath.Join(roms, "snes", "Zelda (USA)")
+	touch(t, filepath.Join(unpacked, unpackedMarker))
+	touch(t, filepath.Join(unpacked, "zelda.sfc"))
+	outside := filepath.Join(root, "other", "Doom.zip")
+	touch(t, outside)
+
+	cfg := &config.MediaTypeConfig{Name: "retro", Data: dataPaths(roms)}
+
+	for _, loc := range []string{file, filepath.Join(unpacked, "zelda.sfc")} {
+		g := database.Game{
+			MediaGroup: "retro",
+			System:     "snes",
+			Location:   loc,
+			Title:      filepath.Base(loc),
+		}
+		if err := database.UpsertGame(&g); err != nil {
+			t.Fatal(err)
+		}
+
+		g2 := database.StructscanT[database.Game](false, 1, "select "+database.GameColumns+" from games where location = ?", &loc)[0]
+		if err := deleteGame(cfg, &g2); err != nil {
+			t.Fatalf("%s: %v", loc, err)
+		}
+
+		if got, _ := database.GetGame(g2.ID); got != nil && got.ID != 0 {
+			t.Errorf("%s: row left", loc)
+		}
+	}
+
+	if fileExists(file) || fileExists(unpacked) {
+		t.Error("files left")
+	}
+
+	if !fileExists(filepath.Join(roms, "snes")) {
+		t.Error("the system folder was deleted")
+	}
+
+	for _, loc := range []string{outside, roms, filepath.Join(roms, "..", "other", "Doom.zip")} {
+		if err := deleteGame(
+			cfg,
+			&database.Game{ID: 999, MediaGroup: "retro", Location: loc},
+		); err == nil {
+			t.Errorf("%s deleted", loc)
+		}
+	}
+
+	if !fileExists(outside) || !fileExists(roms) {
+		t.Error("deleted outside the group's folders")
 	}
 }

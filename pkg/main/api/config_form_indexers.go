@@ -165,6 +165,14 @@ func renderIndexersConfigSections(
 				{Name: "MaxEntries", Type: "number", Value: configv.MaxEntries, Options: nil},
 				{Name: "MaxAge", Type: "number", Value: configv.MaxAge, Options: nil},
 				{
+					Name:  "Protocol",
+					Type:  "select",
+					Value: configv.Protocol,
+					Options: convertMapToSelectOptions(
+						map[string][]string{"options": {"usenet", "torrent"}},
+					),
+				},
+				{
 					Name:    "TrustWithIMDBIDs",
 					Type:    "checkbox",
 					Value:   configv.TrustWithIMDBIDs,

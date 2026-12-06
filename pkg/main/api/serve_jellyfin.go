@@ -796,7 +796,7 @@ func jfViews(c *gin.Context, _ map[string]string) {
 	if user := accName(
 		accessOf(c),
 	); len(database.GetPlaylists(user)) > 0 ||
-		len(savedViews(user)) > 0 {
+		len(savedViews(accessOf(c))) > 0 {
 		items = append(items, jfPlaylistsView(lang))
 	}
 
@@ -1325,7 +1325,7 @@ func jfLoad(c *gin.Context, groups []libGroup, id string) (jfItem, bool) {
 		return jfItem{}, false
 
 	case jfSmart:
-		if v, ok := smartView(accName(accessOf(c)), n); ok {
+		if v, ok := smartView(accessOf(c), n); ok {
 			return jfSmartItem(v), true
 		}
 

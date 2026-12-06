@@ -149,6 +149,7 @@ func TestMTSources(t *testing.T) {
 func TestRenderMatchTesterPageGroupsConfigsByKind(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{
 		Movies: mediaGroup("EN"), Music: mediaGroup("Music"), AudioBooks: mediaGroup("Audio"),
+		Comics: mediaGroup("Comics"),
 	})
 
 	var b strings.Builder
@@ -164,6 +165,7 @@ func TestRenderMatchTesterPageGroupsConfigsByKind(t *testing.T) {
 		`<optgroup label="Music &amp; Audiobooks"><option value="music_Music"`,
 		`<option value="audiobook_Audio"`,
 		`<optgroup label="Movies"><option value="movie_EN"`,
+		`<optgroup label="Comics"><option value="comic_Comics"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %s", want)
@@ -175,7 +177,10 @@ func TestRenderMatchTesterPageGroupsConfigsByKind(t *testing.T) {
 	}
 
 	if mtKindOf(config.MediaTypeAudiobook).Key != "album" ||
-		mtKindOf(config.MediaTypeMovie).Key != "movie" {
+		mtKindOf(
+			config.MediaTypeMovie,
+		).Key != "movie" || mtKindOf(config.MediaTypeComic).Key != "comic" ||
+		mtKindOf(config.MediaTypeBook).Key != "book" {
 		t.Error("kind from media type")
 	}
 }

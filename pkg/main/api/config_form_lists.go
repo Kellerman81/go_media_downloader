@@ -93,11 +93,20 @@ func renderListsConfigSections(
 							"newznabrss",
 							"plexwatchlist",
 							"jellyfinwatchlist",
+							"embywatchlist",
+							"radarrlist",
+							"sonarrlist",
+							"kitsuanime",
+							"myanimelist",
+							"tvdbfavorites",
 							"moviescraper",
 							"rottentomatoes",
 							"letterboxd",
 							"audiobookconfig",
 							"bookconfig",
+							"comicconfig",
+							"anilistmanga",
+							"comicvinevolume",
 							"musicconfig",
 							"musiccharts",
 							"bookbestsellers",
@@ -116,6 +125,14 @@ func renderListsConfigSections(
 					),
 				},
 				{Name: "Enabled", Type: "checkbox", Value: configv.Enabled, Options: nil},
+				{
+					Name:  "ListSync",
+					Type:  "select",
+					Value: configv.ListSync,
+					Options: convertMapToSelectOptions(map[string][]string{
+						"options": {"", "import", "export", "both"},
+					}),
+				},
 			}, group, comments, displayNames, accordionId),
 
 		// Source Configuration
@@ -249,6 +266,8 @@ func renderListsConfigSections(
 					Value:   configv.JellyfinUsername,
 					Options: nil,
 				},
+				{Name: "APIKey", Type: "password", Value: configv.APIKey, Options: nil},
+				{Name: "User", Type: "text", Value: configv.User, Options: nil},
 			},
 			group,
 			comments,
@@ -635,6 +654,7 @@ func renderListsConfig(configv []config.ListsConfig, csrfToken string) gomponent
 		AddEndpoint:    "/api/manage/lists/form",
 		FormContainer:  "listsContainer",
 		SubmitEndpoint: "/api/admin/config/list/update",
+		TypeFilter:     true,
 	}
 
 	return renderGenericConfigSection(

@@ -48,6 +48,13 @@ func mediaConfigOfList(listname string) *config.MediaTypeConfig {
 // adminPageURL is the address of an admin page as the account's browser
 // reached the server (behind a proxy: its forwarded host and scheme).
 func adminPageURL(c *gin.Context, path string) string {
+	if u := strings.TrimRight(
+		strings.TrimSpace(config.GetSettingsGeneral().PublicURL),
+		"/",
+	); u != "" {
+		return u + path
+	}
+
 	scheme := "http"
 	if c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https") {
 		scheme = "https"

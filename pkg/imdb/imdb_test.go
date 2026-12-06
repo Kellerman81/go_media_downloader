@@ -504,6 +504,8 @@ func TestShouldIndexLanguage(t *testing.T) {
 		{[]string{"DE", ""}, "\\N", true},
 		{[]string{"DE", ""}, "", true},
 		{[]string{"DE", "\\N"}, "\\N", true},
+		{[]string{"UK"}, "GB", true},
+		{[]string{"GB"}, "GB", true},
 	}
 	for _, tt := range tests {
 		p := &imdbProcessor{config: imdbConfig{Indexedlanguages: tt.langs}}

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -332,12 +333,6 @@ func playlistFiles(acc *userAccess, id uint, limit int) []playlistFile {
 	items := database.GetPlaylistItems(&id)
 	entries := libPlaylistLoad(acc, items)
 
-	type file struct {
-		ID       uint   `db:"id"`
-		Location string `db:"location"`
-		Label    string `db:"label"`
-	}
-
 	list := make([]playlistFile, 0, len(items))
 
 	for i := range items {
@@ -348,75 +343,7 @@ func playlistFiles(acc *userAccess, id uint, limit int) []playlistFile {
 			continue
 		}
 
-		var (
-			kind  string
-			files []file
-		)
-
-		switch it.Kind {
-		case "movie":
-			kind = "movie"
-			files = database.StructscanT[file](
-				false,
-				4,
-				"SELECT id, location, ? AS label FROM movie_files WHERE movie_id = ? "+
-					"AND location != '' ORDER BY "+libFileOrder["movie"],
-				e.Title,
-				&it.EntryID,
-			)
-
-		case "series":
-			kind = "episode"
-			files = database.StructscanT[file](false, 64, `SELECT f.id, f.location,
-				TRIM(COALESCE(dse.identifier, '') || ' ' || COALESCE(dse.title, '')) AS label
-				FROM serie_episode_files f INNER JOIN serie_episodes se ON se.id = f.serie_episode_id
-				INNER JOIN dbserie_episodes dse ON dse.id = se.dbserie_episode_id
-				WHERE se.serie_id = ? AND f.location != ''
-				ORDER BY CAST(dse.season AS INTEGER), CAST(dse.episode AS INTEGER), dse.identifier, f.id`, &it.EntryID)
-
-		case "episode":
-			kind = "episode"
-			files = database.StructscanT[file](false, 1, `SELECT f.id, f.location,
-				TRIM(COALESCE(dse.identifier, '') || ' ' || COALESCE(dse.title, '')) AS label
-				FROM serie_episode_files f INNER JOIN serie_episodes se ON se.id = f.serie_episode_id
-				INNER JOIN dbserie_episodes dse ON dse.id = se.dbserie_episode_id
-				WHERE se.id = ? AND se.serie_id = ? AND f.location != '' ORDER BY f.id LIMIT 1`, &it.ItemID, &it.EntryID)
-
-		case "album":
-			kind = "track"
-			files = database.StructscanT[file](
-				false,
-				32,
-				"SELECT id, location, '' AS label FROM album_files WHERE album_id = ? "+
-					"AND location != '' ORDER BY "+libFileOrder["album"],
-				&it.EntryID,
-			)
-
-		case "track":
-			// A replaced file is found again by its track.
-			kind = "track"
-			files = database.StructscanT[file](
-				false,
-				1,
-				"SELECT id, location, '' AS label FROM album_files WHERE album_id = ? "+
-					"AND location != '' AND (id = ? OR (? > 0 AND dbtrack_id = ?)) ORDER BY id = ? DESC LIMIT 1",
-				&it.EntryID,
-				&it.ItemID,
-				&it.RefID,
-				&it.RefID,
-				&it.ItemID,
-			)
-
-		case "audiobook":
-			kind = "audiobook"
-			files = database.StructscanT[file](
-				false,
-				32,
-				"SELECT id, location, '' AS label FROM audiobook_files WHERE audiobook_id = ? "+
-					"AND location != '' ORDER BY "+libFileOrder["audiobook"],
-				&it.EntryID,
-			)
-		}
+		kind, files := mediatype.PlaylistItemFiles(it, e.Title, uint(limit-len(list)))
 
 		for _, f := range files {
 			label := f.Label

@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/games"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/utils"
@@ -27,7 +29,7 @@ func renderJobManagementPage(csrfToken string) gomponents.Node {
 	var jobTypes []string
 
 	if len(mediaConfigs) > 0 {
-		jobTypes = jobTypesFor(config.GetSettingsMedia(mediaConfigs[0]))
+		jobTypes = jobTypesFor(jobConfig(mediaConfigs[0]))
 	}
 
 	return html.Div(
@@ -268,7 +270,7 @@ func jobMediaConfigs() []string {
 	var out []string
 
 	for _, group := range [][]config.MediaTypeConfig{
-		media.Movies, media.Series, media.Music, media.Books, media.AudioBooks,
+		media.Movies, media.Series, media.Music, media.Books, media.Comics, media.AudioBooks, media.Games,
 	} {
 		for i := range group {
 			out = append(out, group[i].NamePrefix)
@@ -278,12 +280,69 @@ func jobMediaConfigs() []string {
 	return out
 }
 
+// jobConfig is the media configuration of a job: a media group, or a game
+// group (game_<name>; not among the media groups, its jobs are the games
+// package's).
+func jobConfig(name string) *config.MediaTypeConfig {
+	if strings.HasPrefix(name, config.GamePrefix) {
+		return config.GetSettingsGame(name)
+	}
+
+	return config.GetSettingsMedia(name)
+}
+
+// The jobs of a game group.
+const (
+	jobGameScan   = "scangames"
+	jobGameSearch = "searchwantedgames"
+	jobGameImport = "importgamedownloads"
+	jobGameCovers = "lookupgamecovers"
+	jobGameMeta   = "lookupgamemetadata"
+)
+
+var gameJobTypes = []string{jobGameScan, jobGameSearch, jobGameImport, jobGameMeta, jobGameCovers}
+
+// runGameJob runs a game group's job.
+func runGameJob(ctx context.Context, job string, g *config.MediaTypeConfig, force bool) error {
+	switch job {
+	case jobGameScan:
+		games.ScanOne(ctx, g)
+	case jobGameSearch:
+		if force {
+			for _, w := range database.GameWantedByStatus(database.GameWantedOpen) {
+				if strings.EqualFold(w.MediaGroup, g.Name) {
+					games.SearchWanted(ctx, w.ID, "")
+				}
+			}
+
+			return nil
+		}
+
+		games.SearchWanted(ctx, 0, g.Name)
+
+	case jobGameImport:
+		games.ImportFinished(ctx)
+	case jobGameMeta:
+		games.LookupMetadata(ctx)
+	case jobGameCovers:
+		games.LookupCovers(ctx)
+	default:
+		return fmt.Errorf("unknown game job %s", job)
+	}
+
+	return nil
+}
+
 // jobTypesFor returns the job types utils.SingleJobs runs for cfgp's media
 // type: the media type's scheduler jobs plus data and the generic flag and
 // history jobs.
 func jobTypesFor(cfgp *config.MediaTypeConfig) []string {
 	if cfgp == nil {
 		return nil
+	}
+
+	if cfgp.IsType == config.MediaTypeGame {
+		return gameJobTypes
 	}
 
 	types := []string{logger.StrData}
@@ -318,7 +377,7 @@ func jobListScript(mediaConfigs []string) gomponents.Node {
 	jobs := make(map[string][]string, len(mediaConfigs))
 
 	for _, name := range mediaConfigs {
-		cfgp := config.GetSettingsMedia(name)
+		cfgp := jobConfig(name)
 		if cfgp == nil {
 			continue
 		}
@@ -417,7 +476,7 @@ func HandleJobManagement(c *gin.Context) {
 		return
 	}
 
-	cfgp := config.GetSettingsMedia(mediaConfig)
+	cfgp := jobConfig(mediaConfig)
 	if cfgp == nil {
 		c.String(http.StatusOK, renderAlert("Unknown media configuration "+mediaConfig, "warning"))
 
@@ -447,6 +506,10 @@ func HandleJobManagement(c *gin.Context) {
 
 	// Start the job using worker.Dispatch
 	err := worker.Dispatch(jobType+"_"+mediaConfig, func(key uint32, ctx context.Context) error {
+		if cfgp.IsType == config.MediaTypeGame {
+			return runGameJob(ctx, jobType, cfgp, force)
+		}
+
 		return utils.SingleJobs(ctx, jobType, mediaConfig, listName, force, key)
 	}, "Data")
 	if err != nil {

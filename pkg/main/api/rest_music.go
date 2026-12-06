@@ -659,7 +659,7 @@ func apiMusicAddArtist(c *gin.Context) {
 
 			// Import all albums by this artist into dbalbums and albums.
 			return importfeed.JobImportDBAlbum(ctx, &config.ManualConfig{
-				ArtistID: artistIDCopy,
+				ManualMusicSettings: config.ManualMusicSettings{ArtistID: artistIDCopy},
 			}, 0, cfgp, listid)
 		},
 		"Data",

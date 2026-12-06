@@ -1,0 +1,8 @@
+{{- /* A media request of the account was declined. Fields: .Item .Title .Message .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}request declined: {{.Item}}{{end}}
+
+{{define "text"}}{{.Message}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#dc3545">Request declined</span></p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Item}}</p>
+<p style="margin:0">An admin declined the request.{{if .AccountURL}} Questions? Write the admin under <a href="{{.AccountURL}}" style="color:#3b7ddd">My Account</a>.{{end}}</p>{{end}}

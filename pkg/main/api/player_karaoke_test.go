@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -150,5 +152,150 @@ func TestFillWordTimes(t *testing.T) {
 	}
 	if c := whisperLine(seg, "Hello world"); len(c.W) != 2 || c.W[1] != 2.2 {
 		t.Errorf("whisper words: %+v", c)
+	}
+}
+
+// TestKaraokePrefetch: the next track's lyrics are loaded in the
+// background into the cache the player reads them from.
+func TestKaraokePrefetch(t *testing.T) {
+	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{Music: mediaGroup("M")}})
+	t.Chdir(t.TempDir())
+
+	track, _ := filepath.Abs("song.mp3")
+	if err := os.WriteFile(track, []byte("audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(
+		"song.lrc",
+		[]byte("[00:01.00]First line\n[00:03.00]Second line\n"),
+		0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { karaokeLyricsCache.Delete(track) })
+
+	karaokePrefetch(track, playMeta{}, 10)
+
+	for range 100 {
+		if v, ok := karaokeLyricsCache.Load(track); ok {
+			if l := v.(karaokeLyrics); !l.Synced || len(l.Lines) != 2 || l.Source != "lrc" {
+				t.Fatalf("lyrics: %+v", l)
+			}
+
+			return
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	t.Fatal("the lyrics weren't loaded ahead")
+}
+
+// TestKaraokeVideo: casting karaoke music makes a video of the lyrics: the
+// words get \kf times, and ffmpeg (when installed) renders the stream.
+func TestKaraokeVideo(t *testing.T) {
+	line := playCue{Start: 1, End: 3, Text: "Hello big world", W: []float64{1.2, 1.8, 2.4}}
+	if got := karaokeASSWords(line); got != `{\k20}{\kf60}Hello {\kf60}big {\kf60}world` {
+		t.Errorf("words: %s", got)
+	}
+
+	dir := t.TempDir()
+	useTestConfig(t, config.MainConfig{
+		General: config.GeneralConfig{
+			LibrarySettings: config.LibrarySettings{
+				CoverCacheDir: filepath.Join(dir, "cache", "covers"),
+			},
+		},
+		Media: config.MediaConfig{Music: mediaGroup("M")},
+	})
+
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("no ffmpeg")
+	}
+
+	song := filepath.Join(dir, "song.wav")
+	if out, err := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+		"-ac", "2", song).
+		CombinedOutput(); err != nil {
+		t.Fatalf("test song: %v %s", err, out)
+	}
+
+	karaokeLyricsCache.Store(
+		song,
+		karaokeLyrics{
+			Synced: true,
+			Lines:  []playCue{line, {Start: 3, End: 4, Text: "Bye"}},
+			until:  time.Now().Add(time.Hour),
+		},
+	)
+	t.Cleanup(func() { karaokeLyricsCache.Delete(song) })
+
+	sel := defaultSel
+	sel.Karaoke, sel.KaraokeVideo = true, true
+
+	p := playProbe{ACodec: "pcm_s16le", AudioTracks: []playTrack{{Channels: 2}}, Duration: 4}
+
+	args, _, err := ffmpegArgs(song, playKinds["track"], p, "original", 0, "none", sel)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out := filepath.Join(dir, "k.mp4")
+	args[len(args)-1] = out
+
+	if b, err := exec.Command(ffmpeg, args...).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, b)
+	}
+
+	frame := filepath.Join(dir, "f.png")
+	if b, err := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", "2", "-i", out, "-frames:v", "1", frame).
+		CombinedOutput(); err != nil {
+		t.Fatalf("frame: %v %s", err, b)
+	}
+
+	if st, err := os.Stat(frame); err != nil || st.Size() < 3000 {
+		t.Errorf("the frame has no lyrics: %v %v", st, err)
+	}
+}
+
+// TestLoadLyricsQuick: the Lyrics button's lookup finds the lyrics file
+// without Whisper and keeps its cache apart from karaoke's.
+func TestLoadLyricsQuick(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	track, _ := filepath.Abs("tune.mp3")
+	if err := os.WriteFile(track, []byte("audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile("tune.lrc", []byte("[00:02.00]Only line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		karaokeLyricsCache.Delete(track)
+		karaokeLyricsCache.Delete(track + "\x00quick")
+	})
+
+	if l := loadLyrics(
+		context.Background(),
+		track,
+		playMeta{},
+		10,
+		false,
+	); l.Source != "lrc" || len(l.Lines) != 1 ||
+		!l.Synced {
+		t.Fatalf("quick lyrics: %+v", l)
+	}
+
+	if _, ok := karaokeLyricsCache.Load(track); ok {
+		t.Error("the quick lookup filled karaoke's cache entry")
+	}
+
+	if _, ok := karaokeLyricsCache.Load(track + "\x00quick"); !ok {
+		t.Error("the quick lookup wasn't cached")
 	}
 }

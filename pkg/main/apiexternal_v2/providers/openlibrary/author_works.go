@@ -42,13 +42,14 @@ var (
 )
 
 // AuthorWorks returns the works of an author: all pages of the author
-// search, only works of the author (by the author's OpenLibrary key, three
-// authors at most), only titles with an edition in one of languages
+// search, only works of the author (by the author's OpenLibrary key:
+// authorKey, else the key most works give the name; three authors at
+// most), only titles with an edition in one of languages
 // (ISO 639-1; empty: any), without collections and sets, each title once
 // (the work with the most editions).
 func (p *Provider) AuthorWorks(
 	ctx context.Context,
-	author string,
+	author, authorKey string,
 	languages []string,
 ) ([]apiexternal_v2.BookSearchResult, error) {
 	var docs []olSearchDoc
@@ -78,12 +79,15 @@ func (p *Provider) AuthorWorks(
 		}
 	}
 
-	return convertSearchResults(selectAuthorWorks(docs, author, languages)), nil
+	return convertSearchResults(selectAuthorWorks(docs, author, authorKey, languages)), nil
 }
 
 // selectAuthorWorks keeps the author's own works from a search, once each.
-func selectAuthorWorks(docs []olSearchDoc, author string, languages []string) []olSearchDoc {
-	key := authorKeyOf(docs, author)
+func selectAuthorWorks(docs []olSearchDoc, author, key string, languages []string) []olSearchDoc {
+	if key == "" {
+		key = authorKeyOf(docs, author)
+	}
+
 	if key == "" {
 		return nil
 	}

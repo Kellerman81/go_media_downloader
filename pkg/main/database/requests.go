@@ -2,18 +2,30 @@ package database
 
 import "errors"
 
-// MediaRequest is media a requestinguser added (media_requests): its list
-// entry has dont_search set until an admin approves or rejects it.
+// MediaRequest is media a requestinguser asked for (media_requests). It
+// waits with its Add Media call (AddRoute, AddForm) until an admin
+// approves it; the approval runs the call and sets EntryID. Requests from
+// before migration 57 have their entry already (held back by dont_search)
+// and no AddForm.
 type MediaRequest struct {
-	ID        uint   `db:"id"`
-	Username  string `db:"username"`
-	Kind      string `db:"kind"` // movie, series, album, audiobook, book
-	EntryID   uint   `db:"entry_id"`
-	Listname  string `db:"listname"`
-	Title     string `db:"title"`
-	CreatedAt string `db:"created_at"`
-	Status    string `db:"status"` // open, approved (waits for its media)
+	ID         uint   `db:"id"`
+	Username   string `db:"username"`
+	Kind       string `db:"kind"` // movie, series, album, audiobook, book, comic
+	EntryID    uint   `db:"entry_id"`
+	Listname   string `db:"listname"`
+	Title      string `db:"title"`
+	Year       int    `db:"year"`
+	ExternalID string `db:"external_id"` // source:id, e.g. tmdb:603
+	AddRoute   string `db:"add_route"`
+	AddForm    string `db:"add_form"` // the call's form, URL encoded
+	CreatedAt  string `db:"created_at"`
+	Status     string `db:"status"` // open, approved (waits for its media)
 }
+
+// Pending reports whether the request's entry is still to be created.
+func (r *MediaRequest) Pending() bool { return r.EntryID == 0 && r.AddForm != "" }
+
+const requestColumns = "id, username, kind, entry_id, listname, title, year, external_id, add_route, add_form, "
 
 // RequestKinds maps a request kind to its list entry table.
 var RequestKinds = map[string]string{
@@ -22,6 +34,7 @@ var RequestKinds = map[string]string{
 	"album":     "albums",
 	"audiobook": "audiobooks",
 	"book":      "books",
+	"comic":     "comics",
 }
 
 // requestDBColumns is each list entry table's column of its metadata row.
@@ -31,10 +44,14 @@ var requestDBColumns = map[string]string{
 	"albums":     "dbalbum_id",
 	"audiobooks": "dbaudiobook_id",
 	"books":      "dbbook_id",
+	"comics":     "dbcomic_id",
 }
 
 // ErrRequestDuplicate: the target list already has the requested title.
 var ErrRequestDuplicate = errors.New("the list already has this title")
+
+// ErrRequestOpen: the title is requested already and waits for an admin.
+var ErrRequestOpen = errors.New("this title is requested already")
 
 // RequestEntryQuality is the quality profile of a request's list entry.
 func RequestEntryQuality(r *MediaRequest) string {
@@ -55,7 +72,7 @@ func GetMediaRequests() []MediaRequest {
 	return StructscanT[MediaRequest](
 		false,
 		0,
-		"select id, username, kind, entry_id, listname, title, created_at from media_requests where status = 'open' order by id",
+		"select "+requestColumns+"created_at, status from media_requests where status = 'open' order by id",
 	)
 }
 
@@ -65,7 +82,7 @@ func UserMediaRequests(username string) []MediaRequest {
 	return StructscanT[MediaRequest](
 		false,
 		8,
-		"select id, username, kind, entry_id, listname, title, "+
+		"select "+requestColumns+
 			"strftime('%Y-%m-%d %H:%M', created_at) as created_at, status from media_requests "+
 			"where username = ? collate nocase order by id desc limit 200",
 		username,
@@ -75,7 +92,7 @@ func UserMediaRequests(username string) []MediaRequest {
 // GetMediaRequest returns one request.
 func GetMediaRequest(id *uint) (*MediaRequest, error) {
 	return Structscan[MediaRequest](
-		"select id, username, kind, entry_id, listname, title, created_at from media_requests where id = ?",
+		"select "+requestColumns+"created_at, status from media_requests where id = ?",
 		false,
 		id,
 	)
@@ -86,35 +103,56 @@ func CountMediaRequests() uint {
 	return Getdatarow[uint](false, "select count() from media_requests where status = 'open'")
 }
 
-// HoldMediaRequest records a requested list entry and keeps it from being
-// searched until it is approved (a series' dont_search holds back all its
-// episodes: the searches check it).
-func HoldMediaRequest(r *MediaRequest) error {
-	table, ok := RequestKinds[r.Kind]
-	if !ok {
+// AddMediaRequest records a request; one for the same title (kind and
+// external id) still open is ErrRequestOpen.
+func AddMediaRequest(r *MediaRequest) error {
+	if _, ok := RequestKinds[r.Kind]; !ok {
 		return ErrUserInvalid
 	}
 
-	if err := ExecNErr(
-		"update "+table+" set dont_search = 1 where id = ?",
-		&r.EntryID,
-	); err != nil {
-		return err
+	if r.ExternalID != "" && Getdatarow[bool](
+		false,
+		"select exists(select 1 from media_requests where status = 'open' and kind = ? and external_id = ?)",
+		&r.Kind,
+		&r.ExternalID,
+	) {
+		return ErrRequestOpen
 	}
 
 	id, err := ExecNid(
-		"insert into media_requests (username, kind, entry_id, listname, title) values (?, ?, ?, ?, ?)",
+		"insert into media_requests (username, kind, entry_id, listname, title, year, external_id, add_route, add_form) "+
+			"values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		&r.Username,
 		&r.Kind,
 		&r.EntryID,
 		&r.Listname,
 		&r.Title,
+		&r.Year,
+		&r.ExternalID,
+		&r.AddRoute,
+		&r.AddForm,
 	)
 	if err == nil {
 		r.ID = uint(id) //nolint:gosec // row ids are positive
 	}
 
 	return err
+}
+
+// SetRequestEntry links a request to the entry its approval created.
+func SetRequestEntry(r *MediaRequest, entryID uint, listname string) error {
+	if err := ExecNErr(
+		"update media_requests set entry_id = ?, listname = ? where id = ?",
+		&entryID,
+		&listname,
+		&r.ID,
+	); err != nil {
+		return err
+	}
+
+	r.EntryID, r.Listname = entryID, listname
+
+	return nil
 }
 
 // ApproveMediaRequest lets the entry be searched; the request waits for

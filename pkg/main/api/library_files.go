@@ -53,7 +53,7 @@ func libFileButtons(k *libKind, fileID uint, label string) gomponents.Node {
 
 // libEntryDownload is the "Download all" button of an album or audiobook.
 func libEntryDownload(k *libKind, entryID uint, files int) gomponents.Node {
-	if files < 2 || (k.Type != "album" && k.Type != "audiobook") {
+	if files < 2 || !k.is(numbered) {
 		return nil
 	}
 
@@ -132,7 +132,7 @@ func HandleLibraryDownloadEntry(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 
 	if !acc.CanDownload() || k == nil || err != nil ||
-		(k.Type != "album" && k.Type != "audiobook") ||
+		!k.is(numbered) ||
 		!acc.allowsEntry(k, &id) {
 		c.String(http.StatusNotFound, "not found")
 
@@ -254,26 +254,11 @@ func HandleLibraryReport(c *gin.Context) {
 		Msg("Library: file reported")
 
 	listname, title := libFileEntry(k, &id)
-	notifyAccountEvent(c, providers.EventReported, "/api/admin/reports", &accountEvent{
+	notifyAccountEvent(c, providers.EventReported, "/api/admin/inbox#inbox-reports", &accountEvent{
 		List: listname, User: r.Username, Type: k.Type,
 		Title: title, Reason: database.ReportReasons[r.Reason], Note: r.Note, File: r.Title,
 	})
 	c.JSON(http.StatusOK, gin.H{"reported": true})
-}
-
-// ReportsPage lists the reported files (/admin/reports, admins).
-func ReportsPage(c *gin.Context) {
-	renderPageIn(c, "Reports", true, html.Div(
-		html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader(
-			"fa-solid fa-flag",
-			t("Reported Files"),
-			t(
-				"Files accounts reported as wrong. Delete a file to have it searched again, or dismiss the report.",
-			),
-		),
-		html.Div(html.ID("reportsContent"), renderReports(getCSRFToken(c), "")),
-	))
 }
 
 func renderReports(csrf, alert string) gomponents.Node {
@@ -326,7 +311,7 @@ func renderReports(csrf, alert string) gomponents.Node {
 				),
 			),
 			html.Td(
-				html.Div(gomponents.Text(r.Title)),
+				html.Div(playTitleLinkOf(libFileLink(libKindByType(r.Kind), r.FileID), r.Title)),
 				html.Div(
 					html.Class("small text-muted font-monospace text-break"),
 					gomponents.Text(orDash(loc)),
@@ -405,8 +390,9 @@ func HandleReportResolve(c *gin.Context) {
 	action := c.PostForm("action")
 	if action == "dismiss" {
 		database.CloseMediaReport(&rid)
-		providers.NotifyUser(r.Username, providers.EventReport, "Report reviewed: "+r.Title,
-			"An admin checked "+r.Title+" you reported and kept the file.", "")
+		providers.NotifyUserMail(r.Username, providers.EventReport, "Report reviewed: "+r.Title,
+			"An admin checked "+r.Title+" you reported and kept the file.", "",
+			"report_reviewed", map[string]any{"Item": r.Title})
 		reply(t("Report dismissed."), "success")
 
 		return
@@ -451,7 +437,15 @@ func HandleReportResolve(c *gin.Context) {
 		told = r.Title + " you reported was removed and is searched again."
 	}
 
-	providers.NotifyUser(r.Username, providers.EventReport, "Report handled: "+r.Title, told, "")
+	providers.NotifyUserMail(
+		r.Username,
+		providers.EventReport,
+		"Report handled: "+r.Title,
+		told,
+		"",
+		"report_handled",
+		map[string]any{"Item": r.Title, "Searched": action == "research"},
+	)
 
 	msg := "Deleted " + filepath.Base(loc) + "."
 	if action == "research" {

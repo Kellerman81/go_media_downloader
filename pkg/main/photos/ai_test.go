@@ -3,6 +3,7 @@ package photos
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -200,5 +201,95 @@ func TestZeroShotNothingSure(t *testing.T) {
 
 	if !strings.Contains(strings.Join(zeroShot(labels[3], labels), ","), ContentLabels[3].Key) {
 		t.Error("clear match missing")
+	}
+}
+
+// TestMoveFace: a face changes its person alone; the pictures' person
+// tags, the persons' means and an emptied person follow.
+func TestMoveFace(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	if err := database.ExecNErr(
+		"insert into pictures (id, media_group, location, folder, file_size, file_mtime) values " +
+			"(1, 'family', '/p/a.jpg', '', 1, 1), (2, 'family', '/p/b.jpg', '', 1, 1)",
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	x, y := vecBytes([]float32{1, 0}), vecBytes([]float32{0, 1})
+	anna := database.AddPicturePerson(x)
+	database.ReplacePictureFaces(1, []database.PictureFace{
+		{PersonID: anna, Box: "0.1,0,0.2,0.1", Embedding: x},
+		{PersonID: anna, Box: "0.5,0,0.6,0.1", Embedding: x},
+	})
+	database.ReplacePictureFaces(
+		2,
+		[]database.PictureFace{{PersonID: anna, Box: "0.1,0,0.2,0.1", Embedding: y}},
+	)
+	database.NamePicturePerson(anna, "Anna")
+
+	faces := database.PictureFacesOf(1)
+	if len(faces) != 2 || faces[0].Name != "Anna" || faces[0].Group != 3 {
+		t.Fatalf("faces %+v", faces)
+	}
+
+	persons := func(id uint) string {
+		var out []string
+		for _, tg := range database.PictureTags(id) {
+			if tg.Kind == "person" {
+				out = append(out, tg.Value)
+			}
+		}
+
+		return strings.Join(out, ",")
+	}
+
+	if err := MoveFace(faces[0].ID, "Ben"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := persons(1); got != "Anna,Ben" {
+		t.Errorf("picture 1 after Ben: %q", got)
+	}
+
+	if err := MoveFace(faces[1].ID, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := persons(1); got != "Ben" {
+		t.Errorf("picture 1 without Anna: %q", got)
+	}
+
+	other := database.PictureFacesOf(2)[0]
+	if err := MoveFace(other.ID, "ben"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := persons(2); got != "Ben" {
+		t.Errorf("picture 2: %q", got)
+	}
+
+	if database.PicturePersonByName("Anna") != 0 {
+		t.Error("Anna has no faces any more but is still there")
+	}
+
+	ben := database.PicturePersonByName("Ben")
+	for _, p := range database.PicturePersons() {
+		if p.ID != ben {
+			continue
+		}
+
+		// The mean of x and y, normalized.
+		if m := bytesVec(
+			p.Embedding,
+		); p.Faces != 2 || math.Abs(float64(m[0]-m[1])) > 1e-6 ||
+			m[0] < 0.7 {
+			t.Errorf("Ben: %d faces, mean %v", p.Faces, m)
+		}
 	}
 }

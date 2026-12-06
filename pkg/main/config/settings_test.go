@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/pelletier/go-toml/v2"
@@ -97,7 +98,9 @@ func TestSettingsRangesAndLists(t *testing.T) {
 			"movie_DE": {Lists: []MediaListsConfig{{Name: "imdb"}}},
 			"nil":      nil,
 		},
-		List:    map[string]*ListsConfig{"Rock": {Name: "Rock"}},
+		List: map[string]*ListsConfig{
+			"Rock": {ListBaseSettings: ListBaseSettings{Name: "Rock"}},
+		},
 		Quality: map[string]*QualityConfig{"SD": {}, "HD": {}},
 	})
 
@@ -197,5 +200,40 @@ func TestWantsSystem(t *testing.T) {
 
 	if (*QualityConfig)(nil).WantsSystem("snes") {
 		t.Error("no quality profile accepts nothing")
+	}
+}
+
+// TestTemplateUses: every resolved reference is found from the template's
+// side, by its name in any case; dangling ones and unused templates have none.
+func TestTemplateUses(t *testing.T) {
+	cfg := testMainConfig()
+	cfg.General.UserMailNotification = "N1"
+	cfg.Export = []ExportConfig{{Name: "out", SourceList: "listA"}}
+	cfg.Media.Movies[0].Notification = []MediaNotificationConfig{{MapNotification: "n1"}}
+	useTempConfig(t, cfg)
+
+	str := func(us []TemplateUse) string {
+		var out []string
+		for _, u := range us {
+			out = append(out, u.String()+"."+u.Field)
+		}
+
+		return strings.Join(out, " ")
+	}
+
+	for kind, want := range map[string]string{
+		"downloader/dl1":  "quality_HD indexer idx.template_downloader",
+		"downloader/dl2":  "",
+		"indexer/IDX":     "quality_HD indexer idx.template_indexer",
+		"path/alpha":      "movie_M.data serie_S.data book_B.data audiobook_A.data music_Mu.data",
+		"list/listA":      "movie_M list M-list.template_list serie_S list S-list.template_list book_B list B-list.template_list audiobook_A list A-list.template_list music_Mu list Mu-list.template_list export 'out'.source_list",
+		"notification/n1": "movie_M.notification general.user_mail_notification",
+		"scheduler/Other": "",
+		"quality/missing": "",
+	} {
+		k, n, _ := strings.Cut(kind, "/")
+		if got := str(TemplateUses(k, n)); got != want {
+			t.Errorf("%s:\n got  %s\n want %s", kind, got, want)
+		}
 	}
 }

@@ -24,6 +24,9 @@ var cleanupFileTables = []struct{ mediaType, table string }{
 	{"books", "book_files"},
 	{"audiobooks", "audiobook_files"},
 	{"music", "album_files"},
+	{"comics", "comic_files"},
+	{"pictures", "pictures"},
+	{"games", "games"},
 }
 
 // trackedFileLocations returns the file locations stored for the selected
@@ -63,6 +66,7 @@ func performBrokenLinksCheck(mediaTypes string) int {
 // directories as non-empty.
 func performEmptyDirectoriesCheck(scanPaths []string, minFileSize int64) int {
 	emptyCount := 0
+	pictureRoots := cleanupRoots("pictures")
 
 	for _, basePath := range scanPaths {
 		if _, err := os.Stat(basePath); os.IsNotExist(err) {
@@ -86,7 +90,7 @@ func performEmptyDirectoriesCheck(scanPaths []string, minFileSize int64) int {
 				return nil
 			}
 
-			if !isMediaFile(path) {
+			if !isMediaFile(path, pictureRoots) {
 				return nil
 			}
 
@@ -120,6 +124,7 @@ func performEmptyDirectoriesCheck(scanPaths []string, minFileSize int64) int {
 // performOrphanedFilesCheck finds files on disk not tracked in database.
 func performOrphanedFilesCheck(scanPaths []string, mediaTypes string, minFileSize int64) int {
 	orphanedCount := 0
+	pictureRoots := cleanupRoots("pictures")
 
 	locations := trackedFileLocations(mediaTypes)
 
@@ -140,7 +145,7 @@ func performOrphanedFilesCheck(scanPaths []string, mediaTypes string, minFileSiz
 			}
 
 			// Check if it's a media file and meets size requirements
-			if !isMediaFile(path) {
+			if !isMediaFile(path, pictureRoots) {
 				return nil
 			}
 
@@ -169,6 +174,7 @@ func performOrphanedFilesCheck(scanPaths []string, mediaTypes string, minFileSiz
 func performDuplicateFilesCheck(scanPaths []string, minFileSize int64) int {
 	sizeMap := make(map[int64][]string)
 	duplicateCount := 0
+	pictureRoots := cleanupRoots("pictures")
 
 	// Scan all files and group by size
 	for _, basePath := range scanPaths {
@@ -181,7 +187,7 @@ func performDuplicateFilesCheck(scanPaths []string, minFileSize int64) int {
 				return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 			}
 
-			if !isMediaFile(path) {
+			if !isMediaFile(path, pictureRoots) {
 				return nil
 			}
 
@@ -221,8 +227,14 @@ func checkFileExists(path string) bool {
 }
 
 // isMediaFile checks if the file extension indicates a media file.
-func isMediaFile(filename string) bool {
+// Images count only inside a picture group's folders (pictureRoots): beside
+// a movie they are its artwork, not media.
+func isMediaFile(filename string, pictureRoots []string) bool {
 	ext := strings.ToLower(filepath.Ext(filename))
+	if slices.Contains(pictureExtensions, ext) {
+		return pathWithinAny(filename, pictureRoots)
+	}
+
 	mediaExtensions := []string{
 		".mkv", ".mp4", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v",
 		".mpg", ".mpeg", ".3gp", ".ogv", ".ts", ".m2ts",
@@ -233,6 +245,12 @@ func isMediaFile(filename string) bool {
 	}
 
 	return slices.Contains(mediaExtensions, ext)
+}
+
+// pictureExtensions are the photo files of picture groups.
+var pictureExtensions = []string{
+	".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".avif",
+	".tif", ".tiff", ".bmp", ".dng", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2",
 }
 
 // dbCheckSamples is how many example rows the database checks show.

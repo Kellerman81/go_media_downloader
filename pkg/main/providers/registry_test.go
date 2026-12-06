@@ -138,8 +138,10 @@ func TestMetadataProviderRegistry(t *testing.T) {
 	SetAudible("uk", nil)
 
 	if GetOMDB() != om || GetTMDB() != tm || GetTrakt() != tr || GetTVDB() != tv || GetTVMaze() != mz ||
-		GetAudnex() != an || GetOpenLibrary() != ol || GetGoodreads() != gr || GetMusicBrainz() != mb ||
-		GetAcoustID() != ac || GetLastFM() != lf ||
+		GetAudnex() != an || GetOpenLibrary() != ol || GetGoodreads() != gr ||
+		GetMusicBrainz() != mb ||
+		GetAcoustID() != ac ||
+		GetLastFM() != lf ||
 		GetDiscogs() != dc ||
 		GetDeezer() != dz ||
 		GetTheAudioDB() != ta ||

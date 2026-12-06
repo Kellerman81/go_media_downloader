@@ -30,21 +30,3 @@ type DataTablesResponse struct {
 	TotalDisplayRecords int        `json:"recordsFiltered"`
 	Data                [][]string `json:"data"`
 }
-
-// DataTablesRequest holds request parameters from a DataTables AJAX call.
-type DataTablesRequest struct {
-	Echo           int
-	DisplayStart   int
-	DisplayLength  int
-	Search         string
-	SortingCols    int
-	SortColumns    []int
-	SortDirections []string
-	Searchable     []bool
-	ColumnSearches []string
-}
-
-// Mdata represents metadata for form fields.
-type Mdata struct {
-	Mdata any `json:"aaData"`
-}

@@ -1,0 +1,14 @@
+{{- /* An admin answered the account's message. Fields: .Answer .Question (the account's message) .Title .Message .Link .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}{{.Title}}{{end}}
+
+{{define "text"}}{{.Title}}
+
+{{.Answer}}{{if .Link}}
+
+{{.Link}}{{end}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px;font-size:17px;font-weight:600">{{.Title}}</p>
+<div style="margin:0 0 16px;padding:12px 16px;border-left:4px solid #3b7ddd;background:#f8f9fa;white-space:pre-line">{{.Answer}}</div>
+{{if .Question}}<p style="margin:0 0 4px;font-size:12px;color:#6c757d">Your message</p>
+<div style="margin:0 0 20px;padding:8px 12px;border-left:4px solid #dee2e6;color:#6c757d;font-size:13px;white-space:pre-line">{{.Question}}</div>{{end}}
+{{if .Link}}<p style="margin:0"><a href="{{.Link}}" style="display:inline-block;background:#3b7ddd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">Open your messages</a></p>{{end}}{{end}}

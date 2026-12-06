@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -90,12 +91,50 @@ func TestLaunchOf(t *testing.T) {
 		map[string][]byte{"WINDOWS/WIN.COM": exe(""), "aarcade/aarcade.exe": exe("NE")},
 	)
 
+	// The commands call a menu (run.bat) whose choices start Windows: the
+	// first one's program; the conf's "cd SimC23x" fails in DOS (C: is that
+	// folder).
+	menu := launchGame(
+		t,
+		dir,
+		"SimCity 2000 - CD Collection (1993)",
+		"SimC23x",
+		"mount c .\\eXoWin3x\\SimC23x \r\nimgmount d .\\eXoWin3x\\SimC23x\\cd\\SC2KSEPC.iso -t cdrom \r\nc: \r\n@cd SimC23x \r\n@cls \r\n@call run \r\nexit\r\n",
+		map[string][]byte{
+			"WINDOWS/WIN.COM":      exe(""),
+			"SC2K4WIN/SC2000W.EXE": exe("NE"),
+			"SC2K4WIN/SCURKW.EXE":  exe("NE"),
+			"cd/SC2KSEPC.iso":      {1},
+			"run.bat": []byte(
+				"@echo off\r\nchoice /C:123 /N Please Choose:\r\nif errorlevel = 2 goto epi2\r\n:epi1\r\ncd SC2K4WIN\r\nwin sc2000W\r\nCD ..\r\ngoto menu\r\n:epi2\r\ncd SC2K4WIN\r\nwin SCURKW\r\nCD ..\r\n",
+			),
+		},
+	)
+
+	if l := LaunchOf(
+		menu,
+	); l == nil || !l.Windows || !l.CD ||
+		!strings.EqualFold(l.Program, "sc2k4win/sc2000w.exe") {
+		t.Fatalf("Windows start from a menu: %+v", l)
+	}
+
+	if got := PlayAs(menu); got.Player != PlayerBoxedwine {
+		t.Errorf("Windows start from a menu plays as %+v", got)
+	}
+
+	if progs := WindowsPrograms(
+		menu,
+	); len(progs) == 0 ||
+		progs[0] != "SimC23x/SC2K4WIN/SC2000W.EXE" {
+		t.Errorf("menu programs %v", progs)
+	}
+
 	l := LaunchOf(dos)
 	if l == nil || l.Top != "101Dalma" || l.Windows || !l.CD {
 		t.Fatalf("DOS start: %+v", l)
 	}
 
-	if l := LaunchOf(win); l == nil || !l.Windows || l.CD || l.Program != "3DMaze/cd/3dmaze.exe" {
+	if l := LaunchOf(win); l == nil || !l.Windows || l.CD || l.Program != "cd/3dmaze.exe" {
 		t.Fatalf("Windows start: %+v", l)
 	}
 

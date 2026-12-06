@@ -148,7 +148,7 @@ func TestNamingExamplesValid(t *testing.T) {
 		}
 	}
 
-	for _, typ := range []string{"movie", "series", "music", "book", "audiobook", "notification"} {
+	for _, typ := range []string{"movie", "series", "music", "book", "comic", "audiobook", "game", "notification"} {
 		if !seen[typ] {
 			t.Errorf("no example for %s", typ)
 		}
@@ -186,5 +186,24 @@ func TestRenderNamingGeneratorPagePrefill(t *testing.T) {
 	if !strings.Contains(b.String(), `<option value="movie" selected>`) ||
 		strings.Contains(b.String(), `hx-trigger="load"`) {
 		t.Error("unknown type should fall back to movie without a check on load")
+	}
+}
+
+// TestNamingGame: a game template is checked against the game fields and
+// rendered with the sample game; other types' fields are refused.
+func TestNamingGame(t *testing.T) {
+	if v := verifyGoTemplate("{{.Game.Title}} ({{.Game.SystemTitle}})", "game"); !v.Valid {
+		t.Errorf("game template: %v", v.Errors)
+	}
+
+	if v := verifyGoTemplate("{{.Dbmovie.Title}}", "game"); v.Valid {
+		t.Error("movie field accepted for games")
+	}
+
+	if fields, _ := getFieldsForDataType(
+		"game",
+	); len(fields) != 6 ||
+		fields[0].Name != "Game.Title" {
+		t.Errorf("game fields: %+v", fields)
 	}
 }

@@ -1126,7 +1126,7 @@ func TestTranscoderSettings(t *testing.T) {
 	}
 
 	joined := strings.Join(args, " ")
-	for _, want := range []string{"-readrate 1 -readrate_initial_burst 60 ", "-preset slow", "-threads 3", "-crf 21 -maxrate 4000k", "volume=2"} {
+	for _, want := range []string{"-readrate 1.5 -readrate_initial_burst 60 ", "-preset slow", "-threads 3", "-crf 21 -maxrate 4000k", "volume=2"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("args lack %q: %s", want, joined)
 		}
@@ -1146,5 +1146,182 @@ func TestTranscoderSettings(t *testing.T) {
 	if !copiesVideo(playKinds["movie"], tv, "720p", playSel{Burn: -1}) ||
 		playMode("/m.mkv", playKinds["movie"], tv) != "remux" {
 		t.Error("video converted although video transcoding is off")
+	}
+}
+
+// TestPlayerIntro: a video's media group gives its intro video, which
+// accounts of the group get; others and groups without one don't.
+func TestPlayerIntro(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+	gin.SetMode(gin.TestMode)
+
+	intro := filepath.Join(t.TempDir(), "intro.mp4")
+	if err := os.WriteFile(intro, []byte("intro video"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	en, de := mediaGroup("EN"), mediaGroup("DE")
+	en[0].IntroVideo = intro
+
+	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{Movies: append(en, de...)}})
+
+	for _, q := range []string{
+		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 2, 'DE List')",
+		"insert into movie_files (id, movie_id, dbmovie_id, location) values (11, 1, 1, '/m/a.mkv'), (12, 2, 2, '/m/b.mkv')",
+	} {
+		if err := database.ExecNErr(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if cfg := playFileGroup(
+		"movie",
+		11,
+	); cfg == nil || cfg.NamePrefix != "movie_EN" ||
+		playIntroFile(cfg, 0) != intro ||
+		len(playIntroPicks(cfg)) != 1 {
+		t.Fatalf("group of file 11: %+v", cfg)
+	}
+
+	if cfg := playFileGroup(
+		"movie",
+		12,
+	); cfg == nil || playIntroFile(cfg, 0) != "" ||
+		len(playIntroPicks(cfg)) != 0 {
+		t.Errorf("group without an intro: %+v", cfg)
+	}
+
+	get := func(s *Session, group string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set("session", s)
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		c.Params = gin.Params{{Key: "group", Value: group}}
+		HandlePlayerIntro(c)
+
+		return w
+	}
+
+	if w := get(
+		&Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_EN"}},
+		"movie_EN",
+	); w.Code != http.StatusOK ||
+		w.Body.String() != "intro video" {
+		t.Errorf("account of the group: %d %q", w.Code, w.Body)
+	}
+
+	if w := get(
+		&Session{UserID: "bob", Role: database.RoleUser, Groups: []string{"movie_DE"}},
+		"movie_EN",
+	); w.Code != http.StatusNotFound {
+		t.Errorf("other account: %d", w.Code)
+	}
+
+	if w := get(
+		&Session{UserID: "admin", Role: database.RoleAdmin},
+		"movie_DE",
+	); w.Code != http.StatusNotFound {
+		t.Errorf("group without an intro: %d", w.Code)
+	}
+}
+
+// TestPlayIntroPicks: "," parts play one after another, "|" alternatives
+// give one of them at random; missing files are left out; n counts every
+// path of the setting.
+func TestPlayIntroPicks(t *testing.T) {
+	dir := t.TempDir()
+	file := func(name string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		return p
+	}
+
+	a, b, c := file("a.mp4"), file("b.mp4"), file("c.mp4")
+	cfg := &config.MediaTypeConfig{
+		IntroVideo: a + " | " + b + " , " + filepath.Join(dir, "gone.mp4") + " , " + c,
+	}
+
+	seen := map[int]bool{}
+
+	for range 200 {
+		picks := playIntroPicks(cfg)
+		if len(picks) != 2 || (picks[0] != 0 && picks[0] != 1) || picks[1] != 3 {
+			t.Fatalf("picks %v", picks)
+		}
+
+		seen[picks[0]] = true
+	}
+
+	if !seen[0] || !seen[1] {
+		t.Errorf("the alternatives aren't both picked: %v", seen)
+	}
+
+	if playIntroFile(cfg, 1) != b || playIntroFile(cfg, 3) != c || playIntroFile(cfg, 2) != "" ||
+		playIntroFile(cfg, 9) != "" {
+		t.Error("files by number")
+	}
+}
+
+// TestProbeMediaRotation: a video stored sideways with a rotation reports
+// the upright size.
+func TestProbeMediaRotation(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+
+	dir := t.TempDir()
+	src, rotated := filepath.Join(dir, "src.mp4"), filepath.Join(dir, "rotated.mp4")
+
+	if out, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:duration=1",
+		"-c:v", "libx264", src).
+		CombinedOutput(); err != nil {
+		t.Skipf("ffmpeg: %v %s", err, out)
+	}
+
+	if out, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-display_rotation", "90", "-i", src,
+		"-c", "copy", rotated).
+		CombinedOutput(); err != nil {
+		t.Skipf("ffmpeg without -display_rotation: %v %s", err, out)
+	}
+
+	p, err := probeMedia(t.Context(), src)
+	if err != nil || p.Width != 640 || p.Height != 360 {
+		t.Fatalf("upright: %dx%d %v", p.Width, p.Height, err)
+	}
+
+	p, err = probeMedia(t.Context(), rotated)
+	if err != nil || p.Width != 360 || p.Height != 640 {
+		t.Fatalf("rotated: %dx%d %v", p.Width, p.Height, err)
+	}
+}
+
+// TestProbeMediaInvalid: a file that is no video (random bytes) fails with
+// ffprobe's reason, and the player says it is damaged.
+func TestProbeMediaInvalid(t *testing.T) {
+	if _, err := exec.LookPath(config.FfprobeExecutable()); err != nil {
+		t.Skip("no ffprobe")
+	}
+
+	f := filepath.Join(t.TempDir(), "movie.avi")
+	if err := os.WriteFile(
+		f,
+		bytes.Repeat([]byte{0x91, 0x40, 0xbe, 0x42, 0x3a, 0x6d, 0x64, 0xd1}, 4096),
+		0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := probeMedia(context.Background(), f)
+	if err == nil || !strings.Contains(err.Error(), "Invalid data found") ||
+		strings.Contains(err.Error(), f) {
+		t.Fatalf("err: %v", err)
 	}
 }

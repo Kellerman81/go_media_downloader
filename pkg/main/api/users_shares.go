@@ -24,7 +24,16 @@ var shareKindLabels = map[string]string{
 	"genre":  "Genre",
 	"year":   "Years (2005 or 1990-1999)",
 	"list":   "List",
+	// Single titles (shareItemKinds): the value is an id, entered by
+	// picking a suggestion ("Title (2001) #123").
+	"title":      "Single title",
+	"collection": "Collection (movies)",
+	"artist":     "Artist (music)",
+	"author":     "Author",
 }
+
+// shareItemKinds are the share kinds naming single titles.
+var shareItemKinds = []string{"title", "collection", "artist", "author"}
 
 // shareGroupKinds are the filters a media group offers.
 func shareGroupKinds(group string) []string {
@@ -32,15 +41,29 @@ func shareGroupKinds(group string) []string {
 		return []string{"folder"}
 	}
 
-	if g := libGroupByName(group); g != nil {
-		if g.Kind.Genre == "" {
-			return []string{"year", "list"}
-		}
-
-		return []string{"genre", "year", "list"}
+	g := libGroupByName(group)
+	if g == nil {
+		return nil
 	}
 
-	return nil
+	var out []string
+
+	if g.Kind.Genre != "" {
+		out = append(out, "genre")
+	}
+
+	out = append(out, "year", "list", "title")
+
+	switch g.Kind.Type {
+	case "movie":
+		out = append(out, "collection")
+	case "album":
+		out = append(out, "artist")
+	case "audiobook", "book":
+		out = append(out, "author")
+	}
+
+	return out
 }
 
 // shareGroups are the media groups shares can be given of.
@@ -84,8 +107,129 @@ func pictureRoots(group string) []string {
 	return out
 }
 
-// shareValueOptions are suggestions for a share's value.
-func shareValueOptions(group, kind string) []string {
+// shareItemQuery is the query of a single-title kind's values in the
+// group: rows of (id, label), the label containing the search; "" when the
+// kind doesn't fit the group.
+func shareItemQuery(g *libGroup, kind string) string {
+	k := g.Kind
+	lists := "e.listname COLLATE NOCASE IN (?" + strings.Repeat(", ?", len(g.Lists)-1) + ")"
+
+	switch {
+	case kind == "title":
+		return "SELECT db_id AS id, title || CASE WHEN year > 0 THEN ' (' || year || ')' ELSE '' END || " +
+			"CASE WHEN sub <> '' THEN ' - ' || sub ELSE '' END AS label FROM (SELECT " + k.Select + " FROM " + k.From +
+			" WHERE " + lists + ") WHERE label LIKE ? GROUP BY db_id ORDER BY label COLLATE NOCASE"
+
+	case kind == "collection" && k.Type == "movie":
+		return "SELECT d.collection_id AS id, d.collection_name AS label FROM movies e INNER JOIN dbmovies d ON d.id = e.dbmovie_id " +
+			"WHERE " + lists + " AND d.collection_id > 0 AND d.collection_name LIKE ? GROUP BY d.collection_id ORDER BY label COLLATE NOCASE"
+
+	case kind == "artist" && k.Type == "album":
+		return "SELECT ar.id, ar.name AS label FROM albums e INNER JOIN dbalbum_artists daa ON daa.dbalbum_id = e.dbalbum_id " +
+			"INNER JOIN dbartists ar ON ar.id = daa.dbartist_id WHERE " + lists + " AND ar.name LIKE ? GROUP BY ar.id ORDER BY label COLLATE NOCASE"
+
+	case kind == "author" && k.Type == "audiobook":
+		return "SELECT au.id, au.name AS label FROM audiobooks e INNER JOIN dbaudiobook_authors daa ON daa.dbaudiobook_id = e.dbaudiobook_id " +
+			"INNER JOIN dbauthors au ON au.id = daa.dbauthor_id WHERE " + lists + " AND au.name LIKE ? GROUP BY au.id ORDER BY label COLLATE NOCASE"
+
+	case kind == "author" && k.Type == "book":
+		return "SELECT au.id, au.name AS label FROM books e INNER JOIN dbbooks d ON d.id = e.dbbook_id " +
+			"INNER JOIN dbauthors au ON au.id = d.dbauthor_id WHERE " + lists + " AND au.name LIKE ? GROUP BY au.id ORDER BY label COLLATE NOCASE"
+	}
+
+	return ""
+}
+
+// shareItem is a single title, collection, artist or author of a group.
+type shareItem struct {
+	ID    uint   `db:"id"`
+	Label string `db:"label"`
+}
+
+// shareItems are the group's values of a single-title kind whose label
+// contains search (at most limit; 0: all), or the one with the id (id > 0).
+func shareItems(group, kind, search string, id uint, limit int) []shareItem {
+	g := libGroupByName(group)
+	if g == nil || len(g.Lists) == 0 {
+		return nil
+	}
+
+	query := shareItemQuery(g, kind)
+	if query == "" {
+		return nil
+	}
+
+	args := make([]any, 0, len(g.Lists)+2)
+	for _, l := range g.Lists {
+		args = append(args, l)
+	}
+
+	args = append(args, "%"+likeEscape(search)+"%")
+	query = strings.Replace(query, " LIKE ?", " LIKE ? ESCAPE '\\'", 1)
+
+	if id > 0 {
+		query = "SELECT id, label FROM (" + query + ") WHERE id = ?"
+
+		args = append(args, id)
+	} else if limit > 0 {
+		query += " LIMIT " + strconv.Itoa(limit)
+	}
+
+	return database.StructscanT[shareItem](false, 16, query, args...)
+}
+
+// shareItemValue is "Title (2001) #123" as a suggestion shows it.
+func shareItemValue(it *shareItem) string {
+	return it.Label + " #" + strconv.FormatUint(uint64(it.ID), 10)
+}
+
+// shareItemID reads the id of a single-title value: "… #123" or "123".
+func shareItemID(value string) uint {
+	if i := strings.LastIndex(value, "#"); i >= 0 {
+		value = value[i+1:]
+	}
+
+	n, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64)
+	if err != nil {
+		return 0
+	}
+
+	return uint(n)
+}
+
+// shareValueLabel shows a share's value: the name of a single title.
+func shareValueLabel(s *database.AccountShare) string {
+	if !slices.Contains(shareItemKinds, s.Kind) {
+		return s.Value
+	}
+
+	if items := shareItems(s.MediaGroup, s.Kind, "", shareItemID(s.Value), 0); len(items) > 0 {
+		return shareItemValue(&items[0])
+	}
+
+	return "#" + s.Value + " (not in the group any more)"
+}
+
+// shareValueOptions are suggestions for a share's value (search: what was
+// typed, for the single-title kinds).
+func shareValueOptions(group, kind, search string) []string {
+	if slices.Contains(shareItemKinds, kind) {
+		items := shareItems(
+			group,
+			kind,
+			strings.TrimSpace(search[:strings.LastIndex(search+"#", "#")]),
+			0,
+			50,
+		)
+
+		out := make([]string, 0, len(items))
+		for i := range items {
+			out = append(out, shareItemValue(&items[i]))
+		}
+
+		return out
+	}
+
 	switch kind {
 	case "folder":
 		roots := pictureRoots(group)
@@ -168,6 +312,14 @@ func validShare(group, kind, value string) (string, string) {
 		if g := libGroupByName(group); g == nil || !containsFold(g.Lists, value) {
 			return "", "The group has no such list."
 		}
+
+	case "title", "collection", "artist", "author":
+		id := shareItemID(value)
+		if id == 0 || len(shareItems(group, kind, "", id, 0)) == 0 {
+			return "", "Pick one of the suggestions: the group has nothing with this id."
+		}
+
+		return strconv.FormatUint(uint64(id), 10), ""
 	}
 
 	return value, ""
@@ -189,7 +341,7 @@ func renderUserShares(csrf string, u *database.User, alert string) gomponents.No
 			html.Td(gomponents.Text(shareKindLabels[s.Kind])),
 			html.Td(
 				html.Class("font-monospace small text-break"),
-				gomponents.Text(s.Value),
+				gomponents.Text(shareValueLabel(&s)),
 				gomponents.If(
 					whole,
 					html.Span(
@@ -257,7 +409,10 @@ func renderUserShares(csrf string, u *database.User, alert string) gomponents.No
 			html.H5(html.Class("card-title"), gomponents.Text("Shared parts of media groups")),
 			html.P(html.Class("small text-muted"), gomponents.Text(
 				"Besides its whole media groups, the account sees these parts: a folder of a picture group (an album, or a whole root folder), "+
-					"or the titles of a group matching a genre, years or a list. Values of one filter are alternatives; different filters must all match. "+
+					"the titles of a group matching a genre, years or a list, or single titles: a movie, series, album, audiobook or book, "+
+					"a movie collection, an artist or an author (type and pick a suggestion). "+
+					"Values of one filter are alternatives; different filters must all match, except that single titles, collections, artists and authors "+
+					"are alternatives of each other. "+
 					"Adding media, the calendar, WebDAV and games need the whole group.",
 			)),
 			gomponents.Raw(alert),
@@ -335,6 +490,12 @@ func renderUserShares(csrf string, u *database.User, alert string) gomponents.No
 						),
 						html.Required(),
 						gomponents.Attr("autocomplete", "off"),
+						// The single titles are suggested as they are typed.
+						hx.Get("/api/admin/users/share-values"),
+						hx.Swap("innerHTML"),
+						hx.Trigger("input changed delay:300ms"),
+						hx.Target("#shareValues"),
+						hx.Include("#shareGroup, #shareKind, #shareValue"),
 					),
 					html.DataList(html.ID("shareValues")),
 				),
@@ -367,7 +528,7 @@ func HandleUserShareValues(c *gin.Context) {
 
 	opts := make([]gomponents.Node, 0)
 	if slices.Contains(shareGroupKinds(group), kind) {
-		for _, v := range shareValueOptions(group, kind) {
+		for _, v := range shareValueOptions(group, kind, c.Query("value")) {
 			opts = append(opts, html.Option(html.Value(v)))
 		}
 	}
@@ -444,7 +605,7 @@ func HandleUserShareDelete(c *gin.Context) {
 func shareSummary(shares []database.AccountShare) string {
 	parts := make([]string, 0, len(shares))
 	for _, s := range shares {
-		parts = append(parts, s.MediaGroup+" ("+s.Kind+": "+s.Value+")")
+		parts = append(parts, s.MediaGroup+" ("+s.Kind+": "+shareValueLabel(&s)+")")
 	}
 
 	return strings.Join(parts, ", ")

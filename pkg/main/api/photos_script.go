@@ -47,6 +47,11 @@ body.ph-open .modal-backdrop{z-index:2055}body.ph-open #globalConfirmModal{z-ind
  font-size:.8rem;border:0}
 .ph-chip.k-person{background:#0b5394}.ph-chip.k-content{background:#5b3e8d}
 .ph-chip .ph-chip-x{background:none;border:0;color:inherit;opacity:.7;padding:0 0 0 .15rem}
+.ph-faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(5.5rem,1fr));gap:.5rem;margin-top:.25rem}
+.ph-face{display:flex;flex-direction:column;gap:.25rem;margin:0}
+.ph-face img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:.4rem;border:2px solid transparent}
+.ph-face.unknown img{border-color:#ffc107}
+.ph-face input{font-size:.75rem;padding:.15rem .35rem}
 body.ph-open{overflow:hidden}
 @media (max-width:767px){.ph-viewer{flex-direction:column}.ph-info{flex:0 0 45%;max-width:none}.ph-nav{width:2.25rem;height:4rem}}
 `
@@ -125,7 +130,10 @@ function phShow(i) {
 	v.querySelector('.ph-stage').classList.remove('ph-zoomed');
 	spin.classList.remove('d-none');
 	img.onload = function () { spin.classList.add('d-none'); };
-	img.onerror = function () { spin.classList.add('d-none'); };
+	img.onerror = function () {
+		spin.classList.add('d-none');
+		if (window.gmdMediaError && img.getAttribute('src')) { gmdMediaError('photos', 'picture', t.dataset.id, 'viewer picture did not load'); }
+	};
 	img.src = t.getAttribute('href');
 	v.querySelector('.ph-title').textContent = phFmtDate(t.dataset.taken) + '  ·  ' + (i + 1) + ' / ' + ph.tiles.length;
 	v.querySelector('.ph-prev').classList.toggle('invisible', i === 0);
@@ -133,7 +141,8 @@ function phShow(i) {
 	var dl = v.querySelector('.ph-download');
 	dl.classList.toggle('d-none', !window.phDownload);
 	dl.href = phBase + '/original/' + t.dataset.id;
-	v.querySelector('.ph-favbtn').classList.toggle('d-none', !window.phAdmin);
+	// Favorites are the account's own (none on a share link).
+	v.querySelector('.ph-favbtn').classList.toggle('d-none', !window.phCsrf);
 	v.querySelector('.ph-sharebtn').classList.toggle('d-none', !window.phShare);
 	v.querySelector('.ph-favbtn').classList.toggle('text-warning', !!t.querySelector('.ph-fav'));
 	v.querySelector('.ph-infobtn').classList.toggle('d-none', !!window.phNoInfo);
@@ -198,6 +207,18 @@ function phInfo() {
 			chips('person', _t('Persons'));
 			chips('tag', _t('Tags'));
 			chips('content', _t('Shows'));
+			// The faces the AI found: unknown ones (yellow) get a name, a wrong name is corrected.
+			if (window.phAdmin && d.faces && d.faces.length) {
+				add(_t('Faces'), '<div class="ph-faces">' + d.faces.map(function (f) {
+					var hint = f.name ? _t('Another name moves only this face; empty: not this person') :
+						(f.group > 1 ? _tf('The name goes to all %d faces that look alike', f.group) : _t('Unknown person'));
+					return '<form class="ph-face' + (f.name ? '' : ' unknown') + '" data-id="' + f.id + '" title="' + phEsc(hint) + '">' +
+						'<img src="/api/admin/photos/face/' + f.id + '" alt="" loading="lazy">' +
+						'<input class="form-control form-control-sm" name="name" list="phFaceNames" maxlength="100" value="' + phEsc(f.name) +
+						'" placeholder="' + _t('Who is this?') + '" aria-label="' + _t('Name of the person') + '"></form>';
+				}).join('') + '</div><datalist id="phFaceNames">' +
+					(d.names || []).map(function (n) { return '<option value="' + phEsc(n) + '">'; }).join('') + '</datalist>');
+			}
 			var form = window.phAdmin ? '<form class="ph-tagform d-flex gap-1 mt-3"><select class="form-select form-select-sm w-auto" name="kind">' +
 				'<option value="tag">' + _t('Tag') + '</option><option value="person">' + _t('Person') + '</option></select>' +
 				'<input class="form-control form-control-sm" name="value" required maxlength="100" placeholder="' + _t('Add…') + '" aria-label="' + _t('Add a tag or person') + '">' +
@@ -208,6 +229,15 @@ function phInfo() {
 			});
 			box.querySelectorAll('.ph-filter').forEach(function (a) {
 				a.addEventListener('click', function (e) { e.preventDefault(); phFilterBy(a.dataset.k, a.dataset.v); });
+			});
+			box.querySelectorAll('.ph-face').forEach(function (ff) {
+				ff.addEventListener('submit', function (e) { e.preventDefault(); });
+				var in_ = ff.querySelector('input');
+				in_.addEventListener('change', function () {
+					phPost('/api/admin/photos/facename', { id: ff.dataset.id, name: in_.value.trim() })
+						.then(function () { phNotify('success', _t('Saved')); phInfo(); })
+						.catch(function (e) { phNotify('error', e.message); });
+				});
 			});
 			var f = box.querySelector('.ph-tagform');
 			if (f) {
@@ -224,14 +254,10 @@ function phInfo() {
 function phFilterBy(kind, value) {
 	var form = document.getElementById('phForm');
 	if (!form) { return; }
-	var el = form.elements[kind];
-	if (!el) { return; }
-	if (el.tagName === 'SELECT' && !Array.prototype.some.call(el.options, function (o) { return o.value === value; })) {
-		var o = document.createElement('option'); o.value = value; o.textContent = value; el.appendChild(o);
-	}
-	el.value = value;
+	var box = document.getElementById('phSel-' + kind);
+	if (!box) { return; }
 	phClose();
-	htmx.trigger(form, 'change');
+	libMultiSet(box, value);
 }
 
 function phPost(url, data) {
@@ -307,7 +333,7 @@ function phNotify(kind, msg) { if (typeof showToaster === 'function') { showToas
 			case 'Escape': e.preventDefault(); phClose(); break;
 			case ' ': e.preventDefault(); phPlay(); break;
 			case 'i': case 'I': v.querySelector('.ph-infobtn').click(); break;
-			case 'f': case 'F': if (window.phAdmin) { v.querySelector('.ph-favbtn').click(); } break;
+			case 'f': case 'F': if (window.phCsrf) { v.querySelector('.ph-favbtn').click(); } break;
 		}
 	});
 })();
@@ -372,7 +398,7 @@ function phShareDialog(ids) {
 	wrap.className = 'position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center';
 	wrap.style.zIndex = 2200; wrap.style.background = 'rgba(0,0,0,.55)';
 	var form = document.getElementById('phForm');
-	var title = ids ? (ids.length === 1 ? _t('1 picture') : _tf('%d pictures', ids.length)) : (form && form.folder && form.folder.value) || phGroup;
+	var title = ids ? (ids.length === 1 ? _t('1 picture') : _tf('%d pictures', ids.length)) : (form && [].map.call(form.querySelectorAll('input[name=folder]:checked'), function (c) { return c.nextElementSibling.textContent; }).join(', ')) || phGroup;
 	wrap.innerHTML = '<div class="card shadow-lg" role="dialog" aria-modal="true" style="width:min(28rem,92vw)">' +
 		'<div class="card-header d-flex align-items-center"><h6 class="mb-0 flex-grow-1"><i class="fa-solid fa-share-nodes me-2"></i>' +
 		(ids ? _t('Share the selected pictures') : _t('Share the pictures of this view')) + '</h6>' +
@@ -383,7 +409,8 @@ function phShareDialog(ids) {
 		'<label class="form-label small" for="phShExp">' + _t('Works for') + '</label><select class="form-select form-select-sm mb-2" id="phShExp">' +
 		'<option value="1d">' + _t('1 day') + '</option><option value="7d" selected>' + _t('7 days') + '</option><option value="30d">' + _t('30 days') + '</option>' +
 		'<option value="90d">' + _t('90 days') + '</option></select>' +
-		'<label class="form-label small" for="phShPw">' + _t('Password (optional)') + '</label><input class="form-control form-control-sm mb-2" id="phShPw" autocomplete="off">' +
+		'<label class="form-label small" for="phShPw">' + _t('Password (optional)') + '</label><input class="form-control form-control-sm" id="phShPw" autocomplete="off" minlength="4" maxlength="200" aria-describedby="phShPwNote">' +
+		'<div class="form-text mb-2" id="phShPwNote">' + _t('At least 4 characters. Whoever opens the link has to enter it; empty: no password.') + '</div>' +
 		'<div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="phShDl" checked><label class="form-check-label small" for="phShDl">' +
 		_t('Allow downloading the originals') + '</label></div>' +
 		'<div class="text-end"><button type="button" class="btn btn-sm btn-secondary me-2 ph-x">' + _t('Cancel') + '</button>' +
@@ -435,4 +462,65 @@ function phScan() {
 		})();
 	}).catch(function (e) { phNotify('error', e.message); });
 }
+`
+
+// photoMenuJS is a picture's menu on the Photos page (right click, long
+// press, its "⋮"): open, download, share, and for admins favorite, tag and
+// delete.
+const photoMenuJS = `
+function phMenu(t, x, y) {
+	if (ph.selecting) { return; }
+	var id = t.dataset.id, items = [];
+	items.push({ icon: 'fa-expand', label: _t('Open'), fn: function () { phOpen(t, null); } });
+	if (window.phDownload) {
+		items.push({ icon: 'fa-download', label: _t('Download'), fn: function () {
+			var a = document.createElement('a');
+			a.href = t.getAttribute('href').replace('/view/', '/original/');
+			a.download = '';
+			document.body.appendChild(a); a.click(); a.remove();
+		} });
+	}
+	if (window.phShare) { items.push({ icon: 'fa-share-nodes', label: _t('Share') + ' …', fn: function () { phShareDialog([id]); } }); }
+	if (window.phCsrf) {
+		var fav = !!t.querySelector('.ph-fav');
+		items.push('-');
+		items.push({ icon: 'fa-star', label: fav ? _t('Remove from favorites') : _t('Add to favorites'), fn: function () {
+			phPost('/api/admin/photos/favorite', { id: id, on: fav ? '' : '1' }).then(function () {
+				if (fav) { t.querySelector('.ph-fav').remove(); } else { var s = document.createElement('i'); s.className = 'fa-solid fa-star ph-fav'; t.appendChild(s); }
+			}).catch(function (e) { phNotify('error', e.message); });
+		} });
+	}
+	// "Add a tag" is off for now: a typed tag can't be chosen from the
+	// existing ones (the viewer's info panel still adds tags).
+	// if (window.phAdmin) {
+	// 	items.push({ icon: 'fa-tag', label: _t('Add a tag') + ' …', fn: function () {
+	// 		var v = prompt(_t('Tag for the selected pictures (start with @ for a person):'));
+	// 		if (!v || !v.trim()) { return; }
+	// 		v = v.trim();
+	// 		var person = v.charAt(0) === '@';
+	// 		phTagPost([id], person ? 'person' : 'tag', person ? v.slice(1).trim() : v, false);
+	// 	} });
+	// }
+	if (t.dataset.del === '1') {
+		items.push('-');
+		items.push({ icon: 'fa-trash', label: _t('Delete'), danger: true, fn: function () {
+			var del = function () {
+				phPost('/api/admin/photos/delete/' + id, {}).then(function () { t.remove(); phNotify('success', _t('Picture deleted')); })
+					.catch(function (e) { phNotify('error', e.message); });
+			};
+			var msg = _t('Delete this picture? Its file is removed from the disk.');
+			if (typeof confirmAction === 'function') { confirmAction(_t('Delete picture'), msg, del, { confirmLabel: _t('Delete') }); } else if (confirm(msg)) { del(); }
+		} });
+	}
+	gmdMenu(x, y, phFmtDate(t.dataset.taken), items);
+}
+
+function phMenuButton(btn, e) { gmdMenuBelow(btn, e, function (x, y) { phMenu(btn.closest('.ph-tile'), x, y); }); }
+
+document.addEventListener('contextmenu', function (e) {
+	var t = e.target.closest && e.target.closest('#phGrid .ph-tile');
+	if (!t || ph.selecting) { return; }
+	e.preventDefault();
+	phMenu(t, e.clientX, e.clientY);
+});
 `

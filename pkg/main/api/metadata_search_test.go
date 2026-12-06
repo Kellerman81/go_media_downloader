@@ -47,7 +47,10 @@ func useTestConfig(t *testing.T, cfg config.MainConfig) {
 	t.Cleanup(func() { config.Configfile = oldFile })
 
 	cfg.General.WorkerFiles, cfg.General.WorkerParse, cfg.General.WorkerSearch = 1, 1, 1
-	cfg.Lists = append(cfg.Lists, config.ListsConfig{Name: "listA"})
+	cfg.Lists = append(
+		cfg.Lists,
+		config.ListsConfig{ListBaseSettings: config.ListBaseSettings{Name: "listA"}},
+	)
 	cfg.Paths = append(cfg.Paths, config.PathsConfig{Name: "alpha"})
 	cfg.Quality = append(cfg.Quality, config.QualityConfig{Name: "HD"})
 	cfg.Scheduler = append(

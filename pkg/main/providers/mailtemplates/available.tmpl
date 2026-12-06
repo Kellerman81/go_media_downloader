@@ -1,0 +1,11 @@
+{{- /* A title the account requested was downloaded. Fields: .Item .Title .Message .Link .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}now available: {{.Item}}{{end}}
+
+{{define "text"}}{{.Message}}{{if .Link}}
+
+{{.Link}}{{end}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#3b7ddd">Now available</span></p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Item}}</p>
+<p style="margin:0 0 20px">You requested it, and it was downloaded: it can be played in the Library now.</p>
+{{if .Link}}<p style="margin:0"><a href="{{.Link}}" style="display:inline-block;background:#3b7ddd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">Play in the Library</a></p>{{end}}{{end}}

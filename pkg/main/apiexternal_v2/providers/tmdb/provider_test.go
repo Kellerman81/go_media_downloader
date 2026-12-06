@@ -143,3 +143,39 @@ func TestWithFallbackLanguage(t *testing.T) {
 		t.Error("nil provider")
 	}
 }
+
+// TestAuthByKeyKind: the API Read Access Token is sent as Bearer, the short
+// API Key as the api_key parameter (TMDB refuses it as Bearer), also for
+// the popular lists.
+func TestAuthByKeyKind(t *testing.T) {
+	const (
+		token  = "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJ4In0.c2ln"
+		apiKey = "0123456789abcdef0123456789abcdef"
+	)
+
+	var gotAuth, gotKey string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth, gotKey = r.Header.Get("Authorization"), r.URL.Query().Get("api_key")
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"results":[{"id":1,"title":"A"}]}`))
+	}))
+	defer srv.Close()
+
+	for _, c := range []struct{ key, auth, param string }{
+		{token, "Bearer " + token, ""},
+		{apiKey, "", apiKey},
+	} {
+		p := NewProviderWithConfig(base.ClientConfig{BaseURL: srv.URL + "/3", Timeout: 5 * time.Second}, c.key)
+
+		res, err := p.GetPopularMovies(context.Background(), 1)
+		if err != nil || res == nil || len(res.Results) != 1 || gotAuth != c.auth || gotKey != c.param {
+			t.Errorf("%.8s: auth %q key %q, %+v %v", c.key, gotAuth, gotKey, res, err)
+		}
+	}
+
+	if IsReadAccessToken(apiKey) || !IsReadAccessToken(token) || IsReadAccessToken("") {
+		t.Error("IsReadAccessToken")
+	}
+}

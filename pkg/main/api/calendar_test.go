@@ -267,6 +267,32 @@ func TestCalendarBooks(t *testing.T) {
 	}
 }
 
+// TestCalendarComics: comics show on their release date (Comic Vine
+// issues) with the publisher and a link to the issue.
+func TestCalendarComics(t *testing.T) {
+	useMediaConfig(t, config.MediaConfig{Comics: mediaGroup("Comics")})
+
+	day := time.Now().UTC().Format("2006-01-02")
+	for _, q := range []string{
+		"insert into dbcomics (id, title, series_name, number, publisher, comicvine_id, publish_date) values (1, 'Saga #2', 'Saga', '2', 'Image', '330001', '" + day + "')",
+		"insert into comics (id, dbcomic_id, listname) values (1, 1, 'Comics List')",
+	} {
+		if err := database.ExecNErr(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	events := calendarState{View: "week", Filter: "comics", Date: calDate(day)}.Events()
+	if len(events) != 1 || events[0].Type != "comic" || events[0].Network != "Image" ||
+		events[0].PosterURL != "/api/admin/library/cover/comic/1" ||
+		events[0].LibraryURL != "/api/admin/library?group=comic_Comics#comic/1" ||
+		len(
+			events[0].Links,
+		) != 1 || events[0].Links[0].URL != "https://comicvine.gamespot.com/issue/4000-330001/" {
+		t.Fatalf("comic events = %+v", events)
+	}
+}
+
 func TestCalendarExternalLinks(t *testing.T) {
 	audiobooks := mediaGroup("Audiobooks")
 	audiobooks[0].AudibleRegion = "de"
@@ -436,7 +462,7 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 		}
 	}
 
-	st := calendarState{View: "month", Filter: "all", Date: calDate(todayS)}
+	st := calendarState{View: "agenda", Filter: "all", Date: calDate(todayS)}
 	byTitle := map[string]calendarEvent{}
 
 	for _, e := range st.Events() {
@@ -471,20 +497,20 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 
 	// Filters: media group and genre. Within a group an event has only that
 	// group's entry and state.
-	ev := (calendarState{View: "month", Filter: "all", Date: st.Date, Group: "movie_DE"}).Events()
+	ev := (calendarState{View: "agenda", Filter: "all", Date: st.Date, Group: "movie_DE"}).Events()
 	if len(ev) != 2 || ev[0].Title != "Both" || !ev[0].Downloaded || ev[0].Partial ||
 		len(ev[0].Entries) != 1 ||
 		ev[1].Title != "Fresh One" {
 		t.Errorf("group filter DE: %+v", ev)
 	}
 
-	ev = (calendarState{View: "month", Filter: "all", Date: st.Date, Group: "movie_EN", OnlyMissing: true}).Events()
+	ev = (calendarState{View: "agenda", Filter: "all", Date: st.Date, Group: "movie_EN", OnlyMissing: true}).Events()
 	if len(ev) != 2 || ev[0].Title != "Both" || ev[0].Downloaded || !ev[0].Overdue ||
 		ev[0].ID != 3 {
 		t.Errorf("group filter EN: %+v", ev)
 	}
 
-	if ev := (calendarState{View: "month", Filter: "all", Date: st.Date, Genre: "horror"}).Events(); len(
+	if ev := (calendarState{View: "agenda", Filter: "all", Date: st.Date, Genre: "horror"}).Events(); len(
 		ev,
 	) != 1 ||
 		ev[0].Title != "Late One" {
@@ -502,17 +528,28 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 		t.Errorf("groups = %d of %d events", len(groups), calendarEventCount(groups))
 	}
 
-	// The page: group/genre selects, overdue search, the collapsed series.
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	asAdmin(c)
-	c.Request = httptest.NewRequest(http.MethodGet, "/?view=month&date="+todayS, nil)
-	CalendarContentHandler(c)
+	// The page: group/genre selects, overdue search (the agenda: it starts a
+	// week back, so the past days are in it on any date), the collapsed
+	// series (today's month).
+	page := func(view string) string {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		asAdmin(c)
+		c.Request = httptest.NewRequest(http.MethodGet, "/?view="+view+"&date="+todayS, nil)
+		CalendarContentHandler(c)
 
-	for _, want := range []string{"All media groups", "Any genre", `<option value="Horror">`, "Search overdue (2)", "girlsway ×3", "2 overdue", "1 partly downloaded", `{&#34;type&#34;:&#34;movie&#34;,&#34;id&#34;:3}`, "2 new since yesterday"} {
-		if !strings.Contains(plain(w.Body.String()), want) {
+		return plain(w.Body.String())
+	}
+
+	agenda := page("agenda")
+	for _, want := range []string{"All media groups", "Any genre", `<option value="Horror">`, "Search overdue (2)", "2 overdue", "1 partly downloaded", `{&#34;type&#34;:&#34;movie&#34;,&#34;id&#34;:3}`, "2 new since yesterday"} {
+		if !strings.Contains(agenda, want) {
 			t.Errorf("page lacks %q", want)
 		}
+	}
+
+	if month := page("month"); !strings.Contains(month, "girlsway ×3") {
+		t.Error(`month page lacks "girlsway ×3"`)
 	}
 
 	// Playlist of a downloaded episode and of a movie without files.

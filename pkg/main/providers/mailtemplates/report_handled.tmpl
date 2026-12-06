@@ -1,0 +1,8 @@
+{{- /* A file the account reported was removed. Fields: .Item .Searched (searched again) .Title .Message .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}report handled: {{.Item}}{{end}}
+
+{{define "text"}}{{.Message}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#198754">Report handled</span></p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Item}}</p>
+<p style="margin:0">The file you reported was removed{{if .Searched}} and is searched again: you get it in a better version as soon as one is found{{end}}. Thank you for telling us.</p>{{end}}

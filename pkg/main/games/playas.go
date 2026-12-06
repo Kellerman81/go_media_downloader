@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -134,6 +135,61 @@ func PlayAs(g *database.Game) System {
 	}
 
 	return sys
+}
+
+// playHosts are the systems whose games may also be tried in DOSBox or
+// Boxedwine (PlayOptions): their releases are often DOS or Windows ones.
+var playHosts = map[string]bool{"windows": true, "dos": true, "scummvm": true, "dreamm": true}
+
+// PlayOptions are the ways a game can be played in the browser: PlayAs
+// first (when it plays), then the other players it may start in - DOSBox
+// for a zip or unpacked folder, Boxedwine for a Windows-like system,
+// ScummVM for a ScummVM game. A choice other than the first is the
+// player's own risk: the game may not start there.
+func PlayOptions(g *database.Game) []System {
+	var out []System
+
+	add := func(s System) {
+		if s.Playable() &&
+			!slices.ContainsFunc(out, func(o System) bool { return o.Key() == s.Key() }) {
+			out = append(out, s)
+		}
+	}
+
+	add(PlayAs(g))
+
+	if !playHosts[g.System] {
+		return out
+	}
+
+	zipped := strings.EqualFold(filepath.Ext(g.Location), ".zip")
+	if (zipped || GameDir(g.Location) != "") && g.FileSize <= maxDOSZip {
+		add(SystemByID("dos"))
+	}
+
+	if g.System != "dos" && g.FileSize <= maxWindowsGame {
+		add(SystemByID("windows"))
+	}
+
+	if g.System == "scummvm" {
+		add(SystemByID("scummvm"))
+	}
+
+	return out
+}
+
+// PlayWith is the game played as the option key as (a PlayOptions Key); ""
+// or one not offered is PlayAs.
+func PlayWith(g *database.Game, as string) System {
+	if as != "" {
+		for _, s := range PlayOptions(g) {
+			if s.Key() == as {
+				return s
+			}
+		}
+	}
+
+	return PlayAs(g)
 }
 
 // contentFile is a file of a zip or folder whose system is looked for.

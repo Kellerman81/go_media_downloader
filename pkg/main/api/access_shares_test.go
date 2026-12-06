@@ -142,6 +142,119 @@ func TestAccountSharesMovies(t *testing.T) {
 	}
 }
 
+// TestAccountSharesItems: single titles and collections are alternatives
+// of each other and narrowed by the other filters.
+func TestAccountSharesItems(t *testing.T) {
+	shareTestMovies(t)
+
+	if err := database.ExecNErr(
+		"update dbmovies set collection_id = 77, collection_name = 'Toy Story Collection' where id in (1, 4)",
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	shrek := shareAccess(t, "shrek", nil, [3]string{"movie_EN", "title", "2"})
+	both := shareAccess(
+		t,
+		"both",
+		nil,
+		[3]string{"movie_EN", "title", "3"},
+		[3]string{"movie_EN", "collection", "77"},
+	)
+	old := shareAccess(
+		t,
+		"old",
+		nil,
+		[3]string{"movie_EN", "collection", "77"},
+		[3]string{"movie_EN", "year", "-2000"},
+	)
+	wrong := shareAccess(t, "wrong", nil, [3]string{"movie_EN", "artist", "1"})
+
+	for _, tc := range []struct {
+		acc  *userAccess
+		want []int
+	}{
+		{shrek, []int{2}},
+		{both, []int{1, 3, 4}}, // Alien, and the collection's Toy Story and Up
+		{old, []int{1}},        // the collection up to 2000
+		{wrong, nil},           // an artist share of a movie group shows nothing
+	} {
+		if got := visibleMovies(tc.acc); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: grid %v, want %v", tc.acc.Name, got, tc.want)
+		}
+	}
+
+	if k := libKindByType("movie"); !shrek.allowsEntry(k, 2) || shrek.allowsEntry(k, 1) {
+		t.Error("per-id checks don't follow the title share")
+	}
+
+	// The form: suggestions while typing, stored as the id, shown by name.
+	if got := shareValueOptions(
+		"movie_EN",
+		"title",
+		"shr",
+	); !slices.Equal(
+		got,
+		[]string{"Shrek (2001) #2"},
+	) {
+		t.Errorf("title suggestions %v", got)
+	}
+
+	if got := shareValueOptions(
+		"movie_EN",
+		"collection",
+		"toy",
+	); !slices.Equal(
+		got,
+		[]string{"Toy Story Collection #77"},
+	) {
+		t.Errorf("collection suggestions %v", got)
+	}
+
+	if v, problem := validShare("movie_EN", "title", "Shrek (2001) #2"); v != "2" || problem != "" {
+		t.Errorf("validShare title: %q %q", v, problem)
+	}
+
+	if _, problem := validShare("movie_EN", "title", "#99"); problem == "" {
+		t.Error("validShare accepts an unknown id")
+	}
+
+	if _, problem := validShare("movie_EN", "artist", "1"); problem == "" {
+		t.Error("validShare accepts an artist share of a movie group")
+	}
+
+	if got := shareValueLabel(
+		&database.AccountShare{MediaGroup: "movie_EN", Kind: "title", Value: "1"},
+	); got != "Toy Story (1995) #1" {
+		t.Errorf("label %q", got)
+	}
+
+	// The SQL of every kind's single titles runs.
+	for _, typ := range []string{"movie", "series", "album", "audiobook", "book", "comic"} {
+		for _, kind := range shareItemKinds {
+			g := &libGroup{
+				Name: "x", Kind: libKindByType(typ), Lists: []string{"L"},
+				Shares: []database.AccountShare{{Kind: kind, Value: "1"}},
+			}
+
+			cond, args := groupCond(g, "e")
+
+			var n int
+			if err := database.Getdb(false).
+				Get(&n, "SELECT count(*) FROM "+g.Kind.entryTable()+" e WHERE "+cond, args...); err != nil {
+				t.Errorf("%s/%s condition: %v", typ, kind, err)
+			}
+
+			if q := shareItemQuery(g, kind); q != "" {
+				var items []shareItem
+				if err := database.Getdb(false).Select(&items, q, "L", "%"); err != nil {
+					t.Errorf("%s/%s suggestions: %v", typ, kind, err)
+				}
+			}
+		}
+	}
+}
+
 func TestAccountSharesPictures(t *testing.T) {
 	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{Movies: mediaGroup("EN")}})
 	clearShareCache()

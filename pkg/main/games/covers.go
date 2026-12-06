@@ -118,6 +118,14 @@ func LookupCovers(ctx context.Context) {
 			break
 		}
 
+		// A system ScreenScraper has no id for here (download-only consoles):
+		// their covers come with the IGDB details.
+		if screenscraper.Systems[game.System] == 0 {
+			database.SetGameMatch(game.ID, 0, "-", "")
+
+			continue
+		}
+
 		crc, name, size, err := romIdentity(game.Location)
 		if err != nil {
 			database.SetGameMatch(game.ID, 0, "-", "")

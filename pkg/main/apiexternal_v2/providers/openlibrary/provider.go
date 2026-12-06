@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -106,6 +107,36 @@ func (p *Provider) SearchBooks(
 	}
 
 	return convertSearchResults(response.Docs), nil
+}
+
+// AuthorHit is an author of the author search: the key (OL229268A) and
+// what tells namesakes apart.
+type AuthorHit struct {
+	Key       string `json:"key"`
+	Name      string `json:"name"`
+	BirthDate string `json:"birth_date"`
+	TopWork   string `json:"top_work"`
+	WorkCount int    `json:"work_count"`
+}
+
+// SearchAuthors finds authors by name, the one with the most works first.
+func (p *Provider) SearchAuthors(ctx context.Context, name string, limit int) ([]AuthorHit, error) {
+	var response struct {
+		Docs []AuthorHit `json:"docs"`
+	}
+
+	endpoint := fmt.Sprintf(
+		"/search/authors.json?q=%s&limit=%d",
+		url.QueryEscape(logger.LuceneEscape(name)),
+		limit,
+	)
+	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
+		return nil, err
+	}
+
+	slices.SortStableFunc(response.Docs, func(a, b AuthorHit) int { return b.WorkCount - a.WorkCount })
+
+	return response.Docs, nil
 }
 
 // SearchByISBN searches for a book by ISBN.

@@ -887,6 +887,28 @@ func getDropdownOptionByID(tableName, fieldName string, id *int) *map[string]any
 			return createSelect2OptionPtr(result[0].Num, result[0].Str)
 		}
 
+	case "dbcomics":
+		result := database.GetrowsN[database.DbstaticOneStringOneUInt](
+			false,
+			1,
+			"SELECT title, id FROM dbcomics WHERE id = ?",
+			id,
+		)
+		if len(result) > 0 {
+			return createSelect2OptionPtr(result[0].Num, result[0].Str)
+		}
+
+	case "comics":
+		result := database.GetrowsN[database.DbstaticOneStringOneUInt](
+			false,
+			1,
+			"SELECT dbcomics.title || ' - ' || comics.listname, comics.id FROM comics LEFT JOIN dbcomics ON comics.dbcomic_id = dbcomics.id WHERE comics.id = ?",
+			id,
+		)
+		if len(result) > 0 {
+			return createSelect2OptionPtr(result[0].Num, result[0].Str)
+		}
+
 	// Audiobook tables
 	case "dbaudiobooks":
 		if audiobook, err := database.Structscan[database.Dbaudiobook](
@@ -1095,8 +1117,17 @@ func renderTableEditForm(
 		fieldName := "field-" + col
 		displayName := getColumnDisplayName(col)
 
+		// The qualities' type is one of qualityTypes.
+		fieldCol := col
+		if table == "qualities" && col == "type" {
+			fieldCol = "quality_type"
+		}
+
 		// Generate field based on type and special cases
-		formNodes = append(formNodes, generateFormField(col, fieldName, displayName, fieldData))
+		formNodes = append(
+			formNodes,
+			generateFormField(fieldCol, fieldName, displayName, fieldData),
+		)
 	}
 
 	// Add save button to form

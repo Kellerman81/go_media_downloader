@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -22,6 +24,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	_ "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/audiobooks" // Register audiobook handler
 	_ "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/books"      // Register book handler
+	_ "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/comics"     // Register comic handler
 	_ "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/movies"     // Register movie handler
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/mtstrings"
 	_ "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/music" // Register music handler
@@ -310,6 +313,20 @@ func (s *ConfigSearcher) MediaSearch(
 
 	s.setQualityConfig(&p.e.Quality)
 
+	// wait_for_home_release: a scheduled search of a movie waits for its
+	// digital or disc release.
+	if downloadentries && cfgp.IsType == config.MediaTypeMovie && s.Quality != nil &&
+		s.Quality.WaitForHomeRelease {
+		if from, wait := homeReleaseWait(p.e.Dbid, s.Quality, time.Now()); wait {
+			logger.Logtype("debug", 0).
+				Uint(logger.StrID, mediaid).
+				Str("from", from.Format("2006-01-02")).
+				Msg("Skipped search - waiting for the home release (wait_for_home_release)")
+
+			return nil
+		}
+	}
+
 	nzbID := handler.GetNzbIDP(&p.e)
 
 	// Use audio priority for audio types, video priority for video types
@@ -498,9 +515,20 @@ func (s *ConfigSearcher) searchindexers(ctx context.Context, userss bool, p *sea
 				return
 			}
 
+			// failed_indexer_block_time: an indexer that failed lately waits.
+			if s.isIndexerBlocked(&indcfg.URL) {
+				logger.Logtype("debug", 2).
+					Str(logger.StrIndexer, indcfg.Name).
+					Msg("Skipping indexer - failed within failed_indexer_block_time")
+
+				return
+			}
+
 			err := s.executeSearch(ctx, p, indcfg)
 			if err == nil {
 				atomic.CompareAndSwapInt32(&s.Done, 0, 1)
+			} else {
+				recordIndexerFail(ctx, &indcfg.URL, err)
 			}
 		})
 	}
@@ -742,6 +770,11 @@ func (s *ConfigSearcher) Download() {
 		return
 	}
 
+	preferProtocolFirst(
+		s.Accepted,
+		func(e *apiexternal_v2.Nzbwithprio) *config.QualityConfig { return s.getentryquality(&e.Info) },
+	)
+
 	for idx := range s.Accepted {
 		if s.checkdownloaded(idx) {
 			continue
@@ -761,6 +794,44 @@ func (s *ConfigSearcher) Download() {
 		}
 
 		qualcfg := s.getentryquality(&entry.Info)
+
+		// wait_for_cutoff_hours: the best release is below the cutoff and
+		// the first one appeared too recently - wait for a better one.
+		if until, wait := s.waitForCutoff(entry, qualcfg); wait {
+			logger.Logtype("info", 0).
+				Str(logger.StrTitle, entry.NZB.Title).
+				Int(logger.StrPriority, entry.Info.Priority).
+				Time("until", until).
+				Msg("Download held back: waiting for a release reaching the cutoff (wait_for_cutoff_hours)")
+
+			s.downloadedMap[acceptedMediaID(s.Cfgp.IsType, entry)] = struct{}{}
+
+			continue
+		}
+
+		// prefer_protocol_wait_hours: a release of the other protocol waits
+		// for one of the preferred protocol.
+		if until, wait := s.waitForProtocol(entry, qualcfg); wait {
+			logger.Logtype("info", 0).
+				Str(logger.StrTitle, entry.NZB.Title).
+				Str("preferred", qualcfg.PreferProtocol).
+				Time("until", until).
+				Msg("Download held back: waiting for a release of the preferred protocol (prefer_protocol_wait_hours)")
+
+			s.downloadedMap[acceptedMediaID(s.Cfgp.IsType, entry)] = struct{}{}
+
+			continue
+		}
+
+		// check_nzb_contents: a release without a size gets the NZB's, a
+		// release with blocked files is passed over for the next one.
+		if reason := s.checkNzbContents(entry, qualcfg); reason != "" {
+			entry.Reason = reason
+			s.logdenied("", entry)
+
+			continue
+		}
+
 		if qualcfg == nil {
 			logger.Logtype("info", 5).
 				Uint(logger.StrSeries, s.Cfgp.IsType).
@@ -790,6 +861,8 @@ func (s *ConfigSearcher) Download() {
 			err = downloader.DownloadSeriesEpisode(s.Cfgp, entry)
 		case config.MediaTypeBook:
 			err = downloader.DownloadBook(s.Cfgp, entry)
+		case config.MediaTypeComic:
+			err = downloader.DownloadComic(s.Cfgp, entry)
 		case config.MediaTypeAudiobook:
 			err = downloader.DownloadAudiobook(s.Cfgp, entry)
 		case config.MediaTypeMusic:
@@ -812,6 +885,259 @@ func (s *ConfigSearcher) Download() {
 	}
 }
 
+// homeReleaseWait reports whether the missing search of a dbmovies row
+// waits for its home release, and from when it searches: the earliest
+// digital or physical release less home_release_days_before, else the
+// theatrical release plus theatrical_to_home_days (without dates: no wait).
+func homeReleaseWait(dbmovieID uint, q *config.QualityConfig, now time.Time) (time.Time, bool) {
+	var digital, physical, theatrical string
+
+	database.GetdatarowArgs(
+		"select coalesce(digital_release, ''), coalesce(physical_release, ''), coalesce(substr(release_date, 1, 10), '') from dbmovies where id = ?",
+		&dbmovieID,
+		&digital,
+		&physical,
+		&theatrical,
+	)
+
+	return homeReleaseFrom(digital, physical, theatrical, q, now)
+}
+
+// homeReleaseFrom is homeReleaseWait on the dates.
+func homeReleaseFrom(
+	digital, physical, theatrical string,
+	q *config.QualityConfig,
+	now time.Time,
+) (time.Time, bool) {
+	home := ""
+	for _, d := range []string{digital, physical} {
+		if len(d) == 10 && (home == "" || d < home) {
+			home = d
+		}
+	}
+
+	var from time.Time
+
+	switch {
+	case home != "":
+		t, err := time.Parse("2006-01-02", home)
+		if err != nil {
+			return time.Time{}, false
+		}
+
+		from = t.AddDate(0, 0, -int(q.HomeReleaseDaysBefore))
+
+	case q.TheatricalToHomeDays > 0 && len(theatrical) == 10:
+		t, err := time.Parse("2006-01-02", theatrical)
+		if err != nil {
+			return time.Time{}, false
+		}
+
+		from = t.AddDate(0, 0, int(q.TheatricalToHomeDays))
+
+	default:
+		return time.Time{}, false
+	}
+
+	return from, now.Before(from)
+}
+
+// defaultBlockedReleaseFiles mark fake or harmful releases when
+// blocked_release_files is empty.
+var defaultBlockedReleaseFiles = []string{
+	".exe",
+	".lnk",
+	".scr",
+	".bat",
+	".cmd",
+	".vbs",
+	".js",
+	".msi",
+	".com",
+	".pif",
+}
+
+// rejectedNZBs are the releases check_nzb_contents rejected (by download
+// URL, with the reason), so later searches don't fetch them again.
+var rejectedNZBs sync.Map
+
+// checkNzbContents reads the NZB of a Usenet release before it is sent
+// (check_nzb_contents): the reason to pass it over, "" to send it. A
+// release without a size takes the NZB's, which must fit the path's size
+// limits. An NZB that can't be read doesn't stop the download.
+func (s *ConfigSearcher) checkNzbContents(
+	entry *apiexternal_v2.Nzbwithprio,
+	qualcfg *config.QualityConfig,
+) string {
+	if qualcfg == nil || !qualcfg.CheckNzbContents || entry.NZB.IsTorrent ||
+		entry.NZB.DownloadURL == "" ||
+		entry.NZB.Indexer == nil {
+		return ""
+	}
+
+	if r, ok := rejectedNZBs.Load(entry.NZB.DownloadURL); ok {
+		return r.(string)
+	}
+
+	contents, err := providers.EnsureIndexer(entry.NZB.Indexer).
+		FetchNZB(context.Background(), logger.Checkhtmlentities(entry.NZB.DownloadURL))
+	if err != nil {
+		logger.Logtype("warn", 0).Err(err).Str(logger.StrTitle, entry.NZB.Title).
+			Msg("NZB contents not checked: the NZB couldn't be read")
+
+		return ""
+	}
+
+	reason := nzbContentsReason(contents, qualcfg.BlockedReleaseFiles)
+
+	if reason == "" && entry.NZB.Size == 0 && contents.Size > 0 {
+		entry.NZB.Size = contents.Size
+		if s.filterSizeNzbs(entry) {
+			reason = "size from the NZB outside the path's limits"
+		}
+	}
+
+	if reason != "" {
+		rejectedNZBs.Store(entry.NZB.DownloadURL, reason)
+	}
+
+	return reason
+}
+
+// nzbContentsReason is why an NZB's files make a release unwanted ("" none).
+func nzbContentsReason(contents newznab.NZBContents, blocked []string) string {
+	if len(blocked) == 0 {
+		blocked = defaultBlockedReleaseFiles
+	}
+
+	for _, f := range contents.Files {
+		ext := strings.ToLower(filepath.Ext(f))
+		if ext != "" && logger.SlicesContainsI(blocked, ext) {
+			return "the NZB contains " + filepath.Base(f) + " (blocked_release_files)"
+		}
+	}
+
+	return ""
+}
+
+// waitForCutoff reports whether the download of entry (the best accepted
+// release of its media) waits for one reaching the quality's cutoff, and
+// until when: wait_for_cutoff_hours after the oldest accepted release of
+// the same media appeared. Releases without a publish date don't wait.
+func (s *ConfigSearcher) waitForCutoff(
+	entry *apiexternal_v2.Nzbwithprio,
+	qualcfg *config.QualityConfig,
+) (time.Time, bool) {
+	if qualcfg == nil || qualcfg.WaitForCutoffHours == 0 ||
+		parser.ComparablePriority(&entry.Info, s.Cfgp) >= qualcfg.CutoffPriority {
+		return time.Time{}, false
+	}
+
+	mid := acceptedMediaID(s.Cfgp.IsType, entry)
+
+	var first time.Time
+
+	for i := range s.Accepted {
+		pub := s.Accepted[i].NZB.PubDate
+		if pub.IsZero() || acceptedMediaID(s.Cfgp.IsType, &s.Accepted[i]) != mid {
+			continue
+		}
+
+		if first.IsZero() || pub.Before(first) {
+			first = pub
+		}
+	}
+
+	if first.IsZero() {
+		return time.Time{}, false
+	}
+
+	until := first.Add(time.Duration(qualcfg.WaitForCutoffHours) * time.Hour)
+
+	return until, time.Now().Before(until)
+}
+
+// releaseProtocol is a release's protocol: usenet or torrent.
+func releaseProtocol(entry *apiexternal_v2.Nzbwithprio) string {
+	if entry.NZB.IsTorrent {
+		return "torrent"
+	}
+
+	return "usenet"
+}
+
+// preferProtocolFirst moves the releases of their quality's prefer_protocol
+// before the others (each part keeps its order): Download takes the first
+// release per media, so the preferred protocol is tried first.
+func preferProtocolFirst(
+	accepted []apiexternal_v2.Nzbwithprio,
+	qualityOf func(*apiexternal_v2.Nzbwithprio) *config.QualityConfig,
+) {
+	preferred := make([]bool, len(accepted))
+	found := false
+
+	for i := range accepted {
+		q := qualityOf(&accepted[i])
+		if q != nil && q.PreferProtocol != "" &&
+			strings.EqualFold(q.PreferProtocol, releaseProtocol(&accepted[i])) {
+			preferred[i], found = true, true
+		}
+	}
+
+	if !found {
+		return
+	}
+
+	ordered := make([]apiexternal_v2.Nzbwithprio, 0, len(accepted))
+
+	for _, first := range []bool{true, false} {
+		for i := range accepted {
+			if preferred[i] == first {
+				ordered = append(ordered, accepted[i])
+			}
+		}
+	}
+
+	copy(accepted, ordered)
+}
+
+// waitForProtocol reports whether a release of the protocol its quality
+// doesn't prefer waits, and until when: prefer_protocol_wait_hours after
+// the oldest such release of the same media appeared.
+func (s *ConfigSearcher) waitForProtocol(
+	entry *apiexternal_v2.Nzbwithprio,
+	qualcfg *config.QualityConfig,
+) (time.Time, bool) {
+	if qualcfg == nil || qualcfg.PreferProtocol == "" || qualcfg.PreferProtocolWaitHours == 0 ||
+		strings.EqualFold(qualcfg.PreferProtocol, releaseProtocol(entry)) {
+		return time.Time{}, false
+	}
+
+	mid := acceptedMediaID(s.Cfgp.IsType, entry)
+
+	var first time.Time
+
+	for i := range s.Accepted {
+		pub := s.Accepted[i].NZB.PubDate
+		if pub.IsZero() || acceptedMediaID(s.Cfgp.IsType, &s.Accepted[i]) != mid ||
+			releaseProtocol(&s.Accepted[i]) != releaseProtocol(entry) {
+			continue
+		}
+
+		if first.IsZero() || pub.Before(first) {
+			first = pub
+		}
+	}
+
+	if first.IsZero() {
+		return time.Time{}, false
+	}
+
+	until := first.Add(time.Duration(qualcfg.PreferProtocolWaitHours) * time.Hour)
+
+	return until, time.Now().Before(until)
+}
+
 // acceptedMediaID returns the media ID Download keys on for the given media type.
 func acceptedMediaID(isType uint, entry *apiexternal_v2.Nzbwithprio) uint {
 	switch isType {
@@ -821,6 +1147,8 @@ func acceptedMediaID(isType uint, entry *apiexternal_v2.Nzbwithprio) uint {
 		return entry.NzbepisodeID
 	case config.MediaTypeBook:
 		return entry.NzbbookID
+	case config.MediaTypeComic:
+		return entry.NzbcomicID
 	case config.MediaTypeAudiobook:
 		return entry.NzbaudiobookID
 	case config.MediaTypeMusic:
@@ -1300,6 +1628,21 @@ func (*ConfigSearcher) isIndexerBlocked(url *string) bool {
 		"select count() from indexer_fails where last_fail > ? and indexer = ?",
 		&intval, url,
 	) >= 1
+}
+
+// recordIndexerFail notes a failed indexer query in indexer_fails (what
+// isIndexerBlocked reads), not for no results, a rate limit or a cancel.
+func recordIndexerFail(ctx context.Context, url *string, err error) {
+	if err == nil || *url == "" || ctx.Err() != nil || errors.Is(err, logger.Errnoresults) ||
+		errors.Is(
+			err,
+			logger.ErrToWait,
+		) || errors.Is(err, logger.ErrDisabled) || isRateLimitError(err) ||
+		errors.Is(err, context.Canceled) {
+		return
+	}
+
+	database.RecordIndexerFail(url)
 }
 
 // findIndexerConfig searches for an indexer configuration in the Quality.Indexer slice
@@ -2081,6 +2424,10 @@ func GetpriobyfilesAudio(
 		score = func(i int) int { return parser.BookFormatPriority(arr[i].Format) }
 	}
 
+	if isType == config.MediaTypeComic {
+		score = func(i int) int { return parser.ComicFormatPriority(arr[i].Format) }
+	}
+
 	return calcPrioFromFiles(len(arr), wantedprio, getold, score,
 		func(i int) string { return arr[i].Location },
 	)
@@ -2228,6 +2575,8 @@ func (s *ConfigSearcher) getentryquality(entry *database.ParseInfo) *config.Qual
 		return database.GetMediaQualityConfig(s.Cfgp, &entry.AudiobookID)
 	case entry.BookID != 0:
 		return database.GetMediaQualityConfig(s.Cfgp, &entry.BookID)
+	case entry.ComicID != 0:
+		return database.GetMediaQualityConfig(s.Cfgp, &entry.ComicID)
 	default:
 		return nil
 	}

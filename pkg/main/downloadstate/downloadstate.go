@@ -59,6 +59,7 @@ var kinds = []kind{
 	{config.MediaTypeMovie, "movie_histories", "movie_id", "movies", true},
 	{config.MediaTypeSeries, "serie_episode_histories", "serie_episode_id", "serie_episodes", true},
 	{config.MediaTypeBook, "book_histories", "book_id", "books", false},
+	{config.MediaTypeComic, "comic_histories", "comic_id", "comics", false},
 	{config.MediaTypeAudiobook, "audiobook_histories", "audiobook_id", "audiobooks", false},
 	{config.MediaTypeMusic, "album_histories", "album_id", "albums", false},
 }

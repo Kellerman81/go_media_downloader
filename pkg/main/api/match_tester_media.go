@@ -51,6 +51,13 @@ var mtKinds = []*mtKind{
 		FileNoun:   "episode",
 	},
 	{
+		Key:        "comic",
+		Label:      "Comics",
+		Subtitle:   "Run the comic lookup read-only over import folders, compare what the structure job picks with every comic of the series in the database and every series Comic Vine and AniList know by its name, see the rename, and organize the files you pick with the comic you pick. Nothing is written until you process an entry.",
+		FolderNoun: "folders",
+		FileNoun:   "comic",
+	},
+	{
 		Key:        "book",
 		Label:      "Books",
 		Subtitle:   "Run the book lookup read-only over import folders, compare what the structure job picks with every candidate from the database and OpenLibrary, see the rename, and organize the files you pick with the book you pick. Nothing is written until you process an entry.",
@@ -72,8 +79,10 @@ func mtKindOf(isType uint) *mtKind {
 		return mtKinds[1]
 	case config.MediaTypeSeries:
 		return mtKinds[2]
-	case config.MediaTypeBook:
+	case config.MediaTypeComic:
 		return mtKinds[3]
+	case config.MediaTypeBook:
+		return mtKinds[4]
 	}
 
 	return nil
@@ -97,6 +106,8 @@ func (k *mtKind) configs() []string {
 		lists = [][]config.MediaTypeConfig{media.Series}
 	case "book":
 		lists = [][]config.MediaTypeConfig{media.Books}
+	case "comic":
+		lists = [][]config.MediaTypeConfig{media.Comics}
 	}
 
 	var out []string
@@ -467,7 +478,9 @@ func renderMTMediaDetail(
 		)
 	}
 
-	extraHead := map[uint]string{config.MediaTypeSeries: "Episodes", config.MediaTypeBook: "Author"}[q.IsType]
+	extraHead := map[uint]string{
+		config.MediaTypeSeries: "Episodes", config.MediaTypeBook: "Author", config.MediaTypeComic: "Publisher",
+	}[q.IsType]
 
 	candRows := make([]gomponents.Node, 0, len(p.Set.Candidates))
 	for _, c := range p.Set.Candidates {
@@ -489,7 +502,7 @@ func renderMTMediaDetail(
 				extra = "after import"
 			}
 
-		case config.MediaTypeBook:
+		case config.MediaTypeBook, config.MediaTypeComic:
 			extra = c.Author
 		}
 

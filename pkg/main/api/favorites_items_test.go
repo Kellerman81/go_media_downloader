@@ -1,0 +1,70 @@
+package api
+
+import (
+	"testing"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+)
+
+// TestItemFavorites: favorites are per account; an admin starts with the
+// shared ones of before; a whole-settings save keeps the server's lists;
+// the games grid filters and marks the account's.
+func TestItemFavorites(t *testing.T) {
+	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{
+		Movies: mediaGroup("EN"),
+		Games:  []config.MediaTypeConfig{{Name: "retro"}},
+	}})
+
+	for _, q := range []string{
+		"insert into users (username, password_hash, role) values ('boss', 'x', 'admin'), ('anna', 'x', 'user')",
+		"insert into games (id, media_group, system, location, title, favorite) values (1, 'retro', 'snes', '/a', 'A', 1), (2, 'retro', 'snes', '/b', 'B', 0)",
+	} {
+		if err := database.ExecNErr(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got := itemFavorites("boss", favGamesKey); len(got) != 1 || got[0] != 1 {
+		t.Errorf("admin starts with the shared favorites: %v", got)
+	}
+
+	if got := itemFavorites("anna", favGamesKey); len(got) != 0 {
+		t.Errorf("account starts empty: %v", got)
+	}
+
+	if err := setItemFavorites("anna", favGamesKey, []uint{2}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	if s := itemFavoriteSet("anna", favGamesKey); !s[2] || s[1] {
+		t.Errorf("anna's favorites: %v", s)
+	}
+
+	// A page's stale settings copy doesn't change the lists.
+	obj := map[string]any{favGamesKey: "[]", "theme": "dark"}
+	keepOwnedSettings("anna", obj)
+
+	if obj[favGamesKey] != "[2]" || obj["theme"] != "dark" {
+		t.Errorf("kept settings: %v", obj)
+	}
+
+	rows := gameRows(
+		gameQuery{Group: "retro", Fav: true, User: "anna", Hidden: true, Variants: true},
+	)
+	if len(rows) != 1 || rows[0].ID != 2 || !rows[0].Favorite {
+		t.Errorf("anna's favorite games: %+v", rows)
+	}
+
+	if rows := gameRows(
+		gameQuery{Group: "retro", Fav: true, User: "boss", Hidden: true, Variants: true},
+	); len(rows) != 1 ||
+		rows[0].ID != 1 {
+		t.Errorf("boss's favorite games: %+v", rows)
+	}
+
+	_ = setItemFavorites("anna", favGamesKey, []uint{2}, false)
+	if len(itemFavorites("anna", favGamesKey)) != 0 {
+		t.Error("removed favorite kept")
+	}
+}

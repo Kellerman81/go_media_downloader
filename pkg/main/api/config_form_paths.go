@@ -103,6 +103,18 @@ func renderPathsConfigSections(
 					Value:   configv.AllowedBookExtensionsNoRename,
 					Options: nil,
 				},
+				{
+					Name:    "AllowedComicExtensions",
+					Type:    "array",
+					Value:   configv.AllowedComicExtensions,
+					Options: nil,
+				},
+				{
+					Name:    "AllowedComicExtensionsNoRename",
+					Type:    "array",
+					Value:   configv.AllowedComicExtensionsNoRename,
+					Options: nil,
+				},
 				{Name: "Blocked", Type: "array", Value: configv.Blocked, Options: nil},
 			}, group, comments, displayNames, accordionId),
 
@@ -237,6 +249,7 @@ func renderPathsConfig(configv []config.PathsConfig, csrfToken string) gomponent
 		AddEndpoint:    "/api/manage/paths/form",
 		FormContainer:  "pathsContainer",
 		SubmitEndpoint: "/api/admin/config/path/update",
+		TypeFilter:     true,
 	}
 
 	return renderGenericConfigSection(

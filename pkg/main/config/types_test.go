@@ -165,3 +165,27 @@ func TestQualityIndexerLookups(t *testing.T) {
 		}
 	}
 }
+
+// TestTitleRegionAllowed: empty allows all, UK matches IMDb's and Trakt's GB.
+func TestTitleRegionAllowed(t *testing.T) {
+	for _, tc := range []struct {
+		langs  []string
+		region string
+		want   bool
+	}{
+		{nil, "FR", true},
+		{[]string{"US", "UK"}, "GB", true},
+		{[]string{"US", "UK"}, "gb", true},
+		{[]string{"US", "UK"}, "us", true},
+		{[]string{"US", "UK"}, "DE", false},
+		{[]string{"GB"}, "UK", false},
+	} {
+		c := &MediaTypeConfig{
+			MetadataTitleLanguages:    tc.langs,
+			MetadataTitleLanguagesLen: len(tc.langs),
+		}
+		if got := c.TitleRegionAllowed(tc.region); got != tc.want {
+			t.Errorf("%v %q: %v", tc.langs, tc.region, got)
+		}
+	}
+}

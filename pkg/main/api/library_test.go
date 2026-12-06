@@ -257,7 +257,7 @@ func TestLibrarySorts(t *testing.T) {
 	// Random: a seed gives a stable order, and the pages hold every entry once.
 	seen := map[string]bool{}
 	for _, page := range []string{"1", "2"} {
-		for _, title := range titles("group=movie_EN&filter=all&sort=random&seed=4242&page=" + page) {
+		for _, title := range titles("group=movie_EN&filter=all&sort=random&seed=4242&size=30&page=" + page) {
 			if seen[title] {
 				t.Errorf("%s on two pages", title)
 			}
@@ -268,6 +268,15 @@ func TestLibrarySorts(t *testing.T) {
 
 	if len(seen) != 50 {
 		t.Errorf("random pages show %d of 50 entries", len(seen))
+	}
+
+	// A page past the end shows the last one.
+	if got := titles(
+		"group=movie_EN&filter=all&sort=random&seed=4242&size=30&page=9",
+	); len(
+		got,
+	) != 20 {
+		t.Errorf("page past the end: %d entries", len(got))
 	}
 
 	a, b := titles(
@@ -313,6 +322,8 @@ func TestLibraryExtraFilters(t *testing.T) {
 		"update dbmovies set genres = 'Comedy,Action' where id = 9",
 		"update dbmovies set overview = '' where id = 10",
 		"insert into movie_files (movie_id, dbmovie_id, location, resolution_id) values (5, 5, '/x/5.mkv', 6), (8, 8, '/x/8.mkv', 5)",
+		"insert into media_cast (kind, db_id, position, person_id, name) values ('movie', 3, 0, 1, 'Ann Actor'), " +
+			"('movie', 9, 0, 1, 'Ann Actor'), ('movie', 5, 0, 2, 'Ben B')",
 	} {
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
@@ -329,12 +340,22 @@ func TestLibraryExtraFilters(t *testing.T) {
 	}
 
 	for query, want := range map[string]string{
-		"genre=Horror":                     "3",
-		"genre=Action":                     "3", // "Action, Horror" and "Comedy,Action"
-		"genre=Act":                        "0", // whole genres only
+		"genre=Horror":          "3",
+		"genre=Action":          "3", // "Action, Horror" and "Comedy,Action"
+		"genre=Act":             "0", // whole genres only
+		"genre=Comedy%2CHorror": "4", // several: any of them
+		// The advanced filters (the exports'): several values are alternatives.
+		"years=2010-2014%2C2018":           "6",
+		"years=-2002":                      "2",
+		"people=ann+actor%7CBen+B":         "3",
+		"folders=%2Fx":                     "2",
+		"folders=%2Fx%2F&years=2008":       "1",
+		"people=Ann+Actor&genre=Comedy":    "1", // movie 9
 		"genre=Horror&year_from=2006":      "1", // movie 8 (2008)
 		"year_from=2010&year_to=2019":      "10",
 		"res=6":                            "1",
+		"res=6%2C5":                        "2", // several: any of them
+		"res=5%2Cx%2C-1":                   "1", // junk left out
 		"list=EN+List":                     "50",
 		"list=Other":                       "50", // not a list of the group: ignored
 		"filter=incomplete&year_from=2010": "1",
@@ -354,11 +375,40 @@ func TestLibraryExtraFilters(t *testing.T) {
 		}
 	}
 
+	// Several lists: entries of any of them; one not of the group is left out.
+	if err := database.ExecNErr("update movies set listname = 'Second List' where id in (1, 2)"); err != nil {
+		t.Fatal(err)
+	}
+
+	two := *libGroupByName("movie_EN")
+	two.Lists = []string{"EN List", "Second List"}
+
+	inLists := func(lists string) int {
+		where, args := libWhere(&two, libQuery{Group: "movie_EN", Filter: "all", List: lists})
+
+		return len(database.GetrowsN[int](false, 100,
+			"SELECT id FROM (SELECT "+two.Kind.Select+" FROM "+two.Kind.From+") e WHERE "+where, args...))
+	}
+
+	if a, b, both, other := inLists("Second List"), inLists("EN List"), inLists("EN List|second list"),
+		inLists("Second List|Other"); a != 2 || b != 48 || both != 50 || other != 2 {
+		t.Errorf("lists: second %d, EN %d, both %d, second|other %d", a, b, both, other)
+	}
+
+	out := renderComponentToString(renderLibraryExtraFilters(&two, libQuery{List: "EN List|Second List"}))
+	if !strings.Contains(out, `<input type="hidden" name="list" value="EN List|Second List">`) ||
+		!strings.Contains(out, `value="Second List" checked`) {
+		t.Errorf("list picker:\n%s", out)
+	}
+
 	// The second filter row offers the genres and the resolutions in use.
 	g := libGroupByName("movie_EN")
-	out := renderComponentToString(renderLibraryExtraFilters(g, libQuery{Genre: "Horror"}))
+	out = renderComponentToString(renderLibraryExtraFilters(g, libQuery{Genre: "Horror"}))
 
-	for _, want := range []string{`name="genre"`, `<option value="Horror" selected>`, `<option value="Comedy">`, `name="res"`, `name="year_from"`} {
+	for _, want := range []string{
+		`<input type="hidden" name="genre" value="Horror">`, `value="Horror" checked`, `value="Comedy" onchange`,
+		`<input type="hidden" name="res" value="">`, `name="year_from"`,
+	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("filter row lacks %s:\n%s", want, out)
 		}
@@ -780,5 +830,200 @@ func TestLibraryContinueRows(t *testing.T) {
 
 	if code, _ := get("movie_EN"); code != http.StatusNotFound {
 		t.Errorf("other group: %d", code)
+	}
+}
+
+// TestLibraryAgeFilter: the age filter shows the titles rated up to the
+// chosen age; an age-limited account is offered (and gets) only the ages up
+// to its limit.
+func TestLibraryAgeFilter(t *testing.T) {
+	shareTestMovies(t)
+	clearAgeCache()
+	t.Cleanup(clearAgeCache)
+
+	// Toy Story 0, Shrek 6, Alien 16, Up not known, Cars 0.
+	for _, q := range []string{
+		"update dbmovies set age_min = 0 where id in (1, 5)",
+		"update dbmovies set age_min = 6 where id = 2",
+		"update dbmovies set age_min = 16 where id = 3",
+	} {
+		if err := database.ExecNErr(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ids := func(acc *userAccess, age string) []int {
+		q := libQueryOf(
+			url.Values{"group": {"movie_EN"}, "filter": {"all"}, "age": {age}},
+			acc,
+			"en",
+		)
+		g := libGroupByName(q.Group)
+		where, args := libWhere(g, q)
+
+		return database.GetrowsN[int](
+			false,
+			10,
+			"SELECT id FROM (SELECT "+g.Kind.Select+" FROM "+g.Kind.From+") e WHERE "+where+" ORDER BY id",
+			args...)
+	}
+
+	free := shareAccess(t, "free", []string{"movie_EN"})
+	if got := ids(free, "6"); !slices.Equal(got, []int{1, 2, 5}) {
+		t.Errorf("up to 6: %v", got)
+	}
+
+	if got := ids(free, ""); len(got) != 5 {
+		t.Errorf("any age: %v", got)
+	}
+
+	kid := shareAccess(t, "free", []string{"movie_EN"})
+	kid.AgeLimited, kid.MaxAge = true, 12
+
+	// 16 is above the limit: ignored, the limit still applies.
+	if got := ids(kid, "16"); !slices.Equal(got, []int{1, 2, 5}) {
+		t.Errorf("limited, up to 16: %v", got)
+	}
+
+	q := libQueryOf(url.Values{"group": {"movie_EN"}}, kid, "en")
+	out := renderComponentToString(renderLibraryExtraFilters(libGroupByName(q.Group), q))
+
+	if !strings.Contains(out, `name="age"`) || !strings.Contains(out, `value="12"`) ||
+		strings.Contains(out, `value="16"`) {
+		t.Errorf("age options of a limited account: %s", out)
+	}
+}
+
+// TestLibraryPageLastGroup: without a group the page opens the one last
+// shown in this browser (its cookie) when the account may see it, else the
+// first; the account's shares apply to the group it opens.
+func TestLibraryPageLastGroup(t *testing.T) {
+	shareTestMovies(t)
+	gin.SetMode(gin.TestMode)
+
+	page := func(s *Session, cookie string) string {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set("session", s)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/library?filter=all", nil)
+
+		if cookie != "" {
+			c.Request.AddCookie(&http.Cookie{Name: libGroupCookie, Value: cookie})
+		}
+
+		LibraryPage(c)
+
+		return w.Body.String()
+	}
+
+	both := &Session{
+		UserID: "anna",
+		Role:   database.RoleUser,
+		Groups: []string{"movie_EN", "serie_DE"},
+	}
+
+	if body := page(both, "serie_DE"); !strings.Contains(body, `name="group" value="serie_DE"`) {
+		t.Error("the remembered group isn't opened")
+	}
+
+	if body := page(both, ""); !strings.Contains(body, `name="group" value="movie_EN"`) {
+		t.Error("without a cookie: not the first group")
+	}
+
+	onlyEN := &Session{UserID: "bert", Role: database.RoleUser, Groups: []string{"movie_EN"}}
+	if body := page(onlyEN, "serie_DE"); !strings.Contains(body, `name="group" value="movie_EN"`) {
+		t.Error("a remembered group the account may not see is opened")
+	}
+
+	// A share of the first group: only its animated movies, also when the
+	// page picks the group itself.
+	shareAccess(t, "kid", nil, [3]string{"movie_EN", "genre", "animation"})
+
+	body := page(&Session{UserID: "kid", Role: database.RoleUser}, "")
+	if !strings.Contains(body, "Toy Story") || strings.Contains(body, "Alien") {
+		t.Errorf(
+			"shared part of the default group: %v %v",
+			strings.Contains(body, "Toy Story"),
+			strings.Contains(body, "Alien"),
+		)
+	}
+}
+
+// TestLibWatchToggle: the cover's switch of a downloaded entry says what a
+// click does, in the type's words; none without files or watched state.
+func TestLibWatchToggle(t *testing.T) {
+	movie, album := libKindByType("movie"), libKindByType("album")
+
+	on := renderComponentToString(libWatchToggle(movie, &libRow{ID: 7, Have: true, Watched: true}))
+	if !strings.Contains(on, `class="lib-watch on"`) || !strings.Contains(on, `data-id="7"`) ||
+		!strings.Contains(on, "fa-check") || !strings.Contains(on, `aria-pressed="true"`) {
+		t.Errorf("watched movie: %s", on)
+	}
+
+	off := renderComponentToString(libWatchToggle(album, &libRow{ID: 3, Have: true}))
+	if !strings.Contains(off, `class="lib-watch"`) || !strings.Contains(off, "fa-headphones") ||
+		!strings.Contains(off, `data-type="album"`) {
+		t.Errorf("album not heard: %s", off)
+	}
+
+	if libWatchToggle(movie, &libRow{ID: 1}) != nil {
+		t.Error("switch on an entry without files")
+	}
+}
+
+// TestLibCoverBadge: a watched cover has the switch, not the badge; the
+// list view's badge still says watched.
+func TestLibCoverBadge(t *testing.T) {
+	movie := libKindByType("movie")
+	r := &libRow{Have: true, Watched: true}
+
+	if out := renderComponentToString(
+		libCoverBadge(movie, r),
+	); strings.Contains(out, "Watched") ||
+		!strings.Contains(out, "Downloaded") {
+		t.Errorf("cover badge: %s", out)
+	}
+
+	if out := renderComponentToString(libStatusBadge(r)); !strings.Contains(out, "Watched") {
+		t.Errorf("list badge: %s", out)
+	}
+}
+
+// TestListDisplayName: the Library shows a list's display_name, else its name.
+func TestListDisplayName(t *testing.T) {
+	en := mediaGroup("EN")
+	en[0].Lists[0].DisplayName = "Wunschliste"
+	useMediaConfig(t, config.MediaConfig{Movies: en})
+
+	if got := listDisplayName("movie_EN", en[0].Lists[0].Name); got != "Wunschliste" {
+		t.Errorf("display name: %q", got)
+	}
+
+	if got := listDisplayName("movie_EN", "Other"); got != "Other" {
+		t.Errorf("unknown list: %q", got)
+	}
+}
+
+// TestLibStateBadge: the grid's filter hides its own badge only.
+func TestLibStateBadge(t *testing.T) {
+	for _, c := range []struct {
+		missing, have bool
+		filter, want  string
+	}{
+		{false, true, "have", ""},
+		{true, true, "have", "Missing"}, // an album with tracks missing
+		{false, true, "all", "Downloaded"},
+		{true, false, "missing", ""},
+		{true, true, "missing", "Downloaded"},
+		{true, false, "all", "Missing"},
+	} {
+		out := ""
+		if n := libStateBadge(c.missing, c.have, c.filter); n != nil {
+			out = renderComponentToString(n)
+		}
+
+		if c.want == "" && out != "" || c.want != "" && !strings.Contains(out, c.want) {
+			t.Errorf("%+v: %q", c, out)
+		}
 	}
 }

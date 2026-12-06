@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -31,7 +32,6 @@ type Provider struct {
 	baseClient *base.BaseClient
 	baseURL    string
 	apiKey     string
-	bearerAuth string            // "Bearer <apiKey>" pre-computed to avoid per-request allocation
 	headers    map[string]string // pre-allocated, constant across all requests
 	language   string            // added to every GET as language= (WithLanguage); "" TMDB's default, English
 	fallback   string            // asked again in this language when TMDB finds nothing (WithFallbackLanguage)
@@ -81,21 +81,34 @@ func NewProviderWithConfig(config base.ClientConfig, apiKey string) *Provider {
 		config.BaseURL = "https://api.themoviedb.org/3"
 	}
 
+	// TMDB has two credentials: the API Read Access Token (a JWT, sent as
+	// Bearer; the v4 list calls need it) and the short API Key, which TMDB
+	// refuses as Bearer and takes only as the api_key parameter.
+	headers := map[string]string{"Accept": "application/json"}
+
+	if IsReadAccessToken(apiKey) {
+		headers["Authorization"] = "Bearer " + apiKey
+	} else if apiKey != "" {
+		config.AuthType = base.AuthAPIKeyURL
+		config.APIKey = apiKey
+		config.APIKeyParam = "api_key"
+	}
+
 	// Create base client with full infrastructure (rate limiting, circuit breaker, etc.)
 	baseClient := base.NewBaseClient(config)
-
-	bearer := "Bearer " + apiKey
 
 	return &Provider{
 		apiKey:     apiKey,
 		baseClient: baseClient,
 		baseURL:    config.BaseURL,
-		bearerAuth: bearer,
-		headers: map[string]string{
-			"Authorization": bearer,
-			"Accept":        "application/json",
-		},
+		headers:    headers,
 	}
+}
+
+// IsReadAccessToken reports whether key is TMDB's API Read Access Token (a
+// JWT: three dot-separated parts), not the short API Key.
+func IsReadAccessToken(key string) bool {
+	return strings.HasPrefix(key, "eyJ") && strings.Count(key, ".") == 2
 }
 
 // GetProviderType returns the provider type.
@@ -137,7 +150,7 @@ func (p *Provider) SearchMovies(
 // GetMovieByID retrieves detailed movie information by TMDB ID.
 func (p *Provider) GetMovieByID(ctx context.Context, id int) (*apiexternal_v2.MovieDetails, error) {
 	reqURL := fmt.Sprintf(
-		"%s/movie/%d?append_to_response=alternative_titles,credits,recommendations,similar",
+		"%s/movie/%d?append_to_response=alternative_titles,credits,recommendations,similar,release_dates",
 		p.baseURL,
 		id,
 	)
@@ -226,7 +239,7 @@ func (p *Provider) GetSeriesByID(
 	id int,
 ) (*apiexternal_v2.SeriesDetails, error) {
 	reqURL := fmt.Sprintf(
-		"%s/tv/%d?append_to_response=alternative_titles,credits,external_ids,recommendations,similar",
+		"%s/tv/%d?append_to_response=alternative_titles,credits,external_ids,recommendations,similar,content_ratings",
 		p.baseURL,
 		id,
 	)
@@ -803,11 +816,8 @@ func (p *Provider) RemoveFromTMDBList(ctx context.Context, listID int, mediaID i
 		return errors.New(logger.JoinStrings("failed to marshal request: ", err.Error()))
 	}
 
-	headers := map[string]string{
-		"Authorization": "Bearer " + p.apiKey,
-		"Accept":        "application/json",
-		"Content-Type":  "application/json",
-	}
+	headers := map[string]string{"Content-Type": "application/json"}
+	maps.Copy(headers, p.headers)
 
 	return p.baseClient.MakeRequestWithHeaders(
 		ctx,

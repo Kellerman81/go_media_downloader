@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
@@ -85,6 +86,10 @@ func HandleGeneralConfigUpdate(c *gin.Context) {
 		return
 	}
 
+	oldCountry := strings.ToUpper(
+		strings.TrimSpace(config.GetSettingsGeneral().CertificationCountry),
+	)
+
 	// Save the configuration
 	if err := saveConfig(&updatedConfig); err != nil {
 		c.String(
@@ -93,6 +98,11 @@ func HandleGeneralConfigUpdate(c *gin.Context) {
 		)
 
 		return
+	}
+
+	// Another country's ratings: every title is asked again.
+	if strings.ToUpper(strings.TrimSpace(updatedConfig.CertificationCountry)) != oldCountry {
+		database.ResetAgeRatings()
 	}
 
 	// UseCronInsteadOfInterval is part of every schedule.
@@ -166,7 +176,7 @@ func HandleMediaConfigUpdate(c *gin.Context) {
 
 	var (
 		newConfig config.MediaConfig
-		errs      [7]error
+		errs      [8]error
 	)
 
 	newConfig.Movies, errs[0] = parseMediaConfigs(c, "movies")
@@ -176,6 +186,7 @@ func HandleMediaConfigUpdate(c *gin.Context) {
 	newConfig.Music, errs[4] = parseMediaConfigs(c, "music")
 	newConfig.Pictures, errs[5] = parseMediaConfigs(c, "pictures")
 	newConfig.Games, errs[6] = parseMediaConfigs(c, "games")
+	newConfig.Comics, errs[7] = parseMediaConfigs(c, "comics")
 
 	if err := errors.Join(errs[:]...); err != nil {
 		c.String(
@@ -413,6 +424,8 @@ func HandleConfigUpdate(c *gin.Context) {
 		HandleNotificationConfigUpdate(c)
 	case "regex":
 		HandleRegexConfigUpdate(c)
+	case "export":
+		HandleExportConfigUpdate(c)
 	case "scheduler":
 		HandleSchedulerConfigUpdate(c)
 	default:
@@ -438,6 +451,15 @@ func HandleTestParse(c *gin.Context) {
 		c.String(http.StatusOK, renderAlert("Please enter a filename to parse", "warning"))
 
 		return
+	}
+
+	// Game groups aren't media configs (no jobs run for them).
+	if name, ok := strings.CutPrefix(configKey, config.GamePrefix); ok {
+		if g := config.GetSettingsGame(name); g != nil {
+			c.String(http.StatusOK, renderGameParseResults(filename, g, configKey, qualityKey))
+
+			return
+		}
 	}
 
 	// Get configuration objects

@@ -171,7 +171,7 @@ func renderUserPlays(username string) gomponents.Node {
 				gomponents.Text(shortTime(h.UpdatedAt)),
 			),
 			html.Td(html.Class("small"), gomponents.Text(orDash(playKindLabels[h.Kind]))),
-			html.Td(gomponents.Text(orDash(h.Title))),
+			html.Td(playTitleLink(h.Kind, h.FileID, h.Title)),
 			html.Td(html.Class("text-end"), gomponents.Text(strconv.Itoa(h.Plays))),
 			html.Td(
 				html.Style("min-width: 8rem"),
@@ -273,12 +273,13 @@ func renderUserRequests(username string) gomponents.Node {
 			html.Td(html.Class("small text-nowrap text-muted"), gomponents.Text(r.CreatedAt)),
 			html.Td(html.Class("small"), gomponents.Text(orDash(entryKindLabels[r.Kind]))),
 			html.Td(
-				html.A(
+				gomponents.If(r.EntryID == 0, gomponents.Text(orDash(r.Title))),
+				gomponents.If(r.EntryID != 0, html.A(
 					html.Href(
 						"/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
 					),
 					gomponents.Text(orDash(r.Title)),
-				),
+				)),
 			),
 			html.Td(html.Class("small"), gomponents.Text(orDash(r.Listname))),
 			html.Td(status),

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"slices"
+
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -76,6 +78,7 @@ func statSectionCard(spinnerClass, url, loadingText string) gomponents.Node {
 func webStatisticsPage(ctx *gin.Context) {
 	hasMusic := mediaTypeConfigured("music")
 	hasBooks := mediaTypeConfigured("book")
+	hasComics := mediaTypeConfigured("comic")
 	hasAudiobooks := mediaTypeConfigured("audiobook")
 
 	// KPI summary cards — always movies & series, library types only when configured,
@@ -113,6 +116,11 @@ func webStatisticsPage(ctx *gin.Context) {
 				"/api/admin/statistics/books?type=summary",
 			),
 		)
+	}
+
+	if hasComics {
+		summaryCards = append(summaryCards, statSummaryCard("border-secondary", "text-secondary",
+			"/api/admin/statistics/comics?type=summary"))
 	}
 
 	if hasAudiobooks {
@@ -176,6 +184,11 @@ func webStatisticsPage(ctx *gin.Context) {
 		)
 	}
 
+	if hasComics {
+		detailCards = append(detailCards, statDetailCard("col-md-6", "text-secondary",
+			"/api/admin/statistics/comics?type=detail", "Loading comic details..."))
+	}
+
 	if hasAudiobooks {
 		detailCards = append(
 			detailCards,
@@ -217,6 +230,9 @@ func webStatisticsPage(ctx *gin.Context) {
 		)},
 		{id: "stat-playback", icon: "fa-play", label: "Playback", body: statSectionCard(
 			"text-success", "/api/admin/statistics/plays", "Loading play history...",
+		)},
+		{id: "stat-collections", icon: "fa-images", label: "Photos & Games", body: statSectionCard(
+			"text-info", "/api/admin/statistics/collections", "Loading photos and games...",
 		)},
 		// Storage: shows the last scan; a scan only runs on demand.
 		{
@@ -282,7 +298,11 @@ func webStatisticsPage(ctx *gin.Context) {
 		},
 	}
 
-	AdminPageAny(ctx, "Statistics - Go Media Downloader", html.Div(
+	if !collectionsConfigured() {
+		tabs = slices.DeleteFunc(tabs, func(tb pageTab) bool { return tb.id == "stat-collections" })
+	}
+
+	AdminPageAny(ctx, "Statistics - "+brandFullName(), html.Div(
 		html.Class("config-section-enhanced"),
 		// Page Header with refresh control.
 		renderPageHeaderActions(
@@ -303,6 +323,7 @@ func webStatisticsPage(ctx *gin.Context) {
 				),
 			),
 		),
+
 		renderVerticalTabs("Sections", tabs),
 	))
 }

@@ -37,7 +37,11 @@ func gamePlayerOf(c *gin.Context, player string) *database.Game {
 		return nil
 	}
 
-	if games.PlayAs(g).Player != player {
+	// The game's own player, or one chosen for it (PlayOptions).
+	if !slices.ContainsFunc(
+		games.PlayOptions(g),
+		func(s games.System) bool { return s.Player == player },
+	) {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return nil
@@ -134,6 +138,10 @@ func serveWebTree(c *gin.Context, g *database.Game, rel string) {
 			Err(err).
 			Str("file", g.Location).
 			Msg("Games: game files not readable")
+		logger.Media(logger.MediaGames).
+			Err(err).
+			Str("file", g.Location).
+			Msg("game files not readable")
 		c.AbortWithStatus(http.StatusInternalServerError)
 
 		return
@@ -351,6 +359,10 @@ func HandleGameBoxedwine(c *gin.Context) {
 				Err(err).
 				Str("file", g.Location).
 				Msg("Games: sending the Windows files failed")
+			logger.Media(logger.MediaGames).
+				Err(err).
+				Str("file", g.Location).
+				Msg("sending the Windows files failed")
 		}
 
 	case "game.zip":
@@ -370,6 +382,10 @@ func HandleGameBoxedwine(c *gin.Context) {
 				Err(err).
 				Str("file", g.Location).
 				Msg("Games: sending the game failed")
+			logger.Media(logger.MediaGames).
+				Err(err).
+				Str("file", g.Location).
+				Msg("sending the game failed")
 		}
 
 	default:

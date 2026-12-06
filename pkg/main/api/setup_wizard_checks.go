@@ -369,5 +369,5 @@ func renderWizardNextSteps(state wizardState, csrfToken string) gomponents.Node 
 
 // wizardMediaConfigName is the internal name of a group (movie_EN, ...).
 func wizardMediaConfigName(d wizardMediaGroupDef, name string) string {
-	return map[string]string{"movies": "movie_", "series": "serie_", "music": "music_", "audiobooks": "audiobook_", "books": "book_"}[d.key] + name
+	return map[string]string{"movies": "movie_", "series": "serie_", "music": "music_", "audiobooks": "audiobook_", "books": "book_", "comics": "comic_"}[d.key] + name
 }

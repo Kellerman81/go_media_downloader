@@ -70,7 +70,13 @@ func TestIRCConnectNickCollisionJoinAndBuffer(t *testing.T) {
 	t.Cleanup(func() { ircReadIdle = old })
 
 	addr, accept := fakeIRCServer(t)
-	cl := &config.ListsConfig{IRCServer: addr, IRCNick: "bot", IRCChannels: []string{"#Announce"}}
+	cl := &config.ListsConfig{
+		ListIRCSettings: config.ListIRCSettings{
+			IRCServer:   addr,
+			IRCNick:     "bot",
+			IRCChannels: []string{"#Announce"},
+		},
+	}
 	s := newTestIRCSession()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -124,7 +130,13 @@ func TestIRCConnectCancelClosesPromptly(t *testing.T) {
 	t.Cleanup(func() { ircReadIdle = old })
 
 	addr, accept := fakeIRCServer(t)
-	cl := &config.ListsConfig{IRCServer: addr, IRCNick: "bot", IRCChannels: []string{"#a"}}
+	cl := &config.ListsConfig{
+		ListIRCSettings: config.ListIRCSettings{
+			IRCServer:   addr,
+			IRCNick:     "bot",
+			IRCChannels: []string{"#a"},
+		},
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -149,7 +161,13 @@ func TestIRCConnectUnansweredPing(t *testing.T) {
 	t.Cleanup(func() { ircReadIdle = old })
 
 	addr, accept := fakeIRCServer(t)
-	cl := &config.ListsConfig{IRCServer: addr, IRCNick: "bot", IRCChannels: []string{"#a"}}
+	cl := &config.ListsConfig{
+		ListIRCSettings: config.ListIRCSettings{
+			IRCServer:   addr,
+			IRCNick:     "bot",
+			IRCChannels: []string{"#a"},
+		},
+	}
 	done := make(chan error, 1)
 
 	go func() { done <- newTestIRCSession().connectAndListen(context.Background(), cl) }()
@@ -172,8 +190,13 @@ func TestIRCConnectUnansweredPing(t *testing.T) {
 func TestIRCConnectJoinWaitsForNickServ(t *testing.T) {
 	addr, accept := fakeIRCServer(t)
 	cl := &config.ListsConfig{
-		IRCServer: addr, IRCNick: "bot", IRCChannels: []string{"#a"},
-		IRCNickServPassword: "secret", IRCInviteCommand: "PRIVMSG Inviter :invite",
+		ListIRCSettings: config.ListIRCSettings{
+			IRCServer:           addr,
+			IRCNick:             "bot",
+			IRCChannels:         []string{"#a"},
+			IRCNickServPassword: "secret",
+			IRCInviteCommand:    "PRIVMSG Inviter :invite",
+		},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -212,10 +235,12 @@ func TestIRCConnectJoinAfterNickServTimeout(t *testing.T) {
 
 	addr, accept := fakeIRCServer(t)
 	cl := &config.ListsConfig{
-		IRCServer:           addr,
-		IRCNick:             "bot",
-		IRCChannels:         []string{"#a"},
-		IRCNickServPassword: "pw",
+		ListIRCSettings: config.ListIRCSettings{
+			IRCServer:           addr,
+			IRCNick:             "bot",
+			IRCChannels:         []string{"#a"},
+			IRCNickServPassword: "pw",
+		},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

@@ -177,8 +177,8 @@ func structurefolders(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 			continue
 		}
 
-		// Books are organized by folder; loose ones get one first.
-		if cfgp.IsType == config.MediaTypeBook {
+		// Books and comics are organized by folder; loose ones get one first.
+		if cfgp.IsType == config.MediaTypeBook || cfgp.IsType == config.MediaTypeComic {
 			structure.WrapLooseBookFiles(dataimport.CfgPath.Path)
 		}
 

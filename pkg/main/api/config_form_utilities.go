@@ -17,6 +17,11 @@ import (
 
 // createAlert creates a standardized alert component.
 func createAlert(message, alertType string) gomponents.Node {
+	return createAlertWith(gomponents.Text(message), alertType)
+}
+
+// createAlertWith is createAlert with any content (text with buttons).
+func createAlertWith(content gomponents.Node, alertType string) gomponents.Node {
 	var icon string
 
 	switch alertType {
@@ -43,7 +48,7 @@ func createAlert(message, alertType string) gomponents.Node {
 			html.Aria("label", "Close"),
 		),
 		html.Div(html.Class("alert-icon"), html.I(html.Class(icon+" fa-fw"))),
-		html.Div(html.Class("alert-message"), gomponents.Text(message)),
+		html.Div(html.Class("alert-message"), content),
 	)
 }
 
@@ -175,6 +180,9 @@ func createRemoveButton(float bool) gomponents.Node {
 	class := "btn btn-sm btn-outline-danger gmd-remove-btn mt-2"
 	if float {
 		class += " float-end"
+	} else {
+		// Above the entry's first field: room before its label.
+		class += " mb-3"
 	}
 
 	return html.Button(
@@ -298,6 +306,31 @@ func createFormSubmitGroup(text, target, endpoint, csrfToken string) gomponents.
 		createSubmitButton(text, target, endpoint, csrfToken),
 		createBackupSubmitButton("Backup & Save Configuration", target, endpoint, csrfToken),
 		createResetButton("Reset"),
+		// The config check of the saved settings, here without the slower
+		// connection tests (those are on its own page).
+		html.Div(
+			html.Class("ms-auto d-flex flex-wrap align-items-center gap-1"),
+			html.Button(
+				html.Type("button"),
+				html.Class("btn btn-outline-info"),
+				html.Title(
+					"Looks for broken references, missing folders and programs, missing keys, ... in the saved configuration",
+				),
+				hx.Post("/api/admin/config-check"),
+				gomponents.Attr("hx-params", "none"),
+				hx.Headers(wizardCSRFHeader(csrfToken)),
+				hx.Target("#configCheckInline"),
+				hx.Swap("innerHTML"),
+				html.I(html.Class("fa-solid fa-clipboard-check me-1")),
+				gomponents.Text("Check the saved configuration"),
+			),
+			html.A(
+				html.Class("btn btn-link"),
+				html.Href("/api/admin/config-check"),
+				gomponents.Text("Config Check page"),
+			),
+		),
+		html.Div(html.ID("configCheckInline"), html.Class("w-100")),
 	)
 }
 
@@ -657,7 +690,7 @@ const helperToolJS = `
 	};
 	// The naming field sits in media_main_<type>_<index>, notifications in
 	// media_<type>_<index>_notification_<n>.
-	var mediaTypes = { movies: 'movie', series: 'series', music: 'music', books: 'book', audiobooks: 'audiobook' };
+	var mediaTypes = { movies: 'movie', series: 'series', music: 'music', books: 'book', audiobooks: 'audiobook', comics: 'comic', games: 'game' };
 
 	function modal() {
 		var el = document.getElementById('helperToolModal');

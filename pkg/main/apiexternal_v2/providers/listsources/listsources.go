@@ -1,0 +1,330 @@
+// Package listsources reads the lists of other services: the Radarr and
+// Sonarr libraries, Kitsu and MyAnimeList anime lists and TheTVDB
+// favorites.
+package listsources
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+)
+
+// Item is a title of a list: a movie by its IMDb id, a series by its TVDB
+// id, or (no id known) by its title.
+type Item struct {
+	Title  string
+	ImdbID string
+	TvdbID int
+}
+
+// Endpoints are the services' addresses (tests point them elsewhere).
+var (
+	KitsuURL       = "https://kitsu.io/api/edge"
+	MyAnimeListURL = "https://api.myanimelist.net/v2"
+	TVDBURL        = "https://api4.thetvdb.com/v4"
+)
+
+func client(name string) *base.BaseClient {
+	return base.NewBaseClient(base.ClientConfig{
+		Name:                      name,
+		Timeout:                   60 * time.Second,
+		AuthType:                  base.AuthNone,
+		RateLimitCalls:            5,
+		RateLimitSeconds:          1,
+		CircuitBreakerThreshold:   5,
+		CircuitBreakerTimeout:     time.Minute,
+		CircuitBreakerHalfOpenMax: 1,
+	})
+}
+
+func getJSON(
+	ctx context.Context,
+	c *base.BaseClient,
+	endpoint string,
+	headers map[string]string,
+	target any,
+) error {
+	return c.MakeRequestWithHeaders(ctx, http.MethodGet, endpoint, nil, target, nil, headers)
+}
+
+// Radarr is the movies of a Radarr library (serverURL, API key).
+func Radarr(ctx context.Context, serverURL, apiKey string) ([]Item, error) {
+	if serverURL == "" || apiKey == "" {
+		return nil, errors.New("radarr: the list needs url and api_key")
+	}
+
+	var movies []struct {
+		Title  string `json:"title"`
+		ImdbID string `json:"imdbId"`
+	}
+
+	if err := getJSON(ctx, client("radarr"), strings.TrimSuffix(serverURL, "/")+"/api/v3/movie",
+		map[string]string{"X-Api-Key": apiKey}, &movies); err != nil {
+		return nil, err
+	}
+
+	out := make([]Item, 0, len(movies))
+	for _, m := range movies {
+		out = append(out, Item{Title: m.Title, ImdbID: m.ImdbID})
+	}
+
+	return out, nil
+}
+
+// Sonarr is the series of a Sonarr library (serverURL, API key).
+func Sonarr(ctx context.Context, serverURL, apiKey string) ([]Item, error) {
+	if serverURL == "" || apiKey == "" {
+		return nil, errors.New("sonarr: the list needs url and api_key")
+	}
+
+	var series []struct {
+		Title  string `json:"title"`
+		TvdbID int    `json:"tvdbId"`
+		ImdbID string `json:"imdbId"`
+	}
+
+	if err := getJSON(ctx, client("sonarr"), strings.TrimSuffix(serverURL, "/")+"/api/v3/series",
+		map[string]string{"X-Api-Key": apiKey}, &series); err != nil {
+		return nil, err
+	}
+
+	out := make([]Item, 0, len(series))
+	for _, s := range series {
+		out = append(out, Item{Title: s.Title, TvdbID: s.TvdbID, ImdbID: s.ImdbID})
+	}
+
+	return out, nil
+}
+
+// kitsuDoc is a JSON:API page of Kitsu.
+type kitsuDoc struct {
+	Data []struct {
+		ID            string `json:"id"`
+		Type          string `json:"type"`
+		Relationships struct {
+			Anime struct {
+				Data *struct {
+					ID string `json:"id"`
+				} `json:"data"`
+			} `json:"anime"`
+		} `json:"relationships"`
+	} `json:"data"`
+	Included []struct {
+		ID         string `json:"id"`
+		Type       string `json:"type"`
+		Attributes struct {
+			CanonicalTitle string `json:"canonicalTitle"`
+			ExternalSite   string `json:"externalSite"`
+			ExternalID     string `json:"externalId"`
+		} `json:"attributes"`
+		Relationships struct {
+			Mappings struct {
+				Data []struct {
+					ID string `json:"id"`
+				} `json:"data"`
+			} `json:"mappings"`
+		} `json:"relationships"`
+	} `json:"included"`
+	Links struct {
+		Next string `json:"next"`
+	} `json:"links"`
+}
+
+// Kitsu is the anime a Kitsu user watches or plans to watch, with the TVDB
+// id of Kitsu's mapping where it has one.
+func Kitsu(ctx context.Context, user string) ([]Item, error) {
+	if user == "" {
+		return nil, errors.New("kitsu: the list needs user")
+	}
+
+	c := client("kitsu")
+	headers := map[string]string{"Accept": "application/vnd.api+json"}
+
+	var users struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+
+	if err := getJSON(
+		ctx,
+		c,
+		KitsuURL+"/users?filter[name]="+url.QueryEscape(user),
+		headers,
+		&users,
+	); err != nil {
+		return nil, err
+	}
+
+	if len(users.Data) == 0 {
+		return nil, errors.New("kitsu: no user " + user)
+	}
+
+	next := KitsuURL + "/library-entries?filter[userId]=" + users.Data[0].ID +
+		"&filter[kind]=anime&filter[status]=current,planned&include=anime,anime.mappings&page[limit]=20"
+
+	var out []Item
+
+	for page := 0; next != "" && page < 100; page++ {
+		var doc kitsuDoc
+
+		if err := getJSON(ctx, c, next, headers, &doc); err != nil {
+			return out, err
+		}
+
+		// The anime name their mappings; the mappings (anywhere in the
+		// page) hold the TVDB ids.
+		titles, animeMaps, tvdbOf, tvdb := map[string]string{}, map[string][]string{}, map[string]int{}, map[string]int{}
+
+		for _, inc := range doc.Included {
+			switch inc.Type {
+			case "anime":
+				titles[inc.ID] = inc.Attributes.CanonicalTitle
+				for _, m := range inc.Relationships.Mappings.Data {
+					animeMaps[inc.ID] = append(animeMaps[inc.ID], m.ID)
+				}
+
+			case "mappings":
+				if strings.HasPrefix(inc.Attributes.ExternalSite, "thetvdb") {
+					// "thetvdb/season" ids read "81797/1": the series is before the slash.
+					if id, _ := strconv.Atoi(
+						strings.SplitN(inc.Attributes.ExternalID, "/", 2)[0],
+					); id > 0 {
+						tvdbOf[inc.ID] = id
+					}
+				}
+			}
+		}
+
+		for anime, maps := range animeMaps {
+			for _, m := range maps {
+				if tvdbOf[m] > 0 {
+					tvdb[anime] = tvdbOf[m]
+
+					break
+				}
+			}
+		}
+
+		for _, e := range doc.Data {
+			if e.Relationships.Anime.Data == nil {
+				continue
+			}
+
+			id := e.Relationships.Anime.Data.ID
+
+			out = append(out, Item{Title: titles[id], TvdbID: tvdb[id]})
+		}
+
+		next = doc.Links.Next
+	}
+
+	return out, nil
+}
+
+// MyAnimeList is the anime a MyAnimeList user watches or plans to watch
+// (clientID: an API client of myanimelist.net); by title, MAL has no TVDB ids.
+func MyAnimeList(ctx context.Context, clientID, user string) ([]Item, error) {
+	if clientID == "" || user == "" {
+		return nil, errors.New("myanimelist: the list needs api_key (client id) and user")
+	}
+
+	c := client("myanimelist")
+	headers := map[string]string{"X-MAL-CLIENT-ID": clientID}
+
+	var out []Item
+
+	for _, status := range []string{"watching", "plan_to_watch"} {
+		next := MyAnimeListURL + "/users/" + url.PathEscape(
+			user,
+		) + "/animelist?status=" + status + "&limit=1000"
+
+		for page := 0; next != "" && page < 20; page++ {
+			var r struct {
+				Data []struct {
+					Node struct {
+						Title string `json:"title"`
+					} `json:"node"`
+				} `json:"data"`
+				Paging struct {
+					Next string `json:"next"`
+				} `json:"paging"`
+			}
+
+			if err := getJSON(ctx, c, next, headers, &r); err != nil {
+				return out, err
+			}
+
+			for _, d := range r.Data {
+				out = append(out, Item{Title: d.Node.Title})
+			}
+
+			next = r.Paging.Next
+		}
+	}
+
+	return out, nil
+}
+
+// TVDBFavorites is the favorite series of a TheTVDB subscriber (the v4
+// API key of a project and the subscriber's PIN).
+func TVDBFavorites(ctx context.Context, apiKey, pin string) ([]Item, error) {
+	if apiKey == "" || pin == "" {
+		return nil, errors.New(
+			"tvdbfavorites: the list needs api_key and user (the subscriber PIN)",
+		)
+	}
+
+	c := client("tvdbfavorites")
+
+	body, _ := json.Marshal(map[string]string{"apikey": apiKey, "pin": pin})
+
+	var login struct {
+		Data struct {
+			Token string `json:"token"`
+		} `json:"data"`
+	}
+
+	if err := c.MakeRequestWithHeaders(
+		ctx,
+		http.MethodPost,
+		TVDBURL+"/login",
+		bytes.NewReader(body),
+		&login,
+		nil,
+		map[string]string{"Content-Type": "application/json"},
+	); err != nil {
+		return nil, err
+	}
+
+	var favs struct {
+		Data struct {
+			Series []int `json:"series"`
+		} `json:"data"`
+	}
+
+	if err := getJSON(
+		ctx,
+		c,
+		TVDBURL+"/user/favorites",
+		map[string]string{"Authorization": "Bearer " + login.Data.Token},
+		&favs,
+	); err != nil {
+		return nil, err
+	}
+
+	out := make([]Item, 0, len(favs.Data.Series))
+	for _, id := range favs.Data.Series {
+		out = append(out, Item{TvdbID: id})
+	}
+
+	return out, nil
+}

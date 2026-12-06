@@ -1,0 +1,8 @@
+{{- /* Deutsch. A media request of the account was declined. Fields: .Item .Title .Message .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}Anfrage abgelehnt: {{.Item}}{{end}}
+
+{{define "text"}}{{.Item}} wurde von einem Admin abgelehnt.{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#dc3545">Anfrage abgelehnt</span></p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Item}}</p>
+<p style="margin:0">Ein Admin hat die Anfrage abgelehnt.{{if .AccountURL}} Fragen? Schreib dem Admin unter <a href="{{.AccountURL}}" style="color:#3b7ddd">Mein Konto</a>.{{end}}</p>{{end}}

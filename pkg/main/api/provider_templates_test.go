@@ -25,12 +25,18 @@ func TestIndexerTemplatesUseSearchableType(t *testing.T) {
 func TestListTemplatesFields(t *testing.T) {
 	fields := map[string]bool{}
 
-	lt := reflect.TypeFor[config.ListsConfig]()
-	for i := range lt.NumField() {
-		fields[lt.Field(i).Name] = true
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[config.ListsConfig]()) {
+		if !f.Anonymous {
+			fields[f.Name] = true
+		}
 	}
 
-	form := renderComponentToString(renderListsConfig([]config.ListsConfig{{Name: "x"}}, "tok"))
+	form := renderComponentToString(
+		renderListsConfig(
+			[]config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "x"}}},
+			"tok",
+		),
+	)
 	seen := map[string]bool{}
 
 	for _, tpl := range listTemplates {

@@ -151,6 +151,13 @@ const (
 	CacheFilesBook             = "CacheFilesBook"
 	CacheHistoryURLBook        = "CacheHistoryUrlBook"
 	CacheHistoryTitleBook      = "CacheHistoryTitleBook"
+	CacheComic                 = "CacheComic"
+	CacheDBComic               = "CacheDBComic"
+	CacheTitlesComic           = "CacheTitlesComic"
+	CacheUnmatchedComic        = "CacheUnmatchedComic"
+	CacheFilesComic            = "CacheFilesComic"
+	CacheHistoryURLComic       = "CacheHistoryUrlComic"
+	CacheHistoryTitleComic     = "CacheHistoryTitleComic"
 	CacheAudiobook             = "CacheAudiobook"
 	CacheDBAudiobook           = "CacheDBAudiobook"
 	CacheTitlesAudiobook       = "CacheTitlesAudiobook"
@@ -193,6 +200,7 @@ var (
 	StrMovie        = "movie"
 	StrSeries       = "series"
 	StrBook         = "book"
+	StrComic        = "comic"
 	StrAudiobook    = "audiobook"
 	StrAlbum        = "album"
 	StrID           = "id"
@@ -323,6 +331,7 @@ var (
 	ErrNotAllowed             = errors.New("not allowed")
 	ErrDisabled               = errors.New("disabled")
 	ErrToWait                 = errors.New("please wait")
+	ErrLowDiskSpace           = errors.New("not enough free disk space (min_free_space_gb)")
 	ErrContextCanceled        = errors.New("context canceled")
 	Errnoresults              = errors.New("no results")
 	ErrNotFoundDbmovie        = errors.New("dbmovie not found")
@@ -334,6 +343,8 @@ var (
 	ErrNotFoundEpisode        = errors.New("episode not found")
 	ErrNotFoundDbbook         = errors.New("dbbook not found")
 	ErrNotFoundBook           = errors.New("book not found")
+	ErrNotFoundDbcomic        = errors.New("dbcomic not found")
+	ErrNotFoundComic          = errors.New("comic not found")
 	ErrNotFoundDbaudiobook    = errors.New("dbaudiobook not found")
 	ErrNotFoundAudiobook      = errors.New("audiobook not found")
 	ErrNotFoundDbalbum        = errors.New("dbalbum not found")
@@ -640,6 +651,23 @@ func titleThe(s string) string {
 
 // ParseStringTemplate parses a text/template string into a template.Template, caches it, and executes it with the given data.
 // It returns whether an error occurred, the executed template string, and any error encountered.
+// CheckTemplate reports why a naming or notification template doesn't
+// parse (nil: it does), with the same functions as when it is used.
+func CheckTemplate(text string) error {
+	textparserMu.Lock()
+
+	t, err := textparser.Clone()
+	textparserMu.Unlock()
+
+	if err != nil {
+		return err
+	}
+
+	_, err = t.New("check").Parse(text)
+
+	return err
+}
+
 func ParseStringTemplate(message string, messagedata any) (bool, string, error) {
 	if message == "" {
 		return false, "", nil
@@ -1645,7 +1673,7 @@ func StringRemoveAllRunesP(s *string, r ...byte) {
 	out := PlAddBuffer.Get()
 	defer PlAddBuffer.Put(out)
 
-	for idx := range *s {
+	for idx := 0; idx < len(*s); idx++ {
 		if isruneinbyteslice((*s)[idx], r) {
 			continue
 		}
@@ -1678,7 +1706,7 @@ func StringReplaceWith(s string, r, t byte) string {
 	buf := PlAddBuffer.Get()
 	defer PlAddBuffer.Put(buf)
 
-	for idx := range s {
+	for idx := 0; idx < len(s); idx++ {
 		if s[idx] == r {
 			buf.WriteByte(t)
 		} else {
@@ -1705,7 +1733,7 @@ func StringReplaceWithP(s *string, r, t byte) {
 	buf := PlAddBuffer.Get()
 	defer PlAddBuffer.Put(buf)
 
-	for idx := range *s {
+	for idx := 0; idx < len(*s); idx++ {
 		if (*s)[idx] == r {
 			buf.WriteByte(t)
 		} else {
@@ -1790,8 +1818,14 @@ func GetFieldComments(v any) map[string]string {
 
 	// All fields, those of embedded structs too (GeneralConfig is made of
 	// groups).
+	// longcomment, else the short comment (a field documented only there
+	// had no help at all).
 	for _, field := range reflect.VisibleFields(t) {
 		comment := field.Tag.Get("longcomment")
+		if comment == "" {
+			comment = field.Tag.Get("comment")
+		}
+
 		if comment != "" {
 			comments[field.Name] = comment
 		}

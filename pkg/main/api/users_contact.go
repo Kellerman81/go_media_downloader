@@ -336,7 +336,7 @@ func sendContactNotifications(c *gin.Context, user, reason, text string) {
 		body = string(r[:900]) + "…"
 	}
 
-	body += "\n\n" + adminPageURL(c, "/api/admin/messages")
+	body += "\n\n" + adminPageURL(c, "/api/admin/inbox#inbox-messages")
 
 	for _, name := range g.AdminContactNotifications {
 		cfg := config.GetSettingsNotification(name)
@@ -381,32 +381,6 @@ func notificationOptions() []SelectOption {
 	}
 
 	return out
-}
-
-// messagesBadge is the sidebar count of open messages.
-func messagesBadge() gomponents.Node {
-	n := database.OpenContactMessages()
-	if n == 0 {
-		return nil
-	}
-
-	return html.Span(
-		html.Class("badge bg-warning text-dark ms-2"),
-		gomponents.Text(strconv.Itoa(n)),
-	)
-}
-
-// AdminMessagesPage lists the accounts' messages (/admin/messages).
-func AdminMessagesPage(c *gin.Context) {
-	renderPageIn(c, t("Messages"), false, html.Div(html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader(
-			"fa-solid fa-envelope",
-			t("Messages"),
-			t(
-				"What the accounts wrote you from My Account. Choose under Configuration → General → User Notifications which notifications pass them on.",
-			),
-		),
-		renderMessagesList(getCSRFToken(c))))
 }
 
 func renderMessagesList(csrf string) gomponents.Node {
@@ -528,12 +502,14 @@ func HandleContactMessage(c *gin.Context) {
 				lang,
 			),
 		)
-		providers.NotifyUser(
+		providers.NotifyUserMail(
 			m.Username,
 			providers.EventMessage,
 			title,
 			text,
 			"/api/admin/account#accountContact",
+			"message_answer",
+			map[string]any{"Answer": text, "Question": m.Message},
 		)
 
 	case "done", "open":

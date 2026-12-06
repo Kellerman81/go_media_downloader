@@ -18,6 +18,9 @@ type System struct {
 	Player string
 	// Threads: the core needs SharedArrayBuffer (cross-origin isolated page).
 	Threads bool
+	// Folders: a folder in the system's folder is one game (dumps of many
+	// files: PS3, Wii U, Xbox 360, ...); the systems are download-only.
+	Folders bool
 }
 
 // The browser players besides EmulatorJS (webplayers.go).
@@ -28,6 +31,30 @@ const (
 
 // Playable reports whether the system plays in the browser.
 func (s System) Playable() bool { return s.EJS != "" || s.Player != "" }
+
+// Key names how the game is played (PlayWith's as): the browser player, or
+// the EmulatorJS core.
+func (s System) Key() string {
+	if s.Player != "" {
+		return s.Player
+	}
+
+	return s.EJS
+}
+
+// PlayerTitle names the player for a choice of PlayOptions.
+func (s System) PlayerTitle() string {
+	switch {
+	case s.Player == PlayerBoxedwine:
+		return "Boxedwine (Windows)"
+	case s.Player == PlayerScummVM:
+		return "ScummVM"
+	case s.ID == "dos":
+		return "DOSBox Pure"
+	}
+
+	return s.Title + " (EmulatorJS)"
+}
 
 // systems are the known systems; aliases maps other folder names to them.
 var systems = []System{
@@ -69,6 +96,22 @@ var systems = []System{
 	{ID: "doom", Title: "Doom (WADs)"},
 	{ID: "windows", Title: "Windows", Player: PlayerBoxedwine, Threads: true},
 	{ID: "scummvm", Title: "ScummVM", Player: PlayerScummVM},
+	// Download-only consoles: searched, downloaded and sorted in, not played.
+	{ID: "dreamcast", Title: "Sega Dreamcast", Folders: true},
+	{ID: "gc", Title: "Nintendo GameCube", Folders: true},
+	{ID: "wii", Title: "Nintendo Wii", Folders: true},
+	{ID: "wiiu", Title: "Nintendo Wii U", Folders: true},
+	{ID: "switch", Title: "Nintendo Switch", Folders: true},
+	{ID: "n3ds", Title: "Nintendo 3DS", Folders: true},
+	{ID: "ps2", Title: "PlayStation 2", Folders: true},
+	{ID: "ps3", Title: "PlayStation 3", Folders: true},
+	{ID: "ps4", Title: "PlayStation 4", Folders: true},
+	{ID: "ps5", Title: "PlayStation 5", Folders: true},
+	{ID: "psvita", Title: "PlayStation Vita", Folders: true},
+	{ID: "xbox", Title: "Xbox", Folders: true},
+	{ID: "xbox360", Title: "Xbox 360", Folders: true},
+	{ID: "xboxone", Title: "Xbox One", Folders: true},
+	{ID: "xboxseries", Title: "Xbox Series X|S", Folders: true},
 }
 
 var aliases = map[string]string{
@@ -108,6 +151,27 @@ var aliases = map[string]string{
 	"exowin9x":       "windows",
 	"exodos":         "dos",
 	"exoscummvm":     "scummvm",
+	"dc":             "dreamcast",
+	"segadreamcast":  "dreamcast",
+	"gamecube":       "gc",
+	"ngc":            "gc",
+	"gcn":            "gc",
+	"nintendowii":    "wii",
+	"nintendowiiu":   "wiiu",
+	"nintendoswitch": "switch",
+	"nsw":            "switch",
+	"3ds":            "n3ds",
+	"nintendo3ds":    "n3ds",
+	"playstation2":   "ps2",
+	"playstation3":   "ps3",
+	"playstation4":   "ps4",
+	"playstation5":   "ps5",
+	"vita":           "psvita",
+	"psv":            "psvita",
+	"x360":           "xbox360",
+	"xone":           "xboxone",
+	"xboxseriesx":    "xboxseries",
+	"xsx":            "xboxseries",
 }
 
 // SystemOf is the system of a folder name ("" for an unknown one).

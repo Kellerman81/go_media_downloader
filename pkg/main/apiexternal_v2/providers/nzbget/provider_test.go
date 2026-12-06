@@ -91,3 +91,38 @@ func TestNzbgetCategoryDir(t *testing.T) {
 		t.Errorf("without AppendCategoryDir: %q", got)
 	}
 }
+
+// TestAddNZBAcceptsAnyType: the NZB is fetched accepting any type, as
+// NZBHydra2 answers a JSON-only Accept with HTTP 406.
+func TestAddNZBAcceptsAnyType(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/getnzb/api/1" {
+			if accept := r.Header.Get("Accept"); accept == "application/json" {
+				w.WriteHeader(http.StatusNotAcceptable)
+				_, _ = w.Write([]byte(`{"status":406,"message":"No acceptable representation"}`))
+
+				return
+			}
+
+			w.Header().Set("Content-Type", "application/x-nzb")
+			_, _ = w.Write([]byte("<nzb/>"))
+
+			return
+		}
+
+		_, _ = w.Write([]byte(`{"result":9}`))
+	}))
+	defer srv.Close()
+
+	u, _ := url.Parse(srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+
+	p, err := NewProvider(u.Hostname(), port, "", "", false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if id, err := p.AddNZBExtended(context.Background(), srv.URL+"/getnzb/api/1", "", "n", 0, false); err != nil || id != 9 {
+		t.Fatalf("AddNZBExtended = %d, %v", id, err)
+	}
+}

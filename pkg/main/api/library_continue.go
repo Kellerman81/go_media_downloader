@@ -23,10 +23,7 @@ func libWatchedMark(kind string, fileID uint, watched map[uint]float64) gomponen
 	c := watched[fileID]
 	id := strconv.FormatUint(uint64(fileID), 10)
 
-	done, mark := t("Watched - click to mark as not watched"), t("Mark as watched")
-	if kind == "book" {
-		done, mark = t("Read - click to mark as not read"), t("Mark as read")
-	}
+	done, mark := watchedLabels(kind)
 
 	if c >= database.Watched {
 		return html.Button(
@@ -52,6 +49,33 @@ func libWatchedMark(kind string, fileID uint, watched map[uint]float64) gomponen
 		),
 		gomponents.If(c <= 0.02, html.I(html.Class("fa-regular fa-eye"))),
 	)
+}
+
+// watchVerb is how the watched state of a kind (play kind or library type)
+// is called: "heard" for music and audiobooks, "read" for books and
+// comics, else "watched".
+func watchVerb(kind string) string {
+	switch kind {
+	case "track", "album", "audiobook":
+		return "heard"
+	case "book", "comic":
+		return "read"
+	}
+
+	return "watched"
+}
+
+// watchedLabels are the titles of a file's watched button: when done, and
+// to mark it.
+func watchedLabels(kind string) (string, string) {
+	switch watchVerb(kind) {
+	case "heard":
+		return t("Heard - click to mark as not heard"), t("Mark as heard")
+	case "read":
+		return t("Read - click to mark as not read"), t("Mark as read")
+	}
+
+	return t("Watched - click to mark as not watched"), t("Mark as watched")
 }
 
 func init() { database.ShareWatched = watchedAcrossGroups }
@@ -148,6 +172,8 @@ func HandleLibraryWatchedEntry(c *gin.Context) {
 		return
 	}
 
+	suggestionDropEntry(accName(accessOf(c)), k.Type, id)
+
 	c.Status(http.StatusNoContent)
 }
 
@@ -162,23 +188,6 @@ func minutesLeft(secs float64) string {
 	}
 
 	return tf("%d h %d min left", m/60, m%60)
-}
-
-// watchKinds are the player kinds whose files make a list entry watched
-// (heard): albums when every track was played.
-var watchKinds = map[string]string{
-	"movie":     "movie",
-	"series":    "episode",
-	"audiobook": "audiobook",
-	"album":     "track",
-	"book":      "book",
-}
-
-// continueKinds are the player kinds a group's Continue row shows.
-var continueKinds = map[string]string{
-	"movie":     "movie",
-	"series":    "episode",
-	"audiobook": "audiobook",
 }
 
 // libContinueRow lists what the account started in the group and didn't
@@ -253,7 +262,7 @@ func libContinueRow(user string, g *libGroup) gomponents.Node {
 	}
 
 	return html.Div(
-		html.Class("mb-4"),
+		html.Class("mb-4 lib-cont-sec"),
 		html.H6(
 			html.Class("text-muted mb-2"),
 			html.I(html.Class("fa-solid fa-clock-rotate-left me-1")),
@@ -264,8 +273,11 @@ func libContinueRow(user string, g *libGroup) gomponents.Node {
 	)
 }
 
-// libContinueCSS styles the Continue and Next up rows.
+// libContinueCSS styles the Continue and Next up rows: next to each other
+// when both fit in the width, else one below the other (each scrolls).
 const libContinueCSS = `.lib-continue{display:flex;gap:1rem;overflow-x:auto;padding-bottom:.5rem}
+#libContinueRows{display:flex;flex-wrap:wrap;column-gap:2.5rem}
+.lib-cont-sec{flex:0 1 auto;min-width:0;max-width:100%}
 .lib-continue-card{flex:0 0 150px;width:150px;min-width:0;cursor:pointer}
 .lib-continue-card .lib-cover{width:150px}
 .lib-continue-bar{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(0,0,0,.45)}
@@ -308,7 +320,7 @@ func HandleLibraryContinueDrop(c *gin.Context) {
 	}
 
 	kind := continueKinds[k.Type]
-	if kind == "" || (row == "nextup" && k.Type != "series") {
+	if kind == "" || (row == "nextup" && !k.is(episodic)) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "no such row"})
 
 		return
@@ -320,7 +332,7 @@ func HandleLibraryContinueDrop(c *gin.Context) {
 		err = database.DropContinue(user, kind, k.Files, k.FilesFK, &id)
 	}
 
-	if err == nil && k.Type == "series" {
+	if err == nil && k.is(episodic) {
 		err = database.HideNextUp(user, id)
 	}
 
@@ -385,7 +397,7 @@ func nextEpisodes(
 // libNextUpRow lists the next episode of each series of the group the
 // account watches; a click plays it.
 func libNextUpRow(user, lang string, g *libGroup) gomponents.Node {
-	if g.Kind.Type != "series" || user == "" {
+	if !g.Kind.is(episodic) || user == "" {
 		return nil
 	}
 
@@ -426,7 +438,7 @@ func libNextUpRow(user, lang string, g *libGroup) gomponents.Node {
 	}
 
 	return html.Div(
-		html.Class("mb-4"),
+		html.Class("mb-4 lib-cont-sec"),
 		html.H6(
 			html.Class("text-muted mb-2"),
 			html.I(html.Class("fa-solid fa-forward me-1")),

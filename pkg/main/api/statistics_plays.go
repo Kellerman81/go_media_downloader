@@ -25,6 +25,7 @@ var playKindLabels = map[string]string{
 	"audiobook": "Audiobooks",
 	"book":      "Books",
 	"game":      "Games",
+	"comic":     "Comics",
 }
 
 func webStatisticsPlays(ctx *gin.Context) {
@@ -40,8 +41,9 @@ func webStatisticsPlays(ctx *gin.Context) {
 
 // viewStats are the viewing statistics of the play sessions.
 type viewStats struct {
-	Top      []titleStat // most played titles
-	Heat     [7][24]int  // plays by weekday (Sunday first) and hour
+	Top      map[string][]titleStat // most played titles by media group
+	Groups   []string               // the groups of Top, in order
+	Heat     [7][24]int             // plays by weekday (Sunday first) and hour
 	Modes    map[string]int
 	Peak     int    // most streams at the same time
 	PeakAt   string // when
@@ -50,13 +52,50 @@ type viewStats struct {
 
 type titleStat struct {
 	Title string
+	Link  string // its Library page ("" none)
 	Plays int
 	Hours float64
 }
 
-func computeViewStats(sessions []database.PlaySession) viewStats {
-	v := viewStats{Modes: make(map[string]int), Sessions: len(sessions)}
-	byTitle := make(map[string]*titleStat)
+// topPerGroup is how many titles are listed per media group.
+const topPerGroup = 10
+
+// playGroup is the media group a play belongs to (movie_EN, game_Games, ...;
+// the kind's label when its list is gone), looked up once per list.
+func playGroup(s *database.PlayStatSession, cache map[string]string) string {
+	key := s.Kind + "\x00" + s.List
+	if g, ok := cache[key]; ok {
+		return g
+	}
+
+	g := ""
+
+	switch {
+	case s.Kind == "game" && s.List != "":
+		g = "game_" + s.List
+	case s.List != "":
+		if cfg := mediaConfigOfList(s.List); cfg != nil {
+			g = cfg.NamePrefix
+		}
+	}
+
+	if g == "" {
+		g = cmp.Or(playKindLabels[s.Kind], s.Kind)
+	}
+
+	cache[key] = g
+
+	return g
+}
+
+func computeViewStats(sessions []database.PlayStatSession) viewStats {
+	v := viewStats{
+		Modes:    make(map[string]int),
+		Top:      make(map[string][]titleStat),
+		Sessions: len(sessions),
+	}
+	byTitle := make(map[string]map[string]*titleStat) // group -> title
+	groups := make(map[string]string)
 
 	type edge struct {
 		at    time.Time
@@ -79,10 +118,19 @@ func computeViewStats(sessions []database.PlaySession) viewStats {
 
 		v.Modes[cmp.Or(s.Mode, "unknown")]++
 
-		t := byTitle[s.Title]
+		group := playGroup(&s, groups)
+		if byTitle[group] == nil {
+			byTitle[group] = make(map[string]*titleStat)
+		}
+
+		t := byTitle[group][s.Title]
 		if t == nil {
 			t = &titleStat{Title: s.Title}
-			byTitle[s.Title] = t
+			if s.FileID > 0 {
+				t.Link = playLibraryLink(s.Kind, s.FileID)
+			}
+
+			byTitle[group][s.Title] = t
 		}
 
 		if !s.Resumed {
@@ -106,16 +154,25 @@ func computeViewStats(sessions []database.PlaySession) viewStats {
 		}
 	}
 
-	for _, t := range byTitle {
-		v.Top = append(v.Top, *t)
+	for group, titles := range byTitle {
+		top := make([]titleStat, 0, len(titles))
+		for _, t := range titles {
+			top = append(top, *t)
+		}
+
+		slices.SortFunc(top, func(a, b titleStat) int {
+			return cmp.Or(
+				cmp.Compare(b.Plays, a.Plays),
+				cmp.Compare(b.Hours, a.Hours),
+				cmp.Compare(a.Title, b.Title),
+			)
+		})
+
+		v.Top[group] = top[:min(len(top), topPerGroup)]
+		v.Groups = append(v.Groups, group)
 	}
 
-	slices.SortFunc(
-		v.Top,
-		func(a, b titleStat) int { return cmp.Or(cmp.Compare(b.Plays, a.Plays), cmp.Compare(b.Hours, a.Hours)) },
-	)
-
-	v.Top = v.Top[:min(len(v.Top), 15)]
+	slices.Sort(v.Groups)
 
 	return v
 }
@@ -125,6 +182,7 @@ var playModeLabels = map[string]string{
 	"remux":     "Repackaged (remux)",
 	"transcode": "Converted",
 	"hls":       "Converted (HLS)",
+	"browser":   "Emulator in the browser (games)",
 	"unknown":   "Unknown",
 }
 
@@ -133,15 +191,29 @@ func renderViewStats(v viewStats) gomponents.Node {
 		return nil
 	}
 
-	topRows := make([]gomponents.Node, 0, len(v.Top))
-	for _, t := range v.Top {
-		topRows = append(topRows, html.Tr(html.Td(gomponents.Text(t.Title)),
-			html.Td(html.Class("text-end"), gomponents.Text(strconv.Itoa(t.Plays))),
-			html.Td(html.Class("text-end"), gomponents.Text(fmt.Sprintf("%.1f h", t.Hours)))))
+	// Most played: a table per media group.
+	tops := make([]gomponents.Node, 0, len(v.Groups))
+	for _, group := range v.Groups {
+		rows := make([]gomponents.Node, 0, len(v.Top[group]))
+		for _, t := range v.Top[group] {
+			rows = append(rows, html.Tr(html.Td(playTitleLinkOf(t.Link, t.Title)),
+				html.Td(html.Class("text-end"), gomponents.Text(strconv.Itoa(t.Plays))),
+				html.Td(html.Class("text-end"), gomponents.Text(fmt.Sprintf("%.1f h", t.Hours)))))
+		}
+
+		tops = append(tops, html.Div(
+			html.Class("col-lg-6 mb-3"),
+			html.H6(html.Class("fw-semibold"), gomponents.Text(group)),
+			statTable([]gomponents.Node{
+				html.Th(gomponents.Text("Title")),
+				html.Th(html.Class("text-end"), gomponents.Text("Plays")),
+				html.Th(html.Class("text-end"), gomponents.Text("Played")),
+			}, rows),
+		))
 	}
 
 	modeRows := make([]gomponents.Node, 0, len(v.Modes))
-	for _, m := range []string{"direct", "remux", "transcode", "hls", "unknown"} {
+	for _, m := range []string{"direct", "remux", "transcode", "hls", "browser", "unknown"} {
 		if n := v.Modes[m]; n > 0 {
 			modeRows = append(modeRows, html.Tr(html.Td(gomponents.Text(playModeLabels[m])),
 				html.Td(html.Class("text-end"), gomponents.Text(strconv.Itoa(n))),
@@ -150,21 +222,12 @@ func renderViewStats(v viewStats) gomponents.Node {
 	}
 
 	return statSection("bg-info text-white", "fa-solid fa-chart-column", "Viewing",
-		html.Div(html.Class("row"),
-			html.Div(
-				html.Class("col-lg-6"),
-				html.H6(
-					html.Class("text-muted"),
-					gomponents.Text("Most played, last "+strconv.Itoa(playStatDays)+" days"),
-				),
-				statTable([]gomponents.Node{
-					html.Th(
-						gomponents.Text("Title"),
-					),
-					html.Th(html.Class("text-end"), gomponents.Text("Plays")),
-					html.Th(html.Class("text-end"), gomponents.Text("Played")),
-				}, topRows),
-			),
+		html.H6(
+			html.Class("text-muted"),
+			gomponents.Text("Most played by media group, last "+strconv.Itoa(playStatDays)+" days"),
+		),
+		html.Div(html.Class("row"), gomponents.Group(tops)),
+		html.Div(html.Class("row mt-2"),
 			html.Div(
 				html.Class("col-lg-6"),
 				html.H6(html.Class("text-muted"), gomponents.Text("How it played")),
@@ -289,7 +352,7 @@ func renderPlayStats(
 			html.Td(html.Class("small text-nowrap"), gomponents.Text(shortTime(h.UpdatedAt))),
 			html.Td(gomponents.Text(h.Username)),
 			html.Td(html.Class("small"), gomponents.Text(playKindLabels[h.Kind])),
-			html.Td(html.Class("small"), gomponents.Text(h.Title)),
+			html.Td(html.Class("small"), playTitleLink(h.Kind, h.FileID, h.Title)),
 			html.Td(html.Style("width: 16%"), shareBar(int(h.Completion*100), 100, "bg-success")),
 			html.Td(html.Class("text-end"), gomponents.Text(strconv.Itoa(h.Plays)))))
 	}

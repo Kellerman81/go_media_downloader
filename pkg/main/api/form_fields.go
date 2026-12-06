@@ -207,15 +207,14 @@ func generateConfigSelectField(col, fieldName, displayName string, fieldData any
 	case "listname":
 		options = append(options, config.GetSettingsMediaListAll()...)
 	case "quality_type":
-		qualityTypes := map[string]string{
-			"1": "Resolution",
-			"2": "Quality",
-			"3": "Codec",
-			"4": "Audio",
+		labels := []string{""}
+		for _, qt := range qualityTypes {
+			options = append(options, qt.value)
+			labels = append(labels, qt.label)
 		}
-		for value := range qualityTypes {
-			options = append(options, value)
-		}
+
+		return RenderFormGroup("", "", displayName, fieldName, "select", currentValue,
+			map[string][]string{"options": options, "labels": labels})
 	}
 
 	return RenderFormGroup("",
@@ -223,6 +222,15 @@ func generateConfigSelectField(col, fieldName, displayName string, fieldData any
 		displayName, fieldName, "select", currentValue, map[string][]string{
 			"options": options,
 		})
+}
+
+// qualityTypes are the types of the qualities table (its type column).
+var qualityTypes = []struct{ value, label string }{
+	{"1", "Resolution"},
+	{"2", "Quality (source)"},
+	{"3", "Codec"},
+	{"4", "Audio (video files)"},
+	{"5", "Audio format (music, audiobooks)"},
 }
 
 // AjaxSelectOptions for AJAX-powered select fields with preselection support.

@@ -48,7 +48,7 @@ func TestHelpSections(t *testing.T) {
 		user,
 	); !slices.Equal(
 		got,
-		[]string{"help-library", "help-calendar", "help-account"},
+		[]string{"help-library", "help-calendar", "help-account", "help-feedback", "help-credits"},
 	) {
 		t.Errorf("user sections: %v", got)
 	}
@@ -62,6 +62,13 @@ func TestHelpSections(t *testing.T) {
 	if !slices.Contains(ids(requester), "help-add") || !has(requester, "Requests") ||
 		has(requester, "Whole catalogues and manual entries") {
 		t.Errorf("requester: %v", ids(requester))
+	}
+
+	// Problems: accounts go to their admin, admins to the GitHub project.
+	if !has(user, "Contact the admin") || has(user, "Report a problem") ||
+		!has(admin, "Report a problem") ||
+		has(admin, "Contact the admin") {
+		t.Error("feedback items")
 	}
 
 	if has(admin, "Requests") || !has(admin, "Whole catalogues and manual entries") ||
@@ -85,7 +92,8 @@ func TestHelpPage(t *testing.T) {
 	body := w.Body.String()
 	if w.Code != http.StatusOK || !strings.Contains(body, `href="#help-calendar"`) ||
 		!strings.Contains(body, `id="help-account"`) ||
-		strings.Contains(body, "help-add") {
+		strings.Contains(body, "help-add") ||
+		!strings.Contains(body, `href="/api/admin/account"`) {
 		t.Fatalf("help page: %d %s", w.Code, body)
 	}
 }

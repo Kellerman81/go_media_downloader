@@ -335,8 +335,8 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Field:        "type",
 			Label:        "Type",
 			Widget:       "select",
-			Options:      []string{"", "1", "2", "3", "4"},
-			OptionLabels: []string{"All", "Resolution", "Quality", "Codec", "Audio"},
+			Options:      qualityTypeFilter(true),
+			OptionLabels: qualityTypeFilter(false),
 			Clauses:      []filterClause{legacyClause(eqCol("type")), eqCol("type")},
 		},
 		{
@@ -571,6 +571,198 @@ var filterFieldDefs = map[string][]tableFilterField{
 		{Field: "started_date", Clauses: []filterClause{dateEq("started")}},
 	},
 	// Book tables
+	"dbcomics": {
+		{
+			Field:       "title",
+			Label:       "Comic Title",
+			Widget:      "text",
+			Placeholder: "Filter by title...",
+			Clauses:     []filterClause{like("title")},
+		},
+		{
+			Field:       "series_name",
+			Label:       "Series",
+			Widget:      "text",
+			Placeholder: "Series...",
+			Clauses:     []filterClause{like("series_name")},
+		},
+		{
+			Field:       "kind",
+			Label:       "Kind",
+			Widget:      "text",
+			Placeholder: "comic or manga",
+			Clauses:     []filterClause{like("kind")},
+		},
+		{
+			Field:       "publisher",
+			Label:       "Publisher",
+			Widget:      "text",
+			Placeholder: "Publisher...",
+			Clauses:     []filterClause{like("publisher")},
+		},
+	},
+	"comics": {
+		{
+			Field:       "title",
+			Label:       "Comic Title",
+			Widget:      "text",
+			Placeholder: "Filter by title...",
+			Clauses:     []filterClause{like("dbcomics.title")},
+		},
+
+		{
+			Field:       "listname",
+			Label:       "List Name",
+			Widget:      "text",
+			Placeholder: "List name...",
+			Clauses:     []filterClause{legacyClause(like("listname")), eqCol("comics.listname")},
+		},
+		{
+			Field:       "quality_profile",
+			Label:       "Quality Profile",
+			Widget:      "text",
+			Placeholder: "Quality...",
+			Clauses:     []filterClause{legacyClause(like("quality_profile"))},
+		},
+		{
+			Field:        "missing",
+			Label:        "Missing",
+			Widget:       "select",
+			Options:      yesNoOptions,
+			OptionLabels: yesNoLabels,
+			Clauses:      []filterClause{legacyClause(eqCol("missing")), eqCol("comics.missing")},
+		},
+		{
+			Field:        "quality_reached",
+			Label:        "Quality Reached",
+			Widget:       "select",
+			Options:      yesNoOptions,
+			OptionLabels: yesNoLabels,
+			Clauses: []filterClause{
+				legacyClause(eqCol("quality_reached")),
+				eqCol("comics.quality_reached"),
+			},
+		},
+		// SQL-only.
+		{Field: "rootpath", Clauses: []filterClause{legacyClause(like("rootpath"))}},
+		{Field: "dont_upgrade", Clauses: []filterClause{legacyClause(eqCol("dont_upgrade"))}},
+		{Field: "dont_search", Clauses: []filterClause{legacyClause(eqCol("dont_search"))}},
+		{Field: "blacklisted", Clauses: []filterClause{legacyClause(eqCol("blacklisted"))}},
+	},
+	"comic_files": {
+		{
+			Field:       "comic_id",
+			Label:       "Comic ID",
+			Widget:      "text",
+			Placeholder: "Comic ID...",
+			Clauses:     []filterClause{eqCol("comic_files.comic_id")},
+		},
+		{
+			Field:       "title",
+			Label:       "Comic Title",
+			Widget:      "text",
+			Placeholder: "Comic title...",
+			Clauses:     []filterClause{like("dbcomics.title")},
+		},
+		{
+			Field:       "filename",
+			Label:       "Filename",
+			Widget:      "text",
+			Placeholder: "Filename...",
+			Clauses: []filterClause{
+				legacyClause(like("filename")),
+				like("comic_files.filename"),
+			},
+		},
+		{
+			Field:       "location",
+			Label:       "Location",
+			Widget:      "text",
+			Placeholder: "File path...",
+			Clauses:     []filterClause{legacyClause(like("location"))},
+		},
+		// SQL-only.
+		{Field: "extension", Clauses: []filterClause{legacyClause(eqCol("extension"))}},
+		{Field: "format", Clauses: []filterClause{legacyClause(eqCol("format"))}},
+		{Field: "quality_profile", Clauses: []filterClause{legacyClause(like("quality_profile"))}},
+	},
+	"comic_file_unmatcheds": {
+		{
+			Field:       "filepath",
+			Label:       "File Path",
+			Widget:      "text",
+			Placeholder: "File path...",
+			Clauses:     []filterClause{legacyClause(like("filepath")), like("filepath")},
+		},
+		{
+			Field:       "listname",
+			Label:       "List Name",
+			Widget:      "text",
+			Placeholder: "List name...",
+			Clauses:     []filterClause{legacyClause(like("listname")), like("listname")},
+		},
+	},
+	"comic_histories": {
+		downloadStateFilter("comic_histories"),
+		{
+			Field:       "title",
+			Label:       "Title",
+			Widget:      "text",
+			Placeholder: "Release title...",
+			Clauses: []filterClause{
+				legacyClause(like("comic_histories.title")),
+				like("comic_histories.title"),
+			},
+		},
+		{
+			Field:       "indexer",
+			Label:       "Indexer",
+			Widget:      "text",
+			Placeholder: "Indexer...",
+			Clauses:     []filterClause{legacyClause(like("indexer")), like("indexer")},
+		},
+		{
+			Field:       "quality_profile",
+			Label:       "Quality Profile",
+			Widget:      "text",
+			Placeholder: "Quality...",
+			Clauses:     []filterClause{legacyClause(like("quality_profile"))},
+		},
+		// SQL-only.
+		{Field: "downloaded_date", Clauses: []filterClause{dateEq("downloaded_at")}},
+	},
+	"dbcomic_titles": {
+		{
+			Field:       "title",
+			Label:       "Title",
+			Widget:      "text",
+			Placeholder: "Filter by title...",
+			Clauses: []filterClause{
+				legacyClause(like("dbcomic_titles.title")),
+				like("dbcomic_titles.title"),
+			},
+		},
+		{
+			Field:       "comic_title",
+			Label:       "Comic Title",
+			Widget:      "text",
+			Placeholder: "Comic title...",
+			Clauses: []filterClause{
+				legacyClause(like("dbcomics.title")),
+				like("dbcomics.title"),
+			},
+		},
+		{
+			Field:       "region",
+			Label:       "Region",
+			Widget:      "text",
+			Placeholder: "Region...",
+			Clauses: []filterClause{
+				legacyClause(like("dbcomic_titles.region")),
+				like("dbcomic_titles.region"),
+			},
+		},
+	},
 	"dbbooks": {
 		{
 			Field:       "title",
@@ -1926,6 +2118,74 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Clauses:     []filterClause{like("title")},
 		},
 	},
+	"media_companies": {
+		{
+			Field:        "kind",
+			Label:        "Kind",
+			Widget:       "select",
+			Options:      []string{"", "movie", "series"},
+			OptionLabels: []string{"All", "Movie", "Series"},
+			Clauses:      []filterClause{eqCol("kind")},
+		},
+		{
+			Field:        "role",
+			Label:        "Role",
+			Widget:       "select",
+			Options:      []string{"", "production", "network"},
+			OptionLabels: []string{"All", "Production", "Network"},
+			Clauses:      []filterClause{eqCol("role")},
+		},
+		{
+			Field:       "name",
+			Label:       "Name",
+			Widget:      "text",
+			Placeholder: "Company name...",
+			Clauses:     []filterClause{like("name")},
+		},
+	},
+	"ratings": {
+		{
+			Field:       "username",
+			Label:       "Account",
+			Widget:      "text",
+			Placeholder: "Account...",
+			Clauses:     []filterClause{like("username")},
+		},
+		{
+			Field:  "kind",
+			Label:  "Kind",
+			Widget: "select",
+			Options: []string{
+				"",
+				"movie",
+				"series",
+				"episode",
+				"album",
+				"track",
+				"artist",
+				"audiobook",
+				"book",
+				"author",
+				"comic",
+				"person",
+			},
+			OptionLabels: []string{
+				"All",
+				"Movie",
+				"Series",
+				"Episode",
+				"Album",
+				"Track",
+				"Artist",
+				"Audiobook",
+				"Book",
+				"Author",
+				"Comic",
+				"Person",
+			},
+			Clauses: []filterClause{eqCol("kind")},
+		},
+	},
 	"movie_collections": {
 		{
 			Field:       "name",
@@ -2134,8 +2394,8 @@ var filterFieldDefs = map[string][]tableFilterField{
 func requestKindFilter() tableFilterField {
 	return tableFilterField{
 		Field: "kind", Label: "Kind", Widget: "select",
-		Options:      []string{"", "movie", "series", "album", "audiobook", "book"},
-		OptionLabels: []string{"All", "Movie", "Series", "Album", "Audiobook", "Book"},
+		Options:      []string{"", "movie", "series", "album", "audiobook", "book", "comic"},
+		OptionLabels: []string{"All", "Movie", "Series", "Album", "Audiobook", "Book", "Comic"},
 		Clauses:      []filterClause{eqCol("kind")},
 	}
 }
@@ -2143,10 +2403,30 @@ func requestKindFilter() tableFilterField {
 // playKindFilter filters by the player's file kind.
 func playKindFilter() tableFilterField {
 	return tableFilterField{
-		Field: "kind", Label: "Kind", Widget: "select",
-		Options:      []string{"", "movie", "episode", "track", "audiobook"},
-		OptionLabels: []string{"All", "Movie", "Episode", "Track", "Audiobook"},
-		Clauses:      []filterClause{eqCol("kind")},
+		Field:  "kind",
+		Label:  "Kind",
+		Widget: "select",
+		Options: []string{
+			"",
+			"movie",
+			"episode",
+			"track",
+			"audiobook",
+			"book",
+			"comic",
+			"game",
+		},
+		OptionLabels: []string{
+			"All",
+			"Movie",
+			"Episode",
+			"Track",
+			"Audiobook",
+			"Book",
+			"Comic",
+			"Game",
+		},
+		Clauses: []filterClause{eqCol("kind")},
 	}
 }
 
@@ -2435,19 +2715,22 @@ func renderCustomFilters(tableName string) gomponents.Node {
 					}
 				} catch(e){}
 
-				// Restore filter state from localStorage using Bootstrap collapse
-				if (localStorage.getItem('filtersCollapsed') === 'false') {
-					$('#filters-content').addClass('show');
-					$('[data-bs-target="#filters-content"]').attr('aria-expanded', 'true');
-				}
-				
+				// Whether the filters are open, per table like their values.
+				var OPEN_KEY = 'filtersCollapsed_`+tableName+`';
+				try {
+					if (localStorage.getItem(OPEN_KEY) === 'false') {
+						$('#filters-content').addClass('show');
+						$('[data-bs-target="#filters-content"]').attr('aria-expanded', 'true');
+					}
+				} catch(e){}
+
 				// Save state when collapse is toggled
 				$('#filters-content').on('shown.bs.collapse', function () {
-					localStorage.setItem('filtersCollapsed', 'false');
+					try { localStorage.setItem(OPEN_KEY, 'false'); } catch(e){}
 				});
-				
+
 				$('#filters-content').on('hidden.bs.collapse', function () {
-					localStorage.setItem('filtersCollapsed', 'true');
+					try { localStorage.setItem(OPEN_KEY, 'true'); } catch(e){}
 				});
 				
 				// Enhanced refresh functionality
@@ -2510,4 +2793,22 @@ func renderCustomFilters(tableName string) gomponents.Node {
 			});
 		`)),
 	)
+}
+
+// qualityTypeFilter are the values (or labels) of the qualities type filter.
+func qualityTypeFilter(values bool) []string {
+	out := []string{""}
+	if !values {
+		out[0] = "All"
+	}
+
+	for _, qt := range qualityTypes {
+		if values {
+			out = append(out, qt.value)
+		} else {
+			out = append(out, qt.label)
+		}
+	}
+
+	return out
 }

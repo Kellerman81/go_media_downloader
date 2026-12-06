@@ -2,10 +2,14 @@ package api
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/games"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -17,7 +21,8 @@ func renderTestParsePage(csrfToken string) gomponents.Node {
 	lists := make(
 		[]string,
 		0,
-		len(media.Movies)+len(media.Series)+len(media.Music)+len(media.Books)+len(media.AudioBooks),
+		len(media.Movies)+len(media.Series)+len(media.Music)+len(media.Books)+len(media.AudioBooks)+
+			len(media.Comics)+len(media.Games),
 	)
 	for i := range media.Movies {
 		lists = append(lists, media.Movies[i].NamePrefix)
@@ -37,6 +42,16 @@ func renderTestParsePage(csrfToken string) gomponents.Node {
 
 	for i := range media.AudioBooks {
 		lists = append(lists, media.AudioBooks[i].NamePrefix)
+	}
+
+	for i := range media.Comics {
+		lists = append(lists, media.Comics[i].NamePrefix)
+	}
+
+	// Games: the name as the game scan reads it, and the wanted games a
+	// release of this name would be downloaded for.
+	for i := range media.Games {
+		lists = append(lists, media.Games[i].NamePrefix)
 	}
 
 	qualitycfg := config.GetSettingsQualityAll()
@@ -294,6 +309,15 @@ func renderParseResults(
 			html.Td(html.Strong(gomponents.Text("Serie Episode ID:"))),
 			html.Td(gomponents.Text(fmt.Sprintf("%d", m.SerieEpisodeID))),
 		),
+		parseIDRow("DB Book ID:", m.DbbookID, m.BookID, "Book ID:"),
+		parseIDRow("DB Comic ID:", m.DbcomicID, m.ComicID, "Comic ID:"),
+		parseIDRow("DB Audiobook ID:", m.DbaudiobookID, m.AudiobookID, "Audiobook ID:"),
+		parseIDRow("DB Album ID:", m.DbalbumID, m.AlbumID, "Album ID:"),
+		parseTextRow("Artist:", m.Artist),
+		parseTextRow("ISBN:", m.ISBN),
+		parseTextRow("ASIN:", m.ASIN),
+		parseTextRow("MusicBrainz ID:", m.MusicBrainzID),
+		parseTextRow("Audio format:", m.AudioFormat),
 
 		// Internal strings (if not empty)
 		func() gomponents.Node {
@@ -380,4 +404,120 @@ func renderParseResults(
 	)
 
 	return renderComponentToString(results)
+}
+
+// parseIDRow shows a media type's database and list entry ids, when found.
+func parseIDRow(dbLabel string, dbID, id uint, label string) gomponents.Node {
+	if dbID == 0 && id == 0 {
+		return nil
+	}
+
+	return gomponents.Group([]gomponents.Node{
+		html.Tr(
+			html.Td(html.Strong(gomponents.Text(dbLabel))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(dbID), 10))),
+		),
+		html.Tr(
+			html.Td(html.Strong(gomponents.Text(label))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(id), 10))),
+		),
+	})
+}
+
+// parseTextRow shows a parsed value when there is one.
+func parseTextRow(label, value string) gomponents.Node {
+	if value == "" {
+		return nil
+	}
+
+	return html.Tr(html.Td(html.Strong(gomponents.Text(label))), html.Td(gomponents.Text(value)))
+}
+
+// renderGameParseResults shows how the game scan reads a file name, the
+// games of the group with that title, and the group's wanted games a
+// release of this name would be downloaded for (with its score).
+func renderGameParseResults(
+	filename string,
+	cfgp *config.MediaTypeConfig,
+	configKey, qualityKey string,
+) string {
+	n := games.ParseName(filename)
+
+	rows := []gomponents.Node{
+		parseTextRow("Original Filename:", filename),
+		parseTextRow("Config Used:", configKey),
+		parseTextRow("Quality Used:", qualityKey),
+		html.Tr(html.Td(gomponents.Attr("colspan", "2"), html.Hr())),
+		parseTextRow("Title:", n.Title),
+		parseTextRow("Region:", n.Region),
+		parseTextRow("Flags:", strings.Join(n.Flags, ", ")),
+	}
+	if n.Year > 0 {
+		rows = append(rows, parseTextRow("Year:", strconv.Itoa(n.Year)))
+	}
+
+	have := database.StructscanT[database.Game](
+		false,
+		10,
+		"select "+database.GameColumns+" from games where media_group = ? and lower(title) = lower(?) order by system, location limit 10",
+		&cfgp.Name,
+		&n.Title,
+	)
+
+	rows = append(rows, html.Tr(html.Td(gomponents.Attr("colspan", "2"), html.Hr())))
+	if len(have) == 0 {
+		rows = append(rows, parseTextRow("In the collection:", "no game of this title"))
+	}
+
+	for i := range have {
+		rows = append(rows, parseTextRow("In the collection:",
+			have[i].Title+" ("+games.SystemByID(have[i].System).Title+") - "+have[i].Location))
+	}
+
+	type fit struct {
+		w     database.GameWanted
+		score int
+	}
+
+	var fits []fit
+
+	wanted := database.GameWantedList(cfgp.Name)
+	for i := range wanted {
+		if s := games.ReleaseScore(&wanted[i], &apiexternal_v2.Nzb{Title: filename}); s >= 0 {
+			fits = append(fits, fit{wanted[i], s})
+		}
+	}
+
+	slices.SortFunc(fits, func(a, b fit) int { return b.score - a.score })
+
+	if len(fits) == 0 {
+		rows = append(
+			rows,
+			parseTextRow(
+				"Fits wanted game:",
+				"none (the title words and the system must be in the name)",
+			),
+		)
+	}
+
+	for _, f := range fits {
+		rows = append(rows, parseTextRow(
+			"Fits wanted game:",
+			fmt.Sprintf(
+				"%s (%s, %s) - score %d",
+				f.w.Title,
+				games.SystemByID(f.w.System).Title,
+				f.w.Status,
+				f.score,
+			),
+		))
+	}
+
+	return renderComponentToString(html.Div(
+		html.Class("card border-0 shadow-sm"),
+		html.Div(html.Class("card-body"),
+			html.H5(html.Class("card-title"), gomponents.Text("Game name")),
+			html.Table(html.Class("table table-sm"), html.TBody(rows...)),
+		),
+	))
 }

@@ -1,0 +1,11 @@
+{{- /* Deutsch. A title the account requested was downloaded. Fields: .Item .Title .Message .Link .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}jetzt verfügbar: {{.Item}}{{end}}
+
+{{define "text"}}{{.Item}}, das du angefragt hast, wurde heruntergeladen und kann in der Bibliothek abgespielt werden.{{if .Link}}
+
+{{.Link}}{{end}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#3b7ddd">Jetzt verfügbar</span></p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Item}}</p>
+<p style="margin:0 0 20px">Du hast es angefragt, und es wurde heruntergeladen: es kann jetzt in der Bibliothek abgespielt werden.</p>
+{{if .Link}}<p style="margin:0"><a href="{{.Link}}" style="display:inline-block;background:#3b7ddd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">In der Bibliothek abspielen</a></p>{{end}}{{end}}

@@ -33,6 +33,7 @@ Inspirations: Radarr/Sonarr, Flexget and beets.
 * [History](#history)
 * [References](#references)
 * [Known issues](#known-issues)
+* [Problems, feature requests and responsible use](#problems-feature-requests-and-responsible-use)
 
 ## Screenshots
 
@@ -44,6 +45,8 @@ The web interface with demo data (more in the [Wiki](https://github.com/Kellerma
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Calendar](docs/screenshots/calendar.png) |
 | ![Series details](docs/screenshots/library-series-detail.png) | ![Requests](docs/screenshots/requests.png) |
 | ![Quality priorities](docs/screenshots/quality-priorities.png) | ![Setup wizard](docs/screenshots/setup-wizard.png) |
+| ![Photos](docs/screenshots/photos.png) | ![Games](docs/screenshots/games.png) |
+| ![Comics](docs/screenshots/library-comics.png) | ![Connection Check](docs/screenshots/connection-check.png) |
 
 ## Features at a glance
 
@@ -260,10 +263,10 @@ None of these are needed; each adds a feature when its address is set in the Gen
 
 ## RAM Usage
 
-Measured on a production instance (Docker, all media types, Photos and Games enabled, November 2026):
+Measured on a production instance (Docker, all media types, Photos and Games enabled):
 
-- **Working set of the program: about 450-600 MiB** most of the time, short peaks of **about 750-800 MiB** during large scans, imports and searches
-- On top of that the kernel's **file cache** of the container grows while files are scanned, served or converted (up to 2-3 GiB in our measurement); it is freed again when memory is needed elsewhere and isn't used by the program itself
+- **Working set of the program: about 450-650 MiB** most of the time (about 570 MiB at the end of the measurement, of which about 420 MiB program memory), short peaks of **up to about 950 MiB** during large scans, imports and searches
+- On top of that the kernel's **file cache** of the container grows while files are scanned, served or converted (up to about 1.2 GiB in this measurement, so the container's total stayed below 2 GiB); it is freed again when memory is needed elsewhere and isn't used by the program itself
 - ffmpeg processes for video conversion, thumbnails and karaoke run separately and add their own memory while they run
 - A container memory limit of 2-4 GB works well
 
@@ -290,6 +293,7 @@ Measured on a production instance (Docker, all media types, Photos and Games ena
   - Download latest [release](https://github.com/Kellerman81/go_media_downloader/releases) for your OS
   - Run the go_media_downloader executable -> it creates an example config if none is found
   - Use the setup wizard in the web interface, or edit `config.toml` by hand
+  - Install ffmpeg (with ffprobe) for video information, thumbnails and the player; for photos also `heif-dec` from libheif (Debian/Ubuntu: `libheif-examples`), which reads the HEIC pictures ffmpeg can't open (some iPhone pictures). The Docker image includes both.
 
 - directly after the start the console output (with Docker: the container log, e.g. `docker logs media_downloader`) shows the address of the web interface with the username and password to log in, e.g. `Web UI: http://localhost:9090/api/admin (user 'admin', password '...')` - the password is the `webapikey` from the general settings of your config
 - it will first build the IMDb cache and then start importing your feeds, get metadata and scan/match the data - depending on your library size this can take several hours
@@ -351,92 +355,21 @@ From the [releases and tags](https://github.com/Kellerman81/go_media_downloader/
 | 0.5.2 | 2026-11 | Collections, Continue watching, trailers, play history, exclusions, file reports, playback statistics, the desktop player app and app mode |
 | 0.5.3 | 2026-11 | German interface, reworked config forms and help, artists and cast, favorites, playlists and smart playlists, e-book reader, watched-state sync, WebDAV, Jellyfin API, Subsonic, OPDS and DLNA |
 | 0.5.4 | 2026-11 | Photos, Games (EmulatorJS, DOSBox, ScummVM, Boxedwine), share links, shared parts of media groups, messages to the admin, Chromecast/AirPlay, karaoke, subtitle styling, AdminKit 4.1 interface |
+| 0.6.0 | 2026-12 | Comics with reader, ratings and suggestions, age limits, account requests and password reset, mail templates in several languages, Config Check and Connection Check, exports with filters (lists, files, M3U/PLS per folder, playlists; music and audiobooks too), Test buttons for every service, preferred protocol and fake-release checks, OpenSubtitles, Emby (favorites, playlists, watched sync) and media server refresh |
 
 ## References
 
-This Program uses the following API's (if wanted and if you register your own API key)
-
-Movies / Shows
-- [IMDB](https://www.imdb.com/)
-- [OMDB](https://www.omdbapi.com/)
-- [TheMovieDB](https://www.themoviedb.org/)
-- [Trakt.tv](https://www.trakt.tv/)
-- [TheTVDB](https://thetvdb.com/)
-- [TVmaze](https://www.tvmaze.com/)
-- [Plex](https://www.plex.tv/)
-- [Jellyfin](https://jellyfin.org/)
-
-Music
-- [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API)
-- [AcoustID](https://acoustid.org/webservice)
-- [Last.fm](https://www.last.fm/api)
-- [Discogs](https://www.discogs.com/developers)
-- [Deezer](https://developers.deezer.com/api)
-- [TheAudioDB](https://www.theaudiodb.com/api.php)
-- [iTunes](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI)
-- [Lyrics.ovh](https://lyrics.ovh/)
-- [LRCLib](https://lrclib.net/)
-
-Audiobooks
-- [Audnex](https://api.audnex.us/)
-- [Audible](https://www.audible.com/)
-
-Books
-- [OpenLibrary](https://openlibrary.org/)
-- [Goodreads](https://www.goodreads.com/)
-
-Photos
-- [OpenStreetMap Nominatim](https://nominatim.org/)
-- [Immich machine learning](https://immich.app/)
-
-Games
-- [IGDB](https://www.igdb.com/)
-- [ScreenScraper](https://www.screenscraper.fr/)
-- [EmulatorJS](https://emulatorjs.org/)
-- [DOSBox Pure](https://codeberg.org/schelling/dosbox-pure)
-- [ScummVM](https://www.scummvm.org/) (browser build: [scummvm.kuendig.io](https://scummvm.kuendig.io/))
-- [Boxedwine](https://www.boxedwine.org/)
-
-Downloaders
-- [NZBGet](https://nzbget.com/)
-- [SABnzbd](https://sabnzbd.org/)
-- [NZBVortex](https://www.nzbvortex.com/)
-- [qBittorrent](https://www.qbittorrent.org/)
-- [rTorrent](https://github.com/rakshasa/rtorrent)
-- [Deluge](https://deluge-torrent.org/)
-- [Transmission](https://transmissionbt.com/)
-- [Vuze](https://www.vuze.com/)
-- [aria2](https://aria2.github.io/)
-- [Flood](https://flood.js.org/)
-- [uTorrent](https://www.utorrent.com/)
-- [rqbit](https://github.com/ikatson/rqbit)
-- [Tribler](https://www.tribler.org/)
-- [Synology Download Station](https://www.synology.com/dsm/packages/DownloadStation)
-
-Notifications
-- [Pushover](https://www.pushover.net/)
-- [Pushbullet](https://www.pushbullet.com/)
-- [Gotify](https://gotify.net/)
-- [Apprise](https://github.com/caronc/apprise)
-- [Discord Webhooks](https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks)
-- [Slack Incoming Webhooks](https://api.slack.com/messaging/webhooks)
-- [Telegram Bots](https://core.telegram.org/bots)
-- [ntfy](https://ntfy.sh/)
-- [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api)
-- [Join](https://joaoapps.com/join/)
-- [Prowl](https://www.prowlapp.com/)
-- [Pushcut](https://www.pushcut.io/)
-- [Pushsafer](https://www.pushsafer.com/)
-- [Simplepush](https://simplepush.io/)
-- [Mailgun](https://www.mailgun.com/)
-- [SendGrid](https://sendgrid.com/)
-
-For a list of the used Go Modules please look into the go.mod File in pkg/main and pkg/imdb
+The services, data sources, players, download clients and notification services this program uses, with the notices their terms ask for, are listed in [CREDITS.md](CREDITS.md).
 
 ## Known issues
 
-- Currently it may happen that new series won't be searched - use /api/series/search/id/123 endpoint in that case once  after that it will update
-- currently movies/series in different languages need to be in diffent root folders - ex. /share/Movies_EN and ..Movies_FR
-- If a movie or episode isn't imported after download you might need to disable the runtime check
-- it can happen that an updated episode file doesnt remove the old file
+- Currently it may happen that new series won't be searched - use the /api/series/search/id/123 endpoint once in that case, after that it will update
+- Movies/series in different languages need to be in different root folders - ex. /share/Movies_EN and ..Movies_FR
+- If a movie or episode isn't imported after download you might need to disable the runtime check (`check_runtime` of its [[paths]] entry)
+- It can happen that an updated episode file doesn't remove the old file
 - Games: Windows 3.x games that start Windows 3.1 itself can't run in the browser's DOSBox (it crashes there); they run in Boxedwine, which can't mount their CD - those that need the CD to play won't start
+
+## Problems, feature requests and responsible use
+
+- Found a bug or want a feature? Read [CONTRIBUTING.md](CONTRIBUTING.md), then open an [issue](https://github.com/Kellerman81/go_media_downloader/issues) - with your version, the steps and the logs (without your API keys).
+- Please read [DISCLAIMER.md](DISCLAIMER.md): use the services and indexers by their rules and your own keys; what you download is your responsibility.

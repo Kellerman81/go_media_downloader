@@ -84,6 +84,11 @@ func RegisterMediaServerProviders() {
 		general.JellyfinDisableTLSVerify, general.JellyfinTimeoutSeconds,
 	))
 
+	SetMediaServers(p, j)
+}
+
+// SetMediaServers sets the Plex and Jellyfin providers.
+func SetMediaServers(p *plex.Provider, j *jellyfin.Provider) {
 	registryMutex.Lock()
 	defer registryMutex.Unlock()
 

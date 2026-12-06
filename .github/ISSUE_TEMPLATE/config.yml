@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Wiki
+    url: https://github.com/Kellerman81/go_media_downloader/wiki
+    about: Setup, configuration and the pages explained
+  - name: Security problem
+    url: https://github.com/Kellerman81/go_media_downloader/security/advisories/new
+    about: Report security problems privately, not in a public issue

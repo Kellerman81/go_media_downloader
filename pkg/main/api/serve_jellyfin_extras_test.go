@@ -141,6 +141,7 @@ func TestJellyfinPerson(t *testing.T) {
 		},
 		nil,
 		nil,
+		nil,
 	); err != nil {
 		t.Fatal(err)
 	}

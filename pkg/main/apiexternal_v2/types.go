@@ -36,31 +36,43 @@ type MovieCollectionRef struct {
 	Name string `json:"name"`
 }
 
+// Certification is an age rating of a country ("DE" "12", "US" "PG-13",
+// "US" "TV-MA").
+type Certification struct {
+	Country string `json:"country"`
+	Rating  string `json:"rating"`
+}
+
 // MovieDetails represents comprehensive movie information.
 type MovieDetails struct {
-	ID                  int                 `json:"id"`
-	IMDbID              string              `json:"imdb_id"`
-	Title               string              `json:"title"`
-	OriginalTitle       string              `json:"original_title"`
-	OriginalLanguage    string              `json:"original_language"`
-	Tagline             string              `json:"tagline"`
-	Overview            string              `json:"overview"`
-	Year                int                 `json:"year"`
-	ReleaseDate         time.Time           `json:"release_date"`
-	Runtime             int                 `json:"runtime"` // minutes
-	Budget              int64               `json:"budget"`
-	Revenue             int64               `json:"revenue"`
-	VoteAverage         float64             `json:"vote_average"`
-	VoteCount           int                 `json:"vote_count"`
-	Popularity          float64             `json:"popularity"`
-	Adult               bool                `json:"adult"`
-	PosterPath          string              `json:"poster_path"`
-	BackdropPath        string              `json:"backdrop_path"`
-	Homepage            string              `json:"homepage"`
-	Status              string              `json:"status"` // Released, Post Production, etc.
-	Genres              []Genre             `json:"genres"`
+	Certifications []Certification `json:"certifications,omitempty"`
+	// DigitalRelease and PhysicalRelease are the earliest digital and
+	// physical (disc) release dates of any country, YYYY-MM-DD ("" none).
+	DigitalRelease   string    `json:"digital_release,omitempty"`
+	PhysicalRelease  string    `json:"physical_release,omitempty"`
+	ID               int       `json:"id"`
+	IMDbID           string    `json:"imdb_id"`
+	Title            string    `json:"title"`
+	OriginalTitle    string    `json:"original_title"`
+	OriginalLanguage string    `json:"original_language"`
+	Tagline          string    `json:"tagline"`
+	Overview         string    `json:"overview"`
+	Year             int       `json:"year"`
+	ReleaseDate      time.Time `json:"release_date"`
+	Runtime          int       `json:"runtime"` // minutes
+	Budget           int64     `json:"budget"`
+	Revenue          int64     `json:"revenue"`
+	VoteAverage      float64   `json:"vote_average"`
+	VoteCount        int       `json:"vote_count"`
+	Popularity       float64   `json:"popularity"`
+	Adult            bool      `json:"adult"`
+	PosterPath       string    `json:"poster_path"`
+	BackdropPath     string    `json:"backdrop_path"`
+	Homepage         string    `json:"homepage"`
+	Status           string    `json:"status"` // Released, Post Production, etc.
+	Genres           []Genre   `json:"genres"`
 	// Collection is the TMDB collection (film series) of the movie, nil: none.
-	Collection *MovieCollectionRef `json:"belongs_to_collection,omitempty"`
+	Collection          *MovieCollectionRef `json:"belongs_to_collection,omitempty"`
 	ProductionCompanies []ProductionCompany `json:"production_companies"`
 	SpokenLanguages     []SpokenLanguage    `json:"spoken_languages"`
 	AlternativeTitles   []AlternativeTitle  `json:"alternative_titles"`
@@ -68,7 +80,7 @@ type MovieDetails struct {
 	// Recommendations and Similar come with the details (append_to_response).
 	Recommendations []MovieSearchResult `json:"recommendations,omitempty"`
 	Similar         []MovieSearchResult `json:"similar,omitempty"`
-	ProviderName        string              `json:"provider_name"`
+	ProviderName    string              `json:"provider_name"`
 }
 
 // SeriesSearchResult represents a single TV series from search results.
@@ -90,35 +102,36 @@ type SeriesSearchResult struct {
 
 // SeriesDetails represents comprehensive TV series information.
 type SeriesDetails struct {
-	ID                  int                 `json:"id"`
-	TVDbID              int                 `json:"tvdb_id"`
-	IMDbID              string              `json:"imdb_id"`
-	Name                string              `json:"name"`
-	OriginalName        string              `json:"original_name"`
-	OriginalLanguage    string              `json:"original_language"`
-	Overview            string              `json:"overview"`
-	FirstAirDate        time.Time           `json:"first_air_date"`
-	LastAirDate         time.Time           `json:"last_air_date"`
-	Status              string              `json:"status"`
-	Type                string              `json:"type"` // Scripted, Documentary, etc.
-	NumberOfSeasons     int                 `json:"number_of_seasons"`
-	NumberOfEpisodes    int                 `json:"number_of_episodes"`
-	EpisodeRunTime      []int               `json:"episode_run_time"` // Runtime in minutes (array for varying episode lengths)
-	VoteAverage         float64             `json:"vote_average"`
-	VoteCount           int                 `json:"vote_count"`
-	Popularity          float64             `json:"popularity"`
-	PosterPath          string              `json:"poster_path"`
-	BackdropPath        string              `json:"backdrop_path"`
-	Homepage            string              `json:"homepage"`
-	Genres              []Genre             `json:"genres"`
-	Networks            []Network           `json:"networks"`
-	ProductionCompanies []ProductionCompany `json:"production_companies"`
-	Seasons             []Season            `json:"seasons"`
-	AlternativeTitles   []AlternativeTitle  `json:"alternative_titles"`
-	Credits             *Credits            `json:"credits"`
-	Recommendations []SeriesSearchResult `json:"recommendations,omitempty"`
-	Similar         []SeriesSearchResult `json:"similar,omitempty"`
-	ProviderName        string              `json:"provider_name"`
+	Certifications      []Certification      `json:"certifications,omitempty"`
+	ID                  int                  `json:"id"`
+	TVDbID              int                  `json:"tvdb_id"`
+	IMDbID              string               `json:"imdb_id"`
+	Name                string               `json:"name"`
+	OriginalName        string               `json:"original_name"`
+	OriginalLanguage    string               `json:"original_language"`
+	Overview            string               `json:"overview"`
+	FirstAirDate        time.Time            `json:"first_air_date"`
+	LastAirDate         time.Time            `json:"last_air_date"`
+	Status              string               `json:"status"`
+	Type                string               `json:"type"` // Scripted, Documentary, etc.
+	NumberOfSeasons     int                  `json:"number_of_seasons"`
+	NumberOfEpisodes    int                  `json:"number_of_episodes"`
+	EpisodeRunTime      []int                `json:"episode_run_time"` // Runtime in minutes (array for varying episode lengths)
+	VoteAverage         float64              `json:"vote_average"`
+	VoteCount           int                  `json:"vote_count"`
+	Popularity          float64              `json:"popularity"`
+	PosterPath          string               `json:"poster_path"`
+	BackdropPath        string               `json:"backdrop_path"`
+	Homepage            string               `json:"homepage"`
+	Genres              []Genre              `json:"genres"`
+	Networks            []Network            `json:"networks"`
+	ProductionCompanies []ProductionCompany  `json:"production_companies"`
+	Seasons             []Season             `json:"seasons"`
+	AlternativeTitles   []AlternativeTitle   `json:"alternative_titles"`
+	Credits             *Credits             `json:"credits"`
+	Recommendations     []SeriesSearchResult `json:"recommendations,omitempty"`
+	Similar             []SeriesSearchResult `json:"similar,omitempty"`
+	ProviderName        string               `json:"provider_name"`
 }
 
 // Genre represents a media genre.
@@ -320,6 +333,19 @@ type NotificationRequest struct {
 	Message  string               `json:"message"`
 	Priority NotificationPriority `json:"priority"`
 	Options  map[string]string    `json:"options"` // Provider-specific options
+	// HTML is the message as HTML, sent beside Message by the mail
+	// providers (the others ignore it); Inline are the images it shows by
+	// "cid:<CID>" (sendmail, sendgrid).
+	HTML   string        `json:"html,omitempty"`
+	Inline []InlineImage `json:"-"`
+}
+
+// InlineImage is an image embedded in an HTML mail.
+type InlineImage struct {
+	CID         string
+	Name        string
+	ContentType string
+	Data        []byte
 }
 
 // NotificationResponse represents the result of sending a notification.
@@ -516,6 +542,11 @@ type Nzb struct {
 	IsTorrent      bool      `json:"is_torrent,omitempty"`
 	PubDate        time.Time `json:"pub_date"`
 
+	// Seeders of a torrent release, when the indexer reports them
+	// (SeedersKnown).
+	Seeders      int  `json:"seeders,omitempty"`
+	SeedersKnown bool `json:"seeders_known,omitempty"`
+
 	// Category is the Newznab category ID from the indexer (e.g. "3010" for MP3, "3040" for Lossless).
 	// Used as a fallback to infer audio format when none is present in the release title.
 	Category string `json:"category,omitempty"`
@@ -542,6 +573,7 @@ type Nzbwithprio struct {
 	NzbmovieID          uint                              `json:"nzb_movie_id"`
 	NzbepisodeID        uint                              `json:"nzb_episode_id"`
 	NzbbookID           uint                              `json:"nzb_book_id"`
+	NzbcomicID          uint                              `json:"nzb_comic_id"`
 	NzbaudiobookID      uint                              `json:"nzb_audiobook_id"`
 	NzbalbumID          uint                              `json:"nzb_album_id"`
 	Dbid                uint                              `json:"dbid"`
@@ -711,6 +743,7 @@ type AudiobookSearchResult struct {
 	Series         string        `json:"series,omitempty"`
 	SeriesName     string        `json:"series_name,omitempty"`
 	SeriesPosition string        `json:"series_position,omitempty"`
+	SeriesASIN     string        `json:"series_asin,omitempty"` // Audible's series id
 	Duration       time.Duration `json:"duration,omitempty"`
 	RuntimeMinutes int           `json:"runtime_minutes,omitempty"`
 	ProviderType   ProviderType  `json:"provider_type"`
@@ -871,19 +904,19 @@ type ReleaseSearchResult struct {
 
 // ReleaseDetails represents full music release/album metadata.
 type ReleaseDetails struct {
-	ID          string    `json:"id"`
+	ID          string      `json:"id"`
 	Title       string      `json:"title"`
 	Artists     []ArtistRef `json:"artists"`
 	ReleaseDate time.Time   `json:"release_date"`
-	ReleaseYear int       `json:"release_year,omitempty"`
-	Country     string    `json:"country,omitempty"`
-	Status      string    `json:"status,omitempty"`
-	Type        string    `json:"type,omitempty"` // Album, Single, EP, Compilation
-	CoverURL    string    `json:"cover_url,omitempty"`
-	Barcode     string    `json:"barcode,omitempty"`
-	ASIN        string    `json:"asin,omitempty"`
-	Notes       string    `json:"notes,omitempty"`
-	Language    string    `json:"language,omitempty"`
+	ReleaseYear int         `json:"release_year,omitempty"`
+	Country     string      `json:"country,omitempty"`
+	Status      string      `json:"status,omitempty"`
+	Type        string      `json:"type,omitempty"` // Album, Single, EP, Compilation
+	CoverURL    string      `json:"cover_url,omitempty"`
+	Barcode     string      `json:"barcode,omitempty"`
+	ASIN        string      `json:"asin,omitempty"`
+	Notes       string      `json:"notes,omitempty"`
+	Language    string      `json:"language,omitempty"`
 
 	// Label info
 	Label         string `json:"label,omitempty"`

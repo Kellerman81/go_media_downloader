@@ -269,3 +269,56 @@ func TestFindNewDownload(t *testing.T) {
 		t.Error("a magnet carries its hash and needs no snapshot")
 	}
 }
+
+// TestClientProtocol: a release goes only to a client of its protocol; the
+// fallback entry is the first fitting one.
+func TestClientProtocol(t *testing.T) {
+	for _, tc := range []struct {
+		dlType  string
+		torrent bool
+		want    bool
+	}{
+		{"sabnzbd", false, true},
+		{"sabnzbd", true, false},
+		{"qbittorrent", true, true},
+		{"qbittorrent", false, false},
+		{"drone", true, true},
+		{"drone", false, true},
+	} {
+		if got := clientTakes(tc.dlType, tc.torrent); got != tc.want {
+			t.Errorf("%s torrent=%t: %t", tc.dlType, tc.torrent, got)
+		}
+	}
+
+	path := &config.PathsConfig{Path: "/x"}
+	q := &config.QualityConfig{Name: "q", Indexer: []config.QualityIndexerConfig{
+		{
+			TemplateIndexer:    "nzbgeek",
+			CfgPath:            path,
+			CfgDownloader:      &config.DownloaderConfig{DlType: "sabnzbd"},
+			CategoryDownloader: "movies",
+		},
+		{
+			TemplateIndexer: "tracker",
+			CfgPath:         path,
+			CfgDownloader:   &config.DownloaderConfig{DlType: "qbittorrent"},
+		},
+	}}
+
+	if fittingEntry(q, true) != 1 || fittingEntry(q, false) != 0 {
+		t.Error("fitting entry")
+	}
+
+	// A torrent found by an indexer routed to SABnzbd is refused.
+	d := &downloadertype{
+		Cfgp:    &config.MediaTypeConfig{},
+		Nzb:     &apiexternal_v2.Nzbwithprio{},
+		Quality: q,
+	}
+	d.Nzb.NZB.IsTorrent = true
+	d.Nzb.NZB.Indexer = &config.IndexersConfig{Name: "nzbgeek"}
+
+	if err := d.downloadNzb(); !errors.Is(err, errClientProtocol) {
+		t.Errorf("torrent to sabnzbd: %v", err)
+	}
+}

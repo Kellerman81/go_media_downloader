@@ -84,10 +84,10 @@ func appNavbar(acc *userAccess) gomponents.Node {
 			html.A(
 				html.Class("sidebar-brand"),
 				html.Href(appHome),
-				html.Title("Go Media"),
+				html.Title(brandFullName()),
 				html.Img(
-					html.Src("/static/img/icons/icon-48x48.png"),
-					html.Alt("Go Media"),
+					html.Src(brandIconURL("48x48")),
+					html.Alt(brandFullName()),
 					html.Width("32"),
 					html.Height("32"),
 				),

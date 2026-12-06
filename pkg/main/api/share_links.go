@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -161,11 +162,13 @@ func SharesPage(c *gin.Context) {
 				"Download links of library entries. Create one with the share button in an entry’s details.",
 			),
 		),
-		html.Div(html.ID("sharesContent"), renderShares(c, getCSRFToken(c), ""))))
+		html.Div(html.ID("sharesContent"), renderShares(c, getCSRFToken(c), "", false))))
 }
 
 // renderShares lists the links (owner: only those the account created).
-func renderShares(c *gin.Context, csrf, owner string) gomponents.Node {
+// Expired links (kept a week for their downloads) are hidden behind a
+// switch; showExpired: shown, as after a delete with the switch on.
+func renderShares(c *gin.Context, csrf, owner string, showExpired bool) gomponents.Node {
 	links := database.GetShareLinks()
 	vals := ""
 
@@ -179,6 +182,13 @@ func renderShares(c *gin.Context, csrf, owner string) gomponents.Node {
 
 	now := time.Now()
 	rows := make([]gomponents.Node, 0, len(links))
+	expiredCount := 0
+
+	for i := range links {
+		if !now.Before(links[i].Expires()) {
+			expiredCount++
+		}
+	}
 
 	for i := range links {
 		s := &links[i]
@@ -191,9 +201,18 @@ func renderShares(c *gin.Context, csrf, owner string) gomponents.Node {
 			state = html.Span(html.Class("badge text-bg-secondary"), gomponents.Text(t("expired")))
 		}
 
+		rowClass := ""
+		if expired {
+			rowClass = "share-expired"
+			if !showExpired {
+				rowClass += " d-none"
+			}
+		}
+
 		rows = append(rows, html.Tr(
+			gomponents.If(rowClass != "", html.Class(rowClass)),
 			html.Td(
-				html.Div(html.Class("fw-semibold"), gomponents.Text(s.Title)),
+				html.Div(html.Class("fw-semibold"), playTitleLinkOf(shareMediaLink(s), s.Title)),
 				html.Div(
 					html.Class("small text-muted"),
 					gomponents.Text(
@@ -254,6 +273,7 @@ func renderShares(c *gin.Context, csrf, owner string) gomponents.Node {
 						"/api/admin/shares/delete",
 					),
 					hx.Vals(`{"id": "`+id+`"`+vals+`}`),
+					hx.Include("#shareShowExpired"),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target(
 						"#sharesContent",
@@ -266,8 +286,51 @@ func renderShares(c *gin.Context, csrf, owner string) gomponents.Node {
 		))
 	}
 
+	active := len(links) - expiredCount
+
+	return gomponents.Group([]gomponents.Node{
+		gomponents.If(expiredCount > 0, html.Div(
+			html.Class("form-check form-switch mb-2"),
+			html.Input(
+				html.Class("form-check-input"),
+				html.Type("checkbox"),
+				html.Role("switch"),
+				html.ID("shareShowExpired"),
+				html.Name("expired"),
+				html.Value("1"),
+				gomponents.If(showExpired, html.Checked()),
+				gomponents.Attr("onchange", `var on = this.checked;
+document.querySelectorAll('#sharesContent .share-expired').forEach(function (r) { r.classList.toggle('d-none', !on); });
+var e = document.getElementById('shareNoActive'); if (e) { e.classList.toggle('d-none', on); }`),
+			),
+			html.Label(
+				html.Class("form-check-label small"),
+				html.For("shareShowExpired"),
+				gomponents.Text(tf("Show expired links (%d), with their downloads", expiredCount)),
+			),
+		)),
+		gomponents.If(active == 0, html.P(
+			html.ID("shareNoActive"),
+			html.Class("text-muted mb-2"+map[bool]string{true: " d-none", false: ""}[showExpired]),
+			gomponents.Text(t("No active links.")),
+		)),
+		shareTable(rows, active == 0, showExpired),
+	})
+}
+
+// shareTable is the table of the link rows; with only expired links it
+// shows and hides with them.
+func shareTable(rows []gomponents.Node, onlyExpired, showExpired bool) gomponents.Node {
+	class := "table-responsive"
+	if onlyExpired {
+		class += " share-expired"
+		if !showExpired {
+			class += " d-none"
+		}
+	}
+
 	return html.Div(
-		html.Class("table-responsive"),
+		html.Class(class),
 		html.Table(
 			html.Class("table table-sm align-middle"),
 			html.THead(
@@ -288,6 +351,36 @@ func renderShares(c *gin.Context, csrf, owner string) gomponents.Node {
 }
 
 // libKindLabel is the label of a library type.
+// shareMediaLink is where the shared media is in the app: the title in the
+// Library, the pictures (their filter) on the Photos page; "" when it is
+// gone.
+func shareMediaLink(s *database.ShareLink) string {
+	if s.Kind == shareKindPictures {
+		sel, ok := shareSelection(s)
+		if !ok || sel.Group == "" {
+			return ""
+		}
+
+		v, _ := url.ParseQuery(sel.Filter)
+		v.Set("group", sel.Group)
+
+		return "/api/admin/photos?" + v.Encode()
+	}
+
+	k := libKindByType(s.Kind)
+	if k == nil {
+		return ""
+	}
+
+	listname := database.Getdatarow[string](
+		false,
+		"SELECT listname FROM "+k.entryTable()+" WHERE id = ?",
+		&s.EntryID,
+	)
+
+	return libEntryLink(k, s.EntryID, listname)
+}
+
 func libKindLabel(typ string) string {
 	if k := libKindByType(typ); k != nil {
 		return k.Label
@@ -322,7 +415,7 @@ func HandleShareDelete(c *gin.Context) {
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
-	_ = renderShares(c, getCSRFToken(c), owner).Render(c.Writer)
+	_ = renderShares(c, getCSRFToken(c), owner, c.PostForm("expired") == "1").Render(c.Writer)
 }
 
 // shareOf is the request's valid (not expired) link; nil after answering.
@@ -575,6 +668,7 @@ func sharePageWide(
 			// chosen one), like every page; nothing from other sites.
 			themeHead(),
 			gomponents.Group(head),
+			brandStyle(),
 		),
 		html.Body(html.Main(
 			html.Class("container py-4"),
@@ -582,7 +676,7 @@ func sharePageWide(
 			html.Div(html.Class("card shadow-sm"), html.Div(html.Class("card-body p-4"), body)),
 			html.P(
 				html.Class("text-center text-muted small mt-3"),
-				gomponents.Text(t("Shared from Go Media Downloader")),
+				gomponents.Text(tf("Shared from %s", brandFullName())),
 			),
 		)),
 	)).
@@ -754,6 +848,6 @@ func renderAccountShares(c *gin.Context, csrf string) gomponents.Node {
 				"Links you created with the share button of a title or of pictures. Anyone with a link can open it until it expires.",
 			),
 		)),
-		html.Div(html.ID("sharesContent"), renderShares(c, csrf, accName(accessOf(c)))),
+		html.Div(html.ID("sharesContent"), renderShares(c, csrf, accName(accessOf(c)), false)),
 	))
 }

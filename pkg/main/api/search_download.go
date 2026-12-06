@@ -31,7 +31,19 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 	mediaConfigs := make(
 		[]string,
 		0,
-		len(media.Movies)+len(media.Series)+len(media.Music)+len(media.Books)+len(media.AudioBooks),
+		len(
+			media.Movies,
+		)+len(
+			media.Series,
+		)+len(
+			media.Music,
+		)+len(
+			media.Books,
+		)+len(
+			media.AudioBooks,
+		)+len(
+			media.Comics,
+		),
 	)
 	for i := range media.Movies {
 		mediaConfigs = append(mediaConfigs, media.Movies[i].NamePrefix)
@@ -53,6 +65,10 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 		mediaConfigs = append(mediaConfigs, media.AudioBooks[i].NamePrefix)
 	}
 
+	for i := range media.Comics {
+		mediaConfigs = append(mediaConfigs, media.Comics[i].NamePrefix)
+	}
+
 	// Movie, series, episode and item options are populated dynamically via apiAdminDropdownData
 
 	searchTypes := []string{
@@ -61,6 +77,13 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 		"music_rss", "music_search",
 		"books_rss", "books_search",
 		"audiobooks_rss", "audiobooks_search",
+		"comics_rss", "comics_search",
+	}
+
+	// Games are searched by title and system (the Games section below,
+	// shown in place of the form).
+	if len(config.GetSettingsGameAll()) > 0 {
+		searchTypes = append(searchTypes, "games_search")
 	}
 
 	return html.Div(
@@ -68,7 +91,7 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 		// Enhanced page header with gradient background
 		renderPageHeaderActions(
 			"Search & Download",
-			"Search for movies, TV series, episodes, music, books and audiobooks across your configured indexers. View results and optionally download selected items.",
+			"Search for movies, TV series, episodes, music, books, audiobooks, comics and games across your configured indexers. View results and optionally download selected items.",
 		),
 		html.Form(
 			html.Class("config-form"),
@@ -200,6 +223,13 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 							"Audiobook",
 							"audiobooks",
 							"-- Select Audiobook --",
+							"search_MediaConfig",
+						),
+						searchItemSelect(
+							"ComicID",
+							"Comic",
+							"comics",
+							"-- Select Comic --",
 							"search_MediaConfig",
 						),
 					),
@@ -402,6 +432,12 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 				const albumSelect = document.getElementById('AlbumID');
 				const bookSelect = document.getElementById('BookID');
 				const audiobookSelect = document.getElementById('AudiobookID');
+				const comicSelect = document.getElementById('ComicID');
+				const comicFields = comicSelect ? comicSelect.closest('.form-group-enhanced') : null;
+				const searchForm = document.getElementById('searchForm');
+				const gameCard = document.getElementById('sdGameCard');
+				// The games search sits right below the search type when chosen.
+				if (gameCard && searchForm) { searchForm.parentNode.insertBefore(gameCard, searchForm.nextSibling); }
 
 				const movieFields = movieSelect ? movieSelect.closest('.form-group-enhanced') : null;
 				const serieFields = serieSelect ? serieSelect.closest('.form-group-enhanced') : null;
@@ -426,6 +462,30 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 					if (albumFields) albumFields.style.display = 'none';
 					if (bookFields) bookFields.style.display = 'none';
 					if (audiobookFields) audiobookFields.style.display = 'none';
+					if (comicFields) comicFields.style.display = 'none';
+
+					// Games: only the search type stays of the form; the games
+					// section takes its place.
+					const games = searchType === 'games_search';
+					if (searchForm) {
+						searchForm.querySelectorAll('.form-card').forEach(function (card, i) {
+							if (i > 0) { card.style.display = games ? 'none' : ''; return; }
+							card.querySelectorAll('.form-group, .form-group-enhanced').forEach(function (g) {
+								if (g.querySelector('#search_SearchType')) { return; }
+								if (games) { g.dataset.sdHidden = g.style.display; g.style.display = 'none'; }
+							});
+						});
+						searchForm.querySelectorAll('.form-actions-enhanced').forEach(function (a) { a.style.display = games ? 'none' : ''; });
+					}
+					const results = document.getElementById('searchResults');
+					if (results) { results.style.display = games ? 'none' : ''; }
+					if (gameCard) { gameCard.style.display = games ? '' : 'none'; }
+					if (games) { return; }
+					if (searchForm) {
+						searchForm.querySelectorAll('.form-card:first-child .form-group, .form-card:first-child .form-group-enhanced').forEach(function (g) {
+							if (g.dataset.sdHidden !== undefined) { g.style.display = g.dataset.sdHidden; delete g.dataset.sdHidden; }
+						});
+					}
 
 					// Show relevant fields based on search type
 					switch(searchType) {
@@ -450,6 +510,9 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 							break;
 						case 'audiobooks_search':
 							if (audiobookFields) audiobookFields.style.display = 'block';
+							break;
+						case 'comics_search':
+							if (comicFields) comicFields.style.display = 'block';
 							break;
 					}
 				}
@@ -533,7 +596,8 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 						'series_rss': 'serie_', 'series_search': 'serie_', 'series_episode_search': 'serie_',
 						'music_rss': 'music_', 'music_search': 'music_',
 						'books_rss': 'book_', 'books_search': 'book_',
-						'audiobooks_rss': 'audiobook_', 'audiobooks_search': 'audiobook_'
+						'audiobooks_rss': 'audiobook_', 'audiobooks_search': 'audiobook_',
+						'comics_rss': 'comic_', 'comics_search': 'comic_'
 					};
 					const prefix = prefixByType[searchTypeSelect.value] || '';
 
@@ -560,7 +624,7 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 				// Reload the content dropdowns (movie/series/...) so their options
 				// are scoped to the newly selected media configuration's lists.
 				function refreshContentDropdowns() {
-					['MovieID', 'SerieID', 'AlbumID', 'BookID', 'AudiobookID'].forEach(function(elId) {
+					['MovieID', 'SerieID', 'AlbumID', 'BookID', 'AudiobookID', 'ComicID'].forEach(function(elId) {
 						const el = document.getElementById(elId);
 						if (el && typeof el.choicesReload === 'function') {
 							el.choicesReload();
@@ -679,6 +743,11 @@ func HandleSearchDownload(c *gin.Context) {
 
 	case strings.HasPrefix(searchType, "books"):
 		if v := c.PostForm("BookID"); v != "" {
+			itemID, _ = strconv.Atoi(v)
+		}
+
+	case strings.HasPrefix(searchType, "comics"):
+		if v := c.PostForm("ComicID"); v != "" {
 			itemID, _ = strconv.Atoi(v)
 		}
 	}
@@ -1067,7 +1136,7 @@ func performSearch(
 		)
 		err = searchResults.MediaSearch(ctx, mediaTypeConfig, episode.ID, titleSearch, false, false)
 
-	case "music_rss", "books_rss", "audiobooks_rss":
+	case "music_rss", "books_rss", "audiobooks_rss", "comics_rss":
 		// RSS search is media-type agnostic; the searcher branches on cfg.IsType.
 		searchResults = searcher.NewSearcher(
 			mediaTypeConfig,
@@ -1083,7 +1152,7 @@ func performSearch(
 			false,
 		)
 
-	case "music_search", "books_search", "audiobooks_search":
+	case "music_search", "books_search", "audiobooks_search", "comics_search":
 		if itemID <= 0 {
 			return &SearchResults{
 				Accepted: make([]SearchResult, 0),

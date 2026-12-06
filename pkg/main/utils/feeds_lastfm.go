@@ -166,8 +166,7 @@ func (d *feedResults) getlastfmtopartists(
 		// triggers JobImportDBAlbum in artist mode, which fetches all releases from
 		// MusicBrainz and adds them to dbalbums.
 		d.Albums = append(d.Albums, config.ManualConfig{
-			ArtistName: name,
-			ArtistID:   mbid,
+			ManualMusicSettings: config.ManualMusicSettings{ArtistName: name, ArtistID: mbid},
 		})
 	}
 

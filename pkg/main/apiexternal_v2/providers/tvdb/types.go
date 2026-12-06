@@ -164,28 +164,6 @@ func convertV2EpisodeToDetails(episode *tvdbV2Episode) *apiexternal_v2.Episode {
 // 	Token  string                 `json:"token"`
 // }
 
-type tvdbSearchResponse struct {
-	Status string             `json:"status"`
-	Data   []tvdbSearchResult `json:"data"`
-}
-
-// tvdbSearchResult is a v2 /search/series entry - the provider talks to the
-// v2 host (api.thetvdb.com), whose search returns a numeric "id" and
-// "seriesName", not the v4 "tvdb_id"/"name" strings.
-type tvdbSearchResult struct {
-	ID         int      `json:"id"`
-	SeriesName string   `json:"seriesName"`
-	Aliases    []string `json:"aliases"`
-	Banner     string   `json:"banner"`
-	Image      string   `json:"image"`
-	Poster     string   `json:"poster"`
-	FirstAired string   `json:"firstAired"`
-	Network    string   `json:"network"`
-	Overview   string   `json:"overview"`
-	Slug       string   `json:"slug"`
-	Status     string   `json:"status"`
-}
-
 // type tvdbSeriesResponse struct {
 // 	Status string     `json:"status"`
 // 	Data   tvdbSeries `json:"data"`
@@ -406,32 +384,6 @@ type tvdbSearchResult struct {
 //
 // Conversion Functions
 //
-
-func convertSearchResults(
-	tvdbResults []tvdbSearchResult,
-	provider string,
-) []apiexternal_v2.SeriesSearchResult {
-	results := make([]apiexternal_v2.SeriesSearchResult, 0, len(tvdbResults))
-
-	for i := range tvdbResults {
-		poster := tvdbResults[i].Poster
-		if poster == "" {
-			poster = tvdbResults[i].Image
-		}
-
-		results = append(results, apiexternal_v2.SeriesSearchResult{
-			ID:           tvdbResults[i].ID,
-			Name:         tvdbResults[i].SeriesName,
-			FirstAirDate: parseTVDBDate(tvdbResults[i].FirstAired),
-			PosterPath:   poster,
-			Overview:     tvdbResults[i].Overview,
-			ProviderName: provider,
-			TVDbID:       tvdbResults[i].ID,
-		})
-	}
-
-	return results
-}
 
 // func convertSeriesToDetails(series *tvdbSeries) *apiexternal_v2.SeriesDetails {
 // 	// Convert genres

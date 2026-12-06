@@ -74,6 +74,14 @@ var metadataSearchTabs = []metadataSearchTab{
 		"book",
 	},
 	{
+		"comics",
+		t("Comics"),
+		"fa-book-open",
+		func(m *config.MediaConfig) bool { return len(m.Comics) > 0 },
+		comicMetadataSearchContent,
+		"comic",
+	},
+	{
 		"audiobooks",
 		t("Audiobooks"),
 		"fa-headphones",
@@ -97,6 +105,14 @@ var metadataSearchTabs = []metadataSearchTab{
 		},
 		"music",
 	},
+	{
+		"games",
+		t("Games"),
+		"fa-gamepad",
+		func(m *config.MediaConfig) bool { return len(m.Games) > 0 },
+		gameMetadataSearchContent,
+		"game",
+	},
 }
 
 // MetadataSearchPage renders the Add Media page: a tab per configured media
@@ -110,7 +126,13 @@ func MetadataSearchPage(c *gin.Context) {
 
 	if media := config.GetSettingsMediaAll(); media != nil {
 		for _, t := range metadataSearchTabs {
-			if t.configured(media) && len(getMediaListsByType(acc, t.kind)) > 0 {
+			// Games have no lists: the groups the account may add to count.
+			ok := len(getMediaListsByType(acc, t.kind)) > 0
+			if t.kind == "game" {
+				ok = len(gameAddGroups(acc)) > 0
+			}
+
+			if t.configured(media) && ok {
 				tabs = append(tabs, t)
 			}
 		}
@@ -177,16 +199,6 @@ func MetadataSearchPage(c *gin.Context) {
 
 	pageNode.Render(&buf)
 	c.String(http.StatusOK, buf.String())
-}
-
-// metadataSearchPrefixes are the media config name prefixes of the Add
-// Media types.
-var metadataSearchPrefixes = map[string]string{
-	"movie":     "movie_",
-	"series":    "serie_",
-	"book":      "book_",
-	"audiobook": "audiobook_",
-	"music":     "music_",
 }
 
 // defaultRequestList is the list media requested for a group goes to: its
@@ -1146,9 +1158,15 @@ func createMovieResultCard(movie apiexternal_v2.MovieSearchResult, have bool) go
 					}(),
 					metaLinks(movieResultLinks(&movie)),
 				),
-				metaAddButton(have, "btn btn-success add-movie-btn",
+				metaAddButton(
+					have,
+					"btn btn-success add-movie-btn",
 					gomponents.Attr("data-tmdb-id", strconv.Itoa(movie.ID)),
 					gomponents.Attr("data-title", movie.Title),
+					gomponents.If(
+						movie.Year > 0,
+						gomponents.Attr("data-year", strconv.Itoa(movie.Year)),
+					),
 					html.I(html.Class("fas fa-plus me-1")),
 					gomponents.Text(t("Add Movie")),
 				),
@@ -1213,9 +1231,15 @@ func createSeriesResultCard(series apiexternal_v2.SeriesSearchResult, have bool)
 					}(),
 					metaLinks(seriesResultLinks(&series)),
 				),
-				metaAddButton(have, "btn btn-success add-series-btn",
+				metaAddButton(
+					have,
+					"btn btn-success add-series-btn",
 					gomponents.Attr("data-tmdb-id", strconv.Itoa(series.ID)),
 					gomponents.Attr("data-title", series.Name),
+					gomponents.If(
+						!series.FirstAirDate.IsZero(),
+						gomponents.Attr("data-year", strconv.Itoa(series.FirstAirDate.Year())),
+					),
 					html.I(html.Class("fas fa-plus me-1")),
 					gomponents.Text(t("Add Series")),
 				),
@@ -1346,6 +1370,7 @@ func AddMovieToDatabase(c *gin.Context) {
 
 		newMovie := uint(newID) //nolint:gosec // a rowid
 		metadata.SaveMovieCollection(newMovie, movieDetails.Collection)
+		metadata.SaveMovieHomeRelease(newMovie, movieDetails)
 		metadata.SaveMovieExtras(newMovie, movieDetails)
 	} else {
 		dbMovieID = movieExists[0]
@@ -1581,7 +1606,12 @@ func AddSeriesToDatabase(c *gin.Context) {
 			func(_ uint32, ctx context.Context) error {
 				err := importfeed.JobImportDBSeries(
 					ctx,
-					&config.ManualConfig{Name: serieName, TvdbID: tvdbID},
+					&config.ManualConfig{
+						ManualEntrySettings: config.ManualEntrySettings{
+							Name:   serieName,
+							TvdbID: tvdbID,
+						},
+					},
 					0,
 					cfgp,
 					listid,
@@ -2043,7 +2073,7 @@ document.getElementById('movieSearchForm').addEventListener('submit', function(e
 				// is not the button there.
 				const addBtn = this;
 				confirmAction(_t('Please confirm'), _t('Add "') + metaSearchEscape(movieTitle) + '" to list "' + metaSearchEscape(selectedList) + '" with quality profile "' + metaSearchEscape(selectedQualityProfile) + '"?', function() {
-					addMovieToDatabase(tmdbId, selectedList, selectedQualityProfile, addBtn);
+					addMovieToDatabase(tmdbId, selectedList, selectedQualityProfile, addBtn, movieTitle, addBtn.getAttribute('data-year'));
 				})
 			});
 		});
@@ -2054,7 +2084,7 @@ document.getElementById('movieSearchForm').addEventListener('submit', function(e
 	});
 });
 
-function addMovieToDatabase(tmdbId, listName, qualityProfile, button) {
+function addMovieToDatabase(tmdbId, listName, qualityProfile, button, title, year) {
 	const originalText = button.innerHTML;
 	button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>' + _t('Adding...');
 	button.disabled = true;
@@ -2065,7 +2095,8 @@ function addMovieToDatabase(tmdbId, listName, qualityProfile, button) {
 			'Content-Type': 'application/x-www-form-urlencoded',
 			'X-CSRF-Token': '` + csrfToken + `',
 		},
-		body: 'tmdb_id=' + tmdbId + '&movie_list=' + encodeURIComponent(listName) + '&movie_quality_profile=' + encodeURIComponent(qualityProfile)
+		body: 'tmdb_id=' + tmdbId + '&movie_list=' + encodeURIComponent(listName) + '&movie_quality_profile=' + encodeURIComponent(qualityProfile) +
+			'&request_title=' + encodeURIComponent(title || '') + '&request_year=' + encodeURIComponent(year || '')
 	})
 	.then(response => response.json())
 	.then(data => {
@@ -2182,7 +2213,7 @@ document.getElementById('seriesSearchForm').addEventListener('submit', function(
 				const addBtn = this;
 
 				confirmAction(_t('Please confirm'), _t('Add "') + metaSearchEscape(seriesTitle) + '" to list "' + metaSearchEscape(selectedList) + '"?', function() {
-					addSeriesToDatabase(tmdbId, selectedList, selectedQualityProfile, addBtn);
+					addSeriesToDatabase(tmdbId, selectedList, selectedQualityProfile, addBtn, seriesTitle, addBtn.getAttribute('data-year'));
 				})
 			});
 		});
@@ -2193,7 +2224,7 @@ document.getElementById('seriesSearchForm').addEventListener('submit', function(
 	});
 });
 
-function addSeriesToDatabase(tmdbId, listName, qualityProfile, button) {
+function addSeriesToDatabase(tmdbId, listName, qualityProfile, button, title, year) {
 	const originalText = button.innerHTML;
 	button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>' + _t('Adding...');
 	button.disabled = true;
@@ -2204,7 +2235,8 @@ function addSeriesToDatabase(tmdbId, listName, qualityProfile, button) {
 			'Content-Type': 'application/x-www-form-urlencoded',
 			'X-CSRF-Token': '` + csrfToken + `',
 		},
-		body: 'tmdb_id=' + tmdbId + '&series_list=' + encodeURIComponent(listName) + '&series_quality_profile=' + encodeURIComponent(qualityProfile || '')
+		body: 'tmdb_id=' + tmdbId + '&series_list=' + encodeURIComponent(listName) + '&series_quality_profile=' + encodeURIComponent(qualityProfile || '') +
+			'&request_title=' + encodeURIComponent(title || '') + '&request_year=' + encodeURIComponent(year || '')
 	})
 	.then(response => response.json())
 	.then(data => {
@@ -2291,6 +2323,14 @@ func mediaConfigQualityScript(configID, qualityID string) gomponents.Node {
 
 		return nil
 	})
+
+	games := config.GetSettingsGameAll()
+	for i := range games {
+		byConfig[games[i].NamePrefix] = selectQuality{
+			Profiles: configQualityProfiles(&games[i]),
+			Default:  games[i].TemplateQuality,
+		}
+	}
 
 	return qualitySelectScript(
 		byConfig,

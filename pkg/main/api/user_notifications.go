@@ -22,12 +22,19 @@ import (
 // HandleAccountNotifications lists the account's open messages
 // (/admin/account/notifications).
 func HandleAccountNotifications(c *gin.Context) {
-	items := database.OpenUserNotifications(accName(accessOf(c)))
+	acc := accessOf(c)
+
+	items := database.OpenUserNotifications(accName(acc))
 	if items == nil {
 		items = make([]database.UserNotification, 0)
 	}
 
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	out := gin.H{"items": items}
+	if acc.Admin() {
+		out["inbox"] = countInbox()
+	}
+
+	c.JSON(http.StatusOK, out)
 }
 
 // HandleAccountNotificationDismiss closes a message, id 0 all of them
@@ -227,7 +234,7 @@ func HandleAccountPushTest(c *gin.Context) {
 
 	if err := providers.SendTestPush(
 		target,
-		"Go Media",
+		brandFullName(),
 		t("Push messages reach you here."),
 	); err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
@@ -408,7 +415,9 @@ const settingMessagesRead = "msg_read"
 // notificationBell is the top bar's bell with the account's open messages
 // (accounts only: the built-in admin login gets none).
 func notificationBell(acc *userAccess) gomponents.Node {
-	if acc == nil || acc.Name == "" || acc.Name == DefaultUsername {
+	// Accounts get their messages; admins (also the built-in login) the
+	// Inbox's open messages, requests and reports.
+	if acc == nil || !acc.Admin() && (acc.Name == "" || acc.Name == DefaultUsername) {
 		return nil
 	}
 
@@ -445,14 +454,15 @@ func notificationBell(acc *userAccess) gomponents.Node {
 }
 
 const bellScript = `(function () {
-	var KEY = 'gmd-seen-msg:' + (window.gmdUser || ''), menu, count, newest = 0;
+	var KEY = 'gmd-seen-msg:' + (window.gmdUser || ''), menu, count, newest = 0, openInbox = 0;
 	function readUpTo() { return +((window.gmdSettings || {}).msg_read || 0); }
 	// Opening the list reads what it shows: the count goes, the messages stay.
 	function markRead() {
 		if (newest <= readUpTo()) { return; }
 		if (typeof gmdSetSetting === 'function') { gmdSetSetting('msg_read', String(newest)).catch(function () {}); }
 		else if (window.gmdSettings) { window.gmdSettings.msg_read = newest; }
-		count.classList.add('d-none');
+		count.textContent = openInbox;
+		count.classList.toggle('d-none', !openInbox);
 	}
 	function csrf() { var m = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie); return m ? decodeURIComponent(m[1]) : ''; }
 	function esc(t) { var d = document.createElement('div'); d.textContent = t || ''; return d.innerHTML; }
@@ -461,14 +471,34 @@ const bellScript = `(function () {
 		fetch('/api/admin/account/notifications/dismiss', { method: 'POST', credentials: 'same-origin',
 			body: new URLSearchParams({ id: String(id), csrf_token: csrf() }), headers: { 'X-CSRF-Token': csrf() } }).then(load).catch(function () {});
 	}
-	function render(items) {
+	// The Inbox's open items count until they are handled, not only
+	// until the list is opened.
+	function inboxLine(inbox) {
+		if (!inbox || !inbox.total) { return ''; }
+		var parts = [];
+		if (inbox.messages) { parts.push(inbox.messages === 1 ? _t('1 message') : _tf('%d messages', inbox.messages)); }
+		if (inbox.requests) { parts.push(inbox.requests === 1 ? _t('1 request') : _tf('%d requests', inbox.requests)); }
+		if (inbox.reports) { parts.push(inbox.reports === 1 ? _t('1 report') : _tf('%d reports', inbox.reports)); }
+		if (inbox.uploads) { parts.push(inbox.uploads === 1 ? _t('1 uploaded file') : _tf('%d uploaded files', inbox.uploads)); }
+		if (inbox.accounts) { parts.push(inbox.accounts === 1 ? _t('1 account request') : _tf('%d account requests', inbox.accounts)); }
+		return '<a class="d-flex align-items-center gap-2 px-3 py-2 border-bottom text-decoration-none" href="/api/admin/inbox">' +
+			'<i class="fa-solid fa-inbox text-warning"></i><span class="flex-grow-1"><span class="fw-semibold">' + _t('Inbox') + '</span>' +
+			'<span class="d-block small text-muted">' + esc(parts.join(' · ')) + '</span></span><i class="fa-solid fa-chevron-right small text-muted"></i></a>';
+	}
+	function render(all, inbox) {
+		// For admins the Inbox line stands for the messages about its items
+		// (an account request, a message, a report): they aren't listed or
+		// counted a second time, only announced.
+		var items = inbox ? all.filter(function (n) { return (n.link || '').indexOf('/api/admin/inbox') !== 0; }) : all;
 		var read = readUpTo(), unread = items.filter(function (n) { return n.id > read; }).length;
-		newest = items.reduce(function (m, n) { return Math.max(m, n.id); }, 0);
-		count.textContent = unread;
-		count.classList.toggle('d-none', !unread);
+		var open = openInbox = (inbox && inbox.total) || 0;
+		newest = all.reduce(function (m, n) { return Math.max(m, n.id); }, 0);
+		count.textContent = unread + open;
+		count.classList.toggle('d-none', !(unread + open));
 		if (menu.classList.contains('show')) { markRead(); }
 		var html = '<div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom"><strong>' + _t('Messages') + '</strong>' +
 			(items.length ? '<button type="button" class="btn btn-link btn-sm p-0" data-dismiss="0">' + _t('Dismiss all') + '</button>' : '') + '</div>';
+		html += inboxLine(inbox);
 		html += items.length ? items.map(function (n) {
 			return '<div class="px-3 py-2 border-bottom d-flex gap-2"><div class="flex-grow-1" style="min-width:0">' +
 				(n.link ? '<a class="fw-semibold text-decoration-none" href="' + esc(n.link) + '">' + esc(n.title) + '</a>' : '<div class="fw-semibold">' + esc(n.title) + '</div>') +
@@ -496,7 +526,7 @@ const bellScript = `(function () {
 	function load() {
 		return fetch('/api/admin/account/notifications', { credentials: 'same-origin' })
 			.then(function (r) { return r.ok ? r.json() : { items: [] }; })
-			.then(function (d) { render(d.items || []); announce(d.items || []); })
+			.then(function (d) { render(d.items || [], d.inbox); announce(d.items || []); })
 			.catch(function () {});
 	}
 	document.addEventListener('DOMContentLoaded', function () {

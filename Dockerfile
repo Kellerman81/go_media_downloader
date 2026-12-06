@@ -58,6 +58,7 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
         p7zip-full \
         tzdata \
         libchromaprint-tools \
+        libheif-examples \
         unzip unrar \
         ca-certificates && \
     # GPU drivers for the Library player's player_hwaccel: VA-API for AMD

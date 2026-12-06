@@ -1,0 +1,28 @@
+{{- /*
+  The frame of every HTML mail. "content" is the mail's own part.
+  Fields: .Brand.Name .Brand.Subtitle .Brand.Icon (image address, "" none)
+  .URL (the web interface) .LoginURL .AccountURL.
+  Mail programs ignore most CSS in <style>: style inline.
+*/ -}}
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f1f3f5;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#212529">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f3f5">
+<tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08)">
+<tr><td style="background:#222e3c;padding:16px 24px">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+{{- if .Brand.Icon}}<td style="padding-right:12px"><img src="{{.Brand.Icon}}" width="40" height="40" alt="" style="display:block;border:0;border-radius:8px"></td>{{end}}
+<td style="color:#ffffff;line-height:1.2"><div style="font-size:19px;font-weight:600">{{.Brand.Name}}</div>{{with .Brand.Subtitle}}<div style="font-size:12px;color:#adb5bd">{{.}}</div>{{end}}</td>
+</tr></table>
+</td></tr>
+<tr><td style="padding:24px;font-size:15px;line-height:1.55">{{template "content" .}}</td></tr>
+<tr><td style="padding:14px 24px;border-top:1px solid #e9ecef;font-size:12px;color:#6c757d">
+{{- if .URL}}<a href="{{.URL}}" style="color:#3b7ddd;text-decoration:none">{{.URL}}</a>{{else}}{{.Brand.Name}}{{end}}
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

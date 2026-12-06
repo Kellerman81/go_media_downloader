@@ -1554,16 +1554,19 @@ func (p *imdbProcessor) processAkas(ctx context.Context) error {
 
 // initAkaFilter builds the region filter from indexed_languages. An empty list
 // imports all regions; an empty string or \N in the list matches akas without
-// a region, which IMDb writes as \N.
+// a region, which IMDb writes as \N. UK means IMDb's GB (it has no UK).
 func (p *imdbProcessor) initAkaFilter() {
 	p.akaMap = make(map[string]struct{}, len(p.config.Indexedlanguages))
 	p.allowEmptyLang = false
 	p.allLangs = len(p.config.Indexedlanguages) == 0
 
 	for _, lang := range p.config.Indexedlanguages {
-		if lang == "" || lang == "\\N" {
+		switch {
+		case lang == "" || lang == "\\N":
 			p.allowEmptyLang = true
-		} else {
+		case strings.EqualFold(lang, "UK"):
+			p.akaMap["GB"] = nilStruct
+		default:
 			p.akaMap[lang] = nilStruct
 		}
 	}

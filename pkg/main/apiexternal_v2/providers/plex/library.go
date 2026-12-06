@@ -20,6 +20,7 @@ type LibraryItem struct {
 	ViewCount            int    `json:"viewCount,omitempty"`
 	ViewOffset           int64  `json:"viewOffset,omitempty"`
 	GrandparentRatingKey string `json:"grandparentRatingKey,omitempty"` // show of an episode
+	PlaylistItemID       int    `json:"playlistItemID,omitempty"`       // the item's entry in a playlist
 }
 
 // Tag is a Plex tag such as a genre.
@@ -61,8 +62,11 @@ type libraryResponseMediaContainer struct {
 
 // libraryResponseMediaContainerDirectory is the Directory part of libraryResponseMediaContainer.
 type libraryResponseMediaContainerDirectory struct {
-	Key  string `json:"key"`
-	Type string `json:"type"`
+	Key      string `json:"key"`
+	Type     string `json:"type"`
+	Location []struct {
+		Path string `json:"path"`
+	} `json:"Location"`
 }
 
 func (p *Provider) get(
@@ -213,6 +217,111 @@ func (p *Provider) Scrobble(ctx context.Context, serverURL, token, ratingKey str
 		ctx,
 		http.MethodGet,
 		strings.TrimSuffix(serverURL, "/")+"/:/scrobble?"+params.Encode(),
+		nil,
+		nil,
+		nil,
+	)
+}
+
+// DiscoverURL is Plex's online service that keeps the account's watchlist
+// (tests replace it).
+var DiscoverURL = "https://discover.provider.plex.tv"
+
+// AddToWatchlist adds a title to the watchlist of the token's account, by
+// its Plex ID (the plex:// GUID's last part, see PlexID).
+func (p *Provider) AddToWatchlist(ctx context.Context, token, plexID string) error {
+	params := url.Values{}
+	params.Set("ratingKey", plexID)
+	params.Set("X-Plex-Token", token)
+
+	return p.MakeRequest(
+		ctx,
+		http.MethodPut,
+		DiscoverURL+"/actions/addToWatchlist?"+params.Encode(),
+		nil,
+		nil,
+		nil,
+	)
+}
+
+// RemoveFromWatchlist removes a title (Plex ID) from the token's account's
+// watchlist.
+func (p *Provider) RemoveFromWatchlist(ctx context.Context, token, plexID string) error {
+	params := url.Values{}
+	params.Set("ratingKey", plexID)
+	params.Set("X-Plex-Token", token)
+
+	return p.MakeRequest(
+		ctx,
+		http.MethodPut,
+		DiscoverURL+"/actions/removeFromWatchlist?"+params.Encode(),
+		nil,
+		nil,
+		nil,
+	)
+}
+
+// PlexID is the item's ID on Plex's online service (its plex://movie/...
+// or plex://show/... GUID); "" for an item matched by another agent.
+func (item *WatchlistItem) PlexID() string {
+	for _, scheme := range []string{"plex://movie/", "plex://show/"} {
+		if ids := item.guidValue(scheme); len(ids) > 0 {
+			return ids[len(ids)-1]
+		}
+	}
+
+	return ""
+}
+
+// Section is a library section of a Plex server: its key, type (movie,
+// show, artist) and folders.
+type Section struct {
+	Key   string
+	Type  string
+	Paths []string
+}
+
+// Sections lists the server's library sections.
+func (p *Provider) Sections(ctx context.Context, serverURL, token string) ([]Section, error) {
+	r, err := p.get(ctx, serverURL, token, "/library/sections", nil)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]Section, 0, len(r.MediaContainer.Directory))
+	for _, d := range r.MediaContainer.Directory {
+		s := Section{Key: d.Key, Type: d.Type}
+		for _, l := range d.Location {
+			s.Paths = append(s.Paths, l.Path)
+		}
+
+		out = append(out, s)
+	}
+
+	return out, nil
+}
+
+// RefreshSection asks the server to scan a library section, only the
+// folder path when it isn't "".
+func (p *Provider) RefreshSection(ctx context.Context, serverURL, token, key, path string) error {
+	if serverURL == "" || token == "" {
+		return errMissingServer
+	}
+
+	params := url.Values{"X-Plex-Token": {token}}
+	if path != "" {
+		params.Set("path", path)
+	}
+
+	return p.MakeRequest(
+		ctx,
+		http.MethodGet,
+		strings.TrimSuffix(
+			serverURL,
+			"/",
+		)+"/library/sections/"+url.PathEscape(
+			key,
+		)+"/refresh?"+params.Encode(),
 		nil,
 		nil,
 		nil,

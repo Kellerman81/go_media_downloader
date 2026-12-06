@@ -94,3 +94,36 @@ func TestSmartPlaylists(t *testing.T) {
 		t.Fatalf("foreign group: %d %v", code, ids)
 	}
 }
+
+// TestSharedViews: an account sees the views others share of its media
+// groups, named with their owner, besides its own.
+func TestSharedViews(t *testing.T) {
+	clientTestData(t)
+
+	useSavedViews(t, "admin", []savedView{
+		{Name: "Space films", Params: "group=movie_EN&filter=all&q=alien", Shared: true},
+		{Name: "Private", Params: "group=movie_EN&filter=all"},
+		{Name: "My music", Params: "group=music_M&filter=all", Shared: true},
+	})
+
+	bob := &userAccess{Name: "bob", Role: database.RoleUser, Groups: []string{"movie_EN"}}
+
+	views := savedViews(bob)
+	if len(views) != 1 || views[0].Name != "Space films (admin)" || views[0].Owner != "admin" {
+		t.Fatalf("shared views: %+v", views)
+	}
+
+	if v, ok := smartView(bob, smartID(&views[0])); !ok || v.Params != views[0].Params {
+		t.Fatalf("smart view by id: %+v %v", v, ok)
+	}
+
+	var page []map[string]string
+	if err := json.Unmarshal([]byte(sharedViewsJSON(views)), &page); err != nil || len(page) != 1 ||
+		page[0]["name"] != "Space films" || page[0]["owner"] != "admin" || page[0]["params"] != views[0].Params {
+		t.Fatalf("page JSON: %v %+v", err, page)
+	}
+
+	if own := savedViews(adminAccess); len(own) != 3 {
+		t.Fatalf("own views: %+v", own)
+	}
+}

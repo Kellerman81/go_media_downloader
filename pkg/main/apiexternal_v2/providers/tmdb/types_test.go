@@ -68,3 +68,60 @@ func TestConvertMovieDetailsCollection(t *testing.T) {
 		t.Fatalf("no collection: %+v", d.Collection)
 	}
 }
+
+// TestCertifications: the age ratings of release_dates (movies, the first
+// one a country names) and content_ratings (series).
+func TestCertifications(t *testing.T) {
+	var m tmdbMovieDetails
+	if err := json.Unmarshal([]byte(`{"id":1,"release_dates":{"results":[
+		{"iso_3166_1":"DE","release_dates":[{"certification":"","type":1},{"certification":"12","type":3}]},
+		{"iso_3166_1":"US","release_dates":[{"certification":"PG-13","type":3}]},
+		{"iso_3166_1":"FR","release_dates":[{"certification":""}]}]}}`), &m); err != nil {
+		t.Fatal(err)
+	}
+
+	got := convertMovieDetails(&m).Certifications
+	if len(got) != 2 || got[0].Country != "DE" || got[0].Rating != "12" ||
+		got[1].Rating != "PG-13" {
+		t.Errorf("movie: %+v", got)
+	}
+
+	var s tmdbSeriesDetails
+	if err := json.Unmarshal(
+		[]byte(
+			`{"id":2,"content_ratings":{"results":[{"iso_3166_1":"US","rating":"TV-MA"},{"iso_3166_1":"DE","rating":"16"}]}}`,
+		),
+		&s,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := convertSeriesDetails(
+		&s,
+	).Certifications; len(got) != 2 || got[0].Rating != "TV-MA" ||
+		got[1].Country != "DE" {
+		t.Errorf("series: %+v", got)
+	}
+}
+
+// TestConvertMovieHomeRelease: the earliest digital (4) and physical (5)
+// release of any country; theatrical releases don't count.
+func TestConvertMovieHomeRelease(t *testing.T) {
+	var d tmdbMovieDetails
+	if err := json.Unmarshal([]byte(`{"id":1,"release_dates":{"results":[
+		{"iso_3166_1":"US","release_dates":[{"type":3,"release_date":"2025-01-10T00:00:00.000Z"},{"type":4,"release_date":"2025-03-04T00:00:00.000Z","certification":"R"},{"type":5,"release_date":"2025-04-01T00:00:00.000Z"}]},
+		{"iso_3166_1":"DE","release_dates":[{"type":4,"release_date":"2025-02-20T00:00:00.000Z"},{"type":5,"release_date":"2025-05-01T00:00:00.000Z"}]}]}}`), &d); err != nil {
+		t.Fatal(err)
+	}
+
+	got := convertMovieDetails(&d)
+	if got.DigitalRelease != "2025-02-20" || got.PhysicalRelease != "2025-04-01" ||
+		len(got.Certifications) != 1 {
+		t.Errorf(
+			"digital %q physical %q certifications %v",
+			got.DigitalRelease,
+			got.PhysicalRelease,
+			got.Certifications,
+		)
+	}
+}
