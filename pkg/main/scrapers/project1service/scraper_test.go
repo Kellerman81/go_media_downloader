@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/livetest"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/testclean"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
@@ -22,10 +23,7 @@ func TestMain(m *testing.M) { testclean.Main(m) }
 // Example PowerShell command being tested:
 // & .\extract_project1service.ps1 -starturl "https://www.twistys.com/scenes/" -filter_collectionid 227 -site_id 178 -site_name "whengirlsplay" -first_page_db_only $true
 func TestProject1ServiceIntegration(t *testing.T) {
-	// Skip in short mode since this makes real HTTP requests
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
+	livetest.Skip(t)
 
 	// Initialize logger for tests
 	logger.InitLogger(logger.Config{

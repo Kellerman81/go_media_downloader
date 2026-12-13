@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/livetest"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/testclean"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
@@ -40,10 +41,7 @@ func TestMain(m *testing.M) { testclean.Main(m) }
 // date_format = ""
 // wait_seconds = 2
 func TestCSRFAPIIntegration(t *testing.T) {
-	// Skip in short mode since this makes real HTTP requests
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
+	livetest.Skip(t)
 
 	// Initialize logger for tests
 	logger.InitLogger(logger.Config{

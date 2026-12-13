@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/livetest"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/testclean"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
@@ -23,10 +24,7 @@ func TestMain(m *testing.M) { testclean.Main(m) }
 // Example PowerShell command being tested:
 // & .\extract_algolia.ps1 -starturl "https://www.girlsway.com/en/videos/" -sitefiltername "girlsway" -siteurl "https://www.girlsway.com" -site_id 2 -site "girlsway" -first_page_db_only $true
 func TestAlgoliaIntegration(t *testing.T) {
-	// Skip in short mode since this makes real HTTP requests
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
+	livetest.Skip(t)
 
 	// Initialize logger for tests
 	logger.InitLogger(logger.Config{
