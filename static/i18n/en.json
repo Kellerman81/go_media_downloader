@@ -1,6 +1,8 @@
 {
 	"name": "English",
 	"texts": {
+		"Tools": "Tools",
+		"Files are read, tagged, unpacked and backed up with:": "Files are read, tagged, unpacked and backed up with:",
 		"Comments, notes and votes on the pictures": "Comments, notes and votes on the pictures",
 		"Day %s": "Day %s",
 		"edited": "edited",

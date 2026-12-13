@@ -93,4 +93,12 @@ Notifications
 - [Mailgun](https://www.mailgun.com/)
 - [SendGrid](https://sendgrid.com/)
 
+Tools (programs the downloader runs, when installed)
+- [FFmpeg / ffprobe](https://ffmpeg.org/): media analysis, thumbnails, transcoding for the player and apps
+- [MediaInfo](https://mediaarea.net/MediaInfo): media analysis (alternative to ffprobe)
+- [fpcalc (Chromaprint)](https://chromaprint.org/): audio fingerprints for AcoustID
+- [metaflac (FLAC)](https://xiph.org/flac/): writing FLAC tags
+- [rclone](https://rclone.org/): cloud backups
+- [UnRAR](https://www.rarlab.com/rar_add.htm), [7-Zip](https://www.7-zip.org/), [UnZip (Info-ZIP)](https://infozip.sourceforge.net/UnZip.html), [GNU tar](https://www.gnu.org/software/tar/): unpacking downloads, comics and games
+
 For a list of the used Go Modules please look into the go.mod File in pkg/main and pkg/imdb

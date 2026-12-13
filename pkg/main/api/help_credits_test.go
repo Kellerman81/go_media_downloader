@@ -27,8 +27,9 @@ func TestHelpCredits(t *testing.T) {
 	}
 
 	if len(byName["Download clients"].links) < 10 || len(byName["Notifications"].links) < 10 ||
+		len(byName["Tools"].links) < 9 ||
 		byName["IMDb"].link != "https://data.imdb.com/non-commercial-datasets/" {
-		t.Error("download clients, notifications or the IMDb datasets link")
+		t.Error("download clients, notifications, tools or the IMDb datasets link")
 	}
 
 	if !strings.HasPrefix(byName["TheTVDB"].notice, "Metadata provided by TheTVDB.") ||

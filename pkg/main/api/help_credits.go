@@ -115,6 +115,17 @@ func helpCredits() helpSection {
 				{"https://www.mailgun.com", "Mailgun", creditIcon("mailgun.png")},
 				{"https://sendgrid.com", "SendGrid", creditIcon("fa-envelope")},
 			}},
+			{title: t("Tools"), icon: "fa-screwdriver-wrench", text: t("Files are read, tagged, unpacked and backed up with:"), links: [][3]string{
+				{"https://ffmpeg.org", "FFmpeg / ffprobe", creditIcon("fa-film")},
+				{"https://mediaarea.net/MediaInfo", "MediaInfo", creditIcon("fa-circle-info")},
+				{"https://chromaprint.org", "fpcalc (Chromaprint)", creditIcon("fa-fingerprint")},
+				{"https://xiph.org/flac/", "metaflac (FLAC)", creditIcon("fa-music")},
+				{"https://rclone.org", "rclone", creditIcon("fa-cloud")},
+				{"https://www.rarlab.com/rar_add.htm", "UnRAR", creditIcon("fa-file-zipper")},
+				{"https://www.7-zip.org", "7-Zip", creditIcon("fa-file-zipper")},
+				{"https://infozip.sourceforge.net/UnZip.html", "UnZip (Info-ZIP)", creditIcon("fa-file-zipper")},
+				{"https://www.gnu.org/software/tar/", "GNU tar", creditIcon("fa-box-archive")},
+			}},
 		},
 	}
 }

@@ -1,6 +1,8 @@
 {
 	"name": "Deutsch",
 	"texts": {
+		"Tools": "Werkzeuge",
+		"Files are read, tagged, unpacked and backed up with:": "Dateien werden gelesen, getaggt, entpackt und gesichert mit:",
 		"Comments, notes and votes on the pictures": "Kommentare, Notizen und Bewertungen der Bilder",
 		"Day %s": "Tag %s",
 		"edited": "bearbeitet",
