@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -12,14 +13,23 @@ import (
 	"golang.org/x/net/html"
 )
 
+// skipUnlessLive skips a test that scrapes a public chart site unless
+// GMD_LIVE_PROVIDER_TESTS=1 is set (as for the live provider tests): the
+// sites answer CI runners with 403 Access Denied.
+func skipUnlessLive(t *testing.T) {
+	t.Helper()
+
+	if testing.Short() || os.Getenv("GMD_LIVE_PROVIDER_TESTS") != "1" {
+		t.Skip("live chart site test: set GMD_LIVE_PROVIDER_TESTS=1 without -short")
+	}
+}
+
 // TestGetBookBestsellers_SpiegelHardcoverBelletristik exercises getbookbestsellers
 // with the bestsellerliste.de Spiegel hardcover fiction chart config.
 // It makes a real HTTP request — run with -v to see the scraped entries.
-// Skip with -short if network is unavailable.
+// Runs only with GMD_LIVE_PROVIDER_TESTS=1 (see skipUnlessLive).
 func TestGetBookBestsellers_SpiegelHardcoverBelletristik(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping network test in short mode")
-	}
+	skipUnlessLive(t)
 
 	cfgList := &config.ListsConfig{
 		ListBaseSettings: config.ListBaseSettings{
@@ -146,11 +156,9 @@ func TestGetBookBestsellersAudiobookConfig(t *testing.T) {
 // TestGetMusicCharts_OffizielleChartsCompilations exercises getmusiccharts with
 // the offiziellecharts.de compilation chart config.
 // It makes a real HTTP request — run with -v to see the scraped entries.
-// Skip with -short if network is unavailable.
+// Runs only with GMD_LIVE_PROVIDER_TESTS=1 (see skipUnlessLive).
 func TestGetMusicCharts_OffizielleChartsCompilations(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping network test in short mode")
-	}
+	skipUnlessLive(t)
 
 	cfgList := &config.ListsConfig{
 		ListBaseSettings: config.ListBaseSettings{
