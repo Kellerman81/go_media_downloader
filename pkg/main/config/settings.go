@@ -1,11 +1,14 @@
 package config
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // GetSettingsGeneral returns the general settings. Before a config is loaded
@@ -152,6 +155,20 @@ func GetSettingsPicture(name string) *MediaTypeConfig {
 	return nil
 }
 
+// QualityChecks returns check_runtime and delete_wrong_language for an
+// import from the import path into the library path: set on either path,
+// they count.
+func QualityChecks(importPath, libraryPath string) (checkRuntime, deleteWrongLanguage bool) {
+	for _, name := range [...]string{importPath, libraryPath} {
+		if p := GetSettingsPath(name); p != nil {
+			checkRuntime = checkRuntime || p.CheckRuntime
+			deleteWrongLanguage = deleteWrongLanguage || p.DeleteWrongLanguage
+		}
+	}
+
+	return checkRuntime, deleteWrongLanguage
+}
+
 func GetSettingsPath(name string) *PathsConfig {
 	currentSnapshot := getCurrentConfig()
 	if currentSnapshot == nil {
@@ -177,6 +194,26 @@ func GetSettingsDownloaderAll() []DownloaderConfig {
 	}
 
 	return currentSnapshot.cachetoml.Downloader
+}
+
+// GetSettingsConversionAll returns the conversion templates of the config.
+func GetSettingsConversionAll() []ConversionTemplateConfig {
+	currentSnapshot := getCurrentConfig()
+	if currentSnapshot == nil {
+		return nil
+	}
+
+	return currentSnapshot.cachetoml.Conversion
+}
+
+// GetSettingsBackupAll returns the backup targets.
+func GetSettingsBackupAll() []BackupTargetConfig {
+	currentSnapshot := getCurrentConfig()
+	if currentSnapshot == nil {
+		return nil
+	}
+
+	return currentSnapshot.cachetoml.Backup
 }
 
 // GetSettingsExportAll returns the exports.
@@ -583,4 +620,53 @@ func FfprobeExecutable() string {
 func (q *QualityConfig) WantsSystem(system string) bool {
 	return q != nil && (len(q.WantedSystem) == 0 ||
 		slices.ContainsFunc(q.WantedSystem, func(s string) bool { return strings.EqualFold(s, system) }))
+}
+
+// Modes are the path's set_chmod and set_chmod_folder; a mode that isn't
+// set (or not 3 or 4 octal digits) is 0: the caller keeps its default.
+func (p *PathsConfig) Modes() (file, folder fs.FileMode) {
+	if p == nil {
+		return 0, 0
+	}
+
+	mode := func(s string) fs.FileMode {
+		if l := len(s); l != 3 && l != 4 {
+			return 0
+		}
+
+		return logger.StringToFileMode(s)
+	}
+
+	return mode(p.SetChmod), mode(p.SetChmodFolder)
+}
+
+// PathOf is the path of the group's folder (data or data_import) that
+// holds file, the deepest one when they nest; nil when none does.
+func (c *MediaTypeConfig) PathOf(file string) *PathsConfig {
+	var (
+		best *PathsConfig
+		n    int
+	)
+
+	file = filepath.Clean(file)
+	check := func(p *PathsConfig) {
+		if p == nil || p.Path == "" {
+			return
+		}
+
+		dir := filepath.Clean(p.Path)
+		if (file == dir || strings.HasPrefix(file, dir+string(filepath.Separator))) && len(dir) > n {
+			best, n = p, len(dir)
+		}
+	}
+
+	for i := range c.Data {
+		check(c.Data[i].CfgPath)
+	}
+
+	for i := range c.DataImport {
+		check(c.DataImport[i].CfgPath)
+	}
+
+	return best
 }

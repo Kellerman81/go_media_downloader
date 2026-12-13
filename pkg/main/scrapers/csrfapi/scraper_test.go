@@ -10,9 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/testclean"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
 )
+
+// TestMain removes the logs and cache folders the tests create here.
+func TestMain(m *testing.M) { testclean.Main(m) }
 
 // TestCSRFAPIIntegration tests the actual CSRF API scraper integration
 // This test makes real HTTP requests to verify the scraper works correctly.

@@ -86,6 +86,7 @@ body.lp-docked .modal-dialog-centered{min-height:calc(100% - var(--bs-modal-marg
 #libPlayer:fullscreen,#libPlayer.lp-fullwin{background:#000;color:#fff;padding:1rem;display:flex;flex-direction:column;justify-content:center;overflow:auto}
 #libPlayer.lp-fullwin{top:0;height:100vh;height:100dvh;z-index:1080;border-top:0;box-shadow:none;padding-bottom:max(1rem,env(safe-area-inset-bottom))}
 body.lp-fullwin-on{overflow:hidden}
+body.lp-fullwin-on #toastContainer{z-index:1090!important}
 #libPlayer:fullscreen .lp-bar,#libPlayer.lp-fullwin .lp-bar{flex-wrap:wrap}
 #libPlayer:fullscreen .lp-media,#libPlayer.lp-fullwin .lp-media{flex-basis:100%}
 #libPlayer:fullscreen video{width:100%;height:auto;max-height:calc(100vh - 8rem)}
@@ -121,7 +122,7 @@ const playerJS = `
 // click or Escape closes it.
 function gmdZoom(src) {
 	if (!src) { return; }
-	if (src.indexOf('/api/admin/library/cover/') === 0 && src.indexOf('size=') < 0) {
+	if (src.indexOf('/library/cover/') === 0 && src.indexOf('size=') < 0) {
 		src += (src.indexOf('?') < 0 ? '?' : '&') + 'size=full';
 	}
 	var o = document.createElement('div');
@@ -198,7 +199,7 @@ function libReport(type, id, label) {
 	box.querySelector('.lib-report-send').addEventListener('click', function () {
 		var form = new URLSearchParams({ type: type, id: String(id), reason: box.querySelector('#libReportReason').value,
 			note: box.querySelector('#libReportNote').value, csrf_token: lpCsrf() });
-		fetch('/api/admin/library/report', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': lpCsrf() } })
+		fetch('/library/report', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': lpCsrf() } })
 			.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 			.then(function () { close(); libNotify('success', _t('Reported - an admin will look at it.')); })
 			.catch(function (e) { libNotify('error', _t('Not reported: ') + e.message); });
@@ -230,6 +231,7 @@ function lpStore(key, value) {
 // lpLocal reads what this browser stored per account before (the built-in
 // admin's from before accounts existed: no prefix).
 function lpLocal(key) {
+	if (window.lpShareRoot) { return null; }
 	var user = window.gmdUser || 'admin';
 	try {
 		var v = localStorage.getItem('u:' + user + ':' + key);
@@ -238,9 +240,10 @@ function lpLocal(key) {
 }
 
 function lpSaveSettings() {
+	if (window.lpShareRoot) { return; }
 	clearTimeout(lpSettingsTimer);
 	lpSettingsTimer = setTimeout(function () {
-		fetch('/api/admin/account/settings', { method: 'POST', credentials: 'same-origin', keepalive: true,
+		fetch('/account/settings', { method: 'POST', credentials: 'same-origin', keepalive: true,
 			headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': lpCsrf() }, body: JSON.stringify(window.gmdSettings) }).catch(function () {});
 	}, 1500);
 }
@@ -269,16 +272,19 @@ function lpNet() {
 // watched: the file just reached the watched mark (the Library refreshes).
 function lpReport(state, pos, watched) {
 	if (!lp || !lp.info || !lp.sid) { return; }
+	var shared = !!window.lpShareRoot;
+	if (shared && !window.lpShareProgress) { return; }
 	var it = lpItem(), m = lp.info.meta || {}, mine = lp, q = lpQ('.lp-quality');
 	var body = new URLSearchParams({ sid: lp.sid, kind: it.kind, id: it.id, state: state,
 		pos: String(Math.floor(pos === undefined ? lpPosition() : pos)), dur: String(Math.floor(lp.info.duration || 0)),
 		title: [m.title || it.label, m.sub || lp.entry].filter(Boolean).join(' · '), quality: q ? q.value : '',
 		mode: lp.cast ? 'cast' : lpAirPlaying() ? 'airplay' : lp.hlsSid ? 'hls' : (q && q.value !== 'original') ? 'transcode' : (lp.info.mode || '') });
-	fetch('/api/admin/library/play/progress', { method: 'POST', credentials: 'same-origin', body: body, keepalive: state === 'stop',
-		headers: { 'X-CSRF-Token': lpCsrf() } })
+	fetch(shared ? window.lpShareProgress : '/library/play/progress', { method: 'POST', credentials: 'same-origin', body: body, keepalive: state === 'stop',
+		headers: shared ? {} : { 'X-CSRF-Token': lpCsrf() } })
 		.then(function (r) { return r.ok ? r.json() : null; })
 		.then(function (d) {
 			if (d && d.stop && lp === mine) { lp.sid = ''; lpClose(); lpStoppedNote(d.message); }
+			if (shared) { return; }
 			if (state === 'end' || watched) { libPlayFinished(it.kind, it.id); }
 			if (state === 'end' || state === 'stop' || watched) { libRefreshContinue(); }
 			// The entry's card shows it watched: at the mark, and at the end
@@ -308,7 +314,7 @@ function libRefreshGridBehind() {
 function libRefreshContinue() {
 	var rows = document.getElementById('libContinueRows'), group = document.querySelector('#libForm [name="group"]');
 	if (!rows || !group) { return; }
-	fetch('/api/admin/library/continue-rows?group=' + encodeURIComponent(group.value), { credentials: 'same-origin' })
+	fetch('/library/continue-rows?group=' + encodeURIComponent(group.value), { credentials: 'same-origin' })
 		.then(function (r) { return r.ok ? r.text() : null; })
 		.then(function (html) { if (html !== null && rows.isConnected) { rows.outerHTML = html; } })
 		.catch(function () {});
@@ -351,7 +357,7 @@ function libPlayFirst(list) {
 // parts (one timeline), else the file itself.
 function libContinue(kind, fileID, entryID, label, title, cover) {
 	if (kind !== 'audiobook') { lpPlayList([{ kind: kind, id: String(fileID), label: label }], 0, title, cover); return; }
-	fetch('/api/admin/library/playlist?type=audiobook&id=' + entryID, { credentials: 'same-origin' })
+	fetch('/library/playlist?type=audiobook&id=' + entryID, { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			var list = (d.list || []).map(function (x) { return { kind: x.kind, id: String(x.id), label: x.label }; });
@@ -365,7 +371,7 @@ function libContinue(kind, fileID, entryID, label, title, cover) {
 // row once it's empty).
 function libContinueDrop(btn, row, type, id) {
 	var form = new URLSearchParams({ row: row, type: type, id: String(id), csrf_token: libCsrf });
-	fetch('/api/admin/library/continue-drop', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+	fetch('/library/continue-drop', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
 		.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } })
 		.then(function () {
 			var card = btn.closest('.lib-continue-card'), list = card && card.parentElement;
@@ -378,7 +384,7 @@ function libContinueDrop(btn, row, type, id) {
 // libSuggestDrop takes a title out of "Suggested for you" for good.
 function libSuggestDrop(btn, type, id) {
 	var form = new URLSearchParams({ type: type, id: String(id), csrf_token: libCsrf });
-	fetch('/api/admin/library/suggest-drop', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+	fetch('/library/suggest-drop', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
 		.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } btn.closest('.lib-continue-card').remove(); })
 		.catch(function (e) { libNotify('error', e.message); });
 }
@@ -421,7 +427,7 @@ function libWatchedRow(row, kind, id, on) {
 function libWatchedPost(kind, ids, on) {
 	var form = new URLSearchParams({ kind: kind, watched: on ? '1' : '0', csrf_token: libCsrf });
 	ids.forEach(function (id) { form.append('id', String(id)); });
-	return fetch('/api/admin/library/watched', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+	return fetch('/library/watched', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
 		.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } });
 }
 
@@ -483,7 +489,7 @@ function libPlay(btn) {
 function lpPlayList(list, idx, entry, cover) {
 	lpStop();
 	// Shuffle and repeat are for music; speed and sleep timer for audiobooks.
-	var music = list.length > 0 && list[0].kind === 'track';
+	var music = !window.lpShareRoot && list.length > 0 && list[0].kind === 'track';
 	var book = list.length > 0 && list[0].kind === 'audiobook';
 	lp = { list: list, idx: idx < 0 ? 0 : idx, offset: 0, music: music, isBook: book, hist: [], played: {},
 		shuffle: music && lpStore('lp-shuffle') === '1', repeat: music ? (lpStore('lp-repeat') || 'off') : 'off' };
@@ -647,8 +653,8 @@ function lpPlayList(list, idx, entry, cover) {
 	// share the line (a result is kept for 30 minutes). A multi-part
 	// audiobook's timeline loads meanwhile.
 	var mine = lp;
-	var bookInfo = book && list.length > 1
-		? fetch('/api/admin/library/play/book?ids=' + list.map(function (x) { return x.id; }).join(','), { credentials: 'same-origin' })
+	var bookInfo = book && list.length > 1 && !window.lpShareRoot
+		? fetch('/library/play/book?ids=' + list.map(function (x) { return x.id; }).join(','), { credentials: 'same-origin' })
 			.then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
 		: Promise.resolve(null);
 	Promise.all([lpMeasure(false), bookInfo]).then(function (res) {
@@ -660,13 +666,14 @@ function lpPlayList(list, idx, entry, cover) {
 
 // ---- Connection speed and quality marks ----
 function lpMeasure(force) {
+	if (window.lpShareRoot) { return Promise.resolve(0); }
 	var cached = lpNetCookie();
 	if (!force && cached) { lp.net = cached; return Promise.resolve(); }
 	var info = lpQ('.lp-info');
 	if (info) { info.textContent = _t('Measuring the connection…'); }
 	var ctrl = new AbortController(), bytes = 0, t0 = 0, t1 = 0;
 	var stop = setTimeout(function () { ctrl.abort(); }, 2500);
-	return fetch('/api/admin/library/play/speedtest?kb=16384', { credentials: 'same-origin', cache: 'no-store', signal: ctrl.signal })
+	return fetch('/library/play/speedtest?kb=16384', { credentials: 'same-origin', cache: 'no-store', signal: ctrl.signal })
 		.then(function (r) {
 			var reader = r.body.getReader();
 			function pump() {
@@ -731,7 +738,10 @@ function lpShowModes() {
 }
 
 function lpItem() { return lp.list[lp.idx]; }
-function lpBaseOf(it) { return '/api/admin/library/play/' + it.kind + '/' + it.id; }
+function lpHlsRoot() { return window.lpShareRoot ? window.lpShareRoot + '/segment/' : '/library/play/hls/'; }
+function lpBaseOf(it) {
+	return window.lpShareFileRoot ? window.lpShareFileRoot + it.id : window.lpShareRoot || '/library/play/' + it.kind + '/' + it.id;
+}
 function lpBase() { return lpBaseOf(lpItem()); }
 function lpPosKey() { var it = lpItem(); return 'lp-pos:' + it.kind + ':' + it.id; }
 // lpPosition is the position in the current file.
@@ -881,6 +891,7 @@ function lpShowCover() {
 // it was left). A preloaded entry starts right away.
 function lpLoad(i, startAt) {
 	if (lp.introEnd) { lp.introEnd(true); }
+	if (window.lpShareFileRoot && lp.idx !== i) { lpStopHLS(); }
 	lp.idx = i;
 	lp.retries = 0;
 	lp.played[i] = true;
@@ -1440,7 +1451,7 @@ function lpReachable(el, t) { return (el.lpFeed && lpInRanges(el.buffered, t)) |
 
 function lpStopHLS() {
 	if (lp && lp.hlsSid) {
-		fetch('/api/admin/library/play/hls/' + lp.hlsSid + '/stop', { credentials: 'same-origin', keepalive: true }).catch(function () {});
+		fetch(lpHlsRoot() + lp.hlsSid + '/stop', { credentials: 'same-origin', keepalive: true }).catch(function () {});
 		lp.hlsSid = '';
 	}
 }
@@ -1465,7 +1476,7 @@ function lpStart(t) {
 			.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 			.then(function (d) {
 				if (lp !== mine || lp.el !== el) {
-					fetch('/api/admin/library/play/hls/' + d.session + '/stop', { credentials: 'same-origin' }).catch(function () {});
+					fetch(lpHlsRoot() + d.session + '/stop', { credentials: 'same-origin' }).catch(function () {});
 					return;
 				}
 				lp.hlsSid = d.session;
@@ -2357,6 +2368,7 @@ function lpAirPlaying() { return !!(lp && lp.el && lp.el.webkitCurrentPlaybackTa
 // lpAirPlayWatch shows the button while an AirPlay device is there and
 // switches the stream when the element moves to or from one.
 function lpAirPlayWatch(el, mine) {
+	if (window.lpShareRoot) { return; }
 	if (!window.WebKitPlaybackTargetAvailabilityEvent) { return; }
 	el.setAttribute('x-webkit-airplay', 'allow');
 	el.addEventListener('webkitplaybacktargetavailabilitychanged', function (e) {
@@ -2388,7 +2400,7 @@ function lpAirPlayStart(t) {
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			if (lp !== mine || lp.el !== el) {
-				if (d.session) { fetch('/api/admin/library/play/hls/' + d.session + '/stop', { credentials: 'same-origin' }).catch(function () {}); }
+				if (d.session) { fetch(lpHlsRoot() + d.session + '/stop', { credentials: 'same-origin' }).catch(function () {}); }
 				return;
 			}
 			lp.hlsSid = d.session || '';
@@ -2415,6 +2427,7 @@ function lpAirPlayStart(t) {
 var lpCastState = { loading: false, ctx: null, player: null, ctrl: null };
 
 function lpCastLoad() {
+	if (window.lpShareRoot) { return; }
 	if (lpCastState.loading || !window.isSecureContext || !window.chrome) { return; }
 	lpCastState.loading = true;
 	window.__onGCastApiAvailable = function (ok) { if (ok) { lpCastInit(); } };
@@ -2442,6 +2455,7 @@ function lpCastInit() {
 function lpCastSession() { return lpCastState.ctx ? lpCastState.ctx.getCurrentSession() : null; }
 
 function lpCastShowButton() {
+	if (window.lpShareRoot) { return; }
 	var b = lp && lpQ('.lp-cast');
 	lpCastInfoShow();
 	if (!b || !lpCastState.ctx) { return; }
@@ -2457,6 +2471,7 @@ function lpCastShowButton() {
 // lpCastInfoShow shows the TV button while neither the Chromecast nor the
 // AirPlay button can show: it explains why (lpCastInfo).
 function lpCastInfoShow() {
+	if (window.lpShareRoot) { return; }
 	var i = lp && lpQ('.lp-castinfo');
 	if (!i) { return; }
 	var cast = lpQ('.lp-cast'), air = lpQ('.lp-airplay');
@@ -2625,7 +2640,7 @@ function lpCastPlay(t) {
 			var md = new chrome.cast.media.GenericMediaMetadata();
 			md.title = m.title || it.label;
 			md.subtitle = m.sub || lp.entry || '';
-			var pre = '/api/admin/library/cover/';
+			var pre = '/library/cover/';
 			if (cover.indexOf(pre) === 0) { md.images = [new chrome.cast.Image(origin + d.cover + cover.slice(pre.length))]; }
 			mi.metadata = md;
 			if (d.sub) {
@@ -2771,7 +2786,7 @@ function lpAbout(refresh) {
 // the Library (Calendar) go to it.
 function lpOpenDetails(type, id) {
 	lpAbout();
-	if (typeof openLibraryItem !== 'function') { location.href = '/api/admin/library#' + type + '/' + id; return; }
+	if (typeof openLibraryItem !== 'function') { location.href = '/library#' + type + '/' + id; return; }
 	if (document.fullscreenElement && document.exitFullscreen) { document.exitFullscreen(); }
 	var box = document.getElementById('libPlayer');
 	if (box && box.classList.contains('lp-fullwin')) { lpFullWindow(false); }

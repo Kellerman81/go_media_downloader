@@ -27,3 +27,34 @@ func TestQualityTypeField(t *testing.T) {
 		t.Errorf("filter values: %v", v)
 	}
 }
+
+func TestDatabaseSeriesReferenceFields(t *testing.T) {
+	accessTestData(t)
+	data := map[string]any{"dbserie_id": 1, "listname": "X List"}
+	add := renderComponentToString(adminAddModal("series", "test-token"))
+	edit := renderComponentToString(renderTableEditForm("series", data, "1", "test-token"))
+	url := `data-ajax-url="/admin/dropdown/dbseries/dbserie_id"`
+	for _, form := range []struct{ html, id string }{
+		{add, "db-table-form-series-new-field-dbserie_id"},
+		{edit, "db-table-form-series-1-field-dbserie_id"},
+	} {
+		for _, want := range []string{url, `name="field-dbserie_id"`, `id="` + form.id + `"`, `for="` + form.id + `"`} {
+			if !strings.Contains(form.html, want) {
+				t.Errorf("missing %s from %s", want, form.id)
+			}
+		}
+	}
+	if !strings.Contains(edit, `<option value="1" selected>Show</option>`) {
+		t.Errorf("edit form did not preserve the current series: %s", edit)
+	}
+
+	unmatched := renderComponentToString(renderTableEditForm("series", map[string]any{"dbserie_id": 10101}, "1", "test-token"))
+	if !strings.Contains(unmatched, `<option value="10101" selected>10101</option>`) {
+		t.Errorf("edit form lost an unmatched reference: %s", unmatched)
+	}
+
+	history := renderComponentToString(renderTableEditForm("movie_histories", map[string]any{"download_id": "abc"}, "1", "test-token"))
+	if strings.Contains(history, "choices-ajax") || !strings.Contains(history, `name="field-download_id"`) {
+		t.Errorf("an external download ID was not rendered as a normal field: %s", history)
+	}
+}

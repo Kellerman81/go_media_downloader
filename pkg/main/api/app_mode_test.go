@@ -31,7 +31,7 @@ func TestPageLayouts(t *testing.T) {
 		!strings.Contains(
 			app,
 			"window.gmdCanReport = true",
-		) || strings.Contains(app, "/api/admin/config/") {
+		) || strings.Contains(app, "/admin/config/") {
 		t.Error("app page: footer, class, report flag or admin links wrong")
 	}
 }

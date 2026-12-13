@@ -236,7 +236,7 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 		),
 		html.Form(
 			html.ID("namingForm"),
-			hx.Post("/api/admin/naming-generator/check"),
+			hx.Post("/admin/naming-generator/check"),
 			hx.Target("#namingResult"),
 			hx.Trigger("input delay:500ms from:#ngTemplate, change from:#ngType"),
 			hx.Headers(createHTMXHeaders(csrfToken)),
@@ -256,7 +256,7 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 							html.ID("ngType"),
 							html.Name("data_type"),
 							hx.Get(
-								"/api/admin/naming-generator/fields",
+								"/admin/naming-generator/fields",
 							),
 							hx.Target("#ngFields"),
 							hx.Trigger("change"),
@@ -368,7 +368,7 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 						gomponents.If(
 							template != "",
 							html.Div(
-								hx.Post("/api/admin/naming-generator/check"),
+								hx.Post("/admin/naming-generator/check"),
 								hx.Trigger("load"),
 								hx.Include(
 									"#namingForm",

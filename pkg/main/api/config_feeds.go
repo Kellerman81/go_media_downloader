@@ -67,6 +67,7 @@ var feedParsingTypes = []SelectOption{
 	{Value: "kitsuanime", Label: "Kitsu - Anime a Kitsu user watches or plans"},
 	{Value: "myanimelist", Label: "MyAnimeList - Anime a MyAnimeList user watches or plans"},
 	{Value: "tvdbfavorites", Label: "TheTVDB Favorites - Favorite series of a TheTVDB subscriber"},
+	{Value: "rssmapped", Label: "RSS Feed (mapped) - Any RSS or Atom feed, its fields mapped in the RSS settings"},
 	{Value: "moviescraper", Label: "Movie Scraper - Scrape Movies from an API or Website"},
 	{
 		Value: "rottentomatoes",
@@ -235,7 +236,7 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#feedResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/feedparse"),
+					hx.Post("/admin/feedparse"),
 					hx.Headers(createHTMXHeaders(csrfToken)),
 					hx.Include("#feedParsingForm"),
 					html.I(html.Class("fas fa-play action-icon me-1")),
@@ -288,7 +289,7 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 						}
 						
 						// Make AJAX request to get lists
-						fetch('/api/admin/feed-lists', {
+						fetch('/admin/feed-lists', {
 							method: 'POST',
 							headers: {
 								'Content-Type': 'application/x-www-form-urlencoded',

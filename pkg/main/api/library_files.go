@@ -34,7 +34,7 @@ func libFileButtons(k *libKind, fileID uint, label string) gomponents.Node {
 		html.A(
 			html.Class("btn btn-sm btn-outline-secondary py-0 me-1 lib-download"),
 			html.Title(t("Download")),
-			html.Href("/api/admin/library/download/"+k.Type+"/"+id),
+			html.Href("/library/download/"+k.Type+"/"+id),
 			gomponents.Attr("download"),
 			html.I(html.Class("fa-solid fa-download")),
 		),
@@ -61,7 +61,7 @@ func libEntryDownload(k *libKind, entryID uint, files int) gomponents.Node {
 		html.Class("btn btn-sm btn-outline-secondary lib-download"),
 		html.Title(t("All files as one ZIP")),
 		html.Href(
-			"/api/admin/library/download-entry/"+k.Type+"/"+strconv.FormatUint(uint64(entryID), 10),
+			"/library/download-entry/"+k.Type+"/"+strconv.FormatUint(uint64(entryID), 10),
 		),
 		gomponents.Attr(
 			"download",
@@ -91,7 +91,7 @@ func attachment(name string) string {
 	return mime.FormatMediaType("attachment", map[string]string{"filename": name})
 }
 
-// HandleLibraryDownload sends one file (/admin/library/download/:type/:id).
+// HandleLibraryDownload sends one file (/library/download/:type/:id).
 func HandleLibraryDownload(c *gin.Context) {
 	if !accessOf(c).CanDownload() {
 		c.String(http.StatusForbidden, t("downloads are not enabled for this account"))
@@ -102,6 +102,12 @@ func HandleLibraryDownload(c *gin.Context) {
 	k, id, loc, ok := libFileOf(c, c.Param("type"), c.Param("id"))
 	if !ok {
 		c.String(http.StatusNotFound, t("file not found"))
+
+		return
+	}
+
+	if fileEntryDisables(k, uint64(id), groupDownload) {
+		c.String(http.StatusForbidden, t("Downloads are switched off for this media group."))
 
 		return
 	}
@@ -125,14 +131,13 @@ func HandleLibraryDownload(c *gin.Context) {
 
 // HandleLibraryDownloadEntry sends all files of an album or audiobook as
 // one ZIP, stored without compression (media files don't shrink)
-// (/admin/library/download-entry/:type/:id).
+// (/library/download-entry/:type/:id).
 func HandleLibraryDownloadEntry(c *gin.Context) {
 	acc := accessOf(c)
 	k := libKindByType(c.Param("type"))
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 
-	if !acc.CanDownload() || k == nil || err != nil ||
-		!k.is(numbered) ||
+	if k == nil || err != nil || !k.is(numbered) || !acc.mayDownload(k, &id) ||
 		!acc.allowsEntry(k, &id) {
 		c.String(http.StatusNotFound, "not found")
 
@@ -212,7 +217,7 @@ func zipFile(zw *zip.Writer, loc, name string) error {
 	return err
 }
 
-// HandleLibraryReport records a report of a file (/admin/library/report:
+// HandleLibraryReport records a report of a file (/library/report:
 // type, id, reason, note).
 func HandleLibraryReport(c *gin.Context) {
 	acc := accessOf(c)
@@ -254,7 +259,7 @@ func HandleLibraryReport(c *gin.Context) {
 		Msg("Library: file reported")
 
 	listname, title := libFileEntry(k, &id)
-	notifyAccountEvent(c, providers.EventReported, "/api/admin/inbox#inbox-reports", &accountEvent{
+	notifyAccountEvent(c, providers.EventReported, "/admin/inbox#inbox-reports", &accountEvent{
 		List: listname, User: r.Username, Type: k.Type,
 		Title: title, Reason: database.ReportReasons[r.Reason], Note: r.Note, File: r.Title,
 	})
@@ -284,7 +289,7 @@ func renderReports(csrf, alert string) gomponents.Node {
 				html.Type("button"),
 				html.Class("btn btn-sm "+class+" me-1 mb-1"),
 				hx.Post(
-					"/api/admin/reports/resolve",
+					"/admin/reports/resolve",
 				),
 				hx.Vals(`{"id": "`+id+`", "action": "`+act+`"}`),
 				hx.Headers(wizardCSRFHeader(csrf)),

@@ -74,12 +74,12 @@ func TestCastRoutesNeedToken(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	r := gin.New()
-	g := r.Group("/api")
+	g := r.Group("")
 	g.GET("/cast/:token/:kind/:id/stream", HandleCastStream)
 	g.GET("/cast/:token/:kind/:id/sub/:sid", HandleCastSub)
 	g.OPTIONS("/cast/*path", HandleCastOptions)
 
-	for _, path := range []string{"/api/cast/x.1.ab/movie/1/stream", "/api/cast/x.1.ab/movie/1/sub/s0"} {
+	for _, path := range []string{"/cast/x.1.ab/movie/1/stream", "/cast/x.1.ab/movie/1/sub/s0"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 
@@ -89,7 +89,7 @@ func TestCastRoutesNeedToken(t *testing.T) {
 	}
 
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodOptions, "/api/cast/x/movie/1/stream", nil))
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodOptions, "/cast/x/movie/1/stream", nil))
 
 	if w.Code != http.StatusNoContent || w.Header().Get("Access-Control-Allow-Origin") != "*" {
 		t.Errorf("preflight: %d %v", w.Code, w.Header())

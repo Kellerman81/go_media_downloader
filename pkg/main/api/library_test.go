@@ -104,7 +104,7 @@ func TestLibraryGrid(t *testing.T) {
 		!strings.Contains(
 			out,
 			"Page 1 of 2",
-		) || !strings.Contains(out, `src="/api/admin/library/cover/movie/1"`) {
+		) || !strings.Contains(out, `src="/library/cover/movie/1"`) {
 		t.Errorf("first page:\n%.600s", out)
 	}
 
@@ -321,6 +321,9 @@ func TestLibraryExtraFilters(t *testing.T) {
 		"update dbmovies set genres = 'Horror' where id = 8",
 		"update dbmovies set genres = 'Comedy,Action' where id = 9",
 		"update dbmovies set overview = '' where id = 10",
+		"update dbmovies set vote_average = id where id <= 10",
+		"update dbmovies set vote_average = 0 where id > 10",
+		"update dbmovies set vote_average = '6,5' where id = 6", // stored as text with a comma
 		"insert into movie_files (movie_id, dbmovie_id, location, resolution_id) values (5, 5, '/x/5.mkv', 6), (8, 8, '/x/8.mkv', 5)",
 		"insert into media_cast (kind, db_id, position, person_id, name) values ('movie', 3, 0, 1, 'Ann Actor'), " +
 			"('movie', 9, 0, 1, 'Ann Actor'), ('movie', 5, 0, 2, 'Ben B')",
@@ -359,6 +362,11 @@ func TestLibraryExtraFilters(t *testing.T) {
 		"list=EN+List":                     "50",
 		"list=Other":                       "50", // not a list of the group: ignored
 		"filter=incomplete&year_from=2010": "1",
+		// Rating range (vote_average = id for movies 1-10, the rest unrated).
+		"rating_from=5.5&rating_to=9": "4",  // 6-9
+		"rating_from=5%2C5":           "5",  // decimal comma: 6-10
+		"rating_to=3":                 "3",  // 1-3, not the unrated ones
+		"rating_from=x&rating_to=11":  "50", // junk ignored
 	} {
 		q := query
 		if strings.HasPrefix(q, "filter=incomplete") {
@@ -412,6 +420,80 @@ func TestLibraryExtraFilters(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("filter row lacks %s:\n%s", want, out)
 		}
+	}
+}
+
+func TestLibraryRatingFilter(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	libraryTestData(t)
+
+	if err := database.ExecNErr("update dbseries set rating = '7,5', siterating = '4.0' where id = 1"); err != nil {
+		t.Fatal(err)
+	}
+
+	g := libGroupByName("serie_X")
+	found := func(q libQuery) bool {
+		q.Group, q.Filter = "serie_X", "all"
+		where, args := libWhere(g, q)
+
+		return len(database.GetrowsN[int](false, 10,
+			"SELECT id FROM (SELECT "+g.Kind.Select+" FROM "+g.Kind.From+") e WHERE "+where, args...)) == 1
+	}
+
+	for _, c := range []struct {
+		q    libQuery
+		want bool
+	}{
+		{libQuery{RatingFrom: 5.5, RatingTo: 9}, true},                    // user rating, the default
+		{libQuery{RatingFrom: 5.5, RatingTo: 9, RatingBy: "site"}, false}, // site rating 4.0
+		{libQuery{RatingTo: 5, RatingBy: "site"}, true},
+		{libQuery{RatingFrom: 8}, false},
+		{libQuery{RatingFrom: 7.4, RatingTo: 7.6}, true}, // read as 7.5, not 7
+	} {
+		if got := found(c.q); got != c.want {
+			t.Errorf("%+v: found %v", c.q, got)
+		}
+	}
+
+	out := renderComponentToString(renderLibraryExtraFilters(g, libQuery{RatingBy: "site", RatingFrom: 5.5}))
+	for _, want := range []string{`name="rating_by"`, `value="site" selected`, `name="rating_from"`, `value="5.5"`, `name="rating_to"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("series filter row lacks %s", want)
+		}
+	}
+
+	// Movies have one rating: no choice.
+	if out := renderComponentToString(renderLibraryExtraFilters(libGroupByName("movie_EN"), libQuery{})); strings.Contains(out, `name="rating_by"`) ||
+		!strings.Contains(out, `name="rating_from"`) {
+		t.Error("movie filter row: rating inputs")
+	}
+
+	// Audiobooks: average_rating, 0-5.
+	useMediaConfig(t, config.MediaConfig{AudioBooks: mediaGroup("AB")})
+
+	for _, q := range []string{
+		"insert into dbaudiobooks (id, title, average_rating) values (1, 'Good', 4.5), (2, 'Meh', 2), (3, 'Unrated', 0)",
+		"insert into audiobooks (id, dbaudiobook_id, listname) values (1, 1, 'AB List'), (2, 2, 'AB List'), (3, 3, 'AB List')",
+	} {
+		if err := database.ExecNErr(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ab := libGroupByName("audiobook_AB")
+	for _, c := range []struct {
+		q    libQuery
+		want int
+	}{{libQuery{RatingFrom: 4}, 1}, {libQuery{RatingTo: 3}, 1}, {libQuery{RatingFrom: 1}, 2}, {libQuery{}, 3}} {
+		q, want := c.q, c.want
+		q.Group, q.Filter = "audiobook_AB", "all"
+		if rows, _ := libraryRows(ab, q); len(rows) != want {
+			t.Errorf("audiobooks %+v: %d rows, want %d", q, len(rows), want)
+		}
+	}
+
+	if out := renderComponentToString(renderLibraryExtraFilters(ab, libQuery{})); !strings.Contains(out, `max="5"`) {
+		t.Error("audiobook rating inputs: max 5")
 	}
 }
 
@@ -680,6 +762,54 @@ func TestLibraryWatched(t *testing.T) {
 	}
 }
 
+// TestLibraryEpisodesWatched: the episode view filters by the account's
+// watched episodes.
+func TestLibraryEpisodesWatched(t *testing.T) {
+	useMediaConfig(t, config.MediaConfig{Series: mediaGroup("X")})
+
+	for _, q := range []string{
+		"insert into dbseries (id, seriename) values (1, 'Show')",
+		"insert into series (id, dbserie_id, listname) values (1, 1, 'X List')",
+		"insert into dbserie_episodes (id, dbserie_id, identifier, title, season, episode) values (1, 1, 'S01E01', 'One', '1', '1'), (2, 1, 'S01E02', 'Two', '1', '2'), (3, 1, 'S01E03', 'Three', '1', '3')",
+		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id, missing) values (1, 1, 1, 1, 0), (2, 1, 1, 2, 0), (3, 1, 1, 3, 1)",
+		"insert into serie_episode_files (id, serie_episode_id, serie_id, dbserie_id, dbserie_episode_id, location) values (41, 1, 1, 1, 1, '/e1'), (42, 2, 1, 1, 2, '/e2')",
+	} {
+		if err := database.ExecNErr(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := database.PlayProgress(
+		&database.PlayHistory{Username: "anna", Kind: "episode", FileID: 41, Position: 1500, Duration: 1500},
+		true,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	g := libGroupByName("serie_X")
+	if g == nil {
+		t.Fatal("no group serie_X")
+	}
+
+	for filter, want := range map[string]string{
+		"all":       "One,Two,Three",
+		"watched":   "One",
+		"unwatched": "Two",
+		"missing":   "Three",
+	} {
+		rows, total := libraryEpisodeRows(g, libQuery{User: "anna", Filter: filter, View: "episodes"})
+
+		var got []string
+		for _, r := range rows {
+			got = append(got, r.Title)
+		}
+
+		if strings.Join(got, ",") != want || total != len(rows) {
+			t.Errorf("%s: %v (total %d), want %s", filter, got, total, want)
+		}
+	}
+}
+
 // TestLibrarySearchTranslations: the search finds entries by their
 // translations, in any language, and -word excludes by them too.
 func TestLibrarySearchTranslations(t *testing.T) {
@@ -905,7 +1035,7 @@ func TestLibraryPageLastGroup(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Set("session", s)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/library?filter=all", nil)
+		c.Request = httptest.NewRequest(http.MethodGet, "/library?filter=all", nil)
 
 		if cookie != "" {
 			c.Request.AddCookie(&http.Cookie{Name: libGroupCookie, Value: cookie})
@@ -1024,6 +1154,80 @@ func TestLibStateBadge(t *testing.T) {
 
 		if c.want == "" && out != "" || c.want != "" && !strings.Contains(out, c.want) {
 			t.Errorf("%+v: %q", c, out)
+		}
+	}
+}
+
+// TestLibraryFilterCombined: several filters show the entries matching all
+// of them; unknown ones are left out, none at all opens on Downloaded.
+func TestLibraryFilterCombined(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	libraryTestData(t)
+
+	for raw, want := range map[string]string{
+		"": "have", "nonsense": "have", "all": "all", "all,have": "have",
+		"unwatched,have,x": "have,unwatched", "missing,incomplete": "missing,incomplete",
+	} {
+		if got := libFilterOf(raw); got != want {
+			t.Errorf("libFilterOf(%q) = %q, want %q", raw, got, want)
+		}
+	}
+
+	if libFilterFiles("have,unwatched") != "have" || libFilterFiles("have,missing") != "all" ||
+		libFilterFiles("missing,incomplete") != "missing" {
+		t.Error("libFilterFiles")
+	}
+
+	// Movies 1-6 without a plot: 1, 3, 5 missing and incomplete.
+	if err := database.ExecNErr("update dbmovies set overview = '' where id <= 6"); err != nil {
+		t.Fatal(err)
+	}
+
+	g := libGroupByName("movie_EN")
+	ids := func(filter string) map[uint]bool {
+		rows, _ := libraryRows(g, libQuery{Group: "movie_EN", Filter: filter})
+		out := map[uint]bool{}
+		for _, r := range rows {
+			out[r.ID] = true
+		}
+
+		return out
+	}
+
+	missing, incomplete, both := ids("missing"), ids("incomplete"), ids("missing,incomplete")
+	if len(both) != 3 || len(missing) == len(both) || len(incomplete) == len(both) {
+		t.Fatalf("test data: %d missing, %d incomplete, %d both", len(missing), len(incomplete), len(both))
+	}
+
+	for id := range missing {
+		if both[id] != incomplete[id] {
+			t.Errorf("movie %d: missing,incomplete = %v, incomplete = %v", id, both[id], incomplete[id])
+		}
+	}
+
+	for id := range both {
+		if !missing[id] {
+			t.Errorf("movie %d matches missing,incomplete but not missing", id)
+		}
+	}
+
+	if len(ids("missing,have")) != 0 {
+		t.Error("a movie both missing and downloaded")
+	}
+
+	for query, want := range map[string]string{
+		"filter=missing,incomplete": `name="filter" value="missing,incomplete"`,
+		"filter=all":                `name="filter" value="all"`,
+	} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		asAdmin(c)
+		c.Request = httptest.NewRequest(http.MethodGet, "/library?group=movie_EN&"+query, nil)
+		LibraryPage(c)
+
+		if body := w.Body.String(); !strings.Contains(body, want) || !strings.Contains(body, `data-none="all"`) ||
+			!strings.Contains(body, `onclick="libResetFilters()"`) {
+			t.Errorf("%s: filter picker without %s", query, want)
 		}
 	}
 }

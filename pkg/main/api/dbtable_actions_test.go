@@ -21,7 +21,7 @@ func TestTableActionsReachable(t *testing.T) {
 					t.Errorf("%s %q: %s is not allowed by the admin proxy", table, a.Label, path)
 				}
 			case actionNavigate:
-				if !strings.HasPrefix(path, "/api/admin/database/") {
+				if !strings.HasPrefix(path, "/admin/database/") {
 					t.Errorf("%s %q: navigates to %s", table, a.Label, path)
 				}
 			default:

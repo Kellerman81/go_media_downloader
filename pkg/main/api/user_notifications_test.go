@@ -41,7 +41,7 @@ func TestAccountMessages(t *testing.T) {
 		c.Set("session", session)
 		c.Request = httptest.NewRequest(
 			http.MethodPost,
-			"/api/admin/account/messages",
+			"/account/messages",
 			strings.NewReader(form.Encode()),
 		)
 		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")

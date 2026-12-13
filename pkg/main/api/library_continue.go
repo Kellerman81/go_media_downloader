@@ -97,7 +97,7 @@ func watchedAcrossGroups(user string) bool {
 }
 
 // HandleLibraryWatched marks files watched or not for the account
-// (/admin/library/watched: kind, id (repeated: the shown rows of a list),
+// (/library/watched: kind, id (repeated: the shown rows of a list),
 // watched).
 func HandleLibraryWatched(c *gin.Context) {
 	kind := c.PostForm("kind")
@@ -140,7 +140,7 @@ func HandleLibraryWatched(c *gin.Context) {
 }
 
 // HandleLibraryWatchedEntry marks all files of a list entry watched or not
-// for the account (/admin/library/watched-entry: type, id, watched); the
+// for the account (/library/watched-entry: type, id, watched); the
 // selection mode's Watched / Not watched buttons.
 func HandleLibraryWatchedEntry(c *gin.Context) {
 	k := libKindByType(c.PostForm("type"))
@@ -214,7 +214,7 @@ func libContinueRow(user string, g *libGroup) gomponents.Node {
 
 	for i := range items {
 		it := &items[i]
-		cover := "/api/admin/library/cover/" + g.Kind.Type + "/" + strconv.FormatUint(
+		cover := "/library/cover/" + g.Kind.Type + "/" + strconv.FormatUint(
 			uint64(it.DbID),
 			10,
 		)
@@ -304,7 +304,7 @@ func libContinueDrop(row, typ string, entryID uint64, title string) gomponents.N
 
 // HandleLibraryContinueDrop removes a list entry from the account's
 // Continue row (where it stopped is cleared) or a series from its Next up
-// row (until it plays the series again) (/admin/library/continue-drop:
+// row (until it plays the series again) (/library/continue-drop:
 // row, type, id). A series dropped from Continue leaves Next up too: else
 // the episode it stopped in would show there next.
 func HandleLibraryContinueDrop(c *gin.Context) {
@@ -411,7 +411,7 @@ func libNextUpRow(user, lang string, g *libGroup) gomponents.Node {
 
 	for i := range rows {
 		r, it := &rows[i], &items[i]
-		cover := "/api/admin/library/cover/series/" + strconv.FormatUint(r.Db2, 10)
+		cover := "/library/cover/series/" + strconv.FormatUint(r.Db2, 10)
 		ep := fmt.Sprintf("S%02dE%02d", r.Pidx, r.Idx)
 		label := it.SeriesName + " " + ep + " " + it.Name
 

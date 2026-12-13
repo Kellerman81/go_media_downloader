@@ -250,7 +250,7 @@ func affectsScheduler(name string) bool {
 		return true
 	}
 
-	for _, p := range []string{"scheduler_", "serie_", "movie_", "book_", "audiobook_", "music_"} {
+	for _, p := range []string{"scheduler_", "serie_", "movie_", "book_", "audiobook_", "music_", "comic_", "picture_", "game_"} {
 		if strings.HasPrefix(name, p) {
 			return true
 		}

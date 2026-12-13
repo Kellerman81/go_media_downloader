@@ -30,7 +30,7 @@ type libMenuFile struct {
 const libMenuMaxFiles = 2000
 
 // HandleLibraryEntryMenu answers what an entry's menu offers
-// (/admin/library/entry-menu?type=&id=).
+// (/library/entry-menu?type=&id=).
 func HandleLibraryEntryMenu(c *gin.Context) {
 	acc := accessOf(c)
 	k := libKindByType(c.Query("type"))
@@ -58,6 +58,9 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 	)
 
 	out := gin.H{"files": len(rows)}
+	if groupDisables(k, &id, groupFileDelete) {
+		out["files"] = 0 // no "Delete with the files"
+	}
 
 	playKind := libPlayKinds[k.Type]
 	if playKind != "" && len(rows) > 0 {
@@ -89,16 +92,16 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 		out["canWatch"] = true
 	}
 
-	if acc.CanDownload() && len(rows) > 0 {
+	if len(rows) > 0 && acc.mayDownload(k, &id) {
 		switch {
 		case len(rows) == 1:
-			out["download"] = "/api/admin/library/download/" + k.Type + "/" + strconv.FormatUint(
+			out["download"] = "/library/download/" + k.Type + "/" + strconv.FormatUint(
 				uint64(rows[0].ID),
 				10,
 			)
 
 		case k.is(numbered):
-			out["download"] = "/api/admin/library/download-entry/" + k.Type + "/" + strconv.FormatUint(
+			out["download"] = "/library/download-entry/" + k.Type + "/" + strconv.FormatUint(
 				id,
 				10,
 			)
@@ -111,8 +114,21 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 		out["report"] = gin.H{"id": rows[0].ID, "label": filepath.Base(rows[0].Location)}
 	}
 
-	out["canShare"] = acc.CanShare()
+	canShare := len(rows) > 0 && acc.mayShare(k, &id)
+	out["canShare"] = canShare
+	if canShare {
+		choices := make([]shareFileChoice, 0, len(rows))
+		for _, row := range rows {
+			choices = append(choices, shareChoice(k, row.ID, row.Location))
+		}
+		out["shareFiles"] = choices
+	}
 	out["admin"] = acc.Admin()
+	if acc.Admin() {
+		if _, ok := coverSources[k.Type]; ok {
+			out["coverId"] = database.Getdatarow[uint](false, "SELECT d.id FROM "+k.From+" WHERE e.id = ?", &id)
+		}
+	}
 
 	c.JSON(http.StatusOK, out)
 }
@@ -121,45 +137,56 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 // marks or adds to a playlist.
 const libSetMaxEntries = 2000
 
-// HandleLibrarySetMenu answers what the menu of an artist or a collection
-// offers (/admin/library/set-menu?group=&set=artist|collection&id=): its
-// entries in the group as the account sees them, and whether all their
-// files are watched (heard).
-func HandleLibrarySetMenu(c *gin.Context) {
-	acc := accessOf(c)
-	v := url.Values{"group": {c.Query("group")}, "filter": {"all"}}
+// libSetEntries returns the entries of an artist or a collection (set:
+// artist|collection, id) in group as acc sees them, sorted by order.
+func libSetEntries(c *gin.Context, acc *userAccess, group, set, id, order string) (*libGroup, []uint, bool) {
+	v := url.Values{"group": {group}, "filter": {"all"}}
 
-	switch c.Query("set") {
+	switch set {
 	case "artist":
-		v.Set("artist", c.Query("id"))
+		v.Set("artist", id)
 	case "collection":
-		v.Set("coll", c.Query("id"))
+		v.Set("coll", id)
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": t("file not found")})
-
-		return
+		return nil, nil, false
 	}
 
 	q := libQueryOf(v, acc, requestLanguage(c))
 
 	g := libGroupByName(q.Group)
 	if q.Group == "" || g == nil || (q.Artist == "" && q.Coll == 0) {
+		return nil, nil, false
+	}
+
+	where, args := libWhere(g, q)
+
+	return g, database.GetrowsN[uint](
+		false,
+		64,
+		"SELECT id FROM (SELECT "+g.Kind.Select+" FROM "+g.Kind.From+") e WHERE "+where+" ORDER BY "+order+" LIMIT "+strconv.Itoa(
+			libSetMaxEntries,
+		),
+		args...), true
+}
+
+// HandleLibrarySetMenu answers what the menu of an artist or a collection
+// offers (/library/set-menu?group=&set=artist|collection&id=): its
+// entries in the group as the account sees them, and whether all their
+// files are watched (heard).
+func HandleLibrarySetMenu(c *gin.Context) {
+	acc := accessOf(c)
+
+	g, entries, ok := libSetEntries(c, acc, c.Query("group"), c.Query("set"), c.Query("id"), "id")
+	if !ok {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("file not found")})
 
 		return
 	}
 
 	k := g.Kind
-	where, args := libWhere(g, q)
-	entries := database.GetrowsN[uint](
-		false,
-		64,
-		"SELECT id FROM (SELECT "+k.Select+" FROM "+k.From+") e WHERE "+where+" ORDER BY id LIMIT "+strconv.Itoa(
-			libSetMaxEntries,
-		),
-		args...)
-
-	out := gin.H{"type": k.Type, "entries": entries, "playable": libPlayKinds[k.Type] != ""}
+	out := gin.H{"type": k.Type, "entries": entries, "playable": libPlayKinds[k.Type] != "",
+		"canShare": len(entries) > 0 && acc.CanShare() && acc.CanDownload() && k.Type == "movie" &&
+			!groupNameDisables(g.Name, groupShare) && !groupNameDisables(g.Name, groupDownload)}
 
 	if kind := watchKinds[k.Type]; kind != "" && len(entries) > 0 {
 		in := "?" + strings.Repeat(", ?", len(entries)-1)
@@ -242,7 +269,7 @@ function libMenuOpen(el, x, y) {
 	document.body.appendChild(m);
 	libMenuEl = m;
 	libMenuPlace(m, x, y);
-	fetch('/api/admin/library/entry-menu?' + new URLSearchParams({ type: type, id: id }), { credentials: 'same-origin' })
+	fetch('/library/entry-menu?' + new URLSearchParams({ type: type, id: id }), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			if (libMenuEl !== m) { return; }
@@ -272,7 +299,7 @@ function libMenuOpen(el, x, y) {
 			if (d.canWatch) {
 				add(d.watched ? 'fa-eye-slash' : 'fa-eye', libWatchLabel(type, d.watched ? 'unmark' : 'mark'), function () {
 					var f = new URLSearchParams({ type: type, id: id, watched: d.watched ? '0' : '1', csrf_token: libCsrf });
-					fetch('/api/admin/library/watched-entry', { method: 'POST', credentials: 'same-origin', body: f, headers: { 'X-CSRF-Token': libCsrf } })
+					fetch('/library/watched-entry', { method: 'POST', credentials: 'same-origin', body: f, headers: { 'X-CSRF-Token': libCsrf } })
 						.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } libReloadGrid(); })
 						.catch(function (e) { libNotify('error', e.message); });
 				});
@@ -292,12 +319,13 @@ function libMenuOpen(el, x, y) {
 			}
 			if (d.download || d.canShare || d.report) { divider(); }
 			if (d.download) { add('fa-download', _t('Download'), function () { location.href = d.download; }); }
-			if (d.canShare) { add('fa-share-nodes', _t('Share') + ' …', function () { libShare(type, +id, title); }); }
+			if (d.canShare) { add('fa-share-nodes', _t('Share') + ' …', function () { libShare(type, +id, title, d.shareFiles); }); }
 			if (d.report) { add('fa-flag', _t('Report a wrong file') + ' …', function () { libReport(type, d.report.id, d.report.label); }); }
 			if (d.admin) {
 				divider();
 				if (el.dataset.libSearch) { add('fa-magnifying-glass', _t('Search and download'), function () { libAction('search', el.dataset.libSearch); }); }
 				if (el.dataset.libRefresh) { add('fa-rotate', _t('Refresh the metadata'), function () { libAction('refresh', el.dataset.libRefresh); }); }
+				if (d.coverId) { add('fa-image', _t('Change the cover') + ' …', function () { libCoverChoose(type, d.coverId, title); }); }
 				add('fa-trash', _t('Delete'), function () { libDelete(type, id, false, false); }, 'text-danger');
 				if (d.files) { add('fa-trash-can', _t('Delete with the files'), function () { libDelete(type, id, true, false); }, 'text-danger'); }
 			}
@@ -321,7 +349,7 @@ function libSetMenuOpen(el, x, y) {
 	libMenuEl = m;
 	libMenuPlace(m, x, y);
 	var filter = set === 'artist' ? { artist: id } : { coll: id };
-	fetch('/api/admin/library/set-menu?' + new URLSearchParams({ group: group, set: set, id: id }), { credentials: 'same-origin' })
+	fetch('/library/set-menu?' + new URLSearchParams({ group: group, set: set, id: id }), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			if (libMenuEl !== m) { return; }
@@ -352,7 +380,7 @@ function libSetMenuOpen(el, x, y) {
 							return;
 						}
 						var f = new URLSearchParams({ type: d.type, id: String(d.entries[i++]), watched: d.watched ? '0' : '1', csrf_token: libCsrf });
-						fetch('/api/admin/library/watched-entry', { method: 'POST', credentials: 'same-origin', body: f, headers: { 'X-CSRF-Token': libCsrf } })
+						fetch('/library/watched-entry', { method: 'POST', credentials: 'same-origin', body: f, headers: { 'X-CSRF-Token': libCsrf } })
 							.then(function (r) { if (!r.ok) { failed++; } }, function () { failed++; }).then(next);
 					})();
 				});
@@ -369,6 +397,12 @@ function libSetMenuOpen(el, x, y) {
 					return false;
 				});
 			}
+			if (d.canShare && set === 'collection') {
+				var hr = document.createElement('hr'); hr.className = 'dropdown-divider'; m.appendChild(hr);
+				add('fa-share-nodes', _t('Share') + ' …', function () {
+					libShare(d.type, 0, title, [], { collection: +id, group: group, playable: d.playable });
+				});
+			}
 			libMenuPlace(m, x, y);
 		})
 		.catch(function (e) { libMenuClose(); libNotify('error', e.message); });
@@ -380,7 +414,7 @@ function libPlaySet(group, filter, shuffle) {
 	var params = new URLSearchParams({ group: group, filter: 'all', sort: 'year' });
 	Object.keys(filter).forEach(function (k) { params.set(k, filter[k]); });
 	if (shuffle) { params.set('shuffle', '1'); }
-	fetch('/api/admin/library/playall?' + params.toString(), { credentials: 'same-origin' })
+	fetch('/library/playall?' + params.toString(), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			if (!d.list || !d.list.length) { throw new Error(_t('nothing to play')); }

@@ -180,7 +180,7 @@ func gameSystemsNote(group string, acc *userAccess) gomponents.Node {
 		gomponents.If(acc.Admin(), gomponents.Group([]gomponents.Node{
 			gomponents.Text(" "),
 			html.A(
-				html.Href("/api/admin/config/quality"),
+				html.Href("/admin/config/quality"),
 				gomponents.Text(t("Add more systems in the quality settings")),
 			),
 		})),
@@ -204,7 +204,7 @@ func gameSystemOptions() []SelectOption {
 	return out
 }
 
-// HandleGameIGDB searches IGDB (/admin/games/igdb?q=&system=).
+// HandleGameIGDB searches IGDB (/games/igdb?q=&system=).
 func HandleGameIGDB(c *gin.Context) {
 	if !gameCanWant(accessOf(c)) {
 		c.JSON(http.StatusForbidden, gin.H{"error": t("not allowed for this account")})
@@ -258,13 +258,15 @@ func HandleGameIGDB(c *gin.Context) {
 		out = append(
 			out,
 			gin.H{
-				"id":      f.ID,
-				"name":    f.Name,
-				"year":    f.Year,
-				"cover":   igdb.CoverURL(f.CoverID),
-				"summary": f.Summary,
-				"have":    have,
-				"wanted":  wanted,
+				"id":   f.ID,
+				"name": f.Name,
+				"year": f.Year,
+				// Re-releases (Virtual Console, ports): the year on the system.
+				"system_year": f.SystemYear,
+				"cover":       igdb.CoverURL(f.CoverID),
+				"summary":     f.Summary,
+				"have":        have,
+				"wanted":      wanted,
 			},
 		)
 	}
@@ -272,7 +274,7 @@ func HandleGameIGDB(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"results": out})
 }
 
-// HandleGameWantedAdd adds a wanted game (/admin/games/wanted/add: group,
+// HandleGameWantedAdd adds a wanted game (/games/wanted/add: group,
 // system, igdb_id, title, year, cover).
 func HandleGameWantedAdd(c *gin.Context) {
 	acc := accessOf(c)
@@ -317,7 +319,7 @@ func HandleGameWantedAdd(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"added": added})
 }
 
-// HandleGameWantedList is the wanted list of a group (/admin/games/wanted?group=).
+// HandleGameWantedList is the wanted list of a group (/games/wanted?group=).
 func HandleGameWantedList(c *gin.Context) {
 	acc := accessOf(c)
 	group := c.Query("group")
@@ -423,7 +425,7 @@ func renderGameWantedList(group string, acc *userAccess, csrf string) gomponents
 				gomponents.If(
 					acc.Admin() && w.Status == database.GameWantedOpen,
 					action(
-						"/api/admin/games/wanted/search",
+						"/games/wanted/search",
 						"fa-magnifying-glass",
 						t("Search now"),
 						"btn-outline-primary",
@@ -433,7 +435,7 @@ func renderGameWantedList(group string, acc *userAccess, csrf string) gomponents
 				gomponents.If(
 					acc.Admin(),
 					action(
-						"/api/admin/games/wanted/delete",
+						"/games/wanted/delete",
 						"fa-trash",
 						t("Remove"),
 						"btn-outline-danger",
@@ -450,7 +452,7 @@ func renderGameWantedList(group string, acc *userAccess, csrf string) gomponents
 	)
 }
 
-// HandleGameWantedSearch searches one wanted game now (/admin/games/wanted/search: id, group).
+// HandleGameWantedSearch searches one wanted game now (/games/wanted/search: id, group).
 func HandleGameWantedSearch(c *gin.Context) {
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	if err != nil || !accessOf(c).Admin() {
@@ -469,7 +471,7 @@ func HandleGameWantedSearch(c *gin.Context) {
 	_ = renderGameWanted(c.PostForm("group"), accessOf(c), getCSRFToken(c)).Render(c.Writer)
 }
 
-// HandleGameWantedDelete removes a wanted game (/admin/games/wanted/delete: id, group).
+// HandleGameWantedDelete removes a wanted game (/games/wanted/delete: id, group).
 func HandleGameWantedDelete(c *gin.Context) {
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	if err != nil || !accessOf(c).Admin() {
@@ -500,7 +502,7 @@ func renderGameWantedSection(group string, acc *userAccess, csrf string) gompone
 			html.ID("gmWantedBox"),
 			gomponents.Attr(
 				"ontoggle",
-				"if (this.open) { htmx.ajax('GET', '/api/admin/games/wanted?group="+group+"', '#gmWanted'); }",
+				"if (this.open) { htmx.ajax('GET', '/games/wanted?group="+group+"', '#gmWanted'); }",
 			),
 			html.Summary(
 				html.Class("card-body py-2 d-flex align-items-center gap-2"),

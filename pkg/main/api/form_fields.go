@@ -90,18 +90,15 @@ func textFieldType(col, value string) string {
 }
 
 // Helper function to generate form fields based on data type and column name.
-func generateFormField(col, fieldName, displayName string, fieldData any) gomponents.Node {
+func generateFormField(col, formID, fieldName, displayName string, fieldData any) gomponents.Node {
 	// Handle special config dropdown fields
 	if col == "quality_profile" || col == "listname" || (col == "quality_type") {
 		return generateConfigSelectField(col, fieldName, displayName, fieldData)
 	}
 
-	// Handle foreign key fields with AJAX
-	if strings.HasSuffix(col, "_id") && col != "id" {
-		refTable := getReferenceTable(col)
-		if refTable != "" {
-			return generateAjaxSelectField(col, fieldName, displayName, fieldData, refTable)
-		}
+	// Only references backed by a lookup endpoint get searchable dropdowns.
+	if refTable := searchableTableReferences[col]; refTable != "" {
+		return generateAjaxSelectField(col, formID+"-"+fieldName, fieldName, displayName, fieldData, refTable)
 	}
 
 	// Handle different data types
@@ -255,7 +252,7 @@ type AjaxSelectOptions struct {
 
 // Generate AJAX select field using AjaxSelectField component.
 func generateAjaxSelectField(
-	col, fieldName, displayName string,
+	col, id, fieldName, displayName string,
 	fieldData any,
 	refTable string,
 ) gomponents.Node {
@@ -278,12 +275,23 @@ func generateAjaxSelectField(
 		}
 	}
 
+	// Keep the stored ID even if the linked record no longer exists.
+	selectedText := currentValue
+	if n, err := strconv.Atoi(currentValue); err == nil && n > 0 {
+		if option := getDropdownOptionByID(refTable, col, &n); option != nil {
+			if label, ok := (*option)["text"].(string); ok && label != "" {
+				selectedText = label
+			}
+		}
+	}
+
 	return AjaxSelectField(AjaxSelectOptions{
-		ID:              fieldName,
+		ID:              id,
 		Name:            fieldName,
 		Label:           displayName,
-		AjaxURL:         "/api/admin/dropdown/" + refTable + "/" + col,
+		AjaxURL:         "/admin/dropdown/" + refTable + "/" + col,
 		SelectedValue:   currentValue,
+		SelectedText:    selectedText,
 		Placeholder:     "Select " + displayName + "...",
 		AllowClear:      true,
 		SearchThreshold: 0,
@@ -329,10 +337,6 @@ func AjaxSelectField(options AjaxSelectOptions) gomponents.Node {
 			selectAttrs,
 			html.Data("search-threshold", fmt.Sprintf("%d", options.SearchThreshold)),
 		)
-	}
-
-	if options.SelectedValue != "" {
-		selectAttrs = append(selectAttrs, html.Data("selected-value", options.SelectedValue))
 	}
 
 	if options.Required {
@@ -432,14 +436,6 @@ func AjaxSelectField(options AjaxSelectOptions) gomponents.Node {
 				outline: 2px solid #007bff !important;
 				outline-offset: 1px !important;
 			}
-		`)),
-		html.Script(gomponents.Raw(`
-			document.addEventListener('DOMContentLoaded', function() {
-				// Initialize Choices.js for enhanced selects
-				if (window.initChoicesGlobal) {
-					window.initChoicesGlobal();
-				}
-			});
 		`)),
 	)
 }

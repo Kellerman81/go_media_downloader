@@ -2,6 +2,8 @@ package parser_v2
 
 import (
 	"fmt"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -33,6 +35,36 @@ func TestDetectMediaTypeAndModes(t *testing.T) {
 
 	if r := p.ParseSeries("Heat.1995.mkv"); r.MediaType != MediaTypeMovie {
 		t.Errorf("ParseSeries(no episode) = %v", r.MediaType)
+	}
+}
+
+func TestAdditionalMediaExtensions(t *testing.T) {
+	p := NewParser()
+	for _, tt := range []struct {
+		name string
+		want MediaType
+	}{
+		{"Example Title.2020.MTS", MediaTypeMovie},
+		{"Example Title.S01E02.WTV", MediaTypeSeries},
+		{"01 - Example Track.AC3", MediaTypeMusic},
+		{"01 - Example Track.OGA", MediaTypeMusic},
+		{"Example Book.ODT", MediaTypeBook},
+		{"Example Book.PDB", MediaTypeBook},
+		{"Example Sheet.ODS", MediaTypeUnknown},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := p.Parse(tt.name)
+			if got.MediaType != tt.want {
+				t.Fatalf("media type = %v, want %v", got.MediaType, tt.want)
+			}
+			if tt.want != MediaTypeUnknown {
+				ext := strings.ToLower(filepath.Ext(tt.name))
+				title := strings.ToLower(got.GetTitle())
+				if strings.HasSuffix(title, ext) || strings.HasSuffix(title, " "+ext[1:]) {
+					t.Fatalf("parsed title contains its extension: %q", got.GetTitle())
+				}
+			}
+		})
 	}
 }
 

@@ -71,16 +71,42 @@ func nativeProbe(file string) (*ffProbeJSON, error) {
 		return nil, err
 	}
 
+	var out *ffProbeJSON
 	switch {
 	case magic[4] == 'f' && magic[5] == 't' && magic[6] == 'y' && magic[7] == 'p':
-		return probeMP4(f)
+		out, err = probeMP4(f)
 	case magic[0] == 0x1A && magic[1] == 0x45 && magic[2] == 0xDF && magic[3] == 0xA3:
-		return probeMKV(f)
+		out, err = probeMKV(f)
 	case string(magic[0:4]) == "RIFF" && string(magic[8:12]) == "AVI ":
-		return probeAVI(f)
+		out, err = probeAVI(f)
+	default:
+		return nil, errNativeUnsupported
 	}
 
-	return nil, errNativeUnsupported
+	if err != nil {
+		return nil, err
+	}
+
+	// Native probes do not interpret track disposition. Use the external
+	// analyzer when choosing between audio tracks or identifying an unknown codec.
+	audioTracks := 0
+	for i := range out.Streams {
+		stream := &out.Streams[i]
+		if isAudioStream(stream) {
+			audioTracks++
+			if audioTracks > 1 || stream.CodecName == "" {
+				return nil, errNativeUnsupported
+			}
+		}
+	}
+
+	if duration, err := strconv.ParseFloat(out.Format.Duration, 64); err == nil && duration > 0 {
+		if info, err := f.Stat(); err == nil {
+			out.Format.BitRate = strconv.FormatFloat(float64(info.Size())*8/duration, 'f', 0, 64)
+		}
+	}
+
+	return out, nil
 }
 
 // hasUsableVideo reports whether a video stream was found with both a known
@@ -325,7 +351,12 @@ func mp4TrakStream(trak []byte) (ffProbeStream, bool) {
 		return st, true
 
 	case "soun":
-		st := langStream("audio", mp4AudioCodec(se.typ), lang)
+		codec := mp4AudioCodec(se)
+		if lang == "" {
+			// QuickTime also uses numeric language codes. Leave those to ffprobe.
+			codec = ""
+		}
+		st := langStream("audio", codec, lang)
 		if len(se.body) >= 28 {
 			st.Channels = int(binary.BigEndian.Uint16(se.body[16:18]))
 			st.SampleRate = strconv.Itoa(int(binary.BigEndian.Uint32(se.body[24:28]) >> 16))
@@ -356,11 +387,15 @@ func parseMdhdLanguage(b []byte) string {
 	}
 
 	packed := binary.BigEndian.Uint16(b[off : off+2])
+	if packed == 0x7fff {
+		return "und" // QuickTime's unspecified language value.
+	}
+
 	c1 := byte((packed>>10)&0x1f) + 0x60
 	c2 := byte((packed>>5)&0x1f) + 0x60
 	c3 := byte(packed&0x1f) + 0x60
 
-	if c1 < 'a' || c1 > 'z' {
+	if c1 < 'a' || c1 > 'z' || c2 < 'a' || c2 > 'z' || c3 < 'a' || c3 > 'z' {
 		return ""
 	}
 
@@ -381,15 +416,35 @@ func mp4VideoCodec(typ string) string {
 		return "mpeg4"
 	case "mp2v", "mpg2":
 		return "mpeg2"
+	case "apco", "apcs", "apcn", "apch", "ap4h", "ap4x":
+		return "prores"
 	}
 
-	return strings.TrimSpace(typ)
+	return ""
 }
 
-func mp4AudioCodec(typ string) string {
-	switch typ {
+func mp4AudioCodec(entry mp4Box) string {
+	switch entry.typ {
 	case "mp4a":
-		return "aac"
+		return mp4ESCodec(mp4AudioBoxes(entry.body))
+	case "sowt", "twos":
+		if len(entry.body) >= 28 && binary.BigEndian.Uint16(entry.body[18:20]) == 16 {
+			if entry.typ == "sowt" {
+				return "pcm_s16le"
+			}
+			return "pcm_s16be"
+		}
+	case "ipcm":
+		if config, ok := findMP4Box(mp4AudioBoxes(entry.body), "pcmC"); ok && len(config) >= 6 && config[4] <= 1 {
+			switch config[5] {
+			case 16, 24, 32:
+				endian := "be"
+				if config[4] == 1 {
+					endian = "le"
+				}
+				return "pcm_s" + strconv.Itoa(int(config[5])) + endian
+			}
+		}
 	case "ac-3":
 		return "ac3"
 	case "ec-3":
@@ -406,7 +461,89 @@ func mp4AudioCodec(typ string) string {
 		return "alac"
 	}
 
-	return strings.TrimSpace(typ)
+	return ""
+}
+
+func mp4AudioBoxes(body []byte) []mp4Box {
+	if len(body) < 28 {
+		return nil
+	}
+	switch binary.BigEndian.Uint16(body[8:10]) {
+	case 0:
+		return mp4Boxes(body[28:])
+	case 1:
+		if len(body) >= 44 {
+			return mp4Boxes(body[44:])
+		}
+	}
+	return nil
+}
+
+// mp4ESCodec reads the decoder configuration of an mp4a sample entry.
+// The sample entry tag itself is shared by AAC, MP3 and other codecs.
+func mp4ESCodec(boxes []mp4Box) string {
+	esds, ok := findMP4Box(boxes, "esds")
+	if !ok || len(esds) < 4 {
+		return ""
+	}
+
+	es := mp4Descriptor(esds[4:], 3)
+	if len(es) < 3 {
+		return ""
+	}
+
+	offset := 3
+	flags := es[2]
+	if flags&0x80 != 0 {
+		offset += 2
+	}
+	if flags&0x40 != 0 {
+		if offset >= len(es) {
+			return ""
+		}
+		offset += 1 + int(es[offset])
+	}
+	if flags&0x20 != 0 {
+		offset += 2
+	}
+	if offset > len(es) {
+		return ""
+	}
+
+	decoder := mp4Descriptor(es[offset:], 4)
+	if len(decoder) < 13 {
+		return ""
+	}
+	switch decoder[0] {
+	case 0x6b:
+		return "mp3"
+	case 0x40:
+		audio := mp4Descriptor(decoder[13:], 5)
+		if len(audio) > 0 {
+			switch audio[0] >> 3 {
+			case 1, 2, 3, 4, 5, 6, 17, 19, 20, 23, 29:
+				return "aac"
+			}
+		}
+	}
+	return ""
+}
+
+func mp4Descriptor(data []byte, tag byte) []byte {
+	if len(data) < 2 || data[0] != tag {
+		return nil
+	}
+	size := 0
+	for i := 1; i < len(data) && i <= 4; i++ {
+		size = size<<7 | int(data[i]&0x7f)
+		if data[i]&0x80 == 0 {
+			if size <= len(data)-i-1 {
+				return data[i+1 : i+1+size]
+			}
+			break
+		}
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -800,6 +937,8 @@ func mkvVideoCodec(id string) string {
 		return "vp8"
 	case id == "V_AV1":
 		return "av1"
+	case id == "V_PRORES":
+		return "prores"
 	case strings.HasPrefix(id, "V_MPEG2"):
 		return "mpeg2"
 	}

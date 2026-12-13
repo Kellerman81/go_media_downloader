@@ -11,6 +11,8 @@ func TestConvertValueForColumn(t *testing.T) {
 		"first_aired": "DATETIME",
 		"title":       "TEXT",
 		"missing":     "BOOLEAN",
+		"siterating":  "TEXT",
+		"label":       "TEXT",
 	}
 
 	tests := []struct {
@@ -21,6 +23,12 @@ func TestConvertValueForColumn(t *testing.T) {
 		{"runtime", "42", 42},
 		{"runtime", "", 0},
 		{"rating", "7.5", 7.5},
+		{"rating", " 5,5 ", 5.5}, // decimal comma, not 0
+		{"rating", "1,234.5", float64(0)},
+		{"siterating", "6,4", "6.4"},
+		{"siterating", "6.4", "6.4"},
+		{"siterating", "n/a", "n/a"},
+		{"label", "5,5", "5,5"}, // other text stays as typed
 		{"first_aired", "", nil},
 		{"first_aired", "2024-01-02", "2024-01-02"},
 		{"title", "", ""},

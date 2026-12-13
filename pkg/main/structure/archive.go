@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/nwaples/rardecode/v2"
 )
 
 var (
@@ -109,9 +111,40 @@ func isAllDigits(s string) bool {
 	return true
 }
 
+func compressedTarFlag(filename string) string {
+	switch {
+	case logger.HasSuffixI(filename, ".tar.gz") || logger.HasSuffixI(filename, ".tgz"):
+		return "-xzf"
+	case logger.HasSuffixI(filename, ".tar.bz2") || logger.HasSuffixI(filename, ".tbz2"):
+		return "-xjf"
+	case logger.HasSuffixI(filename, ".tar.xz") || logger.HasSuffixI(filename, ".txz"):
+		return "-xJf"
+	}
+
+	return ""
+}
+
 // getUnpackCommand determines the appropriate unpacking command for a given archive file.
 func getUnpackCommand(archivePath, extractPath string) (string, []string, error) {
 	generalCfg := config.GetSettingsGeneral()
+
+	tarFlag := compressedTarFlag(archivePath)
+	if logger.HasSuffixI(archivePath, ".tar") {
+		tarFlag = "-xf"
+	}
+
+	if tarFlag != "" {
+		if generalCfg.TarPath != "" {
+			return generalCfg.TarPath, []string{tarFlag, archivePath, "-C", extractPath}, nil
+		}
+
+		if generalCfg.SevenZipPath != "" {
+			command, args := sevenZipUnpackCommand(archivePath, extractPath)
+			return command, args, nil
+		}
+
+		return "tar", []string{tarFlag, archivePath, "-C", extractPath}, nil
+	}
 
 	switch {
 	case logger.HasSuffixI(archivePath, ".rar"):
@@ -172,70 +205,6 @@ func getUnpackCommand(archivePath, extractPath string) (string, []string, error)
 
 		return "7z", []string{"x", "-o" + extractPath, "-y", archivePath}, nil
 
-	case logger.HasSuffixI(archivePath, ".tar.gz") || logger.HasSuffixI(archivePath, ".tgz"):
-		if generalCfg.TarPath != "" {
-			return generalCfg.TarPath, []string{"-xzf", archivePath, "-C", extractPath}, nil
-		}
-
-		if generalCfg.SevenZipPath != "" {
-			return generalCfg.SevenZipPath, []string{
-				"x",
-				"-o" + extractPath,
-				"-y",
-				archivePath,
-			}, nil
-		}
-
-		return "tar", []string{"-xzf", archivePath, "-C", extractPath}, nil
-
-	case logger.HasSuffixI(archivePath, ".tar.bz2") || logger.HasSuffixI(archivePath, ".tbz2"):
-		if generalCfg.TarPath != "" {
-			return generalCfg.TarPath, []string{"-xjf", archivePath, "-C", extractPath}, nil
-		}
-
-		if generalCfg.SevenZipPath != "" {
-			return generalCfg.SevenZipPath, []string{
-				"x",
-				"-o" + extractPath,
-				"-y",
-				archivePath,
-			}, nil
-		}
-
-		return "tar", []string{"-xjf", archivePath, "-C", extractPath}, nil
-
-	case logger.HasSuffixI(archivePath, ".tar.xz") || logger.HasSuffixI(archivePath, ".txz"):
-		if generalCfg.TarPath != "" {
-			return generalCfg.TarPath, []string{"-xJf", archivePath, "-C", extractPath}, nil
-		}
-
-		if generalCfg.SevenZipPath != "" {
-			return generalCfg.SevenZipPath, []string{
-				"x",
-				"-o" + extractPath,
-				"-y",
-				archivePath,
-			}, nil
-		}
-
-		return "tar", []string{"-xJf", archivePath, "-C", extractPath}, nil
-
-	case logger.HasSuffixI(archivePath, ".tar"):
-		if generalCfg.TarPath != "" {
-			return generalCfg.TarPath, []string{"-xf", archivePath, "-C", extractPath}, nil
-		}
-
-		if generalCfg.SevenZipPath != "" {
-			return generalCfg.SevenZipPath, []string{
-				"x",
-				"-o" + extractPath,
-				"-y",
-				archivePath,
-			}, nil
-		}
-
-		return "tar", []string{"-xf", archivePath, "-C", extractPath}, nil
-
 	case logger.HasSuffixI(archivePath, ".gz"):
 		if generalCfg.SevenZipPath != "" {
 			return generalCfg.SevenZipPath, []string{
@@ -279,12 +248,17 @@ func getUnpackCommand(archivePath, extractPath string) (string, []string, error)
 // limitedWriter wraps an io.Writer and returns errExtractSizeExceeded once more
 // than limit bytes have been written. Used to abort decompression bombs mid-stream.
 type limitedWriter struct {
+	ctx     context.Context
 	w       io.Writer
 	limit   int64
 	written int64
 }
 
 func (lw *limitedWriter) Write(p []byte) (int, error) {
+	if err := lw.ctx.Err(); err != nil {
+		return 0, err
+	}
+
 	if lw.written+int64(len(p)) > lw.limit {
 		return 0, errExtractSizeExceeded
 	}
@@ -310,6 +284,15 @@ func streamsToStdout(args []string) bool {
 
 // extractArchive extracts a single archive file to the specified directory.
 func extractArchive(ctx context.Context, archivePath, extractPath string) error {
+	archivePath, err := filepath.Abs(archivePath)
+	if err != nil {
+		return err
+	}
+	extractPath, err = filepath.Abs(extractPath)
+	if err != nil {
+		return err
+	}
+
 	// Create extraction directory if it doesn't exist
 	if err := os.MkdirAll(extractPath, 0o755); err != nil {
 		return err
@@ -328,20 +311,36 @@ func extractArchive(ctx context.Context, archivePath, extractPath string) error 
 		Str(logger.StrFile, archivePath).
 		Msg("Extracting archive")
 
-	output, err := runUnpack(ctx, archivePath, extractPath, command, args)
+	szCmd, szArgs := sevenZipUnpackCommand(archivePath, extractPath)
+	usingSevenZip := command == szCmd && slices.Equal(args, szArgs)
 
-	// Fall back to 7-Zip when the chosen extractor isn't installed (e.g. unzip/unrar
-	// missing from PATH). 7-Zip handles zip/rar/7z/tar/gz/bz2/xz, so one fallback
-	// covers every archive type. Skipped when the primary already was 7-Zip.
-	if err != nil && errors.Is(err, exec.ErrNotFound) {
-		if szCmd, szArgs := sevenZipUnpackCommand(archivePath, extractPath); szCmd != command {
+	var output []byte
+	if usingSevenZip {
+		output, err = runSevenZipUnpack(ctx, archivePath, extractPath, szCmd, szArgs)
+	} else {
+		output, err = runUnpack(ctx, archivePath, extractPath, command, args)
+		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
 			logger.Logtype("warn", 1).
 				Str(logger.StrFile, archivePath).
 				Str("missing", command).
 				Str("fallback", szCmd).
-				Msg("Extractor not found in PATH, retrying with 7-Zip")
+				Msg("Extractor unavailable, retrying with 7-Zip")
 
-			output, err = runUnpack(ctx, archivePath, extractPath, szCmd, szArgs)
+			usingSevenZip = true
+			output, err = runSevenZipUnpack(ctx, archivePath, extractPath, szCmd, szArgs)
+		}
+	}
+
+	// Some 7-Zip installations ship without a RAR codec. Only retry into an
+	// empty directory so files from a partial 7-Zip extraction never get mixed in.
+	if err != nil && usingSevenZip && ctx.Err() == nil && logger.HasSuffixI(archivePath, ".rar") {
+		if entries, readErr := os.ReadDir(extractPath); readErr == nil && len(entries) == 0 {
+			rarErr := extractRAR(ctx, archivePath, extractPath)
+			if rarErr == nil {
+				err = nil
+			} else {
+				err = errors.Join(err, fmt.Errorf("built-in RAR extraction: %w", rarErr))
+			}
 		}
 	}
 
@@ -367,9 +366,7 @@ func extractArchive(ctx context.Context, archivePath, extractPath string) error 
 	return nil
 }
 
-// sevenZipUnpackCommand returns the 7-Zip command and args to extract any archive
-// into extractPath. It uses the configured SevenZipPath, falling back to "7z" on
-// PATH. 7-Zip understands every archive format this package handles.
+// sevenZipUnpackCommand uses the configured SevenZipPath or "7z" on PATH.
 func sevenZipUnpackCommand(archivePath, extractPath string) (string, []string) {
 	szCmd := config.GetSettingsGeneral().SevenZipPath
 	if szCmd == "" {
@@ -377,6 +374,97 @@ func sevenZipUnpackCommand(archivePath, extractPath string) (string, []string) {
 	}
 
 	return szCmd, []string{"x", "-o" + extractPath, "-y", archivePath}
+}
+
+func runSevenZipUnpack(ctx context.Context, archivePath, extractPath, command string, args []string) ([]byte, error) {
+	if compressedTarFlag(archivePath) == "" {
+		return runUnpack(ctx, archivePath, extractPath, command, args)
+	}
+
+	// 7-Zip extracts one layer per invocation. Keep the intermediate tar
+	// outside the output directory so only its members become import candidates.
+	tmp, err := os.MkdirTemp(filepath.Dir(extractPath), ".gmd_unpack-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmp)
+
+	tarPath := filepath.Join(tmp, "archive.tar")
+	out, err := os.Create(tarPath)
+	if err != nil {
+		return nil, err
+	}
+
+	cmd := exec.CommandContext(ctx, command, "x", "-so", "-y", archivePath)
+	cmd.Dir = filepath.Dir(archivePath)
+	output, err := runUnpackStream(ctx, cmd, out)
+	if err != nil {
+		return output, err
+	}
+
+	return runUnpack(ctx, tarPath, extractPath, command, []string{"x", "-ttar", "-o" + extractPath, "-y", tarPath})
+}
+
+func extractRAR(ctx context.Context, archivePath, extractPath string) error {
+	archive, err := rardecode.OpenReader(archivePath, rardecode.MaxDictionarySize(256<<20))
+	if err != nil {
+		return err
+	}
+	defer archive.Close()
+
+	root, err := os.OpenRoot(extractPath)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		entry, err := archive.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+
+		name := filepath.FromSlash(entry.Name)
+		if !filepath.IsLocal(name) {
+			return fmt.Errorf("invalid RAR path %q", entry.Name)
+		}
+		if entry.LinkType != 0 || (!entry.IsDir && !entry.Mode().IsRegular()) {
+			continue
+		}
+		if entry.IsDir {
+			if err := root.MkdirAll(name, 0o755); err != nil {
+				return err
+			}
+			continue
+		}
+
+		if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			return err
+		}
+
+		out, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+		if err != nil {
+			return err
+		}
+
+		_, err = io.Copy(&limitedWriter{ctx: ctx, w: out, limit: maxStreamExtractBytes}, archive)
+		if err := errors.Join(err, out.Close()); err != nil {
+			return err
+		}
+
+		if !entry.ModificationTime.IsZero() {
+			if err := root.Chtimes(name, entry.ModificationTime, entry.ModificationTime); err != nil {
+				return err
+			}
+		}
+	}
 }
 
 // runUnpack executes one extraction command, handling both directory extractors
@@ -410,21 +498,46 @@ func runUnpack(
 		return nil, ferr
 	}
 
-	var stderr bytes.Buffer
-
-	cmd.Stdout = &limitedWriter{w: outFile, limit: maxStreamExtractBytes}
-	cmd.Stderr = &stderr
-
-	err := cmd.Run()
-
-	outFile.Close()
+	output, err := runUnpackStream(ctx, cmd, outFile)
 
 	// Remove the partial output if extraction failed (including bomb abort).
 	if err != nil {
 		os.Remove(outPath)
 	}
 
-	return stderr.Bytes(), err
+	return output, err
+}
+
+func runUnpackStream(ctx context.Context, cmd *exec.Cmd, out *os.File) ([]byte, error) {
+	var stderr bytes.Buffer
+	cmd.Stdout = &limitedWriter{ctx: ctx, w: out, limit: maxStreamExtractBytes}
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+
+	return stderr.Bytes(), errors.Join(err, out.Close())
+}
+
+func legacyUnpackPath(archivePath string) string {
+	stem := strings.TrimSuffix(archivePath, filepath.Ext(archivePath))
+	stem = logger.TrimSuffixI(stem, ".tar")
+	stem = logger.TrimSuffixI(stem, ".part1")
+	stem = logger.TrimSuffixI(stem, ".part01")
+	return stem + "_unpack"
+}
+
+func legacyUnpackComplete(archivePath, legacyPath string) bool {
+	if _, err := os.Lstat(legacyPath); err != nil {
+		return false
+	}
+	if compressedTarFlag(archivePath) != "" {
+		entries, err := os.ReadDir(legacyPath)
+		if err == nil && len(entries) == 1 && entries[0].Type().IsRegular() &&
+			logger.HasSuffixI(entries[0].Name(), ".tar") {
+			// Older 7-Zip runs may have extracted only the compression layer.
+			return false
+		}
+	}
+	return true
 }
 
 // unpackArchivesInFolder scans a folder for archive files and extracts them.
@@ -481,55 +594,53 @@ func unpackArchivesInFolder(
 		Str(logger.StrPath, folder).
 		Msg("Found archives to extract")
 
-	// Extract each archive
-	for i := range archiveFiles {
+	// Older directories only identify a stem. With multiple matching archives
+	// there is no record of which succeeded, so extract each to its own path.
+	destinations := make(map[string]struct{}, len(archiveFiles))
+	legacyCounts := make(map[string]int, len(archiveFiles))
+	for _, archivePath := range archiveFiles {
+		destinations[archivePath+"_unpack"] = struct{}{}
+		legacyCounts[legacyUnpackPath(archivePath)]++
+	}
+
+	for _, archivePath := range archiveFiles {
 		if err := ctx.Err(); err != nil {
 			return extracted, err
 		}
 
-		// Create extraction path: <archive_dir>/<archive_name>_unpack/
-		archiveDir := filepath.Dir(archiveFiles[i])
-		archiveName := strings.TrimSuffix(
-			filepath.Base(archiveFiles[i]),
-			filepath.Ext(archiveFiles[i]),
-		)
-
-		// Handle compound extensions like .tar.gz and multipart names
-		for ext := range archiveExtensions {
-			suffix := strings.TrimSuffix(ext, filepath.Ext(ext))
-
-			if trimmed := logger.TrimSuffixI(archiveName, suffix); trimmed != archiveName {
-				archiveName = trimmed
-				break
-			}
-		}
-
-		// Remove multipart suffix from archive name for extraction directory
-		archiveName = logger.TrimSuffixI(archiveName, ".part1")
-		archiveName = logger.TrimSuffixI(archiveName, ".part01")
-
-		extractPath := filepath.Join(archiveDir, archiveName+"_unpack")
-
-		// Skip if already extracted. Only a definite "does not exist" allows
-		// extracting: the failure cleanup below removes the whole directory,
-		// which must never hit one this run did not create.
-		if _, err := os.Lstat(extractPath); !errors.Is(err, fs.ErrNotExist) {
+		extractPath := archivePath + "_unpack"
+		legacyPath := legacyUnpackPath(archivePath)
+		_, reserved := destinations[legacyPath]
+		if legacyCounts[legacyPath] == 1 && !reserved && legacyUnpackComplete(archivePath, legacyPath) {
 			logger.Logtype("info", 1).
-				Str(logger.StrFile, archiveFiles[i]).
-				Err(err).
+				Str(logger.StrFile, archivePath).
 				Msg("Archive already extracted, skipping")
 
 			continue
 		}
 
-		activeUnpacks.Store(extractPath, struct{}{})
+		if _, active := activeUnpacks.LoadOrStore(extractPath, struct{}{}); active {
+			continue
+		}
 
-		err := extractArchive(ctx, archiveFiles[i], extractPath)
-		activeUnpacks.Delete(extractPath)
+		// Reserve the directory before extracting. Only its creator may
+		// remove it on failure.
+		if err := os.Mkdir(extractPath, 0o755); err != nil {
+			activeUnpacks.Delete(extractPath)
+			if !errors.Is(err, fs.ErrExist) {
+				logger.Logtype("error", 1).
+					Str(logger.StrFile, archivePath).
+					Err(err).
+					Msg("Failed to create archive extraction directory")
+			}
+			continue
+		}
+
+		err := extractArchive(ctx, archivePath, extractPath)
 
 		if err != nil {
 			logger.Logtype("error", 1).
-				Str(logger.StrFile, archiveFiles[i]).
+				Str(logger.StrFile, archivePath).
 				Err(err).
 				Msg("Failed to extract archive")
 
@@ -543,9 +654,11 @@ func unpackArchivesInFolder(
 					Msg("Failed to remove partial extraction")
 			}
 
+			activeUnpacks.Delete(extractPath)
 			continue
 		}
 
+		activeUnpacks.Delete(extractPath)
 		extracted = append(extracted, extractPath)
 	}
 

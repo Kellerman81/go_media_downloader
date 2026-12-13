@@ -1,7 +1,7 @@
 {{- /* A title the account requested was downloaded. Fields: .Item .Title .Message .Link .Lang and those of the layout. */ -}}
 {{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}now available: {{.Item}}{{end}}
 
-{{define "text"}}{{.Message}}{{if .Link}}
+{{define "text"}}{{.Item}} you requested was downloaded and can be played in the Library.{{if .Link}}
 
 {{.Link}}{{end}}{{end}}
 

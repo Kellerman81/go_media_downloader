@@ -81,6 +81,7 @@ func testCtx(t *testing.T) (context.Context, context.CancelFunc) {
 // ---------------------------------------------------------------------------
 
 func TestMusicBrainzReturnsData(t *testing.T) {
+	requireLiveProviderTest(t)
 	p := musicbrainz.NewProviderWithConfig(base.ClientConfig{
 		UserAgent:        "go_media_downloader/test (github.com/Kellerman81/go_media_downloader)",
 		RateLimitCalls:   1,
@@ -138,6 +139,7 @@ func TestMusicBrainzReturnsData(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestAcoustIDReturnsData(t *testing.T) {
+	requireLiveProviderTest(t)
 	acoustIDKey, _, _ := loadMusicTestConfig(t)
 	if acoustIDKey == "" {
 		t.Skip("AcoustID API key not configured — skipping")
@@ -175,6 +177,7 @@ func TestAcoustIDReturnsData(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestLastFMReturnsData(t *testing.T) {
+	requireLiveProviderTest(t)
 	_, lastFMKey, _ := loadMusicTestConfig(t)
 	if lastFMKey == "" {
 		t.Skip("Last.fm API key not configured — skipping")
@@ -249,6 +252,7 @@ func TestLastFMReturnsData(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestDiscogsReturnsData(t *testing.T) {
+	requireLiveProviderTest(t)
 	_, _, discogsToken := loadMusicTestConfig(t)
 	if discogsToken == "" {
 		t.Skip("Discogs token not configured — skipping")
@@ -306,6 +310,7 @@ func TestDiscogsReturnsData(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestDeezerReturnsData(t *testing.T) {
+	requireLiveProviderTest(t)
 	p := deezer.NewProviderWithConfig(base.ClientConfig{
 		RateLimitCalls:   10,
 		RateLimitSeconds: 5,
@@ -362,6 +367,7 @@ func TestDeezerReturnsData(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestTheAudioDBReturnsData(t *testing.T) {
+	requireLiveProviderTest(t)
 	p := theaudiodb.NewProviderWithConfig(base.ClientConfig{
 		RateLimitCalls:   2,
 		RateLimitSeconds: 1,
@@ -428,6 +434,7 @@ func TestTheAudioDBReturnsData(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestITunesReturnsData(t *testing.T) {
+	requireLiveProviderTest(t)
 	p := itunes.NewProviderWithConfig(base.ClientConfig{
 		RateLimitCalls:   20,
 		RateLimitSeconds: 60,
@@ -536,6 +543,7 @@ func logTracks(t *testing.T, provider string, details *apiexternal_v2.ReleaseDet
 }
 
 func TestFallbackDiag(t *testing.T) {
+	requireLiveProviderTest(t)
 	_, lastFMKey, discogsToken := loadMusicTestConfig(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -754,6 +762,7 @@ func TestFallbackDiag(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestAllMusicProviders(t *testing.T) {
+	requireLiveProviderTest(t)
 	t.Run("MusicBrainz", func(t *testing.T) { TestMusicBrainzReturnsData(t) })
 	t.Run("AcoustID", func(t *testing.T) { TestAcoustIDReturnsData(t) })
 	t.Run("LastFM", func(t *testing.T) { TestLastFMReturnsData(t) })

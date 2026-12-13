@@ -40,7 +40,7 @@ var registerTries = struct {
 // registrationAvailable reports whether the login page offers account
 // requests: switched on, with a mail notification for the login.
 func registrationAvailable() bool {
-	return config.GetSettingsGeneral().RegistrationEnabled && resetAvailable()
+	return config.GetSettingsGeneral().RegistrationEnabled && mailAvailable()
 }
 
 // registerAllowed counts a request of the IP address; false after
@@ -76,7 +76,7 @@ func HandleLoginRegister(c *gin.Context) {
 		loginSidePage(c, title, []gomponents.Node{
 			html.H1(html.Class("h4 mb-3"), gomponents.Text(title)),
 			html.P(gomponents.Text(t("Accounts can't be requested here. Ask an admin."))),
-			html.A(html.Href("/api/login"), gomponents.Text(t("Back to the login"))),
+			html.A(html.Href("/login"), gomponents.Text(t("Back to the login"))),
 		})
 
 		return
@@ -91,7 +91,7 @@ func HandleLoginRegister(c *gin.Context) {
 
 	if c.Request.Method == http.MethodPost {
 		problem = registerProblem(form)
-		if problem == "" && !registerAllowed(c.RemoteIP(), time.Now()) {
+		if problem == "" && !registerAllowed(c.ClientIP(), time.Now()) {
 			problem = t("Too many requests from here. Try again later.")
 		}
 
@@ -125,7 +125,7 @@ func HandleLoginRegister(c *gin.Context) {
 						),
 						"success",
 					),
-					html.A(html.Href("/api/login"), gomponents.Text(t("Back to the login"))),
+					html.A(html.Href("/login"), gomponents.Text(t("Back to the login"))),
 				})
 
 				return
@@ -179,7 +179,7 @@ func HandleLoginRegister(c *gin.Context) {
 		gomponents.If(problem != "", createAlert(problem, "danger")),
 		html.Form(
 			html.Method("post"),
-			html.Action("/api/login/register"),
+			html.Action("/login/register"),
 			field("username", t("User name you'd like"), "text", "username", 0),
 			field("name", t("Your name"), "text", "name", 0),
 			field("email", t("Mail address"), "email", "email", 0),
@@ -192,7 +192,7 @@ func HandleLoginRegister(c *gin.Context) {
 		),
 		html.P(
 			html.Class("mt-3 mb-0"),
-			html.A(html.Href("/api/login"), gomponents.Text(t("Back to the login"))),
+			html.A(html.Href("/login"), gomponents.Text(t("Back to the login"))),
 		),
 	})
 }
@@ -224,31 +224,16 @@ func registerProblem(form map[string]string) string {
 // notifyAdminsOfAccountRequest tells the admin accounts (and the built-in
 // admin) about a new account request.
 func notifyAdminsOfAccountRequest(form map[string]string) {
-	admins := []string{database.SystemAdmin}
-
-	for _, u := range database.GetUsers() {
-		if u.Role == database.RoleAdmin {
-			admins = append(admins, u.Username)
-		}
-	}
-
 	msg := form["name"] + " (" + form["email"] + ") asks for the account " + form["username"] + ": " + form["reason"]
-	for _, a := range admins {
-		providers.NotifyUserMail(
-			a,
-			providers.EventMessage,
-			"Account request",
-			msg,
-			"/api/admin/inbox#inbox-accounts",
-			"account_request",
-			map[string]any{
-				"Name":   form["name"],
-				"Email":  form["email"],
-				"User":   form["username"],
-				"Reason": form["reason"],
-			},
-		)
-	}
+	providers.NotifyAdmins(providers.AdminEventAccountRequest, providers.AdminMessage{
+		Title: "Account request", Message: msg, Link: "/admin/inbox#inbox-accounts", MailKind: "account_request",
+		MailFields: map[string]any{
+			"Name":   form["name"],
+			"Email":  form["email"],
+			"User":   form["username"],
+			"Reason": form["reason"],
+		},
+	})
 }
 
 // renderAccountRequests is the Inbox list of account requests.
@@ -318,14 +303,14 @@ func renderAccountRequests(csrf, alert string) gomponents.Node {
 				html.Button(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-success"),
-					hx.Post("/api/admin/account-requests/approve"),
+					hx.Post("/admin/account-requests/approve"),
 					html.I(html.Class("fa-solid fa-check me-1")),
 					gomponents.Text("Approve"),
 				),
 				html.Button(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-danger"),
-					hx.Post("/api/admin/account-requests/decline"),
+					hx.Post("/admin/account-requests/decline"),
 					hx.Confirm("Decline the request of "+r.Username+"?"),
 					html.I(html.Class("fa-solid fa-xmark me-1")),
 					gomponents.Text("Decline"),
@@ -417,7 +402,7 @@ func HandleAccountRequestApprove(c *gin.Context) {
 						"Approved: the login of " + r.Username + " went to " + r.Email + ". Give the account its media groups: ",
 					),
 					html.A(
-						html.Href("/api/admin/users?edit="+strconv.FormatUint(uint64(r.ID), 10)),
+						html.Href("/admin/users?edit="+strconv.FormatUint(uint64(r.ID), 10)),
 						gomponents.Text("edit "+r.Username),
 					),
 				}), "success"),

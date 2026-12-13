@@ -78,3 +78,67 @@ func TestCircuitBreakerAllowDoesNotConsume(t *testing.T) {
 		t.Fatal("released probe slot should be available again")
 	}
 }
+
+// TestCircuitBreakerHook: the hook hears an outage once when the breaker
+// opens (not again when a probe fails or it reopens after a forced reset)
+// and once when a request succeeds again, also after a forced reset.
+func TestCircuitBreakerHook(t *testing.T) {
+	var events []bool
+
+	h := func(client string, open bool) {
+		if client == "hooked" {
+			events = append(events, open)
+		}
+	}
+
+	BreakerHook.Store(&h)
+	t.Cleanup(func() { BreakerHook.Store(nil) })
+
+	cb := newCircuitBreaker(CircuitBreakerConfig{Threshold: 2, Timeout: time.Millisecond, HalfOpenMax: 1, MaxOpenTime: time.Hour}, "hooked")
+
+	cb.RecordFailure()
+	cb.RecordFailure() // opens
+	cb.RecordFailure()
+
+	time.Sleep(2 * time.Millisecond)
+
+	if ok, probe := cb.acquire(); !ok || !probe {
+		t.Fatal("no half-open probe")
+	}
+
+	cb.RecordFailure() // probe fails: open again, same outage
+
+	time.Sleep(2 * time.Millisecond)
+	cb.acquire()
+	cb.RecordSuccess() // works again
+
+	if len(events) != 2 || !events[0] || events[1] {
+		t.Fatalf("events = %v, want [true false]", events)
+	}
+
+	// A forced reset is no recovery; the next success is.
+	cb.RecordFailure()
+	cb.RecordFailure()
+
+	cb.mu.Lock()
+	cb.firstOpenTime = time.Now().Add(-2 * time.Hour)
+	cb.mu.Unlock()
+
+	if ok, _ := cb.acquire(); !ok || cb.GetState() != string(StateClosed) {
+		t.Fatal("no forced reset")
+	}
+
+	cb.RecordFailure()
+	cb.RecordFailure() // reopens: still the same outage
+
+	if len(events) != 3 || !events[2] {
+		t.Fatalf("after the second outage: %v", events)
+	}
+
+	cb.Reset()
+	cb.RecordSuccess()
+
+	if len(events) != 4 || events[3] {
+		t.Errorf("after reset and success: %v", events)
+	}
+}

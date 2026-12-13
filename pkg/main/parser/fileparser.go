@@ -405,6 +405,31 @@ func LoadDBPatterns() {
 	addPatterns(database.DBConnect.GetcodecsIn, "codec")
 }
 
+// ReloadQualities makes a change of the qualities table take effect: the
+// in-memory quality lists, the priority table, the cutoff priorities and
+// the regex patterns of both parsers are built again.
+func ReloadQualities() {
+	database.SetVars()
+	GenerateAllQualityPriorities()
+
+	config.RangeSettingsMedia(func(_ string, media *config.MediaTypeConfig) error {
+		for _, lst := range media.ListsMap {
+			if lst.CfgQuality != nil {
+				lst.CfgQuality.CutoffPriority = 0
+			}
+		}
+
+		return nil
+	})
+	GenerateCutoffPriorities()
+
+	scanpatternsMu.Lock()
+	scanpatterns = nil
+	scanpatternsMu.Unlock()
+	LoadDBPatterns()
+	parser_v2.ReloadDBPatterns()
+}
+
 // GenerateCutoffPriorities iterates through the media type and list
 // configurations, and sets the CutoffPriority field for any list that
 // does not already have it set. It calls NewCutoffPrio to calculate
@@ -564,35 +589,29 @@ func parseffprobe(m *database.ParseInfo, quality *config.QualityConfig, result *
 	}
 
 	var redetermineprio bool
+	var audio *ffProbeStream
 
-	var n int
-
-	for i := range result.Streams {
-		if result.Streams[i].language() != "" &&
-			strings.EqualFold(result.Streams[i].CodecType, "audio") {
-			n++
-		}
-	}
-
-	if n > 1 {
-		m.Languages = make([]string, 0, n)
-	}
-
+	m.Languages = m.Languages[:0]
 	for i := range result.Streams {
 		stream := &result.Streams[i]
 		if isAudioStream(stream) {
-			if lang := stream.language(); lang != "" {
+			if lang := stream.language(); lang != "" && !strings.EqualFold(lang, "und") {
 				m.Languages = append(m.Languages, lang)
 			}
 
-			if updateAudio(m, stream) {
-				redetermineprio = true
+			if stream.CodecName != "" && (audio == nil ||
+				(audio.Disposition.Default == 0 && stream.Disposition.Default != 0)) {
+				audio = stream
 			}
 		} else if isVideoStream(stream) {
 			if updateVideo(m, stream) {
 				redetermineprio = true
 			}
 		}
+	}
+
+	if audio != nil && updateAudio(m, audio) {
+		redetermineprio = true
 	}
 
 	if redetermineprio {
@@ -626,7 +645,7 @@ func normalizeDimensions(m *database.ParseInfo) {
 // It updates the audio codec and sets the corresponding audio ID using the Gettypeids method.
 // Returns true if the audio codec has changed, false otherwise.
 func updateAudio(m *database.ParseInfo, stream *ffProbeStream) bool {
-	if m.Audio == "" || (stream.CodecName != "" && !strings.EqualFold(stream.CodecName, m.Audio)) {
+	if m.Audio != stream.CodecName {
 		m.Audio = stream.CodecName
 		m.AudioID = m.Gettypeids(m.Audio, database.DBConnect.GetaudiosIn)
 		return true
@@ -708,41 +727,35 @@ func parsemediainfo(
 		return logger.ErrTracksEmpty
 	}
 
-	var (
-		redetermineprio bool
-		n               int
-	)
-
-	for i := range info.Media.Track {
-		if info.Media.Track[i].Type == "Audio" && info.Media.Track[i].Language != "" {
-			n++
-		}
-	}
-
-	if n > 1 {
-		m.Languages = make([]string, 0, n)
-	}
-
+	var redetermineprio bool
+	var audio *mediaInfoTrack
+	m.Languages = m.Languages[:0]
 	for i := range info.Media.Track {
 		track := &info.Media.Track[i]
 		switch track.Type {
+		case "General":
+			if bitrate, err := strconv.ParseFloat(track.OverallBitRate, 64); err == nil {
+				m.Bitrate = int(math.Round(bitrate / 1000))
+			}
 		case "Audio":
-			if track.Language != "" {
+			if track.Language != "" && !strings.EqualFold(track.Language, "und") {
 				m.Languages = append(m.Languages, track.Language)
 			}
 
-			if updateAudioFromMediaInfo(m, track) {
-				redetermineprio = true
+			if track.Format != "" && (audio == nil ||
+				(!strings.EqualFold(audio.Default, "Yes") && strings.EqualFold(track.Default, "Yes"))) {
+				audio = track
 			}
 
-		// MediaInfo emits "@type": "Video" capitalized - the previous
-		// lowercase "video" case never matched, so resolution/codec/runtime
-		// were silently skipped whenever MediaInfo was the analyzer.
 		case "Video":
 			if updateVideoFromMediaInfo(m, track) {
 				redetermineprio = true
 			}
 		}
+	}
+
+	if audio != nil && updateAudioFromMediaInfo(m, audio) {
+		redetermineprio = true
 	}
 
 	if redetermineprio {

@@ -71,8 +71,8 @@ func renderRegexConfig(configv []config.RegexConfig, csrfToken string) gomponent
 		Icon:           "code",
 		FormContainer:  "regexContainer",
 		AddButtonText:  "Add Regex",
-		AddEndpoint:    "/api/manage/regex/form",
-		SubmitEndpoint: "/api/admin/config/regex/update",
+		AddEndpoint:    "/admin/manage/regex/form",
+		SubmitEndpoint: "/admin/config/regex/update",
 	}
 
 	return renderGenericConfigSection(

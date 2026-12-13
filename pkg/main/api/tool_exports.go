@@ -56,6 +56,15 @@ func exportSourceText(e *config.ExportConfig) string {
 		}
 	}
 
+	if e.FilterRating != "" {
+		r := "rating " + e.FilterRating
+		if e.FilterRatingBy == "site" {
+			r += " (site)"
+		}
+
+		f = append(f, r)
+	}
+
 	if e.FilterWatched != "" {
 		f = append(f, e.FilterWatched+" by "+cmp.Or(e.FilterAccount, "admin"))
 	}
@@ -141,7 +150,7 @@ func renderExportsTable(csrf string) gomponents.Node {
 				html.Type("button"),
 				html.Class("btn btn-sm btn-primary"),
 				gomponents.If(!e.Enabled, html.Disabled()),
-				hx.Post("/api/admin/exports/run"),
+				hx.Post("/admin/exports/run"),
 				hx.Vals(string(jsonValue(map[string]string{"name": e.Name}))),
 				hx.Headers(wizardCSRFHeader(csrf)),
 				hx.Target("#exportsTable"),
@@ -188,7 +197,7 @@ func adminPageExports(c *gin.Context) {
 		html.P(
 			html.A(
 				html.Class("btn btn-sm btn-outline-secondary"),
-				html.Href("/api/admin/config/export"),
+				html.Href("/admin/config/export"),
 				html.I(html.Class("fa-solid fa-gear me-1")),
 				gomponents.Text("Configure exports"),
 			),

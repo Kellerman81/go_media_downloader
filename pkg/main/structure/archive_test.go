@@ -1,10 +1,19 @@
 package structure
 
 import (
+	"archive/tar"
+	"compress/gzip"
+	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 )
 
 func TestIsArchiveFile(t *testing.T) {
@@ -53,6 +62,155 @@ func TestIsAllDigits(t *testing.T) {
 	for in, want := range map[string]bool{"001": true, "0": true, "": false, "01a": false, "-1": false} {
 		if got := isAllDigits(in); got != want {
 			t.Errorf("isAllDigits(%q) = %t, want %t", in, got, want)
+		}
+	}
+}
+
+func writeTarGzip(t *testing.T, path string) {
+	t.Helper()
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz := gzip.NewWriter(file)
+	tw := tar.NewWriter(gz)
+
+	const content = "archive member"
+	if err := tw.WriteHeader(&tar.Header{Name: "dir/member.txt", Size: int64(len(content)), Mode: 0o644}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write([]byte(content)); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(tw.Close(), gz.Close(), file.Close()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUnpackArchivesWithSameStem(t *testing.T) {
+	for _, tool := range []string{"gzip", "tar"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(err)
+		}
+	}
+
+	for _, legacy := range []bool{false, true} {
+		name := "new"
+		if legacy {
+			name = "legacy"
+		}
+
+		t.Run(name, func(t *testing.T) {
+			folder := t.TempDir()
+
+			plain, err := os.Create(filepath.Join(folder, "sample.gz"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			gz := gzip.NewWriter(plain)
+			if _, err := gz.Write([]byte("gzip payload")); err != nil {
+				t.Fatal(err)
+			}
+			if err := errors.Join(gz.Close(), plain.Close()); err != nil {
+				t.Fatal(err)
+			}
+
+			gzipDir := filepath.Join(folder, "sample.gz_unpack")
+			tarDir := filepath.Join(folder, "sample.tar.gz_unpack")
+			want := []string{gzipDir, tarDir}
+			data := &config.MediaDataImportConfig{EnableUnpacking: true}
+
+			if legacy {
+				oldDir := filepath.Join(folder, "sample_unpack")
+				if err := os.Mkdir(oldDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(oldDir, "sample"), []byte("gzip payload"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if got, err := unpackArchivesInFolder(t.Context(), folder, data); err != nil || len(got) != 0 {
+					t.Fatalf("single archive with existing legacy output extracted %v (%v)", got, err)
+				}
+			}
+
+			writeTarGzip(t, filepath.Join(folder, "sample.tar.gz"))
+			got, err := unpackArchivesInFolder(t.Context(), folder, data)
+			if err != nil || !slices.Equal(got, want) {
+				t.Fatalf("extracted %v, want %v (%v)", got, want, err)
+			}
+
+			for path, want := range map[string]string{
+				filepath.Join(gzipDir, "sample"):           "gzip payload",
+				filepath.Join(tarDir, "dir", "member.txt"): "archive member",
+			} {
+				b, err := os.ReadFile(path)
+				if err != nil || string(b) != want {
+					t.Fatalf("%s contains %q, want %q (%v)", path, b, want, err)
+				}
+			}
+
+			if got, err := unpackArchivesInFolder(t.Context(), folder, data); err != nil || len(got) != 0 {
+				t.Fatalf("rerun extracted %v (%v)", got, err)
+			}
+		})
+	}
+}
+
+func TestUnpackCompressedTarWithSevenZip(t *testing.T) {
+	command, err := exec.LookPath("7z")
+	if err != nil {
+		t.Skip(err)
+	}
+
+	folder := t.TempDir()
+	archive := filepath.Join(folder, "sample with spaces.tgz")
+	writeTarGzip(t, archive)
+
+	dest := filepath.Join(folder, "output with spaces")
+	if err := os.Mkdir(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := runSevenZipUnpack(t.Context(), archive, dest, command, nil)
+	if err != nil {
+		t.Fatalf("extracting with 7-Zip: %v\n%s", err, output)
+	}
+	b, err := os.ReadFile(filepath.Join(dest, "dir", "member.txt"))
+	if err != nil || string(b) != "archive member" {
+		t.Fatalf("unexpected extracted member %q (%v)", b, err)
+	}
+
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".gmd_unpack-") {
+			t.Fatalf("intermediate tar directory left behind: %s", entry.Name())
+		}
+	}
+}
+
+func TestUnpackRARWithoutExternalTools(t *testing.T) {
+	src := filepath.Join("..", "..", "..", "testdata", "_ARCHIVE", "1mb.rar")
+	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
+		t.Skip("local RAR fixture is missing")
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+
+	dest := t.TempDir()
+	if err := extractArchive(context.Background(), src, dest); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]int64{"2mb.xml": 2200074, "10mb.xml": 10300154} {
+		info, err := os.Stat(filepath.Join(dest, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Size() != want {
+			t.Errorf("%s size = %d, want %d", name, info.Size(), want)
 		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/headless"
@@ -243,7 +244,7 @@ func (s *Scraper) fetchURL(ctx context.Context, pageURL string) (*html.Node, err
 func PageRequest(ctx context.Context, chromeURL, pageURL string) (*http.Request, error) {
 	req, err := headless.PageRequest(ctx, chromeURL, pageURL)
 	if err == nil && chromeURL == "" {
-		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+		base.SetUserAgent(req, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
 	}
 
 	return req, err

@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -101,13 +102,7 @@ func parseQualityConfigs(c *gin.Context) ([]config.QualityConfig, error) {
 
 // parseSchedulerConfigs parses form data into SchedulerConfig slice.
 func parseSchedulerConfigs(c *gin.Context) ([]config.SchedulerConfig, error) {
-	configs, err := parseConfigFromForm(
-		c,
-		"scheduler",
-		func(index string, c *gin.Context) (config.SchedulerConfig, error) {
-			return createSchedulerConfig(index, c), nil
-		},
-	)
+	configs, err := parseConfigFromForm(c, "scheduler", createSchedulerConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -137,8 +132,14 @@ func parseMediaTypeConfig(
 		SetUint16(&cfg.SearchmissingIncremental, "SearchmissingIncremental").
 		SetUint16(&cfg.SearchupgradeIncremental, "SearchupgradeIncremental").
 		SetString(&cfg.AudibleRegion, "AudibleRegion").
-		SetStringArrayFromForm(&cfg.SubtitleLanguages, "SubtitleLanguages")
+		SetStringArrayFromForm(&cfg.SubtitleLanguages, "SubtitleLanguages").
+		SetStringMultiSelectArray(&cfg.Precache, "Precache").
+		SetBool(&cfg.DisableDownload, "DisableDownload").
+		SetBool(&cfg.DisableShare, "DisableShare").
+		SetBool(&cfg.DisableFileDelete, "DisableFileDelete")
 
+	kind := precacheMediaTypes[mediaType]
+	cfg.Precache = slices.DeleteFunc(cfg.Precache, func(cache string) bool { return !config.CanPrecache(cache, kind) })
 	return cfg, builder.Err()
 }
 
@@ -229,6 +230,11 @@ func parseMediaDataImportConfigs(
 			SetString(&cfg.AddFoundList, "AddFoundList").
 			SetBool(&cfg.AllowAlternativeReleases, "AllowAlternativeReleases").
 			SetStringRequired(&cfg.MoveUnprocessed, "MoveUnprocessed").
+			SetString(&cfg.ConvertVideo, "ConvertVideo").
+			SetString(&cfg.ConvertAudio, "ConvertAudio").
+			SetString(&cfg.ConvertImage, "ConvertImage").
+			SetStringArrayFromForm(&cfg.ConvertFrom, "ConvertFrom").
+			SetStringRequired(&cfg.ConvertOriginals, "ConvertOriginals").
 			SetBool(&cfg.EmbedArt, "EmbedArt").
 			SetBool(&cfg.AllowAllFormatsWhenStructuring, "AllowAllFormatsWhenStructuring").
 			SetStringArrayFromForm(&cfg.AllowedReleaseTypes, "AllowedReleaseTypes").
@@ -375,6 +381,7 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetString(&updatedConfig.WebAPIKey, "WebAPIKey").
 		SetBool(&updatedConfig.WebPortalEnabled, "WebPortalEnabled").
 		SetBool(&updatedConfig.RegistrationEnabled, "RegistrationEnabled").
+		SetBool(&updatedConfig.PasswordResetDisabled, "PasswordResetDisabled").
 		SetBool(&updatedConfig.SuggestionsEnabled, "SuggestionsEnabled").
 		SetInt(&updatedConfig.PasswordMinLength, "PasswordMinLength").
 		SetInt(&updatedConfig.PasswordCharClasses, "PasswordCharClasses").
@@ -513,6 +520,7 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetStringArrayFromForm(&updatedConfig.EmbyPathMap, "EmbyPathMap").
 		// LibrarySettings
 		SetString(&updatedConfig.CoverCacheDir, "CoverCacheDir").
+		SetStringArrayFromForm(&updatedConfig.CacheKeepDays, "CacheKeepDays").
 		SetStringArrayFromForm(&updatedConfig.PlayerVideoProfiles, "PlayerVideoProfiles").
 		SetIntArray(&updatedConfig.PlayerAudioBitrates, "PlayerAudioBitrates").
 		SetInt(&updatedConfig.PlayerMaxTranscodes, "PlayerMaxTranscodes").
@@ -537,6 +545,7 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		// AppsSettings
 		SetBool(&updatedConfig.ServeWebDAV, "ServeWebDAV").
 		SetBool(&updatedConfig.ServeJellyfin, "ServeJellyfin").
+		SetBool(&updatedConfig.ServeAudiobookshelf, "ServeAudiobookshelf").
 		SetBool(&updatedConfig.ServeSubsonic, "ServeSubsonic").
 		SetBool(&updatedConfig.ServeOPDS, "ServeOPDS").
 		SetBool(&updatedConfig.ServeDLNA, "ServeDLNA").
@@ -568,6 +577,8 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetBool(&updatedConfig.UseMediaFallback, "UseMediaFallback").
 		SetString(&updatedConfig.UnrarPath, "UnrarPath").
 		SetString(&updatedConfig.SevenZipPath, "SevenZipPath").
+		SetString(&updatedConfig.RclonePath, "RclonePath").
+		SetString(&updatedConfig.RcloneConfig, "RcloneConfig").
 		SetString(&updatedConfig.WhisperURL, "WhisperURL").
 		SetString(&updatedConfig.HeadlessChromeURL, "HeadlessChromeURL").
 		SetString(&updatedConfig.UnzipPath, "UnzipPath").
@@ -577,10 +588,15 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetInt(&updatedConfig.MoveBufferSizeKB, "MoveBufferSizeKB").
 		SetBool(&updatedConfig.DisableParserStringMatch, "DisableParserStringMatch").
 		SetUint16(&updatedConfig.MinFreeSpaceGB, "MinFreeSpaceGB").
+		SetInt(&updatedConfig.StorageCheckHours, "StorageCheckHours").
+		SetInt(&updatedConfig.StorageLowSpacePercent, "StorageLowSpacePercent").
+		SetInt(&updatedConfig.StorageCriticalSpacePercent, "StorageCriticalSpacePercent").
 		SetBool(&updatedConfig.UseFileBufferCopy, "UseFileBufferCopy").
 		// PhotoSettings
 		SetInt(&updatedConfig.PhotoScanHours, "PhotoScanHours").
 		SetString(&updatedConfig.PhotoPlaceLookup, "PhotoPlaceLookup").
+		SetString(&updatedConfig.PhotoMapTiles, "PhotoMapTiles").
+		SetBool(&updatedConfig.PhotoPublic, "PhotoPublic").
 		SetString(&updatedConfig.PhotoAIURL, "PhotoAIURL").
 		// GameSettings
 		SetInt(&updatedConfig.GameScanHours, "GameScanHours").

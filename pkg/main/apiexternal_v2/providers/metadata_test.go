@@ -34,9 +34,8 @@ const (
 // not a hermetic fixture, so it skips rather than fails whenever that
 // environment isn't present.
 func loadTestConfig(t *testing.T) (tmdbKey, traktID, traktSecret, omdbKey, tokenPath string) {
-	if testing.Short() {
-		t.Skip("skipping config.toml-dependent provider test in short mode")
-	}
+	t.Helper()
+	requireLiveProviderTest(t)
 
 	// Set config file path if not already set
 	if config.Configfile == "" || config.Configfile == "./config/config.toml" {
@@ -338,6 +337,7 @@ func testOMDBMovieLookup(
 }
 
 func TestTVDBGetSeriesByID(t *testing.T) {
+	requireLiveProviderTest(t)
 	// Use official NewTvdbClient constructor to initialize the global provider
 	providers.RegisterTVDB(1, 1, false, 30)
 
@@ -408,6 +408,7 @@ func TestAllProviders(t *testing.T) {
 
 // TestConfigTokenPath verifies that the config.Configfile variable is accessible
 func TestConfigTokenPath(t *testing.T) {
+	requireLiveProviderTest(t)
 	if config.Configfile == "" {
 		t.Skip("config.Configfile is not set - skipping token path test")
 	}

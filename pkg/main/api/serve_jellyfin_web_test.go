@@ -138,3 +138,44 @@ func TestJellyfinWeb(t *testing.T) {
 		t.Fatal("left the web client's folder")
 	}
 }
+
+// TestInstallJellyfinWeb: the Cache Manager's update loads another web
+// client and the API answers as that version; emptied, the built-in one is
+// used again.
+func TestInstallJellyfinWeb(t *testing.T) {
+	config.GetSettingsGeneral().CoverCacheDir = filepath.Join(t.TempDir(), "covers")
+
+	pkg := fakeJellyfinPackage(t)
+	srv := httptest.NewServer(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(pkg) }),
+	)
+	defer srv.Close()
+
+	old := jfWebURL
+	jfWebURL = srv.URL
+	t.Cleanup(func() { jfWebURL = old })
+
+	if v := jfWebVersion(); v != jfVersion {
+		t.Fatalf("before: %s", v)
+	}
+
+	if err := installJellyfinWeb(context.Background(), "../12.4"); err == nil {
+		t.Fatal("bad version accepted")
+	}
+
+	if err := installJellyfinWeb(context.Background(), "12.4"); err != nil {
+		t.Fatal(err)
+	}
+
+	if v := jfWebVersion(); v != "12.4" || !jfWebReady() || filepath.Base(jfWebDir()) != "jellyfin-web-12.4" {
+		t.Fatalf("after the update: %s %s", v, jfWebDir())
+	}
+
+	if err := os.RemoveAll(jfWebDirOf("12.4")); err != nil {
+		t.Fatal(err)
+	}
+
+	if v := jfWebVersion(); v != jfVersion {
+		t.Fatalf("after emptying: %s", v)
+	}
+}

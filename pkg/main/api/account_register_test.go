@@ -94,7 +94,7 @@ func TestAccountRequestLifecycle(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(
 		http.MethodPost,
-		"/api/admin/account-requests/approve",
+		"/admin/account-requests/approve",
 		strings.NewReader(
 			url.Values{
 				"id":   {strconv.FormatUint(uint64(reqs[0].ID), 10)},

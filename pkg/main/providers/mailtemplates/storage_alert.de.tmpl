@@ -1,0 +1,16 @@
+{{- /* Deutsch. To the admins: storage paths are low on space or not reachable, or fine again. Fields: .Problems (list: "path: state") .Fine (list of paths fine again) .Link (Storage Health) .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}{{if .Problems}}Speicherproblem ({{len .Problems}}){{else}}Speicher wieder in Ordnung{{end}}{{end}}
+
+{{define "text"}}{{if .Problems}}Speicher braucht Aufmerksamkeit:
+{{range .Problems}}- {{.}}
+{{end}}{{end}}{{if .Fine}}{{if .Problems}}
+{{end}}Wieder in Ordnung:
+{{range .Fine}}- {{.}}
+{{end}}{{end}}{{if .Link}}
+{{.Link}}{{end}}{{end}}
+
+{{define "content"}}{{if .Problems}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#dc3545">Speicherproblem</span></p>
+<ul style="margin:0 0 16px;padding-left:20px">{{range .Problems}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Fine}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#198754">Wieder in Ordnung</span></p>
+<ul style="margin:0 0 16px;padding-left:20px">{{range .Fine}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Link}}<p style="margin:0"><a href="{{.Link}}" style="display:inline-block;background:#3b7ddd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">Speicherzustand</a></p>{{end}}{{end}}

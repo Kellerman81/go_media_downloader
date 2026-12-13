@@ -325,7 +325,7 @@ function showMoreEvents(date, query) {
 
 	var q = new URLSearchParams(query || '');
 	q.set('date', date);
-	htmx.ajax('GET', '/api/admin/calendar/day-events?' + q.toString(), { target: '#moreEventsBody', swap: 'innerHTML' });
+	htmx.ajax('GET', '/calendar/day-events?' + q.toString(), { target: '#moreEventsBody', swap: 'innerHTML' });
 }
 
 // calendarSetParam reloads the calendar with one parameter changed.
@@ -333,8 +333,8 @@ function calendarSetParam(query, param, value) {
 	var q = new URLSearchParams(query || '');
 	if (value) { q.set(param, value); } else { q.delete(param); }
 	if (param === 'group') { q.delete('genre'); }
-	history.pushState(null, '', '/api/admin/calendar?' + q.toString());
-	htmx.ajax('GET', '/api/admin/calendar/content?' + q.toString(), { target: '#calendar-content', swap: 'innerHTML' });
+	history.pushState(null, '', '/calendar?' + q.toString());
+	htmx.ajax('GET', '/calendar/content?' + q.toString(), { target: '#calendar-content', swap: 'innerHTML' });
 }
 
 // calendarSearchURL is the search of an event's list entry; movies and
@@ -371,7 +371,7 @@ function calendarBulkSearch(items, byTitle) {
 
 // calendarPlay plays a downloaded item in the bottom-bar player.
 function calendarPlay(type, id) {
-	fetch('/api/admin/library/playlist?type=' + encodeURIComponent(type) + '&id=' + id, { credentials: 'same-origin' })
+	fetch('/library/playlist?type=' + encodeURIComponent(type) + '&id=' + id, { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			if (!d.list || !d.list.length) { throw new Error(_t('no file to play')); }

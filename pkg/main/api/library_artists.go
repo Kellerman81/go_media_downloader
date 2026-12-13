@@ -60,7 +60,7 @@ func renderLibraryArtists(g *libGroup, q libQuery) gomponents.Node {
 			html.Div(
 				html.Class("lib-cover"),
 				html.Img(
-					html.Src("/api/admin/library/artist-image/"+id),
+					html.Src("/library/artist-image/"+id),
 					html.Alt(""),
 					gomponents.Attr("loading", "lazy"),
 				),
@@ -129,7 +129,7 @@ func libArtistChip(g *libGroup, q libQuery) gomponents.Node {
 }
 
 // HandleLibraryArtistImage serves an artist's image, else the cover of one
-// of its albums (/admin/library/artist-image/:id, a dbartists ID; 0: the
+// of its albums (/library/artist-image/:id, a dbartists ID; 0: the
 // albums without an artist).
 func HandleLibraryArtistImage(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)

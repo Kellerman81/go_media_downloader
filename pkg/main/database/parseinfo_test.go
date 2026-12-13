@@ -723,8 +723,18 @@ func TestParseresolution(t *testing.T) {
 		{160, 120, "SD"},
 		// Portrait video is classified like its landscape counterpart.
 		{1080, 1920, "1080p"},
-		// Cinema scope (2.4:1) stays under the ultra-wide threshold.
-		{1920, 800, "720p"},
+		// A cropped film master (scope 2.4:1, flat 1.85:1) is the class of
+		// its width, as releases name it.
+		{1920, 800, "1080p"},
+		{1920, 1038, "1080p"},
+		{1916, 816, "1080p"},
+		{720, 300, "480p"},
+		{704, 300, "480p"},
+		{1280, 536, "720p"},
+		{3840, 1600, "2160p"},
+		// Other wide sizes up to 2.5:1 go by height (ultra-wide screens).
+		{2560, 1080, "1080p"},
+		{5120, 2160, "2160p"},
 		// Ultra-wide (> 2.5:1) is classified by width.
 		{3840, 1080, "2160p"},
 		{5120, 1440, "2880p"},
@@ -732,7 +742,11 @@ func TestParseresolution(t *testing.T) {
 		{1920, 700, "1080p"},
 		{1280, 500, "720p"},
 		{800, 300, "480p"},
+		// Narrower than a film width the height decides.
+		{640, 266, "240p"},
+		{576, 320, "240p"},
 		{600, 200, "SD"},
+		{0, 0, "SD"},
 	}
 
 	for _, tt := range tests {

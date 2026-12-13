@@ -263,6 +263,13 @@ func TestJellyfin(t *testing.T) {
 	playedFor(t, playing[0].SID, 50*time.Second)
 	report("/Progress", eps.Items[0].ID, 300*1e7)
 
+	if n := database.Getdatarow[int](
+		false,
+		"select plays from play_history where username = 'admin' and kind = 'episode' and file_id = 21",
+	); n != 1 {
+		t.Fatalf("plays = %d, want 1", n)
+	}
+
 	var resume jfTestResult
 	jfGetJSON(t, f, h, "/jellyfin/UserItems/Resume?MediaTypes=Video", &resume)
 
@@ -353,6 +360,23 @@ func TestJellyfin(t *testing.T) {
 
 	if byAlbumType.TotalRecordCount != 1 || byAlbumType.Items[0].ID != books.Items[0].ID {
 		t.Fatalf("audiobooks as MusicAlbum: %+v", byAlbumType)
+	}
+
+	var nativeBooks jfTestResult
+	jfGetJSON(t, f, h, "/jellyfin/Items?ParentId="+byType["books"].ID+"&IncludeItemTypes=AudioBook&Recursive=true", &nativeBooks)
+	if nativeBooks.TotalRecordCount != 1 || nativeBooks.Items[0].ID != jfID(jfAudioBook, 1) ||
+		nativeBooks.Items[0].Name != "Tale" || nativeBooks.Items[0].Type != "AudioBook" || nativeBooks.Items[0].IsFolder {
+		t.Fatalf("native audiobooks: %+v", nativeBooks)
+	}
+	var nativeBook jfItem
+	jfGetJSON(t, f, h, "/jellyfin/Items/"+nativeBooks.Items[0].ID, &nativeBook)
+	if nativeBook.ID != nativeBooks.Items[0].ID || nativeBook.Type != "AudioBook" || nativeBook.Name != "Tale" {
+		t.Fatalf("native audiobook detail: %+v", nativeBook)
+	}
+
+	if w := f.do(t, http.MethodGet, "/jellyfin/Audio/"+nativeBooks.Items[0].ID+"/stream", nil, h); w.Code != http.StatusOK ||
+		w.Body.String() != "data of part1.mp3" {
+		t.Fatalf("native audiobook stream: %d %q", w.Code, w.Body)
 	}
 
 	var parts jfTestResult

@@ -5,8 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/testclean"
 	"github.com/gin-gonic/gin"
 )
+
+// TestMain removes the logs and cache folders the tests create here.
+func TestMain(m *testing.M) { testclean.Main(m) }
 
 // TestAPIEndpointDocsMatchRoutes checks that every endpoint the API testing
 // page offers is actually registered.
@@ -14,8 +18,10 @@ func TestAPIEndpointDocsMatchRoutes(t *testing.T) {
 	gin.SetMode(gin.ReleaseMode)
 
 	r := gin.New()
-	g := r.Group("/api")
-	AddWebRoutes(g)
+	web := r.Group("")
+	AddWebRoutes(web)
+
+	g := web.Group("/api")
 	AddGeneralRoutes(g)
 	AddAllRoutes(g.Group("/all"))
 	AddMoviesRoutes(g.Group("/movies"))

@@ -59,7 +59,7 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
         tzdata \
         libchromaprint-tools \
         libheif-examples \
-        unzip unrar \
+        unzip unrar rclone \
         ca-certificates && \
     # GPU drivers for the Library player's player_hwaccel: VA-API for AMD
     # (all platforms), Intel VA-API and Quick Sync on amd64 only.
@@ -75,7 +75,7 @@ RUN ln -fs /usr/share/zoneinfo/Europe/Berlin /etc/localtime && \
 # UID/GID 999, same as the bookworm image, so existing volumes stay writable.
 RUN groupadd -r appuser && useradd -r -g appuser appuser
 
-RUN mkdir -p /app/config /app/databases /app/logs /app/backup /app/temp /app/docs /app/schema /app/static && \
+RUN mkdir -p /app/config /app/databases /app/logs /app/backup /app/temp /app/cache /app/docs /app/schema /app/static && \
     chown -R appuser:appuser /app
 
 WORKDIR /app
@@ -91,6 +91,10 @@ COPY --chown=appuser:appuser ./LICENSE ./README.md /app/
 
 USER appuser
 
-VOLUME ["/app/databases", "/app/config", "/app/logs"]
+# cache: covers, photo thumbnails, the browser game players and packs, the
+# Jellyfin web client, karaoke and HLS segments (several GB, made again
+# when gone, so a volume keeps them over updates); backup: the database
+# backups (max_database_backups) and the copies of config.toml.
+VOLUME ["/app/databases", "/app/config", "/app/logs", "/app/cache", "/app/backup"]
 EXPOSE 9090
 CMD ["/app/go_media_downloader"]

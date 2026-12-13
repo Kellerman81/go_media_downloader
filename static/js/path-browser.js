@@ -58,7 +58,7 @@
 	function load(path) {
 		var m = modal(), list = m.querySelector('.gmd-pb-list');
 		list.innerHTML = '<div class="text-muted small p-2">Loading…</div>';
-		fetch('/api/admin/paths/browse?path=' + encodeURIComponent(path || ''), { credentials: 'same-origin' })
+		fetch('/admin/paths/browse?path=' + encodeURIComponent(path || ''), { credentials: 'same-origin' })
 			.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.json(); })
 			.then(function (d) {
 				state.path = d.path;

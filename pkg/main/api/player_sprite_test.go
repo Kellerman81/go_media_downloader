@@ -48,7 +48,7 @@ func TestPlayerSprite(t *testing.T) {
 		c.Params = gin.Params{{Key: "kind", Value: "movie"}, {Key: "id", Value: "12"}}
 		c.Request = httptest.NewRequest(
 			http.MethodGet,
-			"/api/admin/library/play/movie/12/sprite",
+			"/library/play/movie/12/sprite",
 			nil,
 		)
 		HandlePlayerSprite(c)

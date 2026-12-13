@@ -503,7 +503,7 @@ func renderMediaCleanupWizardPage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#cleanupResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/cleanup"),
+					hx.Post("/admin/cleanup"),
 					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 					hx.Include("#cleanupForm"),
 				),

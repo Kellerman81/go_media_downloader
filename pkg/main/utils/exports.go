@@ -205,14 +205,17 @@ type exportKind struct {
 	title     string
 	year      string
 	genre     string // "" without genres
-	libType   string // the Library type (mediatype.PeopleCond)
-	files     string // files table f
-	filesFK   string // its column of e.id
-	playKind  string // play_history kind of the files
-	missing   string // condition "missing"
-	group     string // artist or author ("" none)
-	cols      string // imdb_id, tvdb_id, tmdb_id
-	need      string // condition of the titles of targets that match by ID (exportNeedsIDs)
+	// rating and siteRating are the rating columns of filter_rating ("" none;
+	// siteRating for filter_rating_by = site).
+	rating, siteRating string
+	libType            string // the Library type (mediatype.PeopleCond)
+	files              string // files table f
+	filesFK            string // its column of e.id
+	playKind           string // play_history kind of the files
+	missing            string // condition "missing"
+	group              string // artist or author ("" none)
+	cols               string // imdb_id, tvdb_id, tmdb_id
+	need               string // condition of the titles of targets that match by ID (exportNeedsIDs)
 }
 
 // exportNeedsIDs reports whether the target matches the titles by their
@@ -230,6 +233,7 @@ var exportKinds = map[string]exportKind{
 		title:     "d.title",
 		year:      "COALESCE(d.year, 0)",
 		genre:     "d.genres",
+		rating:    "d.vote_average",
 		libType:   "movie",
 		files:     "movie_files",
 		filesFK:   "movie_id",
@@ -245,13 +249,14 @@ var exportKinds = map[string]exportKind{
 		title:     "d.seriename",
 		year:      "CAST(COALESCE(substr(d.firstaired, 1, 4), '0') AS INTEGER)",
 		genre:     "d.genre",
-		libType:   "series",
-		files:     "serie_episode_files",
-		filesFK:   "serie_id",
-		playKind:  "episode",
-		missing:   "EXISTS (SELECT 1 FROM serie_episodes se WHERE se.serie_id = e.id AND se.missing = 1)",
-		cols:      "COALESCE(d.imdb_id, '') AS imdb_id, d.thetvdb_id AS tvdb_id, 0 AS tmdb_id",
-		need:      "d.thetvdb_id > 0",
+		rating:    "d.rating", siteRating: "d.siterating",
+		libType:  "series",
+		files:    "serie_episode_files",
+		filesFK:  "serie_id",
+		playKind: "episode",
+		missing:  "EXISTS (SELECT 1 FROM serie_episodes se WHERE se.serie_id = e.id AND se.missing = 1)",
+		cols:     "COALESCE(d.imdb_id, '') AS imdb_id, d.thetvdb_id AS tvdb_id, 0 AS tmdb_id",
+		need:     "d.thetvdb_id > 0",
 	},
 	"music": {
 		mediaType: config.MediaTypeMusic,
@@ -276,6 +281,7 @@ var exportKinds = map[string]exportKind{
 		dbJoin:    "dbaudiobooks d ON d.id = e.dbaudiobook_id",
 		title:     "d.title",
 		year:      "COALESCE(d.year, 0)",
+		rating:    "d.average_rating",
 		libType:   "audiobook",
 		files:     "audiobook_files",
 		filesFK:   "audiobook_id",
@@ -371,6 +377,27 @@ func exportFilterSQL(e *config.ExportConfig, k exportKind) (string, []any) {
 		cond.WriteString(c)
 
 		args = append(args, a...)
+	}
+
+	if from, to, ok := config.ExportRatingRange(e.FilterRating); ok && k.rating != "" {
+		col := k.rating
+		if e.FilterRatingBy == "site" && k.siteRating != "" {
+			col = k.siteRating
+		}
+
+		// Ratings kept as text may have a decimal comma; 0 or empty is unrated.
+		num := "CAST(REPLACE(NULLIF(" + col + ", ''), ',', '.') AS REAL)"
+		cond.WriteString(" AND " + num + " > 0")
+
+		if from > 0 {
+			cond.WriteString(" AND " + num + " >= ?")
+			args = append(args, from)
+		}
+
+		if to > 0 {
+			cond.WriteString(" AND " + num + " <= ?")
+			args = append(args, to)
+		}
 	}
 
 	if e.FilterWatched == "watched" || e.FilterWatched == "unwatched" {
@@ -1798,9 +1825,23 @@ func exportBelow(loc string, folders []string) bool {
 	return false
 }
 
-// writePlaylistFile writes one m3u or pls file (replacing it); Windows paths
-// get Windows line ends.
+// writePlaylistFile writes one m3u or pls file (replacing it).
 func writePlaylistFile(e *config.ExportConfig, file, name string, entries []exportEntry) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+
+	tmp := file + ".tmp"
+	if err := os.WriteFile(tmp, []byte(playlistText(e, name, entries)), 0o644); err != nil {
+		return err
+	}
+
+	return os.Rename(tmp, file)
+}
+
+// playlistText is an m3u or pls playlist; Windows paths get Windows line
+// ends.
+func playlistText(e *config.ExportConfig, name string, entries []exportEntry) string {
 	nl := "\n"
 	if e.PathStyle == "windows" ||
 		(e.PathStyle != "posix" && len(entries) > 0 && exportWindows(e, entries[0].Path)) {
@@ -1838,14 +1879,78 @@ func writePlaylistFile(e *config.ExportConfig, file, name string, entries []expo
 		}
 	}
 
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return err
+	return b.String()
+}
+
+// ExportIsPlaylist: the export writes an m3u or pls file.
+func ExportIsPlaylist(e *config.ExportConfig) bool {
+	return e.Target == "m3u" || e.Target == "pls"
+}
+
+// ExportPlaylist builds an m3u or pls export for another playing system:
+// the paths through pathMap ("server path=target path"; empty: the
+// export's path_map) in pathStyle (empty: the export's path_style). Only
+// the main playlist, never a file.
+func ExportPlaylist(ctx context.Context, e *config.ExportConfig, pathMap []string, pathStyle string) ([]byte, error) {
+	if !ExportIsPlaylist(e) {
+		return nil, errors.New("not an m3u or pls export")
 	}
 
-	tmp := file + ".tmp"
-	if err := os.WriteFile(tmp, []byte(b.String()), 0o644); err != nil {
-		return err
+	ec := *e
+	if len(pathMap) > 0 {
+		ec.PathMap = pathMap
 	}
 
-	return os.Rename(tmp, file)
+	if pathStyle != "" {
+		ec.PathStyle = pathStyle
+	}
+
+	titles, err := exportSource(ctx, &ec)
+	if err != nil {
+		return nil, err
+	}
+
+	entries, err := exportMediaFiles(&ec, titles)
+	if err != nil {
+		return nil, err
+	}
+
+	return []byte(playlistText(&ec, ec.Name, entries)), nil
+}
+
+// ExportGroups are the media groups (with prefix) whose files an export can
+// hold: the database source's groups, the groups of the media_lists
+// source's lists, else every group of its media type.
+func ExportGroups(e *config.ExportConfig) []string {
+	k, ok := exportKinds[e.MediaType]
+	if !ok {
+		return nil
+	}
+
+	var out []string
+
+	config.RangeSettingsMedia(func(_ string, cfgp *config.MediaTypeConfig) error {
+		if cfgp.IsType != k.mediaType {
+			return nil
+		}
+
+		switch {
+		case e.Source == "database" && len(e.SourceGroups) > 0:
+			if !logger.SlicesContainsI(e.SourceGroups, cfgp.NamePrefix) {
+				return nil
+			}
+		case e.Source == "media_lists":
+			if !slices.ContainsFunc(cfgp.Lists, func(l config.MediaListsConfig) bool {
+				return logger.SlicesContainsI(e.SourceLists, l.Name)
+			}) {
+				return nil
+			}
+		}
+
+		out = append(out, cfgp.NamePrefix)
+
+		return nil
+	})
+
+	return out
 }

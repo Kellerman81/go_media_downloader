@@ -301,7 +301,7 @@ func renderWizardNextSteps(state wizardState, csrfToken string) gomponents.Node 
 				html.Class("btn btn-sm btn-outline-success"),
 				html.Title(hint),
 				hx.Post(
-					"/api/admin/wizard/run",
+					"/admin/wizard/run",
 				),
 				hx.Vals(fmt.Sprintf(`{"job": %s, "config": %s}`, jsString(job), jsString(cfgName))),
 				hx.Headers(

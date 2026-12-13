@@ -114,7 +114,7 @@ func renderTestParsePage(csrfToken string) gomponents.Node {
 			renderHTMXSubmitButton(
 				"Parse",
 				"parseResults",
-				"/api/admin/testparse",
+				"/admin/testparse",
 				"parseTestForm",
 				csrfToken,
 			),

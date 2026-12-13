@@ -1053,6 +1053,78 @@ func GetTableDefaults(table string) QueryParams {
 		q.DefaultOrderBy = " order by faces desc"
 		q.Object = PicturePerson{}
 
+	case "picture_albums":
+		q.Table = "picture_albums"
+		q.DefaultColumns = "id,created_at,updated_at,media_group,username,name,description,filter,cover_id,visibility"
+		q.DefaultQuery = " where id like ? or media_group like ? or username like ? or name like ? or description like ?"
+		q.DefaultQueryParamCount = 5
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = PictureAlbum{}
+
+	case "picture_album_items":
+		q.Table = "picture_album_items"
+		q.DefaultColumns = "album_id,picture_id,created_at"
+		q.DefaultQuery = " where album_id like ? or picture_id like ?"
+		q.DefaultQueryParamCount = 2
+		q.DefaultOrderBy = " order by created_at desc"
+		q.Object = PictureAlbumItem{}
+
+	case "picture_galleries":
+		q.Table = "picture_galleries"
+		q.DefaultColumns = "id,created_at,media_group,name,folder,token,members,allow_upload,allow_download,allow_feedback,expires_at,created_by"
+		q.DefaultQuery = " where id like ? or media_group like ? or name like ? or folder like ? or members like ?"
+		q.DefaultQueryParamCount = 5
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = PictureGallery{}
+
+	case "backup_files":
+		q.Table = "backup_files"
+		q.DefaultColumns = "id,created_at,target,media_group,location,remote,size,uploaded_at,removed_at,attempts,last_error"
+		q.DefaultQuery = " where target like ? or location like ? or remote like ? or last_error like ?"
+		q.DefaultQueryParamCount = 4
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = BackupFile{}
+
+	case "backup_targets":
+		q.Table = "backup_targets"
+		q.DefaultColumns = "name,since"
+		q.DefaultQuery = " where name like ?"
+		q.DefaultQueryParamCount = 1
+		q.DefaultOrderBy = " order by name"
+		q.Object = BackupTarget{}
+
+	case "picture_likes":
+		q.Table = "picture_likes"
+		q.DefaultColumns = "picture_id,visitor,created_at"
+		q.DefaultQuery = " where picture_id like ? or visitor like ?"
+		q.DefaultQueryParamCount = 2
+		q.DefaultOrderBy = " order by created_at desc"
+		q.Object = PictureLike{}
+
+	case "picture_comments":
+		q.Table = "picture_comments"
+		q.DefaultColumns = "id,created_at,picture_id,album_id,name,text,visitor"
+		q.DefaultQuery = " where id like ? or picture_id like ? or name like ? or text like ?"
+		q.DefaultQueryParamCount = 4
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = PictureComment{}
+
+	case "picture_public_hidden":
+		q.Table = "picture_public_hidden"
+		q.DefaultColumns = "picture_id,created_at,hidden_by"
+		q.DefaultQuery = " where picture_id like ? or hidden_by like ?"
+		q.DefaultQueryParamCount = 2
+		q.DefaultOrderBy = " order by created_at desc"
+		q.Object = PicturePublicHidden{}
+
+	case "picture_notes":
+		q.Table = "picture_notes"
+		q.DefaultColumns = "id,created_at,updated_at,media_group,kind,ref,username,text"
+		q.DefaultQuery = " where id like ? or media_group like ? or kind like ? or ref like ? or username like ? or text like ?"
+		q.DefaultQueryParamCount = 6
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = PictureNote{}
+
 	case "picture_faces":
 		q.Table = "picture_faces"
 		q.DefaultColumns = "id,picture_id,person_id,box,score"

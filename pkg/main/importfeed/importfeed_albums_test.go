@@ -16,6 +16,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/musicbrainz"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/mocktest"
 )
 
 func TestPickReleaseIDForGroup(t *testing.T) {
@@ -409,4 +410,53 @@ func TestImportAlbumsByArtistOneEditionPerAlbum(t *testing.T) {
 	if !slices.Equal(details, []string{"cd1", "cd3"}) {
 		t.Errorf("editions imported = %v, want [cd1 cd3]", details)
 	}
+}
+
+// TestImportAlbumsByArtistThroughMock imports an artist's albums from the
+// mock's MusicBrainz: artist search, releases, release with its tracks.
+func TestImportAlbumsByArtistThroughMock(t *testing.T) {
+	mocktest.Run(t, func(_ string) {
+		useTestDB(t)
+
+		p := musicbrainz.NewProviderWithConfig(base.ClientConfig{RateLimitCalls: 100, RateLimitSeconds: 1})
+		orig := getMusicBrainzProvider
+		getMusicBrainzProvider = func() *musicbrainz.Provider { return p }
+		t.Cleanup(func() { getMusicBrainzProvider = orig })
+
+		const list = "Mock music"
+		cfgp := &config.MediaTypeConfig{
+			IsType: config.MediaTypeMusic,
+			Data:   []config.MediaDataConfig{{MBMediaFormats: []string{"CD"}}},
+			Lists:  []config.MediaListsConfig{{Name: list}},
+		}
+		album := config.ManualConfig{ManualMusicSettings: config.ManualMusicSettings{ArtistName: "The Mock Ensemble"}}
+		if err := importAlbumsByArtist(t.Context(), &album, cfgp, 0, p); err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := database.Structscan[struct {
+			ID      uint   `db:"id"`
+			Title   string `db:"title"`
+			Group   string `db:"musicbrainz_release_group_id"`
+			Tracks  int    `db:"total_tracks"`
+			Runtime int    `db:"total_runtime_ms"`
+			Year    int    `db:"year"`
+		}](`SELECT id, title, musicbrainz_release_group_id, total_tracks, total_runtime_ms, year
+			FROM dbalbums WHERE musicbrainz_release_id = '77000000-0000-4000-8000-000000000002'`, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Title != "Placeholder Sessions" || got.Group != "77000000-0000-4000-8000-000000000003" ||
+			got.Tracks != 3 || got.Runtime != 645000 || got.Year != 2019 {
+			t.Fatalf("album row = %+v", got)
+		}
+		if title := database.Getdatarow[string](false,
+			`SELECT title FROM dbtracks WHERE dbalbum_id = ? AND track_number = 3 AND runtime_ms = 243000
+				AND isrc = 'XXMCK1900003' AND musicbrainz_recording_id = '77000000-0000-4000-8000-000000000103'`, &got.ID); title != "Final Teardown" {
+			t.Errorf("track 3 = %q", title)
+		}
+		if n := database.Getdatarow[int](false, "SELECT count() FROM albums WHERE dbalbum_id = ? AND listname = ?", &got.ID, list); n != 1 {
+			t.Errorf("album in the list %d times", n)
+		}
+	})
 }

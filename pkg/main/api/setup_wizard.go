@@ -114,7 +114,7 @@ func renderSetupWizardShell(csrfToken string) gomponents.Node {
 			),
 			html.A(
 				html.Class("btn btn-sm btn-outline-secondary ms-3 flex-shrink-0"),
-				html.Href("/api/admin/wizard/dismiss"),
+				html.Href("/admin/wizard/dismiss"),
 				gomponents.Text("Skip wizard, go to Dashboard"),
 			),
 		),
@@ -179,7 +179,7 @@ func HandleWizardDismiss(c *gin.Context) {
 		sessionStore.markWizardDismissed(sessionCookie)
 	}
 
-	c.Redirect(http.StatusFound, "/api/admin")
+	c.Redirect(http.StatusFound, "/admin")
 }
 
 // ---- Routing handlers ----
@@ -446,7 +446,7 @@ func wizardGoTo(n int) gomponents.Node {
 	return gomponents.Group([]gomponents.Node{
 		hx.Target("#wizard-step-content"),
 		hx.Swap("innerHTML"),
-		hx.Get(fmt.Sprintf("/api/admin/wizard/step/%d", n)),
+		hx.Get(fmt.Sprintf("/admin/wizard/step/%d", n)),
 		hx.Include("#wizardCarry"),
 	})
 }
@@ -472,7 +472,7 @@ func wizardSaveButton(step int, csrfToken string) gomponents.Node {
 		gomponents.Text("Save & Continue"),
 		hx.Target("#wizard-step-content"),
 		hx.Swap("innerHTML"),
-		hx.Post(fmt.Sprintf("/api/admin/wizard/step/%d", step)),
+		hx.Post(fmt.Sprintf("/admin/wizard/step/%d", step)),
 		hx.Include("#wizardStepForm, #wizardCarry"),
 		hx.Headers(wizardCSRFHeader(csrfToken)),
 	)
@@ -488,7 +488,7 @@ func wizardNextButton(step int, label string) gomponents.Node {
 		gomponents.Text(label),
 		hx.Target("#wizard-step-content"),
 		hx.Swap("innerHTML"),
-		hx.Get(fmt.Sprintf("/api/admin/wizard/step/%d", step+1)),
+		hx.Get(fmt.Sprintf("/admin/wizard/step/%d", step+1)),
 		hx.Include("#wizardCarry"),
 	)
 }
@@ -808,7 +808,7 @@ func renderWizardStepPaths(csrfToken string, state wizardState) gomponents.Node 
 					"Library" + d.label: "Main storage folder for finished " + g.Name,
 				},
 				map[string]string{"Library" + d.label: "Library Path"},
-				"Library"+d.label, "text", "", nil,
+				"Library"+d.label, "folderpath", "", nil,
 			),
 			renderPathCheckControl(csrfToken, "wizard_path_Library"+d.label),
 			renderFormGroup(
@@ -817,7 +817,7 @@ func renderWizardStepPaths(csrfToken string, state wizardState) gomponents.Node 
 					"Import" + d.label: "Where the download client puts this group's finished downloads, as this app sees the folder (e.g. /downloads/completed/" + d.label + "). The organizer moves them from here into the library. Leave empty if this group doesn't download.",
 				},
 				map[string]string{"Import" + d.label: "Download / Import Path"},
-				"Import"+d.label, "text", "", nil,
+				"Import"+d.label, "folderpath", "", nil,
 			),
 			renderPathCheckControl(csrfToken, "wizard_path_Import"+d.label),
 		))
@@ -1035,7 +1035,7 @@ func renderWizardStepIndexer(csrfToken string) gomponents.Node {
 			),
 			html.Div(
 				html.Class("form-group submit-group mt-3"),
-				wizardTestButton("/api/admin/wizard/test/indexer", csrfToken),
+				wizardTestButton("/admin/wizard/test/indexer", csrfToken),
 				wizardSaveButton(wizStepIndexer, csrfToken),
 				wizardNextButton(wizStepIndexer, "Skip"),
 			),
@@ -1212,7 +1212,7 @@ func renderWizardStepDownloader(csrfToken string) gomponents.Node {
 			),
 			html.Div(
 				html.Class("form-group submit-group mt-3"),
-				wizardTestButton("/api/admin/wizard/test/downloader", csrfToken),
+				wizardTestButton("/admin/wizard/test/downloader", csrfToken),
 				wizardSaveButton(wizStepDownloader, csrfToken),
 				wizardNextButton(wizStepDownloader, "Skip"),
 			),
@@ -1469,7 +1469,7 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 					html.I(html.Class("fa-solid fa-list-check me-1")),
 					gomponents.Text("Review"),
 					hx.Post(
-						"/api/admin/wizard/review",
+						"/admin/wizard/review",
 					),
 					hx.Target("#wizardReview"),
 					hx.Swap("innerHTML"),
@@ -1488,7 +1488,7 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 						),
 						gomponents.Text("Check download folders"),
 						hx.Post(
-							"/api/admin/wizard/test/dlfolders",
+							"/admin/wizard/test/dlfolders",
 						),
 						hx.Target("#wizardDlFolders"),
 						hx.Swap("innerHTML"),
@@ -1869,7 +1869,7 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 			gomponents.Text("Write configuration"),
 			hx.Target("#wizard-step-content"),
 			hx.Swap("innerHTML"),
-			hx.Post(fmt.Sprintf("/api/admin/wizard/step/%d", wizStepFinalize)),
+			hx.Post(fmt.Sprintf("/admin/wizard/step/%d", wizStepFinalize)),
 			hx.Include("#wizardStepForm, #wizardCarry"),
 			hx.Headers(wizardCSRFHeader(csrfToken)),
 		),
@@ -1958,12 +1958,12 @@ func renderWizardStepFinish(state wizardState, csrfToken string) gomponents.Node
 		html.Class("mt-3"),
 		html.A(
 			html.Class("btn btn-primary me-2"),
-			html.Href("/api/admin/config/media"),
+			html.Href("/admin/config/media"),
 			gomponents.Text("Review Media Groups"),
 		),
 		html.A(
 			html.Class("btn btn-outline-secondary"),
-			html.Href("/api/admin/wizard/dismiss"),
+			html.Href("/admin/wizard/dismiss"),
 			gomponents.Text("Go to Dashboard"),
 		),
 	))

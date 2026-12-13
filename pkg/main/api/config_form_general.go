@@ -35,7 +35,7 @@ func renderGeneralConfig(configv *config.GeneralConfig, csrfToken string) gompon
 			createFormSubmitGroup(
 				"Save Configuration",
 				"#addalert",
-				"/api/admin/config/general/update",
+				"/admin/config/general/update",
 				csrfToken,
 			),
 			html.Div(html.ID("addalert")),
@@ -108,6 +108,7 @@ func renderGeneralConfigSections(
 				{Name: "WebPortalEnabled", Type: "checkbox", Value: configv.WebPortalEnabled},
 				{Name: "PublicURL", Type: "text", Value: configv.PublicURL},
 				{Name: "RegistrationEnabled", Type: "checkbox", Value: configv.RegistrationEnabled},
+				{Name: "PasswordResetDisabled", Type: "checkbox", Value: configv.PasswordResetDisabled},
 				{Name: "PasswordMinLength", Type: "number", Value: configv.PasswordMinLength},
 				{Name: "PasswordCharClasses", Type: "number", Value: configv.PasswordCharClasses},
 				{Name: "EnableFileWatcher", Type: "checkbox", Value: configv.EnableFileWatcher},
@@ -454,7 +455,8 @@ func renderGeneralConfigSections(
 		// LibrarySettings
 		renderConfigGroup("Library and Player", "library", false,
 			[]FormFieldDefinition{
-				{Name: "CoverCacheDir", Type: "text", Value: configv.CoverCacheDir},
+				{Name: "CoverCacheDir", Type: "folderpath", Value: configv.CoverCacheDir},
+				{Name: "CacheKeepDays", Type: "array", Value: configv.CacheKeepDays},
 				{Name: "PlayerVideoProfiles", Type: "array", Value: configv.PlayerVideoProfiles},
 				{Name: "PlayerAudioBitrates", Type: "arrayint", Value: configv.PlayerAudioBitrates},
 				{Name: "PlayerMaxTranscodes", Type: "number", Value: configv.PlayerMaxTranscodes},
@@ -488,7 +490,7 @@ func renderGeneralConfigSections(
 					Type:  "number",
 					Value: configv.PlayerThrottleSeconds,
 				},
-				{Name: "PlayerTranscodeDir", Type: "text", Value: configv.PlayerTranscodeDir},
+				{Name: "PlayerTranscodeDir", Type: "folderpath", Value: configv.PlayerTranscodeDir},
 				{Name: "PlayerToneMap", Type: "checkbox", Value: configv.PlayerToneMap},
 				{
 					Name:  "PlayerToneMapAlgorithm",
@@ -531,6 +533,7 @@ func renderGeneralConfigSections(
 			[]FormFieldDefinition{
 				{Name: "ServeWebDAV", Type: "checkbox", Value: configv.ServeWebDAV},
 				{Name: "ServeJellyfin", Type: "checkbox", Value: configv.ServeJellyfin},
+				{Name: "ServeAudiobookshelf", Type: "checkbox", Value: configv.ServeAudiobookshelf},
 				{Name: "ServeSubsonic", Type: "checkbox", Value: configv.ServeSubsonic},
 				{Name: "ServeOPDS", Type: "checkbox", Value: configv.ServeOPDS},
 				{Name: "ServeDLNA", Type: "checkbox", Value: configv.ServeDLNA},
@@ -597,7 +600,7 @@ func renderGeneralConfigSections(
 					Value:   configv.AdminContactNotifications,
 					Options: notificationOptions(),
 				},
-				{Name: "UploadDir", Type: "text", Value: configv.UploadDir},
+				{Name: "UploadDir", Type: "folderpath", Value: configv.UploadDir},
 				{
 					Name:    "AdminUploadNotifications",
 					Type:    "arrayselectarray",
@@ -656,6 +659,13 @@ func renderGeneralConfigSections(
 					Addon: renderFindToolButton(group, "TarPath"),
 				},
 				{
+					Name:  "RclonePath",
+					Type:  "text",
+					Value: configv.RclonePath,
+					Addon: renderFindToolButton(group, "RclonePath"),
+				},
+				{Name: "RcloneConfig", Type: "text", Value: configv.RcloneConfig},
+				{
 					Name:  "FpcalcPath",
 					Type:  "text",
 					Value: configv.FpcalcPath,
@@ -674,6 +684,9 @@ func renderGeneralConfigSections(
 				},
 				{Name: "UseFileBufferCopy", Type: "checkbox", Value: configv.UseFileBufferCopy},
 				{Name: "MinFreeSpaceGB", Type: "number", Value: configv.MinFreeSpaceGB},
+				{Name: "StorageCheckHours", Type: "number", Value: configv.StorageCheckHours},
+				{Name: "StorageLowSpacePercent", Type: "number", Value: configv.StorageLowSpacePercent},
+				{Name: "StorageCriticalSpacePercent", Type: "number", Value: configv.StorageCriticalSpacePercent},
 			}, group, comments, displayNames),
 
 		// PhotoSettings
@@ -688,6 +701,8 @@ func renderGeneralConfigSections(
 						map[string][]string{"options": photoPlaceLookups},
 					),
 				},
+				{Name: "PhotoMapTiles", Type: "text", Value: configv.PhotoMapTiles},
+				{Name: "PhotoPublic", Type: "checkbox", Value: configv.PhotoPublic},
 				{Name: "PhotoAIURL", Type: "text", Value: configv.PhotoAIURL},
 			}, group, comments, displayNames),
 
@@ -773,10 +788,19 @@ func renderImdbConfig(configv *config.ImdbConfig, csrfToken string) gomponents.N
 			createFormSubmitGroup(
 				"Save Configuration",
 				"#addalert",
-				"/api/admin/config/imdb/update",
+				"/admin/config/imdb/update",
 				csrfToken,
 			),
 			html.Div(html.ID("addalert")),
 		),
 	)
+}
+
+func configChoices(values ...string) []SelectOption {
+	options := make([]SelectOption, 0, len(values))
+	for _, value := range values {
+		options = append(options, SelectOption{Value: value, Label: value})
+	}
+
+	return options
 }

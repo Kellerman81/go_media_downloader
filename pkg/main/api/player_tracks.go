@@ -419,7 +419,7 @@ func subCacheDir() string {
 }
 
 // HandlePlayerSub returns the cues of a text subtitle
-// (/admin/library/play/:kind/:id/sub/:sid).
+// (/library/play/:kind/:id/sub/:sid).
 func HandlePlayerSub(c *gin.Context) {
 	cues, status, msg := playerSubCues(c)
 	if status != http.StatusOK {

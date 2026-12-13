@@ -132,7 +132,7 @@ func renderExternalServiceHealthCheckPage(csrfToken string) gomponents.Node {
 
 					renderFormGroup("service",
 						map[string]string{
-							"DetailedTest": "Perform comprehensive tests including authentication and API calls",
+							"DetailedTest": "Also look up a known title at each metadata service, count the IMDB titles and run a search on each indexer (capabilities and results); the results are listed under each service",
 						},
 						map[string]string{
 							"DetailedTest": "Detailed Testing",
@@ -153,7 +153,7 @@ func renderExternalServiceHealthCheckPage(csrfToken string) gomponents.Node {
 			renderHTMXSubmitButton(
 				"Run Health Check",
 				"serviceResults",
-				"/api/admin/service-health",
+				"/admin/service-health",
 				"serviceHealthForm",
 				csrfToken,
 			),
@@ -165,7 +165,7 @@ func renderExternalServiceHealthCheckPage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#serviceResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/service-health/quick"),
+					hx.Post("/admin/service-health/quick"),
 					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 					hx.Include("#serviceHealthForm"),
 				),
@@ -322,6 +322,13 @@ func HandleServiceHealth(c *gin.Context) {
 				html.Td(gomponents.Text(statusIcon+" "+statusText)),
 			),
 		)
+
+		for _, check := range service.Checks {
+			results = append(results, html.Tr(
+				html.Td(),
+				html.Td(html.Class("small text-muted ps-4"), gomponents.Text(check)),
+			))
+		}
 	}
 
 	// Add real performance metrics if requested

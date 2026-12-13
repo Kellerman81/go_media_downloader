@@ -23,9 +23,9 @@ func TestPlayLibraryLink(t *testing.T) {
 		id   uint
 		want string
 	}{
-		{"movie", 12, "/api/admin/library?group=movie_EN#movie/2"},
+		{"movie", 12, "/library?group=movie_EN#movie/2"},
 		{"movie", 99, ""},
-		{"game", 7, "/api/admin/games?group=retro&q=Act+Raiser"},
+		{"game", 7, "/games?group=retro&q=Act+Raiser"},
 		{"photo", 1, ""},
 	} {
 		if got := playLibraryLink(tc.kind, tc.id); got != tc.want {

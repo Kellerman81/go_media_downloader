@@ -104,7 +104,7 @@ func CalendarPageHandler(c *gin.Context) {
 				html.Class("card-body"),
 				html.Div(
 					html.ID("calendar-content"),
-					hx.Get("/api/admin/calendar/content?"+c.Request.URL.RawQuery),
+					hx.Get("/calendar/content?"+c.Request.URL.RawQuery),
 					hx.Trigger("load"),
 					html.Div(
 						html.Class("text-center py-5"),
@@ -455,12 +455,12 @@ func getCalendarEvents(startDate, endDate time.Time, eventType string) []calenda
 	for i := range events {
 		e := &events[i]
 		if e.coverKey != "" {
-			e.PosterURL = "/api/admin/library/cover/" + e.Type + "/" + e.coverKey
+			e.PosterURL = "/library/cover/" + e.Type + "/" + e.coverKey
 		}
 
 		g := groups[e.Type+"|"+strings.ToLower(e.Listname)]
 		if g != "" && e.entryID > 0 {
-			e.LibraryURL = "/api/admin/library?group=" + url.QueryEscape(
+			e.LibraryURL = "/library?group=" + url.QueryEscape(
 				g,
 			) + "#" + e.Type + "/" + strconv.FormatUint(
 				uint64(e.entryID),
@@ -786,7 +786,7 @@ func getSeriesCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 		}
 
 		if series.FileID > 0 {
-			event.ThumbURL = "/api/admin/library/thumb/episode/" + strconv.FormatUint(
+			event.ThumbURL = "/library/thumb/episode/" + strconv.FormatUint(
 				uint64(series.FileID),
 				10,
 			)
@@ -1376,7 +1376,7 @@ func bookLinks(b *BookCalendarQuery, author string) []calendarExtLink {
 		add(
 			"Open Library",
 			"fa-solid fa-book-open",
-			"https://openlibrary.org/works/"+url.PathEscape(b.OpenLibrary),
+			"https://openlibrary.org"+openLibraryBookPath(url.PathEscape(b.OpenLibrary)),
 		)
 
 	case calendarID(b.ISBN):

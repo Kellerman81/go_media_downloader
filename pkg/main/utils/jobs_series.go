@@ -177,6 +177,8 @@ func structurefolders(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 			continue
 		}
 
+		checkRuntime, deleteWrongLanguage := config.QualityChecks(dataimport.TemplatePath, defaulttemplate)
+
 		// Books and comics are organized by folder; loose ones get one first.
 		if cfgp.IsType == config.MediaTypeBook || cfgp.IsType == config.MediaTypeComic {
 			structure.WrapLooseBookFiles(dataimport.CfgPath.Path)
@@ -214,6 +216,8 @@ func structurefolders(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 					cfgp,
 					dataimport,
 					defaulttemplate,
+					checkRuntime,
+					deleteWrongLanguage,
 					pl,
 				)
 			} else {
@@ -223,8 +227,8 @@ func structurefolders(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 					cfgp,
 					dataimport,
 					defaulttemplate,
-					dataimport.CfgPath.CheckRuntime,
-					dataimport.CfgPath.DeleteWrongLanguage,
+					checkRuntime,
+					deleteWrongLanguage,
 					0,
 				)
 				if err != nil {
@@ -256,6 +260,7 @@ func structureFolderRecursive(
 	cfgp *config.MediaTypeConfig,
 	dataimport *config.MediaDataImportConfig,
 	defaulttemplate string,
+	checkRuntime, deleteWrongLanguage bool,
 	pl pond.TaskGroup,
 ) {
 	for _, fp := range structure.CollectAlbumFolders(ctx, folderPath, cfgp, dataimport.CfgPath) {
@@ -268,8 +273,8 @@ func structureFolderRecursive(
 				cfgp,
 				dataimport,
 				defaulttemplate,
-				dataimport.CfgPath.CheckRuntime,
-				dataimport.CfgPath.DeleteWrongLanguage,
+				checkRuntime,
+				deleteWrongLanguage,
 				0,
 			)
 		})

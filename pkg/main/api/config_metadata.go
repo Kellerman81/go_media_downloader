@@ -147,7 +147,7 @@ func renderMovieMetadataPage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#metadataResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/moviemetadata"),
+					hx.Post("/admin/moviemetadata"),
 					hx.Headers(createHTMXHeaders(csrfToken)),
 					hx.Include("#metadataTestForm"),
 				),

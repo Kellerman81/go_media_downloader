@@ -56,9 +56,10 @@ function normalize(raw) {
 	try {
 		var u = new URL(raw);
 		if (u.protocol !== 'http:' && u.protocol !== 'https:') { return ''; }
-		var path = u.pathname, i = path.indexOf('/api');
-		if (i >= 0) { path = path.slice(0, i); }
-		return (u.origin + path).replace(/\/+$/, '');
+		var web = ['api', 'admin', 'library', 'photos', 'games', 'calendar', 'help', 'account', 'metadata-search', 'login', 'logout', 'share', 'gallery', 'public'];
+		var parts = u.pathname.split('/'), i = parts.findIndex(function (p) { return web.indexOf(p) >= 0; });
+		if (i >= 0) { parts = parts.slice(0, i); }
+		return (u.origin + parts.join('/')).replace(/\/+$/, '');
 	} catch (e) { return ''; }
 }
 
@@ -87,7 +88,7 @@ function connect(portal) {
 	img.onload = function () {
 		if (done) { return; } done = true; clearTimeout(timer);
 		remember(portal);
-		location.replace(portal + '/api/admin/library?app=1');
+		location.replace(portal + '/library?app=1');
 	};
 	img.onerror = function () { clearTimeout(timer); fail(); };
 	img.src = portal + '/static/img/icons/icon-48x48.png?check=' + Date.now();

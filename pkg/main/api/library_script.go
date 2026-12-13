@@ -72,7 +72,7 @@ function libToggleWatched(btn, e) {
 	btn.disabled = true;
 	var on = !btn.classList.contains('on');
 	var form = new URLSearchParams({ type: btn.dataset.type, id: btn.dataset.id, watched: on ? '1' : '0', csrf_token: libCsrf });
-	fetch('/api/admin/library/watched-entry', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+	fetch('/library/watched-entry', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
 		.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } libReloadGrid(); if (typeof libRefreshContinue === 'function') { libRefreshContinue(); } })
 		.catch(function (err) { btn.disabled = false; libNotify('error', err.message); });
 }
@@ -89,7 +89,7 @@ function openLibraryItem(type, id, filter, fromHistory) {
 	document.getElementById('libModalTitle').textContent = '';
 	body.innerHTML = '<div class="text-center p-5"><div class="spinner-border text-primary" role="status"></div></div>';
 	bootstrap.Modal.getOrCreateInstance(document.getElementById('libModal')).show();
-	fetch('/api/admin/library/item?type=' + encodeURIComponent(type) + '&id=' + id + '&filter=' + encodeURIComponent(filter), { credentials: 'same-origin' })
+	fetch('/library/item?type=' + encodeURIComponent(type) + '&id=' + id + '&filter=' + encodeURIComponent(filter), { credentials: 'same-origin' })
 		.then(function (r) { return r.text(); })
 		.then(function (html) {
 			body.innerHTML = html;
@@ -107,7 +107,7 @@ function openLibraryItem(type, id, filter, fromHistory) {
 function libLoadLinks() {
 	var box = document.getElementById('libLinks');
 	if (!box) { return; }
-	fetch('/api/admin/library/links?type=' + encodeURIComponent(box.dataset.type) + '&id=' + encodeURIComponent(box.dataset.id), { credentials: 'same-origin' })
+	fetch('/library/links?type=' + encodeURIComponent(box.dataset.type) + '&id=' + encodeURIComponent(box.dataset.id), { credentials: 'same-origin' })
 		.then(function (r) { return r.ok ? r.json() : []; })
 		.then(function (links) {
 			(links || []).forEach(function (l) {
@@ -121,7 +121,7 @@ function libLoadLinks() {
 			});
 		})
 		.catch(function () {});
-	fetch('/api/admin/library/trailer?type=' + encodeURIComponent(box.dataset.type) + '&id=' + encodeURIComponent(box.dataset.id) +
+	fetch('/library/trailer?type=' + encodeURIComponent(box.dataset.type) + '&id=' + encodeURIComponent(box.dataset.id) +
 		'&list=' + encodeURIComponent(box.dataset.list || ''), { credentials: 'same-origin' })
 		.then(function (r) { return r.status === 200 ? r.json() : null; })
 		.then(function (t) {
@@ -142,7 +142,7 @@ function libLoadLinks() {
 function libLoadExtras() {
 	var box = document.getElementById('libExtras');
 	if (!box) { return; }
-	fetch('/api/admin/library/extras?type=' + encodeURIComponent(box.dataset.type) + '&id=' + encodeURIComponent(box.dataset.id) +
+	fetch('/library/extras?type=' + encodeURIComponent(box.dataset.type) + '&id=' + encodeURIComponent(box.dataset.id) +
 		'&list=' + encodeURIComponent(box.dataset.list || ''), { credentials: 'same-origin' })
 		.then(function (r) { return r.text(); })
 		.then(function (h) { box.innerHTML = h; })
@@ -155,7 +155,7 @@ function libLoadCollection() {
 	var box = document.getElementById('libCollection');
 	if (!box) { return; }
 	var q = 'id=' + encodeURIComponent(box.dataset.id) + '&list=' + encodeURIComponent(box.dataset.list || '');
-	fetch('/api/admin/library/collection?' + q, { credentials: 'same-origin' })
+	fetch('/library/collection?' + q, { credentials: 'same-origin' })
 		.then(function (r) { return r.status === 200 ? r.json() : null; })
 		.then(function (d) {
 			if (!d || !d.parts || d.parts.length < 2) { return; }
@@ -191,7 +191,7 @@ function libLoadCollection() {
 			});
 			var post = function (vals, done) {
 				vals.id = box.dataset.id; vals.list = box.dataset.list || ''; vals.csrf_token = libCsrf;
-				fetch('/api/admin/library/collection/add', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(vals), headers: { 'X-CSRF-Token': libCsrf } })
+				fetch('/library/collection/add', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(vals), headers: { 'X-CSRF-Token': libCsrf } })
 					.then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || ('HTTP ' + r.status)); } return j; }); })
 					.then(done)
 					.catch(function (e) { libNotify('error', e.message); });
@@ -241,7 +241,7 @@ function libShowTrailer(t) {
 	document.body.appendChild(o);
 }
 
-var libHashRe = /^#(movie|series|album|audiobook|book)\/(\d+)$/;
+var libHashRe = /^#(movie|series|album|audiobook|book|comic)\/(\d+)$/;
 
 document.getElementById('libModal').addEventListener('hidden.bs.modal', function () {
 	if (libHashRe.test(location.hash)) { history.replaceState(null, '', location.pathname + location.search); }
@@ -333,11 +333,11 @@ function libBulk(action) {
 			}
 			if (mark) {
 				var wf = new URLSearchParams({ type: it.type, id: it.id, watched: action === 'watched' ? '1' : '0', csrf_token: libCsrf });
-				return fetch('/api/admin/library/watched-entry', { method: 'POST', credentials: 'same-origin', body: wf, headers: { 'X-CSRF-Token': libCsrf } })
+				return fetch('/library/watched-entry', { method: 'POST', credentials: 'same-origin', body: wf, headers: { 'X-CSRF-Token': libCsrf } })
 					.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } });
 			}
 			var form = new URLSearchParams({ type: it.type, id: it.id, files: withFiles ? '1' : '0', exclude: exclude ? '1' : '0', csrf_token: libCsrf });
-			return fetch('/api/admin/library/delete', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+			return fetch('/library/delete', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
 				.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } });
 		}
 		(function next() {
@@ -388,7 +388,7 @@ function libEdit(entryTable, entryID, dbTable, dbID, label) {
 		sec.innerHTML = '<div class="lib-edit-head"><i class="fa-solid ' + p[3] + ' me-2 text-primary"></i><span></span></div><div class="text-muted small">' + _t('Loading…') + '</div>';
 		sec.querySelector('.lib-edit-head span').textContent = p[2] + ' · ' + p[0];
 		box.appendChild(sec);
-		fetch('/api/admin/tableedit/' + encodeURIComponent(p[0]) + '/' + p[1], { credentials: 'same-origin' })
+		fetch('/admin/tableedit/' + encodeURIComponent(p[0]) + '/' + p[1], { credentials: 'same-origin' })
 			.then(function (r) { return r.text(); })
 			.then(function (html) {
 				sec.querySelector('div.text-muted').outerHTML = html;
@@ -417,11 +417,6 @@ document.addEventListener('submit', function (e) {
 	if (!form.closest || !form.closest('#libModal')) { return; }
 	e.preventDefault();
 	var data = new FormData(form);
-	// A lookup select still waiting for (or failing) its option list must not
-	// blank the reference it holds.
-	form.querySelectorAll('select.choices-ajax[data-selected-value]').forEach(function (sel) {
-		if (sel.name && !sel.value && sel.dataset.selectedValue) { data.set(sel.name, sel.dataset.selectedValue); }
-	});
 	// URL-encoded: the update endpoint doesn't parse multipart bodies.
 	fetch(form.action, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(data), headers: { 'X-CSRF-Token': libCsrf } })
 		.then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok || d.success === false) { throw new Error(d.error || ('HTTP ' + r.status)); } }); })
@@ -432,7 +427,7 @@ document.addEventListener('submit', function (e) {
 // libRandom opens a random entry of the current group, search and filter.
 function libRandom() {
 	var params = new URLSearchParams(new FormData(document.getElementById('libForm')));
-	fetch('/api/admin/library/random?' + params.toString(), { credentials: 'same-origin' })
+	fetch('/library/random?' + params.toString(), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) { openLibraryItem(d.type, d.id); })
 		.catch(function (e) { libNotify('error', e.message); });
@@ -461,7 +456,7 @@ function libSetCoverSize(px, keep) {
 function libPlayAll(shuffle) {
 	var params = new URLSearchParams(new FormData(document.getElementById('libForm')));
 	if (shuffle) { params.set('shuffle', '1'); }
-	fetch('/api/admin/library/playall?' + params.toString(), { credentials: 'same-origin' })
+	fetch('/library/playall?' + params.toString(), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			if (!d.list || !d.list.length) { throw new Error(_t('nothing to play')); }
@@ -486,7 +481,7 @@ function libSavedRender() {
 	var inGroup = function (v) { return new URLSearchParams(v.params).get('group') === group; };
 	var views = libSavedViews().filter(inGroup);
 	var html = views.map(function (v) {
-		return '<li class="d-flex align-items-center"><a class="dropdown-item text-truncate" href="/api/admin/library?' + esc(v.params) + '" title="' + esc(v.name) + '">' + esc(v.name) + '</a>' +
+		return '<li class="d-flex align-items-center"><a class="dropdown-item text-truncate" href="/library?' + esc(v.params) + '" title="' + esc(v.name) + '">' + esc(v.name) + '</a>' +
 			'<button type="button" class="btn btn-sm btn-link px-1' + (v.shared ? '' : ' text-muted') + '" title="' + (v.shared ? _t('Shared with the other accounts - click to stop sharing') : _t('Share with the other accounts')) + '" data-view="' + esc(v.name) + '" onclick="libShareSaved(this.dataset.view, event)"><i class="fa-solid ' + (v.shared ? 'fa-users' : 'fa-user') + '"></i></button>' +
 			'<button type="button" class="btn btn-sm btn-link text-danger px-2" title="' + _t('Delete this saved view') + '" data-view="' + esc(v.name) + '" onclick="libDeleteSaved(this.dataset.view, event)"><i class="fa-solid fa-xmark"></i></button></li>';
 	}).join('');
@@ -494,7 +489,7 @@ function libSavedRender() {
 	var shared = (window.libSharedViews || []).filter(inGroup);
 	if (shared.length) {
 		html += '<li><hr class="dropdown-divider"></li><li><h6 class="dropdown-header">' + _t('Shared by other accounts') + '</h6></li>' + shared.map(function (v) {
-			return '<li><a class="dropdown-item text-truncate" href="/api/admin/library?' + esc(v.params) + '" title="' + esc(v.name) + '">' + esc(v.name) + ' <span class="small text-muted">' + esc(_tf('by %s', v.owner)) + '</span></a></li>';
+			return '<li><a class="dropdown-item text-truncate" href="/library?' + esc(v.params) + '" title="' + esc(v.name) + '">' + esc(v.name) + ' <span class="small text-muted">' + esc(_tf('by %s', v.owner)) + '</span></a></li>';
 		}).join('');
 	}
 	menu.innerHTML = html + '<li><hr class="dropdown-divider"></li>' +
@@ -541,6 +536,8 @@ function libDeleteSaved(name, e) {
 }
 libSavedRender();
 
+function libResetFilters() { gmdResetGrid('libForm', 'lib', ['view', 'size']); }
+
 // libSetPageSize shows size entries per page ("all" for all), from page 1.
 // The account keeps it with the group's other filters (the page opens with
 // it; no reload after the page has shown another size).
@@ -556,7 +553,7 @@ function libSetPageSize(size) {
 // page or a bookmark shows the same; empty and zero values are left out.
 document.body.addEventListener('htmx:afterRequest', function (e) {
 	var p = e.detail && e.detail.pathInfo && e.detail.pathInfo.finalRequestPath;
-	if (!e.detail.successful || !p || p.indexOf('/api/admin/library/grid') !== 0) { return; }
+	if (!e.detail.successful || !p || p.indexOf('/library/grid') !== 0) { return; }
 	var params = new URLSearchParams(p.split('?')[1] || ''), keep = new URLSearchParams();
 	params.forEach(function (v, k) { if (v !== '' && v !== '0') { keep.append(k, v); } });
 	var url = location.pathname + (keep.toString() ? '?' + keep.toString() : '') + location.hash;
@@ -646,7 +643,7 @@ function libPlayRandom(list) {
 // libRememberGroup keeps the shown media group for the next visit of the
 // Library (the server reads the cookie).
 function libRememberGroup(group) {
-	if (group) { document.cookie = 'gmd_lib_group=' + encodeURIComponent(group) + '; path=/api/admin/library; max-age=31536000; SameSite=Lax'; }
+	if (group) { document.cookie = 'gmd_lib_group=' + encodeURIComponent(group) + '; path=/library; max-age=31536000; SameSite=Lax'; }
 }
 (function () {
 	var f = document.getElementById('libForm'), g = f && f.querySelector('[name="group"]');
@@ -659,7 +656,7 @@ function libSwitchGroup(e, a) {
 	// A group with filters, sort and view the account left it with opens
 	// with them (the server applies them on a load with only the group).
 	if (window.gmdSettings && window.gmdSettings['view_lib_' + a.dataset.group]) {
-		location.href = '/api/admin/library?group=' + encodeURIComponent(a.dataset.group);
+		location.href = '/library?group=' + encodeURIComponent(a.dataset.group);
 		return false;
 	}
 	var form = document.getElementById('libForm');
@@ -684,7 +681,7 @@ function libSwitchGroup(e, a) {
 	history.replaceState(null, '', a.href);
 	libSelectMode(false);
 	// The list, genre and resolution filters belong to the group.
-	fetch('/api/admin/library/filters?group=' + encodeURIComponent(a.dataset.group), { credentials: 'same-origin' })
+	fetch('/library/filters?group=' + encodeURIComponent(a.dataset.group), { credentials: 'same-origin' })
 		.then(function (r) { return r.text(); })
 		.catch(function () { return ''; })
 		.then(function (html) {
@@ -761,7 +758,7 @@ document.addEventListener('change', function (e) {
 function libShowCast(kind, name) {
 	var form = document.getElementById('libForm'), input = document.getElementById('libCast');
 	if (!form || !input) {
-		location.href = '/api/admin/library?cast=' + encodeURIComponent(name);
+		location.href = '/library?cast=' + encodeURIComponent(name);
 		return;
 	}
 	var group = document.querySelector('[data-group].active');
@@ -779,24 +776,129 @@ function libShowCast(kind, name) {
 // libShowGenre filters the grid by a genre of the open item (when the grid
 // shows that kind of media).
 function libShowGenre(kind, genre) {
-	var form = document.getElementById('libForm'), sel = form && form.querySelector('select[name="genre"]');
+	var form = document.getElementById('libForm'), box = form && form.querySelector('.lib-multi-pick[data-name="genre"]');
 	var group = document.querySelector('[data-group].active');
-	if (!sel || (group && group.dataset.kind && group.dataset.kind !== kind)) {
+	if (!box || !window.libMultiSet || (group && group.dataset.kind && group.dataset.kind !== kind)) {
 		libNotify('info', _t('Pick a library of this kind to filter by genre.'));
 		return;
 	}
-	var opt = [].slice.call(sel.options).filter(function (o) { return o.value.toLowerCase() === genre.toLowerCase(); })[0];
-	if (!opt) { opt = new Option(genre, genre); sel.add(opt); }
-	sel.value = opt.value;
 	document.getElementById('libViewgrid').checked = true;
 	var m = document.querySelector('.modal.show');
 	if (m) { bootstrap.Modal.getOrCreateInstance(m).hide(); }
-	htmx.trigger(form, 'change');
+	window.libMultiSet(box, genre);
 }
 
-// libShare creates a download link of the entry (admins): how long it
-// works and an optional password, then the link to copy.
-function libShare(type, id, title) {
+// libShare creates a download or playback link with an optional password.
+// coll ({collection, group, playable}) shares a movie collection: all its
+// movies' files, or all of them as a playlist.
+// libCoverChoose lets an admin pick a db* row's cover from the pictures
+// the providers offer, upload one or go back to the automatic cover
+// (library_cover_choose.go).
+function libCoverChoose(type, dbId, title) {
+	var old = document.getElementById('libCoverBox');
+	if (old) { old.remove(); }
+	var wrap = document.createElement('div');
+	wrap.id = 'libCoverBox';
+	wrap.className = 'position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center';
+	wrap.style.zIndex = 2100; wrap.style.background = 'rgba(0,0,0,.55)';
+	var box = document.createElement('div');
+	box.className = 'card shadow-lg';
+	box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'libCoverTitle');
+	box.style.width = 'min(52rem, 94vw)'; box.style.maxHeight = '90vh';
+	box.innerHTML = '<div class="card-header d-flex align-items-center">' +
+		'<h6 class="mb-0 flex-grow-1 text-truncate" id="libCoverTitle"><i class="fa-solid fa-image me-2"></i>' + _t('Change the cover') + '</h6>' +
+		'<button type="button" class="btn-close lib-cover-cancel" aria-label="' + _t('Close') + '"></button></div>' +
+		'<div class="card-body overflow-auto"><div class="small text-muted mb-2 text-break lib-cover-label"></div>' +
+		'<div class="lib-cover-grid d-grid gap-2" style="grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr))">' +
+		'<div class="text-muted small" style="grid-column:1/-1"><span class="spinner-border spinner-border-sm me-2"></span>' + _t('Looking for covers…') + '</div></div></div>' +
+		'<div class="card-footer d-flex flex-wrap gap-2 align-items-center">' +
+		'<label class="btn btn-sm btn-outline-primary mb-0"><i class="fa-solid fa-upload me-1"></i>' + _t('Upload a picture') +
+		'<input type="file" accept="image/*" class="d-none lib-cover-file"></label>' +
+		'<button type="button" class="btn btn-sm btn-outline-secondary lib-cover-reset d-none">' + _t('Back to the automatic cover') + '</button>' +
+		'<span class="flex-grow-1"></span>' +
+		'<button type="button" class="btn btn-sm btn-secondary lib-cover-cancel">' + _t('Close') + '</button></div>';
+	wrap.appendChild(box);
+	document.body.appendChild(wrap);
+	var close = function () { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+	var onKey = function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+	document.addEventListener('keydown', onKey, true);
+	wrap.addEventListener('click', function (e) { if (e.target === wrap) { close(); } });
+	box.querySelectorAll('.lib-cover-cancel').forEach(function (b) { b.addEventListener('click', close); });
+	box.querySelector('.lib-cover-label').textContent = title || '';
+	var path = type + '/' + dbId;
+	var busy = false;
+	function send(url, body) {
+		if (busy) { return; }
+		busy = true;
+		box.classList.add('opacity-75');
+		fetch(url, { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': libCsrf } })
+			.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
+			.then(function () { libCoverRefresh(type, dbId); close(); libNotify('success', _t('The cover was changed.')); })
+			.catch(function (e) { libNotify('error', e.message); })
+			.finally(function () { busy = false; box.classList.remove('opacity-75'); });
+	}
+	function form(fields) {
+		var f = new FormData();
+		f.set('csrf_token', libCsrf);
+		Object.keys(fields).forEach(function (k) { f.set(k, fields[k]); });
+		return f;
+	}
+	box.querySelector('.lib-cover-file').addEventListener('change', function (e) {
+		var file = e.target.files && e.target.files[0];
+		if (file) { send('/library/coverupload/' + path, form({ file: file })); }
+	});
+	box.querySelector('.lib-cover-reset').addEventListener('click', function () {
+		send('/library/coverchoose/' + path, form({ reset: '1' }));
+	});
+	fetch('/library/coveroptions/' + path, { credentials: 'same-origin' })
+		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
+		.then(function (d) {
+			var grid = box.querySelector('.lib-cover-grid');
+			grid.replaceChildren();
+			box.querySelector('.lib-cover-reset').classList.toggle('d-none', !d.chosen);
+			var none = function () { grid.innerHTML = '<div class="text-muted small" style="grid-column:1/-1">' + _t('No covers found. Upload a picture instead.') + '</div>'; };
+			if (!d.options || !d.options.length) { none(); return; }
+			d.options.forEach(function (o) {
+				var b = document.createElement('button');
+				b.type = 'button';
+				b.className = 'btn btn-outline-secondary p-1 text-start d-flex flex-column gap-1 lib-cover-option';
+				b.title = o.source + (o.size ? ' · ' + o.size : '');
+				var img = document.createElement('img');
+				img.loading = 'lazy'; img.alt = ''; img.referrerPolicy = 'no-referrer';
+				img.className = 'w-100 rounded';
+				img.style.aspectRatio = type === 'album' || type === 'audiobook' ? '1' : '2/3';
+				img.style.objectFit = 'cover';
+				img.src = o.thumb || o.url;
+				img.onerror = function () { b.remove(); if (!grid.querySelector('.lib-cover-option')) { none(); } };
+				var cap = document.createElement('span');
+				cap.className = 'small text-truncate';
+				cap.textContent = o.source + (o.size ? ' · ' + o.size : '');
+				b.appendChild(img); b.appendChild(cap);
+				b.addEventListener('click', function () { send('/library/coverchoose/' + path, form({ url: o.url })); });
+				grid.appendChild(b);
+			});
+		})
+		.catch(function (e) { box.querySelector('.lib-cover-grid').textContent = e.message; });
+}
+
+// libCoverRefresh reloads the shown covers of a db* row past the browser cache.
+function libCoverRefresh(type, dbId) {
+	var base = '/library/cover/' + type + '/' + dbId, v = 'v=' + Date.now();
+	document.querySelectorAll('img').forEach(function (img) {
+		var src = img.getAttribute('src') || '';
+		var i = src.indexOf(base);
+		if (i < 0) { return; }
+		var rest = src.slice(i + base.length);
+		if (rest && rest[0] !== '?') { return; }
+		var q = rest.replace(/^\?/, '').split('&').filter(function (p) { return p && p.indexOf('v=') !== 0; });
+		q.push(v);
+		img.src = src.slice(0, i) + base + '?' + q.join('&');
+	});
+}
+
+function libShare(type, id, title, files, coll) {
+	files = files || [];
+	var playlist = !!coll || type === 'series' || type === 'album' || type === 'audiobook';
 	var old = document.getElementById('libShareBox');
 	if (old) { old.remove(); }
 	var wrap = document.createElement('div');
@@ -809,10 +911,16 @@ function libShare(type, id, title) {
 	box.style.width = 'min(28rem, 92vw)';
 	var max = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10), min = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 	box.innerHTML = '<div class="card-header d-flex align-items-center">' +
-		'<h6 class="mb-0 flex-grow-1" id="libShareTitle"><i class="fa-solid fa-share-nodes me-2"></i>' + _t('Share as download link') + '</h6>' +
+		'<h6 class="mb-0 flex-grow-1" id="libShareTitle"><i class="fa-solid fa-share-nodes me-2"></i>' + _t('Share') + '</h6>' +
 		'<button type="button" class="btn-close lib-share-cancel" aria-label="' + _t('Close') + '"></button></div>' +
 		'<div class="card-body"><div class="small text-muted mb-2 text-break lib-share-label"></div>' +
-		'<div class="lib-share-form"><label class="form-label small" for="libShareExpires">' + _t('Works for') + '</label>' +
+		'<div class="lib-share-form"><label class="form-label small" for="libShareMode">' + _t('Link type') + '</label>' +
+		'<select class="form-select form-select-sm mb-2" id="libShareMode"><option value="download">' + _t('Download') + '</option>' +
+		((coll ? coll.playable : files.some(function (file) { return file.playable; })) ? '<option value="player">' + _t('Play or read in browser') + '</option>' : '') + '</select>' +
+		'<div class="lib-share-files"><label class="form-label small" for="libShareFile">' + _t('File') + '</label>' +
+		'<select class="form-select form-select-sm mb-2" id="libShareFile"></select></div>' +
+		'<p class="lib-share-playlist small text-muted d-none mb-2">' + _t('Recipients choose where to start in the playlist.') + '</p>' +
+		'<label class="form-label small" for="libShareExpires">' + _t('Works for') + '</label>' +
 		'<div class="d-flex gap-2 mb-2"><select class="form-select form-select-sm" id="libShareExpires">' +
 		'<option value="1h">' + _t('1 hour') + '</option><option value="1d">' + _t('1 day') + '</option>' +
 		'<option value="7d" selected>' + _t('7 days') + '</option><option value="30d">' + _t('30 days') + '</option>' +
@@ -826,7 +934,7 @@ function libShare(type, id, title) {
 		'<div class="lib-share-done d-none"><div class="input-group input-group-sm mb-2"><input type="text" class="form-control lib-share-url" readonly aria-label="' + _t('Link') + '">' +
 		'<button type="button" class="btn btn-primary lib-share-copy"><i class="fa-solid fa-copy me-1"></i>' + _t('Copy') + '</button></div>' +
 		'<div class="small text-muted lib-share-note"></div>' +
-		'<div class="text-end mt-3"><a class="btn btn-sm btn-outline-secondary me-2" href="/api/admin/shares">' + _t('All shared links') + '</a>' +
+		'<div class="text-end mt-3"><a class="btn btn-sm btn-outline-secondary me-2" href="/admin/shares">' + _t('All shared links') + '</a>' +
 		'<button type="button" class="btn btn-sm btn-secondary lib-share-cancel">' + _t('Close') + '</button></div></div></div>';
 	wrap.appendChild(box);
 	var close = function () { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
@@ -835,14 +943,33 @@ function libShare(type, id, title) {
 	wrap.addEventListener('click', function (e) { if (e.target === wrap) { close(); } });
 	box.querySelectorAll('.lib-share-cancel').forEach(function (b) { b.addEventListener('click', close); });
 	box.querySelector('.lib-share-label').textContent = title;
+	var mode = box.querySelector('#libShareMode'), fileSelect = box.querySelector('#libShareFile');
+	function showFiles() {
+		var selected = fileSelect.value, playing = mode.value === 'player';
+		var whole = !!coll || playing && playlist;
+		box.querySelector('.lib-share-files').classList.toggle('d-none', whole);
+		box.querySelector('.lib-share-playlist').classList.toggle('d-none', !(playing && playlist));
+		fileSelect.disabled = whole;
+		if (whole) { return; }
+		fileSelect.replaceChildren();
+		if (!playing) { fileSelect.add(new Option(_t('All files'), '')); }
+		files.forEach(function (file) {
+			if (!playing || file.playable) { fileSelect.add(new Option(file.label, file.id)); }
+		});
+		if ([].some.call(fileSelect.options, function (o) { return o.value === selected; })) { fileSelect.value = selected; }
+	}
+	mode.addEventListener('change', showFiles);
+	showFiles();
 	var sel = box.querySelector('#libShareExpires'), date = box.querySelector('#libShareDate');
 	sel.addEventListener('change', function () { date.classList.toggle('d-none', sel.value !== 'date'); if (sel.value === 'date') { date.focus(); } });
 	box.querySelector('.lib-share-create').addEventListener('click', function () {
 		var pw = box.querySelector('#libSharePassword').value;
 		var expires = sel.value === 'date' ? date.value : sel.value;
 		if (!expires) { date.classList.add('is-invalid'); return; }
-		var form = new URLSearchParams({ type: type, id: String(id), expires: expires, password: pw, csrf_token: libCsrf });
-		fetch('/api/admin/shares/create', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+		var form = new URLSearchParams({ type: type, id: String(id), expires: expires, password: pw, mode: mode.value, csrf_token: libCsrf });
+		if (!fileSelect.disabled) { form.set('file_id', fileSelect.value); }
+		if (coll) { form.set('collection', String(coll.collection)); form.set('group', coll.group); }
+		fetch('/admin/shares/create', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
 			.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 			.then(function (d) {
 				box.querySelector('.lib-share-form').classList.add('d-none');
@@ -851,7 +978,7 @@ function libShare(type, id, title) {
 				url.value = d.url;
 				url.select();
 				box.querySelector('.lib-share-note').textContent = _tf('Works until %s', new Date(d.expires * 1000).toLocaleString()) +
-					(pw ? ' · ' + _t('with password') : ' · ' + _t('anyone with the link can download'));
+					(pw ? ' · ' + _t('with password') : '');
 			})
 			.catch(function (e) { libNotify('error', _t('No link created: ') + e.message); });
 	});
@@ -888,7 +1015,7 @@ function libDeletePart(part, type, id, withFiles, btn) {
 		: (part === 'episode' ? _t('Remove this episode from the list?') : _t('Remove this file from the list?')) + _t(' Files on disk are kept.');
 	confirmAction(_t('Please confirm'), msg, function () {
 		var form = new URLSearchParams({ part: part, type: type, id: id, files: withFiles ? '1' : '0', csrf_token: libCsrf });
-		fetch('/api/admin/library/delete-part', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+		fetch('/library/delete-part', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
 			.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 			.then(function (d) {
 				var row = btn && btn.closest('tr');
@@ -905,7 +1032,7 @@ function libDelete(type, id, withFiles, exclude) {
 		(exclude ? _t(' The lists of this media group won\'t add it again.') : '');
 	confirmAction(_t('Please confirm'), msg, function () {
 		var form = new URLSearchParams({ type: type, id: id, files: withFiles ? '1' : '0', exclude: exclude ? '1' : '0', csrf_token: libCsrf });
-		fetch('/api/admin/library/delete', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+		fetch('/library/delete', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
 			.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 			.then(function (d) {
 				bootstrap.Modal.getOrCreateInstance(document.getElementById('libModal')).hide();

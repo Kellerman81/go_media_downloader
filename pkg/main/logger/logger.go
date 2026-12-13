@@ -188,6 +188,7 @@ func InitLogger(config Config) {
 	}
 
 	mediaLogRotation = config
+	providerLogsOn.Store(true)
 
 	// Web request logging goes to its own file only (not stdout, downloader.log,
 	// or errors.log).

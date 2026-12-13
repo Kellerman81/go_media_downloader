@@ -2,14 +2,18 @@ package api
 
 import (
 	"archive/zip"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -88,7 +92,7 @@ func sharePhotosPage(c *gin.Context, s *database.ShareLink) {
 		return
 	}
 
-	base := "/api/share/" + s.Token
+	base := "/share/" + s.Token
 	q := sel.query()
 	total := photoCount(q)
 
@@ -136,7 +140,8 @@ func sharePhotosPage(c *gin.Context, s *database.ShareLink) {
 				) + ", phAdmin = false, phDownload = " + strconv.FormatBool(
 					sel.Allowed,
 				) +
-					", phNoInfo = true, phFilterable = false, phCsrf = '', phGroup = '';\n" + photosJS,
+					", phNoInfo = " + strconv.FormatBool(!sel.Feedback) + ", phInteract = " + strconv.FormatBool(sel.Feedback) +
+					", phFilterable = false, phCsrf = '', phGroup = '';\n" + photosJS,
 			),
 		),
 	}), html.StyleEl(gomponents.Raw(photosCSS)), html.Script(gomponents.Raw(trJS)),
@@ -163,7 +168,7 @@ func HandleSharePhotoGrid(c *gin.Context) {
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
-	_ = renderPhotoGrid(q, "/api/share/"+s.Token, c.Query("prev")).Render(c.Writer)
+	_ = renderPhotoGrid(q, "/share/"+s.Token, c.Query("prev")).Render(c.Writer)
 }
 
 // HandleSharePhotoThumb, HandleSharePhotoView and HandleSharePhotoOriginal
@@ -186,13 +191,18 @@ func HandleSharePhotoOriginal(c *gin.Context) {
 		return
 	}
 
-	if !sel.Allowed || !photoFileExists(p) {
+	// play=1: a video for the viewer, shown like the pictures without the
+	// download right.
+	play := c.Query("play") == "1" && photos.IsVideo(p.Location)
+	if !sel.Allowed && !play || !photoFileExists(p) {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return
 	}
 
-	c.Header("Content-Disposition", attachment(filepath.Base(p.Location)))
+	if !play {
+		c.Header("Content-Disposition", attachment(filepath.Base(p.Location)))
+	}
 	c.File(p.Location)
 }
 
@@ -206,14 +216,6 @@ func sharePhotosZip(c *gin.Context, s *database.ShareLink) {
 		return
 	}
 
-	q := sel.query()
-	where, args := q.where()
-	rows := database.StructscanT[database.Picture](
-		false,
-		0,
-		"select "+photoColumns+" from pictures p where "+where+q.order(),
-		args...)
-
 	done, ok := shareDownloadGuard(c, s, "all")
 	if !ok {
 		return
@@ -221,8 +223,21 @@ func sharePhotosZip(c *gin.Context, s *database.ShareLink) {
 
 	defer done()
 
+	writePhotoZip(c, sel.query(), s.Title)
+}
+
+// writePhotoZip sends the pictures of a query as one ZIP named after the
+// title (stored, in folders by album).
+func writePhotoZip(c *gin.Context, q photoQuery, title string) {
+	where, args := q.where()
+	rows := database.StructscanT[database.Picture](
+		false,
+		0,
+		"select "+photoColumns+" from pictures p where "+where+q.order(),
+		args...)
+
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", attachment(logger.StringToSlug(s.Title)+".zip"))
+	c.Header("Content-Disposition", attachment(logger.StringToSlug(title)+".zip"))
 	c.Status(http.StatusOK)
 
 	zw := zip.NewWriter(c.Writer)
@@ -250,4 +265,129 @@ func sharePhotosZip(c *gin.Context, s *database.ShareLink) {
 	}
 
 	zw.Close()
+}
+
+// shareVisitorCookie keeps a share link visitor's random id (likes and
+// comments are once per visitor, as on the public albums).
+const shareVisitorCookie = "gmd_sv"
+
+// shareVoter is the key of a share link visitor's likes and comments:
+// "share:<link id>:<random id>"; "" for one without the cookie unless
+// create sets it.
+func shareVoter(c *gin.Context, s *database.ShareLink, create bool) string {
+	v, err := c.Cookie(shareVisitorCookie)
+	if _, herr := hex.DecodeString(v); err != nil || len(v) != 32 || herr != nil {
+		if !create {
+			return ""
+		}
+
+		b := make([]byte, 16)
+		_, _ = rand.Read(b)
+		v = hex.EncodeToString(b)
+
+		c.SetSameSite(http.SameSiteLaxMode)
+		c.SetCookie(shareVisitorCookie, v, 365*24*3600, "/share/", "", c.Request.TLS != nil, true)
+	}
+
+	return "share:" + strconv.FormatUint(uint64(s.ID), 10) + ":" + v
+}
+
+// shareVoterLink is the share link id of a shareVoter key, 0 for others.
+func shareVoterLink(visitor string) uint {
+	rest, ok := strings.CutPrefix(visitor, "share:")
+	if !ok {
+		return 0
+	}
+
+	id, _, _ := strings.Cut(rest, ":")
+	n, _ := strconv.ParseUint(id, 10, 64)
+
+	return uint(n)
+}
+
+// sharedFeedbackPhoto is the request's picture of a link that allows
+// likes and comments.
+func sharedFeedbackPhoto(c *gin.Context) (*database.Picture, *database.ShareLink, bool) {
+	p, sel, ok := sharedPhotoOf(c)
+	if !ok {
+		return nil, nil, false
+	}
+
+	if !sel.Feedback {
+		c.JSON(http.StatusForbidden, gin.H{"error": t("Likes and comments are off here.")})
+
+		return nil, nil, false
+	}
+
+	s, _ := shareOf(c)
+
+	return p, s, s != nil
+}
+
+// HandleSharePhotoInfo answers a shared picture's likes and comments (the
+// link shows no other details).
+func HandleSharePhotoInfo(c *gin.Context) {
+	p, s, ok := sharedFeedbackPhoto(c)
+	if !ok {
+		return
+	}
+
+	pub := publicInteractOf(p.ID, shareVoter(c, s, true))
+
+	c.JSON(http.StatusOK, publicPhotoInfo{ID: p.ID, Tags: make([]photoInfoTag, 0), Public: &pub})
+}
+
+// HandleSharePhotoVote likes or dislikes a shared picture (POST value,
+// token).
+func HandleSharePhotoVote(c *gin.Context) {
+	p, s, ok := sharedFeedbackPhoto(c)
+	if !ok {
+		return
+	}
+
+	publicVote(c, p.ID, shareVoter(c, s, false))
+}
+
+// HandleSharePhotoComment stores a visitor's comment on a shared picture
+// (POST name, text, token; website is the field only bots fill).
+func HandleSharePhotoComment(c *gin.Context) {
+	p, s, ok := sharedFeedbackPhoto(c)
+	if !ok {
+		return
+	}
+
+	voter := shareVoter(c, s, false)
+	if voter == "" || !publicTokenValid(c.PostForm("token"), voter, publicCommentMinAge, time.Now()) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": t("Reload the page and try again.")})
+
+		return
+	}
+
+	if c.PostForm("website") != "" {
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+
+		return
+	}
+
+	name, text := strings.TrimSpace(c.PostForm("name")), strings.TrimSpace(c.PostForm("text"))
+	if msg := publicCommentText(name, text); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+
+		return
+	}
+
+	if !publicCommentLimit.allow(c.ClientIP(), time.Now()) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": t("Too many comments; try again later.")})
+
+		return
+	}
+
+	cm := database.PictureComment{PictureID: p.ID, Name: name, Text: text, Visitor: voter}
+	if err := database.AddPictureComment(&cm); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

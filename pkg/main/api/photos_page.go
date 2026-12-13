@@ -1,19 +1,23 @@
 package api
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
 	"maragu.dev/gomponents/html"
 )
 
-// PhotosPage is the Photos page (/admin/photos?group=...).
+// PhotosPage is the Photos page (/photos?group=...).
 func PhotosPage(c *gin.Context) {
 	acc := accessOf(c)
 	groups := photoGroups(acc)
@@ -57,26 +61,23 @@ func PhotosPage(c *gin.Context) {
 		renderEnhancedPageHeader(
 			"fa-solid fa-images",
 			t("Photos"),
-			t("Browse the pictures of your picture folders by date, album, place, person and tag."),
+			t("Browse the pictures of your picture folders by date, folder, album, place, person and tag."),
 		),
 		content,
-		html.Script(
-			gomponents.Raw(
-				"var phCsrf = "+jsString(
-					getCSRFToken(c),
-				)+", phAdmin = "+strconv.FormatBool(
-					acc.Admin(),
-				)+
-					", phDownload = "+strconv.FormatBool(
-					acc.CanDownload(),
-				)+", phShare = "+strconv.FormatBool(
-					acc.Admin() || acc.CanShare(),
-				)+
-					", phGroup = "+jsString(
-					q.Group,
-				)+";\n"+ctxMenuJS+photosJS+photoMenuJS,
-			),
-		),
+		photoPageScript(c, acc, q.Group),
+	))
+}
+
+// photoPageScript is the script of the Photos page and the diary: the
+// grid, the viewer and the picture menu.
+func photoPageScript(c *gin.Context, acc *userAccess, group string) gomponents.Node {
+	return html.Script(gomponents.Raw(
+		"var phCsrf = " + jsString(getCSRFToken(c)) +
+			", phAdmin = " + strconv.FormatBool(acc.Admin()) +
+			", phDownload = " + strconv.FormatBool(acc.CanDownload()) +
+			", phCanShare = " + strconv.FormatBool(acc.Admin() || acc.CanShare()) +
+			", phPublicOn = " + strconv.FormatBool(photoPublicOn() && (acc.Admin() || acc.CanShare())) +
+			", phGroup = " + jsString(group) + ";\n" + ctxMenuJS + photosJS + photoMenuJS,
 	))
 }
 
@@ -86,7 +87,7 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 		tabs = append(tabs, pageTab{
 			icon:   "fa-images",
 			label:  collectionDisplayName(config.GetSettingsPicture(g), g),
-			href:   "/api/admin/photos?group=" + url.QueryEscape(g),
+			href:   "/photos?group=" + url.QueryEscape(g),
 			active: g == q.Group,
 		})
 	}
@@ -122,14 +123,21 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 		)
 	}
 
+	byNodes := make([]gomponents.Node, 0, 3)
+	for _, b := range [][2]string{{"", t("By month")}, {"week", t("By week")}, {"day", t("By day")}} {
+		byNodes = append(byNodes, html.Option(html.Value(b[0]), gomponents.If(b[0] == q.By, html.Selected()), gomponents.Text(b[1])))
+	}
+
 	return gomponents.Group([]gomponents.Node{
 		// The groups above the panel with the filters and the grid.
 		renderLinkTabs(t("Picture groups"), tabs, gomponents.Group([]gomponents.Node{
 			html.Form(html.ID("phForm"), html.Class("card border-0 shadow-sm mb-3"),
-				hx.Get("/api/admin/photos/grid"), hx.Target("#phGrid"), hx.PushURL("false"),
+				hx.Get("/photos/grid"), hx.Target("#phGrid"), hx.PushURL("false"),
 				hx.Trigger("input delay:350ms from:#phSearch, change"),
 				gomponents.Attr("onsubmit", "return false"),
 				html.Input(html.Type("hidden"), html.Name("group"), html.Value(q.Group)),
+				html.Input(html.Type("hidden"), html.Name("country"), html.ID("phCountry"), html.Value(q.Country)),
+				html.Input(html.Type("hidden"), html.Name("area"), html.ID("phArea"), html.Value(areaValue(q.Area))),
 				html.Div(html.Class("card-body"),
 					html.Div(
 						html.Class("d-flex flex-wrap gap-2 align-items-center"),
@@ -160,7 +168,7 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 						),
 						sel(
 							"folder",
-							t("All albums"),
+							t("All folders"),
 							q.Folder,
 							facets["folder"],
 							photoFolderLabel,
@@ -184,6 +192,14 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 							gomponents.Attr("aria-label", t("Sort")),
 							gomponents.Group(sortNodes),
 						),
+						html.Select(
+							html.Class("form-select form-select-sm ph-filter-sel"),
+							html.Style("width:auto"),
+							html.Name("by"),
+							gomponents.Attr("aria-label", t("Group by")),
+							html.Title(t("Headings per month, week or day (when sorted by date)")),
+							gomponents.Group(byNodes),
+						),
 						html.Input(
 							html.Class("btn-check"),
 							html.Type("checkbox"),
@@ -199,6 +215,14 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 								html.Class("fa-solid fa-star me-1"),
 							),
 							gomponents.Text(t("Favorites")),
+						),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-sm btn-outline-secondary text-nowrap"),
+							html.Title(t("Clear the search and all filters, and sort by the default again")),
+							gomponents.Attr("onclick", "phResetFilters()"),
+							html.I(html.Class("fa-solid fa-filter-circle-xmark me-1")),
+							gomponents.Text(t("Reset filters")),
 						),
 					),
 					html.Div(
@@ -218,6 +242,49 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 							html.Title(t("Picture size")),
 						),
 						html.I(html.Class("fa-solid fa-image text-muted")),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-sm btn-outline-secondary ms-2"),
+							html.ID("phGeoBtn"),
+							gomponents.Attr("onclick", "phGeoToggle()"),
+							gomponents.Attr("aria-pressed", "false"),
+							html.Title(t("Show where the pictures were taken")),
+							html.I(html.Class("fa-solid fa-map-location-dot me-1")),
+							gomponents.Text(t("Map")),
+						),
+						html.A(
+							html.Class("btn btn-sm btn-outline-secondary"),
+							html.Href("/photos/diary?group="+url.QueryEscape(q.Group)),
+							html.Title(t("The days with notes")),
+							html.I(html.Class("fa-solid fa-book-open me-1")),
+							gomponents.Text(t("Diary")),
+						),
+						html.A(
+							html.Class("btn btn-sm btn-outline-secondary"),
+							html.Href("/photos/albums?group="+url.QueryEscape(q.Group)),
+							html.I(html.Class("fa-solid fa-layer-group me-1")),
+							gomponents.Text(t("Albums")),
+						),
+						gomponents.If(acc.Admin(), html.A(
+							html.Class("btn btn-sm btn-outline-secondary"),
+							html.Href("/photos/galleries"),
+							html.I(html.Class("fa-solid fa-people-group me-1")),
+							gomponents.Text(t("Galleries")),
+						)),
+						html.Span(
+							html.ID("phAt"),
+							html.Class("badge rounded-pill text-bg-primary align-items-center gap-1 "+
+								map[bool]string{true: "d-none", false: "d-inline-flex"}[q.Country == "" && q.Area == nil]),
+							html.I(html.Class("fa-solid fa-location-dot")),
+							html.Span(html.Class("ph-at-label"), gomponents.Text(cmp.Or(q.Country, t("Area on the map")))),
+							html.Button(
+								html.Type("button"),
+								html.Class("btn-close btn-close-white ms-1"),
+								html.Style("font-size:.55rem"),
+								gomponents.Attr("onclick", "phGeoPick(null)"),
+								gomponents.Attr("aria-label", t("Show all places")),
+							),
+						),
 						html.Span(html.Class("flex-grow-1")),
 						gomponents.If(photoCanUpload(acc, q.Group), renderPhotoUploadButton()),
 						gomponents.If(
@@ -236,15 +303,30 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 								gomponents.Text(t("Share view")),
 							),
 						),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-sm btn-outline-secondary"),
+							gomponents.Attr("onclick", "phAlbumNew(null, document.getElementById('phForm'))"),
+							html.Title(t("Keep these filters as an album: new pictures that match appear in it")),
+							html.I(html.Class("fa-solid fa-layer-group me-1")),
+							gomponents.Text(t("Save as album")),
+						),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-sm btn-outline-secondary"),
+							gomponents.Attr("onclick", "phSelectMode(true)"),
+							html.I(
+								html.Class("fa-solid fa-check-double me-1"),
+							),
+							gomponents.Text(t("Select")),
+						),
 						gomponents.If(acc.Admin(), gomponents.Group([]gomponents.Node{
-							html.Button(
-								html.Type("button"),
+							html.A(
 								html.Class("btn btn-sm btn-outline-secondary"),
-								gomponents.Attr("onclick", "phSelectMode(true)"),
-								html.I(
-									html.Class("fa-solid fa-check-double me-1"),
-								),
-								gomponents.Text(t("Select")),
+								html.Href("/photos/feedback"),
+								html.Title(t("Comments, notes and votes on the pictures")),
+								html.I(html.Class("fa-solid fa-comments me-1")),
+								gomponents.Text(t("Feedback")),
 							),
 							html.Button(
 								html.Type("button"),
@@ -260,7 +342,7 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 								photoAIEnabled(),
 								html.A(
 									html.Class("btn btn-sm btn-outline-secondary"),
-									html.Href("/api/admin/photos/persons"),
+									html.Href("/photos/persons"),
 									html.Title(
 										t("Name the persons the AI found"),
 									),
@@ -311,11 +393,25 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 				),
 				html.Button(
 					html.Type("button"),
+					html.Class("btn btn-sm btn-light"),
+					gomponents.Attr("onclick", "phAlbumPick(phSelected())"),
+					html.I(html.Class("fa-solid fa-layer-group me-1")),
+					gomponents.Text(t("Add to album…")),
+				),
+				gomponents.If(acc.Admin(), html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-light"),
+					gomponents.Attr("onclick", "phPlaceSelected()"),
+					html.I(html.Class("fa-solid fa-location-dot me-1")),
+					gomponents.Text(t("Place…")),
+				)),
+				gomponents.If(acc.Admin() || acc.CanShare(), html.Button(
+					html.Type("button"),
 					html.Class("btn btn-sm btn-primary"),
 					gomponents.Attr("onclick", "phShare(true)"),
 					html.I(html.Class("fa-solid fa-share-nodes me-1")),
 					gomponents.Text(t("Share…")),
-				),
+				)),
 				html.Button(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-light"),
@@ -323,7 +419,8 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 					gomponents.Text(t("Done")),
 				),
 			),
-			html.Div(html.ID("phGrid"), renderPhotoGrid(q, "/api/admin/photos", "")),
+			html.Div(html.ID("phGeo"), html.Class("ph-geo rounded border mb-3 d-none")),
+			html.Div(html.ID("phGrid"), renderPhotoGrid(q, "/photos", "")),
 		})),
 		renderPhotoViewer(),
 	})
@@ -369,7 +466,7 @@ func photoFilterSelects(q photoQuery) gomponents.Node {
 	f := photoFacets(q)
 
 	return gomponents.Group([]gomponents.Node{
-		photoFilterSelect("folder", t("All albums"), q.Folder, f["folder"], photoFolderLabel, true),
+		photoFilterSelect("folder", t("All folders"), q.Folder, f["folder"], photoFolderLabel, true),
 		photoFilterSelect("year", t("All years"), q.Year, f["year"], nil, true),
 		photoFilterSelect("person", t("All persons"), q.Person, f["person"], nil, true),
 		photoFilterSelect("tag", t("All tags"), q.Tag, f["tag"], nil, true),
@@ -386,7 +483,7 @@ func photoFilterSelects(q photoQuery) gomponents.Node {
 	})
 }
 
-// HandlePhotoGrid answers a page of the grid (/admin/photos/grid).
+// HandlePhotoGrid answers a page of the grid (/photos/grid).
 func HandlePhotoGrid(c *gin.Context) {
 	q := photoQueryOf(c.Request.URL.Query())
 
@@ -399,11 +496,17 @@ func HandlePhotoGrid(c *gin.Context) {
 		return
 	}
 
+	if q.AlbumID > 0 && albumByID(accessOf(c), strconv.FormatUint(uint64(q.AlbumID), 10)) == nil {
+		c.String(http.StatusNotFound, renderAlert(t("Unknown album"), "warning"))
+
+		return
+	}
+
 	q.limitTo(accessOf(c))
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
-	_ = renderPhotoGrid(q, "/api/admin/photos", c.Query("prev")).Render(c.Writer)
+	_ = renderPhotoGrid(q, "/photos", c.Query("prev")).Render(c.Writer)
 
 	// A changed filter: the others show what is left with it.
 	if q.Page == 0 && c.GetHeader("HX-Request") != "" {
@@ -411,10 +514,11 @@ func HandlePhotoGrid(c *gin.Context) {
 	}
 }
 
-// renderPhotoGrid is a page of tiles with a header per month; the first
+// renderPhotoGrid is a page of tiles with a header per month, week or day
+// (q.By); the first
 // page starts with the count, the last tile loads the next page when it
 // scrolls into view. base is the URL prefix of thumb/view/grid (the admin
-// page or a share link); prev the month the page before ended with.
+// page or a share link); prev the heading the page before ended with.
 func renderPhotoGrid(q photoQuery, base, prev string) gomponents.Node {
 	rows := photoRows(q)
 	nodes := make([]gomponents.Node, 0, len(rows)+4)
@@ -434,54 +538,18 @@ func renderPhotoGrid(q photoQuery, base, prev string) gomponents.Node {
 		)
 	}
 
-	// Months only head the grid sorted by date.
+	// Dates only head the grid sorted by date.
 	byDate := q.Sort != "added"
 
 	for i := range rows {
 		p := &rows[i]
-		id := strconv.FormatUint(uint64(p.ID), 10)
 
-		if month := monthOf(p.TakenAt); byDate && month != prev {
-			nodes = append(
-				nodes,
-				html.Div(
-					html.Class("ph-month-head"),
-					html.Data("month", month),
-					gomponents.Text(month),
-				),
-			)
-			prev = month
+		if head := photoHeadOf(q.By, p.TakenAt); byDate && head.key != prev {
+			nodes = append(nodes, head.node())
+			prev = head.key
 		}
 
-		nodes = append(
-			nodes,
-			html.A(
-				html.Class("ph-tile"),
-				html.Href(base+"/view/"+id),
-				html.Data("id", id),
-				html.Data("taken", p.TakenAt),
-				gomponents.If(q.del != nil && q.del(p), html.Data("del", "1")),
-				gomponents.Attr("onclick", "return phOpen(this, event)"),
-				html.Img(
-					html.Src(base+"/thumb/"+id),
-					html.Alt(""),
-					gomponents.Attr("loading", "lazy"),
-					gomponents.Attr("decoding", "async"),
-				),
-				gomponents.If(p.Favorite, html.I(html.Class("fa-solid fa-star ph-fav"))),
-				html.Span(html.Class("ph-check"), html.I(html.Class("fa-solid fa-check"))),
-				// The picture's menu (the Photos page, not a shared link's).
-				gomponents.If(base == "/api/admin/photos", html.Button(
-					html.Type("button"),
-					html.Class("gmd-more"),
-					html.Title(t("More")),
-					gomponents.Attr("aria-label", t("More")),
-					gomponents.Attr("aria-haspopup", "menu"),
-					gomponents.Attr("onclick", "phMenuButton(this, event)"),
-					html.I(html.Class("fa-solid fa-ellipsis-vertical")),
-				)),
-			),
-		)
+		nodes = append(nodes, renderPhotoTile(q, base, p))
 	}
 
 	if len(rows) == photoPageSize {
@@ -514,9 +582,102 @@ func renderPhotoGrid(q photoQuery, base, prev string) gomponents.Node {
 	return html.Div(html.Class("ph-grid"), gomponents.Group(nodes))
 }
 
+// renderPhotoTile is a picture of the grid: it opens the viewer, and
+// selects in select mode.
+func renderPhotoTile(q photoQuery, base string, p *database.Picture) gomponents.Node {
+	id := strconv.FormatUint(uint64(p.ID), 10)
+	previewID := id
+	if revision := photos.PreviewRevision(p.Location); revision != "" {
+		previewID += "?v=" + revision
+	}
+
+	video := photos.IsVideo(p.Location)
+	// Live photos play their clip on the Photos page (not on share links).
+	live := !video && base == "/photos" && photos.LiveClip(p.Location) != ""
+
+	return html.A(
+		html.Class("ph-tile"),
+		html.Href(base+"/view/"+previewID),
+		html.Data("id", id),
+		html.Data("taken", p.TakenAt),
+		gomponents.If(video, html.Data("video", "1")),
+		gomponents.If(live, html.Data("live", "1")),
+		gomponents.If(q.del != nil && q.del(p), html.Data("del", "1")),
+		gomponents.Attr("onclick", "return phOpen(this, event)"),
+		html.Img(
+			html.Src(base+"/thumb/"+previewID),
+			html.Alt(""),
+			gomponents.Attr("loading", "lazy"),
+			gomponents.Attr("decoding", "async"),
+		),
+		gomponents.If(p.Favorite, html.I(html.Class("fa-solid fa-star ph-fav"))),
+		gomponents.If(video, html.Span(html.Class("ph-kind"), html.I(html.Class("fa-solid fa-play")))),
+		gomponents.If(live, html.Span(html.Class("ph-kind"), gomponents.Text("LIVE"))),
+		html.Span(html.Class("ph-check"), html.I(html.Class("fa-solid fa-check"))),
+		// The picture's menu (the Photos page, not a shared link's).
+		gomponents.If(base == "/photos", html.Button(
+			html.Type("button"),
+			html.Class("gmd-more"),
+			html.Title(t("More")),
+			gomponents.Attr("aria-label", t("More")),
+			gomponents.Attr("aria-haspopup", "menu"),
+			gomponents.Attr("onclick", "phMenuButton(this, event)"),
+			html.I(html.Class("fa-solid fa-ellipsis-vertical")),
+		)),
+	)
+}
+
 // photoGridExtra are parameters a grid URL needs besides the query (none
 // for the Photos page; share links pass their own).
 var photoGridExtra = func(photoQuery) map[string]string { return nil }
+
+// photoHead is the date heading of a picture in the grid.
+type photoHead struct {
+	by   string // month (""), week or day
+	key  string // 2026-11, the week's Monday 2026-11-23, or 2026-11-28
+	week int    // ISO week number
+}
+
+func photoHeadOf(by, taken string) photoHead {
+	switch by {
+	case "day":
+		if len(taken) >= 10 {
+			return photoHead{by: by, key: taken[:10]}
+		}
+	case "week":
+		if d, err := time.Parse(time.DateOnly, firstN(taken, 10)); err == nil {
+			_, w := d.ISOWeek()
+			monday := d.AddDate(0, 0, -((int(d.Weekday()) + 6) % 7))
+
+			return photoHead{by: by, key: monday.Format(time.DateOnly), week: w}
+		}
+	}
+
+	return photoHead{key: monthOf(taken)}
+}
+
+// node is the heading; the page's script writes it in its language
+// (phMonths).
+func (h photoHead) node() gomponents.Node {
+	attr := html.Data("month", h.key)
+
+	switch h.by {
+	case "day":
+		attr = html.Data("day", h.key)
+	case "week":
+		attr = gomponents.Group([]gomponents.Node{html.Data("week", h.key), html.Data("weeknum", strconv.Itoa(h.week))})
+	}
+
+	return html.Div(html.Class("ph-month-head"), attr, gomponents.Text(h.key))
+}
+
+func firstN(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+
+	return s
+}
 
 // monthOf is "2026-11" of "2026-11-28 10:00:00".
 func monthOf(taken string) string {
@@ -547,7 +708,12 @@ func renderPhotoViewer() gomponents.Node {
 		gomponents.Attr("aria-label", t("Picture")),
 		html.Div(
 			html.Class("ph-stage"),
-			html.Img(html.Class("ph-img"), html.Alt("")),
+			html.Div(html.Class("ph-photo-scroll"),
+				html.Div(html.Class("ph-photo-frame"), html.Img(html.Class("ph-img"), html.Alt(""))),
+			),
+			html.Video(html.Class("ph-video d-none"), gomponents.Attr("controls"), gomponents.Attr("playsinline"),
+				gomponents.Attr("disablepictureinpicture"), gomponents.Attr("controlslist", "nopictureinpicture"),
+				gomponents.Attr("preload", "metadata")),
 			html.Div(html.Class("ph-loading spinner-border text-light d-none")),
 			html.Button(
 				html.Type("button"),
@@ -566,8 +732,22 @@ func renderPhotoViewer() gomponents.Node {
 			html.Div(html.Class("ph-top"),
 				html.Div(html.Class("ph-title text-truncate")),
 				html.Div(
-					html.Class("d-flex gap-1"),
+					html.Class("d-flex flex-wrap justify-content-end gap-1"),
 					btn("ph-play", "fa-play", t("Slideshow (Space)")),
+					html.Button(
+						html.Type("button"),
+						html.Class("btn btn-sm ph-tbtn ph-livebtn d-none"),
+						html.Title(t("Play the live photo (L)")),
+						gomponents.Attr("aria-label", t("Play the live photo (L)")),
+						gomponents.Text("LIVE"),
+					),
+					html.Button(
+						html.Type("button"),
+						html.Class("btn btn-sm ph-tbtn ph-cast d-none"),
+						html.Title(t("Show on a Chromecast")),
+						gomponents.Attr("aria-label", t("Show on a Chromecast")),
+						html.I(html.Class("fa-brands fa-chromecast")),
+					),
 					btn("ph-favbtn", "fa-star", t("Favorite (F)")),
 					btn("ph-sharebtn", "fa-share-nodes", t("Share this picture")),
 					html.A(
@@ -576,6 +756,9 @@ func renderPhotoViewer() gomponents.Node {
 						gomponents.Attr("download"),
 						html.I(html.Class("fa-solid fa-download")),
 					),
+					btn("ph-rotate-left", "fa-rotate-left", t("Rotate left")),
+					btn("ph-rotate-right", "fa-rotate-right", t("Rotate right")),
+					html.Span(html.Class("ph-topvotes d-none")),
 					btn("ph-infobtn", "fa-circle-info", t("Details (I)")),
 					btn("ph-delbtn d-none", "fa-trash", t("Delete this picture")),
 					btn("ph-close", "fa-xmark", t("Close (Esc)")),

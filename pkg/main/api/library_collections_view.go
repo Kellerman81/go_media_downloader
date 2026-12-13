@@ -95,7 +95,7 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 			html.Div(
 				html.Class("lib-cover"),
 				html.Img(
-					html.Src("/api/admin/library/cover/movie/"+first),
+					html.Src("/library/cover/movie/"+first),
 					html.Alt(""),
 					gomponents.Attr("loading", "lazy"),
 				),

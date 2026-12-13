@@ -105,9 +105,9 @@ type Dbserie struct {
 	Language        string    `comment:"Primary series language"       displayname:"Primary Language"`
 	Genre           string    `comment:"Series genre classification"   displayname:"Genre Category"`
 	Overview        string    `comment:"Series plot summary"           displayname:"Plot Summary"`
-	Rating          string    `comment:"Content rating level"          displayname:"Content Rating"`
-	Siterating      string    `comment:"External site rating"          displayname:"User Rating"`
-	SiteratingCount string    `comment:"Rating vote count"             displayname:"Rating Votes"        db:"siterating_count"`
+	Rating          string    `comment:"User rating from Trakt or TVmaze (0-10)" displayname:"User Rating"`
+	Siterating      string    `comment:"Site rating from TheTVDB (0-10)" displayname:"Site Rating"`
+	SiteratingCount string    `comment:"Number of TheTVDB votes"   displayname:"Site Rating Votes"   db:"siterating_count"`
 	Slug            string    `comment:"URL friendly identifier"       displayname:"URL Slug"`
 	ImdbID          string    `comment:"IMDB database identifier"      displayname:"IMDB Identifier"     db:"imdb_id"`
 	FreebaseMID     string    `comment:"Freebase machine identifier"   displayname:"Freebase Machine ID" db:"freebase_m_id"`

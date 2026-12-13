@@ -16,9 +16,9 @@
         "version": "1.0"
     },
     "paths": {
-        "/api/admin": {
+        "/admin": {
             "get": {
-                "description": "Returns the dashboard of the web interface as HTML; opens the setup wizard while the configuration still has its initial placeholders. Web interface only: needs a login session cookie from /api/login and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.",
+                "description": "Returns the dashboard of the web interface as HTML; opens the setup wizard while the configuration still has its initial placeholders. Web interface only: needs a login session cookie from /login and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.",
                 "tags": [
                     "web-only"
                 ],
@@ -39,9 +39,9 @@
                 }
             }
         },
-        "/api/admin/statistics": {
+        "/admin/statistics": {
             "get": {
-                "description": "Returns the statistics dashboard of the web interface as HTML. Web interface only: needs a login session cookie from /api/login and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.",
+                "description": "Returns the statistics dashboard of the web interface as HTML. Web interface only: needs a login session cookie from /login and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.",
                 "produces": [
                     "text/html"
                 ],
@@ -65,9 +65,9 @@
                 }
             }
         },
-        "/api/admin/table/{name}/delete/{index}": {
+        "/admin/table/{name}/delete/{index}": {
             "post": {
-                "description": "Deletes a row of a database table from the web interface's table editor. Web interface only: needs a login session cookie from /api/login plus the session's CSRF token (X-CSRF-Token header), and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.",
+                "description": "Deletes a row of a database table from the web interface's table editor. Web interface only: needs a login session cookie from /login plus the session's CSRF token (X-CSRF-Token header), and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.",
                 "tags": [
                     "web-only"
                 ],
@@ -104,9 +104,9 @@
                 }
             }
         },
-        "/api/admin/table/{name}/insert": {
+        "/admin/table/{name}/insert": {
             "post": {
-                "description": "Inserts a row into a database table from the web interface's table editor (form or JSON). Web interface only: needs a login session cookie from /api/login plus the session's CSRF token (X-CSRF-Token header), and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.",
+                "description": "Inserts a row into a database table from the web interface's table editor (form or JSON). Web interface only: needs a login session cookie from /login plus the session's CSRF token (X-CSRF-Token header), and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.",
                 "tags": [
                     "web-only"
                 ],
@@ -146,9 +146,9 @@
                 }
             }
         },
-        "/api/admin/table/{name}/update/{index}": {
+        "/admin/table/{name}/update/{index}": {
             "post": {
-                "description": "Updates a row of a database table from the web interface's table editor. Web interface only: needs a login session cookie from /api/login plus the session's CSRF token (X-CSRF-Token header), and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.",
+                "description": "Updates a row of a database table from the web interface's table editor. Web interface only: needs a login session cookie from /login plus the session's CSRF token (X-CSRF-Token header), and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.",
                 "tags": [
                     "web-only"
                 ],
@@ -2636,6 +2636,446 @@
                         "description": "Missing cache key",
                         "schema": {
                             "$ref": "#/definitions/api.Jsonbadrequest"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or wrong apikey",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/comics": {
+            "get": {
+                "description": "The comics of the database (dbcomics), paged.",
+                "tags": [
+                    "comics · data"
+                ],
+                "summary": "List comics (metadata)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Rows per page",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order by",
+                        "name": "order",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "API key: the webapikey setting from [general] in config.toml",
+                        "name": "apikey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or wrong apikey",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/comics/job/{job}": {
+            "get": {
+                "tags": [
+                    "comics · jobs"
+                ],
+                "summary": "Run a job for all comic groups",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Job",
+                        "name": "job",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "API key: the webapikey setting from [general] in config.toml",
+                        "name": "apikey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or wrong apikey",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/comics/job/{job}/{name}": {
+            "get": {
+                "tags": [
+                    "comics · jobs"
+                ],
+                "summary": "Run a job for a comic group",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Job",
+                        "name": "job",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Media group name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "API key: the webapikey setting from [general] in config.toml",
+                        "name": "apikey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or wrong apikey",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/comics/list/{name}": {
+            "get": {
+                "description": "The list entries (comics) of a list, paged.",
+                "tags": [
+                    "comics · data"
+                ],
+                "summary": "List the comics of a list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "List name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "API key: the webapikey setting from [general] in config.toml",
+                        "name": "apikey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or wrong apikey",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/comics/refresh/{id}": {
+            "get": {
+                "description": "Looks the series of a comic (dbcomic id) up again on Comic Vine and AniList.",
+                "tags": [
+                    "comics · jobs"
+                ],
+                "summary": "Refresh a comic",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "dbcomic id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "API key: the webapikey setting from [general] in config.toml",
+                        "name": "apikey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or wrong apikey",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/comics/rss/search/list/{group}": {
+            "get": {
+                "tags": [
+                    "comics · search"
+                ],
+                "summary": "Preview the RSS releases of a comic group",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Media group name",
+                        "name": "group",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "API key: the webapikey setting from [general] in config.toml",
+                        "name": "apikey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or wrong apikey",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/comics/search/history/clear/{name}": {
+            "get": {
+                "tags": [
+                    "comics · search"
+                ],
+                "summary": "Clear the download history of a comic group",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Media group or list name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "API key: the webapikey setting from [general] in config.toml",
+                        "name": "apikey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or wrong apikey",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/comics/search/history/clearid/{id}": {
+            "get": {
+                "tags": [
+                    "comics · search"
+                ],
+                "summary": "Clear the download history of a comic entry",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Comic entry id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "API key: the webapikey setting from [general] in config.toml",
+                        "name": "apikey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or wrong apikey",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/comics/search/list/{id}": {
+            "get": {
+                "tags": [
+                    "comics · search"
+                ],
+                "summary": "Search the releases of a comic entry",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Comic entry id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "API key: the webapikey setting from [general] in config.toml",
+                        "name": "apikey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or wrong apikey",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/comics/search/missing/{name}": {
+            "get": {
+                "tags": [
+                    "comics · search"
+                ],
+                "summary": "Search the missing comics of a group",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Media group or list name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "API key: the webapikey setting from [general] in config.toml",
+                        "name": "apikey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or wrong apikey",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/comics/{id}": {
+            "delete": {
+                "description": "Removes a list entry (comic) and its file rows; the files stay on disk.",
+                "tags": [
+                    "comics · data"
+                ],
+                "summary": "Delete a comic entry",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Comic entry id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "API key: the webapikey setting from [general] in config.toml",
+                        "name": "apikey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
                         }
                     },
                     "401": {
@@ -8041,7 +8481,7 @@
         },
         "/api/series/search/id/{id}": {
             "get": {
-                "description": "Queues a search of the indexers for every episode of one series list entry and downloads the best accepted release per episode. Returns immediately; the work runs in the job queue.",
+                "description": "Queues a search of the indexers for every episode of one series list entry and downloads the best accepted release per episode. With missing=1 only the missing episodes that may be searched, season 0 only when the series searches specials. Returns immediately; the work runs in the job queue.",
                 "tags": [
                     "series · search"
                 ],
@@ -8053,6 +8493,12 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true: only the missing episodes the scheduled search would take (not dont_search, specials only with search_specials)",
+                        "name": "missing",
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -8575,7 +9021,7 @@
         },
         "/api/statistics": {
             "get": {
-                "description": "Returns all statistics in one response: movies, series, music, books, audiobooks, storage, HTTP requests, workers and system. Gathered with a 30 second limit.",
+                "description": "Returns all statistics in one response: movies, series, music, books, audiobooks, storage, HTTP requests, workers and system. Gathered with a 30 second limit. Storage is the last scan of the media folders, which runs in the background: a new one starts when there is none or it is older than an hour, and scanning is set while it runs.",
                 "produces": [
                     "application/json"
                 ],
@@ -9456,6 +9902,9 @@
                 "books": {
                     "$ref": "#/definitions/api.MediaLibraryStats"
                 },
+                "comics": {
+                    "$ref": "#/definitions/api.MediaLibraryStats"
+                },
                 "http": {
                     "$ref": "#/definitions/api.HTTPStatistics"
                 },
@@ -9482,6 +9931,10 @@
         "api.PathStatistic": {
             "type": "object",
             "properties": {
+                "error": {
+                    "description": "Error is why the path couldn't be walked (missing, no access);\nUnreadable counts the entries below it that couldn't be read.",
+                    "type": "string"
+                },
                 "file_count": {
                     "type": "integer"
                 },
@@ -9495,6 +9948,9 @@
                     "type": "string"
                 },
                 "total_size": {
+                    "type": "integer"
+                },
+                "unreadable": {
                     "type": "integer"
                 }
             }
@@ -9582,8 +10038,22 @@
                     }
                 },
                 "partial": {
-                    "description": "Partial is set when at least one path walk hit the request deadline,\nso the counts are lower bounds.",
+                    "description": "Partial is set when at least one path walk hit the scan's time limit,\nso the counts are lower bounds.",
                     "type": "boolean"
+                },
+                "scanned_at": {
+                    "description": "ScannedAt is when the scan finished (zero: never scanned since the\nstart); Took how long it ran.",
+                    "type": "string"
+                },
+                "scanned_files": {
+                    "type": "integer"
+                },
+                "scanning": {
+                    "description": "Scanning is set while a scan runs; ScannedFiles counts its media\nfiles so far.",
+                    "type": "boolean"
+                },
+                "took_ns": {
+                    "type": "string"
                 },
                 "total_file_count": {
                     "type": "integer"
@@ -9785,6 +10255,13 @@
                 "season": {
                     "type": "string"
                 },
+                "seeders": {
+                    "description": "Seeders of a torrent release, when the indexer reports them\n(SeedersKnown).",
+                    "type": "integer"
+                },
+                "seeders_known": {
+                    "type": "boolean"
+                },
                 "size": {
                     "type": "integer"
                 },
@@ -9840,6 +10317,9 @@
                     "type": "integer"
                 },
                 "nzb_book_id": {
+                    "type": "integer"
+                },
+                "nzb_comic_id": {
                     "type": "integer"
                 },
                 "nzb_episode_id": {
@@ -9961,6 +10441,24 @@
                     "description": "AcoustIDLimiterSeconds defines seconds limit for AcoustID API calls - default: 1",
                     "type": "integer"
                 },
+                "AdminContactNotifications": {
+                    "description": "AdminContactNotifications name the [[notification]] entries that pass on the accounts' messages",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "AdminUploadNotifications": {
+                    "description": "AdminUploadNotifications name the [[notification]] entries that tell the admin about uploads",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "AgeLimitShowUnrated": {
+                    "description": "AgeLimitShowUnrated lets accounts with an age limit see titles without a known rating",
+                    "type": "boolean"
+                },
                 "AudibleLimiterCalls": {
                     "description": "AudibleLimiterCalls defines calls limit for Audible API in defined seconds - 0 = built-in 1",
                     "type": "integer"
@@ -9977,6 +10475,22 @@
                     "description": "AudnexLimiterSeconds defines seconds limit for Audnex API calls - default: 1",
                     "type": "integer"
                 },
+                "BrandCSS": {
+                    "description": "BrandCSS is own CSS added to every page",
+                    "type": "string"
+                },
+                "BrandIcon": {
+                    "description": "BrandIcon is an own icon: a URL or a picture file on the server",
+                    "type": "string"
+                },
+                "BrandName": {
+                    "description": "BrandName is the name in the sidebar, titles and the installed app",
+                    "type": "string"
+                },
+                "BrandSubtitle": {
+                    "description": "BrandSubtitle is the sidebar's second line",
+                    "type": "string"
+                },
                 "CacheAutoExtend": {
                     "description": "CacheAutoExtend defines whether cache expiration will be reset on access - default: false",
                     "type": "boolean"
@@ -9988,12 +10502,39 @@
                 "CacheDuration2": {
                     "type": "integer"
                 },
+                "CacheKeepDays": {
+                    "description": "CacheKeepDays sets how long the files of a cache folder are kept",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "CastURL": {
+                    "description": "CastURL is the address a Chromecast loads the media from",
+                    "type": "string"
+                },
+                "CertificationCountry": {
+                    "description": "CertificationCountry is the country whose age ratings movies and series get",
+                    "type": "string"
+                },
+                "ComicVineKey": {
+                    "description": "ComicVineKey is a Comic Vine API key for the series' details",
+                    "type": "string"
+                },
                 "CoverCacheDir": {
                     "description": "CoverCacheDir is the folder the Library page caches covers in",
                     "type": "string"
                 },
                 "DBLogLevel": {
                     "description": "DBLogLevel defines the database log level to use, options are info or debug (not recommended) - default: info",
+                    "type": "string"
+                },
+                "DLNAURL": {
+                    "description": "DLNAURL is the address the DLNA server announces",
+                    "type": "string"
+                },
+                "DLNAUser": {
+                    "description": "DLNAUser is the account whose media groups DLNA shows",
                     "type": "string"
                 },
                 "DatabaseBackupStopTasks": {
@@ -10024,6 +10565,21 @@
                     "description": "DiscogsToken is the personal access token for Discogs API",
                     "type": "string"
                 },
+                "EmbyPathMap": {
+                    "description": "EmbyPathMap replaces MediaServerPathMap for the Emby server",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "EmbyServerURL": {
+                    "description": "EmbyServerURL is an Emby server told about imported files",
+                    "type": "string"
+                },
+                "EmbyToken": {
+                    "description": "EmbyToken is the API key for EmbyServerURL",
+                    "type": "string"
+                },
                 "EnableFileWatcher": {
                     "description": "UseGoDir                           bool     `toml:\"use_godir\"`\nConcurrentScheduler                int      `toml:\"concurrent_scheduler\"`\nEnableFileWatcher specifies whether the file watcher functionality is enabled\nWhen set to true, the application will monitor specified directories for file changes\nDefault is false",
                     "type": "boolean"
@@ -10040,6 +10596,14 @@
                     "description": "FpcalcPath specifies the path to the fpcalc executable for audio fingerprinting",
                     "type": "string"
                 },
+                "GameCoverLookups": {
+                    "description": "GameCoverLookups is how many ROMs are looked up per day",
+                    "type": "integer"
+                },
+                "GameScanHours": {
+                    "description": "GameScanHours is how often the game folders are scanned",
+                    "type": "integer"
+                },
                 "GoodreadsAPIKey": {
                     "description": "GoodreadsAPIKey is the API key for Goodreads (deprecated but still partially functional)",
                     "type": "string"
@@ -10054,6 +10618,13 @@
                 },
                 "HeadlessChromeURL": {
                     "description": "HeadlessChromeURL is the base URL of a browserless headless Chrome that\nloads the pages of chart, bestseller and htmlxpath scrapes",
+                    "type": "string"
+                },
+                "IGDBClientID": {
+                    "description": "IGDBClientID and IGDBClientSecret are a Twitch developer application",
+                    "type": "string"
+                },
+                "IGDBClientSecret": {
                     "type": "string"
                 },
                 "ITunesLimiterCalls": {
@@ -10076,6 +10647,13 @@
                     "description": "JellyfinLimiterSeconds defines seconds limit for Jellyfin API calls - default: 1",
                     "type": "integer"
                 },
+                "JellyfinPathMap": {
+                    "description": "JellyfinPathMap replaces MediaServerPathMap for the Jellyfin server",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "JellyfinServerURL": {
                     "description": "JellyfinServerURL is the Jellyfin server used as metadata and cover source",
                     "type": "string"
@@ -10086,6 +10664,10 @@
                 },
                 "JellyfinToken": {
                     "description": "JellyfinToken is the API key for JellyfinServerURL",
+                    "type": "string"
+                },
+                "KaraokeSeparationURL": {
+                    "description": "KaraokeSeparationURL is a stem-separation service for clean karaoke",
                     "type": "string"
                 },
                 "LastFMAPIKey": {
@@ -10128,6 +10710,13 @@
                     "description": "MaxDatabaseBackups defines the maximum number of database backups to retain",
                     "type": "integer"
                 },
+                "MediaServerPathMap": {
+                    "description": "MediaServerPathMap maps the app's paths to the media servers' paths",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "MediainfoPath": {
                     "description": "MediainfoPath specifies the folder containing the mediainfo executable\nUsed as an alternative to ffprobe for media analysis",
                     "type": "string"
@@ -10135,6 +10724,10 @@
                 "MetaflacPath": {
                     "description": "MetaflacPath specifies the path to the metaflac executable\nUsed for writing FLAC audio file tags",
                     "type": "string"
+                },
+                "MinFreeSpaceGB": {
+                    "description": "MinFreeSpaceGB is the space kept free on the library drives",
+                    "type": "integer"
                 },
                 "MoveBufferSizeKB": {
                     "description": "MoveBufferSizeKB defines buffer size in KB to use if file buffer copy enabled - default: 1024",
@@ -10252,6 +10845,50 @@
                     "description": "OpenLibraryLimiterSeconds defines seconds limit for OpenLibrary API calls - 0 = built-in 60",
                     "type": "integer"
                 },
+                "OpenSubtitlesAPIKey": {
+                    "description": "OpenSubtitlesAPIKey enables subtitle downloads from OpenSubtitles.com",
+                    "type": "string"
+                },
+                "OpenSubtitlesPassword": {
+                    "description": "OpenSubtitlesPassword is the password of OpenSubtitlesUser",
+                    "type": "string"
+                },
+                "OpenSubtitlesUser": {
+                    "description": "OpenSubtitlesUser is the OpenSubtitles.com account for more downloads",
+                    "type": "string"
+                },
+                "PasswordCharClasses": {
+                    "description": "PasswordCharClasses is how many kinds of characters a password needs - default: 3",
+                    "type": "integer"
+                },
+                "PasswordMinLength": {
+                    "description": "PasswordMinLength is the shortest password an account may set - default: 10",
+                    "type": "integer"
+                },
+                "PasswordResetDisabled": {
+                    "description": "PasswordResetDisabled hides \"Forgot password?\" on the login page - default: false",
+                    "type": "boolean"
+                },
+                "PhotoAIURL": {
+                    "description": "PhotoAIURL is an Immich machine-learning service for content and face tags",
+                    "type": "string"
+                },
+                "PhotoMapTiles": {
+                    "description": "PhotoMapTiles is the tile server of the photo maps.",
+                    "type": "string"
+                },
+                "PhotoPlaceLookup": {
+                    "description": "PhotoPlaceLookup names the places of GPS positions",
+                    "type": "string"
+                },
+                "PhotoPublic": {
+                    "description": "PhotoPublic allows public albums (/public/photos)",
+                    "type": "boolean"
+                },
+                "PhotoScanHours": {
+                    "description": "PhotoScanHours is how often the picture folders are scanned",
+                    "type": "integer"
+                },
                 "PlayerAudioBitrates": {
                     "description": "PlayerAudioBitrates are the audio transcoding bitrates of the Library player",
                     "type": "array",
@@ -10259,17 +10896,69 @@
                         "type": "integer"
                     }
                 },
+                "PlayerCRF": {
+                    "description": "PlayerCRF converts with a constant quality instead of a bitrate (0: off)",
+                    "type": "integer"
+                },
+                "PlayerDeinterlace": {
+                    "description": "PlayerDeinterlace is the deinterlacer of converted interlaced video",
+                    "type": "string"
+                },
+                "PlayerDeinterlaceDouble": {
+                    "description": "PlayerDeinterlaceDouble doubles the frame rate when deinterlacing",
+                    "type": "boolean"
+                },
+                "PlayerDownmixBoost": {
+                    "description": "PlayerDownmixBoost raises the volume of multichannel audio mixed down to stereo",
+                    "type": "number"
+                },
                 "PlayerHWAccel": {
                     "description": "PlayerHWAccel selects GPU encoding for player transcodes",
                     "type": "string"
                 },
                 "PlayerHWDevice": {
-                    "description": "PlayerHWDevice is the GPU render device for vaapi/qsv",
+                    "description": "PlayerHWDevice is the GPU render device for vaapi/qsv (not nvenc)",
                     "type": "string"
+                },
+                "PlayerMaxBandwidth": {
+                    "description": "PlayerMaxBandwidth caps the bandwidth of all player streams together",
+                    "type": "integer"
                 },
                 "PlayerMaxTranscodes": {
                     "description": "PlayerMaxTranscodes limits concurrent player transcodes",
                     "type": "integer"
+                },
+                "PlayerNoVideoTranscode": {
+                    "description": "PlayerNoVideoTranscode never converts the video stream",
+                    "type": "boolean"
+                },
+                "PlayerSpeedTestMinutes": {
+                    "description": "PlayerSpeedTestMinutes is how long a measured connection speed is used",
+                    "type": "integer"
+                },
+                "PlayerThreads": {
+                    "description": "PlayerThreads limits ffmpeg's threads per conversion (0: automatic)",
+                    "type": "integer"
+                },
+                "PlayerThrottleSeconds": {
+                    "description": "PlayerThrottleSeconds: the head start a conversion gets before it runs at playback speed (0: off)",
+                    "type": "integer"
+                },
+                "PlayerToneMap": {
+                    "description": "PlayerToneMap converts HDR video to SDR when it is converted",
+                    "type": "boolean"
+                },
+                "PlayerToneMapAlgorithm": {
+                    "description": "PlayerToneMapAlgorithm is the tone mapping curve",
+                    "type": "string"
+                },
+                "PlayerTranscodeDir": {
+                    "description": "PlayerTranscodeDir is the folder of the player's HLS segments",
+                    "type": "string"
+                },
+                "PlayerUpscaleSharpen": {
+                    "description": "PlayerUpscaleSharpen sharpens video the player scales up",
+                    "type": "boolean"
                 },
                 "PlayerVideoProfiles": {
                     "description": "PlayerVideoProfiles are the transcoding qualities of the Library player",
@@ -10277,6 +10966,10 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "PlayerX264Preset": {
+                    "description": "PlayerX264Preset is the x264 speed/quality preset of converted video",
+                    "type": "string"
                 },
                 "PlexDisableTLSVerify": {
                     "description": "PlexDisableTLSVerify specifies whether to disable TLS certificate verification for Plex API calls - default: false",
@@ -10290,6 +10983,13 @@
                     "description": "PlexLimiterSeconds defines seconds limit for Plex API calls - default: 1",
                     "type": "integer"
                 },
+                "PlexPathMap": {
+                    "description": "PlexPathMap replaces MediaServerPathMap for the Plex server",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "PlexServerURL": {
                     "description": "PlexServerURL is the Plex server used as metadata and cover source",
                     "type": "string"
@@ -10302,9 +11002,42 @@
                     "description": "PlexToken is the X-Plex-Token for PlexServerURL",
                     "type": "string"
                 },
+                "PublicURL": {
+                    "description": "PublicURL is the address the web interface is reached at from outside",
+                    "type": "string"
+                },
+                "RcloneConfig": {
+                    "description": "RcloneConfig is the rclone.conf with the remotes of the backup targets.",
+                    "type": "string"
+                },
+                "RclonePath": {
+                    "description": "RclonePath is the rclone executable of the backup targets.",
+                    "type": "string"
+                },
+                "RefreshMediaServers": {
+                    "description": "RefreshMediaServers tells the servers above about imported files",
+                    "type": "boolean"
+                },
+                "RegistrationEnabled": {
+                    "description": "RegistrationEnabled offers \"Request an account\" on the login page - default: false",
+                    "type": "boolean"
+                },
                 "SchedulerDisabled": {
                     "description": "SchedulerDisabled enables/disables scheduler - default false",
                     "type": "boolean"
+                },
+                "ScreenScraperDevID": {
+                    "description": "ScreenScraper identifies ROMs and supplies their covers",
+                    "type": "string"
+                },
+                "ScreenScraperDevPassword": {
+                    "type": "string"
+                },
+                "ScreenScraperPassword": {
+                    "type": "string"
+                },
+                "ScreenScraperUser": {
+                    "type": "string"
                 },
                 "SearcherSize": {
                     "description": "SearcherSize defines initial size of found entries slice - default: 5000",
@@ -10341,9 +11074,52 @@
                     "description": "SerieMetaSourceTrakt defines whether to scan Trakt for series metadata - default: false",
                     "type": "boolean"
                 },
+                "ServeAudiobookshelf": {
+                    "description": "ServeAudiobookshelf answers the Audiobookshelf API for audiobook apps.",
+                    "type": "boolean"
+                },
+                "ServeDLNA": {
+                    "description": "ServeDLNA announces a DLNA/UPnP media server in the local network",
+                    "type": "boolean"
+                },
+                "ServeJellyfin": {
+                    "description": "ServeJellyfin answers the Jellyfin API (/jellyfin) for Jellyfin apps",
+                    "type": "boolean"
+                },
+                "ServeOPDS": {
+                    "description": "ServeOPDS offers the books as OPDS catalog (/opds)",
+                    "type": "boolean"
+                },
+                "ServeSubsonic": {
+                    "description": "ServeSubsonic answers the Subsonic API (/subsonic) for music apps",
+                    "type": "boolean"
+                },
+                "ServeWebDAV": {
+                    "description": "ServeWebDAV shares the media folders read-only over WebDAV (/dav)",
+                    "type": "boolean"
+                },
+                "ServerName": {
+                    "description": "ServerName is the name the apps and devices show",
+                    "type": "string"
+                },
                 "SevenZipPath": {
                     "description": "SevenZipPath specifies the path to the 7z executable for unpacking various archive formats",
                     "type": "string"
+                },
+                "StorageCheckHours": {
+                    "description": "StorageCheckHours is how often the scheduled storage check runs",
+                    "type": "integer"
+                },
+                "StorageCriticalSpacePercent": {
+                    "type": "integer"
+                },
+                "StorageLowSpacePercent": {
+                    "description": "StorageLowSpacePercent and StorageCriticalSpacePercent are the alert thresholds",
+                    "type": "integer"
+                },
+                "SuggestionsEnabled": {
+                    "description": "SuggestionsEnabled finds movies and series to add (Suggestions page,\njob Find Suggestions daily) - default: false",
+                    "type": "boolean"
                 },
                 "TarPath": {
                     "description": "TarPath specifies the path to the tar executable for unpacking TAR archives",
@@ -10361,6 +11137,10 @@
                     "description": "TheAudioDBLimiterSeconds defines seconds limit for TheAudioDB API calls - default: 1",
                     "type": "integer"
                 },
+                "TheGamesDBKey": {
+                    "description": "TheGamesDBKey is a TheGamesDB API key for game details IGDB doesn't have",
+                    "type": "string"
+                },
                 "TheMovieDBApiKey": {
                     "description": "TheMovieDBApiKey defines API key for TMDb - get from: https://www.themoviedb.org/settings/api",
                     "type": "string"
@@ -10368,6 +11148,10 @@
                 "TheMovieDBDisableTLSVerify": {
                     "description": "TheMovieDBDisableTLSVerify disables TLS certificate verification for TheMovieDB API requests\nSetting this to true may increase performance but reduces security",
                     "type": "boolean"
+                },
+                "ThePornDBAPIKey": {
+                    "description": "ThePornDBAPIKey is the API token of ThePornDB - get one at https://theporndb.net (API Tokens)",
+                    "type": "string"
                 },
                 "TimeFormat": {
                     "description": "TimeFormat defines the time format to use, options are rfc3339, iso8601, rfc1123, rfc822, rfc850 - default: rfc3339",
@@ -10456,6 +11240,10 @@
                     "description": "UnzipPath specifies the path to the unzip executable for unpacking ZIP archives",
                     "type": "string"
                 },
+                "UploadDir": {
+                    "description": "UploadDir is the folder accounts with the upload feature put files in, one subfolder each",
+                    "type": "string"
+                },
                 "UseCronInsteadOfInterval": {
                     "description": "UseCronInsteadOfInterval defines whether to convert intervals to cron strings - default: false",
                     "type": "boolean"
@@ -10492,6 +11280,50 @@
                     "description": "UserAgent defines the User-Agent string sent with HTTP requests to external APIs - default: go-media-downloader/2.0",
                     "type": "string"
                 },
+                "UserMailNotification": {
+                    "description": "UserMailNotification names the [[notification]] that sends the accounts' update mails",
+                    "type": "string"
+                },
+                "UserPushNotification": {
+                    "description": "UserPushNotification names the [[notification]] that sends the accounts' push messages",
+                    "type": "string"
+                },
+                "WatchedAcrossGroups": {
+                    "description": "WatchedAcrossGroups shares the watched state with the same title in other groups",
+                    "type": "boolean"
+                },
+                "WatchedSyncEmbyDirection": {
+                    "description": "WatchedSyncEmbyDirection: both, import or export",
+                    "type": "string"
+                },
+                "WatchedSyncEmbyUser": {
+                    "description": "WatchedSyncEmbyUser is the Emby user whose watched state syncs",
+                    "type": "string"
+                },
+                "WatchedSyncJellyfinDirection": {
+                    "description": "WatchedSyncJellyfinDirection: both, import or export",
+                    "type": "string"
+                },
+                "WatchedSyncJellyfinUser": {
+                    "description": "WatchedSyncJellyfinUser is the Jellyfin user whose watched state syncs",
+                    "type": "string"
+                },
+                "WatchedSyncPlex": {
+                    "description": "WatchedSyncPlex syncs with the Plex server (its token's account)",
+                    "type": "boolean"
+                },
+                "WatchedSyncPlexDirection": {
+                    "description": "WatchedSyncPlexDirection: both, import (Plex to the app) or export (the app to Plex)",
+                    "type": "string"
+                },
+                "WatchedSyncTraktDirection": {
+                    "description": "WatchedSyncTraktDirection: off, both, import or export",
+                    "type": "string"
+                },
+                "WatchedSyncUser": {
+                    "description": "WatchedSyncUser is the account whose watched state syncs with Plex/Jellyfin",
+                    "type": "string"
+                },
                 "WebAPIKey": {
                     "description": "WebAPIKey defines API key for API calls - default: mysecure",
                     "type": "string"
@@ -10501,7 +11333,7 @@
                     "type": "string"
                 },
                 "WebPortalEnabled": {
-                    "description": "WebPortalEnabled enables/disables web portal - default: false",
+                    "description": "WebPortalEnabled serves the web interface (WebPortalGate) - default: true",
                     "type": "boolean"
                 },
                 "WhisperURL": {
@@ -10542,7 +11374,7 @@
                     "type": "integer"
                 },
                 "Indexedlanguages": {
-                    "description": "Indexedlanguages is an array of strings specifying the languages to use for titles\nExamples: \"DE\", \"UK\", \"US\"\nInclude '' or '\\N' for global titles\nDefault is empty array which imports all languages",
+                    "description": "Indexedlanguages is an array of strings specifying the languages to use for titles\nExamples: \"DE\", \"GB\", \"US\" (IMDb writes the United Kingdom as GB; UK is read as GB)\nInclude '' or '\\N' for global titles\nDefault is empty array which imports all languages",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -10643,6 +11475,10 @@
                     "description": "OutputAsJSON indicates if the indexer should return json instead of xml\nNot recommended since the conversion is sometimes different",
                     "type": "boolean"
                 },
+                "Protocol": {
+                    "description": "Protocol is usenet or torrent (\"\" guessed from the URL: torznab or\ntorrent in it means torrent).",
+                    "type": "string"
+                },
                 "RssEntriesloop": {
                     "description": "RssEntriesloop is the number of rss calls to make to find last processed release, default is 2",
                     "type": "integer"
@@ -10674,6 +11510,10 @@
         "config.ListsConfig": {
             "type": "object",
             "properties": {
+                "APIKey": {
+                    "description": "APIKey is the key a list service needs (Radarr/Sonarr API key,\nMyAnimeList client id, TheTVDB v4 project key)",
+                    "type": "string"
+                },
                 "ChartArtistAttribute": {
                     "description": "ChartArtistAttribute is the optional HTML attribute to extract the artist/author from (defaults to inner text)",
                     "type": "string"
@@ -10791,6 +11631,10 @@
                 },
                 "Limit": {
                     "description": "Limit is how many entries should only be processed",
+                    "type": "string"
+                },
+                "ListSync": {
+                    "description": "ListSync is which way the list syncs with the list it reads: import\n(the default), export or both.",
                     "type": "string"
                 },
                 "ListType": {
@@ -10949,6 +11793,21 @@
                     "description": "PlexUsername is the Plex username for watchlist access",
                     "type": "string"
                 },
+                "RSSImdbField": {
+                    "type": "string"
+                },
+                "RSSTitleField": {
+                    "type": "string"
+                },
+                "RSSTitleRegex": {
+                    "type": "string"
+                },
+                "RSSTvdbField": {
+                    "type": "string"
+                },
+                "RSSYearField": {
+                    "type": "string"
+                },
                 "RemoveFromList": {
                     "type": "boolean"
                 },
@@ -10988,6 +11847,14 @@
                 },
                 "URL": {
                     "description": "URL is the url of the list",
+                    "type": "string"
+                },
+                "User": {
+                    "description": "User is the account a list service reads (Kitsu, MyAnimeList user\nname; TheTVDB subscriber PIN)",
+                    "type": "string"
+                },
+                "UserAgent": {
+                    "description": "UserAgent replaces the general user_agent for this list's requests.",
                     "type": "string"
                 }
             }
@@ -11165,6 +12032,29 @@
                         }
                     ]
                 },
+                "ConvertAudio": {
+                    "description": "ConvertAudio converts imported audio files.",
+                    "type": "string"
+                },
+                "ConvertFrom": {
+                    "description": "ConvertFrom limits the conversion to these formats.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "ConvertImage": {
+                    "description": "ConvertImage converts new pictures of a picture group's upload folder.",
+                    "type": "string"
+                },
+                "ConvertOriginals": {
+                    "description": "ConvertOriginals is where the originals go after a conversion.",
+                    "type": "string"
+                },
+                "ConvertVideo": {
+                    "description": "ConvertVideo converts imported videos (convert package templates).",
+                    "type": "string"
+                },
                 "DiscoverSeriesAlbums": {
                     "description": "DiscoverSeriesAlbums enables automatic discovery of other albums in the same release\ngroup (series) when a Various Artists album is successfully imported via addFound.\nWhen false (default), only artist discovery runs; series discovery is skipped.",
                     "type": "boolean"
@@ -11242,7 +12132,7 @@
             "type": "object",
             "properties": {
                 "Addfound": {
-                    "description": "Addfound indicates if entries not already watched should be added when found",
+                    "description": "Addfound: the list import adds the entries by itself (else List Review)",
                     "type": "boolean"
                 },
                 "CfgList": {
@@ -11268,6 +12158,10 @@
                             "$ref": "#/definitions/config.SchedulerConfig"
                         }
                     ]
+                },
+                "DisplayName": {
+                    "description": "DisplayName is the list's name on the end-user pages",
+                    "type": "string"
                 },
                 "Enabled": {
                     "description": "Enabled indicates if this configuration is active",
@@ -11411,6 +12305,24 @@
                     "description": "DefaultResolution is the default resolution to assume if none was found - keep it low",
                     "type": "string"
                 },
+                "DisableDownload": {
+                    "description": "Precache selects the caches the scheduled precache job builds for this group.\nDisableDownload, DisableShare and DisableFileDelete switch these off for\nevery account (admins too); an account's own rights still apply.",
+                    "type": "boolean"
+                },
+                "DisableFileDelete": {
+                    "type": "boolean"
+                },
+                "DisableShare": {
+                    "type": "boolean"
+                },
+                "DisplayName": {
+                    "description": "DisplayName is the name the end-user pages show for the group",
+                    "type": "string"
+                },
+                "IntroVideo": {
+                    "description": "IntroVideo is a video the player shows before each video of the group.",
+                    "type": "string"
+                },
                 "IsType": {
                     "type": "integer"
                 },
@@ -11490,6 +12402,12 @@
                         "$ref": "#/definitions/config.MediaNotificationConfig"
                     }
                 },
+                "Precache": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "SearchmissingIncremental": {
                     "description": "SearchmissingIncremental is the number of entries to process in incremental missing scans",
                     "type": "integer"
@@ -11501,6 +12419,13 @@
                 "Structure": {
                     "description": "Structure indicates whether to structure media after download",
                     "type": "boolean"
+                },
+                "SubtitleLanguages": {
+                    "description": "SubtitleLanguages are the subtitles fetched for imported files",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "TemplateQuality": {
                     "description": "TemplateQuality is the name of the quality template to use",
@@ -11624,6 +12549,28 @@
                     "description": "AllowedBookExtensionsNoRenameLen is the number of book extensions not to rename",
                     "type": "integer"
                 },
+                "AllowedComicExtensions": {
+                    "description": "AllowedComicExtensions lists the allowed comic file extensions",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "AllowedComicExtensionsLen": {
+                    "description": "AllowedComicExtensionsLen is the number of allowed comic extensions",
+                    "type": "integer"
+                },
+                "AllowedComicExtensionsNoRename": {
+                    "description": "AllowedComicExtensionsNoRename lists comic extensions that should not be renamed",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "AllowedComicExtensionsNoRenameLen": {
+                    "description": "AllowedComicExtensionsNoRenameLen is the number of comic extensions not to rename",
+                    "type": "integer"
+                },
                 "AllowedLanguages": {
                     "description": "AllowedLanguages lists allowed languages for audio streams in videos",
                     "type": "array",
@@ -11678,6 +12625,10 @@
                 "AllowedVideoExtensionsNoRenameLen": {
                     "description": "AllowedVideoExtensionsNoRenameLen is the number of video extensions not to rename",
                     "type": "integer"
+                },
+                "AudioLanguageSource": {
+                    "description": "AudioLanguageSource is what decides a track's language with detect_audio_language: tags or whisper",
+                    "type": "string"
                 },
                 "Blocked": {
                     "description": "Blocked lists strings that will block processing of files",
@@ -11735,6 +12686,9 @@
                 },
                 "MaxSizeByte": {
                     "description": "MaxSizeByte is the maximum size in bytes",
+                    "type": "integer"
+                },
+                "MinFreeSpaceGB": {
                     "type": "integer"
                 },
                 "MinSize": {
@@ -11817,6 +12771,17 @@
                     "description": "BackupSearchForTitle is a bool indicating if we want to search for titles and not only id's - default: false",
                     "type": "boolean"
                 },
+                "BlockedReleaseFiles": {
+                    "description": "BlockedReleaseFiles are file extensions a release must not contain",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "CheckNzbContents": {
+                    "description": "CheckNzbContents reads the NZB of a release before it is sent",
+                    "type": "boolean"
+                },
                 "CheckTitle": {
                     "description": "CheckTitle is a bool indicating if the title of the release should be checked? - default: false",
                     "type": "boolean"
@@ -11849,9 +12814,17 @@
                     "description": "CutoffResolution is after which resolution should we stop searching for upgrades",
                     "type": "string"
                 },
+                "DelayMinutes": {
+                    "description": "DelayMinutes holds back releases younger than this",
+                    "type": "integer"
+                },
                 "ExcludeYearFromTitleSearch": {
                     "description": "ExcludeYearFromTitleSearch is a bool indicating if the year should not be included in the title search? - default: false",
                     "type": "boolean"
+                },
+                "HomeReleaseDaysBefore": {
+                    "description": "HomeReleaseDaysBefore starts the search before the home release",
+                    "type": "integer"
                 },
                 "Indexer": {
                     "description": "Indexer is a []QualityIndexerConfig for configs of the indexers to be used for this quality",
@@ -11874,6 +12847,10 @@
                     "description": "MinAudioBitrate is the minimum audio bitrate in kbps to accept (0 = no minimum)",
                     "type": "integer"
                 },
+                "MinSeeders": {
+                    "description": "MinSeeders rejects torrents with fewer seeders",
+                    "type": "integer"
+                },
                 "Name": {
                     "description": "Name is the name of the template",
                     "type": "string"
@@ -11881,6 +12858,14 @@
                 "PreferLossless": {
                     "description": "PreferLossless indicates if lossless audio formats should be preferred over lossy",
                     "type": "boolean"
+                },
+                "PreferProtocol": {
+                    "description": "PreferProtocol is the protocol whose releases come first (\"\" none).",
+                    "type": "string"
+                },
+                "PreferProtocolWaitHours": {
+                    "description": "PreferProtocolWaitHours holds back releases of the other protocol.",
+                    "type": "integer"
                 },
                 "QualityReorder": {
                     "description": "QualityReorder is a []QualityReorderConfig for configs if a quality reordering is needed - for example if 720p releases should be preferred over 1080p",
@@ -11900,6 +12885,10 @@
                 "SearchForTitleIfEmpty": {
                     "description": "SearchForTitleIfEmpty is a bool indicating if we should do a title search if the id search didn't return an accepted release\n- backup_search_for_title needs to be true? - default: false",
                     "type": "boolean"
+                },
+                "TheatricalToHomeDays": {
+                    "description": "TheatricalToHomeDays estimates the home release without TMDB dates",
+                    "type": "integer"
                 },
                 "TitleStripPrefixForSearch": {
                     "description": "TitleStripPrefixForSearch is a []string indicating what prefixes should be removed from the title",
@@ -11953,6 +12942,14 @@
                 },
                 "UseForPriorityResolution": {
                     "description": "UseForPriorityResolution indicates if resolution should be used for priority",
+                    "type": "boolean"
+                },
+                "WaitForCutoffHours": {
+                    "description": "WaitForCutoffHours waits for a release reaching the cutoff",
+                    "type": "integer"
+                },
+                "WaitForHomeRelease": {
+                    "description": "WaitForHomeRelease holds a movie's missing search until its home release",
                     "type": "boolean"
                 },
                 "WantedAudio": {
@@ -12009,6 +13006,13 @@
                 "WantedResolutionLen": {
                     "description": "WantedResolutionLen is the length of the WantedResolution slice",
                     "type": "integer"
+                },
+                "WantedSystem": {
+                    "description": "WantedSystem are the game systems wanted games may be added for - empty = all",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -12264,6 +13268,10 @@
                     "description": "CronIndexerUpgradeTitle is the cron schedule for upgrade media scans by title",
                     "type": "string"
                 },
+                "CronMovieCollections": {
+                    "description": "CronMovieCollections is the cron schedule for the monitored collections check",
+                    "type": "string"
+                },
                 "CronScanData": {
                     "description": "CronScanData is the cron schedule for data scans",
                     "type": "string"
@@ -12406,6 +13414,10 @@
                 },
                 "IntervalIndexerUpgradeTitle": {
                     "description": "IntervalIndexerUpgradeTitle is the interval for upgrade media scans by title",
+                    "type": "string"
+                },
+                "IntervalMovieCollections": {
+                    "description": "IntervalMovieCollections is the interval for adding new movies of monitored collections",
                     "type": "string"
                 },
                 "IntervalScanData": {
@@ -13197,6 +14209,10 @@
         "database.ParseInfo": {
             "type": "object",
             "properties": {
+                "ComicInfo": {
+                    "description": "ComicInfo: Title (and Year) of a comic come from the archive's\nComicInfo.xml, not from the file name.",
+                    "type": "boolean"
+                },
                 "File": {
                     "description": "File is the path to the media file",
                     "type": "string"
@@ -13289,6 +14305,10 @@
                     "description": "CodecID is the database ID of the codec",
                     "type": "integer"
                 },
+                "comicid": {
+                    "description": "ComicID is the application ID of the comic",
+                    "type": "integer"
+                },
                 "date": {
                     "description": "Date is the release date",
                     "type": "string"
@@ -13303,6 +14323,10 @@
                 },
                 "dbbookid": {
                     "description": "DbbookID is the database ID of the book",
+                    "type": "integer"
+                },
+                "dbcomicid": {
+                    "description": "DbcomicID is the database ID of the comic",
                     "type": "integer"
                 },
                 "dbmovieid": {
@@ -14320,7 +15344,7 @@
     "securityDefinitions": {
         "ApiKeyAuth": {
             "type": "apiKey",
-            "name": "apikey",
+            "name": "apikey.",
             "in": "query"
         }
     },

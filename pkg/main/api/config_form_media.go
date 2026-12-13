@@ -2,10 +2,12 @@ package api
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/convert"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
@@ -13,6 +15,51 @@ import (
 	hx "maragu.dev/gomponents-htmx"
 	"maragu.dev/gomponents/html"
 )
+
+var (
+	mediaReleaseTypes = append(slices.Clone(musicReleaseTypeOptions), "Broadcast", "Other")
+	mediaMusicFormats = append(slices.Clone(musicFormatOptions), "Blu-ray", "DVD", "HDCD", "MiniDisc")
+)
+
+func metadataTitleLanguageChoices() []SelectOption {
+	options := make([]SelectOption, 0, len(config.LanguageNames)+4)
+	for code, name := range config.LanguageNames {
+		options = append(options, SelectOption{Value: code, Label: name + " (" + code + ")"})
+	}
+
+	return append(options,
+		SelectOption{Value: "us", Label: "United States (us)"},
+		SelectOption{Value: "gb", Label: "United Kingdom (gb)"},
+		SelectOption{Value: "uk", Label: "United Kingdom (uk)"},
+		SelectOption{Value: "jp", Label: "Japan (jp)"},
+	)
+}
+
+func mediaListChoicesScript() gomponents.Node {
+	return html.Script(gomponents.Raw(`
+document.addEventListener('focusin', function (e) {
+	var select = e.target;
+	if (!select.matches('select[data-cfg-list-ref]')) return;
+	var group = select.closest('[data-group-type]');
+	if (!group) return;
+
+	var value = select.value;
+	var currentRow = select.closest('.array-item-enhanced');
+	var names = new Set();
+	group.querySelectorAll('input[name*="_lists_"][name$="_Name"]').forEach(function (input) {
+		var name = input.value.trim();
+		if (name && input.closest('.array-item-enhanced') !== currentRow) names.add(name);
+	});
+	if (value) names.add(value);
+
+	select.replaceChildren(new Option(_t('— not set —'), ''));
+	Array.from(names).sort(function (a,b) { return a.localeCompare(b); }).forEach(function (name) {
+		select.add(new Option(name, name));
+	});
+	select.value = value;
+});
+`))
+}
 
 func renderMediaDataForm(prefix string, i int, configv *config.MediaDataConfig) gomponents.Node {
 	fields := []FormFieldDefinition{
@@ -24,7 +71,7 @@ func renderMediaDataForm(prefix string, i int, configv *config.MediaDataConfig) 
 			Options: convertMapToSelectOptions(config.GetSettingTemplatesFor("path")),
 		},
 		{Name: "AddFound", Type: "checkbox", Value: configv.AddFound, Options: nil},
-		{Name: "AddFoundList", Type: "text", Value: configv.AddFoundList, Options: nil},
+		{Name: "AddFoundList", Type: "listselect", Value: configv.AddFoundList},
 		{Name: "EnableUnpacking", Type: "checkbox", Value: configv.EnableUnpacking, Options: nil},
 		{Name: "WriteRenameLog", Type: "checkbox", Value: configv.WriteRenameLog, Options: nil},
 		{Name: "EmbedArt", Type: "checkbox", Value: configv.EmbedArt, Options: nil},
@@ -43,11 +90,11 @@ func renderMediaDataForm(prefix string, i int, configv *config.MediaDataConfig) 
 		},
 		{
 			Name:    "AllowedReleaseTypes",
-			Type:    "array",
+			Type:    "arrayselectarray",
 			Value:   configv.AllowedReleaseTypes,
-			Options: nil,
+			Options: configChoices(mediaReleaseTypes...),
 		},
-		{Name: "MBMediaFormats", Type: "array", Value: configv.MBMediaFormats, Options: nil},
+		{Name: "MBMediaFormats", Type: "arrayselectarray", Value: configv.MBMediaFormats, Options: configChoices(mediaMusicFormats...)},
 		{
 			Name:    "AllowAllFormatsWhenStructuring",
 			Type:    "checkbox",
@@ -135,14 +182,19 @@ func renderMediaDataImportForm(
 		},
 		{Name: "EnableUnpacking", Type: "checkbox", Value: configv.EnableUnpacking, Options: nil},
 		{Name: "AddFound", Type: "checkbox", Value: configv.AddFound, Options: nil},
-		{Name: "AddFoundList", Type: "text", Value: configv.AddFoundList, Options: nil},
+		{Name: "AddFoundList", Type: "listselect", Value: configv.AddFoundList},
 		{
 			Name:    "AllowAlternativeReleases",
 			Type:    "checkbox",
 			Value:   configv.AllowAlternativeReleases,
 			Options: nil,
 		},
-		{Name: "MoveUnprocessed", Type: "text", Value: configv.MoveUnprocessed, Options: nil},
+		{Name: "MoveUnprocessed", Type: "folderpath", Value: configv.MoveUnprocessed},
+		{Name: "ConvertVideo", Type: "select", Value: configv.ConvertVideo, Options: configChoices(convert.Names(convert.KindVideo)...)},
+		{Name: "ConvertAudio", Type: "select", Value: configv.ConvertAudio, Options: configChoices(convert.Names(convert.KindAudio)...)},
+		{Name: "ConvertImage", Type: "select", Value: configv.ConvertImage, Options: configChoices(convert.Names(convert.KindImage)...)},
+		{Name: "ConvertFrom", Type: "array", Value: configv.ConvertFrom, Options: nil},
+		{Name: "ConvertOriginals", Type: "folderpath", Value: configv.ConvertOriginals},
 		{Name: "EmbedArt", Type: "checkbox", Value: configv.EmbedArt, Options: nil},
 		{
 			Name:    "AllowAllFormatsWhenStructuring",
@@ -152,11 +204,11 @@ func renderMediaDataImportForm(
 		},
 		{
 			Name:    "AllowedReleaseTypes",
-			Type:    "array",
+			Type:    "arrayselectarray",
 			Value:   configv.AllowedReleaseTypes,
-			Options: nil,
+			Options: configChoices(mediaReleaseTypes...),
 		},
-		{Name: "MBMediaFormats", Type: "array", Value: configv.MBMediaFormats, Options: nil},
+		{Name: "MBMediaFormats", Type: "arrayselectarray", Value: configv.MBMediaFormats, Options: configChoices(mediaMusicFormats...)},
 		{
 			Name:    "PerTrackToleranceSeconds",
 			Type:    "number",
@@ -246,8 +298,8 @@ func renderMediaListsForm(prefix string, i int, configv *config.MediaListsConfig
 			Value:   configv.TemplateScheduler,
 			Options: convertMapToSelectOptions(config.GetSettingTemplatesFor("scheduler")),
 		},
-		{Name: "IgnoreMapLists", Type: "array", Value: configv.IgnoreMapLists, Options: nil},
-		{Name: "ReplaceMapLists", Type: "array", Value: configv.ReplaceMapLists, Options: nil},
+		{Name: "IgnoreMapLists", Type: "listselectarray", Value: configv.IgnoreMapLists},
+		{Name: "ReplaceMapLists", Type: "listselectarray", Value: configv.ReplaceMapLists},
 		{Name: "Enabled", Type: "checkbox", Value: configv.Enabled, Options: nil},
 		{Name: "Addfound", Type: "checkbox", Value: configv.Addfound, Options: nil},
 	}
@@ -380,6 +432,10 @@ func renderMediaConfigSections(
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
 				{Name: "DisplayName", Type: "text", Value: configv.DisplayName, Options: nil},
+				{Name: "Precache", Type: "selectarray", Value: configv.Precache, Options: precacheCacheOptions(typev)},
+				{Name: "DisableDownload", Type: "checkbox", Value: configv.DisableDownload},
+				{Name: "DisableShare", Type: "checkbox", Value: configv.DisableShare},
+				{Name: "DisableFileDelete", Type: "checkbox", Value: configv.DisableFileDelete},
 				{Name: "IntroVideo", Type: "text", Value: configv.IntroVideo, Options: nil},
 				{
 					Name:    "SubtitleLanguages",
@@ -460,9 +516,9 @@ func renderMediaConfigSections(
 			[]FormFieldDefinition{
 				{
 					Name:    "MetadataTitleLanguages",
-					Type:    "array",
+					Type:    "arrayselectarray",
 					Value:   configv.MetadataTitleLanguages,
-					Options: nil,
+					Options: metadataTitleLanguageChoices(),
 				},
 				{
 					Name:    "SearchmissingIncremental",
@@ -489,7 +545,7 @@ func renderMediaConfigSections(
 			"data-"+typev+"-"+configv.Name,
 			datav,
 			"Add Data Source",
-			"/api/manage/mediadata/form/"+typev+"/"+idx,
+			"/admin/manage/mediadata/form/"+typev+"/"+idx,
 			csrfToken,
 			accordionId,
 			"",
@@ -501,7 +557,7 @@ func renderMediaConfigSections(
 			"import-"+typev+"-"+configv.Name,
 			DataImport,
 			"Add Data Import",
-			"/api/manage/mediaimport/form/"+typev+"/"+idx,
+			"/admin/manage/mediaimport/form/"+typev+"/"+idx,
 			csrfToken,
 			accordionId,
 			typesIndexed,
@@ -513,7 +569,7 @@ func renderMediaConfigSections(
 			"lists-"+typev+"-"+configv.Name,
 			Lists,
 			"Add List",
-			"/api/manage/medialists/form/"+typev+"/"+idx,
+			"/admin/manage/medialists/form/"+typev+"/"+idx,
 			csrfToken,
 			accordionId,
 			typesDownload,
@@ -525,7 +581,7 @@ func renderMediaConfigSections(
 			"notifications-"+typev+"-"+configv.Name,
 			Notification,
 			"Add Notification",
-			"/api/manage/medianotification/form/"+typev+"/"+idx,
+			"/admin/manage/medianotification/form/"+typev+"/"+idx,
 			csrfToken,
 			accordionId,
 			typesDownload,
@@ -616,7 +672,7 @@ func renderMediaGroupSection(
 		createAddButton(
 			"Add "+title+" Config",
 			"#"+typev+"Container",
-			"/api/manage/media/form/"+typev,
+			"/admin/manage/media/form/"+typev,
 			csrfToken,
 		),
 	)
@@ -663,6 +719,7 @@ func renderMediaConfig(configv *config.MediaConfig, csrfToken string) gomponents
 			html.Class("config-form"),
 			// Each group shows the fields of its own media type.
 			typeFilterScript(),
+			mediaListChoicesScript(),
 
 			// Series section
 			html.Div(
@@ -676,7 +733,7 @@ func renderMediaConfig(configv *config.MediaConfig, csrfToken string) gomponents
 				createAddButton(
 					"Add Series",
 					"#seriesContainer",
-					"/api/manage/media/form/series",
+					"/admin/manage/media/form/series",
 					csrfToken,
 				),
 			),
@@ -693,7 +750,7 @@ func renderMediaConfig(configv *config.MediaConfig, csrfToken string) gomponents
 				createAddButton(
 					"Add Movie",
 					"#moviesContainer",
-					"/api/manage/media/form/movies",
+					"/admin/manage/media/form/movies",
 					csrfToken,
 				),
 			),
@@ -709,7 +766,7 @@ func renderMediaConfig(configv *config.MediaConfig, csrfToken string) gomponents
 				createAddButton(
 					"Add Book Config",
 					"#booksContainer",
-					"/api/manage/media/form/books",
+					"/admin/manage/media/form/books",
 					csrfToken,
 				),
 			),
@@ -725,7 +782,7 @@ func renderMediaConfig(configv *config.MediaConfig, csrfToken string) gomponents
 				createAddButton(
 					"Add AudioBook Config",
 					"#audiobooksContainer",
-					"/api/manage/media/form/audiobooks",
+					"/admin/manage/media/form/audiobooks",
 					csrfToken,
 				),
 			),
@@ -741,7 +798,7 @@ func renderMediaConfig(configv *config.MediaConfig, csrfToken string) gomponents
 				createAddButton(
 					"Add Music Config",
 					"#musicContainer",
-					"/api/manage/media/form/music",
+					"/admin/manage/media/form/music",
 					csrfToken,
 				),
 			),
@@ -778,7 +835,7 @@ func renderMediaConfig(configv *config.MediaConfig, csrfToken string) gomponents
 			createFormSubmitGroup(
 				"Save Configuration",
 				"#addalert",
-				"/api/admin/config/media/update",
+				"/admin/config/media/update",
 				csrfToken,
 			),
 			html.Div(html.ID("addalert")),

@@ -1,7 +1,13 @@
 package photos
 
 import (
+	"bytes"
+	"encoding/binary"
+	"image"
+	"image/jpeg"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -98,5 +104,64 @@ func TestCameraName(t *testing.T) {
 		if got := cameraName(c[0], c[1]); got != c[2] {
 			t.Errorf("%q %q: %q", c[0], c[1], got)
 		}
+	}
+}
+
+// damagedJPEG is a JPEG whose picture can't be decoded (a frame header
+// that doesn't fit its length) with preview as its EXIF thumbnail.
+func damagedJPEG(t *testing.T, preview []byte) []byte {
+	t.Helper()
+
+	// TIFF: header, IFD0 without entries, IFD1 with the preview's offset
+	// and length, then the preview.
+	tiff := []byte("II*\x00\x08\x00\x00\x00" + "\x00\x00" + "\x0e\x00\x00\x00")
+	ifd1 := make([]byte, 2+2*12+4)
+	binary.LittleEndian.PutUint16(ifd1, 2)
+
+	for i, tag := range []uint16{tagThumbOffset, tagThumbLength} {
+		e := ifd1[2+i*12:]
+		binary.LittleEndian.PutUint16(e, tag)
+		binary.LittleEndian.PutUint16(e[2:], 4)
+		binary.LittleEndian.PutUint32(e[4:], 1)
+	}
+
+	binary.LittleEndian.PutUint32(ifd1[2+8:], uint32(len(tiff)+len(ifd1)))
+	binary.LittleEndian.PutUint32(ifd1[2+12+8:], uint32(len(preview)))
+	tiff = append(append(tiff, ifd1...), preview...)
+
+	app1 := append([]byte("Exif\x00\x00"), tiff...)
+
+	var b bytes.Buffer
+
+	b.Write([]byte{0xFF, 0xD8, 0xFF, 0xE1})
+	_ = binary.Write(&b, binary.BigEndian, uint16(len(app1)+2))
+	b.Write(app1)
+	// SOF0: 640x480 with 3 components, but a length for none of them.
+	b.Write([]byte{0xFF, 0xC0, 0x00, 0x08, 0x08, 0x01, 0xE0, 0x02, 0x80, 0x03})
+	b.Write(bytes.Repeat([]byte{0x5A}, 512))
+	b.Write([]byte{0xFF, 0xD9})
+
+	return b.Bytes()
+}
+
+func TestExifThumbnail(t *testing.T) {
+	var preview bytes.Buffer
+	if err := jpeg.Encode(&preview, image.NewRGBA(image.Rect(0, 0, 16, 12)), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+
+	pic := filepath.Join(dir, "DSCF0391.JPG")
+	if err := os.WriteFile(pic, damagedJPEG(t, preview.Bytes()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := ExifThumbnail(pic); !bytes.Equal(got, preview.Bytes()) {
+		t.Fatalf("preview: %d bytes, want %d", len(got), preview.Len())
+	}
+
+	if got := ExifThumbnail(filepath.Join("testdata", "sample.png")); got != nil {
+		t.Fatalf("PNG has a preview of %d bytes", len(got))
 	}
 }

@@ -84,7 +84,7 @@ func renderExclusionAdd(csrf string) gomponents.Node {
 			html.ID("exclusionSearchForm"),
 			html.Class("row g-2 mb-3"),
 			hx.Get(
-				"/api/admin/exclusions/search",
+				"/admin/exclusions/search",
 			),
 			hx.Target("#exclusionSearchResults"),
 			hx.Swap("innerHTML"),
@@ -172,7 +172,7 @@ func HandleExclusionSearch(c *gin.Context) {
 				html.Type("button"),
 				html.Class("btn btn-sm btn-outline-danger"),
 				hx.Post(
-					"/api/admin/exclusions/add",
+					"/admin/exclusions/add",
 				),
 				hx.Vals(string(vals)),
 				hx.Headers(wizardCSRFHeader(csrf)),
@@ -300,7 +300,7 @@ func renderExclusions(csrf, alert string) gomponents.Node {
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-secondary"),
 					hx.Post(
-						"/api/admin/exclusions/delete",
+						"/admin/exclusions/delete",
 					),
 					hx.Vals(`{"id": "`+strconv.FormatUint(uint64(e.ID), 10)+`"}`),
 					hx.Headers(

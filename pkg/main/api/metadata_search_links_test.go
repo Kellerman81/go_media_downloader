@@ -40,7 +40,7 @@ func TestMetadataResultCardsCoversAndLinks(t *testing.T) {
 			[]string{`src="https://c.example/a.jpg"`, `href="https://musicbrainz.org/release-group/rg"`, `href="https://www.deezer.com/album/5"`, `last.fm/music/Pink+Floyd/The+Wall`},
 		},
 		"book": {
-			createBookResultCard(apiexternal_v2.BookSearchResult{ID: "OL1W", Title: "Rumo", ISBN13: "9783492045698", Authors: []string{"Walter Moers"}}, false),
+			createBookResultCard(apiexternal_v2.BookSearchResult{ID: "OL1W", Title: "Rumo", ISBN13: "9783492045698", Authors: []string{"Walter Moers"}}, false, false, false),
 			[]string{`href="https://openlibrary.org/works/OL1W"`, `goodreads.com/search?q=9783492045698`},
 		},
 		"audiobook": {

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/sitethrottle"
 	"github.com/goccy/go-json"
 )
@@ -73,7 +74,7 @@ func (c *Client) get(ctx context.Context, pageURL string) (string, int, error) {
 		return "", 0, err
 	}
 
-	req.Header.Set("User-Agent", c.UserAgent)
+	base.SetUserAgent(req, c.UserAgent)
 	req.Header.Set("Accept", "text/html")
 
 	resp, err := c.HTTP.Do(req)

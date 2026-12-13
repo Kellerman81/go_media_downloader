@@ -475,7 +475,7 @@ func renderChangelogPager(page, count int) gomponents.Node {
 			page > 1,
 			html.A(
 				html.Class("btn btn-outline-secondary"),
-				html.Href("/api/admin/changelog?page="+strconv.Itoa(page-1)),
+				html.Href("/admin/changelog?page="+strconv.Itoa(page-1)),
 				html.I(html.Class("fa-solid fa-chevron-left me-1")),
 				gomponents.Text("Newer"),
 			),
@@ -485,7 +485,7 @@ func renderChangelogPager(page, count int) gomponents.Node {
 			count >= changelogPerPage,
 			html.A(
 				html.Class("btn btn-outline-secondary"),
-				html.Href("/api/admin/changelog?page="+strconv.Itoa(page+1)),
+				html.Href("/admin/changelog?page="+strconv.Itoa(page+1)),
 				gomponents.Text("Older"),
 				html.I(html.Class("fa-solid fa-chevron-right ms-1")),
 			),
@@ -529,7 +529,7 @@ func renderBuildFooter(admin bool) gomponents.Node {
 	}
 
 	return html.A(
-		html.Href("/api/admin/changelog"),
+		html.Href("/admin/changelog"),
 		html.Class("text-decoration-none"),
 		html.Title("Changelog"),
 		text,

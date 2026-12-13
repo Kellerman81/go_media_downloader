@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -93,6 +94,9 @@ func TestGetDBIDs(t *testing.T) {
 		LogFileCount: general.LogFileCount,
 		LogCompress:  general.LogCompress,
 	})
+	if _, err := os.Stat("./databases/data.db"); err != nil {
+		t.Skip("Skipping: no local database (databases/data.db)")
+	}
 	database.UpgradeDB()
 	if err := database.InitDB(general.DBLogLevel); err != nil {
 		t.Fatal("Failed to init database: ", err)
@@ -730,6 +734,44 @@ func TestNativeProbeEndToEnd(t *testing.T) {
 			m.CodecID,
 			m.ResolutionID,
 		)
+	}
+}
+
+func TestParseVideoAudioTrackSelection(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		defaultFlag int
+		want        string
+	}{
+		{"default audio", 1, "aac"},
+		{"first audio when no default is marked", 0, "alac"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			first := langStream("audio", "alac", "eng")
+			second := langStream("audio", "aac", "ger")
+			second.Disposition.Default = tt.defaultFlag
+			result := &ffProbeJSON{Streams: []ffProbeStream{first, second}}
+			m := &database.ParseInfo{Audio: "OTHER", Languages: []string{"old"}}
+			if err := parseffprobe(m, &config.QualityConfig{}, result); err != nil {
+				t.Fatal(err)
+			}
+			if m.Audio != tt.want || !slices.Equal(m.Languages, []string{"eng", "ger"}) {
+				t.Fatalf("audio = %q, languages = %v", m.Audio, m.Languages)
+			}
+		})
+	}
+
+	info := &mediaInfoJSON{Media: mediaInfoJSONMedia{Track: []mediaInfoTrack{
+		{Type: "General", OverallBitRate: "8123456"},
+		{Type: "Audio", Format: "ALAC", Language: "en", Default: "Yes"},
+		{Type: "Audio", Format: "AAC", Language: "de"},
+	}}}
+	m := &database.ParseInfo{}
+	if err := parsemediainfo(m, &config.QualityConfig{}, info); err != nil {
+		t.Fatal(err)
+	}
+	if m.Audio != "ALAC" || !slices.Equal(m.Languages, []string{"en", "de"}) || m.Bitrate != 8123 {
+		t.Fatalf("MediaInfo audio = %q, languages = %v, bitrate = %d", m.Audio, m.Languages, m.Bitrate)
 	}
 }
 

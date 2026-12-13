@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
@@ -213,6 +214,8 @@ func (s *Scraper) extractAlgoliaCredentials(ctx context.Context) error {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
 
+	base.SetUserAgent(req, "")
+
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to fetch start URL: %w", err)
@@ -402,6 +405,7 @@ func (s *Scraper) query(ctx context.Context, requestBody string) ([]AlgoliaHit, 
 	// Set headers
 	// Note: Don't set Accept-Encoding manually - Go's HTTP client handles gzip decompression automatically
 	req.Header.Set("Accept", "application/json")
+	base.SetUserAgent(req, "")
 	// req.Header.Set("Origin", s.config.SiteURL)
 	req.Header.Set("Referer", s.config.SiteURL+"/")
 	// req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

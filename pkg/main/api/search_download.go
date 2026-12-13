@@ -181,10 +181,8 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 						html.Div(
 							html.Class("form-group-enhanced mb-4"),
 							html.Div(
-								html.Class("form-field-card p-3 border rounded-3"),
-								html.Style(
-									"background: #ffffff; border: 1px solid #dee2e6 !important; transition: all 0.3s ease; box-shadow: 0 1px 2px rgba(0,0,0,0.03);",
-								),
+								html.Class("p-3 border rounded-3 shadow-sm"),
+								html.Style("background-color: var(--ak-surface-bg, var(--bs-body-bg));"),
 								html.Div(
 									html.Class("d-flex align-items-center mb-2"),
 									html.I(html.Class("fa-solid fa-list text-primary me-2")),
@@ -245,7 +243,7 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#searchResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/searchdownload"),
+					hx.Post("/admin/searchdownload"),
 					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 					hx.Include("#searchForm"),
 					html.I(html.Class("fas fa-search action-icon me-1")),
@@ -543,7 +541,7 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 					formData.append('search', seriesID);
 					formData.append('page', '1');
 					
-					fetch('/api/admin/dropdown/serie_episodes/serie_id', {
+					fetch('/admin/dropdown/serie_episodes/serie_id', {
 						method: 'POST',
 						headers: {
 							'Content-Type': 'application/x-www-form-urlencoded',
@@ -684,7 +682,7 @@ func searchItemSelect(id, label, table, placeholder, configSource string) gompon
 			html.ID(id),
 			html.Name(id),
 			html.Class("form-select choices-ajax"),
-			html.Data("ajax-url", "/api/admin/dropdown/"+table+"/id"),
+			html.Data("ajax-url", "/admin/dropdown/"+table+"/id"),
 			html.Data("placeholder", placeholder),
 			html.Data("allow-clear", "true"),
 			html.Data("config-source", configSource),
@@ -1606,7 +1604,7 @@ func renderResultsTable(
 							html.Class(downloadBtnClass),
 							gomponents.Text(downloadBtnText),
 							html.Type("button"),
-							hx.Post("/api/admin/searchdownload"),
+							hx.Post("/admin/searchdownload"),
 							hx.Target(fmt.Sprintf("#download-result-%s-%d", tableType, i)),
 							hx.Swap("innerHTML"),
 							hx.Vals(

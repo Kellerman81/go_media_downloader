@@ -122,7 +122,7 @@ func playlistError(c *gin.Context, err error) {
 }
 
 // HandlePlaylists lists the account's and the shared playlists
-// (/admin/library/playlists).
+// (/library/playlists).
 func HandlePlaylists(c *gin.Context) {
 	name := accName(accessOf(c))
 	lists := database.GetPlaylists(name)
@@ -141,7 +141,7 @@ func HandlePlaylists(c *gin.Context) {
 }
 
 // HandlePlaylistSave creates (no id) or renames and shares one of the
-// account's playlists (/admin/library/playlists/save: id, name, shared).
+// account's playlists (/library/playlists/save: id, name, shared).
 func HandlePlaylistSave(c *gin.Context) {
 	id64, _ := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	p := database.Playlist{
@@ -161,7 +161,7 @@ func HandlePlaylistSave(c *gin.Context) {
 }
 
 // HandlePlaylistDelete removes one of the account's playlists
-// (/admin/library/playlists/delete: id).
+// (/library/playlists/delete: id).
 func HandlePlaylistDelete(c *gin.Context) {
 	id64, _ := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	id := uint(id64)
@@ -176,7 +176,7 @@ func HandlePlaylistDelete(c *gin.Context) {
 }
 
 // HandlePlaylistAdd appends entries, episodes or tracks to one of the
-// account's playlists (/admin/library/playlists/add: id, items = JSON
+// account's playlists (/library/playlists/add: id, items = JSON
 // [{kind, entry, item}]). Titles are taken from the database; what the
 // account may not see or that doesn't exist is skipped.
 func HandlePlaylistAdd(c *gin.Context) {
@@ -264,7 +264,7 @@ func playlistItemsFor(acc *userAccess, in []database.PlaylistItem) []database.Pl
 }
 
 // HandlePlaylistRemove takes an item out of one of the account's
-// playlists (/admin/library/playlists/remove: id, item).
+// playlists (/library/playlists/remove: id, item).
 func HandlePlaylistRemove(c *gin.Context) {
 	id64, _ := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	item64, _ := strconv.ParseUint(c.PostForm("item"), 10, 64)
@@ -280,7 +280,7 @@ func HandlePlaylistRemove(c *gin.Context) {
 }
 
 // HandlePlaylistMove moves an item of one of the account's playlists one
-// place up or down (/admin/library/playlists/move: id, item, by = -1|1).
+// place up or down (/library/playlists/move: id, item, by = -1|1).
 func HandlePlaylistMove(c *gin.Context) {
 	id64, _ := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	item64, _ := strconv.ParseUint(c.PostForm("item"), 10, 64)
@@ -297,7 +297,7 @@ func HandlePlaylistMove(c *gin.Context) {
 }
 
 // HandlePlaylistPlay returns the files of a playlist to play, in its order
-// (/admin/library/playlists/play?id=[&shuffle=1]): a movie's, series',
+// (/library/playlists/play?id=[&shuffle=1]): a movie's, series',
 // album's or audiobook's files in their order, an episode's file, a track.
 // What the account may not see is left out.
 func HandlePlaylistPlay(c *gin.Context) {
@@ -384,7 +384,7 @@ var playlistKindLabels = map[string]string{
 }
 
 // HandlePlaylistView renders a playlist for its dialog
-// (/admin/library/playlists/view?id=).
+// (/library/playlists/view?id=).
 func HandlePlaylistView(c *gin.Context) {
 	p, ok := playlistFromForm(c)
 	if !ok {
@@ -632,7 +632,7 @@ function libPlaylistPost(url, values) {
 
 function libPlaylistLoad(force) {
 	if (libPlaylistCache && !force) { return Promise.resolve(libPlaylistCache); }
-	return fetch('/api/admin/library/playlists', { credentials: 'same-origin' })
+	return fetch('/library/playlists', { credentials: 'same-origin' })
 		.then(function (r) { return r.json(); })
 		.then(function (d) { libPlaylistCache = d.lists || []; return libPlaylistCache; });
 }
@@ -681,7 +681,7 @@ function libPlaylistFill(menu) {
 		add('<i class="fa-solid fa-plus me-2"></i>' + _t('New playlist…'), function () {
 			var name = prompt(_t('Name of the new playlist:'));
 			if (!name || !name.trim()) { return; }
-			libPlaylistPost('/api/admin/library/playlists/save', { name: name.trim(), shared: '0' }).then(function (p) {
+			libPlaylistPost('/library/playlists/save', { name: name.trim(), shared: '0' }).then(function (p) {
 				if (open) { libPlaylistOpen(p.id); } else { libPlaylistAdd(p.id, p.name, libPlaylistItemsOf(menu)); }
 			}).catch(function (e) { libNotify('error', e.message); });
 		});
@@ -695,7 +695,7 @@ document.addEventListener('show.bs.dropdown', function (e) {
 
 function libPlaylistAdd(id, name, items) {
 	if (!items.length) { libNotify('error', _t('Nothing to add')); return; }
-	libPlaylistPost('/api/admin/library/playlists/add', { id: id, items: JSON.stringify(items) })
+	libPlaylistPost('/library/playlists/add', { id: id, items: JSON.stringify(items) })
 		.then(function (d) {
 			var msg = d.added === 1 ? _tf('1 item added to "%s"', name) : _tf('%d items added to "%s"', d.added, name);
 			if (d.skipped) { msg += _tf(' (%d already in it or not playable)', d.skipped); }
@@ -718,7 +718,7 @@ function libPlaylistOpen(id) {
 function libPlaylistRefresh(id) {
 	var modal = document.getElementById('libPlaylistModal');
 	if (!modal || String(modal.dataset.id) !== String(id)) { return; }
-	fetch('/api/admin/library/playlists/view?id=' + encodeURIComponent(id), { credentials: 'same-origin' })
+	fetch('/library/playlists/view?id=' + encodeURIComponent(id), { credentials: 'same-origin' })
 		.then(function (r) { return r.text().then(function (t) { if (!r.ok) { throw new Error(t || ('HTTP ' + r.status)); } return t; }); })
 		.then(function (html) {
 			var body = document.getElementById('libPlaylistModalBody');
@@ -731,7 +731,7 @@ function libPlaylistRefresh(id) {
 
 function libPlaylistItem(action, item, by) {
 	var id = document.getElementById('libPlaylistModal').dataset.id;
-	libPlaylistPost('/api/admin/library/playlists/' + action, { id: id, item: item, by: by })
+	libPlaylistPost('/library/playlists/' + action, { id: id, item: item, by: by })
 		.then(function () { libPlaylistRefresh(id); })
 		.catch(function (e) { libNotify('error', e.message); });
 }
@@ -740,7 +740,7 @@ function libPlaylistSave(id, name, shared) {
 	var root = document.getElementById('libPlaylistBody');
 	if (name === null) { name = root ? root.dataset.name : ''; }
 	if (shared === null) { var s = document.getElementById('libPlaylistShared'); shared = !!(s && s.checked); }
-	libPlaylistPost('/api/admin/library/playlists/save', { id: id, name: name, shared: shared ? '1' : '0' })
+	libPlaylistPost('/library/playlists/save', { id: id, name: name, shared: shared ? '1' : '0' })
 		.then(function () { libPlaylistCache = null; libPlaylistRefresh(id); })
 		.catch(function (e) { libNotify('error', e.message); libPlaylistRefresh(id); });
 }
@@ -754,7 +754,7 @@ function libPlaylistRename(id) {
 function libPlaylistDelete(id) {
 	var root = document.getElementById('libPlaylistBody');
 	confirmAction(_t('Please confirm'), _t('Delete the playlist "') + (root ? root.dataset.name : '') + '"? The media stay in the Library.', function () {
-		libPlaylistPost('/api/admin/library/playlists/delete', { id: id }).then(function () {
+		libPlaylistPost('/library/playlists/delete', { id: id }).then(function () {
 			libPlaylistCache = null;
 			bootstrap.Modal.getOrCreateInstance(document.getElementById('libPlaylistModal')).hide();
 			libNotify('success', _t('Playlist deleted'));
@@ -763,7 +763,7 @@ function libPlaylistDelete(id) {
 }
 
 function libPlaylistPlay(id, shuffle) {
-	fetch('/api/admin/library/playlists/play?id=' + encodeURIComponent(id) + (shuffle ? '&shuffle=1' : ''), { credentials: 'same-origin' })
+	fetch('/library/playlists/play?id=' + encodeURIComponent(id) + (shuffle ? '&shuffle=1' : ''), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			if (!d.list || !d.list.length) { throw new Error(_t('nothing downloaded to play')); }

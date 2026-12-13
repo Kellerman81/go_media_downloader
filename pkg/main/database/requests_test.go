@@ -27,7 +27,7 @@ func TestAddMediaRequest(t *testing.T) {
 
 	r := MediaRequest{
 		Username: "bea", Kind: "movie", Listname: "L", Title: "Film", Year: 1999,
-		ExternalID: "tmdb:603", AddRoute: "/admin/add/movie", AddForm: "tmdb_id=603&movie_list=L",
+		ExternalID: "tmdb:603", AddRoute: "/add/movie", AddForm: "tmdb_id=603&movie_list=L",
 	}
 	if err := AddMediaRequest(&r); err != nil || r.ID == 0 {
 		t.Fatalf("add: %v", err)

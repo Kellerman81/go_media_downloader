@@ -30,7 +30,7 @@ func renderModernAdminIntro() gomponents.Node {
 		// Live-updating region (refreshed via HTMX without a full reload).
 		html.Div(
 			html.ID("dashboard-cards"),
-			hx.Get("/api/admin/dashboard/cards"),
+			hx.Get("/admin/dashboard/cards"),
 			hx.Trigger("every 30s"),
 			hx.Swap("innerHTML"),
 			renderDashboardCards(),
@@ -66,7 +66,7 @@ func dashboardHeader() gomponents.Node {
 			html.Type("button"),
 			html.Class("btn btn-outline-secondary btn-sm"),
 			gomponents.Attr("aria-label", "Refresh dashboard now"),
-			hx.Get("/api/admin/dashboard/cards"),
+			hx.Get("/admin/dashboard/cards"),
 			hx.Target("#dashboard-cards"),
 			hx.Swap("innerHTML"),
 			html.I(html.Class("fas fa-sync-alt me-1"), gomponents.Attr("aria-hidden", "true")),
@@ -117,35 +117,35 @@ func dashboardSetupSteps() []setupStep {
 	return []setupStep{
 		{
 			title:    "Connect a download client",
-			href:     "/api/admin/config/downloader",
+			href:     "/admin/config/downloader",
 			linkText: "Download clients",
 			help:     "SABnzbd, NZBGet, qBittorrent, Transmission, Deluge or rTorrent - this is what actually downloads the releases.",
 			done:     hasDownloader,
 		},
 		{
 			title:    "Add an indexer",
-			href:     "/api/admin/config/indexers",
+			href:     "/admin/config/indexers",
 			linkText: "Indexers",
 			help:     "A Newznab/Torznab indexer is where releases are searched. Without one nothing can be found.",
 			done:     hasIndexer,
 		},
 		{
 			title:    "Set your library folders",
-			href:     "/api/admin/config/paths",
+			href:     "/admin/config/paths",
 			linkText: "Paths",
 			help:     "Where finished downloads are moved to and renamed, and which folders are scanned for existing files.",
 			done:     hasPath,
 		},
 		{
 			title:    "Add something to your library",
-			href:     "/api/admin/metadata-search?type=movies",
+			href:     "/metadata-search?type=movies",
 			linkText: "Add media",
 			help:     "Search a movie, series, album or book by name and add it - or let a list fill the library for you.",
 			done:     hasItems,
 		},
 		{
 			title:    "Import a list",
-			href:     "/api/admin/config/lists",
+			href:     "/admin/config/lists",
 			linkText: "Lists",
 			help:     "Trakt, IMDB, TMDB, Plex/Jellyfin watchlists or RSS feeds keep adding wanted items automatically.",
 			done:     hasList,
@@ -153,7 +153,7 @@ func dashboardSetupSteps() []setupStep {
 		},
 		{
 			title:    "Get notified",
-			href:     "/api/admin/config/notifications",
+			href:     "/admin/config/notifications",
 			linkText: "Notifications",
 			help:     "Pushover, Gotify, Pushbullet, Apprise or e-mail when something was downloaded.",
 			done:     hasNotification,
@@ -185,7 +185,7 @@ func dashboardSetupChecklist() gomponents.Node {
 			html.Class("alert alert-success d-flex align-items-center gap-2 py-2 mb-4"),
 			html.I(html.Class("fas fa-circle-check"), gomponents.Attr("aria-hidden", "true")),
 			gomponents.Text("Setup complete - downloads run on the schedules in the "),
-			html.A(html.Href("/api/admin/grid/scheduler"), gomponents.Text("Scheduler")),
+			html.A(html.Href("/admin/grid/scheduler"), gomponents.Text("Scheduler")),
 			gomponents.Text(". New here? The guide at the bottom explains every area."),
 		)
 	}
@@ -239,7 +239,7 @@ func dashboardSetupChecklist() gomponents.Node {
 					),
 				),
 				html.A(
-					html.Href("/api/admin/wizard"),
+					html.Href("/admin/wizard"),
 					html.Class("btn btn-success btn-sm"),
 					html.I(
 						html.Class("fas fa-wand-magic-sparkles me-1"),
@@ -283,7 +283,7 @@ func renderDashboardCards() gomponents.Node {
 			"Movies",
 			s.TotalMovies,
 			fmt.Sprintf("%d missing · %d have files", s.MissingMovies, s.AvailableMovies),
-			"/api/admin/database/movies",
+			"/admin/database/movies",
 			s.MissingMovies > 0,
 		))
 	}
@@ -297,7 +297,7 @@ func renderDashboardCards() gomponents.Node {
 			"Series",
 			s.TotalSeries,
 			fmt.Sprintf("%d episodes · %d missing", s.TotalEpisodes, s.MissingEpisodes),
-			"/api/admin/database/series",
+			"/admin/database/series",
 			s.MissingEpisodes > 0,
 		))
 	}
@@ -322,7 +322,7 @@ func renderDashboardCards() gomponents.Node {
 
 		cards = append(cards, statCard(t.icon, t.color, t.name,
 			countRow("SELECT COUNT(*) FROM "+t.table), fmt.Sprintf("%d missing", missing),
-			"/api/admin/database/"+t.table, missing > 0))
+			"/admin/database/"+t.table, missing > 0))
 	}
 
 	cards = append(cards, collectionCards()...)
@@ -348,7 +348,7 @@ func renderDashboardCards() gomponents.Node {
 			worker.GetQueues(),
 		),
 		fmt.Sprintf("%d of %d scheduled jobs running", running, len(schedules)),
-		"/api/admin/grid/queue",
+		"/admin/grid/queue",
 		false,
 	))
 
@@ -379,7 +379,7 @@ func collectionCards() []gomponents.Node {
 		}
 
 		cards = append(cards, statCard("fas fa-images", "#198754", "Photos", pictures,
-			fmt.Sprintf("%d albums · %d persons", albums, persons), "/api/admin/photos", false))
+			fmt.Sprintf("%d albums · %d persons", albums, persons), "/photos", false))
 	}
 
 	if len(config.GetSettingsGameAll()) > 0 {
@@ -406,7 +406,7 @@ func collectionCards() []gomponents.Node {
 				len(systems),
 				wanted,
 			),
-			"/api/admin/games",
+			"/games",
 			wanted > 0,
 		))
 	}
@@ -563,7 +563,7 @@ func dashboardRecentDownloads() gomponents.Node {
 				html.Class("d-flex justify-content-between align-items-center mb-2"),
 				html.H2(html.Class("h6 mb-0"), gomponents.Text("Recent downloads")),
 				html.A(
-					html.Href("/api/admin/statistics"),
+					html.Href("/admin/statistics"),
 					html.Class("small"),
 					gomponents.Text("Statistics →"),
 				),
@@ -608,7 +608,7 @@ func dashboardUpcoming(schedules map[uint32]syncops.JobSchedule, stopped int) go
 				"%d scheduled job(s) are stopped",
 				stopped,
 			),
-			"/api/admin/grid/scheduler",
+			"/admin/grid/scheduler",
 			"Scheduler",
 		))
 	}
@@ -619,7 +619,7 @@ func dashboardUpcoming(schedules map[uint32]syncops.JobSchedule, stopped int) go
 				"%d indexer(s) paused after errors",
 				blocked,
 			),
-			"/api/admin/service-health",
+			"/admin/service-health",
 			"Service health",
 		))
 	}
@@ -643,7 +643,7 @@ func dashboardUpcoming(schedules map[uint32]syncops.JobSchedule, stopped int) go
 				html.Class("d-flex justify-content-between align-items-center mb-2"),
 				html.H2(html.Class("h6 mb-0"), gomponents.Text("Coming up")),
 				html.A(
-					html.Href("/api/admin/grid/scheduler"),
+					html.Href("/admin/grid/scheduler"),
 					html.Class("small"),
 					gomponents.Text("All schedules →"),
 				),
@@ -741,25 +741,25 @@ func dashboardGuide() gomponents.Node {
 					"fas fa-magnifying-glass-arrow-right",
 					"Search & Download",
 					"Search the indexers for one item and pick a release",
-					"/api/admin/searchdownload",
+					"/admin/searchdownload",
 				},
 				{
 					"fas fa-bullseye",
 					"Wanted",
 					"Everything that is still missing",
-					"/api/admin/wanted",
+					"/admin/wanted",
 				},
 				{
 					"fas fa-calendar-alt",
 					"Calendar",
 					"Upcoming and recent episodes and releases",
-					"/api/admin/calendar",
+					"/calendar",
 				},
 				{
 					"fas fa-list-check",
 					"Missing episodes",
 					"Series episodes without a file",
-					"/api/admin/missing-episodes",
+					"/admin/missing-episodes",
 				},
 			},
 		},
@@ -773,26 +773,26 @@ func dashboardGuide() gomponents.Node {
 					"fas fa-list-ol",
 					"Queue",
 					"Jobs running or waiting right now",
-					"/api/admin/grid/queue",
+					"/admin/grid/queue",
 				},
 				{
 					"fas fa-clock",
 					"Scheduler",
 					"Recurring jobs - start, stop or run one now",
-					"/api/admin/grid/scheduler",
+					"/admin/grid/scheduler",
 				},
 				{
 					"fas fa-chart-line",
 					"Statistics",
 					"Downloads, backlog, job runtimes, library quality",
-					"/api/admin/statistics",
+					"/admin/statistics",
 				},
-				{"fas fa-file-lines", "Logs", "Read the application log", "/api/admin/logviewer"},
+				{"fas fa-file-lines", "Logs", "Read the application log", "/admin/logviewer"},
 				{
 					"fas fa-code-commit",
 					"Changelog",
 					"What changed on GitHub, and what this build contains",
-					"/api/admin/changelog",
+					"/admin/changelog",
 				},
 				{
 					"fas fa-book",
@@ -812,31 +812,31 @@ func dashboardGuide() gomponents.Node {
 					"fas fa-sliders",
 					"General",
 					"Ports, API keys, logging, caching",
-					"/api/admin/config/general",
+					"/admin/config/general",
 				},
 				{
 					"fas fa-photo-film",
 					"Media",
 					"Media groups: lists, quality, paths per type",
-					"/api/admin/config/media",
+					"/admin/config/media",
 				},
 				{
 					"fas fa-star",
 					"Quality",
 					"Which resolutions/codecs are wanted and preferred",
-					"/api/admin/config/quality",
+					"/admin/config/quality",
 				},
 				{
 					"fas fa-satellite-dish",
 					"Indexers & downloaders",
 					"Where to search and what downloads",
-					"/api/admin/config/indexers",
+					"/admin/config/indexers",
 				},
 				{
 					"fas fa-folder-tree",
 					"Paths & naming",
 					"Library folders and file naming",
-					"/api/admin/config/paths",
+					"/admin/config/paths",
 				},
 			},
 		},
@@ -850,25 +850,25 @@ func dashboardGuide() gomponents.Node {
 					"fas fa-heart-pulse",
 					"Service health",
 					"Are indexers, downloaders and APIs reachable?",
-					"/api/admin/service-health",
+					"/admin/service-health",
 				},
 				{
 					"fas fa-flask",
 					"Test parse",
 					"How a release name is understood",
-					"/api/admin/testparse",
+					"/admin/testparse",
 				},
 				{
 					"fas fa-signature",
 					"Naming test",
 					"Preview the folder and file name for an item",
-					"/api/admin/namingtest",
+					"/admin/namingtest",
 				},
 				{
 					"fas fa-database",
 					"Database",
 					"Browse and edit every table",
-					"/api/admin/database/movies",
+					"/admin/database/movies",
 				},
 			},
 		},
@@ -947,7 +947,7 @@ func addMediaGuideLinks() []guideLink {
 				"fas fa-film",
 				"Movies",
 				"Search TMDB/IMDB and add a movie",
-				"/api/admin/metadata-search?type=movies",
+				"/metadata-search?type=movies",
 			},
 		)
 	}
@@ -959,7 +959,7 @@ func addMediaGuideLinks() []guideLink {
 				"fas fa-tv",
 				"Series",
 				"Add a TV show with all its episodes",
-				"/api/admin/metadata-search?type=series",
+				"/metadata-search?type=series",
 			},
 		)
 	}
@@ -971,7 +971,7 @@ func addMediaGuideLinks() []guideLink {
 				"fas fa-compact-disc",
 				"Music",
 				"Add albums or whole artists",
-				"/api/admin/metadata-search?type=music",
+				"/metadata-search?type=music",
 			},
 		)
 	}
@@ -983,7 +983,7 @@ func addMediaGuideLinks() []guideLink {
 				"fas fa-book",
 				"Books",
 				"Add books by title or author",
-				"/api/admin/metadata-search?type=books",
+				"/metadata-search?type=books",
 			},
 		)
 	}
@@ -995,7 +995,7 @@ func addMediaGuideLinks() []guideLink {
 				"fas fa-headphones",
 				"Audiobooks",
 				"Add audiobooks by title, author or series",
-				"/api/admin/metadata-search?type=audiobooks",
+				"/metadata-search?type=audiobooks",
 			},
 		)
 	}
@@ -1007,7 +1007,7 @@ func addMediaGuideLinks() []guideLink {
 				"fas fa-gamepad",
 				"Games",
 				"Find games on IGDB and add them to a game group's wanted games",
-				"/api/admin/metadata-search?type=games",
+				"/metadata-search?type=games",
 			},
 		)
 	}
@@ -1020,7 +1020,7 @@ func addMediaGuideLinks() []guideLink {
 				"fas fa-photo-film",
 				"More media types",
 				"Enable music, books, audiobooks, photos or games under Configuration → Media",
-				"/api/admin/config/media",
+				"/admin/config/media",
 			},
 		)
 	}

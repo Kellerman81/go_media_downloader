@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -22,20 +24,24 @@ import (
 
 // cacheFolder is a folder of the file cache the program makes.
 type cacheFolder struct {
-	name   string // folder name; ending in "-" a prefix (jellyfin-web-<version>)
-	label  string
-	about  string
-	keep   []string // subfolders emptying leaves alone
-	costly bool     // emptying costs a long rebuild
+	name     string // folder name; ending in "-" a prefix (jellyfin-web-<version>)
+	label    string
+	about    string
+	keep     []string // subfolders emptying leaves alone
+	costly   bool     // emptying costs a long rebuild
+	precache string   // stable option in a group's precache setting
+	key      string   // its name in cache_keep_days; empty: files aren't aged out
 }
 
 // cacheFolders are the known folders; the covers folder is added by
 // knownCacheFolders under its configured name.
 var cacheFolders = []cacheFolder{
 	{
-		name:  "subs",
-		label: "Subtitles",
-		about: "Subtitles converted for the player. Converted again when played.",
+		name:     "subs",
+		key:      "subs",
+		precache: config.PrecacheSubtitles,
+		label:    "Subtitles",
+		about:    "Subtitles converted for the player. Converted again when played.",
 	},
 	{
 		name:  "hls",
@@ -43,24 +49,35 @@ var cacheFolders = []cacheFolder{
 		about: "Segments of running transcodes. Emptied on every start; can't be emptied while something is played.",
 	},
 	{
-		name:   "karaoke",
-		label:  "Karaoke",
-		about:  "Vocals separated from songs. Separating a song again takes minutes.",
-		costly: true,
+		name:     "karaoke",
+		key:      "karaoke",
+		precache: config.PrecacheKaraoke,
+		label:    "Karaoke",
+		about:    "Vocals separated from songs. Separating a song again takes minutes.",
+		costly:   true,
 	},
 	{
-		name:  "photos",
-		label: "Photo previews",
-		about: "Grid and viewer sizes of pictures and the face crops. Made again when shown.",
+		name:     "photos",
+		key:      "photos",
+		precache: config.PrecachePhotos,
+		label:    "Photo previews",
+		about:    "Grid and viewer sizes of pictures and the face crops. Made again when shown.",
 	},
 	{
-		name:  "gamecovers",
-		label: "Game covers",
-		about: "Resized game covers, made again when shown. Covers looked up on ScreenScraper (ss) are kept.",
-		keep:  []string{"ss"},
+		name:     "gamecovers",
+		key:      "gamecovers",
+		precache: config.PrecacheGameCover,
+		label:    "Game covers",
+		about:    "Resized game covers, made again when shown. Covers looked up on ScreenScraper (ss) are kept.",
+		keep:     []string{"ss"},
+	},
+	{
+		name: "sprites", label: "Timeline sprites", precache: config.PrecacheSprites, key: "sprites",
+		about: "Timeline preview images for videos. Made again when a video is opened or precached.",
 	},
 	{
 		name:  "gamepacks",
+		key:   "gamepacks",
 		label: "Game packages",
 		about: "Games packed for the browser emulators (DOSBox games, unpacked folders). Packed again when played; unused ones are removed after 30 days.",
 	},
@@ -99,11 +116,35 @@ func currentCacheDirs() cacheDirs {
 func (cd cacheDirs) known() []cacheFolder {
 	return append([]cacheFolder{
 		{
-			name:  cd.covers,
-			label: "Covers",
-			about: "Covers, posters and episode thumbnails of the Library. Loaded again from the providers when shown.",
+			name:     cd.covers,
+			key:      "covers",
+			precache: config.PrecacheCovers,
+			label:    "Covers",
+			about:    "Covers, posters and episode thumbnails of the Library. Loaded again from the providers when shown. Covers an admin chose or uploaded (chosen) are kept.",
+			keep:     []string{coverChosenFolder},
 		},
 	}, cacheFolders...)
+}
+
+var precacheMediaTypes = map[string]uint{
+	"movies": config.MediaTypeMovie, "series": config.MediaTypeSeries, "music": config.MediaTypeMusic,
+	"audiobooks": config.MediaTypeAudiobook, "books": config.MediaTypeBook, "comics": config.MediaTypeComic,
+	"pictures": config.MediaTypePicture, "games": config.MediaTypeGame,
+}
+
+func precacheCacheOptions(groupType string) []SelectOption {
+	mediaType, ok := precacheMediaTypes[groupType]
+	if !ok {
+		return nil
+	}
+
+	var options []SelectOption
+	for _, folder := range (cacheDirs{}).known() {
+		if config.CanPrecache(folder.precache, mediaType) {
+			options = append(options, SelectOption{Value: folder.precache, Label: folder.label})
+		}
+	}
+	return options
 }
 
 // cacheFolderInfo is a cache folder found on disk with its size.
@@ -234,15 +275,16 @@ func adminPageCacheManager(c *gin.Context) {
 				html.Type("button"),
 				html.Class("btn btn-outline-primary text-nowrap"),
 				html.Title("Removes covers, thumbnails and subtitles nothing uses any more"),
-				hx.Post("/api/admin/cache/cleanup"),
+				hx.Post("/admin/cache/cleanup"),
 				hx.Headers(wizardCSRFHeader(csrf)),
 				hx.Target("#cacheFolders"),
 				html.I(html.Class("fa-solid fa-broom me-2")), gomponents.Text("Remove unused"),
 			),
 		),
+		renderCacheVersionPanel(currentCacheDirs(), csrf),
 		html.Div(
 			html.ID("cacheFolders"),
-			hx.Get("/api/admin/cache/folders"),
+			hx.Get("/admin/cache/folders"),
 			hx.Trigger("load"),
 			html.Div(
 				html.Class("text-muted"),
@@ -260,13 +302,21 @@ func HandleCacheFolders(c *gin.Context) {
 	writeCacheFolders(c, "")
 }
 
-// HandleCacheEmpty empties a folder (/admin/cache/empty: folder).
+// HandleCacheEmpty empties a folder (/admin/cache/empty: folder; rebuild=1
+// also starts filling it again from the start, for folders precaching fills).
 func HandleCacheEmpty(c *gin.Context) {
 	dir, cd := c.PostForm("folder"), currentCacheDirs()
+	rebuild := c.PostForm("rebuild") == "1"
 
 	f, ok := cd.folderOf(dir)
 	if !ok || dir != filepath.Base(dir) || strings.Contains(dir, "..") {
 		writeCacheFolders(c, renderAlert("Not a cache folder: "+dir, "danger"))
+
+		return
+	}
+
+	if rebuild && (f.precache == "" || !precachedKinds()[f.precache]) {
+		writeCacheFolders(c, renderAlert(f.label+" is not precached by any media group: nothing to rebuild.", "warning"))
 
 		return
 	}
@@ -296,8 +346,37 @@ func HandleCacheEmpty(c *gin.Context) {
 	logger.Logtype("info", 0).
 		Str("folder", dir).
 		Int64("bytes", freed).
+		Bool("rebuild", rebuild).
 		Msg("Cache manager: folder emptied")
-	writeCacheFolders(c, renderAlert(f.label+" emptied: "+cacheSize(freed)+" freed.", "success"))
+
+	msg := f.label + " emptied: " + cacheSize(freed) + " freed."
+	if rebuild {
+		msg += " " + startPrecacheRebuild(f.precache)
+	}
+
+	writeCacheFolders(c, renderAlert(msg, "success"))
+	switch f.name {
+	case "boxedwine", "emulatorjs", "scummvm", "jellyfin-web-":
+		_ = html.Div(html.ID("cacheVersions"), hx.SwapOOB("innerHTML"), renderCacheVersions(cd.versions(), "")).Render(c.Writer)
+	}
+}
+
+// startPrecacheRebuild sets kind's precaching back to the start and
+// starts the precache job; it returns what happens, for the page.
+func startPrecacheRebuild(kind string) string {
+	restartPrecache(kind)
+
+	fn := config.GetSettingsGeneral().Jobs[precacheJob]
+	if fn == nil {
+		return "Precaching fills it again from the start on its next run."
+	}
+
+	if err := worker.Dispatch("Precache Media Files", fn, worker.QueueFeeds); err != nil {
+		// Already queued or running: the restart waits for the next run.
+		return "Precaching is busy; its next run fills it again from the start."
+	}
+
+	return "Precaching fills it again from the start now (Job Management: Precache Media Files)."
 }
 
 // HandleCacheCleanup runs the file cache cleanup (/admin/cache/cleanup).
@@ -314,7 +393,7 @@ func HandleCacheCleanup(c *gin.Context) {
 			res.Covers,
 		)+" covers, "+strconv.Itoa(
 			res.Subtitles,
-		)+" subtitles and "+
+		)+" subtitles, "+strconv.Itoa(res.Aged)+" files past their retention and "+
 			strconv.Itoa(
 				res.Temp,
 			)+" temporary files: "+cacheSize(
@@ -360,6 +439,8 @@ func renderCacheFolders(infos []cacheFolderInfo, csrf string) gomponents.Node {
 	var total int64
 
 	rows := make([]gomponents.Node, 0, len(infos))
+	precached := precachedKinds()
+	keepDays := cacheKeepDays()
 
 	for _, f := range infos {
 		total += f.bytes
@@ -373,6 +454,11 @@ func renderCacheFolders(infos []cacheFolderInfo, csrf string) gomponents.Node {
 			html.Td(
 				html.Div(html.Class("fw-semibold"), gomponents.Text(f.label)),
 				html.Code(html.Class("small"), gomponents.Text(f.dir)),
+				gomponents.If(f.key != "" && keepDays[f.key] > 0, html.Div(
+					html.Class("small text-info"),
+					html.Title("cache_keep_days: removed by the file cache cleanup"),
+					gomponents.Textf("Files kept %d days", keepDays[f.key]),
+				)),
 				html.Div(html.Class("small text-muted d-md-none"), gomponents.Text(f.about)),
 			),
 			html.Td(
@@ -386,7 +472,7 @@ func renderCacheFolders(infos []cacheFolderInfo, csrf string) gomponents.Node {
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-danger text-nowrap"),
 					gomponents.If(f.files == 0, html.Disabled()),
-					hx.Post("/api/admin/cache/empty"),
+					hx.Post("/admin/cache/empty"),
 					hx.Vals(string(jsonValue(map[string]string{"folder": f.dir}))),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#cacheFolders"),
@@ -395,6 +481,18 @@ func renderCacheFolders(infos []cacheFolderInfo, csrf string) gomponents.Node {
 					html.I(html.Class("fa-solid fa-trash")),
 					html.Span(html.Class("d-none d-sm-inline ms-1"), gomponents.Text("Empty")),
 				),
+				gomponents.If(f.precache != "" && precached[f.precache], html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-warning text-nowrap ms-1"),
+					hx.Post("/admin/cache/empty"),
+					hx.Vals(string(jsonValue(map[string]string{"folder": f.dir, "rebuild": "1"}))),
+					hx.Headers(wizardCSRFHeader(csrf)),
+					hx.Target("#cacheFolders"),
+					hx.Confirm(confirm+" Precaching then fills it again from the start."),
+					html.Title("Empty and rebuild: precaching fills it again from the start"),
+					html.I(html.Class("fa-solid fa-rotate")),
+					html.Span(html.Class("d-none d-sm-inline ms-1"), gomponents.Text("Empty and rebuild")),
+				)),
 			),
 		))
 	}

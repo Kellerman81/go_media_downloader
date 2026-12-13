@@ -1270,7 +1270,7 @@ function musicSearchAlbum() {
 	p.append('m1_title', title);
 	p.append('m1_artist', artist);
 	p.append('have_list', musicVal('m1_list') || '');
-	musicPost('/api/admin/search/music', p).then(function(r){return r.text();})
+	musicPost('/search/music', p).then(function(r){return r.text();})
 		.then(function(html){ box.innerHTML = html; })
 		.catch(function(){ box.innerHTML = '<div class="alert alert-danger">' + _t('Search failed.') + '</div>'; });
 }
@@ -1285,7 +1285,7 @@ function musicSearchArtist(prefix) {
 	p.append('mode', prefix);
 	p.append('provider', musicVal(prefix + '_provider'));
 	p.append('artist', artist);
-	musicPost('/api/admin/search/music/artist', p).then(function(r){return r.text();})
+	musicPost('/search/music/artist', p).then(function(r){return r.text();})
 		.then(function(html){ box.innerHTML = html; })
 		.catch(function(){ box.innerHTML = '<div class="alert alert-danger">' + _t('Search failed.') + '</div>'; });
 }
@@ -1299,7 +1299,7 @@ function musicSearchSeries() {
 	var p = new URLSearchParams();
 	p.append('series_name', name);
 	p.append('series_list', musicVal('series_list'));
-	musicPost('/api/admin/search/music/series', p).then(function(r){return r.text();})
+	musicPost('/search/music/series', p).then(function(r){return r.text();})
 		.then(function(html){ box.innerHTML = html; })
 		.catch(function(){ box.innerHTML = '<div class="alert alert-danger">' + _t('Search failed.') + '</div>'; });
 }
@@ -1319,7 +1319,7 @@ document.addEventListener('click', function(e) {
 		var p = new URLSearchParams();
 		p.append('release', addBtn.getAttribute('data-release'));
 		p.append('music_list', list);
-		musicPost('/api/admin/add/album', p).then(function(r){return r.json();}).then(function(d){
+		musicPost('/add/album', p).then(function(r){return r.json();}).then(function(d){
 			if (d.success) {
 				showToaster('success', d.success);
 				addBtn.innerHTML = '<i class="fas fa-check me-1"></i>' + _t('Added');
@@ -1346,7 +1346,7 @@ document.addEventListener('click', function(e) {
 			musicGetChecked('m2_format').forEach(function(f){ p.append('formats', f); });
 			artistBtn.disabled = true;
 			artistBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>' + _t('Queuing...');
-			musicPost('/api/admin/add/artist-albums', p).then(function(r){return r.json();}).then(function(d){
+			musicPost('/add/artist-albums', p).then(function(r){return r.json();}).then(function(d){
 				if (d.success) { showToaster('success', d.success); artistBtn.innerHTML = '<i class="fas fa-check me-1"></i>' + _t('Queued'); artistBtn.classList.remove('btn-success'); artistBtn.classList.add('btn-outline-success'); }
 				else { showToaster('error', d.error || _t('Failed')); artistBtn.disabled = false; artistBtn.innerHTML = _t('Add Artist'); }
 			}).catch(function(){ showToaster('error', _t('Failed to queue')); artistBtn.disabled = false; artistBtn.innerHTML = _t('Add Artist'); });
@@ -1364,7 +1364,7 @@ document.addEventListener('click', function(e) {
 		p.append('artist', listBtn.getAttribute('data-artist'));
 		musicGetChecked('m3_type').forEach(function(t){ p.append('types', t); });
 		musicGetChecked('m3_format').forEach(function(f){ p.append('formats', f); });
-		musicPost('/api/admin/search/music/artist-releases', p).then(function(r){return r.text();})
+		musicPost('/search/music/artist-releases', p).then(function(r){return r.text();})
 			.then(function(html){ container.innerHTML = html; })
 			.catch(function(){ container.innerHTML = '<div class="alert alert-danger">' + _t('Failed to load albums.') + '</div>'; });
 		return;
@@ -1397,7 +1397,7 @@ document.addEventListener('click', function(e) {
 			p.append('releases', JSON.stringify(selected));
 			addSel.disabled = true;
 			addSel.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>' + _t('Queuing...');
-			musicPost('/api/admin/add/albums-selected', p).then(function(r){return r.json();}).then(function(d){
+			musicPost('/add/albums-selected', p).then(function(r){return r.json();}).then(function(d){
 				if (d.success) { showToaster('success', d.success); addSel.innerHTML = '<i class="fas fa-check me-1"></i>' + _t('Queued'); }
 				else { showToaster('error', d.error || _t('Failed')); addSel.disabled = false; addSel.innerHTML = _t('Add Selected'); }
 			}).catch(function(){ showToaster('error', _t('Failed to queue')); addSel.disabled = false; addSel.innerHTML = _t('Add Selected'); });
@@ -1417,7 +1417,7 @@ document.addEventListener('click', function(e) {
 			p.append('series_list', sList);
 			impBtn.disabled = true;
 			impBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>' + _t('Queuing...');
-			musicPost('/api/admin/discover/series-albums', p).then(function(r){return r.json();}).then(function(d){
+			musicPost('/admin/discover/series-albums', p).then(function(r){return r.json();}).then(function(d){
 				if (d.success) { showToaster('success', d.success); impBtn.innerHTML = '<i class="fas fa-check me-1"></i>' + _t('Queued'); impBtn.classList.remove('btn-warning'); impBtn.classList.add('btn-outline-success'); }
 				else { showToaster('error', d.error || _t('Failed')); impBtn.disabled = false; }
 			}).catch(function(){ showToaster('error', _t('Failed to queue')); impBtn.disabled = false; });

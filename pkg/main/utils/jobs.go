@@ -506,11 +506,20 @@ func newfilesloopBook(
 
 				defer m.Close()
 
-				// A comic's import with add_found adds it while looking it up;
-				// books add theirs by ISBN in jobImportParseBook.
+				// A comic's import with add_found adds it while looking it up.
 				comic := cfgp.IsType == config.MediaTypeComic
 
 				err := parser.GetDBIDs(m, cfgp, true, comic && data.AddFound)
+
+				// A book not in the database yet: add_found adds the one the file
+				// names (OpenLibrary, by title and author) to this folder's
+				// add_found_list; before, the file stopped here as not found.
+				if err != nil && !comic && data.AddFound && glblistid >= 0 {
+					if id := importfeed.AddFoundBook(ctx, m.Title, m.Artist, cfgp, glblistid); id != 0 {
+						m.DbbookID = id
+						err = parser.GetDBIDs(m, cfgp, true, false)
+					}
+				}
 
 				// A library folder's add_found adds the comic to its add_found_list.
 				if err != nil && comic && data.AddFound && glblistid >= 0 {

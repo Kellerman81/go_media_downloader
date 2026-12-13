@@ -164,6 +164,6 @@ func InboxPage(c *gin.Context) {
 // Inbox tab; links in notifications still point there.
 func inboxRedirect(tab string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Redirect(http.StatusFound, "/api/admin/inbox#inbox-"+tab)
+		c.Redirect(http.StatusFound, "/admin/inbox#inbox-"+tab)
 	}
 }

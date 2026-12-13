@@ -13,8 +13,31 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
 	"github.com/gin-gonic/gin"
 )
+
+// The picker offers the picture and video types the scanner takes.
+func TestPhotoUploadPickerIncludesSupportedExtensions(t *testing.T) {
+	var out strings.Builder
+	if err := renderPhotoUploadDialog("test").Render(&out); err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(out.String(), `accept="`)
+	if !ok {
+		t.Fatal("file picker has no accept list")
+	}
+	accept, _, _ := strings.Cut(after, `"`)
+	exts := strings.Split(accept, ",")
+	if want := len(photos.Extensions) + len(photos.VideoExtensions); len(exts) != want {
+		t.Fatalf("got %d extensions, want %d", len(exts), want)
+	}
+	for _, ext := range exts {
+		if _, ok := photos.Extensions[ext]; !ok && !photos.VideoExtensions[ext] {
+			t.Errorf("picker accepts unsupported extension %q", ext)
+		}
+	}
+}
 
 // TestPhotoUpload: an account with the upload feature puts pictures into
 // <upload folder>/<account>/ (folders kept, no way out, only pictures, no
@@ -24,7 +47,7 @@ func TestPhotoUpload(t *testing.T) {
 
 	pics, up := t.TempDir(), t.TempDir()
 	useTestConfig(t, config.MainConfig{
-		Paths: []config.PathsConfig{{Name: "pics", Path: pics}, {Name: "uploads", Path: up}},
+		Paths: []config.PathsConfig{{Name: "pics", Path: pics}, {Name: "uploads", Path: up, SetChmod: "0600", SetChmodFolder: "0700"}},
 		Media: config.MediaConfig{Movies: mediaGroup("EN"), Pictures: []config.MediaTypeConfig{
 			{
 				Name: "family",
@@ -91,6 +114,13 @@ func TestPhotoUpload(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(filepath.Dir(up), "etc", "x.jpg")); err == nil {
 		t.Error("a file left the album")
+	}
+
+	// The upload folder's set_chmod and set_chmod_folder.
+	for p, want := range map[string]os.FileMode{"Urlaub/a (2).jpg": 0o600, "Urlaub/Tag 2/b.png": 0o600, "Urlaub/Tag 2": 0o700} {
+		if st, err := os.Stat(filepath.Join(up, "bea", p)); err != nil || st.Mode().Perm() != want {
+			t.Errorf("%s: mode %v (%v), want %v", p, st.Mode().Perm(), err, want)
+		}
 	}
 
 	if _, err := os.Stat(filepath.Join(up, "bea", "notes.txt")); err == nil {

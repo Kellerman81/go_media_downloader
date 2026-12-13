@@ -28,9 +28,28 @@ pkg/main/tmpdupanalysis/
 !/CONTRIBUTING.md
 !/DISCLAIMER.md
 !/TRANSLATIONS.md
+!/TESTING.md
+!/screenshot-demo/README.md
 !/.github/**/*.md
 
 # Local config data (the Go sources in that folder stay tracked).
 pkg/main/config/*.toml
 pkg/main/config/*.csv
 pkg/main/config/*.json
+
+# Screenshot demo: build_demo.sh makes all of it from the scripts there
+# (the dev repo keeps the config and database in git on purpose).
+/screenshot-demo/app
+/screenshot-demo/app.out
+/screenshot-demo/app.pid
+/screenshot-demo/schema
+/screenshot-demo/static
+/screenshot-demo/cache/
+/screenshot-demo/config/
+/screenshot-demo/databases/
+/screenshot-demo/logs/
+/screenshot-demo/media/
+/screenshot-demo/playlists/
+/screenshot-demo/shots/
+/screenshot-demo/temp/
+/screenshot-demo/__pycache__/

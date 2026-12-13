@@ -306,6 +306,7 @@ func convertAuthorBooks(books []audnexBookItem) []apiexternal_v2.AudiobookSearch
 	for i := range books {
 		result := apiexternal_v2.AudiobookSearchResult{
 			ID:             books[i].ASIN,
+			ASIN:           books[i].ASIN,
 			Title:          books[i].Title,
 			Subtitle:       books[i].Subtitle,
 			CoverURL:       books[i].Image,
@@ -337,6 +338,8 @@ func convertAuthorBooks(books []audnexBookItem) []apiexternal_v2.AudiobookSearch
 		// Series
 		if len(books[i].Series) > 0 {
 			result.Series = books[i].Series[0].Name
+			result.SeriesName = books[i].Series[0].Name
+			result.SeriesASIN = books[i].Series[0].ASIN
 			result.SeriesPosition = books[i].Series[0].Position
 		}
 

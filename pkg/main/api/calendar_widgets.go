@@ -73,9 +73,9 @@ func calendarLink(
 	return html.Button(append([]gomponents.Node{
 		html.Type("button"),
 		html.Class(class),
-		hx.Get("/api/admin/calendar/content?" + q),
+		hx.Get("/calendar/content?" + q),
 		hx.Target("#calendar-content"),
-		hx.PushURL("/api/admin/calendar?" + q),
+		hx.PushURL("/calendar?" + q),
 	}, nodes...)...)
 }
 
@@ -340,13 +340,13 @@ func renderCalendarToolbar(
 			html.ID("calOnlyMissing"),
 			gomponents.If(st.OnlyMissing, html.Checked()),
 			hx.Get(
-				"/api/admin/calendar/content?"+st.Query(
+				"/calendar/content?"+st.Query(
 					func(s *calendarState) { s.OnlyMissing = !s.OnlyMissing },
 				),
 			),
 			hx.Target("#calendar-content"),
 			hx.PushURL(
-				"/api/admin/calendar?"+st.Query(
+				"/calendar?"+st.Query(
 					func(s *calendarState) { s.OnlyMissing = !s.OnlyMissing },
 				),
 			),
@@ -415,7 +415,7 @@ func renderCalendarToolbar(
 				calendarSearchButton(st, events, t("Search overdue")),
 				html.A(
 					html.Class("btn btn-sm btn-outline-secondary"),
-					html.Href("/api/admin/calendar/ical?"+st.Query(nil)),
+					html.Href("/calendar/ical?"+st.Query(nil)),
 					html.Title(t("Download the events shown here as an iCalendar file")),
 					html.I(html.Class("fas fa-download me-1")),
 					gomponents.Text(t("Download .ics")),

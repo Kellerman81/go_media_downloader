@@ -50,8 +50,8 @@ func TestStatisticsLinks(t *testing.T) {
 		}
 	}
 
-	if links["Movies"] != "/api/admin/library?group=movie_EN#movie/5" ||
-		links["Episodes"] != "/api/admin/library?group=serie_X#series/3" {
+	if links["Movies"] != "/library?group=movie_EN#movie/5" ||
+		links["Episodes"] != "/library?group=serie_X#series/3" {
 		t.Errorf("cutoff links: %v", links)
 	}
 
@@ -63,13 +63,13 @@ func TestStatisticsLinks(t *testing.T) {
 	}
 
 	recent := renderComponentToString(dashboardRecentDownloads())
-	if !strings.Contains(recent, `href="/api/admin/library?group=serie_X#series/3"`) ||
-		!strings.Contains(recent, `href="/api/admin/library?group=movie_EN#movie/5"`) {
+	if !strings.Contains(recent, `href="/library?group=serie_X#series/3"`) ||
+		!strings.Contains(recent, `href="/library?group=movie_EN#movie/5"`) {
 		t.Errorf("recent downloads: %s", recent)
 	}
 
 	a := getDownloadActivity(findActivityRange("30d"))
-	if len(a.Looping) != 1 || a.Looping[0].Link != "/api/admin/library?group=movie_EN#movie/5" {
+	if len(a.Looping) != 1 || a.Looping[0].Link != "/library?group=movie_EN#movie/5" {
 		t.Errorf("looping: %+v", a.Looping)
 	}
 }

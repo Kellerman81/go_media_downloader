@@ -15,12 +15,13 @@ import (
 
 // jfPlaylistKinds are the playlist item kinds of the item kinds.
 var jfPlaylistKinds = map[byte]string{
-	jfMovie:   "movie",
-	jfSeries:  "series",
-	jfEpisode: "episode",
-	jfAlbum:   "album",
-	jfTrack:   "track",
-	jfBook:    "audiobook",
+	jfMovie:     "movie",
+	jfSeries:    "series",
+	jfEpisode:   "episode",
+	jfAlbum:     "album",
+	jfTrack:     "track",
+	jfBook:      "audiobook",
+	jfAudioBook: "audiobook",
 }
 
 // jfPlaylistItem is the playlist item of an item ID.
@@ -314,7 +315,7 @@ func jfPlaylistEntries(c *gin.Context, p *database.Playlist, start, limit int) {
 	for i := range entries {
 		e := &entries[i]
 
-		e.Item.UserData = jfUserDataOf(user, jfKinds[e.Code], &e.Row, e.Item.ID)
+		e.Item.UserData = jfUserDataOf(user, jfKinds[e.Code], &e.Row, e.Item.ID, e.Item.IsFolder)
 		e.Item.UserData.IsFavorite = jfFavoriteOf(favs, e.Code, e.Row.ID)
 		items = append(items, e.Item)
 	}

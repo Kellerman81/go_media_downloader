@@ -104,7 +104,7 @@ func wantedTabBody(t *testing.T, query string) string {
 	ctx, _ := gin.CreateTestContext(w)
 	ctx.Request = httptest.NewRequest(
 		http.MethodGet,
-		"/api/admin/wanted/tab?media=movie"+query,
+		"/admin/wanted/tab?media=movie"+query,
 		nil,
 	)
 

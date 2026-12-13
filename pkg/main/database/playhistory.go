@@ -3,6 +3,7 @@ package database
 import (
 	"encoding/json"
 	"strings"
+	"time"
 )
 
 // PlayHistory is what an account played of a file (play_history).
@@ -33,9 +34,10 @@ func PlayProgress(h *PlayHistory, started bool) error {
 		plays = 1
 	}
 
+	updated := time.Now().Format("2006-01-02 15:04:05.000000000")
 	err := ExecNErr(
-		`insert into play_history (username, kind, file_id, title, position, duration, completion, plays)
-		values (?, ?, ?, ?, ?, ?, ?, 1)
+		`insert into play_history (username, kind, file_id, title, position, duration, completion, plays, updated_at)
+		values (?, ?, ?, ?, ?, ?, ?, 1, ?)
 		on conflict (username, kind, file_id) do update set
 			title = case when excluded.title <> '' then excluded.title else title end,
 			position = excluded.position,
@@ -43,7 +45,7 @@ func PlayProgress(h *PlayHistory, started bool) error {
 			completion = case when ? = 1 then excluded.completion else max(completion, excluded.completion) end,
 			plays = plays + ?,
 			started_at = case when ? = 1 then datetime('now','localtime') else started_at end,
-			updated_at = datetime('now','localtime')`,
+			updated_at = excluded.updated_at`,
 		&h.Username,
 		&h.Kind,
 		&h.FileID,
@@ -51,6 +53,7 @@ func PlayProgress(h *PlayHistory, started bool) error {
 		&h.Position,
 		&h.Duration,
 		&completion,
+		&updated,
 		&plays,
 		&plays,
 		&plays,

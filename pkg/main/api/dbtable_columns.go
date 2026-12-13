@@ -563,6 +563,17 @@ func isRealType(sqliteType string) bool {
 // For numeric columns an empty or non-numeric input is coerced to 0 (never written
 // back as a string), so the form/API cannot store "" in an integer/real column —
 // which the strict sqlite driver would later refuse to scan.
+// decimalPoint is a number typed with one decimal comma ("5,5") with a
+// point instead; anything else trimmed, unchanged.
+func decimalPoint(v string) string {
+	v = strings.TrimSpace(v)
+	if strings.Count(v, ",") == 1 && !strings.Contains(v, ".") {
+		return strings.Replace(v, ",", ".", 1)
+	}
+
+	return v
+}
+
 func convertValueForColumn(val any, colName string, columnTypes map[string]string) any {
 	strVal, ok := val.(string)
 	if !ok {
@@ -592,13 +603,24 @@ func convertValueForColumn(val any, colName string, columnTypes map[string]strin
 		return 0
 	}
 
-	// Real column: always return a float (0 for empty/non-numeric).
+	// Real column: always return a float (0 for empty/non-numeric); a
+	// decimal comma ("5,5") counts as a point.
 	if isRealType(colType) {
-		if f, err := strconv.ParseFloat(strings.TrimSpace(strVal), 64); err == nil {
+		if f, err := strconv.ParseFloat(decimalPoint(strVal), 64); err == nil {
 			return f
 		}
 
 		return float64(0)
+	}
+
+	// Ratings kept as text (dbseries rating, siterating) get a point too,
+	// so the Library's rating filter and sort read them alike.
+	if lc := strings.ToLower(colName); lc == "rating" || lc == "siterating" {
+		if p := decimalPoint(strVal); p != strings.TrimSpace(strVal) {
+			if _, err := strconv.ParseFloat(p, 64); err == nil {
+				return p
+			}
+		}
 	}
 
 	// An empty date/datetime is stored as NULL; "" would not scan back into a time.
@@ -803,6 +825,40 @@ func deleteAdminRecord(tableName string, id *int) error {
 	return err
 }
 
+// searchableTableReferences lists columns with a dropdown data endpoint.
+var searchableTableReferences = map[string]string{
+	"dbmovie_id":         "dbmovies",
+	"dbserie_id":         "dbseries",
+	"dbserie_episode_id": "dbserie_episodes",
+	"movie_id":           "movies",
+	"serie_id":           "series",
+	"serie_episode_id":   "serie_episodes",
+	"resolution_id":      "qualities",
+	"quality_id":         "qualities",
+	"codec_id":           "qualities",
+	"audio_id":           "qualities",
+	// Book tables
+	"dbbook_id":        "dbbooks",
+	"dbauthor_id":      "dbauthors",
+	"book_id":          "books",
+	"dbbook_series_id": "dbbook_series",
+	"dbcomic_id":       "dbcomics",
+	"comic_id":         "comics",
+	// Audiobook tables
+	"dbaudiobook_id": "dbaudiobooks",
+	"dbnarrator_id":  "dbnarrators",
+	"audiobook_id":   "audiobooks",
+	// Music tables
+	"dbalbum_id":  "dbalbums",
+	"dbartist_id": "dbartists",
+	"album_id":    "albums",
+	"dbtrack_id":  "dbtracks",
+	// Book series
+	"book_series_id": "book_series",
+	"author_id":      "authors",
+	"artist_id":      "artists",
+}
+
 // getReferenceTable determines the reference table name from a foreign key field.
 func getReferenceTable(fieldName string) string {
 	if !strings.HasSuffix(fieldName, "_id") {
@@ -821,39 +877,7 @@ func getReferenceTable(fieldName string) string {
 		return ""
 	}
 
-	// Map common field names to their reference tables
-	referenceMap := map[string]string{
-		"dbmovie_id":         "dbmovies",
-		"dbserie_id":         "dbseries",
-		"dbserie_episode_id": "dbserie_episodes",
-		"movie_id":           "movies",
-		"serie_id":           "series",
-		"serie_episode_id":   "serie_episodes",
-		"resolution_id":      "qualities",
-		"quality_id":         "qualities",
-		"codec_id":           "qualities",
-		"audio_id":           "qualities",
-		// Book tables
-		"dbbook_id":        "dbbooks",
-		"dbauthor_id":      "dbauthors",
-		"book_id":          "books",
-		"dbbook_series_id": "dbbook_series",
-		"dbcomic_id":       "dbcomics",
-		"comic_id":         "comics",
-		// Audiobook tables
-		"dbaudiobook_id": "dbaudiobooks",
-		"dbnarrator_id":  "dbnarrators",
-		"audiobook_id":   "audiobooks",
-		// Music tables
-		"dbalbum_id":  "dbalbums",
-		"dbartist_id": "dbartists",
-		"album_id":    "albums",
-		"dbtrack_id":  "dbtracks",
-		// Book series
-		"book_series_id": "book_series",
-	}
-
-	if refTable, exists := referenceMap[fieldName]; exists {
+	if refTable, exists := searchableTableReferences[fieldName]; exists {
 		return refTable
 	}
 

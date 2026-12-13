@@ -376,6 +376,7 @@ func convertSeriesToDetails(series *grSeriesFull) *apiexternal_v2.BookSeriesDeta
 					series.SeriesWorks.SeriesWork[i].Work.BestBook.Author.Name,
 				},
 				CoverURL:       series.SeriesWorks.SeriesWork[i].Work.BestBook.ImageURL,
+				SeriesName:     series.Title,
 				SeriesPosition: series.SeriesWorks.SeriesWork[i].UserPosition,
 				ProviderType:   apiexternal_v2.ProviderGoodreads,
 			}

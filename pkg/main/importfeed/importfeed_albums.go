@@ -874,14 +874,16 @@ func addAlbumToDatabase(
 						runtimeMs := releaseDetails.Tracks[i].Duration.Milliseconds()
 
 						newID, err := exec(
-							`INSERT INTO dbtracks (dbalbum_id, title, track_number, disc_number, runtime_ms, acoustid)
-						 VALUES (?, ?, ?, ?, ?, ?)`,
+							`INSERT INTO dbtracks (dbalbum_id, title, track_number, disc_number, runtime_ms, acoustid, musicbrainz_recording_id, isrc)
+						 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 							&dbalbumID,
 							&releaseDetails.Tracks[i].Title,
 							&releaseDetails.Tracks[i].Position,
 							&releaseDetails.Tracks[i].DiscNumber,
 							&runtimeMs,
 							&releaseDetails.Tracks[i].AcoustID,
+							&releaseDetails.Tracks[i].MusicBrainzID,
+							&releaseDetails.Tracks[i].ISRC,
 						)
 						if err == nil {
 							dbtrackID = logger.Int64ToUint(newID)

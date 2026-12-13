@@ -841,7 +841,7 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 						html.Class("card-body p-4"),
 						html.Form(
 							html.ID("quality-reorder-form"),
-							hx.Post("/api/admin/quality-reorder"),
+							hx.Post("/admin/quality-reorder"),
 							hx.Target("#quality-results"),
 							hx.Swap("innerHTML"),
 							hx.Headers(createHTMXHeaders(csrfToken)),
@@ -862,7 +862,7 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 									html.Name("selected_quality"),
 									html.ID("selected_quality"),
 									html.Required(),
-									gomponents.Attr("hx-get", "/api/admin/quality-reorder/rules"),
+									gomponents.Attr("hx-get", "/admin/quality-reorder/rules"),
 									gomponents.Attr("hx-target", "#reorder-rules-container"),
 									gomponents.Attr("hx-trigger", "change"),
 									gomponents.Attr("hx-vals", "js:{profile: this.value}"),
@@ -967,7 +967,7 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 										html.Button(
 											html.Type("button"),
 											html.Class("btn btn-sm btn-outline-primary"),
-											hx.Post("/api/admin/quality-reorder/add-rule"),
+											hx.Post("/admin/quality-reorder/add-rule"),
 											hx.Target("#reorder-rules-container"),
 											hx.Swap("beforeend"),
 											hx.Headers(createHTMXHeaders(csrfToken)),
@@ -977,7 +977,7 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 										html.Button(
 											html.Type("button"),
 											html.Class("btn btn-sm btn-outline-secondary"),
-											hx.Post("/api/admin/quality-reorder/reset-rules"),
+											hx.Post("/admin/quality-reorder/reset-rules"),
 											hx.Target("#reorder-rules-container"),
 											hx.Swap("innerHTML"),
 											hx.Headers(createHTMXHeaders(csrfToken)),
@@ -1063,7 +1063,7 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 								html.Button(
 									html.Type("submit"),
 									html.Class("btn btn-primary px-4"),
-									hx.Post("/api/admin/quality-reorder"),
+									hx.Post("/admin/quality-reorder"),
 									hx.Target("#quality-results"),
 									hx.Swap("innerHTML"),
 									hx.Headers(createHTMXHeaders(csrfToken)),

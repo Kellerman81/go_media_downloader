@@ -317,8 +317,9 @@ func PlanMediaFile(
 	mediaID *uint, dbID uint,
 	listid int,
 ) (*MediaFilePlan, error) {
+	checkRuntime, deleteWrongLanguage := config.QualityChecks(data.TemplatePath, targetTemplate)
 	s := NewStructure(cfgp, data.TemplatePath, targetTemplate,
-		data.CfgPath.CheckRuntime, data.CfgPath.DeleteWrongLanguage, *mediaID)
+		checkRuntime, deleteWrongLanguage, *mediaID)
 	if s == nil {
 		return nil, logger.ErrNotFound
 	}
@@ -639,11 +640,11 @@ func (s *Organizer) planVideoChecks(
 	if wrong {
 		plan.issuef(
 			true,
-			s.targetpathCfg.MaxRuntimeDifference != 0 && s.targetpathCfg.DeleteWrongRuntime,
+			s.checks.maxRuntimeDifference != 0 && s.checks.deleteWrongRuntime,
 			"runtime %d min, wanted %d min (max_runtime_difference %d)",
 			found,
 			wanted,
-			s.targetpathCfg.MaxRuntimeDifference,
+			s.checks.maxRuntimeDifference,
 		)
 	}
 
@@ -663,8 +664,9 @@ func OrganizeMediaFile(
 	targetTemplate string,
 	mediaID uint,
 ) error {
+	checkRuntime, deleteWrongLanguage := config.QualityChecks(data.TemplatePath, targetTemplate)
 	s := NewStructure(cfgp, data.TemplatePath, targetTemplate,
-		data.CfgPath.CheckRuntime, data.CfgPath.DeleteWrongLanguage, mediaID)
+		checkRuntime, deleteWrongLanguage, mediaID)
 	if s == nil {
 		return logger.ErrNotFound
 	}

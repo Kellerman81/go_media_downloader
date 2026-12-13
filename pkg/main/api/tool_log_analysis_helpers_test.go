@@ -102,7 +102,7 @@ func TestPerformLogAnalysis(t *testing.T) {
 	writeLogFile(t, filepath.Join(dir, "weblogs.log"), now,
 		webLine(ago(2*time.Hour), "GET", "/api/series/12/episodes?apikey=x", 40, 200),
 		webLine(ago(time.Hour), "GET", "/api/series/7/episodes", 60, 200),
-		webLine(ago(time.Hour), "POST", "/api/admin/log-analysis", 1500, 500),
+		webLine(ago(time.Hour), "POST", "/admin/log-analysis", 1500, 500),
 		webLine(ago(time.Hour), "GET", "/api/missing", 10, 404))
 
 	r, err := performLogAnalysis(dir, "downloader", "24h", "DEBUG", 1000, true, true, true, now)
@@ -140,7 +140,7 @@ func TestPerformLogAnalysis(t *testing.T) {
 	}
 
 	if r.Requests != 4 || r.ServerErrors != 1 || r.ClientErrors != 1 || r.SlowRequests != 1 ||
-		r.MaxResponseMs != 1500 || r.SlowestRequest != "POST /api/admin/log-analysis" {
+		r.MaxResponseMs != 1500 || r.SlowestRequest != "POST /admin/log-analysis" {
 		t.Errorf("web = %+v", r)
 	}
 

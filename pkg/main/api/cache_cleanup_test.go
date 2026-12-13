@@ -162,3 +162,59 @@ func TestCleanupFileCache(t *testing.T) {
 		t.Errorf("result %+v", res)
 	}
 }
+
+// TestCleanupAged: files of a folder with a cache_keep_days retention made
+// before it go; newer ones, kept subfolders, folders without a retention
+// and player installs stay.
+func TestCleanupAged(t *testing.T) {
+	g := config.GetSettingsGeneral()
+	oldDir, oldKeep := g.CoverCacheDir, g.CacheKeepDays
+	root := t.TempDir()
+	g.CoverCacheDir = filepath.Join(root, "covers")
+	g.CacheKeepDays = []string{"subs=30", " gamecovers = 10", "sprites=0", "emulatorjs=1", "covers=x"}
+	t.Cleanup(func() { g.CoverCacheDir, g.CacheKeepDays = oldDir, oldKeep })
+
+	now := time.Now()
+	old, recent := now.AddDate(0, 0, -40), now.AddDate(0, 0, -5)
+	files := map[string]time.Time{
+		"subs/old.vtt":            old,
+		"subs/a/older.vtt":        old,
+		"subs/new.vtt":            recent,
+		"gamecovers/x.jpg":        old,
+		"gamecovers/ss/kept.jpg":  old,
+		"sprites/old.jpg":         old,
+		"emulatorjs/loader.js":    old,
+		"covers/movie-1-abc.jpg":  old,
+		"karaoke/song/vocals.mp3": old,
+	}
+
+	for name, mod := range files {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(p, []byte("data"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.Chtimes(p, mod, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var res cacheCleanupResult
+	cleanupAged(context.Background(), &res, now)
+
+	gone := []string{"subs/old.vtt", "subs/a/older.vtt", "gamecovers/x.jpg"}
+	for name := range files {
+		_, err := os.Stat(filepath.Join(root, name))
+		if want := slices.Contains(gone, name); want != os.IsNotExist(err) {
+			t.Errorf("%s: removed = %v, want %v", name, os.IsNotExist(err), want)
+		}
+	}
+
+	if res.Aged != 3 || res.Bytes != 12 {
+		t.Errorf("result = %+v", res)
+	}
+}

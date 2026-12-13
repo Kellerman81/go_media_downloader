@@ -9,9 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/scanner"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -19,8 +17,7 @@ import (
 )
 
 // Accounts write the admin from My Account (a reason and a text). The
-// message is kept for the Messages page and sent to the notifications of
-// admin_contact_notifications.
+// message is kept in the Inbox and delivered according to the admins’ choices.
 
 // contactReasons are the reasons to choose from, key and label.
 var contactReasons = [][2]string{
@@ -56,60 +53,50 @@ func renderContactForm(csrf, user, alert string) gomponents.Node {
 	return html.Div(
 		html.ID("accountContact"),
 		gomponents.Raw(alert),
-		html.Div(
-			html.Class("card mt-3"),
-			html.Style("max-width: 40rem"),
-			html.Div(
-				html.Class("card-body"),
-				html.H5(
-					html.Class("card-title"),
-					html.I(html.Class("fa-solid fa-envelope me-2")),
-					gomponents.Text(t("Contact the admin")),
-				),
-				html.Form(
-					hx.Post("/api/admin/account/contact"),
-					hx.Headers(wizardCSRFHeader(csrf)),
-					hx.Target("#accountContact"),
-					hx.Swap("outerHTML"),
-					html.Div(
-						html.Class("mb-3"),
-						html.Label(
-							html.Class("form-label"),
-							html.For("acc_contact_reason"),
-							gomponents.Text(t("Reason")),
-						),
-						html.Select(
-							html.Class("form-select"),
-							html.ID("acc_contact_reason"),
-							html.Name("reason"),
-							gomponents.Group(opts),
-						),
+		accountMessageCard(t("Contact the admin"), "fa-envelope", "40rem",
+			html.Form(
+				hx.Post("/account/contact"),
+				hx.Headers(wizardCSRFHeader(csrf)),
+				hx.Target("#accountContact"),
+				hx.Swap("outerHTML"),
+				html.Div(
+					html.Class("mb-3"),
+					html.Label(
+						html.Class("form-label"),
+						html.For("acc_contact_reason"),
+						gomponents.Text(t("Reason")),
 					),
-					html.Div(
-						html.Class("mb-3"),
-						html.Label(
-							html.Class("form-label"),
-							html.For("acc_contact_text"),
-							gomponents.Text(t("Message")),
-						),
-						html.Textarea(
-							html.Class("form-control"),
-							html.ID("acc_contact_text"),
-							html.Name("message"),
-							html.Rows("5"),
-							html.Required(),
-							html.MaxLength(strconv.Itoa(contactMaxLen)),
-						),
-					),
-					html.Button(
-						html.Type("submit"),
-						html.Class("btn btn-primary"),
-						html.I(html.Class("fa-solid fa-paper-plane me-1")),
-						gomponents.Text(t("Send")),
+					html.Select(
+						html.Class("form-select"),
+						html.ID("acc_contact_reason"),
+						html.Name("reason"),
+						gomponents.Group(opts),
 					),
 				),
-				renderOwnContactThreads(csrf, user),
+				html.Div(
+					html.Class("mb-3"),
+					html.Label(
+						html.Class("form-label"),
+						html.For("acc_contact_text"),
+						gomponents.Text(t("Message")),
+					),
+					html.Textarea(
+						html.Class("form-control"),
+						html.ID("acc_contact_text"),
+						html.Name("message"),
+						html.Rows("5"),
+						html.Required(),
+						html.MaxLength(strconv.Itoa(contactMaxLen)),
+					),
+				),
+				html.Button(
+					html.Type("submit"),
+					html.Class("btn btn-primary"),
+					html.I(html.Class("fa-solid fa-paper-plane me-1")),
+					gomponents.Text(t("Send")),
+				),
 			),
+			renderOwnContactThreads(csrf, user),
 		),
 	)
 }
@@ -180,10 +167,10 @@ func renderContactThread(
 	}
 
 	id := strconv.FormatUint(uint64(m.ID), 10)
-	post, target := hx.Post("/api/admin/account/contact/reply"), "#accountContact"
+	post, target := hx.Post("/account/contact/reply"), "#accountContact"
 
 	if forAdmin {
-		post, target = hx.Post("/api/admin/messages/"+id+"?action=reply"), "#contactMessages"
+		post, target = hx.Post("/admin/messages/"+id+"?action=reply"), "#contactMessages"
 	}
 
 	nodes = append(
@@ -220,7 +207,7 @@ func renderContactThread(
 
 // HandleAccountContactReply adds the account's answer to one of its
 // messages, opens it again and tells the admin
-// (/admin/account/contact/reply: id, message).
+// (/account/contact/reply: id, message).
 func HandleAccountContactReply(c *gin.Context) {
 	acc := accessOf(c)
 	text := strings.TrimSpace(c.PostForm("message"))
@@ -266,7 +253,7 @@ func HandleAccountContactReply(c *gin.Context) {
 }
 
 // HandleAccountContact stores a message to the admin and sends it to the
-// configured notifications (/admin/account/contact: reason, message).
+// configured notifications (/account/contact: reason, message).
 func HandleAccountContact(c *gin.Context) {
 	acc := accessOf(c)
 	reason := c.PostForm("reason")
@@ -314,58 +301,20 @@ func HandleAccountContact(c *gin.Context) {
 	reply(t("Your message was sent to the admin."), "success")
 }
 
-// sendContactNotifications passes a message on to the notifications of
-// admin_contact_notifications (the admin's choice); failures are logged.
+// sendContactNotifications announces a new message in the admin Inbox.
 func sendContactNotifications(c *gin.Context, user, reason, text string) {
-	g := config.GetSettingsGeneral()
-	if g == nil {
-		return
-	}
-
-	// Plain text in the admin's language (its account setting, else English).
-	lang := database.GetUserSetting(DefaultUsername, "lang")
-	if languageNames[lang] == "" {
-		lang = "en"
-	}
-
-	plain := func(s string) string { return string(translateOutput([]byte(s), lang)) }
-	title := plain(tf("Message from %s: %s", user, plain(contactReasonLabel(reason))))
+	title := adminNotificationText(tf("Message from %s: %s", user, adminNotificationText(contactReasonLabel(reason))))
 	body := text
-
 	if r := []rune(body); len(r) > 900 {
 		body = string(r[:900]) + "…"
 	}
 
-	body += "\n\n" + adminPageURL(c, "/api/admin/inbox#inbox-messages")
-
-	for _, name := range g.AdminContactNotifications {
-		cfg := config.GetSettingsNotification(name)
-		if cfg == nil {
-			logger.Logtype("warn", 0).
-				Str("notification", name).
-				Msg("contact message: notification not configured")
-
-			continue
-		}
-
-		if strings.EqualFold(cfg.NotificationType, "csv") {
-			scanner.AppendCsv(cfg.Outputto, title+": "+strings.ReplaceAll(body, "\n", " "))
-
-			continue
-		}
-
-		// Sent in the background: a slow service mustn't hold the form.
-		go func() {
-			defer logger.HandlePanic()
-
-			if err := providers.SendNotification(cfg, body, title); err != nil {
-				logger.Logtype("warn", 0).
-					Err(err).
-					Str("notification", name).
-					Msg("contact message not sent")
-			}
-		}()
-	}
+	const page = "/admin/inbox#inbox-messages"
+	providers.NotifyAdmins(providers.AdminEventContact, providers.AdminMessage{
+		Title: title, Message: body, Link: page, URL: adminPageURL(c, page),
+		MailKind:   providers.AdminEventContact,
+		MailFields: map[string]any{"User": user, "Reason": adminNotificationText(contactReasonLabel(reason)), "Text": body},
+	})
 }
 
 // notificationOptions are the configured [[notification]] entries.
@@ -398,7 +347,7 @@ func renderMessagesList(csrf string) gomponents.Node {
 			html.Class("btn btn-sm "+class+" ms-1"),
 			html.Title(title),
 			hx.Post(
-				"/api/admin/messages/"+strconv.FormatUint(uint64(id), 10)+"?action="+action,
+				"/admin/messages/"+strconv.FormatUint(uint64(id), 10)+"?action="+action,
 			),
 			hx.Headers(wizardCSRFHeader(csrf)),
 			hx.Target(
@@ -507,7 +456,7 @@ func HandleContactMessage(c *gin.Context) {
 			providers.EventMessage,
 			title,
 			text,
-			"/api/admin/account#accountContact",
+			"/account#accountContact",
 			"message_answer",
 			map[string]any{"Answer": text, "Question": m.Message},
 		)

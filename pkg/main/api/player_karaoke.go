@@ -94,51 +94,81 @@ func karaokeStemPath(path string) string {
 // karaokeStem is the separated instrumental of a file ("" while there is
 // none) and its state; start begins the separation when it is due.
 func karaokeStem(path string, start bool) (string, string) {
-	stem := karaokeStemPath(path)
+	stem, state, service := planKaraokeStem(path, start)
+	if service != "" {
+		go func() { _ = separateKaraoke(context.Background(), service, path, stem) }()
+	}
+	if state == karaokeReady {
+		return stem, state
+	}
+	return "", state
+}
+
+// planKaraokeStem reserves a separation for exactly one caller. A service
+// URL is returned only to the caller that owns the reservation.
+func planKaraokeStem(path string, start bool) (stem, state, service string) {
+	stem = karaokeStemPath(path)
 	if stem == "" {
-		return "", karaokeOff
+		return "", karaokeOff, ""
 	}
-
 	if st, err := os.Stat(stem); err == nil && st.Size() > 0 {
-		return stem, karaokeReady
+		return stem, karaokeReady, ""
 	}
 
-	service := config.GetSettingsGeneral().KaraokeSeparationURL
+	service = config.GetSettingsGeneral().KaraokeSeparationURL
 	if service == "" {
-		return "", karaokeOff
+		return "", karaokeOff, ""
 	}
 
-	if v, ok := karaokeJobs.Load(stem); ok {
-		j, _ := v.(karaokeJob)
-		if j.state == karaokeWorking || time.Since(j.at) < karaokeRetry {
-			return "", j.state
+	job := karaokeJob{state: karaokeWorking, at: time.Now()}
+	for {
+		value, loaded := karaokeJobs.Load(stem)
+		if loaded {
+			current := value.(karaokeJob)
+			if current.state == karaokeWorking || time.Since(current.at) < karaokeRetry {
+				return "", current.state, ""
+			}
+			if start && karaokeJobs.CompareAndSwap(stem, current, job) {
+				return stem, karaokeWorking, service
+			}
+		} else if start {
+			if _, loaded := karaokeJobs.LoadOrStore(stem, job); !loaded {
+				return stem, karaokeWorking, service
+			}
+		}
+		if !start {
+			return "", karaokeOff, ""
 		}
 	}
+}
 
-	if !start {
-		return "", karaokeOff
-	}
-
-	karaokeJobs.Store(stem, karaokeJob{state: karaokeWorking, at: time.Now()})
-
-	go func() {
-		karaokeSem <- struct{}{}
-		defer func() { <-karaokeSem }()
-
-		ctx, cancel := context.WithTimeout(context.Background(), separator.Timeout)
-		defer cancel()
-
-		if err := separator.Instrumental(ctx, service, path, stem); err != nil {
-			logger.Logtype("warn", 0).Err(err).Str("file", path).Msg("Karaoke: separation failed")
-			karaokeJobs.Store(stem, karaokeJob{state: karaokeFailed, at: time.Now()})
-
-			return
-		}
-
+func separateKaraoke(parent context.Context, service, path, stem string) error {
+	select {
+	case karaokeSem <- struct{}{}:
+	case <-parent.Done():
 		karaokeJobs.Delete(stem)
-	}()
+		return parent.Err()
+	}
+	defer func() { <-karaokeSem }()
 
-	return "", karaokeWorking
+	// Playback may have finished the work between the first disk check and
+	// this reservation.
+	if st, err := os.Stat(stem); err == nil && st.Size() > 0 {
+		karaokeJobs.Delete(stem)
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(parent, separator.Timeout)
+	defer cancel()
+
+	err := separator.Instrumental(ctx, service, path, stem)
+	if err != nil && parent.Err() == nil {
+		logger.Logtype("warn", 0).Err(err).Str("file", path).Msg("Karaoke: separation failed")
+		karaokeJobs.Store(stem, karaokeJob{state: karaokeFailed, at: time.Now()})
+	} else {
+		karaokeJobs.Delete(stem)
+	}
+	return err
 }
 
 // karaokeStereo: ffmpeg can only take the vocals out of a stereo mix.
@@ -542,7 +572,7 @@ func karaokePrefetch(path string, m playMeta, duration float64) {
 }
 
 // HandlePlayerKaraoke answers a track's karaoke data
-// (/admin/library/play/:kind/:id/karaoke): the lyrics and the state of the
+// (/library/play/:kind/:id/karaoke): the lyrics and the state of the
 // separated instrumental (starting the separation); with state=1 only the
 // state; with prefetch=1 it starts both in the background and answers at
 // once (the player's next track).

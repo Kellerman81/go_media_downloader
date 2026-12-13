@@ -277,15 +277,21 @@ func (p *Provider) QueryTvTvdb(
 	)
 }
 
-// getaddstr builds the title search string: movies get the year appended,
-// series the identifier ("S01E05"); for books/audiobooks/music the title
-// already holds "Title Author/Artist".
-func getaddstr(cfgp *config.MediaTypeConfig, title string, e *apiexternal_v2.Nzbwithprio) string {
+// getaddstr builds the title search string: movies get the year appended
+// (not with the quality's exclude_year_from_title_search), series the
+// identifier ("S01E05"); for books/audiobooks/music the title already
+// holds "Title Author/Artist".
+func getaddstr(
+	cfgp *config.MediaTypeConfig,
+	qual *config.QualityConfig,
+	title string,
+	e *apiexternal_v2.Nzbwithprio,
+) string {
 	switch cfgp.IsType {
 	case config.MediaTypeMovie:
 		{
 			// Only append year for movies
-			if e.Info.Year != 0 {
+			if e.Info.Year != 0 && (qual == nil || !qual.ExcludeYearFromTitleSearch) {
 				return logger.JoinStrings(title, logger.StrSpace, logger.IntToString(e.Info.Year))
 			}
 		}
@@ -329,7 +335,7 @@ func (p *Provider) QueryTitle(
 		b.WriteString(bquotes)
 	}
 
-	enhancedTitle := getaddstr(cfgp, title, e)
+	enhancedTitle := getaddstr(cfgp, qual, title, e)
 	b.WriteString(url.QueryEscape(enhancedTitle))
 
 	if cfgind.Addquotesfortitlequery {

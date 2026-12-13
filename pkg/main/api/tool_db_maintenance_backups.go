@@ -113,7 +113,7 @@ func renderBackupsSection() gomponents.Node {
 				html.I(html.Class("fa-solid fa-box-archive me-2")), gomponents.Text("Backups")),
 			html.A(
 				html.Class("btn btn-sm btn-outline-primary"),
-				html.Href("/api/admin/dbmaintenance/config"),
+				html.Href("/admin/dbmaintenance/config"),
 				html.Title("The configuration as it is now, with its API keys and passwords"),
 				html.I(
 					html.Class("fa-solid fa-download me-1"),
@@ -129,7 +129,7 @@ func renderBackupsSection() gomponents.Node {
 			)),
 			html.Div(
 				html.ID("backupList"),
-				hx.Get("/api/admin/dbmaintenance/backups"),
+				hx.Get("/admin/dbmaintenance/backups"),
 				hx.Trigger("load, gmdBackups from:body"),
 				html.Span(html.Class("spinner-border spinner-border-sm")),
 			),
@@ -169,7 +169,7 @@ func renderBackupList(files []backupFile) gomponents.Node {
 			html.Td(html.Class("text-end"),
 				html.A(
 					html.Class("btn btn-sm btn-outline-primary"),
-					html.Href("/api/admin/dbmaintenance/backup/"+f.name),
+					html.Href("/admin/dbmaintenance/backup/"+f.name),
 					html.Title("Download"),
 					gomponents.Attr("download", f.name),
 					html.I(html.Class("fa-solid fa-download")),

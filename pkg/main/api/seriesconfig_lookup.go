@@ -590,14 +590,14 @@ function scField(name) { return document.querySelector('[name="' + name + '"]');
 function scSet(name, v) { var f = scField(name); if (f) { f.value = v; f.dispatchEvent(new Event('change', { bubbles: true })); } }
 function scLookup(btn, kind, from) {
 	var input = from ? scField(from) : btn.closest('.form-group').querySelector('input[type=text], input:not([type])'), out = scOut(btn);
-	fetch('/api/admin/seriesconfig/lookup?kind=' + encodeURIComponent(kind) + '&q=' + encodeURIComponent(input ? input.value : ''), { credentials: 'same-origin' })
+	fetch('/admin/seriesconfig/lookup?kind=' + encodeURIComponent(kind) + '&q=' + encodeURIComponent(input ? input.value : ''), { credentials: 'same-origin' })
 		.then(function (r) { return r.text(); }).then(function (t) { out.innerHTML = t; }).catch(function (e) { out.textContent = e.message; });
 }
 function scUse(b) { if (b.dataset.namefield) scSet(b.dataset.namefield, b.dataset.name); scSet(b.dataset.idfield, b.dataset.id); b.closest('.sc-lookup-result').innerHTML = ''; }
 function scDetect(btn) {
 	var out = scOut(btn), f = scField('serie_StartURL');
 	var m = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie), token = m ? decodeURIComponent(m[1]) : '';
-	fetch('/api/admin/seriesconfig/detect', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': token },
+	fetch('/admin/seriesconfig/detect', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': token },
 		body: new URLSearchParams({ url: f ? f.value : '', csrf_token: token }) })
 		.then(function (r) { return r.text(); }).then(function (t) { out.innerHTML = t; }).catch(function (e) { out.textContent = e.message; });
 }

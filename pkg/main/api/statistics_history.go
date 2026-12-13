@@ -412,7 +412,7 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 			"bg-primary text-white",
 			"fa-solid fa-download",
 			"Download Activity",
-			activityRangeButtons(a.Range.key, "/api/admin/statistics/activity", "stat-activity"),
+			activityRangeButtons(a.Range.key, "/admin/statistics/activity", "stat-activity"),
 			html.H6(html.Class("text-muted"), gomponents.Text(a.Range.chartTitle)),
 			html.Div(html.Style("height: 280px;"), html.Canvas(html.ID(canvasID))),
 			html.Script(gomponents.Raw(`
@@ -803,7 +803,7 @@ func renderJobRuntimes(rng activityRange, jobs []jobRuntime) gomponents.Node {
 
 	return html.Div(html.ID("stat-jobs"), statSection("bg-info text-white", "fa-solid fa-stopwatch",
 		"Job Runtimes ("+strings.ToLower(rng.label)+")",
-		activityRangeButtons(rng.key, "/api/admin/statistics/jobs", "stat-jobs"),
+		activityRangeButtons(rng.key, "/admin/statistics/jobs", "stat-jobs"),
 		html.P(
 			html.Class("text-muted small"),
 			gomponents.Text(

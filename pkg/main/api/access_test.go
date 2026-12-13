@@ -89,7 +89,7 @@ func TestUserAccessData(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	asUser(c, database.RoleUser, "movie_DE")
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/library?group=movie_EN", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/library?group=movie_EN", nil)
 	LibraryPage(c)
 
 	if body := w.Body.String(); !strings.Contains(body, "movie_DE") ||
@@ -165,40 +165,40 @@ func TestUserAccessPaths(t *testing.T) {
 		method, path string
 		want         bool
 	}{
-		{user, http.MethodGet, "/api/admin/library", true},
-		{user, http.MethodGet, "/api/admin/library/play/movie/12/stream", true},
-		{user, http.MethodGet, "/api/admin/calendar/content", true},
-		{user, http.MethodGet, "/api/admin/help", true},
-		{user, http.MethodGet, "/api/admin/paths/browse", false},
-		{user, http.MethodHead, "/api/admin/games/rom/5/x.gba", true},
-		{user, http.MethodHead, "/api/admin/paths/browse", false},
-		{user, http.MethodPost, "/api/admin/findtool", false},
-		{user, http.MethodPost, "/api/admin/library/continue-drop", true},
-		{user, http.MethodPost, "/api/admin/library/delete", false},
-		{user, http.MethodPost, "/api/admin/games/favorite", true},
-		{user, http.MethodPost, "/api/admin/library/rate", true},
-		{user, http.MethodPost, "/api/admin/suggestions/run", false},
-		{user, http.MethodPost, "/api/admin/photos/favorite", true},
-		{user, http.MethodPost, "/api/admin/photos/tag", false},
-		{user, http.MethodGet, "/api/admin/tableedit/movies/2", false},
-		{user, http.MethodGet, "/api/admin/config/general", false},
-		{user, http.MethodGet, "/api/admin/users", false},
-		{user, http.MethodPost, "/api/admin/proxy", false},
-		{user, http.MethodGet, "/api/admin/metadata-search", false},
-		{user, http.MethodPost, "/api/admin/account", true},
-		{searcher, http.MethodPost, "/api/admin/proxy", true},
-		{searcher, http.MethodGet, "/api/admin/metadata-search", false},
-		{requester, http.MethodGet, "/api/admin/metadata-search", true},
-		{requester, http.MethodPost, "/api/admin/add/movie", true},
-		{requester, http.MethodPost, "/api/admin/add/movie/manual", false},
-		{requester, http.MethodPost, "/api/admin/add/audiobook/manual", false},
-		{requester, http.MethodPost, "/api/admin/add/book/author", false},
-		{requester, http.MethodPost, "/api/admin/add/artist-albums", false},
-		{requester, http.MethodPost, "/api/admin/discover/series-albums", false},
-		{requester, http.MethodGet, "/api/admin/requests", false},
-		{requester, http.MethodGet, "/api/admin/inbox", false},
-		{requester, http.MethodPost, "/api/admin/proxy", false},
-		{adminAccess, http.MethodGet, "/api/admin/config/general", true},
+		{user, http.MethodGet, "/library", true},
+		{user, http.MethodGet, "/library/play/movie/12/stream", true},
+		{user, http.MethodGet, "/calendar/content", true},
+		{user, http.MethodGet, "/help", true},
+		{user, http.MethodGet, "/admin/paths/browse", false},
+		{user, http.MethodHead, "/games/rom/5/x.gba", true},
+		{user, http.MethodHead, "/admin/paths/browse", false},
+		{user, http.MethodPost, "/admin/findtool", false},
+		{user, http.MethodPost, "/library/continue-drop", true},
+		{user, http.MethodPost, "/library/delete", false},
+		{user, http.MethodPost, "/games/favorite", true},
+		{user, http.MethodPost, "/library/rate", true},
+		{user, http.MethodPost, "/admin/suggestions/run", false},
+		{user, http.MethodPost, "/photos/favorite", true},
+		{user, http.MethodPost, "/photos/tag", false},
+		{user, http.MethodGet, "/admin/tableedit/movies/2", false},
+		{user, http.MethodGet, "/admin/config/general", false},
+		{user, http.MethodGet, "/admin/users", false},
+		{user, http.MethodPost, "/admin/proxy", false},
+		{user, http.MethodGet, "/metadata-search", false},
+		{user, http.MethodPost, "/account", true},
+		{searcher, http.MethodPost, "/admin/proxy", true},
+		{searcher, http.MethodGet, "/metadata-search", false},
+		{requester, http.MethodGet, "/metadata-search", true},
+		{requester, http.MethodPost, "/add/movie", true},
+		{requester, http.MethodPost, "/add/movie/manual", false},
+		{requester, http.MethodPost, "/add/audiobook/manual", false},
+		{requester, http.MethodPost, "/add/book/author", false},
+		{requester, http.MethodPost, "/add/artist-albums", false},
+		{requester, http.MethodPost, "/admin/discover/series-albums", false},
+		{requester, http.MethodGet, "/admin/requests", false},
+		{requester, http.MethodGet, "/admin/inbox", false},
+		{requester, http.MethodPost, "/admin/proxy", false},
+		{adminAccess, http.MethodGet, "/admin/config/general", true},
 	} {
 		if got := tc.acc.allowsPath(tc.method, tc.path); got != tc.want {
 			t.Errorf("%s %s %s: %v, want %v", tc.acc.Role, tc.method, tc.path, got, tc.want)
@@ -234,7 +234,7 @@ func TestUserAccessPaths(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(
 			http.MethodPost,
-			"/api/admin/add/movie",
+			"/add/movie",
 			strings.NewReader(form),
 		)
 		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -271,7 +271,7 @@ func metadataSearchBodyAs(t *testing.T, acc *userAccess) (int, string, string) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Set("session", &Session{UserID: acc.Name, Role: acc.Role, Groups: acc.Groups})
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/metadata-search", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/metadata-search", nil)
 	MetadataSearchPage(c)
 
 	return w.Code, "", w.Body.String()
@@ -420,7 +420,7 @@ func TestRequestDefaultList(t *testing.T) {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(
 			http.MethodPost,
-			"/api/admin/add/movie",
+			"/add/movie",
 			strings.NewReader(form),
 		)
 		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -428,5 +428,63 @@ func TestRequestDefaultList(t *testing.T) {
 		if got := requester.allowsRequestTarget(c); got != want {
 			t.Errorf("%s: %v, want %v", form, got, want)
 		}
+	}
+}
+
+// TestGroupSwitches: a media group's disable_download, disable_share and
+// disable_file_delete apply to admins too, and only to that group.
+func TestGroupSwitches(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	de := mediaGroup("DE")
+	de[0].DisableDownload, de[0].DisableShare, de[0].DisableFileDelete = true, true, true
+	accessTestDataWith(t, config.MediaConfig{Movies: append(mediaGroup("EN"), de...)})
+
+	movies := libKindByType("movie")
+	for name, tc := range map[string]struct{ got, want bool }{
+		"download DE":  {groupDisables(movies, new(uint(2)), groupDownload), true},
+		"download EN":  {groupDisables(movies, new(uint(1)), groupDownload), false},
+		"file DE":      {fileDisables("movie", 12, groupDownload), true},
+		"file EN":      {fileDisables("movie", 11, groupDownload), false},
+		"group name":   {groupNameDisables("movie_DE", groupShare), true},
+		"admin shares": {adminAccess.mayShare(movies, new(uint(2))), false},
+		"admin EN":     {adminAccess.mayShare(movies, new(uint(1))), true},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s = %v, want %v", name, tc.got, tc.want)
+		}
+	}
+
+	post := func(h gin.HandlerFunc, form url.Values) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		asAdmin(c)
+		c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(form.Encode()))
+		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		h(c)
+
+		return w
+	}
+
+	if w := post(HandleLibraryDelete, url.Values{"type": {"movie"}, "id": {"2"}, "files": {"1"}}); w.Code != http.StatusForbidden {
+		t.Errorf("delete with files in DE: %d %s", w.Code, w.Body)
+	}
+
+	if w := post(HandleLibraryDeletePart, url.Values{"type": {"movie"}, "part": {"file"}, "id": {"12"}, "files": {"1"}}); w.Code != http.StatusForbidden {
+		t.Errorf("delete a file in DE: %d %s", w.Code, w.Body)
+	}
+
+	if w := post(HandleShareCreate, url.Values{"type": {"movie"}, "id": {"2"}, "expires": {"1h"}}); w.Code != http.StatusForbidden {
+		t.Errorf("share in DE: %d %s", w.Code, w.Body)
+	}
+
+	if _, out := libGet(t, HandleLibraryEntryMenu, "type=movie&id=2"); strings.Contains(out, `"download"`) ||
+		!strings.Contains(out, `"files":0`) || !strings.Contains(out, `"canShare":false`) {
+		t.Errorf("menu in DE: %s", out)
+	}
+
+	if _, out := libGet(t, HandleLibraryEntryMenu, "type=movie&id=1"); !strings.Contains(out, `"download"`) ||
+		!strings.Contains(out, `"files":1`) || !strings.Contains(out, `"canShare":true`) {
+		t.Errorf("menu in EN: %s", out)
 	}
 }

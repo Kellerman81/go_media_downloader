@@ -3,6 +3,7 @@ package importfeed
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -12,10 +13,10 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/audible"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/audnex"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/goodreads"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/openlibrary"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/mocktest"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 )
@@ -917,151 +918,75 @@ func TestBoyzoneADifferentBeatBonusTrack(t *testing.T) {
 	}
 }
 
-// TestAudibleSearchResults tests what data Audible returns in search results
-// to understand why columns might be empty.
+// TestAudibleSearchResults also checks the author and narrator fields that the importer uses.
 func TestAudibleSearchResults(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	audibleProvider := audible.NewProviderWithConfig(base.ClientConfig{
-		Timeout:          30 * time.Second,
-		RateLimitCalls:   5,
-		RateLimitSeconds: 1,
-		UserAgent:        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-	}, audible.RegionUS)
-
-	t.Log("=== Testing Audible search result fields ===")
-
-	// Search for Dan Brown audiobooks
-	results, err := audibleProvider.SearchByAuthor(ctx, "Dan Brown", 5)
-	if err != nil {
-		t.Fatalf("Search failed: %v", err)
-	}
-
-	t.Logf("Found %d results", len(results))
-
-	// Analyze each result to see which fields are populated
-	for i, r := range results {
-		t.Logf("\n--- Result %d: %s ---", i+1, r.Title)
-
-		// Check each field and report if empty
-		checkField(t, "ID", r.ID)
-		checkField(t, "ASIN", r.ASIN)
-		checkField(t, "Title", r.Title)
-		checkField(t, "Subtitle", r.Subtitle)
-		checkFieldSlice(t, "Authors", r.Authors)
-		checkFieldSlice(t, "Narrators", r.Narrators)
-		checkField(t, "Description", truncateString(r.Description, 50))
-		checkField(t, "CoverURL", r.CoverURL)
-		checkField(t, "Series", r.Series)
-		checkField(t, "SeriesPosition", r.SeriesPosition)
-		checkFieldInt(t, "RuntimeMinutes", r.RuntimeMinutes)
-		checkFieldInt(t, "ReleaseYear", r.ReleaseYear)
-	}
-}
-
-func checkField(t *testing.T, name, value string) {
-	if value == "" {
-		t.Logf("  EMPTY: %s", name)
-	} else {
-		t.Logf("  OK:    %s = %s", name, truncateString(value, 40))
-	}
-}
-
-func checkFieldSlice(t *testing.T, name string, value []string) {
-	if len(value) == 0 {
-		t.Logf("  EMPTY: %s", name)
-	} else {
-		t.Logf("  OK:    %s = %v", name, value)
-	}
-}
-
-func checkFieldInt(t *testing.T, name string, value int) {
-	if value == 0 {
-		t.Logf("  ZERO:  %s", name)
-	} else {
-		t.Logf("  OK:    %s = %d", name, value)
-	}
-}
-
-// TestOpenLibraryFallback tests the OpenLibrary fallback path
-// which is used when Audible/Audnex don't have data.
-func TestOpenLibraryFallback(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	olProvider := openlibrary.NewProviderWithConfig(base.ClientConfig{
-		Timeout:          30 * time.Second,
-		RateLimitCalls:   5,
-		RateLimitSeconds: 1,
-		UserAgent:        "general.UserAgent",
+	mocktest.Run(t, func(_ string) {
+		old := providers.GetAudible("us")
+		t.Cleanup(func() { providers.SetAudible("us", old) })
+		got, err := providers.SharedAudible("us").SearchByAuthor(t.Context(), "Parker Example", 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].ASIN != "MOCK770001" || got[0].Title != "The Mock Recording" ||
+			got[0].RuntimeMinutes != 180 || !namesContain(got[0].Authors, "Parker Example") ||
+			!namesContain(got[0].Narrators, "Robin Sample") {
+			t.Fatalf("unexpected Audible results: %+v", got)
+		}
 	})
-
-	t.Log("=== Testing OpenLibrary search for Dan Brown ===")
-
-	books, err := olProvider.SearchBooks(ctx, "", "Dan Brown", 10)
-	if err != nil {
-		t.Fatalf("OpenLibrary search failed: %v", err)
-	}
-
-	t.Logf("Found %d books", len(books))
-
-	for i, b := range books {
-		if i >= 3 {
-			break
-		}
-		t.Logf("\n--- Book %d ---", i+1)
-		t.Logf("  Title:       %s", b.Title)
-		t.Logf("  ID:          %s", b.ID)
-		t.Logf("  Authors:     %v", b.Authors)
-		t.Logf("  ISBN13:      %s", b.ISBN13)
-		t.Logf("  ISBN10:      %s", b.ISBN10)
-		t.Logf("  Description: %s", truncateString(b.Description, 50))
-		t.Logf("  CoverURL:    %s", b.CoverURL)
-		t.Logf("  PublishYear: %d", b.PublishYear)
-	}
-
-	t.Log("\nNOTE: OpenLibrary data is used as fallback when Audible/Audnex don't work.")
-	t.Log("OpenLibrary does NOT provide audiobook-specific data like chapters or narrators.")
 }
 
-// TestGoodreadsFallback tests the Goodreads fallback path
-func TestGoodreadsFallback(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+// TestOpenLibraryFallback checks that a miss at Audible can import a book
+// returned by OpenLibrary into the requested audiobook list.
+func TestOpenLibraryFallback(t *testing.T) {
+	mocktest.Run(t, func(mockURL string) {
+		useTestDB(t)
 
-	// Note: Goodreads API requires an API key and was deprecated in December 2020
-	// This test requires a valid API key to work
-	apiKey := "" // Set your Goodreads API key here for testing, or skip this test
+		oldAudible, oldOpenLibrary := providers.GetAudible("us"), providers.GetOpenLibrary()
+		t.Cleanup(func() {
+			providers.SetAudible("us", oldAudible)
+			providers.SetOpenLibrary(oldOpenLibrary)
+		})
+		providers.SetAudible("us", audible.NewProvider())
+		providers.SetOpenLibrary(openlibrary.NewProvider())
 
-	if apiKey == "" {
-		t.Skip("Skipping Goodreads test - no API key configured")
-		return
-	}
-
-	grProvider := goodreads.NewProviderWithConfig(base.ClientConfig{
-		Timeout:          30 * time.Second,
-		RateLimitCalls:   5,
-		RateLimitSeconds: 1,
-	}, apiKey)
-
-	providers.SetGoodreads(grProvider)
-
-	t.Log("=== Testing Goodreads (if API key configured) ===")
-
-	books, err := grProvider.SearchBooks(ctx, "Dan Brown", 1)
-	if err != nil {
-		t.Logf("Goodreads search failed: %v", err)
-		return
-	}
-
-	t.Logf("Found %d books from Goodreads", len(books))
-	for i, b := range books {
-		if i >= 3 {
-			break
+		const title = "The Mock Manuscript"
+		const list = "Mock audiobooks"
+		cfg := &config.MediaTypeConfig{
+			IsType: config.MediaTypeAudiobook,
+			Lists:  []config.MediaListsConfig{{Name: list}},
 		}
-		t.Logf("  %d: %s by %v", i+1, b.Title, b.Authors)
-	}
+		if err := jobImportDBAudiobook(t.Context(), &config.ManualConfig{
+			ManualEntrySettings: config.ManualEntrySettings{Name: title},
+			ManualBookSettings:  config.ManualBookSettings{AuthorName: "Ada Placeholder"},
+		}, cfg, 0, "single"); err != nil {
+			t.Fatal(err)
+		}
+		if got := database.Getdatarow[string](false, `
+			SELECT author.name FROM audiobooks entry
+			JOIN dbaudiobooks book ON book.id = entry.dbaudiobook_id
+			JOIN dbaudiobook_authors relation ON relation.dbaudiobook_id = book.id
+			JOIN dbauthors author ON author.id = relation.dbauthor_id
+			WHERE entry.listname = ? AND book.title = ? AND book.year = 2021`, list, title); got != "Ada Placeholder" {
+			t.Fatalf("OpenLibrary audiobook was not added to the list with its author: %q", got)
+		}
+
+		var requests []struct{ Service, URI string }
+		mocktest.GetJSON(t, t.Context(), mockURL, "/_mock/requests", &requests)
+		triedAudible := false
+		for _, req := range requests {
+			uri, err := url.ParseRequestURI(req.URI)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if req.Service == "audible" && uri.Query().Get("keywords") == title {
+				triedAudible = true
+			}
+			if triedAudible && req.Service == "openlibrary" && uri.Query().Get("q") == title {
+				return
+			}
+		}
+		t.Fatal("mockserver did not record the Audible lookup followed by the OpenLibrary fallback")
+	})
 }
 
 // TestIronMaidenWrongEditionMatching exercises the full matching stack:

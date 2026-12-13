@@ -1,15 +1,19 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"mime"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -69,7 +73,7 @@ func uploadTarget(dir, sub, name string) string {
 		return "" // no hidden files or folders (also no "..")
 	}
 
-	if _, ok := photos.Extensions[strings.ToLower(path.Ext(rel))]; !ok {
+	if _, ok := photos.Extensions[strings.ToLower(path.Ext(rel))]; !ok && !photos.IsVideo(rel) {
 		return ""
 	}
 
@@ -95,10 +99,34 @@ func freeName(p string) string {
 	return ""
 }
 
-// saveUpload writes one uploaded file (at most maxUploadFile).
+// pictureModes are set_chmod and set_chmod_folder of the picture group's
+// folder (library or upload) that holds file (0: not set).
+func pictureModes(file string) (fileMode, dirMode fs.FileMode) {
+	var (
+		best *config.PathsConfig
+		n    int
+	)
+
+	groups := config.GetSettingsPictureAll()
+	for i := range groups {
+		if p := groups[i].PathOf(file); p != nil && len(p.Path) > n {
+			best, n = p, len(p.Path)
+		}
+	}
+
+	return best.Modes()
+}
+
+// saveUpload writes one uploaded file (at most maxUploadFile), with the
+// permissions of its folder when set.
 func saveUpload(target string, r io.Reader) error {
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	fileMode, dirMode := pictureModes(target)
+	if err := os.MkdirAll(filepath.Dir(target), cmp.Or(dirMode, 0o755)); err != nil {
 		return err
+	}
+
+	if dirMode != 0 {
+		_ = os.Chmod(filepath.Dir(target), dirMode)
 	}
 
 	tmp := target + ".part"
@@ -123,11 +151,19 @@ func saveUpload(target string, r io.Reader) error {
 		return err
 	}
 
-	return os.Rename(tmp, target)
+	if err := os.Rename(tmp, target); err != nil {
+		return err
+	}
+
+	if fileMode != 0 {
+		_ = os.Chmod(target, fileMode)
+	}
+
+	return nil
 }
 
 // HandlePhotoUpload stores uploaded pictures in the account's album
-// (POST /admin/photos/upload?group=&album=, multipart: one "file" part per
+// (POST /photos/upload?group=&album=, multipart: one "file" part per
 // picture, its file name the path relative to the chosen folder).
 func HandlePhotoUpload(c *gin.Context) {
 	acc := accessOf(c)
@@ -232,7 +268,7 @@ func renderPhotoUploadButton() gomponents.Node {
 		html.Class("btn btn-sm btn-outline-success"),
 		html.Data("bs-toggle", "modal"),
 		html.Data("bs-target", "#phUploadModal"),
-		html.Title(t("Upload pictures into your album")),
+		html.Title(t("Upload pictures into your folder")),
 		html.I(html.Class("fa-solid fa-upload me-1")),
 		gomponents.Text(t("Upload")),
 	)
@@ -273,7 +309,7 @@ func renderPhotoUploadDialog(group string) gomponents.Node {
 					html.Label(
 						html.Class("form-label"),
 						html.For("phUpAlbum"),
-						gomponents.Text(t("Subfolder in your album (optional)")),
+						gomponents.Text(t("Subfolder in your folder (optional)")),
 					),
 					html.Input(
 						html.Type("text"),
@@ -293,9 +329,8 @@ func renderPhotoUploadDialog(group string) gomponents.Node {
 							html.Class("d-none"),
 							html.ID("phUpFiles"),
 							html.Multiple(),
-							html.Accept(
-								"image/*,.heic,.heif,.avif,.webp",
-							),
+							html.Accept(strings.Join(slices.Sorted(maps.Keys(photos.Extensions)), ",")+","+
+								strings.Join(slices.Sorted(maps.Keys(photos.VideoExtensions)), ",")),
 							gomponents.Attr("onchange", "phUpload(this.files)"),
 						),
 					),
@@ -331,7 +366,7 @@ const photoUploadJS = `function phUpload(list) {
 	if (!files.length) { status.textContent = _t('No pictures among the chosen files.'); return; }
 	document.getElementById('phUpProgress').classList.remove('d-none');
 	var total = files.reduce(function (s, f) { return s + f.size; }, 0), done = 0, saved = 0, skipped = 0, batch = 20, i = 0;
-	var url = '/api/admin/photos/upload?group=' + encodeURIComponent(phUpGroup) + '&album=' + encodeURIComponent(document.getElementById('phUpAlbum').value);
+	var url = '/photos/upload?group=' + encodeURIComponent(phUpGroup) + '&album=' + encodeURIComponent(document.getElementById('phUpAlbum').value);
 	function next() {
 		if (i >= files.length) {
 			bar.style.width = '100%';

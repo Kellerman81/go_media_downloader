@@ -1,6 +1,7 @@
 package api
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -10,6 +11,19 @@ import (
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
+
+func wantedAudioFormatChoices() []SelectOption {
+	values := []string{"flac", "alac", "wav", "mp3", "aac", "ogg", "opus", "m4a", "m4b"}
+	for _, format := range database.GetDBConnect().GetaudioformatsIn {
+		for _, alias := range format.StringsLowerSplitted {
+			if alias != "" && !slices.Contains(values, alias) {
+				values = append(values, alias)
+			}
+		}
+	}
+
+	return configChoices(values...)
+}
 
 func renderQualityReorderForm(
 	i int,
@@ -117,17 +131,7 @@ func renderQualityForm(idx int, configv *config.QualityConfig, csrfToken string)
 
 	return html.Div(
 		html.Class(ClassArrayItem),
-		html.Button(
-			html.Class("card-header accordion-button w-100 border-0 px-3 py-3 fw-semibold"),
-			html.Type("button"),
-			gomponents.Attr("data-bs-toggle", "collapse"),
-			gomponents.Attr("data-bs-target", "#"+collapseId),
-			gomponents.Attr("aria-expanded", "true"),
-			gomponents.Attr("aria-controls", collapseId),
-			html.I(html.Class("fas fa-star me-2 text-primary")),
-			gomponents.Text("Quality "+configv.Name),
-			templateUsesBadge("quality", configv.Name),
-		),
+		renderConfigEntryHeader(collapseId, "fas fa-star", "Quality "+configv.Name, templateUsesBadge("quality", configv.Name)),
 		html.Div(
 			html.ID(collapseId),
 			html.Class(ClassCollapse),
@@ -226,9 +230,9 @@ func renderQualityConfigSections(
 				},
 				{
 					Name:    "WantedAudioFormats",
-					Type:    "array",
+					Type:    "arrayselectarray",
 					Value:   configv.WantedAudioFormats,
-					Options: nil,
+					Options: wantedAudioFormatChoices(),
 				},
 				{
 					Name:    "MinAudioBitrate",
@@ -470,7 +474,7 @@ func renderQualityConfigSections(
 			"reorder-quality-"+configv.Name,
 			QualityReorder,
 			"Add Reorder Rule",
-			"/api/manage/qualityreorder/form/"+strconv.Itoa(idx),
+			"/admin/manage/qualityreorder/form/"+strconv.Itoa(idx),
 			csrfToken,
 			accordionId,
 			typesVideo+" "+typesAudio,
@@ -482,7 +486,7 @@ func renderQualityConfigSections(
 			"indexer-quality-"+configv.Name,
 			QualityIndexer,
 			"Add Indexer Setting",
-			"/api/manage/qualityindexer/form/"+strconv.Itoa(idx),
+			"/admin/manage/qualityindexer/form/"+strconv.Itoa(idx),
 			csrfToken,
 			accordionId,
 			typesIndexed,
@@ -519,13 +523,13 @@ func renderQualityConfig(configv []config.QualityConfig, csrfToken string) gompo
 			createAddButton(
 				"Add Quality",
 				"#qualityContainer",
-				"/api/manage/quality/form",
+				"/admin/manage/quality/form",
 				csrfToken,
 			),
 			createFormSubmitGroup(
 				"Save Configuration",
 				"#addalert",
-				"/api/admin/config/quality/update",
+				"/admin/config/quality/update",
 				csrfToken,
 			),
 			html.Div(html.ID("addalert")),

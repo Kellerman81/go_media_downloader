@@ -15,7 +15,7 @@ import (
 
 const (
 	appCookie = "gmd_app"
-	appHome   = "/api/admin/library"
+	appHome   = "/library"
 )
 
 // appMode reports whether the request comes from the desktop player or a
@@ -50,7 +50,7 @@ func setAppMode(c *gin.Context) bool {
 	}
 
 	if p := c.Request.URL.Path; appMode(c) && c.Request.Method == http.MethodGet &&
-		(p == "/api/admin" || p == "/api/admin/") {
+		(p == "/admin" || p == "/admin/" || p == "/") {
 		c.Redirect(http.StatusFound, appHome)
 		c.Abort()
 
@@ -94,23 +94,23 @@ func appNavbar(acc *userAccess) gomponents.Node {
 			),
 			html.Ul(
 				html.Class("sidebar-nav"),
-				link("/api/admin/library", "fa-photo-film", t("Library")),
+				link("/library", "fa-photo-film", t("Library")),
 				gomponents.If(
 					len(photoGroups(acc)) > 0,
-					link("/api/admin/photos", "fa-images", t("Photos")),
+					link("/photos", "fa-images", t("Photos")),
 				),
 				gomponents.If(
 					len(gameGroups(acc)) > 0,
-					link("/api/admin/games", "fa-gamepad", t("Games")),
+					link("/games", "fa-gamepad", t("Games")),
 				),
-				link("/api/admin/calendar", "fa-calendar-alt", t("Calendar")),
+				link("/calendar", "fa-calendar-alt", t("Calendar")),
 				gomponents.If(
 					acc.CanRequest(),
-					link("/api/admin/metadata-search", "fa-plus", t("Add Media")),
+					link("/metadata-search", "fa-plus", t("Add Media")),
 				),
-				link("/api/admin/account", "fa-user", t("My Account")),
-				link("/api/admin/help", "fa-circle-question", t("Help")),
-				link("/api/logout", "fa-right-from-bracket", t("Log out")),
+				link("/account", "fa-user", t("My Account")),
+				link("/help", "fa-circle-question", t("Help")),
+				link("/logout", "fa-right-from-bracket", t("Log out")),
 			)),
 	)
 }

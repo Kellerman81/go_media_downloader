@@ -13,6 +13,24 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 )
 
+func TestStorageStatisticsRecognizesAdditionalMedia(t *testing.T) {
+	for _, tt := range []struct {
+		ext string
+		typ uint
+	}{
+		{".mxf", config.MediaTypeMovie},
+		{".wtv", config.MediaTypeSeries},
+		{".w64", config.MediaTypeMusic},
+		{".snb", config.MediaTypeBook},
+		{".jp2", config.MediaTypePicture},
+		{".tga", config.MediaTypePicture},
+	} {
+		if !isMediaFileForType(tt.ext, tt.typ) {
+			t.Errorf("%s was excluded from storage statistics for media type %d", tt.ext, tt.typ)
+		}
+	}
+}
+
 func TestDropNestedPathJobs(t *testing.T) {
 	type job struct {
 		path string

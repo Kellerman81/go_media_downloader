@@ -1,6 +1,6 @@
 // Package listsources reads the lists of other services: the Radarr and
-// Sonarr libraries, Kitsu and MyAnimeList anime lists and TheTVDB
-// favorites.
+// Sonarr libraries, Kitsu and MyAnimeList anime lists, TheTVDB favorites
+// and RSS or Atom feeds mapped by the list's settings.
 package listsources
 
 import (
@@ -23,6 +23,7 @@ type Item struct {
 	Title  string
 	ImdbID string
 	TvdbID int
+	Year   int
 }
 
 // Endpoints are the services' addresses (tests point them elsewhere).

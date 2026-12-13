@@ -58,8 +58,21 @@ var MailKinds = []MailKind{
 		"Account request (to the admins)",
 		".Name .Email .User .Reason .Link .Lang",
 	},
-	{"notification", "Other messages to accounts", ".Title .Message .Link .Lang"},
+	{AdminEventUpload, "File upload (to the admins)", ".User .Files .Link .Lang"},
+	{MailAdminRequest, "New request (to the admins)", ".User .Item .Link .Lang"},
+	{MailAdminReport, "File report (to the admins)", ".User .Item .Reason .Note .Link .Lang"},
+	{AdminEventContact, "Message from an account (to the admins)", ".User .Reason .Text .Link .Lang"},
+	{AdminEventStorage, "Storage alert (to the admins)", ".Problems .Fine .Link .Lang"},
+	{AdminEventIncident, "Connection problem (to the admins)", ".Client .Recovered .Duration .Link .Lang"},
+	{"notification", "Other messages (admin messages to accounts, anything without its own template)", ".Title .Message .Link .Lang"},
 }
+
+// The mail kinds of the admins' requests and reports (their events are
+// EventRequested and EventReported).
+const (
+	MailAdminRequest = "admin_request"
+	MailAdminReport  = "admin_report"
+)
 
 // Brand is the name and icon the mails show.
 type Brand struct {
@@ -424,7 +437,7 @@ func mailData(
 	}
 
 	if base := PublicURL(); base != "" {
-		data["URL"], data["LoginURL"], data["AccountURL"] = base+"/api/admin", base+"/api/login", base+"/api/admin/account"
+		data["URL"], data["LoginURL"], data["AccountURL"] = base+"/", base+"/login", base+"/account"
 	}
 
 	for k, v := range fields {
@@ -461,7 +474,7 @@ func buildMail(
 func mailSample(kind string) map[string]any {
 	link := ""
 	if base := PublicURL(); base != "" {
-		link = base + "/api/admin/library"
+		link = base + "/library"
 	}
 
 	title, message := "Now available: The Holiday", "The Holiday you requested was downloaded and can be played in the Library."
@@ -479,12 +492,28 @@ func mailSample(kind string) map[string]any {
 		title, message = "Answer to your message: Problem with a file", "Thanks, the German audio track is fixed now."
 	case "account_request":
 		title, message = "Account request", "Anna Example (anna@example.org) asks for the account anna."
+	case AdminEventUpload:
+		title, message = "anna uploaded 3 files", "They wait in the upload folder to be screened."
+		if base := PublicURL(); base != "" {
+			link = base + "/admin/inbox#inbox-uploads"
+		}
+	case MailAdminRequest:
+		title, message = "New media request", "anna requested The Holiday."
+	case MailAdminReport:
+		title, message = "New file report", "anna reported The Holiday: Wrong language"
+	case AdminEventContact:
+		title, message = "Message from anna: Problem with a file", "The Holiday has no German audio."
+	case AdminEventStorage:
+		title, message = "Storage: 1 folders need attention", "/data/movies: 4.2 % free (low)"
+	case AdminEventIncident:
+		title, message = "Connection problem: TMDb", "Requests failed repeatedly and are paused; they are tried again in a while."
 	}
 
-	return map[string]any{
+	out := map[string]any{
 		"User":     "anna",
 		"Password": "V6R.XQBVjLCG3A",
 		"Hours":    1,
+		"Files":    3,
 		"Item":     "The Holiday",
 		"Searched": true,
 		"Title":    title,
@@ -497,6 +526,19 @@ func mailSample(kind string) map[string]any {
 		"Email":    "anna@example.org",
 		"Reason":   "I'm a friend of the family and would like to watch the movies.",
 	}
+
+	switch kind {
+	case MailAdminReport:
+		out["Reason"], out["Note"] = "Wrong language", "The audio is Spanish."
+	case AdminEventContact:
+		out["Reason"], out["Text"] = "Problem with a file", "The Holiday has no German audio."
+	case AdminEventStorage:
+		out["Problems"], out["Fine"] = []string{"/data/movies: 4.2 % free (low)"}, []string{"/data/series"}
+	case AdminEventIncident:
+		out["Client"], out["Recovered"], out["Duration"] = "TMDb", false, ""
+	}
+
+	return out
 }
 
 // PreviewMailTemplate renders a template text (unsaved) with example
@@ -624,6 +666,11 @@ func SendTestPushTemplate(target, kind, lang string) error {
 
 // sendMail sends a rendered mail to an address.
 func sendMail(cfg *config.NotificationConfig, to string, m RenderedMail) error {
+	return sendRenderedMail(cfg, m, map[string]string{"to": to})
+}
+
+// sendRenderedMail uses the configured recipients when options is nil.
+func sendRenderedMail(cfg *config.NotificationConfig, m RenderedMail, options map[string]string) error {
 	cm, ok := apiexternal_v2.GetGlobalClientManager()
 	if !ok {
 		return errNotificationNotRegistered
@@ -642,8 +689,66 @@ func sendMail(cfg *config.NotificationConfig, to string, m RenderedMail) error {
 		Message: m.Text,
 		HTML:    m.HTML,
 		Inline:  m.Inline,
-		Options: map[string]string{"to": to},
+		Options: options,
 	})
 
 	return err
+}
+
+// subjectDefineRe finds the start of a template's subject block.
+var subjectDefineRe = regexp.MustCompile(`\{\{-?\s*define\s+"subject"\s*-?\}\}`)
+
+// actionRe is a template action ({{...}}) and its words.
+var actionRe = regexp.MustCompile(`\{\{-?\s*(.*?)\s*-?\}\}`)
+
+// SplitMailSubject takes the subject block ({{define "subject"}}) out of a
+// template, for the page's own subject field: its body, the rest and true;
+// false when the template has none (the layout) or it doesn't end.
+func SplitMailSubject(src string) (string, string, bool) {
+	loc := subjectDefineRe.FindStringIndex(src)
+	if loc == nil {
+		return "", src, false
+	}
+
+	depth := 0
+
+	for _, m := range actionRe.FindAllStringSubmatchIndex(src[loc[1]:], -1) {
+		words := src[loc[1]+m[2] : loc[1]+m[3]]
+		first, _, _ := strings.Cut(words, " ")
+
+		switch first {
+		case "if", "range", "with", "block", "define":
+			depth++
+		case "end":
+			if depth == 0 {
+				subject := src[loc[1] : loc[1]+m[0]]
+				rest := src[:loc[0]] + strings.TrimLeft(src[loc[1]+m[1]:], "\n")
+
+				return subject, rest, true
+			}
+
+			depth--
+		}
+	}
+
+	return "", src, false
+}
+
+// JoinMailSubject puts a subject block into a template: after its leading
+// comment ({{- /* ... */ -}}), else at the start.
+func JoinMailSubject(subject, rest string) string {
+	block := `{{define "subject"}}` + strings.Join(strings.Fields(subject), " ") + "{{end}}\n\n"
+
+	if strings.HasPrefix(rest, "{{- /*") || strings.HasPrefix(rest, "{{/*") {
+		if end := strings.Index(rest, "*/"); end >= 0 {
+			if stop := strings.Index(rest[end:], "}}"); stop >= 0 {
+				at := end + stop + 2
+				head := rest[:at]
+
+				return head + "\n" + block + strings.TrimLeft(rest[at:], "\n")
+			}
+		}
+	}
+
+	return block + rest
 }

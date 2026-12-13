@@ -157,7 +157,7 @@ func TestCalendarICalHandler(t *testing.T) {
 		w := httptest.NewRecorder()
 		ctx, _ := gin.CreateTestContext(w)
 		asAdmin(ctx)
-		ctx.Request = httptest.NewRequest(http.MethodGet, "/api/admin/calendar/ical?"+query, nil)
+		ctx.Request = httptest.NewRequest(http.MethodGet, "/calendar/ical?"+query, nil)
 
 		CalendarICalHandler(ctx)
 
@@ -261,8 +261,8 @@ func TestCalendarBooks(t *testing.T) {
 
 	events := calendarState{View: "week", Filter: "books", Date: calDate(day)}.Events()
 	if len(events) != 1 || events[0].Type != "book" || events[0].Network != "Sebastian Fitzek" ||
-		events[0].PosterURL != "/api/admin/library/cover/book/1" || events[0].Status != "Monitored" ||
-		events[0].LibraryURL != "/api/admin/library?group=book_Books#book/1" {
+		events[0].PosterURL != "/library/cover/book/1" || events[0].Status != "Monitored" ||
+		events[0].LibraryURL != "/library?group=book_Books#book/1" {
 		t.Fatalf("book events = %+v", events)
 	}
 }
@@ -284,8 +284,8 @@ func TestCalendarComics(t *testing.T) {
 
 	events := calendarState{View: "week", Filter: "comics", Date: calDate(day)}.Events()
 	if len(events) != 1 || events[0].Type != "comic" || events[0].Network != "Image" ||
-		events[0].PosterURL != "/api/admin/library/cover/comic/1" ||
-		events[0].LibraryURL != "/api/admin/library?group=comic_Comics#comic/1" ||
+		events[0].PosterURL != "/library/cover/comic/1" ||
+		events[0].LibraryURL != "/library?group=comic_Comics#comic/1" ||
 		len(
 			events[0].Links,
 		) != 1 || events[0].Links[0].URL != "https://comicvine.gamespot.com/issue/4000-330001/" {
@@ -470,20 +470,20 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 	}
 
 	late, fresh, epB := byTitle["Late One"], byTitle["Fresh One"], byTitle["girlsway - Ep B"]
-	if !late.Overdue || late.New || late.PosterURL != "/api/admin/library/cover/movie/1" ||
-		late.LibraryURL != "/api/admin/library?group=movie_EN#movie/1" || len(late.Links) != 2 || late.Links[0].Label != "IMDb" {
+	if !late.Overdue || late.New || late.PosterURL != "/library/cover/movie/1" ||
+		late.LibraryURL != "/library?group=movie_EN#movie/1" || len(late.Links) != 2 || late.Links[0].Label != "IMDb" {
 		t.Errorf("late = %+v", late)
 	}
 
 	if fresh.Overdue || !fresh.New ||
-		fresh.LibraryURL != "/api/admin/library?group=movie_DE#movie/2" {
+		fresh.LibraryURL != "/library?group=movie_DE#movie/2" {
 		t.Errorf("fresh = %+v", fresh)
 	}
 
 	// Episodes open their series in the Library, with the series cover and a frame.
-	if epB.LibraryURL != "/api/admin/library?group=serie_X#series/4" ||
-		epB.PosterURL != "/api/admin/library/cover/series/1" ||
-		epB.ThumbURL != "/api/admin/library/thumb/episode/7" {
+	if epB.LibraryURL != "/library?group=serie_X#series/4" ||
+		epB.PosterURL != "/library/cover/series/1" ||
+		epB.ThumbURL != "/library/thumb/episode/7" {
 		t.Errorf("episode = %+v", epB)
 	}
 
@@ -491,7 +491,7 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 	if !both.Partial || both.Downloaded || !both.Overdue || both.ID != 4 ||
 		len(both.Entries) != 2 ||
 		both.Entries[0].Group != "movie_EN" ||
-		both.Entries[1].LibraryURL != "/api/admin/library?group=movie_DE#movie/4" {
+		both.Entries[1].LibraryURL != "/library?group=movie_DE#movie/4" {
 		t.Errorf("both = %+v", both)
 	}
 

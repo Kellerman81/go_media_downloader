@@ -82,7 +82,7 @@ func hideSuggestion(user, kind string, dbID uint) error {
 const suggestDislike = -1.0
 
 // HandleLibrarySuggestDrop dismisses a suggestion
-// (/admin/library/suggest-drop: type, id = the list entry).
+// (/library/suggest-drop: type, id = the list entry).
 func HandleLibrarySuggestDrop(c *gin.Context) {
 	k := libKindByType(c.PostForm("type"))
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
@@ -442,7 +442,7 @@ func libSuggestRow(q libQuery, g *libGroup, load bool) gomponents.Node {
 			html.Button(
 				html.Type("button"),
 				html.Class("btn btn-sm btn-outline-secondary"),
-				hx.Get("/api/admin/library/suggest-row?group="+url.QueryEscape(g.Name)),
+				hx.Get("/library/suggest-row?group="+url.QueryEscape(g.Name)),
 				hx.Target("closest .lib-suggest"),
 				hx.Swap("outerHTML"),
 				html.I(html.Class("fa-solid fa-wand-magic-sparkles me-1")),
@@ -520,7 +520,7 @@ func libSuggestRow(q libQuery, g *libGroup, load bool) gomponents.Node {
 }
 
 // HandleLibrarySuggestRow makes and renders the account's suggestions of
-// a group (/admin/library/suggest-row?group=).
+// a group (/library/suggest-row?group=).
 func HandleLibrarySuggestRow(c *gin.Context) {
 	q := libQueryFrom(c)
 

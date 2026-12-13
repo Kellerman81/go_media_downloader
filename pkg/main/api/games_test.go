@@ -266,7 +266,7 @@ func TestGameROMPack(t *testing.T) {
 	get := func(method string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(method, "/api/admin/games/rom/"+id+"/Doom.zip", nil)
+		c.Request = httptest.NewRequest(method, "/games/rom/"+id+"/Doom.zip", nil)
 		c.Set("session", &Session{UserID: "admin", Role: database.RoleAdmin})
 		c.Params = gin.Params{{Key: "id", Value: id}}
 
@@ -457,7 +457,7 @@ func TestGameFilterChoices(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(
 		http.MethodGet,
-		"/api/admin/games/grid?group=retro&q=zelda",
+		"/games/grid?group=retro&q=zelda",
 		nil,
 	)
 	c.Request.Header.Set("HX-Request", "true")

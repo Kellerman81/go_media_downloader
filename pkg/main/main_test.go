@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/csv"
 	"encoding/xml"
 	"fmt"
@@ -20,13 +19,13 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 	"unicode"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/importfeed"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/mocktest"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/mtstrings"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/music"
@@ -59,7 +58,15 @@ import (
 // It creates necessary directories, sets up configuration files, initializes the database,
 // cache, logger, and external API clients (OMDB, TMDB, TVDB, Trakt). This function
 // prepares the application state for running tests and benchmarks.
-func Init() {
+func Init(tb testing.TB) {
+	tb.Helper()
+
+	// These tests read a filled database of a real install; a fresh
+	// checkout (CI) has none.
+	if _, err := os.Stat("./databases/data.db"); err != nil {
+		tb.Skip("Skipping: no local database (databases/data.db)")
+	}
+
 	os.Mkdir("./temp", 0o777)
 	if !scanner.CheckFileExist(config.Configfile) {
 		config.ClearCfg()
@@ -154,7 +161,7 @@ func Init() {
 }
 
 func TestCache(t *testing.T) {
-	Init()
+	Init(t)
 	database.RefreshCached(logger.CacheDBSeries, true)
 	database.RefreshCached(logger.CacheDBSeriesAlt, true)
 
@@ -183,7 +190,7 @@ func TestCache(t *testing.T) {
 }
 
 func TestInitCfg(t *testing.T) {
-	Init()
+	Init(t)
 	t.Run("test", func(t *testing.T) {
 		_, err := toml.Marshal(config.GetToml().Media)
 
@@ -193,7 +200,7 @@ func TestInitCfg(t *testing.T) {
 }
 
 func TestGetResolutionFromDimensions(t *testing.T) {
-	Init()
+	Init(t)
 	tests := []struct {
 		name     string
 		width    int
@@ -248,7 +255,7 @@ func TestGetResolutionFromDimensions(t *testing.T) {
 }
 
 func TestGetResolutionFromDimensionsNew(t *testing.T) {
-	Init()
+	Init(t)
 	tests := []struct {
 		name     string
 		width    int
@@ -305,7 +312,7 @@ func TestGetResolutionFromDimensionsNew(t *testing.T) {
 }
 
 func TestWorker(t *testing.T) {
-	Init()
+	Init(t)
 	scheduler.InitScheduler()
 	t.Run("test", func(t *testing.T) {
 		worker.TestWorker("movie_EN", "timmi", "Feeds", logger.StrRss)
@@ -313,27 +320,32 @@ func TestWorker(t *testing.T) {
 }
 
 func TestParseXML(t *testing.T) {
-	url := "https://api.nzbgeek.info/api?apikey=&tvdbid=82701&season=1&ep=8&cat=5030&dl=1&t=tvsearch&extended=1"
+	mocktest.Run(t, func(_ string) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+			"http://indexer.mock/api?t=tvsearch&tvdbid=770101&season=1&ep=1", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("indexer: HTTP %d", resp.StatusCode)
+		}
 
-	req, _ := http.NewRequest("GET", url, http.NoBody)
-	cl := &http.Client{
-		Timeout: time.Duration(10) * time.Second,
-		Transport: &http.Transport{
-			TLSHandshakeTimeout:   time.Duration(10) * time.Second,
-			ResponseHeaderTimeout: time.Duration(10) * time.Second,
-			TLSClientConfig:       &tls.Config{InsecureSkipVerify: true},
-			MaxIdleConns:          20,
-			MaxConnsPerHost:       10,
-			DisableCompression:    false,
-			DisableKeepAlives:     true,
-			IdleConnTimeout:       120 * time.Second,
-		},
-	}
-	resp, _ := cl.Do(req)
-	d := xml.NewDecoder(resp.Body)
-	// d.CharsetReader = charset.NewReaderLabel
-	d.Strict = false
-	d.DecodeElement(d, &xml.StartElement{})
+		var feed struct {
+			XMLName xml.Name `xml:"rss"`
+			Titles  []string `xml:"channel>item>title"`
+		}
+		if err := xml.NewDecoder(resp.Body).Decode(&feed); err != nil {
+			t.Fatal(err)
+		}
+		if len(feed.Titles) == 0 || !strings.HasPrefix(feed.Titles[0], "Mockville.S01E01.") {
+			t.Fatalf("unexpected RSS titles: %v", feed.Titles)
+		}
+	})
 }
 
 // PrintMemUsage reads and displays current memory usage statistics for debugging purposes.
@@ -353,115 +365,73 @@ func PrintMemUsage() {
 }
 
 func TestGetTmdb(t *testing.T) {
-	Init()
-	t.Run("test", func(t *testing.T) {
-		// var movie database.Dbmovie
-		// movie.ImdbID = "tt5971474"
-		// movie.MoviedbID = 447277
-		// metadata.Getmoviemetadata(&movie, true)
-		// movie.GetImdbTitle(true)
-		// t.Log(movie.Runtime)
+	mocktest.Run(t, func(_ string) {
+		old := providers.GetTMDB()
+		t.Cleanup(func() { providers.SetTMDB(old) })
+		providers.RegisterTMDB("mock", 1, 10, false, 3)
 
-		lst, err := providers.GetTMDB().GetTMDBList(context.Background(), 8515441, 1)
-		t.Log(err)
-		t.Log(lst)
-
-		if lst != nil {
-			t.Log(len(lst.Items))
+		list, err := providers.GetTMDB().GetTMDBList(t.Context(), 770001, 1)
+		if err != nil {
+			t.Fatal(err)
 		}
-		// var dbserie database.Dbserie
-		// dbserie.ThetvdbID = 85352
-		// dbserie.GetMetadata("", true, true, true, true)
-		// t.Log(dbserie)
-		// t.Log(dbserie.ImdbID)
-		// t.Log(dbserie.ID)
-		// t.Log(dbserie.Seriename)
-		// GetNewFilesTest("serie_EN", logger.StrSeries)
+		if list == nil || list.Name != "Mock list" || len(list.Items) == 0 || list.Items[0].Title != "The Mock Heist" {
+			t.Fatalf("unexpected TMDB list: %+v", list)
+		}
 	})
 }
 
 func TestGetTvdb(t *testing.T) {
-	Init()
-	t.Run("test", func(t *testing.T) {
-		var serie database.Dbserie
-		tvdbdetails, _ := providers.GetTVDB().GetSeriesByID(context.Background(), 85352, "")
-		if serie.Seriename == "" && tvdbdetails != nil && tvdbdetails.Name != "" {
-			serie.Seriename = tvdbdetails.Name
+	mocktest.Run(t, func(_ string) {
+		old := providers.GetTVDB()
+		t.Cleanup(func() { providers.SetTVDB(old) })
+		providers.RegisterTVDB(1, 10, false, 3)
+
+		series, err := providers.GetTVDB().GetSeriesByID(t.Context(), 770101, "")
+		if err != nil {
+			t.Fatal(err)
 		}
-		t.Log(serie.Seriename)
-		var dbserie database.Dbserie
-		dbserie.ThetvdbID = 85352
-		metadata.SerieGetMetadata(&dbserie, "", "", true, true, true, []string{})
-		t.Log(dbserie)
-		t.Log(dbserie.ImdbID)
-		t.Log(dbserie.ID)
-		t.Log(dbserie.Seriename)
-		// GetNewFilesTest("serie_EN", logger.StrSeries)
+		if series == nil || series.Name != "Mockville" {
+			t.Fatalf("unexpected TVDB series: %+v", series)
+		}
 	})
 }
 
 func TestSerieGetMetadata(t *testing.T) {
-	Init()
-	// TVDB ID 79169 = Stargate SG-1 (well-known, stable metadata)
-	const tvdbID = 79169
-	t.Run("tvdb_metadata_populated", func(t *testing.T) {
-		var dbserie database.Dbserie
-		dbserie.ThetvdbID = tvdbID
+	mocktest.Run(t, func(_ string) {
+		old := providers.GetTVDB()
+		t.Cleanup(func() { providers.SetTVDB(old) })
+		providers.RegisterTVDB(1, 10, false, 3)
 
-		aliases := metadata.SerieGetMetadata(&dbserie, "", "", true, true, true, []string{})
-
-		// Check TVDB provider is reachable
-		if dbserie.Seriename == "" && dbserie.ImdbID == "" && dbserie.Status == "" {
-			t.Error(
-				"FATAL: no TVDB fields populated at all — provider may not be initialized or credentials missing",
-			)
-			return
+		oldFile := config.Configfile
+		config.Configfile = filepath.Join(t.TempDir(), "config.toml")
+		t.Cleanup(func() { config.Configfile = oldFile })
+		const fixture = `[general]
+serie_meta_source_priority = ["tvdb"]
+[[media.series]]
+name = "Mock Series"
+[[media.series.data]]
+template_path = "library"
+[[paths]]
+name = "library"
+path = "mock"
+`
+		if err := os.WriteFile(config.Configfile, []byte(fixture), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := config.Loadallsettings(true); err != nil {
+			t.Fatal(err)
 		}
 
-		// Report each field
-		fields := []struct {
-			name  string
-			value string
-		}{
-			{"Seriename", dbserie.Seriename},
-			{"Status", dbserie.Status},
-			{"Firstaired", dbserie.Firstaired},
-			{"Network", dbserie.Network},
-			{"Runtime", dbserie.Runtime},
-			{"Language", dbserie.Language},
-			{"Genre", dbserie.Genre},
-			{"Overview", dbserie.Overview},
-			{"Rating", dbserie.Rating},
-			{"Siterating", dbserie.Siterating},
-			{"SiteratingCount", dbserie.SiteratingCount},
-			{"Slug", dbserie.Slug},
-			{"ImdbID", dbserie.ImdbID},
-			{"Banner", dbserie.Banner},
-			{"Poster", dbserie.Poster},
-			{"Fanart", dbserie.Fanart},
-		}
-		for _, f := range fields {
-			if f.value == "" {
-				t.Logf("WARN: %s is empty", f.name)
-			} else {
-				t.Logf("OK:   %s = %q", f.name, f.value)
-			}
-		}
-		t.Logf("TraktID = %d", dbserie.TraktID)
-		t.Logf("ThetvdbID = %d", dbserie.ThetvdbID)
-		t.Logf("Aliases returned: %v", aliases)
-
-		if dbserie.Seriename == "" {
-			t.Error("Seriename must not be empty after TVDB fetch")
-		}
-		if dbserie.Status == "" {
-			t.Error("Status must not be empty after TVDB fetch")
+		series := database.Dbserie{ThetvdbID: 770101}
+		metadata.SerieGetMetadata(&series, "", "en", false, false, true, nil)
+		if series.Seriename != "Mockville" || series.ImdbID != "tt7700101" || series.Status == "" {
+			t.Fatalf("unexpected stored series metadata: %+v", series)
 		}
 	})
 }
 
 func TestSQL(t *testing.T) {
-	Init()
+	Init(t)
 	t.Run("test", func(t *testing.T) {
 		a := database.GetrowsN[syncops.DbstaticThreeStringTwoInt](
 			false,
@@ -513,7 +483,7 @@ func TestSQL(t *testing.T) {
 }
 
 func TestGenIncQuery(t *testing.T) {
-	Init()
+	Init(t)
 
 	cfgp := config.GetSettingsMedia("serie_EN")
 	searchmissing := true
@@ -583,7 +553,7 @@ func TestGenIncQuery(t *testing.T) {
 }
 
 func TestQueryMovie(b *testing.T) {
-	Init()
+	Init(b)
 	var id uint = 14027
 	ctx := context.Background()
 	results := searcher.NewSearcher(config.GetSettingsMedia("movie_EN"), nil, "", nil)
@@ -594,43 +564,39 @@ func TestQueryMovie(b *testing.T) {
 	b.Log(err)
 }
 
-func TestTraktQuery(b *testing.T) {
-	Init()
-	data, err := providers.TraktSerieByIMDb(context.Background(), "tt1183865")
-	b.Log(data)
-	b.Log(err)
+func TestTraktQuery(t *testing.T) {
+	mocktest.Run(t, func(_ string) {
+		t.Chdir(t.TempDir())
+		old := providers.GetTrakt()
+		t.Cleanup(func() { providers.SetTrakt(old) })
+		providers.RegisterTrakt("mock", "mock", 1, 10, false, 3, "")
+
+		series, err := providers.TraktSerieByIMDb(t.Context(), "tt7700101")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if series == nil || series.Name != "Mockville" {
+			t.Fatalf("unexpected Trakt series: %+v", series)
+		}
+	})
 }
 
 func TestRequest(t *testing.T) {
-	Init()
-
-	ctx, cancelc := context.WithTimeout(context.Background(), 1500*time.Millisecond)
-	req, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodGet,
-		"https://api.thetvdb.com/series/341164",
-		http.NoBody,
-	)
-	fmt.Println(err)
-	resp, err := http.DefaultClient.Do(req)
-	fmt.Println(err)
-	fmt.Println(resp.Body)
-	req, err = http.NewRequestWithContext(
-		ctx,
-		http.MethodGet,
-		"https://api.thetvdb.com/series/289431",
-		http.NoBody,
-	)
-	fmt.Println(err)
-	resp, err = http.DefaultClient.Do(req)
-	fmt.Println(err)
-	fmt.Println(resp.Body)
-	cancelc()
-	fmt.Println("Hello, 世界")
+	mocktest.Run(t, func(_ string) {
+		var series struct {
+			Data struct {
+				Name string `json:"seriesName"`
+			} `json:"data"`
+		}
+		mocktest.GetJSON(t, t.Context(), "https://api.thetvdb.com", "/series/770101", &series)
+		if series.Data.Name != "Mockville" {
+			t.Fatalf("unexpected TVDB response: %+v", series)
+		}
+	})
 }
 
 func TestGenQuery(t *testing.T) {
-	Init()
+	Init(t)
 	var cfgp *config.MediaTypeConfig
 	config.RangeSettingsMediaBreak(func(_ string, loop *config.MediaTypeConfig) bool {
 		cfgp = loop
@@ -881,7 +847,7 @@ func TestGenQuery(t *testing.T) {
 }
 
 func TestParse(t *testing.T) {
-	Init()
+	Init(t)
 
 	tests := []struct {
 		name             string
@@ -1320,7 +1286,7 @@ func (s *UIntSet) Clear() {
 // Benchmarks
 
 func BenchmarkQueryLower(b *testing.B) {
-	Init()
+	Init(b)
 
 	str := ""
 	var id1 uint = 32
@@ -1345,7 +1311,7 @@ func BenchmarkQueryLower(b *testing.B) {
 }
 
 func BenchmarkQueryLower2(b *testing.B) {
-	Init()
+	Init(b)
 	b.ReportAllocs()
 
 	str := "Movie"
@@ -1372,7 +1338,7 @@ func BenchmarkArr2(b *testing.B) {
 }
 
 func BenchmarkQuery11(b *testing.B) {
-	Init()
+	Init(b)
 
 	var cachetconst map[uint32]struct{}
 	for b.Loop() {
@@ -1385,7 +1351,7 @@ func BenchmarkQuery11(b *testing.B) {
 }
 
 func BenchmarkQuery12(b *testing.B) {
-	Init()
+	Init(b)
 
 	for b.Loop() {
 		cachetconst := NewUintSetMaxSize(1200000)
@@ -1397,7 +1363,7 @@ func BenchmarkQuery12(b *testing.B) {
 }
 
 func BenchmarkQuery14(b *testing.B) {
-	Init()
+	Init(b)
 	cfgFolder := "Y:\\completed\\Movies\\Morbius.2022.1080p.WEB-DL.x264.AAC-EVO. (tt5108870)"
 	getconfig := "movie_EN"
 	cfgp := config.GetSettingsMedia(getconfig)
@@ -1420,7 +1386,7 @@ func BenchmarkQuery14(b *testing.B) {
 }
 
 func BenchmarkQuery15(b *testing.B) {
-	Init()
+	Init(b)
 	var x string
 
 	for b.Loop() {
@@ -1429,7 +1395,7 @@ func BenchmarkQuery15(b *testing.B) {
 }
 
 func BenchmarkAllowRange(b *testing.B) {
-	Init()
+	Init(b)
 	arr := database.GetrowsN[syncops.DbstaticThreeStringTwoInt](
 		false,
 		database.Getdatarow[uint](false, "select count() from dbmovies")+100,
@@ -1446,7 +1412,7 @@ func BenchmarkAllowRange(b *testing.B) {
 }
 
 func BenchmarkAllowRange2(b *testing.B) {
-	Init()
+	Init(b)
 	arr := database.GetrowsN[syncops.DbstaticThreeStringTwoInt](
 		false,
 		database.Getdatarow[uint](false, "select count() from dbmovies")+100,
@@ -1463,7 +1429,7 @@ func BenchmarkAllowRange2(b *testing.B) {
 }
 
 func BenchmarkQuery4(b *testing.B) {
-	Init()
+	Init(b)
 	// additionalQueryParams := "&extended=1&maxsize=6291456000"
 	// categories := "2030,2035,2040,2045"
 	// apikey := ""
@@ -1494,7 +1460,7 @@ func BenchmarkQuery4(b *testing.B) {
 }
 
 func BenchmarkQuery5(b *testing.B) {
-	Init()
+	Init(b)
 
 	for b.Loop() {
 		// err := logger.DownloadFile("./temp", "", "imdblist.csv", "https://www.imdb.com/list/ls003672378/export")
@@ -1571,7 +1537,7 @@ func BenchmarkQuery5(b *testing.B) {
 }
 
 func BenchmarkQuery6(b *testing.B) {
-	Init()
+	Init(b)
 
 	for b.Loop() {
 		var resp http.Response
@@ -1616,7 +1582,7 @@ func BenchmarkQuery6(b *testing.B) {
 }
 
 func BenchmarkQuery7(b *testing.B) {
-	Init()
+	Init(b)
 	// val := "C:\\temp\\movies\\movie.mkv"
 	// newpath := "C:\\temp\\movies\\movie_temp.mkv"
 
@@ -1947,7 +1913,7 @@ func BenchmarkQuery121(b *testing.B) {
 }
 
 func BenchmarkTestRange1(b *testing.B) {
-	Init()
+	Init(b)
 
 	b.ReportAllocs()
 	database.RefreshCached(logger.CacheDBSeriesAlt, true)
@@ -1961,7 +1927,7 @@ func BenchmarkTestRange1(b *testing.B) {
 }
 
 func BenchmarkTestRange2(b *testing.B) {
-	Init()
+	Init(b)
 
 	b.ReportAllocs()
 	database.RefreshCached(logger.CacheDBSeriesAlt, true)
@@ -2015,7 +1981,7 @@ func BenchmarkQuery2(b *testing.B) {
 }
 
 func BenchmarkJoinString1(b *testing.B) {
-	Init()
+	Init(b)
 	str := "/downloads/completed/MoviesDE/Die.nackte.?<>?::Kanone.2.5.GERMAN.1991.DVDRiP.iNTERNAL.XViD-SKiLLED (tt0102510)/Die nackte Kanone 2.5 GERMAN.1991.DVDRiP.iNTERNAL.XViD-SKiLLED (tt0102510).avi"
 
 	b.ReportAllocs()
@@ -2025,7 +1991,7 @@ func BenchmarkJoinString1(b *testing.B) {
 }
 
 func BenchmarkJoinString2(b *testing.B) {
-	Init()
+	Init(b)
 	str := "/downloads/completed/MoviesDE/Die.nackte.?<>?::Kanone.2.5.GERMAN.1991.DVDRiP.iNTERNAL.XViD-SKiLLED (tt0102510)/Die nackte Kanone 2.5 GERMAN.1991.DVDRiP.iNTERNAL.XViD-SKiLLED (tt0102510).avi"
 
 	b.ReportAllocs()
@@ -2035,7 +2001,7 @@ func BenchmarkJoinString2(b *testing.B) {
 }
 
 func BenchmarkJoinString3(b *testing.B) {
-	Init()
+	Init(b)
 	str := "dfgdTTTVdbfnh"
 
 	b.ReportAllocs()
@@ -2045,7 +2011,7 @@ func BenchmarkJoinString3(b *testing.B) {
 }
 
 func BenchmarkJoinString4(b *testing.B) {
-	Init()
+	Init(b)
 	str := "dfgdTTTVdbfnh"
 
 	b.ReportAllocs()
@@ -2055,7 +2021,7 @@ func BenchmarkJoinString4(b *testing.B) {
 }
 
 func BenchmarkJoinString5(b *testing.B) {
-	Init()
+	Init(b)
 	str := "dfgdTTTVdbfnh"
 
 	b.ReportAllocs()
@@ -2065,7 +2031,7 @@ func BenchmarkJoinString5(b *testing.B) {
 }
 
 func BenchmarkJoinString6(b *testing.B) {
-	Init()
+	Init(b)
 	str := "dfgdTTTVdbfnh"
 
 	b.ReportAllocs()
@@ -2234,7 +2200,7 @@ func Benchmark1Builder(b *testing.B) { // 58.5
 // This test loads the database and tries to find existing albums using various NZB title formats.
 // Run with: go test -v -run TestMusicAlbumDatabaseLookup
 func TestMusicAlbumDatabaseLookup(t *testing.T) {
-	Init()
+	Init(t)
 
 	// Query existing albums with their artists from the database
 	// Uses syncops.DbstaticTwoStringOneInt: Str1=artist, Str2=album, Num=id
@@ -2340,7 +2306,7 @@ func TestMusicAlbumDatabaseLookup(t *testing.T) {
 // that have been known to cause issues in parsing.
 // Run with: go test -v -run TestMusicAlbumDatabaseLookupWithNZBTitles
 func TestMusicAlbumDatabaseLookupWithNZBTitles(t *testing.T) {
-	Init()
+	Init(t)
 
 	// These are example NZB titles that should match albums in the database
 	// You should update these based on what's actually in your database
@@ -2484,7 +2450,7 @@ func TestMusicAlbumDatabaseLookupWithNZBTitles(t *testing.T) {
 // TestAudiobookDatabaseLookup tests the author-first database lookup for audiobooks.
 // Run with: go test -v -run TestAudiobookDatabaseLookup
 func TestAudiobookDatabaseLookup(t *testing.T) {
-	Init()
+	Init(t)
 
 	// Query existing audiobooks with their authors from the database
 	// Uses syncops.DbstaticTwoStringOneInt: Str1=author, Str2=title, Num=id
@@ -2563,7 +2529,7 @@ func TestAudiobookDatabaseLookup(t *testing.T) {
 // TestAudiobookDatabaseLookupWithNZBTitles tests specific audiobook NZB title patterns.
 // Run with: go test -v -run TestAudiobookDatabaseLookupWithNZBTitles
 func TestAudiobookDatabaseLookupWithNZBTitles(t *testing.T) {
-	Init()
+	Init(t)
 
 	testCases := []struct {
 		name           string
@@ -2673,7 +2639,7 @@ func TestAudiobookDatabaseLookupWithNZBTitles(t *testing.T) {
 // This simulates what happens during an NZB search.
 // Run with: go test -v -run TestMusicGetDBIDsFull
 func TestMusicGetDBIDsFull(t *testing.T) {
-	Init()
+	Init(t)
 
 	// Get a music config if one exists
 	var cfgp *config.MediaTypeConfig
@@ -2766,7 +2732,7 @@ func TestMusicGetDBIDsFull(t *testing.T) {
 // This simulates what happens during an NZB search.
 // Run with: go test -v -run TestAudiobooksGetDBIDsFull
 func TestAudiobooksGetDBIDsFull(t *testing.T) {
-	Init()
+	Init(t)
 
 	// Get an audiobook config if one exists
 	var cfgp *config.MediaTypeConfig
@@ -3034,7 +3000,7 @@ func TestAudiobooksGetDBIDsFull(t *testing.T) {
 // Update the testTitle variable to debug a specific case.
 // Run with: go test -v -run TestDebugDatabaseLookup
 func TestDebugDatabaseLookup(t *testing.T) {
-	Init()
+	Init(t)
 
 	// UPDATE THIS TITLE to debug specific cases
 	testTitle := "Alan.Silvestri-Predator.2-OST-1990-EOS"
@@ -3133,7 +3099,7 @@ func TestDebugDatabaseLookup(t *testing.T) {
 // TestDebugArtistLookup helps debug artist lookup issues with special characters.
 // Run with: go test -v -run TestDebugArtistLookup
 func TestDebugArtistLookup(t *testing.T) {
-	Init()
+	Init(t)
 
 	// Get artists from database
 	artists := database.GetrowsN[syncops.DbstaticTwoStringOneInt](
@@ -3287,7 +3253,7 @@ func TestDebugArtistLookup(t *testing.T) {
 // This simulates exactly what happens when processing NZB entries during search.
 // Run with: go test -v -run TestMusicSearcherFlow
 func TestMusicSearcherFlow(t *testing.T) {
-	Init()
+	Init(t)
 
 	// Get a music config if one exists
 	var cfgp *config.MediaTypeConfig
@@ -3438,7 +3404,7 @@ func TestMusicSearcherFlow(t *testing.T) {
 // ParseFileP → GetDBIDsFull → ValidateRSSIDs to show exactly where/why matching fails.
 // Run with: go test -v -run TestVARSSArtistsPath
 func TestVARSSArtistsPath(t *testing.T) {
-	Init()
+	Init(t)
 
 	var cfgp *config.MediaTypeConfig
 	config.RangeSettingsMediaBreak(func(_ string, loop *config.MediaTypeConfig) bool {
@@ -3525,7 +3491,7 @@ func TestVARSSArtistsPath(t *testing.T) {
 // This test traces that exact flow with the NZB "VA-Bravo Hits Vol.58-2CD-2007-MST".
 // Run with: go test -v -run TestBravoHits58MissingSearchPath
 func TestBravoHits58MissingSearchPath(t *testing.T) {
-	Init()
+	Init(t)
 
 	var cfgp *config.MediaTypeConfig
 	config.RangeSettingsMediaBreak(func(_ string, loop *config.MediaTypeConfig) bool {

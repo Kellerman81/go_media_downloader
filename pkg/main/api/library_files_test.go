@@ -187,7 +187,7 @@ func TestLibraryReport(t *testing.T) {
 		renderReports("", ""),
 	); !strings.Contains(
 		out,
-		`href="/api/admin/library?group=movie_DE#movie/2"`,
+		`href="/library?group=movie_DE#movie/2"`,
 	) {
 		t.Errorf("report without a Library link: %s", out)
 	}

@@ -376,10 +376,21 @@ func validatePlayerConfig(g *config.GeneralConfig) error {
 		return errors.New("game_cover_lookups_per_day must not be negative")
 	case g.GameScanHours < 0:
 		return errors.New("game_scan_hours must not be negative")
+	case g.StorageCheckHours < -1:
+		return errors.New("storage_check_hours must be -1 (off) or more")
+	case g.StorageLowSpacePercent < 0 || g.StorageLowSpacePercent > 99:
+		return errors.New("storage_low_space_percent must be between 0 and 99")
+	case g.StorageCriticalSpacePercent < 0 || g.StorageCriticalSpacePercent > 99:
+		return errors.New("storage_critical_space_percent must be between 0 and 99")
+	case g.StorageLowSpacePercent > 0 && g.StorageCriticalSpacePercent > g.StorageLowSpacePercent:
+		return errors.New("storage_critical_space_percent must not be above storage_low_space_percent")
 	case g.PhotoScanHours < 0:
 		return errors.New("photo_scan_hours must not be negative")
 	case g.PhotoPlaceLookup != "" && !slices.Contains(photoPlaceLookups, g.PhotoPlaceLookup):
 		return errors.New("photo_place_lookup must be osm or off")
+	case g.PhotoMapTiles != "" && (!validServiceURL(g.PhotoMapTiles) ||
+		!strings.Contains(g.PhotoMapTiles, "{z}") || !strings.Contains(g.PhotoMapTiles, "{x}") || !strings.Contains(g.PhotoMapTiles, "{y}")):
+		return errors.New("photo_map_tiles must be an http(s) address with {z}, {x} and {y}")
 	case g.PhotoAIURL != "" && !validServiceURL(g.PhotoAIURL):
 		return errors.New("photo_ai_url must be an http(s) address like http://192.168.1.10:3003")
 	case g.KaraokeSeparationURL != "" && !validServiceURL(g.KaraokeSeparationURL):

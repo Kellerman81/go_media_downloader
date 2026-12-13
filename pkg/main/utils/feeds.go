@@ -1059,9 +1059,7 @@ func getmusicconfig(cfglist *config.ListsConfig) ([]config.ManualConfig, error) 
 // It iterates through each row, getting the movie ID, checking if it already
 // exists for this list, applying any configured filters, and adding allowed
 // movies to the results list.
-func (d *feedResults) getimdbcsv(cfglistp *config.MediaListsConfig) error {
-	ctx := context.Background()
-
+func (d *feedResults) getimdbcsv(ctx context.Context, cfglistp *config.MediaListsConfig) error {
 	return csvListClient().MakeRequestWithGracePeriod(
 		ctx,
 		http.MethodGet,
@@ -1221,6 +1219,8 @@ func Feeds(
 	d := plfeeds.Get()
 
 	d.AddAll = addall
+	ctx = base.WithUserAgent(ctx, list.CfgList.UserAgent)
+
 	switch list.CfgList.ListType {
 	case "seriesconfig":
 		var err error
@@ -1239,7 +1239,7 @@ func Feeds(
 			func(ctx context.Context) (int, error) { return exportTraktList(ctx, list, true) })
 
 	case "imdbcsv":
-		return d, d.getimdbcsv(list)
+		return d, d.getimdbcsv(ctx, list)
 	case "imdbfile":
 		return d, d.getimdbfile(list)
 	case "tmdblist":
@@ -1297,6 +1297,8 @@ func Feeds(
 
 	case "radarrlist", "sonarrlist", "kitsuanime", "myanimelist", "tvdbfavorites":
 		return d, d.getlistsource(ctx, list)
+	case "rssmapped":
+		return d, d.getrssmapped(ctx, cfgp, list)
 	case "audiobookconfig":
 		var err error
 
@@ -1810,7 +1812,7 @@ func chartPageRequest(ctx context.Context, url, chromeURL string) (*http.Request
 		userAgent = general.UserAgent
 	}
 
-	req.Header.Set("User-Agent", userAgent)
+	base.SetUserAgent(req, userAgent)
 	req.Header.Set(
 		"Accept",
 		"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",

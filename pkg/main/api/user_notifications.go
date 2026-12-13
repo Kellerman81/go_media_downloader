@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
@@ -20,13 +21,22 @@ import (
 // notifications for new ones, each dismissable; and the address for mails.
 
 // HandleAccountNotifications lists the account's open messages
-// (/admin/account/notifications).
+// (/account/notifications).
 func HandleAccountNotifications(c *gin.Context) {
 	acc := accessOf(c)
 
-	items := database.OpenUserNotifications(accName(acc))
-	if items == nil {
-		items = make([]database.UserNotification, 0)
+	type accountNotification struct {
+		database.UserNotification
+		FromAdmin bool `json:"from_admin,omitempty"`
+	}
+
+	stored := database.OpenUserNotifications(accName(acc))
+	items := make([]accountNotification, 0, len(stored))
+	for _, item := range stored {
+		subject, fromAdmin := strings.CutPrefix(item.Title, adminBrowserTitlePrefix)
+		item.Title = subject
+		item.Link = movedPagePath(item.Link)
+		items = append(items, accountNotification{UserNotification: item, FromAdmin: fromAdmin})
 	}
 
 	out := gin.H{"items": items}
@@ -38,7 +48,7 @@ func HandleAccountNotifications(c *gin.Context) {
 }
 
 // HandleAccountNotificationDismiss closes a message, id 0 all of them
-// (/admin/account/notifications/dismiss: id).
+// (/account/notifications/dismiss: id).
 func HandleAccountNotificationDismiss(c *gin.Context) {
 	id64, _ := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	id := uint(id64)
@@ -53,7 +63,7 @@ func HandleAccountNotificationDismiss(c *gin.Context) {
 }
 
 // HandleAccountEmail stores the address the account gets update mails at
-// (/admin/account/email: email; empty: no mails).
+// (/account/email: email; empty: no mails).
 func HandleAccountEmail(c *gin.Context) {
 	email := strings.TrimSpace(c.PostForm("email"))
 	reply := func(msg, level string) {
@@ -66,12 +76,10 @@ func HandleAccountEmail(c *gin.Context) {
 		)
 	}
 
-	if email != "" {
-		if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
-			reply(t("That doesn't look like an e-mail address."), "danger")
+	if !validAccountEmail(email) {
+		reply(t("That doesn't look like an e-mail address."), "danger")
 
-			return
-		}
+		return
 	}
 
 	if err := database.SetUserEmail(accName(accessOf(c)), email); err != nil {
@@ -84,6 +92,15 @@ func HandleAccountEmail(c *gin.Context) {
 		map[bool]string{true: t("No more mails."), false: tf("Saved: messages also go to %s.", email)}[email == ""],
 		"success",
 	)
+}
+
+// validAccountEmail accepts a bare address or an empty field.
+func validAccountEmail(email string) bool {
+	if email == "" {
+		return true
+	}
+	a, err := mail.ParseAddress(email)
+	return err == nil && a.Address == email
 }
 
 // renderEmailForm is My Account's address for update mails.
@@ -99,11 +116,11 @@ func renderEmailForm(csrf, email, alert string) gomponents.Node {
 				html.H5(html.Class("card-title"), gomponents.Text(t("Update mails"))),
 				html.P(html.Class("small text-muted"), gomponents.Text(
 					t(
-						"Get your messages (requests approved or declined, requested titles downloaded, reports handled) by mail as well. Leave it empty for messages in the web interface only.",
+						"Choose which messages go to this address on the Messages tab.",
 					),
 				)),
 				html.Form(
-					hx.Post("/api/admin/account/email"),
+					hx.Post("/account/email"),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#accountEmail"),
 					hx.Swap("outerHTML"),
@@ -158,10 +175,15 @@ var pushTargetLabels = map[string]string{
 }
 
 // HandleAccountMessages stores which channels the account gets each event's
-// messages on and its push recipient (/admin/account/messages: <event>=<channel>
+// messages on and its push recipient (/account/messages: <event>=<channel>
 // per ticked box, push_target).
 func HandleAccountMessages(c *gin.Context) {
 	acc := accessOf(c)
+	if acc.Admin() && (acc.Name == DefaultUsername || c.PostForm("personal") != "1") {
+		handleAdminMessages(c, acc)
+		return
+	}
+
 	name := accName(acc)
 
 	reply := func(msg, level string) {
@@ -207,7 +229,7 @@ func HandleAccountMessages(c *gin.Context) {
 		}
 	}
 
-	if pushCfg != nil {
+	if pushCfg != nil && !acc.Admin() {
 		if err := database.SetUserSetting(
 			name,
 			providers.PushTargetSetting,
@@ -223,7 +245,7 @@ func HandleAccountMessages(c *gin.Context) {
 }
 
 // HandleAccountPushTest pushes a test message to the entered recipient
-// (/admin/account/push-test: push_target).
+// (/account/push-test: push_target).
 func HandleAccountPushTest(c *gin.Context) {
 	target := strings.TrimSpace(c.PostForm("push_target"))
 	if target == "" {
@@ -245,6 +267,14 @@ func HandleAccountPushTest(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": t("Test message sent.")})
 }
 
+func accountMessageCard(title, icon, width string, body ...gomponents.Node) gomponents.Node {
+	heading := html.H5(html.Class("card-title"),
+		html.I(html.Class("fa-solid "+icon+" me-2"), gomponents.Attr("aria-hidden", "true")),
+		gomponents.Text(title))
+	return html.Div(html.Class("card mt-3"), html.Style("max-width: "+width),
+		html.Div(html.Class("card-body"), heading, gomponents.Group(body)))
+}
+
 // renderMessagesForm is My Account's choice of channels per event and the
 // push recipient.
 func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.Node {
@@ -254,6 +284,10 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 	}
 
 	name := accName(acc)
+	formID := "accountMessages"
+	if acc.Admin() {
+		formID = "accountPersonalMessages"
+	}
 	pushCfg, _ := providers.PushNotification()
 	// Mail only when the admin set it up; greyed out until the account
 	// has an address.
@@ -264,7 +298,7 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 		providers.EventRequest:   t("Request approved or declined"),
 		providers.EventAvailable: t("Requested title downloaded"),
 		providers.EventReport:    t("Reported file handled"),
-		providers.EventMessage:   t("The admin answered your message"),
+		providers.EventMessage:   t("Messages from the admin"),
 	}
 	channels := []struct {
 		id, label string
@@ -316,79 +350,77 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 		rows = append(rows, html.Tr(cells...))
 	}
 
-	var push gomponents.Node
-
-	if pushCfg != nil {
-		label := pushTargetLabels[pushCfg.NotificationType]
-
-		push = html.Div(
-			html.Class("mb-3"),
-			html.Label(html.Class("form-label"), html.For("acc_push"), gomponents.Text(label)),
-			html.Div(
-				html.Class("input-group"),
-				html.Input(
-					html.Type("text"),
-					html.Class("form-control"),
-					html.ID("acc_push"),
-					html.Name("push_target"),
-					html.Value(
-						database.GetUserSetting(name, providers.PushTargetSetting),
-					),
-					gomponents.Attr("autocomplete", "off"),
-				),
-				html.Button(
-					html.Type("button"),
-					html.Class("btn btn-outline-secondary"),
-					gomponents.Text(t("Send test")),
-					gomponents.Attr("onclick", "accPushTest(this)"),
-				),
-			),
-			html.Div(
-				html.ID("acc_push_result"),
-				html.Class("small mt-1"),
-				gomponents.Attr("aria-live", "polite"),
-			),
-		)
-	}
-
 	return html.Div(
-		html.ID("accountMessages"),
+		html.ID(formID),
 		gomponents.Raw(alert),
-		html.Div(
-			html.Class("card mt-3"),
-			html.Style("max-width: 32rem"),
-			html.Div(
-				html.Class("card-body"),
-				html.H5(html.Class("card-title"), gomponents.Text(t("Messages"))),
+		accountMessageCard(t("Messages"), "fa-bell", "32rem",
+			html.P(
+				html.Class("small text-muted"),
+				gomponents.Text(t("Choose where each kind of message reaches you.")),
+			),
+			gomponents.If(
+				mailOff,
 				html.P(
 					html.Class("small text-muted"),
-					gomponents.Text(t("Choose where each kind of message reaches you.")),
-				),
-				gomponents.If(
-					mailOff,
-					html.P(
-						html.Class("small text-muted"),
-						gomponents.Text(t("Mail needs an e-mail address above.")),
-					),
-				),
-				html.Form(
-					hx.Post("/api/admin/account/messages"),
-					hx.Headers(wizardCSRFHeader(csrf)),
-					hx.Target("#accountMessages"),
-					hx.Swap("outerHTML"),
-					html.Table(
-						html.Class("table table-sm align-middle"),
-						html.THead(html.Tr(head...)),
-						html.TBody(rows...),
-					),
-					push,
-					html.Button(
-						html.Type("submit"),
-						html.Class("btn btn-primary"),
-						gomponents.Text(t("Save")),
-					),
+					gomponents.Text(t("Mail needs an e-mail address above.")),
 				),
 			),
+			html.Form(
+				hx.Post("/account/messages"),
+				hx.Headers(wizardCSRFHeader(csrf)),
+				hx.Target("#"+formID),
+				hx.Swap("outerHTML"),
+				gomponents.If(acc.Admin(), html.Input(html.Type("hidden"), html.Name("personal"), html.Value("1"))),
+				html.Table(
+					html.Class("table table-sm align-middle"),
+					html.THead(html.Tr(head...)),
+					html.TBody(rows...),
+				),
+				gomponents.If(!acc.Admin(), renderPushRecipient(csrf, name, pushCfg)),
+				html.Button(
+					html.Type("submit"),
+					html.Class("btn btn-primary"),
+					gomponents.Text(t("Save")),
+				),
+			),
+		),
+	)
+}
+
+// renderPushRecipient is shared by the personal push settings of both roles.
+func renderPushRecipient(csrf, name string, pushCfg *config.NotificationConfig) gomponents.Node {
+	if pushCfg == nil {
+		return nil
+	}
+
+	label := pushTargetLabels[pushCfg.NotificationType]
+
+	return html.Div(
+		html.Class("mb-3"),
+		html.Label(html.Class("form-label"), html.For("acc_push"), gomponents.Text(label)),
+		html.Div(
+			html.Class("input-group"),
+			html.Input(
+				html.Type("text"),
+				html.Class("form-control"),
+				html.ID("acc_push"),
+				html.Name("push_target"),
+				html.Value(
+					database.GetUserSetting(name, providers.PushTargetSetting),
+				),
+				gomponents.Attr("autocomplete", "off"),
+			),
+			html.Button(
+				html.Type("button"),
+				html.Class("btn btn-outline-secondary"),
+				gomponents.Text(t("Send test")),
+				gomponents.Attr("onclick", "accPushTest(this)"),
+			),
+		),
+		html.Div(
+			html.ID("acc_push_result"),
+			html.Class("small mt-1"),
+			gomponents.Attr("aria-live", "polite"),
 		),
 		gomponents.If(
 			pushCfg != nil,
@@ -396,7 +428,7 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 	var v = document.getElementById('acc_push').value, out = document.getElementById('acc_push_result');
 	var show = function (msg, ok) { out.textContent = msg; out.className = 'small mt-1 ' + (ok ? 'text-success' : 'text-danger'); };
 	btn.disabled = true;
-	fetch('/api/admin/account/push-test', { method: 'POST', credentials: 'same-origin',
+	fetch('/account/push-test', { method: 'POST', credentials: 'same-origin',
 		headers: { 'X-CSRF-Token': `+jsString(csrf)+` }, body: new URLSearchParams({ push_target: v }) })
 		.then(function (r) { return r.json(); })
 		.then(function (d) { show(d.success || d.error, !!d.success); })
@@ -466,9 +498,10 @@ const bellScript = `(function () {
 	}
 	function csrf() { var m = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie); return m ? decodeURIComponent(m[1]) : ''; }
 	function esc(t) { var d = document.createElement('div'); d.textContent = t || ''; return d.innerHTML; }
+	function messageTitle(n) { return n.from_admin ? _tf('From the admin · %s', n.title) : n.title; }
 	function seen(v) { try { if (v === undefined) { return +(localStorage.getItem(KEY) || 0); } localStorage.setItem(KEY, String(v)); } catch (e) { return 0; } }
 	function dismiss(id) {
-		fetch('/api/admin/account/notifications/dismiss', { method: 'POST', credentials: 'same-origin',
+		fetch('/account/notifications/dismiss', { method: 'POST', credentials: 'same-origin',
 			body: new URLSearchParams({ id: String(id), csrf_token: csrf() }), headers: { 'X-CSRF-Token': csrf() } }).then(load).catch(function () {});
 	}
 	// The Inbox's open items count until they are handled, not only
@@ -481,7 +514,7 @@ const bellScript = `(function () {
 		if (inbox.reports) { parts.push(inbox.reports === 1 ? _t('1 report') : _tf('%d reports', inbox.reports)); }
 		if (inbox.uploads) { parts.push(inbox.uploads === 1 ? _t('1 uploaded file') : _tf('%d uploaded files', inbox.uploads)); }
 		if (inbox.accounts) { parts.push(inbox.accounts === 1 ? _t('1 account request') : _tf('%d account requests', inbox.accounts)); }
-		return '<a class="d-flex align-items-center gap-2 px-3 py-2 border-bottom text-decoration-none" href="/api/admin/inbox">' +
+		return '<a class="d-flex align-items-center gap-2 px-3 py-2 border-bottom text-decoration-none" href="/admin/inbox">' +
 			'<i class="fa-solid fa-inbox text-warning"></i><span class="flex-grow-1"><span class="fw-semibold">' + _t('Inbox') + '</span>' +
 			'<span class="d-block small text-muted">' + esc(parts.join(' · ')) + '</span></span><i class="fa-solid fa-chevron-right small text-muted"></i></a>';
 	}
@@ -489,7 +522,7 @@ const bellScript = `(function () {
 		// For admins the Inbox line stands for the messages about its items
 		// (an account request, a message, a report): they aren't listed or
 		// counted a second time, only announced.
-		var items = inbox ? all.filter(function (n) { return (n.link || '').indexOf('/api/admin/inbox') !== 0; }) : all;
+		var items = inbox ? all.filter(function (n) { return (n.link || '').indexOf('/admin/inbox') !== 0; }) : all;
 		var read = readUpTo(), unread = items.filter(function (n) { return n.id > read; }).length;
 		var open = openInbox = (inbox && inbox.total) || 0;
 		newest = all.reduce(function (m, n) { return Math.max(m, n.id); }, 0);
@@ -500,9 +533,10 @@ const bellScript = `(function () {
 			(items.length ? '<button type="button" class="btn btn-link btn-sm p-0" data-dismiss="0">' + _t('Dismiss all') + '</button>' : '') + '</div>';
 		html += inboxLine(inbox);
 		html += items.length ? items.map(function (n) {
+			var title = esc(messageTitle(n));
 			return '<div class="px-3 py-2 border-bottom d-flex gap-2"><div class="flex-grow-1" style="min-width:0">' +
-				(n.link ? '<a class="fw-semibold text-decoration-none" href="' + esc(n.link) + '">' + esc(n.title) + '</a>' : '<div class="fw-semibold">' + esc(n.title) + '</div>') +
-				'<div class="small">' + esc(n.message) + '</div><div class="small text-muted">' + esc(n.created) + '</div></div>' +
+				(n.link ? '<a class="fw-semibold text-decoration-none" href="' + esc(n.link) + '">' + title + '</a>' : '<div class="fw-semibold">' + title + '</div>') +
+				'<div class="small text-break" style="white-space:pre-line">' + esc(n.message) + '</div><div class="small text-muted">' + esc(n.created) + '</div></div>' +
 				'<button type="button" class="btn-close btn-sm" aria-label="' + _t('Dismiss') + '" data-dismiss="' + n.id + '"></button></div>';
 		}).join('') : '<div class="px-3 py-3 small text-muted">' + _t('No messages.') + '</div>';
 		if (window.Notification && Notification.permission === 'default' && window.isSecureContext) {
@@ -516,15 +550,16 @@ const bellScript = `(function () {
 			if (n.id <= last) { return; }
 			max = Math.max(max, n.id);
 			if (!last) { return; } // the first visit only marks them seen
-			if (typeof showToaster === 'function') { showToaster('info', n.title + ' - ' + n.message); }
+			var title = messageTitle(n);
+			if (typeof showToaster === 'function') { showToaster('info', title + ' - ' + n.message); }
 			if (window.Notification && Notification.permission === 'granted') {
-				try { new Notification(n.title, { body: n.message, icon: '/static/img/icons/icon-192x192.png', tag: 'gmd-' + n.id }); } catch (e) {}
+				try { new Notification(title, { body: n.message, icon: '/static/img/icons/icon-192x192.png', tag: 'gmd-' + n.id }); } catch (e) {}
 			}
 		});
 		if (max > last || !last) { seen(Math.max(max, 1)); }
 	}
 	function load() {
-		return fetch('/api/admin/account/notifications', { credentials: 'same-origin' })
+		return fetch('/account/notifications', { credentials: 'same-origin' })
 			.then(function (r) { return r.ok ? r.json() : { items: [] }; })
 			.then(function (d) { render(d.items || [], d.inbox); announce(d.items || []); })
 			.catch(function () {});

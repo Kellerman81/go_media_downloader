@@ -31,7 +31,7 @@ func renderDebugStatsPage(csrfToken string) gomponents.Node {
 				html.Type("button"),
 				hx.Target("#debugResults"),
 				hx.Swap("innerHTML"),
-				hx.Post("/api/admin/debugstats"),
+				hx.Post("/admin/debugstats"),
 				hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 			),
 			html.Button(
@@ -40,7 +40,7 @@ func renderDebugStatsPage(csrfToken string) gomponents.Node {
 				html.Type("button"),
 				hx.Target("#debugResults"),
 				hx.Swap("innerHTML"),
-				hx.Post("/api/admin/debugstats"),
+				hx.Post("/admin/debugstats"),
 				hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 				hx.Vals("{\"action\": \"gc\"}"),
 			),

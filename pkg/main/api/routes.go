@@ -94,7 +94,6 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.Use(i18nMiddleware)
 
 	// Public routes (no authentication required)
-	routerapi.Static("/static", "./static")
 	routerapi.GET("/", handleRootRedirect)
 	routerapi.GET("/login", loginPage)
 	routerapi.POST("/login", handleLogin)
@@ -110,6 +109,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.HEAD("/cast/:token/:kind/:id/stream", HandleCastStream)
 	routerapi.GET("/cast/:token/:kind/:id/sub/:sid", HandleCastSub)
 	routerapi.GET("/cast/:token/:kind/:id/hls/:sid/:file", HandleCastHLS)
+	routerapi.GET("/cast/:token/:kind/:id/view", HandleCastPhoto)
 	routerapi.GET("/castcover/:token/:kind/:id/:type/:cid", HandleCastCover)
 
 	// Share links: public, the token is the access (share_links.go).
@@ -118,10 +118,46 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/share/:token/file/:fid", HandleShareFile)
 	routerapi.GET("/share/:token/zip", HandleShareZip)
 	routerapi.GET("/share/:token/cover", HandleShareCover)
+	routerapi.POST("/share/:token/progress", HandleSharePlayProgress)
+	routerapi.GET("/share/:token/player/:action", HandleSharePlayer)
+	routerapi.HEAD("/share/:token/player/:action", HandleSharePlayer)
+	routerapi.GET("/share/:token/player/:action/:part", HandleSharePlayer)
+	routerapi.GET("/share/:token/player/:action/:part/:file", HandleSharePlayer)
+	routerapi.GET("/share/:token/play/:fid/:action", HandleSharePlayer)
+	routerapi.HEAD("/share/:token/play/:fid/:action", HandleSharePlayer)
+	routerapi.GET("/share/:token/play/:fid/:action/:part", HandleSharePlayer)
+	// Group galleries: public, the token and the visitor's cookie are the
+	// access (share_gallery.go).
+	routerapi.GET("/gallery/:token", HandleGalleryPage)
+	routerapi.POST("/gallery/:token/join", HandleGalleryJoin)
+	routerapi.POST("/gallery/:token/login", HandleGalleryLogin)
+	routerapi.POST("/gallery/:token/leave", HandleGalleryLeave)
+	routerapi.POST("/gallery/:token/upload", HandleGalleryUpload)
+	routerapi.GET("/gallery/:token/grid", HandleGalleryGrid)
+	routerapi.GET("/gallery/:token/thumb/:id", HandleGalleryThumb)
+	routerapi.GET("/gallery/:token/view/:id", HandleGalleryView)
+	routerapi.GET("/gallery/:token/original/:id", HandleGalleryOriginal)
+	routerapi.GET("/gallery/:token/zip", HandleGalleryZip)
+	routerapi.GET("/gallery/:token/info/:id", HandleGalleryInfo)
+	routerapi.POST("/gallery/:token/vote/:id", HandleGalleryVote)
+	routerapi.POST("/gallery/:token/comment/:id", HandleGalleryComment)
+	// Public photo albums (photo_public; photos_public.go).
+	routerapi.GET("/public/photos", HandlePublicPhotos)
+	routerapi.GET("/public/photos/album/:id", HandlePublicAlbum)
+	routerapi.GET("/public/photos/album/:id/grid", HandlePublicAlbumGrid)
+	routerapi.GET("/public/photos/album/:id/thumb/:pid", HandlePublicPhotoThumb)
+	routerapi.GET("/public/photos/album/:id/view/:pid", HandlePublicPhotoView)
+	routerapi.GET("/public/photos/album/:id/original/:pid", HandlePublicPhotoOriginal)
+	routerapi.GET("/public/photos/album/:id/info/:pid", HandlePublicPhotoInfo)
+	routerapi.POST("/public/photos/album/:id/vote/:pid", HandlePublicPhotoVote)
+	routerapi.POST("/public/photos/album/:id/comment/:pid", HandlePublicPhotoComment)
 	routerapi.GET("/share/:token/grid", HandleSharePhotoGrid)
 	routerapi.GET("/share/:token/thumb/:id", HandleSharePhotoThumb)
 	routerapi.GET("/share/:token/view/:id", HandleSharePhotoView)
 	routerapi.GET("/share/:token/original/:id", HandleSharePhotoOriginal)
+	routerapi.GET("/share/:token/info/:id", HandleSharePhotoInfo)
+	routerapi.POST("/share/:token/vote/:id", HandleSharePhotoVote)
+	routerapi.POST("/share/:token/comment/:id", HandleSharePhotoComment)
 	routerapi.OPTIONS("/cast/*path", HandleCastOptions)
 
 	// All admin and manage routes are automatically protected by the middleware
@@ -194,6 +230,8 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/logviewer/download", HandleLogViewerDownload)
 	routerapi.GET("/admin/cache", adminPageCacheManager)
 	routerapi.GET("/admin/cache/folders", HandleCacheFolders)
+	routerapi.GET("/admin/cache/versions", HandleCacheVersions)
+	routerapi.POST("/admin/cache/versions/update", HandleCacheVersionUpdate)
 	routerapi.POST("/admin/cache/empty", HandleCacheEmpty)
 	routerapi.POST("/admin/cache/cleanup", HandleCacheCleanup)
 	routerapi.GET("/admin/feedparse", adminPageFeedParsing)
@@ -213,6 +251,9 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 
 	// New Management Tools Routes
 	routerapi.GET("/admin/media-cleanup", adminPageMediaCleanup)
+	routerapi.GET("/admin/duplicates", adminPageDuplicates)
+	routerapi.POST("/admin/duplicates/delete", HandleDuplicatesDelete)
+	routerapi.GET("/admin/duplicates/status", HandleDuplicatesStatus)
 	routerapi.POST("/admin/cleanup", HandleMediaCleanup)
 	routerapi.POST("/admin/cleanup/database", HandleDatabaseChecks)
 	routerapi.GET("/admin/missing-episodes", adminPageMissingEpisodes)
@@ -220,14 +261,21 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/log-analysis", adminPageLogAnalysis)
 	routerapi.POST("/admin/log-analysis", HandleLogAnalysis)
 	routerapi.GET("/admin/storage-health", adminPageStorageHealth)
+	routerapi.GET("/admin/incidents", IncidentsPage)
+	routerapi.POST("/admin/incidents/clear", HandleIncidentsClear)
 	routerapi.POST("/admin/storage-health", HandleStorageHealth)
 	routerapi.POST("/admin/storage-health/monitor", HandleStorageHealth)
 	routerapi.POST("/admin/account-requests/approve", HandleAccountRequestApprove)
 	routerapi.POST("/admin/account-requests/decline", HandleAccountRequestDecline)
 	routerapi.GET("/admin/failed-downloads", adminPageFailedDownloads)
 	routerapi.GET("/admin/failed-downloads/list", HandleFailedDownloadsList)
-	routerapi.POST("/admin/account/media-error", HandleMediaErrorReport)
+	routerapi.POST("/account/media-error", HandleMediaErrorReport)
 	routerapi.GET("/admin/exports", adminPageExports)
+	routerapi.GET("/admin/backups", adminPageBackups)
+	routerapi.POST("/admin/backups/:action", HandleBackupAction)
+	routerapi.GET("/admin/backups/remotes", HandleBackupRemotes)
+	routerapi.GET("/admin/backups/remotes/fields", HandleBackupRemoteFields)
+	routerapi.POST("/admin/backups/remotes/:action", HandleBackupRemoteAction)
 	routerapi.POST("/admin/exports/run", HandleExportRun)
 	routerapi.GET("/admin/list-review", adminPageListReview)
 	routerapi.GET("/admin/list-review/items", HandleListReviewItems)
@@ -255,6 +303,12 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/api-testing", adminPageAPITesting)
 	routerapi.POST("/admin/api-testing/execute", HandleAPITesting)
 
+	routerapi.GET("/admin/qualities", adminPageQualities)
+	routerapi.GET("/admin/qualities/form", HandleQualityForm)
+	routerapi.POST("/admin/qualities/check", HandleQualityCheck)
+	routerapi.POST("/admin/qualities/save", HandleQualitySave)
+	routerapi.POST("/admin/qualities/delete", HandleQualityDelete)
+	routerapi.POST("/admin/qualities/order", HandleQualityOrder)
 	routerapi.GET("/admin/quality-reorder", adminPageQualityReorder)
 	routerapi.GET("/admin/quality-priorities", adminPageQualityPriorities)
 	routerapi.GET("/admin/quality-priorities/editor", HandleQualityPrioritiesEditor)
@@ -304,59 +358,78 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/wanted/tab", renderWantedTab)
 
 	// Calendar routes
-	routerapi.GET("/admin/calendar", CalendarPageHandler)
-	routerapi.GET("/admin/library", LibraryPage)
-	routerapi.GET("/admin/help", HelpPage)
+	routerapi.GET("/calendar", CalendarPageHandler)
+	routerapi.GET("/library", LibraryPage)
+	routerapi.GET("/help", HelpPage)
 	routerapi.GET("/admin/users", UsersPage)
 	routerapi.GET("/admin/inbox", InboxPage)
 	routerapi.GET("/admin/requests", inboxRedirect("requests"))
 	routerapi.GET("/admin/nowplaying", NowPlayingPage)
 	routerapi.GET("/admin/reports", inboxRedirect("reports"))
 	routerapi.GET("/admin/shares", SharesPage)
-	routerapi.GET("/admin/games", GamesPage)
-	routerapi.GET("/admin/games/grid", HandleGameGrid)
-	routerapi.GET("/admin/games/item/:id", HandleGameItem)
-	routerapi.POST("/admin/games/meta/:id", HandleGameMeta)
-	routerapi.GET("/admin/games/cover/:id", HandleGameCover)
-	routerapi.GET("/admin/games/rom/:id/*name", HandleGameROM)
-	routerapi.HEAD("/admin/games/rom/:id/*name", HandleGameROM)
-	routerapi.GET("/admin/games/download/:id", HandleGameDownload)
-	routerapi.GET("/admin/games/bios/:id", HandleGameBios)
-	routerapi.HEAD("/admin/games/bios/:id", HandleGameBios)
-	routerapi.GET("/admin/games/ejs/*path", HandleGameEJS)
-	routerapi.GET("/admin/games/play/:id", HandleGamePlay)
-	routerapi.GET("/admin/games/scummvm/:id/*file", HandleGameScummVM)
-	routerapi.GET("/admin/games/boxedwine/:id/*file", HandleGameBoxedwine)
-	routerapi.POST("/admin/games/played", HandleGamePlayed)
-	routerapi.POST("/admin/games/favorite", HandleGameFavorite)
-	routerapi.POST("/admin/games/unpack/:id", HandleGameUnpack)
-	routerapi.POST("/admin/games/delete/:id", HandleGameDelete)
-	routerapi.GET("/admin/games/igdb", HandleGameIGDB)
-	routerapi.GET("/admin/games/wanted", HandleGameWantedList)
-	routerapi.POST("/admin/games/wanted/add", HandleGameWantedAdd)
-	routerapi.POST("/admin/games/wanted/search", HandleGameWantedSearch)
-	routerapi.POST("/admin/games/wanted/delete", HandleGameWantedDelete)
-	routerapi.GET("/admin/games/scan", HandleGameScan)
-	routerapi.POST("/admin/games/scan", HandleGameScan)
-	routerapi.GET("/admin/photos", PhotosPage)
-	routerapi.GET("/admin/photos/grid", HandlePhotoGrid)
-	routerapi.GET("/admin/photos/thumb/:id", HandlePhotoThumb)
-	routerapi.GET("/admin/photos/view/:id", HandlePhotoView)
-	routerapi.GET("/admin/photos/original/:id", HandlePhotoOriginal)
-	routerapi.GET("/admin/photos/info/:id", HandlePhotoInfo)
-	routerapi.GET("/admin/photos/scan", HandlePhotoScan)
-	routerapi.POST("/admin/photos/scan", HandlePhotoScan)
-	routerapi.POST("/admin/photos/tag", HandlePhotoTag)
-	routerapi.POST("/admin/photos/favorite", HandlePhotoFavorite)
-	routerapi.POST("/admin/photos/delete/:id", HandlePhotoDelete)
-	routerapi.POST("/admin/photos/share", HandlePhotoShare)
-	routerapi.GET("/admin/photos/persons", PhotoPersonsPage)
-	routerapi.GET("/admin/photos/ai", HandlePhotoAI)
-	routerapi.POST("/admin/photos/upload", HandlePhotoUpload)
-	routerapi.POST("/admin/photos/ai", HandlePhotoAI)
-	routerapi.GET("/admin/photos/face/:id", HandlePhotoFace)
-	routerapi.POST("/admin/photos/person", HandlePhotoPersonName)
-	routerapi.POST("/admin/photos/facename", HandlePhotoFaceName)
+	routerapi.GET("/games", GamesPage)
+	routerapi.GET("/games/grid", HandleGameGrid)
+	routerapi.GET("/games/item/:id", HandleGameItem)
+	routerapi.POST("/games/meta/:id", HandleGameMeta)
+	routerapi.GET("/games/cover/:id", HandleGameCover)
+	routerapi.GET("/games/rom/:id/*name", HandleGameROM)
+	routerapi.HEAD("/games/rom/:id/*name", HandleGameROM)
+	routerapi.GET("/games/download/:id", HandleGameDownload)
+	routerapi.GET("/games/bios/:id", HandleGameBios)
+	routerapi.HEAD("/games/bios/:id", HandleGameBios)
+	routerapi.GET("/games/ejs/*path", HandleGameEJS)
+	routerapi.GET("/games/play/:id", HandleGamePlay)
+	routerapi.GET("/games/scummvm/:id/*file", HandleGameScummVM)
+	routerapi.GET("/games/boxedwine/:id/*file", HandleGameBoxedwine)
+	routerapi.POST("/games/played", HandleGamePlayed)
+	routerapi.POST("/games/favorite", HandleGameFavorite)
+	routerapi.POST("/games/unpack/:id", HandleGameUnpack)
+	routerapi.POST("/games/delete/:id", HandleGameDelete)
+	routerapi.GET("/games/igdb", HandleGameIGDB)
+	routerapi.GET("/games/wanted", HandleGameWantedList)
+	routerapi.POST("/games/wanted/add", HandleGameWantedAdd)
+	routerapi.POST("/games/wanted/search", HandleGameWantedSearch)
+	routerapi.POST("/games/wanted/delete", HandleGameWantedDelete)
+	routerapi.GET("/games/scan", HandleGameScan)
+	routerapi.POST("/games/scan", HandleGameScan)
+	routerapi.GET("/photos", PhotosPage)
+	routerapi.GET("/photos/grid", HandlePhotoGrid)
+	routerapi.GET("/photos/thumb/:id", HandlePhotoThumb)
+	routerapi.GET("/photos/view/:id", HandlePhotoView)
+	routerapi.GET("/photos/cast/:id", HandlePhotoCast)
+	routerapi.GET("/photos/live/:id", HandlePhotoLive)
+	routerapi.GET("/photos/places", HandlePhotoPlaces)
+	routerapi.GET("/photos/map", HandlePhotoMap)
+	routerapi.GET("/photos/tile/:z/:x/:y", HandlePhotoTile)
+	routerapi.POST("/photos/note", HandlePhotoNote)
+	routerapi.GET("/photos/albums", PhotoAlbumsPage)
+	routerapi.POST("/photos/albums", HandlePhotoAlbumCreate)
+	routerapi.GET("/photos/albumlist", HandlePhotoAlbumList)
+	routerapi.GET("/photos/album/:id", PhotoAlbumPage)
+	routerapi.POST("/photos/album/:id", HandlePhotoAlbumEdit)
+	routerapi.GET("/photos/diary", PhotoDiaryPage)
+	routerapi.GET("/photos/galleries", PhotoGalleriesPage)
+	routerapi.POST("/photos/galleries", HandlePhotoGallerySave)
+	routerapi.POST("/photos/gallery/:id/:action", HandlePhotoGalleryAction)
+	routerapi.POST("/photos/position", HandlePhotoPosition)
+	routerapi.GET("/photos/original/:id", HandlePhotoOriginal)
+	routerapi.GET("/photos/info/:id", HandlePhotoInfo)
+	routerapi.GET("/photos/scan", HandlePhotoScan)
+	routerapi.POST("/photos/scan", HandlePhotoScan)
+	routerapi.POST("/photos/tag", HandlePhotoTag)
+	routerapi.POST("/photos/favorite", HandlePhotoFavorite)
+	routerapi.POST("/photos/delete/:id", HandlePhotoDelete)
+	routerapi.POST("/photos/share", HandlePhotoShare)
+	routerapi.GET("/photos/persons", PhotoPersonsPage)
+	routerapi.GET("/photos/ai", HandlePhotoAI)
+	routerapi.POST("/photos/upload", HandlePhotoUpload)
+	routerapi.POST("/photos/ai", HandlePhotoAI)
+	routerapi.GET("/photos/face/:id", HandlePhotoFace)
+	routerapi.POST("/photos/person", HandlePhotoPersonName)
+	routerapi.POST("/photos/facename", HandlePhotoFaceName)
+	routerapi.POST("/photos/publichide", HandlePhotoPublicHide)
+	routerapi.GET("/photos/feedback", PhotoFeedbackPage)
+	routerapi.POST("/photos/comments/:id/:action", HandlePhotoCommentAction)
 	routerapi.POST("/admin/shares/create", HandleShareCreate)
 	routerapi.POST("/admin/shares/delete", HandleShareDelete)
 	routerapi.GET("/admin/exclusions", ExclusionsPage)
@@ -364,126 +437,133 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin/exclusions/search", HandleExclusionSearch)
 	routerapi.POST("/admin/exclusions/add", HandleExclusionAdd)
 	routerapi.POST("/admin/reports/resolve", HandleReportResolve)
-	routerapi.GET("/admin/library/download/:type/:id", HandleLibraryDownload)
-	routerapi.GET("/admin/library/trailer", HandleLibraryTrailer)
-	routerapi.GET("/admin/library/extras", HandleLibraryExtras)
-	routerapi.GET("/admin/library/collection", HandleLibraryCollection)
-	routerapi.POST("/admin/library/watched", HandleLibraryWatched)
-	routerapi.POST("/admin/library/watched-entry", HandleLibraryWatchedEntry)
-	routerapi.GET("/admin/library/entry-menu", HandleLibraryEntryMenu)
-	routerapi.GET("/admin/library/set-menu", HandleLibrarySetMenu)
-	routerapi.POST("/admin/library/continue-drop", HandleLibraryContinueDrop)
-	routerapi.GET("/admin/library/continue-rows", HandleLibraryContinueRows)
-	routerapi.POST("/admin/library/collection/add", HandleLibraryCollectionAdd)
-	routerapi.GET("/admin/library/download-entry/:type/:id", HandleLibraryDownloadEntry)
-	routerapi.POST("/admin/library/report", HandleLibraryReport)
+	routerapi.GET("/library/download/:type/:id", HandleLibraryDownload)
+	routerapi.GET("/library/trailer", HandleLibraryTrailer)
+	routerapi.GET("/library/extras", HandleLibraryExtras)
+	routerapi.GET("/library/collection", HandleLibraryCollection)
+	routerapi.POST("/library/watched", HandleLibraryWatched)
+	routerapi.POST("/library/watched-entry", HandleLibraryWatchedEntry)
+	routerapi.GET("/library/entry-menu", HandleLibraryEntryMenu)
+	routerapi.GET("/library/set-menu", HandleLibrarySetMenu)
+	routerapi.POST("/library/continue-drop", HandleLibraryContinueDrop)
+	routerapi.GET("/library/continue-rows", HandleLibraryContinueRows)
+	routerapi.POST("/library/collection/add", HandleLibraryCollectionAdd)
+	routerapi.GET("/library/download-entry/:type/:id", HandleLibraryDownloadEntry)
+	routerapi.POST("/library/report", HandleLibraryReport)
 	routerapi.GET("/admin/nowplaying/list", HandleNowPlayingList)
 	routerapi.POST("/admin/nowplaying/stop", HandleNowPlayingStop)
-	routerapi.POST("/admin/account/settings", HandleAccountSettings)
-	routerapi.POST("/admin/account/setting", HandleAccountSetting)
-	routerapi.GET("/admin/account/notifications", HandleAccountNotifications)
-	routerapi.POST("/admin/account/notifications/dismiss", HandleAccountNotificationDismiss)
-	routerapi.POST("/admin/account/email", HandleAccountEmail)
-	routerapi.POST("/admin/account/messages", HandleAccountMessages)
-	routerapi.POST("/admin/account/contact", HandleAccountContact)
-	routerapi.POST("/admin/account/contact/reply", HandleAccountContactReply)
+	routerapi.POST("/account/settings", HandleAccountSettings)
+	routerapi.POST("/account/setting", HandleAccountSetting)
+	routerapi.GET("/account/notifications", HandleAccountNotifications)
+	routerapi.POST("/account/notifications/dismiss", HandleAccountNotificationDismiss)
+	routerapi.POST("/account/email", HandleAccountEmail)
+	routerapi.POST("/account/photosync", HandleAccountPhotoSync)
+	routerapi.GET("/account/export", HandleAccountExport)
+	routerapi.POST("/account/exports", HandleAccountExportsSave)
+	routerapi.POST("/account/messages", HandleAccountMessages)
+	routerapi.POST("/account/contact", HandleAccountContact)
+	routerapi.POST("/account/contact/reply", HandleAccountContactReply)
 	routerapi.GET("/admin/messages", inboxRedirect("messages"))
 	routerapi.POST("/admin/messages/:id", HandleContactMessage)
-	routerapi.POST("/admin/account/push-test", HandleAccountPushTest)
-	routerapi.POST("/admin/library/play/progress", HandlePlayerProgress)
+	routerapi.POST("/account/push-test", HandleAccountPushTest)
+	routerapi.POST("/library/play/progress", HandlePlayerProgress)
 	routerapi.POST("/admin/requests/approve", HandleRequestApprove)
 	routerapi.POST("/admin/requests/reject", HandleRequestReject)
 	routerapi.POST("/admin/users/save", HandleUserSave)
+	routerapi.POST("/admin/users/contact", HandleAdminUserContact)
 	routerapi.POST("/admin/users/delete", HandleUserDelete)
 	routerapi.POST("/admin/users/password", HandleUserPassword)
 	routerapi.POST("/admin/users/shares", HandleUserShareAdd)
 	routerapi.POST("/admin/users/shares/delete", HandleUserShareDelete)
 	routerapi.GET("/admin/users/share-values", HandleUserShareValues)
 	routerapi.GET("/admin/users/activity", HandleUserActivity)
-	routerapi.GET("/admin/account", AccountPage)
-	routerapi.POST("/admin/account/upload", HandleAccountUpload)
+	routerapi.GET("/account", AccountPage)
+	routerapi.POST("/account/upload", HandleAccountUpload)
 	routerapi.GET("/admin/inbox/upload", HandleUploadDownload)
 	routerapi.POST("/admin/inbox/upload/delete", HandleUploadDelete)
-	routerapi.POST("/admin/account", HandleAccountPassword)
-	routerapi.GET("/admin/library/grid", HandleLibraryGrid)
-	routerapi.GET("/admin/library/comic/:id", HandleLibraryComic)
-	routerapi.GET("/admin/library/comic/:id/pages", HandleLibraryComicPages)
-	routerapi.GET("/admin/library/comic/:id/page/:n", HandleLibraryComicPage)
-	routerapi.GET("/admin/library/comic/:id/file", HandleLibraryComicFile)
-	routerapi.POST("/admin/library/comic/progress", HandleLibraryComicProgress)
-	routerapi.GET("/admin/library/item", HandleLibraryItem)
-	routerapi.GET("/admin/library/random", HandleLibraryRandom)
-	routerapi.GET("/admin/library/filters", HandleLibraryFilters)
-	routerapi.GET("/admin/library/links", HandleLibraryLinks)
-	routerapi.GET("/admin/library/playlist", HandleLibraryPlaylist)
-	routerapi.GET("/admin/library/playall", HandleLibraryPlayAll)
-	routerapi.GET("/admin/library/playlists", HandlePlaylists)
-	routerapi.GET("/admin/library/playlists/view", HandlePlaylistView)
-	routerapi.GET("/admin/library/playlists/play", HandlePlaylistPlay)
-	routerapi.POST("/admin/library/playlists/save", HandlePlaylistSave)
-	routerapi.POST("/admin/library/playlists/delete", HandlePlaylistDelete)
-	routerapi.POST("/admin/library/playlists/add", HandlePlaylistAdd)
-	routerapi.POST("/admin/library/playlists/favorite", HandleLibraryFavorite)
-	routerapi.POST("/admin/library/rate", HandleLibraryRate)
-	routerapi.POST("/admin/library/suggest-drop", HandleLibrarySuggestDrop)
-	routerapi.GET("/admin/library/suggest-row", HandleLibrarySuggestRow)
-	routerapi.POST("/admin/library/playlists/remove", HandlePlaylistRemove)
-	routerapi.POST("/admin/library/playlists/move", HandlePlaylistMove)
-	routerapi.GET("/admin/library/cover/:type/:id", HandleLibraryCover)
-	routerapi.GET("/admin/library/artist-image/:id", HandleLibraryArtistImage)
-	routerapi.GET("/admin/library/read/:id/*name", HandleLibraryRead)
-	routerapi.POST("/admin/library/read/progress", HandleLibraryReadProgress)
-	routerapi.GET("/admin/library/thumb/:kind/:id", HandleLibraryThumb)
-	routerapi.POST("/admin/library/delete", HandleLibraryDelete)
-	routerapi.POST("/admin/library/delete-part", HandleLibraryDeletePart)
-	routerapi.GET("/admin/library/play/speedtest", HandlePlayerSpeedTest)
-	routerapi.GET("/admin/library/play/intro/:group", HandlePlayerIntro)
-	routerapi.GET("/admin/library/play/book", HandlePlayerBook)
-	routerapi.GET("/admin/library/play/:kind/:id/info", HandlePlayerInfo)
-	routerapi.GET("/admin/library/play/:kind/:id/stream", HandlePlayerStream)
-	routerapi.GET("/admin/library/play/:kind/:id/hls", HandlePlayerHLSStart)
-	routerapi.GET("/admin/library/play/:kind/:id/sprite", HandlePlayerSprite)
-	routerapi.GET("/admin/library/play/:kind/:id/sub/:sid", HandlePlayerSub)
-	routerapi.GET("/admin/library/play/hls/:sid/:file", HandlePlayerHLSFile)
-	routerapi.GET("/admin/library/play/:kind/:id/cast", HandlePlayerCast)
-	routerapi.GET("/admin/library/play/:kind/:id/karaoke", HandlePlayerKaraoke)
-	routerapi.GET("/admin/calendar/content", CalendarContentHandler)
-	routerapi.GET("/admin/calendar/events", CalendarEventsHandler)
-	routerapi.GET("/admin/calendar/day-events", CalendarDayEventsHandler)
-	routerapi.GET("/admin/calendar/ical", CalendarICalHandler)
+	routerapi.POST("/account", HandleAccountPassword)
+	routerapi.GET("/library/grid", HandleLibraryGrid)
+	routerapi.GET("/library/comic/:id", HandleLibraryComic)
+	routerapi.GET("/library/comic/:id/pages", HandleLibraryComicPages)
+	routerapi.GET("/library/comic/:id/page/:n", HandleLibraryComicPage)
+	routerapi.GET("/library/comic/:id/file", HandleLibraryComicFile)
+	routerapi.POST("/library/comic/progress", HandleLibraryComicProgress)
+	routerapi.GET("/library/item", HandleLibraryItem)
+	routerapi.GET("/library/random", HandleLibraryRandom)
+	routerapi.GET("/library/filters", HandleLibraryFilters)
+	routerapi.GET("/library/links", HandleLibraryLinks)
+	routerapi.GET("/library/playlist", HandleLibraryPlaylist)
+	routerapi.GET("/library/playall", HandleLibraryPlayAll)
+	routerapi.GET("/library/playlists", HandlePlaylists)
+	routerapi.GET("/library/playlists/view", HandlePlaylistView)
+	routerapi.GET("/library/playlists/play", HandlePlaylistPlay)
+	routerapi.POST("/library/playlists/save", HandlePlaylistSave)
+	routerapi.POST("/library/playlists/delete", HandlePlaylistDelete)
+	routerapi.POST("/library/playlists/add", HandlePlaylistAdd)
+	routerapi.POST("/library/playlists/favorite", HandleLibraryFavorite)
+	routerapi.POST("/library/rate", HandleLibraryRate)
+	routerapi.POST("/library/suggest-drop", HandleLibrarySuggestDrop)
+	routerapi.GET("/library/suggest-row", HandleLibrarySuggestRow)
+	routerapi.POST("/library/playlists/remove", HandlePlaylistRemove)
+	routerapi.POST("/library/playlists/move", HandlePlaylistMove)
+	routerapi.GET("/library/cover/:type/:id", HandleLibraryCover)
+	routerapi.GET("/library/coveroptions/:type/:id", HandleLibraryCoverOptions)
+	routerapi.POST("/library/coverchoose/:type/:id", HandleLibraryCoverChoose)
+	routerapi.POST("/library/coverupload/:type/:id", HandleLibraryCoverUpload)
+	routerapi.GET("/library/artist-image/:id", HandleLibraryArtistImage)
+	routerapi.GET("/library/read/:id/*name", HandleLibraryRead)
+	routerapi.POST("/library/read/progress", HandleLibraryReadProgress)
+	routerapi.GET("/library/thumb/:kind/:id", HandleLibraryThumb)
+	routerapi.POST("/library/delete", HandleLibraryDelete)
+	routerapi.POST("/library/delete-part", HandleLibraryDeletePart)
+	routerapi.GET("/library/play/speedtest", HandlePlayerSpeedTest)
+	routerapi.GET("/library/play/intro/:group", HandlePlayerIntro)
+	routerapi.GET("/library/play/book", HandlePlayerBook)
+	routerapi.GET("/library/play/:kind/:id/info", HandlePlayerInfo)
+	routerapi.GET("/library/play/:kind/:id/stream", HandlePlayerStream)
+	routerapi.GET("/library/play/:kind/:id/hls", HandlePlayerHLSStart)
+	routerapi.GET("/library/play/:kind/:id/sprite", HandlePlayerSprite)
+	routerapi.GET("/library/play/:kind/:id/sub/:sid", HandlePlayerSub)
+	routerapi.GET("/library/play/hls/:sid/:file", HandlePlayerHLSFile)
+	routerapi.GET("/library/play/:kind/:id/cast", HandlePlayerCast)
+	routerapi.GET("/library/play/:kind/:id/karaoke", HandlePlayerKaraoke)
+	routerapi.GET("/calendar/content", CalendarContentHandler)
+	routerapi.GET("/calendar/events", CalendarEventsHandler)
+	routerapi.GET("/calendar/day-events", CalendarDayEventsHandler)
+	routerapi.GET("/calendar/ical", CalendarICalHandler)
 
 	// Metadata search routes
-	routerapi.GET("/admin/metadata-search", MetadataSearchPage)
-	routerapi.POST("/admin/search/movies", SearchMovieMetadata)
-	routerapi.POST("/admin/search/series", SearchSeriesMetadata)
-	routerapi.POST("/admin/search/books", SearchBookMetadata)
-	routerapi.GET("/admin/search/comics", HandleComicSeriesSearch)
-	routerapi.POST("/admin/search/audiobooks", SearchAudiobookMetadata)
-	routerapi.POST("/admin/search/music", SearchMusicMetadata)
-	routerapi.POST("/admin/search/music/series", SearchMusicSeriesMetadata)
-	routerapi.POST("/admin/search/music/artist", SearchMusicArtists)
-	routerapi.POST("/admin/search/music/artist-releases", ListArtistReleasesForSelection)
+	routerapi.GET("/metadata-search", MetadataSearchPage)
+	routerapi.POST("/search/movies", SearchMovieMetadata)
+	routerapi.POST("/search/series", SearchSeriesMetadata)
+	routerapi.POST("/search/books", SearchBookMetadata)
+	routerapi.GET("/search/comics", HandleComicSeriesSearch)
+	routerapi.POST("/search/audiobooks", SearchAudiobookMetadata)
+	routerapi.POST("/search/music", SearchMusicMetadata)
+	routerapi.POST("/search/music/series", SearchMusicSeriesMetadata)
+	routerapi.POST("/search/music/artist", SearchMusicArtists)
+	routerapi.POST("/search/music/artist-releases", ListArtistReleasesForSelection)
 	routerapi.POST("/admin/discover/series-albums", DiscoverSeriesAlbumsByName)
-	postRequestable(routerapi, "/admin/add/movie", "movie", AddMovieToDatabase)
-	postRequestable(routerapi, "/admin/add/series", "series", AddSeriesToDatabase)
-	postRequestable(routerapi, "/admin/add/book", "book", AddBookToDatabase)
-	postRequestable(routerapi, "/admin/add/comic", "comic", HandleAddComic)
-	postRequestable(routerapi, "/admin/add/audiobook", "audiobook", AddAudiobookToDatabase)
-	postRequestable(routerapi, "/admin/add/movie/manual", "movie", AddMovieManual)
-	postRequestable(routerapi, "/admin/add/series/manual", "series", AddSeriesManual)
-	postRequestable(routerapi, "/admin/add/book/manual", "book", AddBookManual)
-	postRequestable(routerapi, "/admin/add/audiobook/manual", "audiobook", AddAudiobookManual)
-	routerapi.POST("/admin/add/book/author", AddBooksByAuthor)
-	routerapi.POST("/admin/add/audiobook/author", AddAudiobooksByAuthor)
-	postRequestable(routerapi, "/admin/add/album", "album", AddAlbumToDatabase)
-	routerapi.POST("/admin/add/artist-albums", AddArtistAlbumsFiltered)
-	routerapi.POST("/admin/add/albums-selected", AddSelectedAlbums)
+	postRequestable(routerapi, "/add/movie", "movie", AddMovieToDatabase)
+	postRequestable(routerapi, "/add/series", "series", AddSeriesToDatabase)
+	postRequestable(routerapi, bookAddRoute, "book", AddBookToDatabase)
+	postRequestable(routerapi, "/add/comic", "comic", HandleAddComic)
+	postRequestable(routerapi, "/add/audiobook", "audiobook", AddAudiobookToDatabase)
+	postRequestable(routerapi, "/add/movie/manual", "movie", AddMovieManual)
+	postRequestable(routerapi, "/add/series/manual", "series", AddSeriesManual)
+	postRequestable(routerapi, "/add/book/manual", "book", AddBookManual)
+	postRequestable(routerapi, "/add/audiobook/manual", "audiobook", AddAudiobookManual)
+	routerapi.POST("/add/book/author", AddBooksByAuthor)
+	routerapi.POST("/add/audiobook/author", AddAudiobooksByAuthor)
+	postRequestable(routerapi, "/add/album", "album", AddAlbumToDatabase)
+	routerapi.POST("/add/artist-albums", AddArtistAlbumsFiltered)
+	routerapi.POST("/add/albums-selected", AddSelectedAlbums)
 
 	// Handle POST requests to database routes - these should not be used for form submissions
 	// but provide helpful error message to prevent 404s
 	routerapi.POST("/admin/database/:name", func(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{
-			"error": "Form submission should use /api/admin/table/{name}/update/{id} or /api/admin/table/{name}/insert endpoints",
+			"error": "Form submission should use /admin/table/{name}/update/{id} or /admin/table/{name}/insert endpoints",
 		})
 	})
 
@@ -503,7 +583,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	// Add-row endpoints. The add buttons sit inside the config form, so htmx
 	// posts the current rows; the new row gets max existing index + 1 so it
 	// never collides with a posted row (also after rows were removed).
-	routerapi.Any("/manage/media/form/:typev", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/media/form/:typev", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "media_main_"+ctx.Param("typev")+"_", "_Name")
 		if !ok {
 			return
@@ -516,7 +596,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			getCSRFToken(ctx),
 		))
 	})
-	routerapi.Any("/manage/downloader/form", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/downloader/form", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "downloader_", "_Name")
 		if !ok {
 			return
@@ -528,7 +608,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			getCSRFToken(ctx),
 		))
 	})
-	routerapi.Any("/manage/lists/form", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/lists/form", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "lists_", "_Name")
 		if !ok {
 			return
@@ -542,7 +622,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			getCSRFToken(ctx),
 		))
 	})
-	routerapi.Any("/manage/indexers/form", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/indexers/form", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "indexers_", "_Name")
 		if !ok {
 			return
@@ -554,7 +634,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			getCSRFToken(ctx),
 		))
 	})
-	routerapi.Any("/manage/paths/form", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/paths/form", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "paths_", "_Name")
 		if !ok {
 			return
@@ -566,7 +646,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			getCSRFToken(ctx),
 		))
 	})
-	routerapi.Any("/manage/notification/form", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/notification/form", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "notifications_", "_Name")
 		if !ok {
 			return
@@ -578,7 +658,24 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			getCSRFToken(ctx),
 		))
 	})
-	routerapi.Any("/manage/export/form", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/conversion/form", func(ctx *gin.Context) {
+		idx, ok := nextRowIndexFromForm(ctx, "conversion_", "_Name")
+		if !ok {
+			return
+		}
+
+		cfg := conversionFormDefaults(ctx.Query("from"), idx)
+		renderAddedRow(ctx, renderConversionForm(idx, &cfg))
+	})
+	routerapi.Any("/admin/manage/backup/form", func(ctx *gin.Context) {
+		idx, ok := nextRowIndexFromForm(ctx, "backup_", "_Name")
+		if !ok {
+			return
+		}
+
+		renderAddedRow(ctx, renderBackupForm(idx, &config.BackupTargetConfig{Name: "new" + strconv.Itoa(idx)}))
+	})
+	routerapi.Any("/admin/manage/export/form", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "export_", "_Name")
 		if !ok {
 			return
@@ -594,7 +691,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			Mode:      "add",
 		}))
 	})
-	routerapi.Any("/manage/regex/form", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/regex/form", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "regex_", "_Name")
 		if !ok {
 			return
@@ -605,7 +702,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			renderRegexForm(idx, &config.RegexConfig{Name: "new" + strconv.Itoa(idx)}),
 		)
 	})
-	routerapi.Any("/manage/quality/form", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/quality/form", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "quality_main_", "_Name")
 		if !ok {
 			return
@@ -617,7 +714,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			getCSRFToken(ctx),
 		))
 	})
-	routerapi.Any("/manage/qualityreorder/form/:typev", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/qualityreorder/form/:typev", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "quality_"+ctx.Param("typev")+"_reorder_", "_Name")
 		if !ok {
 			return
@@ -628,7 +725,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			renderQualityReorderForm(idx, ctx.Param("typev"), &config.QualityReorderConfig{}),
 		)
 	})
-	routerapi.Any("/manage/qualityindexer/form/:typev", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/qualityindexer/form/:typev", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(
 			ctx,
 			"quality_"+ctx.Param("typev")+"_indexer_",
@@ -643,7 +740,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			renderQualityIndexerForm(idx, ctx.Param("typev"), &config.QualityIndexerConfig{}),
 		)
 	})
-	routerapi.Any("/manage/scheduler/form", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/scheduler/form", func(ctx *gin.Context) {
 		idx, ok := nextRowIndexFromForm(ctx, "scheduler_", "_Name")
 		if !ok {
 			return
@@ -654,7 +751,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			renderSchedulerForm(idx, &config.SchedulerConfig{Name: "new" + strconv.Itoa(idx)}),
 		)
 	})
-	routerapi.Any("/manage/mediadata/form/:prefix/:configv", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/mediadata/form/:prefix/:configv", func(ctx *gin.Context) {
 		prefix := "media_" + ctx.Param("prefix") + "_" + ctx.Param("configv") + "_data"
 
 		idx, ok := nextRowIndexFromForm(ctx, prefix+"_", "_TemplatePath")
@@ -664,7 +761,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 
 		renderAddedRow(ctx, renderMediaDataForm(prefix, idx, &config.MediaDataConfig{}))
 	})
-	routerapi.Any("/manage/mediaimport/form/:prefix/:configv", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/mediaimport/form/:prefix/:configv", func(ctx *gin.Context) {
 		prefix := "media_" + ctx.Param("prefix") + "_" + ctx.Param("configv") + "_dataimport"
 
 		idx, ok := nextRowIndexFromForm(ctx, prefix+"_", "_TemplatePath")
@@ -677,7 +774,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			renderMediaDataImportForm(prefix, idx, &config.MediaDataImportConfig{}),
 		)
 	})
-	routerapi.Any("/manage/medianotification/form/:prefix/:configv", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/medianotification/form/:prefix/:configv", func(ctx *gin.Context) {
 		prefix := "media_" + ctx.Param("prefix") + "_" + ctx.Param("configv") + "_notification"
 
 		idx, ok := nextRowIndexFromForm(ctx, prefix+"_", "_MapNotification")
@@ -690,7 +787,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 			renderMediaNotificationForm(prefix, idx, &config.MediaNotificationConfig{}),
 		)
 	})
-	routerapi.Any("/manage/medialists/form/:prefix/:configv", func(ctx *gin.Context) {
+	routerapi.Any("/admin/manage/medialists/form/:prefix/:configv", func(ctx *gin.Context) {
 		prefix := "media_" + ctx.Param("prefix") + "_" + ctx.Param("configv") + "_lists"
 
 		idx, ok := nextRowIndexFromForm(ctx, prefix+"_", "_Name")
@@ -705,7 +802,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	})
 
 	// Config preview endpoint - returns readonly HTML view of a config item
-	routerapi.GET("/manage/config/preview/:type/:name", func(ctx *gin.Context) {
+	routerapi.GET("/admin/manage/config/preview/:type/:name", func(ctx *gin.Context) {
 		configType := ctx.Param("type")
 		configName := ctx.Param("name")
 
@@ -1063,7 +1160,8 @@ func AddMusicRoutes(routermusic *gin.RouterGroup) {
 
 // AddClientRoutes adds what outside apps and devices use, each while its
 // serve_* setting is on: WebDAV (/dav), OPDS (/opds), the Subsonic API
-// (/subsonic), the Jellyfin API (/jellyfin) and the DLNA server (/dlna;
+// (/subsonic), the Audiobookshelf API (/audiobookshelf), the Jellyfin API
+// (/jellyfin) and the DLNA server (/dlna;
 // StartDLNAAnnouncements announces it). They log in themselves; DLNA
 // answers local devices only.
 func AddClientRoutes(router *gin.Engine) {
@@ -1074,6 +1172,18 @@ func AddClientRoutes(router *gin.Engine) {
 	router.OPTIONS("/", davOn, HandleWebDAVOptions)
 	router.OPTIONS(davPrefix, davOn, HandleWebDAVOptions)
 	router.OPTIONS(davPrefix+"/*path", davOn, HandleWebDAVOptions)
+
+	// Photo sync: the token in the address is the login.
+	for _, m := range photoSyncMethods {
+		router.Handle(m, photoSyncPrefix+":token", HandlePhotoSync)
+		router.Handle(m, photoSyncPrefix+":token/*path", HandlePhotoSync)
+	}
+
+	// Group galleries over WebDAV: their own login (share_gallery.go).
+	for _, m := range galleryDavMethods {
+		router.Handle(m, galleryDavPrefix+":token", HandleGalleryDav)
+		router.Handle(m, galleryDavPrefix+":token/*path", HandleGalleryDav)
+	}
 
 	dav := router.Group(davPrefix, davOn, basicAuth("WebDAV"))
 	for _, m := range []string{
@@ -1113,6 +1223,8 @@ func AddClientRoutes(router *gin.Engine) {
 		serveEnabled(func(g *config.GeneralConfig) bool { return g.ServeJellyfin }),
 		HandleJellyfin,
 	)
+
+	addAudiobookshelfRoutes(router)
 
 	dlna := router.Group(
 		"/dlna",

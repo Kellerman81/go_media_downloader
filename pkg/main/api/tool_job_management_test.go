@@ -25,7 +25,7 @@ func TestHandleJobManagementRejectsUnknownList(t *testing.T) {
 	ctx, _ := gin.CreateTestContext(w)
 	ctx.Request = httptest.NewRequest(
 		http.MethodPost,
-		"/api/admin/jobmanagement",
+		"/admin/jobmanagement",
 		strings.NewReader(form.Encode()),
 	)
 	ctx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")

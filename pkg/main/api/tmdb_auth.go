@@ -54,7 +54,7 @@ func renderTMDBAuthPage(csrf, msg string) gomponents.Node {
 	form := func(action, label, class string) gomponents.Node {
 		return html.Form(
 			html.Method("post"),
-			html.Action("/api/admin/tmdbauth"),
+			html.Action("/admin/tmdbauth"),
 			html.Class("d-inline me-2"),
 			html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrf)),
 			html.Input(html.Type("hidden"), html.Name("action"), html.Value(action)),
@@ -107,7 +107,7 @@ func renderTMDBAuthPage(csrf, msg string) gomponents.Node {
 // authorization (action=revoke).
 func HandleTMDBAuth(c *gin.Context) {
 	back := func(msg string) {
-		c.Redirect(http.StatusSeeOther, "/api/admin/tmdbauth?msg="+url.QueryEscape(msg))
+		c.Redirect(http.StatusSeeOther, "/admin/tmdbauth?msg="+url.QueryEscape(msg))
 	}
 
 	p := providers.GetTMDB()
@@ -131,7 +131,7 @@ func HandleTMDBAuth(c *gin.Context) {
 
 		token, err := p.V4RequestToken(
 			c.Request.Context(),
-			adminPageURL(c, "/api/admin/tmdbauth/callback"),
+			adminPageURL(c, "/admin/tmdbauth/callback"),
 		)
 		if err != nil {
 			logger.Logtype("warn", 0).Err(err).Msg("TMDB: no request token")
@@ -184,5 +184,5 @@ func HandleTMDBAuthCallback(c *gin.Context) {
 		}
 	}
 
-	c.Redirect(http.StatusSeeOther, "/api/admin/tmdbauth?msg="+url.QueryEscape(msg))
+	c.Redirect(http.StatusSeeOther, "/admin/tmdbauth?msg="+url.QueryEscape(msg))
 }

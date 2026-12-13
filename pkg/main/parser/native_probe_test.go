@@ -337,13 +337,18 @@ func streamsByType(r *ffProbeJSON) (video, audio *ffProbeStream) {
 }
 
 func TestNativeProbeSyntheticMP4(t *testing.T) {
-	r, err := nativeProbe(writeSample(t, "movie.mp4", buildMP4()))
+	data := buildMP4()
+	r, err := nativeProbe(writeSample(t, "movie.mp4", data))
 	if err != nil {
 		t.Fatalf("nativeProbe: %v", err)
 	}
 
 	if r.Format.Duration != "5400.500" {
 		t.Errorf("duration = %q", r.Format.Duration)
+	}
+	if got, err := strconv.ParseFloat(r.Format.BitRate, 64); err != nil ||
+		got != math.Round(float64(len(data))*8/5400.5) {
+		t.Errorf("bitrate = %q (%v)", r.Format.BitRate, err)
 	}
 
 	v, a := streamsByType(r)
@@ -552,6 +557,9 @@ func TestParseMdhdLanguage(t *testing.T) {
 	if got := parseMdhdLanguage(cat(make([]byte, 20), be16(0))); got != "" {
 		t.Errorf("zero language = %q", got)
 	}
+	if got := parseMdhdLanguage(cat(make([]byte, 20), be16(0x7fff))); got != "und" {
+		t.Errorf("QuickTime unspecified language = %q", got)
+	}
 
 	if got := parseMdhdLanguage(make([]byte, 10)); got != "" {
 		t.Errorf("short box = %q", got)
@@ -627,7 +635,8 @@ func TestCodecMaps(t *testing.T) {
 		"vp09": "vp9",
 		"av01": "av1",
 		"mp4v": "mpeg4",
-		"xyz ": "xyz",
+		"apch": "prores",
+		"xyz ": "",
 	}
 	for in, want := range mp4 {
 		if got := mp4VideoCodec(in); got != want {
@@ -636,16 +645,16 @@ func TestCodecMaps(t *testing.T) {
 	}
 
 	mp4a := map[string]string{
-		"mp4a": "aac",
+		"mp4a": "",
 		"ac-3": "ac3",
 		"dtsh": "dts",
 		".mp3": "mp3",
 		"fLaC": "flac",
 		"Opus": "opus",
-		"abc ": "abc",
+		"abc ": "",
 	}
 	for in, want := range mp4a {
-		if got := mp4AudioCodec(in); got != want {
+		if got := mp4AudioCodec(mp4Box{typ: in}); got != want {
 			t.Errorf("mp4AudioCodec(%q) = %q, want %q", in, got, want)
 		}
 	}
@@ -706,6 +715,40 @@ func TestCodecMaps(t *testing.T) {
 		if got := aviAudioCodec(in); got != want {
 			t.Errorf("aviAudioCodec(%#x) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestMP4AudioSampleEntry(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		objectType byte
+		config     []byte
+		want       string
+	}{
+		{"AAC", 0x40, []byte{5, 2, 0x11, 0x90}, "aac"},
+		{"MP3", 0x6b, nil, "mp3"},
+		{"unknown MPEG-4 audio", 0x40, []byte{5, 2, 0xf8, 0}, ""},
+		{"truncated config", 0x40, []byte{5, 2, 0x11}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			decoder := cat([]byte{tt.objectType}, make([]byte, 12), tt.config)
+			es := cat([]byte{0, 2, 0, 4, 0x80, byte(len(decoder))}, decoder)
+			entry := mp4Box{typ: "mp4a", body: cat(make([]byte, 28),
+				mkBox("esds", make([]byte, 4), []byte{3, byte(len(es))}, es))}
+			if got := mp4AudioCodec(entry); got != tt.want {
+				t.Fatalf("codec = %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	body := make([]byte, 28)
+	copy(body[18:], be16(16))
+	if got := mp4AudioCodec(mp4Box{typ: "sowt", body: body}); got != "pcm_s16le" {
+		t.Errorf("sowt codec = %q", got)
+	}
+	body = append(body, mkBox("pcmC", []byte{0, 0, 0, 0, 1, 24})...)
+	if got := mp4AudioCodec(mp4Box{typ: "ipcm", body: body}); got != "pcm_s24le" {
+		t.Errorf("ipcm codec = %q", got)
 	}
 }
 

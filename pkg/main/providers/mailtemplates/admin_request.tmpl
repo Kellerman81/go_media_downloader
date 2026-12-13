@@ -1,0 +1,11 @@
+{{- /* To the admins: an account requested a title. Fields: .User .Item (the title) .Link (the requests) .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}new request from {{.User}}: {{.Item}}{{end}}
+
+{{define "text"}}{{.User}} requested {{.Item}}.{{if .Link}}
+
+Approve or decline it: {{.Link}}{{end}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#3b7ddd">New request</span></p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Item}}</p>
+<p style="margin:0 0 20px">{{.User}} asks for this title.</p>
+{{if .Link}}<p style="margin:0"><a href="{{.Link}}" style="display:inline-block;background:#3b7ddd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">Approve or decline</a></p>{{end}}{{end}}

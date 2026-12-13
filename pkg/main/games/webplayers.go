@@ -15,12 +15,15 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 )
 
@@ -41,11 +44,93 @@ import (
 // scummvmURL is where ScummVM's browser build is fetched from.
 const scummvmURL = "https://scummvm.kuendig.io/"
 
-// BoxedwineVersion is the Boxedwine release used (its web build).
+// BoxedwineVersion is the Boxedwine release used (its web build) until
+// the Cache Manager installs another (BoxedwineActiveVersion).
 const BoxedwineVersion = "26R1.0"
 
 const boxedwineZip = "https://github.com/danoon2/Boxedwine/releases/download/" +
 	BoxedwineVersion + "/Boxedwine26R1Web.zip"
+
+// BoxedwineActiveVersion is the Boxedwine release in use.
+func BoxedwineActiveVersion() string { return activeVersion("boxedwine", BoxedwineVersion) }
+
+// InstallBoxedwine downloads and unpacks the web build of another release
+// (zip: its web archive) and switches to it.
+func InstallBoxedwine(ctx context.Context, version, zip string) error {
+	if !versionNameRe.MatchString(version) || !strings.HasPrefix(zip, "https://github.com/danoon2/Boxedwine/releases/download/") {
+		return fmt.Errorf("boxedwine: bad release %q %q", version, zip)
+	}
+
+	bwMu.Lock()
+	defer bwMu.Unlock()
+
+	dir := filepath.Join(playerDir("boxedwine"), version)
+	if !fileExists(filepath.Join(dir, ".complete")) {
+		if err := fetchBoxedwine(ctx, dir, zip); err != nil {
+			os.RemoveAll(dir)
+			return err
+		}
+	}
+
+	if err := os.WriteFile(filepath.Join(playerDir("boxedwine"), "source"), []byte(version+" "+zip+"\n"), 0o644); err != nil {
+		return err
+	}
+
+	return setActiveVersion("boxedwine", version)
+}
+
+// boxedwineReleaseZip is the web archive of a release: the built-in one's,
+// or the one InstallBoxedwine noted (an installed release whose files were
+// removed by hand is fetched again from it).
+func boxedwineReleaseZip(version string) string {
+	if version != BoxedwineVersion {
+		if b, err := os.ReadFile(filepath.Join(playerDir("boxedwine"), "source")); err == nil {
+			if v, zip, ok := strings.Cut(strings.TrimSpace(string(b)), " "); ok && v == version {
+				return zip
+			}
+		}
+	}
+
+	return boxedwineZip
+}
+
+// versionNameRe are release names that may become a folder name.
+var versionNameRe = regexp.MustCompile(`^v?[0-9][0-9A-Za-z.\-]{0,30}$`)
+
+// activeVersion is the release a player uses: the one the Cache Manager
+// installed (the file "version" in its folder, gone when the folder is
+// emptied), else builtin.
+func activeVersion(player, builtin string) string {
+	if b, err := os.ReadFile(filepath.Join(playerRoot(), player, "version")); err == nil {
+		if name := strings.TrimSpace(string(b)); versionNameRe.MatchString(name) {
+			return name
+		}
+	}
+
+	return builtin
+}
+
+// setActiveVersion makes version the release a player uses.
+func setActiveVersion(player, version string) error {
+	dir := filepath.Join(playerRoot(), player)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+
+	return os.WriteFile(filepath.Join(dir, "version"), []byte(version+"\n"), 0o644)
+}
+
+// RefreshScummVM checks for a new build of ScummVM now instead of at the
+// next 6-hourly check; it returns the build in use.
+func RefreshScummVM(ctx context.Context) (string, error) {
+	svm.Lock()
+	svm.checked = time.Time{}
+	svm.Unlock()
+
+	dir, err := scummvmDir(ctx)
+
+	return filepath.Base(dir), err
+}
 
 // scummvmCheck is how often the build of scummvm.kuendig.io is checked.
 const scummvmCheck = 6 * time.Hour
@@ -65,10 +150,10 @@ var boxedwineFiles = []string{
 // resets Go's HTTP/2 streams after a few MB.
 var scummvmClient = &http.Client{
 	Timeout: 10 * time.Minute,
-	Transport: &http.Transport{
+	Transport: base.MockTransport(&http.Transport{
 		Proxy:        http.ProxyFromEnvironment,
 		TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{},
-	},
+	}),
 }
 
 var (
@@ -80,9 +165,19 @@ var (
 	bwMu sync.Mutex
 )
 
+// playerRoot is the folder the players' folders are in (next to the cover cache).
+func playerRoot() string {
+	dir := "./cache/covers"
+	if g := config.GetSettingsGeneral(); g != nil && g.CoverCacheDir != "" {
+		dir = g.CoverCacheDir
+	}
+
+	return filepath.Dir(filepath.Clean(dir))
+}
+
 // playerDir is a player's folder next to EmulatorJS's.
 func playerDir(name string) string {
-	return filepath.Join(filepath.Dir(filepath.Dir(ejsDir())), name)
+	return filepath.Join(playerRoot(), name)
 }
 
 // scummvmDir is the folder of the current build of ScummVM's browser
@@ -104,7 +199,7 @@ func scummvmDir(ctx context.Context) (string, error) {
 		return filepath.Join(base, svm.build), nil
 	}
 
-	build, err := scummvmBuild(ctx)
+	build, err := ScummVMUpstreamBuild(context.WithoutCancel(ctx))
 
 	svm.checked = time.Now()
 
@@ -137,10 +232,10 @@ func scummvmDir(ctx context.Context) (string, error) {
 	return filepath.Join(base, build), nil
 }
 
-// scummvmBuild names the build scummvm.kuendig.io serves now.
-func scummvmBuild(ctx context.Context) (string, error) {
+// ScummVMUpstreamBuild identifies the browser build without downloading it.
+func ScummVMUpstreamBuild(ctx context.Context) (string, error) {
 	req, err := http.NewRequestWithContext(
-		context.WithoutCancel(ctx),
+		ctx,
 		http.MethodHead,
 		scummvmURL+"scummvm.wasm",
 		nil,
@@ -160,7 +255,12 @@ func scummvmBuild(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("scummvm: HTTP %d", resp.StatusCode)
 	}
 
-	sum := sha256.Sum256([]byte(resp.Header.Get("ETag") + "|" + resp.Header.Get("Last-Modified")))
+	etag, modified := resp.Header.Get("ETag"), resp.Header.Get("Last-Modified")
+	if etag == "" && modified == "" {
+		return "", errors.New("scummvm: browser build has no version headers")
+	}
+
+	sum := sha256.Sum256([]byte(etag + "|" + modified))
 
 	return hex.EncodeToString(sum[:6]), nil
 }
@@ -218,7 +318,7 @@ func BoxedwineFile(ctx context.Context, name string) (string, error) {
 		return "", ErrNoFile
 	}
 
-	dir := filepath.Join(playerDir("boxedwine"), BoxedwineVersion)
+	dir := filepath.Join(playerDir("boxedwine"), BoxedwineActiveVersion())
 	done := filepath.Join(dir, ".complete")
 
 	if !fileExists(done) {
@@ -226,7 +326,7 @@ func BoxedwineFile(ctx context.Context, name string) (string, error) {
 		defer bwMu.Unlock()
 
 		if !fileExists(done) {
-			if err := fetchBoxedwine(ctx, dir); err != nil {
+			if err := fetchBoxedwine(ctx, dir, boxedwineReleaseZip(filepath.Base(dir))); err != nil {
 				return "", err
 			}
 		}
@@ -237,13 +337,13 @@ func BoxedwineFile(ctx context.Context, name string) (string, error) {
 
 // fetchBoxedwine downloads the release and unpacks its multi-threaded web
 // build into dir.
-func fetchBoxedwine(ctx context.Context, dir string) error {
+func fetchBoxedwine(ctx context.Context, dir, zipURL string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 
 	release := filepath.Join(dir, "release.zip")
-	if _, err := cachedFetch(ctx, ejsClient, boxedwineZip, release); err != nil {
+	if _, err := cachedFetch(ctx, ejsClient, zipURL, release); err != nil {
 		return fmt.Errorf("boxedwine: %w", err)
 	}
 

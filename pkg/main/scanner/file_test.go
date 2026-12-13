@@ -141,7 +141,7 @@ func TestCopyFileVerified(t *testing.T) {
 	}
 
 	dst := filepath.Join(dir, "dst.bin")
-	if err := copyFileVerified(src, dst); err != nil {
+	if err := copyFileVerified(src, dst, 0); err != nil {
 		t.Fatalf("copyFileVerified failed: %v", err)
 	}
 
@@ -163,7 +163,7 @@ func TestCopyFileVerified(t *testing.T) {
 func TestCopyFileVerifiedNonRegular(t *testing.T) {
 	dir := t.TempDir()
 
-	if err := copyFileVerified(dir, filepath.Join(dir, "out.bin")); err == nil {
+	if err := copyFileVerified(dir, filepath.Join(dir, "out.bin"), 0); err == nil {
 		t.Fatal("expected error copying a directory")
 	}
 }
@@ -257,7 +257,7 @@ func TestCopyFileVerifiedRefusesExisting(t *testing.T) {
 	writeTestFile(t, src, "new")
 	writeTestFile(t, dst, "keep")
 
-	if err := copyFileVerified(src, dst); err == nil {
+	if err := copyFileVerified(src, dst, 0); err == nil {
 		t.Fatal("expected error copying onto an existing file")
 	}
 
@@ -551,7 +551,32 @@ func TestLowDiskSpace(t *testing.T) {
 		}
 	}
 
-	if low, _ := LowDiskSpace(t.TempDir(), 0); low {
+	if low, _ := LowDiskSpace(t.TempDir(), 0, 0); low {
 		t.Error("no reserve configured, nothing needed: low")
+	}
+}
+
+func TestCopyHonorsPathReserve(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "source.txt"), filepath.Join(dir, "target.txt")
+	writeTestFile(t, src, "keep this file")
+
+	const reserve = 65535
+	if free := freeDiskSpace(dir); free < 0 || free >= int64(reserve)<<30 {
+		t.Skip("test needs a filesystem with less free space than the maximum reserve")
+	}
+
+	if err := copyFileVerified(src, dst, reserve); err == nil {
+		t.Fatal("copy succeeded despite the path reserve")
+	}
+	if got := readTestFile(t, src); got != "keep this file" {
+		t.Fatalf("source changed after a rejected copy: %q", got)
+	}
+	if _, err := os.Stat(dst); !os.IsNotExist(err) {
+		t.Fatalf("destination should not exist after a rejected copy: %v", err)
+	}
+
+	if _, err := MoveFile(src, nil, dir, "renamed", MoveFileOptions{UseNil: true, MinFreeSpaceGB: reserve}); err != nil {
+		t.Fatalf("same-drive rename should still work: %v", err)
 	}
 }

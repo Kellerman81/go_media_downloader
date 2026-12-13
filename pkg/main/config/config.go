@@ -64,7 +64,7 @@ func LoadCfgDB(reload bool) error {
 			"Starting with the default configuration - nothing is configured yet.",
 		)
 		fmt.Printf( //nolint:forbidigo // logger not initialized yet
-			"Open http://localhost:%s/api/admin in your browser (user 'admin', password '%s') and run the Setup Wizard to finish configuring the app.\n",
+			"Open http://localhost:%s/admin in your browser (user 'admin', password '%s') and run the Setup Wizard to finish configuring the app.\n",
 			port,
 			apikey,
 		)
@@ -774,6 +774,10 @@ func UpdateCfgEntryAny(configIn any) error {
 			t.Regex = data
 		case []ExportConfig:
 			t.Export = data
+		case []BackupTargetConfig:
+			t.Backup = data
+		case []ConversionTemplateConfig:
+			t.Conversion = data
 		case []SchedulerConfig:
 			t.Scheduler = data
 		default:

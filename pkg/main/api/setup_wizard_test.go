@@ -42,9 +42,9 @@ func TestCloneMediaConfig(t *testing.T) {
 func TestWizardProgressBarLinks(t *testing.T) {
 	html := renderComponentToString(wizardProgressBar(wizStepServices))
 
-	if strings.Count(html, `hx-get="/api/admin/wizard/step/`) != len(wizardStepLabels)-1 ||
-		strings.Contains(html, `hx-get="/api/admin/wizard/step/4"`) ||
-		!strings.Contains(html, `hx-get="/api/admin/wizard/step/1"`) ||
+	if strings.Count(html, `hx-get="/admin/wizard/step/`) != len(wizardStepLabels)-1 ||
+		strings.Contains(html, `hx-get="/admin/wizard/step/4"`) ||
+		!strings.Contains(html, `hx-get="/admin/wizard/step/1"`) ||
 		strings.Count(html, `hx-include="#wizardCarry"`) != len(wizardStepLabels)-1 ||
 		!strings.Contains(html, `aria-current="step"`) {
 		t.Errorf("progress bar: %s", html)
@@ -56,7 +56,7 @@ func TestWizardProgressBarLinks(t *testing.T) {
 		b,
 		"Go to step 1: Media Groups",
 	) ||
-		!strings.Contains(b, `hx-get="/api/admin/wizard/step/1"`) {
+		!strings.Contains(b, `hx-get="/admin/wizard/step/1"`) {
 		t.Errorf("go-to button: %s", b)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -53,6 +54,13 @@ var errBadURL = errors.New("enter the portal address, e.g. https://media.example
 // normalizeURL checks a portal address and returns it without a trailing
 // slash or the web interface's own path; http:// is assumed without a
 // scheme.
+// webPaths are the first path parts of the web interface's pages (and of
+// its REST API).
+var webPaths = []string{
+	"api", "admin", "library", "photos", "games", "calendar", "help", "account",
+	"metadata-search", "login", "logout", "share", "gallery", "public",
+}
+
 func normalizeURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -68,9 +76,15 @@ func normalizeURL(raw string) (string, error) {
 		return "", errBadURL
 	}
 
-	// Pasted from the address bar: keep only what comes before /api.
-	if i := strings.Index(u.Path, "/api"); i >= 0 {
-		u.Path = u.Path[:i]
+	// Pasted from the address bar: keep only what comes before the web
+	// interface's own path.
+	parts := strings.Split(u.Path, "/")
+	for i, p := range parts {
+		if slices.Contains(webPaths, p) {
+			u.Path = strings.Join(parts[:i], "/")
+
+			break
+		}
 	}
 
 	u.RawQuery, u.Fragment = "", ""

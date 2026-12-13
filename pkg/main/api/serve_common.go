@@ -232,6 +232,10 @@ var mediaTypes = map[string]string{
 	".avi":  "video/x-msvideo",
 	".ts":   "video/mp2t",
 	".m2ts": "video/mp2t",
+	".mts":  "video/mp2t",
+	".mxf":  "application/mxf",
+	".rm":   "application/vnd.rn-realmedia",
+	".wtv":  "video/x-ms-wtv",
 	".mov":  "video/quicktime",
 	".wmv":  "video/x-ms-wmv",
 	".webm": "video/webm",
@@ -263,12 +267,16 @@ var mediaTypes = map[string]string{
 	".cbr":  "application/vnd.comicbook-rar",
 	".cb7":  "application/x-cb7",
 	".fb2":  "application/x-fictionbook+xml",
+	".fbz":  "application/zip",
 	".djvu": "image/vnd.djvu",
 	".txt":  "text/plain; charset=utf-8",
 	".rtf":  "application/rtf",
 	".doc":  "application/msword",
+	".odt":  "application/vnd.oasis.opendocument.text",
+	".ott":  "application/vnd.oasis.opendocument.text-template",
 	".jpg":  "image/jpeg",
 	".jpeg": "image/jpeg",
+	".jpe":  "image/jpeg",
 	".png":  "image/png",
 	".webp": "image/webp",
 	".gif":  "image/gif",
@@ -360,8 +368,11 @@ func localRequest(r *http.Request) bool {
 // that are on (My Account).
 func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 	g := config.GetSettingsGeneral()
-	if !acc.CanUseApps() ||
-		(!g.ServeJellyfin && !g.ServeWebDAV && !g.ServeSubsonic && !g.ServeOPDS && !g.ServeDLNA) {
+	if !acc.CanUseApps() {
+		return nil
+	}
+	audiobookshelf := g.ServeAudiobookshelf && len(groupsOf(acc, "audiobook")) > 0
+	if !g.ServeJellyfin && !g.ServeWebDAV && !g.ServeSubsonic && !audiobookshelf && !g.ServeOPDS && !g.ServeDLNA {
 		return nil
 	}
 
@@ -423,6 +434,13 @@ func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 		),
 	)
 	row(
+		audiobookshelf,
+		"fa-headphones",
+		"Audiobookshelf",
+		base+"/audiobookshelf",
+		t("The Audiobookshelf app, Plappa, BookPlayer, NovelWave, ShelfPlayer, Lissen: your audiobooks. Add an Audiobookshelf server with this address and log in as here."),
+	)
+	row(
 		g.ServeOPDS,
 		"fa-book",
 		"OPDS",
@@ -453,5 +471,10 @@ func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 				),
 			),
 			html.Ul(html.Class("list-group"), gomponents.Group(rows)),
+			html.P(
+				html.Class("small mt-3 mb-0"),
+				html.I(html.Class("fa-solid fa-circle-question me-1 text-primary")),
+				html.A(html.Href("/help#help-apps"), gomponents.Text(t("Which apps work and how to set them up: Help → Apps and devices"))),
+			),
 		))
 }

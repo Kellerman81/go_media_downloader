@@ -53,6 +53,8 @@ var playKinds = map[string]playKind{
 	"episode":   {"serie_episode_files", false},
 	"track":     {"album_files", true},
 	"audiobook": {"audiobook_files", true},
+	// Videos of picture folders, played in the photo viewer.
+	"picture": {"pictures", false},
 }
 
 var (
@@ -70,6 +72,23 @@ var (
 		"flac":   true,
 	}
 )
+
+// losslessAudio reports whether an audio codec is lossless: such files the
+// browser can't play are converted to FLAC for "original", not to MP3.
+func losslessAudio(codec string) bool {
+	switch codec {
+	case "flac", "alac", "ape", "wavpack", "tta", "mlp", "truehd":
+		return true
+	}
+
+	return strings.HasPrefix(codec, "pcm_") || strings.HasPrefix(codec, "dsd_")
+}
+
+// flacStream reports whether the audio stream of an audio file is lossless
+// FLAC (else MP3).
+func flacStream(audioOnly bool, p playProbe, quality string, sel playSel) bool {
+	return audioOnly && quality == "original" && !sel.KaraokeVideo && losslessAudio(p.ACodec)
+}
 
 // playFile returns the location of a file of a play kind.
 func playFile(kind, id string) (string, playKind, bool) {
@@ -456,7 +475,7 @@ func playCover(typ, dbID string) string {
 		return ""
 	}
 
-	return "/api/admin/library/cover/" + typ + "/" + dbID
+	return "/library/cover/" + typ + "/" + dbID
 }
 
 // playMode decides how the original quality is played.
@@ -550,6 +569,10 @@ const (
 	// intro video out.
 	settingPlayerSize = "player_size"
 	settingSkipIntro  = "skip_intro"
+
+	// photo_stopped: "1" loads videos and live photos in the photo viewer
+	// stopped instead of starting them when shown.
+	settingPhotoStopped = "photo_stopped"
 )
 
 // playerSizes are the choices of player_size.
@@ -672,9 +695,10 @@ func downmixFilter(p playProbe, sel playSel) string {
 
 // videoClass is the resolution class of a file, the profile height it
 // fills: by its height, or by its width for wide films (1920×800 is
-// 1080p).
+// 1080p), at least the class the file detection gives it (a 720×300
+// file is 480p, like its row in the library).
 func videoClass(p playProbe) int {
-	return max(p.Height, p.Width*9/16)
+	return max(p.Height, p.Width*9/16, database.ResolutionClass(p.Width, p.Height))
 }
 
 // fitsVideo reports whether a profile is offered for a file: not above
@@ -729,7 +753,7 @@ type playChapter struct {
 	Start float64 `json:"start"`
 }
 
-// HandlePlayerInfo describes a file for the player (/admin/library/play/:kind/:id/info).
+// HandlePlayerInfo describes a file for the player (/library/play/:kind/:id/info).
 func HandlePlayerInfo(c *gin.Context) {
 	path, pk, ok := playFileFor(c)
 	if !ok {
@@ -756,6 +780,9 @@ func HandlePlayerInfo(c *gin.Context) {
 			) + " (" + err.Error() + ")"
 		}
 
+		if currentSharePlayback(c) != nil {
+			msg = t("The shared file could not be played.")
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
 
 		return
@@ -769,6 +796,8 @@ func HandlePlayerInfo(c *gin.Context) {
 	orig := playQuality{Value: "original", Kbps: p.Kbps, Converted: mode != "direct"}
 
 	switch {
+	case mode == "transcode" && audioOnly && losslessAudio(p.ACodec):
+		orig.Kbps = p.Kbps
 	case mode == "transcode" && audioOnly:
 		orig.Kbps = 192
 	case mode == "transcode":
@@ -875,29 +904,35 @@ func HandlePlayerInfo(c *gin.Context) {
 
 	fileID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
 	resume := 0.0
+	shared := currentSharePlayback(c)
 
-	if c.Param("kind") != "track" {
+	if shared == nil && c.Param("kind") != "track" {
 		fid := uint(fileID)
 
 		resume = database.PlayResume(accName(accessOf(c)), c.Param("kind"), &fid)
+	}
+
+	meta := playMetaOf(c.Param("kind"), c.Param("id"), path, requestLanguage(c), p)
+	if shared != nil {
+		meta.Cover, meta.EntryType, meta.EntryID = shared.base+"/cover", "", 0
 	}
 
 	res := gin.H{
 		"resume": resume, "serverKbps": serverShareKbps(), "local": playerLocal(c.Request),
 		"duration": p.Duration, "mode": mode, "audio": audioOnly,
 		"qualities": qualities, "chapters": chapters, "name": filepath.Base(path),
-		"meta": playMetaOf(c.Param("kind"), c.Param("id"), path, requestLanguage(c), p),
+		"meta": meta,
 	}
 
 	if !audioOnly {
 		res["audioTracks"] = audioInfos(p)
 		res["subtitles"] = subInfos(path, p)
 
-		if cfg := playFileGroup(c.Param("kind"), uint(fileID)); cfg != nil {
+		if cfg := playFileGroup(c.Param("kind"), uint(fileID)); cfg != nil && shared == nil {
 			if picks := playIntroPicks(cfg); len(picks) > 0 {
 				urls := make([]string, len(picks))
 				for i, n := range picks {
-					urls[i] = "/api/admin/library/play/intro/" + url.PathEscape(
+					urls[i] = "/library/play/intro/" + url.PathEscape(
 						cfg.NamePrefix,
 					) + "?n=" + strconv.Itoa(
 						n,
@@ -1010,7 +1045,7 @@ func playIntroFile(cfg *config.MediaTypeConfig, n int) string {
 }
 
 // HandlePlayerIntro sends a media group's intro video
-// (/admin/library/play/intro/:group), to accounts that see the group.
+// (/library/play/intro/:group), to accounts that see the group.
 func HandlePlayerIntro(c *gin.Context) {
 	name := c.Param("group")
 
@@ -1167,7 +1202,7 @@ func speedKey(audioOnly bool, p playProbe, quality, hw string) string {
 }
 
 // ffmpegArgs builds the ffmpeg arguments of a remux or transcode to
-// fragmented MP4 (video) or MP3 (audio) on stdout. quality is "original" or
+// fragmented MP4 (video) or MP3 (audio; FLAC for lossless originals) on stdout. quality is "original" or
 // a profile/bitrate; sel picks the audio track and a subtitle to burn in.
 // hw is "none", "vaapi", "qsv" or "nvenc"; usedHW reports whether the GPU encodes
 // (only video conversions use it).
@@ -1261,6 +1296,17 @@ func ffmpegArgs(
 
 		if af != "" {
 			args = append(args, "-af", af)
+		}
+
+		// Lossless files the browser can't play (ALAC, APE, WavPack, AIFF,
+		// DSD) stay lossless; DSD is brought down to a rate browsers play.
+		if flacStream(audioOnly, p, quality, sel) {
+			args = append(args, "-vn", "-map", "0:a:0", "-c:a", "flac", "-ac", "2")
+			if strings.HasPrefix(p.ACodec, "dsd_") {
+				args = append(args, "-ar", "88200")
+			}
+
+			return append(args, "-f", "flac", "pipe:1"), false, nil
 		}
 
 		return append(
@@ -1533,7 +1579,7 @@ func markHWFailed() {
 	hwFailMu.Unlock()
 }
 
-// HandlePlayerStream streams a file (/admin/library/play/:kind/:id/stream?q=&start=).
+// HandlePlayerStream streams a file (/library/play/:kind/:id/stream?q=&start=).
 func HandlePlayerStream(c *gin.Context) {
 	streamPlayFile(c, c.DefaultQuery("q", "original"))
 }
@@ -1673,6 +1719,9 @@ func streamPlayFile(c *gin.Context, quality string) {
 	contentType := "video/mp4"
 	if (pk.Audio || p.VCodec == "") && !sel.KaraokeVideo {
 		contentType = "audio/mpeg"
+		if flacStream(true, p, quality, sel) {
+			contentType = "audio/flac"
+		}
 	}
 
 	c.Header("Content-Type", contentType)
@@ -1967,7 +2016,7 @@ var speedTestBlock = func() []byte {
 }()
 
 // HandlePlayerSpeedTest sends kb kilobytes of random data
-// (/admin/library/play/speedtest?kb=), so the player can measure the
+// (/library/play/speedtest?kb=), so the player can measure the
 // connection and mark the qualities that play without stalls.
 func HandlePlayerSpeedTest(c *gin.Context) {
 	kb, _ := strconv.Atoi(c.Query("kb"))
@@ -2008,7 +2057,7 @@ type bookPart struct {
 }
 
 // HandlePlayerBook lays the given audiobook files end to end
-// (/admin/library/play/book?ids=1,2,3, in playing order) and returns the
+// (/library/play/book?ids=1,2,3, in playing order) and returns the
 // book's chapters on that timeline, so the player shows one timeline and
 // chapter list across all parts.
 func HandlePlayerBook(c *gin.Context) {
@@ -2117,13 +2166,14 @@ const (
 var hlsFileRe = regexp.MustCompile(`^(index\.m3u8|seg\d{5}\.ts)$`)
 
 type hlsSession struct {
-	owner  string // the account that started it; only it may use and stop it
-	kind   string // the file it converts (player kind and id)
-	id     string
-	dir    string
-	cancel context.CancelFunc
-	done   chan struct{}
-	last   atomic.Int64 // unix seconds of the last request
+	shareID uint
+	owner   string // library account or the share's stream identity
+	kind    string // the file it converts (player kind and id)
+	id      string
+	dir     string
+	cancel  context.CancelFunc
+	done    chan struct{}
+	last    atomic.Int64 // unix seconds of the last request
 }
 
 var (
@@ -2248,7 +2298,7 @@ func hlsPlaylistReady(dir string, done <-chan struct{}) bool {
 }
 
 // HandlePlayerHLSStart starts an HLS conversion of a video
-// (/admin/library/play/:kind/:id/hls?q=&start=&prev=) and returns the
+// (/library/play/:kind/:id/hls?q=&start=&prev=) and returns the
 // playlist URL once the first segment is ready; prev stops the session the
 // player used before.
 func HandlePlayerHLSStart(c *gin.Context) {
@@ -2286,6 +2336,13 @@ func HandlePlayerHLSStart(c *gin.Context) {
 		return
 	}
 
+	shareID := uint(0)
+	base := "/library/play/hls/"
+	if p := currentSharePlayback(c); p != nil {
+		shareID = p.link.ID
+		base = p.base + "/player/segment/"
+	}
+
 	id, shown, status, err := startHLS(
 		c.Request.Context(),
 		accessOf(c).Name,
@@ -2297,6 +2354,7 @@ func HandlePlayerHLSStart(c *gin.Context) {
 		quality,
 		start,
 		sel,
+		shareID,
 	)
 	if err != nil {
 		c.JSON(status, gin.H{"error": err.Error()})
@@ -2308,7 +2366,7 @@ func HandlePlayerHLSStart(c *gin.Context) {
 		http.StatusOK,
 		gin.H{
 			"session": id,
-			"url":     "/api/admin/library/play/hls/" + id + "/index.m3u8",
+			"url":     base + id + "/index.m3u8",
 			"start":   shown,
 		},
 	)
@@ -2326,6 +2384,7 @@ func startHLS(
 	quality string,
 	start float64,
 	sel playSel,
+	shareID uint,
 ) (string, float64, int, error) {
 	ffmpeg, err := tags.ResolveFFmpeg()
 	if err != nil {
@@ -2387,12 +2446,13 @@ func startHLS(
 		}
 
 		s := &hlsSession{
-			owner:  owner,
-			kind:   kind,
-			id:     fileID,
-			dir:    dir,
-			cancel: cancel,
-			done:   make(chan struct{}),
+			shareID: shareID,
+			owner:   owner,
+			kind:    kind,
+			id:      fileID,
+			dir:     dir,
+			cancel:  cancel,
+			done:    make(chan struct{}),
 		}
 		s.last.Store(time.Now().Unix())
 
@@ -2449,9 +2509,8 @@ func startHLS(
 	}
 }
 
-// hlsOwnedBy reports whether the account of the request started the HLS
-// session (admins may use every session); unknown sessions count as owned,
-// stopping them does nothing.
+// hlsOwnedBy checks access to the HLS session. Stopping an unknown session
+// is a no-op.
 func hlsOwnedBy(c *gin.Context, id string) bool {
 	v, ok := hlsSessions.Load(id)
 	if !ok {
@@ -2460,7 +2519,12 @@ func hlsOwnedBy(c *gin.Context, id string) bool {
 
 	acc := accessOf(c)
 
-	return acc.Admin() || strings.EqualFold(v.(*hlsSession).owner, acc.Name)
+	session := v.(*hlsSession)
+	if p := currentSharePlayback(c); p != nil {
+		return session.shareID == p.link.ID && session.kind == libPlayKinds[p.kind.Type] && session.id == p.fileID()
+	}
+
+	return session.shareID == 0 && (acc.Admin() || strings.EqualFold(session.owner, acc.Name))
 }
 
 func HandlePlayerHLSFile(c *gin.Context) {

@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -28,13 +29,60 @@ import (
 
 const jfWebPrefix = "jellyfin/jellyfin-web/"
 
-// jfWebURL is Jellyfin's server package with the web client.
-var jfWebURL = "https://repo.jellyfin.org/files/server/portable/stable/v" + jfVersion + "/any/jellyfin_" + jfVersion + ".tar.gz"
+// jfWebURL replaces Jellyfin's server package in tests.
+var jfWebURL string
 
-// jfWebDir is the web client's folder (next to the cover cache, like the
-// HLS conversions).
-func jfWebDir() string {
-	return filepath.Join(filepath.Dir(filepath.Clean(coverCacheDir())), "jellyfin-web-"+jfVersion)
+// jfWebSource is Jellyfin's server package of a version, with the web client.
+func jfWebSource(version string) string {
+	if jfWebURL != "" {
+		return jfWebURL
+	}
+
+	return "https://repo.jellyfin.org/files/server/portable/stable/v" + version + "/any/jellyfin_" + version + ".tar.gz"
+}
+
+// jfWebVersionFile names the web client version the Cache Manager installed.
+func jfWebVersionFile() string {
+	return filepath.Join(filepath.Dir(filepath.Clean(coverCacheDir())), "jellyfin-web.version")
+}
+
+// jfWebVersion is the Jellyfin version of the web client and the one the
+// API answers as: the installed one, else jfVersion. An installed version
+// whose folder is gone (emptied) falls back too.
+func jfWebVersion() string {
+	if b, err := os.ReadFile(jfWebVersionFile()); err == nil {
+		v := strings.TrimSpace(string(b))
+		if _, ok := cacheVersionParts(v); ok && fileExists(filepath.Join(jfWebDirOf(v), "index.html")) {
+			return v
+		}
+	}
+
+	return jfVersion
+}
+
+// jfWebDirOf is the folder of a version's web client (next to the cover
+// cache, like the HLS conversions).
+func jfWebDirOf(version string) string {
+	return filepath.Join(filepath.Dir(filepath.Clean(coverCacheDir())), "jellyfin-web-"+version)
+}
+
+// jfWebDir is the web client's folder.
+func jfWebDir() string { return jfWebDirOf(jfWebVersion()) }
+
+// installJellyfinWeb loads the web client of another Jellyfin version and
+// switches to it (the Cache Manager's update).
+func installJellyfinWeb(ctx context.Context, version string) error {
+	if _, ok := cacheVersionParts(version); !ok || strings.ContainsAny(version, "/\\") {
+		return fmt.Errorf("jellyfin: bad version %q", version)
+	}
+
+	if !fileExists(filepath.Join(jfWebDirOf(version), "index.html")) {
+		if err := downloadJellyfinWebVersion(ctx, version); err != nil {
+			return err
+		}
+	}
+
+	return os.WriteFile(jfWebVersionFile(), []byte(version+"\n"), 0o644)
 }
 
 // jfWebReady reports whether the web client is there.
@@ -60,7 +108,7 @@ func StartJellyfinWeb() {
 					if err := downloadJellyfinWeb(context.Background()); err != nil {
 						logger.Logtype("warn", 0).
 							Err(err).
-							Str("url", jfWebURL).
+							Str("url", jfWebSource(jfWebVersion())).
 							Msg("Jellyfin web client not loaded, retried in 10 minutes")
 					} else {
 						logger.Logtype("info", 0).
@@ -80,10 +128,15 @@ func StartJellyfinWeb() {
 // downloadJellyfinWeb extracts the web client of the server package into a
 // new folder, then moves it in place.
 func downloadJellyfinWeb(ctx context.Context) error {
+	return downloadJellyfinWebVersion(ctx, jfWebVersion())
+}
+
+// downloadJellyfinWebVersion loads the web client of a Jellyfin version.
+func downloadJellyfinWebVersion(ctx context.Context, version string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, jfWebURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, jfWebSource(version), nil)
 	if err != nil {
 		return err
 	}
@@ -103,7 +156,7 @@ func downloadJellyfinWeb(ctx context.Context) error {
 		return err
 	}
 
-	dest := jfWebDir()
+	dest := jfWebDirOf(version)
 	tmp := dest + ".tmp"
 
 	_ = os.RemoveAll(tmp)

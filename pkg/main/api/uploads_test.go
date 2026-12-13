@@ -43,7 +43,7 @@ func TestAccountUpload(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(
 			http.MethodPost,
-			"/api/admin/account/upload?sub=Holiday",
+			"/account/upload?sub=Holiday",
 			&body,
 		)
 		c.Request.Header.Set("Content-Type", mw.FormDataContentType())
@@ -98,7 +98,7 @@ func TestAccountUpload(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(
 		http.MethodPost,
-		"/api/admin/inbox/upload/delete?account=kid&path=Holiday/clips/a.mkv",
+		"/admin/inbox/upload/delete?account=kid&path=Holiday/clips/a.mkv",
 		nil,
 	)
 	c.Set("session", admin)

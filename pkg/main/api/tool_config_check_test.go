@@ -60,7 +60,7 @@ func TestConfigCheck(t *testing.T) {
 		html,
 		"alert-danger",
 	) ||
-		!strings.Contains(html, `href="/api/admin/config/paths"`) {
+		!strings.Contains(html, `href="/admin/config/paths"`) {
 		t.Errorf("result: %s", html)
 	}
 }

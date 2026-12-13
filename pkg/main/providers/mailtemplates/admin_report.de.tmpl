@@ -1,0 +1,13 @@
+{{- /* Deutsch. To the admins: an account reported a file. Fields: .User .Item (the title) .Reason .Note (the account's words, may be empty) .Link (the reports) .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}Meldung von {{.User}}: {{.Item}}{{end}}
+
+{{define "text"}}{{.User}} hat {{.Item}} gemeldet: {{.Reason}}{{if .Note}}
+{{.Note}}{{end}}{{if .Link}}
+
+Prüfen: {{.Link}}{{end}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#fd7e14">Meldung</span></p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Item}}</p>
+<p style="margin:0 0 12px">{{.User}} hat ein Problem gemeldet: <strong>{{.Reason}}</strong></p>
+{{if .Note}}<div style="margin:0 0 20px;padding:8px 12px;border-left:4px solid #dee2e6;white-space:pre-line">{{.Note}}</div>{{end}}
+{{if .Link}}<p style="margin:0"><a href="{{.Link}}" style="display:inline-block;background:#3b7ddd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">Meldung prüfen</a></p>{{end}}{{end}}

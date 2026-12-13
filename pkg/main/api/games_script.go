@@ -22,6 +22,8 @@ const gamesJS = `
 // gmSetPageSize shows size games per page ("all" for all), from page 1.
 // The account keeps it with the group's other filters (the page opens with
 // it; no reload after the page has shown another size).
+function gmResetFilters() { gmdResetGrid('gmForm', 'games', ['size']); }
+
 function gmSetPageSize(size) {
 	var f = document.getElementById('gmSize');
 	if (!f) { return; }
@@ -42,7 +44,7 @@ function gmOpen(id) {
 	var m = document.getElementById('gmModal');
 	document.getElementById('gmModalBody').innerHTML = '<div class="modal-body text-center py-5"><span class="spinner-border"></span></div>';
 	bootstrap.Modal.getOrCreateInstance(m).show();
-	fetch('/api/admin/games/item/' + id, { credentials: 'same-origin' })
+	fetch('/games/item/' + id, { credentials: 'same-origin' })
 		.then(function (r) { return r.text(); })
 		.then(function (html) {
 			var b = document.getElementById('gmModalBody');
@@ -85,7 +87,7 @@ function gmPost(url, data) {
 }
 
 function gmFav(id, on) {
-	gmPost('/api/admin/games/favorite', { id: String(id), on: on ? '1' : '' }).then(function () {
+	gmPost('/games/favorite', { id: String(id), on: on ? '1' : '' }).then(function () {
 		gmOpen(id);
 		gmReloadGrid();
 	}).catch(function (e) { alert(e.message); });
@@ -101,7 +103,7 @@ function gmEsc(s) { var d = document.createElement('div'); d.textContent = s == 
 function gmIGDBSearch(f) {
 	var box = document.getElementById('gmIGDBResults'), system = f.system.value;
 	box.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-	fetch('/api/admin/games/igdb?' + new URLSearchParams({ q: f.q.value, system: system }), { credentials: 'same-origin' })
+	fetch('/games/igdb?' + new URLSearchParams({ q: f.q.value, system: system }), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			if (!d.results.length) { box.innerHTML = '<p class="text-muted small">' + _t('Nothing found on IGDB for this system.') + '</p>'; return; }
@@ -110,17 +112,17 @@ function gmIGDBSearch(f) {
 				var row = document.createElement('div');
 				row.className = 'd-flex gap-2 align-items-start border-top py-2';
 				row.innerHTML = (g.cover ? '<img src="' + gmEsc(g.cover) + '" alt="" referrerpolicy="no-referrer" style="width:56px" class="rounded">' : '<div style="width:56px"></div>') +
-					'<div class="flex-grow-1 small"><div class="fw-semibold">' + gmEsc(g.name) + (g.year ? ' (' + g.year + ')' : '') + '</div>' +
+					'<div class="flex-grow-1 small"><div class="fw-semibold">' + gmEsc(g.name) + (g.year ? ' (' + g.year + (g.system_year > g.year ? ', ' + gmEsc(_tf('on this system %s', g.system_year)) : '') + ')' : '') + '</div>' +
 					'<div class="text-muted" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' + gmEsc(g.summary) + '</div></div>' +
 					'<button type="button" class="btn btn-sm btn-outline-primary text-nowrap"><i class="fa-solid fa-bullseye me-1"></i>' + _t('Want') + '</button>';
 				row.querySelector('button').addEventListener('click', function () {
 					var b = this;
-					gmPost('/api/admin/games/wanted/add', { group: gmGroup, system: system, igdb_id: String(g.id), title: g.name, year: String(g.year || 0), cover: g.cover || '' })
+					gmPost('/games/wanted/add', { group: gmGroup, system: system, igdb_id: String(g.id), title: g.name, year: String(g.year || 0), cover: g.cover || '' })
 						.then(function (r) {
 							b.disabled = true;
 							b.innerHTML = '<i class="fa-solid fa-check me-1"></i>' + (r.added ? _t('Wanted') : _t('Already wanted'));
 							var box = document.getElementById('gmWantedBox');
-							if (box && box.open) { htmx.ajax('GET', '/api/admin/games/wanted?group=' + encodeURIComponent(gmGroup), '#gmWanted'); }
+							if (box && box.open) { htmx.ajax('GET', '/games/wanted?group=' + encodeURIComponent(gmGroup), '#gmWanted'); }
 						}).catch(function (e) { alert(e.message); });
 				});
 				box.appendChild(row);
@@ -135,11 +137,11 @@ function gmIGDBSearch(f) {
 function gmUnpack(id) {
 	var go = function () {
 		var b = document.getElementById('gmUnpackBtn');
-		gmPost('/api/admin/games/unpack/' + id, {}).then(function () {
+		gmPost('/games/unpack/' + id, {}).then(function () {
 			if (b) { b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>' + _t('Unpacking…'); }
 			(function poll() {
 				setTimeout(function () {
-					fetch('/api/admin/games/scan', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+					fetch('/games/scan', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
 						if (d.running) { poll(); return; }
 						var u = d.unpack || {};
 						if (typeof showToaster === 'function') { showToaster(u.error ? 'error' : 'success', u.error || _t('Unpacked')); } else if (u.error) { alert(u.error); }
@@ -157,7 +159,7 @@ function gmUnpack(id) {
 // gmDelete deletes a game's file (an unpacked game's folder) after asking.
 function gmDelete(id, title) {
 	var go = function () {
-		gmPost('/api/admin/games/delete/' + id, {}).then(function () {
+		gmPost('/games/delete/' + id, {}).then(function () {
 			var m = document.getElementById('gmModal');
 			if (m && m.classList.contains('show')) { bootstrap.Modal.getOrCreateInstance(m).hide(); }
 			if (typeof showToaster === 'function') { showToaster('success', _t('Deleted')); }
@@ -170,12 +172,12 @@ function gmDelete(id, title) {
 
 function gmScan() {
 	var b = document.getElementById('gmScanBtn');
-	gmPost('/api/admin/games/scan', {}).then(function () {
+	gmPost('/games/scan', {}).then(function () {
 		b.disabled = true;
 		b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>' + _t('Scanning…');
 		(function poll() {
 			setTimeout(function () {
-				fetch('/api/admin/games/scan', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+				fetch('/games/scan', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
 					if (d.running) { poll(); return; }
 					var s = (d.last || []).reduce(function (a, x) { a.Added += x.Added; a.Removed += x.Removed; return a; }, { Added: 0, Removed: 0 });
 					if (typeof showToaster === 'function') { showToaster('success', _tf('Scan done: %d new, %d removed', s.Added, s.Removed)); }
@@ -196,16 +198,16 @@ function gmMenu(card, x, y) {
 	try { plays = JSON.parse(card.dataset.play || '[]'); } catch (e) {}
 	plays.forEach(function (p, i) {
 		items.push({ icon: i ? 'fa-gamepad' : 'fa-play', label: i ? _tf('Play with %s', p[1]) : _t('Play'), fn: function () {
-			location.href = '/api/admin/games/play/' + id + (i ? '?as=' + encodeURIComponent(p[0]) : '');
+			location.href = '/games/play/' + id + (i ? '?as=' + encodeURIComponent(p[0]) : '');
 		} });
 	});
 	items.push({ icon: 'fa-circle-info', label: _t('Details'), fn: function () { gmOpen(+id); } });
-	if (window.gmDownload) { items.push({ icon: 'fa-download', label: _t('Download'), fn: function () { location.href = '/api/admin/games/download/' + id; } }); }
+	if (window.gmDownload) { items.push({ icon: 'fa-download', label: _t('Download'), fn: function () { location.href = '/games/download/' + id; } }); }
 	// Favorites are the account's own.
 	var fav = card.dataset.fav === '1';
 	items.push('-');
 	items.push({ icon: 'fa-star', label: fav ? _t('Remove from favorites') : _t('Add to favorites'), fn: function () {
-		gmPost('/api/admin/games/favorite', { id: id, on: fav ? '' : '1' }).then(function () { gmReloadGrid(); })
+		gmPost('/games/favorite', { id: id, on: fav ? '' : '1' }).then(function () { gmReloadGrid(); })
 			.catch(function (e) { alert(e.message); });
 	} });
 	if (window.gmAdmin) {
@@ -215,7 +217,7 @@ function gmMenu(card, x, y) {
 			var body = document.getElementById('gmModalBody');
 			body.innerHTML = '<div class="modal-body text-center p-4"><span class="spinner-border"></span></div>';
 			bootstrap.Modal.getOrCreateInstance(document.getElementById('gmModal')).show();
-			htmx.ajax('POST', '/api/admin/games/meta/' + id, { target: '#gmModalBody', swap: 'innerHTML', headers: { 'X-CSRF-Token': gmCsrf }, values: { csrf_token: gmCsrf } })
+			htmx.ajax('POST', '/games/meta/' + id, { target: '#gmModalBody', swap: 'innerHTML', headers: { 'X-CSRF-Token': gmCsrf }, values: { csrf_token: gmCsrf } })
 				.then(function () { gmReloadGrid(); });
 		} });
 		items.push('-');

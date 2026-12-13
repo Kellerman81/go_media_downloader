@@ -18,7 +18,7 @@ import (
 )
 
 // The persons the AI grouped faces into: admins name them on
-// /admin/photos/persons; a name tags the person's pictures (and merges the
+// /photos/persons; a name tags the person's pictures (and merges the
 // group into another one of that name).
 
 // photoContentLabels are the content tags (photos.ContentLabels keys) in
@@ -116,10 +116,10 @@ func contentLabel(key string) string {
 	return key
 }
 
-// PhotoPersonsPage lists the face groups to name (/admin/photos/persons).
+// PhotoPersonsPage lists the face groups to name (/photos/persons).
 func PhotoPersonsPage(c *gin.Context) {
 	if !accessOf(c).Admin() {
-		c.Redirect(http.StatusFound, "/api/admin/photos")
+		c.Redirect(http.StatusFound, "/photos")
 
 		return
 	}
@@ -137,7 +137,7 @@ func PhotoPersonsPage(c *gin.Context) {
 		cards = append(cards, html.Div(
 			html.Class("ph-person card border-0 shadow-sm"),
 			html.Img(
-				html.Src("/api/admin/photos/face/"+strconv.FormatUint(uint64(p.FaceID), 10)),
+				html.Src("/photos/face/"+strconv.FormatUint(uint64(p.FaceID), 10)),
 				html.Alt(""),
 				html.Class("card-img-top"),
 				gomponents.Attr("loading", "lazy"),
@@ -174,7 +174,7 @@ func PhotoPersonsPage(c *gin.Context) {
 					p.Name != "",
 					html.A(
 						html.Class("small"),
-						html.Href("/api/admin/photos?person="+p.Name),
+						html.Href("/photos?person="+p.Name),
 						gomponents.Text(t("Show pictures")),
 					),
 				),
@@ -217,12 +217,7 @@ func PhotoPersonsPage(c *gin.Context) {
 				"Faces the AI found, grouped by who they look like. Name a group to tag its pictures; the same name for two groups joins them.",
 			),
 		),
-		html.A(
-			html.Class("btn btn-sm btn-outline-secondary mb-3"),
-			html.Href("/api/admin/photos"),
-			html.I(html.Class("fa-solid fa-arrow-left me-1")),
-			gomponents.Text(t("Photos")),
-		),
+		photosBackLink(),
 		html.DataList(html.ID("phPersonNames"), gomponents.Group(names)),
 		renderPhotoAIStatus(getCSRFToken(c), ""),
 		content,
@@ -230,7 +225,7 @@ func PhotoPersonsPage(c *gin.Context) {
 function phNamePerson(f) {
 	var body = new URLSearchParams(new FormData(f));
 	body.append('csrf_token', phCsrf);
-	fetch('/api/admin/photos/person', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': phCsrf } })
+	fetch('/photos/person', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': phCsrf } })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) { if (d.merged) { location.reload(); } else if (typeof showToaster === 'function') { showToaster('success', _t('Saved')); } })
 		.catch(function (e) { alert(e.message); });
@@ -239,7 +234,7 @@ function phNamePerson(f) {
 	))
 }
 
-// HandlePhotoFace sends the picture of a face (/admin/photos/face/:id).
+// HandlePhotoFace sends the picture of a face (/photos/face/:id).
 func HandlePhotoFace(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil || !accessOf(c).Admin() {
@@ -266,7 +261,7 @@ func HandlePhotoFace(c *gin.Context) {
 	c.File(path)
 }
 
-// HandlePhotoPersonName names a person (/admin/photos/person: id, name).
+// HandlePhotoPersonName names a person (/photos/person: id, name).
 func HandlePhotoPersonName(c *gin.Context) {
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	name := strings.TrimSpace(c.PostForm("name"))
@@ -282,7 +277,7 @@ func HandlePhotoPersonName(c *gin.Context) {
 }
 
 // HandlePhotoFaceName names a face of the info panel
-// (/admin/photos/facename: id, name): an unknown face names its person,
+// (/photos/facename: id, name): an unknown face names its person,
 // all faces that look alike; a named one moves alone to the person of the
 // name, or to a new unknown person for an empty name.
 func HandlePhotoFaceName(c *gin.Context) {
@@ -361,7 +356,7 @@ func renderPhotoAIStatus(csrf, note string) gomponents.Node {
 			running,
 			gomponents.Group(
 				[]gomponents.Node{
-					hx.Get("/api/admin/photos/ai"),
+					hx.Get("/photos/ai"),
 					hx.Trigger("every 5s"),
 					hx.Swap("outerHTML"),
 				},
@@ -385,7 +380,7 @@ func renderPhotoAIStatus(csrf, note string) gomponents.Node {
 					html.Class("btn btn-sm btn-outline-primary"),
 					gomponents.If(running, html.Disabled()),
 					hx.Post(
-						"/api/admin/photos/ai",
+						"/photos/ai",
 					),
 					hx.Target("#phAI"),
 					hx.Swap("outerHTML"),
@@ -433,7 +428,7 @@ func renderPhotoAIStatus(csrf, note string) gomponents.Node {
 	)
 }
 
-// HandlePhotoAI shows the AI analysis state (GET /admin/photos/ai) or
+// HandlePhotoAI shows the AI analysis state (GET /photos/ai) or
 // starts the analysis as a job (POST), admins only.
 func HandlePhotoAI(c *gin.Context) {
 	if !accessOf(c).Admin() {
@@ -468,4 +463,14 @@ func HandlePhotoAI(c *gin.Context) {
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
 	_ = renderPhotoAIStatus(getCSRFToken(c), note).Render(c.Writer)
+}
+
+// photosBackLink leads from a Photos admin page back to the library.
+func photosBackLink() gomponents.Node {
+	return html.A(
+		html.Class("btn btn-sm btn-outline-secondary mb-3"),
+		html.Href("/photos"),
+		html.I(html.Class("fa-solid fa-arrow-left me-1")),
+		gomponents.Text(t("Photos")),
+	)
 }

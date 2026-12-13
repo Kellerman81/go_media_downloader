@@ -40,7 +40,7 @@ func TestRequestMediaArrived(t *testing.T) {
 
 	got := database.OpenUserNotifications("bea")
 	if len(got) != 1 || got[0].Title != "Now available: Show" ||
-		got[0].Link != "/api/admin/library#series/3" {
+		got[0].Link != "/library#series/3" {
 		t.Errorf("bea's messages: %+v", got)
 	}
 
@@ -227,7 +227,7 @@ func TestNotifyUserMailTemplates(t *testing.T) {
 		EventRequest,
 		"Request approved: The Holiday",
 		"The Holiday was approved.",
-		"/api/admin/library#movie/3",
+		"/library#movie/3",
 		"request_approved",
 		map[string]any{"Item": "The Holiday"},
 	)
@@ -237,8 +237,8 @@ func TestNotifyUserMailTemplates(t *testing.T) {
 		if m.Get("to") != "ann@example.org" ||
 			m.Get("subject") != "Family Cinema: request approved: The Holiday" ||
 			!strings.Contains(m.Get("html"), "Request approved") ||
-			!strings.Contains(m.Get("html"), `href="https://media.example.org/api/admin/library#movie/3"`) ||
-			!strings.Contains(m.Get("text"), "https://media.example.org/api/admin/library#movie/3") {
+			!strings.Contains(m.Get("html"), `href="https://media.example.org/library#movie/3"`) ||
+			!strings.Contains(m.Get("text"), "https://media.example.org/library#movie/3") {
 			t.Fatalf("mail: %v", m)
 		}
 	case <-time.After(5 * time.Second):
@@ -313,7 +313,7 @@ func TestPushFromTemplates(t *testing.T) {
 		EventAvailable,
 		"Now available: The Holiday",
 		"The Holiday you requested was downloaded.",
-		"/api/admin/library#movie/3",
+		"/library#movie/3",
 		"available",
 		map[string]any{"Item": "The Holiday"},
 	)
@@ -321,7 +321,7 @@ func TestPushFromTemplates(t *testing.T) {
 	m := next()
 	if m["topic"] != "ann-topic" || m["title"] != "now available: The Holiday" ||
 		!strings.Contains(m["message"], "was downloaded") ||
-		m["click"] != "https://media.example.org/api/admin/library#movie/3" {
+		m["click"] != "https://media.example.org/library#movie/3" {
 		t.Fatalf("push: %v", m)
 	}
 

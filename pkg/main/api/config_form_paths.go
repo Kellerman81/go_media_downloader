@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -9,6 +10,14 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
+)
+
+var (
+	commonVideoExtensions = configChoices(".mkv", ".mp4", ".avi", ".m4v", ".mov", ".wmv", ".webm", ".mpg", ".mpeg", ".ts", ".m2ts")
+	commonOtherExtensions = configChoices(".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx", ".nfo", ".jpg", ".jpeg", ".png")
+	commonAudioExtensions = configChoices(".flac", ".mp3", ".m4a", ".m4b", ".aac", ".ogg", ".opus", ".wav", ".alac", ".aiff", ".wma")
+	commonBookExtensions  = configChoices(".epub", ".pdf", ".mobi", ".azw", ".azw3", ".fb2", ".txt")
+	commonComicExtensions = configChoices(".cbz", ".cbr", ".cb7", ".pdf", ".epub")
 )
 
 // renderPathsForm renders one row; idx is the row index used in the form field names.
@@ -42,7 +51,7 @@ func renderPathsConfigSections(
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
-				{Name: "Path", Type: "text", Value: configv.Path, Options: nil},
+				{Name: "Path", Type: "folderpath", Value: configv.Path, Options: nil},
 				{
 					Name:    "",
 					Type:    "custom",
@@ -57,84 +66,93 @@ func renderPathsConfigSections(
 			[]FormFieldDefinition{
 				{
 					Name:    "AllowedVideoExtensions",
-					Type:    "array",
+					Type:    "extensionarray",
 					Value:   configv.AllowedVideoExtensions,
-					Options: nil,
+					Options: commonVideoExtensions,
 				},
 				{
 					Name:    "AllowedOtherExtensions",
-					Type:    "array",
+					Type:    "extensionarray",
 					Value:   configv.AllowedOtherExtensions,
-					Options: nil,
+					Options: commonOtherExtensions,
 				},
 				{
 					Name:    "AllowedVideoExtensionsNoRename",
-					Type:    "array",
+					Type:    "extensionarray",
 					Value:   configv.AllowedVideoExtensionsNoRename,
-					Options: nil,
+					Options: commonVideoExtensions,
 				},
 				{
 					Name:    "AllowedOtherExtensionsNoRename",
-					Type:    "array",
+					Type:    "extensionarray",
 					Value:   configv.AllowedOtherExtensionsNoRename,
-					Options: nil,
+					Options: commonOtherExtensions,
 				},
 				{
 					Name:    "AllowedAudioExtensions",
-					Type:    "array",
+					Type:    "extensionarray",
 					Value:   configv.AllowedAudioExtensions,
-					Options: nil,
+					Options: commonAudioExtensions,
 				},
 				{
 					Name:    "AllowedAudioExtensionsNoRename",
-					Type:    "array",
+					Type:    "extensionarray",
 					Value:   configv.AllowedAudioExtensionsNoRename,
-					Options: nil,
+					Options: commonAudioExtensions,
 				},
 				{
 					Name:    "AllowedBookExtensions",
-					Type:    "array",
+					Type:    "extensionarray",
 					Value:   configv.AllowedBookExtensions,
-					Options: nil,
+					Options: commonBookExtensions,
 				},
 				{
 					Name:    "AllowedBookExtensionsNoRename",
-					Type:    "array",
+					Type:    "extensionarray",
 					Value:   configv.AllowedBookExtensionsNoRename,
-					Options: nil,
+					Options: commonBookExtensions,
 				},
 				{
 					Name:    "AllowedComicExtensions",
-					Type:    "array",
+					Type:    "extensionarray",
 					Value:   configv.AllowedComicExtensions,
-					Options: nil,
+					Options: commonComicExtensions,
 				},
 				{
 					Name:    "AllowedComicExtensionsNoRename",
-					Type:    "array",
+					Type:    "extensionarray",
 					Value:   configv.AllowedComicExtensionsNoRename,
-					Options: nil,
+					Options: commonComicExtensions,
 				},
 				{Name: "Blocked", Type: "array", Value: configv.Blocked, Options: nil},
 			}, group, comments, displayNames, accordionId),
 
-		// Size & Language Filtering
+		// Import folders: what is imported and what is cleaned up.
 		renderConfigGroupWithParent(
-			"Size & Language Filtering",
+			"Import Filters and Cleanup",
 			"filtering-paths-"+sanitizedName,
+			false,
+			[]FormFieldDefinition{
+				{Name: "MinVideoSize", Type: "number", Value: configv.MinVideoSize, Options: nil},
+				{Name: "CleanupsizeMB", Type: "number", Value: configv.CleanupsizeMB, Options: nil},
+				{Name: "Disallowed", Type: "array", Value: configv.Disallowed, Options: nil},
+				{Name: "DeleteDisallowed", Type: "checkbox", Value: configv.DeleteDisallowed, Options: nil},
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
+
+		// Release sizes of the searches, free space before a download.
+		renderConfigGroupWithParent(
+			"Release Sizes and Free Space",
+			"sizes-paths-"+sanitizedName,
 			false,
 			[]FormFieldDefinition{
 				{Name: "MinSize", Type: "number", Value: configv.MinSize, Options: nil},
 				{Name: "MaxSize", Type: "number", Value: configv.MaxSize, Options: nil},
-				{Name: "MinVideoSize", Type: "number", Value: configv.MinVideoSize, Options: nil},
-				{Name: "CleanupsizeMB", Type: "number", Value: configv.CleanupsizeMB, Options: nil},
-				{
-					Name:    "AllowedLanguages",
-					Type:    "array",
-					Value:   configv.AllowedLanguages,
-					Options: nil,
-				},
-				{Name: "Disallowed", Type: "array", Value: configv.Disallowed, Options: nil},
+				{Name: "MinFreeSpaceGB", Type: "number", Value: configv.MinFreeSpaceGB},
 			},
 			group,
 			comments,
@@ -143,7 +161,7 @@ func renderPathsConfigSections(
 		),
 
 		// Scanning Settings
-		renderConfigGroupWithParent("Scanning Settings", "scanning-paths-"+sanitizedName, false,
+		renderConfigGroupWithParent("Search Wait Days", "scanning-paths-"+sanitizedName, false,
 			[]FormFieldDefinition{
 				{
 					Name:    "UpgradeScanInterval",
@@ -166,7 +184,7 @@ func renderPathsConfigSections(
 			}, group, comments, displayNames, accordionId),
 
 		// Quality Control
-		renderConfigGroupWithParent("Quality Control", "quality-paths-"+sanitizedName, false,
+		renderConfigGroupWithParent("Quality Control and Languages", "quality-paths-"+sanitizedName, false,
 			[]FormFieldDefinition{
 				{Name: "CheckRuntime", Type: "checkbox", Value: configv.CheckRuntime, Options: nil},
 				{
@@ -187,6 +205,7 @@ func renderPathsConfigSections(
 					Value:   configv.DeleteWrongLanguage,
 					Options: nil,
 				},
+				{Name: "AllowedLanguages", Type: "array", Value: configv.AllowedLanguages, Options: nil},
 				{
 					Name:    "DetectAudioLanguage",
 					Type:    "checkbox",
@@ -201,12 +220,6 @@ func renderPathsConfigSections(
 						map[string][]string{"options": audioLanguageSources},
 					),
 				},
-				{
-					Name:    "DeleteDisallowed",
-					Type:    "checkbox",
-					Value:   configv.DeleteDisallowed,
-					Options: nil,
-				},
 			}, group, comments, displayNames, accordionId),
 
 		// File Organization
@@ -216,14 +229,14 @@ func renderPathsConfigSections(
 				{Name: "Usepresort", Type: "checkbox", Value: configv.Usepresort, Options: nil},
 				{
 					Name:    "PresortFolderPath",
-					Type:    "text",
+					Type:    "folderpath",
 					Value:   configv.PresortFolderPath,
 					Options: nil,
 				},
 				{Name: "MoveReplaced", Type: "checkbox", Value: configv.MoveReplaced, Options: nil},
 				{
 					Name:    "MoveReplacedTargetPath",
-					Type:    "text",
+					Type:    "folderpath",
 					Value:   configv.MoveReplacedTargetPath,
 					Options: nil,
 				},
@@ -232,8 +245,8 @@ func renderPathsConfigSections(
 		// File Permissions
 		renderConfigGroupWithParent("File Permissions", "permissions-paths-"+sanitizedName, false,
 			[]FormFieldDefinition{
-				{Name: "SetChmod", Type: "text", Value: configv.SetChmod, Options: nil},
-				{Name: "SetChmodFolder", Type: "text", Value: configv.SetChmodFolder, Options: nil},
+				{Name: "SetChmod", Type: "permissions", Value: configv.SetChmod, Options: nil},
+				{Name: "SetChmodFolder", Type: "permissions", Value: configv.SetChmodFolder, Options: nil},
 			}, group, comments, displayNames, accordionId),
 	)
 }
@@ -242,14 +255,16 @@ func renderPathsConfigSections(
 // renderPathsConfig renders the paths configuration section.
 func renderPathsConfig(configv []config.PathsConfig, csrfToken string) gomponents.Node {
 	options := RenderConfigOptions{
-		Title:          "Paths Configuration",
-		Subtitle:       "Define file system paths, directory structures, and naming conventions for organizing downloaded media content.",
+		Title: "Paths Configuration",
+		Subtitle: "Folders and how files in them are handled. A path is a library folder (data of a media group), an import folder " +
+			"(data_import) or a download folder (template_path_nzb of a quality's indexer). The header shows each path's uses, the badges after a setting the uses it is read for.",
 		Icon:           "folder",
 		AddButtonText:  "Add Path",
-		AddEndpoint:    "/api/manage/paths/form",
+		AddEndpoint:    "/admin/manage/paths/form",
 		FormContainer:  "pathsContainer",
-		SubmitEndpoint: "/api/admin/config/path/update",
+		SubmitEndpoint: "/admin/config/path/update",
 		TypeFilter:     true,
+		Extra:          renderPathRoleFilter(),
 	}
 
 	return renderGenericConfigSection(
@@ -259,5 +274,65 @@ func renderPathsConfig(configv []config.PathsConfig, csrfToken string) gomponent
 		func(i int, config config.PathsConfig, itemCsrfToken string) gomponents.Node {
 			return renderPathsForm(i, &config, itemCsrfToken)
 		},
+	)
+}
+
+// pathRoleBadges are a path's uses by kind: library (data), import
+// (data_import) and download folder (template_path_nzb), each naming
+// the groups or qualities in its title.
+func pathRoleBadges(name string) gomponents.Node {
+	roles := []struct{ field, label, class string }{
+		{"data", "Library", "bg-success-subtle text-success-emphasis"},
+		{"data_import", "Import", "bg-warning-subtle text-warning-emphasis"},
+		{"template_path_nzb", "Download", "bg-info-subtle text-info-emphasis"},
+	}
+
+	uses := config.TemplateUses("path", name)
+	badges := make([]gomponents.Node, 0, len(roles))
+	for _, r := range roles {
+		var owners []string
+		for _, u := range uses {
+			if u.Field == r.field && !slices.Contains(owners, u.String()) {
+				owners = append(owners, u.String())
+			}
+		}
+		if len(owners) > 0 {
+			badges = append(badges, html.Span(html.Class("badge fw-normal ms-2 "+r.class),
+				html.Title(r.field+": "+strings.Join(owners, ", ")), gomponents.Text(r.label)))
+		}
+	}
+
+	return gomponents.Group(badges)
+}
+
+func renderPermissionInput(name, value string) gomponents.Node {
+	options := []gomponents.Node{
+		html.Option(html.Value(""), gomponents.Text("Permission presets")),
+		html.Option(html.Value(""), gomponents.Text("Use application defaults")),
+	}
+	presets := []struct{ file, folder, label string }{
+		{"0600", "0700", "Owner only"},
+		{"0640", "0750", "Owner can write, group can read"},
+		{"0644", "0755", "Owner can write, everyone can read"},
+		{"0660", "0770", "Owner and group can write"},
+		{"0664", "0775", "Owner and group can write, everyone can read"},
+		{"0666", "0777", "Everyone can write"},
+	}
+	for _, preset := range presets {
+		mode := preset.file
+		if strings.HasSuffix(name, "_SetChmodFolder") {
+			mode = preset.folder
+		}
+
+		options = append(options, html.Option(html.Value(mode), gomponents.Text(t(preset.label)+" ("+mode+")")))
+	}
+
+	return html.Div(html.Class("input-group"),
+		html.Input(html.Class("form-control font-monospace"), html.Type("text"),
+			html.ID(name), html.Name(name), html.Value(value), gomponents.Attr("pattern", "[0-7]{3,4}"),
+			gomponents.Attr("inputmode", "numeric")),
+		html.Select(html.Class("form-select"), gomponents.Attr("aria-label", "Permission presets"),
+			gomponents.Attr("onchange", "if(this.selectedIndex){this.previousElementSibling.value=this.value;this.selectedIndex=0}"),
+			gomponents.Group(options)),
 	)
 }

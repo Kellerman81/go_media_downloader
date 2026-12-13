@@ -45,12 +45,12 @@ func TestRedactQuery(t *testing.T) {
 
 func TestRedactURL(t *testing.T) {
 	if got := RedactURL(
-		"http://h/api/admin?apikey=s&a=1",
-	); got != "http://h/api/admin?apikey=REDACTED&a=1" {
+		"http://h/admin?apikey=s&a=1",
+	); got != "http://h/admin?apikey=REDACTED&a=1" {
 		t.Errorf("got %q", got)
 	}
 
-	if got := RedactURL("http://h/api/admin"); got != "http://h/api/admin" {
+	if got := RedactURL("http://h/admin"); got != "http://h/admin" {
 		t.Errorf("got %q", got)
 	}
 

@@ -42,7 +42,10 @@ const (
 // ClientConfig holds configuration for a base client.
 type ClientConfig struct {
 	// Basic settings
-	Name    string
+	Name string
+	// Kind is the provider log the requests go to (logger.Provider*);
+	// empty: the kind of the provider package that creates the client.
+	Kind    string
 	BaseURL string
 	Timeout time.Duration
 
@@ -71,6 +74,8 @@ type ClientConfig struct {
 	CircuitBreakerThreshold   int           // Number of failures to open
 	CircuitBreakerTimeout     time.Duration // How long to stay open
 	CircuitBreakerHalfOpenMax int           // Max requests in half-open state
+	// Use for clients that fetch URLs with independent credentials.
+	CircuitBreakerIgnoreAuthErrors bool
 
 	// Advanced
 	MaxRetries        int
@@ -267,6 +272,10 @@ func getOAuth2ProviderHooks(providerName string) (OAuth2ProviderHooks, bool) {
 
 // NewBaseClient creates a new base client with full infrastructure.
 func NewBaseClient(cfg ClientConfig) *BaseClient {
+	if cfg.Kind == "" {
+		cfg.Kind = callerProviderKind()
+	}
+
 	// http.Client treats 0 as "no timeout", which lets a stalled server hang
 	// a worker forever.
 	if cfg.Timeout <= 0 {
@@ -289,7 +298,7 @@ func NewBaseClient(cfg ClientConfig) *BaseClient {
 
 	httpClient := &http.Client{
 		Timeout:   cfg.Timeout,
-		Transport: transport,
+		Transport: MockTransport(transport),
 	}
 
 	ua := cfg.UserAgent
@@ -684,7 +693,11 @@ func (bc *BaseClient) doRequest(
 	// (all keys here are already in canonical form) and reuses pre-allocated slices.
 	// Accept-Encoding is deliberately left to net/http: setting it by hand
 	// disables the transport's transparent gzip decoding.
-	req.Header["User-Agent"] = bc.userAgentHeader
+	if ua := UserAgentFrom(ctx); ua != "" {
+		req.Header["User-Agent"] = []string{ua}
+	} else {
+		req.Header["User-Agent"] = bc.userAgentHeader
+	}
 	if opts.acceptAny {
 		req.Header["Accept"] = headerAcceptAny
 	} else {
@@ -771,6 +784,7 @@ func (bc *BaseClient) doRequest(
 	}
 
 	duration := time.Since(startTime)
+	bc.logProviderRequest(req.Method, safeURL, resp, reqErr, duration)
 
 	if reqErr != nil {
 		safeErr := logger.RedactURLError(reqErr)
@@ -850,12 +864,13 @@ func (bc *BaseClient) doRequest(
 
 		// Classify errors for circuit breaker:
 		// - 5xx errors (server errors) → always count as failure
-		// - 401, 403 (auth errors) → count as failure (persistent configuration issues)
+		// - 401, 403 (auth errors) → count as failure unless credentials vary by request
 		// - 408, 425 → count as failure (transient but should trigger breaker)
 		// - 404, 400, etc. → count as success (client error, not server's fault)
+		authFailure := !bc.config.CircuitBreakerIgnoreAuthErrors &&
+			(resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden)
 		shouldCountAsFailure := resp.StatusCode >= 500 ||
-			resp.StatusCode == 401 ||
-			resp.StatusCode == 403 ||
+			authFailure ||
 			resp.StatusCode == 408 ||
 			resp.StatusCode == 425
 

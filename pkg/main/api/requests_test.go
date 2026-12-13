@@ -61,7 +61,7 @@ func TestRequestable(t *testing.T) {
 		c.JSON(http.StatusOK, gin.H{"success": "Movie added successfully to " + list})
 	}
 
-	const route = "/admin/add/movie"
+	const route = "/add/movie"
 
 	requestHandlers[route] = add
 
@@ -73,7 +73,7 @@ func TestRequestable(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		setSession(c)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api"+route, strings.NewReader(form))
+		c.Request = httptest.NewRequest(http.MethodPost, route, strings.NewReader(form))
 		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		requestable("movie", route, add)(c)
 
@@ -123,6 +123,10 @@ func TestRequestable(t *testing.T) {
 
 		return w.Body.String()
 	}
+
+	// A request stored before the pages left /api names its route below
+	// /admin; it is approved all the same.
+	database.ExecN("update media_requests set add_route = '/admin/add/movie'")
 
 	// The requests page offers the lists of the request's group only, the
 	// quality profiles, and links the title's TMDB page.

@@ -464,7 +464,7 @@ func (d *davFS) OpenFile(
 }
 
 // davUpload is a file written into an album: at most maxUploadFile, and a
-// written picture gets the group scanned.
+// written picture or video gets the group scanned.
 type davUpload struct {
 	*os.File
 	written int64
@@ -490,7 +490,7 @@ func (f *davUpload) ReadFrom(r io.Reader) (int64, error) {
 func (f *davUpload) Close() error {
 	err := f.File.Close()
 	if err == nil && f.written > 0 {
-		if _, ok := photos.Extensions[strings.ToLower(filepath.Ext(f.Name()))]; ok {
+		if _, ok := photos.Extensions[strings.ToLower(filepath.Ext(f.Name()))]; ok || photos.IsVideo(f.Name()) {
 			queueUploadScan()
 		}
 	}

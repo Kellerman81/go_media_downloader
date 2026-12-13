@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -94,6 +95,7 @@ func cloneMainConfig(src *MainConfig) *MainConfig {
 	dst.Paths = slices.Clone(src.Paths)
 	dst.Regex = slices.Clone(src.Regex)
 	dst.Export = slices.Clone(src.Export)
+	dst.Backup = slices.Clone(src.Backup)
 	dst.Scheduler = slices.Clone(src.Scheduler)
 
 	dst.Quality = slices.Clone(src.Quality)
@@ -392,6 +394,9 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		false,
 	)
 	checkExports(config, c)
+	_ = checkNames(c, "backup", config.Backup, func(c *BackupTargetConfig) string { return c.Name }, false)
+	checkBackups(config, c)
+	checkConversions(config, c)
 	checkProtocols(config, c)
 
 	_ = checkNames(
@@ -669,6 +674,18 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 
 	if snapshot.General.GameScanHours <= 0 {
 		snapshot.General.GameScanHours = 12
+	}
+
+	if snapshot.General.StorageCheckHours == 0 {
+		snapshot.General.StorageCheckHours = 6
+	}
+
+	if snapshot.General.StorageLowSpacePercent <= 0 {
+		snapshot.General.StorageLowSpacePercent = 10
+	}
+
+	if snapshot.General.StorageCriticalSpacePercent <= 0 {
+		snapshot.General.StorageCriticalSpacePercent = 5
 	}
 
 	if snapshot.General.PhotoScanHours <= 0 {
@@ -955,6 +972,86 @@ var (
 )
 
 // checkExports reports exports whose settings don't fit together.
+// checkBackups reports backup targets without a remote, with negative day
+// counts or unknown media groups.
+// checkConversions reports conversion templates without a usable name,
+// kind or arguments, and names a kind has twice.
+func checkConversions(config *MainConfig, c *issueCollector) {
+	seen := map[string]bool{}
+
+	for i := range config.Conversion {
+		t := &config.Conversion[i]
+		key := "conversion|" + strings.ToLower(t.Kind+"|"+t.Name)
+
+		bad := func(format string, args ...any) {
+			c.addf(key+"|"+format, "conversion '"+t.Name+"': "+format, args...)
+		}
+
+		switch {
+		case !conversionName.MatchString(t.Name):
+			bad("name must be letters, digits, _ or - (entry %d)", i)
+		case seen[key]:
+			bad("the %s template is there twice, only the first is used", t.Kind)
+		}
+
+		seen[key] = true
+
+		if t.Kind != "video" && t.Kind != "audio" && t.Kind != "image" {
+			bad("kind must be video, audio or image, not '%s'", t.Kind)
+		}
+
+		if strings.TrimSpace(t.Args) == "" {
+			bad("ffmpeg_args is empty")
+		}
+
+		if t.Kind != "video" && !strings.HasPrefix(t.Extension, ".") {
+			bad("extension must start with a dot, e.g. .flac or .jpg")
+		}
+	}
+}
+
+// conversionName is what a conversion template may be called.
+var conversionName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+func checkBackups(config *MainConfig, c *issueCollector) {
+	groups := map[string]bool{}
+
+	for _, m := range []struct {
+		items  []MediaTypeConfig
+		prefix string
+	}{
+		{config.Media.Movies, "movie_"}, {config.Media.Series, "serie_"}, {config.Media.Books, "book_"},
+		{config.Media.AudioBooks, "audiobook_"}, {config.Media.Music, "music_"}, {config.Media.Comics, ComicPrefix},
+	} {
+		for i := range m.items {
+			groups[strings.ToLower(m.prefix+m.items[i].Name)] = true
+		}
+	}
+
+	for i := range config.Backup {
+		b := &config.Backup[i]
+		key := "backup|" + strings.ToLower(b.Name)
+
+		bad := func(format string, args ...any) {
+			c.addf(key+"|"+format, "backup '"+b.Name+"': "+format, args...)
+		}
+
+		if b.Enabled && strings.TrimSpace(b.Remote) == "" {
+			bad("remote is empty")
+		}
+
+		if b.CopyAfterDays < 0 || b.RemoveLocalAfterDays < 0 {
+			bad("copy_after_days and remove_local_after_days must be 0 or more")
+		}
+
+		for _, g := range b.MediaGroups {
+			if !groups[strings.ToLower(g)] {
+				bad("media group %q doesn't exist (movie_, serie_, music_, audiobook_, book_ or comic groups)", g)
+			}
+		}
+	}
+}
+
 func checkExports(config *MainConfig, c *issueCollector) {
 	list := func(name string) *ListsConfig {
 		for i := range config.Lists {
@@ -1001,9 +1098,24 @@ func checkExports(config *MainConfig, c *issueCollector) {
 			}
 		}
 
+		if e.FilterRating != "" {
+			if _, _, ok := ExportRatingRange(e.FilterRating); !ok {
+				bad("filter_rating %q must be a range of ratings (5.5-9, 7-, -6)", e.FilterRating)
+			}
+
+			if e.MediaType == "music" {
+				bad("filter_rating: music has no rating")
+			}
+		}
+
+		if e.FilterRatingBy != "" && e.FilterRatingBy != "user" && e.FilterRatingBy != "site" {
+			bad("filter_rating_by must be user, site or empty, not %q", e.FilterRatingBy)
+		}
+
 		if e.Source != "database" && e.Source != "media_lists" &&
 			(len(e.FilterGenres) > 0 || len(e.FilterYears) > 0 ||
-				e.FilterWatched != "" || len(e.FilterFolders) > 0 || len(e.FilterPeople) > 0) {
+				e.FilterWatched != "" || len(e.FilterFolders) > 0 || len(e.FilterPeople) > 0 ||
+				e.FilterRating != "") {
 			bad("the filters apply to the database and media_lists sources only")
 		}
 
@@ -1064,7 +1176,9 @@ func checkExports(config *MainConfig, c *issueCollector) {
 			}
 
 		case "csv", "json", "letterboxd", "m3u", "pls":
-			if e.TargetFile == "" {
+			// A playlist only for the accounts' Exports tab writes no file.
+			forAccountsOnly := e.ForAccounts && !e.Enabled && (e.Target == "m3u" || e.Target == "pls")
+			if e.TargetFile == "" && !forAccountsOnly {
 				bad("the %s target needs target_file", e.Target)
 			}
 
@@ -1172,6 +1286,34 @@ func recordOtherUses(cfg *MainConfig, snapshot *ConfigSnapshot, refs *refResolve
 			withField(e, "target_list"),
 		)
 	}
+}
+
+// ExportRatingRange reads a filter_rating range: "5.5-9", "7-" (from),
+// "-6" (up to) or one rating ("8"); 0 is an open end. A decimal comma
+// counts as a point.
+func ExportRatingRange(v string) (from, to float64, ok bool) {
+	v = strings.TrimSpace(v)
+
+	a, b, isRange := strings.Cut(v, "-")
+	if !isRange {
+		b = a
+	}
+
+	rating := func(s string) (float64, bool) {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return 0, isRange
+		}
+
+		f, err := strconv.ParseFloat(strings.Replace(s, ",", ".", 1), 64)
+
+		return f, err == nil && f >= 0 && f <= 10
+	}
+
+	from, okA := rating(a)
+	to, okB := rating(b)
+
+	return from, to, okA && okB && (from > 0 || to > 0) && (from == 0 || to == 0 || from <= to)
 }
 
 // ExportYearRange reads a filter_years entry: a year (2005), a range

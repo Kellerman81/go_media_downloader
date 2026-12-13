@@ -367,7 +367,7 @@ func nowPlayingList() []nowPlaying {
 	return out
 }
 
-// HandlePlayerProgress takes the player's position (/admin/library/play/progress:
+// HandlePlayerProgress takes the player's position (/library/play/progress:
 // sid, kind, id, pos, dur, state, title, quality) and answers whether to
 // stop (an admin stopped it, with a message).
 func HandlePlayerProgress(c *gin.Context) {
@@ -432,6 +432,14 @@ type playReport struct {
 	// Passive: the player reports no progress (Subsonic apps): Now Playing
 	// shows it for the file's length, the position estimated.
 	Passive bool
+	// Listened: seconds played since the last report, as the app counts
+	// them (Audiobookshelf); 0 measures the time between the reports.
+	Listened float64
+	// Shared: a share link's player, whose visitors all play under one
+	// name: every play is a new one (no continuing another visitor's).
+	// OnPlay runs when a play counts.
+	Shared bool
+	OnPlay func()
 }
 
 // errForeignSID: the player session belongs to another account.
@@ -466,9 +474,14 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 	delta := 0.0
 	if state == "start" || p.Kind != r.Kind || p.ID != id {
 		p.Started, p.played, p.counted, p.session = now, 0, false, 0
-	} else if p.lastState == "start" || p.lastState == "play" {
+	} else if r.Listened == 0 && (p.lastState == "start" || p.lastState == "play") {
 		delta = min(now.Sub(p.lastAt), maxReportGap).Seconds()
 
+		p.played += delta
+	}
+
+	if r.Listened > 0 {
+		delta = min(r.Listened, maxReportGap.Seconds())
 		p.played += delta
 	}
 
@@ -485,7 +498,7 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 
 	// Playing on in an unfinished file continues that play: no new one.
 	fid := uint(r.FileID)
-	resumed := newPlay && database.ContinuesPlay(user, r.Kind, &fid)
+	resumed := newPlay && !r.Shared && database.ContinuesPlay(user, r.Kind, &fid)
 
 	switch {
 	case newPlay:
@@ -507,6 +520,10 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 	}
 
 	nowPlayingMu.Unlock()
+
+	if newPlay && r.OnPlay != nil {
+		r.OnPlay()
+	}
 
 	if state == "end" && dur > 0 {
 		pos = dur
@@ -548,14 +565,14 @@ func NowPlayingPage(c *gin.Context) {
 		),
 		html.Div(
 			html.ID("nowPlaying"),
-			hx.Get("/api/admin/nowplaying/list"),
+			hx.Get("/admin/nowplaying/list"),
 			hx.Trigger("load, every 5s"),
 			hx.Swap("innerHTML"),
 		),
 		// The play history and viewing stats of the Statistics page, loaded once.
 		html.Div(
 			html.Class("mt-4"),
-			hx.Get("/api/admin/statistics/plays"),
+			hx.Get("/admin/statistics/plays"),
 			hx.Trigger("load"),
 			hx.Swap("innerHTML"),
 			html.P(
@@ -654,7 +671,7 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 			html.Td(html.Form(
 				html.Class("d-flex gap-1"),
 				hx.Post(
-					"/api/admin/nowplaying/stop",
+					"/admin/nowplaying/stop",
 				),
 				hx.Headers(wizardCSRFHeader(csrf)),
 				hx.Target("#nowPlaying"),
@@ -738,7 +755,7 @@ func twoDigits(n int) string {
 const maxSettingsBytes = 64 << 10
 
 // HandleAccountSettings stores the account's web UI settings, a JSON
-// object (/admin/account/settings).
+// object (/account/settings).
 func HandleAccountSettings(c *gin.Context) {
 	body, err := io.ReadAll(io.LimitReader(c.Request.Body, maxSettingsBytes+1))
 

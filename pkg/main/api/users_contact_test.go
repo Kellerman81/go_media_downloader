@@ -111,8 +111,8 @@ func TestAccountContact(t *testing.T) {
 		t.Error("not deleted")
 	}
 
-	if !accessOf(withSession(bea)).allowsPath(http.MethodPost, "/api/admin/account/contact") ||
-		accessOf(withSession(bea)).allowsPath(http.MethodGet, "/api/admin/messages") {
+	if !accessOf(withSession(bea)).allowsPath(http.MethodPost, "/account/contact") ||
+		accessOf(withSession(bea)).allowsPath(http.MethodGet, "/admin/messages") {
 		t.Error("access: accounts may write but not read the messages")
 	}
 }

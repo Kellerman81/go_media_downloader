@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -1504,10 +1505,37 @@ func TestFileCleanupKeepsLibraryCompanions(t *testing.T) {
 	}
 }
 
+func TestMergeChecks(t *testing.T) {
+	library := &config.PathsConfig{AllowedLanguages: []string{"de"}, DeleteWrongRuntime: true}
+	imp := &config.PathsConfig{
+		AllowedLanguages:     []string{"en"},
+		MaxRuntimeDifference: 10,
+		DetectAudioLanguage:  true,
+		AudioLanguageSource:  "whisper",
+	}
+
+	got := mergeChecks(library, imp)
+	want := pathChecks{
+		allowedLanguages:     []string{"de"},
+		audioLanguageSource:  "whisper",
+		maxRuntimeDifference: 10,
+		deleteWrongRuntime:   true,
+		detectAudioLanguage:  true,
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("library and import path: got %+v, want %+v", got, want)
+	}
+
+	if got := mergeChecks(&config.PathsConfig{}, imp); !slices.Equal(got.allowedLanguages, []string{"en"}) {
+		t.Errorf("languages only on the import path: got %v", got.allowedLanguages)
+	}
+}
+
 func TestRuntimeMismatch(t *testing.T) {
 	s := &Organizer{
-		Cfgp:          &config.MediaTypeConfig{IsType: config.MediaTypeMovie},
-		targetpathCfg: &config.PathsConfig{MaxRuntimeDifference: 15},
+		Cfgp:   &config.MediaTypeConfig{IsType: config.MediaTypeMovie},
+		checks: pathChecks{maxRuntimeDifference: 15},
 	}
 
 	m := &database.ParseInfo{Runtime: 208 * 60}
@@ -1529,7 +1557,7 @@ func TestRuntimeMismatch(t *testing.T) {
 		t.Error("rejected with check_runtime off")
 	}
 
-	s.targetpathCfg.MaxRuntimeDifference = 0
+	s.checks.maxRuntimeDifference = 0
 	if _, _, wrong := s.runtimeMismatch(m, 207, true); !wrong {
 		t.Error("without a tolerance any difference must be rejected")
 	}
@@ -1616,10 +1644,7 @@ func TestValidateAudiobookLanguage(t *testing.T) {
 	org := func(deleteWrong bool, allowed ...string) *Organizer {
 		return &Organizer{
 			deletewronglanguage: deleteWrong,
-			targetpathCfg: &config.PathsConfig{
-				AllowedLanguages:    allowed,
-				AllowedLanguagesLen: len(allowed),
-			},
+			checks:              pathChecks{allowedLanguages: allowed},
 		}
 	}
 
@@ -1797,5 +1822,42 @@ func TestSortBookFilesBestFirst(t *testing.T) {
 		want,
 	) {
 		t.Errorf("order %q, want %q", files, want)
+	}
+}
+
+// TestSkipDisallowedAlbum: an album folder is disallowed by its path or a
+// file in it; delete_disallowed deletes it, never the import folder.
+func TestSkipDisallowedAlbum(t *testing.T) {
+	dl := t.TempDir()
+	clean, bad, named := filepath.Join(dl, "Artist - Album"), filepath.Join(dl, "Artist - Other"), filepath.Join(dl, "Artist - Live SAMPLE")
+	for _, f := range []string{
+		filepath.Join(clean, "01.flac"), filepath.Join(bad, "01.flac"), filepath.Join(bad, "promo.sample.txt"), filepath.Join(named, "01.flac"),
+	} {
+		_ = os.MkdirAll(filepath.Dir(f), 0o755)
+		_ = os.WriteFile(f, []byte("x"), 0o644)
+	}
+
+	s := &Organizer{sourcepathCfg: &config.PathsConfig{Path: dl, Disallowed: []string{"sample"}}}
+	if s.skipDisallowedAlbum(clean) || !s.skipDisallowedAlbum(bad) || !s.skipDisallowedAlbum(named) {
+		t.Fatal("disallowed check")
+	}
+	if _, err := os.Stat(bad); err != nil {
+		t.Error("deleted without delete_disallowed")
+	}
+
+	s.sourcepathCfg.DeleteDisallowed = true
+	s.skipDisallowedAlbum(bad)
+	if _, err := os.Stat(bad); err == nil {
+		t.Error("disallowed album not deleted")
+	}
+	if _, err := os.Stat(clean); err != nil {
+		t.Error("allowed album deleted")
+	}
+
+	// The import folder itself is never deleted, even when it matches.
+	s.sourcepathCfg.Path = named
+	s.skipDisallowedAlbum(named)
+	if _, err := os.Stat(named); err != nil {
+		t.Error("the import folder was deleted")
 	}
 }

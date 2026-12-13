@@ -5,6 +5,7 @@
 package igdb
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -129,6 +131,10 @@ type Game struct {
 	Summary   string
 	CoverID   string
 	Platforms []int // IGDB platform ids
+	// SystemYear is the year of the first release on the searched
+	// platforms (0: no platforms searched or no release date there); later
+	// than Year for re-releases (Virtual Console, ports).
+	SystemYear int
 }
 
 type gameJSON struct {
@@ -138,6 +144,10 @@ type gameJSON struct {
 	FirstReleaseDate int64         `json:"first_release_date"`
 	Cover            gameJSONCover `json:"cover"`
 	Platforms        []int         `json:"platforms"`
+	ReleaseDates     []struct {
+		Platform int   `json:"platform"`
+		Date     int64 `json:"date"`
+	} `json:"release_dates"`
 }
 
 // gameJSONCover is the Cover part of gameJSON.
@@ -153,7 +163,7 @@ func (c *Client) Search(
 	limit int,
 ) ([]Game, error) {
 	body, err := c.query(ctx, "/games", searchQuery(name, platforms, limit,
-		"name,summary,first_release_date,cover.image_id,platforms"))
+		"name,summary,first_release_date,cover.image_id,platforms,release_dates.platform,release_dates.date"))
 	if err != nil {
 		return nil, err
 	}
@@ -174,17 +184,51 @@ func (c *Client) Search(
 		out = append(
 			out,
 			Game{
-				ID:        g.ID,
-				Name:      g.Name,
-				Year:      year,
-				Summary:   g.Summary,
-				CoverID:   g.Cover.ImageID,
-				Platforms: g.Platforms,
+				ID:         g.ID,
+				Name:       g.Name,
+				Year:       year,
+				Summary:    g.Summary,
+				CoverID:    g.Cover.ImageID,
+				Platforms:  g.Platforms,
+				SystemYear: systemYear(g, platforms),
 			},
 		)
 	}
 
+	// Games first released on the system before the re-releases of older
+	// ones (IGDB lists a 1986 game under Wii U for its Virtual Console
+	// release); the search's order within both.
+	slices.SortStableFunc(out, func(a, b Game) int {
+		return cmp.Compare(rerelease(a), rerelease(b))
+	})
+
 	return out, nil
+}
+
+// systemYear is the year of a game's first release on one of platforms.
+func systemYear(g gameJSON, platforms []int) int {
+	var first int64
+
+	for _, r := range g.ReleaseDates {
+		if r.Date > 0 && slices.Contains(platforms, r.Platform) && (first == 0 || r.Date < first) {
+			first = r.Date
+		}
+	}
+
+	if first == 0 {
+		return 0
+	}
+
+	return time.Unix(first, 0).UTC().Year()
+}
+
+// rerelease is 1 for a game that came to the searched system after its first release.
+func rerelease(g Game) int {
+	if g.SystemYear > g.Year && g.Year > 0 {
+		return 1
+	}
+
+	return 0
 }
 
 // searchQuery is an Apicalypse search of a name with the fields, on one of

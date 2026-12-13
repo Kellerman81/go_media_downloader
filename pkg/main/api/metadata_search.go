@@ -158,7 +158,7 @@ func MetadataSearchPage(c *gin.Context) {
 			links = append(links, pageTab{
 				icon:   tab.Icon,
 				label:  t(tab.Label),
-				href:   "/api/admin/metadata-search?type=" + tab.Key,
+				href:   "/metadata-search?type=" + tab.Key,
 				active: tab.Key == active.Key,
 			})
 		}
@@ -1374,6 +1374,13 @@ func AddMovieToDatabase(c *gin.Context) {
 		metadata.SaveMovieExtras(newMovie, movieDetails)
 	} else {
 		dbMovieID = movieExists[0]
+
+		// A row found by its IMDb id gets the TMDB id it lacked.
+		database.ExecN(
+			"UPDATE dbmovies SET moviedb_id = ? WHERE id = ? AND (moviedb_id IS NULL OR moviedb_id = 0)",
+			&tmdbID,
+			&dbMovieID,
+		)
 	}
 
 	// Check if movie is already in the specified list
@@ -2045,7 +2052,7 @@ document.getElementById('movieSearchForm').addEventListener('submit', function(e
 	const resultsDiv = document.getElementById('movieSearchResults');
 	resultsDiv.innerHTML = '<div class="text-center p-4"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">' + _t('Loading...') + '</span></div><p class="mt-2">' + _t('Searching movies...') + '</p></div>';
 
-	fetch('/api/admin/search/movies', {
+	fetch('/search/movies', {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/x-www-form-urlencoded',
@@ -2089,7 +2096,7 @@ function addMovieToDatabase(tmdbId, listName, qualityProfile, button, title, yea
 	button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>' + _t('Adding...');
 	button.disabled = true;
 
-	fetch('/api/admin/add/movie', {
+	fetch('/add/movie', {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/x-www-form-urlencoded',
@@ -2135,7 +2142,7 @@ document.getElementById('movieManualForm').addEventListener('submit', function(e
 	submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>' + _t('Adding...');
 	submitBtn.disabled = true;
 
-	fetch('/api/admin/add/movie/manual', {
+	fetch('/add/movie/manual', {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/x-www-form-urlencoded',
@@ -2192,7 +2199,7 @@ document.getElementById('seriesSearchForm').addEventListener('submit', function(
 	const resultsDiv = document.getElementById('seriesSearchResults');
 	resultsDiv.innerHTML = '<div class="text-center p-4"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">' + _t('Loading...') + '</span></div><p class="mt-2">' + _t('Searching series...') + '</p></div>';
 
-	fetch('/api/admin/search/series', {
+	fetch('/search/series', {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/x-www-form-urlencoded',
@@ -2229,7 +2236,7 @@ function addSeriesToDatabase(tmdbId, listName, qualityProfile, button, title, ye
 	button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>' + _t('Adding...');
 	button.disabled = true;
 
-	fetch('/api/admin/add/series', {
+	fetch('/add/series', {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/x-www-form-urlencoded',
@@ -2275,7 +2282,7 @@ document.getElementById('seriesManualForm').addEventListener('submit', function(
 	submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>' + _t('Adding...');
 	submitBtn.disabled = true;
 
-	fetch('/api/admin/add/series/manual', {
+	fetch('/add/series/manual', {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/x-www-form-urlencoded',

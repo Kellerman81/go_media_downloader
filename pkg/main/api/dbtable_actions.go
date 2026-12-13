@@ -48,7 +48,7 @@ const (
 func filesAction(filesTable, idColumn string) rowAction {
 	return rowAction{
 		Label: "View Files", Icon: "fa-file", Color: colorFiles, Kind: actionNavigate,
-		URL:  "/api/admin/database/" + filesTable + "?filter-" + idColumn + "={id}",
+		URL:  "/admin/database/" + filesTable + "?filter-" + idColumn + "={id}",
 		Help: "Files: View associated files",
 	}
 }
@@ -56,7 +56,7 @@ func filesAction(filesTable, idColumn string) rowAction {
 func subTableAction(label, target, filterColumn string) rowAction {
 	return rowAction{
 		Label: label, Icon: "fa-list", Color: colorList, Kind: actionNavigate,
-		URL:  "/api/admin/database/" + target + "?filter-" + filterColumn + "={id}",
+		URL:  "/admin/database/" + target + "?filter-" + filterColumn + "={id}",
 		Help: "List: " + label,
 	}
 }
@@ -329,7 +329,7 @@ const tableScript = `
 	}
 
 	function idLink(target, value) {
-		return '<a href="/api/admin/database/' + target + '?id=' + encodeURIComponent(value) + '" class="id-link" title="View in ' + target + ' table">' + esc(value) + '</a>';
+		return '<a href="/admin/database/' + target + '?id=' + encodeURIComponent(value) + '" class="id-link" title="View in ' + target + ' table">' + esc(value) + '</a>';
 	}
 
 	function columnIndex(alias) {
@@ -384,7 +384,7 @@ const tableScript = `
 		processing: true,
 		serverSide: true,
 		// The page, search and sort of DataTables plus the custom filters
-		// (/api/admin/tablejson: draw, start, length, search[value],
+		// (/admin/tablejson: draw, start, length, search[value],
 		// order[0][column], order[0][dir], filter-*).
 		ajax: function(data, callback) {
 			var params = new URLSearchParams();
@@ -416,7 +416,7 @@ const tableScript = `
 			$.ajax({
 				dataType: 'json',
 				type: 'POST',
-				url: '/api/admin/tablejson/' + encodeURIComponent(cfg.table),
+				url: '/admin/tablejson/' + encodeURIComponent(cfg.table),
 				data: params.toString(),
 				contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
 				headers: { 'X-CSRF-Token': cfg.csrf },
@@ -492,31 +492,52 @@ const tableScript = `
 
 	$(document).on('click', '.btn-row-edit', function() {
 		var id = $(this).data('id');
-		$('#editFormModal .modal-body').html('<div class="text-center"><div class="spinner-border" role="status"><span class="sr-only">Loading...</span></div><p class="mt-2">Loading edit form...</p></div>');
+		var body = document.getElementById('modal-body-content');
+		body.innerHTML = '<div class="text-center"><div class="spinner-border" role="status"><span class="sr-only">Loading...</span></div><p class="mt-2">Loading edit form...</p></div>';
 		$.ajax({
-			url: '/api/admin/tableedit/' + encodeURIComponent(cfg.table) + '/' + encodeURIComponent(id),
-			type: 'GET',
-			headers: { 'X-CSRF-Token': $('input[name="csrf_token"]').val() || '' }
+			url: '/admin/tableedit/' + encodeURIComponent(cfg.table) + '/' + encodeURIComponent(id),
+			type: 'GET'
 		})
 			.done(function(data) {
-				$('#editFormModal .modal-body').html(data);
-				setTimeout(function() {
-					if (window.initSelect2Global) {
-						window.initSelect2Global();
-					}
-				}, 100);
+				$(body).html(data);
+				window.initChoicesGlobal(body);
 			})
 			.fail(function(xhr, status, error) {
 				var msg = 'Error loading form: ' + esc(error) + (xhr.status ? ' (HTTP ' + xhr.status + ')' : '');
-				$('#editFormModal .modal-body').html('<div class="alert alert-danger">' + msg + '</div>');
+				body.innerHTML = '<div class="alert alert-danger">' + msg + '</div>';
 			});
+	});
+
+	$(document).on('submit', '#addRecordModal form.edit-form-modern, #editFormModal form.edit-form-modern', function(e) {
+		e.preventDefault();
+		var form = this;
+		var submit = form.querySelector('button[type="submit"]');
+		if (submit.disabled) { return; }
+		submit.disabled = true;
+		fetch(form.action, {
+			method: 'POST',
+			body: new URLSearchParams(new FormData(form)),
+			headers: {'X-CSRF-Token': form.elements.namedItem('csrf_token').value}
+		}).then(function(response) {
+			return response.json().then(function(data) {
+				if (!response.ok || !data.success) { throw new Error(data.error || ('HTTP ' + response.status)); }
+			});
+		}).then(function() {
+			bootstrap.Modal.getOrCreateInstance(form.closest('.modal')).hide();
+			oTable.ajax.reload(null, false);
+			showToaster('success', _t('Saved'));
+		}).catch(function(error) {
+			showToaster('error', _t('Saving failed: ') + error.message);
+		}).finally(function() {
+			submit.disabled = false;
+		});
 	});
 
 	$(document).on('click', '.btn-row-delete', function() {
 		var id = $(this).data('id');
 		confirmAction('Please confirm', '⚠️ Are you sure you want to permanently delete this record?\n\nThis action cannot be undone.', function() {
 			$.ajax({
-				url: '/api/admin/table/' + encodeURIComponent(cfg.table) + '/delete/' + encodeURIComponent(id),
+				url: '/admin/table/' + encodeURIComponent(cfg.table) + '/delete/' + encodeURIComponent(id),
 				type: 'POST',
 				headers: { 'X-CSRF-Token': $('input[name="csrf_token"]').val() || '' },
 				success: function() {

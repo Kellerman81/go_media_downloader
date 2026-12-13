@@ -276,7 +276,7 @@ func renderUserRequests(username string) gomponents.Node {
 				gomponents.If(r.EntryID == 0, gomponents.Text(orDash(r.Title))),
 				gomponents.If(r.EntryID != 0, html.A(
 					html.Href(
-						"/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
+						"/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
 					),
 					gomponents.Text(orDash(r.Title)),
 				)),

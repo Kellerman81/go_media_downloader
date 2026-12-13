@@ -629,7 +629,6 @@ func addBookToDatabase(
 			Str("book", book.Title).
 			Uint("id", dbbookID).
 			Msg("Added book to database")
-		NotifyAdded(cfgp, providers.EventAddedToDB, "", dbbookID)
 
 		if config.GetSettingsGeneral().UseMediaCache {
 			database.AppendCacheThreeString(
@@ -645,56 +644,11 @@ func addBookToDatabase(
 		}
 	}
 
-	// Add authors to the database and create relationships
-	// First add authors from the book result
-	for idx, author := range book.Authors {
-		if author == "" {
-			continue
-		}
-
-		authorID := AddOrGetAuthor(author)
-		if authorID <= 0 {
-			continue
-		}
-
-		// Check if relationship already exists
-		var existingRelation uint
-
-		database.Scanrowsdyn(false,
-			"SELECT id FROM dbbook_authors WHERE dbbook_id = ? AND dbauthor_id = ?",
-			&existingRelation, &dbbookID, &authorID)
-
-		if existingRelation == 0 {
-			_, _ = database.ExecNid(
-				`INSERT INTO dbbook_authors (dbbook_id, dbauthor_id, role, position)
-					 VALUES (?, ?, 'author', ?)`,
-				&dbbookID, &authorID, &idx,
-			)
-		}
+	if err := LinkBookAuthors(dbbookID, book.Authors, authorName); err != nil {
+		return err
 	}
-
-	// Attribute authorName only when the result carries no author at all
-	// (e.g. Goodreads author-book listings); never add it to a book that names
-	// different authors.
-	if authorName != "" {
-		if len(book.Authors) == 0 {
-			authorID := AddOrGetAuthor(authorName)
-			if authorID > 0 {
-				var existingRelation uint
-
-				database.Scanrowsdyn(false,
-					"SELECT id FROM dbbook_authors WHERE dbbook_id = ? AND dbauthor_id = ?",
-					&existingRelation, &dbbookID, &authorID)
-
-				if existingRelation == 0 {
-					_, _ = database.ExecNid(
-						`INSERT INTO dbbook_authors (dbbook_id, dbauthor_id, role, position)
-						 VALUES (?, ?, 'author', ?)`,
-						&dbbookID, &authorID, len(book.Authors),
-					)
-				}
-			}
-		}
+	if existingID == 0 {
+		NotifyAdded(cfgp, providers.EventAddedToDB, "", dbbookID)
 	}
 
 	// Add alternate title if subtitle exists
@@ -1168,6 +1122,10 @@ func importAndMergeAudiobook(
 		merged.Series = initial.Series
 		merged.SeriesName = initial.SeriesName
 		merged.SeriesPosition = initial.SeriesPosition
+		// Audible's search fills only Series; the save writes SeriesName.
+		if merged.SeriesName == "" {
+			merged.SeriesName = initial.Series
+		}
 		merged.Duration = initial.Duration
 		merged.RuntimeMinutes = initial.RuntimeMinutes
 		merged.ReleaseDate = initial.ReleaseDate
@@ -1258,6 +1216,10 @@ func mergeAudiobookDetails(target, source *apiexternal_v2.AudiobookDetails) {
 	// Series information
 	if target.Series == "" && source.Series != "" {
 		target.Series = source.Series
+	}
+
+	if target.SeriesName == "" && source.SeriesName != "" {
+		target.SeriesName = source.SeriesName
 	}
 
 	if target.SeriesASIN == "" && source.SeriesASIN != "" {
@@ -1453,42 +1415,76 @@ func importSingleAudiobook(
 	return logger.ErrNotFound
 }
 
+// LinkBookAuthors fills the primary author and records any additional authors.
+// An existing primary author or existing author order takes precedence.
+func LinkBookAuthors(bookID uint, names []string, fallback string) error {
+	ids := make([]uint, 0, len(names))
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		id := AddOrGetAuthor(name)
+		if id == 0 {
+			return logger.ErrNotFound
+		}
+		ids = append(ids, id)
+	}
+	var primary any
+	if len(ids) > 0 {
+		primary = ids[0]
+	} else if fallback = strings.TrimSpace(fallback); fallback != "" {
+		id := AddOrGetAuthor(fallback)
+		if id == 0 {
+			return logger.ErrNotFound
+		}
+		primary = id
+	}
+	return database.ExecNTx(func(exec func(string, ...any) error) error {
+		if err := exec(`UPDATE dbbooks SET dbauthor_id = COALESCE(
+			(SELECT dbauthor_id FROM dbbook_authors WHERE dbbook_id = ? AND dbauthor_id > 0 ORDER BY position, id LIMIT 1), ?)
+			WHERE id = ? AND COALESCE(dbauthor_id, 0) = 0`, bookID, primary, bookID); err != nil {
+			return err
+		}
+		if err := exec(`INSERT INTO dbbook_authors (dbbook_id, dbauthor_id, role, position)
+			SELECT b.id, b.dbauthor_id, 'author', 0 FROM dbbooks b WHERE b.id = ? AND b.dbauthor_id > 0
+			AND NOT EXISTS (SELECT 1 FROM dbbook_authors a WHERE a.dbbook_id = b.id AND a.dbauthor_id = b.dbauthor_id)`, bookID); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := exec(`INSERT INTO dbbook_authors (dbbook_id, dbauthor_id, role, position)
+				SELECT ?, ?, 'author', (SELECT COALESCE(MAX(position), -1) + 1 FROM dbbook_authors WHERE dbbook_id = ?)
+				WHERE NOT EXISTS (SELECT 1 FROM dbbook_authors WHERE dbbook_id = ? AND dbauthor_id = ?)`, bookID, id, bookID, bookID, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // AddOrGetAuthor finds an existing author by name or creates a new one.
 // Returns the author ID.
 func AddOrGetAuthor(authorName string) uint {
+	authorName = strings.TrimSpace(authorName)
 	if authorName == "" {
 		return 0
 	}
 
-	// Check if author already exists
-	var authorID uint
-
 	authorSlug := logger.StringToSlugCached(authorName)
-	database.Scanrowsdyn(
-		false,
-		"SELECT id FROM dbauthors WHERE name = ? COLLATE NOCASE OR slug = ?",
-		&authorID,
-		authorName,
-		&authorSlug,
-	)
-
-	if authorID > 0 {
-		return authorID
+	const lookup = "SELECT id FROM dbauthors WHERE name = ? COLLATE NOCASE OR slug = ? ORDER BY id LIMIT 1"
+	if id := database.Getdatarow[uint](false, lookup, &authorName, &authorSlug); id > 0 {
+		return id
 	}
 
-	// Insert new author
-	result, err := database.ExecNid(
-		`INSERT INTO dbauthors (name, slug) VALUES (?, ?)`,
-		authorName,
-		&authorSlug,
-	)
-	if err != nil {
+	// Several selected books by the same author can be added simultaneously.
+	if err := database.ExecNErr(`INSERT INTO dbauthors (name, slug)
+		SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM dbauthors WHERE name = ? COLLATE NOCASE OR slug = ?)`,
+		&authorName, &authorSlug, &authorName, &authorSlug); err != nil {
 		logger.Logtype("error", 1).Err(err).Str("author", authorName).Msg("Failed to insert author")
-
 		return 0
 	}
 
-	return logger.Int64ToUint(result)
+	return database.Getdatarow[uint](false, lookup, &authorName, &authorSlug)
 }
 
 // AddOrGetNarrator finds an existing narrator by name or creates a new one.

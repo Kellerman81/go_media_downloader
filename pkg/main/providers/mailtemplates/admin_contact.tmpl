@@ -1,0 +1,14 @@
+{{- /* To the admins: an account wrote a message (My Account). Fields: .User .Reason (what it is about) .Text (the message, shortened) .Link (the Inbox) .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}message from {{.User}}: {{.Reason}}{{end}}
+
+{{define "text"}}{{.User}} wrote ({{.Reason}}):
+
+{{.Text}}{{if .Link}}
+
+Answer in the Inbox: {{.Link}}{{end}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#6f42c1">Message</span></p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Reason}}</p>
+<p style="margin:0 0 8px">{{.User}} wrote:</p>
+<div style="margin:0 0 20px;padding:8px 12px;border-left:4px solid #dee2e6;white-space:pre-line">{{.Text}}</div>
+{{if .Link}}<p style="margin:0"><a href="{{.Link}}" style="display:inline-block;background:#3b7ddd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">Answer in the Inbox</a></p>{{end}}{{end}}

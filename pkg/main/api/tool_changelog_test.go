@@ -178,8 +178,8 @@ func TestBuildSummary(t *testing.T) {
 	_ = renderBuildFooter(true).Render(&admin)
 	_ = renderBuildFooter(false).Render(&user)
 
-	if !strings.Contains(admin.String(), "/api/admin/changelog") ||
-		strings.Contains(user.String(), "/api/admin/changelog") {
+	if !strings.Contains(admin.String(), "/admin/changelog") ||
+		strings.Contains(user.String(), "/admin/changelog") {
 		t.Errorf("changelog link only for admins: %s | %s", admin.String(), user.String())
 	}
 }

@@ -26,6 +26,18 @@ func TestExtractASINFromPath(t *testing.T) {
 	}
 }
 
+func TestParseFileStripsAdditionalVideoExtensions(t *testing.T) {
+	for _, ext := range []string{".3gp", ".asf", ".f4v", ".hevc", ".m2v", ".mjpeg"} {
+		t.Run(ext, func(t *testing.T) {
+			parsed := ParseFile("Sample Movie"+ext, false, false, nil, -1)
+			defer parsed.Close()
+			if parsed.Title != "Sample Movie" {
+				t.Fatalf("title = %q", parsed.Title)
+			}
+		})
+	}
+}
+
 func TestVideoParser_Parse_Movies(t *testing.T) {
 	vp := NewVideoParser()
 

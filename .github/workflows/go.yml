@@ -13,7 +13,37 @@ env:
 
 jobs:
 
+  # The tests of all four modules. pkg/main reads the migrations and the
+  # translations from its own schema/ and static/, which only exist at the
+  # repo root here. ffmpeg, flac and rclone are what the app uses at runtime
+  # (photo, player, tagging and cloud backup tests). Tests that need a real install's database,
+  # LAN services or API keys skip themselves; the provider tests start
+  # pkg/mockserver.
+  test:
+    runs-on: ubuntu-latest
+    container: golang:trixie
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install ffmpeg, flac and rclone
+      run: |
+        apt-get update
+        apt-get install -y ffmpeg flac rclone
+
+    - name: Test pkg/main
+      run: |
+        cp -r schema pkg/main/schema
+        cp -r static pkg/main/static
+        cd pkg/main && go test ./...
+
+    - name: Test pkg/imdb, pkg/player and pkg/mockserver
+      run: |
+        for m in imdb player mockserver; do (cd pkg/$m && go test ./...) || exit 1; done
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     outputs:
       VERSION: ${{ steps.version.outputs.VERSION }}
@@ -21,7 +51,7 @@ jobs:
       GITHASH: ${{ steps.version.outputs.GITHASH }}
       DATE: ${{ steps.version.outputs.DATE }}
 
-    # Same Go image as the Dockerfile.trixie builder. The binaries are pure Go
+    # Same Go image as the Dockerfile builder. The binaries are pure Go
     # (CGO_ENABLED=0 in the Makefile), so they don't depend on its C library.
     container: golang:trixie
 

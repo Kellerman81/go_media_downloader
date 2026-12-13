@@ -146,6 +146,13 @@ func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 				{Name: "FilterYears", Type: "array", Value: configv.FilterYears},
 				{Name: "FilterPeople", Type: "array", Value: configv.FilterPeople},
 				{Name: "FilterFolders", Type: "array", Value: configv.FilterFolders},
+				{Name: "FilterRating", Type: "text", Value: configv.FilterRating},
+				{
+					Name:    "FilterRatingBy",
+					Type:    "select",
+					Value:   configv.FilterRatingBy,
+					Options: sel("", "user", "site"),
+				},
 				{
 					Name:    "FilterWatched",
 					Type:    "select",
@@ -177,6 +184,7 @@ func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 					Options: sel(config.ExportPathStyles...),
 				},
 				{Name: "PlaylistPerFolder", Type: "checkbox", Value: configv.PlaylistPerFolder},
+				{Name: "ForAccounts", Type: "checkbox", Value: configv.ForAccounts},
 				{Name: "PlaylistName", Type: "text", Value: configv.PlaylistName},
 				{Name: "JellyfinUser", Type: "text", Value: configv.JellyfinUser},
 			}, group, comments, displayNames, accordionID),
@@ -192,15 +200,15 @@ func renderExportConfig(configv []config.ExportConfig, csrfToken string) gompone
 			Icon:           "file-export",
 			FormContainer:  "exportContainer",
 			AddButtonText:  "Add Export",
-			AddEndpoint:    "/api/manage/export/form",
-			SubmitEndpoint: "/api/admin/config/export/update",
+			AddEndpoint:    "/admin/manage/export/form",
+			SubmitEndpoint: "/admin/config/export/update",
 		}, func(i int, cfg config.ExportConfig, _ string) gomponents.Node {
 			return renderExportForm(i, &cfg)
 		}),
 		html.P(
 			html.Class("mt-3"),
 			html.A(
-				html.Href("/api/admin/exports"),
+				html.Href("/admin/exports"),
 				gomponents.Text("Exports page: run an export, last results"),
 			),
 		),
@@ -229,6 +237,8 @@ func createExportConfig(index string, c *gin.Context) (config.ExportConfig, erro
 		SetStringArrayFromForm(&cfg.FilterYears, "FilterYears").
 		SetStringArrayFromForm(&cfg.FilterPeople, "FilterPeople").
 		SetStringArrayFromForm(&cfg.FilterFolders, "FilterFolders").
+		SetString(&cfg.FilterRating, "FilterRating").
+		SetString(&cfg.FilterRatingBy, "FilterRatingBy").
 		SetString(&cfg.FilterWatched, "FilterWatched").
 		SetString(&cfg.FilterAccount, "FilterAccount").
 		SetString(&cfg.Target, "Target").
@@ -237,6 +247,7 @@ func createExportConfig(index string, c *gin.Context) (config.ExportConfig, erro
 		SetStringArrayFromForm(&cfg.PathMap, "PathMap").
 		SetString(&cfg.PathStyle, "PathStyle").
 		SetBool(&cfg.PlaylistPerFolder, "PlaylistPerFolder").
+		SetBool(&cfg.ForAccounts, "ForAccounts").
 		SetString(&cfg.PlaylistName, "PlaylistName").
 		SetString(&cfg.JellyfinUser, "JellyfinUser")
 

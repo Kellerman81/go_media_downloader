@@ -183,7 +183,7 @@ func renderFolderStructurePage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#structureResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/folderstructure"),
+					hx.Post("/admin/folderstructure"),
 					hx.Headers(createHTMXHeaders(csrfToken)),
 					hx.Include("#folderStructureForm"),
 				),

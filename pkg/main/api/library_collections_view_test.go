@@ -28,7 +28,7 @@ func TestLibraryCollections(t *testing.T) {
 	if !strings.Contains(out, "The Fast and the Furious Collection") ||
 		strings.Contains(out, "Single Collection") ||
 		!strings.Contains(out, "libShowCollection(9485)") ||
-		!strings.Contains(out, "/api/admin/library/cover/movie/3") ||
+		!strings.Contains(out, "/library/cover/movie/3") ||
 		!strings.Contains(out, "2003–2007") {
 		t.Errorf("collections view:\n%.3000s", out)
 	}

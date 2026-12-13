@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -581,7 +582,12 @@ func (*globalcache) getXStmt(key string, imdb bool) (stmt *sqlx.Stmt, cached boo
 // preparestmt prepares a SQL statement using the provided database connection and SQL query key.
 // It returns nil plus the failure reason when the statement could not be prepared.
 func preparestmt(imdb bool, key string) (*sqlx.Stmt, error) {
-	sq, err := Getdb(imdb).Preparex(key)
+	db := Getdb(imdb)
+	if db == nil {
+		return nil, errors.New("database not open")
+	}
+
+	sq, err := db.Preparex(key)
 	if err != nil || sq == nil {
 		return nil, err
 	}

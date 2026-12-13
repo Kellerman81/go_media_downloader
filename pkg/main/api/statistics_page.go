@@ -69,12 +69,12 @@ func statSectionCard(spinnerClass, url, loadingText string) gomponents.Node {
 }
 
 // @Summary      [Web only] Statistics page (HTML)
-// @Description  Returns the statistics dashboard of the web interface as HTML. Web interface only: needs a login session cookie from /api/login and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.
+// @Description  Returns the statistics dashboard of the web interface as HTML. Web interface only: needs a login session cookie from /login and does not accept the apikey, so it cannot be called from Swagger or with ?apikey=.
 // @Tags         web-only
 // @Produce      html
 // @Success      200 {string} string "Statistics dashboard HTML"
 // @Failure      500 {string} string "Internal server error"
-// @Router       /api/admin/statistics [get].
+// @Router       /admin/statistics [get].
 func webStatisticsPage(ctx *gin.Context) {
 	hasMusic := mediaTypeConfigured("music")
 	hasBooks := mediaTypeConfigured("book")
@@ -87,12 +87,12 @@ func webStatisticsPage(ctx *gin.Context) {
 		statSummaryCard(
 			"border-primary",
 			"text-primary",
-			"/api/admin/statistics/movies?type=summary",
+			"/admin/statistics/movies?type=summary",
 		),
 		statSummaryCard(
 			"border-success",
 			"text-success",
-			"/api/admin/statistics/series?type=summary",
+			"/admin/statistics/series?type=summary",
 		),
 	}
 
@@ -102,7 +102,7 @@ func webStatisticsPage(ctx *gin.Context) {
 			statSummaryCard(
 				"border-danger",
 				"text-danger",
-				"/api/admin/statistics/music?type=summary",
+				"/admin/statistics/music?type=summary",
 			),
 		)
 	}
@@ -113,14 +113,14 @@ func webStatisticsPage(ctx *gin.Context) {
 			statSummaryCard(
 				"border-warning",
 				"text-warning",
-				"/api/admin/statistics/books?type=summary",
+				"/admin/statistics/books?type=summary",
 			),
 		)
 	}
 
 	if hasComics {
 		summaryCards = append(summaryCards, statSummaryCard("border-secondary", "text-secondary",
-			"/api/admin/statistics/comics?type=summary"))
+			"/admin/statistics/comics?type=summary"))
 	}
 
 	if hasAudiobooks {
@@ -129,18 +129,18 @@ func webStatisticsPage(ctx *gin.Context) {
 			statSummaryCard(
 				"border-info",
 				"text-info",
-				"/api/admin/statistics/audiobooks?type=summary",
+				"/admin/statistics/audiobooks?type=summary",
 			),
 		)
 	}
 
 	summaryCards = append(
 		summaryCards,
-		statSummaryCard("border-info", "text-info", "/api/admin/statistics/storage?type=summary"),
+		statSummaryCard("border-info", "text-info", "/admin/statistics/storage?type=summary"),
 		statSummaryCard(
 			"border-warning",
 			"text-warning",
-			"/api/admin/statistics/system?type=summary",
+			"/admin/statistics/system?type=summary",
 		),
 	)
 
@@ -149,13 +149,13 @@ func webStatisticsPage(ctx *gin.Context) {
 		statDetailCard(
 			"col-md-6",
 			"text-primary",
-			"/api/admin/statistics/movies?type=detail",
+			"/admin/statistics/movies?type=detail",
 			"Loading movie details...",
 		),
 		statDetailCard(
 			"col-md-6",
 			"text-success",
-			"/api/admin/statistics/series?type=detail",
+			"/admin/statistics/series?type=detail",
 			"Loading series details...",
 		),
 	}
@@ -166,7 +166,7 @@ func webStatisticsPage(ctx *gin.Context) {
 			statDetailCard(
 				"col-md-6",
 				"text-danger",
-				"/api/admin/statistics/music?type=detail",
+				"/admin/statistics/music?type=detail",
 				"Loading music details...",
 			),
 		)
@@ -178,7 +178,7 @@ func webStatisticsPage(ctx *gin.Context) {
 			statDetailCard(
 				"col-md-6",
 				"text-warning",
-				"/api/admin/statistics/books?type=detail",
+				"/admin/statistics/books?type=detail",
 				"Loading book details...",
 			),
 		)
@@ -186,7 +186,7 @@ func webStatisticsPage(ctx *gin.Context) {
 
 	if hasComics {
 		detailCards = append(detailCards, statDetailCard("col-md-6", "text-secondary",
-			"/api/admin/statistics/comics?type=detail", "Loading comic details..."))
+			"/admin/statistics/comics?type=detail", "Loading comic details..."))
 	}
 
 	if hasAudiobooks {
@@ -195,7 +195,7 @@ func webStatisticsPage(ctx *gin.Context) {
 			statDetailCard(
 				"col-md-6",
 				"text-info",
-				"/api/admin/statistics/audiobooks?type=detail",
+				"/admin/statistics/audiobooks?type=detail",
 				"Loading audiobook details...",
 			),
 		)
@@ -215,24 +215,24 @@ func webStatisticsPage(ctx *gin.Context) {
 			body: gomponents.Group([]gomponents.Node{
 				statSectionCard(
 					"text-primary",
-					"/api/admin/statistics/activity",
+					"/admin/statistics/activity",
 					"Loading download activity...",
 				),
 				statSectionCard(
 					"text-warning",
-					"/api/admin/statistics/backlog",
+					"/admin/statistics/backlog",
 					"Loading wanted backlog...",
 				),
 			}),
 		},
 		{id: "stat-quality", icon: "fa-star", label: "Quality", body: statSectionCard(
-			"text-success", "/api/admin/statistics/quality", "Loading library quality...",
+			"text-success", "/admin/statistics/quality", "Loading library quality...",
 		)},
 		{id: "stat-playback", icon: "fa-play", label: "Playback", body: statSectionCard(
-			"text-success", "/api/admin/statistics/plays", "Loading play history...",
+			"text-success", "/admin/statistics/plays", "Loading play history...",
 		)},
 		{id: "stat-collections", icon: "fa-images", label: "Photos & Games", body: statSectionCard(
-			"text-info", "/api/admin/statistics/collections", "Loading photos and games...",
+			"text-info", "/admin/statistics/collections", "Loading photos and games...",
 		)},
 		// Storage: shows the last scan; a scan only runs on demand.
 		{
@@ -259,12 +259,12 @@ func webStatisticsPage(ctx *gin.Context) {
 			body: gomponents.Group([]gomponents.Node{
 				statSectionCard(
 					"text-info",
-					"/api/admin/statistics/jobs",
+					"/admin/statistics/jobs",
 					"Loading job runtimes...",
 				),
 				statSectionCard(
 					"text-dark",
-					"/api/admin/statistics/workers",
+					"/admin/statistics/workers",
 					"Loading worker statistics...",
 				),
 			}),
@@ -276,22 +276,22 @@ func webStatisticsPage(ctx *gin.Context) {
 			body: gomponents.Group([]gomponents.Node{
 				statSectionCard(
 					"text-secondary",
-					"/api/admin/statistics/http",
+					"/admin/statistics/http",
 					"Loading HTTP client statistics...",
 				),
 				statSectionCard(
 					"text-primary",
-					"/api/admin/statistics/metadata",
+					"/admin/statistics/metadata",
 					"Loading metadata provider statistics...",
 				),
 				statSectionCard(
 					"text-info",
-					"/api/admin/statistics/notification",
+					"/admin/statistics/notification",
 					"Loading notification provider statistics...",
 				),
 				statSectionCard(
 					"text-success",
-					"/api/admin/statistics/downloader",
+					"/admin/statistics/downloader",
 					"Loading downloader provider statistics...",
 				),
 			}),

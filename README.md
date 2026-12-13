@@ -53,8 +53,8 @@ The web interface with demo data (more in the [Wiki](https://github.com/Kellerma
 | Area | What it does |
 |---|---|
 | **Automation** | Feeds from IMDb, Trakt, TMDB, Plex/Jellyfin watchlists, scrapers and charts; searches Newznab/Torznab indexers; sends releases to 15 download clients; tracks the downloads; organizes, renames and upgrades files; notifies through 19 services or a program |
-| **Media types** | Movies, series, music, books, audiobooks - several independent groups per type, each with its own lists, qualities and folders |
-| **Library and player** | Browse everything in the browser and play it: video with on-the-fly conversion, music with lyrics and karaoke, audiobooks, an e-book reader; Chromecast and AirPlay; watched state synced with Plex, Jellyfin and Trakt |
+| **Media types** | Movies, series, music, books, audiobooks, comics and manga - several independent groups per type, each with its own lists, qualities and folders |
+| **Library and player** | Browse everything in the browser and play it: video with on-the-fly conversion, music with lyrics and karaoke, audiobooks, an e-book and a comic reader; Chromecast and AirPlay; watched state synced with Plex, Jellyfin and Trakt |
 | **Photos** | Gallery of your picture folders by date, album, place, person and tag; EXIF/XMP, place names, optional AI tagging and face grouping; uploads |
 | **Games** | ROM and PC game collections, played in the browser (EmulatorJS, DOSBox, ScummVM, Boxedwine); covers; wanted games searched and downloaded |
 | **Accounts** | Roles from "watch only" to admin, shared parts of media groups, requests, share links that work without an account, messages to the admin |
@@ -66,8 +66,8 @@ The web interface with demo data (more in the [Wiki](https://github.com/Kellerma
 ### Automation
 
 - Feeds of wanted media from many sources (see [Feed Sources](#feed-sources))
-- Metadata from IMDb, TMDB, OMDb, Trakt, TheTVDB, TVmaze and the music, book and audiobook sources below; a local IMDb cache
-- Missing and upgradable monitoring of movies, episodes, albums, books and audiobooks
+- Metadata from IMDb, TMDB, OMDb, Trakt, TheTVDB, TVmaze and the music, book, audiobook and comic sources below; a local IMDb cache
+- Missing and upgradable monitoring of movies, episodes, albums, books, audiobooks and comics
 - Search of Newznab/Torznab indexers, with regex filters (required/rejected), quality profiles with priorities, and an API limiter per service so you don't get blocked
 - Download nzb/torrent files to a folder or send them to one of 15 Usenet/torrent clients (see [Downloaders](#downloaders))
 - Tracks sent downloads (added, downloading with progress, completed, failed, removed) and what the organizer did with them; a failed or rejected download makes the item searchable again, failed downloads can be removed from the client (`remove_failed`)
@@ -85,7 +85,8 @@ The web interface with demo data (more in the [Wiki](https://github.com/Kellerma
 - Chromecast and AirPlay
 - Music: albums and artists, lyrics (from files, tags, LRCLIB or Whisper), karaoke mode (vocals removed by a filter or by an AI separation service, lyrics in time)
 - Audiobook player that remembers the position
-- E-book reader for EPUB and PDF; MOBI, AZW3 and DOCX are converted in the browser
+- E-book reader for EPUB, PDF, MOBI, AZW3, DOCX, FictionBook (FB2 and ZIP-compressed FB2) and plain text
+- Comic reader for CBZ, CBR and CB7 archives, page by page (two pages side by side on wide screens), with the read position kept per account; comic PDFs and EPUBs open in the browser
 - Watched state per account, optionally shared across media groups, synced with Plex, Jellyfin and Trakt (direction per service)
 - Reports of wrong or broken files by users
 
@@ -125,7 +126,7 @@ The web interface with demo data (more in the [Wiki](https://github.com/Kellerma
 - **WebDAV** (`/dav`): the library, picture folders and an upload folder as a network drive
 - **Jellyfin API** (`/jellyfin`): Jellyfin apps (mobile, TV) and Jellyfin's own web client
 - **Subsonic API** (`/subsonic`): music apps
-- **OPDS** (`/opds`): e-book readers
+- **OPDS** (`/opds`): e-book and comic readers
 - **DLNA** (`/dlna`): TVs and receivers in the home network
 - Desktop player app (`pkg/player`, Linux and Windows) that opens the end-user pages in an app window; TV mode (`?tv=1`) for remote-control navigation
 
@@ -173,6 +174,8 @@ The web interface with demo data (more in the [Wiki](https://github.com/Kellerma
 - Audible (Audiobooks, per region)
 - OpenLibrary (Books)
 - Goodreads (Books)
+- Comic Vine (Comics)
+- AniList (Manga)
 - MusicBrainz (Music)
 - AcoustID (Music fingerprinting)
 - Last.fm (Music)
@@ -282,6 +285,8 @@ Measured on a production instance (Docker, all media types, Photos and Games ena
         - /mnt/user/go_media_downloader/databases:/app/databases
         - /mnt/user/go_media_downloader/logs:/app/logs
         - /mnt/user/go_media_downloader/config:/app/config
+        - /mnt/user/go_media_downloader/cache:/app/cache
+        - /mnt/user/go_media_downloader/backup:/app/backup
       ports:
         - 9094:9090
   ```
@@ -293,9 +298,9 @@ Measured on a production instance (Docker, all media types, Photos and Games ena
   - Download latest [release](https://github.com/Kellerman81/go_media_downloader/releases) for your OS
   - Run the go_media_downloader executable -> it creates an example config if none is found
   - Use the setup wizard in the web interface, or edit `config.toml` by hand
-  - Install ffmpeg (with ffprobe) for video information, thumbnails and the player; for photos also `heif-dec` from libheif (Debian/Ubuntu: `libheif-examples`), which reads the HEIC pictures ffmpeg can't open (some iPhone pictures). The Docker image includes both.
+  - Install ffmpeg (with ffprobe) for video information, thumbnails and the player. For Photos, install `heif-dec` from libheif (Debian/Ubuntu: `libheif-examples`) in the same runtime as the application. HDR HEIC files with a tone map require a libheif version that can decode their primary image. Use the default Debian Trixie Docker image for these photos. If you update the application binary in an existing container, check that its runtime image also contains a compatible decoder.
 
-- directly after the start the console output (with Docker: the container log, e.g. `docker logs media_downloader`) shows the address of the web interface with the username and password to log in, e.g. `Web UI: http://localhost:9090/api/admin (user 'admin', password '...')` - the password is the `webapikey` from the general settings of your config
+- directly after the start the console output (with Docker: the container log, e.g. `docker logs media_downloader`) shows the address of the web interface with the username and password to log in, e.g. `Web UI: http://localhost:9090/admin (user 'admin', password '...')` - the password is the `webapikey` from the general settings of your config
 - it will first build the IMDb cache and then start importing your feeds, get metadata and scan/match the data - depending on your library size this can take several hours
 - after the initial scan the scheduler looks for new releases and new/missing files in your folders and refreshes your feeds
 - if you want to use Trakt, TMDB or OMDb you need API keys from them (note: Trakt currently requires a paid account (Trakt VIP) for API access)
@@ -341,7 +346,7 @@ From the [releases and tags](https://github.com/Kellerman81/go_media_downloader/
 | 0.2.2 | 2024-03 | Cron schedules, caching options, episode runtimes, JSON indexer output |
 | 0.2.4 | 2025-02 | TMDB Discover and TMDB lists as feeds |
 | 0.2.5 - 0.2.6 | 2025-06 | Tests, updated modules, database and worker pool rework |
-| 0.2.7 | 2025-07 | The new web interface (`/api/admin`), ARM64 builds, Windows Docker image |
+| 0.2.7 | 2025-07 | The new web interface (`/admin`), ARM64 builds, Windows Docker image |
 | 0.2.8 | 2025-12 | Web interface extended, settings synchronisation reworked |
 | 0.3.0 | 2026-04 | Music and audiobook support with their meta sources (MusicBrainz, AcoustID, Last.fm, Discogs, Deezer, iTunes, Audible, Audnex, ...), Add Media search, calendar |
 | 0.3.1 | 2026-05 | Bug fixes |
@@ -356,6 +361,7 @@ From the [releases and tags](https://github.com/Kellerman81/go_media_downloader/
 | 0.5.3 | 2026-11 | German interface, reworked config forms and help, artists and cast, favorites, playlists and smart playlists, e-book reader, watched-state sync, WebDAV, Jellyfin API, Subsonic, OPDS and DLNA |
 | 0.5.4 | 2026-11 | Photos, Games (EmulatorJS, DOSBox, ScummVM, Boxedwine), share links, shared parts of media groups, messages to the admin, Chromecast/AirPlay, karaoke, subtitle styling, AdminKit 4.1 interface |
 | 0.6.0 | 2026-12 | Comics with reader, ratings and suggestions, age limits, account requests and password reset, mail templates in several languages, Config Check and Connection Check, exports with filters (lists, files, M3U/PLS per folder, playlists; music and audiobooks too), Test buttons for every service, preferred protocol and fake-release checks, OpenSubtitles, Emby (favorites, playlists, watched sync) and media server refresh |
+| 0.6.1 | 2026-12 | Mock server for test runs (every metadata service, indexer, download client and notification in one program), cache and backup volumes in Docker, photo map and diary, photo albums, group galleries (uploader, likes, dislikes and comments) and public albums with likes and comments, storage alerts, incidents page, exports for accounts, conversion on import (video, audio, pictures), cloud backup targets with rclone, Audiobookshelf apps, share links that play or read without an account, messages from the admin to accounts, Duplicate Files tool, Qualities page, rating filter, web pages without /api |
 
 ## References
 

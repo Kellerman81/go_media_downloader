@@ -26,10 +26,30 @@ import (
 // kept next to the cover cache and served from there: nothing large in the
 // repository or image, and after the first game of a system no internet.
 
-// EJSVersion is the EmulatorJS release used.
+// EJSVersion is the EmulatorJS release used until the Cache Manager
+// installs another (EJSActiveVersion).
 const EJSVersion = "4.2.3"
 
-const ejsCDN = "https://cdn.emulatorjs.org/" + EJSVersion + "/data/"
+// ejsCDN is EmulatorJS's data folder of a release.
+func ejsCDN(version string) string { return "https://cdn.emulatorjs.org/" + version + "/data/" }
+
+// EJSActiveVersion is the EmulatorJS release in use.
+func EJSActiveVersion() string { return activeVersion("emulatorjs", EJSVersion) }
+
+// InstallEJS switches to another EmulatorJS release once its loader is
+// downloaded; the other files follow when a game asks for them.
+func InstallEJS(ctx context.Context, version string) error {
+	if !versionNameRe.MatchString(version) {
+		return fmt.Errorf("emulatorjs: bad version %q", version)
+	}
+
+	dir := filepath.Join(filepath.Dir(ejsDir()), version)
+	if _, err := cachedFetch(ctx, ejsClient, ejsCDN(version)+"loader.js", filepath.Join(dir, "loader.js")); err != nil {
+		return fmt.Errorf("emulatorjs %s: %w", version, err)
+	}
+
+	return setActiveVersion("emulatorjs", version)
+}
 
 // ejsPathRe are the file paths of EmulatorJS's data folder.
 var ejsPathRe = regexp.MustCompile(`^[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)*$`)
@@ -49,7 +69,7 @@ func ejsDir() string {
 		dir = g.CoverCacheDir
 	}
 
-	return filepath.Join(filepath.Dir(filepath.Clean(dir)), "emulatorjs", EJSVersion)
+	return filepath.Join(filepath.Dir(filepath.Clean(dir)), "emulatorjs", EJSActiveVersion())
 }
 
 // EJSFile returns the local copy of a file of EmulatorJS's data folder,
@@ -59,7 +79,7 @@ func EJSFile(ctx context.Context, rel string) (string, error) {
 		return "", ErrNoFile
 	}
 
-	return cachedFetch(ctx, ejsClient, ejsCDN+rel, filepath.Join(ejsDir(), filepath.FromSlash(rel)))
+	return cachedFetch(ctx, ejsClient, ejsCDN(EJSActiveVersion())+rel, filepath.Join(ejsDir(), filepath.FromSlash(rel)))
 }
 
 // cachedFetch returns local, downloading src into it first when it isn't
@@ -200,7 +220,12 @@ func CoverThumb(ctx context.Context, g *database.Game) (string, error) {
 		return "", err
 	}
 
-	tmp := out + ".part.webp"
+	dir, err := os.MkdirTemp(filepath.Dir(out), ".game-cover-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	tmp := filepath.Join(dir, "preview.webp")
 
 	cmd := exec.CommandContext(
 		ctx,
@@ -209,12 +234,15 @@ func CoverThumb(ctx context.Context, g *database.Game) (string, error) {
 		"-loglevel",
 		"error",
 		"-y",
+		"-filter_threads", "1",
+		"-threads", "1",
 		"-i",
 		g.Cover,
 		"-vf",
 		"scale=360:360:force_original_aspect_ratio=decrease:flags=lanczos",
 		"-frames:v",
 		"1",
+		"-threads", "1",
 		"-c:v",
 		"libwebp",
 		"-quality",
@@ -222,8 +250,6 @@ func CoverThumb(ctx context.Context, g *database.Game) (string, error) {
 		tmp,
 	)
 	if msg, err := cmd.CombinedOutput(); err != nil {
-		os.Remove(tmp)
-
 		return "", fmt.Errorf("ffmpeg: %w: %s", err, strings.TrimSpace(string(msg)))
 	}
 

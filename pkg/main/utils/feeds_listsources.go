@@ -2,6 +2,9 @@ package utils
 
 import (
 	"context"
+	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/listsources"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -56,6 +59,71 @@ func (d *feedResults) getlistsource(ctx context.Context, list *config.MediaLists
 
 	logger.Logtype("info", 1).Str(logger.StrListname, list.Name).Str("type", l.ListType).
 		Int("items", len(items)).Int("new", added).Msg("list read")
+
+	return nil
+}
+
+// getrssmapped reads an RSS or Atom feed whose items are mapped by the
+// list's rss_* settings: movies by IMDb id, else by title and year; series
+// by TVDB id, else by title.
+func (d *feedResults) getrssmapped(
+	ctx context.Context,
+	cfgp *config.MediaTypeConfig,
+	list *config.MediaListsConfig,
+) error {
+	l := list.CfgList
+
+	items, err := listsources.RSS(ctx, strings.TrimSpace(l.URL), listsources.RSSMapping{
+		TitleField: l.RSSTitleField,
+		TitleRegex: l.RSSTitleRegex,
+		YearField:  l.RSSYearField,
+		ImdbField:  l.RSSImdbField,
+		TvdbField:  l.RSSTvdbField,
+	})
+	if err != nil {
+		return err
+	}
+
+	limit, _ := strconv.Atoi(strings.TrimSpace(l.Limit))
+	series := cfgp.IsType == config.MediaTypeSeries
+
+	var (
+		added     int
+		unmatched []string
+	)
+
+	for i := range items {
+		if limit > 0 && i >= limit {
+			break
+		}
+
+		it := &items[i]
+
+		if series {
+			if (it.TvdbID != 0 || it.Title != "") && checkaddtvdbfeed(it.TvdbID, it.Title, list, d) {
+				added++
+			}
+
+			continue
+		}
+
+		imdb := it.ImdbID
+		if imdb == "" && it.Title != "" {
+			imdb = movieImdbByTitle(it.Title, it.Year, cfgp)
+		}
+
+		if imdb == "" {
+			unmatched = append(unmatched, fmt.Sprintf("%s (%d)", it.Title, it.Year))
+			continue
+		}
+
+		if checkaddimdbfeed(&imdb, list, d) {
+			added++
+		}
+	}
+
+	logger.Logtype("info", 1).Str(logger.StrListname, list.Name).Str("type", l.ListType).
+		Int("items", len(items)).Int("new", added).Strs("unmatched_titles", unmatched).Msg("list read")
 
 	return nil
 }

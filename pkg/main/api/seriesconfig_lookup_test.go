@@ -42,7 +42,7 @@ func TestSeriesConfigDetect(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(
 			http.MethodPost,
-			"/api/admin/seriesconfig/detect",
+			"/admin/seriesconfig/detect",
 			strings.NewReader(url.Values{"url": {u}}.Encode()),
 		)
 		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -70,7 +70,7 @@ func TestSeriesConfigDetect(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(
 		http.MethodGet,
-		"/api/admin/seriesconfig/lookup?kind=nope&q=x",
+		"/admin/seriesconfig/lookup?kind=nope&q=x",
 		nil,
 	)
 	HandleSeriesConfigLookup(c)
@@ -87,7 +87,7 @@ func TestSeriesConfigTVDBLookup(t *testing.T) {
 	lookup := func() string {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/seriesconfig/lookup?kind=tvdb&q=Breaking+Bad", nil)
+		c.Request = httptest.NewRequest(http.MethodGet, "/admin/seriesconfig/lookup?kind=tvdb&q=Breaking+Bad", nil)
 		HandleSeriesConfigLookup(c)
 
 		return w.Body.String()
@@ -149,7 +149,7 @@ func TestSeriesConfigThePornDB(t *testing.T) {
 	lookup := func() string {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/seriesconfig/lookup?kind=theporndb&q=Moms+Teach+Sex", nil)
+		c.Request = httptest.NewRequest(http.MethodGet, "/admin/seriesconfig/lookup?kind=theporndb&q=Moms+Teach+Sex", nil)
 		HandleSeriesConfigLookup(c)
 
 		return w.Body.String()

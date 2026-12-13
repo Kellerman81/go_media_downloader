@@ -34,18 +34,24 @@ func TestLibraryItemAndDelete(t *testing.T) {
 		"insert into movie_files (movie_id, dbmovie_id, location) values (4, 4, '" + keep + "')",
 		"insert into movie_histories (movie_id, dbmovie_id, title, indexer) values (2, 2, 'Movie.02.1080p', 'nzbgeek')",
 		"update dbmovies set genres = 'Action, Science Fiction' where id = 2",
+		"update movies set created_at = '2025-01-02 03:04:05', updated_at = '2025-03-04 05:06:07' where id = 2",
 	} {
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}
 	}
 
+	updated := database.Getdatarow[string](false, "select cast(updated_at as text) from movies where id = 2")
+	if updated == "" {
+		t.Fatal("fixture has no update timestamp")
+	}
 	_, out := libGet(t, HandleLibraryItem, "type=movie&id=2")
 	for _, want := range []string{
 		`data-title="Movie 02"`, gone, "Movie.02.1080p", "Delete entry and its file", "don&#39;t add again",
 		`libAction(&#39;refresh&#39;, &#34;/api/movies/refresh/2&#34;)`,
 		`data-entry-table="movies" data-entry-id="2" data-db-table="dbmovies" data-db-id="2"`,
 		`libShowGenre(&#34;movie&#34;, &#34;Science Fiction&#34;)`, ">Action</button>",
+		"2025-01-02 03:04:05", updated,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("item lacks %s", want)

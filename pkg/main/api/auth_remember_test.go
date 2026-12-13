@@ -99,7 +99,7 @@ func TestRememberMeSurvivesRestart(t *testing.T) {
 	useRememberSecret(t)
 
 	r := gin.New()
-	g := r.Group("/api")
+	g := r.Group("")
 	g.POST("/login", handleLogin)
 	g.GET("/logout", handleLogout)
 	g.Use(protectAdminRoutes)
@@ -112,13 +112,13 @@ func TestRememberMeSurvivesRestart(t *testing.T) {
 			form.Set("remember-me", "remember-me")
 		}
 
-		req := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(form.Encode()))
+		req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 
-		if w.Code != http.StatusFound || w.Header().Get("Location") != "/api/admin" {
+		if w.Code != http.StatusFound || w.Header().Get("Location") != "/admin" {
 			t.Fatalf("login failed: %d %s", w.Code, w.Header().Get("Location"))
 		}
 
@@ -126,7 +126,7 @@ func TestRememberMeSurvivesRestart(t *testing.T) {
 	}
 
 	do := func(method string, cookies []*http.Cookie, csrf string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, "/api/admin/thing", nil)
+		req := httptest.NewRequest(method, "/admin/thing", nil)
 		for _, ck := range cookies {
 			if ck.MaxAge >= 0 {
 				req.AddCookie(ck)
@@ -191,7 +191,7 @@ func TestRememberMeSurvivesRestart(t *testing.T) {
 		t.Fatalf("session without remember-me survived restart: %d", w.Code)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/api/logout", nil)
+	req := httptest.NewRequest(http.MethodGet, "/logout", nil)
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 

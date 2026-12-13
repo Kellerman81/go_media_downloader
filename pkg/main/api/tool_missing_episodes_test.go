@@ -70,7 +70,7 @@ func TestHandleMissingEpisodesFilters(t *testing.T) {
 			ctx, _ := gin.CreateTestContext(w)
 			ctx.Request = httptest.NewRequest(
 				http.MethodPost,
-				"/api/admin/missing-episodes",
+				"/admin/missing-episodes",
 				strings.NewReader(tc.form),
 			)
 			ctx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")

@@ -16,10 +16,8 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/scanner"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -29,8 +27,7 @@ import (
 // Uploads: accounts with the upload feature put files of any kind into
 // <upload_dir>/<account>/ (My Account, tab Upload). Nothing goes into the
 // library by itself: the admin screens them in the Inbox (tab Uploads),
-// where each file still there counts as open, and is told by the
-// admin_upload_notifications.
+// where each file still there counts as open.
 
 // maxAnyUpload caps one uploaded file.
 const maxAnyUpload = 64 << 30
@@ -213,7 +210,7 @@ func saveAnyUpload(target string, r io.Reader) error {
 }
 
 // HandleAccountUpload stores uploaded files in the account's upload folder
-// (POST /admin/account/upload?sub=, multipart: one "file" part per file,
+// (POST /account/upload?sub=, multipart: one "file" part per file,
 // its file name the path relative to the chosen folder).
 func HandleAccountUpload(c *gin.Context) {
 	acc := accessOf(c)
@@ -287,7 +284,7 @@ func HandleAccountUpload(c *gin.Context) {
 
 	if saved > 0 {
 		forgetUploadCount()
-		noteUpload(adminPageURL(c, "/api/admin/inbox#inbox-uploads"), acc.Name, saved)
+		noteUpload(adminPageURL(c, "/admin/inbox#inbox-uploads"), acc.Name, saved)
 	}
 
 	logger.Logtype("info", 0).
@@ -338,48 +335,17 @@ func noteUpload(link, user string, files int) {
 	})
 }
 
-// sendUploadNotifications passes an upload on to the notifications of
-// admin_upload_notifications.
+// sendUploadNotifications announces an upload in the admin Inbox.
 func sendUploadNotifications(link, user string, files int) {
 	defer logger.HandlePanic()
 
-	g := config.GetSettingsGeneral()
-	if g == nil || len(g.AdminUploadNotifications) == 0 {
-		return
-	}
-
-	lang := database.GetUserSetting(DefaultUsername, "lang")
-	if languageNames[lang] == "" {
-		lang = "en"
-	}
-
-	plain := func(s string) string { return string(translateOutput([]byte(s), lang)) }
-	title := plain(tf("%s uploaded %d files", user, files))
-	body := plain(t("They wait in the upload folder to be screened.")) + "\n\n" + link
-
-	for _, name := range g.AdminUploadNotifications {
-		cfg := config.GetSettingsNotification(name)
-		if cfg == nil {
-			logger.Logtype("warn", 0).
-				Str("notification", name).
-				Msg("upload notice: notification not configured")
-
-			continue
-		}
-
-		if strings.EqualFold(cfg.NotificationType, "csv") {
-			scanner.AppendCsv(cfg.Outputto, title+": "+strings.ReplaceAll(body, "\n", " "))
-
-			continue
-		}
-
-		if err := providers.SendNotification(cfg, body, title); err != nil {
-			logger.Logtype("warn", 0).
-				Err(err).
-				Str("notification", name).
-				Msg("upload notice not sent")
-		}
-	}
+	providers.NotifyAdmins(providers.AdminEventUpload, providers.AdminMessage{
+		Title:   adminNotificationText(tf("%s uploaded %d files", user, files)),
+		Message: adminNotificationText(t("They wait in the upload folder to be screened.")),
+		Link:    "/admin/inbox#inbox-uploads", URL: link,
+		MailKind:   providers.AdminEventUpload,
+		MailFields: map[string]any{"User": user, "Files": files},
+	})
 }
 
 // renderAccountUpload is My Account's Upload tab: the upload and the
@@ -475,7 +441,7 @@ const accountUploadJS = `function gmdUpload(list) {
 	document.getElementById('upProgress').classList.remove('d-none');
 	var total = files.reduce(function (s, f) { return s + f.size; }, 0) || 1, done = 0, saved = 0, skipped = 0, batch = 10, i = 0;
 	var csrf = (document.cookie.match(/(?:^|; )csrf_token=([^;]*)/) || [])[1] || '';
-	var url = '/api/admin/account/upload?sub=' + encodeURIComponent(document.getElementById('upSub').value);
+	var url = '/account/upload?sub=' + encodeURIComponent(document.getElementById('upSub').value);
 	function next() {
 		if (i >= files.length) {
 			bar.style.width = '100%';
@@ -533,7 +499,7 @@ func renderUploadsInbox(csrf string) gomponents.Node {
 				html.Class("text-end text-nowrap"),
 				html.A(
 					html.Class("btn btn-sm btn-outline-primary me-1"),
-					html.Href("/api/admin/inbox/upload?"+q),
+					html.Href("/admin/inbox/upload?"+q),
 					html.Title(t("Download")),
 					html.I(html.Class("fa-solid fa-download")),
 				),
@@ -542,7 +508,7 @@ func renderUploadsInbox(csrf string) gomponents.Node {
 					html.Class("btn btn-sm btn-outline-danger"),
 					html.Title(t("Delete")),
 					hx.Post(
-						"/api/admin/inbox/upload/delete?"+q,
+						"/admin/inbox/upload/delete?"+q,
 					),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#uploadsContent"),

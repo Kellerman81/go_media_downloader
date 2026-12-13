@@ -20,6 +20,7 @@ var AccountShareKinds = []string{
 	"folder",
 	"genre",
 	"year",
+	"rating",
 	"list",
 	"title",
 	"collection",

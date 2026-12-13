@@ -270,3 +270,32 @@ func TestFetchAndParseChartPageErrorBody(t *testing.T) {
 		t.Fatalf("error = %v, want status and body", err)
 	}
 }
+
+func TestFeedsListUserAgent(t *testing.T) {
+	var got string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("User-Agent")
+		_, _ = w.Write([]byte("Position,Const,Created,Modified,Description,Title\n"))
+	}))
+	defer srv.Close()
+
+	list := &config.MediaListsConfig{
+		Name: "csv",
+		CfgList: &config.ListsConfig{
+			ListBaseSettings: config.ListBaseSettings{
+				ListType:  "imdbcsv",
+				URL:       srv.URL,
+				UserAgent: "list-agent/1.0",
+			},
+		},
+	}
+
+	if _, err := Feeds(context.Background(), &config.MediaTypeConfig{}, list, false); err != nil {
+		t.Fatal(err)
+	}
+
+	if got != "list-agent/1.0" {
+		t.Errorf("User-Agent = %q, want the list's list-agent/1.0", got)
+	}
+}

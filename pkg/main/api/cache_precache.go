@@ -1,0 +1,332 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/games"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/utils"
+	"github.com/jmoiron/sqlx"
+)
+
+const (
+	precacheJob           = "PrecacheMediaFiles"
+	precacheEpisodeThumbs = "episode-thumbs"
+	precachePhotoFaces    = "photo-faces"
+	precacheBatchSize     = 8
+	precacheRunTime       = 25 * time.Minute
+)
+
+type precacheTask struct {
+	key   string
+	kind  string
+	query string // followed by the cursor and LIMIT arguments
+	args  any    // media group or list names
+	lib   *libKind
+}
+
+type precacheItem struct {
+	ID   uint64 `db:"id"`
+	Path string `db:"location"`
+}
+
+var precacheProgress struct {
+	sync.Mutex
+	after map[string]uint64
+	next  string
+}
+
+// precacheRestarts are the kinds whose cursors the next run sets back to
+// the start (the Cache Manager's "Empty and rebuild"). A run holds
+// precacheProgress for up to precacheRunTime, so they wait here.
+var precacheRestarts struct {
+	sync.Mutex
+	kinds map[string]bool
+}
+
+// precacheSubKinds are the tasks that fill the same folder as a kind.
+var precacheSubKinds = map[string]string{
+	precacheEpisodeThumbs: config.PrecacheCovers,
+	precachePhotoFaces:    config.PrecachePhotos,
+}
+
+// restartPrecache makes the next run fill kind's folder from the start.
+func restartPrecache(kind string) {
+	precacheRestarts.Lock()
+	defer precacheRestarts.Unlock()
+
+	if precacheRestarts.kinds == nil {
+		precacheRestarts.kinds = make(map[string]bool)
+	}
+
+	precacheRestarts.kinds[kind] = true
+}
+
+// takePrecacheRestarts returns the kinds to start over and forgets them.
+func takePrecacheRestarts() map[string]bool {
+	precacheRestarts.Lock()
+	defer precacheRestarts.Unlock()
+
+	kinds := precacheRestarts.kinds
+	precacheRestarts.kinds = nil
+
+	return kinds
+}
+
+// precacheCursors carries the cursors of the tasks over from the last run;
+// tasks of the restarted kinds start at the beginning.
+func precacheCursors(tasks []precacheTask, last map[string]uint64, restart map[string]bool) map[string]uint64 {
+	after := make(map[string]uint64, len(tasks))
+	for _, task := range tasks {
+		if !restart[cmp.Or(precacheSubKinds[task.kind], task.kind)] {
+			after[task.key] = last[task.key]
+		}
+	}
+
+	return after
+}
+
+// precachedKinds are the kinds some media group precaches.
+func precachedKinds() map[string]bool {
+	kinds := make(map[string]bool)
+	for _, task := range precacheTasks() {
+		kinds[cmp.Or(precacheSubKinds[task.kind], task.kind)] = true
+	}
+
+	return kinds
+}
+
+func init() {
+	utils.RegisterGlobalJob(precacheJob, precacheMediaFiles)
+}
+
+// precacheTasks expands each selection into queries scoped to that group's
+// library lists or scanner group. Only table names from the app enter SQL.
+func precacheTasks() []precacheTask {
+	var tasks []precacheTask
+	for _, group := range config.PrecacheGroups() {
+		var lib *libKind
+		for i := range libKinds {
+			if strings.HasPrefix(group.NamePrefix, libKinds[i].Prefix) {
+				lib = &libKinds[i]
+				break
+			}
+		}
+
+		add := func(kind, query string, args any) {
+			tasks = append(tasks, precacheTask{
+				key: group.NamePrefix + "\x00" + kind, kind: kind, query: query, args: args, lib: lib,
+			})
+		}
+		files := func(columns string) string {
+			return "SELECT " + columns + " FROM " + lib.Files + " f JOIN " + lib.entryTable() + " e ON e.id = f." + lib.FilesFK +
+				" WHERE e.listname IN (?) AND f.id > ? ORDER BY f.id LIMIT ?"
+		}
+
+		seen := make(map[string]bool)
+		for _, kind := range group.Precache {
+			if seen[kind] || !config.CanPrecache(kind, group.IsType) {
+				continue
+			}
+			seen[kind] = true
+			switch kind {
+			case config.PrecacheGameCover:
+				add(kind, "SELECT id FROM games WHERE media_group = ? COLLATE NOCASE AND cover <> '' AND id > ? ORDER BY id LIMIT ?", group.Name)
+			case config.PrecachePhotos:
+				add(kind, "SELECT id FROM pictures WHERE media_group = ? COLLATE NOCASE AND id > ? ORDER BY id LIMIT ?", group.Name)
+				add(precachePhotoFaces, "SELECT f.id FROM picture_faces f JOIN pictures p ON p.id = f.picture_id"+
+					" WHERE p.media_group = ? COLLATE NOCASE AND f.id > ? ORDER BY f.id LIMIT ?", group.Name)
+			default:
+				if lib == nil || len(group.ListsNames) == 0 {
+					continue
+				}
+				switch kind {
+				case config.PrecacheCovers:
+					column := lib.dbColumn()
+					add(kind, "SELECT DISTINCT "+column+" AS id FROM "+lib.entryTable()+
+						" WHERE listname IN (?) AND "+column+" > ? ORDER BY id LIMIT ?", group.ListsNames)
+					if lib.is(episodic) {
+						add(precacheEpisodeThumbs, files("f.id"), group.ListsNames)
+					}
+				case config.PrecacheKaraoke:
+					if config.GetSettingsGeneral().KaraokeSeparationURL != "" {
+						add(kind, files("f.id, COALESCE(f.location, '') AS location"), group.ListsNames)
+					}
+				case config.PrecacheSubtitles, config.PrecacheSprites:
+					add(kind, files("f.id, COALESCE(f.location, '') AS location"), group.ListsNames)
+				}
+			}
+		}
+	}
+	return tasks
+}
+
+// precacheMediaFiles warms a batch from each selection in turn, with at
+// most one file running at a time. An unfinished pass resumes next run.
+func precacheMediaFiles(parent context.Context) error {
+	if !precacheProgress.TryLock() {
+		return nil
+	}
+	defer precacheProgress.Unlock()
+
+	tasks := precacheTasks()
+	after := precacheCursors(tasks, precacheProgress.after, takePrecacheRestarts())
+	precacheProgress.after = after
+
+	index := slices.IndexFunc(tasks, func(t precacheTask) bool { return t.key == precacheProgress.next })
+	index = max(index, 0)
+	ctx, cancel := context.WithTimeout(parent, precacheRunTime)
+	defer cancel()
+
+	var runErr error
+	for len(tasks) > 0 && ctx.Err() == nil {
+		task := tasks[index]
+		done, err := precacheBatch(ctx, task, after)
+		switch {
+		case ctx.Err() != nil:
+			// Give another selection the first batch next run.
+			index++
+		case done || err != nil:
+			tasks = slices.Delete(tasks, index, index+1)
+			if err != nil {
+				runErr = errors.Join(runErr, err)
+			}
+		default:
+			index++
+		}
+		if index == len(tasks) {
+			index = 0
+		}
+	}
+
+	precacheProgress.next = ""
+	if len(tasks) != 0 {
+		precacheProgress.next = tasks[index].key
+	}
+	return errors.Join(runErr, parent.Err())
+}
+
+func precacheBatch(ctx context.Context, task precacheTask, after map[string]uint64) (bool, error) {
+	query, args, err := sqlx.In(task.query, task.args, after[task.key], precacheBatchSize)
+	if err != nil {
+		return false, fmt.Errorf("precache %s: %w", task.key, err)
+	}
+
+	var items []precacheItem
+	if err := database.Getdb(false).SelectContext(ctx, &items, query, args...); err != nil {
+		return false, fmt.Errorf("precache %s: %w", task.key, err)
+	}
+
+	for _, item := range items {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		err := precacheFile(ctx, task, item)
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		if err != nil && !errors.Is(err, errNoCover) && !errors.Is(err, os.ErrNotExist) {
+			logger.Logtype("debug", 0).Err(err).Str("cache", task.kind).Uint64("id", item.ID).Msg("Media precache skipped a file")
+		}
+		after[task.key] = item.ID
+	}
+
+	if len(items) < precacheBatchSize {
+		delete(after, task.key)
+		return true, nil
+	}
+	return false, nil
+}
+
+func precacheFile(ctx context.Context, task precacheTask, item precacheItem) error {
+	switch task.kind {
+	case config.PrecacheCovers:
+		path, err := libraryCoverFile(task.lib.Type, item.ID)
+		if err == nil && ctx.Err() == nil {
+			coverThumb(path)
+		}
+		return err
+	case precacheEpisodeThumbs:
+		_, err := episodeThumbFile(item.ID)
+		return err
+	case config.PrecacheGameCover:
+		game, err := database.GetGame(uint(item.ID))
+		if err != nil || game == nil || game.ID == 0 {
+			return err
+		}
+		_, err = games.CoverThumb(ctx, game)
+		return err
+	case config.PrecachePhotos:
+		pic, err := database.GetPicture(uint(item.ID))
+		if err != nil || pic == nil || pic.ID == 0 {
+			return err
+		}
+		_, gridErr := photos.Thumb(ctx, pic, photos.SizeGrid)
+		_, viewErr := photos.ViewFile(ctx, pic)
+		return errors.Join(gridErr, viewErr)
+	case precachePhotoFaces:
+		face, err := database.GetPictureFace(uint(item.ID))
+		if err != nil || face == nil || face.ID == 0 {
+			return err
+		}
+		_, err = photos.FaceImage(ctx, face)
+		return err
+	case config.PrecacheKaraoke:
+		stem, _, service := planKaraokeStem(item.Path, true)
+		if service != "" {
+			return separateKaraoke(ctx, service, item.Path, stem)
+		}
+	case config.PrecacheSubtitles:
+		return precacheSubtitles(ctx, item.Path)
+	case config.PrecacheSprites:
+		st, err := os.Stat(item.Path)
+		if err != nil {
+			return err
+		}
+		out := filepath.Join(spriteCacheDir(), spriteName(item.Path, st.ModTime()))
+		if _, err := os.Stat(out); errors.Is(err, os.ErrNotExist) {
+			if claimed, _ := claimSprite(out); claimed {
+				return buildSprite(ctx, item.Path, out)
+			}
+		} else {
+			return err
+		}
+	}
+	return nil
+}
+
+func precacheSubtitles(ctx context.Context, path string) error {
+	if _, err := os.Stat(path); err != nil {
+		return err
+	}
+
+	probe, err := probeMedia(ctx, path)
+	var tracks []string
+	for _, track := range probe.SubTracks {
+		if textSubCodecs[track.Codec] {
+			tracks = append(tracks, "0:s:"+strconv.Itoa(track.Index))
+		}
+	}
+	for _, track := range tracks {
+		_, trackErr := subtitleCues(ctx, path, track, tracks)
+		err = errors.Join(err, trackErr)
+	}
+	for _, sub := range externalSubs(path) {
+		_, subErr := subtitleCues(ctx, sub.Path, "0:s:0", nil)
+		err = errors.Join(err, subErr)
+	}
+	return err
+}

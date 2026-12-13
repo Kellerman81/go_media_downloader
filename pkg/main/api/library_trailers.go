@@ -108,7 +108,7 @@ func findTrailer(ctx context.Context, typ string, id *uint64, lang string) (*lib
 }
 
 // HandleLibraryTrailer returns the trailer of a movie or series
-// (/admin/library/trailer?type=&id=<db id>&list=), 204 without one.
+// (/library/trailer?type=&id=<db id>&list=), 204 without one.
 func HandleLibraryTrailer(c *gin.Context) {
 	typ := c.Query("type")
 	id, err := strconv.ParseUint(c.Query("id"), 10, 64)

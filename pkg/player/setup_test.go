@@ -30,7 +30,7 @@ func TestStartPage(t *testing.T) {
 	}
 
 	b, err := os.ReadFile(filepath.Join(dir, setupFile))
-	if err != nil || !strings.Contains(string(b), "/api/admin/library?app=1") ||
+	if err != nil || !strings.Contains(string(b), "/library?app=1") ||
 		!strings.Contains(string(b), "localStorage") {
 		t.Errorf("page content: %v", err)
 	}

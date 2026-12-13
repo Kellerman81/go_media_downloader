@@ -1,6 +1,7 @@
 package structure
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/convert"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/downloadstate"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/importfeed"
@@ -52,7 +54,35 @@ type Organizer struct {
 	sourcepathCfg *config.PathsConfig
 	// TargetpathCfg is a pointer to the PathsConfig for the target path
 	targetpathCfg *config.PathsConfig
-	// orgadata Organizerdata
+	// checks are the runtime and language settings of the target path,
+	// each filled from the source path where the target leaves it unset.
+	checks pathChecks
+}
+
+type pathChecks struct {
+	allowedLanguages     []string
+	audioLanguageSource  string
+	maxRuntimeDifference int
+	deleteWrongRuntime   bool
+	detectAudioLanguage  bool
+}
+
+// mergeChecks lets a runtime or language setting count wherever it is
+// set, on the library path (target) or on the import path (source); the
+// library path wins where both set it.
+func mergeChecks(target, source *config.PathsConfig) pathChecks {
+	c := pathChecks{
+		allowedLanguages:     target.AllowedLanguages,
+		audioLanguageSource:  cmp.Or(target.AudioLanguageSource, source.AudioLanguageSource),
+		maxRuntimeDifference: cmp.Or(target.MaxRuntimeDifference, source.MaxRuntimeDifference),
+		deleteWrongRuntime:   target.DeleteWrongRuntime || source.DeleteWrongRuntime,
+		detectAudioLanguage:  target.DetectAudioLanguage || source.DetectAudioLanguage,
+	}
+	if len(c.allowedLanguages) == 0 {
+		c.allowedLanguages = source.AllowedLanguages
+	}
+
+	return c
 }
 
 type parsertype struct {
@@ -772,7 +802,7 @@ func (s *Organizer) validateRuntime(
 	}
 
 	// Without a tolerance the file is rejected but kept.
-	if s.targetpathCfg.MaxRuntimeDifference != 0 && s.targetpathCfg.DeleteWrongRuntime {
+	if s.checks.maxRuntimeDifference != 0 && s.checks.deleteWrongRuntime {
 		s.fileCleanup(o.Folder, o.MediaFile, o.Rootpath)
 	}
 
@@ -802,11 +832,11 @@ func (s *Organizer) runtimeMismatch(
 		return wanted, found, false
 	}
 
-	if s.targetpathCfg.MaxRuntimeDifference == 0 {
+	if s.checks.maxRuntimeDifference == 0 {
 		return wanted, found, true
 	}
 
-	maxdifference := s.targetpathCfg.MaxRuntimeDifference
+	maxdifference := s.checks.maxRuntimeDifference
 	if handler := mediatype.Get(s.Cfgp.IsType); handler != nil {
 		maxdifference += handler.GetRuntimeBonus(m)
 	}
@@ -853,8 +883,8 @@ func (s *Organizer) validateLanguage(
 		foundLang = m.Languages[0]
 	}
 
-	if len(s.targetpathCfg.AllowedLanguages) > 0 {
-		wantedLang = s.targetpathCfg.AllowedLanguages[0]
+	if len(s.checks.allowedLanguages) > 0 {
+		wantedLang = s.checks.allowedLanguages[0]
 	}
 
 	// deletewronglanguage is already true at this point (checked above)
@@ -883,17 +913,17 @@ func (s *Organizer) validateLanguage(
 // empty or "und" allowed_languages entry when its language really is unknown.
 // A failing detection is logged and leaves the tags as they are.
 func (s *Organizer) languageOK(ctx context.Context, m *database.ParseInfo, file string) bool {
-	if s.targetpathCfg.AllowedLanguagesLen == 0 {
+	if len(s.checks.allowedLanguages) == 0 {
 		return true
 	}
 
 	var names []string
 
-	if s.targetpathCfg.DetectAudioLanguage {
+	if s.checks.detectAudioLanguage {
 		languages, detected, err := parser.DetectAudioLanguages(
 			ctx,
 			file,
-			s.targetpathCfg.AudioLanguageSource == "whisper",
+			s.checks.audioLanguageSource == "whisper",
 		)
 		if err != nil {
 			logger.Logtype("warn", 1).
@@ -916,7 +946,7 @@ func (s *Organizer) languageOrNameAllowed(m *database.ParseInfo, names []string)
 		return true
 	}
 
-	for _, allowed := range s.targetpathCfg.AllowedLanguages {
+	for _, allowed := range s.checks.allowedLanguages {
 		if allowed != "" && logger.SlicesContainsI(names, allowed) {
 			return true
 		}
@@ -943,7 +973,7 @@ func (s *Organizer) validateAudiobookLanguage(
 	moveUnprocessed bool,
 ) error {
 	if (!s.deletewronglanguage && !moveUnprocessed) ||
-		s.targetpathCfg.AllowedLanguagesLen == 0 || len(album.Tracks) == 0 {
+		len(s.checks.allowedLanguages) == 0 || len(album.Tracks) == 0 {
 		return nil
 	}
 
@@ -955,8 +985,8 @@ func (s *Organizer) validateAudiobookLanguage(
 	languages, names, err := parser.DetectBookLanguages(
 		ctx,
 		files,
-		s.targetpathCfg.DetectAudioLanguage,
-		s.targetpathCfg.AudioLanguageSource == "whisper",
+		s.checks.detectAudioLanguage,
+		s.checks.audioLanguageSource == "whisper",
 	)
 	if err != nil {
 		logger.Logtype("warn", 1).
@@ -993,7 +1023,7 @@ func (s *Organizer) validateAudiobookLanguage(
 	logger.Logtype("warn", 1).
 		Str(logger.StrPath, album.SourceFolder).
 		Str(logger.StrFound, languages[0]).
-		Str(logger.StrWanted, s.targetpathCfg.AllowedLanguages[0]).
+		Str(logger.StrWanted, s.checks.allowedLanguages[0]).
 		Int("files", len(files)).
 		Bool("deleted", s.deletewronglanguage).
 		Msg("wrong language")
@@ -1005,14 +1035,14 @@ func (s *Organizer) validateAudiobookLanguage(
 // target path's allowed_languages; an empty entry allows files without
 // language tags.
 func (s *Organizer) languageAllowed(m *database.ParseInfo) bool {
-	if s.targetpathCfg.AllowedLanguagesLen == 0 {
+	if len(s.checks.allowedLanguages) == 0 {
 		return true
 	}
 
 	lenlang := len(m.Languages)
-	for i := range s.targetpathCfg.AllowedLanguages {
-		if (lenlang == 0 && s.targetpathCfg.AllowedLanguages[i] == "") ||
-			logger.SlicesContainsI(m.Languages, s.targetpathCfg.AllowedLanguages[i]) {
+	for i := range s.checks.allowedLanguages {
+		if (lenlang == 0 && s.checks.allowedLanguages[i] == "") ||
+			logger.SlicesContainsI(m.Languages, s.checks.allowedLanguages[i]) {
 			return true
 		}
 	}
@@ -1385,11 +1415,12 @@ func (s *Organizer) applyPresort(o *Organizerdata) {
 // files into MoveReplacedTargetPath.
 func (s *Organizer) replacedMoveOptions() scanner.MoveFileOptions {
 	return scanner.MoveFileOptions{
-		UseBufferCopy: config.GetSettingsGeneral().UseFileBufferCopy,
-		Chmod:         s.targetpathCfg.SetChmod,
-		ChmodFolder:   s.targetpathCfg.SetChmodFolder,
-		UseNil:        true,
-		MediaType:     s.Cfgp.IsType,
+		UseBufferCopy:  config.GetSettingsGeneral().UseFileBufferCopy,
+		Chmod:          s.targetpathCfg.SetChmod,
+		ChmodFolder:    s.targetpathCfg.SetChmodFolder,
+		MinFreeSpaceGB: s.targetpathCfg.MinFreeSpaceGB,
+		UseNil:         true,
+		MediaType:      s.Cfgp.IsType,
 	}
 }
 
@@ -1419,7 +1450,10 @@ func (s *Organizer) restoreStashedFile(stashed, original string) {
 		return
 	}
 
-	_, err := scanner.MoveFile(stashed, nil, filepath.Dir(original), "", s.replacedMoveOptions())
+	opts := s.replacedMoveOptions()
+	// A path override must not prevent restoring the file it already held.
+	opts.MinFreeSpaceGB = 0
+	_, err := scanner.MoveFile(stashed, nil, filepath.Dir(original), "", opts)
 	if err != nil {
 		logger.Logtype("error", 1).
 			Str(logger.StrFile, stashed).
@@ -1463,10 +1497,11 @@ func (s *Organizer) moveMediaFile(o *Organizerdata) (string, error) {
 	// Cache general settings to avoid repeated lookups
 	generalCfg := config.GetSettingsGeneral()
 	moveOpts := scanner.MoveFileOptions{
-		UseBufferCopy: generalCfg.UseFileBufferCopy,
-		Chmod:         s.targetpathCfg.SetChmod,
-		ChmodFolder:   s.targetpathCfg.SetChmodFolder,
-		MediaType:     s.Cfgp.IsType,
+		UseBufferCopy:  generalCfg.UseFileBufferCopy,
+		Chmod:          s.targetpathCfg.SetChmod,
+		ChmodFolder:    s.targetpathCfg.SetChmodFolder,
+		MinFreeSpaceGB: s.targetpathCfg.MinFreeSpaceGB,
+		MediaType:      s.Cfgp.IsType,
 	}
 
 	// Check if this is multi-file media (music albums, audiobooks)
@@ -2560,6 +2595,15 @@ func OrganizeSingleFolder(
 		return nil
 	}
 
+	// Convert videos and audio files (convert_video, convert_audio) before
+	// they are matched; blocked and disallowed folders are left alone.
+	if rules := convert.RulesOf(data); rules.Video != nil || rules.Audio != nil {
+		convert.Folder(ctx, folder, rules, s.sourcepathCfg.MinVideoSizeByte, func(name string) bool {
+			return logger.SlicesContainsPart2I(s.sourcepathCfg.Disallowed, name) ||
+				s.sourcepathCfg.BlockedLen >= 1 && logger.SlicesContainsPart2I(s.sourcepathCfg.Blocked, name)
+		})
+	}
+
 	// For multi-file media (music, audiobooks), use the album processing workflow
 	// This matches files to albums via API, handles upgrades, and moves complete albums
 	if cfgp.IsType == config.MediaTypeMusic || cfgp.IsType == config.MediaTypeAudiobook {
@@ -2572,12 +2616,7 @@ func OrganizeSingleFolder(
 			return nil
 		}
 
-		// Skip disallowed folders
-		if logger.SlicesContainsPart2I(s.sourcepathCfg.Disallowed, folder) {
-			logger.Logtype("warn", 1).
-				Str(logger.StrPath, folder).
-				Msg("skipped - disallowed")
-
+		if s.skipDisallowedAlbum(folder) {
 			return nil
 		}
 
@@ -3129,6 +3168,59 @@ func isForeignUnpackPath(fpath string) bool {
 	return false
 }
 
+// skipDisallowedAlbum: the album folder or a file in it is disallowed (like
+// the other media types' files); with delete_disallowed the folder is
+// deleted, never the import folder itself.
+func (s *Organizer) skipDisallowedAlbum(folder string) bool {
+	if !s.albumDisallowed(folder) {
+		return false
+	}
+
+	if s.sourcepathCfg.DeleteDisallowed && s.belowSource(folder) {
+		if err := os.RemoveAll(folder); err != nil {
+			logger.Logtype("error", 1).Err(err).Str(logger.StrPath, folder).Msg("delete disallowed folder")
+		} else {
+			logger.Logtype("info", 1).Str(logger.StrPath, folder).Msg("deleted - disallowed")
+		}
+	}
+
+	logger.Logtype("warn", 1).
+		Str(logger.StrPath, folder).
+		Msg("skipped - disallowed")
+
+	return true
+}
+
+// albumDisallowed: the album folder or a file in it matches disallowed.
+func (s *Organizer) albumDisallowed(folder string) bool {
+	if len(s.sourcepathCfg.Disallowed) == 0 {
+		return false
+	}
+
+	if logger.SlicesContainsPart2I(s.sourcepathCfg.Disallowed, folder) {
+		return true
+	}
+
+	found := false
+	filepath.WalkDir(folder, func(fpath string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && logger.SlicesContainsPart2I(s.sourcepathCfg.Disallowed, fpath) {
+			found = true
+			return filepath.SkipAll
+		}
+
+		return nil
+	})
+
+	return found
+}
+
+// belowSource: folder lies inside the import folder, not the folder itself.
+func (s *Organizer) belowSource(folder string) bool {
+	rel, err := filepath.Rel(filepath.Clean(s.sourcepathCfg.Path), filepath.Clean(folder))
+
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 // checksubfiles checks for any disallowed subtitle files in the same
 // folder as the video file. It also checks if there are multiple files
 // with the same extension, which indicates it may not be a standalone movie.
@@ -3273,6 +3365,7 @@ func NewStructure(
 	o.manualID = manualid
 	o.sourcepathCfg = sourceCfg
 	o.targetpathCfg = targetCfg
+	o.checks = mergeChecks(targetCfg, sourceCfg)
 	o.Cfgp = cfgp
 
 	return o

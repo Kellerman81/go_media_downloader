@@ -18,8 +18,7 @@ import (
 // read from 95% on, like a film as watched.
 
 // readerKinds are the book formats the reader opens.
-// MOBI, AZW3 and DOCX are converted to an EPUB in the browser (foliate-js,
-// mammoth.js) and read like one.
+// Other formats are converted to EPUB in the browser.
 var readerKinds = map[string]string{
 	".epub": "epub",
 	".pdf":  "pdf",
@@ -28,15 +27,23 @@ var readerKinds = map[string]string{
 	".azw":  "mobi",
 	".prc":  "mobi",
 	".docx": "docx",
+	".fb2":  "fb2",
+	".fbz":  "fbz",
+	".txt":  "txt",
 }
 
 // readerKind is how the reader opens a book file ("" not at all).
 func readerKind(loc string) string {
-	return readerKinds[strings.ToLower(path.Ext(strings.ReplaceAll(loc, "\\", "/")))]
+	name := strings.ToLower(strings.ReplaceAll(loc, "\\", "/"))
+	if strings.HasSuffix(name, ".fb2.zip") {
+		return "fbz"
+	}
+
+	return readerKinds[path.Ext(name)]
 }
 
 // HandleLibraryRead sends a book file to read in the browser
-// (/admin/library/read/:id/*name, a book_files ID).
+// (/library/read/:id/*name, a book_files ID).
 func HandleLibraryRead(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil || !accessOf(c).allowsFile(libKindByType("book"), &id) {
@@ -46,25 +53,37 @@ func HandleLibraryRead(c *gin.Context) {
 	}
 
 	loc := database.Getdatarow[string](false, "SELECT location FROM book_files WHERE id = ?", &id)
-	if loc == "" || readerKind(loc) == "" {
+	serveBookReaderFile(c, loc)
+}
+
+func serveBookReaderFile(c *gin.Context, loc string) {
+	kind := readerKind(loc)
+	if kind == "" {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return
 	}
 
+	if kind == "fb2" {
+		// The reader fetches raw XML for conversion. A direct visit downloads it.
+		c.Header("Content-Disposition", "attachment")
+	}
+
 	c.Header("Content-Type", mediaContentType(loc))
-	c.Header("Cache-Control", "private, max-age=3600")
+	if currentSharePlayback(c) == nil {
+		c.Header("Cache-Control", "private, max-age=3600")
+	}
 	http.ServeFile(c.Writer, c.Request, loc)
 }
 
 // HandleLibraryReadProgress keeps where the account is in a book
-// (/admin/library/read/progress: id, pct = 0..1).
+// (/library/read/progress: id, pct = 0..1).
 func HandleLibraryReadProgress(c *gin.Context) {
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	pct, perr := strconv.ParseFloat(c.PostForm("pct"), 64)
 	acc := accessOf(c)
 
-	if err != nil || perr != nil || pct < 0 || pct > 1 ||
+	if err != nil || perr != nil || !(pct >= 0 && pct <= 1) ||
 		!acc.allowsFile(libKindByType("book"), &id) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid progress"})
 
@@ -357,14 +376,15 @@ function libReaderSetPref(key, v) {
 
 function libReaderSave(force, leaving) {
 	var st = libReaderState;
-	if (!st || st.pct === null) { return; }
+	if (!st || !Number.isFinite(st.pct)) { return; }
 	libReaderAt[st.id] = st.pct;
 	var now = Date.now();
 	if (!force && now - st.saved < 5000) { return; }
 	st.saved = now;
+	if (window.libShareReaderURL) { return; }
 	var form = new URLSearchParams({ id: String(st.id), pct: String(Math.min(Math.max(st.pct, 0), 1)), csrf_token: libCsrf });
 	// keepalive: the last save on closing survives leaving the page right after.
-	fetch('/api/admin/library/read/progress', { method: 'POST', credentials: 'same-origin', body: form, keepalive: !!(force || leaving),
+	fetch('/library/read/progress', { method: 'POST', credentials: 'same-origin', body: form, keepalive: !!(force || leaving),
 		headers: { 'X-CSRF-Token': libCsrf } }).catch(function () {});
 }
 
@@ -389,7 +409,7 @@ function libReaderToc(entries) {
 
 function libRead(id, kind, title, at, name) {
 	var modal = document.getElementById('libReader'), area = document.getElementById('libReaderArea');
-	var url = '/api/admin/library/read/' + id + '/' + encodeURIComponent(name);
+	var url = window.libShareReaderURL || '/library/read/' + id + '/' + encodeURIComponent(name);
 	if (libReaderAt[id] !== undefined) { at = libReaderAt[id] >= 0.95 ? 0 : libReaderAt[id]; }
 	document.getElementById('libReaderTitle').textContent = title;
 	libReaderShow('', 0);
@@ -400,7 +420,7 @@ function libRead(id, kind, title, at, name) {
 	var view = kind === 'pdf' ? 'pdf' : 'epub';
 	['libReaderSmaller', 'libReaderLarger'].forEach(function (b) { document.getElementById(b).classList.toggle('d-none', view !== 'epub'); });
 	document.getElementById('libReaderFit').classList.toggle('d-none', view !== 'pdf');
-	libReaderState = { id: id, kind: view, pct: null, saved: 0 };
+	var state = libReaderState = { id: id, kind: view, pct: null, saved: 0 };
 	libReaderSpreadIcon();
 	libReaderApplyWidth();
 	// Pages are measured and drawn once the dialog has its size.
@@ -411,12 +431,15 @@ function libRead(id, kind, title, at, name) {
 	var open;
 	switch (kind) {
 	case 'pdf': open = libReaderBusy(libReaderOpenPdf(url, at), _t('Loading book…')); break;
-	case 'mobi': case 'docx':
-		open = libReaderBusy(libReaderConvert(url, kind, title).then(function (epub) { return libReaderOpenEpub(epub, at); }), _t('Converting the book…'));
+	case 'mobi': case 'docx': case 'fb2': case 'fbz': case 'txt':
+		open = libReaderBusy(libReaderConvert(url, kind, title).then(function (epub) {
+			if (libReaderState === state) { return libReaderOpenEpub(epub, at); }
+		}), _t('Converting the book…'));
 		break;
 	default: open = libReaderBusy(libReaderOpenEpub(url, at), _t('Loading book…'));
 	}
 	open.catch(function (e) {
+		if (libReaderState !== state) { return; }
 		area.innerHTML = '';
 		libNotify('error', _t('Can\'t open the book: ') + e.message);
 		if (window.gmdMediaError) { gmdMediaError('books', 'book', id, kind + ': ' + e.message); }
@@ -425,6 +448,74 @@ function libRead(id, kind, title, at, name) {
 
 // ---- EPUB ----
 
+// EPUB 2 chapters can use HTML entities from their XHTML DTD. When the
+// browser does not load that DTD, convert those named references to XML.
+function libReaderParseEpubChapter(text) {
+	var parser = new DOMParser(), mime = 'application/xhtml+xml';
+	var parse = function (source) { return parser.parseFromString(source, mime); };
+	var failed = function (doc) {
+		return doc.getElementsByTagName('parsererror').length > 0;
+	};
+	var doc = parse(text);
+	if (!failed(doc)) { return doc; }
+	var decoder = document.createElement('textarea');
+	doc = parse(text.replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|&[a-z][a-z0-9]+;/gi, function (match) {
+		if (match[0] !== '&' || /^&(amp|lt|gt|quot|apos);$/.test(match)) { return match; }
+		decoder.innerHTML = match;
+		return decoder.value === match ? match : Array.from(decoder.value, function (ch) {
+			return '&#' + ch.codePointAt(0) + ';';
+		}).join('');
+	}));
+	if (failed(doc)) { throw new Error(_t('A chapter contains unreadable XHTML.')); }
+	return doc;
+}
+
+function libReaderPrepareEpub(book, assetError) {
+	var unarchive = book.unarchive.bind(book);
+	book.unarchive = function (data, encoding) {
+		var opened = unarchive(data, encoding);
+		var archive = book.archive, request = archive.request.bind(archive), chapters;
+
+		// epub.js leaves its resource promise pending when ZIP extraction
+		// rejects. Keep a replacement at that resource's index so later
+		// images and styles still point at the right URLs.
+		archive.createUrl = function (url, options) {
+			if (archive.urlCache[url]) { return Promise.resolve(archive.urlCache[url]); }
+			return Promise.resolve().then(function () {
+				return options && options.base64 ? archive.getBase64(url) : archive.getBlob(url);
+			}).then(function (asset) {
+				if (!asset) { throw new Error(url); }
+				var href = typeof asset === 'string' ? asset : URL.createObjectURL(asset);
+				archive.urlCache[url] = href;
+				return href;
+			}).catch(function (err) {
+				assetError(url, err);
+				return 'data:,';
+			});
+		};
+
+		archive.request = function (url, type) {
+			var xhtml = type === 'xhtml' || (!type && /\.xhtml$/i.test(url));
+			if (!xhtml && !type && /\.(xht|xml)$/i.test(url) && book.packaging) {
+				if (!chapters) {
+					chapters = new Set(Object.values(book.packaging.manifest).filter(function (item) {
+						return item.type === 'application/xhtml+xml';
+					}).map(function (item) { return book.resolve(item.href); }));
+				}
+				xhtml = chapters.has(url);
+			}
+			if (!xhtml) { return request(url, type); }
+			return Promise.resolve().then(function () {
+				return archive.getText(url);
+			}).then(function (text) {
+				if (!text) { throw new Error(_t('A chapter contains unreadable XHTML.')); }
+				return libReaderParseEpubChapter(text);
+			});
+		};
+		return opened;
+	};
+}
+
 // libReaderOpenEpub opens an EPUB: its address, or the converted book's
 // bytes (an ArrayBuffer).
 function libReaderOpenEpub(src, at) {
@@ -432,8 +523,21 @@ function libReaderOpenEpub(src, at) {
 	return libReaderEpubScripts().then(function () { return st.shown; }).then(function () {
 		if (libReaderState !== st) { return; }
 		area.innerHTML = '';
-		var book = ePub(src, { openAs: typeof src === 'string' ? 'epub' : 'binary' });
+		var book = ePub(), missingAssets = false;
+		libReaderPrepareEpub(book, function (url, err) {
+			if (!missingAssets) { console.warn('Could not read an EPUB asset:', url, err); }
+			missingAssets = true;
+		});
+		var opened = book.open(src, typeof src === 'string' ? 'epub' : 'binary');
 		var rendition = book.renderTo(area, { width: '100%', height: '100%', flow: 'paginated', spread: libReaderSpread('epub') ? 'auto' : 'none' });
+		// Reject the current display when epub.js reports a chapter error.
+		rendition.on('displayerror', function (err) {
+			var pending = rendition.displaying;
+			if (pending) {
+				rendition.displaying = undefined;
+				pending.reject(err);
+			}
+		});
 		st.book = book; st.rendition = rendition;
 		if (document.documentElement.getAttribute('data-gmd-dark') === '1') {
 			rendition.themes.register('dark', { body: { color: '#e9ecef !important', background: '#19222c !important' }, a: { color: '#6ea8fe !important' } });
@@ -462,15 +566,20 @@ function libReaderOpenEpub(src, at) {
 		// The pages counted are the book's locations, 1600 characters each
 		// (about a printed page): EPUB has no fixed pages, and the screen's
 		// pages change with the font size and the window.
-		rendition.on('relocated', function (loc) {
+		var updateProgress = function (loc) {
+			if (libReaderState !== st || !st.locationsReady || !loc || !loc.start) { return; }
 			var total = book.locations.length();
 			if (!total) { return; }
-			st.pct = loc.start.percentage;
+			var pct = book.locations.percentageFromCfi(loc.start.cfi);
+			if (!Number.isFinite(pct)) { return; }
+			st.pct = pct;
 			var n = Math.max(book.locations.locationFromCfi(loc.start.cfi), 0) + 1;
 			libReaderShow(_tf('Page %d of %d', Math.min(n, total), total) + ' · ' + Math.round(st.pct * 100) + '%', st.pct);
 			libReaderSave(false);
-		});
+		};
+		rendition.on('relocated', updateProgress);
 		book.loaded.navigation.then(function (nav) {
+			if (libReaderState !== st) { return; }
 			var list = [];
 			var walk = function (items, level) {
 				items.forEach(function (it) {
@@ -481,9 +590,23 @@ function libReaderOpenEpub(src, at) {
 			walk(nav.toc || [], 0);
 			libReaderToc(list);
 		}).catch(function () {});
-		return book.ready.then(function () { return book.locations.generate(1600); }).then(function () {
-			var start = at > 0 && at < 0.95 ? book.locations.cfiFromPercentage(at) : undefined;
-			return rendition.display(start);
+		var index = function () {
+			return book.locations.generate(1600).then(function () { st.locationsReady = true; });
+		};
+		return opened.then(function () { return book.opened; }).then(function () {
+			if (libReaderState !== st) { return; }
+			if (missingAssets) { libNotify('warning', _t('Some book images or styles could not be loaded.')); }
+			if (at > 0 && at < 0.95) {
+				return index().then(function () { return rendition.display(book.locations.cfiFromPercentage(at)); });
+			}
+			// A book can have hundreds of chapters. Show the first page
+			// before scanning the whole spine for reading progress.
+			return rendition.display().then(function () {
+				if (libReaderState !== st) { return; }
+				index().then(function () {
+					if (libReaderState === st) { return Promise.resolve(rendition.currentLocation()).then(updateProgress); }
+				}).catch(function (e) { console.warn('Could not index EPUB reading positions', e); });
+			});
 		});
 	});
 }
@@ -552,11 +675,9 @@ function libReaderBusy(p, text) {
 	return p;
 }
 
-// ---- MOBI, AZW3, DOCX: converted to an EPUB in the browser ----
+// ---- Browser conversion to EPUB ----
 
-// libReaderConvert turns a MOBI/AZW3 (foliate-js) or DOCX (mammoth.js)
-// book into an EPUB, as an ArrayBuffer for epub.js. The chapters keep
-// their pictures as blob: addresses of this page.
+// libReaderConvert returns an EPUB ArrayBuffer for epub.js.
 function libReaderConvert(url, kind, title) {
 	var file = fetch(url, { credentials: 'same-origin' }).then(function (r) {
 		if (!r.ok) { throw new Error('HTTP ' + r.status); }
@@ -566,13 +687,125 @@ function libReaderConvert(url, kind, title) {
 		return kind === 'docx' && !window.mammoth ? libReaderLoad('/static/js/mammoth.browser.min.js') : null;
 	});
 	return Promise.all([file, libs]).then(function (r) {
-		return kind === 'docx' ? libReaderFromDocx(r[0], title) : libReaderFromMobi(r[0], title);
+		var blob = r[0];
+		switch (kind) {
+		case 'docx': return libReaderFromDocx(blob, title);
+		case 'fb2': return blob.arrayBuffer().then(function (buf) { return libReaderFromFB2(buf, title); });
+		case 'fbz': return JSZip.loadAsync(blob).then(function (zip) {
+			var books = zip.file(/\.fb2$/i);
+			if (books.length !== 1) { throw new Error('Expected one FictionBook file in the archive'); }
+			return books[0].async('arraybuffer');
+		}).then(function (buf) { return libReaderFromFB2(buf, title); });
+		case 'txt': return blob.arrayBuffer().then(function (buf) { return libReaderFromText(buf, title); });
+		default: return libReaderFromMobi(blob, title);
+		}
 	});
 }
 
 // libReaderXhtml serializes a document as an EPUB chapter (XHTML).
 function libReaderXhtml(doc) {
 	return '<?xml version="1.0" encoding="utf-8"?>' + new XMLSerializer().serializeToString(doc.documentElement);
+}
+
+function libReaderDecode(buf, xml) {
+	var bytes = new Uint8Array(buf);
+	if ((bytes[0] === 255 && bytes[1] === 254) || (bytes[0] === 60 && bytes[1] === 0)) {
+		return new TextDecoder('utf-16le').decode(buf);
+	}
+	if ((bytes[0] === 254 && bytes[1] === 255) || (bytes[0] === 0 && bytes[1] === 60)) {
+		return new TextDecoder('utf-16be').decode(buf);
+	}
+	if (xml) {
+		var declaration = new TextDecoder().decode(bytes.subarray(0, 256)).match(/^\s*<\?xml\s+[^?]*encoding\s*=\s*["']([^"']+)["']/i);
+		if (declaration) { return new TextDecoder(declaration[1], { fatal: true }).decode(buf); }
+		return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+	}
+	try {
+		return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+	} catch (_) {
+		return new TextDecoder('windows-1252').decode(buf);
+	}
+}
+
+function libReaderFromText(buf, title) {
+	var doc = document.implementation.createHTMLDocument(title);
+	var text = doc.createElement('div');
+	text.style.whiteSpace = 'pre-wrap';
+	text.style.overflowWrap = 'anywhere';
+	text.textContent = libReaderDecode(buf, false).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+	doc.body.appendChild(text);
+	return libReaderEpubFrom(title, 'und', [{ id: 0, xhtml: libReaderXhtml(doc) }], []);
+}
+
+// FictionBook elements are rebuilt as HTML so only book content and embedded
+// raster images are carried into the generated chapters.
+function libReaderFromFB2(buf, title) {
+	var src = new DOMParser().parseFromString(libReaderDecode(buf, true), 'application/xml');
+	if (src.documentElement.localName !== 'FictionBook' || src.querySelector('parsererror')) {
+		throw new Error('Invalid FictionBook document');
+	}
+	var children = function (node) { return Array.from(node.children); };
+	var child = function (node, name) { return children(node).find(function (n) { return n.localName === name; }); };
+	var root = src.documentElement, description = child(root, 'description');
+	var info = description && child(description, 'title-info');
+	var lang = info && child(info, 'lang');
+	var images = new Map(), chapters = [], toc = [];
+	children(root).filter(function (n) { return n.localName === 'binary'; }).forEach(function (n) {
+		var type = n.getAttribute('content-type');
+		if (!/^image\/(png|jpeg|gif|webp)$/i.test(type || '')) { return; }
+		var data = n.textContent.replace(/\s+/g, '');
+		if (/^[A-Za-z0-9+/]+={0,2}$/.test(data)) { images.set(n.getAttribute('id'), 'data:' + type + ';base64,' + data); }
+	});
+
+	var tags = new Map(Object.entries({
+		section: 'section', title: 'h2', subtitle: 'h3', p: 'p', strong: 'strong', emphasis: 'em',
+		strikethrough: 's', sub: 'sub', sup: 'sup', code: 'code', cite: 'blockquote', epigraph: 'blockquote',
+		poem: 'blockquote', stanza: 'div', v: 'div', 'text-author': 'p', 'empty-line': 'br',
+		table: 'table', tr: 'tr', th: 'th', td: 'td'
+	}));
+	var append = function (doc, target, node) {
+		if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE) {
+			target.appendChild(doc.createTextNode(node.nodeValue));
+		} else if (node.nodeType === Node.ELEMENT_NODE) {
+			if (node.localName === 'image') {
+				var href = node.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || node.getAttribute('href') || '';
+				var image = href.startsWith('#') && images.get(href.slice(1));
+				if (image) {
+					var img = doc.createElement('img');
+					img.src = image;
+					img.alt = node.getAttribute('alt') || '';
+					img.style.maxWidth = '100%';
+					target.appendChild(img);
+				}
+				return;
+			}
+			var tag = node.localName === 'p' && target.localName === 'h2' ? 'span' : tags.get(node.localName);
+			var el = doc.createElement(tag || 'span');
+			Array.from(node.childNodes).forEach(function (n) { append(doc, el, n); });
+			target.appendChild(el);
+		}
+	};
+	children(root).filter(function (n) { return n.localName === 'body'; }).forEach(function (body) {
+		var doc = document.implementation.createHTMLDocument(title), section = null;
+		var save = function () {
+			if (!doc.body.hasChildNodes()) { return; }
+			var heading = section && child(section, 'title') || child(body, 'title');
+			var label = heading && heading.textContent.trim();
+			var id = chapters.length;
+			chapters.push({ id: id, xhtml: libReaderXhtml(doc) });
+			toc.push({ id: id, label: label || String(id + 1) });
+		};
+		children(body).forEach(function (node) {
+			if (node.localName === 'section') {
+				if (section) { save(); doc = document.implementation.createHTMLDocument(title); }
+				section = node;
+			}
+			append(doc, doc.body, node);
+		});
+		save();
+	});
+	if (!chapters.length) { throw new Error('FictionBook has no chapters'); }
+	return libReaderEpubFrom(title, lang && lang.textContent.trim() || 'und', chapters, toc);
 }
 
 // libReaderFromMobi converts a MOBI or AZW3 (KF8) book: each section a

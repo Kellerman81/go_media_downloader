@@ -375,7 +375,7 @@ func gameOf(c *gin.Context) *database.Game {
 	return g
 }
 
-// HandleGameCover sends a game's cover (/admin/games/cover/:id).
+// HandleGameCover sends a game's cover (/games/cover/:id).
 func HandleGameCover(c *gin.Context) {
 	g := gameOf(c)
 	if g == nil {
@@ -394,7 +394,7 @@ func HandleGameCover(c *gin.Context) {
 }
 
 // HandleGameROM sends a game's file to the emulator
-// (/admin/games/rom/:id/*name; the name gives EmulatorJS the extension).
+// (/games/rom/:id/*name; the name gives EmulatorJS the extension).
 func HandleGameROM(c *gin.Context) {
 	g := gameOf(c)
 	if g == nil {
@@ -508,7 +508,7 @@ func writeGamePack(
 }
 
 // HandleGameDownload sends a game's file as download
-// (/admin/games/download/:id), for accounts that may download.
+// (/games/download/:id), for accounts that may download.
 func HandleGameDownload(c *gin.Context) {
 	if !accessOf(c).CanDownload() {
 		c.String(http.StatusForbidden, t("downloads are not enabled for this account"))
@@ -543,7 +543,7 @@ func HandleGameDownload(c *gin.Context) {
 }
 
 // HandleGameUnpack unpacks a game's zip into a folder beside it, deletes the
-// zip and scans the game's group (/admin/games/unpack/:id, admins; in the
+// zip and scans the game's group (/games/unpack/:id, admins; in the
 // background: the scan status tells when it's done).
 func HandleGameUnpack(c *gin.Context) {
 	if !accessOf(c).Admin() {
@@ -581,7 +581,7 @@ func HandleGameUnpack(c *gin.Context) {
 }
 
 // HandleGameDelete deletes a game's file (an unpacked game's folder) and
-// its row (/admin/games/delete/:id, admins).
+// its row (/games/delete/:id, admins).
 func HandleGameDelete(c *gin.Context) {
 	if !accessOf(c).Admin() {
 		c.JSON(http.StatusForbidden, gin.H{"error": t("Only admins can delete games.")})
@@ -618,7 +618,7 @@ func HandleGameDelete(c *gin.Context) {
 }
 
 // HandleGameBios sends the BIOS archive of a game's system
-// (/admin/games/bios/:id).
+// (/games/bios/:id).
 func HandleGameBios(c *gin.Context) {
 	g := gameOf(c)
 	if g == nil {
@@ -636,7 +636,7 @@ func HandleGameBios(c *gin.Context) {
 	c.File(bios)
 }
 
-// HandleGameEJS serves EmulatorJS's files (/admin/games/ejs/*path),
+// HandleGameEJS serves EmulatorJS's files (/games/ejs/*path),
 // fetched from its CDN on first use.
 func HandleGameEJS(c *gin.Context) {
 	rel := strings.TrimPrefix(c.Param("path"), "/")
@@ -666,7 +666,7 @@ func HandleGameEJS(c *gin.Context) {
 	c.File(path)
 }
 
-// HandleGamePlayed records a play (/admin/games/played: id, session,
+// HandleGamePlayed records a play (/games/played: id, session,
 // seconds): a new session starts a play, later calls add the time.
 func HandleGamePlayed(c *gin.Context) {
 	acc := accessOf(c)
@@ -705,7 +705,7 @@ func HandleGamePlayed(c *gin.Context) {
 }
 
 // HandleGameFavorite marks a game as a favorite of the account
-// (/admin/games/favorite: id, on=1), of a group it sees.
+// (/games/favorite: id, on=1), of a group it sees.
 func HandleGameFavorite(c *gin.Context) {
 	acc := accessOf(c)
 
@@ -737,7 +737,7 @@ func HandleGameFavorite(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-// HandleGameScan starts a scan of the game groups (/admin/games/scan),
+// HandleGameScan starts a scan of the game groups (/games/scan),
 // admins only; GET answers the state.
 func HandleGameScan(c *gin.Context) {
 	if c.Request.Method == http.MethodPost {

@@ -16,7 +16,7 @@ const (
 )
 
 // accountOwnedSettings are the settings only the server writes.
-var accountOwnedSettings = []string{favGamesKey, favPhotosKey}
+var accountOwnedSettings = []string{favGamesKey, favPhotosKey, photoSyncGenKey}
 
 // favoriteColumnTable is the table whose favorite column held the shared
 // favorites before they were per account.

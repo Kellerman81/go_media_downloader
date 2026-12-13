@@ -1345,7 +1345,7 @@ func subStream(c *gin.Context) {
 
 func subDownload(c *gin.Context) {
 	id, ok := subID(c, "tr")
-	if !ok || !accessOf(c).CanDownload() {
+	if !ok || !accessOf(c).CanDownload() || fileDisables("track", id, groupDownload) {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return

@@ -83,6 +83,12 @@ func adminPageConfig(ctx *gin.Context) {
 
 		title, content = "Config Quality", renderQualityConfig(configv, csrfToken)
 
+	case "backup":
+		title, content = "Config Backup", renderBackupConfig(config.GetSettingsBackupAll(), csrfToken)
+
+	case "conversion":
+		title, content = "Config Conversion", renderConversionConfig(config.GetSettingsConversionAll(), csrfToken)
+
 	case "export":
 		title, content = "Config Export", renderExportConfig(
 			config.GetSettingsExportAll(),

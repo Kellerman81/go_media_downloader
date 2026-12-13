@@ -1,0 +1,11 @@
+{{- /* Deutsch. To the admins: an outside service failed repeatedly, or works again. Fields: .Client (the service) .Recovered (true: works again) .Duration (how long the problem lasted, when recovered) .Link (Incidents) .Lang and those of the layout. */ -}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}{{if .Recovered}}Verbindung wieder in Ordnung: {{.Client}}{{else}}Verbindungsproblem: {{.Client}}{{end}}{{end}}
+
+{{define "text"}}{{if .Recovered}}{{.Client}} funktioniert wieder. Das Problem dauerte {{.Duration}}.{{else}}Anfragen an {{.Client}} sind wiederholt fehlgeschlagen und pausieren; sie werden in einer Weile erneut versucht.{{end}}{{if .Link}}
+
+{{.Link}}{{end}}{{end}}
+
+{{define "content"}}{{if .Recovered}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#198754">Wieder in Ordnung</span></p>{{else}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#ffffff;background:#dc3545">Verbindungsproblem</span></p>{{end}}
+<p style="margin:0 0 8px;font-size:18px;font-weight:600">{{.Client}}</p>
+<p style="margin:0 0 20px">{{if .Recovered}}Die Verbindung funktioniert wieder. Das Problem dauerte {{.Duration}}.{{else}}Anfragen sind wiederholt fehlgeschlagen und pausieren; sie werden in einer Weile erneut versucht.{{end}}</p>
+{{if .Link}}<p style="margin:0"><a href="{{.Link}}" style="display:inline-block;background:#3b7ddd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">Vorfälle</a></p>{{end}}{{end}}

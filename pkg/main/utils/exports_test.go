@@ -511,6 +511,9 @@ func TestExportFilters(t *testing.T) {
 			"unwatched",
 			func(e *config.ExportConfig) { e.FilterWatched, e.FilterAccount = "unwatched", "Admin" },
 		),
+		movie("rating", func(e *config.ExportConfig) { e.FilterRating = "6-8" }),
+		movie("rating_from", func(e *config.ExportConfig) { e.FilterRating = "5,2-" }),
+		movie("rating_to", func(e *config.ExportConfig) { e.FilterRating = "-6" }),
 		movie("both", func(e *config.ExportConfig) {
 			e.FilterGenres, e.FilterYears = []string{"Music", "Musical"}, []string{"2002"}
 		}),
@@ -544,6 +547,9 @@ func TestExportFilters(t *testing.T) {
 		"update dbmovies set genres = 'Drama, Music' where id = 1",
 		"update dbmovies set genres = 'Musical' where id = 2",
 		"update dbmovies set genres = 'Horror' where id = 3",
+		"update dbmovies set vote_average = 7.5 where id = 1",
+		"update dbmovies set vote_average = '5,5' where id = 2", // text with a decimal comma
+		"update dbmovies set vote_average = 0 where id = 3",     // unrated
 		"insert into media_cast (kind, db_id, position, person_id, name) values ('movie', 2, 0, 9, 'Ann Actor')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (2, 2, 2, '/other/2.mkv')",
 		"insert into play_history (username, kind, file_id, title, position, duration, completion, plays) values ('admin', 'movie', 1, 'One', 100, 100, 1, 1)",
@@ -585,6 +591,7 @@ func TestExportFilters(t *testing.T) {
 	for name, want := range map[string]string{
 		"genres": "One,Two", "years": "One,Three", "people": "Two", "folders": "One",
 		"watched": "One", "unwatched": "Three,Two", "both": "Two",
+		"rating": "One", "rating_from": "One,Two", "rating_to": "Two",
 	} {
 		if got := titles(name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
@@ -621,5 +628,49 @@ func TestExportFilters(t *testing.T) {
 
 	if got := read("artists.csv"); got != "artist,title,year\nBand,Album A,2020\n" {
 		t.Errorf("csv:\n%q", got)
+	}
+}
+
+// TestExportPlaylist: an account's playlist is built with its own path map
+// and style (the export's without one) and writes no file; ExportGroups are
+// the groups an export's files can come from.
+func TestExportPlaylist(t *testing.T) {
+	dir := t.TempDir()
+
+	useExportConfig(t, config.GeneralConfig{}, nil, []config.ExportConfig{
+		{
+			Name: "movies", MediaType: "movie", Source: "database", Target: "m3u",
+			TargetFile: filepath.Join(dir, "movies.m3u8"), PathMap: []string{"/m=Z:\\Movies"},
+		},
+		{Name: "csv", MediaType: "movie", Source: "database", Target: "csv", TargetFile: filepath.Join(dir, "x.csv")},
+		{Name: "lists", MediaType: "movie", Source: "media_lists", SourceLists: []string{"Nope"}, Target: "m3u"},
+	})
+
+	e := FindExport("movies")
+
+	body, err := ExportPlaylist(context.Background(), e, nil, "")
+	if err != nil || !strings.Contains(string(body), "Z:\\Movies\\1.mkv\r\n") {
+		t.Errorf("export's map: %q %v", body, err)
+	}
+
+	body, err = ExportPlaylist(context.Background(), e, []string{"/m=smb://nas/movies"}, "auto")
+	if err != nil || !strings.Contains(string(body), "smb://nas/movies/1.mkv\n") || strings.Contains(string(body), "\r") {
+		t.Errorf("account's map: %q %v", body, err)
+	}
+
+	if _, err := os.Stat(e.TargetFile); !os.IsNotExist(err) {
+		t.Error("ExportPlaylist wrote the target file")
+	}
+
+	if _, err := ExportPlaylist(context.Background(), FindExport("csv"), nil, ""); err == nil {
+		t.Error("csv export built as a playlist")
+	}
+
+	if g := ExportGroups(e); len(g) != 1 || g[0] != "movie_EN" {
+		t.Errorf("groups of the database export: %v", g)
+	}
+
+	if g := ExportGroups(FindExport("lists")); len(g) != 0 {
+		t.Errorf("groups of an export of unknown lists: %v", g)
 	}
 }

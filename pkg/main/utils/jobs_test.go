@@ -5,9 +5,17 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/openlibrary"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/mocktest"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
+	"github.com/pelletier/go-toml/v2"
+	"os"
+	"path/filepath"
 )
 
 func TestListJobEnabled(t *testing.T) {
@@ -210,4 +218,87 @@ func TestUpgradeSearchFollowsPath(t *testing.T) {
 	) {
 		t.Errorf("upgrade search with upgrade = true: %v", err)
 	}
+}
+
+// TestBooksScanAddFound: a scan of a book folder with add_found adds a book
+// that isn't in the database yet (found on OpenLibrary by the file's title
+// and author) to the folder's add_found_list, with its file. Before, the
+// file stopped at "book not found".
+func TestBooksScanAddFound(t *testing.T) {
+	mocktest.Run(t, func(_ string) {
+		restore, err := database.UseMigratedTestDB("../schema/db")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(restore)
+
+		old := providers.GetOpenLibrary()
+		t.Cleanup(func() { providers.SetOpenLibrary(old) })
+		providers.SetOpenLibrary(openlibrary.NewProvider())
+
+		root := t.TempDir()
+		book := filepath.Join(root, "A", "Ada Placeholder", "The Mock Manuscript", "Ada Placeholder - The Mock Manuscript.epub")
+		if err := os.MkdirAll(filepath.Dir(book), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(book, []byte("PK\x03\x04"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		cfg := config.MainConfig{
+			General: config.GeneralConfig{
+				JobSettings: config.JobSettings{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
+			},
+			Paths:     []config.PathsConfig{{Name: "bookpath", Path: root}},
+			Quality:   []config.QualityConfig{{Name: "Q"}},
+			Lists:     []config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "listA"}}},
+			Scheduler: []config.SchedulerConfig{{Name: "Default"}},
+			Media: config.MediaConfig{Books: []config.MediaTypeConfig{{
+				Name:              "B",
+				TemplateQuality:   "Q",
+				TemplateScheduler: "Default",
+				Data:              []config.MediaDataConfig{{TemplatePath: "bookpath", AddFound: true, AddFoundList: "Book Library"}},
+				Lists:             []config.MediaListsConfig{{Name: "Book Library", TemplateList: "listA", TemplateQuality: "Q", Enabled: true}},
+			}}},
+		}
+
+		b, err := toml.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		oldCfg := config.Configfile
+		config.Configfile = filepath.Join(t.TempDir(), "config.toml")
+
+		t.Cleanup(func() { config.Configfile = oldCfg })
+
+		if err := os.WriteFile(config.Configfile, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := config.Loadallsettings(true); err != nil {
+			t.Fatal(err)
+		}
+
+		worker.InitWorkerPools(1, 1, 1, 1, 1, 1)
+		t.Cleanup(worker.CloseWorkerPools)
+
+		cfgp := config.GetSettingsMedia("book_B")
+		if cfgp == nil {
+			t.Fatal("book_B is not a media group")
+		}
+
+		if err := newfilesloop(context.Background(), cfgp, &cfgp.Data[0]); err != nil {
+			t.Fatal(err)
+		}
+
+		files := database.Getdatarow[int](false, `select count() from book_files f
+			inner join books e on e.id = f.book_id and e.listname = 'Book Library'
+			inner join dbbooks d on d.id = e.dbbook_id and d.title = 'The Mock Manuscript'`)
+		if files != 1 {
+			t.Fatalf("book with its file in the add_found_list: %d", files)
+		}
+	})
 }

@@ -57,11 +57,11 @@ func TestLoginWithTemporaryPassword(t *testing.T) {
 	}
 
 	r := gin.New()
-	r.POST("/api/login", handleLogin)
-	r.POST("/api/login/reset", HandleLoginReset)
+	r.POST("/login", handleLogin)
+	r.POST("/login/reset", HandleLoginReset)
 
 	login := func(user, pw string) string {
-		req := httptest.NewRequest(http.MethodPost, "/api/login",
+		req := httptest.NewRequest(http.MethodPost, "/login",
 			strings.NewReader(url.Values{"username": {user}, "password": {pw}}.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.RemoteAddr = "192.0.2.7:1234"
@@ -73,16 +73,16 @@ func TestLoginWithTemporaryPassword(t *testing.T) {
 	}
 
 	pending("Temp-Pass12345", time.Now().Add(-time.Minute))
-	if loc := login("anna", "Temp-Pass12345"); loc != "/api/login?error=Invalid+credentials" {
+	if loc := login("anna", "Temp-Pass12345"); loc != "/login?error=Invalid+credentials" {
 		t.Errorf("expired temporary password: %s", loc)
 	}
 
 	pending("Temp-Pass12345", time.Now().Add(time.Hour))
-	if loc := login("anna", "Secret1234"); loc != "/api/admin/library" {
+	if loc := login("anna", "Secret1234"); loc != "/library" {
 		t.Errorf("old password while one is pending: %s", loc)
 	}
 
-	if loc := login("Anna", "Temp-Pass12345"); loc != "/api/admin/account?pwreset=1" {
+	if loc := login("Anna", "Temp-Pass12345"); loc != "/account?pwreset=1" {
 		t.Errorf("temporary password: %s", loc)
 	}
 
@@ -94,14 +94,14 @@ func TestLoginWithTemporaryPassword(t *testing.T) {
 		t.Error("the old password still works")
 	}
 
-	if loc := login("anna", "Temp-Pass12345"); loc != "/api/admin/library" {
+	if loc := login("anna", "Temp-Pass12345"); loc != "/library" {
 		t.Errorf("used temporary password is still pending: %s", loc)
 	}
 
 	// No mail notification: the form answers the same, nothing is pending.
 	req := httptest.NewRequest(
 		http.MethodPost,
-		"/api/login/reset",
+		"/login/reset",
 		strings.NewReader("username=anna"),
 	)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -113,7 +113,40 @@ func TestLoginWithTemporaryPassword(t *testing.T) {
 	_, sent := resets.m["anna"]
 	resets.Unlock()
 
-	if w.Header().Get("Location") != "/api/login?info=reset" || sent {
+	if w.Header().Get("Location") != "/login?info=reset" || sent {
 		t.Errorf("reset without mail: %s %v", w.Header().Get("Location"), sent)
+	}
+}
+
+func TestResetAvailable(t *testing.T) {
+	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN")})
+
+	if err := config.UpdateCfgEntryAny([]config.NotificationConfig{
+		{Name: "Mail", NotificationType: "sendmail"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	g := config.GetSettingsGeneral()
+	oldMail, oldReg, oldOff := g.UserMailNotification, g.RegistrationEnabled, g.PasswordResetDisabled
+
+	t.Cleanup(func() {
+		g.UserMailNotification, g.RegistrationEnabled, g.PasswordResetDisabled = oldMail, oldReg, oldOff
+	})
+
+	g.UserMailNotification, g.RegistrationEnabled = "", true
+	if resetAvailable() || registrationAvailable() {
+		t.Error("reset or registration offered without a mail notification")
+	}
+
+	g.UserMailNotification = "Mail"
+	if !resetAvailable() || !registrationAvailable() {
+		t.Error("reset or registration not offered with a mail notification")
+	}
+
+	// password_reset_disabled hides the reset, not the account requests.
+	g.PasswordResetDisabled = true
+	if resetAvailable() || !registrationAvailable() {
+		t.Error("password_reset_disabled: want no reset but account requests")
 	}
 }

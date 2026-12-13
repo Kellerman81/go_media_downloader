@@ -231,17 +231,8 @@ func HandleGeneralSettingTest(c *gin.Context) {
 }
 
 // generalFieldAddon is the button next to a General field: a Test for the
-// settings with a test, the folder browser for upload_dir.
+// settings with a test (folder fields get the browser from their type).
 func generalFieldAddon(name string) gomponents.Node {
-	if name == "UploadDir" {
-		return gomponents.Group([]gomponents.Node{
-			html.Button(html.Class("btn btn-outline-secondary"), html.Type("button"),
-				gomponents.Attr("onclick", "gmdPathBrowse("+string(jsonValue("general_"+name))+")"),
-				html.I(html.Class("fa-solid fa-folder-tree me-1")), gomponents.Text("Browse…")),
-			html.Script(html.Src("/static/js/path-browser.js")),
-		})
-	}
-
 	if generalTests()[name] == nil {
 		return nil
 	}
@@ -262,8 +253,17 @@ const generalTestScript = `function gmdTestSetting(btn, field) {
 	var data = new FormData(form); data.set('test', field);
 	var m = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie), token = m ? decodeURIComponent(m[1]) : '';
 	data.set('csrf_token', token);
-	fetch('/api/admin/configtest/general', { method: 'POST', body: new URLSearchParams(data), credentials: 'same-origin', headers: { 'X-CSRF-Token': token } })
+	fetch('/admin/configtest/general', { method: 'POST', body: new URLSearchParams(data), credentials: 'same-origin', headers: { 'X-CSRF-Token': token } })
 		.then(function (r) { return r.text(); })
 		.then(function (t) { out.innerHTML = t; })
 		.catch(function (e) { out.textContent = e.message; });
 }`
+
+func pathBrowseAddon(fieldName string) gomponents.Node {
+	return gomponents.Group{
+		html.Button(html.Class("btn btn-outline-secondary"), html.Type("button"),
+			gomponents.Attr("onclick", "gmdPathBrowse("+jsString(fieldName)+")"),
+			html.I(html.Class("fa-solid fa-folder-tree me-1")), gomponents.Text("Browse…")),
+		html.Script(html.Src("/static/js/path-browser.js")),
+	}
+}

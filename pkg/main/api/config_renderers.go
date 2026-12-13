@@ -25,15 +25,15 @@ type templateConfigInfo struct {
 // Returns empty struct if the field is not a template reference field.
 func getTemplateConfigInfo(fieldName string) templateConfigInfo {
 	mapping := map[string]templateConfigInfo{
-		"TemplatePath":       {URL: "/api/admin/config/paths", Type: "path"},
-		"TemplatePathNzb":    {URL: "/api/admin/config/paths", Type: "path"},
-		"TemplateList":       {URL: "/api/admin/config/lists", Type: "list"},
-		"TemplateQuality":    {URL: "/api/admin/config/quality", Type: "quality"},
-		"TemplateScheduler":  {URL: "/api/admin/config/scheduler", Type: "scheduler"},
-		"TemplateIndexer":    {URL: "/api/admin/config/indexers", Type: "indexer"},
-		"TemplateDownloader": {URL: "/api/admin/config/downloader", Type: "downloader"},
-		"TemplateRegex":      {URL: "/api/admin/config/regex", Type: "regex"},
-		"MapNotification":    {URL: "/api/admin/config/notifications", Type: "notification"},
+		"TemplatePath":       {URL: "/admin/config/paths", Type: "path"},
+		"TemplatePathNzb":    {URL: "/admin/config/paths", Type: "path"},
+		"TemplateList":       {URL: "/admin/config/lists", Type: "list"},
+		"TemplateQuality":    {URL: "/admin/config/quality", Type: "quality"},
+		"TemplateScheduler":  {URL: "/admin/config/scheduler", Type: "scheduler"},
+		"TemplateIndexer":    {URL: "/admin/config/indexers", Type: "indexer"},
+		"TemplateDownloader": {URL: "/admin/config/downloader", Type: "downloader"},
+		"TemplateRegex":      {URL: "/admin/config/regex", Type: "regex"},
+		"MapNotification":    {URL: "/admin/config/notifications", Type: "notification"},
 	}
 
 	return mapping[fieldName]
@@ -161,6 +161,9 @@ func renderGenericConfigSection[T any](
 
 		renderEnhancedPageHeader("", options.Title, options.Subtitle),
 		gomponents.If(options.TypeFilter, renderTypeFilter()),
+		options.Extra,
+		// Without the filter the script still hides the fields of other entry kinds.
+		gomponents.If(!options.TypeFilter, typeFilterScript()),
 
 		html.Form(
 			html.Class("config-form"),
@@ -202,6 +205,8 @@ func renderConfigSection[T any](
 		// Enhanced page header with gradient background
 		renderPageHeaderActions(options.SectionTitle, options.SectionSubtitle),
 		gomponents.If(options.TypeFilter, renderTypeFilter()),
+		// Without the filter the script still hides the fields of other entry kinds.
+		gomponents.If(!options.TypeFilter, typeFilterScript()),
 
 		html.Form(
 			html.Class("config-form"),
@@ -222,28 +227,25 @@ func renderConfigSection[T any](
 				csrfToken,
 			),
 			html.Div(html.ID("addalert")),
-			html.Script(
-				gomponents.Raw(`
-					document.addEventListener('DOMContentLoaded', function() {
-						// Update collapse indicators when cards are toggled
-						document.querySelectorAll('[data-bs-toggle="collapse"]').forEach(function(trigger) {
-							var targetId = trigger.getAttribute('data-bs-target');
-							var indicator = trigger.querySelector('.badge');
-							var targetEl = document.querySelector(targetId);
-							
-							if (targetEl && indicator) {
-								targetEl.addEventListener('show.bs.collapse', function() {
-									indicator.textContent = '▼';
-								});
-								targetEl.addEventListener('hide.bs.collapse', function() {
-									indicator.textContent = '▶';
-								});
-							}
-						});
-					});
-				`),
-			),
 		),
+	)
+}
+
+// renderConfigEntryHeader keeps the usage badge next to the entry title
+// while the chevron follows Bootstrap's expanded state.
+func renderConfigEntryHeader(collapseID, icon, title string, badge gomponents.Node) gomponents.Node {
+	return html.Button(
+		html.Class("card-header accordion-button config-entry-toggle collapsed w-100 border-0 px-3 py-3 fw-semibold"),
+		html.Type("button"),
+		html.Data("bs-toggle", "collapse"),
+		html.Data("bs-target", "#"+collapseID),
+		gomponents.Attr("aria-expanded", "false"),
+		gomponents.Attr("aria-controls", collapseID),
+		html.I(html.Class(icon+" me-2 text-primary"), gomponents.Attr("aria-hidden", "true")),
+		gomponents.Text(title),
+		badge,
+		html.I(html.Class("fa-solid fa-chevron-right config-entry-chevron ms-auto text-muted"),
+			gomponents.Attr("aria-hidden", "true")),
 	)
 }
 
@@ -264,7 +266,7 @@ func renderArrayItemFormWithIndex(
 	for _, field := range fields {
 		formGroups = append(
 			formGroups,
-			html.Div(fieldTypesAttr(field.Name), renderFormGroup(
+			html.Div(fieldTypesAttr(group, field.Name), renderFormGroup(
 				group,
 				comments,
 				displayNames,
@@ -443,7 +445,7 @@ func renderCompactFormFields(
 	for _, field := range fields {
 		cols = append(cols, html.Div(
 			html.Class("col-md-6 mb-3"),
-			fieldTypesAttr(field.Name),
+			fieldTypesAttr(group, field.Name),
 			renderFormGroupAddon(
 				group,
 				comments,
@@ -614,6 +616,11 @@ func renderFormGroupAddon(
 		addon = generalFieldAddon(name)
 	}
 
+	if inputType == "folderpath" {
+		inputType = "text"
+		addon = pathBrowseAddon(group + "_" + name)
+	}
+
 	switch inputType {
 	case "removebutton":
 		return createRemoveButton(false)
@@ -635,15 +642,15 @@ func renderFormGroupAddon(
 			arrayPresentMarker(group+"_"+name),
 		)
 
-	case "select":
+	case "select", "listselect":
 		var optionElements []gomponents.Node
 
 		// An unset value gets its own empty option. Without it the browser
 		// preselects the first option, and saving the form writes that value.
-		if current, _ := value.(string); current == "" {
+		if current, _ := value.(string); current == "" || inputType == "listselect" {
 			optionElements = append(
 				optionElements,
-				html.Option(html.Value(""), html.Selected(), gomponents.Text("— not set —")),
+				html.Option(html.Value(""), gomponents.If(current == "", html.Selected()), gomponents.Text("— not set —")),
 			)
 		}
 
@@ -672,8 +679,15 @@ func renderFormGroupAddon(
 			html.Class("form-select"),
 			html.ID(group+"_"+name),
 			html.Name(group+"_"+name),
+			gomponents.If(inputType == "listselect", html.Data("cfg-list-ref", "")),
 			gomponents.Group(optionElements),
 		)
+
+	case "duration":
+		input = renderSchedulerInterval(group+"_"+name, value.(string))
+
+	case "permissions":
+		input = renderPermissionInput(group+"_"+name, value.(string))
 
 	case "language":
 		input = renderLanguageSelect(group+"_"+name, value)
@@ -846,14 +860,21 @@ func renderFormGroupAddon(
 		case uint8:
 			setvalue = fmt.Sprintf("%d", val)
 		case float64:
-			setvalue = fmt.Sprintf("%f", val)
+			setvalue = strconv.FormatFloat(val, 'f', -1, 64)
 		case float32:
-			setvalue = fmt.Sprintf("%f", val)
+			setvalue = strconv.FormatFloat(float64(val), 'f', -1, 32)
 		}
 
-		input = createFormField("number", group+"_"+name, setvalue, "", nil)
+		// Whole numbers step by 1, decimals by anything.
+		step := "1"
+		switch value.(type) {
+		case float64, float32:
+			step = "any"
+		}
 
-	case "array":
+		input = createFormField("number", group+"_"+name, setvalue, "", []gomponents.Node{html.Step(step)})
+
+	case "array", "extensionarray":
 		fieldName := group + "_" + name
 		nodes := []gomponents.Node{
 			html.ID(fieldName + "-container"),
@@ -879,13 +900,29 @@ func renderFormGroupAddon(
 			))
 		}
 
-		input = html.Div(append(nodes, arrayAddRowButton(
+		nodes = append(nodes, arrayAddRowButton(
 			`<input class="form-control me-2" type="text" name="`+html2.EscapeString(
 				fieldName,
 			)+`">`+toolButton,
-		))...)
+		))
+		if inputType == "extensionarray" {
+			nodes = append(nodes, html.Button(
+				html.Type("button"), html.Class("btn btn-sm btn-outline-secondary ms-2"),
+				html.Data("extensions", string(jsonValue(options["values"]))),
+				gomponents.Attr("onclick", `var box=this.parentElement, add=this.previousElementSibling;
+					box.querySelectorAll('input[type="text"]').forEach(function(input){input.parentElement.remove()});
+					JSON.parse(this.dataset.extensions).forEach(function(ext){
+						add.click(); add.previousElementSibling.querySelector('input').value=ext;
+					});`),
+				gomponents.Text("Replace with common extensions"),
+			))
+		}
 
-	case "arrayselectarray":
+		nodes = append(nodes, playerWizardButton(name))
+
+		input = html.Div(nodes...)
+
+	case "arrayselectarray", "listselectarray":
 		fieldName := group + "_" + name
 
 		// "values" are what is saved, "options" their labels
@@ -897,6 +934,11 @@ func renderFormGroupAddon(
 		)
 
 		var optionString strings.Builder
+		listRefAttr := ""
+		if inputType == "listselectarray" {
+			listRefAttr = ` data-cfg-list-ref=""`
+			optionString.WriteString(`<option value=""></option>`)
+		}
 
 		for _, opt := range opts {
 			optionString.WriteString("<option value=\"")
@@ -944,6 +986,7 @@ func renderFormGroupAddon(
 				html.Select(
 					html.Class(ClassFormSelect),
 					html.Name(fieldName),
+					gomponents.If(listRefAttr != "", html.Data("cfg-list-ref", "")),
 					gomponents.Group(optionElements),
 				),
 				arrayRemoveRowButton(),
@@ -951,7 +994,7 @@ func renderFormGroupAddon(
 		}
 
 		input = html.Div(append(nodes, arrayAddRowButton(
-			`<select class="form-select me-2" name="`+html2.EscapeString(fieldName)+`">`+
+			`<select class="form-select me-2" name="`+html2.EscapeString(fieldName)+`"`+listRefAttr+`>`+
 				optionString.String()+`</select>`,
 		))...)
 
@@ -1037,7 +1080,7 @@ func renderFormGroupAddon(
 			`<input class="form-control me-2" type="number" name="`+html2.EscapeString(
 				fieldName,
 			)+`">`,
-		))...)
+		), playerWizardButton(name))...)
 
 	case "floatmap":
 		fieldName := group + "_" + name
@@ -1142,7 +1185,7 @@ func renderFormFields(
 	for _, field := range fields {
 		formGroups = append(
 			formGroups,
-			html.Div(fieldTypesAttr(field.Name), renderFormGroup(
+			html.Div(fieldTypesAttr(group, field.Name), renderFormGroup(
 				group,
 				comments,
 				displayNames,

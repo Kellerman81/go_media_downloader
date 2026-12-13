@@ -91,7 +91,7 @@ func checkConfigIssues() []configFinding {
 			Level:   checkError,
 			Subject: "config.toml",
 			Message: is,
-			Fix:     "/api/admin/config/media",
+			Fix:     "/admin/config/media",
 		})
 	}
 
@@ -134,7 +134,7 @@ func checkMediaGroups() []configFinding {
 				Area:    "Media groups",
 				Level:   checkError,
 				Subject: subject,
-				Fix:     "/api/admin/config/media",
+				Fix:     "/admin/config/media",
 				Message: "No library folder (data): downloads can't be sorted in and the Library stays empty.",
 			})
 		}
@@ -147,7 +147,7 @@ func checkMediaGroups() []configFinding {
 						"Paths",
 						subject+" library ("+p.Name+")",
 						p.Path,
-						"/api/admin/config/paths",
+						"/admin/config/paths",
 						true,
 					),
 				)
@@ -162,7 +162,7 @@ func checkMediaGroups() []configFinding {
 						"Paths",
 						subject+" import ("+p.Name+")",
 						p.Path,
-						"/api/admin/config/paths",
+						"/admin/config/paths",
 						true,
 					),
 				)
@@ -181,7 +181,7 @@ func checkMediaGroups() []configFinding {
 				Area:    "Media groups",
 				Level:   checkWarning,
 				Subject: subject,
-				Fix:     "/api/admin/config/media",
+				Fix:     "/admin/config/media",
 				Message: "No enabled list: nothing new is added or searched automatically.",
 			})
 		}
@@ -199,7 +199,7 @@ func checkMediaGroups() []configFinding {
 				Area:    "Media groups",
 				Level:   checkWarning,
 				Subject: subject + " (quality " + q.Name + ")",
-				Fix:     "/api/admin/config/quality",
+				Fix:     "/admin/config/quality",
 				Message: "The quality has no enabled indexer: the group can't search for releases.",
 			})
 		}
@@ -221,7 +221,7 @@ func checkMediaGroups() []configFinding {
 					Area:    "Media groups",
 					Level:   checkError,
 					Subject: subject + " (quality " + q.Name + ")",
-					Fix:     "/api/admin/config/quality",
+					Fix:     "/admin/config/quality",
 					Message: "Indexer " + qi.TemplateIndexer + " finds " + map[bool]string{true: "torrents", false: "Usenet releases"}[torrent] +
 						" but goes to " + qi.TemplateDownloader + " (" + d.DlType + "), which can't take them. Set protocol of the indexer if it is guessed wrong.",
 				})
@@ -233,7 +233,7 @@ func checkMediaGroups() []configFinding {
 				Area:    "Media groups",
 				Level:   checkWarning,
 				Subject: subject + " (quality " + q.Name + ")",
-				Fix:     "/api/admin/config/quality",
+				Fix:     "/admin/config/quality",
 				Message: "prefer_protocol is " + p + " but no enabled indexer of the quality finds " + p + " releases.",
 			})
 		}
@@ -244,7 +244,7 @@ func checkMediaGroups() []configFinding {
 					Area:    "Media groups",
 					Level:   checkError,
 					Subject: subject + " (quality " + q.Name + ")",
-					Fix:     "/api/admin/config/quality",
+					Fix:     "/admin/config/quality",
 					Message: "Indexer " + qi.TemplateIndexer + " has no download client: found releases can't be downloaded.",
 				})
 			}
@@ -273,7 +273,7 @@ func checkTools(ctx context.Context) []configFinding {
 		f := configFinding{
 			Area:    "Programs",
 			Subject: r.tool.label,
-			Fix:     "/api/admin/config/general",
+			Fix:     "/admin/config/general",
 		}
 
 		switch {
@@ -322,7 +322,7 @@ func checkServices() []configFinding {
 			checkWarning,
 			"TMDb",
 			"No API key (themoviedb_apikey): movie details, covers and collections come only from the other sources.",
-			"/api/admin/config/general",
+			"/admin/config/general",
 		)
 	}
 
@@ -331,7 +331,7 @@ func checkServices() []configFinding {
 			checkWarning,
 			"OMDb",
 			"movie_meta_source_omdb is on but there's no omdb_apikey.",
-			"/api/admin/config/general",
+			"/admin/config/general",
 		)
 	}
 
@@ -346,7 +346,7 @@ func checkServices() []configFinding {
 			checkError,
 			"Trakt",
 			"Trakt lists are configured but there's no trakt_client_id.",
-			"/api/admin/config/general",
+			"/admin/config/general",
 		)
 	}
 
@@ -355,7 +355,7 @@ func checkServices() []configFinding {
 			checkWarning,
 			"Scheduler",
 			"scheduler_disabled is on: no job runs by itself (searches, list imports, sorting in).",
-			"/api/admin/config/general",
+			"/admin/config/general",
 		)
 	}
 
@@ -369,7 +369,7 @@ func checkServices() []configFinding {
 				checkWarning,
 				"IMDb database",
 				"Empty or missing: releases are matched to movies and series only through the online services. Run init_imdb (Job Management -> imdb).",
-				"/api/admin/jobmanagement",
+				"/admin/jobmanagement",
 			)
 		} else {
 			add(checkOK, "IMDb database", "Has titles.", "")
@@ -395,7 +395,7 @@ func checkClients(ctx context.Context, live bool) []configFinding {
 			Area:    "Indexers",
 			Level:   checkError,
 			Subject: "Indexers",
-			Fix:     "/api/admin/config/indexers",
+			Fix:     "/admin/config/indexers",
 			Message: "No enabled indexer: nothing can be searched.",
 		})
 	}
@@ -407,7 +407,7 @@ func checkClients(ctx context.Context, live bool) []configFinding {
 			Area:    "Download clients",
 			Level:   checkError,
 			Subject: "Download clients",
-			Fix:     "/api/admin/config/downloader",
+			Fix:     "/admin/config/downloader",
 			Message: "No enabled download client: found releases can't be downloaded.",
 		})
 	}
@@ -451,7 +451,7 @@ func checkClients(ctx context.Context, live bool) []configFinding {
 				configFinding{
 					Area:    "Indexers",
 					Subject: ind.Name,
-					Fix:     "/api/admin/config/indexers",
+					Fix:     "/admin/config/indexers",
 				},
 				p.TestConnection(tctx),
 			)
@@ -471,7 +471,7 @@ func checkClients(ctx context.Context, live bool) []configFinding {
 				configFinding{
 					Area:    "Download clients",
 					Subject: dl.Name,
-					Fix:     "/api/admin/config/downloader",
+					Fix:     "/admin/config/downloader",
 				},
 				wizardTestDownloaderConnection(
 					tctx,
@@ -526,7 +526,7 @@ func adminPageConfigCheck(c *gin.Context) {
 		),
 		html.Form(
 			html.Class("d-flex flex-wrap align-items-center gap-3 mb-3"),
-			hx.Post("/api/admin/config-check"),
+			hx.Post("/admin/config-check"),
 			hx.Target("#configCheckResult"),
 			hx.Headers(wizardCSRFHeader(csrf)),
 			gomponents.Attr("hx-indicator", "#configCheckSpin"),
@@ -562,11 +562,11 @@ func adminPageConfigCheck(c *gin.Context) {
 			gomponents.Text(
 				"Every connection (services, servers, indexers, clients, lists, folders) is tried under ",
 			),
-			html.A(html.Href("/api/admin/connection-check"), gomponents.Text("Connection Check")),
+			html.A(html.Href("/admin/connection-check"), gomponents.Text("Connection Check")),
 			gomponents.Text(", the metadata services in detail under "),
-			html.A(html.Href("/api/admin/service-health"), gomponents.Text("Service Health")),
+			html.A(html.Href("/admin/service-health"), gomponents.Text("Service Health")),
 			gomponents.Text(", free space and disk speed under "),
-			html.A(html.Href("/api/admin/storage-health"), gomponents.Text("Storage Health")),
+			html.A(html.Href("/admin/storage-health"), gomponents.Text("Storage Health")),
 			gomponents.Text("."),
 		),
 	)).Render(&buf)

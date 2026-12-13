@@ -569,7 +569,7 @@ func renderWizardStepServices(csrfToken string, state wizardState) gomponents.No
 					html.Type("button"),
 					gomponents.Text("Test entered keys"),
 					hx.Post(
-						"/api/admin/wizard/test/services",
+						"/admin/wizard/test/services",
 					),
 					hx.Target("#wizardTestResult"),
 					hx.Swap("innerHTML"),

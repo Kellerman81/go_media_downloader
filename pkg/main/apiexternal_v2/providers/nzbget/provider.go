@@ -65,6 +65,7 @@ type nzbGetQueueItem struct {
 // Provider implements the DownloadProvider interface for NZBGet
 type Provider struct {
 	*base.BaseClient
+	fetch    *base.BaseClient
 	host     string
 	port     int
 	username string
@@ -112,8 +113,15 @@ func NewProvider(
 		RetryBackoff:            2 * time.Second,
 	}
 
+	// Indexers and NZBGet have independent health. A rejected download link
+	// should also leave the fetcher available for other links.
+	fetchConfig := config
+	fetchConfig.Name = "nzbget_fetch"
+	fetchConfig.CircuitBreakerIgnoreAuthErrors = true
+
 	return &Provider{
 		BaseClient: base.NewBaseClient(config),
+		fetch:      base.NewBaseClient(fetchConfig),
 		host:       host,
 		port:       port,
 		username:   username,
@@ -523,7 +531,7 @@ func (p *Provider) AddNZBExtended(
 	var buf bytes.Buffer
 	var contentDisposition string
 
-	err := p.MakeRequestForDownload(
+	err := p.fetch.MakeRequestForDownload(
 		ctx,
 		"GET",
 		nzbURL,

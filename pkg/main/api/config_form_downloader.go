@@ -75,7 +75,7 @@ func renderDownloaderConfigSections(
 					Type: "custom",
 					Value: renderConnectionTestControl(
 						csrfToken,
-						"/api/admin/downloader/test",
+						"/admin/downloader/test",
 						downloaderTestFields,
 					),
 				},
@@ -116,6 +116,7 @@ func renderDownloaderConfigSections(
 				{Name: "AddPaused", Type: "checkbox", Value: configv.AddPaused, Options: nil},
 				{Name: "RemoveFailed", Type: "checkbox", Value: configv.RemoveFailed, Options: nil},
 				{Name: "Priority", Type: "number", Value: configv.Priority, Options: nil},
+				{Name: "DelugeDlTo", Type: "text", Value: configv.DelugeDlTo, Options: nil},
 			},
 			group,
 			comments,
@@ -133,7 +134,6 @@ func renderDownloaderConfigSections(
 			),
 			false,
 			[]FormFieldDefinition{
-				{Name: "DelugeDlTo", Type: "text", Value: configv.DelugeDlTo, Options: nil},
 				{
 					Name:    "DelugeMoveAfter",
 					Type:    "checkbox",
@@ -167,6 +167,11 @@ func renderOptimizedArrayItemForm(
 		})
 	}
 
+	var roles gomponents.Node
+	if itemType == "paths" {
+		roles = pathRoleBadges(name)
+	}
+
 	// Sanitize name for use in HTML ID (replace spaces and special characters)
 	sanitizedName := strings.ReplaceAll(strings.ReplaceAll(name, " ", "-"), "_", "-")
 	collapseId := itemType + "_" + sanitizedName + "_collapse"
@@ -174,17 +179,8 @@ func renderOptimizedArrayItemForm(
 	return html.Div(
 		html.Class(ClassArrayItem),
 		listTypes,
-		html.Button(
-			html.Class("card-header accordion-button w-100 border-0 px-3 py-3 fw-semibold"),
-			html.Type("button"),
-			gomponents.Attr("data-bs-toggle", "collapse"),
-			gomponents.Attr("data-bs-target", "#"+collapseId),
-			gomponents.Attr("aria-expanded", "true"),
-			gomponents.Attr("aria-controls", collapseId),
-			html.I(html.Class("fas fa-folder me-2 text-primary")),
-			gomponents.Text(displayName+" "+name),
-			templateUsesBadge(templateUseKinds[itemType], name),
-		),
+		renderConfigEntryHeader(collapseId, "fas fa-folder", displayName+" "+name,
+			gomponents.Group([]gomponents.Node{templateUsesBadge(templateUseKinds[itemType], name), roles})),
 		html.Div(
 			html.ID(collapseId),
 			html.Class("collapse"),
@@ -204,9 +200,9 @@ func renderDownloaderConfig(configv []config.DownloaderConfig, csrfToken string)
 		Subtitle:       "Configure download clients and connection settings for automated media acquisition from various sources and protocols.",
 		Icon:           "download",
 		AddButtonText:  "Add Downloader",
-		AddEndpoint:    "/api/manage/downloader/form",
+		AddEndpoint:    "/admin/manage/downloader/form",
 		FormContainer:  "downloaderContainer",
-		SubmitEndpoint: "/api/admin/config/downloader/update",
+		SubmitEndpoint: "/admin/config/downloader/update",
 	}
 
 	return renderGenericConfigSection(

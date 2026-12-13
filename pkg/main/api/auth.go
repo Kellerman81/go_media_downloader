@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -220,7 +221,31 @@ var dummyPasswordHash = sync.OnceValue(func() string {
 
 // authenticateUser checks the credentials: the built-in admin (admin + web
 // API key), else an account of the users table.
+//
+// Besides the per-address limit of the callers, failures count per account
+// (targetLimiter): passwords tried from many addresses against one account
+// lock that account for a while; it doesn't even check the password then.
 func authenticateUser(username, password string) (*userAccess, bool) {
+	key := "user:" + strings.ToLower(username)
+
+	now := time.Now()
+	if targetLimiter.blockedFor(key, now) > 0 {
+		return nil, false
+	}
+
+	acc, ok := checkUserPassword(username, password)
+	if !ok {
+		targetFailed(key, now)
+
+		return nil, false
+	}
+
+	targetLimiter.reset(key)
+
+	return acc, true
+}
+
+func checkUserPassword(username, password string) (*userAccess, bool) {
 	if subtle.ConstantTimeCompare([]byte(username), []byte(DefaultUsername)) == 1 {
 		if subtle.ConstantTimeCompare([]byte(password), []byte(webPassword())) == 1 {
 			return adminAccess, true
@@ -265,7 +290,7 @@ func accessOfUser(u *database.User) *userAccess {
 // admins, the Library for everyone else.
 func homePath(acc *userAccess) string {
 	if acc.Admin() && !acc.App {
-		return "/api/admin"
+		return "/admin"
 	}
 
 	// An account without Library groups starts on Photos or Games.
@@ -276,13 +301,13 @@ func homePath(acc *userAccess) string {
 		) {
 		switch {
 		case len(photoGroups(acc)) > 0:
-			return "/api/admin/photos"
+			return "/photos"
 		case len(gameGroups(acc)) > 0:
-			return "/api/admin/games"
+			return "/games"
 		}
 	}
 
-	return "/api/admin/library"
+	return "/library"
 }
 
 // requireAuth checks for a valid session and stores it in the context. It
@@ -374,11 +399,9 @@ func redirectToLogin(c *gin.Context) {
 
 	// Check if this is a web page request that should redirect to login
 	// Admin and manage pages should redirect, not return JSON
-	if strings.HasPrefix(c.Request.URL.Path, "/api/admin") ||
-		strings.HasPrefix(c.Request.URL.Path, "/api/manage") ||
-		!strings.HasPrefix(c.Request.URL.Path, "/api/") {
+	if !strings.HasPrefix(c.Request.URL.Path, "/api/") {
 		// For web page requests, redirect to login page
-		c.Redirect(http.StatusFound, "/api/login")
+		c.Redirect(http.StatusFound, "/login")
 		c.Abort()
 
 		return
@@ -394,14 +417,14 @@ func loginPage(c *gin.Context) {
 	// Check if already logged in
 	if sessionCookie, err := c.Cookie("session_id"); err == nil {
 		if _, exists := sessionStore.getSession(sessionCookie); exists {
-			c.Redirect(http.StatusFound, "/api/admin")
+			c.Redirect(http.StatusFound, "/admin")
 
 			return
 		}
 	}
 
 	if _, ok := restoreRememberedSession(c); ok {
-		c.Redirect(http.StatusFound, "/api/admin")
+		c.Redirect(http.StatusFound, "/admin")
 
 		return
 	}
@@ -500,7 +523,7 @@ func loginPage(c *gin.Context) {
 												// Login form
 												html.Form(
 													html.Method("POST"),
-													html.Action("/api/login"),
+													html.Action("/login"),
 													html.ID("loginForm"),
 
 													html.Div(
@@ -576,18 +599,21 @@ func loginPage(c *gin.Context) {
 															),
 														),
 													),
-													gomponents.If(resetAvailable(), html.Div(
+													gomponents.If(resetAvailable() || registrationAvailable(), html.Div(
 														html.Class(
 															"small mt-2 d-flex justify-content-between",
 														),
-														html.A(
-															html.Href("/api/login/reset"),
-															gomponents.Text(t("Forgot password?")),
+														gomponents.If(
+															resetAvailable(),
+															html.A(
+																html.Href("/login/reset"),
+																gomponents.Text(t("Forgot password?")),
+															),
 														),
 														gomponents.If(
 															registrationAvailable(),
 															html.A(
-																html.Href("/api/login/register"),
+																html.Href("/login/register"),
 																gomponents.Text(
 																	t("Request an account"),
 																),
@@ -618,6 +644,14 @@ func loginPage(c *gin.Context) {
 															),
 														),
 													),
+													gomponents.If(photoPublicOn() && len(database.PublicPictureAlbums()) > 0, html.Div(
+														html.Class("text-center small mt-3"),
+														html.A(
+															html.Href(publicPhotosPrefix),
+															html.I(html.Class("fa-solid fa-images me-1")),
+															gomponents.Text(t("Public photo albums")),
+														),
+													)),
 												),
 											),
 										),
@@ -685,17 +719,17 @@ func loginPage(c *gin.Context) {
 
 // handleLogin processes login form submission.
 func handleLogin(c *gin.Context) {
-	// RemoteIP (the TCP peer) rather than ClientIP: no trusted proxies are
-	// configured, so gin would take X-Forwarded-For from anyone and an
-	// attacker could rotate it to dodge the limiter.
-	ip := c.RemoteIP()
+	// ClientIP takes X-Forwarded-For only from a reverse proxy in the local
+	// network (TrustedProxies): behind one, RemoteIP would be the proxy for
+	// everyone, and one attacker would lock all out.
+	ip := c.ClientIP()
 
 	if wait := loginLimiter.blockedFor(ip, time.Now()); wait > 0 {
 		logger.Logtype("warn", 0).
 			Str("ip", ip).
 			Str("retry_in", wait.Round(time.Second).String()).
 			Msg("login blocked after repeated failures")
-		c.Redirect(http.StatusFound, "/api/login?error=Too+many+failed+attempts.+Try+again+later")
+		c.Redirect(http.StatusFound, "/login?error=Too+many+failed+attempts.+Try+again+later")
 
 		return
 	}
@@ -722,7 +756,7 @@ func handleLogin(c *gin.Context) {
 
 	if !ok {
 		loginLimiter.fail(ip, time.Now())
-		c.Redirect(http.StatusFound, "/api/login?error=Invalid+credentials")
+		c.Redirect(http.StatusFound, "/login?error=Invalid+credentials")
 
 		return
 	}
@@ -754,7 +788,7 @@ func handleLogin(c *gin.Context) {
 	}
 
 	if temporary {
-		home = "/api/admin/account?pwreset=1"
+		home = "/account?pwreset=1"
 	}
 
 	c.Redirect(http.StatusFound, home)
@@ -775,6 +809,48 @@ const (
 	loginMaxTracked   = 10000
 )
 
+// TrustedProxies are the addresses whose X-Forwarded-For (and X-Real-IP)
+// the router believes: the local network, where the reverse proxy runs.
+// Anyone else's are ignored, so a forged header can't dodge the limits.
+var TrustedProxies = []string{
+	"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7", "fe80::/10",
+}
+
+// targetLimiter counts failed logins per target (an account, a share
+// link, a gallery) from all addresses together. More tries are free and the
+// lockout is shorter than per address, as it locks out the owner too (apps
+// with a remembered login keep working).
+var targetLimiter = &loginRateLimiter{
+	attempts: make(map[string]*loginAttempt), free: 10, maxLockout: 5 * time.Minute,
+}
+
+// targetFailed counts a failure against a target and logs when it locks.
+func targetFailed(key string, now time.Time) {
+	if lock := targetLimiter.fail(key, now); lock > 0 {
+		logger.Logtype("warn", 1).
+			Str("target", key).
+			Str("locked_for", lock.String()).
+			Msg("login: too many failed attempts on one target, from any address")
+	}
+}
+
+// checkSharedPassword checks the password of a share link or gallery
+// (key names it) with the per-target limit.
+func checkSharedPassword(key, hash, password string) bool {
+	now := time.Now()
+	if hash == "" || targetLimiter.blockedFor(key, now) > 0 {
+		return false
+	}
+
+	if !database.CheckPassword(hash, password) {
+		targetFailed(key, now)
+
+		return false
+	}
+
+	return true
+}
+
 type loginAttempt struct {
 	failures     int
 	blockedUntil time.Time
@@ -782,11 +858,14 @@ type loginAttempt struct {
 }
 
 // loginRateLimiter tracks failed logins per IP. After loginFreeAttempts
-// failures each further failure doubles the lockout, capped at
-// loginMaxLockout. Memory is bounded by loginMaxTracked.
+// failures (free, when set) each further failure doubles the lockout,
+// capped at loginMaxLockout (maxLockout). Memory is bounded by
+// loginMaxTracked.
 type loginRateLimiter struct {
-	mu       sync.Mutex
-	attempts map[string]*loginAttempt
+	mu         sync.Mutex
+	attempts   map[string]*loginAttempt
+	free       int
+	maxLockout time.Duration
 }
 
 var loginLimiter = &loginRateLimiter{attempts: make(map[string]*loginAttempt)}
@@ -802,7 +881,8 @@ func (l *loginRateLimiter) blockedFor(ip string, now time.Time) time.Duration {
 	return 0
 }
 
-func (l *loginRateLimiter) fail(ip string, now time.Time) {
+// fail counts a failure; the lockout it starts, 0 for none.
+func (l *loginRateLimiter) fail(ip string, now time.Time) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -815,7 +895,7 @@ func (l *loginRateLimiter) fail(ip string, now time.Time) {
 		if len(l.attempts) >= loginMaxTracked {
 			// Still full: everything tracked is actively locked out. Refuse to
 			// grow rather than evict a live lockout.
-			return
+			return 0
 		}
 
 		a = &loginAttempt{}
@@ -826,16 +906,16 @@ func (l *loginRateLimiter) fail(ip string, now time.Time) {
 
 	a.lastFailure = now
 
-	if a.failures < loginFreeAttempts {
-		return
+	free, maxLockout := cmp.Or(l.free, loginFreeAttempts), cmp.Or(l.maxLockout, loginMaxLockout)
+	if a.failures < free {
+		return 0
 	}
 
-	lockout := loginBaseLockout << min(a.failures-loginFreeAttempts, 10)
-	if lockout > loginMaxLockout {
-		lockout = loginMaxLockout
-	}
+	lockout := min(loginBaseLockout<<min(a.failures-free, 10), maxLockout)
 
 	a.blockedUntil = now.Add(lockout)
+
+	return lockout
 }
 
 func (l *loginRateLimiter) reset(ip string) {
@@ -849,7 +929,7 @@ func (l *loginRateLimiter) reset(ip string) {
 // quiet for loginMaxLockout. Caller holds l.mu.
 func (l *loginRateLimiter) pruneLocked(now time.Time) {
 	for ip, a := range l.attempts {
-		if now.After(a.blockedUntil) && now.Sub(a.lastFailure) > loginMaxLockout {
+		if now.After(a.blockedUntil) && now.Sub(a.lastFailure) > cmp.Or(l.maxLockout, loginMaxLockout) {
 			delete(l.attempts, ip)
 		}
 	}
@@ -864,7 +944,7 @@ func handleLogout(c *gin.Context) {
 	setSessionCookie(c, "", -1)
 	setRememberCookie(c, "", -1)
 	setCSRFCookie(c, "", -1)
-	c.Redirect(http.StatusFound, "/api/login")
+	c.Redirect(http.StatusFound, "/login")
 }
 
 // protectAdminRoutes middleware automatically protects admin and manage routes.
@@ -884,8 +964,7 @@ func protectAdminRoutes(c *gin.Context) {
 		return
 	}
 
-	if (strings.HasPrefix(path, "/api/admin") || strings.HasPrefix(path, "/api/manage")) &&
-		path != "/api/login" && path != "/api/logout" {
+	if needsLogin(path) {
 		requireAuth(c)
 
 		if c.IsAborted() {
@@ -910,6 +989,10 @@ func protectAdminRoutes(c *gin.Context) {
 
 // NotFoundPage renders a 404 page in AdminKit layout.
 func NotFoundPage(c *gin.Context) {
+	if redirectOldWebPath(c) {
+		return
+	}
+
 	page := html.Doctype(
 		html.HTML(
 			html.Lang("en"),
@@ -963,7 +1046,7 @@ func NotFoundPage(c *gin.Context) {
 											),
 										),
 										html.A(
-											html.Href("/api/admin"),
+											html.Href("/admin"),
 											html.Class("btn btn-primary btn-lg"),
 											html.I(html.Class("fas fa-home me-2")),
 											gomponents.Text(t("Return to Home")),
@@ -998,14 +1081,14 @@ func handleRootRedirect(c *gin.Context) {
 	if sessionCookie, err := c.Cookie("session_id"); err == nil {
 		if _, exists := sessionStore.getSession(sessionCookie); exists {
 			// User is authenticated, redirect to admin panel
-			c.Redirect(http.StatusFound, "/api/admin")
+			c.Redirect(http.StatusFound, "/admin")
 
 			return
 		}
 	}
 
 	// User is not authenticated, redirect to login page
-	c.Redirect(http.StatusFound, "/api/login")
+	c.Redirect(http.StatusFound, "/login")
 }
 
 // startSessionCleanup starts a goroutine to periodically clean expired sessions.

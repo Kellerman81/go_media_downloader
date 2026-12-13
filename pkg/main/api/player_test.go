@@ -712,15 +712,22 @@ func TestPlayerKeyframeStart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := exec.Command("ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "packet=duration_time",
-		"-of", "csv=p=0", "-read_intervals", "%+#1", f).
+	// The first frame's length is the gap to the second packet: ffprobe 7
+	// reports no duration for the first packet of this stream.
+	out, err := exec.Command("ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "packet=pts_time",
+		"-of", "csv=p=0", "-read_intervals", "%+#2", f).
 		Output()
-	if d, _ := strconv.ParseFloat(
-		strings.TrimSpace(string(out)),
-		64,
-	); err != nil || d <= 0 ||
-		d > 0.1 {
-		t.Fatalf("first audio frame lasts %q (%v)", out, err)
+
+	pts := strings.Fields(string(out))
+	if err != nil || len(pts) < 2 {
+		t.Fatalf("audio packets %q (%v)", out, err)
+	}
+
+	first, _ := strconv.ParseFloat(pts[0], 64)
+	second, _ := strconv.ParseFloat(pts[1], 64)
+
+	if d := second - first; d <= 0 || d > 0.1 {
+		t.Fatalf("first audio frame lasts %.3fs (packets %q)", d, out)
 	}
 
 	// A conversion starts where asked.
@@ -836,16 +843,16 @@ func TestPlayMetaOf(t *testing.T) {
 	}{
 		{"track", "901", "/m/01 - x.mp3", tags, playMeta{
 			Title: "Wannabe", Sub: "Spice Girls · Bravo Hits 22", Artist: "Spice Girls", Album: "Bravo Hits 22",
-			Cover: "/api/admin/library/cover/album/901",
+			Cover: "/library/cover/album/901",
 		}},
 		{"track", "902", "/m/02 - Plain Name.mp3", nil, playMeta{Title: "02 - Plain Name"}},
 		{"movie", "901", "/v/m.mkv", nil, playMeta{
 			Title: "Monster und Mythen", Sub: "2018 · Documentary, History", Album: "2018",
-			Cover: "/api/admin/library/cover/movie/901", Year: "2018", Overview: "Myths explained", Rating: "7.5",
+			Cover: "/library/cover/movie/901", Year: "2018", Overview: "Myths explained", Rating: "7.5",
 		}},
 		{"episode", "901", "/v/e.mkv", nil, playMeta{
 			Title: "Der große Bluff", Sub: "Terra X · S2018E32", Artist: "Terra X", Album: "S2018E32",
-			Cover: "/api/admin/library/cover/series/901", Year: "1982", EpisodeTitle: "Der große Bluff", Aired: "2018-11-04",
+			Cover: "/library/cover/series/901", Year: "1982", EpisodeTitle: "Der große Bluff", Aired: "2018-11-04",
 			EpisodeOverview: "About bluffing",
 		}},
 	} {
@@ -1323,5 +1330,77 @@ func TestProbeMediaInvalid(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Invalid data found") ||
 		strings.Contains(err.Error(), f) {
 		t.Fatalf("err: %v", err)
+	}
+}
+
+// TestLosslessAudio: a lossless file the browser can't play is converted
+// to FLAC for "original" (DSD brought down to 88.2 kHz), to MP3 for a
+// bitrate; ffmpeg accepts the arguments and writes FLAC.
+func TestLosslessAudio(t *testing.T) {
+	track := playKinds["track"]
+
+	args, _, err := ffmpegArgs("/x/a.m4a", track, playProbe{ACodec: "alac", Kbps: 900}, "original", 0, "none", playSel{})
+	if j := strings.Join(args, " "); err != nil || !strings.Contains(j, "-c:a flac -ac 2 -f flac pipe:1") {
+		t.Errorf("alac original: %v %s", err, j)
+	}
+
+	args, _, _ = ffmpegArgs("/x/a.dsf", track, playProbe{ACodec: "dsd_lsbf"}, "original", 0, "none", playSel{})
+	if j := strings.Join(args, " "); !strings.Contains(j, "-c:a flac -ac 2 -ar 88200 -f flac") {
+		t.Errorf("dsd original: %s", j)
+	}
+
+	args, _, _ = ffmpegArgs("/x/a.m4a", track, playProbe{ACodec: "alac", Kbps: 900}, "192", 0, "none", playSel{})
+	if j := strings.Join(args, " "); !strings.Contains(j, "libmp3lame") {
+		t.Errorf("alac 192: %s", j)
+	}
+
+	if args, _, _ = ffmpegArgs("/x/a.mp3", track, playProbe{ACodec: "mp3"}, "original", 0, "none", playSel{}); slices.Contains(args, "flac") {
+		t.Errorf("mp3 as flac: %v", args)
+	}
+
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("no ffmpeg")
+	}
+
+	src := filepath.Join(t.TempDir(), "a.m4a")
+	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=d=1", "-c:a", "alac", src).CombinedOutput(); err != nil {
+		t.Skipf("no alac encoder: %s", out)
+	}
+
+	args, _, _ = ffmpegArgs(src, track, playProbe{ACodec: "alac"}, "original", 0, "none", playSel{})
+
+	out, err := exec.Command(ffmpeg, args...).Output()
+	if err != nil || !bytes.HasPrefix(out, []byte("fLaC")) {
+		t.Errorf("ffmpeg: %v, %d bytes, starts %q", err, len(out), out[:min(4, len(out))])
+	}
+}
+
+// TestPlayerQualityMatchesDetection: for every frame size, the player
+// offers the profile of the resolution the file detection stores for the
+// file (movie_files.resolution_id): a 720×300 file, 480p in the library,
+// gets 480p in the player, not only 360p.
+func TestPlayerQualityMatchesDetection(t *testing.T) {
+	for w := 320; w <= 7680; w += 8 {
+		for _, aspect := range []float64{4.0 / 3, 16.0 / 9, 1.85, 2.0, 2.39, 2.76, 3.56} {
+			h := int(float64(w)/aspect + 0.5)
+			class := database.ResolutionClass(w, h)
+			if class == 0 {
+				continue
+			}
+
+			m := database.ParseInfo{Width: w, Height: h}
+			if got := m.Parseresolution(); got != strconv.Itoa(class)+"p" {
+				t.Fatalf("%d×%d: detection %s, class %d", w, h, got, class)
+			}
+
+			if !fitsVideo(videoProfile{Name: m.Parseresolution(), Height: class}, videoClass(playProbe{Width: w, Height: h}), 0) {
+				t.Errorf("%d×%d is %dp in the library but the player doesn't offer it", w, h, class)
+			}
+		}
+	}
+
+	if c := videoClass(playProbe{Width: 720, Height: 300}); !fitsVideo(videoProfile{Height: 480}, c, 0) || fitsVideo(videoProfile{Height: 720}, c, 0) {
+		t.Errorf("720×300: class %d", c)
 	}
 }

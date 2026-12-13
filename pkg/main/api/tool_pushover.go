@@ -102,7 +102,7 @@ func renderPushoverTestPage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#pushoverResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/pushovertest"),
+					hx.Post("/admin/pushovertest"),
 					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 					hx.Include("#pushoverForm"),
 				),

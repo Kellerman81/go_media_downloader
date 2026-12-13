@@ -13,15 +13,23 @@ type UserNotification struct {
 	CreatedAt string `db:"created_at" json:"created"`
 }
 
+const insertUserNotification = "insert into user_notifications (username, title, message, link) values (?, ?, ?, ?)"
+
 // AddUserNotification records a message for an account.
 func AddUserNotification(username, title, message, link string) error {
-	return ExecNErr(
-		"insert into user_notifications (username, title, message, link) values (?, ?, ?, ?)",
-		username,
-		title,
-		message,
-		link,
-	)
+	return ExecNErr(insertUserNotification, username, title, message, link)
+}
+
+// AddUserNotifications records one message for each recipient in the same transaction.
+func AddUserNotifications(recipients []string, title, message string) error {
+	return ExecNTx(func(exec func(string, ...any) error) error {
+		for _, username := range recipients {
+			if err := exec(insertUserNotification, username, title, message, ""); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // OpenUserNotifications are the account's messages it hasn't dismissed,

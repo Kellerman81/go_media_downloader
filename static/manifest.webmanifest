@@ -2,8 +2,8 @@
   "name": "Go Media Downloader",
   "short_name": "Go Media",
   "description": "Library, player and calendar of your media",
-  "id": "/api/admin/library",
-  "start_url": "/api/admin/library",
+  "id": "/library",
+  "start_url": "/library",
   "scope": "/",
   "display": "standalone",
   "background_color": "#222e3c",
@@ -14,7 +14,7 @@
     { "src": "/static/img/icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Library", "url": "/api/admin/library" },
-    { "name": "Calendar", "url": "/api/admin/calendar" }
+    { "name": "Library", "url": "/library" },
+    { "name": "Calendar", "url": "/calendar" }
   ]
 }

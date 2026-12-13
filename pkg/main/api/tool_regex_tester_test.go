@@ -61,7 +61,7 @@ func postRegexTest(t *testing.T, form url.Values) string {
 	ctx, _ := gin.CreateTestContext(w)
 	ctx.Request = httptest.NewRequest(
 		http.MethodPost,
-		"/api/admin/regex-tester/test",
+		"/admin/regex-tester/test",
 		strings.NewReader(form.Encode()),
 	)
 	ctx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -208,7 +208,7 @@ func TestRenderRegexTesterPagePatternTab(t *testing.T) {
 		`id="rtPattern" name="pattern" value="\bCAM\b"`,
 		`class="tab-pane fade show active" id="rtPanePattern"`,
 		`class="tab-pane fade" id="rtPaneName"`,
-		`hx-post="/api/admin/regex-tester/pattern"`,
+		`hx-post="/admin/regex-tester/pattern"`,
 		"Movie.Title.2023.CAM.x264-GROUP",
 	} {
 		if !strings.Contains(out, want) {

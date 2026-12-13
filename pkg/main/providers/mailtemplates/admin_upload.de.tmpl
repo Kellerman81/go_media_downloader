@@ -1,0 +1,13 @@
+{{- /* Deutsch. To the admins: files uploaded by an account. Fields: .User .Files .Link (the Inbox) .Lang and those of the layout. */ -}}
+{{define "uploadTitle"}}{{.User}} hat {{.Files}} {{if eq .Files 1}}Datei{{else}}Dateien{{end}} hochgeladen{{end}}
+{{define "subject"}}{{if not .Push}}{{.Brand.Name}}: {{end}}{{template "uploadTitle" .}}{{end}}
+
+{{define "text"}}{{template "uploadTitle" .}}.
+
+Der Upload wartet auf Prüfung.{{if .Link}}
+
+Uploads im Posteingang prüfen: {{.Link}}{{end}}{{end}}
+
+{{define "content"}}<p style="margin:0 0 12px;font-size:17px;font-weight:600">{{template "uploadTitle" .}}</p>
+<p style="margin:0 0 20px">Der Upload wartet auf Prüfung.</p>
+{{if .Link}}<p style="margin:0"><a href="{{.Link}}" style="display:inline-block;background:#3b7ddd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">Uploads prüfen</a></p>{{end}}{{end}}

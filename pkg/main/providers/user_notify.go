@@ -41,7 +41,7 @@ const (
 	EventRequest   = "request"   // its request approved or declined
 	EventAvailable = "available" // a title it requested downloaded
 	EventReport    = "report"    // a file it reported reviewed or handled
-	EventMessage   = "message"   // the admin answered its message
+	EventMessage   = "message"   // a message or reply from an admin
 )
 
 // Events are the events in the order My Account lists them.
@@ -114,7 +114,7 @@ func MailNotification() *config.NotificationConfig {
 // event: a message in the web interface, a mail (with an address and a mail
 // notification configured) and a push (with a recipient and a push
 // notification configured). link is a page of the web interface
-// ("/api/admin/..."). The mail is the generic "notification" template.
+// ("/admin/..."). The mail is the generic "notification" template.
 func NotifyUser(username, event, title, message, link string) {
 	NotifyUserMail(username, event, title, message, link, "notification", nil)
 }
@@ -127,8 +127,33 @@ func NotifyUserMail(username, event, title, message, link, mailKind string, fiel
 		return
 	}
 
-	channels := NotifyChannels(username, event)
+	notifyUserOnChannels(username, NotifyChannels(username, event), title, message, link, "", mailKind, fields)
+}
 
+// NotifyUsersFromAdmin saves the browser title with its sender label.
+// Full delivery also uses each account's saved mail and push choices.
+func NotifyUsersFromAdmin(recipients []string, browserTitle, subject, message string, full bool) error {
+	if err := database.AddUserNotifications(recipients, browserTitle, message); err != nil {
+		return err
+	}
+	if full {
+		for _, username := range recipients {
+			channels := NotifyChannels(username, EventMessage)
+			extra := make([]string, 0, 2)
+			for _, ch := range []string{ChannelMail, ChannelPush} {
+				if slices.Contains(channels, ch) {
+					extra = append(extra, ch)
+				}
+			}
+			if len(extra) > 0 {
+				notifyUserOnChannels(username, extra, subject, message, "", "", "notification", nil)
+			}
+		}
+	}
+	return nil
+}
+
+func notifyUserOnChannels(username string, channels []string, title, message, link, abs, mailKind string, fields map[string]any) {
 	if slices.Contains(channels, ChannelWeb) {
 		if err := database.AddUserNotification(username, title, message, link); err != nil {
 			logger.Logtype("error", 1).
@@ -138,9 +163,10 @@ func NotifyUserMail(username, event, title, message, link, mailKind string, fiel
 		}
 	}
 
-	abs := ""
-	if base := PublicURL(); base != "" && strings.HasPrefix(link, "/") {
-		abs = base + link
+	if abs == "" {
+		if base := PublicURL(); base != "" && strings.HasPrefix(link, "/") {
+			abs = base + link
+		}
 	}
 
 	body := message
@@ -148,15 +174,7 @@ func NotifyUserMail(username, event, title, message, link, mailKind string, fiel
 		body += "\n\n" + abs
 	}
 
-	all := map[string]any{
-		"Title":   title,
-		"Message": message,
-		"Link":    abs,
-		"Lang":    userLang(username),
-	}
-	for k, v := range fields {
-		all[k] = v
-	}
+	all := notificationTemplateFields(username, title, message, abs, fields)
 
 	if cfg := MailNotification(); cfg != nil && slices.Contains(channels, ChannelMail) {
 		if email := database.GetUserEmail(username); email != "" {
@@ -203,6 +221,14 @@ func NotifyUserMail(username, event, title, message, link, mailKind string, fiel
 			}
 		})
 	}
+}
+
+func notificationTemplateFields(username, title, message, link string, fields map[string]any) map[string]any {
+	all := map[string]any{"Title": title, "Message": message, "Link": link, "Lang": userLang(username)}
+	for k, v := range fields {
+		all[k] = v
+	}
+	return all
 }
 
 // sendPush pushes a message to a recipient through the push notification;
@@ -379,7 +405,7 @@ func RequestMediaArrived(kind string, entryID uint) {
 	for _, r := range database.TakeApprovedRequests(kind, entryID) {
 		NotifyUserMail(r.Username, EventAvailable, "Now available: "+r.Title,
 			r.Title+" you requested was downloaded and can be played in the Library.",
-			"/api/admin/library#"+kind+"/"+strconv.FormatUint(uint64(entryID), 10),
+			"/library#"+kind+"/"+strconv.FormatUint(uint64(entryID), 10),
 			"available", map[string]any{"Item": r.Title})
 	}
 }

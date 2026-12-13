@@ -502,68 +502,70 @@ func (m *ParseInfo) matchesTitle(str1, str2 string) bool {
 // It returns a string representation of the resolution (e.g., "4k", "1080p", "720p").
 // If the resolution cannot be determined, it returns "Unknown Resolution".
 func (m *ParseInfo) Parseresolution() string {
-	height := m.Height
+	switch c := ResolutionClass(m.Width, m.Height); c {
+	case 0:
+		return "SD"
+	default:
+		return strconv.Itoa(c) + "p"
+	}
+}
 
-	width := m.Width
-	if m.Height > m.Width {
-		height = m.Width
-		width = m.Height
+// resolutionWidths are the frame widths of the resolution classes; above
+// 2.5:1 (ultra-wide) the width decides the class.
+var resolutionWidths = []struct{ width, class int }{
+	{7680, 4320}, {5120, 2880}, {3840, 2160}, {2560, 1440}, {1920, 1080}, {1280, 720}, {720, 480},
+}
+
+// filmWidths are the widths of 16:9 film masters: a wider video of such a
+// width is the master cropped (scope 2.39:1, flat 1.85:1) and has its
+// class, as the releases name it: 1920×800 is 1080p, 720×300 480p (up to
+// 3% narrower: 704 wide DVDs, cropped edges).
+var filmWidths = []struct{ width, class int }{
+	{7680, 4320}, {3840, 2160}, {1920, 1080}, {1280, 720}, {720, 480},
+}
+
+// resolutionHeights are the line counts of the classes; a video missing
+// one line (1079) is the lower class, 1081 stays 1080p.
+var resolutionHeights = []int{4320, 2880, 2160, 1440, 1080, 720, 576, 480, 360, 240}
+
+// ResolutionClass is the resolution class of a video (its lines: 1080 for
+// 1080p, 0 for SD), shared by the file detection and the player's
+// qualities: a cropped film master by its width, ultra-wide video (above
+// 2.5:1) by its width, else by its height (a 2560×1080 ultra-wide screen
+// recording is 1080p). Portrait video counts like landscape.
+func ResolutionClass(width, height int) int {
+	if height > width {
+		width, height = height, width
 	}
 
-	aspectRatio := float64(width) / float64(height)
+	if height <= 0 {
+		return 0
+	}
 
-	// Ultra-wide content (aspect > 2.5, e.g. 32:9 or cinema scope).
-	// Width determines the resolution class because these formats have
-	// disproportionately wide pixels relative to their height.
-	if aspectRatio > 2.5 {
-		switch {
-		case width >= 7680:
-			return "4320p"
-		case width >= 5120:
-			return "2880p"
-		case width >= 3840:
-			return "2160p"
-		case width >= 2560:
-			return "1440p"
-		case width >= 1920:
-			return "1080p"
-		case width >= 1280:
-			return "720p"
-		case width >= 720:
-			return "480p"
-		default:
-			return "SD"
+	aspect := float64(width) / float64(height)
+	if aspect > 1.79 {
+		for _, f := range filmWidths {
+			if width*100 >= f.width*97 && width*100 <= f.width*101 {
+				return f.class
+			}
 		}
 	}
 
-	// Standard and widescreen content (aspect ≤ 2.5): use height.
-	// A video missing 1 pixel from a standard (e.g. 1079 instead of 1080)
-	// is classified at the lower standard; 1081 stays at 1080p since it is
-	// still closer to 1080 than to 1440 (midpoint 1260).
-	switch {
-	case height >= 4320:
-		return "4320p"
-	case height >= 2880:
-		return "2880p"
-	case height >= 2160:
-		return "2160p"
-	case height >= 1440:
-		return "1440p"
-	case height >= 1080:
-		return "1080p"
-	case height >= 720:
-		return "720p"
-	case height >= 576:
-		return "576p"
-	case height >= 480:
-		return "480p"
-	case height >= 360:
-		return "360p"
-	case height >= 240:
-		return "240p"
-	default:
-		return "SD"
+	if aspect > 2.5 {
+		for _, r := range resolutionWidths {
+			if width >= r.width {
+				return r.class
+			}
+		}
 	}
+
+	for _, h := range resolutionHeights {
+		if height >= h {
+			return h
+		}
+	}
+
+	return 0
 }
 
 // MovieFindDBIDByImdbParser queries the database to find the movie ID for the given IMDB ID.

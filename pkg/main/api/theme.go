@@ -22,7 +22,7 @@ import (
 var themes = []string{"light", "dark", "auto"}
 
 // accountSettingAllowed reports whether a page may set the setting key to
-// value (/admin/account/setting).
+// value (/account/setting).
 func accountSettingAllowed(key, value string) bool {
 	if savedViewKey(key) {
 		_, err := url.ParseQuery(value)
@@ -59,7 +59,7 @@ func accountSettingAllowed(key, value string) bool {
 		return value == "" || slices.Contains(subModes, value)
 	case settingPlayerSize:
 		return value == "" || slices.Contains(playerSizes, value)
-	case settingSkipIntro:
+	case settingSkipIntro, settingPhotoStopped:
 		return value == "" || value == "1"
 	case settingQualityInternet, settingQualityHome:
 		return value == "" ||
@@ -101,7 +101,7 @@ const themeHeadScript = `(function () {
 		gmdThemeCookie(t);
 		if (window.gmdSettings) { window.gmdSettings.theme = t; }
 		var tok = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie);
-		fetch('/api/admin/account/setting', { method: 'POST', credentials: 'same-origin',
+		fetch('/account/setting', { method: 'POST', credentials: 'same-origin',
 			body: new URLSearchParams({ key: 'theme', value: t }),
 			headers: { 'X-CSRF-Token': tok ? decodeURIComponent(tok[1]) : '' } }).catch(function () {});
 	};
@@ -110,14 +110,14 @@ const themeHeadScript = `(function () {
 	// gmdMediaError reports a media error the page saw (media logs).
 	window.gmdMediaError = function (area, kind, id, msg) {
 		var tok = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie);
-		fetch('/api/admin/account/media-error', { method: 'POST', credentials: 'same-origin',
+		fetch('/account/media-error', { method: 'POST', credentials: 'same-origin',
 			body: new URLSearchParams({ area: area, kind: kind || '', id: String(id || ''), message: msg || '' }),
 			headers: { 'X-CSRF-Token': tok ? decodeURIComponent(tok[1]) : '' } }).catch(function () {});
 	};
 	window.gmdSetSetting = function (k, v) {
 		if (window.gmdSettings) { window.gmdSettings[k] = v; }
 		var tok = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie);
-		return fetch('/api/admin/account/setting', { method: 'POST', credentials: 'same-origin',
+		return fetch('/account/setting', { method: 'POST', credentials: 'same-origin',
 			body: new URLSearchParams({ key: k, value: v }),
 			headers: { 'X-CSRF-Token': tok ? decodeURIComponent(tok[1]) : '' } });
 	};
@@ -134,10 +134,29 @@ const themeHeadScript = `(function () {
 		if (window.gmdSettings && (window.gmdSettings[key] || '') === v) { return; }
 		window.gmdSetSetting(key, v).catch(function () {});
 	});
+	// gmdResetGrid reloads a Library, Photos or Games grid (form formID,
+	// saved view page) with the search, filters and sort cleared; only the
+	// keep parameters stay. The saved view is cleared first, or opening the
+	// page with only the group would bring the old filters back.
+	window.gmdResetGrid = function (formID, page, keep) {
+		var f = document.getElementById(formID), p = new URLSearchParams(), g = '';
+		['group'].concat(keep).forEach(function (k) {
+			var el = f.querySelector('[name="' + k + '"]:checked') || f.querySelector('input[type="hidden"][name="' + k + '"]');
+			if (!el || el.value === '' || el.value === '0') { return; }
+			if (k === 'group') { g = el.value; } else { p.set(k, el.value); }
+		});
+		var go = function () {
+			var q = new URLSearchParams(p);
+			if (g) { q.set('group', g); }
+			location.href = location.pathname + (q.toString() ? '?' + q.toString() : '');
+		};
+		if (!g || !window.gmdSetSetting) { go(); return; }
+		window.gmdSetSetting('view_' + page + '_' + g, p.toString()).then(go, go);
+	};
 	window.gmdSetLang = function (l) {
 		if (window.gmdSettings) { window.gmdSettings.lang = l; }
 		var tok = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie);
-		fetch('/api/admin/account/setting', { method: 'POST', credentials: 'same-origin',
+		fetch('/account/setting', { method: 'POST', credentials: 'same-origin',
 			body: new URLSearchParams({ key: 'lang', value: l }),
 			headers: { 'X-CSRF-Token': tok ? decodeURIComponent(tok[1]) : '' } })
 			.then(function () { location.reload(); }).catch(function () {});
@@ -258,7 +277,7 @@ func themeMenuItems() gomponents.Node {
 }
 
 // HandleAccountSetting stores one setting of the account
-// (/admin/account/setting: key, value).
+// (/account/setting: key, value).
 func HandleAccountSetting(c *gin.Context) {
 	key, value := c.PostForm("key"), c.PostForm("value")
 	if !accountSettingAllowed(key, value) {

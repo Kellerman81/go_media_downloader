@@ -66,7 +66,7 @@ func adminPageFailedDownloads(c *gin.Context) {
 		html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrf)),
 		html.Form(
 			html.Class("d-flex flex-wrap align-items-center gap-2 mb-3"),
-			hx.Get("/api/admin/failed-downloads/list"),
+			hx.Get("/admin/failed-downloads/list"),
 			hx.Target("#fdList"),
 			hx.Trigger("load, change"),
 			sel(

@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -31,6 +32,11 @@ type libItem struct {
 	Ratings map[string]map[uint]int
 	// CanShare: the account may create a download link of it.
 	CanShare bool
+	// NoFileDelete, NoDownload: its media group switches deleting files or
+	// downloading off.
+	NoFileDelete, NoDownload bool
+	// Admin: the account may choose or upload the cover.
+	Admin bool
 }
 
 func loadLibraryItem(k *libKind, id *uint64) *libItem {
@@ -40,7 +46,9 @@ func loadLibraryItem(k *libKind, id *uint64) *libItem {
 	}
 
 	rows := database.StructscanT[libRow](false, 1,
-		"SELECT "+k.Select+", "+genre+" AS genre FROM "+k.From+" WHERE e.id = ?", id)
+		"SELECT "+k.Select+", "+genre+` AS genre,
+			COALESCE(CAST(e.created_at AS TEXT), '') AS created_at,
+			COALESCE(CAST(e.updated_at AS TEXT), '') AS updated_at FROM `+k.From+" WHERE e.id = ?", id)
 	if len(rows) == 0 {
 		return nil
 	}
@@ -50,7 +58,7 @@ func loadLibraryItem(k *libKind, id *uint64) *libItem {
 	return &libItem{libRow: rows[0], Kind: k}
 }
 
-// HandleLibraryItem renders the detail dialog body (/admin/library/item).
+// HandleLibraryItem renders the detail dialog body (/library/item).
 func HandleLibraryItem(c *gin.Context) {
 	k := libKindByType(c.Query("type"))
 	id, err := strconv.ParseUint(c.Query("id"), 10, 64)
@@ -74,17 +82,17 @@ func HandleLibraryItem(c *gin.Context) {
 
 	acc := accessOf(c)
 
-	it.CanShare = acc.Admin() || acc.CanShare() && acc.CanDownload()
+	it.CanShare = acc.mayShare(k, &it.ID)
+	it.Admin = acc.Admin()
+	it.NoFileDelete = groupDisables(k, &it.ID, groupFileDelete)
+	it.NoDownload = groupDisables(k, &it.ID, groupDownload)
 
 	rows := []libRow{it.libRow}
 	libTranslate(k, rows, it.Lang)
 
 	it.libRow = rows[0]
 
-	it.Filter = c.Query("filter")
-	if it.Filter != "have" && it.Filter != "missing" {
-		it.Filter = "all"
-	}
+	it.Filter = libFilterFiles(c.Query("filter"))
 
 	if pk := cmp.Or(libPlayKinds[k.Type], watchKinds[k.Type]); pk != "" {
 		it.Watched = database.PlayCompletions(accName(accessOf(c)), pk, k.Files, k.FilesFK, &id)
@@ -362,7 +370,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 						),
 						libRateButton("track", tr.ID, it.Ratings["track"][tr.ID], true, ""),
 						libWatchedMark("track", tr.FileID, it.Watched),
-						libPartDeleteButtons("file", k.Type, tr.FileID, true),
+						libPartDeleteButtons("file", k.Type, tr.FileID, !it.NoFileDelete),
 					})),
 				),
 			),
@@ -422,7 +430,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 				html.Td(html.Class("small"), gomponents.Text(f.Quality)),
 				html.Td(
 					html.Class("text-end text-nowrap"),
-					libPartDeleteButtons("file", k.Type, f.ID, true),
+					libPartDeleteButtons("file", k.Type, f.ID, !it.NoFileDelete),
 				),
 			),
 		)
@@ -469,7 +477,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 					gomponents.Attr("loading", "lazy"),
 					html.Alt(""),
 					html.Src(
-						"/api/admin/library/thumb/episode/"+strconv.FormatUint(
+						"/library/thumb/episode/"+strconv.FormatUint(
 							uint64(e.FileID),
 							10,
 						),
@@ -572,7 +580,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 						),
 						html.I(html.Class("fa-solid fa-pen")),
 					),
-					libPartDeleteButtons("episode", k.Type, e.ID, e.HasFiles),
+					libPartDeleteButtons("episode", k.Type, e.ID, e.HasFiles && !it.NoFileDelete),
 				),
 			),
 		)
@@ -659,6 +667,13 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 		}
 	}
 
+	var shareChoices []shareFileChoice
+	if it.CanShare {
+		for _, file := range files {
+			shareChoices = append(shareChoices, shareChoice(k, file.ID, file.Location))
+		}
+	}
+
 	actions := html.Div(
 		html.Class("d-flex flex-wrap gap-2 mt-3"),
 		playFirst,
@@ -680,16 +695,17 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 				html.Type("button"),
 				html.Class("btn btn-sm btn-outline-secondary"),
 				html.Title(
-					t("Share as download link"),
+					t("Share"),
 				),
-				gomponents.Attr("aria-label", t("Share as download link")),
+				gomponents.Attr("aria-label", t("Share")),
 				gomponents.Attr(
 					"onclick",
 					fmt.Sprintf(
-						"libShare(%s, %d, %s)",
+						"libShare(%s, %d, %s, %s)",
 						jsString(k.Type),
 						it.ID,
 						jsString(it.Title),
+						string(jsonValue(shareChoices)),
 					),
 				),
 				html.I(html.Class("fa-solid fa-share-nodes")),
@@ -742,7 +758,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 		html.Span(html.Class("flex-grow-1")),
 		libDeleteMenu(func(files, exclude bool) string {
 			return fmt.Sprintf("libDelete(%s, %d, %t, %t)", jsString(k.Type), it.ID, files, exclude)
-		}, fileCount > 0, map[bool]string{true: t("and its file"), false: tf("and its %d files", fileCount)}[fileCount == 1]),
+		}, fileCount > 0 && !it.NoFileDelete, map[bool]string{true: t("and its file"), false: tf("and its %d files", fileCount)}[fileCount == 1]),
 	)
 
 	// Filled after the dialog shows (libLoadCollection), for admins.
@@ -935,8 +951,22 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 
 	return html.Div(
 		html.Data("title", it.Title),
+		gomponents.If(it.NoDownload, html.Class("lib-no-download")),
+		gomponents.If(it.NoDownload, html.StyleEl(gomponents.Raw(".lib-no-download .lib-download{display:none!important}"))),
 		html.Div(html.Class("d-flex flex-column flex-md-row gap-4"),
-			html.Img(html.Class(coverClass), html.Src(libCoverURL(k, &it.libRow)), html.Alt("")),
+			html.Div(
+				html.Class("lib-detail-cover-wrap position-relative align-self-start"),
+				html.Img(html.Class(coverClass), html.Src(libCoverURL(k, &it.libRow)), html.Alt("")),
+				gomponents.If(it.Admin, html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-light shadow-sm position-absolute bottom-0 end-0 m-2 lib-cover-change"),
+					html.Title(t("Change the cover")),
+					gomponents.Attr("aria-label", t("Change the cover")),
+					gomponents.Attr("onclick", "libCoverChoose("+jsString(k.Type)+", "+strconv.FormatUint(uint64(it.DbID), 10)+
+						", this.closest('[data-title]').dataset.title)"),
+					html.I(html.Class("fa-solid fa-image")),
+				)),
+			),
 			html.Div(
 				html.Class("flex-grow-1"),
 				html.Style("min-width:0"),
@@ -957,6 +987,12 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 				html.Div(
 					html.Class("text-muted small mb-2"),
 					gomponents.Text(strings.Join(meta, " · ")),
+				),
+				gomponents.If(it.CreatedAt != "" || it.UpdatedAt != "",
+					html.Div(html.Class("small text-muted d-flex flex-wrap column-gap-3 mb-2"),
+						gomponents.If(it.CreatedAt != "", html.Span(gomponents.Text(tf("Created %s", it.CreatedAt)))),
+						gomponents.If(it.UpdatedAt != "", html.Span(gomponents.Text(tf("Last updated %s", it.UpdatedAt)))),
+					),
 				),
 				libGenreBadges(k.Type, it.Genre),
 				html.P(
@@ -1352,7 +1388,7 @@ func libExtLinksNode(links []calendarExtLink) gomponents.Node {
 
 // HandleLibraryDeletePart deletes one episode (part=episode, a serie_episodes
 // ID) or one file row (part=file) of a list entry, with the files on disk
-// when files=1 (/admin/library/delete-part). Only IDs are taken, never paths.
+// when files=1 (/library/delete-part). Only IDs are taken, never paths.
 func HandleLibraryDeletePart(c *gin.Context) {
 	k := libKindByType(c.PostForm("type"))
 	part := c.PostForm("part")
@@ -1365,9 +1401,9 @@ func HandleLibraryDeletePart(c *gin.Context) {
 		return
 	}
 
-	rowTable, filesQuery := k.Files, "SELECT location FROM "+k.Files+" WHERE id = ?"
+	rowTable := k.Files
 	if part == "episode" {
-		rowTable, filesQuery = "serie_episodes", "SELECT location FROM serie_episode_files WHERE serie_episode_id = ?"
+		rowTable = "serie_episodes"
 	}
 
 	if database.Getdatarow[int](false, "SELECT count() FROM "+rowTable+" WHERE id = ?", &id) == 0 {
@@ -1384,26 +1420,14 @@ func HandleLibraryDeletePart(c *gin.Context) {
 	removed := 0
 
 	if c.PostForm("files") == "1" {
-		for _, loc := range database.GetrowsN[string](false, 10, filesQuery, &id) {
-			if loc == "" {
-				continue
-			}
+		n, status, err := removeEntryFiles(k, part, id)
+		if err != nil {
+			c.JSON(status, gin.H{"error": err.Error()})
 
-			if _, err := scanner.RemoveFile(loc); err != nil {
-				logger.Logtype("error", 0).Err(err).Str("file", loc).Msg("Library: delete file")
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"error": fmt.Sprintf(
-						"a file could not be deleted (%d deleted before); the %s was kept",
-						removed,
-						part,
-					),
-				})
-
-				return
-			}
-
-			removed++
+			return
 		}
+
+		removed = n
 	}
 
 	if part == "episode" {
@@ -1428,8 +1452,45 @@ func HandleLibraryDeletePart(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"deleted": true, "files": removed})
 }
 
+// removeEntryFiles deletes the files on disk of a file row (part=file) or
+// of an episode's file rows (part=episode), unless the media group
+// switches file deletion off; the rows stay. The files deleted, or the
+// answer's status and error.
+func removeEntryFiles(k *libKind, part string, id uint64) (int, int, error) {
+	filesQuery := "SELECT location FROM " + k.Files + " WHERE id = ?"
+	entry := database.Getdatarow[uint64](false, "SELECT "+k.FilesFK+" FROM "+k.Files+" WHERE id = ?", &id)
+
+	if part == "episode" {
+		filesQuery = "SELECT location FROM serie_episode_files WHERE serie_episode_id = ?"
+		entry = database.Getdatarow[uint64](false, "SELECT serie_id FROM serie_episodes WHERE id = ?", &id)
+	}
+
+	if groupDisables(k, &entry, groupFileDelete) {
+		return 0, http.StatusForbidden, errors.New(t("Deleting files is switched off for this media group."))
+	}
+
+	removed := 0
+
+	for _, loc := range database.GetrowsN[string](false, 10, filesQuery, &id) {
+		if loc == "" {
+			continue
+		}
+
+		if _, err := scanner.RemoveFile(loc); err != nil {
+			logger.Logtype("error", 0).Err(err).Str("file", loc).Msg("Library: delete file")
+
+			return removed, http.StatusInternalServerError, fmt.Errorf(
+				"a file could not be deleted (%d deleted before); the %s was kept", removed, part)
+		}
+
+		removed++
+	}
+
+	return removed, http.StatusOK, nil
+}
+
 // HandleLibraryDelete deletes a list entry, with its files on disk when
-// files=1 (/admin/library/delete). Only IDs are taken, never paths.
+// files=1 (/library/delete). Only IDs are taken, never paths.
 func HandleLibraryDelete(c *gin.Context) {
 	k := libKindByType(c.PostForm("type"))
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
@@ -1441,6 +1502,12 @@ func HandleLibraryDelete(c *gin.Context) {
 	}
 
 	removed, failed := 0, 0
+
+	if c.PostForm("files") == "1" && groupDisables(k, &id, groupFileDelete) {
+		c.JSON(http.StatusForbidden, gin.H{"error": t("Deleting files is switched off for this media group.")})
+
+		return
+	}
 
 	if c.PostForm("files") == "1" {
 		for _, loc := range database.GetrowsN[string](false, 100,

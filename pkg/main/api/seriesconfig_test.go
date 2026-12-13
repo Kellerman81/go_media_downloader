@@ -308,7 +308,7 @@ func TestHandleSeriesConfigCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, want := range []string{`action="/api/admin/seriesconfig/create"`, "No list imports this file yet", "<code>audiobookconfig</code>", "./config/audio_new.toml"} {
+	for _, want := range []string{`action="/admin/seriesconfig/create"`, "No list imports this file yet", "<code>audiobookconfig</code>", "./config/audio_new.toml"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("page lacks %s", want)
 		}

@@ -98,7 +98,7 @@ func libStars(n int) string {
 const ratingJS = `
 function libRate(item, n) {
 	var g = item.closest('.lib-rate-group');
-	libPlaylistPost('/api/admin/library/rate', { kind: g.dataset.kind, id: g.dataset.id, rating: n })
+	libPlaylistPost('/library/rate', { kind: g.dataset.kind, id: g.dataset.id, rating: n })
 		.then(function () {
 			var btn = g.querySelector('.lib-rate');
 			btn.classList.toggle('btn-warning', n > 0);
@@ -112,7 +112,7 @@ function libRate(item, n) {
 }`
 
 // HandleLibraryRate saves the account's rating of an item
-// (/admin/library/rate: kind, id, rating 0-5; 0 removes it).
+// (/library/rate: kind, id, rating 0-5; 0 removes it).
 func HandleLibraryRate(c *gin.Context) {
 	kind := c.PostForm("kind")
 	id, _ := strconv.ParseUint(c.PostForm("id"), 10, 64)

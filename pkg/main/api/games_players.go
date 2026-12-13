@@ -21,8 +21,8 @@ import (
 )
 
 // The pages of the browser players besides EmulatorJS (games/webplayers.go):
-// ScummVM (/admin/games/scummvm/:id/) and Boxedwine
-// (/admin/games/boxedwine/:id/). Both load their files relative to the page,
+// ScummVM (/games/scummvm/:id/) and Boxedwine
+// (/games/boxedwine/:id/). Both load their files relative to the page,
 // so each game's page and files share one folder: the player's files, and
 // the game's (ScummVM: data/game/..., Boxedwine: game.zip).
 
@@ -88,7 +88,7 @@ func servePlayerFile(c *gin.Context, local string, err error) {
 }
 
 // HandleGameScummVM serves ScummVM's page and files for a game
-// (/admin/games/scummvm/:id/*file): data/ is ScummVM's engine data and
+// (/games/scummvm/:id/*file): data/ is ScummVM's engine data and
 // plugins, data/game/ the game's files.
 func HandleGameScummVM(c *gin.Context) {
 	g := gamePlayerOf(c, games.PlayerScummVM)
@@ -201,7 +201,7 @@ func playerBar(g *database.Game, system string, more ...gomponents.Node) gompone
 	return html.Div(
 		html.ID("bar"),
 		html.A(
-			html.Href("/api/admin/games?group="+url.QueryEscape(g.MediaGroup)),
+			html.Href("/games?group="+url.QueryEscape(g.MediaGroup)),
 			gomponents.Text("← "+t("Games")),
 		),
 		html.Span(gomponents.Text(g.Title+" · "+system)),
@@ -220,7 +220,7 @@ const playerPageCSS = `html,body{margin:0;height:100%;background:#000;color:#ddd
 // versions (?v=) has /data/game point at the chosen one.
 func renderScummVMPage(c *gin.Context, g *database.Game) {
 	id := strconv.FormatUint(uint64(g.ID), 10)
-	base := "/api/admin/games/scummvm/" + id + "/"
+	base := "/games/scummvm/" + id + "/"
 
 	var versions []string
 
@@ -339,7 +339,7 @@ func renderScummVMPage(c *gin.Context, g *database.Game) {
 }
 
 // HandleGameBoxedwine serves Boxedwine's page and files for a game
-// (/admin/games/boxedwine/:id/*file; ?exe= the program to start):
+// (/games/boxedwine/:id/*file; ?exe= the program to start):
 // game.zip is the game.
 func HandleGameBoxedwine(c *gin.Context) {
 	g := gamePlayerOf(c, games.PlayerBoxedwine)

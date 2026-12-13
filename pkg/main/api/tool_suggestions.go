@@ -64,7 +64,7 @@ func adminPageSuggestions(c *gin.Context) {
 			html.Class("alert alert-info"),
 			gomponents.Text("Suggestions are off. Switch on "),
 			html.A(
-				html.Href("/api/admin/config/general"),
+				html.Href("/admin/config/general"),
 				gomponents.Text("Suggest Titles To Add (suggestions_enabled)"),
 			),
 			gomponents.Text(" in the general settings."),
@@ -84,7 +84,7 @@ func adminPageSuggestions(c *gin.Context) {
 			html.Button(
 				html.Type("button"),
 				html.Class("btn btn-sm btn-primary"),
-				hx.Post("/api/admin/suggestions/run"),
+				hx.Post("/admin/suggestions/run"),
 				hx.Headers(wizardCSRFHeader(csrf)),
 				hx.Target("#sgStatus"),
 				html.I(html.Class("fa-solid fa-rotate me-1")),
@@ -103,7 +103,7 @@ function sgAdd(btn) {
 	var body = new URLSearchParams(card.dataset);
 	body.set('list', list);
 	body.set('csrf_token', document.querySelector('input[name=csrf_token]').value);
-	fetch('/api/admin/suggestions/add', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': body.get('csrf_token') } })
+	fetch('/admin/suggestions/add', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': body.get('csrf_token') } })
 		.then(function (r) { return r.text(); })
 		.then(function (t) { card.querySelector('.sg-result').innerHTML = t; if (t.indexOf('bg-success') < 0) { btn.disabled = false; } });
 }
@@ -112,7 +112,7 @@ function sgAdd(btn) {
 function sgDismiss(btn) {
 	var card = btn.closest('.sg-card');
 	var body = new URLSearchParams({ key: card.dataset.key, csrf_token: document.querySelector('input[name=csrf_token]').value });
-	fetch('/api/admin/suggestions/dismiss', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': body.get('csrf_token') } })
+	fetch('/admin/suggestions/dismiss', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': body.get('csrf_token') } })
 		.then(function (r) { if (r.ok) { card.remove(); } });
 }`)),
 		html.StyleEl(
@@ -138,7 +138,7 @@ func renderSuggestionStatus(wait bool) gomponents.Node {
 
 	return html.Span(
 		html.Class("small text-muted"),
-		hx.Get("/api/admin/suggestions/status?wait=1"),
+		hx.Get("/admin/suggestions/status?wait=1"),
 		hx.Trigger("every 5s"),
 		hx.Target("#sgStatus"),
 		html.Span(html.Class("spinner-border spinner-border-sm me-1")),

@@ -18,6 +18,8 @@ import (
 
 // loadPushoverConfig loads Pushover settings from config.toml
 func loadPushoverConfig(t *testing.T) (apiToken, userKey string) {
+	t.Helper()
+	requireLiveProviderTest(t)
 	// Set config file path if not already set
 	if config.Configfile == "" || config.Configfile == "./config/config.toml" {
 		config.Configfile = "R:\\golang_ent\\config\\config.toml"
@@ -52,11 +54,12 @@ func loadPushoverConfig(t *testing.T) (apiToken, userKey string) {
 // These tests will attempt to actually send notifications to your notification services.
 //
 // To run a specific test:
-//   go test -v -run TestGotifyNotification ./pkg/main/apiexternal_v2/providers
+//   GMD_LIVE_PROVIDER_TESTS=1 go test -v -run TestGotifyNotification ./apiexternal_v2/providers
 //
 
 // TestGotifyNotification tests Gotify notification sending
 func TestGotifyNotification(t *testing.T) {
+	requireLiveProviderTest(t)
 	//	t.Skip("Manual test - edit parameters below and remove this skip to run")
 
 	// ========================================
@@ -235,6 +238,7 @@ func TestPushbulletNotification(t *testing.T) {
 
 // TestAppriseNotification tests Apprise notification sending
 func TestAppriseNotification(t *testing.T) {
+	requireLiveProviderTest(t)
 	// t.Skip("Manual test - edit parameters below and remove this skip to run")
 
 	// ========================================
@@ -292,6 +296,7 @@ func TestAppriseNotification(t *testing.T) {
 
 // TestSendmailNotification tests email notification sending
 func TestSendmailNotification(t *testing.T) {
+	requireLiveProviderTest(t)
 	// t.Skip("Manual test - edit parameters below and remove this skip to run")
 
 	// ========================================

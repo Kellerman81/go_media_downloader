@@ -16,7 +16,7 @@ func TestTVMode(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/library?tv=1", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/library?tv=1", nil)
 	setAppMode(c)
 
 	if !tvMode(c) || !appMode(c) || !strings.Contains(w.Header().Get("Set-Cookie"), tvCookie+"=1") {
@@ -24,7 +24,7 @@ func TestTVMode(t *testing.T) {
 	}
 
 	c, _ = gin.CreateTestContext(httptest.NewRecorder())
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/library", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/library", nil)
 	c.Request.AddCookie(&http.Cookie{Name: tvCookie, Value: "1"})
 
 	if !tvMode(c) || !appMode(c) {
@@ -32,7 +32,7 @@ func TestTVMode(t *testing.T) {
 	}
 
 	c, _ = gin.CreateTestContext(httptest.NewRecorder())
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/library?app=0", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/library?app=0", nil)
 	c.Request.AddCookie(&http.Cookie{Name: tvCookie, Value: "1"})
 
 	if appMode(c) {

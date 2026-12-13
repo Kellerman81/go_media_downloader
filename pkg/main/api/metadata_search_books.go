@@ -199,7 +199,7 @@ func bookMetadataSearchContent(
 								true,
 							),
 							musicListSelectCol("bk3_list", mediaConfigs, 3),
-							musicButtonCol(t("Search"), "fas fa-search", "bookSearch('bk3')"),
+							musicButtonCol(t("Preview books by this author"), "fas fa-eye", "bookSearch('bk3')"),
 						),
 					),
 					html.Div(html.ID("bk3_results"), html.Class("mt-3")),
@@ -540,46 +540,46 @@ func SearchBookMetadata(c *gin.Context) {
 		return
 	}
 
+	lists := haveLists(c, "book")
+	admin := accessOf(c).Admin()
+	nodes := make([]gomponents.Node, 0, len(results))
+	for i := range results {
+		book := &results[i]
+		inGroup := haveBook(lists, book)
+		stored := inGroup || (admin && storedBook(book) != 0)
+		nodes = append(nodes, createBookResultCard(*book, inGroup, stored, selectView))
+	}
 	if selectView {
-		renderMusicHTML(c, bookSelectionList(results))
-
+		renderMusicHTML(c, bookSelectionList(nodes))
 		return
 	}
 
-	nodes := make([]gomponents.Node, 0, len(results)+1)
-
-	nodes = append(
-		nodes,
-		html.H6(html.Class("mb-2"), gomponents.Text(tf("%d books found", len(results)))),
-	)
-
-	lists := haveLists(c, "book")
-
-	for i := range results {
-		nodes = append(nodes, createBookResultCard(results[i], haveBook(lists, &results[i])))
-	}
-
-	renderMusicHTML(c, html.Div(nodes...))
+	count := html.H6(html.Class("mb-2"), gomponents.Text(tf("%d books found", len(results))))
+	renderMusicHTML(c, html.Div(count, gomponents.Group(nodes)))
 }
 
-// openLibraryWorkID returns the id only when it is an OpenLibrary work id ("OL...W").
-// Results from other providers (e.g. Goodreads) use different id schemes, so they fall
-// back to ISBN-based adds instead of being mis-treated as OpenLibrary ids.
-func openLibraryWorkID(id string) string {
-	if strings.HasPrefix(id, "OL") {
-		return id
-	}
-
-	return ""
-}
-
-func createBookResultCard(book apiexternal_v2.BookSearchResult, have bool) gomponents.Node {
+func createBookResultCard(book apiexternal_v2.BookSearchResult, inGroup, stored, selectable bool) gomponents.Node {
 	title := book.Title
 	if book.PublishYear > 0 {
 		title = fmt.Sprintf("%s (%d)", book.Title, book.PublishYear)
 	}
 
 	authorStr := strings.Join(book.Authors, ", ")
+
+	var control gomponents.Node
+	switch {
+	case inGroup:
+		control = nil
+	case selectable:
+		control = html.Input(html.Type("checkbox"), html.Class("form-check-input book-select-check"),
+			gomponents.Attr("aria-label", title), bookSearchAttributes(book))
+	default:
+		control = metaAddButton(false, "btn btn-success btn-sm add-book-btn ms-3",
+			bookSearchAttributes(book),
+			html.I(html.Class("fas fa-plus me-1"), gomponents.Attr("aria-hidden", "true")),
+			gomponents.Text(t("Add Book")),
+		)
+	}
 
 	return html.Div(
 		html.Class("card mb-2"),
@@ -592,7 +592,7 @@ func createBookResultCard(book apiexternal_v2.BookSearchResult, have bool) gompo
 						if authorStr != "" {
 							return html.Small(
 								html.Class("text-muted d-block mb-1"),
-								gomponents.Text("by "+authorStr),
+								gomponents.Text(tf("by %s", authorStr)),
 							)
 						}
 
@@ -609,53 +609,17 @@ func createBookResultCard(book apiexternal_v2.BookSearchResult, have bool) gompo
 						return nil
 					}(),
 					metaLinks(bookResultLinks(&book)),
+					gomponents.If(stored, html.Span(html.Class("badge bg-success have-book"),
+						gomponents.Text(t("Have book")))),
 				),
-				metaAddButton(
-					have,
-					"btn btn-success btn-sm add-book-btn ms-3",
-					html.Data("openlibrary-id", openLibraryWorkID(book.ID)),
-					html.Data("isbn", book.ISBN13),
-					html.Data("title", book.Title),
-					gomponents.If(
-						book.PublishYear > 0,
-						html.Data("year", strconv.Itoa(book.PublishYear)),
-					),
-					html.I(html.Class("fas fa-plus me-1"), gomponents.Attr("aria-hidden", "true")),
-					gomponents.Text(t("Add Book")),
-				),
+				control,
 			),
 		),
 	)
 }
 
-// bookSelectionList renders a checklist of books with an Add Selected bar (mode 3).
-func bookSelectionList(results []apiexternal_v2.BookSearchResult) gomponents.Node {
-	items := make([]gomponents.Node, 0, len(results))
-	for i := range results {
-		b := results[i]
-
-		title := b.Title
-		if b.PublishYear > 0 {
-			title = fmt.Sprintf("%s (%d)", b.Title, b.PublishYear)
-		}
-
-		items = append(items, html.Label(
-			html.Class("form-check d-flex align-items-center gap-2 mb-0"),
-			html.Input(
-				html.Type("checkbox"),
-				html.Class("form-check-input book-select-check mt-0"),
-				html.Data("openlibrary-id", openLibraryWorkID(b.ID)),
-				html.Data("isbn", b.ISBN13),
-				html.Data(
-					"title",
-					b.Title,
-				),
-				gomponents.If(b.PublishYear > 0, html.Data("year", strconv.Itoa(b.PublishYear))),
-			),
-			html.Span(html.Class("form-check-label"), gomponents.Text(title)),
-		))
-	}
-
+// bookSelectionList adds bulk selection controls to the preview cards.
+func bookSelectionList(items []gomponents.Node) gomponents.Node {
 	return html.Div(
 		html.Class("border rounded p-2 mt-2 book-select-list"),
 		html.Div(html.Class("d-flex justify-content-between align-items-center mb-2"),
@@ -1044,188 +1008,6 @@ func findAudiobookCfgpAndListID(listName string) (*config.MediaTypeConfig, int) 
 	return findCfgpAndListID(listName, "audiobook_", allMedia.AudioBooks)
 }
 
-// AddBookToDatabase handles adding a book from metadata sources to the database.
-func AddBookToDatabase(c *gin.Context) {
-	openlibraryID := c.PostForm("openlibrary_id")
-	listName := c.PostForm("book_list")
-	isbn := c.PostForm("isbn")
-
-	if listName == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": t("List name is required")})
-
-		return
-	}
-
-	listName, ok := configuredListName(c, listName, "book")
-	if !ok {
-		return
-	}
-
-	if !configuredListQuality(c, listName, "book", c.PostForm("book_quality_profile")) {
-		return
-	}
-
-	if openlibraryID == "" && isbn == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": t("OpenLibrary ID or ISBN is required")})
-
-		return
-	}
-
-	provider := providers.SharedOpenLibrary()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	var (
-		bookDetails *apiexternal_v2.BookDetails
-		err         error
-	)
-
-	if openlibraryID != "" {
-		bookDetails, err = provider.GetBookByID(ctx, openlibraryID)
-	} else if isbn != "" {
-		bookDetails, err = provider.SearchByISBN(ctx, isbn)
-	}
-
-	if err != nil {
-		logger.Logtype("error", 0).Err(err).Msg("Failed to get book details")
-		c.JSON(
-			http.StatusInternalServerError,
-			gin.H{"error": t("Failed to get book details: ") + err.Error()},
-		)
-
-		return
-	}
-
-	// Check if book already exists in dbbooks
-	var bookExists []int
-
-	if bookDetails.ISBN13 != "" {
-		bookExists = database.GetrowsN[int](
-			false,
-			1,
-			"SELECT id FROM dbbooks WHERE isbn_13 = ?",
-			&bookDetails.ISBN13,
-		)
-	}
-
-	if len(bookExists) == 0 && bookDetails.OpenLibraryID != "" {
-		bookExists = database.GetrowsN[int](
-			false,
-			1,
-			"SELECT id FROM dbbooks WHERE openlibrary_id = ?",
-			&bookDetails.OpenLibraryID,
-		)
-	}
-
-	var dbBookID int
-
-	nowTime := time.Now()
-
-	if len(bookExists) == 0 {
-		newID, err := database.ExecNid(
-			"INSERT INTO dbbooks (title, original_title, isbn_13, isbn_10, asin, openlibrary_id, goodreads_id, description, publisher, publish_date, page_count, language, genres, cover_url, dbauthor_id, dbbook_series_id, series_position, average_rating, ratings_count, year, slug, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			&bookDetails.Title,
-			&bookDetails.Title, // Use Title as OriginalTitle since BookDetails doesn't have OriginalTitle
-			&bookDetails.ISBN13,
-			&bookDetails.ISBN10,
-			"",
-			&bookDetails.OpenLibraryID,
-			"",
-			&bookDetails.Description,
-			&bookDetails.Publisher,
-			&bookDetails.PublishDate,
-			&bookDetails.PageCount,
-			&bookDetails.Language,
-			strings.Join(bookDetails.Genres, ", "),
-			&bookDetails.CoverURL,
-			0,
-			0,
-			"",
-			0.0,
-			0,
-			&bookDetails.PublishYear,
-			"",
-			&nowTime,
-			&nowTime,
-		)
-		if err != nil {
-			logger.Logtype("error", 0).Err(err).Msg("Failed to insert book")
-			c.JSON(
-				http.StatusInternalServerError,
-				gin.H{"error": t("Failed to add book to database: ") + err.Error()},
-			)
-
-			return
-		}
-
-		dbBookID = int(newID)
-		importfeed.TranslateBook(c.Request.Context(), uint(newID))
-	} else {
-		dbBookID = bookExists[0]
-	}
-
-	// Check if book is already in the specified list
-	listExists := database.GetrowsN[int](
-		false,
-		1,
-		"SELECT count() FROM books WHERE dbbook_id = ? AND listname = ? COLLATE NOCASE",
-		&dbBookID,
-		&listName,
-	)
-	if len(listExists) > 0 && listExists[0] > 0 {
-		c.JSON(
-			http.StatusConflict,
-			gin.H{"error": tf("Book already exists in list '%s'", listName)},
-		)
-
-		return
-	}
-
-	// Resolve the wanted quality for this list, mirroring AddSeriesToDatabase:
-	// an explicitly selected profile wins; otherwise fall back to the list's
-	// quality template, then the media group default - unlike leaving this
-	// column always empty, which was inconsistent with the series flow.
-	bookCfgp, bookListID := findBookCfgpAndListID(listName)
-
-	qualityProfile := c.PostForm("book_quality_profile")
-	if qualityProfile == "" && bookCfgp != nil && bookListID >= 0 {
-		qualityProfile = bookCfgp.Lists[bookListID].TemplateQuality
-		if qualityProfile == "" {
-			qualityProfile = bookCfgp.TemplateQuality
-		}
-	}
-
-	// Add to books table
-	if err := database.ExecNErr(
-		"INSERT INTO books (dbbook_id, listname, rootpath, missing, quality_reached, quality_profile, blacklisted, dont_upgrade, dont_search, created_at, updated_at) VALUES (?, ?, '', 1, 0, ?, 0, 0, 0, ?, ?)",
-		&dbBookID,
-		&listName,
-		&qualityProfile,
-		&nowTime,
-		&nowTime,
-	); err != nil {
-		// ExecN (the fire-and-forget variant previously used here) has no
-		// return value - a write failure here was reported to the user as
-		// success even though the book was never linked into the list.
-		c.JSON(
-			http.StatusInternalServerError,
-			gin.H{"error": t("Failed to add book: ") + err.Error()},
-		)
-
-		return
-	}
-
-	notifyManualAdd(
-		"book",
-		listName,
-		uint(dbBookID),
-		len(bookExists) == 0,
-	)
-
-	c.JSON(http.StatusOK, gin.H{"success": t("Book added successfully to ") + listName})
-}
-
 // AddAudiobookToDatabase handles adding an audiobook from metadata sources to the database.
 func AddAudiobookToDatabase(c *gin.Context) {
 	asin := c.PostForm("asin")
@@ -1376,7 +1158,7 @@ func AddBookManual(c *gin.Context) {
 	title := c.PostForm("manualBook_title")
 	yearStr := c.PostForm("manualBook_year")
 	listName := c.PostForm("manualBook_list")
-	author := c.PostForm("manualBook_author")
+	author := strings.TrimSpace(c.PostForm("manualBook_author"))
 	isbn := c.PostForm("manualBook_isbn")
 	publisher := c.PostForm("manualBook_publisher")
 
@@ -1404,32 +1186,19 @@ func AddBookManual(c *gin.Context) {
 
 	// An existing dbbooks row with the same title (and the same author when
 	// one is given) is linked into the list instead of creating a duplicate.
-	var existing []int
-
-	if author != "" {
-		existing = database.GetrowsN[int](
-			false,
-			1,
-			"SELECT id FROM dbbooks WHERE title = ? COLLATE NOCASE AND dbauthor_id IN (SELECT id FROM dbauthors WHERE name = ? COLLATE NOCASE) ORDER BY id LIMIT 1",
-			&title,
-			&author,
-		)
-	} else {
-		existing = database.GetrowsN[int](
-			false,
-			1,
-			"SELECT id FROM dbbooks WHERE title = ? COLLATE NOCASE ORDER BY id LIMIT 1",
-			&title,
-		)
+	existingID := bookMetadataID(bookIdentifiers{isbn: bookISBN(isbn)})
+	if existingID == 0 {
+		existingID = database.Getdatarow[uint](false, `SELECT d.id FROM dbbooks d WHERE d.title = ? COLLATE NOCASE
+			AND (? = '' OR EXISTS (SELECT 1 FROM dbauthors a WHERE a.name = ? COLLATE NOCASE
+			AND (a.id = d.dbauthor_id OR EXISTS (SELECT 1 FROM dbbook_authors x WHERE x.dbbook_id = d.id AND x.dbauthor_id = a.id))))
+			ORDER BY d.id LIMIT 1`, &title, &author, &author)
 	}
 
 	nowTime := time.Now()
 
-	var dbBookID int
+	dbBookID := existingID
 
-	if len(existing) > 0 {
-		dbBookID = existing[0]
-
+	if dbBookID > 0 {
 		inList := database.GetrowsN[int](
 			false,
 			1,
@@ -1446,38 +1215,16 @@ func AddBookManual(c *gin.Context) {
 			return
 		}
 	} else {
-		// Link (or create) the author entry before the book insert so its id can
-		// be stored directly, matching how the search-based add flows link
-		// authors - previously this field was hardcoded to 0 and the submitted
-		// author name was only logged, never actually persisted anywhere.
-		dbauthorID := importfeed.AddOrGetAuthor(author)
-
-		newID, err := database.ExecNid(
-			"INSERT INTO dbbooks (title, original_title, isbn_13, isbn_10, asin, openlibrary_id, goodreads_id, description, publisher, publish_date, page_count, language, genres, cover_url, dbauthor_id, dbbook_series_id, series_position, average_rating, ratings_count, year, slug, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			&title,
-			&title,
-			&isbn,
-			"",
-			"",
-			"",
-			"",
-			"",
-			&publisher,
-			nil,
-			0,
-			"",
-			"",
-			"",
-			&dbauthorID,
-			0,
-			"",
-			0.0,
-			0,
-			&year,
-			"",
-			&nowTime,
-			&nowTime,
-		)
+		details := &apiexternal_v2.BookDetails{Title: title, PublishYear: year, Publisher: publisher}
+		switch normalized := bookISBN(isbn); len(normalized) {
+		case 10:
+			details.ISBN10 = normalized
+		case 13:
+			details.ISBN13 = normalized
+		default:
+			details.ISBN13 = isbn
+		}
+		newID, err := insertBookMetadata(details)
 		if err != nil {
 			logger.Logtype("error", 0).Err(err).Msg("Failed to insert manual book")
 			c.JSON(
@@ -1488,8 +1235,16 @@ func AddBookManual(c *gin.Context) {
 			return
 		}
 
-		dbBookID = int(newID)
-		importfeed.TranslateBook(c.Request.Context(), uint(newID))
+		dbBookID = newID
+	}
+
+	if err := importfeed.LinkBookAuthors(dbBookID, nil, author); err != nil {
+		logger.Logtype("error", 0).Err(err).Msg("Failed to save book author")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add book to database")})
+		return
+	}
+	if existingID == 0 {
+		importfeed.TranslateBook(c.Request.Context(), dbBookID)
 	}
 
 	// Resolve the wanted quality for this list, matching AddBookToDatabase -
@@ -1505,7 +1260,7 @@ func AddBookManual(c *gin.Context) {
 	}
 
 	if err := database.ExecNErr(
-		"INSERT INTO books (dbbook_id, listname, rootpath, missing, quality_reached, quality_profile, blacklisted, dont_upgrade, dont_search, created_at, updated_at) VALUES (?, ?, '', 1, 0, ?, 0, 0, 0, ?, ?)",
+		"INSERT INTO books (dbbook_id, listname, rootpath, missing, quality_reached, quality_profile, blacklisted, dont_upgrade, dont_search, created_at, updated_at, book_series_id, author_id) VALUES (?, ?, '', 1, 0, ?, 0, 0, 0, ?, ?, NULL, NULL)",
 		&dbBookID,
 		&listName,
 		&qualityProfile,
@@ -1523,8 +1278,8 @@ func AddBookManual(c *gin.Context) {
 	notifyManualAdd(
 		"book",
 		listName,
-		uint(dbBookID),
-		len(existing) == 0,
+		dbBookID,
+		existingID == 0,
 	)
 
 	c.JSON(http.StatusOK, gin.H{"success": t("Book added manually to ") + listName})
@@ -1735,6 +1490,19 @@ function bkPost(url, params){ return fetch(url,{method:'POST',headers:{'Content-
 function bkVal(id){ var e=document.getElementById(id); return e?e.value:''; }
 function bkSpin(el,l){ el.innerHTML='<div class="text-center p-4"><div class="spinner-border text-primary" role="status"></div><p class="mt-2 mb-0">'+l+'</p></div>'; }
 
+function bookAddParams(result, list){
+	var p=new URLSearchParams();
+	p.append('book_list', list);
+	p.append('openlibrary_id', result.dataset.openlibraryId || '');
+	p.append('goodreads_id', result.dataset.goodreadsId || '');
+	p.append('isbn', result.dataset.isbn || '');
+	p.append('other_isbn', result.dataset.otherIsbn || '');
+	p.append('request_title', result.dataset.title || '');
+	p.append('request_year', result.dataset.year || '');
+	p.append('book_author', result.dataset.author || '');
+	return p;
+}
+
 function bookSearch(mode){
 	var author=bkVal(mode+'_author');
 	var title=bkVal(mode+'_title');
@@ -1747,7 +1515,7 @@ function bookSearch(mode){
 	p.append('book_author', author);
 	if(mode==='bk3'){ p.append('view','select'); }
 	p.append('have_list', bkVal(mode+'_list') || '');
-	bkPost('/api/admin/search/books', p).then(function(r){return r.text();})
+	bkPost('/search/books', p).then(function(r){return r.text();})
 		.then(function(h){ box.innerHTML=h; })
 		.catch(function(){ box.innerHTML='<div class="alert alert-danger">' + _t('Search failed.') + '</div>'; });
 }
@@ -1760,7 +1528,7 @@ function bookAddAuthor(){
 	confirmAction(_t('Add author'),_t('Import all books by "')+esc(author)+'" into "'+esc(list)+'"? This runs in the background.',function(){
 		var p=new URLSearchParams();
 		p.append('book_author',author); p.append('book_list',list);
-		bkPost('/api/admin/add/book/author',p).then(function(r){return r.json();}).then(function(d){
+		bkPost('/add/book/author',p).then(function(r){return r.json();}).then(function(d){
 			if(d.success){ showToaster('success',d.success); } else { showToaster('error',d.error||_t('Failed')); }
 		}).catch(function(){ showToaster('error',_t('Failed to queue')); });
 	});
@@ -1781,7 +1549,7 @@ function bookAddManual(){
 	p.append('manualBook_isbn',bkVal('bk4_isbn'));
 	p.append('manualBook_publisher',bkVal('bk4_publisher'));
 	p.append('manualBook_quality_profile',bkVal('bk4_quality_profile'));
-	bkPost('/api/admin/add/book/manual',p).then(function(r){return r.json();}).then(function(d){
+	bkPost('/add/book/manual',p).then(function(r){return r.json();}).then(function(d){
 		if(d.success){
 			showToaster('success',d.success);
 			document.getElementById('bk4_title').value='';
@@ -1795,6 +1563,17 @@ function bookAddManual(){
 	});
 }
 
+function bookMarkHave(control){
+	var card=control.closest('.card');
+	if(card && !card.querySelector('.have-book')){
+		var badge=document.createElement('span');
+		badge.className='badge bg-success have-book';
+		badge.textContent=_t('Have book');
+		card.querySelector('.flex-grow-1').appendChild(badge);
+	}
+	control.remove();
+}
+
 document.addEventListener('click', function(e){
 	var add=e.target.closest && e.target.closest('.add-book-btn');
 	if(add){
@@ -1803,14 +1582,8 @@ document.addEventListener('click', function(e){
 		var list=listEl?listEl.value:'';
 		if(!list){ showToaster('warning',_t('Select a list first')); return; }
 		var orig=add.innerHTML; add.disabled=true; add.innerHTML='<i class="fas fa-spinner fa-spin me-1"></i>' + _t('Adding...');
-		var p=new URLSearchParams();
-		p.append('openlibrary_id', add.getAttribute('data-openlibrary-id')||'');
-		p.append('isbn', add.getAttribute('data-isbn')||'');
-		p.append('book_list', list);
-		p.append('request_title', add.getAttribute('data-title')||'');
-		p.append('request_year', add.getAttribute('data-year')||'');
-		bkPost('/api/admin/add/book',p).then(function(r){return r.json();}).then(function(d){
-			if(d.success){ showToaster('success',d.success); add.innerHTML='<i class="fas fa-check me-1"></i>' + _t('Added'); add.classList.remove('btn-success'); add.classList.add('btn-outline-success'); }
+		bkPost('/add/book',bookAddParams(add,list)).then(function(r){return r.json();}).then(function(d){
+			if(d.success){ showToaster('success',d.success); if(d.entry_id){ bookMarkHave(add); } else { add.innerHTML=orig; } }
 			else { showToaster('error',d.error||_t('Failed to add book')); add.innerHTML=orig; add.disabled=false; }
 		}).catch(function(){ showToaster('error',_t('Failed to add book')); add.innerHTML=orig; add.disabled=false; });
 		return;
@@ -1831,20 +1604,17 @@ document.addEventListener('click', function(e){
 		var chosen=[]; wrap2.querySelectorAll('.book-select-check:checked').forEach(function(c){ chosen.push(c); });
 		if(chosen.length===0){ showToaster('warning',_t('Select at least one book')); return; }
 		confirmAction(_t('Add selected'),_t('Add ')+chosen.length+' selected book(s) to "'+list2+'"?',function(){
-			addSel.disabled=true; addSel.innerHTML='<i class="fas fa-spinner fa-spin me-1"></i>' + _t('Adding...');
+			var original=addSel.innerHTML; addSel.disabled=true; addSel.innerHTML='<i class="fas fa-spinner fa-spin me-1"></i>' + _t('Adding...');
 			var jobs=chosen.map(function(c){
-				var p=new URLSearchParams();
-				p.append('openlibrary_id', c.getAttribute('data-openlibrary-id')||'');
-				p.append('isbn', c.getAttribute('data-isbn')||'');
-				p.append('book_list', list2);
-				p.append('request_title', c.getAttribute('data-title')||'');
-				p.append('request_year', c.getAttribute('data-year')||'');
-				return bkPost('/api/admin/add/book',p).then(function(r){return r.json();}).then(function(d){return !!d.success;}).catch(function(){return false;});
+				return bkPost('/add/book',bookAddParams(c,list2)).then(function(r){return r.json();}).then(function(d){
+					if(d.entry_id){ bookMarkHave(c); } else if(d.success){ c.checked=false; }
+					return !!d.success;
+				}).catch(function(){return false;});
 			});
 			Promise.all(jobs).then(function(res){
 				var ok=res.filter(Boolean).length;
 				showToaster(ok>0?'success':'error', _t('Added ')+ok+' of '+res.length+' book(s)');
-				addSel.innerHTML='<i class="fas fa-check me-1"></i>' + _t('Done');
+				addSel.disabled=false; addSel.innerHTML=original;
 			});
 		});
 		return;
@@ -1874,7 +1644,7 @@ function audiobookSearch(mode){
 	if(mode==='ab2' || mode==='ab3'){ p.append('byauthor','1'); }
 	if(mode==='ab3'){ p.append('view','select'); }
 	p.append('have_list', abVal(mode+'_list') || '');
-	abPost('/api/admin/search/audiobooks', p).then(function(r){return r.text();})
+	abPost('/search/audiobooks', p).then(function(r){return r.text();})
 		.then(function(h){ box.innerHTML=h; })
 		.catch(function(){ box.innerHTML='<div class="alert alert-danger">' + _t('Search failed.') + '</div>'; });
 }
@@ -1887,7 +1657,7 @@ function audiobookAddAuthor(){
 	confirmAction(_t('Add author'),_t('Import all audiobooks by "')+esc(author)+'" into "'+esc(list)+'"? This runs in the background.',function(){
 		var p=new URLSearchParams();
 		p.append('audiobook_author',author); p.append('audiobook_list',list);
-		abPost('/api/admin/add/audiobook/author',p).then(function(r){return r.json();}).then(function(d){
+		abPost('/add/audiobook/author',p).then(function(r){return r.json();}).then(function(d){
 			if(d.success){ showToaster('success',d.success); } else { showToaster('error',d.error||_t('Failed')); }
 		}).catch(function(){ showToaster('error',_t('Failed to queue')); });
 	});
@@ -1908,7 +1678,7 @@ function audiobookAddManual(){
 	p.append('manualAudiobook_asin',abVal('ab4_asin'));
 	p.append('manualAudiobook_runtime',abVal('ab4_runtime'));
 	p.append('manualAudiobook_quality_profile',abVal('ab4_quality_profile'));
-	abPost('/api/admin/add/audiobook/manual',p).then(function(r){return r.json();}).then(function(d){
+	abPost('/add/audiobook/manual',p).then(function(r){return r.json();}).then(function(d){
 		if(d.success){
 			showToaster('success',d.success);
 			document.getElementById('ab4_title').value='';
@@ -1937,7 +1707,7 @@ document.addEventListener('click', function(e){
 		p.append('request_title', add.getAttribute('data-title')||'');
 		p.append('request_year', add.getAttribute('data-year')||'');
 		p.append('audiobook_region', regionEl?regionEl.value:'');
-		abPost('/api/admin/add/audiobook',p).then(function(r){return r.json();}).then(function(d){
+		abPost('/add/audiobook',p).then(function(r){return r.json();}).then(function(d){
 			if(d.success){ showToaster('success',d.success); add.innerHTML='<i class="fas fa-check me-1"></i>' + _t('Added'); add.classList.remove('btn-success'); add.classList.add('btn-outline-success'); }
 			else { showToaster('error',d.error||_t('Failed to add audiobook')); add.innerHTML=orig; add.disabled=false; }
 		}).catch(function(){ showToaster('error',_t('Failed to add audiobook')); add.innerHTML=orig; add.disabled=false; });
@@ -1969,7 +1739,7 @@ document.addEventListener('click', function(e){
 				p.append('audiobook_region', region2);
 				p.append('request_title', c.getAttribute('data-title')||'');
 				p.append('request_year', c.getAttribute('data-year')||'');
-				return abPost('/api/admin/add/audiobook',p).then(function(r){return r.json();}).then(function(d){return !!d.success;}).catch(function(){return false;});
+				return abPost('/add/audiobook',p).then(function(r){return r.json();}).then(function(d){return !!d.success;}).catch(function(){return false;});
 			});
 			Promise.all(jobs).then(function(res){
 				var ok=res.filter(Boolean).length;

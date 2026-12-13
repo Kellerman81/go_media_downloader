@@ -1,6 +1,7 @@
 package database
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -264,7 +266,7 @@ func validUser(u *User) error {
 		return ErrUserInvalid
 	}
 
-	if strings.EqualFold(u.Username, SystemAdmin) {
+	if strings.EqualFold(u.Username, SystemAdmin) || logger.HasPrefixI(u.Username, SharePlayUser) {
 		return ErrUserReserved
 	}
 
@@ -289,12 +291,13 @@ func InsertUser(u *User, password string) error {
 	}
 
 	id, err := ExecNid(
-		"insert into users (username, password_hash, role, media_groups, features) values (?, ?, ?, ?, ?)",
+		"insert into users (username, password_hash, role, media_groups, features, email) values (?, ?, ?, ?, ?, ?)",
 		&u.Username,
 		&hash,
 		&u.Role,
 		&u.MediaGroups,
 		&u.Features,
+		&u.Email,
 	)
 	if err != nil {
 		return err
@@ -305,8 +308,8 @@ func InsertUser(u *User, password string) error {
 	return nil
 }
 
-// UpdateUser saves name, role, media groups and features of an account.
-func UpdateUser(u *User) error {
+// UpdateUser saves account details and changes the email only when supplied.
+func UpdateUser(u *User, updateEmail bool) error {
 	if err := validUser(u); err != nil {
 		return err
 	}
@@ -319,11 +322,14 @@ func UpdateUser(u *User) error {
 	}
 
 	return ExecNErr(
-		"update users set username = ?, role = ?, media_groups = ?, features = ?, updated_at = datetime('now','localtime') where id = ?",
+		"update users set username = ?, role = ?, media_groups = ?, features = ?, "+
+			"email = case when ? then ? else email end, updated_at = datetime('now','localtime') where id = ?",
 		&u.Username,
 		&u.Role,
 		&u.MediaGroups,
 		&u.Features,
+		updateEmail,
+		&u.Email,
 		&u.ID,
 	)
 }
@@ -402,6 +408,23 @@ func SetUserSetting(name, key, value string) error {
 			"'$.\"' || ? || '\"', ?), updated_at = datetime('now','localtime') where username = ?",
 		key,
 		value,
+		name,
+	)
+}
+
+// SetUserSettings merges a group of string settings in a single update.
+func SetUserSettings(name string, values map[string]string) error {
+	settings, err := json.Marshal(values)
+	if err != nil {
+		return err
+	}
+	if err := ensureSettingsRow(name); err != nil {
+		return err
+	}
+	return ExecNErr(
+		"update users set settings = json_patch(case when json_valid(settings) then settings else '{}' end, ?), "+
+			"updated_at = datetime('now','localtime') where username = ?",
+		string(settings),
 		name,
 	)
 }

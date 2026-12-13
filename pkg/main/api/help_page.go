@@ -406,7 +406,7 @@ func helpFeedback(acc *userAccess) helpSection {
 				text: t(
 					"On My Account, Messages, Contact the admin sends a message to the admins. Say what you did, what happened and on which title.",
 				),
-				link:  "/api/admin/account",
+				link:  "/account",
 				label: t("My Account"),
 			},
 		}
@@ -431,7 +431,7 @@ func helpFeedback(acc *userAccess) helpSection {
 			text: t(
 				"System, Log Viewer: downloader and errors for jobs, searches and downloads; media_player, media_photos, media_books and media_games for playing and viewing problems, with the file. Download shows what you send. Remove API keys, passwords and tokens from everything you post.",
 			),
-			link:  "/api/admin/logviewer",
+			link:  "/admin/logviewer",
 			label: t("Log Viewer"),
 		},
 		{
@@ -585,8 +585,11 @@ func helpGames(acc *userAccess) helpSection {
 // account without the apps feature.
 func helpApps(acc *userAccess, base string) *helpSection {
 	g := config.GetSettingsGeneral()
-	if !acc.CanUseApps() ||
-		(!g.ServeJellyfin && !g.ServeWebDAV && !g.ServeSubsonic && !g.ServeOPDS && !g.ServeDLNA) {
+	if !acc.CanUseApps() {
+		return nil
+	}
+	audiobookshelf := g.ServeAudiobookshelf && len(groupsOf(acc, "audiobook")) > 0
+	if !g.ServeJellyfin && !g.ServeWebDAV && !g.ServeSubsonic && !audiobookshelf && !g.ServeOPDS && !g.ServeDLNA {
 		return nil
 	}
 
@@ -676,6 +679,23 @@ func helpApps(acc *userAccess, base string) *helpSection {
 			title: "play:Sub, Substreamer, Amperfy, Symfonium",
 			text: t(
 				"Add a Subsonic server with this address, your name and password. Switch on the plain password (legacy) login in the app: the token login works only for the built-in admin.",
+			),
+		},
+	)
+	add(
+		audiobookshelf,
+		base+"/audiobookshelf",
+		helpItem{
+			title: t("Audiobookshelf app (Android, iPhone)"),
+			text: t(
+				"Add a server with this address and log in with your name and password. Your audiobooks with their covers; the listening position is the same as here, also for books downloaded to listen offline.",
+			),
+			links: [][3]string{{"https://www.audiobookshelf.org", "audiobookshelf.org", "fa-globe"}},
+		},
+		helpItem{
+			title: t("Plappa, BookPlayer, NovelWave, ShelfPlayer, Lissen"),
+			text: t(
+				"Choose Audiobookshelf as the server type, enter this address and log in with your name and password. The app adds the rest of the address itself.",
 			),
 		},
 	)
@@ -781,7 +801,7 @@ func helpExamples(examples [][2]string) gomponents.Node {
 	)
 }
 
-// HelpPage explains the pages (GET /admin/help).
+// HelpPage explains the pages (GET /help).
 func HelpPage(c *gin.Context) {
 	base := "http://" + c.Request.Host
 	if requestIsHTTPS(c) {

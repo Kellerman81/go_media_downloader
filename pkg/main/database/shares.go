@@ -20,6 +20,8 @@ type ShareLink struct {
 	CreatedBy    string `db:"created_by"`
 	Downloads    uint   `db:"downloads"`
 	LastDownload string `db:"last_download"`
+	Plays        uint   `db:"plays"`
+	LastPlay     string `db:"last_play"`
 	// Selection is what a link of kind "pictures" shows (JSON).
 	Selection string `db:"selection"`
 }
@@ -28,7 +30,7 @@ type ShareLink struct {
 const ShareTimeFormat = "2006-01-02 15:04:05"
 
 const shareColumns = "id, created_at, token, kind, entry_id, title, password_hash, expires_at, created_by, downloads, " +
-	"COALESCE(last_download, '') AS last_download, selection"
+	"COALESCE(last_download, '') AS last_download, selection, plays, COALESCE(last_play, '') AS last_play"
 
 // Expires is the link's expiry; the zero time for an unreadable one. The
 // driver reads datetime columns back as RFC 3339.
@@ -69,6 +71,11 @@ func GetShareLink(token string) (*ShareLink, error) {
 		false,
 		token,
 	)
+}
+
+// GetShareLinkByID returns the link of an id.
+func GetShareLinkByID(id uint) (*ShareLink, error) {
+	return Structscan[ShareLink]("select "+shareColumns+" from share_links where id = ?", false, &id)
 }
 
 // GetShareLinks returns all links, newest first.
@@ -114,6 +121,16 @@ func CountShareDownload(id *uint) {
 		id,
 	)
 }
+
+// CountSharePlay counts a play of a link's player.
+func CountSharePlay(id *uint) {
+	ExecN("update share_links set plays = plays + 1, last_play = current_timestamp where id = ?", id)
+}
+
+// SharePlayUser is the name a link's plays are recorded under in the play
+// history and statistics: share:<the account that made the link>. Account
+// names can't start with it.
+const SharePlayUser = "share:"
 
 // ErrSharePassword: a share password needs at least 4 characters.
 var ErrSharePassword = errors.New("the password needs at least 4 characters")

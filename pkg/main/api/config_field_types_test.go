@@ -56,3 +56,63 @@ func TestConfigFieldTypes(t *testing.T) {
 		}
 	}
 }
+
+// TestConfigEntryKinds: every field of the kind maps is on its form and
+// carries the kinds that read it, so a misspelt name can't hide nothing.
+func TestConfigEntryKinds(t *testing.T) {
+	var list config.ListsConfig
+	list.Name, list.ListType = "l", "imdbcsv"
+	forms := map[string]string{
+		"downloader":    renderComponentToString(renderDownloaderForm(0, &config.DownloaderConfig{Name: "d", DlType: "sabnzbd"}, "")),
+		"notifications": renderComponentToString(renderNotificationForm(0, &config.NotificationConfig{Name: "n", NotificationType: "csv"}, "")),
+		"lists":         renderComponentToString(renderListsForm(0, &list, "")),
+	}
+	for form, k := range configEntryKinds {
+		out := forms[form]
+		if out == "" {
+			t.Fatalf("no form rendered for %s", form)
+		}
+		if !strings.Contains(out, `name="`+form+`_0_`+k.field+`"`) {
+			t.Errorf("%s: kind field %s not on the form", form, k.field)
+		}
+		for name, kinds := range k.fields {
+			// The input's field wrapper is the last one before it.
+			at := strings.Index(out, `for="`+form+`_0_`+name+`"`)
+			wrap := strings.LastIndex(out[:max(at, 0)], "data-cfg-field")
+			tag, _, _ := strings.Cut(out[max(wrap, 0):], ">")
+			if at < 0 || wrap < 0 || !strings.Contains(tag, `data-kinds="`+kinds+`" data-kind-field="`+k.field+`"`) {
+				t.Errorf("%s: field %s not on the form or without its kinds", form, name)
+			}
+		}
+	}
+}
+
+// TestPathFieldRoles: every setting of the paths form says for which uses
+// of the path it is read, and every name of the map is on the form.
+func TestPathFieldRoles(t *testing.T) {
+	out := renderComponentToString(renderPathsForm(0, &config.PathsConfig{Name: "p"}, ""))
+
+	labels := regexp.MustCompile(`for="paths_0_([A-Za-z]+)"`).FindAllStringSubmatch(out, -1)
+	if len(labels) < 30 {
+		t.Fatalf("only %d settings found", len(labels))
+	}
+	seen := map[string]bool{}
+	for _, l := range labels {
+		name := l[1]
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		at := strings.Index(out, l[0])
+		wrap := strings.LastIndex(out[:at], "data-cfg-field")
+		tag, _, _ := strings.Cut(out[max(wrap, 0):], ">")
+		if roles := pathFieldRoles[name]; roles == "" || !strings.Contains(tag, `data-path-roles="`+roles+`"`) {
+			t.Errorf("%s: no roles on the form (%q)", name, roles)
+		}
+	}
+	for name := range pathFieldRoles {
+		if !seen[name] {
+			t.Errorf("%s is in pathFieldRoles but not on the form", name)
+		}
+	}
+}

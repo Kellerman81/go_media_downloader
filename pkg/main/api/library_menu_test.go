@@ -75,7 +75,7 @@ func TestLibraryEntryMenu(t *testing.T) {
 		admin,
 		"movie",
 		"1",
-	); d["watched"] != false || d["download"] != "/api/admin/library/download/movie/11" ||
+	); d["watched"] != false || d["download"] != "/library/download/movie/11" ||
 		d["report"].(map[string]any)["label"] != "Alien.mkv" ||
 		d["admin"] != true {
 		t.Errorf("admin's movie: %v", d)
@@ -85,7 +85,7 @@ func TestLibraryEntryMenu(t *testing.T) {
 		admin,
 		"album",
 		"2",
-	); d["download"] != "/api/admin/library/download-entry/album/2" ||
+	); d["download"] != "/library/download-entry/album/2" ||
 		len(d["play"].([]any)) != 2 ||
 		d["play"].([]any)[0].(map[string]any)["label"] != "01.flac" {
 		t.Errorf("admin's album: %v", d)

@@ -107,9 +107,9 @@ const configSearchJS = `(function () {
 		var containers = r.querySelectorAll('.accordion-item, .card, .array-item');
 
 		if (!terms.length) {
-			units.forEach(function (u) { u.classList.remove('d-none'); mark(u, false); });
-			r.querySelectorAll('.gmd-cs-extra').forEach(function (e) { e.classList.remove('d-none', 'gmd-cs-extra'); });
-			containers.forEach(function (c) { c.classList.remove('d-none'); });
+			units.forEach(function (u) { u.classList.remove('cfg-search-hidden'); mark(u, false); });
+			r.querySelectorAll('.gmd-cs-extra').forEach(function (e) { e.classList.remove('cfg-search-hidden', 'gmd-cs-extra'); });
+			containers.forEach(function (c) { c.classList.remove('cfg-search-hidden'); });
 			if (saved) { saved.forEach(function (s) { setOpen(s.el, s.open); }); saved = null; }
 			count.textContent = '';
 			return;
@@ -124,8 +124,8 @@ const configSearchJS = `(function () {
 		var shown = 0;
 		units.forEach(function (u) {
 			var text = textOf(u);
-			var hit = terms.every(function (t) { return text.indexOf(t) >= 0; });
-			u.classList.toggle('d-none', !hit);
+			var hit = !u.closest('.cfg-type-hidden, .cfg-kind-hidden, .cfg-role-hidden') && terms.every(function (t) { return text.indexOf(t) >= 0; });
+			u.classList.toggle('cfg-search-hidden', !hit);
 			mark(u, hit);
 			if (hit) { shown++; }
 		});
@@ -135,17 +135,17 @@ const configSearchJS = `(function () {
 		units.forEach(function (u) {
 			for (var n = u.nextElementSibling; n && units.indexOf(n) < 0 && !n.querySelector('.form-group, .form-group-enhanced'); n = n.nextElementSibling) {
 				n.classList.add('gmd-cs-extra');
-				n.classList.toggle('d-none', u.classList.contains('d-none'));
+				n.classList.toggle('cfg-search-hidden', u.classList.contains('cfg-search-hidden'));
 			}
 		});
 
 		Array.prototype.slice.call(containers).reverse().forEach(function (c) {
-			var any = units.some(function (u) { return c.contains(u) && !u.classList.contains('d-none'); });
-			c.classList.toggle('d-none', !any);
+			var any = units.some(function (u) { return c.contains(u) && !u.classList.contains('cfg-search-hidden'); });
+			c.classList.toggle('cfg-search-hidden', !any);
 		});
 
 		r.querySelectorAll('.collapse[id]').forEach(function (c) {
-			var any = units.some(function (u) { return c.contains(u) && !u.classList.contains('d-none'); });
+			var any = units.some(function (u) { return c.contains(u) && !u.classList.contains('cfg-search-hidden'); });
 			setOpen(c, any);
 		});
 
@@ -165,6 +165,10 @@ const configSearchJS = `(function () {
 			input.focus();
 		}
 	});
+	// Re-run after the media filter has applied its changes.
+	document.addEventListener('change', function (e) {
+		if (input.value && e.target.id === 'cfgTypeFilter') { setTimeout(apply, 0); }
+	});
 	// Rows added later (Add buttons) are filtered too.
-	document.body.addEventListener('htmx:afterSwap', function () { if (input.value) { apply(); } });
+	document.addEventListener('htmx:afterSwap', function () { if (input.value) { setTimeout(apply, 0); } });
 })();`

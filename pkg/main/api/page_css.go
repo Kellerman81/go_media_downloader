@@ -23,6 +23,7 @@ func addCSS() gomponents.Node {
 					.modal .tab>.nav-tabs .nav-link.active, .modal .tab>.tab-content { background: var(--bs-tertiary-bg); }
 					/* The entry a remove button would take away. */
 					.gmd-remove-target { outline: 2px dashed var(--bs-danger); outline-offset: 3px; }
+					.cfg-type-hidden, .cfg-kind-hidden, .cfg-role-hidden, .cfg-search-hidden { display: none !important; }
 					/* Choices.js (searchable selects): AdminKit sets none of its
 					   colors, so the open list stayed white in dark mode. */
 					:root {
@@ -40,6 +41,8 @@ func addCSS() gomponents.Node {
 					.alert-dismissible:not(:has(> .alert-message)) { padding-right: 2.85rem; }
 					.field-help-hint { font-size: 0.78rem; margin-top: 0; }
 					.field-help-toggle { font-size: 0.78rem; line-height: 1.2; text-decoration: none; vertical-align: baseline; }
+					.config-entry-toggle.accordion-button::after { display: none; }
+					.config-entry-toggle[aria-expanded="true"] .config-entry-chevron { transform: rotate(90deg); }
 					.field-help-toggle .fa-chevron-down { font-size: 0.65em; transition: transform 0.2s; }
 					.field-help-toggle:not(.collapsed) .fa-chevron-down { transform: rotate(180deg); }
 					.field-help-toggle.collapsed .when-open, .field-help-toggle:not(.collapsed) .when-collapsed { display: none; }

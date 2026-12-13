@@ -55,7 +55,7 @@ func renderMissingEpisodesFinderPage(csrfToken string) gomponents.Node {
 							html.ID("missing_SerieID"),
 							html.Name("missing_SerieID"),
 							html.Class("form-select choices-ajax"),
-							html.Data("ajax-url", "/api/admin/dropdown/series/id"),
+							html.Data("ajax-url", "/admin/dropdown/series/id"),
 							html.Data("placeholder", "All series"),
 							html.Data("allow-clear", "true"),
 							html.Option(html.Value(""), gomponents.Text("All series")),
@@ -147,7 +147,7 @@ func renderMissingEpisodesFinderPage(csrfToken string) gomponents.Node {
 			renderHTMXSubmitButton(
 				"Find Missing Episodes",
 				"missingResults",
-				"/api/admin/missing-episodes",
+				"/admin/missing-episodes",
 				"missingEpisodesForm",
 				csrfToken,
 			),

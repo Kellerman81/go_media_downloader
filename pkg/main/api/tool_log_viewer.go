@@ -27,6 +27,10 @@ var logViewerFiles = []string{
 	"media_photos",
 	"media_books",
 	"media_games",
+	"provider_notification",
+	"provider_metadata",
+	"provider_downloader",
+	"provider_other",
 }
 
 // logViewerFile is a known log name, else downloader.
@@ -69,7 +73,7 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 					html.H5(html.Class("form-section-title"), gomponents.Text("Filter Options")),
 
 					renderFormGroup("log", map[string]string{
-						"LogFile": "downloader: the main log; errors: its errors; media_*: errors of playing and viewing media, with the file's path",
+						"LogFile": "downloader: the main log; errors: its errors; media_*: errors of playing and viewing media, with the file's path; provider_*: every request to an outside service (notification, metadata, downloader, other providers)",
 					}, map[string]string{
 						"LogFile": "Log File",
 					}, "LogFile", "select", "downloader", map[string][]string{
@@ -93,7 +97,7 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#logResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/logviewer"),
+					hx.Post("/admin/logviewer"),
 					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 					hx.Include("#logForm"),
 					html.I(html.Class("fas fa-sync-alt me-2")),
@@ -105,7 +109,7 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#logResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/logviewer"),
+					hx.Post("/admin/logviewer"),
 					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 					hx.Include("#logForm"),
 					hx.Trigger("click, every 5s [window.gmdLogAuto]"),
@@ -124,7 +128,7 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 					html.Class("btn btn-outline-secondary ms-2"),
 					html.Type("button"),
 					gomponents.Attr("onclick", "var f = document.getElementById('logForm'); "+
-						"location.href = '/api/admin/logviewer/download?' + new URLSearchParams({ lines: (f.querySelector('[name=log_LineCount]') || {}).value || '', level: (f.querySelector('[name=log_LogLevel]') || {}).value || '', file: (f.querySelector('[name=log_LogFile]') || {}).value || '' });"),
+						"location.href = '/admin/logviewer/download?' + new URLSearchParams({ lines: (f.querySelector('[name=log_LineCount]') || {}).value || '', level: (f.querySelector('[name=log_LogLevel]') || {}).value || '', file: (f.querySelector('[name=log_LogFile]') || {}).value || '' });"),
 					html.I(html.Class("fas fa-download me-2")),
 					gomponents.Text("Download"),
 				),

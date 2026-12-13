@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/sitethrottle"
@@ -303,7 +304,7 @@ func (s *MovieScraper) extractCSRFToken(ctx context.Context) error {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
 
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+	base.SetUserAgent(req, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
 
 	resp, err := s.client.Do(req)
 	if err != nil {
@@ -397,7 +398,7 @@ func (s *MovieScraper) getAPI(ctx context.Context, apiURL string) ([]byte, int, 
 		return nil, 0, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+	base.SetUserAgent(req, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
 	req.Header.Set(s.config.CSRFHeaderName, s.csrfToken)
 
 	// Enforce the configured delay per site (host), shared across all scraper

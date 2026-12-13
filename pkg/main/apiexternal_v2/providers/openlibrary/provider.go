@@ -146,34 +146,52 @@ func (p *Provider) SearchByISBN(
 ) (*apiexternal_v2.BookDetails, error) {
 	endpoint := fmt.Sprintf("/isbn/%s.json", url.PathEscape(isbn))
 
-	var response olEditionResponse
+	return p.getBookEdition(ctx, endpoint)
+}
 
+func (p *Provider) getBookEdition(ctx context.Context, endpoint string) (*apiexternal_v2.BookDetails, error) {
+	var response olEditionResponse
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
 
-	return convertEditionToBookDetails(&response), nil
+	details := convertEditionToBookDetails(&response)
+	for _, ref := range response.Authors {
+		details.Authors = p.appendBookAuthor(ctx, details.Authors, ref.Key)
+	}
+	return details, nil
 }
-
-//
-// Lookup Methods
-//
 
 // GetBookByID retrieves book details by OpenLibrary ID.
 // ID format: /works/OL123W, /books/OL123M or the bare OL123W / OL123M.
-func (p *Provider) GetBookByID(
-	ctx context.Context,
-	id string,
-) (*apiexternal_v2.BookDetails, error) {
-	endpoint := olKeyPath(id, "works") + ".json"
+func (p *Provider) GetBookByID(ctx context.Context, id string) (*apiexternal_v2.BookDetails, error) {
+	path := olKeyPath(id, "works")
+	if strings.HasPrefix(path, "/books/") {
+		return p.getBookEdition(ctx, path+".json")
+	}
 
 	var response olWorkResponse
-
-	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
+	if err := p.MakeRequest(ctx, "GET", path+".json", nil, &response, nil); err != nil {
 		return nil, err
 	}
 
-	return convertWorkToBookDetails(&response), nil
+	details := convertWorkToBookDetails(&response)
+	for _, ref := range response.Authors {
+		details.Authors = p.appendBookAuthor(ctx, details.Authors, ref.Author.Key)
+	}
+	return details, nil
+}
+
+func (p *Provider) appendBookAuthor(ctx context.Context, names []string, key string) []string {
+	id := extractOLID(key)
+	if id == "" || ctx.Err() != nil {
+		return names
+	}
+	author, err := p.GetAuthorByID(ctx, id)
+	if err == nil && author.Name != "" && !slices.Contains(names, author.Name) {
+		return append(names, author.Name)
+	}
+	return names
 }
 
 // GetAuthorByID retrieves author details by OpenLibrary author ID.

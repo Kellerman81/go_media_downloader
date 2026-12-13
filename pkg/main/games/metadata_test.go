@@ -15,6 +15,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/thegamesdb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/mocktest"
 )
 
 // TestLookupMetadata: IGDB gives the details of a game it knows (release
@@ -183,6 +184,47 @@ func TestLookupMetadata(t *testing.T) {
 	if len(igdbQueries) != asked {
 		t.Errorf("asked again: %d", len(igdbQueries)-asked)
 	}
+}
+
+// TestLookupMetadataThroughMock looks games up at the mock's IGDB (with
+// its Twitch login) and TheGamesDB and fetches their covers.
+func TestLookupMetadataThroughMock(t *testing.T) {
+	mocktest.Run(t, func(_ string) {
+		root := t.TempDir()
+		useConfig(t, config.MainConfig{
+			General: config.GeneralConfig{
+				LibrarySettings: config.LibrarySettings{CoverCacheDir: filepath.Join(root, "cache", "covers")},
+				GameSettings: config.GameSettings{
+					IGDBClientID: "mock-" + t.Name(), IGDBClientSecret: "mock", TheGamesDBKey: "mock-" + t.Name(),
+				},
+			},
+		})
+		for _, g := range []database.Game{
+			{MediaGroup: "retro", System: "snes", Location: "/r/smw.sfc", Title: "Super Mock World", Region: "USA"},
+			{MediaGroup: "retro", System: "segaMD", Location: "/r/sq.md", Title: "Stub Quest", Region: "Europe"},
+		} {
+			if err := database.UpsertGame(&g); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		LookupMetadata(t.Context())
+
+		byTitle := map[string]database.Game{}
+		for _, g := range database.StructscanT[database.Game](false, 0, "select "+database.GameColumns+" from games") {
+			byTitle[g.Title] = g
+		}
+		smw := byTitle["Super Mock World"]
+		if smw.IgdbID != 770001 || smw.Genres != "Platform, Adventure" || smw.ReleaseDate != "1991-08-23" ||
+			smw.AgeRating != "PEGI 3, ESRB E" || smw.MetaState != database.GameMetaFound || smw.Cover == "" {
+			t.Errorf("Super Mock World: %+v", smw.GameMeta)
+		}
+		sq := byTitle["Stub Quest"]
+		if sq.TgdbID != 770002 || sq.Genres != "Action" || sq.AgeRating != "ESRB T" || sq.ReleaseDate != "1993-02-01" ||
+			sq.MetaState != database.GameMetaFound || sq.Cover == "" {
+			t.Errorf("Stub Quest: %+v", sq.GameMeta)
+		}
+	})
 }
 
 // TestAgeRatings: the ratings of IGDB and TheGamesDB as text and age.

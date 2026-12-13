@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/convert"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
@@ -21,8 +22,10 @@ type ScanStats struct {
 	Group                 string
 	Found, Added, Changed int
 	Removed, Failed       int
-	Duration              time.Duration
-	RootsMissing          []string
+	// Deferred: new uploads to convert that were still being written.
+	Deferred     int
+	Duration     time.Duration
+	RootsMissing []string
 }
 
 // skippedDirs are always left out: tools' thumbnail and trash folders.
@@ -93,6 +96,14 @@ func ScanAll(ctx context.Context) []ScanStats {
 	database.DeletePictureGroupsExcept(names)
 	lastScan.Store(&stats)
 
+	if ctx.Err() == nil && slices.ContainsFunc(stats, func(s ScanStats) bool { return s.Deferred > 0 }) &&
+		rescanPending.CompareAndSwap(false, true) {
+		time.AfterFunc(convertSettle+15*time.Second, func() {
+			rescanPending.Store(false)
+			ScanAll(context.Background())
+		})
+	}
+
 	if ctx.Err() == nil {
 		LookupPlaces(ctx)
 	}
@@ -114,6 +125,8 @@ type pictureRoot struct {
 	template string
 	path     *config.PathsConfig
 	upload   bool
+	// rules: the conversion of new files (upload paths).
+	rules convert.Rules
 }
 
 func pictureRoots(g *config.MediaTypeConfig) []pictureRoot {
@@ -129,6 +142,7 @@ func pictureRoots(g *config.MediaTypeConfig) []pictureRoot {
 				template: g.DataImport[i].TemplatePath,
 				path:     g.DataImport[i].CfgPath,
 				upload:   true,
+				rules:    convert.RulesOf(&g.DataImport[i]),
 			},
 		)
 	}
@@ -240,13 +254,28 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 				return nil
 			}
 
-			if _, ok := Extensions[strings.ToLower(filepath.Ext(name))]; !ok ||
+			if _, ok := Extensions[strings.ToLower(filepath.Ext(name))]; !ok && !IsVideo(name) ||
 				strings.HasPrefix(name, ".") ||
-				isBlocked(name) {
+				strings.Contains(name, ".converting.") ||
+				isBlocked(name) ||
+				isLiveClip(path) {
 				return nil
 			}
 
-			info, err := d.Info()
+			// A new upload is converted first (convert_image, convert_video);
+			// one written to just now (WebDAV writes in place) waits for
+			// the scan after this one.
+			if _, had := known[path]; !had && r.upload && r.rules.Any() {
+				if fi, err := d.Info(); err == nil && time.Since(fi.ModTime()) < convertSettle && convertible(path, r.rules) {
+					st.Deferred++
+
+					return nil
+				}
+
+				path = convertUpload(ctx, path, r.rules)
+			}
+
+			info, err := os.Stat(path)
 			if err != nil || info.Size() < p.MinSizeByte || info.Size() == 0 {
 				return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 			}
@@ -302,7 +331,19 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 
 // storePicture reads a file's metadata into the pictures table.
 func storePicture(group, root, path string, info fs.FileInfo) error {
-	m, err := ReadMeta(path)
+	var (
+		m   Meta
+		err error
+	)
+
+	if IsVideo(path) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		m, err = videoMeta(ctx, path)
+		cancel()
+	} else {
+		m, err = ReadMeta(path)
+	}
+
 	if err != nil {
 		return err
 	}

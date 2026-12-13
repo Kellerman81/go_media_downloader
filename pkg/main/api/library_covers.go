@@ -69,7 +69,7 @@ const coverPlaceholder = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2
 	`<path d="M70 120h60v60H70z" fill="none" stroke="#868e96" stroke-width="6"/><circle cx="88" cy="140" r="7" fill="#868e96"/>` +
 	`<path d="M76 174l20-22 14 14 8-8 12 16z" fill="#868e96"/></svg>`
 
-// HandleLibraryCover serves the cover of a db* row (/admin/library/cover/:type/:id).
+// HandleLibraryCover serves the cover of a db* row (/library/cover/:type/:id).
 func HandleLibraryCover(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if _, ok := coverSources[c.Param("type")]; !ok || err != nil {
@@ -106,6 +106,11 @@ func libraryCoverFile(typ string, id uint64) (string, error) {
 	src, ok := coverSources[typ]
 	if !ok {
 		return "", errNoCover
+	}
+
+	// An admin's choice comes first (library_cover_choose.go).
+	if path, ok := chosenCover(typ, id); ok {
+		return path, nil
 	}
 
 	// A comic's own first page is its cover (the stored one is the series').
@@ -532,7 +537,7 @@ func frameCover(kind string, id *uint64) (string, error) {
 }
 
 // HandleLibraryThumb serves a frame of an episode file as its thumbnail
-// (/admin/library/thumb/episode/:id, a serie_episode_files ID).
+// (/library/thumb/episode/:id, a serie_episode_files ID).
 func HandleLibraryThumb(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if c.Param("kind") != "episode" || err != nil ||

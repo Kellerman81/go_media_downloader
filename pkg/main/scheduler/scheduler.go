@@ -230,11 +230,14 @@ func collectSchedules() []scheduleSpec {
 			"Check Movie Collections", worker.QueueFeeds, "CheckMovieCollections",
 		},
 		{watchedSyncInterval(), "", "Sync Watched State", worker.QueueFeeds, "SyncWatchedState"},
+		{storageCheckInterval(), "", "Check Storage", worker.QueueData, "CheckStorage"},
 		{hoursIf(len(config.GetSettingsPictureAll()) > 0, config.GetSettingsGeneral().PhotoScanHours), "", "Scan Photos", worker.QueueData, "ScanPhotos"},
 		{hoursIf(len(config.GetSettingsGameAll()) > 0, config.GetSettingsGeneral().GameScanHours), "", "Scan Games", worker.QueueData, "ScanGames"},
 		{map[bool]string{true: "6h"}[config.GetSettingsGeneral().TheMovieDBApiKey != ""], "", "Fill Age Ratings", worker.QueueData, "FillAgeRatings"},
 		{map[bool]string{true: "30m"}[len(config.GetSettingsGameAll()) > 0], "", "Games: Downloads and Covers", worker.QueueFeeds, "GameDownloads"},
+		{map[bool]string{true: "30m"}[len(config.PrecacheGroups()) > 0], "", "Precache Media Files", worker.QueueFeeds, "PrecacheMediaFiles"},
 		{exportsInterval(), "", "Run Exports", worker.QueueFeeds, "RunExports"},
+		{backupsInterval(), "", "Run Backups", worker.QueueData, "RunBackups"},
 		{map[bool]string{true: "24h"}[config.GetSettingsGeneral().SuggestionsEnabled], "", "Find Suggestions", worker.QueueFeeds, "FindSuggestions"},
 	} {
 		if g.interval == "" && g.cron == "" {
@@ -292,6 +295,22 @@ func exportsInterval() string {
 	}
 
 	return ""
+}
+
+// backupsInterval runs the backup targets hourly while one is enabled.
+func backupsInterval() string {
+	for _, b := range config.GetSettingsBackupAll() {
+		if b.Enabled {
+			return "1h"
+		}
+	}
+
+	return ""
+}
+
+// storageCheckInterval is storage_check_hours, "" when switched off (-1).
+func storageCheckInterval() string {
+	return hoursIf(config.GetSettingsGeneral().StorageCheckHours > 0, config.GetSettingsGeneral().StorageCheckHours)
 }
 
 // hoursIf is an interval of hours (12 when not set), "" when off: the

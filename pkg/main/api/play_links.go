@@ -29,7 +29,7 @@ func playLibraryLink(kind string, fileID uint) string {
 			return ""
 		}
 
-		return "/api/admin/games?group=" + url.QueryEscape(group) + "&q=" + url.QueryEscape(title)
+		return "/games?group=" + url.QueryEscape(group) + "&q=" + url.QueryEscape(title)
 	}
 
 	return libFileLink(libKindByType(playLibKinds[kind]), fileID)
@@ -43,7 +43,7 @@ func libEntryLink(k *libKind, entry uint, listname string) string {
 		return ""
 	}
 
-	return "/api/admin/library?group=" + url.QueryEscape(cfg.NamePrefix) + "#" + k.Type + "/" +
+	return "/library?group=" + url.QueryEscape(cfg.NamePrefix) + "#" + k.Type + "/" +
 		strconv.FormatUint(uint64(entry), 10)
 }
 

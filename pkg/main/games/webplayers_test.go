@@ -1,12 +1,15 @@
 package games
 
 import (
+	"context"
 	"encoding/json"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 )
 
@@ -149,5 +152,58 @@ func TestWebTreeVersions(t *testing.T) {
 	var top map[string]any
 	if err := json.Unmarshal(b, &top); err != nil || len(top) != 3 || top["BCDIR"] != float64(2) {
 		t.Errorf("DOS version: %s", b)
+	}
+}
+
+// TestActiveVersion: a release the Cache Manager installed is used until
+// its folder is emptied; then the built-in one is again.
+func TestActiveVersion(t *testing.T) {
+	root := t.TempDir()
+	useConfig(t, config.MainConfig{General: config.GeneralConfig{
+		LibrarySettings: config.LibrarySettings{CoverCacheDir: filepath.Join(root, "covers")},
+	}})
+
+	if v := EJSActiveVersion(); v != EJSVersion {
+		t.Fatalf("before an update: %q", v)
+	}
+
+	if err := setActiveVersion("emulatorjs", "4.3.0"); err != nil {
+		t.Fatal(err)
+	}
+
+	if v := EJSActiveVersion(); v != "4.3.0" || ejsDir() != filepath.Join(root, "emulatorjs", "4.3.0") {
+		t.Fatalf("after an update: %q %s", v, ejsDir())
+	}
+
+	if err := os.RemoveAll(filepath.Join(root, "emulatorjs")); err != nil {
+		t.Fatal(err)
+	}
+
+	if v := EJSActiveVersion(); v != EJSVersion {
+		t.Fatalf("after emptying: %q", v)
+	}
+
+	// An installed Boxedwine release is fetched again from its own archive.
+	zip := "https://github.com/danoon2/Boxedwine/releases/download/26R2.0/Boxedwine26R2Web.zip"
+	if err := os.MkdirAll(playerDir("boxedwine"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(playerDir("boxedwine"), "source"), []byte("26R2.0 "+zip+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := boxedwineReleaseZip("26R2.0"); got != zip {
+		t.Errorf("installed release: %s", got)
+	}
+
+	if got := boxedwineReleaseZip(BoxedwineVersion); got != boxedwineZip {
+		t.Errorf("built-in release: %s", got)
+	}
+
+	for _, bad := range []string{"../x", "", "a b", "26R2/../.."} {
+		if err := InstallEJS(context.Background(), bad); err == nil {
+			t.Errorf("version %q accepted", bad)
+		}
 	}
 }

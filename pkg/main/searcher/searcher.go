@@ -593,6 +593,11 @@ func (s *ConfigSearcher) searchnameid(
 
 	var err error
 
+	// altOnly: the ID search came back empty and only alternate titles
+	// may be searched then (search_for_alternate_title_if_empty without
+	// search_for_title_if_empty).
+	altOnly := false
+
 	// ID-based search (more efficient)
 	if !usequerysearch {
 		logger.Logtype("debug", 2).
@@ -602,14 +607,15 @@ func (s *ConfigSearcher) searchnameid(
 
 		err = s.performIDSearch(ctx, p, indcfg, cats, &local)
 
-		// Check if we should fallback to title search
-		if s.Quality.SearchForTitleIfEmpty && len(local.Arr) == 0 {
+		// Fall back to the titles when the ID search found nothing.
+		if title, alt := idSearchFallback(s.Quality, len(local.Arr)); title || alt {
 			logger.Logtype("debug", 2).
 				Str(logger.StrIndexer, indcfg.Name).
 				Str("search_type", s.searchActionType).
+				Bool("alternate_titles_only", alt).
 				Msg("ID search returned no results, falling back to title search")
 
-			usequerysearch = true
+			usequerysearch, altOnly = true, alt
 		}
 	}
 
@@ -620,7 +626,7 @@ func (s *ConfigSearcher) searchnameid(
 			Str("search_type", s.searchActionType).
 			Msg("Using title-based search strategy")
 
-		errsub := s.performTitleSearch(ctx, p, indcfg, cats, &local)
+		errsub := s.performTitleSearch(ctx, p, indcfg, cats, &local, altOnly)
 		if err == nil && errsub != nil {
 			err = errsub
 		}
@@ -641,6 +647,23 @@ func (s *ConfigSearcher) searchnameid(
 	return err
 }
 
+// idSearchFallback: after an ID search with found results, whether to
+// search the titles (search_for_title_if_empty) or only the alternate
+// titles (search_for_alternate_title_if_empty, which needs
+// backup_search_for_alternate_title).
+func idSearchFallback(q *config.QualityConfig, found int) (title, altOnly bool) {
+	switch {
+	case found > 0:
+		return false, false
+	case q.SearchForTitleIfEmpty:
+		return true, false
+	case q.SearchForAlternateTitleIfEmpty && q.BackupSearchForAlternateTitle:
+		return false, true
+	}
+
+	return false, false
+}
+
 // performTitleSearch runs the title, absolute-episode, and alternate-title
 // queries against one indexer, collecting results into the goroutine-local
 // results slice. With CheckUntilFirstFound, it stops querying this indexer
@@ -652,11 +675,12 @@ func (s *ConfigSearcher) performTitleSearch(
 	indcfg *config.IndexersConfig,
 	cats int,
 	results *apiexternal_v2.NzbSlice,
+	altOnly bool,
 ) error {
 	var err error
 
 	// Primary title search
-	if p.titlesearch || s.Quality.BackupSearchForTitle {
+	if !altOnly && (p.titlesearch || s.Quality.BackupSearchForTitle) {
 		// Use SearchFor if populated (includes artist/author for music/books/audiobooks),
 		// otherwise fall back to WantedTitle
 		searchQuery := p.e.WantedTitle
@@ -681,7 +705,7 @@ func (s *ConfigSearcher) performTitleSearch(
 
 	// Absolute episode search (for shows with absolute numbering like anime or long-running series)
 	// Only search by absolute episode if it's filled and different from regular episode
-	if mediatype.SupportsAbsoluteEpisode(s.Cfgp.IsType) && p.e.Info.AbsoluteEpisode > 0 {
+	if !altOnly && mediatype.SupportsAbsoluteEpisode(s.Cfgp.IsType) && p.e.Info.AbsoluteEpisode > 0 {
 		// Build search string with absolute episode number (e.g., "Series Name E643")
 		absoluteSearch := p.e.WantedTitle + " E" + strconv.Itoa(p.e.Info.AbsoluteEpisode)
 		// A failed title search must not be masked by a later successful query.

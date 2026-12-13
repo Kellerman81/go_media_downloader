@@ -85,7 +85,7 @@ func mediaReportFile(area, kind, id string) string {
 }
 
 // HandleMediaErrorReport logs an error a page saw
-// (/admin/account/media-error: area, kind, id, message).
+// (/account/media-error: area, kind, id, message).
 func HandleMediaErrorReport(c *gin.Context) {
 	area, kind, id := c.PostForm("area"), c.PostForm("kind"), c.PostForm("id")
 

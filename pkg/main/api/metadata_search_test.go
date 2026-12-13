@@ -10,10 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/tmdb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/mocktest"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
 	"github.com/pelletier/go-toml/v2"
@@ -87,7 +86,7 @@ func mediaGroup(name string) []config.MediaTypeConfig {
 }
 
 var metadataSearchTabRe = regexp.MustCompile(
-	`<a class="(nav-link[^"]*)" href="/api/admin/metadata-search\?type=(\w+)"`,
+	`<a class="(nav-link[^"]*)" href="/metadata-search\?type=(\w+)"`,
 )
 
 func metadataSearchBody(t *testing.T, query string) (tabs []string, active, body string) {
@@ -96,7 +95,7 @@ func metadataSearchBody(t *testing.T, query string) (tabs []string, active, body
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
 	asAdmin(ctx)
-	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/admin/metadata-search"+query, nil)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/metadata-search"+query, nil)
 
 	MetadataSearchPage(ctx)
 
@@ -161,59 +160,57 @@ func TestMetadataSearchPageOnlyConfiguredTypes(t *testing.T) {
 // before TMDB linked its IMDb id (no TMDB id yet) instead of adding it a
 // second time.
 func TestAddMovieExistingByImdb(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	useMediaConfig(t, config.MediaConfig{Movies: append(mediaGroup("EN"), mediaGroup("DE")...)})
+	mocktest.Run(t, func(_ string) {
+		gin.SetMode(gin.TestMode)
+		useMediaConfig(t, config.MediaConfig{Movies: append(mediaGroup("EN"), mediaGroup("DE")...)})
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write(
-			[]byte(
-				`{"id":1592019,"imdb_id":"tt39096136","title":"Missing the Boat","release_date":"2026-02-14"}`,
-			),
-		)
-	}))
-	t.Cleanup(srv.Close)
+		// TMDB is the mock's: its catalog movie 770001 is tt7700001.
+		old := providers.GetTMDB()
+		t.Cleanup(func() { providers.SetTMDB(old) })
+		providers.RegisterTMDB("key", 1, 10, false, 3)
 
-	providers.SetTMDB(
-		tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"),
-	)
-	t.Cleanup(func() { providers.SetTMDB(nil) })
-
-	for _, q := range []string{
-		"insert into dbmovies (id, title, imdb_id, moviedb_id) values (9719, 'Missing the Boat', 'tt39096136', 0)",
-		"insert into movies (dbmovie_id, listname) values (9719, 'DE List')",
-	} {
-		if err := database.ExecNErr(q); err != nil {
-			t.Fatal(err)
+		for _, q := range []string{
+			"insert into dbmovies (id, title, imdb_id, moviedb_id) values (9719, 'The Mock Heist', 'tt7700001', 0)",
+			"insert into movies (dbmovie_id, listname) values (9719, 'DE List')",
+		} {
+			if err := database.ExecNErr(q); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
 
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	asAdmin(c)
-	c.Request = httptest.NewRequest(
-		http.MethodPost,
-		"/",
-		strings.NewReader("tmdb_id=1592019&movie_list=EN+List&movie_quality_profile=HD"),
-	)
-	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	AddMovieToDatabase(c)
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		asAdmin(c)
+		c.Request = httptest.NewRequest(
+			http.MethodPost,
+			"/",
+			strings.NewReader("tmdb_id=770001&movie_list=EN+List&movie_quality_profile=HD"),
+		)
+		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		AddMovieToDatabase(c)
 
-	if w.Code != http.StatusOK {
-		t.Fatalf("add: %d %s", w.Code, w.Body)
-	}
+		if w.Code != http.StatusOK {
+			t.Fatalf("add: %d %s", w.Code, w.Body)
+		}
 
-	if n := database.Getdatarow[int](false, "select count() from dbmovies"); n != 1 {
-		t.Errorf("%d dbmovies rows, want the existing one only", n)
-	}
+		if n := database.Getdatarow[int](false, "select count() from dbmovies"); n != 1 {
+			t.Errorf("%d dbmovies rows, want the existing one only", n)
+		}
 
-	if lists := database.GetrowsN[string](
-		false,
-		5,
-		"select listname from movies where dbmovie_id = 9719 order by listname",
-	); !slices.Equal(
-		lists,
-		[]string{"DE List", "EN List"},
-	) {
-		t.Errorf("lists of the existing movie: %v", lists)
-	}
+		if lists := database.GetrowsN[string](
+			false,
+			5,
+			"select listname from movies where dbmovie_id = 9719 order by listname",
+		); !slices.Equal(
+			lists,
+			[]string{"DE List", "EN List"},
+		) {
+			t.Errorf("lists of the existing movie: %v", lists)
+		}
+
+		// The add filled the TMDB id the list import couldn't know.
+		if id := database.Getdatarow[int](false, "select moviedb_id from dbmovies where id = 9719"); id != 770001 {
+			t.Errorf("moviedb_id = %d, want 770001", id)
+		}
+	})
 }

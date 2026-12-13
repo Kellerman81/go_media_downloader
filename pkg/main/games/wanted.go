@@ -2,6 +2,7 @@ package games
 
 import (
 	"archive/zip"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -218,13 +219,25 @@ func SearchWanted(ctx context.Context, onlyID uint, group string) {
 				time.RFC3339,
 				w.SearchedAt,
 			); err == nil &&
-				time.Since(t) < searchEvery {
+				time.Since(t) < searchWait(config.GetSettingsGame(w.MediaGroup)) {
 				continue
 			}
 		}
 
 		searchOne(ctx, &w)
 	}
+}
+
+// searchWait is how long a wanted game waits for its next search: the
+// missing_scan_interval (days) of the group's first library folder, like
+// the other media types' missing searches, else searchEvery.
+func searchWait(g *config.MediaTypeConfig) time.Duration {
+	if g != nil && len(g.Data) > 0 && g.Data[0].CfgPath != nil &&
+		g.Data[0].CfgPath.MissingScanInterval > 0 {
+		return time.Duration(g.Data[0].CfgPath.MissingScanInterval) * 24 * time.Hour
+	}
+
+	return searchEvery
 }
 
 func searchOne(ctx context.Context, w *database.GameWanted) {
@@ -720,7 +733,34 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 		return "", err
 	}
 
-	if err := os.MkdirAll(dest, 0o755); err != nil {
+	// The library folder's set_chmod and set_chmod_folder, like the
+	// organizer of the other media types; unset keeps 0755 and the
+	// file's mode.
+	fileMode, dirMode := g.PathOf(dest).Modes()
+	mkdir := func(dir string) error {
+		if err := os.MkdirAll(dir, cmp.Or(dirMode, 0o755)); err != nil {
+			return err
+		}
+
+		if dirMode != 0 {
+			_ = os.Chmod(dir, dirMode)
+		}
+
+		return nil
+	}
+	place := func(src, dst string) error {
+		if err := moveFile(src, dst); err != nil {
+			return err
+		}
+
+		if fileMode != 0 {
+			_ = os.Chmod(dst, fileMode)
+		}
+
+		return nil
+	}
+
+	if err := mkdir(dest); err != nil {
 		return "", err
 	}
 
@@ -740,7 +780,7 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 	}
 
 	if !st.IsDir() {
-		return dest, moveFile(src, filepath.Join(dest, named(src)))
+		return dest, place(src, filepath.Join(dest, named(src)))
 	}
 
 	var files []string
@@ -769,6 +809,10 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 			return "", err
 		}
 
+		if fileMode != 0 {
+			_ = os.Chmod(target, fileMode)
+		}
+
 		return dest, os.RemoveAll(src)
 	}
 
@@ -789,7 +833,7 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 
 	if SystemByID(w.System).Folders && len(files) > 1 {
 		dest = filepath.Join(dest, gameFileName(g, w))
-		if err := os.MkdirAll(dest, 0o755); err != nil {
+		if err := mkdir(dest); err != nil {
 			return "", err
 		}
 
@@ -799,11 +843,11 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 				return "", err
 			}
 
-			if err := os.MkdirAll(filepath.Dir(filepath.Join(dest, rel)), 0o755); err != nil {
+			if err := mkdir(filepath.Dir(filepath.Join(dest, rel))); err != nil {
 				return "", err
 			}
 
-			if err := moveFile(f, filepath.Join(dest, rel)); err != nil {
+			if err := place(f, filepath.Join(dest, rel)); err != nil {
 				return "", err
 			}
 		}
@@ -819,7 +863,7 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 			name = named(f)
 		}
 
-		if err := moveFile(f, filepath.Join(dest, name)); err != nil {
+		if err := place(f, filepath.Join(dest, name)); err != nil {
 			return "", err
 		}
 	}

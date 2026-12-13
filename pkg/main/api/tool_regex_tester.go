@@ -103,7 +103,7 @@ func renderRegexNameTest(
 				html.Class("card-body"),
 				html.Form(
 					html.ID("regexTestForm"),
-					hx.Post("/api/admin/regex-tester/test"),
+					hx.Post("/admin/regex-tester/test"),
 					hx.Target("#regexResults"),
 					hx.Trigger("submit, input delay:400ms, change"),
 					hx.Headers(createHTMXHeaders(csrfToken)),
@@ -129,7 +129,7 @@ func renderRegexNameTest(
 								"Results update while you type. For the complete parse (title, year, episode, quality IDs) use ",
 							),
 							html.A(
-								html.Href("/api/admin/testparse"),
+								html.Href("/admin/testparse"),
 								gomponents.Text("Test Parsing"),
 							),
 							gomponents.Text("."),
@@ -223,7 +223,7 @@ func renderRegexPatternBuilder(csrfToken, pattern string) gomponents.Node {
 	return gomponents.Group([]gomponents.Node{
 		html.Form(
 			html.ID("rtPatternForm"),
-			hx.Post("/api/admin/regex-tester/pattern"),
+			hx.Post("/admin/regex-tester/pattern"),
 			hx.Target("#rtPatternResults"),
 			hx.Trigger("load, input delay:300ms"),
 			hx.Headers(createHTMXHeaders(csrfToken)),

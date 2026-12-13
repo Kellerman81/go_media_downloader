@@ -85,6 +85,9 @@ func TestAccountSettingUpscale(t *testing.T) {
 		{settingSkipIntro, "1", true},
 		{settingSkipIntro, "", true},
 		{settingSkipIntro, "yes", false},
+		{settingPhotoStopped, "1", true},
+		{settingPhotoStopped, "", true},
+		{settingPhotoStopped, "0", false},
 	} {
 		if got := accountSettingAllowed(tc.key, tc.value); got != tc.ok {
 			t.Errorf("%s=%q: %v", tc.key, tc.value, got)
@@ -140,7 +143,7 @@ func TestLastGridView(t *testing.T) {
 
 	open := func(query string) (url.Values, bool) {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/library?"+query, nil)
+		c.Request = httptest.NewRequest(http.MethodGet, "/library?"+query, nil)
 		c.Set(
 			"session",
 			&Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_EN"}},

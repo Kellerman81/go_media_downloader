@@ -99,6 +99,7 @@ func renderListsConfigSections(
 							"kitsuanime",
 							"myanimelist",
 							"tvdbfavorites",
+							"rssmapped",
 							"moviescraper",
 							"rottentomatoes",
 							"letterboxd",
@@ -120,7 +121,7 @@ func renderListsConfigSections(
 					Type: "custom",
 					Value: renderConnectionTestControl(
 						csrfToken,
-						"/api/admin/lists/test",
+						"/admin/lists/test",
 						listsTestFields,
 					),
 				},
@@ -161,6 +162,7 @@ func renderListsConfigSections(
 					Value:   configv.SkipEmptySize,
 					Options: nil,
 				},
+				{Name: "UserAgent", Type: "text", Value: configv.UserAgent},
 			},
 			group,
 			comments,
@@ -530,6 +532,53 @@ func renderListsConfigSections(
 			accordionId,
 		),
 
+		// Mapped RSS feed (rssmapped)
+		renderConfigGroupWithParent(
+			"RSS Feed Mapping",
+			"rssmapping-"+strings.ReplaceAll(
+				strings.ReplaceAll(configv.Name, " ", "-"),
+				"_",
+				"-",
+			),
+			false,
+			[]FormFieldDefinition{
+				{
+					Name:    "RSSTitleField",
+					Type:    "text",
+					Value:   configv.RSSTitleField,
+					Options: nil,
+				},
+				{
+					Name:    "RSSTitleRegex",
+					Type:    "text",
+					Value:   configv.RSSTitleRegex,
+					Options: nil,
+				},
+				{
+					Name:    "RSSYearField",
+					Type:    "text",
+					Value:   configv.RSSYearField,
+					Options: nil,
+				},
+				{
+					Name:    "RSSImdbField",
+					Type:    "text",
+					Value:   configv.RSSImdbField,
+					Options: nil,
+				},
+				{
+					Name:    "RSSTvdbField",
+					Type:    "text",
+					Value:   configv.RSSTvdbField,
+					Options: nil,
+				},
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
+
 		// Chart / Bestseller Scraper Settings
 		renderConfigGroupWithParent(
 			"Chart / Bestseller Scraper Settings",
@@ -651,9 +700,9 @@ func renderListsConfig(configv []config.ListsConfig, csrfToken string) gomponent
 		Subtitle:       "Manage media lists and collections for organizing movies and TV series into custom groups with specific rules and criteria.",
 		Icon:           "list",
 		AddButtonText:  "Add List",
-		AddEndpoint:    "/api/manage/lists/form",
+		AddEndpoint:    "/admin/manage/lists/form",
 		FormContainer:  "listsContainer",
-		SubmitEndpoint: "/api/admin/config/list/update",
+		SubmitEndpoint: "/admin/config/list/update",
 		TypeFilter:     true,
 	}
 

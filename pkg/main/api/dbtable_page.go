@@ -32,7 +32,7 @@ func buildDatabaseTableSelect() gomponents.Node {
 			html.Class("form-select form-select-sm"),
 			gomponents.Attr(
 				"onchange",
-				"if(this.value)window.location='/api/admin/database/'+this.value",
+				"if(this.value)window.location='/admin/database/'+this.value",
 			),
 			gomponents.Group(options),
 		),
@@ -67,7 +67,7 @@ func adminDatabaseContent(tableName string, csrfToken string) gomponents.Node {
 			// logger.Logtype("debug", 1).Str("query", query).Msg("Executing preview query")
 			return database.GetrowsType(tableDefault.Object, false, 10, query)
 		}(),
-		DeleteURL: fmt.Sprintf("/api/admin/table/%s/delete", tableName),
+		DeleteURL: fmt.Sprintf("/admin/table/%s/delete", tableName),
 	}
 
 	// Enhanced database content with modern design
@@ -382,7 +382,7 @@ func adminJavaScript() gomponents.Node {
 					window.gmdApiProxyFetch = function(path) {
 						var csrfInput = document.querySelector('input[name="csrf_token"]');
 						var csrfToken = csrfInput ? csrfInput.value : '';
-						return fetch('/api/admin/proxy?path=' + encodeURIComponent(path), {
+						return fetch('/admin/proxy?path=' + encodeURIComponent(path), {
 							method: 'POST',
 							headers: { 'X-CSRF-Token': csrfToken }
 						});
@@ -395,7 +395,7 @@ func adminJavaScript() gomponents.Node {
 					window.gmdGenerateApiKey = function(fieldName) {
 						var csrfInput = document.querySelector('input[name="csrf_token"]');
 						var csrfToken = csrfInput ? csrfInput.value : '';
-						fetch('/api/admin/generate-apikey', {
+						fetch('/admin/generate-apikey', {
 							method: 'POST',
 							headers: { 'X-CSRF-Token': csrfToken }
 						}).then(function(r) { return r.text(); }).then(function(key) {
@@ -418,7 +418,7 @@ func adminJavaScript() gomponents.Node {
 						btn.disabled = true;
 						status.className = 'text-muted gmd-findtool-status d-block mt-1';
 						status.textContent = 'Searching…';
-						fetch('/api/admin/findtool', {
+						fetch('/admin/findtool', {
 							method: 'POST',
 							headers: { 'X-CSRF-Token': csrfInput ? csrfInput.value : '' },
 							body: body
@@ -464,208 +464,97 @@ func adminJavaScript() gomponents.Node {
 				document.head.appendChild(style);
 			}
 
-			// Enhanced Choices.js initialization with AJAX support
-			window.initChoicesGlobal = function() {
-				// Check if Choices is available
-				if (typeof Choices === 'undefined') {
-					return;
-				}
-				
-				// Check if Choices elements exist
-				if (document.querySelectorAll('.choices-ajax').length === 0) {
-					return;
-				}
-				
-				// Remove duplicate elements with same ID to prevent conflicts
-				var seenIds = {};
-				document.querySelectorAll('.choices-ajax').forEach(function(element) {
-					var id = element.id;
-					if (seenIds[id]) {
-						element.remove();
-					} else {
-						seenIds[id] = true;
-					}
-				});
-				
-				// Initialize AJAX-enabled Choices.js dropdowns
-				document.querySelectorAll('.choices-ajax').forEach(function(element) {
-					// Skip if already initialized
-					if (element.classList.contains('choices__input')) {
-						return;
-					}
-					var ajaxUrl = element.dataset.ajaxUrl;
-					var selectedValue = element.dataset.selectedValue;
-					var placeholder = element.dataset.placeholder || 'Search...';
-					var csrfToken = document.querySelector('input[name="csrf_token"]').value || '';
-					
-					// Clear existing options
-					element.innerHTML = '<option value="">' + placeholder + '</option>';
-					
+			// Each form owns its dropdowns, including forms inserted after page load.
+			window.initChoicesGlobal = function(root) {
+				if (typeof Choices === 'undefined') { return; }
+				(root || document).querySelectorAll('select.choices-ajax[data-ajax-url]').forEach(function(element) {
+					if (element.choicesInstance) { return; }
+
+					var placeholder = element.dataset.placeholder || _t('Select...');
 					var allowCustom = element.dataset.allowCustom === 'true';
-					
 					var choices = new Choices(element, {
 						placeholder: true,
 						placeholderValue: placeholder,
-						searchPlaceholderValue: allowCustom ? 'Type to search or enter custom value...' : 'Type to search...',
-						removeItemButton: true,
-						searchEnabled: true,
-						searchResultLimit: 50,
+						searchPlaceholderValue: _t('Search'),
+						searchChoices: false,
 						renderChoiceLimit: 50,
 						shouldSort: false,
-						allowHTML: false, // labels are DB/provider titles - render as text
+						allowHTML: false,
 						addItems: allowCustom,
-						editItems: false,  // Never allow editing of selected items
 						addItemText: allowCustom ? 'Press Enter to add custom value' : '',
 						duplicateItemsAllowed: false,
+						removeItemButton: element.dataset.allowClear === 'true',
 						position: 'auto'
 					});
-					
-					// Store choices instance for later use
 					element.choicesInstance = choices;
-					
-					// Ensure dropdown is never disabled
-					choices.enable();
-					
-					// Fix dropdown positioning when opened
-					element.addEventListener('choice', function() {
-						setTimeout(function() {
-							var dropdown = element.parentElement.querySelector('.choices__list--dropdown');
-							if (dropdown) {
-								var rect = element.getBoundingClientRect();
-								var viewportHeight = window.innerHeight;
-								var spaceBelow = viewportHeight - rect.bottom;
-								var dropdownHeight = dropdown.offsetHeight || 200;
-								
-								if (spaceBelow < dropdownHeight && rect.top > dropdownHeight) {
-									// Not enough space below, position above if there's room
-									dropdown.style.top = 'auto';
-									dropdown.style.bottom = '100%';
-								} else {
-									// Default position below
-									dropdown.style.top = '100%';
-									dropdown.style.bottom = 'auto';
-								}
-								dropdown.style.left = '0';
-								dropdown.style.right = 'auto';
-								dropdown.style.width = element.offsetWidth + 'px';
-							}
-						}, 10);
-					});
-					
-					// Function to load choices from server
-					function loadChoices(searchTerm) {
-						// Optional: scope results to a media configuration whose value is
-						// read from another element (e.g. the search page's MediaConfig).
-						var extraParams = '';
-						var configSource = element.dataset.configSource;
-						if (configSource) {
-							var configEl = document.getElementById(configSource);
-							if (configEl && configEl.value) {
-								extraParams = '&media_config=' + encodeURIComponent(configEl.value);
-							}
-						}
-						fetch(ajaxUrl, {
+
+					var input = element.closest('.choices').querySelector('.choices__input--cloned');
+					var threshold = Number(element.dataset.searchThreshold) || 1;
+					var request, timer, loadedTerm;
+
+					function cancelSearch() {
+						clearTimeout(timer);
+						if (request) { request.abort(); }
+					}
+
+					function loadChoices(term) {
+						cancelSearch();
+						var controller = new AbortController();
+						request = controller;
+						var body = new URLSearchParams({search: term, page: '1'});
+						var configEl = document.getElementById(element.dataset.configSource || '');
+						if (configEl && configEl.value) { body.set('media_config', configEl.value); }
+						var token = element.form && element.form.elements.namedItem('csrf_token');
+						fetch(element.dataset.ajaxUrl, {
 							method: 'POST',
-							headers: {
-								'Content-Type': 'application/x-www-form-urlencoded',
-								'X-CSRF-Token': csrfToken
-							},
-							body: 'search=' + encodeURIComponent(searchTerm || '') + '&page=1' + extraParams
-						})
-						.then(response => response.json())
-						.then(data => {
-							if (data.results && Array.isArray(data.results)) {
-								choices.clearStore();
-								if (data.results.length > 0) {
-									choices.setChoices(data.results.map(function(item) {
-										return {
-											value: item.id,
-											label: item.text,
-											selected: false
-										};
-									}), 'value', 'label', true);
-								} else {
-									// Don't set disabled choices - just clear the store
-									// This prevents the dropdown from becoming disabled
-									choices.clearStore();
-									choices.enable(); // Ensure it stays enabled
-								}
-							}
-						})
-						.catch(error => {
-							console.error('Error loading choices:', error);
+							headers: {'X-CSRF-Token': token ? token.value : gmdCsrfToken()},
+							body: body,
+							signal: controller.signal
+						}).then(function(response) {
+							if (!response.ok) { throw new Error('HTTP ' + response.status); }
+							return response.json();
+						}).then(function(data) {
+							if (controller.signal.aborted || !element.isConnected) { return; }
+							var current = element.value;
+							var options = (data.results || []).filter(function(item) {
+								return String(item.id) !== current;
+							}).map(function(item) {
+								return {value: String(item.id), label: item.text};
+							});
+							// Replacing the result list keeps the selected item and its form value.
+							choices.setChoices(options, 'value', 'label', true, false);
+							loadedTerm = term;
+						}).catch(function(error) {
+							if (error.name !== 'AbortError') { console.error('Error loading choices:', error); }
 						});
 					}
 
-					// Expose the loader so external code (e.g. a media-config change
-					// handler) can refresh this dropdown's options.
+					input.addEventListener('input', function() {
+						var term = input.value.trim();
+						cancelSearch();
+						loadedTerm = undefined;
+						choices.clearChoices();
+						if (term.length && term.length < threshold) { return; }
+						timer = setTimeout(function() { loadChoices(term); }, 180);
+					});
+
+					element.addEventListener('showDropdown', function() {
+						var term = input.value.trim();
+						if (loadedTerm !== term && (!term.length || term.length >= threshold)) {
+							loadChoices(term);
+						}
+					});
+
+					// A media configuration change invalidates both results and selection.
 					element.choicesReload = function() {
-						choices.clearStore();
+						choices.clearInput();
+						choices.setChoices([{value: '', label: placeholder, placeholder: true, selected: true}],
+							'value', 'label', true, true, true);
 						loadChoices('');
 					};
-
-					// Set up search event listener
-					element.addEventListener('search', function(event) {
-						var searchTerm = event.detail.value;
-						if (searchTerm && searchTerm.length >= 2) {
-							loadChoices(searchTerm);
-						} else if (searchTerm.length === 0) {
-							// Load initial options when search is cleared
-							loadChoices('');
-						}
-					});
-
-					// Load initial options on first open
-					var initialLoadDone = false;
-					element.addEventListener('showDropdown', function() {
-						if (!initialLoadDone) {
-							loadChoices('');
-							initialLoadDone = true;
-						}
-					});
-
-					// Load selected value if it exists
-					if (selectedValue && selectedValue !== '') {
-						fetch(ajaxUrl, {
-							method: 'POST',
-							headers: {
-								'Content-Type': 'application/x-www-form-urlencoded',
-								'X-CSRF-Token': csrfToken
-							},
-							body: 'id=' + encodeURIComponent(selectedValue)
-						})
-						.then(response => response.json())
-						.then(data => {
-							if (data.results && data.results.length > 0) {
-								var selectedItem = data.results[0];
-								
-								// First add the selected item as a choice if it's not already there
-								var existingChoice = choices._store.choices.find(function(choice) {
-									return choice.value == selectedItem.id;
-								});
-								
-								if (!existingChoice) {
-									choices.setChoices([{
-										value: selectedItem.id,
-										label: selectedItem.text,
-										selected: true
-									}], 'value', 'label', false);
-								} else {
-									// If choice exists, just select it
-									choices.setChoiceByValue(selectedItem.id.toString());
-								}
-								// Ensure dropdown stays enabled after loading selected value
-								choices.enable();
-							}
-						})
-						.catch(error => {
-							console.error('Error loading selected value:', error);
-							choices.enable(); // Ensure it stays enabled even on error
-						});
-					}
 				});
 			};
-			
+
 			// Centralized DataTable initialization function
 			window.initDataTable = function(selector, options) {
 				console.log('initDataTable called with:', selector, options);
@@ -708,24 +597,10 @@ func adminJavaScript() gomponents.Node {
 				return table;
 			};
 			
-			// Initialize Choices.js when Add Record Modal is shown
-			$(document).on('shown.bs.modal', '#addRecordModal', function() {
-				setTimeout(function() {
-					if (window.initChoicesGlobal) {
-						window.initChoicesGlobal();
-					}
-				}, 100);
+			$(document).on('shown.bs.modal', '#addRecordModal, #editFormModal', function() {
+				window.initChoicesGlobal(this);
 			});
-			
-			// Initialize Choices.js when Edit Form Modal is shown  
-			$(document).on('shown.bs.modal', '#editFormModal', function() {
-				setTimeout(function() {
-					if (window.initChoicesGlobal) {
-						window.initChoicesGlobal();
-					}
-				}, 100);
-			});
-			
+
 			// Enhanced form submission handling for tools sidebar
 			document.addEventListener('DOMContentLoaded', function() {
 				// Ensure form submissions work with both form-group and form-group-enhanced
@@ -1069,6 +944,7 @@ func renderTableEditForm(
 	// Get table columns for displaynames - use form-specific columns to exclude joined columns
 	tableColumns := getAdminFormColumns(table)
 
+	formID := "db-table-form-" + table + "-" + id
 	columnMap := make(map[string]string)
 	for _, col := range tableColumns {
 		cleanName := col.Name
@@ -1126,7 +1002,7 @@ func renderTableEditForm(
 		// Generate field based on type and special cases
 		formNodes = append(
 			formNodes,
-			generateFormField(fieldCol, fieldName, displayName, fieldData),
+			generateFormField(fieldCol, formID, fieldName, displayName, fieldData),
 		)
 	}
 
@@ -1156,10 +1032,10 @@ func renderTableEditForm(
 
 	if id == "new" {
 		formTitle = "Add New Row"
-		formAction = "/api/admin/table/" + table + "/insert"
+		formAction = "/admin/table/" + table + "/insert"
 	} else {
 		formTitle = "Edit Row"
-		formAction = "/api/admin/table/" + table + "/update/" + id
+		formAction = "/admin/table/" + table + "/update/" + id
 	}
 
 	return html.Div(
@@ -1169,7 +1045,7 @@ func renderTableEditForm(
 		html.Form(
 			html.Method("post"),
 			html.Action(formAction),
-			html.ID("editForm"),
+			html.ID(formID),
 			html.Class("edit-form-modern"),
 
 			// Form fields container
@@ -1177,83 +1053,9 @@ func renderTableEditForm(
 				html.Class("edit-form-fields"),
 				gomponents.Group(formNodes),
 			),
-
-			// Form actions - moved to modal footer
-			addEditFormJavascript(),
 		),
 	)
 }
-
-func addEditFormJavascript() gomponents.Node {
-	return html.Script(gomponents.Raw(`
-				// Select2 initialization is now handled by the global initSelect2Global function
-				
-				// Dropdown initialization is now handled by initChoicesGlobal (below)
-				// Use class 'choices-ajax' with data-allow-custom="true" for custom value support
-				
-				var editForm = document.getElementById('editForm');
-				if (editForm) {
-					editForm.addEventListener('submit', function(e) {
-					e.preventDefault();
-					var formData = new FormData(this);
-					
-					// Convert form data to URL-encoded format
-					var params = new URLSearchParams();
-					for (var pair of formData.entries()) {
-						params.append(pair[0], pair[1]);
-					}
-					
-					// Get CSRF token from form
-					var csrfToken = this.querySelector('input[name="csrf_token"]').value;
-					
-					fetch(this.action, {
-						method: 'POST',
-						headers: {
-							'Content-Type': 'application/x-www-form-urlencoded',
-							'X-CSRF-Token': csrfToken,
-						},
-						body: params.toString()
-					})
-					.then(response => {
-						return response.json();
-					})
-					.then(data => {
-						// Find which modal this form is in and close it
-						var $modal = $(this).closest('.modal');
-						if ($modal.length) {
-							$modal.modal('hide');
-						}
-						
-						// Reload the table
-						if (typeof oTable !== 'undefined') {
-							oTable.ajax.reload();
-						}
-						
-						// Show toaster notification - handle both formats
-						if (data.success === true || data.success === "true") {
-							if (typeof showToaster === 'function') {
-								showToaster('success', 'Record saved successfully');
-							}
-						} else {
-							if (typeof showToaster === 'function') {
-								showToaster('error', data.error || 'Error saving record');
-							}
-						}
-					})
-					.catch(error => {
-						console.error('Fetch error:', error);
-						if (typeof showToaster === 'function') {
-							showToaster('error', 'Network error: ' + error.message);
-						} else {
-							console.error('showToaster function not available');
-							alert('Network error: ' + error.message);
-						}
-					});
-					});
-				}
-			`))
-}
-
 func renderTable(tableInfo *TableInfo, csrfToken string) gomponents.Node {
 	header := make([]gomponents.Node, 0, len(tableInfo.Columns)+1)
 	aliases := make([]string, 0, len(tableInfo.Columns))

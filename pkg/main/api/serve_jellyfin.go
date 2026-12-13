@@ -26,7 +26,8 @@ import (
 // account's history and Now Playing like the Library player. The items
 // are in serve_jellyfin_items.go.
 
-// jfVersion is the Jellyfin version the API answers as.
+// jfVersion is the Jellyfin version the API answers as and whose web
+// client is loaded, until the Cache Manager installs another (jfWebVersion).
 const jfVersion = "10.11.11"
 
 // jfTokenDuration is how long a login of an app is valid; a new password
@@ -458,7 +459,7 @@ func jfPublicInfo(c *gin.Context) gin.H {
 	return gin.H{
 		"LocalAddress":           scheme + "://" + c.Request.Host + "/jellyfin",
 		"ServerName":             serverName(),
-		"Version":                jfVersion,
+		"Version":                jfWebVersion(),
 		"ProductName":            "Jellyfin Server",
 		"OperatingSystem":        runtime.GOOS,
 		"Id":                     jfServerID(),
@@ -1061,7 +1062,12 @@ func jfGetItems(c *gin.Context, _ map[string]string) {
 			)
 		}
 
-	case ok && code == jfBook:
+	case ok && (code == jfBook || code == jfAudioBook):
+		if _, visible := jfLoad(c, groups, parent); !visible {
+			jfResult(c, nil, 0, start)
+			return
+		}
+
 		parts = append(
 			parts,
 			jfPart{
@@ -1082,6 +1088,13 @@ func jfGetItems(c *gin.Context, _ map[string]string) {
 	}
 
 	items, total := jfRunParts(c, parts, start, limit)
+	if kind, id, valid := parseJFID(parent); valid && kind == jfAudioBook {
+		bookID := jfID(kind, id)
+		for i := range items {
+			items[i].ParentID, items[i].AlbumID = bookID, bookID
+			items[i].AlbumPrimaryImageTag = jfImageTag(bookID, "Primary")
+		}
+	}
 	jfResult(c, items, total, start)
 }
 
@@ -1244,18 +1257,29 @@ func jfRunParts(c *gin.Context, parts []jfPart, start, limit int) ([]jfItem, int
 
 // jfBuild makes the items of rows, translated, with the account's state.
 func jfBuild(c *gin.Context, k *jfKind, rows []jfRow) []jfItem {
-	acc := accessOf(c)
+	types := jfList(c, "includeItemTypes")
+	nativeBooks := k.Code == jfBook && slices.Contains(types, "audiobook")
+	return jfBuildItems(c, k, rows, nativeBooks)
+}
 
+func jfBuildItems(c *gin.Context, k *jfKind, rows []jfRow, nativeBooks bool) []jfItem {
+	acc := accessOf(c)
 	items := jfItems(k, rows, jfServerID(), requestLanguage(c))
 	for i := range items {
-		items[i].CanDownload = acc.CanDownload() && !k.Folder
+		if nativeBooks {
+			items[i].ID = jfID(jfAudioBook, rows[i].ID)
+			items[i].ImageTags["Primary"] = jfImageTag(items[i].ID, "Primary")
+			items[i].Type, items[i].MediaType = "AudioBook", "Audio"
+			items[i].IsFolder = rows[i].Children > 1
+		}
+		items[i].CanDownload = acc.CanDownload() && !items[i].IsFolder
 	}
 
 	user := accName(acc)
 	favs := favoriteSet(user)
 
 	for i := range rows {
-		items[i].UserData = jfUserDataOf(user, k, &rows[i], items[i].ID)
+		items[i].UserData = jfUserDataOf(user, k, &rows[i], items[i].ID, items[i].IsFolder)
 		items[i].UserData.IsFavorite = jfFavoriteOf(favs, k.Code, rows[i].ID)
 	}
 
@@ -1280,6 +1304,11 @@ func jfLoad(c *gin.Context, groups []libGroup, id string) (jfItem, bool) {
 	code, n, ok := parseJFID(id)
 	if !ok {
 		return jfItem{}, false
+	}
+
+	nativeBook := code == jfAudioBook
+	if nativeBook {
+		code = jfBook
 	}
 
 	// A further version (file) of a movie or episode: that item.
@@ -1378,7 +1407,7 @@ func jfLoad(c *gin.Context, groups []libGroup, id string) (jfItem, bool) {
 		return jfItem{}, false
 	}
 
-	return jfBuild(c, k, rows)[0], true
+	return jfBuildItems(c, k, rows, nativeBook)[0], true
 }
 
 func jfTranslateSeason(it *jfItem, dbSerie uint64, lang string) {
@@ -1695,7 +1724,7 @@ func jfResume(c *gin.Context, _ map[string]string) {
 // --- watched state ----------------------------------------------------------
 
 // jfUserDataOf is the account's state of an item of a row.
-func jfUserDataOf(user string, k *jfKind, r *jfRow, itemID string) *jfUserData {
+func jfUserDataOf(user string, k *jfKind, r *jfRow, itemID string, folder bool) *jfUserData {
 	if k.Code == jfArtist {
 		return &jfUserData{Key: itemID, ItemID: itemID}
 	}
@@ -1712,7 +1741,7 @@ func jfUserDataOf(user string, k *jfKind, r *jfRow, itemID string) *jfUserData {
 		r.ID,
 	)
 
-	return jfUserDataFrom(hist, k.Folder, r.Children, k.Code == jfArtist, itemID)
+	return jfUserDataFrom(hist, folder, r.Children, k.Code == jfArtist, itemID)
 }
 
 func jfSeasonUserData(user string, seriesID uint64, season, files int, itemID string) *jfUserData {
@@ -1831,7 +1860,7 @@ func jfSetPlayed(c *gin.Context, id string, played bool) {
 
 	case jfAlbum:
 		err = database.SetEntryWatched(user, "track", "album_files", "album_id", &n, played)
-	case jfBook:
+	case jfBook, jfAudioBook:
 		err = database.SetEntryWatched(
 			user,
 			"audiobook",
@@ -2011,6 +2040,15 @@ func jfFilesOf(id string) []jfFile {
 			1,
 			"SELECT id, location, COALESCE(file_size, 0) AS size FROM album_files WHERE id = ?",
 			&n,
+		)
+
+	case jfAudioBook:
+		kind, sourceCode = "audiobook", jfBookPart
+		rows = database.StructscanT[row](
+			false, 1,
+			"SELECT id, location, COALESCE(file_size, 0) AS size FROM audiobook_files WHERE audiobook_id = ? "+
+				"AND (SELECT count(*) FROM audiobook_files WHERE audiobook_id = ?) = 1",
+			&n, &n,
 		)
 
 	case jfBookPart:
@@ -2244,7 +2282,7 @@ func jfStream(c *gin.Context, p map[string]string, download bool) {
 	}
 
 	f, ok := jfFileFor(p["id"], source)
-	if !ok {
+	if !ok || (download && fileDisables(f.Kind, f.ID, groupDownload)) {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return
@@ -2490,7 +2528,7 @@ func jfImageFile(code byte, n uint64, typ string) (string, error) {
 
 		return libraryCoverFile("album", db)
 
-	case jfBook:
+	case jfBook, jfAudioBook:
 		return libraryCoverFile(
 			"audiobook",
 			database.Getdatarow[uint64](

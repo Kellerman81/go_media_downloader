@@ -144,6 +144,14 @@ var wizardTools = []wizardTool{
 		set: func(g *config.GeneralConfig, v string) { g.TarPath = v },
 	},
 	{
+		key: "rclone", label: "rclone", bin: "rclone", args: []string{"version"}, pkg: "rclone",
+		need: func(map[string]bool) (string, string) {
+			return "optional", "Copies new files to cloud storages (backup targets)"
+		},
+		get: func(g *config.GeneralConfig) string { return g.RclonePath },
+		set: func(g *config.GeneralConfig, v string) { g.RclonePath = v },
+	},
+	{
 		key:    "mediainfo",
 		label:  "MediaInfo",
 		bin:    "mediainfo",
@@ -668,7 +676,7 @@ func renderWizardStepTools(
 					html.Type("button"),
 					gomponents.Text("Check again"),
 					hx.Post(
-						"/api/admin/wizard/test/tools",
+						"/admin/wizard/test/tools",
 					),
 					hx.Target("#wizardToolTable"),
 					hx.Swap("outerHTML"),
@@ -762,6 +770,7 @@ var toolFields = map[string]string{
 	"SevenZipPath":  "7zip",
 	"UnzipPath":     "unzip",
 	"TarPath":       "tar",
+	"RclonePath":    "rclone",
 	"FpcalcPath":    "fpcalc",
 }
 

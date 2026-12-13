@@ -113,14 +113,14 @@ type Dbmovie struct {
 	CreatedAt        time.Time    `comment:"Record creation timestamp"    displayname:"Date Created"        db:"created_at"`
 	UpdatedAt        time.Time    `comment:"Last modification timestamp"  displayname:"Last Updated"        db:"updated_at"`
 	Popularity       float32      `comment:"Movie popularity rating"      displayname:"Popularity Score"`
-	VoteAverage      float32      `comment:"Average user rating"          displayname:"User Rating"         db:"vote_average"`
+	VoteAverage      float32      `comment:"Average vote (0-10)"          displayname:"Vote Average"        db:"vote_average"`
 	Budget           int          `comment:"Movie production budget"      displayname:"Production Budget"`
 	Revenue          int          `comment:"Movie box office revenue"     displayname:"Box Office"`
 	Runtime          int          `comment:"Movie runtime minutes"        displayname:"Movie Duration"`
 	TraktID          int          `comment:"Trakt database identifier"    displayname:"Trakt Identifier"    db:"trakt_id"`
 	MoviedbID        int          `comment:"MovieDB database identifier"  displayname:"MovieDB Identifier"  db:"moviedb_id"`
 	ID               uint         `comment:"Unique movie identifier"      displayname:"Movie ID"`
-	VoteCount        int32        `comment:"Number of user votes"         displayname:"Rating Votes"        db:"vote_count"`
+	VoteCount        int32        `comment:"Number of votes"              displayname:"Vote Count"          db:"vote_count"`
 	Year             uint16       `comment:"Movie release year"           displayname:"Release Year"`
 	Adult            bool         `comment:"Adult content flag"           displayname:"Adult Content"`
 }

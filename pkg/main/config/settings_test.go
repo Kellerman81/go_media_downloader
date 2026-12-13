@@ -237,3 +237,37 @@ func TestTemplateUses(t *testing.T) {
 		}
 	}
 }
+
+// TestPathOf: the deepest folder of the group (data or data_import) that
+// holds the file gives its modes; unset or malformed modes are 0.
+func TestPathOf(t *testing.T) {
+	lib := &PathsConfig{Path: "/media/pics", SetChmod: "0640", SetChmodFolder: "750"}
+	inner := &PathsConfig{Path: "/media/pics/inbox", SetChmod: "06400"}
+	up := &PathsConfig{Path: "/media/uploads"}
+	g := &MediaTypeConfig{
+		Data:       []MediaDataConfig{{CfgPath: lib}},
+		DataImport: []MediaDataImportConfig{{CfgPath: inner}, {CfgPath: up}},
+	}
+
+	for file, want := range map[string]*PathsConfig{
+		"/media/pics/2024/a.jpg":   lib,
+		"/media/pics/inbox/b.jpg":  inner,
+		"/media/uploads/bea/c.jpg": up,
+		"/media/picsX/d.jpg":       nil,
+		"/other/e.jpg":             nil,
+	} {
+		if got := g.PathOf(file); got != want {
+			t.Errorf("%s: got %+v, want %+v", file, got, want)
+		}
+	}
+
+	if f, d := lib.Modes(); f != 0o640 || d != 0o750 {
+		t.Errorf("modes %v %v", f, d)
+	}
+	if f, d := inner.Modes(); f != 0 || d != 0 {
+		t.Errorf("malformed modes %v %v", f, d)
+	}
+	if f, d := (*PathsConfig)(nil).Modes(); f != 0 || d != 0 {
+		t.Errorf("nil modes %v %v", f, d)
+	}
+}

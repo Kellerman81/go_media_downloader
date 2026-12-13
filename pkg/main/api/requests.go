@@ -106,6 +106,11 @@ func requestable(kind, route string, h gin.HandlerFunc) gin.HandlerFunc {
 			return
 		}
 
+		if route == bookAddRoute && bookIDsFromForm(form).externalID() == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": bookIDRequiredText()})
+			return
+		}
+
 		title, year, external := requestInfo(kind, form)
 		if title == "" {
 			title = external
@@ -135,7 +140,7 @@ func requestable(kind, route string, h gin.HandlerFunc) gin.HandlerFunc {
 		notifyAccountEvent(
 			c,
 			providers.EventRequested,
-			"/api/admin/inbox#inbox-requests",
+			"/admin/inbox#inbox-requests",
 			&accountEvent{List: listname, User: acc.Name, Type: kind, Title: title},
 		)
 		c.JSON(http.StatusOK, gin.H{
@@ -169,6 +174,12 @@ func requestInfo(kind string, form url.Values) (string, int, string) {
 	}
 
 	year, _ := strconv.Atoi(yearText)
+
+	if kind == "book" {
+		if external := bookIDsFromForm(form).externalID(); external != "" {
+			return title, year, external
+		}
+	}
 
 	var external string
 
@@ -241,9 +252,11 @@ func requestExternalURL(kind, external string) string {
 	case "tvdb":
 		return "https://thetvdb.com/?tab=series&id=" + id
 	case "openlibrary":
-		return "https://openlibrary.org/works/" + id
+		return "https://openlibrary.org" + openLibraryBookPath(id)
 	case "isbn":
 		return "https://openlibrary.org/isbn/" + id
+	case "goodreads":
+		return "https://www.goodreads.com/book/show/" + id
 	case "asin":
 		return "https://www.audible.com/pd/" + id
 	case "musicbrainz":
@@ -261,7 +274,9 @@ func requestExternalURL(kind, external string) string {
 // admin, into listname with quality ("" keeps the call's), and returns the
 // entry it created.
 func runRequest(c *gin.Context, r *database.MediaRequest, listname, quality string) (uint, error) {
-	h := requestHandlers[r.AddRoute]
+	route := requestRoute(r)
+
+	h := requestHandlers[route]
 	if h == nil {
 		return 0, fmt.Errorf("unknown add call %s", r.AddRoute)
 	}
@@ -271,12 +286,26 @@ func runRequest(c *gin.Context, r *database.MediaRequest, listname, quality stri
 		return 0, err
 	}
 
+	if route == bookAddRoute && bookIDsFromForm(form).externalID() == "" {
+		ids := bookIDsFromReference(r.ExternalID)
+		if ids.externalID() == "" {
+			ids = bookIDsFromReference(c.PostForm("book_identifier"))
+		}
+		if ids.externalID() == "" {
+			return 0, errors.New(bookIDRequiredText())
+		}
+		ids.put(form)
+	}
+
 	for _, f := range requestListField[r.Kind] {
 		if form.Has(f) {
 			form.Set(f, listname)
 		}
 	}
 
+	if route == bookAddRoute && (quality != "" || c.Request.PostForm.Has("quality")) {
+		form.Set("book_quality_profile", quality)
+	}
 	if quality != "" {
 		for _, f := range requestQualityField[r.Kind] {
 			if form.Has(f) {
@@ -288,7 +317,7 @@ func runRequest(c *gin.Context, r *database.MediaRequest, listname, quality stri
 	req, err := http.NewRequestWithContext(
 		c.Request.Context(),
 		http.MethodPost,
-		"/api"+r.AddRoute,
+		route,
 		strings.NewReader(form.Encode()),
 	)
 	if err != nil {
@@ -309,17 +338,23 @@ func runRequest(c *gin.Context, r *database.MediaRequest, listname, quality stri
 
 	h(run)
 
+	var reply struct {
+		Error   string `json:"error"`
+		EntryID uint   `json:"entry_id"`
+	}
+
+	if json.Unmarshal(buf.body.Bytes(), &reply) == nil {
+		if reply.Error != "" {
+			return 0, errors.New(reply.Error)
+		}
+		if buf.status == http.StatusOK && reply.EntryID != 0 {
+			return reply.EntryID, nil
+		}
+	}
+
 	ids := database.NewEntryIDs(r.Kind, before, &listname)
 	if len(ids) > 0 {
 		return ids[0], nil
-	}
-
-	var reply struct {
-		Error string `json:"error"`
-	}
-
-	if json.Unmarshal(buf.body.Bytes(), &reply) == nil && reply.Error != "" {
-		return 0, errors.New(reply.Error)
 	}
 
 	return 0, fmt.Errorf("nothing was added to %s (HTTP %d)", listname, buf.status)
@@ -339,7 +374,7 @@ func renderRequests(csrf, alert string) gomponents.Node {
 			html.Type("button"),
 			html.Class("btn btn-sm "+class+" me-1"),
 			hx.Post(
-				"/api/admin/requests/"+action,
+				"/admin/requests/"+action,
 			),
 			hx.Vals(`{"id": "`+strconv.FormatUint(uint64(id), 10)+`"}`),
 			hx.Headers(wizardCSRFHeader(csrf)),
@@ -380,30 +415,46 @@ func renderRequests(csrf, alert string) gomponents.Node {
 		case !r.Pending() && k != nil:
 			title = html.A(
 				html.Href(
-					"/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
+					"/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
 				),
 				gomponents.Text(label),
 			)
 		}
 
+		pendingBook := r.Pending() && requestRoute(r) == bookAddRoute
+		rowQualities := qualities
+		if pendingBook {
+			if cfg, _ := findBookCfgpAndListID(r.Listname); cfg != nil {
+				rowQualities = configQualityProfiles(cfg)
+			}
+		}
+
+		var bookIdentifier gomponents.Node
+		if pendingBook && bookIDsFromReference(r.ExternalID).externalID() == "" {
+			if form, err := url.ParseQuery(r.AddForm); err == nil && bookIDsFromForm(form).externalID() == "" {
+				bookIdentifier = html.Input(html.Type("text"), html.Class("form-control form-control-sm mt-1"),
+					html.Name("book_identifier"), html.Placeholder("OpenLibrary ID, ISBN or goodreads:ID"),
+					gomponents.Attr("aria-label", "Book identifier"))
+			}
+		}
 		rows = append(rows, html.Tr(html.ID(rowID),
 			html.Td(html.Class("small text-muted"), gomponents.Text(shortTime(r.CreatedAt))),
 			html.Td(gomponents.Text(r.Username)),
 			html.Td(gomponents.Text(r.Kind)),
-			html.Td(title),
+			html.Td(title, bookIdentifier),
 			html.Td(requestListSelect(r)),
-			html.Td(requestQualitySelect(qualities, requestQuality(r))),
+			html.Td(requestQualitySelect(rowQualities, requestQuality(r), pendingBook)),
 			html.Td(
 				html.Class("text-end text-nowrap"),
 				html.Button(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-success me-1"),
 					hx.Post(
-						"/api/admin/requests/approve",
+						"/admin/requests/approve",
 					),
 					hx.Vals(`{"id": "`+strconv.FormatUint(uint64(r.ID), 10)+`"}`),
 					hx.Include(
-						"#"+rowID+" select",
+						"#"+rowID+" select, #"+rowID+" input[name=book_identifier]",
 					),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#requestsContent"),
@@ -541,7 +592,7 @@ func HandleRequestApprove(c *gin.Context) {
 		providers.EventRequest,
 		"Request approved: "+r.Title,
 		r.Title+" was approved and will be searched. You get another message once it was downloaded.",
-		"/api/admin/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
+		"/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
 		"request_approved",
 		map[string]any{"Item": r.Title},
 	)
@@ -650,9 +701,13 @@ func requestListSelect(r *database.MediaRequest) gomponents.Node {
 	)
 }
 
-// requestQualitySelect picks the quality profile; the entry's preselected.
-func requestQualitySelect(names []string, current string) gomponents.Node {
+// requestQualitySelect picks the quality profile; the request's choice is preselected.
+func requestQualitySelect(names []string, current string, listDefault bool) gomponents.Node {
 	opts := make([]gomponents.Node, 0, len(names)+1)
+	if listDefault {
+		opts = append(opts, html.Option(html.Value(""), gomponents.If(current == "", html.Selected()),
+			gomponents.Text("List default")))
+	}
 	if current != "" && !slices.Contains(names, current) {
 		opts = append(
 			opts,
@@ -677,4 +732,10 @@ func requestQualitySelect(names []string, current string) gomponents.Node {
 		gomponents.Attr("aria-label", "Quality profile"),
 		gomponents.Group(opts),
 	)
+}
+
+// requestRoute is a request's Add Media route. Requests stored before the
+// web pages moved out of /api (2026-12) name it below /admin.
+func requestRoute(r *database.MediaRequest) string {
+	return strings.TrimPrefix(r.AddRoute, "/admin")
 }

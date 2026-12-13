@@ -519,7 +519,7 @@ func adminPageQualityPriorities(ctx *gin.Context) {
 				),
 				html.Select(
 					html.ID("qpProfile"), html.Name("profile"), html.Class("form-select"),
-					hx.Get("/api/admin/quality-priorities/editor"),
+					hx.Get("/admin/quality-priorities/editor"),
 					hx.Target("#qpEditor"),
 					hx.Trigger(trigger),
 					gomponents.Group(options),
@@ -623,14 +623,14 @@ func HandleQualityPrioritiesEditor(c *gin.Context) {
 		),
 		html.Button(
 			html.Type("button"), html.Class("btn btn-primary"),
-			hx.Post("/api/admin/quality-priorities/generate"),
+			hx.Post("/admin/quality-priorities/generate"),
 			hx.Include("#qpForm"), hx.Target("#qpResult"),
 			hx.Headers(`{"X-CSRF-Token": "`+getCSRFToken(c)+`"}`),
 			html.I(html.Class("fas fa-gears me-1")), gomponents.Text("Generate Rules"),
 		),
 		html.Button(
 			html.Type("button"), html.Class("btn btn-secondary ms-2"),
-			hx.Get("/api/admin/quality-priorities/editor?profile="+q.Name), hx.Target("#qpEditor"),
+			hx.Get("/admin/quality-priorities/editor?profile="+q.Name), hx.Target("#qpEditor"),
 			html.I(html.Class("fas fa-rotate-left me-1")), gomponents.Text("Reset"),
 		),
 		html.Div(html.ID("qpResult"), html.Class("mt-4")),
@@ -724,7 +724,7 @@ func HandleQualityPrioritiesGenerate(c *gin.Context) {
 	if !slices.Equal(merged, q.QualityReorder) {
 		saveButton = html.Button(
 			html.Type("button"), html.Class("btn btn-success"),
-			hx.Post("/api/admin/quality-priorities/save"),
+			hx.Post("/admin/quality-priorities/save"),
 			hx.Include("#qpForm"), hx.Target("#qpSaveResult"),
 			hx.Headers(`{"X-CSRF-Token": "`+getCSRFToken(c)+`"}`),
 			hx.Confirm("Replace the reorder rules of quality profile "+q.Name+" in config.toml?"),

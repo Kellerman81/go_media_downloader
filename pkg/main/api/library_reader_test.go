@@ -43,6 +43,10 @@ func TestLibraryReader(t *testing.T) {
 		t.Fatalf("range: %d %q", w.Code, w.Body)
 	}
 
+	if w := callAs(admin, HandleLibraryReadProgress, url.Values{"id": {"51"}, "pct": {"NaN"}}); w.Code != http.StatusBadRequest {
+		t.Fatalf("non-finite progress: %d %s", w.Code, w.Body.String())
+	}
+
 	if w := callAs(
 		admin,
 		HandleLibraryReadProgress,
@@ -106,12 +110,11 @@ func TestLibraryReader(t *testing.T) {
 	}
 }
 
-// TestReaderKind: EPUB and PDF are read as they are, MOBI/AZW3 and DOCX
-// converted in the browser first; LIT and other formats aren't read.
 func TestReaderKind(t *testing.T) {
 	for loc, want := range map[string]string{
 		"/b/a.epub": "epub", "/b/a.PDF": "pdf", "/b/a.mobi": "mobi", "/b/a.azw3": "mobi", "/b/a.azw": "mobi", "/b/a.prc": "mobi",
-		`C:\b\a.docx`: "docx", "/b/a.lit": "", "/b/a.fb2": "", "/b/a": "",
+		`C:\b\a.docx`: "docx", "/b/a.fb2": "fb2", "/b/a.FBZ": "fbz", `C:\b\a.FB2.ZIP`: "fbz", "/b/a.txt": "txt",
+		"/b/a.lit": "", "/b/a.zip": "", "/b/a": "",
 	} {
 		if got := readerKind(loc); got != want {
 			t.Errorf("%s: %q, want %q", loc, got, want)

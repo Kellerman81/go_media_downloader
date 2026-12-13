@@ -45,7 +45,7 @@ func shareRouter() *gin.Engine {
 	gin.SetMode(gin.TestMode)
 
 	r := gin.New()
-	g := r.Group("/api")
+	g := r.Group("")
 	g.GET("/share/:token", HandleSharePage)
 	g.POST("/share/:token", HandleSharePassword)
 	g.GET("/share/:token/file/:fid", HandleShareFile)
@@ -156,7 +156,7 @@ func TestShareLinks(t *testing.T) {
 
 	r := shareRouter()
 
-	w := serve(r, http.MethodGet, "/api/share/"+open.Token, "", nil)
+	w := serve(r, http.MethodGet, "/share/"+open.Token, "", nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "01.flac") ||
 		!strings.Contains(w.Body.String(), "/zip") {
 		t.Fatalf("open page: %d %s", w.Code, w.Body)
@@ -165,7 +165,7 @@ func TestShareLinks(t *testing.T) {
 	if w := serve(
 		r,
 		http.MethodGet,
-		"/api/share/"+open.Token+"/file/41",
+		"/share/"+open.Token+"/file/41",
 		"",
 		nil,
 	); w.Code != http.StatusOK ||
@@ -176,14 +176,14 @@ func TestShareLinks(t *testing.T) {
 	if w := serve(
 		r,
 		http.MethodGet,
-		"/api/share/"+open.Token+"/file/50",
+		"/share/"+open.Token+"/file/50",
 		"",
 		nil,
 	); w.Code != http.StatusNotFound {
 		t.Errorf("file of another entry: %d", w.Code)
 	}
 
-	w = serve(r, http.MethodGet, "/api/share/"+open.Token+"/zip", "", nil)
+	w = serve(r, http.MethodGet, "/share/"+open.Token+"/zip", "", nil)
 
 	zr, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
 	if err != nil || len(zr.File) != 2 || zr.File[0].Name != "01.flac" {
@@ -193,14 +193,14 @@ func TestShareLinks(t *testing.T) {
 	if w := serve(
 		r,
 		http.MethodGet,
-		"/api/share/"+gone.Token,
+		"/share/"+gone.Token,
 		"",
 		nil,
 	); w.Code != http.StatusNotFound {
 		t.Errorf("expired: %d", w.Code)
 	}
 
-	if w := serve(r, http.MethodGet, "/api/share/unknown", "", nil); w.Code != http.StatusNotFound {
+	if w := serve(r, http.MethodGet, "/share/unknown", "", nil); w.Code != http.StatusNotFound {
 		t.Errorf("unknown: %d", w.Code)
 	}
 
@@ -208,7 +208,7 @@ func TestShareLinks(t *testing.T) {
 	if w := serve(
 		r,
 		http.MethodGet,
-		"/api/share/"+locked.Token,
+		"/share/"+locked.Token,
 		"",
 		nil,
 	); strings.Contains(w.Body.String(), "01.flac") ||
@@ -219,7 +219,7 @@ func TestShareLinks(t *testing.T) {
 	if w := serve(
 		r,
 		http.MethodGet,
-		"/api/share/"+locked.Token+"/file/40",
+		"/share/"+locked.Token+"/file/40",
 		"",
 		nil,
 	); w.Code != http.StatusSeeOther {
@@ -229,7 +229,7 @@ func TestShareLinks(t *testing.T) {
 	if w := serve(
 		r,
 		http.MethodPost,
-		"/api/share/"+locked.Token,
+		"/share/"+locked.Token,
 		"",
 		url.Values{"password": {"falsch"}},
 	); w.Code != http.StatusUnauthorized {
@@ -239,7 +239,7 @@ func TestShareLinks(t *testing.T) {
 	w = serve(
 		r,
 		http.MethodPost,
-		"/api/share/"+locked.Token,
+		"/share/"+locked.Token,
 		"",
 		url.Values{"password": {"geheim"}},
 	)
@@ -253,7 +253,7 @@ func TestShareLinks(t *testing.T) {
 	if w := serve(
 		r,
 		http.MethodGet,
-		"/api/share/"+locked.Token+"/file/40",
+		"/share/"+locked.Token+"/file/40",
 		cookie,
 		nil,
 	); w.Code != http.StatusOK {
@@ -264,7 +264,7 @@ func TestShareLinks(t *testing.T) {
 	if w := serve(
 		r,
 		http.MethodGet,
-		"/api/share/"+locked.Token+"/file/40",
+		"/share/"+locked.Token+"/file/40",
 		ck.Name+"=x",
 		nil,
 	); w.Code != http.StatusSeeOther {
@@ -317,7 +317,7 @@ func TestShareLinkRights(t *testing.T) {
 		HandleShareCreate,
 		link,
 	); w.Code != http.StatusOK ||
-		!strings.Contains(w.Body.String(), "/api/share/") {
+		!strings.Contains(w.Body.String(), "/share/") {
 		t.Fatalf("own group: %d %s", w.Code, w.Body)
 	}
 
@@ -333,8 +333,8 @@ func TestShareLinkRights(t *testing.T) {
 		t.Errorf("without the download right: %d", w.Code)
 	}
 
-	if !accessOf(withSession(sharer)).allowsPath(http.MethodPost, "/api/admin/shares/create") ||
-		accessOf(withSession(plain)).allowsPath(http.MethodPost, "/api/admin/shares/create") {
+	if !accessOf(withSession(sharer)).allowsPath(http.MethodPost, "/admin/shares/create") ||
+		accessOf(withSession(plain)).allowsPath(http.MethodPost, "/admin/shares/create") {
 		t.Error("route access")
 	}
 
@@ -385,7 +385,7 @@ func TestShareMediaLink(t *testing.T) {
 	}
 
 	album := &database.ShareLink{Kind: "album", EntryID: 4}
-	if got := shareMediaLink(album); got != "/api/admin/library?group=music_M#album/4" {
+	if got := shareMediaLink(album); got != "/library?group=music_M#album/4" {
 		t.Errorf("album: %q", got)
 	}
 
@@ -397,7 +397,7 @@ func TestShareMediaLink(t *testing.T) {
 		Kind:      shareKindPictures,
 		Selection: `{"group":"family","filter":"folder=Norwegen"}`,
 	}
-	if got := shareMediaLink(pics); got != "/api/admin/photos?folder=Norwegen&group=family" {
+	if got := shareMediaLink(pics); got != "/photos?folder=Norwegen&group=family" {
 		t.Errorf("pictures: %q", got)
 	}
 }
@@ -415,7 +415,7 @@ func TestRenderSharesExpired(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/shares", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/admin/shares", nil)
 
 	render := func(show bool) string {
 		return renderComponentToString(renderShares(c, "", "", show))
@@ -453,4 +453,113 @@ func TestRenderSharesExpired(t *testing.T) {
 		!strings.Contains(out, "New") {
 		t.Errorf("active and expired: %s", out)
 	}
+}
+
+// TestShareCollection: a movie collection's link shares the files of the
+// collection's movies the account sees, for download or as a playlist,
+// and nothing else.
+func TestShareCollection(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+	gin.SetMode(gin.TestMode)
+	libraryTestData(t)
+
+	dir := t.TempDir()
+	three, seven, other := filepath.Join(dir, "three.mp4"), filepath.Join(dir, "seven.mp4"), filepath.Join(dir, "other.mp4")
+	for _, f := range []string{three, seven, other} {
+		if err := os.WriteFile(f, []byte(filepath.Base(f)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, s := range []string{
+		"update dbmovies set collection_id = 9485, collection_name = 'Furious Collection' where id in (7, 3, 5)",
+		"insert into movie_files (id, movie_id, dbmovie_id, location) values (70, 7, 7, '" + seven + "'), (30, 3, 3, '" + three + "'), (90, 9, 9, '" + other + "')",
+	} {
+		if err := database.ExecNErr(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	r := gin.New()
+	AddWebRoutes(r.Group(""))
+	r.POST("/create", func(c *gin.Context) {
+		c.Set("session", &Session{UserID: "share-test", Role: database.RoleAdmin})
+		HandleShareCreate(c)
+	})
+
+	create := func(form url.Values, status int) string {
+		t.Helper()
+
+		form.Set("expires", "1h")
+		w := serve(r, http.MethodPost, "/create", "", form)
+		if w.Code != status {
+			t.Fatalf("create %v: %d %s", form, w.Code, w.Body)
+		}
+
+		for _, s := range database.ShareLinksBy("share-test") {
+			if strings.Contains(w.Body.String(), s.Token) {
+				return "/share/" + s.Token
+			}
+		}
+
+		return ""
+	}
+	get := func(path string, status int) string {
+		t.Helper()
+
+		w := serve(r, http.MethodGet, path, "", nil)
+		if w.Code != status {
+			t.Fatalf("%s: %d, want %d: %.300s", path, w.Code, status, w.Body)
+		}
+
+		return w.Body.String()
+	}
+	coll := func(mode string) url.Values {
+		return url.Values{"type": {"movie"}, "id": {"0"}, "collection": {"9485"}, "group": {"movie_EN"}, "mode": {mode}}
+	}
+
+	download := create(coll("download"), http.StatusOK)
+	page := get(download, http.StatusOK)
+	if i, j := strings.Index(page, "three.mp4"), strings.Index(page, "seven.mp4"); i == -1 || j < i ||
+		strings.Contains(page, "other.mp4") || !strings.Contains(page, "Furious Collection") ||
+		!strings.Contains(page, "Collection ·") {
+		t.Fatalf("download page:\n%.3000s", page)
+	}
+	// Covers with the details of each movie in an overlay; covers only of
+	// the collection's movies.
+	if strings.Count(page, `class="share-card"`) != 2 || strings.Count(page, `class="share-overlay d-none"`) != 2 ||
+		!strings.Contains(page, `shareOpen(&#34;shareEntry3&#34;)`) || !strings.Contains(page, "/cover?entry=7") ||
+		!strings.Contains(page, download+"/file/70") {
+		t.Fatalf("collection cards:\n%.3000s", page)
+	}
+	get(download+"/cover?entry=7", http.StatusOK)
+	get(download+"/cover?entry=90", http.StatusNotFound)
+	get(download+"/file/70", http.StatusOK)
+	get(download+"/file/90", http.StatusNotFound)
+
+	player := create(coll("player"), http.StatusOK)
+	page = get(player, http.StatusOK)
+	if i, j := strings.Index(page, "three.mp4"), strings.Index(page, "seven.mp4"); i == -1 || j < i ||
+		strings.Contains(page, "other.mp4") || !strings.Contains(page, "lpPlayList(lpShareItems,1,") {
+		t.Fatalf("player page:\n%.3000s", page)
+	}
+	get(player+"/play/90/info", http.StatusNotFound)
+	get(player+"/file/70", http.StatusNotFound)
+
+	withFile := coll("download")
+	withFile.Set("file_id", "70")
+	create(withFile, http.StatusBadRequest)
+
+	unknown := coll("download")
+	unknown.Set("collection", "1")
+	create(unknown, http.StatusBadRequest)
+
+	series := coll("download")
+	series.Set("group", "serie_X")
+	create(series, http.StatusBadRequest)
 }

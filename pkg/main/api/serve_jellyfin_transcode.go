@@ -254,6 +254,7 @@ func jfMaster(c *gin.Context, p map[string]string) {
 		quality,
 		start,
 		sel,
+		0,
 	)
 	if err != nil {
 		c.String(status, err.Error())

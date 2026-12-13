@@ -118,6 +118,7 @@ var listsValidator = &ConfigValidator[config.ListsConfig]{
 				"kitsuanime",
 				"myanimelist",
 				"tvdbfavorites",
+				"rssmapped",
 				"moviescraper",
 				"rottentomatoes",
 				"letterboxd",

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/algolia"
@@ -163,6 +164,8 @@ func (s *Service) RunScrapersForSeries(
 	if err != nil {
 		return 0, err
 	}
+
+	ctx = base.WithUserAgent(ctx, seriesCfg.UserAgent)
 
 	// Get the lock for this scraper type to ensure only one scraper of this type runs at a time
 	lock := s.getScraperLock(scraperType)

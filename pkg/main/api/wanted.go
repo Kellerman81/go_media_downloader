@@ -342,7 +342,7 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 	// Each control reloads the results with the whole form's values.
 	reload := func(trigger string) gomponents.Node {
 		return gomponents.Group([]gomponents.Node{
-			hx.Get("/api/admin/wanted/tab?media=" + s.Key),
+			hx.Get("/admin/wanted/tab?media=" + s.Key),
 			hx.Trigger(trigger),
 			hx.Include("closest form"),
 			hx.Target("#" + resID),
@@ -426,7 +426,7 @@ func renderWantedContent() gomponents.Node {
 				// Results region — lazy-loads the first page.
 				html.Div(
 					html.ID(resID),
-					hx.Get("/api/admin/wanted/tab?media="+s.Key+"&page=1"),
+					hx.Get("/admin/wanted/tab?media="+s.Key+"&page=1"),
 					hx.Trigger("load"),
 					hx.Swap("innerHTML"),
 					html.Div(
@@ -455,7 +455,7 @@ func renderWantedContent() gomponents.Node {
 					html.Type("button"),
 					html.Class("btn btn-outline-secondary btn-sm"),
 					gomponents.Attr("aria-label", "Refresh wanted list"),
-					hx.Get("/api/admin/wanted/partial"),
+					hx.Get("/admin/wanted/partial"),
 					hx.Target("#wanted-content"),
 					hx.Swap("outerHTML"),
 					html.I(
@@ -657,7 +657,7 @@ func wantedPagination(key string, f wantedFilter, page, totalPages int) gomponen
 		return gomponents.Text("")
 	}
 
-	base := "/api/admin/wanted/tab?media=" + key + f.query() + "&page="
+	base := "/admin/wanted/tab?media=" + key + f.query() + "&page="
 	resTarget := "#wres-" + key
 
 	pageBtn := func(label string, target int, disabled bool) gomponents.Node {
@@ -767,7 +767,7 @@ func wantedGamesTab() *pageTab {
 				gomponents.Text(config.GamePrefix+groups[i].Name),
 			),
 			html.Div(
-				hx.Get("/api/admin/games/wanted?group="+url.QueryEscape(groups[i].Name)),
+				hx.Get("/games/wanted?group="+url.QueryEscape(groups[i].Name)),
 				hx.Trigger("load"),
 				hx.Swap("innerHTML"),
 				html.Span(html.Class("spinner-border spinner-border-sm")),

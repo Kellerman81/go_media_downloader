@@ -129,7 +129,7 @@ func movieCollectionOf(
 }
 
 // HandleLibraryCollection describes the collection of a movie
-// (/admin/library/collection?id=<dbmovies id>&list=), 204 without one.
+// (/library/collection?id=<dbmovies id>&list=), 204 without one.
 func HandleLibraryCollection(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Query("id"), 10, 64)
 	if err != nil {
@@ -192,7 +192,7 @@ var collectionAdding sync.Map
 
 // HandleLibraryCollectionAdd adds the missing movies of a movie's
 // collection to its list (add=1, in the background) and switches adding
-// new ones on or off (monitor=1/0) (/admin/library/collection/add).
+// new ones on or off (monitor=1/0) (/library/collection/add).
 func HandleLibraryCollectionAdd(c *gin.Context) {
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	listname := c.PostForm("list")

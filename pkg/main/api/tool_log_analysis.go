@@ -116,7 +116,7 @@ func renderLogAnalysisDashboardPage(csrfToken string) gomponents.Node {
 			renderHTMXSubmitButton(
 				"Analyze Logs",
 				"analysisResults",
-				"/api/admin/log-analysis",
+				"/admin/log-analysis",
 				"logAnalysisForm",
 				csrfToken,
 			),

@@ -142,7 +142,7 @@ func renderJobManagementPage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#jobResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/jobmanagement"),
+					hx.Post("/admin/jobmanagement"),
 					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 					hx.Include("#jobForm"),
 				),

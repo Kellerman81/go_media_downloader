@@ -270,7 +270,7 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#namingResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/namingtest"),
+					hx.Post("/admin/namingtest"),
 					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 					hx.Include("#namingTestForm"),
 				),

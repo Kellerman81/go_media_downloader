@@ -20,7 +20,7 @@ import (
 // Chromecast: the player in the browser starts a Cast session (Google's
 // Cast SDK with the Default Media Receiver) and hands the device a URL of
 // the file. The device has no login, so those URLs carry a token signed for
-// one account and one file (/api/cast/<token>/<kind>/<id>/...). Files the
+// one account and one file (/cast/<token>/<kind>/<id>/...). Files the
 // device plays as they are go direct (range requests, so it seeks itself);
 // everything else is the player's converted stream, restarted at the wanted
 // position like in the browser. Not HLS: the conversion's growing EVENT
@@ -159,7 +159,7 @@ func HandleCastOptions(c *gin.Context) {
 }
 
 // HandleCastStream is the player's stream for the device
-// (/api/cast/:token/:kind/:id/stream).
+// (/cast/:token/:kind/:id/stream).
 func HandleCastStream(c *gin.Context) {
 	if castAuth(c) {
 		HandlePlayerStream(c)
@@ -167,7 +167,7 @@ func HandleCastStream(c *gin.Context) {
 }
 
 // HandleCastHLS serves the files of the file's HLS conversion to an Apple
-// TV (/api/cast/:token/:kind/:id/hls/:sid/:file); the player in the
+// TV (/cast/:token/:kind/:id/hls/:sid/:file); the player in the
 // browser stops it over its own route.
 func HandleCastHLS(c *gin.Context) {
 	if !castAuth(c) {
@@ -187,7 +187,7 @@ func HandleCastHLS(c *gin.Context) {
 
 // HandleCastSub is a text subtitle as WebVTT, its times shifted by -shift
 // seconds for a stream that starts there
-// (/api/cast/:token/:kind/:id/sub/:sid?shift=).
+// (/cast/:token/:kind/:id/sub/:sid?shift=).
 func HandleCastSub(c *gin.Context) {
 	if !castAuth(c) {
 		return
@@ -207,7 +207,7 @@ func HandleCastSub(c *gin.Context) {
 }
 
 // HandleCastCover is an entry's cover for the device
-// (/api/castcover/:token/:kind/:id/:type/:cid): the token names the file
+// (/castcover/:token/:kind/:id/:type/:cid): the token names the file
 // being cast, the account's access decides the cover.
 func HandleCastCover(c *gin.Context) {
 	if !castAuth(c) {
@@ -358,7 +358,7 @@ func castContentType(path string, video bool) string {
 }
 
 // HandlePlayerCast prepares a file for a Chromecast, or with target=airplay
-// for an Apple TV (/admin/library/play/:kind/:id/cast?q=&start=&a=&burn=&sub=&pid=&target=&prev=): the
+// for an Apple TV (/library/play/:kind/:id/cast?q=&start=&a=&burn=&sub=&pid=&target=&prev=): the
 // URL the device loads (relative to base, empty: the page's address), its
 // type, where in the file it starts, the subtitle as WebVTT and the cover
 // prefix. pid names the cast's stream: its next one replaces it. AirPlay
@@ -400,14 +400,14 @@ func HandlePlayerCast(c *gin.Context) {
 		return
 	}
 
-	base := "/api/cast/" + token + "/" + kind + "/" + id
+	base := "/cast/" + token + "/" + kind + "/" + id
 	quality := c.DefaultQuery("q", "original")
 	start, _ := strconv.ParseFloat(c.Query("start"), 64)
 	video := !pk.Audio && p.VCodec != ""
 
 	out := gin.H{
 		"base":  strings.TrimRight(config.GetSettingsGeneral().CastURL, "/"),
-		"cover": "/api/castcover/" + token + "/" + kind + "/" + id + "/",
+		"cover": "/castcover/" + token + "/" + kind + "/" + id + "/",
 	}
 
 	airplay := c.Query("target") == "airplay"
@@ -439,6 +439,7 @@ func HandlePlayerCast(c *gin.Context) {
 			quality,
 			start,
 			sel,
+			0,
 		)
 		if err != nil {
 			c.JSON(status, gin.H{"error": err.Error()})
@@ -470,6 +471,9 @@ func HandlePlayerCast(c *gin.Context) {
 		typ := "video/mp4"
 		if !video {
 			typ = "audio/mpeg"
+			if flacStream(true, p, quality, sel) {
+				typ = "audio/flac"
+			}
 		}
 
 		// Karaoke music on a Chromecast: a video with the lyrics, for the TV.

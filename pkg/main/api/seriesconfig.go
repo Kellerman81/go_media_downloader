@@ -361,7 +361,7 @@ func handleSeriesConfigCreate(ctx *gin.Context) {
 		return
 	}
 
-	ctx.Redirect(http.StatusSeeOther, "/api/admin/seriesconfig?file="+url.QueryEscape(name))
+	ctx.Redirect(http.StatusSeeOther, "/admin/seriesconfig?file="+url.QueryEscape(name))
 }
 
 // renderSeriesNewFileForm renders the form that creates a manual config file.
@@ -382,7 +382,7 @@ func renderSeriesNewFileForm(csrfToken string) gomponents.Node {
 		html.Form(
 			html.Class("row g-2 align-items-end border-top pt-3"),
 			html.Method("POST"),
-			html.Action("/api/admin/seriesconfig/create"),
+			html.Action("/admin/seriesconfig/create"),
 			html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrfToken)),
 			html.Div(
 				html.Class("col-sm-5"),
@@ -446,7 +446,7 @@ func renderSeriesImportHint(f seriesConfigFile) gomponents.Node {
 			gomponents.Text(
 				" (or pick the file there), and add the list to a "+manualKindInfo[f.Kind].Type+" media group. ",
 			),
-			html.A(html.Href("/api/admin/config/lists"), gomponents.Text("Open the lists config")),
+			html.A(html.Href("/admin/config/lists"), gomponents.Text("Open the lists config")),
 		),
 	)
 }
@@ -512,7 +512,7 @@ func handleSeriesConfigGlobal(ctx *gin.Context) {
 		return
 	}
 
-	ctx.Redirect(http.StatusSeeOther, "/api/admin/seriesconfig?file="+url.QueryEscape(filename))
+	ctx.Redirect(http.StatusSeeOther, "/admin/seriesconfig?file="+url.QueryEscape(filename))
 }
 
 // renderSeriesGlobalForm renders the file defaults ([global]) form.
@@ -573,7 +573,7 @@ func renderSeriesGlobalForm(
 	return html.Form(
 		html.Class("px-3 py-3 border-bottom bg-body-tertiary"),
 		html.Method("POST"),
-		html.Action("/api/admin/seriesconfig/global"),
+		html.Action("/admin/seriesconfig/global"),
 		html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrfToken)),
 		html.Input(html.Type("hidden"), html.Name("file"), html.Value(filename)),
 		html.Div(html.Class("small fw-semibold mb-2"),
@@ -710,7 +710,7 @@ func renderSeriesConfigContent(
 		tabs = append(tabs, pageTab{
 			icon:   manualKindInfo[f.Kind].Icon,
 			label:  f.Name,
-			href:   "/api/admin/seriesconfig?file=" + url.QueryEscape(f.Name),
+			href:   "/admin/seriesconfig?file=" + url.QueryEscape(f.Name),
 			active: f.Name == selectedFile,
 			badge:  html.Span(html.Class("badge bg-secondary"), gomponents.Text(strconv.Itoa(f.Count))),
 			attrs:  []gomponents.Node{html.Title(usedBy)},
@@ -839,7 +839,7 @@ func renderSeriesConfigEditor(
 			)),
 			html.A(
 				html.Class("btn btn-primary btn-sm"),
-				html.Href("/api/admin/seriesconfig/add?file="+url.QueryEscape(filename)),
+				html.Href("/admin/seriesconfig/add?file="+url.QueryEscape(filename)),
 				html.I(html.Class("fa-solid fa-plus me-1")),
 				gomponents.Text(addLabel),
 			),
@@ -934,7 +934,7 @@ func renderSeriesRows(
 		}
 
 		editURL := fmt.Sprintf(
-			"/api/admin/seriesconfig/edit?file=%s&index=%d",
+			"/admin/seriesconfig/edit?file=%s&index=%d",
 			url.QueryEscape(filename),
 			i,
 		)
@@ -989,7 +989,7 @@ func renderSeriesRows(
 				html.Form(
 					html.Class("d-inline"),
 					html.Method("POST"),
-					html.Action("/api/admin/seriesconfig/delete"),
+					html.Action("/admin/seriesconfig/delete"),
 					html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrfToken)),
 					html.Input(html.Type("hidden"), html.Name("file"), html.Value(filename)),
 					html.Input(
@@ -1066,7 +1066,7 @@ func handleSeriesConfigDelete(ctx *gin.Context) {
 	}
 
 	// Redirect back
-	ctx.Redirect(http.StatusSeeOther, "/api/admin/seriesconfig?file="+url.QueryEscape(filename))
+	ctx.Redirect(http.StatusSeeOther, "/admin/seriesconfig?file="+url.QueryEscape(filename))
 }
 
 // handleSeriesConfigEdit handles the edit form page.
@@ -1187,7 +1187,7 @@ func renderSeriesConfigForm(
 	comments, displayNames := getSerieConfigMetadata()
 	group := "serie"
 
-	backURL := "/api/admin/seriesconfig?file=" + url.QueryEscape(filename)
+	backURL := "/admin/seriesconfig?file=" + url.QueryEscape(filename)
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
@@ -1204,7 +1204,7 @@ func renderSeriesConfigForm(
 		html.Form(
 			html.Class("config-form"),
 			html.Method("POST"),
-			html.Action("/api/admin/seriesconfig/update"),
+			html.Action("/admin/seriesconfig/update"),
 			html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrfToken)),
 			html.Input(html.Type("hidden"), html.Name("file"), html.Value(filename)),
 			gomponents.If(
@@ -1228,7 +1228,7 @@ func renderSeriesConfigForm(
 					html.Class("btn btn-outline-info"),
 					html.Href(
 						fmt.Sprintf(
-							"/api/admin/seriesconfig/helper?file=%s&index=%d",
+							"/admin/seriesconfig/helper?file=%s&index=%d",
 							url.QueryEscape(filename),
 							index,
 						),
@@ -1309,6 +1309,7 @@ func renderSeriesConfigSections(
 					Addon: seriesIDSearchAddon("theporndb", "Name"),
 				},
 				{Name: "Target", Type: "text", Value: serie.Target, Options: nil},
+				{Name: "UserAgent", Type: "text", Value: serie.UserAgent},
 			}, group, comments, displayNames, accordionId),
 
 		// Search & Upgrade Settings
@@ -1607,7 +1608,7 @@ func handleSeriesConfigUpdate(ctx *gin.Context) {
 	}
 
 	// Redirect back to main page
-	ctx.Redirect(http.StatusFound, "/api/admin/seriesconfig?file="+filename)
+	ctx.Redirect(http.StatusFound, "/admin/seriesconfig?file="+filename)
 }
 
 // markSeriesOverrides marks the fields [global] defaults as explicit where the
@@ -1664,6 +1665,7 @@ func parseSerieConfigForm(ctx *gin.Context) config.ManualConfig {
 	serie.Source = ctx.PostForm("serie_Source")
 	serie.ThePornDBSite = strings.TrimSpace(ctx.PostForm("serie_ThePornDBSite"))
 	serie.Target = ctx.PostForm("serie_Target")
+	serie.UserAgent = strings.TrimSpace(ctx.PostForm("serie_UserAgent"))
 
 	// Checkboxes (only present if checked)
 	serie.DontUpgrade = ctx.PostForm("serie_DontUpgrade") == "on"
@@ -2455,7 +2457,7 @@ func renderScraperHelperPage(
 
 				html.Form(
 					html.Method("GET"),
-					html.Action("/api/admin/seriesconfig/helper"),
+					html.Action("/admin/seriesconfig/helper"),
 					html.Input(html.Type("hidden"), html.Name("file"), html.Value(filename)),
 					html.Input(html.Type("hidden"), html.Name("index"), html.Value(index)),
 
@@ -2534,7 +2536,7 @@ func renderScraperHelperPage(
 						html.Class("btn btn-secondary ms-2"),
 						html.Href(
 							fmt.Sprintf(
-								"/api/admin/seriesconfig/edit?file=%s&index=%s",
+								"/admin/seriesconfig/edit?file=%s&index=%s",
 								url.QueryEscape(filename),
 								url.QueryEscape(index),
 							),

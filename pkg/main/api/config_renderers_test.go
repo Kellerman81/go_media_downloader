@@ -161,3 +161,17 @@ func TestNotificationMessageTextarea(t *testing.T) {
 		t.Errorf("field: %s", out)
 	}
 }
+
+// TestRenderNumberField: number settings are number inputs (no text),
+// whole numbers step by 1, decimals by any and show without trailing zeros.
+func TestRenderNumberField(t *testing.T) {
+	s := renderComponentToString(renderFormGroup("paths_0", nil, nil, "UpgradeScanInterval", "number", 7, nil))
+	if !strings.Contains(s, `type="number"`) || !strings.Contains(s, `step="1"`) || !strings.Contains(s, `value="7"`) {
+		t.Errorf("int field: %s", s)
+	}
+
+	s = renderComponentToString(renderFormGroup("general", nil, nil, "SomeRate", "number", 0.5, nil))
+	if !strings.Contains(s, `type="number"`) || !strings.Contains(s, `step="any"`) || !strings.Contains(s, `value="0.5"`) {
+		t.Errorf("float field: %s", s)
+	}
+}

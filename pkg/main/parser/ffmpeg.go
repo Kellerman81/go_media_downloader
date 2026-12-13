@@ -25,6 +25,9 @@ type ffProbeStream struct {
 	Channels       int               `json:"channels"`
 	BitRate        string            `json:"bit_rate"`
 	Duration       string            `json:"duration"`
+	Disposition    struct {
+		Default int `json:"default"`
+	} `json:"disposition"`
 }
 
 // language returns the stream's language tag. ffprobe normally emits the
@@ -100,7 +103,9 @@ func buildFFProbeCmd(ctx context.Context, file string) *exec.Cmd {
 		"-print_format",
 		"json",
 		"-show_entries",
-		"format=filename,duration,bit_rate,tags : stream=codec_name,codec_tag_string,codec_type,height,width,sample_rate,bit_rate,channels,tags : error",
+		"format=filename,duration,bit_rate:format_tags:"+
+			"stream=codec_name,codec_tag_string,codec_type,height,width,sample_rate,bit_rate,channels:"+
+			"stream_tags=language,Language:stream_disposition=default:error",
 		file,
 	)
 }

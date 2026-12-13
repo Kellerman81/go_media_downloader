@@ -3,10 +3,17 @@ package api
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/jellyfin"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/plex"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/trakt"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/mocktest"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 )
 
 // TestSyncWatched: watched on the server becomes watched here, watched
@@ -190,4 +197,40 @@ func TestSyncWatchedDirections(t *testing.T) {
 	if d := syncDirOf("off"); d.in || d.out {
 		t.Error("off syncs")
 	}
+}
+
+// TestSyncItemsThroughMock reads the watched state of the mock's Plex,
+// Jellyfin and Emby: the catalog's first movie and Mockville S01E01 are
+// watched there, and episodes carry their series' ids.
+func TestSyncItemsThroughMock(t *testing.T) {
+	mocktest.Run(t, func(_ string) {
+		old, oldJF := providers.GetPlex(), providers.GetJellyfin()
+		t.Cleanup(func() { providers.SetMediaServers(old, oldJF) })
+		cfg := base.ClientConfig{Timeout: 3 * time.Second, RateLimitCalls: 100, RateLimitSeconds: 1}
+		providers.SetMediaServers(plex.NewProviderWithConfig(cfg), jellyfin.NewProviderWithConfig(cfg))
+
+		check := func(name string, items []syncItem, err error) {
+			t.Helper()
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			var watched []string
+			for _, it := range items {
+				if it.Watched {
+					watched = append(watched, strings.Join(syncKeys(it.Episode, it.Imdb, it.Tmdb, it.Tvdb, it.Season, it.Number), "|"))
+				}
+			}
+			if len(items) != 5+39 || len(watched) != 2 ||
+				!strings.Contains(watched[0], "tt7700001") || !strings.Contains(watched[1], "770101") {
+				t.Errorf("%s: %d items, watched %q", name, len(items), watched)
+			}
+		}
+
+		items, err := plexSyncItems(t.Context(), "http://plex.mock:32400", "mock")
+		check("plex", items, err)
+		items, err = jellyfinSyncItems(t.Context(), "http://jellyfin.mock:8096", "mock", "Mock")
+		check("jellyfin", items, err)
+		items, err = jellyfinSyncItems(t.Context(), "http://emby.mock:8096", "mock", "admin")
+		check("emby", items, err)
+	})
 }

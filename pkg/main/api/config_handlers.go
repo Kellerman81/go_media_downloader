@@ -426,6 +426,10 @@ func HandleConfigUpdate(c *gin.Context) {
 		HandleRegexConfigUpdate(c)
 	case "export":
 		HandleExportConfigUpdate(c)
+	case "backup":
+		HandleBackupConfigUpdate(c)
+	case "conversion":
+		HandleConversionConfigUpdate(c)
 	case "scheduler":
 		HandleSchedulerConfigUpdate(c)
 	default:

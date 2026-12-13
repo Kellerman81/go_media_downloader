@@ -182,7 +182,7 @@ const translationsEditorJS = `window.gmdTrSave = function (btn, remove) {
 	if (!lang) { alert('Enter a language code, e.g. de'); return; }
 	var csrf = (document.querySelector('input[name="csrf_token"]') || {}).value || '';
 	var body = new URLSearchParams({ type: box.dataset.type, id: box.dataset.id, lang: lang, field: field, text: text });
-	fetch('/api/admin/translations', { method: 'POST', body: body, headers: { 'X-CSRF-Token': csrf }, credentials: 'same-origin' })
+	fetch('/admin/translations', { method: 'POST', body: body, headers: { 'X-CSRF-Token': csrf }, credentials: 'same-origin' })
 		.then(function (r) { return r.text().then(function (t) { if (!r.ok) { throw new Error(t || r.statusText); } return t; }); })
 		.then(function (html) { box.outerHTML = html; })
 		.catch(function (e) { alert('Saving the translation failed: ' + e.message); });

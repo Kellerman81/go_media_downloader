@@ -70,7 +70,7 @@ func queueHeader() gomponents.Node {
 				html.Type("button"),
 				html.Class("btn btn-outline-secondary btn-sm"),
 				gomponents.Attr("aria-label", "Refresh queue now"),
-				htmx.Get("/api/admin/queue/partial"),
+				htmx.Get("/admin/queue/partial"),
 				htmx.Target("#queue-refresh-region"),
 				htmx.Swap("innerHTML"),
 				html.I(
@@ -312,7 +312,7 @@ func queueScript() gomponents.Node {
 			function poll() {
 				if (paused) return;
 				if (document.querySelector(REGION) && window.htmx) {
-					htmx.ajax('GET', '/api/admin/queue/partial', {target: REGION, swap: 'innerHTML'});
+					htmx.ajax('GET', '/admin/queue/partial', {target: REGION, swap: 'innerHTML'});
 				}
 			}
 			setInterval(poll, INTERVAL);

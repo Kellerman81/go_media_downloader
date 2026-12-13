@@ -37,6 +37,7 @@ const (
 	jfPerson    // TMDB person ID
 	jfBoxSet    // TMDB collection ID
 	jfSmart     // saved view (crc32 of its name)
+	jfAudioBook // audiobook entry requested as a native AudioBook
 )
 
 func jfID(kind byte, n uint64) string { return fmt.Sprintf("%02x%030x", kind, n) }
@@ -357,7 +358,7 @@ var jfTypeKinds = map[string][]byte{
 	"musicalbum":  {jfAlbum, jfBook},
 	"audio":       {jfTrack},
 	"musicartist": {jfArtist},
-	"audiobook":   {jfBookPart},
+	"audiobook":   {jfBook},
 	"folder":      {jfBook},
 }
 

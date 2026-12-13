@@ -3,13 +3,16 @@ package api
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/cloudbackup"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/convert"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scheduler"
@@ -21,7 +24,7 @@ import (
 // indexers, download clients, notifications, qualities and paths.
 
 // configPage is the config page of a section.
-func configPage(section string) string { return "/api/admin/config/" + section }
+func configPage(section string) string { return "/admin/config/" + section }
 
 // checkTemplates parses the naming templates of the media groups and the
 // title and message templates of their notifications.
@@ -675,6 +678,94 @@ func checkPathSettings() []configFinding {
 	return out
 }
 
+// checkConversionSettings reports conversion templates (convert_video,
+// convert_audio, convert_image) that don't exist and converted files the
+// import path's extensions don't take.
+func checkConversionSettings() []configFinding {
+	var out []configFinding
+
+	for _, cfgp := range configCheckGroups() {
+		for i := range cfgp.DataImport {
+			d := &cfgp.DataImport[i]
+			add := func(level, msg string) {
+				out = append(out, configFinding{
+					Area:    "Media groups",
+					Level:   level,
+					Subject: cfgp.NamePrefix + " · " + d.TemplatePath,
+					Message: msg,
+					Fix:     configPage("media"),
+				})
+			}
+
+			for _, s := range []struct{ key, value, kind string }{
+				{"convert_video", d.ConvertVideo, convert.KindVideo},
+				{"convert_audio", d.ConvertAudio, convert.KindAudio},
+				{"convert_image", d.ConvertImage, convert.KindImage},
+			} {
+				if s.value != "" && convert.Get(s.value, s.kind) == nil {
+					add(checkError, s.key+" "+strconv.Quote(s.value)+" is no template ("+strings.Join(convert.Names(s.kind), ", ")+"): nothing is converted.")
+				}
+			}
+
+			p := d.CfgPath
+			if p == nil || cfgp.IsType == config.MediaTypePicture {
+				continue
+			}
+
+			if t := convert.Get(d.ConvertVideo, convert.KindVideo); t != nil && len(p.AllowedVideoExtensions) > 0 &&
+				!slices.ContainsFunc(slices.Concat(p.AllowedVideoExtensions, p.AllowedVideoExtensionsNoRename), func(e string) bool { return sameExt(e, ".mkv") }) {
+				add(checkWarning, "convert_video makes .mkv files, which allowed_video_extensions of path "+p.Name+" doesn't list: converted videos aren't organized.")
+			}
+
+			if t := convert.Get(d.ConvertAudio, convert.KindAudio); t != nil && len(p.AllowedAudioExtensions) > 0 &&
+				!slices.ContainsFunc(slices.Concat(p.AllowedAudioExtensions, p.AllowedAudioExtensionsNoRename), func(e string) bool { return sameExt(e, t.Ext) }) {
+				add(checkWarning, "convert_audio makes "+t.Ext+" files, which allowed_audio_extensions of path "+p.Name+" doesn't list: converted files aren't organized.")
+			}
+		}
+	}
+
+	return out
+}
+
+// checkBackupSettings reports enabled backup targets without media groups
+// and a missing rclone.
+func checkBackupSettings() []configFinding {
+	var out []configFinding
+
+	enabled := false
+
+	for _, t := range config.GetSettingsBackupAll() {
+		if !t.Enabled {
+			continue
+		}
+
+		enabled = true
+
+		if len(t.MediaGroups) == 0 {
+			out = append(out, configFinding{
+				Area: "Backups", Level: checkWarning, Subject: t.Name, Fix: configPage("backup"),
+				Message: "No media_groups: the target copies nothing.",
+			})
+		}
+	}
+
+	if enabled {
+		if _, err := exec.LookPath(cloudbackup.Executable()); err != nil {
+			out = append(out, configFinding{
+				Area: "Backups", Level: checkError, Subject: "rclone", Fix: configPage("general"),
+				Message: cloudbackup.Executable() + " wasn't found: install rclone or set rclone_path; no file is copied.",
+			})
+		}
+	}
+
+	return out
+}
+
+// sameExt compares extensions with or without their dot.
+func sameExt(a, b string) bool {
+	return strings.EqualFold(strings.TrimPrefix(strings.TrimSpace(a), "."), strings.TrimPrefix(b, "."))
+}
+
 // checkGPUEncoder test-encodes with player_hwaccel's encoder (auto: each),
 // as the player would use it.
 func checkGPUEncoder(ctx context.Context) []configFinding {
@@ -738,6 +829,8 @@ func checkSettingValues() []configFinding {
 		{"Download clients", "downloader", checkDownloaderSettings, fmt.Sprintf("%d enabled download clients have their connection settings.", counts.clients)},
 		{"Notifications", "notifications", checkNotificationSettings, fmt.Sprintf("%d notifications have the fields their type needs.", len(config.GetSettingsNotificationAll()))},
 		{"Qualities", "quality", checkQualitySettings, fmt.Sprintf("%d qualities used by media groups have indexers, wanted values, a cutoff and a ranking.", counts.qualities)},
+		{"Backups", "backup", checkBackupSettings, "Enabled backup targets have media groups and rclone is there."},
+		{"Conversion", "media", checkConversionSettings, "Conversion templates of the import paths exist and their files are taken."},
 		{"Paths", "paths", checkPathSettings, fmt.Sprintf("%d paths: extensions, presort and move folders, permissions.", len(config.GetSettingsPathAll()))},
 	} {
 		found := c.run()

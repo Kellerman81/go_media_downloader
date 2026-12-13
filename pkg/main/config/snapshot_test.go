@@ -141,6 +141,18 @@ func TestConfigHelpersWithoutSnapshot(t *testing.T) {
 }
 
 // TestExportYearRange: years, ranges and open ranges; anything else is refused.
+func TestExportRatingRange(t *testing.T) {
+	for v, want := range map[string][3]float64{
+		"5.5-9": {5.5, 9, 1}, "7-": {7, 0, 1}, "-6": {0, 6, 1}, "8": {8, 8, 1}, " 6,5 - ": {6.5, 0, 1},
+		"-": {0, 0, 0}, "abc": {0, 0, 0}, "9-5": {0, 0, 0}, "11": {0, 0, 0},
+	} {
+		from, to, ok := ExportRatingRange(v)
+		if ok != (want[2] == 1) || (ok && (from != want[0] || to != want[1])) {
+			t.Errorf("%q: %v %v %v", v, from, to, ok)
+		}
+	}
+}
+
 func TestExportYearRange(t *testing.T) {
 	for v, want := range map[string][3]int{
 		"2005": {2005, 2005, 1}, "1990-1999": {1990, 1999, 1}, "-1980": {0, 1980, 1},

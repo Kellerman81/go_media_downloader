@@ -397,7 +397,7 @@ function showConfigPreview(configType, configName, fieldName) {
     modal.show();
 
     // Fetch preview content
-    fetch('/api/manage/config/preview/' + configType + '/' + encodeURIComponent(configName))
+    fetch('/admin/manage/config/preview/' + configType + '/' + encodeURIComponent(configName))
         .then(response => {
             if (!response.ok) { throw new Error('the server answered ' + response.status); }
             return response.text();

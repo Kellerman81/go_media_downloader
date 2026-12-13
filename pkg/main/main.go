@@ -394,6 +394,12 @@ func main() {
 		// LogZeroValues: general.LogZeroValues,
 	})
 	logger.Logtype("info", 0).Msg("Starting go_media_downloader")
+
+	if mock := base.MockServer(); mock != "" {
+		logger.Logtype("warn", 0).
+			Str("mock", mock).
+			Msg("Test mode: every outgoing request goes to the mock server (" + base.MockServerEnv + ")")
+	}
 	logger.Logtype("info", 0).Msg("Version: " + version + " " + githash)
 	logger.Logtype("info", 0).Msg("Build Date: " + buildstamp)
 	api.SetBuildInfo(version, githash, buildstamp)
@@ -525,6 +531,9 @@ func main() {
 	logger.Logtype("info", 0).Msg("Starting API")
 
 	router := gin.New()
+	if err := router.SetTrustedProxies(api.TrustedProxies); err != nil {
+		logger.Logtype("error", 0).Err(err).Msg("trusted proxies")
+	}
 	// Recovery must come first so a panic in any handler is turned into a 500
 	// response instead of crashing the connection (which surfaces as a 502 behind
 	// a reverse proxy).
@@ -561,13 +570,12 @@ func main() {
 		c.File("./static/sw.js")
 	})
 
-	// Root path redirect
-	router.GET("/", func(c *gin.Context) {
-		c.Redirect(http.StatusFound, "/api/")
-	})
+	// The web interface at the root; the REST API below /api gets its
+	// middleware (login check, translations) too.
+	web := router.Group("")
+	api.AddWebRoutes(web)
 
-	routerapi := router.Group("/api")
-	api.AddWebRoutes(routerapi)
+	routerapi := web.Group("/api")
 	api.AddGeneralRoutes(routerapi)
 	api.AddAllRoutes(routerapi.Group("/all"))
 	api.AddMoviesRoutes(routerapi.Group("/movies"))
@@ -636,7 +644,7 @@ func main() {
 
 	//nolint:forbidigo // user-facing startup hint, easy to spot next to the JSON logs
 	fmt.Printf(
-		"Web UI: http://localhost:%s/api/admin (user '%s', password '%s')\n",
+		"Web UI: http://localhost:%s/admin (user '%s', password '%s')\n",
 		general.WebPort, api.DefaultUsername, webPassword,
 	)
 

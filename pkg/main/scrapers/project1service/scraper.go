@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
@@ -179,6 +180,8 @@ func (s *Scraper) getInstanceToken(ctx context.Context) error {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
 
+	base.SetUserAgent(req, "")
+
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to fetch start URL: %w", err)
@@ -261,6 +264,8 @@ func (s *Scraper) get(ctx context.Context, apiURL string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
+
+	base.SetUserAgent(req, "")
 
 	// Add instance token header
 	if s.instanceToken != "" {

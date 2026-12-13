@@ -84,7 +84,7 @@ func TestHelpPage(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/help", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/help", nil)
 	asUser(c, database.RoleUser, "movie_DE")
 
 	HelpPage(c)
@@ -93,7 +93,7 @@ func TestHelpPage(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(body, `href="#help-calendar"`) ||
 		!strings.Contains(body, `id="help-account"`) ||
 		strings.Contains(body, "help-add") ||
-		!strings.Contains(body, `href="/api/admin/account"`) {
+		!strings.Contains(body, `href="/account"`) {
 		t.Fatalf("help page: %d %s", w.Code, body)
 	}
 }

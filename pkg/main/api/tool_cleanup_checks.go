@@ -281,7 +281,7 @@ func renderDatabaseChecksSection(csrfToken string) gomponents.Node {
 			html.Type("button"),
 			html.Class("btn "+class+" me-2"),
 			html.Name("action"), html.Value(action),
-			hx.Post("/api/admin/cleanup/database"),
+			hx.Post("/admin/cleanup/database"),
 			hx.Target("#dbChecksResults"),
 			hx.Swap("innerHTML"),
 			hx.Include("#dbChecksForm"),

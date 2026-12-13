@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
 	"github.com/gin-gonic/gin"
 )
 
@@ -201,39 +202,39 @@ func (a *userAccess) allowsEpisode(episodeID any) bool {
 // path prefix ending in "/"); their handlers limit the data to the
 // account's media groups.
 var userPaths = []string{
-	"/api/admin/library",
-	"/api/admin/library/grid",
-	"/api/admin/library/item",
-	"/api/admin/library/random",
-	"/api/admin/library/filters",
-	"/api/admin/library/links",
-	"/api/admin/library/playlist",
-	"/api/admin/library/trailer",
-	"/api/admin/library/extras",
-	"/api/admin/library/playlists",
-	"/api/admin/library/playlists/",
-	"/api/admin/library/playall",
-	"/api/admin/library/cover/",
-	"/api/admin/library/thumb/",
-	"/api/admin/library/artist-image/",
-	"/api/admin/library/read/",
-	"/api/admin/library/play/",
-	"/api/admin/library/download/",
-	"/api/admin/library/download-entry/", // the handlers check the download feature
-	"/api/admin/library/continue-rows",
-	"/api/admin/library/suggest-row",
-	"/api/admin/library/entry-menu",
-	"/api/admin/library/set-menu",
-	"/api/admin/photos",
-	"/api/admin/photos/", // the handlers check the picture groups; changes are admins only
-	"/api/admin/games",
-	"/api/admin/games/", // the handlers check the game groups; changes are admins only
-	"/api/admin/calendar",
-	"/api/admin/calendar/content",
-	"/api/admin/calendar/events",
-	"/api/admin/calendar/day-events",
-	"/api/admin/calendar/ical",
-	"/api/admin/help",
+	"/library",
+	"/library/grid",
+	"/library/item",
+	"/library/random",
+	"/library/filters",
+	"/library/links",
+	"/library/playlist",
+	"/library/trailer",
+	"/library/extras",
+	"/library/playlists",
+	"/library/playlists/",
+	"/library/playall",
+	"/library/cover/",
+	"/library/thumb/",
+	"/library/artist-image/",
+	"/library/read/",
+	"/library/play/",
+	"/library/download/",
+	"/library/download-entry/", // the handlers check the download feature
+	"/library/continue-rows",
+	"/library/suggest-row",
+	"/library/entry-menu",
+	"/library/set-menu",
+	"/photos",
+	"/photos/", // the handlers check the picture groups; changes are admins only
+	"/games",
+	"/games/", // the handlers check the game groups; changes are admins only
+	"/calendar",
+	"/calendar/content",
+	"/calendar/events",
+	"/calendar/day-events",
+	"/calendar/ical",
+	"/help",
 }
 
 // requestPaths are the "Add media" page and its search and add calls.
@@ -241,13 +242,13 @@ var userPaths = []string{
 // approves. The bulk additions (an author's books, an artist's albums, a
 // music series) and manual entries stay with admins.
 var requestPaths = []string{
-	"/api/admin/metadata-search",
-	"/api/admin/search/",
-	"/api/admin/add/movie",
-	"/api/admin/add/series",
-	"/api/admin/add/book",
-	"/api/admin/add/audiobook",
-	"/api/admin/add/album",
+	"/metadata-search",
+	"/search/",
+	"/add/movie",
+	"/add/series",
+	"/add/book",
+	"/add/audiobook",
+	"/add/album",
 }
 
 // requestListFields are the form fields the Add Media calls name their
@@ -302,31 +303,31 @@ func (a *userAccess) allowsPath(method, path string) bool {
 	switch {
 	case a.Admin():
 		return true
-	case path == "/api/admin/account", strings.HasPrefix(path, "/api/admin/account/"):
+	case path == "/account", strings.HasPrefix(path, "/account/"):
 		return true // own password, settings, messages and mail address
-	case method == http.MethodPost && (path == "/api/admin/games/played" || path == "/api/admin/games/favorite" ||
-		path == "/api/admin/photos/favorite"):
+	case method == http.MethodPost && (path == "/games/played" || path == "/games/favorite" ||
+		path == "/photos/favorite"):
 		return true // the handlers check the group; favorites are the account's own
-	case method == http.MethodPost && path == "/api/admin/games/wanted/add":
+	case method == http.MethodPost && path == "/games/wanted/add":
 		return a.CanRequest()
-	case method == http.MethodPost && path == "/api/admin/library/comic/progress":
+	case method == http.MethodPost && path == "/library/comic/progress":
 		return true // the handler checks the file
-	case method == http.MethodPost && (path == "/api/admin/library/play/progress" || path == "/api/admin/library/watched" ||
-		path == "/api/admin/library/watched-entry" || path == "/api/admin/library/read/progress" ||
-		path == "/api/admin/library/continue-drop" || path == "/api/admin/library/rate" ||
-		path == "/api/admin/library/suggest-drop"):
+	case method == http.MethodPost && (path == "/library/play/progress" || path == "/library/watched" ||
+		path == "/library/watched-entry" || path == "/library/read/progress" ||
+		path == "/library/continue-drop" || path == "/library/rate" ||
+		path == "/library/suggest-drop"):
 		return true
-	case method == http.MethodPost && strings.HasPrefix(path, "/api/admin/library/playlists/"):
+	case method == http.MethodPost && strings.HasPrefix(path, "/library/playlists/"):
 		return true // own playlists only: the handlers check the owner and the entries
-	case method == http.MethodPost && path == "/api/admin/library/report":
+	case method == http.MethodPost && path == "/library/report":
 		return a.CanReport()
-	case method == http.MethodPost && (path == "/api/admin/shares/create" || path == "/api/admin/shares/delete" || path == "/api/admin/photos/share"):
+	case method == http.MethodPost && (path == "/admin/shares/create" || path == "/admin/shares/delete" || path == "/photos/share"):
 		return a.CanShare() // the handlers check the entry, the pictures and the link's owner
-	case method == http.MethodPost && path == "/api/admin/photos/upload":
+	case method == http.MethodPost && path == "/photos/upload":
 		return a.CanUpload() // the handler checks the group's upload folder
 	case (method == http.MethodGet || method == http.MethodHead) && pathIn(path, userPaths):
 		return true
-	case path == "/api/admin/proxy":
+	case path == "/admin/proxy":
 		return a.CanSearch() // the proxied path is checked by the proxy
 	case pathIn(path, requestPaths):
 		return a.CanRequest()
@@ -337,7 +338,7 @@ func (a *userAccess) allowsPath(method, path string) bool {
 
 // addsMedia reports whether the call adds media (needs allowsRequestTarget).
 func addsMedia(path string) bool {
-	return strings.HasPrefix(path, "/api/admin/add/")
+	return strings.HasPrefix(path, "/add/")
 }
 
 // authorizeAccount keeps non-admin accounts on the pages of their role: a
@@ -405,7 +406,24 @@ func (a *userAccess) calendarEvents(events []calendarEvent) []calendarEvent {
 func playFileFor(c *gin.Context) (string, playKind, bool) {
 	kind, id := c.Param("kind"), c.Param("id")
 
+	if p := currentSharePlayback(c); p != nil {
+		pk, ok := playKinds[kind]
+		return p.file.Location, pk, ok && kind == libPlayKinds[p.kind.Type] && id == p.fileID()
+	}
+
 	n, err := strconv.ParseUint(id, 10, 64)
+
+	// A video of a picture folder: the account's picture groups decide.
+	if kind == "picture" {
+		p, perr := database.GetPicture(uint(n))
+		if err != nil || perr != nil || p == nil || p.ID == 0 || !photos.IsVideo(p.Location) ||
+			!accessOf(c).allowsPicture(p) {
+			return "", playKind{}, false
+		}
+
+		return p.Location, playKinds[kind], true
+	}
+
 	if k := libKindByType(
 		playLibKinds[kind],
 	); err != nil || k == nil ||
@@ -472,4 +490,94 @@ func accName(acc *userAccess) string {
 	}
 
 	return acc.Name
+}
+
+// Media group switches (disable_download, disable_share,
+// disable_file_delete): they apply to every account, admins too, on top of
+// the account's own rights.
+const (
+	groupDownload   = "download"
+	groupShare      = "share"
+	groupFileDelete = "filedelete"
+)
+
+func mediaDisables(media *config.MediaTypeConfig, what string) bool {
+	switch what {
+	case groupDownload:
+		return media.DisableDownload
+	case groupShare:
+		return media.DisableShare
+	case groupFileDelete:
+		return media.DisableFileDelete
+	}
+
+	return false
+}
+
+// groupNameDisables reports whether the media group (movie_EN) switches what off.
+func groupNameDisables(group, what string) bool {
+	off := false
+
+	config.RangeSettingsMedia(func(name string, media *config.MediaTypeConfig) error {
+		if name == group {
+			off = mediaDisables(media, what)
+		}
+
+		return nil
+	})
+
+	return off
+}
+
+// groupDisables reports whether the media group of a list entry switches
+// what off; the group is the one with the entry's list.
+func groupDisables(k *libKind, id any, what string) bool {
+	list := database.Getdatarow[string](false, "SELECT listname FROM "+k.entryTable()+" WHERE id = ?", id)
+	off := false
+
+	config.RangeSettingsMedia(func(name string, media *config.MediaTypeConfig) error {
+		if !strings.HasPrefix(name, k.Prefix) {
+			return nil
+		}
+
+		for i := range media.Lists {
+			if strings.EqualFold(media.Lists[i].Name, list) && mediaDisables(media, what) {
+				off = true
+			}
+		}
+
+		return nil
+	})
+
+	return off
+}
+
+// fileDisables is groupDisables for a file of a play kind (movie, episode,
+// track, audiobook, ...).
+func fileDisables(playKind string, fileID uint64, what string) bool {
+	k := libKindByType(playEntryTypes[playKind])
+	if k == nil {
+		return false
+	}
+
+	return fileEntryDisables(k, fileID, what)
+}
+
+// fileEntryDisables is groupDisables for the entry a file of kind k belongs to.
+func fileEntryDisables(k *libKind, fileID uint64, what string) bool {
+	entry := database.Getdatarow[uint64](false, "SELECT "+k.FilesFK+" FROM "+k.Files+" WHERE id = ?", &fileID)
+
+	return entry != 0 && groupDisables(k, &entry, what)
+}
+
+// mayDownload: the account may download the entry's files.
+func (a *userAccess) mayDownload(k *libKind, id any) bool {
+	return a.CanDownload() && !groupDisables(k, id, groupDownload)
+}
+
+// mayShare: the account may create share links of the entry (they hand
+// out its files, so downloading must be allowed too).
+func (a *userAccess) mayShare(k *libKind, id any) bool {
+	return (a.Admin() || a.CanShare() && a.CanDownload()) &&
+		!groupDisables(k, id, groupShare) && !groupDisables(k, id, groupDownload)
 }

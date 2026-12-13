@@ -1,4 +1,4 @@
-package providers
+package providers_test
 
 import (
 	"context"
@@ -25,7 +25,7 @@ import (
 // These tests will attempt to actually submit downloads to your download clients.
 //
 // To run a specific test:
-//   go test -v -run TestQBittorrentDownload ./pkg/main/apiexternal_v2/providers
+//   GMD_LIVE_PROVIDER_TESTS=1 go test -v -run TestQBittorrentDownload ./apiexternal_v2/providers
 //
 
 // requireReachable skips a manual test when its download client isn't
@@ -43,11 +43,7 @@ func requireReachable(t *testing.T, host string, port int) {
 
 // TestQBittorrentDownload tests qBittorrent download submission
 func TestQBittorrentDownload(t *testing.T) {
-	if testing.Short() {
-		t.Skip(
-			"Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable",
-		)
-	}
+	requireLiveProviderTest(t)
 
 	// ========================================
 	// EDIT THESE PARAMETERS
@@ -134,11 +130,7 @@ func TestQBittorrentDownload(t *testing.T) {
 
 // TestDelugeDownload tests Deluge download submission
 func TestDelugeDownload(t *testing.T) {
-	if testing.Short() {
-		t.Skip(
-			"Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable",
-		)
-	}
+	requireLiveProviderTest(t)
 
 	// ========================================
 	// EDIT THESE PARAMETERS
@@ -222,11 +214,7 @@ func TestDelugeDownload(t *testing.T) {
 
 // TestTransmissionDownload tests Transmission download submission
 func TestTransmissionDownload(t *testing.T) {
-	if testing.Short() {
-		t.Skip(
-			"Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable",
-		)
-	}
+	requireLiveProviderTest(t)
 
 	// ========================================
 	// EDIT THESE PARAMETERS
@@ -380,11 +368,7 @@ func TestRTorrentDownload(t *testing.T) {
 
 // TestSABnzbdDownload tests SABnzbd download submission
 func TestSABnzbdDownload(t *testing.T) {
-	if testing.Short() {
-		t.Skip(
-			"Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable",
-		)
-	}
+	requireLiveProviderTest(t)
 
 	// ========================================
 	// EDIT THESE PARAMETERS
@@ -460,11 +444,7 @@ func TestSABnzbdDownload(t *testing.T) {
 
 // TestNZBGetDownload tests NZBGet download submission
 func TestNZBGetDownload(t *testing.T) {
-	if testing.Short() {
-		t.Skip(
-			"Manual test requiring a live local download-client instance - edit parameters below and run with -short=false to enable",
-		)
-	}
+	requireLiveProviderTest(t)
 
 	// ========================================
 	// EDIT THESE PARAMETERS

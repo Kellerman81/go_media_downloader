@@ -84,6 +84,30 @@ func LookupPlaces(ctx context.Context) {
 	}
 }
 
+// PlaceOf names a position set by hand like the scan does (cached per
+// ~1 km, Nominatim with photo_place_lookup osm); "" without a name.
+func PlaceOf(ctx context.Context, lat, lon float64) (place, country string) {
+	latKey, lonKey := placeKey(lat), placeKey(lon)
+	if g, cached := database.GetGeoPlace(latKey, lonKey); cached {
+		return g.Place, g.Country
+	}
+
+	if g := config.GetSettingsGeneral(); g == nil || g.PhotoPlaceLookup != "osm" {
+		return "", ""
+	}
+
+	place, country, err := nominatim.Place(ctx, float64(latKey)/100, float64(lonKey)/100, "")
+	if err != nil {
+		logger.Logtype("warn", 0).Err(err).Msg("Photos: place lookup failed")
+
+		return "", ""
+	}
+
+	database.SetGeoPlace(latKey, lonKey, place, country)
+
+	return place, country
+}
+
 func orNoPlace(s string) string {
 	if s == "" {
 		return noPlace

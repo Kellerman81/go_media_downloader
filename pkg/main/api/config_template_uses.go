@@ -25,10 +25,10 @@ var templateUseKinds = map[string]string{
 
 // templateUsePages are the config pages of the referring sections.
 var templateUsePages = map[string]string{
-	"media":   "/api/admin/config/media",
-	"quality": "/api/admin/config/quality",
-	"general": "/api/admin/config/general",
-	"export":  "/api/admin/config/export",
+	"media":   "/admin/config/media",
+	"quality": "/admin/config/quality",
+	"general": "/admin/config/general",
+	"export":  "/admin/config/export",
 }
 
 // templateUsesBadge is the entry header's count of uses ("unused": nothing

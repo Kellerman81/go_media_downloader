@@ -69,7 +69,7 @@ func renderIndexersConfigSections(
 					Type: "custom",
 					Value: renderConnectionTestControl(
 						csrfToken,
-						"/api/admin/indexers/test",
+						"/admin/indexers/test",
 						indexerTestFields,
 					),
 				},
@@ -256,9 +256,9 @@ func renderIndexersConfig(configv []config.IndexersConfig, csrfToken string) gom
 		Subtitle:       "Configure search indexers and sources for discovering and retrieving media content from various providers and trackers.",
 		Icon:           "search",
 		AddButtonText:  "Add Indexer",
-		AddEndpoint:    "/api/manage/indexers/form",
+		AddEndpoint:    "/admin/manage/indexers/form",
 		FormContainer:  "indexersContainer",
-		SubmitEndpoint: "/api/admin/config/indexer/update",
+		SubmitEndpoint: "/admin/config/indexer/update",
 	}
 
 	return renderGenericConfigSection(

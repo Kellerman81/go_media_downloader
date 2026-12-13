@@ -467,18 +467,22 @@ var (
 	VideoExtensions = []string{
 		".mkv", ".mp4", ".avi", ".wmv", ".mov", ".m4v", ".mpg", ".mpeg",
 		".ts", ".m2ts", ".webm", ".flv", ".vob", ".ogv", ".divx",
+		".3gp", ".asf", ".f4v", ".hevc", ".m2v", ".mjpeg", ".mts", ".mxf", ".rm", ".wtv",
 	}
 
 	// BookExtensions are common ebook file extensions.
 	BookExtensions = []string{
-		".epub", ".pdf", ".mobi", ".azw", ".azw3", ".fb2", ".lit",
+		".epub", ".pdf", ".mobi", ".azw", ".azw3", ".fb2", ".fbz", ".lit",
 		".djvu", ".cbz", ".cbr", ".txt", ".rtf", ".doc", ".docx",
+		".lrf", ".pdb", ".snb", ".odt", ".ott",
 	}
 
 	// AudioExtensions are common audio file extensions.
 	AudioExtensions = []string{
 		".mp3", ".flac", ".m4a", ".m4b", ".aac", ".ogg", ".opus",
 		".wav", ".wma", ".ape", ".alac", ".aiff", ".wv",
+		".ac3", ".amb", ".amr", ".au", ".caf", ".dts", ".ircam", ".m4r",
+		".mp2", ".oga", ".ra", ".sln", ".spx", ".tta", ".voc", ".w64",
 	}
 
 	// AudiobookExtensions are common audiobook file extensions.
@@ -488,7 +492,7 @@ var (
 
 	// LosslessAudioExtensions are lossless audio formats.
 	LosslessAudioExtensions = []string{
-		".flac", ".alac", ".wav", ".aiff", ".ape", ".wv",
+		".flac", ".alac", ".wav", ".aiff", ".ape", ".wv", ".tta", ".w64",
 	}
 )
 

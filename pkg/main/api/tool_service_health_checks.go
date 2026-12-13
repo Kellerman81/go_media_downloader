@@ -34,6 +34,8 @@ type ServiceInfo struct {
 	ResponseTime time.Duration
 	ErrorMessage string
 	Details      map[string]any
+	// Checks are the results of the detailed test, one line each.
+	Checks []string
 }
 
 // performServiceHealthCheck performs comprbnehensive service health checks.
@@ -66,6 +68,10 @@ func performServiceHealthCheck(
 	// record appends a single result and, when countable, folds it into the
 	// online/failed/total counters. Safe for concurrent callers.
 	record := func(service ServiceInfo, countable bool) {
+		if detailedTest && service.Status == "online" {
+			detailedServiceChecks(&service, httpTimeout)
+		}
+
 		mu.Lock()
 		defer mu.Unlock()
 
@@ -422,9 +428,9 @@ func checkIndexerServices(timeout time.Duration, _ int, _ bool) []ServiceInfo {
 			)
 			if resp, err := client.Do(testReq); err != nil {
 				service.Status = "timeout"
-				service.ErrorMessage = err.Error()
+				service.ErrorMessage = maskAPIKey(err.Error(), indexer.Apikey)
 			} else {
-				service.Details["test_url"] = testURL
+				service.Details["test_url"] = maskAPIKey(testURL, indexer.Apikey)
 				service.Details["status_code"] = resp.StatusCode
 
 				if resp.StatusCode >= 200 && resp.StatusCode < 400 {

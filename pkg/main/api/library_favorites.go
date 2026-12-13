@@ -132,7 +132,7 @@ func setFavorite(acc *userAccess, kind string, entry, item uint, on bool) error 
 }
 
 // HandleLibraryFavorite sets or clears a favorite of the Library
-// (/admin/library/playlists/favorite: kind, entry, item, on = 1|0).
+// (/library/playlists/favorite: kind, entry, item, on = 1|0).
 func HandleLibraryFavorite(c *gin.Context) {
 	entry, _ := strconv.ParseUint(c.PostForm("entry"), 10, 64)
 	item, _ := strconv.ParseUint(c.PostForm("item"), 10, 64)
@@ -202,7 +202,7 @@ func libFavoriteButton(kind string, entry, item uint, on, small bool) gomponents
 const favoriteJS = `
 function libFavorite(btn) {
 	var on = btn.dataset.on !== '1';
-	libPlaylistPost('/api/admin/library/playlists/favorite', { kind: btn.dataset.kind, entry: btn.dataset.entry, item: btn.dataset.item, on: on ? '1' : '0' })
+	libPlaylistPost('/library/playlists/favorite', { kind: btn.dataset.kind, entry: btn.dataset.entry, item: btn.dataset.item, on: on ? '1' : '0' })
 		.then(function () {
 			btn.dataset.on = on ? '1' : '0';
 			btn.classList.toggle('btn-danger', on);

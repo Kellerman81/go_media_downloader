@@ -244,14 +244,14 @@ var apiEndpointsGeneral = []apiEndpointDoc{
 }
 
 // apiEndpointsAdmin covers the session-cookie-authenticated browser admin
-// table routes (/api/admin/table/...), not the apikey-authenticated external
+// table routes (/admin/table/...), not the apikey-authenticated external
 // API the rest of this page tests - kept separate and out of the total count
 // below since it's a different auth mechanism entirely.
 var apiEndpointsAdmin = []apiEndpointDoc{
-	{"GET", "/api/admin", "Admin dashboard"},
-	{"POST", "/api/admin/table/{name}/insert", "Insert database record"},
-	{"POST", "/api/admin/table/{name}/update/{index}", "Update database record"},
-	{"POST", "/api/admin/table/{name}/delete/{index}", "Delete database record"},
+	{"GET", "/admin", "Admin dashboard"},
+	{"POST", "/admin/table/{name}/insert", "Insert database record"},
+	{"POST", "/admin/table/{name}/update/{index}", "Update database record"},
+	{"POST", "/admin/table/{name}/delete/{index}", "Delete database record"},
 }
 
 // renderAPITestingPage renders a comprehensive API testing interface.

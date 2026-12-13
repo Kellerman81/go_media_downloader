@@ -18,8 +18,8 @@ import (
 )
 
 // The Add Media page's Comics tab: search a series on Comic Vine and
-// AniList (/admin/search/comics) and add some of its comics to a list
-// (/admin/add/comic: numbers like "1-12, 15", the unit, the list).
+// AniList (/search/comics) and add some of its comics to a list
+// (/add/comic: numbers like "1-12, 15", the unit, the list).
 
 func comicMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 	lists := getMediaListsByType(acc, "comic")
@@ -88,7 +88,7 @@ function cmEsc(v) { var d = document.createElement('div'); d.textContent = v == 
 function cmSearch(f) {
 	var box = document.getElementById('cmResults');
 	box.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-	fetch('/api/admin/search/comics?' + new URLSearchParams({ q: f.q.value }), { credentials: 'same-origin' })
+	fetch('/search/comics?' + new URLSearchParams({ q: f.q.value }), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			if (!d.results || !d.results.length) { box.innerHTML = '<p class="text-muted small">' + cmEsc(_t('Nothing found.')) + '</p>'; return; }
@@ -115,7 +115,7 @@ function cmSearch(f) {
 						name: s.name, kind: s.kind, publisher: s.publisher || '', genres: s.genres || '', summary: s.summary || '', cover: s.cover || '',
 						year: String(s.year || 0), age: String(s.age), cv: s.cv || '', anilist: s.anilist || '', csrf_token: cmCsrf });
 					b.disabled = true;
-					fetch('/api/admin/add/comic', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': cmCsrf } })
+					fetch('/add/comic', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': cmCsrf } })
 						.then(function (x) { return x.json().then(function (d) { if (!x.ok) { throw new Error(d.error || ('HTTP ' + x.status)); } return d; }); })
 						.then(function (d) { b.innerHTML = '<i class="fa-solid fa-check me-1"></i>' + cmEsc(_tf('%d added', d.added)); })
 						.catch(function (e) { b.disabled = false; alert(e.message); });
@@ -127,7 +127,7 @@ function cmSearch(f) {
 	return false;
 }`
 
-// HandleComicSeriesSearch searches series (/admin/search/comics?q=).
+// HandleComicSeriesSearch searches series (/search/comics?q=).
 func HandleComicSeriesSearch(c *gin.Context) {
 	q := strings.TrimSpace(c.Query("q"))
 	if q == "" {
@@ -166,7 +166,7 @@ func HandleComicSeriesSearch(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"results": out})
 }
 
-// HandleAddComic adds comics of a series to a list (/admin/add/comic).
+// HandleAddComic adds comics of a series to a list (/add/comic).
 func HandleAddComic(c *gin.Context) {
 	listName := c.PostForm("comic_list")
 

@@ -79,7 +79,7 @@ func TestLibrarySuggestRow(t *testing.T) {
 		libSuggestRow(q, de, false),
 	); !strings.Contains(
 		b,
-		"/api/admin/library/suggest-row?group=movie_DE",
+		"/library/suggest-row?group=movie_DE",
 	) {
 		t.Fatalf("no button: %s", b)
 	}

@@ -70,7 +70,8 @@ func (d *downloadertype) downloadNzb() error {
 	// min_free_space_gb: nothing is downloaded for a full library drive.
 	if d.Cfgp != nil && len(d.Cfgp.Data) > 0 && d.Cfgp.Data[0].CfgPath != nil &&
 		d.Cfgp.Data[0].CfgPath.Path != "" {
-		if low, free := scanner.LowDiskSpace(d.Cfgp.Data[0].CfgPath.Path, 0); low {
+		path := d.Cfgp.Data[0].CfgPath
+		if low, free := scanner.LowDiskSpace(path.Path, 0, path.MinFreeSpaceGB); low {
 			logger.Logtype("warn", 0).
 				Str("path", d.Cfgp.Data[0].CfgPath.Path).
 				Int64("free", free).

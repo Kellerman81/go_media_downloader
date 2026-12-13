@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/utils"
@@ -71,6 +72,7 @@ type cacheCleanupResult struct {
 	Covers    int   `json:"covers"`
 	Subtitles int   `json:"subtitles"`
 	Temp      int   `json:"temp"`
+	Aged      int   `json:"aged"` // files past their folder's cache_keep_days
 	Bytes     int64 `json:"bytes"`
 }
 
@@ -85,11 +87,13 @@ func CleanupFileCache(ctx context.Context) (cacheCleanupResult, error) {
 	err := cleanupSubs(ctx, &res)
 
 	cleanupSprites(ctx, &res)
+	cleanupAged(ctx, &res, time.Now())
 
 	logger.Logtype("info", 0).
 		Int("covers", res.Covers).
 		Int("subtitles", res.Subtitles).
 		Int("temp", res.Temp).
+		Int("aged", res.Aged).
 		Int64("bytes", res.Bytes).
 		Msg("File cache cleanup finished")
 
@@ -223,6 +227,34 @@ func cleanupCovers(ctx context.Context, res *cacheCleanupResult) error {
 		}
 	}
 
+	// Chosen covers of entries that are gone.
+	chosen, _ := os.ReadDir(coverChosenDir())
+	for _, e := range chosen {
+		kind, id, ok := parseCoverName(e.Name())
+		set, loaded := owners[kind]
+		if !ok || e.IsDir() || skip[kind] {
+			continue
+		}
+
+		if _, known := coverOwners[kind]; !known {
+			continue
+		}
+
+		if !loaded {
+			if set, ok = coverOwnerIDs(kind); !ok {
+				skip[kind] = true
+				continue
+			}
+
+			owners[kind] = set
+		}
+
+		info, err := e.Info()
+		if _, used := set[id]; !used && err == nil && removeCached(filepath.Join(coverChosenDir(), e.Name()), info, res) {
+			res.Covers++
+		}
+	}
+
 	return nil
 }
 
@@ -349,4 +381,66 @@ func subCurrentPrefix(key, src string) string {
 	}
 
 	return key + "-" + strconv.FormatInt(st.ModTime().UnixNano(), 10) + "-"
+}
+
+// cacheKeepDays are the days of cache_keep_days by folder key; entries
+// without a positive number are left out.
+func cacheKeepDays() map[string]int {
+	out := map[string]int{}
+
+	for _, entry := range config.GetSettingsGeneral().CacheKeepDays {
+		key, value, ok := strings.Cut(entry, "=")
+		if n, err := strconv.Atoi(strings.TrimSpace(value)); ok && err == nil && n > 0 {
+			out[strings.ToLower(strings.TrimSpace(key))] = n
+		}
+	}
+
+	return out
+}
+
+// cleanupAged removes the files of the cache folders with a retention
+// (cache_keep_days) that were made longer ago, leaving kept subfolders.
+func cleanupAged(ctx context.Context, res *cacheCleanupResult, now time.Time) {
+	days := cacheKeepDays()
+	if len(days) == 0 {
+		return
+	}
+
+	cd := currentCacheDirs()
+
+	entries, err := os.ReadDir(cd.root)
+	if err != nil {
+		return
+	}
+
+	for _, e := range entries {
+		f, known := cd.folderOf(e.Name())
+		if !e.IsDir() || !known || f.key == "" || days[f.key] == 0 {
+			continue
+		}
+
+		root := filepath.Join(cd.root, e.Name())
+		cutoff := now.AddDate(0, 0, -days[f.key])
+
+		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if err != nil || ctx.Err() != nil {
+				return ctx.Err()
+			}
+
+			if d.IsDir() {
+				if filepath.Dir(path) == root && logger.SlicesContainsI(f.keep, d.Name()) {
+					return filepath.SkipDir
+				}
+
+				return nil
+			}
+
+			if info, err := d.Info(); err == nil && info.Mode().IsRegular() && info.ModTime().Before(cutoff) &&
+				removeCached(path, info, res) {
+				res.Aged++
+			}
+
+			return nil
+		})
+	}
 }

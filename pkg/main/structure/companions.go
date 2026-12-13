@@ -132,11 +132,12 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 	}
 
 	opts := scanner.MoveFileOptions{
-		UseBufferCopy: config.GetSettingsGeneral().UseFileBufferCopy,
-		Chmod:         s.targetpathCfg.SetChmod,
-		ChmodFolder:   s.targetpathCfg.SetChmodFolder,
-		UseOther:      true,
-		MediaType:     s.Cfgp.IsType,
+		UseBufferCopy:  config.GetSettingsGeneral().UseFileBufferCopy,
+		Chmod:          s.targetpathCfg.SetChmod,
+		ChmodFolder:    s.targetpathCfg.SetChmodFolder,
+		MinFreeSpaceGB: s.targetpathCfg.MinFreeSpaceGB,
+		UseOther:       true,
+		MediaType:      s.Cfgp.IsType,
 	}
 
 	for _, f := range files {

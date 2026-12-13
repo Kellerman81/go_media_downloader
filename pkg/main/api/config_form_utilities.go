@@ -78,7 +78,7 @@ func createFormField(
 
 	case "number":
 		baseAttrs := []gomponents.Node{
-			html.Type(fieldTypeText),
+			html.Type("number"),
 			html.Name(name),
 			html.Class(ClassFormControl),
 			html.Value(value),
@@ -316,7 +316,7 @@ func createFormSubmitGroup(text, target, endpoint, csrfToken string) gomponents.
 				html.Title(
 					"Looks for broken references, missing folders and programs, missing keys, ... in the saved configuration",
 				),
-				hx.Post("/api/admin/config-check"),
+				hx.Post("/admin/config-check"),
 				gomponents.Attr("hx-params", "none"),
 				hx.Headers(wizardCSRFHeader(csrfToken)),
 				hx.Target("#configCheckInline"),
@@ -326,7 +326,7 @@ func createFormSubmitGroup(text, target, endpoint, csrfToken string) gomponents.
 			),
 			html.A(
 				html.Class("btn btn-link"),
-				html.Href("/api/admin/config-check"),
+				html.Href("/admin/config-check"),
 				gomponents.Text("Config Check page"),
 			),
 		),
@@ -683,10 +683,10 @@ func helperToolScript() gomponents.Node {
 const helperToolJS = `
 (function () {
 	var tools = {
-		naming: { url: '/api/admin/naming-generator', title: 'Naming Generator', result: 'ngTemplate' },
-		notification: { url: '/api/admin/naming-generator', title: 'Naming Generator: notification template', result: 'ngTemplate' },
-		cron: { url: '/api/admin/crongen', title: 'Cron Expression Generator', result: 'cronExpression' },
-		regex: { url: '/api/admin/regex-tester', title: 'Regex Tester', result: 'rtPattern' }
+		naming: { url: '/admin/naming-generator', title: 'Naming Generator', result: 'ngTemplate' },
+		notification: { url: '/admin/naming-generator', title: 'Naming Generator: notification template', result: 'ngTemplate' },
+		cron: { url: '/admin/crongen', title: 'Cron Expression Generator', result: 'cronExpression' },
+		regex: { url: '/admin/regex-tester', title: 'Regex Tester', result: 'rtPattern' }
 	};
 	// The naming field sits in media_main_<type>_<index>, notifications in
 	// media_<type>_<index>_notification_<n>.
@@ -762,7 +762,7 @@ const helperToolJS = `
 	// runs onSaved (the quality page refreshes its Reorder Rules from it).
 	window.openPriorityEditor = function (profile, onSaved) {
 		var el = modal(), apply = el.querySelector('#helperToolApply'), close = el.querySelector('.modal-footer [data-bs-dismiss]');
-		var url = '/api/admin/quality-priorities?profile=' + encodeURIComponent(profile);
+		var url = '/admin/quality-priorities?profile=' + encodeURIComponent(profile);
 		el.querySelector('#helperToolTitle').textContent = 'Quality priorities: ' + profile;
 		el.querySelector('#helperToolField').textContent = 'Drag into the wanted order, Generate Rules, then save them in the editor.';
 		el.querySelector('#helperToolTab').href = url;

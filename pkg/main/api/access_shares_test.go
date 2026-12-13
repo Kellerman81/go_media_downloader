@@ -93,6 +93,12 @@ func TestAccountSharesMovies(t *testing.T) {
 	kids := shareAccess(t, "kids", nil, [3]string{"movie_EN", "list", "EN Kids"})
 	none := shareAccess(t, "none", nil, [3]string{"serie_DE", "genre", "Drama"})
 
+	if err := database.ExecNErr("update dbmovies set vote_average = id * 2"); err != nil { // 2, 4, 6, 8, 10
+		t.Fatal(err)
+	}
+
+	rated := shareAccess(t, "rated", nil, [3]string{"movie_EN", "rating", "5-8"}, [3]string{"movie_EN", "rating", "-2,5"})
+
 	for _, tc := range []struct {
 		acc  *userAccess
 		want []int
@@ -100,6 +106,7 @@ func TestAccountSharesMovies(t *testing.T) {
 		{whole, []int{1, 2, 3, 4, 5}},
 		{anim, []int{1, 2}}, // Animation and 1990-2005: not Alien, Up (2009), Cars (2006)
 		{kids, []int{5}},
+		{rated, []int{1, 3, 4}}, // ranges are alternatives: 2 (up to 2.5), 6 and 8
 		{none, nil},
 	} {
 		if got := visibleMovies(tc.acc); !slices.Equal(got, tc.want) {

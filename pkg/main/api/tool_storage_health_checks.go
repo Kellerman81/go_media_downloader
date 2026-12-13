@@ -187,6 +187,23 @@ func getConfiguredMediaPaths() []string {
 		return nil
 	})
 
+	// The picture and game groups aren't media groups of RangeSettingsMedia.
+	for _, groups := range [][]config.MediaTypeConfig{config.GetSettingsPictureAll(), config.GetSettingsGameAll()} {
+		for i := range groups {
+			for _, d := range groups[i].Data {
+				if d.CfgPath != nil {
+					addPath(d.CfgPath.Path)
+				}
+			}
+
+			for _, d := range groups[i].DataImport {
+				if d.CfgPath != nil {
+					addPath(d.CfgPath.Path)
+				}
+			}
+		}
+	}
+
 	return uniquePaths
 }
 

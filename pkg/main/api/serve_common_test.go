@@ -48,11 +48,12 @@ func clientTestData(t *testing.T) *clientFixture {
 	}}
 	cfg.General = config.GeneralConfig{
 		AppsSettings: config.AppsSettings{
-			ServeWebDAV:   true,
-			ServeJellyfin: true,
-			ServeSubsonic: true,
-			ServeOPDS:     true,
-			ServeDLNA:     true,
+			ServeWebDAV:         true,
+			ServeJellyfin:       true,
+			ServeSubsonic:       true,
+			ServeAudiobookshelf: true,
+			ServeOPDS:           true,
+			ServeDLNA:           true,
 		},
 		ServerSettings: config.ServerSettings{WebAPIKey: "adminpass"},
 	}
@@ -327,10 +328,10 @@ func TestRenderAccountApps(t *testing.T) {
 	clientTestData(t)
 
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	c.Request = httptest.NewRequest(http.MethodGet, "http://media.example/api/admin/account", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "http://media.example/account", nil)
 
 	out := renderComponentToString(renderAccountApps(c, adminAccess))
-	for _, want := range []string{"http://media.example/jellyfin", "http://media.example/dav", "http://media.example/subsonic", "http://media.example/opds", "DLNA"} {
+	for _, want := range []string{"http://media.example/jellyfin", "http://media.example/dav", "http://media.example/subsonic", "http://media.example/audiobookshelf", "http://media.example/opds", "DLNA"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %s: %s", want, out)
 		}

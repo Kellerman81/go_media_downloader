@@ -257,7 +257,7 @@ func renderPathCheckControl(csrfToken, fieldName string) gomponents.Node {
 			gomponents.Text("Check Path"),
 			hx.Target("next span"),
 			hx.Swap("innerHTML"),
-			hx.Post("/api/admin/paths/check"),
+			hx.Post("/admin/paths/check"),
 			hx.Vals(
 				`js:{path: (document.querySelector('[name=' + CSS.escape(`+string(
 					fieldNameJSON,
@@ -265,15 +265,6 @@ func renderPathCheckControl(csrfToken, fieldName string) gomponents.Node {
 			),
 			hx.Headers(wizardCSRFHeader(csrfToken)),
 		),
-		// Optional to typing the path: pick it in a folder browser.
-		html.Button(
-			html.Class("btn btn-sm btn-outline-secondary"),
-			html.Type("button"),
-			gomponents.Attr("onclick", "gmdPathBrowse("+string(fieldNameJSON)+")"),
-			html.I(html.Class("fa-solid fa-folder-tree me-1")),
-			gomponents.Text("Browse…"),
-		),
-		html.Script(html.Src("/static/js/path-browser.js")),
 		html.Span(),
 	)
 }

@@ -67,8 +67,8 @@ const (
 	FieldTypeArray    = "array"
 
 	// APIAdminFeedParse is the URL path for the admin feed parse endpoint.
-	APIAdminFeedParse       = "/api/admin/feedparse"
-	APIAdminFolderStructure = "/api/admin/folderstructure"
+	APIAdminFeedParse       = "/admin/feedparse"
+	APIAdminFolderStructure = "/admin/folderstructure"
 
 	// DefaultLimit is the default pagination limit value (0 means no limit).
 	DefaultLimit             = 0
@@ -221,6 +221,8 @@ type RenderConfigOptions struct {
 	SubmitEndpoint string
 	// TypeFilter shows "Show settings for": fields of other media types hide.
 	TypeFilter bool
+	// Extra goes below the filters (more filters of the page).
+	Extra gomponents.Node
 }
 
 // formRowIndexes returns the distinct numeric row indexes n of form keys
@@ -438,6 +440,7 @@ func createListsConfig(index string, c *gin.Context) (config.ListsConfig, error)
 		SetFloat32(&cfg.MinRating, "MinRating").
 		SetBool(&cfg.RemoveFromList, "RemoveFromList").
 		SetBool(&cfg.SkipEmptySize, "SkipEmptySize").
+		SetString(&cfg.UserAgent, "UserAgent").
 		SetString(&cfg.PlexServerURL, "PlexServerURL").
 		SetString(&cfg.PlexToken, "PlexToken").
 		SetString(&cfg.PlexUsername, "PlexUsername").
@@ -497,7 +500,13 @@ func createListsConfig(index string, c *gin.Context) (config.ListsConfig, error)
 		SetString(&cfg.ChartArtistAttribute, "ChartArtistAttribute").
 		SetString(&cfg.ChartDefaultArtist, "ChartDefaultArtist").
 		SetString(&cfg.ChartDateURLPattern, "ChartDateURLPattern").
-		SetString(&cfg.ChartDateFormat, "ChartDateFormat")
+		SetString(&cfg.ChartDateFormat, "ChartDateFormat").
+		// Mapped RSS feed
+		SetString(&cfg.RSSTitleField, "RSSTitleField").
+		SetString(&cfg.RSSTitleRegex, "RSSTitleRegex").
+		SetString(&cfg.RSSYearField, "RSSYearField").
+		SetString(&cfg.RSSImdbField, "RSSImdbField").
+		SetString(&cfg.RSSTvdbField, "RSSTvdbField")
 
 	return cfg, builder.Err()
 }
@@ -581,6 +590,7 @@ func createPathsConfig(index string, c *gin.Context) (config.PathsConfig, error)
 		SetInt(&cfg.MaxSize, "MaxSize").
 		SetInt(&cfg.MinSize, "MinSize").
 		SetInt(&cfg.MinVideoSize, "MinVideoSize").
+		SetUint16(&cfg.MinFreeSpaceGB, "MinFreeSpaceGB").
 		SetInt(&cfg.CleanupsizeMB, "CleanupsizeMB").
 		SetInt(&cfg.UpgradeScanInterval, "UpgradeScanInterval").
 		SetInt(&cfg.MissingScanInterval, "MissingScanInterval").
@@ -860,127 +870,154 @@ func saveQualityConfigs(configs []config.QualityConfig) error {
 }
 
 // createSchedulerConfig creates a SchedulerConfig from form data.
-func createSchedulerConfig(index string, c *gin.Context) config.SchedulerConfig {
-	prefix := "scheduler"
+func createSchedulerConfig(index string, c *gin.Context) (config.SchedulerConfig, error) {
+	const prefix = "scheduler"
+	var validation error
+	interval := func(name string) string {
+		unit, submitted := c.GetPostForm(prefix + "_" + index + "_" + name + "_unit")
+		if !submitted {
+			return getFormField(c, prefix, index, name)
+		}
+		if unit == "custom" {
+			return getFormField(c, prefix, index, name+"_custom")
+		}
+
+		amount := getFormField(c, prefix, index, name+"_amount")
+		if unit == "" {
+			return ""
+		}
+		if amount == "" {
+			// A form opened before the upgrade may still submit the old custom field.
+			return getFormField(c, prefix, index, name)
+		}
+		if number, err := strconv.ParseFloat(amount, 64); err == nil && number == 0 {
+			return ""
+		}
+		if !validSchedulerInterval(amount, unit) {
+			validation = errors.Join(validation, errors.New(tf("%s: enter a positive interval in minutes, hours or whole days", name)))
+		}
+
+		return amount + unit
+	}
 
 	addConfig := config.SchedulerConfig{
 		Name: getFormField(c, prefix, index, "Name"),
 	}
 
 	// Update interval fields
-	if val := getFormField(c, prefix, index, "IntervalImdb"); val != "" {
+	if val := interval("IntervalImdb"); val != "" {
 		addConfig.IntervalImdb = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFeeds"); val != "" {
+	if val := interval("IntervalFeeds"); val != "" {
 		addConfig.IntervalFeeds = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFeedsRefreshSeries"); val != "" {
+	if val := interval("IntervalFeedsRefreshSeries"); val != "" {
 		addConfig.IntervalFeedsRefreshSeries = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFeedsRefreshMovies"); val != "" {
+	if val := interval("IntervalFeedsRefreshMovies"); val != "" {
 		addConfig.IntervalFeedsRefreshMovies = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFeedsRefreshSeriesFull"); val != "" {
+	if val := interval("IntervalFeedsRefreshSeriesFull"); val != "" {
 		addConfig.IntervalFeedsRefreshSeriesFull = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFeedsRefreshMoviesFull"); val != "" {
+	if val := interval("IntervalFeedsRefreshMoviesFull"); val != "" {
 		addConfig.IntervalFeedsRefreshMoviesFull = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFeedsRefreshBooks"); val != "" {
+	if val := interval("IntervalFeedsRefreshBooks"); val != "" {
 		addConfig.IntervalFeedsRefreshBooks = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFeedsRefreshBooksFull"); val != "" {
+	if val := interval("IntervalFeedsRefreshBooksFull"); val != "" {
 		addConfig.IntervalFeedsRefreshBooksFull = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFeedsRefreshAudiobooks"); val != "" {
+	if val := interval("IntervalFeedsRefreshAudiobooks"); val != "" {
 		addConfig.IntervalFeedsRefreshAudiobooks = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFeedsRefreshAudiobooksFull"); val != "" {
+	if val := interval("IntervalFeedsRefreshAudiobooksFull"); val != "" {
 		addConfig.IntervalFeedsRefreshAudiobooksFull = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFeedsRefreshMusic"); val != "" {
+	if val := interval("IntervalFeedsRefreshMusic"); val != "" {
 		addConfig.IntervalFeedsRefreshMusic = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFeedsRefreshMusicFull"); val != "" {
+	if val := interval("IntervalFeedsRefreshMusicFull"); val != "" {
 		addConfig.IntervalFeedsRefreshMusicFull = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerMissing"); val != "" {
+	if val := interval("IntervalIndexerMissing"); val != "" {
 		addConfig.IntervalIndexerMissing = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerUpgrade"); val != "" {
+	if val := interval("IntervalIndexerUpgrade"); val != "" {
 		addConfig.IntervalIndexerUpgrade = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerMissingFull"); val != "" {
+	if val := interval("IntervalIndexerMissingFull"); val != "" {
 		addConfig.IntervalIndexerMissingFull = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerUpgradeFull"); val != "" {
+	if val := interval("IntervalIndexerUpgradeFull"); val != "" {
 		addConfig.IntervalIndexerUpgradeFull = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerMissingTitle"); val != "" {
+	if val := interval("IntervalIndexerMissingTitle"); val != "" {
 		addConfig.IntervalIndexerMissingTitle = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerUpgradeTitle"); val != "" {
+	if val := interval("IntervalIndexerUpgradeTitle"); val != "" {
 		addConfig.IntervalIndexerUpgradeTitle = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerMissingFullTitle"); val != "" {
+	if val := interval("IntervalIndexerMissingFullTitle"); val != "" {
 		addConfig.IntervalIndexerMissingFullTitle = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerUpgradeFullTitle"); val != "" {
+	if val := interval("IntervalIndexerUpgradeFullTitle"); val != "" {
 		addConfig.IntervalIndexerUpgradeFullTitle = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerRss"); val != "" {
+	if val := interval("IntervalIndexerRss"); val != "" {
 		addConfig.IntervalIndexerRss = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalScanData"); val != "" {
+	if val := interval("IntervalScanData"); val != "" {
 		addConfig.IntervalScanData = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalScanDataMissing"); val != "" {
+	if val := interval("IntervalScanDataMissing"); val != "" {
 		addConfig.IntervalScanDataMissing = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalScanDataFlags"); val != "" {
+	if val := interval("IntervalScanDataFlags"); val != "" {
 		addConfig.IntervalScanDataFlags = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalScanDataimport"); val != "" {
+	if val := interval("IntervalScanDataimport"); val != "" {
 		addConfig.IntervalScanDataimport = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalDatabaseBackup"); val != "" {
+	if val := interval("IntervalDatabaseBackup"); val != "" {
 		addConfig.IntervalDatabaseBackup = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalDatabaseCheck"); val != "" {
+	if val := interval("IntervalDatabaseCheck"); val != "" {
 		addConfig.IntervalDatabaseCheck = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerRssSeasons"); val != "" {
+	if val := interval("IntervalIndexerRssSeasons"); val != "" {
 		addConfig.IntervalIndexerRssSeasons = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerRssSeasonsAll"); val != "" {
+	if val := interval("IntervalIndexerRssSeasonsAll"); val != "" {
 		addConfig.IntervalIndexerRssSeasonsAll = val
 	}
 
@@ -1102,11 +1139,11 @@ func createSchedulerConfig(index string, c *gin.Context) config.SchedulerConfig 
 	}
 
 	// Artist/author RSS scheduling (music, books, audiobooks)
-	if val := getFormField(c, prefix, index, "IntervalIndexerRssArtists"); val != "" {
+	if val := interval("IntervalIndexerRssArtists"); val != "" {
 		addConfig.IntervalIndexerRssArtists = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerRssArtistsUpgrade"); val != "" {
+	if val := interval("IntervalIndexerRssArtistsUpgrade"); val != "" {
 		addConfig.IntervalIndexerRssArtistsUpgrade = val
 	}
 
@@ -1118,11 +1155,11 @@ func createSchedulerConfig(index string, c *gin.Context) config.SchedulerConfig 
 		addConfig.CronIndexerRssArtistsUpgrade = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerRssAuthors"); val != "" {
+	if val := interval("IntervalIndexerRssAuthors"); val != "" {
 		addConfig.IntervalIndexerRssAuthors = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalIndexerRssAuthorsUpgrade"); val != "" {
+	if val := interval("IntervalIndexerRssAuthorsUpgrade"); val != "" {
 		addConfig.IntervalIndexerRssAuthorsUpgrade = val
 	}
 
@@ -1135,11 +1172,11 @@ func createSchedulerConfig(index string, c *gin.Context) config.SchedulerConfig 
 	}
 
 	// Cache refresh scheduling
-	if val := getFormField(c, prefix, index, "IntervalCacheRefresh"); val != "" {
+	if val := interval("IntervalCacheRefresh"); val != "" {
 		addConfig.IntervalCacheRefresh = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalDownloadCheck"); val != "" {
+	if val := interval("IntervalDownloadCheck"); val != "" {
 		addConfig.IntervalDownloadCheck = val
 	}
 
@@ -1151,7 +1188,7 @@ func createSchedulerConfig(index string, c *gin.Context) config.SchedulerConfig 
 		addConfig.CronCacheRefresh = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalMovieCollections"); val != "" {
+	if val := interval("IntervalMovieCollections"); val != "" {
 		addConfig.IntervalMovieCollections = val
 	}
 
@@ -1159,7 +1196,7 @@ func createSchedulerConfig(index string, c *gin.Context) config.SchedulerConfig 
 		addConfig.CronMovieCollections = val
 	}
 
-	if val := getFormField(c, prefix, index, "IntervalFileCacheCleanup"); val != "" {
+	if val := interval("IntervalFileCacheCleanup"); val != "" {
 		addConfig.IntervalFileCacheCleanup = val
 	}
 
@@ -1167,7 +1204,7 @@ func createSchedulerConfig(index string, c *gin.Context) config.SchedulerConfig 
 		addConfig.CronFileCacheCleanup = val
 	}
 
-	return addConfig
+	return addConfig, validation
 }
 
 // saveSchedulerConfigs saves scheduler configurations.

@@ -512,7 +512,12 @@ func FaceImage(ctx context.Context, f *database.PictureFace) (string, error) {
 		return "", err
 	}
 
-	tmp := out + ".part.webp"
+	dir, err := os.MkdirTemp(filepath.Dir(out), ".face-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	tmp := filepath.Join(dir, "preview.webp")
 	chain := fmt.Sprintf(
 		"crop=iw*%.4f:ih*%.4f:iw*%.4f:ih*%.4f,scale=160:160:force_original_aspect_ratio=increase,crop=160:160",
 		x2-x1,
@@ -527,8 +532,6 @@ func FaceImage(ctx context.Context, f *database.PictureFace) (string, error) {
 		chain,
 		[]string{"-c:v", "libwebp", "-quality", "80", tmp},
 	); err != nil {
-		os.Remove(tmp)
-
 		return "", err
 	}
 

@@ -77,3 +77,47 @@ func Place(ctx context.Context, lat, lon float64, lang string) (place, country s
 
 	return "", strings.TrimSpace(a.Country), nil
 }
+
+// Hit is a place of a search.
+type Hit struct {
+	Name     string  `json:"name"`
+	Lat      float64 `json:"lat"`
+	Lon      float64 `json:"lon"`
+	Category string  `json:"category,omitempty"`
+}
+
+// Search finds places by name (a town, an address, a sight), best first,
+// at most limit.
+func Search(ctx context.Context, query, lang string, limit int) ([]Hit, error) {
+	q := url.Values{
+		"format": {"jsonv2"},
+		"q":      {query},
+		"limit":  {strconv.Itoa(limit)},
+	}
+	if lang != "" {
+		q.Set("accept-language", lang)
+	}
+
+	var rows []struct {
+		DisplayName string `json:"display_name"`
+		Lat         string `json:"lat"`
+		Lon         string `json:"lon"`
+		Category    string `json:"category"`
+		Type        string `json:"type"`
+	}
+
+	if err := client().MakeRequest(ctx, "GET", "/search?"+q.Encode(), nil, &rows, nil); err != nil {
+		return nil, err
+	}
+
+	hits := make([]Hit, 0, len(rows))
+	for _, r := range rows {
+		lat, err1 := strconv.ParseFloat(r.Lat, 64)
+		lon, err2 := strconv.ParseFloat(r.Lon, 64)
+		if err1 == nil && err2 == nil {
+			hits = append(hits, Hit{Name: r.DisplayName, Lat: lat, Lon: lon, Category: r.Type})
+		}
+	}
+
+	return hits, nil
+}

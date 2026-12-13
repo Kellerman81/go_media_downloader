@@ -2,6 +2,7 @@ package base
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -40,6 +41,22 @@ type CircuitBreaker struct {
 	firstOpenTime    time.Time // When circuit first opened (for max open time tracking)
 	halfOpenSuccess  int
 	halfOpenAttempts int
+
+	// announced: BreakerHook was told the breaker opened and not yet that
+	// the client works again (a forced reset after MaxOpenTime is no
+	// recovery, the next success is).
+	announced bool
+}
+
+// BreakerHook, when set, is told when a client's breaker opens (requests
+// paused after failures; once per outage) and when a request succeeds again
+// after that. It runs outside the breaker's lock.
+var BreakerHook atomic.Pointer[func(client string, open bool)]
+
+func (cb *CircuitBreaker) notify(open bool) {
+	if h := BreakerHook.Load(); h != nil {
+		(*h)(cb.clientName, open)
+	}
 }
 
 // NewCircuitBreaker creates a new circuit breaker.
@@ -190,6 +207,14 @@ func (cb *CircuitBreaker) ReleaseProbe() {
 
 // RecordSuccess records a successful request.
 func (cb *CircuitBreaker) RecordSuccess() {
+	if cb.recordSuccess() {
+		cb.notify(false)
+	}
+}
+
+// recordSuccess is RecordSuccess; true when the client works again after an
+// announced outage.
+func (cb *CircuitBreaker) recordSuccess() bool {
 	cb.mu.Lock()
 	defer cb.mu.Unlock()
 
@@ -213,11 +238,27 @@ func (cb *CircuitBreaker) RecordSuccess() {
 
 	default:
 		// StateOpen: success while open has no effect
+		return false
 	}
+
+	recovered := cb.announced && cb.state == StateClosed
+	if recovered {
+		cb.announced = false
+	}
+
+	return recovered
 }
 
 // RecordFailure records a failed request.
 func (cb *CircuitBreaker) RecordFailure() {
+	if cb.recordFailure() {
+		cb.notify(true)
+	}
+}
+
+// recordFailure is RecordFailure; true when the breaker opened for a new
+// outage.
+func (cb *CircuitBreaker) recordFailure() bool {
 	cb.mu.Lock()
 	defer cb.mu.Unlock()
 
@@ -243,6 +284,13 @@ func (cb *CircuitBreaker) RecordFailure() {
 	default:
 		// StateOpen: circuit already open, failures tracked but no state change
 	}
+
+	opened := cb.state == StateOpen && !cb.announced
+	if opened {
+		cb.announced = true
+	}
+
+	return opened
 }
 
 // GetState returns the current circuit breaker state.

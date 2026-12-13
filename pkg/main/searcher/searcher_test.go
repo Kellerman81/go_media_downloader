@@ -13,7 +13,11 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/mocktest"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/parser"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -438,5 +442,155 @@ func TestPreferProtocol(t *testing.T) {
 
 	if none[0].NZB.Title != "t" {
 		t.Error("reordered without prefer_protocol")
+	}
+}
+
+// TestMediaSearchThroughMock runs one search the whole way: the indexer
+// query (the mock's Newznab), parsing and filtering its releases by the
+// quality profile, and the download to the client (the mock's SABnzbd).
+func TestMediaSearchThroughMock(t *testing.T) {
+	mocktest.Run(t, func(mockURL string) {
+		useTestDB(t)
+
+		if n := database.Getdatarow[int](false, "select count() from qualities"); n == 0 {
+			t.Fatal("the test database has no qualities")
+		}
+
+		old := config.Configfile
+		config.Configfile = filepath.Join(t.TempDir(), "config.toml")
+		t.Cleanup(func() { config.Configfile = old })
+
+		nzbDir := t.TempDir()
+		cfg := config.MainConfig{}
+		cfg.General.WorkerFiles, cfg.General.WorkerParse, cfg.General.WorkerSearch = 1, 1, 1
+		cfg.Indexers = []config.IndexersConfig{{
+			Name: "MockNZB", IndexerType: "newznab", URL: "http://indexer.mock", Apikey: "mock", Enabled: true,
+		}}
+		cfg.Downloader = []config.DownloaderConfig{{
+			Name: "MockSABnzbd", DlType: "sabnzbd", Hostname: "sabnzbd.mock", Port: 8080, Password: "mock", Enabled: true,
+		}}
+		cfg.Regex = []config.RegexConfig{{Name: "R"}}
+		cfg.Lists = []config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "listA"}}}
+		cfg.Paths = []config.PathsConfig{{Name: "alpha"}, {Name: "nzb", Path: nzbDir}}
+		cfg.Quality = []config.QualityConfig{{
+			Name:                     "HD",
+			WantedResolution:         []string{"1080p"},
+			WantedQuality:            []string{"webdl", "bluray"},
+			UseForPriorityResolution: true,
+			UseForPriorityQuality:    true,
+			Indexer: []config.QualityIndexerConfig{{
+				TemplateIndexer: "MockNZB", TemplateDownloader: "MockSABnzbd", TemplatePathNzb: "nzb", TemplateRegex: "R",
+				CategoryDownloader: "movies", CategoriesIndexer: "2000",
+			}},
+		}}
+		cfg.Scheduler = []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}}
+		cfg.Media.Movies = []config.MediaTypeConfig{{
+			Name: "EN", TemplateQuality: "HD", TemplateScheduler: "Default",
+			Data:  []config.MediaDataConfig{{TemplatePath: "alpha"}},
+			Lists: []config.MediaListsConfig{{Name: "EN List", TemplateList: "listA", TemplateQuality: "HD", Enabled: true}},
+		}}
+
+		b, err := toml.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(config.Configfile, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := config.Loadallsettings(true); err != nil {
+			t.Fatal(err)
+		}
+
+		parser.ReloadQualities()
+		providers.ReloadClientProviders()
+		worker.InitWorkerPools(1, 1, 1, 1, 1, 1)
+		t.Cleanup(worker.CloseWorkerPools)
+		Init()
+
+		for _, q := range []string{
+			"insert into dbmovies (id, title, year, imdb_id, moviedb_id) values (1, 'The Mock Heist', 2021, 'tt7700001', 770001)",
+			"insert into movies (id, dbmovie_id, listname, missing, quality_profile) values (1, 1, 'EN List', 1, 'HD')",
+		} {
+			if err := database.ExecNErr(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		cfgp := config.GetSettingsMedia("movie_EN")
+		s := NewSearcher(cfgp, nil, "", nil)
+		t.Cleanup(s.Close)
+
+		if err := s.MediaSearch(t.Context(), cfgp, 1, false, false, false); err != nil {
+			t.Fatal(err)
+		}
+
+		if len(s.Accepted) == 0 {
+			reasons := make([]string, 0, len(s.Denied))
+			for _, d := range s.Denied {
+				reasons = append(reasons, d.NZB.Title+": "+d.Reason+" "+d.AdditionalReasonStr)
+			}
+
+			t.Fatalf("no release accepted; denied:\n%s", strings.Join(reasons, "\n"))
+		}
+
+		for _, a := range s.Accepted {
+			if !strings.Contains(a.NZB.Title, "1080p") || strings.Contains(a.NZB.Title, "German") {
+				t.Errorf("accepted %q against the profile (1080p WEB-DL or BluRay)", a.NZB.Title)
+			}
+		}
+
+		s.Download()
+
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+
+		for {
+			var downloads []struct {
+				Client, Name, Category string
+			}
+			mocktest.GetJSON(t, ctx, mockURL, "/_mock/downloads", &downloads)
+
+			if len(downloads) > 0 {
+				if downloads[0].Client != "sabnzbd" || !strings.HasPrefix(downloads[0].Name, "The.Mock.Heist.2021.1080p") ||
+					downloads[0].Category != "movies" {
+					t.Fatalf("download: %+v", downloads[0])
+				}
+
+				break
+			}
+
+			select {
+			case <-ctx.Done():
+				t.Fatal("nothing reached the download client")
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+
+		if n := database.Getdatarow[int](false, "select count() from movie_histories where movie_id = 1"); n != 1 {
+			t.Errorf("%d history rows, want 1", n)
+		}
+	})
+}
+
+// TestIDSearchFallback: an empty ID search falls back to the titles, or
+// with only search_for_alternate_title_if_empty to the alternate titles.
+func TestIDSearchFallback(t *testing.T) {
+	for _, c := range []struct {
+		q          config.QualityConfig
+		found      int
+		title, alt bool
+	}{
+		{config.QualityConfig{SearchForTitleIfEmpty: true}, 0, true, false},
+		{config.QualityConfig{SearchForTitleIfEmpty: true, SearchForAlternateTitleIfEmpty: true, BackupSearchForAlternateTitle: true}, 0, true, false},
+		{config.QualityConfig{SearchForAlternateTitleIfEmpty: true, BackupSearchForAlternateTitle: true}, 0, false, true},
+		{config.QualityConfig{SearchForAlternateTitleIfEmpty: true}, 0, false, false},
+		{config.QualityConfig{SearchForTitleIfEmpty: true, SearchForAlternateTitleIfEmpty: true, BackupSearchForAlternateTitle: true}, 3, false, false},
+		{config.QualityConfig{}, 0, false, false},
+	} {
+		if title, alt := idSearchFallback(&c.q, c.found); title != c.title || alt != c.alt {
+			t.Errorf("%+v found %d: title %v alt %v, want %v %v", c.q, c.found, title, alt, c.title, c.alt)
+		}
 	}
 }

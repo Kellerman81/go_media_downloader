@@ -10,7 +10,7 @@ const ctxMenuCSS = `
 .gmd-menu .dropdown-item i{width:1.25rem}
 .gmd-more{position:absolute;right:.3rem;bottom:.3rem;width:1.9rem;height:1.9rem;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;
  display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s;z-index:3}
-:hover>.gmd-more,:hover>*>.gmd-more,.gmd-more:focus-visible{opacity:1}
+.ph-tile:hover>.gmd-more,.gm-card:hover>.gm-art>.gmd-more,.gmd-more:focus-visible{opacity:1}
 @media (hover:none){.gmd-more{opacity:.85}}
 `
 

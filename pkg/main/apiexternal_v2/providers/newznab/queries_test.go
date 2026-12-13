@@ -3,6 +3,7 @@ package newznab
 import (
 	"testing"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 )
 
@@ -104,5 +105,36 @@ func TestBuildURL(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
 		}
+	}
+}
+
+// TestGetaddstr: movie title searches carry the year unless the quality
+// excludes it; series their identifier; the others the title as given.
+func TestGetaddstr(t *testing.T) {
+	movie := &config.MediaTypeConfig{IsType: config.MediaTypeMovie}
+	serie := &config.MediaTypeConfig{IsType: config.MediaTypeSeries}
+	music := &config.MediaTypeConfig{IsType: config.MediaTypeMusic}
+	e := &apiexternal_v2.Nzbwithprio{}
+	e.Info.Year = 2019
+
+	for _, c := range []struct {
+		cfgp *config.MediaTypeConfig
+		qual *config.QualityConfig
+		want string
+	}{
+		{movie, &config.QualityConfig{}, "1917 2019"},
+		{movie, nil, "1917 2019"},
+		{movie, &config.QualityConfig{ExcludeYearFromTitleSearch: true}, "1917"},
+		{music, &config.QualityConfig{}, "1917"},
+	} {
+		if got := getaddstr(c.cfgp, c.qual, "1917", e); got != c.want {
+			t.Errorf("%v %+v: %q, want %q", c.cfgp.IsType, c.qual, got, c.want)
+		}
+	}
+
+	ep := &apiexternal_v2.Nzbwithprio{}
+	ep.Info.Identifier = "S01E05"
+	if got := getaddstr(serie, &config.QualityConfig{ExcludeYearFromTitleSearch: true}, "Show", ep); got != "Show S01E05" {
+		t.Errorf("series: %q", got)
 	}
 }

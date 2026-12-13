@@ -47,8 +47,8 @@ func spriteCacheDir() string {
 var (
 	// spriteSlot lets one sprite be made at a time.
 	spriteSlot = make(chan struct{}, 1)
-	// spriteBusy are the sprites being made or waiting (by file name).
-	spriteBusy sync.Map
+	// A zero time is a running sprite; otherwise retry after the stored time.
+	spriteJobs sync.Map
 )
 
 // spriteName is the sprite file of a video: a hash of its path, and its
@@ -59,7 +59,7 @@ func spriteName(path string, mod time.Time) string {
 }
 
 // HandlePlayerSprite answers the timeline preview of a video
-// (/admin/library/play/:kind/:id/sprite): the sprite, or 202 while it is
+// (/library/play/:kind/:id/sprite): the sprite, or 202 while it is
 // being made.
 func HandlePlayerSprite(c *gin.Context) {
 	path, pk, ok := playFileFor(c)
@@ -80,28 +80,27 @@ func HandlePlayerSprite(c *gin.Context) {
 
 	out := filepath.Join(spriteCacheDir(), name)
 	if _, err := os.Stat(out); err == nil {
-		c.Header("Cache-Control", "private, max-age=86400")
+		if currentSharePlayback(c) == nil {
+			c.Header("Cache-Control", "private, max-age=86400")
+		}
 		c.File(out)
 
 		return
 	}
 
-	if _, busy := spriteBusy.LoadOrStore(name, true); !busy {
+	claimed, failed := claimSprite(out)
+	if claimed {
 		go func() {
-			defer spriteBusy.Delete(name)
-
-			if err := makeSprite(path, out); err != nil {
+			if err := buildSprite(context.Background(), path, out); err != nil {
 				logger.Media(logger.MediaPlayer).
 					Err(err).
 					Str("file", path).
 					Msg("timeline preview not made")
-				// Not asked again for this file until the program restarts.
-				spriteBusy.Store(name+"\x00failed", true)
 			}
 		}()
 	}
 
-	if _, failed := spriteBusy.Load(name + "\x00failed"); failed {
+	if failed {
 		c.AbortWithStatus(http.StatusNoContent)
 
 		return
@@ -112,12 +111,45 @@ func HandlePlayerSprite(c *gin.Context) {
 
 var errNoVideo = errors.New("no video stream")
 
+func claimSprite(out string) (claimed, failed bool) {
+	value, loaded := spriteJobs.LoadOrStore(out, time.Time{})
+	if !loaded {
+		return true, false
+	}
+	retry := value.(time.Time)
+	if retry.IsZero() {
+		return false, false
+	}
+	if time.Now().Before(retry) {
+		return false, true
+	}
+	return spriteJobs.CompareAndSwap(out, retry, time.Time{}), false
+}
+
+func buildSprite(ctx context.Context, path, out string) error {
+	if _, err := os.Stat(out); err == nil {
+		spriteJobs.Delete(out)
+		return nil
+	}
+	err := makeSprite(ctx, path, out)
+	if err != nil && ctx.Err() == nil {
+		spriteJobs.Store(out, time.Now().Add(time.Hour))
+	} else {
+		spriteJobs.Delete(out)
+	}
+	return err
+}
+
 // makeSprite grabs the frames of path and tiles them into out.
-func makeSprite(path, out string) error {
-	spriteSlot <- struct{}{}
+func makeSprite(ctx context.Context, path, out string) error {
+	select {
+	case spriteSlot <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	defer func() { <-spriteSlot }()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 
 	p, err := probeMedia(ctx, path)
@@ -157,18 +189,16 @@ func makeSprite(path, out string) error {
 
 	var wg sync.WaitGroup
 
-	sem := make(chan struct{}, spriteSeeks)
-
-	for i := range spriteFrames {
+	for worker := range spriteSeeks {
 		wg.Go(func() {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-
-			at := p.Duration * (float64(i) + 0.5) / spriteFrames
-			// -ss before -i: a fast seek to the keyframe before the time.
-			_ = exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", strconv.FormatFloat(at, 'f', 2, 64),
-				"-i", path, "-frames:v", "1", "-an", "-sn", "-vf", scale, "-q:v", "6", frame(i)).
-				Run()
+			for i := worker; i < spriteFrames && ctx.Err() == nil; i += spriteSeeks {
+				at := p.Duration * (float64(i) + 0.5) / spriteFrames
+				// -ss before -i: a fast seek to the keyframe before the time.
+				_ = exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-filter_threads", "1",
+					"-threads", "1", "-ss", strconv.FormatFloat(at, 'f', 2, 64),
+					"-i", path, "-frames:v", "1", "-an", "-sn", "-vf", scale, "-threads", "1", "-q:v", "6", frame(i)).
+					Run()
+			}
 		})
 	}
 
@@ -224,25 +254,30 @@ func makeSprite(path, out string) error {
 		}
 	}
 
-	part := out + ".part.jpg"
+	part := filepath.Join(tmp, "sprite.jpg")
 
-	if msg, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", filepath.Join(tmp, "f%03d.jpg"),
-		"-vf", fmt.Sprintf("tile=%dx%d", spriteCols, spriteRows), "-frames:v", "1", "-q:v", "5", part).
+	if msg, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-filter_threads", "1",
+		"-threads", "1", "-i", filepath.Join(tmp, "f%03d.jpg"),
+		"-vf", fmt.Sprintf("tile=%dx%d", spriteCols, spriteRows), "-frames:v", "1", "-threads", "1", "-q:v", "5", part).
 		CombinedOutput(); err != nil {
 		return fmt.Errorf("tile: %w: %s", err, strings.TrimSpace(string(msg)))
+	}
+
+	if err := os.Rename(part, out); err != nil {
+		return err
 	}
 
 	// Sprites of the file before it was replaced go.
 	prefix := out[:strings.LastIndexByte(out, '-')+1]
 	if old, err := filepath.Glob(prefix + "*.jpg"); err == nil {
 		for _, o := range old {
-			if o != part {
+			if o != out {
 				os.Remove(o)
 			}
 		}
 	}
 
-	return os.Rename(part, out)
+	return nil
 }
 
 // cleanupSprites removes timeline previews not made for spriteMaxAge (the

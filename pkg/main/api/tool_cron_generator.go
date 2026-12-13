@@ -613,7 +613,7 @@ func renderCronGeneratorPage(csrfToken, value string) gomponents.Node {
 											"title",
 											"Enter a complete cron expression",
 										),
-										hx.Post("/api/admin/crongen/validate"),
+										hx.Post("/admin/crongen/validate"),
 										hx.Target("#cronResult"),
 										hx.Swap("innerHTML"),
 										hx.Trigger("input changed delay:500ms"),
@@ -833,7 +833,7 @@ func renderCronGeneratorPage(csrfToken, value string) gomponents.Node {
 					const csrfToken = document.querySelector('input[name="csrf_token"]').value;
 
 					$.ajax({
-						url: '/api/admin/crongen/validate',
+						url: '/admin/crongen/validate',
 						method: 'POST',
 						headers: {
 							'X-CSRF-Token': csrfToken,

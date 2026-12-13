@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
@@ -40,8 +41,13 @@ var resets = struct {
 	m map[string]pendingReset // username (lower case)
 }{m: map[string]pendingReset{}}
 
+// mailAvailable reports whether accounts can be sent mails.
+func mailAvailable() bool { return providers.MailNotification() != nil }
+
 // resetAvailable reports whether passwords can be reset by mail.
-func resetAvailable() bool { return providers.MailNotification() != nil }
+func resetAvailable() bool {
+	return !config.GetSettingsGeneral().PasswordResetDisabled && mailAvailable()
+}
 
 // temporaryPassword is a random password that keeps the password rules.
 func temporaryPassword() string {
@@ -145,15 +151,19 @@ func useTemporaryPassword(u *database.User, password string, now time.Time) bool
 	return true
 }
 
+// resetLimit is how many reset requests an address makes per hour.
+var resetLimit = &publicLimiter{max: 5, window: time.Hour, hits: make(map[string][]time.Time)}
+
 // HandleLoginReset is the "Forgot password?" form (GET) and its request
 // (POST: username), which answers the same whether the account exists.
 func HandleLoginReset(c *gin.Context) {
 	if c.Request.Method == http.MethodPost {
-		if loginLimiter.blockedFor(c.RemoteIP(), time.Now()) == 0 {
+		// Per address: each request costs a bcrypt hash and may send a mail.
+		if ip := c.ClientIP(); loginLimiter.blockedFor(ip, time.Now()) == 0 && resetLimit.allow(ip, time.Now()) {
 			requestPasswordReset(c.PostForm("username"), time.Now())
 		}
 
-		c.Redirect(http.StatusSeeOther, "/api/login?info=reset")
+		c.Redirect(http.StatusSeeOther, "/login?info=reset")
 
 		return
 	}
@@ -180,7 +190,7 @@ func HandleLoginReset(c *gin.Context) {
 			)),
 			html.Form(
 				html.Method("post"),
-				html.Action("/api/login/reset"),
+				html.Action("/login/reset"),
 				html.Div(
 					html.Class("mb-3"),
 					html.Label(
@@ -210,7 +220,7 @@ func HandleLoginReset(c *gin.Context) {
 		body,
 		html.P(
 			html.Class("mt-3 mb-0"),
-			html.A(html.Href("/api/login"), gomponents.Text(t("Back to the login"))),
+			html.A(html.Href("/login"), gomponents.Text(t("Back to the login"))),
 		),
 	)
 

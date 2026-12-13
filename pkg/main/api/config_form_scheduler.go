@@ -1,8 +1,10 @@
 package api
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -20,17 +22,7 @@ func renderSchedulerForm(idx int, configv *config.SchedulerConfig) gomponents.No
 
 	return html.Div(
 		html.Class(ClassArrayItem),
-		html.Button(
-			html.Class("card-header accordion-button w-100 border-0 px-3 py-3 fw-semibold"),
-			html.Type("button"),
-			gomponents.Attr("data-bs-toggle", "collapse"),
-			gomponents.Attr("data-bs-target", "#"+collapseId),
-			gomponents.Attr("aria-expanded", "true"),
-			gomponents.Attr("aria-controls", collapseId),
-			html.I(html.Class("fas fa-clock me-2 text-primary")),
-			gomponents.Text("Scheduler "+configv.Name),
-			templateUsesBadge("scheduler", configv.Name),
-		),
+		renderConfigEntryHeader(collapseId, "fas fa-clock", "Scheduler "+configv.Name, templateUsesBadge("scheduler", configv.Name)),
 		html.Div(
 			html.ID(collapseId),
 			html.Class(ClassCollapse),
@@ -86,11 +78,11 @@ func renderSchedulerConfigSections(
 			"feeds-"+strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
 			false,
 			[]FormFieldDefinition{
-				{Name: "IntervalFeeds", Type: "text", Value: configv.IntervalFeeds},
+				{Name: "IntervalFeeds", Type: "duration", Value: configv.IntervalFeeds},
 				{Name: "CronFeeds", Type: "text", Value: configv.CronFeeds},
 				{
 					Name:  "IntervalFeedsRefreshSeries",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalFeedsRefreshSeries,
 				},
 				{
@@ -100,7 +92,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalFeedsRefreshMovies",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalFeedsRefreshMovies,
 				},
 				{
@@ -110,7 +102,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalFeedsRefreshSeriesFull",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalFeedsRefreshSeriesFull,
 				},
 				{
@@ -120,7 +112,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalFeedsRefreshMoviesFull",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalFeedsRefreshMoviesFull,
 				},
 				{
@@ -130,7 +122,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalFeedsRefreshBooks",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalFeedsRefreshBooks,
 				},
 				{
@@ -140,7 +132,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalFeedsRefreshBooksFull",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalFeedsRefreshBooksFull,
 				},
 				{
@@ -150,7 +142,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalFeedsRefreshAudiobooks",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalFeedsRefreshAudiobooks,
 				},
 				{
@@ -160,7 +152,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalFeedsRefreshAudiobooksFull",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalFeedsRefreshAudiobooksFull,
 				},
 				{
@@ -170,7 +162,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalFeedsRefreshMusic",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalFeedsRefreshMusic,
 				},
 				{
@@ -180,7 +172,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalFeedsRefreshMusicFull",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalFeedsRefreshMusicFull,
 				},
 				{
@@ -207,19 +199,19 @@ func renderSchedulerConfigSections(
 			[]FormFieldDefinition{
 				{
 					Name:  "IntervalIndexerMissing",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerMissing,
 				},
 				{Name: "CronIndexerMissing", Type: "text", Value: configv.CronIndexerMissing},
 				{
 					Name:  "IntervalIndexerUpgrade",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerUpgrade,
 				},
 				{Name: "CronIndexerUpgrade", Type: "text", Value: configv.CronIndexerUpgrade},
 				{
 					Name:  "IntervalIndexerMissingFull",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerMissingFull,
 				},
 				{
@@ -229,7 +221,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalIndexerUpgradeFull",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerUpgradeFull,
 				},
 				{
@@ -237,17 +229,17 @@ func renderSchedulerConfigSections(
 					Type:  "text",
 					Value: configv.CronIndexerUpgradeFull,
 				},
-				{Name: "IntervalIndexerRss", Type: "text", Value: configv.IntervalIndexerRss},
+				{Name: "IntervalIndexerRss", Type: "duration", Value: configv.IntervalIndexerRss},
 				{Name: "CronIndexerRss", Type: "text", Value: configv.CronIndexerRss},
 				{
 					Name:  "IntervalIndexerRssSeasons",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerRssSeasons,
 				},
 				{Name: "CronIndexerRssSeasons", Type: "text", Value: configv.CronIndexerRssSeasons},
 				{
 					Name:  "IntervalIndexerRssSeasonsAll",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerRssSeasonsAll,
 				},
 				{
@@ -257,7 +249,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalIndexerRssArtists",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerRssArtists,
 				},
 				{
@@ -267,7 +259,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalIndexerRssArtistsUpgrade",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerRssArtistsUpgrade,
 				},
 				{
@@ -277,7 +269,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalIndexerRssAuthors",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerRssAuthors,
 				},
 				{
@@ -287,7 +279,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalIndexerRssAuthorsUpgrade",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerRssAuthorsUpgrade,
 				},
 				{
@@ -314,7 +306,7 @@ func renderSchedulerConfigSections(
 			[]FormFieldDefinition{
 				{
 					Name:  "IntervalIndexerMissingTitle",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerMissingTitle,
 				},
 				{
@@ -324,7 +316,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalIndexerUpgradeTitle",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerUpgradeTitle,
 				},
 				{
@@ -334,7 +326,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalIndexerMissingFullTitle",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerMissingFullTitle,
 				},
 				{
@@ -344,7 +336,7 @@ func renderSchedulerConfigSections(
 				},
 				{
 					Name:  "IntervalIndexerUpgradeFullTitle",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalIndexerUpgradeFullTitle,
 				},
 				{
@@ -369,45 +361,45 @@ func renderSchedulerConfigSections(
 			"maintenance-"+strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
 			false,
 			[]FormFieldDefinition{
-				{Name: "IntervalImdb", Type: "text", Value: configv.IntervalImdb},
+				{Name: "IntervalImdb", Type: "duration", Value: configv.IntervalImdb},
 				{Name: "CronImdb", Type: "text", Value: configv.CronImdb},
-				{Name: "IntervalScanData", Type: "text", Value: configv.IntervalScanData},
+				{Name: "IntervalScanData", Type: "duration", Value: configv.IntervalScanData},
 				{Name: "CronScanData", Type: "text", Value: configv.CronScanData},
 				{
 					Name:  "IntervalScanDataMissing",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalScanDataMissing,
 				},
 				{Name: "CronScanDataMissing", Type: "text", Value: configv.CronScanDataMissing},
-				{Name: "IntervalScanDataFlags", Type: "text", Value: configv.IntervalScanDataFlags},
+				{Name: "IntervalScanDataFlags", Type: "duration", Value: configv.IntervalScanDataFlags},
 				{Name: "CronScanDataFlags", Type: "text", Value: configv.CronScanDataFlags},
 				{
 					Name:  "IntervalScanDataimport",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalScanDataimport,
 				},
 				{Name: "CronScanDataimport", Type: "text", Value: configv.CronScanDataimport},
 				{
 					Name:  "IntervalDatabaseBackup",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalDatabaseBackup,
 				},
 				{Name: "CronDatabaseBackup", Type: "text", Value: configv.CronDatabaseBackup},
-				{Name: "IntervalDatabaseCheck", Type: "text", Value: configv.IntervalDatabaseCheck},
+				{Name: "IntervalDatabaseCheck", Type: "duration", Value: configv.IntervalDatabaseCheck},
 				{Name: "CronDatabaseCheck", Type: "text", Value: configv.CronDatabaseCheck},
-				{Name: "IntervalCacheRefresh", Type: "text", Value: configv.IntervalCacheRefresh},
+				{Name: "IntervalCacheRefresh", Type: "duration", Value: configv.IntervalCacheRefresh},
 				{Name: "CronCacheRefresh", Type: "text", Value: configv.CronCacheRefresh},
-				{Name: "IntervalDownloadCheck", Type: "text", Value: configv.IntervalDownloadCheck},
+				{Name: "IntervalDownloadCheck", Type: "duration", Value: configv.IntervalDownloadCheck},
 				{Name: "CronDownloadCheck", Type: "text", Value: configv.CronDownloadCheck},
 				{
 					Name:  "IntervalMovieCollections",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalMovieCollections,
 				},
 				{Name: "CronMovieCollections", Type: "text", Value: configv.CronMovieCollections},
 				{
 					Name:  "IntervalFileCacheCleanup",
-					Type:  "text",
+					Type:  "duration",
 					Value: configv.IntervalFileCacheCleanup,
 				},
 				{Name: "CronFileCacheCleanup", Type: "text", Value: configv.CronFileCacheCleanup},
@@ -433,10 +425,69 @@ func renderSchedulerConfig(configv []config.SchedulerConfig, csrfToken string) g
 		SectionIcon:     "clock",
 		ContainerID:     "schedulerContainer",
 		AddButtonText:   "Add Scheduler",
-		AddFormPath:     "/api/manage/scheduler/form",
-		UpdatePath:      "/api/admin/config/scheduler/update",
+		AddFormPath:     "/admin/manage/scheduler/form",
+		UpdatePath:      "/admin/config/scheduler/update",
 		TypeFilter:      true,
 	}
 
 	return renderConfigSection(configv, csrfToken, options, renderSchedulerForm)
+}
+
+var schedulerIntervalValue = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)([mhd])$`)
+
+func validSchedulerInterval(amount, unit string) bool {
+	match := schedulerIntervalValue.FindStringSubmatch(amount + unit)
+	if match == nil || match[1] != amount || match[2] != unit {
+		return false
+	}
+
+	if unit == "d" {
+		days, err := strconv.ParseUint(amount, 10, 64)
+		return err == nil && days > 0 && days <= uint64((1<<63-1)/(24*time.Hour))
+	}
+
+	duration, err := time.ParseDuration(amount + unit)
+	return err == nil && duration > 0
+}
+
+func renderSchedulerInterval(name, value string) gomponents.Node {
+	amount, unit, legacy := "", "", value
+	if match := schedulerIntervalValue.FindStringSubmatch(value); match != nil &&
+		validSchedulerInterval(match[1], match[2]) {
+		amount, unit, legacy = match[1], match[2], ""
+	} else if legacy != "" {
+		unit = "custom"
+	}
+
+	return html.Div(
+		html.Div(html.Class("input-group"),
+			html.Input(html.Class("form-control"), html.Type("number"), html.ID(name),
+				html.Name(name+"_amount"), html.Value(amount), gomponents.Attr("min", "0"),
+				gomponents.Attr("step", "any"),
+				gomponents.Attr("oninput", `var unit=this.nextElementSibling;
+					if (this.value === '' || Number(this.value) === 0) { unit.value = ''; }
+					else if (unit.value === '' || unit.value === 'custom') { unit.value = 'm'; }
+					var custom=unit.parentElement.nextElementSibling;
+					if (custom) { custom.hidden = unit.value !== 'custom'; }`)),
+			html.Select(html.Class("form-select"), html.Name(name+"_unit"),
+				gomponents.Attr("aria-label", "Interval unit"),
+				gomponents.Attr("onchange", `if (this.value === '' || this.value === 'custom') {
+					this.previousElementSibling.value = '';
+				}
+				var custom=this.parentElement.nextElementSibling;
+				if (custom) { custom.hidden = this.value !== 'custom'; }`),
+				html.Option(html.Value(""), gomponents.Text("— not set —"), gomponents.If(unit == "", html.Selected())),
+				html.Option(html.Value("m"), gomponents.Text("m — Minutes"), gomponents.If(unit == "m", html.Selected())),
+				html.Option(html.Value("h"), gomponents.Text("h — Hours"), gomponents.If(unit == "h", html.Selected())),
+				html.Option(html.Value("d"), gomponents.Text("d — Days"), gomponents.If(unit == "d", html.Selected())),
+				gomponents.If(legacy != "", html.Option(html.Value("custom"),
+					gomponents.Text("Existing custom interval"), gomponents.If(unit == "custom", html.Selected()))),
+			),
+		),
+		gomponents.If(legacy != "", html.Div(html.Class("mt-2"),
+			html.Label(html.For(name+"_custom"), gomponents.Text("Existing custom interval")),
+			html.Input(html.Class("form-control"), html.Type("text"), html.ID(name+"_custom"),
+				html.Name(name+"_custom"), html.Value(legacy)),
+		)),
+	)
 }

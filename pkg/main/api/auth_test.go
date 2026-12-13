@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/gin-gonic/gin"
 )
 
@@ -53,7 +55,7 @@ func TestProtectAdminRoutesCSRF(t *testing.T) {
 
 	calls := 0
 	r := gin.New()
-	g := r.Group("/api")
+	g := r.Group("")
 	g.Use(protectAdminRoutes)
 	g.POST("/admin/thing", func(c *gin.Context) {
 		calls++
@@ -65,7 +67,7 @@ func TestProtectAdminRoutesCSRF(t *testing.T) {
 	})
 
 	do := func(method, token, form string, withSession bool) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, "/api/admin/thing", strings.NewReader(form))
+		req := httptest.NewRequest(method, "/admin/thing", strings.NewReader(form))
 		if form != "" {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
@@ -170,5 +172,105 @@ func TestLoginRateLimiter(t *testing.T) {
 
 	if l.blockedFor("1.2.3.4", now) != 0 {
 		t.Fatal("still blocked after reset")
+	}
+}
+
+// TestAuthenticateUserTargetLock: failures against one account, from any
+// address, lock that account for a while: then even the right password is
+// refused; other accounts aren't affected, and the lock runs out.
+func TestAuthenticateUserTargetLock(t *testing.T) {
+	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{Movies: mediaGroup("EN")}})
+
+	hash, _ := database.HashSharePassword("right-pass")
+	if err := database.ExecNErr(
+		"insert into users (username, password_hash, role, media_groups, features) values ('lena', ?, 'user', '', ''), ('otto', ?, 'user', '', '')",
+		hash, hash,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { targetLimiter.reset("user:lena"); targetLimiter.reset("user:otto") })
+
+	for range targetLimiter.free - 1 {
+		authenticateUser("lena", "wrong")
+	}
+
+	if _, ok := authenticateUser("Lena", "right-pass"); !ok {
+		t.Fatal("refused before the limit")
+	}
+
+	for range targetLimiter.free {
+		authenticateUser("LENA", "wrong")
+	}
+
+	if _, ok := authenticateUser("lena", "right-pass"); ok {
+		t.Error("locked account let in")
+	}
+
+	if _, ok := authenticateUser("otto", "right-pass"); !ok {
+		t.Error("another account locked")
+	}
+
+	if got := targetLimiter.blockedFor("user:lena", time.Now()); got <= 0 || got > targetLimiter.maxLockout {
+		t.Errorf("lockout %v", got)
+	}
+
+	for range 40 {
+		targetLimiter.fail("user:lena", time.Now())
+	}
+
+	if got := targetLimiter.blockedFor("user:lena", time.Now()); got > targetLimiter.maxLockout {
+		t.Errorf("lockout %v above the cap %v", got, targetLimiter.maxLockout)
+	}
+
+	// Share link and gallery passwords: the same per target.
+	key := "gallery:test"
+	t.Cleanup(func() { targetLimiter.reset(key) })
+
+	for range targetLimiter.free {
+		checkSharedPassword(key, hash, "wrong")
+	}
+
+	if checkSharedPassword(key, hash, "right-pass") {
+		t.Error("locked gallery password let in")
+	}
+
+	if checkSharedPassword("share:x", "", "") {
+		t.Error("a link without a password checked out")
+	}
+}
+
+// TestTrustedProxies: the address behind a reverse proxy in the local
+// network is the client's; from anywhere else X-Forwarded-For is ignored,
+// so a forged one can't dodge the limits.
+func TestTrustedProxies(t *testing.T) {
+	r := gin.New()
+	if err := r.SetTrustedProxies(TrustedProxies); err != nil {
+		t.Fatal(err)
+	}
+
+	var got string
+
+	r.GET("/", func(c *gin.Context) { got = c.ClientIP() })
+
+	for _, tc := range []struct{ remote, fwd, want string }{
+		{"172.20.0.1:5000", "176.198.236.84", "176.198.236.84"},
+		{"172.20.0.1:5000", "6.6.6.6, 176.198.236.84", "176.198.236.84"},
+		{"192.168.1.10:5000", "", "192.168.1.10"},
+		{"176.198.236.84:5000", "6.6.6.6", "176.198.236.84"},
+		{"[2001:db8::1]:5000", "6.6.6.6", "2001:db8::1"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.RemoteAddr = tc.remote
+
+		if tc.fwd != "" {
+			req.Header.Set("X-Forwarded-For", tc.fwd)
+		}
+
+		r.ServeHTTP(httptest.NewRecorder(), req)
+
+		if got != tc.want {
+			t.Errorf("%s via %q: %s, want %s", tc.remote, tc.fwd, got, tc.want)
+		}
 	}
 }

@@ -424,7 +424,7 @@ func extrasOf(ctx context.Context, typ string, id uint64, lang string) *libExtra
 }
 
 // HandleLibraryExtras renders the More tab of a movie or series
-// (/admin/library/extras?type=&id=<db id>&list=).
+// (/library/extras?type=&id=<db id>&list=).
 func HandleLibraryExtras(c *gin.Context) {
 	typ := c.Query("type")
 	id, err := strconv.ParseUint(c.Query("id"), 10, 64)

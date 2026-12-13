@@ -23,6 +23,7 @@ var shareKindLabels = map[string]string{
 	"folder": "Folder (with its subfolders)",
 	"genre":  "Genre",
 	"year":   "Years (2005 or 1990-1999)",
+	"rating": "Rating (6.5- or 5.5-9)",
 	"list":   "List",
 	// Single titles (shareItemKinds): the value is an id, entered by
 	// picking a suggestion ("Title (2001) #123").
@@ -52,7 +53,13 @@ func shareGroupKinds(group string) []string {
 		out = append(out, "genre")
 	}
 
-	out = append(out, "year", "list", "title")
+	out = append(out, "year")
+
+	if len(g.Kind.RatingFilters) > 0 {
+		out = append(out, "rating")
+	}
+
+	out = append(out, "list", "title")
 
 	switch g.Kind.Type {
 	case "movie":
@@ -308,6 +315,11 @@ func validShare(group, kind, value string) (string, string) {
 			return "", "Years are a year (2005) or a range (1990-1999, 2010-, -1980)."
 		}
 
+	case "rating":
+		if _, _, ok := config.ExportRatingRange(value); !ok {
+			return "", "A rating is a range: 5.5-9, 6.5- (from) or -4 (up to)."
+		}
+
 	case "list":
 		if g := libGroupByName(group); g == nil || !containsFold(g.Lists, value) {
 			return "", "The group has no such list."
@@ -358,7 +370,7 @@ func renderUserShares(csrf string, u *database.User, alert string) gomponents.No
 					html.Class("btn btn-sm btn-outline-danger"),
 					html.Title("Remove"),
 					hx.Post(
-						"/api/admin/users/shares/delete",
+						"/admin/users/shares/delete",
 					),
 					hx.Vals(
 						`{"user": `+jsString(
@@ -398,7 +410,7 @@ func renderUserShares(csrf string, u *database.User, alert string) gomponents.No
 
 	// hx-swap is inherited from the form (outerHTML): the datalist keeps itself.
 	suggest := gomponents.Group(
-		[]gomponents.Node{hx.Get("/api/admin/users/share-values"), hx.Swap("innerHTML")},
+		[]gomponents.Node{hx.Get("/admin/users/share-values"), hx.Swap("innerHTML")},
 	)
 
 	return html.Div(
@@ -430,7 +442,7 @@ func renderUserShares(csrf string, u *database.User, alert string) gomponents.No
 			)),
 			html.Form(
 				html.Class("row g-2 align-items-end"),
-				hx.Post("/api/admin/users/shares"),
+				hx.Post("/admin/users/shares"),
 				hx.Headers(wizardCSRFHeader(csrf)),
 				hx.Target("#userShares"),
 				hx.Swap("outerHTML"),
@@ -491,7 +503,7 @@ func renderUserShares(csrf string, u *database.User, alert string) gomponents.No
 						html.Required(),
 						gomponents.Attr("autocomplete", "off"),
 						// The single titles are suggested as they are typed.
-						hx.Get("/api/admin/users/share-values"),
+						hx.Get("/admin/users/share-values"),
 						hx.Swap("innerHTML"),
 						hx.Trigger("input changed delay:300ms"),
 						hx.Target("#shareValues"),

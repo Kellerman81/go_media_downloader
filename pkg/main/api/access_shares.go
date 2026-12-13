@@ -203,6 +203,39 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 		conds = append(conds, "("+strings.Join(or, " OR ")+")")
 	}
 
+	// Ratings of the kind's first rating column (series: the user rating);
+	// unrated titles stay out.
+	if ratings := shareValues(g.Shares, "rating"); len(ratings) > 0 {
+		r := k.ratingFilter("")
+		if r == nil {
+			return "0 = 1", nil
+		}
+
+		num := libRatingNum(r.Column)
+
+		var or []string
+
+		for _, v := range ratings {
+			from, to, ok := config.ExportRatingRange(v)
+			if !ok {
+				continue
+			}
+
+			if to <= 0 {
+				to = r.Max
+			}
+
+			or = append(or, "("+num+" > 0 AND "+num+" BETWEEN ? AND ?)")
+			args = append(args, from, to)
+		}
+
+		if len(or) == 0 {
+			return "0 = 1", nil
+		}
+
+		conds = append(conds, "("+strings.Join(or, " OR ")+")")
+	}
+
 	if items, itemArgs := shareItemsCond(k, g.Shares); items != "" {
 		conds = append(conds, items)
 		args = append(args, itemArgs...)

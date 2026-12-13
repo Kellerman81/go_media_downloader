@@ -1,8 +1,10 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/nominatim"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -55,9 +58,15 @@ type photoQuery struct {
 	Tag, Person, Content, Place []string
 	Camera                      []string
 	Fav                         bool
-	Sort                        string // new (default), old, added
-	IDs                         []uint // a shared selection
-	Page                        int
+	// From the map: the pictures of a country, or of an area.
+	Country string
+	Area    *photoArea
+	// AlbumID: the pictures chosen into an album (palbum=).
+	AlbumID uint
+	Sort    string // new (default), old, added
+	By      string // the date headings: month (""), week or day
+	IDs     []uint // a shared selection
+	Page    int
 
 	// restrict: the account's share of the group (pictureCond; "": all).
 	restrict     string
@@ -113,10 +122,20 @@ func photoQueryOf(v url.Values) photoQuery {
 		Place:   filterValues(v["place"]),
 		Camera:  filterValues(v["camera"]),
 		Fav:     v.Get("fav") == "1",
+		Country: strings.TrimSpace(v.Get("country")),
+		Area:    photoAreaOf(v.Get("area")),
 		Sort:    v.Get("sort"),
 	}
 
+	if by := v.Get("by"); by == "week" || by == "day" {
+		q.By = by
+	}
+
 	q.Page, _ = strconv.Atoi(v.Get("page"))
+
+	if id, err := strconv.ParseUint(v.Get("palbum"), 10, 64); err == nil {
+		q.AlbumID = uint(id)
+	}
 
 	return q
 }
@@ -125,7 +144,9 @@ func photoQueryOf(v url.Values) photoQuery {
 func (q photoQuery) values() url.Values {
 	v := url.Values{}
 
-	for k, s := range map[string]string{"group": q.Group, "q": q.Search, "sort": q.Sort} {
+	for k, s := range map[string]string{
+		"group": q.Group, "q": q.Search, "sort": q.Sort, "by": q.By, "country": q.Country, "area": areaValue(q.Area),
+	} {
 		if s != "" {
 			v.Set(k, s)
 		}
@@ -139,6 +160,10 @@ func (q photoQuery) values() url.Values {
 
 	if q.Fav {
 		v.Set("fav", "1")
+	}
+
+	if q.AlbumID > 0 {
+		v.Set("palbum", strconv.FormatUint(uint64(q.AlbumID), 10))
 	}
 
 	return v
@@ -191,6 +216,22 @@ func (q photoQuery) where() (string, []any) {
 	in("substr(p.taken_at, 1, 4)", q.Year, 4)
 	in("substr(p.taken_at, 6, 2)", q.Month, 2)
 	in("p.place", q.Place, 0)
+
+	if q.Country != "" {
+		conds = append(conds, "p.country = ? and p.latitude is not null")
+		args = append(args, q.Country)
+	}
+
+	if q.Area != nil {
+		c, a := q.Area.cond()
+		conds = append(conds, c)
+		args = append(args, a...)
+	}
+
+	if q.AlbumID > 0 {
+		conds = append(conds, "p.id in (select picture_id from picture_album_items where album_id = ?)")
+		args = append(args, q.AlbumID)
+	}
 	in("p.camera", q.Camera, 0)
 
 	// Several values of a kind: pictures with any of them.
@@ -330,24 +371,115 @@ func photoOf(c *gin.Context) *database.Picture {
 	return p
 }
 
-// HandlePhotoThumb sends a grid picture (/admin/photos/thumb/:id).
+// HandlePhotoThumb sends a grid picture (/photos/thumb/:id).
 func HandlePhotoThumb(c *gin.Context) {
 	if p := photoOf(c); p != nil {
 		servePhotoSize(c, p, photos.SizeGrid)
 	}
 }
 
-// HandlePhotoView sends the picture for the viewer (/admin/photos/view/:id).
+// HandlePhotoView sends the picture for the viewer (/photos/view/:id).
 func HandlePhotoView(c *gin.Context) {
 	if p := photoOf(c); p != nil {
 		servePhotoView(c, p)
 	}
 }
 
+// HandlePhotoLive sends the clip of a live photo as an MP4
+// (/photos/live/:id).
+func HandlePhotoLive(c *gin.Context) {
+	p := photoOf(c)
+	if p == nil {
+		return
+	}
+
+	path, err := photos.LiveClipFile(c.Request.Context(), p.Location)
+	if err != nil {
+		if c.Request.Context().Err() == nil {
+			logger.Media(logger.MediaPhotos).Err(err).Str("file", p.Location).Msg("live photo clip failed")
+		}
+
+		c.AbortWithStatus(http.StatusNotFound)
+
+		return
+	}
+
+	c.Header("Cache-Control", "private, max-age=604800")
+	c.File(path)
+}
+
+// castPhotoDirect reports whether a Chromecast gets the original file: what
+// the viewer shows as it is, except AVIF, which older devices don't show.
+func castPhotoDirect(p *database.Picture) bool {
+	return photos.ViewDirect(p) && !strings.EqualFold(filepath.Ext(p.Location), ".avif")
+}
+
+// HandlePhotoCast prepares a picture for a Chromecast
+// (/photos/cast/:id): the URL the device loads (relative to base,
+// empty: the page's address), signed for the account and this picture like
+// the player's cast URLs, and its type.
+func HandlePhotoCast(c *gin.Context) {
+	p := photoOf(c)
+	if p == nil {
+		return
+	}
+
+	id := strconv.FormatUint(uint64(p.ID), 10)
+
+	token := newCastToken(accessOf(c).Name, "photo", id, time.Now().Add(castTokenTTL))
+	if token == "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": t("unknown account")})
+
+		return
+	}
+
+	typ := "image/webp"
+	if castPhotoDirect(p) {
+		// .jpe and .jfif aren't in Go's built-in table.
+		if typ = mime.TypeByExtension(strings.ToLower(filepath.Ext(p.Location))); typ == "" {
+			typ = "image/jpeg"
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"base": strings.TrimRight(config.GetSettingsGeneral().CastURL, "/"),
+		"url":  "/cast/" + token + "/photo/" + id + "/view",
+		"type": typ,
+	})
+}
+
+// HandleCastPhoto is a picture for the device
+// (/cast/:token/photo/:id/view).
+func HandleCastPhoto(c *gin.Context) {
+	if c.Param("kind") != "photo" {
+		c.AbortWithStatus(http.StatusNotFound)
+
+		return
+	}
+
+	if !castAuth(c) {
+		return
+	}
+
+	p := photoOf(c)
+	if p == nil {
+		return
+	}
+
+	if castPhotoDirect(p) {
+		c.Header("Cache-Control", "private, max-age=604800")
+		c.File(p.Location)
+
+		return
+	}
+
+	servePhotoSize(c, p, photos.SizeView)
+}
+
 func servePhotoSize(c *gin.Context, p *database.Picture, size string) {
 	path, err := photos.Thumb(c.Request.Context(), p, size)
 	if err != nil {
-		if c.Request.Context().Err() == nil {
+		if c.Request.Context().Err() == nil && !errors.Is(err, photos.ErrThumbFailedBefore) {
 			logger.Media(logger.MediaPhotos).
 				Err(err).
 				Str("file", p.Location).
@@ -375,6 +507,7 @@ func servePhotoView(c *gin.Context, p *database.Picture) {
 				Msg("viewer picture failed")
 		}
 
+		c.Header("Cache-Control", "no-store")
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return
@@ -384,7 +517,7 @@ func servePhotoView(c *gin.Context, p *database.Picture) {
 	c.File(path)
 }
 
-// HandlePhotoOriginal sends the file itself (/admin/photos/original/:id),
+// HandlePhotoOriginal sends the file itself (/photos/original/:id),
 // for accounts that may download.
 func HandlePhotoOriginal(c *gin.Context) {
 	if !accessOf(c).CanDownload() {
@@ -423,6 +556,7 @@ type photoInfo struct {
 	Country  string         `json:"country"`
 	Lat      *float64       `json:"lat"`
 	Lon      *float64       `json:"lon"`
+	Manual   bool           `json:"locationManual,omitempty"`
 	Rating   int            `json:"rating"`
 	Favorite bool           `json:"favorite"`
 	Tags     []photoInfoTag `json:"tags"`
@@ -430,6 +564,13 @@ type photoInfo struct {
 	// Faces the AI found, with the known names to pick from (admins only).
 	Faces []photoInfoFace `json:"faces,omitempty"`
 	Names []string        `json:"names,omitempty"`
+	// The diary's notes on the picture, its day and its album.
+	Notes *photoNotes `json:"notes,omitempty"`
+	// PublicHidden: hidden from the public albums (admins, photo_public).
+	PublicHidden *bool `json:"publicHidden,omitempty"`
+	// Feedback: what visitors of public albums, galleries and share links
+	// left; nil when nothing.
+	Feedback *photoFeedback `json:"feedback,omitempty"`
 }
 
 // photoInfoFace is a face of the picture: Name "" is an unknown person,
@@ -440,7 +581,7 @@ type photoInfoFace struct {
 	Group int    `json:"group"`
 }
 
-// HandlePhotoInfo answers a picture's details (/admin/photos/info/:id).
+// HandlePhotoInfo answers a picture's details (/photos/info/:id).
 func HandlePhotoInfo(c *gin.Context) {
 	p := photoOf(c)
 	if p == nil {
@@ -467,9 +608,12 @@ func HandlePhotoInfo(c *gin.Context) {
 		Country:  p.Country,
 		Lat:      p.Latitude,
 		Lon:      p.Longitude,
+		Manual:   p.LocationManual,
 		Rating:   p.Rating,
 		Favorite: itemFavoriteSet(accName(accessOf(c)), favPhotosKey)[p.ID],
 		Tags:     make([]photoInfoTag, 0),
+		Notes:    pictureNotesFor(accessOf(c), p),
+		Feedback: photoFeedbackOf(p.ID, accessOf(c).Admin()),
 	}
 
 	for _, tg := range database.PictureTags(p.ID) {
@@ -486,6 +630,11 @@ func HandlePhotoInfo(c *gin.Context) {
 
 	if accessOf(c).Admin() {
 		info.Path = p.Location
+
+		if photoPublicOn() {
+			hidden := database.PicturePublicIsHidden(p.ID)
+			info.PublicHidden = &hidden
+		}
 
 		for _, f := range database.PictureFacesOf(p.ID) {
 			info.Faces = append(info.Faces, photoInfoFace{ID: f.ID, Name: f.Name, Group: f.Group})
@@ -530,7 +679,7 @@ func photoIDs(c *gin.Context) []uint {
 // photoTagKinds are the kinds of tags that can be set by hand.
 var photoTagKinds = []string{"tag", "person", "content"}
 
-// HandlePhotoTag adds or removes a tag of pictures (/admin/photos/tag: id
+// HandlePhotoTag adds or removes a tag of pictures (/photos/tag: id
 // (several), kind, value, remove=1), admins only.
 func HandlePhotoTag(c *gin.Context) {
 	kind, value := c.PostForm("kind"), strings.TrimSpace(c.PostForm("value"))
@@ -553,8 +702,66 @@ func HandlePhotoTag(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true, "count": len(ids)})
 }
 
+// HandlePhotoPlaces finds places by name for setting a position
+// (/photos/places?q=, admins).
+func HandlePhotoPlaces(c *gin.Context) {
+	q := strings.TrimSpace(c.Query("q"))
+	if !accessOf(c).Admin() || q == "" || len(q) > 200 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": t("Enter a place.")})
+
+		return
+	}
+
+	hits, err := nominatim.Search(c.Request.Context(), q, requestLanguage(c), 8)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"places": hits})
+}
+
+// HandlePhotoPosition sets the position of pictures by hand
+// (/photos/position: id (several), lat, lon, name: the searched
+// place, named when the position has none), or with clear=1 drops it so
+// the files' own is read again. Admins.
+func HandlePhotoPosition(c *gin.Context) {
+	ids := photoIDs(c)
+	if !accessOf(c).Admin() || len(ids) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": t("Unknown picture")})
+
+		return
+	}
+
+	if c.PostForm("clear") == "1" {
+		database.ClearPicturesPosition(ids)
+		c.JSON(http.StatusOK, gin.H{"ok": true, "count": len(ids)})
+
+		return
+	}
+
+	lat, err1 := strconv.ParseFloat(c.PostForm("lat"), 64)
+	lon, err2 := strconv.ParseFloat(c.PostForm("lon"), 64)
+	if err1 != nil || err2 != nil || lat < -90 || lat > 90 || lon < -180 || lon > 180 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": t("Choose a place on the map or in the search.")})
+
+		return
+	}
+
+	place, country := photos.PlaceOf(c.Request.Context(), lat, lon)
+	if place == "" {
+		// The search's name: its first part ("Eiffel Tower, Paris, France").
+		name, _, _ := strings.Cut(strings.TrimSpace(c.PostForm("name")), ",")
+		place = cmp.Or(strings.TrimSpace(name), "-")
+	}
+
+	database.SetPicturesPosition(ids, lat, lon, place, country)
+	c.JSON(http.StatusOK, gin.H{"ok": true, "count": len(ids), "place": place, "country": country})
+}
+
 // HandlePhotoFavorite marks pictures as favorites of the account
-// (/admin/photos/favorite: id (several), on=1), of groups it sees.
+// (/photos/favorite: id (several), on=1), of groups it sees.
 func HandlePhotoFavorite(c *gin.Context) {
 	ids := photoIDs(c)
 	if len(ids) == 0 {
@@ -578,7 +785,7 @@ func HandlePhotoFavorite(c *gin.Context) {
 }
 
 // HandlePhotoDelete deletes a picture's file and its entry
-// (/admin/photos/delete/:id): admins any, accounts that upload the ones in
+// (/photos/delete/:id): admins any, accounts that upload the ones in
 // their own album.
 func HandlePhotoDelete(c *gin.Context) {
 	p := photoOf(c)
@@ -593,22 +800,34 @@ func HandlePhotoDelete(c *gin.Context) {
 		return
 	}
 
-	if err := os.Remove(p.Location); err != nil && !errors.Is(err, os.ErrNotExist) {
-		logger.Logtype("error", 0).Err(err).Str("file", p.Location).Msg("Photos: delete")
+	if err := deletePicture(p, accName(acc)); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 
 		return
 	}
 
-	database.DeletePictures([]uint{p.ID})
-	logger.Logtype("info", 0).
-		Str("user", accName(acc)).
-		Str("file", p.Location).
-		Msg("Photos: picture deleted")
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-// HandlePhotoScan starts a scan of all picture groups (/admin/photos/scan),
+// deletePicture deletes a picture's file and its entry (by: the account,
+// for the log).
+func deletePicture(p *database.Picture, by string) error {
+	if err := os.Remove(p.Location); err != nil && !errors.Is(err, os.ErrNotExist) {
+		logger.Logtype("error", 1).Err(err).Str("file", p.Location).Msg("Photos: delete")
+
+		return err
+	}
+
+	database.DeletePictures([]uint{p.ID})
+	logger.Logtype("info", 1).
+		Str("user", by).
+		Str("file", p.Location).
+		Msg("Photos: picture deleted")
+
+	return nil
+}
+
+// HandlePhotoScan starts a scan of all picture groups (/photos/scan),
 // admins only; GET answers the state.
 func HandlePhotoScan(c *gin.Context) {
 	if c.Request.Method == http.MethodPost {
@@ -633,6 +852,8 @@ type photoShareSelection struct {
 	Filter  string `json:"filter,omitempty"` // URL parameters of photoQuery
 	IDs     []uint `json:"ids,omitempty"`
 	Allowed bool   `json:"download"` // originals may be downloaded
+	// Feedback: visitors may like and comment on the pictures.
+	Feedback bool `json:"feedback,omitempty"`
 }
 
 func (s photoShareSelection) query() photoQuery {
@@ -644,8 +865,9 @@ func (s photoShareSelection) query() photoQuery {
 	return q
 }
 
-// HandlePhotoShare creates a share link of pictures (/admin/photos/share:
-// group, filter or id (several), title, expires, password), admins only.
+// HandlePhotoShare creates a share link of pictures (/photos/share:
+// group, filter or id (several), title, expires, password, download,
+// feedback), admins only.
 func HandlePhotoShare(c *gin.Context) {
 	acc := accessOf(c)
 	group := c.PostForm("group")
@@ -659,8 +881,9 @@ func HandlePhotoShare(c *gin.Context) {
 
 	// Originals only for links of accounts that may download them.
 	sel := photoShareSelection{
-		Group:   group,
-		Allowed: c.PostForm("download") != "0" && (acc.Admin() || acc.CanDownload()),
+		Group:    group,
+		Allowed:  c.PostForm("download") != "0" && (acc.Admin() || acc.CanDownload()),
+		Feedback: c.PostForm("feedback") == "1",
 	}
 	if ids := photoIDs(c); len(ids) > 0 {
 		sel.IDs = ids
@@ -668,6 +891,12 @@ func HandlePhotoShare(c *gin.Context) {
 		v, _ := url.ParseQuery(c.PostForm("filter"))
 		v.Del("group")
 		v.Del("page")
+
+		if a := v.Get("palbum"); a != "" && albumByID(acc, a) == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": t("Unknown album")})
+
+			return
+		}
 
 		sel.Filter = v.Encode()
 
@@ -925,4 +1154,46 @@ func init() {
 
 		return nil
 	})
+}
+
+type photoFeedback struct {
+	Likes    int                    `json:"likes"`
+	Dislikes int                    `json:"dislikes"`
+	Comments []photoFeedbackComment `json:"comments"`
+}
+
+type photoFeedbackComment struct {
+	ID     uint      `json:"id"`
+	Name   string    `json:"name"`
+	Text   string    `json:"text"`
+	When   time.Time `json:"when"`
+	Source string    `json:"source"`
+	Link   string    `json:"link,omitempty"` // admins only: it opens the share link or gallery
+}
+
+// photoFeedbackOf are a picture's likes, dislikes and comments of all
+// visitors, for the library's details.
+func photoFeedbackOf(id uint, admin bool) *photoFeedback {
+	likes, dislikes, _ := database.PictureVotes(id, "")
+	comments := database.PictureCommentsOf(id)
+
+	if likes == 0 && dislikes == 0 && len(comments) == 0 {
+		return nil
+	}
+
+	out := &photoFeedback{Likes: likes, Dislikes: dislikes, Comments: make([]photoFeedbackComment, 0, len(comments))}
+	sources := newCommentSources()
+
+	for _, cm := range comments {
+		src := sources.of(cm)
+
+		fc := photoFeedbackComment{ID: cm.ID, Name: cm.Name, Text: cm.Text, When: cm.CreatedAt, Source: src.Name}
+		if admin {
+			fc.Link = src.Link
+		}
+
+		out.Comments = append(out.Comments, fc)
+	}
+
+	return out
 }

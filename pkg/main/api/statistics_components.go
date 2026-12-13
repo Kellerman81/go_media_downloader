@@ -54,7 +54,7 @@ func renderSeriesCard(stats SeriesStatistics) gomponents.Node {
 }
 
 // storageStatsURL is the storage part of the statistics page.
-const storageStatsURL = "/api/admin/statistics/storage"
+const storageStatsURL = "/admin/statistics/storage"
 
 // storageRefresh makes an element reload from url when a scan starts
 // (storageScan) and, while one runs, every few seconds.

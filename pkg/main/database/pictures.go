@@ -25,11 +25,13 @@ type Picture struct {
 	Favorite    bool     `db:"favorite"`
 	AIState     int      `db:"ai_state"`
 	CreatedAt   string   `db:"created_at"`
+	// LocationManual: the position was set by hand (rescans keep it).
+	LocationManual bool `db:"location_manual"`
 }
 
 // PictureColumns are the columns of Picture.
 const PictureColumns = "id, media_group, location, folder, file_size, file_mtime, width, height, orientation, taken_at, taken_source, " +
-	"camera, lens, latitude, longitude, place, country, rating, favorite, ai_state, created_at"
+	"camera, lens, latitude, longitude, place, country, rating, favorite, ai_state, created_at, location_manual"
 
 // PictureFileState is what a scan compares to see whether a file changed.
 type PictureFileState struct {
@@ -62,9 +64,10 @@ func UpsertPicture(p *Picture) (uint, error) {
 			file_size = excluded.file_size, file_mtime = excluded.file_mtime, width = excluded.width, height = excluded.height,
 			orientation = excluded.orientation, taken_at = excluded.taken_at, taken_source = excluded.taken_source,
 			camera = excluded.camera, lens = excluded.lens, rating = excluded.rating,
-			place = case when latitude is excluded.latitude and longitude is excluded.longitude then place else '' end,
-			country = case when latitude is excluded.latitude and longitude is excluded.longitude then country else '' end,
-			latitude = excluded.latitude, longitude = excluded.longitude
+			place = case when location_manual = 1 or (latitude is excluded.latitude and longitude is excluded.longitude) then place else '' end,
+			country = case when location_manual = 1 or (latitude is excluded.latitude and longitude is excluded.longitude) then country else '' end,
+			latitude = case when location_manual = 1 then latitude else excluded.latitude end,
+			longitude = case when location_manual = 1 then longitude else excluded.longitude end
 		returning id`,
 		&p.MediaGroup,
 		&p.Location,
@@ -159,11 +162,17 @@ func PictureTags(id uint) []PictureTag {
 	)
 }
 
-// DeletePictures removes pictures (gone from disk) with their tags and faces.
+// DeletePictures removes pictures (gone from disk) with their tags, faces,
+// notes and album entries.
 func DeletePictures(ids []uint) {
 	for i := range ids {
 		ExecN("delete from picture_tags where picture_id = ?", &ids[i])
 		ExecN("delete from picture_faces where picture_id = ?", &ids[i])
+		ExecN("delete from picture_notes where kind = 'picture' and ref = ?", pictureNoteRef(ids[i]))
+		ExecN("delete from picture_album_items where picture_id = ?", &ids[i])
+		ExecN("delete from picture_likes where picture_id = ?", &ids[i])
+		ExecN("delete from picture_comments where picture_id = ?", &ids[i])
+		ExecN("delete from picture_public_hidden where picture_id = ?", &ids[i])
 		ExecN("delete from pictures where id = ?", &ids[i])
 	}
 }
@@ -242,6 +251,24 @@ func SetGeoPlace(latKey, lonKey int, place, country string) {
 		&place,
 		&country,
 	)
+}
+
+// SetPicturesPosition gives pictures a position by hand (kept through
+// rescans) with its place name.
+func SetPicturesPosition(ids []uint, lat, lon float64, place, country string) {
+	for i := range ids {
+		ExecN(`update pictures set latitude = ?, longitude = ?, place = ?, country = ?, location_manual = 1
+			where id = ?`, lat, lon, place, country, &ids[i])
+	}
+}
+
+// ClearPicturesPosition drops positions set by hand; the next scan reads
+// the files' own again.
+func ClearPicturesPosition(ids []uint) {
+	for i := range ids {
+		ExecN(`update pictures set latitude = null, longitude = null, place = '', country = '', location_manual = 0,
+			file_mtime = 0 where id = ? and location_manual = 1`, &ids[i])
+	}
 }
 
 // SetPicturePlace stores the place name of a picture ("-": none was found,

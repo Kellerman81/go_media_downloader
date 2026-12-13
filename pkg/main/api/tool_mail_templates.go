@@ -50,20 +50,7 @@ func adminPageMailTemplates(c *gin.Context) {
 		return
 	}
 
-	tabs := make([]gomponents.Node, 0, len(providers.MailKinds))
-	for _, k := range providers.MailKinds {
-		_, own, _ := providers.MailTemplateSource(k.Name, lang)
-
-		tabs = append(tabs, ghtml.Li(ghtml.Class("nav-item"), ghtml.A(
-			ghtml.Class("nav-link"+map[bool]string{true: " active"}[k.Name == kind.Name]),
-			ghtml.Href("/api/admin/mail-templates?kind="+k.Name+"&lang="+lang),
-			gomponents.Text(k.Label),
-			gomponents.If(
-				own,
-				ghtml.Span(ghtml.Class("badge bg-info text-dark ms-1"), gomponents.Text("changed")),
-			),
-		)))
-	}
+	subject, body, hasSubject := providers.SplitMailSubject(src)
 
 	g := config.GetSettingsGeneral()
 
@@ -92,7 +79,7 @@ func adminPageMailTemplates(c *gin.Context) {
 			gomponents.Text(
 				"Links in mails use the address the web interface was last reached at ("+addr+"). Behind a reverse proxy, set ",
 			),
-			ghtml.A(ghtml.Href("/api/admin/config/general"), gomponents.Text("public_url")),
+			ghtml.A(ghtml.Href("/admin/config/general"), gomponents.Text("public_url")),
 			gomponents.Text(" (General) to the address people use."),
 		))
 	}
@@ -104,8 +91,9 @@ func adminPageMailTemplates(c *gin.Context) {
 		renderEnhancedPageHeader(
 			"fa-solid fa-envelope",
 			"Mail Templates",
-			"The mails to accounts: account requests, temporary passwords and the messages accounts get by mail. Each has a subject, a text "+
-				"and an HTML part ({{define \"subject\"}}, {{define \"text\"}}, {{define \"content\"}}); the HTML is framed by the layout with the "+
+			"Every mail the program sends: to accounts (account requests, temporary passwords, requests, reports, answers) and to the admins "+
+				"(account requests, requests, reports, messages, uploads, storage alerts, connection problems). Each has a subject, a text "+
+				"and an HTML part ({{define \"text\"}}, {{define \"content\"}}; the subject has its own field); the HTML is framed by the layout with the "+
 				"brand's icon, name and subtitle (brand_icon, brand_name, brand_subtitle). The messages to accounts also go as push "+
 				"messages (user_push_notification): their subject is the title, their text the message. Go templates: {{.User}} inserts a field, "+
 				"{{if .LoginURL}}...{{end}} only when it is set. A changed template is saved in config/mail/ and stays over updates.",
@@ -123,7 +111,7 @@ func adminPageMailTemplates(c *gin.Context) {
 				ghtml.Class("form-select form-select-sm w-auto"),
 				gomponents.Attr(
 					"onchange",
-					"location.href='/api/admin/mail-templates?kind="+kind.Name+"&lang='+this.value",
+					"location.href='/admin/mail-templates?kind="+kind.Name+"&lang='+this.value",
 				),
 				gomponents.Group(mailLangOptions(langs, lang)),
 			),
@@ -135,12 +123,37 @@ func adminPageMailTemplates(c *gin.Context) {
 				),
 			),
 		),
-		ghtml.Ul(ghtml.Class("nav nav-tabs mb-3"), gomponents.Group(tabs)),
+		ghtml.Div(
+			ghtml.Class("d-flex align-items-center gap-2 mb-3"),
+			ghtml.Label(ghtml.Class("small text-muted"), ghtml.For("mailTplKind"), gomponents.Text("Mail")),
+			ghtml.Select(
+				ghtml.ID("mailTplKind"),
+				ghtml.Class("form-select w-auto"),
+				gomponents.Attr("onchange", "location.href='/admin/mail-templates?kind='+this.value+'&lang='+"+jsString(lang)),
+				gomponents.Group(mailKindOptions(kind.Name, lang)),
+			),
+		),
 		ghtml.Form(
 			ghtml.ID("mailTplForm"),
 			ghtml.Input(ghtml.Type("hidden"), ghtml.Name("kind"), ghtml.Value(kind.Name)),
 			ghtml.Input(ghtml.Type("hidden"), ghtml.Name("lang"), ghtml.Value(lang)),
 			ghtml.Input(ghtml.Type("hidden"), ghtml.Name("csrf_token"), ghtml.Value(csrf)),
+			gomponents.If(hasSubject, gomponents.Group([]gomponents.Node{
+				ghtml.Input(ghtml.Type("hidden"), ghtml.Name("split"), ghtml.Value("1")),
+				ghtml.Label(ghtml.Class("form-label small mb-1"), ghtml.For("mailTplSubject"), gomponents.Text("Subject")),
+				ghtml.Input(
+					ghtml.ID("mailTplSubject"),
+					ghtml.Type("text"),
+					ghtml.Class("form-control font-monospace small mb-1"),
+					ghtml.Name("subject"),
+					ghtml.Value(subject),
+					gomponents.Attr("spellcheck", "false"),
+				),
+				ghtml.P(
+					ghtml.Class("small text-muted mb-3"),
+					gomponents.Text(`One line, with the fields like the text. {{if not .Push}}{{.Brand.Name}}: {{end}} puts the brand's name in front of mails, not of push messages (their title).`),
+				),
+			})),
 			ghtml.P(
 				ghtml.Class("small text-muted mb-1"),
 				gomponents.Text(
@@ -166,7 +179,8 @@ func adminPageMailTemplates(c *gin.Context) {
 				ghtml.Name("src"),
 				ghtml.Rows("22"),
 				gomponents.Attr("spellcheck", "false"),
-				gomponents.Text(src),
+				gomponents.Attr("aria-label", "Template"),
+				gomponents.Text(body),
 			),
 			ghtml.Div(
 				ghtml.Class("d-flex flex-wrap gap-2 align-items-center mb-3"),
@@ -174,7 +188,7 @@ func adminPageMailTemplates(c *gin.Context) {
 					"btn-outline-primary",
 					"fa-eye",
 					"Preview",
-					"/api/admin/mail-templates/preview",
+					"/admin/mail-templates/preview",
 					csrf,
 					"",
 				),
@@ -182,7 +196,7 @@ func adminPageMailTemplates(c *gin.Context) {
 					"btn-primary",
 					"fa-floppy-disk",
 					"Save",
-					"/api/admin/mail-templates/save",
+					"/admin/mail-templates/save",
 					csrf,
 					"",
 				),
@@ -190,7 +204,7 @@ func adminPageMailTemplates(c *gin.Context) {
 					"btn-outline-danger",
 					"fa-rotate-left",
 					"Remove my change",
-					"/api/admin/mail-templates/reset",
+					"/admin/mail-templates/reset",
 					csrf,
 					"Remove your changes of this template?",
 				),
@@ -207,7 +221,7 @@ func adminPageMailTemplates(c *gin.Context) {
 						"btn-outline-secondary",
 						"fa-paper-plane",
 						"Test",
-						"/api/admin/mail-templates/test",
+						"/admin/mail-templates/test",
 						csrf,
 						"",
 					),
@@ -227,7 +241,7 @@ func adminPageMailTemplates(c *gin.Context) {
 							"btn-outline-secondary",
 							"fa-mobile-screen",
 							"Push",
-							"/api/admin/mail-templates/push-test",
+							"/admin/mail-templates/push-test",
 							csrf,
 							"",
 						),
@@ -356,13 +370,59 @@ func mailTplAlert(c *gin.Context, msg, level string) {
 	c.String(http.StatusOK, renderAlert(msg, level))
 }
 
+// mailTplPosted is the edited template: the text with the subject of its
+// own field put back (split).
+func mailTplPosted(c *gin.Context) string {
+	src := strings.ReplaceAll(c.PostForm("src"), "\r\n", "\n")
+	if c.PostForm("split") == "1" {
+		return providers.JoinMailSubject(c.PostForm("subject"), src)
+	}
+
+	return src
+}
+
+// mailKindOptions are the mails of the dropdown, grouped: the layout, to
+// accounts, to the admins; a changed one (in the language) marked.
+func mailKindOptions(cur, lang string) []gomponents.Node {
+	groups := []struct {
+		label string
+		kinds []gomponents.Node
+	}{{label: "Frame"}, {label: "To accounts"}, {label: "To the admins"}}
+
+	for _, k := range providers.MailKinds {
+		g, label := 1, k.Label
+		if k.Name == providers.MailLayout {
+			g = 0
+		} else if l, ok := strings.CutSuffix(label, " (to the admins)"); ok {
+			g, label = 2, l
+		}
+
+		if _, own, _ := providers.MailTemplateSource(k.Name, lang); own {
+			label += " (changed)"
+		}
+
+		groups[g].kinds = append(groups[g].kinds, ghtml.Option(
+			ghtml.Value(k.Name),
+			gomponents.If(k.Name == cur, ghtml.Selected()),
+			gomponents.Text(label),
+		))
+	}
+
+	out := make([]gomponents.Node, 0, len(groups))
+	for _, g := range groups {
+		out = append(out, gomponents.El("optgroup", gomponents.Attr("label", g.label), gomponents.Group(g.kinds)))
+	}
+
+	return out
+}
+
 // HandleMailTemplatePreview renders the edited template with example
-// fields (/admin/mail-templates/preview: kind, src).
+// fields (/admin/mail-templates/preview: kind, src, subject).
 func HandleMailTemplatePreview(c *gin.Context) {
 	m, err := providers.PreviewMailTemplate(
 		c.PostForm("kind"),
 		c.PostForm("lang"),
-		c.PostForm("src"),
+		mailTplPosted(c),
 	)
 	if err != nil {
 		mailTplAlert(c, "The template doesn't work: "+err.Error(), "danger")
@@ -380,7 +440,7 @@ func HandleMailTemplateSave(c *gin.Context) {
 	if err := providers.SaveMailTemplate(
 		c.PostForm("kind"),
 		c.PostForm("lang"),
-		strings.ReplaceAll(c.PostForm("src"), "\r\n", "\n"),
+		mailTplPosted(c),
 	); err != nil {
 		mailTplAlert(c, "Not saved: "+err.Error(), "danger")
 

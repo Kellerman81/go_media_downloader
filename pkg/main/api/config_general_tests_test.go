@@ -23,8 +23,12 @@ func TestGeneralTests(t *testing.T) {
 		}
 	}
 
-	if generalFieldAddon("UploadDir") == nil || generalFieldAddon("WorkerFiles") != nil {
+	if generalFieldAddon("TheMovieDBApiKey") == nil || generalFieldAddon("WorkerFiles") != nil {
 		t.Error("addons")
+	}
+
+	if s := renderComponentToString(renderFormGroup("general", nil, nil, "UploadDir", "folderpath", "", nil)); !strings.Contains(s, `gmdPathBrowse(&#34;general_UploadDir&#34;)`) {
+		t.Errorf("upload_dir without folder browser: %s", s)
 	}
 
 	ai := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +45,7 @@ func TestGeneralTests(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(
 			http.MethodPost,
-			"/api/admin/configtest/general",
+			"/admin/configtest/general",
 			strings.NewReader(form.Encode()),
 		)
 		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")

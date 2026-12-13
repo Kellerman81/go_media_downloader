@@ -32,14 +32,14 @@ const comicReaderJS = `(function () {
 	var get = function (k, d) { try { var v = localStorage.getItem('cr_' + k); return v === null ? d : v; } catch (e) { return d; } };
 	var set = function (k, v) { try { localStorage.setItem('cr_' + k, v); } catch (e) {} };
 	var fit = get('fit', 'height'), two = get('two', '0') === '1' && window.innerWidth > window.innerHeight, rtl = false;
-	function src(n) { return '/api/admin/library/comic/' + crID + '/page/' + n; }
+	function src(n) { return crBase + '/page/' + n; }
 	function step() { return two ? 2 : 1; }
 	function render() {
 		box.className = 'cr-pages fit-' + fit + (two ? ' two' : '') + (rtl ? ' rtl' : '');
 		box.innerHTML = '';
 		if (page >= info.pages) {
 			var end = document.createElement('div'); end.className = 'cr-end';
-			end.innerHTML = '<p>' + crTexts.end + '</p>' + (info.next ? '<a href="/api/admin/library/comic/' + info.next + '">' + crTexts.next + ' →</a>' : '');
+			end.innerHTML = '<p>' + crTexts.end + '</p>' + (info.next ? '<a href="/library/comic/' + info.next + '">' + crTexts.next + ' →</a>' : '');
 			box.appendChild(end);
 		} else {
 			[page, page + 1].slice(0, two ? 2 : 1).forEach(function (n) {
@@ -60,14 +60,15 @@ const comicReaderJS = `(function () {
 		saveTimer = setTimeout(save, 800);
 	}
 	function save() {
+		if (crShared) { return; }
 		var body = new URLSearchParams({ id: String(crID), page: String(Math.min(page + step(), info.pages)), csrf_token: crCsrf });
-		fetch('/api/admin/library/comic/progress', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': crCsrf } }).catch(function () {});
+		fetch('/library/comic/progress', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': crCsrf } }).catch(function () {});
 	}
 	function go(d) {
 		if (!info) { return; }
 		var to = page + d * step();
-		if (to < 0) { if (info.prev && d < 0 && page === 0) { location.href = '/api/admin/library/comic/' + info.prev; } return; }
-		if (to > info.pages) { if (info.next) { location.href = '/api/admin/library/comic/' + info.next; } return; }
+		if (to < 0) { if (info.prev && d < 0 && page === 0) { location.href = '/library/comic/' + info.prev; } return; }
+		if (to > info.pages) { if (info.next) { location.href = '/library/comic/' + info.next; } return; }
 		page = to; render();
 	}
 	function forward() { go(1); }
@@ -76,7 +77,7 @@ const comicReaderJS = `(function () {
 	document.addEventListener('keydown', function (e) {
 		if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); rtl ? backward() : forward(); }
 		else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); rtl ? forward() : backward(); }
-		else if (e.key === 'Escape') { location.href = info ? info.back : '/api/admin/library'; }
+		else if (e.key === 'Escape') { location.href = info ? info.back : crBack; }
 		wake();
 	});
 	box.addEventListener('click', function (e) {
@@ -95,7 +96,7 @@ const comicReaderJS = `(function () {
 	document.getElementById('crDir').addEventListener('click', function (e) { e.stopPropagation(); rtl = !rtl; set('rtl_' + crID, rtl ? '1' : '0'); render(); });
 	document.getElementById('crTwo').addEventListener('click', function (e) { e.stopPropagation(); two = !two; set('two', two ? '1' : '0'); render(); });
 	document.getElementById('crFit').addEventListener('click', function (e) { e.stopPropagation(); fit = fit === 'width' ? 'height' : 'width'; set('fit', fit); render(); });
-	fetch('/api/admin/library/comic/' + crID + '/pages', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+	fetch(crBase + '/pages', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
 		if (d.error) { box.innerHTML = '<div class="cr-end">' + d.error + '</div>'; return; }
 		info = d; page = d.start; rtl = get('rtl_' + crID, d.rtl ? '1' : '0') === '1';
 		slider.max = d.pages;

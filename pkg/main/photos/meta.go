@@ -44,6 +44,7 @@ type Meta struct {
 var Extensions = map[string]bool{
 	".jpg":  true,
 	".jpeg": true,
+	".jpe":  true,
 	".jfif": true,
 	".png":  true,
 	".gif":  true,
@@ -54,6 +55,31 @@ var Extensions = map[string]bool{
 	".tif":  false,
 	".tiff": false,
 	".bmp":  false,
+	".cur":  false,
+	".dds":  false,
+	".exr":  false,
+	".fts":  false,
+	".hdr":  false,
+	".ico":  false,
+	".jp2":  false,
+	".jps":  false,
+	".mng":  false,
+	".pam":  false,
+	".pbm":  false,
+	".pcd":  false,
+	".pcx":  false,
+	".pfm":  false,
+	".pgm":  false,
+	".pnm":  false,
+	".ppm":  false,
+	".psd":  false,
+	".ras":  false,
+	".sgi":  false,
+	".tga":  false,
+	".wbmp": false,
+	".xbm":  false,
+	".xpm":  false,
+	".xwd":  false,
 }
 
 // headSize is how much of a file is read to find its metadata, maxHead
@@ -69,47 +95,9 @@ const (
 // a date the file lacks; the file name and modification time are the last
 // resort for the date.
 func ReadMeta(path string) (Meta, error) {
-	var m Meta
-
-	f, err := os.Open(path)
+	m, st, _, _, err := rawMeta(path)
 	if err != nil {
 		return m, err
-	}
-	defer f.Close()
-
-	st, err := f.Stat()
-	if err != nil {
-		return m, err
-	}
-
-	head := make([]byte, min(st.Size(), headSize))
-	if _, err := io.ReadFull(f, head); err != nil {
-		return m, err
-	}
-
-	tiff, xmp := containerMeta(f, st.Size(), head, &m)
-	if m.Width == 0 && st.Size() > int64(len(head)) && !isHEIF(head) {
-		head = make([]byte, min(st.Size(), maxHead))
-		if _, err := f.ReadAt(head, 0); err != nil && !errors.Is(err, io.EOF) {
-			return m, err
-		}
-
-		m = Meta{}
-		tiff, xmp = containerMeta(f, st.Size(), head, &m)
-	}
-
-	if m.Width == 0 {
-		if cfg, _, err := image.DecodeConfig(bytes.NewReader(head)); err == nil {
-			m.Width, m.Height = cfg.Width, cfg.Height
-		}
-	}
-
-	if tiff != nil {
-		readTIFF(tiff, &m)
-	}
-
-	if xmp != nil {
-		readXMP(xmp, &m, "xmp")
 	}
 
 	for _, side := range []string{path + ".xmp", strings.TrimSuffix(path, filepath.Ext(path)) + ".xmp"} {
@@ -146,6 +134,53 @@ func ReadMeta(path string) (Meta, error) {
 	}
 
 	return m, nil
+}
+
+// rawMeta reads what the file itself holds (no sidecar, no fallbacks)
+// and its EXIF (TIFF) and XMP blocks.
+func rawMeta(path string) (m Meta, st os.FileInfo, tiff, xmp []byte, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return m, nil, nil, nil, err
+	}
+	defer f.Close()
+
+	st, err = f.Stat()
+	if err != nil {
+		return m, nil, nil, nil, err
+	}
+
+	head := make([]byte, min(st.Size(), headSize))
+	if _, err := io.ReadFull(f, head); err != nil {
+		return m, st, nil, nil, err
+	}
+
+	tiff, xmp = containerMeta(f, st.Size(), head, &m)
+	if m.Width == 0 && st.Size() > int64(len(head)) && !isHEIF(head) {
+		head = make([]byte, min(st.Size(), maxHead))
+		if _, err := f.ReadAt(head, 0); err != nil && !errors.Is(err, io.EOF) {
+			return m, st, nil, nil, err
+		}
+
+		m = Meta{}
+		tiff, xmp = containerMeta(f, st.Size(), head, &m)
+	}
+
+	if m.Width == 0 {
+		if cfg, _, err := image.DecodeConfig(bytes.NewReader(head)); err == nil {
+			m.Width, m.Height = cfg.Width, cfg.Height
+		}
+	}
+
+	if tiff != nil {
+		readTIFF(tiff, &m)
+	}
+
+	if xmp != nil {
+		readXMP(xmp, &m, "xmp")
+	}
+
+	return m, st, tiff, xmp, nil
 }
 
 func isHEIF(head []byte) bool { return len(head) > 12 && string(head[4:8]) == "ftyp" }
@@ -911,4 +946,79 @@ func DateFromName(name string) (time.Time, bool) {
 	}
 
 	return t, true
+}
+
+// EXIF tags of the embedded preview (IFD1).
+const (
+	tagThumbOffset = 0x0201
+	tagThumbLength = 0x0202
+)
+
+// ExifThumbnail returns the small JPEG preview cameras store in the EXIF
+// block of a JPEG (IFD1), or nil. It is in the orientation of the picture.
+func ExifThumbnail(path string) []byte {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+
+	head := make([]byte, maxHead)
+
+	n, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil
+	}
+
+	head = head[:n]
+	if len(head) < 4 || head[0] != 0xFF || head[1] != 0xD8 {
+		return nil
+	}
+
+	var m Meta
+
+	tiff, _ := jpegSegments(head, &m)
+	if len(tiff) < 8 {
+		return nil
+	}
+
+	r := &tiffReader{b: tiff}
+
+	switch string(tiff[:2]) {
+	case "II":
+		r.bo = binary.LittleEndian
+	case "MM":
+		r.bo = binary.BigEndian
+	default:
+		return nil
+	}
+
+	ifd0 := r.bo.Uint32(tiff[4:])
+	if int(ifd0)+2 > len(tiff) {
+		return nil
+	}
+
+	next := int(ifd0) + 2 + int(r.bo.Uint16(tiff[ifd0:]))*12
+	if next+4 > len(tiff) {
+		return nil
+	}
+
+	var off, size uint32
+
+	for _, e := range r.ifd(r.bo.Uint32(tiff[next:])) {
+		switch e.tag {
+		case tagThumbOffset:
+			off = r.uint(e)
+		case tagThumbLength:
+			size = r.uint(e)
+		}
+	}
+
+	end := uint64(off) + uint64(size)
+	if off == 0 || size < 4 || end > uint64(len(tiff)) ||
+		tiff[off] != 0xFF || tiff[off+1] != 0xD8 {
+		return nil
+	}
+
+	return tiff[off:end]
 }

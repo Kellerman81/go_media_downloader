@@ -84,7 +84,7 @@ func renderNotificationConfigSections(
 					Type: "custom",
 					Value: renderConnectionTestControl(
 						csrfToken,
-						"/api/admin/notifications/test",
+						"/admin/notifications/test",
 						notificationTestFields,
 					),
 				},
@@ -133,8 +133,8 @@ func renderNotificationConfig(
 		Icon:           "bell",
 		FormContainer:  "notificationContainer",
 		AddButtonText:  "Add Notification",
-		AddEndpoint:    "/api/manage/notification/form",
-		SubmitEndpoint: "/api/admin/config/notification/update",
+		AddEndpoint:    "/admin/manage/notification/form",
+		SubmitEndpoint: "/admin/config/notification/update",
 	}
 
 	return renderGenericConfigSection(

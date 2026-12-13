@@ -10,13 +10,15 @@ import (
 // mediaInfoTrack is one track entry from mediainfo JSON output.
 // The "@type" value is capitalized by mediainfo ("General", "Video", "Audio").
 type mediaInfoTrack struct {
-	Type     string `json:"@type"`
-	Format   string `json:"Format"`
-	Duration string `json:"Duration"`
-	CodecID  string `json:"CodecID,omitempty"`
-	Width    string `json:"Width,omitempty"`
-	Height   string `json:"Height,omitempty"`
-	Language string `json:"Language,omitempty"`
+	Type           string `json:"@type"`
+	Format         string `json:"Format"`
+	Duration       string `json:"Duration"`
+	CodecID        string `json:"CodecID,omitempty"`
+	Width          string `json:"Width,omitempty"`
+	Height         string `json:"Height,omitempty"`
+	Language       string `json:"Language,omitempty"`
+	Default        string `json:"Default,omitempty"`
+	OverallBitRate string `json:"OverallBitRate,omitempty"`
 }
 
 type mediaInfoJSON struct {

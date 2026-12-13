@@ -486,7 +486,7 @@ func adminPageConnectionCheck(c *gin.Context) {
 			html.Button(
 				html.Type("button"),
 				html.Class("btn btn-primary"),
-				hx.Post("/api/admin/connection-check"),
+				hx.Post("/admin/connection-check"),
 				hx.Headers(wizardCSRFHeader(csrf)),
 				hx.Target("#connCheckResult"),
 				gomponents.Attr("hx-indicator", "#connCheckSpin"),
@@ -506,9 +506,9 @@ func adminPageConnectionCheck(c *gin.Context) {
 		html.Div(html.ID("connCheckResult")),
 		html.P(html.Class("small text-muted mt-3"),
 			gomponents.Text("Settings that can't work are listed by "),
-			html.A(html.Href("/api/admin/config-check"), gomponents.Text("Config Check")),
+			html.A(html.Href("/admin/config-check"), gomponents.Text("Config Check")),
 			gomponents.Text(", free space and disk speed by "),
-			html.A(html.Href("/api/admin/storage-health"), gomponents.Text("Storage Health")),
+			html.A(html.Href("/admin/storage-health"), gomponents.Text("Storage Health")),
 			gomponents.Text("."),
 		),
 	)).Render(&buf)

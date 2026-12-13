@@ -443,3 +443,49 @@ func TestCollectionKnows(t *testing.T) {
 		}
 	}
 }
+
+// TestImportPermissions: an imported game gets set_chmod and its new
+// folders set_chmod_folder of the library folder; the wait between
+// searches follows its missing_scan_interval.
+func TestImportPermissions(t *testing.T) {
+	root := t.TempDir()
+	roms := filepath.Join(root, "roms")
+	touch(t, filepath.Join(roms, "snes", "Super Mario World (USA).sfc"))
+	touch(t, filepath.Join(root, "dl", "Soul Blazer (USA).sfc"))
+	touch(t, filepath.Join(root, "dump", "PS3_GAME", "PARAM.SFO"))
+	touch(t, filepath.Join(root, "dump", "PS3_GAME", "ICON0.PNG"))
+
+	g := &config.MediaTypeConfig{Name: "consoles", Data: dataPaths(roms)}
+	g.Data[0].CfgPath.SetChmod, g.Data[0].CfgPath.SetChmodFolder = "0600", "0700"
+
+	if _, err := importDownload(g, &database.GameWanted{Title: "Soul Blazer", System: "snes"},
+		filepath.Join(root, "dl", "Soul Blazer (USA).sfc")); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(filepath.Join(roms, "snes", "Soul Blazer (USA).sfc")); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("file mode: %v %v", st, err)
+	}
+
+	dest, err := importDownload(g, &database.GameWanted{Title: "Demon's Souls", Year: 2009, System: "ps3"}, filepath.Join(root, "dump"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]os.FileMode{
+		dest: 0o700, filepath.Join(dest, "PS3_GAME"): 0o700, filepath.Join(dest, "PS3_GAME", "PARAM.SFO"): 0o600,
+	} {
+		if st, err := os.Stat(p); err != nil || st.Mode().Perm() != want {
+			t.Errorf("%s: mode %v (%v), want %v", p, st.Mode().Perm(), err, want)
+		}
+	}
+
+	if w := searchWait(g); w != searchEvery {
+		t.Errorf("wait without missing_scan_interval = %v", w)
+	}
+	g.Data[0].CfgPath.MissingScanInterval = 3
+	if w := searchWait(g); w != 72*time.Hour {
+		t.Errorf("wait = %v, want 72h", w)
+	}
+	if w := searchWait(nil); w != searchEvery {
+		t.Errorf("wait of an unknown group = %v", w)
+	}
+}

@@ -20,7 +20,7 @@ import (
 	"maragu.dev/gomponents/html"
 )
 
-// GamesPage is the Games page (/admin/games?group=...).
+// GamesPage is the Games page (/games?group=...).
 func GamesPage(c *gin.Context) {
 	acc := accessOf(c)
 	groups := gameGroups(acc)
@@ -83,7 +83,7 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 		tabs = append(tabs, pageTab{
 			icon:   "fa-gamepad",
 			label:  collectionDisplayName(config.GetSettingsGame(g), g),
-			href:   "/api/admin/games?group=" + url.QueryEscape(g),
+			href:   "/games?group=" + url.QueryEscape(g),
 			active: g == q.Group,
 		})
 	}
@@ -160,7 +160,7 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 			html.Form(
 				html.ID("gmForm"),
 				html.Class("card border-0 shadow-sm mb-3"),
-				hx.Get("/api/admin/games/grid"),
+				hx.Get("/games/grid"),
 				hx.Target("#gmGrid"),
 				hx.PushURL("false"),
 				hx.Trigger(
@@ -221,6 +221,14 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 						q.Hidden,
 					),
 					toggle("fav", "fa-star", t("Favorites"), t("Favorites"), q.Fav),
+					html.Button(
+						html.Type("button"),
+						html.Class("btn btn-sm btn-outline-secondary text-nowrap"),
+						html.Title(t("Clear the search and all filters, and sort by the default again")),
+						gomponents.Attr("onclick", "gmResetFilters()"),
+						html.I(html.Class("fa-solid fa-filter-circle-xmark me-1")),
+						gomponents.Text(t("Reset filters")),
+					),
 					html.Span(html.Class("flex-grow-1")),
 					gomponents.If(
 						acc.Admin(),
@@ -242,7 +250,7 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 			renderGameWantedSection(q.Group, acc, csrf),
 			html.Div(
 				html.ID("gmGrid"),
-				html.Data("url", "/api/admin/games/grid?"+q.values().Encode()),
+				html.Data("url", "/games/grid?"+q.values().Encode()),
 				renderGameGrid(q),
 			),
 		})),
@@ -318,7 +326,7 @@ func gameGenreSelect(q gameQuery, oob bool) gomponents.Node {
 	}.node()
 }
 
-// HandleGameGrid answers a page of the grid (/admin/games/grid).
+// HandleGameGrid answers a page of the grid (/games/grid).
 func HandleGameGrid(c *gin.Context) {
 	q := gameQueryOf(c.Request.URL.Query(), requestLanguage(c))
 
@@ -395,7 +403,7 @@ func renderGameGrid(q gameQuery) gomponents.Node {
 
 		if g.Cover != "" {
 			art = html.Img(
-				html.Src("/api/admin/games/cover/"+id),
+				html.Src("/games/cover/"+id),
 				html.Alt(""),
 				gomponents.Attr("loading", "lazy"),
 				gomponents.Attr(
@@ -539,7 +547,7 @@ func gamePager(q gameQuery, total int, top bool) gomponents.Node {
 		}
 
 		return html.Li(html.Class(class), html.A(html.Class("page-link"), html.Href("#"),
-			hx.Get("/api/admin/games/grid?"+v.values().Encode()), hx.Target("#gmGrid"),
+			hx.Get("/games/grid?"+v.values().Encode()), hx.Target("#gmGrid"),
 			hx.Swap("innerHTML show:#gmGrid:top"), gomponents.Text(label)))
 	}
 
@@ -594,7 +602,7 @@ var gameFlagLabels = map[string]string{
 	"homebrew":   t("homebrew"),
 }
 
-// HandleGameItem answers a game's dialog (/admin/games/item/:id).
+// HandleGameItem answers a game's dialog (/games/item/:id).
 func HandleGameItem(c *gin.Context) {
 	g := gameOf(c)
 	if g == nil {
@@ -657,7 +665,7 @@ func HandleGameItem(c *gin.Context) {
 				acc.CanDownload(),
 				html.A(
 					html.Class("btn btn-sm btn-outline-secondary"),
-					html.Href("/api/admin/games/download/"+id),
+					html.Href("/games/download/"+id),
 					gomponents.Attr(
 						"download",
 					),
@@ -687,7 +695,7 @@ func HandleGameItem(c *gin.Context) {
 
 	if g.Cover != "" {
 		cover = html.Img(
-			html.Src("/api/admin/games/cover/"+strconv.FormatUint(uint64(g.ID), 10)),
+			html.Src("/games/cover/"+strconv.FormatUint(uint64(g.ID), 10)),
 			html.Alt(""),
 			html.Class("rounded shadow-sm"),
 			html.Style("width:160px"),
@@ -847,7 +855,7 @@ func HandleGameItem(c *gin.Context) {
 									"Asks IGDB or TheGamesDB again for genres, description, release date, age rating and cover",
 								),
 							),
-							hx.Post("/api/admin/games/meta/"+strconv.FormatUint(uint64(g.ID), 10)),
+							hx.Post("/games/meta/"+strconv.FormatUint(uint64(g.ID), 10)),
 							hx.Target("#gmModalBody"),
 							hx.Swap("innerHTML"),
 							html.I(html.Class("fa-solid fa-circle-info me-1")),
@@ -952,7 +960,7 @@ func gameGenreBadges(genres string) gomponents.Node {
 const gameItemNote = "gmItemNote"
 
 // HandleGameMeta looks a game up again and answers its details
-// (/admin/games/meta/:id, admins).
+// (/games/meta/:id, admins).
 func HandleGameMeta(c *gin.Context) {
 	g := gameOf(c)
 	if g == nil {
@@ -1028,7 +1036,7 @@ func gamePlayButton(g *database.Game, id string) gomponents.Node {
 
 	play := html.A(
 		html.Class("btn btn-sm btn-success"),
-		html.Href("/api/admin/games/play/"+id),
+		html.Href("/games/play/"+id),
 		html.Title(tf("Play with %s", opts[0].PlayerTitle())),
 		html.I(html.Class("fa-solid fa-play me-1")),
 		gomponents.Text(t("Play")),
@@ -1047,7 +1055,7 @@ func gamePlayButton(g *database.Game, id string) gomponents.Node {
 
 		items = append(items, html.Li(html.A(
 			html.Class("dropdown-item"),
-			html.Href("/api/admin/games/play/"+id+"?as="+url.QueryEscape(o.Key())),
+			html.Href("/games/play/"+id+"?as="+url.QueryEscape(o.Key())),
 			gomponents.Text(label),
 		)))
 	}
@@ -1066,7 +1074,7 @@ func gamePlayButton(g *database.Game, id string) gomponents.Node {
 	)
 }
 
-// HandleGamePlay is the emulator page (/admin/games/play/:id): a page of
+// HandleGamePlay is the emulator page (/games/play/:id): a page of
 // its own, without anything from other sites, so it can be cross-origin
 // isolated (DOSBox Pure and PPSSPP need threads).
 func HandleGamePlay(c *gin.Context) {
@@ -1093,12 +1101,12 @@ func HandleGamePlay(c *gin.Context) {
 	// ScummVM and Boxedwine load their files relative to their page.
 	switch sys.Player {
 	case games.PlayerScummVM:
-		c.Redirect(http.StatusFound, "/api/admin/games/scummvm/"+id+"/")
+		c.Redirect(http.StatusFound, "/games/scummvm/"+id+"/")
 
 		return
 
 	case games.PlayerBoxedwine:
-		c.Redirect(http.StatusFound, "/api/admin/games/boxedwine/"+id+"/")
+		c.Redirect(http.StatusFound, "/games/boxedwine/"+id+"/")
 
 		return
 	}
@@ -1107,8 +1115,8 @@ func HandleGamePlay(c *gin.Context) {
 		"EJS_player":     "#game",
 		"EJS_core":       sys.EJS,
 		"EJS_gameName":   g.Title,
-		"EJS_pathtodata": "/api/admin/games/ejs/",
-		"EJS_gameUrl": "/api/admin/games/rom/" + id + "/" + url.PathEscape(
+		"EJS_pathtodata": "/games/ejs/",
+		"EJS_gameUrl": "/games/rom/" + id + "/" + url.PathEscape(
 			games.ROMName(g, sys),
 		) + romQuery,
 		"EJS_color":   "#3b7ddd",
@@ -1123,7 +1131,7 @@ func HandleGamePlay(c *gin.Context) {
 	// EmulatorJS's Start button starts it.
 
 	if games.BiosFile(g.Location) != "" {
-		cfg["EJS_biosUrl"] = "/api/admin/games/bios/" + id
+		cfg["EJS_biosUrl"] = "/games/bios/" + id
 	}
 
 	// A game started by its collection's commands: DOSBox Pure reads them
@@ -1167,7 +1175,7 @@ func HandleGamePlay(c *gin.Context) {
 			html.Div(
 				html.ID("bar"),
 				html.A(
-					html.Href("/api/admin/games?group="+url.QueryEscape(g.MediaGroup)),
+					html.Href("/games?group="+url.QueryEscape(g.MediaGroup)),
 					gomponents.Text("← "+t("Games")),
 				),
 				html.Span(gomponents.Text(g.Title+" · "+sys.Title)),
@@ -1180,7 +1188,7 @@ func HandleGamePlay(c *gin.Context) {
 					strings.Join(vars, "\n")+"\n"+gamePlayJS(id)+"\n"+forceCoreOptionsJS(forced),
 				),
 			),
-			html.Script(html.Src("/api/admin/games/ejs/loader.js")),
+			html.Script(html.Src("/games/ejs/loader.js")),
 		),
 	)).Render(c.Writer)
 }
@@ -1207,7 +1215,7 @@ func forceCoreOptionsJS(opts map[string]string) string {
 };`
 }
 
-// gamePlayJS reports the play time of game id (/admin/games/played) and
+// gamePlayJS reports the play time of game id (/games/played) and
 // hides the page's top bar (#bar) while the mouse rests.
 func gamePlayJS(id string) string {
 	return `var gmdGameID = ` + jsString(id) + `;
@@ -1216,7 +1224,7 @@ var session = 0, last = Date.now();
 function report(final) {
 	var body = new URLSearchParams({ id: gmdGameID, session: String(session), seconds: String((Date.now() - last) / 1000), csrf_token: decodeURIComponent(csrf) });
 	last = Date.now();
-	return fetch('/api/admin/games/played', { method: 'POST', credentials: 'same-origin', body: body, keepalive: !!final,
+	return fetch('/games/played', { method: 'POST', credentials: 'same-origin', body: body, keepalive: !!final,
 		headers: { 'X-CSRF-Token': decodeURIComponent(csrf) } }).then(function (r) { return r.json(); }).then(function (d) { session = d.session || session; }).catch(function () {});
 }
 report();
@@ -1255,7 +1263,7 @@ func gameDiagJS(gameID string) string {
 		d.style.display = 'block';
 		// Into the games media log, with the game's file.
 		var tok = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie);
-		fetch('/api/admin/account/media-error', { method: 'POST', credentials: 'same-origin',
+		fetch('/account/media-error', { method: 'POST', credentials: 'same-origin',
 			body: new URLSearchParams({ area: 'games', kind: 'game', id: gameID, message: 'did not start: ' + errs.slice(-8).join(' | ') }),
 			headers: { 'X-CSRF-Token': tok ? decodeURIComponent(tok[1]) : '' } }).catch(function () {});
 	}

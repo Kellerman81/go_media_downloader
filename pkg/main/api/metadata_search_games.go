@@ -8,7 +8,7 @@ import (
 
 // The Add Media page's Games tab: search IGDB for a game of a system and
 // add it to a game group's wanted games (the same as Add game on the Games
-// page: /admin/games/igdb and /admin/games/wanted/add).
+// page: /games/igdb and /games/wanted/add).
 
 // gameAddGroups are the game groups the account may add wanted games to,
 // with the systems each accepts.
@@ -148,7 +148,7 @@ func gameMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 	window.amGameSearch = function (f) {
 		var box = document.getElementById('amGameResults'), g = group.value, sys = system.value;
 		box.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-		fetch('/api/admin/games/igdb?' + new URLSearchParams({ q: f.q.value, system: sys, group: g }), { credentials: 'same-origin' })
+		fetch('/games/igdb?' + new URLSearchParams({ q: f.q.value, system: sys, group: g }), { credentials: 'same-origin' })
 			.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 			.then(function (d) {
 				if (!d.results.length) { box.innerHTML = '<p class="text-muted small">' + esc(_t('Nothing found on IGDB for this system.')) + '</p>'; return; }
@@ -157,7 +157,7 @@ func gameMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 					var row = document.createElement('div');
 					row.className = 'd-flex gap-2 align-items-start border-top py-2';
 					row.innerHTML = (r.cover ? '<img src="' + esc(r.cover) + '" alt="" referrerpolicy="no-referrer" style="width:56px" class="rounded">' : '<div style="width:56px"></div>') +
-						'<div class="flex-grow-1 small"><div class="fw-semibold">' + esc(r.name) + (r.year ? ' (' + r.year + ')' : '') + '</div>' +
+						'<div class="flex-grow-1 small"><div class="fw-semibold">' + esc(r.name) + (r.year ? ' (' + r.year + (r.system_year > r.year ? ', ' + esc(_tf('on this system %s', r.system_year)) : '') + ')' : '') + '</div>' +
 						'<div class="text-muted">' + esc(r.summary) + '</div></div>' +
 						(r.have ? '<span class="badge text-bg-success text-nowrap align-self-center"><i class="fa-solid fa-check me-1"></i>' + esc(_t('In the collection')) + '</span>' :
 							r.wanted ? '<span class="badge text-bg-info text-nowrap align-self-center"><i class="fa-solid fa-bullseye me-1"></i>' + esc(_t('Already wanted')) + '</span>' :
@@ -165,7 +165,7 @@ func gameMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 					if (r.have || r.wanted) { box.appendChild(row); return; }
 					row.querySelector('button').addEventListener('click', function () {
 						var b = this, body = new URLSearchParams({ group: g, system: sys, igdb_id: String(r.id), title: r.name, year: String(r.year || 0), cover: r.cover || '', csrf_token: csrf });
-						fetch('/api/admin/games/wanted/add', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': csrf } })
+						fetch('/games/wanted/add', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': csrf } })
 							.then(function (x) { return x.json().then(function (d) { if (!x.ok) { throw new Error(d.error || ('HTTP ' + x.status)); } return d; }); })
 							.then(function (d) { b.disabled = true; b.innerHTML = '<i class="fa-solid fa-check me-1"></i>' + esc(d.added ? _t('Wanted') : _t('Already wanted')); })
 							.catch(function (e) { alert(e.message); });

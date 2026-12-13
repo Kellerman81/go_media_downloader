@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -79,16 +80,16 @@ func renderStorageHealthMonitorPage(csrfToken string) gomponents.Node {
 					html.H5(html.Class("form-section-title"), gomponents.Text("Alert Thresholds")),
 
 					renderFormGroup("storage", map[string]string{
-						"LowSpaceThreshold": "Alert when free space drops below this percentage",
+						"LowSpaceThreshold": "Alert when free space drops below this percentage (default: storage_low_space_percent; the scheduled check uses the setting)",
 					}, map[string]string{
 						"LowSpaceThreshold": "Low Space Alert (%)",
-					}, "LowSpaceThreshold", "number", "10", nil),
+					}, "LowSpaceThreshold", "number", strconv.Itoa(config.GetSettingsGeneral().StorageLowSpacePercent), nil),
 
 					renderFormGroup("storage", map[string]string{
 						"CriticalSpaceThreshold": "Critical alert threshold percentage",
 					}, map[string]string{
 						"CriticalSpaceThreshold": "Critical Space Alert (%)",
-					}, "CriticalSpaceThreshold", "number", "5", nil),
+					}, "CriticalSpaceThreshold", "number", strconv.Itoa(config.GetSettingsGeneral().StorageCriticalSpacePercent), nil),
 
 					renderFormGroup("storage", map[string]string{
 						"SlowIOThreshold": "Alert when I/O speed drops below this MB/s",
@@ -101,7 +102,7 @@ func renderStorageHealthMonitorPage(csrfToken string) gomponents.Node {
 			renderHTMXSubmitButton(
 				"Check Storage Health",
 				"storageResults",
-				"/api/admin/storage-health",
+				"/admin/storage-health",
 				"storageHealthForm",
 				csrfToken,
 			),
@@ -113,7 +114,7 @@ func renderStorageHealthMonitorPage(csrfToken string) gomponents.Node {
 					html.Type("button"),
 					hx.Target("#storageResults"),
 					hx.Swap("innerHTML"),
-					hx.Post("/api/admin/storage-health/monitor"),
+					hx.Post("/admin/storage-health/monitor"),
 					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
 					hx.Include("#storageHealthForm"),
 					hx.Trigger("every 30s"),

@@ -662,7 +662,7 @@ func jfNoWebClient(c *gin.Context, _ map[string]string) {
 			`<style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#212529;background:#fff}`+
 			`@media (prefers-color-scheme:dark){body{color:#e9ecef;background:#19222c}a{color:#6ea8fe}}</style></head><body>`+
 			`<h1>`+xmlEscape(serverName())+`</h1><p>`+esc(t("This address is for Jellyfin apps that bring their own player: Swiftfin, Infuse, Findroid and the Jellyfin apps for TVs. The Jellyfin web client and the official Jellyfin app for iPhone and iPad, which shows it, are not included."))+
-			`</p><p><a href="/api/">`+esc(t("Open the web interface"))+`</a></p></body></html>`),
+			`</p><p><a href="/">`+esc(t("Open the web interface"))+`</a></p></body></html>`),
 	)
 }
 

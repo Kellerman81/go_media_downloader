@@ -24,7 +24,7 @@
 	}
 
 	function caps(values) {
-		return fetch('/api/admin/indexers/caps', {
+		return fetch('/admin/indexers/caps', {
 			method: 'POST', credentials: 'same-origin', body: new URLSearchParams(values),
 			headers: { 'X-CSRF-Token': csrf() }
 		}).then(function (r) {

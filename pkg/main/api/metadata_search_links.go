@@ -155,12 +155,9 @@ func releaseResultLinks(r *apiexternal_v2.ReleaseSearchResult) []calendarExtLink
 }
 
 func bookResultLinks(b *apiexternal_v2.BookSearchResult) []calendarExtLink {
+	ids := bookIDsFromSearch(*b)
 	return bookLinks(
-		&BookCalendarQuery{
-			Title:       b.Title,
-			ISBN:        b.ISBN13,
-			OpenLibrary: strings.TrimPrefix(openLibraryWorkID(b.ID), "/works/"),
-		},
+		&BookCalendarQuery{Title: b.Title, ISBN: ids.isbn, OpenLibrary: ids.openLibrary, Goodreads: ids.goodreads},
 		strings.Join(b.Authors, ", "),
 	)
 }

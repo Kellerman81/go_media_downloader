@@ -31,7 +31,7 @@ func TestSuggestionsPage(t *testing.T) {
 	get := func() string {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/suggestions", nil)
+		c.Request = httptest.NewRequest(http.MethodGet, "/admin/suggestions", nil)
 		adminPageSuggestions(c)
 
 		return w.Body.String()

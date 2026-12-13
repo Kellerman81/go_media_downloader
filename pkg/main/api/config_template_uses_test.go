@@ -16,7 +16,7 @@ func TestRenderTemplateUses(t *testing.T) {
 	})
 
 	out := renderComponentToString(renderTemplateUses("path", "alpha"))
-	if !strings.Contains(out, `href="/api/admin/config/media"`) ||
+	if !strings.Contains(out, `href="/admin/config/media"`) ||
 		!strings.Contains(out, "movie_EN") ||
 		!strings.Contains(out, "<code class=\"ms-2 small\">data</code>") {
 		t.Errorf("path: %s", out)

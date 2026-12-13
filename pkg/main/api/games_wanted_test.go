@@ -88,7 +88,7 @@ func TestGameSystemsSorted(t *testing.T) {
 		note,
 		"retro: only the 5 of",
 	) ||
-		!strings.Contains(note, `href="/api/admin/config/quality"`) {
+		!strings.Contains(note, `href="/admin/config/quality"`) {
 		t.Errorf("note: %s", note)
 	}
 

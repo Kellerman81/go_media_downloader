@@ -68,7 +68,7 @@ func renderGameSearchDownload(csrf string) gomponents.Node {
 			html.Form(
 				html.ID("sdGameForm"),
 				html.Class("row g-2 align-items-end"),
-				hx.Post("/api/admin/searchdownload/games"),
+				hx.Post("/admin/searchdownload/games"),
 				hx.Target("#sdGameResults"),
 				hx.Swap("innerHTML"),
 				hx.Headers(wizardCSRFHeader(csrf)),
@@ -211,7 +211,7 @@ func renderGameReleases(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-primary"),
 					html.Title("Download"),
-					hx.Post("/api/admin/searchdownload/games/download"),
+					hx.Post("/admin/searchdownload/games/download"),
 					hx.Vals(string(vals)),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("closest td"),

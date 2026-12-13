@@ -40,7 +40,7 @@ const (
 	mtParallel     = 2
 	mtSessionTTL   = 2 * time.Hour
 	mtPollInterval = "every 3s"
-	mtRoute        = "/api/admin/matchtester"
+	mtRoute        = "/admin/matchtester"
 )
 
 // Entry processing states.

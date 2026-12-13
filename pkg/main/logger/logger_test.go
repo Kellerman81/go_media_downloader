@@ -5,11 +5,16 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/testclean"
 	"github.com/rs/zerolog"
 )
+
+// TestMain removes the logs and cache folders the tests create here.
+func TestMain(m *testing.M) { testclean.Main(m) }
 
 func TestInitLogger_CustomTimeZone(t *testing.T) {
 	config := Config{
@@ -144,5 +149,28 @@ func TestLogDynamicany_DurationTypes(t *testing.T) {
 
 	if buf.Len() == 0 {
 		t.Error("Expected log output for duration type")
+	}
+}
+
+func TestProviderLog(t *testing.T) {
+	t.Chdir(t.TempDir())
+	providerLogsOn.Store(false)
+
+	if Provider(ProviderMetadata, "info") != nil {
+		t.Fatal("provider log written before InitLogger")
+	}
+
+	providerLogsOn.Store(true)
+	t.Cleanup(func() { providerLogsOn.Store(false); providerLogs.Clear() })
+
+	Provider(ProviderMetadata, "error").Str("provider", "tmdb").Int("status", 500).Send()
+
+	b, err := os.ReadFile(ProviderLogFile(ProviderMetadata))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if s := string(b); !strings.Contains(s, `"provider":"tmdb"`) || !strings.Contains(s, `"level":"error"`) {
+		t.Errorf("log line = %s", s)
 	}
 }

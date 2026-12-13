@@ -71,12 +71,33 @@ func adminPageURL(c *gin.Context, path string) string {
 // notifyAccountEvent sends the notifications of the list's media group for
 // an account's request or report.
 func notifyAccountEvent(c *gin.Context, event, page string, e *accountEvent) {
+	msg := providers.AdminMessage{Link: page, URL: adminPageURL(c, page)}
+	switch event {
+	case providers.EventRequested:
+		msg.Title = adminNotificationText(t("New media request"))
+		msg.Message = adminNotificationText(tf("%s requested %s.", e.User, e.Title))
+		msg.MailKind, msg.MailFields = providers.MailAdminRequest, map[string]any{"User": e.User, "Item": e.Title}
+	case providers.EventReported:
+		msg.Title = adminNotificationText(t("New file report"))
+		msg.Message = adminNotificationText(tf("%s reported %s: %s", e.User, e.Title, e.Reason))
+		if e.Note != "" {
+			msg.Message += "\n" + e.Note
+		}
+
+		msg.MailKind, msg.MailFields = providers.MailAdminReport, map[string]any{
+			"User": e.User, "Item": e.Title, "Reason": adminNotificationText(e.Reason), "Note": e.Note,
+		}
+	}
+	if msg.Message != "" {
+		providers.NotifyAdmins(event, msg)
+	}
+
 	cfgp := mediaConfigOfList(e.List)
 	if !providers.HasEventNotification(cfgp, event) {
 		return
 	}
 
-	e.Event, e.Configuration, e.URL = event, cfgp.Name, adminPageURL(c, page)
+	e.Event, e.Configuration, e.URL = event, cfgp.Name, msg.URL
 	e.Time = logger.TimeGetNow().Format(logger.GetTimeFormat())
 
 	providers.NotifyEvent(cfgp, event, e, nil)

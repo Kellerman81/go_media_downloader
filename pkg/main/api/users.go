@@ -19,7 +19,7 @@ import (
 )
 
 // The user management page (/admin/users, admins only) and the own account
-// page (/admin/account, everyone).
+// page (/account, everyone).
 
 var featureLabels = map[string]string{
 	database.FeatureSearch:        "Search and download releases",
@@ -119,7 +119,7 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 				html.Class("text-end text-nowrap"),
 				html.A(
 					html.Class("btn btn-sm btn-outline-primary me-1"),
-					html.Href("/api/admin/users?edit="+id),
+					html.Href("/admin/users?edit="+id),
 					html.I(html.Class("fa-solid fa-pen me-1")),
 					gomponents.Text("Edit"),
 				),
@@ -137,7 +137,7 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-danger"),
 					hx.Post(
-						"/api/admin/users/delete",
+						"/admin/users/delete",
 					),
 					hx.Vals(`{"id": "`+id+`"}`),
 					hx.Headers(wizardCSRFHeader(csrf)),
@@ -192,7 +192,7 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 	var body = modal.querySelector('.modal-body');
 	body.innerHTML = '<div class="text-center p-4"><div class="spinner-border text-primary" role="status"></div></div>';
 	bootstrap.Modal.getOrCreateInstance(modal).show();
-	fetch('/api/admin/users/activity?id=' + id + '&what=' + what, { credentials: 'same-origin' })
+	fetch('/admin/users/activity?id=' + id + '&what=' + what, { credentials: 'same-origin' })
 		.then(function (r) { return r.text().then(function (t) { if (!r.ok) { throw new Error(t || ('HTTP ' + r.status)); } return t; }); })
 		.then(function (html) { body.innerHTML = html; })
 		.catch(function (e) { body.innerHTML = '<div class="alert alert-danger mb-0"></div>'; body.firstChild.textContent = e.message; });
@@ -200,7 +200,7 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 function usersResetPassword(id, name) {
 	var pw = prompt('New password for ' + name + ' (' + usersPwRule + '):');
 	if (!pw) { return; }
-	htmx.ajax('POST', '/api/admin/users/password', {target: '#usersContent', swap: 'innerHTML', values: {id: id, password: pw}});
+	htmx.ajax('POST', '/admin/users/password', {target: '#usersContent', swap: 'innerHTML', values: {id: id, password: pw}});
 }`,
 			),
 		),
@@ -251,10 +251,10 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 	minLength, _ := database.PasswordRules()
 
 	title, button := "Add an account", "Add"
-	if u != nil {
-		title, button = "Edit "+u.Username, "Save"
-	} else {
+	if u == nil {
 		u = &database.User{Role: database.RoleUser}
+	} else if u.ID != 0 {
+		title, button = "Edit "+u.Username, "Save"
 	}
 
 	roles := make([]gomponents.Node, 0, len(database.Roles))
@@ -346,7 +346,7 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 		html.Form(
 			html.ID("userForm"),
 			hx.Post(
-				"/api/admin/users/save",
+				"/admin/users/save",
 			),
 			hx.Headers(wizardCSRFHeader(csrf)),
 			hx.Target("#usersContent"),
@@ -392,6 +392,22 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 						html.Name("role"),
 						gomponents.Group(roles),
 						gomponents.Attr("onchange", "userRolePreset(this.value)"),
+					),
+				),
+				html.Div(
+					html.Class("col-md-4"),
+					html.Label(
+						html.Class("form-label"),
+						html.For("userEmail"),
+						gomponents.Text("E-mail address"),
+					),
+					html.Input(
+						html.Type("email"),
+						html.Class("form-control"),
+						html.ID("userEmail"),
+						html.Name("email"),
+						html.Value(u.Email),
+						gomponents.Attr("autocomplete", "off"),
 					),
 				),
 				gomponents.If(u.ID == 0, html.Div(
@@ -457,7 +473,7 @@ function userRolePreset(role) {
 					u.ID != 0,
 					html.A(
 						html.Class("btn btn-outline-secondary"),
-						html.Href("/api/admin/users"),
+						html.Href("/admin/users"),
 						gomponents.Text("Cancel"),
 					),
 				),
@@ -476,8 +492,10 @@ func usersReply(c *gin.Context, edit *database.User, msg, level string) {
 
 // HandleUserSave creates or updates an account (/admin/users/save).
 func HandleUserSave(c *gin.Context) {
+	email, emailPresent := c.GetPostForm("email")
 	u := database.User{
 		Username:    strings.TrimSpace(c.PostForm("username")),
+		Email:       strings.TrimSpace(email),
 		Role:        c.PostForm("role"),
 		MediaGroups: strings.Join(c.PostFormArray("groups"), ","),
 		Features:    strings.Join(c.PostFormArray("features"), ","),
@@ -489,6 +507,12 @@ func HandleUserSave(c *gin.Context) {
 
 	if strings.EqualFold(u.Username, DefaultUsername) {
 		usersReply(c, &u, database.ErrUserReserved.Error(), "danger")
+
+		return
+	}
+
+	if !validAccountEmail(u.Email) {
+		usersReply(c, &u, "That doesn't look like an e-mail address.", "danger")
 
 		return
 	}
@@ -523,7 +547,10 @@ func HandleUserSave(c *gin.Context) {
 		return
 	}
 
-	if err := database.UpdateUser(&u); err != nil {
+	if !emailPresent {
+		u.Email = old.Email
+	}
+	if err := database.UpdateUser(&u, emailPresent); err != nil {
 		usersReply(c, &u, "Not saved: "+err.Error(), "danger")
 
 		return
@@ -600,7 +627,7 @@ func HandleUserPassword(c *gin.Context) {
 	usersReply(c, nil, "New password set for "+u.Username+". It has to log in again.", "success")
 }
 
-// AccountPage lets an account change its own password (/admin/account).
+// AccountPage lets an account change its own password (/account).
 func AccountPage(c *gin.Context) {
 	acc := accessOf(c)
 
@@ -618,8 +645,6 @@ func AccountPage(c *gin.Context) {
 					),
 					"info",
 				)),
-				// Account requests, messages and reports also reach the
-				// built-in admin by mail.
 				gomponents.If(
 					providers.MailNotification() != nil,
 					renderEmailForm(csrf, database.GetUserEmail(acc.Name), ""),
@@ -642,22 +667,6 @@ func AccountPage(c *gin.Context) {
 			)},
 		)
 
-		messages := renderMessagesForm(csrf, acc, "")
-		if messages != nil || !acc.Admin() {
-			tabs = append(
-				tabs,
-				pageTab{
-					id:    "acc-messages",
-					icon:  "fa-envelope",
-					label: t("Messages"),
-					body: html.Div(
-						messages,
-						gomponents.If(!acc.Admin(), renderContactForm(csrf, acc.Name, "")),
-					),
-				},
-			)
-		}
-
 		if up := renderAccountUpload(acc); up != nil {
 			tabs = append(
 				tabs,
@@ -678,6 +687,29 @@ func AccountPage(c *gin.Context) {
 		}
 	}
 
+	var messages gomponents.Node
+	if acc.Admin() {
+		messages = html.Div(
+			renderAdminMessagesForm(csrf, acc, ""),
+			renderAdminUserContact(csrf, adminContactUsers(acc.Name), adminContactDraft{}, ""),
+			gomponents.If(acc.Name != DefaultUsername, html.Details(
+				html.Summary(gomponents.Text(t("Messages about your own requests and reports"))),
+				renderMessagesForm(csrf, acc, ""),
+			)),
+		)
+	} else {
+		messages = renderMessagesForm(csrf, acc, "")
+	}
+	tabs = slices.Insert(tabs, 1, pageTab{
+		id:    "acc-messages",
+		icon:  "fa-envelope",
+		label: t("Messages"),
+		body: html.Div(
+			messages,
+			gomponents.If(!acc.Admin(), renderContactForm(csrf, acc.Name, "")),
+		),
+	})
+
 	tabs = append(
 		tabs,
 		pageTab{
@@ -687,6 +719,14 @@ func AccountPage(c *gin.Context) {
 			body:  renderPlaybackForm(acc),
 		},
 	)
+
+	if exp := renderAccountExports(c, acc, csrf); exp != nil {
+		tabs = append(tabs, pageTab{id: "acc-exports", icon: "fa-file-export", label: t("Exports"), body: exp})
+	}
+
+	if sync := renderAccountPhotoSync(c, acc, csrf); sync != nil {
+		tabs = append(tabs, pageTab{id: "acc-photosync", icon: "fa-cloud-arrow-up", label: t("Photo sync"), body: sync})
+	}
 
 	if apps := renderAccountApps(c, acc); apps != nil {
 		tabs = append(
@@ -917,6 +957,13 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 			body: html.Div(html.Style("max-width: 40rem"),
 				renderWatchedGroupsSetting(setting(settingWatchedGroups), save),
 				renderSuggestionsSetting(setting(settingSuggestions) == "1", save),
+				check(
+					settingPhotoStopped,
+					t("Load videos and live photos stopped"),
+					t(
+						"In the photo viewer, videos and live photos start when you open them. With this, they wait for the play button (live photos: LIVE). A slideshow still plays them.",
+					),
+				),
 			),
 		},
 		{
@@ -1054,7 +1101,7 @@ func renderAccountForm(csrf, alert string) gomponents.Node {
 				html.Class("card-body"),
 				html.H5(html.Class("card-title"), gomponents.Text(t("Change password"))),
 				html.Form(
-					hx.Post("/api/admin/account"),
+					hx.Post("/account"),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#accountContent"),
 					hx.Swap("innerHTML"),
@@ -1072,7 +1119,7 @@ func renderAccountForm(csrf, alert string) gomponents.Node {
 	)
 }
 
-// HandleAccountPassword changes the own password (POST /admin/account). The
+// HandleAccountPassword changes the own password (POST /account). The
 // account stays logged in here; other sessions end.
 func HandleAccountPassword(c *gin.Context) {
 	acc := accessOf(c)

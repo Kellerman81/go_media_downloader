@@ -20,6 +20,8 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/gin-gonic/gin"
@@ -723,16 +725,23 @@ var (
 func isMediaFileForType(ext string, mediaType uint) bool {
 	switch mediaType {
 	case config.MediaTypeMovie, config.MediaTypeSeries:
-		return videoExtensions[ext]
+		return videoExtensions[ext] || parser_v2.IsVideoExtension(ext)
 	case config.MediaTypeMusic:
-		return audioExtensions[ext]
+		return audioExtensions[ext] || parser_v2.IsAudioExtension(ext)
 	case config.MediaTypeAudiobook:
 		return audiobookExtensions[ext]
-	case config.MediaTypeBook, config.MediaTypeComic:
+	case config.MediaTypeBook:
+		return bookExtensions[ext] || parser_v2.IsBookExtension(ext)
+	case config.MediaTypeComic:
 		return bookExtensions[ext]
+	case config.MediaTypePicture:
+		_, ok := photos.Extensions[ext]
+		return ok
 	default:
-		return videoExtensions[ext] || audioExtensions[ext] ||
-			audiobookExtensions[ext] || bookExtensions[ext]
+		_, picture := photos.Extensions[ext]
+		return picture || videoExtensions[ext] || audioExtensions[ext] ||
+			audiobookExtensions[ext] || bookExtensions[ext] ||
+			parser_v2.IsVideoExtension(ext) || parser_v2.IsAudioExtension(ext) || parser_v2.IsBookExtension(ext)
 	}
 }
 

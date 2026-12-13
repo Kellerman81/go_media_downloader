@@ -256,7 +256,7 @@ func TestPictureGameSchedules(t *testing.T) {
 
 	load(config.MainConfig{})
 
-	for _, job := range []string{"ScanPhotos", "ScanGames", "GameDownloads"} {
+	for _, job := range []string{"ScanPhotos", "ScanGames", "GameDownloads", "PrecacheMediaFiles"} {
 		if _, ok := intervals()[job]; ok {
 			t.Errorf("%s scheduled without groups", job)
 		}
@@ -266,7 +266,7 @@ func TestPictureGameSchedules(t *testing.T) {
 		General: config.GeneralConfig{PhotoSettings: config.PhotoSettings{PhotoScanHours: 6}},
 		Media: config.MediaConfig{
 			Pictures: []config.MediaTypeConfig{
-				{Name: "family", Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}},
+				{Name: "family", Precache: []string{config.PrecachePhotos}, Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}},
 			},
 			Games: []config.MediaTypeConfig{
 				{Name: "retro", Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}},
@@ -275,7 +275,7 @@ func TestPictureGameSchedules(t *testing.T) {
 	})
 
 	got := intervals()
-	for job, want := range map[string]string{"ScanPhotos": "6h", "ScanGames": "12h", "GameDownloads": "30m"} {
+	for job, want := range map[string]string{"ScanPhotos": "6h", "ScanGames": "12h", "GameDownloads": "30m", "PrecacheMediaFiles": "30m"} {
 		if got[job] != want {
 			t.Errorf("%s: interval %q, want %q", job, got[job], want)
 		}

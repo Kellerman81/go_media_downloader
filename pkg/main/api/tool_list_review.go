@@ -105,7 +105,7 @@ func adminPageListReview(c *gin.Context) {
 		),
 		html.Form(
 			html.Class("d-flex flex-wrap align-items-center gap-2 mb-3"),
-			hx.Get("/api/admin/list-review/items"),
+			hx.Get("/admin/list-review/items"),
 			hx.Target("#lrResult"),
 			gomponents.Attr("hx-indicator", "#lrSpin"),
 			html.Select(
@@ -193,13 +193,13 @@ func renderListReviewCard(it *utils.ListReviewItem, list, csrf string) gomponent
 
 	switch {
 	case it.DbID != 0 && (it.Kind == "movie" || it.Kind == "series"):
-		cover = "/api/admin/library/cover/" + it.Kind + "/" + strconv.FormatUint(
+		cover = "/library/cover/" + it.Kind + "/" + strconv.FormatUint(
 			uint64(it.DbID),
 			10,
 		)
 
 	case it.Kind == "movie" && it.ImdbID != "":
-		cover = "/api/admin/list-review/poster?imdb=" + url.QueryEscape(it.ImdbID)
+		cover = "/admin/list-review/poster?imdb=" + url.QueryEscape(it.ImdbID)
 	}
 
 	var links []gomponents.Node
@@ -247,7 +247,7 @@ func renderListReviewCard(it *utils.ListReviewItem, list, csrf string) gomponent
 		action = html.Button(
 			html.Type("button"),
 			html.Class("btn btn-sm btn-primary"),
-			hx.Post("/api/admin/list-review/add"),
+			hx.Post("/admin/list-review/add"),
 			hx.Vals(
 				string(
 					jsonValue(map[string]string{"list": list, "kind": it.Kind, "entry": it.Entry}),

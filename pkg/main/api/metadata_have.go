@@ -107,13 +107,28 @@ func haveSeries(lists []string, s *apiexternal_v2.SeriesSearchResult) bool {
 	)
 }
 
-func haveBook(lists []string, b *apiexternal_v2.BookSearchResult) bool {
-	if b.ID == "" {
-		return false
-	}
+// A manually added book may lack provider IDs. Match its title and author
+// as long as it does not identify a different work at the same provider.
+func bookResultMatch(b *apiexternal_v2.BookSearchResult) (string, []any) {
+	ids := bookIDsFromSearch(*b)
+	args := append(ids.matchArgs(), strings.TrimSpace(b.Title), firstBookAuthor(b.Authors), b.PublishYear)
+	return bookIdentifierMatch + ` OR (?6 <> '' AND ?7 <> '' AND d.title = ?6 COLLATE NOCASE
+		AND (?8 = 0 OR COALESCE(d.year, 0) = 0 OR d.year = ?8)
+		AND (?1 = '' OR COALESCE(d.openlibrary_id, '') = '')
+		AND (?3 = '' OR COALESCE(d.goodreads_id, '') = '')
+		AND EXISTS (SELECT 1 FROM dbauthors a WHERE a.name = ?7 COLLATE NOCASE
+		AND (a.id = d.dbauthor_id OR EXISTS (SELECT 1 FROM dbbook_authors x WHERE x.dbbook_id = d.id AND x.dbauthor_id = a.id))))`, args
+}
 
-	return haveIn(lists, "books e INNER JOIN dbbooks d ON d.id = e.dbbook_id",
-		"d.openlibrary_id = ? OR d.goodreads_id = ?", &b.ID, &b.ID)
+func haveBook(lists []string, b *apiexternal_v2.BookSearchResult) bool {
+	cond, args := bookResultMatch(b)
+	return haveIn(lists, "books e INNER JOIN dbbooks d ON d.id = e.dbbook_id", cond, args...)
+}
+
+func storedBook(b *apiexternal_v2.BookSearchResult) uint {
+	cond, args := bookResultMatch(b)
+	return database.Getdatarow[uint](false, "SELECT d.id FROM dbbooks d WHERE "+cond+
+		" ORDER BY CASE WHEN ("+bookIdentifierMatch+") THEN 0 ELSE 1 END, d.id LIMIT 1", args...)
 }
 
 func haveAudiobook(lists []string, a *apiexternal_v2.AudiobookSearchResult) bool {

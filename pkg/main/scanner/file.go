@@ -27,10 +27,11 @@ type MoveFileOptions struct {
 	UseNil   bool // Skip extension validation entirely
 	// UseBufferCopy is kept for compatibility; cross-device moves always use a
 	// buffered, size-verified copy with the configured MoveBufferSizeKB now.
-	UseBufferCopy bool
-	ChmodFolder   string // Folder permissions in octal format (e.g., "0755" or "755")
-	Chmod         string // File permissions in octal format (e.g., "0644" or "644")
-	MediaType     uint   // Media type constant for extension checking
+	UseBufferCopy  bool
+	ChmodFolder    string // Folder permissions in octal format (e.g., "0755" or "755")
+	Chmod          string // File permissions in octal format (e.g., "0644" or "644")
+	MediaType      uint   // Media type constant for extension checking
+	MinFreeSpaceGB uint16 // Destination reserve. Zero inherits General.
 }
 
 // tmpMoveSuffix marks the staging files written next to a final destination
@@ -165,6 +166,7 @@ func MoveFile(
 		newpath,
 		parseFileMode(opts.ChmodFolder),
 		parseFileMode(opts.Chmod),
+		opts.MinFreeSpaceGB,
 	)
 	if err != nil {
 		return "", err
@@ -202,7 +204,7 @@ func PlannedMovePath(
 // only then swaps it in over any existing destination (delete + same-directory
 // rename). Failures leave the source untouched (copy path) or restore it to
 // its original path (rename path), so the move can always be retried.
-func moveToTempThenSwap(file, newpath string, folderMode, fileMode fs.FileMode) error {
+func moveToTempThenSwap(file, newpath string, folderMode, fileMode fs.FileMode, minFreeSpaceGB uint16) error {
 	if folderMode == 0 {
 		folderMode = 0o777
 	}
@@ -222,7 +224,7 @@ func moveToTempThenSwap(file, newpath string, folderMode, fileMode fs.FileMode) 
 		renamed = true
 	} else if !isCrossDevice(err) {
 		return err
-	} else if err := copyFileVerified(file, tmppath); err != nil {
+	} else if err := copyFileVerified(file, tmppath, minFreeSpaceGB); err != nil {
 		// Cross-device: stage via a verified buffered copy. The source stays
 		// untouched until the swap has succeeded.
 		return err
@@ -360,7 +362,7 @@ func MoveFolder(src, dst string, opts MoveFileOptions) error {
 			return nil
 		}
 
-		return copyFileAtomic(path, targetPath, fileMode)
+		return copyFileAtomic(path, targetPath, fileMode, opts.MinFreeSpaceGB)
 	})
 	if err != nil {
 		return err
@@ -590,9 +592,9 @@ func CheckFileExist(fpath string) bool {
 // into place only after the copy is verified. A pre-existing dst is therefore
 // either replaced by the complete new content or left untouched; on failure
 // only the temp file this call created is removed. dst's directory must exist.
-func copyFileAtomic(src, dst string, fileMode fs.FileMode) error {
+func copyFileAtomic(src, dst string, fileMode fs.FileMode, minFreeSpaceGB uint16) error {
 	tmp := uniqueTmpPath(dst)
-	if err := copyFileVerified(src, tmp); err != nil {
+	if err := copyFileVerified(src, tmp, minFreeSpaceGB); err != nil {
 		return err
 	}
 
@@ -616,7 +618,7 @@ func copyFileAtomic(src, dst string, fileMode fs.FileMode) error {
 // by leftovers. dst must not exist yet (it is created exclusively, so an
 // existing file is never truncated or removed). The destination directory
 // must already exist.
-func copyFileVerified(src, dst string) error {
+func copyFileVerified(src, dst string, minFreeSpaceGB uint16) error {
 	srcFile, err := os.Open(src)
 	if err != nil {
 		return err
@@ -634,7 +636,7 @@ func copyFileVerified(src, dst string) error {
 	}
 
 	// Fail fast with a clear error instead of at the end of a long copy.
-	if low, free := LowDiskSpace(filepath.Dir(dst), srcInfo.Size()); low {
+	if low, free := LowDiskSpace(filepath.Dir(dst), srcInfo.Size(), minFreeSpaceGB); low {
 		return errors.New(
 			"insufficient disk space: need " + strconv.FormatInt(srcInfo.Size(), 10) +
 				" bytes and min_free_space_gb kept free, have " + strconv.FormatInt(free, 10),
@@ -713,14 +715,12 @@ func AppendCsv(fpath, line string) {
 // LowDiskSpace reports whether the drive of dir has less than need bytes
 // plus the min_free_space_gb reserve free, and the free bytes. A drive
 // whose space can't be read counts as having enough (fail open).
-func LowDiskSpace(dir string, need int64) (bool, int64) {
-	var reserve int64
-
-	if g := config.GetSettingsGeneral(); g != nil {
-		reserve = int64(g.MinFreeSpaceGB) << 30
+func LowDiskSpace(dir string, need int64, pathReserveGB uint16) (bool, int64) {
+	if g := config.GetSettingsGeneral(); pathReserveGB == 0 && g != nil {
+		pathReserveGB = g.MinFreeSpaceGB
 	}
 
-	return lowDiskSpace(freeDiskSpace, dir, need, reserve)
+	return lowDiskSpace(freeDiskSpace, dir, need, int64(pathReserveGB)<<30)
 }
 
 func lowDiskSpace(freeOf func(string) int64, dir string, need, reserve int64) (bool, int64) {

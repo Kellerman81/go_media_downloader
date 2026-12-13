@@ -623,7 +623,7 @@ func apiQualityDelete(ctx *gin.Context) {
 		return
 	}
 
-	database.SetVars()
+	parser.ReloadQualities()
 
 	data := database.StructscanT[database.Qualities](
 		false,
@@ -689,7 +689,7 @@ func apiQualityUpdate(ctx *gin.Context) {
 		return
 	}
 
-	database.SetVars()
+	parser.ReloadQualities()
 
 	data := database.StructscanT[database.Qualities](
 		false,
@@ -998,12 +998,11 @@ func apiStructure(ctx *gin.Context) {
 		}
 	}
 
-	checkruntime := config.GetSettingsPath(cfg.Sourcepathtemplate).CheckRuntime
+	checkruntime, deletewronglanguage := config.QualityChecks(cfg.Sourcepathtemplate, cfg.Targetpathtemplate)
 	if cfg.Disableruntimecheck {
 		checkruntime = false
 	}
 
-	deletewronglanguage := config.GetSettingsPath(cfg.Sourcepathtemplate).DeleteWrongLanguage
 	if cfg.Disabledeletewronglanguage {
 		deletewronglanguage = false
 	}
