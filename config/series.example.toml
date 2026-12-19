@@ -1,17 +1,98 @@
-# Series manual configuration - referenced by a [[lists]] entry with
+# Series manual configuration - read by a [[lists]] entry with
 # type = "seriesconfig" and manual_config_file = "./config/series.toml".
-# Every series is one [[config]] table.
+# Every series is one [[config]] table; [global] holds defaults for all of them.
+# Settings left out are empty, 0 or false (or the [global] default).
+# The Series Config page of the admin menu edits this file too.
+#
+# Checked by TestSeriesExample in pkg/main/config/manualconfig_test.go.
 
+[global]
+identifiedby = "ep"                             # default for identifiedby: ep, date or title
+source = "tvdb"                                 # default for source: tvdb, scraper, theporndb or none
+upgrade = true                                  # false: dont_upgrade = true for every series
+search = true                                   # false: dont_search = true for every series
+
+# A normal series, metadata from TheTVDB.
 [[config]]
 name = "Battlestar Galactica 2003"              # primary name of the series
 alternatename = ["Battlestar Galactica (2003)"] # alternate names; TVDB/Trakt alternates are added on import
-disallowedname = []                             # names that must not match this series
+disallowedname = ["Battlestar Galactica 1978"]  # names that must not match this series
 tvdb_id = 73545                                 # required unless source = "none"
-source = "tvdb"                                 # tvdb, scraper or none (manage episodes yourself)
+source = "tvdb"                                 # tvdb, scraper, theporndb or none (manage episodes yourself)
 target = ""                                     # optional own library path (must be a configured path)
 # The following settings apply to the initial import only - change them in the database afterwards.
-identifiedby = "ep"                             # ep (S01E01) or date (daily shows)
+identifiedby = "ep"                             # ep (S01E01), date (daily shows) or title (episode title only)
 dont_upgrade = false                            # true: no upgrade searches
 dont_search = false                             # true: no searches at all
 search_specials = false                         # true: also search season 0
 ignore_runtime = false                          # true: skip the episode runtime check on import
+
+# A daily show: releases are named by date (Show.2024.05.15).
+[[config]]
+name = "The Daily Show"
+tvdb_id = 71256
+identifiedby = "date"
+dont_upgrade = true
+ignore_runtime = true
+
+# Documentaries whose releases only carry the episode title.
+[[config]]
+name = "Planet Earth"
+tvdb_id = 79257
+identifiedby = "title"
+
+# Episodes scraped from a site's HTML pages (scraper_type htmlxpath).
+[[config]]
+name = "Example Video Site"
+source = "scraper"
+identifiedby = "date"
+user_agent = ""                                 # own User-Agent for this site; empty: the scraper's default
+scraper_type = "htmlxpath"                      # project1service, algolia, htmlxpath or csrfapi
+start_url = "https://example.com/videos/"       # first page (htmlxpath), token/credential page (others)
+site_url = "https://example.com"                # base for relative URLs
+site_id = 0                                     # optional id, for logs
+scene_node_xpath = '//div[@class="video-thumb"]' # one node per episode
+title_xpath = './/span[@class="title"]/a'       # relative to the scene node
+url_xpath = './/a[@class="scene-link"]'
+date_xpath = './/span[@class="date"]'
+actors_xpath = './/div[@class="models"]/a'      # optional
+plot_xpath = './/p[@class="description"]'      # optional: plot on the list page
+scene_plot_xpath = ''                           # optional: plot on the scene's own page
+title_attribute = ""                            # attribute instead of the text, e.g. title
+url_attribute = "href"
+pagination_type = "sequential"                  # sequential (1, 2, 3) or offset (0, 12, 24)
+page_increment = 0                              # step of offset pagination
+page_url_pattern = "https://example.com/videos/{page}"
+date_format = "Jan 2, 2006"                     # Go time format; empty: ISO 8601
+wait_seconds = 2                                # pause between requests
+
+# Episodes from a site's JSON API (scraper_type csrfapi).
+[[config]]
+name = "Example API Site"
+source = "scraper"
+identifiedby = "date"
+scraper_type = "csrfapi"
+start_url = "https://api.example.org/"          # page whose cookie holds the CSRF token
+site_url = "https://api.example.org"
+csrf_cookie_name = "_csrf"
+csrf_header_name = "csrf-token"
+skip_csrf = false                               # true: public API without a token
+api_url_pattern = "https://api.example.org/api/scenes?page={page}"
+page_start_index = 1                            # 1, or -1 for a 0-based API
+results_array_path = "data.scenes"              # empty: the response is the array
+title_field = "title"
+date_field = "publishedAt"
+url_field = "path"
+actors_field = "models"
+actor_name_field = "name"
+runtime_field = "duration"
+wait_seconds = 2
+
+# Filters of the other scraper types (set on their own entries):
+# filter_collection_id = 0                      # project1service: collection id
+# filter_brand_id = 0                           # project1service: brand id, wins over the collection
+# site_filter_name = ""                         # algolia: site name
+# serie_filter_name = ""                        # algolia: series name
+# network_filter_name = ""                      # algolia: network name
+# network_site_filter_name = ""                 # algolia: "network,site"
+# theporndb_site = ""                           # source = "theporndb": site id, uuid or slug

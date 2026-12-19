@@ -1,742 +1,2779 @@
+# Example config.toml - every setting, each with its description.
+# Copy it to config/config.toml and change what you need; settings left
+# empty, 0 or false keep their defaults, so you can also delete them
+# (or set config_skip_empty = true and let the next save do it).
+# Most settings can also be changed in the web interface (Admin > Config).
+#
+# Generated from exampleConfig in pkg/main/config/config_test.go:
+#   cd pkg/main && GMD_WRITE_EXAMPLES=1 go test ./config -run TestExampleConfig
+
+# General application settings including logging, workers, and caching.
+# This section controls core behavior and performance
 [general]
-## Attention: Match Lists and Cases!! ##
-## defaults: num fields: 0, string fields: "", bool fields: false
-## Changes to web, log, limiter and scheduler are only loaded during start! So please restart after changing - you can reload the file using the /api/config/refresh Endpoint
-
-log_level = "Debug" #Info or Debug or Warning
-db_log_level = "Info" #Info or Debug or Warning - debug makes system extremly slow
-log_file_size = 20 # in MB
-log_file_count = 10 # Number of old Log Files to keep
-log_compress = true # Compress old Log Files
-worker_default = 2
-worker_metadata = 4 # parallel Metadata scans
+# Specify the timestamp format used in logs and API responses.
+# Available options:
+# - 'rfc3339': 2023-01-15T14:30:45Z (recommended)
+time_format = 'RFC3339'
+# Set the timezone for timestamp display and scheduling.
+# Options:
+# - 'local': Use system's local timezone
+# - 'utc': Use UTC
+time_zone = 'Europe/Berlin'
+# User-Agent string sent with HTTP requests to external APIs.
+# Some APIs require a descriptive User-Agent for identification
+user_agent = ''
+# TCP port number for the web interface and API server.
+# The application will listen on this
+webport = '9090'
+# API key required for authentication with the REST API.
+# Used by third-party applications and scripts to
+webapikey = 'change-me'
+# The address the web interface is reached at from outside (links in mails and notifications).
+# Empty: the address of the last request
+public_url = ''
+# Enable the web-based administration interface.
+# When true, you can access the application through a web browser.
+# Provides
+web_portal_enabled = true
+# Suggest movies and series to add, from what the database has.
+suggestions_enabled = false
+# Offer "Request an account" on the login page.
+# Needs user_mail_notification: the login goes out by mail once an admin approves.
+registration_enabled = false
+# Hide "Forgot password?" on the login page.
+# Without a mail notification for accounts (user_mail_notification) it is hidden anyway.
+password_reset_disabled = false
+# Shortest password an account may set (web accounts).
+# Default: 10 (0 = default, at least 8)
+password_min_length = 0
+# Accounts that must set up a second login factor (authenticator app or passkey):
+# '' = nobody, 'admins', 'all'
+require_two_factor = ''
+# How many of the four kinds of characters a password needs:
+# lowercase letters, uppercase letters, digits, other characters.
+# Default: 3 (0 = default, 1 = any)
+password_char_classes = 0
+# Enable automatic monitoring of configuration file changes.
+# When true, the application will watch the config file
+enable_file_watcher = false
+# Write config.toml without the description comments.
+config_skip_comments = false
+# Write config.toml and the Series Config files without settings that are empty, 0 or false.
+config_skip_empty = false
+# Set the application logging verbosity level.
+# Options:
+# - 'info': Standard logging with important events and errors
+# - 'debug': Detailed logging
+log_level = 'Info'
+# Set the database operation logging level.
+# Options:
+# - 'info': Log important database operations only
+# - 'debug': Log all SQL queries
+db_log_level = 'Info'
+# Maximum size in megabytes for each log file before rotation.
+# When a log file reaches this size, it will be rotated
+log_file_size = 10
+# Number of rotated log files to retain before deletion.
+# When log rotation occurs, this many old files will be kept
+log_file_count = 5
+# Enable compression of rotated log files to save disk space.
+# When true, old log files are compressed using gzip
+log_compress = true
+# Disable console output and log only to files.
+# When true, all log messages go only to log files
+log_to_file_only = false
+# Enable colored console output for better log readability.
+# When true, different log levels are displayed in different colors
+log_colorize = false
+# Number of parallel workers for metadata and list retrieval tasks.
+# Higher values speed up processing but may overwhelm external APIs
+worker_metadata = 4
+# Number of parallel workers for file system scanning operations.
+# Higher values can speed up large library scans
 worker_files = 2
-worker_parse = 2 # parallel file parsings
-worker_search = 2 # parallel searches for missing/upgrade scans
-worker_indexer = 2 # parallel indexers to query for one query - set to 1 if you want to use the check_until_first_found - WARNING: up to concurrent_scheduler*worker_search*worker_indexer tasks in parallel so here 8 tasks
-webport  = "9090" #string!
-webapikey = "mysecure" #url is http://<server>:<webport>/api/...?apikey=mysecure
-concurrent_scheduler = 2 # only applies to search jobs - not for feed import or file scans
-movie_meta_source_imdb = true #metadata priority: 1. imdb 2. tmdb 3. omdb  - imdb has no plot
-movie_meta_source_tmdb = true #has most fields
-movie_meta_source_omdb = false
+# Number of parallel workers for parsing list data (RSS, CSV, etc.).
+# Higher values speed up processing but increase CPU usage
+worker_parse = 4
+# Number of parallel workers for search operations (missing/upgrade scans).
+# Higher values speed up searches but increase resource usage
+worker_search = 2
+# Number of parallel workers for RSS feed processing.
+# Higher values speed up RSS feed checks and parsing
+worker_rss = 2
+# Number of indexers to query simultaneously during searches.
+# Higher values speed up searches by querying multiple indexers
+worker_indexer = 4
+# Disable all automated scheduled tasks.
+# When true, automatic searches, scans, and maintenance tasks are disabled.
+# Only manual
+scheduler_disabled = false
+# Convert scheduler intervals to cron expressions for better performance.
+# When true, simple intervals are internally converted to cron format
+use_cron_instead_of_interval = false
+# Duration in minutes to temporarily block an indexer after consecutive failures.
+# When an indexer fails repeatedly,
+failed_indexer_block_time = 5
+# Cache movie and TV series information in RAM for faster access.
+# When enabled, media metadata is kept in memory
+use_media_cache = true
+# Cache complete file listings in RAM for faster file operations.
+# When enabled, all file paths and metadata are cached
+use_file_cache = true
+# Cache download history in RAM to prevent duplicate downloads.
+# When enabled, download history is kept in memory
+use_history_cache = true
+# Number of hours before cached data expires and gets refreshed.
+# After this time, cached data is considered stale
+cache_duration = 12
+# Reset cache expiration timer when data is accessed.
+# When true, frequently accessed data stays cached longer
+cache_auto_extend = true
+# Enable hash-based indexes for faster cache lookups.
+# Dramatically improves performance for large media libraries
+use_indexed_cache = false
+# Initial memory allocation size for search result storage.
+# Higher values reduce memory reallocations during large searches
+searcher_size = 0
+# Database the program keeps its data in: 'sqlite' (the files in ./databases) or 'mysql' (a MySQL or MariaDB server, see database_dsn).
+# Default: sqlite. A change takes effect after a restart
+database_type = ''
+# MySQL/MariaDB connection of the main database (for database_type 'mysql'): user:password@tcp(host:3306)/database
+database_dsn = ''
+# MySQL/MariaDB connection of the IMDb database (for database_type 'mysql'): user:password@tcp(host:3306)/database. Use a database of its own
+imdb_database_dsn = ''
+# Maximum number of database backup files to keep before deleting old ones.
+# Automatic backups are created
+max_database_backups = 5
+# Pause all background tasks and schedulers during database backup operations.
+# When true, searches, scans, and scheduled
+database_backup_stop_tasks = false
+# Country whose age ratings (certifications) movies and series get, as a two-letter code: DE (FSK), US (MPAA, TV), GB (BBFC), FR, AT, CH, ...
+# Default: US
+certification_country = 'US'
+# Accounts with an age limit also see movies and series without a known age rating.
+# Default: false (hidden)
+age_limit_show_unrated = false
+# Use IMDb (the local IMDb database) for movies: identifying them by title and their details.
+movie_meta_source_imdb = true
+# Use TMDb for movies: identifying them by title and their details.
+movie_meta_source_tmdb = true
+# Use OMDb for movies: identifying them by title and their details.
+movie_meta_source_omdb = true
+# Use Trakt for movie details.
 movie_meta_source_trakt = true
-movie_alternate_title_meta_source_imdb = true # use imdb for alternate title import
+# Enable your Plex server as a metadata source for movies.
+# Fills empty fields of movies Plex has, matched by IMDB/TMDb ID
+movie_meta_source_plex = false
+# Enable your Jellyfin server as a metadata source for movies.
+# Fills empty fields of movies Jellyfin has, matched by IMDB/TMDb ID
+movie_meta_source_jellyfin = false
+# Fetch alternate movie titles from IMDB to improve search results.
+# When true, foreign language titles and alternate names are retrieved
+movie_alternate_title_meta_source_imdb = true
+# Fetch alternate movie titles from TMDb to improve search results.
+# When true, international titles and alternate names are retrieved
 movie_alternate_title_meta_source_tmdb = true
-movie_alternate_title_meta_source_omdb = false
+# Fetch alternate movie titles from Trakt to improve search results.
+# When true, alternative titles and aliases are retrieved
 movie_alternate_title_meta_source_trakt = true
+# Fetch alternate TV series titles from IMDB to improve search results.
+# When true, foreign language titles and alternate names are retrieved
 serie_alternate_title_meta_source_imdb = true
+# Fetch alternate TV series titles from Trakt to improve search results.
+# When true, alternative titles and aliases are retrieved
 serie_alternate_title_meta_source_trakt = true
-movie_meta_source_priority = ["imdb","tmdb","trakt"] #,"tmdb","omdb","trakt"] #first to last - either remove entry here or disable them above - possible: imdb, omdb, tmdb, trakt
-movie_parse_meta_source_priority = ["imdb","tmdb"] #,"tmdb"] #first to last - either remove entry here or disable them above - possible: imdb, omdb, tmdb, trakt
-movie_rss_meta_source_priority = ["imdb"] #first to last - either remove entry here or disable them above, enabling apis makes rss searches slower - possible: imdb, omdb, tmdb, trakt
-serie_meta_source_tmdb = true #add additional fields - default not to disable: tvdb
-serie_meta_source_trakt = true #add additional fields - default not to disable: tvdb
-scheduler_disabled = 'true' #on your very first run change to true - after your media is indexed set to false
-enable_file_watcher = false # not working any more - causes load during imdb import - watches full directory
-omdb_apikey =  "insert" # insert your omdb apikey
-themoviedb_apikey="insert" # insert your themoviedb apikey
-trakt_client_id="insert" # insert your trakt clientid
-trakt_client_secret="insert" # insert your trakt clientsecret
-failed_indexer_block_time = 1 # Number of minutes to skip indexer after a failed query - default 5
-disable_parser_string_match = true #Disables String Matcher (Only Regex is used for matching) - UseRegex for qualities must be enabled - Regex has a higher CPU load
-use_godir = true # not working any more - if true use godirwalk - scans files slightly faster and might handle syms but uses more ram
-move_buffer_size_kb = 10 # Buffer Size for File Move Jobs (in KB)
-use_cron_instead_of_interval = true #Converts the intervals to cron strings for better scheduling
-max_database_backups = 5 # Max Number of database Backups
-UseFileBufferCopy = false # Uses io.copy - if true uses small buffer to copy files
+# Priority order for movie metadata providers.
+# When specified, this overrides individual movie_meta_source_* settings
+movie_meta_source_priority = [
+  'imdb',
+  'tmdb',
+  'omdb',
+  'trakt'
+]
+# Order of the sources that identify a movie from RSS releases by its title.
+# Empty: imdb, tmdb, omdb
+movie_rss_meta_source_priority = []
+# Order of the sources that identify a movie from file names by its title.
+# Empty: imdb, tmdb, omdb
+movie_parse_meta_source_priority = []
+# Enable The Movie Database (TMDb) as a metadata source for TV series.
+# When true, series information
+serie_meta_source_tmdb = true
+# Enable Trakt as a metadata source for TV series.
+# When true, series information will be fetched
+serie_meta_source_trakt = true
+# Enable your Plex server as a metadata source for TV series and episodes.
+# Fills empty fields of series Plex has, matched by TVDB/IMDB/TMDb ID
+serie_meta_source_plex = false
+# Enable your Jellyfin server as a metadata source for TV series and episodes.
+# Fills empty fields of series Jellyfin has, matched by TVDB/IMDB/TMDb ID
+serie_meta_source_jellyfin = false
+# Priority order for TV series metadata providers.
+# The first source that answers may overwrite on refresh; later ones only fill gaps
+serie_meta_source_priority = []
+# Active music metadata providers in priority order.
+# Empty = all available providers in default order (musicbrainz → acoustid → lastfm → discogs → deezer → theaudiodb → itunes).
+# To disable a provider, omit it from the list.
+music_meta_source_priority = []
+# Audiobook metadata sources besides Audible, and which description wins: audible, audnex, openlibrary.
+# Empty: audible, audnex, openlibrary
+audiobook_meta_source_priority = []
+# API key for OMDb (Open Movie Database) service.
+# Required for enhanced movie metadata, ratings, and poster information
+omdb_apikey = ''
+# API token for ThePornDB.
+# Used by series with source='theporndb'
+theporndb_apikey = ''
+# API Read Access Token or API Key for The Movie Database (TMDb).
+# The token is needed to sync TMDB lists (list_sync)
+themoviedb_apikey = ''
+# Client ID of a Spotify app (developer.spotify.com) for searching Spotify in External Sites
+spotify_client_id = ''
+# Client secret of that Spotify app
+spotify_client_secret = ''
+# Client ID for Trakt API integration.
+# Required for Trakt features like list syncing and user ratings.
+# Note: Trakt currently requires a paid account (Trakt VIP) for API access.
+trakt_client_id = ''
+# Client secret for your Trakt application.
+# This is the secret key paired with your Trakt client
+trakt_client_secret = ''
+# Redirect Url for your Trakt application.
+# This is the Redirect Url paired with your Trakt client
+trakt_redirect_url = ''
+# API key for Goodreads book metadata service.
+# Note: Goodreads API is deprecated but some endpoints still work
+goodreads_apikey = ''
+# Personal access token for Discogs music database API.
+# Provides higher rate limits than unauthenticated access
+discogs_token = ''
+# API key for AcoustID audio fingerprint identification service.
+# Required for identifying music by audio fingerprint
+acoustid_apikey = ''
+# API key for Last.fm music metadata and chart service.
+# Required for chart.getTopArtists, artist.getInfo, album.getInfo, and similar endpoints
+lastfm_apikey = ''
+# API key for TheAudioDB. Leave empty to use the free public key (key 123).
+# A paid key unlocks higher-resolution artwork and additional endpoints.
+theaudiodb_api_key = ''
+# API key of OpenSubtitles.com for subtitle downloads (subtitle_languages of a media group)
+opensubtitles_api_key = ''
+# OpenSubtitles.com user name (optional: more downloads per day)
+opensubtitles_user = ''
+# OpenSubtitles.com password
+opensubtitles_password = ''
+# Time window in seconds for Trakt API rate limiting.
+# Defines the time period over which API call limits are applied
+trakt_limiter_seconds = 1
+# Maximum number of API calls allowed to Trakt within the defined time window.
+# Works with trakt_limiter_seconds
+trakt_limiter_calls = 1
+# Time window in seconds for TVDB API rate limiting.
+# Defines the time period over which TVDB
+tvdb_limiter_seconds = 1
+# Maximum number of API calls allowed to TVDB within the defined time window.
+# Works with tvdb_limiter_seconds
+tvdb_limiter_calls = 1
+# Time window in seconds for TMDb API rate limiting.
+# Defines the time period over which TMDb
+tmdb_limiter_seconds = 1
+# Maximum number of API calls allowed to TMDb within the defined time window.
+# Works with tmdb_limiter_seconds
+tmdb_limiter_calls = 1
+# Time window in seconds for OMDb API rate limiting.
+# Defines the time period over which OMDb
+omdb_limiter_seconds = 1
+# Maximum number of API calls allowed to OMDb within the defined time window.
+# Works with omdb_limiter_seconds
+omdb_limiter_calls = 1
+# Time window in seconds for TVmaze API rate limiting.
+# Defines the time period over which TVmaze
+tvmaze_limiter_seconds = 0
+# Maximum number of API calls allowed to TVmaze within the defined time window.
+# Works with tvmaze_limiter_seconds
+tvmaze_limiter_calls = 0
+# Disable SSL/TLS certificate verification for TMDb API requests.
+# When true, SSL certificates are not validated (INSECURE).
+# May
+tmdb_disable_tls_verify = false
+# Disable SSL/TLS certificate verification for Trakt API requests.
+# When true, SSL certificates are not validated (INSECURE).
+# May
+trakt_disable_tls_verify = false
+# Disable SSL/TLS certificate verification for OMDb API requests.
+# When true, SSL certificates are not validated (INSECURE).
+# May
+omdb_disable_tls_verify = false
+# Disable SSL/TLS certificate verification for TVDB API requests.
+# When true, SSL certificates are not validated (INSECURE).
+# May
+tvdb_disable_tls_verify = false
+# Disable SSL/TLS certificate verification for TVmaze API requests.
+# When true, SSL certificates are not validated (INSECURE).
+# May
+tvmaze_disable_tls_verify = false
+# HTTP request timeout in seconds for OMDb API calls.
+# Maximum time to wait for OMDb API
+omdb_timeout_seconds = 0
+# HTTP request timeout in seconds for TMDb API calls.
+# Maximum time to wait for TMDb API
+tmdb_timeout_seconds = 0
+# HTTP request timeout in seconds for TVDB API calls.
+# Maximum time to wait for TVDB API
+tvdb_timeout_seconds = 0
+# HTTP request timeout in seconds for Trakt API calls.
+# Maximum time to wait for Trakt API
+trakt_timeout_seconds = 0
+# HTTP request timeout in seconds for TVmaze API calls.
+# Maximum time to wait for TVmaze API
+tvmaze_timeout_seconds = 0
+# Time window in seconds for Plex API rate limiting.
+# Defines the time period over which Plex API call limits are applied
+plex_limiter_seconds = 0
+# Maximum number of API calls allowed to Plex within the defined time window.
+# Works with plex_limiter_seconds
+plex_limiter_calls = 0
+# HTTP request timeout in seconds for Plex API calls.
+# Maximum time to wait for Plex API
+plex_timeout_seconds = 0
+# Disable TLS certificate verification for Plex API calls.
+# When true, self-signed or invalid certificates are accepted
+plex_disable_tls_verify = false
+# Time window in seconds for Jellyfin API rate limiting.
+# Defines the time period over which Jellyfin API call limits are applied
+jellyfin_limiter_seconds = 0
+# Maximum number of API calls allowed to Jellyfin within the defined time window.
+# Works with jellyfin_limiter_seconds
+jellyfin_limiter_calls = 0
+# HTTP request timeout in seconds for Jellyfin API calls.
+# Maximum time to wait for Jellyfin API
+jellyfin_timeout_seconds = 0
+# Disable TLS certificate verification for Jellyfin API calls.
+# When true, self-signed or invalid certificates are accepted
+jellyfin_disable_tls_verify = false
+# Time window in seconds for OpenLibrary API rate limiting.
+# Defines the time period over which API call limits are applied
+openlibrary_limiter_seconds = 0
+# Maximum number of API calls allowed to OpenLibrary within the defined time window.
+# Works with openlibrary_limiter_seconds
+openlibrary_limiter_calls = 0
+# Time window in seconds for Goodreads API rate limiting.
+# Defines the time period over which API call limits are applied
+goodreads_limiter_seconds = 0
+# Maximum number of API calls allowed to Goodreads within the defined time window.
+# Works with goodreads_limiter_seconds
+goodreads_limiter_calls = 0
+# Time window in seconds for Audible API rate limiting.
+# Defines the time period over which API call limits are applied
+audible_limiter_seconds = 0
+# Maximum number of API calls allowed to Audible within the defined time window.
+# Works with audible_limiter_seconds
+audible_limiter_calls = 0
+# Time window in seconds for Audnex API rate limiting.
+# Defines the time period over which API call limits are applied
+audnex_limiter_seconds = 0
+# Maximum number of API calls allowed to Audnex within the defined time window.
+# Works with audnex_limiter_seconds
+audnex_limiter_calls = 0
+# Time window in seconds for MusicBrainz API rate limiting.
+# Defines the time period over which API call limits are applied
+musicbrainz_limiter_seconds = 0
+# Maximum number of API calls allowed to MusicBrainz within the defined time window.
+# Works with musicbrainz_limiter_seconds
+musicbrainz_limiter_calls = 0
+# Time window in seconds for Discogs API rate limiting.
+# Defines the time period over which API call limits are applied
+discogs_limiter_seconds = 0
+# Maximum number of API calls allowed to Discogs within the defined time window.
+# Works with discogs_limiter_seconds
+discogs_limiter_calls = 0
+# Time window in seconds for AcoustID API rate limiting.
+# Defines the time period over which API call limits are applied
+acoustid_limiter_seconds = 0
+# Maximum number of API calls allowed to AcoustID within the defined time window.
+# Works with acoustid_limiter_seconds
+acoustid_limiter_calls = 0
+# Time window in seconds for Last.fm API rate limiting.
+# Defines the time period over which API call limits are applied
+lastfm_limiter_seconds = 0
+# Maximum number of API calls allowed to Last.fm within the defined time window.
+# Works with lastfm_limiter_seconds
+lastfm_limiter_calls = 0
+# Time window in seconds for iTunes API rate limiting.
+itunes_limiter_seconds = 0
+# Maximum number of API calls allowed to iTunes within the defined time window.
+itunes_limiter_calls = 0
+# Time window in seconds for TheAudioDB API rate limiting.
+theaudiodb_limiter_seconds = 0
+# Maximum number of API calls allowed to TheAudioDB within the defined time window.
+# Works with theaudiodb_limiter_seconds
+theaudiodb_limiter_calls = 0
+# Time window in seconds for Deezer API rate limiting.
+# Defines the time period over which API call limits are applied
+deezer_limiter_seconds = 0
+# Maximum number of API calls allowed to Deezer within the defined time window.
+# Works with deezer_limiter_seconds
+deezer_limiter_calls = 0
+# URL of your Plex server for metadata and covers.
+# Used by movie_meta_source_plex and serie_meta_source_plex
+plex_server_url = ''
+# X-Plex-Token for the Plex server above.
+# Required when Plex is a metadata source
+plex_token = ''
+# URL of your Jellyfin server for metadata and covers.
+# Used by movie_meta_source_jellyfin and serie_meta_source_jellyfin
+jellyfin_server_url = ''
+# API key for the Jellyfin server above.
+# Required when Jellyfin is a metadata source
+jellyfin_token = ''
+# URL of an Emby server to refresh after imports (refresh_media_servers)
+emby_server_url = ''
+# API key for the Emby server above
+emby_token = ''
+# Refresh the Plex, Jellyfin and Emby servers above after files were imported
+refresh_media_servers = false
+# Path prefixes the media servers see the library under: 'app=server' entries.
+# plex_path_map, jellyfin_path_map and emby_path_map replace it per server
+media_server_path_map = []
+# Path mapping for Plex only, instead of media_server_path_map: 'app=server' entries
+plex_path_map = []
+# Path mapping for Jellyfin only, instead of media_server_path_map: 'app=server' entries
+jellyfin_path_map = []
+# Path mapping for Emby only, instead of media_server_path_map: 'app=server' entries
+emby_path_map = []
+# Folder for cached covers and posters of the Library page.
+# Default: ./cache/covers
+cover_cache_dir = './cache/covers'
+# How long files of a cache folder are kept: a cache folder and its days per entry ('folder=days' in the file, e.g. 'karaoke=14').
+# Empty: kept until unused
+cache_keep_days = []
+# Video qualities the Library player can transcode to.
+# Format: name|height|video kbit/s|audio kbit/s
+player_video_profiles = []
+# Audio bitrates (kbit/s) the Library player can transcode music and audiobooks to.
+# Default: 320, 192, 128, 64
+player_audio_bitrates = []
+# Maximum number of files the Library player transcodes at the same time.
+# Default: 2
+player_max_transcodes = 0
+# Total bandwidth in Mbit/s all Library player streams may use together (all users).
+# 0 = unlimited
+player_max_bandwidth = 0
+# Minutes a browser keeps the measured connection speed before the player measures again.
+# Default: 30
+player_speedtest_minutes = 0
+# GPU encoding for the Library player: none, auto (the first that works), vaapi (Intel/AMD), qsv (Intel Quick Sync) or nvenc (NVIDIA).
+# Default: none
+player_hwaccel = ''
+# GPU render device for player_hwaccel.
+# Default: /dev/dri/renderD128
+player_hwaccel_device = ''
+# x264 preset for converted video: ultrafast to slow.
+# Default: veryfast
+player_x264_preset = ''
+# Constant Rate Factor of converted video (0 = fixed bitrate).
+# Typical 18-28, lower is better
+player_crf = 0
+# Threads per conversion (0 = automatic)
+player_threads = 0
+# Seconds a conversion runs ahead before it is throttled to 1.5 times playback speed (0 = off)
+player_throttle_seconds = 0
+# Folder for the player's temporary HLS segments (empty = next to the cover cache)
+player_transcode_dir = ''
+# Tone map HDR video to SDR when converting.
+# Without it, converted HDR looks dark and pale
+player_tonemap = false
+# Tone mapping algorithm: hable, mobius, reinhard or clip.
+# Default: hable
+player_tonemap_algorithm = ''
+# Never convert video: only repackage it (audio may still be converted)
+player_disable_video_transcode = false
+# Deinterlacer for converted interlaced video: off, yadif or bwdif.
+# Default: yadif
+player_deinterlace = ''
+# Deinterlace to double the frame rate (bob)
+player_deinterlace_double = false
+# Volume factor for surround audio mixed down to stereo (1 = unchanged).
+# Default: 1
+player_downmix_boost = 0.0
+# Sharpen video that is scaled up (Lanczos plus a light unsharp mask)
+player_upscale_sharpen = false
+# Address a Chromecast or Apple TV (AirPlay) loads the media from, when the page's own address isn't reachable by it.
+# Empty: the address the web interface is opened with
+cast_url = ''
+# URL of an AI stem-separation service for the player's karaoke mode.
+# Empty: vocals are removed with ffmpeg only
+karaoke_separation_url = ''
+# Share the media folders read-only over WebDAV at /dav.
+# For Infuse, VLC, nPlayer, Finder and Explorer
+serve_webdav = false
+# Answer the Jellyfin API at /jellyfin, so Jellyfin apps (Infuse, Swiftfin, Jellyfin TV apps) show the library
+serve_jellyfin = false
+# Answer the Audiobookshelf API at /audiobookshelf for audiobook apps
+serve_audiobookshelf = false
+# Answer the Subsonic API at /subsonic for music apps (play:Sub, Substreamer, Amperfy, Symfonium)
+serve_subsonic = false
+# Offer the books as an OPDS catalog at /opds for reader apps (KOReader, Moon+ Reader, Librera, Thorium)
+serve_opds = false
+# Announce a DLNA/UPnP media server in the local network for smart TVs, consoles and VLC.
+# Needs host networking in Docker
+serve_dlna = false
+# Account whose media groups the DLNA server shows.
+# Empty: all media groups
+dlna_user = ''
+# Address the DLNA server announces, when the one it finds isn't reachable by the TVs.
+# Empty: found automatically
+dlna_url = ''
+# Name the apps and TVs show for this server (Jellyfin, DLNA).
+# Default: Media Downloader
+server_name = ''
+# Account whose watched state is synced with the Plex, Jellyfin and Emby servers and Trakt below.
+# Empty: no sync
+watched_sync_user = ''
+# Sync the watched state with the Plex server (the account of plex_token)
+watched_sync_plex = false
+# Jellyfin user whose watched state is synced with watched_sync_user.
+# Empty: no sync with Jellyfin
+watched_sync_jellyfin_user = ''
+# Direction of the Plex sync: both, import (Plex to the app) or export (the app to Plex).
+# Default: both
+watched_sync_plex_direction = ''
+# Direction of the Jellyfin sync: both, import (Jellyfin to the app) or export (the app to Jellyfin).
+# Default: both
+watched_sync_jellyfin_direction = ''
+# Emby user whose watched state is synced with watched_sync_user.
+# Empty: no sync with Emby
+watched_sync_emby_user = ''
+# Direction of the Emby sync: both, import (Emby to the app) or export (the app to Emby).
+# Default: both
+watched_sync_emby_direction = ''
+# Sync the watched state with Trakt (the authorized account): off, both, import (Trakt to the app) or export (the app to Trakt).
+# Default: off
+watched_sync_trakt_direction = ''
+# A movie or episode marked watched (or played to the end) counts as watched in every media group that has it, too.
+# Accounts can choose otherwise on their page
+watched_across_groups = false
+# Name of a [[notification]] of type sendmail, mailgun or sendgrid that sends the accounts' update mails.
+# Empty: no mails
+user_mail_notification = ''
+# Name of a [[notification]] of type ntfy, pushover or telegram that sends the accounts' push messages.
+# Empty: no push
+user_push_notification = ''
+# Default [[notification]] entries for messages accounts send the admins.
+# Each admin can choose destinations on My Account → Messages
+admin_contact_notifications = []
+# Folder accounts with the upload feature put files in (any kind), each in a subfolder of its name; the admin screens them.
+# Empty: no uploads besides pictures
+upload_dir = ''
+# Default [[notification]] entries for the admins when an account uploads files.
+# Each admin can choose destinations on My Account → Messages
+admin_upload_notifications = []
+# Folder containing the ffprobe executable for media file analysis.
+# The executable name is appended automatically
+ffprobe_path = ''
+# Folder containing the MediaInfo executable for media file analysis.
+# The executable name is appended automatically
+mediainfo_path = ''
+# Absolute path to the metaflac executable for FLAC tag editing.
+# Specifying the full path improves performance
+metaflac_path = ''
+# Use MediaInfo instead of ffprobe as the primary media analysis tool.
+# When true, MediaInfo is used
+use_mediainfo = false
+# Use MediaInfo as a backup when ffprobe fails to analyze media files.
+# When true, if ffprobe
+use_media_fallback = false
+# Absolute path to the unrar executable for extracting RAR archives.
+# Specifying the full path improves performance
+unrar_path = ''
+# Absolute path to the 7z executable for extracting multiple archive formats.
+# Specifying the full path improves performance
+7zip_path = ''
+# Base URL of a Whisper ASR webservice for detecting the spoken language of audio tracks.
+# Empty disables
+whisper_url = ''
+# Base URL of a headless Chrome (browserless) that loads chart, bestseller and htmlxpath scraper pages.
+# Empty fetches them directly
+headless_chrome_url = ''
+# Path to the yt-dlp executable for External Sites. Default: yt-dlp from PATH
+ytdlp_path = ''
+# OpenAI-compatible images API for the photo editor's AI edit by prompt.
+# Empty disables
+ai_image_url = ''
+# API key for ai_image_url (sent as Bearer token). Empty: none
+ai_image_key = ''
+# Model for the AI edit, e.g. gpt-image-1. Empty: the service's default
+ai_image_model = ''
+# Absolute path to the unzip executable for extracting ZIP archives.
+# Specifying the full path improves performance
+unzip_path = ''
+# Absolute path to the tar executable for extracting TAR, TAR.GZ, TAR.BZ2 archives.
+# Specifying the full path improves performance
+tar_path = ''
+# Absolute path to the rclone executable for the backup targets ([[backup]]).
+# Empty: rclone is searched in PATH
+rclone_path = ''
+# rclone's configuration file with the remotes of the backup targets.
+# Empty: config/rclone.conf (rclone's default ~/.config/rclone/rclone.conf if only that one exists)
+rclone_config = ''
+# Absolute path to the fpcalc (chromaprint) executable for audio fingerprinting.
+# Specifying the full path improves performance
+fpcalc_path = ''
+# File buffer size in kilobytes for file operations.
+# Larger buffers can improve file copy/move performance but use more RAM
+move_buffer_size_kb = 0
+# Disable string-based parsing and use only regex for field matching.
+# When true, only regex patterns are used for file identification
+disable_parser_string_match = false
+# Enable buffered file copying for potentially improved performance.
+# When true, files are copied using a buffer of configured size
+use_file_buffer_copy = false
+# Free space in GB to keep on the library drives (0 = no check)
+min_free_space_gb = 0
+# Free space in percent below which a folder gets a low-space alert.
+# Default: 10
+storage_low_space_percent = 10
+# Free space in percent below which a folder gets a critical alert.
+# Default: 5
+storage_critical_space_percent = 5
+# Photo diary: days without notes after which the diary starts a new trip (an entry of its trip list).
+# Default: 14
+photo_diary_gap_days = 0
+# Tile server of the photo maps: an address with {z}, {x} and {y}.
+# Empty: OpenStreetMap's (https://tile.openstreetmap.org/{z}/{x}/{y}.png)
+photo_map_tiles = ''
+# Allow public photo albums: pages without a login, with likes and comments.
+# Default: false
+photo_public = false
+# Name the places of the pictures' GPS positions: osm (OpenStreetMap's Nominatim) or off.
+# Default: osm
+photo_place_lookup = ''
+# URL of an Immich machine-learning service for content tags and face recognition of pictures.
+# Empty: no AI tags
+photo_ai_url = ''
+# Client ID of a Twitch developer application, for IGDB (game search and wanted games).
+# Empty: no IGDB
+igdb_client_id = ''
+# Client secret of the Twitch developer application (IGDB)
+igdb_client_secret = ''
+# ScreenScraper developer ID: identifies ROMs by checksum for their covers.
+# Empty: no ScreenScraper
+screenscraper_devid = ''
+# ScreenScraper developer password
+screenscraper_devpassword = ''
+# ScreenScraper user name (optional, raises the daily limit)
+screenscraper_user = ''
+# ScreenScraper user password
+screenscraper_password = ''
+# How many ROMs ScreenScraper is asked about per day (the best file of each game first).
+# Default: 2000
+game_cover_lookups_per_day = 0
+# TheGamesDB API key: game descriptions, genres, release dates, ESRB ratings and box art where IGDB has none.
+# Empty: no TheGamesDB
+thegamesdb_apikey = ''
+# Comic Vine API key: publisher, start year, description and cover of comic series.
+# Empty: only AniList (manga)
+comic_vine_apikey = ''
+# Name of the site in the sidebar, page titles, the sign-in page and the installed app.
+# Default: Go Media
+brand_name = ''
+# Second line under the name in the sidebar; also appended to the name in titles.
+# Default: Downloader (only with the default name)
+brand_subtitle = ''
+# Own icon of the site: a picture file on the server or an http(s) URL.
+# Empty: the program's icon
+brand_icon = ''
+# Where the Help page and the question mark in the top bar load the documentation from.
+# Empty: the project's GitHub wiki; off: no wiki help
+help_wiki_url = ''
+# Own CSS added to every page after the program's styles, to change colors and classes.
+# Empty: none
+brand_css = ''
 
-trakt_limiter_seconds=1 # will only change after restart
-trakt_limiter_calls=20 # max limiter_calls in limiter_seconds
-tvdb_limiter_seconds=1 # will only change after restart
-tvdb_limiter_calls=10 # max limiter_calls in limiter_seconds
-tmdb_limiter_seconds=1 # will only change after restart
-tmdb_limiter_calls=20 # max limiter_calls in limiter_seconds
-omdb_limiter_seconds=1 # will only change after restart
-omdb_limiter_calls=10 # max limiter_calls in limiter_seconds
-
-tmdb_disable_tls_verify = true  # disables ssl checks
-omdb_disable_tls_verify = true  # disables ssl checks
-tvdb_disable_tls_verify = true  # disables ssl checks
-trakt_disable_tls_verify = true  # disables ssl checks
-
-disable_swagger = true # disables swagger website
-disable_variable_cleanup = false # some variables dont get cleared
-time_format = "rfc3339" #format of time strings
-time_zone = "Europe/Berlin" #time zone
-
-ffprobe_path="" #Path where the ffprobe file is located in (without the actual file) - Linux Users should install with package manager (ex. apt-get -y install ffmpeg) - Windows Users please download https://www.gyan.dev/ffmpeg/builds/ffmpeg-git-github
-whisper_url="" #Base URL of a Whisper ASR webservice (container onerahmet/openai-whisper-asr-webservice, ASR_ENGINE=faster_whisper, ASR_MODEL=small) used by detect_audio_language - ex. "http://192.168.1.10:9000" - empty disables
-
-##### imdb configuaration #####
-
+# IMDB database configuration for movie metadata and indexing.
+# Controls how IMDB data is downloaded and processed
 [imdbindexer]
-indexed_types=["movie","tvMovie"] #,"tvSeries","tvEpisode"] #other: movie, tvMovie, short, tvSeries, tvEpisode, video, videoGame, tvSpecial, tvMiniSeries ##over 5000000 tvepisodes - so please keep that in mind
-indexed_languages=["DE","US","UK",'\N'] #other titles in different languages will not be imported \N==emtpy
-index_full=true #short only imports imdbid and titles/years - full also votes ratings and stuff
+# Specify which types of media to import from the IMDB database.
+# This controls what content types
+indexed_types = [
+  'movie',
+  'tvMovie'
+]
+# Filter IMDB titles by language/region to reduce database size.
+# Specify which languages and regions you want
+indexed_languages = [
+  'US',
+  'GB',
+  '\N'
+]
+# Import complete IMDB dataset versus minimal data for basic functionality.
+# When true, imports comprehensive data including
+index_full = true
+# Estimated total number of entries in the IMDB database for memory pre-allocation.
+# This helps optimize memory
+imdbid_size = 0
+# Store the entire IMDB database in RAM during import for dramatically faster processing.
+# When true, the complete dataset is loaded into memory during import
+use_memory = false
 
+# Media type definitions for movies and TV series.
+# Defines how different media types are handled
 [media]
+# Configuration definitions for all your TV series and episodic content.
+# Each entry defines a separate media
+[[media.series]]
+# Unique identifier name for this media group configuration.
+# This name is used throughout the application to
+name = 'EN'
+# Name the end-user pages (Library, Photos, Games, Calendar) and the apps show for this group.
+# Empty: the name
+display_name = ''
+# Nobody downloads files of this group (Library, share links, apps). Default: false
+disable_download = false
+# Nobody creates share links of this group. Default: false
+disable_share = false
+# Nobody deletes files of this group from the Library. Default: false
+disable_file_delete = false
+# Folder that Stale Media (Library Tasks) moves this group's unwatched entries to.
+# Empty: no archive, only delete
+archive_path = ''
+# Caches to build for this group in the Precache Media Files job. Empty: on demand.
+precache = []
+# Video file(s) the player shows before each movie or episode of the group (skippable): ',' one after another, '|' one at random.
+# Empty: none
+intro_video = ''
+# Default quality level to assign when release quality cannot be determined.
+# Used as a fallback when
+default_quality = ''
+# Default video resolution to assign when release resolution cannot be determined.
+# Used as a fallback when
+default_resolution = ''
+# File and folder naming template for organized media files. 
+# Defines how downloaded files will be renamed
+naming = '{{.Dbserie.Seriename}}/Season {{.DbserieEpisode.Season}}/{{.Dbserie.Seriename}} S{{printf "%02s" .DbserieEpisode.Season}}{{range .Episodes}}E{{printf "%02d" .}}{{end}} [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}] ({{.Source.Tvdb}})'
+# Name of the quality profile template to use for this media group.
+# References a quality configuration
+template_quality = 'HD'
+# Name of the scheduler template to use for this media group's automated tasks.
+# References a scheduler
+template_scheduler = 'Default'
+# Language of the metadata translations and of the file names.
+# Titles and overviews are fetched in this language as translations
+metadata_language = 'en'
+# List of language/region codes for importing alternate titles.
+# Collects titles in multiple languages to improve release
+metadata_title_languages = []
+# Enable automatic file organization and renaming after download completion.
+# When true, downloaded files are automatically:
+# - Moved
+structure = true
+# Number of missing items to search for in each incremental scan cycle.
+# Incremental scans process a
+search_missing_incremental = 0
+# Number of existing items to check for quality upgrades in each scan cycle.
+# Incremental upgrade scans
+search_upgrade_incremental = 0
+# Subtitle languages to download for imported movies and episodes (ISO 639-1, e.g. en, de)
+subtitle_languages = ['en']
+# Audible marketplace region for audiobook metadata lookups.
+# Determines which Audible catalog to search
+audible_region = ''
 
-##### movie configuarations #####
-### [[ marks an array so you can specify multiple movie/serie categories - just copy the whole block
+# Storage path configurations for this media group.
+# Defines where media files will be stored and how
+[[media.series.data]]
+# Name of the path configuration template to use for media storage.
+# References a path configuration defined
+template_path = 'en series'
+# Automatically add discovered media to your wanted list when found during scans.
+# When true, media files
+add_found = true
+# Name of the list where automatically discovered media should be added.
+# Specifies which list configuration to
+add_found_list = 'EN'
+# Enable automatic unpacking of archives (RAR, ZIP, 7Z, TAR, etc.) before media file organization.
+# When true, archives found
+enable_unpacking = false
+# Write a _rename_log.txt file into the target folder after organization.
+# Documents original and new filenames
+write_rename_log = false
+# Download and embed cover art into audio file tags during organization.
+# Fetches cover art from the database cover URL and embeds it into MP3, FLAC, and OGG files.
+embed_art = false
+# Fetch and embed lyrics into audio file tags during organization.
+# Tries LyricsOVH then LRCLIB (both free, no API key needed).
+# Written to USLT (MP3) or LYRICS tag (FLAC/OGG). Not stored in the database.
+embed_lyrics = false
+# Disable chapter count matching for audiobooks that belong to a series.
+# Useful for series like Die drei Fragezeichen where downloads have different file counts than the DB.
+skip_series_track_match = false
+# Search MusicBrainz for alternative releases when the DB edition does not match local files.
+# If no files are attached to the existing release, it is replaced; otherwise a new release is added.
+allow_alternative_releases = false
+# Filter which MusicBrainz release types are added during artist and series discovery.
+# Common values: Album, Single, EP, Compilation, Broadcast, Other.
+allowed_release_types = []
+# Restrict discovery to releases where all discs match these formats (e.g. ['CD']).Empty = accept all.
+mb_media_formats = []
+# Skip the MBMediaFormats filter when structuring already-downloaded files. Allows Vinyl and other formats to be imported during structuring.
+allow_all_formats_when_structuring = false
+# Runtime diff below this receives no length penalty. Acts as hard cutoff when PerTrackToleranceSecondsMax is 0. Default 0 = beets defaults (10s grace / 30s max).
+per_track_tolerance_seconds = 0
+# Hard runtime cutoff per track. Pairs above this are excluded from matching. 0 = use PerTrackToleranceSeconds as hard limit.
+per_track_tolerance_seconds_max = 0
+# Maximum total runtime difference allowed in seconds during import matching.
+# Default 0 uses per-track tolerance multiplied by track count.
+max_total_difference_seconds = 0
+# Allow local track count to be fewer than expected from the database.
+# Default false requires exact track count match.
+allow_missing_tracks = false
+# Allow more local files than the release has tracks (e.g. bonus tracks, hidden tracks, a different cut).
+# Default false requires every local file to match a track.
+allow_extra_tracks = false
+# Accept a release with missing or extra tracks when its artist/album match the tags and the total runtime matches.
+# Tolerance: max_total_difference_seconds, or per_track_tolerance_seconds (default 3 s) * the release's track count.
+allow_count_mismatch_if_total_match = false
+# Single-file audiobooks (m4b/m4a): replace the file's chapter list with the matched book's chapters when they are cut differently.
+# Off: the file keeps its chapters, each titled after the book chapter it starts in.
+replace_embedded_chapters = false
+# When per-track runtime matching fails, only accept via standard sort if total runtime is within tolerance.
+# Default false always falls back to standard sort.
+exceed_tolerance_if_total_match = false
+# Album distance threshold for a strong recommendation (default 0.04). Candidates below this are accepted unconditionally. 0 = use default.
+strong_rec_thresh = 0.0
+# Album distance reject cutoff (default 0.30). Candidates above this are rejected. 0 = use default.
+medium_rec_thresh = 0.0
+# Weight for track title string distance (default: 3.0 music / 1.0 audiobook). 0 = use default.
+track_title_weight = 0.0
+# Weight for track number equality (default: 1.0 music / 3.0 audiobook). 0 = use default.
+track_index_weight = 0.0
+# Weight for track runtime distance (default: 2.0 music / 3.0 audiobook). 0 = use default.
+track_length_weight = 0.0
+# Weight for track artist distance, VA albums only (default: 2.0). 0 = use default.
+track_artist_weight = 0.0
+# Weight for MusicBrainz recording ID match (default: 5.0). 0 = use default.
+track_id_weight = 0.0
+# Discover and add other albums in the same MusicBrainz release group when a Various Artists album is imported.
+# Default: false
+discover_series_albums = false
 
-	[[media.movies]]
-	name="EN"
-	default_quality="sdtv" #if quality not found
-	default_resolution="360p" #if resolution not found
-	naming = "{{.Dbmovie.Title}} ({{.Dbmovie.Year}})/{{.Dbmovie.Title}} ({{.Dbmovie.Year}}) [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}{{if eq .Source.Extended true}} extended{{end}}] ({{.Source.Imdb}})"naming = '{Title} ({Year})/{Title} ({Year}) [{Resolution} {Quality} {Codec} {Audio} {Proper}] ({Imdb})' #use / as path separator #include imdb or tvdb for maximum compability
-	template_quality="SD" # Map to qualities below	
-	template_scheduler="Default" # Map to scheduler below	
-	metadata_language="English" #language definition for tmdb
-	metadata_title_languages=["US","UK"] #allow titles with the languages
-	structure=true #false leaves the files where they were downloaded to
-	search_missing_incremental = 20 #number of elements processed during incremental scans
-	search_upgrade_incremental = 20 #number of elements processed during incremental scans
-		[[media.movies.data]]
-		template_path="en movies" #match to path template name
-		[[media.movies.data_import]]
-		template_path="en movies import" #match to path template name
-		[[media.movies.lists]]
-		name="EN Movies" #Use unique names to match in db   - dont use same name for series and movies
-		enabled=true
-		add_found=false #Add Found movies if not in DB?
-		template_list="Movies" # Map to lists
-		template_quality="SD" # Map to qualities below
-		template_scheduler="Default" # Different Lists can have different Scheduler Configs but don't have to!
-		compare="false" # false = add only new entries - old ones will not be removed - currently not yet developed
-		ignore_template_lists=[] # Map to name - if movie exists already in db in that list it will be skipped
-		replace_template_lists=["EN Watchlist"] # Map to name - if movie exists already in db it will be replaced with this Quality and listname
-		[[media.movies.notification]]
-		template_notification="pushover"
-		event="added_data" #added_download #added_list
-		title="New Movie added in {{.Configuration}}"
-		message="{{.Title}} - moved from {{.InputNotifier.SourcePath}} to {{.InputNotifier.Targetpath}}{{if .Replaced }} Replaced: {{ range .Replaced }},{{.}}{{else}}{{.Replaced}}{{end}}{{end}}"
-		[[media.movies.notification]]
-		template_notification="csvmovies"
-		event="added_data" #added_download #added_list
-		message="{{.InputNotifier.Time}};{{.Title}};{{.Year}};{{.Imdb}};{{.InputNotifier.SourcePath}};{{.InputNotifier.Targetpath}};{{ range .Replaced }}{{.}},{{end}}"
-		
-##### serie configuarations #####
+# Configuration for importing existing media files into the library.
+# Defines how to scan and process media
+[[media.series.data_import]]
+# Name of the path configuration template to use for importing existing media files.
+# References a path
+template_path = 'en series import'
+# Enable automatic unpacking of archives (RAR, ZIP, 7Z, TAR, etc.) before media file organization.
+# When true, archives found
+enable_unpacking = false
+# Convert imported videos to this format before they are organized: h264, h264_1080p, h264_720p, h265, h265_2160p, h265_1080p, h265_720p, av1, av1_1080p.
+# Empty: no conversion
+# Own and changed templates: Configuration → Conversion ([[conversion]])
+convert_video = ''
+# Convert imported audio files to this format before they are organized: flac, mp3_320, mp3_v0, aac_256, opus_128, ac3_640.
+# Empty: no conversion
+# Own and changed templates: Configuration → Conversion ([[conversion]])
+convert_audio = ''
+# Convert new pictures of the upload folder to this format before the scan: jpg, jpg_3840, jpg_1920, png.
+# Empty: no conversion
+# Own and changed templates: Configuration → Conversion ([[conversion]])
+convert_image = ''
+# Convert only files of these formats: codecs (as ffprobe names them: hevc, h264, mpeg4, vc1, flac, mp3, ...) or extensions (avi, wmv, heic, png, ...).
+# Empty: every file not in the target format
+convert_from = []
+# Folder the original files are moved to after a conversion.
+# Empty: the originals are deleted
+convert_originals = ''
+# Automatically add discovered media to your wanted list when not found in the database during import.
+# Requires add_found_list to be set.
+add_found = false
+# Name of the list where automatically discovered media should be added during import.
+# Required when add_found is true.
+add_found_list = ''
+# Search MusicBrainz for alternative releases when the DB edition does not match local files.
+allow_alternative_releases = false
+# Path to move unprocessed folders to when they cannot be matched or organized.
+# Folders are placed in reason subfolders (no_match, wrong_runtime, etc.).
+# Leave empty to keep folders in place.
+move_unprocessed = ''
+# Runtime diff below this receives no length penalty. Acts as hard cutoff when PerTrackToleranceSecondsMax is 0. Default 0 = beets defaults (10s grace / 30s max).
+per_track_tolerance_seconds = 0
+# Hard runtime cutoff per track. Pairs above this are excluded from matching. 0 = use PerTrackToleranceSeconds as hard limit.
+per_track_tolerance_seconds_max = 0
+# Maximum total runtime difference allowed in seconds during import matching.
+# Default 0 uses per-track tolerance multiplied by track count.
+max_total_difference_seconds = 0
+# Allow local track count to be fewer than expected from the database.
+# Default false requires exact track count match.
+allow_missing_tracks = false
+# Allow more local files than the release has tracks (e.g. bonus tracks, hidden tracks, a different cut).
+# Default false requires every local file to match a track.
+allow_extra_tracks = false
+# Accept a release with missing or extra tracks when its artist/album match the tags and the total runtime matches.
+# Tolerance: max_total_difference_seconds, or per_track_tolerance_seconds (default 3 s) * the release's track count.
+allow_count_mismatch_if_total_match = false
+# Single-file audiobooks (m4b/m4a): replace the file's chapter list with the matched book's chapters when they are cut differently.
+# Off: the file keeps its chapters, each titled after the book chapter it starts in.
+replace_embedded_chapters = false
+# Skip the MBMediaFormats filter when structuring already-downloaded files. Allows Vinyl and other formats to be imported during structuring.
+allow_all_formats_when_structuring = false
+# When per-track runtime matching fails, only accept via standard sort if total runtime is within tolerance.
+# Default false always falls back to standard sort.
+exceed_tolerance_if_total_match = false
+# Album distance threshold for a strong recommendation (default 0.04). Candidates below this are accepted unconditionally. 0 = use default.
+strong_rec_thresh = 0.0
+# Album distance reject cutoff (default 0.30). Candidates above this are rejected. 0 = use default.
+medium_rec_thresh = 0.0
+# Weight for track title string distance (default: 3.0 music / 1.0 audiobook). 0 = use default.
+track_title_weight = 0.0
+# Weight for track number equality (default: 1.0 music / 3.0 audiobook). 0 = use default.
+track_index_weight = 0.0
+# Weight for track runtime distance (default: 2.0 music / 3.0 audiobook). 0 = use default.
+track_length_weight = 0.0
+# Weight for track artist distance, VA albums only (default: 2.0). 0 = use default.
+track_artist_weight = 0.0
+# Weight for MusicBrainz recording ID match (default: 5.0). 0 = use default.
+track_id_weight = 0.0
+# Download and embed cover art into audio file tags during organization.
+# Fetches cover art from the database cover URL and embeds it into MP3, FLAC, and OGG files.
+embed_art = false
+# Filter which MusicBrainz release types are added during artist and series discovery.
+# Common values: Album, Single, EP, Compilation, Broadcast, Other.
+allowed_release_types = []
+# Restrict discovery to releases where all discs match these formats (e.g. ['CD']).Empty = accept all.
+mb_media_formats = []
+# Discover and add other albums in the same MusicBrainz release group when a Various Artists album is imported.
+# Default: false
+discover_series_albums = false
 
-	[[media.series]]
-	name="EN"
-	default_quality="sdtv"
-	default_resolution="480p"
-	naming = "{{.Dbserie.Seriename}}/Season {{.DbserieEpisode.Season}}/{{.Dbserie.Seriename}} S{{printf \"%02s\" .DbserieEpisode.Season}}{{range .Episodes}}E{{printf \"%02d\" . }}{{end}} [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}] ({{.Source.Tvdb}})"
-	template_quality="SDSeries" # Map to qualities below	
-	template_scheduler="Default" # Map to scheduler below
-	metadata_language="en" #tvdb title language
-	metadata_source="tvdb"
-	metadata_title_languages=["US","UK"] #allow titles with language
-	structure=true
-	search_missing_incremental = 20 #number of elements processed during incremental scans
-	search_upgrade_incremental = 20 #number of elements processed during incremental scans
-		[[media.series.data]]
-		template_path="en series"
-		[[media.series.data_import]]
-		template_path="en series import"
-		[[media.series.lists]]
-		name="EN" #Use unique names to match in db
-		enabled=true
-		add_found=false #Add Found movies if not in DB?
-		template_list="SeriesEN" # Map to lists
-		template_quality="SDSeries" # Map to qualities below	
+# External list integrations for automatic media discovery.
+# Connects to various sources to automatically add new media
+[[media.series.lists]]
+# Unique identifier name for this media list configuration within the media group.
+# This name is used
+name = 'EN'
+# Name the Library shows for this list (its list filter). Empty: the name
+display_name = ''
+# Name of the list configuration template to use for external list integration.
+# References a list configuration
+template_list = 'series config'
+# Name of the quality profile template to use for media from this list.
+# References a quality
+template_quality = 'HD'
+# Name of the scheduler template to use for automated tasks for this list.
+# References a scheduler
+template_scheduler = ''
+# List of other list names whose entries should be ignored/skipped.
+# When processing this list, any entries
+ignore_template_lists = []
+# List of other list names whose entries should override/replace entries in this list.
+# When processing, entries
+replace_template_lists = []
+# Enable or disable this list configuration.
+# When true, this list is actively processed and its entries
+enabled = true
+# The list import adds the entries of the list's source by itself.
+# Off: they are only shown on the List Review page, to add one by one.
+add_found = true
 
-		
-##### templates #####
+[[media.series.lists]]
+name = 'Trakt trending'
+template_list = 'trakt trending series'
+template_quality = 'HD'
+enabled = true
+add_found = true
 
+# Notification settings for this specific media group.
+# Defines how and when you'll be alerted about media
+[[media.series.notification]]
+# Name of the notification configuration template to use for this media event.
+# References a notification configuration
+template_notification = 'Pushover'
+# Type of media event that triggers this notification.
+# Specifies when this notification configuration should be used.
+# Supported
+event = 'added_data'
+# Notification title/subject line for the message.
+# Used as the title for Pushover notifications, email subject lines,
+title = 'New in {{.Configuration}}'
+# Main notification message body content.
+# Supports template variables that are replaced with actual media information.
+# Can include
+message = '{{.Title}} ({{.Year}}) - {{.Targetpath}}'
+# Text prefix added to notifications when media files are replaced/upgraded.
+# When existing media is replaced with
+replaced_prefix = ''
 
-### downloader ###
+[[media.movies]]
+name = 'EN'
+default_quality = 'BluRay'
+default_resolution = '1080p'
+naming = '{{.Dbmovie.Title}} ({{.Dbmovie.Year}})/{{.Dbmovie.Title}} ({{.Dbmovie.Year}}) [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}{{if eq .Source.Extended true}} extended{{end}}] ({{.Source.Imdb}})'
+template_quality = 'HD'
+template_scheduler = 'Default'
+metadata_language = 'en'
+structure = true
+search_missing_incremental = 20
+search_upgrade_incremental = 20
+
+[[media.movies.data]]
+template_path = 'en movies'
+add_found = true
+add_found_list = 'EN'
+
+[[media.movies.data_import]]
+template_path = 'en movies import'
+
+[[media.movies.lists]]
+name = 'EN'
+template_list = 'imdb watchlist'
+template_quality = 'HD'
+enabled = true
+add_found = true
+
+[[media.movies.lists]]
+name = 'Trakt popular'
+template_list = 'trakt popular movies'
+template_quality = 'HD'
+enabled = true
+add_found = true
+
+[[media.movies.lists]]
+name = 'Hallmark'
+template_list = 'tmdb hallmark'
+template_quality = 'HD'
+enabled = true
+add_found = true
+
+[[media.movies.notification]]
+template_notification = 'Pushover'
+event = 'added_data'
+title = 'New in {{.Configuration}}'
+message = '{{.Title}} ({{.Year}}) - {{.Targetpath}}'
+
+[[media.books]]
+name = 'Books'
+template_quality = 'Books'
+template_scheduler = 'Default'
+metadata_language = 'en'
+structure = true
+
+[[media.books.data]]
+template_path = 'books'
+add_found = true
+add_found_list = 'Books'
+
+[[media.books.data_import]]
+template_path = 'books import'
+
+[[media.books.lists]]
+name = 'Books'
+template_list = 'book config'
+template_quality = 'Books'
+enabled = true
+add_found = true
+
+[[media.books.notification]]
+template_notification = 'Pushover'
+event = 'added_data'
+title = 'New in {{.Configuration}}'
+message = '{{.Title}} ({{.Year}}) - {{.Targetpath}}'
+
+[[media.audiobooks]]
+name = 'Audiobooks'
+template_quality = 'Books'
+template_scheduler = 'Default'
+metadata_language = 'en'
+structure = true
+audible_region = 'us'
+
+[[media.audiobooks.data]]
+template_path = 'audiobooks'
+add_found = true
+add_found_list = 'Audiobooks'
+
+[[media.audiobooks.data_import]]
+template_path = 'audiobooks import'
+
+[[media.audiobooks.lists]]
+name = 'Audiobooks'
+template_list = 'audiobook config'
+template_quality = 'Books'
+enabled = true
+add_found = true
+
+[[media.audiobooks.notification]]
+template_notification = 'Pushover'
+event = 'added_data'
+title = 'New in {{.Configuration}}'
+message = '{{.Title}} ({{.Year}}) - {{.Targetpath}}'
+
+[[media.music]]
+name = 'Music'
+template_quality = 'Music'
+template_scheduler = 'Default'
+metadata_language = 'en'
+structure = true
+
+[[media.music.data]]
+template_path = 'music'
+add_found = true
+add_found_list = 'Music'
+
+[[media.music.data_import]]
+template_path = 'music import'
+
+[[media.music.lists]]
+name = 'Artists'
+template_list = 'music config'
+template_quality = 'Music'
+enabled = true
+add_found = true
+
+[[media.music.notification]]
+template_notification = 'Pushover'
+event = 'added_data'
+title = 'New in {{.Configuration}}'
+message = '{{.Title}} ({{.Year}}) - {{.Targetpath}}'
+
+[[media.pictures]]
+name = 'Family'
+
+[[media.pictures.data]]
+template_path = 'photos'
+
+[[media.games]]
+name = 'Retro'
+
+[[media.games.data]]
+template_path = 'games'
+
+[[media.games.data_import]]
+template_path = 'games import'
+
+[[media.comics]]
+name = 'Comics'
+template_quality = 'Books'
+template_scheduler = 'Default'
+metadata_language = 'en'
+structure = true
+
+[[media.comics.data]]
+template_path = 'comics'
+add_found = true
+add_found_list = 'Comics'
+
+[[media.comics.lists]]
+name = 'Pull list'
+template_list = 'comic config'
+template_quality = 'Books'
+enabled = true
+add_found = true
+
+[[media.comics.notification]]
+template_notification = 'Pushover'
+event = 'added_data'
+title = 'New in {{.Configuration}}'
+message = '{{.Title}} ({{.Year}}) - {{.Targetpath}}'
+
+# Download client configurations for handling media downloads.
+# Define connections to SABnzbd, NZBGet, qBittorrent, Transmission, etc.
+[[downloader]]
+# Unique name for this downloader configuration.
+# Used to identify this downloader in quality profiles and logs.
+# Choose
+name = 'sabnzbd'
+# Type of download client software.
+# Supported options:
+# - 'sabnzbd': SABnzbd Usenet client
+# - 'nzbget': NZBGet Usenet client
+# - 'qbittorrent':
+type = 'sabnzbd'
+# IP address or hostname of the download client.
+# Can be a local IP (192.168.1.100), hostname (nas.local),
+hostname = 'localhost'
+# TCP port number where the download client is listening.
+# Common default ports:
+# - SABnzbd: 8080
+# - NZBGet: 6789
+# -
+port = 8080
+# Username for authentication with the download client.
+# Required if your download client has authentication enabled.
+# Leave empty
+username = ''
+# Password for authentication with the download client.
+# Required if your download client has authentication enabled.
+# Leave empty
+password = 'sabnzbd-api-key'
+# Add downloads in paused state instead of starting immediately.
+# When true, downloads are queued but not
+add_paused = false
+# Download directory for torrent clients.
+# Where the client saves the download; empty keeps the client's default.
+deluge_dl_to = ''
+# Enable automatic file moving after download completion in Deluge.
+# When true, completed downloads are moved to
+deluge_move_after = false
+# Destination directory for completed downloads in Deluge.
+# Used when deluge_move_after is enabled.
+# Files are moved here after
+deluge_move_to = ''
+# Default priority level for downloads added to this client.
+# Higher numbers typically mean higher priority (client-dependent).
+# Common
+priority = 0
+# Remove downloads the client reports as failed, with their data.
+# Off keeps them in the client
+remove_failed = false
+# Enable or disable this downloader configuration.
+# When true, this downloader can be used by quality profiles.
+# When
+enabled = true
 
 [[downloader]]
-name="ennzbget"
-type="nzbget" #Send Files to nzbget client
-hostname="192.168.1.1:6789" # hostname:port
-username="admin" #username
-password="" #pwd
-enabled=true #is downloader active?
-add_paused=false #add download in paused state?
-priority=0  #-100 (very low), -50 (low), 0 (normal), 50 (high), 100 (very high), 900 (force)
-auto_redownload_failed = 'false' # unused
-remove_failed_downloads = 'false' # unused
+name = 'nzbget'
+type = 'nzbget'
+hostname = 'localhost'
+port = 6789
+username = 'nzbget'
+password = 'tegbzn6789'
+enabled = true
 
 [[downloader]]
-name="ensab"
-type="sabnzbd" #Send Files to sabnzbd client
-hostname="192.168.1.1:8080" #hostname:port!
-password="" #enter api key here
-enabled=true
-priority=0  #-100 = Default Priority (of category), -3 = Duplicate, -2 = Paused, -1 = Low Priority, 0 = Normal Priority, 1 = High Priority, 2 = Force
+name = 'qbittorrent'
+type = 'qbittorrent'
+hostname = 'localhost'
+port = 8081
+username = 'admin'
+password = 'adminadmin'
+enabled = true
 
 [[downloader]]
-name="en"
-type="drone" # Type drone saves nzbs to folder
-enabled=true
+name = 'transmission'
+type = 'transmission'
+hostname = 'localhost'
+port = 9091
+enabled = true
 
 [[downloader]]
-name="enqbit" 
-type="qbittorrent" #Send Torrents or Magnet Urls to qbittorrent client (qBittorrent v4.1+ only)
-hostname="192.168.1.1"
-port=6363 # Daemon Port
-username="admin"
-password="adminadmin" #Password
-enabled=true
-add_paused=false
-deluge_dl_to="/downloads/incomplete" # Download incomplete to path
+name = 'deluge'
+type = 'deluge'
+hostname = 'localhost'
+port = 58846
+username = 'localclient'
+password = 'deluge'
+deluge_dl_to = '/downloads/incomplete'
+deluge_move_after = true
+deluge_move_to = '/downloads/complete'
+enabled = true
 
 [[downloader]]
-name="entransmission" 
-type="transmission" #Send Torrents or Magnet Urls to transmission client
-hostname="http://localhost:9091/transmission/rpc"
-username="admin"
-password="adminadmin" #Password
-enabled=true
-add_paused=false
-deluge_dl_to="/downloads/incomplete" # Download incomplete to path
-	
-[[downloader]]
-name="endeluge" 
-type="deluge" #Send Torrents or Magnet Urls to deluge client
-hostname="192.168.1.1"
-port=58846 # Daemon Port
-username="localclient"
-password="" #Password from auth file
-enabled=true
-add_paused=false
-deluge_dl_to="/downloads/incomplete" # Download incomplete to path
-deluge_move_after=true # Move Downloads to after finish? true-false
-deluge_move_to="/Download/complete" # Move Downloads after finish - path
-priority=0  #-100 (very low), -50 (low), 0 (normal), 50 (high), 100 (very high), 900 (force)
-auto_redownload_failed = 'false' # unused
-remove_failed_downloads = 'false' # unused
+name = 'drone'
+type = 'drone'
+enabled = true
 
-### lists ###
+# External list configurations for automatic media discovery.
+# Connect to IMDB lists, Trakt lists, RSS feeds, and other sources
+[[lists]]
+# Unique name for this list configuration.
+# Used to identify this list in logs and management interfaces.
+# Choose
+name = 'imdb watchlist'
+# Type of list source to import from.
+# Available options:
+# - 'imdbcsv': IMDB CSV export file
+# - 'imdbfile': IMDB
+type = 'imdbcsv'
+# URL for the list source (when applicable).
+# Required for:
+# - Trakt public lists: Full Trakt list URL
+# -
+url = ''
+# Enable or disable this list configuration.
+# When true, this list will be processed during scheduled imports.
+# When
+enabled = true
+# Path to IMDB CSV export file (for type 'imdbfile'; imdbcsv downloads the CSV from url).
+# This should be a CSV file exported
+imdb_csv_file = './config/watchlist.csv'
+# Path to TOML manual configuration file.
+# Used for series, audiobooks, and music manual monitoring
+manual_config_file = ''
+# Maximum number of items to import from this list.
+# Set to limit large lists to prevent
+limit = ''
+# Minimum IMDB vote count required for import (filtering criterion).
+# Only items with at least this many
+min_votes = 1000
+# Minimum IMDB rating required for import (filtering criterion).
+# Only items with at least this IMDB rating
+min_rating = 5.0
+# List of genres to exclude from import (filtering criterion).
+# Items matching any of these genres will
+exclude_genre = [
+  'Horror'
+]
+# List of genres to include in import (filtering criterion).
+# Only items matching at least one of
+include_genre = []
+# Remove items from the list after successful processing.
+# When true, items are removed from the source
+remove_from_list = false
+# Which way the list syncs with its source list: import (default), export or both.
+# For tmdblist, tmdbshowlist, traktpublicmovielist, traktpublicshowlist, plexwatchlist, jellyfinwatchlist and embywatchlist
+list_sync = ''
+# Skip releases with no reported file size when searching this list's own feed.
+# When true, releases without
+skip_empty_size = false
+# User-Agent sent when fetching this list.
+# Empty: the general user_agent
+user_agent = ''
+# Trakt username for public list access (for Trakt list types).
+# This is the username of the
+trakt_username = ''
+# Name of the Trakt list to import (for public Trakt lists).
+# This is the list name
+trakt_listname = ''
+# Content type for Trakt lists (for Trakt list types).
+# Specifies whether the list contains movies or
+trakt_listtype = ''
+# TMDB Discover API URL parameters for dynamic content discovery.
+# Use TMDB Discover API parameters to find
+tmdb_discover = []
+# List of TMDB list IDs to import from.
+# These are numeric IDs of public lists on
+tmdb_list = []
+# Number of TMDB result pages to fetch per discover query and per list.
+# TMDB returns 20 items per page, so 5 pages
+tmdb_pages = 0
+# URL of the Plex Media Server for watchlist access.
+# Should include protocol and port if needed
+plex_server_url = ''
+# Plex authentication token for API access.
+# Required to access Plex watchlists and user data
+plex_token = ''
+# Plex username whose watchlist to import from.
+# This should be the username of the Plex account
+plex_username = ''
+# URL of the Jellyfin Media Server for watchlist access.
+# Should include protocol and port if needed
+jellyfin_server_url = ''
+# Jellyfin API key for authentication and access.
+# Required to access Jellyfin watchlists and user data
+jellyfin_token = ''
+# Jellyfin username whose watchlist to import from.
+# This should be the username of the Jellyfin user account
+jellyfin_username = ''
+# API key of the list's service (radarrlist, sonarrlist: their API key; myanimelist: the client id; tvdbfavorites: a TheTVDB v4 API key)
+api_key = ''
+# User of the list's service (kitsuanime, myanimelist: the user name; tvdbfavorites: the subscriber PIN)
+user = ''
+# Type of scraper for movie import.
+# Options: 'htmlxpath', 'csrfapi'
+movie_scraper_type = ''
+# Starting URL for the movie scraper.
+# Used to obtain tokens and start scraping
+movie_scraper_start_url = ''
+# Base URL for the scraping site.
+# Used for constructing full URLs from relative paths
+movie_scraper_site_url = ''
+# Numeric ID for the scraping site.
+# Reference only - not used by the scrapers
+movie_scraper_site_id = 0
+# XPath selector for movie containers.
+# Required for htmlxpath scraper type
+movie_scene_node_xpath = ''
+# XPath selector for extracting movie title.
+# Required for htmlxpath scraper type
+movie_title_xpath = ''
+# XPath selector for extracting release year.
+# Optional for htmlxpath scraper type
+movie_year_xpath = ''
+# XPath selector for extracting IMDB ID.
+# Optional for htmlxpath scraper type
+movie_imdbid_xpath = ''
+# XPath selector for extracting movie detail URL.
+# Optional for htmlxpath scraper type
+movie_url_xpath = ''
+# XPath selector for extracting rating/score.
+# Optional for htmlxpath scraper type
+movie_rating_xpath = ''
+# XPath selector for extracting genre(s).
+# Optional for htmlxpath scraper type
+movie_genre_xpath = ''
+# XPath selector for extracting full release date.
+# Optional for htmlxpath scraper type
+movie_release_date_xpath = ''
+# HTML attribute to extract title from.
+# Optional, defaults to text content
+movie_title_attribute = ''
+# HTML attribute to extract URL from.
+# Optional, defaults to 'href'
+movie_url_attribute = ''
+# Pagination style: 'sequential' or 'offset'.
+# Optional for htmlxpath scraper
+movie_pagination_type = ''
+# Increment for offset pagination.
+# Only for htmlxpath with offset pagination
+movie_page_increment = 0
+# URL pattern with {page} placeholder.
+# Required for htmlxpath multi-page scraping
+movie_page_url_pattern = ''
+# Name of cookie containing CSRF token.
+# Required for csrfapi scraper type
+movie_csrf_cookie_name = ''
+# Name of header for sending CSRF token.
+# Required for csrfapi scraper type
+movie_csrf_header_name = ''
+# API URL pattern with {page} placeholder.
+# Required for csrfapi scraper type
+movie_api_url_pattern = ''
+# Starting page index (1, or -1 for 0-based).
+# Optional for csrfapi scraper
+movie_page_start_index = 0
+# JSON path to results array.
+# Required for csrfapi scraper type
+movie_results_array_path = ''
+# JSON field name for movie title.
+# Required for csrfapi scraper type
+movie_title_field = ''
+# JSON field name for release year.
+# Optional for csrfapi scraper type
+movie_year_field = ''
+# JSON field name for IMDB ID.
+# Optional for csrfapi scraper type
+movie_imdbid_field = ''
+# JSON field name for movie URL.
+# Optional for csrfapi scraper type
+movie_url_field = ''
+# JSON field name for rating/score.
+# Optional for csrfapi scraper type
+movie_rating_field = ''
+# JSON field name for genre(s).
+# Optional for csrfapi scraper type
+movie_genre_field = ''
+# JSON field name for release date.
+# Optional for csrfapi scraper type
+movie_release_date_field = ''
+# Date format string (Go time format).
+# Leave empty for ISO 8601
+movie_date_format = ''
+# Seconds to wait between requests.
+# Default: 2
+movie_wait_seconds = 0
+# XPath selector for chart/bestseller entries.
+# Required for musiccharts and bookbestsellers list types
+chart_entry_node_xpath = ''
+# XPath selector for album/book title.
+# Required for musiccharts and bookbestsellers
+chart_title_xpath = ''
+# XPath selector for artist or author name.
+# Optional for musiccharts and bookbestsellers
+chart_artist_xpath = ''
+# HTML attribute for title.
+# Optional, defaults to inner text
+chart_title_attribute = ''
+# HTML attribute for artist/author.
+# Optional, defaults to inner text
+chart_artist_attribute = ''
+# Fallback artist or author when XPath returns empty.
+# E.g. 'Various Artists' for compilation charts
+chart_default_artist = ''
+# URL pattern for date-specific chart imports.
+# Use {date} as placeholder.
+# Example: 'https://www.offiziellecharts.de/charts/compilation/for-date-{date}'
+chart_date_url_pattern = ''
+# How to format the date in the URL.
+# 'timestamp_ms' = Unix ms, 'timestamp' = Unix s, or a Go time layout like '20060102'
+chart_date_format = ''
+# IRC server address as host:port (for type 'irc').
+# Example: 'irc.tracker.org:6697'
+irc_server = ''
+# Use TLS for the IRC connection (for type 'irc').
+# Enable for TLS ports such as 6697.
+irc_use_tls = false
+# Nickname to use on the IRC network (for type 'irc').
+irc_nick = ''
+# NickServ password (for type 'irc').
+# When set, an IDENTIFY is sent after connecting.
+irc_nickserv_password = ''
+# Optional invite command sent after auth (for type 'irc').
+# Example: 'PRIVMSG Inviter :!invite <user> <key>'
+irc_invite_command = ''
+# Announce channels to join (for type 'irc').
+# Example: ['#announce']
+irc_channels = []
+# Sender nicks whose messages are treated as announcements (for type 'irc').
+# Empty = accept all nicks.
+irc_announce_nicks = []
+# Go regexp with named groups to parse announce lines (for type 'irc').
+# Groups: imdb (movies), title+tvdb (series), title+artist (music), title+author (books).
+irc_announce_regex = ''
+# Seconds the first run waits for initial announcements (for type 'irc').
+# Default: 30 when unset.
+irc_read_seconds = 0
+# Item field with the title (type 'rssmapped').
+# Default: 'title'
+rss_title_field = ''
+# Regular expression on the title (type 'rssmapped').
+# Groups 'title' and 'year'; else group 1 is the title
+rss_title_regex = ''
+# Item field with the year (type 'rssmapped').
+# Empty: from the title
+rss_year_field = ''
+# Item field(s) with the IMDb id (type 'rssmapped').
+# Empty: searched in the whole item
+rss_imdb_field = ''
+# Item field with the TVDB id (type 'rssmapped', series).
+# Empty: series by title
+rss_tvdb_field = ''
 
 [[lists]]
-name="Watchlist"
-type="imdbcsv" # Import Imdb Watchlist (need to be public lists)
-url="https://www.imdb.com/list/ls12345678/export"
-enabled=true
-exclude_genre=[] # Exclude Genres from import
-include_genre=[] # Only import Movies with one of these Genres
+name = 'trakt list'
+type = 'traktpublicmovielist'
+enabled = true
+trakt_username = 'username'
+trakt_listname = 'watchlist'
+trakt_listtype = 'movie'
 
 [[lists]]
-name="TraktUserMovie"
-type="traktpublicmovielist" # Import Trakt Public User List
-enabled=true
-limit=20
-min_votes=200 # Only import movies with at least x votes
-min_rating=4.5 # Only import movies with a minimum rating of x.x 
-exclude_genre=["Horror","Documentary"]
-include_genre=[]
-trakt_username="mytraktname"
-trakt_listname="mytraktlist"
-trakt_listtype="movie" #movie or show
+name = 'trakt popular movies'
+type = 'traktmoviepopular'
+enabled = true
+limit = '20'
 
 [[lists]]
-name="TraktUserShow"
-type="traktpublicshowlist" # Import Trakt Public User List
-enabled=true
-limit=20
-trakt_username="mytraktname"
-trakt_listname="mytraktlist"
-trakt_listtype="show" #movie or show
+name = 'trakt trending series'
+type = 'traktseriestrending'
+enabled = true
+limit = '20'
 
 [[lists]]
-name="TraktPopular"
-type="traktmoviepopular" # Import Trakt Popular Movies
-enabled=true
-limit=20
-min_votes=200 # Only import movies with at least x votes
-min_rating=4.5 # Only import movies with a minimum rating of x.x 
-exclude_genre=["Horror","Documentary"]
-include_genre=[]
+name = 'tmdb hallmark'
+type = 'tmdbmoviediscover'
+enabled = true
+tmdb_discover = ['sort_by=primary_release_date.desc&with_companies=97346|140422&with_genres=10749|10751']
+tmdb_pages = 5
 
 [[lists]]
-name="TraktTrending"
-type="traktmovietrending" # Import Trakt Trending Movies
-enabled=true
-limit=20
-min_votes=200
-min_rating=4.5
-exclude_genre=["Horror","Documentary"]
-include_genre=[]
+name = 'newznab rss'
+type = 'newznabrss'
+url = 'https://indexer.example/rss?t=2000&dl=1&r=apikey'
+enabled = true
 
 [[lists]]
-name="TraktAnticipated"
-type="traktmovieanticipated" # Import Trakt Anticipated Movies
-enabled=true
-limit=20
-min_votes=200
-min_rating=4.5
-exclude_genre=["Horror","Documentary"]
-include_genre=[] 
-
+name = 'series config'
+type = 'seriesconfig'
+enabled = true
+manual_config_file = './config/series.toml'
 
 [[lists]]
-name="TraktPopularShows"
-type="traktseriepopular" # Import Trakt Popular Series
-enabled=true
-limit=20 # no votes or include/exlude here
+name = 'music config'
+type = 'musicconfig'
+enabled = true
+manual_config_file = './config/music.toml'
 
 [[lists]]
-name="TraktTrendingShows"
-type="traktserietrending" # Import Trakt Trending Series
-enabled=true
-limit=20 # no votes or include/exlude here
+name = 'book config'
+type = 'bookconfig'
+enabled = true
+manual_config_file = './config/books.toml'
 
 [[lists]]
-name="TraktAnticipatedShows"
-type="traktserieanticipated" # Import Trakt Anticipated Series
-enabled=true
-limit=20 # no votes or include/exlude here
+name = 'audiobook config'
+type = 'audiobookconfig'
+enabled = true
+manual_config_file = './config/audiobooks.toml'
 
 [[lists]]
-name="RSSFeed"
-type="newznabrss" # List to use as source with auto download of missing/upgrades - add "Name" as template_indexer in quality of list - only movies supported - use add_found of list in group to add found movies
-url="http://ip:9117/api/v2.0/indexers/1337x/results/torznab/api?apikey=&t=search&cat=&q=%22test%22" #use full url
-enabled=true
-limit=20 # Number of items to fetch
-min_votes=200 # Only import movies with at least x votes
-min_rating=4.5 # Only import movies with a minimum rating of x.x 
-exclude_genre=["Horror","Documentary"]
-include_genre=[]
+name = 'comic config'
+type = 'comicconfig'
+enabled = true
+manual_config_file = './config/comics.toml'
 
-[[lists]]
-name="Series"
-type="seriesconfig"
-enabled=true
-series_config_file="series.toml" # File with Series to fetch
-
-### indexers ###
+# Search indexer configurations for finding media releases.
+# Define connections to Usenet indexers and torrent trackers
+[[indexers]]
+# Unique name for this indexer configuration.
+# Used to identify this indexer in quality profiles and logs.
+# Choose
+name = 'nzbgeek'
+# API of this indexer: newznab (Usenet), torznab or torrent (Jackett, Prowlarr, ...), torrentrss (only an RSS feed).
+type = 'newznab'
+# Base URL of the indexer website.
+# This should be the main domain without any API paths.
+# Do
+url = 'https://api.nzbgeek.info'
+# API key for accessing this indexer.
+# Obtained from your indexer account settings or profile page for authentication
+apikey = 'indexer-api-key'
+# User ID for RSS feed access (if required by the indexer).
+# Some indexers require both API
+userid = ''
+# Enable or disable this indexer configuration.
+# When true, this indexer will be used for searches.
+# When false,
+enabled = true
+# Enable RSS feed monitoring for this indexer.
+# When true, RSS feeds are checked for new releases
+rss_enabled = true
+# Add quotes around title searches for exact matching. 
+# When true, searches like 'Movie Title' become '"Movie Title"'. 
+# Improves search accuracy but may reduce results. 
+# Some indexers work better with quotes, others without. 
+# Test with your indexer to see which works better. 
+# Default: false
+add_quotes_for_title_query = false
+# Maximum number of search results to retrieve per query.
+# Higher values get more results but increase
+max_entries = 100
+# Number of RSS feed pages to check for finding the last processed release.
+# Higher values ensure
+rss_entries_loop = 2
+# Request JSON format instead of XML from the indexer.
+# Some indexers support JSON responses which can
+output_as_json = false
+# Custom API parameter name if the indexer doesn't use 'apikey'.
+# Most indexers use 'apikey' but some
+custom_api = ''
+# Custom API path or full URL if the indexer doesn't use the standard '/api' path
+custom_url = ''
+# Custom RSS URL path if different from the standard '/rss'.
+# Some indexers use non-standard RSS paths
+custom_rss_url = ''
+# Custom RSS category parameter if different from the standard '&t='.
+# Most Newznab indexers use '&t=' for category filtering in RSS feeds
+custom_rss_category = ''
+# Number of API calls allowed within the limiter_seconds timeframe.
+# Used to respect the indexer's rate limiting
+limiter_calls = 5
+# Time window in seconds for the limiter_calls limit.
+# Defines the period over which the call limit
+limiter_seconds = 20
+# Maximum number of API calls allowed per day (24-hour period).
+# Helps stay within daily API limits
+limiter_calls_daily = 5000
+# Maximum age of releases to consider during searches (in days).
+# Releases older than this age will
+max_age = 3000
+# Disable SSL certificate verification for this indexer.
+# Only enable if the indexer has SSL certificate issues.
+# This
+disable_tls_verify = false
+# Disable HTTP compression for requests to this indexer.
+# Compression reduces bandwidth usage and improves performance.
+# Only disable
+disable_compression = false
+# Maximum time to wait for indexer responses (in seconds).
+# Requests taking longer than this will be
+timeout_seconds = 30
+# usenet or torrent; empty: guessed from the URL (torznab or torrent in it: torrent).
+protocol = ''
+# trust indexer imdb ids - can be problematic for RSS scans - some indexers tag wrong
+trust_with_imdb_ids = false
+# Trust TVDB IDs provided by this indexer for TV show identification.
+# When true, indexer-provided TVDB IDs
+trust_with_tvdb_ids = false
+# Verify release titles even when searching by IMDB/TVDB ID.
+# When true, both ID and title must
+check_title_on_id_search = false
 
 [[indexers]]
-name="nzbgeek"
-type="newznab"
-url="https://api.nzbgeek.info"
-apikey="" # The API Key
-userid="0" # userid - might be needed for rss
-enabled='true' # use this indexer for searches
-rss_enabled='true' # use this indexer for rss
-custom_api = '' # Does the indexer not use apikey as Parameter? ex. nzbfinder uses api_token
-custom_url = '' # Does the indexer use a custom_url for API Calls - Specify as https://server/api?apikey=23333
-custom_rss_url = '' # Does the indexer use a custom_url for RSS Calls - Specify as https://server/rss?apikey=23333
-custom_rss_category = '' # Does the indexer use the default &t= Parameter for categories? ex. nzbfinder uses id
-add_quotes_for_title_query='false' # does the indexer need quotes for title searches?
-max_rss_entries = 100 #system retrieves 10*x entries at most - but stops at the last element from the previous scan
-rss_entries_loop = 5 # x rss calls x=2 == 2 api calls with 2*maxrss results - will get all but only process until last processed item
-limiter_seconds=1 # will only change after restart
-limiter_calls=1 # max limiter_calls in limiter_seconds
-max_age=2300 # Max Age of Published Release (in days) - skip or set to 0 to ignore
-output_as_json='true' # Use Json output - might work better with some indexers - please use /search/list/ api to check  (adds &o=json to the call) - from benchmark json is also more resource intensive and xml is the default output
-disable_tls_verify = true  # disables ssl checks
+name = 'jackett'
+type = 'torznab'
+url = 'http://localhost:9117/api/v2.0/indexers/all/results/torznab'
+apikey = 'jackett-api-key'
+enabled = true
+rss_enabled = true
+max_entries = 100
+rss_entries_loop = 1
+limiter_calls = 1
+limiter_seconds = 5
+timeout_seconds = 60
 
-[[indexers]]
-name="jackett1337x" ## Example for torrents via jackett
-type="newznab"
-url="http://192.168.1.1:9117/api/v2.0/indexers/1337x/results/torznab"
-apikey="" #Enter Api Key
-userid="0"
-enabled='true'
-add_quotes_for_title_query='false'
-max_rss_entries = 100
-rss_entries_loop = 2 # x rss calls x=2 == 2 api calls with 2*maxrss results - will get all but only process until last processed item
-limiter_seconds=1
-limiter_calls=1 # max limiter_calls in limiter_seconds
-output_as_json='false' # Jackett doesn't support json output 
-disable_tls_verify = true  # disables ssl checks - improves performance a bit
-
-### paths ###
+# File system path configurations for media storage and organization.
+# Define where media files are stored and organized
+[[paths]]
+# Unique name for this path configuration.
+# Used to identify this path template in media configurations.
+# Choose a
+name = 'en movies'
+# Absolute path where media files will be organized and stored. 
+# This is the root directory for your media library
+path = '/media/movies'
+# Free space in GB to keep on this drive. 0 uses the General setting.
+min_free_space_gb = 0
+# Free space in percent below which this folder gets a low-space alert. 0 uses the General setting, -1 = no space alerts for this folder.
+storage_low_space_percent = 5
+# Free space in percent below which this folder gets a critical alert. 0 uses the General setting, -1 = no critical alert for this folder.
+storage_critical_space_percent = 2
+# List of video file extensions that will be processed and renamed.
+# These files are considered main
+allowed_video_extensions = [
+  '.avi',
+  '.mkv',
+  '.mp4',
+  '.m4v'
+]
+# List of non-video file extensions that will be copied alongside media files.
+# These are supplementary files
+allowed_other_extensions = [
+  '.idx',
+  '.sub',
+  '.srt'
+]
+# List of video file extensions that will be copied but NOT renamed.
+# These files are preserved
+allowed_video_extensions_no_rename = []
+# List of non-video file extensions that will be copied but NOT renamed.
+# These files preserve their
+allowed_other_extensions_no_rename = []
+# List of audio file extensions for music and audiobooks.
+# These files are considered main media files
+allowed_audio_extensions = []
+# List of audio file extensions that will be copied but NOT renamed.
+# These files are preserved
+allowed_audio_extensions_no_rename = []
+# List of ebook file extensions.
+# These files are considered main media files for books
+allowed_book_extensions = []
+# List of ebook file extensions that will be copied but NOT renamed.
+# These files are preserved
+allowed_book_extensions_no_rename = []
+# List of comic file extensions.
+# These files are considered main media files for comics. Empty: .cbz, .cbr, .cb7, .pdf, .epub
+allowed_comic_extensions = []
+# List of comic file extensions that will be copied but NOT renamed.
+allowed_comic_extensions_no_rename = []
+# List of strings that prevent file processing when found in filenames or paths.
+# Files containing any
+blocked = [
+  'sample',
+  'trailer'
+]
+# Enable automatic quality upgrades for media in this path.
+# When true, the system will search for better quality versions of existing files
+upgrade = true
+# Minimum file size in megabytes for search filtering.
+# Releases smaller than this size will be rejected
+min_size = 100
+# Maximum file size in megabytes for search filtering.
+# Releases larger than this size will be rejected
+max_size = 20000
+# Minimum video file size in megabytes for file organization.
+# Video files smaller than this size will
+min_video_size = 0
+# Minimum total size in megabytes to keep a folder during cleanup.
+# Folders with total content smaller
+cleanup_size_mb = 50
+# List of allowed audio languages for video files.
+# Files without audio tracks in these languages may
+allowed_languages = [
+  'English',
+  'en',
+  ''
+]
+# Automatically replace existing files with higher quality versions.
+# When true, better quality releases will replace lower
+replace_lower = true
+# Use a temporary presort directory before final organization.
+# When true, files are placed in presort_folder_path for manual review
+use_presort = false
+# Absolute path to the presort directory (when use_presort is enabled).
+# Files are temporarily placed here before
+presort_folder_path = ''
+# Minimum days to wait between upgrade searches for the same media.
+# Prevents excessive searching by spacing
+upgrade_scan_interval = 7
+# Minimum days to wait between missing media searches for the same item.
+# Prevents excessive searching by
+missing_scan_interval = 7
+# Start searching for missing media this many days before its release date.
+# Negative values wait that many days after release
+missing_scan_release_date_pre = 0
+# List of strings that prevent file organization when found in release names.
+# Files are downloaded but not organized if they contain these strings
+disallowed = []
+# Automatically delete files with audio languages not in allowed_languages.
+# When true, files without allowed audio languages
+delete_wrong_language = false
+# Detect the spoken language of audio tracks without a language tag (or tagged und).
+# Needs whisper_url
+detect_audio_language = false
+# What decides the audio language with detect_audio_language: tags (the track's language tag, Whisper only without one) or whisper (Whisper listens to every track, the tag only when it isn't sure).
+# Default: tags
+audio_language_source = ''
+# Automatically delete files containing disallowed strings.
+# When true, files matching disallowed patterns are deleted after download.
+# When
+delete_disallowed = false
+# Verify video runtime against expected duration before organization.
+# When true, video files are checked against database
+check_runtime = true
+# Maximum allowed runtime difference in minutes for runtime verification.
+# Files with runtime differing more than this
+max_runtime_difference = 5
+# Automatically delete files that fail runtime verification.
+# When true, files with runtime outside max_runtime_difference are deleted.
+# When
+delete_wrong_runtime = false
+# Move replaced files to a backup directory instead of deleting them.
+# When true, old files are moved to move_replaced_target_path when upgraded
+move_replaced = false
+# Absolute path where replaced/upgraded files are moved for backup.
+# Used when move_replaced is enabled to store
+move_replaced_target_path = ''
+# File permissions to set on organized media files (Unix/Linux only).
+# Use octal format (3-4 digits) to
+set_chmod = ''
+# Directory permissions to set on organized media folders (Unix/Linux only).
+# Use octal format (3-4 digits) to
+set_chmod_folder = ''
 
 [[paths]]
-name="de series"
-path='/DE_Series' # Path to scan for files
-allowed_video_extensions=['.avi','.mkv','.mp4','.divx','.m4v','.mpg'] # Video File Extensions
-allowed_other_extensions=['.idx','.sub','.srt'] # Subtitle Extensions or other files to keep
-allowed_video_extensions_no_rename=[] # same as above but the file will not be renamed - only moved
-allowed_other_extensions_no_rename=[] # same as above but the file will not be renamed - only moved
-disallowed=['codec.exe','setup.exe','/codec/','\codec\','If_you_get_error','password','cd1','cd2'] # if the import folder contains one of these strings - ignore it
-blocked=["!old","@Recycle",".@__thumb"] #Ignored files folders on import
-min_size = 70 # Minumum Release Size (only for Indexer Scans used)
-max_size = 1500 # Maximum Release Size (only for Indexer Scans used)
-upgrade='true' # Upgrade video files if better one found?
-upgrade_scan_interval = 3 #Scan for Upgrades every x days - Scan oldest first
-missing_scan_interval = 1 #Scan for Missing every x days - Scan oldest first
-missing_scan_release_date_pre = 5 # Start scanning for missing entry x days before the release date - if this is 0 or not specified - all will be scanned
-replace_lower='true' #Replace lower quality movies? - uses quality of specific movie
-min_video_size = 70 # Minumum Video File Size - smaller ones will be deleted
-cleanup_size_mb=25 #MB - delete source folder if size is less then after import
-allowed_languages=['German','Deutsch','deu','ger',''] #uses fprobe to try and extract the audio language - if other is found download will not be imported - '' allows downloads without language name as audio stream
-delete_disallowed=false # Delete Folders which contain one of disallowed # sourcepath
-delete_wrong_language=false # Delete Videos which don't match one of allowed_languages (if defined) # targetpath
-detect_audio_language=false # Identify audio tracks without a language tag (or tagged und) by listening (needs whisper_url in [general]) before the allowed_languages check - '' then only allows files whose language really can't be determined
-move_replaced=false #Move old media files to new location before structure
-move_replaced_target_path="/media/movies/!replaced" #Move old media files to new location before structure (Path)
-check_runtime = 'true' # should the runtime be checked?
-max_runtime_difference = 15 #Number of minutes the runtime should be in ex Runtime=60 RealRuntime=45
-delete_wrong_runtime = false # Delete Media if the runtime is not within the difference (+ and - is allowed) so if Runtime=50 and Difference=5 - all from 45-55 Minutes is ok
-use_presort=false # Use Presort folder for storing structured media - set replace_lower to false!
-presort_folder_path="/media/movies_presort" # Path to presort folder
+name = 'en movies import'
+path = '/downloads/complete/movies'
+allowed_video_extensions = [
+  '.avi',
+  '.mkv',
+  '.mp4',
+  '.m4v'
+]
+allowed_other_extensions = [
+  '.idx',
+  '.sub',
+  '.srt'
+]
+blocked = [
+  'sample',
+  'trailer'
+]
+upgrade = true
+min_size = 100
+max_size = 20000
+cleanup_size_mb = 50
+allowed_languages = [
+  'English',
+  'en',
+  ''
+]
+replace_lower = true
+upgrade_scan_interval = 7
+missing_scan_interval = 7
+check_runtime = true
+max_runtime_difference = 5
 
-### notifications ###
-### Possible pushover and csv
+[[paths]]
+name = 'en series'
+path = '/media/series'
+allowed_video_extensions = [
+  '.avi',
+  '.mkv',
+  '.mp4',
+  '.m4v'
+]
+allowed_other_extensions = [
+  '.idx',
+  '.sub',
+  '.srt'
+]
+blocked = [
+  'sample',
+  'trailer'
+]
+upgrade = true
+min_size = 100
+max_size = 20000
+cleanup_size_mb = 50
+allowed_languages = [
+  'English',
+  'en',
+  ''
+]
+replace_lower = true
+upgrade_scan_interval = 7
+missing_scan_interval = 7
+check_runtime = true
+max_runtime_difference = 5
+
+[[paths]]
+name = 'en series import'
+path = '/downloads/complete/series'
+allowed_video_extensions = [
+  '.avi',
+  '.mkv',
+  '.mp4',
+  '.m4v'
+]
+allowed_other_extensions = [
+  '.idx',
+  '.sub',
+  '.srt'
+]
+blocked = [
+  'sample',
+  'trailer'
+]
+upgrade = true
+min_size = 100
+max_size = 20000
+cleanup_size_mb = 50
+allowed_languages = [
+  'English',
+  'en',
+  ''
+]
+replace_lower = true
+upgrade_scan_interval = 7
+missing_scan_interval = 7
+check_runtime = true
+max_runtime_difference = 5
+
+[[paths]]
+name = 'music'
+path = '/media/music'
+allowed_audio_extensions = [
+  '.mp3',
+  '.flac',
+  '.m4a',
+  '.m4b',
+  '.ogg',
+  '.opus'
+]
+
+[[paths]]
+name = 'music import'
+path = '/downloads/complete/music'
+allowed_audio_extensions = [
+  '.mp3',
+  '.flac',
+  '.m4a',
+  '.m4b',
+  '.ogg',
+  '.opus'
+]
+
+[[paths]]
+name = 'books'
+path = '/media/books'
+allowed_book_extensions = [
+  '.epub',
+  '.pdf',
+  '.mobi',
+  '.azw3'
+]
+
+[[paths]]
+name = 'books import'
+path = '/downloads/complete/books'
+allowed_book_extensions = [
+  '.epub',
+  '.pdf',
+  '.mobi',
+  '.azw3'
+]
+
+[[paths]]
+name = 'audiobooks'
+path = '/media/audiobooks'
+allowed_audio_extensions = [
+  '.mp3',
+  '.flac',
+  '.m4a',
+  '.m4b',
+  '.ogg',
+  '.opus'
+]
+
+[[paths]]
+name = 'audiobooks import'
+path = '/downloads/complete/audiobooks'
+allowed_audio_extensions = [
+  '.mp3',
+  '.flac',
+  '.m4a',
+  '.m4b',
+  '.ogg',
+  '.opus'
+]
+
+[[paths]]
+name = 'comics'
+path = '/media/comics'
+allowed_comic_extensions = ['.cbz', '.cbr', '.cb7', '.pdf']
+
+[[paths]]
+name = 'photos'
+path = '/media/photos'
+allowed_other_extensions = [
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.heic',
+  '.mp4',
+  '.mov'
+]
+
+[[paths]]
+name = 'games'
+path = '/media/games'
+allowed_other_extensions = [
+  '.zip',
+  '.7z',
+  '.nes',
+  '.sfc',
+  '.gba'
+]
+
+[[paths]]
+name = 'games import'
+path = '/downloads/complete/games'
+allowed_other_extensions = [
+  '.zip',
+  '.7z'
+]
+
+# Notification service configurations for download alerts.
+# Set up Pushover, email, webhooks, or file-based notifications
+[[notification]]
+# Unique name for this notification configuration.
+# Used to identify this notification method in media configurations.
+# Choose a
+name = 'Pushover'
+# Type of notification service to use.
+# Available options:
+# - 'csv': Write notifications to a CSV file
+type = 'pushover'
+# API key or token for the notification service.
+# Required for pushover, pushbullet, and gotify.
+# Leave empty for
+apikey = 'pushover-app-token'
+# Who or what receives the notification; its meaning depends on the type.
+# See the type's description
+recipient = 'pushover-user-key'
+# Sender of the notification.
+# Only used when type is 'signal'
+sender = ''
+# Program the exec notification runs (a path, not a shell command).
+# Only used when type is 'exec'
+command = ''
+# File path for CSV notification output (required when type is 'csv').
+# Ignored for other notification types
+output_to = ''
+# Server URL for self-hosted notification services.
+# Required for gotify and apprise.
+# Leave empty for
+server_url = ''
+# Comma-separated list of notification service URLs for Apprise.
+# Only used when type is 'apprise'
+apprise_urls = ''
+# SMTP server hostname.
+# Only used when type is 'sendmail'
+smtp_server = ''
+# SMTP server port.
+# Only used when type is 'sendmail'
+smtp_port = ''
+# Sender email address.
+# Only used when type is 'sendmail'
+smtp_from_email = ''
+# Recipient email address.
+# Only used when type is 'sendmail'
+smtp_to_email = ''
+# SMTP authentication username.
+# Only used when type is 'sendmail'
+smtp_username = ''
+# SMTP authentication password.
+# Only used when type is 'sendmail'
+smtp_password = ''
 
 [[notification]]
-name="pushover"
-type="pushover"
-apikey=""
-recipient=""
+name = 'Mail'
+type = 'sendmail'
+smtp_server = 'smtp.example.com'
+smtp_port = '587'
+smtp_from_email = 'downloader@example.com'
+smtp_to_email = 'me@example.com'
+smtp_username = 'downloader@example.com'
+smtp_password = 'smtp-password'
 
 [[notification]]
-name="csvmoviesde"
-type="csv"
-output_to="movedmovies-de.csv"
+name = 'Phone'
+type = 'ntfy'
+server_url = 'https://ntfy.sh/my-downloads'
 
-### regex ###
+[[notification]]
+name = 'Log'
+type = 'csv'
+output_to = './logs/downloads.csv'
 
-[[regex]] ## Define Required Strings and Rejected Strings - Will be compiled on start
-name="deseries"
-required=[
-        '(?i)(\b|_)ger(man)?(\b|_)',
-        '(?i)(\b|_)(deu|und|wie|der|das|ein|eine|videomann)(tsch)?(\b|_)']
-rejected=['(?i)(\b|_)(2160p|810p|360p|pal|ntsc)(\b|_)',
-        '(?i)(\b|_)(bonus|trailer|sample)(\b|_)',
-        '(?i)(\b|_)extra(s)?(\b|_)',
-        '(?i)(\b|_)(ac3)?md(\b|_)',
-        '(?i)(\b|_)mic(dubbed)?(\b|_)',
-        '(?i)(\b|_)(cd|disc|disk|dvd|part)[ .\-)]?(1|2|3|4|5|9|r)(\b|_)',
-        '(?i)(_|-)(a|b|c|d)(\b|_)',
-        '(?i)(\b|_)(imageset|getb8|1bet|galaxxxy|asap|3d)(\b|_)',
-        '(?i)(\b|_)(fre|fr|truefr)(nch|sub|subs)?(\b|_)',
-        '(?i)(\b|_)ita(lian)?(\b|_)',
-        '(?i)(\b|_)spa(nish)?(\b|_)',
-        '(?i)(\b|_)rus(ian)?(\b|_)',
-        '(?i)(\b|_)kor(ean|sub|subs)?(\b|_)',
-        '(?i)(\b|_)(dan|dk|pol)(ish|sub|subs)?(\b|_)',
-        '(?i)(\b|_)swe(dish|sub|subs)?(\b|_)',
-        '(?i)(\b|_)heb(rew|sub|subs|dub)?(\b|_)',
-        '(?i)(\b|_)(tur|tr)(kish)?(\b|_)',
-        '(?i)(\b|_)(dut|nl)(ch)?(\b|_)',
-        '(?i)(\b|_)(castellano|tamil|hindi|nordic|br|JAPANESE|CHINESE)(\b|_)',
-        '(?i)(\b|_)moto(2|3)(\b|_)',
-        '(?i)(\b|_)sub(s|bed)?(\b|_)',
-        '(?i)(\b|_)(webscr|screener|ts|r5)(\b|_)']
+# Regular expression configurations for filtering search results.
+# Define patterns to require or reject specific release characteristics
+[[regex]]
+# Unique name for this regex filter configuration.
+# Used to identify this regex set in quality profiles
+name = 'en'
+# List of regular expressions where at least ONE must match for acceptance.
+# Releases must match at
+required = []
+# List of regular expressions that cause immediate rejection if ANY match.
+# Releases matching any of these
+rejected = [
+  '(?i)\b(cam|ts|telesync|hdcam)\b',
+  '(?i)\bgerman\b'
+]
 
-### qualities ###
+# Quality profile configurations defining preferred media characteristics.
+# Set desired video resolutions, audio quality, codecs, and behavior
+[[quality]]
+# Unique name for this quality profile configuration.
+# Used to identify this quality profile in media configurations.
+# Choose
+name = 'HD'
+# List of acceptable video resolutions for this quality profile.
+# Releases not matching these resolutions will be
+wanted_resolution = [
+  '720p',
+  '1080p'
+]
+# List of acceptable video quality levels for this profile.
+# Releases not matching these quality standards will
+wanted_quality = [
+  'hdtv',
+  'webdl',
+  'webrip',
+  'bluray'
+]
+# List of acceptable audio codecs and formats for this profile.
+# Releases not matching these audio specifications
+wanted_audio = []
+# List of acceptable video codecs for this profile.
+# Releases not matching these video encoding standards will
+wanted_codec = []
+# Game systems wanted games may be added for (snes, gba, psx, dos, windows, ...).
+# Empty: all systems; only used by [[media.games]] groups
+wanted_system = []
+# Resolution at which upgrade searches stop (satisfaction point).
+# Once media reaches this resolution, no further upgrades
+cutoff_resolution = '1080p'
+# Quality level at which upgrade searches stop (satisfaction point).
+# Once media reaches this quality, no further
+cutoff_quality = 'bluray'
+# Enable title-based searching when ID-based search yields no results.
+# When true, if IMDB/TVDB ID searches fail,
+search_for_title_if_empty = true
+# Enable title-based searches as a backup to ID-based searches.
+# When true, searches can use media titles
+backup_search_for_title = true
+# Enable alternate title searching when ID-based search yields no results.
+# When true, if IMDB/TVDB ID searches
+search_for_alternate_title_if_empty = true
+# Enable alternate title searches as a backup to ID-based searches.
+# When true, searches can use foreign
+backup_search_for_alternate_title = false
+# Exclude release year from title-based searches.
+# When true, searches use only the title without the year.
+# Useful
+exclude_year_from_title_search = false
+# Stop searching across indexers after finding the first acceptable release.
+# When true, search stops at first
+check_until_first_found = false
+# Verify that release titles match the expected media title.
+# When true, release titles are compared against
+check_title = true
+# Verify release titles even when searching by IMDB/TVDB ID.
+# When true, both ID and title must
+check_title_on_id_search = false
+# Verify that release years match the expected media release year.
+# When true, release years must exactly
+check_year = false
+# Verify release years with ±1 year tolerance from expected year.
+# When true, releases within 1 year
+check_year1 = true
+# List of suffixes to remove from titles before searching.
+# Helps normalize titles by removing common suffixes
+title_strip_suffix_for_search = []
+# List of prefixes to remove from titles before searching.
+# Helps normalize titles by removing common prefixes
+title_strip_prefix_for_search = []
+# Include video resolution in priority calculations for release ranking.
+# When true, higher resolutions get higher priority
+use_for_priority_resolution = true
+# Include source quality in priority calculations for release ranking.
+# When true, higher quality sources get higher
+use_for_priority_quality = true
+# Include audio codec quality in priority calculations for release ranking.
+# When true, preferred audio codecs (DTS,
+use_for_priority_audio = false
+# Include video codec efficiency in priority calculations for release ranking.
+# When true, modern codecs (x265, HEVC,
+use_for_priority_codec = false
+# Include release metadata in priority calculations for ranking.
+# When true, factors like REPACK, PROPER, EXTENDED, UNCUT
+use_for_priority_other = false
+# Minimum priority score difference required to trigger an upgrade.
+# Only releases with priority scores this much
+use_for_priority_min_difference = 20
+# Minutes a release must be up before it is downloaded (0 = at once)
+delay_minutes = 0
+# Hours to wait for a release reaching the cutoff before taking the best one found (0 = take it at once)
+wait_for_cutoff_hours = 0
+# usenet or torrent: releases of this protocol are taken first; empty: no preference.
+prefer_protocol = ''
+# Hours a release of the other protocol waits for one of the preferred (0 = takes it at once).
+prefer_protocol_wait_hours = 0
+# Minimum seeders of a torrent release (0 = no check)
+min_seeders = 0
+# Read the NZB of a release before sending it: its size when the indexer gave none, and its files
+check_nzb_contents = false
+# Search missing movies only from shortly before their digital or disc release (TMDB dates)
+wait_for_home_release = false
+# Days before the digital or disc release the search of a movie starts (wait_for_home_release)
+home_release_days_before = 0
+# Days after the theatrical release a movie without home release dates is searched from (wait_for_home_release; 0 = at once)
+theatrical_to_home_days = 0
+# File extensions a release must not contain (check_nzb_contents)
+blocked_release_files = []
+# Include audio format in priority calculations for music/audiobooks.
+# When true, lossless formats (FLAC) get higher priority than lossy (MP3).
+use_for_priority_audio_format = false
+# Include audio bitrate in priority calculations for music/audiobooks.
+# When true, higher bitrates get higher priority.
+use_for_priority_audio_bitrate = false
+# List of audio formats to accept for music/audiobooks.
+# Empty = allow all formats.
+wanted_audio_formats = []
+# Minimum audio bitrate in kbps to accept (0 = no minimum).
+# Releases below this bitrate will be rejected.
+min_audio_bitrate = 0
+# Prefer lossless audio formats (FLAC, ALAC) over lossy (MP3, AAC).
+# Lossless releases will get priority bonus.
+prefer_lossless = false
+
+# Custom priority reordering rules for specific quality characteristics.
+# Allows overriding default priority calculations for special cases.
+# Useful
+[[quality.reorder]]
+# Name or pattern of the quality characteristic to reorder.
+# Specifies which quality aspect should have its
+name = '1080p'
+# Type of quality characteristic to reorder for priority calculation.
+# Specifies which aspect of releases should have
+type = 'resolution'
+# Custom priority value to assign to the specified quality characteristic.
+# How this value is applied depends
+new_priority = 400
+
+[[quality.reorder]]
+name = 'webdl'
+type = 'quality'
+new_priority = 60
+
+# List of indexer configurations specific to this quality profile.
+# Defines which indexers to use and their
+[[quality.indexers]]
+# Name of the indexer configuration template to use for this quality profile.
+# References an indexer configuration
+template_indexer = 'nzbgeek'
+# Name of the downloader configuration template to use for this indexer.
+# References a downloader configuration defined
+template_downloader = 'sabnzbd'
+# Name of the regex configuration template to use for filtering releases from this indexer.
+# References a
+template_regex = 'en'
+# Name of the path configuration template for storing NZB/torrent files from this indexer.
+# References a path
+template_path_nzb = 'en movies import'
+# Download category to assign to releases from this indexer.
+# Specifies which category the download client should
+category_downloader = 'movies'
+# Additional URL parameters to append to indexer search queries.
+# Allows customization of indexer-specific search options not
+additional_query_params = ''
+# Skip releases that don't report a file size from this indexer.
+# When true, releases without size
+skip_empty_size = false
+# Enable title-based duplicate checking in addition to URL-based checking.
+# When true, both release URLs and titles
+history_check_title = false
+# Comma-separated list of indexer categories to search (no spaces).
+# Specifies which content categories on the indexer
+categories_indexer = '2030,2040,2045'
+# Which searches use this indexer: all (default, also empty), manual, automatic or off.
+search_mode = ''
+
+[[quality.indexers]]
+template_indexer = 'jackett'
+template_downloader = 'qbittorrent'
+template_regex = 'en'
+template_path_nzb = 'en movies import'
+category_downloader = 'movies'
+categories_indexer = '2000'
 
 [[quality]]
-name="HD"
-wanted_resolution=['480p','720p','1080p']
-wanted_quality=['hdtv','webdl','webrip','dvdrip','bluray']
-wanted_codec=['h264','h265'] # Warning: Most release names don't have this and would be skipped ! Delete Row if possible
-wanted_audio=['mp3','ac3'] # Warning: Most release names don't have this and would be skipped ! Delete Row if possible
-cutoff_quality = 'bluray' # only upgrade until this quality is reached
-cutoff_resolution = '720p'
-exclude_year_from_title_search=true # title based searches include year - set to yes to disable (if yes make sure you have checkyear active)
-backup_search_for_title=true # if true not only search for id (imdb, thetvdb) but also search for the title
-backup_search_for_alternate_title=true # also search for all alternate titles (massive API calls!)
-check_title=true #checks if the title is correct (also for imdb search)
-check_year=true #checks if the year is correct (also for imdb search)
-check_year1=true #checks if the year is correct allow+-1 (also for imdb search)
-check_until_first_found=false #true = on use first available release and dont try the other indexers
-title_strip_suffix_for_search=[" dc", "repack", "unrated", "directors cut", "THEATRICAL"] #removes strings from title-end for title searches
-title_strip_prefix_for_search=["Uploader.presents", "Uploader presents"] #removes strings from title-start for title searches
-use_for_priority_resolution = true #if true uses this for searches of higher quality releases
-use_for_priority_quality = true
-use_for_priority_audio = false
-use_for_priority_codec = false
-use_for_priority_other = false
-use_for_priority_min_difference = 20 # minimum difference for searches of higher quality releases
-		
-	[[quality.reorder]] # Look into schema/db/000001_initialize.up.sql at the end for qualities their names and default priorities
-	type="resolution"
-	name="1080p"
-	new_priority=5400
-	[[quality.reorder]] # check api Endpoint /quality/quality_<name>/movie_<movieconfigname> or /quality/quality_<name>/serie_<serieconfigname> for priorities
-	type="position" #multiplies names priority by x
-	name="quality"
-	new_priority=11
-	[[quality.reorder]]
-	type="combined_res_qual" #set combined priority for (Name = resolution, quality) this way you can arrange qualities a bit more freely
-	name="480p,bluray" #enter in form: resolution,quality (no spaces - 1 Comma)
-	new_priority=110000000
-	[[quality.indexers]]
-	template_indexer="nzbgeek" # Map to indexer	- 
-	template_downloader="en"  # Map to downloader - must be correct type (newnab/usenet - tornab/torrent)
-	template_regex="en" # Map to Regex
-	template_path_nzb="en movies nzb"
-	category_dowloader="Movies"
-	additional_query_params="&extended=1&maxsize=6291456000"
-	skip_empty_size=true # remove results without a size attribute
-	history_check_title=true # if title is already in history skip release - default: only check url (same release will be downloaded from different indexers)
-	categories_indexer="2030,2035,2040,2045" #, separated - no array
-    custom_query_string = "" #not used
+name = 'Music'
+use_for_priority_audio_format = true
+wanted_audio_formats = ['flac', 'mp3']
+min_audio_bitrate = 256
+prefer_lossless = true
 
-### scheduler ###
-## A Scheduler with the Name "Default" is required - additional schedulers are possible
+[[quality.indexers]]
+template_indexer = 'nzbgeek'
+template_downloader = 'sabnzbd'
+template_regex = 'en'
+template_path_nzb = 'music import'
+category_downloader = 'music'
+categories_indexer = '3010,3040'
 
+[[quality]]
+name = 'Books'
+
+[[quality.indexers]]
+template_indexer = 'nzbgeek'
+template_downloader = 'sabnzbd'
+template_regex = 'en'
+template_path_nzb = 'books import'
+category_downloader = 'books'
+categories_indexer = '7020,3030'
+
+# Exports of movies or series from the database, media lists, another list or a playlist
+# to a list of another service, a file or a Plex/Jellyfin playlist
+[[export]]
+# Unique name of the export.
+name = 'Favorites to Trakt'
+# Run the export (on its interval, or by hand on the Exports page).
+enabled = true
+# What is exported: movie, series, music or audiobook.
+media_type = 'movie'
+# Where the titles come from: database, media_lists, list or playlist.
+source = 'playlist'
+# Media groups the database source takes (e.g. movie_EN); empty: all of the media type.
+source_groups = []
+# Media list names the media_lists source takes.
+source_lists = []
+# [[lists]] name whose source the list source reads.
+source_list = ''
+# Playlist of the playlist source: owner/name.
+source_playlist = 'admin/Favorites'
+# Which entries of the database and media_lists sources: all, downloaded or missing.
+source_filter = ''
+# Only entries of one of these genres (database and media_lists sources).
+filter_genres = []
+# Only entries of these years or year ranges (2005, 1990-1999, -1980, 2010-).
+filter_years = []
+# Only entries filter_account watched (heard) completely, or those it didn't: watched, unwatched or empty.
+filter_watched = ''
+# Account whose watched state filter_watched uses (default: admin).
+filter_account = ''
+# Only entries with files below one of these folders (paths as the server sees them).
+filter_folders = []
+# Only entries with one of these people: cast (movies, series), artist (music), author (audiobooks).
+filter_people = []
+# Only entries rated in this range: 5.5-9, 7- (from 7), -6 (up to 6).
+filter_rating = ''
+# Series: the rating filter_rating uses: user (Trakt or TVmaze, default) or site (TheTVDB).
+filter_rating_by = ''
+# Where the titles go: list, csv, json, letterboxd, m3u, pls, plex_playlist, jellyfin_playlist or emby_playlist.
+target = 'list'
+# [[lists]] name the list target writes to.
+target_list = 'trakt list'
+# File of the csv, json, letterboxd, m3u and pls targets.
+target_file = ''
+# m3u and pls: map the server's folders to the playing system's: 'server path=target path'.
+path_map = []
+# m3u and pls: auto, windows or posix paths.
+path_style = ''
+# m3u and pls: also one playlist per series (series), per artist and per album (music), per author and per book (audiobooks).
+playlist_per_folder = false
+# m3u and pls: offer the playlist to the accounts that see its media groups (My Account → Exports), with their own path mapping.
+for_accounts = false
+# Playlist name on Plex or Jellyfin (created when missing).
+playlist_name = ''
+# Jellyfin or Emby user that owns the playlist.
+jellyfin_user = ''
+# add: only add what the target lacks; sync: also remove what the source doesn't have.
+mode = 'add'
+# How often the export runs, e.g. 12h or 1d; empty: only by hand.
+interval = '1d'
+
+# External sites to search and download from with yt-dlp (Library Tasks > External Sites)
+[[sites]]
+# Unique name of the site.
+name = 'YouTube'
+# Search for yt-dlp, {query} is the search text: 'ytsearch20:{query}' = YouTube, 20 results; 'scsearch20:{query}' = SoundCloud; or a search page URL
+search_url = 'ytsearch20:{query}'
+# Search a music catalog instead: itunes, deezer or spotify (audio then from audio_search). Empty: the site
+metadata = ''
+# Where the audio of a catalog track comes from: {artist}, {title}, {album}. Default: 'ytsearch1:{artist} - {title} audio'
+audio_search = ''
+# movie, series, music or audiobook: video or audio download
+media_type = 'movie'
+# Media group of that type whose first import folder (data_import) gets the downloads
+media_group = 'EN'
+# Highest video resolution to download (height: 2160, 1440, 1080, 720, 480). 0: the best there is
+max_resolution = 1080
+# Preferred video codec: h264 (plays everywhere), h265, vp9 or av1. Empty: the best the site has
+video_codec = 'h264'
+# Preferred audio codec of videos: aac or opus. Empty: the best the site has
+audio_codec = ''
+# File type of videos: mkv or mp4. Default: mkv
+container = 'mp4'
+# Sound tracks of videos: empty = the main track, language = the first of audio_languages the video has, languages = each of audio_languages the video has
+audio_tracks = 'language'
+# Languages (ISO 639-1, e.g. 'de', 'en') of audio_tracks language or languages, the first one first
+audio_languages = ['en']
+# Subtitles put into videos: empty = all, languages = those of subtitle_languages, none
+subtitles = 'languages'
+# Subtitle languages (ISO 639-1) of subtitles = languages
+subtitle_languages = ['en', 'de']
+# Also take the site's generated subtitles (YouTube's automatic captions) when there are no real ones
+auto_subtitles = false
+# Audio file type of music and audiobooks: m4a, mp3, opus, flac, alac, wav, aac, vorbis or best. Default: m4a
+audio_format = ''
+# Bitrate of audio that is converted (mp3, opus, aac, vorbis): 320K, 256K, 192K, 128K or best. Empty: yt-dlp's default
+audio_quality = ''
+# cookies.txt (Netscape format) of a logged-in browser, for sites or videos that need a login or an age check
+cookies_file = ''
+# Login name for sites yt-dlp logs in to itself (not YouTube: use a cookies file there)
+username = ''
+# Password of username
+password = ''
+# Advanced: yt-dlp format selection (-f), replaces what the settings above choose. Empty: chosen by them
+format = ''
+# Advanced: more yt-dlp arguments, one per entry, e.g. ['--limit-rate', '5M']
+args = []
+
+[[sites]]
+name = 'Deezer songs'
+metadata = 'deezer'
+audio_search = 'ytsearch1:{artist} - {title} audio'
+media_type = 'music'
+media_group = 'Music'
+audio_format = 'm4a'
+
+# Conversion templates for convert_video, convert_audio and convert_image of the import paths.
+# An entry with the name and kind of a built-in template replaces it
+[[conversion]]
+# Template name, chosen in convert_video, convert_audio or convert_image
+name = 'h264_1080p'
+# What the template converts: video, audio or image
+kind = 'video'
+# Extension of the converted file (audio and image), e.g. .flac, .mp3, .jpg.
+# Videos: .mkv (picture groups .mp4)
+extension = ''
+# Codec of the result as ffprobe names it (h264, hevc, av1, flac, mp3, aac, mjpeg, ...): files already in it are left alone
+codec = 'h264'
+# Images: extensions of pictures already in the format, e.g. .jpg, .jpeg
+extensions = []
+# Videos: largest height, larger ones are scaled down (never up).
+# 0: keep the size
+max_height = 1080
+# Images: largest side in pixels, larger ones are scaled down (never up).
+# 0: keep the size
+max_side = 0
+# ffmpeg encoder arguments, e.g. -c:v libx265 -preset medium -crf 22 -tag:v hvc1
+ffmpeg_args = '-c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p'
+
+# Backup targets: new library files are copied to a cloud storage with rclone
+# (S3 and compatible, SFTP, FTP, WebDAV, Google Drive, OneDrive, Box, Azure Blob, ...)
+[[backup]]
+# Name of the backup target
+name = 'Cloud'
+# Copy files to this target
+enabled = true
+# rclone destination: a remote of the rclone config file and a path, e.g. 'mys3:media-backup' or 'gdrive:Backup/Media'
+remote = 'gdrive:media'
+# Media groups whose files are copied (e.g. movie_EN, serie_DE, music_Music)
+media_groups = ['movie_EN']
+# Days after a file was added to the library before it is copied.
+# 0: at the next run (hourly)
+copy_after_days = 7
+# Delete the local file after it was copied (after remove_local_after_days)
+remove_local = false
+# Days after the copy before the local file is deleted (with remove_local).
+# 0: right after the copy
+remove_local_after_days = 0
+# Also copy the files that were in the library before the target was set up
+backup_existing = false
+# Bandwidth limit of the uploads as rclone takes it, e.g. '10M' (10 MiB/s) or '08:00,2M 23:00,off'.
+# Empty: no limit
+bwlimit = '10M'
+
+# Task scheduler configurations for automated operations.
+# Define intervals or cron schedules for searches, scans, backups,
+# and other maintenance tasks
 [[scheduler]]
-name="Default" #support only m, d, h, s (Minute, Day, Hour, Second) currently - custom stuff not
-interval_feeds="2h" #leave empty to disable - import new movies into db from feeds
-interval_imdb="3d" #leave empty to disable - refresh imdb cache every ... (only Default Scheduler)
-interval_feeds_refresh_movies="1d" # refreshes 100 movies only (only Default Scheduler)
-interval_feeds_refresh_movies_full="10d" # (only Default Scheduler)
-interval_feeds_refresh_series="1d" # refreshes 20 series only (only Default Scheduler)
-interval_feeds_refresh_series_full="7d" # (only Default Scheduler)
-interval_indexer_rss_seasons="30m" #search for missing or upgradable episodes of a season (1 api call per season - you might not get all available downloads) (only for series with thetvdb_id) - alternative to interval_indexer_missing_full
-interval_indexer_missing="30m" #this only scans for ids - no name scanning!
-interval_indexer_upgrade="45m"
-interval_indexer_missing_full="14d" # the normal scan only scans the configured amount - this scans all
-interval_indexer_upgrade_full="30d"
-interval_indexer_missing_title="90m" #this scans for ids and names!
-interval_indexer_upgrade_title=""
-interval_indexer_missing_full_title=""
-interval_indexer_upgrade_full_title=""
-interval_indexer_rss="15m" # rss search for missing / upgradable media
-interval_scan_data="60m" # checks for new files in media directories
-interval_scan_data_import="15m" # checks for newly finished and ready to import media
-interval_scan_data_missing="3d" # checks for removed media
-interval_scan_data_flags="14d" # checks for wrong flagged media (high CPU load)
-interval_database_backup="3d" # backup db (only Default Scheduler)
-interval_database_check="1d" # check db - program exits on check fail (only Default Scheduler)
-
-## all interval_* schedulers have also a cron_* entry - you can use both!
-## cron format: seconds minutes hours day month day_of_week
-## write cron_feeds="0 0 2 * * *" to update the feeds at 2 in the morning
-## write cron_feeds="0 0 2,11 * * *" to update the feeds at 2 and 11 in the morning
-## write cron_feeds="0 0 5 * * sat" to update the feeds at 5 every saturday
-## write cron_feeds="0 */15 * * * *" to update the feeds every 15 minutes
-## write cron_feeds="0 0 0 1 * *" to update the feeds once a month
-## 0 */15 12-16 * * sat == Every 15 minutes, between 12:00 PM and 04:59 PM, only on Saturday
-## 0 0 11 * * 7#4 == At 11:00 AM, on the fourth Sunday of the month
-## 0 0 11 * * 7L == At 11:00 AM, on the last Sunday of the month
-## https://en.wikipedia.org/wiki/Cron  https://www.jstoolset.com/cron
-
-
-##Golang Template Engine - for Nameing and Notifications - #Important Match Cases or Fields!
-## {{.Title}}	Renders the “Title”-field
-## {{.Dbmovie.Title}}	Renders the “Title”-field of the dbmovie
-## {{.Dbserie.Seriename}}	Renders the “Seriename”-field of the dbseries
-## {{if eq .Source.Proper true}} {{else}} {{end}}	Defines an if-Statement (Conditon)
-## {{if .Movie.Missing}} {{else}} {{end}}	Defines an if-Statement (has Data)
-## {{range .Todos}} {{.}} {{end}}    Starts a loop
-## {{printf \"%02s\" .DbserieEpisode.Season}}    Uses the function "printf" to prefix the Season Field with a "0" (%2) until the length of 2 (s) marks a string (yes the season is a string the episode not)
-## {{printf \"%02d\" .DbserieEpisode.Episode}}    Uses the function "printf" to prefix the Episode Field with a "0" (%2) until the length of 2 (d) marks a integer (yes the season is a string the episode not)
-## Additional functions available: html (htmlencode), urlquery (urlencode), not, or, and, len
-## More examples in the golang documentation: https://pkg.go.dev/text/template
-## Good Comparison with python: https://siongui.github.io/2015/02/21/python-jinja2-vs-go-html-template-1/
-
-#Fields for Naming: 
-#   Dbmovie            database.Dbmovie
-#	Movie              database.Movie
-#	Serie              database.Serie
-#	Dbserie            database.Dbserie
-#	DbserieEpisode     database.DbserieEpisode
-#	Source             ParseInfo
-#	TitleSource        string
-#	EpisodeTitleSource string
-#	Identifier         string
-#	Episodes           []int
-
-#Fields for Notifications during download:
-#
-#	 ConfigEntry      Group Parameters (object) - Entries from this config
-#    Quality          Quality (string)
-#    SearchGroupType  string //series, movies
-#    SearchActionType string //missing,upgrade,rss
-#    Nzb            nzbwithprio   
-#    Movie          database.Movie
-#    Dbmovie        database.Dbmovie
-#    Serie          database.Serie
-#    Dbserie        database.Dbserie
-#    Serieepisode   database.SerieEpisode
-#    Dbserieepisode database.DbserieEpisode
-#    Category   string
-#    Target     config.PathsConfig - Entries from this config
-#    Downloader config.DownloaderConfig - Entries from this config
-#    Targetfile string
-#    Time           string
-
-#type: nzbwithprio:
-#   Prio       int
-#	Indexer    string
-#	ParseInfo  ParseInfo
-#	NZB        newznab.NZB
-#	Nzbmovie   database.Movie
-#	Nzbepisode database.SerieEpisode
-
-#type: newznab.NZB: 
-#	ID          string    `json:"id,omitempty"`
-#	Title       string    `json:"title,omitempty"`
-#	Description string    `json:"description,omitempty"`
-#	Size        int64     `json:"size,omitempty"`
-#	AirDate     time.Time `json:"air_date,omitempty"`
-#	PubDate     time.Time `json:"pub_date,omitempty"`
-#	UsenetDate  time.Time `json:"usenet_date,omitempty"`
-#	NumGrabs    int       `json:"num_grabs,omitempty"`
-#
-#	SourceEndpoint string `json:"source_endpoint"`
-#	SourceAPIKey   string `json:"source_apikey"`
-#
-#	Category []string `json:"category,omitempty"`
-#	Info     string   `json:"info,omitempty"`
-#	Genre    string   `json:"genre,omitempty"`
-#
-#	Resolution string `json:"resolution,omitempty"`
-#
-#	// TV Specific stuff
-#	TVDBID  string `json:"tvdbid,omitempty"`
-#	Season  string `json:"season,omitempty"`
-#	Episode string `json:"episode,omitempty"`
-#	TVTitle string `json:"tvtitle,omitempty"`
-#	Rating  int    `json:"rating,omitempty"`
-#
-#	// Movie Specific stuff
-#	IMDBID    string  `json:"imdb,omitempty"`
-#	IMDBTitle string  `json:"imdbtitle,omitempty"`
-#	IMDBYear  int     `json:"imdbyear,omitempty"`
-#	IMDBScore float32 `json:"imdbscore,omitempty"`
-#	CoverURL  string  `json:"coverurl,omitempty"`
-#
-#	// Torznab specific stuff
-#	Seeders     int    `json:"seeders,omitempty"`
-#	Peers       int    `json:"peers,omitempty"`
-#	InfoHash    string `json:"infohash,omitempty"`
-#	DownloadURL string `json:"download_url,omitempty"`
-#	IsTorrent   bool   `json:"is_torrent,omitempty"`
-
-#Fields for Notifications during Structure:
-#
-#	 Structure.configEntry config.MediaTypeConfig - Entries from this config
-#    Structure.list        config.MediaListsConfig - Entries from this config
-#    Structure.groupType   string //series, movies
-#    Structure.rootpath    string //1st level below input
-#    Structure.sourcepath  config.PathsConfig - Entries from this config
-#    Structure.targetpath  config.PathsConfig - Entries from this config
-#    InputNotifier.Targetpath     string
-#    InputNotifier.SourcePath     string
-#    InputNotifier.Title          string
-#    InputNotifier.Season         string
-#    InputNotifier.Episode        string
-#    InputNotifier.Identifier     string
-#    InputNotifier.Series         string
-#    InputNotifier.EpisodeTitle   string
-#    InputNotifier.Tvdb           string
-#    InputNotifier.Year           string
-#    InputNotifier.Imdb           string
-#    InputNotifier.Configuration  string
-#    InputNotifier.Replaced       []string
-#    InputNotifier.ReplacedPrefix string
-#    InputNotifier.Dbmovie        database.Dbmovie
-#	 InputNotifier.Dbserie        database.Dbserie
-#	 InputNotifier.DbserieEpisode database.DbserieEpisode
-#	 InputNotifier.Source         ParseInfo
-#    InputNotifier.Time           string
-
-#Fields dbmovies:
-#
-#	Title            string
-#	ReleaseDate      sql.NullTime `db:"release_date" json:"release_date" time_format:"2006-01-02" time_utc:"1"`
-#	Year             int
-#	Adult            bool
-#	Budget           int
-#	Genres           string
-#	OriginalLanguage string `db:"original_language"`
-#	OriginalTitle    string `db:"original_title"`
-#	Overview         string
-#	Popularity       float32
-#	Revenue          int
-#	Runtime          int
-#	SpokenLanguages  string `db:"spoken_languages"`
-#	Status           string
-#	Tagline          string
-#	VoteAverage      float32 `db:"vote_average"`
-#	VoteCount        int     `db:"vote_count"`
-#	TraktID          int     `db:"trakt_id"`
-#	MoviedbID        int     `db:"moviedb_id"`
-#	ImdbID           string  `db:"imdb_id"`
-#	FreebaseMID      string  `db:"freebase_m_id"`
-#	FreebaseID       string  `db:"freebase_id"`
-#	FacebookID       string  `db:"facebook_id"`
-#	InstagramID      string  `db:"instagram_id"`
-#	TwitterID        string  `db:"twitter_id"`
-#	URL              string
-#	Backdrop         string
-#	Poster           string
-#	Slug             string	
-
-#Fields dbseries:
-#
-#	Seriename       string
-#	Aliases         string
-#	Season          string
-#	Status          string
-#	Firstaired      string
-#	Network         string
-#	Runtime         string
-#	Language        string
-#	Genre           string
-#	Overview        string
-#	Rating          string
-#	Siterating      string
-#	SiteratingCount string `db:"siterating_count"`
-#	Slug            string
-#	TraktID         int    `db:"trakt_id"`
-#	ImdbID          string `db:"imdb_id"`
-#	ThetvdbID       int    `db:"thetvdb_id"`
-#	FreebaseMID     string `db:"freebase_m_id"`
-#	FreebaseID      string `db:"freebase_id"`
-#	TvrageID        int    `db:"tvrage_id"`
-#	Facebook        string
-#	Instagram       string
-#	Twitter         string
-#	Banner          string
-#	Poster          string
-#	Fanart          string
-#	Identifiedby    string
-	
-#Fields DbserieEpisode:
-#
-#	Episode    string
-#	Season     string
-#	Identifier string
-#	Title      string
-#	FirstAired sql.NullTime `db:"first_aired" json:"first_aired" time_format:"2006-01-02" time_utc:"1"`
-#	Overview   string
-#	Poster     string
-#	DbserieID  uint `db:"dbserie_id"`
-
-#Fields ParseInfo:
-#
-#	File            string
-#	Title           string
-#	Season          int      `json:"season,omitempty"`
-#	Episode         int      `json:"episode,omitempty"`
-#	SeasonStr       string   `json:"seasonstr,omitempty"`
-#	EpisodeStr      string   `json:"episodestr,omitempty"`
-#	Year            int      `json:"year,omitempty"`
-#	Resolution      string   `json:"resolution,omitempty"`
-#	ResolutionID    uint     `json:"resolutionid,omitempty"`
-#	Quality         string   `json:"quality,omitempty"`
-#	QualityID       uint     `json:"qualityid,omitempty"`
-#	Codec           string   `json:"codec,omitempty"`
-#	CodecID         uint     `json:"codecid,omitempty"`
-#	Audio           string   `json:"audio,omitempty"`
-#	AudioID         uint     `json:"audioid,omitempty"`
-#	Priority        int      `json:"priority,omitempty"`
-#	Identifier      string   `json:"identifier,omitempty"`
-#	Date            string   `json:"date,omitempty"`
-#	Extended        bool     `json:"extended,omitempty"`
-#	Proper          bool     `json:"proper,omitempty"`
-#	Repack          bool     `json:"repack,omitempty"`
-#	Container       string   `json:"container,omitempty"`
-#	Language        string   `json:"language,omitempty"`
-#	Imdb            string   `json:"imdb,omitempty"`
-#	Tvdb            string   `json:"tvdb,omitempty"`
-#	QualitySet      string   `json:"qualityset,omitempty"`
-#	Prio_audio      int      `json:"Prio_audio,omitempty"`
-#	Prio_codec      int      `json:"Prio_codec,omitempty"`
-#	Prio_resolution int      `json:"Prio_resolution,omitempty"`
-#	Prio_quality    int      `json:"Prio_quality,omitempty"`
-#	Languages       []string `json:"languages,omitempty"`
-#	Runtime         int      `json:"runtime,omitempty"`
+# Unique name for this scheduler configuration template.
+# Used to identify this scheduler in media group and
+name = 'Default'
+# Time interval between IMDB database updates and metadata refreshes.
+# Controls how often IMDB data is synchronized
+interval_imdb = '3d'
+# Time interval between RSS feed checks for new releases.
+# Controls how often external RSS feeds are polled for new content
+interval_feeds = '2h'
+# Time interval for refreshing TV series metadata from RSS feeds.
+# Controls how often series information is
+interval_feeds_refresh_series = '1d'
+# Time interval for refreshing movie metadata from RSS feeds.
+# Controls how often movie information is updated
+interval_feeds_refresh_movies = '1d'
+# Time interval for complete TV series metadata rebuilds from RSS feeds.
+# Controls how often ALL series
+interval_feeds_refresh_series_full = '7d'
+# Time interval for complete movie metadata rebuilds from RSS feeds.
+# Controls how often ALL movie data
+interval_feeds_refresh_movies_full = '10d'
+# Time interval for book metadata refreshes (the 100 least recently updated items).
+# Runs for every books media config; empty disables it
+interval_feeds_refresh_books = ''
+# Time interval for complete book metadata rebuilds (all items).
+# Runs for every books media config; empty disables it
+interval_feeds_refresh_books_full = ''
+# Time interval for audiobook metadata refreshes (the 100 least recently updated items).
+# Runs for every audiobooks media config; empty disables it
+interval_feeds_refresh_audiobooks = ''
+# Time interval for complete audiobook metadata rebuilds (all items).
+# Runs for every audiobooks media config; empty disables it
+interval_feeds_refresh_audiobooks_full = ''
+# Time interval for music (album) metadata refreshes (the 100 least recently updated items).
+# Runs for every music media config; empty disables it
+interval_feeds_refresh_music = ''
+# Time interval for complete music (album) metadata rebuilds (all items).
+# Runs for every music media config; empty disables it
+interval_feeds_refresh_music_full = ''
+# Time interval between incremental searches for missing media.
+# Controls how often indexers are searched for media
+interval_indexer_missing = '30m'
+# Time interval between incremental searches for media quality upgrades.
+# Controls how often indexers are searched for better quality versions
+interval_indexer_upgrade = '45m'
+# Time interval between comprehensive searches for ALL missing media.
+# Controls how often a complete scan for missing content is performed
+interval_indexer_missing_full = '14d'
+# Time interval between comprehensive searches for ALL media upgrades.
+# Controls how often a complete scan for quality upgrades is performed
+interval_indexer_upgrade_full = '30d'
+# Time interval between incremental title-based searches for missing media.
+# Controls how often indexers are searched using
+interval_indexer_missing_title = '90m'
+# Time interval between incremental title-based searches for media upgrades.
+# Controls how often indexers are searched for upgrades using media titles
+interval_indexer_upgrade_title = ''
+# Time interval between comprehensive title-based searches for ALL missing media.
+# Controls how often complete title-based missing
+interval_indexer_missing_full_title = ''
+# Time interval between comprehensive title-based searches for ALL media upgrades.
+# Controls how often complete title-based upgrade
+interval_indexer_upgrade_full_title = ''
+# Time interval between indexer-specific RSS feed checks.
+# Controls how often each indexer's RSS feeds are polled
+interval_indexer_rss = '15m'
+# Time interval between filesystem scans for media file changes.
+# Controls how often storage paths are scanned
+interval_scan_data = '1h'
+# Time interval between scans for media files that should exist but are missing.
+# Controls how often
+interval_scan_data_missing = '3d'
+# Time interval between scans for media files marked with processing flags.
+# Controls how often files flagged
+interval_scan_data_flags = '14d'
+# Time interval between scans for new media files to import from configured import paths.
+# Controls how
+interval_scan_data_import = '15m'
+# Time interval between automatic database backup operations.
+# Controls how often the application database is backed up
+interval_database_backup = '3d'
+# Time interval between database integrity and consistency checks.
+# Controls how often the database is examined for corruption or inconsistencies
+interval_database_check = '1d'
+# Time interval between RSS feed checks specifically for TV season packs and batches.
+# Controls how often
+interval_indexer_rss_seasons = '1d'
+# Time interval between comprehensive RSS feed scans for ALL available season packs.
+# Controls how often complete
+interval_indexer_rss_seasons_all = ''
+# Cron schedule for comprehensive RSS season pack scans (alternative to interval).
+# Use cron format for precise
+cron_indexer_rss_seasons_all = ''
+# Cron schedule for RSS season pack monitoring (alternative to interval).
+# Use cron format for precise timing
+cron_indexer_rss_seasons = ''
+# Time interval between RSS searches for missing albums by artist.
+# Searches by artist name to find multiple missing albums per search
+interval_indexer_rss_artists = ''
+# Time interval between RSS searches for album upgrades by artist.
+# Searches by artist name to find quality upgrades for existing albums
+interval_indexer_rss_artists_upgrade = ''
+# Cron schedule for artist-based missing album searches (alternative to interval).
+# Use cron format for precise timing
+cron_indexer_rss_artists = ''
+# Cron schedule for artist-based album upgrade searches (alternative to interval).
+# Use cron format for precise timing
+cron_indexer_rss_artists_upgrade = ''
+# Time interval between RSS searches for missing books/audiobooks by author.
+# Searches by author name to find multiple missing items per search
+interval_indexer_rss_authors = ''
+# Time interval between RSS searches for book/audiobook upgrades by author.
+# Searches by author name to find quality upgrades
+interval_indexer_rss_authors_upgrade = ''
+# Cron schedule for author-based missing item searches (alternative to interval).
+# Use cron format for precise timing
+cron_indexer_rss_authors = ''
+# Cron schedule for author-based item upgrade searches (alternative to interval).
+# Use cron format for precise timing
+cron_indexer_rss_authors_upgrade = ''
+# Cron schedule for IMDB database updates (alternative to interval).
+# Use cron format for precise timing control
+cron_imdb = ''
+# Cron schedule for RSS feed monitoring (alternative to interval).
+# Use cron format for precise timing control
+cron_feeds = ''
+# Cron schedule for TV series RSS feed metadata refreshes (alternative to interval).
+# Use cron format for precise timing control instead of simple intervals
+cron_feeds_refresh_series = ''
+# Cron schedule for movie RSS feed metadata refreshes (alternative to interval).
+# Use cron format for precise
+cron_feeds_refresh_movies = ''
+# Cron schedule for complete TV series metadata rebuilds (alternative to interval).
+# Use cron format for precise
+cron_feeds_refresh_series_full = ''
+# Cron schedule for complete movie metadata rebuilds (alternative to interval).
+# Use cron format for precise timing
+cron_feeds_refresh_movies_full = ''
+# Cron schedule for book metadata refreshes (alternative to interval).
+# Use cron format for precise timing
+cron_feeds_refresh_books = ''
+# Cron schedule for complete book metadata rebuilds (alternative to interval).
+# Use cron format for precise timing
+cron_feeds_refresh_books_full = ''
+# Cron schedule for audiobook metadata refreshes (alternative to interval).
+# Use cron format for precise timing
+cron_feeds_refresh_audiobooks = ''
+# Cron schedule for complete audiobook metadata rebuilds (alternative to interval).
+# Use cron format for precise timing
+cron_feeds_refresh_audiobooks_full = ''
+# Cron schedule for music (album) metadata refreshes (alternative to interval).
+# Use cron format for precise timing
+cron_feeds_refresh_music = ''
+# Cron schedule for complete music (album) metadata rebuilds (alternative to interval).
+# Use cron format for precise timing
+cron_feeds_refresh_music_full = ''
+# Cron schedule for incremental missing media searches (alternative to interval).
+# Use cron format for precise timing
+cron_indexer_missing = ''
+# Cron schedule for incremental media quality upgrade searches (alternative to interval).
+# Use cron format for precise
+cron_indexer_upgrade = ''
+# Cron schedule for comprehensive missing media searches (alternative to interval).
+# Use cron format for precise timing
+cron_indexer_missing_full = ''
+# Cron schedule for comprehensive media upgrade searches (alternative to interval).
+# Use cron format for precise timing
+cron_indexer_upgrade_full = ''
+# Cron schedule for incremental title-based missing media searches (alternative to interval).
+# Use cron format for precise
+cron_indexer_missing_title = ''
+# Cron schedule for incremental title-based upgrade searches (alternative to interval).
+# Use cron format for precise timing
+cron_indexer_upgrade_title = ''
+# Cron schedule for comprehensive title-based missing media searches (alternative to interval).
+# Use cron format for precise
+cron_indexer_missing_full_title = ''
+# Cron schedule for comprehensive title-based upgrade searches (alternative to interval).
+# Use cron format for precise timing
+cron_indexer_upgrade_full_title = ''
+# Cron schedule for indexer-specific RSS feed monitoring (alternative to interval).
+# Use cron format for precise timing
+cron_indexer_rss = ''
+# Cron schedule for filesystem media file scanning (alternative to interval).
+# Use cron format for precise timing
+cron_scan_data = ''
+# Cron schedule for missing media file detection scans (alternative to interval).
+# Use cron format for precise
+cron_scan_data_missing = ''
+# Cron schedule for flagged media file processing (alternative to interval).
+# Use cron format for precise timing
+cron_scan_data_flags = ''
+# Cron schedule for media import directory scanning (alternative to interval).
+# Use cron format for precise timing
+cron_scan_data_import = ''
+# Cron schedule for automatic database backup operations (alternative to interval).
+# Use cron format for precise timing
+cron_database_backup = ''
+# Cron schedule for database integrity and consistency checks (alternative to interval).
+# Use cron format for precise
+cron_database_check = ''
+# Time interval between automatic cache refresh operations.
+# Controls how often database caches are fully refreshed
+interval_cache_refresh = ''
+# Time interval between checks of the downloads sent to download clients.
+# Empty with an empty cron uses 2m; off switches it off
+interval_download_check = ''
+# Cron schedule for download state checks (alternative to interval).
+# Use cron format for precise timing
+cron_download_check = ''
+# Time interval between checks of the monitored TMDB collections for new movies.
+# Empty with an empty cron uses 1d; off switches it off
+interval_movie_collections = ''
+# Cron schedule for the monitored TMDB collections check (alternative to interval)
+cron_movie_collections = ''
+# Time interval between cleanups of the cover and subtitle cache.
+# Empty with an empty cron uses 1d; off switches it off
+interval_file_cache_cleanup = ''
+# Cron schedule for cleanups of the cover and subtitle cache (alternative to interval).
+# Use cron format for precise timing
+cron_file_cache_cleanup = ''
+# Time interval of the watched state sync with Plex, Jellyfin, Emby and Trakt.
+# Empty with an empty cron uses 6h; off switches it off
+interval_watched_sync = ''
+# Cron schedule of the watched state sync with Plex, Jellyfin, Emby and Trakt (alternative to interval)
+cron_watched_sync = ''
+# Time interval of the free space and reachability check of the library and import folders.
+# Empty with an empty cron uses 6h; off switches it off
+interval_storage_check = ''
+# Cron schedule of the free space and reachability check of the library and import folders (alternative to interval)
+cron_storage_check = ''
+# Time interval of the scans of the [[media.pictures]] folders for new and changed pictures.
+# Empty with an empty cron uses 12h; off switches it off
+interval_photo_scan = ''
+# Cron schedule of the scans of the [[media.pictures]] folders for new and changed pictures (alternative to interval)
+cron_photo_scan = ''
+# Time interval of the scans of the [[media.games]] folders for new and removed games.
+# Empty with an empty cron uses 12h; off switches it off
+interval_game_scan = ''
+# Cron schedule of the scans of the [[media.games]] folders for new and removed games (alternative to interval)
+cron_game_scan = ''
+# Time interval of filling in missing age ratings from TMDB.
+# Empty with an empty cron uses 6h; off switches it off
+interval_age_ratings = ''
+# Cron schedule of filling in missing age ratings from TMDB (alternative to interval)
+cron_age_ratings = ''
+# Time interval of the check of game downloads and missing game covers.
+# Empty with an empty cron uses 30m; off switches it off
+interval_game_downloads = ''
+# Cron schedule of the check of game downloads and missing game covers (alternative to interval)
+cron_game_downloads = ''
+# Time interval of precaching the media files of groups with precache set.
+# Empty with an empty cron uses 30m; off switches it off
+interval_precache = ''
+# Cron schedule of precaching the media files of groups with precache set (alternative to interval)
+cron_precache = ''
+# Time interval of the check for [[export]] entries whose interval is over.
+# Empty with an empty cron uses 15m; off switches it off
+interval_exports = ''
+# Cron schedule of the check for [[export]] entries whose interval is over (alternative to interval)
+cron_exports = ''
+# Time interval of copying new files to the [[backup]] targets.
+# Empty with an empty cron uses 1h; off switches it off
+interval_backups = ''
+# Cron schedule of copying new files to the [[backup]] targets (alternative to interval)
+cron_backups = ''
+# Time interval of finding suggestions (suggestions_enabled).
+# Empty with an empty cron uses 1d; off switches it off
+interval_suggestions = ''
+# Cron schedule of finding suggestions (suggestions_enabled) (alternative to interval)
+cron_suggestions = ''
+# Cron schedule for automatic cache refresh operations (alternative to interval).
+# Use cron format for precise timing
+cron_cache_refresh = ''
