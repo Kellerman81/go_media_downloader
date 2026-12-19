@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // LibraryItem is a movie, show or episode of a Plex library.
@@ -30,7 +32,9 @@ type Tag struct {
 
 // TMDbID returns the item's TMDb ID or 0.
 func (item *LibraryItem) TMDbID() int {
-	for _, id := range item.guidValue("tmdb://") {
+	ids := item.guidValue("tmdb://")
+	for idIndex := range ids {
+		id := ids[idIndex]
 		if n, err := strconv.Atoi(id); err == nil {
 			return n
 		}
@@ -42,11 +46,13 @@ func (item *LibraryItem) TMDbID() int {
 // Genres returns the item's genres comma-separated.
 func (item *LibraryItem) Genres() string {
 	names := make([]string, 0, len(item.Genre))
-	for _, g := range item.Genre {
+	items := item.Genre
+	for itemIndex := range items {
+		g := items[itemIndex]
 		names = append(names, g.Tag)
 	}
 
-	return strings.Join(names, ", ")
+	return logger.JoinStringsSep(names, ", ")
 }
 
 type libraryResponse struct {
@@ -89,7 +95,7 @@ func (p *Provider) get(
 	err := p.MakeRequest(
 		ctx,
 		http.MethodGet,
-		strings.TrimSuffix(serverURL, "/")+path+"?"+params.Encode(),
+		logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), path, "?", params.Encode()),
 		nil,
 		&response,
 		nil,
@@ -114,7 +120,9 @@ func (p *Provider) LibraryItems(
 
 	var items []LibraryItem
 
-	for _, dir := range sections.MediaContainer.Directory {
+	dirs := sections.MediaContainer.Directory
+	for directoryIndex := range dirs {
+		dir := dirs[directoryIndex]
 		if dir.Type != libraryType {
 			continue
 		}
@@ -123,7 +131,7 @@ func (p *Provider) LibraryItems(
 			ctx,
 			serverURL,
 			token,
-			"/library/sections/"+url.PathEscape(dir.Key)+"/all",
+			logger.JoinStrings("/library/sections/", url.PathEscape(dir.Key), "/all"),
 			url.Values{"includeGuids": {"1"}},
 		)
 		if err != nil {
@@ -145,7 +153,7 @@ func (p *Provider) ShowEpisodes(
 		ctx,
 		serverURL,
 		token,
-		"/library/metadata/"+url.PathEscape(ratingKey)+"/allLeaves",
+		logger.JoinStrings("/library/metadata/", url.PathEscape(ratingKey), "/allLeaves"),
 		nil,
 	)
 	if err != nil {
@@ -179,7 +187,9 @@ func (p *Provider) AllEpisodes(
 
 	var items []LibraryItem
 
-	for _, dir := range sections.MediaContainer.Directory {
+	dirs := sections.MediaContainer.Directory
+	for directoryIndex := range dirs {
+		dir := dirs[directoryIndex]
 		if dir.Type != "show" {
 			continue
 		}
@@ -188,7 +198,7 @@ func (p *Provider) AllEpisodes(
 			ctx,
 			serverURL,
 			token,
-			"/library/sections/"+url.PathEscape(dir.Key)+"/all",
+			logger.JoinStrings("/library/sections/", url.PathEscape(dir.Key), "/all"),
 			url.Values{"type": {"4"}},
 		)
 		if err != nil {
@@ -216,7 +226,7 @@ func (p *Provider) Scrobble(ctx context.Context, serverURL, token, ratingKey str
 	return p.MakeRequest(
 		ctx,
 		http.MethodGet,
-		strings.TrimSuffix(serverURL, "/")+"/:/scrobble?"+params.Encode(),
+		logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), "/:/scrobble?", params.Encode()),
 		nil,
 		nil,
 		nil,
@@ -237,7 +247,7 @@ func (p *Provider) AddToWatchlist(ctx context.Context, token, plexID string) err
 	return p.MakeRequest(
 		ctx,
 		http.MethodPut,
-		DiscoverURL+"/actions/addToWatchlist?"+params.Encode(),
+		logger.JoinStrings(DiscoverURL, "/actions/addToWatchlist?", params.Encode()),
 		nil,
 		nil,
 		nil,
@@ -254,7 +264,7 @@ func (p *Provider) RemoveFromWatchlist(ctx context.Context, token, plexID string
 	return p.MakeRequest(
 		ctx,
 		http.MethodPut,
-		DiscoverURL+"/actions/removeFromWatchlist?"+params.Encode(),
+		logger.JoinStrings(DiscoverURL, "/actions/removeFromWatchlist?", params.Encode()),
 		nil,
 		nil,
 		nil,
@@ -264,7 +274,9 @@ func (p *Provider) RemoveFromWatchlist(ctx context.Context, token, plexID string
 // PlexID is the item's ID on Plex's online service (its plex://movie/...
 // or plex://show/... GUID); "" for an item matched by another agent.
 func (item *WatchlistItem) PlexID() string {
-	for _, scheme := range []string{"plex://movie/", "plex://show/"} {
+	schemes := []string{"plex://movie/", "plex://show/"}
+	for schemeIndex := range schemes {
+		scheme := schemes[schemeIndex]
 		if ids := item.guidValue(scheme); len(ids) > 0 {
 			return ids[len(ids)-1]
 		}
@@ -289,9 +301,13 @@ func (p *Provider) Sections(ctx context.Context, serverURL, token string) ([]Sec
 	}
 
 	out := make([]Section, 0, len(r.MediaContainer.Directory))
-	for _, d := range r.MediaContainer.Directory {
+	items := r.MediaContainer.Directory
+	for itemIndex := range items {
+		d := items[itemIndex]
 		s := Section{Key: d.Key, Type: d.Type}
-		for _, l := range d.Location {
+		values := d.Location
+		for valueIndex := range values {
+			l := values[valueIndex]
 			s.Paths = append(s.Paths, l.Path)
 		}
 
@@ -316,12 +332,12 @@ func (p *Provider) RefreshSection(ctx context.Context, serverURL, token, key, pa
 	return p.MakeRequest(
 		ctx,
 		http.MethodGet,
-		strings.TrimSuffix(
+		logger.JoinStrings(strings.TrimSuffix(
 			serverURL,
 			"/",
-		)+"/library/sections/"+url.PathEscape(
+		), "/library/sections/", url.PathEscape(
 			key,
-		)+"/refresh?"+params.Encode(),
+		), "/refresh?", params.Encode()),
 		nil,
 		nil,
 		nil,

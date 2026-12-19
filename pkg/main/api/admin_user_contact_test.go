@@ -40,14 +40,24 @@ func TestAdminUserContact(t *testing.T) {
 
 	useTestConfig(t, config.MainConfig{
 		General: config.GeneralConfig{
-			UserNotifications: config.UserNotifications{UserMailNotification: "Mail", UserPushNotification: "Push"},
-			BrandingSettings:  config.BrandingSettings{BrandName: "Family Cinema"},
+			UserNotifications: config.UserNotifications{
+				UserMailNotification: "Mail",
+				UserPushNotification: "Push",
+			},
+			BrandingSettings: config.BrandingSettings{BrandName: "Family Cinema"},
 		},
 		Media: config.MediaConfig{Movies: mediaGroup("EN")},
 		Notification: []config.NotificationConfig{
-			{Name: "Mail", NotificationType: "mailgun", ServerURL: server.URL, Apikey: "test",
-				SMTPFromEmail: "media@example.org", SMTPToEmail: "ignored@example.org"},
-			{Name: "Push", NotificationType: "ntfy", ServerURL: server.URL, Recipient: "ignored-topic"},
+			{
+				Name: "Mail", NotificationType: "mailgun", ServerURL: server.URL, Apikey: "test",
+				SMTPFromEmail: "media@example.org", SMTPToEmail: "ignored@example.org",
+			},
+			{
+				Name:             "Push",
+				NotificationType: "ntfy",
+				ServerURL:        server.URL,
+				Recipient:        "ignored-topic",
+			},
 		},
 	})
 	old, _ := apiexternal_v2.GetGlobalClientManager()
@@ -64,10 +74,14 @@ func TestAdminUserContact(t *testing.T) {
 	for name, channels := range map[string][]string{
 		"anna": {providers.ChannelMail}, "ben": {providers.ChannelPush}, "carla": nil,
 	} {
-		if err := providers.SetNotifyChannels(name, providers.EventMessage, channels); err != nil {
+		if err := providers.SetNotifyChannels(&name, providers.EventMessage, channels); err != nil {
 			t.Fatal(err)
 		}
-		if err := database.SetUserSetting(name, providers.PushTargetSetting, name+"-topic"); err != nil {
+		if err := database.SetUserSetting(
+			&name,
+			new(providers.PushTargetSetting),
+			new(name+"-topic"),
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -81,24 +95,47 @@ func TestAdminUserContact(t *testing.T) {
 	if w := callAs(user, HandleAdminUserContact, web); w.Code != http.StatusForbidden {
 		t.Fatalf("non-admin contact returned %d", w.Code)
 	}
-	bad := url.Values{"delivery": {"web"}, "recipient": {"2", "5"}, "subject": {"Bad recipients"}, "message": {"Invalid"}}
-	if w := callAs(admin, HandleAdminUserContact, bad); !strings.Contains(w.Body.String(), "Some selected users are unavailable") {
+	bad := url.Values{
+		"delivery":  {"web"},
+		"recipient": {"2", "5"},
+		"subject":   {"Bad recipients"},
+		"message":   {"Invalid"},
+	}
+	if w := callAs(
+		admin,
+		HandleAdminUserContact,
+		bad,
+	); !strings.Contains(
+		w.Body.String(),
+		"Some selected users are unavailable",
+	) {
 		t.Fatalf("pending account accepted as recipient: %s", w.Body)
 	}
-	if got := database.OpenUserNotifications("anna"); len(got) != 0 {
+	if got := database.OpenUserNotifications(new("anna")); len(got) != 0 {
 		t.Fatalf("invalid requests created messages: %+v", got)
 	}
 
-	if w := callAs(admin, HandleAdminUserContact, web); !strings.Contains(string(translateOutput(w.Body.Bytes(), "en")), "Message sent to 2 users.") {
+	if w := callAs(
+		admin,
+		HandleAdminUserContact,
+		web,
+	); !strings.Contains(
+		string(translateOutput(w.Body.Bytes(), "en")),
+		"Message sent to 2 users.",
+	) {
 		t.Fatalf("selected contacts: %s", w.Body)
 	}
-	for _, name := range []string{"anna", "ben"} {
-		if got := database.OpenUserNotifications(name); len(got) != 1 ||
-			string(translateOutput([]byte(got[0].Title), "en")) != "From the admin · Browser message" {
+	names := []string{"anna", "ben"}
+	for nameIndex := range names {
+		name := names[nameIndex]
+		if got := database.OpenUserNotifications(&name); len(got) != 1 ||
+			string(
+				translateOutput([]byte(got[0].Title), "en"),
+			) != "From the admin · Browser message" {
 			t.Fatalf("browser notices for %s: %+v", name, got)
 		}
 	}
-	if got := database.OpenUserNotifications("carla"); len(got) != 0 {
+	if got := database.OpenUserNotifications(new("carla")); len(got) != 0 {
 		t.Fatalf("unselected account received a message: %+v", got)
 	}
 
@@ -106,17 +143,31 @@ func TestAdminUserContact(t *testing.T) {
 		"delivery": {"full"}, "all": {"1"},
 		"subject": {"Library announcement"}, "message": {"New titles <today>."},
 	}
-	if w := callAs(admin, HandleAdminUserContact, all); !strings.Contains(string(translateOutput(w.Body.Bytes(), "en")), "Message sent to 3 users.") {
+	if w := callAs(
+		admin,
+		HandleAdminUserContact,
+		all,
+	); !strings.Contains(
+		string(translateOutput(w.Body.Bytes(), "en")),
+		"Message sent to 3 users.",
+	) {
 		t.Fatalf("all contacts: %s", w.Body)
 	}
-	for _, name := range []string{"anna", "ben", "carla"} {
-		if got := database.OpenUserNotifications(name); len(got) == 0 || got[0].Message != "New titles <today>." ||
+	items := []string{"anna", "ben", "carla"}
+	for itemIndex := range items {
+		name := items[itemIndex]
+		if got := database.OpenUserNotifications(
+			&name,
+		); len(got) == 0 ||
+			got[0].Message != "New titles <today>." ||
 			string(translateOutput([]byte(got[0].Title), "en")) != "From the admin · Library announcement" {
 			t.Fatalf("missing full-delivery browser notice for %s: %+v", name, got)
 		}
 	}
-	for _, name := range []string{"sender", "pending"} {
-		if got := database.OpenUserNotifications(name); len(got) != 0 {
+	values := []string{"sender", "pending"}
+	for valueIndex := range values {
+		name := values[valueIndex]
+		if got := database.OpenUserNotifications(&name); len(got) != 0 {
 			t.Fatalf("%s received the broadcast: %+v", name, got)
 		}
 	}
@@ -132,7 +183,12 @@ func TestAdminUserContact(t *testing.T) {
 		feed.Items[0].Title != "Library announcement" || !feed.Items[0].FromAdmin {
 		t.Fatalf("admin notification feed: %s (%v)", w.Body, err)
 	}
-	if script := string(translateOutput([]byte(bellScript), "de")); !strings.Contains(script, "_tf('Vom Admin · %s', n.title)") {
+	if script := string(
+		translateOutput([]byte(bellScript), "de"),
+	); !strings.Contains(
+		script,
+		"_tf('Vom Admin · %s', n.title)",
+	) {
 		t.Fatal("German notification script did not translate the sender label")
 	}
 
@@ -140,7 +196,8 @@ func TestAdminUserContact(t *testing.T) {
 	select {
 	case mail := <-mails:
 		if mail.Get("to") != "anna@example.org" || mail.Get("subject") != "Family Cinema: Library announcement" ||
-			mail.Get("text") != "New titles <today>." || !strings.Contains(mail.Get("html"), "New titles &lt;today&gt;.") {
+			mail.Get("text") != "New titles <today>." ||
+			!strings.Contains(mail.Get("html"), "New titles &lt;today&gt;.") {
 			t.Error("mail did not respect the chosen recipient and styled template")
 		}
 	case <-timeout:
@@ -148,7 +205,8 @@ func TestAdminUserContact(t *testing.T) {
 	}
 	select {
 	case push := <-pushes:
-		if push["topic"] != "ben-topic" || push["title"] != "Library announcement" || push["message"] != "New titles <today>." {
+		if push["topic"] != "ben-topic" || push["title"] != "Library announcement" ||
+			push["message"] != "New titles <today>." {
 			t.Errorf("unexpected push: %v", push)
 		}
 	case <-timeout:

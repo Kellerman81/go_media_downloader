@@ -48,13 +48,21 @@ func TestPhotoAlbums(t *testing.T) {
 	}
 
 	id := func(name string) string {
-		return strconv.Itoa(int(database.Getdatarow[uint](false, "select id from pictures where location like ?", "%/"+name)))
+		return strconv.Itoa(
+			int(
+				database.Getdatarow[uint](
+					false,
+					"select id from pictures where location like ?",
+					"%/"+name,
+				),
+			),
+		)
 	}
 
 	anna := &userAccess{Name: "anna", Role: database.RoleUser, Groups: []string{"picture_Bilder"}}
 	bob := &userAccess{Name: "bob", Role: database.RoleUser, Groups: []string{"picture_Bilder"}}
 	tiger := &userAccess{Name: "tiger", Role: database.RoleUser}
-	tiger.Shares = sharesOfAccount("tiger")
+	tiger.Shares = sharesOfAccount(&tiger.Name)
 
 	post := func(acc *userAccess, path string, h gin.HandlerFunc, form url.Values) (int, map[string]any) {
 		r := gin.New()
@@ -86,7 +94,14 @@ func TestPhotoAlbums(t *testing.T) {
 
 	// A filter album (place Malcesine, as the Photos page sends it) and a
 	// chosen one.
-	byPlace := create(anna, url.Values{"name": {"Malcesine"}, "visibility": {"group"}, "filter": {"group=Bilder&place=Malcesine&page=3"}})
+	byPlace := create(
+		anna,
+		url.Values{
+			"name":       {"Malcesine"},
+			"visibility": {"group"},
+			"filter":     {"group=Bilder&place=Malcesine&page=3"},
+		},
+	)
 	chosen := create(anna, url.Values{"name": {"Best of"}, "id": {id("b.jpg"), id("c.jpg")}})
 
 	count := func(acc *userAccess, album string) int {
@@ -98,25 +113,34 @@ func TestPhotoAlbums(t *testing.T) {
 		return photoCount(albumQuery(acc, a, "en"))
 	}
 
-	for _, c := range []struct {
+	items := []struct {
 		acc   *userAccess
 		album string
 		want  int
 	}{
-		{anna, byPlace, 2}, {bob, byPlace, 2}, {tiger, byPlace, 1},
-		{anna, chosen, 2}, {bob, chosen, -1}, {tiger, chosen, -1}, {adminAccess, chosen, 2},
-	} {
+		{anna, byPlace, 2},
+		{bob, byPlace, 2},
+		{tiger, byPlace, 1},
+		{anna, chosen, 2},
+		{bob, chosen, -1},
+		{tiger, chosen, -1},
+		{adminAccess, chosen, 2},
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if got := count(c.acc, c.album); got != c.want {
 			t.Errorf("%s in album %s: %d, want %d", c.acc.Name, c.album, got, c.want)
 		}
 	}
 
-	if a, _ := database.GetPictureAlbum(mustUint(t, byPlace)); a.Filter != "place=Malcesine" {
+	if a, _ := database.GetPictureAlbum(new(mustUint(t, byPlace))); a.Filter != "place=Malcesine" {
 		t.Errorf("kept filter = %q", a.Filter)
 	}
 
 	// New matching picture: in the filter album.
-	_ = database.ExecNErr("insert into pictures (media_group, location, folder, file_size, file_mtime, place) values ('Bilder', '/data/Bilder/Urlaub/d.jpg', 'Urlaub', 1, 1, 'Malcesine')")
+	_ = database.ExecNErr(
+		"insert into pictures (media_group, location, folder, file_size, file_mtime, place) values ('Bilder', '/data/Bilder/Urlaub/d.jpg', 'Urlaub', 1, 1, 'Malcesine')",
+	)
 
 	if got := count(anna, byPlace); got != 3 {
 		t.Errorf("filter album after a new picture: %d", got)
@@ -127,7 +151,7 @@ func TestPhotoAlbums(t *testing.T) {
 		return code
 	}
 
-	for _, c := range []struct {
+	values := []struct {
 		acc   *userAccess
 		album string
 		form  url.Values
@@ -141,7 +165,9 @@ func TestPhotoAlbums(t *testing.T) {
 		{anna, chosen, url.Values{"action": {"save"}, "name": {" "}}, http.StatusBadRequest},
 		{anna, chosen, url.Values{"action": {"save"}, "name": {"Best of 2025"}, "visibility": {"group"}}, http.StatusOK},
 		{anna, chosen, url.Values{"action": {"cover"}, "id": {id("b.jpg")}}, http.StatusOK},
-	} {
+	}
+	for valueIndex := range values {
+		c := values[valueIndex]
 		if got := edit(c.acc, c.album, c.form); got != c.want {
 			t.Errorf("%s %v on %s: %d, want %d", c.acc.Name, c.form, c.album, got, c.want)
 		}
@@ -152,7 +178,11 @@ func TestPhotoAlbums(t *testing.T) {
 		t.Errorf("bob in the shared album: %d", got)
 	}
 
-	if a := albumByID(tiger, chosen); a == nil || albumCover(tiger, a, albumQuery(tiger, a, "en")) != mustUint(t, id("b.jpg")) {
+	if a := albumByID(
+		tiger,
+		chosen,
+	); a == nil ||
+		albumCover(tiger, a, albumQuery(tiger, a, "en")) != mustUint(t, id("b.jpg")) {
 		t.Errorf("tiger's cover of the album")
 	}
 
@@ -166,12 +196,22 @@ func TestPhotoAlbums(t *testing.T) {
 	// A share can't name an album the account doesn't see.
 	private := create(anna, url.Values{"name": {"Privat"}, "id": {id("a.jpg")}})
 
-	code, _ := post(bob, "/albums", HandlePhotoShare, url.Values{"group": {"Bilder"}, "filter": {"palbum=" + private}, "expires": {"7d"}})
+	code, _ := post(
+		bob,
+		"/albums",
+		HandlePhotoShare,
+		url.Values{"group": {"Bilder"}, "filter": {"palbum=" + private}, "expires": {"7d"}},
+	)
 	if code != http.StatusBadRequest {
 		t.Errorf("share of someone's private album: %d", code)
 	}
 
-	if code := edit(anna, private, url.Values{"action": {"delete"}}); code != http.StatusOK || albumByID(anna, private) != nil {
+	if code := edit(
+		anna,
+		private,
+		url.Values{"action": {"delete"}},
+	); code != http.StatusOK ||
+		albumByID(anna, private) != nil {
 		t.Errorf("delete: %d", code)
 	}
 }

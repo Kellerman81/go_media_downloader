@@ -31,20 +31,20 @@ func certificationCountries() []string {
 
 // storeAgeRating picks and stores the rating of a movie or series ("-":
 // none of the countries has one).
-func storeAgeRating(series bool, id uint, certs []apiexternal_v2.Certification) {
+func storeAgeRating(series bool, id *uint, certs []apiexternal_v2.Certification) {
 	country, rating, age := mediatype.PickCertification(certs, certificationCountries()...)
 
 	text := "-"
 	if rating != "" {
-		text = country + " " + rating
+		text = logger.JoinStrings(country, " ", rating)
 	}
 
-	database.SetAgeRating(series, id, text, age)
+	database.SetAgeRating(series, id, &text, &age)
 }
 
 // FillAgeRatings asks TMDB for the age ratings of up to limit movies and
 // series each that have none yet; it returns how many it asked about.
-func FillAgeRatings(ctx context.Context, limit int) (int, error) {
+func FillAgeRatings(ctx context.Context, limit *int) (int, error) {
 	provider := providers.GetTMDB()
 	if provider == nil {
 		return 0, nil
@@ -53,7 +53,8 @@ func FillAgeRatings(ctx context.Context, limit int) (int, error) {
 	todo := append(database.MoviesWithoutAge(limit), database.SeriesWithoutAge(limit)...)
 	done := 0
 
-	for _, row := range todo {
+	for todoIndex := range todo {
+		row := todo[todoIndex]
 		if err := ctx.Err(); err != nil {
 			return done, err
 		}
@@ -79,7 +80,7 @@ func FillAgeRatings(ctx context.Context, limit int) (int, error) {
 			return done, err
 		}
 
-		storeAgeRating(row.IsSeries, row.ID, certs)
+		storeAgeRating(row.IsSeries, &row.ID, certs)
 
 		done++
 	}

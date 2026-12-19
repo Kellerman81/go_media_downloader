@@ -8,12 +8,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 func writeLogFile(t *testing.T, path string, modTime time.Time, lines ...string) {
 	t.Helper()
 
-	content := strings.Join(lines, "\n") + "\n"
+	content := logger.JoinStringsSep(lines, "\n") + "\n"
 
 	f, err := os.Create(path)
 	if err != nil {

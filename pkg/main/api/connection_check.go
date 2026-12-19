@@ -30,6 +30,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/newznab"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/movielists"
 	"github.com/gin-gonic/gin"
@@ -56,8 +57,10 @@ func renderConnectionTestControl(
 
 	b.WriteString("js:{")
 
-	for i, f := range fields {
-		if i > 0 {
+	for fieldIndex := range fields {
+		f := &fields[fieldIndex]
+
+		if fieldIndex > 0 {
 			b.WriteString(",")
 		}
 
@@ -115,7 +118,7 @@ func HandleTestIndexerConnection(c *gin.Context) {
 	defer cancel()
 
 	if err := provider.TestConnection(ctx); err != nil {
-		c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"))
 
 		return
 	}
@@ -177,7 +180,7 @@ func HandleIndexerCaps(c *gin.Context) {
 	if name := strings.TrimSpace(c.PostForm("name")); name != "" {
 		ix := config.GetSettingsIndexer(name)
 		if ix == nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "unknown indexer " + name})
+			c.JSON(http.StatusNotFound, gin.H{"error": logger.JoinStrings("unknown indexer ", name)})
 
 			return
 		}
@@ -241,7 +244,7 @@ func HandleTestDownloaderConnection(c *gin.Context) {
 		username,
 		password,
 	); err != nil {
-		c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"))
 
 		return
 	}
@@ -291,11 +294,11 @@ func HandleTestNotificationConnection(c *gin.Context) {
 	case errors.Is(err, providers.ErrNotificationField):
 		c.String(
 			http.StatusOK,
-			renderAlert("Fill in the required setting first ("+err.Error()+").", "warning"),
+			renderAlert(logger.JoinStrings("Fill in the required setting first (", err.Error(), ")."), "warning"),
 		)
 
 	case err != nil:
-		c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"))
 	case cfg.NotificationType == "csv":
 		c.String(http.StatusOK, renderAlert("Output folder is writable.", "success"))
 	default:
@@ -360,7 +363,7 @@ func HandleTestListConnection(c *gin.Context) {
 			listname,
 			c.PostForm("traktlisttype"),
 		); err != nil {
-			c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+			c.String(http.StatusOK, renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"))
 
 			return
 		}
@@ -369,7 +372,7 @@ func HandleTestListConnection(c *gin.Context) {
 
 	case strings.HasPrefix(listType, "traktmovie"), strings.HasPrefix(listType, "traktserie"):
 		if _, err := traktTrendingMovies(wizardTestTimeout, 1); err != nil {
-			c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+			c.String(http.StatusOK, renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"))
 
 			return
 		}
@@ -397,7 +400,7 @@ func HandleTestListConnection(c *gin.Context) {
 		}
 
 		if _, err := plexp.GetWatchlist(c.Request.Context(), serverURL, token); err != nil {
-			c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+			c.String(http.StatusOK, renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"))
 
 			return
 		}
@@ -430,7 +433,7 @@ func HandleTestListConnection(c *gin.Context) {
 			token,
 			strings.TrimSpace(c.PostForm("jellyfinusername")),
 		); err != nil {
-			c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+			c.String(http.StatusOK, renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"))
 
 			return
 		}
@@ -446,7 +449,7 @@ func HandleTestListConnection(c *gin.Context) {
 		}
 
 		if _, err := os.Stat(path); err != nil {
-			c.String(http.StatusOK, renderAlert("Cannot access file: "+err.Error(), "danger"))
+			c.String(http.StatusOK, renderAlert(logger.JoinStrings("Cannot access file: ", err.Error()), "danger"))
 
 			return
 		}
@@ -475,7 +478,7 @@ func HandleTestListConnection(c *gin.Context) {
 		}
 
 		if err != nil {
-			c.String(http.StatusOK, renderAlert("Reading the list failed: "+err.Error(), "danger"))
+			c.String(http.StatusOK, renderAlert(logger.JoinStrings("Reading the list failed: ", err.Error()), "danger"))
 
 			return
 		}

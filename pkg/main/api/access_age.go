@@ -8,6 +8,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/metadata"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/utils"
@@ -28,8 +29,8 @@ var ageLimitAges = []int{0, 6, 12, 16, 18}
 // ageCache holds the accounts' limits (-1 none); saving a user clears it.
 var ageCache sync.Map // username (lower case) -> int
 
-func maxAgeOf(username string) int {
-	key := strings.ToLower(username)
+func maxAgeOf(username *string) int {
+	key := strings.ToLower(*username)
 	if v, ok := ageCache.Load(key); ok {
 		n, _ := v.(int)
 		return n
@@ -45,7 +46,7 @@ func clearAgeCache() { ageCache.Clear() }
 
 // setAgeLimit loads the account's limit.
 func (a *userAccess) setAgeLimit() {
-	if n := maxAgeOf(a.Name); n >= 0 {
+	if n := maxAgeOf(&a.Name); n >= 0 {
 		a.AgeLimited, a.MaxAge = true, n
 	}
 }
@@ -83,7 +84,7 @@ const fillAgeRatingsJob = "FillAgeRatings"
 
 func init() {
 	utils.RegisterGlobalJob(fillAgeRatingsJob, func(ctx context.Context) error {
-		_, err := metadata.FillAgeRatings(ctx, 1000)
+		_, err := metadata.FillAgeRatings(ctx, new(1000))
 		return err
 	})
 }
@@ -92,15 +93,15 @@ func init() {
 func renderUserAgeLimit(u *database.User) gomponents.Node {
 	current := -1
 	if u.Username != "" {
-		current = database.UserMaxAge(u.Username)
+		current = database.UserMaxAge(&u.Username)
 	}
 
 	opts := []gomponents.Node{html.Option(html.Value("-1"), gomponents.Text("No age limit"))}
-	for _, a := range ageLimitAges {
+	for aIndex := range ageLimitAges {
 		opts = append(
 			opts,
-			html.Option(html.Value(strconv.Itoa(a)), gomponents.If(a == current, html.Selected()),
-				gomponents.Text("Up to "+strconv.Itoa(a)+" years")),
+			html.Option(html.Value(strconv.Itoa(ageLimitAges[aIndex])), gomponents.If(ageLimitAges[aIndex] == current, html.Selected()),
+				gomponents.Text(logger.JoinStrings("Up to ", strconv.Itoa(ageLimitAges[aIndex]), " years"))),
 		)
 	}
 

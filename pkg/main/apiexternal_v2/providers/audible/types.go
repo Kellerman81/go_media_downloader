@@ -131,54 +131,54 @@ type audibleChapter struct {
 func convertSearchResults(products []audibleProduct) []apiexternal_v2.AudiobookSearchResult {
 	results := make([]apiexternal_v2.AudiobookSearchResult, 0, len(products))
 
-	for i := range products {
+	for productIndex := range products {
 		result := apiexternal_v2.AudiobookSearchResult{
-			ID:             products[i].ASIN,
-			ASIN:           products[i].ASIN,
-			Title:          products[i].Title,
-			Subtitle:       products[i].Subtitle,
-			Duration:       time.Duration(products[i].RuntimeLengthMin) * time.Minute,
-			RuntimeMinutes: products[i].RuntimeLengthMin,
+			ID:             products[productIndex].ASIN,
+			ASIN:           products[productIndex].ASIN,
+			Title:          products[productIndex].Title,
+			Subtitle:       products[productIndex].Subtitle,
+			Duration:       time.Duration(products[productIndex].RuntimeLengthMin) * time.Minute,
+			RuntimeMinutes: products[productIndex].RuntimeLengthMin,
 			ProviderType:   apiexternal_v2.ProviderAudible,
 		}
 
 		// Authors
-		if len(products[i].Authors) > 0 {
-			authors := make([]string, 0, len(products[i].Authors))
-			for j := range products[i].Authors {
-				authors = append(authors, products[i].Authors[j].Name)
+		if len(products[productIndex].Authors) > 0 {
+			authors := make([]string, 0, len(products[productIndex].Authors))
+			for authorIndex := range products[productIndex].Authors {
+				authors = append(authors, products[productIndex].Authors[authorIndex].Name)
 			}
 
 			result.Authors = authors
 		}
 
 		// Narrators
-		if len(products[i].Narrators) > 0 {
-			narrators := make([]string, 0, len(products[i].Narrators))
-			for j := range products[i].Narrators {
-				narrators = append(narrators, products[i].Narrators[j].Name)
+		if len(products[productIndex].Narrators) > 0 {
+			narrators := make([]string, 0, len(products[productIndex].Narrators))
+			for narratorIndex := range products[productIndex].Narrators {
+				narrators = append(narrators, products[productIndex].Narrators[narratorIndex].Name)
 			}
 
 			result.Narrators = narrators
 		}
 
 		// Cover URL
-		if products[i].ProductImages.Image500 != "" {
-			result.CoverURL = products[i].ProductImages.Image500
+		if products[productIndex].ProductImages.Image500 != "" {
+			result.CoverURL = products[productIndex].ProductImages.Image500
 		}
 
 		// Release year
-		if products[i].ReleaseDate != "" {
-			if t := parseAudibleDate(products[i].ReleaseDate); !t.IsZero() {
+		if products[productIndex].ReleaseDate != "" {
+			if t := parseAudibleDate(products[productIndex].ReleaseDate); !t.IsZero() {
 				result.ReleaseYear = t.Year()
 			}
 		}
 
 		// Series
-		if len(products[i].Series) > 0 {
-			result.Series = products[i].Series[0].Title
-			result.SeriesPosition = products[i].Series[0].Sequence
-			result.SeriesASIN = products[i].Series[0].ASIN
+		if len(products[productIndex].Series) > 0 {
+			result.Series = products[productIndex].Series[0].Title
+			result.SeriesPosition = products[productIndex].Series[0].Sequence
+			result.SeriesASIN = products[productIndex].Series[0].ASIN
 		}
 
 		results = append(results, result)
@@ -207,10 +207,10 @@ func convertProductToDetails(p *audibleProduct) *apiexternal_v2.AudiobookDetails
 		authors := make([]string, 0, len(p.Authors))
 
 		authorIDs := make([]string, 0, len(p.Authors))
-		for i := range p.Authors {
-			authors = append(authors, p.Authors[i].Name)
-			if p.Authors[i].ASIN != "" {
-				authorIDs = append(authorIDs, p.Authors[i].ASIN)
+		for authorIndex := range p.Authors {
+			authors = append(authors, p.Authors[authorIndex].Name)
+			if p.Authors[authorIndex].ASIN != "" {
+				authorIDs = append(authorIDs, p.Authors[authorIndex].ASIN)
 			}
 		}
 
@@ -223,10 +223,10 @@ func convertProductToDetails(p *audibleProduct) *apiexternal_v2.AudiobookDetails
 		narrators := make([]string, 0, len(p.Narrators))
 
 		narratorIDs := make([]string, 0, len(p.Narrators))
-		for i := range p.Narrators {
-			narrators = append(narrators, p.Narrators[i].Name)
-			if p.Narrators[i].ASIN != "" {
-				narratorIDs = append(narratorIDs, p.Narrators[i].ASIN)
+		for narratorIndex := range p.Narrators {
+			narrators = append(narrators, p.Narrators[narratorIndex].Name)
+			if p.Narrators[narratorIndex].ASIN != "" {
+				narratorIDs = append(narratorIDs, p.Narrators[narratorIndex].ASIN)
 			}
 		}
 
@@ -260,9 +260,9 @@ func convertProductToDetails(p *audibleProduct) *apiexternal_v2.AudiobookDetails
 	// Genres from categories; ladders share their upper levels, so dedupe.
 	if len(p.Categories) > 0 {
 		genres := make([]string, 0)
-		for i := range p.Categories {
-			for j := range p.Categories[i].Ladder {
-				if name := p.Categories[i].Ladder[j].Name; name != "" && !slices.Contains(genres, name) {
+		for categoryIndex := range p.Categories {
+			for ladderIndex := range p.Categories[categoryIndex].Ladder {
+				if name := p.Categories[categoryIndex].Ladder[ladderIndex].Name; name != "" && !slices.Contains(genres, name) {
 					genres = append(genres, name)
 				}
 			}
@@ -282,10 +282,12 @@ func convertProductToDetails(p *audibleProduct) *apiexternal_v2.AudiobookDetails
 	// Chapters
 	if len(p.Chapters.Chapters) > 0 {
 		chapters := make([]apiexternal_v2.AudiobookChapter, 0, len(p.Chapters.Chapters))
-		for i, ch := range p.Chapters.Chapters {
+		for chapterIndex := range p.Chapters.Chapters {
+			ch := &p.Chapters.Chapters[chapterIndex]
+
 			chapters = append(chapters, apiexternal_v2.AudiobookChapter{
-				Number:        i + 1,
-				ChapterNumber: i + 1,
+				Number:        chapterIndex + 1,
+				ChapterNumber: chapterIndex + 1,
 				Title:         ch.Title,
 				StartOffset:   time.Duration(ch.StartOffsetMs) * time.Millisecond,
 				StartOffsetMs: int64(ch.StartOffsetMs),
@@ -326,8 +328,8 @@ func parseAudibleDate(dateStr string) time.Time {
 		"2006",
 	}
 
-	for i := range layouts {
-		if t, err := time.Parse(layouts[i], dateStr); err == nil {
+	for layoutIndex := range layouts {
+		if t, err := time.Parse(layouts[layoutIndex], dateStr); err == nil {
 			return t
 		}
 	}
@@ -374,20 +376,21 @@ func CleanDescription(text string) string {
 		"&#39;", "'",
 	}
 
-	for i := 0; i+1 < len(replacements); i += 2 {
-		result = strings.ReplaceAll(result, replacements[i], replacements[i+1])
+	for iteration := 0; iteration+1 < len(replacements); iteration += 2 {
+		result = strings.ReplaceAll(result, replacements[iteration], replacements[iteration+1])
 	}
 
 	// Clean up extra whitespace
 	lines := strings.Split(result, "\n")
 
 	cleanLines := make([]string, 0, len(lines))
-	for _, line := range lines {
+	for lineIndex := range lines {
+		line := lines[lineIndex]
 		trimmed := strings.TrimSpace(line)
 		if trimmed != "" {
 			cleanLines = append(cleanLines, trimmed)
 		}
 	}
 
-	return logger.JoinStringsSep(cleanLines, "\n")
+	return logger.JoinStringsSepSkipEmpty(cleanLines, "\n")
 }

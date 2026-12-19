@@ -74,12 +74,12 @@ func ReadMP4Chapters(path string) ([]Chapter, error) {
 func qtChapters(f *os.File, boxes []mp4box) ([]Chapter, error) {
 	var chapID uint32
 
-	for i := range boxes {
-		if boxes[i].typ != "trak" || trakHandler(boxes[i].body) != "soun" {
+	for boxeIndex := range boxes {
+		if boxes[boxeIndex].typ != "trak" || trakHandler(boxes[boxeIndex].body) != "soun" {
 			continue
 		}
 
-		if tref, ok := findChild(mp4children(boxes[i].body), "tref"); ok {
+		if tref, ok := findChild(mp4children(boxes[boxeIndex].body), "tref"); ok {
 			if chap, ok := findChild(mp4children(tref), "chap"); ok && len(chap) >= 4 {
 				chapID = binary.BigEndian.Uint32(chap[0:4])
 			}
@@ -92,9 +92,9 @@ func qtChapters(f *os.File, boxes []mp4box) ([]Chapter, error) {
 		return nil, nil
 	}
 
-	for i := range boxes {
-		if boxes[i].typ == "trak" && trakID(boxes[i].body) == chapID {
-			return readChapterTrack(f, boxes[i].body)
+	for boxeIndex2 := range boxes {
+		if boxes[boxeIndex2].typ == "trak" && trakID(boxes[boxeIndex2].body) == chapID {
+			return readChapterTrack(f, boxes[boxeIndex2].body)
 		}
 	}
 
@@ -169,19 +169,19 @@ func readChapterTrack(f *os.File, trak []byte) ([]Chapter, error) {
 
 	var start uint64
 
-	for i := range sizes {
-		sample, err := read(i)
+	for sizeIndex := range sizes {
+		sample, err := read(sizeIndex)
 		if err != nil {
 			return nil, err
 		}
 
-		chapters[i] = Chapter{
+		chapters[sizeIndex] = Chapter{
 			Title:     chapterText(sample),
 			StartMS:   ms(start),
-			RuntimeMS: ms(start+durations[i]) - ms(start),
+			RuntimeMS: ms(start+durations[sizeIndex]) - ms(start),
 		}
 
-		start += durations[i]
+		start += durations[sizeIndex]
 	}
 
 	return chapters, nil
@@ -193,9 +193,9 @@ func readChapterTrack(f *os.File, trak []byte) ([]Chapter, error) {
 // per chapter, which is what costs time on a network share.
 func sampleReader(f *os.File, offsets []int64, sizes []uint32) func(i int) ([]byte, error) {
 	lo, hi := offsets[0], int64(0)
-	for i := range offsets {
-		lo = min(lo, offsets[i])
-		hi = max(hi, offsets[i]+int64(min(sizes[i], maxChapterTitleBytes)))
+	for offsetIndex := range offsets {
+		lo = min(lo, offsets[offsetIndex])
+		hi = max(hi, offsets[offsetIndex]+int64(min(sizes[offsetIndex], maxChapterTitleBytes)))
 	}
 
 	if hi-lo <= maxChapterSpanBytes {
@@ -236,11 +236,11 @@ func sampleSizes(stbl []mp4box) ([]uint32, error) {
 	}
 
 	sizes := make([]uint32, count)
-	for i := range sizes {
+	for sizeIndex := range sizes {
 		if constant > 0 {
-			sizes[i] = constant
+			sizes[sizeIndex] = constant
 		} else {
-			sizes[i] = binary.BigEndian.Uint32(stsz[12+4*i:])
+			sizes[sizeIndex] = binary.BigEndian.Uint32(stsz[12+4*sizeIndex:])
 		}
 	}
 
@@ -262,11 +262,11 @@ func sampleDurations(stbl []mp4box, count int) ([]uint64, error) {
 
 	out := make([]uint64, 0, count)
 
-	for i := 0; i < entries && len(out) < count; i++ {
-		n := int(binary.BigEndian.Uint32(stts[8+8*i:]))
-		delta := uint64(binary.BigEndian.Uint32(stts[12+8*i:]))
+	for iteration := 0; iteration < entries && len(out) < count; iteration++ {
+		n := int(binary.BigEndian.Uint32(stts[8+8*iteration:]))
+		delta := uint64(binary.BigEndian.Uint32(stts[12+8*iteration:]))
 
-		for j := 0; j < n && len(out) < count; j++ {
+		for iteration2 := 0; iteration2 < n && len(out) < count; iteration2++ {
 			out = append(out, delta)
 		}
 	}
@@ -289,8 +289,8 @@ func sampleOffsets(stbl []mp4box, sizes []uint32) ([]int64, error) {
 			return nil, errBadChapterTrack
 		}
 
-		for i := range n {
-			chunks = append(chunks, int64(binary.BigEndian.Uint32(stco[8+4*i:])))
+		for iteration := range n {
+			chunks = append(chunks, int64(binary.BigEndian.Uint32(stco[8+4*iteration:])))
 		}
 	} else if co64, ok := findChild(stbl, "co64"); ok && len(co64) >= 8 {
 		n := int(binary.BigEndian.Uint32(co64[4:8]))
@@ -298,10 +298,10 @@ func sampleOffsets(stbl []mp4box, sizes []uint32) ([]int64, error) {
 			return nil, errBadChapterTrack
 		}
 
-		for i := range n {
+		for iteration2 := range n {
 			chunks = append(
 				chunks,
-				int64(binary.BigEndian.Uint64(co64[8+8*i:])),
+				int64(binary.BigEndian.Uint64(co64[8+8*iteration2:])),
 			)
 		}
 	}
@@ -373,8 +373,8 @@ func chapterText(sample []byte) string {
 		}
 
 		units := make([]uint16, (len(text)-2)/2)
-		for i := range units {
-			units[i] = order.Uint16(text[2+2*i:])
+		for unitIndex := range units {
+			units[unitIndex] = order.Uint16(text[2+2*unitIndex:])
 		}
 
 		return strings.TrimSpace(string(utf16.Decode(units)))
@@ -429,13 +429,13 @@ func neroChapters(chpl []byte, movieMs int64) []Chapter {
 		p += n
 	}
 
-	for i := range chapters {
+	for chapterIndex := range chapters {
 		end := movieMs
-		if i+1 < len(chapters) {
-			end = chapters[i+1].StartMS
+		if chapterIndex+1 < len(chapters) {
+			end = chapters[chapterIndex+1].StartMS
 		}
 
-		chapters[i].RuntimeMS = max(end-chapters[i].StartMS, 0)
+		chapters[chapterIndex].RuntimeMS = max(end-chapters[chapterIndex].StartMS, 0)
 	}
 
 	if len(chapters) == 0 {
@@ -454,13 +454,13 @@ func ffmetadataChapters(chapters []Chapter) string {
 
 	b.WriteString(";FFMETADATA1\n")
 
-	for i := range chapters {
+	for chapterIndex := range chapters {
 		b.WriteString("[CHAPTER]\nTIMEBASE=1/1000\nSTART=")
-		b.WriteString(strconv.FormatInt(chapters[i].StartMS, 10))
+		b.WriteString(strconv.FormatInt(chapters[chapterIndex].StartMS, 10))
 		b.WriteString("\nEND=")
-		b.WriteString(strconv.FormatInt(chapters[i].StartMS+chapters[i].RuntimeMS, 10))
+		b.WriteString(strconv.FormatInt(chapters[chapterIndex].StartMS+chapters[chapterIndex].RuntimeMS, 10))
 		b.WriteString("\ntitle=")
-		b.WriteString(escape.Replace(chapters[i].Title))
+		b.WriteString(escape.Replace(chapters[chapterIndex].Title))
 		b.WriteString("\n")
 	}
 

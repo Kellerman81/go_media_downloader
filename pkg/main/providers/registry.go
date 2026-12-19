@@ -22,6 +22,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/trakt"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/tvdb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/tvmaze"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 //
@@ -297,7 +298,7 @@ func GetAllMetadataProviders() map[string]any {
 
 	for region, p := range audibleProviders {
 		if p != nil {
-			providers["audible_"+region] = p
+			providers[logger.JoinStrings("audible_", region)] = p
 		}
 	}
 
@@ -340,14 +341,14 @@ func GetAllDownloadProviders() map[string]any {
 	providers := make(map[string]any)
 	for name, provider := range downloadProviders {
 		if n, ok := provider.(interface{ GetProviderName() string }); ok {
-			providers[n.GetProviderName()+"_"+name] = provider
+			providers[logger.JoinStrings(n.GetProviderName(), "_", name)] = provider
 		}
 	}
 
 	// Add indexer download clients (track NZB downloads separately from searches)
 	for name, provider := range indexerProviders {
 		if provider != nil && provider.DownloadClient != nil {
-			providers["newznab_"+name+"_download"] = provider.DownloadClient
+			providers[logger.JoinStrings("newznab_", name, "_download")] = provider.DownloadClient
 		}
 	}
 

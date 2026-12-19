@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"strings"
 )
 
@@ -21,12 +22,12 @@ type V4ListItem struct {
 
 // V4ApproveURL is where the user approves a request token.
 func V4ApproveURL(requestToken string) string {
-	return "https://www.themoviedb.org/auth/access?request_token=" + requestToken
+	return logger.JoinStrings("https://www.themoviedb.org/auth/access?request_token=", requestToken)
 }
 
 // v4URL is a v4 endpoint next to the configured v3 base URL.
 func (p *Provider) v4URL(path string) string {
-	return strings.TrimSuffix(strings.TrimSuffix(p.baseURL, "/"), "/3") + "/4" + path
+	return logger.JoinStrings(strings.TrimSuffix(strings.TrimSuffix(p.baseURL, "/"), "/3"), "/4", path)
 }
 
 // v4 sends a v4 request with bearer (the app's or the user's token).
@@ -43,7 +44,7 @@ func (p *Provider) v4(ctx context.Context, method, path, bearer string, body, ta
 	}
 
 	headers := map[string]string{
-		"Authorization": "Bearer " + bearer,
+		"Authorization": logger.JoinStrings("Bearer ", bearer),
 		"Accept":        "application/json",
 		"Content-Type":  "application/json;charset=utf-8",
 	}
@@ -151,7 +152,9 @@ func (p *Provider) V4ListItems(
 			return items, err
 		}
 
-		for _, r := range out.Results {
+		values := out.Results
+		for valueIndex := range values {
+			r := values[valueIndex]
 			items = append(items, V4ListItem{MediaType: r.MediaType, MediaID: r.ID})
 		}
 

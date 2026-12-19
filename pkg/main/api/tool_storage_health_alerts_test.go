@@ -16,7 +16,7 @@ func TestStorageAlertUpdate(t *testing.T) {
 	check := func(at time.Duration, want bool, wantProblems, wantRecovered int, paths ...StoragePathInfo) {
 		t.Helper()
 
-		problems, recovered, announce := s.update(paths, now.Add(at))
+		problems, recovered, announce := s.update(paths, now.Add(at), nil)
 		if announce != want || len(problems) != wantProblems || len(recovered) != wantRecovered {
 			t.Errorf("at %v: announce %v, %d problems, %d recovered; want %v, %d, %d",
 				at, announce, len(problems), len(recovered), want, wantProblems, wantRecovered)
@@ -40,7 +40,11 @@ func TestStorageAlertUpdate(t *testing.T) {
 	check(31*time.Hour, false, 0, 0, ok("/a"), ok("/b"))
 
 	title, msg := storageAlertText(
-		[]StoragePathInfo{st("/a", "critical"), st("/c", "warning"), {Path: "/b", Status: "error", ErrorMessage: "gone"}},
+		[]StoragePathInfo{
+			st("/a", "critical"),
+			st("/c", "warning"),
+			{Path: "/b", Status: "error", ErrorMessage: "gone"},
+		},
 		[]string{"/d"},
 	)
 	plain := func(s string) string { return string(translateOutput([]byte(s), "en")) }
@@ -54,7 +58,13 @@ func TestStorageAlertUpdate(t *testing.T) {
 		t.Errorf("message = %q, want %q", got, want)
 	}
 
-	if title, _ := storageAlertText(nil, []string{"/d"}); !strings.Contains(plain(title), "all folders fine again") {
+	if title, _ := storageAlertText(
+		nil,
+		[]string{"/d"},
+	); !strings.Contains(
+		plain(title),
+		"all folders fine again",
+	) {
 		t.Errorf("recovery title = %q", plain(title))
 	}
 }

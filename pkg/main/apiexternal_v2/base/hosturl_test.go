@@ -23,7 +23,8 @@ func TestSplitHostURL(t *testing.T) {
 		{"http://nas/sabnzbd", 0, 8080, "nas", 8080, false, "/sabnzbd"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		host, port, ssl, path := SplitHostURL(tt.raw, tt.cfgPort, tt.defPort)
 		if host != tt.host || port != tt.port || ssl != tt.ssl || path != tt.path {
 			t.Errorf("SplitHostURL(%q, %d, %d) = (%q, %d, %v, %q), want (%q, %d, %v, %q)",

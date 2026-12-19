@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // TestProvider: the search sends the API key and the episode's series id
@@ -66,12 +67,14 @@ func TestProvider(t *testing.T) {
 		t.Fatalf("download: %v %q", err, data)
 	}
 
-	got := strings.Join(seen, "\n")
-	for _, want := range []string{
+	got := logger.JoinStringsSep(seen, "\n")
+	wants := []string{
 		"GET /subtitles?episode_number=2&languages=en&parent_imdb_id=903747&season_number=1 key=k",
 		`POST /login? key=k auth= {"password":"pw","username":"u"}`,
 		`POST /download? key=k auth=Bearer tok {"file_id":42}`,
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}

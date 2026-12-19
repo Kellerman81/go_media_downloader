@@ -23,9 +23,9 @@ func TestModifyInPlaceConcurrentRead(t *testing.T) {
 		go func() {
 			defer wg.Done()
 
-			for i := range 2000 {
+			for iteration := range 2000 {
 				sm.ModifyInPlace("k", func(m map[string]int) {
-					m[strconv.Itoa(w*10000+i)] = i
+					m[strconv.Itoa(w*10000+iteration)] = iteration
 				})
 			}
 		}()
@@ -33,9 +33,9 @@ func TestModifyInPlaceConcurrentRead(t *testing.T) {
 		go func() {
 			defer wg.Done()
 
-			for i := range 2000 {
+			for iteration2 := range 2000 {
 				sm.ReadInPlace("k", func(m map[string]int) {
-					_ = m[strconv.Itoa(i)]
+					_ = m[strconv.Itoa(iteration2)]
 				})
 			}
 		}()
@@ -454,45 +454,45 @@ func TestSyncMapUintRaceConditions(t *testing.T) {
 		iterations := 100
 
 		// Writers
-		for i := range numGoroutines {
+		for numGoroutineIndex := range numGoroutines {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
-				for j := range iterations {
-					key := uint32(id*iterations + j)
+				for iterationIndex := range iterations {
+					key := uint32(id*iterations + iterationIndex)
 					data := TestData{
 						ID:    key,
-						Name:  fmt.Sprintf("item_%d_%d", id, j),
-						Value: int64(id + j),
+						Name:  fmt.Sprintf("item_%d_%d", id, iterationIndex),
+						Value: int64(id + iterationIndex),
 					}
 					sm.Add(key, data)
 				}
-			}(i)
+			}(numGoroutineIndex)
 		}
 
 		// Readers
-		for i := 0; i < numGoroutines/2; i++ {
+		for iteration := 0; iteration < numGoroutines/2; iteration++ {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
-				for j := 0; j < iterations*2; j++ {
-					key := uint32(j % (numGoroutines * iterations))
+				for iteration2 := 0; iteration2 < iterations*2; iteration2++ {
+					key := uint32(iteration2 % (numGoroutines * iterations))
 					_ = sm.GetVal(key)
 					_ = sm.Check(key)
 				}
-			}(i)
+			}(iteration)
 		}
 
 		// Deleters
-		for i := 0; i < numGoroutines/4; i++ {
+		for iteration3 := 0; iteration3 < numGoroutines/4; iteration3++ {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
-				for j := range iterations {
-					key := uint32((id + j) % (numGoroutines * iterations))
+				for iterationIndex2 := range iterations {
+					key := uint32((id + iterationIndex2) % (numGoroutines * iterations))
 					sm.Delete(key)
 				}
-			}(i)
+			}(iteration3)
 		}
 
 		wg.Wait()
@@ -502,36 +502,36 @@ func TestSyncMapUintRaceConditions(t *testing.T) {
 		sm := NewSyncMapUint[TestData](50)
 
 		// Pre-populate with some data
-		for i := range uint32(50) {
-			sm.Add(i, TestData{ID: i, Name: "initial", Value: 0})
+		for iteration4 := range uint32(50) {
+			sm.Add(iteration4, TestData{ID: iteration4, Name: "initial", Value: 0})
 		}
 
 		var wg sync.WaitGroup
 		var updates int64
 
 		// Multiple updaters
-		for i := range 20 {
+		for iteration5 := range 20 {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
-				for j := range 100 {
-					key := uint32(j % 50)
+				for iteration6 := range 100 {
+					key := uint32(iteration6 % 50)
 					data := TestData{
 						ID:    key,
-						Name:  fmt.Sprintf("updated_by_%d_%d", id, j),
-						Value: int64(id*1000 + j),
+						Name:  fmt.Sprintf("updated_by_%d_%d", id, iteration6),
+						Value: int64(id*1000 + iteration6),
 					}
 					sm.UpdateVal(key, data)
 					atomic.AddInt64(&updates, 1)
 				}
-			}(i)
+			}(iteration5)
 		}
 
 		// Concurrent readers
 		for range 10 {
 			wg.Go(func() {
-				for j := range 200 {
-					key := uint32(j % 50)
+				for iteration7 := range 200 {
+					key := uint32(iteration7 % 50)
 					data := sm.GetVal(key)
 					_ = data.Name // Use the data
 				}
@@ -546,14 +546,14 @@ func TestSyncMapUintRaceConditions(t *testing.T) {
 		sm := NewSyncMapUint[TestData](100)
 
 		// Pre-populate
-		for i := range uint32(100) {
-			sm.Add(i, TestData{ID: i, Name: fmt.Sprintf("item_%d", i), Value: int64(i)})
+		for iteration8 := range uint32(100) {
+			sm.Add(iteration8, TestData{ID: iteration8, Name: fmt.Sprintf("item_%d", iteration8), Value: int64(iteration8)})
 		}
 
 		var wg sync.WaitGroup
 
 		// Multiple GetMap calls
-		for i := range 20 {
+		for iteration9 := range 20 {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
@@ -564,20 +564,20 @@ func TestSyncMapUintRaceConditions(t *testing.T) {
 						t.Errorf("Map copy size unexpected: %d", len(mapCopy))
 					}
 				}
-			}(i)
+			}(iteration9)
 		}
 
 		// Concurrent modifications
-		for i := range 10 {
+		for iteration10 := range 10 {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
-				for j := range 25 {
-					key := uint32(100 + id*25 + j)
+				for iteration11 := range 25 {
+					key := uint32(100 + id*25 + iteration11)
 					sm.Add(key, TestData{ID: key, Name: "new_item", Value: int64(key)})
 					sm.Delete(key)
 				}
-			}(i)
+			}(iteration10)
 		}
 
 		wg.Wait()
@@ -590,8 +590,8 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 		sm := NewSyncMapUint[TestData](50)
 
 		// Pre-populate
-		for i := range uint32(50) {
-			sm.Add(i, TestData{ID: i, Name: fmt.Sprintf("item_%d", i), Value: int64(i)})
+		for iteration := range uint32(50) {
+			sm.Add(iteration, TestData{ID: iteration, Name: fmt.Sprintf("item_%d", iteration), Value: int64(iteration)})
 		}
 
 		var wg sync.WaitGroup
@@ -610,15 +610,15 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 		}
 
 		// Concurrent modifications
-		for i := range 5 {
+		for iteration2 := range 5 {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
-				for j := range 10 {
-					key := uint32(50 + id*10 + j)
+				for iteration3 := range 10 {
+					key := uint32(50 + id*10 + iteration3)
 					sm.Add(key, TestData{ID: key, Name: "concurrent", Value: int64(key)})
 				}
-			}(i)
+			}(iteration2)
 		}
 
 		wg.Wait()
@@ -629,14 +629,14 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 		sm := NewSyncMapUint[TestData](100)
 
 		// Pre-populate
-		for i := range uint32(100) {
-			sm.Add(i, TestData{ID: i, Name: fmt.Sprintf("item_%d", i), Value: int64(i % 10)})
+		for iteration4 := range uint32(100) {
+			sm.Add(iteration4, TestData{ID: iteration4, Name: fmt.Sprintf("item_%d", iteration4), Value: int64(iteration4 % 10)})
 		}
 
 		var wg sync.WaitGroup
 
 		// Multiple DeleteIf operations
-		for i := range 5 {
+		for iteration5 := range 5 {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
@@ -645,14 +645,14 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 				sm.DeleteIf(func(key uint32, data TestData) bool {
 					return data.Value == int64(id)
 				})
-			}(i)
+			}(iteration5)
 		}
 
 		// Concurrent readers
 		for range 10 {
 			wg.Go(func() {
-				for j := range 50 {
-					key := uint32(j % 100)
+				for iteration6 := range 50 {
+					key := uint32(iteration6 % 100)
 					_ = sm.Check(key)
 				}
 			})
@@ -669,20 +669,20 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 		sm := NewSyncMapUint[TestData](100)
 
 		// Pre-populate
-		for i := range uint32(100) {
-			sm.Add(i, TestData{ID: i, Name: fmt.Sprintf("item_%d", i), Value: int64(i % 20)})
+		for iteration7 := range uint32(100) {
+			sm.Add(iteration7, TestData{ID: iteration7, Name: fmt.Sprintf("item_%d", iteration7), Value: int64(iteration7 % 20)})
 		}
 
 		var wg sync.WaitGroup
 		var foundCount int64
 
 		// Multiple FindFirst operations
-		for i := range 20 {
+		for iteration8 := range 20 {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
-				for j := range 50 {
-					searchValue := int64(j % 20)
+				for iteration9 := range 50 {
+					searchValue := int64(iteration9 % 20)
 					_, _, found := sm.FindFirst(func(key uint32, data TestData) bool {
 						return data.Value == searchValue
 					})
@@ -690,19 +690,19 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 						atomic.AddInt64(&foundCount, 1)
 					}
 				}
-			}(i)
+			}(iteration8)
 		}
 
 		// Concurrent modifications
-		for i := range 5 {
+		for iteration10 := range 5 {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
-				for j := range 20 {
-					key := uint32(100 + id*20 + j)
-					sm.Add(key, TestData{ID: key, Name: "new", Value: int64(j % 5)})
+				for iteration11 := range 20 {
+					key := uint32(100 + id*20 + iteration11)
+					sm.Add(key, TestData{ID: key, Name: "new", Value: int64(iteration11 % 5)})
 				}
-			}(i)
+			}(iteration10)
 		}
 
 		wg.Wait()
@@ -713,20 +713,20 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 		sm := NewSyncMapUint[TestData](50)
 
 		// Pre-populate
-		for i := range uint32(50) {
-			sm.Add(i, TestData{ID: i, Name: fmt.Sprintf("special_%d", i%5), Value: int64(i)})
+		for iteration12 := range uint32(50) {
+			sm.Add(iteration12, TestData{ID: iteration12, Name: fmt.Sprintf("special_%d", iteration12%5), Value: int64(iteration12)})
 		}
 
 		var wg sync.WaitGroup
 		var existsCount int64
 
 		// Multiple Exists operations
-		for i := range 15 {
+		for iteration13 := range 15 {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
-				for j := range 100 {
-					searchName := fmt.Sprintf("special_%d", j%5)
+				for iteration14 := range 100 {
+					searchName := fmt.Sprintf("special_%d", iteration14%5)
 					exists := sm.Exists(func(key uint32, data TestData) bool {
 						return data.Name == searchName
 					})
@@ -734,19 +734,19 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 						atomic.AddInt64(&existsCount, 1)
 					}
 				}
-			}(i)
+			}(iteration13)
 		}
 
 		// Concurrent deletions
-		for i := range 5 {
+		for iteration15 := range 5 {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
-				for j := range 10 {
-					key := uint32(id*10 + j)
+				for iteration16 := range 10 {
+					key := uint32(id*10 + iteration16)
 					sm.Delete(key)
 				}
-			}(i)
+			}(iteration15)
 		}
 
 		wg.Wait()
@@ -766,7 +766,7 @@ func TestSyncMapUintStress(t *testing.T) {
 	duration := 5 * time.Second
 
 	// High-volume readers
-	for i := range 20 {
+	for iteration := range 20 {
 		wg.Add(1)
 		go func(workerID int) {
 			defer wg.Done()
@@ -791,11 +791,11 @@ func TestSyncMapUintStress(t *testing.T) {
 			}
 
 			t.Logf("Reader %d completed %d operations", workerID, operations)
-		}(i)
+		}(iteration)
 	}
 
 	// High-volume writers
-	for i := range 10 {
+	for iteration2 := range 10 {
 		wg.Add(1)
 		go func(workerID int) {
 			defer wg.Done()
@@ -822,7 +822,7 @@ func TestSyncMapUintStress(t *testing.T) {
 			}
 
 			t.Logf("Writer %d completed %d operations", workerID, operations)
-		}(i)
+		}(iteration2)
 	}
 
 	wg.Wait()
@@ -833,8 +833,8 @@ func BenchmarkSyncMapUintConcurrency(b *testing.B) {
 	sm := NewSyncMapUint[TestData](1000)
 
 	// Pre-populate
-	for i := range uint32(1000) {
-		sm.Add(i, TestData{ID: i, Name: fmt.Sprintf("bench_%d", i), Value: int64(i)})
+	for iteration := range uint32(1000) {
+		sm.Add(iteration, TestData{ID: iteration, Name: fmt.Sprintf("bench_%d", iteration), Value: int64(iteration)})
 	}
 
 	b.RunParallel(func(pb *testing.PB) {

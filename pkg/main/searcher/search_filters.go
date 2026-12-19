@@ -184,8 +184,8 @@ func resolutionFromCategory(category string, supportedCategories []string) strin
 	case "2040", "5040":
 		// Only map HD to 1080p when we know the indexer distinguishes UHD;
 		// if the indexer has no UHD category, HD could mean anything ≥720p.
-		for i := range supportedCategories {
-			if supportedCategories[i] == "2045" || supportedCategories[i] == "5045" {
+		for supportedCategoryIndex := range supportedCategories {
+			if supportedCategories[supportedCategoryIndex] == "2045" || supportedCategories[supportedCategoryIndex] == "5045" {
 				return "1080p"
 			}
 		}
@@ -476,8 +476,8 @@ func (s *ConfigSearcher) filterRegexNzbs(
 	if regexcfg.RequiredLen >= 1 {
 		var bl bool
 
-		for idx := range regexcfg.Required {
-			if database.RegexGetMatchesFind(regexcfg.Required[idx], entry.NZB.Title, 1) {
+		for requiredIndex := range regexcfg.Required {
+			if database.RegexGetMatchesFind(regexcfg.Required[requiredIndex], entry.NZB.Title, 1) {
 				bl = true
 				break
 			}
@@ -501,11 +501,11 @@ func (s *ConfigSearcher) filterRegexNzbs(
 		}
 
 		bl := false
-		for idx := range entry.WantedAlternates {
-			if entry.WantedTitle != entry.WantedAlternates[idx].Str1 &&
+		for wantedAlternateIndex := range entry.WantedAlternates {
+			if entry.WantedTitle != entry.WantedAlternates[wantedAlternateIndex].Str1 &&
 				database.RegexGetMatchesFind(
 					regexcfg.Rejected[idxr],
-					entry.WantedAlternates[idx].Str1,
+					entry.WantedAlternates[wantedAlternateIndex].Str1,
 					1,
 				) {
 				bl = true
@@ -774,8 +774,8 @@ func (s *ConfigSearcher) checktitle(
 
 	// Optimized: Removed redundant bounds check (idx >= len is never true in range loop)
 	// and use pointer to avoid copying struct on each iteration
-	for idx := range entry.WantedAlternates {
-		alt := &entry.WantedAlternates[idx]
+	for wantedAlternateIndex := range entry.WantedAlternates {
+		alt := &entry.WantedAlternates[wantedAlternateIndex]
 		if alt.Str1 == "" {
 			continue
 		}
@@ -879,8 +879,8 @@ func (s *ConfigSearcher) checkEpisodeFormat(
 	// season may be stored unpadded ("1"); requiring the episode prefix right
 	// after the season keeps season 1 from matching S10/S11.
 	season := sourceentry.NZB.Season
-	if !logger.HasPrefixI(identifier, sprefix+season+eprefix) &&
-		!logger.HasPrefixI(identifier, sprefix+"0"+season+eprefix) {
+	if !logger.HasPrefixI(identifier, logger.JoinStrings(sprefix, season, eprefix)) &&
+		!logger.HasPrefixI(identifier, logger.JoinStrings(sprefix, "0", season, eprefix)) {
 		s.logdenied1StrNo("unwanted Season", entry, &sourceentry.Info)
 
 		return true
@@ -895,8 +895,8 @@ func (s *ConfigSearcher) checkEpisodeFormat(
 
 	// Check episode suffixes with all prefix combinations
 	// episodePrefixes = {"", " ", "0", " 0"}
-	for i := range episodePrefixes {
-		suffix := eprefix + episodePrefixes[i] + episode
+	for episodePrefixeIndex := range episodePrefixes {
+		suffix := logger.JoinStrings(eprefix, episodePrefixes[episodePrefixeIndex], episode)
 		if logger.HasSuffixI(identifier, suffix) {
 			return false
 		}
@@ -904,11 +904,11 @@ func (s *ConfigSearcher) checkEpisodeFormat(
 
 	// Multi-episode identifiers (S01E05E06, S01E05-E06): the wanted episode
 	// followed by a separator anywhere in the identifier.
-	for i := range episodePrefixes {
-		base := eprefix + episodePrefixes[i] + episode
-		if logger.ContainsI(identifier, base+eprefix) ||
-			logger.ContainsI(identifier, base+logger.StrSpace) ||
-			logger.ContainsI(identifier, base+logger.StrDash) {
+	for episodePrefixeIndex2 := range episodePrefixes {
+		base := logger.JoinStrings(eprefix, episodePrefixes[episodePrefixeIndex2], episode)
+		if logger.ContainsI(identifier, logger.JoinStrings(base, eprefix)) ||
+			logger.ContainsI(identifier, logger.JoinStrings(base, logger.StrSpace)) ||
+			logger.ContainsI(identifier, logger.JoinStrings(base, logger.StrDash)) {
 			return false
 		}
 	}
@@ -994,8 +994,8 @@ func titleToWordSet(title string) []string {
 // isWordSetRedundant checks if the given word set is a subset or superset
 // of any already-searched word set. If so, the search would be redundant.
 func isWordSetRedundant(words []string, searchedSets [][]string) bool {
-	for i := range searchedSets {
-		if isSubsetOrSuperset(words, searchedSets[i]) {
+	for searchedSetIndex := range searchedSets {
+		if isSubsetOrSuperset(words, searchedSets[searchedSetIndex]) {
 			return true
 		}
 	}
@@ -1013,12 +1013,12 @@ func isSubsetOrSuperset(a, b []string) bool {
 // Both must be sorted ascending.
 func sortedIsSubset(sub, super []string) bool {
 	j := 0
-	for i := range sub {
-		for j < len(super) && super[j] < sub[i] {
+	for subIndex := range sub {
+		for j < len(super) && super[j] < sub[subIndex] {
 			j++
 		}
 
-		if j >= len(super) || super[j] != sub[i] {
+		if j >= len(super) || super[j] != sub[subIndex] {
 			return false
 		}
 	}

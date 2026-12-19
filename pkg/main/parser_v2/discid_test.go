@@ -10,8 +10,8 @@ func discIDReferenceTracks(disc int) []discIDTrack {
 	sectors := []int64{15213, 16951, 14278, 16822, 17075, 14973}
 
 	out := make([]discIDTrack, len(sectors))
-	for i, s := range sectors {
-		out[i] = discIDTrack{discNum: disc, trackNum: i + 1, sectors: s}
+	for sectorIndex := range sectors {
+		out[sectorIndex] = discIDTrack{discNum: disc, trackNum: sectorIndex + 1, sectors: sectors[sectorIndex]}
 	}
 
 	return out

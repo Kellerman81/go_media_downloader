@@ -5,7 +5,7 @@ import "testing"
 // TestSearchName: the whole number as releases write it; suffixes and
 // halves are left to the release check, negatives search the series.
 func TestSearchName(t *testing.T) {
-	for _, tc := range [][4]string{
+	tcList := [][4]string{
 		{"Saga", "12", "issue", "Saga 012"},
 		{"Batman", "0", "issue", "Batman 000"},
 		{"Wolverine", "1MU", "issue", "Wolverine 001"},
@@ -15,9 +15,12 @@ func TestSearchName(t *testing.T) {
 		{"Berserk", "350.5", "chapter", "Berserk 350.5"},
 		{"Watchmen", "", "", "Watchmen"},
 		{"", "1", "issue", ""},
-	} {
+	}
+	for tcIndex := range tcList {
+		tc := &tcList[tcIndex]
+
 		if got := SearchName(tc[0], tc[1], tc[2]); got != tc[3] {
-			t.Errorf("%v: %q", tc, got)
+			t.Errorf("%v: %q", *tc, got)
 		}
 	}
 }

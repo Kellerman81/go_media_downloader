@@ -283,7 +283,8 @@ func (s *Scraper) warnIfMultipleFacetFilters() {
 
 	var configured []string
 
-	for _, f := range fields {
+	for fieldIndex := range fields {
+		f := fields[fieldIndex]
 		if f.value != "" {
 			configured = append(configured, f.name)
 		}
@@ -293,7 +294,7 @@ func (s *Scraper) warnIfMultipleFacetFilters() {
 		logger.Logtype(logger.StatusWarning, 0).
 			Str("site", s.config.SiteName).
 			Str("used", configured[0]).
-			Str("ignored", logger.JoinStringsSep(configured[1:], ", ")).
+			Str("ignored", logger.JoinStringsSepSkipEmpty(configured[1:], ", ")).
 			Msg("Multiple Algolia facet filter fields configured; only the first is applied")
 	}
 }
@@ -354,7 +355,7 @@ func (s *Scraper) buildRequestBody(page int) string {
 	)
 
 	if facetFilter != "" {
-		params += "&facetFilters=" + facetFilter
+		params = logger.JoinStrings(params, "&facetFilters=", facetFilter)
 	}
 
 	return fmt.Sprintf(
@@ -407,7 +408,7 @@ func (s *Scraper) query(ctx context.Context, requestBody string) ([]AlgoliaHit, 
 	req.Header.Set("Accept", "application/json")
 	base.SetUserAgent(req, "")
 	// req.Header.Set("Origin", s.config.SiteURL)
-	req.Header.Set("Referer", s.config.SiteURL+"/")
+	req.Header.Set("Referer", logger.JoinStrings(s.config.SiteURL, "/"))
 	// req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("x-algolia-api-key", s.apiKey)
 	req.Header.Set("x-algolia-application-id", s.applicationID)
@@ -453,11 +454,13 @@ func joinActorNames(actors []ActorInfo) string {
 	}
 
 	names := make([]string, len(actors))
-	for i, actor := range actors {
-		names[i] = actor.Name
+	for actorIndex := range actors {
+		actor := &actors[actorIndex]
+
+		names[actorIndex] = actor.Name
 	}
 
-	return logger.JoinStringsSep(names, ", ")
+	return logger.JoinStringsSepSkipEmpty(names, ", ")
 }
 
 // joinCategoryNames concatenates category names into a comma-separated string.
@@ -473,11 +476,13 @@ func joinCategoryNames(categories []CategoryInfo) string {
 	}
 
 	names := make([]string, len(categories))
-	for i, category := range categories {
-		names[i] = category.Name
+	for categoryIndex := range categories {
+		category := &categories[categoryIndex]
+
+		names[categoryIndex] = category.Name
 	}
 
-	return logger.JoinStringsSep(names, ", ")
+	return logger.JoinStringsSepSkipEmpty(names, ", ")
 }
 
 // createEpisode creates or updates an episode in the database.
@@ -671,11 +676,11 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 		}
 
 		dbFailures := 0
-		for i := range hits {
-			if err := s.createEpisode(ctx, &hits[i]); err != nil {
+		for hitIndex := range hits {
+			if err := s.createEpisode(ctx, &hits[hitIndex]); err != nil {
 				logger.Logtype(logger.StatusError, 0).
 					Err(err).
-					Str("title", hits[i].Title).
+					Str("title", hits[hitIndex].Title).
 					Msg("Failed to create episode")
 
 				if errors.Is(err, errDBWrite) {
@@ -734,9 +739,12 @@ const plotBackfillBatch = 50
 // scraper_id in one request. Failures are logged; they never fail the run.
 func (s *Scraper) backfillPlots(ctx context.Context) {
 	ids := database.GetrowsN[string](false, plotBackfillBatch,
-		`SELECT scraper_id FROM dbserie_episodes
+		logger.JoinStrings(
+			`SELECT scraper_id FROM dbserie_episodes
 		WHERE dbserie_id = ? AND COALESCE(overview, '') = '' AND COALESCE(scraper_id, '') <> ''
-		ORDER BY id DESC LIMIT `+strconv.Itoa(plotBackfillBatch), &s.dbserieID)
+		ORDER BY id DESC LIMIT `,
+			strconv.Itoa(plotBackfillBatch),
+		), &s.dbserieID)
 	if len(ids) == 0 || ctx.Err() != nil {
 		return
 	}
@@ -758,16 +766,16 @@ func (s *Scraper) backfillPlots(ctx context.Context) {
 
 	filled := 0
 
-	for i := range hits {
-		if hits[i].Description == "" || hits[i].ClipID == 0 {
+	for hitIndex := range hits {
+		if hits[hitIndex].Description == "" || hits[hitIndex].ClipID == 0 {
 			continue
 		}
 
-		clipID := strconv.Itoa(hits[i].ClipID)
+		clipID := strconv.Itoa(hits[hitIndex].ClipID)
 		if err := database.ExecNErr(
 			`UPDATE dbserie_episodes SET overview = ?, updated_at = CURRENT_TIMESTAMP
 			WHERE dbserie_id = ? AND scraper_id = ? AND COALESCE(overview, '') = ''`,
-			&hits[i].Description, &s.dbserieID, &clipID,
+			&hits[hitIndex].Description, &s.dbserieID, &clipID,
 		); err == nil {
 			filled++
 		}
@@ -785,9 +793,10 @@ func (s *Scraper) backfillPlots(ctx context.Context) {
 // would return the newest clips instead.
 func plotBackfillRequestBody(ids []string) string {
 	filters := make([]string, 0, len(ids))
-	for _, id := range ids {
+	for idIndex := range ids {
+		id := ids[idIndex]
 		if n, err := strconv.Atoi(id); err == nil && n > 0 {
-			filters = append(filters, "clip_id="+strconv.Itoa(n))
+			filters = append(filters, logger.JoinStrings("clip_id=", strconv.Itoa(n)))
 		}
 	}
 
@@ -798,7 +807,7 @@ func plotBackfillRequestBody(ids []string) string {
 	params := fmt.Sprintf(
 		"query=&hitsPerPage=%d&filters=%s",
 		len(filters),
-		url.QueryEscape(strings.Join(filters, " OR ")),
+		url.QueryEscape(logger.JoinStringsSep(filters, " OR ")),
 	)
 
 	return fmt.Sprintf(

@@ -4,7 +4,7 @@ import "testing"
 
 // TestParseName: number, unit, year and title of comic and manga names.
 func TestParseName(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		in    string
 		title string
 		num   string
@@ -38,7 +38,9 @@ func TestParseName(t *testing.T) {
 		{"Batman 001 2016.cbz", "Batman", "1", "issue", 2016},
 		{"100 Bullets 050 (2004).cbz", "100 Bullets", "50", "issue", 2004},
 		{"Batman Annual 001 (2017).cbz", "Batman Annual", "1", "issue", 2017},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		n := ParseName(tc.in)
 		if n.Title != tc.title || n.Number != tc.num || n.Unit != tc.unit || n.Year != tc.year {
 			t.Errorf("%q: %+v", tc.in, n)

@@ -6,6 +6,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/games"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -43,20 +44,22 @@ func renderPictureStats(groups []database.PictureGroupStat) gomponents.Node {
 
 	body := make([]gomponents.Node, 0, len(groups))
 
-	for _, g := range groups {
+	for groupIndex := range groups {
+		g := groups[groupIndex]
 		dates := "–"
 		if g.Oldest != "" {
-			dates = g.Oldest + " – " + g.Newest
+			dates = logger.JoinStrings(g.Oldest, " – ", g.Newest)
 		}
 
 		top := func(column, title string) gomponents.Node {
-			vals := database.PictureTopValues(g.Group, column, 5)
+			vals := database.PictureTopValues(&g.Group, column, new(5))
 			if len(vals) == 0 {
 				return nil
 			}
 
 			rows := make([]gomponents.Node, 0, len(vals))
-			for _, v := range vals {
+			for valIndex := range vals {
+				v := vals[valIndex]
 				rows = append(rows, html.Tr(
 					html.Td(gomponents.Text(v.Value)),
 					html.Td(html.Class("text-end"), gomponents.Text(strconv.Itoa(v.Count))),
@@ -75,7 +78,7 @@ func renderPictureStats(groups []database.PictureGroupStat) gomponents.Node {
 		}
 
 		body = append(body,
-			html.H6(html.Class("fw-semibold mt-2"), gomponents.Text("picture_"+g.Group)),
+			html.H6(html.Class("fw-semibold mt-2"), gomponents.Text(logger.JoinStrings("picture_", g.Group))),
 			html.Div(html.Class("row"),
 				statFigure("Pictures", strconv.Itoa(g.Pictures)),
 				statFigure("Size", formatFileSize(g.Bytes)),
@@ -85,7 +88,7 @@ func renderPictureStats(groups []database.PictureGroupStat) gomponents.Node {
 				statFigure("Favorites", strconv.Itoa(g.Favorites)),
 				statFigure("Tagged", strconv.Itoa(g.Tagged)),
 				statFigure("Persons", strconv.Itoa(g.Persons)),
-				statFigure("AI analyzed", strconv.Itoa(g.Analyzed)+" / "+strconv.Itoa(g.Pictures)),
+				statFigure("AI analyzed", logger.JoinStrings(strconv.Itoa(g.Analyzed), " / ", strconv.Itoa(g.Pictures))),
 			),
 			html.Div(html.Class("row"), top("camera", "Cameras"), top("place", "Places")),
 		)
@@ -101,12 +104,14 @@ func renderGameStats(groups []database.GameGroupStat) gomponents.Node {
 
 	body := make([]gomponents.Node, 0, len(groups))
 
-	for _, g := range groups {
-		systems := database.GameSystemStats(g.Group)
+	for groupIndex := range groups {
+		g := groups[groupIndex]
+		systems := database.GameSystemStats(&g.Group)
 		rows := make([]gomponents.Node, 0, len(systems))
 		playable := 0
 
-		for _, s := range systems {
+		for systemIndex := range systems {
+			s := systems[systemIndex]
 			sys := games.SystemByID(s.System)
 
 			mark := gomponents.Node(
@@ -128,7 +133,7 @@ func renderGameStats(groups []database.GameGroupStat) gomponents.Node {
 		}
 
 		body = append(body,
-			html.H6(html.Class("fw-semibold mt-2"), gomponents.Text("game_"+g.Group)),
+			html.H6(html.Class("fw-semibold mt-2"), gomponents.Text(logger.JoinStrings("game_", g.Group))),
 			html.Div(html.Class("row"),
 				statFigure("Games", strconv.Itoa(g.Games)),
 				statFigure("Size", formatFileSize(g.Bytes)),

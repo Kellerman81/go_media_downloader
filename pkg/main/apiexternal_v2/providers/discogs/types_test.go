@@ -81,7 +81,8 @@ func TestParseVinylSidePosition(t *testing.T) {
 		{"", 0, 0, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		disc, track, ok := parseVinylSidePosition(tt.in)
 		if disc != tt.disc || track != tt.track || ok != tt.ok {
 			t.Errorf("parseVinylSidePosition(%q) = %d, %d, %t, want %d, %d, %t",
@@ -102,7 +103,8 @@ func TestCountDiscs(t *testing.T) {
 		{[]discogsFormat{{Name: "Vinyl", Qty: "0"}, {Name: "CD", Qty: "x"}}, 2},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := countDiscs(tt.formats); got != tt.want {
 			t.Errorf("countDiscs(%+v) = %d, want %d", tt.formats, got, tt.want)
 		}

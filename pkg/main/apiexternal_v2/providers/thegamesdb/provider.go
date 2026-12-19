@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // APIURL is TheGamesDB's API (tests replace it).
@@ -134,7 +136,7 @@ func (c *Client) call(
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
-		APIURL+path+"?"+params.Encode(),
+		logger.JoinStrings(APIURL, path, "?", params.Encode()),
 		nil,
 	)
 	if err != nil {
@@ -226,11 +228,11 @@ func (c *Client) SearchGames(ctx context.Context, name string, platforms []int) 
 
 	if len(platforms) > 0 {
 		ids := make([]string, len(platforms))
-		for i, p := range platforms {
-			ids[i] = strconv.Itoa(p)
+		for platformIndex := range platforms {
+			ids[platformIndex] = strconv.Itoa(platforms[platformIndex])
 		}
 
-		params.Set("filter[platform]", strings.Join(ids, ","))
+		params.Set("filter[platform]", logger.JoinStringsSep(ids, ","))
 	}
 
 	body, err := c.call(ctx, "/v1.1/Games/ByGameName", params, false)
@@ -251,15 +253,19 @@ func (c *Client) SearchGames(ctx context.Context, name string, platforms []int) 
 
 	out := make([]Game, 0, len(raw.Data.Games))
 
-	for _, g := range raw.Data.Games {
+	items := raw.Data.Games
+	for itemIndex := range items {
+		g := items[itemIndex]
 		game := Game{
 			ID: g.ID, Title: g.GameTitle, ReleaseDate: g.ReleaseDate, Platform: g.Platform,
 			Overview: g.Overview, Rating: g.Rating, Genres: g.Genres,
 		}
 
-		for _, art := range raw.Include.BoxArt.Data[strconv.FormatUint(uint64(g.ID), 10)] {
+		arts := raw.Include.BoxArt.Data[strconv.FormatUint(uint64(g.ID), 10)]
+		for artIndex := range arts {
+			art := arts[artIndex]
 			if art.Type == "boxart" && art.Side == "front" && base != "" {
-				game.BoxArt = base + art.Filename
+				game.BoxArt = logger.JoinStrings(base, art.Filename)
 
 				break
 			}

@@ -136,6 +136,21 @@ func TestLegacyImdbKeysStillLoad(t *testing.T) {
 	}
 }
 
+// TestUntaggedMediaKeysStillLoad: books, audiobooks and music were written
+// as [[media.Books]] etc. before they had toml tags.
+func TestUntaggedMediaKeysStillLoad(t *testing.T) {
+	var cfg MainConfig
+	if err := toml.Unmarshal([]byte(
+		"[[media.Books]]\nname = 'B'\n[[media.AudioBooks]]\nname = 'A'\n[[media.Music]]\nname = 'M'\n",
+	), &cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(cfg.Media.Books) != 1 || len(cfg.Media.AudioBooks) != 1 || len(cfg.Media.Music) != 1 {
+		t.Errorf("old media keys lost: %+v", cfg.Media)
+	}
+}
+
 func TestQualityIndexerLookups(t *testing.T) {
 	rgx := &RegexConfig{Name: "strict"}
 	q := &QualityConfig{Indexer: []QualityIndexerConfig{
@@ -156,7 +171,9 @@ func TestQualityIndexerLookups(t *testing.T) {
 		t.Error("matched indexer settings not returned")
 	}
 
-	for _, i := range []*IndexersConfig{missing, nil} {
+	items := []*IndexersConfig{missing, nil}
+	for itemIndex := range items {
+		i := items[itemIndex]
 		if q.QualityIndexerByQualityAndTemplate(i) != -1 ||
 			q.QualityIndexerByQualityAndTemplateCheckRegex(i) != nil ||
 			q.QualityIndexerByQualityAndTemplateCheckTitle(i) ||
@@ -168,7 +185,7 @@ func TestQualityIndexerLookups(t *testing.T) {
 
 // TestTitleRegionAllowed: empty allows all, UK matches IMDb's and Trakt's GB.
 func TestTitleRegionAllowed(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		langs  []string
 		region string
 		want   bool
@@ -179,13 +196,54 @@ func TestTitleRegionAllowed(t *testing.T) {
 		{[]string{"US", "UK"}, "us", true},
 		{[]string{"US", "UK"}, "DE", false},
 		{[]string{"GB"}, "UK", false},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		c := &MediaTypeConfig{
 			MetadataTitleLanguages:    tc.langs,
 			MetadataTitleLanguagesLen: len(tc.langs),
 		}
 		if got := c.TitleRegionAllowed(tc.region); got != tc.want {
 			t.Errorf("%v %q: %v", tc.langs, tc.region, got)
+		}
+	}
+}
+
+func TestQualityIndexerUsedBy(t *testing.T) {
+	for _, c := range []struct {
+		mode              string
+		manual, scheduled bool
+	}{
+		{"", true, true},
+		{"all", true, true},
+		{"manual", true, false},
+		{"Manual", true, false},
+		{"automatic", false, true},
+		{"off", false, false},
+	} {
+		q := QualityIndexerConfig{SearchMode: c.mode}
+		if q.UsedBy(false) != c.manual || q.UsedBy(true) != c.scheduled {
+			t.Errorf("%q: manual %v scheduled %v, want %v %v",
+				c.mode, q.UsedBy(false), q.UsedBy(true), c.manual, c.scheduled)
+		}
+	}
+}
+
+func TestIndexersSearchable(t *testing.T) {
+	for _, c := range []struct {
+		typ         string
+		search, rss bool
+	}{
+		{"newznab", true, true},
+		{"Torznab", true, true},
+		{"torrent", true, true},
+		{"torrentrss", false, true},
+		{"", false, false},
+		{"other", false, false},
+	} {
+		i := IndexersConfig{IndexerType: c.typ}
+		if i.Searchable(false) != c.search || i.Searchable(true) != c.rss {
+			t.Errorf("%q: search %v rss %v, want %v %v", c.typ, i.Searchable(false), i.Searchable(true), c.search, c.rss)
 		}
 	}
 }

@@ -100,18 +100,18 @@ func (u *Comic) GetComicByIDP(id *uint) error {
 
 // FindDbcomic is the comic of a series and number (number "" a comic without
 // one); 0 none. The series is compared by its slug.
-func FindDbcomic(seriesSlug, number string) uint {
+func FindDbcomic(seriesSlug, number *string) uint {
 	return Getdatarow[uint](
 		false,
 		"select id from dbcomics where slug = ? and number = ? order by id limit 1",
-		&seriesSlug,
-		&number,
+		seriesSlug,
+		number,
 	)
 }
 
 // FindDbcomicByComicvine is the comic of a Comic Vine issue id; 0 none.
-func FindDbcomicByComicvine(issueID string) uint {
-	if issueID == "" {
+func FindDbcomicByComicvine(issueID *string) uint {
+	if issueID == nil || *issueID == "" {
 		return 0
 	}
 
@@ -123,11 +123,11 @@ func FindDbcomicByComicvine(issueID string) uint {
 }
 
 // FindDbcomicByTitle is a comic of the title (or alternate title) slug; 0 none.
-func FindDbcomicByTitle(slug string) uint {
+func FindDbcomicByTitle(slug *string) uint {
 	if id := Getdatarow[uint](
 		false,
 		"select id from dbcomics where slug = ? order by id limit 1",
-		&slug,
+		slug,
 	); id != 0 {
 		return id
 	}
@@ -135,7 +135,7 @@ func FindDbcomicByTitle(slug string) uint {
 	return Getdatarow[uint](
 		false,
 		"select dbcomic_id from dbcomic_titles where slug = ? order by id limit 1",
-		&slug,
+		slug,
 	)
 }
 

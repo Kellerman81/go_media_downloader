@@ -39,8 +39,8 @@ func normalizeKey(s string) string {
 	// Fast path: scan for any uppercase ASCII or non-ASCII byte.
 	// Slugs and already-normalised strings skip the pool entirely.
 	needsConversion := false
-	for i := range len(s) {
-		c := s[i]
+	for iteration := range len(s) {
+		c := s[iteration]
 		if c >= 'A' && c <= 'Z' || c >= 0x80 {
 			needsConversion = true
 			break
@@ -55,8 +55,8 @@ func normalizeKey(s string) string {
 	bufPtr := normKeyPool.Get().(*[]byte)
 	buf := (*bufPtr)[:0]
 
-	for i := 0; i < len(s); i++ {
-		c := s[i]
+	for byteOffset := 0; byteOffset < len(s); byteOffset++ {
+		c := s[byteOffset]
 		if c < 0x80 {
 			if c >= 'A' && c <= 'Z' {
 				buf = append(buf, c+32)
@@ -66,7 +66,7 @@ func normalizeKey(s string) string {
 		} else {
 			// Non-ASCII: decode rune, lowercase, re-encode without allocating
 			// an intermediate string.
-			r, size := utf8.DecodeRuneInString(s[i:])
+			r, size := utf8.DecodeRuneInString(s[byteOffset:])
 
 			var tmp [utf8.UTFMax]byte
 
@@ -74,7 +74,7 @@ func normalizeKey(s string) string {
 
 			buf = append(buf, tmp[:n]...)
 
-			i += size - 1
+			byteOffset += size - 1
 		}
 	}
 
@@ -135,8 +135,8 @@ func appendUint(buf []byte, n uint) []byte {
 	buf = append(buf, make([]byte, digits)...)
 
 	// Write digits from right to left
-	for i := digits - 1; i >= 0; i-- {
-		buf[start+i] = byte('0' + n%10)
+	for iteration := digits - 1; iteration >= 0; iteration-- {
+		buf[start+iteration] = byte('0' + n%10)
 
 		n /= 10
 	}
@@ -246,9 +246,9 @@ func buildIndexThreeStringByStr3(
 ) map[string]*syncops.DbstaticThreeStringTwoInt {
 	index := make(map[string]*syncops.DbstaticThreeStringTwoInt, len(arr))
 
-	for i := range arr {
-		if arr[i].Str3 != "" {
-			index[normalizeKey(arr[i].Str3)] = &arr[i]
+	for elementIndex := range arr {
+		if arr[elementIndex].Str3 != "" {
+			index[normalizeKey(arr[elementIndex].Str3)] = &arr[elementIndex]
 		}
 	}
 
@@ -261,8 +261,8 @@ func buildIndexThreeStringByNum2(
 ) map[uint]*syncops.DbstaticThreeStringTwoInt {
 	index := make(map[uint]*syncops.DbstaticThreeStringTwoInt, len(arr))
 
-	for i := range arr {
-		index[arr[i].Num2] = &arr[i]
+	for elementIndex := range arr {
+		index[arr[elementIndex].Num2] = &arr[elementIndex]
 	}
 
 	return index
@@ -273,13 +273,13 @@ func buildIndexTwoStringByStr1(
 	arr []syncops.DbstaticTwoStringOneInt,
 ) map[string][]*syncops.DbstaticTwoStringOneInt {
 	counts := make(map[string]int, len(arr)*2)
-	for i := range arr {
-		if arr[i].Str1 != "" {
-			counts[normalizeKey(arr[i].Str1)]++
+	for elementIndex := range arr {
+		if arr[elementIndex].Str1 != "" {
+			counts[normalizeKey(arr[elementIndex].Str1)]++
 		}
 
-		if arr[i].Str2 != "" {
-			counts[normalizeKey(arr[i].Str2)]++
+		if arr[elementIndex].Str2 != "" {
+			counts[normalizeKey(arr[elementIndex].Str2)]++
 		}
 	}
 
@@ -292,23 +292,23 @@ func buildIndexTwoStringByStr1(
 	index := make(map[string][]*syncops.DbstaticTwoStringOneInt, len(counts))
 
 	pos := 0
-	for k, n := range counts {
-		index[k] = slab[pos : pos : pos+n]
+	for countKey, n := range counts {
+		index[countKey] = slab[pos : pos : pos+n]
 
 		pos += n
 	}
 
-	for i := range arr {
-		if arr[i].Str1 != "" {
-			key := normalizeKey(arr[i].Str1)
+	for elementIndex2 := range arr {
+		if arr[elementIndex2].Str1 != "" {
+			key := normalizeKey(arr[elementIndex2].Str1)
 
-			index[key] = append(index[key], &arr[i])
+			index[key] = append(index[key], &arr[elementIndex2])
 		}
 
-		if arr[i].Str2 != "" {
-			key := normalizeKey(arr[i].Str2)
+		if arr[elementIndex2].Str2 != "" {
+			key := normalizeKey(arr[elementIndex2].Str2)
 
-			index[key] = append(index[key], &arr[i])
+			index[key] = append(index[key], &arr[elementIndex2])
 		}
 	}
 
@@ -329,8 +329,8 @@ func hashKey(s string) uint64 {
 	h := uint64(offset64)
 
 	s = strings.TrimSpace(s)
-	for i := 0; i < len(s); i++ {
-		c := s[i]
+	for byteOffset := 0; byteOffset < len(s); byteOffset++ {
+		c := s[byteOffset]
 		if c < 0x80 {
 			if c >= 'A' && c <= 'Z' {
 				c += 32
@@ -341,16 +341,17 @@ func hashKey(s string) uint64 {
 			continue
 		}
 
-		r, size := utf8.DecodeRuneInString(s[i:])
+		r, size := utf8.DecodeRuneInString(s[byteOffset:])
 
 		var tmp [utf8.UTFMax]byte
 
 		n := utf8.EncodeRune(tmp[:], unicode.ToLower(r))
-		for _, b := range tmp[:n] {
-			h = (h ^ uint64(b)) * prime64
+		bList := tmp[:n]
+		for bIndex := range bList {
+			h = (h ^ uint64(bList[bIndex])) * prime64
 		}
 
-		i += size - 1
+		byteOffset += size - 1
 	}
 
 	return h
@@ -360,9 +361,9 @@ func hashKey(s string) uint64 {
 func buildIndexStringSet(arr []string) map[uint64]struct{} {
 	index := make(map[uint64]struct{}, len(arr))
 
-	for i := range arr {
-		if arr[i] != "" {
-			index[hashKey(arr[i])] = struct{}{}
+	for elementIndex := range arr {
+		if arr[elementIndex] != "" {
+			index[hashKey(arr[elementIndex])] = struct{}{}
 		}
 	}
 

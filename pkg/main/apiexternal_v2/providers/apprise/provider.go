@@ -45,7 +45,7 @@ func NewProvider(host string, port int, token string, urls []string, useSSL bool
 
 	baseURL := fmt.Sprintf("%s://%s:%d", scheme, hostOnly, port)
 	if subPath = strings.Trim(subPath, "/"); subPath != "" {
-		baseURL += "/" + subPath
+		baseURL = logger.JoinStrings(baseURL, "/", subPath)
 	}
 
 	config := base.ClientConfig{
@@ -140,7 +140,7 @@ func (p *Provider) SendNotification(
 	// If useBaseURL differs from p.baseURL, construct full URL as endpoint
 	fullEndpoint := endpoint
 	if useBaseURL != p.baseURL {
-		fullEndpoint = useBaseURL + endpoint
+		fullEndpoint = logger.JoinStrings(useBaseURL, endpoint)
 	}
 
 	// Use BaseClient's MakeRequest with custom response handler
@@ -190,7 +190,7 @@ func (p *Provider) SendNotification(
 
 // TestConnection validates the Apprise server connectivity.
 func (p *Provider) TestConnection(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, "GET", p.baseURL+"/", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", logger.JoinStrings(p.baseURL, "/"), nil)
 	if err != nil {
 		return errors.New(logger.JoinStrings("failed to create request: ", err.Error()))
 	}
@@ -219,8 +219,8 @@ func splitURLs(list string) []string {
 	parts := strings.Split(list, ",")
 
 	out := make([]string, 0, len(parts))
-	for i := range parts {
-		if u := strings.TrimSpace(parts[i]); u != "" {
+	for partIndex := range parts {
+		if u := strings.TrimSpace(parts[partIndex]); u != "" {
 			out = append(out, u)
 		}
 	}

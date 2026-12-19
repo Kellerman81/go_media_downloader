@@ -17,7 +17,7 @@ func useSavedViews(t *testing.T, user string, views []savedView) {
 	b, _ := json.Marshal(views)
 	settings, _ := json.Marshal(map[string]string{"lib-saved-views": string(b)})
 
-	if err := database.SaveUserSettings(user, string(settings)); err != nil {
+	if err := database.SaveUserSettings(new(user), new(string(settings))); err != nil {
 		t.Fatal(err)
 	}
 }

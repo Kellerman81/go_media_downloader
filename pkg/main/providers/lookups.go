@@ -82,8 +82,8 @@ func TMDBMovieIMDbID(ctx context.Context, title string, year int) (string, error
 
 	bestID := 0
 
-	for i := range results {
-		r := &results[i]
+	for resultIndex := range results {
+		r := &results[resultIndex]
 		if !strings.EqualFold(r.Title, title) && !strings.EqualFold(r.OriginalTitle, title) {
 			continue
 		}
@@ -119,12 +119,18 @@ func TMDBMovieIMDbID(ctx context.Context, title string, year int) (string, error
 // whose results carry the TVDB ID.
 
 // ErrNoTVDBSearch: neither Trakt nor TMDB is set up to find TVDB IDs.
-var ErrNoTVDBSearch = errors.New("a Trakt client ID or a TMDB API key is needed to find TVDB IDs (TVDB's search needs a login)")
+var ErrNoTVDBSearch = errors.New(
+	"a Trakt client ID or a TMDB API key is needed to find TVDB IDs (TVDB's search needs a login)",
+)
 
 // TMDBSeriesTVDB finds shows by name on TMDB and returns the first max of
 // them with their TVDB ID (TVDbID; one request per show), shows without
 // one left out.
-func TMDBSeriesTVDB(ctx context.Context, name string, max int) ([]apiexternal_v2.SeriesSearchResult, error) {
+func TMDBSeriesTVDB(
+	ctx context.Context,
+	name string,
+	max int,
+) ([]apiexternal_v2.SeriesSearchResult, error) {
 	tm := GetTMDB()
 	if tm == nil || config.GetSettingsGeneral().TheMovieDBApiKey == "" {
 		return nil, ErrNoTVDBSearch
@@ -137,7 +143,9 @@ func TMDBSeriesTVDB(ctx context.Context, name string, max int) ([]apiexternal_v2
 
 	out := make([]apiexternal_v2.SeriesSearchResult, 0, min(len(res), max))
 
-	for _, r := range res[:min(len(res), max)] {
+	items := res[:min(len(res), max)]
+	for itemIndex := range items {
+		r := items[itemIndex]
 		ext, err := tm.GetTVExternal(ctx, r.ID)
 		if err != nil {
 			return out, err
@@ -166,7 +174,8 @@ func SeriesTVDBSearch(
 			return nil, "Trakt", err
 		}
 
-		for _, r := range res {
+		for reIndex := range res {
+			r := res[reIndex]
 			if r.TVDbID > 0 {
 				results = append(results, r)
 			}

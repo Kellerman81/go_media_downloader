@@ -14,6 +14,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 var (
@@ -36,7 +37,7 @@ func NewProvider(baseURL, username, password string) (*Provider, error) {
 		return nil, err
 	}
 
-	cfg := base.ServiceConfig("utorrent", strings.TrimRight(baseURL, "/")+"/gui")
+	cfg := base.ServiceConfig("utorrent", logger.JoinStrings(strings.TrimRight(baseURL, "/"), "/gui"))
 
 	cfg.AuthType, cfg.Username, cfg.Password = base.AuthBasic, username, password
 
@@ -89,7 +90,7 @@ func (p *Provider) action(ctx context.Context, token string, q url.Values) error
 	return p.MakeRequestWithHeaders(
 		ctx,
 		http.MethodGet,
-		"/?"+q.Encode(),
+		logger.JoinStrings("/?", q.Encode()),
 		nil,
 		nil,
 		nil,
@@ -106,7 +107,7 @@ func (p *Provider) hashes(ctx context.Context, token string) (map[string]bool, e
 	err := p.MakeRequestWithHeaders(
 		ctx,
 		http.MethodGet,
-		"/?"+url.Values{"list": {"1"}, "token": {token}}.Encode(),
+		logger.JoinStrings("/?", url.Values{"list": {"1"}, "token": {token}}.Encode()),
 		nil,
 		&list,
 		nil,
@@ -117,12 +118,12 @@ func (p *Provider) hashes(ctx context.Context, token string) (map[string]bool, e
 	}
 
 	out := make(map[string]bool, len(list.Torrents))
-	for _, t := range list.Torrents {
-		if len(t) <= 0 {
+	for tIndex := range list.Torrents {
+		if len(list.Torrents[tIndex]) <= 0 {
 			continue
 		}
 
-		if h, ok := t[0].(string); ok {
+		if h, ok := list.Torrents[tIndex][0].(string); ok {
 			out[strings.ToUpper(h)] = true
 		}
 	}

@@ -5,11 +5,12 @@ go 1.26.0
 require (
 	github.com/DeanThompson/ginpprof v0.0.0-20260510063128-6416bbab1bfc //extend webserver with pprof tools
 	github.com/alitto/pond/v2 v2.7.3 //worker pool
-	github.com/antchfx/htmlquery v1.3.7 //xpath query for html
+	github.com/antchfx/htmlquery v1.4.0 //xpath query for html
 	github.com/bogem/id3v2/v2 v2.1.4 //id3v2 tag parser for mp3 files
 	github.com/dgraph-io/ristretto/v2 v2.4.2 //memory cache
 	github.com/fsnotify/fsnotify v1.10.1 //config watcher
 	github.com/gin-gonic/gin v1.12.0 //web framework
+	github.com/go-sql-driver/mysql v1.11.0 //MySQL/MariaDB as alternative database
 	github.com/goccy/go-json v0.12.0 //json parser
 	github.com/golang-migrate/migrate/v4 v4.20.1 //initialize db
 	github.com/google/uuid v1.6.0 //uuid generation
@@ -20,19 +21,22 @@ require (
 	github.com/pelletier/go-toml/v2 v2.4.3 //toml config parser
 	github.com/robfig/cron/v3 v3.0.1 //scheduler
 	github.com/rs/zerolog v1.35.1 //logging
-	github.com/stretchr/testify v1.12.1 // indirect; testing toolkit
+	github.com/yuin/goldmark v1.8.8 //markdown: the wiki on the help pages
 	golang.org/x/net v0.65.0 //network utilities
 	golang.org/x/oauth2 v0.38.0 //used for trakt api
-	golang.org/x/sys v0.51.0
+	golang.org/x/sys v0.51.0 //used for diskspace
 	golang.org/x/text v0.45.0 //text processing utilities
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 //log file rotation
 	maragu.dev/gomponents v1.4.0 //html component library
 	maragu.dev/gomponents-htmx v0.6.1 //htmx integration for gomponents
 	modernc.org/sqlite v1.64.0 //sqlite db driver
+	rsc.io/qr v0.2.0 //QR codes (authenticator app setup)
 )
 
 require (
-	github.com/antchfx/xpath v1.3.9 // indirect
+	github.com/stretchr/testify v1.12.1 // indirect; testing toolkit
+	filippo.io/edwards25519 v1.2.0 // indirect
+	github.com/antchfx/xpath v1.4.0 // indirect
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic v1.15.0 // indirect
 	github.com/bytedance/sonic/loader v0.5.0 // indirect
@@ -56,7 +60,7 @@ require (
 	github.com/modern-go/reflect2 v1.0.2 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
-	github.com/quic-go/quic-go v0.59.0 // indirect
+	github.com/quic-go/quic-go v0.59.1 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/ugorji/go/codec v1.3.1 // indirect

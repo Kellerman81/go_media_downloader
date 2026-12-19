@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -46,7 +47,6 @@ func (p *Provider) items(
 		return nil, errMissingLibraryServer
 	}
 
-	params.Set("api_key", apiKey)
 	params.Set("Limit", "500")
 
 	var all []LibraryItem
@@ -56,10 +56,11 @@ func (p *Provider) items(
 
 		var response libraryResponse
 
-		err := p.MakeRequest(
+		err := p.request(
 			ctx,
 			http.MethodGet,
-			strings.TrimSuffix(serverURL, "/")+path+"?"+params.Encode(),
+			logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), path, "?", params.Encode()),
+			apiKey,
 			nil,
 			&response,
 			nil,
@@ -97,7 +98,7 @@ func (p *Provider) SeriesEpisodes(
 		ctx,
 		serverURL,
 		apiKey,
-		"/Shows/"+url.PathEscape(seriesID)+"/Episodes",
+		logger.JoinStrings("/Shows/", url.PathEscape(seriesID), "/Episodes"),
 		url.Values{
 			"Fields": {"Overview,PremiereDate"},
 		},
@@ -115,10 +116,11 @@ func (p *Provider) ServerID(ctx context.Context, serverURL, apiKey string) (stri
 		ID string `json:"Id"`
 	}
 
-	err := p.MakeRequest(
+	err := p.request(
 		ctx,
 		http.MethodGet,
-		strings.TrimSuffix(serverURL, "/")+"/System/Info/Public?api_key="+url.QueryEscape(apiKey),
+		logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), "/System/Info"),
+		apiKey,
 		nil,
 		&info,
 		nil,
@@ -141,7 +143,7 @@ func (p *Provider) UserItems(
 		return nil, err
 	}
 
-	return p.items(ctx, serverURL, apiKey, "/Users/"+url.PathEscape(uid)+"/Items", url.Values{
+	return p.items(ctx, serverURL, apiKey, logger.JoinStrings("/Users/", url.PathEscape(uid), "/Items"), url.Values{
 		"Recursive":        {"true"},
 		"IncludeItemTypes": {itemType},
 		"Fields":           {"ProviderIds"},
@@ -160,11 +162,11 @@ func (p *Provider) MarkPlayed(
 		return err
 	}
 
-	return p.MakeRequest(
+	return p.request(
 		ctx,
 		http.MethodPost,
-		serverURL+"/Users/"+url.PathEscape(uid)+"/PlayedItems/"+url.PathEscape(itemID)+
-			"?api_key="+url.QueryEscape(apiKey),
+		logger.JoinStrings(serverURL, "/Users/", url.PathEscape(uid), "/PlayedItems/", url.PathEscape(itemID)),
+		apiKey,
 		nil,
 		nil,
 		nil,
@@ -184,11 +186,11 @@ func (p *Provider) MarkFavorite(
 		return err
 	}
 
-	return p.MakeRequest(
+	return p.request(
 		ctx,
 		http.MethodPost,
-		serverURL+"/Users/"+url.PathEscape(uid)+"/FavoriteItems/"+url.PathEscape(itemID)+
-			"?api_key="+url.QueryEscape(apiKey),
+		logger.JoinStrings(serverURL, "/Users/", url.PathEscape(uid), "/FavoriteItems/", url.PathEscape(itemID)),
+		apiKey,
 		nil,
 		nil,
 		nil,
@@ -207,11 +209,11 @@ func (p *Provider) UnmarkFavorite(
 		return err
 	}
 
-	return p.MakeRequest(
+	return p.request(
 		ctx,
 		http.MethodDelete,
-		serverURL+"/Users/"+url.PathEscape(uid)+"/FavoriteItems/"+url.PathEscape(itemID)+
-			"?api_key="+url.QueryEscape(apiKey),
+		logger.JoinStrings(serverURL, "/Users/", url.PathEscape(uid), "/FavoriteItems/", url.PathEscape(itemID)),
+		apiKey,
 		nil,
 		nil,
 		nil,
@@ -233,8 +235,7 @@ func (p *Provider) MediaUpdated(
 	serverURL = strings.TrimSuffix(serverURL, "/")
 
 	if len(paths) == 0 {
-		return p.MakeRequest(ctx, http.MethodPost,
-			serverURL+"/Library/Refresh?api_key="+url.QueryEscape(apiKey), nil, nil, nil)
+		return p.request(ctx, http.MethodPost, logger.JoinStrings(serverURL, "/Library/Refresh"), apiKey, nil, nil, nil)
 	}
 
 	type update struct {
@@ -245,7 +246,8 @@ func (p *Provider) MediaUpdated(
 	body := struct {
 		Updates []update `json:"Updates"`
 	}{}
-	for _, path := range paths {
+	for pathIndex := range paths {
+		path := paths[pathIndex]
 		body.Updates = append(body.Updates, update{Path: path, UpdateType: "Created"})
 	}
 
@@ -254,14 +256,12 @@ func (p *Provider) MediaUpdated(
 		return err
 	}
 
-	return p.MakeRequestWithHeaders(
+	return p.request(
 		ctx,
 		http.MethodPost,
-		serverURL+"/Library/Media/Updated?api_key="+url.QueryEscape(
-			apiKey,
-		),
+		logger.JoinStrings(serverURL, "/Library/Media/Updated"),
+		apiKey,
 		bytes.NewReader(b),
-		nil,
 		nil,
 		map[string]string{"Content-Type": "application/json"},
 	)

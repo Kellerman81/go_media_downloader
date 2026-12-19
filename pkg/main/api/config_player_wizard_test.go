@@ -13,13 +13,21 @@ func TestPlayerWizardButton(t *testing.T) {
 		value     any
 		want      string
 	}{
-		{"PlayerVideoProfiles", "array", []string{"1080p|1080|8000|192"}, "gmdPlayerWizard(&#39;video"},
+		{
+			"PlayerVideoProfiles",
+			"array",
+			[]string{"1080p|1080|8000|192"},
+			"gmdPlayerWizard(&#39;video",
+		},
 		{"PlayerAudioBitrates", "arrayint", []int{320, 128}, "gmdPlayerWizard(&#39;audio"},
 		{"MediaServerPathMap", "array", []string{"/a=/b"}, ""},
 	}
 
-	for _, tc := range cases {
-		s := renderComponentToString(renderFormGroup("general", nil, nil, tc.name, tc.typ, tc.value, nil))
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
+		s := renderComponentToString(
+			renderFormGroup("general", nil, nil, tc.name, tc.typ, tc.value, nil),
+		)
 		if tc.want != "" && !strings.Contains(s, tc.want) {
 			t.Errorf("%s without wizard", tc.name)
 		}

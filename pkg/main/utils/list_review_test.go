@@ -79,10 +79,12 @@ func TestListReview(t *testing.T) {
 	worker.InitWorkerPools(1, 1, 1, 1, 1, 1)
 	t.Cleanup(worker.CloseWorkerPools)
 
-	for _, q := range []string{
+	values := []string{
 		"insert into dbmovies (id, title, year, imdb_id) values (1, 'One', 2001, 'tt0000001'), (2, 'Two', 2002, 'tt0000002')",
 		"insert into movies (id, dbmovie_id, listname, quality_profile) values (1, 1, 'Have', 'Q')",
-	} {
+	}
+	for valueIndex := range values {
+		q := values[valueIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +111,8 @@ func TestListReview(t *testing.T) {
 	}
 
 	if len(items) != 2 || items[0].Title != "One" || items[0].Year != 2001 || items[0].Have != 1 || items[0].DbID != 1 ||
-		items[1].Title != "Two" || items[1].Have != 0 ||
+		items[1].Title != "Two" ||
+		items[1].Have != 0 ||
 		items[1].Kind != "movie" {
 		t.Fatalf("review: %+v", items)
 	}

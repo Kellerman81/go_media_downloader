@@ -100,10 +100,11 @@ func metadataSearchBody(t *testing.T, query string) (tabs []string, active, body
 	MetadataSearchPage(ctx)
 
 	body = w.Body.String()
-	for _, m := range metadataSearchTabRe.FindAllStringSubmatch(body, -1) {
-		tabs = append(tabs, m[2])
-		if strings.Contains(m[1], "active") {
-			active = m[2]
+	mList := metadataSearchTabRe.FindAllStringSubmatch(body, -1)
+	for mIndex := range mList {
+		tabs = append(tabs, mList[mIndex][2])
+		if strings.Contains(mList[mIndex][1], "active") {
+			active = mList[mIndex][2]
 		}
 	}
 
@@ -117,14 +118,16 @@ func TestMetadataSearchPage(t *testing.T) {
 	})
 
 	all := []string{"movies", "series", "books", "audiobooks", "music"}
-	for _, tc := range []struct{ query, active, header string }{
+	tcs := []struct{ query, active, header string }{
 		{"", "movies", "Movie"},
 		{"?type=series", "series", "Series"},
 		{"?type=books", "books", "Add Books"},
 		{"?type=audiobooks", "audiobooks", "Add Audiobooks"},
 		{"?type=music", "music", "Add Music"},
 		{"?type=nope", "movies", "Movie"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		tabs, active, body := metadataSearchBody(t, tc.query)
 		if !slices.Equal(tabs, all) || active != tc.active || !strings.Contains(body, tc.header) {
 			t.Errorf(
@@ -169,10 +172,12 @@ func TestAddMovieExistingByImdb(t *testing.T) {
 		t.Cleanup(func() { providers.SetTMDB(old) })
 		providers.RegisterTMDB("key", 1, 10, false, 3)
 
-		for _, q := range []string{
+		items := []string{
 			"insert into dbmovies (id, title, imdb_id, moviedb_id) values (9719, 'The Mock Heist', 'tt7700001', 0)",
 			"insert into movies (dbmovie_id, listname) values (9719, 'DE List')",
-		} {
+		}
+		for itemIndex := range items {
+			q := items[itemIndex]
 			if err := database.ExecNErr(q); err != nil {
 				t.Fatal(err)
 			}
@@ -209,7 +214,10 @@ func TestAddMovieExistingByImdb(t *testing.T) {
 		}
 
 		// The add filled the TMDB id the list import couldn't know.
-		if id := database.Getdatarow[int](false, "select moviedb_id from dbmovies where id = 9719"); id != 770001 {
+		if id := database.Getdatarow[int](
+			false,
+			"select moviedb_id from dbmovies where id = 9719",
+		); id != 770001 {
 			t.Errorf("moviedb_id = %d, want 770001", id)
 		}
 	})

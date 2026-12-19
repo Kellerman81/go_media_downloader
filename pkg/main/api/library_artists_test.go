@@ -38,10 +38,12 @@ func TestLibraryArtists(t *testing.T) {
 	}
 
 	// The image of an artist the account can't see is refused.
-	for _, tc := range []struct {
+	tcs := []struct {
 		groups []string
 		code   int
-	}{{nil, http.StatusOK}, {[]string{"movie_EN"}, http.StatusNotFound}} {
+	}{{nil, http.StatusOK}, {[]string{"movie_EN"}, http.StatusNotFound}}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 

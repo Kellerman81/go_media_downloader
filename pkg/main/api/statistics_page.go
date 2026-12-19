@@ -3,6 +3,7 @@ package api
 import (
 	"slices"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -16,13 +17,13 @@ func statSummaryCard(borderClass, spinnerClass, url string) gomponents.Node {
 	return html.Div(
 		html.Class("col-xl-3 col-md-4 col-sm-6 mb-3"),
 		html.Div(
-			html.Class("card "+borderClass),
+			html.Class(logger.JoinStrings("card ", borderClass)),
 			html.Div(
 				html.Class("card-body text-center"),
 				gomponents.Attr("hx-get", url),
 				gomponents.Attr("hx-trigger", "intersect once"),
 				gomponents.Attr("hx-swap", "outerHTML"),
-				html.Div(html.Class("spinner-border spinner-border-sm "+spinnerClass)),
+				html.Div(html.Class(logger.JoinStrings("spinner-border spinner-border-sm ", spinnerClass))),
 				gomponents.Text(" Loading..."),
 			),
 		),
@@ -32,7 +33,7 @@ func statSummaryCard(borderClass, spinnerClass, url string) gomponents.Node {
 // statDetailCard renders a lazy-loaded detail card occupying the given column class.
 func statDetailCard(colClass, spinnerClass, url, loadingText string) gomponents.Node {
 	return html.Div(
-		html.Class(colClass+" mb-4"),
+		html.Class(logger.JoinStrings(colClass, " mb-4")),
 		html.Div(
 			html.Class("card h-100"),
 			html.Div(
@@ -40,7 +41,7 @@ func statDetailCard(colClass, spinnerClass, url, loadingText string) gomponents.
 				gomponents.Attr("hx-get", url),
 				gomponents.Attr("hx-trigger", "intersect once"),
 				gomponents.Attr("hx-swap", "outerHTML"),
-				html.Div(html.Class("spinner-border "+spinnerClass)),
+				html.Div(html.Class(logger.JoinStrings("spinner-border ", spinnerClass))),
 				html.P(html.Class("mt-2"), gomponents.Text(loadingText)),
 			),
 		),
@@ -60,7 +61,7 @@ func statSectionCard(spinnerClass, url, loadingText string) gomponents.Node {
 				gomponents.Attr("hx-swap", "innerHTML"),
 				html.Div(
 					html.Class("card-body text-center"),
-					html.Div(html.Class("spinner-border "+spinnerClass)),
+					html.Div(html.Class(logger.JoinStrings("spinner-border ", spinnerClass))),
 					html.P(html.Class("mt-2"), gomponents.Text(loadingText)),
 				),
 			),
@@ -302,7 +303,7 @@ func webStatisticsPage(ctx *gin.Context) {
 		tabs = slices.DeleteFunc(tabs, func(tb pageTab) bool { return tb.id == "stat-collections" })
 	}
 
-	AdminPageAny(ctx, "Statistics - "+brandFullName(), html.Div(
+	AdminPageAny(ctx, logger.JoinStrings("Statistics - ", brandFullName()), html.Div(
 		html.Class("config-section-enhanced"),
 		// Page Header with refresh control.
 		renderPageHeaderActions(

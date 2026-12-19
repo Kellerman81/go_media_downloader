@@ -54,7 +54,8 @@ func TestValidateSize(t *testing.T) {
 		{4 << 30, false, ""},
 	}
 
-	for _, c := range cases {
+	for testCaseIndex := range cases {
+		c := cases[testCaseIndex]
 		e := release("Heat.1995.1080p", c.size)
 		e.NZB.Indexer = ind
 
@@ -112,7 +113,8 @@ func TestFilterRegexNzbs(t *testing.T) {
 		}, // rejected word is part of the wanted title
 	}
 
-	for _, c := range cases {
+	for testCaseIndex := range cases {
+		c := cases[testCaseIndex]
 		e := release(c.title, 0)
 		e.NZB.Indexer = ind
 		e.WantedTitle = c.wanted
@@ -146,7 +148,7 @@ func TestFilterTestQualityWanted(t *testing.T) {
 		return e
 	}
 
-	for _, c := range []struct {
+	items := []struct {
 		e      *apiexternal_v2.Nzbwithprio
 		reason string
 	}{
@@ -155,7 +157,9 @@ func TestFilterTestQualityWanted(t *testing.T) {
 		{mk("1080p", "WEBDL", ""), "unwanted Quality"},
 		{mk("", "", "mp3"), "unwanted AudioFormat"},
 		{mk("", "", ""), ""}, // unknown values are not rejected
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if got := s.filterTestQualityWanted(
 			c.e,
 			q,
@@ -176,7 +180,7 @@ func TestCheckprocessed(t *testing.T) {
 	s.processedTitles["Heat.1995.1080p"] = struct{}{}
 	s.processedNorm[normalizedTitleKey("Dune.2021.2160p", 15<<30)] = struct{}{}
 
-	for _, c := range []struct {
+	items := []struct {
 		url, title string
 		size       int64
 		want       bool
@@ -186,7 +190,9 @@ func TestCheckprocessed(t *testing.T) {
 		{"http://b/2", " dune.2021.2160p ", 15<<30 + 1<<20, true}, // same release from another indexer
 		{"http://b/3", "Dune.2021.2160p", 16 << 30, false},        // different size bucket
 		{"http://c/4", "New.Release", 0, false},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		n := apiexternal_v2.Nzb{DownloadURL: c.url, Title: c.title, Size: c.size}
 		if got := s.checkprocessed(&n); got != c.want {
 			t.Errorf("checkprocessed(%q, %q) = %t, want %t", c.url, c.title, got, c.want)
@@ -202,7 +208,7 @@ func TestCheckyear(t *testing.T) {
 	strict := &config.QualityConfig{CheckYear: true}
 	loose := &config.QualityConfig{CheckYear1: true}
 
-	for _, c := range []struct {
+	items := []struct {
 		title  string
 		qual   *config.QualityConfig
 		reject bool
@@ -212,7 +218,9 @@ func TestCheckyear(t *testing.T) {
 		{"Heat.1996.1080p", loose, false},
 		{"Heat.1998.1080p", loose, true},
 		{"Heat.1998.1080p", &config.QualityConfig{}, false}, // year check disabled
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if got := s.checkyear(src, release(c.title, 0), c.qual); got != c.reject {
 			t.Errorf("%q: reject = %t, want %t", c.title, got, c.reject)
 		}
@@ -292,7 +300,7 @@ func TestCheckhistoryAndRuntimeSize(t *testing.T) {
 
 	ab := newTestSearcher(config.MediaTypeAudiobook)
 
-	for _, c := range []struct {
+	items := []struct {
 		id     uint
 		size   int64
 		reject bool
@@ -301,7 +309,9 @@ func TestCheckhistoryAndRuntimeSize(t *testing.T) {
 		{1, 400 << 20, false}, // ~27 MiB/h
 		{2, 1 << 20, false},   // runtimes under 30 min are not checked
 		{0, 1 << 20, false},   // unmatched book
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		e := release("Mythos", c.size)
 		e.Info.DbaudiobookID = c.id
 
@@ -343,7 +353,8 @@ func TestValidateEntryPriorityRules(t *testing.T) {
 		{"real upgrade", 120, 100, false, ""},
 	}
 
-	for _, c := range cases {
+	for testCaseIndex := range cases {
+		c := cases[testCaseIndex]
 		s := newTestSearcher(config.MediaTypeMovie)
 		e := release("Heat.1995.1080p.BluRay-GRP", 0)
 		e.NZB.Indexer = ind
@@ -393,7 +404,8 @@ func TestResolutionFromCategory(t *testing.T) {
 		{"2000", withUHD, ""},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := resolutionFromCategory(tt.cat, tt.supported); got != tt.want {
 			t.Errorf(
 				"resolutionFromCategory(%q, %v) = %q, want %q",
@@ -429,7 +441,8 @@ func TestSortedIsSubset(t *testing.T) {
 		{[]string{"a", "a"}, []string{"a"}, true},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := sortedIsSubset(tt.sub, tt.super); got != tt.want {
 			t.Errorf("sortedIsSubset(%q, %q) = %t, want %t", tt.sub, tt.super, got, tt.want)
 		}
@@ -449,7 +462,8 @@ func TestIsWordSetRedundant(t *testing.T) {
 		{"Star Trek", false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := isWordSetRedundant(titleToWordSet(tt.title), searched); got != tt.want {
 			t.Errorf("isWordSetRedundant(%q) = %t, want %t", tt.title, got, tt.want)
 		}
@@ -473,9 +487,10 @@ func TestCheckdownloaded(t *testing.T) {
 
 	s.Accepted = []apiexternal_v2.Nzbwithprio{mk(5, 0), mk(0, 9), mk(6, 0), mk(0, 0)}
 
-	for idx, want := range []bool{true, true, false, false} {
-		if got := s.checkdownloaded(idx); got != want {
-			t.Errorf("checkdownloaded(%d) = %t, want %t", idx, got, want)
+	wantList := []bool{true, true, false, false}
+	for elementIndex := range wantList {
+		if got := s.checkdownloaded(elementIndex); got != wantList[elementIndex] {
+			t.Errorf("checkdownloaded(%d) = %t, want %t", elementIndex, got, wantList[elementIndex])
 		}
 	}
 }
@@ -507,7 +522,8 @@ func TestCheckYear(t *testing.T) {
 		{"check1, year +2", false, true, 2020, "Movie.2022.1080p", true},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			s := newTestSearcher(config.MediaTypeMovie)
 			qual := &config.QualityConfig{CheckYear: tt.checkYear, CheckYear1: tt.checkYear1}
@@ -541,7 +557,8 @@ func TestCheckEpisodeFormatUsesRelease(t *testing.T) {
 		{"release without identifier", "1", "5", "", true},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			s := newTestSearcher(config.MediaTypeSeries)
 
@@ -591,7 +608,8 @@ func TestCheckSingleTrack(t *testing.T) {
 		{config.MediaTypeMovie, "Some.Movie.2020.mp3", false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		s := newTestSearcher(tt.isType)
 		entry := apiexternal_v2.Nzbwithprio{}
 		entry.NZB.Title = tt.title
@@ -619,7 +637,7 @@ func TestDelayAndSeeders(t *testing.T) {
 		return e
 	}
 
-	for _, c := range []struct {
+	items := []struct {
 		e      *apiexternal_v2.Nzbwithprio
 		reason string
 	}{
@@ -628,7 +646,9 @@ func TestDelayAndSeeders(t *testing.T) {
 		{mk(-1, 0, false), ""},
 		{mk(2*time.Hour, 2, true), "too few seeders (min_seeders)"},
 		{mk(2*time.Hour, 9, true), ""},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if got := s.filterTestQualityWanted(
 			c.e,
 			q,
@@ -664,9 +684,10 @@ func TestWaitForCutoff(t *testing.T) {
 		mk(4, 50, -1),
 	}
 
-	for i, want := range []bool{true, true, false, false, false} {
-		if _, wait := s.waitForCutoff(&s.Accepted[i], q); wait != want {
-			t.Errorf("entry %d: wait %t, want %t", i, wait, want)
+	wantList := []bool{true, true, false, false, false}
+	for elementIndex := range wantList {
+		if _, wait := s.waitForCutoff(&s.Accepted[elementIndex], q); wait != wantList[elementIndex] {
+			t.Errorf("entry %d: wait %t, want %t", elementIndex, wait, wantList[elementIndex])
 		}
 	}
 

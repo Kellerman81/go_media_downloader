@@ -67,7 +67,7 @@ func NewProvider(baseURL, username, password string) *Provider {
 
 	return &Provider{
 		BaseClient: baseClient,
-		baseURL:    strings.TrimSuffix(baseURL, "/") + "/json",
+		baseURL:    logger.JoinStrings(strings.TrimSuffix(baseURL, "/"), "/json"),
 		username:   username,
 		password:   password,
 		cookieJar:  jar,
@@ -228,8 +228,8 @@ func (p *Provider) setLabel(ctx context.Context, hash, label string) error {
 // containsString reports whether a decoded JSON array contains s.
 func containsString(list any, s string) bool {
 	items, _ := list.([]any)
-	for _, item := range items {
-		if v, ok := item.(string); ok && v == s {
+	for itemIndex := range items {
+		if v, ok := items[itemIndex].(string); ok && v == s {
 			return true
 		}
 	}

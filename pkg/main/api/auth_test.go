@@ -16,8 +16,8 @@ import (
 
 func TestGetSessionExpiredConcurrent(t *testing.T) {
 	ss := &SessionStore{sessions: make(map[string]*Session)}
-	for i := range 50 {
-		id := "s" + string(rune('a'+i%26)) + string(rune('a'+i/26))
+	for iteration := range 50 {
+		id := "s" + string(rune('a'+iteration%26)) + string(rune('a'+iteration/26))
 		ss.sessions[id] = &Session{ID: id, ExpiresAt: time.Now().Add(-time.Minute)}
 	}
 
@@ -112,7 +112,8 @@ func TestProtectAdminRoutesCSRF(t *testing.T) {
 		{"get no session", http.MethodGet, "", "", false, http.StatusFound, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			calls = 0
 			w := do(tt.method, tt.token, tt.form, tt.session)
@@ -184,7 +185,8 @@ func TestAuthenticateUserTargetLock(t *testing.T) {
 	hash, _ := database.HashSharePassword("right-pass")
 	if err := database.ExecNErr(
 		"insert into users (username, password_hash, role, media_groups, features) values ('lena', ?, 'user', '', ''), ('otto', ?, 'user', '', '')",
-		hash, hash,
+		&hash,
+		&hash,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +213,11 @@ func TestAuthenticateUserTargetLock(t *testing.T) {
 		t.Error("another account locked")
 	}
 
-	if got := targetLimiter.blockedFor("user:lena", time.Now()); got <= 0 || got > targetLimiter.maxLockout {
+	if got := targetLimiter.blockedFor(
+		"user:lena",
+		time.Now(),
+	); got <= 0 ||
+		got > targetLimiter.maxLockout {
 		t.Errorf("lockout %v", got)
 	}
 
@@ -253,13 +259,15 @@ func TestTrustedProxies(t *testing.T) {
 
 	r.GET("/", func(c *gin.Context) { got = c.ClientIP() })
 
-	for _, tc := range []struct{ remote, fwd, want string }{
+	tcs := []struct{ remote, fwd, want string }{
 		{"172.20.0.1:5000", "176.198.236.84", "176.198.236.84"},
 		{"172.20.0.1:5000", "6.6.6.6, 176.198.236.84", "176.198.236.84"},
 		{"192.168.1.10:5000", "", "192.168.1.10"},
 		{"176.198.236.84:5000", "6.6.6.6", "176.198.236.84"},
 		{"[2001:db8::1]:5000", "6.6.6.6", "2001:db8::1"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		req.RemoteAddr = tc.remote
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // TestConfigCheck: the check finds a group without a library folder, a
@@ -29,7 +30,8 @@ func TestConfigCheck(t *testing.T) {
 	findings := runConfigCheck(context.Background(), false)
 
 	has := func(level, area, subject, msg string) bool {
-		for _, f := range findings {
+		for findingIndex := range findings {
+			f := findings[findingIndex]
 			if f.Level == level && f.Area == area && strings.Contains(f.Subject, subject) &&
 				strings.Contains(f.Message, msg) {
 				return true
@@ -39,7 +41,7 @@ func TestConfigCheck(t *testing.T) {
 		return false
 	}
 
-	for _, want := range []struct{ level, area, subject, msg string }{
+	wants := []struct{ level, area, subject, msg string }{
 		{checkError, "Paths", "movie_EN library (alpha)", "No folder set"},
 		{checkOK, "Paths", "movie_OK library (good)", good},
 		{checkError, "Configuration", "config.toml", "missing"},
@@ -48,7 +50,9 @@ func TestConfigCheck(t *testing.T) {
 		{checkError, "Indexers", "Indexers", "No enabled indexer"},
 		{checkError, "Download clients", "Download clients", "No enabled download client"},
 		{checkWarning, "Services", "TMDb", "No API key"},
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !has(want.level, want.area, want.subject, want.msg) {
 			t.Errorf("missing %+v in %+v", want, findings)
 		}
@@ -101,11 +105,13 @@ func TestConfigCheckProtocols(t *testing.T) {
 
 	var msgs []string
 
-	for _, f := range checkMediaGroups() {
+	items := checkMediaGroups()
+	for itemIndex := range items {
+		f := items[itemIndex]
 		msgs = append(msgs, f.Level+": "+f.Message)
 	}
 
-	all := strings.Join(msgs, "\n")
+	all := logger.JoinStringsSep(msgs, "\n")
 	if !strings.Contains(all, "error: Indexer tracker finds torrents but goes to sab (sabnzbd)") ||
 		strings.Contains(all, "Indexer prowlarr finds") ||
 		!strings.Contains(all, "warning: prefer_protocol is usenet but no enabled indexer") {
@@ -125,11 +131,13 @@ func TestConfigCheckDisabledClient(t *testing.T) {
 
 	var subjects []string
 
-	for _, f := range checkClients(context.Background(), true) {
+	items := checkClients(context.Background(), true)
+	for itemIndex := range items {
+		f := items[itemIndex]
 		subjects = append(subjects, f.Subject+": "+f.Message)
 	}
 
-	all := strings.Join(subjects, "\n")
+	all := logger.JoinStringsSep(subjects, "\n")
 	if strings.Contains(all, "endeluge") || !strings.Contains(all, "No enabled download client") {
 		t.Errorf("findings:\n%s", all)
 	}

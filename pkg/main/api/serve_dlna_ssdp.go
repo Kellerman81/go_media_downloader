@@ -99,7 +99,8 @@ func startSSDP() (*ssdpServer, error) {
 	group := &net.UDPAddr{IP: net.IPv4(239, 255, 255, 250)}
 
 	ifaces, _ := net.Interfaces()
-	for _, ifc := range ifaces {
+	for ifaceIndex := range ifaces {
+		ifc := ifaces[ifaceIndex]
 		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagMulticast == 0 ||
 			ifc.Flags&net.FlagLoopback != 0 ||
 			ifaceIPv4(&ifc) == nil {
@@ -138,7 +139,8 @@ func (s *ssdpServer) stop() {
 // ifaceIPv4 is the first IPv4 address of an interface.
 func ifaceIPv4(ifc *net.Interface) net.IP {
 	addrs, _ := ifc.Addrs()
-	for _, a := range addrs {
+	for addrIndex := range addrs {
+		a := addrs[addrIndex]
 		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil {
 			return n.IP.To4()
 		}
@@ -150,7 +152,7 @@ func ifaceIPv4(ifc *net.Interface) net.IP {
 // location is the device description URL announced on an interface.
 func ssdpLocation(ip net.IP) string {
 	if base := strings.TrimRight(config.GetSettingsGeneral().DLNAURL, "/"); base != "" {
-		return base + "/dlna/device.xml"
+		return logger.JoinStrings(base, "/dlna/device.xml")
 	}
 
 	port := config.GetSettingsGeneral().WebPort
@@ -158,16 +160,16 @@ func ssdpLocation(ip net.IP) string {
 		port = "9090"
 	}
 
-	return "http://" + net.JoinHostPort(ip.String(), port) + "/dlna/device.xml"
+	return logger.JoinStrings("http://", net.JoinHostPort(ip.String(), port), "/dlna/device.xml")
 }
 
 // usn is the unique service name of a notification type.
 func ssdpUSN(nt string) string {
-	if nt == "uuid:"+dlnaUUID() {
+	if nt == logger.JoinStrings("uuid:", dlnaUUID()) {
 		return nt
 	}
 
-	return "uuid:" + dlnaUUID() + "::" + nt
+	return logger.JoinStrings("uuid:", dlnaUUID(), "::", nt)
 }
 
 func ssdpServerHeader() string { return "Linux/1.0 UPnP/1.0 MediaDownloader/1.0" }
@@ -193,24 +195,24 @@ func (s *ssdpServer) announce() {
 func (s *ssdpServer) notify(nts string) {
 	dst := &net.UDPAddr{IP: net.IPv4(239, 255, 255, 250), Port: 1900}
 
-	for i := range s.ifaces {
-		ifc := &s.ifaces[i]
+	for ifaceIndex := range s.ifaces {
+		ifc := &s.ifaces[ifaceIndex]
 
 		ip := ifaceIPv4(ifc)
 		if ip == nil || s.conn.SetMulticastInterface(ifc) != nil {
 			continue
 		}
 
-		for _, nt := range append([]string{"uuid:" + dlnaUUID()}, ssdpTypes...) {
-			msg := "NOTIFY * HTTP/1.1\r\nHOST: " + ssdpAddr + "\r\nCACHE-CONTROL: max-age=" + strconv.Itoa(
+		items := append([]string{logger.JoinStrings("uuid:", dlnaUUID())}, ssdpTypes...)
+		for itemIndex := range items {
+			nt := items[itemIndex]
+			msg := logger.JoinStrings("NOTIFY * HTTP/1.1\r\nHOST: "+ssdpAddr+"\r\nCACHE-CONTROL: max-age=", strconv.Itoa(
 				ssdpMaxAge,
-			) +
-				"\r\nLOCATION: " + ssdpLocation(
+			), "\r\nLOCATION: ", ssdpLocation(
 				ip,
-			) + "\r\nNT: " + nt + "\r\nNTS: " + nts + "\r\nSERVER: " + ssdpServerHeader() +
-				"\r\nUSN: " + ssdpUSN(
+			), "\r\nNT: ", nt, "\r\nNTS: ", nts, "\r\nSERVER: ", ssdpServerHeader(), "\r\nUSN: ", ssdpUSN(
 				nt,
-			) + "\r\n\r\n"
+			), "\r\n\r\n")
 
 			_, _ = s.conn.WriteTo([]byte(msg), nil, dst)
 		}
@@ -254,11 +256,13 @@ func (s *ssdpServer) listen() {
 
 		switch {
 		case st == "ssdp:all":
-			types = append([]string{"uuid:" + dlnaUUID()}, ssdpTypes...)
-		case st == "uuid:"+dlnaUUID():
+			types = append([]string{logger.JoinStrings("uuid:", dlnaUUID())}, ssdpTypes...)
+		case st == logger.JoinStrings("uuid:", dlnaUUID()):
 			types = []string{st}
 		default:
-			for _, t := range ssdpTypes {
+			items := ssdpTypes
+			for itemIndex := range items {
+				t := items[itemIndex]
 				if t == st {
 					types = []string{t}
 				}
@@ -270,19 +274,17 @@ func (s *ssdpServer) listen() {
 			continue
 		}
 
-		for _, t := range types {
-			msg := "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=" + strconv.Itoa(
+		for typeIndex := range types {
+			t := types[typeIndex]
+			msg := logger.JoinStrings("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=", strconv.Itoa(
 				ssdpMaxAge,
-			) + "\r\nDATE: " +
-				time.Now().
-					UTC().
-					Format(http.TimeFormat) +
-				"\r\nEXT:\r\nLOCATION: " + ssdpLocation(
+			), "\r\nDATE: ", time.Now().
+				UTC().
+				Format(http.TimeFormat), "\r\nEXT:\r\nLOCATION: ", ssdpLocation(
 				ip,
-			) + "\r\nSERVER: " +
-				ssdpServerHeader() + "\r\nST: " + t + "\r\nUSN: " + ssdpUSN(
+			), "\r\nSERVER: ", ssdpServerHeader(), "\r\nST: ", t, "\r\nUSN: ", ssdpUSN(
 				t,
-			) + "\r\n\r\n"
+			), "\r\n\r\n")
 
 			_, _ = s.conn.WriteTo([]byte(msg), nil, addr)
 		}
@@ -298,14 +300,15 @@ func (s *ssdpServer) answerIP(cm *ipv4.ControlMessage, peer net.IP) net.IP {
 		return net.IPv4(127, 0, 0, 1).To4()
 	}
 
-	for i := range s.ifaces {
-		ifc := &s.ifaces[i]
+	for ifaceIndex := range s.ifaces {
+		ifc := &s.ifaces[ifaceIndex]
 		if cm != nil && cm.IfIndex != 0 && ifc.Index != cm.IfIndex {
 			continue
 		}
 
 		addrs, _ := ifc.Addrs()
-		for _, a := range addrs {
+		for addrIndex := range addrs {
+			a := addrs[addrIndex]
 			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.Contains(peer) {
 				return n.IP.To4()
 			}

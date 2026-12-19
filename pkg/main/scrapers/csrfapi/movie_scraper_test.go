@@ -31,7 +31,8 @@ func TestNormalizeImdbID(t *testing.T) {
 		{"/", "", false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		got, ok := normalizeImdbID(tt.in)
 		if got != tt.want || ok != tt.ok {
 			t.Errorf("normalizeImdbID(%q) = %q, %v; want %q, %v", tt.in, got, ok, tt.want, tt.ok)
@@ -44,7 +45,9 @@ func TestAppendMovieImdbIDNormalizes(t *testing.T) {
 	seen := map[string]bool{}
 
 	var ids []string
-	for _, raw := range []string{"/title/tt1234567/", "tt1234567", "1234567", "garbage"} {
+	raws := []string{"/title/tt1234567/", "tt1234567", "1234567", "garbage"}
+	for rawIndex := range raws {
+		raw := raws[rawIndex]
 		ids = s.appendMovieImdbID(ids, seen, &MovieData{ImdbID: raw})
 	}
 

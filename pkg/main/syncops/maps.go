@@ -406,9 +406,9 @@ func (s *SyncMapUint[T]) FindFirst(predicate func(uint32, T) bool) (uint32, T, b
 
 	var zero T
 
-	for k, v := range s.m {
-		if predicate(k, v) {
-			return k, v, true
+	for mapKey, v := range s.m {
+		if predicate(mapKey, v) {
+			return mapKey, v, true
 		}
 	}
 
@@ -422,8 +422,8 @@ func (s *SyncMapUint[T]) Exists(predicate func(uint32, T) bool) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	for k, v := range s.m {
-		if predicate(k, v) {
+	for mapKey, v := range s.m {
+		if predicate(mapKey, v) {
 			return true
 		}
 	}
@@ -470,9 +470,9 @@ func AtomicRemoveFromStringSlice(sm *SyncMap[[]string], key, value string) {
 	}
 
 	newSlice := make([]string, 0, len(e.value))
-	for i := range e.value {
-		if e.value[i] != value {
-			newSlice = append(newSlice, e.value[i])
+	for valueIndex := range e.value {
+		if e.value[valueIndex] != value {
+			newSlice = append(newSlice, e.value[valueIndex])
 		}
 	}
 

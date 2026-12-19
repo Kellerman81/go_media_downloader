@@ -81,7 +81,9 @@ func TestFetch(t *testing.T) {
 		)
 	}
 
-	for _, f := range []string{"Heat (1995).en.srt", "Heat (1995).de.srt"} {
+	items := []string{"Heat (1995).en.srt", "Heat (1995).de.srt"}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Errorf("%s not saved", f)
 		}

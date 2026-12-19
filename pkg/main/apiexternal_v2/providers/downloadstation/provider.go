@@ -13,6 +13,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 const (
@@ -55,12 +56,14 @@ type apiResponseError struct {
 
 type apiError int
 
-func (e apiError) Error() string { return "download station: API error " + strconv.Itoa(int(e)) }
+func (e apiError) Error() string {
+	return logger.JoinStrings("download station: API error ", strconv.Itoa(int(e)))
+}
 
 // NewProvider returns a provider for the DiskStation at baseURL (e.g.
 // "http://nas:5000") and a DSM account allowed to use Download Station.
 func NewProvider(baseURL, username, password string) *Provider {
-	cfg := base.ServiceConfig("downloadstation", strings.TrimRight(baseURL, "/")+"/webapi")
+	cfg := base.ServiceConfig("downloadstation", logger.JoinStrings(strings.TrimRight(baseURL, "/"), "/webapi"))
 
 	return &Provider{BaseClient: base.NewBaseClient(cfg), username: username, password: password}
 }
@@ -77,7 +80,7 @@ func get[T any](ctx context.Context, p *Provider, path string, q url.Values) (T,
 	if err := p.MakeRequest(
 		ctx,
 		http.MethodGet,
-		"/"+path+"?"+q.Encode(),
+		logger.JoinStrings("/", path, "?", q.Encode()),
 		nil,
 		&resp,
 		nil,

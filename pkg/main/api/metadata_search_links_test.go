@@ -49,7 +49,9 @@ func TestMetadataResultCardsCoversAndLinks(t *testing.T) {
 		},
 	} {
 		out := renderNode(t, tc.card)
-		for _, w := range tc.want {
+		items := tc.want
+		for itemIndex := range items {
+			w := items[itemIndex]
 			if !strings.Contains(out, w) {
 				t.Errorf("%s card lacks %s\n%s", name, w, out)
 			}

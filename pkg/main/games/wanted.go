@@ -136,8 +136,8 @@ func releaseWords(s string) []string {
 // containsPhrase: the words contain the phrase's words in a row.
 func containsPhrase(words []string, phrase string) bool {
 	p := releaseWords(phrase)
-	for i := 0; i+len(p) <= len(words); i++ {
-		if slices.Equal(words[i:i+len(p)], p) {
+	for iteration := 0; iteration+len(p) <= len(words); iteration++ {
+		if slices.Equal(words[iteration:iteration+len(p)], p) {
 			return true
 		}
 	}
@@ -150,7 +150,9 @@ func containsPhrase(words []string, phrase string) bool {
 func titleWords(title string) []string {
 	var out []string
 
-	for _, w := range releaseWords(title) {
+	items := releaseWords(title)
+	for itemIndex := range items {
+		w := items[itemIndex]
 		if !slices.Contains(
 			[]string{"the", "a", "an", "of", "and", "der", "die", "das", "und"},
 			w,
@@ -167,15 +169,19 @@ func titleWords(title string) []string {
 func ReleaseScore(w *database.GameWanted, nzb *apiexternal_v2.Nzb) int {
 	words := releaseWords(nzb.Title)
 
-	for _, t := range titleWords(w.Title) {
+	items := titleWords(w.Title)
+	for itemIndex := range items {
+		t := items[itemIndex]
 		if !slices.Contains(words, t) {
 			return -1
 		}
 	}
 
-	wanted := strings.Join(titleWords(w.Title), " ")
-	for _, r := range rejectWords {
-		if slices.Contains(words, r) && !strings.Contains(" "+wanted+" ", " "+r+" ") {
+	wanted := logger.JoinStringsSep(titleWords(w.Title), " ")
+	values := rejectWords
+	for valueIndex := range values {
+		r := values[valueIndex]
+		if slices.Contains(words, r) && !strings.Contains(logger.JoinStrings(" ", wanted, " "), logger.JoinStrings(" ", r, " ")) {
 			return -1
 		}
 	}
@@ -205,7 +211,9 @@ func ReleaseScore(w *database.GameWanted, nzb *apiexternal_v2.Nzb) int {
 // one game group when group isn't "") and sends the best releases to the
 // download clients.
 func SearchWanted(ctx context.Context, onlyID uint, group string) {
-	for _, w := range database.GameWantedByStatus(database.GameWantedOpen) {
+	items := database.GameWantedByStatus(new(database.GameWantedOpen))
+	for itemIndex := range items {
+		w := items[itemIndex]
 		if ctx.Err() != nil {
 			return
 		}
@@ -250,7 +258,7 @@ func searchOne(ctx context.Context, w *database.GameWanted) {
 	}
 
 	if !g.CfgQuality.WantsSystem(w.System) {
-		w.Message = "the system " + w.System + " is not in wanted_system of the quality profile " + g.CfgQuality.Name
+		w.Message = logger.JoinStrings("the system ", w.System, " is not in wanted_system of the quality profile ", g.CfgQuality.Name)
 		database.SetGameWanted(w, true)
 
 		return
@@ -262,7 +270,7 @@ func searchOne(ctx context.Context, w *database.GameWanted) {
 	// the platform differently, PC games in a PC category).
 	queries := []string{w.Title}
 	if words := platformWords[w.System]; len(words) > 0 {
-		queries = []string{w.Title + " " + words[0], w.Title}
+		queries = []string{logger.JoinStrings(w.Title, " ", words[0]), w.Title}
 	}
 
 	var (
@@ -271,7 +279,8 @@ func searchOne(ctx context.Context, w *database.GameWanted) {
 		errs   []string
 	)
 
-	for _, q := range queries {
+	for queryIndex := range queries {
+		q := queries[queryIndex]
 		if best, bestQI, errs = bestRelease(ctx, g.CfgQuality, w, q); best != nil {
 			break
 		}
@@ -280,7 +289,7 @@ func searchOne(ctx context.Context, w *database.GameWanted) {
 	if best == nil {
 		w.Message = "no fitting release found"
 		if len(errs) > 0 {
-			w.Message += " (" + strings.Join(errs, "; ") + ")"
+			w.Message = logger.JoinStrings(w.Message, " (", logger.JoinStringsSep(errs, "; "), ")")
 		}
 
 		database.SetGameWanted(w, true)
@@ -300,7 +309,7 @@ func sendRelease(
 ) {
 	dl := qi.CfgDownloader
 	if dl == nil {
-		w.Message = "unknown download client " + qi.TemplateDownloader
+		w.Message = logger.JoinStrings("unknown download client ", qi.TemplateDownloader)
 		database.SetGameWanted(w, true)
 
 		return
@@ -317,7 +326,7 @@ func sendRelease(
 	}
 
 	if dl.DlType == "drone" && dronePath == "" {
-		w.Message = "the indexer of the quality profile has no template_path_nzb for " + dl.Name
+		w.Message = logger.JoinStrings("the indexer of the quality profile has no template_path_nzb for ", dl.Name)
 		database.SetGameWanted(w, true)
 
 		return
@@ -332,13 +341,13 @@ func sendRelease(
 		nzb,
 	)
 	if err != nil {
-		w.Message = "sending to " + dl.Name + " failed: " + err.Error()
+		w.Message = logger.JoinStrings("sending to ", dl.Name, " failed: ", err.Error())
 		database.SetGameWanted(w, true)
 
 		return
 	}
 
-	w.Status, w.ReleaseTitle, w.DownloadID, w.Message = database.GameWantedDownloading, nzb.NZB.Title, id, "sent to "+dl.Name
+	w.Status, w.ReleaseTitle, w.DownloadID, w.Message = database.GameWantedDownloading, nzb.NZB.Title, id, logger.JoinStrings("sent to ", dl.Name)
 	database.SetGameWanted(w, true)
 	logger.Logtype("info", 0).
 		Str("game", w.Title).
@@ -374,7 +383,7 @@ func SearchReleases(
 
 	queries := []string{title}
 	if words := platformWords[system]; len(words) > 0 {
-		queries = []string{title + " " + words[0], title}
+		queries = []string{logger.JoinStrings(title, " ", words[0]), title}
 	}
 
 	var (
@@ -383,9 +392,10 @@ func SearchReleases(
 		seen = make(map[string]bool)
 	)
 
-	for _, q := range queries {
-		for i := range g.CfgQuality.Indexer {
-			qi := &g.CfgQuality.Indexer[i]
+	for queryIndex := range queries {
+		q := queries[queryIndex]
+		for indexerIndex := range g.CfgQuality.Indexer {
+			qi := &g.CfgQuality.Indexer[indexerIndex]
 
 			idx := qi.CfgIndexer
 			if idx == nil || !idx.Enabled {
@@ -399,12 +409,12 @@ func SearchReleases(
 
 			results, err := providers.EnsureIndexer(idx).QuerySearch(ctx, idx, q, cats)
 			if err != nil {
-				errs = append(errs, idx.Name+": "+err.Error())
+				errs = append(errs, logger.JoinStrings(idx.Name, ": ", err.Error()))
 				continue
 			}
 
-			for j := range results {
-				nzb := &results[j].NZB
+			for resultIndex := range results {
+				nzb := &results[resultIndex].NZB
 				if seen[nzb.DownloadURL] {
 					continue
 				}
@@ -440,26 +450,27 @@ func SearchReleases(
 // collection. Systems outside the quality's wanted_system are refused.
 func DownloadGameRelease(
 	g *config.MediaTypeConfig,
-	system, title, user string,
+	system, title *string,
+	user string,
 	r *GameRelease,
 ) error {
 	if g == nil || g.CfgQuality == nil {
 		return errors.New("the game group has no quality profile")
 	}
 
-	if !g.CfgQuality.WantsSystem(system) {
+	if !g.CfgQuality.WantsSystem(*system) {
 		return fmt.Errorf(
 			"the system %s is not in wanted_system of the quality profile %s",
-			system,
+			*system,
 			g.CfgQuality.Name,
 		)
 	}
 
 	var qi *config.QualityIndexerConfig
 
-	for i := range g.CfgQuality.Indexer {
-		if g.CfgQuality.Indexer[i].TemplateIndexer == r.Indexer {
-			qi = &g.CfgQuality.Indexer[i]
+	for indexerIndex := range g.CfgQuality.Indexer {
+		if g.CfgQuality.Indexer[indexerIndex].TemplateIndexer == r.Indexer {
+			qi = &g.CfgQuality.Indexer[indexerIndex]
 		}
 	}
 
@@ -467,12 +478,12 @@ func DownloadGameRelease(
 		return fmt.Errorf("the quality profile has no indexer %s", r.Indexer)
 	}
 
-	w := &database.GameWanted{MediaGroup: g.Name, System: system, Title: title, AddedBy: user}
+	w := &database.GameWanted{MediaGroup: g.Name, System: *system, Title: *title, AddedBy: user}
 	if _, err := database.AddGameWanted(w); err != nil {
 		return err
 	}
 
-	stored := database.FindGameWanted(g.Name, system, title)
+	stored := database.FindGameWanted(&g.Name, system, title)
 	if stored == nil {
 		return errors.New("the wanted game could not be stored")
 	}
@@ -512,12 +523,12 @@ func bestRelease(
 		errs      []string
 	)
 
-	for i := range quality.Indexer {
-		qi := &quality.Indexer[i]
+	for indexerIndex := range quality.Indexer {
+		qi := &quality.Indexer[indexerIndex]
 
 		idx := qi.CfgIndexer
 		if idx == nil {
-			errs = append(errs, "unknown indexer "+qi.TemplateIndexer)
+			errs = append(errs, logger.JoinStrings("unknown indexer ", qi.TemplateIndexer))
 			continue
 		}
 
@@ -532,17 +543,17 @@ func bestRelease(
 
 		results, err := providers.EnsureIndexer(idx).QuerySearch(ctx, idx, query, cats)
 		if err != nil {
-			errs = append(errs, idx.Name+": "+err.Error())
+			errs = append(errs, logger.JoinStrings(idx.Name, ": ", err.Error()))
 			continue
 		}
 
-		for j := range results {
-			if !regexFits(qi.CfgRegex, results[j].NZB.Title) {
+		for resultIndex := range results {
+			if !regexFits(qi.CfgRegex, results[resultIndex].NZB.Title) {
 				continue
 			}
 
-			if s := ReleaseScore(w, &results[j].NZB); s > bestScore {
-				best, bestQI, bestScore = &results[j], qi, s
+			if s := ReleaseScore(w, &results[resultIndex].NZB); s > bestScore {
+				best, bestQI, bestScore = &results[resultIndex], qi, s
 			}
 		}
 	}
@@ -559,7 +570,9 @@ const stableAge = 2 * time.Minute
 func ImportFinished(ctx context.Context) {
 	scanned := make(map[string]bool)
 
-	for _, w := range database.GameWantedByStatus(database.GameWantedDownloading) {
+	items := database.GameWantedByStatus(new(database.GameWantedDownloading))
+	for itemIndex := range items {
+		w := items[itemIndex]
 		if ctx.Err() != nil {
 			return
 		}
@@ -570,8 +583,8 @@ func ImportFinished(ctx context.Context) {
 		}
 
 		src := ""
-		for i := range g.DataImport {
-			if p := g.DataImport[i].CfgPath; p != nil && p.Path != "" && src == "" {
+		for dataImportIndex := range g.DataImport {
+			if p := g.DataImport[dataImportIndex].CfgPath; p != nil && p.Path != "" && src == "" {
 				src = findDownload(p.Path, w.ReleaseTitle)
 			}
 		}
@@ -582,13 +595,13 @@ func ImportFinished(ctx context.Context) {
 
 		dest, err := importDownload(g, &w, src)
 		if err != nil {
-			w.Message = "moving the download failed: " + err.Error()
+			w.Message = logger.JoinStrings("moving the download failed: ", err.Error())
 			database.SetGameWanted(&w, false)
 
 			continue
 		}
 
-		w.Status, w.Message = database.GameWantedDone, "moved to "+dest
+		w.Status, w.Message = database.GameWantedDone, logger.JoinStrings("moved to ", dest)
 		database.SetGameWanted(&w, false)
 		logger.Logtype("info", 0).
 			Str("game", w.Title).
@@ -622,7 +635,8 @@ func findDownload(dir, release string) string {
 
 	want := coverKey(release)
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		name := e.Name()
 		if !e.IsDir() {
 			name = strings.TrimSuffix(name, filepath.Ext(name))
@@ -671,13 +685,15 @@ func stable(path string) bool {
 func targetDir(g *config.MediaTypeConfig, system string) (string, error) {
 	fl, _ := folders(g)
 
-	for _, f := range fl {
+	for flIndex2 := range fl {
+		f := fl[flIndex2]
 		if !f.roms && f.system == system {
 			return f.dir, nil
 		}
 	}
 
-	for _, f := range fl {
+	for flIndex := range fl {
+		f := fl[flIndex]
 		if !f.roms {
 			continue
 		}
@@ -695,7 +711,7 @@ func targetDir(g *config.MediaTypeConfig, system string) (string, error) {
 		}
 	}
 
-	return "", errors.New("no folder for system " + system)
+	return "", errors.New(logger.JoinStrings("no folder for system ", system))
 }
 
 // regexFits: the release matches one of the required expressions (when
@@ -705,7 +721,9 @@ func regexFits(rx *config.RegexConfig, title string) bool {
 		return true
 	}
 
-	for _, r := range rx.Rejected {
+	items := rx.Rejected
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if database.RegexGetMatchesFind(r, title, 1) {
 			return false
 		}
@@ -715,7 +733,9 @@ func regexFits(rx *config.RegexConfig, title string) bool {
 		return true
 	}
 
-	for _, r := range rx.Required {
+	values := rx.Required
+	for valueIndex := range values {
+		r := values[valueIndex]
 		if database.RegexGetMatchesFind(r, title, 1) {
 			return true
 		}
@@ -776,7 +796,7 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 			return filepath.Base(file)
 		}
 
-		return gameFileName(g, w) + strings.ToLower(filepath.Ext(file))
+		return logger.JoinStrings(gameFileName(g, w), strings.ToLower(filepath.Ext(file)))
 	}
 
 	if !st.IsDir() {
@@ -799,12 +819,12 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 	})
 
 	if len(files) == 0 {
-		return "", errors.New("no game files in " + src)
+		return "", errors.New(logger.JoinStrings("no game files in ", src))
 	}
 
 	pc := w.System == "windows" || w.System == "dos"
 	if pc && (len(files) != 1 || !strings.EqualFold(filepath.Ext(files[0]), ".zip")) {
-		target := filepath.Join(dest, gameFileName(g, w)+".zip")
+		target := filepath.Join(dest, logger.JoinStrings(gameFileName(g, w), ".zip"))
 		if err := zipFolder(src, target); err != nil {
 			return "", err
 		}
@@ -837,7 +857,9 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 			return "", err
 		}
 
-		for _, f := range files {
+		items := files
+		for itemIndex := range items {
+			f := items[itemIndex]
 			rel, err := filepath.Rel(src, f)
 			if err != nil {
 				return "", err
@@ -857,7 +879,9 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 		return dest, nil
 	}
 
-	for _, f := range files {
+	values := files
+	for valueIndex := range values {
+		f := values[valueIndex]
 		name := filepath.Base(f)
 		if len(files) == 1 {
 			name = named(f)
@@ -893,14 +917,14 @@ func moveFile(src, dst string) error {
 	}
 	defer in.Close()
 
-	out, err := os.Create(dst + ".part")
+	out, err := os.Create(logger.JoinStrings(dst, ".part"))
 	if err != nil {
 		return err
 	}
 
 	if _, err := io.Copy(out, in); err != nil {
 		out.Close()
-		os.Remove(dst + ".part")
+		os.Remove(logger.JoinStrings(dst, ".part"))
 
 		return err
 	}
@@ -909,7 +933,7 @@ func moveFile(src, dst string) error {
 		return err
 	}
 
-	if err := os.Rename(dst+".part", dst); err != nil {
+	if err := os.Rename(logger.JoinStrings(dst, ".part"), dst); err != nil {
 		return err
 	}
 
@@ -922,7 +946,7 @@ func zipFolder(dir, target string) error {
 		return fmt.Errorf("%s exists already", target)
 	}
 
-	f, err := os.Create(target + ".part")
+	f, err := os.Create(logger.JoinStrings(target, ".part"))
 	if err != nil {
 		return err
 	}
@@ -960,18 +984,18 @@ func zipFolder(dir, target string) error {
 	}
 
 	if err != nil {
-		os.Remove(target + ".part")
+		os.Remove(logger.JoinStrings(target, ".part"))
 
 		return err
 	}
 
-	return os.Rename(target+".part", target)
+	return os.Rename(logger.JoinStrings(target, ".part"), target)
 }
 
 // CollectionKnows reports for found games (Add Media's IGDB search) whether
 // a group already has them on a system: a file of the game (by IGDB ID, or
 // by title, as file names give it) or a wanted entry.
-func CollectionKnows(group, system string) func(igdbID uint, name string) (have, wanted bool) {
+func CollectionKnows(group *string, system *string) func(igdbID uint, name string) (have, wanted bool) {
 	type row struct {
 		Title  string `db:"title"`
 		IgdbID uint   `db:"igdb_id"`
@@ -979,8 +1003,10 @@ func CollectionKnows(group, system string) func(igdbID uint, name string) (have,
 
 	haveIDs, haveTitles := map[uint]bool{}, map[string]bool{}
 
-	for _, r := range database.StructscanT[row](false, 0,
-		"select distinct title, igdb_id from games where media_group = ? collate nocase and system = ?", &group, &system) {
+	items := database.StructscanT[row](false, 0,
+		"select distinct title, igdb_id from games where media_group = ? collate nocase and system = ?", group, system)
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if r.IgdbID > 0 {
 			haveIDs[r.IgdbID] = true
 		}
@@ -990,8 +1016,10 @@ func CollectionKnows(group, system string) func(igdbID uint, name string) (have,
 
 	wantedIDs, wantedTitles := map[uint]bool{}, map[string]bool{}
 
-	for _, r := range database.StructscanT[row](false, 0,
-		"select title, igdb_id from game_wanted where media_group = ? collate nocase and system = ?", &group, &system) {
+	values := database.StructscanT[row](false, 0,
+		"select title, igdb_id from game_wanted where media_group = ? collate nocase and system = ?", group, system)
+	for valueIndex := range values {
+		r := values[valueIndex]
 		if r.IgdbID > 0 {
 			wantedIDs[r.IgdbID] = true
 		}

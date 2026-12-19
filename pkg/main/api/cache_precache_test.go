@@ -35,7 +35,8 @@ func TestPrecacheMediaForm(t *testing.T) {
 	} {
 		options := precacheCacheOptions(mediaType)
 		var ordered []string
-		for _, option := range options {
+		for optionIndex2 := range options {
+			option := options[optionIndex2]
 			ordered = append(ordered, option.Value.(string))
 		}
 		slices.Sort(ordered)
@@ -44,8 +45,10 @@ func TestPrecacheMediaForm(t *testing.T) {
 		}
 
 		form := url.Values{
-			"media_main_" + mediaType + "_0_Name":     {"Test"},
-			"media_main_" + mediaType + "_0_Precache": append([]string{"", "hls", "invalid"}, want...),
+			"media_main_" + mediaType + "_0_Name": {"Test"},
+			"media_main_" + mediaType + "_0_Precache": append(
+				[]string{"", "hls", "invalid"},
+				want...),
 		}
 		cfg, err := parseMediaTypeConfig(newFormContext(t, form), mediaType, "0")
 		if err != nil || !slices.Equal(cfg.Precache, want) {
@@ -55,7 +58,8 @@ func TestPrecacheMediaForm(t *testing.T) {
 		if err := renderMediaForm(mediaType, 0, &cfg, "").Render(&html); err != nil {
 			t.Fatal(err)
 		}
-		for _, option := range options {
+		for optionIndex := range options {
+			option := options[optionIndex]
 			label := option.Label
 			if !strings.Contains(html.String(), label) {
 				t.Errorf("%s form missing label %q", mediaType, label)
@@ -71,7 +75,9 @@ func TestPrecacheMediaForm(t *testing.T) {
 }
 
 func TestPrecacheMediaFiles(t *testing.T) {
-	for _, binary := range []string{"ffmpeg", "ffprobe"} {
+	binaries := []string{"ffmpeg", "ffprobe"}
+	for binaryIndex := range binaries {
+		binary := binaries[binaryIndex]
 		if _, err := exec.LookPath(binary); err != nil {
 			t.Skipf("%s unavailable", binary)
 		}
@@ -80,17 +86,40 @@ func TestPrecacheMediaFiles(t *testing.T) {
 	root := t.TempDir()
 	cache := filepath.Join(root, "covers")
 	sub := filepath.Join(root, "selected.en.srt")
-	if err := os.WriteFile(sub, []byte("1\n00:00:00,000 --> 00:00:01,000\nHello\n"), 0o600); err != nil {
+	if err := os.WriteFile(
+		sub,
+		[]byte("1\n00:00:00,000 --> 00:00:01,000\nHello\n"),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
 	ffmpeg := func(args ...string) {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "ffmpeg", append([]string{"-hide_banner", "-loglevel", "error", "-filter_threads", "1", "-threads", "1"}, args...)...)
+		cmd := exec.CommandContext(
+			t.Context(),
+			"ffmpeg",
+			append(
+				[]string{
+					"-hide_banner",
+					"-loglevel",
+					"error",
+					"-filter_threads",
+					"1",
+					"-threads",
+					"1",
+				},
+				args...)...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("make media fixture: %v: %s", err, out)
 		}
 	}
-	selected, unselected := filepath.Join(root, "selected.mkv"), filepath.Join(root, "unselected.mkv")
+	selected, unselected := filepath.Join(
+		root,
+		"selected.mkv",
+	), filepath.Join(
+		root,
+		"unselected.mkv",
+	)
 	ffmpeg("-f", "lavfi", "-i", "testsrc2=size=160x90:rate=25:duration=2", "-i", sub,
 		"-c:v", "mpeg4", "-threads", "1", "-c:s", "srt", selected)
 	data, err := os.ReadFile(selected)
@@ -128,21 +157,41 @@ func TestPrecacheMediaFiles(t *testing.T) {
 	}
 
 	movies := append(mediaGroup("Selected"), mediaGroup("Other")...)
-	movies[0].Precache = []string{config.PrecacheCovers, config.PrecacheSprites, config.PrecacheSubtitles}
+	movies[0].Precache = []string{
+		config.PrecacheCovers,
+		config.PrecacheSprites,
+		config.PrecacheSubtitles,
+	}
 	music := mediaGroup("Songs")
 	music[0].Precache = []string{config.PrecacheKaraoke}
 	useTestConfig(t, config.MainConfig{
 		General: config.GeneralConfig{
-			LibrarySettings: config.LibrarySettings{CoverCacheDir: cache, KaraokeSeparationURL: service.URL},
+			LibrarySettings: config.LibrarySettings{
+				CoverCacheDir:        cache,
+				KaraokeSeparationURL: service.URL,
+			},
 		},
 		Media: config.MediaConfig{
-			Movies: movies, Music: music,
-			Pictures: []config.MediaTypeConfig{{Name: "Photos", Precache: []string{config.PrecachePhotos}, Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}}},
-			Games:    []config.MediaTypeConfig{{Name: "Games", Precache: []string{config.PrecacheGameCover}, Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}}},
+			Movies: movies,
+			Music:  music,
+			Pictures: []config.MediaTypeConfig{
+				{
+					Name:     "Photos",
+					Precache: []string{config.PrecachePhotos},
+					Data:     []config.MediaDataConfig{{TemplatePath: "alpha"}},
+				},
+			},
+			Games: []config.MediaTypeConfig{
+				{
+					Name:     "Games",
+					Precache: []string{config.PrecacheGameCover},
+					Data:     []config.MediaDataConfig{{TemplatePath: "alpha"}},
+				},
+			},
 		},
 	})
 
-	for _, q := range []struct {
+	items := []struct {
 		query string
 		args  []any
 	}{
@@ -155,7 +204,9 @@ func TestPrecacheMediaFiles(t *testing.T) {
 		{"INSERT INTO pictures (id, media_group, location, file_size) VALUES (1, 'Photos', ?, 16777216)", []any{picture}},
 		{"INSERT INTO picture_faces (id, picture_id, box) VALUES (1, 1, '0.2,0.2,0.8,0.8')", nil},
 		{"INSERT INTO games (id, media_group, system, title, location, cover) VALUES (1, 'Games', 'nes', 'Game', 'game.nes', ?)", []any{picture}},
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if _, err := database.Getdb(false).Exec(q.query, q.args...); err != nil {
 			t.Fatal(err)
 		}
@@ -185,21 +236,29 @@ func TestPrecacheMediaFiles(t *testing.T) {
 		t.Fatalf("sprite has size %dx%d: %v", cfg.Width, cfg.Height, err)
 	}
 
-	for _, source := range []string{selected, sub} {
+	sources := []string{selected, sub}
+	for sourceIndex := range sources {
+		source := sources[sourceIndex]
 		stat(filepath.Join(subCacheDir(), subCacheName(source, stat(source).ModTime(), "0:s:0")))
 	}
 	stat(karaokeStemPath(song))
-	pic, err := database.GetPicture(1)
+	pic, err := database.GetPicture(new(uint(1)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{photos.ThumbPath(pic, photos.SizeGrid), photos.ThumbPath(pic, photos.SizeView),
-		filepath.Join(photos.CacheDir(), "faces", "1.webp")} {
+	values := []string{
+		photos.ThumbPath(pic, photos.SizeGrid), photos.ThumbPath(pic, photos.SizeView),
+		filepath.Join(photos.CacheDir(), "faces", "1.webp"),
+	}
+	for valueIndex := range values {
+		path := values[valueIndex]
 		stat(path)
 	}
-	for _, pattern := range []string{
+	patterns := []string{
 		filepath.Join(cache, "movie-1.jpg"), filepath.Join(root, "gamecovers", "*", "1-*.webp"),
-	} {
+	}
+	for patternIndex := range patterns {
+		pattern := patterns[patternIndex]
 		if paths, err := filepath.Glob(pattern); err != nil || len(paths) != 1 {
 			t.Errorf("cache matching %s: %v, %v", pattern, paths, err)
 		}
@@ -211,7 +270,11 @@ func TestPrecacheMediaFiles(t *testing.T) {
 	if !stat(sprite).ModTime().Equal(spriteTime) || separations.Load() != 1 {
 		t.Error("second run regenerated a warm cache")
 	}
-	if _, err := os.Stat(filepath.Join(spriteCacheDir(), spriteName(unselected, stat(unselected).ModTime()))); !os.IsNotExist(err) {
+	if _, err := os.Stat(
+		filepath.Join(spriteCacheDir(), spriteName(unselected, stat(unselected).ModTime())),
+	); !os.IsNotExist(
+		err,
+	) {
 		t.Errorf("unselected movie sprite: %v", err)
 	}
 }
@@ -225,7 +288,13 @@ func TestPrecacheRestart(t *testing.T) {
 		{key: "m\x00" + config.PrecacheSprites, kind: config.PrecacheSprites},
 		{key: "p\x00" + precachePhotoFaces, kind: precachePhotoFaces},
 	}
-	last := map[string]uint64{tasks[0].key: 40, tasks[1].key: 50, tasks[2].key: 60, tasks[3].key: 70, "gone": 1}
+	last := map[string]uint64{
+		tasks[0].key: 40,
+		tasks[1].key: 50,
+		tasks[2].key: 60,
+		tasks[3].key: 70,
+		"gone":       1,
+	}
 
 	restartPrecache(config.PrecacheCovers)
 
@@ -241,9 +310,9 @@ func TestPrecacheRestart(t *testing.T) {
 		t.Error("cursor of a removed task kept")
 	}
 
-	for k, v := range want {
-		if got[k] != v {
-			t.Errorf("%q: %d, want %d", k, got[k], v)
+	for wantKey, v := range want {
+		if got[wantKey] != v {
+			t.Errorf("%q: %d, want %d", wantKey, got[wantKey], v)
 		}
 	}
 }

@@ -134,7 +134,9 @@ func performServiceHealthCheck(
 			defer wg.Done()
 			defer logger.HandlePanic()
 
-			for _, service := range checkIndexerServices(httpTimeout, retries, detailedTest) {
+			services := checkIndexerServices(httpTimeout, retries, detailedTest)
+			for serviceIndex3 := range services {
+				service := services[serviceIndex3]
 				record(service, service.Status != "disabled")
 			}
 		}()
@@ -147,7 +149,9 @@ func performServiceHealthCheck(
 			defer wg.Done()
 			defer logger.HandlePanic()
 
-			for _, service := range checkNotificationServices(httpTimeout, retries, detailedTest) {
+			services := checkNotificationServices(httpTimeout, retries, detailedTest)
+			for serviceIndex := range services {
+				service := services[serviceIndex]
 				record(service, service.Status != "disabled")
 			}
 		}()
@@ -161,7 +165,9 @@ func performServiceHealthCheck(
 			defer wg.Done()
 			defer logger.HandlePanic()
 
-			for _, service := range checkMediaProviderServices(httpTimeout, retries, detailedTest) {
+			services := checkMediaProviderServices(httpTimeout, retries, detailedTest)
+			for serviceIndex2 := range services {
+				service := services[serviceIndex2]
 				record(service, true)
 			}
 		}()
@@ -379,7 +385,8 @@ func checkIndexerServices(timeout time.Duration, _ int, _ bool) []ServiceInfo {
 	}
 
 	// Check real configured indexers
-	for _, indexer := range indexers {
+	for indexerIndex := range indexers {
+		indexer := indexers[indexerIndex]
 		service := ServiceInfo{
 			Name:    indexer.Name,
 			Type:    "Indexer",
@@ -409,15 +416,15 @@ func checkIndexerServices(timeout time.Duration, _ int, _ bool) []ServiceInfo {
 			// Try to perform a basic API query to test indexer functionality
 			testURL := indexer.URL
 			if !strings.HasSuffix(testURL, "/") {
-				testURL += "/"
+				testURL = logger.JoinStrings(testURL, "/")
 			}
 
 			// Create a basic caps query or RSS query to test API functionality
-			testURL += "api"
+			testURL = logger.JoinStrings(testURL, "api")
 			if indexer.Apikey != "" {
-				testURL += "?apikey=" + indexer.Apikey + "&t=caps"
+				testURL = logger.JoinStrings(testURL, "?apikey=", indexer.Apikey, "&t=caps")
 			} else {
-				testURL += "?t=caps"
+				testURL = logger.JoinStrings(testURL, "?t=caps")
 			}
 
 			testReq, _ := http.NewRequestWithContext(
@@ -487,7 +494,8 @@ func checkNotificationServices(timeout time.Duration, _ int, _ bool) []ServiceIn
 	}
 
 	// Check real configured notification services
-	for _, notification := range notifications {
+	for notificationIndex := range notifications {
+		notification := notifications[notificationIndex]
 		service := ServiceInfo{
 			Name:    notification.Name,
 			Type:    "Notification",
@@ -728,6 +736,7 @@ type mediaProbe struct {
 	category string
 	url      string
 	probe    func(context.Context) error
+	client   string // the client name of the breaker and the incidents
 }
 
 // collectMediaProbes builds a real API probe for every configured book,
@@ -742,7 +751,7 @@ func collectMediaProbes() []mediaProbe {
 			mediaProbe{"MusicBrainz", "Music", p.GetBaseURL(), func(ctx context.Context) error {
 				_, err := p.SearchArtists(ctx, "test", 1)
 				return err
-			}},
+			}, p.GetName()},
 		)
 	}
 
@@ -752,7 +761,7 @@ func collectMediaProbes() []mediaProbe {
 			mediaProbe{"Last.fm", "Music", p.GetBaseURL(), func(ctx context.Context) error {
 				_, err := p.GetTopArtists(ctx, 1, 1)
 				return err
-			}},
+			}, p.GetName()},
 		)
 	}
 
@@ -762,7 +771,7 @@ func collectMediaProbes() []mediaProbe {
 			mediaProbe{"Discogs", "Music", p.GetBaseURL(), func(ctx context.Context) error {
 				_, err := p.Search(ctx, "test", "artist", 1, 1)
 				return err
-			}},
+			}, p.GetName()},
 		)
 	}
 
@@ -772,7 +781,7 @@ func collectMediaProbes() []mediaProbe {
 			mediaProbe{"Deezer", "Music", p.GetBaseURL(), func(ctx context.Context) error {
 				_, err := p.SearchAlbums(ctx, "test", 1)
 				return err
-			}},
+			}, p.GetName()},
 		)
 	}
 
@@ -782,7 +791,7 @@ func collectMediaProbes() []mediaProbe {
 			mediaProbe{"TheAudioDB", "Music", p.GetBaseURL(), func(ctx context.Context) error {
 				_, err := p.SearchAlbums(ctx, "test", "test")
 				return err
-			}},
+			}, p.GetName()},
 		)
 	}
 
@@ -792,7 +801,7 @@ func collectMediaProbes() []mediaProbe {
 			mediaProbe{"iTunes", "Music", p.GetBaseURL(), func(ctx context.Context) error {
 				_, err := p.SearchAlbums(ctx, "test", "test", 1)
 				return err
-			}},
+			}, p.GetName()},
 		)
 	}
 
@@ -802,7 +811,7 @@ func collectMediaProbes() []mediaProbe {
 			mediaProbe{"AcoustID", "Music", p.GetBaseURL(), func(ctx context.Context) error {
 				_, err := p.LookupByTrackID(ctx, "00000000-0000-0000-0000-000000000000")
 				return err
-			}},
+			}, p.GetName()},
 		)
 	}
 
@@ -813,7 +822,7 @@ func collectMediaProbes() []mediaProbe {
 			mediaProbe{"OpenLibrary", "Book", p.GetBaseURL(), func(ctx context.Context) error {
 				_, err := p.SearchBooks(ctx, "test", "", 1)
 				return err
-			}},
+			}, p.GetName()},
 		)
 	}
 
@@ -823,7 +832,7 @@ func collectMediaProbes() []mediaProbe {
 			mediaProbe{"Goodreads", "Book", p.GetBaseURL(), func(ctx context.Context) error {
 				_, err := p.SearchBooks(ctx, "test", 1)
 				return err
-			}},
+			}, p.GetName()},
 		)
 	}
 
@@ -834,7 +843,7 @@ func collectMediaProbes() []mediaProbe {
 			mediaProbe{"Audnex", "Audiobook", p.GetBaseURL(), func(ctx context.Context) error {
 				_, err := p.SearchAuthorByName(ctx, "test")
 				return err
-			}},
+			}, p.GetName()},
 		)
 	}
 
@@ -846,13 +855,14 @@ func collectMediaProbes() []mediaProbe {
 		out = append(
 			out,
 			mediaProbe{
-				"Audible (" + region + ")",
+				logger.JoinStrings("Audible (", region, ")"),
 				"Audiobook",
 				p.GetBaseURL(),
 				func(ctx context.Context) error {
 					_, err := p.SearchAudiobooks(ctx, "test", 1)
 					return err
 				},
+				p.GetName(),
 			},
 		)
 	}
@@ -928,7 +938,7 @@ func checkMediaProviderServices(timeout time.Duration, retries int, _ bool) []Se
 
 	var wg sync.WaitGroup
 
-	for i := range probes {
+	for probeIndex := range probes {
 		wg.Add(1)
 
 		go func(i int) {
@@ -936,7 +946,7 @@ func checkMediaProviderServices(timeout time.Duration, retries int, _ bool) []Se
 			defer logger.HandlePanic()
 
 			services[i] = probeMediaProvider(probes[i], timeout, retries)
-		}(i)
+		}(probeIndex)
 	}
 
 	wg.Wait()

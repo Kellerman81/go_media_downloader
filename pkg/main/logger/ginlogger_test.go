@@ -36,7 +36,8 @@ func TestRedactQuery(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := RedactQuery(tt.in); got != tt.want {
 			t.Errorf("RedactQuery(%q) = %q, want %q", tt.in, got, tt.want)
 		}

@@ -32,7 +32,9 @@ func loadPushoverConfig(t *testing.T) (apiToken, userKey string) {
 	}
 
 	// Find Pushover notification configuration
-	for _, notif := range cfg.Notification {
+	notifs := cfg.Notification
+	for notifIndex := range notifs {
+		notif := notifs[notifIndex]
 		if notif.NotificationType == "pushover" && notif.Name == "pushover" {
 			apiToken = notif.Apikey
 			userKey = notif.Recipient

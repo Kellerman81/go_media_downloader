@@ -10,6 +10,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
 )
 
@@ -49,7 +50,7 @@ func (p *Provider) SendNotification(
 	err = p.MakeRequest(
 		ctx,
 		http.MethodPost,
-		"/notifications/"+url.PathEscape(p.name),
+		logger.JoinStrings("/notifications/", url.PathEscape(p.name)),
 		bytes.NewReader(body),
 		nil,
 		nil,
@@ -73,7 +74,9 @@ func (p *Provider) TestConnection(ctx context.Context) error {
 		return err
 	}
 
-	for _, n := range defined {
+	items := defined
+	for itemIndex := range items {
+		n := items[itemIndex]
 		if n.ID == p.name {
 			return nil
 		}

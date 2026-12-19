@@ -18,7 +18,7 @@ func TestTranslationsEditor(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	libraryTestData(t)
 
-	database.SetTranslation("dbmovie", 1, "title", "de", "Film 01", "Movie 01")
+	database.SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new("Film 01"), "Movie 01")
 
 	post := func(form url.Values) (int, string) {
 		w := httptest.NewRecorder()
@@ -57,8 +57,8 @@ func TestTranslationsEditor(t *testing.T) {
 	}
 
 	if tr := database.GetTranslations(
-		"dbmovie",
-		1,
+		new("dbmovie"),
+		new(uint(1)),
 	); len(tr) != 2 || tr[0].Language != "de" || tr[0].Field != "overview" ||
 		!tr[0].Manual {
 		t.Errorf("translations %+v", tr)
@@ -88,7 +88,7 @@ func TestTranslationsEditor(t *testing.T) {
 		t.Errorf("remove: %d", code)
 	}
 
-	if tr := database.GetTranslations("dbmovie", 1); len(tr) != 1 || tr[0].Field != "overview" {
+	if tr := database.GetTranslations(new("dbmovie"), new(uint(1))); len(tr) != 1 || tr[0].Field != "overview" {
 		t.Errorf("after removing the title: %+v", tr)
 	}
 }

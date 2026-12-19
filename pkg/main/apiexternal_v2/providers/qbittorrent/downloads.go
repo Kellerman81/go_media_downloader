@@ -33,7 +33,9 @@ func (p *Provider) DownloadStates(
 	}
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(list.Torrents))
-	for _, t := range list.Torrents {
+	items := list.Torrents
+	for itemIndex := range items {
+		t := items[itemIndex]
 		state, msg := downloadState(t.State, t.Progress)
 
 		out[apiexternal_v2.NormalizeDownloadID(t.Hash)] = apiexternal_v2.DownloadState{

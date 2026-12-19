@@ -121,7 +121,8 @@ func TestHTMLXPathIntegration(t *testing.T) {
 			{2, "https://momsteachsex.com/video/gallery/24", "offset", 12},
 		}
 
-		for _, tc := range testCases {
+		for testCaseIndex2 := range testCases {
+			tc := testCases[testCaseIndex2]
 			// Build URL manually to test logic
 			pageValue := tc.page
 			if tc.paginationType == "offset" {
@@ -169,7 +170,8 @@ func TestHTMLXPathIntegration(t *testing.T) {
 			{"Invalid Date", time.Time{}, true},
 		}
 
-		for _, tc := range testCases {
+		for testCaseIndex := range testCases {
+			tc := testCases[testCaseIndex]
 			parsed, err := scraper.parseDate(tc.dateStr)
 			if tc.shouldFail {
 				if err == nil {
@@ -360,7 +362,8 @@ func TestHTMLXPathIntegration(t *testing.T) {
 			},
 		}
 
-		for _, tc := range invalidConfigs {
+		for invalidConfigIndex := range invalidConfigs {
+			tc := invalidConfigs[invalidConfigIndex]
 			t.Run(tc.name, func(t *testing.T) {
 				_, err := NewScraper(tc.config)
 				if err == nil {
@@ -490,7 +493,8 @@ func TestHTMLXPathPaginationLogic(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			var pageValue int
 			if tt.paginationType == "offset" {

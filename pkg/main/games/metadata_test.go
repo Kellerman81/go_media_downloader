@@ -116,13 +116,15 @@ func TestLookupMetadata(t *testing.T) {
 		},
 	})
 
-	for _, g := range []database.Game{
+	items := []database.Game{
 		// Inserted first, looked up last: it takes the USA file's details.
 		{MediaGroup: "retro", System: "snes", Location: "/r/smw-eu.sfc", Title: "Super Mario World", Region: "Europe"},
 		{MediaGroup: "retro", System: "snes", Location: "/r/smw.sfc", Title: "Super Mario World", Region: "USA", Year: 1991},
 		{MediaGroup: "retro", System: "segaMD", Location: "/r/uq.md", Title: "Unknown Quest", Region: "Europe"},
 		{MediaGroup: "retro", System: "snes", Location: "/r/nothing.sfc", Title: "Nothing Here"},
-	} {
+	}
+	for itemIndex := range items {
+		g := items[itemIndex]
 		if err := database.UpsertGame(&g); err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +139,9 @@ func TestLookupMetadata(t *testing.T) {
 	LookupMetadata(context.Background())
 
 	byTitle := map[string]database.Game{}
-	for _, g := range database.StructscanT[database.Game](false, 0, "select "+database.GameColumns+" from games order by id desc") {
+	values := database.StructscanT[database.Game](false, 0, "select "+database.GameColumns+" from games order by id desc")
+	for valueIndex := range values {
+		g := values[valueIndex]
 		if _, ok := byTitle[g.Title]; !ok {
 			byTitle[g.Title] = g
 		} else if g.IgdbID != 1070 || g.Genres != "Platform, Adventure" || g.Cover == "" {
@@ -146,7 +150,9 @@ func TestLookupMetadata(t *testing.T) {
 	}
 
 	mario := 0
-	for _, q := range igdbQueries {
+	entries := igdbQueries
+	for entryIndex := range entries {
+		q := entries[entryIndex]
 		if strings.Contains(q, "Mario") {
 			mario++
 		}
@@ -193,16 +199,22 @@ func TestLookupMetadataThroughMock(t *testing.T) {
 		root := t.TempDir()
 		useConfig(t, config.MainConfig{
 			General: config.GeneralConfig{
-				LibrarySettings: config.LibrarySettings{CoverCacheDir: filepath.Join(root, "cache", "covers")},
+				LibrarySettings: config.LibrarySettings{
+					CoverCacheDir: filepath.Join(root, "cache", "covers"),
+				},
 				GameSettings: config.GameSettings{
-					IGDBClientID: "mock-" + t.Name(), IGDBClientSecret: "mock", TheGamesDBKey: "mock-" + t.Name(),
+					IGDBClientID:     "mock-" + t.Name(),
+					IGDBClientSecret: "mock",
+					TheGamesDBKey:    "mock-" + t.Name(),
 				},
 			},
 		})
-		for _, g := range []database.Game{
+		items := []database.Game{
 			{MediaGroup: "retro", System: "snes", Location: "/r/smw.sfc", Title: "Super Mock World", Region: "USA"},
 			{MediaGroup: "retro", System: "segaMD", Location: "/r/sq.md", Title: "Stub Quest", Region: "Europe"},
-		} {
+		}
+		for itemIndex := range items {
+			g := items[itemIndex]
 			if err := database.UpsertGame(&g); err != nil {
 				t.Fatal(err)
 			}
@@ -211,17 +223,21 @@ func TestLookupMetadataThroughMock(t *testing.T) {
 		LookupMetadata(t.Context())
 
 		byTitle := map[string]database.Game{}
-		for _, g := range database.StructscanT[database.Game](false, 0, "select "+database.GameColumns+" from games") {
+		values := database.StructscanT[database.Game](false, 0, "select "+database.GameColumns+" from games")
+		for valueIndex := range values {
+			g := values[valueIndex]
 			byTitle[g.Title] = g
 		}
 		smw := byTitle["Super Mock World"]
 		if smw.IgdbID != 770001 || smw.Genres != "Platform, Adventure" || smw.ReleaseDate != "1991-08-23" ||
-			smw.AgeRating != "PEGI 3, ESRB E" || smw.MetaState != database.GameMetaFound || smw.Cover == "" {
+			smw.AgeRating != "PEGI 3, ESRB E" || smw.MetaState != database.GameMetaFound ||
+			smw.Cover == "" {
 			t.Errorf("Super Mock World: %+v", smw.GameMeta)
 		}
 		sq := byTitle["Stub Quest"]
 		if sq.TgdbID != 770002 || sq.Genres != "Action" || sq.AgeRating != "ESRB T" || sq.ReleaseDate != "1993-02-01" ||
-			sq.MetaState != database.GameMetaFound || sq.Cover == "" {
+			sq.MetaState != database.GameMetaFound ||
+			sq.Cover == "" {
 			t.Errorf("Stub Quest: %+v", sq.GameMeta)
 		}
 	})
@@ -229,7 +245,7 @@ func TestLookupMetadataThroughMock(t *testing.T) {
 
 // TestAgeRatings: the ratings of IGDB and TheGamesDB as text and age.
 func TestAgeRatings(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		in   []AgeRating
 		text string
 		age  int
@@ -240,7 +256,9 @@ func TestAgeRatings(t *testing.T) {
 		{[]AgeRating{{"ACB", "MA15+"}}, "ACB MA15+", 15},
 		{[]AgeRating{{"ESRB", "E10"}}, "ESRB E10+", 10},
 		{nil, "", 0},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if text, age := ageRatings(tc.in); text != tc.text || age != tc.age {
 			t.Errorf("%v: %q %d, want %q %d", tc.in, text, age, tc.text, tc.age)
 		}
@@ -249,7 +267,7 @@ func TestAgeRatings(t *testing.T) {
 
 // TestTitleFit: names that fit a game's title.
 func TestTitleFit(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		title, name string
 		want        int
 	}{
@@ -258,7 +276,9 @@ func TestTitleFit(t *testing.T) {
 		{"Sonic the Hedgehog", "Sonic the Hedgehog: Genesis", 2},
 		{"Street Fighter II", "Street Fighter II Turbo", 1},
 		{"Super Mario World", "Mario Paint", 0},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := titleFit(tc.title, tc.name); got != tc.want {
 			t.Errorf("%q / %q: %d, want %d", tc.title, tc.name, got, tc.want)
 		}

@@ -117,20 +117,20 @@ func loadPatternType(
 ) ([]DBPattern, []string) {
 	patterns := make([]DBPattern, 0, len(dbPatterns))
 
-	for i := range dbPatterns {
+	for dbPatternIndex := range dbPatterns {
 		pattern := DBPattern{
-			Name:       dbPatterns[i].Name,
-			RegexStr:   dbPatterns[i].Regex,
-			Strings:    dbPatterns[i].StringsLowerSplitted,
+			Name:       dbPatterns[dbPatternIndex].Name,
+			RegexStr:   dbPatterns[dbPatternIndex].Regex,
+			Strings:    dbPatterns[dbPatternIndex].StringsLowerSplitted,
 			Type:       pType,
-			Priority:   dbPatterns[i].Priority,
-			RegexGroup: dbPatterns[i].Regexgroup,
-			ID:         dbPatterns[i].ID,
-			UseRegex:   dbPatterns[i].UseRegex,
+			Priority:   dbPatterns[dbPatternIndex].Priority,
+			RegexGroup: dbPatterns[dbPatternIndex].Regexgroup,
+			ID:         dbPatterns[dbPatternIndex].ID,
+			UseRegex:   dbPatterns[dbPatternIndex].UseRegex,
 		}
 
-		if dbPatterns[i].UseRegex && dbPatterns[i].Regex != "" {
-			if re, err := regexp.Compile(dbPatterns[i].Regex); err == nil {
+		if dbPatterns[dbPatternIndex].UseRegex && dbPatterns[dbPatternIndex].Regex != "" {
+			if re, err := regexp.Compile(dbPatterns[dbPatternIndex].Regex); err == nil {
 				pattern.Regex = re
 			}
 		}
@@ -212,9 +212,9 @@ func (ps *DBPatternStore) MatchString(
 
 	patterns := ps.getPatterns(patternType)
 
-	for i := range patterns {
-		for j := range patterns[i].Strings {
-			str := patterns[i].Strings[j]
+	for patternIndex := range patterns {
+		for stringIndex := range patterns[patternIndex].Strings {
+			str := patterns[patternIndex].Strings[stringIndex]
 			if str == "" {
 				continue
 			}
@@ -232,7 +232,7 @@ func (ps *DBPatternStore) MatchString(
 
 				if (endIdx >= len(input) || !isDigitOrLetter(input[endIdx])) &&
 					(idx == 0 || !isDigitOrLetter(input[idx-1])) {
-					return patterns[i].Name, idx, endIdx
+					return patterns[patternIndex].Name, idx, endIdx
 				}
 
 				off = idx + 1
@@ -254,18 +254,18 @@ func (ps *DBPatternStore) MatchRegex(
 
 	patterns := ps.getPatterns(patternType)
 
-	for i := range patterns {
-		if !patterns[i].UseRegex || patterns[i].Regex == nil {
+	for patternIndex := range patterns {
+		if !patterns[patternIndex].UseRegex || patterns[patternIndex].Regex == nil {
 			continue
 		}
 
-		loc := patterns[i].Regex.FindStringSubmatchIndex(input)
+		loc := patterns[patternIndex].Regex.FindStringSubmatchIndex(input)
 		if loc == nil {
 			continue
 		}
 
 		// Get the capture group value
-		groupIdx := patterns[i].RegexGroup
+		groupIdx := patterns[patternIndex].RegexGroup
 		if groupIdx == 0 {
 			groupIdx = 1 // Default to first capture group
 		}
@@ -282,7 +282,7 @@ func (ps *DBPatternStore) MatchRegex(
 			capturedValue = input[loc[groupStart]:loc[groupEnd]]
 		}
 
-		return patterns[i].Name, capturedValue, startIdx, endIdx
+		return patterns[patternIndex].Name, capturedValue, startIdx, endIdx
 	}
 
 	return "", "", -1, -1
@@ -295,9 +295,9 @@ func (ps *DBPatternStore) GetPatternByName(name string, patternType PatternType)
 
 	patterns := ps.getPatterns(patternType)
 
-	for i := range patterns {
-		if strings.EqualFold(patterns[i].Name, name) {
-			return &patterns[i]
+	for patternIndex := range patterns {
+		if strings.EqualFold(patterns[patternIndex].Name, name) {
+			return &patterns[patternIndex]
 		}
 	}
 

@@ -19,7 +19,7 @@ func renderNotificationForm(
 ) gomponents.Node {
 	comments := logger.GetFieldComments(configv)
 	displayNames := logger.GetFieldDisplayNames(configv)
-	group := "notifications_" + strconv.Itoa(idx)
+	group := logger.JoinStrings("notifications_", strconv.Itoa(idx))
 
 	return renderOptimizedArrayItemForm("notifications", configv.Name, "Notification", configv,
 		renderNotificationConfigSections(configv, group, comments, displayNames, csrfToken))
@@ -54,14 +54,14 @@ func renderNotificationConfigSections(
 ) gomponents.Node {
 	// Sanitize name for use in HTML ID (replace spaces and special characters)
 	sanitizedName := strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")
-	accordionId := "notificationConfigAccordion-" + sanitizedName
+	accordionId := logger.JoinStrings("notificationConfigAccordion-", sanitizedName)
 
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
 
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", "basic-notification-"+configv.Name, true,
+		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-notification-", configv.Name), true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{
@@ -93,11 +93,11 @@ func renderNotificationConfigSections(
 		// Configuration
 		renderConfigGroupWithParent(
 			"Configuration",
-			"config-notification-"+strings.ReplaceAll(
+			logger.JoinStrings("config-notification-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{Name: "Apikey", Type: "password", Value: configv.Apikey, Options: nil},

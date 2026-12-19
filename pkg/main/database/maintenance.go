@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
+	"sync"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
@@ -47,7 +47,8 @@ func CleanupOrphans(dryRun bool) (map[string]int64, error) {
 	for range passes {
 		var passDeleted int64
 
-		for _, table := range tables {
+		for tableIndex := range tables {
+			table := tables[tableIndex]
 			if table == "schema_migrations" {
 				continue
 			}
@@ -56,15 +57,10 @@ func CleanupOrphans(dryRun bool) (map[string]int64, error) {
 			// the child table, Str3 = referenced column (usually "id").
 			// Composite foreign keys would need per-id grouping; the schema
 			// only uses single-column keys (seq = 0).
-			fks := GetrowsN[DbstaticThreeString](
-				false,
-				0,
-				`SELECT "table", "from", coalesce("to",'id') FROM pragma_foreign_key_list(?) WHERE seq = 0`,
-				&table,
-			)
+			fks := ForeignKeys(&table)
 
-			for idx := range fks {
-				n, err := orphanRows(table, &fks[idx], dryRun)
+			for fkIndex := range fks {
+				n, err := orphanRows(table, &fks[fkIndex], dryRun)
 				if err != nil {
 					errs = append(errs, err)
 					continue
@@ -80,8 +76,8 @@ func CleanupOrphans(dryRun bool) (map[string]int64, error) {
 				if !dryRun {
 					logger.Logtype("info", 3).
 						Str("table", table).
-						Str("column", fks[idx].Str2).
-						Str("parent", fks[idx].Str1).
+						Str("column", fks[fkIndex].Str2).
+						Str("parent", fks[fkIndex].Str1).
 						Int64("deleted", n).
 						Msg("Removed orphaned rows")
 				}
@@ -97,6 +93,56 @@ func CleanupOrphans(dryRun bool) (map[string]int64, error) {
 	return deleted, errors.Join(errs...)
 }
 
+// ForeignKeys lists the single-column foreign keys table declares: Str1 the
+// parent table, Str2 the column, Str3 the parent's column. MySQL has the
+// schema without them (they are not enforced on SQLite either), so there
+// they come from the SQLite migrations.
+func ForeignKeys(table *string) []DbstaticThreeString {
+	if !dbMySQL {
+		return GetrowsN[DbstaticThreeString](
+			false,
+			0,
+			`SELECT "table", "from", coalesce("to",'id') FROM pragma_foreign_key_list(?) WHERE seq = 0`,
+			table,
+		)
+	}
+
+	mysqlFKOnce.Do(loadMySQLForeignKeys)
+
+	return mysqlFKs[*table]
+}
+
+var (
+	mysqlFKOnce sync.Once
+	mysqlFKs    map[string][]DbstaticThreeString
+	// sqliteSchemaDir holds the SQLite migrations (the tests point it at
+	// theirs).
+	sqliteSchemaDir = "./schema/db"
+)
+
+func loadMySQLForeignKeys() {
+	mysqlFKs = map[string][]DbstaticThreeString{}
+
+	db, err := openMigratedSQLite(sqliteSchemaDir)
+	if err != nil {
+		logger.Logtype("error", 1).Err(err).Msg("read foreign keys from the SQLite migrations")
+		return
+	}
+	defer db.Close()
+
+	var tables []string
+	if err := db.Select(&tables, "select name from sqlite_master where type = 'table'"); err != nil {
+		return
+	}
+
+	for i := range tables {
+		var fks []DbstaticThreeString
+		if err := db.Select(&fks, `SELECT "table" as str1, "from" as str2, coalesce("to",'id') as str3 FROM pragma_foreign_key_list(?) WHERE seq = 0`, tables[i]); err == nil && len(fks) > 0 {
+			mysqlFKs[tables[i]] = fks
+		}
+	}
+}
+
 // orphanRows removes (or with dryRun counts) rows from child whose
 // referencing column (fk.Str2) points to a missing row in the parent table
 // (fk.Str1, column fk.Str3). 0 and NULL are treated as "no parent" and left
@@ -104,12 +150,12 @@ func CleanupOrphans(dryRun bool) (map[string]int64, error) {
 func orphanRows(child string, fk *DbstaticThreeString, dryRun bool) (int64, error) {
 	// Identifiers come from sqlite_master/pragma_foreign_key_list (the schema
 	// itself), not user input; they are quoted for safety regardless.
-	where := ` WHERE "` + fk.Str2 + `" IS NOT NULL AND "` + fk.Str2 + `" != 0 AND "` + fk.Str2 + `" NOT IN (SELECT "` + fk.Str3 + `" FROM "` + fk.Str1 + `")`
+	where := logger.JoinStrings(` WHERE "`, fk.Str2, `" IS NOT NULL AND "`, fk.Str2, `" != 0 AND "`, fk.Str2, `" NOT IN (SELECT "`, fk.Str3, `" FROM "`, fk.Str1, `")`)
 
 	if dryRun {
 		var n int64
 
-		if err := dbData.QueryRowContext(sqlCTX, `SELECT COUNT(*) FROM "`+child+`"`+where).
+		if err := dbData.QueryRowContext(sqlCTX, logger.JoinStrings(`SELECT COUNT(*) FROM "`, child, `"`, where)).
 			Scan(&n); err != nil {
 			return 0, fmt.Errorf("count orphans in %s (parent %s): %w", child, fk.Str1, err)
 		}
@@ -120,7 +166,7 @@ func orphanRows(child string, fk *DbstaticThreeString, dryRun bool) (int64, erro
 	readWriteMu.Lock()
 	defer readWriteMu.Unlock()
 
-	result, err := dbData.ExecContext(sqlCTX, `DELETE FROM "`+child+`"`+where)
+	result, err := dbData.ExecContext(sqlCTX, logger.JoinStrings(`DELETE FROM "`, child, `"`, where))
 	if err != nil {
 		logger.Logtype("error", 2).
 			Str("table", child).
@@ -210,32 +256,47 @@ const episodeLinksKey = "episodelinks"
 // deleting rows first, so later checks don't count rows that go away.
 func ConsistencyChecks() []ConsistencyCheck {
 	empty := make([]checkPart, 0, len(mediaFileTables)+len(requiredRefs))
-	for _, ft := range mediaFileTables {
+	fts := mediaFileTables
+	for ftIndex := range fts {
+		ft := fts[ftIndex]
 		empty = append(empty, checkPart{
 			table:  ft.files,
-			ids:    "SELECT id FROM " + ft.files + " WHERE coalesce(" + ft.fk + ", 0) = 0",
-			sample: "SELECT location FROM " + ft.files + " WHERE coalesce(" + ft.fk + ", 0) = 0",
-			repair: "DELETE FROM " + ft.files,
+			ids:    logger.JoinStrings("SELECT id FROM ", ft.files, " WHERE coalesce(", ft.fk, ", 0) = 0"),
+			sample: logger.JoinStrings("SELECT location FROM ", ft.files, " WHERE coalesce(", ft.fk, ", 0) = 0"),
+			repair: logger.JoinStrings("DELETE FROM ", ft.files),
 		})
 	}
 
-	for _, ref := range requiredRefs {
+	refs := requiredRefs
+	for refIndex := range refs {
+		ref := refs[refIndex]
 		empty = append(empty, checkPart{
 			table: ref.table,
-			ids:   "SELECT id FROM " + ref.table + " WHERE coalesce(" + ref.column + ", 0) = 0",
-			sample: "SELECT '" + ref.table + " id ' || id || ': " + ref.column + " is 0' FROM " + ref.table +
-				" WHERE coalesce(" + ref.column + ", 0) = 0",
-			repair: "DELETE FROM " + ref.table,
+			ids:   logger.JoinStrings("SELECT id FROM ", ref.table, " WHERE coalesce(", ref.column, ", 0) = 0"),
+			sample: logger.JoinStrings(
+				"SELECT '",
+				ref.table,
+				" id ' || id || ': ",
+				ref.column,
+				" is 0' FROM ",
+				ref.table,
+				" WHERE coalesce(",
+				ref.column,
+				", 0) = 0",
+			),
+			repair: logger.JoinStrings("DELETE FROM ", ref.table),
 		})
 	}
 
 	noExt := make([]checkPart, 0, len(mediaFileTables))
-	for _, ft := range mediaFileTables {
+	items := mediaFileTables
+	for itemIndex := range items {
+		ft := items[itemIndex]
 		noExt = append(noExt, checkPart{
 			table:  ft.files,
-			ids:    "SELECT id FROM " + ft.files + " WHERE coalesce(extension, '') = ''",
-			sample: "SELECT location FROM " + ft.files + " WHERE coalesce(extension, '') = ''",
-			repair: "DELETE FROM " + ft.files,
+			ids:    logger.JoinStrings("SELECT id FROM ", ft.files, " WHERE coalesce(extension, '') = ''"),
+			sample: logger.JoinStrings("SELECT location FROM ", ft.files, " WHERE coalesce(extension, '') = ''"),
+			repair: logger.JoinStrings("DELETE FROM ", ft.files),
 		})
 	}
 
@@ -243,15 +304,16 @@ func ConsistencyChecks() []ConsistencyCheck {
 	missing := make([]checkPart, 0, len(mediaFileTables))
 	reached := make([]checkPart, 0, len(mediaFileTables))
 
-	for _, ft := range mediaFileTables {
-		dupWhere := " FROM " + ft.files + " x WHERE EXISTS (SELECT 1 FROM " + ft.files +
-			" y WHERE y.location = x.location AND y." + ft.fk + " = x." + ft.fk + " AND y.id < x.id)"
+	values := mediaFileTables
+	for valueIndex := range values {
+		ft := values[valueIndex]
+		dupWhere := logger.JoinStrings(" FROM ", ft.files, " x WHERE EXISTS (SELECT 1 FROM ", ft.files, " y WHERE y.location = x.location AND y.", ft.fk, " = x.", ft.fk, " AND y.id < x.id)")
 
 		dups = append(dups, checkPart{
 			table:  ft.files,
-			ids:    "SELECT x.id" + dupWhere,
-			sample: "SELECT x.location" + dupWhere,
-			repair: "DELETE FROM " + ft.files,
+			ids:    logger.JoinStrings("SELECT x.id", dupWhere),
+			sample: logger.JoinStrings("SELECT x.location", dupWhere),
+			repair: logger.JoinStrings("DELETE FROM ", ft.files),
 		})
 
 		// serie_episodes has no listname; its samples name the series list.
@@ -260,25 +322,42 @@ func ConsistencyChecks() []ConsistencyCheck {
 			list = "(SELECT listname FROM series WHERE id = p.serie_id)"
 		}
 
-		noFiles := "NOT EXISTS (SELECT 1 FROM " + ft.files + " f WHERE f." + ft.fk + " = p.id)"
-		missingWhere := " FROM " + ft.entries + " p WHERE coalesce(p.missing, 0) != (" + noFiles + ")"
+		noFiles := logger.JoinStrings("NOT EXISTS (SELECT 1 FROM ", ft.files, " f WHERE f.", ft.fk, " = p.id)")
+		missingWhere := logger.JoinStrings(" FROM ", ft.entries, " p WHERE coalesce(p.missing, 0) != (", noFiles, ")")
 
 		missing = append(missing, checkPart{
 			table: ft.entries,
-			ids:   "SELECT p.id" + missingWhere,
-			sample: "SELECT '" + ft.entries + " id ' || p.id || ' (' || " + list + " || '): missing=' || coalesce(p.missing, 0) || ', ' || " +
-				"(SELECT count(*) FROM " + ft.files + " f WHERE f." + ft.fk + " = p.id) || ' files'" + missingWhere,
-			repair: "UPDATE " + ft.entries + " SET missing = NOT EXISTS (SELECT 1 FROM " + ft.files +
-				" f WHERE f." + ft.fk + " = " + ft.entries + ".id)",
+			ids:   logger.JoinStrings("SELECT p.id", missingWhere),
+			sample: logger.JoinStrings(
+				"SELECT '",
+				ft.entries,
+				" id ' || p.id || ' (' || ",
+				list,
+				" || '): missing=' || coalesce(p.missing, 0) || ', ' || ",
+				"(SELECT count(*) FROM ",
+				ft.files,
+				" f WHERE f.",
+				ft.fk,
+				" = p.id) || ' files'",
+				missingWhere,
+			),
+			repair: logger.JoinStrings("UPDATE ", ft.entries, " SET missing = NOT EXISTS (SELECT 1 FROM ", ft.files, " f WHERE f.", ft.fk, " = ", ft.entries, ".id)"),
 		})
 
-		reachedWhere := " FROM " + ft.entries + " p WHERE p.quality_reached = 1 AND " + noFiles
+		reachedWhere := logger.JoinStrings(" FROM ", ft.entries, " p WHERE p.quality_reached = 1 AND ", noFiles)
 
 		reached = append(reached, checkPart{
-			table:  ft.entries,
-			ids:    "SELECT p.id" + reachedWhere,
-			sample: "SELECT '" + ft.entries + " id ' || p.id || ' (' || " + list + " || ')'" + reachedWhere,
-			repair: "UPDATE " + ft.entries + " SET quality_reached = 0",
+			table: ft.entries,
+			ids:   logger.JoinStrings("SELECT p.id", reachedWhere),
+			sample: logger.JoinStrings(
+				"SELECT '",
+				ft.entries,
+				" id ' || p.id || ' (' || ",
+				list,
+				" || ')'",
+				reachedWhere,
+			),
+			repair: logger.JoinStrings("UPDATE ", ft.entries, " SET quality_reached = 0"),
 		})
 	}
 
@@ -359,9 +438,9 @@ func RunConsistencyCheck(key string, repair bool, sampleLimit int,
 	var check *ConsistencyCheck
 
 	checks := ConsistencyChecks()
-	for i := range checks {
-		if checks[i].Key == key {
-			check = &checks[i]
+	for checkIndex := range checks {
+		if checks[checkIndex].Key == key {
+			check = &checks[checkIndex]
 			break
 		}
 	}
@@ -372,9 +451,11 @@ func RunConsistencyCheck(key string, repair bool, sampleLimit int,
 
 	var errs []error
 
-	for _, part := range check.parts {
+	items := check.parts
+	for itemIndex := range items {
+		part := items[itemIndex]
 		if repair {
-			n, err := execCounted(part.repair + " WHERE id IN (" + part.ids + ")")
+			n, err := execCounted(logger.JoinStrings(part.repair, " WHERE id IN (", part.ids, ")"))
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", part.table, err))
 			}
@@ -388,7 +469,7 @@ func RunConsistencyCheck(key string, repair bool, sampleLimit int,
 
 		var n int64
 
-		if err := dbData.QueryRowContext(sqlCTX, "SELECT count(*) FROM ("+part.ids+")").
+		if err := dbData.QueryRowContext(sqlCTX, logger.JoinStrings("SELECT count(*) FROM (", part.ids, ")")).
 			Scan(&n); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", part.table, err))
 			continue
@@ -401,7 +482,7 @@ func RunConsistencyCheck(key string, repair bool, sampleLimit int,
 		res.Counts[part.table] += n
 		if left := sampleLimit - len(res.Samples); left > 0 {
 			res.Samples = append(res.Samples,
-				GetrowsN[string](false, uint(left), part.sample+" LIMIT "+strconv.Itoa(left))...)
+				GetrowsN[string](false, uint(left), logger.JoinStrings(part.sample, " LIMIT ", strconv.Itoa(left)))...)
 		}
 	}
 
@@ -470,7 +551,8 @@ func episodeLinks(repair bool, sampleLimit int,
 
 	var order []uint
 
-	for _, l := range links {
+	for linkIndex := range links {
+		l := links[linkIndex]
 		if _, ok := bySerie[l.serieID]; !ok {
 			order = append(order, l.serieID)
 		}
@@ -531,13 +613,13 @@ func episodeLinks(repair bool, sampleLimit int,
 		eps := bySerie[id]
 
 		err := ExecNTx(func(exec func(querystring string, args ...any) error) error {
-			for i := range eps {
+			for epIndex := range eps {
 				if err := exec(
 					"INSERT INTO serie_episodes (dbserie_id, serie_id, missing, quality_profile, dbserie_episode_id) VALUES (?, ?, 1, ?, ?)",
-					&eps[i].dbserieID,
-					&eps[i].serieID,
+					&eps[epIndex].dbserieID,
+					&eps[epIndex].serieID,
 					&quality,
-					&eps[i].episodeID,
+					&eps[epIndex].episodeID,
 				); err != nil {
 					return err
 				}
@@ -554,10 +636,10 @@ func episodeLinks(repair bool, sampleLimit int,
 	}
 
 	if len(skipped) > 0 {
-		res.Note = "Skipped, no quality profile found (set one on the series or its list): " + strings.Join(
+		res.Note = logger.JoinStrings("Skipped, no quality profile found (set one on the series or its list): ", logger.JoinStringsSep(
 			skipped,
 			", ",
-		)
+		))
 	}
 
 	if res.Total() > 0 {

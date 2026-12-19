@@ -70,7 +70,8 @@ func FindSite(ctx context.Context, key, site, serieName string) (tpdb.Site, erro
 
 	var found []string
 
-	for _, s := range sites {
+	for siteIndex := range sites {
+		s := sites[siteIndex]
 		if fold(s.Name) == want || (s.ShortName != "" && fold(s.ShortName) == want) {
 			return s, nil
 		}
@@ -84,7 +85,7 @@ func FindSite(ctx context.Context, key, site, serieName string) (tpdb.Site, erro
 
 	return tpdb.Site{}, fmt.Errorf(
 		"no ThePornDB site is named exactly %q (found %s): set theporndb_site",
-		serieName, strings.Join(found, ", "))
+		serieName, logger.JoinStringsSep(found, ", "))
 }
 
 // fold keeps the letters and digits of s, lower case.
@@ -104,13 +105,15 @@ func fold(s string) string {
 // store it.
 func overview(sc *tpdb.Scene) string {
 	names := make([]string, 0, len(sc.Performers))
-	for _, p := range sc.Performers {
+	items := sc.Performers
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if p.Name != "" {
 			names = append(names, p.Name)
 		}
 	}
 
-	plot, actors := strings.TrimSpace(sc.Description), strings.Join(names, ", ")
+	plot, actors := strings.TrimSpace(sc.Description), logger.JoinStringsSep(names, ", ")
 
 	switch {
 	case plot == "":
@@ -118,7 +121,7 @@ func overview(sc *tpdb.Scene) string {
 	case actors == "":
 		return plot
 	default:
-		return plot + "\n\nActors: " + actors
+		return logger.JoinStrings(plot, "\n\nActors: ", actors)
 	}
 }
 
@@ -133,19 +136,22 @@ type storedEpisode struct {
 // only), else the only one of the date when the site has only this scene
 // that day - the same episode written by a site scraper before. 0: new.
 func match(sc *tpdb.Scene, onDate []storedEpisode, scenesOnDate int) uint {
-	for _, e := range onDate {
+	for onDateIndex3 := range onDate {
+		e := onDate[onDateIndex3]
 		if e.ScraperID == sc.ID {
 			return e.ID
 		}
 	}
 
-	for _, e := range onDate {
+	for onDateIndex := range onDate {
+		e := onDate[onDateIndex]
 		if e.Title == sc.Title {
 			return e.ID
 		}
 	}
 
-	for _, e := range onDate {
+	for onDateIndex2 := range onDate {
+		e := onDate[onDateIndex2]
 		if fold(e.Title) == fold(sc.Title) {
 			return e.ID
 		}
@@ -221,7 +227,8 @@ func (s *Scraper) serie() error {
 
 	id, err := database.ExecNid(
 		"INSERT INTO dbseries (seriename, created_at, updated_at) VALUES (?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-		&s.config.SerieName)
+		&s.config.SerieName,
+	)
 	if err != nil {
 		return fmt.Errorf("series %q: %w", s.config.SerieName, err)
 	}
@@ -257,12 +264,12 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 		}
 
 		perDate := make(map[string]int, len(scenes))
-		for i := range scenes {
-			perDate[scenes[i].Date]++
+		for sceneIndex := range scenes {
+			perDate[scenes[sceneIndex].Date]++
 		}
 
-		for i := range scenes {
-			isNew, err := s.save(&scenes[i], perDate[scenes[i].Date])
+		for sceneIndex2 := range scenes {
+			isNew, err := s.save(&scenes[sceneIndex2], perDate[scenes[sceneIndex2].Date])
 			if err != nil {
 				logger.Logtype(logger.StatusError, 0).Err(err).
 					Str("series", s.config.SerieName).Msg("theporndb scene not saved")

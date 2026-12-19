@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -70,7 +71,7 @@ func appNavbar(acc *userAccess) gomponents.Node {
 				html.Href(href),
 				html.Title(label),
 				gomponents.Attr("aria-label", label),
-				html.I(html.Class("align-middle fa-solid "+icon)),
+				html.I(html.Class(logger.JoinStrings("align-middle fa-solid ", icon))),
 				html.Span(html.Class("align-middle"), gomponents.Text(label)),
 			),
 		)

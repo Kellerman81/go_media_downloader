@@ -52,7 +52,7 @@ func adminPageURL(c *gin.Context, path string) string {
 		strings.TrimSpace(config.GetSettingsGeneral().PublicURL),
 		"/",
 	); u != "" {
-		return u + path
+		return logger.JoinStrings(u, path)
 	}
 
 	scheme := "http"
@@ -65,7 +65,7 @@ func adminPageURL(c *gin.Context, path string) string {
 		host = c.Request.Host
 	}
 
-	return scheme + "://" + host + path
+	return logger.JoinStrings(scheme, "://", host, path)
 }
 
 // notifyAccountEvent sends the notifications of the list's media group for
@@ -76,18 +76,27 @@ func notifyAccountEvent(c *gin.Context, event, page string, e *accountEvent) {
 	case providers.EventRequested:
 		msg.Title = adminNotificationText(t("New media request"))
 		msg.Message = adminNotificationText(tf("%s requested %s.", e.User, e.Title))
-		msg.MailKind, msg.MailFields = providers.MailAdminRequest, map[string]any{"User": e.User, "Item": e.Title}
+		msg.MailKind, msg.MailFields = providers.MailAdminRequest, map[string]any{
+			"User": e.User,
+			"Item": e.Title,
+		}
+
 	case providers.EventReported:
 		msg.Title = adminNotificationText(t("New file report"))
 		msg.Message = adminNotificationText(tf("%s reported %s: %s", e.User, e.Title, e.Reason))
+
 		if e.Note != "" {
-			msg.Message += "\n" + e.Note
+			msg.Message = logger.JoinStrings(msg.Message, "\n", e.Note)
 		}
 
 		msg.MailKind, msg.MailFields = providers.MailAdminReport, map[string]any{
-			"User": e.User, "Item": e.Title, "Reason": adminNotificationText(e.Reason), "Note": e.Note,
+			"User":   e.User,
+			"Item":   e.Title,
+			"Reason": adminNotificationText(e.Reason),
+			"Note":   e.Note,
 		}
 	}
+
 	if msg.Message != "" {
 		providers.NotifyAdmins(event, msg)
 	}

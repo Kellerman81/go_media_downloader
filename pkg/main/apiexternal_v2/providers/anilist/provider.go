@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // APIURL is AniList's GraphQL endpoint (tests replace it).
@@ -121,14 +123,16 @@ func SearchManga(ctx context.Context, name string) ([]Manga, error) {
 
 	out := make([]Manga, 0, len(raw.Data.Page.Media))
 
-	for _, m := range raw.Data.Page.Media {
+	items := raw.Data.Page.Media
+	for itemIndex := range items {
+		m := items[itemIndex]
 		g := Manga{
 			ID:        m.ID,
 			StartYear: m.StartDate.Year,
 			Genres:    m.Genres,
 			Status:    m.Status,
 			Adult:     m.IsAdult,
-			Summary: strings.Join(
+			Summary: logger.JoinStringsSep(
 				strings.Fields(tagRe.ReplaceAllString(m.Description, " ")),
 				" ",
 			),
@@ -139,7 +143,9 @@ func SearchManga(ctx context.Context, name string) ([]Manga, error) {
 			g.Cover = m.CoverImage.Large
 		}
 
-		for _, t := range append([]string{m.Title.English, m.Title.Romaji, m.Title.Native}, m.Synonyms...) {
+		values := append([]string{m.Title.English, m.Title.Romaji, m.Title.Native}, m.Synonyms...)
+		for valueIndex := range values {
+			t := values[valueIndex]
 			if strings.TrimSpace(t) != "" {
 				g.Titles = append(g.Titles, t)
 			}
@@ -253,8 +259,12 @@ func UserMangaList(ctx context.Context, user string) ([]UserManga, error) {
 
 	var out []UserManga
 
-	for _, l := range raw.Data.Collection.Lists {
-		for _, e := range l.Entries {
+	items := raw.Data.Collection.Lists
+	for itemIndex := range items {
+		l := items[itemIndex]
+		values := l.Entries
+		for valueIndex := range values {
+			e := values[valueIndex]
 			m := e.Media
 			g := Manga{
 				ID:        m.ID,
@@ -262,7 +272,7 @@ func UserMangaList(ctx context.Context, user string) ([]UserManga, error) {
 				Genres:    m.Genres,
 				Status:    m.Status,
 				Adult:     m.IsAdult,
-				Summary: strings.Join(
+				Summary: logger.JoinStringsSep(
 					strings.Fields(tagRe.ReplaceAllString(m.Description, " ")),
 					" ",
 				),
@@ -273,7 +283,9 @@ func UserMangaList(ctx context.Context, user string) ([]UserManga, error) {
 				g.Cover = m.CoverImage.Large
 			}
 
-			for _, t := range append([]string{m.Title.English, m.Title.Romaji, m.Title.Native}, m.Synonyms...) {
+			entries := append([]string{m.Title.English, m.Title.Romaji, m.Title.Native}, m.Synonyms...)
+			for entryIndex := range entries {
+				t := entries[entryIndex]
 				if strings.TrimSpace(t) != "" {
 					g.Titles = append(g.Titles, t)
 				}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -84,6 +85,7 @@ func loadShareEntry(c *gin.Context, k *libKind, entryID uint) *shareEntry {
 
 	rows := []libRow{it.libRow}
 	libTranslate(k, rows, requestLanguage(c))
+
 	it.libRow = rows[0]
 
 	e := &shareEntry{libItem: it}
@@ -94,6 +96,7 @@ func loadShareEntry(c *gin.Context, k *libKind, entryID uint) *shareEntry {
 	case "movie":
 		query = `SELECT COALESCE(runtime, 0) AS runtime, COALESCE(tagline, '') AS tagline, '' AS network,
 			COALESCE(status, '') AS status FROM dbmovies WHERE id = ?`
+
 	case "series":
 		query = `SELECT COALESCE(CAST(runtime AS INTEGER), 0) AS runtime, '' AS tagline,
 			COALESCE(network, '') AS network, COALESCE(status, '') AS status FROM dbseries WHERE id = ?`
@@ -111,9 +114,9 @@ func loadShareEntry(c *gin.Context, k *libKind, entryID uint) *shareEntry {
 // shareCoverURL is the cover of the link's entry, or of a movie of its
 // collection.
 func shareCoverURL(s *database.ShareLink, entryID uint) string {
-	u := "/share/" + s.Token + "/cover"
+	u := logger.JoinStrings("/share/", s.Token, "/cover")
 	if entryID != 0 && entryID != s.EntryID {
-		u += "?entry=" + strconv.FormatUint(uint64(entryID), 10)
+		u = logger.JoinStrings(u, "?entry=", strconv.FormatUint(uint64(entryID), 10))
 	}
 
 	return u
@@ -143,7 +146,7 @@ func shareFacts(e *shareEntry) string {
 		facts = append(facts, e.Status)
 	}
 
-	return strings.Join(facts, " · ")
+	return logger.JoinStringsSep(facts, " · ")
 }
 
 // shareGenres are the genres as plain badges (the Library's open a filter).
@@ -154,8 +157,12 @@ func shareGenres(genres string) gomponents.Node {
 	}
 
 	badges := make([]gomponents.Node, 0, len(names))
-	for _, g := range names {
-		badges = append(badges, html.Span(html.Class("badge rounded-pill bg-secondary"), gomponents.Text(g)))
+	for nameIndex := range names {
+		g := names[nameIndex]
+		badges = append(
+			badges,
+			html.Span(html.Class("badge rounded-pill bg-secondary"), gomponents.Text(g)),
+		)
 	}
 
 	return html.Div(html.Class("d-flex flex-wrap gap-1 mb-2"), gomponents.Group(badges))
@@ -163,7 +170,12 @@ func shareGenres(genres string) gomponents.Node {
 
 // shareHero is the details of an entry: cover, badges, title, facts,
 // genres and description; body (buttons, episode, files) below them.
-func shareHero(s *database.ShareLink, k *libKind, e *shareEntry, body ...gomponents.Node) gomponents.Node {
+func shareHero(
+	s *database.ShareLink,
+	k *libKind,
+	e *shareEntry,
+	body ...gomponents.Node,
+) gomponents.Node {
 	overview := e.Overview
 	if overview == "" {
 		overview = t("No description available.")
@@ -171,7 +183,7 @@ func shareHero(s *database.ShareLink, k *libKind, e *shareEntry, body ...gompone
 
 	cover := "share-cover rounded shadow-sm"
 	if k.Square {
-		cover += " share-square"
+		cover = logger.JoinStrings(cover, " share-square")
 	}
 
 	return html.Div(
@@ -183,17 +195,27 @@ func shareHero(s *database.ShareLink, k *libKind, e *shareEntry, body ...gompone
 			html.Style("min-width:0"),
 			html.Div(
 				html.Class("mb-2 d-flex gap-2 align-items-center flex-wrap"),
-				html.Span(html.Class("badge bg-primary"), html.I(html.Class("fa-solid "+k.Icon+" me-1")),
-					gomponents.Text(k.Label)),
-				libRatingBadge(k, e.DbID),
-				libAgeBadge(k, e.DbID),
+				html.Span(
+					html.Class("badge bg-primary"),
+					html.I(html.Class(logger.JoinStrings("fa-solid ", k.Icon, " me-1"))),
+					gomponents.Text(k.Label),
+				),
+				libRatingBadge(k, &e.DbID),
+				libAgeBadge(k, &e.DbID),
 			),
 			html.H1(html.Class("h3 mb-1"), gomponents.Text(e.Title)),
-			gomponents.If(e.Tagline != "", html.Div(html.Class("share-tagline"), gomponents.Text(e.Tagline))),
+			gomponents.If(
+				e.Tagline != "",
+				html.Div(html.Class("share-tagline"), gomponents.Text(e.Tagline)),
+			),
 			gomponents.If(shareFacts(e) != "",
 				html.Div(html.Class("text-muted small mb-2"), gomponents.Text(shareFacts(e)))),
 			shareGenres(e.Genre),
-			html.P(html.Class("mb-0"), html.Style("white-space:pre-line"), gomponents.Text(overview)),
+			html.P(
+				html.Class("mb-0"),
+				html.Style("white-space:pre-line"),
+				gomponents.Text(overview),
+			),
 			gomponents.Group(body),
 		),
 	)
@@ -207,7 +229,10 @@ func shareAvailable(s *database.ShareLink, label string, count int, total int64)
 	}
 
 	if count > 0 {
-		parts = append(parts, map[bool]string{true: t("1 file"), false: tf("%d files", count)}[count == 1])
+		parts = append(
+			parts,
+			map[bool]string{true: t("1 file"), false: tf("%d files", count)}[count == 1],
+		)
 	}
 
 	if total > 0 {
@@ -216,7 +241,10 @@ func shareAvailable(s *database.ShareLink, label string, count int, total int64)
 
 	parts = append(parts, tf("Available until %s", s.Expires().Local().Format("2006-01-02 15:04")))
 
-	return html.Div(html.Class("text-muted small mt-2"), gomponents.Text(strings.Join(parts, " · ")))
+	return html.Div(
+		html.Class("text-muted small mt-2"),
+		gomponents.Text(logger.JoinStringsSep(parts, " · ")),
+	)
 }
 
 // shareEpisode is the episode of a file of a series.
@@ -243,24 +271,25 @@ func shareEpisodes(c *gin.Context, entryID uint, fileID uint) map[uint]*shareEpi
 	args := []any{&entryID}
 
 	if fileID != 0 {
-		query += " AND f.id = ?"
+		query = logger.JoinStrings(query, " AND f.id = ?")
+
 		args = append(args, &fileID)
 	}
 
 	eps := database.StructscanT[shareEpisode](false, 16, query, args...)
 
 	ids := make([]uint, 0, len(eps))
-	for i := range eps {
-		ids = append(ids, eps[i].DbID)
+	for epIndex := range eps {
+		ids = append(ids, eps[epIndex].DbID)
 	}
 
 	trs := database.TranslationsIn("dbserie_episode", requestLanguage(c), ids)
 
 	out := make(map[uint]*shareEpisode, len(eps))
-	for i := range eps {
-		eps[i].Title = firstText(trs[eps[i].DbID]["title"], eps[i].Title)
-		eps[i].Overview = firstText(trs[eps[i].DbID]["overview"], eps[i].Overview)
-		out[eps[i].FileID] = &eps[i]
+	for epIndex2 := range eps {
+		eps[epIndex2].Title = firstText(trs[eps[epIndex2].DbID]["title"], eps[epIndex2].Title)
+		eps[epIndex2].Overview = firstText(trs[eps[epIndex2].DbID]["overview"], eps[epIndex2].Overview)
+		out[eps[epIndex2].FileID] = &eps[epIndex2]
 	}
 
 	return out
@@ -272,7 +301,7 @@ func (ep *shareEpisode) label(loc string) string {
 		return filepath.Base(loc)
 	}
 
-	return strings.TrimPrefix(ep.Ident+" · "+ep.Title, " · ")
+	return strings.TrimPrefix(logger.JoinStrings(ep.Ident, " · ", ep.Title), " · ")
 }
 
 // shareEpisodeBox is the shared episode: its number, title, air date,
@@ -295,9 +324,15 @@ func shareEpisodeBox(ep *shareEpisode, button gomponents.Node) gomponents.Node {
 		html.Class("share-episode"),
 		html.Div(html.Class("fw-semibold"), gomponents.Text(ep.label(""))),
 		gomponents.If(len(facts) > 0,
-			html.Div(html.Class("text-muted small"), gomponents.Text(strings.Join(facts, " · ")))),
-		gomponents.If(ep.Overview != "",
-			html.P(html.Class("small mb-2 mt-2"), html.Style("white-space:pre-line"), gomponents.Text(ep.Overview))),
+			html.Div(html.Class("text-muted small"), gomponents.Text(logger.JoinStringsSep(facts, " · ")))),
+		gomponents.If(
+			ep.Overview != "",
+			html.P(
+				html.Class("small mb-2 mt-2"),
+				html.Style("white-space:pre-line"),
+				gomponents.Text(ep.Overview),
+			),
+		),
 		html.Div(html.Class("mt-2"), button),
 	)
 }
@@ -320,9 +355,11 @@ func shareFileList(files []shareListedFile) gomponents.Node {
 	}
 
 	rows := make([]gomponents.Node, 0, len(files)+1)
+
 	rows = append(rows, html.Class("list-group mt-3"))
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		icon := "fa-play"
 		attrs := []gomponents.Node{gomponents.Attr("onclick", f.click), html.Type("button")}
 
@@ -334,14 +371,25 @@ func shareFileList(files []shareListedFile) gomponents.Node {
 		inner := []gomponents.Node{
 			html.Class("list-group-item list-group-item-action d-flex align-items-center gap-2"),
 			gomponents.Group(attrs),
-			html.I(html.Class("fa-solid "+icon+" text-primary"), gomponents.Attr("aria-hidden", "true")),
+			html.I(
+				html.Class(logger.JoinStrings("fa-solid ", icon, " text-primary")),
+				gomponents.Attr("aria-hidden", "true"),
+			),
 			html.Span(
 				html.Class("flex-grow-1 text-break"),
 				gomponents.Text(f.label),
-				gomponents.If(f.label != f.name,
-					html.Span(html.Class("d-block small text-muted text-break"), gomponents.Text(f.name))),
+				gomponents.If(
+					f.label != f.name,
+					html.Span(
+						html.Class("d-block small text-muted text-break"),
+						gomponents.Text(f.name),
+					),
+				),
 			),
-			html.Span(html.Class("small text-muted text-nowrap"), gomponents.Text(formatFileSize(f.size))),
+			html.Span(
+				html.Class("small text-muted text-nowrap"),
+				gomponents.Text(formatFileSize(f.size)),
+			),
 		}
 
 		if f.href != "" {
@@ -356,8 +404,14 @@ func shareFileList(files []shareListedFile) gomponents.Node {
 
 // shareListFiles are the files of an entry that are still there, labeled
 // (episodes by number and title).
-func shareListFiles(c *gin.Context, k *libKind, entryID uint, files []shareFile) ([]shareListedFile, int64) {
+func shareListFiles(
+	c *gin.Context,
+	k *libKind,
+	entryID uint,
+	files []shareFile,
+) ([]shareListedFile, int64) {
 	var eps map[uint]*shareEpisode
+
 	if k.Type == "series" {
 		eps = shareEpisodes(c, entryID, 0)
 	}
@@ -366,14 +420,20 @@ func shareListFiles(c *gin.Context, k *libKind, entryID uint, files []shareFile)
 
 	var total int64
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		st, err := os.Stat(f.Location)
 		if err != nil || !st.Mode().IsRegular() {
 			continue
 		}
 
 		name := filepath.Base(f.Location)
-		out = append(out, shareListedFile{id: f.ID, label: eps[f.ID].label(name), name: name, size: st.Size()})
+
+		out = append(
+			out,
+			shareListedFile{id: f.ID, label: eps[f.ID].label(name), name: name, size: st.Size()},
+		)
+
 		total += st.Size()
 	}
 
@@ -382,8 +442,13 @@ func shareListFiles(c *gin.Context, k *libKind, entryID uint, files []shareFile)
 
 // shareCollectionPage shows the movies of a collection link as covers;
 // each opens its details with its files to play or download.
-func shareCollectionPage(c *gin.Context, s *database.ShareLink, k *libKind, sel mediaShareSelection) {
-	base := "/share/" + s.Token
+func shareCollectionPage(
+	c *gin.Context,
+	s *database.ShareLink,
+	k *libKind,
+	sel mediaShareSelection,
+) {
+	base := logger.JoinStrings("/share/", s.Token)
 	player := sel.Mode == sharePlayerMode
 
 	type item struct {
@@ -394,7 +459,9 @@ func shareCollectionPage(c *gin.Context, s *database.ShareLink, k *libKind, sel 
 
 	playlist := make([]item, 0)
 	cards := make([]gomponents.Node, 0, len(sel.Entries)+1)
+
 	cards = append(cards, html.Class("share-grid mt-3"))
+
 	overlays := make([]gomponents.Node, 0, len(sel.Entries))
 
 	var (
@@ -408,7 +475,7 @@ func shareCollectionPage(c *gin.Context, s *database.ShareLink, k *libKind, sel 
 			continue
 		}
 
-		files, size := shareListFiles(c, k, id, shareFiles(k, id))
+		files, size := shareListFiles(c, k, id, shareFiles(k, &id))
 		if len(files) == 0 {
 			continue
 		}
@@ -416,19 +483,31 @@ func shareCollectionPage(c *gin.Context, s *database.ShareLink, k *libKind, sel 
 		count += len(files)
 		total += size
 
-		for i := range files {
+		for fileIndex := range files {
 			if player {
 				idx := strconv.Itoa(len(playlist))
-				playlist = append(playlist, item{libPlayKinds[k.Type], strconv.FormatUint(uint64(files[i].id), 10), e.Title})
-				files[i].click = "shareClose();lpPlayList(lpShareItems," + idx + "," + jsString(e.Title) + "," +
-					jsString(shareCoverURL(s, id)) + ")"
+
+				playlist = append(
+					playlist,
+					item{
+						libPlayKinds[k.Type],
+						strconv.FormatUint(uint64(files[fileIndex].id), 10),
+						e.Title,
+					},
+				)
+				files[fileIndex].click = logger.JoinStrings("shareClose();lpPlayList(lpShareItems,", idx, ",", jsString(
+					e.Title,
+				), ",", jsString(
+					shareCoverURL(s, id),
+				), ")")
 			} else {
-				files[i].href = base + "/file/" + strconv.FormatUint(uint64(files[i].id), 10)
+				files[fileIndex].href = logger.JoinStrings(base, "/file/", strconv.FormatUint(uint64(files[fileIndex].id), 10))
 			}
 		}
 
-		overlayID := "shareEntry" + strconv.FormatUint(uint64(id), 10)
+		overlayID := logger.JoinStrings("shareEntry", strconv.FormatUint(uint64(id), 10))
 		sub := strconv.Itoa(e.Year)
+
 		if e.Year == 0 {
 			sub = ""
 		}
@@ -437,18 +516,28 @@ func shareCollectionPage(c *gin.Context, s *database.ShareLink, k *libKind, sel 
 			html.Type("button"),
 			html.Class("share-card"),
 			html.Title(e.Title),
-			gomponents.Attr("onclick", "shareOpen("+jsString(overlayID)+")"),
-			html.Div(html.Class("share-card-cover"),
-				html.Img(html.Src(shareCoverURL(s, id)), html.Alt(""), gomponents.Attr("loading", "lazy")),
-				html.Div(html.Class("share-card-badge"), libRatingBadge(k, e.DbID)),
-				html.Div(html.Class("share-card-meta"),
+			gomponents.Attr("onclick", logger.JoinStrings("shareOpen(", jsString(overlayID), ")")),
+			html.Div(
+				html.Class("share-card-cover"),
+				html.Img(
+					html.Src(shareCoverURL(s, id)),
+					html.Alt(""),
+					gomponents.Attr("loading", "lazy"),
+				),
+				html.Div(html.Class("share-card-badge"), libRatingBadge(k, &e.DbID)),
+				html.Div(
+					html.Class("share-card-meta"),
 					html.Div(html.Class("share-card-title"), gomponents.Text(e.Title)),
-					gomponents.If(sub != "", html.Div(html.Class("share-card-sub"), gomponents.Text(sub))),
+					gomponents.If(
+						sub != "",
+						html.Div(html.Class("share-card-sub"), gomponents.Text(sub)),
+					),
 				),
 			),
 		))
 
 		var first gomponents.Node
+
 		if player {
 			first = html.Button(html.Type("button"), html.Class("btn btn-primary mt-2"),
 				gomponents.Attr("onclick", files[0].click),
@@ -476,25 +565,31 @@ func shareCollectionPage(c *gin.Context, s *database.ShareLink, k *libKind, sel 
 	c.Header("Cache-Control", "private, no-store")
 
 	if count == 0 {
-		sharePage(c, http.StatusNotFound, s.Title, html.P(gomponents.Text(t("The files are no longer there."))))
+		sharePage(
+			c,
+			http.StatusNotFound,
+			s.Title,
+			html.P(gomponents.Text(t("The files are no longer there."))),
+		)
+
 		return
 	}
 
 	var dock gomponents.Node
+
 	if player {
 		dock = gomponents.Group([]gomponents.Node{
 			pageScripts(),
-			sharedPlayerDock(base, "window.lpShareFileRoot="+jsString(base+"/play/")+";\n"+
-				"window.lpShareItems="+string(jsonValue(playlist))+";\n"),
+			sharedPlayerDock(base, logger.JoinStrings("window.lpShareFileRoot=", jsString(logger.JoinStrings(base, "/play/")), ";\n"+"window.lpShareItems=", string(jsonValue(playlist)), ";\n")),
 		})
 	}
 
 	sharePageWide(c, http.StatusOK, s.Title, "72rem", gomponents.Group([]gomponents.Node{
 		html.H1(html.Class("h3 mb-1"), gomponents.Text(s.Title)),
-		shareAvailable(s, t("Collection")+" · "+tf("%d movies", len(cards)-1), count, total),
+		shareAvailable(s, logger.JoinStrings(t("Collection"), " · ", tf("%d movies", len(cards)-1)), count, total),
 		gomponents.If(!player && count > 1, html.A(
 			html.Class("btn btn-primary mt-3"),
-			html.Href(base+"/zip"),
+			html.Href(logger.JoinStrings(base, "/zip")),
 			gomponents.Attr("download"),
 			html.I(html.Class("fa-solid fa-file-zipper me-2")),
 			gomponents.Text(t("Download all as ZIP")),
@@ -508,43 +603,64 @@ func shareCollectionPage(c *gin.Context, s *database.ShareLink, k *libKind, sel 
 // shareDownloadPage is a download link of one entry: its details with its
 // files and a ZIP of all.
 func shareDownloadPage(c *gin.Context, s *database.ShareLink, k *libKind, sel mediaShareSelection) {
-	base := "/share/" + s.Token
+	base := logger.JoinStrings("/share/", s.Token)
 	files, total := shareListFiles(c, k, s.EntryID, selectedShareFiles(k, s, sel))
 
 	if len(files) == 0 {
-		sharePage(c, http.StatusOK, s.Title, html.P(gomponents.Text(t("The files are no longer there."))))
+		sharePage(
+			c,
+			http.StatusOK,
+			s.Title,
+			html.P(gomponents.Text(t("The files are no longer there."))),
+		)
+
 		return
 	}
 
-	for i := range files {
-		files[i].href = base + "/file/" + strconv.FormatUint(uint64(files[i].id), 10)
+	for fileIndex := range files {
+		files[fileIndex].href = logger.JoinStrings(base, "/file/", strconv.FormatUint(uint64(files[fileIndex].id), 10))
 	}
 
 	var episode gomponents.Node
+
 	if k.Type == "series" && sel.FileID != 0 {
 		episode = shareEpisodeBox(shareEpisodes(c, s.EntryID, sel.FileID)[sel.FileID], nil)
 	}
 
-	sharePageWide(c, http.StatusOK, s.Title, "60rem", shareEntryBody(c, s, k, gomponents.Group([]gomponents.Node{
-		shareAvailable(s, "", len(files), total),
-		episode,
-		gomponents.If(len(files) > 1, html.A(
-			html.Class("btn btn-primary mt-3"),
-			html.Href(base+"/zip"),
-			gomponents.Attr("download"),
-			html.I(html.Class("fa-solid fa-file-zipper me-2")),
-			gomponents.Text(t("Download all as ZIP")),
-		)),
-		shareFileList(files),
-	})), shareHead())
+	sharePageWide(
+		c,
+		http.StatusOK,
+		s.Title,
+		"60rem",
+		shareEntryBody(c, s, k, gomponents.Group([]gomponents.Node{
+			shareAvailable(s, "", len(files), total),
+			episode,
+			gomponents.If(len(files) > 1, html.A(
+				html.Class("btn btn-primary mt-3"),
+				html.Href(logger.JoinStrings(base, "/zip")),
+				gomponents.Attr("download"),
+				html.I(html.Class("fa-solid fa-file-zipper me-2")),
+				gomponents.Text(t("Download all as ZIP")),
+			)),
+			shareFileList(files),
+		})),
+		shareHead(),
+	)
 }
 
 // shareEntryBody is the link's entry with body in its details; the title
 // alone when the entry is gone.
-func shareEntryBody(c *gin.Context, s *database.ShareLink, k *libKind, body gomponents.Node) gomponents.Node {
+func shareEntryBody(
+	c *gin.Context,
+	s *database.ShareLink,
+	k *libKind,
+	body gomponents.Node,
+) gomponents.Node {
 	e := loadShareEntry(c, k, s.EntryID)
 	if e == nil {
-		return gomponents.Group([]gomponents.Node{html.H1(html.Class("h4"), gomponents.Text(s.Title)), body})
+		return gomponents.Group(
+			[]gomponents.Node{html.H1(html.Class("h4"), gomponents.Text(s.Title)), body},
+		)
 	}
 
 	return shareHero(s, k, e, body)

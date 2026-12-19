@@ -31,7 +31,11 @@ func TestLibraryCoverChoose(t *testing.T) {
 		}
 		return b.Bytes()
 	}
-	pictures := map[string][]byte{"/chosen.png": picture(20, 30), "/p1.png": picture(11, 11), "/p2.png": picture(12, 12)}
+	pictures := map[string][]byte{
+		"/chosen.png": picture(20, 30),
+		"/p1.png":     picture(11, 11),
+		"/p2.png":     picture(12, 12),
+	}
 	width := func(data []byte) int {
 		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 		if err != nil {
@@ -46,7 +50,10 @@ func TestLibraryCoverChoose(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if err := database.ExecNErr("update dbmovies set poster = ? where id = 1", srv.URL+"/p1.png"); err != nil {
+	if err := database.ExecNErr(
+		"update dbmovies set poster = ? where id = 1",
+		srv.URL+"/p1.png",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -83,17 +90,31 @@ func TestLibraryCoverChoose(t *testing.T) {
 		t.Fatalf("options = %d %s", w.Code, w.Body)
 	}
 
-	for _, h := range []gin.HandlerFunc{HandleLibraryCoverOptions, HandleLibraryCoverChoose, HandleLibraryCoverUpload} {
-		if w := call(h, http.MethodPost, formBody, []byte("url="+srv.URL+"/chosen.png"), false); w.Code != http.StatusNotFound {
+	items := []gin.HandlerFunc{HandleLibraryCoverOptions, HandleLibraryCoverChoose, HandleLibraryCoverUpload}
+	for itemIndex := range items {
+		h := items[itemIndex]
+		if w := call(
+			h,
+			http.MethodPost,
+			formBody,
+			[]byte("url="+srv.URL+"/chosen.png"),
+			false,
+		); w.Code != http.StatusNotFound {
 			t.Errorf("user: %d", w.Code)
 		}
 	}
 
-	if w := call(HandleLibraryCoverChoose, http.MethodPost, formBody, []byte("url="+srv.URL+"/chosen.png"), true); w.Code != http.StatusOK {
+	if w := call(
+		HandleLibraryCoverChoose,
+		http.MethodPost,
+		formBody,
+		[]byte("url="+srv.URL+"/chosen.png"),
+		true,
+	); w.Code != http.StatusOK {
 		t.Fatalf("choose: %d %s", w.Code, w.Body)
 	}
 
-	path, err := libraryCoverFile("movie", 1)
+	path, err := libraryCoverFile("movie", new(uint64(1)))
 	if err != nil || filepath.Dir(path) != coverChosenDir() {
 		t.Fatalf("cover after choosing = %q %v", path, err)
 	}
@@ -102,10 +123,13 @@ func TestLibraryCoverChoose(t *testing.T) {
 	}
 
 	// A new provider URL (metadata refresh) doesn't replace the choice.
-	if err := database.ExecNErr("update dbmovies set poster = ? where id = 1", srv.URL+"/p2.png"); err != nil {
+	if err := database.ExecNErr(
+		"update dbmovies set poster = ? where id = 1",
+		srv.URL+"/p2.png",
+	); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := libraryCoverFile("movie", 1); p != path {
+	if p, _ := libraryCoverFile("movie", new(uint64(1))); p != path {
 		t.Errorf("cover after a refresh = %q", p)
 	}
 
@@ -117,7 +141,13 @@ func TestLibraryCoverChoose(t *testing.T) {
 		fw.Write(data)
 		mw.Close()
 
-		return call(HandleLibraryCoverUpload, http.MethodPost, mw.FormDataContentType(), b.Bytes(), true)
+		return call(
+			HandleLibraryCoverUpload,
+			http.MethodPost,
+			mw.FormDataContentType(),
+			b.Bytes(),
+			true,
+		)
 	}
 	if w := upload("notes.txt", []byte("hello")); w.Code != http.StatusBadRequest {
 		t.Errorf("text upload: %d", w.Code)
@@ -134,7 +164,13 @@ func TestLibraryCoverChoose(t *testing.T) {
 		t.Errorf("options after upload = %s", w.Body)
 	}
 
-	if w := call(HandleLibraryCoverChoose, http.MethodPost, formBody, []byte("reset=1"), true); w.Code != http.StatusOK {
+	if w := call(
+		HandleLibraryCoverChoose,
+		http.MethodPost,
+		formBody,
+		[]byte("reset=1"),
+		true,
+	); w.Code != http.StatusOK {
 		t.Fatalf("reset: %d", w.Code)
 	}
 	if w := coverRequest(t, "movie", "1"); width(w.Body.Bytes()) != 12 {

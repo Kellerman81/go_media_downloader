@@ -122,8 +122,8 @@ func (bp *BookParser) Parse(filename string) *BookParseResult {
 	// Extract ASIN
 	if match := bp.patterns.asin.FindString(name); match != "" {
 		result.ASIN = bp.extractASIN(match)
-		cleanedName = strings.Replace(cleanedName, "["+match+"]", "", 1)
-		cleanedName = strings.Replace(cleanedName, "("+match+")", "", 1)
+		cleanedName = strings.Replace(cleanedName, logger.JoinStrings("[", match, "]"), "", 1)
+		cleanedName = strings.Replace(cleanedName, logger.JoinStrings("(", match, ")"), "", 1)
 		cleanedName = strings.Replace(cleanedName, match, "", 1)
 
 		result.Confidence += 0.2
@@ -228,8 +228,9 @@ func (bp *BookParser) formatFromTokens(name string) string {
 
 	bestRank := -1
 
-	for _, m := range bp.patterns.format.FindAllStringSubmatch(name, -1) {
-		format := strings.ToLower(m[1])
+	mList := bp.patterns.format.FindAllStringSubmatch(name, -1)
+	for mIndex := range mList {
+		format := strings.ToLower(mList[mIndex][1])
 		if rank := slices.Index(bookFormatPreference, format); rank != -1 &&
 			(bestRank == -1 || rank < bestRank) {
 			best, bestRank = format, rank
@@ -383,7 +384,7 @@ func extractSeries(re *regexp.Regexp, name string) (series, pos, rest string, ok
 		cut = loc[0]
 	}
 
-	return strings.TrimSpace(series), pos, name[:cut] + " " + name[loc[1]:], true
+	return strings.TrimSpace(series), pos, logger.JoinStrings(name[:cut], " ", name[loc[1]:]), true
 }
 
 // findISBN returns the first match of re in s that is not part of a longer
@@ -391,16 +392,17 @@ func extractSeries(re *regexp.Regexp, name string) (series, pos, rest string, ok
 // followed by a year was read as a 17-digit "ISBN", and any digit run of the
 // right length was accepted.
 func findISBN(re *regexp.Regexp, s string, valid func(string) bool) string {
-	for _, loc := range re.FindAllStringIndex(s, -1) {
-		if loc[0] > 0 && s[loc[0]-1] >= '0' && s[loc[0]-1] <= '9' {
+	locList := re.FindAllStringIndex(s, -1)
+	for locIndex := range locList {
+		if locList[locIndex][0] > 0 && s[locList[locIndex][0]-1] >= '0' && s[locList[locIndex][0]-1] <= '9' {
 			continue
 		}
 
-		if loc[1] < len(s) && isDigitOrLetter(s[loc[1]]) {
+		if locList[locIndex][1] < len(s) && isDigitOrLetter(s[locList[locIndex][1]]) {
 			continue
 		}
 
-		if match := s[loc[0]:loc[1]]; valid(normalizeISBN(match)) {
+		if match := s[locList[locIndex][0]:locList[locIndex][1]]; valid(normalizeISBN(match)) {
 			return match
 		}
 	}
@@ -419,13 +421,13 @@ func ValidateISBN13(isbn string) bool {
 
 	var sum int
 
-	for i, c := range isbn {
+	for byteOffset, c := range isbn {
 		if c < '0' || c > '9' {
 			return false
 		}
 
 		digit := int(c - '0')
-		if i%2 == 0 {
+		if byteOffset%2 == 0 {
 			sum += digit
 		} else {
 			sum += digit * 3
@@ -446,18 +448,18 @@ func ValidateISBN10(isbn string) bool {
 
 	var sum int
 
-	for i, c := range isbn {
+	for byteOffset, c := range isbn {
 		var digit int
 
 		if c >= '0' && c <= '9' {
 			digit = int(c - '0')
-		} else if (c == 'X' || c == 'x') && i == 9 {
+		} else if (c == 'X' || c == 'x') && byteOffset == 9 {
 			digit = 10
 		} else {
 			return false
 		}
 
-		sum += (10 - i) * digit
+		sum += (10 - byteOffset) * digit
 	}
 
 	return sum%11 == 0
@@ -465,7 +467,7 @@ func ValidateISBN10(isbn string) bool {
 
 // cleanTitle cleans up a title string.
 func cleanTitle(title string) string {
-	return strings.Trim(logger.JoinStringsSep(strings.Fields(title), " "), ".-_,;: ")
+	return strings.Trim(logger.JoinStringsSepSkipEmpty(strings.Fields(title), " "), ".-_,;: ")
 }
 
 // parseInt parses a string to int, returning 0 on error.

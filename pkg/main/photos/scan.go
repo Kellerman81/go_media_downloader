@@ -2,6 +2,7 @@ package photos
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -71,14 +72,14 @@ func ScanAll(ctx context.Context) []ScanStats {
 	names := make([]string, 0, len(groups))
 	stats := make([]ScanStats, 0, len(groups))
 
-	for i := range groups {
-		if groups[i].Name == "" {
+	for groupIndex := range groups {
+		if groups[groupIndex].Name == "" {
 			continue
 		}
 
-		names = append(names, groups[i].Name)
+		names = append(names, groups[groupIndex].Name)
 
-		st := ScanGroup(ctx, &groups[i])
+		st := ScanGroup(ctx, &groups[groupIndex])
 
 		stats = append(stats, st)
 
@@ -96,7 +97,8 @@ func ScanAll(ctx context.Context) []ScanStats {
 	database.DeletePictureGroupsExcept(names)
 	lastScan.Store(&stats)
 
-	if ctx.Err() == nil && slices.ContainsFunc(stats, func(s ScanStats) bool { return s.Deferred > 0 }) &&
+	if ctx.Err() == nil &&
+		slices.ContainsFunc(stats, func(s ScanStats) bool { return s.Deferred > 0 }) &&
 		rescanPending.CompareAndSwap(false, true) {
 		time.AfterFunc(convertSettle+15*time.Second, func() {
 			rescanPending.Store(false)
@@ -131,18 +133,18 @@ type pictureRoot struct {
 
 func pictureRoots(g *config.MediaTypeConfig) []pictureRoot {
 	out := make([]pictureRoot, 0, len(g.Data)+len(g.DataImport))
-	for i := range g.Data {
-		out = append(out, pictureRoot{template: g.Data[i].TemplatePath, path: g.Data[i].CfgPath})
+	for dataIndex := range g.Data {
+		out = append(out, pictureRoot{template: g.Data[dataIndex].TemplatePath, path: g.Data[dataIndex].CfgPath})
 	}
 
-	for i := range g.DataImport {
+	for dataImportIndex := range g.DataImport {
 		out = append(
 			out,
 			pictureRoot{
-				template: g.DataImport[i].TemplatePath,
-				path:     g.DataImport[i].CfgPath,
+				template: g.DataImport[dataImportIndex].TemplatePath,
+				path:     g.DataImport[dataImportIndex].CfgPath,
 				upload:   true,
-				rules:    convert.RulesOf(&g.DataImport[i]),
+				rules:    convert.RulesOf(&g.DataImport[dataImportIndex]),
 			},
 		)
 	}
@@ -153,7 +155,7 @@ func pictureRoots(g *config.MediaTypeConfig) []pictureRoot {
 // knownUnder reports whether a known picture lies in the folder.
 func knownUnder(known map[string]database.PictureFileState, root string) bool {
 	for l := range known {
-		if strings.HasPrefix(l, root+"/") {
+		if strings.HasPrefix(l, logger.JoinStrings(root, "/")) {
 			return true
 		}
 	}
@@ -164,8 +166,8 @@ func knownUnder(known map[string]database.PictureFileState, root string) bool {
 // UploadRoot is the folder accounts upload pictures of the group to (its
 // first data_import path; "" without one).
 func UploadRoot(g *config.MediaTypeConfig) string {
-	for i := range g.DataImport {
-		if p := g.DataImport[i].CfgPath; p != nil && p.Path != "" {
+	for dataImportIndex := range g.DataImport {
+		if p := g.DataImport[dataImportIndex].CfgPath; p != nil && p.Path != "" {
 			return filepath.Clean(p.Path)
 		}
 	}
@@ -181,14 +183,18 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 	st := ScanStats{Group: g.Name}
 
 	known := make(map[string]database.PictureFileState)
-	for _, f := range database.PictureFileStates(g.Name) {
+	items := database.PictureFileStates(&g.Name)
+	for itemIndex := range items {
+		f := items[itemIndex]
 		known[f.Location] = f
 	}
 
 	seen := make(map[string]bool, len(known))
 	complete := true
 
-	for _, r := range pictureRoots(g) {
+	values := pictureRoots(g)
+	for valueIndex := range values {
+		r := values[valueIndex]
 		p := r.path
 		if p == nil || p.Path == "" {
 			st.RootsMissing = append(st.RootsMissing, r.template)
@@ -201,7 +207,9 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 
 		// The path's blocked words skip folders and files containing them.
 		blocked := make([]string, 0, len(p.Blocked))
-		for _, b := range p.Blocked {
+		entries := p.Blocked
+		for entryIndex := range entries {
+			b := entries[entryIndex]
 			if b = strings.ToLower(strings.TrimSpace(b)); b != "" {
 				blocked = append(blocked, b)
 			}
@@ -266,7 +274,8 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 			// one written to just now (WebDAV writes in place) waits for
 			// the scan after this one.
 			if _, had := known[path]; !had && r.upload && r.rules.Any() {
-				if fi, err := d.Info(); err == nil && time.Since(fi.ModTime()) < convertSettle && convertible(path, r.rules) {
+				if fi, err := d.Info(); err == nil && time.Since(fi.ModTime()) < convertSettle &&
+					convertible(path, r.rules) {
 					st.Deferred++
 
 					return nil
@@ -329,6 +338,36 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 	return st
 }
 
+// AddFile stores a new file in one of group g's folders in the pictures
+// table at once, without waiting for the next scan, and returns its id.
+func AddFile(g *config.MediaTypeConfig, path string) (uint, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0, err
+	}
+
+	roots := pictureRoots(g)
+	for rootIndex := range roots {
+		r := &roots[rootIndex]
+		if r.path == nil || r.path.Path == "" {
+			continue
+		}
+
+		root := filepath.Clean(r.path.Path)
+		if strings.HasPrefix(path, logger.JoinStrings(root, string(filepath.Separator))) {
+			if err := storePicture(g.Name, root, path, info); err != nil {
+				return 0, err
+			}
+
+			return database.Getdatarow[uint](false, "select id from pictures where location = ?", &path), nil
+		}
+	}
+
+	return 0, errNotInGroup
+}
+
+var errNotInGroup = errors.New("the file isn't in a folder of the picture group")
+
 // storePicture reads a file's metadata into the pictures table.
 func storePicture(group, root, path string, info fs.FileInfo) error {
 	var (
@@ -338,7 +377,9 @@ func storePicture(group, root, path string, info fs.FileInfo) error {
 
 	if IsVideo(path) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+
 		m, err = videoMeta(ctx, path)
+
 		cancel()
 	} else {
 		m, err = ReadMeta(path)
@@ -378,8 +419,8 @@ func storePicture(group, root, path string, info fs.FileInfo) error {
 		return err
 	}
 
-	database.SetPictureTags(id, "xmp", "tag", m.Tags)
-	database.SetPictureTags(id, "xmp", "person", m.Persons)
+	database.SetPictureTags(&id, new("xmp"), new("tag"), m.Tags)
+	database.SetPictureTags(&id, new("xmp"), new("person"), m.Persons)
 
 	return nil
 }

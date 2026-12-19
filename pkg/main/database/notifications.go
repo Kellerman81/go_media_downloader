@@ -1,6 +1,8 @@
 package database
 
-import "strings"
+import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+)
 
 // UserNotification is a message to an account (user_notifications): its
 // request was approved or rejected, the requested media arrived, its report
@@ -16,25 +18,27 @@ type UserNotification struct {
 const insertUserNotification = "insert into user_notifications (username, title, message, link) values (?, ?, ?, ?)"
 
 // AddUserNotification records a message for an account.
-func AddUserNotification(username, title, message, link string) error {
+func AddUserNotification(username, title, message, link *string) error {
 	return ExecNErr(insertUserNotification, username, title, message, link)
 }
 
 // AddUserNotifications records one message for each recipient in the same transaction.
-func AddUserNotifications(recipients []string, title, message string) error {
+func AddUserNotifications(recipients []string, title, message *string) error {
 	return ExecNTx(func(exec func(string, ...any) error) error {
-		for _, username := range recipients {
+		for recipientIndex := range recipients {
+			username := recipients[recipientIndex]
 			if err := exec(insertUserNotification, username, title, message, ""); err != nil {
 				return err
 			}
 		}
+
 		return nil
 	})
 }
 
 // OpenUserNotifications are the account's messages it hasn't dismissed,
 // newest first.
-func OpenUserNotifications(username string) []UserNotification {
+func OpenUserNotifications(username *string) []UserNotification {
 	return StructscanT[UserNotification](false, 8, "select id, title, message, link, "+
 		"strftime('%Y-%m-%d %H:%M', created_at) as created_at from user_notifications "+
 		"where username = ? and dismissed_at is null order by id desc limit 50", username)
@@ -43,7 +47,7 @@ func OpenUserNotifications(username string) []UserNotification {
 // UserNotificationsTitled are the account's messages (dismissed or not)
 // whose title starts with one of prefixes, newest first: what became of its
 // requests and reports after they were handled.
-func UserNotificationsTitled(username string, prefixes ...string) []UserNotification {
+func UserNotificationsTitled(username *string, prefixes ...string) []UserNotification {
 	if len(prefixes) == 0 {
 		return nil
 	}
@@ -54,19 +58,23 @@ func UserNotificationsTitled(username string, prefixes ...string) []UserNotifica
 
 	cond := make([]string, len(prefixes))
 
-	for i, p := range prefixes {
-		cond[i] = "title like ?"
+	for prefixeIndex := range prefixes {
+		cond[prefixeIndex] = "title like ?"
 
-		args = append(args, p+"%")
+		args = append(args, logger.JoinStrings(prefixes[prefixeIndex], "%"))
 	}
 
-	return StructscanT[UserNotification](false, 8, "select id, title, message, link, "+
-		"strftime('%Y-%m-%d %H:%M', created_at) as created_at from user_notifications "+
-		"where username = ? and ("+strings.Join(cond, " or ")+") order by id desc limit 100", args...)
+	return StructscanT[UserNotification](false, 8, logger.JoinStrings(
+		"select id, title, message, link, ",
+		"strftime('%Y-%m-%d %H:%M', created_at) as created_at from user_notifications ",
+		"where username = ? and (",
+		logger.JoinStringsSep(cond, " or "),
+		") order by id desc limit 100",
+	), args...)
 }
 
 // DismissUserNotification closes one message of the account (id 0: all).
-func DismissUserNotification(username string, id *uint) error {
+func DismissUserNotification(username *string, id *uint) error {
 	if *id == 0 {
 		return ExecNErr("update user_notifications set dismissed_at = datetime('now','localtime') "+
 			"where username = ? and dismissed_at is null", username)
@@ -80,13 +88,13 @@ func DismissUserNotification(username string, id *uint) error {
 }
 
 // GetUserEmail is the address an account gets update mails at ("" for none).
-func GetUserEmail(username string) string {
+func GetUserEmail(username *string) string {
 	return Getdatarow[string](false, "select email from users where username = ?", username)
 }
 
 // SetUserEmail stores the address an account gets update mails at.
-func SetUserEmail(username, email string) error {
-	if err := ensureSettingsRow(username); err != nil {
+func SetUserEmail(username, email *string) error {
+	if err := ensureSettingsRow(*username); err != nil {
 		return err
 	}
 
@@ -99,7 +107,7 @@ func SetUserEmail(username, email string) error {
 
 // TakeApprovedRequests returns the approved requests of a list entry and
 // closes them: its media arrived.
-func TakeApprovedRequests(kind string, entryID uint) []MediaRequest {
+func TakeApprovedRequests(kind *string, entryID *uint) []MediaRequest {
 	reqs := StructscanT[MediaRequest](
 		false,
 		2,
@@ -109,8 +117,8 @@ func TakeApprovedRequests(kind string, entryID uint) []MediaRequest {
 		entryID,
 	)
 
-	for i := range reqs {
-		CloseMediaRequest(&reqs[i].ID)
+	for requestIndex := range reqs {
+		CloseMediaRequest(&reqs[requestIndex].ID)
 	}
 
 	return reqs

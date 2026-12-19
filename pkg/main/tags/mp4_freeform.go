@@ -61,8 +61,8 @@ var mp4FreeformFields = []mp4FreeformField{
 // buildMP4Box serializes a box with a 32-bit size header.
 func buildMP4Box(typ string, body ...[]byte) []byte {
 	size := 8
-	for _, b := range body {
-		size += len(b)
+	for bIndex := range body {
+		size += len(body[bIndex])
 	}
 
 	out := make([]byte, 8, size)
@@ -72,8 +72,8 @@ func buildMP4Box(typ string, body ...[]byte) []byte {
 	)
 	copy(out[4:8], typ)
 
-	for _, b := range body {
-		out = append(out, b...)
+	for bIndex2 := range body {
+		out = append(out, body[bIndex2]...)
 	}
 
 	return out
@@ -90,7 +90,9 @@ func mp4FreeformAtom(name, value string) []byte {
 
 // mp4FreeformName returns the name of a "----" atom body.
 func mp4FreeformName(body []byte) string {
-	for _, b := range mp4children(body) {
+	items := mp4children(body)
+	for itemIndex := range items {
+		b := items[itemIndex]
 		if b.typ == "name" && len(b.body) >= 4 {
 			return string(b.body[4:])
 		}
@@ -133,7 +135,9 @@ func readMP4IlstAtoms(path string) (freeform, other [][]byte, err error) {
 		return nil, nil, nil
 	}
 
-	for _, b := range mp4children(ilst) {
+	items := mp4children(ilst)
+	for itemIndex := range items {
+		b := items[itemIndex]
 		if b.typ == "----" {
 			freeform = append(freeform, buildMP4Box("----", b.body))
 		} else {
@@ -159,15 +163,15 @@ func droppedMP4Atoms(path string, original [][]byte) ([][]byte, error) {
 	}
 
 	present := make(map[string]struct{}, len(remuxed))
-	for _, a := range remuxed {
-		present[string(a[4:8])] = struct{}{}
+	for aIndex := range remuxed {
+		present[string(remuxed[aIndex][4:8])] = struct{}{}
 	}
 
 	var dropped [][]byte
 
-	for _, a := range original {
-		if _, ok := present[string(a[4:8])]; !ok {
-			dropped = append(dropped, a)
+	for aIndex2 := range original {
+		if _, ok := present[string(original[aIndex2][4:8])]; !ok {
+			dropped = append(dropped, original[aIndex2])
 		}
 	}
 
@@ -183,22 +187,23 @@ func mergeMP4Freeform(existing [][]byte, tags *AudioTags) [][]byte {
 		replace []string
 	)
 
-	for i := range mp4FreeformFields {
-		v := mp4FreeformFields[i].value(tags)
+	for mp4FreeformFieldIndex := range mp4FreeformFields {
+		v := mp4FreeformFields[mp4FreeformFieldIndex].value(tags)
 		if v == "" {
 			continue
 		}
 
-		replace = append(replace, mp4FreeformFields[i].names...)
-		out = append(out, mp4FreeformAtom(mp4FreeformFields[i].names[0], v))
+		replace = append(replace, mp4FreeformFields[mp4FreeformFieldIndex].names...)
+		out = append(out, mp4FreeformAtom(mp4FreeformFields[mp4FreeformFieldIndex].names[0], v))
 	}
 
-	for _, atom := range existing {
-		name := mp4FreeformName(atom[8:])
+	for atomIndex := range existing {
+		name := mp4FreeformName(existing[atomIndex][8:])
 
 		keep := true
 
-		for _, r := range replace {
+		for replaceIndex := range replace {
+			r := replace[replaceIndex]
 			if strings.EqualFold(name, r) {
 				keep = false
 				break
@@ -206,7 +211,7 @@ func mergeMP4Freeform(existing [][]byte, tags *AudioTags) [][]byte {
 		}
 
 		if keep {
-			out = append(out, atom)
+			out = append(out, existing[atomIndex])
 		}
 	}
 
@@ -220,8 +225,8 @@ func mp4ChildrenStrict(data []byte) ([]mp4box, bool) {
 	boxes := mp4children(data)
 
 	consumed := 0
-	for i := range boxes {
-		consumed += len(boxes[i].body) + 8
+	for boxeIndex := range boxes {
+		consumed += len(boxes[boxeIndex].body) + 8
 	}
 
 	return boxes, consumed == len(data)
@@ -234,15 +239,15 @@ func replaceChild(boxes []mp4box, typ string, body []byte) []byte {
 
 	found := false
 
-	for i := range boxes {
-		if boxes[i].typ == typ && !found {
+	for boxeIndex := range boxes {
+		if boxes[boxeIndex].typ == typ && !found {
 			out = append(out, buildMP4Box(typ, body)...)
 			found = true
 
 			continue
 		}
 
-		out = append(out, buildMP4Box(boxes[i].typ, boxes[i].body)...)
+		out = append(out, buildMP4Box(boxes[boxeIndex].typ, boxes[boxeIndex].body)...)
 	}
 
 	if !found {
@@ -296,14 +301,14 @@ func rebuildMoovFreeform(moov []byte, atoms [][]byte) ([]byte, error) {
 
 	var newIlst []byte
 
-	for i := range ilstBoxes {
-		if ilstBoxes[i].typ != "----" {
-			newIlst = append(newIlst, buildMP4Box(ilstBoxes[i].typ, ilstBoxes[i].body)...)
+	for ilstBoxeIndex := range ilstBoxes {
+		if ilstBoxes[ilstBoxeIndex].typ != "----" {
+			newIlst = append(newIlst, buildMP4Box(ilstBoxes[ilstBoxeIndex].typ, ilstBoxes[ilstBoxeIndex].body)...)
 		}
 	}
 
-	for _, a := range atoms {
-		newIlst = append(newIlst, a...)
+	for aIndex := range atoms {
+		newIlst = append(newIlst, atoms[aIndex]...)
 	}
 
 	newMeta := append(append([]byte(nil), meta[:4]...), replaceChild(metaBoxes, "ilst", newIlst)...)

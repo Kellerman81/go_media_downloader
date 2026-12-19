@@ -41,13 +41,13 @@ type RatingRow struct {
 }
 
 // SetRating saves an account's rating of an item; 0 removes it.
-func SetRating(username, kind string, itemID uint, rating int) error {
-	if _, ok := RatingKinds[kind]; !ok || username == "" || itemID == 0 || rating < 0 ||
-		rating > MaxRating {
+func SetRating(username, kind *string, itemID *uint, rating *int) error {
+	if _, ok := RatingKinds[*kind]; !ok || username == nil || *username == "" || itemID == nil || *itemID == 0 || rating == nil || *rating < 0 ||
+		*rating > MaxRating {
 		return ErrRatingInvalid
 	}
 
-	if rating == 0 {
+	if *rating == 0 {
 		return ExecNErr(
 			"DELETE FROM ratings WHERE username = ? AND kind = ? AND item_id = ?",
 			username, kind, itemID,
@@ -62,8 +62,8 @@ func SetRating(username, kind string, itemID uint, rating int) error {
 }
 
 // RatingOf is an account's rating of an item (0: not rated).
-func RatingOf(username, kind string, itemID uint) int {
-	if username == "" {
+func RatingOf(username, kind *string, itemID *uint) int {
+	if username == nil || *username == "" {
 		return 0
 	}
 
@@ -75,16 +75,18 @@ func RatingOf(username, kind string, itemID uint) int {
 }
 
 // RatingsOf is an account's ratings of a kind, by item id.
-func RatingsOf(username, kind string) map[uint]int {
+func RatingsOf(username, kind *string) map[uint]int {
 	out := make(map[uint]int)
-	if username == "" {
+	if username == nil || *username == "" {
 		return out
 	}
 
-	for _, r := range StructscanT[struct {
+	items := StructscanT[struct {
 		ItemID uint `db:"item_id"`
 		Rating int  `db:"rating"`
-	}](false, 0, "SELECT item_id, rating FROM ratings WHERE username = ? AND kind = ?", username, kind) {
+	}](false, 0, "SELECT item_id, rating FROM ratings WHERE username = ? AND kind = ?", username, kind)
+	for itemIndex := range items {
+		r := items[itemIndex]
 		out[r.ItemID] = r.Rating
 	}
 
@@ -93,12 +95,14 @@ func RatingsOf(username, kind string) map[uint]int {
 
 // AverageRatings is every account's average rating of the items of a
 // kind, by item id (the suggestions of titles to add).
-func AverageRatings(kind string) map[uint]float64 {
+func AverageRatings(kind *string) map[uint]float64 {
 	out := make(map[uint]float64)
-	for _, r := range StructscanT[struct {
+	items := StructscanT[struct {
 		ItemID uint    `db:"item_id"`
 		Rating float64 `db:"rating"`
-	}](false, 0, "SELECT item_id, AVG(rating) AS rating FROM ratings WHERE kind = ? GROUP BY item_id", kind) {
+	}](false, 0, "SELECT item_id, AVG(rating) AS rating FROM ratings WHERE kind = ? GROUP BY item_id", kind)
+	for itemIndex := range items {
+		r := items[itemIndex]
 		out[r.ItemID] = r.Rating
 	}
 

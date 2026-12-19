@@ -141,9 +141,9 @@ func LibraryTypes() []LibraryType { return libraryTypes }
 
 // LibraryTypeOf is a media type by its Library name (nil none).
 func LibraryTypeOf(t string) *LibraryType {
-	for i := range libraryTypes {
-		if libraryTypes[i].Type == t {
-			return &libraryTypes[i]
+	for libraryTypeIndex := range libraryTypes {
+		if libraryTypes[libraryTypeIndex].Type == t {
+			return &libraryTypes[libraryTypeIndex]
 		}
 	}
 
@@ -153,9 +153,9 @@ func LibraryTypeOf(t string) *LibraryType {
 // LibraryTypeOfPlayKind is the media type of a player kind ("episode":
 // series; nil none).
 func LibraryTypeOfPlayKind(kind string) *LibraryType {
-	for i := range libraryTypes {
-		if libraryTypes[i].PlayKind == kind {
-			return &libraryTypes[i]
+	for libraryTypeIndex := range libraryTypes {
+		if libraryTypes[libraryTypeIndex].PlayKind == kind {
+			return &libraryTypes[libraryTypeIndex]
 		}
 	}
 
@@ -165,9 +165,9 @@ func LibraryTypeOfPlayKind(kind string) *LibraryType {
 // LibraryTypeOfConfigKind is the media type of a [[media.<kind>]] kind
 // ("serie", "music"; nil none).
 func LibraryTypeOfConfigKind(kind string) *LibraryType {
-	for i := range libraryTypes {
-		if libraryTypes[i].ConfigKind == kind {
-			return &libraryTypes[i]
+	for libraryTypeIndex := range libraryTypes {
+		if libraryTypes[libraryTypeIndex].ConfigKind == kind {
+			return &libraryTypes[libraryTypeIndex]
 		}
 	}
 
@@ -179,9 +179,9 @@ func LibraryTypeOfConfigKind(kind string) *LibraryType {
 func LibraryTypeOfGroup(name string) *LibraryType {
 	n := strings.ToLower(name)
 
-	for i := range libraryTypes {
-		if strings.HasPrefix(n, libraryTypes[i].Prefix) {
-			return &libraryTypes[i]
+	for libraryTypeIndex := range libraryTypes {
+		if strings.HasPrefix(n, libraryTypes[libraryTypeIndex].Prefix) {
+			return &libraryTypes[libraryTypeIndex]
 		}
 	}
 

@@ -38,7 +38,7 @@ func jfWebSource(version string) string {
 		return jfWebURL
 	}
 
-	return "https://repo.jellyfin.org/files/server/portable/stable/v" + version + "/any/jellyfin_" + version + ".tar.gz"
+	return logger.JoinStrings("https://repo.jellyfin.org/files/server/portable/stable/v", version, "/any/jellyfin_", version, ".tar.gz")
 }
 
 // jfWebVersionFile names the web client version the Cache Manager installed.
@@ -52,7 +52,10 @@ func jfWebVersionFile() string {
 func jfWebVersion() string {
 	if b, err := os.ReadFile(jfWebVersionFile()); err == nil {
 		v := strings.TrimSpace(string(b))
-		if _, ok := cacheVersionParts(v); ok && fileExists(filepath.Join(jfWebDirOf(v), "index.html")) {
+		if _, ok := cacheVersionParts(
+			v,
+		); ok &&
+			fileExists(filepath.Join(jfWebDirOf(v), "index.html")) {
 			return v
 		}
 	}
@@ -63,7 +66,7 @@ func jfWebVersion() string {
 // jfWebDirOf is the folder of a version's web client (next to the cover
 // cache, like the HLS conversions).
 func jfWebDirOf(version string) string {
-	return filepath.Join(filepath.Dir(filepath.Clean(coverCacheDir())), "jellyfin-web-"+version)
+	return filepath.Join(filepath.Dir(filepath.Clean(coverCacheDir())), logger.JoinStrings("jellyfin-web-", version))
 }
 
 // jfWebDir is the web client's folder.
@@ -82,7 +85,7 @@ func installJellyfinWeb(ctx context.Context, version string) error {
 		}
 	}
 
-	return os.WriteFile(jfWebVersionFile(), []byte(version+"\n"), 0o644)
+	return os.WriteFile(jfWebVersionFile(), []byte(logger.JoinStrings(version, "\n")), 0o644)
 }
 
 // jfWebReady reports whether the web client is there.
@@ -148,7 +151,7 @@ func downloadJellyfinWebVersion(ctx context.Context, version string) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return errors.New("download: " + resp.Status)
+		return errors.New(logger.JoinStrings("download: ", resp.Status))
 	}
 
 	gz, err := gzip.NewReader(resp.Body)
@@ -157,7 +160,7 @@ func downloadJellyfinWebVersion(ctx context.Context, version string) error {
 	}
 
 	dest := jfWebDirOf(version)
-	tmp := dest + ".tmp"
+	tmp := logger.JoinStrings(dest, ".tmp")
 
 	_ = os.RemoveAll(tmp)
 
@@ -186,8 +189,8 @@ func downloadJellyfinWebVersion(ctx context.Context, version string) error {
 		}
 
 		// Only plain paths inside the folder.
-		clean := path.Clean("/" + rel)
-		if clean != "/"+rel || strings.Contains(rel, "..") {
+		clean := path.Clean(logger.JoinStrings("/", rel))
+		if clean != logger.JoinStrings("/", rel) || strings.Contains(rel, "..") {
 			continue
 		}
 
@@ -239,7 +242,7 @@ func jfWeb(c *gin.Context, _ map[string]string) {
 
 	// The client's files are relative to /web/.
 	if strings.HasSuffix(strings.ToLower(c.Request.URL.Path), "/web") {
-		c.Redirect(http.StatusMovedPermanently, c.Request.URL.Path+"/")
+		c.Redirect(http.StatusMovedPermanently, logger.JoinStrings(c.Request.URL.Path, "/"))
 
 		return
 	}
@@ -251,7 +254,7 @@ func jfWeb(c *gin.Context, _ map[string]string) {
 
 	rel = strings.TrimPrefix(strings.TrimPrefix(rel, "web"), "/")
 
-	name := path.Clean("/" + rel)
+	name := path.Clean(logger.JoinStrings("/", rel))
 	if name == "/" {
 		name = "/index.html"
 	}

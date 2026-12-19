@@ -210,10 +210,10 @@ var (
 // foldMap builds unicodeFold from rune/replacement pairs.
 func foldMap(pairs ...string) map[rune]string {
 	m := make(map[rune]string, len(pairs)/2)
-	for i := 0; i+1 < len(pairs); i += 2 {
-		r, _ := utf8.DecodeRuneInString(pairs[i])
+	for iteration := 0; iteration+1 < len(pairs); iteration += 2 {
+		r, _ := utf8.DecodeRuneInString(pairs[iteration])
 
-		m[r] = pairs[i+1]
+		m[r] = pairs[iteration+1]
 	}
 
 	return m
@@ -226,13 +226,13 @@ func foldMap(pairs ...string) map[rune]string {
 func foldUnicode(s string) string {
 	first := -1
 
-	for i, r := range s {
+	for byteOffset, r := range s {
 		if r < utf8.RuneSelf {
 			continue
 		}
 
 		if _, ok := unicodeFold[r]; ok {
-			first = i
+			first = byteOffset
 			break
 		}
 	}
@@ -279,8 +279,8 @@ func sdNormalize(s string) string {
 	}
 
 	ascii := true
-	for j := i; j < len(s); j++ {
-		if s[j] >= utf8.RuneSelf {
+	for byteOffset := i; byteOffset < len(s); byteOffset++ {
+		if s[byteOffset] >= utf8.RuneSelf {
 			ascii = false
 			break
 		}
@@ -449,26 +449,26 @@ func levenshteinInt(a, b string) int {
 	prev := buf.data[:lb+1]
 	curr := buf.data[lb+1 : need]
 
-	for j := range prev {
-		prev[j] = j
+	for prevIndex := range prev {
+		prev[prevIndex] = prevIndex
 	}
 
-	for i := range la {
-		ca := a[i]
+	for laIndex := range la {
+		ca := a[laIndex]
 
-		curr[0] = i + 1
+		curr[0] = laIndex + 1
 
-		for j := range lb {
-			cb := b[j]
-			del := prev[j+1] + 1
-			ins := curr[j] + 1
+		for lbIndex := range lb {
+			cb := b[lbIndex]
+			del := prev[lbIndex+1] + 1
+			ins := curr[lbIndex] + 1
 
-			sub := prev[j]
+			sub := prev[lbIndex]
 			if ca != cb {
 				sub++
 			}
 
-			curr[j+1] = min3(del, ins, sub)
+			curr[lbIndex+1] = min3(del, ins, sub)
 		}
 
 		prev, curr = curr, prev
@@ -478,8 +478,8 @@ func levenshteinInt(a, b string) int {
 }
 
 func isASCII(s string) bool {
-	for i := range len(s) {
-		if s[i] >= utf8.RuneSelf {
+	for iteration := range len(s) {
+		if s[iteration] >= utf8.RuneSelf {
 			return false
 		}
 	}
@@ -500,19 +500,19 @@ func levenshteinRunes(a, b []rune) int {
 	prev := make([]int, lb+1)
 	curr := make([]int, lb+1)
 
-	for j := range prev {
-		prev[j] = j
+	for prevIndex := range prev {
+		prev[prevIndex] = prevIndex
 	}
 
-	for i := range la {
-		curr[0] = i + 1
-		for j := range lb {
-			sub := prev[j]
-			if a[i] != b[j] {
+	for laIndex := range la {
+		curr[0] = laIndex + 1
+		for lbIndex := range lb {
+			sub := prev[lbIndex]
+			if a[laIndex] != b[lbIndex] {
 				sub++
 			}
 
-			curr[j+1] = min3(prev[j+1]+1, curr[j]+1, sub)
+			curr[lbIndex+1] = min3(prev[lbIndex+1]+1, curr[lbIndex]+1, sub)
 		}
 
 		prev, curr = curr, prev
@@ -561,8 +561,8 @@ func namesMatch(a, b string) bool {
 
 // namesContain reports whether any of names matches want (see namesMatch).
 func namesContain(names []string, want string) bool {
-	for i := range names {
-		if namesMatch(names[i], want) {
+	for nameIndex := range names {
+		if namesMatch(names[nameIndex], want) {
 			return true
 		}
 	}
@@ -580,12 +580,12 @@ func bestNameMatch(want string, n int, get func(int) string, accept func(int) bo
 
 	best, bestDist := -1, importMatchMaxDist
 
-	for i := range n {
-		if accept != nil && !accept(i) {
+	for iteration := range n {
+		if accept != nil && !accept(iteration) {
 			continue
 		}
 
-		name := get(i)
+		name := get(iteration)
 		if name == "" {
 			continue
 		}
@@ -596,7 +596,7 @@ func bestNameMatch(want string, n int, get func(int) string, accept func(int) bo
 		}
 
 		if d < bestDist || (best == -1 && d <= bestDist) {
-			best, bestDist = i, d
+			best, bestDist = iteration, d
 		}
 	}
 
@@ -645,9 +645,9 @@ func prepareSD(raw string) sdText {
 	str := foldUnicode(raw)
 
 	// SD_END_WORDS: "something, the" → "the something"
-	for i, suffix := range sdEndWordSuffixes {
-		if trimmed := logger.TrimSuffixI(str, suffix); trimmed != str {
-			str = logger.JoinStrings(sdEndWordList[i], " ", trimmed)
+	for sdEndWordSuffixeIndex := range sdEndWordSuffixes {
+		if trimmed := logger.TrimSuffixI(str, sdEndWordSuffixes[sdEndWordSuffixeIndex]); trimmed != str {
+			str = logger.JoinStrings(sdEndWordList[sdEndWordSuffixeIndex], " ", trimmed)
 		}
 	}
 
@@ -655,9 +655,9 @@ func prepareSD(raw string) sdText {
 	t.s = ampReplacer.Replace(str)
 	t.n = sdNormalize(t.s)
 
-	for i := range sdPatterns {
-		if sdPatterns[i].re.MatchString(t.s) {
-			t.mask |= 1 << i
+	for sdPatternIndex := range sdPatterns {
+		if sdPatterns[sdPatternIndex].re.MatchString(t.s) {
+			t.mask |= 1 << sdPatternIndex
 		}
 	}
 
@@ -717,9 +717,9 @@ func stringDistPrepared(t1, t2 *sdText) float64 {
 	baseDist := normalizedDist(n1, n2, str1, str2)
 
 	penalty := 0.0
-	for i := range sdPatterns {
-		match1, case1, c1 := sdPatternCut(t1, i, str1, n1, prep1)
-		match2, case2, c2 := sdPatternCut(t2, i, str2, n2, prep2)
+	for sdPatternIndex := range sdPatterns {
+		match1, case1, c1 := sdPatternCut(t1, sdPatternIndex, str1, n1, prep1)
+		match2, case2, c2 := sdPatternCut(t2, sdPatternIndex, str2, n2, prep2)
 
 		if !match1 && !match2 {
 			continue
@@ -738,7 +738,7 @@ func stringDistPrepared(t1, t2 *sdText) float64 {
 		n1, n2 = c1, c2
 		baseDist = caseDist
 
-		penalty += sdPatterns[i].weight * caseDelta
+		penalty += sdPatterns[sdPatternIndex].weight * caseDelta
 	}
 
 	// Optional: subtitle/movement containment check.
@@ -1063,12 +1063,12 @@ func repackedTotalMatch(
 
 	var localMs int64
 
-	for i := range local {
-		if local[i].RuntimeMS <= 0 {
+	for localIndex := range local {
+		if local[localIndex].RuntimeMS <= 0 {
 			return false, 0, 0
 		}
 
-		localMs += local[i].RuntimeMS
+		localMs += local[localIndex].RuntimeMS
 	}
 
 	toleranceMs = repackToleranceMs(chapters, data)
@@ -1122,8 +1122,8 @@ func globaliseDiscTrackNumbers(
 	localTracks []parser_v2.TrackInfo,
 ) []database.DbtrackWithArtist {
 	multiDisc := false
-	for i := range dbTracks {
-		if dbTracks[i].DiscNumber > 1 {
+	for dbTrackIndex := range dbTracks {
+		if dbTracks[dbTrackIndex].DiscNumber > 1 {
 			multiDisc = true
 			break
 		}
@@ -1133,8 +1133,8 @@ func globaliseDiscTrackNumbers(
 		return dbTracks
 	}
 
-	for i := range localTracks {
-		if localTracks[i].DiscNumber > 1 {
+	for localTrackIndex := range localTracks {
+		if localTracks[localTrackIndex].DiscNumber > 1 {
 			return dbTracks // local also has disc info — no normalisation needed
 		}
 	}
@@ -1144,8 +1144,8 @@ func globaliseDiscTrackNumbers(
 	out := make([]database.DbtrackWithArtist, len(dbTracks))
 	copy(out, dbTracks)
 
-	for i := range out {
-		out[i].TrackNumber = uint16(i + 1)
+	for outIndex := range out {
+		out[outIndex].TrackNumber = uint16(outIndex + 1)
 	}
 
 	return out
@@ -1206,21 +1206,21 @@ func matchTracksByDistance(
 	backing := make([]float64, size*size)
 
 	cost := make([][]float64, size)
-	for i := range cost {
-		row := backing[i*size : (i+1)*size]
+	for costIndex := range cost {
+		row := backing[costIndex*size : (costIndex+1)*size]
 
-		cost[i] = row
-		if i < n {
-			for j := range size {
-				if j < m {
-					row[j] = sc.dist(&tracks[j], &dbTracks[i], &lts[j], &dts[i])
+		cost[costIndex] = row
+		if costIndex < n {
+			for sizeIndex := range size {
+				if sizeIndex < m {
+					row[sizeIndex] = sc.dist(&tracks[sizeIndex], &dbTracks[costIndex], &lts[sizeIndex], &dts[costIndex])
 				} else {
-					row[j] = dummyCost
+					row[sizeIndex] = dummyCost
 				}
 			}
 		} else {
-			for j := range row {
-				row[j] = dummyCost
+			for rowIndex := range row {
+				row[rowIndex] = dummyCost
 			}
 		}
 	}
@@ -1239,15 +1239,15 @@ func matchTracksByDistance(
 	}
 
 	// Convert assignment to result/matched/used; ignore virtual (padded) pairs.
-	for i := range n {
-		j := rowAssign[i]
-		if !(j >= 0 && j < m && cost[i][j] < maxTrackDist) {
+	for iteration := range n {
+		j := rowAssign[iteration]
+		if !(j >= 0 && j < m && cost[iteration][j] < maxTrackDist) {
 			continue
 		}
 
-		matched[i] = true
+		matched[iteration] = true
 		used[j] = true
-		result[i] = tracks[j]
+		result[iteration] = tracks[j]
 	}
 
 	// Post-match quality check — wrong-edition detection (music albums only).
@@ -1275,11 +1275,11 @@ func matchTracksByDistance(
 	// pair would appear as a title mismatch. Audiobook matching relies on runtime +
 	// track_index instead.
 	if n > 4 && !isAudiobook {
-		for i := range n {
-			j := rowAssign[i]
-			if !(j < m && cost[i][j] < maxTrackDist &&
-				dbTracks[i].Title != "" && tracks[j].Title != "" &&
-				stringDist(tracks[j].Title, dbTracks[i].Title) > 0.7) {
+		for iteration2 := range n {
+			j := rowAssign[iteration2]
+			if !(j < m && cost[iteration2][j] < maxTrackDist &&
+				dbTracks[iteration2].Title != "" && tracks[j].Title != "" &&
+				stringDist(tracks[j].Title, dbTracks[iteration2].Title) > 0.7) {
 				continue
 			}
 
@@ -1300,18 +1300,18 @@ func matchTracksByDistance(
 
 			var currentDiff int64
 
-			if d := localRt - dbTracks[i].RuntimeMs; d < 0 {
+			if d := localRt - dbTracks[iteration2].RuntimeMs; d < 0 {
 				currentDiff = -d
 			} else {
 				currentDiff = d
 			}
 
-			for i2 := range n {
-				if i2 == i {
+			for iteration3 := range n {
+				if iteration3 == iteration2 {
 					continue
 				}
 
-				if stringDist(tracks[j].Title, dbTracks[i2].Title) >= 0.3 {
+				if stringDist(tracks[j].Title, dbTracks[iteration3].Title) >= 0.3 {
 					continue
 				}
 
@@ -1319,7 +1319,7 @@ func matchTracksByDistance(
 				// If the current assignment beats i2 by runtime, it's a tag-swap.
 				var altDiff int64
 
-				if d := localRt - dbTracks[i2].RuntimeMs; d < 0 {
+				if d := localRt - dbTracks[iteration3].RuntimeMs; d < 0 {
 					altDiff = -d
 				} else {
 					altDiff = d
@@ -1335,9 +1335,9 @@ func matchTracksByDistance(
 				continue
 			}
 
-			matched[i] = false
+			matched[iteration2] = false
 			used[j] = false
-			result[i] = parser_v2.TrackInfo{}
+			result[iteration2] = parser_v2.TrackInfo{}
 		}
 	}
 
@@ -1354,12 +1354,12 @@ func audiobookLocalOrder(tracks []parser_v2.TrackInfo, isAudiobook bool) []int {
 	}
 
 	seen := make(map[[2]int]struct{}, len(tracks))
-	for i := range tracks {
-		if tracks[i].TrackNumber <= 0 {
+	for trackIndex := range tracks {
+		if tracks[trackIndex].TrackNumber <= 0 {
 			return nil
 		}
 
-		key := [2]int{tracks[i].DiscNumber, tracks[i].TrackNumber}
+		key := [2]int{tracks[trackIndex].DiscNumber, tracks[trackIndex].TrackNumber}
 		if _, dup := seen[key]; dup {
 			return nil
 		}
@@ -1368,8 +1368,8 @@ func audiobookLocalOrder(tracks []parser_v2.TrackInfo, isAudiobook bool) []int {
 	}
 
 	order := make([]int, len(tracks))
-	for i := range order {
-		order[i] = i
+	for orderIndex := range order {
+		order[orderIndex] = orderIndex
 	}
 
 	slices.SortStableFunc(order, func(a, b int) int {
@@ -1404,51 +1404,51 @@ func alignOrdered(cost [][]float64, n int, order []int, maxDist float64) []int {
 	dp := make([]float64, (n+1)*w)
 	step := make([]uint8, (n+1)*w)
 
-	for i := 1; i <= n; i++ {
-		dp[i*w] = float64(i) * skipCost
-		step[i*w] = stepDB
+	for iteration := 1; iteration <= n; iteration++ {
+		dp[iteration*w] = float64(iteration) * skipCost
+		step[iteration*w] = stepDB
 	}
 
-	for k := 1; k <= m; k++ {
-		dp[k] = float64(k) * skipCost
-		step[k] = stepLoc
+	for iteration2 := 1; iteration2 <= m; iteration2++ {
+		dp[iteration2] = float64(iteration2) * skipCost
+		step[iteration2] = stepLoc
 	}
 
-	for i := 1; i <= n; i++ {
-		for k := 1; k <= m; k++ {
-			best, how := dp[(i-1)*w+k]+skipCost, uint8(stepDB)
-			if v := dp[i*w+k-1] + skipCost; v < best {
+	for iteration3 := 1; iteration3 <= n; iteration3++ {
+		for iteration4 := 1; iteration4 <= m; iteration4++ {
+			best, how := dp[(iteration3-1)*w+iteration4]+skipCost, uint8(stepDB)
+			if v := dp[iteration3*w+iteration4-1] + skipCost; v < best {
 				best, how = v, stepLoc
 			}
 
-			if c := cost[i-1][order[k-1]]; c < maxDist {
-				if v := dp[(i-1)*w+k-1] + c; v <= best {
+			if c := cost[iteration3-1][order[iteration4-1]]; c < maxDist {
+				if v := dp[(iteration3-1)*w+iteration4-1] + c; v <= best {
 					best, how = v, stepDiag
 				}
 			}
 
-			dp[i*w+k] = best
-			step[i*w+k] = how
+			dp[iteration3*w+iteration4] = best
+			step[iteration3*w+iteration4] = how
 		}
 	}
 
 	rowAssign := make([]int, n)
-	for i := range rowAssign {
-		rowAssign[i] = -1
+	for rowAssignIndex := range rowAssign {
+		rowAssign[rowAssignIndex] = -1
 	}
 
-	for i, k := n, m; i > 0 || k > 0; {
-		switch step[i*w+k] {
+	for iteration5, iteration6 := n, m; iteration5 > 0 || iteration6 > 0; {
+		switch step[iteration5*w+iteration6] {
 		case stepDiag:
-			rowAssign[i-1] = order[k-1]
-			i--
+			rowAssign[iteration5-1] = order[iteration6-1]
+			iteration5--
 
-			k--
+			iteration6--
 
 		case stepDB:
-			i--
+			iteration5--
 		default:
-			k--
+			iteration6--
 		}
 	}
 
@@ -1494,13 +1494,13 @@ func lapAssign(cost [][]float64) []int {
 	minv := make([]float64, n+1)
 
 	used := make([]bool, n+1)
-	for i := 1; i <= n; i++ {
-		p[0] = i
+	for iteration := 1; iteration <= n; iteration++ {
+		p[0] = iteration
 
 		j0 := 0
 
-		for j := range minv {
-			minv[j] = inf
+		for minvIndex := range minv {
+			minv[minvIndex] = inf
 		}
 
 		clear(used)
@@ -1512,30 +1512,30 @@ func lapAssign(cost [][]float64) []int {
 			delta := inf
 
 			j1 := 0
-			for j := 1; j <= n; j++ {
-				if used[j] {
+			for iteration2 := 1; iteration2 <= n; iteration2++ {
+				if used[iteration2] {
 					continue
 				}
 
-				cur := cost[i0-1][j-1] - u[i0] - v[j]
-				if cur < minv[j] {
-					minv[j] = cur
-					way[j] = j0
+				cur := cost[i0-1][iteration2-1] - u[i0] - v[iteration2]
+				if cur < minv[iteration2] {
+					minv[iteration2] = cur
+					way[iteration2] = j0
 				}
 
-				if minv[j] < delta {
-					delta = minv[j]
-					j1 = j
+				if minv[iteration2] < delta {
+					delta = minv[iteration2]
+					j1 = iteration2
 				}
 			}
 
-			for j := 0; j <= n; j++ {
-				if used[j] {
-					u[p[j]] += delta
+			for iteration3 := 0; iteration3 <= n; iteration3++ {
+				if used[iteration3] {
+					u[p[iteration3]] += delta
 
-					v[j] -= delta
+					v[iteration3] -= delta
 				} else {
-					minv[j] -= delta
+					minv[iteration3] -= delta
 				}
 			}
 
@@ -1552,9 +1552,9 @@ func lapAssign(cost [][]float64) []int {
 	}
 
 	rowAssign := make([]int, n)
-	for j := 1; j <= n; j++ {
-		if p[j] > 0 {
-			rowAssign[p[j]-1] = j - 1
+	for iteration4 := 1; iteration4 <= n; iteration4++ {
+		if p[iteration4] > 0 {
+			rowAssign[p[iteration4]-1] = iteration4 - 1
 		}
 	}
 
@@ -1585,8 +1585,8 @@ func DetectVA(artist string, tracks []parser_v2.TrackInfo) bool {
 
 	// Consensus check: count distinct track-level artists from file metadata.
 	counts := make(map[string]int, len(tracks))
-	for i := range tracks {
-		a := strings.ToLower(strings.TrimSpace(tracks[i].Artist))
+	for trackIndex := range tracks {
+		a := strings.ToLower(strings.TrimSpace(tracks[trackIndex].Artist))
 		if a != "" {
 			counts[a]++
 		}
@@ -1594,8 +1594,8 @@ func DetectVA(artist string, tracks []parser_v2.TrackInfo) bool {
 
 	if len(counts) >= 3 {
 		// One artist holding > 60 % of tracks → not a VA release.
-		for i := range counts {
-			if float64(counts[i])/float64(len(tracks)) > 0.6 {
+		for countKey := range counts {
+			if float64(counts[countKey])/float64(len(tracks)) > 0.6 {
 				return false
 			}
 		}
@@ -1837,13 +1837,13 @@ func albumDistanceWithTracks(
 	lts, dts := sc.localTexts(localTracks), sc.dbTexts(dbTracks)
 
 	cost := make([][]float64, size)
-	for i := range cost {
-		cost[i] = make([]float64, size)
-		for j := range cost[i] {
-			if i < nDB && j < nLocal {
-				cost[i][j] = sc.dist(&localTracks[j], &dbTracks[i], &lts[j], &dts[i])
+	for costIndex := range cost {
+		cost[costIndex] = make([]float64, size)
+		for costIndex2 := range cost[costIndex] {
+			if costIndex < nDB && costIndex2 < nLocal {
+				cost[costIndex][costIndex2] = sc.dist(&localTracks[costIndex2], &dbTracks[costIndex], &lts[costIndex2], &dts[costIndex])
 			} else {
-				cost[i][j] = 1.0
+				cost[costIndex][costIndex2] = 1.0
 			}
 		}
 	}
@@ -1854,10 +1854,10 @@ func albumDistanceWithTracks(
 	// both sides unmatched, exactly as matchTracksByDistance reports it.
 	const maxTD = 0.9
 
-	for i := range nDB {
-		j := rowAssign[i]
-		if j < nLocal && cost[i][j] < maxTD {
-			dist.add("tracks", cost[i][j])
+	for nDBIndex := range nDB {
+		j := rowAssign[nDBIndex]
+		if j < nLocal && cost[nDBIndex][j] < maxTD {
+			dist.add("tracks", cost[nDBIndex][j])
 		} else {
 			dist.add("missing_tracks", 1.0)
 
@@ -1868,8 +1868,8 @@ func albumDistanceWithTracks(
 	}
 
 	// Unmatched local tracks are assigned to dummy DB rows (i >= nDB).
-	for i := nDB; i < size; i++ {
-		if rowAssign[i] < nLocal {
+	for sizeIndex := nDB; sizeIndex < size; sizeIndex++ {
+		if rowAssign[sizeIndex] < nLocal {
 			dist.add("unmatched_tracks", 1.0)
 		}
 	}
@@ -1918,8 +1918,8 @@ func audiobookDistanceWithTracks(
 
 	var chaptersMs int64
 
-	for i := range dbTracks {
-		chaptersMs += dbTracks[i].RuntimeMs
+	for dbTrackIndex := range dbTracks {
+		chaptersMs += dbTracks[dbTrackIndex].RuntimeMs
 	}
 
 	if nLocal == 1 && nDB > 1 {
@@ -2004,8 +2004,8 @@ func embeddedChapterPairing(
 func pairedCount(pairs []int) int {
 	n := 0
 
-	for _, j := range pairs {
-		if j >= 0 {
+	for jIndex := range pairs {
+		if pairs[jIndex] >= 0 {
 			n++
 		}
 	}
@@ -2037,13 +2037,13 @@ func audiobookChapterPairing(
 	lts, dts := sc.localTexts(localTracks), sc.dbTexts(dbTracks)
 
 	cost := make([][]float64, size)
-	for i := range cost {
-		cost[i] = make([]float64, size)
-		for j := range cost[i] {
-			if i < nDB && j < nLocal {
-				cost[i][j] = sc.dist(&localTracks[j], &dbTracks[i], &lts[j], &dts[i])
+	for costIndex := range cost {
+		cost[costIndex] = make([]float64, size)
+		for costIndex2 := range cost[costIndex] {
+			if costIndex < nDB && costIndex2 < nLocal {
+				cost[costIndex][costIndex2] = sc.dist(&localTracks[costIndex2], &dbTracks[costIndex], &lts[costIndex2], &dts[costIndex])
 			} else {
-				cost[i][j] = 1.0
+				cost[costIndex][costIndex2] = 1.0
 			}
 		}
 	}
@@ -2062,12 +2062,12 @@ func audiobookChapterPairing(
 
 	pairs = make([]int, nDB)
 
-	for i := range nDB {
-		pairs[i] = -1
-		if j := rowAssign[i]; j >= 0 && j < nLocal && cost[i][j] < maxTD {
-			sum += cost[i][j]
+	for nDBIndex := range nDB {
+		pairs[nDBIndex] = -1
+		if j := rowAssign[nDBIndex]; j >= 0 && j < nLocal && cost[nDBIndex][j] < maxTD {
+			sum += cost[nDBIndex][j]
 
-			pairs[i] = j
+			pairs[nDBIndex] = j
 		}
 	}
 
@@ -2105,8 +2105,8 @@ func releaseChapterList(
 		_, pairs := audiobookChapterPairing(embeddedChapterTracks(local), dbTracks, data, false)
 
 		out = slices.Clone(local.Chapters)
-		for i, j := range pairs {
-			out[j].Title = dbTracks[i].Title
+		for pairIndex := range pairs {
+			out[pairs[pairIndex]].Title = dbTracks[pairIndex].Title
 		}
 	} else if data != nil && data.ReplaceEmbeddedChapters {
 		out = scaledReleaseChapters(dbTracks, local.RuntimeMS)
@@ -2125,10 +2125,10 @@ func releaseChapterList(
 // on its own timeline, and its total runtime.
 func releaseChapterStarts(dbTracks []database.DbtrackWithArtist) (starts []int64, totalMs int64) {
 	starts = make([]int64, len(dbTracks))
-	for i := range dbTracks {
-		starts[i] = totalMs
+	for dbTrackIndex := range dbTracks {
+		starts[dbTrackIndex] = totalMs
 
-		totalMs += dbTracks[i].RuntimeMs
+		totalMs += dbTracks[dbTrackIndex].RuntimeMs
 	}
 
 	return starts, totalMs
@@ -2140,17 +2140,17 @@ func scaledReleaseChapters(dbTracks []database.DbtrackWithArtist, fileMs int64) 
 	starts, totalMs := releaseChapterStarts(dbTracks)
 
 	out := make([]tags.Chapter, len(dbTracks))
-	for i := range dbTracks {
-		out[i] = tags.Chapter{Title: dbTracks[i].Title, StartMS: starts[i] * fileMs / totalMs}
+	for dbTrackIndex := range dbTracks {
+		out[dbTrackIndex] = tags.Chapter{Title: dbTracks[dbTrackIndex].Title, StartMS: starts[dbTrackIndex] * fileMs / totalMs}
 	}
 
-	for i := range out {
+	for outIndex := range out {
 		end := fileMs
-		if i+1 < len(out) {
-			end = out[i+1].StartMS
+		if outIndex+1 < len(out) {
+			end = out[outIndex+1].StartMS
 		}
 
-		out[i].RuntimeMS = end - out[i].StartMS
+		out[outIndex].RuntimeMS = end - out[outIndex].StartMS
 	}
 
 	return out
@@ -2172,13 +2172,13 @@ func chaptersTitledByStart(
 	starts, totalMs := releaseChapterStarts(dbTracks)
 
 	out := slices.Clone(chapters)
-	for i := range out {
-		pos := out[i].StartMS*totalMs/fileMs + chapterStartSlackMs
+	for outIndex := range out {
+		pos := out[outIndex].StartMS*totalMs/fileMs + chapterStartSlackMs
 
 		// The last release chapter starting at or before pos.
 		ch, _ := slices.BinarySearch(starts, pos+1)
 
-		out[i].Title = dbTracks[max(ch-1, 0)].Title
+		out[outIndex].Title = dbTracks[max(ch-1, 0)].Title
 	}
 
 	return out
@@ -2265,7 +2265,8 @@ func selectBestAlbumMatches(
 
 	var candidates []scored
 
-	for _, m := range matches {
+	for matchIndex := range matches {
+		m := matches[matchIndex]
 		d := albumMatchDistance(
 			m,
 			artist,
@@ -2322,8 +2323,10 @@ func selectBestAlbumMatches(
 	})
 
 	result := make([]*database.AlbumSearchResult, len(candidates))
-	for i, c := range candidates {
-		result[i] = c.m
+	for candidateIndex := range candidates {
+		c := &candidates[candidateIndex]
+
+		result[candidateIndex] = c.m
 	}
 
 	return result
@@ -2362,7 +2365,8 @@ func selectBestAudiobookMatches(
 
 	var candidates []scored
 
-	for _, m := range matches {
+	for matchIndex := range matches {
+		m := matches[matchIndex]
 		d := audiobookMatchDistance(m, title, author, fileCount)
 		isExact := m.ChapterCount == fileCount
 
@@ -2412,8 +2416,10 @@ func selectBestAudiobookMatches(
 	})
 
 	result := make([]*database.AudiobookSearchResult, len(candidates))
-	for i, c := range candidates {
-		result[i] = c.m
+	for candidateIndex := range candidates {
+		c := &candidates[candidateIndex]
+
+		result[candidateIndex] = c.m
 	}
 
 	return result

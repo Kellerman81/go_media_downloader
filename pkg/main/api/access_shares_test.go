@@ -31,23 +31,25 @@ func shareTestMovies(t *testing.T) {
 	clearShareCache()
 	t.Cleanup(clearShareCache)
 
-	for _, q := range []string{
+	items := []string{
 		`insert into dbmovies (id, title, year, genres) values (1, 'Toy Story', 1995, 'Animation, Comedy'), (2, 'Shrek', 2001, 'Animation,Fantasy'),
 			(3, 'Alien', 1979, 'Horror, Science Fiction'), (4, 'Up', 2009, 'Animation'), (5, 'Cars', 2006, 'Animation')`,
 		`insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 2, 'EN List'), (3, 3, 'EN List'), (4, 4, 'EN List'), (5, 5, 'EN Kids')`,
 		`insert into movie_files (id, movie_id, dbmovie_id, location) values (11, 1, 1, '/m/1'), (12, 2, 2, '/m/2'), (13, 3, 3, '/m/3')`,
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 }
 
-func shareAccess(t *testing.T, name string, groups []string, shares ...[3]string) *userAccess {
+func shareAccess(t *testing.T, name *string, groups []string, shares ...[3]string) *userAccess {
 	t.Helper()
 
 	for _, s := range shares {
-		if err := database.AddAccountShare(name, s[0], s[1], s[2]); err != nil {
+		if err := database.AddAccountShare(name, &s[0], &s[1], &s[2]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,7 +57,7 @@ func shareAccess(t *testing.T, name string, groups []string, shares ...[3]string
 	clearShareCache()
 
 	return &userAccess{
-		Name:   name,
+		Name:   *name,
 		Role:   database.RoleUser,
 		Groups: groups,
 		Shares: sharesOfAccount(name),
@@ -82,24 +84,32 @@ func visibleMovies(acc *userAccess) []int {
 func TestAccountSharesMovies(t *testing.T) {
 	shareTestMovies(t)
 
-	whole := shareAccess(t, "whole", []string{"movie_EN"})
+	whole := shareAccess(t, new("whole"), []string{"movie_EN"})
 	anim := shareAccess(
 		t,
-		"anim",
+		new("anim"),
 		nil,
 		[3]string{"movie_EN", "genre", "animation"},
 		[3]string{"movie_EN", "year", "1990-2005"},
 	)
-	kids := shareAccess(t, "kids", nil, [3]string{"movie_EN", "list", "EN Kids"})
-	none := shareAccess(t, "none", nil, [3]string{"serie_DE", "genre", "Drama"})
+	kids := shareAccess(t, new("kids"), nil, [3]string{"movie_EN", "list", "EN Kids"})
+	none := shareAccess(t, new("none"), nil, [3]string{"serie_DE", "genre", "Drama"})
 
-	if err := database.ExecNErr("update dbmovies set vote_average = id * 2"); err != nil { // 2, 4, 6, 8, 10
+	if err := database.ExecNErr(
+		"update dbmovies set vote_average = id * 2",
+	); err != nil { // 2, 4, 6, 8, 10
 		t.Fatal(err)
 	}
 
-	rated := shareAccess(t, "rated", nil, [3]string{"movie_EN", "rating", "5-8"}, [3]string{"movie_EN", "rating", "-2,5"})
+	rated := shareAccess(
+		t,
+		new("rated"),
+		nil,
+		[3]string{"movie_EN", "rating", "5-8"},
+		[3]string{"movie_EN", "rating", "-2,5"},
+	)
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		acc  *userAccess
 		want []int
 	}{
@@ -108,7 +118,9 @@ func TestAccountSharesMovies(t *testing.T) {
 		{kids, []int{5}},
 		{rated, []int{1, 3, 4}}, // ranges are alternatives: 2 (up to 2.5), 6 and 8
 		{none, nil},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := visibleMovies(tc.acc); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: grid %v, want %v", tc.acc.Name, got, tc.want)
 		}
@@ -160,24 +172,24 @@ func TestAccountSharesItems(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	shrek := shareAccess(t, "shrek", nil, [3]string{"movie_EN", "title", "2"})
+	shrek := shareAccess(t, new("shrek"), nil, [3]string{"movie_EN", "title", "2"})
 	both := shareAccess(
 		t,
-		"both",
+		new("both"),
 		nil,
 		[3]string{"movie_EN", "title", "3"},
 		[3]string{"movie_EN", "collection", "77"},
 	)
 	old := shareAccess(
 		t,
-		"old",
+		new("old"),
 		nil,
 		[3]string{"movie_EN", "collection", "77"},
 		[3]string{"movie_EN", "year", "-2000"},
 	)
-	wrong := shareAccess(t, "wrong", nil, [3]string{"movie_EN", "artist", "1"})
+	wrong := shareAccess(t, new("wrong"), nil, [3]string{"movie_EN", "artist", "1"})
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		acc  *userAccess
 		want []int
 	}{
@@ -185,7 +197,9 @@ func TestAccountSharesItems(t *testing.T) {
 		{both, []int{1, 3, 4}}, // Alien, and the collection's Toy Story and Up
 		{old, []int{1}},        // the collection up to 2000
 		{wrong, nil},           // an artist share of a movie group shows nothing
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := visibleMovies(tc.acc); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: grid %v, want %v", tc.acc.Name, got, tc.want)
 		}
@@ -237,8 +251,12 @@ func TestAccountSharesItems(t *testing.T) {
 	}
 
 	// The SQL of every kind's single titles runs.
-	for _, typ := range []string{"movie", "series", "album", "audiobook", "book", "comic"} {
-		for _, kind := range shareItemKinds {
+	typs := []string{"movie", "series", "album", "audiobook", "book", "comic"}
+	for typIndex := range typs {
+		typ := typs[typIndex]
+		kinds := shareItemKinds
+		for kindIndex := range kinds {
+			kind := kinds[kindIndex]
 			g := &libGroup{
 				Name: "x", Kind: libKindByType(typ), Lists: []string{"L"},
 				Shares: []database.AccountShare{{Kind: kind, Value: "1"}},
@@ -267,11 +285,13 @@ func TestAccountSharesPictures(t *testing.T) {
 	clearShareCache()
 	t.Cleanup(clearShareCache)
 
-	for _, q := range []string{
+	items := []string{
 		`insert into pictures (id, media_group, location, folder, file_size, file_mtime) values
 			(1, 'family', '/data/Bilder/2024/a.jpg', '2024', 1, 1), (2, 'family', '/data/Bilder/2025/Urlaub/b.jpg', '2025/Urlaub', 1, 1),
 			(3, 'family', '/data/Balkan/c.jpg', '', 1, 1), (4, 'family', '/data/Bilder/2025/Urlaubsfotos/d.jpg', '2025/Urlaubsfotos', 1, 1)`,
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -279,7 +299,7 @@ func TestAccountSharesPictures(t *testing.T) {
 
 	acc := shareAccess(
 		t,
-		"oma",
+		new("oma"),
 		nil,
 		[3]string{"picture_family", "folder", "/data/Bilder/2025/Urlaub"},
 		[3]string{"picture_family", "folder", "/data/Balkan/"},
@@ -305,8 +325,8 @@ func TestAccountSharesPictures(t *testing.T) {
 		t.Errorf("album facet %+v", f)
 	}
 
-	p1, _ := database.GetPicture(1)
-	p2, _ := database.GetPicture(2)
+	p1, _ := database.GetPicture(new(uint(1)))
+	p2, _ := database.GetPicture(new(uint(2)))
 
 	if acc.allowsPicture(p1) || !acc.allowsPicture(p2) || !acc.AllowsGroup("picture_family") ||
 		acc.wholeGroup("picture_family") {

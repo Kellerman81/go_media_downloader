@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/structure"
 	"github.com/gin-gonic/gin"
 )
@@ -24,8 +25,22 @@ func TestWizardRecommendationsValid(t *testing.T) {
 		"books":      "book",
 	}
 
-	for _, d := range wizardMediaGroupDefs {
-		for _, l := range wizardLangs {
+	items := wizardMediaGroupDefs
+	for itemIndex := range items {
+		d := items[itemIndex]
+		if !d.searches() {
+			// Pictures and games get no naming, regex or schedule.
+			if req, rej := wizardRecommendedRegex(d.key, "any"); len(req)+len(rej) > 0 ||
+				wizardRecommendedNaming(d.key, "any") != "" {
+				t.Errorf("%s: recommendations for a kind that doesn't use them", d.key)
+			}
+
+			continue
+		}
+
+		for lIndex := range wizardLangs {
+			l := &wizardLangs[lIndex]
+
 			req, rej := wizardRecommendedRegex(d.key, l[0])
 			if bad := wizardCheckPatterns(append(req, rej...)); len(bad) > 0 {
 				t.Errorf("%s/%s: invalid patterns %v", d.key, l[0], bad)
@@ -41,7 +56,9 @@ func TestWizardRecommendationsValid(t *testing.T) {
 		}
 
 		s := wizardRecommendedSchedule(d.key)
-		for _, f := range wizardScheduleFields {
+		values := wizardScheduleFields
+		for valueIndex := range values {
+			f := values[valueIndex]
 			if _, err := wizardCronParser.Parse(s.get(f.key)); err != nil {
 				t.Errorf("%s %s: %v", d.key, f.key, err)
 			}
@@ -57,7 +74,8 @@ func TestWizardRecommendedRegexLanguages(t *testing.T) {
 		req, rej := wizardRecommendedRegex(key, lang)
 		if len(req) > 0 {
 			found := false
-			for _, p := range req {
+			for requestIndex := range req {
+				p := req[requestIndex]
 				found = found || regexp.MustCompile(p).MatchString(release)
 			}
 
@@ -66,7 +84,8 @@ func TestWizardRecommendedRegexLanguages(t *testing.T) {
 			}
 		}
 
-		for _, p := range rej {
+		for rejIndex := range rej {
+			p := rej[rejIndex]
 			if regexp.MustCompile(p).MatchString(release) {
 				return false
 			}
@@ -75,7 +94,7 @@ func TestWizardRecommendedRegexLanguages(t *testing.T) {
 		return true
 	}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		key, lang, release string
 		want               bool
 	}{
@@ -92,7 +111,9 @@ func TestWizardRecommendedRegexLanguages(t *testing.T) {
 		{"series", "de", "Some.Show.S01E02.German.1080p.WEB.x264-GRP", true},
 		{"music", "any", "Artist-Album-2020-FLAC", true},
 		{"music", "any", "Karaoke.Hits.Vol.3-2020", false},
-	} {
+	}
+	for tcIndex := range tcs {
+		tc := tcs[tcIndex]
 		if got := passes(tc.key, tc.lang, tc.release); got != tc.want {
 			t.Errorf("%s/%s %s: passes=%v, want %v", tc.key, tc.lang, tc.release, got, tc.want)
 		}
@@ -181,7 +202,9 @@ func TestWizardSaveFinalizeRecommended(t *testing.T) {
 
 	var regex *config.RegexConfig
 
-	for _, r := range config.GetSettingsRegexAll() {
+	items := config.GetSettingsRegexAll()
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if r.Name == "FilmDE-Regex" {
 			regex = &r
 		}
@@ -238,7 +261,7 @@ func TestWizardSaveFinalizeRecommended(t *testing.T) {
 		d.PerTrackToleranceSeconds != 10 ||
 		d.PerTrackToleranceSecondsMax != 30 ||
 		!d.DiscoverSeriesAlbums ||
-		strings.Join(d.AllowedReleaseTypes, ",") != "Album,Compilation" ||
+		logger.JoinStringsSep(d.AllowedReleaseTypes, ",") != "Album,Compilation" ||
 		d.AllowCountMismatchIfTotalMatch {
 		t.Errorf("music library path: %+v", d)
 	}
@@ -289,7 +312,9 @@ func TestWizardSaveFinalizeAudioOptions(t *testing.T) {
 
 	// The checkboxes and the tolerance are on the Finalize page.
 	html := renderComponentToString(renderWizardAudioOpts("audiobooks", "wizard_rec_audiobooks_"))
-	for _, want := range []string{`name="wizard_rec_audiobooks_chapters"`, `name="wizard_rec_audiobooks_tolerance"`, `value="3"`} {
+	wants := []string{`name="wizard_rec_audiobooks_chapters"`, `name="wizard_rec_audiobooks_tolerance"`, `value="3"`}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %s", want)
 		}
@@ -301,7 +326,7 @@ func TestWizardSaveFinalizeAudioOptions(t *testing.T) {
 }
 
 func TestWizardRecommendedCategories(t *testing.T) {
-	for _, tc := range []struct{ key, lang, cats, dlcat string }{
+	tcs := []struct{ key, lang, cats, dlcat string }{
 		{"movies", "de", "2010", "MoviesDE"},
 		{"movies", "en", "2030,2035,2040,2045", "Movies"},
 		{"movies", "any", "2000", "Movies"},
@@ -310,7 +335,9 @@ func TestWizardRecommendedCategories(t *testing.T) {
 		{"music", "any", "3010,3040", "Music"}, // not 3030: audiobooks
 		{"audiobooks", "any", "3030", "Audiobooks"},
 		{"books", "any", "7020", "Books"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := wizardRecommendedCategories(
 			tc.key,
 			tc.lang,
@@ -324,7 +351,9 @@ func TestWizardRecommendedCategories(t *testing.T) {
 		}
 	}
 
-	for _, bad := range []string{"2000,", "abc", "20 00"} {
+	bads := []string{"2000,", "abc", "20 00"}
+	for badIndex := range bads {
+		bad := bads[badIndex]
 		if wizardCheckCategories(bad) {
 			t.Errorf("accepted %q", bad)
 		}
@@ -395,7 +424,9 @@ func TestWizardSaveFinalizeDownloadAndNotify(t *testing.T) {
 	}
 
 	review := renderComponentToString(renderWizardReview(plan, "tok"))
-	for _, want := range []string{"TV-Quality", "categories 5020,5030", "category Fernsehen", "phone (added_data)", "Write configuration"} {
+	wants := []string{"TV-Quality", "categories 5020,5030", "category Fernsehen", "phone (added_data)", "Write configuration"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(review, want) {
 			t.Errorf("review lacks %q", want)
 		}

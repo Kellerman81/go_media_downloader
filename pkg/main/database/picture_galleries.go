@@ -30,7 +30,9 @@ const pictureGalleryColumns = "id, created_at, media_group, name, folder, token,
 func (g *PictureGallery) MemberList() []string {
 	var out []string
 
-	for _, m := range strings.Split(g.Members, "\n") {
+	items := strings.Split(g.Members, "\n")
+	for itemIndex := range items {
+		m := items[itemIndex]
 		if m = strings.TrimSpace(m); m != "" {
 			out = append(out, m)
 		}
@@ -41,7 +43,9 @@ func (g *PictureGallery) MemberList() []string {
 
 // IsMember reports whether the username is a member (case ignored).
 func (g *PictureGallery) IsMember(user string) bool {
-	for _, m := range g.MemberList() {
+	items := g.MemberList()
+	for itemIndex := range items {
+		m := items[itemIndex]
 		if strings.EqualFold(m, user) {
 			return true
 		}
@@ -68,13 +72,21 @@ func PictureGalleries() []PictureGallery {
 }
 
 // GetPictureGallery returns one gallery.
-func GetPictureGallery(id uint) (*PictureGallery, error) {
-	return Structscan[PictureGallery]("select "+pictureGalleryColumns+" from picture_galleries where id = ?", false, &id)
+func GetPictureGallery(id *uint) (*PictureGallery, error) {
+	return Structscan[PictureGallery](
+		"select "+pictureGalleryColumns+" from picture_galleries where id = ?",
+		false,
+		id,
+	)
 }
 
 // GetPictureGalleryByToken returns the gallery of a link.
-func GetPictureGalleryByToken(token string) (*PictureGallery, error) {
-	return Structscan[PictureGallery]("select "+pictureGalleryColumns+" from picture_galleries where token = ?", false, token)
+func GetPictureGalleryByToken(token *string) (*PictureGallery, error) {
+	return Structscan[PictureGallery](
+		"select "+pictureGalleryColumns+" from picture_galleries where token = ?",
+		false,
+		token,
+	)
 }
 
 // AddPictureGallery stores a new gallery and returns its id.
@@ -83,7 +95,17 @@ func AddPictureGallery(g *PictureGallery) (uint, error) {
 		false,
 		"insert into picture_galleries (media_group, name, folder, token, password_hash, members, allow_upload, allow_download, allow_feedback, expires_at, created_by) "+
 			"values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id",
-		&g.MediaGroup, &g.Name, &g.Folder, &g.Token, &g.PasswordHash, &g.Members, &g.AllowUpload, &g.AllowDownload, &g.AllowFeedback, &g.ExpiresAt, &g.CreatedBy,
+		&g.MediaGroup,
+		&g.Name,
+		&g.Folder,
+		&g.Token,
+		&g.PasswordHash,
+		&g.Members,
+		&g.AllowUpload,
+		&g.AllowDownload,
+		&g.AllowFeedback,
+		&g.ExpiresAt,
+		&g.CreatedBy,
 	)
 	if id == 0 {
 		return 0, errGalleryNotStored
@@ -98,11 +120,20 @@ var errGalleryNotStored = errorString("gallery not stored")
 func UpdatePictureGallery(g *PictureGallery) error {
 	return ExecNErr(
 		"update picture_galleries set media_group = ?, name = ?, folder = ?, password_hash = ?, members = ?, allow_upload = ?, allow_download = ?, allow_feedback = ?, expires_at = ? where id = ?",
-		&g.MediaGroup, &g.Name, &g.Folder, &g.PasswordHash, &g.Members, &g.AllowUpload, &g.AllowDownload, &g.AllowFeedback, &g.ExpiresAt, &g.ID,
+		&g.MediaGroup,
+		&g.Name,
+		&g.Folder,
+		&g.PasswordHash,
+		&g.Members,
+		&g.AllowUpload,
+		&g.AllowDownload,
+		&g.AllowFeedback,
+		&g.ExpiresAt,
+		&g.ID,
 	)
 }
 
 // DeletePictureGallery removes a gallery (not its folder).
-func DeletePictureGallery(id uint) error {
+func DeletePictureGallery(id *uint) error {
 	return ExecNErr("delete from picture_galleries where id = ?", id)
 }

@@ -105,12 +105,14 @@ func TestMatchEpisodeByTitle(t *testing.T) {
 			"Ozeane (4): Indischer Ozean – Im Auge des Monsuns",
 		},
 	}
-	for i, e := range eps {
+	for epIndex := range eps {
+		e := &eps[epIndex]
+
 		mustExec(
 			t,
 			db,
 			"insert into dbserie_episodes (id, dbserie_id, identifier, season, episode, first_aired, title) values (?, 1, ?, ?, ?, ?, ?)",
-			i+1,
+			epIndex+1,
 			e[0],
 			e[1],
 			e[2],
@@ -197,7 +199,7 @@ func TestEpisodeTitleFits(t *testing.T) {
 		(7, 3, 'S01E01', '1', '1', '2020-01-01', 'Pilot')`,
 	)
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		release, season string
 		found           uint
 		fits            bool
@@ -215,7 +217,9 @@ func TestEpisodeTitleFits(t *testing.T) {
 		{"Tatort.E1322.Murot.und.der.Elefant.im.Raum.2025.GERMAN.720p.WEB.h264-TMSF", "", 0, true, "S2025E36"},
 		// Other series are not checked.
 		{"Show.S01E01.Something.Else.Entirely.720p.WEB.x264-X", "01", 7, true, ""},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		dbserie := uint(1)
 		switch {
 		case tc.release[0] == 'T':
@@ -303,17 +307,17 @@ func BenchmarkMatchEpisodeByTitle(b *testing.B) {
 		"insert into dbseries (id, seriename, identifiedby) values (1, 'Tatort', 'title')",
 	)
 
-	for i := 1; i <= 1300; i++ {
-		n := strconv.Itoa(i)
+	for iteration := 1; iteration <= 1300; iteration++ {
+		n := strconv.Itoa(iteration)
 		mustExec(
 			b,
 			db,
 			"insert into dbserie_episodes (id, dbserie_id, identifier, season, episode, first_aired, title, absolute_episode) values (?, 1, ?, '1', ?, '2020-01-01', ?, ?)",
-			i,
+			iteration,
 			"S01E"+n,
 			n,
 			"Kommissar "+n+" und der lange Fall am Rhein",
-			i,
+			iteration,
 		)
 	}
 

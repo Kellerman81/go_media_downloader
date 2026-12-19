@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 func TestAudiobookRuntimeHelpers(t *testing.T) {
@@ -74,7 +76,8 @@ func TestNoMatchAudiobookDiagnostic(t *testing.T) {
 	var noTitleCount, noAuthorCount, lowConfCount int
 
 	limit := maxDiagnosticSamples
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if !e.IsDir() {
 			continue
 		}
@@ -127,7 +130,8 @@ func TestNoMatchAudiobookDiagnostic(t *testing.T) {
 		"FOLDER (truncated)", "TITLE", "AUTHOR", "CONF", "ISSUES")
 	t.Logf("%s", strings.Repeat("-", 130))
 
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		folder := r.folder
 		if len(folder) > 50 {
 			folder = folder[:47] + "..."
@@ -141,7 +145,7 @@ func TestNoMatchAudiobookDiagnostic(t *testing.T) {
 			author = author[:17] + "..."
 		}
 		t.Logf("%-50s | %-30s | %-20s | %.2f   | %s",
-			folder, title, author, r.confidence, strings.Join(r.issues, ", "))
+			folder, title, author, r.confidence, logger.JoinStringsSep(r.issues, ", "))
 	}
 
 	t.Logf("\n=== SUMMARY ===")
@@ -165,7 +169,8 @@ func categorizeAudiobookFolders(t *testing.T, results []audiobookDiagResult) {
 		plainTitle      int // just a plain title
 	)
 
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		f := r.folder
 		switch {
 		case len(f) > 2 && f[0] >= '0' && f[0] <= '9':
@@ -222,7 +227,8 @@ func diagAudiobookSamples(t *testing.T, offset, n int) {
 
 	// Collect only directories
 	var dirs []os.DirEntry
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() {
 			dirs = append(dirs, e)
 		}
@@ -235,8 +241,8 @@ func diagAudiobookSamples(t *testing.T, offset, n int) {
 	t.Logf("\n=== DETAILED AUDIOBOOK PARSE RESULTS (folders %d–%d of %d) ===\n",
 		offset+1, min2(offset+n, len(dirs)), len(dirs))
 
-	for i := offset; i < len(dirs) && i < offset+n; i++ {
-		e := dirs[i]
+	for offsetIndex := offset; offsetIndex < len(dirs) && offsetIndex < offset+n; offsetIndex++ {
+		e := dirs[offsetIndex]
 		name := e.Name()
 		pr := ap.Parse(name)
 
@@ -281,8 +287,8 @@ func diagAudiobookSamples(t *testing.T, offset, n int) {
 			}
 		}
 
-		num := i - offset + 1
-		t.Logf("[%2d] #%-4d Folder: %q", num, i+1, name)
+		num := offsetIndex - offset + 1
+		t.Logf("[%2d] #%-4d Folder: %q", num, offsetIndex+1, name)
 		t.Logf("      ASIN: %q", asin)
 		t.Logf(
 			"      folder→  artist=%q  album=%q  conf=%.2f",
@@ -306,7 +312,9 @@ func diagAudiobookSamples(t *testing.T, offset, n int) {
 				tagArtist, tagAlbumArtist, tagAlbum, strippedEp, strippedTag)
 			if len(bestPairs) > 0 {
 				t.Logf("      search pairs that fire:")
-				for _, p := range bestPairs {
+				for pIndex := range bestPairs {
+					p := &bestPairs[pIndex]
+
 					t.Logf("        ✓ author=%q  title=%q  [%s]", p[0], p[1], p[2])
 				}
 			}
@@ -362,7 +370,9 @@ func bestAudiobookPairs(folderArtist, folderAlbum, rawArtist, rawAlbum,
 	add(tagArtist, strippedTag, "tag-artist+stripped-ep(tag)")
 	add(tagAlbumArtist, strippedTag, "tag-albumartist+stripped-ep(tag)")
 	// re-parse stripped
-	for _, s := range []string{strippedEp, strippedTag} {
+	items := []string{strippedEp, strippedTag}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if idx := strings.Index(s, " - "); idx > 0 {
 			a := strings.TrimSpace(s[:idx])
 			ti := strings.TrimSpace(s[idx+3:])
@@ -375,12 +385,12 @@ func bestAudiobookPairs(folderArtist, folderAlbum, rawArtist, rawAlbum,
 
 // simulateStripEpisodePrefix replicates the stripEpisodePrefix closure from matchAudiobookFolder.
 func simulateStripEpisodePrefix(title string) string {
-	for i, c := range title {
+	for byteOffset, c := range title {
 		if c >= '0' && c <= '9' {
 			continue
 		}
-		if i > 0 {
-			rest := strings.TrimLeft(title[i:], " .-_")
+		if byteOffset > 0 {
+			rest := strings.TrimLeft(title[byteOffset:], " .-_")
 			if rest != "" && len(rest) < len(title) {
 				return rest
 			}
@@ -478,7 +488,8 @@ func TestAudiobookParser_Parse(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := ap.Parse(tt.filename)
 
@@ -645,7 +656,8 @@ func TestAudiobookParser_Parse_NZBTitles(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := ap.Parse(tt.title)
 
@@ -699,7 +711,8 @@ func TestRegression_Audiobook(t *testing.T) {
 		{"Author - Volcano 3", "Author", "Volcano 3", 0, "", "", ""},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.input, func(t *testing.T) {
 			r := ap.Parse(tt.input)
 			if r.Author != tt.author || r.Title != tt.title || r.Year != tt.year ||
@@ -727,7 +740,8 @@ func TestRegression_SeriesKeepsAuthorTitle(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.input, func(t *testing.T) {
 			b := NewBookParser().Parse(tt.input + ".epub")
 			if got := (want{b.Author, b.Title, b.Series, b.SeriesPosition}); got != tt.want {
@@ -749,7 +763,8 @@ func TestRegression_AudiobookISBN(t *testing.T) {
 		{"Author - Title 9781234567890.m4b", "", "Title 9781234567890"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.input, func(t *testing.T) {
 			r := NewAudiobookParser().Parse(tt.input)
 			if r.ISBN13 != tt.isbn || r.Title != tt.title {

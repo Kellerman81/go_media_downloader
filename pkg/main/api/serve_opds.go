@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -122,10 +123,12 @@ func opdsGroups(c *gin.Context) []libGroup { return groupsOf(accessOf(c), "book"
 func opdsParts(groups []libGroup, book, comic *opdsPart) []opdsPart {
 	var out []opdsPart
 
-	for _, p := range []struct {
+	items := []struct {
 		typ  string
 		part *opdsPart
-	}{{"book", book}, {"comic", comic}} {
+	}{{"book", book}, {"comic", comic}}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if p.part == nil {
 			continue
 		}
@@ -143,7 +146,7 @@ func opdsParts(groups []libGroup, book, comic *opdsPart) []opdsPart {
 func opdsID(kind string, id uint) string {
 	s := strconv.FormatUint(uint64(id), 10)
 	if kind == "comic" {
-		return "c" + s
+		return logger.JoinStrings("c", s)
 	}
 
 	return s
@@ -167,7 +170,7 @@ func newOPDSFeed(id, title, self, kind string) *opdsFeed {
 		DC:      "http://purl.org/dc/terms/",
 		OPDS:    "http://opds-spec.org/2010/catalog",
 		OS:      "http://a9.com/-/spec/opensearch/1.1/",
-		ID:      "urn:gmd:opds:" + id,
+		ID:      logger.JoinStrings("urn:gmd:opds:", id),
 		Title:   title,
 		Updated: time.Now().UTC().Format(time.RFC3339),
 		Author:  &opdsAuthor{Name: serverName()},
@@ -191,7 +194,7 @@ func writeOPDS(c *gin.Context, f *opdsFeed, kind string) {
 		return
 	}
 
-	c.Data(http.StatusOK, kind+";charset=utf-8", append([]byte(xml.Header), out...))
+	c.Data(http.StatusOK, logger.JoinStrings(kind, ";charset=utf-8"), append([]byte(xml.Header), out...))
 }
 
 // HandleOPDSRoot is the start feed: the book groups, recently added, the
@@ -203,7 +206,7 @@ func HandleOPDSRoot(c *gin.Context) {
 
 	nav := func(id, title, href, kind, text string) {
 		f.Entries = append(f.Entries, opdsEntry{
-			ID: "urn:gmd:opds:" + id, Title: title, Updated: now,
+			ID: logger.JoinStrings("urn:gmd:opds:", id), Title: title, Updated: now,
 			Content: &opdsContent{Type: "text", Text: text},
 			Links:   []opdsLink{{Rel: "subsection", Href: href, Type: kind}},
 		})
@@ -212,11 +215,11 @@ func HandleOPDSRoot(c *gin.Context) {
 	nav("new", trText(lang, t("Recently added")), "/opds/new", opdsAcq, "")
 
 	groups := opdsGroups(c)
-	for i := range groups {
+	for groupIndex := range groups {
 		nav(
-			"group:"+groups[i].Name,
-			groupTitle(&groups[i], lang),
-			"/opds/group/"+url.PathEscape(groups[i].Name),
+			logger.JoinStrings("group:", groups[groupIndex].Name),
+			groupTitle(&groups[groupIndex], lang),
+			logger.JoinStrings("/opds/group/", url.PathEscape(groups[groupIndex].Name)),
 			opdsAcq,
 			"",
 		)
@@ -250,7 +253,8 @@ func opdsBooks(
 		all  []any
 	)
 
-	for _, p := range parts {
+	for partIndex := range parts {
+		p := parts[partIndex]
 		sel := opdsBookSelect
 		if p.groups[0].Kind.Type == "comic" {
 			sel = opdsComicSelect
@@ -258,7 +262,7 @@ func opdsBooks(
 
 		sel, largs := withGroups(sel, p.groups)
 
-		sels = append(sels, sel+p.cond)
+		sels = append(sels, logger.JoinStrings(sel, p.cond))
 		all = append(all, largs...)
 		all = append(all, p.args...)
 	}
@@ -267,17 +271,25 @@ func opdsBooks(
 		sels = append(sels, opdsBookSelect+" IS NULL AND 0 = 1")
 	}
 
-	union := "SELECT * FROM (" + strings.Join(sels, " UNION ALL ") + ")"
+	union := logger.JoinStrings("SELECT * FROM (", logger.JoinStringsSep(sels, " UNION ALL "), ")")
 	page := opdsPage(c)
 
-	total := database.Getdatarow[int](false, "SELECT count() FROM ("+union+")", all...)
+	total := database.Getdatarow[int](false, logger.JoinStrings("SELECT count() FROM (", union, ")"), all...)
 	books := database.StructscanT[opdsBook](
 		false,
 		opdsPageSize,
-		union+" ORDER BY "+order+" LIMIT "+strconv.Itoa(
-			opdsPageSize,
-		)+" OFFSET "+strconv.Itoa(
-			(page-1)*opdsPageSize,
+		logger.JoinStrings(
+			union,
+			" ORDER BY ",
+			order,
+			" LIMIT ",
+			strconv.Itoa(
+				opdsPageSize,
+			),
+			" OFFSET ",
+			strconv.Itoa(
+				(page-1)*opdsPageSize,
+			),
 		),
 		all...)
 
@@ -291,7 +303,7 @@ func opdsBooks(
 			sep = "&"
 		}
 
-		return self + sep + "page=" + strconv.Itoa(p)
+		return logger.JoinStrings(self, sep, "page=", strconv.Itoa(p))
 	}
 
 	if page > 1 {
@@ -306,10 +318,10 @@ func opdsBooks(
 	}
 
 	files := opdsFilesOf(books)
-	for i := range books {
+	for bookIndex := range books {
 		f.Entries = append(
 			f.Entries,
-			opdsBookEntry(&books[i], files[opdsID(books[i].Kind, books[i].ID)]),
+			opdsBookEntry(&books[bookIndex], files[opdsID(books[bookIndex].Kind, books[bookIndex].ID)]),
 		)
 	}
 
@@ -321,12 +333,14 @@ func opdsBooks(
 func opdsFilesOf(books []opdsBook) map[string][]opdsFile {
 	out := make(map[string][]opdsFile)
 
-	for _, kind := range []string{"book", "comic"} {
+	kinds := []string{"book", "comic"}
+	for kindIndex := range kinds {
+		kind := kinds[kindIndex]
 		var args []any
 
-		for i := range books {
-			if books[i].Kind == kind {
-				args = append(args, books[i].ID)
+		for bookIndex := range books {
+			if books[bookIndex].Kind == kind {
+				args = append(args, books[bookIndex].ID)
 			}
 		}
 
@@ -338,14 +352,24 @@ func opdsFilesOf(books []opdsBook) map[string][]opdsFile {
 		rows := database.StructscanT[opdsFile](
 			false,
 			uint(len(args)*4),
-			"SELECT id, "+k.FilesFK+" AS book_id, location, COALESCE(file_size, 0) AS file_size FROM "+k.Files+
-				" WHERE "+k.FilesFK+" IN (?"+strings.Repeat(
-				", ?",
-				len(args)-1,
-			)+") ORDER BY id",
+			logger.JoinStrings(
+				"SELECT id, ",
+				k.FilesFK,
+				" AS book_id, location, COALESCE(file_size, 0) AS file_size FROM ",
+				k.Files,
+				" WHERE ",
+				k.FilesFK,
+				" IN (?",
+				strings.Repeat(
+					", ?",
+					len(args)-1,
+				),
+				") ORDER BY id",
+			),
 			args...)
 
-		for _, r := range rows {
+		for rowIndex := range rows {
+			r := rows[rowIndex]
 			key := opdsID(kind, r.BookID)
 
 			out[key] = append(out[key], r)
@@ -357,7 +381,7 @@ func opdsFilesOf(books []opdsBook) map[string][]opdsFile {
 
 func opdsBookEntry(b *opdsBook, files []opdsFile) opdsEntry {
 	e := opdsEntry{
-		ID:        "urn:gmd:" + b.Kind + ":" + strconv.FormatUint(uint64(b.ID), 10),
+		ID:        logger.JoinStrings("urn:gmd:", b.Kind, ":", strconv.FormatUint(uint64(b.ID), 10)),
 		Title:     b.Title,
 		Updated:   opdsTime(b.Updated),
 		Language:  b.Language,
@@ -380,22 +404,23 @@ func opdsBookEntry(b *opdsBook, files []opdsFile) opdsEntry {
 		e.Content = &opdsContent{Type: "text", Text: b.Description}
 	}
 
-	cover := "/opds/cover/" + opdsID(b.Kind, b.DbID)
+	cover := logger.JoinStrings("/opds/cover/", opdsID(b.Kind, b.DbID))
 
 	e.Links = append(e.Links,
-		opdsLink{Rel: "http://opds-spec.org/image", Href: cover + "?size=full", Type: "image/jpeg"},
+		opdsLink{Rel: "http://opds-spec.org/image", Href: logger.JoinStrings(cover, "?size=full"), Type: "image/jpeg"},
 		opdsLink{Rel: "http://opds-spec.org/image/thumbnail", Href: cover, Type: "image/jpeg"})
 
 	if b.AuthorID > 0 {
 		e.Links = append(e.Links, opdsLink{
 			Rel:   "related",
-			Href:  "/opds/author/" + strconv.FormatUint(uint64(b.AuthorID), 10),
+			Href:  logger.JoinStrings("/opds/author/", strconv.FormatUint(uint64(b.AuthorID), 10)),
 			Type:  opdsAcq,
 			Title: b.Author,
 		})
 	}
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		ct := mediaContentType(f.Location)
 		if ct == "" {
 			ct = "application/octet-stream"
@@ -405,7 +430,7 @@ func opdsBookEntry(b *opdsBook, files []opdsFile) opdsEntry {
 
 		e.Links = append(e.Links, opdsLink{
 			Rel: "http://opds-spec.org/acquisition", Type: ct, Title: name,
-			Href: "/opds/file/" + opdsID(b.Kind, f.ID) + "/" + url.PathEscape(name),
+			Href: logger.JoinStrings("/opds/file/", opdsID(b.Kind, f.ID), "/", url.PathEscape(name)),
 		})
 	}
 
@@ -414,7 +439,9 @@ func opdsBookEntry(b *opdsBook, files []opdsFile) opdsEntry {
 
 // opdsTime turns a database time into RFC 3339 (now when unreadable).
 func opdsTime(s string) string {
-	for _, layout := range []string{"2006-01-02 15:04:05.999999999-07:00", "2006-01-02 15:04:05", "2006-01-02 15:04", time.RFC3339Nano, "2006-01-02"} {
+	layouts := []string{"2006-01-02 15:04:05.999999999-07:00", "2006-01-02 15:04:05", "2006-01-02 15:04", time.RFC3339Nano, "2006-01-02"}
+	for layoutIndex := range layouts {
+		layout := layouts[layoutIndex]
 		if t, err := time.Parse(layout, s); err == nil {
 			return t.UTC().Format(time.RFC3339)
 		}
@@ -425,13 +452,15 @@ func opdsTime(s string) string {
 
 // HandleOPDSGroup lists the books of a media group (/opds/group/:name).
 func HandleOPDSGroup(c *gin.Context) {
-	for _, g := range opdsGroups(c) {
+	items := opdsGroups(c)
+	for itemIndex := range items {
+		g := items[itemIndex]
 		if g.Name == c.Param("name") {
 			opdsBooks(
 				c,
-				"group:"+g.Name,
+				logger.JoinStrings("group:", g.Name),
 				groupTitle(&g, requestLanguage(c)),
-				"/opds/group/"+url.PathEscape(g.Name),
+				logger.JoinStrings("/opds/group/", url.PathEscape(g.Name)),
 				opdsParts([]libGroup{g}, &opdsPart{}, &opdsPart{}),
 				"series COLLATE NOCASE, num, title COLLATE NOCASE",
 			)
@@ -471,9 +500,9 @@ func HandleOPDSAuthor(c *gin.Context) {
 	)
 	opdsBooks(
 		c,
-		"author:"+c.Param("id"),
+		logger.JoinStrings("author:", c.Param("id")),
 		name,
-		"/opds/author/"+c.Param("id"),
+		logger.JoinStrings("/opds/author/", c.Param("id")),
 		opdsParts(opdsGroups(c), &opdsPart{cond: " AND d.dbauthor_id = ?", args: []any{id}}, nil),
 		"year, title COLLATE NOCASE",
 	)
@@ -482,9 +511,9 @@ func HandleOPDSAuthor(c *gin.Context) {
 // HandleOPDSSearch finds books by title or author (/opds/search?q=).
 func HandleOPDSSearch(c *gin.Context) {
 	q := strings.TrimSpace(c.Query("q"))
-	like := "%" + q + "%"
+	like := logger.JoinStrings("%", q, "%")
 
-	opdsBooks(c, "search", q, "/opds/search?q="+url.QueryEscape(q), opdsParts(
+	opdsBooks(c, "search", q, logger.JoinStrings("/opds/search?q=", url.QueryEscape(q)), opdsParts(
 		opdsGroups(c),
 		&opdsPart{cond: " AND (d.title LIKE ? OR au.name LIKE ?)", args: []any{like, like}},
 		&opdsPart{
@@ -503,26 +532,31 @@ func HandleOPDSAuthors(c *gin.Context) {
 		ID    uint   `db:"id"`
 		Name  string `db:"name"`
 		Books int    `db:"books"`
-	}](false, 256, "SELECT au.id, au.name, count() AS books FROM books e INNER JOIN dbbooks d ON d.id = e.dbbook_id "+
-		"INNER JOIN dbauthors au ON au.id = d.dbauthor_id WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = e.id) "+
-		"AND "+cond+" GROUP BY au.id ORDER BY au.name COLLATE NOCASE", args...)
+	}](false, 256, logger.JoinStrings(
+		"SELECT au.id, au.name, count() AS books FROM books e INNER JOIN dbbooks d ON d.id = e.dbbook_id ",
+		"INNER JOIN dbauthors au ON au.id = d.dbauthor_id WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = e.id) ",
+		"AND ",
+		cond,
+		" GROUP BY au.id ORDER BY au.name COLLATE NOCASE",
+	), args...)
 
 	lang := requestLanguage(c)
 	f := newOPDSFeed("authors", trText(lang, t("Authors")), "/opds/authors", opdsNav)
 
-	for _, a := range authors {
+	for authorIndex := range authors {
+		a := authors[authorIndex]
 		f.Entries = append(f.Entries, opdsEntry{
-			ID: "urn:gmd:author:" + strconv.FormatUint(
+			ID: logger.JoinStrings("urn:gmd:author:", strconv.FormatUint(
 				uint64(a.ID),
 				10,
-			),
+			)),
 			Title:   a.Name,
 			Updated: f.Updated,
 			Content: &opdsContent{Type: "text", Text: trText(lang, tf("%d books", a.Books))},
 			Links: []opdsLink{
 				{
 					Rel:  "subsection",
-					Href: "/opds/author/" + strconv.FormatUint(uint64(a.ID), 10),
+					Href: logger.JoinStrings("/opds/author/", strconv.FormatUint(uint64(a.ID), 10)),
 					Type: opdsAcq,
 				},
 			},
@@ -534,10 +568,8 @@ func HandleOPDSAuthors(c *gin.Context) {
 
 // HandleOPDSSearchDescription is the OpenSearch description of the search.
 func HandleOPDSSearchDescription(c *gin.Context) {
-	c.Data(http.StatusOK, "application/opensearchdescription+xml;charset=utf-8", []byte(xml.Header+
-		`<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/"><ShortName>`+xmlEscape(serverName())+
-		`</ShortName><Description>Books and comics</Description><InputEncoding>UTF-8</InputEncoding><OutputEncoding>UTF-8</OutputEncoding>`+
-		`<Url type="`+opdsAcq+`" template="/opds/search?q={searchTerms}"/></OpenSearchDescription>`))
+	c.Data(http.StatusOK, "application/opensearchdescription+xml;charset=utf-8", []byte(logger.JoinStrings(xml.Header+
+		`<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/"><ShortName>`, xmlEscape(serverName()), `</ShortName><Description>Books and comics</Description><InputEncoding>UTF-8</InputEncoding><OutputEncoding>UTF-8</OutputEncoding>`+`<Url type="`+opdsAcq+`" template="/opds/search?q={searchTerms}"/></OpenSearchDescription>`)))
 }
 
 // HandleOPDSCover serves a book or comic cover (/opds/cover/:id, an
@@ -556,7 +588,7 @@ func HandleOPDSCover(c *gin.Context) {
 // serveCover sends the cover of a db* row (thumbnail unless full); 404
 // without one, as apps don't show SVG placeholders.
 func serveCover(c *gin.Context, typ string, id uint64, full bool) {
-	p, err := libraryCoverFile(typ, id)
+	p, err := libraryCoverFile(typ, new(id))
 	if err != nil {
 		c.AbortWithStatus(http.StatusNotFound)
 
@@ -581,7 +613,11 @@ func HandleOPDSFile(c *gin.Context) {
 		return
 	}
 
-	loc := database.Getdatarow[string](false, "SELECT location FROM "+k.Files+" WHERE id = ?", &id)
+	loc := database.Getdatarow[string](false, logger.JoinStrings(
+		"SELECT location FROM ",
+		k.Files,
+		" WHERE id = ?",
+	), &id)
 	if loc == "" {
 		c.AbortWithStatus(http.StatusNotFound)
 

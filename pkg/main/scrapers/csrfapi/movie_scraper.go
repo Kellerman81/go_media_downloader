@@ -185,8 +185,8 @@ func (s *MovieScraper) Scrape(ctx context.Context, maxPages int) ([]string, erro
 			break
 		}
 
-		for idx := range movies {
-			imdbIDs = s.appendMovieImdbID(imdbIDs, seenIDs, &movies[idx])
+		for movyIndex := range movies {
+			imdbIDs = s.appendMovieImdbID(imdbIDs, seenIDs, &movies[movyIndex])
 		}
 
 		// Page spacing is enforced per site in getAPI (sitethrottle).
@@ -231,13 +231,13 @@ func normalizeImdbID(raw string) (string, bool) {
 		return "", false
 	}
 
-	for i := range len(digits) {
-		if digits[i] < '0' || digits[i] > '9' {
+	for digitIndex := range len(digits) {
+		if digits[digitIndex] < '0' || digits[digitIndex] > '9' {
 			return "", false
 		}
 	}
 
-	return "tt" + digits, true
+	return logger.JoinStrings("tt", digits), true
 }
 
 // appendMovieImdbID appends the movie's IMDb id - taken directly, or found via
@@ -323,7 +323,8 @@ func (s *MovieScraper) extractCSRFToken(ctx context.Context) error {
 	}
 
 	cookies := s.client.Jar.Cookies(parsedURL)
-	for _, cookie := range cookies {
+	for cookyIndex := range cookies {
+		cookie := cookies[cookyIndex]
 		if cookie.Name != s.config.CSRFCookieName {
 			continue
 		}
@@ -381,8 +382,8 @@ func (s *MovieScraper) scrapePage(ctx context.Context, apiURL string) ([]MovieDa
 
 	var movies []MovieData
 
-	for i := range results {
-		movie := s.extractMovieData(results[i])
+	for resultIndex := range results {
+		movie := s.extractMovieData(results[resultIndex])
 		if movie.Title != "" {
 			movies = append(movies, movie)
 		}
@@ -431,8 +432,8 @@ func (s *MovieScraper) extractResultsArray(
 	if !strings.Contains(s.config.ResultsArrayPath, ".") {
 		if arr, ok := data[s.config.ResultsArrayPath].([]any); ok {
 			results := make([]map[string]any, 0, len(arr))
-			for i := range arr {
-				if m, ok := arr[i].(map[string]any); ok {
+			for elementIndex := range arr {
+				if m, ok := arr[elementIndex].(map[string]any); ok {
 					results = append(results, m)
 				}
 			}
@@ -448,19 +449,19 @@ func (s *MovieScraper) extractResultsArray(
 
 	var current any = data
 
-	for i, part := range parts {
+	for partIndex := range parts {
 		m, ok := current.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("invalid path at '%s'", logger.JoinStringsSep(parts[:i+1], "."))
+			return nil, fmt.Errorf("invalid path at '%s'", logger.JoinStringsSepSkipEmpty(parts[:partIndex+1], "."))
 		}
 
-		current = m[part]
+		current = m[parts[partIndex]]
 	}
 
 	if arr, ok := current.([]any); ok {
 		results := make([]map[string]any, 0, len(arr))
-		for i := range arr {
-			if m, ok := arr[i].(map[string]any); ok {
+		for elementIndex2 := range arr {
+			if m, ok := arr[elementIndex2].(map[string]any); ok {
 				results = append(results, m)
 			}
 		}
@@ -534,13 +535,13 @@ func (s *MovieScraper) extractMovieData(data map[string]any) MovieData {
 			case []any:
 				var genres []string
 
-				for i := range v {
-					if gs, ok := v[i].(string); ok {
+				for elementIndex := range v {
+					if gs, ok := v[elementIndex].(string); ok {
 						genres = append(genres, gs)
 					}
 				}
 
-				movie.Genre = logger.JoinStringsSep(genres, ", ")
+				movie.Genre = logger.JoinStringsSepSkipEmpty(genres, ", ")
 			}
 		}
 	}

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,7 +37,7 @@ func TestLoadToleratesUnnamedAndDuplicateEntries(t *testing.T) {
 		t.Error("unnamed list indexed under empty key")
 	}
 
-	if strings.Join(m.ListsQualities, ",") != "HD" {
+	if logger.JoinStringsSep(m.ListsQualities, ",") != "HD" {
 		t.Errorf("ListsQualities = %v, want [HD]", m.ListsQualities)
 	}
 
@@ -162,5 +163,44 @@ func TestExportYearRange(t *testing.T) {
 		if ok != (want[2] == 1) || (ok && (from != want[0] || to != want[1])) {
 			t.Errorf("%q: %d %d %v", v, from, to, ok)
 		}
+	}
+}
+
+// TestCheckSites: values outside the choices, a language choice without
+// languages, half a login and a missing cookies file are reported.
+func TestCheckSites(t *testing.T) {
+	cfg := &MainConfig{
+		Media: MediaConfig{Movies: []MediaTypeConfig{{Name: "EN"}}},
+		Sites: []SiteConfig{
+			{Name: "ok", SearchURL: "ytsearch20:{query}", MediaType: "movie", MediaGroup: "EN", MaxResolution: 1080, VideoCodec: "h264"},
+			{
+				Name: "bad", SearchURL: "ytsearch20:{query}", MediaType: "movie", MediaGroup: "EN", MaxResolution: 1000,
+				VideoCodec: "mpeg2", Container: "avi", AudioTracks: "language", Subtitles: "languages",
+				Username: "me", CookiesFile: "/nonexistent/cookies.txt",
+			},
+		},
+	}
+
+	var c issueCollector
+	checkSites(cfg, &c)
+
+	var msgs []string
+	for i := range c.issues {
+		msgs = append(msgs, c.issues[i].msg)
+	}
+
+	all := strings.Join(msgs, "\n")
+	for _, want := range []string{
+		"site 'bad': max_resolution", "site 'bad': video_codec", "site 'bad': container",
+		"audio_tracks = language needs audio_languages", "subtitles = languages needs subtitle_languages",
+		"username and password go together", "cookies_file",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in\n%s", want, all)
+		}
+	}
+
+	if strings.Contains(all, "site 'ok'") {
+		t.Errorf("the good site was reported:\n%s", all)
 	}
 }

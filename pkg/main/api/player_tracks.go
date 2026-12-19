@@ -141,7 +141,7 @@ func trackLabel(t playTrack, n int, audio bool) string {
 	if audio && t.Codec != "" {
 		codec := strings.ToUpper(t.Codec)
 		if t.Channels > 0 {
-			codec += " " + map[int]string{1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"}[t.Channels]
+			codec = logger.JoinStrings(codec, " ", map[int]string{1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"}[t.Channels])
 		}
 
 		parts = append(parts, strings.TrimSpace(codec))
@@ -151,7 +151,7 @@ func trackLabel(t playTrack, n int, audio bool) string {
 		parts = append(parts, t.Title)
 	}
 
-	return strings.Join(parts, " · ")
+	return logger.JoinStringsSep(parts, " · ")
 }
 
 // playAudioInfo and playSubInfo are what the player lists.
@@ -172,12 +172,14 @@ type playSubInfo struct {
 
 func audioInfos(p playProbe) []playAudioInfo {
 	out := make([]playAudioInfo, 0, len(p.AudioTracks))
-	for i, t := range p.AudioTracks {
+	for audioTrackIndex := range p.AudioTracks {
+		t := &p.AudioTracks[audioTrackIndex]
+
 		out = append(
 			out,
 			playAudioInfo{
 				Index:   t.Index,
-				Label:   trackLabel(t, i, true),
+				Label:   trackLabel(*t, audioTrackIndex, true),
 				Lang:    t.Lang,
 				Default: t.Default,
 			},
@@ -190,24 +192,26 @@ func audioInfos(p playProbe) []playAudioInfo {
 func subInfos(path string, p playProbe) []playSubInfo {
 	out := make([]playSubInfo, 0)
 
-	for i, t := range p.SubTracks {
+	for subTrackIndex := range p.SubTracks {
+		t := &p.SubTracks[subTrackIndex]
+
 		if !imageSubCodecs[t.Codec] && !textSubCodecs[t.Codec] {
 			continue
 		}
 
-		label := trackLabel(t, i, false)
+		label := trackLabel(*t, subTrackIndex, false)
 		if t.Forced {
-			label += " (forced)"
+			label = logger.JoinStrings(label, " (forced)")
 		}
 
 		if imageSubCodecs[t.Codec] {
-			label += " – burned in"
+			label = logger.JoinStrings(label, " – burned in")
 		}
 
 		out = append(
 			out,
 			playSubInfo{
-				ID:     "s" + strconv.Itoa(t.Index),
+				ID:     logger.JoinStrings("s", strconv.Itoa(t.Index)),
 				Label:  label,
 				Lang:   t.Lang,
 				Forced: t.Forced,
@@ -216,17 +220,20 @@ func subInfos(path string, p playProbe) []playSubInfo {
 		)
 	}
 
-	for i, f := range externalSubs(path) {
+	fList := externalSubs(path)
+	for elementIndex := range fList {
+		f := &fList[elementIndex]
+
 		label := f.Label
 		if name := langNames[f.Lang]; name != "" {
-			label = langLabel(name) + " (" + f.Label + ")"
+			label = logger.JoinStrings(langLabel(name), " (", f.Label, ")")
 		}
 
 		out = append(
 			out,
 			playSubInfo{
-				ID:     "x" + strconv.Itoa(i),
-				Label:  label + t(" – file"),
+				ID:     logger.JoinStrings("x", strconv.Itoa(elementIndex)),
+				Label:  logger.JoinStrings(label, t(" – file")),
 				Lang:   f.Lang,
 				Forced: f.Forced,
 			},
@@ -261,7 +268,8 @@ func externalSubs(video string) []extSub {
 
 	var subsDir string
 
-	for _, e := range entries {
+	for entryIndex2 := range entries {
+		e := entries[entryIndex2]
 		switch {
 		case e.IsDir() && strings.EqualFold(e.Name(), "subs"):
 			subsDir = filepath.Join(dir, e.Name())
@@ -292,7 +300,9 @@ func externalSubs(video string) []extSub {
 			s.Label = strings.TrimPrefix(ext, ".")
 		}
 
-		for _, tok := range strings.FieldsFunc(strings.ToLower(rest), func(r rune) bool { return r == '.' || r == '_' || r == '-' || r == ' ' }) {
+		toks := strings.FieldsFunc(strings.ToLower(rest), func(r rune) bool { return r == '.' || r == '_' || r == '-' || r == ' ' })
+		for tokIndex := range toks {
+			tok := toks[tokIndex]
 			switch {
 			case tok == "forced":
 				s.Forced = true
@@ -304,7 +314,8 @@ func externalSubs(video string) []extSub {
 		out = append(out, s)
 	}
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if !e.IsDir() {
 			add(dir, e.Name(), videos <= 1)
 		}
@@ -312,10 +323,12 @@ func externalSubs(video string) []extSub {
 
 	if subsDir != "" {
 		if sub, err := os.ReadDir(subsDir); err == nil {
-			for _, e := range sub {
+			for subIndex := range sub {
+				e := sub[subIndex]
 				if e.IsDir() && strings.EqualFold(e.Name(), base) {
 					if inner, err := os.ReadDir(filepath.Join(subsDir, e.Name())); err == nil {
-						for _, f := range inner {
+						for innerIndex := range inner {
+							f := inner[innerIndex]
 							if !f.IsDir() {
 								add(filepath.Join(subsDir, e.Name()), f.Name(), true)
 							}
@@ -464,11 +477,13 @@ func subCuesOf(ctx context.Context, path, sid string) ([]playCue, int, string) {
 			return nil, http.StatusBadRequest, "unknown subtitle"
 		}
 
-		src, mapArg = path, "0:s:"+strconv.Itoa(n)
+		src, mapArg = path, logger.JoinStrings("0:s:", strconv.Itoa(n))
 
-		for _, t := range p.SubTracks {
+		items := p.SubTracks
+		for itemIndex := range items {
+			t := items[itemIndex]
 			if textSubCodecs[t.Codec] {
-				all = append(all, "0:s:"+strconv.Itoa(t.Index))
+				all = append(all, logger.JoinStrings("0:s:", strconv.Itoa(t.Index)))
 			}
 		}
 
@@ -516,14 +531,14 @@ func subSourceKey(src string) string {
 func subCacheName(src string, mod time.Time, mapArg string) string {
 	sum := sha1.Sum([]byte(mapArg))
 
-	return subSourceKey(
+	return logger.JoinStrings(subSourceKey(
 		src,
-	) + "-" + strconv.FormatInt(
+	), "-", strconv.FormatInt(
 		mod.UnixNano(),
 		10,
-	) + "-" + hex.EncodeToString(
+	), "-", hex.EncodeToString(
 		sum[:6],
-	) + ".json"
+	), ".json")
 }
 
 // subLocks serialises the conversions of one file, so a second request
@@ -566,7 +581,8 @@ func subtitleCues(ctx context.Context, src, want string, all []string) ([]playCu
 
 	missing := []string{want}
 
-	for _, m := range all {
+	for allIndex := range all {
+		m := all[allIndex]
 		if _, ok := cached(m); !ok && m != want {
 			missing = append(missing, m)
 		}
@@ -578,7 +594,7 @@ func subtitleCues(ctx context.Context, src, want string, all []string) ([]playCu
 
 	// The source path, for the cache cleanup (the names only hold its hash).
 	if err := os.WriteFile(
-		filepath.Join(subCacheDir(), subSourceKey(src)+subSourceExt),
+		filepath.Join(subCacheDir(), logger.JoinStrings(subSourceKey(src), subSourceExt)),
 		[]byte(src),
 		0o644,
 	); err != nil {
@@ -633,8 +649,8 @@ func convertSubs(
 	}
 
 	args = append(args, "-i", src)
-	for i, m := range streams {
-		args = append(args, "-map", m, "-f", "srt", filepath.Join(tmp, strconv.Itoa(i)+".srt"))
+	for streamIndex := range streams {
+		args = append(args, "-map", streams[streamIndex], "-f", "srt", filepath.Join(tmp, logger.JoinStrings(strconv.Itoa(streamIndex), ".srt")))
 	}
 
 	// Not bound to the request: a closed player keeps the result for next time.
@@ -645,8 +661,8 @@ func convertSubs(
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
 	}
 
-	for i, m := range streams {
-		b, err := os.ReadFile(filepath.Join(tmp, strconv.Itoa(i)+".srt"))
+	for streamIndex2 := range streams {
+		b, err := os.ReadFile(filepath.Join(tmp, logger.JoinStrings(strconv.Itoa(streamIndex2), ".srt")))
 		if err != nil {
 			return err
 		}
@@ -656,7 +672,7 @@ func convertSubs(
 			return err
 		}
 
-		if err := os.WriteFile(cacheFile(m), j, 0o644); err != nil {
+		if err := os.WriteFile(cacheFile(streams[streamIndex2]), j, 0o644); err != nil {
 			return err
 		}
 	}
@@ -694,7 +710,7 @@ func parseSRT(s string) []playCue {
 
 	flush := func() {
 		if cur != nil {
-			if t := cueText(strings.Join(lines, "\n")); t != "" {
+			if t := cueText(logger.JoinStringsSep(lines, "\n")); t != "" {
 				cur.Text = t
 				cues = append(cues, *cur)
 			}
@@ -753,12 +769,13 @@ func cueText(s string) string {
 
 	last := 0
 
-	for _, m := range cueTagRe.FindAllStringSubmatchIndex(s, -1) {
-		b.WriteString(cueEscaper.Replace(s[last:m[0]]))
+	mList := cueTagRe.FindAllStringSubmatchIndex(s, -1)
+	for mIndex := range mList {
+		b.WriteString(cueEscaper.Replace(s[last:mList[mIndex][0]]))
 
-		switch tag := strings.ToLower(s[m[2]:m[3]]); tag {
+		switch tag := strings.ToLower(s[mList[mIndex][2]:mList[mIndex][3]]); tag {
 		case "i", "b", "u":
-			if strings.HasPrefix(s[m[0]:], "</") {
+			if strings.HasPrefix(s[mList[mIndex][0]:], "</") {
 				b.WriteString("</")
 				b.WriteString(tag)
 				b.WriteString(">")
@@ -769,7 +786,7 @@ func cueText(s string) string {
 			}
 		}
 
-		last = m[1]
+		last = mList[mIndex][1]
 	}
 
 	b.WriteString(cueEscaper.Replace(s[last:]))

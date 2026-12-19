@@ -127,7 +127,8 @@ func TestRememberMeSurvivesRestart(t *testing.T) {
 
 	do := func(method string, cookies []*http.Cookie, csrf string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "/admin/thing", nil)
-		for _, ck := range cookies {
+		for cookyIndex2 := range cookies {
+			ck := cookies[cookyIndex2]
 			if ck.MaxAge >= 0 {
 				req.AddCookie(ck)
 			}
@@ -144,7 +145,8 @@ func TestRememberMeSurvivesRestart(t *testing.T) {
 	}
 
 	cookieValue := func(cookies []*http.Cookie, name string) string {
-		for _, ck := range cookies {
+		for cookyIndex := range cookies {
+			ck := cookies[cookyIndex]
 			if ck.Name == name {
 				return ck.Value
 			}
@@ -195,7 +197,9 @@ func TestRememberMeSurvivesRestart(t *testing.T) {
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
-	for _, ck := range w.Result().Cookies() {
+	cks := w.Result().Cookies()
+	for ckIndex := range cks {
+		ck := cks[ckIndex]
 		if ck.Name == rememberCookieName && ck.MaxAge >= 0 {
 			t.Fatal("logout did not clear the remember-me cookie")
 		}

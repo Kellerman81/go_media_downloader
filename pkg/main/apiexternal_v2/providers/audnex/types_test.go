@@ -7,7 +7,9 @@ import (
 
 func TestParseAudnexDate(t *testing.T) {
 	want := time.Date(2021, 1, 26, 0, 0, 0, 0, time.UTC)
-	for _, in := range []string{"2021-01-26T00:00:00.000Z", "2021-01-26T00:00:00Z", "2021-01-26"} {
+	ins := []string{"2021-01-26T00:00:00.000Z", "2021-01-26T00:00:00Z", "2021-01-26"}
+	for inIndex := range ins {
+		in := ins[inIndex]
 		got, ok := parseAudnexDate(in)
 		if !ok || !got.Equal(want) {
 			t.Errorf("parseAudnexDate(%q) = %v, %v", in, got, ok)

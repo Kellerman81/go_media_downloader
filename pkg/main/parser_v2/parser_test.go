@@ -40,7 +40,7 @@ func TestDetectMediaTypeAndModes(t *testing.T) {
 
 func TestAdditionalMediaExtensions(t *testing.T) {
 	p := NewParser()
-	for _, tt := range []struct {
+	tts := []struct {
 		name string
 		want MediaType
 	}{
@@ -51,7 +51,9 @@ func TestAdditionalMediaExtensions(t *testing.T) {
 		{"Example Book.ODT", MediaTypeBook},
 		{"Example Book.PDB", MediaTypeBook},
 		{"Example Sheet.ODS", MediaTypeUnknown},
-	} {
+	}
+	for testCaseIndex := range tts {
+		tt := tts[testCaseIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			got := p.Parse(tt.name)
 			if got.MediaType != tt.want {
@@ -155,6 +157,35 @@ func TestParserComparison(t *testing.T) {
 			wantCodec:      "x265",
 			isMovie:        true,
 		},
+		// External Sites downloads (yt-dlp): title, height, WEB-DL, the site.
+		{
+			name:           "External site movie download",
+			filename:       "The Christmas Treehouse (2026) 720p WEB-DL-Youtube.mkv",
+			wantTitle:      "The Christmas Treehouse",
+			wantYear:       2026,
+			wantResolution: "720p",
+			wantQuality:    "WEB-DL",
+			isMovie:        true,
+		},
+		{
+			name:        "External site movie download without height",
+			filename:    "The Christmas Treehouse (2026) WEB-DL-Youtube.mkv",
+			wantTitle:   "The Christmas Treehouse",
+			wantYear:    2026,
+			wantQuality: "WEB-DL",
+			isMovie:     true,
+		},
+		{
+			name:           "External site episode download",
+			filename:       "Some Show S01E02 1080p WEB-DL-Youtube.mkv",
+			wantTitle:      "Some Show",
+			wantResolution: "1080p",
+			wantQuality:    "WEB-DL",
+			wantSeason:     1,
+			wantEpisode:    2,
+			wantIdentifier: "S01E02",
+			isMovie:        false,
+		},
 		// Series test cases
 		{
 			name:           "Standard series episode S01E01",
@@ -240,7 +271,8 @@ func TestParserComparison(t *testing.T) {
 
 	parser := NewParser()
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := parser.ParseVideo(tt.filename)
 
@@ -383,7 +415,8 @@ func TestParserComparisonPrintResults(t *testing.T) {
 
 	parser := NewParser()
 
-	for _, filename := range testFiles {
+	for testFileIndex := range testFiles {
+		filename := testFiles[testFileIndex]
 		result := parser.ParseVideo(filename)
 		fmt.Printf("\n=== %s ===\n", filename)
 		fmt.Printf("  Title:      %q\n", result.Title)
@@ -418,7 +451,8 @@ func BenchmarkParserV2(b *testing.B) {
 	parser := NewParser()
 
 	for b.Loop() {
-		for _, filename := range testFiles {
+		for testFileIndex := range testFiles {
+			filename := testFiles[testFileIndex]
 			_ = parser.ParseVideo(filename)
 		}
 	}
@@ -489,7 +523,8 @@ func TestParserFieldMapping(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.filename, func(t *testing.T) {
 			result := parser.ParseVideo(tt.filename)
 			if err := tt.check(result); err != nil {
@@ -575,7 +610,8 @@ func TestUnifiedParseResultAccessors(t *testing.T) {
 		},
 	}
 
-	for _, c := range cases {
+	for testCaseIndex := range cases {
+		c := cases[testCaseIndex]
 		if got := c.u.GetTitle(); got != c.want {
 			t.Errorf("%s: GetTitle = %q, want %q", c.name, got, c.want)
 		}
@@ -604,7 +640,8 @@ func TestParserParseWithPathDispatch(t *testing.T) {
 		{"/music/Pink Floyd/The Wall/01 - In the Flesh.flac", MediaTypeMusic},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		r := p.ParseWithPath(tt.path)
 		if r.MediaType != tt.want {
 			t.Errorf("ParseWithPath(%q) type = %v, want %v", tt.path, r.MediaType, tt.want)
@@ -630,7 +667,9 @@ func TestParseAsType(t *testing.T) {
 	p := NewParser()
 	name := "Some.Title.2020.1080p.mkv"
 
-	for _, mt := range []MediaType{MediaTypeMovie, MediaTypeSeries} {
+	mts := []MediaType{MediaTypeMovie, MediaTypeSeries}
+	for mtIndex := range mts {
+		mt := mts[mtIndex]
 		if r := p.ParseAsType(name, mt); r.MediaType != mt || r.Video == nil {
 			t.Errorf("ParseAsType(%v) = %+v", mt, r)
 		}

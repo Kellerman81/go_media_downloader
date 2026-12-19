@@ -126,7 +126,8 @@ func TestMP3ReadWriteRoundTrip(t *testing.T) {
 		{"MBRecordingID", got.MBRecordingID, want.MBRecordingID},
 		{"MBArtistID", got.MBArtistID, want.MBArtistID},
 	}
-	for _, c := range strChecks {
+	for strCheckIndex := range strChecks {
+		c := strChecks[strCheckIndex]
 		if c.got != c.want {
 			t.Errorf("%s = %q, want %q", c.name, c.got, c.want)
 		}
@@ -142,7 +143,8 @@ func TestMP3ReadWriteRoundTrip(t *testing.T) {
 		{"DiscNumber", got.DiscNumber, want.DiscNumber},
 		{"TotalDiscs", got.TotalDiscs, want.TotalDiscs},
 	}
-	for _, c := range intChecks {
+	for intCheckIndex := range intChecks {
+		c := intChecks[intCheckIndex]
 		if c.got != c.want {
 			t.Errorf("%s = %d, want %d", c.name, c.got, c.want)
 		}
@@ -171,12 +173,12 @@ func TestMP3WriteIdempotent(t *testing.T) {
 	// Write the same tags three times; counts must not grow.
 	txxxAfterFirst := 0
 
-	for i := range 3 {
+	for iteration := range 3 {
 		if err := h.WriteTags(context.Background(), path, tg); err != nil {
-			t.Fatalf("WriteTags #%d: %v", i+1, err)
+			t.Fatalf("WriteTags #%d: %v", iteration+1, err)
 		}
 
-		if i == 0 {
+		if iteration == 0 {
 			first, err := id3v2.Open(path, id3v2.Options{Parse: true})
 			if err != nil {
 				t.Fatalf("open: %v", err)
@@ -373,7 +375,9 @@ func TestMP3WritePreservesUnmodelledFrames(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, id := range []string{"POPM", "PRIV", "UFID", "APIC", "TYER"} {
+	ids := []string{"POPM", "PRIV", "UFID", "APIC", "TYER"}
+	for idIndex := range ids {
+		id := ids[idIndex]
 		if len(tag.GetFrames(id)) == 0 {
 			t.Errorf("%s frame lost on write", id)
 		}
@@ -381,7 +385,9 @@ func TestMP3WritePreservesUnmodelledFrames(t *testing.T) {
 
 	descs := map[string]int{}
 
-	for _, f := range tag.GetFrames("TXXX") {
+	items := tag.GetFrames("TXXX")
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if u, ok := f.(id3v2.UserDefinedTextFrame); ok {
 			descs[u.Description]++
 		}

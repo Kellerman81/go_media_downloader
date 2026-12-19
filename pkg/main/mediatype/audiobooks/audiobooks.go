@@ -240,25 +240,25 @@ func (*handler) findInLists(m *database.ParseInfo, cfgp *config.MediaTypeConfig)
 	}
 
 	if m.AudiobookID == 0 && cfgp.Name != "" && m.ListID == -1 {
-		for idx := range cfgp.Lists {
+		for listIndex := range cfgp.Lists {
 			if config.GetSettingsGeneral().UseMediaCache {
 				m.AudiobookID = database.CacheOneStringTwoIntIndexFuncRet(
 					logger.CacheAudiobook,
 					m.DbaudiobookID,
-					cfgp.Lists[idx].Name,
+					cfgp.Lists[listIndex].Name,
 				)
 			} else {
 				database.Scanrowsdyn(
 					false,
 					"select id from audiobooks where listname = ? COLLATE NOCASE and dbaudiobook_id = ?",
 					&m.AudiobookID,
-					&cfgp.Lists[idx].Name,
+					&cfgp.Lists[listIndex].Name,
 					&m.DbaudiobookID,
 				)
 			}
 
 			if m.AudiobookID != 0 {
-				m.ListID = idx
+				m.ListID = listIndex
 				break
 			}
 		}
@@ -419,28 +419,28 @@ func (*handler) SearchConfigByName(
 	}
 
 	// Search for matching name, author, or book series in this config file
-	for idx := range configs {
+	for configIndex := range configs {
 		// Check primary name
-		if strings.EqualFold(strings.TrimSpace(configs[idx].Name), searchName) {
-			return &configs[idx], true
+		if strings.EqualFold(strings.TrimSpace(configs[configIndex].Name), searchName) {
+			return &configs[configIndex], true
 		}
 
 		// Check author name
-		if configs[idx].AuthorName != "" &&
-			strings.EqualFold(strings.TrimSpace(configs[idx].AuthorName), searchName) {
-			return &configs[idx], true
+		if configs[configIndex].AuthorName != "" &&
+			strings.EqualFold(strings.TrimSpace(configs[configIndex].AuthorName), searchName) {
+			return &configs[configIndex], true
 		}
 
 		// Check book series name
-		if configs[idx].BookSeriesName != "" &&
-			strings.EqualFold(strings.TrimSpace(configs[idx].BookSeriesName), searchName) {
-			return &configs[idx], true
+		if configs[configIndex].BookSeriesName != "" &&
+			strings.EqualFold(strings.TrimSpace(configs[configIndex].BookSeriesName), searchName) {
+			return &configs[configIndex], true
 		}
 
 		// Check alternate names
-		for i := range configs[idx].AlternateName {
-			if strings.EqualFold(strings.TrimSpace(configs[idx].AlternateName[i]), searchName) {
-				return &configs[idx], true
+		for alternateNameIndex := range configs[configIndex].AlternateName {
+			if strings.EqualFold(strings.TrimSpace(configs[configIndex].AlternateName[alternateNameIndex]), searchName) {
+				return &configs[configIndex], true
 			}
 		}
 	}
@@ -570,7 +570,7 @@ func (*handler) FillSearchVar(entry *apiexternal_v2.Nzbwithprio, mediaid uint) e
 
 	// If series info is available, search by series name + episode number
 	if seriesName != "" && seriesPosition != "" {
-		entry.SearchFor = seriesName + " " + seriesPosition
+		entry.SearchFor = logger.JoinStrings(seriesName, " ", seriesPosition)
 		return nil
 	}
 
@@ -582,7 +582,7 @@ func (*handler) FillSearchVar(entry *apiexternal_v2.Nzbwithprio, mediaid uint) e
 	)
 
 	if authorName != "" {
-		entry.SearchFor = entry.WantedTitle + " " + authorName
+		entry.SearchFor = logger.JoinStrings(entry.WantedTitle, " ", authorName)
 	} else {
 		entry.SearchFor = entry.WantedTitle
 	}
@@ -747,8 +747,8 @@ func (*handler) FillNamingData(
 // "listname in (?" + cfgp.ListsQu + ")" placeholder count.
 func refreshListArgs(cfgp *config.MediaTypeConfig) []any {
 	args := make([]any, 0, len(cfgp.Lists))
-	for i := range cfgp.Lists {
-		args = append(args, &cfgp.Lists[i].Name)
+	for listIndex := range cfgp.Lists {
+		args = append(args, &cfgp.Lists[listIndex].Name)
 	}
 
 	return args
@@ -766,7 +766,11 @@ func (*handler) GetRefreshIncData(cfgp *config.MediaTypeConfig) any {
 	return database.GetrowsN[string](
 		false,
 		100,
-		"select distinct dbaudiobooks.asin from dbaudiobooks inner join audiobooks on audiobooks.dbaudiobook_id = dbaudiobooks.id where dbaudiobooks.asin != '' and audiobooks.listname in (?"+cfgp.ListsQu+") group by dbaudiobooks.asin order by dbaudiobooks.updated_at asc limit 100",
+		logger.JoinStrings(
+			"select distinct dbaudiobooks.asin from dbaudiobooks inner join audiobooks on audiobooks.dbaudiobook_id = dbaudiobooks.id where dbaudiobooks.asin != '' and audiobooks.listname in (?",
+			cfgp.ListsQu,
+			") group by dbaudiobooks.asin order by dbaudiobooks.updated_at asc limit 100",
+		),
 		args...,
 	)
 }
@@ -778,12 +782,12 @@ func (*handler) GetRefreshFullData(cfgp *config.MediaTypeConfig) any {
 	}
 
 	args := refreshListArgs(cfgp)
-	join := "from dbaudiobooks inner join audiobooks on audiobooks.dbaudiobook_id = dbaudiobooks.id where dbaudiobooks.asin != '' and audiobooks.listname in (?" + cfgp.ListsQu + ")"
+	join := logger.JoinStrings("from dbaudiobooks inner join audiobooks on audiobooks.dbaudiobook_id = dbaudiobooks.id where dbaudiobooks.asin != '' and audiobooks.listname in (?", cfgp.ListsQu, ")")
 
 	return database.GetrowsN[string](
 		false,
-		database.Getdatarow[uint](false, "select count(distinct dbaudiobooks.asin) "+join, args...),
-		"select distinct dbaudiobooks.asin "+join+" group by dbaudiobooks.asin",
+		database.Getdatarow[uint](false, logger.JoinStrings("select count(distinct dbaudiobooks.asin) ", join), args...),
+		logger.JoinStrings("select distinct dbaudiobooks.asin ", join, " group by dbaudiobooks.asin"),
 		args...,
 	)
 }

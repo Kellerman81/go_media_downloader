@@ -35,11 +35,11 @@ func apiComicsDBList(ctx *gin.Context) {
 
 	query := "select " + database.DbcomicColumns + " from dbcomics"
 	if params.Order != "" {
-		query += " order by " + params.Order
+		query = logger.JoinStrings(query, " order by ", params.Order)
 	}
 
 	if params.Limit > 0 {
-		query += " limit " + itoa(int(params.Limit)) + " offset " + itoa(int(params.Offset))
+		query = logger.JoinStrings(query, " limit ", itoa(int(params.Limit)), " offset ", itoa(int(params.Offset)))
 	}
 
 	sendJSONResponse(
@@ -73,11 +73,11 @@ func apiComicsListGet(ctx *gin.Context) {
 
 	query := "select id,created_at,updated_at,lastscan,blacklisted,quality_reached,quality_profile,missing,dont_upgrade,dont_search,listname,rootpath,dbcomic_id from comics where listname = ? COLLATE NOCASE"
 	if params.Order != "" {
-		query += " order by " + params.Order
+		query = logger.JoinStrings(query, " order by ", params.Order)
 	}
 
 	if params.Limit > 0 {
-		query += " limit " + itoa(int(params.Limit)) + " offset " + itoa(int(params.Offset))
+		query = logger.JoinStrings(query, " limit ", itoa(int(params.Limit)), " offset ", itoa(int(params.Offset)))
 	}
 
 	sendJSONResponse(
@@ -105,7 +105,7 @@ func apiComicDelete(ctx *gin.Context) {
 	if err := database.ExecNErr("DELETE FROM comic_files WHERE comic_id = ?", &id); err != nil {
 		ctx.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": "Failed to delete comic files: " + err.Error()},
+			gin.H{"error": logger.JoinStrings("Failed to delete comic files: ", err.Error())},
 		)
 
 		return
@@ -114,7 +114,7 @@ func apiComicDelete(ctx *gin.Context) {
 	if err := database.ExecNErr("DELETE FROM comics WHERE id = ?", &id); err != nil {
 		ctx.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": "Failed to delete comic: " + err.Error()},
+			gin.H{"error": logger.JoinStrings("Failed to delete comic: ", err.Error())},
 		)
 
 		return
@@ -150,7 +150,7 @@ func apirefreshComic(c *gin.Context) {
 		c,
 		mediaConfigForList(logger.StrComic, listname),
 		logger.StrComic,
-		"Refresh Single Comic_"+id,
+		logger.JoinStrings("Refresh Single Comic_", id),
 		func(ctx context.Context, _ *config.MediaTypeConfig) error {
 			return importfeed.RefreshComics(ctx, []uint{uint(n)})
 		},
@@ -233,7 +233,7 @@ func apiComicsSearchMissing(c *gin.Context) {
 		logger.StrSearchMissingInc,
 		logger.StrSearchMissingInc+"_",
 		"Search",
-		"Search started for comic list "+listName,
+		logger.JoinStrings("Search started for comic list ", listName),
 	)
 }
 

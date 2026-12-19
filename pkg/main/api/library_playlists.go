@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -47,23 +48,36 @@ func libPlaylistEntries(acc *userAccess, k *libKind, ids []uint) map[uint]libPla
 	}
 
 	args := make([]any, 0, len(ids)+8)
-	for _, id := range ids {
-		args = append(args, id)
+	for idIndex := range ids {
+		args = append(args, ids[idIndex])
 	}
 
-	where := "e.id IN (?" + strings.Repeat(",?", len(ids)-1) + ")"
+	where := logger.JoinStrings("e.id IN (?", strings.Repeat(",?", len(ids)-1), ")")
 
 	if !acc.Admin() {
 		cond, largs := acc.entryCond(k, "e")
 
-		where += " AND " + cond
+		where = logger.JoinStrings(where, " AND ", cond)
 
 		args = append(args, largs...)
 	}
 
-	for _, r := range database.StructscanT[libPlaylistEntry](false, uint(len(ids)),
-		"SELECT e.id, d.id AS db_id, COALESCE(d."+title+", '') AS title, e.listname FROM "+k.entryTable()+" e "+
-			"INNER JOIN "+k.DbTable+" d ON d.id = e."+k.dbColumn()+" WHERE "+where, args...) {
+	items := database.StructscanT[libPlaylistEntry](false, uint(len(ids)),
+		logger.JoinStrings(
+			"SELECT e.id, d.id AS db_id, COALESCE(d.",
+			title,
+			", '') AS title, e.listname FROM ",
+			k.entryTable(),
+			" e ",
+			"INNER JOIN ",
+			k.DbTable,
+			" d ON d.id = e.",
+			k.dbColumn(),
+			" WHERE ",
+			where,
+		), args...)
+	for itemIndex := range items {
+		r := items[itemIndex]
 		out[r.ID] = r
 	}
 
@@ -76,10 +90,10 @@ func libPlaylistLoad(
 	items []database.PlaylistItem,
 ) map[string]map[uint]libPlaylistEntry {
 	ids := make(map[string][]uint)
-	for i := range items {
-		ek := database.PlaylistEntryKinds[items[i].Kind]
+	for itemIndex := range items {
+		ek := database.PlaylistEntryKinds[items[itemIndex].Kind]
 
-		ids[ek] = append(ids[ek], items[i].EntryID)
+		ids[ek] = append(ids[ek], items[itemIndex].EntryID)
 	}
 
 	out := make(map[string]map[uint]libPlaylistEntry, len(ids))
@@ -102,7 +116,7 @@ func playlistFromForm(c *gin.Context) (*database.Playlist, bool) {
 
 	id := uint(id64)
 
-	p, err := database.GetPlaylist(accName(accessOf(c)), &id)
+	p, err := database.GetPlaylist(new(accName(accessOf(c))), &id)
 	if err != nil || p.ID == 0 {
 		return nil, false
 	}
@@ -125,7 +139,7 @@ func playlistError(c *gin.Context, err error) {
 // (/library/playlists).
 func HandlePlaylists(c *gin.Context) {
 	name := accName(accessOf(c))
-	lists := database.GetPlaylists(name)
+	lists := database.GetPlaylists(&name)
 
 	type row struct {
 		database.Playlist
@@ -133,7 +147,8 @@ func HandlePlaylists(c *gin.Context) {
 	}
 
 	out := make([]row, 0, len(lists))
-	for _, p := range lists {
+	for listIndex := range lists {
+		p := lists[listIndex]
 		out = append(out, row{Playlist: p, Mine: strings.EqualFold(p.Username, name)})
 	}
 
@@ -166,7 +181,7 @@ func HandlePlaylistDelete(c *gin.Context) {
 	id64, _ := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	id := uint(id64)
 
-	if err := database.DeletePlaylist(accName(accessOf(c)), &id); err != nil {
+	if err := database.DeletePlaylist(new(accName(accessOf(c))), &id); err != nil {
 		playlistError(c, err)
 
 		return
@@ -201,7 +216,7 @@ func HandlePlaylistAdd(c *gin.Context) {
 	acc := accessOf(c)
 	items := playlistItemsFor(acc, in)
 
-	added, err := database.AddPlaylistItems(acc.Name, &id, items)
+	added, err := database.AddPlaylistItems(&acc.Name, &id, items)
 	if err != nil {
 		playlistError(c, err)
 
@@ -217,7 +232,8 @@ func playlistItemsFor(acc *userAccess, in []database.PlaylistItem) []database.Pl
 	entries := libPlaylistLoad(acc, in)
 	items := make([]database.PlaylistItem, 0, len(in))
 
-	for _, it := range in {
+	for inIndex := range in {
+		it := in[inIndex]
 		e, ok := entries[database.PlaylistEntryKinds[it.Kind]][it.EntryID]
 		if !ok {
 			continue
@@ -236,7 +252,7 @@ func playlistItemsFor(acc *userAccess, in []database.PlaylistItem) []database.Pl
 				continue
 			}
 
-			it.Title = strings.TrimSpace(e.Title + " " + ep[0].Ident + " " + ep[0].Title)
+			it.Title = strings.TrimSpace(logger.JoinStrings(e.Title, " ", ep[0].Ident, " ", ep[0].Title))
 
 		case "track":
 			tr := database.StructscanT[struct {
@@ -248,10 +264,10 @@ func playlistItemsFor(acc *userAccess, in []database.PlaylistItem) []database.Pl
 				continue
 			}
 
-			it.Title, it.RefID = e.Title+" – "+strings.TrimSuffix(
+			it.Title, it.RefID = logger.JoinStrings(e.Title, " – ", strings.TrimSuffix(
 				path.Base(tr[0].Location),
 				path.Ext(tr[0].Location),
-			), tr[0].Track
+			)), tr[0].Track
 
 		default:
 			it.ItemID = 0
@@ -270,7 +286,7 @@ func HandlePlaylistRemove(c *gin.Context) {
 	item64, _ := strconv.ParseUint(c.PostForm("item"), 10, 64)
 	id, item := uint(id64), uint(item64)
 
-	if err := database.RemovePlaylistItem(accName(accessOf(c)), &id, &item); err != nil {
+	if err := database.RemovePlaylistItem(new(accName(accessOf(c))), &id, &item); err != nil {
 		playlistError(c, err)
 
 		return
@@ -287,7 +303,7 @@ func HandlePlaylistMove(c *gin.Context) {
 	id, item := uint(id64), uint(item64)
 	by, _ := strconv.Atoi(c.PostForm("by"))
 
-	if err := database.MovePlaylistItem(accName(accessOf(c)), &id, &item, by); err != nil {
+	if err := database.MovePlaylistItem(new(accName(accessOf(c))), &id, &item, by); err != nil {
 		playlistError(c, err)
 
 		return
@@ -335,24 +351,25 @@ func playlistFiles(acc *userAccess, id uint, limit int) []playlistFile {
 
 	list := make([]playlistFile, 0, len(items))
 
-	for i := range items {
-		it := &items[i]
+	for itemIndex := range items {
+		it := &items[itemIndex]
 
 		e, ok := entries[database.PlaylistEntryKinds[it.Kind]][it.EntryID]
 		if !ok {
 			continue
 		}
 
-		kind, files := mediatype.PlaylistItemFiles(it, e.Title, uint(limit-len(list)))
+		kind, files := mediatype.PlaylistItemFiles(it, &e.Title, new(uint(limit-len(list))))
 
-		for _, f := range files {
+		for fileIndex := range files {
+			f := files[fileIndex]
 			label := f.Label
 			if label == "" {
 				label = path.Base(f.Location)
 			}
 
 			if it.Kind == "series" || it.Kind == "episode" {
-				label = e.Title + " " + label
+				label = logger.JoinStrings(e.Title, " ", label)
 			}
 
 			list = append(
@@ -400,8 +417,8 @@ func HandlePlaylistView(c *gin.Context) {
 
 	rows := make([]gomponents.Node, 0, len(items))
 
-	for i := range items {
-		it := &items[i]
+	for itemIndex := range items {
+		it := &items[itemIndex]
 		ek := database.PlaylistEntryKinds[it.Kind]
 		e, ok := entries[ek][it.EntryID]
 		k := libKindByType(ek)
@@ -420,11 +437,10 @@ func HandlePlaylistView(c *gin.Context) {
 		if ok {
 			title = html.A(
 				html.Href("#"),
-				gomponents.Attr("onclick", "libPlaylistOpenEntry("+jsString(ek)+", "+
-					strconv.FormatUint(
-						uint64(it.EntryID),
-						10,
-					)+"); return false;"),
+				gomponents.Attr("onclick", logger.JoinStrings("libPlaylistOpenEntry(", jsString(ek), ", ", strconv.FormatUint(
+					uint64(it.EntryID),
+					10,
+				), "); return false;")),
 				gomponents.Text(it.Title),
 			)
 		}
@@ -448,10 +464,10 @@ func HandlePlaylistView(c *gin.Context) {
 					html.Class("btn btn-sm btn-outline-secondary py-0 me-1"),
 					html.Title(t("Move up")),
 					gomponents.If(
-						i == 0,
+						itemIndex == 0,
 						html.Disabled(),
 					),
-					gomponents.Attr("onclick", "libPlaylistItem('move', "+itemID+", -1)"),
+					gomponents.Attr("onclick", logger.JoinStrings("libPlaylistItem('move', ", itemID, ", -1)")),
 					html.I(html.Class("fa-solid fa-arrow-up")),
 				),
 				html.Button(
@@ -459,17 +475,17 @@ func HandlePlaylistView(c *gin.Context) {
 					html.Class("btn btn-sm btn-outline-secondary py-0 me-1"),
 					html.Title(t("Move down")),
 					gomponents.If(
-						i == len(items)-1,
+						itemIndex == len(items)-1,
 						html.Disabled(),
 					),
-					gomponents.Attr("onclick", "libPlaylistItem('move', "+itemID+", 1)"),
+					gomponents.Attr("onclick", logger.JoinStrings("libPlaylistItem('move', ", itemID, ", 1)")),
 					html.I(html.Class("fa-solid fa-arrow-down")),
 				),
 				html.Button(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-danger py-0"),
 					html.Title(t("Remove from the playlist")),
-					gomponents.Attr("onclick", "libPlaylistItem('remove', "+itemID+", 0)"),
+					gomponents.Attr("onclick", logger.JoinStrings("libPlaylistItem('remove', ", itemID, ", 0)")),
 					html.I(html.Class("fa-solid fa-xmark")),
 				),
 			)),
@@ -483,7 +499,7 @@ func HandlePlaylistView(c *gin.Context) {
 	if !mine {
 		owner = html.Span(
 			html.Class("badge text-bg-info ms-2"),
-			gomponents.Text("shared by "+p.Username),
+			gomponents.Text(logger.JoinStrings("shared by ", p.Username)),
 		)
 	}
 
@@ -508,10 +524,10 @@ func HandlePlaylistView(c *gin.Context) {
 	_ = html.Div(html.ID("libPlaylistBody"), html.Data("id", id), html.Data("name", p.Name), html.Data("mine", strconv.FormatBool(mine)),
 		html.Div(html.Class("d-flex flex-wrap align-items-center gap-2"),
 			html.Button(html.Type("button"), html.Class("btn btn-sm btn-success"), gomponents.If(len(rows) == 0, html.Disabled()),
-				gomponents.Attr("onclick", "libPlaylistPlay("+id+", false)"),
+				gomponents.Attr("onclick", logger.JoinStrings("libPlaylistPlay(", id, ", false)")),
 				html.I(html.Class("fa-solid fa-play me-1")), gomponents.Text(t("Play"))),
 			html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-success"), gomponents.If(len(rows) == 0, html.Disabled()),
-				gomponents.Attr("onclick", "libPlaylistPlay("+id+", true)"),
+				gomponents.Attr("onclick", logger.JoinStrings("libPlaylistPlay(", id, ", true)")),
 				html.I(html.Class("fa-solid fa-shuffle me-1")), gomponents.Text(t("Shuffle"))),
 			html.Span(html.Class("small text-muted"), gomponents.Text(tf("%d items", len(items)))),
 			owner,
@@ -519,15 +535,15 @@ func HandlePlaylistView(c *gin.Context) {
 			gomponents.If(mine, html.Div(html.Class("form-check form-switch mb-0 me-2"),
 				html.Input(html.Class("form-check-input"), html.Type("checkbox"), html.ID("libPlaylistShared"),
 					gomponents.If(p.Shared, html.Checked()),
-					gomponents.Attr("onchange", "libPlaylistSave("+id+", null, this.checked)")),
+					gomponents.Attr("onchange", logger.JoinStrings("libPlaylistSave(", id, ", null, this.checked)"))),
 				html.Label(html.Class("form-check-label small"), html.For("libPlaylistShared"), gomponents.Text(t("Shared with the other accounts"))),
 			),
 			),
 			gomponents.If(mine, html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-secondary"),
-				gomponents.Attr("onclick", "libPlaylistRename("+id+")"),
+				gomponents.Attr("onclick", logger.JoinStrings("libPlaylistRename(", id, ")")),
 				html.I(html.Class("fa-solid fa-pen me-1")), gomponents.Text(t("Rename")))),
 			gomponents.If(mine, html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-danger"),
-				gomponents.Attr("onclick", "libPlaylistDelete("+id+")"),
+				gomponents.Attr("onclick", logger.JoinStrings("libPlaylistDelete(", id, ")")),
 				html.I(html.Class("fa-solid fa-trash me-1")), gomponents.Text(t("Delete")))),
 		),
 		body,
@@ -543,7 +559,7 @@ func libPlaylistAddMenu(items, label, btnClass string) gomponents.Node {
 	return html.Div(html.Class("btn-group lib-pl-add"),
 		html.Button(
 			html.Type("button"),
-			html.Class("btn btn-sm dropdown-toggle "+btnClass),
+			html.Class(logger.JoinStrings("btn btn-sm dropdown-toggle ", btnClass)),
 			gomponents.Attr(
 				"data-bs-toggle",
 				"dropdown",
@@ -556,7 +572,7 @@ func libPlaylistAddMenu(items, label, btnClass string) gomponents.Node {
 			),
 			gomponents.Attr("aria-label", t("Add to a playlist")),
 			html.I(
-				html.Class("fa-solid fa-list-ul"+map[bool]string{true: " me-1"}[label != ""]),
+				html.Class(logger.JoinStrings("fa-solid fa-list-ul", map[bool]string{true: " me-1"}[label != ""])),
 			),
 			gomponents.Text(label),
 		),

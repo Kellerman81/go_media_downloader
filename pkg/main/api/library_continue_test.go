@@ -34,7 +34,7 @@ func TestContinueAndWatched(t *testing.T) {
 	groups := libraryGroups()
 	de := &groups[slices.IndexFunc(groups, func(g libGroup) bool { return g.Name == "movie_DE" })]
 
-	row := plain(renderComponentToString(libContinueRow("anna", de)))
+	row := plain(renderComponentToString(libContinueRow(new("anna"), de)))
 	if !strings.Contains(row, "Continue") || !strings.Contains(row, "Deutsch") ||
 		!strings.Contains(row, "1 h 30 min left") {
 		t.Fatalf("continue row: %s", row)
@@ -55,7 +55,7 @@ func TestContinueAndWatched(t *testing.T) {
 		url.Values{"kind": {"movie"}, "id": {"12"}, "watched": {"1"}},
 	)
 
-	if row := libContinueRow("anna", de); row != nil {
+	if row := libContinueRow(new("anna"), de); row != nil {
 		t.Errorf("watched movie still in Continue: %s", renderComponentToString(row))
 	}
 
@@ -63,8 +63,8 @@ func TestContinueAndWatched(t *testing.T) {
 		"movie",
 		12,
 		database.PlayCompletions(
-			"anna",
-			"movie",
+			new("anna"),
+			new("movie"),
 			"movie_files",
 			"movie_id",
 			new(uint64(2)),
@@ -81,9 +81,11 @@ func TestWatchedEntry(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	accessTestData(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into serie_episode_files (id, location, serie_id, serie_episode_id, dbserie_id) values (31, '/e1', 1, 5, 1), (32, '/e2', 1, 5, 1)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -142,23 +144,23 @@ func TestNextEpisodes(t *testing.T) {
 	clientTestData(t)
 
 	groups := groupsOf(adminAccess, "series")
-	if rows := nextEpisodes(groups, "admin", nil, 10, true); len(rows) != 0 {
+	if rows := nextEpisodes(groups, new("admin"), nil, 10, true); len(rows) != 0 {
 		t.Fatalf("nothing played yet: %+v", rows)
 	}
 
 	fid := uint(21)
-	if err := database.SetWatched("admin", "episode", &fid, true); err != nil {
+	if err := database.SetWatched(new("admin"), new("episode"), &fid, true); err != nil {
 		t.Fatal(err)
 	}
 
-	rows := nextEpisodes(groups, "admin", nil, 10, true)
+	rows := nextEpisodes(groups, new("admin"), nil, 10, true)
 	if len(rows) != 1 || rows[0].ID != 6 || rows[0].FileID != 22 {
 		t.Fatalf("next: %+v", rows)
 	}
 
 	g := libGroupByName("serie_X")
 	if out := renderComponentToString(
-		libNextUpRow("admin", "en", g),
+		libNextUpRow(new("admin"), "en", g),
 	); !strings.Contains(out, "S01E02") ||
 		!strings.Contains(out, "libContinue(&#39;episode&#39;, 22, 1") {
 		t.Fatalf("row: %s", out)
@@ -176,14 +178,14 @@ func TestNextEpisodes(t *testing.T) {
 		true,
 	)
 
-	if rows := nextEpisodes(groups, "admin", nil, 10, true); len(rows) != 0 {
+	if rows := nextEpisodes(groups, new("admin"), nil, 10, true); len(rows) != 0 {
 		t.Fatalf("started episode in Next up: %+v", rows)
 	}
 
 	fid = 22
-	_ = database.SetWatched("admin", "episode", &fid, true)
+	_ = database.SetWatched(new("admin"), new("episode"), &fid, true)
 
-	if rows := nextEpisodes(groups, "admin", nil, 10, true); len(rows) != 0 {
+	if rows := nextEpisodes(groups, new("admin"), nil, 10, true); len(rows) != 0 {
 		t.Fatalf("all watched: %+v", rows)
 	}
 }
@@ -240,16 +242,16 @@ func TestContinueDrop(t *testing.T) {
 	}
 
 	if row := libContinueRow(
-		"anna",
+		new("anna"),
 		de,
 	); row != nil ||
-		database.PlayResume("anna", "movie", new(uint(12))) != 0 {
+		database.PlayResume(new("anna"), new("movie"), new(uint(12))) != 0 {
 		t.Errorf("dropped movie still in Continue: %s", renderComponentToString(row))
 	}
 
 	play()
 
-	if libContinueRow("anna", de) == nil {
+	if libContinueRow(new("anna"), de) == nil {
 		t.Fatal("played again, not in Continue")
 	}
 
@@ -257,7 +259,7 @@ func TestContinueDrop(t *testing.T) {
 		"update play_history set updated_at = datetime('now', 'localtime', '-61 days') where username = 'anna'",
 	)
 
-	if row := libContinueRow("anna", de); row != nil {
+	if row := libContinueRow(new("anna"), de); row != nil {
 		t.Errorf("stale movie in Continue: %s", renderComponentToString(row))
 	}
 }
@@ -268,11 +270,11 @@ func TestNextUpDrop(t *testing.T) {
 	clientTestData(t)
 
 	groups := groupsOf(adminAccess, "series")
-	if err := database.SetWatched("admin", "episode", new(uint(21)), true); err != nil {
+	if err := database.SetWatched(new("admin"), new("episode"), new(uint(21)), true); err != nil {
 		t.Fatal(err)
 	}
 
-	if rows := nextEpisodes(groups, "admin", nil, 10, true); len(rows) != 1 {
+	if rows := nextEpisodes(groups, new("admin"), nil, 10, true); len(rows) != 1 {
 		t.Fatalf("next: %+v", rows)
 	}
 
@@ -285,12 +287,12 @@ func TestNextUpDrop(t *testing.T) {
 		t.Fatalf("drop: %d %s", w.Code, w.Body)
 	}
 
-	if rows := nextEpisodes(groups, "admin", nil, 10, true); len(rows) != 0 {
+	if rows := nextEpisodes(groups, new("admin"), nil, 10, true); len(rows) != 0 {
 		t.Fatalf("dropped series in Next up: %+v", rows)
 	}
 
 	// The apps ask for one series: it is answered.
-	if rows := nextEpisodes(groups, "admin", []uint64{1}, 10, false); len(rows) != 1 {
+	if rows := nextEpisodes(groups, new("admin"), []uint64{1}, 10, false); len(rows) != 1 {
 		t.Errorf("asked for the series: %+v", rows)
 	}
 
@@ -298,7 +300,7 @@ func TestNextUpDrop(t *testing.T) {
 		"update play_history set updated_at = datetime('now', 'localtime', '+1 minute') where username = 'admin'",
 	)
 
-	if rows := nextEpisodes(groups, "admin", nil, 10, true); len(rows) != 1 {
+	if rows := nextEpisodes(groups, new("admin"), nil, 10, true); len(rows) != 1 {
 		t.Fatalf("played again, not in Next up: %+v", rows)
 	}
 
@@ -306,7 +308,7 @@ func TestNextUpDrop(t *testing.T) {
 		"update play_history set updated_at = datetime('now', 'localtime', '-61 days') where username = 'admin'",
 	)
 
-	if rows := nextEpisodes(groups, "admin", nil, 10, true); len(rows) != 0 {
+	if rows := nextEpisodes(groups, new("admin"), nil, 10, true); len(rows) != 0 {
 		t.Errorf("stale series in Next up: %+v", rows)
 	}
 }
@@ -361,25 +363,26 @@ func TestWatchedMany(t *testing.T) {
 // TestWatchedAcrossGroups: the account's choice wins over the server's
 // watched_across_groups; without one the server's applies.
 func TestWatchedAcrossGroups(t *testing.T) {
-	for _, server := range []bool{false, true} {
+	serverList := []bool{false, true}
+	for serverIndex := range serverList {
 		useTestConfig(t, config.MainConfig{
 			General: config.GeneralConfig{
-				WatchedSyncSettings: config.WatchedSyncSettings{WatchedAcrossGroups: server},
+				WatchedSyncSettings: config.WatchedSyncSettings{WatchedAcrossGroups: serverList[serverIndex]},
 			},
 			Media: config.MediaConfig{Movies: mediaGroup("EN")},
 		})
 
-		if got := watchedAcrossGroups("admin"); got != server {
-			t.Errorf("server %v, no own choice: %v", server, got)
+		if got := watchedAcrossGroups(new("admin")); got != serverList[serverIndex] {
+			t.Errorf("server %v, no own choice: %v", serverList[serverIndex], got)
 		}
 
-		for value, want := range map[string]bool{"1": true, "0": false, "": server} {
-			if err := database.SetUserSetting("admin", settingWatchedGroups, value); err != nil {
+		for value, want := range map[string]bool{"1": true, "0": false, "": serverList[serverIndex]} {
+			if err := database.SetUserSetting(new("admin"), new(settingWatchedGroups), &value); err != nil {
 				t.Fatal(err)
 			}
 
-			if got := watchedAcrossGroups("admin"); got != want {
-				t.Errorf("server %v, own %q: %v", server, value, got)
+			if got := watchedAcrossGroups(new("admin")); got != want {
+				t.Errorf("server %v, own %q: %v", serverList[serverIndex], value, got)
 			}
 		}
 	}

@@ -43,9 +43,17 @@ const (
 var (
 	// galleryJoinLimit is how many names an address joins with per hour:
 	// each name votes once.
-	galleryJoinLimit = &publicLimiter{max: 30, window: time.Hour, hits: make(map[string][]time.Time)}
+	galleryJoinLimit = &publicLimiter{
+		max:    30,
+		window: time.Hour,
+		hits:   make(map[string][]time.Time),
+	}
 	// galleryUploadLimit is how many files an address uploads per hour.
-	galleryUploadLimit = &publicLimiter{max: 1000, window: time.Hour, hits: make(map[string][]time.Time)}
+	galleryUploadLimit = &publicLimiter{
+		max:    1000,
+		window: time.Hour,
+		hits:   make(map[string][]time.Time),
+	}
 )
 
 // galleryDavMethods are photoSyncMethods: reading, folders, uploads, a
@@ -55,7 +63,7 @@ var galleryDavMethods = photoSyncMethods
 // galleryOf is the gallery of the request's :token while it is open, else
 // nil (after the not-found page).
 func galleryOf(c *gin.Context) *database.PictureGallery {
-	g, err := database.GetPictureGalleryByToken(c.Param("token"))
+	g, err := database.GetPictureGalleryByToken(new(c.Param("token")))
 	if err != nil || g == nil || g.ID == 0 || g.Expired(time.Now()) || galleryDir(g) == "" {
 		sharePage(
 			c,
@@ -73,7 +81,7 @@ func galleryOf(c *gin.Context) *database.PictureGallery {
 // galleryDir is the gallery's folder: below the upload folder of its
 // picture group; "" when the group has none.
 func galleryDir(g *database.PictureGallery) string {
-	pg := config.GetSettingsPicture(config.PicturePrefix + g.MediaGroup)
+	pg := config.GetSettingsPicture(logger.JoinStrings(config.PicturePrefix, g.MediaGroup))
 	if pg == nil {
 		return ""
 	}
@@ -83,7 +91,7 @@ func galleryDir(g *database.PictureGallery) string {
 		return ""
 	}
 
-	return root + "/" + folder
+	return logger.JoinStrings(root, "/", folder)
 }
 
 // galleryQuery is the grid of the gallery's pictures.
@@ -105,10 +113,22 @@ func galleryCookie(g *database.PictureGallery, name string, member bool) (string
 		secret = galleryMemberSecret(name)
 	}
 
-	mac := rememberMAC(rememberServerSecret(), "gallery", g.Token, g.PasswordHash, kind, name, secret)
+	mac := rememberMAC(
+		rememberServerSecret(),
+		"gallery",
+		g.Token,
+		g.PasswordHash,
+		kind,
+		name,
+		secret,
+	)
 
-	return "gmd_gal_" + g.Token[:12],
-		kind + "." + base64.RawURLEncoding.EncodeToString([]byte(name)) + "." + hex.EncodeToString(mac)
+	return logger.JoinStrings("gmd_gal_", g.Token[:12]),
+		logger.JoinStrings(kind, ".", base64.RawURLEncoding.EncodeToString(
+			[]byte(name),
+		), ".", hex.EncodeToString(
+			mac,
+		))
 }
 
 // galleryMemberSecret is what a member's cookie depends on: its password
@@ -168,12 +188,12 @@ func gallerySetVisitor(c *gin.Context, g *database.PictureGallery, name string, 
 	cname, value := galleryCookie(g, name, member)
 
 	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie(cname, value, 365*24*3600, galleryPrefix+g.Token, "", c.Request.TLS != nil, true)
+	c.SetCookie(cname, value, 365*24*3600, logger.JoinStrings(galleryPrefix, g.Token), "", c.Request.TLS != nil, true)
 }
 
 // galleryGuestName is a guest's name cleaned, "" when unusable.
 func galleryGuestName(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
+	s = logger.JoinStringsSep(strings.Fields(s), " ")
 	if len([]rune(s)) > galleryNameMax || safeAlbumName(s) == "" {
 		return ""
 	}
@@ -208,12 +228,18 @@ func HandleGalleryJoin(c *gin.Context) {
 
 	ip, now := c.ClientIP(), time.Now()
 	if loginLimiter.blockedFor(ip, now) > 0 {
-		galleryJoinPage(c, g, http.StatusTooManyRequests, t("Too many failed attempts. Try again later"))
+		galleryJoinPage(
+			c,
+			g,
+			http.StatusTooManyRequests,
+			t("Too many failed attempts. Try again later"),
+		)
 
 		return
 	}
 
-	if g.PasswordHash != "" && !checkSharedPassword("gallery:"+g.Token, g.PasswordHash, c.PostForm("password")) {
+	if g.PasswordHash != "" &&
+		!checkSharedPassword(logger.JoinStrings("gallery:", g.Token), g.PasswordHash, c.PostForm("password")) {
 		loginLimiter.fail(ip, now)
 		galleryJoinPage(c, g, http.StatusUnauthorized, t("Wrong password"))
 
@@ -227,21 +253,32 @@ func HandleGalleryJoin(c *gin.Context) {
 		galleryJoinPage(c, g, http.StatusBadRequest, t("Enter your name (up to 60 characters)."))
 
 		return
+
 	case g.IsMember(name) || strings.EqualFold(name, DefaultUsername):
-		galleryJoinPage(c, g, http.StatusBadRequest, t("This name belongs to an account: log in with it below."))
+		galleryJoinPage(
+			c,
+			g,
+			http.StatusBadRequest,
+			t("This name belongs to an account: log in with it below."),
+		)
 
 		return
 	}
 
 	if !galleryJoinLimit.allow(ip, now) {
-		galleryJoinPage(c, g, http.StatusTooManyRequests, t("Too many requests from here. Try again later."))
+		galleryJoinPage(
+			c,
+			g,
+			http.StatusTooManyRequests,
+			t("Too many requests from here. Try again later."),
+		)
 
 		return
 	}
 
 	loginLimiter.reset(ip)
 	gallerySetVisitor(c, g, name, false)
-	c.Redirect(http.StatusSeeOther, galleryPrefix+g.Token)
+	c.Redirect(http.StatusSeeOther, logger.JoinStrings(galleryPrefix, g.Token))
 }
 
 // HandleGalleryLogin lets a member in with its account.
@@ -253,7 +290,12 @@ func HandleGalleryLogin(c *gin.Context) {
 
 	ip, now := c.ClientIP(), time.Now()
 	if loginLimiter.blockedFor(ip, now) > 0 {
-		galleryJoinPage(c, g, http.StatusTooManyRequests, t("Too many failed attempts. Try again later"))
+		galleryJoinPage(
+			c,
+			g,
+			http.StatusTooManyRequests,
+			t("Too many failed attempts. Try again later"),
+		)
 
 		return
 	}
@@ -261,14 +303,19 @@ func HandleGalleryLogin(c *gin.Context) {
 	acc, ok := authenticateUser(c.PostForm("username"), c.PostForm("password"))
 	if !ok || !galleryMember(g, acc) {
 		loginLimiter.fail(ip, now)
-		galleryJoinPage(c, g, http.StatusUnauthorized, t("Wrong user name or password, or not a member of this gallery"))
+		galleryJoinPage(
+			c,
+			g,
+			http.StatusUnauthorized,
+			t("Wrong user name or password, or not a member of this gallery"),
+		)
 
 		return
 	}
 
 	loginLimiter.reset(ip)
 	gallerySetVisitor(c, g, acc.Name, true)
-	c.Redirect(http.StatusSeeOther, galleryPrefix+g.Token)
+	c.Redirect(http.StatusSeeOther, logger.JoinStrings(galleryPrefix, g.Token))
 }
 
 // HandleGalleryLeave forgets the visitor (another name, another account).
@@ -280,17 +327,27 @@ func HandleGalleryLeave(c *gin.Context) {
 
 	cname, _ := galleryCookie(g, "", false)
 
-	c.SetCookie(cname, "", -1, galleryPrefix+g.Token, "", c.Request.TLS != nil, true)
-	c.Redirect(http.StatusSeeOther, galleryPrefix+g.Token)
+	c.SetCookie(cname, "", -1, logger.JoinStrings(galleryPrefix, g.Token), "", c.Request.TLS != nil, true)
+	c.Redirect(http.StatusSeeOther, logger.JoinStrings(galleryPrefix, g.Token))
 }
 
 func galleryJoinPage(c *gin.Context, g *database.PictureGallery, status int, msg string) {
 	field := func(typ, name, label string, attrs ...gomponents.Node) gomponents.Node {
 		return html.Div(
 			html.Class("mb-2"),
-			html.Label(html.Class("form-label small mb-1"), html.For("gal-"+name), gomponents.Text(label)),
+			html.Label(
+				html.Class("form-label small mb-1"),
+				html.For(logger.JoinStrings("gal-", name)),
+				gomponents.Text(label),
+			),
 			html.Input(append([]gomponents.Node{
-				html.Type(typ), html.Name(name), html.ID("gal-" + name), html.Class("form-control"), html.Required(),
+				html.Type(
+					typ,
+				),
+				html.Name(name),
+				html.ID(logger.JoinStrings("gal-", name)),
+				html.Class("form-control"),
+				html.Required(),
 			}, attrs...)...),
 		)
 	}
@@ -299,35 +356,75 @@ func galleryJoinPage(c *gin.Context, g *database.PictureGallery, status int, msg
 		html.Class("mx-auto"),
 		html.Style("max-width:24rem"),
 		html.H1(html.Class("h4 mb-1"), gomponents.Text(g.Name)),
-		html.P(html.Class("text-muted small"), gomponents.Text(t("A gallery to see and share pictures together. Enter your name to take part."))),
-		gomponents.If(msg != "", html.Div(html.Class("alert alert-danger py-2"), html.Role("alert"), gomponents.Text(msg))),
+		html.P(
+			html.Class("text-muted small"),
+			gomponents.Text(
+				t("A gallery to see and share pictures together. Enter your name to take part."),
+			),
+		),
+		gomponents.If(
+			msg != "",
+			html.Div(
+				html.Class("alert alert-danger py-2"),
+				html.Role("alert"),
+				gomponents.Text(msg),
+			),
+		),
 		html.Form(
 			html.Method("post"),
-			html.Action(galleryPrefix+g.Token+"/join"),
-			field("text", "name", t("Your name"), html.MaxLength(strconv.Itoa(galleryNameMax)), html.AutoFocus(), gomponents.Attr("autocomplete", "name")),
-			gomponents.If(g.PasswordHash != "", field("password", "password", t("Password of the gallery"))),
-			html.Button(html.Type("submit"), html.Class("btn btn-primary w-100 mt-2"), gomponents.Text(t("Open the gallery"))),
+			html.Action(logger.JoinStrings(galleryPrefix, g.Token, "/join")),
+			field(
+				"text",
+				"name",
+				t("Your name"),
+				html.MaxLength(strconv.Itoa(galleryNameMax)),
+				html.AutoFocus(),
+				gomponents.Attr("autocomplete", "name"),
+			),
+			gomponents.If(
+				g.PasswordHash != "",
+				field("password", "password", t("Password of the gallery")),
+			),
+			html.Button(
+				html.Type("submit"),
+				html.Class("btn btn-primary w-100 mt-2"),
+				gomponents.Text(t("Open the gallery")),
+			),
 		),
 		gomponents.If(len(g.MemberList()) > 0, html.Details(
 			html.Class("mt-4"),
 			html.Summary(html.Class("small"), gomponents.Text(t("Log in with your account"))),
 			html.Form(
 				html.Method("post"),
-				html.Action(galleryPrefix+g.Token+"/login"),
+				html.Action(logger.JoinStrings(galleryPrefix, g.Token, "/login")),
 				html.Class("mt-2"),
-				field("text", "username", t("User name"), gomponents.Attr("autocomplete", "username")),
-				field("password", "password", t("Password"), gomponents.Attr("autocomplete", "current-password")),
-				html.Button(html.Type("submit"), html.Class("btn btn-outline-primary w-100 mt-2"), gomponents.Text(t("Log in"))),
+				field(
+					"text",
+					"username",
+					t("User name"),
+					gomponents.Attr("autocomplete", "username"),
+				),
+				field(
+					"password",
+					"password",
+					t("Password"),
+					gomponents.Attr("autocomplete", "current-password"),
+				),
+				html.Button(
+					html.Type("submit"),
+					html.Class("btn btn-outline-primary w-100 mt-2"),
+					gomponents.Text(t("Log in")),
+				),
 			),
 		)),
 	))
 }
 
 func galleryPage(c *gin.Context, g *database.PictureGallery, name string, member bool) {
-	base := galleryPrefix + g.Token
+	base := logger.JoinStrings(galleryPrefix, g.Token)
 	q := galleryQuery(g)
 	total := photoCount(q)
-	dav := adminPageURL(c, galleryDavPrefix+g.Token+"/")
+	dav := adminPageURL(c, logger.JoinStrings(galleryDavPrefix, g.Token, "/"))
 
 	davLogin := t("User name: your name; password: the gallery's password.")
 	if g.PasswordHash == "" {
@@ -351,15 +448,22 @@ func galleryPage(c *gin.Context, g *database.PictureGallery, name string, member
 			html.Div(
 				html.Class("flex-grow-1"),
 				html.H1(html.Class("h4 mb-1"), gomponents.Text(g.Name)),
-				html.Div(html.Class("text-muted small"), gomponents.Text(strings.Join(info, " · "))),
+				html.Div(
+					html.Class("text-muted small"),
+					gomponents.Text(logger.JoinStringsSep(info, " · ")),
+				),
 			),
 			html.Form(
 				html.Method("post"),
-				html.Action(base+"/leave"),
+				html.Action(logger.JoinStrings(base, "/leave")),
 				html.Class("small text-muted"),
 				html.I(html.Class("fa-solid fa-user me-1")),
 				gomponents.Text(name),
-				html.Button(html.Type("submit"), html.Class("btn btn-link btn-sm py-0"), gomponents.Text(t("Not you?"))),
+				html.Button(
+					html.Type("submit"),
+					html.Class("btn btn-link btn-sm py-0"),
+					gomponents.Text(t("Not you?")),
+				),
 			),
 			html.Input(
 				html.Type("range"), html.Class("form-range"), html.ID("phSize"),
@@ -370,11 +474,17 @@ func galleryPage(c *gin.Context, g *database.PictureGallery, name string, member
 				html.Class("btn btn-primary btn-sm mb-0"),
 				html.I(html.Class("fa-solid fa-upload me-2")),
 				gomponents.Text(t("Upload pictures")),
-				html.Input(html.Type("file"), html.ID("galFiles"), html.Class("d-none"), html.Multiple(), html.Accept("image/*,video/*")),
+				html.Input(
+					html.Type("file"),
+					html.ID("galFiles"),
+					html.Class("d-none"),
+					html.Multiple(),
+					html.Accept("image/*,video/*"),
+				),
 			)),
 			gomponents.If(g.AllowDownload && total > 0, html.A(
 				html.Class("btn btn-outline-primary btn-sm"),
-				html.Href(base+"/zip"),
+				html.Href(logger.JoinStrings(base, "/zip")),
 				gomponents.Attr("download"),
 				html.I(html.Class("fa-solid fa-file-zipper me-2")),
 				gomponents.Text(t("Download all as ZIP")),
@@ -386,18 +496,26 @@ func galleryPage(c *gin.Context, g *database.PictureGallery, name string, member
 			html.Summary(gomponents.Text(t("Upload from an app (WebDAV)"))),
 			html.Div(
 				html.Class("mt-1"),
-				gomponents.Text(t("Address:")+" "),
+				gomponents.Text(logger.JoinStrings(t("Address:"), " ")),
 				html.Code(html.Class("user-select-all"), gomponents.Text(dav)),
 				html.Br(),
-				gomponents.Text(davLogin+" "+t("Your pictures go into the folder with your name; pictures that are in the gallery already are skipped.")),
+				gomponents.Text(
+					logger.JoinStrings(davLogin, " ", t(
+						"Your pictures go into the folder with your name; pictures that are in the gallery already are skipped.",
+					)),
+				),
 			),
 		)),
 		html.Div(html.ID("phGrid"), renderPhotoGrid(q, base, "")),
 		renderPhotoViewer(),
 		html.Script(gomponents.Raw(
-			"var phBase = " + jsString(base) + ", phAdmin = false, phDownload = " + strconv.FormatBool(g.AllowDownload) +
-				", phNoInfo = false, phInteract = " + strconv.FormatBool(g.AllowFeedback) +
-				", phFilterable = false, phCsrf = '', phGroup = '';\n" + photosJS + galleryJS,
+			logger.JoinStrings("var phBase = ", jsString(
+				base,
+			), ", phAdmin = false, phDownload = ", strconv.FormatBool(
+				g.AllowDownload,
+			), ", phNoInfo = false, phInteract = ", strconv.FormatBool(
+				g.AllowFeedback,
+			), ", phFilterable = false, phCsrf = '', phGroup = '';\n"+photosJS+galleryJS),
 		)),
 	}), html.StyleEl(gomponents.Raw(photosCSS)), html.Script(gomponents.Raw(trJS)),
 		html.Script(html.Src("https://unpkg.com/htmx.org@2.0.11/dist/htmx.min.js")))
@@ -447,7 +565,7 @@ const galleryJS = `
 // galleryVisitorOf is the visitor of an open gallery for the data routes:
 // false (after a 404) without one.
 func galleryVisitorOf(c *gin.Context) (*database.PictureGallery, string, bool) {
-	g, err := database.GetPictureGalleryByToken(c.Param("token"))
+	g, err := database.GetPictureGalleryByToken(new(c.Param("token")))
 	if err != nil || g == nil || g.ID == 0 || g.Expired(time.Now()) || galleryDir(g) == "" {
 		c.AbortWithStatus(http.StatusNotFound)
 
@@ -472,7 +590,9 @@ func galleryPhotoOf(c *gin.Context) (*database.Picture, *database.PictureGallery
 }
 
 // galleryVisitorPhoto is galleryPhotoOf with the visitor's name.
-func galleryVisitorPhoto(c *gin.Context) (*database.Picture, *database.PictureGallery, string, bool) {
+func galleryVisitorPhoto(
+	c *gin.Context,
+) (*database.Picture, *database.PictureGallery, string, bool) {
 	g, name, ok := galleryVisitorOf(c)
 	if !ok {
 		return nil, nil, "", false
@@ -481,14 +601,16 @@ func galleryVisitorPhoto(c *gin.Context) (*database.Picture, *database.PictureGa
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	where, args := galleryQuery(g).where()
 
-	if err != nil || !database.Getdatarow[bool](false,
-		"select exists(select 1 from pictures p where "+where+" and p.id = ?)", append(args, id)...) {
+	if err != nil || !database.Getdatarow[bool](
+		false,
+		logger.JoinStrings("select exists(select 1 from pictures p where ", where, " and p.id = ?)"),
+		append(args, id)...) {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return nil, nil, "", false
 	}
 
-	p, err := database.GetPicture(uint(id))
+	p, err := database.GetPicture(new(uint(id)))
 	if err != nil || p == nil {
 		c.AbortWithStatus(http.StatusNotFound)
 
@@ -502,7 +624,7 @@ func galleryVisitorPhoto(c *gin.Context) (*database.Picture, *database.PictureGa
 // and comments are the picture's, shared with the public albums and every
 // gallery that shows it, one vote per visitor of each.
 func galleryVoter(g *database.PictureGallery, name string) string {
-	return "gallery:" + strconv.FormatUint(uint64(g.ID), 10) + ":" + name
+	return logger.JoinStrings("gallery:", strconv.FormatUint(uint64(g.ID), 10), ":", name)
 }
 
 // galleryVoterGallery is the gallery id of a galleryVoter key, 0 for a
@@ -536,7 +658,8 @@ func galleryUploader(g *database.PictureGallery, p *database.Picture) string {
 }
 
 func galleryInteract(g *database.PictureGallery, p *database.Picture, name string) publicInteract {
-	out := publicInteractOf(p.ID, galleryVoter(g, name))
+	out := publicInteractOf(&p.ID, new(galleryVoter(g, name)))
+
 	out.Name = name
 
 	return out
@@ -551,10 +674,12 @@ func HandleGalleryInfo(c *gin.Context) {
 	}
 
 	info := publicPhotoInfoOf(p)
+
 	info.Uploader = galleryUploader(g, p)
 
 	if g.AllowFeedback {
 		pub := galleryInteract(g, p, name)
+
 		info.Public = &pub
 	}
 
@@ -575,7 +700,7 @@ func HandleGalleryVote(c *gin.Context) {
 		return
 	}
 
-	publicVote(c, p.ID, galleryVoter(g, name))
+	publicVote(c, &p.ID, new(galleryVoter(g, name)))
 }
 
 // HandleGalleryComment stores a visitor's comment under its name (POST
@@ -642,7 +767,7 @@ func HandleGalleryGrid(c *gin.Context) {
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
-	_ = renderPhotoGrid(q, galleryPrefix+g.Token, c.Query("prev")).Render(c.Writer)
+	_ = renderPhotoGrid(q, logger.JoinStrings(galleryPrefix, g.Token), c.Query("prev")).Render(c.Writer)
 }
 
 // HandleGalleryThumb, HandleGalleryView and HandleGalleryOriginal send a
@@ -656,6 +781,13 @@ func HandleGalleryThumb(c *gin.Context) {
 func HandleGalleryView(c *gin.Context) {
 	if p, _, ok := galleryPhotoOf(c); ok {
 		servePhotoView(c, p)
+	}
+}
+
+// HandleGalleryLive sends the clip of a live photo of the gallery.
+func HandleGalleryLive(c *gin.Context) {
+	if p, _, ok := galleryPhotoOf(c); ok {
+		servePhotoLive(c, p)
 	}
 }
 
@@ -704,17 +836,23 @@ func HandleGalleryUpload(c *gin.Context) {
 	}
 
 	if !g.AllowUpload {
-		c.JSON(http.StatusForbidden, gin.H{"error": t("Uploads are switched off for this gallery.")})
+		c.JSON(
+			http.StatusForbidden,
+			gin.H{"error": t("Uploads are switched off for this gallery.")},
+		)
 
 		return
 	}
 
 	root := galleryDir(g)
-	dir := root + "/" + safeAlbumName(name)
+	dir := logger.JoinStrings(root, "/", safeAlbumName(name))
 
 	mr, err := c.Request.MultipartReader()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "send the files as multipart parts named file"})
+		c.JSON(
+			http.StatusBadRequest,
+			gin.H{"error": "send the files as multipart parts named file"},
+		)
 
 		return
 	}
@@ -736,7 +874,12 @@ func HandleGalleryUpload(c *gin.Context) {
 				}
 
 				c.JSON(http.StatusTooManyRequests, gin.H{
-					"error": t("Too many requests from here. Try again later."), "saved": saved, "skipped": skipped, "failed": failed + 1,
+					"error": t(
+						"Too many requests from here. Try again later.",
+					),
+					"saved":   saved,
+					"skipped": skipped,
+					"failed":  failed + 1,
 				})
 
 				return
@@ -751,6 +894,7 @@ func HandleGalleryUpload(c *gin.Context) {
 				logger.Logtype("warn", 0).Err(err).Str("file", target).Msg("Gallery: upload failed")
 
 				failed++
+
 			case ok:
 				saved++
 			default:
@@ -776,7 +920,7 @@ func HandleGalleryUpload(c *gin.Context) {
 // galleryFileTarget is where an uploaded file named name goes in dir: ""
 // for anything but a picture or video.
 func galleryFileTarget(dir, name string) string {
-	base := path.Base("/" + strings.ReplaceAll(name, "\\", "/"))
+	base := path.Base(logger.JoinStrings("/", strings.ReplaceAll(name, "\\", "/")))
 	if base == "/" || strings.HasPrefix(base, ".") {
 		return ""
 	}
@@ -838,7 +982,8 @@ func galleryHasFile(root, file string) bool {
 			return nil
 		}
 
-		if info, err := d.Info(); err == nil && info.Size() == st.Size() && sameFileContent(p, file) {
+		if info, err := d.Info(); err == nil && info.Size() == st.Size() &&
+			sameFileContent(p, file) {
 			found = true
 
 			return filepath.SkipAll
@@ -856,7 +1001,10 @@ func galleryHasFile(root, file string) bool {
 // clients send it with every request and the check is slow on purpose.
 func galleryDavUser(g *database.PictureGallery, user, pass string) string {
 	user = strings.TrimSpace(user)
-	key := hex.EncodeToString(rememberMAC(rememberServerSecret(), "gallerydav", g.Token, g.PasswordHash, user, pass))
+
+	key := hex.EncodeToString(
+		rememberMAC(rememberServerSecret(), "gallerydav", g.Token, g.PasswordHash, user, pass),
+	)
 
 	if v, ok := galleryDavLogins.Load(key); ok {
 		if l := v.(galleryDavLogin); time.Now().Before(l.until) {
@@ -868,7 +1016,10 @@ func galleryDavUser(g *database.PictureGallery, user, pass string) string {
 
 	name := galleryDavCheck(g, user, pass)
 	if name != "" {
-		galleryDavLogins.Store(key, galleryDavLogin{name: name, until: time.Now().Add(galleryDavLoginTTL)})
+		galleryDavLogins.Store(
+			key,
+			galleryDavLogin{name: name, until: time.Now().Add(galleryDavLoginTTL)},
+		)
 	}
 
 	return name
@@ -887,6 +1038,7 @@ func galleryDavCheck(g *database.PictureGallery, user, pass string) string {
 	account := g.IsMember(user) || strings.EqualFold(user, DefaultUsername)
 	if !account {
 		u, err := database.GetUserByName(&user)
+
 		account = err == nil && u.ID > 0 && u.Role == database.RoleAdmin
 	}
 
@@ -898,7 +1050,7 @@ func galleryDavCheck(g *database.PictureGallery, user, pass string) string {
 		return ""
 	}
 
-	if g.PasswordHash != "" && !checkSharedPassword("gallery:"+g.Token, g.PasswordHash, pass) {
+	if g.PasswordHash != "" && !checkSharedPassword(logger.JoinStrings("gallery:", g.Token), g.PasswordHash, pass) {
 		return ""
 	}
 
@@ -917,20 +1069,21 @@ func galleryFS(g *database.PictureGallery, name string) *davFS {
 
 	add := func(folder string, writable bool) {
 		fsys.dirs["/"] = append(fsys.dirs["/"], folder)
-		fsys.roots["/"+folder] = root + "/" + folder
+		fsys.roots[logger.JoinStrings("/", folder)] = logger.JoinStrings(root, "/", folder)
 
 		if writable { // writableTarget goes by the keys
-			fsys.writable["/"+folder] = true
+			fsys.writable[logger.JoinStrings("/", folder)] = true
 		}
 	}
 
-	if st, err := os.Stat(root + "/" + own); g.AllowUpload || (err == nil && st.IsDir()) {
+	if st, err := os.Stat(logger.JoinStrings(root, "/", own)); g.AllowUpload || (err == nil && st.IsDir()) {
 		add(own, g.AllowUpload)
 	}
 
 	if g.AllowDownload {
 		entries, _ := os.ReadDir(root)
-		for _, e := range entries {
+		for entryIndex := range entries {
+			e := entries[entryIndex]
 			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") && !strings.EqualFold(e.Name(), own) {
 				add(e.Name(), false)
 			}
@@ -953,7 +1106,7 @@ func HandleGalleryDav(c *gin.Context) {
 
 	token := c.Param("token")
 
-	g, err := database.GetPictureGalleryByToken(token)
+	g, err := database.GetPictureGalleryByToken(&token)
 	if err != nil || g == nil || g.ID == 0 || g.Expired(now) || galleryDir(g) == "" {
 		loginLimiter.fail(ip, now)
 		c.AbortWithStatus(http.StatusNotFound)
@@ -970,7 +1123,7 @@ func HandleGalleryDav(c *gin.Context) {
 
 	if c.Request.Method == http.MethodOptions {
 		c.Header("DAV", "1, 2")
-		c.Header("Allow", strings.Join(galleryDavMethods, ", "))
+		c.Header("Allow", logger.JoinStringsSep(galleryDavMethods, ", "))
 		c.Status(http.StatusOK)
 
 		return
@@ -988,7 +1141,10 @@ func HandleGalleryDav(c *gin.Context) {
 			loginLimiter.fail(ip, now)
 		}
 
-		c.Header("WWW-Authenticate", `Basic realm="`+strings.ReplaceAll(g.Name, `"`, "")+`", charset="UTF-8"`)
+		c.Header(
+			"WWW-Authenticate",
+			logger.JoinStrings(`Basic realm="`, strings.ReplaceAll(g.Name, `"`, ""), `", charset="UTF-8"`),
+		)
 		c.AbortWithStatus(http.StatusUnauthorized)
 
 		return
@@ -1027,10 +1183,15 @@ func HandleGalleryDav(c *gin.Context) {
 
 		queueUploadScan()
 		c.Status(http.StatusCreated)
+
 	case http.MethodPost:
 		c.AbortWithStatus(http.StatusMethodNotAllowed)
 	default:
-		h := &webdav.Handler{Prefix: galleryDavPrefix + token, FileSystem: fsys, LockSystem: davLocks}
+		h := &webdav.Handler{
+			Prefix:     logger.JoinStrings(galleryDavPrefix, token),
+			FileSystem: fsys,
+			LockSystem: davLocks,
+		}
 		h.ServeHTTP(c.Writer, c.Request)
 	}
 }

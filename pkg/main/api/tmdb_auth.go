@@ -35,7 +35,7 @@ const tmdbPendingTTL = 15 * time.Minute
 func adminPageTMDBAuth(c *gin.Context) {
 	var buf strings.Builder
 
-	_ = page(
+	_ = page(c,
 		"TMDB Authentication",
 		false,
 		false,
@@ -58,7 +58,7 @@ func renderTMDBAuthPage(csrf, msg string) gomponents.Node {
 			html.Class("d-inline me-2"),
 			html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrf)),
 			html.Input(html.Type("hidden"), html.Name("action"), html.Value(action)),
-			html.Button(html.Type("submit"), html.Class("btn "+class), gomponents.Text(label)),
+			html.Button(html.Type("submit"), html.Class(logger.JoinStrings("btn ", class)), gomponents.Text(label)),
 		)
 	}
 
@@ -66,7 +66,7 @@ func renderTMDBAuthPage(csrf, msg string) gomponents.Node {
 	if token != nil {
 		status = html.Span(
 			html.Class("badge bg-success"),
-			gomponents.Text("Authorized (account "+token.AccountID+")"),
+			gomponents.Text(logger.JoinStrings("Authorized (account ", token.AccountID, ")")),
 		)
 	}
 
@@ -107,7 +107,7 @@ func renderTMDBAuthPage(csrf, msg string) gomponents.Node {
 // authorization (action=revoke).
 func HandleTMDBAuth(c *gin.Context) {
 	back := func(msg string) {
-		c.Redirect(http.StatusSeeOther, "/admin/tmdbauth?msg="+url.QueryEscape(msg))
+		c.Redirect(http.StatusSeeOther, logger.JoinStrings("/admin/tmdbauth?msg=", url.QueryEscape(msg)))
 	}
 
 	p := providers.GetTMDB()
@@ -115,7 +115,7 @@ func HandleTMDBAuth(c *gin.Context) {
 	switch c.PostForm("action") {
 	case "revoke":
 		if err := providers.DeleteTMDBUserToken(); err != nil {
-			back("Not removed: " + err.Error())
+			back(logger.JoinStrings("Not removed: ", err.Error()))
 
 			return
 		}
@@ -136,7 +136,7 @@ func HandleTMDBAuth(c *gin.Context) {
 		if err != nil {
 			logger.Logtype("warn", 0).Err(err).Msg("TMDB: no request token")
 			back(
-				"TMDB refused: " + err.Error() + " (themoviedb_apikey must be the API Read Access Token)",
+				logger.JoinStrings("TMDB refused: ", err.Error(), " (themoviedb_apikey must be the API Read Access Token)"),
 			)
 
 			return
@@ -172,17 +172,17 @@ func HandleTMDBAuthCallback(c *gin.Context) {
 
 		switch {
 		case err != nil:
-			msg = "TMDB refused: " + err.Error()
+			msg = logger.JoinStrings("TMDB refused: ", err.Error())
 		default:
 			if err := providers.SaveTMDBUserToken(
 				&providers.TMDBUserToken{AccessToken: access, AccountID: account},
 			); err != nil {
-				msg = "Not saved: " + err.Error()
+				msg = logger.JoinStrings("Not saved: ", err.Error())
 			} else {
 				msg = "TMDB is authorized."
 			}
 		}
 	}
 
-	c.Redirect(http.StatusSeeOther, "/admin/tmdbauth?msg="+url.QueryEscape(msg))
+	c.Redirect(http.StatusSeeOther, logger.JoinStrings("/admin/tmdbauth?msg=", url.QueryEscape(msg)))
 }

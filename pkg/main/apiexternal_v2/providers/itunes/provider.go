@@ -2,6 +2,8 @@ package itunes
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -133,4 +135,65 @@ func (p *Provider) GetAlbumTracks(
 	}
 
 	return convertLookupToDetails(resp.Results), nil
+}
+
+// SearchTracks searches songs by a free text (artist, title, album).
+func (p *Provider) SearchTracks(
+	ctx context.Context,
+	term string,
+	limit int,
+) ([]apiexternal_v2.TrackSearchResult, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+
+	buf := logger.PlAddBuffer.Get()
+	buf.WriteString("/search?term=")
+	buf.WriteURL(term)
+	buf.WriteString("&entity=song&limit=")
+	buf.WriteInt(limit)
+
+	endpoint := buf.String()
+	logger.PlAddBuffer.Put(buf)
+
+	var resp itunesLookupResponse
+
+	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &resp, nil); err != nil {
+		return nil, err
+	}
+
+	out := make([]apiexternal_v2.TrackSearchResult, 0, len(resp.Results))
+	for i := range resp.Results {
+		r := &resp.Results[i]
+		if r.WrapperType != "track" || r.TrackName == "" {
+			continue
+		}
+
+		out = append(out, apiexternal_v2.TrackSearchResult{
+			ID:           strconv.Itoa(r.TrackID),
+			Title:        r.TrackName,
+			Artists:      []string{r.ArtistName},
+			Album:        r.CollectionName,
+			TrackNumber:  r.TrackNumber,
+			DiscNumber:   r.DiscNumber,
+			DurationMs:   int(r.TrackTimeMillis),
+			ReleaseYear:  yearOf(r.ReleaseDate),
+			Genre:        r.PrimaryGenre,
+			CoverURL:     strings.Replace(r.ArtworkURL100, "100x100", "600x600", 1),
+			ProviderType: apiexternal_v2.ProviderITunes,
+		})
+	}
+
+	return out, nil
+}
+
+// yearOf is the year of an ISO date ("2001-05-04T07:00:00Z"), 0 without.
+func yearOf(date string) int {
+	if len(date) < 4 {
+		return 0
+	}
+
+	y, _ := strconv.Atoi(date[:4])
+
+	return y
 }

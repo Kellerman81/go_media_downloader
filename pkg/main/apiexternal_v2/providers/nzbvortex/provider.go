@@ -18,6 +18,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 var (
@@ -54,7 +55,7 @@ func is(value, want string) bool {
 func NewProvider(host string, port int, apiKey, urlBase string) *Provider {
 	cfg := base.ServiceConfig(
 		"nzbvortex",
-		"https://"+host+":"+strconv.Itoa(port)+strings.TrimRight(urlBase, "/")+"/api",
+		logger.JoinStrings("https://", host, ":", strconv.Itoa(port), strings.TrimRight(urlBase, "/"), "/api"),
 	)
 
 	cfg.DisableTLSVerify = true
@@ -74,7 +75,7 @@ func (*Provider) GetProviderName() string { return "nzbvortex" }
 
 // loginHash is base64(sha256("nonce:cnonce:apikey")), the NZBVortex scheme.
 func loginHash(nonce, cnonce, apiKey string) string {
-	sum := sha256.Sum256([]byte(nonce + ":" + cnonce + ":" + apiKey))
+	sum := sha256.Sum256([]byte(logger.JoinStrings(nonce, ":", cnonce, ":", apiKey)))
 
 	return base64.StdEncoding.EncodeToString(sum[:])
 }
@@ -113,7 +114,7 @@ func (p *Provider) session(ctx context.Context, renew bool) (string, error) {
 	if err := p.MakeRequest(
 		ctx,
 		http.MethodGet,
-		"/auth/login?"+q.Encode(),
+		logger.JoinStrings("/auth/login?", q.Encode()),
 		nil,
 		&login,
 		nil,
@@ -161,7 +162,7 @@ func (p *Provider) upload(
 
 	var res result
 
-	err = p.MakeRequestWithHeaders(ctx, http.MethodPost, "/nzb/add?"+q.Encode(), &body, &res, nil,
+	err = p.MakeRequestWithHeaders(ctx, http.MethodPost, logger.JoinStrings("/nzb/add?", q.Encode()), &body, &res, nil,
 		map[string]string{"Content-Type": mw.FormDataContentType()})
 
 	return res, err
@@ -204,7 +205,7 @@ func (p *Provider) AddNZBURL(
 	}
 
 	if !strings.HasSuffix(strings.ToLower(name), ".nzb") {
-		name += ".nzb"
+		name = logger.JoinStrings(name, ".nzb")
 	}
 
 	res, err := p.upload(ctx, nzb, name, group, priority, false)
@@ -217,7 +218,7 @@ func (p *Provider) AddNZBURL(
 	}
 
 	if !is(res.Result, "ok") {
-		return "", errors.New("nzbvortex: add returned " + res.Result)
+		return "", errors.New(logger.JoinStrings("nzbvortex: add returned ", res.Result))
 	}
 
 	return res.AddUUID, nil

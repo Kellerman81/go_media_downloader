@@ -13,7 +13,7 @@ func TestUserMediaRequests(t *testing.T) {
 	ExecN("insert into media_requests (username, kind, entry_id, title, status) values " +
 		"('bea', 'movie', 1, 'first', 'approved'), ('cid', 'movie', 2, 'other', 'open'), ('Bea', 'album', 3, 'second', 'open')")
 
-	got := UserMediaRequests("bea")
+	got := UserMediaRequests(new("bea"))
 	if len(got) != 2 || got[0].Title != "second" || got[0].Status != "open" ||
 		got[1].Status != "approved" {
 		t.Errorf("requests of bea: %+v", got)
@@ -43,7 +43,7 @@ func TestAddMediaRequest(t *testing.T) {
 		t.Errorf("second request: %v", err)
 	}
 
-	if err := SetRequestEntry(&r, 7, "M"); err != nil {
+	if err := SetRequestEntry(&r, new(uint(7)), new("M")); err != nil {
 		t.Fatal(err)
 	}
 

@@ -35,7 +35,8 @@ func TestRuntimeDiffWithinTolerance(t *testing.T) {
 		{"max total within", 100_000, 105_000, 2, maxTotal, true},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := runtimeDiffWithinTolerance(
 			tt.local,
 			tt.expected,
@@ -65,7 +66,8 @@ func TestReleaseTitleName(t *testing.T) {
 
 func pairSet(pairs []musicSearchPair) map[string]string {
 	m := make(map[string]string, len(pairs))
-	for _, p := range pairs {
+	for pairIndex := range pairs {
+		p := pairs[pairIndex]
 		m[p.artist+"|"+p.album] = p.source
 	}
 
@@ -201,7 +203,8 @@ func TestIsDiscSet(t *testing.T) {
 		{nil, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := IsDiscSet(tt.names); got != tt.want {
 			t.Errorf("IsDiscSet(%q) = %t, want %t", tt.names, got, tt.want)
 		}
@@ -260,7 +263,8 @@ func TestIsDiscSubfolder(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := IsDiscSubfolder(tt.name, tt.parent); got != tt.want {
 			t.Errorf("IsDiscSubfolder(%q, %q) = %v, want %v", tt.name, tt.parent, got, tt.want)
 		}
@@ -319,7 +323,7 @@ type dbTrack struct {
 }
 
 // seedAlbum stores an album and its tracks in the test catalogue.
-func seedAlbum(t *testing.T, id uint, title string, tracks ...dbTrack) *database.AlbumSearchResult {
+func seedAlbum(t *testing.T, id *uint, title *string, tracks ...dbTrack) *database.AlbumSearchResult {
 	t.Helper()
 
 	if err := database.ExecNErr(
@@ -332,13 +336,15 @@ func seedAlbum(t *testing.T, id uint, title string, tracks ...dbTrack) *database
 
 	var total int64
 
-	for i, tr := range tracks {
+	for trackIndex := range tracks {
+		tr := &tracks[trackIndex]
+
 		if err := database.ExecNErr(
 			"insert into dbtracks (dbalbum_id, title, disc_number, track_number, runtime_ms) values (?, ?, 1, ?, ?)",
 			id,
-			tr.title,
-			i+1,
-			tr.ms,
+			&tr.title,
+			trackIndex+1,
+			&tr.ms,
 		); err != nil {
 			t.Fatal(err)
 		}
@@ -347,8 +353,8 @@ func seedAlbum(t *testing.T, id uint, title string, tracks ...dbTrack) *database
 	}
 
 	return &database.AlbumSearchResult{
-		ID:           id,
-		Title:        title,
+		ID:           *id,
+		Title:        *title,
 		Artist:       "Pink Floyd",
 		TotalTracks:  len(tracks),
 		TotalRuntime: int(total),
@@ -364,11 +370,11 @@ var studio = []dbTrack{
 func TestMusicCandidatePassesPicksMatchingRelease(t *testing.T) {
 	useTestDB(t)
 
-	studioAlbum := seedAlbum(t, 1, "The Wall", studio...)
+	studioAlbum := seedAlbum(t, new(uint(1)), new(string("The Wall")), studio...)
 	liveAlbum := seedAlbum(
 		t,
-		2,
-		"The Wall (Live)",
+		new(uint(2)),
+		new(string("The Wall (Live)")),
 		append([]dbTrack{{"MC: Atmos", 60_000}}, studio...)...)
 
 	tracks, total := localTracks(studio...)
@@ -422,8 +428,8 @@ func TestMusicCandidatePassesRejectsWrongRelease(t *testing.T) {
 
 	other := seedAlbum(
 		t,
-		1,
-		"Animals",
+		new(uint(1)),
+		new(string("Animals")),
 		dbTrack{"Pigs on the Wing 1", 85_000},
 		dbTrack{"Dogs", 1_023_000},
 	)
@@ -448,7 +454,7 @@ func TestMusicCandidatePassesRejectsWrongRelease(t *testing.T) {
 	}
 
 	// Candidates beyond the relaxed distance cap are never examined.
-	far := seedAlbum(t, 2, "The Wall", studio...)
+	far := seedAlbum(t, new(uint(2)), new(string("The Wall")), studio...)
 
 	if got := runMusicCandidatePasses(
 		context.Background(),
@@ -475,8 +481,8 @@ func TestMusicCandidatePassesCountMismatchTotalMatch(t *testing.T) {
 	// The first two songs as one track: same music, one track fewer.
 	merged := seedAlbum(
 		t,
-		1,
-		"The Wall",
+		new(uint(1)),
+		new(string("The Wall")),
 		dbTrack{
 			"In the Flesh? / The Thin Ice",
 			346_000,
@@ -486,8 +492,8 @@ func TestMusicCandidatePassesCountMismatchTotalMatch(t *testing.T) {
 	// Same tags, but an hour longer.
 	longer := seedAlbum(
 		t,
-		2,
-		"The Wall",
+		new(uint(2)),
+		new(string("The Wall")),
 		dbTrack{
 			"In the Flesh? / The Thin Ice",
 			346_000,
@@ -499,11 +505,13 @@ func TestMusicCandidatePassesCountMismatchTotalMatch(t *testing.T) {
 	// Past the relaxed cap only because of the track-count penalties.
 	cands := []preScoredC{{merged, 0.7}, {longer, 0.7}}
 
-	for _, data := range []*config.MediaDataConfig{
+	datas := []*config.MediaDataConfig{
 		{},
 		{AllowMissingTracks: true},
 		{AllowExtraTracks: true},
-	} {
+	}
+	for dataIndex := range datas {
+		data := datas[dataIndex]
 		if got := runMusicCandidatePasses(
 			context.Background(),
 			cands,
@@ -569,11 +577,11 @@ func TestMusicCandidatePassesCountMismatchTotalMatch(t *testing.T) {
 // allow_extra_tracks and allow_count_mismatch_if_total_match.
 func countSettings(base config.MediaDataConfig) []config.MediaDataConfig {
 	out := make([]config.MediaDataConfig, 0, 8)
-	for i := range 8 {
+	for iteration := range 8 {
 		d := base
-		d.AllowMissingTracks = i&1 != 0
-		d.AllowExtraTracks = i&2 != 0
-		d.AllowCountMismatchIfTotalMatch = i&4 != 0
+		d.AllowMissingTracks = iteration&1 != 0
+		d.AllowExtraTracks = iteration&2 != 0
+		d.AllowCountMismatchIfTotalMatch = iteration&4 != 0
 		out = append(out, d)
 	}
 
@@ -628,12 +636,15 @@ func TestMusicCountSettingsMatrix(t *testing.T) {
 		},
 	}
 
-	for _, sc := range scenarios {
-		for _, data := range countSettings(config.MediaDataConfig{PerTrackToleranceSeconds: 10, PerTrackToleranceSecondsMax: 30}) {
+	for scenarioIndex := range scenarios {
+		sc := scenarios[scenarioIndex]
+		datas := countSettings(config.MediaDataConfig{PerTrackToleranceSeconds: 10, PerTrackToleranceSecondsMax: 30})
+		for dataIndex := range datas {
+			data := datas[dataIndex]
 			t.Run(sc.name+"/"+countSettingsName(&data), func(t *testing.T) {
 				useTestDB(t)
 
-				release := seedAlbum(t, 1, "The Wall", studio...)
+				release := seedAlbum(t, new(uint(1)), new(string("The Wall")), studio...)
 				tracks, total := localTracks(sc.local...)
 				d := albumMatchDistance(
 					release,
@@ -679,8 +690,8 @@ func TestAudiobookCountSettingsMatrix(t *testing.T) {
 	chapters := []int64{1_140_000, 1_150_000, 1_130_000}
 	part := func(ms ...int64) []dbTrack {
 		out := make([]dbTrack, len(ms))
-		for i, m := range ms {
-			out[i] = dbTrack{fmt.Sprintf("Teil %d", i+1), m}
+		for elementIndex := range ms {
+			out[elementIndex] = dbTrack{fmt.Sprintf("Teil %d", elementIndex+1), ms[elementIndex]}
 		}
 
 		return out
@@ -713,12 +724,15 @@ func TestAudiobookCountSettingsMatrix(t *testing.T) {
 
 	cfgp := &config.MediaTypeConfig{IsType: config.MediaTypeAudiobook}
 
-	for _, sc := range scenarios {
-		for _, data := range countSettings(config.MediaDataConfig{PerTrackToleranceSeconds: 3, PerTrackToleranceSecondsMax: 30}) {
+	for scenarioIndex := range scenarios {
+		sc := scenarios[scenarioIndex]
+		datas := countSettings(config.MediaDataConfig{PerTrackToleranceSeconds: 3, PerTrackToleranceSecondsMax: 30})
+		for dataIndex := range datas {
+			data := datas[dataIndex]
 			t.Run(sc.name+"/"+countSettingsName(&data), func(t *testing.T) {
 				useTestDB(t)
 
-				book := seedAudiobook(t, 1, "Die Schatzinsel", chapters...)
+				book := seedAudiobook(t, new(uint(1)), new(string("Die Schatzinsel")), chapters...)
 				tracks, _ := localTracks(sc.local...)
 
 				got := runAudiobookCandidatePass(
@@ -759,7 +773,8 @@ func TestTrackCountAllowed(t *testing.T) {
 		{&config.MediaDataConfig{AllowMissingTracks: true, AllowExtraTracks: true}, 1, 3, true},
 	}
 
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		if got := trackCountAllowed(tc.data, tc.missing, tc.xtra); got != tc.want {
 			t.Errorf("%+v missing %d extra %d: got %v", tc.data, tc.missing, tc.xtra, got)
 		}
@@ -804,7 +819,8 @@ func TestCountMismatchTotalMatch(t *testing.T) {
 		{"no local runtime", on, 0, 0, false},
 	}
 
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		if got := countMismatchTotalMatch(
 			tc.data,
 			tc.metaDist,
@@ -845,8 +861,8 @@ func TestTierTwoRuntimeAccepted(t *testing.T) {
 
 func seedAudiobook(
 	t *testing.T,
-	id uint,
-	title string,
+	id *uint,
+	title *string,
 	chapterMs ...int64,
 ) *database.AudiobookSearchResult {
 	t.Helper()
@@ -859,22 +875,22 @@ func seedAudiobook(
 		t.Fatal(err)
 	}
 
-	for i, ms := range chapterMs {
+	for chapterMIndex := range chapterMs {
 		if err := database.ExecNErr(
 			"insert into dbaudiobook_chapters (dbaudiobook_id, title, chapter_number, position, runtime_ms) values (?, ?, ?, ?, ?)",
 			id,
 			"Kapitel",
-			i+1,
-			i+1,
-			ms,
+			chapterMIndex+1,
+			chapterMIndex+1,
+			&chapterMs[chapterMIndex],
 		); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	return &database.AudiobookSearchResult{
-		ID:           id,
-		Title:        title,
+		ID:           *id,
+		Title:        *title,
 		Author:       "Robert Louis Stevenson",
 		ChapterCount: len(chapterMs),
 	}
@@ -885,8 +901,8 @@ func seedAudiobook(
 func TestAudiobookCandidatePassPicksEditionByRuntime(t *testing.T) {
 	useTestDB(t)
 
-	radioPlay := seedAudiobook(t, 1, "Die Schatzinsel", 1_140_000, 1_150_000, 1_130_000)
-	reading := seedAudiobook(t, 2, "Die Schatzinsel", 9_600_000, 9_700_000, 9_500_000)
+	radioPlay := seedAudiobook(t, new(uint(1)), new(string("Die Schatzinsel")), 1_140_000, 1_150_000, 1_130_000)
+	reading := seedAudiobook(t, new(uint(2)), new(string("Die Schatzinsel")), 9_600_000, 9_700_000, 9_500_000)
 
 	local := []parser_v2.TrackInfo{
 		{Title: "Teil 1", TrackNumber: 1, RuntimeMS: 1_141_000},
@@ -911,7 +927,8 @@ func TestAudiobookCandidatePassPicksEditionByRuntime(t *testing.T) {
 		t.Fatalf("matches = %+v, want the radio play first", got)
 	}
 
-	for _, m := range got {
+	for gotIndex := range got {
+		m := got[gotIndex]
 		if m.c.ID == 2 && m.fullDist <= got[0].fullDist {
 			t.Errorf(
 				"8-hour reading ranks with or above the radio play: %v vs %v",
@@ -933,7 +950,7 @@ func TestAudiobookCandidatePassPicksEditionByRuntime(t *testing.T) {
 func TestAudiobookCandidatePassCountMismatchTotalMatch(t *testing.T) {
 	useTestDB(t)
 
-	book := seedAudiobook(t, 1, "Die Schatzinsel", 1_140_000, 1_150_000, 1_130_000)
+	book := seedAudiobook(t, new(uint(1)), new(string("Die Schatzinsel")), 1_140_000, 1_150_000, 1_130_000)
 
 	local := []parser_v2.TrackInfo{
 		{Title: "Teil 1", TrackNumber: 1, RuntimeMS: 1_000_000},
@@ -977,8 +994,8 @@ func TestAudiobookCandidatePassSkipsUnverifiable(t *testing.T) {
 	useTestDB(t)
 
 	// No chapters with runtimes and no ASIN: nothing to verify against.
-	bare := seedAudiobook(t, 1, "Die Schatzinsel")
-	wrongTitle := seedAudiobook(t, 2, "Kidnapped", 1_140_000)
+	bare := seedAudiobook(t, new(uint(1)), new(string("Die Schatzinsel")))
+	wrongTitle := seedAudiobook(t, new(uint(2)), new(string("Kidnapped")), 1_140_000)
 
 	local := []parser_v2.TrackInfo{{Title: "Teil 1", TrackNumber: 1, RuntimeMS: 1_141_000}}
 	cfgp := &config.MediaTypeConfig{IsType: config.MediaTypeAudiobook}
@@ -1006,7 +1023,8 @@ func TestAudiobookSearchPairsCoAuthors(t *testing.T) {
 		FolderAlbum: "Good Omens",
 	})
 	want := map[string]bool{"Terry Pratchett": false, "Neil Gaiman": false}
-	for _, p := range pairs {
+	for pairIndex := range pairs {
+		p := pairs[pairIndex]
 		if _, ok := want[p.author]; ok && p.title == "Good Omens" {
 			want[p.author] = true
 		}
@@ -1038,8 +1056,8 @@ func musicMatch(id uint, dist float64, runtime int, tracks ...int64) musicValidM
 		},
 		fullDist: dist,
 	}
-	for _, ms := range tracks {
-		m.matchedTracks = append(m.matchedTracks, parser_v2.TrackInfo{ExpectedRuntimeMS: ms})
+	for msIndex := range tracks {
+		m.matchedTracks = append(m.matchedTracks, parser_v2.TrackInfo{ExpectedRuntimeMS: tracks[msIndex]})
 	}
 
 	return m
@@ -1136,20 +1154,24 @@ func TestApplyAudiobookRecommendation(t *testing.T) {
 func TestSyntheticAlbumsDropExcept(t *testing.T) {
 	useTestDB(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbalbums (id, title) values (1, 'Winner'), (2, 'Loser'), (3, 'Listed meanwhile')",
 		"insert into dbtracks (dbalbum_id, title, disc_number, track_number) values (1, 'a', 1, 1), (2, 'b', 1, 1), (3, 'c', 1, 1)",
+		"insert into dbartists (id) values (1)",
 		"insert into dbalbum_artists (dbalbum_id, dbartist_id) values (1, 1), (2, 1), (3, 1)",
 		"insert into albums (dbalbum_id, listname) values (3, 'Music Library')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	ctx, synthetic := withSyntheticAlbums(context.Background())
-	for _, id := range []uint{1, 2, 3} {
-		noteSyntheticAlbum(ctx, id)
+	idList := []uint{1, 2, 3}
+	for idIndex := range idList {
+		noteSyntheticAlbum(ctx, idList[idIndex])
 	}
 
 	noteSyntheticAlbum(context.Background(), 99) // no collector: ignored
@@ -1160,7 +1182,7 @@ func TestSyntheticAlbumsDropExcept(t *testing.T) {
 		if got := database.Getdatarow[int](
 			false,
 			"select count() from dbalbums where id = ?",
-			id,
+			&id,
 		); got != want {
 			t.Errorf("dbalbum %d rows = %d, want %d", id, got, want)
 		}
@@ -1181,10 +1203,10 @@ func TestRepackedAudiobookTracks(t *testing.T) {
 
 	// 27 files on two discs, read in shuffled order; one file has no title.
 	local := filesOf(27, 29*600_000/27)
-	for i := range local {
-		local[i].DiscNumber = 1 + i/14
-		local[i].TrackNumber = 1 + i%14
-		local[i].Title = "Teil"
+	for localIndex := range local {
+		local[localIndex].DiscNumber = 1 + localIndex/14
+		local[localIndex].TrackNumber = 1 + localIndex%14
+		local[localIndex].Title = "Teil"
 	}
 
 	local[26].Title = ""
@@ -1199,14 +1221,14 @@ func TestRepackedAudiobookTracks(t *testing.T) {
 		t.Fatalf("got %d tracks, want 27", len(got))
 	}
 
-	for i := range got {
-		if got[i].TrackNumber != i+1 || got[i].DiscNumber != 1 {
+	for gotIndex := range got {
+		if got[gotIndex].TrackNumber != gotIndex+1 || got[gotIndex].DiscNumber != 1 {
 			t.Errorf(
 				"track %d numbered %d/%d, want %d/1",
-				i,
-				got[i].TrackNumber,
-				got[i].DiscNumber,
-				i+1,
+				gotIndex,
+				got[gotIndex].TrackNumber,
+				got[gotIndex].DiscNumber,
+				gotIndex+1,
 			)
 		}
 	}
@@ -1244,8 +1266,8 @@ func TestSingleFileAudiobookTrackReleaseChapters(t *testing.T) {
 
 	titles := func(chapters []tags.Chapter) []string {
 		out := make([]string, len(chapters))
-		for i := range chapters {
-			out[i] = chapters[i].Title
+		for chapterIndex := range chapters {
+			out[chapterIndex] = chapters[chapterIndex].Title
 		}
 
 		return out

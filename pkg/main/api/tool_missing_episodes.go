@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
+
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -181,7 +181,8 @@ func missingEpisodesQualityOptions() []string {
 
 	opts = append(opts, "default")
 
-	for _, qc := range quals {
+	for qualIndex := range quals {
+		qc := quals[qualIndex]
 		opts = append(opts, qc.Name)
 	}
 
@@ -195,7 +196,7 @@ const maxMissingEpisodeSearches = 100
 // HandleMissingEpisodes handles missing episodes finder requests.
 func HandleMissingEpisodes(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -237,7 +238,7 @@ func HandleMissingEpisodes(c *gin.Context) {
 
 	seriesLabel := "All series"
 	if serieID > 0 {
-		queryWhere += " AND series.id = ?"
+		queryWhere = logger.JoinStrings(queryWhere, " AND series.id = ?")
 
 		queryArgs = append(queryArgs, serieID)
 
@@ -258,55 +259,58 @@ func HandleMissingEpisodes(c *gin.Context) {
 	}
 
 	if seasonNumber > 0 {
-		queryWhere += " AND dbserie_episodes.season = ?"
+		queryWhere = logger.JoinStrings(queryWhere, " AND dbserie_episodes.season = ?")
 
 		queryArgs = append(queryArgs, strconv.Itoa(seasonNumber))
 	}
 
 	if !includeSpecials {
-		queryWhere += " AND dbserie_episodes.season != '0'"
+		queryWhere = logger.JoinStrings(queryWhere, " AND dbserie_episodes.season != '0'")
 	}
 
 	// first_aired holds Go's time text ("2025-03-14 00:00:00 +0000 UTC"),
 	// which SQLite's DATE() can't parse; its first 10 characters are the date.
 	// Episodes without a known air date (NULL, '' or the zero time) are kept by
 	// both date filters.
-	const unknownAired = "(dbserie_episodes.first_aired IS NULL OR dbserie_episodes.first_aired = '' OR " +
+	const unknownAired = "(COALESCE(dbserie_episodes.first_aired, '') = '' OR " +
 		"dbserie_episodes.first_aired LIKE '0001-01-01%')"
 
 	if onlyAired {
-		queryWhere += " AND (" + unknownAired + " OR substr(dbserie_episodes.first_aired, 1, 10) <= ?)"
+		queryWhere = logger.JoinStrings(queryWhere, " AND ("+unknownAired+" OR substr(dbserie_episodes.first_aired, 1, 10) <= ?)")
 
 		queryArgs = append(queryArgs, time.Now().Format("2006-01-02"))
 	}
 
 	if dateRangeDays > 0 {
-		queryWhere += " AND (" + unknownAired + " OR substr(dbserie_episodes.first_aired, 1, 10) >= ?)"
+		queryWhere = logger.JoinStrings(queryWhere, " AND ("+unknownAired+" OR substr(dbserie_episodes.first_aired, 1, 10) >= ?)")
 
 		queryArgs = append(queryArgs, time.Now().AddDate(0, 0, -dateRangeDays).Format("2006-01-02"))
 	}
 
 	// The form's status select is the series status (continuing/ended/upcoming).
 	if status != "" && status != "all" {
-		queryWhere += " AND dbseries.status LIKE ?"
+		queryWhere = logger.JoinStrings(queryWhere, " AND dbseries.status LIKE ?")
 
 		queryArgs = append(queryArgs, status)
 	}
 
 	missingEpisodes := database.StructscanT[database.SerieEpisode](false, 0,
-		"SELECT serie_episodes.* FROM serie_episodes "+
-			"INNER JOIN series ON series.id = serie_episodes.serie_id "+
-			"INNER JOIN dbseries ON dbseries.id = series.dbserie_id "+
-			"INNER JOIN dbserie_episodes ON dbserie_episodes.id = serie_episodes.dbserie_episode_id "+
-			"WHERE "+queryWhere+
+		logger.JoinStrings(
+			"SELECT serie_episodes.* FROM serie_episodes ",
+			"INNER JOIN series ON series.id = serie_episodes.serie_id ",
+			"INNER JOIN dbseries ON dbseries.id = series.dbserie_id ",
+			"INNER JOIN dbserie_episodes ON dbserie_episodes.id = serie_episodes.dbserie_episode_id ",
+			"WHERE ",
+			queryWhere,
 			" ORDER BY dbseries.seriename, series.listname, CAST(dbserie_episodes.season AS INTEGER), CAST(dbserie_episodes.episode AS INTEGER)",
+		),
 		queryArgs...)
 
 	totalMissing := len(missingEpisodes)
 
 	seriesMap := make(map[uint]bool)
-	for i := range missingEpisodes {
-		seriesMap[missingEpisodes[i].SerieID] = true
+	for missingEpisodeIndex2 := range missingEpisodes {
+		seriesMap[missingEpisodes[missingEpisodeIndex2].SerieID] = true
 	}
 
 	seriesScanned := len(seriesMap)
@@ -317,14 +321,14 @@ func HandleMissingEpisodes(c *gin.Context) {
 		toSearch := make([]database.SerieEpisode, 0, min(totalMissing, maxMissingEpisodeSearches))
 		ignored := 0
 
-		for i := range missingEpisodes {
-			if missingEpisodes[i].DontSearch {
+		for missingEpisodeIndex3 := range missingEpisodes {
+			if missingEpisodes[missingEpisodeIndex3].DontSearch {
 				ignored++
 				continue
 			}
 
 			if len(toSearch) < maxMissingEpisodeSearches {
-				toSearch = append(toSearch, missingEpisodes[i])
+				toSearch = append(toSearch, missingEpisodes[missingEpisodeIndex3])
 			}
 		}
 
@@ -337,7 +341,7 @@ func HandleMissingEpisodes(c *gin.Context) {
 			jobEpisodes := toSearch
 
 			err := worker.Dispatch(
-				"missing_episodes_search_"+strconv.FormatInt(time.Now().UnixNano(), 10),
+				logger.JoinStrings("missing_episodes_search_", strconv.FormatInt(time.Now().UnixNano(), 10)),
 				func(_ uint32, ctx context.Context) error {
 					res := triggerEpisodeDownloads(ctx, jobEpisodes, profile)
 					logger.Logtype("info", 0).
@@ -354,7 +358,7 @@ func HandleMissingEpisodes(c *gin.Context) {
 			if err != nil {
 				c.String(
 					http.StatusOK,
-					renderAlert("Failed to queue episode searches: "+err.Error(), "danger"),
+					renderAlert(logger.JoinStrings("Failed to queue episode searches: ", err.Error()), "danger"),
 				)
 
 				return
@@ -365,19 +369,19 @@ func HandleMissingEpisodes(c *gin.Context) {
 				len(toSearch),
 			)
 			if eligible > len(toSearch) {
-				downloadNote += fmt.Sprintf(
+				downloadNote = logger.JoinStrings(downloadNote, fmt.Sprintf(
 					" - capped at %d of %d eligible, run again for the rest",
 					maxMissingEpisodeSearches,
 					eligible,
-				)
+				))
 			}
 		}
 
 		if ignored > 0 {
-			downloadNote += fmt.Sprintf(
+			downloadNote = logger.JoinStrings(downloadNote, fmt.Sprintf(
 				"; %d episodes with searching disabled were not searched",
 				ignored,
-			)
+			))
 		}
 	}
 
@@ -452,11 +456,11 @@ func HandleMissingEpisodes(c *gin.Context) {
 				// Show first 5 missing episodes
 				len(missingEpisodes), 5)
 
-			for i := range limit {
+			for limitIndex := range limit {
 				// Get episode details from database
 				episodeDetails := database.StructscanT[database.DbserieEpisode](false, 1,
 					"SELECT season, episode, title FROM dbserie_episodes WHERE id = ?",
-					&missingEpisodes[i].DbserieEpisodeID)
+					&missingEpisodes[limitIndex].DbserieEpisodeID)
 
 				if len(episodeDetails) <= 0 {
 					continue
@@ -466,7 +470,7 @@ func HandleMissingEpisodes(c *gin.Context) {
 
 				episodeTitle := fmt.Sprintf("S%02sE%02s", ep.Season, ep.Episode)
 				if ep.Title != "" {
-					episodeTitle += " - " + ep.Title
+					episodeTitle = logger.JoinStrings(episodeTitle, " - ", ep.Title)
 				}
 
 				sampleEpisodes = append(sampleEpisodes, episodeTitle)
@@ -477,7 +481,7 @@ func HandleMissingEpisodes(c *gin.Context) {
 					results,
 					html.Tr(
 						html.Td(gomponents.Text("Sample Missing:")),
-						html.Td(gomponents.Text(strings.Join(sampleEpisodes, ", "))),
+						html.Td(gomponents.Text(logger.JoinStringsSep(sampleEpisodes, ", "))),
 					),
 				)
 			}
@@ -515,7 +519,8 @@ func HandleMissingEpisodes(c *gin.Context) {
 		// Create a comprehensive datatable for all missing episodes
 		tableRows := make([]gomponents.Node, 0)
 
-		for _, episode := range missingEpisodes {
+		for missingEpisodeIndex := range missingEpisodes {
+			episode := missingEpisodes[missingEpisodeIndex]
 			// Get episode details and series name
 			episodeDetails := database.StructscanT[database.DbserieEpisode](false, 1,
 				"SELECT season, episode, title FROM dbserie_episodes WHERE id = ?",
@@ -554,7 +559,7 @@ func HandleMissingEpisodes(c *gin.Context) {
 			html.Class(alertClass),
 			html.Div(
 				html.Class("card-header border-0"),
-				html.Style("background: var(--bs-"+func() string {
+				html.Style(logger.JoinStrings("background: var(--bs-", func() string {
 					if totalMissing == 0 {
 						return "success"
 					} else if totalMissing > 20 {
@@ -562,10 +567,10 @@ func HandleMissingEpisodes(c *gin.Context) {
 					}
 
 					return "info"
-				}()+"-bg-subtle);"),
+				}(), "-bg-subtle);")),
 				html.Div(
 					html.Class("d-flex align-items-center"),
-					html.Span(html.Class("badge "+func() string {
+					html.Span(html.Class(logger.JoinStrings("badge ", func() string {
 						if totalMissing == 0 {
 							return "bg-success"
 						} else if totalMissing > 20 {
@@ -573,8 +578,8 @@ func HandleMissingEpisodes(c *gin.Context) {
 						}
 
 						return "bg-info"
-					}()+" me-3"), html.I(html.Class("fas fa-search me-1")), gomponents.Text("Search")),
-					html.H5(html.Class("card-title mb-0 "+func() string {
+					}(), " me-3")), html.I(html.Class("fas fa-search me-1")), gomponents.Text("Search")),
+					html.H5(html.Class(logger.JoinStrings("card-title mb-0 ", func() string {
 						if totalMissing == 0 {
 							return "text-success"
 						} else if totalMissing > 20 {
@@ -582,7 +587,7 @@ func HandleMissingEpisodes(c *gin.Context) {
 						}
 
 						return "text-info"
-					}()+" fw-bold"), gomponents.Text(message)),
+					}(), " fw-bold")), gomponents.Text(message)),
 				),
 			),
 			html.Div(
@@ -643,7 +648,7 @@ func HandleMissingEpisodes(c *gin.Context) {
 			html.Class(alertClass),
 			html.Div(
 				html.Class("card-header border-0"),
-				html.Style("background: var(--bs-"+func() string {
+				html.Style(logger.JoinStrings("background: var(--bs-", func() string {
 					if totalMissing == 0 {
 						return "success"
 					} else if totalMissing > 20 {
@@ -651,10 +656,10 @@ func HandleMissingEpisodes(c *gin.Context) {
 					}
 
 					return "info"
-				}()+"-bg-subtle);"),
+				}(), "-bg-subtle);")),
 				html.Div(
 					html.Class("d-flex align-items-center"),
-					html.Span(html.Class("badge "+func() string {
+					html.Span(html.Class(logger.JoinStrings("badge ", func() string {
 						if totalMissing == 0 {
 							return "bg-success"
 						} else if totalMissing > 20 {
@@ -662,8 +667,8 @@ func HandleMissingEpisodes(c *gin.Context) {
 						}
 
 						return "bg-info"
-					}()+" me-3"), html.I(html.Class("fas fa-search me-1")), gomponents.Text("Search")),
-					html.H5(html.Class("card-title mb-0 "+func() string {
+					}(), " me-3")), html.I(html.Class("fas fa-search me-1")), gomponents.Text("Search")),
+					html.H5(html.Class(logger.JoinStrings("card-title mb-0 ", func() string {
 						if totalMissing == 0 {
 							return "text-success"
 						} else if totalMissing > 20 {
@@ -671,7 +676,7 @@ func HandleMissingEpisodes(c *gin.Context) {
 						}
 
 						return "text-info"
-					}()+" fw-bold"), gomponents.Text(message)),
+					}(), " fw-bold")), gomponents.Text(message)),
 				),
 			),
 			html.Div(

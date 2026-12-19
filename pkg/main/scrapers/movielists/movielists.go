@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/sitethrottle"
 	"github.com/goccy/go-json"
 )
@@ -139,7 +140,9 @@ func ldItems(raw json.RawMessage, out *[]ldMovie) {
 		return
 	}
 
-	for _, it := range items {
+	its := items
+	for itIndex := range its {
+		it := its[itIndex]
 		var m ldMovie
 
 		if json.Unmarshal(it, &m) == nil && m.Type == "Movie" && m.Name != "" {
@@ -158,7 +161,7 @@ func ldItems(raw json.RawMessage, out *[]ldMovie) {
 // cleanTitle unescapes a title and normalizes its spaces (sites use
 // non-breaking ones), so it compares equal to the IMDb title.
 func cleanTitle(s string) string {
-	return strings.Join(strings.Fields(html.UnescapeString(s)), " ")
+	return logger.JoinStringsSep(strings.Fields(html.UnescapeString(s)), " ")
 }
 
 func year(s string) int {
@@ -175,10 +178,11 @@ func year(s string) int {
 func ParseRottenTomatoes(page string) []Movie {
 	var out []Movie
 
-	for _, m := range reLDJSON.FindAllStringSubmatch(page, -1) {
+	mList := reLDJSON.FindAllStringSubmatch(page, -1)
+	for mIndex := range mList {
 		var list ldList
 
-		if json.Unmarshal([]byte(m[1]), &list) != nil || list.Type != "ItemList" {
+		if json.Unmarshal([]byte(mList[mIndex][1]), &list) != nil || list.Type != "ItemList" {
 			continue
 		}
 
@@ -186,7 +190,9 @@ func ParseRottenTomatoes(page string) []Movie {
 
 		ldItems(list.ItemListElement, &items)
 
-		for _, it := range items {
+		its := items
+		for itIndex := range its {
+			it := its[itIndex]
 			mv := Movie{Title: cleanTitle(it.Name), Year: year(it.DateCreated)}
 			if same, ok := it.SameAs.(string); ok {
 				if id := reImdbLink.FindStringSubmatch(same); id != nil {
@@ -202,10 +208,11 @@ func ParseRottenTomatoes(page string) []Movie {
 		return out
 	}
 
-	for _, m := range reRTEditorial.FindAllStringSubmatch(page, -1) {
-		y, _ := strconv.Atoi(m[2])
+	mList2 := reRTEditorial.FindAllStringSubmatch(page, -1)
+	for mIndex2 := range mList2 {
+		y, _ := strconv.Atoi(mList2[mIndex2][2])
 
-		out = append(out, Movie{Title: cleanTitle(m[1]), Year: y})
+		out = append(out, Movie{Title: cleanTitle(mList2[mIndex2][1]), Year: y})
 	}
 
 	return out
@@ -219,7 +226,7 @@ func (c *Client) Letterboxd(ctx context.Context, listURL string, maxPages int) (
 		maxPages = 50
 	}
 
-	base := strings.TrimRight(strings.SplitN(listURL, "?", 2)[0], "/") + "/"
+	base := logger.JoinStrings(strings.TrimRight(strings.SplitN(listURL, "?", 2)[0], "/"), "/")
 
 	base = regexp.MustCompile(`page/\d+/$`).ReplaceAllString(base, "")
 
@@ -231,7 +238,7 @@ func (c *Client) Letterboxd(ctx context.Context, listURL string, maxPages int) (
 	for p := 1; p <= maxPages; p++ {
 		pageURL := base
 		if p > 1 {
-			pageURL += "page/" + strconv.Itoa(p) + "/"
+			pageURL = logger.JoinStrings(pageURL, "page/", strconv.Itoa(p), "/")
 		}
 
 		page, status, err := c.get(ctx, pageURL)
@@ -247,8 +254,9 @@ func (c *Client) Letterboxd(ctx context.Context, listURL string, maxPages int) (
 
 		added := 0
 
-		for _, m := range movies {
-			key := m.Title + "|" + strconv.Itoa(m.Year)
+		for movyIndex := range movies {
+			m := movies[movyIndex]
+			key := logger.JoinStrings(m.Title, "|", strconv.Itoa(m.Year))
 			if seen[key] {
 				continue
 			}
@@ -282,9 +290,12 @@ func ParseLetterboxd(page string) []Movie {
 		items = []string{"", page}
 	}
 
-	for _, item := range items[1:] {
-		for _, m := range reLBItem.FindAllStringSubmatch(item, -1) {
-			name := cleanTitle(m[1])
+	values := items[1:]
+	for valueIndex := range values {
+		item := values[valueIndex]
+		mList := reLBItem.FindAllStringSubmatch(item, -1)
+		for mIndex := range mList {
+			name := cleanTitle(mList[mIndex][1])
 
 			mv := Movie{Title: name}
 			if ny := reNameYear.FindStringSubmatch(name); ny != nil {

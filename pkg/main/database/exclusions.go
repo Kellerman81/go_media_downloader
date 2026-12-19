@@ -1,6 +1,10 @@
 package database
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+)
 
 // ImportExclusion is a title the list imports of a media group don't add
 // again (import_exclusions).
@@ -70,15 +74,21 @@ var exclusionTables = map[string]struct{ table, expr, title, year, entries, entr
 
 // AddImportExclusion keeps the list imports of mediaGroup from adding the
 // metadata row dbID of kind again.
-func AddImportExclusion(kind, mediaGroup string, dbID *uint, title string) error {
-	ext, ok := exclusionTables[kind]
+func AddImportExclusion(kind, mediaGroup *string, dbID *uint, title *string) error {
+	ext, ok := exclusionTables[*kind]
 	if !ok {
 		return ErrUserInvalid
 	}
 
 	return ExecNErr(
-		"INSERT OR IGNORE INTO import_exclusions (kind, media_group, db_id, ext_id, title) "+
-			"SELECT ?, ?, id, "+ext.expr+", ? FROM "+ext.table+" WHERE id = ?",
+		logger.JoinStrings(
+			"INSERT OR IGNORE INTO import_exclusions (kind, media_group, db_id, ext_id, title) ",
+			"SELECT ?, ?, id, ",
+			ext.expr,
+			", ? FROM ",
+			ext.table,
+			" WHERE id = ?",
+		),
 		kind,
 		mediaGroup,
 		title,
@@ -88,16 +98,22 @@ func AddImportExclusion(kind, mediaGroup string, dbID *uint, title string) error
 
 // ImportExcluded reports whether the list imports of mediaGroup must not
 // add the metadata row dbID of kind (by the row or its external id).
-func ImportExcluded(kind, mediaGroup string, dbID *uint) bool {
-	ext, ok := exclusionTables[kind]
+func ImportExcluded(kind, mediaGroup *string, dbID *uint) bool {
+	ext, ok := exclusionTables[*kind]
 	if !ok || dbID == nil || *dbID == 0 {
 		return false
 	}
 
 	return Getdatarow[bool](
 		false,
-		"SELECT EXISTS(SELECT 1 FROM import_exclusions WHERE kind = ? AND media_group = ? COLLATE NOCASE "+
-			"AND (db_id = ? OR (ext_id <> '' AND ext_id = (SELECT "+ext.expr+" FROM "+ext.table+" WHERE id = ?))))",
+		logger.JoinStrings(
+			"SELECT EXISTS(SELECT 1 FROM import_exclusions WHERE kind = ? AND media_group = ? COLLATE NOCASE ",
+			"AND (db_id = ? OR (ext_id <> '' AND ext_id = (SELECT ",
+			ext.expr,
+			" FROM ",
+			ext.table,
+			" WHERE id = ?))))",
+		),
 		kind,
 		mediaGroup,
 		dbID,
@@ -133,12 +149,12 @@ type ExclusionCandidate struct {
 // external id (whole), for excluding them from mediaGroup, whose lists are
 // lists. Exact titles come first.
 func SearchExclusionCandidates(
-	kind, mediaGroup string,
+	kind, mediaGroup *string,
 	lists []string,
 	search string,
 	limit int,
 ) []ExclusionCandidate {
-	ext, ok := exclusionTables[kind]
+	ext, ok := exclusionTables[*kind]
 
 	search = strings.TrimSpace(search)
 
@@ -148,31 +164,48 @@ func SearchExclusionCandidates(
 
 	listed := "0"
 	if len(lists) > 0 {
-		listed = "EXISTS(SELECT 1 FROM " + ext.entries + " e WHERE e." + ext.entryFK + " = d.id AND e.listname COLLATE NOCASE IN (?" +
-			strings.Repeat(
-				",?",
-				len(lists)-1,
-			) + "))"
+		listed = logger.JoinStrings("EXISTS(SELECT 1 FROM ", ext.entries, " e WHERE e.", ext.entryFK, " = d.id AND e.listname COLLATE NOCASE IN (?", strings.Repeat(
+			",?",
+			len(lists)-1,
+		), "))")
 	}
 
 	// The rows are found and cut to limit first; only those are checked
 	// against the exclusions and lists (a short search matches thousands).
 	args := []any{kind, mediaGroup}
-	for _, l := range lists {
+	for listIndex := range lists {
+		l := lists[listIndex]
 		args = append(args, l)
 	}
 
-	args = append(args, search, "%"+search+"%", search, limit)
+	args = append(args, search, logger.JoinStrings("%", search, "%"), search, limit)
 
 	return StructscanT[ExclusionCandidate](
 		false,
 		uint(max(limit, 0)),
-		"SELECT d.id, d.title, d.year, d.ext_id, "+
-			"EXISTS(SELECT 1 FROM import_exclusions x WHERE x.kind = ? AND x.media_group = ? COLLATE NOCASE "+
-			"AND (x.db_id = d.id OR (d.ext_id <> '' AND x.ext_id = d.ext_id))) AS excluded, "+listed+" AS listed "+
-			"FROM (SELECT id, COALESCE("+ext.title+", '') AS title, "+ext.year+" AS year, "+ext.expr+" AS ext_id, "+
-			ext.title+" = ? COLLATE NOCASE AS exact FROM "+ext.table+" WHERE "+ext.title+" LIKE ? OR "+ext.expr+" = ? "+
+		logger.JoinStrings(
+			"SELECT d.id, d.title, d.year, d.ext_id, ",
+			"EXISTS(SELECT 1 FROM import_exclusions x WHERE x.kind = ? AND x.media_group = ? COLLATE NOCASE ",
+			"AND (x.db_id = d.id OR (d.ext_id <> '' AND x.ext_id = d.ext_id))) AS excluded, ",
+			listed,
+			" AS listed ",
+			"FROM (SELECT id, COALESCE(",
+			ext.title,
+			", '') AS title, ",
+			ext.year,
+			" AS year, ",
+			ext.expr,
+			" AS ext_id, ",
+			ext.title,
+			" = ? COLLATE NOCASE AS exact FROM ",
+			ext.table,
+			" WHERE ",
+			ext.title,
+			" LIKE ? OR ",
+			ext.expr,
+			" = ? ",
 			"ORDER BY exact DESC, title COLLATE NOCASE, id LIMIT ?) d ORDER BY d.exact DESC, d.title COLLATE NOCASE, d.id",
+		),
 		args...)
 }
 
@@ -187,7 +220,7 @@ func ExclusionTitle(kind string, dbID *uint) (title string, ok bool) {
 	rows := GetrowsN[string](
 		false,
 		1,
-		"SELECT COALESCE("+ext.title+", '') FROM "+ext.table+" WHERE id = ?",
+		logger.JoinStrings("SELECT COALESCE(", ext.title, ", '') FROM ", ext.table, " WHERE id = ?"),
 		dbID,
 	)
 	if len(rows) == 0 {

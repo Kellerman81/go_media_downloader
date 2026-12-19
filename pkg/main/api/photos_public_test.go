@@ -37,7 +37,7 @@ func TestPublicPhotos(t *testing.T) {
 	publicCommentLimit.hits = make(map[string][]time.Time)
 	publicLikeLimit.hits = make(map[string][]time.Time)
 
-	for _, q := range []string{
+	items := []string{
 		`insert into pictures (media_group, location, folder, file_size, file_mtime, taken_at, latitude, longitude) values
 		('Bilder', '/data/Bilder/Urlaub/a.jpg', 'Urlaub', 1, 1, '2025-07-10 09:00:00', 45.7, 10.8),
 		('Bilder', '/data/Bilder/Urlaub/b.jpg', 'Urlaub', 1, 1, '2025-07-12 10:00:00', null, null),
@@ -46,23 +46,36 @@ func TestPublicPhotos(t *testing.T) {
 		"insert into users (username, password_hash, role, media_groups, features) values ('bob', 'x', 'user', 'picture_Bilder', '')",
 		"insert into users (username, password_hash, role, media_groups, features) values ('tiger', 'x', 'user', '', 'share')",
 		"insert into account_shares (username, media_group, kind, value) values ('tiger', 'picture_Bilder', 'folder', '/data/Bilder/Urlaub')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	pid := func(name string) uint {
-		return database.Getdatarow[uint](false, "select id from pictures where location like ?", "%/"+name)
+		return database.Getdatarow[uint](
+			false,
+			"select id from pictures where location like ?",
+			"%/"+name,
+		)
 	}
 
 	album := func(owner, visibility string, ids ...uint) string {
-		id, err := database.AddPictureAlbum(&database.PictureAlbum{MediaGroup: "Bilder", Username: owner, Name: owner + " " + visibility, Visibility: visibility})
+		id, err := database.AddPictureAlbum(
+			&database.PictureAlbum{
+				MediaGroup: "Bilder",
+				Username:   owner,
+				Name:       owner + " " + visibility,
+				Visibility: visibility,
+			},
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		database.AddPictureAlbumItems(id, ids)
+		database.AddPictureAlbumItems(&id, ids)
 
 		return strconv.FormatUint(uint64(id), 10)
 	}
@@ -104,7 +117,9 @@ func TestPublicPhotos(t *testing.T) {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 
-		for _, ck := range w.Result().Cookies() {
+		cks := w.Result().Cookies()
+		for ckIndex := range cks {
+			ck := cks[ckIndex]
 			if ck.Name == publicVisitorCookie {
 				visitor = ck.Value
 			}
@@ -118,13 +133,17 @@ func TestPublicPhotos(t *testing.T) {
 
 	base := func(album string) string { return "/public/photos/album/" + album }
 	thumb := func(album, name string) int {
-		code, _ := do(http.MethodGet, base(album)+"/thumb/"+strconv.FormatUint(uint64(pid(name)), 10), nil)
+		code, _ := do(
+			http.MethodGet,
+			base(album)+"/thumb/"+strconv.FormatUint(uint64(pid(name)), 10),
+			nil,
+		)
 		return code
 	}
 
 	// Who sees what: the owner's share (tiger: Urlaub only), nothing of
 	// an owner without the share right or of a group album.
-	for _, c := range []struct {
+	values := []struct {
 		album, name string
 		want        int
 	}{
@@ -133,7 +152,9 @@ func TestPublicPhotos(t *testing.T) {
 		{tigerPub, "c.jpg", http.StatusNotFound},
 		{bobPub, "a.jpg", http.StatusNotFound},
 		{annaGroup, "a.jpg", http.StatusNotFound},
-	} {
+	}
+	for valueIndex := range values {
+		c := values[valueIndex]
 		if got := thumb(c.album, c.name); got != c.want {
 			t.Errorf("album %s picture %s: %d, want %d", c.album, c.name, got, c.want)
 		}
@@ -144,7 +165,7 @@ func TestPublicPhotos(t *testing.T) {
 	}
 
 	// Hidden by an admin: gone from the public pages only.
-	_ = database.SetPicturePublicHidden(pid("b.jpg"), true, "admin")
+	_ = database.SetPicturePublicHidden(new(pid("b.jpg")), true, new("admin"))
 
 	if got := thumb(annaPub, "b.jpg"); got != http.StatusNotFound {
 		t.Errorf("hidden picture: %d", got)
@@ -162,7 +183,9 @@ func TestPublicPhotos(t *testing.T) {
 		t.Fatalf("info: %d", code)
 	}
 
-	for _, k := range []string{"lat", "lon", "folder", "path"} {
+	entries := []string{"lat", "lon", "folder", "path"}
+	for entryIndex := range entries {
+		k := entries[entryIndex]
 		if _, ok := info[k]; ok {
 			t.Errorf("info has %s", k)
 		}
@@ -172,19 +195,38 @@ func TestPublicPhotos(t *testing.T) {
 
 	// Likes and dislikes: one vote per visitor, the same again takes it
 	// back; a forged token is refused.
-	if code, d := do(http.MethodPost, base(annaPub)+"/vote/"+a, url.Values{"value": {"1"}, "token": {token}}); code != http.StatusOK || d["vote"] != 1.0 || d["likes"] != 1.0 {
+	if code, d := do(
+		http.MethodPost,
+		base(annaPub)+"/vote/"+a,
+		url.Values{"value": {"1"}, "token": {token}},
+	); code != http.StatusOK || d["vote"] != 1.0 ||
+		d["likes"] != 1.0 {
 		t.Errorf("like: %d %v", code, d)
 	}
 
-	if code, d := do(http.MethodPost, base(annaPub)+"/vote/"+a, url.Values{"value": {"-1"}, "token": {token}}); code != http.StatusOK || d["vote"] != -1.0 || d["likes"] != 0.0 || d["dislikes"] != 1.0 {
+	if code, d := do(
+		http.MethodPost,
+		base(annaPub)+"/vote/"+a,
+		url.Values{"value": {"-1"}, "token": {token}},
+	); code != http.StatusOK || d["vote"] != -1.0 || d["likes"] != 0.0 ||
+		d["dislikes"] != 1.0 {
 		t.Errorf("dislike: %d %v", code, d)
 	}
 
-	if code, d := do(http.MethodPost, base(annaPub)+"/vote/"+a, url.Values{"value": {"-1"}, "token": {token}}); code != http.StatusOK || d["vote"] != 0.0 || d["dislikes"] != 0.0 {
+	if code, d := do(
+		http.MethodPost,
+		base(annaPub)+"/vote/"+a,
+		url.Values{"value": {"-1"}, "token": {token}},
+	); code != http.StatusOK || d["vote"] != 0.0 ||
+		d["dislikes"] != 0.0 {
 		t.Errorf("take back: %d %v", code, d)
 	}
 
-	if code, _ := do(http.MethodPost, base(annaPub)+"/vote/"+a, url.Values{"value": {"1"}, "token": {"1." + strings.Repeat("0", 32)}}); code != http.StatusBadRequest {
+	if code, _ := do(
+		http.MethodPost,
+		base(annaPub)+"/vote/"+a,
+		url.Values{"value": {"1"}, "token": {"1." + strings.Repeat("0", 32)}},
+	); code != http.StatusBadRequest {
 		t.Errorf("forged token: %d", code)
 	}
 
@@ -198,7 +240,7 @@ func TestPublicPhotos(t *testing.T) {
 
 	old := publicToken(visitor, time.Now().Add(-time.Minute))
 
-	for _, c := range []struct {
+	items2 := []struct {
 		tok, name, text, website string
 		want                     int
 	}{
@@ -207,14 +249,17 @@ func TestPublicPhotos(t *testing.T) {
 		{old, "Eva", "see http://a.example https://b.example www.c.example", "", http.StatusBadRequest},
 		{old, "", "no name", "", http.StatusBadRequest},
 		{old, "Eva", "Wonderful <b>light</b>", "", http.StatusOK},
-	} {
+	}
+	for items2Index := range items2 {
+		c := items2[items2Index]
 		if got := comment(c.tok, c.name, c.text, c.website); got != c.want {
 			t.Errorf("comment %q: %d, want %d", c.text, got, c.want)
 		}
 	}
 
-	comments := database.PictureCommentsOf(pid("a.jpg"))
-	if len(comments) != 1 || comments[0].Text != "Wonderful <b>light</b>" || comments[0].Name != "Eva" {
+	comments := database.PictureCommentsOf(new(pid("a.jpg")))
+	if len(comments) != 1 || comments[0].Text != "Wonderful <b>light</b>" ||
+		comments[0].Name != "Eva" {
 		t.Fatalf("stored comments: %+v", comments)
 	}
 
@@ -229,21 +274,42 @@ func TestPublicPhotos(t *testing.T) {
 	// Moderation: admins only.
 	mod := func(acc *userAccess, id uint, action string) int {
 		mr := gin.New()
-		mr.POST("/comments/:id/:action", func(c *gin.Context) { setClientSession(c, acc) }, HandlePhotoCommentAction)
+		mr.POST(
+			"/comments/:id/:action",
+			func(c *gin.Context) { setClientSession(c, acc) },
+			HandlePhotoCommentAction,
+		)
 
 		w := httptest.NewRecorder()
-		mr.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/comments/"+strconv.FormatUint(uint64(id), 10)+"/"+action, nil))
+		mr.ServeHTTP(
+			w,
+			httptest.NewRequest(
+				http.MethodPost,
+				"/comments/"+strconv.FormatUint(uint64(id), 10)+"/"+action,
+				nil,
+			),
+		)
 
 		return w.Code
 	}
 
-	anna := &userAccess{Name: "anna", Role: database.RoleUser, Groups: []string{"picture_Bilder"}, Features: []string{database.FeatureShare}}
+	anna := &userAccess{
+		Name:     "anna",
+		Role:     database.RoleUser,
+		Groups:   []string{"picture_Bilder"},
+		Features: []string{database.FeatureShare},
+	}
 
 	if got := mod(anna, comments[0].ID, "delete"); got != http.StatusBadRequest {
 		t.Errorf("delete by a user: %d", got)
 	}
 
-	if got := mod(adminAccess, comments[0].ID, "hide"); got != http.StatusOK || !database.PicturePublicIsHidden(pid("a.jpg")) {
+	if got := mod(
+		adminAccess,
+		comments[0].ID,
+		"hide",
+	); got != http.StatusOK ||
+		!database.PicturePublicIsHidden(new(pid("a.jpg"))) {
 		t.Errorf("hide: %d", got)
 	}
 
@@ -252,17 +318,23 @@ func TestPublicPhotos(t *testing.T) {
 	}
 
 	// A deleted picture takes its likes and comments along.
-	database.VotePicture(pid("c.jpg"), visitor, 1)
-	_ = database.AddPictureComment(&database.PictureComment{PictureID: pid("c.jpg"), Name: "x", Text: "y"})
+	database.VotePicture(new(pid("c.jpg")), &visitor, new(1))
+	_ = database.AddPictureComment(
+		&database.PictureComment{PictureID: pid("c.jpg"), Name: "x", Text: "y"},
+	)
 	database.DeletePictures([]uint{pid("c.jpg")})
 
-	if n := database.Getdatarow[int](false, "select (select count(*) from picture_likes) + (select count(*) from picture_comments where name = 'x')"); n != 0 {
+	if n := database.Getdatarow[int](
+		false,
+		"select (select count(*) from picture_likes) + (select count(*) from picture_comments where name = 'x')",
+	); n != 0 {
 		t.Errorf("left after delete: %d", n)
 	}
 
 	// Who may set public: those who share, only with photo_public.
 	bob := &userAccess{Name: "bob", Role: database.RoleUser, Groups: []string{"picture_Bilder"}}
-	if albumVisibility(anna, "public") != database.AlbumPublic || albumVisibility(bob, "public") != database.AlbumGroup {
+	if albumVisibility(anna, "public") != database.AlbumPublic ||
+		albumVisibility(bob, "public") != database.AlbumGroup {
 		t.Error("albumVisibility with photo_public on")
 	}
 
@@ -289,9 +361,9 @@ func TestPublicVoteAllowed(t *testing.T) {
 		publicVoteLimit.hits = make(map[string][]time.Time)
 	})
 
-	for i := range publicVoteLimit.max {
+	for maxIndex := range publicVoteLimit.max {
 		if !publicVoteAllowed("198.51.100.7", 1) {
-			t.Fatalf("vote %d refused", i+1)
+			t.Fatalf("vote %d refused", maxIndex+1)
 		}
 	}
 

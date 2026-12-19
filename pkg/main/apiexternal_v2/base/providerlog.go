@@ -24,7 +24,9 @@ func init() {
 			"lastfm lyrics musicbrainz omdb openlibrary opensubtitles screenscraper theaudiodb thegamesdb " +
 			"theporndb tmdb trakt tvdb tvmaze",
 	} {
-		for _, name := range strings.Fields(names) {
+		items := strings.Fields(names)
+		for itemIndex := range items {
+			name := items[itemIndex]
 			providerPackageKinds[name] = kind
 		}
 	}
@@ -55,7 +57,12 @@ func callerProviderKind() string {
 
 // logProviderRequest writes a sent request to the provider log of the
 // client's kind.
-func (bc *BaseClient) logProviderRequest(method, safeURL string, resp *http.Response, err error, took time.Duration) {
+func (bc *BaseClient) logProviderRequest(
+	method, safeURL string,
+	resp *http.Response,
+	err error,
+	took time.Duration,
+) {
 	status, level := 0, "info"
 	if resp != nil {
 		status = resp.StatusCode

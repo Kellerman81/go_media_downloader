@@ -110,9 +110,20 @@ var dupKinds = []dupKind{
 		Type:  "album",
 		Label: t("Music"),
 		Modes: []dupMode{
-			{"title", t("Same track"), "CASE WHEN f.dbtrack_id > 0 THEN CAST(f.dbtrack_id AS TEXT) END", false, false},
-			{"recording", t("Same recording (MusicBrainz, AcoustID)"),
-				"COALESCE(NULLIF(t.musicbrainz_recording_id, ''), NULLIF(f.acoustid, ''), NULLIF(t.acoustid, ''))", false, false},
+			{
+				"title",
+				t("Same track"),
+				"CASE WHEN f.dbtrack_id > 0 THEN CAST(f.dbtrack_id AS TEXT) END",
+				false,
+				false,
+			},
+			{
+				"recording",
+				t("Same recording (MusicBrainz, AcoustID)"),
+				"COALESCE(NULLIF(t.musicbrainz_recording_id, ''), NULLIF(f.acoustid, ''), NULLIF(t.acoustid, ''))",
+				false,
+				false,
+			},
 			{"content", t("Identical content"), dupSizeKey, true, false},
 		},
 		Select: `f.id, f.album_id AS entry, COALESCE(NULLIF(t.title, ''), f.filename) || ' (' || COALESCE(da.title, '') || ')' AS title,
@@ -121,7 +132,7 @@ var dupKinds = []dupKind{
 			upper(COALESCE(NULLIF(f.format, ''), f.extension, '')) AS codec,
 			CASE WHEN COALESCE(f.sample_rate, 0) > 0 THEN printf('%.1f kHz', f.sample_rate / 1000.0) ELSE '' END ||
 			CASE WHEN COALESCE(f.bit_depth, 0) > 0 THEN ' / ' || f.bit_depth || ' bit' ELSE '' END AS extra,
-			COALESCE(f.bit_depth, 0) * 1000000 + COALESCE(f.sample_rate, 0) AS rank, f.dbalbum_id AS cover_id, 0 AS mtime`,
+			COALESCE(f.bit_depth, 0) * 1000000 + COALESCE(f.sample_rate, 0) AS rank, COALESCE(f.dbalbum_id, 0) AS cover_id, 0 AS mtime`,
 		From: `album_files f INNER JOIN albums e ON e.id = f.album_id LEFT JOIN dbtracks t ON t.id = f.dbtrack_id
 			LEFT JOIN dbalbums da ON da.id = f.dbalbum_id`,
 		Group: "e.listname IN (SELECT value FROM json_each(?))",
@@ -131,10 +142,19 @@ var dupKinds = []dupKind{
 		Label: t("Photos"),
 		Modes: []dupMode{
 			{"content", t("Identical content"), dupSizeKey, true, false},
-			{"shot", t("Same shot (time, camera, size)"),
+			{
+				"shot",
+				t("Same shot (time, camera, size)"),
 				"CASE WHEN f.taken_at IS NOT NULL AND f.taken_at <> '' AND f.taken_source = 'exif' " +
-					"THEN f.taken_at || '|' || COALESCE(f.camera, '') || '|' || MAX(f.width, f.height) || 'x' || MIN(f.width, f.height) END", false, false},
-			{Name: "similar", Label: t("Similar pictures (resized or re-saved copies)"), Similar: true},
+					"THEN f.taken_at || '|' || COALESCE(f.camera, '') || '|' || MAX(f.width, f.height) || 'x' || MIN(f.width, f.height) END",
+				false,
+				false,
+			},
+			{
+				Name:    "similar",
+				Label:   t("Similar pictures (resized or re-saved copies)"),
+				Similar: true,
+			},
 		},
 		Select: `f.id, 0 AS entry, f.folder AS title, f.location, f.media_group AS listname, COALESCE(f.file_size, 0) AS size,
 			0 AS seconds, COALESCE(f.width, 0) AS width, COALESCE(f.height, 0) AS height, 0 AS bitrate,
@@ -146,17 +166,17 @@ var dupKinds = []dupKind{
 }
 
 func init() {
-	for i := range dupKinds {
-		if dupKinds[i].Type != "photo" {
-			dupKinds[i].Lib = libKindByType(dupKinds[i].Type)
+	for dupKindIndex := range dupKinds {
+		if dupKinds[dupKindIndex].Type != "photo" {
+			dupKinds[dupKindIndex].Lib = libKindByType(dupKinds[dupKindIndex].Type)
 		}
 	}
 }
 
 func dupKindOf(name string) *dupKind {
-	for i := range dupKinds {
-		if dupKinds[i].Type == name {
-			return &dupKinds[i]
+	for dupKindIndex := range dupKinds {
+		if dupKinds[dupKindIndex].Type == name {
+			return &dupKinds[dupKindIndex]
 		}
 	}
 
@@ -164,7 +184,9 @@ func dupKindOf(name string) *dupKind {
 }
 
 func (k *dupKind) mode(name string) dupMode {
-	for _, m := range k.Modes {
+	items := k.Modes
+	for itemIndex := range items {
+		m := items[itemIndex]
 		if m.Name == name {
 			return m
 		}
@@ -178,7 +200,9 @@ func (k *dupKind) groups() [][2]string {
 	var out [][2]string
 
 	if k.Lib == nil {
-		for _, g := range config.GetSettingsPictureAll() {
+		items := config.GetSettingsPictureAll()
+		for itemIndex := range items {
+			g := items[itemIndex]
 			if g.Name != "" {
 				out = append(out, [2]string{g.Name, g.Name})
 			}
@@ -187,9 +211,12 @@ func (k *dupKind) groups() [][2]string {
 		return out
 	}
 
-	for _, g := range libraryGroups() {
+	values := libraryGroups()
+	for valueIndex := range values {
+		g := values[valueIndex]
 		if g.Kind == k.Lib {
 			lists, _ := json.Marshal(g.Lists)
+
 			out = append(out, [2]string{g.Name, string(lists)})
 		}
 	}
@@ -207,14 +234,21 @@ type dupProgress struct {
 // size on disk with the same bytes (photos and smaller files whole, larger
 // ones at their start, middle and end); similar sets are pictures within
 // the precision's distance (dupPrecisions).
-func dupSets(ctx context.Context, k *dupKind, m dupMode, group string, precision int, pr *dupProgress) [][]dupFile {
+func dupSets(
+	ctx context.Context,
+	k *dupKind,
+	m dupMode,
+	group string,
+	precision int,
+	pr *dupProgress,
+) [][]dupFile {
 	if pr == nil {
 		pr = &dupProgress{}
 	}
 
 	where, args := "", []any{}
 	if group != "" {
-		where, args = " WHERE "+k.Group, append(args, group)
+		where, args = logger.JoinStrings(" WHERE ", k.Group), append(args, group)
 	}
 
 	if m.Similar {
@@ -226,9 +260,16 @@ func dupSets(ctx context.Context, k *dupKind, m dupMode, group string, precision
 	}
 
 	// Sets stay together: ordered by their largest file, then the key.
-	q := "SELECT * FROM (SELECT *, count() OVER (PARTITION BY k) AS n, max(size) OVER (PARTITION BY k) AS setsize FROM (SELECT " +
-		k.Select + ", " + m.Key + " AS k FROM " + k.From + where +
-		") WHERE k IS NOT NULL AND k <> '' AND k <> '0') WHERE n > 1 ORDER BY setsize DESC, k, id"
+	q := logger.JoinStrings(
+		"SELECT * FROM (SELECT *, count() OVER (PARTITION BY k) AS n, max(size) OVER (PARTITION BY k) AS setsize FROM (SELECT ",
+		k.Select,
+		", ",
+		m.Key,
+		" AS k FROM ",
+		k.From,
+		where,
+		") WHERE k IS NOT NULL AND k <> '' AND k <> '0') WHERE n > 1 ORDER BY setsize DESC, k, id",
+	)
 
 	var rows []struct {
 		dupFile
@@ -247,15 +288,16 @@ func dupSets(ctx context.Context, k *dupKind, m dupMode, group string, precision
 
 	var sets [][]dupFile
 
-	for i := 0; i < len(rows); {
-		j := i
+	for rowIndex := 0; rowIndex < len(rows); {
+		j := rowIndex
 		set := []dupFile{}
 
-		for ; j < len(rows) && rows[j].Key == rows[i].Key; j++ {
+		for ; j < len(rows) && rows[j].Key == rows[rowIndex].Key; j++ {
 			set = append(set, rows[j].dupFile)
 		}
 
-		i = j
+		rowIndex = j
+
 		if set = oneRowPerFile(set); len(set) > 1 {
 			sets = append(sets, markBest(set))
 		}
@@ -269,7 +311,7 @@ func dupFiles(ctx context.Context, k *dupKind, where string, args []any) []dupFi
 	var rows []dupFile
 
 	if err := database.Getdb(false).SelectContext(ctx, &rows,
-		"SELECT "+k.Select+", '' AS k FROM "+k.From+where+" ORDER BY f.id", args...); err != nil {
+		logger.JoinStrings("SELECT ", k.Select, ", '' AS k FROM ", k.From, where, " ORDER BY f.id"), args...); err != nil {
 		logger.Logtype("error", 0).Err(err).Str("type", k.Type).Msg("Duplicates: query")
 
 		return nil
@@ -284,13 +326,15 @@ func oneRowPerFile(files []dupFile) []dupFile {
 	seen := make(map[string]struct{}, len(files))
 	out := files[:0]
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		p := filepath.Clean(f.Location)
 		if _, ok := seen[p]; ok {
 			continue
 		}
 
 		seen[p] = struct{}{}
+
 		out = append(out, f)
 	}
 
@@ -306,7 +350,8 @@ func contentSets(ctx context.Context, files []dupFile, pr *dupProgress) [][]dupF
 	bySize := make(map[int64][]dupFile)
 	stats := make(map[int64][]os.FileInfo)
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -319,7 +364,10 @@ func contentSets(ctx context.Context, files []dupFile, pr *dupProgress) [][]dupF
 		}
 
 		// Hard or symbolic links to one file free nothing when deleted.
-		if slices.ContainsFunc(stats[st.Size()], func(o os.FileInfo) bool { return os.SameFile(o, st) }) {
+		if slices.ContainsFunc(
+			stats[st.Size()],
+			func(o os.FileInfo) bool { return os.SameFile(o, st) },
+		) {
 			continue
 		}
 
@@ -339,9 +387,10 @@ func contentSets(ctx context.Context, files []dupFile, pr *dupProgress) [][]dupF
 
 	var sets [][]dupFile
 
-	for _, size := range sizes {
-		for _, s := range splitByContent(ctx, bySize[size]) {
-			sets = append(sets, markBest(s))
+	for sizeIndex := range sizes {
+		sList := splitByContent(ctx, bySize[sizes[sizeIndex]])
+		for sIndex := range sList {
+			sets = append(sets, markBest(sList[sIndex]))
 		}
 	}
 
@@ -354,7 +403,8 @@ func splitByContent(ctx context.Context, set []dupFile) [][]dupFile {
 	by := make(map[string][]dupFile)
 	order := []string{}
 
-	for _, f := range set {
+	for setIndex := range set {
+		f := set[setIndex]
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -373,7 +423,8 @@ func splitByContent(ctx context.Context, set []dupFile) [][]dupFile {
 
 	var out [][]dupFile
 
-	for _, sum := range order {
+	for orderIndex := range order {
+		sum := order[orderIndex]
 		if len(by[sum]) > 1 {
 			out = append(out, by[sum])
 		}
@@ -412,8 +463,9 @@ func fileFingerprint(path string, size int64) string {
 		return hex.EncodeToString(h.Sum(nil))
 	}
 
-	for _, at := range []int64{0, size/2 - dupSample/2, size - dupSample} {
-		if _, err := io.Copy(h, io.NewSectionReader(f, at, dupSample)); err != nil {
+	atList := []int64{0, size/2 - dupSample/2, size - dupSample}
+	for atIndex := range atList {
+		if _, err := io.Copy(h, io.NewSectionReader(f, atList[atIndex], dupSample)); err != nil {
 			return ""
 		}
 	}
@@ -435,8 +487,8 @@ func markBest(set []dupFile) []dupFile {
 		)
 	})
 
-	for i := range set {
-		set[i].Best = i == 0
+	for setIndex := range set {
+		set[setIndex].Best = setIndex == 0
 	}
 
 	return set
@@ -489,6 +541,7 @@ type dupQuery struct {
 
 func dupQueryOf(get func(string) string) dupQuery {
 	q := dupQuery{k: dupKindOf(get("type"))}
+
 	q.m = q.k.mode(get("mode"))
 	q.groups = q.k.groups()
 
@@ -506,7 +559,7 @@ func dupQueryOf(get func(string) string) dupQuery {
 }
 
 func (q *dupQuery) key() string {
-	return q.k.Type + "|" + q.m.Name + "|" + q.groupName + "|" + q.precision
+	return logger.JoinStrings(q.k.Type, "|", q.m.Name, "|", q.groupName, "|", q.precision)
 }
 
 func (q *dupQuery) values() url.Values {
@@ -545,10 +598,21 @@ func dupStart(q dupQuery) {
 		defer cancel()
 
 		sets := dupSets(ctx, q.k, q.m, q.group, q.distance, &s.pr)
-		s.result.Store(&dupResult{Sets: sets, Started: s.started, Finished: time.Now(), Incomplete: ctx.Err() != nil})
+		s.result.Store(
+			&dupResult{
+				Sets:       sets,
+				Started:    s.started,
+				Finished:   time.Now(),
+				Incomplete: ctx.Err() != nil,
+			},
+		)
 
-		logger.Logtype("info", 0).Str("type", q.k.Type).Str("mode", q.m.Name).Int("sets", len(sets)).
-			Dur("took", time.Since(s.started)).Msg("Duplicates: search finished")
+		logger.Logtype("info", 0).
+			Str("type", q.k.Type).
+			Str("mode", q.m.Name).
+			Int("sets", len(sets)).
+			Dur("took", time.Since(s.started)).
+			Msg("Duplicates: search finished")
 	}()
 }
 
@@ -561,8 +625,10 @@ func dupExisting(k *dupKind, sets [][]dupFile) [][]dupFile {
 	}
 
 	var ids []any
-	for _, set := range sets {
-		for _, f := range set {
+
+	for setIndex3 := range sets {
+		for setIndex2 := range sets[setIndex3] {
+			f := sets[setIndex3][setIndex2]
 			ids = append(ids, f.ID)
 		}
 	}
@@ -572,17 +638,19 @@ func dupExisting(k *dupKind, sets [][]dupFile) [][]dupFile {
 	}
 
 	have := map[uint]bool{}
-	for _, id := range database.GetrowsN[uint](false, uint(len(ids)),
-		"SELECT id FROM "+table+" WHERE id IN (?"+strings.Repeat(", ?", len(ids)-1)+")", ids...) {
-		have[id] = true
+	idList := database.GetrowsN[uint](false, uint(len(ids)),
+		logger.JoinStrings("SELECT id FROM ", table, " WHERE id IN (?", strings.Repeat(", ?", len(ids)-1), ")"), ids...)
+	for idIndex := range idList {
+		have[idList[idIndex]] = true
 	}
 
 	out := sets[:0:0]
 
-	for _, set := range sets {
+	for setIndex4 := range sets {
 		var keep []dupFile
 
-		for _, f := range set {
+		for setIndex := range sets[setIndex4] {
+			f := sets[setIndex4][setIndex]
 			if have[f.ID] {
 				keep = append(keep, f)
 			}
@@ -603,7 +671,7 @@ func adminPageDuplicates(c *gin.Context) {
 
 	if c.Query("run") == "1" {
 		dupStart(q)
-		c.Redirect(http.StatusSeeOther, "/admin/duplicates?"+q.values().Encode())
+		c.Redirect(http.StatusSeeOther, logger.JoinStrings("/admin/duplicates?", q.values().Encode()))
 
 		return
 	}
@@ -611,6 +679,7 @@ func adminPageDuplicates(c *gin.Context) {
 	s := dupSearches.GetVal(q.key())
 
 	var res *dupResult
+
 	if s != nil {
 		res = s.result.Load()
 	}
@@ -623,10 +692,18 @@ func adminPageDuplicates(c *gin.Context) {
 			gomponents.Text(t("Not searched yet: choose what to compare and click Search."))))
 
 	case res == nil:
-		body = append(body, html.Div(html.ID("dupRunning"), html.Class("alert alert-info my-3 d-flex align-items-center gap-2"),
-			html.Span(html.Class("spinner-border spinner-border-sm"), gomponents.Attr("aria-hidden", "true")),
-			html.Span(html.ID("dupProgressText"), gomponents.Text(dupProgressText(s))),
-		))
+		body = append(
+			body,
+			html.Div(
+				html.ID("dupRunning"),
+				html.Class("alert alert-info my-3 d-flex align-items-center gap-2"),
+				html.Span(
+					html.Class("spinner-border spinner-border-sm"),
+					gomponents.Attr("aria-hidden", "true"),
+				),
+				html.Span(html.ID("dupProgressText"), gomponents.Text(dupProgressText(s))),
+			),
+		)
 
 	default:
 		body = append(body, dupResultNodes(c, q, res)...)
@@ -643,13 +720,17 @@ body:not(.dup-deleting) .dup-del{display:none}`)),
 		renderEnhancedPageHeader(
 			"fa-solid fa-clone",
 			t("Duplicate Files"),
-			t("Files of movies, series, music and photos that are the same title, recording or shot, the same bytes, or pictures that look alike. The best file of each set is marked; the others can be deleted with their entry rows, like in the Library."),
+			t(
+				"Files of movies, series, music and photos that are the same title, recording or shot, the same bytes, or pictures that look alike. The best file of each set is marked; the others can be deleted with their entry rows, like in the Library.",
+			),
 		),
 		dupForm(q, s != nil),
 		gomponents.Group(body),
-		html.Script(gomponents.Raw("var dupType = "+jsString(q.k.Type)+", dupCsrf = "+jsString(getCSRFToken(c))+
-			", dupStatus = "+jsString("/admin/duplicates/status?"+q.values().Encode())+
-			", dupSearching = "+strconv.FormatBool(s != nil && res == nil)+";\n"+dupJS)),
+		html.Script(
+			gomponents.Raw(
+				logger.JoinStrings("var dupType = ", jsString(q.k.Type), ", dupCsrf = ", jsString(getCSRFToken(c)), ", dupStatus = ", jsString(logger.JoinStrings("/admin/duplicates/status?", q.values().Encode())), ", dupSearching = ", strconv.FormatBool(s != nil && res == nil), ";\n"+dupJS),
+			),
+		),
 	))
 }
 
@@ -659,7 +740,12 @@ func dupProgressText(s *dupSearch) string {
 		return tf("Searching… (%s)", time.Since(s.started).Round(time.Second).String())
 	}
 
-	return tf("Searching… %d of %d files checked (%s)", done, total, time.Since(s.started).Round(time.Second).String())
+	return tf(
+		"Searching… %d of %d files checked (%s)",
+		done,
+		total,
+		time.Since(s.started).Round(time.Second).String(),
+	)
 }
 
 // HandleDuplicatesStatus answers the running state of a search (the page
@@ -682,88 +768,166 @@ func dupResultNodes(c *gin.Context, q dupQuery, res *dupResult) []gomponents.Nod
 
 	page, _ := strconv.Atoi(c.Query("page"))
 	pages := max(1, (len(sets)+dupSetsPerPage-1)/dupSetsPerPage)
+
 	page = min(max(page, 1), pages)
-	shown := dupExisting(q.k, sets[min((page-1)*dupSetsPerPage, len(sets)):min(page*dupSetsPerPage, len(sets))])
+
+	shown := dupExisting(
+		q.k,
+		sets[min((page-1)*dupSetsPerPage, len(sets)):min(page*dupSetsPerPage, len(sets))],
+	)
 
 	files := 0
-	for _, s := range sets {
-		files += len(s) - 1
+	for sIndex := range sets {
+		files += len(sets[sIndex]) - 1
 	}
 
-	query := func(p int) string {
+	query := func(p int) []gomponents.Node {
 		v := q.values()
 		v.Set("page", strconv.Itoa(p))
 
-		return "/admin/duplicates?" + v.Encode()
+		return []gomponents.Node{html.Class("page-link"), html.Href(logger.JoinStrings("/admin/duplicates?", v.Encode()))}
 	}
 
 	return []gomponents.Node{
 		html.Div(
 			html.Class("d-flex flex-wrap align-items-center gap-3 my-3"),
 			html.Div(
-				gomponents.Text(tf("%d sets of duplicates found (%d files beyond the best of each set).", len(sets), files)),
-				html.Span(html.Class("small text-muted ms-2"),
-					gomponents.Text(tf("Searched %s ago, took %s.", time.Since(res.Finished).Round(time.Minute).String(),
-						res.Finished.Sub(res.Started).Round(time.Second).String()))),
-				gomponents.If(res.Incomplete, html.Div(html.Class("text-warning small"),
-					gomponents.Text(t("The search took too long and stopped; the list is incomplete.")))),
+				gomponents.Text(
+					tf(
+						"%d sets of duplicates found (%d files beyond the best of each set).",
+						len(sets),
+						files,
+					),
+				),
+				html.Span(
+					html.Class("small text-muted ms-2"),
+					gomponents.Text(
+						tf(
+							"Searched %s ago, took %s.",
+							time.Since(res.Finished).Round(time.Minute).String(),
+							res.Finished.Sub(res.Started).Round(time.Second).String(),
+						),
+					),
+				),
+				gomponents.If(res.Incomplete, html.Div(
+					html.Class("text-warning small"),
+					gomponents.Text(
+						t("The search took too long and stopped; the list is incomplete."),
+					),
+				)),
 			),
 			gomponents.If(len(sets) > 0, html.Div(
 				html.Class("d-flex flex-wrap gap-2 ms-auto"),
-				html.Input(html.Type("text"), html.Class("form-control form-control-sm"), html.ID("dupPrefer"), html.Style("width:16rem"),
+				html.Input(
+					html.Type("text"),
+					html.Class("form-control form-control-sm"),
+					html.ID("dupPrefer"),
+					html.Style("width:16rem"),
 					html.Placeholder(t("Preferred folders, comma-separated")),
-					html.Title(t("Select all but the best keeps the file in the first of these folders that a set has a file in, the best one there; a set with no file in them keeps its best. A name is a folder of the path (Movies) or a part of it (data2/Movies).")),
-					gomponents.Attr("onchange", "localStorage.setItem('dupPrefer', this.value)")),
-				html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-secondary"), gomponents.Attr("onclick", "dupSelectAllButBest()"),
-					gomponents.Text(t("Select all but the best"))),
-				html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-secondary"), gomponents.Attr("onclick", "dupSelectNone()"),
-					gomponents.Text(t("Select none"))),
-				html.Div(html.Class("form-check form-switch m-0 align-self-center"),
-					html.Input(html.Type("checkbox"), html.Class("form-check-input"), html.ID("dupDeleting"),
-						gomponents.Attr("onchange", "document.body.classList.toggle('dup-deleting', this.checked)")),
-					html.Label(html.Class("form-check-label"), html.For("dupDeleting"), gomponents.Text(t("Allow deleting"))),
+					html.Title(
+						t(
+							"Select all but the best keeps the file in the first of these folders that a set has a file in, the best one there; a set with no file in them keeps its best. A name is a folder of the path (Movies) or a part of it (data2/Movies).",
+						),
+					),
+					gomponents.Attr("onchange", "localStorage.setItem('dupPrefer', this.value)"),
 				),
-				html.Button(html.Type("button"), html.Class("btn btn-sm btn-danger dup-del"), gomponents.Attr("onclick", "dupDeleteSelected()"),
-					html.I(html.Class("fa-solid fa-trash me-1")), gomponents.Text(t("Delete selected")),
-					html.Span(html.ID("dupFree"), html.Class("ms-1"))),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-secondary"),
+					gomponents.Attr("onclick", "dupSelectAllButBest()"),
+					gomponents.Text(t("Select all but the best")),
+				),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-secondary"),
+					gomponents.Attr("onclick", "dupSelectNone()"),
+					gomponents.Text(t("Select none")),
+				),
+				html.Div(
+					html.Class("form-check form-switch m-0 align-self-center"),
+					html.Input(
+						html.Type("checkbox"),
+						html.Class("form-check-input"),
+						html.ID("dupDeleting"),
+						gomponents.Attr(
+							"onchange",
+							"document.body.classList.toggle('dup-deleting', this.checked)",
+						),
+					),
+					html.Label(
+						html.Class("form-check-label"),
+						html.For("dupDeleting"),
+						gomponents.Text(t("Allow deleting")),
+					),
+				),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-danger dup-del"),
+					gomponents.Attr("onclick", "dupDeleteSelected()"),
+					html.I(
+						html.Class("fa-solid fa-trash me-1"),
+					),
+					gomponents.Text(t("Delete selected")),
+					html.Span(html.ID("dupFree"), html.Class("ms-1")),
+				),
 			)),
 		),
-		gomponents.If(pages > 1, dupPager(page, pages, query)),
+		pagerNav(page, pages, true, query),
 		gomponents.If(len(shown) > 0, dupTable(q.k, shown)),
-		gomponents.If(pages > 1, dupPager(page, pages, query)),
+		pagerNav(page, pages, false, query),
 	}
 }
 
 func dupForm(q dupQuery, searched bool) gomponents.Node {
 	opt := func(value, label string, on bool) gomponents.Node {
-		return html.Option(html.Value(value), gomponents.If(on, html.Selected()), gomponents.Text(label))
+		return html.Option(
+			html.Value(value),
+			gomponents.If(on, html.Selected()),
+			gomponents.Text(label),
+		)
 	}
 
 	kinds := make([]gomponents.Node, 0, len(dupKinds))
-	for _, dk := range dupKinds {
+	dks := dupKinds
+	for dkIndex := range dks {
+		dk := dks[dkIndex]
 		kinds = append(kinds, opt(dk.Type, dk.Label, dk.Type == q.k.Type))
 	}
 
 	modes := make([]gomponents.Node, 0, len(q.k.Modes))
-	for _, dm := range q.k.Modes {
+	dms := q.k.Modes
+	for dmIndex := range dms {
+		dm := dms[dmIndex]
 		modes = append(modes, opt(dm.Name, dm.Label, dm.Name == q.m.Name))
 	}
 
 	groupOpts := []gomponents.Node{opt("", t("All groups"), q.groupName == "")}
-	for _, g := range q.groups {
+	for gIndex := range q.groups {
+		g := &q.groups[gIndex]
+
 		groupOpts = append(groupOpts, opt(g[0], g[0], g[0] == q.groupName))
 	}
 
 	precisions := make([]gomponents.Node, 0, len(dupPrecisions))
 	current, _ := dupPrecision(q.precision)
 
-	for _, p := range dupPrecisions {
+	items := dupPrecisions
+	for itemIndex := range items {
+		p := items[itemIndex]
 		precisions = append(precisions, opt(p.Name, p.Label, p.Name == current))
 	}
 
 	field := func(id, label string, sel gomponents.Node, extra ...gomponents.Node) gomponents.Node {
-		return html.Div(html.Class("col-auto"), gomponents.Group(extra),
-			html.Label(html.Class("form-label small mb-1"), html.For(id), gomponents.Text(label)), sel)
+		return html.Div(
+			html.Class("col-auto"),
+			gomponents.Group(extra),
+			html.Label(
+				html.Class("form-label small mb-1"),
+				html.For(id),
+				gomponents.Text(label),
+			),
+			sel,
+		)
 	}
 
 	label := t("Search")
@@ -774,37 +938,69 @@ func dupForm(q dupQuery, searched bool) gomponents.Node {
 	// Another type has other modes and groups, another mode maybe the
 	// precision: changing them reloads with the new choice (its last result).
 	return html.Form(
-		html.Class("row g-3 align-items-end"), html.Method("get"), html.Action("/admin/duplicates"),
+		html.Class("row g-3 align-items-end"),
+		html.Method("get"),
+		html.Action("/admin/duplicates"),
 		html.Input(html.Type("hidden"), html.Name("run"), html.Value("1")),
-		field("dupType", t("Media"), html.Select(html.ID("dupType"), html.Name("type"), html.Class("form-select form-select-sm"),
-			gomponents.Attr("onchange", "location.href='/admin/duplicates?type='+this.value"), gomponents.Group(kinds))),
-		field("dupGroup", t("Media group"), html.Select(html.ID("dupGroup"), html.Name("group"), html.Class("form-select form-select-sm"),
-			gomponents.Attr("onchange", "dupReload(this.form)"), gomponents.Group(groupOpts))),
-		field("dupMode", t("Match"), html.Select(html.ID("dupMode"), html.Name("mode"), html.Class("form-select form-select-sm"),
-			gomponents.Attr("onchange", "dupReload(this.form)"), gomponents.Group(modes))),
-		gomponents.If(q.m.Similar, field("dupPrecision", t("Precision"), html.Select(html.ID("dupPrecision"), html.Name("precision"),
-			html.Class("form-select form-select-sm"), gomponents.Attr("onchange", "dupReload(this.form)"), gomponents.Group(precisions)))),
-		html.Div(html.Class("col-auto"), html.Button(html.Type("submit"), html.Class("btn btn-sm btn-primary"),
-			html.I(html.Class("fa-solid fa-magnifying-glass me-1")), gomponents.Text(label))),
+		field(
+			"dupType",
+			t("Media"),
+			html.Select(
+				html.ID("dupType"),
+				html.Name("type"),
+				html.Class("form-select form-select-sm"),
+				gomponents.Attr(
+					"onchange",
+					"location.href='/admin/duplicates?type='+this.value",
+				),
+				gomponents.Group(kinds),
+			),
+		),
+		field(
+			"dupGroup",
+			t("Media group"),
+			html.Select(
+				html.ID("dupGroup"),
+				html.Name("group"),
+				html.Class("form-select form-select-sm"),
+				gomponents.Attr("onchange", "dupReload(this.form)"),
+				gomponents.Group(groupOpts),
+			),
+		),
+		field(
+			"dupMode",
+			t("Match"),
+			html.Select(
+				html.ID("dupMode"),
+				html.Name("mode"),
+				html.Class("form-select form-select-sm"),
+				gomponents.Attr("onchange", "dupReload(this.form)"),
+				gomponents.Group(modes),
+			),
+		),
+		gomponents.If(
+			q.m.Similar,
+			field("dupPrecision", t("Precision"), html.Select(
+				html.ID("dupPrecision"),
+				html.Name("precision"),
+				html.Class(
+					"form-select form-select-sm",
+				),
+				gomponents.Attr("onchange", "dupReload(this.form)"),
+				gomponents.Group(precisions),
+			)),
+		),
+		html.Div(
+			html.Class("col-auto"),
+			html.Button(html.Type("submit"), html.Class("btn btn-sm btn-primary"),
+				html.I(html.Class("fa-solid fa-magnifying-glass me-1")), gomponents.Text(label)),
+		),
 		html.Div(html.Class("col-12 small text-muted"), gomponents.Text(
-			t("Searches run in the background and their result is kept until you search again. Identical content compares files of the same size on disk: photos and smaller files whole, larger ones at their start, middle and end. Similar pictures compares small versions of the photos; Exact finds only copies that look the same, Low also quite different ones. Both read the files and can take a while."))),
+			t(
+				"Searches run in the background and their result is kept until you search again. Identical content compares files of the same size on disk: photos and smaller files whole, larger ones at their start, middle and end. Similar pictures compares small versions of the photos; Exact finds only copies that look the same, Low also quite different ones. Both read the files and can take a while.",
+			),
+		)),
 	)
-}
-
-func dupPager(page, pages int, query func(int) string) gomponents.Node {
-	item := func(p int, label string, active, disabled bool) gomponents.Node {
-		return html.Li(html.Class("page-item"+map[bool]string{true: " active"}[active]+map[bool]string{true: " disabled"}[disabled]),
-			html.A(html.Class("page-link"), html.Href(query(p)), gomponents.Text(label)))
-	}
-
-	nodes := []gomponents.Node{item(1, "«", false, page == 1), item(page-1, "‹", false, page == 1)}
-	for p := max(1, page-3); p <= min(pages, page+3); p++ {
-		nodes = append(nodes, item(p, strconv.Itoa(p), p == page, false))
-	}
-
-	nodes = append(nodes, item(page+1, "›", false, page == pages), item(pages, "»", false, page == pages))
-
-	return html.Nav(gomponents.Attr("aria-label", t("Pages")), html.Ul(html.Class("pagination pagination-sm my-2"), gomponents.Group(nodes)))
 }
 
 func dupTable(k *dupKind, sets [][]dupFile) gomponents.Node {
@@ -823,28 +1019,55 @@ func dupTable(k *dupKind, sets [][]dupFile) gomponents.Node {
 	head = append(head, "")
 
 	ths := make([]gomponents.Node, 0, len(head))
-	for _, h := range head {
+	for headIndex := range head {
+		h := head[headIndex]
 		ths = append(ths, html.Th(html.Class("text-nowrap"), gomponents.Text(h)))
 	}
 
 	var bodies []gomponents.Node
 
-	for _, set := range sets {
-		rows := make([]gomponents.Node, 0, len(set))
+	for setIndex2 := range sets {
+		rows := make([]gomponents.Node, 0, len(sets[setIndex2]))
 
-		for i := range set {
-			f := &set[i]
+		for setIndex := range sets[setIndex2] {
+			f := &sets[setIndex2][setIndex]
 			id := strconv.FormatUint(uint64(f.ID), 10)
 			deletable := dupDeletable(k, f)
 
 			cells := []gomponents.Node{
-				html.Td(html.Input(html.Type("checkbox"), html.Class("form-check-input dup-check"), html.Value(id),
-					gomponents.Attr("aria-label", t("Select")), gomponents.If(f.Best, html.Data("best", "1")),
-					gomponents.If(!deletable, html.Disabled()))),
-				html.Td(html.Img(html.Class("dup-thumb"), html.Src(dupThumb(k, f)), html.Alt(""), gomponents.Attr("loading", "lazy"))),
 				html.Td(
-					html.Div(html.Class("fw-semibold"), gomponents.Text(f.Title),
-						gomponents.If(f.Best, html.Span(html.Class("badge bg-success ms-2"), gomponents.Text(t("Best"))))),
+					html.Input(
+						html.Type("checkbox"),
+						html.Class("form-check-input dup-check"),
+						html.Value(id),
+						gomponents.Attr(
+							"aria-label",
+							t("Select"),
+						),
+						gomponents.If(f.Best, html.Data("best", "1")),
+						gomponents.If(!deletable, html.Disabled()),
+					),
+				),
+				html.Td(
+					html.Img(
+						html.Class("dup-thumb"),
+						html.Src(dupThumb(k, f)),
+						html.Alt(""),
+						gomponents.Attr("loading", "lazy"),
+					),
+				),
+				html.Td(
+					html.Div(
+						html.Class("fw-semibold"),
+						gomponents.Text(f.Title),
+						gomponents.If(
+							f.Best,
+							html.Span(
+								html.Class("badge bg-success ms-2"),
+								gomponents.Text(t("Best")),
+							),
+						),
+					),
 					html.Div(html.Class("small dup-path"), gomponents.Text(f.Location)),
 					html.Div(html.Class("small text-muted"), gomponents.Text(f.Listname)),
 				),
@@ -853,23 +1076,59 @@ func dupTable(k *dupKind, sets [][]dupFile) gomponents.Node {
 
 			switch {
 			case video:
-				cells = append(cells, dupCell(dupDuration(f.Seconds)), dupCell(dupDims(f)), dupCell(dupRate(f.Bitrate)), dupCell(f.Codec))
+				cells = append(
+					cells,
+					dupCell(dupDuration(f.Seconds)),
+					dupCell(dupDims(f)),
+					dupCell(dupRate(f.Bitrate)),
+					dupCell(f.Codec),
+				)
 			case k.Type == "album":
-				cells = append(cells, dupCell(dupDuration(f.Seconds)), dupCell(f.Codec), dupCell(f.Extra), dupCell(dupRate(f.Bitrate)))
+				cells = append(
+					cells,
+					dupCell(dupDuration(f.Seconds)),
+					dupCell(f.Codec),
+					dupCell(f.Extra),
+					dupCell(dupRate(f.Bitrate)),
+				)
 			default:
 				cells = append(cells, dupCell(dupDims(f)), dupCell(f.Codec), dupCell(f.Extra))
 			}
 
-			cells = append(cells, html.Td(html.Class("text-end"),
-				gomponents.If(deletable, html.Button(html.Type("button"), html.Class("btn btn-sm btn-danger dup-del"),
-					gomponents.Attr("onclick", "dupDelete(["+id+"])"), gomponents.Text(t("Delete")))),
-				gomponents.If(!deletable, html.Span(html.Class("small text-muted"), html.Title(t("Deleting files is switched off for this media group.")),
-					html.I(html.Class("fa-solid fa-lock")))),
+			cells = append(cells, html.Td(
+				html.Class("text-end"),
+				gomponents.If(
+					deletable,
+					html.Button(
+						html.Type("button"),
+						html.Class("btn btn-sm btn-danger dup-del"),
+						gomponents.Attr(
+							"onclick",
+							logger.JoinStrings("dupDelete([", id, "])"),
+						),
+						gomponents.Text(t("Delete")),
+					),
+				),
+				gomponents.If(
+					!deletable,
+					html.Span(
+						html.Class("small text-muted"),
+						html.Title(t("Deleting files is switched off for this media group.")),
+						html.I(html.Class("fa-solid fa-lock")),
+					),
+				),
 			))
 
-			rows = append(rows, html.Tr(html.Class(map[bool]string{true: "dup-best", false: ""}[f.Best]), html.Data("id", id),
-				html.Data("path", f.Location),
-				html.Data("size", strconv.FormatInt(f.Size, 10)), gomponents.Group(cells)))
+			rows = append(
+				rows,
+				html.Tr(
+					html.Class(map[bool]string{true: "dup-best", false: ""}[f.Best]),
+					html.Data("id", id),
+					html.Data("path", f.Location),
+					html.Data("size", strconv.FormatInt(f.Size, 10)),
+					gomponents.Group(cells),
+				),
+			)
 		}
 
 		bodies = append(bodies, html.TBody(html.Class("dup-set"), gomponents.Group(rows)))
@@ -888,12 +1147,12 @@ func dupThumb(k *dupKind, f *dupFile) string {
 
 	switch k.Type {
 	case "series":
-		return "/library/thumb/episode/" + id
+		return logger.JoinStrings("/library/thumb/episode/", id)
 	case "photo":
-		return "/photos/thumb/" + id
+		return logger.JoinStrings("/photos/thumb/", id)
 	}
 
-	return "/library/cover/" + k.Type + "/" + id
+	return logger.JoinStrings("/library/cover/", k.Type, "/", id)
 }
 
 func dupDuration(s int64) string {
@@ -913,7 +1172,7 @@ func dupDims(f *dupFile) string {
 		return ""
 	}
 
-	return strconv.Itoa(f.Width) + "×" + strconv.Itoa(f.Height)
+	return logger.JoinStrings(strconv.Itoa(f.Width), "×", strconv.Itoa(f.Height))
 }
 
 // dupRate is a bitrate in bit/s as kbit/s or Mbit/s.
@@ -938,13 +1197,15 @@ func HandleDuplicatesDelete(c *gin.Context) {
 	deleted := []uint64{}
 	errs := []string{}
 
-	for _, v := range c.PostFormArray("id") {
+	items := c.PostFormArray("id")
+	for itemIndex := range items {
+		v := items[itemIndex]
 		id, err := strconv.ParseUint(v, 10, 64)
 		if err != nil {
 			continue
 		}
 
-		if err := dupDeleteFile(k, id, accName(acc)); err != nil {
+		if err := dupDeleteFile(k, &id, accName(acc)); err != nil {
 			errs = append(errs, err.Error())
 
 			continue
@@ -958,20 +1219,24 @@ func HandleDuplicatesDelete(c *gin.Context) {
 		if s := dupSearches.GetVal(q.key()); s != nil {
 			if res := s.result.Load(); res != nil {
 				gone := map[uint]bool{}
-				for _, id := range deleted {
-					gone[uint(id)] = true
+				for idIndex := range deleted {
+					gone[uint(deleted[idIndex])] = true
 				}
 
 				var sets [][]dupFile
 
-				for _, set := range res.Sets {
-					keep := slices.DeleteFunc(slices.Clone(set), func(f dupFile) bool { return gone[f.ID] })
+				for setIndex := range res.Sets {
+					keep := slices.DeleteFunc(
+						slices.Clone(res.Sets[setIndex]),
+						func(f dupFile) bool { return gone[f.ID] },
+					)
 					if len(keep) > 1 {
 						sets = append(sets, markBest(keep))
 					}
 				}
 
 				next := *res
+
 				next.Sets = sets
 				s.result.CompareAndSwap(res, &next)
 			}
@@ -981,29 +1246,37 @@ func HandleDuplicatesDelete(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"deleted": deleted, "errors": errs})
 }
 
-func dupDeleteFile(k *dupKind, id uint64, by string) error {
+func dupDeleteFile(k *dupKind, id *uint64, by string) error {
 	if k.Lib == nil {
-		p, err := database.GetPicture(uint(id))
+		p, err := database.GetPicture(new(uint(*id)))
 		if err != nil || p == nil || p.ID == 0 {
-			return fmt.Errorf("%s: %d", t("The file no longer exists."), id)
+			return fmt.Errorf("%s: %d", t("The file no longer exists."), *id)
 		}
 
 		return deletePicture(p, by)
 	}
 
-	if database.Getdatarow[int](false, "SELECT count() FROM "+k.Lib.Files+" WHERE id = ?", &id) == 0 {
-		return fmt.Errorf("%s: %d", t("The file no longer exists."), id)
+	if database.Getdatarow[int](
+		false,
+		logger.JoinStrings("SELECT count() FROM ", k.Lib.Files, " WHERE id = ?"),
+		id,
+	) == 0 {
+		return fmt.Errorf("%s: %d", t("The file no longer exists."), *id)
 	}
 
 	if _, _, err := removeEntryFiles(k.Lib, "file", id); err != nil {
 		return err
 	}
 
-	if _, err := database.DeleteRow(k.Lib.Files, "id = ?", &id); err != nil {
+	if _, err := database.DeleteRow(k.Lib.Files, "id = ?", id); err != nil {
 		return err
 	}
 
-	logger.Logtype("info", 0).Str("type", k.Type).Uint64(logger.StrID, id).Str("user", by).Msg("Duplicates: file deleted")
+	logger.Logtype("info", 0).
+		Str("type", k.Type).
+		Uint64(logger.StrID, *id).
+		Str("user", by).
+		Msg("Duplicates: file deleted")
 
 	return nil
 }

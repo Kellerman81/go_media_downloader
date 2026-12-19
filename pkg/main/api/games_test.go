@@ -3,6 +3,7 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -29,14 +31,16 @@ func TestGameRows(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	for _, g := range []database.Game{
+	items := []database.Game{
 		{MediaGroup: "retro", System: "snes", Location: "/r/ActRaiser (U).sfc", Title: "ActRaiser", Region: "USA"},
 		{MediaGroup: "retro", System: "snes", Location: "/r/ActRaiser (E).sfc", Title: "ActRaiser", Region: "Europe"},
 		{MediaGroup: "retro", System: "snes", Location: "/r/ActRaiser (G) [b1].sfc", Title: "ActRaiser", Region: "Germany", Flags: "bad"},
 		{MediaGroup: "retro", System: "snes", Location: "/r/SMW Hack.sfc", Title: "SMW Hack", Flags: "hack"},
 		{MediaGroup: "retro", System: "nes", Location: "/r/ActRaiser.nes", Title: "ActRaiser"},
 		{MediaGroup: "other", System: "snes", Location: "/o/Zelda.sfc", Title: "Zelda"},
-	} {
+	}
+	for itemIndex2 := range items {
+		g := items[itemIndex2]
 		if err := database.UpsertGame(&g); err != nil {
 			t.Fatal(err)
 		}
@@ -44,7 +48,9 @@ func TestGameRows(t *testing.T) {
 
 	locs := func(q gameQuery) []string {
 		var out []string
-		for _, g := range gameRows(q) {
+		items := gameRows(q)
+		for itemIndex := range items {
+			g := items[itemIndex]
 			out = append(out, g.Location)
 		}
 
@@ -125,10 +131,12 @@ func TestGameAccess(t *testing.T) {
 	id := database.Getdatarow[uint](false, "select id from games")
 	gin.SetMode(gin.TestMode)
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		groups []string
 		want   int
-	}{{[]string{"game_retro"}, http.StatusNotFound}, {[]string{"game_other"}, http.StatusOK}} {
+	}{{[]string{"game_retro"}, http.StatusNotFound}, {[]string{"game_other"}, http.StatusOK}}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
@@ -155,11 +163,13 @@ func TestGameMetaFilters(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	for _, g := range []database.Game{
+	items := []database.Game{
 		{MediaGroup: "retro", System: "snes", Location: "/r/a.sfc", Title: "Alpha", Year: 1990},
 		{MediaGroup: "retro", System: "snes", Location: "/r/b.sfc", Title: "Bravo"},
 		{MediaGroup: "retro", System: "snes", Location: "/r/c.sfc", Title: "Charlie", Year: 1995},
-	} {
+	}
+	for itemIndex2 := range items {
+		g := items[itemIndex2]
 		if err := database.UpsertGame(&g); err != nil {
 			t.Fatal(err)
 		}
@@ -168,7 +178,7 @@ func TestGameMetaFilters(t *testing.T) {
 	set := func(loc string, m database.GameMeta) {
 		id := database.Getdatarow[uint](false, "select id from games where location = ?", loc)
 		m.MetaState = database.GameMetaFound
-		database.SetGameMeta(id, 0, &m, "")
+		database.SetGameMeta(&id, new(uint(0)), &m, new(""))
 	}
 
 	set(
@@ -184,7 +194,9 @@ func TestGameMetaFilters(t *testing.T) {
 
 	titles := func(q gameQuery) []string {
 		var out []string
-		for _, g := range gameRows(q) {
+		items := gameRows(q)
+		for itemIndex := range items {
+			g := items[itemIndex]
 			out = append(out, g.Title)
 		}
 
@@ -304,12 +316,12 @@ func TestGameGridPages(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	for i := 1; i <= 5; i++ {
+	for iteration := 1; iteration <= 5; iteration++ {
 		g := database.Game{
 			MediaGroup: "retro",
 			System:     "snes",
-			Location:   fmt.Sprintf("/r/Game %d.sfc", i),
-			Title:      fmt.Sprintf("Game %d", i),
+			Location:   fmt.Sprintf("/r/Game %d.sfc", iteration),
+			Title:      fmt.Sprintf("Game %d", iteration),
 		}
 		if err := database.UpsertGame(&g); err != nil {
 			t.Fatal(err)
@@ -376,11 +388,13 @@ func TestGameFilterChoices(t *testing.T) {
 		},
 	)
 
-	for _, g := range []struct{ system, title, genres string }{
+	items := []struct{ system, title, genres string }{
 		{"snes", "Mario World", "Platform"},
 		{"snes", "Zelda Link", "Adventure"},
 		{"nes", "Zelda", "Adventure, Action"},
-	} {
+	}
+	for itemIndex := range items {
+		g := items[itemIndex]
 		game := database.Game{
 			MediaGroup: "retro",
 			System:     g.system,
@@ -393,8 +407,8 @@ func TestGameFilterChoices(t *testing.T) {
 
 		if err := database.ExecNErr(
 			"update games set genres = ? where title = ?",
-			g.genres,
-			g.title,
+			&g.genres,
+			&g.title,
 		); err != nil {
 			t.Fatal(err)
 		}
@@ -402,11 +416,12 @@ func TestGameFilterChoices(t *testing.T) {
 
 	facets := func(f []photoFacet) string {
 		var out []string
-		for _, x := range f {
+		for elementIndex := range f {
+			x := f[elementIndex]
 			out = append(out, fmt.Sprintf("%s:%d", x.Value, x.Count))
 		}
 
-		return strings.Join(out, ",")
+		return logger.JoinStringsSep(out, ",")
 	}
 
 	zelda := gameQuery{Group: "retro", Age: -1, Search: "zelda"}
@@ -433,7 +448,10 @@ func TestGameFilterChoices(t *testing.T) {
 		out,
 		`name="genre" value="Action" checked`,
 	) ||
-		!strings.Contains(out, `<span>Platform</span><span class="ms-auto ps-2 small text-muted">1</span>`) {
+		!strings.Contains(
+			out,
+			`<span>Platform</span><span class="ms-auto ps-2 small text-muted">1</span>`,
+		) {
 		t.Errorf("genre select: %s", out)
 	}
 
@@ -445,7 +463,10 @@ func TestGameFilterChoices(t *testing.T) {
 		t.Errorf("genres for zelda on nes or snes: %s", got)
 	}
 
-	q := gameQueryOf(url.Values{"group": {"retro"}, "q": {"zelda"}, "genre": {"Action", "Adventure", ""}}, "")
+	q := gameQueryOf(
+		url.Values{"group": {"retro"}, "q": {"zelda"}, "genre": {"Action", "Adventure", ""}},
+		"",
+	)
 	if got := facets(gameSystems(q)); got != "nes:1,snes:1" || len(q.Genre) != 2 ||
 		q.values().Encode() != "genre=Action&genre=Adventure&group=retro&q=zelda" {
 		t.Errorf("systems for action or adventure: %s %v %s", got, q.Genre, q.values().Encode())
@@ -532,5 +553,94 @@ func TestGameDelete(t *testing.T) {
 
 	if n := database.Getdatarow[int](false, "select count(*) from games"); n != 0 {
 		t.Errorf("rows left: %d", n)
+	}
+}
+
+// TestGameDeleteMany: only admins delete; the chosen games' files and rows
+// go, the others stay, unknown ids count as skipped.
+func TestGameDeleteMany(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	dir := t.TempDir()
+	useTestConfig(t, config.MainConfig{
+		Paths: []config.PathsConfig{{Name: "roms", Path: dir}},
+		Media: config.MediaConfig{Games: []config.MediaTypeConfig{
+			{Name: "retro", Data: []config.MediaDataConfig{{TemplatePath: "roms"}}},
+		}},
+	})
+
+	ids := map[string]string{}
+
+	titles := []string{"Zelda", "Mario", "Metroid"}
+	for titleIndex := range titles {
+		title := titles[titleIndex]
+		loc := filepath.Join(dir, title+".sfc")
+		if err := os.WriteFile(loc, []byte("rom"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		g := database.Game{MediaGroup: "retro", System: "snes", Location: loc, Title: title}
+		if err := database.UpsertGame(&g); err != nil {
+			t.Fatal(err)
+		}
+
+		ids[title] = strconv.FormatUint(
+			uint64(database.Getdatarow[uint](false, "select id from games where title = ?", &title)),
+			10,
+		)
+	}
+
+	gin.SetMode(gin.TestMode)
+
+	del := func(role string, id ...string) (int, map[string]any) {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(
+			http.MethodPost,
+			"/games/delete",
+			strings.NewReader(url.Values{"id": id}.Encode()),
+		)
+		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		c.Set("session", &Session{UserID: role, Role: role, Groups: []string{"game_retro"}})
+
+		HandleGameDeleteMany(c)
+
+		var d map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &d)
+
+		return w.Code, d
+	}
+
+	if code, _ := del(database.RoleUser, ids["Zelda"]); code != http.StatusForbidden {
+		t.Errorf("user: %d", code)
+	}
+
+	if code, d := del(
+		database.RoleAdmin,
+		ids["Zelda"],
+		ids["Metroid"],
+		"999",
+	); code != http.StatusOK ||
+		len(d["deleted"].([]any)) != 2 ||
+		d["skipped"] != float64(1) {
+		t.Fatalf("admin: %d %v", code, d)
+	}
+
+	for title, want := range map[string]bool{"Zelda": false, "Mario": true, "Metroid": false} {
+		if _, err := os.Stat(filepath.Join(dir, title+".sfc")); (err == nil) != want {
+			t.Errorf("%s file exists = %v", title, err == nil)
+		}
+	}
+
+	if got := database.Getdatarow[string](
+		false,
+		"select group_concat(title) from games",
+	); got != "Mario" {
+		t.Errorf("rows left: %s", got)
 	}
 }

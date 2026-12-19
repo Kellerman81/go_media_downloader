@@ -9,11 +9,23 @@ import (
 // with the folder's own separator and LIKE's wildcards escaped, no
 // condition for a type without people.
 func TestFilterHelpers(t *testing.T) {
-	if got := SplitValues(" 1990-1999, 2005 | -1980 ", true); !slices.Equal(got, []string{"1990-1999", "2005", "-1980"}) {
+	if got := SplitValues(
+		" 1990-1999, 2005 | -1980 ",
+		true,
+	); !slices.Equal(
+		got,
+		[]string{"1990-1999", "2005", "-1980"},
+	) {
 		t.Errorf("years: %q", got)
 	}
 
-	if got := SplitValues("Smith, John | Ann", false); !slices.Equal(got, []string{"Smith, John", "Ann"}) {
+	if got := SplitValues(
+		"Smith, John | Ann",
+		false,
+	); !slices.Equal(
+		got,
+		[]string{"Smith, John", "Ann"},
+	) {
 		t.Errorf("people: %q", got)
 	}
 
@@ -29,7 +41,11 @@ func TestFilterHelpers(t *testing.T) {
 		t.Errorf("comic people: %q", c)
 	}
 
-	if c, a := YearsFilter("year", []string{"2010-", "bad"}); c != " AND (year >= ?)" || len(a) != 1 {
+	if c, a := YearsFilter(
+		"year",
+		[]string{"2010-", "bad"},
+	); c != " AND (year >= ?)" ||
+		len(a) != 1 {
 		t.Errorf("years filter: %q %v", c, a)
 	}
 }

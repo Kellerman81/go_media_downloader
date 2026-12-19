@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -32,7 +33,7 @@ func renderDebugStatsPage(csrfToken string) gomponents.Node {
 				hx.Target("#debugResults"),
 				hx.Swap("innerHTML"),
 				hx.Post("/admin/debugstats"),
-				hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+				hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 			),
 			html.Button(
 				html.Class("btn btn-warning ml-2"),
@@ -41,7 +42,7 @@ func renderDebugStatsPage(csrfToken string) gomponents.Node {
 				hx.Target("#debugResults"),
 				hx.Swap("innerHTML"),
 				hx.Post("/admin/debugstats"),
-				hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+				hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 				hx.Vals("{\"action\": \"gc\"}"),
 			),
 		),

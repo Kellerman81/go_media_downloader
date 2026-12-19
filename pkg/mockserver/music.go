@@ -335,7 +335,7 @@ func lastFM(_ *mock, w http.ResponseWriter, r *request) {
 			"bio":     map[string]string{"summary": "A band that only plays in tests.", "content": "A band that only plays in tests."},
 		}})
 	case "album.getinfo":
-		if q.Get("mbid") != mbReleaseID && !(strings.EqualFold(q.Get("artist"), musicArtist) && strings.EqualFold(q.Get("album"), musicAlbum)) {
+		if q.Get("mbid") != mbReleaseID && (!strings.EqualFold(q.Get("artist"), musicArtist) || !strings.EqualFold(q.Get("album"), musicAlbum)) {
 			nope()
 			return
 		}

@@ -24,7 +24,10 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := database.InsertUser(&database.User{
-		Username: "reader", Role: database.RoleUser, MediaGroups: "audiobook_A", Features: database.FeatureApps,
+		Username:    "reader",
+		Role:        database.RoleUser,
+		MediaGroups: "audiobook_A",
+		Features:    database.FeatureApps,
 	}, "Secret1234"); err != nil {
 		t.Fatal(err)
 	}
@@ -58,8 +61,22 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 	}
 	request(http.MethodGet, "/ping", "", nil, http.StatusOK, nil)
 	request(http.MethodGet, "/api/libraries", "", nil, http.StatusUnauthorized, nil)
-	request(http.MethodPost, "/login", `{"username":"noapps","password":"Secret1234"}`, nil, http.StatusForbidden, nil)
-	request(http.MethodPost, "/login", `{"username":"reader","password":"wrong"}`, nil, http.StatusUnauthorized, nil)
+	request(
+		http.MethodPost,
+		"/login",
+		`{"username":"noapps","password":"Secret1234"}`,
+		nil,
+		http.StatusForbidden,
+		nil,
+	)
+	request(
+		http.MethodPost,
+		"/login",
+		`{"username":"reader","password":"wrong"}`,
+		nil,
+		http.StatusUnauthorized,
+		nil,
+	)
 
 	type authResponse struct {
 		UserDefaultLibraryID string
@@ -83,15 +100,28 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 		t.Helper()
 
 		var reply authResponse
-		request(http.MethodPost, "/login", `{"username":"`+user+`","password":"Secret1234"}`, nil, http.StatusOK, &reply)
+		request(
+			http.MethodPost,
+			"/login",
+			`{"username":"`+user+`","password":"Secret1234"}`,
+			nil,
+			http.StatusOK,
+			&reply,
+		)
 		if reply.User.Token == "" || reply.User.CreatedAt == 0 || reply.User.IsLocked == nil || *reply.User.IsLocked ||
 			reply.User.SeriesHideFromContinueListening == nil || reply.User.MediaProgress == nil ||
 			!reply.User.Permissions.AccessAllTags || !reply.User.Permissions.AccessExplicitContent ||
-			reply.ServerSettings.ID == "" || reply.ServerSettings.ChromecastEnabled == nil ||
-			len(reply.ServerSettings.AuthActiveAuthMethods) != 1 || reply.ServerSettings.AuthActiveAuthMethods[0] != "local" ||
+			reply.ServerSettings.ID == "" ||
+			reply.ServerSettings.ChromecastEnabled == nil ||
+			len(reply.ServerSettings.AuthActiveAuthMethods) != 1 ||
+			reply.ServerSettings.AuthActiveAuthMethods[0] != "local" ||
 			reply.EreaderDevices == nil {
-			t.Fatalf("login returned an incomplete Audiobookshelf response for %s (createdAt=%d, serverSettings=%+v)",
-				user, reply.User.CreatedAt, reply.ServerSettings)
+			t.Fatalf(
+				"login returned an incomplete Audiobookshelf response for %s (createdAt=%d, serverSettings=%+v)",
+				user,
+				reply.User.CreatedAt,
+				reply.ServerSettings,
+			)
 		}
 		return http.Header{"Authorization": {"Bearer " + reply.User.Token}}
 	}
@@ -112,17 +142,43 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 		t.Fatalf("login tokens: %+v", issued.User)
 	}
 	bearer := func(token string) http.Header { return http.Header{"Authorization": {"Bearer " + token}} }
-	request(http.MethodGet, "/api/libraries", "", bearer(issued.User.AccessToken), http.StatusOK, nil)
-	request(http.MethodGet, "/api/libraries", "", bearer(issued.User.RefreshToken), http.StatusUnauthorized, nil)
+	request(
+		http.MethodGet,
+		"/api/libraries",
+		"",
+		bearer(issued.User.AccessToken),
+		http.StatusOK,
+		nil,
+	)
+	request(
+		http.MethodGet,
+		"/api/libraries",
+		"",
+		bearer(issued.User.RefreshToken),
+		http.StatusUnauthorized,
+		nil,
+	)
 	var refreshed tokens
-	request(http.MethodPost, "/auth/refresh", "", http.Header{"X-Refresh-Token": {issued.User.RefreshToken}},
-		http.StatusOK, &refreshed)
+	request(
+		http.MethodPost,
+		"/auth/refresh",
+		"",
+		http.Header{"X-Refresh-Token": {issued.User.RefreshToken}},
+		http.StatusOK,
+		&refreshed,
+	)
 	if refreshed.User.AccessToken == "" || refreshed.User.RefreshToken == "" {
 		t.Fatalf("refresh tokens: %+v", refreshed.User)
 	}
 	request(http.MethodGet, "/api/me", "", bearer(refreshed.User.AccessToken), http.StatusOK, nil)
-	request(http.MethodPost, "/auth/refresh", "", http.Header{"X-Refresh-Token": {issued.User.AccessToken}},
-		http.StatusUnauthorized, nil)
+	request(
+		http.MethodPost,
+		"/auth/refresh",
+		"",
+		http.Header{"X-Refresh-Token": {issued.User.AccessToken}},
+		http.StatusUnauthorized,
+		nil,
+	)
 	tampered := issued.User.AccessToken[:len(issued.User.AccessToken)-2] + "AA"
 	request(http.MethodGet, "/api/libraries", "", bearer(tampered), http.StatusUnauthorized, nil)
 	var auth authResponse
@@ -157,8 +213,10 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 		}
 	}
 	request(http.MethodGet, "/api/libraries", "", h, http.StatusOK, &full)
-	if len(full.Libraries) != 1 || len(full.Libraries[0].Folders) != 1 || full.Libraries[0].Folders[0].AddedAt == nil ||
-		full.Libraries[0].Settings.CoverAspectRatio == nil || len(full.Libraries[0].Settings.MetadataPrecedence) == 0 {
+	if len(full.Libraries) != 1 || len(full.Libraries[0].Folders) != 1 ||
+		full.Libraries[0].Folders[0].AddedAt == nil ||
+		full.Libraries[0].Settings.CoverAspectRatio == nil ||
+		len(full.Libraries[0].Settings.MetadataPrecedence) == 0 {
 		t.Errorf("library without the settings plappa decodes: %+v", full)
 	}
 
@@ -167,7 +225,14 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 		ItemsPerPage int
 		Sessions     []json.RawMessage
 	}
-	request(http.MethodGet, "/api/me/listening-sessions?itemsPerPage=10000", "", h, http.StatusOK, &sessions)
+	request(
+		http.MethodGet,
+		"/api/me/listening-sessions?itemsPerPage=10000",
+		"",
+		h,
+		http.StatusOK,
+		&sessions,
+	)
 	if sessions.Sessions == nil || sessions.ItemsPerPage != 10000 {
 		t.Errorf("listening sessions: %+v", sessions)
 	}
@@ -178,7 +243,8 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 	}
 	libraryPath := "/api/libraries/" + library
 	request(http.MethodGet, libraryPath+"/items?limit=1&page=0", "", h, http.StatusOK, &books)
-	if books.Total != 1 || len(books.Results) != 1 || books.Results[0].Media.Metadata.Title != "Tale" ||
+	if books.Total != 1 || len(books.Results) != 1 ||
+		books.Results[0].Media.Metadata.Title != "Tale" ||
 		books.Results[0].Media.Metadata.AuthorName != "Writer" {
 		t.Fatalf("books = %+v", books)
 	}
@@ -213,31 +279,42 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 		CurrentTime float64
 	}
 	request(http.MethodPost, bookPath+"/play", "{}", h, http.StatusOK, &session)
-	if session.ID == "" || session.CurrentTime != 0 || len(session.AudioTracks) != 2 || len(session.Chapters) != 2 ||
-		session.AudioTracks[1].StartOffset != 600 || session.AudioTracks[1].Duration != 300 {
+	if session.ID == "" || session.CurrentTime != 0 || len(session.AudioTracks) != 2 ||
+		len(session.Chapters) != 2 ||
+		session.AudioTracks[1].StartOffset != 600 ||
+		session.AudioTracks[1].Duration != 300 {
 		t.Fatalf("session = %+v", session)
 	}
 
 	token := strings.TrimPrefix(h.Get("Authorization"), "Bearer ")
 	stream := prefix + session.AudioTracks[0].ContentURL
 	w := f.do(t, http.MethodGet, stream+"?token="+token, nil, http.Header{"Range": {"bytes=0-3"}})
-	if w.Code != http.StatusPartialContent || w.Header().Get("Content-Type") != "audio/mpeg" || w.Body.String() != "data" {
+	if w.Code != http.StatusPartialContent || w.Header().Get("Content-Type") != "audio/mpeg" ||
+		w.Body.String() != "data" {
 		t.Fatalf("range = %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body)
 	}
 	request(http.MethodGet, session.AudioTracks[0].ContentURL, "", anna, http.StatusNotFound, nil)
 
 	// BookPlayer streams /public/session/{session}/track/{index from 1}
 	// without a login: the session id names the account.
-	w = f.do(t, http.MethodGet, prefix+"/public/session/"+session.ID+"/track/2", nil, http.Header{"Range": {"bytes=0-3"}})
+	w = f.do(
+		t,
+		http.MethodGet,
+		prefix+"/public/session/"+session.ID+"/track/2",
+		nil,
+		http.Header{"Range": {"bytes=0-3"}},
+	)
 	if w.Code != http.StatusPartialContent || w.Body.String() != "data" {
 		t.Fatalf("public track = %d %q", w.Code, w.Body)
 	}
-	for _, path := range []string{
+	paths := []string{
 		"/public/session/" + session.ID + "/track/3",
 		"/public/session/" + session.ID + "/track/0",
 		"/public/session/" + session.ID + "x/track/1",
 		"/public/session/" + token + "/track/1",
-	} {
+	}
+	for pathIndex := range paths {
+		path := paths[pathIndex]
 		if w := f.do(t, http.MethodGet, prefix+path, nil, nil); w.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", path, w.Code)
 		}
@@ -266,18 +343,53 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 		expanded.Media.AudioFiles[0].Metadata.Path == "" || len(expanded.LibraryFiles) != 2 {
 		t.Fatalf("expanded item = %+v", expanded)
 	}
-	request(http.MethodGet, bookPath+"/file/"+expanded.Media.Tracks[0].Ino, "", h, http.StatusOK, nil)
-	request(http.MethodGet, bookPath+"/file/"+expanded.Media.Tracks[0].Ino, "", anna, http.StatusNotFound, nil)
+	request(
+		http.MethodGet,
+		bookPath+"/file/"+expanded.Media.Tracks[0].Ino,
+		"",
+		h,
+		http.StatusOK,
+		nil,
+	)
+	request(
+		http.MethodGet,
+		bookPath+"/file/"+expanded.Media.Tracks[0].Ino,
+		"",
+		anna,
+		http.StatusNotFound,
+		nil,
+	)
 
 	var batch struct{ LibraryItems []item }
-	request(http.MethodPost, "/api/items/batch/get", `{"libraryItemIds":["`+absBookID(1)+`","nope"]}`, h, http.StatusOK, &batch)
+	request(
+		http.MethodPost,
+		"/api/items/batch/get",
+		`{"libraryItemIds":["`+absBookID(1)+`","nope"]}`,
+		h,
+		http.StatusOK,
+		&batch,
+	)
 	if len(batch.LibraryItems) != 1 || batch.LibraryItems[0].ID != absBookID(1) {
 		t.Fatalf("batch = %+v", batch)
 	}
 	request(http.MethodGet, libraryPath+"/filterdata", "", h, http.StatusOK, nil)
 	request(http.MethodGet, bookPath+"/file/31", "", h, http.StatusNotFound, nil)
-	request(http.MethodPost, "/api/session/"+session.ID+"/sync", `{"currentTime":650}`, anna, http.StatusNotFound, nil)
-	request(http.MethodPost, "/api/session/"+session.ID+"/sync", `{"currentTime":200}`, h, http.StatusOK, nil)
+	request(
+		http.MethodPost,
+		"/api/session/"+session.ID+"/sync",
+		`{"currentTime":650}`,
+		anna,
+		http.StatusNotFound,
+		nil,
+	)
+	request(
+		http.MethodPost,
+		"/api/session/"+session.ID+"/sync",
+		`{"currentTime":200}`,
+		h,
+		http.StatusOK,
+		nil,
+	)
 	// The play counts from 5% of the file listened (15 of its 300 s).
 	plays := func() int {
 		return database.Getdatarow[int](
@@ -285,15 +397,32 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 			"select plays from play_history where username = 'reader' and kind = 'audiobook' and file_id = 42",
 		)
 	}
-	request(http.MethodPost, "/api/session/"+session.ID+"/sync", `{"currentTime":640,"timeListened":5}`, h, http.StatusOK, nil)
+	request(
+		http.MethodPost,
+		"/api/session/"+session.ID+"/sync",
+		`{"currentTime":640,"timeListened":5}`,
+		h,
+		http.StatusOK,
+		nil,
+	)
 	if n := plays(); n != 0 {
 		t.Fatalf("plays after 5 s = %d, want 0", n)
 	}
-	request(http.MethodPost, "/api/session/"+session.ID+"/sync", `{"currentTime":650,"timeListened":10}`, h, http.StatusOK, nil)
+	request(
+		http.MethodPost,
+		"/api/session/"+session.ID+"/sync",
+		`{"currentTime":650,"timeListened":10}`,
+		h,
+		http.StatusOK,
+		nil,
+	)
 	if n := plays(); n != 1 {
 		t.Fatalf("plays after 15 s = %d, want 1", n)
 	}
-	if n := database.Getdatarow[int](false, "select count(*) from play_sessions where username = 'reader' and file_id = 42"); n != 1 {
+	if n := database.Getdatarow[int](
+		false,
+		"select count(*) from play_sessions where username = 'reader' and file_id = 42",
+	); n != 1 {
 		t.Fatalf("play sessions = %d, want 1", n)
 	}
 
@@ -304,15 +433,24 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 		t.Fatalf("progress = %+v", p)
 	}
 	request(http.MethodPost, "/api/authorize", "", h, http.StatusOK, &auth)
-	if len(auth.User.MediaProgress) != 1 || auth.User.MediaProgress[0].UserID != jfUserID("reader") ||
-		auth.User.MediaProgress[0].MediaItemType != "book" || auth.User.MediaProgress[0].StartedAt == 0 {
+	if len(auth.User.MediaProgress) != 1 ||
+		auth.User.MediaProgress[0].UserID != jfUserID("reader") ||
+		auth.User.MediaProgress[0].MediaItemType != "book" ||
+		auth.User.MediaProgress[0].StartedAt == 0 {
 		t.Fatalf("authorize progress = %+v", auth.User.MediaProgress)
 	}
 	request(http.MethodPost, bookPath+"/play", "{}", h, http.StatusOK, &session)
 	if session.CurrentTime != 650 {
 		t.Fatalf("resume = %v", session.CurrentTime)
 	}
-	request(http.MethodPost, "/api/session/"+session.ID+"/close", `{"currentTime":300}`, h, http.StatusOK, nil)
+	request(
+		http.MethodPost,
+		"/api/session/"+session.ID+"/close",
+		`{"currentTime":300}`,
+		h,
+		http.StatusOK,
+		nil,
+	)
 	request(http.MethodPost, "/api/session/"+session.ID+"/close", "", h, http.StatusOK, nil)
 	request(http.MethodGet, progressPath, "", h, http.StatusOK, &p)
 	if p.CurrentTime != 300 {
@@ -342,17 +480,40 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 	// strings, the date in Swift seconds (2001: older than the server's).
 	request(http.MethodPost, "/api/session/local-all", `[{"id":7,"libraryItemId":"`+absBookID(1)+
 		`","currentTime":"130.5","updatedAt":12.25}]`, h, http.StatusOK, &synced)
-	if len(synced.Results) != 1 || synced.Results[0].ID != "7" || !synced.Results[0].Success || synced.Results[0].ProgressSynced {
+	if len(synced.Results) != 1 || synced.Results[0].ID != "7" || !synced.Results[0].Success ||
+		synced.Results[0].ProgressSynced {
 		t.Fatalf("lenient local-all = %+v", synced)
 	}
-	request(http.MethodPost, "/api/session/local-all", `{"sessions":"x"}`, h, http.StatusBadRequest, nil)
-	request(http.MethodPost, "/api/session/local",
-		`{"id":"play_local_3","libraryItemId":"`+absBookID(1)+`","currentTime":120,"updatedAt":99999999999999}`, h, http.StatusOK, nil)
+	request(
+		http.MethodPost,
+		"/api/session/local-all",
+		`{"sessions":"x"}`,
+		h,
+		http.StatusBadRequest,
+		nil,
+	)
+	request(
+		http.MethodPost,
+		"/api/session/local",
+		`{"id":"play_local_3","libraryItemId":"`+absBookID(
+			1,
+		)+`","currentTime":120,"updatedAt":99999999999999}`,
+		h,
+		http.StatusOK,
+		nil,
+	)
 	request(http.MethodGet, progressPath, "", h, http.StatusOK, &p)
 	if p.CurrentTime != 120 {
 		t.Fatalf("progress after a local session = %+v", p)
 	}
-	request(http.MethodPost, "/api/session/local", `{"id":"x","libraryItemId":"nope"}`, h, http.StatusInternalServerError, nil)
+	request(
+		http.MethodPost,
+		"/api/session/local",
+		`{"id":"x","libraryItemId":"nope"}`,
+		h,
+		http.StatusInternalServerError,
+		nil,
+	)
 
 	// The ZIP needs the download right, which reader hasn't.
 	request(http.MethodGet, bookPath+"/download", "", h, http.StatusNotFound, nil)
@@ -394,7 +555,10 @@ func TestAudiobookshelfAppRequests(t *testing.T) {
 	const prefix = "/audiobookshelf"
 
 	if err := database.InsertUser(&database.User{
-		Username: "listener", Role: database.RoleUser, MediaGroups: "audiobook_A", Features: database.FeatureApps,
+		Username:    "listener",
+		Role:        database.RoleUser,
+		MediaGroups: "audiobook_A",
+		Features:    database.FeatureApps,
 	}, "Secret1234"); err != nil {
 		t.Fatal(err)
 	}
@@ -453,8 +617,18 @@ func TestAudiobookshelfAppRequests(t *testing.T) {
 
 	// A form-encoded login is accepted like the JSON one.
 	var form struct{ User struct{ Token string } }
-	send(http.MethodPost, "/login", "application/x-www-form-urlencoded",
-		url.Values{"username": {"listener"}, "password": {"Secret1234"}}.Encode(), nil, http.StatusOK, &form)
+	send(
+		http.MethodPost,
+		"/login",
+		"application/x-www-form-urlencoded",
+		url.Values{
+			"username": {"listener"},
+			"password": {"Secret1234"},
+		}.Encode(),
+		nil,
+		http.StatusOK,
+		&form,
+	)
 	if form.User.Token == "" {
 		t.Fatal("form login without a token")
 	}
@@ -469,13 +643,23 @@ func TestAudiobookshelfAppRequests(t *testing.T) {
 		Duration    float64
 	}
 	bookPath := "/api/items/" + absBookID(1)
-	send(http.MethodPost, bookPath+"/play", jsonType, `{"deviceInfo":{"deviceId":"a1b2c3","clientName":"Abs Android",`+
-		`"clientVersion":"0.9.81-beta","manufacturer":"Google","model":"Pixel 8","sdkVersion":34},`+
-		`"forceDirectPlay":false,"forceTranscode":false,"supportedMimeTypes":["audio/flac","audio/mpeg","audio/mp4"],`+
-		`"mediaPlayer":"exo-player"}`, h, http.StatusOK, &session)
+	send(
+		http.MethodPost,
+		bookPath+"/play",
+		jsonType,
+		`{"deviceInfo":{"deviceId":"a1b2c3","clientName":"Abs Android",`+
+			`"clientVersion":"0.9.81-beta","manufacturer":"Google","model":"Pixel 8","sdkVersion":34},`+
+			`"forceDirectPlay":false,"forceTranscode":false,"supportedMimeTypes":["audio/flac","audio/mpeg","audio/mp4"],`+
+			`"mediaPlayer":"exo-player"}`,
+		h,
+		http.StatusOK,
+		&session,
+	)
 	if session.ID == "" || session.MediaPlayer != "exo-player" || session.DeviceInfo["clientName"] != "Abs Android" ||
-		session.DeviceInfo["deviceId"] != "a1b2c3" || session.DeviceInfo["serverVersion"] != absVersion ||
-		len(session.AudioTracks) != 1 || session.Duration != 600 {
+		session.DeviceInfo["deviceId"] != "a1b2c3" ||
+		session.DeviceInfo["serverVersion"] != absVersion ||
+		len(session.AudioTracks) != 1 ||
+		session.Duration != 600 {
 		t.Fatalf("play session = %+v", session)
 	}
 
@@ -483,7 +667,9 @@ func TestAudiobookshelfAppRequests(t *testing.T) {
 	send(http.MethodPost, "/api/session/"+session.ID+"/sync", jsonType,
 		`{"currentTime":45.5,"timeListened":45.5,"duration":600}`, h, http.StatusOK, nil)
 	found := false
-	for _, p := range nowPlayingList() {
+	items := nowPlayingList()
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if p.User == "listener" {
 			found = true
 			if !strings.HasPrefix(p.Client, "AudiobookshelfApp/0.9.81") || p.Kind != "audiobook" {

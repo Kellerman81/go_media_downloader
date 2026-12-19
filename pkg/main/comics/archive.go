@@ -214,7 +214,9 @@ func zipPages(file string) ([]string, error) {
 
 	var out []string
 
-	for _, f := range z.File {
+	items := z.File
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if !f.FileInfo().IsDir() && isPage(f.Name) {
 			out = append(out, f.Name)
 		}
@@ -230,7 +232,9 @@ func zipPage(file, name string) ([]byte, error) {
 	}
 	defer z.Close()
 
-	for _, f := range z.File {
+	items := z.File
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if f.Name != name {
 			continue
 		}

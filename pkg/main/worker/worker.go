@@ -367,7 +367,25 @@ func queueScheduledRun(cfgpstr, name, jobname, queue string, schedulerID uint32)
 		return
 	}
 
-	addjob(context.Background(), cfgpstr, newUUID(), name, jobname, queue, schedulerID)
+	addjob(
+		context.WithValue(context.Background(), scheduledCtxKey{}, true),
+		cfgpstr,
+		newUUID(),
+		name,
+		jobname,
+		queue,
+		schedulerID,
+	)
+}
+
+type scheduledCtxKey struct{}
+
+// IsScheduled reports whether ctx belongs to a job its schedule started (not
+// one started by hand, e.g. Run now, the web pages or the API).
+func IsScheduled(ctx context.Context) bool {
+	v, _ := ctx.Value(scheduledCtxKey{}).(bool)
+
+	return v
 }
 
 // QueueSchedule queues one run of a schedule's job now, outside its timing
@@ -1308,7 +1326,9 @@ func sweepStaleJobs() {
 		stale = append(stale, job)
 	})
 
-	for _, job := range stale {
+	jobs := stale
+	for jobIndex := range jobs {
+		job := jobs[jobIndex]
 		logger.Logtype("error", 0).
 			Uint32("job_id", job.ID).
 			Str(logger.StrJob, job.Name).
@@ -1436,15 +1456,15 @@ func pauseWorkerPools(ctx context.Context, wait, grace time.Duration) {
 		defer close(done)
 		defer logger.HandlePanic()
 
-		for i := range pools {
+		for poolIndex := range pools {
 			switch {
-			case pools[i] == nil:
-			case inJob && pools[i] == self.pool:
-				pools[i].Stop()
-				waitForOtherTasks(pools[i])
+			case pools[poolIndex] == nil:
+			case inJob && pools[poolIndex] == self.pool:
+				pools[poolIndex].Stop()
+				waitForOtherTasks(pools[poolIndex])
 
 			default:
-				pools[i].StopAndWait()
+				pools[poolIndex].StopAndWait()
 			}
 		}
 	}()
@@ -1652,8 +1672,8 @@ func checkQueueStarted(jobname string, checkalternatives bool, prefix string, su
 	}
 
 	// Check each alternative name with O(1) lookups instead of O(n) iteration
-	for i := range alternatives {
-		altName := alternatives[i] + suffix
+	for alternativeIndex := range alternatives {
+		altName := logger.JoinStrings(alternatives[alternativeIndex], suffix)
 		if jobNameIndex.Check(altName) {
 			return true
 		}
@@ -1686,16 +1706,16 @@ func DeleteJobQueue(queue string, isStarted bool) {
 		removed = append(removed, job)
 	})
 
-	for i := range removed {
-		if removed[i].CancelFunc != nil {
-			removed[i].CancelFunc()
+	for removedIndex := range removed {
+		if removed[removedIndex].CancelFunc != nil {
+			removed[removedIndex].CancelFunc()
 		}
 	}
 
 	syncops.QueueWorkerMapDeleteQueue(syncops.MapTypeQueue, queue, isStarted)
 
-	for i := range removed {
-		releaseJobName(removed[i].Name, removed[i].ID)
+	for removedIndex2 := range removed {
+		releaseJobName(removed[removedIndex2].Name, removed[removedIndex2].ID)
 	}
 }
 

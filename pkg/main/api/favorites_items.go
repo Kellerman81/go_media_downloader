@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // The favorite games and pictures of an account are kept in its settings
@@ -24,7 +25,7 @@ var favoriteColumnTable = map[string]string{favGamesKey: "games", favPhotosKey: 
 
 // itemFavorites are an account's favorite ids of a kind. An admin account
 // without its own list starts with the favorites everyone shared before.
-func itemFavorites(user, key string) []uint {
+func itemFavorites(user, key *string) []uint {
 	raw := database.GetUserSetting(user, key)
 
 	var ids []uint
@@ -37,7 +38,7 @@ func itemFavorites(user, key string) []uint {
 		ids = database.GetrowsN[uint](
 			false,
 			0,
-			"select id from "+favoriteColumnTable[key]+" where favorite = 1 order by id",
+			logger.JoinStrings("select id from ", favoriteColumnTable[*key], " where favorite = 1 order by id"),
 		)
 		if len(ids) > 0 {
 			_ = saveItemFavorites(user, key, ids)
@@ -48,12 +49,12 @@ func itemFavorites(user, key string) []uint {
 }
 
 // itemFavoriteSet is itemFavorites as a set.
-func itemFavoriteSet(user, key string) map[uint]bool {
+func itemFavoriteSet(user, key *string) map[uint]bool {
 	ids := itemFavorites(user, key)
 
 	set := make(map[uint]bool, len(ids))
-	for _, id := range ids {
-		set[id] = true
+	for idIndex := range ids {
+		set[ids[idIndex]] = true
 	}
 
 	return set
@@ -61,7 +62,7 @@ func itemFavoriteSet(user, key string) map[uint]bool {
 
 // itemFavoritesJSON is the account's favorites of a kind as a JSON list,
 // for "id in (select value from json_each(?))".
-func itemFavoritesJSON(user, key string) string {
+func itemFavoritesJSON(user, key *string) string {
 	b, err := json.Marshal(itemFavorites(user, key))
 	if err != nil || string(b) == "null" {
 		return "[]"
@@ -71,7 +72,7 @@ func itemFavoritesJSON(user, key string) string {
 }
 
 // setItemFavorites adds (on) or removes ids from an account's favorites.
-func setItemFavorites(user, key string, ids []uint, on bool) error {
+func setItemFavorites(user, key *string, ids []uint, on bool) error {
 	cur := itemFavorites(user, key)
 
 	for _, id := range ids {
@@ -90,7 +91,7 @@ func setItemFavorites(user, key string, ids []uint, on bool) error {
 	return saveItemFavorites(user, key, cur)
 }
 
-func saveItemFavorites(user, key string, ids []uint) error {
+func saveItemFavorites(user, key *string, ids []uint) error {
 	if ids == nil {
 		ids = []uint{}
 	}
@@ -100,17 +101,17 @@ func saveItemFavorites(user, key string, ids []uint) error {
 		return err
 	}
 
-	return database.SetUserSetting(user, key, string(b))
+	return database.SetUserSetting(user, key, new(string(b)))
 }
 
 // isAdminAccount reports whether an account name is an admin (the
 // built-in login included).
-func isAdminAccount(user string) bool {
-	if user == "" {
+func isAdminAccount(user *string) bool {
+	if *user == "" {
 		return false
 	}
 
-	if user == database.SystemAdmin {
+	if *user == database.SystemAdmin {
 		return true
 	}
 
@@ -124,8 +125,10 @@ func isAdminAccount(user string) bool {
 // keepOwnedSettings puts the account's stored server-owned settings into a
 // settings object a page sends whole (its copy may be older).
 func keepOwnedSettings(user string, obj map[string]any) {
-	for _, k := range accountOwnedSettings {
-		if v := database.GetUserSetting(user, k); v != "" {
+	items := accountOwnedSettings
+	for itemIndex := range items {
+		k := items[itemIndex]
+		if v := database.GetUserSetting(new(user), &k); v != "" {
 			obj[k] = v
 		} else {
 			delete(obj, k)

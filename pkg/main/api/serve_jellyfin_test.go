@@ -12,17 +12,21 @@ import (
 )
 
 func TestParseJFID(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		kind byte
 		n    uint64
-	}{{jfMovie, 1}, {jfSeason, 7<<16 | 2}, {jfUser, 0}, {jfTrack, 1 << 40}} {
+	}{{jfMovie, 1}, {jfSeason, 7<<16 | 2}, {jfUser, 0}, {jfTrack, 1 << 40}}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		id := jfID(tc.kind, tc.n)
 		if len(id) != 32 {
 			t.Fatalf("%s: length %d", id, len(id))
 		}
 
 		dashed := id[:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:]
-		for _, s := range []string{id, strings.ToUpper(dashed)} {
+		items := []string{id, strings.ToUpper(dashed)}
+		for itemIndex := range items {
+			s := items[itemIndex]
 			if k, n, ok := parseJFID(s); !ok || k != tc.kind || n != tc.n {
 				t.Errorf("%s: %d %d %v", s, k, n, ok)
 			}
@@ -123,13 +127,15 @@ func TestJellyfin(t *testing.T) {
 	}
 
 	byType := map[string]jfItem{}
-	for _, v := range views.Items {
+	items := views.Items
+	for itemIndex := range items {
+		v := items[itemIndex]
 		byType[v.CollectionType] = v
 	}
 
 	// Movies: only the one with a file, with its IDs and the translation.
 	loadTestLanguages(t)
-	database.SetTranslation("dbmovie", 1, "title", "de", "Fremd", "Alien")
+	database.SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new("Fremd"), "Alien")
 
 	var movies jfTestResult
 	jfGetJSON(
@@ -363,18 +369,31 @@ func TestJellyfin(t *testing.T) {
 	}
 
 	var nativeBooks jfTestResult
-	jfGetJSON(t, f, h, "/jellyfin/Items?ParentId="+byType["books"].ID+"&IncludeItemTypes=AudioBook&Recursive=true", &nativeBooks)
+	jfGetJSON(
+		t,
+		f,
+		h,
+		"/jellyfin/Items?ParentId="+byType["books"].ID+"&IncludeItemTypes=AudioBook&Recursive=true",
+		&nativeBooks,
+	)
 	if nativeBooks.TotalRecordCount != 1 || nativeBooks.Items[0].ID != jfID(jfAudioBook, 1) ||
 		nativeBooks.Items[0].Name != "Tale" || nativeBooks.Items[0].Type != "AudioBook" || nativeBooks.Items[0].IsFolder {
 		t.Fatalf("native audiobooks: %+v", nativeBooks)
 	}
 	var nativeBook jfItem
 	jfGetJSON(t, f, h, "/jellyfin/Items/"+nativeBooks.Items[0].ID, &nativeBook)
-	if nativeBook.ID != nativeBooks.Items[0].ID || nativeBook.Type != "AudioBook" || nativeBook.Name != "Tale" {
+	if nativeBook.ID != nativeBooks.Items[0].ID || nativeBook.Type != "AudioBook" ||
+		nativeBook.Name != "Tale" {
 		t.Fatalf("native audiobook detail: %+v", nativeBook)
 	}
 
-	if w := f.do(t, http.MethodGet, "/jellyfin/Audio/"+nativeBooks.Items[0].ID+"/stream", nil, h); w.Code != http.StatusOK ||
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/jellyfin/Audio/"+nativeBooks.Items[0].ID+"/stream",
+		nil,
+		h,
+	); w.Code != http.StatusOK ||
 		w.Body.String() != "data of part1.mp3" {
 		t.Fatalf("native audiobook stream: %d %q", w.Code, w.Body)
 	}
@@ -408,7 +427,9 @@ func TestJellyfin(t *testing.T) {
 		t.Fatalf("anna's views: %+v", annaViews)
 	}
 
-	for _, target := range []string{"/jellyfin/Items/" + eps.Items[0].ID, "/jellyfin/Videos/" + eps.Items[0].ID + "/stream?static=true"} {
+	targets := []string{"/jellyfin/Items/" + eps.Items[0].ID, "/jellyfin/Videos/" + eps.Items[0].ID + "/stream?static=true"}
+	for targetIndex := range targets {
+		target := targets[targetIndex]
 		if w := f.do(t, http.MethodGet, target, nil, ha); w.Code != http.StatusNotFound {
 			t.Errorf("anna reads %s: %d", target, w.Code)
 		}
@@ -439,12 +460,14 @@ func itoa64(n int64) string {
 }
 
 func TestJFOrder(t *testing.T) {
-	for _, tc := range []struct{ by, order, want string }{
+	tcs := []struct{ by, order, want string }{
 		{"SortName", "Ascending", "x.name COLLATE NOCASE"},
 		{"DateCreated,SortName", "Descending", "x.created DESC, x.name COLLATE NOCASE DESC"},
 		{"Random", "", "random()"},
 		{"Unknown", "", "def"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := jfOrder(tc.by, tc.order, "def"); got != tc.want {
 			t.Errorf("%s %s: %q, want %q", tc.by, tc.order, got, tc.want)
 		}
@@ -609,7 +632,9 @@ func TestJellyfinInfuseLogin(t *testing.T) {
 		t.Fatal("no library folders")
 	}
 
-	for _, fo := range folders {
+	fos := folders
+	for foIndex := range fos {
+		fo := fos[foIndex]
 		if !slices.ContainsFunc(
 			views.Items,
 			func(v jfItem) bool { return v.ID == fo.ItemID && v.Name == fo.Name },

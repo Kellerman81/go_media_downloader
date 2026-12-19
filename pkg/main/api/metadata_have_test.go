@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -31,7 +32,7 @@ func TestHaveAlready(t *testing.T) {
 	}
 
 	de, all := lists("have_list=DE+List"), lists("")
-	if strings.Join(de, ",") != "DE List" || len(all) != 2 {
+	if logger.JoinStringsSep(de, ",") != "DE List" || len(all) != 2 {
 		t.Fatalf("lists: %v / %v", de, all)
 	}
 

@@ -20,7 +20,9 @@ import (
 // preserving position, disc/track number, runtime, recording ID, and artist credit.
 func mbTracksToDbTracks(tracks []apiexternal_v2.Track) []database.DbtrackWithArtist {
 	result := make([]database.DbtrackWithArtist, len(tracks))
-	for i, t := range tracks {
+	for trackIndex := range tracks {
+		t := &tracks[trackIndex]
+
 		trackNum := t.TrackNumber
 		if trackNum == 0 {
 			trackNum = t.Position
@@ -36,7 +38,7 @@ func mbTracksToDbTracks(tracks []apiexternal_v2.Track) []database.DbtrackWithArt
 			runtimeMs = int64(t.DurationMs)
 		}
 
-		result[i] = database.DbtrackWithArtist{
+		result[trackIndex] = database.DbtrackWithArtist{
 			Dbtrack: database.Dbtrack{
 				Title:                  t.Title,
 				MusicbrainzRecordingID: t.MusicBrainzID,
@@ -62,7 +64,9 @@ func audnexChaptersToDbTracks(
 	chapters []apiexternal_v2.AudiobookChapter,
 ) []database.DbtrackWithArtist {
 	result := make([]database.DbtrackWithArtist, len(chapters))
-	for i, ch := range chapters {
+	for chapterIndex := range chapters {
+		ch := &chapters[chapterIndex]
+
 		num := ch.ChapterNumber
 		if num == 0 {
 			num = ch.Number
@@ -73,7 +77,7 @@ func audnexChaptersToDbTracks(
 			runtimeMs = ch.Duration.Milliseconds()
 		}
 
-		result[i] = database.DbtrackWithArtist{
+		result[chapterIndex] = database.DbtrackWithArtist{
 			Dbtrack: database.Dbtrack{
 				Title:       ch.Title,
 				RuntimeMs:   runtimeMs,
@@ -132,11 +136,11 @@ func retryOnRateLimit[T any](ctx context.Context, fn func() (T, error)) (T, erro
 func audnexChaptersTotalMs(chapters []apiexternal_v2.AudiobookChapter) int64 {
 	var total int64
 
-	for i := range chapters {
-		if chapters[i].LengthMs > 0 {
-			total += chapters[i].LengthMs
+	for chapterIndex := range chapters {
+		if chapters[chapterIndex].LengthMs > 0 {
+			total += chapters[chapterIndex].LengthMs
 		} else {
-			total += chapters[i].Duration.Milliseconds()
+			total += chapters[chapterIndex].Duration.Milliseconds()
 		}
 	}
 
@@ -149,12 +153,12 @@ func audnexChaptersTotalMs(chapters []apiexternal_v2.AudiobookChapter) int64 {
 // resolveChaptersForMatching instead.
 func resolveTracksForMatching(
 	ctx context.Context,
-	albumID uint,
+	albumID *uint,
 	mbReleaseID string,
 	albumTitle, artist string, // used for the Last.fm/Discogs/Deezer fallback when MB is absent
 ) []database.DbtrackWithArtist {
 	// Always try the database first — it's free and already populated for known releases.
-	if albumID > 0 {
+	if *albumID > 0 {
 		if dbTracks := database.GetDbtracksByAlbumIDWithArtist(albumID); len(dbTracks) > 0 {
 			// For music: always prefer MusicBrainz runtime (more accurate/up-to-date).
 			// Fall back to the DB value only when MB doesn't provide one.
@@ -170,24 +174,24 @@ func resolveTracksForMatching(
 						mbTracks := mbTracksToDbTracks(release.Tracks)
 
 						mbByNum := make(map[uint32]int64, len(mbTracks))
-						for i := range mbTracks {
-							disc := uint32(mbTracks[i].DiscNumber)
+						for mbTrackIndex := range mbTracks {
+							disc := uint32(mbTracks[mbTrackIndex].DiscNumber)
 							if disc == 0 {
 								disc = 1
 							}
 
-							mbByNum[disc*10000+uint32(mbTracks[i].TrackNumber)] = mbTracks[i].RuntimeMs
+							mbByNum[disc*10000+uint32(mbTracks[mbTrackIndex].TrackNumber)] = mbTracks[mbTrackIndex].RuntimeMs
 						}
 
-						for i := range dbTracks {
-							disc := uint32(dbTracks[i].DiscNumber)
+						for dbTrackIndex := range dbTracks {
+							disc := uint32(dbTracks[dbTrackIndex].DiscNumber)
 							if disc == 0 {
 								disc = 1
 							}
 
-							if ms, ok := mbByNum[disc*10000+uint32(dbTracks[i].TrackNumber)]; ok &&
+							if ms, ok := mbByNum[disc*10000+uint32(dbTracks[dbTrackIndex].TrackNumber)]; ok &&
 								ms > 0 {
-								dbTracks[i].RuntimeMs = ms
+								dbTracks[dbTrackIndex].RuntimeMs = ms
 							}
 
 							// else keep existing DB value as fallback
@@ -227,9 +231,9 @@ func resolveTracksForMatching(
 		}
 
 		if dg := providers.GetDiscogs(); dg != nil {
-			if results, err := dg.SearchReleases(ctx, artist+" "+albumTitle, 3); err == nil {
-				for i := range results {
-					if release, err := dg.GetReleaseByID(ctx, results[i].DiscogsID); err == nil &&
+			if results, err := dg.SearchReleases(ctx, logger.JoinStrings(artist, " ", albumTitle), 3); err == nil {
+				for resultIndex := range results {
+					if release, err := dg.GetReleaseByID(ctx, results[resultIndex].DiscogsID); err == nil &&
 						release != nil && len(release.Tracks) > 0 {
 						return mbTracksToDbTracks(release.Tracks)
 					}
@@ -238,9 +242,9 @@ func resolveTracksForMatching(
 		}
 
 		if dz := providers.GetDeezer(); dz != nil {
-			if results, err := dz.SearchAlbums(ctx, artist+" "+albumTitle, 3); err == nil {
-				for i := range results {
-					if release, err := dz.GetAlbumByID(ctx, results[i].DeezerID); err == nil &&
+			if results, err := dz.SearchAlbums(ctx, logger.JoinStrings(artist, " ", albumTitle), 3); err == nil {
+				for resultIndex2 := range results {
+					if release, err := dz.GetAlbumByID(ctx, results[resultIndex2].DeezerID); err == nil &&
 						release != nil && len(release.Tracks) > 0 {
 						return mbTracksToDbTracks(release.Tracks)
 					}
@@ -258,10 +262,10 @@ func resolveTracksForMatching(
 // music album, whose track list then gets matched against the chapter files.
 func resolveChaptersForMatching(
 	ctx context.Context,
-	audiobookID uint,
+	audiobookID *uint,
 	asin, region string,
 ) []database.DbtrackWithArtist {
-	if audiobookID > 0 {
+	if *audiobookID > 0 {
 		chapters := database.StructscanT[database.DbaudiobookChapter](
 			false,
 			database.Getdatarow[uint](
@@ -279,16 +283,16 @@ func resolveChaptersForMatching(
 			return c.RuntimeMs > 0
 		}) {
 			out := make([]database.DbtrackWithArtist, len(chapters))
-			for i := range chapters {
-				num := chapters[i].ChapterNumber
+			for chapterIndex := range chapters {
+				num := chapters[chapterIndex].ChapterNumber
 				if num == 0 {
-					num = uint16(i + 1)
+					num = uint16(chapterIndex + 1)
 				}
 
-				out[i].Title = chapters[i].Title
-				out[i].RuntimeMs = chapters[i].RuntimeMs
-				out[i].TrackNumber = num
-				out[i].DiscNumber = 1
+				out[chapterIndex].Title = chapters[chapterIndex].Title
+				out[chapterIndex].RuntimeMs = chapters[chapterIndex].RuntimeMs
+				out[chapterIndex].TrackNumber = num
+				out[chapterIndex].DiscNumber = 1
 			}
 
 			return out
@@ -338,8 +342,8 @@ func allRuntimesZero(runtimes []int64) bool {
 		return false
 	}
 
-	for i := range runtimes {
-		if runtimes[i] != 0 {
+	for runtimeIndex := range runtimes {
+		if runtimes[runtimeIndex] != 0 {
 			return false
 		}
 	}
@@ -378,19 +382,19 @@ func findASINByTitleAuthor(
 
 	seenASINs := make(map[string]bool)
 
-	for i := range pairs {
-		if pairs[i].title == "" {
+	for pairIndex := range pairs {
+		if pairs[pairIndex].title == "" {
 			continue
 		}
 
-		titleKey := strings.ToLower(pairs[i].title)
+		titleKey := strings.ToLower(pairs[pairIndex].title)
 
 		// Fetch from Audible once per unique title.
 		entry, exists := cache[titleKey]
 		if !exists {
 			entry = &cacheEntry{fetched: true}
 
-			results, err := prov.SearchByTitle(ctx, pairs[i].title, 10)
+			results, err := prov.SearchByTitle(ctx, pairs[pairIndex].title, 10)
 			if err == nil {
 				entry.results = results
 			}
@@ -403,29 +407,29 @@ func findASINByTitleAuthor(
 		}
 
 		// Check every Audible result against this pair's title+author.
-		authorLower := strings.ToLower(pairs[i].author)
-		for j := range entry.results {
-			if entry.results[j].ASIN == "" || seenASINs[entry.results[j].ASIN] {
+		authorLower := strings.ToLower(pairs[pairIndex].author)
+		for resultIndex := range entry.results {
+			if entry.results[resultIndex].ASIN == "" || seenASINs[entry.results[resultIndex].ASIN] {
 				continue
 			}
 
 			// An empty Audible title would pass ContainsI(titleKey, "") for every pair.
-			if entry.results[j].Title == "" ||
-				(!logger.ContainsI(entry.results[j].Title, titleKey) &&
-					!logger.ContainsI(titleKey, entry.results[j].Title)) {
+			if entry.results[resultIndex].Title == "" ||
+				(!logger.ContainsI(entry.results[resultIndex].Title, titleKey) &&
+					!logger.ContainsI(titleKey, entry.results[resultIndex].Title)) {
 				continue
 			}
 
 			if authorLower != "" {
 				authorMatched := false
 				// Exact substring check against Authors.
-				for k := range entry.results[j].Authors {
-					if entry.results[j].Authors[k] == "" {
+				for authorIndex := range entry.results[resultIndex].Authors {
+					if entry.results[resultIndex].Authors[authorIndex] == "" {
 						continue
 					}
 
-					if logger.ContainsI(entry.results[j].Authors[k], authorLower) ||
-						logger.ContainsI(authorLower, entry.results[j].Authors[k]) {
+					if logger.ContainsI(entry.results[resultIndex].Authors[authorIndex], authorLower) ||
+						logger.ContainsI(authorLower, entry.results[resultIndex].Authors[authorIndex]) {
 						authorMatched = true
 						break
 					}
@@ -442,15 +446,17 @@ func findASINByTitleAuthor(
 							continue
 						}
 
-						for k := range entry.results[j].Authors {
-							if logger.ContainsI(entry.results[j].Authors[k], word) {
+						for authorIndex2 := range entry.results[resultIndex].Authors {
+							if logger.ContainsI(entry.results[resultIndex].Authors[authorIndex2], word) {
 								authorMatched = true
 								break
 							}
 						}
 
 						if !authorMatched {
-							for _, series := range []string{entry.results[j].SeriesName, entry.results[j].Series} {
+							items := []string{entry.results[resultIndex].SeriesName, entry.results[resultIndex].Series}
+							for itemIndex := range items {
+								series := items[itemIndex]
 								if logger.ContainsI(series, word) {
 									authorMatched = true
 									break
@@ -470,15 +476,15 @@ func findASINByTitleAuthor(
 			}
 
 			logger.Logtype("debug", 0).
-				Str("searchTitle", pairs[i].title).
-				Str("searchAuthor", pairs[i].author).
-				Str("source", pairs[i].source).
-				Str("matchedTitle", entry.results[j].Title).
-				Str("matchedASIN", entry.results[j].ASIN).
+				Str("searchTitle", pairs[pairIndex].title).
+				Str("searchAuthor", pairs[pairIndex].author).
+				Str("source", pairs[pairIndex].source).
+				Str("matchedTitle", entry.results[resultIndex].Title).
+				Str("matchedASIN", entry.results[resultIndex].ASIN).
 				Msg("Audible search pair matched audiobook candidate")
 
-			seenASINs[entry.results[j].ASIN] = true
-			candidates = append(candidates, entry.results[j].ASIN)
+			seenASINs[entry.results[resultIndex].ASIN] = true
+			candidates = append(candidates, entry.results[resultIndex].ASIN)
 		}
 	}
 
@@ -498,24 +504,24 @@ func findASINByTitleAuthor(
 		return candidates[0]
 	}
 
-	for i := range candidates {
-		chapters, err := audnexProvider.GetChaptersByASIN(ctx, candidates[i], region)
+	for candidateIndex := range candidates {
+		chapters, err := audnexProvider.GetChaptersByASIN(ctx, candidates[candidateIndex], region)
 		if err != nil || len(chapters) == 0 {
 			continue
 		}
 
 		if len(chapters) == fileCount {
 			logger.Logtype("debug", 0).
-				Str("asin", candidates[i]).
+				Str("asin", candidates[candidateIndex]).
 				Int("audnexChapters", len(chapters)).
 				Int("fileCount", fileCount).
 				Msg("Audible ASIN verified by chapter count via Audnex")
 
-			return candidates[i]
+			return candidates[candidateIndex]
 		}
 
 		logger.Logtype("debug", 0).
-			Str("asin", candidates[i]).
+			Str("asin", candidates[candidateIndex]).
 			Int("audnexChapters", len(chapters)).
 			Int("fileCount", fileCount).
 			Msg("Audible ASIN chapter count mismatch — skipping candidate")
@@ -561,9 +567,9 @@ func BuildArtistAlbumSearch(album, artist string) []byte {
 
 // coalesceStr returns the first non-empty string.
 func coalesceStr(values ...string) string {
-	for i := range values {
-		if values[i] != "" {
-			return values[i]
+	for valueIndex := range values {
+		if values[valueIndex] != "" {
+			return values[valueIndex]
 		}
 	}
 
@@ -600,7 +606,7 @@ func addAudiobookFilesToDatabase(
 	}
 
 	// Step 6a: Update rootpath
-	if err := database.UpdateAudiobookRootpath(audiobookListID, folder); err != nil {
+	if err := database.UpdateAudiobookRootpath(&audiobookListID, new(folder)); err != nil {
 		logger.Logtype("error", 1).
 			Str("folder", folder).
 			Err(err).
@@ -611,34 +617,34 @@ func addAudiobookFilesToDatabase(
 	filesAdded := 0
 
 	filesSkipped := 0
-	for i := range album.Tracks {
+	for trackIndex := range album.Tracks {
 		if err := ctx.Err(); err != nil {
 			return false
 		}
 
 		// Skip files already in database
-		if database.AudiobookFileExists(&album.Tracks[i].Filepath) {
+		if database.AudiobookFileExists(&album.Tracks[trackIndex].Filepath) {
 			filesSkipped++
 			continue
 		}
 
 		// Insert file record (audiobookListID = audiobooks.id, album.DatabaseID = dbaudiobook_id)
 		if err := database.InsertAudiobookFile(
-			audiobookListID,
-			&album.Tracks[i].Filepath,
-			&album.Tracks[i].Filename,
-			&album.Tracks[i].Extension,
-			&album.Tracks[i].Format,
-			&album.Tracks[i].QualityProfile,
-			&album.Tracks[i].FileSize,
-			&album.Tracks[i].Bitrate,
-			&album.Tracks[i].RuntimeMS,
-			&album.Tracks[i].TrackNumber,
-			&album.Tracks[i].DiscNumber,
+			&audiobookListID,
+			&album.Tracks[trackIndex].Filepath,
+			&album.Tracks[trackIndex].Filename,
+			&album.Tracks[trackIndex].Extension,
+			&album.Tracks[trackIndex].Format,
+			&album.Tracks[trackIndex].QualityProfile,
+			&album.Tracks[trackIndex].FileSize,
+			&album.Tracks[trackIndex].Bitrate,
+			&album.Tracks[trackIndex].RuntimeMS,
+			&album.Tracks[trackIndex].TrackNumber,
+			&album.Tracks[trackIndex].DiscNumber,
 			&album.DatabaseID,
 		); err != nil {
 			logger.Logtype("error", 1).
-				Str("file", album.Tracks[i].Filepath).
+				Str("file", album.Tracks[trackIndex].Filepath).
 				Err(err).
 				Msg("Failed to insert audiobook file")
 
@@ -649,7 +655,7 @@ func addAudiobookFilesToDatabase(
 
 		// Step 6b: Tag file if added (add to cache)
 		if config.GetSettingsGeneral().UseFileCache {
-			database.AppendCacheMap(cfgp.IsType, logger.CacheFiles, album.Tracks[i].Filepath)
+			database.AppendCacheMap(cfgp.IsType, logger.CacheFiles, album.Tracks[trackIndex].Filepath)
 		}
 	}
 
@@ -700,7 +706,7 @@ func addAlbumFilesToDatabase(
 	}
 
 	// Step 6a: Update rootpath using the correct albums.id
-	if err := database.UpdateAlbumRootpath(albumListID, folder); err != nil {
+	if err := database.UpdateAlbumRootpath(&albumListID, new(folder)); err != nil {
 		logger.Logtype("error", 1).
 			Str("folder", folder).
 			Err(err).
@@ -709,13 +715,13 @@ func addAlbumFilesToDatabase(
 
 	// Add each file to the database
 	filesAdded := 0
-	for i := range album.Tracks {
+	for trackIndex := range album.Tracks {
 		if err := ctx.Err(); err != nil {
 			return false
 		}
 
 		// Skip files already in database
-		if database.AlbumFileExists(&album.Tracks[i].Filepath) {
+		if database.AlbumFileExists(&album.Tracks[trackIndex].Filepath) {
 			continue
 		}
 
@@ -727,22 +733,22 @@ func addAlbumFilesToDatabase(
 			"SELECT id FROM dbtracks WHERE dbalbum_id = ? AND disc_number = ? AND track_number = ?",
 			&dbTrackID,
 			&album.DatabaseID,
-			&album.Tracks[i].DiscNumber,
-			&album.Tracks[i].TrackNumber,
+			&album.Tracks[trackIndex].DiscNumber,
+			&album.Tracks[trackIndex].TrackNumber,
 		)
 
 		// If AcoustID is empty, try to generate it via fingerprinting
-		acoustID := album.Tracks[i].AcoustID
+		acoustID := album.Tracks[trackIndex].AcoustID
 		if acoustID == "" && providers.GetAcoustID() != nil {
 			// Try fingerprinting with a timeout to avoid blocking
 			result, err := tags.FingerprintAndIdentifyWithTimeout(
-				album.Tracks[i].Filepath,
+				album.Tracks[trackIndex].Filepath,
 				15*time.Second,
 			)
 			if err == nil && result.AcoustID != "" {
 				acoustID = result.AcoustID
 				logger.Logtype("debug", 1).
-					Str("file", album.Tracks[i].Filepath).
+					Str("file", album.Tracks[trackIndex].Filepath).
 					Str("acoustid", acoustID).
 					Msg("Generated AcoustID via fingerprinting")
 
@@ -755,7 +761,7 @@ func addAlbumFilesToDatabase(
 				}
 			} else if err != nil {
 				logger.Logtype("debug", 2).
-					Str("file", album.Tracks[i].Filepath).
+					Str("file", album.Tracks[trackIndex].Filepath).
 					Err(err).
 					Msg("Failed to generate AcoustID via fingerprinting")
 			}
@@ -763,18 +769,18 @@ func addAlbumFilesToDatabase(
 
 		// Insert file record — albumListID is albums.id, album.DatabaseID is dbalbum_id
 		trackFile := &database.TrackFileInfo{
-			Filepath:       album.Tracks[i].Filepath,
-			Filename:       album.Tracks[i].Filename,
-			Extension:      album.Tracks[i].Extension,
-			Format:         album.Tracks[i].Format,
-			QualityProfile: album.Tracks[i].QualityProfile,
-			FileSize:       album.Tracks[i].FileSize,
-			Bitrate:        album.Tracks[i].Bitrate,
-			SampleRate:     album.Tracks[i].SampleRate,
-			BitDepth:       album.Tracks[i].BitDepth,
-			RuntimeMS:      album.Tracks[i].RuntimeMS,
-			TrackNumber:    album.Tracks[i].TrackNumber,
-			DiscNumber:     album.Tracks[i].DiscNumber,
+			Filepath:       album.Tracks[trackIndex].Filepath,
+			Filename:       album.Tracks[trackIndex].Filename,
+			Extension:      album.Tracks[trackIndex].Extension,
+			Format:         album.Tracks[trackIndex].Format,
+			QualityProfile: album.Tracks[trackIndex].QualityProfile,
+			FileSize:       album.Tracks[trackIndex].FileSize,
+			Bitrate:        album.Tracks[trackIndex].Bitrate,
+			SampleRate:     album.Tracks[trackIndex].SampleRate,
+			BitDepth:       album.Tracks[trackIndex].BitDepth,
+			RuntimeMS:      album.Tracks[trackIndex].RuntimeMS,
+			TrackNumber:    album.Tracks[trackIndex].TrackNumber,
+			DiscNumber:     album.Tracks[trackIndex].DiscNumber,
 		}
 		if err := database.InsertAlbumFile(
 			albumListID,
@@ -784,7 +790,7 @@ func addAlbumFilesToDatabase(
 			dbTrackID,
 		); err != nil {
 			logger.Logtype("error", 1).
-				Str("file", album.Tracks[i].Filepath).
+				Str("file", album.Tracks[trackIndex].Filepath).
 				Err(err).
 				Msg("Failed to insert album file")
 
@@ -795,7 +801,7 @@ func addAlbumFilesToDatabase(
 
 		// Step 6b: Tag file if added (add to cache)
 		if config.GetSettingsGeneral().UseFileCache {
-			database.AppendCacheMap(cfgp.IsType, logger.CacheFiles, album.Tracks[i].Filepath)
+			database.AppendCacheMap(cfgp.IsType, logger.CacheFiles, album.Tracks[trackIndex].Filepath)
 		}
 	}
 
@@ -867,9 +873,9 @@ func resolveAlbumMBID(
 		n := min(len(files), isrcMaxFiles)
 		isrcCounts := make(map[string]int, n)
 
-		for i := range n {
+		for iteration := range n {
 			if track := parser_v2.ReadTagsForFirstFile(
-				files[i : i+1],
+				files[iteration : iteration+1],
 			); track != nil &&
 				track.ISRC != "" {
 				isrcCounts[track.ISRC]++
@@ -888,8 +894,8 @@ func resolveAlbumMBID(
 
 				lookedUp++
 
-				for i := range ids {
-					releaseCounts[ids[i]]++
+				for idIndex := range ids {
+					releaseCounts[ids[idIndex]]++
 				}
 			}
 
@@ -915,9 +921,9 @@ func resolveAlbumMBID(
 
 		// Check tag-embedded DiscID first (exact, reliable).
 		checkN := min(len(files), isrcMaxFiles)
-		for i := range checkN {
+		for checkNIndex := range checkN {
 			if track := parser_v2.ReadTagsForFirstFile(
-				files[i : i+1],
+				files[checkNIndex : checkNIndex+1],
 			); track != nil &&
 				track.DiscID != "" {
 				discID = track.DiscID
@@ -960,11 +966,11 @@ func resolveAlbumMBID(
 	releaseCounts := make(map[string]int, n*2)
 	fingerprintedFiles := 0
 
-	for i := range n {
-		releaseIDs, err := tags.FingerprintReleaseIDs(ctx, files[i])
+	for iteration2 := range n {
+		releaseIDs, err := tags.FingerprintReleaseIDs(ctx, files[iteration2])
 		if err != nil {
 			logger.Logtype("debug", 2).
-				Str("file", files[i]).
+				Str("file", files[iteration2]).
 				Err(err).
 				Msg("AcoustID fingerprint failed")
 
@@ -973,8 +979,8 @@ func resolveAlbumMBID(
 
 		fingerprintedFiles++
 
-		for j := range releaseIDs {
-			releaseCounts[releaseIDs[j]]++
+		for releaseIDIndex := range releaseIDs {
+			releaseCounts[releaseIDs[releaseIDIndex]]++
 		}
 	}
 

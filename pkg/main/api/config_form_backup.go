@@ -39,22 +39,27 @@ func backupGroupOptions() []SelectOption {
 func renderBackupForm(idx int, configv *config.BackupTargetConfig) gomponents.Node {
 	comments := logger.GetFieldComments(configv)
 	displayNames := logger.GetFieldDisplayNames(configv)
-	group := "backup_" + strconv.Itoa(idx)
-	accordionID := "backupConfigAccordion-" + strconv.Itoa(idx)
+	group := logger.JoinStrings("backup_", strconv.Itoa(idx))
+	accordionID := logger.JoinStrings("backupConfigAccordion-", strconv.Itoa(idx))
 
 	return renderOptimizedArrayItemForm("backup", configv.Name, "Backup", configv, html.Div(
 		html.Class("accordion"),
 		html.ID(accordionID),
-		renderConfigGroupWithParent("Target", "basic-backup-"+strconv.Itoa(idx), true,
+		renderConfigGroupWithParent("Target", logger.JoinStrings("basic-backup-", strconv.Itoa(idx)), true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton"},
 				{Name: "Name", Type: "text", Value: configv.Name},
 				{Name: "Enabled", Type: "checkbox", Value: configv.Enabled},
 				{Name: "Remote", Type: "text", Value: configv.Remote},
-				{Name: "MediaGroups", Type: "selectarray", Value: configv.MediaGroups, Options: backupGroupOptions()},
+				{
+					Name:    "MediaGroups",
+					Type:    "selectarray",
+					Value:   configv.MediaGroups,
+					Options: backupGroupOptions(),
+				},
 				{Name: "BwLimit", Type: "text", Value: configv.BwLimit},
 			}, group, comments, displayNames, accordionID),
-		renderConfigGroupWithParent("When", "when-backup-"+strconv.Itoa(idx), false,
+		renderConfigGroupWithParent("When", logger.JoinStrings("when-backup-", strconv.Itoa(idx)), false,
 			[]FormFieldDefinition{
 				{Name: "CopyAfterDays", Type: "number", Value: configv.CopyAfterDays},
 				{Name: "BackupExisting", Type: "checkbox", Value: configv.BackupExisting},
@@ -80,14 +85,20 @@ func renderBackupConfig(configv []config.BackupTargetConfig, csrfToken string) g
 		}),
 		html.P(
 			html.Class("mt-3"),
-			html.A(html.Href("/admin/backups"), gomponents.Text("Backups page: test a target, run now, copied and failed files")),
+			html.A(
+				html.Href("/admin/backups"),
+				gomponents.Text("Backups page: test a target, run now, copied and failed files"),
+			),
 		),
 		html.Div(
 			html.ID("rcPanel"),
 			hx.Get("/admin/backups/remotes"),
 			hx.Trigger("load"),
 			hx.Swap("outerHTML"),
-			html.Div(html.Class("text-muted small mt-4"), gomponents.Text("Loading the rclone remotes ...")),
+			html.Div(
+				html.Class("text-muted small mt-4"),
+				gomponents.Text("Loading the rclone remotes ..."),
+			),
 		),
 	)
 }
@@ -116,13 +127,13 @@ func createBackupConfig(index string, c *gin.Context) (config.BackupTargetConfig
 func HandleBackupConfigUpdate(c *gin.Context) {
 	configs, err := parseConfigFromForm(c, "backup", createBackupConfig)
 	if err != nil {
-		c.String(200, renderAlert("Failed to parse backup configuration: "+err.Error(), "danger"))
+		c.String(200, renderAlert(logger.JoinStrings("Failed to parse backup configuration: ", err.Error()), "danger"))
 
 		return
 	}
 
 	if err := saveConfig(configs); err != nil {
-		c.String(200, renderAlert("Failed to save backup configuration: "+err.Error(), "danger"))
+		c.String(200, renderAlert(logger.JoinStrings("Failed to save backup configuration: ", err.Error()), "danger"))
 
 		return
 	}

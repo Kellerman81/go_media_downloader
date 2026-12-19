@@ -24,9 +24,9 @@ func triggerEpisodeDownloads(
 		Details:       make([]string, 0),
 	}
 
-	for i, episode := range episodes {
+	for episodeIndex, episode := range episodes {
 		if ctx.Err() != nil {
-			results.SkippedEpisodes += len(episodes) - i
+			results.SkippedEpisodes += len(episodes) - episodeIndex
 			break
 		}
 
@@ -73,7 +73,9 @@ func triggerEpisodeDownloads(
 
 		config.RangeSettingsMedia(func(_ string, media *config.MediaTypeConfig) error {
 			// Check if this series belongs to this media config
-			for _, listName := range media.Lists {
+			listNames := media.Lists
+			for listNameIndex := range listNames {
+				listName := listNames[listNameIndex]
 				if listName.Name == serieData.Listname {
 					mediaConfig = media
 					return errors.New("found") // Break the loop

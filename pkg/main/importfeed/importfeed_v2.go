@@ -1,6 +1,7 @@
 package importfeed
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -125,15 +126,19 @@ func checkaddTrackerEntry(
 		return nil
 	}
 
-	if trackMode == "" {
-		trackMode = "all"
-	}
+	mode := cmp.Or(trackMode, "all")
 
 	if _, err := database.ExecNid(
-		"Insert into "+table+" (listname, "+idCol+", track_mode, dont_search) values (?, ?, ?, ?)",
+		logger.JoinStrings(
+			"Insert into ",
+			table,
+			" (listname, ",
+			idCol,
+			", track_mode, dont_search) values (?, ?, ?, ?)",
+		),
 		&cfgplist.Name,
 		dbid,
-		trackMode,
+		&mode,
 		dontSearch,
 	); err != nil {
 		return err
@@ -177,7 +182,7 @@ func checkaddMediaEntry(
 		return logger.ErrListnameEmpty
 	}
 
-	if excludedFromImport(strings.ToLower(s.logItemType), cfgp, dbid) {
+	if excludedFromImport(new(strings.ToLower(s.logItemType)), cfgp, dbid) {
 		return nil
 	}
 
@@ -185,17 +190,17 @@ func checkaddMediaEntry(
 
 	if cfgplist.IgnoreMapListsLen >= 1 {
 		args := logger.PLArrAny.Get()
-		for idx := range cfgplist.IgnoreMapLists {
-			args.Arr = append(args.Arr, &cfgplist.IgnoreMapLists[idx])
+		for ignoreMapListIndex := range cfgplist.IgnoreMapLists {
+			args.Arr = append(args.Arr, &cfgplist.IgnoreMapLists[ignoreMapListIndex])
 		}
 
 		args.Arr = append(args.Arr, dbid)
 		database.ScanrowsNArr(
 			false,
 			logger.JoinStrings(
-				"select count() from "+s.table+" where listname in (?",
+				logger.JoinStrings("select count() from ", s.table, " where listname in (?"),
 				cfgplist.IgnoreMapListsQu,
-				") and "+s.idCol+" = ?",
+				logger.JoinStrings(") and ", s.idCol, " = ?"),
 			),
 			&getcount,
 			args.Arr,
@@ -220,33 +225,46 @@ func checkaddMediaEntry(
 	if getcount == 0 {
 		logger.Logtype("debug", 1).
 			Str(s.idFieldName, idValue).
-			Msg("Insert " + s.logItemType + " for")
+			Msg(logger.JoinStrings("Insert ", s.logItemType, " for"))
 
 		var parentID uint
 
 		// Comics have no tracked parent (no join table).
 		if s.joinTable != "" {
 			database.Scanrowsdyn(false,
-				"SELECT "+s.joinParentCol+" FROM "+s.joinTable+
-					" WHERE "+s.idCol+" = ? ORDER BY position ASC LIMIT 1",
+				logger.JoinStrings(
+					"SELECT ",
+					s.joinParentCol,
+					" FROM ",
+					s.joinTable,
+					" WHERE ",
+					s.idCol,
+					" = ? ORDER BY position ASC LIMIT 1",
+				),
 				&parentID, dbid)
 		}
 
 		logger.Logtype("debug", 1).
-			Uint("db"+s.logItemType+"_id", *dbid).
-			Uint(s.parentLabel+"_id", parentID).
-			Msg(s.fnLabel + ": Found " + s.parentLabel + " from " + s.joinTable)
+			Uint(logger.JoinStrings("db", s.logItemType, "_id"), *dbid).
+			Uint(logger.JoinStrings(s.parentLabel, "_id"), parentID).
+			Msg(logger.JoinStrings(s.fnLabel, ": Found ", s.parentLabel, " from ", s.joinTable))
 
 		trackedParentID := s.trackedParentID
 		if trackedParentID == 0 && parentID > 0 {
 			// One tracked parent per media group config: reuse a sibling list's row.
 			trackedParentID = trackedIDInConfigList(
-				s.parentTable, s.parentIDCol, &parentID, cfgp, cfgplist.Name,
+				s.parentTable, s.parentIDCol, &parentID, cfgp, &cfgplist.Name,
 			)
 
 			if trackedParentID == 0 {
 				result, err := database.ExecNid(
-					"INSERT INTO "+s.parentTable+" ("+s.parentIDCol+", listname, track_mode, dont_search) VALUES (?, ?, ?, 0)",
+					logger.JoinStrings(
+						"INSERT INTO ",
+						s.parentTable,
+						" (",
+						s.parentIDCol,
+						", listname, track_mode, dont_search) VALUES (?, ?, ?, 0)",
+					),
 					&parentID,
 					&cfgplist.Name,
 					s.parentTrackMode,
@@ -254,25 +272,25 @@ func checkaddMediaEntry(
 				if err == nil {
 					trackedParentID = logger.Int64ToUint(result)
 					logger.Logtype("debug", 1).
-						Uint("tracked_"+s.parentLabel+"_id", trackedParentID).
+						Uint(logger.JoinStrings("tracked_", s.parentLabel, "_id"), trackedParentID).
 						Str("listname", cfgplist.Name).
-						Msg(s.fnLabel + ": Created tracked " + s.parentLabel)
+						Msg(logger.JoinStrings(s.fnLabel, ": Created tracked ", s.parentLabel))
 				} else {
 					logger.Logtype("error", 1).
 						Err(err).
-						Uint(s.parentLabel+"_id", parentID).
-						Msg(s.fnLabel + ": Failed to create tracked " + s.parentLabel)
+						Uint(logger.JoinStrings(s.parentLabel, "_id"), parentID).
+						Msg(logger.JoinStrings(s.fnLabel, ": Failed to create tracked ", s.parentLabel))
 				}
 			} else {
 				logger.Logtype("debug", 1).
-					Uint("tracked_"+s.parentLabel+"_id", trackedParentID).
-					Msg(s.fnLabel + ": Found existing tracked " + s.parentLabel)
+					Uint(logger.JoinStrings("tracked_", s.parentLabel, "_id"), trackedParentID).
+					Msg(logger.JoinStrings(s.fnLabel, ": Found existing tracked ", s.parentLabel))
 			}
 		}
 
 		logger.Logtype("debug", 1).
-			Uint("tracked_"+s.parentLabel+"_id", trackedParentID).
-			Msg(s.fnLabel + ": Inserting " + s.logItemType + " with " + s.parentLabel + "_id")
+			Uint(logger.JoinStrings("tracked_", s.parentLabel, "_id"), trackedParentID).
+			Msg(logger.JoinStrings(s.fnLabel, ": Inserting ", s.logItemType, " with ", s.parentLabel, "_id"))
 
 		args := []any{&cfgplist.Name, dbid, &cfgplist.TemplateQuality}
 		if s.joinTable != "" {
@@ -361,14 +379,14 @@ func JobImportBooksByList(
 ) error {
 	return jobImportEntryByList(ctx, entry, idx, listid,
 		"book", "isbn", "Import/Update Book", errBookIgnored,
-		func() (uint, error) { return JobImportBooks(ctx, entry, cfgp, listid, addnew) },
+		func() (uint, error) { return JobImportBooks(ctx, new(entry), cfgp, listid, addnew) },
 	)
 }
 
 // JobImportBooks imports a book into the database and specified list given its ISBN.
 func JobImportBooks(
 	ctx context.Context,
-	isbn string,
+	isbn *string,
 	cfgp *config.MediaTypeConfig,
 	listid int,
 	addnew bool,
@@ -377,15 +395,15 @@ func JobImportBooks(
 		return 0, logger.ErrCfgpNotFound
 	}
 
-	if isbn == "" {
+	if *isbn == "" {
 		return 0, errIsbnEmpty
 	}
 
-	if !startJobIfAbsent(isbn) {
+	if !startJobIfAbsent(*isbn) {
 		return 0, errJobRunning
 	}
 
-	defer endJob(isbn)
+	defer endJob(*isbn)
 
 	var (
 		dbbookadded bool
@@ -393,7 +411,7 @@ func JobImportBooks(
 	)
 
 	// Try to find existing book by ISBN
-	dbbook.ID = BookFindDBIDByISBN(&isbn)
+	dbbook.ID = BookFindDBIDByISBN(isbn)
 
 	checkdbbook := dbbook.ID >= 1
 
@@ -402,8 +420,8 @@ func JobImportBooks(
 			database.Getdatarow[string](
 				false,
 				"select listname from books where dbbook_id in (Select id from dbbooks where isbn_13=? or isbn_10=?)",
-				&isbn,
-				&isbn,
+				isbn,
+				isbn,
 			),
 		)
 	}
@@ -417,20 +435,20 @@ func JobImportBooks(
 		if database.Getdatarow[uint](
 			false,
 			"select id from dbbooks where isbn_13 = ? or isbn_10 = ?",
-			&isbn, &isbn,
+			isbn, isbn,
 		) == 0 {
 			logger.Logtype("debug", 1).
-				Str("job", isbn).
+				Str("job", *isbn).
 				Msg("Insert dbbook for")
 
 			isbnCol := "isbn_13"
-			if len(strings.ReplaceAll(isbn, "-", "")) == 10 {
+			if len(strings.ReplaceAll(*isbn, "-", "")) == 10 {
 				isbnCol = "isbn_10"
 			}
 
 			dbresult, err := database.ExecNid(
-				"insert into dbbooks ("+isbnCol+") VALUES (?)",
-				&isbn,
+				logger.JoinStrings("insert into dbbooks (", isbnCol, ") VALUES (?)"),
+				isbn,
 			)
 			if err != nil {
 				return 0, err
@@ -442,7 +460,7 @@ func JobImportBooks(
 	}
 
 	if dbbook.ID == 0 {
-		dbbook.ID = BookFindDBIDByISBN(&isbn)
+		dbbook.ID = BookFindDBIDByISBN(isbn)
 	}
 
 	if dbbook.ID == 0 {
@@ -452,7 +470,7 @@ func JobImportBooks(
 	// Update metadata if needed
 	if dbbookadded || !addnew {
 		logger.Logtype("debug", 1).
-			Str("job", isbn).
+			Str("job", *isbn).
 			Msg("Get metadata for")
 
 		err := dbbook.GetDbbookByIDP(&dbbook.ID)
@@ -461,16 +479,16 @@ func JobImportBooks(
 		}
 
 		if dbbook.ISBN13 == "" && dbbook.ISBN10 == "" {
-			if len(strings.ReplaceAll(isbn, "-", "")) == 10 {
-				dbbook.ISBN10 = isbn
+			if len(strings.ReplaceAll(*isbn, "-", "")) == 10 {
+				dbbook.ISBN10 = *isbn
 			} else {
-				dbbook.ISBN13 = isbn
+				dbbook.ISBN13 = *isbn
 			}
 		}
 
 		if !dbbookadded && !shouldUpdateMetadata(dbbook.UpdatedAt) {
 			logger.Logtype("debug", 1).
-				Str("job", isbn).
+				Str("job", *isbn).
 				Msg("Skipped update metadata for dbbook")
 		} else {
 			metadata.BookGetMetadata(ctx, &dbbook, true)
@@ -487,7 +505,7 @@ func JobImportBooks(
 	}
 
 	if dbbook.ID == 0 {
-		dbbook.ID = BookFindDBIDByISBN(&isbn)
+		dbbook.ID = BookFindDBIDByISBN(isbn)
 		if dbbook.ID == 0 {
 			return 0, logger.ErrNotFoundBook
 		}
@@ -497,7 +515,7 @@ func JobImportBooks(
 		return 0, logger.ErrListnameEmpty
 	}
 
-	err := CheckaddBookEntry(&dbbook.ID, cfgp, &cfgp.Lists[listid], isbn)
+	err := CheckaddBookEntry(&dbbook.ID, cfgp, &cfgp.Lists[listid], *isbn)
 	if err != nil {
 		return 0, err
 	}
@@ -650,14 +668,14 @@ func JobImportAudiobooksByList(
 ) error {
 	return jobImportEntryByList(ctx, entry, idx, listid,
 		"audiobook", "asin", "Import/Update Audiobook", errAudiobookIgnored,
-		func() (uint, error) { return JobImportAudiobooks(ctx, entry, cfgp, listid, addnew) },
+		func() (uint, error) { return JobImportAudiobooks(ctx, new(entry), cfgp, listid, addnew) },
 	)
 }
 
 // JobImportAudiobooks imports an audiobook into the database given its ASIN.
 func JobImportAudiobooks(
 	ctx context.Context,
-	asin string,
+	asin *string,
 	cfgp *config.MediaTypeConfig,
 	listid int,
 	addnew bool,
@@ -666,15 +684,15 @@ func JobImportAudiobooks(
 		return 0, logger.ErrCfgpNotFound
 	}
 
-	if asin == "" {
+	if *asin == "" {
 		return 0, errAsinEmpty
 	}
 
-	if !startJobIfAbsent(asin) {
+	if !startJobIfAbsent(*asin) {
 		return 0, errJobRunning
 	}
 
-	defer endJob(asin)
+	defer endJob(*asin)
 
 	var (
 		dbaudiobookadded bool
@@ -682,7 +700,7 @@ func JobImportAudiobooks(
 	)
 
 	// Try to find existing audiobook by ASIN
-	dbaudiobook.ID = AudiobookFindDBIDByASIN(&asin)
+	dbaudiobook.ID = AudiobookFindDBIDByASIN(asin)
 
 	checkdbaudiobook := dbaudiobook.ID >= 1
 
@@ -691,7 +709,7 @@ func JobImportAudiobooks(
 			database.Getdatarow[string](
 				false,
 				"select listname from audiobooks where dbaudiobook_id in (Select id from dbaudiobooks where asin=?)",
-				&asin,
+				asin,
 			),
 		)
 	}
@@ -704,15 +722,15 @@ func JobImportAudiobooks(
 		if database.Getdatarow[uint](
 			false,
 			"select id from dbaudiobooks where asin = ?",
-			&asin,
+			asin,
 		) == 0 {
 			logger.Logtype("debug", 1).
-				Str("job", asin).
+				Str("job", *asin).
 				Msg("Insert dbaudiobook for")
 
 			dbresult, err := database.ExecNid(
 				"insert into dbaudiobooks (asin) VALUES (?)",
-				&asin,
+				asin,
 			)
 			if err != nil {
 				return 0, err
@@ -724,7 +742,7 @@ func JobImportAudiobooks(
 	}
 
 	if dbaudiobook.ID == 0 {
-		dbaudiobook.ID = AudiobookFindDBIDByASIN(&asin)
+		dbaudiobook.ID = AudiobookFindDBIDByASIN(asin)
 	}
 
 	if dbaudiobook.ID == 0 {
@@ -734,7 +752,7 @@ func JobImportAudiobooks(
 	// Update metadata if needed
 	if dbaudiobookadded || !addnew {
 		logger.Logtype("debug", 1).
-			Str("job", asin).
+			Str("job", *asin).
 			Msg("Get metadata for")
 
 		err := dbaudiobook.GetDbaudiobookByIDP(&dbaudiobook.ID)
@@ -743,12 +761,12 @@ func JobImportAudiobooks(
 		}
 
 		if dbaudiobook.ASIN == "" {
-			dbaudiobook.ASIN = asin
+			dbaudiobook.ASIN = *asin
 		}
 
 		if !dbaudiobookadded && !shouldUpdateMetadata(dbaudiobook.UpdatedAt) {
 			logger.Logtype("debug", 1).
-				Str("job", asin).
+				Str("job", *asin).
 				Msg("Skipped update metadata for dbaudiobook")
 		} else {
 			metadata.AudiobookGetMetadata(ctx, cfgp, &dbaudiobook, true)
@@ -766,7 +784,7 @@ func JobImportAudiobooks(
 	}
 
 	if dbaudiobook.ID == 0 {
-		dbaudiobook.ID = AudiobookFindDBIDByASIN(&asin)
+		dbaudiobook.ID = AudiobookFindDBIDByASIN(asin)
 		if dbaudiobook.ID == 0 {
 			return 0, logger.ErrNotFoundAudiobook
 		}
@@ -776,7 +794,7 @@ func JobImportAudiobooks(
 		return 0, logger.ErrListnameEmpty
 	}
 
-	err := CheckaddAudiobookEntry(&dbaudiobook.ID, cfgp, &cfgp.Lists[listid], asin)
+	err := CheckaddAudiobookEntry(&dbaudiobook.ID, cfgp, &cfgp.Lists[listid], *asin)
 	if err != nil {
 		return 0, err
 	}
@@ -881,14 +899,14 @@ func JobImportAlbumsByList(
 ) error {
 	return jobImportEntryByList(ctx, entry, idx, listid,
 		"album", "musicbrainz_id", "Import/Update Album", errAlbumIgnored,
-		func() (uint, error) { return JobImportAlbums(ctx, entry, cfgp, listid, addnew) },
+		func() (uint, error) { return JobImportAlbums(ctx, new(entry), cfgp, listid, addnew) },
 	)
 }
 
 // JobImportAlbums imports an album into the database given its MusicBrainz ID or UPC.
 func JobImportAlbums(
 	ctx context.Context,
-	identifier string,
+	identifier *string,
 	cfgp *config.MediaTypeConfig,
 	listid int,
 	addnew bool,
@@ -897,15 +915,15 @@ func JobImportAlbums(
 		return 0, logger.ErrCfgpNotFound
 	}
 
-	if identifier == "" {
+	if *identifier == "" {
 		return 0, errAlbumIdentifierEmpty
 	}
 
-	if !startJobIfAbsent(identifier) {
+	if !startJobIfAbsent(*identifier) {
 		return 0, errJobRunning
 	}
 
-	defer endJob(identifier)
+	defer endJob(*identifier)
 
 	var (
 		dbalbumadded bool
@@ -913,7 +931,7 @@ func JobImportAlbums(
 	)
 
 	// Try to find existing album by MusicBrainz ID or UPC
-	dbalbum.ID = AlbumFindDBIDByIdentifier(&identifier)
+	dbalbum.ID = AlbumFindDBIDByIdentifier(identifier)
 
 	checkdbalbum := dbalbum.ID >= 1
 
@@ -922,8 +940,8 @@ func JobImportAlbums(
 			database.Getdatarow[string](
 				false,
 				"select listname from albums where dbalbum_id in (Select id from dbalbums where musicbrainz_release_id=? or upc=?)",
-				&identifier,
-				&identifier,
+				identifier,
+				identifier,
 			),
 		)
 	}
@@ -936,10 +954,10 @@ func JobImportAlbums(
 		if database.Getdatarow[uint](
 			false,
 			"select id from dbalbums where musicbrainz_release_id = ? or upc = ?",
-			&identifier, &identifier,
+			identifier, identifier,
 		) == 0 {
 			logger.Logtype("debug", 1).
-				Str("job", identifier).
+				Str("job", *identifier).
 				Msg("Insert dbalbum for")
 
 			// Determine if identifier is UPC (numeric) or MusicBrainz ID
@@ -948,15 +966,15 @@ func JobImportAlbums(
 				err      error
 			)
 
-			if isUPC(identifier) {
+			if isUPC(*identifier) {
 				dbresult, err = database.ExecNid(
 					"insert into dbalbums (upc) VALUES (?)",
-					&identifier,
+					identifier,
 				)
 			} else {
 				dbresult, err = database.ExecNid(
 					"insert into dbalbums (musicbrainz_release_id) VALUES (?)",
-					&identifier,
+					identifier,
 				)
 			}
 
@@ -970,7 +988,7 @@ func JobImportAlbums(
 	}
 
 	if dbalbum.ID == 0 {
-		dbalbum.ID = AlbumFindDBIDByIdentifier(&identifier)
+		dbalbum.ID = AlbumFindDBIDByIdentifier(identifier)
 	}
 
 	if dbalbum.ID == 0 {
@@ -980,7 +998,7 @@ func JobImportAlbums(
 	// Update metadata if needed
 	if dbalbumadded || !addnew {
 		logger.Logtype("debug", 1).
-			Str("job", identifier).
+			Str("job", *identifier).
 			Msg("Get metadata for")
 
 		err := dbalbum.GetDbalbumByIDP(&dbalbum.ID)
@@ -989,16 +1007,16 @@ func JobImportAlbums(
 		}
 
 		if dbalbum.MusicbrainzReleaseID == "" && dbalbum.UPC == "" {
-			if isUPC(identifier) {
-				dbalbum.UPC = identifier
+			if isUPC(*identifier) {
+				dbalbum.UPC = *identifier
 			} else {
-				dbalbum.MusicbrainzReleaseID = identifier
+				dbalbum.MusicbrainzReleaseID = *identifier
 			}
 		}
 
 		if !dbalbumadded && !shouldUpdateMetadata(dbalbum.UpdatedAt) {
 			logger.Logtype("debug", 1).
-				Str("job", identifier).
+				Str("job", *identifier).
 				Msg("Skipped update metadata for dbalbum")
 		} else {
 			metadata.AlbumGetMetadata(ctx, &dbalbum, true)
@@ -1015,7 +1033,7 @@ func JobImportAlbums(
 	}
 
 	if dbalbum.ID == 0 {
-		dbalbum.ID = AlbumFindDBIDByIdentifier(&identifier)
+		dbalbum.ID = AlbumFindDBIDByIdentifier(identifier)
 		if dbalbum.ID == 0 {
 			return 0, logger.ErrNotFoundAlbum
 		}
@@ -1025,7 +1043,7 @@ func JobImportAlbums(
 		return 0, logger.ErrListnameEmpty
 	}
 
-	err := CheckaddAlbumEntry(&dbalbum.ID, cfgp, &cfgp.Lists[listid], identifier)
+	err := CheckaddAlbumEntry(&dbalbum.ID, cfgp, &cfgp.Lists[listid], *identifier)
 	if err != nil {
 		return 0, err
 	}
@@ -1121,7 +1139,7 @@ func ensureListEntry(
 		preferList = cfgp.Lists[listid].Name
 	}
 
-	if id := trackedIDInConfigList(s.table, s.idCol, dbid, cfgp, preferList); id > 0 {
+	if id := trackedIDInConfigList(s.table, s.idCol, dbid, cfgp, &preferList); id > 0 {
 		return id
 	}
 
@@ -1129,26 +1147,30 @@ func ensureListEntry(
 		return 0
 	}
 
-	title := database.Getdatarow[string](false, "SELECT title FROM "+dbTable+" WHERE id = ?", dbid)
+	title := database.Getdatarow[string](false, logger.JoinStrings(
+		"SELECT title FROM ",
+		dbTable,
+		" WHERE id = ?",
+	), dbid)
 	if err := checkaddMediaEntry(dbid, cfgp, &cfgp.Lists[listid], title, s); err != nil {
 		logger.Logtype("debug", 1).
 			Err(err).
 			Uint(s.idCol, *dbid).
 			Str("listname", preferList).
-			Msg(s.logItemType + " could not be added to list")
+			Msg(logger.JoinStrings(s.logItemType, " could not be added to list"))
 
 		return 0
 	}
 
 	id := database.Getdatarow[uint](false,
-		"SELECT id FROM "+s.table+" WHERE "+s.idCol+" = ? AND listname = ? COLLATE NOCASE",
+		logger.JoinStrings("SELECT id FROM ", s.table, " WHERE ", s.idCol, " = ? AND listname = ? COLLATE NOCASE"),
 		dbid, &preferList)
 	if id > 0 {
 		logger.Logtype("info", 1).
 			Uint(s.idCol, *dbid).
 			Str("title", title).
 			Str("listname", preferList).
-			Msg("Added unlisted " + strings.ToLower(s.logItemType) + " to list")
+			Msg(logger.JoinStrings("Added unlisted ", strings.ToLower(s.logItemType), " to list"))
 	}
 
 	return id
@@ -1402,7 +1424,13 @@ func addAlternateTitle(mediaType uint, dbid *uint, title *string, regionin ...*s
 	// Check if title already exists
 	if database.Getdatarow[uint](
 		false,
-		"select count() from "+cfg.TableName+" where "+cfg.ParentIDColumn+" = ? and title = ? COLLATE NOCASE",
+		logger.JoinStrings(
+			"select count() from ",
+			cfg.TableName,
+			" where ",
+			cfg.ParentIDColumn,
+			" = ? and title = ? COLLATE NOCASE",
+		),
 		dbid,
 		title,
 	) != 0 {
@@ -1413,7 +1441,13 @@ func addAlternateTitle(mediaType uint, dbid *uint, title *string, regionin ...*s
 
 	if len(regionin) > 0 && regionin[0] != nil {
 		database.ExecN(
-			"Insert into "+cfg.TableName+" (title, slug, "+cfg.ParentIDColumn+", region) values (?, ?, ?, ?)",
+			logger.JoinStrings(
+				"Insert into ",
+				cfg.TableName,
+				" (title, slug, ",
+				cfg.ParentIDColumn,
+				", region) values (?, ?, ?, ?)",
+			),
 			title,
 			&slug,
 			dbid,
@@ -1421,7 +1455,13 @@ func addAlternateTitle(mediaType uint, dbid *uint, title *string, regionin ...*s
 		)
 	} else {
 		database.ExecN(
-			"Insert into "+cfg.TableName+" (title, slug, "+cfg.ParentIDColumn+") values (?, ?, ?)",
+			logger.JoinStrings(
+				"Insert into ",
+				cfg.TableName,
+				" (title, slug, ",
+				cfg.ParentIDColumn,
+				") values (?, ?, ?)",
+			),
 			title,
 			&slug,
 			dbid,

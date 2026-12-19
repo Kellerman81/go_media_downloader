@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // MP4Handler reads and writes metadata for MP4-family audio containers
@@ -121,9 +122,9 @@ func mp4children(data []byte) []mp4box {
 
 // findChild returns the body of the first child box with the given type.
 func findChild(boxes []mp4box, typ string) ([]byte, bool) {
-	for i := range boxes {
-		if boxes[i].typ == typ {
-			return boxes[i].body, true
+	for boxeIndex := range boxes {
+		if boxes[boxeIndex].typ == typ {
+			return boxes[boxeIndex].body, true
 		}
 	}
 
@@ -202,9 +203,9 @@ func parseMoov(moov []byte, tags *AudioTags, withCover bool) {
 
 	// Use the first sound track (hdlr "soun"); an m4a/m4b may carry a cover
 	// (video), chapter (text) or other track before the audio one.
-	for i := range boxes {
-		if boxes[i].typ == "trak" && trakHandler(boxes[i].body) == "soun" {
-			parseTrakAudio(boxes[i].body, tags)
+	for boxeIndex := range boxes {
+		if boxes[boxeIndex].typ == "trak" && trakHandler(boxes[boxeIndex].body) == "soun" {
+			parseTrakAudio(boxes[boxeIndex].body, tags)
 
 			break
 		}
@@ -343,8 +344,8 @@ func trakBitrate(mdia []byte, stbl []mp4box) int {
 			return 0
 		}
 
-		for i := range count {
-			total += uint64(binary.BigEndian.Uint32(sizes[i*4:]))
+		for countIndex := range count {
+			total += uint64(binary.BigEndian.Uint32(sizes[countIndex*4:]))
 		}
 	}
 
@@ -416,7 +417,9 @@ func parseTrakAudio(trak []byte, tags *AudioTags) {
 
 // parseIlst walks the iTunes metadata item list.
 func parseIlst(ilst []byte, tags *AudioTags, withCover bool) {
-	for _, e := range mp4children(ilst) {
+	items := mp4children(ilst)
+	for itemIndex := range items {
+		e := items[itemIndex]
 		if e.typ == "----" {
 			parseFreeform(e.body, tags)
 
@@ -483,7 +486,9 @@ func parseIlst(ilst []byte, tags *AudioTags, withCover bool) {
 // ilstValue extracts the payload of the 'data' sub-box of an ilst entry, along
 // with its type indicator (1=UTF-8, 13=JPEG, 14=PNG, 0=binary, …).
 func ilstValue(entryBody []byte) (value []byte, dataType uint32, ok bool) {
-	for _, b := range mp4children(entryBody) {
+	items := mp4children(entryBody)
+	for itemIndex := range items {
+		b := items[itemIndex]
 		if b.typ != "data" || len(b.body) < 8 {
 			continue
 		}
@@ -503,7 +508,9 @@ func parseFreeform(body []byte, tags *AudioTags) {
 		value []byte
 	)
 
-	for _, b := range mp4children(body) {
+	items := mp4children(body)
+	for itemIndex := range items {
+		b := items[itemIndex]
 		switch b.typ {
 		case "name":
 			if len(b.body) >= 4 {
@@ -572,7 +579,7 @@ func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags)
 	// carried over and added natively after the remux (see writeMP4Freeform).
 	existingFreeform, existingOther, err := readMP4IlstAtoms(fpath)
 	if err != nil {
-		return &ErrWriteFailed{Path: fpath, Reason: "reading existing metadata: " + err.Error()}
+		return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("reading existing metadata: ", err.Error())}
 	}
 
 	args := []string{"-y", "-loglevel", "error", "-i", fpath}
@@ -594,7 +601,7 @@ func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags)
 	if len(tags.Chapters) > 0 {
 		meta, cerr := os.CreateTemp("", "chapters-*.txt")
 		if cerr != nil {
-			return &ErrWriteFailed{Path: fpath, Reason: "chapter list: " + cerr.Error()}
+			return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("chapter list: ", cerr.Error())}
 		}
 
 		defer os.Remove(meta.Name())
@@ -605,7 +612,7 @@ func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags)
 		}
 
 		if cerr != nil {
-			return &ErrWriteFailed{Path: fpath, Reason: "chapter list: " + cerr.Error()}
+			return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("chapter list: ", cerr.Error())}
 		}
 
 		chapterInput = "1"
@@ -638,7 +645,7 @@ func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags)
 
 	addMeta := func(key, val string) {
 		if val != "" {
-			args = append(args, "-metadata", key+"="+val)
+			args = append(args, "-metadata", logger.JoinStrings(key, "=", val))
 		}
 	}
 
@@ -680,7 +687,7 @@ func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags)
 		ext = fpath[i:]
 	}
 
-	out := fpath + ".tagtmp" + ext
+	out := logger.JoinStrings(fpath, ".tagtmp", ext)
 
 	args = append(args, out)
 
@@ -694,7 +701,7 @@ func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags)
 
 		return &ErrWriteFailed{
 			Path:   fpath,
-			Reason: "ffmpeg: " + strings.TrimSpace(stderr.String()),
+			Reason: logger.JoinStrings("ffmpeg: ", strings.TrimSpace(stderr.String())),
 		}
 	}
 
@@ -702,20 +709,20 @@ func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags)
 	if err != nil {
 		os.Remove(out)
 
-		return &ErrWriteFailed{Path: fpath, Reason: "reading remuxed metadata: " + err.Error()}
+		return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("reading remuxed metadata: ", err.Error())}
 	}
 
 	atoms := append(mergeMP4Freeform(existingFreeform, tags), dropped...)
 	if err := writeMP4Freeform(out, atoms); err != nil {
 		os.Remove(out)
 
-		return &ErrWriteFailed{Path: fpath, Reason: "writing freeform metadata: " + err.Error()}
+		return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("writing freeform metadata: ", err.Error())}
 	}
 
 	if err := os.Rename(out, fpath); err != nil {
 		os.Remove(out)
 
-		return &ErrWriteFailed{Path: fpath, Reason: "replacing original: " + err.Error()}
+		return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("replacing original: ", err.Error())}
 	}
 
 	return nil
@@ -765,7 +772,7 @@ func writeTempCover(data []byte) (string, error) {
 		ext = ".png"
 	}
 
-	f, err := os.CreateTemp("", "mp4-cover-*"+ext)
+	f, err := os.CreateTemp("", logger.JoinStrings("mp4-cover-*", ext))
 	if err != nil {
 		return "", err
 	}

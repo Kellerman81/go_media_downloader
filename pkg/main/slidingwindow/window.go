@@ -262,8 +262,8 @@ func (l *Limiter) Stats() (activeRequests, reservations int64, nextAvailable tim
 
 	// Count active requests without modifying the slice
 	activeCount := 0
-	for i := range l.requests {
-		if l.requests[i].After(cutoff) {
+	for requestIndex := range l.requests {
+		if l.requests[requestIndex].After(cutoff) {
 			activeCount++
 		}
 	}
@@ -480,8 +480,8 @@ func (l *Limiter) GetMetrics() LimiterMetrics {
 
 	// Calculate window utilization
 	activeCount := 0
-	for i := range l.requests {
-		if l.requests[i].After(cutoff) {
+	for requestIndex := range l.requests {
+		if l.requests[requestIndex].After(cutoff) {
 			activeCount++
 		}
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/games"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -33,8 +34,8 @@ func renderGameSearchDownload(csrf string) gomponents.Node {
 	groups := make(map[string][]map[string]string, len(all))
 	groupOpts := make([]gomponents.Node, 0, len(all))
 
-	for i := range all {
-		name := all[i].Name
+	for allIndex := range all {
+		name := all[allIndex].Name
 
 		systems := gameWantSystems(name)
 		if len(systems) == 0 {
@@ -42,7 +43,8 @@ func renderGameSearchDownload(csrf string) gomponents.Node {
 		}
 
 		opts := make([]map[string]string, 0, len(systems))
-		for _, s := range systems {
+		for systemIndex := range systems {
+			s := systems[systemIndex]
 			opts = append(opts, map[string]string{"id": s.ID, "title": s.Title})
 		}
 
@@ -127,9 +129,9 @@ func renderGameSearchDownload(csrf string) gomponents.Node {
 			),
 			html.Div(html.ID("sdGameResults"), html.Class("mt-3")),
 		),
-		html.Script(gomponents.Raw(`
+		html.Script(gomponents.Raw(logger.JoinStrings(`
 (function () {
-	var systems = `+string(jsonValue(groups))+`;
+	var systems = `, string(jsonValue(groups)), `;
 	var group = document.getElementById('sdGameGroup'), system = document.getElementById('sdGameSystem');
 	if (!group) { return; }
 	function fill() {
@@ -140,7 +142,7 @@ func renderGameSearchDownload(csrf string) gomponents.Node {
 	}
 	group.addEventListener('change', fill);
 	fill();
-})();`)),
+})();`))),
 	)
 }
 
@@ -177,7 +179,7 @@ func renderGameReleases(
 	var alert gomponents.Node
 
 	if len(errs) > 0 {
-		alert = gomponents.Raw(renderAlert(strings.Join(errs, "; "), "warning"))
+		alert = gomponents.Raw(renderAlert(logger.JoinStringsSep(errs, "; "), "warning"))
 	}
 
 	if len(found) == 0 {
@@ -188,7 +190,8 @@ func renderGameReleases(
 
 	rows := make([]gomponents.Node, 0, len(found))
 
-	for _, r := range found {
+	for foundIndex := range found {
+		r := found[foundIndex]
 		fit := html.Span(html.Class("badge text-bg-success"), gomponents.Text("fits"))
 		if r.Score < 0 {
 			fit = html.Span(html.Class("badge text-bg-secondary"), gomponents.Text("doesn't fit"))
@@ -267,14 +270,14 @@ func HandleGameSearchDownloadSend(c *gin.Context) {
 
 	if err := games.DownloadGameRelease(
 		g,
-		c.PostForm("system"),
-		strings.TrimSpace(c.PostForm("title")),
+		new(c.PostForm("system")),
+		new(strings.TrimSpace(c.PostForm("title"))),
 		accName(accessOf(c)),
 		r,
 	); err != nil {
 		c.String(
 			http.StatusOK,
-			`<span class="text-danger small">`+stdhtml.EscapeString(err.Error())+`</span>`,
+			logger.JoinStrings(`<span class="text-danger small">`, stdhtml.EscapeString(err.Error()), `</span>`),
 		)
 
 		return

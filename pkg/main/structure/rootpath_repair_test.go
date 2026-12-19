@@ -39,7 +39,8 @@ func TestPlanRootpathRepairs(t *testing.T) {
 		t.Fatalf("changes = %+v, want %v", changes, want)
 	}
 
-	for _, c := range changes {
+	for changeIndex := range changes {
+		c := changes[changeIndex]
 		if want[c.ID] != c.New || c.Table != "albums" {
 			t.Errorf("change %+v, want new %q", c, want[c.ID])
 		}
@@ -69,7 +70,8 @@ func TestPlanRootpathRepairsBooks(t *testing.T) {
 		t.Fatalf("changes = %+v, want %v", changes, want)
 	}
 
-	for _, c := range changes {
+	for changeIndex := range changes {
+		c := changes[changeIndex]
 		if want[c.ID] != c.New || c.Table != "books" {
 			t.Errorf("change %+v, want new %q", c, want[c.ID])
 		}

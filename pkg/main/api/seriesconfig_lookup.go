@@ -12,6 +12,7 @@ import (
 
 	tpdb "github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/theporndb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/headless"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scrapers/htmlxpath"
@@ -56,7 +57,8 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 			return nil, err
 		}
 
-		for _, s := range sites {
+		for siteIndex := range sites {
+			s := sites[siteIndex]
 			network := ""
 			if s.Network != nil && s.Network.Name != s.Name {
 				network = s.Network.Name
@@ -64,7 +66,7 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 
 			out = append(out, seriesLookupHit{
 				Name: s.Name, ID: strconv.Itoa(s.ID),
-				Detail: strings.Join(nonEmpty(network, s.URL), " · "),
+				Detail: logger.JoinStringsSep(nonEmpty(network, s.URL), " · "),
 			})
 		}
 
@@ -79,10 +81,11 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 			return nil, err
 		}
 
-		for _, r := range res {
+		for reIndex := range res {
+			r := res[reIndex]
 			out = append(out, seriesLookupHit{
 				Name: r.Name, ID: cmpOr(r.MusicBrainzID, r.ID),
-				Detail: strings.Join(nonEmpty(r.Type, r.Country, r.Disambiguation), " · "),
+				Detail: logger.JoinStringsSep(nonEmpty(r.Type, r.Country, r.Disambiguation), " · "),
 			})
 		}
 
@@ -97,13 +100,14 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 			return nil, err
 		}
 
-		for _, r := range res {
+		for reIndex2 := range res {
+			r := res[reIndex2]
 			out = append(
 				out,
 				seriesLookupHit{
 					Name:   r.Name,
 					ID:     r.ID,
-					Detail: strings.Join(nonEmpty(r.Type, r.Disambiguation), " · "),
+					Detail: logger.JoinStringsSep(nonEmpty(r.Type, r.Disambiguation), " · "),
 				},
 			)
 		}
@@ -119,7 +123,8 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 			return nil, err
 		}
 
-		for _, r := range res {
+		for reIndex3 := range res {
+			r := res[reIndex3]
 			out = append(
 				out,
 				seriesLookupHit{Name: r.Name, ID: r.ID, Detail: "Audible author (ASIN)"},
@@ -133,14 +138,15 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 			return nil, err
 		}
 
-		for _, r := range res {
+		for reIndex4 := range res {
+			r := res[reIndex4]
 			out = append(out, seriesLookupHit{
 				Name: r.Name, ID: r.Key,
-				Detail: strings.Join(nonEmpty(
+				Detail: logger.JoinStringsSep(nonEmpty(
 					"OpenLibrary author",
 					r.BirthDate,
-					map[bool]string{true: strconv.Itoa(r.WorkCount) + " works"}[r.WorkCount > 0],
-					map[bool]string{true: "e.g. " + r.TopWork}[r.TopWork != ""],
+					map[bool]string{true: logger.JoinStrings(strconv.Itoa(r.WorkCount), " works")}[r.WorkCount > 0],
+					map[bool]string{true: logger.JoinStrings("e.g. ", r.TopWork)}[r.TopWork != ""],
 				), " · "),
 			})
 		}
@@ -154,16 +160,17 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 
 		seen := map[string]bool{}
 
-		for _, r := range res {
+		for reIndex5 := range res {
+			r := res[reIndex5]
 			if r.SeriesASIN == "" || seen[r.SeriesASIN] {
 				continue
 			}
 
 			seen[r.SeriesASIN] = true
 
-			detail := "e.g. " + r.Title
+			detail := logger.JoinStrings("e.g. ", r.Title)
 			if len(r.Authors) > 0 {
-				detail += " (" + r.Authors[0] + ")"
+				detail = logger.JoinStrings(detail, " (", r.Authors[0], ")")
 			}
 
 			out = append(out, seriesLookupHit{Name: r.Series, ID: r.SeriesASIN, Detail: detail})
@@ -194,7 +201,8 @@ func seriesTVDBLookup(ctx context.Context, q string) ([]seriesLookupHit, error) 
 
 	out := make([]seriesLookupHit, 0, len(res))
 
-	for _, r := range res {
+	for reIndex := range res {
+		r := res[reIndex]
 		year := ""
 		if !r.FirstAirDate.IsZero() {
 			year = strconv.Itoa(r.FirstAirDate.Year())
@@ -202,12 +210,12 @@ func seriesTVDBLookup(ctx context.Context, q string) ([]seriesLookupHit, error) 
 
 		detail := source
 		if source == "TMDB" {
-			detail += " " + strconv.Itoa(r.ID)
+			detail = logger.JoinStrings(detail, " ", strconv.Itoa(r.ID))
 		}
 
 		out = append(out, seriesLookupHit{
 			Name: r.Name, ID: strconv.Itoa(r.TVDbID),
-			Detail: strings.Join(nonEmpty(year, detail, shortText(r.Overview, 90)), " · "),
+			Detail: logger.JoinStringsSep(nonEmpty(year, detail, shortText(r.Overview, 90)), " · "),
 		})
 	}
 
@@ -216,7 +224,7 @@ func seriesTVDBLookup(ctx context.Context, q string) ([]seriesLookupHit, error) 
 
 // shortText cuts s to at most n characters, at a word.
 func shortText(s string, n int) string {
-	r := []rune(strings.Join(strings.Fields(s), " "))
+	r := []rune(logger.JoinStringsSep(strings.Fields(s), " "))
 	if len(r) <= n {
 		return string(r)
 	}
@@ -226,7 +234,7 @@ func shortText(s string, n int) string {
 		cut = cut[:i]
 	}
 
-	return cut + "…"
+	return logger.JoinStrings(cut, "…")
 }
 
 func cmpOr(a, b string) string {
@@ -240,7 +248,8 @@ func cmpOr(a, b string) string {
 func nonEmpty(vals ...string) []string {
 	var out []string
 
-	for _, v := range vals {
+	for valIndex := range vals {
+		v := vals[valIndex]
 		if v = strings.TrimSpace(v); v != "" {
 			out = append(out, v)
 		}
@@ -286,7 +295,7 @@ func HandleSeriesConfigLookup(c *gin.Context) {
 			renderComponentToString(
 				html.Span(
 					html.Class("text-danger"),
-					gomponents.Text("Search failed: "+err.Error()),
+					gomponents.Text(logger.JoinStrings("Search failed: ", err.Error())),
 				),
 			),
 		)
@@ -302,7 +311,8 @@ func HandleSeriesConfigLookup(c *gin.Context) {
 	default:
 		rows := make([]gomponents.Node, 0, len(hits))
 
-		for _, h := range hits {
+		for hitIndex := range hits {
+			h := hits[hitIndex]
 			rows = append(
 				rows,
 				html.Li(html.Class("list-group-item d-flex align-items-center gap-2 py-1"),
@@ -323,10 +333,10 @@ func HandleSeriesConfigLookup(c *gin.Context) {
 							h.Name,
 						),
 						html.Data("id", h.ID),
-						gomponents.If(fields[0] != "", html.Data("namefield", "serie_"+fields[0])),
+						gomponents.If(fields[0] != "", html.Data("namefield", logger.JoinStrings("serie_", fields[0]))),
 						html.Data(
 							"idfield",
-							"serie_"+fields[1],
+							logger.JoinStrings("serie_", fields[1]),
 						),
 						gomponents.Attr("onclick", "scUse(this)"),
 						gomponents.Text("Use"),
@@ -379,7 +389,7 @@ func HandleSeriesConfigDetect(c *gin.Context) {
 			renderComponentToString(
 				html.Span(
 					html.Class("text-danger"),
-					gomponents.Text("Could not read the page: "+err.Error()),
+					gomponents.Text(logger.JoinStrings("Could not read the page: ", err.Error())),
 				),
 			),
 		)
@@ -391,12 +401,10 @@ func HandleSeriesConfigDetect(c *gin.Context) {
 		c.String(
 			http.StatusOK,
 			renderComponentToString(html.Span(html.Class("text-warning"), gomponents.Text(
-				"No list of entries found in the page"+map[bool]string{true: " (titled \"" + title + "\")"}[title != ""]+
-					". A security check or an age verification page instead of the list means the site doesn't serve its pages to the scraper either. "+
-					map[bool]string{
-						true:  "Otherwise the entries may come from an API: try the Scraper Helper or one of the API scraper types.",
-						false: "Otherwise it may load its entries with JavaScript: set a Headless Chrome URL in the general settings, or try the Scraper Helper or one of the API scraper types.",
-					}[chromeURL != ""],
+				logger.JoinStrings("No list of entries found in the page", map[bool]string{true: logger.JoinStrings(" (titled \"", title, "\")")}[title != ""], ". A security check or an age verification page instead of the list means the site doesn't serve its pages to the scraper either. ", map[bool]string{
+					true:  "Otherwise the entries may come from an API: try the Scraper Helper or one of the API scraper types.",
+					false: "Otherwise it may load its entries with JavaScript: set a Headless Chrome URL in the general settings, or try the Scraper Helper or one of the API scraper types.",
+				}[chromeURL != ""]),
 			))),
 		)
 
@@ -405,9 +413,13 @@ func HandleSeriesConfigDetect(c *gin.Context) {
 
 	items := make([]gomponents.Node, 0, len(cands))
 
-	for i, cand := range cands {
+	for candIndex := range cands {
+		cand := &cands[candIndex]
+
 		samples := make([]gomponents.Node, 0, len(cand.Samples))
-		for _, s := range cand.Samples {
+		values := cand.Samples
+		for valueIndex := range values {
+			s := values[valueIndex]
 			samples = append(
 				samples,
 				html.Tr(
@@ -422,13 +434,13 @@ func HandleSeriesConfigDetect(c *gin.Context) {
 			items,
 			html.Div(
 				html.Class(
-					"border rounded p-2 mb-2"+map[bool]string{true: " border-success"}[i == 0],
+					logger.JoinStrings("border rounded p-2 mb-2", map[bool]string{true: " border-success"}[candIndex == 0]),
 				),
 				html.Div(
 					html.Class("d-flex align-items-center gap-2 mb-1"),
 					html.Strong(gomponents.Text(fmt.Sprintf("%d entries", cand.Items))),
 					gomponents.If(
-						i == 0,
+						candIndex == 0,
 						html.Span(html.Class("badge bg-success"), gomponents.Text("best guess")),
 					),
 					gomponents.If(
@@ -462,14 +474,13 @@ func HandleSeriesConfigDetect(c *gin.Context) {
 				),
 				html.Div(
 					html.Class("small font-monospace text-break"),
-					html.Div(gomponents.Text("Item: "+cand.SceneNodeXPath)),
+					html.Div(gomponents.Text(logger.JoinStrings("Item: ", cand.SceneNodeXPath))),
 					html.Div(
 						gomponents.Text(
-							"Title: "+cand.TitleXPath+" · URL: "+cand.URLXPath+" · Date: "+cmpOr(
+							logger.JoinStrings("Title: ", cand.TitleXPath, " · URL: ", cand.URLXPath, " · Date: ", cmpOr(
 								cand.DateXPath,
 								"-",
-							)+
-								map[bool]string{true: " · Date format: " + cand.DateFormat}[cand.DateFormat != ""],
+							), map[bool]string{true: logger.JoinStrings(" · Date format: ", cand.DateFormat)}[cand.DateFormat != ""]),
 						),
 					),
 				),
@@ -530,7 +541,7 @@ func seriesDetect(ctx context.Context, chromeURL, u string) ([]htmlxpath.Candida
 
 	title := ""
 	if t := htmlquery.FindOne(doc, "//title"); t != nil {
-		title = strings.Join(strings.Fields(htmlquery.InnerText(t)), " ")
+		title = logger.JoinStringsSep(strings.Fields(htmlquery.InnerText(t)), " ")
 	}
 
 	return htmlxpath.Discover(doc, 6), title, nil
@@ -544,7 +555,7 @@ func seriesSearchAddon(kind string) gomponents.Node {
 		html.Title(
 			"Find the name and its ID",
 		),
-		gomponents.Attr("onclick", "scLookup(this, "+string(jsonValue(kind))+")"),
+		gomponents.Attr("onclick", logger.JoinStrings("scLookup(this, ", string(jsonValue(kind)), ")")),
 		html.I(html.Class("fa-solid fa-magnifying-glass me-1")),
 		gomponents.Text("Search"),
 	)
@@ -557,9 +568,12 @@ func seriesIDSearchAddon(kind, from string) gomponents.Node {
 		html.Type("button"),
 		html.Class("btn btn-outline-info"),
 		html.Title(
-			"Find the ID of the name in "+from,
+			logger.JoinStrings("Find the ID of the name in ", from),
 		),
-		gomponents.Attr("onclick", "scLookup(this, "+string(jsonValue(kind))+", "+string(jsonValue("serie_"+from))+")"),
+		gomponents.Attr(
+			"onclick",
+			logger.JoinStrings("scLookup(this, ", string(jsonValue(kind)), ", ", string(jsonValue(logger.JoinStrings("serie_", from))), ")"),
+		),
 		html.I(html.Class("fa-solid fa-magnifying-glass me-1")),
 		gomponents.Text("Search"),
 	)

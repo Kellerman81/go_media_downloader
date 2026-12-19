@@ -50,7 +50,8 @@ func TileURL(template string, z, x, y int) string {
 		template = DefaultURL
 	}
 
-	return strings.NewReplacer("{z}", strconv.Itoa(z), "{x}", strconv.Itoa(x), "{y}", strconv.Itoa(y)).Replace(template)
+	return strings.NewReplacer("{z}", strconv.Itoa(z), "{x}", strconv.Itoa(x), "{y}", strconv.Itoa(y)).
+		Replace(template)
 }
 
 // Tile is the image of a tile.
@@ -63,6 +64,7 @@ func Tile(ctx context.Context, template string, z, x, y int) ([]byte, error) {
 		}
 
 		b, err := io.ReadAll(io.LimitReader(resp.Body, maxTile))
+
 		img = b
 
 		return err

@@ -19,7 +19,8 @@ func TestTableJSONOrderBy(t *testing.T) {
 		{"-1", "desc", "", "order by id desc"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := tableJSONOrderBy(cols, tt.col, tt.dir, tt.def); got != tt.want {
 			t.Errorf(
 				"tableJSONOrderBy(%q,%q,%q) = %q, want %q",
@@ -44,7 +45,8 @@ func TestTableJSONPaging(t *testing.T) {
 		{"abc", "-5", tableJSONMaxPageSize, 0},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		size, start := tableJSONPaging(tt.length, tt.start)
 		if size != tt.wantSize || start != tt.wantStart {
 			t.Errorf(

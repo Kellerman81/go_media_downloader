@@ -78,7 +78,7 @@ func TestSendNotificationValidation(t *testing.T) {
 
 	long := strings.Repeat("x", 1025)
 
-	for _, tt := range []struct {
+	tts := []struct {
 		name           string
 		cfg            config.NotificationConfig
 		message, title string
@@ -92,7 +92,9 @@ func TestSendNotificationValidation(t *testing.T) {
 		{"pushover message limit", config.NotificationConfig{NotificationType: "pushover", Apikey: "k", Recipient: "u"}, long, "t", errMessageTooLong},
 		{"pushbullet title limit", config.NotificationConfig{NotificationType: "pushbullet", Apikey: "k"}, "m", long[:141], errTitleTooLong},
 		{"apprise has no length limit", config.NotificationConfig{Name: "a", NotificationType: "apprise", ServerURL: "http://x", AppriseURLs: "u"}, long, long, errNotificationNotRegistered},
-	} {
+	}
+	for testCaseIndex := range tts {
+		tt := tts[testCaseIndex]
 		if err := SendNotification(&tt.cfg, tt.message, tt.title); !errors.Is(err, tt.want) {
 			t.Errorf("%s: err = %v, want %v", tt.name, err, tt.want)
 		}
@@ -114,7 +116,9 @@ func TestNewNotificationProviderEveryType(t *testing.T) {
 		SMTPToEmail:   "b@example.invalid, c@example.invalid",
 	}
 
-	for _, name := range NotificationTypeNames() {
+	names := NotificationTypeNames()
+	for nameIndex := range names {
+		name := names[nameIndex]
 		cfg := full
 		cfg.NotificationType = name
 

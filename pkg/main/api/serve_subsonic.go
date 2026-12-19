@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -320,7 +321,7 @@ func writeSub(c *gin.Context, r *subResp) {
 			"callback",
 		); subParam(c, "f") == "jsonp" &&
 			subCallbackRe.MatchString(cb) {
-			c.Data(http.StatusOK, "text/javascript; charset=utf-8", []byte(cb+"("+string(out)+");"))
+			c.Data(http.StatusOK, "text/javascript; charset=utf-8", []byte(logger.JoinStrings(cb, "(", string(out), ");")))
 
 			return
 		}
@@ -361,7 +362,7 @@ func subAuth(c *gin.Context) bool {
 
 	if tok := subParam(c, "t"); tok != "" {
 		salt := subParam(c, "s")
-		sum := md5.Sum([]byte(webPassword() + salt)) //nolint:gosec // defined by the protocol
+		sum := md5.Sum([]byte(logger.JoinStrings(webPassword(), salt))) //nolint:gosec // defined by the protocol
 
 		if user != DefaultUsername || salt == "" ||
 			subtle.ConstantTimeCompare(
@@ -430,7 +431,7 @@ func HandleSubsonic(c *gin.Context) {
 
 	h, ok := subsonicMethods[method]
 	if !ok {
-		subFail(c, subErrNotFound, "Unknown method: "+method)
+		subFail(c, subErrNotFound, logger.JoinStrings("Unknown method: ", method))
 
 		return
 	}
@@ -538,10 +539,10 @@ func subMusicFolders(c *gin.Context) {
 	r.MusicFolders = &subFolders{Folders: make([]subFolder, 0)}
 
 	groups := groupsOf(accessOf(c), "album")
-	for i := range groups {
+	for groupIndex := range groups {
 		r.MusicFolders.Folders = append(
 			r.MusicFolders.Folders,
-			subFolder{ID: i + 1, Name: groupTitle(&groups[i], lang)},
+			subFolder{ID: groupIndex + 1, Name: groupTitle(&groups[groupIndex], lang)},
 		)
 	}
 
@@ -562,8 +563,8 @@ func subGetUser(c *gin.Context) {
 		Folders:           make([]int, 0),
 	}
 
-	for i := range groupsOf(acc, "album") {
-		r.User.Folders = append(r.User.Folders, i+1)
+	for elementIndex := range groupsOf(acc, "album") {
+		r.User.Folders = append(r.User.Folders, elementIndex+1)
 	}
 
 	writeSub(c, r)
@@ -605,21 +606,21 @@ func subQuery(
 	return rows, jfItems(k, rows, "", requestLanguage(c))
 }
 
-func subArtistID(n uint64) string { return "ar" + strconv.FormatUint(n, 10) }
-func subAlbumID(n uint64) string  { return "al" + strconv.FormatUint(n, 10) }
-func subSongID(n uint64) string   { return "tr" + strconv.FormatUint(n, 10) }
+func subArtistID(n uint64) string { return logger.JoinStrings("ar", strconv.FormatUint(n, 10)) }
+func subAlbumID(n uint64) string  { return logger.JoinStrings("al", strconv.FormatUint(n, 10)) }
+func subSongID(n uint64) string   { return logger.JoinStrings("tr", strconv.FormatUint(n, 10)) }
 
 // subArtists returns artists (ID 0: the albums without one).
 func subArtists(c *gin.Context, cond string, args []any, start, limit int) []subArtist {
 	rows, items := subQuery(c, jfArtist, cond, args, "", start, limit)
 
 	out := make([]subArtist, 0, len(rows))
-	for i := range rows {
-		id := subArtistID(rows[i].ID)
+	for rowIndex := range rows {
+		id := subArtistID(rows[rowIndex].ID)
 
 		out = append(
 			out,
-			subArtist{ID: id, Name: items[i].Name, CoverArt: id, AlbumCount: rows[i].Children},
+			subArtist{ID: id, Name: items[rowIndex].Name, CoverArt: id, AlbumCount: rows[rowIndex].Children},
 		)
 	}
 
@@ -629,7 +630,7 @@ func subArtists(c *gin.Context, cond string, args []any, start, limit int) []sub
 // subIndexKey is the index letter of an artist name ("#" for the rest).
 func subIndexKey(name string) string {
 	for art := range strings.FieldsSeq(subArticles) {
-		if rest, ok := strings.CutPrefix(name, art+" "); ok && rest != "" {
+		if rest, ok := strings.CutPrefix(name, logger.JoinStrings(art, " ")); ok && rest != "" {
 			name = rest
 			break
 		}
@@ -651,7 +652,9 @@ func subArtistIndex(c *gin.Context, id3 bool) {
 
 	byKey := make(map[string]int)
 
-	for _, a := range subArtists(c, "", nil, 0, 0) {
+	items := subArtists(c, "", nil, 0, 0)
+	for itemIndex := range items {
+		a := items[itemIndex]
 		if !id3 {
 			a.AlbumCount, a.CoverArt = 0, ""
 		}
@@ -763,13 +766,13 @@ func subAlbums(c *gin.Context, cond string, args []any, order string, start, lim
 	rows, items := subQuery(c, jfAlbum, cond, args, order, start, limit)
 
 	out := make([]subAlbum, 0, len(rows))
-	for i := range rows {
-		r := &rows[i]
+	for rowIndex := range rows {
+		r := &rows[rowIndex]
 		id := subAlbumID(r.ID)
 
 		out = append(out, subAlbum{
 			ID:        id,
-			Name:      items[i].Name,
+			Name:      items[rowIndex].Name,
 			Artist:    r.Artist,
 			ArtistID:  subArtistID(r.ArtistID),
 			CoverArt:  id,
@@ -881,7 +884,7 @@ func subAlbumListOrder(c *gin.Context) (order, cond string, args []any, ok bool)
 
 	case "byGenre":
 		return "x.name COLLATE NOCASE", subGenreCond, []any{
-			"%," + subParam(c, "genre") + ",%",
+			logger.JoinStrings("%,", subParam(c, "genre"), ",%"),
 		}, true
 
 	case "frequent", "highest":
@@ -894,7 +897,7 @@ func subAlbumListOrder(c *gin.Context) (order, cond string, args []any, ok bool)
 
 	case "starred":
 		cond, args := favoriteCond(user, "album", "x.id")
-		return "x.name COLLATE NOCASE", " AND " + cond, args, true
+		return "x.name COLLATE NOCASE", logger.JoinStrings(" AND ", cond), args, true
 	}
 
 	return "", "", nil, false
@@ -923,8 +926,8 @@ func subGetAlbumList(c *gin.Context, id3 bool) {
 		r.AlbumList2 = &subAlbumList{Albums: albums}
 	} else {
 		r.AlbumList = &subChildList{Albums: make([]subChild, 0)}
-		for i := range albums {
-			r.AlbumList.Albums = append(r.AlbumList.Albums, albums[i].child())
+		for albumIndex := range albums {
+			r.AlbumList.Albums = append(r.AlbumList.Albums, albums[albumIndex].child())
 		}
 	}
 
@@ -937,13 +940,17 @@ func subGetGenres(c *gin.Context) {
 	rows := database.StructscanT[struct {
 		Genres string `db:"genres"`
 		Songs  int    `db:"songs"`
-	}](false, 1024, "SELECT d.genres, (SELECT count() FROM album_files f WHERE f.album_id = e.id) AS songs FROM albums e "+
-		"INNER JOIN dbalbums d ON d.id = e.dbalbum_id WHERE COALESCE(d.genres, '') != '' AND "+cond+
-		" AND EXISTS (SELECT 1 FROM album_files f WHERE f.album_id = e.id)", args...)
+	}](false, 1024, logger.JoinStrings(
+		"SELECT d.genres, (SELECT count() FROM album_files f WHERE f.album_id = e.id) AS songs FROM albums e ",
+		"INNER JOIN dbalbums d ON d.id = e.dbalbum_id WHERE COALESCE(d.genres, '') != '' AND ",
+		cond,
+		" AND EXISTS (SELECT 1 FROM album_files f WHERE f.album_id = e.id)",
+	), args...)
 
 	counts := make(map[string]*subGenre)
 
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		for g := range strings.SplitSeq(r.Genres, ",") {
 			g = strings.TrimSpace(g)
 			if g == "" {
@@ -994,8 +1001,8 @@ func subSongList(
 	rows, items := subQuery(c, jfTrack, cond, args, order, start, limit)
 
 	out := make([]subChild, 0, len(rows))
-	for i := range rows {
-		out = append(out, subSong(&rows[i], &items[i]))
+	for rowIndex := range rows {
+		out = append(out, subSong(&rows[rowIndex], &items[rowIndex]))
 	}
 
 	return out
@@ -1070,19 +1077,19 @@ func subGetRandomSongs(c *gin.Context) {
 	cond, args := "", make([]any, 0)
 
 	if g := subParam(c, "genre"); g != "" {
-		cond += subGenreCond
+		cond = logger.JoinStrings(cond, subGenreCond)
 
-		args = append(args, "%,"+g+",%")
+		args = append(args, logger.JoinStrings("%,", g, ",%"))
 	}
 
 	if y := subInt(c, "fromYear", 0); y > 0 {
-		cond += " AND x.year >= ?"
+		cond = logger.JoinStrings(cond, " AND x.year >= ?")
 
 		args = append(args, y)
 	}
 
 	if y := subInt(c, "toYear", 0); y > 0 {
-		cond += " AND x.year <= ?"
+		cond = logger.JoinStrings(cond, " AND x.year <= ?")
 
 		args = append(args, y)
 	}
@@ -1102,7 +1109,7 @@ func subGetSongsByGenre(c *gin.Context) {
 		Songs: subSongList(
 			c,
 			subGenreCond,
-			[]any{"%," + subParam(c, "genre") + ",%"},
+			[]any{logger.JoinStrings("%,", subParam(c, "genre"), ",%")},
 			"x.parent_name, "+subTrackOrder,
 			max(subInt(c, "offset", 0), 0),
 			min(max(subInt(c, "count", 10), 1), 500),
@@ -1129,8 +1136,8 @@ func subGetDirectory(c *gin.Context) {
 			Name:     art.Name,
 			Children: make([]subChild, 0, len(albums)),
 		}
-		for i := range albums {
-			r.Directory.Children = append(r.Directory.Children, albums[i].child())
+		for albumIndex := range albums {
+			r.Directory.Children = append(r.Directory.Children, albums[albumIndex].child())
 		}
 
 		writeSub(c, r)
@@ -1165,7 +1172,7 @@ func subGetDirectory(c *gin.Context) {
 
 func subSearchAll(c *gin.Context, id3 bool) {
 	q := strings.Trim(strings.TrimSpace(subParam(c, "query")), `"*`)
-	like := "%" + q + "%"
+	like := logger.JoinStrings("%", q, "%")
 
 	page := func(count, offset string) (int, int) {
 		return max(subInt(c, offset, 0), 0), min(max(subInt(c, count, 20), 0), 500)
@@ -1235,7 +1242,7 @@ func subGetCoverArt(c *gin.Context) {
 
 	case strings.HasPrefix(id, "ar"):
 		n, _ := strconv.ParseUint(id[2:], 10, 64)
-		if subArtistImage(c, n, full) {
+		if subArtistImage(c, &n, full) {
 			return
 		}
 
@@ -1243,8 +1250,14 @@ func subGetCoverArt(c *gin.Context) {
 
 		albumID = database.Getdatarow[uint64](
 			false,
-			"SELECT e.id FROM albums e INNER JOIN dbalbums d ON d.id = e.dbalbum_id WHERE "+
-				"COALESCE("+jfAlbumArtist+", 0) = ? AND EXISTS (SELECT 1 FROM album_files f WHERE f.album_id = e.id) AND "+cond+" LIMIT 1",
+			logger.JoinStrings(
+				"SELECT e.id FROM albums e INNER JOIN dbalbums d ON d.id = e.dbalbum_id WHERE ",
+				"COALESCE(",
+				jfAlbumArtist,
+				", 0) = ? AND EXISTS (SELECT 1 FROM album_files f WHERE f.album_id = e.id) AND ",
+				cond,
+				" LIMIT 1",
+			),
 			append([]any{n}, args...)...)
 	}
 
@@ -1264,18 +1277,18 @@ func subGetCoverArt(c *gin.Context) {
 }
 
 // subArtistImage sends an artist's own image, if it has one.
-func subArtistImage(c *gin.Context, id uint64, full bool) bool {
+func subArtistImage(c *gin.Context, id *uint64, full bool) bool {
 	img := database.Getdatarow[string](
 		false,
 		"SELECT COALESCE(image_url, '') FROM dbartists WHERE id = ?",
-		&id,
+		id,
 	)
 	if !strings.HasPrefix(img, "http") ||
-		len(subArtists(c, " AND x.id = ?", []any{id}, 0, 1)) == 0 {
+		len(subArtists(c, " AND x.id = ?", []any{*id}, 0, 1)) == 0 {
 		return false
 	}
 
-	p, err := cachedCover("artist", id, img, img)
+	p, err := cachedCover("artist", *id, img, img)
 	if err != nil {
 		return false
 	}
@@ -1367,7 +1380,8 @@ func subScrobble(c *gin.Context) {
 
 	submission := subParam(c, "submission") != "false"
 
-	for _, s := range ids {
+	for idIndex := range ids {
+		s := ids[idIndex]
 		n, err := strconv.ParseUint(strings.TrimPrefix(s, "tr"), 10, 64)
 		if err != nil {
 			continue
@@ -1379,8 +1393,8 @@ func subScrobble(c *gin.Context) {
 		}
 
 		song := subSong(&rows[0], &items[0])
-		title := song.Artist + " - " + song.Title
-		dur := fileSeconds(c, "track", n, rows[0].Location)
+		title := logger.JoinStrings(song.Artist, " - ", song.Title)
+		dur := fileSeconds(c, "track", &n, rows[0].Location)
 		sid := subPlayerSID(c)
 
 		if !submission {
@@ -1401,15 +1415,15 @@ func subScrobble(c *gin.Context) {
 
 		if err := database.PlayProgress(&h, true); err == nil {
 			session := database.StartPlaySession(
-				acc.Name,
-				"track",
-				fid,
-				title,
-				"direct",
-				"original",
-				false,
+				&acc.Name,
+				new("track"),
+				&fid,
+				&title,
+				new("direct"),
+				new("original"),
+				new(false),
 			)
-			database.AddPlaySeconds(session, dur, "direct")
+			database.AddPlaySeconds(&session, &dur, new("direct"))
 		}
 
 		endNowPlaying(sid, "track", strconv.FormatUint(n, 10))
@@ -1429,7 +1443,7 @@ func subPlayerSID(c *gin.Context) string {
 		return r
 	}, subParam(c, "c"))
 
-	return "subsonic:" + strings.ToLower(accessOf(c).Name) + ":" + app[:min(len(app), 40)]
+	return logger.JoinStrings("subsonic:", strings.ToLower(accessOf(c).Name), ":", app[:min(len(app), 40)])
 }
 
 // subNowPlaying shows a song an app streams or announces in Now Playing;
@@ -1458,13 +1472,13 @@ func subNowPlaying(c *gin.Context, trackID uint64) {
 		client = c.ClientIP()
 	}
 
-	_, _ = recordPlayProgress(acc.Name, playReport{
+	_, _ = recordPlayProgress(&acc.Name, playReport{
 		SID:     sid,
 		Kind:    "track",
 		FileID:  trackID,
 		State:   state,
-		Dur:     fileSeconds(c, "track", trackID, rows[0].Location),
-		Title:   song.Artist + " - " + song.Title,
+		Dur:     fileSeconds(c, "track", new(trackID), rows[0].Location),
+		Title:   logger.JoinStrings(song.Artist, " - ", song.Title),
 		Mode:    "direct",
 		Quality: "original",
 		Client:  client,
@@ -1500,17 +1514,19 @@ func subTrackItem(id string) (database.PlaylistItem, bool) {
 func subStar(c *gin.Context, on bool) {
 	acc := accessOf(c)
 
-	for _, id := range append(subParams(c, "id"), subParams(c, "albumId")...) {
+	ids := append(subParams(c, "id"), subParams(c, "albumId")...)
+	for idIndex := range ids {
+		id := ids[idIndex]
 		if n, ok := strings.CutPrefix(id, "al"); ok {
 			if e, err := strconv.ParseUint(n, 10, 64); err == nil {
-				_ = setFavorite(acc, "album", uint(e), 0, on)
+				_ = setFavorite(acc, new(string("album")), uint(e), 0, on)
 			}
 
 			continue
 		}
 
 		if it, ok := subTrackItem(id); ok {
-			_ = setFavorite(acc, "track", it.EntryID, it.ItemID, on)
+			_ = setFavorite(acc, new(string("track")), it.EntryID, it.ItemID, on)
 		}
 	}
 
@@ -1523,10 +1539,10 @@ func subGetStarred(c *gin.Context, id3 bool) {
 
 	cond, args := favoriteCond(user, "album", "x.id")
 
-	res.Albums = subAlbums(c, " AND "+cond, args, "x.name COLLATE NOCASE", 0, 0)
+	res.Albums = subAlbums(c, logger.JoinStrings(" AND ", cond), args, "x.name COLLATE NOCASE", 0, 0)
 
 	cond, args = favoriteCond(user, "track", "x.id")
-	res.Songs = subSongList(c, " AND "+cond, args, "x.parent_name, "+subTrackOrder, 0, 0)
+	res.Songs = subSongList(c, logger.JoinStrings(" AND ", cond), args, "x.parent_name, "+subTrackOrder, 0, 0)
 
 	r := newSubResp()
 	if id3 {
@@ -1545,7 +1561,8 @@ func subPlaylistSongs(c *gin.Context, id uint) ([]subChild, []uint, int) {
 
 	var ids []any
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		if f.Kind == "track" {
 			ids = append(ids, f.ID)
 		}
@@ -1558,7 +1575,7 @@ func subPlaylistSongs(c *gin.Context, id uint) ([]subChild, []uint, int) {
 	rows, items := subQuery(
 		c,
 		jfTrack,
-		" AND x.id IN (?"+strings.Repeat(", ?", len(ids)-1)+")",
+		logger.JoinStrings(" AND x.id IN (?", strings.Repeat(", ?", len(ids)-1), ")"),
 		ids,
 		"",
 		0,
@@ -1566,8 +1583,8 @@ func subPlaylistSongs(c *gin.Context, id uint) ([]subChild, []uint, int) {
 	)
 
 	byID := make(map[uint64]subChild)
-	for i := range rows {
-		byID[rows[i].ID] = subSong(&rows[i], &items[i])
+	for rowIndex := range rows {
+		byID[rows[rowIndex].ID] = subSong(&rows[rowIndex], &items[rowIndex])
 	}
 
 	var (
@@ -1575,7 +1592,8 @@ func subPlaylistSongs(c *gin.Context, id uint) ([]subChild, []uint, int) {
 		from  []uint
 	)
 
-	for _, f := range files {
+	for fileIndex2 := range files {
+		f := files[fileIndex2]
 		if s, ok := byID[uint64(f.ID)]; ok && f.Kind == "track" {
 			songs = append(songs, s)
 			from = append(from, f.Item)
@@ -1603,7 +1621,8 @@ func subPlaylistOf(c *gin.Context, p *database.Playlist, entries bool) (subPlayl
 		Changed:   subTime(p.Updated),
 	}
 
-	for _, s := range songs {
+	for songIndex := range songs {
+		s := songs[songIndex]
 		out.Duration += s.Duration
 	}
 
@@ -1626,13 +1645,17 @@ func subGetPlaylists(c *gin.Context) {
 
 	r.Playlists = &subPlaylists{Playlists: make([]subPlaylist, 0)}
 
-	for _, p := range database.GetPlaylists(accName(accessOf(c))) {
+	items := database.GetPlaylists(new(accName(accessOf(c))))
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if pl, ok := subPlaylistOf(c, &p, false); ok {
 			r.Playlists.Playlists = append(r.Playlists.Playlists, pl)
 		}
 	}
 
-	for _, v := range savedViews(accessOf(c)) {
+	values := savedViews(accessOf(c))
+	for valueIndex := range values {
+		v := values[valueIndex]
 		if pl, ok := subSmartPlaylist(c, &v, false); ok {
 			r.Playlists.Playlists = append(r.Playlists.Playlists, pl)
 		}
@@ -1652,20 +1675,20 @@ func subSmartPlaylist(c *gin.Context, v *savedView, entries bool) (subPlaylist, 
 
 	var songs []subChild
 
-	for i := range rows {
+	for rowIndex := range rows {
 		songs = append(
 			songs,
-			subSongList(c, " AND x.parent_id = ?", []any{rows[i].ID}, subTrackOrder, 0, 0)...)
+			subSongList(c, " AND x.parent_id = ?", []any{rows[rowIndex].ID}, subTrackOrder, 0, 0)...)
 		if len(songs) >= libPlayAllMax {
 			break
 		}
 	}
 
 	out := subPlaylist{
-		ID: "sv" + strconv.FormatUint(
+		ID: logger.JoinStrings("sv", strconv.FormatUint(
 			smartID(v),
 			10,
-		),
+		)),
 		Name:      v.Name,
 		Owner:     accName(accessOf(c)),
 		SongCount: len(songs),
@@ -1673,7 +1696,8 @@ func subSmartPlaylist(c *gin.Context, v *savedView, entries bool) (subPlaylist, 
 		Changed:   subTime(""),
 	}
 
-	for _, s := range songs {
+	for songIndex := range songs {
+		s := songs[songIndex]
 		out.Duration += s.Duration
 	}
 
@@ -1701,7 +1725,7 @@ func subPlaylistParam(c *gin.Context, name string) (*database.Playlist, bool) {
 
 	id := uint(n)
 
-	p, err := database.GetPlaylist(accName(accessOf(c)), &id)
+	p, err := database.GetPlaylist(new(accName(accessOf(c))), &id)
 
 	return p, err == nil && p.ID != 0
 }
@@ -1743,14 +1767,15 @@ func subGetPlaylist(c *gin.Context) {
 func subAddSongs(c *gin.Context, id uint, songIDs []string) error {
 	var in []database.PlaylistItem
 
-	for _, s := range songIDs {
+	for songIDIndex := range songIDs {
+		s := songIDs[songIDIndex]
 		if it, ok := subTrackItem(s); ok {
 			in = append(in, it)
 		}
 	}
 
 	acc := accessOf(c)
-	_, err := database.AddPlaylistItems(accName(acc), &id, playlistItemsFor(acc, in))
+	_, err := database.AddPlaylistItems(new(accName(acc)), &id, playlistItemsFor(acc, in))
 
 	return err
 }
@@ -1770,8 +1795,10 @@ func subCreatePlaylist(c *gin.Context) {
 			return
 		}
 
-		for _, it := range database.GetPlaylistItems(&p.ID) {
-			_ = database.RemovePlaylistItem(user, &p.ID, &it.ID)
+		its := database.GetPlaylistItems(&p.ID)
+		for itIndex := range its {
+			it := its[itIndex]
+			_ = database.RemovePlaylistItem(&user, &p.ID, &it.ID)
 		}
 	} else if err := database.SavePlaylist(p); err != nil {
 		subFail(c, subErrGeneric, err.Error())
@@ -1826,16 +1853,19 @@ func subUpdatePlaylist(c *gin.Context) {
 		_, from, _ := subPlaylistSongs(c, p.ID)
 		kinds := make(map[uint]string)
 
-		for _, it := range database.GetPlaylistItems(&p.ID) {
+		its := database.GetPlaylistItems(&p.ID)
+		for itIndex := range its {
+			it := its[itIndex]
 			kinds[it.ID] = it.Kind
 		}
 
-		for _, s := range remove {
+		for removeIndex := range remove {
+			s := remove[removeIndex]
 			if i, err := strconv.Atoi(
 				s,
 			); err == nil && i >= 0 && i < len(from) &&
 				kinds[from[i]] == "track" {
-				_ = database.RemovePlaylistItem(user, &p.ID, &from[i])
+				_ = database.RemovePlaylistItem(&user, &p.ID, &from[i])
 			}
 		}
 	}
@@ -1851,7 +1881,7 @@ func subUpdatePlaylist(c *gin.Context) {
 
 func subDeletePlaylist(c *gin.Context) {
 	p, ok := subPlaylistParam(c, "id")
-	if !ok || database.DeletePlaylist(accName(accessOf(c)), &p.ID) != nil {
+	if !ok || database.DeletePlaylist(new(accName(accessOf(c))), &p.ID) != nil {
 		subFail(c, subErrNotFound, "Playlist not found")
 
 		return

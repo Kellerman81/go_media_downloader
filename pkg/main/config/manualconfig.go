@@ -13,6 +13,7 @@ const (
 	ManualKeyIdentifiedby = "identifiedby"
 	manualKeyDontUpgrade  = "dont_upgrade"
 	manualKeyDontSearch   = "dont_search"
+	ManualKeySource       = "source"
 )
 
 // ManualKeys is a set of ManualConfig's TOML keys, one bit per field: a
@@ -26,7 +27,8 @@ var manualKeyBits = func() map[string]ManualKeys {
 	bits := make(map[string]ManualKeys, len(fields))
 
 	// The fields of the setting groups too (embedded structs).
-	for _, f := range fields {
+	for fieldIndex := range fields {
+		f := fields[fieldIndex]
 		key, _, _ := strings.Cut(f.Tag.Get("toml"), ",")
 		if f.Anonymous || key == "" || key == "-" {
 			continue
@@ -54,7 +56,7 @@ func (k *ManualKeys) Set(key string) {
 
 // DecodeManualConfig decodes a manual config file (series, audiobook, music,
 // book entries). It records which keys each entry sets (ManualConfig.Explicit)
-// and fills unset identifiedby, dont_upgrade and dont_search from the file's
+// and fills unset identifiedby, source, dont_upgrade and dont_search from the file's
 // [global] section.
 func DecodeManualConfig(data []byte) (*MainManualConfig, error) {
 	explicit, ok := scanManualKeys(data)
@@ -76,10 +78,10 @@ func DecodeManualConfig(data []byte) (*MainManualConfig, error) {
 		}
 	}
 
-	for i := range cfg.Config {
-		e := &cfg.Config[i]
-		if i < len(explicit) {
-			e.Explicit = explicit[i]
+	for configIndex := range cfg.Config {
+		e := &cfg.Config[configIndex]
+		if configIndex < len(explicit) {
+			e.Explicit = explicit[configIndex]
 		}
 
 		cfg.Global.apply(e)
@@ -155,9 +157,9 @@ func decodeManualKeys(data []byte) ([]ManualKeys, error) {
 	}
 
 	keys := make([]ManualKeys, len(raw.Config))
-	for i, entry := range raw.Config {
-		for k := range entry {
-			keys[i].Set(k)
+	for configIndex := range raw.Config {
+		for entryKey := range raw.Config[configIndex] {
+			keys[configIndex].Set(entryKey)
 		}
 	}
 
@@ -168,6 +170,10 @@ func decodeManualKeys(data []byte) ([]ManualKeys, error) {
 func (g *ManualGlobalConfig) apply(e *ManualConfig) {
 	if !e.Explicit.Has(ManualKeyIdentifiedby) && g.Identifiedby != "" {
 		e.Identifiedby = g.Identifiedby
+	}
+
+	if !e.Explicit.Has(ManualKeySource) && g.Source != "" {
+		e.Source = g.Source
 	}
 
 	if !e.Explicit.Has(manualKeyDontUpgrade) && g.Upgrade != nil {
@@ -184,6 +190,8 @@ func (g *ManualGlobalConfig) DefaultFor(key string) (any, bool) {
 	switch key {
 	case ManualKeyIdentifiedby:
 		return g.Identifiedby, g.Identifiedby != ""
+	case ManualKeySource:
+		return g.Source, g.Source != ""
 	case manualKeyDontUpgrade:
 		if g.Upgrade != nil {
 			return !*g.Upgrade, true

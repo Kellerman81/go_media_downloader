@@ -279,7 +279,8 @@ func run() error {
 	}
 
 	// Also after a failed run: the next run downloads fresh copies anyway.
-	for _, name := range datasetFiles {
+	for i := range datasetFiles {
+		name := datasetFiles[i]
 		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
 			logger.Warn("Failed to remove dataset file", "file", name, "error", err)
 		}
@@ -343,7 +344,8 @@ func validateAndSetDefaults(cfg *imdbConfig) error {
 		"video": true, "videoGame": true,
 	}
 
-	for _, titleType := range cfg.Indexedtypes {
+	for i := range cfg.Indexedtypes {
+		titleType := cfg.Indexedtypes[i]
 		if titleType == "" {
 			return fmt.Errorf("empty title type found in indexedtypes")
 		}
@@ -355,7 +357,8 @@ func validateAndSetDefaults(cfg *imdbConfig) error {
 	}
 
 	// Validate indexed languages (can be empty for no language filtering)
-	for _, lang := range cfg.Indexedlanguages {
+	for i := range cfg.Indexedlanguages {
+		lang := cfg.Indexedlanguages[i]
 		if len(lang) > 10 { // Reasonable limit for language codes
 			return fmt.Errorf("language code too long: %s", lang)
 		}
@@ -982,8 +985,8 @@ func (p *imdbProcessor) setupProcessing() error {
 
 	// Initialize title map based on indexed types
 	p.titleMap = make(map[string]struct{}, len(p.config.Indexedtypes))
-	for _, titleType := range p.config.Indexedtypes {
-		p.titleMap[titleType] = nilStruct
+	for i := range p.config.Indexedtypes {
+		p.titleMap[p.config.Indexedtypes[i]] = nilStruct
 	}
 
 	p.logger.Info("Processing setup completed",
@@ -1169,7 +1172,8 @@ func (p *imdbProcessor) optimizeFinalDatabase() error {
 		{"Optimize cache", "PRAGMA optimize;"},
 	}
 
-	for _, opt := range optimizations {
+	for i := range optimizations {
+		opt := &optimizations[i]
 		p.logger.Debug("Applying database optimization", "operation", opt.name)
 
 		if _, err := p.db.Exec(opt.sql); err != nil {
@@ -1455,7 +1459,8 @@ func (p *imdbProcessor) createInMemorySchema() error {
 		"PRAGMA threads = 8;",              // Use multiple threads
 	}
 
-	for _, opt := range optimizations {
+	for i := range optimizations {
+		opt := optimizations[i]
 		if _, err := p.db.Exec(opt); err != nil {
 			p.logger.Warn("Failed to apply optimization", "pragma", opt, "error", err)
 		}
@@ -1490,8 +1495,8 @@ func (p *imdbProcessor) processTitles(ctx context.Context) error {
 
 	// Initialize title map based on indexed types
 	p.titleMap = make(map[string]struct{}, len(p.config.Indexedtypes))
-	for _, titleType := range p.config.Indexedtypes {
-		p.titleMap[titleType] = nilStruct
+	for i := range p.config.Indexedtypes {
+		p.titleMap[p.config.Indexedtypes[i]] = nilStruct
 	}
 
 	// Open titles file
@@ -1560,7 +1565,8 @@ func (p *imdbProcessor) initAkaFilter() {
 	p.allowEmptyLang = false
 	p.allLangs = len(p.config.Indexedlanguages) == 0
 
-	for _, lang := range p.config.Indexedlanguages {
+	for i := range p.config.Indexedlanguages {
+		lang := p.config.Indexedlanguages[i]
 		switch {
 		case lang == "" || lang == "\\N":
 			p.allowEmptyLang = true
@@ -1869,8 +1875,8 @@ func (p *imdbProcessor) processGenresBatch(tconst, genres string) error {
 	if strings.Contains(genres, ",") {
 		// Multiple genres
 		genreList := strings.Split(genres, ",")
-		for _, genre := range genreList {
-			genre = strings.TrimSpace(genre)
+		for i := range genreList {
+			genre := strings.TrimSpace(genreList[i])
 			if genre != "" && genre != "\\N" {
 				// Add to batch instead of individual exec
 				p.buildSQLBatch(

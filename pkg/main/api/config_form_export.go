@@ -52,10 +52,10 @@ func exportMediaListOptions() []SelectOption {
 			return nil
 		}
 
-		for i := range cfgp.Lists {
-			if n := cfgp.Lists[i].Name; !seen[strings.ToLower(n)] {
+		for listIndex := range cfgp.Lists {
+			if n := cfgp.Lists[listIndex].Name; !seen[strings.ToLower(n)] {
 				seen[strings.ToLower(n)] = true
-				out = append(out, SelectOption{Value: n, Label: n + " (" + cfgp.NamePrefix + ")"})
+				out = append(out, SelectOption{Value: n, Label: logger.JoinStrings(n, " (", cfgp.NamePrefix, ")")})
 			}
 		}
 
@@ -71,7 +71,9 @@ func exportMediaListOptions() []SelectOption {
 func exportTargetListOptions() []string {
 	out := []string{""}
 
-	for _, l := range config.GetSettingsListAll() {
+	items := config.GetSettingsListAll()
+	for itemIndex := range items {
+		l := items[itemIndex]
 		if slices.Contains(config.ExportListTypes, l.ListType) {
 			out = append(out, l.Name)
 		}
@@ -83,8 +85,8 @@ func exportTargetListOptions() []string {
 func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 	comments := logger.GetFieldComments(configv)
 	displayNames := logger.GetFieldDisplayNames(configv)
-	group := "export_" + strconv.Itoa(idx)
-	accordionID := "exportConfigAccordion-" + strconv.Itoa(idx)
+	group := logger.JoinStrings("export_", strconv.Itoa(idx))
+	accordionID := logger.JoinStrings("exportConfigAccordion-", strconv.Itoa(idx))
 	sel := func(opts ...string) []SelectOption {
 		return convertMapToSelectOptions(map[string][]string{"options": opts})
 	}
@@ -92,7 +94,7 @@ func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 	return renderOptimizedArrayItemForm("export", configv.Name, "Export", configv, html.Div(
 		html.Class("accordion"),
 		html.ID(accordionID),
-		renderConfigGroupWithParent("Basic Settings", "basic-export-"+strconv.Itoa(idx), true,
+		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-export-", strconv.Itoa(idx)), true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton"},
 				{Name: "Name", Type: "text", Value: configv.Name},
@@ -106,7 +108,7 @@ func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 				{Name: "Mode", Type: "select", Value: configv.Mode, Options: sel("add", "sync")},
 				{Name: "Interval", Type: "text", Value: configv.Interval},
 			}, group, comments, displayNames, accordionID),
-		renderConfigGroupWithParent("Source", "source-export-"+strconv.Itoa(idx), false,
+		renderConfigGroupWithParent("Source", logger.JoinStrings("source-export-", strconv.Itoa(idx)), false,
 			[]FormFieldDefinition{
 				{
 					Name:    "Source",
@@ -134,7 +136,7 @@ func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 				},
 				{Name: "SourcePlaylist", Type: "text", Value: configv.SourcePlaylist},
 			}, group, comments, displayNames, accordionID),
-		renderConfigGroupWithParent("Filters", "filters-export-"+strconv.Itoa(idx), false,
+		renderConfigGroupWithParent("Filters", logger.JoinStrings("filters-export-", strconv.Itoa(idx)), false,
 			[]FormFieldDefinition{
 				{
 					Name:    "SourceFilter",
@@ -161,7 +163,7 @@ func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 				},
 				{Name: "FilterAccount", Type: "text", Value: configv.FilterAccount},
 			}, group, comments, displayNames, accordionID),
-		renderConfigGroupWithParent("Target", "target-export-"+strconv.Itoa(idx), false,
+		renderConfigGroupWithParent("Target", logger.JoinStrings("target-export-", strconv.Itoa(idx)), false,
 			[]FormFieldDefinition{
 				{
 					Name:    "Target",
@@ -258,13 +260,13 @@ func createExportConfig(index string, c *gin.Context) (config.ExportConfig, erro
 func HandleExportConfigUpdate(c *gin.Context) {
 	configs, err := parseConfigFromForm(c, "export", createExportConfig)
 	if err != nil {
-		c.String(200, renderAlert("Failed to parse export configuration: "+err.Error(), "danger"))
+		c.String(200, renderAlert(logger.JoinStrings("Failed to parse export configuration: ", err.Error()), "danger"))
 
 		return
 	}
 
 	if err := saveConfig(configs); err != nil {
-		c.String(200, renderAlert("Failed to save export configuration: "+err.Error(), "danger"))
+		c.String(200, renderAlert(logger.JoinStrings("Failed to save export configuration: ", err.Error()), "danger"))
 
 		return
 	}

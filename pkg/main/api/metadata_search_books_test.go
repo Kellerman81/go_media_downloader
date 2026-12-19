@@ -31,12 +31,14 @@ func lookupIDs(t *testing.T, db *sql.DB, query string, args ...any) []int {
 func TestManualAddLookupsAgainstSchema(t *testing.T) {
 	db := openMigratedSchema(t)
 
-	for _, q := range []string{
+	items := []string{
 		"INSERT INTO dbseries (id, seriename, thetvdb_id) VALUES (1, 'Known Show', 100), (2, 'Bare Show', 0)",
 		"INSERT INTO dbauthors (id, name) VALUES (1, 'Jane Doe')",
 		"INSERT INTO dbaudiobooks (id, title, asin) VALUES (1, 'Book One', 'B001'), (2, 'Book Two', '')",
 		"INSERT INTO dbaudiobook_authors (dbaudiobook_id, dbauthor_id, role) VALUES (2, 1, 'author')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if _, err := db.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
@@ -84,7 +86,8 @@ func TestManualAddLookupsAgainstSchema(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		ids := lookupIDs(t, db, tt.query, tt.args...)
 
 		got := 0

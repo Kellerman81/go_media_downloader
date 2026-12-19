@@ -35,8 +35,8 @@ func HasEventNotification(cfgp *config.MediaTypeConfig, event string) bool {
 		return false
 	}
 
-	for idx := range cfgp.Notification {
-		if strings.EqualFold(cfgp.Notification[idx].Event, event) {
+	for notificationIndex := range cfgp.Notification {
+		if strings.EqualFold(cfgp.Notification[notificationIndex].Event, event) {
 			return true
 		}
 	}
@@ -86,8 +86,8 @@ func NotifyEvent(
 		return
 	}
 
-	for idx := range cfgp.Notification {
-		entry := &cfgp.Notification[idx]
+	for notificationIndex := range cfgp.Notification {
+		entry := &cfgp.Notification[notificationIndex]
 		if !strings.EqualFold(entry.Event, event) {
 			continue
 		}

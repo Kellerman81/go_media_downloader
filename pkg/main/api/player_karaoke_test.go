@@ -11,6 +11,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/whisper"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 func TestParseLRC(t *testing.T) {
@@ -28,12 +29,12 @@ func TestParseLRC(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 
-	for i := range want {
-		if got[i].Text != want[i].Text || got[i].Start-want[i].Start > 1e-9 ||
-			want[i].Start-got[i].Start > 1e-9 ||
-			got[i].End-want[i].End > 1e-9 ||
-			want[i].End-got[i].End > 1e-9 {
-			t.Errorf("%d: %+v, want %+v", i, got[i], want[i])
+	for wantIndex := range want {
+		if got[wantIndex].Text != want[wantIndex].Text || got[wantIndex].Start-want[wantIndex].Start > 1e-9 ||
+			want[wantIndex].Start-got[wantIndex].Start > 1e-9 ||
+			got[wantIndex].End-want[wantIndex].End > 1e-9 ||
+			want[wantIndex].End-got[wantIndex].End > 1e-9 {
+			t.Errorf("%d: %+v, want %+v", wantIndex, got[wantIndex], want[wantIndex])
 		}
 	}
 
@@ -72,7 +73,7 @@ func TestKaraokeArgs(t *testing.T) {
 	}
 
 	args, _, err := ffmpegArgs(song, playKinds["track"], p, "original", 0, "none", sel)
-	if err != nil || !strings.Contains(strings.Join(args, " "), karaokeFilter) {
+	if err != nil || !strings.Contains(logger.JoinStringsSep(args, " "), karaokeFilter) {
 		t.Errorf("filter missing: %v %v", args, err)
 	}
 
@@ -86,7 +87,7 @@ func TestKaraokeArgs(t *testing.T) {
 		"none",
 		sel,
 	); strings.Contains(
-		strings.Join(args, " "),
+		logger.JoinStringsSep(args, " "),
 		"pan=",
 	) {
 		t.Error("filter on a mono file")
@@ -97,7 +98,7 @@ func TestKaraokeArgs(t *testing.T) {
 	_ = os.WriteFile(stem, []byte("instrumental"), 0o644)
 
 	args, _, _ = ffmpegArgs(song, playKinds["track"], p, "original", 0, "none", sel)
-	if joined := strings.Join(
+	if joined := logger.JoinStringsSep(
 		args,
 		" ",
 	); !strings.Contains(joined, "-i "+stem) ||

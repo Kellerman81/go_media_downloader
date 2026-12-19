@@ -54,8 +54,8 @@ type tadTrack struct {
 
 func convertAlbumSearchToReleases(albums []tadAlbum) []apiexternal_v2.ReleaseSearchResult {
 	out := make([]apiexternal_v2.ReleaseSearchResult, 0, len(albums))
-	for i := range albums {
-		a := &albums[i]
+	for albumIndex := range albums {
+		a := &albums[albumIndex]
 
 		rel := apiexternal_v2.ReleaseSearchResult{
 			ID:            a.IDAlbum,
@@ -94,10 +94,12 @@ func convertTracksToDetails(albumID string, tracks []tadTrack) *apiexternal_v2.R
 	}
 
 	converted := make([]apiexternal_v2.Track, 0, len(tracks))
-	for i, t := range tracks {
+	for trackIndex := range tracks {
+		t := &tracks[trackIndex]
+
 		tn, _ := strconv.Atoi(t.IntTrackNumber)
 		if tn == 0 {
-			tn = i + 1
+			tn = trackIndex + 1
 		}
 
 		dn, _ := strconv.Atoi(t.IntCD)
@@ -113,7 +115,7 @@ func convertTracksToDetails(albumID string, tracks []tadTrack) *apiexternal_v2.R
 
 		converted = append(converted, apiexternal_v2.Track{
 			Title:         t.StrTrack,
-			Position:      i + 1,
+			Position:      trackIndex + 1,
 			TrackNumber:   tn,
 			DiscNumber:    dn,
 			Duration:      dur,

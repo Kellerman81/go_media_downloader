@@ -34,7 +34,9 @@ func TestShareExpiry(t *testing.T) {
 		t.Errorf("date: %v %v", exp, ok)
 	}
 
-	for _, v := range []string{"", "2y", "2026-11-26", "2028-01-01", "tomorrow"} {
+	items := []string{"", "2y", "2026-11-26", "2028-01-01", "tomorrow"}
+	for itemIndex := range items {
+		v := items[itemIndex]
 		if _, ok := shareExpiry(v, now); ok {
 			t.Errorf("%q accepted", v)
 		}
@@ -100,19 +102,23 @@ func TestShareLinks(t *testing.T) {
 		"other.flac",
 	)
 
-	for _, f := range []string{a, b, other} {
+	items := []string{a, b, other}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		_ = os.MkdirAll(filepath.Dir(f), 0o755)
 		if err := os.WriteFile(f, []byte("data of "+filepath.Base(f)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, s := range []string{
-		"insert into dbalbums (id, title) values (4, 'Album')",
-		"insert into albums (id, dbalbum_id, listname) values (4, 4, 'Music')",
+	values := []string{
+		"insert into dbalbums (id, title) values (4, 'Album'), (5, 'Other')",
+		"insert into albums (id, dbalbum_id, listname) values (4, 4, 'Music'), (5, 5, 'Music')",
 		"insert into album_files (id, album_id, dbalbum_id, location, track_number) values (40, 4, 4, '" + a + "', 1), (41, 4, 4, '" + b + "', 2)",
 		"insert into album_files (id, album_id, dbalbum_id, location) values (50, 5, 5, '" + other + "')",
-	} {
+	}
+	for valueIndex := range values {
+		s := values[valueIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}
@@ -148,7 +154,9 @@ func TestShareLinks(t *testing.T) {
 		ExpiresAt: past,
 	}
 
-	for _, s := range []*database.ShareLink{&open, &locked, &gone} {
+	entries := []*database.ShareLink{&open, &locked, &gone}
+	for entryIndex := range entries {
+		s := entries[entryIndex]
 		if err := database.AddShareLink(s); err != nil {
 			t.Fatal(err)
 		}
@@ -271,7 +279,7 @@ func TestShareLinks(t *testing.T) {
 		t.Errorf("forged cookie: %d", w.Code)
 	}
 
-	if s, _ := database.GetShareLink(open.Token); s.Downloads != 2 {
+	if s, _ := database.GetShareLink(&open.Token); s.Downloads != 2 {
 		t.Errorf("downloads counted: %d", s.Downloads)
 	}
 }
@@ -338,7 +346,7 @@ func TestShareLinkRights(t *testing.T) {
 		t.Error("route access")
 	}
 
-	mine := database.ShareLinksBy("anna")
+	mine := database.ShareLinksBy(new(string("anna")))
 	if len(mine) != 1 || mine[0].CreatedBy != "anna" {
 		t.Fatalf("anna's links: %+v", mine)
 	}
@@ -349,7 +357,7 @@ func TestShareLinkRights(t *testing.T) {
 		HandleShareDelete,
 		url.Values{"id": {id}},
 	); len(
-		database.ShareLinksBy("anna"),
+		database.ShareLinksBy(new(string("anna"))),
 	) != 1 {
 		t.Error("another account deleted the link")
 	}
@@ -359,7 +367,7 @@ func TestShareLinkRights(t *testing.T) {
 		HandleShareDelete,
 		url.Values{"id": {id}, "mine": {"1"}},
 	); len(
-		database.ShareLinksBy("anna"),
+		database.ShareLinksBy(new(string("anna"))),
 	) != 0 ||
 		!strings.Contains(string(translateOutput(w.Body.Bytes(), "en")), "No shared links") {
 		t.Errorf("own delete: %s", w.Body)
@@ -379,7 +387,7 @@ func TestShareMediaLink(t *testing.T) {
 	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{Music: mediaGroup("M")}})
 
 	if err := database.ExecNErr(
-		"insert into albums (id, dbalbum_id, listname) values (4, 4, 'M List')",
+		"insert or ignore into dbalbums (id) values (4); insert into albums (id, dbalbum_id, listname) values (4, 4, 'M List')",
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +431,12 @@ func TestRenderSharesExpired(t *testing.T) {
 
 	past := time.Now().UTC().Add(-time.Hour).Format(database.ShareTimeFormat)
 	if err := database.AddShareLink(&database.ShareLink{
-		Token: "old00000000000000000", Kind: "album", EntryID: 4, Title: "Old", ExpiresAt: past, CreatedBy: "anna",
+		Token:     "old00000000000000000",
+		Kind:      "album",
+		EntryID:   4,
+		Title:     "Old",
+		ExpiresAt: past,
+		CreatedBy: "anna",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +444,10 @@ func TestRenderSharesExpired(t *testing.T) {
 	out := render(false)
 	if !strings.Contains(out, `<div class="table-responsive share-expired d-none">`) ||
 		!strings.Contains(out, `<tr class="share-expired d-none">`) ||
-		!strings.Contains(out, "No active links.") || !strings.Contains(out, "with their downloads") {
+		!strings.Contains(
+			out,
+			"No active links.",
+		) || !strings.Contains(out, "with their downloads") {
 		t.Errorf("only expired, hidden: %s", out)
 	}
 
@@ -443,13 +459,21 @@ func TestRenderSharesExpired(t *testing.T) {
 
 	future := time.Now().UTC().Add(time.Hour).Format(database.ShareTimeFormat)
 	if err := database.AddShareLink(&database.ShareLink{
-		Token: "new00000000000000000", Kind: "album", EntryID: 4, Title: "New", ExpiresAt: future, CreatedBy: "anna",
+		Token:     "new00000000000000000",
+		Kind:      "album",
+		EntryID:   4,
+		Title:     "New",
+		ExpiresAt: future,
+		CreatedBy: "anna",
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	if out := render(false); !strings.Contains(out, `<div class="table-responsive">`) ||
-		!strings.Contains(out, `<tr class="share-expired d-none">`) || strings.Contains(out, "No active links.") ||
+		!strings.Contains(
+			out,
+			`<tr class="share-expired d-none">`,
+		) || strings.Contains(out, "No active links.") ||
 		!strings.Contains(out, "New") {
 		t.Errorf("active and expired: %s", out)
 	}
@@ -469,17 +493,30 @@ func TestShareCollection(t *testing.T) {
 	libraryTestData(t)
 
 	dir := t.TempDir()
-	three, seven, other := filepath.Join(dir, "three.mp4"), filepath.Join(dir, "seven.mp4"), filepath.Join(dir, "other.mp4")
-	for _, f := range []string{three, seven, other} {
+	three, seven, other := filepath.Join(
+		dir,
+		"three.mp4",
+	), filepath.Join(
+		dir,
+		"seven.mp4",
+	), filepath.Join(
+		dir,
+		"other.mp4",
+	)
+	items := []string{three, seven, other}
+	for itemIndex2 := range items {
+		f := items[itemIndex2]
 		if err := os.WriteFile(f, []byte(filepath.Base(f)), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, s := range []string{
+	values := []string{
 		"update dbmovies set collection_id = 9485, collection_name = 'Furious Collection' where id in (7, 3, 5)",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (70, 7, 7, '" + seven + "'), (30, 3, 3, '" + three + "'), (90, 9, 9, '" + other + "')",
-	} {
+	}
+	for valueIndex := range values {
+		s := values[valueIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}
@@ -501,7 +538,9 @@ func TestShareCollection(t *testing.T) {
 			t.Fatalf("create %v: %d %s", form, w.Code, w.Body)
 		}
 
-		for _, s := range database.ShareLinksBy("share-test") {
+		items := database.ShareLinksBy(new(string("share-test")))
+		for itemIndex := range items {
+			s := items[itemIndex]
 			if strings.Contains(w.Body.String(), s.Token) {
 				return "/share/" + s.Token
 			}
@@ -520,20 +559,34 @@ func TestShareCollection(t *testing.T) {
 		return w.Body.String()
 	}
 	coll := func(mode string) url.Values {
-		return url.Values{"type": {"movie"}, "id": {"0"}, "collection": {"9485"}, "group": {"movie_EN"}, "mode": {mode}}
+		return url.Values{
+			"type":       {"movie"},
+			"id":         {"0"},
+			"collection": {"9485"},
+			"group":      {"movie_EN"},
+			"mode":       {mode},
+		}
 	}
 
 	download := create(coll("download"), http.StatusOK)
 	page := get(download, http.StatusOK)
-	if i, j := strings.Index(page, "three.mp4"), strings.Index(page, "seven.mp4"); i == -1 || j < i ||
-		strings.Contains(page, "other.mp4") || !strings.Contains(page, "Furious Collection") ||
+	if i, j := strings.Index(
+		page,
+		"three.mp4",
+	), strings.Index(
+		page,
+		"seven.mp4",
+	); i == -1 || j < i ||
+		strings.Contains(page, "other.mp4") ||
+		!strings.Contains(page, "Furious Collection") ||
 		!strings.Contains(page, "Collection ·") {
 		t.Fatalf("download page:\n%.3000s", page)
 	}
 	// Covers with the details of each movie in an overlay; covers only of
 	// the collection's movies.
 	if strings.Count(page, `class="share-card"`) != 2 || strings.Count(page, `class="share-overlay d-none"`) != 2 ||
-		!strings.Contains(page, `shareOpen(&#34;shareEntry3&#34;)`) || !strings.Contains(page, "/cover?entry=7") ||
+		!strings.Contains(page, `shareOpen(&#34;shareEntry3&#34;)`) ||
+		!strings.Contains(page, "/cover?entry=7") ||
 		!strings.Contains(page, download+"/file/70") {
 		t.Fatalf("collection cards:\n%.3000s", page)
 	}
@@ -544,8 +597,15 @@ func TestShareCollection(t *testing.T) {
 
 	player := create(coll("player"), http.StatusOK)
 	page = get(player, http.StatusOK)
-	if i, j := strings.Index(page, "three.mp4"), strings.Index(page, "seven.mp4"); i == -1 || j < i ||
-		strings.Contains(page, "other.mp4") || !strings.Contains(page, "lpPlayList(lpShareItems,1,") {
+	if i, j := strings.Index(
+		page,
+		"three.mp4",
+	), strings.Index(
+		page,
+		"seven.mp4",
+	); i == -1 || j < i ||
+		strings.Contains(page, "other.mp4") ||
+		!strings.Contains(page, "lpPlayList(lpShareItems,1,") {
 		t.Fatalf("player page:\n%.3000s", page)
 	}
 	get(player+"/play/90/info", http.StatusNotFound)

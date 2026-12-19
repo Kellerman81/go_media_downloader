@@ -21,7 +21,8 @@ func TestValidateImdbDBFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, s := range stmts {
+		for stmtIndex := range stmts {
+			s := stmts[stmtIndex]
 			if _, err := db.Exec(s); err != nil {
 				t.Fatal(err)
 			}
@@ -64,7 +65,8 @@ func TestValidateImdbDBFile(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			err := validateImdbDBFile(tt.path)
 			if (err != nil) != tt.wantErr {
@@ -128,7 +130,7 @@ func TestQueryHelpersRoundTrip(t *testing.T) {
 		t.Errorf("StructscanT = %+v", rows)
 	}
 
-	one, err := Structscan[artist]("select id, name from dbartists where id = ?", false, id)
+	one, err := Structscan[artist]("select id, name from dbartists where id = ?", false, &id)
 	if err != nil || one.Name != "Queen + Adam Lambert" {
 		t.Errorf("Structscan = %+v, %v", one, err)
 	}
@@ -213,7 +215,9 @@ func TestCloseInterruptedJobHistories(t *testing.T) {
 		3: nil,
 		4: nil,
 	}
-	for _, row := range ended {
+	rows := ended
+	for rowIndex := range rows {
+		row := rows[rowIndex]
 		w := want[row.ID]
 		if (w == nil) != (row.Ended == nil) || (w != nil && *w != *row.Ended) {
 			t.Errorf("row %d: ended = %v, want %v", row.ID, deref(row.Ended), deref(w))
@@ -308,8 +312,8 @@ func TestTableDefaultsQuery(t *testing.T) {
 		t.Fatalf("only %d tables found", len(tables))
 	}
 
-	for _, m := range tables {
-		q := GetTableDefaults(m[1])
+	for mIndex := range tables {
+		q := GetTableDefaults(tables[mIndex][1])
 
 		args := make([]any, 0, q.DefaultQueryParamCount)
 		for range q.DefaultQueryParamCount {
@@ -320,7 +324,7 @@ func TestTableDefaultsQuery(t *testing.T) {
 			false,
 		).Query("select "+q.DefaultColumns+" from "+q.Table+" "+q.DefaultQuery+" "+q.DefaultOrderBy+" limit 1", args...)
 		if err != nil {
-			t.Errorf("%s: %v", m[1], err)
+			t.Errorf("%s: %v", tables[mIndex][1], err)
 
 			continue
 		}

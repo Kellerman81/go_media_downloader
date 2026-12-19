@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -131,7 +132,7 @@ func (c *Client) predict(
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/predict", &buf)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, logger.JoinStrings(c.BaseURL, "/predict"), &buf)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +174,9 @@ func (c *Client) predict(
 		return nil, fmt.Errorf("immich ml clip: %w", err)
 	}
 
-	for _, f := range raw.Faces {
+	items := raw.Faces
+	for itemIndex := range items {
+		f := items[itemIndex]
 		emb, err := vector(f.Embedding)
 		if err != nil {
 			return nil, fmt.Errorf("immich ml face: %w", err)

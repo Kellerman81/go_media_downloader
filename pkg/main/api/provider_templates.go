@@ -105,7 +105,8 @@ func renderTemplateSelect(label string, templates []providerTemplate) gomponents
 		html.Option(html.Value(""), gomponents.Text("-- Choose a template (optional) --")),
 	)
 
-	for _, t := range templates {
+	for templateIndex := range templates {
+		t := templates[templateIndex]
 		fieldsJSON := jsonValue(t.Fields)
 
 		required := t.Required

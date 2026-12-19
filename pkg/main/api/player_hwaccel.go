@@ -41,7 +41,7 @@ func hwEncoder(hw, dev string) (init []string, upload string, codec []string) {
 	case "qsv":
 		return []string{
 				"-init_hw_device",
-				"vaapi=va:" + dev,
+				logger.JoinStrings("vaapi=va:", dev),
 				"-init_hw_device",
 				"qsv=qs@va",
 				"-filter_hw_device",
@@ -97,7 +97,7 @@ func testHWEncoder(ctx context.Context, hw string) error {
 		"-i",
 		"color=c=black:s=1280x720:d=0.1",
 		"-vf",
-		"scale=-2:720"+upload,
+		logger.JoinStrings("scale=-2:720", upload),
 	)
 	args = append(args, codec...)
 	args = append(args, "-f", "null", "-")
@@ -142,7 +142,9 @@ func detectHWAccel(ctx context.Context) (string, map[string]error) {
 	results := make(map[string]error, len(hwEncoders))
 	found := "none"
 
-	for _, hw := range hwEncoders {
+	hws := hwEncoders
+	for hwIndex := range hws {
+		hw := hws[hwIndex]
 		results[hw] = testHWEncoder(ctx, hw)
 		if results[hw] == nil && found == "none" {
 			found = hw

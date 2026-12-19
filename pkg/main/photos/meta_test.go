@@ -18,7 +18,9 @@ import (
 func TestReadMeta(t *testing.T) {
 	taken := time.Date(2021, 7, 4, 18, 30, 0, 0, time.UTC)
 
-	for _, f := range []string{"sample.jpg", "sample.png", "sample.webp", "sample.tif", "sample.avif"} {
+	items := []string{"sample.jpg", "sample.png", "sample.webp", "sample.tif", "sample.avif"}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		m, err := ReadMeta("testdata/" + f)
 		if err != nil {
 			t.Fatalf("%s: %v", f, err)
@@ -94,13 +96,16 @@ func TestDateFromName(t *testing.T) {
 }
 
 func TestCameraName(t *testing.T) {
-	for _, c := range [][3]string{
+	cList := [][3]string{
 		{"Canon", "Canon EOS 80D", "Canon EOS 80D"},
 		{"Apple", "iPhone 15", "Apple iPhone 15"},
 		{"NIKON CORPORATION", "NIKON D750", "NIKON D750"},
 		{"", "X100V", "X100V"},
 		{"Sony", "", "Sony"},
-	} {
+	}
+	for cIndex := range cList {
+		c := &cList[cIndex]
+
 		if got := cameraName(c[0], c[1]); got != c[2] {
 			t.Errorf("%q %q: %q", c[0], c[1], got)
 		}
@@ -118,9 +123,10 @@ func damagedJPEG(t *testing.T, preview []byte) []byte {
 	ifd1 := make([]byte, 2+2*12+4)
 	binary.LittleEndian.PutUint16(ifd1, 2)
 
-	for i, tag := range []uint16{tagThumbOffset, tagThumbLength} {
-		e := ifd1[2+i*12:]
-		binary.LittleEndian.PutUint16(e, tag)
+	tagList := []uint16{tagThumbOffset, tagThumbLength}
+	for elementIndex := range tagList {
+		e := ifd1[2+elementIndex*12:]
+		binary.LittleEndian.PutUint16(e, tagList[elementIndex])
 		binary.LittleEndian.PutUint16(e[2:], 4)
 		binary.LittleEndian.PutUint32(e[4:], 1)
 	}

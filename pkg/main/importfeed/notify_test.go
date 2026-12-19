@@ -24,7 +24,8 @@ func csvNotifyConfig(
 	csv := &config.NotificationConfig{Name: "csv", NotificationType: "csv", Outputto: file}
 
 	cfgp := &config.MediaTypeConfig{Name: "EN", IsType: isType}
-	for _, e := range events {
+	for eventIndex := range events {
+		e := events[eventIndex]
 		cfgp.Notification = append(cfgp.Notification, config.MediaNotificationConfig{
 			Event: e, CfgNotification: csv,
 			Message: "{{.Event}};{{.Type}};{{.Title}};{{.Year}};{{.Identifier}};{{.List}}",
@@ -48,19 +49,21 @@ func readFile(t *testing.T, file string) string {
 func TestNotifyAdded(t *testing.T) {
 	useTestDB(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, year, imdb_id) values (1, 'Heat', 1995, 'tt0113277')",
 		"insert into dbseries (id, seriename, firstaired, thetvdb_id) values (2, 'Dark', '2017-12-01', 334824)",
 		"insert into dbbooks (id, title, year, isbn_13) values (3, 'Dune', 1965, '9780441013593')",
 		"insert into dbaudiobooks (id, title, year, asin) values (4, 'Mythos', 2017, 'B0000')",
 		"insert into dbalbums (id, title, year, musicbrainz_release_id) values (5, 'The Wall', 1979, 'mb-1')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		isType uint
 		dbid   uint
 		want   string
@@ -70,7 +73,9 @@ func TestNotifyAdded(t *testing.T) {
 		{config.MediaTypeBook, 3, "added_to_list;book;Dune;1965;9780441013593;L\n"},
 		{config.MediaTypeAudiobook, 4, "added_to_list;audiobook;Mythos;2017;B0000;L\n"},
 		{config.MediaTypeMusic, 5, "added_to_list;album;The Wall;1979;mb-1;L\n"},
-	} {
+	}
+	for tcIndex := range tcs {
+		tc := tcs[tcIndex]
 		cfgp, file := csvNotifyConfig(t, tc.isType, providers.EventAddedToList)
 
 		NotifyAdded(cfgp, providers.EventAddedToList, "L", tc.dbid)

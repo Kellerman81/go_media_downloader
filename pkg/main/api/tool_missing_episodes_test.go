@@ -24,7 +24,7 @@ func TestHandleMissingEpisodesFilters(t *testing.T) {
 	aired := func(d time.Time) string { return d.UTC().Truncate(24 * time.Hour).String() }
 	now := time.Now()
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbseries (id, seriename) values (1, 'Show'), (2, 'Other')",
 		"insert into series (id, dbserie_id, listname) values (1, 1, 'EN'), (2, 2, 'EN')",
 		"insert into dbserie_episodes (id, dbserie_id, season, episode, identifier, first_aired) values " +
@@ -36,7 +36,9 @@ func TestHandleMissingEpisodesFilters(t *testing.T) {
 			"(6, 2, '1', '1', 'S01E01', '" + aired(now.AddDate(-5, 0, 0)) + "')",
 		"insert into serie_episodes (dbserie_id, serie_id, dbserie_episode_id, missing) values " +
 			"(1, 1, 1, 1), (1, 1, 2, 1), (1, 1, 3, 1), (1, 1, 4, 1), (1, 1, 5, 1), (2, 2, 6, 1)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +66,8 @@ func TestHandleMissingEpisodesFilters(t *testing.T) {
 		},
 	}
 
-	for _, tc := range tests {
+	for testIndex := range tests {
+		tc := tests[testIndex]
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
 			ctx, _ := gin.CreateTestContext(w)

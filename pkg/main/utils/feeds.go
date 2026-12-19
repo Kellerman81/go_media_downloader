@@ -229,12 +229,12 @@ func (d *feedResults) getTraktUserMovieList(cfglist *config.MediaListsConfig) er
 	}
 
 	removeFromList := cfglist.CfgList.RemoveFromList && cfglist.CfgList.TraktListName != "watchlist"
-	for idx := range arr {
-		if arr[idx].Movie == nil {
+	for elementIndex := range arr {
+		if arr[elementIndex].Movie == nil {
 			continue
 		}
 
-		imdb := arr[idx].Movie.IDs.IMDB
+		imdb := arr[elementIndex].Movie.IDs.IMDB
 		checkaddimdbfeed(&imdb, cfglist, d)
 
 		// Remove both newly added and already tracked entries, like gettmdblist.
@@ -364,11 +364,11 @@ func (d *feedResults) processTmdbMovieResults(
 ) error {
 	var allowed bool
 
-	for idx := range arr {
-		imdbID, err := tmdbMovieIMDbID(arr[idx].ID)
+	for elementIndex := range arr {
+		imdbID, err := tmdbMovieIMDbID(arr[elementIndex].ID)
 		if err != nil {
 			logger.Logtype("debug", 1).
-				Int(logger.StrImdb, arr[idx].ID).
+				Int(logger.StrImdb, arr[elementIndex].ID).
 				Err(err).
 				Msg("imdb id could not be retrieved")
 
@@ -434,10 +434,10 @@ func (d *feedResults) processTmdbSeriesResults(
 	arr []apiexternal_v2.SeriesSearchResult,
 	cfglist *config.MediaListsConfig,
 ) error {
-	for idx := range arr {
+	for elementIndex := range arr {
 		// Series are known by their TVDB ID (dbseries has no TMDB ID).
-		if tvdbID := tmdbSerieTVDbID(arr[idx].ID); tvdbID != 0 {
-			checkaddtvdbfeed(tvdbID, arr[idx].Name, cfglist, d)
+		if tvdbID := tmdbSerieTVDbID(arr[elementIndex].ID); tvdbID != 0 {
+			checkaddtvdbfeed(&tvdbID, arr[elementIndex].Name, cfglist, d)
 		}
 	}
 
@@ -462,8 +462,8 @@ func (d *feedResults) gettmdbmoviediscover(cfglist *config.MediaListsConfig, lan
 		args.Arr = make([]any, 0, len(cfglist.IgnoreMapLists))
 	}
 
-	for idx := range cfglist.IgnoreMapLists {
-		args.Arr = append(args.Arr, &cfglist.IgnoreMapLists[idx])
+	for ignoreMapListIndex := range cfglist.IgnoreMapLists {
+		args.Arr = append(args.Arr, &cfglist.IgnoreMapLists[ignoreMapListIndex])
 	}
 
 	// Cache config lookups to avoid repeated map access
@@ -473,8 +473,8 @@ func (d *feedResults) gettmdbmoviediscover(cfglist *config.MediaListsConfig, lan
 	var existing []uint
 
 	if !useMediaCache && listnamefilter != "" {
-		countQuery := "select count() from movies where " + listnamefilter
-		selectQuery := "select dbmovie_id from movies where " + listnamefilter
+		countQuery := logger.JoinStrings("select count() from movies where ", listnamefilter)
+		selectQuery := logger.JoinStrings("select dbmovie_id from movies where ", listnamefilter)
 
 		existing = database.GetrowsNuncached[uint](
 			database.Getdatarow[uint](false, countQuery, args.Arr...),
@@ -514,10 +514,10 @@ func (d *feedResults) gettmdbmoviediscover(cfglist *config.MediaListsConfig, lan
 				break
 			}
 
-			for idx := range arr.Results {
+			for resultIndex := range arr.Results {
 				waitRateLimiter(tmdbLimiter)
 
-				movieid = importfeed.MovieFindDBIDByTmdbID(&arr.Results[idx].ID)
+				movieid = importfeed.MovieFindDBIDByTmdbID(&arr.Results[resultIndex].ID)
 				if movieid != 0 {
 					if getmovieid(&movieid, cfglist) && !d.AddAll {
 						continue
@@ -540,10 +540,10 @@ func (d *feedResults) gettmdbmoviediscover(cfglist *config.MediaListsConfig, lan
 					}
 				}
 
-				imdbID, err := tmdbMovieIMDbID(arr.Results[idx].ID)
+				imdbID, err := tmdbMovieIMDbID(arr.Results[resultIndex].ID)
 				if err != nil {
 					logger.Logtype("debug", 1).
-						Int(logger.StrImdb, arr.Results[idx].ID).
+						Int(logger.StrImdb, arr.Results[resultIndex].ID).
 						Err(err).
 						Msg("imdb id could not be retrieved")
 
@@ -596,14 +596,14 @@ func (d *feedResults) gettmdbshowdiscover(cfglist *config.MediaListsConfig, lang
 				break
 			}
 
-			for idx := range arr.Results {
-				if _, cached := tmdbTVDbIDs.Load(arr.Results[idx].ID); !cached {
+			for resultIndex := range arr.Results {
+				if _, cached := tmdbTVDbIDs.Load(arr.Results[resultIndex].ID); !cached {
 					waitRateLimiter(tmdbLimiter)
 				}
 
 				// Series are known by their TVDB ID (dbseries has no TMDB ID).
-				if tvdbID := tmdbSerieTVDbID(arr.Results[idx].ID); tvdbID != 0 {
-					checkaddtvdbfeed(tvdbID, arr.Results[idx].Name, cfglist, d)
+				if tvdbID := tmdbSerieTVDbID(arr.Results[resultIndex].ID); tvdbID != 0 {
+					checkaddtvdbfeed(&tvdbID, arr.Results[resultIndex].Name, cfglist, d)
 				}
 			}
 
@@ -648,24 +648,24 @@ func (d *feedResults) gettmdbshowlist(cfglist *config.MediaListsConfig) error {
 				break
 			}
 
-			for idx := range arr.Items {
-				if _, cached := tmdbTVDbIDs.Load(arr.Items[idx].ID); !cached {
+			for itemIndex := range arr.Items {
+				if _, cached := tmdbTVDbIDs.Load(arr.Items[itemIndex].ID); !cached {
 					waitRateLimiter(tmdbLimiter)
 				}
 
 				// Series are known by their TVDB ID (dbseries has no TMDB ID).
-				tvdbID := tmdbSerieTVDbID(arr.Items[idx].ID)
+				tvdbID := tmdbSerieTVDbID(arr.Items[itemIndex].ID)
 				if tvdbID == 0 {
 					continue
 				}
 
 				// TV entries carry name, movie entries title.
-				name := arr.Items[idx].Title
+				name := arr.Items[itemIndex].Title
 				if name == "" {
-					name = arr.Items[idx].Name
+					name = arr.Items[itemIndex].Name
 				}
 
-				checkaddtvdbfeed(tvdbID, name, cfglist, d)
+				checkaddtvdbfeed(&tvdbID, name, cfglist, d)
 			}
 
 			// TMDB reports how many pages the query actually has; stop there so a
@@ -703,16 +703,16 @@ func checkaddimdbfeed(imdb *string, cfglist *config.MediaListsConfig, d *feedRes
 // dedup gating for the movie path so entries from a Trakt/Plex/Jellyfin series list are
 // not reprocessed on every scheduled run regardless of whether they are already imported.
 func checkaddtvdbfeed(
-	tvdbid int,
+	tvdbid *int,
 	name string,
 	cfglist *config.MediaListsConfig,
 	d *feedResults,
 ) bool {
-	if tvdbid == 0 {
+	if *tvdbid == 0 {
 		d.Series = append(
 			d.Series,
 			config.ManualConfig{
-				ManualEntrySettings: config.ManualEntrySettings{Name: name, TvdbID: tvdbid},
+				ManualEntrySettings: config.ManualEntrySettings{Name: name, TvdbID: *tvdbid},
 			},
 		)
 
@@ -732,7 +732,7 @@ func checkaddtvdbfeed(
 		d.Series = append(
 			d.Series,
 			config.ManualConfig{
-				ManualEntrySettings: config.ManualEntrySettings{Name: name, TvdbID: tvdbid},
+				ManualEntrySettings: config.ManualEntrySettings{Name: name, TvdbID: *tvdbid},
 			},
 		)
 
@@ -758,8 +758,8 @@ func (d *feedResults) gettmdblist(cfglist *config.MediaListsConfig) error {
 		args.Arr = make([]any, 0, len(cfglist.IgnoreMapLists))
 	}
 
-	for idx := range cfglist.IgnoreMapLists {
-		args.Arr = append(args.Arr, &cfglist.IgnoreMapLists[idx])
+	for ignoreMapListIndex := range cfglist.IgnoreMapLists {
+		args.Arr = append(args.Arr, &cfglist.IgnoreMapLists[ignoreMapListIndex])
 	}
 
 	// Cache config lookups to avoid repeated map access
@@ -770,8 +770,8 @@ func (d *feedResults) gettmdblist(cfglist *config.MediaListsConfig) error {
 	var existing []uint
 
 	if !useMediaCache && listnamefilter != "" {
-		countQuery := "select count() from movies where " + listnamefilter
-		selectQuery := "select dbmovie_id from movies where " + listnamefilter
+		countQuery := logger.JoinStrings("select count() from movies where ", listnamefilter)
+		selectQuery := logger.JoinStrings("select dbmovie_id from movies where ", listnamefilter)
 
 		existing = database.GetrowsNuncached[uint](
 			database.Getdatarow[uint](false, countQuery, args.Arr...),
@@ -809,8 +809,8 @@ func (d *feedResults) gettmdblist(cfglist *config.MediaListsConfig) error {
 				break
 			}
 
-			for idx := range arr.Items {
-				items = append(items, arr.Items[idx].ID)
+			for itemIndex := range arr.Items {
+				items = append(items, arr.Items[itemIndex].ID)
 			}
 
 			// TMDB reports how many pages the list actually has; stop there so a
@@ -934,8 +934,8 @@ func (d *feedResults) gettraktserielist(usetraktserie int, cfglist *config.Media
 				}
 
 				out := make([]apiexternal_v2.SeriesSearchResult, 0, len(items))
-				for i := range items {
-					if show := items[i].Show; show != nil {
+				for itemIndex := range items {
+					if show := items[itemIndex].Show; show != nil {
 						out = append(out, apiexternal_v2.SeriesSearchResult{
 							ID:     show.IDs.Trakt,
 							Name:   show.Title,
@@ -956,7 +956,7 @@ func (d *feedResults) gettraktserielist(usetraktserie int, cfglist *config.Media
 	}
 
 	for arr := range seq {
-		checkaddtvdbfeed(arr.TVDbID, arr.Name, cfglist, d)
+		checkaddtvdbfeed(&arr.TVDbID, arr.Name, cfglist, d)
 	}
 
 	return nil
@@ -982,13 +982,13 @@ func (d *feedResults) getTraktUserSeriesList(cfglist *config.MediaListsConfig) e
 	// TraktListName != "watchlist" guard matches getTraktUserMovieList above -
 	// protects a user's Trakt watchlist from being auto-emptied by this feed.
 	removeFromList := cfglist.CfgList.RemoveFromList && cfglist.CfgList.TraktListName != "watchlist"
-	for idx := range arr {
-		show := arr[idx].Show
+	for elementIndex := range arr {
+		show := arr[elementIndex].Show
 		if show == nil {
 			continue
 		}
 
-		checkaddtvdbfeed(show.IDs.TVDB, show.Title, cfglist, d)
+		checkaddtvdbfeed(&show.IDs.TVDB, show.Title, cfglist, d)
 
 		// Remove both newly added and already tracked entries, like gettmdblist.
 		if !removeFromList || show.IDs.TVDB == 0 {
@@ -1114,8 +1114,8 @@ func (d *feedResults) parseimdbcsv(
 		args.Arr = make([]any, 0, len(cfglistp.IgnoreMapLists))
 	}
 
-	for idx := range cfglistp.IgnoreMapLists {
-		args.Arr = append(args.Arr, &cfglistp.IgnoreMapLists[idx])
+	for ignoreMapListIndex := range cfglistp.IgnoreMapLists {
+		args.Arr = append(args.Arr, &cfglistp.IgnoreMapLists[ignoreMapListIndex])
 	}
 
 	// Cache the config lookup to avoid repeated map access in the loop
@@ -1125,8 +1125,8 @@ func (d *feedResults) parseimdbcsv(
 	var existing []uint
 
 	if !useMediaCache && listnamefilter != "" {
-		countQuery := "select count() from movies where " + listnamefilter
-		selectQuery := "select dbmovie_id from movies where " + listnamefilter
+		countQuery := logger.JoinStrings("select count() from movies where ", listnamefilter)
+		selectQuery := logger.JoinStrings("select dbmovie_id from movies where ", listnamefilter)
 
 		existing = database.GetrowsNuncached[uint](
 			database.Getdatarow[uint](false, countQuery, args.Arr...),
@@ -1390,7 +1390,7 @@ func Feeds(
 		return d, d.getirc(ctx, cfgp, list)
 	}
 
-	return d, errors.New("switch not found " + list.CfgList.ListType)
+	return d, errors.New(logger.JoinStrings("switch not found ", list.CfgList.ListType))
 }
 
 // getmovieid checks if the given movie ID exists in the database for the specified list.
@@ -1444,25 +1444,25 @@ func (d *feedResults) getplexwatchlist(cfglist *config.MediaListsConfig) error {
 		Str("server", cfglist.CfgList.PlexServerURL).
 		Msg("Processing Plex watchlist items")
 
-	for i := range watchlistItems {
-		if watchlistItems[i].IsMovie() {
+	for watchlistItemIndex := range watchlistItems {
+		if watchlistItems[watchlistItemIndex].IsMovie() {
 			// Process movie
-			imdbID := watchlistItems[i].IMDbID()
+			imdbID := watchlistItems[watchlistItemIndex].IMDbID()
 			if imdbID != "" {
 				checkaddimdbfeed(&imdbID, cfglist, d)
 			} else {
 				logger.Logtype("debug", 1).
-					Str("title", watchlistItems[i].Title).
+					Str("title", watchlistItems[watchlistItemIndex].Title).
 					Msg("No IMDB ID found for Plex movie")
 			}
-		} else if watchlistItems[i].IsShow() {
+		} else if watchlistItems[watchlistItemIndex].IsShow() {
 			// Process TV show
-			tvdbID := watchlistItems[i].TVDbID()
+			tvdbID := watchlistItems[watchlistItemIndex].TVDbID()
 			if tvdbID != 0 {
-				checkaddtvdbfeed(tvdbID, watchlistItems[i].Title, cfglist, d)
+				checkaddtvdbfeed(&tvdbID, watchlistItems[watchlistItemIndex].Title, cfglist, d)
 			} else {
 				logger.Logtype("debug", 1).
-					Str("title", watchlistItems[i].Title).
+					Str("title", watchlistItems[watchlistItemIndex].Title).
 					Msg("No TVDB ID found for Plex show")
 			}
 		}
@@ -1501,25 +1501,25 @@ func (d *feedResults) getjellyfinwatchlist(cfglist *config.MediaListsConfig) err
 		Str("server", cfglist.CfgList.JellyfinServerURL).
 		Msg("Processing Jellyfin watchlist items")
 
-	for i := range watchlistItems {
-		if watchlistItems[i].IsMovie() {
+	for watchlistItemIndex := range watchlistItems {
+		if watchlistItems[watchlistItemIndex].IsMovie() {
 			// Process movie
-			imdbID := watchlistItems[i].IMDbID()
+			imdbID := watchlistItems[watchlistItemIndex].IMDbID()
 			if imdbID != "" {
 				checkaddimdbfeed(&imdbID, cfglist, d)
 			} else {
 				logger.Logtype("debug", 1).
-					Str("title", watchlistItems[i].Title()).
+					Str("title", watchlistItems[watchlistItemIndex].Title()).
 					Msg("No IMDB ID found for Jellyfin movie")
 			}
-		} else if watchlistItems[i].IsSeries() {
+		} else if watchlistItems[watchlistItemIndex].IsSeries() {
 			// Process TV series
-			tvdbID := watchlistItems[i].TVDbID()
+			tvdbID := watchlistItems[watchlistItemIndex].TVDbID()
 			if tvdbID != 0 {
-				checkaddtvdbfeed(tvdbID, watchlistItems[i].Title(), cfglist, d)
+				checkaddtvdbfeed(&tvdbID, watchlistItems[watchlistItemIndex].Title(), cfglist, d)
 			} else {
 				logger.Logtype("debug", 1).
-					Str("title", watchlistItems[i].Title()).
+					Str("title", watchlistItems[watchlistItemIndex].Title()).
 					Msg("No TVDB ID found for Jellyfin series")
 			}
 		}
@@ -1560,8 +1560,8 @@ func (d *feedResults) getmoviescraper(
 		Msg("Movie scraper completed")
 
 	// Add IMDB IDs to Movies slice for import
-	for idx := range imdbIDs {
-		checkaddimdbfeed(&imdbIDs[idx], cfglist, d)
+	for imdbIDIndex := range imdbIDs {
+		checkaddimdbfeed(&imdbIDs[imdbIDIndex], cfglist, d)
 	}
 
 	return nil
@@ -1601,18 +1601,18 @@ func (d *feedResults) getmoviesitelist(
 
 	var unmatched []string
 
-	for i := range movies {
-		if limit > 0 && i >= limit {
+	for movyIndex := range movies {
+		if limit > 0 && movyIndex >= limit {
 			break
 		}
 
-		imdb := movies[i].ImdbID
+		imdb := movies[movyIndex].ImdbID
 		if imdb == "" {
-			imdb = movieImdbByTitle(movies[i].Title, movies[i].Year, cfgp)
+			imdb = movieImdbByTitle(movies[movyIndex].Title, movies[movyIndex].Year, cfgp)
 		}
 
 		if imdb == "" {
-			unmatched = append(unmatched, fmt.Sprintf("%s (%d)", movies[i].Title, movies[i].Year))
+			unmatched = append(unmatched, fmt.Sprintf("%s (%d)", movies[movyIndex].Title, movies[movyIndex].Year))
 			continue
 		}
 
@@ -1875,17 +1875,33 @@ func (d *feedResults) scrapeChart(
 	}
 
 	// Pre-build query strings once; per-entry args are built inside the loop.
-	join := sc.table + " JOIN " + sc.dbTable + " ON " + sc.table + "." + sc.fkColumn + " = " + sc.dbTable + ".id"
-	titleMatch := "LOWER(" + sc.dbTable + ".title) = LOWER(?) AND " + sc.table + ".listname IN (?"
+	join := logger.JoinStrings(sc.table, " JOIN ", sc.dbTable, " ON ", sc.table, ".", sc.fkColumn, " = ", sc.dbTable, ".id")
+	titleMatch := logger.JoinStrings("LOWER(", sc.dbTable, ".title) = LOWER(?) AND ", sc.table, ".listname IN (?")
 	// Same as titleMatch plus the artist/author condition; used when the chart
 	// provides an artist so same-titled entries by other artists don't match.
-	titleArtistMatch := "LOWER(" + sc.dbTable + ".title) = LOWER(?) AND " + sc.artistMatch +
-		" AND " + sc.table + ".listname IN (?"
+	titleArtistMatch := logger.JoinStrings(
+		"LOWER(", sc.dbTable, ".title) = LOWER(?) AND ", sc.artistMatch,
+		" AND ", sc.table, ".listname IN (?",
+	)
 	useArtist := sc.artistMatch != "" && cfglist.CfgList.ChartArtistXPath != ""
 
 	checkIgnore := cfglist.IgnoreMapListsLen >= 1
-	ignoreQuery := "SELECT count() FROM " + join + " WHERE " + titleMatch + cfglist.IgnoreMapListsQu + ")"
-	ignoreArtistQuery := "SELECT count() FROM " + join + " WHERE " + titleArtistMatch + cfglist.IgnoreMapListsQu + ")"
+	ignoreQuery := logger.JoinStrings(
+		"SELECT count() FROM ",
+		join,
+		" WHERE ",
+		titleMatch,
+		cfglist.IgnoreMapListsQu,
+		")",
+	)
+	ignoreArtistQuery := logger.JoinStrings(
+		"SELECT count() FROM ",
+		join,
+		" WHERE ",
+		titleArtistMatch,
+		cfglist.IgnoreMapListsQu,
+		")",
+	)
 
 	checkReplace := cfglist.ReplaceMapListsLen >= 1
 
@@ -1894,10 +1910,28 @@ func (d *feedResults) scrapeChart(
 	if checkReplace {
 		replaceQu := strings.Repeat(",?", cfglist.ReplaceMapListsLen-1)
 
-		replaceQuery = "SELECT " + sc.table + ".id FROM " + join + " WHERE " + titleMatch + replaceQu + ")"
-		replaceArtistQuery = "SELECT " + sc.table + ".id FROM " + join + " WHERE " + titleArtistMatch + replaceQu + ")"
-		updateListnameQuery = "UPDATE " + sc.table + " SET listname = ? WHERE id = ?"
-		updateListnameQualityQuery = "UPDATE " + sc.table + " SET listname = ?, quality_profile = ? WHERE id = ?"
+		replaceQuery = logger.JoinStrings(
+			"SELECT ",
+			sc.table,
+			".id FROM ",
+			join,
+			" WHERE ",
+			titleMatch,
+			replaceQu,
+			")",
+		)
+		replaceArtistQuery = logger.JoinStrings(
+			"SELECT ",
+			sc.table,
+			".id FROM ",
+			join,
+			" WHERE ",
+			titleArtistMatch,
+			replaceQu,
+			")",
+		)
+		updateListnameQuery = logger.JoinStrings("UPDATE ", sc.table, " SET listname = ? WHERE id = ?")
+		updateListnameQualityQuery = logger.JoinStrings("UPDATE ", sc.table, " SET listname = ?, quality_profile = ? WHERE id = ?")
 	}
 
 	return fetchAndParseChartPage(ctx, cfglist.CfgList.URL, func(doc *html.Node) {
@@ -1915,7 +1949,8 @@ func (d *feedResults) scrapeChart(
 		qargs := make([]any, 0, cfglist.IgnoreMapListsLen+2)
 		rqargs := make([]any, 0, cfglist.ReplaceMapListsLen+2)
 
-		for _, node := range nodes {
+		for nodeIndex := range nodes {
+			node := nodes[nodeIndex]
 			title := extractChartText(
 				node,
 				cfglist.CfgList.ChartTitleXPath,
@@ -1946,8 +1981,8 @@ func (d *feedResults) scrapeChart(
 					qargs = append(qargs, scrapedArtist)
 				}
 
-				for i := range cfglist.IgnoreMapLists {
-					qargs = append(qargs, cfglist.IgnoreMapLists[i])
+				for ignoreMapListIndex := range cfglist.IgnoreMapLists {
+					qargs = append(qargs, cfglist.IgnoreMapLists[ignoreMapListIndex])
 				}
 
 				if database.Getdatarow[uint](false, query, qargs...) > 0 {
@@ -1969,8 +2004,8 @@ func (d *feedResults) scrapeChart(
 					rqargs = append(rqargs, scrapedArtist)
 				}
 
-				for i := range cfglist.ReplaceMapLists {
-					rqargs = append(rqargs, cfglist.ReplaceMapLists[i])
+				for replaceMapListIndex := range cfglist.ReplaceMapLists {
+					rqargs = append(rqargs, cfglist.ReplaceMapLists[replaceMapListIndex])
 				}
 
 				if id := database.Getdatarow[uint](false, query, rqargs...); id > 0 {

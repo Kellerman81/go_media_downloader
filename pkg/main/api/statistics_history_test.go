@@ -29,7 +29,7 @@ func TestStatisticsLinks(t *testing.T) {
 
 	now := time.Now().Format("2006-01-02 15:04:05")
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title) values (1, 'Alien')",
 		"insert into movies (id, dbmovie_id, listname, missing, quality_reached, dont_upgrade) values (5, 1, 'EN List', 0, 0, 0)",
 		"insert into dbseries (id, seriename) values (1, 'Show')",
@@ -37,15 +37,21 @@ func TestStatisticsLinks(t *testing.T) {
 		"insert into dbserie_episodes (id, dbserie_id, identifier) values (1, 1, 'S01E01')",
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id, missing, quality_reached, dont_upgrade) values (7, 3, 1, 1, 0, 0, 0)",
 		"insert into movie_histories (movie_id, title, downloaded_at) values (5, 'a', '" + now + "'), (5, 'b', '" + now + "'), (5, 'c', '" + now + "')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
 
 	links := map[string]string{}
-	for _, b := range getLibraryQuality().BelowCutoff {
-		for _, it := range b.Items {
+	values := getLibraryQuality().BelowCutoff
+	for valueIndex := range values {
+		b := values[valueIndex]
+		its := b.Items
+		for itIndex := range its {
+			it := its[itIndex]
 			links[b.Label] = it.Link
 		}
 	}

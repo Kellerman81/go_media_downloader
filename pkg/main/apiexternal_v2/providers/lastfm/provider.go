@@ -107,11 +107,11 @@ func endpoint(method string, extra ...string) string {
 	buf.WriteString(method)
 	buf.WriteString("&format=json")
 
-	for i := 0; i+1 < len(extra); i += 2 {
+	for iteration := 0; iteration+1 < len(extra); iteration += 2 {
 		buf.WriteByte('&')
-		buf.WriteString(extra[i])
+		buf.WriteString(extra[iteration])
 		buf.WriteByte('=')
-		buf.WriteURL(extra[i+1]) // URL-encode the value
+		buf.WriteURL(extra[iteration+1]) // URL-encode the value
 	}
 
 	ep := buf.String()

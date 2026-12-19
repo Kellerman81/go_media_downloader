@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
 )
 
@@ -45,7 +46,9 @@ func (p *Provider) DownloadStates(
 	}
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(resp.Downloads))
-	for _, d := range resp.Downloads {
+	items := resp.Downloads
+	for itemIndex := range items {
+		d := items[itemIndex]
 		out[apiexternal_v2.NormalizeDownloadID(d.Infohash)] = apiexternal_v2.DownloadState{
 			Name:     d.Name,
 			State:    downloadState(d.Status, d.Progress*100),
@@ -67,7 +70,7 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData boo
 	return p.MakeRequest(
 		ctx,
 		http.MethodDelete,
-		"/downloads/"+strings.ToLower(id),
+		logger.JoinStrings("/downloads/", strings.ToLower(id)),
 		bytes.NewReader(body),
 		nil,
 		nil,

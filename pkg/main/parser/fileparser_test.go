@@ -54,7 +54,8 @@ func TestBuildPrioStr(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := BuildPrioStr(tt.r, tt.q, tt.c, tt.a, tt.af)
 			if result != tt.expected {
@@ -141,7 +142,8 @@ func TestGetDBIDs(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			err := GetDBIDs(tt.parseInfo, tt.cfgp, tt.allowSearch, false)
 			if !errors.Is(err, tt.expectedError) {
@@ -174,8 +176,12 @@ func TestLoadDBPatterns(t *testing.T) {
 
 	// Verify global patterns were loaded
 	foundGlobalPatterns := 0
-	for _, p := range scanpatterns {
-		for _, gp := range globalscanpatterns {
+	items := scanpatterns
+	for itemIndex := range items {
+		p := items[itemIndex]
+		gps := globalscanpatterns
+		for gpIndex := range gps {
+			gp := gps[gpIndex]
 			if p.name == gp.name && p.re == gp.re {
 				foundGlobalPatterns++
 			}
@@ -255,7 +261,9 @@ func TestGenerateAllQualityPriorities(t *testing.T) {
 
 	// Verify priorities are unique per quality group
 	seen := make(map[string]bool)
-	for _, p := range Getcompleteallprios() {
+	items := Getcompleteallprios()
+	for itemIndex := range items {
+		p := items[itemIndex]
 		key := p.QualityGroup + "_" + BuildPrioStr(
 			p.ResolutionID,
 			p.QualityID,
@@ -302,7 +310,8 @@ func TestGetImdbFilename(t *testing.T) {
 	// Save original GOOS
 	originalGOOS := runtime.GOOS
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			// Note: We can't actually change runtime.GOOS in tests,
 			// so we test the actual function on the current OS
@@ -359,20 +368,22 @@ func TestGetallprios(t *testing.T) {
 	}
 
 	// Verify content matches
-	for i, expected := range wanted {
-		if i >= len(result) {
-			t.Errorf("Getallprios() missing item at index %d", i)
+	for wantedIndex := range wanted {
+		expected := &wanted[wantedIndex]
+
+		if wantedIndex >= len(result) {
+			t.Errorf("Getallprios() missing item at index %d", wantedIndex)
 			continue
 		}
 
-		actual := result[i]
+		actual := result[wantedIndex]
 		if actual.QualityGroup != expected.QualityGroup ||
 			actual.Priority != expected.Priority ||
 			actual.ResolutionID != expected.ResolutionID ||
 			actual.QualityID != expected.QualityID ||
 			actual.CodecID != expected.CodecID ||
 			actual.AudioID != expected.AudioID {
-			t.Errorf("Getallprios()[%d] = %+v; want %+v", i, actual, expected)
+			t.Errorf("Getallprios()[%d] = %+v; want %+v", wantedIndex, actual, *expected)
 		}
 	}
 
@@ -428,20 +439,22 @@ func TestGetcompleteallprios(t *testing.T) {
 	}
 
 	// Verify content matches
-	for i, expected := range all {
-		if i >= len(result) {
-			t.Errorf("Getcompleteallprios() missing item at index %d", i)
+	for allIndex := range all {
+		expected := &all[allIndex]
+
+		if allIndex >= len(result) {
+			t.Errorf("Getcompleteallprios() missing item at index %d", allIndex)
 			continue
 		}
 
-		actual := result[i]
+		actual := result[allIndex]
 		if actual.QualityGroup != expected.QualityGroup ||
 			actual.Priority != expected.Priority ||
 			actual.ResolutionID != expected.ResolutionID ||
 			actual.QualityID != expected.QualityID ||
 			actual.CodecID != expected.CodecID ||
 			actual.AudioID != expected.AudioID {
-			t.Errorf("Getcompleteallprios()[%d] = %+v; want %+v", i, actual, expected)
+			t.Errorf("Getcompleteallprios()[%d] = %+v; want %+v", allIndex, actual, *expected)
 		}
 	}
 }
@@ -491,7 +504,8 @@ func TestSplitByFull(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := splitByFull(tt.str, tt.splitby)
 			if result != tt.expected {
@@ -585,7 +599,8 @@ func TestBookPriorityReleaseVsFile(t *testing.T) {
 		{"filename extension", "Jane Doe - Some Book.azw3", "azw3", false, ".mobi", true},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			m := bookRelease(t, tt.release, cfgp, qual)
 			if m.Quality != tt.wantFormat {
@@ -738,14 +753,16 @@ func TestNativeProbeEndToEnd(t *testing.T) {
 }
 
 func TestParseVideoAudioTrackSelection(t *testing.T) {
-	for _, tt := range []struct {
+	tts := []struct {
 		name        string
 		defaultFlag int
 		want        string
 	}{
 		{"default audio", 1, "aac"},
 		{"first audio when no default is marked", 0, "alac"},
-	} {
+	}
+	for testCaseIndex := range tts {
+		tt := tts[testCaseIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			first := langStream("audio", "alac", "eng")
 			second := langStream("audio", "aac", "ger")
@@ -771,7 +788,12 @@ func TestParseVideoAudioTrackSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.Audio != "ALAC" || !slices.Equal(m.Languages, []string{"en", "de"}) || m.Bitrate != 8123 {
-		t.Fatalf("MediaInfo audio = %q, languages = %v, bitrate = %d", m.Audio, m.Languages, m.Bitrate)
+		t.Fatalf(
+			"MediaInfo audio = %q, languages = %v, bitrate = %d",
+			m.Audio,
+			m.Languages,
+			m.Bitrate,
+		)
 	}
 }
 
@@ -798,7 +820,7 @@ func TestParseffprobeBitrate(t *testing.T) {
 func TestLosslessBonus(t *testing.T) {
 	prefer := &config.QualityConfig{PreferLossless: true}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		m    database.ParseInfo
 		want int
 	}{
@@ -807,7 +829,9 @@ func TestLosslessBonus(t *testing.T) {
 		{database.ParseInfo{File: "Artist - Album (2020) [MP3 320]"}, 0},
 		{database.ParseInfo{AudioFormat: "mp3", File: "Album FLAC rip"}, 0},
 		{database.ParseInfo{File: "Flacky Band - Album"}, 0},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := losslessBonus(&tc.m, prefer); got != tc.want {
 			t.Errorf("%+v: %d, want %d", tc.m, got, tc.want)
 		}

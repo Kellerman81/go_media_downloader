@@ -67,7 +67,10 @@ var feedParsingTypes = []SelectOption{
 	{Value: "kitsuanime", Label: "Kitsu - Anime a Kitsu user watches or plans"},
 	{Value: "myanimelist", Label: "MyAnimeList - Anime a MyAnimeList user watches or plans"},
 	{Value: "tvdbfavorites", Label: "TheTVDB Favorites - Favorite series of a TheTVDB subscriber"},
-	{Value: "rssmapped", Label: "RSS Feed (mapped) - Any RSS or Atom feed, its fields mapped in the RSS settings"},
+	{
+		Value: "rssmapped",
+		Label: "RSS Feed (mapped) - Any RSS or Atom feed, its fields mapped in the RSS settings",
+	},
 	{Value: "moviescraper", Label: "Movie Scraper - Scrape Movies from an API or Website"},
 	{
 		Value: "rottentomatoes",
@@ -88,7 +91,9 @@ var feedParsingTypes = []SelectOption{
 
 // feedTypeValue resolves a posted feed type (label or value) to its ListType.
 func feedTypeValue(posted string) string {
-	for _, ft := range feedParsingTypes {
+	fts := feedParsingTypes
+	for ftIndex := range fts {
+		ft := fts[ftIndex]
 		v, _ := ft.Value.(string)
 		if strings.EqualFold(ft.Label, posted) || strings.EqualFold(v, posted) {
 			return v
@@ -118,9 +123,9 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 		mediaToLists []SelectOption
 	)
 
-	for _, group := range mediaGroups {
-		for i := range group {
-			cfg := &group[i]
+	for groupIndex2 := range mediaGroups {
+		for groupIndex := range mediaGroups[groupIndex2] {
+			cfg := &mediaGroups[groupIndex2][groupIndex]
 
 			mediaConfigs = append(
 				mediaConfigs,
@@ -129,8 +134,8 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 
 			var lists []string
 
-			for j := range cfg.Lists {
-				lists = append(lists, cfg.Lists[j].Name)
+			for listIndex := range cfg.Lists {
+				lists = append(lists, cfg.Lists[listIndex].Name)
 			}
 
 			if len(lists) > 0 {
@@ -261,7 +266,7 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 			// Loading state will be injected here
 		),
 		// Enhanced HTMX approach - add dynamic behavior to the MediaConfig select
-		html.Script(gomponents.Raw(`
+		html.Script(gomponents.Raw(logger.JoinStrings(`
 			document.addEventListener('DOMContentLoaded', function() {
 				// Initialize Choices.js first
 				if (window.initChoicesGlobal) {
@@ -293,7 +298,7 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 							method: 'POST',
 							headers: {
 								'Content-Type': 'application/x-www-form-urlencoded',
-								'X-CSRF-Token': '`+csrfToken+`'
+								'X-CSRF-Token': '`, csrfToken, `'
 							},
 							body: 'feed_MediaConfig=' + encodeURIComponent(mediaConfig)
 						})
@@ -364,7 +369,7 @@ func renderFeedParsingPage(csrfToken string) gomponents.Node {
 					}
 				}
 			}
-		`)),
+		`))),
 		// Enhanced help section with modern styling
 		html.Div(
 			html.Class("help-section-enhanced"),
@@ -459,16 +464,17 @@ func HandleFeedLists(c *gin.Context) {
 
 	mediaToLists := make(map[string][]string)
 
-	for _, group := range [][]config.MediaTypeConfig{
+	groupList := [][]config.MediaTypeConfig{
 		media.Movies, media.Series, media.Books, media.Comics, media.AudioBooks, media.Music,
-	} {
-		for i := range group {
-			cfg := &group[i]
+	}
+	for groupIndex2 := range groupList {
+		for groupIndex := range groupList[groupIndex2] {
+			cfg := &groupList[groupIndex2][groupIndex]
 
 			var lists []string
 
-			for j := range cfg.Lists {
-				lists = append(lists, cfg.Lists[j].Name)
+			for listIndex2 := range cfg.Lists {
+				lists = append(lists, cfg.Lists[listIndex2].Name)
 			}
 
 			if len(lists) > 0 {
@@ -492,7 +498,8 @@ func HandleFeedLists(c *gin.Context) {
 
 	result.WriteString(`<option value="">-- Select a list --</option>`)
 
-	for _, list := range lists {
+	for listIndex := range lists {
+		list := lists[listIndex]
 		escaped := stdhtml.EscapeString(list)
 		fmt.Fprintf(&result, `<option value="%s">%s</option>`, escaped, escaped)
 	}
@@ -566,15 +573,15 @@ func HandleFeedParsing(c *gin.Context) {
 	// Get available lists for each media config
 	var tempListConfig *config.MediaListsConfig
 
-	for i := range mediaTypeConfig.Lists {
-		if strings.EqualFold(mediaTypeConfig.Lists[i].Name, req.ListName) {
-			tempListConfig = &mediaTypeConfig.Lists[i]
+	for listIndex := range mediaTypeConfig.Lists {
+		if strings.EqualFold(mediaTypeConfig.Lists[listIndex].Name, req.ListName) {
+			tempListConfig = &mediaTypeConfig.Lists[listIndex]
 			break
 		}
 	}
 
 	if tempListConfig == nil || tempListConfig.CfgList == nil {
-		c.String(http.StatusOK, renderAlert("List not found: "+req.ListName, "warning"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("List not found: ", req.ListName), "warning"))
 
 		return
 	}
@@ -604,7 +611,7 @@ func HandleFeedParsing(c *gin.Context) {
 	)
 	if err != nil {
 		utils.ReturnFeeds(feedResults)
-		c.String(http.StatusOK, renderAlert("Feed parsing failed: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Feed parsing failed: ", err.Error()), "danger"))
 
 		return
 	}
@@ -708,10 +715,10 @@ func renderFeedParsingResults(result map[string]any) string {
 		maxDisplay := min(count, displayCap)
 
 		listItems := make([]gomponents.Node, 0, maxDisplay+1)
-		for i := range maxDisplay {
-			text := items[i].Name
+		for maxDisplayIndex := range maxDisplay {
+			text := items[maxDisplayIndex].Name
 			if withTVDB {
-				text = fmt.Sprintf("%s (TVDB ID: %d)", items[i].Name, items[i].TvdbID)
+				text = fmt.Sprintf("%s (TVDB ID: %d)", items[maxDisplayIndex].Name, items[maxDisplayIndex].TvdbID)
 			}
 
 			listItems = append(listItems, html.Li(gomponents.Text(text)))
@@ -743,8 +750,8 @@ func renderFeedParsingResults(result map[string]any) string {
 		maxDisplay := min(count, displayCap)
 
 		movieItems := make([]gomponents.Node, 0, maxDisplay+1)
-		for i := range maxDisplay {
-			movieItems = append(movieItems, html.Li(html.Code(gomponents.Text(movies[i]))))
+		for maxDisplayIndex2 := range maxDisplay {
+			movieItems = append(movieItems, html.Li(html.Code(gomponents.Text(movies[maxDisplayIndex2]))))
 		}
 
 		if count > displayCap {

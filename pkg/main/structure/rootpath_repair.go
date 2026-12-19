@@ -46,7 +46,8 @@ func audioFileFolder(location string) string {
 func bookFileFolder(libroots []string) func(string) string {
 	return func(location string) string {
 		dir := filepath.Dir(location)
-		for _, root := range libroots {
+		for librootIndex := range libroots {
+			root := libroots[librootIndex]
 			if strings.EqualFold(dir, root) {
 				return ""
 			}
@@ -104,8 +105,8 @@ func planRootpathRepairs(
 		folder := folderOf(rows[start].Str2)
 		single := true
 
-		for i := start + 1; i < end; i++ {
-			if folderOf(rows[i].Str2) != folder {
+		for endIndex := start + 1; endIndex < end; endIndex++ {
+			if folderOf(rows[endIndex].Str2) != folder {
 				single = false
 				break
 			}
@@ -139,14 +140,16 @@ func planRootpathRepairs(
 func RepairAudioRootpaths(apply bool) RootpathRepairResult {
 	res := RootpathRepairResult{Ambiguous: make(map[string]int, 3)}
 
-	for _, t := range []struct {
+	items := []struct {
 		table, query string
 		folderOf     func(string) string
 	}{
 		{"albums", "SELECT a.rootpath, f.location, a.id FROM albums a JOIN album_files f ON f.album_id = a.id ORDER BY a.id", audioFileFolder},
 		{"audiobooks", "SELECT a.rootpath, f.location, a.id FROM audiobooks a JOIN audiobook_files f ON f.audiobook_id = a.id ORDER BY a.id", audioFileFolder},
 		{"books", "SELECT b.rootpath, f.location, b.id FROM books b JOIN book_files f ON f.book_id = b.id ORDER BY b.id", bookFileFolder(bookLibraryRoots())},
-	} {
+	}
+	for itemIndex := range items {
+		t := items[itemIndex]
 		rows := database.GetrowsN[database.DbstaticTwoStringOneRInt](false, 0, t.query)
 
 		changes, ambiguous := planRootpathRepairs(t.table, rows, t.folderOf)
@@ -158,26 +161,26 @@ func RepairAudioRootpaths(apply bool) RootpathRepairResult {
 			continue
 		}
 
-		for i := range changes {
+		for changeIndex := range changes {
 			var err error
 
 			switch t.table {
 			case "albums":
-				err = database.UpdateAlbumRootpath(changes[i].ID, changes[i].New)
+				err = database.UpdateAlbumRootpath(&changes[changeIndex].ID, &changes[changeIndex].New)
 			case "audiobooks":
-				err = database.UpdateAudiobookRootpath(changes[i].ID, changes[i].New)
+				err = database.UpdateAudiobookRootpath(&changes[changeIndex].ID, &changes[changeIndex].New)
 			default:
 				database.ExecN(
 					"UPDATE books SET rootpath = ? WHERE id = ?",
-					&changes[i].New,
-					&changes[i].ID,
+					&changes[changeIndex].New,
+					&changes[changeIndex].ID,
 				)
 			}
 
 			if err != nil {
 				logger.Logtype("error", 0).
 					Str("table", t.table).
-					Uint("id", changes[i].ID).
+					Uint("id", changes[changeIndex].ID).
 					Err(err).
 					Msg("Failed to repair rootpath")
 
@@ -186,9 +189,9 @@ func RepairAudioRootpaths(apply bool) RootpathRepairResult {
 
 			logger.Logtype("info", 0).
 				Str("table", t.table).
-				Uint("id", changes[i].ID).
-				Str("old", changes[i].Old).
-				Str("new", changes[i].New).
+				Uint("id", changes[changeIndex].ID).
+				Str("old", changes[changeIndex].Old).
+				Str("new", changes[changeIndex].New).
 				Msg("Repaired rootpath")
 		}
 	}

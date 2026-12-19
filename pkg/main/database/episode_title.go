@@ -72,7 +72,8 @@ func titleSeries() []titleSerie {
 
 	var list []titleSerie
 
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		words := titleWords(r.Str)
 		if len(words) == 0 {
 			continue
@@ -111,20 +112,21 @@ func releaseWords(name string) (words []string, hint releaseHint) {
 		name = strings.TrimSuffix(name, ext)
 	}
 
-	for i, w := range titleWords(name) {
+	wList := titleWords(name)
+	for elementIndex := range wList {
 		switch {
-		case i > 0 && titleCutWord.MatchString(w):
+		case elementIndex > 0 && titleCutWord.MatchString(wList[elementIndex]):
 			return words, hint
-		case i > 0 && titleYearWord.MatchString(w):
-			hint.year = w
-		case i > 0 && titleAbsoluteWord.MatchString(w):
-			sub := titleAbsoluteWord.FindStringSubmatch(w)
+		case elementIndex > 0 && titleYearWord.MatchString(wList[elementIndex]):
+			hint.year = wList[elementIndex]
+		case elementIndex > 0 && titleAbsoluteWord.MatchString(wList[elementIndex]):
+			sub := titleAbsoluteWord.FindStringSubmatch(wList[elementIndex])
 
-			hint.absolute = logger.StringToInt(sub[1] + sub[2])
+			hint.absolute = logger.StringToInt(logger.JoinStrings(sub[1], sub[2]))
 
-		case titleNumberWord.MatchString(w):
+		case titleNumberWord.MatchString(wList[elementIndex]):
 		default:
-			words = append(words, w)
+			words = append(words, wList[elementIndex])
 		}
 	}
 
@@ -137,9 +139,9 @@ func releaseWords(name string) (words []string, hint releaseHint) {
 func cutSeriesName(words []string, names [][]string) ([]string, int) {
 	best := 0
 
-	for _, n := range names {
-		if len(n) > best && len(n) <= len(words) && slices.Equal(words[:len(n)], n) {
-			best = len(n)
+	for nIndex := range names {
+		if len(names[nIndex]) > best && len(names[nIndex]) <= len(words) && slices.Equal(words[:len(names[nIndex])], names[nIndex]) {
+			best = len(names[nIndex])
 		}
 	}
 
@@ -165,7 +167,9 @@ type titleEp struct {
 
 func newTitleEp(e titleEpisode) titleEp {
 	ep := titleEp{titleEpisode: e, words: titleWords(e.Title)}
-	for _, w := range ep.words {
+	items := ep.words
+	for itemIndex := range items {
+		w := items[itemIndex]
 		if !slices.Contains(titleFillerWords, w) {
 			ep.own++
 		}
@@ -197,14 +201,14 @@ type titleEpisodeSet struct {
 // titleEpisodes returns the episodes of serie, read again when episodes were
 // added or removed, and at least every five minutes for changed titles. The
 // slice is shared: callers must not change it.
-func titleEpisodes(serie uint) []titleEp {
+func titleEpisodes(serie *uint) []titleEp {
 	var state DbstaticTwoUint
 
 	if rows := GetrowsN[DbstaticTwoUint](
 		false,
 		1,
 		"select count(*) as num1, coalesce(max(id), 0) as num2 from dbserie_episodes where dbserie_id = ?",
-		&serie,
+		serie,
 	); len(rows) == 1 {
 		state = rows[0]
 	}
@@ -212,7 +216,7 @@ func titleEpisodes(serie uint) []titleEp {
 	titleEpisodesCache.Lock()
 	defer titleEpisodesCache.Unlock()
 
-	if set := titleEpisodesCache.series[serie]; set != nil && set.count == state.Num1 &&
+	if set := titleEpisodesCache.series[*serie]; set != nil && set.count == state.Num1 &&
 		set.max == state.Num2 &&
 		time.Since(set.at) < 5*time.Minute {
 		return set.eps
@@ -222,19 +226,19 @@ func titleEpisodes(serie uint) []titleEp {
 		false,
 		state.Num1,
 		titleEpisodesSQL+" where dbserie_id = ?",
-		&serie,
+		serie,
 	)
 
 	eps := make([]titleEp, len(rows))
-	for i := range rows {
-		eps[i] = newTitleEp(rows[i])
+	for rowIndex := range rows {
+		eps[rowIndex] = newTitleEp(rows[rowIndex])
 	}
 
 	if titleEpisodesCache.series == nil {
 		titleEpisodesCache.series = make(map[uint]*titleEpisodeSet)
 	}
 
-	titleEpisodesCache.series[serie] = &titleEpisodeSet{
+	titleEpisodesCache.series[*serie] = &titleEpisodeSet{
 		at:    time.Now(),
 		count: state.Num1,
 		max:   state.Num2,
@@ -281,7 +285,8 @@ func scoreEpisodeTitle(words []string, hint releaseHint, ep *titleEp) titleScore
 	title := ep.words
 	hits := 0
 
-	for _, w := range words {
+	for wordIndex := range words {
+		w := words[wordIndex]
 		if slices.Contains(title, w) || joinsTwo(title, w) {
 			hits++
 		}
@@ -314,8 +319,8 @@ func significantWords(words []string) []string {
 // joinsTwo reports whether w is two neighbouring title words written as one
 // ("Eiszeitraetsel" for "Eiszeit-Rätsel").
 func joinsTwo(title []string, w string) bool {
-	for i := 0; i+1 < len(title); i++ {
-		if a, b := title[i], title[i+1]; len(a)+len(b) == len(w) && w[:len(a)] == a &&
+	for iteration := 0; iteration+1 < len(title); iteration++ {
+		if a, b := title[iteration], title[iteration+1]; len(a)+len(b) == len(w) && w[:len(a)] == a &&
 			w[len(a):] == b {
 			return true
 		}
@@ -337,9 +342,9 @@ func bestEpisodeByTitle(words []string, hint releaseHint, eps []titleEp) (*title
 
 		n := 0
 
-		for i := range eps {
-			if eps[i].Absolute == hint.absolute {
-				hit = &eps[i]
+		for epIndex := range eps {
+			if eps[epIndex].Absolute == hint.absolute {
+				hit = &eps[epIndex]
 				n++
 			}
 		}
@@ -358,15 +363,15 @@ func bestEpisodeByTitle(words []string, hint releaseHint, eps []titleEp) (*title
 		first, next titleScore
 	)
 
-	for i := range eps {
-		if strings.TrimSpace(eps[i].Title) == "" {
+	for epIndex2 := range eps {
+		if strings.TrimSpace(eps[epIndex2].Title) == "" {
 			continue
 		}
 
-		sc := scoreEpisodeTitle(sig, hint, &eps[i])
+		sc := scoreEpisodeTitle(sig, hint, &eps[epIndex2])
 		switch {
 		case best == nil || sc.better(first):
-			best, first, next = &eps[i], sc, first
+			best, first, next = &eps[epIndex2], sc, first
 		case sc.better(next):
 			next = sc
 		}
@@ -398,7 +403,9 @@ func (m *ParseInfo) titleRelease() (rest []string, serie uint, hint releaseHint)
 
 	length := 0
 
-	for _, s := range titleSeries() {
+	items := titleSeries()
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if m.DbserieID != 0 && s.id != m.DbserieID {
 			continue
 		}
@@ -426,7 +433,7 @@ func (m *ParseInfo) EpisodeTitleFits() bool {
 		return true
 	}
 
-	eps := titleEpisodes(serie)
+	eps := titleEpisodes(&serie)
 
 	i := slices.IndexFunc(eps, func(e titleEp) bool { return e.ID == m.DbserieEpisodeID })
 	if i < 0 {
@@ -460,7 +467,7 @@ func (m *ParseInfo) MatchEpisodeByTitle() bool {
 		return false
 	}
 
-	ep, ok := bestEpisodeByTitle(rest, hint, titleEpisodes(serie))
+	ep, ok := bestEpisodeByTitle(rest, hint, titleEpisodes(&serie))
 	if !ok {
 		return false
 	}

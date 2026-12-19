@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/comics"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -37,8 +38,8 @@ const (
 // coverSources maps a library type to its db* table, cover column and the
 // base URL of relative paths.
 var coverSources = map[string]struct{ Table, Column, Base string }{
-	"movie":     {"dbmovies", "poster", "https://image.tmdb.org/t/p/w342"},
-	"series":    {"dbseries", "poster", "https://artworks.thetvdb.com/banners/"},
+	"movie":     {"dbmovies", "poster", apiexternal_v2.TMDBImageBase + "w342"},
+	"series":    {"dbseries", "poster", apiexternal_v2.TVDBImageBase},
 	"album":     {"dbalbums", "cover_url", ""},
 	"audiobook": {"dbaudiobooks", "cover_url", ""},
 	"book":      {"dbbooks", "cover_url", ""},
@@ -84,7 +85,7 @@ func HandleLibraryCover(c *gin.Context) {
 		return
 	}
 
-	path, err := libraryCoverFile(c.Param("type"), id)
+	path, err := libraryCoverFile(c.Param("type"), &id)
 	if err != nil {
 		c.Header("Cache-Control", "public, max-age=3600")
 		c.Data(http.StatusOK, "image/svg+xml", []byte(coverPlaceholder))
@@ -102,30 +103,30 @@ func HandleLibraryCover(c *gin.Context) {
 
 // libraryCoverFile is the cached cover file of a db* row of a library type
 // (movie, series, album, audiobook, book); errNoCover without one.
-func libraryCoverFile(typ string, id uint64) (string, error) {
+func libraryCoverFile(typ string, id *uint64) (string, error) {
 	src, ok := coverSources[typ]
 	if !ok {
 		return "", errNoCover
 	}
 
 	// An admin's choice comes first (library_cover_choose.go).
-	if path, ok := chosenCover(typ, id); ok {
+	if path, ok := chosenCover(typ, *id); ok {
 		return path, nil
 	}
 
 	// A comic's own first page is its cover (the stored one is the series').
 	if typ == "comic" {
-		if path, err := comicPageCover(&id); err == nil {
+		if path, err := comicPageCover(id); err == nil {
 			return path, nil
 		}
 	}
 
 	stored := database.Getdatarow[string](false,
-		"SELECT COALESCE("+src.Column+", '') FROM "+src.Table+" WHERE id = ?", &id)
+		logger.JoinStrings("SELECT COALESCE(", src.Column, ", '') FROM ", src.Table, " WHERE id = ?"), id)
 
 	sourceURL := calendarImageURL(&stored, src.Base)
 
-	path, err := cachedCover(typ, id, sourceURL, sourceURL)
+	path, err := cachedCover(typ, *id, sourceURL, sourceURL)
 	if err != nil && sourceURL != "" {
 		logger.Logtype("debug", 0).Err(err).Str("url", sourceURL).Msg("Cover not loadable")
 	}
@@ -133,17 +134,17 @@ func libraryCoverFile(typ string, id uint64) (string, error) {
 	// Without a loadable provider cover: the cover next to or inside the
 	// downloaded files, then the user's Plex/Jellyfin.
 	if err != nil {
-		path, err = localCover(typ, &id)
+		path, err = localCover(typ, id)
 	}
 
 	if err != nil {
-		path, err = mediaServerCover(typ, &id)
+		path, err = mediaServerCover(typ, id)
 	}
 
 	// Last resort for movies and series (e.g. site series without posters):
 	// a frame of a downloaded file.
 	if err != nil {
-		path, err = frameCover(typ, &id)
+		path, err = frameCover(typ, id)
 	}
 
 	if err != nil {
@@ -203,7 +204,7 @@ func mediaServerCover(kind string, id *uint64) (string, error) {
 	path, err := cachedCover(kind, *id, server, posterURL)
 	if err != nil {
 		logger.Logtype("debug", 0).
-			Err(errors.New(strings.ReplaceAll(err.Error(), posterURL, "<"+server+">"))).
+			Err(errors.New(strings.ReplaceAll(err.Error(), posterURL, logger.JoinStrings("<", server, ">")))).
 			Str("source", server).
 			Msg("Media server cover not loadable")
 	}
@@ -238,14 +239,22 @@ func localCover(kind string, id *uint64) (string, error) {
 
 	loc := database.Getdatarow[string](
 		false,
-		"SELECT location FROM "+src[0]+" WHERE "+src[1]+" = ? AND location != '' ORDER BY "+order+" LIMIT 1",
+		logger.JoinStrings(
+			"SELECT location FROM ",
+			src[0],
+			" WHERE ",
+			src[1],
+			" = ? AND location != '' ORDER BY ",
+			order,
+			" LIMIT 1",
+		),
 		id,
 	)
 	if loc == "" {
 		return "", errNoCover
 	}
 
-	return cachedCoverWith(kind, *id, "local:"+loc, func() ([]byte, string, error) {
+	return cachedCoverWith(kind, *id, logger.JoinStrings("local:", loc), func() ([]byte, string, error) {
 		if img := folderCover(filepath.Dir(loc)); img != "" {
 			f, err := os.Open(img)
 			if err != nil {
@@ -282,7 +291,7 @@ func comicPageCover(id *uint64) (string, error) {
 		return "", errNoCover
 	}
 
-	return cachedCoverWith("comic", *id, "page:"+loc, func() ([]byte, string, error) {
+	return cachedCoverWith("comic", *id, logger.JoinStrings("page:", loc), func() ([]byte, string, error) {
 		b, name, err := comics.Page(context.Background(), loc, 0)
 		if err != nil {
 			return nil, "", err
@@ -301,7 +310,8 @@ func folderCover(dir string) string {
 
 	best, bestRank := "", len(folderCoverNames)
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() {
 			continue
 		}
@@ -342,7 +352,7 @@ func cachedCoverWith(
 	key string,
 	load func() ([]byte, string, error),
 ) (string, error) {
-	base := kind + "-" + strconv.FormatUint(id, 10)
+	base := logger.JoinStrings(kind, "-", strconv.FormatUint(id, 10))
 	tag := coverSrcTag(key)
 	dir := coverCacheDir()
 
@@ -350,7 +360,7 @@ func cachedCoverWith(
 		return path, nil
 	}
 
-	failKey := base + ":" + tag
+	failKey := logger.JoinStrings(base, ":", tag)
 	if failed, ok := coverFailures.Load(
 		failKey,
 	); ok &&
@@ -473,7 +483,7 @@ func storeCover(dir, base, typeOrExt string, r io.Reader) (string, error) {
 		return "", err
 	}
 
-	tmp, err := os.CreateTemp(dir, base+"-*.tmp")
+	tmp, err := os.CreateTemp(dir, logger.JoinStrings(base, "-*.tmp"))
 	if err != nil {
 		return "", err
 	}
@@ -501,7 +511,7 @@ func storeCover(dir, base, typeOrExt string, r io.Reader) (string, error) {
 		return "", err
 	}
 
-	path := filepath.Join(dir, base+coverExt(typeOrExt))
+	path := filepath.Join(dir, logger.JoinStrings(base, coverExt(typeOrExt)))
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		os.Remove(tmp.Name())
 
@@ -530,7 +540,7 @@ func frameCover(kind string, id *uint64) (string, error) {
 		return "", errNoCover
 	}
 
-	return cachedCoverWith(kind, *id, "frame:"+loc, func() ([]byte, string, error) {
+	return cachedCoverWith(kind, *id, logger.JoinStrings("frame:", loc), func() ([]byte, string, error) {
 		data, err := grabFrame(loc)
 		return data, ".jpg", err
 	})
@@ -547,7 +557,7 @@ func HandleLibraryThumb(c *gin.Context) {
 		return
 	}
 
-	path, err := episodeThumbFile(id)
+	path, err := episodeThumbFile(&id)
 	if err != nil {
 		c.Header("Cache-Control", "public, max-age=3600")
 		c.Data(http.StatusOK, "image/svg+xml", []byte(coverPlaceholder))
@@ -562,17 +572,17 @@ func HandleLibraryThumb(c *gin.Context) {
 // episodeThumbFile is the thumbnail of an episode file (a
 // serie_episode_files ID): the episode's image from TheTVDB, else a cached
 // frame of the file.
-func episodeThumbFile(id uint64) (string, error) {
+func episodeThumbFile(id *uint64) (string, error) {
 	de := database.Getdatarow[uint64](
 		false,
 		"SELECT COALESCE(dbserie_episode_id, 0) FROM serie_episode_files WHERE id = ?",
-		&id,
+		id,
 	)
 	if p, err := cachedColumnImage(
 		"episode",
-		de,
+		&de,
 		"SELECT COALESCE(poster, '') FROM dbserie_episodes WHERE id = ?",
-		tvdbImageBase,
+		apiexternal_v2.TVDBImageBase,
 	); err == nil {
 		return p, nil
 	}
@@ -580,36 +590,33 @@ func episodeThumbFile(id uint64) (string, error) {
 	loc := database.Getdatarow[string](
 		false,
 		"SELECT location FROM serie_episode_files WHERE id = ?",
-		&id,
+		id,
 	)
 	if loc == "" {
 		return "", errNoCover
 	}
 
-	return cachedCoverWith("epthumb", id, "frame:"+loc, func() ([]byte, string, error) {
+	return cachedCoverWith("epthumb", *id, logger.JoinStrings("frame:", loc), func() ([]byte, string, error) {
 		data, err := grabFrame(loc)
 		return data, ".jpg", err
 	})
 }
 
-// tvdbImageBase is the base URL of TheTVDB's relative image paths.
-const tvdbImageBase = "https://artworks.thetvdb.com/banners/"
-
 // cachedColumnImage loads an image a db* column names (query by db ID),
 // relative to base, into the cover cache.
-func cachedColumnImage(kind string, db uint64, query, base string) (string, error) {
-	if db == 0 {
+func cachedColumnImage(kind string, db *uint64, query, base string) (string, error) {
+	if *db == 0 {
 		return "", errNoCover
 	}
 
-	stored := database.Getdatarow[string](false, query, &db)
+	stored := database.Getdatarow[string](false, query, db)
 
 	u := calendarImageURL(&stored, base)
 	if u == "" {
 		return "", errNoCover
 	}
 
-	return cachedCover(kind, db, u, u)
+	return cachedCover(kind, *db, u, u)
 }
 
 // frameSlots limits the ffmpeg frame grabs running at once: the first visit

@@ -142,10 +142,10 @@ func fetchGoodreadsAuthorBooks(
 		}
 
 		added := 0
-		for i := range books {
-			key := books[i].ID
+		for bookIndex := range books {
+			key := books[bookIndex].ID
 			if key == "" {
-				key = books[i].Title
+				key = books[bookIndex].Title
 			}
 
 			if _, ok := seen[key]; ok {
@@ -154,7 +154,7 @@ func fetchGoodreadsAuthorBooks(
 
 			seen[key] = struct{}{}
 
-			all = append(all, books[i])
+			all = append(all, books[bookIndex])
 			added++
 		}
 
@@ -205,15 +205,15 @@ func importBooksByAuthor(
 		// Use Goodreads if we have an author ID
 		books := fetchGoodreadsAuthorBooks(ctx, grProvider, authorID)
 		if len(books) > 0 {
-			for i := range books {
+			for bookIndex := range books {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
 
-				if err := addBookToDatabase(ctx, &books[i], cfgp, listid, authorName); err != nil {
+				if err := addBookToDatabase(ctx, &books[bookIndex], cfgp, listid, authorName); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
-						Str("book", books[i].Title).
+						Str("book", books[bookIndex].Title).
 						Msg("Failed to add book")
 				}
 			}
@@ -228,20 +228,20 @@ func importBooksByAuthor(
 	if authorName != "" {
 		books, err := olProvider.AuthorWorks(ctx, authorName, olKey, authorWorkLanguages(cfgp))
 		if err == nil {
-			for i := range books {
+			for bookIndex2 := range books {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
 
 				// An author search also returns books merely mentioning the name.
-				if !namesContain(books[i].Authors, authorName) {
+				if !namesContain(books[bookIndex2].Authors, authorName) {
 					continue
 				}
 
-				if err := addBookToDatabase(ctx, &books[i], cfgp, listid, authorName); err != nil {
+				if err := addBookToDatabase(ctx, &books[bookIndex2], cfgp, listid, authorName); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
-						Str("book", books[i].Title).
+						Str("book", books[bookIndex2].Title).
 						Msg("Failed to add book")
 				}
 			}
@@ -272,14 +272,15 @@ func AddFoundBook(
 
 	tries := []string{title}
 	if parts := strings.Split(title, " - "); len(parts) > 1 {
-		for i := len(parts) - 1; i >= 0 && len(tries) < 3; i-- {
-			if p := strings.TrimSpace(parts[i]); p != "" && p != title {
+		for partIndex := len(parts) - 1; partIndex >= 0 && len(tries) < 3; partIndex-- {
+			if p := strings.TrimSpace(parts[partIndex]); p != "" && p != title {
 				tries = append(tries, p)
 			}
 		}
 	}
 
-	for _, t := range tries {
+	for tryIndex := range tries {
+		t := tries[tryIndex]
 		book, err := ol.FindBook(ctx, t, author)
 		if err != nil {
 			logger.Logtype("debug", 1).Err(err).Str("book", t).Msg("add found book")
@@ -392,15 +393,15 @@ func importBooksBySeries(
 	if grProvider != nil && seriesID != "" {
 		series, err := grProvider.GetSeriesByID(ctx, seriesID)
 		if err == nil && series != nil {
-			for i := range series.Books {
+			for bookIndex := range series.Books {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
 
-				if err := addBookToDatabase(ctx, &series.Books[i], cfgp, listid, ""); err != nil {
+				if err := addBookToDatabase(ctx, &series.Books[bookIndex], cfgp, listid, ""); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
-						Str("book", series.Books[i].Title).
+						Str("book", series.Books[bookIndex].Title).
 						Msg("Failed to add book")
 				}
 			}
@@ -413,15 +414,15 @@ func importBooksBySeries(
 	if seriesName != "" {
 		books, err := olProvider.SearchBooks(ctx, seriesName, "", 100)
 		if err == nil {
-			for i := range books {
+			for bookIndex2 := range books {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
 
-				if err := addBookToDatabase(ctx, &books[i], cfgp, listid, ""); err != nil {
+				if err := addBookToDatabase(ctx, &books[bookIndex2], cfgp, listid, ""); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
-						Str("book", books[i].Title).
+						Str("book", books[bookIndex2].Title).
 						Msg("Failed to add book")
 				}
 			}
@@ -480,8 +481,8 @@ func bestBookMatch(books []apiexternal_v2.BookSearchResult, title, author string
 // addBookToDatabase adds a book search result to the database.
 // bookSeriesID is the dbbook_series row of a series name, created when it
 // doesn't exist yet (found by name or slug); 0 without a name.
-func bookSeriesID(name string) uint {
-	name = strings.TrimSpace(name)
+func bookSeriesID(rawName string) uint {
+	name := strings.TrimSpace(rawName)
 	if name == "" {
 		return 0
 	}
@@ -647,13 +648,14 @@ func addBookToDatabase(
 	if err := LinkBookAuthors(dbbookID, book.Authors, authorName); err != nil {
 		return err
 	}
+
 	if existingID == 0 {
 		NotifyAdded(cfgp, providers.EventAddedToDB, "", dbbookID)
 	}
 
 	// Add alternate title if subtitle exists
 	if book.Subtitle != "" {
-		fullTitle := book.Title + ": " + book.Subtitle
+		fullTitle := logger.JoinStrings(book.Title, ": ", book.Subtitle)
 		fullSlug := logger.StringToSlugCached(fullTitle)
 
 		var existingTitle uint
@@ -696,8 +698,8 @@ func addBookToDatabase(
 	listName := cfgp.Lists[listid].Name
 
 	if !isCompilation {
-		for idx, author := range book.Authors {
-			if author == "" {
+		for authorIndex := range book.Authors {
+			if book.Authors[authorIndex] == "" {
 				continue
 			}
 
@@ -705,7 +707,7 @@ func addBookToDatabase(
 			// a plain "name = ?" match here can silently miss the row just
 			// confirmed to exist above (AddOrGetAuthor, line ~386) whenever
 			// this author string's casing differs from what's stored.
-			dbauthorID := AddOrGetAuthor(author)
+			dbauthorID := AddOrGetAuthor(book.Authors[authorIndex])
 			if dbauthorID == 0 {
 				continue
 			}
@@ -716,7 +718,7 @@ func addBookToDatabase(
 				"dbauthor_id",
 				&dbauthorID,
 				cfgp,
-				listName,
+				&listName,
 			)
 
 			// Determine if this is the primary author we want to track.
@@ -724,9 +726,9 @@ func addBookToDatabase(
 			// primary - idx==0 must NOT also qualify, or an unrelated
 			// first-listed co-author would incorrectly get tracked too
 			// (contradicting "primary gets books, secondary get none" below).
-			isPrimary := idx == 0 || !isMultiAuthor
+			isPrimary := authorIndex == 0 || !isMultiAuthor
 			if authorName != "" {
-				isPrimary = strings.EqualFold(author, authorName)
+				isPrimary = strings.EqualFold(book.Authors[authorIndex], authorName)
 			}
 
 			trackMode := "books"
@@ -750,7 +752,7 @@ func addBookToDatabase(
 				}
 
 				logger.Logtype("debug", 1).
-					Str("author", author).
+					Str("author", book.Authors[authorIndex]).
 					Str("list", listName).
 					Str("track_mode", trackMode).
 					Msg("Added author to tracking list")
@@ -770,7 +772,7 @@ func addBookToDatabase(
 				"dbauthor_id",
 				&dbauthorID,
 				cfgp,
-				listName,
+				&listName,
 			)
 
 			if existingTrackedID == 0 {
@@ -810,7 +812,7 @@ func addBookToDatabase(
 	if trackedAuthorID > 0 {
 		// Link an existing book entry to the author if not already linked
 		_, _ = database.ExecNid(
-			`UPDATE books SET author_id = ? WHERE dbbook_id = ? AND listname = ? COLLATE NOCASE AND author_id = 0`,
+			`UPDATE books SET author_id = ? WHERE dbbook_id = ? AND listname = ? COLLATE NOCASE AND coalesce(author_id, 0) = 0`,
 			&trackedAuthorID,
 			&dbbookID,
 			&listName,
@@ -966,15 +968,15 @@ func importAudiobooksByAuthor(
 				Str("author", authorName).
 				Msg("Using Audnex fallback (Audible circuit open)")
 
-			for i := range audiobooks {
+			for audiobookIndex := range audiobooks {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
 
 				if err := importAndMergeAudiobook(
 					ctx,
-					audiobooks[i].ASIN,
-					&audiobooks[i],
+					audiobooks[audiobookIndex].ASIN,
+					&audiobooks[audiobookIndex],
 					audnexProvider,
 					grProvider,
 					cfgp,
@@ -982,8 +984,8 @@ func importAudiobooksByAuthor(
 				); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
-						Str("audiobook", audiobooks[i].Title).
-						Str("asin", audiobooks[i].ASIN).
+						Str("audiobook", audiobooks[audiobookIndex].Title).
+						Str("asin", audiobooks[audiobookIndex].ASIN).
 						Msg("Failed to import audiobook")
 				}
 			}
@@ -996,7 +998,7 @@ func importAudiobooksByAuthor(
 	if audibleAvailable && authorName != "" {
 		audiobooks, err := audibleProvider.SearchByAuthor(ctx, authorName, 100)
 		if err == nil && len(audiobooks) > 0 {
-			for i := range audiobooks {
+			for audiobookIndex2 := range audiobooks {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
@@ -1004,8 +1006,8 @@ func importAudiobooksByAuthor(
 				// Build complete audiobook record - pass search result to avoid redundant API calls
 				if err := importAndMergeAudiobook(
 					ctx,
-					audiobooks[i].ASIN,
-					&audiobooks[i],
+					audiobooks[audiobookIndex2].ASIN,
+					&audiobooks[audiobookIndex2],
 					audnexProvider,
 					grProvider,
 					cfgp,
@@ -1013,8 +1015,8 @@ func importAudiobooksByAuthor(
 				); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
-						Str("audiobook", audiobooks[i].Title).
-						Str("asin", audiobooks[i].ASIN).
+						Str("audiobook", audiobooks[audiobookIndex2].Title).
+						Str("asin", audiobooks[audiobookIndex2].ASIN).
 						Msg("Failed to import audiobook")
 				}
 			}
@@ -1035,7 +1037,7 @@ func importAudiobooksByAuthor(
 	if audnexProvider != nil && authorID != "" {
 		audiobooks, err := audnexProvider.GetAuthorBooks(ctx, authorID)
 		if err == nil && len(audiobooks) > 0 {
-			for i := range audiobooks {
+			for audiobookIndex3 := range audiobooks {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
@@ -1043,8 +1045,8 @@ func importAudiobooksByAuthor(
 				// Build complete audiobook record - pass search result to avoid redundant API calls
 				if err := importAndMergeAudiobook(
 					ctx,
-					audiobooks[i].ASIN,
-					&audiobooks[i],
+					audiobooks[audiobookIndex3].ASIN,
+					&audiobooks[audiobookIndex3],
 					audnexProvider,
 					grProvider,
 					cfgp,
@@ -1052,8 +1054,8 @@ func importAudiobooksByAuthor(
 				); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
-						Str("audiobook", audiobooks[i].Title).
-						Str("asin", audiobooks[i].ASIN).
+						Str("audiobook", audiobooks[audiobookIndex3].Title).
+						Str("asin", audiobooks[audiobookIndex3].ASIN).
 						Msg("Failed to import audiobook")
 				}
 			}
@@ -1066,15 +1068,15 @@ func importAudiobooksByAuthor(
 	if olProvider != nil && authorName != "" {
 		books, err := olProvider.SearchBooks(ctx, "", authorName, 100)
 		if err == nil {
-			for i := range books {
+			for bookIndex := range books {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
 
-				if err := addAudiobookFromBookToDatabase(ctx, &books[i], cfgp, listid); err != nil {
+				if err := addAudiobookFromBookToDatabase(ctx, &books[bookIndex], cfgp, listid); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
-						Str("audiobook", books[i].Title).
+						Str("audiobook", books[bookIndex].Title).
 						Msg("Failed to add book as audiobook")
 				}
 			}
@@ -1110,9 +1112,17 @@ func importAndMergeAudiobook(
 
 	var chapters []apiexternal_v2.AudiobookChapter
 
+	desc := metadata.AudiobookDescriptionSources{
+		Region: cfgp.AudibleRegion,
+		ASIN:   asin,
+		// Audnex is asked below when it is on; a nil provider means it is off.
+		AudnexAsked: audnexProvider == nil,
+	}
+
 	// Step 1: Use initial data from search result if provided
 	// This avoids redundant Audible API calls that can get rate limited
 	if initial != nil {
+		desc.Audible = &apiexternal_v2.AudiobookDetails{Description: initial.Description}
 		merged.Title = initial.Title
 		merged.Subtitle = initial.Subtitle
 		merged.Authors = initial.Authors
@@ -1126,6 +1136,7 @@ func importAndMergeAudiobook(
 		if merged.SeriesName == "" {
 			merged.SeriesName = initial.Series
 		}
+
 		merged.Duration = initial.Duration
 		merged.RuntimeMinutes = initial.RuntimeMinutes
 		merged.ReleaseDate = initial.ReleaseDate
@@ -1149,11 +1160,24 @@ func importAndMergeAudiobook(
 
 		// Get additional metadata from Audnex (description, publisher, language, etc.)
 		// Audnex provides richer description and additional fields that search results don't have
-		audnexDetails, err := audnexProvider.GetBookByASIN(ctx, asin, cfgp.AudibleRegion)
-		if err == nil && audnexDetails != nil {
-			mergeAudiobookDetails(merged, audnexDetails)
+		desc.Audnex, err = audnexProvider.GetBookByASIN(ctx, asin, cfgp.AudibleRegion)
+		desc.AudnexAsked = true
+
+		if err == nil && desc.Audnex != nil {
+			mergeAudiobookDetails(merged, desc.Audnex)
 			logger.Logtype("debug", 1).Str("asin", asin).Msg("Merged Audnex data")
 		}
+	}
+
+	// The description follows audiobook_meta_source_priority instead of
+	// "first source wins".
+	desc.Title = merged.Title
+	if len(merged.Authors) > 0 {
+		desc.Author = merged.Authors[0]
+	}
+
+	if d := metadata.AudiobookDescription(ctx, &desc); d != "" {
+		merged.Description = d
 	}
 
 	// Step 3: Try Goodreads for additional metadata (ratings, descriptions)
@@ -1320,15 +1344,15 @@ func importAudiobooksBySeries(
 	if seriesName != "" {
 		books, err := olProvider.SearchBooks(ctx, seriesName, "", 100)
 		if err == nil {
-			for i := range books {
+			for bookIndex := range books {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
 
-				if err := addAudiobookFromBookToDatabase(ctx, &books[i], cfgp, listid); err != nil {
+				if err := addAudiobookFromBookToDatabase(ctx, &books[bookIndex], cfgp, listid); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
-						Str("audiobook", books[i].Title).
+						Str("audiobook", books[bookIndex].Title).
 						Msg("Failed to add audiobook")
 				}
 			}
@@ -1419,18 +1443,23 @@ func importSingleAudiobook(
 // An existing primary author or existing author order takes precedence.
 func LinkBookAuthors(bookID uint, names []string, fallback string) error {
 	ids := make([]uint, 0, len(names))
-	for _, name := range names {
+	for nameIndex := range names {
+		name := names[nameIndex]
 		name = strings.TrimSpace(name)
 		if name == "" {
 			continue
 		}
+
 		id := AddOrGetAuthor(name)
 		if id == 0 {
 			return logger.ErrNotFound
 		}
+
 		ids = append(ids, id)
 	}
+
 	var primary any
+
 	if len(ids) > 0 {
 		primary = ids[0]
 	} else if fallback = strings.TrimSpace(fallback); fallback != "" {
@@ -1438,40 +1467,47 @@ func LinkBookAuthors(bookID uint, names []string, fallback string) error {
 		if id == 0 {
 			return logger.ErrNotFound
 		}
+
 		primary = id
 	}
+
 	return database.ExecNTx(func(exec func(string, ...any) error) error {
 		if err := exec(`UPDATE dbbooks SET dbauthor_id = COALESCE(
 			(SELECT dbauthor_id FROM dbbook_authors WHERE dbbook_id = ? AND dbauthor_id > 0 ORDER BY position, id LIMIT 1), ?)
 			WHERE id = ? AND COALESCE(dbauthor_id, 0) = 0`, bookID, primary, bookID); err != nil {
 			return err
 		}
+
 		if err := exec(`INSERT INTO dbbook_authors (dbbook_id, dbauthor_id, role, position)
 			SELECT b.id, b.dbauthor_id, 'author', 0 FROM dbbooks b WHERE b.id = ? AND b.dbauthor_id > 0
 			AND NOT EXISTS (SELECT 1 FROM dbbook_authors a WHERE a.dbbook_id = b.id AND a.dbauthor_id = b.dbauthor_id)`, bookID); err != nil {
 			return err
 		}
-		for _, id := range ids {
+
+		for idIndex := range ids {
 			if err := exec(`INSERT INTO dbbook_authors (dbbook_id, dbauthor_id, role, position)
 				SELECT ?, ?, 'author', (SELECT COALESCE(MAX(position), -1) + 1 FROM dbbook_authors WHERE dbbook_id = ?)
-				WHERE NOT EXISTS (SELECT 1 FROM dbbook_authors WHERE dbbook_id = ? AND dbauthor_id = ?)`, bookID, id, bookID, bookID, id); err != nil {
+				WHERE NOT EXISTS (SELECT 1 FROM dbbook_authors WHERE dbbook_id = ? AND dbauthor_id = ?)`, bookID, ids[idIndex], bookID, bookID, ids[idIndex]); err != nil {
 				return err
 			}
 		}
+
 		return nil
 	})
 }
 
 // AddOrGetAuthor finds an existing author by name or creates a new one.
 // Returns the author ID.
-func AddOrGetAuthor(authorName string) uint {
-	authorName = strings.TrimSpace(authorName)
+func AddOrGetAuthor(rawName string) uint {
+	authorName := strings.TrimSpace(rawName)
 	if authorName == "" {
 		return 0
 	}
 
 	authorSlug := logger.StringToSlugCached(authorName)
+
 	const lookup = "SELECT id FROM dbauthors WHERE name = ? COLLATE NOCASE OR slug = ? ORDER BY id LIMIT 1"
+
 	if id := database.Getdatarow[uint](false, lookup, &authorName, &authorSlug); id > 0 {
 		return id
 	}
@@ -1481,6 +1517,7 @@ func AddOrGetAuthor(authorName string) uint {
 		SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM dbauthors WHERE name = ? COLLATE NOCASE OR slug = ?)`,
 		&authorName, &authorSlug, &authorName, &authorSlug); err != nil {
 		logger.Logtype("error", 1).Err(err).Str("author", authorName).Msg("Failed to insert author")
+
 		return 0
 	}
 
@@ -1489,8 +1526,8 @@ func AddOrGetAuthor(authorName string) uint {
 
 // AddOrGetNarrator finds an existing narrator by name or creates a new one.
 // Returns the narrator ID.
-func AddOrGetNarrator(narratorName string) uint {
-	if narratorName == "" {
+func AddOrGetNarrator(narratorName *string) uint {
+	if *narratorName == "" {
 		return 0
 	}
 
@@ -1516,7 +1553,7 @@ func AddOrGetNarrator(narratorName string) uint {
 	if err != nil {
 		logger.Logtype("error", 1).
 			Err(err).
-			Str("narrator", narratorName).
+			Str("narrator", *narratorName).
 			Msg("Failed to insert narrator")
 
 		return 0
@@ -1565,10 +1602,10 @@ func audiobookLanguageAllowed(language string, allowed []string) bool {
 
 	codes := audiobookLanguageCodes[strings.ToLower(strings.TrimSpace(language))]
 
-	for i := range allowed {
-		if strings.EqualFold(language, allowed[i]) ||
-			logger.HasPrefixI(language, allowed[i]+"-") ||
-			logger.SlicesContainsI(codes, allowed[i]) {
+	for allowedIndex := range allowed {
+		if strings.EqualFold(language, allowed[allowedIndex]) ||
+			logger.HasPrefixI(language, logger.JoinStrings(allowed[allowedIndex], "-")) ||
+			logger.SlicesContainsI(codes, allowed[allowedIndex]) {
 			return true
 		}
 	}
@@ -1698,12 +1735,12 @@ func addAudiobookDetailToDatabase(
 	}
 
 	// Add authors to the database and create relationships
-	for idx, authorName := range details.Authors {
-		if authorName == "" {
+	for authorIndex := range details.Authors {
+		if details.Authors[authorIndex] == "" {
 			continue
 		}
 
-		authorID := AddOrGetAuthor(authorName)
+		authorID := AddOrGetAuthor(details.Authors[authorIndex])
 		if authorID <= 0 {
 			continue
 		}
@@ -1718,18 +1755,18 @@ func addAudiobookDetailToDatabase(
 			_, _ = database.ExecNid(
 				`INSERT INTO dbaudiobook_authors (dbaudiobook_id, dbauthor_id, role, position)
 					 VALUES (?, ?, 'author', ?)`,
-				&dbaudiobookID, &authorID, &idx,
+				&dbaudiobookID, &authorID, &authorIndex,
 			)
 		}
 	}
 
 	// Add narrators to the database and create relationships
-	for idx, narratorName := range details.Narrators {
+	for narratorIndex, narratorName := range details.Narrators {
 		if narratorName == "" {
 			continue
 		}
 
-		narratorID := AddOrGetNarrator(narratorName)
+		narratorID := AddOrGetNarrator(&narratorName)
 		if narratorID <= 0 {
 			continue
 		}
@@ -1748,7 +1785,7 @@ func addAudiobookDetailToDatabase(
 			_, _ = database.ExecNid(
 				`INSERT INTO dbaudiobook_narrators (dbaudiobook_id, dbnarrator_id, position)
 					 VALUES (?, ?, ?)`,
-				&dbaudiobookID, &narratorID, &idx,
+				&dbaudiobookID, &narratorID, &narratorIndex,
 			)
 		}
 	}
@@ -1759,15 +1796,15 @@ func addAudiobookDetailToDatabase(
 	// would deadlock on that same lock.
 	missingChapters := make([]int, 0, len(chapters))
 
-	for i := range chapters {
+	for chapterIndex := range chapters {
 		var existingChapter uint
 
 		database.Scanrowsdyn(false,
 			"SELECT id FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? AND chapter_number = ?",
-			&existingChapter, &dbaudiobookID, &chapters[i].ChapterNumber)
+			&existingChapter, &dbaudiobookID, &chapters[chapterIndex].ChapterNumber)
 
 		if existingChapter == 0 {
-			missingChapters = append(missingChapters, i)
+			missingChapters = append(missingChapters, chapterIndex)
 		}
 	}
 
@@ -1775,20 +1812,20 @@ func addAudiobookDetailToDatabase(
 	// per-statement implicit transactions pay a full fsync each, and this loop
 	// can run tens to hundreds of times for a single audiobook import.
 	_ = database.ExecNTx(func(exec func(querystring string, args ...any) error) error {
-		for _, i := range missingChapters {
+		for iIndex := range missingChapters {
 			// Calculate end_time_ms as start_time_ms + runtime_ms
-			endTimeMs := chapters[i].StartOffsetMs + chapters[i].LengthMs
+			endTimeMs := chapters[missingChapters[iIndex]].StartOffsetMs + chapters[missingChapters[iIndex]].LengthMs
 
 			_ = exec(
 				`INSERT INTO dbaudiobook_chapters (dbaudiobook_id, title, chapter_number, position, start_time_ms, end_time_ms, runtime_ms)
 				 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 				&dbaudiobookID,
-				&chapters[i].Title,
-				&chapters[i].ChapterNumber,
-				&chapters[i].Number,
-				&chapters[i].StartOffsetMs,
+				&chapters[missingChapters[iIndex]].Title,
+				&chapters[missingChapters[iIndex]].ChapterNumber,
+				&chapters[missingChapters[iIndex]].Number,
+				&chapters[missingChapters[iIndex]].StartOffsetMs,
 				&endTimeMs,
-				&chapters[i].LengthMs,
+				&chapters[missingChapters[iIndex]].LengthMs,
 			)
 		}
 
@@ -1814,7 +1851,7 @@ func addAudiobookDetailToDatabase(
 
 	// Add alternate title if subtitle exists
 	if details.Subtitle != "" {
-		fullTitle := details.Title + ": " + details.Subtitle
+		fullTitle := logger.JoinStrings(details.Title, ": ", details.Subtitle)
 		fullSlug := logger.StringToSlugCached(fullTitle)
 
 		var existingTitle uint
@@ -1847,8 +1884,8 @@ func addAudiobookDetailToDatabase(
 	listName2 := cfgp.Lists[listid].Name
 
 	if !isCompilation {
-		for idx, authorName := range details.Authors {
-			if authorName == "" {
+		for authorIndex2 := range details.Authors {
+			if details.Authors[authorIndex2] == "" {
 				continue
 			}
 
@@ -1856,7 +1893,7 @@ func addAudiobookDetailToDatabase(
 			// a plain "name = ?" match here can silently miss the row just
 			// confirmed to exist above (AddOrGetAuthor, line ~1433) whenever
 			// this author string's casing differs from what's stored.
-			dbauthorID := AddOrGetAuthor(authorName)
+			dbauthorID := AddOrGetAuthor(details.Authors[authorIndex2])
 			if dbauthorID == 0 {
 				continue
 			}
@@ -1867,11 +1904,11 @@ func addAudiobookDetailToDatabase(
 				"dbauthor_id",
 				&dbauthorID,
 				cfgp,
-				listName2,
+				&listName2,
 			)
 
 			// Determine if this is the primary author we want to track
-			isPrimary := idx == 0 || !isMultiAuthor
+			isPrimary := authorIndex2 == 0 || !isMultiAuthor
 
 			trackMode := "audiobooks"
 			if isMultiAuthor && !isPrimary {
@@ -1894,7 +1931,7 @@ func addAudiobookDetailToDatabase(
 				}
 
 				logger.Logtype("debug", 1).
-					Str("author", authorName).
+					Str("author", details.Authors[authorIndex2]).
 					Str("list", listName2).
 					Str("track_mode", trackMode).
 					Msg("Added author to tracking list")
@@ -1914,7 +1951,7 @@ func addAudiobookDetailToDatabase(
 				"dbauthor_id",
 				&dbauthorID,
 				cfgp,
-				listName2,
+				&listName2,
 			)
 		}
 	}
@@ -1937,7 +1974,7 @@ func addAudiobookDetailToDatabase(
 	if trackedAuthorID > 0 {
 		// Link an existing audiobook entry to the author if not already linked
 		_, _ = database.ExecNid(
-			`UPDATE audiobooks SET author_id = ? WHERE dbaudiobook_id = ? AND listname = ? COLLATE NOCASE AND author_id = 0`,
+			`UPDATE audiobooks SET author_id = ? WHERE dbaudiobook_id = ? AND listname = ? COLLATE NOCASE AND coalesce(author_id, 0) = 0`,
 			&trackedAuthorID,
 			&dbaudiobookID,
 			&listName2,
@@ -2059,12 +2096,12 @@ func addAudiobookFromBookToDatabase(
 	}
 
 	// Add authors
-	for idx, authorName := range book.Authors {
-		if authorName == "" {
+	for authorIndex := range book.Authors {
+		if book.Authors[authorIndex] == "" {
 			continue
 		}
 
-		authorID := AddOrGetAuthor(authorName)
+		authorID := AddOrGetAuthor(book.Authors[authorIndex])
 		if authorID <= 0 {
 			continue
 		}
@@ -2079,14 +2116,14 @@ func addAudiobookFromBookToDatabase(
 			_, _ = database.ExecNid(
 				`INSERT INTO dbaudiobook_authors (dbaudiobook_id, dbauthor_id, role, position)
 					 VALUES (?, ?, 'author', ?)`,
-				&dbaudiobookID, &authorID, &idx,
+				&dbaudiobookID, &authorID, &authorIndex,
 			)
 		}
 	}
 
 	// Add alternate title if subtitle exists
 	if book.Subtitle != "" {
-		fullTitle := book.Title + ": " + book.Subtitle
+		fullTitle := logger.JoinStrings(book.Title, ": ", book.Subtitle)
 		fullSlug := logger.StringToSlugCached(fullTitle)
 
 		var existingTitle uint
@@ -2129,8 +2166,8 @@ func findAudiobookByTitleAuthor(title *string, authors []string) uint {
 
 	var id uint
 
-	for i := range authors {
-		if authors[i] == "" {
+	for authorIndex := range authors {
+		if authors[authorIndex] == "" {
 			continue
 		}
 
@@ -2139,7 +2176,7 @@ func findAudiobookByTitleAuthor(title *string, authors []string) uint {
 			 AND EXISTS (SELECT 1 FROM dbaudiobook_authors da JOIN dbauthors au ON au.id = da.dbauthor_id
 			             WHERE da.dbaudiobook_id = a.id AND au.name = ? COLLATE NOCASE)
 			 ORDER BY a.id LIMIT 1`,
-			&id, title, &authors[i])
+			&id, title, &authors[authorIndex])
 
 		if id != 0 {
 			return id
@@ -2237,7 +2274,7 @@ func DiscoverAndAddAuthorAudiobooks(
 
 	// Add each audiobook to the database
 	audiobooksAdded := 0
-	for i := range audiobooks {
+	for audiobookIndex := range audiobooks {
 		if err := ctx.Err(); err != nil {
 			break
 		}
@@ -2245,19 +2282,19 @@ func DiscoverAndAddAuthorAudiobooks(
 		// Skip if we already have this audiobook
 		var existingID uint
 
-		if audiobooks[i].ASIN != "" {
+		if audiobooks[audiobookIndex].ASIN != "" {
 			database.Scanrowsdyn(false, "SELECT id FROM dbaudiobooks WHERE asin = ?",
-				&existingID, &audiobooks[i].ASIN)
+				&existingID, &audiobooks[audiobookIndex].ASIN)
 		}
 
-		if existingID == 0 && audiobooks[i].ID != "" {
+		if existingID == 0 && audiobooks[audiobookIndex].ID != "" {
 			database.Scanrowsdyn(false, "SELECT id FROM dbaudiobooks WHERE audible_id = ?",
-				&existingID, &audiobooks[i].ID)
+				&existingID, &audiobooks[audiobookIndex].ID)
 		}
 
 		if existingID > 0 {
 			logger.Logtype("debug", 2).
-				Str("audiobook", audiobooks[i].Title).
+				Str("audiobook", audiobooks[audiobookIndex].Title).
 				Str("author", authorName).
 				Msg("Audiobook already in database, skipping")
 
@@ -2267,8 +2304,8 @@ func DiscoverAndAddAuthorAudiobooks(
 		// Import and merge audiobook data from multiple sources
 		err = importAndMergeAudiobook(
 			ctx,
-			audiobooks[i].ASIN,
-			&audiobooks[i],
+			audiobooks[audiobookIndex].ASIN,
+			&audiobooks[audiobookIndex],
 			audnexProvider,
 			grProvider,
 			cfgp,
@@ -2278,12 +2315,12 @@ func DiscoverAndAddAuthorAudiobooks(
 			audiobooksAdded++
 
 			logger.Logtype("info", 1).
-				Str("audiobook", audiobooks[i].Title).
+				Str("audiobook", audiobooks[audiobookIndex].Title).
 				Str("author", authorName).
 				Msg("Added audiobook from author discovery")
 		} else {
 			logger.Logtype("debug", 2).
-				Str("audiobook", audiobooks[i].Title).
+				Str("audiobook", audiobooks[audiobookIndex].Title).
 				Str("author", authorName).
 				Err(err).
 				Msg("Failed to add audiobook from author discovery")

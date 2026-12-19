@@ -99,27 +99,27 @@ func apiAdminDropdownData(ctx *gin.Context) {
 		case "dbmovies":
 			searchFilter = " WHERE title LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "dbseries":
 			searchFilter = " WHERE seriename LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "dbserie_episodes":
 			searchFilter = " WHERE (identifier LIKE ? OR title LIKE ?)"
 
-			searchArgs = append(searchArgs, "%"+search+"%", "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"), logger.JoinStrings("%", search, "%"))
 
 		case "movies":
 			searchFilter = " WHERE dbmovies.title LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "series":
 			searchFilter = " WHERE dbseries.seriename LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "serie_episodes":
 			// The search page's episode picker (field serie_id) sends the
@@ -135,96 +135,96 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			} else {
 				searchFilter = " WHERE (dbserie_episodes.title LIKE ? OR dbserie_episodes.identifier LIKE ? OR dbseries.seriename LIKE ?)"
 
-				searchArgs = append(searchArgs, "%"+search+"%", "%"+search+"%", "%"+search+"%")
+				searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"), logger.JoinStrings("%", search, "%"), logger.JoinStrings("%", search, "%"))
 			}
 
 		case "qualities":
 			searchFilter = " WHERE name LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "dbcomics":
 			searchFilter = " WHERE title LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		// Book tables
 		case "dbbooks":
 			searchFilter = " WHERE title LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "dbauthors":
 			searchFilter = " WHERE name LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "dbbook_series":
 			searchFilter = " WHERE name LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "books":
 			searchFilter = " WHERE dbbooks.title LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "authors":
 			searchFilter = " WHERE dbauthors.name LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "book_series":
 			searchFilter = " WHERE dbbook_series.name LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "comics":
 			searchFilter = " WHERE dbcomics.title LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		// Audiobook tables
 		case "dbaudiobooks":
 			searchFilter = " WHERE title LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "dbnarrators":
 			searchFilter = " WHERE name LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "audiobooks":
 			searchFilter = " WHERE dbaudiobooks.title LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		// Music tables
 		case "dbalbums":
 			searchFilter = " WHERE title LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "dbartists":
 			searchFilter = " WHERE name LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "dbtracks":
 			searchFilter = " WHERE title LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "artists":
 			searchFilter = " WHERE dbartists.name LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 
 		case "albums":
 			searchFilter = " WHERE dbalbums.title LIKE ?"
 
-			searchArgs = append(searchArgs, "%"+search+"%")
+			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"))
 		}
 	}
 
@@ -235,13 +235,13 @@ func apiAdminDropdownData(ctx *gin.Context) {
 		if col, ok := dropdownListnameColumns[tableName]; ok {
 			if cfgp := config.GetSettingsMedia(mediaConfig); cfgp != nil && cfgp.ListsLen > 0 {
 				if searchFilter == "" {
-					searchFilter = " WHERE " + col + " IN (?" + cfgp.ListsQu + ")"
+					searchFilter = logger.JoinStrings(" WHERE ", col, " IN (?", cfgp.ListsQu, ")")
 				} else {
-					searchFilter += " AND " + col + " IN (?" + cfgp.ListsQu + ")"
+					searchFilter = logger.JoinStrings(searchFilter, " AND ", col, " IN (?", cfgp.ListsQu, ")")
 				}
 
-				for i := range cfgp.ListsNames {
-					searchArgs = append(searchArgs, cfgp.ListsNames[i])
+				for listsNameIndex := range cfgp.ListsNames {
+					searchArgs = append(searchArgs, cfgp.ListsNames[listsNameIndex])
 				}
 			}
 		}
@@ -267,7 +267,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			movies = movies[:pageSize]
 		}
 
-		for _, movie := range movies {
+		for movyIndex := range movies {
+			movie := movies[movyIndex]
 			options = append(options, createSelect2Option(movie.Num, movie.Str))
 		}
 
@@ -287,7 +288,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			series = series[:pageSize]
 		}
 
-		for _, serie := range series {
+		for seriesIndex := range series {
+			serie := series[seriesIndex]
 			options = append(options, createSelect2Option(serie.Num, serie.Str))
 		}
 
@@ -307,7 +309,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			episodes = episodes[:pageSize]
 		}
 
-		for _, episode := range episodes {
+		for episodeIndex := range episodes {
+			episode := episodes[episodeIndex]
 			label := fmt.Sprintf("%s - %s", episode.Str1, episode.Str2)
 
 			options = append(options, createSelect2Option(episode.Num, label))
@@ -329,7 +332,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			movies = movies[:pageSize]
 		}
 
-		for _, movie := range movies {
+		for movyIndex2 := range movies {
+			movie := movies[movyIndex2]
 			options = append(options, createSelect2Option(movie.Num, movie.Str))
 		}
 
@@ -349,7 +353,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			series = series[:pageSize]
 		}
 
-		for _, serie := range series {
+		for seriesIndex2 := range series {
+			serie := series[seriesIndex2]
 			options = append(options, createSelect2Option(serie.Num, serie.Str))
 		}
 
@@ -369,7 +374,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			episodes = episodes[:pageSize]
 		}
 
-		for _, episode := range episodes {
+		for episodeIndex2 := range episodes {
+			episode := episodes[episodeIndex2]
 			options = append(options, createSelect2Option(episode.Num, episode.Str))
 		}
 
@@ -392,9 +398,9 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		// Update search filter to include type filter
 		if searchFilter == "" {
-			searchFilter = " WHERE 1=1" + typeFilter
+			searchFilter = logger.JoinStrings(" WHERE 1=1", typeFilter)
 		} else {
-			searchFilter += typeFilter
+			searchFilter = logger.JoinStrings(searchFilter, typeFilter)
 		}
 
 		query := fmt.Sprintf(
@@ -412,7 +418,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			qualities = qualities[:pageSize]
 		}
 
-		for _, quality := range qualities {
+		for qualityIndex := range qualities {
+			quality := qualities[qualityIndex]
 			options = append(options, createSelect2Option(quality.Num, quality.Str))
 		}
 
@@ -432,7 +439,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			entries = entries[:pageSize]
 		}
 
-		for _, e := range entries {
+		for entryIndex := range entries {
+			e := entries[entryIndex]
 			options = append(options, createSelect2Option(e.Num, e.Str))
 		}
 
@@ -453,7 +461,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			books = books[:pageSize]
 		}
 
-		for _, book := range books {
+		for bookIndex := range books {
+			book := books[bookIndex]
 			options = append(options, createSelect2Option(book.Num, book.Str))
 		}
 
@@ -473,7 +482,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			entries = entries[:pageSize]
 		}
 
-		for _, e := range entries {
+		for entryIndex2 := range entries {
+			e := entries[entryIndex2]
 			options = append(options, createSelect2Option(e.Num, e.Str))
 		}
 
@@ -493,7 +503,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			authors = authors[:pageSize]
 		}
 
-		for _, author := range authors {
+		for authorIndex := range authors {
+			author := authors[authorIndex]
 			options = append(options, createSelect2Option(author.Num, author.Str))
 		}
 
@@ -513,7 +524,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			books = books[:pageSize]
 		}
 
-		for _, book := range books {
+		for bookIndex2 := range books {
+			book := books[bookIndex2]
 			options = append(options, createSelect2Option(book.Num, book.Str))
 		}
 
@@ -534,7 +546,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			audiobooks = audiobooks[:pageSize]
 		}
 
-		for _, audiobook := range audiobooks {
+		for audiobookIndex := range audiobooks {
+			audiobook := audiobooks[audiobookIndex]
 			options = append(options, createSelect2Option(audiobook.Num, audiobook.Str))
 		}
 
@@ -554,7 +567,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			narrators = narrators[:pageSize]
 		}
 
-		for _, narrator := range narrators {
+		for narratorIndex := range narrators {
+			narrator := narrators[narratorIndex]
 			options = append(options, createSelect2Option(narrator.Num, narrator.Str))
 		}
 
@@ -574,7 +588,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			audiobooks = audiobooks[:pageSize]
 		}
 
-		for _, audiobook := range audiobooks {
+		for audiobookIndex2 := range audiobooks {
+			audiobook := audiobooks[audiobookIndex2]
 			options = append(options, createSelect2Option(audiobook.Num, audiobook.Str))
 		}
 
@@ -595,7 +610,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			albums = albums[:pageSize]
 		}
 
-		for _, album := range albums {
+		for albumIndex := range albums {
+			album := albums[albumIndex]
 			options = append(options, createSelect2Option(album.Num, album.Str))
 		}
 
@@ -615,7 +631,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			artists = artists[:pageSize]
 		}
 
-		for _, artist := range artists {
+		for artistIndex := range artists {
+			artist := artists[artistIndex]
 			options = append(options, createSelect2Option(artist.Num, artist.Str))
 		}
 
@@ -635,7 +652,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			albums = albums[:pageSize]
 		}
 
-		for _, album := range albums {
+		for albumIndex2 := range albums {
+			album := albums[albumIndex2]
 			options = append(options, createSelect2Option(album.Num, album.Str))
 		}
 
@@ -656,7 +674,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			series = series[:pageSize]
 		}
 
-		for _, s := range series {
+		for seriesIndex3 := range series {
+			s := series[seriesIndex3]
 			options = append(options, createSelect2Option(s.Num, s.Str))
 		}
 
@@ -676,7 +695,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			authors = authors[:pageSize]
 		}
 
-		for _, author := range authors {
+		for authorIndex2 := range authors {
+			author := authors[authorIndex2]
 			options = append(options, createSelect2Option(author.Num, author.Str))
 		}
 
@@ -696,7 +716,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			series = series[:pageSize]
 		}
 
-		for _, s := range series {
+		for seriesIndex4 := range series {
+			s := series[seriesIndex4]
 			options = append(options, createSelect2Option(s.Num, s.Str))
 		}
 
@@ -724,7 +745,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			tracks = tracks[:pageSize]
 		}
 
-		for _, track := range tracks {
+		for trackIndex := range tracks {
+			track := tracks[trackIndex]
 			options = append(options, createSelect2Option(track.Num, track.Str))
 		}
 
@@ -744,7 +766,8 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			artists = artists[:pageSize]
 		}
 
-		for _, artist := range artists {
+		for artistIndex2 := range artists {
+			artist := artists[artistIndex2]
 			options = append(options, createSelect2Option(artist.Num, artist.Str))
 		}
 	}
@@ -862,12 +885,12 @@ func apiAdminTableUpdate(ctx *gin.Context) {
 		// Unchecked checkboxes are not posted at all; without this an edit
 		// form could never switch a flag column back off.
 		if database.GetTableDefaults(tableName).Table == "" {
-			sendBadRequest(ctx, "unknown table: "+tableName)
+			sendBadRequest(ctx, logger.JoinStrings("unknown table: ", tableName))
 
 			return
 		}
 
-		for col := range getColumnTypes(tableName) {
+		for col := range getColumnTypes(&tableName) {
 			if _, posted := data[col]; !posted && isCheckboxFieldRefactored(col) {
 				data[col] = "0"
 			}
@@ -926,7 +949,7 @@ func apiAdminInterface(ctx *gin.Context) {
 
 	// Generate HTML using gomponents
 	csrfToken := getCSRFToken(ctx)
-	pageContent := adminPage()
+	pageContent := adminPage(ctx)
 
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
 
@@ -969,7 +992,7 @@ func apiAdminTableDataJson(ctx *gin.Context) {
 
 	var final, total int
 
-	database.Scanrowsdyn(false, "select Count(*) as frequency FROM "+tableName, &total)
+	database.Scanrowsdyn(false, logger.JoinStrings("select Count(*) as frequency FROM ", tableName), &total)
 
 	var queryArgs []any
 
@@ -986,7 +1009,7 @@ func apiAdminTableDataJson(ctx *gin.Context) {
 			conditions = append(conditions, queryCondition)
 
 			for range tabledefault.DefaultQueryParamCount {
-				queryArgs = append(queryArgs, "%"+searchValue+"%")
+				queryArgs = append(queryArgs, logger.JoinStrings("%", searchValue, "%"))
 			}
 		}
 
@@ -1002,19 +1025,30 @@ func apiAdminTableDataJson(ctx *gin.Context) {
 		tabledefault.Object,
 		false,
 		uint(size),
-		"select "+tabledefault.DefaultColumns+" from "+tabledefault.Table+" "+whereClause+" "+orderby+" LIMIT ?, ?",
+		logger.JoinStrings(
+			"select ",
+			tabledefault.DefaultColumns,
+			" from ",
+			tabledefault.Table,
+			" ",
+			whereClause,
+			" ",
+			orderby,
+			" LIMIT ?, ?",
+		),
 		append(queryArgs, start, size)...)
 	retdata := make([][]string, 0, len(data))
 
-	for _, loop := range data {
+	for loopIndex := range data {
 		row := make([]string, 0, len(columns))
-		for _, v := range columns {
+		for columnIndex := range columns {
+			v := columns[columnIndex]
 			v = strings.TrimSpace(v)
 			if logger.ContainsI(v, " as ") {
 				v = strings.Split(v, " as ")[1]
 			}
 
-			row = append(row, fmt.Sprint(loop[v]))
+			row = append(row, fmt.Sprint(data[loopIndex][v]))
 		}
 
 		retdata = append(retdata, row)
@@ -1025,7 +1059,7 @@ func apiAdminTableDataJson(ctx *gin.Context) {
 	} else {
 		database.Scanrowsdyn(
 			false,
-			"select Count(*) as frequency FROM "+tabledefault.Table+" "+whereClause,
+			logger.JoinStrings("select Count(*) as frequency FROM ", tabledefault.Table, " ", whereClause),
 			&final,
 			queryArgs...)
 	}
@@ -1078,7 +1112,7 @@ func tableJSONOrderBy(columns []string, sortColParam, dirParam, defaultOrderBy s
 		direction = "desc"
 	}
 
-	return "order by " + order + " " + direction
+	return logger.JoinStrings("order by ", order, " ", direction)
 }
 
 // tableJSONWhere parenthesises each condition so an OR inside the search
@@ -1088,7 +1122,7 @@ func tableJSONWhere(conditions []string) string {
 		return ""
 	}
 
-	return "WHERE (" + strings.Join(conditions, ") AND (") + ")"
+	return logger.JoinStrings("WHERE (", logger.JoinStringsSep(conditions, ") AND ("), ")")
 }
 
 func apiAdminTableDataEditForm(ctx *gin.Context) {
@@ -1105,7 +1139,7 @@ func apiAdminTableDataEditForm(ctx *gin.Context) {
 	// Validate the table against the known admin tables; this also guards the
 	// table name interpolated into the query below.
 	if database.GetTableDefaults(tableName).Table == "" {
-		sendBadRequest(ctx, "unknown table: "+tableName)
+		sendBadRequest(ctx, logger.JoinStrings("unknown table: ", tableName))
 
 		return
 	}
@@ -1114,7 +1148,11 @@ func apiAdminTableDataEditForm(ctx *gin.Context) {
 	// exposes the same fields as the add form (which uses all columns). MapScan
 	// tolerates legacy non-numeric values in numeric columns, so the per-table
 	// CAST/COALESCE scans are no longer needed.
-	rows := database.GetrowsType(nil, false, 1, "SELECT * FROM "+tableName+" WHERE id = ?", &id)
+	rows := database.GetrowsType(nil, false, 1, logger.JoinStrings(
+		"SELECT * FROM ",
+		tableName,
+		" WHERE id = ?",
+	), &id)
 	if len(rows) == 0 {
 		sendBadRequest(ctx, "record not found")
 

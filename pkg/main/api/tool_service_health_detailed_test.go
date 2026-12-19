@@ -40,7 +40,9 @@ func TestIndexerDetailedChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, want := range []string{"Server: Mock Indexer", "Searches: search, tv-search", "Categories: 2", `Search "test": 2 results`} {
+	wants := []string{"Server: Mock Indexer", "Searches: search, tv-search", "Categories: 2", `Search "test": 2 results`}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !slices.Contains(s.Checks, want) {
 			t.Errorf("missing %q in %q", want, s.Checks)
 		}
@@ -62,7 +64,13 @@ func TestIndexerDetailedChecks(t *testing.T) {
 }
 
 func TestMaskAPIKey(t *testing.T) {
-	if got := maskAPIKey(`Get "https://x/api?apikey=demo&t=caps": no such host`, "demo"); strings.Contains(got, "demo") {
+	if got := maskAPIKey(
+		`Get "https://x/api?apikey=demo&t=caps": no such host`,
+		"demo",
+	); strings.Contains(
+		got,
+		"demo",
+	) {
 		t.Fatal(got)
 	}
 

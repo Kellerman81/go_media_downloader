@@ -170,7 +170,10 @@ func TestProviderLog(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if s := string(b); !strings.Contains(s, `"provider":"tmdb"`) || !strings.Contains(s, `"level":"error"`) {
+	if s := string(
+		b,
+	); !strings.Contains(s, `"provider":"tmdb"`) ||
+		!strings.Contains(s, `"level":"error"`) {
 		t.Errorf("log line = %s", s)
 	}
 }

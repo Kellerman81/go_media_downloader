@@ -8,6 +8,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
 )
 
@@ -22,8 +23,8 @@ import (
 // shareCache holds the accounts' shares; changes clear it.
 var shareCache sync.Map // username (lower case) -> []database.AccountShare
 
-func sharesOfAccount(username string) []database.AccountShare {
-	key := strings.ToLower(username)
+func sharesOfAccount(username *string) []database.AccountShare {
+	key := strings.ToLower(*username)
 	if v, ok := shareCache.Load(key); ok {
 		out, _ := v.([]database.AccountShare)
 		return out
@@ -58,7 +59,9 @@ func (a *userAccess) sharesOf(name string) []database.AccountShare {
 
 	var out []database.AccountShare
 
-	for _, s := range a.Shares {
+	items := a.Shares
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if strings.EqualFold(s.MediaGroup, name) {
 			out = append(out, s)
 		}
@@ -81,7 +84,8 @@ func (a *userAccess) sharesOf(name string) []database.AccountShare {
 }
 
 func containsFold(list []string, s string) bool {
-	for _, v := range list {
+	for listIndex := range list {
+		v := list[listIndex]
 		if strings.EqualFold(v, s) {
 			return true
 		}
@@ -94,7 +98,8 @@ func containsFold(list []string, s string) bool {
 func shareValues(shares []database.AccountShare, kind string) []string {
 	var out []string
 
-	for _, s := range shares {
+	for shareIndex := range shares {
+		s := shares[shareIndex]
 		if s.Kind == kind && strings.TrimSpace(s.Value) != "" {
 			out = append(out, strings.TrimSpace(s.Value))
 		}
@@ -128,19 +133,20 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 		return "0 = 1", nil
 	}
 
-	in := " COLLATE NOCASE IN (?" + strings.Repeat(", ?", len(lists)-1) + ")"
+	in := logger.JoinStrings(" COLLATE NOCASE IN (?", strings.Repeat(", ?", len(lists)-1), ")")
 	args := make([]any, 0, len(lists)+4)
 
-	for _, l := range lists {
+	for listIndex := range lists {
+		l := lists[listIndex]
 		args = append(args, l)
 	}
 
 	if g.Shares == nil {
-		return alias + ".listname" + in, args
+		return logger.JoinStrings(alias, ".listname", in), args
 	}
 
 	k := g.Kind
-	conds := []string{"x.listname" + in}
+	conds := []string{logger.JoinStrings("x.listname", in)}
 
 	if genres := shareValues(g.Shares, "genre"); len(genres) > 0 {
 		if k.Genre == "" {
@@ -149,23 +155,24 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 
 		var or []string
 
-		for _, v := range genres {
+		for genreIndex := range genres {
+			v := genres[genreIndex]
 			or = append(
 				or,
-				"(',' || replace(lower(COALESCE("+k.Genre+", '')), ', ', ',') || ',') LIKE ?",
+				logger.JoinStrings("(',' || replace(lower(COALESCE(", k.Genre, ", '')), ', ', ',') || ',') LIKE ?"),
 			)
-			args = append(args, "%,"+strings.ToLower(v)+",%")
+			args = append(args, logger.JoinStrings("%,", strings.ToLower(v), ",%"))
 		}
 
-		conds = append(conds, "("+strings.Join(or, " OR ")+")")
+		conds = append(conds, logger.JoinStrings("(", logger.JoinStringsSep(or, " OR "), ")"))
 	}
 
 	if ages := shareValues(g.Shares, "age"); len(ages) > 0 && k.Age != "" {
 		maxAge, _ := strconv.Atoi(ages[0])
 
-		cond := k.Age + " BETWEEN 0 AND ?"
+		cond := logger.JoinStrings(k.Age, " BETWEEN 0 AND ?")
 		if ageLimitShowsUnrated() {
-			cond = "(" + k.Age + " < 0 OR " + cond + ")"
+			cond = logger.JoinStrings("(", k.Age, " < 0 OR ", cond, ")")
 		}
 
 		conds = append(conds, cond)
@@ -175,7 +182,8 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 	if years := shareValues(g.Shares, "year"); len(years) > 0 {
 		var or []string
 
-		for _, v := range years {
+		for yearIndex := range years {
+			v := years[yearIndex]
 			from, to, ok := shareYears(v)
 			if !ok {
 				continue
@@ -183,15 +191,15 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 
 			switch {
 			case from > 0 && to > 0:
-				or = append(or, k.Year+" BETWEEN ? AND ?")
+				or = append(or, logger.JoinStrings(k.Year, " BETWEEN ? AND ?"))
 				args = append(args, from, to)
 
 			case from > 0:
-				or = append(or, k.Year+" >= ?")
+				or = append(or, logger.JoinStrings(k.Year, " >= ?"))
 				args = append(args, from)
 
 			default:
-				or = append(or, k.Year+" <= ?")
+				or = append(or, logger.JoinStrings(k.Year, " <= ?"))
 				args = append(args, to)
 			}
 		}
@@ -200,7 +208,7 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 			return "0 = 1", nil
 		}
 
-		conds = append(conds, "("+strings.Join(or, " OR ")+")")
+		conds = append(conds, logger.JoinStrings("(", logger.JoinStringsSep(or, " OR "), ")"))
 	}
 
 	// Ratings of the kind's first rating column (series: the user rating);
@@ -215,7 +223,8 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 
 		var or []string
 
-		for _, v := range ratings {
+		for ratingIndex := range ratings {
+			v := ratings[ratingIndex]
 			from, to, ok := config.ExportRatingRange(v)
 			if !ok {
 				continue
@@ -225,7 +234,7 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 				to = r.Max
 			}
 
-			or = append(or, "("+num+" > 0 AND "+num+" BETWEEN ? AND ?)")
+			or = append(or, logger.JoinStrings("(", num, " > 0 AND ", num, " BETWEEN ? AND ?)"))
 			args = append(args, from, to)
 		}
 
@@ -233,7 +242,7 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 			return "0 = 1", nil
 		}
 
-		conds = append(conds, "("+strings.Join(or, " OR ")+")")
+		conds = append(conds, logger.JoinStrings("(", logger.JoinStringsSep(or, " OR "), ")"))
 	}
 
 	if items, itemArgs := shareItemsCond(k, g.Shares); items != "" {
@@ -241,11 +250,11 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 		args = append(args, itemArgs...)
 	}
 
-	return alias + ".id IN (SELECT x.id FROM " + k.entryTable() + " x INNER JOIN " + k.DbTable + " d ON d.id = x." + k.dbColumn() +
-		" WHERE " + strings.Join(
-		conds,
-		" AND ",
-	) + ")", args
+	return logger.JoinStrings(
+		alias, ".id IN (SELECT x.id FROM ", k.entryTable(),
+		" x INNER JOIN ", k.DbTable, " d ON d.id = x.", k.dbColumn(),
+		" WHERE ", logger.JoinStringsSep(conds, " AND "), ")",
+	), args
 }
 
 // shareItemsCond is the condition of a group's single-title shares on the
@@ -261,7 +270,9 @@ func shareItemsCond(k *libKind, shares []database.AccountShare) (string, []any) 
 	add := func(kind, cond string) {
 		var ids []any
 
-		for _, v := range shareValues(shares, kind) {
+		items := shareValues(shares, kind)
+		for itemIndex := range items {
+			v := items[itemIndex]
 			if n, err := strconv.ParseUint(v, 10, 64); err == nil {
 				ids = append(ids, n)
 			}
@@ -275,7 +286,7 @@ func shareItemsCond(k *libKind, shares []database.AccountShare) (string, []any) 
 			return
 		}
 
-		or = append(or, strings.Replace(cond, "?", "?"+strings.Repeat(", ?", len(ids)-1), 1))
+		or = append(or, strings.Replace(cond, "?", logger.JoinStrings("?", strings.Repeat(", ?", len(ids)-1)), 1))
 		args = append(args, ids...)
 	}
 
@@ -297,7 +308,7 @@ func shareItemsCond(k *libKind, shares []database.AccountShare) (string, []any) 
 		return "0 = 1", nil
 	}
 
-	return "(" + strings.Join(or, " OR ") + ")", args
+	return logger.JoinStrings("(", logger.JoinStringsSep(or, " OR "), ")"), args
 }
 
 // groupsCond is the condition that an entry is in one of the groups (as
@@ -309,16 +320,18 @@ func groupsCond(groups []libGroup, alias string) (string, []any) {
 		whole []any
 	)
 
-	for i := range groups {
-		if groups[i].Shares == nil {
-			for _, l := range groups[i].Lists {
+	for groupIndex := range groups {
+		if groups[groupIndex].Shares == nil {
+			items := groups[groupIndex].Lists
+			for itemIndex := range items {
+				l := items[itemIndex]
 				whole = append(whole, l)
 			}
 
 			continue
 		}
 
-		c, a := groupCond(&groups[i], alias)
+		c, a := groupCond(&groups[groupIndex], alias)
 
 		parts = append(parts, c)
 		args = append(args, a...)
@@ -327,10 +340,7 @@ func groupsCond(groups []libGroup, alias string) (string, []any) {
 	if len(whole) > 0 {
 		parts = append(
 			[]string{
-				alias + ".listname COLLATE NOCASE IN (?" + strings.Repeat(
-					", ?",
-					len(whole)-1,
-				) + ")",
+				logger.JoinStrings(alias, ".listname COLLATE NOCASE IN (?", strings.Repeat(", ?", len(whole)-1), ")"),
 			},
 			parts...)
 		args = append(whole, args...)
@@ -343,7 +353,7 @@ func groupsCond(groups []libGroup, alias string) (string, []any) {
 		return parts[0], args
 	}
 
-	return "(" + strings.Join(parts, " OR ") + ")", args
+	return logger.JoinStrings("(", logger.JoinStringsSep(parts, " OR "), ")"), args
 }
 
 // entryCond is the condition that an entry (alias) of the kind is in the
@@ -372,12 +382,13 @@ func (a *userAccess) pictureCond(group, alias string) (string, []any) {
 	or := make([]string, 0, len(folders))
 	args := make([]any, 0, len(folders))
 
-	for _, f := range folders {
-		or = append(or, alias+".location LIKE ? ESCAPE '\\'")
-		args = append(args, likeEscape(strings.TrimRight(f, "/"))+"/%")
+	for folderIndex := range folders {
+		f := folders[folderIndex]
+		or = append(or, logger.JoinStrings(alias, ".location LIKE ? ESCAPE '\\'"))
+		args = append(args, logger.JoinStrings(likeEscape(strings.TrimRight(f, "/")), "/%"))
 	}
 
-	return "(" + strings.Join(or, " OR ") + ")", args
+	return logger.JoinStrings("(", logger.JoinStringsSep(or, " OR "), ")"), args
 }
 
 // allowsPicture reports whether the account may see the picture.
@@ -387,8 +398,10 @@ func (a *userAccess) allowsPicture(p *database.Picture) bool {
 		return true
 	}
 
-	for _, f := range shareValues(a.sharesOf(name), "folder") {
-		if strings.HasPrefix(p.Location, strings.TrimRight(f, "/")+"/") {
+	items := shareValues(a.sharesOf(name), "folder")
+	for itemIndex := range items {
+		f := items[itemIndex]
+		if strings.HasPrefix(p.Location, logger.JoinStrings(strings.TrimRight(f, "/"), "/")) {
 			return true
 		}
 	}
@@ -403,11 +416,11 @@ func withGroups(sql string, groups []libGroup) (string, []any) {
 	i := strings.LastIndexAny(base, " \t\n(")
 	cond, args := groupsCond(groups, base[i+1:])
 
-	return base[:i+1] + cond, args
+	return logger.JoinStrings(base[:i+1], cond), args
 }
 
 // pictureAccessName is the access name of a picture group.
-func pictureAccessName(group string) string { return config.PicturePrefix + group }
+func pictureAccessName(group string) string { return logger.JoinStrings(config.PicturePrefix, group) }
 
 // shared is the group as the query's account sees it (its shares of it).
 func (q libQuery) shared(g *libGroup) *libGroup {
@@ -432,7 +445,9 @@ func visibleLists(g *libGroup) []string {
 
 	var out []string
 
-	for _, l := range g.Lists {
+	items := g.Lists
+	for itemIndex := range items {
+		l := items[itemIndex]
 		if containsFold(only, l) {
 			out = append(out, l)
 		}
@@ -448,7 +463,13 @@ func entryInGroup(g *libGroup, id uint) bool {
 
 	return database.Getdatarow[bool](
 		false,
-		"SELECT EXISTS(SELECT 1 FROM "+g.Kind.entryTable()+" e WHERE e.id = ? AND "+cond+")",
+		logger.JoinStrings(
+			"SELECT EXISTS(SELECT 1 FROM ",
+			g.Kind.entryTable(),
+			" e WHERE e.id = ? AND ",
+			cond,
+			")",
+		),
 		append([]any{id}, args...)...)
 }
 
@@ -470,7 +491,7 @@ func (a *userAccess) uploadDir(name string) string {
 		return ""
 	}
 
-	return root + "/" + safeAlbumName(a.Name)
+	return logger.JoinStrings(root, "/", safeAlbumName(a.Name))
 }
 
 // canDeletePicture: admins may delete any picture, accounts that upload
@@ -482,7 +503,7 @@ func (a *userAccess) canDeletePicture(p *database.Picture) bool {
 
 	dir := a.uploadDir(pictureAccessName(p.MediaGroup))
 
-	return dir != "" && strings.HasPrefix(filepath.ToSlash(p.Location), filepath.ToSlash(dir)+"/")
+	return dir != "" && strings.HasPrefix(filepath.ToSlash(p.Location), logger.JoinStrings(filepath.ToSlash(dir), "/"))
 }
 
 // safeAlbumName is a name usable as a folder name.

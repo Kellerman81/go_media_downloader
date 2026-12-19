@@ -15,7 +15,9 @@ func TestManagerSupportedFormats(t *testing.T) {
 	m := NewManager()
 
 	formats := m.SupportedFormats()
-	for _, ext := range []string{".mp3", ".flac", ".m4a", ".m4b", ".ogg"} {
+	exts := []string{".mp3", ".flac", ".m4a", ".m4b", ".ogg"}
+	for extIndex := range exts {
+		ext := exts[extIndex]
 		if !slices.Contains(formats, ext) {
 			t.Errorf("SupportedFormats is missing %s: %v", ext, formats)
 		}
@@ -29,13 +31,15 @@ func TestManagerSupportedFormats(t *testing.T) {
 }
 
 func TestMP3ReadTagsIgnoresImplausibleTLEN(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		tlen string
 		want time.Duration
 	}{
 		{"245", 0}, // seconds written by a broken tagger
 		{"245000", 245 * time.Second},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		p := writeTemp(t, synthMP3(10))
 
 		tag, err := id3v2.Open(p, id3v2.Options{Parse: true})

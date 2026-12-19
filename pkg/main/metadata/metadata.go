@@ -68,8 +68,8 @@ func buildCommaSeparated[T any](items []T, getName func(T) string) string {
 	bld := logger.PlAddBuffer.Get()
 	defer logger.PlAddBuffer.Put(bld)
 
-	for i, item := range items {
-		if i > 0 {
+	for itemIndex, item := range items {
+		if itemIndex > 0 {
 			bld.WriteByte(',')
 		}
 
@@ -105,7 +105,7 @@ func movieGetTmdbMetadata(movie *database.Dbmovie, overwrite bool, lang string) 
 	}
 
 	if lang == "" {
-		lang = ListedLanguage("movie", movie.ID, 0)
+		lang = ListedLanguage("movie", &movie.ID, new(int(0)))
 	}
 
 	if movie.MoviedbID == 0 {
@@ -141,7 +141,7 @@ func movieGetTmdbMetadata(movie *database.Dbmovie, overwrite bool, lang string) 
 
 	// The age rating comes along (new movies get it from FillAgeRatings).
 	if movie.ID > 0 {
-		storeAgeRating(false, movie.ID, moviedbdetails.Certifications)
+		storeAgeRating(false, &movie.ID, moviedbdetails.Certifications)
 	}
 
 	if (movie.Slug == "" || overwrite) && movie.Title != "" {
@@ -160,8 +160,8 @@ func movieGetTmdbMetadata(movie *database.Dbmovie, overwrite bool, lang string) 
 	UpdateString(&movie.Overview, moviedbdetails.Overview, overwrite, nil)
 	UpdateString(&movie.Status, moviedbdetails.Status, overwrite, nil)
 	UpdateString(&movie.Tagline, moviedbdetails.Tagline, overwrite, nil)
-	UpdateString(&movie.Poster, moviedbdetails.PosterPath, overwrite, nil)
-	UpdateString(&movie.Backdrop, moviedbdetails.BackdropPath, overwrite, nil)
+	UpdateImage(&movie.Poster, apiexternal_v2.TMDBImage(moviedbdetails.PosterPath), overwrite)
+	UpdateImage(&movie.Backdrop, apiexternal_v2.TMDBImage(moviedbdetails.BackdropPath), overwrite)
 
 	// Handle release date and year (overwrite applies to the date like the year)
 	if UpdateNullTime(&movie.ReleaseDate, TimeToNullTime(moviedbdetails.ReleaseDate), overwrite) {
@@ -195,9 +195,9 @@ func movieGetTmdbMetadata(movie *database.Dbmovie, overwrite bool, lang string) 
 		movie.MoviedbID = moviedbdetails.ID
 	}
 
-	SaveMovieCollection(movie.ID, moviedbdetails.Collection)
-	SaveMovieHomeRelease(movie.ID, moviedbdetails)
-	SaveMovieExtras(movie.ID, moviedbdetails)
+	SaveMovieCollection(&movie.ID, moviedbdetails.Collection)
+	SaveMovieHomeRelease(&movie.ID, moviedbdetails)
+	SaveMovieExtras(&movie.ID, moviedbdetails)
 
 	return nil
 }
@@ -245,32 +245,32 @@ func TmdbMovieDetails(
 // metadata_language of the media groups whose lists hold the title (typ
 // "movie" or "series"; a series also by its TVDB ID when it has no row
 // yet). "" when there is none.
-func ListedLanguage(typ string, dbID uint, tvdbID int) string {
+func ListedLanguage(typ string, dbID *uint, tvdbID *int) string {
 	var lists []string
 
 	switch {
-	case typ == "movie" && dbID > 0:
+	case typ == "movie" && *dbID > 0:
 		lists = database.GetrowsN[string](
 			false,
 			10,
 			"SELECT DISTINCT listname FROM movies WHERE dbmovie_id = ?",
-			&dbID,
+			dbID,
 		)
 
-	case typ == "series" && dbID > 0:
+	case typ == "series" && *dbID > 0:
 		lists = database.GetrowsN[string](
 			false,
 			10,
 			"SELECT DISTINCT listname FROM series WHERE dbserie_id = ?",
-			&dbID,
+			dbID,
 		)
 
-	case typ == "series" && tvdbID > 0:
+	case typ == "series" && *tvdbID > 0:
 		lists = database.GetrowsN[string](
 			false,
 			10,
 			"SELECT DISTINCT listname FROM series WHERE dbserie_id IN (SELECT id FROM dbseries WHERE thetvdb_id = ?)",
-			&tvdbID,
+			tvdbID,
 		)
 	}
 
@@ -281,10 +281,10 @@ func ListedLanguage(typ string, dbID uint, tvdbID int) string {
 			return false
 		}
 
-		for i := range cfgp.Lists {
+		for listIndex := range cfgp.Lists {
 			if slices.ContainsFunc(
 				lists,
-				func(l string) bool { return strings.EqualFold(l, cfgp.Lists[i].Name) },
+				func(l string) bool { return strings.EqualFold(l, cfgp.Lists[listIndex].Name) },
 			) {
 				lang = cfgp.MetadataLanguage
 				return true
@@ -309,8 +309,8 @@ func metadataLanguage(cfgp *config.MediaTypeConfig) string {
 // SaveMovieHomeRelease keeps the earliest digital and physical release
 // dates of a dbmovies row (wait_for_home_release), written apart like the
 // collection.
-func SaveMovieHomeRelease(dbmovieID uint, d *apiexternal_v2.MovieDetails) {
-	if dbmovieID == 0 || d == nil {
+func SaveMovieHomeRelease(dbmovieID *uint, d *apiexternal_v2.MovieDetails) {
+	if *dbmovieID == 0 || d == nil {
 		return
 	}
 
@@ -326,8 +326,8 @@ func SaveMovieHomeRelease(dbmovieID uint, d *apiexternal_v2.MovieDetails) {
 // none), which the movie details bring along. It is written here rather
 // than with the other fields: the row's update statements are shared by
 // callers that don't load these columns.
-func SaveMovieCollection(dbmovieID uint, coll *apiexternal_v2.MovieCollectionRef) {
-	if dbmovieID == 0 {
+func SaveMovieCollection(dbmovieID *uint, coll *apiexternal_v2.MovieCollectionRef) {
+	if *dbmovieID == 0 {
 		return
 	}
 
@@ -506,29 +506,57 @@ func Getmoviemetadata(
 
 	var errTmdb, errTrakt, errImdb error
 
-	for i := range priorities {
-		// On refresh, only the highest-priority source may overwrite existing
-		// fields; every later source fills gaps only. This keeps the source
-		// priority intact (with the default order that means IMDb data leads)
-		// while making a forced refresh actually replace stale values.
-		overwrite := refresh && i == 0
+	// On refresh, only the highest-priority source asked may overwrite
+	// existing fields; every later source fills gaps only. This keeps the
+	// source priority intact (with the default order that means IMDb data
+	// leads) while making a forced refresh actually replace stale values.
+	// A source in the list is asked only while its movie_meta_source_*
+	// switch is on; a skipped one doesn't take the overwrite turn.
+	asked := false
 
-		switch priorities[i] {
+	for priorityIndex := range priorities {
+		overwrite := refresh && !asked
+
+		switch priorities[priorityIndex] {
 		case logger.StrImdb:
+			if !generalSettings.MovieMetaSourceImdb {
+				continue
+			}
+
 			errImdb = dbmovie.MovieGetImdbMetadata(overwrite)
+			asked = true
 		case "tmdb":
+			if !generalSettings.MovieMetaSourceTmdb {
+				continue
+			}
+
 			errTmdb = movieGetTmdbMetadata(dbmovie, overwrite, metadataLanguage(cfgp))
+			asked = true
 		case "omdb":
+			if !generalSettings.MovieMetaSourceOmdb {
+				continue
+			}
+
 			movieGetOmdbMetadata(dbmovie, overwrite)
+			asked = true
 		case "trakt":
+			if !generalSettings.MovieMetaSourceTrakt {
+				continue
+			}
+
 			errTrakt = movieGetTraktMetadata(dbmovie, overwrite)
+			asked = true
 		case sourcePlex, sourceJellyfin:
 			// Skipped unless movie_meta_source_plex/_jellyfin is on.
-			if err := movieGetMediaServerMetadata(dbmovie, priorities[i], overwrite); err != nil &&
-				!errors.Is(err, errMediaServerOff) {
+			err := movieGetMediaServerMetadata(dbmovie, priorities[priorityIndex], overwrite)
+			if !errors.Is(err, errMediaServerOff) {
+				asked = true
+			}
+
+			if err != nil && !errors.Is(err, errMediaServerOff) {
 				logger.Logtype("warn", 1).
 					Err(err).
-					Str("source", priorities[i]).
+					Str("source", priorities[priorityIndex]).
 					Uint(logger.StrID, dbmovie.ID).
 					Msg("Get media server movie metadata")
 			}
@@ -706,8 +734,8 @@ func processMovieAlternateTitles(
 	// two different sources - is only staged once, in the same source order
 	// as before (imdb, then tmdb, then trakt).
 	seen := make(map[string]struct{}, len(titles)+8)
-	for i := range titles {
-		seen[strings.ToLower(titles[i].Str1)] = struct{}{}
+	for titleIndex := range titles {
+		seen[strings.ToLower(titles[titleIndex].Str1)] = struct{}{}
 	}
 
 	var batch []batchedInsert
@@ -754,8 +782,8 @@ func processMovieAlternateTitles(
 
 	runBatchedInserts(batch)
 
-	for i := range cacheAdds {
-		database.AppendCacheTwoString(logger.CacheTitlesMovie, cacheAdds[i])
+	for cacheAddIndex := range cacheAdds {
+		database.AppendCacheTwoString(logger.CacheTitlesMovie, cacheAdds[cacheAddIndex])
 	}
 }
 
@@ -781,8 +809,8 @@ func collectImdbAlternateTitles(
 		return
 	}
 
-	for idx := range arr {
-		aka := &arr[idx]
+	for elementIndex := range arr {
+		aka := &arr[elementIndex]
 		if !ShouldProcessTitle(aka.Str1, aka.Str2, titles, allowedLangs) {
 			continue
 		}
@@ -820,8 +848,8 @@ func addAlternateTitles(
 	allowedLangs []string,
 	addAlternateTitle func(title, slug, region string),
 ) {
-	for idx := range tbl {
-		title := &tbl[idx]
+	for tblIndex := range tbl {
+		title := &tbl[tblIndex]
 		if !ShouldProcessTitle(title.ISO3166_1, title.Title, titles, allowedLangs) {
 			continue
 		}
@@ -864,7 +892,9 @@ func collectTitleLanguages() []string {
 			return nil
 		}
 
-		for _, lang := range mediaCfg.MetadataTitleLanguages {
+		items := mediaCfg.MetadataTitleLanguages
+		for itemIndex := range items {
+			lang := items[itemIndex]
 			if !logger.SlicesContainsI(langs, lang) {
 				langs = append(langs, lang)
 			}
@@ -1070,8 +1100,8 @@ func serieGetMetadataTvdb(
 
 	UpdateString(&serie.Language, tvdbdetails.OriginalLanguage, overwrite, nil)
 	UpdateString(&serie.Overview, tvdbdetails.Overview, overwrite, nil)
-	UpdateString(&serie.Poster, tvdbdetails.PosterPath, overwrite, nil)
-	UpdateString(&serie.Fanart, tvdbdetails.BackdropPath, overwrite, nil)
+	UpdateImage(&serie.Poster, apiexternal_v2.TVDBImage(tvdbdetails.PosterPath), overwrite)
+	UpdateImage(&serie.Fanart, apiexternal_v2.TVDBImage(tvdbdetails.BackdropPath), overwrite)
 	UpdateString(&serie.ImdbID, tvdbdetails.IMDbID, overwrite, nil)
 
 	// Handle genres
@@ -1124,7 +1154,7 @@ func SerieGetMetadata(
 		Msg("ended get metadata for")
 
 	if fallbackLang == "" {
-		fallbackLang = ListedLanguage("series", serie.ID, serie.ThetvdbID)
+		fallbackLang = ListedLanguage("series", &serie.ID, &serie.ThetvdbID)
 	}
 
 	// Sources run in serie_meta_source_priority order (default tvdb, tvmaze,
@@ -1132,7 +1162,9 @@ func SerieGetMetadata(
 	// overwrite; every later one fills gaps.
 	delivered := false
 
-	for _, source := range config.GetSettingsGeneral().SerieMetaSourcePriority {
+	sources := config.GetSettingsGeneral().SerieMetaSourcePriority
+	for sourceIndex := range sources {
+		source := sources[sourceIndex]
 		var err error
 
 		ow := overwrite && !delivered
@@ -1208,11 +1240,11 @@ func processTraktSerieAliases(serie *database.Dbserie, aliases []string) []strin
 
 	// Pre-allocate capacity for potential additions
 	result := aliases
-	for i := range traktAliases {
-		if traktAliases[i].Title != "" &&
-			!logger.SlicesContainsI(result, traktAliases[i].Title) &&
-			logger.SlicesContainsI(indexedLangs, traktAliases[i].ISO3166_1) {
-			result = append(result, traktAliases[i].Title)
+	for traktAliasIndex := range traktAliases {
+		if traktAliases[traktAliasIndex].Title != "" &&
+			!logger.SlicesContainsI(result, traktAliases[traktAliasIndex].Title) &&
+			logger.SlicesContainsI(indexedLangs, traktAliases[traktAliasIndex].ISO3166_1) {
+			result = append(result, traktAliases[traktAliasIndex].Title)
 		}
 	}
 

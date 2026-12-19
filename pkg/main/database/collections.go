@@ -12,7 +12,7 @@ type MonitoredCollection struct {
 
 // MonitorCollection adds new movies of the collection to the list from now
 // on (on=false stops it).
-func MonitorCollection(collectionID int, name, listname string, on bool) error {
+func MonitorCollection(collectionID *int, name, listname *string, on bool) error {
 	if !on {
 		return ExecNErr(
 			"DELETE FROM movie_collections WHERE collection_id = ? AND listname = ? COLLATE NOCASE",
@@ -32,7 +32,7 @@ func MonitorCollection(collectionID int, name, listname string, on bool) error {
 
 // CollectionMonitored reports whether the list gets the collection's new
 // movies.
-func CollectionMonitored(collectionID int, listname string) bool {
+func CollectionMonitored(collectionID *int, listname *string) bool {
 	return Getdatarow[bool](
 		false,
 		"SELECT EXISTS(SELECT 1 FROM movie_collections WHERE collection_id = ? AND listname = ? COLLATE NOCASE)",

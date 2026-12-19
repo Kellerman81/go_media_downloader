@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"image"
 	_ "image/gif"  // dimensions of GIFs
 	_ "image/jpeg" // dimensions of JPEGs without SOF in the first segments
@@ -100,7 +101,9 @@ func ReadMeta(path string) (Meta, error) {
 		return m, err
 	}
 
-	for _, side := range []string{path + ".xmp", strings.TrimSuffix(path, filepath.Ext(path)) + ".xmp"} {
+	sides := []string{logger.JoinStrings(path, ".xmp"), logger.JoinStrings(strings.TrimSuffix(path, filepath.Ext(path)), ".xmp")}
+	for sideIndex := range sides {
+		side := sides[sideIndex]
 		if b, err := os.ReadFile(side); err == nil {
 			readXMP(b, &m, "xmp")
 
@@ -552,8 +555,8 @@ func heifLocations(b []byte, out map[uint32][2]uint64) {
 
 		var v uint64
 
-		for i := range n {
-			v = v<<8 | uint64(b[p+i])
+		for iteration := range n {
+			v = v<<8 | uint64(b[p+iteration])
 		}
 
 		p += n
@@ -674,8 +677,8 @@ func (r *tiffReader) ifd(off uint32) []ifdEntry {
 
 	out := make([]ifdEntry, 0, n)
 
-	for i := range n {
-		e := r.b[int(off)+2+i*12:]
+	for iteration := range n {
+		e := r.b[int(off)+2+iteration*12:]
 		ent := ifdEntry{tag: r.bo.Uint16(e), typ: r.bo.Uint16(e[2:]), count: r.bo.Uint32(e[4:])}
 
 		size := typeSizes[ent.typ] * int(ent.count)
@@ -724,8 +727,8 @@ func (r *tiffReader) rationals(e ifdEntry) []float64 {
 
 	out := make([]float64, 0, e.count)
 
-	for i := 0; i+8 <= len(e.value); i += 8 {
-		num, den := r.bo.Uint32(e.value[i:]), r.bo.Uint32(e.value[i+4:])
+	for iteration := 0; iteration+8 <= len(e.value); iteration += 8 {
+		num, den := r.bo.Uint32(e.value[iteration:]), r.bo.Uint32(e.value[iteration+4:])
 		if den == 0 {
 			out = append(out, 0)
 			continue
@@ -767,7 +770,9 @@ func readTIFF(b []byte, m *Meta) {
 
 	make_, model := "", ""
 
-	for _, e := range r.ifd(r.bo.Uint32(b[4:])) {
+	items := r.ifd(r.bo.Uint32(b[4:]))
+	for itemIndex := range items {
+		e := items[itemIndex]
 		switch e.tag {
 		case tagMake:
 			make_ = r.str(e)
@@ -799,7 +804,9 @@ func readTIFF(b []byte, m *Meta) {
 	}
 
 	if exifOff > 0 {
-		for _, e := range r.ifd(exifOff) {
+		values := r.ifd(exifOff)
+		for valueIndex := range values {
+			e := values[valueIndex]
 			switch e.tag {
 			case tagDateOriginal:
 				dateOrig = r.str(e)
@@ -825,7 +832,9 @@ func readTIFF(b []byte, m *Meta) {
 
 		var lat, lon []float64
 
-		for _, e := range r.ifd(gpsOff) {
+		entries := r.ifd(gpsOff)
+		for entryIndex := range entries {
+			e := entries[entryIndex]
 			switch e.tag {
 			case 1:
 				latRef = r.str(e)
@@ -857,10 +866,11 @@ func readTIFF(b []byte, m *Meta) {
 
 	m.Camera = cameraName(make_, model)
 
-	for i, d := range []string{dateOrig, dateDigit, dateTime} {
-		if t, ok := parseExifTime(d); ok {
+	dList := []string{dateOrig, dateDigit, dateTime}
+	for elementIndex := range dList {
+		if t, ok := parseExifTime(dList[elementIndex]); ok {
 			// DateTime is when the file was last changed: an XMP date wins.
-			m.Taken, m.TakenSource = t, map[bool]string{true: "exif", false: "exifmod"}[i < 2]
+			m.Taken, m.TakenSource = t, map[bool]string{true: "exif", false: "exifmod"}[elementIndex < 2]
 			break
 		}
 	}
@@ -878,7 +888,7 @@ func cameraName(mk, model string) string {
 		return model
 	}
 
-	return mk + " " + model
+	return logger.JoinStrings(mk, " ", model)
 }
 
 // parseExifTime reads "2006:01:02 15:04:05" (also with - or T, XMP's ISO
@@ -891,7 +901,7 @@ func parseExifTime(s string) (time.Time, bool) {
 
 	s = strings.Replace(s, "T", " ", 1)
 	if len(s) >= 10 {
-		s = strings.ReplaceAll(s[:10], ":", "-") + s[10:]
+		s = logger.JoinStrings(strings.ReplaceAll(s[:10], ":", "-"), s[10:])
 	}
 
 	// Drop fractions and zones: 2020-01-02 10:11:12.345+01:00.
@@ -899,7 +909,9 @@ func parseExifTime(s string) (time.Time, bool) {
 		s = s[:19]
 	}
 
-	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02 15:04", "2006-01-02"} {
+	layouts := []string{"2006-01-02 15:04:05", "2006-01-02 15:04", "2006-01-02"}
+	for layoutIndex := range layouts {
+		layout := layouts[layoutIndex]
 		if t, err := time.ParseInLocation(
 			layout,
 			s[:min(len(s), len(layout))],
@@ -1005,7 +1017,9 @@ func ExifThumbnail(path string) []byte {
 
 	var off, size uint32
 
-	for _, e := range r.ifd(r.bo.Uint32(tiff[next:])) {
+	items := r.ifd(r.bo.Uint32(tiff[next:]))
+	for itemIndex := range items {
+		e := items[itemIndex]
 		switch e.tag {
 		case tagThumbOffset:
 			off = r.uint(e)

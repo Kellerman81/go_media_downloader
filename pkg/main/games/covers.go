@@ -44,7 +44,9 @@ func romIdentity(path string) (string, string, int64, error) {
 		}
 		defer z.Close()
 
-		for _, f := range z.File {
+		items := z.File
+		for itemIndex := range items {
+			f := items[itemIndex]
 			if !f.FileInfo().IsDir() {
 				return fmt.Sprintf(
 						"%08X",
@@ -113,7 +115,9 @@ func LookupCovers(ctx context.Context) {
 
 	found, missing := 0, 0
 
-	for _, game := range database.GamesWithoutCover(min(budget, 500)) {
+	games := database.GamesWithoutCover(new(min(budget, 500)))
+	for gameIndex := range games {
+		game := games[gameIndex]
 		if ctx.Err() != nil {
 			break
 		}
@@ -121,14 +125,14 @@ func LookupCovers(ctx context.Context) {
 		// A system ScreenScraper has no id for here (download-only consoles):
 		// their covers come with the IGDB details.
 		if screenscraper.Systems[game.System] == 0 {
-			database.SetGameMatch(game.ID, 0, "-", "")
+			database.SetGameMatch(&game.ID, new(uint(0)), new("-"), new(""))
 
 			continue
 		}
 
 		crc, name, size, err := romIdentity(game.Location)
 		if err != nil {
-			database.SetGameMatch(game.ID, 0, "-", "")
+			database.SetGameMatch(&game.ID, new(uint(0)), new("-"), new(""))
 
 			continue
 		}
@@ -158,7 +162,7 @@ func LookupCovers(ctx context.Context) {
 			return
 
 		case errors.Is(err, screenscraper.ErrNotFound):
-			database.SetGameMatch(game.ID, 0, crc, "")
+			database.SetGameMatch(&game.ID, new(uint(0)), &crc, new(""))
 
 			missing++
 
@@ -182,7 +186,7 @@ func LookupCovers(ctx context.Context) {
 				}
 			}
 
-			database.SetGameMatch(game.ID, res.ID, crc, cover)
+			database.SetGameMatch(&game.ID, &res.ID, &crc, &cover)
 
 			found++
 		}
@@ -206,8 +210,10 @@ func saveCover(ctx context.Context, res *screenscraper.Game) (string, error) {
 		return "", err
 	}
 
-	for _, ext := range []string{".png", ".jpg"} {
-		if p := filepath.Join(dir, fmt.Sprint(res.ID)+ext); fileExists(p) {
+	exts := []string{".png", ".jpg"}
+	for extIndex := range exts {
+		ext := exts[extIndex]
+		if p := filepath.Join(dir, logger.JoinStrings(fmt.Sprint(res.ID), ext)); fileExists(p) {
 			return p, nil
 		}
 	}
@@ -222,7 +228,7 @@ func saveCover(ctx context.Context, res *screenscraper.Game) (string, error) {
 		ext = ".jpg"
 	}
 
-	p := filepath.Join(dir, fmt.Sprint(res.ID)+ext)
+	p := filepath.Join(dir, logger.JoinStrings(fmt.Sprint(res.ID), ext))
 
 	return p, os.WriteFile(p, b, 0o644)
 }

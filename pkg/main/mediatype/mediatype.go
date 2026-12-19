@@ -473,8 +473,8 @@ func ForEach(fn func(Handler)) {
 	registryMu.RLock()
 	defer registryMu.RUnlock()
 
-	for i := range registry {
-		fn(registry[i])
+	for registryKey := range registry {
+		fn(registry[registryKey])
 	}
 }
 

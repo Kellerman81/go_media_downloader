@@ -55,7 +55,7 @@ var (
 // modification time (a replaced file gets a new one).
 func spriteName(path string, mod time.Time) string {
 	sum := sha1.Sum([]byte(path))
-	return hex.EncodeToString(sum[:8]) + "-" + strconv.FormatInt(mod.Unix(), 10) + ".jpg"
+	return logger.JoinStrings(hex.EncodeToString(sum[:8]), "-", strconv.FormatInt(mod.Unix(), 10), ".jpg")
 }
 
 // HandlePlayerSprite answers the timeline preview of a video
@@ -83,6 +83,7 @@ func HandlePlayerSprite(c *gin.Context) {
 		if currentSharePlayback(c) == nil {
 			c.Header("Cache-Control", "private, max-age=86400")
 		}
+
 		c.File(out)
 
 		return
@@ -116,27 +117,33 @@ func claimSprite(out string) (claimed, failed bool) {
 	if !loaded {
 		return true, false
 	}
+
 	retry := value.(time.Time)
 	if retry.IsZero() {
 		return false, false
 	}
+
 	if time.Now().Before(retry) {
 		return false, true
 	}
+
 	return spriteJobs.CompareAndSwap(out, retry, time.Time{}), false
 }
 
 func buildSprite(ctx context.Context, path, out string) error {
 	if _, err := os.Stat(out); err == nil {
 		spriteJobs.Delete(out)
+
 		return nil
 	}
+
 	err := makeSprite(ctx, path, out)
 	if err != nil && ctx.Err() == nil {
 		spriteJobs.Store(out, time.Now().Add(time.Hour))
 	} else {
 		spriteJobs.Delete(out)
 	}
+
 	return err
 }
 
@@ -147,6 +154,7 @@ func makeSprite(ctx context.Context, path, out string) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+
 	defer func() { <-spriteSlot }()
 
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -191,12 +199,12 @@ func makeSprite(ctx context.Context, path, out string) error {
 
 	for worker := range spriteSeeks {
 		wg.Go(func() {
-			for i := worker; i < spriteFrames && ctx.Err() == nil; i += spriteSeeks {
-				at := p.Duration * (float64(i) + 0.5) / spriteFrames
+			for workerIndex := worker; workerIndex < spriteFrames && ctx.Err() == nil; workerIndex += spriteSeeks {
+				at := p.Duration * (float64(workerIndex) + 0.5) / spriteFrames
 				// -ss before -i: a fast seek to the keyframe before the time.
 				_ = exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-filter_threads", "1",
 					"-threads", "1", "-ss", strconv.FormatFloat(at, 'f', 2, 64),
-					"-i", path, "-frames:v", "1", "-an", "-sn", "-vf", scale, "-threads", "1", "-q:v", "6", frame(i)).
+					"-i", path, "-frames:v", "1", "-an", "-sn", "-vf", scale, "-threads", "1", "-q:v", "6", frame(workerIndex)).
 					Run()
 			}
 		})
@@ -212,16 +220,16 @@ func makeSprite(ctx context.Context, path, out string) error {
 	// one before, so the tiles keep their times.
 	got := 0
 
-	for i := range spriteFrames {
-		if _, err := os.Stat(frame(i)); err == nil {
+	for spriteFrameIndex := range spriteFrames {
+		if _, err := os.Stat(frame(spriteFrameIndex)); err == nil {
 			got++
 			continue
 		}
 
 		src := ""
-		for j := i - 1; j >= 0 && src == ""; j-- {
-			if _, err := os.Stat(frame(j)); err == nil {
-				src = frame(j)
+		for iteration := spriteFrameIndex - 1; iteration >= 0 && src == ""; iteration-- {
+			if _, err := os.Stat(frame(iteration)); err == nil {
+				src = frame(iteration)
 			}
 		}
 
@@ -230,7 +238,7 @@ func makeSprite(ctx context.Context, path, out string) error {
 		}
 
 		if b, err := os.ReadFile(src); err == nil {
-			_ = os.WriteFile(frame(i), b, 0o644)
+			_ = os.WriteFile(frame(spriteFrameIndex), b, 0o644)
 		}
 	}
 
@@ -248,9 +256,9 @@ func makeSprite(ctx context.Context, path, out string) error {
 		first++
 	}
 
-	for i := range first {
+	for firstIndex := range first {
 		if b, err := os.ReadFile(frame(first)); err == nil {
-			_ = os.WriteFile(frame(i), b, 0o644)
+			_ = os.WriteFile(frame(firstIndex), b, 0o644)
 		}
 	}
 
@@ -269,8 +277,9 @@ func makeSprite(ctx context.Context, path, out string) error {
 
 	// Sprites of the file before it was replaced go.
 	prefix := out[:strings.LastIndexByte(out, '-')+1]
-	if old, err := filepath.Glob(prefix + "*.jpg"); err == nil {
-		for _, o := range old {
+	if old, err := filepath.Glob(logger.JoinStrings(prefix, "*.jpg")); err == nil {
+		for oldIndex := range old {
+			o := old[oldIndex]
 			if o != out {
 				os.Remove(o)
 			}
@@ -288,7 +297,8 @@ func cleanupSprites(ctx context.Context, res *cacheCleanupResult) {
 		return
 	}
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if ctx.Err() != nil {
 			return
 		}

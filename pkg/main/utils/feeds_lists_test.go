@@ -9,8 +9,8 @@ import (
 func TestTmdbFetchPages(t *testing.T) {
 	page := func(p int) []int {
 		out := make([]int, tmdbPageSize)
-		for i := range out {
-			out[i] = (p-1)*tmdbPageSize + i + 1
+		for outIndex := range out {
+			out[outIndex] = (p-1)*tmdbPageSize + outIndex + 1
 		}
 
 		return out
@@ -53,7 +53,7 @@ func TestTmdbFetchPages(t *testing.T) {
 }
 
 func TestTraktLimitAndPaging(t *testing.T) {
-	for _, tt := range []struct {
+	tts := []struct {
 		in           string
 		limit, pages int
 		size         int
@@ -63,7 +63,9 @@ func TestTraktLimitAndPaging(t *testing.T) {
 		{"x", 20, 1, 20},
 		{"50", 50, 1, 50},
 		{"250", 250, 3, 100},
-	} {
+	}
+	for testCaseIndex := range tts {
+		tt := tts[testCaseIndex]
 		l := listLimit(tt.in, 20)
 		p, s := traktPaging(l)
 

@@ -42,9 +42,16 @@ func scraperTypeOf(cfg *config.ManualConfig) (ScraperType, error) {
 	case strings.EqualFold(cfg.Source, "theporndb"):
 		return ScraperTypeThePornDB, nil
 	case !strings.EqualFold(cfg.Source, "scraper"):
-		return "", fmt.Errorf("series %s does not use a scraper (source = %s)", cfg.Name, cfg.Source)
+		return "", fmt.Errorf(
+			"series %s does not use a scraper (source = %s)",
+			cfg.Name,
+			cfg.Source,
+		)
 	case cfg.ScraperType == "":
-		return "", fmt.Errorf("series %s has scraper source but no scraper_type configured", cfg.Name)
+		return "", fmt.Errorf(
+			"series %s has scraper source but no scraper_type configured",
+			cfg.Name,
+		)
 	}
 
 	return ScraperType(strings.ToLower(cfg.ScraperType)), nil
@@ -202,22 +209,22 @@ func (s *Service) RunScrapersForSeries(
 
 	totalProcessed := 0
 
-	for idx, scraper := range scrapers {
+	for scraperIndex := range scrapers {
 		logger.Logtype(logger.StatusInfo, 0).
 			Str("series", serieName).
-			Int("scraper_index", idx+1).
+			Int("scraper_index", scraperIndex+1).
 			Int("total_scrapers", len(scrapers)).
 			Msg("Executing scraper")
 
-		count, err := scraper.Scrape(ctx, firstpageonly)
+		count, err := scrapers[scraperIndex].Scrape(ctx, firstpageonly)
 		if err != nil {
 			logger.Logtype(logger.StatusError, 0).
 				Err(err).
 				Str("series", serieName).
-				Int("scraper_index", idx+1).
+				Int("scraper_index", scraperIndex+1).
 				Msg("Scraper failed")
 
-			return totalProcessed, fmt.Errorf("scraper %d failed: %w", idx+1, err)
+			return totalProcessed, fmt.Errorf("scraper %d failed: %w", scraperIndex+1, err)
 		}
 
 		totalProcessed += count
@@ -225,7 +232,7 @@ func (s *Service) RunScrapersForSeries(
 		logger.Logtype(logger.StatusInfo, 0).
 			Str("series", serieName).
 			Int("episodes_processed", count).
-			Int("scraper_index", idx+1).
+			Int("scraper_index", scraperIndex+1).
 			Msg("Scraper completed")
 	}
 
@@ -264,12 +271,12 @@ func (*Service) findSeriesConfig(serieName string) (*config.ManualConfig, error)
 	}
 
 	// Search through each series file
-	for i := range files {
-		content, err := os.ReadFile(files[i])
+	for fileIndex := range files {
+		content, err := os.ReadFile(files[fileIndex])
 		if err != nil {
 			logger.Logtype(logger.StatusWarning, 0).
 				Err(err).
-				Str("file", files[i]).
+				Str("file", files[fileIndex]).
 				Msg("Failed to read series configuration file")
 
 			continue
@@ -279,21 +286,21 @@ func (*Service) findSeriesConfig(serieName string) (*config.ManualConfig, error)
 		if err != nil {
 			logger.Logtype(logger.StatusWarning, 0).
 				Err(err).
-				Str("file", files[i]).
+				Str("file", files[fileIndex]).
 				Msg("Failed to parse series configuration file")
 
 			continue
 		}
 
 		// Search for the series by name
-		for idx := range seriesConfig.Config {
-			if strings.EqualFold(seriesConfig.Config[idx].Name, serieName) {
+		for configIndex := range seriesConfig.Config {
+			if strings.EqualFold(seriesConfig.Config[configIndex].Name, serieName) {
 				logger.Logtype(logger.StatusDebug, 0).
 					Str("series", serieName).
-					Str("file", files[i]).
+					Str("file", files[fileIndex]).
 					Msg("Found series configuration")
 
-				return &seriesConfig.Config[idx], nil
+				return &seriesConfig.Config[configIndex], nil
 			}
 		}
 	}
@@ -322,6 +329,7 @@ func (s *Service) createScraperFromSerieConfig(
 			Site:            cfg.ThePornDBSite,
 			FirstPageDBOnly: firstPageDBOnly,
 		})
+
 	case ScraperTypeProject1Service:
 		return s.createProject1ServiceScraperFromSerie(cfg, firstPageDBOnly)
 	case ScraperTypeAlgolia:

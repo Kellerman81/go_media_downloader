@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/net/webdav"
@@ -149,9 +150,9 @@ func davPlaylist(c *gin.Context, fsys *davFS) bool {
 	// Absolute paths: the player resolves them against the playlist's own
 	// host, which is right behind a proxy too.
 	base := davPrefix
-	for seg := range strings.SplitSeq(strings.Trim(path.Clean("/"+name), "/"), "/") {
+	for seg := range strings.SplitSeq(strings.Trim(path.Clean(logger.JoinStrings("/", name)), "/"), "/") {
 		if seg != "" {
-			base += "/" + url.PathEscape(seg)
+			base = logger.JoinStrings(base, "/", url.PathEscape(seg))
 		}
 	}
 
@@ -159,10 +160,11 @@ func davPlaylist(c *gin.Context, fsys *davFS) bool {
 
 	b.WriteString("#EXTM3U\n")
 
-	for _, e := range entries {
-		entry := base + "/" + url.PathEscape(e.Name())
+	for entryIndex := range entries {
+		e := entries[entryIndex]
+		entry := logger.JoinStrings(base, "/", url.PathEscape(e.Name()))
 		if e.IsDir() {
-			entry += "/"
+			entry = logger.JoinStrings(entry, "/")
 		}
 
 		b.WriteString("#EXTINF:-1,")
@@ -181,7 +183,7 @@ func davPlaylist(c *gin.Context, fsys *davFS) bool {
 // HandleWebDAVOptions answers OPTIONS without a login: that the server
 // speaks WebDAV (class 2: locks, which Windows wants) and what it allows.
 func HandleWebDAVOptions(c *gin.Context) {
-	c.Header("Allow", strings.Join(append(slices.Clone(davMethods), davWriteMethods...), ", "))
+	c.Header("Allow", logger.JoinStringsSep(append(slices.Clone(davMethods), davWriteMethods...), ", "))
 	c.Header("DAV", "1, 2")
 	c.Header("MS-Author-Via", "DAV")
 	c.Header("Content-Length", "0")
@@ -207,7 +209,9 @@ func davFSOf(acc *userAccess) *davFS {
 		writable: make(map[string]bool),
 	}
 
-	for _, g := range groupsOf(acc) {
+	items := groupsOf(acc)
+	for itemIndex := range items {
+		g := items[itemIndex]
 		media := config.GetSettingsMedia(g.Name)
 		if media == nil || g.Shares != nil { // folders can't be filtered by a share's genre or year
 			continue
@@ -215,8 +219,8 @@ func davFSOf(acc *userAccess) *davFS {
 
 		var folders []struct{ name, dir string }
 
-		for i := range media.Data {
-			if p := media.Data[i].CfgPath; p != nil && p.Path != "" &&
+		for dataIndex := range media.Data {
+			if p := media.Data[dataIndex].CfgPath; p != nil && p.Path != "" &&
 				!slices.ContainsFunc(
 					folders,
 					func(f struct{ name, dir string }) bool { return f.dir == p.Path },
@@ -229,7 +233,7 @@ func davFSOf(acc *userAccess) *davFS {
 			continue
 		}
 
-		name := "/" + davName(g.Name)
+		name := logger.JoinStrings("/", davName(g.Name))
 
 		fsys.dirs["/"] = append(fsys.dirs["/"], path.Base(name))
 
@@ -238,9 +242,10 @@ func davFSOf(acc *userAccess) *davFS {
 			continue
 		}
 
-		for _, f := range folders {
+		for folderIndex := range folders {
+			f := folders[folderIndex]
 			fsys.dirs[name] = append(fsys.dirs[name], f.name)
-			fsys.roots[name+"/"+f.name] = f.dir
+			fsys.roots[logger.JoinStrings(name, "/", f.name)] = f.dir
 		}
 	}
 
@@ -257,7 +262,9 @@ type davFolder struct{ name, dir string }
 func davAddPictures(fsys *davFS, acc *userAccess) {
 	var uploads []davFolder
 
-	for _, group := range photoGroups(acc) {
+	groups := photoGroups(acc)
+	for groupIndex := range groups {
+		group := groups[groupIndex]
 		name := pictureAccessName(group)
 
 		if dir := acc.uploadDir(name); dir != "" {
@@ -277,21 +284,25 @@ func davAddPictures(fsys *davFS, acc *userAccess) {
 			}
 
 			label = davName(label)
-			for i := 2; slices.ContainsFunc(folders, func(f davFolder) bool { return f.name == label }); i++ {
-				label = davName(path.Base(filepath.ToSlash(dir))) + " (" + strconv.Itoa(i) + ")"
+			for iteration := 2; slices.ContainsFunc(folders, func(f davFolder) bool { return f.name == label }); iteration++ {
+				label = logger.JoinStrings(davName(path.Base(filepath.ToSlash(dir))), " (", strconv.Itoa(iteration), ")")
 			}
 
 			folders = append(folders, davFolder{label, dir})
 		}
 
 		if acc.wholeGroup(name) {
-			for _, root := range photoRoots(group) {
+			items := photoRoots(group)
+			for itemIndex := range items {
+				root := items[itemIndex]
 				add(path.Base(root), root)
 			}
 		} else {
 			// The shared folders; the own album is under Upload.
 			own := acc.uploadDir(name)
-			for _, f := range shareValues(acc.sharesOf(name), "folder") {
+			values := shareValues(acc.sharesOf(name), "folder")
+			for valueIndex := range values {
+				f := values[valueIndex]
 				if f != own {
 					add(path.Base(filepath.ToSlash(f)), f)
 				}
@@ -302,14 +313,16 @@ func davAddPictures(fsys *davFS, acc *userAccess) {
 			continue
 		}
 
-		vname := "/" + davName(name)
+		vname := logger.JoinStrings("/", davName(name))
 
 		fsys.dirs["/"] = append(fsys.dirs["/"], path.Base(vname))
 		fsys.dirs[vname] = nil
 
-		for _, f := range folders {
+		entries := folders
+		for entryIndex := range entries {
+			f := entries[entryIndex]
 			fsys.dirs[vname] = append(fsys.dirs[vname], f.name)
-			fsys.roots[vname+"/"+f.name] = f.dir
+			fsys.roots[logger.JoinStrings(vname, "/", f.name)] = f.dir
 		}
 	}
 
@@ -322,10 +335,11 @@ func davAddPictures(fsys *davFS, acc *userAccess) {
 	fsys.dirs["/"] = append(fsys.dirs["/"], davUploadDir)
 	fsys.dirs[up] = nil
 
-	for _, u := range uploads {
+	for uploadIndex := range uploads {
+		u := uploads[uploadIndex]
 		fsys.dirs[up] = append(fsys.dirs[up], u.name)
-		fsys.roots[up+"/"+u.name] = u.dir
-		fsys.writable[up+"/"+u.name] = true
+		fsys.roots[logger.JoinStrings(up, "/", u.name)] = u.dir
+		fsys.writable[logger.JoinStrings(up, "/", u.name)] = true
 	}
 }
 
@@ -337,7 +351,7 @@ func davName(s string) string {
 // resolve returns the real file of a path ("" for a virtual folder) and
 // whether the path exists.
 func (d *davFS) resolve(name string) (string, bool) {
-	name = path.Clean("/" + name)
+	name = path.Clean(logger.JoinStrings("/", name))
 	if _, ok := d.dirs[name]; ok {
 		return "", true
 	}
@@ -349,7 +363,7 @@ func (d *davFS) resolve(name string) (string, bool) {
 			return dir, true
 		}
 
-		if rest, ok := strings.CutPrefix(name, root+"/"); ok {
+		if rest, ok := strings.CutPrefix(name, logger.JoinStrings(root, "/")); ok {
 			d.ensureAlbum(root, dir)
 
 			return filepath.Join(dir, filepath.FromSlash(rest)), true
@@ -369,10 +383,10 @@ func (d *davFS) ensureAlbum(root, dir string) {
 // writableTarget is the real path of a file or folder inside one of the
 // account's albums (not an album itself): "" elsewhere.
 func (d *davFS) writableTarget(name string) string {
-	name = path.Clean("/" + name)
+	name = path.Clean(logger.JoinStrings("/", name))
 
 	for root := range d.writable {
-		if rest, ok := strings.CutPrefix(name, root+"/"); ok && rest != "" {
+		if rest, ok := strings.CutPrefix(name, logger.JoinStrings(root, "/")); ok && rest != "" {
 			d.ensureAlbum(root, d.roots[root])
 
 			return filepath.Join(d.roots[root], filepath.FromSlash(rest))
@@ -447,7 +461,7 @@ func (d *davFS) OpenFile(
 	}
 
 	if target == "" {
-		clean := path.Clean("/" + name)
+		clean := path.Clean(logger.JoinStrings("/", name))
 		return &davDir{name: path.Base(clean), entries: d.dirs[clean]}, nil
 	}
 
@@ -456,7 +470,7 @@ func (d *davFS) OpenFile(
 		return nil, err
 	}
 
-	if clean := path.Clean("/" + name); d.roots[clean] != "" {
+	if clean := path.Clean(logger.JoinStrings("/", name)); d.roots[clean] != "" {
 		return davNamedFile{File: f, name: path.Base(clean)}, nil
 	}
 
@@ -490,7 +504,8 @@ func (f *davUpload) ReadFrom(r io.Reader) (int64, error) {
 func (f *davUpload) Close() error {
 	err := f.File.Close()
 	if err == nil && f.written > 0 {
-		if _, ok := photos.Extensions[strings.ToLower(filepath.Ext(f.Name()))]; ok || photos.IsVideo(f.Name()) {
+		if _, ok := photos.Extensions[strings.ToLower(filepath.Ext(f.Name()))]; ok ||
+			photos.IsVideo(f.Name()) {
 			queueUploadScan()
 		}
 	}
@@ -519,7 +534,7 @@ func (d *davFS) Stat(_ context.Context, name string) (os.FileInfo, error) {
 		return nil, os.ErrNotExist
 	}
 
-	clean := path.Clean("/" + name)
+	clean := path.Clean(logger.JoinStrings("/", name))
 	if target == "" {
 		return davDirInfo(path.Base(clean)), nil
 	}
@@ -566,7 +581,9 @@ func (f *davDir) Readdir(count int) ([]fs.FileInfo, error) {
 	f.read = true
 
 	out := make([]fs.FileInfo, 0, len(f.entries))
-	for _, e := range f.entries {
+	items := f.entries
+	for itemIndex := range items {
+		e := items[itemIndex]
 		out = append(out, davDirInfo(e))
 	}
 

@@ -17,7 +17,8 @@ func TestImdbPaddingCandidates(t *testing.T) {
 		{"1", []string{"1", "01", "001", "0001", "00001", "000001", "0000001"}},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := imdbPaddingCandidates(tt.src); !slices.Equal(got, tt.want) {
 			t.Errorf("imdbPaddingCandidates(%q) = %v, want %v", tt.src, got, tt.want)
 		}

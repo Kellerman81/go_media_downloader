@@ -27,7 +27,9 @@ func TestExtractASINFromPath(t *testing.T) {
 }
 
 func TestParseFileStripsAdditionalVideoExtensions(t *testing.T) {
-	for _, ext := range []string{".3gp", ".asf", ".f4v", ".hevc", ".m2v", ".mjpeg"} {
+	exts := []string{".3gp", ".asf", ".f4v", ".hevc", ".m2v", ".mjpeg"}
+	for extIndex := range exts {
+		ext := exts[extIndex]
 		t.Run(ext, func(t *testing.T) {
 			parsed := ParseFile("Sample Movie"+ext, false, false, nil, -1)
 			defer parsed.Close()
@@ -262,7 +264,8 @@ func TestVideoParser_Parse_Movies(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := vp.Parse(tt.filename)
 
@@ -418,7 +421,8 @@ func TestVideoParser_Parse_Series(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := vp.Parse(tt.filename)
 
@@ -532,7 +536,8 @@ func TestVideoParser_Parse_NZBStyle(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := p.ParseVideo(tt.input)
 
@@ -605,7 +610,8 @@ func TestRegression_VideoParseFileP(t *testing.T) {
 		{"Movie.2019.dvd-rip.mkv", "Movie", 2019, "", 0, "", "DVDRip"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.input, func(t *testing.T) {
 			m := &database.ParseInfo{}
 			ParseFileP(tt.input, false, false, nil, 0, m)
@@ -775,14 +781,16 @@ func TestMiniResolutionDetected(t *testing.T) {
 // TestAudioBitrateParsed: the bitrate a music or audiobook release names
 // reaches the parse info (min_audio_bitrate and the bitrate bonus read it).
 func TestAudioBitrateParsed(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		isType uint
 		name   string
 		want   int
 	}{
 		{config.MediaTypeMusic, "Artist - Album (2020) [MP3 192kbps]", 192},
 		{config.MediaTypeAudiobook, "Author - Book (2019) 64kbps", 64},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		m := &database.ParseInfo{}
 		ParseFileP(tc.name, false, false, &config.MediaTypeConfig{IsType: tc.isType}, -1, m)
 

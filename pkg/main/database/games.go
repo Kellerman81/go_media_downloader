@@ -1,5 +1,7 @@
 package database
 
+import "github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+
 // Game is a game file of a games group (games table).
 type Game struct {
 	ID         uint   `db:"id"`
@@ -46,19 +48,19 @@ const (
 
 // GamesWithoutMeta are games not looked up yet, the newest first; with
 // tgdb also those only TheGamesDB is still to be asked about.
-func GamesWithoutMeta(limit int, tgdb bool) []Game {
+func GamesWithoutMeta(limit *int, tgdb *bool) []Game {
 	return StructscanT[Game](
 		false,
 		0,
 		"select "+GameColumns+" from games where meta_state = 0 or (? and meta_state = 3) order by id desc limit ?",
-		&tgdb,
-		&limit,
+		tgdb,
+		limit,
 	)
 }
 
 // SetGameMeta stores what was found (state 1) or that nothing was (2);
 // the cover only when given, the ids only when found.
-func SetGameMeta(id uint, igdbID uint, m *GameMeta, cover string) {
+func SetGameMeta(id *uint, igdbID *uint, m *GameMeta, cover *string) {
 	ExecN(
 		`update games set genres = ?, summary = ?, release_date = ?, age_rating = ?, age_min = ?, tgdb_id = ?, meta_state = ?,
 		igdb_id = case when ? > 0 then ? else igdb_id end, cover = case when ? <> '' then ? else cover end where id = ?`,
@@ -69,11 +71,11 @@ func SetGameMeta(id uint, igdbID uint, m *GameMeta, cover string) {
 		&m.AgeMin,
 		&m.TgdbID,
 		&m.MetaState,
-		&igdbID,
-		&igdbID,
-		&cover,
-		&cover,
-		&id,
+		igdbID,
+		igdbID,
+		cover,
+		cover,
+		id,
 	)
 }
 
@@ -91,8 +93,8 @@ func GameMetaSibling(g *Game) *Game {
 }
 
 // ResetGameMeta has a game looked up again.
-func ResetGameMeta(id uint) {
-	ExecN("update games set meta_state = 0 where id = ?", &id)
+func ResetGameMeta(id *uint) {
+	ExecN("update games set meta_state = 0 where id = ?", id)
 }
 
 // GameFileState is what a scan compares to see whether a file changed.
@@ -104,7 +106,7 @@ type GameFileState struct {
 }
 
 // GameFileStates are the files of a group as last scanned.
-func GameFileStates(group string) []GameFileState {
+func GameFileStates(group *string) []GameFileState {
 	return StructscanT[GameFileState](
 		false,
 		0,
@@ -137,15 +139,15 @@ func UpsertGame(g *Game) error {
 
 // MoveGame points a game at another file (its zip was unpacked), keeping
 // its favorite and play state.
-func MoveGame(id uint, location string, size, mtime int64) error {
+func MoveGame(id *uint, location *string, size, mtime *int64) error {
 	return ExecNErr("update games set location = ?, file_size = ?, file_mtime = ? where id = ?",
 		location, size, mtime, id)
 }
 
 // DeleteGames removes games whose files are gone.
 func DeleteGames(ids []uint) {
-	for i := range ids {
-		ExecN("delete from games where id = ?", &ids[i])
+	for idIndex := range ids {
+		ExecN("delete from games where id = ?", &ids[idIndex])
 	}
 }
 
@@ -158,30 +160,34 @@ func DeleteGameGroupsExcept(groups []string) {
 	}
 
 	args := make([]any, len(groups))
-	for i := range groups {
-		args[i] = groups[i]
+	for groupIndex := range groups {
+		args[groupIndex] = &groups[groupIndex]
 	}
 
 	ExecN(
-		"delete from games where lower(media_group) not in (lower(?)"+repeatString(
-			",lower(?)",
-			len(groups)-1,
-		)+")",
+		logger.JoinStrings(
+			"delete from games where lower(media_group) not in (lower(?)",
+			repeatString(
+				",lower(?)",
+				len(groups)-1,
+			),
+			")",
+		),
 		args...)
 }
 
 func repeatString(s string, n int) string {
 	out := ""
 	for range n {
-		out += s
+		out = logger.JoinStrings(out, s)
 	}
 
 	return out
 }
 
 // GetGame returns one game.
-func GetGame(id uint) (*Game, error) {
-	return Structscan[Game]("select "+GameColumns+" from games where id = ?", false, &id)
+func GetGame(id *uint) (*Game, error) {
+	return Structscan[Game]("select "+GameColumns+" from games where id = ?", false, id)
 }
 
 // GameWanted is a wanted game (game_wanted).
@@ -240,7 +246,7 @@ func AddGameWanted(w *GameWanted) (bool, error) {
 
 // FindGameWanted is a group's wanted game of a system by its title (one
 // added without IGDB); nil none.
-func FindGameWanted(group, system, title string) *GameWanted {
+func FindGameWanted(group, system, title *string) *GameWanted {
 	list := StructscanT[GameWanted](
 		false,
 		1,
@@ -258,7 +264,7 @@ func FindGameWanted(group, system, title string) *GameWanted {
 }
 
 // GameWantedList returns the wanted games of a group (all states), newest first.
-func GameWantedList(group string) []GameWanted {
+func GameWantedList(group *string) []GameWanted {
 	return StructscanT[GameWanted](
 		false,
 		32,
@@ -268,7 +274,7 @@ func GameWantedList(group string) []GameWanted {
 }
 
 // GameWantedByStatus returns the wanted games in a state.
-func GameWantedByStatus(status string) []GameWanted {
+func GameWantedByStatus(status *string) []GameWanted {
 	return StructscanT[GameWanted](
 		false,
 		32,
@@ -278,11 +284,11 @@ func GameWantedByStatus(status string) []GameWanted {
 }
 
 // GetGameWanted returns one wanted game.
-func GetGameWanted(id uint) (*GameWanted, error) {
+func GetGameWanted(id *uint) (*GameWanted, error) {
 	return Structscan[GameWanted](
 		"select "+gameWantedColumns+" from game_wanted where id = ?",
 		false,
-		&id,
+		id,
 	)
 }
 
@@ -294,7 +300,11 @@ func SetGameWanted(w *GameWanted, searched bool) {
 	}
 
 	ExecN(
-		"update game_wanted set status = ?, release_title = ?, download_id = ?, message = ?"+searchedSQL+" where id = ?",
+		logger.JoinStrings(
+			"update game_wanted set status = ?, release_title = ?, download_id = ?, message = ?",
+			searchedSQL,
+			" where id = ?",
+		),
 		&w.Status,
 		&w.ReleaseTitle,
 		&w.DownloadID,
@@ -304,34 +314,34 @@ func SetGameWanted(w *GameWanted, searched bool) {
 }
 
 // DeleteGameWanted removes a wanted game.
-func DeleteGameWanted(id uint) {
-	ExecN("delete from game_wanted where id = ?", &id)
+func DeleteGameWanted(id *uint) {
+	ExecN("delete from game_wanted where id = ?", id)
 }
 
 // GamesWithoutCover are the best-looking games (no hidden flags, no cover,
 // not looked up yet: no crc) of ROM systems, for the cover lookup.
-func GamesWithoutCover(limit int) []Game {
+func GamesWithoutCover(limit *int) []Game {
 	return StructscanT[Game](
 		false,
-		uint(max(limit, 0)),
+		uint(max(*limit, 0)),
 		"select "+GameColumns+` from games where cover = '' and crc = ''
 		and system not in ('windows', 'dos', 'scummvm') and instr(',' || flags || ',', ',bad,') = 0 and instr(',' || flags || ',', ',hack,') = 0
 		order by instr(',' || flags || ',', ',verified,') = 0, id limit ?`,
-		&limit,
+		limit,
 	)
 }
 
 // SetGameMatch stores what ScreenScraper said about a game: its id (0 not
 // found), the CRC ("-" when it couldn't be read; a CRC marks the game as
 // looked up) and the cover file.
-func SetGameMatch(id, ssID uint, crc, cover string) {
+func SetGameMatch(id, ssID *uint, crc, cover *string) {
 	ExecN(
 		"update games set ss_id = ?, crc = ?, cover = case when ? <> '' then ? else cover end where id = ?",
-		&ssID,
-		&crc,
-		&cover,
-		&cover,
-		&id,
+		ssID,
+		crc,
+		cover,
+		cover,
+		id,
 	)
 }
 
@@ -366,7 +376,7 @@ type GameSystemStat struct {
 }
 
 // GameSystemStats are the systems of a game group, the biggest first.
-func GameSystemStats(group string) []GameSystemStat {
+func GameSystemStats(group *string) []GameSystemStat {
 	return StructscanT[GameSystemStat](
 		false,
 		32,

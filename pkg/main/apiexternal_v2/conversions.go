@@ -17,9 +17,9 @@ func PopulateIndexerContext(
 	indexer *config.IndexersConfig,
 	quality *config.QualityConfig,
 ) {
-	for i := range results {
-		results[i].NZB.Indexer = indexer
-		results[i].NZB.Quality = quality
+	for resultIndex := range results {
+		results[resultIndex].NZB.Indexer = indexer
+		results[resultIndex].NZB.Quality = quality
 	}
 }
 

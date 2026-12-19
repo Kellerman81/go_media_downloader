@@ -55,7 +55,7 @@ func uniqueTmpPath(path string) string {
 
 	rand.Read(b[:])
 
-	return path + tmpMoveSuffix + "-" + strconv.Itoa(os.Getpid()) + "-" + hex.EncodeToString(b[:])
+	return logger.JoinStrings(path, tmpMoveSuffix+"-", strconv.Itoa(os.Getpid()), "-", hex.EncodeToString(b[:]))
 }
 
 // chmodLogged applies mode to path and logs (but does not fail on) errors.
@@ -104,7 +104,8 @@ func mkdirAllMode(dir string, mode fs.FileMode) error {
 	}
 
 	if mode != 0 {
-		for _, p := range created {
+		for createdIndex := range created {
+			p := created[createdIndex]
 			chmodLogged(p, mode)
 		}
 	}
@@ -204,7 +205,11 @@ func PlannedMovePath(
 // only then swaps it in over any existing destination (delete + same-directory
 // rename). Failures leave the source untouched (copy path) or restore it to
 // its original path (rename path), so the move can always be retried.
-func moveToTempThenSwap(file, newpath string, folderMode, fileMode fs.FileMode, minFreeSpaceGB uint16) error {
+func moveToTempThenSwap(
+	file, newpath string,
+	folderMode, fileMode fs.FileMode,
+	minFreeSpaceGB uint16,
+) error {
 	if folderMode == 0 {
 		folderMode = 0o777
 	}
@@ -419,7 +424,7 @@ func determineNewFilename(file, newname, ext string, oknorename bool) string {
 		return capFileName(newname)
 	}
 
-	return capFileName(newname + ext)
+	return capFileName(logger.JoinStrings(newname, ext))
 }
 
 // maxFileNameBytes keeps a file name, plus the staging suffix MoveFile adds
@@ -447,7 +452,7 @@ func capFileName(name string) string {
 		n--
 	}
 
-	return strings.TrimRight(stem[:n], " .-_") + ext
+	return logger.JoinStrings(strings.TrimRight(stem[:n], " .-_"), ext)
 }
 
 // parseFileMode parses an octal permission string ("755" or "0755").
@@ -632,14 +637,13 @@ func copyFileVerified(src, dst string, minFreeSpaceGB uint16) error {
 
 	// Cannot copy non-regular files (directories, symlinks, devices, ...)
 	if !srcInfo.Mode().IsRegular() {
-		return errors.New("CopyFile: non-regular source file " + src)
+		return errors.New(logger.JoinStrings("CopyFile: non-regular source file ", src))
 	}
 
 	// Fail fast with a clear error instead of at the end of a long copy.
 	if low, free := LowDiskSpace(filepath.Dir(dst), srcInfo.Size(), minFreeSpaceGB); low {
 		return errors.New(
-			"insufficient disk space: need " + strconv.FormatInt(srcInfo.Size(), 10) +
-				" bytes and min_free_space_gb kept free, have " + strconv.FormatInt(free, 10),
+			logger.JoinStrings("insufficient disk space: need ", strconv.FormatInt(srcInfo.Size(), 10), " bytes and min_free_space_gb kept free, have ", strconv.FormatInt(free, 10)),
 		)
 	}
 

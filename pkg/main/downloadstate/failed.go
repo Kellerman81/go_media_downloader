@@ -1,11 +1,11 @@
 package downloadstate
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // FailedStates are the states of downloads that went wrong.
@@ -75,31 +75,53 @@ func FailedDownloads(days int, only []string, states []string, limit int) []Fail
 		args  []any
 	)
 
-	for _, k := range kinds {
+	items := kinds
+	for itemIndex := range items {
+		k := items[itemIndex]
 		e := failedEntry[k.isType]
-		if len(only) > 0 && !strings.Contains(","+strings.Join(only, ",")+",", ","+e[0]+",") {
+		if len(only) > 0 && !strings.Contains(logger.JoinStrings(",", logger.JoinStringsSep(only, ","), ","), logger.JoinStrings(",", e[0], ",")) {
 			continue
 		}
 
-		in := "(?" + strings.Repeat(", ?", len(states)-1) + ")"
+		in := logger.JoinStrings("(?", strings.Repeat(", ?", len(states)-1), ")")
 
 		parts = append(
 			parts,
-			"SELECT '"+e[0]+"' AS kind, h.id, h."+k.mediaCol+" AS media_id, COALESCE("+e[1]+", '') AS entry, "+
-				"COALESCE("+e[2]+", '') AS list, COALESCE(h.title, '') AS release, COALESCE(h.indexer, '') AS indexer, "+
-				"COALESCE(h.download_client, '') AS client, h.download_state AS state, COALESCE(h.download_message, '') AS message, "+
-				"COALESCE(h.state_changed_at, h.updated_at) AS at, "+
-				"EXISTS (SELECT 1 FROM "+k.history+" h2 WHERE h2."+k.mediaCol+" = h."+k.mediaCol+" AND h2.id > h.id "+
-				"AND h2.download_state IN ('added', 'downloading', 'completed', 'processed')) AS resolved "+
-				"FROM "+k.history+" h WHERE h.download_state IN "+in+
-				" AND COALESCE(h.state_changed_at, h.updated_at) > datetime('now', 'localtime', ?)",
+			logger.JoinStrings(
+				"SELECT '",
+				e[0],
+				"' AS kind, h.id, h.",
+				k.mediaCol,
+				" AS media_id, COALESCE(",
+				e[1],
+				", '') AS entry, ",
+				"COALESCE(",
+				e[2],
+				", '') AS list, COALESCE(h.title, '') AS release, COALESCE(h.indexer, '') AS indexer, ",
+				"COALESCE(h.download_client, '') AS client, h.download_state AS state, COALESCE(h.download_message, '') AS message, ",
+				"COALESCE(h.state_changed_at, h.updated_at) AS at, ",
+				"EXISTS (SELECT 1 FROM ",
+				k.history,
+				" h2 WHERE h2.",
+				k.mediaCol,
+				" = h.",
+				k.mediaCol,
+				" AND h2.id > h.id ",
+				"AND h2.download_state IN ('added', 'downloading', 'completed', 'processed')) AS resolved ",
+				"FROM ",
+				k.history,
+				" h WHERE h.download_state IN ",
+				in,
+				" AND COALESCE(h.state_changed_at, h.updated_at) > datetime('now', 'localtime', '-' || ? || ' days')",
+			),
 		)
 
-		for _, s := range states {
+		for stateIndex := range states {
+			s := states[stateIndex]
 			args = append(args, s)
 		}
 
-		args = append(args, "-"+strconv.Itoa(max(days, 1))+" days")
+		args = append(args, max(days, 1))
 	}
 
 	if len(parts) == 0 {
@@ -109,5 +131,5 @@ func FailedDownloads(days int, only []string, states []string, limit int) []Fail
 	args = append(args, max(limit, 1))
 
 	return database.StructscanT[FailedRow](false, 64,
-		"SELECT * FROM ("+strings.Join(parts, " UNION ALL ")+") ORDER BY at DESC LIMIT ?", args...)
+		logger.JoinStrings("SELECT * FROM (", logger.JoinStringsSep(parts, " UNION ALL "), ") ORDER BY at DESC LIMIT ?"), args...)
 }

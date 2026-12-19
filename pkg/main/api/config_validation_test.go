@@ -92,14 +92,16 @@ func TestValidatePlayerConfig(t *testing.T) {
 		return config.GeneralConfig{WatchedSyncSettings: s}
 	}
 
-	for _, bad := range []config.GeneralConfig{
+	bads := []config.GeneralConfig{
 		lib(config.LibrarySettings{PlayerCRF: 52}), lib(config.LibrarySettings{PlayerThreads: -1}),
 		lib(config.LibrarySettings{PlayerThrottleSeconds: -5}), lib(config.LibrarySettings{PlayerDownmixBoost: 11}),
 		lib(config.LibrarySettings{PlayerX264Preset: "placebo"}), lib(config.LibrarySettings{PlayerToneMapAlgorithm: "bt2390"}),
 		lib(config.LibrarySettings{PlayerDeinterlace: "w3fdif"}),
 		sync(config.WatchedSyncSettings{WatchedSyncPlexDirection: "off"}), sync(config.WatchedSyncSettings{WatchedSyncJellyfinDirection: "sideways"}),
 		sync(config.WatchedSyncSettings{WatchedSyncTraktDirection: "two-way"}),
-	} {
+	}
+	for badIndex := range bads {
+		bad := bads[badIndex]
 		if err := validatePlayerConfig(&bad); err == nil {
 			t.Errorf("accepted %+v", bad)
 		}

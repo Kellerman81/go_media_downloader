@@ -47,7 +47,8 @@ func TestMediaEntrySpecsMatchSchema(t *testing.T) {
 
 	sort.Strings(files)
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -58,13 +59,17 @@ func TestMediaEntrySpecsMatchSchema(t *testing.T) {
 		}
 	}
 
-	for _, spec := range []mediaListEntrySpec{bookEntrySpec(), audiobookEntrySpec(), albumEntrySpec()} {
-		for _, q := range []string{
+	specs := []mediaListEntrySpec{bookEntrySpec(), audiobookEntrySpec(), albumEntrySpec()}
+	for specIndex := range specs {
+		spec := specs[specIndex]
+		items := []string{
 			spec.itemInsertSQL,
 			"select " + spec.idCol + " from " + spec.table,
 			"select " + spec.joinParentCol + " from " + spec.joinTable,
 			"select " + spec.parentIDCol + ", track_mode from " + spec.parentTable,
-		} {
+		}
+		for itemIndex := range items {
+			q := items[itemIndex]
 			stmt, err := db.Prepare(q)
 			if err != nil {
 				t.Errorf("%s: %q: %v", spec.logItemType, q, err)

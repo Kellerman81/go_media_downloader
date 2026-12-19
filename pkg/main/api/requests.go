@@ -15,6 +15,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -94,7 +95,9 @@ func requestable(kind, route string, h gin.HandlerFunc) gin.HandlerFunc {
 
 		var listname string
 
-		for _, f := range requestListField[kind] {
+		items := requestListField[kind]
+		for itemIndex := range items {
+			f := items[itemIndex]
 			if v := strings.TrimSpace(form.Get(f)); v != "" {
 				listname = v
 			}
@@ -108,6 +111,7 @@ func requestable(kind, route string, h gin.HandlerFunc) gin.HandlerFunc {
 
 		if route == bookAddRoute && bookIDsFromForm(form).externalID() == "" {
 			c.JSON(http.StatusBadRequest, gin.H{"error": bookIDRequiredText()})
+
 			return
 		}
 
@@ -155,7 +159,8 @@ func requestable(kind, route string, h gin.HandlerFunc) gin.HandlerFunc {
 // fields, an album its release.
 func requestInfo(kind string, form url.Values) (string, int, string) {
 	first := func(fields ...string) string {
-		for _, f := range fields {
+		for fieldIndex := range fields {
+			f := fields[fieldIndex]
 			if v := strings.TrimSpace(form.Get(f)); v != "" {
 				return v
 			}
@@ -185,23 +190,23 @@ func requestInfo(kind string, form url.Values) (string, int, string) {
 
 	switch {
 	case form.Get("tmdb_id") != "":
-		external = "tmdb:" + form.Get("tmdb_id")
+		external = logger.JoinStrings("tmdb:", form.Get("tmdb_id"))
 	case form.Get("manualMovie_imdb_id") != "":
-		external = "imdb:" + form.Get("manualMovie_imdb_id")
+		external = logger.JoinStrings("imdb:", form.Get("manualMovie_imdb_id"))
 	case form.Get("manualSeries_thetvdb_id") != "":
-		external = "tvdb:" + form.Get("manualSeries_thetvdb_id")
+		external = logger.JoinStrings("tvdb:", form.Get("manualSeries_thetvdb_id"))
 	case form.Get("openlibrary_id") != "":
-		external = "openlibrary:" + form.Get("openlibrary_id")
+		external = logger.JoinStrings("openlibrary:", form.Get("openlibrary_id"))
 	case first("isbn", "manualBook_isbn") != "":
-		external = "isbn:" + first("isbn", "manualBook_isbn")
+		external = logger.JoinStrings("isbn:", first("isbn", "manualBook_isbn"))
 	case first("asin", "manualAudiobook_asin") != "":
-		external = "asin:" + first("asin", "manualAudiobook_asin")
+		external = logger.JoinStrings("asin:", first("asin", "manualAudiobook_asin"))
 	case form.Get("mbid") != "":
-		external = "musicbrainz:" + form.Get("mbid")
+		external = logger.JoinStrings("musicbrainz:", form.Get("mbid"))
 	case form.Get("cv") != "":
-		external = "comicvine:" + form.Get("cv")
+		external = logger.JoinStrings("comicvine:", form.Get("cv"))
 	case form.Get("anilist") != "":
-		external = "anilist:" + form.Get("anilist")
+		external = logger.JoinStrings("anilist:", form.Get("anilist"))
 	}
 
 	if rel := form.Get("release"); kind == "album" && rel != "" {
@@ -210,7 +215,7 @@ func requestInfo(kind string, form url.Values) (string, int, string) {
 		if json.Unmarshal([]byte(rel), &r) == nil {
 			title = r.Title
 			if len(r.Artists) > 0 {
-				title = r.Artists[0].Name + " - " + r.Title
+				title = logger.JoinStrings(r.Artists[0].Name, " - ", r.Title)
 			}
 
 			year = r.ReleaseYear
@@ -220,9 +225,9 @@ func requestInfo(kind string, form url.Values) (string, int, string) {
 
 			switch {
 			case r.MusicBrainzID != "":
-				external = "musicbrainz:" + r.MusicBrainzID
+				external = logger.JoinStrings("musicbrainz:", r.MusicBrainzID)
 			case r.ID != "":
-				external = string(r.ProviderType) + ":" + r.ID
+				external = logger.JoinStrings(string(r.ProviderType), ":", r.ID)
 			}
 		}
 	}
@@ -242,29 +247,29 @@ func requestExternalURL(kind, external string) string {
 	switch src {
 	case "tmdb":
 		if kind == "series" {
-			return "https://www.themoviedb.org/tv/" + id
+			return logger.JoinStrings("https://www.themoviedb.org/tv/", id)
 		}
 
-		return "https://www.themoviedb.org/movie/" + id
+		return logger.JoinStrings("https://www.themoviedb.org/movie/", id)
 
 	case "imdb":
-		return "https://www.imdb.com/title/" + id + "/"
+		return logger.JoinStrings("https://www.imdb.com/title/", id, "/")
 	case "tvdb":
-		return "https://thetvdb.com/?tab=series&id=" + id
+		return logger.JoinStrings("https://thetvdb.com/?tab=series&id=", id)
 	case "openlibrary":
-		return "https://openlibrary.org" + openLibraryBookPath(id)
+		return logger.JoinStrings("https://openlibrary.org", openLibraryBookPath(id))
 	case "isbn":
-		return "https://openlibrary.org/isbn/" + id
+		return logger.JoinStrings("https://openlibrary.org/isbn/", id)
 	case "goodreads":
-		return "https://www.goodreads.com/book/show/" + id
+		return logger.JoinStrings("https://www.goodreads.com/book/show/", id)
 	case "asin":
-		return "https://www.audible.com/pd/" + id
+		return logger.JoinStrings("https://www.audible.com/pd/", id)
 	case "musicbrainz":
-		return "https://musicbrainz.org/release/" + id
+		return logger.JoinStrings("https://musicbrainz.org/release/", id)
 	case "comicvine":
-		return "https://comicvine.gamespot.com/volume/4050-" + id + "/"
+		return logger.JoinStrings("https://comicvine.gamespot.com/volume/4050-", id, "/")
 	case "anilist":
-		return "https://anilist.co/manga/" + id
+		return logger.JoinStrings("https://anilist.co/manga/", id)
 	}
 
 	return ""
@@ -291,13 +296,17 @@ func runRequest(c *gin.Context, r *database.MediaRequest, listname, quality stri
 		if ids.externalID() == "" {
 			ids = bookIDsFromReference(c.PostForm("book_identifier"))
 		}
+
 		if ids.externalID() == "" {
 			return 0, errors.New(bookIDRequiredText())
 		}
+
 		ids.put(form)
 	}
 
-	for _, f := range requestListField[r.Kind] {
+	items := requestListField[r.Kind]
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if form.Has(f) {
 			form.Set(f, listname)
 		}
@@ -306,8 +315,11 @@ func runRequest(c *gin.Context, r *database.MediaRequest, listname, quality stri
 	if route == bookAddRoute && (quality != "" || c.Request.PostForm.Has("quality")) {
 		form.Set("book_quality_profile", quality)
 	}
+
 	if quality != "" {
-		for _, f := range requestQualityField[r.Kind] {
+		values := requestQualityField[r.Kind]
+		for valueIndex := range values {
+			f := values[valueIndex]
 			if form.Has(f) {
 				form.Set(f, quality)
 			}
@@ -347,12 +359,13 @@ func runRequest(c *gin.Context, r *database.MediaRequest, listname, quality stri
 		if reply.Error != "" {
 			return 0, errors.New(reply.Error)
 		}
+
 		if buf.status == http.StatusOK && reply.EntryID != 0 {
 			return reply.EntryID, nil
 		}
 	}
 
-	ids := database.NewEntryIDs(r.Kind, before, &listname)
+	ids := database.NewEntryIDs(r.Kind, &before, &listname)
 	if len(ids) > 0 {
 		return ids[0], nil
 	}
@@ -372,16 +385,16 @@ func renderRequests(csrf, alert string) gomponents.Node {
 	button := func(action, class, icon, label string, id uint, confirm string) gomponents.Node {
 		return html.Button(
 			html.Type("button"),
-			html.Class("btn btn-sm "+class+" me-1"),
+			html.Class(logger.JoinStrings("btn btn-sm ", class, " me-1")),
 			hx.Post(
-				"/admin/requests/"+action,
+				logger.JoinStrings("/admin/requests/", action),
 			),
-			hx.Vals(`{"id": "`+strconv.FormatUint(uint64(id), 10)+`"}`),
+			hx.Vals(logger.JoinStrings(`{"id": "`, strconv.FormatUint(uint64(id), 10), `"}`)),
 			hx.Headers(wizardCSRFHeader(csrf)),
 			hx.Target("#requestsContent"),
 			hx.Swap("innerHTML"),
 			gomponents.If(confirm != "", hx.Confirm(confirm)),
-			html.I(html.Class("fa-solid "+icon+" me-1")),
+			html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-1"))),
 			gomponents.Text(label),
 		)
 	}
@@ -389,14 +402,14 @@ func renderRequests(csrf, alert string) gomponents.Node {
 	qualities := getQualityProfileNames()
 
 	rows := make([]gomponents.Node, 0, len(reqs))
-	for i := range reqs {
-		r := &reqs[i]
+	for requestIndex := range reqs {
+		r := &reqs[requestIndex]
 		k := libKindByType(r.Kind)
-		rowID := "req" + strconv.FormatUint(uint64(r.ID), 10)
+		rowID := logger.JoinStrings("req", strconv.FormatUint(uint64(r.ID), 10))
 
 		label := r.Title
 		if r.Year > 0 {
-			label += " (" + strconv.Itoa(r.Year) + ")"
+			label = logger.JoinStrings(label, " (", strconv.Itoa(r.Year), ")")
 		}
 
 		title := gomponents.Text(label)
@@ -415,7 +428,7 @@ func renderRequests(csrf, alert string) gomponents.Node {
 		case !r.Pending() && k != nil:
 			title = html.A(
 				html.Href(
-					"/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
+					logger.JoinStrings("/library#", r.Kind, "/", strconv.FormatUint(uint64(r.EntryID), 10)),
 				),
 				gomponents.Text(label),
 			)
@@ -423,6 +436,7 @@ func renderRequests(csrf, alert string) gomponents.Node {
 
 		pendingBook := r.Pending() && requestRoute(r) == bookAddRoute
 		rowQualities := qualities
+
 		if pendingBook {
 			if cfg, _ := findBookCfgpAndListID(r.Listname); cfg != nil {
 				rowQualities = configQualityProfiles(cfg)
@@ -430,13 +444,24 @@ func renderRequests(csrf, alert string) gomponents.Node {
 		}
 
 		var bookIdentifier gomponents.Node
+
 		if pendingBook && bookIDsFromReference(r.ExternalID).externalID() == "" {
-			if form, err := url.ParseQuery(r.AddForm); err == nil && bookIDsFromForm(form).externalID() == "" {
-				bookIdentifier = html.Input(html.Type("text"), html.Class("form-control form-control-sm mt-1"),
-					html.Name("book_identifier"), html.Placeholder("OpenLibrary ID, ISBN or goodreads:ID"),
-					gomponents.Attr("aria-label", "Book identifier"))
+			if form, err := url.ParseQuery(
+				r.AddForm,
+			); err == nil &&
+				bookIDsFromForm(form).externalID() == "" {
+				bookIdentifier = html.Input(
+					html.Type("text"),
+					html.Class("form-control form-control-sm mt-1"),
+					html.Name(
+						"book_identifier",
+					),
+					html.Placeholder("OpenLibrary ID, ISBN or goodreads:ID"),
+					gomponents.Attr("aria-label", "Book identifier"),
+				)
 			}
 		}
+
 		rows = append(rows, html.Tr(html.ID(rowID),
 			html.Td(html.Class("small text-muted"), gomponents.Text(shortTime(r.CreatedAt))),
 			html.Td(gomponents.Text(r.Username)),
@@ -452,9 +477,9 @@ func renderRequests(csrf, alert string) gomponents.Node {
 					hx.Post(
 						"/admin/requests/approve",
 					),
-					hx.Vals(`{"id": "`+strconv.FormatUint(uint64(r.ID), 10)+`"}`),
+					hx.Vals(logger.JoinStrings(`{"id": "`, strconv.FormatUint(uint64(r.ID), 10), `"}`)),
 					hx.Include(
-						"#"+rowID+" select, #"+rowID+" input[name=book_identifier]",
+						logger.JoinStrings("#", rowID, " select, #", rowID, " input[name=book_identifier]"),
 					),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#requestsContent"),
@@ -468,7 +493,7 @@ func renderRequests(csrf, alert string) gomponents.Node {
 					"fa-xmark",
 					"Reject",
 					r.ID,
-					map[bool]string{true: "Reject the request for " + r.Title + "?", false: "Remove " + r.Title + " from " + r.Listname + "?"}[r.Pending()],
+					map[bool]string{true: logger.JoinStrings("Reject the request for ", r.Title, "?"), false: logger.JoinStrings("Remove ", r.Title, " from ", r.Listname, "?")}[r.Pending()],
 				),
 			)))
 	}
@@ -539,7 +564,7 @@ func HandleRequestApprove(c *gin.Context) {
 		) {
 		requestsReply(
 			c,
-			"Not approved: "+listname+" is not a list of the media group of "+r.Listname+".",
+			logger.JoinStrings("Not approved: ", listname, " is not a list of the media group of ", r.Listname, "."),
 			"danger",
 		)
 
@@ -549,7 +574,7 @@ func HandleRequestApprove(c *gin.Context) {
 	if _, ok := config.GetSettingsQualityOk(quality); quality != "" && !ok {
 		requestsReply(
 			c,
-			"Not approved: the quality profile "+quality+" is not configured.",
+			logger.JoinStrings("Not approved: the quality profile ", quality, " is not configured."),
 			"danger",
 		)
 
@@ -558,7 +583,7 @@ func HandleRequestApprove(c *gin.Context) {
 
 	where := ""
 	if listname != "" && !strings.EqualFold(listname, r.Listname) {
-		where = " (moved to " + listname + ")"
+		where = logger.JoinStrings(" (moved to ", listname, ")")
 	}
 
 	// A request made since migration 57: its entry is created now.
@@ -567,13 +592,13 @@ func HandleRequestApprove(c *gin.Context) {
 
 		entry, err := runRequest(c, r, target, quality)
 		if err != nil {
-			requestsReply(c, "Not approved: "+err.Error(), "danger")
+			requestsReply(c, logger.JoinStrings("Not approved: ", err.Error()), "danger")
 
 			return
 		}
 
-		if err := database.SetRequestEntry(r, entry, target); err != nil {
-			requestsReply(c, "Not approved: "+err.Error(), "danger")
+		if err := database.SetRequestEntry(r, &entry, &target); err != nil {
+			requestsReply(c, logger.JoinStrings("Not approved: ", err.Error()), "danger")
 
 			return
 		}
@@ -581,24 +606,24 @@ func HandleRequestApprove(c *gin.Context) {
 		listname = ""
 	}
 
-	if err := database.ApproveMediaRequest(r, listname, quality); err != nil {
-		requestsReply(c, "Not approved: "+err.Error(), "danger")
+	if err := database.ApproveMediaRequest(r, &listname, &quality); err != nil {
+		requestsReply(c, logger.JoinStrings("Not approved: ", err.Error()), "danger")
 
 		return
 	}
 
 	providers.NotifyUserMail(
-		r.Username,
+		&r.Username,
 		providers.EventRequest,
-		"Request approved: "+r.Title,
-		r.Title+" was approved and will be searched. You get another message once it was downloaded.",
-		"/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
+		new(logger.JoinStrings("Request approved: ", r.Title)),
+		new(logger.JoinStrings(r.Title, " was approved and will be searched. You get another message once it was downloaded.")),
+		new(logger.JoinStrings("/library#", r.Kind, "/", strconv.FormatUint(uint64(r.EntryID), 10))),
 		"request_approved",
 		map[string]any{"Item": r.Title},
 	)
 	requestsReply(
 		c,
-		r.Title+" approved"+where+": it is searched with the next scheduled search.",
+		logger.JoinStrings(r.Title, " approved", where, ": it is searched with the next scheduled search."),
 		"success",
 	)
 }
@@ -615,7 +640,7 @@ func HandleRequestReject(c *gin.Context) {
 	// An older request's entry exists already.
 	if k := libKindByType(r.Kind); k != nil && r.EntryID != 0 {
 		if err := deleteLibraryEntry(k, new(uint64(r.EntryID))); err != nil {
-			requestsReply(c, "Not removed: "+err.Error(), "danger")
+			requestsReply(c, logger.JoinStrings("Not removed: ", err.Error()), "danger")
 
 			return
 		}
@@ -623,22 +648,22 @@ func HandleRequestReject(c *gin.Context) {
 
 	_ = database.CloseMediaRequest(&r.ID)
 	providers.NotifyUserMail(
-		r.Username,
+		&r.Username,
 		providers.EventRequest,
-		"Request declined: "+r.Title,
-		r.Title+" was declined by an admin.",
-		"",
+		new(logger.JoinStrings("Request declined: ", r.Title)),
+		new(logger.JoinStrings(r.Title, " was declined by an admin.")),
+		new(""),
 		"request_declined",
 		map[string]any{"Item": r.Title},
 	)
 
 	if r.EntryID == 0 {
-		requestsReply(c, r.Title+" rejected.", "success")
+		requestsReply(c, logger.JoinStrings(r.Title, " rejected."), "success")
 
 		return
 	}
 
-	requestsReply(c, r.Title+" rejected and removed from "+r.Listname+".", "success")
+	requestsReply(c, logger.JoinStrings(r.Title, " rejected and removed from ", r.Listname, "."), "success")
 }
 
 // requestQuality is the quality profile a request's entry has or gets.
@@ -648,7 +673,9 @@ func requestQuality(r *database.MediaRequest) string {
 	}
 
 	form, _ := url.ParseQuery(r.AddForm)
-	for _, f := range requestQualityField[r.Kind] {
+	items := requestQualityField[r.Kind]
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if v := form.Get(f); v != "" {
 			return v
 		}
@@ -663,14 +690,14 @@ func requestQuality(r *database.MediaRequest) string {
 func requestGroupLists(r *database.MediaRequest) []string {
 	prefix := requestConfigPrefix[r.Kind]
 
-	cfgp, listid := findCfgpAndListID(r.Listname, prefix+"_", mediaEntriesForKind(prefix))
+	cfgp, listid := findCfgpAndListID(r.Listname, logger.JoinStrings(prefix, "_"), mediaEntriesForKind(prefix))
 	if cfgp == nil || listid < 0 {
 		return []string{r.Listname}
 	}
 
 	lists := make([]string, len(cfgp.Lists))
-	for i := range cfgp.Lists {
-		lists[i] = cfgp.Lists[i].Name
+	for listIndex := range cfgp.Lists {
+		lists[listIndex] = cfgp.Lists[listIndex].Name
 	}
 
 	return lists
@@ -682,7 +709,8 @@ func requestListSelect(r *database.MediaRequest) gomponents.Node {
 	lists := requestGroupLists(r)
 
 	opts := make([]gomponents.Node, 0, len(lists))
-	for _, l := range lists {
+	for listIndex := range lists {
+		l := lists[listIndex]
 		opts = append(
 			opts,
 			html.Option(
@@ -705,9 +733,13 @@ func requestListSelect(r *database.MediaRequest) gomponents.Node {
 func requestQualitySelect(names []string, current string, listDefault bool) gomponents.Node {
 	opts := make([]gomponents.Node, 0, len(names)+1)
 	if listDefault {
-		opts = append(opts, html.Option(html.Value(""), gomponents.If(current == "", html.Selected()),
-			gomponents.Text("List default")))
+		opts = append(
+			opts,
+			html.Option(html.Value(""), gomponents.If(current == "", html.Selected()),
+				gomponents.Text("List default")),
+		)
 	}
+
 	if current != "" && !slices.Contains(names, current) {
 		opts = append(
 			opts,
@@ -715,7 +747,8 @@ func requestQualitySelect(names []string, current string, listDefault bool) gomp
 		)
 	}
 
-	for _, n := range names {
+	for nameIndex := range names {
+		n := names[nameIndex]
 		opts = append(
 			opts,
 			html.Option(

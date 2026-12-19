@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -33,7 +34,7 @@ func brandFullName() string {
 		return name
 	}
 
-	return name + " " + sub
+	return logger.JoinStrings(name, " ", sub)
 }
 
 // brandIsOwn reports whether an own name is set.
@@ -55,7 +56,7 @@ func brandIconURL(size string) string {
 
 	switch {
 	case icon == "":
-		return defaultIconDir + "icon-" + size + ".png"
+		return logger.JoinStrings(defaultIconDir+"icon-", size, ".png")
 	case isURL:
 		return icon
 	}
@@ -66,7 +67,7 @@ func brandIconURL(size string) string {
 		v = strconv.FormatInt(st.ModTime().Unix(), 36)
 	}
 
-	return "/brand/icon?v=" + v
+	return logger.JoinStrings("/brand/icon?v=", v)
 }
 
 // brandIconType is the icon's media type for <link> and the manifest.

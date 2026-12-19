@@ -14,7 +14,7 @@ import (
 func renderIndexersForm(idx int, configv *config.IndexersConfig, csrfToken string) gomponents.Node {
 	comments := logger.GetFieldComments(configv)
 	displayNames := logger.GetFieldDisplayNames(configv)
-	group := "indexers_" + strconv.Itoa(idx)
+	group := logger.JoinStrings("indexers_", strconv.Itoa(idx))
 
 	return renderOptimizedArrayItemForm("indexers", configv.Name, "Indexer", configv,
 		renderIndexersConfigSections(configv, group, comments, displayNames, csrfToken))
@@ -39,14 +39,14 @@ func renderIndexersConfigSections(
 ) gomponents.Node {
 	// Sanitize name for use in HTML ID (replace spaces and special characters)
 	sanitizedName := strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")
-	accordionId := "indexersConfigAccordion-" + sanitizedName
+	accordionId := logger.JoinStrings("indexersConfigAccordion-", sanitizedName)
 
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
 
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", "basic-indexers-"+configv.Name, true,
+		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-indexers-", configv.Name), true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{
@@ -80,11 +80,11 @@ func renderIndexersConfigSections(
 		// Connection Settings
 		renderConfigGroupWithParent(
 			"Connection Settings",
-			"connection-indexers-"+strings.ReplaceAll(
+			logger.JoinStrings("connection-indexers-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{Name: "URL", Type: "text", Value: configv.URL, Options: nil},
@@ -118,11 +118,11 @@ func renderIndexersConfigSections(
 		// RSS Settings
 		renderConfigGroupWithParent(
 			"RSS Settings",
-			"rss-indexers-"+strings.ReplaceAll(
+			logger.JoinStrings("rss-indexers-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{Name: "Rssenabled", Type: "checkbox", Value: configv.Rssenabled, Options: nil},
@@ -149,11 +149,11 @@ func renderIndexersConfigSections(
 		// Search Settings
 		renderConfigGroupWithParent(
 			"Search Settings",
-			"search-indexers-"+strings.ReplaceAll(
+			logger.JoinStrings("search-indexers-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -200,11 +200,11 @@ func renderIndexersConfigSections(
 		// Rate Limiting
 		renderConfigGroupWithParent(
 			"Rate Limiting",
-			"limits-indexers-"+strings.ReplaceAll(
+			logger.JoinStrings("limits-indexers-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{Name: "Limitercalls", Type: "number", Value: configv.Limitercalls, Options: nil},
@@ -230,11 +230,11 @@ func renderIndexersConfigSections(
 		// Custom Settings
 		renderConfigGroupWithParent(
 			"Custom Settings",
-			"custom-indexers-"+strings.ReplaceAll(
+			logger.JoinStrings("custom-indexers-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{Name: "Customapi", Type: "text", Value: configv.Customapi, Options: nil},

@@ -23,7 +23,7 @@ func TestRedactConfigSecrets(t *testing.T) {
 
 	field := func(section, name string) any { return out[section].(map[string]any)[name] }
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		section, name string
 		want          any
 	}{
@@ -34,7 +34,9 @@ func TestRedactConfigSecrets(t *testing.T) {
 		{"downloader_qbit", "Username", "user"},
 		{"indexer_x", "Apikey", configRedacted},
 		{"indexer_x", "URL", "http://x"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := field(tc.section, tc.name); got != tc.want {
 			t.Errorf("%s.%s = %v, want %v", tc.section, tc.name, got, tc.want)
 		}

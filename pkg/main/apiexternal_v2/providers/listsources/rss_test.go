@@ -57,7 +57,8 @@ func TestRSS(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got[1] != (Item{Title: "Heat", ImdbID: "tt0113277", TvdbID: 81189, Year: 1995}) || got[2].ImdbID != "" {
+	if got[1] != (Item{Title: "Heat", ImdbID: "tt0113277", TvdbID: 81189, Year: 1995}) ||
+		got[2].ImdbID != "" {
 		t.Errorf("mapped: %+v", got)
 	}
 

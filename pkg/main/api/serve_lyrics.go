@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/lyrics"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -31,8 +32,8 @@ func tagLyrics(ctx context.Context, loc string) string {
 		return ""
 	}
 
-	for k, v := range p.Tags {
-		if strings.HasPrefix(k, "lyrics") || k == "unsyncedlyrics" {
+	for tagKey, v := range p.Tags {
+		if strings.HasPrefix(tagKey, "lyrics") || tagKey == "unsyncedlyrics" {
 			return v
 		}
 	}
@@ -54,7 +55,7 @@ func fetchLyrics(key string, load func() string) string {
 
 // trackLyrics returns the lyrics of a track row (jfTrack).
 func trackLyrics(ctx context.Context, r *jfRow, title string) string {
-	return fetchLyrics("file|"+r.Location, func() string {
+	return fetchLyrics(logger.JoinStrings("file|", r.Location), func() string {
 		if text := tagLyrics(ctx, r.Location); text != "" {
 			return text
 		}
@@ -76,7 +77,7 @@ func subGetLyrics(c *gin.Context) {
 
 	text := ""
 	if artist != "" && title != "" {
-		text = fetchLyrics("song|"+strings.ToLower(artist+"|"+title), func() string {
+		text = fetchLyrics(logger.JoinStrings("song|", strings.ToLower(logger.JoinStrings(artist, "|", title))), func() string {
 			ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
 			defer cancel()
 

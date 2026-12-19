@@ -170,7 +170,8 @@ func processBatchOperation[T any](items []T, processor func(T) error) BatchOpera
 		Errors: make([]error, 0),
 	}
 
-	for _, item := range items {
+	for itemIndex := range items {
+		item := items[itemIndex]
 		if err := processor(item); err != nil {
 			result.Failed++
 
@@ -259,8 +260,8 @@ func formRowIndexes(form url.Values, prefix, suffix string) []string {
 	slices.Sort(ints)
 
 	out := make([]string, len(ints))
-	for i, n := range ints {
-		out[i] = strconv.Itoa(n)
+	for intIndex := range ints {
+		out[intIndex] = strconv.Itoa(ints[intIndex])
 	}
 
 	return out
@@ -271,7 +272,9 @@ func formRowIndexes(form url.Values, prefix, suffix string) []string {
 // collides with an existing one, even after rows were removed.
 func nextFormRowIndex(form url.Values, prefix, suffix string) int {
 	next := 0
-	for _, idx := range formRowIndexes(form, prefix, suffix) {
+	idxes := formRowIndexes(form, prefix, suffix)
+	for idxeIndex := range idxes {
+		idx := idxes[idxeIndex]
 		if n, _ := strconv.Atoi(idx); n >= next {
 			next = n + 1
 		}
@@ -361,10 +364,10 @@ func getFormFieldBool(c *gin.Context, prefix string, index string, fieldName str
 // formFieldKey builds the posted key for a field, matching getFormField.
 func formFieldKey(prefix, index, fieldName string) string {
 	if index == "" {
-		return prefix + "_" + fieldName
+		return logger.JoinStrings(prefix, "_", fieldName)
 	}
 
-	return prefix + "_" + index + "_" + fieldName
+	return logger.JoinStrings(prefix, "_", index, "_", fieldName)
 }
 
 // formFieldPresent reports whether the field (or the presence marker that
@@ -374,7 +377,7 @@ func formFieldPresent(c *gin.Context, key string) bool {
 		return true
 	}
 
-	_, ok := c.Request.PostForm[key+arrayPresentSuffix]
+	_, ok := c.Request.PostForm[logger.JoinStrings(key, arrayPresentSuffix)]
 
 	return ok
 }
@@ -591,6 +594,8 @@ func createPathsConfig(index string, c *gin.Context) (config.PathsConfig, error)
 		SetInt(&cfg.MinSize, "MinSize").
 		SetInt(&cfg.MinVideoSize, "MinVideoSize").
 		SetUint16(&cfg.MinFreeSpaceGB, "MinFreeSpaceGB").
+		SetInt(&cfg.StorageLowSpacePercent, "StorageLowSpacePercent").
+		SetInt(&cfg.StorageCriticalSpacePercent, "StorageCriticalSpacePercent").
 		SetInt(&cfg.CleanupsizeMB, "CleanupsizeMB").
 		SetInt(&cfg.UpgradeScanInterval, "UpgradeScanInterval").
 		SetInt(&cfg.MissingScanInterval, "MissingScanInterval").
@@ -726,7 +731,8 @@ func saveRegexConfigs(configs []config.RegexConfig) error {
 func filterStringArray(input []string) []string {
 	var filtered []string
 
-	for _, item := range input {
+	for inputIndex := range input {
+		item := input[inputIndex]
 		if item != "" {
 			filtered = append(filtered, item)
 		}
@@ -740,15 +746,17 @@ func createQualityReorderConfigs(
 	index string,
 	c *gin.Context,
 ) ([]config.QualityReorderConfig, error) {
-	prefix := "quality_" + index + "_reorder"
+	prefix := logger.JoinStrings("quality_", index, "_reorder")
 
 	var (
 		configs []config.QualityReorderConfig
 		errs    []error
 	)
 
-	for _, reorderIndex := range formRowIndexes(c.Request.PostForm, prefix+"_", "_Name") {
-		builder := NewConfigBuilder(c, prefix+"_"+reorderIndex, "")
+	reorderIndexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings(prefix, "_"), "_Name")
+	for reorderIndexeIndex := range reorderIndexes {
+		reorderIndex := reorderIndexes[reorderIndexeIndex]
+		builder := NewConfigBuilder(c, logger.JoinStrings(prefix, "_", reorderIndex), "")
 
 		var addConfig config.QualityReorderConfig
 
@@ -775,12 +783,14 @@ func createQualityReorderConfigs(
 // createQualityIndexerConfigs creates QualityIndexerConfig slice from form data.
 // The slice order is the indexer search order, so it follows the form order.
 func createQualityIndexerConfigs(index string, c *gin.Context) []config.QualityIndexerConfig {
-	prefix := "quality_" + index + "_indexer"
+	prefix := logger.JoinStrings("quality_", index, "_indexer")
 
 	var configs []config.QualityIndexerConfig
 
-	for _, indexerIndex := range formRowIndexes(c.Request.PostForm, prefix+"_", "_TemplateIndexer") {
-		builder := NewConfigBuilder(c, prefix+"_"+indexerIndex, "")
+	indexerIndexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings(prefix, "_"), "_TemplateIndexer")
+	for indexerIndexeIndex := range indexerIndexes {
+		indexerIndex := indexerIndexes[indexerIndexeIndex]
+		builder := NewConfigBuilder(c, logger.JoinStrings(prefix, "_", indexerIndex), "")
 
 		var indexerConfig config.QualityIndexerConfig
 
@@ -791,6 +801,7 @@ func createQualityIndexerConfigs(index string, c *gin.Context) []config.QualityI
 		}
 
 		builder.SetString(&indexerConfig.TemplateDownloader, "TemplateDownloader").
+			SetString(&indexerConfig.SearchMode, "SearchMode").
 			SetString(&indexerConfig.TemplateRegex, "TemplateRegex").
 			SetString(&indexerConfig.TemplatePathNzb, "TemplatePathNzb").
 			SetString(&indexerConfig.CategoryDownloader, "CategoryDownloader").
@@ -872,32 +883,48 @@ func saveQualityConfigs(configs []config.QualityConfig) error {
 // createSchedulerConfig creates a SchedulerConfig from form data.
 func createSchedulerConfig(index string, c *gin.Context) (config.SchedulerConfig, error) {
 	const prefix = "scheduler"
+
 	var validation error
+
 	interval := func(name string) string {
-		unit, submitted := c.GetPostForm(prefix + "_" + index + "_" + name + "_unit")
+		unit, submitted := c.GetPostForm(logger.JoinStrings(prefix+"_", index, "_", name, "_unit"))
 		if !submitted {
 			return getFormField(c, prefix, index, name)
 		}
+
 		if unit == "custom" {
-			return getFormField(c, prefix, index, name+"_custom")
+			return getFormField(c, prefix, index, logger.JoinStrings(name, "_custom"))
 		}
 
-		amount := getFormField(c, prefix, index, name+"_amount")
+		if unit == config.IntervalOff {
+			return config.IntervalOff
+		}
+
+		amount := getFormField(c, prefix, index, logger.JoinStrings(name, "_amount"))
+
 		if unit == "" {
 			return ""
 		}
+
 		if amount == "" {
 			// A form opened before the upgrade may still submit the old custom field.
 			return getFormField(c, prefix, index, name)
 		}
+
 		if number, err := strconv.ParseFloat(amount, 64); err == nil && number == 0 {
 			return ""
 		}
+
 		if !validSchedulerInterval(amount, unit) {
-			validation = errors.Join(validation, errors.New(tf("%s: enter a positive interval in minutes, hours or whole days", name)))
+			validation = errors.Join(
+				validation,
+				errors.New(
+					tf("%s: enter a positive interval in minutes, hours or whole days", name),
+				),
+			)
 		}
 
-		return amount + unit
+		return logger.JoinStrings(amount, unit)
 	}
 
 	addConfig := config.SchedulerConfig{
@@ -1204,6 +1231,86 @@ func createSchedulerConfig(index string, c *gin.Context) (config.SchedulerConfig
 		addConfig.CronFileCacheCleanup = val
 	}
 
+	if val := interval("IntervalWatchedSync"); val != "" {
+		addConfig.IntervalWatchedSync = val
+	}
+
+	if val := getFormField(c, prefix, index, "CronWatchedSync"); val != "" {
+		addConfig.CronWatchedSync = val
+	}
+
+	if val := interval("IntervalStorageCheck"); val != "" {
+		addConfig.IntervalStorageCheck = val
+	}
+
+	if val := getFormField(c, prefix, index, "CronStorageCheck"); val != "" {
+		addConfig.CronStorageCheck = val
+	}
+
+	if val := interval("IntervalPhotoScan"); val != "" {
+		addConfig.IntervalPhotoScan = val
+	}
+
+	if val := getFormField(c, prefix, index, "CronPhotoScan"); val != "" {
+		addConfig.CronPhotoScan = val
+	}
+
+	if val := interval("IntervalGameScan"); val != "" {
+		addConfig.IntervalGameScan = val
+	}
+
+	if val := getFormField(c, prefix, index, "CronGameScan"); val != "" {
+		addConfig.CronGameScan = val
+	}
+
+	if val := interval("IntervalAgeRatings"); val != "" {
+		addConfig.IntervalAgeRatings = val
+	}
+
+	if val := getFormField(c, prefix, index, "CronAgeRatings"); val != "" {
+		addConfig.CronAgeRatings = val
+	}
+
+	if val := interval("IntervalGameDownloads"); val != "" {
+		addConfig.IntervalGameDownloads = val
+	}
+
+	if val := getFormField(c, prefix, index, "CronGameDownloads"); val != "" {
+		addConfig.CronGameDownloads = val
+	}
+
+	if val := interval("IntervalPrecache"); val != "" {
+		addConfig.IntervalPrecache = val
+	}
+
+	if val := getFormField(c, prefix, index, "CronPrecache"); val != "" {
+		addConfig.CronPrecache = val
+	}
+
+	if val := interval("IntervalExports"); val != "" {
+		addConfig.IntervalExports = val
+	}
+
+	if val := getFormField(c, prefix, index, "CronExports"); val != "" {
+		addConfig.CronExports = val
+	}
+
+	if val := interval("IntervalBackups"); val != "" {
+		addConfig.IntervalBackups = val
+	}
+
+	if val := getFormField(c, prefix, index, "CronBackups"); val != "" {
+		addConfig.CronBackups = val
+	}
+
+	if val := interval("IntervalSuggestions"); val != "" {
+		addConfig.IntervalSuggestions = val
+	}
+
+	if val := getFormField(c, prefix, index, "CronSuggestions"); val != "" {
+		addConfig.CronSuggestions = val
+	}
+
 	return addConfig, validation
 }
 
@@ -1328,32 +1435,78 @@ func (cb *ConfigBuilder) SetStringFloatMap(
 	target *map[string]float64,
 	fieldName string,
 ) *ConfigBuilder {
-	if !formFieldPresent(cb.context, cb.key(fieldName+"_key")) &&
+	if !formFieldPresent(cb.context, cb.key(logger.JoinStrings(fieldName, "_key"))) &&
 		!formFieldPresent(cb.context, cb.key(fieldName)) {
 		return cb
 	}
 
-	keys := getFormFieldArray(cb.context, cb.prefix, cb.index, fieldName+"_key")
-	values := getFormFieldArray(cb.context, cb.prefix, cb.index, fieldName+"_value")
+	keys := getFormFieldArray(cb.context, cb.prefix, cb.index, logger.JoinStrings(fieldName, "_key"))
+	values := getFormFieldArray(cb.context, cb.prefix, cb.index, logger.JoinStrings(fieldName, "_value"))
 
 	result := make(map[string]float64, len(keys))
 
-	for i, k := range keys {
+	for keyIndex, k := range keys {
 		k = strings.TrimSpace(k)
-		if k == "" || i >= len(values) {
+		if k == "" || keyIndex >= len(values) {
 			continue
 		}
 
-		v := strings.TrimSpace(values[i])
+		v := strings.TrimSpace(values[keyIndex])
 
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil {
-			cb.invalid(fieldName+"["+k+"]", v, "a number")
+			cb.invalid(logger.JoinStrings(fieldName, "[", k, "]"), v, "a number")
 
 			continue
 		}
 
 		result[k] = f
+	}
+
+	*target = result
+
+	return cb
+}
+
+// SetKeepDays sets cache_keep_days ('folder=days' entries) from the
+// "<fieldName>_key" and "<fieldName>_value" arrays of the "keepdays"
+// widget. Rows without a folder or with 0 days are dropped, a folder
+// chosen twice keeps its first row.
+func (cb *ConfigBuilder) SetKeepDays(target *[]string, fieldName string) *ConfigBuilder {
+	if !formFieldPresent(cb.context, cb.key(logger.JoinStrings(fieldName, "_key"))) {
+		return cb
+	}
+
+	keys := getFormFieldArray(cb.context, cb.prefix, cb.index, logger.JoinStrings(fieldName, "_key"))
+	values := getFormFieldArray(cb.context, cb.prefix, cb.index, logger.JoinStrings(fieldName, "_value"))
+
+	result := make([]string, 0, len(keys))
+	seen := make([]string, 0, len(keys))
+
+	for keyIndex := range keys {
+		k := strings.ToLower(strings.TrimSpace(keys[keyIndex]))
+		if k == "" || keyIndex >= len(values) || slices.Contains(seen, k) {
+			continue
+		}
+
+		v := strings.TrimSpace(values[keyIndex])
+		if v == "" {
+			continue
+		}
+
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			cb.invalid(logger.JoinStrings(fieldName, "[", k, "]"), v, "a whole number of days")
+
+			continue
+		}
+
+		if n == 0 {
+			continue
+		}
+
+		seen = append(seen, k)
+		result = append(result, logger.JoinStrings(k, "=", strconv.Itoa(n)))
 	}
 
 	*target = result
@@ -1468,7 +1621,9 @@ func (cb *ConfigBuilder) SetIntArray(target *[]int, fieldName string) *ConfigBui
 
 	var intArray []int
 
-	for _, value := range getFormFieldArray(cb.context, cb.prefix, cb.index, fieldName) {
+	values := getFormFieldArray(cb.context, cb.prefix, cb.index, fieldName)
+	for valueIndex := range values {
+		value := values[valueIndex]
 		for part := range strings.SplitSeq(value, ",") {
 			trimmed := strings.TrimSpace(part)
 			if trimmed == "" {
@@ -1494,7 +1649,9 @@ func (cb *ConfigBuilder) SetIntArray(target *[]int, fieldName string) *ConfigBui
 // imdbTitleTypeOptions offers IMDb's title types, in imdbTitleTypes order.
 func imdbTitleTypeOptions() []SelectOption {
 	out := make([]SelectOption, 0, len(imdbTitleTypes))
-	for _, t := range imdbTitleTypes {
+	items := imdbTitleTypes
+	for itemIndex := range items {
+		t := items[itemIndex]
 		out = append(out, SelectOption{Value: t.Value, Label: t.Label})
 	}
 

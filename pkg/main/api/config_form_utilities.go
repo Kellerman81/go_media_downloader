@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
 	"maragu.dev/gomponents/html"
@@ -39,7 +40,7 @@ func createAlertWith(content gomponents.Node, alertType string) gomponents.Node 
 
 	// AdminKit's outline alert: the icon in a coloured block on the left.
 	return html.Div(
-		html.Class("alert alert-"+alertType+" alert-outline alert-dismissible"),
+		html.Class(logger.JoinStrings("alert alert-", alertType, " alert-outline alert-dismissible")),
 		html.Role("alert"),
 		html.Button(
 			html.Type("button"),
@@ -47,7 +48,7 @@ func createAlertWith(content gomponents.Node, alertType string) gomponents.Node 
 			html.Data("bs-dismiss", "alert"),
 			html.Aria("label", "Close"),
 		),
-		html.Div(html.Class("alert-icon"), html.I(html.Class(icon+" fa-fw"))),
+		html.Div(html.Class("alert-icon"), html.I(html.Class(logger.JoinStrings(icon, " fa-fw")))),
 		html.Div(html.Class("alert-message"), content),
 	)
 }
@@ -179,10 +180,10 @@ func parseUintOrDefault(s string, defaultValue uint) uint {
 func createRemoveButton(float bool) gomponents.Node {
 	class := "btn btn-sm btn-outline-danger gmd-remove-btn mt-2"
 	if float {
-		class += " float-end"
+		class = logger.JoinStrings(class, " float-end")
 	} else {
 		// Above the entry's first field: room before its label.
-		class += " mb-3"
+		class = logger.JoinStrings(class, " mb-3")
 	}
 
 	return html.Button(
@@ -273,7 +274,7 @@ func createBackupSubmitButton(text, target, endpoint, csrfToken string) gomponen
 		html.Type("submit"),
 		hx.Target(target),
 		hx.Swap("innerHTML"),
-		hx.Post(endpoint+"?backup=1"),
+		hx.Post(logger.JoinStrings(endpoint, "?backup=1")),
 		hx.Headers(createHTMXHeaders(csrfToken)),
 	)
 }
@@ -294,7 +295,7 @@ func createResetButton(text string) gomponents.Node {
 
 // createHTMXHeaders creates standardized HTMX headers with CSRF token.
 func createHTMXHeaders(csrfToken string) string {
-	return "{\"X-CSRF-Token\": \"" + csrfToken + "\"}"
+	return logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")
 }
 
 // Form group utilities
@@ -381,7 +382,7 @@ func renderFieldHelp(id, text string) gomponents.Node {
 		return html.Div(html.Class("mt-1"), hintNode)
 	}
 
-	targetID := "help-" + id
+	targetID := logger.JoinStrings("help-", id)
 
 	return html.Div(
 		html.Class("mt-1"),
@@ -392,7 +393,7 @@ func renderFieldHelp(id, text string) gomponents.Node {
 				html.Type("button"),
 				html.Class("btn btn-link btn-sm p-0 field-help-toggle collapsed"),
 				gomponents.Attr("data-bs-toggle", "collapse"),
-				gomponents.Attr("data-bs-target", "#"+targetID),
+				gomponents.Attr("data-bs-target", logger.JoinStrings("#", targetID)),
 				gomponents.Attr("aria-expanded", "false"),
 				gomponents.Attr("aria-controls", targetID),
 				html.Span(html.Class("when-collapsed"), gomponents.Text("More")),
@@ -426,7 +427,8 @@ func fieldHelpBody(lines []string) []gomponents.Node {
 		}
 	}
 
-	for _, l := range lines {
+	for lineIndex := range lines {
+		l := lines[lineIndex]
 		if item, ok := strings.CutPrefix(l, "- "); ok {
 			list = append(list, html.Li(fieldHelpText(item)...))
 			continue
@@ -448,7 +450,7 @@ func fieldHelpBody(lines []string) []gomponents.Node {
 			}) {
 			out = append(
 				out,
-				html.P(append([]gomponents.Node{html.Strong(gomponents.Text(label + ":"))},
+				html.P(append([]gomponents.Node{html.Strong(gomponents.Text(logger.JoinStrings(label, ":")))},
 					fieldHelpText(value)...)...),
 			)
 
@@ -470,18 +472,19 @@ func fieldHelpText(s string) []gomponents.Node {
 		last  int
 	)
 
-	for _, m := range fieldHelpURL.FindAllStringIndex(s, -1) {
+	mList := fieldHelpURL.FindAllStringIndex(s, -1)
+	for mIndex := range mList {
 		nodes = append(
 			nodes,
-			gomponents.Text(s[last:m[0]]),
+			gomponents.Text(s[last:mList[mIndex][0]]),
 			html.A(
-				html.Href(s[m[0]:m[1]]),
+				html.Href(s[mList[mIndex][0]:mList[mIndex][1]]),
 				html.Target("_blank"),
 				html.Rel("noopener"),
-				gomponents.Text(s[m[0]:m[1]]),
+				gomponents.Text(s[mList[mIndex][0]:mList[mIndex][1]]),
 			),
 		)
-		last = m[1]
+		last = mList[mIndex][1]
 	}
 
 	return append(nodes, gomponents.Text(s[last:]))
@@ -498,11 +501,13 @@ type choiceOption struct {
 // silently drop them.
 func renderChoiceChips(name string, opts []choiceOption, selected []string) gomponents.Node {
 	known := make(map[string]bool, len(opts))
-	for _, o := range opts {
+	for optIndex := range opts {
+		o := opts[optIndex]
 		known[o.Value] = true
 	}
 
-	for _, v := range selected {
+	for selectedIndex := range selected {
+		v := selected[selectedIndex]
 		if v != "" && !known[v] {
 			opts = append(opts, choiceOption{Value: v, Label: v, Note: "not a known value"})
 			known[v] = true
@@ -510,8 +515,10 @@ func renderChoiceChips(name string, opts []choiceOption, selected []string) gomp
 	}
 
 	chips := make([]gomponents.Node, 0, 2*len(opts))
-	for i, o := range opts {
-		id := fmt.Sprintf("%s-chip-%d", name, i)
+	for optionIndex := range opts {
+		o := &opts[optionIndex]
+
+		id := fmt.Sprintf("%s-chip-%d", name, optionIndex)
 
 		label := []gomponents.Node{gomponents.Text(o.Label)}
 		if o.Label != o.Value {
@@ -527,7 +534,7 @@ func renderChoiceChips(name string, opts []choiceOption, selected []string) gomp
 
 			label = append(
 				label,
-				html.Span(html.Class("choice-chip-value"), gomponents.Text("– "+o.Note)),
+				html.Span(html.Class("choice-chip-value"), gomponents.Text(logger.JoinStrings("– ", o.Note))),
 			)
 		}
 
@@ -568,13 +575,13 @@ func choiceOptionsFrom(options map[string][]string, sortByValue bool) []choiceOp
 	}
 
 	out := make([]choiceOption, 0, len(values))
-	for i, v := range values {
-		label := v
+	for valueIndex := range values {
+		label := values[valueIndex]
 		if len(labels) == len(values) {
-			label = labels[i]
+			label = labels[valueIndex]
 		}
 
-		out = append(out, choiceOption{Value: v, Label: label})
+		out = append(out, choiceOption{Value: values[valueIndex], Label: label})
 	}
 
 	if sortByValue && len(labels) != len(values) {
@@ -605,7 +612,7 @@ var imdbTitleTypes = []choiceOption{
 // helperToolFor names the helper tool for a config field, by display name:
 // "naming" for media naming templates, "notification" for notification
 // title/message templates, "cron" for scheduler cron fields, "regex" for
-// regex patterns, else "".
+// regex patterns, "tmdbdiscover" for TMDB discover parameters, else "".
 func helperToolFor(displayName string) string {
 	switch {
 	case displayName == "File Naming Template":
@@ -619,6 +626,8 @@ func helperToolFor(displayName string) string {
 		displayName == "Rejected Pattern Matches",
 		displayName == "IRC Announce Regex":
 		return "regex"
+	case displayName == "TMDB Discover Parameters":
+		return "tmdbdiscover"
 	}
 
 	return ""
@@ -639,7 +648,7 @@ func withHelperTool(tool, fieldName string, input gomponents.Node) gomponents.No
 			gomponents.Attr("aria-label", label),
 			gomponents.Attr(
 				"onclick",
-				"openHelperTool("+jsString(tool)+", "+jsString(fieldName)+")",
+				logger.JoinStrings("openHelperTool(", jsString(tool), ", ", jsString(fieldName), ")"),
 			),
 			html.I(html.Class("fa-solid fa-wand-magic-sparkles")),
 		),
@@ -652,6 +661,8 @@ func helperToolLabel(tool string) string {
 		return "Open the cron generator"
 	case "regex":
 		return "Open the regex tester"
+	case "tmdbdiscover":
+		return "Open the TMDb discover builder"
 	}
 
 	return "Open the naming generator"
@@ -662,8 +673,7 @@ func helperToolLabel(tool string) string {
 func helperToolRowButton(tool string) string {
 	label := helperToolLabel(tool)
 
-	return `<button class="btn btn-outline-primary me-2" type="button" title="` + label + `" aria-label="` + label +
-		`" onclick="openHelperTool('` + tool + `', this.parentElement.querySelector('input'))"><i class="fa-solid fa-wand-magic-sparkles"></i></button>`
+	return logger.JoinStrings(`<button class="btn btn-outline-primary me-2" type="button" title="`, label, `" aria-label="`, label, `" onclick="openHelperTool('`, tool, `', this.parentElement.querySelector('input'))"><i class="fa-solid fa-wand-magic-sparkles"></i></button>`)
 }
 
 // helperToolScript defines openHelperTool: it shows a helper tool page
@@ -686,7 +696,8 @@ const helperToolJS = `
 		naming: { url: '/admin/naming-generator', title: 'Naming Generator', result: 'ngTemplate' },
 		notification: { url: '/admin/naming-generator', title: 'Naming Generator: notification template', result: 'ngTemplate' },
 		cron: { url: '/admin/crongen', title: 'Cron Expression Generator', result: 'cronExpression' },
-		regex: { url: '/admin/regex-tester', title: 'Regex Tester', result: 'rtPattern' }
+		regex: { url: '/admin/regex-tester', title: 'Regex Tester', result: 'rtPattern' },
+		tmdbdiscover: { url: '/admin/tmdb-discover', title: 'TMDb Discover Builder', result: 'tdParams' }
 	};
 	// The naming field sits in media_main_<type>_<index>, notifications in
 	// media_<type>_<index>_notification_<n>.
@@ -729,6 +740,10 @@ const helperToolJS = `
 			params.set('type', 'notification');
 		} else if (tool === 'regex') {
 			params.set('tab', 'pattern');
+		} else if (tool === 'tmdbdiscover') {
+			// Series lists (tmdbshowdiscover) discover series.
+			var listType = document.querySelector('[name="' + CSS.escape(fieldName.replace(/TmdbDiscover$/, 'ListType')) + '"]');
+			params.set('type', listType && /show/.test(listType.value) ? 'tv' : 'movie');
 		} else if (tool === 'naming') {
 			var m = /^media_(?:main_)?([a-z]+)_/.exec(fieldName);
 			params.set('type', (m && mediaTypes[m[1]]) || 'movie');

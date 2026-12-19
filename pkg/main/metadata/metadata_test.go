@@ -55,7 +55,8 @@ func TestShouldUpdateRuntime(t *testing.T) {
 		{90, 1, true, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := shouldUpdateRuntime(tt.current, tt.next, tt.overwrite); got != tt.want {
 			t.Errorf(
 				"shouldUpdateRuntime(%d, %d, %t) = %t, want %t",
@@ -86,7 +87,8 @@ func TestShouldUpdateSerieRuntime(t *testing.T) {
 		{"42", 2, true, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := shouldUpdateSerieRuntime(tt.current, tt.next, tt.overwrite); got != tt.want {
 			t.Errorf(
 				"shouldUpdateSerieRuntime(%q, %d, %t) = %t, want %t",
@@ -122,14 +124,14 @@ func TestBuildCommaSeparated(t *testing.T) {
 }
 
 // TestExtrasConversion: the TMDB details become the saved cast (at most
-// database.MaxStoredCast) and related titles.
+// database.MaxStoredCast) and related titles, their images as full URLs.
 func TestExtrasConversion(t *testing.T) {
 	credits := &apiexternal_v2.Credits{}
-	for i := range database.MaxStoredCast + 3 {
+	for maxStoredCastIndex := range database.MaxStoredCast + 3 {
 		credits.Cast = append(
 			credits.Cast,
 			apiexternal_v2.CastMember{
-				ID:          i + 1,
+				ID:          maxStoredCastIndex + 1,
 				Name:        "Actor",
 				Character:   "Role",
 				ProfilePath: "/p.jpg",
@@ -140,7 +142,7 @@ func TestExtrasConversion(t *testing.T) {
 	if c := CastFrom(
 		credits,
 	); len(c) != database.MaxStoredCast || c[0].PersonID != 1 ||
-		c[0].Profile != "/p.jpg" {
+		c[0].Profile != "https://image.tmdb.org/t/p/original/p.jpg" {
 		t.Fatalf("cast: %d %+v", len(c), c[:1])
 	}
 
@@ -155,10 +157,12 @@ func TestExtrasConversion(t *testing.T) {
 				Title:       "2 Fast 2 Furious",
 				ReleaseDate: time.Date(2003, 6, 5, 0, 0, 0, 0, time.UTC),
 				VoteAverage: 6.4,
+				PosterPath:  "/r.jpg",
 			},
 		},
 	)
-	if len(r) != 1 || r[0].TMDB != 584 || r[0].Year != 2003 || r[0].Rating != 6.4 {
+	if len(r) != 1 || r[0].TMDB != 584 || r[0].Year != 2003 || r[0].Rating != 6.4 ||
+		r[0].Poster != "https://image.tmdb.org/t/p/original/r.jpg" {
 		t.Fatalf("related: %+v", r)
 	}
 
@@ -172,7 +176,8 @@ func TestExtrasConversion(t *testing.T) {
 
 // TestTmdbMovieDetails: a movie without an English overview (a German
 // production) gets the overview of the group's language; one with an
-// English overview, or a group in English, costs no second request.
+// English overview, or a group in English, costs no second request. The
+// poster and backdrop are stored as full URLs.
 func TestTmdbMovieDetails(t *testing.T) {
 	var requests []string
 
@@ -190,7 +195,7 @@ func TestTmdbMovieDetails(t *testing.T) {
 		case r.URL.Path == "/3/movie/1":
 			w.Write([]byte(`{"id":1,"title":"Terra X - Wilde Winterwelten","overview":""}`))
 		default:
-			w.Write([]byte(`{"id":2,"title":"Inception","overview":"A thief"}`))
+			w.Write([]byte(`{"id":2,"title":"Inception","overview":"A thief","poster_path":"/p.jpg","backdrop_path":"/b.jpg"}`))
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -216,6 +221,21 @@ func TestTmdbMovieDetails(t *testing.T) {
 
 	if d, _ := TmdbMovieDetails(ctx, 2, "de"); d.Overview != "A thief" || len(requests) != 1 {
 		t.Errorf("english overview: %q, requests %q", d.Overview, requests)
+	}
+
+	// The images are stored as full URLs, replacing relative paths of older
+	// imports even without overwrite; a full URL stays.
+	movie := database.Dbmovie{MoviedbID: 2, Poster: "/old.jpg"}
+	if err := movieGetTmdbMetadata(&movie, false, "de"); err != nil ||
+		movie.Poster != "https://image.tmdb.org/t/p/original/p.jpg" ||
+		movie.Backdrop != "https://image.tmdb.org/t/p/original/b.jpg" {
+		t.Errorf("images: %q %q, %v", movie.Poster, movie.Backdrop, err)
+	}
+
+	movie = database.Dbmovie{MoviedbID: 2, Poster: "https://example.org/own.jpg"}
+	if err := movieGetTmdbMetadata(&movie, false, "de"); err != nil ||
+		movie.Poster != "https://example.org/own.jpg" {
+		t.Errorf("full URL replaced: %q, %v", movie.Poster, err)
 	}
 }
 
@@ -276,18 +296,20 @@ func TestListedLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, q := range []string{
+	items := []string{
 		"INSERT INTO dbmovies (id, title) VALUES (1, 'a'), (2, 'b'), (3, 'c')",
 		"INSERT INTO movies (dbmovie_id, listname) VALUES (1, 'EN List'), (2, 'DE List'), (3, 'EN List'), (3, 'DE List')",
 		"INSERT INTO dbseries (id, seriename, thetvdb_id) VALUES (5, 's', 81189)",
 		"INSERT INTO series (dbserie_id, listname) VALUES (5, 'X List')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		typ  string
 		id   uint
 		tvdb int
@@ -300,8 +322,10 @@ func TestListedLanguage(t *testing.T) {
 		{"series", 5, 0, "de"},
 		{"series", 0, 81189, "de"},
 		{"series", 0, 999, ""},
-	} {
-		if got := ListedLanguage(tc.typ, tc.id, tc.tvdb); got != tc.want {
+	}
+	for tcIndex := range tcs {
+		tc := tcs[tcIndex]
+		if got := ListedLanguage(tc.typ, &tc.id, &tc.tvdb); got != tc.want {
 			t.Errorf("%s %d/%d: %q, want %q", tc.typ, tc.id, tc.tvdb, got, tc.want)
 		}
 	}

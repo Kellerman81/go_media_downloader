@@ -149,7 +149,9 @@ func InitCfg() {
 // first, per SQLite's recommendation, so the query planner statistics stay
 // fresh across restarts.
 func DBClose() {
-	if dbData != nil {
+	if dbData != nil && dbMySQL {
+		dbData.Close()
+	} else if dbData != nil {
 		_, _ = dbData.ExecContext(sqlCTX, "PRAGMA optimize")
 
 		// Fold the WAL into data.db and empty it, so data.db alone is the
@@ -179,9 +181,11 @@ func checkFile(fpath string) bool {
 // dataDBDSN is the connection string for data.db. The driver is
 // modernc.org/sqlite, which only understands _pragma/_time_format/_txlock
 // options - the previous mattn-style params (_fk, _mutex, rt, _cslike) were
-// silently ignored. Note: foreign_keys is intentionally NOT enabled because
-// the schema/code store 0 (not NULL) in optional reference columns, which
-// would fail FK enforcement; orphan cleanup is handled by CleanupOrphans.
+// silently ignored.
+//   - foreign_keys: deletes cascade (or set NULL) as the schema declares.
+//     Code still writes 0 for "no reference"; triggers of migration 73 turn
+//     it into NULL before the check. Migrations connect without it, so a
+//     table rebuild (create new, drop old) doesn't cascade into its children.
 //   - busy_timeout: wait instead of failing with SQLITE_BUSY when another
 //     connection (migrations, VACUUM INTO backups) holds the lock
 //   - journal_mode(wal): concurrent readers alongside a single writer
@@ -189,7 +193,7 @@ func checkFile(fpath string) bool {
 //   - journal_size_limit(64 MB): a checkpoint shrinks the -wal file back to
 //     this, instead of it keeping its largest size ever (it reached 900 MB)
 const dataDBDSN = "file:./databases/data.db?mode=rwc&_pragma=busy_timeout(10000)&_pragma=journal_mode(wal)&_pragma=synchronous(normal)" +
-	"&_pragma=journal_size_limit(67108864)"
+	"&_pragma=journal_size_limit(67108864)&_pragma=foreign_keys(1)"
 
 // imdbDBDSN is the connection string for imdb.db. No WAL here - the file is
 // swapped wholesale by ExchangeImdbDB and WAL sidecar files would complicate
@@ -200,6 +204,18 @@ const imdbDBDSN = "file:./databases/imdb.db?mode=rwc&_pragma=busy_timeout(10000)
 // It creates the file if it does not exist and sets database
 // connection parameters.
 func InitDB(dbloglevel string) error {
+	if mysqlSelected() {
+		db, err := openMySQL(config.GetSettingsGeneral().DatabaseDSN, 25)
+		if err != nil {
+			return fmt.Errorf("main database %s: %w", mysqlDSNRedacted(config.GetSettingsGeneral().DatabaseDSN), err)
+		}
+
+		dbData = db
+		SetDBLogLevel(strings.ToLower(dbloglevel))
+
+		return nil
+	}
+
 	if !checkFile("./databases/data.db") {
 		f, err := os.Create("./databases/data.db") // Create SQLite file
 		if err != nil {
@@ -252,12 +268,28 @@ func SetVersion(str string) {
 // OpenImdbdb opens a connection to the imdb.db SQLite database.
 // It creates the file if it does not exist.
 func OpenImdbdb() {
+	if mysqlSelected() {
+		dbImdb, _ = openMySQL(config.GetSettingsGeneral().ImdbDatabaseDSN, 10)
+		return
+	}
+
 	dbImdb, _ = sqlx.Open("sqlite", imdbDBDSN) // sqlite == modernc, sqlite3 = mattn
 }
 
 // InitImdbdb initializes a connection to the imdb.db SQLite database.
 // It creates the file if it does not exist.
 func InitImdbdb() error {
+	if mysqlSelected() {
+		db, err := openMySQL(config.GetSettingsGeneral().ImdbDatabaseDSN, 10)
+		if err != nil {
+			return fmt.Errorf("imdb database %s: %w", mysqlDSNRedacted(config.GetSettingsGeneral().ImdbDatabaseDSN), err)
+		}
+
+		dbImdb = db
+
+		return nil
+	}
+
 	if !checkFile("./databases/imdb.db") {
 		f, err := os.Create("./databases/imdb.db") // Create SQLite file
 		if err != nil {
@@ -300,10 +332,10 @@ func getqualityregexes(querystr, querycount string) []Qualities {
 		return nil
 	}
 
-	for idx := range q {
-		q[idx].StringsLower = strings.ToLower(q[idx].Strings)
-		q[idx].StringsLowerSplitted = strings.Split(q[idx].StringsLower, ",")
-		globalCache.setStaticRegexp(q[idx].Regex)
+	for queryIndex := range q {
+		q[queryIndex].StringsLower = strings.ToLower(q[queryIndex].Strings)
+		q[queryIndex].StringsLowerSplitted = strings.Split(q[queryIndex].StringsLower, ",")
+		globalCache.setStaticRegexp(q[queryIndex].Regex)
 	}
 
 	return q
@@ -359,30 +391,30 @@ func SetVars() {
 	globalCache.setStaticRegexp(strRegexSeriesTitle)
 	globalCache.setStaticRegexp(strRegexSeriesTitleDate)
 	config.RangeSettingsRegex(func(_ string, cfgregex *config.RegexConfig) {
-		for i := range cfgregex.Rejected {
-			globalCache.setStaticRegexp(cfgregex.Rejected[i])
+		for rejectedIndex := range cfgregex.Rejected {
+			globalCache.setStaticRegexp(cfgregex.Rejected[rejectedIndex])
 		}
 
-		for i := range cfgregex.Required {
-			globalCache.setStaticRegexp(cfgregex.Required[i])
+		for requiredIndex := range cfgregex.Required {
+			globalCache.setStaticRegexp(cfgregex.Required[requiredIndex])
 		}
 	})
 
 	// Calculate required capacity
-	for idx := range DBConnect.GetaudiosIn {
-		totalAudioCap += len(DBConnect.GetaudiosIn[idx].StringsLowerSplitted)
+	for getaudiosInIndex := range DBConnect.GetaudiosIn {
+		totalAudioCap += len(DBConnect.GetaudiosIn[getaudiosInIndex].StringsLowerSplitted)
 	}
 
-	for idx := range DBConnect.GetcodecsIn {
-		totalCodecCap += len(DBConnect.GetcodecsIn[idx].StringsLowerSplitted)
+	for getcodecsInIndex := range DBConnect.GetcodecsIn {
+		totalCodecCap += len(DBConnect.GetcodecsIn[getcodecsInIndex].StringsLowerSplitted)
 	}
 
-	for idx := range DBConnect.GetqualitiesIn {
-		totalQualityCap += len(DBConnect.GetqualitiesIn[idx].StringsLowerSplitted)
+	for getqualitiesInIndex := range DBConnect.GetqualitiesIn {
+		totalQualityCap += len(DBConnect.GetqualitiesIn[getqualitiesInIndex].StringsLowerSplitted)
 	}
 
-	for idx := range DBConnect.GetresolutionsIn {
-		totalResolutionCap += len(DBConnect.GetresolutionsIn[idx].StringsLowerSplitted)
+	for getresolutionsInIndex := range DBConnect.GetresolutionsIn {
+		totalResolutionCap += len(DBConnect.GetresolutionsIn[getresolutionsInIndex].StringsLowerSplitted)
 	}
 
 	DBConnect.AudioStrIn = make([]string, 0, totalAudioCap)
@@ -391,24 +423,24 @@ func SetVars() {
 	DBConnect.ResolutionStrIn = make([]string, 0, totalResolutionCap)
 
 	// Populate slices efficiently
-	for idx := range DBConnect.GetaudiosIn {
+	for getaudiosInIndex2 := range DBConnect.GetaudiosIn {
 		DBConnect.AudioStrIn = append(DBConnect.AudioStrIn,
-			DBConnect.GetaudiosIn[idx].StringsLowerSplitted...)
+			DBConnect.GetaudiosIn[getaudiosInIndex2].StringsLowerSplitted...)
 	}
 
-	for idx := range DBConnect.GetcodecsIn {
+	for getcodecsInIndex2 := range DBConnect.GetcodecsIn {
 		DBConnect.CodecStrIn = append(DBConnect.CodecStrIn,
-			DBConnect.GetcodecsIn[idx].StringsLowerSplitted...)
+			DBConnect.GetcodecsIn[getcodecsInIndex2].StringsLowerSplitted...)
 	}
 
-	for idx := range DBConnect.GetqualitiesIn {
+	for getqualitiesInIndex2 := range DBConnect.GetqualitiesIn {
 		DBConnect.QualityStrIn = append(DBConnect.QualityStrIn,
-			DBConnect.GetqualitiesIn[idx].StringsLowerSplitted...)
+			DBConnect.GetqualitiesIn[getqualitiesInIndex2].StringsLowerSplitted...)
 	}
 
-	for idx := range DBConnect.GetresolutionsIn {
+	for getresolutionsInIndex2 := range DBConnect.GetresolutionsIn {
 		DBConnect.ResolutionStrIn = append(DBConnect.ResolutionStrIn,
-			DBConnect.GetresolutionsIn[idx].StringsLowerSplitted...)
+			DBConnect.GetresolutionsIn[getresolutionsInIndex2].StringsLowerSplitted...)
 	}
 
 	// prepare SQL statements for the cache (not expiring)
@@ -846,8 +878,8 @@ func SetVars() {
 	globalCache.addStaticXStmt("update serie_episodes set missing = 0 where id = ?", false)
 	globalCache.addStaticXStmt("update serie_episodes set quality_reached = ? where id = ?", false)
 	globalCache.addStaticXStmt("update serie_episodes set quality_profile = ? where id = ?", false)
-	globalCache.addStaticXStmt("update Serie_episodes set quality_reached = 0 where id = ?", false)
-	globalCache.addStaticXStmt("update Serie_episodes set quality_reached = 1 where id = ?", false)
+	globalCache.addStaticXStmt("update serie_episodes set quality_reached = 0 where id = ?", false)
+	globalCache.addStaticXStmt("update serie_episodes set quality_reached = 1 where id = ?", false)
 	globalCache.addStaticXStmt("update serie_episodes set missing = 1 where id = ?", false)
 	globalCache.addStaticXStmt(
 		"Insert into serie_episodes (dbserie_id, serie_id, missing, quality_profile, dbserie_episode_id) values (?, ?, 1, ?, ?)",
@@ -1215,6 +1247,10 @@ func PopulateAllSlugs(force bool) {
 // read/write lock before performing the backup to ensure consistency. If an
 // error occurs during the backup, it is returned.
 func backupdb(backupPath *string) error {
+	if dbMySQL {
+		return errMySQLBackup
+	}
+
 	readWriteMu.Lock()
 	defer readWriteMu.Unlock()
 
@@ -1227,6 +1263,10 @@ func backupdb(backupPath *string) error {
 // connection.
 func Backup(backupPath *string, maxbackups int) error {
 	err := backupdb(backupPath)
+	if errors.Is(err, errMySQLBackup) {
+		return err
+	}
+
 	if err != nil {
 		logger.Logtype("error", 1).
 			Str("query", "VACUUM INTO ?").
@@ -1245,7 +1285,7 @@ func Backup(backupPath *string, maxbackups int) error {
 
 	files, err := os.ReadDir("./backup")
 	if err != nil {
-		return errors.New("can't read log file directory: " + err.Error())
+		return errors.New(logger.JoinStrings("can't read log file directory: ", err.Error()))
 	}
 
 	if len(files) == 0 {
@@ -1259,18 +1299,18 @@ func Backup(backupPath *string, maxbackups int) error {
 		t  time.Time
 	)
 
-	for idx := range files {
-		if files[idx].IsDir() {
+	for fileIndex := range files {
+		if files[fileIndex].IsDir() {
 			continue
 		}
 
-		if !logger.HasPrefixI(files[idx].Name(), "data.db.") {
+		if !logger.HasPrefixI(files[fileIndex].Name(), "data.db.") {
 			continue
 		}
 
-		t = timeFromName(files[idx].Name(), "data.db.")
+		t = timeFromName(files[fileIndex].Name(), "data.db.")
 		if !t.Equal(tu) {
-			backupFiles = append(backupFiles, backupInfo{timestamp: t, path: files[idx].Name()})
+			backupFiles = append(backupFiles, backupInfo{timestamp: t, path: files[fileIndex].Name()})
 			continue
 		}
 	}
@@ -1292,8 +1332,8 @@ func Backup(backupPath *string, maxbackups int) error {
 	})
 
 	a := backupFiles[maxbackups:]
-	for idx := range a {
-		os.Remove(filepath.Join("./backup", a[idx].path))
+	for elementIndex := range a {
+		os.Remove(filepath.Join("./backup", a[elementIndex].path))
 	}
 
 	return nil
@@ -1302,6 +1342,22 @@ func Backup(backupPath *string, maxbackups int) error {
 // UpgradeDB initializes the database schema and upgrades to the latest version.
 // It returns an error if migration fails.
 func UpgradeDB() error {
+	if mysqlSelected() {
+		v, err := migrateMySQL(config.GetSettingsGeneral().DatabaseDSN, "./schema/mysqldb")
+		if err != nil {
+			return fmt.Errorf("main database %s: %w", mysqlDSNRedacted(config.GetSettingsGeneral().DatabaseDSN), err)
+		}
+
+		DBVersion = strconv.FormatUint(uint64(v), 10)
+
+		return nil
+	}
+
+	// A fresh install may not have the folder yet.
+	if err := os.MkdirAll("./databases", 0o755); err != nil {
+		return err
+	}
+
 	m, err := migrate.New(
 		"file://./schema/db",
 		"sqlite://./databases/data.db?_pragma=busy_timeout(10000)",
@@ -1339,6 +1395,11 @@ func UpgradeDB() error {
 // genuinely numeric in the schema are listed here — text columns such as
 // dbseries.runtime/rating must NOT be cast or their values would be destroyed.
 func NormalizeNumericColumns() {
+	// MySQL's columns are typed: nothing to repair.
+	if dbMySQL {
+		return
+	}
+
 	type tableFix struct {
 		table    string
 		intCols  []string
@@ -1431,13 +1492,13 @@ func populateTableSlugs(tableName, nameColumn string, force bool) {
 	// One transaction for all updates - per-statement implicit transactions
 	// pay a full fsync each, which dominates on large tables.
 	_ = ExecNTx(func(exec func(querystring string, args ...any) error) error {
-		for idx := range records {
-			slug := logger.StringToSlugCached(records[idx].Str1)
-			if slug == "" || (!force && slug == records[idx].Str2) {
+		for recordIndex := range records {
+			slug := logger.StringToSlugCached(records[recordIndex].Str1)
+			if slug == "" || (!force && slug == records[recordIndex].Str2) {
 				continue
 			}
 
-			if exec(updateQuery, &slug, &records[idx].Num) == nil {
+			if exec(updateQuery, &slug, &records[recordIndex].Num) == nil {
 				count++
 			}
 		}
@@ -1457,6 +1518,14 @@ func populateTableSlugs(tableName, nameColumn string, force bool) {
 // a database migration manager, pointing it to the migration scripts. It then
 // runs the Up() method to apply any necessary changes. Any errors are printed.
 func UpgradeIMDB() {
+	if mysqlSelected() {
+		if _, err := migrateMySQL(config.GetSettingsGeneral().ImdbDatabaseDSN, "./schema/mysqlimdbdb"); err != nil {
+			logger.Logtype("error", 1).Err(err).Msg("migration failed")
+		}
+
+		return
+	}
+
 	m, err := migrate.New(
 		"file://./schema/imdbdb",
 		"sqlite://./databases/imdb.db?_pragma=busy_timeout(10000)",
@@ -1550,9 +1619,9 @@ func GetMediaListIDGetListname(cfgp *config.MediaTypeConfig, mediaid *uint) int 
 // GetDBStaticTwoStringIdx1 returns the index of the DbstaticTwoString element
 // with Str1 equal to v, or -1 if not found.
 func GetDBStaticTwoStringIdx1(tbl []DbstaticTwoString, v string) int {
-	for idx := range tbl {
-		if tbl[idx].Str1 == v || strings.EqualFold(tbl[idx].Str1, v) {
-			return idx
+	for tblIndex := range tbl {
+		if tbl[tblIndex].Str1 == v || strings.EqualFold(tbl[tblIndex].Str1, v) {
+			return tblIndex
 		}
 	}
 
@@ -1562,9 +1631,9 @@ func GetDBStaticTwoStringIdx1(tbl []DbstaticTwoString, v string) int {
 // GetDBStaticOneStringOneIntIdx searches tbl for an element where Str equals v, and returns
 // the index of that element, or -1 if not found.
 func GetDBStaticOneStringOneIntIdx(tbl []DbstaticOneStringOneUInt, v string) int {
-	for idx := range tbl {
-		if tbl[idx].Str == v || strings.EqualFold(tbl[idx].Str, v) {
-			return idx
+	for tblIndex := range tbl {
+		if tbl[tblIndex].Str == v || strings.EqualFold(tbl[tblIndex].Str, v) {
+			return tblIndex
 		}
 	}
 
@@ -1606,8 +1675,8 @@ func GetSettingTemplatesFor(key string) map[string][]string {
 
 	options = append(options, "")
 
-	for idx := range qualities {
-		options = append(options, qualities[idx].Name)
+	for qualityIndex := range qualities {
+		options = append(options, qualities[qualityIndex].Name)
 	}
 
 	return map[string][]string{"options": options}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 //
@@ -225,13 +226,13 @@ type grWork struct {
 func convertSearchResults(works []grWorkResult) []apiexternal_v2.BookSearchResult {
 	results := make([]apiexternal_v2.BookSearchResult, 0, len(works))
 
-	for i := range works {
+	for workIndex := range works {
 		result := apiexternal_v2.BookSearchResult{
-			ID:           strconv.Itoa(works[i].BestBook.ID),
-			Title:        works[i].BestBook.Title,
-			Authors:      []string{works[i].BestBook.Author.Name},
-			CoverURL:     works[i].BestBook.ImageURL,
-			PublishYear:  works[i].OriginalPublishYear,
+			ID:           strconv.Itoa(works[workIndex].BestBook.ID),
+			Title:        works[workIndex].BestBook.Title,
+			Authors:      []string{works[workIndex].BestBook.Author.Name},
+			CoverURL:     works[workIndex].BestBook.ImageURL,
+			PublishYear:  works[workIndex].OriginalPublishYear,
 			ProviderType: apiexternal_v2.ProviderGoodreads,
 		}
 
@@ -267,8 +268,8 @@ func convertBookToDetails(book *grBook) *apiexternal_v2.BookDetails {
 	// Authors
 	if len(book.Authors.Author) > 0 {
 		authors := make([]string, 0, len(book.Authors.Author))
-		for i := range book.Authors.Author {
-			authors = append(authors, book.Authors.Author[i].Name)
+		for authorIndex := range book.Authors.Author {
+			authors = append(authors, book.Authors.Author[authorIndex].Name)
 		}
 
 		details.Authors = authors
@@ -339,14 +340,14 @@ func convertAuthorToDetails(author *grAuthorFull) *apiexternal_v2.AuthorDetails 
 func convertAuthorBooksToResults(books []grBookItem) []apiexternal_v2.BookSearchResult {
 	results := make([]apiexternal_v2.BookSearchResult, 0, len(books))
 
-	for i := range books {
+	for bookIndex := range books {
 		result := apiexternal_v2.BookSearchResult{
-			ID:           strconv.Itoa(books[i].ID),
-			Title:        books[i].Title,
-			ISBN10:       books[i].ISBN,
-			ISBN13:       books[i].ISBN13,
-			CoverURL:     books[i].ImageURL,
-			PublishYear:  books[i].PublicationYear,
+			ID:           strconv.Itoa(books[bookIndex].ID),
+			Title:        books[bookIndex].Title,
+			ISBN10:       books[bookIndex].ISBN,
+			ISBN13:       books[bookIndex].ISBN13,
+			CoverURL:     books[bookIndex].ImageURL,
+			PublishYear:  books[bookIndex].PublicationYear,
 			ProviderType: apiexternal_v2.ProviderGoodreads,
 		}
 
@@ -368,16 +369,16 @@ func convertSeriesToDetails(series *grSeriesFull) *apiexternal_v2.BookSeriesDeta
 	// Convert series works to book results
 	if len(series.SeriesWorks.SeriesWork) > 0 {
 		books := make([]apiexternal_v2.BookSearchResult, 0, len(series.SeriesWorks.SeriesWork))
-		for i := range series.SeriesWorks.SeriesWork {
+		for seriesWorkIndex := range series.SeriesWorks.SeriesWork {
 			book := apiexternal_v2.BookSearchResult{
-				ID:    strconv.Itoa(series.SeriesWorks.SeriesWork[i].Work.BestBook.ID),
-				Title: series.SeriesWorks.SeriesWork[i].Work.BestBook.Title,
+				ID:    strconv.Itoa(series.SeriesWorks.SeriesWork[seriesWorkIndex].Work.BestBook.ID),
+				Title: series.SeriesWorks.SeriesWork[seriesWorkIndex].Work.BestBook.Title,
 				Authors: []string{
-					series.SeriesWorks.SeriesWork[i].Work.BestBook.Author.Name,
+					series.SeriesWorks.SeriesWork[seriesWorkIndex].Work.BestBook.Author.Name,
 				},
-				CoverURL:       series.SeriesWorks.SeriesWork[i].Work.BestBook.ImageURL,
+				CoverURL:       series.SeriesWorks.SeriesWork[seriesWorkIndex].Work.BestBook.ImageURL,
 				SeriesName:     series.Title,
-				SeriesPosition: series.SeriesWorks.SeriesWork[i].UserPosition,
+				SeriesPosition: series.SeriesWorks.SeriesWork[seriesWorkIndex].UserPosition,
 				ProviderType:   apiexternal_v2.ProviderGoodreads,
 			}
 
@@ -409,7 +410,7 @@ func stripHTMLTags(s string) string {
 			break
 		}
 
-		result = result[:start] + result[start+end+1:]
+		result = logger.JoinStrings(result[:start], result[start+end+1:])
 	}
 
 	return strings.TrimSpace(result)
@@ -429,8 +430,8 @@ func parseGRDate(dateStr string) time.Time {
 		"2006",
 	}
 
-	for i := range layouts {
-		if t, err := time.Parse(layouts[i], dateStr); err == nil {
+	for layoutIndex := range layouts {
+		if t, err := time.Parse(layouts[layoutIndex], dateStr); err == nil {
 			return t
 		}
 	}

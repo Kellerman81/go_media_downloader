@@ -13,9 +13,44 @@ import (
 )
 
 var (
-	commonVideoExtensions = configChoices(".mkv", ".mp4", ".avi", ".m4v", ".mov", ".wmv", ".webm", ".mpg", ".mpeg", ".ts", ".m2ts")
-	commonOtherExtensions = configChoices(".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx", ".nfo", ".jpg", ".jpeg", ".png")
-	commonAudioExtensions = configChoices(".flac", ".mp3", ".m4a", ".m4b", ".aac", ".ogg", ".opus", ".wav", ".alac", ".aiff", ".wma")
+	commonVideoExtensions = configChoices(
+		".mkv",
+		".mp4",
+		".avi",
+		".m4v",
+		".mov",
+		".wmv",
+		".webm",
+		".mpg",
+		".mpeg",
+		".ts",
+		".m2ts",
+	)
+	commonOtherExtensions = configChoices(
+		".srt",
+		".ass",
+		".ssa",
+		".vtt",
+		".sub",
+		".idx",
+		".nfo",
+		".jpg",
+		".jpeg",
+		".png",
+	)
+	commonAudioExtensions = configChoices(
+		".flac",
+		".mp3",
+		".m4a",
+		".m4b",
+		".aac",
+		".ogg",
+		".opus",
+		".wav",
+		".alac",
+		".aiff",
+		".wma",
+	)
 	commonBookExtensions  = configChoices(".epub", ".pdf", ".mobi", ".azw", ".azw3", ".fb2", ".txt")
 	commonComicExtensions = configChoices(".cbz", ".cbr", ".cb7", ".pdf", ".epub")
 )
@@ -24,7 +59,7 @@ var (
 func renderPathsForm(idx int, configv *config.PathsConfig, csrfToken string) gomponents.Node {
 	comments := logger.GetFieldComments(configv)
 	displayNames := logger.GetFieldDisplayNames(configv)
-	group := "paths_" + strconv.Itoa(idx)
+	group := logger.JoinStrings("paths_", strconv.Itoa(idx))
 
 	return renderOptimizedArrayItemForm("paths", configv.Name, "Path", configv,
 		renderPathsConfigSections(configv, group, comments, displayNames, csrfToken))
@@ -40,14 +75,13 @@ func renderPathsConfigSections(
 ) gomponents.Node {
 	// Sanitize name for use in HTML ID (replace spaces and special characters)
 	sanitizedName := strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")
-	accordionId := "pathsConfigAccordion-" + sanitizedName
+	accordionId := logger.JoinStrings("pathsConfigAccordion-", sanitizedName)
 
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
-
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", "basic-paths-"+sanitizedName, true,
+		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-paths-", sanitizedName), true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
@@ -55,14 +89,13 @@ func renderPathsConfigSections(
 				{
 					Name:    "",
 					Type:    "custom",
-					Value:   renderPathCheckControl(csrfToken, group+"_Path"),
+					Value:   renderPathCheckControl(csrfToken, logger.JoinStrings(group, "_Path")),
 					Options: nil,
 				},
 				{Name: "Upgrade", Type: "checkbox", Value: configv.Upgrade, Options: nil},
 			}, group, comments, displayNames, accordionId),
-
 		// File Extensions
-		renderConfigGroupWithParent("File Extensions", "extensions-paths-"+sanitizedName, false,
+		renderConfigGroupWithParent("File Extensions", logger.JoinStrings("extensions-paths-", sanitizedName), false,
 			[]FormFieldDefinition{
 				{
 					Name:    "AllowedVideoExtensions",
@@ -126,42 +159,46 @@ func renderPathsConfigSections(
 				},
 				{Name: "Blocked", Type: "array", Value: configv.Blocked, Options: nil},
 			}, group, comments, displayNames, accordionId),
-
 		// Import folders: what is imported and what is cleaned up.
 		renderConfigGroupWithParent(
 			"Import Filters and Cleanup",
-			"filtering-paths-"+sanitizedName,
+			logger.JoinStrings("filtering-paths-", sanitizedName),
 			false,
 			[]FormFieldDefinition{
 				{Name: "MinVideoSize", Type: "number", Value: configv.MinVideoSize, Options: nil},
 				{Name: "CleanupsizeMB", Type: "number", Value: configv.CleanupsizeMB, Options: nil},
 				{Name: "Disallowed", Type: "array", Value: configv.Disallowed, Options: nil},
-				{Name: "DeleteDisallowed", Type: "checkbox", Value: configv.DeleteDisallowed, Options: nil},
+				{
+					Name:    "DeleteDisallowed",
+					Type:    "checkbox",
+					Value:   configv.DeleteDisallowed,
+					Options: nil,
+				},
 			},
 			group,
 			comments,
 			displayNames,
 			accordionId,
 		),
-
 		// Release sizes of the searches, free space before a download.
 		renderConfigGroupWithParent(
 			"Release Sizes and Free Space",
-			"sizes-paths-"+sanitizedName,
+			logger.JoinStrings("sizes-paths-", sanitizedName),
 			false,
 			[]FormFieldDefinition{
 				{Name: "MinSize", Type: "number", Value: configv.MinSize, Options: nil},
 				{Name: "MaxSize", Type: "number", Value: configv.MaxSize, Options: nil},
 				{Name: "MinFreeSpaceGB", Type: "number", Value: configv.MinFreeSpaceGB},
+				{Name: "StorageLowSpacePercent", Type: "number", Value: configv.StorageLowSpacePercent},
+				{Name: "StorageCriticalSpacePercent", Type: "number", Value: configv.StorageCriticalSpacePercent},
 			},
 			group,
 			comments,
 			displayNames,
 			accordionId,
 		),
-
 		// Scanning Settings
-		renderConfigGroupWithParent("Search Wait Days", "scanning-paths-"+sanitizedName, false,
+		renderConfigGroupWithParent("Search Wait Days", logger.JoinStrings("scanning-paths-", sanitizedName), false,
 			[]FormFieldDefinition{
 				{
 					Name:    "UpgradeScanInterval",
@@ -182,9 +219,11 @@ func renderPathsConfigSections(
 					Options: nil,
 				},
 			}, group, comments, displayNames, accordionId),
-
 		// Quality Control
-		renderConfigGroupWithParent("Quality Control and Languages", "quality-paths-"+sanitizedName, false,
+		renderConfigGroupWithParent(
+			"Quality Control and Languages",
+			logger.JoinStrings("quality-paths-", sanitizedName),
+			false,
 			[]FormFieldDefinition{
 				{Name: "CheckRuntime", Type: "checkbox", Value: configv.CheckRuntime, Options: nil},
 				{
@@ -205,7 +244,12 @@ func renderPathsConfigSections(
 					Value:   configv.DeleteWrongLanguage,
 					Options: nil,
 				},
-				{Name: "AllowedLanguages", Type: "array", Value: configv.AllowedLanguages, Options: nil},
+				{
+					Name:    "AllowedLanguages",
+					Type:    "array",
+					Value:   configv.AllowedLanguages,
+					Options: nil,
+				},
 				{
 					Name:    "DetectAudioLanguage",
 					Type:    "checkbox",
@@ -220,10 +264,14 @@ func renderPathsConfigSections(
 						map[string][]string{"options": audioLanguageSources},
 					),
 				},
-			}, group, comments, displayNames, accordionId),
-
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// File Organization
-		renderConfigGroupWithParent("File Organization", "organization-paths-"+sanitizedName, false,
+		renderConfigGroupWithParent("File Organization", logger.JoinStrings("organization-paths-", sanitizedName), false,
 			[]FormFieldDefinition{
 				{Name: "Replacelower", Type: "checkbox", Value: configv.Replacelower, Options: nil},
 				{Name: "Usepresort", Type: "checkbox", Value: configv.Usepresort, Options: nil},
@@ -241,12 +289,16 @@ func renderPathsConfigSections(
 					Options: nil,
 				},
 			}, group, comments, displayNames, accordionId),
-
 		// File Permissions
-		renderConfigGroupWithParent("File Permissions", "permissions-paths-"+sanitizedName, false,
+		renderConfigGroupWithParent("File Permissions", logger.JoinStrings("permissions-paths-", sanitizedName), false,
 			[]FormFieldDefinition{
 				{Name: "SetChmod", Type: "permissions", Value: configv.SetChmod, Options: nil},
-				{Name: "SetChmodFolder", Type: "permissions", Value: configv.SetChmodFolder, Options: nil},
+				{
+					Name:    "SetChmodFolder",
+					Type:    "permissions",
+					Value:   configv.SetChmodFolder,
+					Options: nil,
+				},
 			}, group, comments, displayNames, accordionId),
 	)
 }
@@ -289,16 +341,21 @@ func pathRoleBadges(name string) gomponents.Node {
 
 	uses := config.TemplateUses("path", name)
 	badges := make([]gomponents.Node, 0, len(roles))
-	for _, r := range roles {
+
+	for roleIndex := range roles {
+		r := roles[roleIndex]
 		var owners []string
-		for _, u := range uses {
+
+		for useIndex := range uses {
+			u := uses[useIndex]
 			if u.Field == r.field && !slices.Contains(owners, u.String()) {
 				owners = append(owners, u.String())
 			}
 		}
+
 		if len(owners) > 0 {
-			badges = append(badges, html.Span(html.Class("badge fw-normal ms-2 "+r.class),
-				html.Title(r.field+": "+strings.Join(owners, ", ")), gomponents.Text(r.label)))
+			badges = append(badges, html.Span(html.Class(logger.JoinStrings("badge fw-normal ms-2 ", r.class)),
+				html.Title(logger.JoinStrings(r.field, ": ", logger.JoinStringsSep(owners, ", "))), gomponents.Text(r.label)))
 		}
 	}
 
@@ -318,21 +375,40 @@ func renderPermissionInput(name, value string) gomponents.Node {
 		{"0664", "0775", "Owner and group can write, everyone can read"},
 		{"0666", "0777", "Everyone can write"},
 	}
-	for _, preset := range presets {
+
+	for presetIndex := range presets {
+		preset := presets[presetIndex]
 		mode := preset.file
 		if strings.HasSuffix(name, "_SetChmodFolder") {
 			mode = preset.folder
 		}
 
-		options = append(options, html.Option(html.Value(mode), gomponents.Text(t(preset.label)+" ("+mode+")")))
+		options = append(
+			options,
+			html.Option(html.Value(mode), gomponents.Text(logger.JoinStrings(t(preset.label), " (", mode, ")"))),
+		)
 	}
 
 	return html.Div(html.Class("input-group"),
-		html.Input(html.Class("form-control font-monospace"), html.Type("text"),
-			html.ID(name), html.Name(name), html.Value(value), gomponents.Attr("pattern", "[0-7]{3,4}"),
-			gomponents.Attr("inputmode", "numeric")),
-		html.Select(html.Class("form-select"), gomponents.Attr("aria-label", "Permission presets"),
-			gomponents.Attr("onchange", "if(this.selectedIndex){this.previousElementSibling.value=this.value;this.selectedIndex=0}"),
-			gomponents.Group(options)),
+		html.Input(
+			html.Class("form-control font-monospace"),
+			html.Type("text"),
+			html.ID(
+				name,
+			),
+			html.Name(name),
+			html.Value(value),
+			gomponents.Attr("pattern", "[0-7]{3,4}"),
+			gomponents.Attr("inputmode", "numeric"),
+		),
+		html.Select(
+			html.Class("form-select"),
+			gomponents.Attr("aria-label", "Permission presets"),
+			gomponents.Attr(
+				"onchange",
+				"if(this.selectedIndex){this.previousElementSibling.value=this.value;this.selectedIndex=0}",
+			),
+			gomponents.Group(options),
+		),
 	)
 }

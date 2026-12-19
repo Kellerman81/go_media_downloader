@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -17,17 +18,6 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/api"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/acoustid"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/audible"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/audnex"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/deezer"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/discogs"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/goodreads"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/itunes"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/lastfm"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/musicbrainz"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/openlibrary"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/theaudiodb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/importfeed"
@@ -119,15 +109,6 @@ var (
 	githash    string
 )
 
-// orDefault returns v, or def when v is 0 (setting left unset).
-func orDefault(v, def int) int {
-	if v == 0 {
-		return def
-	}
-
-	return v
-}
-
 func initproviders() {
 	clientManager := apiexternal_v2.NewClientManager()
 
@@ -146,120 +127,7 @@ func initproviders() {
 	providers.RegisterNotificationProviders()
 	providers.RegisterDownloadClients()
 
-	// Register book/audiobook/music metadata providers
-	general := config.GetSettingsGeneral()
-
-	// Initialize OpenLibrary provider (free, no API key required)
-	if provider := openlibrary.NewProviderWithConfig(base.ClientConfig{
-		Timeout:          30 * time.Second,
-		RateLimitCalls:   orDefault(general.OpenLibraryLimiterCalls, 100),
-		RateLimitSeconds: orDefault(int(general.OpenLibraryLimiterSeconds), 60),
-		UserAgent:        general.UserAgent,
-	}); provider != nil {
-		providers.SetOpenLibrary(provider)
-		logger.Logtype(logger.StatusDebug, 0).Msg("Registered OpenLibrary provider")
-	}
-
-	// Initialize Goodreads provider if API key is configured
-	if apiKey := general.GoodreadsAPIKey; apiKey != "" {
-		if provider := goodreads.NewProvider(apiKey); provider != nil {
-			providers.SetGoodreads(provider)
-			logger.Logtype(logger.StatusDebug, 0).Msg("Registered Goodreads provider")
-		}
-	}
-
-	// Initialize music metadata providers according to the priority list.
-	// GetMusicMetaSourcePriority returns all providers when the list is empty (backwards-compatible).
-	for _, source := range config.GetMusicMetaSourcePriority() {
-		switch source {
-		case "musicbrainz":
-			if provider := musicbrainz.NewProviderWithConfig(base.ClientConfig{
-				Timeout:          30 * time.Second,
-				RateLimitCalls:   orDefault(general.MusicBrainzLimiterCalls, 1),
-				RateLimitSeconds: orDefault(int(general.MusicBrainzLimiterSeconds), 1),
-				UserAgent:        general.UserAgent,
-			}); provider != nil {
-				providers.SetMusicBrainz(provider)
-				logger.Logtype(logger.StatusDebug, 0).Msg("Registered MusicBrainz provider")
-			}
-
-		case "acoustid":
-			// API key already validated by GetMusicMetaSourcePriority.
-			if provider := acoustid.NewProviderWithConfig(base.ClientConfig{
-				Timeout:          15 * time.Second,
-				RateLimitCalls:   orDefault(general.AcoustIDLimiterCalls, 3),
-				RateLimitSeconds: orDefault(int(general.AcoustIDLimiterSeconds), 1),
-				UserAgent:        general.UserAgent,
-			}, general.AcoustIDAPIKey); provider != nil {
-				providers.SetAcoustID(provider)
-				logger.Logtype(logger.StatusDebug, 0).Msg("Registered AcoustID provider")
-			}
-
-		case "lastfm":
-			// API key already validated by GetMusicMetaSourcePriority.
-			if provider := lastfm.NewProvider(); provider != nil {
-				providers.SetLastFM(provider)
-				logger.Logtype(logger.StatusDebug, 0).Msg("Registered Last.fm provider")
-			}
-
-		case "discogs":
-			var dProvider *discogs.Provider
-
-			if general.DiscogsToken != "" {
-				dProvider = discogs.NewProviderWithToken(general.DiscogsToken)
-			} else {
-				dProvider = discogs.NewProvider()
-			}
-
-			if dProvider != nil {
-				providers.SetDiscogs(dProvider)
-				logger.Logtype(logger.StatusDebug, 0).Msg("Registered Discogs provider")
-			}
-
-		case "deezer":
-			if dzProvider := deezer.NewProvider(); dzProvider != nil {
-				providers.SetDeezer(dzProvider)
-				logger.Logtype(logger.StatusDebug, 0).Msg("Registered Deezer provider")
-			}
-
-		case "theaudiodb":
-			if tadbProvider := theaudiodb.NewProvider(); tadbProvider != nil {
-				providers.SetTheAudioDB(tadbProvider)
-				logger.Logtype(logger.StatusDebug, 0).Msg("Registered TheAudioDB provider")
-			}
-
-		case "itunes":
-			if itProvider := itunes.NewProvider(); itProvider != nil {
-				providers.SetITunes(itProvider)
-				logger.Logtype(logger.StatusDebug, 0).Msg("Registered iTunes provider")
-			}
-		}
-	}
-
-	// Initialize Audnex provider (region-agnostic, provides chapter data)
-	if provider := audnex.NewProviderWithConfig(base.ClientConfig{
-		Timeout:          30 * time.Second,
-		RateLimitCalls:   orDefault(general.AudnexLimiterCalls, 10),
-		RateLimitSeconds: orDefault(int(general.AudnexLimiterSeconds), 1),
-		UserAgent:        general.UserAgent,
-	}); provider != nil {
-		providers.SetAudnex(provider)
-		logger.Logtype(logger.StatusDebug, 0).Msg("Registered Audnex provider")
-	}
-
-	// Initialize Audible provider for US region (default)
-	// Region-specific providers will be created on-demand based on media type configs
-	if provider := audible.NewProviderWithConfig(base.ClientConfig{
-		Timeout:          30 * time.Second,
-		RateLimitCalls:   orDefault(general.AudibleLimiterCalls, 1),
-		RateLimitSeconds: orDefault(int(general.AudibleLimiterSeconds), 2),
-		UserAgent:        general.UserAgent,
-	}, audible.RegionUS); provider != nil {
-		providers.SetAudible("us", provider)
-		logger.Logtype(logger.StatusDebug, 0).
-			Str("region", "us").
-			Msg("Registered Audible provider (default US region)")
-	}
+	providers.RegisterBookMusicProviders()
 }
 
 // main initializes and starts the Go Media Downloader application server.
@@ -269,8 +137,9 @@ func initproviders() {
 // flags. runCleanup is true when --cleanup-duplicates is present; apply is true
 // when --apply is also present (otherwise it is a dry run).
 func cleanupDuplicatesArgs() (runCleanup, apply bool) {
-	for _, a := range os.Args[1:] {
-		switch a {
+	args := os.Args[1:]
+	for argumentIndex := range args {
+		switch args[argumentIndex] {
 		case "--cleanup-duplicates", "-cleanup-duplicates":
 			runCleanup = true
 		case "--apply", "-apply":
@@ -279,6 +148,23 @@ func cleanupDuplicatesArgs() (runCleanup, apply bool) {
 	}
 
 	return runCleanup, apply
+}
+
+// argValue reports whether one of names is on the command line, and the
+// argument after it unless that is another flag.
+func argValue(names ...string) (string, bool) {
+	args := os.Args[1:]
+	for i := range args {
+		if slices.Contains(names, args[i]) {
+			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				return args[i+1], true
+			}
+
+			return "", true
+		}
+	}
+
+	return "", false
 }
 
 // startConfigWatcher watches the config file's directory and reloads the
@@ -329,6 +215,7 @@ func startConfigWatcher() (*fsnotify.Watcher, error) {
 					scheduler.Reload()
 					providers.ReloadClientProviders()
 					providers.RegisterNotificationProviders()
+					providers.ReloadGeneralProviders()
 				}
 			}
 		}
@@ -359,6 +246,8 @@ func main() {
 				err,
 			)
 		} else {
+			config.FileWatcherActive.Store(true)
+
 			defer watcher.Close()
 		}
 	}
@@ -400,8 +289,9 @@ func main() {
 			Str("mock", mock).
 			Msg("Test mode: every outgoing request goes to the mock server (" + base.MockServerEnv + ")")
 	}
-	logger.Logtype("info", 0).Msg("Version: " + version + " " + githash)
-	logger.Logtype("info", 0).Msg("Build Date: " + buildstamp)
+
+	logger.Logtype("info", 0).Msg(logger.JoinStrings("Version: ", version, " ", githash))
+	logger.Logtype("info", 0).Msg(logger.JoinStrings("Build Date: ", buildstamp))
 	api.SetBuildInfo(version, githash, buildstamp)
 	logger.Logtype("info", 0).Msg("Programmer: kellerman81")
 
@@ -481,6 +371,29 @@ func main() {
 		os.Exit(0)
 	}
 
+	// An admin locked out of its second factor (phone lost, no recovery
+	// code left): --reset-admin-2fa [name] removes it (no name: the
+	// built-in admin) and exits.
+	if name, ok := argValue("--reset-admin-2fa", "-reset-admin-2fa"); ok {
+		id := database.SystemAdminID()
+		if name != "" {
+			id = 0
+			if u, err := database.GetUserByName(&name); err == nil {
+				id = u.ID
+			}
+		}
+
+		if id == 0 || database.DeleteUserTwoFactor(&id) != nil {
+			logger.Logtype("error", 0).Str("user", name).Msg("reset of the two-factor login failed: no such account")
+			database.DBClose()
+			os.Exit(1)
+		}
+
+		logger.Logtype("info", 0).Str("user", name).Msg("two-factor login removed: the account signs in with the password alone")
+		database.DBClose()
+		os.Exit(0)
+	}
+
 	logger.Logtype("info", 0).Msg("Load DB Cutoff")
 	parser.GenerateCutoffPriorities()
 
@@ -534,6 +447,7 @@ func main() {
 	if err := router.SetTrustedProxies(api.TrustedProxies); err != nil {
 		logger.Logtype("error", 0).Err(err).Msg("trusted proxies")
 	}
+
 	// Recovery must come first so a panic in any handler is turned into a 500
 	// response instead of crashing the connection (which surfaces as a 502 behind
 	// a reverse proxy).
@@ -611,7 +525,7 @@ func main() {
 	logger.Logtype("info", 1).Str("port", general.WebPort).Msg("Starting API Webserver on port")
 
 	server := http.Server{
-		Addr:              ":" + general.WebPort,
+		Addr:              logger.JoinStrings(":", general.WebPort),
 		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
 		MaxHeaderBytes:    20 << 20,
@@ -637,16 +551,20 @@ func main() {
 
 	logger.Logtype("info", 1).Str("port", general.WebPort).Msg("Started API Webserver on port ")
 
-	webPassword := general.WebAPIKey
-	if webPassword == "" {
-		webPassword = api.DefaultPassword
+	//nolint:forbidigo // user-facing startup hints, easy to spot next to the JSON logs
+	if link := api.StartFirstRun(general.WebPort); link != "" {
+		fmt.Printf(
+			"First run: open this one-time link to sign in and start the Setup Wizard (it shows the generated admin password):\n  %s\n",
+			link,
+		)
+	} else if database.HasAdminAccount() {
+		fmt.Printf("Web UI: http://localhost:%s/admin (your admin account; forgotten password: /login/admin-reset with the webapikey)\n", general.WebPort)
+	} else {
+		fmt.Printf(
+			"Web UI: http://localhost:%s/admin (user '%s', password: webapikey in config.toml, until you create an admin account)\n",
+			general.WebPort, api.DefaultUsername,
+		)
 	}
-
-	//nolint:forbidigo // user-facing startup hint, easy to spot next to the JSON logs
-	fmt.Printf(
-		"Web UI: http://localhost:%s/admin (user '%s', password '%s')\n",
-		general.WebPort, api.DefaultUsername, webPassword,
-	)
 
 	exitCode := 0
 

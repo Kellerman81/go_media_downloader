@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
 	"maragu.dev/gomponents/html"
@@ -79,7 +80,7 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 									),
 									html.Code(
 										html.Class("text-muted"),
-										gomponents.Text(token.AccessToken[:20]+"..."),
+										gomponents.Text(logger.JoinStrings(token.AccessToken[:20], "...")),
 									),
 								),
 								html.Li(

@@ -151,7 +151,7 @@ func TestDLNA(t *testing.T) {
 	}
 
 	if _, err := database.AddPlaylistItems(
-		"admin",
+		new("admin"),
 		&pl.ID,
 		[]database.PlaylistItem{{Kind: "series", EntryID: 1, Title: "Show"}},
 	); err != nil {

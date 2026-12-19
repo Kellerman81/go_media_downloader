@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 var errMissingServer = errors.New("jellyfin server URL, API key, and username are required")
@@ -18,6 +20,27 @@ var errMissingServer = errors.New("jellyfin server URL, API key, and username ar
 // given per call, since every list config may point at another one.
 type Provider struct {
 	*base.BaseClient
+}
+
+// request sends the API key as a header: Jellyfin 12 no longer reads
+// api_key from the query. Jellyfin reads Authorization, Emby (also older
+// versions) X-Emby-Token.
+func (p *Provider) request(
+	ctx context.Context,
+	method, endpoint, apiKey string,
+	body io.Reader,
+	target any,
+	headers map[string]string,
+) error {
+	h := map[string]string{
+		"Authorization": logger.JoinStrings(`MediaBrowser Token="`, apiKey, `"`),
+		"X-Emby-Token":  apiKey,
+	}
+	for k, v := range headers {
+		h[k] = v
+	}
+
+	return p.MakeRequestWithHeaders(ctx, method, endpoint, body, target, nil, h)
 }
 
 // NewProviderWithConfig creates a Jellyfin provider.
@@ -91,7 +114,6 @@ func (p *Provider) GetWatchlist(
 	}
 
 	params := url.Values{}
-	params.Set("api_key", apiKey)
 	params.Set("IsFavorite", "true")
 	params.Set("IncludeItemTypes", "Movie,Series")
 	params.Set("Recursive", "true")
@@ -100,10 +122,11 @@ func (p *Provider) GetWatchlist(
 
 	var response watchlistResponse
 
-	err = p.MakeRequest(
+	err = p.request(
 		ctx,
 		http.MethodGet,
-		serverURL+"/Users/"+url.PathEscape(userID)+"/Items?"+params.Encode(),
+		logger.JoinStrings(serverURL, "/Users/", url.PathEscape(userID), "/Items?", params.Encode()),
+		apiKey,
 		nil,
 		&response,
 		nil,
@@ -118,19 +141,14 @@ func (p *Provider) GetWatchlist(
 func (p *Provider) userID(ctx context.Context, serverURL, apiKey, username string) (string, error) {
 	var users []user
 
-	err := p.MakeRequest(
-		ctx,
-		http.MethodGet,
-		serverURL+"/Users?api_key="+url.QueryEscape(apiKey),
-		nil,
-		&users,
-		nil,
-	)
+	err := p.request(ctx, http.MethodGet, logger.JoinStrings(serverURL, "/Users"), apiKey, nil, &users, nil)
 	if err != nil {
 		return "", err
 	}
 
-	for _, u := range users {
+	items := users
+	for itemIndex := range items {
+		u := items[itemIndex]
 		if strings.EqualFold(u.Name, username) {
 			return u.Id, nil
 		}

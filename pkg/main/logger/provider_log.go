@@ -22,7 +22,12 @@ const (
 )
 
 // ProviderKinds are the provider log kinds.
-var ProviderKinds = []string{ProviderNotification, ProviderMetadata, ProviderDownloader, ProviderOther}
+var ProviderKinds = []string{
+	ProviderNotification,
+	ProviderMetadata,
+	ProviderDownloader,
+	ProviderOther,
+}
 
 var (
 	providerLogs   sync.Map // kind -> *zerolog.Logger

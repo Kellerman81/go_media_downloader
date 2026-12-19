@@ -61,8 +61,8 @@ type itunesLookupEntry struct {
 
 func convertSearchToReleases(albums []itunesAlbum) []apiexternal_v2.ReleaseSearchResult {
 	out := make([]apiexternal_v2.ReleaseSearchResult, 0, len(albums))
-	for i := range albums {
-		a := &albums[i]
+	for albumIndex := range albums {
+		a := &albums[albumIndex]
 		if a.WrapperType != "collection" {
 			continue
 		}
@@ -126,15 +126,15 @@ func convertLookupToDetails(entries []itunesLookupEntry) *apiexternal_v2.Release
 	}
 
 	tracks := make([]apiexternal_v2.Track, 0, len(entries)-1)
-	for i := range entries[1:] {
-		e := &entries[1:][i]
+	for entryIndex := range entries[1:] {
+		e := &entries[1:][entryIndex]
 		if e.WrapperType != "track" {
 			continue
 		}
 
 		tn := e.TrackNumber
 		if tn == 0 {
-			tn = i + 1
+			tn = entryIndex + 1
 		}
 
 		dn := e.DiscNumber
@@ -144,7 +144,7 @@ func convertLookupToDetails(entries []itunesLookupEntry) *apiexternal_v2.Release
 
 		tracks = append(tracks, apiexternal_v2.Track{
 			Title:       e.TrackName,
-			Position:    i + 1,
+			Position:    entryIndex + 1,
 			TrackNumber: tn,
 			DiscNumber:  dn,
 			Duration:    time.Duration(e.TrackTimeMillis) * time.Millisecond,

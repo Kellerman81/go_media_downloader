@@ -35,8 +35,8 @@ func TestRegisterProblem(t *testing.T) {
 		"mail name": {"email", "Jörg <jk@example.org>"},
 	} {
 		form := map[string]string{}
-		for k, v := range ok {
-			form[k] = v
+		for okKey, v := range ok {
+			form[okKey] = v
 		}
 
 		form[change[0]] = change[1]
@@ -48,9 +48,9 @@ func TestRegisterProblem(t *testing.T) {
 
 func TestRegisterAllowed(t *testing.T) {
 	now := time.Now()
-	for i := range registerPerHour {
+	for registerPerHourIndex := range registerPerHour {
 		if !registerAllowed("198.51.100.9", now) {
-			t.Fatalf("request %d refused", i+1)
+			t.Fatalf("request %d refused", registerPerHourIndex+1)
 		}
 	}
 
@@ -68,14 +68,14 @@ func TestAccountRequestLifecycle(t *testing.T) {
 
 	if err := database.InsertAccountRequest(
 		"jörg",
-		"jk@example.org",
-		"Jörg",
-		"family",
+		new("jk@example.org"),
+		new("Jörg"),
+		new("family"),
 	); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := database.InsertAccountRequest("Jörg", "x@example.org", "X", "y"); err == nil {
+	if err := database.InsertAccountRequest("Jörg", new("x@example.org"), new("X"), new("y")); err == nil {
 		t.Error("a taken name was accepted")
 	}
 
@@ -111,7 +111,7 @@ func TestAccountRequestLifecycle(t *testing.T) {
 
 	if err := database.ApproveAccountRequest(
 		&reqs[0].ID,
-		database.RoleAdmin+"x",
+		new(string(database.RoleAdmin+"x")),
 		"Secret1234",
 	); err == nil {
 		t.Error("an unknown role was accepted")
@@ -119,7 +119,7 @@ func TestAccountRequestLifecycle(t *testing.T) {
 
 	if err := database.ApproveAccountRequest(
 		&reqs[0].ID,
-		database.RoleUser,
+		new(string(database.RoleUser)),
 		"Secret1234",
 	); err != nil {
 		t.Fatal(err)

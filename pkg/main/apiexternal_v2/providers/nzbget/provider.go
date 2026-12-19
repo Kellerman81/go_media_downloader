@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -65,7 +66,6 @@ type nzbGetQueueItem struct {
 // Provider implements the DownloadProvider interface for NZBGet
 type Provider struct {
 	*base.BaseClient
-	fetch    *base.BaseClient
 	host     string
 	port     int
 	username string
@@ -113,15 +113,8 @@ func NewProvider(
 		RetryBackoff:            2 * time.Second,
 	}
 
-	// Indexers and NZBGet have independent health. A rejected download link
-	// should also leave the fetcher available for other links.
-	fetchConfig := config
-	fetchConfig.Name = "nzbget_fetch"
-	fetchConfig.CircuitBreakerIgnoreAuthErrors = true
-
 	return &Provider{
 		BaseClient: base.NewBaseClient(config),
-		fetch:      base.NewBaseClient(fetchConfig),
 		host:       host,
 		port:       port,
 		username:   username,
@@ -157,7 +150,9 @@ func (p *Provider) GetTorrentInfo(
 		return nil, err
 	}
 
-	for _, torrent := range list.Torrents {
+	torrents := list.Torrents
+	for torrentIndex := range torrents {
+		torrent := torrents[torrentIndex]
 		if torrent.Hash == hash {
 			return &torrent, nil
 		}
@@ -169,7 +164,8 @@ func (p *Provider) GetTorrentInfo(
 		return nil, err
 	}
 
-	for _, item := range historyItems {
+	for historyItemIndex := range historyItems {
+		item := historyItems[historyItemIndex]
 		if item.NZBID == nzbID {
 			return p.convertHistoryItemToTorrentInfo(item), nil
 		}
@@ -195,7 +191,9 @@ func (p *Provider) ListTorrents(
 	}
 
 	torrents := make([]apiexternal_v2.TorrentInfo, 0, len(queueItems))
-	for _, item := range queueItems {
+	items := queueItems
+	for itemIndex := range items {
+		item := items[itemIndex]
 		torrent := p.convertQueueItemToTorrentInfo(item)
 		torrents = append(torrents, torrent)
 	}
@@ -376,8 +374,8 @@ func (p *Provider) makeJSONRPCCall(
 
 	// Add authentication if provided
 	if p.username != "" && p.password != "" {
-		auth := base64.StdEncoding.EncodeToString([]byte(p.username + ":" + p.password))
-		headers["Authorization"] = "Basic " + auth
+		auth := base64.StdEncoding.EncodeToString([]byte(logger.JoinStrings(p.username, ":", p.password)))
+		headers["Authorization"] = logger.JoinStrings("Basic ", auth)
 	}
 
 	// Use BaseClient's MakeRequest with custom response handler for JSON-RPC
@@ -512,95 +510,27 @@ func (p *Provider) AddNZB(ctx context.Context, nzbURL, category string, priority
 	return err
 }
 
-// AddNZBExtended adds an NZB download to NZBGet with full control
-//
-// This is an extended method with additional parameters not in the DownloadProvider interface,
-// but useful for clients that need direct NZB support with more options
-//
-// nzbName, when non-empty, is used as the NZBFilename (NZBGet derives the job
-// name from it) instead of the name taken from the indexer response.
+// AddNZBExtended queues a URL for NZBGet to fetch and returns its NZBID.
+// If nzbName is empty, NZBGet derives the filename from the indexer response.
 func (p *Provider) AddNZBExtended(
 	ctx context.Context,
 	nzbURL, category, nzbName string,
 	priority int,
 	addPaused bool,
 ) (int, error) {
-	// Download the NZB file using BaseClient infrastructure. The download
-	// request accepts any type: with Accept: application/json, NZBHydra2
-	// refuses the NZB link with "HTTP 406 No acceptable representation".
-	var buf bytes.Buffer
-	var contentDisposition string
-
-	err := p.fetch.MakeRequestForDownload(
-		ctx,
-		"GET",
-		nzbURL,
-		nil,
-		nil,
-		func(resp *http.Response) error {
-			if resp.StatusCode != http.StatusOK {
-				return errors.New(
-					logger.JoinStrings(
-						"failed to download NZB: HTTP ",
-						strconv.Itoa(resp.StatusCode),
-					),
-				)
-			}
-
-			// Store Content-Disposition header for later
-			contentDisposition = resp.Header.Get("Content-Disposition")
-
-			// Read NZB content
-			if _, err := buf.ReadFrom(resp.Body); err != nil {
-				return errors.New(logger.JoinStrings("failed to read NZB content: ", err.Error()))
-			}
-
-			return nil
-		},
-	)
-	if err != nil {
-		return 0, err
+	link, err := url.ParseRequestURI(nzbURL)
+	if err != nil || link.Hostname() == "" || (link.Scheme != "http" && link.Scheme != "https") {
+		return 0, errors.New("nzbget requires an absolute HTTP or HTTPS NZB URL")
 	}
 
-	// Encode NZB content to base64
-	nzbContent := base64.StdEncoding.EncodeToString(buf.Bytes())
-
-	// Extract filename - try multiple methods
 	filename := nzbName
-
-	// 1. Try Content-Disposition header
-	if filename == "" && contentDisposition != "" {
-		// Parse Content-Disposition: attachment; filename="something.nzb"
-		if parts := strings.Split(contentDisposition, "filename="); len(parts) > 1 {
-			filename = strings.Trim(parts[1], "\"")
-		}
+	if filename != "" && !strings.HasSuffix(strings.ToLower(filename), ".nzb") {
+		filename = logger.JoinStrings(filename, ".nzb")
 	}
 
-	// 2. If no Content-Disposition, try to extract from URL path (before query params)
-	if filename == "" {
-		parsedURL := nzbURL
-		// Remove query parameters
-		if idx := strings.Index(parsedURL, "?"); idx != -1 {
-			parsedURL = parsedURL[:idx]
-		}
-		parts := strings.Split(parsedURL, "/")
-		filename = parts[len(parts)-1]
-	}
-
-	// 3. If still no good filename, use a generic one
-	if filename == "" || strings.Contains(filename, "=") {
-		filename = fmt.Sprintf("download_%d", time.Now().Unix())
-	}
-
-	// Ensure .nzb extension
-	if !strings.HasSuffix(filename, ".nzb") {
-		filename = filename + ".nzb"
-	}
-
-	// Append NZB file
 	params := []any{
 		filename,                 // NZB filename
-		nzbContent,               // NZB content (base64)
+		nzbURL,                   // Content URL, fetched by NZBGet
 		category,                 // Category
 		nzbgetPriority(priority), // Priority
 		false,                    // Add to top of queue
@@ -631,9 +561,8 @@ func (p *Provider) AddNZBExtended(
 
 	logger.Logtype(logger.StatusDebug, 1).
 		Str("provider", p.GetProviderName()).
-		Str("url", nzbURL).
 		Int("nzb_id", nzbID).
-		Msg("NZB added successfully")
+		Msg("NZB URL queued")
 
 	return nzbID, nil
 }
@@ -657,7 +586,9 @@ func (p *Provider) DownloadDir(ctx context.Context, category string) (string, er
 	}
 
 	opts := make(map[string]string, len(entries))
-	for _, e := range entries {
+	items := entries
+	for itemIndex := range items {
+		e := items[itemIndex]
 		opts[strings.ToLower(e.Name)] = e.Value
 	}
 
@@ -679,7 +610,7 @@ func nzbgetCategoryDir(opts map[string]string, category string) string {
 				break
 			}
 
-			v = v[:start] + opts[strings.ToLower(v[start+2:start+end])] + v[start+end+1:]
+			v = logger.JoinStrings(v[:start], opts[strings.ToLower(v[start+2:start+end])], v[start+end+1:])
 		}
 
 		return v
@@ -690,8 +621,8 @@ func nzbgetCategoryDir(opts map[string]string, category string) string {
 		return dest
 	}
 
-	for i := 1; ; i++ {
-		name, ok := opts["category"+strconv.Itoa(i)+".name"]
+	for iteration := 1; ; iteration++ {
+		name, ok := opts[logger.JoinStrings("category", strconv.Itoa(iteration), ".name")]
 		if !ok {
 			break
 		}
@@ -700,7 +631,7 @@ func nzbgetCategoryDir(opts map[string]string, category string) string {
 			continue
 		}
 
-		if dir := expand(opts["category"+strconv.Itoa(i)+".destdir"]); dir != "" {
+		if dir := expand(opts[logger.JoinStrings("category", strconv.Itoa(iteration), ".destdir")]); dir != "" {
 			return dir
 		}
 
@@ -708,7 +639,7 @@ func nzbgetCategoryDir(opts map[string]string, category string) string {
 	}
 
 	if !strings.EqualFold(opts["appendcategorydir"], "no") {
-		return strings.TrimRight(dest, `/\`) + "/" + category
+		return logger.JoinStrings(strings.TrimRight(dest, `/\`), "/", category)
 	}
 
 	return dest

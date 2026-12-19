@@ -76,7 +76,9 @@ func writeTarGzip(t *testing.T, path string) {
 	tw := tar.NewWriter(gz)
 
 	const content = "archive member"
-	if err := tw.WriteHeader(&tar.Header{Name: "dir/member.txt", Size: int64(len(content)), Mode: 0o644}); err != nil {
+	if err := tw.WriteHeader(
+		&tar.Header{Name: "dir/member.txt", Size: int64(len(content)), Mode: 0o644},
+	); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tw.Write([]byte(content)); err != nil {
@@ -88,7 +90,9 @@ func writeTarGzip(t *testing.T, path string) {
 }
 
 func TestUnpackArchivesWithSameStem(t *testing.T) {
-	for _, tool := range []string{"gzip", "tar"} {
+	tools := []string{"gzip", "tar"}
+	for toolIndex := range tools {
+		tool := tools[toolIndex]
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip(err)
 		}
@@ -125,11 +129,24 @@ func TestUnpackArchivesWithSameStem(t *testing.T) {
 				if err := os.Mkdir(oldDir, 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(oldDir, "sample"), []byte("gzip payload"), 0o644); err != nil {
+				if err := os.WriteFile(
+					filepath.Join(oldDir, "sample"),
+					[]byte("gzip payload"),
+					0o644,
+				); err != nil {
 					t.Fatal(err)
 				}
-				if got, err := unpackArchivesInFolder(t.Context(), folder, data); err != nil || len(got) != 0 {
-					t.Fatalf("single archive with existing legacy output extracted %v (%v)", got, err)
+				if got, err := unpackArchivesInFolder(
+					t.Context(),
+					folder,
+					data,
+				); err != nil ||
+					len(got) != 0 {
+					t.Fatalf(
+						"single archive with existing legacy output extracted %v (%v)",
+						got,
+						err,
+					)
 				}
 			}
 
@@ -149,7 +166,12 @@ func TestUnpackArchivesWithSameStem(t *testing.T) {
 				}
 			}
 
-			if got, err := unpackArchivesInFolder(t.Context(), folder, data); err != nil || len(got) != 0 {
+			if got, err := unpackArchivesInFolder(
+				t.Context(),
+				folder,
+				data,
+			); err != nil ||
+				len(got) != 0 {
 				t.Fatalf("rerun extracted %v (%v)", got, err)
 			}
 		})
@@ -184,7 +206,8 @@ func TestUnpackCompressedTarWithSevenZip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, entry := range entries {
+	for entryIndex := range entries {
+		entry := entries[entryIndex]
 		if strings.HasPrefix(entry.Name(), ".gmd_unpack-") {
 			t.Fatalf("intermediate tar directory left behind: %s", entry.Name())
 		}

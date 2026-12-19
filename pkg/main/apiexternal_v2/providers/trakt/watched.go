@@ -56,13 +56,21 @@ func (p *Provider) GetWatched(ctx context.Context) ([]WatchedItem, error) {
 	}
 
 	out := make([]WatchedItem, 0, len(movies))
-	for _, m := range movies {
+	items := movies
+	for itemIndex := range items {
+		m := items[itemIndex]
 		out = append(out, WatchedItem{IMDB: m.Movie.IDs.IMDB, TMDB: m.Movie.IDs.TMDB})
 	}
 
-	for _, s := range shows {
-		for _, se := range s.Seasons {
-			for _, e := range se.Episodes {
+	values := shows
+	for valueIndex := range values {
+		s := values[valueIndex]
+		ses := s.Seasons
+		for seIndex := range ses {
+			se := ses[seIndex]
+			entries := se.Episodes
+			for entryIndex := range entries {
+				e := entries[entryIndex]
 				out = append(out, WatchedItem{
 					Episode: true,
 					IMDB:    s.Show.IDs.IMDB,
@@ -113,7 +121,8 @@ func historyBody(items []WatchedItem) any {
 
 	shows := make(map[historyIDs]int)
 
-	for _, it := range items {
+	for itemIndex := range items {
+		it := items[itemIndex]
 		if !it.Episode {
 			body.Movies = append(
 				body.Movies,
@@ -135,9 +144,9 @@ func historyBody(items []WatchedItem) any {
 		sh := &body.Shows[i]
 
 		j := -1
-		for k := range sh.Seasons {
-			if sh.Seasons[k].Number == it.Season {
-				j = k
+		for seasonIndex := range sh.Seasons {
+			if sh.Seasons[seasonIndex].Number == it.Season {
+				j = seasonIndex
 			}
 		}
 

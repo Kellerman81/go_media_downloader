@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -48,7 +49,7 @@ const (
 func filesAction(filesTable, idColumn string) rowAction {
 	return rowAction{
 		Label: "View Files", Icon: "fa-file", Color: colorFiles, Kind: actionNavigate,
-		URL:  "/admin/database/" + filesTable + "?filter-" + idColumn + "={id}",
+		URL:  logger.JoinStrings("/admin/database/", filesTable, "?filter-", idColumn, "={id}"),
 		Help: "Files: View associated files",
 	}
 }
@@ -56,8 +57,8 @@ func filesAction(filesTable, idColumn string) rowAction {
 func subTableAction(label, target, filterColumn string) rowAction {
 	return rowAction{
 		Label: label, Icon: "fa-list", Color: colorList, Kind: actionNavigate,
-		URL:  "/admin/database/" + target + "?filter-" + filterColumn + "={id}",
-		Help: "List: " + label,
+		URL:  logger.JoinStrings("/admin/database/", target, "?filter-", filterColumn, "={id}"),
+		Help: logger.JoinStrings("List: ", label),
 	}
 }
 
@@ -66,28 +67,28 @@ func subTableAction(label, target, filterColumn string) rowAction {
 func refreshAction(apiGroup, what string) rowAction {
 	return rowAction{
 		Label: "Refresh Metadata", Icon: "fa-sync", Color: colorRefresh, Kind: actionJob,
-		URL:     "/api/" + apiGroup + "/refresh/{id}",
-		Confirm: "Refresh metadata for this " + what + "?",
-		Done:    "Metadata refresh started for this " + what,
-		Help:    "Refresh: Refresh this " + what + "'s metadata",
+		URL:     logger.JoinStrings("/api/", apiGroup, "/refresh/{id}"),
+		Confirm: logger.JoinStrings("Refresh metadata for this ", what, "?"),
+		Done:    logger.JoinStrings("Metadata refresh started for this ", what),
+		Help:    logger.JoinStrings("Refresh: Refresh this ", what, "'s metadata"),
 	}
 }
 
 func idSearchActions(apiPath, what, idName string) []rowAction {
 	return []rowAction{
 		{
-			Label: "Search by " + idName, Icon: "fa-search", Color: colorSearch, Kind: actionSearch,
-			URL:     apiPath + "{id}?searchByTitle=false&download=true",
-			Confirm: "Start search for this " + what + " by " + idName + " ID?",
-			Help:    "Search: Search by " + idName + " ID",
+			Label: logger.JoinStrings("Search by ", idName), Icon: "fa-search", Color: colorSearch, Kind: actionSearch,
+			URL:     logger.JoinStrings(apiPath, "{id}?searchByTitle=false&download=true"),
+			Confirm: logger.JoinStrings("Start search for this ", what, " by ", idName, " ID?"),
+			Help:    logger.JoinStrings("Search: Search by ", idName, " ID"),
 		},
 		{
 			Label:   "Search by Title",
 			Icon:    "fa-search-plus",
 			Color:   colorSearch2,
 			Kind:    actionSearch,
-			URL:     apiPath + "{id}?searchByTitle=true&download=true",
-			Confirm: "Start search for this " + what + " by title?",
+			URL:     logger.JoinStrings(apiPath, "{id}?searchByTitle=true&download=true"),
+			Confirm: logger.JoinStrings("Start search for this ", what, " by title?"),
 			Help:    "Search+: Search by title",
 		},
 	}
@@ -100,10 +101,10 @@ func listSearchAction(apiGroup, what string) rowAction {
 		Icon:    "fa-search-plus",
 		Color:   colorSearch2,
 		Kind:    actionJob,
-		URL:     "/api/" + apiGroup + "/search/missing/{listname}",
-		Confirm: "Start search for missing " + what + " in list \"{listname}\"?",
+		URL:     logger.JoinStrings("/api/", apiGroup, "/search/missing/{listname}"),
+		Confirm: logger.JoinStrings("Start search for missing ", what, " in list \"{listname}\"?"),
 		Done:    "Search started for list {listname}",
-		Help:    "Search+: Search missing " + what + " in this row's list",
+		Help:    logger.JoinStrings("Search+: Search missing ", what, " in this row's list"),
 	}
 }
 
@@ -111,18 +112,18 @@ func listSearchAction(apiGroup, what string) rowAction {
 // row's whole list (the job picks the artists/authors itself).
 func authorSearchAction(apiGroup, endpoint, what, icon string) rowAction {
 	return rowAction{
-		Label: "Search Missing " + what + " in List (" + endpoint + " search)",
+		Label: logger.JoinStrings("Search Missing ", what, " in List (", endpoint, " search)"),
 		Icon:  icon,
 		Color: colorSearch,
 		Kind:  actionJob,
-		URL:   "/api/" + apiGroup + "/search/" + endpoint + "/missing/{listname}",
-		Confirm: "Search missing " + strings.ToLower(
+		URL:   logger.JoinStrings("/api/", apiGroup, "/search/", endpoint, "/missing/{listname}"),
+		Confirm: logger.JoinStrings("Search missing ", strings.ToLower(
 			what,
-		) + " by " + endpoint + " in list \"{listname}\"?",
-		Done: "Search started for missing " + strings.ToLower(what) + " in list {listname}",
-		Help: "Search: Search missing " + strings.ToLower(
+		), " by ", endpoint, " in list \"{listname}\"?"),
+		Done: logger.JoinStrings("Search started for missing ", strings.ToLower(what), " in list {listname}"),
+		Help: logger.JoinStrings("Search: Search missing ", strings.ToLower(
 			what,
-		) + " by " + endpoint + " in this row's list",
+		), " by ", endpoint, " in this row's list"),
 	}
 }
 
@@ -239,7 +240,9 @@ func tableActionHelp(tableName string) string {
 	parts := []string{"Edit: Edit record", "Delete: Remove record"}
 	seen := make(map[string]struct{})
 
-	for _, a := range tableActions[tableName] {
+	items := tableActions[tableName]
+	for itemIndex := range items {
+		a := items[itemIndex]
 		if _, ok := seen[a.Help]; ok || a.Help == "" {
 			continue
 		}
@@ -248,7 +251,7 @@ func tableActionHelp(tableName string) string {
 		parts = append(parts, a.Help)
 	}
 
-	return strings.Join(parts, " | ")
+	return logger.JoinStringsSep(parts, " | ")
 }
 
 // tablePageConfig is handed to tableScript as window.gmdTableConfig.
@@ -283,20 +286,20 @@ func tableScripts(tableInfo *TableInfo, csrfToken string, columnAliases []string
 		cfg.Actions = make([]rowAction, 0)
 	}
 
-	for i, alias := range columnAliases {
-		if target, ok := idColumnTables[alias]; ok {
-			cfg.IDLinks[alias] = target
-			cfg.ChildLabels[tableInfo.Columns[i].DisplayName] = target
+	for columnAliasIndex := range columnAliases {
+		if target, ok := idColumnTables[columnAliases[columnAliasIndex]]; ok {
+			cfg.IDLinks[columnAliases[columnAliasIndex]] = target
+			cfg.ChildLabels[tableInfo.Columns[columnAliasIndex].DisplayName] = target
 		}
 
-		tl, ok := typedIDColumns[tableInfo.Name][alias]
+		tl, ok := typedIDColumns[tableInfo.Name][columnAliases[columnAliasIndex]]
 		if !ok {
 			continue
 		}
 
 		if slices.Contains(columnAliases, tl.By) {
-			cfg.TypedLinks[alias] = tl
-			cfg.ChildTyped[tableInfo.Columns[i].DisplayName] = tl
+			cfg.TypedLinks[columnAliases[columnAliasIndex]] = tl
+			cfg.ChildTyped[tableInfo.Columns[columnAliasIndex].DisplayName] = tl
 		}
 	}
 
@@ -306,7 +309,7 @@ func tableScripts(tableInfo *TableInfo, csrfToken string, columnAliases []string
 	}
 
 	return gomponents.Group([]gomponents.Node{
-		html.Script(gomponents.Raw("window.gmdTableConfig = " + string(cfgJSON) + ";")),
+		html.Script(gomponents.Raw(logger.JoinStrings("window.gmdTableConfig = ", string(cfgJSON), ";"))),
 		html.Script(gomponents.Raw(tableScript)),
 	})
 }
@@ -540,12 +543,18 @@ const tableScript = `
 				url: '/admin/table/' + encodeURIComponent(cfg.table) + '/delete/' + encodeURIComponent(id),
 				type: 'POST',
 				headers: { 'X-CSRF-Token': $('input[name="csrf_token"]').val() || '' },
-				success: function() {
-					oTable.ajax.reload();
-					alert('Record deleted successfully');
+				// The server answers a refused delete (still referenced, not
+				// found) with 200 and success: false.
+				success: function(data) {
+					if (!data || data.success === false) {
+						showToaster('error', 'Not deleted: ' + ((data && data.error) || 'unknown error'));
+						return;
+					}
+					oTable.ajax.reload(null, false);
+					showToaster('success', 'Record deleted');
 				},
-				error: function() {
-					alert('Error deleting record');
+				error: function(xhr) {
+					showToaster('error', 'Not deleted: ' + ((xhr.responseJSON && xhr.responseJSON.error) || ('HTTP ' + xhr.status)));
 				}
 			});
 		});

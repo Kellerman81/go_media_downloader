@@ -14,7 +14,7 @@ import (
 )
 
 func TestStorageStatisticsRecognizesAdditionalMedia(t *testing.T) {
-	for _, tt := range []struct {
+	tts := []struct {
 		ext string
 		typ uint
 	}{
@@ -24,7 +24,9 @@ func TestStorageStatisticsRecognizesAdditionalMedia(t *testing.T) {
 		{".snb", config.MediaTypeBook},
 		{".jp2", config.MediaTypePicture},
 		{".tga", config.MediaTypePicture},
-	} {
+	}
+	for testCaseIndex := range tts {
+		tt := tts[testCaseIndex]
 		if !isMediaFileForType(tt.ext, tt.typ) {
 			t.Errorf("%s was excluded from storage statistics for media type %d", tt.ext, tt.typ)
 		}
@@ -54,7 +56,9 @@ func TestDropNestedPathJobs(t *testing.T) {
 
 func TestWalkPath(t *testing.T) {
 	dir := t.TempDir()
-	for _, f := range []string{"a/movie.mkv", "a/movie.nfo", "b/other.MP4"} {
+	items := []string{"a/movie.mkv", "a/movie.nfo", "b/other.MP4"}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		p := filepath.Join(dir, f)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)

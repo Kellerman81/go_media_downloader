@@ -564,10 +564,12 @@ func parseComicFileToParseInfo(path string, usepath bool, listid int, m *databas
 
 	// The format: the extension, else a word of the release name.
 	m.Quality = strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".")
-	if _, ok := comics.Extensions["."+m.Quality]; !ok {
+	if _, ok := comics.Extensions[logger.JoinStrings(".", m.Quality)]; !ok {
 		m.Quality = ""
 
-		for _, f := range []string{"cbz", "cbr", "cb7", "pdf", "epub"} {
+		items := []string{"cbz", "cbr", "cb7", "pdf", "epub"}
+		for itemIndex := range items {
+			f := items[itemIndex]
 			if logger.ContainsI(name, f) {
 				m.Quality = f
 
@@ -608,7 +610,7 @@ func comicInfoToParseInfo(path string, n comics.Name, m *database.ParseInfo) {
 		m.Year = uint16(year) //nolint:gosec // a year
 	}
 
-	if id := database.FindDbcomicByComicvine(ci.ComicVineIssueID()); id != 0 {
+	if id := database.FindDbcomicByComicvine(new(ci.ComicVineIssueID())); id != 0 {
 		m.DbcomicID = id
 	}
 }
@@ -780,7 +782,7 @@ func extractEpisodeInfo(vp *VideoParser, name string, m *database.ParseInfo) {
 			m.Episode = parseInt(m.EpisodeStr)
 			m.Identifier = formatIdentifier(m.Season, m.Episode)
 
-			m.Identifier += multiEpisodeSuffix(name, loc[5], m.Episode)
+			m.Identifier = logger.JoinStrings(m.Identifier, multiEpisodeSuffix(name, loc[5], m.Episode))
 		} else if len(loc) > 10 && loc[8] != -1 && loc[10] != -1 {
 			// NxNN format
 			m.SeasonStr = name[loc[8]:loc[9]]
@@ -882,13 +884,13 @@ func multiEpisodeSuffix(name string, pos, prev int) string {
 		}
 
 		if dash {
-			suffix += "-"
+			suffix = logger.JoinStrings(suffix, "-")
 		}
 
 		if bare {
-			suffix += padInt(ep)
+			suffix = logger.JoinStrings(suffix, padInt(ep))
 		} else {
-			suffix += "E" + padInt(ep)
+			suffix = logger.JoinStrings(suffix, "E", padInt(ep))
 		}
 
 		prev = ep
@@ -1053,7 +1055,7 @@ func (vp *VideoParser) detectMediaType(name string, result *VideoParseResult) Me
 
 	// Check for date-based episode
 	if loc := vp.patterns.seasonEpisodeDate.FindStringSubmatchIndex(name); len(loc) > 6 {
-		result.Identifier = name[loc[2]:loc[3]] + "-" + name[loc[4]:loc[5]] + "-" + name[loc[6]:loc[7]]
+		result.Identifier = logger.JoinStrings(name[loc[2]:loc[3]], "-", name[loc[4]:loc[5]], "-", name[loc[6]:loc[7]])
 		return MediaTypeSeries
 	}
 
@@ -1112,7 +1114,7 @@ func (vp *VideoParser) extractQualityInfo(name string, result *VideoParseResult)
 	if loc := vp.patterns.hdr.FindStringSubmatchIndex(name); len(loc) > 2 {
 		hdr := normalizeHDR(name[loc[2]:loc[3]])
 		if hdr != "" && result.Resolution != "" {
-			result.Resolution = result.Resolution + " " + hdr
+			result.Resolution = logger.JoinStrings(result.Resolution, " ", hdr)
 		}
 	}
 
@@ -1225,12 +1227,14 @@ func (vp *VideoParser) extractQualityInfoFromDB(name string, result *VideoParseR
 // of the title ("2001.A.Space.Odyssey.1968").
 func (vp *VideoParser) selectYear(name string) (int, int) {
 	cutoff := len(name)
-	for _, pattern := range []*regexp.Regexp{
+	items := []*regexp.Regexp{
 		vp.patterns.seasonEpisode,
 		vp.patterns.seasonEpisodeAlt,
 		vp.patterns.resolution,
 		vp.patterns.codec,
-	} {
+	}
+	for itemIndex := range items {
+		pattern := items[itemIndex]
 		if loc := pattern.FindStringIndex(name); loc != nil && loc[0] < cutoff {
 			cutoff = loc[0]
 		}
@@ -1297,7 +1301,8 @@ func (vp *VideoParser) extractTitle(cleanName string, _ *VideoParseResult) strin
 		minIdx = idx
 	}
 
-	for _, pattern := range anchorPatterns {
+	for anchorPatternIndex := range anchorPatterns {
+		pattern := anchorPatterns[anchorPatternIndex]
 		if loc := pattern.FindStringIndex(cleanName); loc != nil && loc[0] < minIdx {
 			minIdx = loc[0]
 		}
@@ -1397,7 +1402,7 @@ func normalizeIMDB(imdb string) string {
 			return m // already canonical, no allocation
 		}
 
-		return "tt" + m[2:]
+		return logger.JoinStrings("tt", m[2:])
 	}
 
 	return strings.ToLower(strings.TrimSpace(imdb))
@@ -1566,7 +1571,7 @@ func normalizeHDR(hdr string) string {
 // padInt pads an integer to 2 digits with a leading zero.
 func padInt(n int) string {
 	if n >= 0 && n < 10 {
-		return "0" + strconv.Itoa(n)
+		return logger.JoinStrings("0", strconv.Itoa(n))
 	}
 
 	return strconv.Itoa(n)

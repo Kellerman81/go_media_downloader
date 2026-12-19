@@ -20,6 +20,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/tmdb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -82,11 +83,13 @@ func useExportConfig(
 		t.Fatal(err)
 	}
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, year, imdb_id, moviedb_id) values (1, 'One', 2001, 'tt1', 101), (2, 'Two', 2002, 'tt2', 102), (3, 'Three', 2003, 'tt3', 103)",
 		"insert into movies (id, dbmovie_id, listname, missing) values (1, 1, 'Mine', 0), (2, 2, 'Mine', 1), (3, 3, 'Other', 1)",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (1, 1, 1, '/m/1.mkv')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -136,7 +139,9 @@ func TestExportFiles(t *testing.T) {
 
 	ctx := context.Background()
 
-	for _, name := range []string{"all", "have", "lb"} {
+	names := []string{"all", "have", "lb"}
+	for nameIndex := range names {
+		name := names[nameIndex]
 		if r, err := RunExport(ctx, FindExport(name)); err != nil || r.Error != "" {
 			t.Fatalf("%s: %+v %v", name, r, err)
 		}
@@ -348,7 +353,9 @@ func TestExportServers(t *testing.T) {
 
 	ctx := context.Background()
 
-	for _, name := range []string{"plex", "jf", "emby", "tmdb"} {
+	names := []string{"plex", "jf", "emby", "tmdb"}
+	for nameIndex := range names {
+		name := names[nameIndex]
 		if r, err := RunExport(ctx, FindExport(name)); err != nil {
 			t.Fatalf("%s: %+v %v", name, r, err)
 		}
@@ -365,7 +372,7 @@ func TestExportServers(t *testing.T) {
 		`tmdb POST {"items":[{"media_type":"movie","media_id":102}]}`,
 	}
 	if !slices.Equal(log, want) {
-		t.Errorf("calls:\n%s\nwant:\n%s", strings.Join(log, "\n"), strings.Join(want, "\n"))
+		t.Errorf("calls:\n%s\nwant:\n%s", logger.JoinStringsSep(log, "\n"), logger.JoinStringsSep(want, "\n"))
 	}
 
 	if s := ExportStates()["plex"]; s.Added != 2 || s.Removed != 1 || s.Source != 2 {
@@ -423,7 +430,7 @@ func TestExportPlaylistFiles(t *testing.T) {
 		t.Fatalf("config issues: %v", issues)
 	}
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbseries (id, seriename, thetvdb_id, firstaired) values (7, 'Show', 77, '2010-01-01')",
 		"insert into series (id, dbserie_id, listname) values (7, 7, 'Shows')",
 		"insert into dbserie_episodes (id, dbserie_id, identifier, title, season, episode) values (71, 7, 'S01E01', 'Pilot', '1', '1'), (72, 7, 'S01E02', 'Two', '1', '2')",
@@ -434,16 +441,22 @@ func TestExportPlaylistFiles(t *testing.T) {
 		"insert into dbserie_episodes (id, dbserie_id, identifier, title) values (81, 8, '26-11-20', 'Scene')",
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id) values (181, 8, 8, 81)",
 		"insert into serie_episode_files (id, serie_id, serie_episode_id, location) values (281, 8, 181, '/tv/site/scene.mp4')",
+		"insert into dbalbums (id) values (9)",
+		"insert into albums (id, dbalbum_id) values (9, 9)",
 		"insert into album_files (id, album_id, location) values (5, 9, '/music/band/01 Song.flac')",
 		"insert into playlists (id, username, name) values (3, 'anna', 'Mix')",
 		"insert into playlist_items (playlist_id, kind, entry_id, item_id, title, position) values (3, 'track', 9, 5, 'Song', 1), (3, 'movie', 1, 0, 'One', 2)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, name := range []string{"movies", "show", "mix"} {
+	names := []string{"movies", "show", "mix"}
+	for nameIndex := range names {
+		name := names[nameIndex]
 		if r, err := RunExport(
 			context.Background(),
 			FindExport(name),
@@ -543,13 +556,14 @@ func TestExportFilters(t *testing.T) {
 		t.Fatalf("config issues: %v", issues)
 	}
 
-	for _, q := range []string{
+	values := []string{
 		"update dbmovies set genres = 'Drama, Music' where id = 1",
 		"update dbmovies set genres = 'Musical' where id = 2",
 		"update dbmovies set genres = 'Horror' where id = 3",
 		"update dbmovies set vote_average = 7.5 where id = 1",
-		"update dbmovies set vote_average = '5,5' where id = 2", // text with a decimal comma
-		"update dbmovies set vote_average = 0 where id = 3",     // unrated
+		// Text with a decimal comma: SQLite keeps it, MySQL's typed column can't.
+		map[bool]string{false: "update dbmovies set vote_average = '5,5' where id = 2", true: "update dbmovies set vote_average = 5.5 where id = 2"}[database.IsMySQL()],
+		"update dbmovies set vote_average = 0 where id = 3", // unrated
 		"insert into media_cast (kind, db_id, position, person_id, name) values ('movie', 2, 0, 9, 'Ann Actor')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (2, 2, 2, '/other/2.mkv')",
 		"insert into play_history (username, kind, file_id, title, position, duration, completion, plays) values ('admin', 'movie', 1, 'One', 100, 100, 1, 1)",
@@ -560,7 +574,9 @@ func TestExportFilters(t *testing.T) {
 		"insert into dbtracks (id, dbalbum_id, title, track_number) values (1, 1, 'Song One', 1), (2, 1, 'Song Two', 2)",
 		"insert into album_files (id, album_id, dbalbum_id, dbtrack_id, location, track_number) values " +
 			"(12, 1, 1, 2, '/music/Band/Album A/02.flac', 2), (11, 1, 1, 1, '/music/Band/Album A/01.flac', 1)",
-	} {
+	}
+	for valueIndex := range values {
+		q := values[valueIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(q, err)
 		}
@@ -581,11 +597,13 @@ func TestExportFilters(t *testing.T) {
 		_ = json.Unmarshal(b, &items)
 
 		var out []string
-		for _, it := range items {
+		its := items
+		for itIndex := range its {
+			it := its[itIndex]
 			out = append(out, it.Title)
 		}
 
-		return strings.Join(out, ",")
+		return logger.JoinStringsSep(out, ",")
 	}
 
 	for name, want := range map[string]string{
@@ -598,7 +616,9 @@ func TestExportFilters(t *testing.T) {
 		}
 	}
 
-	for _, name := range []string{"music", "artists"} {
+	names := []string{"music", "artists"}
+	for nameIndex := range names {
+		name := names[nameIndex]
 		if r, err := RunExport(
 			context.Background(),
 			FindExport(name),
@@ -642,8 +662,20 @@ func TestExportPlaylist(t *testing.T) {
 			Name: "movies", MediaType: "movie", Source: "database", Target: "m3u",
 			TargetFile: filepath.Join(dir, "movies.m3u8"), PathMap: []string{"/m=Z:\\Movies"},
 		},
-		{Name: "csv", MediaType: "movie", Source: "database", Target: "csv", TargetFile: filepath.Join(dir, "x.csv")},
-		{Name: "lists", MediaType: "movie", Source: "media_lists", SourceLists: []string{"Nope"}, Target: "m3u"},
+		{
+			Name:       "csv",
+			MediaType:  "movie",
+			Source:     "database",
+			Target:     "csv",
+			TargetFile: filepath.Join(dir, "x.csv"),
+		},
+		{
+			Name:        "lists",
+			MediaType:   "movie",
+			Source:      "media_lists",
+			SourceLists: []string{"Nope"},
+			Target:      "m3u",
+		},
 	})
 
 	e := FindExport("movies")
@@ -654,7 +686,8 @@ func TestExportPlaylist(t *testing.T) {
 	}
 
 	body, err = ExportPlaylist(context.Background(), e, []string{"/m=smb://nas/movies"}, "auto")
-	if err != nil || !strings.Contains(string(body), "smb://nas/movies/1.mkv\n") || strings.Contains(string(body), "\r") {
+	if err != nil || !strings.Contains(string(body), "smb://nas/movies/1.mkv\n") ||
+		strings.Contains(string(body), "\r") {
 		t.Errorf("account's map: %q %v", body, err)
 	}
 

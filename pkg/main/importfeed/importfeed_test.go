@@ -101,7 +101,7 @@ func TestCheckaddmovieentryExclusion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := database.AddImportExclusion("movie", "movie_DE", new(uint(1)), "Old"); err != nil {
+	if err := database.AddImportExclusion(new("movie"), new("movie_DE"), new(uint(1)), new("Old")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -174,7 +174,7 @@ func TestMovieOfNewImdb(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if id := movieOfNewImdb("tt35775356", "de"); id != 9538 {
+	if id := movieOfNewImdb(new(string("tt35775356")), "de"); id != 9538 {
 		t.Fatalf("known film: %d, want 9538", id)
 	}
 
@@ -185,8 +185,10 @@ func TestMovieOfNewImdb(t *testing.T) {
 		t.Errorf("imdb id %q, want the new tt35775356", imdb)
 	}
 
-	for _, imdb := range []string{"tt99999999", "tt00000001"} {
-		if id := movieOfNewImdb(imdb, ""); id != 0 {
+	imdbs := []string{"tt99999999", "tt00000001"}
+	for imdbIndex := range imdbs {
+		imdb := imdbs[imdbIndex]
+		if id := movieOfNewImdb(&imdb, ""); id != 0 {
 			t.Errorf("%s: %d, want 0", imdb, id)
 		}
 	}

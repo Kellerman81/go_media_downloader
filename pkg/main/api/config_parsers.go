@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -136,10 +137,16 @@ func parseMediaTypeConfig(
 		SetStringMultiSelectArray(&cfg.Precache, "Precache").
 		SetBool(&cfg.DisableDownload, "DisableDownload").
 		SetBool(&cfg.DisableShare, "DisableShare").
-		SetBool(&cfg.DisableFileDelete, "DisableFileDelete")
+		SetBool(&cfg.DisableFileDelete, "DisableFileDelete").
+		SetString(&cfg.ArchivePath, "ArchivePath")
 
 	kind := precacheMediaTypes[mediaType]
-	cfg.Precache = slices.DeleteFunc(cfg.Precache, func(cache string) bool { return !config.CanPrecache(cache, kind) })
+
+	cfg.Precache = slices.DeleteFunc(
+		cfg.Precache,
+		func(cache string) bool { return !config.CanPrecache(cache, kind) },
+	)
+
 	return cfg, builder.Err()
 }
 
@@ -154,8 +161,10 @@ func parseMediaDataConfigs(
 		errs    []error
 	)
 
-	for _, subIndex := range formRowIndexes(c.Request.PostForm, prefix+"_", "_TemplatePath") {
-		builder := NewConfigBuilder(c, prefix+"_"+subIndex, "")
+	subIndexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings(prefix, "_"), "_TemplatePath")
+	for subIndexeIndex := range subIndexes {
+		subIndex := subIndexes[subIndexeIndex]
+		builder := NewConfigBuilder(c, logger.JoinStrings(prefix, "_", subIndex), "")
 
 		var cfg config.MediaDataConfig
 
@@ -214,8 +223,10 @@ func parseMediaDataImportConfigs(
 		errs    []error
 	)
 
-	for _, subIndex := range formRowIndexes(c.Request.PostForm, prefix+"_", "_TemplatePath") {
-		builder := NewConfigBuilder(c, prefix+"_"+subIndex, "")
+	subIndexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings(prefix, "_"), "_TemplatePath")
+	for subIndexeIndex := range subIndexes {
+		subIndex := subIndexes[subIndexeIndex]
+		builder := NewConfigBuilder(c, logger.JoinStrings(prefix, "_", subIndex), "")
 
 		var cfg config.MediaDataImportConfig
 
@@ -274,8 +285,10 @@ func parseMediaListsConfigs(
 
 	var configs []config.MediaListsConfig
 
-	for _, subIndex := range formRowIndexes(c.Request.PostForm, prefix+"_", "_Name") {
-		builder := NewConfigBuilder(c, prefix+"_"+subIndex, "")
+	subIndexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings(prefix, "_"), "_Name")
+	for subIndexeIndex := range subIndexes {
+		subIndex := subIndexes[subIndexeIndex]
+		builder := NewConfigBuilder(c, logger.JoinStrings(prefix, "_", subIndex), "")
 
 		var cfg config.MediaListsConfig
 
@@ -310,8 +323,10 @@ func parseMediaNotificationConfigs(
 
 	var configs []config.MediaNotificationConfig
 
-	for _, subIndex := range formRowIndexes(c.Request.PostForm, prefix+"_", "_MapNotification") {
-		builder := NewConfigBuilder(c, prefix+"_"+subIndex, "")
+	subIndexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings(prefix, "_"), "_MapNotification")
+	for subIndexeIndex := range subIndexes {
+		subIndex := subIndexes[subIndexeIndex]
+		builder := NewConfigBuilder(c, logger.JoinStrings(prefix, "_", subIndex), "")
 
 		var cfg config.MediaNotificationConfig
 
@@ -338,7 +353,9 @@ func parseMediaConfigs(c *gin.Context, mediaType string) ([]config.MediaTypeConf
 		errs    []error
 	)
 
-	for _, index := range formRowIndexes(c.Request.PostForm, "media_main_"+mediaType+"_", "_Name") {
+	indexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings("media_main_", mediaType, "_"), "_Name")
+	for indexeIndex := range indexes {
+		index := indexes[indexeIndex]
 		cfg, err := parseMediaTypeConfig(c, mediaType, index)
 		if err != nil {
 			errs = append(errs, err)
@@ -385,7 +402,10 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetBool(&updatedConfig.SuggestionsEnabled, "SuggestionsEnabled").
 		SetInt(&updatedConfig.PasswordMinLength, "PasswordMinLength").
 		SetInt(&updatedConfig.PasswordCharClasses, "PasswordCharClasses").
+		SetString(&updatedConfig.RequireTwoFactor, "RequireTwoFactor").
 		SetBool(&updatedConfig.EnableFileWatcher, "EnableFileWatcher").
+		SetBool(&updatedConfig.ConfigSkipComments, "ConfigSkipComments").
+		SetBool(&updatedConfig.ConfigSkipEmpty, "ConfigSkipEmpty").
 		// LoggingSettings
 		SetString(&updatedConfig.LogLevel, "LogLevel").
 		SetString(&updatedConfig.DBLogLevel, "DBLogLevel").
@@ -413,6 +433,9 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetBool(&updatedConfig.UseIndexedCache, "UseIndexedCache").
 		SetInt(&updatedConfig.SearcherSize, "SearcherSize").
 		// DatabaseSettings
+		SetString(&updatedConfig.DatabaseType, "DatabaseType").
+		SetString(&updatedConfig.DatabaseDSN, "DatabaseDSN").
+		SetString(&updatedConfig.ImdbDatabaseDSN, "ImdbDatabaseDSN").
 		SetInt(&updatedConfig.MaxDatabaseBackups, "MaxDatabaseBackups").
 		SetBool(&updatedConfig.DatabaseBackupStopTasks, "DatabaseBackupStopTasks").
 		// MetadataSources
@@ -426,7 +449,6 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetBool(&updatedConfig.MovieMetaSourceJellyfin, "MovieMetaSourceJellyfin").
 		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceImdb, "MovieAlternateTitleMetaSourceImdb").
 		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceTmdb, "MovieAlternateTitleMetaSourceTmdb").
-		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceOmdb, "MovieAlternateTitleMetaSourceOmdb").
 		SetBool(&updatedConfig.MovieAlternateTitleMetaSourceTrakt, "MovieAlternateTitleMetaSourceTrakt").
 		SetBool(&updatedConfig.SerieAlternateTitleMetaSourceImdb, "SerieAlternateTitleMetaSourceImdb").
 		SetBool(&updatedConfig.SerieAlternateTitleMetaSourceTrakt, "SerieAlternateTitleMetaSourceTrakt").
@@ -440,10 +462,13 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetStringArrayFromForm(&updatedConfig.SerieMetaSourcePriority, "SerieMetaSourcePriority").
 		SetStringArrayFromForm(&updatedConfig.MusicMetaSourcePriority, "MusicMetaSourcePriority").
 		SetStringFloatMap(&updatedConfig.MusicMetaSourcePenalties, "MusicMetaSourcePenalties").
+		SetStringArrayFromForm(&updatedConfig.AudiobookMetaSourcePriority, "AudiobookMetaSourcePriority").
 		// ProviderKeys
 		SetString(&updatedConfig.OmdbAPIKey, "OmdbAPIKey").
 		SetString(&updatedConfig.ThePornDBAPIKey, "ThePornDBAPIKey").
 		SetString(&updatedConfig.TheMovieDBApiKey, "TheMovieDBApiKey").
+		SetString(&updatedConfig.SpotifyClientID, "SpotifyClientID").
+		SetString(&updatedConfig.SpotifyClientSecret, "SpotifyClientSecret").
 		SetString(&updatedConfig.TraktClientID, "TraktClientID").
 		SetString(&updatedConfig.TraktClientSecret, "TraktClientSecret").
 		SetString(&updatedConfig.TraktRedirectUrl, "TraktRedirectUrl").
@@ -520,7 +545,7 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetStringArrayFromForm(&updatedConfig.EmbyPathMap, "EmbyPathMap").
 		// LibrarySettings
 		SetString(&updatedConfig.CoverCacheDir, "CoverCacheDir").
-		SetStringArrayFromForm(&updatedConfig.CacheKeepDays, "CacheKeepDays").
+		SetKeepDays(&updatedConfig.CacheKeepDays, "CacheKeepDays").
 		SetStringArrayFromForm(&updatedConfig.PlayerVideoProfiles, "PlayerVideoProfiles").
 		SetIntArray(&updatedConfig.PlayerAudioBitrates, "PlayerAudioBitrates").
 		SetInt(&updatedConfig.PlayerMaxTranscodes, "PlayerMaxTranscodes").
@@ -579,8 +604,12 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetString(&updatedConfig.SevenZipPath, "SevenZipPath").
 		SetString(&updatedConfig.RclonePath, "RclonePath").
 		SetString(&updatedConfig.RcloneConfig, "RcloneConfig").
+		SetString(&updatedConfig.YtdlpPath, "YtdlpPath").
 		SetString(&updatedConfig.WhisperURL, "WhisperURL").
 		SetString(&updatedConfig.HeadlessChromeURL, "HeadlessChromeURL").
+		SetString(&updatedConfig.AIImageURL, "AIImageURL").
+		SetString(&updatedConfig.AIImageKey, "AIImageKey").
+		SetString(&updatedConfig.AIImageModel, "AIImageModel").
 		SetString(&updatedConfig.UnzipPath, "UnzipPath").
 		SetString(&updatedConfig.TarPath, "TarPath").
 		SetString(&updatedConfig.FpcalcPath, "FpcalcPath").
@@ -588,18 +617,16 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetInt(&updatedConfig.MoveBufferSizeKB, "MoveBufferSizeKB").
 		SetBool(&updatedConfig.DisableParserStringMatch, "DisableParserStringMatch").
 		SetUint16(&updatedConfig.MinFreeSpaceGB, "MinFreeSpaceGB").
-		SetInt(&updatedConfig.StorageCheckHours, "StorageCheckHours").
 		SetInt(&updatedConfig.StorageLowSpacePercent, "StorageLowSpacePercent").
 		SetInt(&updatedConfig.StorageCriticalSpacePercent, "StorageCriticalSpacePercent").
 		SetBool(&updatedConfig.UseFileBufferCopy, "UseFileBufferCopy").
 		// PhotoSettings
-		SetInt(&updatedConfig.PhotoScanHours, "PhotoScanHours").
+		SetInt(&updatedConfig.PhotoDiaryGapDays, "PhotoDiaryGapDays").
 		SetString(&updatedConfig.PhotoPlaceLookup, "PhotoPlaceLookup").
 		SetString(&updatedConfig.PhotoMapTiles, "PhotoMapTiles").
 		SetBool(&updatedConfig.PhotoPublic, "PhotoPublic").
 		SetString(&updatedConfig.PhotoAIURL, "PhotoAIURL").
 		// GameSettings
-		SetInt(&updatedConfig.GameScanHours, "GameScanHours").
 		SetString(&updatedConfig.IGDBClientID, "IGDBClientID").
 		SetString(&updatedConfig.IGDBClientSecret, "IGDBClientSecret").
 		SetString(&updatedConfig.ScreenScraperDevID, "ScreenScraperDevID").
@@ -614,7 +641,8 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetString(&updatedConfig.BrandName, "BrandName").
 		SetString(&updatedConfig.BrandSubtitle, "BrandSubtitle").
 		SetString(&updatedConfig.BrandIcon, "BrandIcon").
-		SetString(&updatedConfig.BrandCSS, "BrandCSS")
+		SetString(&updatedConfig.BrandCSS, "BrandCSS").
+		SetString(&updatedConfig.HelpWikiURL, "HelpWikiURL")
 
 	return updatedConfig, builder.Err()
 }
@@ -631,12 +659,13 @@ func parseConfigFromForm[T any](
 		return nil, fmt.Errorf("failed to parse form data: %w", err)
 	}
 
-	indexes := formRowIndexes(c.Request.PostForm, prefix+"_", "_Name")
+	indexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings(prefix, "_"), "_Name")
 	configs := make([]T, 0, len(indexes))
 
 	var errs []error
 
-	for _, i := range indexes {
+	for indexeIndex := range indexes {
+		i := indexes[indexeIndex]
 		if strings.TrimSpace(c.PostForm(fmt.Sprintf("%s_%s_Name", prefix, i))) == "" {
 			errs = append(errs, fmt.Errorf("%s entry %s: name must not be empty", prefix, i))
 			continue

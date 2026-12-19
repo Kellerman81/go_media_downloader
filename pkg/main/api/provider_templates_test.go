@@ -9,7 +9,9 @@ import (
 )
 
 func TestIndexerTemplatesUseSearchableType(t *testing.T) {
-	for _, tpl := range indexerTemplates {
+	tpls := indexerTemplates
+	for tplIndex := range tpls {
+		tpl := tpls[tplIndex]
 		if typ := tpl.Fields["IndexerType"]; typ != "newznab" {
 			t.Errorf(
 				"template %q uses IndexerType %q; searcher only queries newznab",
@@ -25,7 +27,9 @@ func TestIndexerTemplatesUseSearchableType(t *testing.T) {
 func TestListTemplatesFields(t *testing.T) {
 	fields := map[string]bool{}
 
-	for _, f := range reflect.VisibleFields(reflect.TypeFor[config.ListsConfig]()) {
+	items := reflect.VisibleFields(reflect.TypeFor[config.ListsConfig]())
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if !f.Anonymous {
 			fields[f.Name] = true
 		}
@@ -39,7 +43,9 @@ func TestListTemplatesFields(t *testing.T) {
 	)
 	seen := map[string]bool{}
 
-	for _, tpl := range listTemplates {
+	tpls := listTemplates
+	for tplIndex := range tpls {
+		tpl := tpls[tplIndex]
 		if seen[tpl.Label] {
 			t.Errorf("label %q twice", tpl.Label)
 		}
@@ -52,7 +58,9 @@ func TestListTemplatesFields(t *testing.T) {
 			}
 		}
 
-		for _, name := range tpl.Required {
+		names := tpl.Required
+		for nameIndex := range names {
+			name := names[nameIndex]
 			if !fields[name] {
 				t.Errorf("%s: no list field %s (required)", tpl.Label, name)
 			}

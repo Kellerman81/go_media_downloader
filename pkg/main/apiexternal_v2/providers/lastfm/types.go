@@ -354,17 +354,17 @@ type ChartEntry struct {
 func bestImage(images []lfmImage) string {
 	// Prefer "extralarge" → "large" → "medium" → first available
 	prefer := []string{"extralarge", "large", "medium", "small"}
-	for j := range prefer {
-		for i := range images {
-			if images[i].Size == prefer[j] && images[i].URL != "" {
-				return images[i].URL
+	for preferIndex := range prefer {
+		for imageIndex := range images {
+			if images[imageIndex].Size == prefer[preferIndex] && images[imageIndex].URL != "" {
+				return images[imageIndex].URL
 			}
 		}
 	}
 
-	for i := range images {
-		if images[i].URL != "" {
-			return images[i].URL
+	for imageIndex2 := range images {
+		if images[imageIndex2].URL != "" {
+			return images[imageIndex2].URL
 		}
 	}
 
@@ -378,14 +378,14 @@ func atoiOrZero(s string) int {
 
 func convertChartArtists(artists []lfmChartArtist) []ChartEntry {
 	out := make([]ChartEntry, 0, len(artists))
-	for i := range artists {
+	for artistIndex := range artists {
 		out = append(out, ChartEntry{
-			Name:      artists[i].Name,
-			MBID:      artists[i].MBID,
-			Playcount: atoiOrZero(artists[i].Playcount),
-			Listeners: atoiOrZero(artists[i].Listeners),
-			ImageURL:  bestImage(artists[i].Image),
-			Rank:      i + 1,
+			Name:      artists[artistIndex].Name,
+			MBID:      artists[artistIndex].MBID,
+			Playcount: atoiOrZero(artists[artistIndex].Playcount),
+			Listeners: atoiOrZero(artists[artistIndex].Listeners),
+			ImageURL:  bestImage(artists[artistIndex].Image),
+			Rank:      artistIndex + 1,
 		})
 	}
 
@@ -394,15 +394,15 @@ func convertChartArtists(artists []lfmChartArtist) []ChartEntry {
 
 func convertChartTracks(tracks []lfmChartTrack) []ChartEntry {
 	out := make([]ChartEntry, 0, len(tracks))
-	for i := range tracks {
+	for trackIndex := range tracks {
 		out = append(out, ChartEntry{
-			Name:      tracks[i].Name,
-			Artist:    tracks[i].Artist.Name,
-			MBID:      tracks[i].MBID,
-			Playcount: atoiOrZero(tracks[i].Playcount),
-			Listeners: atoiOrZero(tracks[i].Listeners),
-			ImageURL:  bestImage(tracks[i].Image),
-			Rank:      i + 1,
+			Name:      tracks[trackIndex].Name,
+			Artist:    tracks[trackIndex].Artist.Name,
+			MBID:      tracks[trackIndex].MBID,
+			Playcount: atoiOrZero(tracks[trackIndex].Playcount),
+			Listeners: atoiOrZero(tracks[trackIndex].Listeners),
+			ImageURL:  bestImage(tracks[trackIndex].Image),
+			Rank:      trackIndex + 1,
 		})
 	}
 
@@ -411,13 +411,13 @@ func convertChartTracks(tracks []lfmChartTrack) []ChartEntry {
 
 func convertTagAlbums(albums []lfmTagAlbum) []ChartEntry {
 	out := make([]ChartEntry, 0, len(albums))
-	for i := range albums {
+	for albumIndex := range albums {
 		out = append(out, ChartEntry{
-			Name:     albums[i].Name,
-			Artist:   albums[i].Artist.Name,
-			MBID:     albums[i].MBID,
-			ImageURL: bestImage(albums[i].Image),
-			Rank:     i + 1,
+			Name:     albums[albumIndex].Name,
+			Artist:   albums[albumIndex].Artist.Name,
+			MBID:     albums[albumIndex].MBID,
+			ImageURL: bestImage(albums[albumIndex].Image),
+			Rank:     albumIndex + 1,
 		})
 	}
 
@@ -439,8 +439,8 @@ func convertArtistInfoToDetails(a *lfmArtistInfo) *apiexternal_v2.ArtistDetails 
 
 	if len(a.Tags.Tag) > 0 {
 		genres := make([]string, 0, len(a.Tags.Tag))
-		for i := range a.Tags.Tag {
-			genres = append(genres, a.Tags.Tag[i].Name)
+		for tagIndex := range a.Tags.Tag {
+			genres = append(genres, a.Tags.Tag[tagIndex].Name)
 		}
 
 		details.Genres = genres
@@ -467,8 +467,8 @@ func convertAlbumInfoToRelease(al *lfmAlbumInfo) *apiexternal_v2.ReleaseDetails 
 
 	if len(al.Tags.Tag) > 0 {
 		genres := make([]string, 0, len(al.Tags.Tag))
-		for i := range al.Tags.Tag {
-			genres = append(genres, al.Tags.Tag[i].Name)
+		for tagIndex := range al.Tags.Tag {
+			genres = append(genres, al.Tags.Tag[tagIndex].Name)
 		}
 
 		details.Genres = genres
@@ -481,12 +481,12 @@ func convertAlbumInfoToRelease(al *lfmAlbumInfo) *apiexternal_v2.ReleaseDetails 
 	// Tracks
 	if len(al.Tracks.Track) > 0 {
 		tracks := make([]apiexternal_v2.Track, 0, len(al.Tracks.Track))
-		for i := range al.Tracks.Track {
-			t := al.Tracks.Track[i]
+		for trackIndex := range al.Tracks.Track {
+			t := al.Tracks.Track[trackIndex]
 
 			rank := int(t.Attr.Rank)
 			if rank == 0 {
-				rank = i + 1
+				rank = trackIndex + 1
 			}
 
 			secs := int(t.Duration)
@@ -511,12 +511,12 @@ func convertArtistSearchResults(
 	artists []lfmArtistSearchResult,
 ) []apiexternal_v2.ArtistSearchResult {
 	out := make([]apiexternal_v2.ArtistSearchResult, 0, len(artists))
-	for i := range artists {
+	for artistIndex := range artists {
 		out = append(out, apiexternal_v2.ArtistSearchResult{
-			ID:            artists[i].MBID,
-			Name:          artists[i].Name,
-			MusicBrainzID: artists[i].MBID,
-			ImageURL:      bestImage(artists[i].Image),
+			ID:            artists[artistIndex].MBID,
+			Name:          artists[artistIndex].Name,
+			MusicBrainzID: artists[artistIndex].MBID,
+			ImageURL:      bestImage(artists[artistIndex].Image),
 			ProviderType:  apiexternal_v2.ProviderLastFM,
 		})
 	}
@@ -526,15 +526,15 @@ func convertArtistSearchResults(
 
 func convertAlbumSearchResults(albums []lfmAlbumSearchResult) []apiexternal_v2.ReleaseSearchResult {
 	out := make([]apiexternal_v2.ReleaseSearchResult, 0, len(albums))
-	for i := range albums {
+	for albumIndex := range albums {
 		out = append(out, apiexternal_v2.ReleaseSearchResult{
-			ID:            albums[i].MBID,
-			Title:         albums[i].Name,
-			MusicBrainzID: albums[i].MBID,
+			ID:            albums[albumIndex].MBID,
+			Title:         albums[albumIndex].Name,
+			MusicBrainzID: albums[albumIndex].MBID,
 			ProviderType:  apiexternal_v2.ProviderLastFM,
 		})
-		if albums[i].Artist != "" {
-			out[len(out)-1].Artists = []apiexternal_v2.ArtistRef{{Name: albums[i].Artist}}
+		if albums[albumIndex].Artist != "" {
+			out[len(out)-1].Artists = []apiexternal_v2.ArtistRef{{Name: albums[albumIndex].Artist}}
 		}
 	}
 

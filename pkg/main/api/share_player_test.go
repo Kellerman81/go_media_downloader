@@ -27,9 +27,23 @@ func TestSharedPlayers(t *testing.T) {
 	dir := t.TempDir()
 	movie, audio, book, comic := filepath.Join(dir, "film.mp4"), filepath.Join(dir, "track.mp3"),
 		filepath.Join(dir, "book.pdf"), filepath.Join(dir, "issue.cbz")
-	nextTrack, episodeOne, episodeTwo, outsider := filepath.Join(dir, "next.mp3"), filepath.Join(dir, "zz-episode-one.mp4"),
-		filepath.Join(dir, "aa-episode-two.mp4"), filepath.Join(dir, "unshared.mp3")
-	for _, f := range []string{movie, audio, book, nextTrack, episodeOne, episodeTwo, outsider} {
+	nextTrack, episodeOne, episodeTwo, outsider := filepath.Join(
+		dir,
+		"next.mp3",
+	), filepath.Join(
+		dir,
+		"zz-episode-one.mp4",
+	),
+		filepath.Join(
+			dir,
+			"aa-episode-two.mp4",
+		), filepath.Join(
+			dir,
+			"unshared.mp3",
+		)
+	items := []string{movie, audio, book, nextTrack, episodeOne, episodeTwo, outsider}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if err := os.WriteFile(f, []byte(filepath.Base(f)), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -53,15 +67,15 @@ func TestSharedPlayers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, sql := range []string{
+	sqls := []string{
 		"INSERT INTO dbmovies (id, title) VALUES (1, 'Film')",
 		"INSERT INTO movies (id, dbmovie_id) VALUES (1, 1)",
 		"INSERT INTO movie_files (id, movie_id, dbmovie_id, location) VALUES (10, 1, 1, '" + movie + "')",
-		"INSERT INTO dbalbums (id, title) VALUES (1, 'Album')",
-		"INSERT INTO albums (id, dbalbum_id) VALUES (1, 1)",
+		"INSERT INTO dbalbums (id, title) VALUES (1, 'Album'), (2, 'Outsider')",
+		"INSERT INTO albums (id, dbalbum_id) VALUES (1, 1), (2, 2)",
 		"INSERT INTO album_files (id, album_id, dbalbum_id, track_number, location) VALUES (10, 1, 1, 1, '" + audio + "'), (11, 1, 1, 2, '" + nextTrack + "'), (12, 2, 2, 1, '" + outsider + "')",
 		"INSERT INTO dbseries (id, seriename) VALUES (1, 'Show')",
-		"INSERT INTO series (id, dbserie_id) VALUES (1, 1)",
+		"INSERT INTO series (id, dbserie_id) VALUES (1, 1), (2, 1)",
 		"INSERT INTO dbserie_episodes (id, dbserie_id, season, episode) VALUES (1, 1, '1', '1'), (2, 1, '1', '2')",
 		"INSERT INTO serie_episode_files (id, serie_id, dbserie_episode_id, location) VALUES (10, 1, 1, '" + episodeOne + "'), (11, 1, 2, '" + episodeTwo + "')",
 		"INSERT INTO dbaudiobooks (id, title) VALUES (1, 'Audiobook')",
@@ -73,7 +87,9 @@ func TestSharedPlayers(t *testing.T) {
 		"INSERT INTO dbcomics (id, title) VALUES (1, 'Comic')",
 		"INSERT INTO comics (id, dbcomic_id) VALUES (1, 1)",
 		"INSERT INTO comic_files (id, comic_id, dbcomic_id, location) VALUES (10, 1, 1, '" + comic + "')",
-	} {
+	}
+	for sqlIndex := range sqls {
+		sql := sqls[sqlIndex]
 		if err := database.ExecNErr(sql); err != nil {
 			t.Fatalf("%s: %v", sql, err)
 		}
@@ -98,7 +114,9 @@ func TestSharedPlayers(t *testing.T) {
 		if status != http.StatusOK {
 			return ""
 		}
-		for _, s := range database.ShareLinksBy("share-test") {
+		items := database.ShareLinksBy(new(string("share-test")))
+		for itemIndex2 := range items {
+			s := items[itemIndex2]
 			if strings.Contains(w.Body.String(), s.Token) {
 				return "/share/" + s.Token
 			}
@@ -116,10 +134,12 @@ func TestSharedPlayers(t *testing.T) {
 		return w
 	}
 
-	for _, sql := range []string{
+	values := []string{
 		"UPDATE dbmovies SET overview = 'A film about films.', genres = 'Drama,Comedy', runtime = 120, tagline = 'Roll it.' WHERE id = 1",
 		"UPDATE dbserie_episodes SET identifier = 'S01E01', title = 'Pilot', overview = 'The first one.', first_aired = '2020-01-05' WHERE id = 1",
-	} {
+	}
+	for valueIndex := range values {
+		sql := values[valueIndex]
 		if err := database.ExecNErr(sql); err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +148,9 @@ func TestSharedPlayers(t *testing.T) {
 	// The details of the entry, as in the Library.
 	movieURL := create("movie", "player", "10", "", http.StatusOK)
 	movieMarkup := get(movieURL, "", http.StatusOK, "lpShareRoot").Body.String()
-	for _, want := range []string{"A film about films.", "Roll it.", "120 min", ">Drama<", ">Comedy<", "film.mp4", "share-cover"} {
+	wants := []string{"A film about films.", "Roll it.", "120 min", ">Drama<", ">Comedy<", "film.mp4", "share-cover"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(movieMarkup, want) {
 			t.Fatalf("movie page lacks %q:\n%.3000s", want, movieMarkup)
 		}
@@ -138,18 +160,34 @@ func TestSharedPlayers(t *testing.T) {
 	get(episodeURL, "", http.StatusOK, "The first one.")
 	seriesURL := create("series", "player", "", "geheim", http.StatusOK)
 	get(seriesURL+"/play/10/info", "", http.StatusNotFound, "")
-	seriesUnlock := serve(r, http.MethodPost, seriesURL, "", url.Values{"password": {"geheim"}}).Result().Cookies()
+	seriesUnlock := serve(
+		r,
+		http.MethodPost,
+		seriesURL,
+		"",
+		url.Values{"password": {"geheim"}},
+	).Result().
+		Cookies()
 	if len(seriesUnlock) == 0 {
 		t.Fatal("unlocking the series share did not set a cookie")
 	}
 	seriesCookie := seriesUnlock[0].Name + "=" + seriesUnlock[0].Value
-	for _, tc := range []struct{ path, cookie, first, second string }{
+	tcs := []struct{ path, cookie, first, second string }{
 		{seriesURL, seriesCookie, "S01E01 · Pilot", "aa-episode-two.mp4"},
 		{create("album", "player", "", "", http.StatusOK), "", "track.mp3", "next.mp3"},
 		{create("audiobook", "player", "", "", http.StatusOK), "", "track.mp3", "next.mp3"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		markup := get(tc.path, tc.cookie, http.StatusOK, "lpPlayList(lpShareItems,1,").Body.String()
-		if i, j := strings.Index(markup, tc.first), strings.Index(markup, tc.second); i == -1 || j <= i || strings.Contains(markup, "unshared.mp3") {
+		if i, j := strings.Index(
+			markup,
+			tc.first,
+		), strings.Index(
+			markup,
+			tc.second,
+		); i == -1 || j <= i ||
+			strings.Contains(markup, "unshared.mp3") {
 			t.Fatal("playlist does not list just the entry's files in order")
 		}
 		get(tc.path+"/play/12/info", tc.cookie, http.StatusNotFound, "")
@@ -165,39 +203,69 @@ func TestSharedPlayers(t *testing.T) {
 	report := func(sid, kind, id, state string, status int) {
 		t.Helper()
 		w := serve(r, http.MethodPost, albumURL+"/progress", "", url.Values{
-			"sid": {sid}, "kind": {kind}, "id": {id}, "state": {state}, "pos": {"10"}, "dur": {"100"},
+			"sid": {
+				sid,
+			},
+			"kind":  {kind},
+			"id":    {id},
+			"state": {state},
+			"pos":   {"10"},
+			"dur":   {"100"},
 		})
 		if w.Code != status {
 			t.Fatalf("progress %s %s %s: %d %s", sid, id, state, w.Code, w.Body)
 		}
 	}
 	plays := func() (link, history int) {
-		return database.Getdatarow[int](false, "select plays from share_links where token = ?", strings.TrimPrefix(albumURL, "/share/")),
-			database.Getdatarow[int](false, "select plays from play_history where username = 'share:share-test' and kind = 'track' and file_id = 10")
+		return database.Getdatarow[int](
+				false,
+				"select plays from share_links where token = ?",
+				strings.TrimPrefix(albumURL, "/share/"),
+			),
+			database.Getdatarow[int](
+				false,
+				"select plays from play_history where username = 'share:share-test' and kind = 'track' and file_id = 10",
+			)
 	}
 	resetNowPlaying()
-	for i, sid := range []string{"visitorone1", "visitortwo2"} {
-		report(sid, "track", "10", "start", http.StatusOK)
-		playedFor(t, "share"+sid, 10*time.Second)
-		report(sid, "track", "10", "play", http.StatusOK)
-		if link, history := plays(); link != i+1 || history != i+1 {
-			t.Fatalf("after visitor %d: link %d, history %d plays", i+1, link, history)
+	sidList := []string{"visitorone1", "visitortwo2"}
+	for elementIndex := range sidList {
+		report(sidList[elementIndex], "track", "10", "start", http.StatusOK)
+		playedFor(t, "share"+sidList[elementIndex], 10*time.Second)
+		report(sidList[elementIndex], "track", "10", "play", http.StatusOK)
+		if link, history := plays(); link != elementIndex+1 || history != elementIndex+1 {
+			t.Fatalf("after visitor %d: link %d, history %d plays", elementIndex+1, link, history)
 		}
 	}
 	report("visitorone1", "track", "12", "play", http.StatusBadRequest)
 	report("visitorone1", "movie", "10", "play", http.StatusBadRequest)
-	if err := database.InsertUser(&database.User{Username: "Share:x", Role: database.RoleUser}, "Secret1234"); err == nil {
+	if err := database.InsertUser(
+		&database.User{Username: "Share:x", Role: database.RoleUser},
+		"Secret1234",
+	); err == nil {
 		t.Fatal("an account name starting with share: was accepted")
 	}
 	legacy := database.ShareLink{
-		Token: "legacy-player-000001", Kind: "album", EntryID: 1, Title: "Album",
-		Selection: `{"mode":"player","file_id":10}`, ExpiresAt: time.Now().Add(time.Hour).UTC().Format(database.ShareTimeFormat),
+		Token:     "legacy-player-000001",
+		Kind:      "album",
+		EntryID:   1,
+		Title:     "Album",
+		Selection: `{"mode":"player","file_id":10}`,
+		ExpiresAt: time.Now().Add(time.Hour).UTC().Format(database.ShareTimeFormat),
 	}
 	if err := database.AddShareLink(&legacy); err != nil {
 		t.Fatal(err)
 	}
 	legacyURL := "/share/" + legacy.Token
-	if w := get(legacyURL, "", http.StatusOK, "track.mp3"); strings.Contains(w.Body.String(), "next.mp3") {
+	if w := get(
+		legacyURL,
+		"",
+		http.StatusOK,
+		"track.mp3",
+	); strings.Contains(
+		w.Body.String(),
+		"next.mp3",
+	) {
 		t.Fatal("an existing single-track link now lists other tracks")
 	}
 	get(legacyURL+"/play/11/info", "", http.StatusNotFound, "")
@@ -235,7 +303,7 @@ func TestSharedPlayers(t *testing.T) {
 	get(comicURL+"/player/page/2", "", http.StatusNotFound, "")
 
 	token := strings.TrimPrefix(movieURL, "/share/")
-	s, err := database.GetShareLink(token)
+	s, err := database.GetShareLink(&token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,20 +315,38 @@ func TestSharedPlayers(t *testing.T) {
 	get(movieURL+"/player/segment/shared-test/index.m3u8", "", http.StatusOK, "#EXTM3U")
 	otherMovieURL := create("movie", "player", "10", "", http.StatusOK)
 	get(otherMovieURL+"/player/segment/shared-test/index.m3u8", "", http.StatusNotFound, "")
-	series, err := database.GetShareLink(strings.TrimPrefix(seriesURL, "/share/"))
+	series, err := database.GetShareLink(new(strings.TrimPrefix(seriesURL, "/share/")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	hlsSessions.Store("shared-episode", &hlsSession{shareID: series.ID, kind: "episode", id: "11", dir: dir})
+	hlsSessions.Store(
+		"shared-episode",
+		&hlsSession{shareID: series.ID, kind: "episode", id: "11", dir: dir},
+	)
 	t.Cleanup(func() { hlsSessions.Delete("shared-episode") })
 	get(seriesURL+"/player/segment/shared-episode/index.m3u8", "", http.StatusNotFound, "")
-	get(seriesURL+"/player/segment/shared-episode/index.m3u8", seriesCookie, http.StatusOK, "#EXTM3U")
+	get(
+		seriesURL+"/player/segment/shared-episode/index.m3u8",
+		seriesCookie,
+		http.StatusOK,
+		"#EXTM3U",
+	)
 	get(movieURL+"/player/segment/shared-episode/index.m3u8", "", http.StatusNotFound, "")
-	if err := database.ExecNErr("UPDATE serie_episode_files SET serie_id = 2 WHERE id = 11"); err != nil {
+	if err := database.ExecNErr(
+		"UPDATE serie_episode_files SET serie_id = 2 WHERE id = 11",
+	); err != nil {
 		t.Fatal(err)
 	}
-	get(seriesURL+"/player/segment/shared-episode/index.m3u8", seriesCookie, http.StatusNotFound, "")
-	if hlsOwnedBy(withSession(&Session{Role: database.RoleUser, UserID: "share-test"}), "shared-test") {
+	get(
+		seriesURL+"/player/segment/shared-episode/index.m3u8",
+		seriesCookie,
+		http.StatusNotFound,
+		"",
+	)
+	if hlsOwnedBy(
+		withSession(&Session{Role: database.RoleUser, UserID: "share-test"}),
+		"shared-test",
+	) {
 		t.Fatal("an account could access a standalone HLS session")
 	}
 	past := time.Now().Add(-time.Hour).UTC().Format(database.ShareTimeFormat)

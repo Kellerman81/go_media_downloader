@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // errLocal is Transmission's error kind for a local (disk/data) error.
@@ -38,15 +39,15 @@ func (p *Provider) DownloadStates(
 	}
 
 	if response.Result != "success" {
-		return nil, errors.New("transmission: " + response.Result)
+		return nil, errors.New(logger.JoinStrings("transmission: ", response.Result))
 	}
 
 	args, _ := response.Arguments.(map[string]any)
 	list, _ := args["torrents"].([]any)
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(list))
-	for _, item := range list {
-		m, ok := item.(map[string]any)
+	for itemIndex := range list {
+		m, ok := list[itemIndex].(map[string]any)
 		if !ok {
 			continue
 		}

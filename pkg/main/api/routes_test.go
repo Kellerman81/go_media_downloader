@@ -38,15 +38,19 @@ func TestAPIEndpointDocsMatchRoutes(t *testing.T) {
 	}
 
 	registered := make(map[string]bool)
-	for _, rt := range r.Routes() {
+	rts := r.Routes()
+	for rtIndex := range rts {
+		rt := rts[rtIndex]
 		registered[key(rt.Method, rt.Path)] = true
 	}
 
-	for _, list := range [][]apiEndpointDoc{
+	listList := [][]apiEndpointDoc{
 		apiEndpointsAll, apiEndpointsMovies, apiEndpointsSeries, apiEndpointsBooks,
 		apiEndpointsAudiobooks, apiEndpointsMusic, apiEndpointsGeneral, apiEndpointsAdmin,
-	} {
-		for _, ep := range list {
+	}
+	for listIndex2 := range listList {
+		for listIndex := range listList[listIndex2] {
+			ep := listList[listIndex2][listIndex]
 			if !registered[key(ep.Method, ep.Path)] {
 				t.Errorf("API testing page lists unregistered endpoint %s %s", ep.Method, ep.Path)
 			}

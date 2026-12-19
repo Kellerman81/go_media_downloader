@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
+
 	"sync"
 	"time"
 
@@ -15,7 +15,7 @@ import (
 )
 
 // The scheduled storage check (Scheduled Jobs: "Check Storage", every
-// storage_check_hours): free space and reachability of the media groups'
+// interval_storage_check): free space and reachability of the media groups'
 // folders, announced to the admins (event storage_alert) when a folder
 // gets worse or fine again, and once a day while problems stay.
 
@@ -46,7 +46,14 @@ var storageAlerts = &storageAlertState{status: make(map[string]string)}
 // update takes a check's folders and returns the ones with a problem and
 // the ones fine again, and whether to announce: a new or changed problem,
 // a folder fine again, or problems unchanged for storageAlertRepeat.
-func (s *storageAlertState) update(paths []StoragePathInfo, now time.Time) ([]StoragePathInfo, []string, bool) {
+// A folder whose problem is muted (its incident, see muted) is left out
+// of the problems and never triggers an announcement; it is announced
+// again when it is fine again.
+func (s *storageAlertState) update(
+	paths []StoragePathInfo,
+	now time.Time,
+	muted func(StoragePathInfo) bool,
+) ([]StoragePathInfo, []string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -58,12 +65,21 @@ func (s *storageAlertState) update(paths []StoragePathInfo, now time.Time) ([]St
 
 	current := make(map[string]string)
 
-	for _, p := range paths {
+	for pathIndex := range paths {
+		p := paths[pathIndex]
 		switch p.Status {
 		case "warning", "critical", "error":
-			problems = append(problems, p)
 			current[p.Path] = p.Status
+
+			if muted != nil && muted(p) {
+				s.status[p.Path] = p.Status
+
+				continue
+			}
+
+			problems = append(problems, p)
 			changed = changed || s.status[p.Path] != p.Status
+
 		default:
 			if s.status[p.Path] != "" {
 				recovered = append(recovered, p.Path)
@@ -73,7 +89,8 @@ func (s *storageAlertState) update(paths []StoragePathInfo, now time.Time) ([]St
 
 	slices.Sort(recovered)
 
-	announce := changed || len(recovered) > 0 || (len(problems) > 0 && now.Sub(s.sent) >= storageAlertRepeat)
+	announce := changed || len(recovered) > 0 ||
+		(len(problems) > 0 && now.Sub(s.sent) >= storageAlertRepeat)
 	if announce {
 		s.status = current
 		if len(problems) > 0 {
@@ -93,7 +110,13 @@ func runStorageCheck(now time.Time) {
 
 	incidentStorageCheck(res.PathsDetails, now)
 
-	problems, recovered, announce := storageAlerts.update(res.PathsDetails, now)
+	problems, recovered, announce := storageAlerts.update(
+		res.PathsDetails,
+		now,
+		func(p StoragePathInfo) bool {
+			return incidents.muted(incidentStorage, p.Path, storageSeverity(p.Status))
+		},
+	)
 	if !announce {
 		return
 	}
@@ -101,11 +124,15 @@ func runStorageCheck(now time.Time) {
 	title, message := storageAlertText(problems, recovered)
 
 	lines := make([]string, 0, len(problems))
-	for _, p := range problems {
-		lines = append(lines, p.Path+": "+adminNotificationText(storageProblem(p)))
+	for problemIndex := range problems {
+		p := problems[problemIndex]
+		lines = append(lines, logger.JoinStrings(p.Path, ": ", adminNotificationText(storageProblem(p))))
 	}
 
-	logger.Logtype("info", 0).Int("problems", len(problems)).Int("recovered", len(recovered)).Msg("Storage alert")
+	logger.Logtype("info", 0).
+		Int("problems", len(problems)).
+		Int("recovered", len(recovered)).
+		Msg("Storage alert")
 
 	providers.NotifyAdmins(providers.AdminEventStorage, providers.AdminMessage{
 		Title:      adminNotificationText(title),
@@ -116,11 +143,21 @@ func runStorageCheck(now time.Time) {
 	})
 }
 
+// storageSeverity is the incident severity of a folder's status: warning
+// for low space, critical for critical space or not reachable.
+func storageSeverity(status string) string {
+	if status == "warning" {
+		return "warning"
+	}
+
+	return "critical"
+}
+
 // storageProblem says what is wrong with a folder.
 func storageProblem(p StoragePathInfo) string {
 	switch p.Status {
 	case "error":
-		return t("not reachable") + " (" + p.ErrorMessage + ")"
+		return logger.JoinStrings(t("not reachable"), " (", p.ErrorMessage, ")")
 	case "critical":
 		return tf("%s free (critical)", fmt.Sprintf("%.1f %%", p.FreePercent))
 	default:
@@ -132,11 +169,13 @@ func storageProblem(p StoragePathInfo) string {
 func storageAlertText(problems []StoragePathInfo, recovered []string) (string, string) {
 	lines := make([]string, 0, len(problems)+len(recovered))
 
-	for _, p := range problems {
-		lines = append(lines, p.Path+": "+storageProblem(p))
+	for problemIndex := range problems {
+		p := problems[problemIndex]
+		lines = append(lines, logger.JoinStrings(p.Path, ": ", storageProblem(p)))
 	}
 
-	for _, p := range recovered {
+	for recoveredIndex := range recovered {
+		p := recovered[recoveredIndex]
 		lines = append(lines, tf("%s: fine again", p))
 	}
 
@@ -145,5 +184,5 @@ func storageAlertText(problems []StoragePathInfo, recovered []string) (string, s
 		title = tf("Storage: %d folders need attention", len(problems))
 	}
 
-	return title, strings.Join(lines, "\n")
+	return title, logger.JoinStringsSep(lines, "\n")
 }

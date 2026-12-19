@@ -64,7 +64,8 @@ func TestDispatchCron(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := DispatchCron(tt.cfgpstr, tt.cronStr, tt.jobName, tt.queue, tt.jobFunc)
 			if (err != nil) != tt.wantError {
@@ -99,7 +100,8 @@ func TestDispatchEvery(t *testing.T) {
 	globalScheduleSet = syncops.NewSyncMapUint[syncops.JobSchedule](10)
 	syncops.RegisterSyncMap(syncops.MapTypeSchedule, globalScheduleSet)
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			id, err := DispatchEvery(tt.jobName, tt.interval, tt.jobName, tt.queue, tt.jobFunc)
 			t.Cleanup(func() { RemoveSchedule(id) })
@@ -192,7 +194,8 @@ func TestCheckQueue(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			globalQueueSet = syncops.NewSyncMapUint[syncops.Job](100)
 			jobNameIndex = syncops.NewSyncMap[uint32](100)
@@ -234,7 +237,8 @@ func TestExecuteJob(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			executed = false
 			tt.setupConfig()
@@ -297,15 +301,15 @@ func TestGlobalQueueSetRaceConditions(t *testing.T) {
 		jobsPerWorker := 50
 
 		// Workers adding jobs
-		for i := range numWorkers {
+		for numWorkerIndex := range numWorkers {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
-				for j := range jobsPerWorker {
+				for jobsPerWorkerIndex := range jobsPerWorker {
 					ctx, cancel := context.WithCancel(context.Background())
 					job := syncops.Job{
-						ID:         uint32(workerID*jobsPerWorker + j),
-						Name:       fmt.Sprintf("test_job_%d_%d", workerID, j),
+						ID:         uint32(workerID*jobsPerWorker + jobsPerWorkerIndex),
+						Name:       fmt.Sprintf("test_job_%d_%d", workerID, jobsPerWorkerIndex),
 						JobName:    "TestJob",
 						Queue:      QueueData,
 						Added:      time.Now(),
@@ -314,26 +318,26 @@ func TestGlobalQueueSetRaceConditions(t *testing.T) {
 					}
 					globalQueueSet.Add(job.ID, job)
 				}
-			}(i)
+			}(numWorkerIndex)
 		}
 
 		// Workers removing jobs
-		for i := 0; i < numWorkers/2; i++ {
+		for iteration := 0; iteration < numWorkers/2; iteration++ {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
-				for j := 0; j < jobsPerWorker/2; j++ {
-					jobID := uint32(workerID*jobsPerWorker + j)
+				for iteration2 := 0; iteration2 < jobsPerWorker/2; iteration2++ {
+					jobID := uint32(workerID*jobsPerWorker + iteration2)
 					globalQueueSet.Delete(jobID)
 				}
-			}(i)
+			}(iteration)
 		}
 
 		// Workers reading jobs
-		for i := 0; i < numWorkers/4; i++ {
+		for iteration3 := 0; iteration3 < numWorkers/4; iteration3++ {
 			wg.Go(func() {
-				for j := 0; j < jobsPerWorker*2; j++ {
-					jobID := uint32(j % (numWorkers * jobsPerWorker))
+				for iteration4 := 0; iteration4 < jobsPerWorker*2; iteration4++ {
+					jobID := uint32(iteration4 % (numWorkers * jobsPerWorker))
 					_ = globalQueueSet.Check(jobID)
 					_ = globalQueueSet.GetVal(jobID)
 				}
@@ -362,13 +366,13 @@ func TestGlobalQueueSetRaceConditions(t *testing.T) {
 		var operationsCount int64
 
 		// Test RemoveQueueEntry
-		for i := range 10 {
+		for iteration5 := range 10 {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
-				for j := range 20 {
+				for iteration6 := range 20 {
 					ctx, cancel := context.WithCancel(context.Background())
-					jobID := uint32(workerID*100 + j)
+					jobID := uint32(workerID*100 + iteration6)
 					job := syncops.Job{
 						ID:         jobID,
 						Name:       fmt.Sprintf("remove_test_%d", jobID),
@@ -384,19 +388,19 @@ func TestGlobalQueueSetRaceConditions(t *testing.T) {
 					RemoveQueueEntry(jobID)
 					atomic.AddInt64(&operationsCount, 1)
 				}
-			}(i)
+			}(iteration5)
 		}
 
 		// Test DeleteJobQueue
-		for i := range 5 {
+		for iteration7 := range 5 {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
-				for j := range 10 {
+				for iteration8 := range 10 {
 					// Add jobs to delete
-					for k := range 5 {
+					for iteration9 := range 5 {
 						ctx, cancel := context.WithCancel(context.Background())
-						jobID := uint32(workerID*1000 + j*10 + k)
+						jobID := uint32(workerID*1000 + iteration8*10 + iteration9)
 						job := syncops.Job{
 							ID:         jobID,
 							Name:       fmt.Sprintf("delete_queue_test_%d", jobID),
@@ -414,7 +418,7 @@ func TestGlobalQueueSetRaceConditions(t *testing.T) {
 					DeleteJobQueue(QueueRSS, true) // Delete started jobs
 					atomic.AddInt64(&operationsCount, 1)
 				}
-			}(i)
+			}(iteration7)
 		}
 
 		// Test GetQueues
@@ -450,27 +454,27 @@ func TestGlobalQueueSetRaceConditions(t *testing.T) {
 		var wg sync.WaitGroup
 
 		// Add some jobs for checking
-		for i := range 20 {
+		for iteration10 := range 20 {
 			ctx, cancel := context.WithCancel(context.Background())
 			job := syncops.Job{
-				ID:         uint32(i),
-				Name:       fmt.Sprintf("check_test_%d", i),
+				ID:         uint32(iteration10),
+				Name:       fmt.Sprintf("check_test_%d", iteration10),
 				JobName:    "CheckTest",
 				Queue:      QueueData,
 				Added:      time.Now(),
 				Ctx:        ctx,
 				CancelFunc: cancel,
 			}
-			globalQueueSet.Add(uint32(i), job)
+			globalQueueSet.Add(uint32(iteration10), job)
 		}
 
 		// Concurrent checkers
-		for i := range 15 {
+		for iteration11 := range 15 {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
-				for j := range 100 {
-					jobName := fmt.Sprintf("check_test_%d", j%20)
+				for iteration12 := range 100 {
+					jobName := fmt.Sprintf("check_test_%d", iteration12%20)
 					_ = checkQueueStarted(jobName, false, "", "")
 
 					// Test with alternatives
@@ -481,16 +485,16 @@ func TestGlobalQueueSetRaceConditions(t *testing.T) {
 						"_test",
 					)
 				}
-			}(i)
+			}(iteration11)
 		}
 
 		// Concurrent job modifications
-		for i := range 5 {
+		for iteration13 := range 5 {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
-				for j := range 20 {
-					jobID := uint32(20 + workerID*20 + j)
+				for iteration14 := range 20 {
+					jobID := uint32(20 + workerID*20 + iteration14)
 					ctx, cancel := context.WithCancel(context.Background())
 					job := syncops.Job{
 						ID:         jobID,
@@ -504,7 +508,7 @@ func TestGlobalQueueSetRaceConditions(t *testing.T) {
 					globalQueueSet.Add(jobID, job)
 					globalQueueSet.Delete(jobID)
 				}
-			}(i)
+			}(iteration13)
 		}
 
 		wg.Wait()
@@ -533,12 +537,12 @@ func TestGlobalScheduleSetRaceConditions(t *testing.T) {
 		schedulesPerWorker := 30
 
 		// Workers adding schedules
-		for i := range numWorkers {
+		for numWorkerIndex := range numWorkers {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
-				for j := range schedulesPerWorker {
-					scheduleID := uint32(workerID*schedulesPerWorker + j)
+				for schedulesPerWorkerIndex := range schedulesPerWorker {
+					scheduleID := uint32(workerID*schedulesPerWorker + schedulesPerWorkerIndex)
 					schedule := syncops.JobSchedule{
 						ID:             scheduleID,
 						JobName:        fmt.Sprintf("schedule_job_%d", scheduleID),
@@ -551,26 +555,26 @@ func TestGlobalScheduleSetRaceConditions(t *testing.T) {
 					}
 					globalScheduleSet.Add(scheduleID, schedule)
 				}
-			}(i)
+			}(numWorkerIndex)
 		}
 
 		// Workers removing schedules
-		for i := 0; i < numWorkers/2; i++ {
+		for iteration := 0; iteration < numWorkers/2; iteration++ {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
-				for j := 0; j < schedulesPerWorker/2; j++ {
-					scheduleID := uint32(workerID*schedulesPerWorker + j)
+				for iteration2 := 0; iteration2 < schedulesPerWorker/2; iteration2++ {
+					scheduleID := uint32(workerID*schedulesPerWorker + iteration2)
 					globalScheduleSet.Delete(scheduleID)
 				}
-			}(i)
+			}(iteration)
 		}
 
 		// Workers reading schedules
-		for i := 0; i < numWorkers/3; i++ {
+		for iteration3 := 0; iteration3 < numWorkers/3; iteration3++ {
 			wg.Go(func() {
-				for j := 0; j < schedulesPerWorker*2; j++ {
-					scheduleID := uint32(j % (numWorkers * schedulesPerWorker))
+				for iteration4 := 0; iteration4 < schedulesPerWorker*2; iteration4++ {
+					scheduleID := uint32(iteration4 % (numWorkers * schedulesPerWorker))
 					_ = globalScheduleSet.Check(scheduleID)
 					_ = globalScheduleSet.GetVal(scheduleID)
 				}
@@ -592,44 +596,44 @@ func TestGlobalScheduleSetRaceConditions(t *testing.T) {
 		var operations int64
 
 		// Pre-populate with some schedules
-		for i := range uint32(20) {
+		for iteration5 := range uint32(20) {
 			cronSchedule, _ := cron.ParseStandard("*/1 * * * *")
 			schedule := syncops.JobSchedule{
-				ID:           i,
-				JobName:      fmt.Sprintf("cron_job_%d", i),
+				ID:           iteration5,
+				JobName:      fmt.Sprintf("cron_job_%d", iteration5),
 				JobID:        newUUID(),
 				ScheduleTyp:  ScheduleTypeCron,
 				CronSchedule: cronSchedule,
 				NextRun:      time.Now().Add(time.Minute),
 				IsRunning:    false,
 			}
-			globalScheduleSet.Add(i, schedule)
+			globalScheduleSet.Add(iteration5, schedule)
 		}
 
 		// Test SetScheduleStarted
-		for i := range 10 {
+		for iteration6 := range 10 {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
-				for j := range 20 {
-					scheduleID := uint32(j % 20)
+				for iteration7 := range 20 {
+					scheduleID := uint32(iteration7 % 20)
 					SetScheduleStarted(scheduleID)
 					atomic.AddInt64(&operations, 1)
 				}
-			}(i)
+			}(iteration6)
 		}
 
 		// Test SetScheduleEnded
-		for i := range 10 {
+		for iteration8 := range 10 {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
-				for j := range 20 {
-					scheduleID := uint32(j % 20)
+				for iteration9 := range 20 {
+					scheduleID := uint32(iteration9 % 20)
 					SetScheduleEnded(scheduleID)
 					atomic.AddInt64(&operations, 1)
 				}
-			}(i)
+			}(iteration8)
 		}
 
 		// Test GetSchedules
@@ -672,14 +676,14 @@ func TestJobLifecycleRace(t *testing.T) {
 	var completedJobs int64
 
 	// Simulate job lifecycle: schedule -> queue -> execute -> complete
-	for i := range 20 {
+	for iteration := range 20 {
 		wg.Add(1)
 		go func(workerID int) {
 			defer wg.Done()
 
-			for j := range 10 {
+			for iteration2 := range 10 {
 				// Create schedule
-				scheduleID := uint32(workerID*10 + j)
+				scheduleID := uint32(workerID*10 + iteration2)
 				schedule := syncops.JobSchedule{
 					ID:             scheduleID,
 					JobName:        fmt.Sprintf("lifecycle_job_%d", scheduleID),
@@ -697,7 +701,7 @@ func TestJobLifecycleRace(t *testing.T) {
 				jobID := newUUID()
 				job := syncops.Job{
 					ID:          jobID,
-					Name:        fmt.Sprintf("lifecycle_job_%d_%d", workerID, j),
+					Name:        fmt.Sprintf("lifecycle_job_%d_%d", workerID, iteration2),
 					JobName:     schedule.JobName,
 					Queue:       QueueData,
 					SchedulerID: scheduleID,
@@ -715,7 +719,7 @@ func TestJobLifecycleRace(t *testing.T) {
 				syncops.QueueWorkerMapUpdate(syncops.MapTypeQueue, jobID, job)
 
 				// Simulate work
-				time.Sleep(time.Microsecond * time.Duration(j%10))
+				time.Sleep(time.Microsecond * time.Duration(iteration2%10))
 
 				// Complete job
 				SetScheduleEnded(scheduleID)
@@ -723,7 +727,7 @@ func TestJobLifecycleRace(t *testing.T) {
 
 				atomic.AddInt64(&completedJobs, 1)
 			}
-		}(i)
+		}(iteration)
 	}
 
 	// Concurrent monitoring
@@ -778,7 +782,7 @@ func TestGlobalSetsStress(t *testing.T) {
 	duration := 3 * time.Second
 
 	// High-volume job operations
-	for i := range 15 {
+	for iteration := range 15 {
 		wg.Add(1)
 		go func(workerID int) {
 			defer wg.Done()
@@ -813,11 +817,11 @@ func TestGlobalSetsStress(t *testing.T) {
 			}
 
 			t.Logf("Job worker %d completed %d operations", workerID, operations)
-		}(i)
+		}(iteration)
 	}
 
 	// High-volume schedule operations
-	for i := range 10 {
+	for iteration2 := range 10 {
 		wg.Add(1)
 		go func(workerID int) {
 			defer wg.Done()
@@ -854,7 +858,7 @@ func TestGlobalSetsStress(t *testing.T) {
 			}
 
 			t.Logf("Schedule worker %d completed %d operations", workerID, operations)
-		}(i)
+		}(iteration2)
 	}
 
 	wg.Wait()
@@ -867,29 +871,29 @@ func BenchmarkGlobalSetsConcurrency(b *testing.B) {
 	testSchedule := syncops.NewSyncMapUint[syncops.JobSchedule](500)
 
 	// Pre-populate
-	for i := range uint32(500) {
+	for iteration := range uint32(500) {
 		ctx, cancel := context.WithCancel(context.Background())
 		job := syncops.Job{
-			ID:         i,
-			Name:       fmt.Sprintf("bench_job_%d", i),
+			ID:         iteration,
+			Name:       fmt.Sprintf("bench_job_%d", iteration),
 			JobName:    "BenchJob",
 			Queue:      QueueData,
 			Added:      time.Now(),
 			Ctx:        ctx,
 			CancelFunc: cancel,
 		}
-		testQueue.Add(i, job)
+		testQueue.Add(iteration, job)
 
 		schedule := syncops.JobSchedule{
-			ID:          i,
-			JobName:     fmt.Sprintf("bench_schedule_%d", i),
+			ID:          iteration,
+			JobName:     fmt.Sprintf("bench_schedule_%d", iteration),
 			JobID:       newUUID(),
 			ScheduleTyp: ScheduleTypeInterval,
 			Interval:    time.Minute,
 			NextRun:     time.Now().Add(time.Minute),
 			IsRunning:   false,
 		}
-		testSchedule.Add(i, schedule)
+		testSchedule.Add(iteration, schedule)
 	}
 
 	b.RunParallel(func(pb *testing.PB) {
@@ -1286,7 +1290,8 @@ func TestInitWorkerPoolsParseSize(t *testing.T) {
 		{"parse zero falls back to files", 3, 0, 3, 3},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			InitWorkerPools(1, tt.files, 1, 1, 1, tt.parse)
 			t.Cleanup(func() { PauseWorkerPools(context.Background()) })
@@ -1380,7 +1385,7 @@ func TestSetSchedulePaused(t *testing.T) {
 func waitRuns(t *testing.T, runs *atomic.Int32, want int32) {
 	t.Helper()
 
-	for i := 0; i < 60 && runs.Load() < want; i++ {
+	for iteration := 0; iteration < 60 && runs.Load() < want; iteration++ {
 		time.Sleep(50 * time.Millisecond)
 	}
 
@@ -1426,5 +1431,19 @@ func TestShutdownCancelsRunningJobs(t *testing.T) {
 
 	if shutdownWait+shutdownGrace > 6*time.Second {
 		t.Errorf("shutdown budget %v leaves no room in Docker's 10 s", shutdownWait+shutdownGrace)
+	}
+}
+
+// TestIsScheduled: only the context of a schedule's own run is marked.
+func TestIsScheduled(t *testing.T) {
+	if IsScheduled(context.Background()) {
+		t.Error("plain context marked as scheduled")
+	}
+
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), scheduledCtxKey{}, true))
+	defer cancel()
+
+	if !IsScheduled(ctx) {
+		t.Error("derived context of a scheduled run not marked")
 	}
 }

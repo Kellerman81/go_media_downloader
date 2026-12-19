@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/syncops"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -119,7 +120,9 @@ var historyMedias = []historyMedia{
 // activeHistoryMedias returns the media types that are configured.
 func activeHistoryMedias() []historyMedia {
 	out := make([]historyMedia, 0, len(historyMedias))
-	for _, m := range historyMedias {
+	items := historyMedias
+	for itemIndex := range items {
+		m := items[itemIndex]
 		if m.kind == "" || mediaTypeConfigured(m.kind) {
 			out = append(out, m)
 		}
@@ -136,7 +139,8 @@ func daysAgo(n int) string {
 
 func countsByStr(rows []database.DbstaticOneStringOneInt) map[string]int {
 	m := make(map[string]int, len(rows))
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		m[r.Str] += r.Num
 	}
 
@@ -217,7 +221,9 @@ var activityRanges = []activityRange{
 const defaultActivityRange = "year"
 
 func findActivityRange(key string) activityRange {
-	for _, r := range activityRanges {
+	items := activityRanges
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if r.key == key {
 			return r
 		}
@@ -266,10 +272,10 @@ func getDownloadActivity(rng activityRange) downloadActivity {
 	a := downloadActivity{Range: rng, Media: activeHistoryMedias()}
 	keys := make([]string, rng.buckets)
 
-	for i := range rng.buckets {
-		t := rng.step(start, i)
+	for bucketIndex := range rng.buckets {
+		t := rng.step(start, bucketIndex)
 
-		keys[i] = t.Format(rng.keyFormat)
+		keys[bucketIndex] = t.Format(rng.keyFormat)
 		a.Labels = append(a.Labels, t.Format(rng.labelFormat))
 	}
 
@@ -279,40 +285,77 @@ func getDownloadActivity(rng activityRange) downloadActivity {
 	for mi, m := range a.Media {
 		byBucket := countsByStr(
 			database.GetrowsN[database.DbstaticOneStringOneInt](false, uint(rng.buckets),
-				"SELECT "+rng.sqlKey+", COUNT(*) FROM "+m.hist+
-					" WHERE downloaded_at >= ? GROUP BY 1", &since),
+				logger.JoinStrings(
+					"SELECT ",
+					rng.sqlKey,
+					", COUNT(*) FROM ",
+					m.hist,
+					" WHERE downloaded_at >= ? GROUP BY 1",
+				), &since),
 		)
 
 		row := make([]int, rng.buckets)
 		total := 0
 
-		for i, key := range keys {
-			row[i] = byBucket[key]
+		for keyIndex := range keys {
+			row[keyIndex] = byBucket[keys[keyIndex]]
 
-			total += row[i]
+			total += row[keyIndex]
 		}
 
 		a.PerBucket = append(a.PerBucket, row)
 		a.Total = append(a.Total, total)
 		a.Repeat = append(a.Repeat, database.Getdatarow[int](
 			false,
-			"SELECT COUNT(*) FROM "+m.hist+" h WHERE h.downloaded_at >= ? AND EXISTS (SELECT 1 FROM "+
-				m.hist+" p WHERE p."+m.histKey+" = h."+m.histKey+" AND p.downloaded_at < h.downloaded_at)",
+			logger.JoinStrings(
+				"SELECT COUNT(*) FROM ",
+				m.hist,
+				" h WHERE h.downloaded_at >= ? AND EXISTS (SELECT 1 FROM ",
+				m.hist,
+				" p WHERE p.",
+				m.histKey,
+				" = h.",
+				m.histKey,
+				" AND p.downloaded_at < h.downloaded_at)",
+			),
 			&since,
 		))
 
-		for _, r := range database.StructscanT[repeatedItem](false, 10,
-			"SELECT "+m.entryExpr+" AS entry, "+m.listCol+" AS list, "+m.titleExpr+" AS title, COUNT(*) AS downloads, COUNT(DISTINCT h.title) AS releases,"+
-				" MAX(h.downloaded_at) AS last FROM "+m.hist+" h, "+m.from+" "+m.titleFrom+
-				" WHERE i.id = h."+m.histKey+" AND h.downloaded_at >= ? GROUP BY h."+m.histKey+
-				" HAVING COUNT(*) >= 3 ORDER BY downloads DESC LIMIT 10", &since) {
+		items := database.StructscanT[repeatedItem](false, 10,
+			logger.JoinStrings(
+				"SELECT ",
+				m.entryExpr,
+				" AS entry, ",
+				m.listCol,
+				" AS list, ",
+				m.titleExpr,
+				" AS title, COUNT(*) AS downloads, COUNT(DISTINCT h.title) AS releases,",
+				" MAX(h.downloaded_at) AS last FROM ",
+				m.hist,
+				" h, ",
+				m.from,
+				" ",
+				m.titleFrom,
+				" WHERE i.id = h.",
+				m.histKey,
+				" AND h.downloaded_at >= ? GROUP BY h.",
+				m.histKey,
+				" HAVING COUNT(*) >= 3 ORDER BY downloads DESC LIMIT 10",
+			), &since)
+		for itemIndex := range items {
+			r := items[itemIndex]
 			r.Type, r.Link = m.label, libEntryLink(libKindByType(m.libType), r.Entry, r.List)
 			a.Looping = append(a.Looping, r)
 		}
 
-		for _, r := range database.GetrowsN[database.DbstaticOneStringOneInt](false, 0,
-			"SELECT COALESCE(NULLIF(indexer, ''), '(unknown)'), COUNT(*) FROM "+m.hist+
-				" WHERE downloaded_at >= ? GROUP BY 1", &since) {
+		values := database.GetrowsN[database.DbstaticOneStringOneInt](false, 0,
+			logger.JoinStrings(
+				"SELECT COALESCE(NULLIF(indexer, ''), '(unknown)'), COUNT(*) FROM ",
+				m.hist,
+				" WHERE downloaded_at >= ? GROUP BY 1",
+			), &since)
+		for valueIndex := range values {
+			r := values[valueIndex]
 			s := indexers[r.Str]
 			if s == nil {
 				s = &indexerShare{Name: r.Str, PerType: make([]int, len(a.Media))}
@@ -346,8 +389,10 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 	}
 
 	datasets := make([]dataset, 0, len(a.Media))
-	for i, m := range a.Media {
-		datasets = append(datasets, dataset{m.label, a.PerBucket[i], m.color})
+	for mediaIndex := range a.Media {
+		m := &a.Media[mediaIndex]
+
+		datasets = append(datasets, dataset{m.label, a.PerBucket[mediaIndex], m.color})
 	}
 
 	// json.Marshal escapes <, > and &, so the data is safe inside <script>.
@@ -355,17 +400,21 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 	dataJSON := jsonValue(datasets)
 
 	summaryRows := make([]gomponents.Node, 0, len(a.Media))
-	for i, m := range a.Media {
+	for mediaIndex2 := range a.Media {
+		m := &a.Media[mediaIndex2]
+
 		summaryRows = append(summaryRows, html.Tr(
 			html.Td(html.Strong(gomponents.Text(m.label))),
-			html.Td(html.Class("text-end"), gomponents.Textf("%d", a.Total[i])),
-			html.Td(html.Class("text-end"), gomponents.Textf("%d", a.Repeat[i])),
-			html.Td(html.Class("text-end"), gomponents.Text(percent(a.Repeat[i], a.Total[i]))),
+			html.Td(html.Class("text-end"), gomponents.Textf("%d", a.Total[mediaIndex2])),
+			html.Td(html.Class("text-end"), gomponents.Textf("%d", a.Repeat[mediaIndex2])),
+			html.Td(html.Class("text-end"), gomponents.Text(percent(a.Repeat[mediaIndex2], a.Total[mediaIndex2]))),
 		))
 	}
 
 	indexerTotal := 0
-	for _, s := range a.Indexers {
+	items := a.Indexers
+	for itemIndex := range items {
+		s := items[itemIndex]
 		indexerTotal += s.Total
 	}
 
@@ -373,7 +422,9 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 
 	indexerHead = append(indexerHead, html.Th(gomponents.Text("Indexer")))
 
-	for _, m := range a.Media {
+	values := a.Media
+	for valueIndex := range values {
+		m := values[valueIndex]
 		indexerHead = append(indexerHead, html.Th(html.Class("text-end"), gomponents.Text(m.label)))
 	}
 
@@ -382,10 +433,12 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 		html.Th(html.Style("width: 25%"), gomponents.Text("Share")))
 
 	indexerRows := make([]gomponents.Node, 0, len(a.Indexers))
-	for _, s := range a.Indexers {
+	entries := a.Indexers
+	for entryIndex := range entries {
+		s := entries[entryIndex]
 		cells := []gomponents.Node{html.Td(html.Strong(gomponents.Text(s.Name)))}
-		for _, n := range s.PerType {
-			cells = append(cells, html.Td(html.Class("text-end"), gomponents.Textf("%d", n)))
+		for nIndex := range s.PerType {
+			cells = append(cells, html.Td(html.Class("text-end"), gomponents.Textf("%d", s.PerType[nIndex])))
 		}
 
 		cells = append(cells,
@@ -415,16 +468,16 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 			activityRangeButtons(a.Range.key, "/admin/statistics/activity", "stat-activity"),
 			html.H6(html.Class("text-muted"), gomponents.Text(a.Range.chartTitle)),
 			html.Div(html.Style("height: 280px;"), html.Canvas(html.ID(canvasID))),
-			html.Script(gomponents.Raw(`
+			html.Script(gomponents.Raw(logger.JoinStrings(`
 (function() {
-	var el = document.getElementById('`+canvasID+`');
+	var el = document.getElementById('`, canvasID, `');
 	if (!el || !window.Chart) { return; }
 	Chart.helpers.each(Chart.instances, function(c) {
 		if (!document.body.contains(c.canvas)) { c.destroy(); }
 	});
 	new Chart(el, {
 		type: 'bar',
-		data: {labels: `+string(labelsJSON)+`, datasets: `+string(dataJSON)+`},
+		data: {labels: `, string(labelsJSON), `, datasets: `, string(dataJSON), `},
 		options: {
 			responsive: true,
 			maintainAspectRatio: false,
@@ -435,7 +488,7 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 		}
 	});
 })();
-`)),
+`))),
 			html.Div(
 				html.Class("row mt-4"),
 				html.Div(
@@ -461,14 +514,14 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 					html.Class("col-lg-8"),
 					html.H6(
 						html.Class("text-muted"),
-						gomponents.Text("Downloads per indexer ("+period+")"),
+						gomponents.Text(logger.JoinStrings("Downloads per indexer (", period, ")")),
 					),
 					statTable(indexerHead, indexerRows),
 				),
 			),
 			html.H6(
 				html.Class("text-muted mt-4"),
-				gomponents.Text("Most re-downloaded items ("+period+", 3+ downloads)"),
+				gomponents.Text(logger.JoinStrings("Most re-downloaded items (", period, ", 3+ downloads)")),
 			),
 			html.P(
 				html.Class("text-muted small mb-2"),
@@ -499,7 +552,9 @@ func activityRangeButtons(current, endpoint, target string) gomponents.Node {
 	buttons = append(buttons, html.Class("btn-group btn-group-sm mb-3"), html.Role("group"),
 		gomponents.Attr("aria-label", "Time frame"))
 
-	for _, r := range activityRanges {
+	items := activityRanges
+	for itemIndex := range items {
+		r := items[itemIndex]
 		cls := "btn btn-outline-primary"
 		if r.key == current {
 			cls = "btn btn-primary"
@@ -509,8 +564,8 @@ func activityRangeButtons(current, endpoint, target string) gomponents.Node {
 			html.Type("button"),
 			html.Class(cls),
 			gomponents.Attr("aria-pressed", fmt.Sprintf("%t", r.key == current)),
-			hx.Get(endpoint+"?range="+r.key),
-			hx.Target("#"+target),
+			hx.Get(logger.JoinStrings(endpoint, "?range=", r.key)),
+			hx.Target(logger.JoinStrings("#", target)),
 			hx.Swap("outerHTML"),
 			gomponents.Text(r.label),
 		))
@@ -525,10 +580,11 @@ func loopingRows(items []repeatedItem) []gomponents.Node {
 	}
 
 	rows := make([]gomponents.Node, 0, len(items))
-	for _, it := range items {
+	for itemIndex := range items {
+		it := items[itemIndex]
 		cls := "text-end"
 		if it.Downloads >= 10 {
-			cls += " text-danger fw-semibold"
+			cls = logger.JoinStrings(cls, " text-danger fw-semibold")
 		}
 
 		rows = append(rows, html.Tr(
@@ -582,30 +638,42 @@ func getBacklogStats() backlogStats {
 	since90 := daysAgo(90)
 	since365 := daysAgo(365)
 
-	for _, m := range b.Media {
+	items := b.Media
+	for itemIndex := range items {
+		m := items[itemIndex]
 		ages := countsByStr(
 			database.GetrowsN[database.DbstaticOneStringOneInt](false, uint(len(backlogBuckets)),
-				`SELECT CASE WHEN d IS NULL THEN 'unknown'
+				logger.JoinStrings(
+					`SELECT CASE WHEN d IS NULL THEN 'unknown'
 				WHEN d < 30 THEN '< 30 days'
 				WHEN d < 180 THEN '30–180 days'
 				WHEN d < 365 THEN '180 days – 1 year'
 				ELSE '> 1 year' END, COUNT(*)
-			FROM (SELECT julianday('now') - julianday(i.created_at) AS d FROM `+m.from+` WHERE i.missing = 1)
-			GROUP BY 1`),
+			FROM (SELECT julianday('now') - julianday(i.created_at) AS d FROM `,
+					m.from,
+					` WHERE i.missing = 1)
+			GROUP BY 1`,
+				)),
 		)
 
 		row := make([]int, len(backlogBuckets))
-		for i, bucket := range backlogBuckets {
-			row[i] = ages[bucket]
+		for backlogBucketIndex := range backlogBuckets {
+			row[backlogBucketIndex] = ages[backlogBuckets[backlogBucketIndex]]
 		}
 
 		b.Buckets = append(b.Buckets, row)
 
 		// Items re-added after an earlier download give negative spans; skip them.
 		days := slices.DeleteFunc(database.GetrowsN[float64](false, 0,
-			"SELECT julianday(h.d) - julianday(i.created_at) FROM "+m.from+
-				" JOIN (SELECT "+m.histKey+" AS k, MIN(downloaded_at) AS d FROM "+m.hist+
-				" GROUP BY k) h ON h.k = i.id WHERE i.created_at >= ?", &since365),
+			logger.JoinStrings(
+				"SELECT julianday(h.d) - julianday(i.created_at) FROM ",
+				m.from,
+				" JOIN (SELECT ",
+				m.histKey,
+				" AS k, MIN(downloaded_at) AS d FROM ",
+				m.hist,
+				" GROUP BY k) h ON h.k = i.id WHERE i.created_at >= ?",
+			), &since365),
 			func(d float64) bool { return d < 0 })
 		slices.Sort(days)
 
@@ -616,11 +684,22 @@ func getBacklogStats() backlogStats {
 		})
 
 		downloads := countsByStr(database.GetrowsN[database.DbstaticOneStringOneInt](false, 0,
-			"SELECT "+m.listCol+", COUNT(*) FROM "+m.hist+" h, "+m.from+
-				" WHERE i.id = h."+m.histKey+" AND h.downloaded_at >= ? GROUP BY 1", &since90))
+			logger.JoinStrings(
+				"SELECT ",
+				m.listCol,
+				", COUNT(*) FROM ",
+				m.hist,
+				" h, ",
+				m.from,
+				" WHERE i.id = h.",
+				m.histKey,
+				" AND h.downloaded_at >= ? GROUP BY 1",
+			), &since90))
 
-		for _, r := range database.GetrowsN[syncops.DbstaticOneStringTwoInt](false, 0,
-			"SELECT "+m.listCol+", COUNT(*), SUM(i.missing) FROM "+m.from+" GROUP BY 1") {
+		values := database.GetrowsN[syncops.DbstaticOneStringTwoInt](false, 0,
+			logger.JoinStrings("SELECT ", m.listCol, ", COUNT(*), SUM(i.missing) FROM ", m.from, " GROUP BY 1"))
+		for valueIndex := range values {
+			r := values[valueIndex]
 			b.ListStats = append(b.ListStats, listBacklog{
 				List:        r.Str,
 				Type:        m.label,
@@ -653,7 +732,9 @@ func renderBacklog(b backlogStats) gomponents.Node {
 		html.Th(html.Class("text-end"), gomponents.Text("Missing")),
 	)
 
-	for _, bucket := range backlogBuckets {
+	buckets := backlogBuckets
+	for bucketIndex := range buckets {
+		bucket := buckets[bucketIndex]
 		ageHead = append(ageHead, html.Th(html.Class("text-end"), gomponents.Text(bucket)))
 	}
 
@@ -667,27 +748,29 @@ func renderBacklog(b backlogStats) gomponents.Node {
 		))
 
 	ageRows := make([]gomponents.Node, 0, len(b.Media))
-	for i, m := range b.Media {
+	for mediaIndex := range b.Media {
+		m := &b.Media[mediaIndex]
+
 		missing := 0
-		for _, n := range b.Buckets[i] {
-			missing += n
+		for nIndex := range b.Buckets[mediaIndex] {
+			missing += b.Buckets[mediaIndex][nIndex]
 		}
 
 		cells := []gomponents.Node{
 			html.Td(html.Strong(gomponents.Text(m.label))),
 			html.Td(html.Class("text-end"), gomponents.Textf("%d", missing)),
 		}
-		for j, n := range b.Buckets[i] {
+		for bucketIndex2 := range b.Buckets[mediaIndex] {
 			cls := "text-end"
-			if j == 3 && n > 0 {
-				cls += " text-danger fw-semibold"
+			if bucketIndex2 == 3 && b.Buckets[mediaIndex][bucketIndex2] > 0 {
+				cls = logger.JoinStrings(cls, " text-danger fw-semibold")
 			}
 
-			cells = append(cells, html.Td(html.Class(cls), gomponents.Textf("%d", n)))
+			cells = append(cells, html.Td(html.Class(cls), gomponents.Textf("%d", b.Buckets[mediaIndex][bucketIndex2])))
 		}
 
 		ttd := "-"
-		if t := b.TimeToDL[i]; t.Count > 0 {
+		if t := b.TimeToDL[mediaIndex]; t.Count > 0 {
 			ttd = fmt.Sprintf("%.1f d / %.1f d (%d items)", t.MedianDays, t.Percentile9, t.Count)
 		}
 
@@ -696,7 +779,9 @@ func renderBacklog(b backlogStats) gomponents.Node {
 	}
 
 	listRows := make([]gomponents.Node, 0, len(b.ListStats))
-	for _, l := range b.ListStats {
+	items := b.ListStats
+	for itemIndex := range items {
+		l := items[itemIndex]
 		listRows = append(listRows, html.Tr(
 			html.Td(html.Strong(gomponents.Text(l.List))),
 			html.Td(gomponents.Text(l.Type)),
@@ -774,7 +859,8 @@ func renderJobRuntimes(rng activityRange, jobs []jobRuntime) gomponents.Node {
 	}
 
 	rows := make([]gomponents.Node, 0, len(jobs))
-	for _, j := range jobs {
+	for jobIndex := range jobs {
+		j := jobs[jobIndex]
 		unfinished := gomponents.Text("0")
 		if j.Unfinished > 0 {
 			unfinished = html.Span(
@@ -802,7 +888,7 @@ func renderJobRuntimes(rng activityRange, jobs []jobRuntime) gomponents.Node {
 	}
 
 	return html.Div(html.ID("stat-jobs"), statSection("bg-info text-white", "fa-solid fa-stopwatch",
-		"Job Runtimes ("+strings.ToLower(rng.label)+")",
+		logger.JoinStrings("Job Runtimes (", strings.ToLower(rng.label), ")"),
 		activityRangeButtons(rng.key, "/admin/statistics/jobs", "stat-jobs"),
 		html.P(
 			html.Class("text-muted small"),
@@ -865,15 +951,24 @@ func getLibraryQuality() libraryQuality {
 		}
 	}
 
-	for _, v := range []struct{ label, files string }{
+	values := []struct{ label, files string }{
 		{"Movies", "movie_files"},
 		{"Episodes", "serie_episode_files"},
-	} {
-		for _, col := range []struct{ name, id string }{{"resolution", "resolution_id"}, {"codec", "codec_id"}} {
+	}
+	for valueIndex := range values {
+		v := values[valueIndex]
+		cols := []struct{ name, id string }{{"resolution", "resolution_id"}, {"codec", "codec_id"}}
+		for colIndex := range cols {
+			col := cols[colIndex]
 			dist(
-				v.label+" by "+col.name,
-				"SELECT COALESCE(q.name, 'unknown'), COUNT(*) FROM "+v.files+
-					" f LEFT JOIN qualities q ON q.id = f."+col.id+" GROUP BY 1 ORDER BY 2 DESC",
+				logger.JoinStrings(v.label, " by ", col.name),
+				logger.JoinStrings(
+					"SELECT COALESCE(q.name, 'unknown'), COUNT(*) FROM ",
+					v.files,
+					" f LEFT JOIN qualities q ON q.id = f.",
+					col.id,
+					" GROUP BY 1 ORDER BY 2 DESC",
+				),
 			)
 		}
 	}
@@ -892,28 +987,44 @@ func getLibraryQuality() libraryQuality {
 		)
 	}
 
-	for _, m := range activeHistoryMedias() {
+	entries := activeHistoryMedias()
+	for entryIndex := range entries {
+		m := entries[entryIndex]
 		where := " WHERE i.missing = 0 AND i.quality_reached = 0 AND i.dont_upgrade = 0"
 
 		res := "''"
 		if m.resExpr != "" {
-			res = "COALESCE(" + m.resExpr + ", '')"
+			res = logger.JoinStrings("COALESCE(", m.resExpr, ", '')")
 		}
 
 		q.BelowCutoff = append(q.BelowCutoff, belowCutoff{
 			Label: m.label,
-			Count: database.Getdatarow[int](false, "SELECT COUNT(*) FROM "+m.from+where),
+			Count: database.Getdatarow[int](false, logger.JoinStrings("SELECT COUNT(*) FROM ", m.from, where)),
 			Items: database.StructscanT[cutoffItem](
 				false,
 				10,
-				"SELECT "+m.titleExpr+" AS title, "+res+" AS res, "+m.listCol+" AS list, "+m.entryExpr+" AS entry FROM "+
-					m.from+" "+m.titleFrom+where+" ORDER BY i.updated_at DESC LIMIT 10",
+				logger.JoinStrings(
+					"SELECT ",
+					m.titleExpr,
+					" AS title, ",
+					res,
+					" AS res, ",
+					m.listCol,
+					" AS list, ",
+					m.entryExpr,
+					" AS entry FROM ",
+					m.from,
+					" ",
+					m.titleFrom,
+					where,
+					" ORDER BY i.updated_at DESC LIMIT 10",
+				),
 			),
 		})
 
 		items := q.BelowCutoff[len(q.BelowCutoff)-1].Items
-		for i := range items {
-			items[i].Link = libEntryLink(libKindByType(m.libType), items[i].Entry, items[i].List)
+		for itemIndex := range items {
+			items[itemIndex].Link = libEntryLink(libKindByType(m.libType), items[itemIndex].Entry, items[itemIndex].List)
 		}
 	}
 
@@ -922,14 +1033,20 @@ func getLibraryQuality() libraryQuality {
 
 func renderLibraryQuality(q libraryQuality) gomponents.Node {
 	distCols := make([]gomponents.Node, 0, len(q.Distributions))
-	for _, d := range q.Distributions {
+	items := q.Distributions
+	for itemIndex := range items {
+		d := items[itemIndex]
 		total := 0
-		for _, r := range d.Rows {
+		values := d.Rows
+		for valueIndex := range values {
+			r := values[valueIndex]
 			total += r.Num
 		}
 
 		rows := make([]gomponents.Node, 0, len(d.Rows))
-		for _, r := range d.Rows {
+		entries := d.Rows
+		for entryIndex := range entries {
+			r := entries[entryIndex]
 			rows = append(rows, html.Tr(
 				html.Td(gomponents.Text(r.Str)),
 				html.Td(html.Class("text-end"), gomponents.Textf("%d", r.Num)),
@@ -945,9 +1062,13 @@ func renderLibraryQuality(q libraryQuality) gomponents.Node {
 	}
 
 	cutoffCols := make([]gomponents.Node, 0, len(q.BelowCutoff))
-	for _, b := range q.BelowCutoff {
+	items2 := q.BelowCutoff
+	for items2Index := range items2 {
+		b := items2[items2Index]
 		rows := make([]gomponents.Node, 0, len(b.Items))
-		for _, it := range b.Items {
+		its := b.Items
+		for itIndex := range its {
+			it := its[itIndex]
 			res := gomponents.Node(nil)
 			if it.Res != "" {
 				res = html.Span(html.Class("badge bg-secondary ms-1"), gomponents.Text(it.Res))
@@ -998,8 +1119,8 @@ func renderLibraryQuality(q libraryQuality) gomponents.Node {
 func statSection(headerClass, icon, title string, body ...gomponents.Node) gomponents.Node {
 	return html.Div(
 		html.Div(
-			html.Class("card-header "+headerClass),
-			html.H5(html.Class("mb-0"), html.I(html.Class(icon+" me-2")), gomponents.Text(title)),
+			html.Class(logger.JoinStrings("card-header ", headerClass)),
+			html.H5(html.Class("mb-0"), html.I(html.Class(logger.JoinStrings(icon, " me-2"))), gomponents.Text(title)),
 		),
 		html.Div(append([]gomponents.Node{html.Class("card-body")}, body...)...),
 	)
@@ -1042,7 +1163,7 @@ func shareBar(n, total int, barClass string) gomponents.Node {
 			html.Class("progress flex-grow-1"),
 			html.Style("height: 8px;"),
 			html.Div(
-				html.Class("progress-bar "+barClass),
+				html.Class(logger.JoinStrings("progress-bar ", barClass)),
 				html.Style(fmt.Sprintf("width: %.1f%%", pct)),
 			),
 		),

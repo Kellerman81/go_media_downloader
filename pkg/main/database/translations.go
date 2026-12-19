@@ -1,6 +1,7 @@
 package database
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"strings"
 )
 
@@ -38,7 +39,9 @@ var TranslationFields = map[string][]struct{ Field, Column string }{
 // TranslationMediaType is the media_type of a metadata table ("dbmovies":
 // "dbmovie"); "" for a table without translations.
 func TranslationMediaType(table string) string {
-	for _, t := range []string{table, strings.TrimSuffix(table, "s")} {
+	items := []string{table, strings.TrimSuffix(table, "s")}
+	for itemIndex := range items {
+		t := items[itemIndex]
 		if _, ok := TranslationFields[t]; ok {
 			return t
 		}
@@ -50,10 +53,10 @@ func TranslationMediaType(table string) string {
 // SetTranslation stores a fetched translation. One that is empty or the
 // same as the original text removes the fetched row instead; a manual row
 // is left alone either way.
-func SetTranslation(mediaType string, mediaID uint, field, lang, text, original string) {
-	text = strings.TrimSpace(text)
+func SetTranslation(mediaType *string, mediaID *uint, field, lang, text *string, original string) {
+	trimmed := strings.TrimSpace(*text)
 
-	if text == "" || text == strings.TrimSpace(original) {
+	if trimmed == "" || trimmed == strings.TrimSpace(original) {
 		ExecN(
 			"DELETE FROM metadata_translations WHERE media_type = ? AND media_id = ? AND field = ? AND language = ? AND manual = 0",
 			mediaType,
@@ -63,6 +66,10 @@ func SetTranslation(mediaType string, mediaID uint, field, lang, text, original 
 		)
 
 		return
+	}
+
+	if trimmed != *text {
+		text = new(trimmed)
 	}
 
 	ExecN(
@@ -79,9 +86,9 @@ func SetTranslation(mediaType string, mediaID uint, field, lang, text, original 
 
 // SetManualTranslation stores a translation edited by hand; an empty one
 // removes the row (the next refresh may fetch it again).
-func SetManualTranslation(mediaType string, mediaID uint, field, lang, text string) error {
-	text = strings.TrimSpace(text)
-	if text == "" {
+func SetManualTranslation(mediaType *string, mediaID *uint, field, lang, text *string) error {
+	trimmed := strings.TrimSpace(*text)
+	if trimmed == "" {
 		return ExecNErr(
 			"DELETE FROM metadata_translations WHERE media_type = ? AND media_id = ? AND field = ? AND language = ?",
 			mediaType,
@@ -89,6 +96,10 @@ func SetManualTranslation(mediaType string, mediaID uint, field, lang, text stri
 			field,
 			lang,
 		)
+	}
+
+	if trimmed != *text {
+		text = new(trimmed)
 	}
 
 	return ExecNErr(
@@ -104,7 +115,7 @@ func SetManualTranslation(mediaType string, mediaID uint, field, lang, text stri
 }
 
 // GetTranslations are the translations of one entry, by language and field.
-func GetTranslations(mediaType string, mediaID uint) []Translation {
+func GetTranslations(mediaType *string, mediaID *uint) []Translation {
 	return StructscanT[Translation](
 		false,
 		8,
@@ -132,21 +143,25 @@ func TranslationsIn(mediaType, lang string, ids []uint) map[uint]map[string]stri
 
 		args = append(args, mediaType, lang)
 
-		for i := range part {
-			args = append(args, part[i])
+		for partIndex := range part {
+			args = append(args, part[partIndex])
 		}
 
 		rows := StructscanT[Translation](
 			false,
 			uint(len(part)),
-			"SELECT media_id, field, translation FROM metadata_translations WHERE media_type = ? AND language = ? AND media_id IN (?"+
+			logger.JoinStrings(
+				"SELECT media_id, field, translation FROM metadata_translations WHERE media_type = ? AND language = ? AND media_id IN (?",
 				strings.Repeat(
 					",?",
 					len(part)-1,
-				)+")",
+				),
+				")",
+			),
 			args...)
 
-		for _, r := range rows {
+		for rowIndex := range rows {
+			r := rows[rowIndex]
 			if out[r.MediaID] == nil {
 				out[r.MediaID] = make(map[string]string)
 			}

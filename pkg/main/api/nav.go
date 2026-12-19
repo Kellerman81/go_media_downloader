@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -19,7 +20,7 @@ func createNavbarFor(acc *userAccess, activeDatabase bool) gomponents.Node {
 	link := func(href, icon, label string) gomponents.Node {
 		return html.Li(html.Class("sidebar-item"),
 			html.A(html.Class("sidebar-link"), html.Href(href),
-				html.I(html.Class("align-middle fa-solid "+icon)),
+				html.I(html.Class(logger.JoinStrings("align-middle fa-solid ", icon))),
 				html.Span(html.Class("align-middle"), gomponents.Text(label))))
 	}
 
@@ -65,6 +66,7 @@ func accountMenu(acc *userAccess) gomponents.Node {
 
 	return html.Div(html.Class("navbar-collapse collapse"),
 		html.Ul(html.Class("navbar-nav navbar-align ms-auto"),
+			helpWikiButton(acc),
 			notificationBell(acc),
 			html.Li(
 				html.Class("nav-item dropdown"),
@@ -126,6 +128,7 @@ var (
 	adminNavSections = []navSection{
 		{id: "Activity", icon: "fa-bolt", label: "Activity", links: []navLink{
 			{href: "/admin/grid/queue", icon: "fa-list-ol", label: "Queue"},
+			{href: "/admin/conversions", icon: "fa-right-left", label: "Conversions"},
 			{href: "/admin/grid/scheduler", icon: "fa-calendar", label: "Scheduled Jobs"},
 			{href: "/admin/jobmanagement", icon: "fa-tasks", label: "Job Management"},
 			{href: "/admin/nowplaying", icon: "fa-circle-play", label: "Now Playing"},
@@ -154,6 +157,8 @@ var (
 			{href: "/admin/exports", icon: "fa-file-export", label: "Exports"},
 			{href: "/admin/backups", icon: "fa-cloud-arrow-up", label: "Backups"},
 			{href: "/admin/media-cleanup", icon: "fa-broom", label: "Media Cleanup"},
+			{href: "/admin/stale", icon: "fa-hourglass-end", label: "Stale Media"},
+			{href: "/admin/sites", icon: "fa-globe", label: "External Sites"},
 			{href: "/admin/duplicates", icon: "fa-clone", label: "Duplicate Files"},
 			{href: "/admin/exclusions", icon: "fa-ban", label: "Import Exclusions"},
 		}},
@@ -172,8 +177,9 @@ var (
 			{href: "/admin/mail-templates", icon: "fa-envelope", label: "Mail Templates"},
 			{href: "/admin/config/scheduler", icon: "fa-clock", label: "Scheduler"},
 			{href: "/admin/config/export", icon: "fa-file-export", label: "Export"},
+			{href: "/admin/config/sites", icon: "fa-globe", label: "External Sites"},
 			{href: "/admin/config/backup", icon: "fa-cloud-arrow-up", label: "Backup"},
-			{href: "/admin/config/conversion", icon: "fa-arrows-rotate", label: "Conversion"},
+			{href: "/admin/config/conversion", icon: "fa-right-left", label: "Conversion"},
 			{href: "/admin/config/imdb", icon: "fa-film", label: "Imdb"},
 			{href: "/admin/seriesconfig", icon: "fa-tv", label: "Series Config"},
 			{href: "/admin/users", icon: "fa-users", label: "Users"},
@@ -195,6 +201,7 @@ var (
 			{href: "/admin/naming-generator", icon: "fa-code", label: "Naming Generator"},
 			{href: "/admin/regex-tester", icon: "fa-search-plus", label: "Regex Tester"},
 			{href: "/admin/crongen", icon: "fa-clock", label: "Cron Generator"},
+			{href: "/admin/tmdb-discover", icon: "fa-compass", label: "TMDb Discover Builder"},
 		}},
 		{id: "Testing", icon: "fa-vial", label: "Testing", links: []navLink{
 			{href: "/admin/testparse", icon: "fa-file-signature", label: "Test Parsing"},
@@ -242,7 +249,7 @@ func (l navLink) node() gomponents.Node {
 				html.Target("_blank"),
 			),
 			gomponents.If(l.newTab, html.Rel("noopener")),
-			html.I(html.Class("align-middle fa-solid "+l.icon)),
+			html.I(html.Class(logger.JoinStrings("align-middle fa-solid ", l.icon))),
 			html.Span(html.Class("align-middle"), gomponents.Text(l.label)),
 			badge,
 		))
@@ -273,13 +280,13 @@ func createNavbar(activeDatabase bool) gomponents.Node {
 	group := func(id, icon, label string, open bool, children ...gomponents.Node) gomponents.Node {
 		return html.Li(
 			html.Class("sidebar-item"),
-			html.A(html.Data("bs-target", "#"+id), html.Data("bs-toggle", "collapse"),
-				html.Class("sidebar-link"+map[bool]string{false: " collapsed"}[open]),
-				html.I(html.Class("align-middle fa-solid "+icon)),
+			html.A(html.Data("bs-target", logger.JoinStrings("#", id)), html.Data("bs-toggle", "collapse"),
+				html.Class(logger.JoinStrings("sidebar-link", map[bool]string{false: " collapsed"}[open])),
+				html.I(html.Class(logger.JoinStrings("align-middle fa-solid ", icon))),
 				html.Span(html.Class("align-middle"), gomponents.Text(label))),
 			html.Ul(
 				html.Class(
-					"sidebar-dropdown list-unstyled listunstyle collapse"+map[bool]string{true: " show"}[open],
+					logger.JoinStrings("sidebar-dropdown list-unstyled listunstyle collapse", map[bool]string{true: " show"}[open]),
 				),
 				html.ID(id),
 				html.Data("bs-parent", "#sidebar"),
@@ -292,15 +299,21 @@ func createNavbar(activeDatabase bool) gomponents.Node {
 
 	items = append(items, html.Li(html.Class("sidebar-header"), gomponents.Text(t("Pages"))))
 
-	for _, l := range adminNavPages {
+	values := adminNavPages
+	for valueIndex := range values {
+		l := values[valueIndex]
 		items = append(items, l.node())
 	}
 
 	items = append(items, html.Li(html.Class("sidebar-header"), gomponents.Text("Admin")))
 
-	for _, sec := range adminNavSections {
+	secs := adminNavSections
+	for secIndex := range secs {
+		sec := secs[secIndex]
 		links := make([]gomponents.Node, 0, len(sec.links))
-		for _, l := range sec.links {
+		entries := sec.links
+		for entryIndex := range entries {
+			l := entries[entryIndex]
 			links = append(links, l.node())
 		}
 

@@ -37,13 +37,19 @@ func TestCachePlayerVersions(test *testing.T) {
 	write("emulatorjs/temp/loader.js", "non-release")
 
 	versions := (cacheDirs{root: root}).versions()
-	for i, want := range []string{games.BoxedwineVersion, "0123456789ab", "10.0.0, " + jfVersion, ""} {
-		if versions[i].cached != want {
-			test.Errorf("%s cache versions = %q, want %q", versions[i].label, versions[i].cached, want)
+	wantList := []string{games.BoxedwineVersion, "0123456789ab", "10.0.0, " + jfVersion, ""}
+	for elementIndex := range wantList {
+		if versions[elementIndex].cached != wantList[elementIndex] {
+			test.Errorf(
+				"%s cache versions = %q, want %q",
+				versions[elementIndex].label,
+				versions[elementIndex].cached,
+				wantList[elementIndex],
+			)
 		}
 	}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		version cacheVersion
 		label   string
 	}{
@@ -55,7 +61,9 @@ func TestCachePlayerVersions(test *testing.T) {
 		{cacheVersion{buildID: true, cached: "0123456789ab", upstream: "ab0123456789"}, "Different upstream build available"},
 		{cacheVersion{buildID: true, cached: "0123456789ab", upstream: "0123456789ab"}, "Up to date"},
 		{cacheVersion{err: fmt.Errorf("unavailable")}, "Version check failed"},
-	} {
+	}
+	for tcIndex := range tcs {
+		tc := tcs[tcIndex]
 		if _, got := tc.version.status(); got != t(tc.label) {
 			test.Errorf("%+v: status = %q, want %q", tc.version, got, tc.label)
 		}
@@ -79,12 +87,20 @@ func TestCacheEmptyRefreshesPlayerVersions(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodPost, "/admin/cache/empty", strings.NewReader("folder=boxedwine"))
+	c.Request = httptest.NewRequest(
+		http.MethodPost,
+		"/admin/cache/empty",
+		strings.NewReader("folder=boxedwine"),
+	)
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	HandleCacheEmpty(c)
 
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `id="cacheVersions" hx-swap-oob="innerHTML"`) ||
-		strings.Contains(w.Body.String(), "<td>"+games.BoxedwineVersion+"</td><td>"+games.BoxedwineVersion+"</td>") {
+	if w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), `id="cacheVersions" hx-swap-oob="innerHTML"`) ||
+		strings.Contains(
+			w.Body.String(),
+			"<td>"+games.BoxedwineVersion+"</td><td>"+games.BoxedwineVersion+"</td>",
+		) {
 		t.Fatalf("cache version refresh: status %d, body %s", w.Code, w.Body)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
@@ -109,14 +125,29 @@ func TestLatestBrowserRelease(t *testing.T) {
 	}))
 	defer server.Close()
 
-	if got, _, err := latestBrowserRelease(t.Context(), server.URL+"/latest", false); got != "v4.2.3" || err != nil {
+	if got, _, err := latestBrowserRelease(
+		t.Context(),
+		server.URL+"/latest",
+		false,
+	); got != "v4.2.3" ||
+		err != nil {
 		t.Fatalf("latest release = %q, %v", got, err)
 	}
-	if got, asset, err := latestBrowserRelease(t.Context(), server.URL+"/releases", true); got != "26R2" ||
-		asset != "https://github.com/danoon2/Boxedwine/releases/download/26R2/Boxedwine26R2Web.zip" || err != nil {
+	if got, asset, err := latestBrowserRelease(
+		t.Context(),
+		server.URL+"/releases",
+		true,
+	); got != "26R2" ||
+		asset != "https://github.com/danoon2/Boxedwine/releases/download/26R2/Boxedwine26R2Web.zip" ||
+		err != nil {
 		t.Fatalf("latest web release = %q %q, %v", got, asset, err)
 	}
-	if _, _, err := latestBrowserRelease(t.Context(), server.URL+"/unavailable", false); err == nil || !strings.Contains(err.Error(), "429") {
+	if _, _, err := latestBrowserRelease(
+		t.Context(),
+		server.URL+"/unavailable",
+		false,
+	); err == nil ||
+		!strings.Contains(err.Error(), "429") {
 		t.Fatalf("rate-limited check = %v", err)
 	}
 }

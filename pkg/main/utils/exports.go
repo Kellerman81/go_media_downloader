@@ -125,7 +125,9 @@ func ExportInterval(v string) time.Duration {
 // ExportsScheduled reports whether an export runs on an interval (the job
 // is scheduled then).
 func ExportsScheduled() bool {
-	for _, e := range config.GetSettingsExportAll() {
+	items := config.GetSettingsExportAll()
+	for itemIndex := range items {
+		e := items[itemIndex]
 		if e.Enabled && ExportInterval(e.Interval) > 0 {
 			return true
 		}
@@ -138,7 +140,9 @@ func ExportsScheduled() bool {
 func RunDueExports(ctx context.Context) error {
 	states := ExportStates()
 
-	for _, e := range config.GetSettingsExportAll() {
+	items := config.GetSettingsExportAll()
+	for itemIndex := range items {
+		e := items[itemIndex]
 		iv := ExportInterval(e.Interval)
 		if !e.Enabled || iv == 0 || time.Since(states[e.Name].Time) < iv {
 			continue
@@ -154,7 +158,9 @@ func RunDueExports(ctx context.Context) error {
 
 // FindExport returns the export with the name.
 func FindExport(name string) *config.ExportConfig {
-	for _, e := range config.GetSettingsExportAll() {
+	items := config.GetSettingsExportAll()
+	for itemIndex := range items {
+		e := items[itemIndex]
 		if strings.EqualFold(e.Name, name) {
 			return &e
 		}
@@ -243,20 +249,21 @@ var exportKinds = map[string]exportKind{
 		need:      "d.imdb_id LIKE 'tt%'",
 	},
 	"series": {
-		mediaType: config.MediaTypeSeries,
-		entries:   "series",
-		dbJoin:    "dbseries d ON d.id = e.dbserie_id",
-		title:     "d.seriename",
-		year:      "CAST(COALESCE(substr(d.firstaired, 1, 4), '0') AS INTEGER)",
-		genre:     "d.genre",
-		rating:    "d.rating", siteRating: "d.siterating",
-		libType:  "series",
-		files:    "serie_episode_files",
-		filesFK:  "serie_id",
-		playKind: "episode",
-		missing:  "EXISTS (SELECT 1 FROM serie_episodes se WHERE se.serie_id = e.id AND se.missing = 1)",
-		cols:     "COALESCE(d.imdb_id, '') AS imdb_id, d.thetvdb_id AS tvdb_id, 0 AS tmdb_id",
-		need:     "d.thetvdb_id > 0",
+		mediaType:  config.MediaTypeSeries,
+		entries:    "series",
+		dbJoin:     "dbseries d ON d.id = e.dbserie_id",
+		title:      "d.seriename",
+		year:       "CAST(COALESCE(substr(d.firstaired, 1, 4), '0') AS INTEGER)",
+		genre:      "d.genre",
+		rating:     "d.rating",
+		siteRating: "d.siterating",
+		libType:    "series",
+		files:      "serie_episode_files",
+		filesFK:    "serie_id",
+		playKind:   "episode",
+		missing:    "EXISTS (SELECT 1 FROM serie_episodes se WHERE se.serie_id = e.id AND se.missing = 1)",
+		cols:       "COALESCE(d.imdb_id, '') AS imdb_id, d.thetvdb_id AS tvdb_id, 0 AS tmdb_id",
+		need:       "d.thetvdb_id > 0",
 	},
 	"music": {
 		mediaType: config.MediaTypeMusic,
@@ -307,8 +314,8 @@ func exportGroupLists(mediaType string, groups []string) []string {
 			return nil
 		}
 
-		for i := range cfgp.Lists {
-			out = append(out, cfgp.Lists[i].Name)
+		for listIndex := range cfgp.Lists {
+			out = append(out, cfgp.Lists[listIndex].Name)
 		}
 
 		return nil
@@ -338,42 +345,45 @@ func exportFilterSQL(e *config.ExportConfig, k exportKind) (string, []any) {
 
 	anyOf := func(parts []string) {
 		if len(parts) > 0 {
-			cond.WriteString(" AND (" + strings.Join(parts, " OR ") + ")")
+			cond.WriteString(logger.JoinStrings(" AND (", logger.JoinStringsSep(parts, " OR "), ")"))
 		}
 	}
 
 	switch e.SourceFilter {
 	case "downloaded":
 		cond.WriteString(
-			" AND EXISTS (SELECT 1 FROM " + k.files + " f WHERE f." + k.filesFK + " = e.id)",
+			logger.JoinStrings(" AND EXISTS (SELECT 1 FROM ", k.files, " f WHERE f.", k.filesFK, " = e.id)"),
 		)
 
 	case "missing":
-		cond.WriteString(" AND " + k.missing)
+		cond.WriteString(logger.JoinStrings(" AND ", k.missing))
 	}
 
 	if k.genre != "" {
 		var parts []string
 
-		for _, g := range e.FilterGenres {
+		items := e.FilterGenres
+		for itemIndex := range items {
+			g := items[itemIndex]
 			if g = strings.TrimSpace(g); g != "" {
 				parts = append(
 					parts,
-					"(',' || replace(COALESCE("+k.genre+", ''), ', ', ',') || ',') LIKE ?",
+					logger.JoinStrings("(',' || replace(COALESCE(", k.genre, ", ''), ', ', ',') || ',') LIKE ?"),
 				)
-				args = append(args, "%,"+g+",%")
+				args = append(args, logger.JoinStrings("%,", g, ",%"))
 			}
 		}
 
 		anyOf(parts)
 	}
 
-	for _, f := range []func() (string, []any){
+	fList := []func() (string, []any){
 		func() (string, []any) { return mediatype.YearsFilter(k.year, e.FilterYears) },
 		func() (string, []any) { return mediatype.FoldersFilter(k.files, k.filesFK, "e.id", e.FilterFolders) },
 		func() (string, []any) { return mediatype.PeopleFilter(k.libType, "d.id", e.FilterPeople) },
-	} {
-		c, a := f()
+	}
+	for fIndex := range fList {
+		c, a := fList[fIndex]()
 		cond.WriteString(c)
 
 		args = append(args, a...)
@@ -386,37 +396,36 @@ func exportFilterSQL(e *config.ExportConfig, k exportKind) (string, []any) {
 		}
 
 		// Ratings kept as text may have a decimal comma; 0 or empty is unrated.
-		num := "CAST(REPLACE(NULLIF(" + col + ", ''), ',', '.') AS REAL)"
-		cond.WriteString(" AND " + num + " > 0")
+		num := logger.JoinStrings("CAST(REPLACE(NULLIF(", col, ", ''), ',', '.') AS REAL)")
+		cond.WriteString(logger.JoinStrings(" AND ", num, " > 0"))
 
 		if from > 0 {
-			cond.WriteString(" AND " + num + " >= ?")
+			cond.WriteString(logger.JoinStrings(" AND ", num, " >= ?"))
+
 			args = append(args, from)
 		}
 
 		if to > 0 {
-			cond.WriteString(" AND " + num + " <= ?")
+			cond.WriteString(logger.JoinStrings(" AND ", num, " <= ?"))
+
 			args = append(args, to)
 		}
 	}
 
 	if e.FilterWatched == "watched" || e.FilterWatched == "unwatched" {
 		user := cmp.Or(strings.TrimSpace(e.FilterAccount), "admin")
-		watched := "(EXISTS (SELECT 1 FROM " + k.files + " wf WHERE wf." + k.filesFK + " = e.id) AND NOT EXISTS (SELECT 1 FROM " +
-			k.files + " wf WHERE wf." + k.filesFK + " = e.id AND NOT EXISTS (SELECT 1 FROM play_history wh WHERE " +
-			"wh.username = ? COLLATE NOCASE AND wh.kind = ? AND wh.file_id = wf.id AND wh.completion >= " +
-			strconv.FormatFloat(
-				database.Watched,
-				'f',
-				2,
-				64,
-			) + ")))"
+		watched := logger.JoinStrings("(EXISTS (SELECT 1 FROM ", k.files, " wf WHERE wf.", k.filesFK, " = e.id) AND NOT EXISTS (SELECT 1 FROM ", k.files, " wf WHERE wf.", k.filesFK, " = e.id AND NOT EXISTS (SELECT 1 FROM play_history wh WHERE "+"wh.username = ? COLLATE NOCASE AND wh.kind = ? AND wh.file_id = wf.id AND wh.completion >= ", strconv.FormatFloat(
+			database.Watched,
+			'f',
+			2,
+			64,
+		), ")))")
 
 		if e.FilterWatched == "unwatched" {
-			watched = "NOT " + watched
+			watched = logger.JoinStrings("NOT ", watched)
 		}
 
-		cond.WriteString(" AND " + watched)
+		cond.WriteString(logger.JoinStrings(" AND ", watched))
 
 		args = append(args, user, k.playKind)
 	}
@@ -431,10 +440,11 @@ func exportDBTitles(e *config.ExportConfig, lists []string) []exportTitle {
 		return nil
 	}
 
-	in := "IN (?" + strings.Repeat(", ?", len(lists)-1) + ")"
+	in := logger.JoinStrings("IN (?", strings.Repeat(", ?", len(lists)-1), ")")
 	args := make([]any, 0, len(lists)+8)
 
-	for _, l := range lists {
+	for listIndex := range lists {
+		l := lists[listIndex]
 		args = append(args, l)
 	}
 
@@ -444,28 +454,48 @@ func exportDBTitles(e *config.ExportConfig, lists []string) []exportTitle {
 
 	group := "''"
 	if k.group != "" {
-		group = "COALESCE(" + k.group + ", '')"
+		group = logger.JoinStrings("COALESCE(", k.group, ", '')")
 	}
 
-	need := " AND " + k.need
+	need := logger.JoinStrings(" AND ", k.need)
 	if !exportNeedsIDs(e.Target) {
 		need = ""
 	}
 
-	query := "SELECT " + k.cols + ", " + k.title + " AS title, " + k.year + " AS year, MIN(e.id) AS entry_id, " + group + " AS grp, d.id AS db_id " +
-		"FROM " + k.entries + " e INNER JOIN " + k.dbJoin + " WHERE e.listname COLLATE NOCASE " + in + need + cond +
-		" GROUP BY d.id ORDER BY " + map[bool]string{true: "grp, ", false: ""}[k.group != ""] + k.title
+	query := logger.JoinStrings(
+		"SELECT ",
+		k.cols,
+		", ",
+		k.title,
+		" AS title, ",
+		k.year,
+		" AS year, MIN(e.id) AS entry_id, ",
+		group,
+		" AS grp, d.id AS db_id ",
+		"FROM ",
+		k.entries,
+		" e INNER JOIN ",
+		k.dbJoin,
+		" WHERE e.listname COLLATE NOCASE ",
+		in,
+		need,
+		cond,
+		" GROUP BY d.id ORDER BY ",
+		map[bool]string{true: "grp, ", false: ""}[k.group != ""],
+		k.title,
+	)
 
 	rows := database.StructscanT[exportRow](false, 256, query, args...)
 
 	out := make([]exportTitle, 0, len(rows))
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		t := exportTitleOf(e.MediaType == "series", r)
 		if e.MediaType == "music" || e.MediaType == "audiobook" {
-			t.Key = map[string]string{"music": "album:", "audiobook": "audiobook:"}[e.MediaType] + strconv.FormatUint(
+			t.Key = logger.JoinStrings(map[string]string{"music": "album:", "audiobook": "audiobook:"}[e.MediaType], strconv.FormatUint(
 				uint64(r.EntryID),
 				10,
-			)
+			))
 			t.EntryID, t.Group = r.EntryID, r.Group
 		}
 
@@ -488,11 +518,11 @@ func exportTitleOf(series bool, r exportRow) exportTitle {
 
 	switch {
 	case series && r.TvdbID > 0:
-		t.Key = "tvdb:" + strconv.Itoa(r.TvdbID)
+		t.Key = logger.JoinStrings("tvdb:", strconv.Itoa(r.TvdbID))
 	case series:
-		t.Key = "dbserie:" + strconv.FormatUint(uint64(r.DbID), 10)
+		t.Key = logger.JoinStrings("dbserie:", strconv.FormatUint(uint64(r.DbID), 10))
 	case r.ImdbID == "":
-		t.Key = "dbmovie:" + strconv.FormatUint(uint64(r.DbID), 10)
+		t.Key = logger.JoinStrings("dbmovie:", strconv.FormatUint(uint64(r.DbID), 10))
 	}
 
 	return t
@@ -500,7 +530,7 @@ func exportTitleOf(series bool, r exportRow) exportTitle {
 
 // exportMovieByImdb describes a movie of a list source: from the database,
 // else the IMDb database.
-func exportMovieByImdb(imdb string) exportTitle {
+func exportMovieByImdb(imdb *string) exportTitle {
 	if r, _ := database.Structscan[exportRow](
 		"SELECT imdb_id, 0 AS tvdb_id, COALESCE(moviedb_id, 0) AS tmdb_id, title, "+
 			"COALESCE(year, 0) AS year FROM dbmovies WHERE imdb_id = ?",
@@ -511,7 +541,7 @@ func exportMovieByImdb(imdb string) exportTitle {
 		return exportTitleOf(false, *r)
 	}
 
-	t := exportTitle{Key: imdb, ImdbID: imdb, Title: imdb}
+	t := exportTitle{Key: *imdb, ImdbID: *imdb, Title: *imdb}
 
 	if database.Getdb(true) != nil {
 		if r, _ := database.Structscan[exportRow](
@@ -529,7 +559,7 @@ func exportMovieByImdb(imdb string) exportTitle {
 }
 
 // exportSeriesByTvdb describes a series of a list source.
-func exportSeriesByTvdb(tvdb int, name string) exportTitle {
+func exportSeriesByTvdb(tvdb *int, name string) exportTitle {
 	if r, _ := database.Structscan[exportRow](
 		"SELECT COALESCE(imdb_id, '') AS imdb_id, thetvdb_id AS tvdb_id, 0 AS tmdb_id, seriename AS title, "+
 			"CAST(COALESCE(substr(firstaired, 1, 4), '0') AS INTEGER) AS year FROM dbseries WHERE thetvdb_id = ?",
@@ -540,7 +570,7 @@ func exportSeriesByTvdb(tvdb int, name string) exportTitle {
 		return exportTitleOf(true, *r)
 	}
 
-	return exportTitle{Key: "tvdb:" + strconv.Itoa(tvdb), TvdbID: tvdb, Title: name}
+	return exportTitle{Key: logger.JoinStrings("tvdb:", strconv.Itoa(*tvdb)), TvdbID: *tvdb, Title: name}
 }
 
 // exportListSource reads the source of a [[lists]] entry.
@@ -551,7 +581,9 @@ func exportListSource(
 ) ([]exportTitle, error) {
 	var cfgList *config.ListsConfig
 
-	for _, l := range config.GetSettingsListAll() {
+	items := config.GetSettingsListAll()
+	for itemIndex := range items {
+		l := items[itemIndex]
 		if strings.EqualFold(l.Name, e.SourceList) {
 			cfgList = &l
 			break
@@ -579,7 +611,7 @@ func exportListSource(
 		return nil, errors.New("the list source needs a media group of the media type")
 	}
 
-	list := &config.MediaListsConfig{Name: "export " + e.Name, Enabled: true, CfgList: cfgList}
+	list := &config.MediaListsConfig{Name: logger.JoinStrings("export ", e.Name), Enabled: true, CfgList: cfgList}
 
 	feed, err := Feeds(ctx, cfgp, list, true)
 	if feed != nil {
@@ -598,17 +630,21 @@ func exportListSource(
 	seen := map[string]bool{}
 
 	if series {
-		for _, s := range feed.Series {
-			if s.TvdbID > 0 && !seen["tvdb:"+strconv.Itoa(s.TvdbID)] {
-				seen["tvdb:"+strconv.Itoa(s.TvdbID)] = true
-				out = append(out, exportSeriesByTvdb(s.TvdbID, s.Name))
+		values := feed.Series
+		for valueIndex := range values {
+			s := values[valueIndex]
+			if s.TvdbID > 0 && !seen[logger.JoinStrings("tvdb:", strconv.Itoa(s.TvdbID))] {
+				seen[logger.JoinStrings("tvdb:", strconv.Itoa(s.TvdbID))] = true
+				out = append(out, exportSeriesByTvdb(&s.TvdbID, s.Name))
 			}
 		}
 	} else {
-		for _, imdb := range feed.Movies {
+		imdbs := feed.Movies
+		for imdbIndex := range imdbs {
+			imdb := imdbs[imdbIndex]
 			if strings.HasPrefix(imdb, "tt") && !seen[imdb] {
 				seen[imdb] = true
-				out = append(out, exportMovieByImdb(imdb))
+				out = append(out, exportMovieByImdb(&imdb))
 			}
 		}
 	}
@@ -624,8 +660,8 @@ func exportPlaylistSource(e *config.ExportConfig, series bool) ([]exportTitle, e
 	id := database.Getdatarow[uint](
 		false,
 		"SELECT id FROM playlists WHERE username = ? COLLATE NOCASE AND name = ? COLLATE NOCASE",
-		owner,
-		name,
+		&owner,
+		&name,
 	)
 	if id == 0 {
 		return nil, fmt.Errorf("no playlist %q", e.SourcePlaylist)
@@ -644,10 +680,11 @@ func exportPlaylistSource(e *config.ExportConfig, series bool) ([]exportTitle, e
 			"WHERE i.playlist_id = ? AND i.kind = 'movie' AND d.imdb_id LIKE 'tt%' GROUP BY d.id ORDER BY MIN(i.position)"
 	}
 
-	rows := database.StructscanT[exportRow](false, 64, query, id)
+	rows := database.StructscanT[exportRow](false, 64, query, &id)
 
 	out := make([]exportTitle, 0, len(rows))
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		out = append(out, exportTitleOf(series, r))
 	}
 
@@ -715,7 +752,9 @@ func exportTarget(
 	case "list":
 		var cfgList *config.ListsConfig
 
-		for _, l := range config.GetSettingsListAll() {
+		items := config.GetSettingsListAll()
+		for itemIndex := range items {
+			l := items[itemIndex]
 			if strings.EqualFold(l.Name, e.TargetList) {
 				cfgList = &l
 				break
@@ -753,7 +792,7 @@ func exportFile(e *config.ExportConfig, titles []exportTitle) error {
 		return err
 	}
 
-	tmp := e.TargetFile + ".tmp"
+	tmp := logger.JoinStrings(e.TargetFile, ".tmp")
 
 	f, err := os.Create(tmp)
 	if err != nil {
@@ -777,7 +816,8 @@ func exportFile(e *config.ExportConfig, titles []exportTitle) error {
 		}
 
 		items := make([]item, 0, len(titles))
-		for _, t := range titles {
+		for titleIndex4 := range titles {
+			t := titles[titleIndex4]
 			it := item{
 				ImdbID: t.ImdbID,
 				TvdbID: t.TvdbID,
@@ -804,19 +844,22 @@ func exportFile(e *config.ExportConfig, titles []exportTitle) error {
 			// Letterboxd's import: imdbID, Title, Year.
 			_ = w.Write([]string{"imdbID", "Title", "Year"})
 
-			for _, t := range titles {
+			for titleIndex := range titles {
+				t := titles[titleIndex]
 				_ = w.Write([]string{t.ImdbID, t.Title, exportYear(t.Year)})
 			}
 		} else if who := map[string]string{"music": "artist", "audiobook": "author"}[e.MediaType]; who != "" {
 			_ = w.Write([]string{who, "title", "year"})
 
-			for _, t := range titles {
+			for titleIndex2 := range titles {
+				t := titles[titleIndex2]
 				_ = w.Write([]string{t.Group, t.Title, exportYear(t.Year)})
 			}
 		} else {
 			_ = w.Write([]string{"imdb_id", "tvdb_id", "title", "year"})
 
-			for _, t := range titles {
+			for titleIndex3 := range titles {
+				t := titles[titleIndex3]
 				tvdb := ""
 				if t.TvdbID > 0 {
 					tvdb = strconv.Itoa(t.TvdbID)
@@ -854,7 +897,8 @@ func exportYear(y int) string {
 // exportKeys are the source's keys as a set.
 func exportKeys(titles []exportTitle) map[string]bool {
 	out := make(map[string]bool, len(titles))
-	for _, t := range titles {
+	for titleIndex := range titles {
+		t := titles[titleIndex]
 		out[t.Key] = true
 	}
 
@@ -894,7 +938,8 @@ func exportToTMDB(
 	mediaType := map[bool]string{false: "movie", true: "tv"}[series]
 
 	onList := map[int]bool{}
-	for _, it := range have {
+	for haveIndex2 := range have {
+		it := have[haveIndex2]
 		if it.MediaType == mediaType {
 			onList[it.MediaID] = true
 		}
@@ -904,7 +949,8 @@ func exportToTMDB(
 
 	var add []tmdb.V4ListItem
 
-	for _, t := range titles {
+	for titleIndex := range titles {
+		t := titles[titleIndex]
 		id := exportTMDBID(ctx, p, t, series)
 		if id == 0 {
 			r.NotFound++
@@ -933,7 +979,8 @@ func exportToTMDB(
 
 	var remove []tmdb.V4ListItem
 
-	for _, it := range have {
+	for haveIndex := range have {
+		it := have[haveIndex]
 		if it.MediaType == mediaType && !want[it.MediaID] {
 			remove = append(remove, it)
 		}
@@ -999,7 +1046,7 @@ func exportToTrakt(
 
 	typ := map[bool]string{false: "movie", true: "show"}[series]
 	if list == "watchlist" {
-		typ += "s"
+		typ = logger.JoinStrings(typ, "s")
 	}
 
 	have, err := tp.GetTraktUserList(ctx, user, list, typ)
@@ -1009,13 +1056,14 @@ func exportToTrakt(
 
 	onList := map[string]bool{}
 
-	for _, it := range have {
+	for haveIndex := range have {
+		it := have[haveIndex]
 		if !series && it.Movie != nil && it.Movie.IDs.IMDB != "" {
 			onList[it.Movie.IDs.IMDB] = true
 		}
 
 		if series && it.Show != nil && it.Show.IDs.TVDB > 0 {
-			onList["tvdb:"+strconv.Itoa(it.Show.IDs.TVDB)] = true
+			onList[logger.JoinStrings("tvdb:", strconv.Itoa(it.Show.IDs.TVDB))] = true
 		}
 	}
 
@@ -1024,7 +1072,8 @@ func exportToTrakt(
 		shows  []int
 	)
 
-	for _, t := range titles {
+	for titleIndex := range titles {
+		t := titles[titleIndex]
 		if onList[t.Key] {
 			continue
 		}
@@ -1096,9 +1145,9 @@ func exportToPlexWatchlist(
 	}
 
 	onList := map[string]string{} // key -> Plex ID
-	for i := range have {
-		if k := exportPlexKey(have[i].IMDbID(), have[i].TVDbID(), series); k != "" {
-			onList[k] = have[i].PlexID()
+	for haveIndex := range have {
+		if k := exportPlexKey(have[haveIndex].IMDbID(), have[haveIndex].TVDbID(), series); k != "" {
+			onList[k] = have[haveIndex].PlexID()
 		}
 	}
 
@@ -1114,18 +1163,19 @@ func exportToPlexWatchlist(
 
 	plexIDs := map[string]string{}
 
-	for i := range items {
+	for itemIndex := range items {
 		if k := exportPlexKey(
-			items[i].IMDbID(),
-			items[i].TVDbID(),
+			items[itemIndex].IMDbID(),
+			items[itemIndex].TVDbID(),
 			series,
 		); k != "" &&
-			items[i].PlexID() != "" {
-			plexIDs[k] = items[i].PlexID()
+			items[itemIndex].PlexID() != "" {
+			plexIDs[k] = items[itemIndex].PlexID()
 		}
 	}
 
-	for _, t := range titles {
+	for titleIndex := range titles {
+		t := titles[titleIndex]
 		if _, ok := onList[t.Key]; ok {
 			continue
 		}
@@ -1169,7 +1219,7 @@ func exportToPlexWatchlist(
 func exportPlexKey(imdb string, tvdb int, series bool) string {
 	if series {
 		if tvdb > 0 {
-			return "tvdb:" + strconv.Itoa(tvdb)
+			return logger.JoinStrings("tvdb:", strconv.Itoa(tvdb))
 		}
 
 		return ""
@@ -1210,20 +1260,21 @@ func exportToJellyfinFavorites(
 	}
 
 	ids := map[string]string{} // key -> item ID
-	for i := range items {
-		if k := exportPlexKey(items[i].IMDbID(), items[i].TVDbID(), series); k != "" {
-			ids[k] = items[i].Id
+	for itemIndex := range items {
+		if k := exportPlexKey(items[itemIndex].IMDbID(), items[itemIndex].TVDbID(), series); k != "" {
+			ids[k] = items[itemIndex].Id
 		}
 	}
 
 	fav := map[string]string{} // item ID -> key
-	for i := range have {
-		if k := exportPlexKey(have[i].IMDbID(), have[i].TVDbID(), series); k != "" {
-			fav[have[i].Id] = k
+	for haveIndex := range have {
+		if k := exportPlexKey(have[haveIndex].IMDbID(), have[haveIndex].TVDbID(), series); k != "" {
+			fav[have[haveIndex].Id] = k
 		}
 	}
 
-	for _, t := range titles {
+	for titleIndex := range titles {
+		t := titles[titleIndex]
 		id := ids[t.Key]
 		if id == "" {
 			r.NotFound++
@@ -1297,9 +1348,9 @@ func exportPlexPlaylist(
 	}
 
 	keys := map[string]string{} // key -> rating key
-	for i := range items {
-		if k := exportPlexKey(items[i].IMDbID(), items[i].TVDbID(), series); k != "" {
-			keys[k] = items[i].RatingKey
+	for itemIndex := range items {
+		if k := exportPlexKey(items[itemIndex].IMDbID(), items[itemIndex].TVDbID(), series); k != "" {
+			keys[k] = items[itemIndex].RatingKey
 		}
 	}
 
@@ -1310,7 +1361,8 @@ func exportPlexPlaylist(
 
 	pk := ""
 
-	for _, pl := range playlists {
+	for playlistIndex := range playlists {
+		pl := playlists[playlistIndex]
 		if strings.EqualFold(pl.Title, e.PlaylistName) {
 			pk = pl.RatingKey
 		}
@@ -1324,8 +1376,8 @@ func exportPlexPlaylist(
 			return err
 		}
 
-		for i := range entries {
-			inList[entries[i].RatingKey] = entries[i].PlaylistItemID
+		for entryIndex := range entries {
+			inList[entries[entryIndex].RatingKey] = entries[entryIndex].PlaylistItemID
 		}
 	}
 
@@ -1333,7 +1385,8 @@ func exportPlexPlaylist(
 
 	want := map[string]bool{}
 
-	for _, t := range titles {
+	for titleIndex := range titles {
+		t := titles[titleIndex]
 		rk := keys[t.Key]
 		if rk == "" {
 			r.NotFound++
@@ -1421,9 +1474,9 @@ func exportJellyfinPlaylist(
 	}
 
 	ids := map[string]string{} // key -> item ID
-	for i := range items {
-		if k := exportPlexKey(items[i].IMDbID(), items[i].TVDbID(), series); k != "" {
-			ids[k] = items[i].Id
+	for itemIndex := range items {
+		if k := exportPlexKey(items[itemIndex].IMDbID(), items[itemIndex].TVDbID(), series); k != "" {
+			ids[k] = items[itemIndex].Id
 		}
 	}
 
@@ -1434,9 +1487,9 @@ func exportJellyfinPlaylist(
 
 	plID := ""
 
-	for i := range playlists {
-		if strings.EqualFold(playlists[i].Name, e.PlaylistName) {
-			plID = playlists[i].Id
+	for playlistIndex := range playlists {
+		if strings.EqualFold(playlists[playlistIndex].Name, e.PlaylistName) {
+			plID = playlists[playlistIndex].Id
 		}
 	}
 
@@ -1448,8 +1501,8 @@ func exportJellyfinPlaylist(
 			return err
 		}
 
-		for i := range entries {
-			inList[entries[i].Id] = entries[i].PlaylistItemID
+		for entryIndex := range entries {
+			inList[entries[entryIndex].Id] = entries[entryIndex].PlaylistItemID
 		}
 	}
 
@@ -1457,7 +1510,8 @@ func exportJellyfinPlaylist(
 
 	want := map[string]bool{}
 
-	for _, t := range titles {
+	for titleIndex := range titles {
+		t := titles[titleIndex]
 		id := ids[t.Key]
 		if id == "" {
 			r.NotFound++
@@ -1529,7 +1583,9 @@ func exportMediaFiles(e *config.ExportConfig, titles []exportTitle) ([]exportEnt
 
 	var folders []string
 
-	for _, d := range e.FilterFolders {
+	values := e.FilterFolders
+	for valueIndex := range values {
+		d := values[valueIndex]
 		if d = strings.TrimRight(strings.TrimSpace(d), `/\`); d != "" {
 			folders = append(folders, d)
 		}
@@ -1553,27 +1609,28 @@ func exportMediaFiles(e *config.ExportConfig, titles []exportTitle) ([]exportEnt
 		id := database.Getdatarow[uint](
 			false,
 			"SELECT id FROM playlists WHERE username = ? COLLATE NOCASE AND name = ? COLLATE NOCASE",
-			owner,
-			name,
+			&owner,
+			&name,
 		)
 		if id == 0 {
 			return nil, fmt.Errorf("no playlist %q", e.SourcePlaylist)
 		}
 
 		items := database.GetPlaylistItems(&id)
-		for i := range items {
-			it := &items[i]
+		for itemIndex := range items {
+			it := &items[itemIndex]
 
-			_, files := mediatype.PlaylistItemFiles(it, it.Title, exportMaxFiles)
-			for _, f := range files {
+			_, files := mediatype.PlaylistItemFiles(it, &it.Title, new(uint(exportMaxFiles)))
+			for fileIndex := range files {
+				f := files[fileIndex]
 				label := it.Title
 				if f.Label != "" && f.Label != it.Title {
-					label += " " + f.Label
+					label = logger.JoinStrings(label, " ", f.Label)
 				} else if len(files) > 1 {
-					label += " - " + strings.TrimSuffix(
+					label = logger.JoinStrings(label, logger.JoinStrings(" - ", strings.TrimSuffix(
 						filepath.Base(f.Location),
 						filepath.Ext(f.Location),
-					)
+					)))
 				}
 
 				add(f.Location, label)
@@ -1596,7 +1653,8 @@ func exportMediaFiles(e *config.ExportConfig, titles []exportTitle) ([]exportEnt
 			label = "''"
 		}
 
-		for _, t := range titles {
+		for titleIndex := range titles {
+			t := titles[titleIndex]
 			if t.EntryID == 0 {
 				continue
 			}
@@ -1604,27 +1662,35 @@ func exportMediaFiles(e *config.ExportConfig, titles []exportTitle) ([]exportEnt
 			parts := database.StructscanT[part](
 				false,
 				32,
-				"SELECT f.location, "+label+" AS label FROM "+k.files+" f WHERE f."+
-					k.filesFK+" = ? AND f.location != '' ORDER BY COALESCE(f.disc_number, 0), COALESCE(f.track_number, 0), f.location",
-				t.EntryID,
+				logger.JoinStrings(
+					"SELECT f.location, ",
+					label,
+					" AS label FROM ",
+					k.files,
+					" f WHERE f.",
+					k.filesFK,
+					" = ? AND f.location != '' ORDER BY COALESCE(f.disc_number, 0), COALESCE(f.track_number, 0), f.location",
+				),
+				&t.EntryID,
 			)
 
-			for _, f := range parts {
+			for partIndex := range parts {
+				f := parts[partIndex]
 				name := cmp.Or(
 					f.Label,
 					strings.TrimSuffix(filepath.Base(f.Location), filepath.Ext(f.Location)),
 				)
 
-				lbl := t.Title + " - " + name
+				lbl := logger.JoinStrings(t.Title, " - ", name)
 				if t.Group != "" {
-					lbl = t.Group + " - " + lbl
+					lbl = logger.JoinStrings(t.Group, " - ", lbl)
 				}
 
 				// One playlist per artist (author) and one per album (book).
 				var pls []string
 
 				if t.Group != "" {
-					pls = append(pls, t.Group, t.Group+" - "+t.Title)
+					pls = append(pls, t.Group, logger.JoinStrings(t.Group, " - ", t.Title))
 				} else {
 					pls = append(pls, t.Title)
 				}
@@ -1647,11 +1713,12 @@ func exportMediaFiles(e *config.ExportConfig, titles []exportTitle) ([]exportEnt
 
 	listCond, listArgs := "", []any{}
 	if len(lists) > 0 {
-		listCond = " AND e.listname COLLATE NOCASE IN (?" + strings.Repeat(
+		listCond = logger.JoinStrings(" AND e.listname COLLATE NOCASE IN (?", strings.Repeat(
 			", ?",
 			len(lists)-1,
-		) + ")"
-		for _, l := range lists {
+		), ")")
+		for listIndex := range lists {
+			l := lists[listIndex]
 			listArgs = append(listArgs, l)
 		}
 	}
@@ -1661,7 +1728,8 @@ func exportMediaFiles(e *config.ExportConfig, titles []exportTitle) ([]exportEnt
 		Label    string `db:"label"`
 	}
 
-	for _, t := range titles {
+	for titleIndex2 := range titles {
+		t := titles[titleIndex2]
 		var files []file
 
 		if series {
@@ -1676,17 +1744,24 @@ func exportMediaFiles(e *config.ExportConfig, titles []exportTitle) ([]exportEnt
 				continue
 			}
 
-			files = database.StructscanT[file](false, 64, `SELECT f.location,
+			files = database.StructscanT[file](false, 64, logger.JoinStrings(
+				`SELECT f.location,
 				TRIM(COALESCE(dse.identifier, '') || ' ' || COALESCE(dse.title, '')) AS label
 				FROM serie_episode_files f INNER JOIN serie_episodes se ON se.id = f.serie_episode_id
 				INNER JOIN dbserie_episodes dse ON dse.id = se.dbserie_episode_id
 				INNER JOIN series e ON e.id = se.serie_id INNER JOIN dbseries d ON d.id = e.dbserie_id
-				WHERE `+by+` AND f.location != ''`+listCond+`
+				WHERE `,
+				by,
+				` AND f.location != ''`,
+				listCond,
+				`
 				ORDER BY CAST(dse.season AS INTEGER), CAST(dse.episode AS INTEGER), dse.identifier, f.id`,
+			),
 				append([]any{id}, listArgs...)...)
 
-			for _, f := range files {
-				add(f.Location, strings.TrimSpace(t.Title+" "+f.Label), t.Title)
+			for fileIndex2 := range files {
+				f := files[fileIndex2]
+				add(f.Location, strings.TrimSpace(logger.JoinStrings(t.Title, " ", f.Label)), t.Title)
 			}
 
 			continue
@@ -1704,17 +1779,18 @@ func exportMediaFiles(e *config.ExportConfig, titles []exportTitle) ([]exportEnt
 		files = database.StructscanT[file](
 			false,
 			4,
-			`SELECT f.location, '' AS label FROM movie_files f
+			logger.JoinStrings(`SELECT f.location, '' AS label FROM movie_files f
 			INNER JOIN movies e ON e.id = f.movie_id INNER JOIN dbmovies d ON d.id = e.dbmovie_id
-			WHERE `+by+` AND f.location != ''`+listCond+` ORDER BY f.id`,
+			WHERE `, by, ` AND f.location != ''`, listCond, ` ORDER BY f.id`),
 			append([]any{id}, listArgs...)...)
 
 		label := t.Title
 		if t.Year > 0 {
-			label += " (" + strconv.Itoa(t.Year) + ")"
+			label = logger.JoinStrings(label, " (", strconv.Itoa(t.Year), ")")
 		}
 
-		for _, f := range files {
+		for fileIndex3 := range files {
+			f := files[fileIndex3]
 			add(f.Location, label)
 		}
 	}
@@ -1771,8 +1847,11 @@ func writeExportPlaylist(e *config.ExportConfig, entries []exportEntry) error {
 
 	groups := map[string][]exportEntry{}
 
-	for _, en := range entries {
-		for _, f := range en.Folders {
+	for entryIndex := range entries {
+		en := entries[entryIndex]
+		items := en.Folders
+		for itemIndex := range items {
+			f := items[itemIndex]
 			if _, ok := groups[f]; !ok {
 				order = append(order, f)
 			}
@@ -1783,10 +1862,11 @@ func writeExportPlaylist(e *config.ExportConfig, entries []exportEntry) error {
 
 	dir, ext := filepath.Dir(e.TargetFile), filepath.Ext(e.TargetFile)
 
-	for _, f := range order {
+	for orderIndex := range order {
+		f := order[orderIndex]
 		if err := writePlaylistFile(
 			e,
-			filepath.Join(dir, exportFileName(f)+ext),
+			filepath.Join(dir, logger.JoinStrings(exportFileName(f), ext)),
 			f,
 			groups[f],
 		); err != nil {
@@ -1816,8 +1896,9 @@ func exportBelow(loc string, folders []string) bool {
 		return true
 	}
 
-	for _, d := range folders {
-		if strings.HasPrefix(loc, d+"/") || strings.HasPrefix(loc, d+`\`) {
+	for folderIndex := range folders {
+		d := folders[folderIndex]
+		if strings.HasPrefix(loc, logger.JoinStrings(d, "/")) || strings.HasPrefix(loc, logger.JoinStrings(d, `\`)) {
 			return true
 		}
 	}
@@ -1831,7 +1912,7 @@ func writePlaylistFile(e *config.ExportConfig, file, name string, entries []expo
 		return err
 	}
 
-	tmp := file + ".tmp"
+	tmp := logger.JoinStrings(file, ".tmp")
 	if err := os.WriteFile(tmp, []byte(playlistText(e, name, entries)), 0o644); err != nil {
 		return err
 	}
@@ -1853,29 +1934,32 @@ func playlistText(e *config.ExportConfig, name string, entries []exportEntry) st
 	var b strings.Builder
 
 	if e.Target == "pls" {
-		b.WriteString("[playlist]" + nl)
+		b.WriteString(logger.JoinStrings("[playlist]", nl))
 
-		for i, en := range entries {
-			n := strconv.Itoa(i + 1)
+		for entryIndex2 := range entries {
+			en := &entries[entryIndex2]
+
+			n := strconv.Itoa(entryIndex2 + 1)
 			b.WriteString(
-				"File" + n + "=" + clean(
+				logger.JoinStrings("File", n, "=", clean(
 					en.Path,
-				) + nl + "Title" + n + "=" + clean(
+				), nl, "Title", n, "=", clean(
 					en.Label,
-				) + nl + "Length" + n + "=-1" + nl,
+				), nl, "Length", n, "=-1", nl),
 			)
 		}
 
-		b.WriteString("NumberOfEntries=" + strconv.Itoa(len(entries)) + nl + "Version=2" + nl)
+		b.WriteString(logger.JoinStrings("NumberOfEntries=", strconv.Itoa(len(entries)), nl, "Version=2", nl))
 	} else {
-		b.WriteString("#EXTM3U" + nl)
+		b.WriteString(logger.JoinStrings("#EXTM3U", nl))
 
 		if name != "" {
-			b.WriteString("#PLAYLIST:" + clean(name) + nl)
+			b.WriteString(logger.JoinStrings("#PLAYLIST:", clean(name), nl))
 		}
 
-		for _, en := range entries {
-			b.WriteString("#EXTINF:-1," + clean(en.Label) + nl + clean(en.Path) + nl)
+		for entryIndex := range entries {
+			en := entries[entryIndex]
+			b.WriteString(logger.JoinStrings("#EXTINF:-1,", clean(en.Label), nl, clean(en.Path), nl))
 		}
 	}
 
@@ -1891,7 +1975,12 @@ func ExportIsPlaylist(e *config.ExportConfig) bool {
 // the paths through pathMap ("server path=target path"; empty: the
 // export's path_map) in pathStyle (empty: the export's path_style). Only
 // the main playlist, never a file.
-func ExportPlaylist(ctx context.Context, e *config.ExportConfig, pathMap []string, pathStyle string) ([]byte, error) {
+func ExportPlaylist(
+	ctx context.Context,
+	e *config.ExportConfig,
+	pathMap []string,
+	pathStyle string,
+) ([]byte, error) {
 	if !ExportIsPlaylist(e) {
 		return nil, errors.New("not an m3u or pls export")
 	}
@@ -1939,6 +2028,7 @@ func ExportGroups(e *config.ExportConfig) []string {
 			if !logger.SlicesContainsI(e.SourceGroups, cfgp.NamePrefix) {
 				return nil
 			}
+
 		case e.Source == "media_lists":
 			if !slices.ContainsFunc(cfgp.Lists, func(l config.MediaListsConfig) bool {
 				return logger.SlicesContainsI(e.SourceLists, l.Name)

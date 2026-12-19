@@ -10,6 +10,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
 )
 
@@ -34,7 +35,7 @@ func NewProvider(host string, port int, secret string, useSSL bool, rpcPath stri
 		rpcPath = DefaultRPCPath
 	}
 
-	cfg := base.ServiceConfig("aria2", scheme+host+":"+strconv.Itoa(port)+rpcPath)
+	cfg := base.ServiceConfig("aria2", logger.JoinStrings(scheme, host, ":", strconv.Itoa(port), rpcPath))
 
 	return &Provider{BaseClient: base.NewBaseClient(cfg), secret: secret}
 }
@@ -58,7 +59,7 @@ type rpcResponseError struct {
 
 func (p *Provider) call(ctx context.Context, method string, result any, params ...any) error {
 	if p.secret != "" {
-		params = append([]any{"token:" + p.secret}, params...)
+		params = append([]any{logger.JoinStrings("token:", p.secret)}, params...)
 	}
 
 	body, err := json.Marshal(
@@ -88,7 +89,7 @@ func (p *Provider) call(ctx context.Context, method string, result any, params .
 	}
 
 	if resp.Error != nil {
-		return errors.New("aria2: " + resp.Error.Message)
+		return errors.New(logger.JoinStrings("aria2: ", resp.Error.Message))
 	}
 
 	if result != nil {
@@ -122,7 +123,7 @@ func (p *Provider) AddTorrent(
 	return &apiexternal_v2.TorrentAddResponse{
 		Success:  true,
 		Hash:     base.InfoHashFromURL(req.URL),
-		Message:  "gid " + gid,
+		Message:  logger.JoinStrings("gid ", gid),
 		Provider: string(apiexternal_v2.DownloadProviderAria2),
 	}, nil
 }

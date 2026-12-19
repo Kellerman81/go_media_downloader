@@ -122,7 +122,9 @@ func TestSubsonic(t *testing.T) {
 	}
 
 	album := call("getAlbum", "id=al1")
-	for _, want := range []string{`name="Record"`, `artist="Band"`, `songCount="1"`, `id="tr31"`, `title="Song"`, `suffix="mp3"`, `duration="180"`, `genre="rock"`} {
+	wants := []string{`name="Record"`, `artist="Band"`, `songCount="1"`, `id="tr31"`, `title="Song"`, `suffix="mp3"`, `duration="180"`, `genre="rock"`}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(album, want) {
 			t.Errorf("getAlbum lacks %s: %s", want, album)
 		}
@@ -136,7 +138,9 @@ func TestSubsonic(t *testing.T) {
 		t.Errorf("artist folder: %s", body)
 	}
 
-	for _, typ := range []string{"newest", "random", "alphabeticalByName", "alphabeticalByArtist", "byGenre&genre=pop", "byYear&fromYear=2000&toYear=2002"} {
+	typs := []string{"newest", "random", "alphabeticalByName", "alphabeticalByArtist", "byGenre&genre=pop", "byYear&fromYear=2000&toYear=2002"}
+	for typIndex := range typs {
+		typ := typs[typIndex]
 		if body := call("getAlbumList2", "type="+typ); !strings.Contains(body, `id="al1"`) {
 			t.Errorf("getAlbumList2 %s: %s", typ, body)
 		}
@@ -187,7 +191,9 @@ func TestSubsonic(t *testing.T) {
 
 	var playing []nowPlaying
 
-	for _, p := range nowPlayingList() {
+	items := nowPlayingList()
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if strings.HasPrefix(p.SID, "subsonic:admin:") {
 			playing = append(playing, p)
 		}
@@ -227,7 +233,9 @@ func TestSubsonic(t *testing.T) {
 		t.Error("the finished song is still playing")
 	}
 
-	for _, typ := range []string{"frequent", "recent"} {
+	values := []string{"frequent", "recent"}
+	for valueIndex := range values {
+		typ := values[valueIndex]
 		if body := call("getAlbumList2", "type="+typ); !strings.Contains(body, `id="al1"`) {
 			t.Errorf("getAlbumList2 %s after a play: %s", typ, body)
 		}
@@ -367,7 +375,7 @@ func TestSubsonicStarsAndPlaylists(t *testing.T) {
 	}
 
 	if _, err := database.AddPlaylistItems(
-		"admin",
+		new("admin"),
 		&movies.ID,
 		[]database.PlaylistItem{{Kind: "movie", EntryID: 1, Title: "Alien"}},
 	); err != nil {
@@ -410,7 +418,9 @@ func TestSubsonicStarsAndPlaylists(t *testing.T) {
 func TestSubsonicRoot(t *testing.T) {
 	f := clientTestData(t)
 
-	for _, p := range []string{"/subsonic", "/subsonic/"} {
+	items := []string{"/subsonic", "/subsonic/"}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		w := f.do(t, http.MethodGet, p, nil, nil)
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `status="ok"`) {
 			t.Errorf("%s: %d %s", p, w.Code, w.Body)

@@ -270,7 +270,8 @@ func (s *Scraper) extractCSRFToken(ctx context.Context) error {
 	parsedURL, _ := url.Parse(s.config.StartURL)
 	cookies := s.cookieJar.Cookies(parsedURL)
 
-	for _, cookie := range cookies {
+	for cookyIndex := range cookies {
+		cookie := cookies[cookyIndex]
 		if cookie.Name != s.config.CSRFCookieName {
 			continue
 		}
@@ -480,8 +481,8 @@ func (s *Scraper) extractActors(obj map[string]any) string {
 
 	var names []string
 
-	for i := range actors {
-		actor, ok := actors[i].(map[string]any)
+	for actorIndex := range actors {
+		actor, ok := actors[actorIndex].(map[string]any)
 		if !ok {
 			continue
 		}
@@ -492,7 +493,7 @@ func (s *Scraper) extractActors(obj map[string]any) string {
 		}
 	}
 
-	return logger.JoinStringsSep(names, ", ")
+	return logger.JoinStringsSepSkipEmpty(names, ", ")
 }
 
 // parseDate parses a date string or time object.
@@ -530,7 +531,9 @@ func (s *Scraper) parseDate(dateVal any) (time.Time, error) {
 			}
 		}
 
-		for _, layout := range []string{"2006-01-02", "2006-01-02 15:04:05"} {
+		layouts := []string{"2006-01-02", "2006-01-02 15:04:05"}
+		for layoutIndex := range layouts {
+			layout := layouts[layoutIndex]
 			if t, err := time.Parse(layout, v); err == nil {
 				return t, nil
 			}
@@ -734,8 +737,8 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 			Msg("Processing results")
 
 		dbFailures := 0
-		for i := range results {
-			result, ok := results[i].(map[string]any)
+		for resultIndex := range results {
+			result, ok := results[resultIndex].(map[string]any)
 			if !ok {
 				continue
 			}

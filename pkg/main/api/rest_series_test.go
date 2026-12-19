@@ -14,10 +14,12 @@ func TestSeriesWantedMissing(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	libraryTestData(t)
 
-	for _, s := range []string{
+	items := []string{
 		"insert into dbserie_episodes (id, dbserie_id, identifier, season, episode) values (2, 1, 'S01E02', '1', '2'), (3, 1, 'S01E03', '1', '3'), (4, 1, 'S00E01', '0', '1')",
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id, missing, dont_search) values (2, 1, 1, 2, 0, 0), (3, 1, 1, 3, 1, 1), (4, 1, 1, 4, 1, 0)",
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}

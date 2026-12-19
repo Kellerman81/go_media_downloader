@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -50,9 +51,17 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 	rows := database.StructscanT[fileRow](
 		false,
 		16,
-		"SELECT id, location FROM "+k.Files+" WHERE "+k.FilesFK+" = ? AND location != '' ORDER BY "+libFileOrder[k.Type]+
-			" LIMIT "+strconv.Itoa(
-			libMenuMaxFiles,
+		logger.JoinStrings(
+			"SELECT id, location FROM ",
+			k.Files,
+			" WHERE ",
+			k.FilesFK,
+			" = ? AND location != '' ORDER BY ",
+			libFileOrder[k.Type],
+			" LIMIT ",
+			strconv.Itoa(
+				libMenuMaxFiles,
+			),
 		),
 		&id,
 	)
@@ -65,7 +74,8 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 	playKind := libPlayKinds[k.Type]
 	if playKind != "" && len(rows) > 0 {
 		files := make([]libMenuFile, 0, len(rows))
-		for _, r := range rows {
+		for rowIndex2 := range rows {
+			r := rows[rowIndex2]
 			files = append(
 				files,
 				libMenuFile{Kind: playKind, ID: r.ID, Label: filepath.Base(r.Location)},
@@ -80,8 +90,14 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 		user := accName(acc)
 		watched := database.Getdatarow[int](
 			false,
-			"SELECT COUNT(*) FROM "+k.Files+" f WHERE f."+k.FilesFK+" = ? AND f.location != '' AND EXISTS "+
+			logger.JoinStrings(
+				"SELECT COUNT(*) FROM ",
+				k.Files,
+				" f WHERE f.",
+				k.FilesFK,
+				" = ? AND f.location != '' AND EXISTS ",
 				"(SELECT 1 FROM play_history h WHERE h.username = ? AND h.kind = ? AND h.file_id = f.id AND h.completion >= ?)",
+			),
 			&id,
 			&user,
 			&kind,
@@ -95,16 +111,16 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 	if len(rows) > 0 && acc.mayDownload(k, &id) {
 		switch {
 		case len(rows) == 1:
-			out["download"] = "/library/download/" + k.Type + "/" + strconv.FormatUint(
+			out["download"] = logger.JoinStrings("/library/download/", k.Type, "/", strconv.FormatUint(
 				uint64(rows[0].ID),
 				10,
-			)
+			))
 
 		case k.is(numbered):
-			out["download"] = "/library/download-entry/" + k.Type + "/" + strconv.FormatUint(
+			out["download"] = logger.JoinStrings("/library/download-entry/", k.Type, "/", strconv.FormatUint(
 				id,
 				10,
-			)
+			))
 		}
 	}
 
@@ -115,18 +131,27 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 	}
 
 	canShare := len(rows) > 0 && acc.mayShare(k, &id)
+
 	out["canShare"] = canShare
+
 	if canShare {
 		choices := make([]shareFileChoice, 0, len(rows))
-		for _, row := range rows {
+		for rowIndex := range rows {
+			row := rows[rowIndex]
 			choices = append(choices, shareChoice(k, row.ID, row.Location))
 		}
+
 		out["shareFiles"] = choices
 	}
+
 	out["admin"] = acc.Admin()
 	if acc.Admin() {
 		if _, ok := coverSources[k.Type]; ok {
-			out["coverId"] = database.Getdatarow[uint](false, "SELECT d.id FROM "+k.From+" WHERE e.id = ?", &id)
+			out["coverId"] = database.Getdatarow[uint](
+				false,
+				logger.JoinStrings("SELECT d.id FROM ", k.From, " WHERE e.id = ?"),
+				&id,
+			)
 		}
 	}
 
@@ -139,7 +164,11 @@ const libSetMaxEntries = 2000
 
 // libSetEntries returns the entries of an artist or a collection (set:
 // artist|collection, id) in group as acc sees them, sorted by order.
-func libSetEntries(c *gin.Context, acc *userAccess, group, set, id, order string) (*libGroup, []uint, bool) {
+func libSetEntries(
+	c *gin.Context,
+	acc *userAccess,
+	group, set, id, order string,
+) (*libGroup, []uint, bool) {
 	v := url.Values{"group": {group}, "filter": {"all"}}
 
 	switch set {
@@ -163,8 +192,19 @@ func libSetEntries(c *gin.Context, acc *userAccess, group, set, id, order string
 	return g, database.GetrowsN[uint](
 		false,
 		64,
-		"SELECT id FROM (SELECT "+g.Kind.Select+" FROM "+g.Kind.From+") e WHERE "+where+" ORDER BY "+order+" LIMIT "+strconv.Itoa(
-			libSetMaxEntries,
+		logger.JoinStrings(
+			"SELECT id FROM (SELECT ",
+			g.Kind.Select,
+			" FROM ",
+			g.Kind.From,
+			") e WHERE ",
+			where,
+			" ORDER BY ",
+			order,
+			" LIMIT ",
+			strconv.Itoa(
+				libSetMaxEntries,
+			),
 		),
 		args...), true
 }
@@ -184,21 +224,31 @@ func HandleLibrarySetMenu(c *gin.Context) {
 	}
 
 	k := g.Kind
-	out := gin.H{"type": k.Type, "entries": entries, "playable": libPlayKinds[k.Type] != "",
+	out := gin.H{
+		"type": k.Type, "entries": entries, "playable": libPlayKinds[k.Type] != "",
 		"canShare": len(entries) > 0 && acc.CanShare() && acc.CanDownload() && k.Type == "movie" &&
-			!groupNameDisables(g.Name, groupShare) && !groupNameDisables(g.Name, groupDownload)}
+			!groupNameDisables(g.Name, groupShare) && !groupNameDisables(g.Name, groupDownload),
+	}
 
 	if kind := watchKinds[k.Type]; kind != "" && len(entries) > 0 {
-		in := "?" + strings.Repeat(", ?", len(entries)-1)
+		in := logger.JoinStrings("?", strings.Repeat(", ?", len(entries)-1))
 		fargs := make([]any, 0, len(entries)+3)
 
-		for i := range entries {
-			fargs = append(fargs, entries[i])
+		for entryIndex := range entries {
+			fargs = append(fargs, entries[entryIndex])
 		}
 
 		total := database.Getdatarow[int](
 			false,
-			"SELECT COUNT(*) FROM "+k.Files+" WHERE location != '' AND "+k.FilesFK+" IN ("+in+")",
+			logger.JoinStrings(
+				"SELECT COUNT(*) FROM ",
+				k.Files,
+				" WHERE location != '' AND ",
+				k.FilesFK,
+				" IN (",
+				in,
+				")",
+			),
 			fargs...)
 
 		user := accName(acc)
@@ -207,8 +257,16 @@ func HandleLibrarySetMenu(c *gin.Context) {
 
 		watched := database.Getdatarow[int](
 			false,
-			"SELECT COUNT(*) FROM "+k.Files+" f WHERE f.location != '' AND f."+k.FilesFK+" IN ("+in+") AND EXISTS "+
+			logger.JoinStrings(
+				"SELECT COUNT(*) FROM ",
+				k.Files,
+				" f WHERE f.location != '' AND f.",
+				k.FilesFK,
+				" IN (",
+				in,
+				") AND EXISTS ",
 				"(SELECT 1 FROM play_history h WHERE h.username = ? AND h.kind = ? AND h.file_id = f.id AND h.completion >= ?)",
+			),
 			fargs...)
 
 		out["canWatch"] = total > 0

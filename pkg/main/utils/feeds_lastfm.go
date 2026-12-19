@@ -47,15 +47,15 @@ func (d *feedResults) getlastfmtopartists(
 ) error {
 	// Resolve listid from cfgp.Lists so callers don't need to pass it.
 	listid := -1
-	for i := range cfgp.Lists {
-		if cfgp.Lists[i].Name == list.Name {
-			listid = i
+	for listIndex := range cfgp.Lists {
+		if cfgp.Lists[listIndex].Name == list.Name {
+			listid = listIndex
 			break
 		}
 	}
 
 	if listid == -1 {
-		return errors.New("lastfmtopartists: list not found in media config: " + list.Name)
+		return errors.New(logger.JoinStrings("lastfmtopartists: list not found in media config: ", list.Name))
 	}
 
 	p, err := getlastfmprovider()
@@ -86,13 +86,13 @@ func (d *feedResults) getlastfmtopartists(
 		Str("list", list.Name).
 		Msg("lastfmtopartists: fetched chart entries")
 
-	for i := range entries {
+	for entryIndex := range entries {
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err
 		}
 
-		name := entries[i].Name
-		mbid := entries[i].MBID
+		name := entries[entryIndex].Name
+		mbid := entries[entryIndex].MBID
 
 		if name == "" {
 			continue
@@ -153,7 +153,7 @@ func (d *feedResults) getlastfmtopartists(
 
 			logger.Logtype("info", 1).
 				Str("artist", name).
-				Int("rank", entries[i].Rank).
+				Int("rank", entries[entryIndex].Rank).
 				Msg("lastfmtopartists: new artist imported")
 		} else {
 			logger.Logtype("debug", 2).

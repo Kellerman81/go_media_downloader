@@ -10,7 +10,8 @@ import (
 func TestEditionTitles(t *testing.T) {
 	ed := func(title string, langs ...string) olEditionEntry {
 		e := olEditionEntry{Title: title}
-		for _, l := range langs {
+		for langIndex := range langs {
+			l := langs[langIndex]
 			e.Languages = append(e.Languages, olRef{Key: "/languages/" + l})
 		}
 

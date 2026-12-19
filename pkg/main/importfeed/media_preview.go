@@ -141,7 +141,9 @@ func (s *MediaCandidateSet) Candidate(key string) *MediaCandidate {
 		return nil
 	}
 
-	for _, c := range s.Candidates {
+	items := s.Candidates
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if c.Key == key {
 			return c
 		}
@@ -156,7 +158,9 @@ func (s *MediaCandidateSet) Matcher() *MediaCandidate {
 		return nil
 	}
 
-	for _, c := range s.Candidates {
+	items := s.Candidates
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if c.Matcher {
 			return c
 		}
@@ -239,7 +243,9 @@ func FindMediaCandidates(
 		col.comicCandidates()
 	}
 
-	for _, c := range col.out {
+	items := col.out
+	for itemIndex := range items {
+		c := items[itemIndex]
 		scoreMediaCandidate(q, c)
 	}
 
@@ -250,7 +256,9 @@ func FindMediaCandidates(
 	// The matcher's pick stays even when it scores below the cap.
 	if len(col.out) > previewMaxCandidates {
 		kept := col.out[:previewMaxCandidates]
-		for _, c := range col.out[previewMaxCandidates:] {
+		values := col.out[previewMaxCandidates:]
+		for valueIndex := range values {
+			c := values[valueIndex]
 			if c.Matcher {
 				kept[len(kept)-1] = c
 			}
@@ -269,7 +277,7 @@ func (col *mediaCollector) addDB(dbid uint, source string) *MediaCandidate {
 	}
 
 	c := &MediaCandidate{
-		Key:    "db:" + strconv.FormatUint(uint64(dbid), 10),
+		Key:    logger.JoinStrings("db:", strconv.FormatUint(uint64(dbid), 10)),
 		Source: source,
 		DBID:   dbid,
 	}
@@ -358,19 +366,19 @@ func (col *mediaCollector) addDB(dbid uint, source string) *MediaCandidate {
 
 		switch {
 		case cv != "":
-			c.ExternalID = MediaSourceComicVine + ":" + cv
+			c.ExternalID = logger.JoinStrings(MediaSourceComicVine+":", cv)
 		case al != "":
-			c.ExternalID = MediaSourceAniList + ":" + al
+			c.ExternalID = logger.JoinStrings(MediaSourceAniList+":", al)
 		}
 
 		c.altTitles = database.GetrowsN[string](false, mediaAltTitleLimit,
 			"select title from dbcomic_titles where dbcomic_id = ? and title != '' limit 30", dbid)
 	}
 
-	c.MediaID, c.ListName = mediaListEntry(col.cfgp, dbid)
+	c.MediaID, c.ListName = mediaListEntry(col.cfgp, new(dbid))
 
 	if col.q.IsType == config.MediaTypeSeries {
-		c.Episodes = serieEpisodes(col.q, dbid, c.MediaID)
+		c.Episodes = serieEpisodes(col.q, dbid, &c.MediaID)
 	}
 
 	col.byDB[dbid] = c
@@ -407,7 +415,7 @@ func (col *mediaCollector) addExternal(
 	}
 
 	c := &MediaCandidate{
-		Key:        source + ":" + extID,
+		Key:        logger.JoinStrings(source, ":", extID),
 		Source:     source,
 		ExternalID: extID,
 		Title:      title,
@@ -416,7 +424,7 @@ func (col *mediaCollector) addExternal(
 	}
 
 	if col.q.IsType == config.MediaTypeSeries {
-		c.Episodes = serieEpisodes(col.q, 0, 0)
+		c.Episodes = serieEpisodes(col.q, 0, new(uint(0)))
 	}
 
 	col.byExt[extID] = c
@@ -434,7 +442,7 @@ func (col *mediaCollector) addSearch(
 		return
 	}
 
-	key = source + "|" + key
+	key = logger.JoinStrings(source, "|", key)
 
 	results, ok := col.cache.results[key]
 	if !ok {
@@ -442,15 +450,17 @@ func (col *mediaCollector) addSearch(
 		col.cache.results[key] = results
 	}
 
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		col.addExternal(source, r.id, r.title, r.year, r.author, dbLookup)
 	}
 }
 
 func (col *mediaCollector) addDBRows(query string, args ...any) {
-	for _, id := range database.GetrowsN[uint](false, mediaDBLimit, query, args...) {
-		if id != 0 {
-			col.addDB(id, PreviewSourceDatabase)
+	idList := database.GetrowsN[uint](false, mediaDBLimit, query, args...)
+	for idIndex := range idList {
+		if idList[idIndex] != 0 {
+			col.addDB(idList[idIndex], PreviewSourceDatabase)
 		}
 	}
 }
@@ -498,7 +508,9 @@ func (col *mediaCollector) movieCandidates() {
 
 	general := config.GetSettingsGeneral()
 
-	for _, provider := range getsearchprovider(false) {
+	items := getsearchprovider(false)
+	for itemIndex3 := range items {
+		provider := items[itemIndex3]
 		var search func() []mediaExt
 
 		switch provider {
@@ -517,7 +529,8 @@ func (col *mediaCollector) movieCandidates() {
 				)
 
 				out := make([]mediaExt, 0, len(rows))
-				for _, r := range rows {
+				for rowIndex := range rows {
+					r := rows[rowIndex]
 					out = append(out, mediaExt{id: r.Str1, title: r.Str2, year: r.Num})
 				}
 
@@ -543,7 +556,9 @@ func (col *mediaCollector) movieCandidates() {
 
 				var out []mediaExt
 
-				for _, r := range results[:min(len(results), mediaProviderLimit)] {
+				items := results[:min(len(results), mediaProviderLimit)]
+				for itemIndex := range items {
+					r := items[itemIndex]
 					imdb := database.Getdatarow[string](
 						false,
 						"select imdb_id from dbmovies where moviedb_id = ?",
@@ -587,7 +602,9 @@ func (col *mediaCollector) movieCandidates() {
 				}
 
 				out := make([]mediaExt, 0, mediaProviderLimit)
-				for _, r := range results[:min(len(results), mediaProviderLimit)] {
+				items := results[:min(len(results), mediaProviderLimit)]
+				for itemIndex2 := range items {
+					r := items[itemIndex2]
 					out = append(
 						out,
 						mediaExt{id: r.ImdbID, title: r.Title, year: logger.StringToInt(r.Year)},
@@ -620,14 +637,16 @@ func seriesExts(
 		logger.Logtype("debug", 1).
 			Err(err).
 			Str(logger.StrTitle, title).
-			Msg("match preview: " + source + " search failed")
+			Msg(logger.JoinStrings("match preview: ", source, " search failed"))
 
 		return nil
 	}
 
 	var out []mediaExt
 
-	for _, r := range results[:min(len(results), mediaProviderLimit)] {
+	items := results[:min(len(results), mediaProviderLimit)]
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if r.TVDbID == 0 {
 			continue
 		}
@@ -652,7 +671,7 @@ func (col *mediaCollector) serieCandidates() {
 		if dbid := serieDBIDByTvdb(tvdb); dbid != 0 {
 			col.addDB(dbid, PreviewSourceDatabase)
 		} else if tvdbp := providers.GetTVDB(); tvdbp != nil {
-			col.addSearch(MediaSourceTvdb, "id:"+tvdb, func() []mediaExt {
+			col.addSearch(MediaSourceTvdb, logger.JoinStrings("id:", tvdb), func() []mediaExt {
 				d, err := tvdbp.GetSeriesByID(ctx, q.Tvdb, "")
 				if err != nil || d == nil {
 					return nil
@@ -669,10 +688,11 @@ func (col *mediaCollector) serieCandidates() {
 
 	titles := []string{q.Title}
 	if q.Year != 0 {
-		titles = append(titles, q.Title+" ("+strconv.Itoa(q.Year)+")")
+		titles = append(titles, logger.JoinStrings(q.Title, " (", strconv.Itoa(q.Year), ")"))
 	}
 
-	for _, t := range titles {
+	for titleIndex := range titles {
+		t := titles[titleIndex]
 		slug := logger.StringToSlugCached(t)
 		col.addDBRows(
 			"select id from dbseries where seriename = ?1 COLLATE NOCASE or slug = ?2 union select dbserie_id from dbserie_alternates where title = ?1 COLLATE NOCASE or slug = ?2 limit 10",
@@ -700,7 +720,7 @@ func (col *mediaCollector) serieCandidates() {
 // serieEpisodes maps the parsed episodes of q to the episodes of the series
 // dbid, and to their list entries of serieID. With dbid 0 (a series not yet
 // in the database) only the parsed identifiers are returned.
-func serieEpisodes(q *MediaQuery, dbid, serieID uint) []MediaEpisode {
+func serieEpisodes(q *MediaQuery, dbid uint, serieID *uint) []MediaEpisode {
 	var out []MediaEpisode
 
 	lookup := func(ident, query string, args ...any) {
@@ -713,7 +733,7 @@ func serieEpisodes(q *MediaQuery, dbid, serieID uint) []MediaEpisode {
 			}
 		}
 
-		if ep.DBEpisodeID != 0 && serieID != 0 {
+		if ep.DBEpisodeID != 0 && *serieID != 0 {
 			database.Scanrowsdyn(false,
 				"select id from serie_episodes where dbserie_episode_id = ? and serie_id = ?",
 				&ep.EpisodeID, &ep.DBEpisodeID, serieID)
@@ -779,20 +799,26 @@ func mediaListTable(isType uint) (string, string) {
 
 // mediaListEntry returns the list entry of database row dbid in the first
 // list of cfgp that has one, and that list's name.
-func mediaListEntry(cfgp *config.MediaTypeConfig, dbid uint) (uint, string) {
+func mediaListEntry(cfgp *config.MediaTypeConfig, dbid *uint) (uint, string) {
 	table, col := mediaListTable(cfgp.IsType)
 	if table == "" {
 		return 0, ""
 	}
 
-	query := "select id from " + table + " where " + col + " = ? and listname = ? COLLATE NOCASE"
-	for i := range cfgp.Lists {
+	query := logger.JoinStrings(
+		"select id from ",
+		table,
+		" where ",
+		col,
+		" = ? and listname = ? COLLATE NOCASE",
+	)
+	for listIndex := range cfgp.Lists {
 		var id uint
 
-		database.Scanrowsdyn(false, query, &id, dbid, &cfgp.Lists[i].Name)
+		database.Scanrowsdyn(false, query, &id, dbid, &cfgp.Lists[listIndex].Name)
 
 		if id != 0 {
-			return id, cfgp.Lists[i].Name
+			return id, cfgp.Lists[listIndex].Name
 		}
 	}
 
@@ -822,7 +848,7 @@ func (col *mediaCollector) bookCandidates() {
 		if dbid := bookDBIDByISBN(q.ISBN); dbid != 0 {
 			col.addDB(dbid, PreviewSourceDatabase)
 		} else if ol != nil {
-			col.addSearch(MediaSourceOpenLibrary, "isbn:"+q.ISBN, func() []mediaExt {
+			col.addSearch(MediaSourceOpenLibrary, logger.JoinStrings("isbn:", q.ISBN), func() []mediaExt {
 				d, err := ol.SearchByISBN(ctx, q.ISBN)
 				if err != nil || d == nil {
 					return nil
@@ -851,7 +877,7 @@ func (col *mediaCollector) bookCandidates() {
 		return
 	}
 
-	col.addSearch(MediaSourceOpenLibrary, q.Author+"|"+q.Title, func() []mediaExt {
+	col.addSearch(MediaSourceOpenLibrary, logger.JoinStrings(q.Author, "|", q.Title), func() []mediaExt {
 		results, err := ol.SearchBooks(ctx, q.Title, q.Author, mediaProviderLimit)
 		if err != nil {
 			logger.Logtype("debug", 1).
@@ -863,7 +889,9 @@ func (col *mediaCollector) bookCandidates() {
 		}
 
 		out := make([]mediaExt, 0, len(results))
-		for _, r := range results[:min(len(results), mediaProviderLimit)] {
+		items := results[:min(len(results), mediaProviderLimit)]
+		for itemIndex := range items {
+			r := items[itemIndex]
 			out = append(out, mediaExt{
 				id: coalesceStr(r.ISBN13, r.ISBN10), title: r.Title,
 				year: r.PublishYear, author: firstOf(r.Authors),
@@ -893,7 +921,7 @@ func (col *mediaCollector) comicCandidates() {
 	slug := logger.StringToSlugCached(n.Title)
 	number := n.Number
 
-	if id := database.FindDbcomic(slug, number); id != 0 {
+	if id := database.FindDbcomic(&slug, &number); id != 0 {
 		col.addDB(id, PreviewSourceDatabase)
 	}
 
@@ -903,7 +931,7 @@ func (col *mediaCollector) comicCandidates() {
 		logger.StringToSlugCached(comics.ComicTitle(n.Title, number, n.Unit)),
 	)
 
-	key := MediaSourceComicVine + "|" + slug
+	key := logger.JoinStrings(MediaSourceComicVine+"|", slug)
 
 	results, ok := col.cache.comics[key]
 	if !ok && col.ctx.Err() == nil {
@@ -918,21 +946,21 @@ func (col *mediaCollector) comicCandidates() {
 		col.cache.comics[key] = results
 	}
 
-	for i := range results[:min(len(results), mediaProviderLimit)] {
-		s := results[i].ComicSeries
+	for resultIndex := range results[:min(len(results), mediaProviderLimit)] {
+		s := results[resultIndex].ComicSeries
 
 		source, id := MediaSourceComicVine, s.ComicvineVolumeID
 		if id == "" {
 			source, id = MediaSourceAniList, s.AnilistID
 		}
 
-		extID := source + ":volume:" + id
+		extID := logger.JoinStrings(source, ":volume:", id)
 		if id == "" || col.byExt[extID] != nil {
 			continue
 		}
 
 		c := &MediaCandidate{
-			Key:        source + ":" + id,
+			Key:        logger.JoinStrings(source, ":", id),
 			Source:     source,
 			ExternalID: extID,
 			Title:      comics.ComicTitle(s.Name, number, n.Unit),
@@ -999,13 +1027,14 @@ func scoreMediaCandidate(q *MediaQuery, c *MediaCandidate) {
 	idMatch := haveID != "" && strings.EqualFold(haveID, wantID)
 
 	titleDist, matched := 1.0, c.Title
-	for i, t := range append([]string{c.Title}, c.altTitles...) {
-		if t == "" {
+	tList := append([]string{c.Title}, c.altTitles...)
+	for elementIndex := range tList {
+		if tList[elementIndex] == "" {
 			continue
 		}
 
-		if dist := stringDist(q.Title, t); dist < titleDist || i == 0 && dist == titleDist {
-			titleDist, matched = dist, t
+		if dist := stringDist(q.Title, tList[elementIndex]); dist < titleDist || elementIndex == 0 && dist == titleDist {
+			titleDist, matched = dist, tList[elementIndex]
 		}
 	}
 
@@ -1066,26 +1095,28 @@ func scoreMediaCandidate(q *MediaQuery, c *MediaCandidate) {
 		ef := MediaField{Name: "Episodes", Scored: true}
 
 		missing := 0
-		for i, ep := range c.Episodes {
-			if i > 0 {
-				ef.Have += ", "
-				ef.Wanted += ", "
+		for episodeIndex := range c.Episodes {
+			ep := &c.Episodes[episodeIndex]
+
+			if episodeIndex > 0 {
+				ef.Have = logger.JoinStrings(ef.Have, ", ")
+				ef.Wanted = logger.JoinStrings(ef.Wanted, ", ")
 			}
 
-			ef.Have += ep.Identifier
+			ef.Have = logger.JoinStrings(ef.Have, ep.Identifier)
 
 			switch {
 			case c.DBID == 0:
-				ef.Wanted += "?"
+				ef.Wanted = logger.JoinStrings(ef.Wanted, "?")
 			case ep.DBEpisodeID == 0:
 				missing++
 
-				ef.Wanted += "missing"
+				ef.Wanted = logger.JoinStrings(ef.Wanted, "missing")
 
 			default:
-				ef.Wanted += ep.Identifier
+				ef.Wanted = logger.JoinStrings(ef.Wanted, ep.Identifier)
 				if ep.Title != "" {
-					ef.Wanted += " " + ep.Title
+					ef.Wanted = logger.JoinStrings(ef.Wanted, " ", ep.Title)
 				}
 			}
 		}
@@ -1154,7 +1185,7 @@ func ImportMediaCandidate(
 		dbid = serieDBIDByTvdb(c.ExternalID)
 
 	case config.MediaTypeBook:
-		dbid, err = JobImportBooks(ctx, c.ExternalID, cfgp, listid, true)
+		dbid, err = JobImportBooks(ctx, &c.ExternalID, cfgp, listid, true)
 	case config.MediaTypeComic:
 		if c.comic == nil {
 			return MediaImport{}, errPreviewNotImportable
@@ -1174,7 +1205,7 @@ func ImportMediaCandidate(
 		return MediaImport{}, logger.ErrNotFound
 	}
 
-	mediaID, listName := mediaListEntry(cfgp, dbid)
+	mediaID, listName := mediaListEntry(cfgp, &dbid)
 	if mediaID == 0 {
 		return MediaImport{}, fmt.Errorf("%s was imported but is in none of the lists of %s: %w",
 			c.Title, cfgp.NamePrefix, logger.ErrNotFound)

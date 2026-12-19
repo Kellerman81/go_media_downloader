@@ -22,8 +22,8 @@ func getAs(s *Session, h gin.HandlerFunc, params ...string) *httptest.ResponseRe
 	c.Set("session", s)
 	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 
-	for i := 0; i+1 < len(params); i += 2 {
-		c.Params = append(c.Params, gin.Param{Key: params[i], Value: params[i+1]})
+	for iteration := 0; iteration+1 < len(params); iteration += 2 {
+		c.Params = append(c.Params, gin.Param{Key: params[iteration], Value: params[iteration+1]})
 	}
 
 	h(c)
@@ -45,28 +45,31 @@ func TestLibraryDownload(t *testing.T) {
 	)
 
 	dir := t.TempDir()
-	for i, name := range []string{"01.flac", "02.flac"} {
-		loc := filepath.Join(dir, name)
-		if err := os.WriteFile(loc, []byte("track "+name), 0o644); err != nil {
+	nameList := []string{"01.flac", "02.flac"}
+	for elementIndex := range nameList {
+		loc := filepath.Join(dir, nameList[elementIndex])
+		if err := os.WriteFile(loc, []byte("track "+nameList[elementIndex]), 0o644); err != nil {
 			t.Fatal(err)
 		}
 
-		if i == 0 {
+		if elementIndex == 0 {
 			if err := database.ExecNErr(
 				"update movie_files set location = ? where id = 12",
-				loc,
+				&loc,
 			); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbalbums (id, title) values (1, 'Album')",
 		"insert into albums (id, dbalbum_id, listname) values (1, 1, 'Music List')",
 		"insert into album_files (id, album_id, dbalbum_id, location, track_number) values (1, 1, 1, '" + filepath.Join(dir, "01.flac") +
 			"', 1), (2, 1, 1, '" + filepath.Join(dir, "02.flac") + "', 2)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}

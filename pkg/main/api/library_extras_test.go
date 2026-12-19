@@ -21,12 +21,14 @@ import (
 func TestExtrasInLibrary(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN"), Series: mediaGroup("TV")})
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, moviedb_id) values (1, 'Fight Club', 550)",
 		"insert into movies (id, dbmovie_id, listname) values (7, 1, 'EN List')",
 		"insert into dbseries (id, seriename, firstaired) values (1, 'Harbor Lights', '2021-02-01')",
 		"insert into series (id, dbserie_id, listname) values (9, 1, 'TV List')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -62,10 +64,12 @@ func TestExtrasInLibrary(t *testing.T) {
 	}
 
 	out := renderComponentToString(renderExtras("movie", e, movies, nil))
-	for _, want := range []string{
+	wants := []string{
 		"Edward Norton", "Narrator", "https://image.tmdb.org/t/p/w185/n.jpg", "i.ytimg.com/vi/tr1/",
 		"In library", "openLibraryItem(&#34;movie&#34;, 7)", "themoviedb.org/movie/1", "Jo · ★ 8.0", "Great.",
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("tab lacks %s", want)
 		}
@@ -81,18 +85,20 @@ func TestExtrasInLibrary(t *testing.T) {
 func TestStoredExtras(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN")})
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, moviedb_id) values (41, 'Stored One', 4100), (42, 'Other One', 4200)",
 		"insert into movies (id, dbmovie_id, listname) values (41, 41, 'EN List'), (42, 42, 'EN List')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	if err := database.SaveMediaExtras(
-		"movie",
-		41,
+		new("movie"),
+		new(uint(41)),
 		[]database.MediaCast{{PersonID: 7, Name: "Paul Walker", Character: "Brian"}},
 		[]database.MediaRelated{{TMDB: 4200, Title: "Other One", Year: 2003}},
 		nil,
@@ -101,7 +107,7 @@ func TestStoredExtras(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	e := loadExtras(t.Context(), "movie", new(uint64(41)), "en")
+	e := loadExtras(t.Context(), new("movie"), new(uint64(41)), "en")
 	if e == nil || len(e.Cast) != 1 || e.Cast[0].Name != "Paul Walker" ||
 		len(e.Recommendations) != 1 ||
 		e.Recommendations[0].ID != 4200 {
@@ -164,24 +170,26 @@ func TestLiveExtrasSaved(t *testing.T) {
 	)
 	t.Cleanup(func() { providers.SetTMDB(nil) })
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, moviedb_id) values (51, 'Live One', 5100), (52, 'Unrelated', 5200)",
 		"insert into movies (id, dbmovie_id, listname) values (51, 51, 'EN List'), (52, 52, 'EN List')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if e := loadExtras(t.Context(), "movie", new(uint64(51)), "en"); e == nil || len(e.Cast) != 1 {
+	if e := loadExtras(t.Context(), new("movie"), new(uint64(51)), "en"); e == nil || len(e.Cast) != 1 {
 		t.Fatalf("live extras: %+v", e)
 	}
 
 	if c := database.MediaCastOf(
-		"movie",
-		51,
+		new("movie"),
+		new(uint64(51)),
 	); len(c) != 1 || c[0].PersonID != 58225 ||
-		len(database.MediaRelatedOf("movie", 51, database.RelationRecommended)) != 1 {
+		len(database.MediaRelatedOf(new("movie"), new(uint64(51)), new(database.RelationRecommended))) != 1 {
 		t.Fatalf("not saved: %+v", c)
 	}
 

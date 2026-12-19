@@ -32,7 +32,9 @@ func coverChosenDir() string { return filepath.Join(coverCacheDir(), coverChosen
 
 const coverChosenFolder = "chosen"
 
-func coverChosenBase(typ string, id uint64) string { return typ + "-" + strconv.FormatUint(id, 10) }
+func coverChosenBase(typ string, id uint64) string {
+	return logger.JoinStrings(typ, "-", strconv.FormatUint(id, 10))
+}
 
 // chosenCover is the chosen cover of a db* row, if there is one.
 func chosenCover(typ string, id uint64) (string, bool) {
@@ -43,9 +45,13 @@ func chosenCover(typ string, id uint64) (string, bool) {
 // removeChosenCover deletes a row's chosen cover and its thumbnail.
 func removeChosenCover(typ string, id uint64) {
 	base := coverChosenBase(typ, id)
-	for _, b := range []string{base, base + "-t400"} {
-		for _, ext := range coverExts {
-			_ = os.Remove(filepath.Join(coverChosenDir(), b+ext))
+	items := []string{base, logger.JoinStrings(base, "-t400")}
+	for itemIndex := range items {
+		b := items[itemIndex]
+		exts := coverExts
+		for extIndex := range exts {
+			ext := exts[extIndex]
+			_ = os.Remove(filepath.Join(coverChosenDir(), logger.JoinStrings(b, ext)))
 		}
 	}
 }
@@ -59,7 +65,13 @@ func saveChosenCover(typ string, id uint64, data []byte, typeOrExt string) error
 
 	removeChosenCover(typ, id)
 
-	_, err := saveCover(coverChosenDir(), coverChosenBase(typ, id), coverSrcTag("chosen"), data, typeOrExt)
+	_, err := saveCover(
+		coverChosenDir(),
+		coverChosenBase(typ, id),
+		coverSrcTag("chosen"),
+		data,
+		typeOrExt,
+	)
 
 	return err
 }
@@ -76,8 +88,10 @@ type coverOption struct {
 func coverChoiceTarget(c *gin.Context) (string, uint64, bool) {
 	typ := c.Param("type")
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+
 	if _, ok := coverSources[typ]; !ok || err != nil || !accessOf(c).Admin() {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return "", 0, false
 	}
 
@@ -97,43 +111,56 @@ func HandleLibraryCoverOptions(c *gin.Context) {
 	defer cancel()
 
 	_, chosen := chosenCover(typ, id)
-	c.JSON(http.StatusOK, gin.H{"chosen": chosen, "options": coverOptions(ctx, typ, id)})
+	c.JSON(http.StatusOK, gin.H{"chosen": chosen, "options": coverOptions(ctx, typ, &id)})
 }
 
 // coverOptions asks the providers that fit the type, all at once.
-func coverOptions(ctx context.Context, typ string, id uint64) []coverOption {
+func coverOptions(ctx context.Context, typ string, id *uint64) []coverOption {
 	src := coverSources[typ]
 	stored := database.Getdatarow[string](false,
-		"SELECT COALESCE("+src.Column+", '') FROM "+src.Table+" WHERE id = ?", &id)
+		logger.JoinStrings("SELECT COALESCE(", src.Column, ", '') FROM ", src.Table, " WHERE id = ?"), id)
 
 	var sources []func(context.Context) []coverOption
 
 	switch typ {
 	case "movie":
 		sources = append(sources, func(ctx context.Context) []coverOption {
-			tmdb := database.Getdatarow[int](false, "SELECT COALESCE(moviedb_id, 0) FROM dbmovies WHERE id = ?", &id)
+			tmdb := database.Getdatarow[int](
+				false,
+				"SELECT COALESCE(moviedb_id, 0) FROM dbmovies WHERE id = ?",
+				id,
+			)
 			if p := providers.GetTMDB(); p != nil && tmdb > 0 {
 				if imgs, err := p.GetMovieImages(ctx, tmdb); err == nil {
 					return tmdbCoverOptions(imgs.Posters)
 				}
 			}
+
 			return nil
 		})
 
 	case "series":
 		sources = append(sources, func(ctx context.Context) []coverOption {
-			tvdb := database.Getdatarow[int](false, "SELECT COALESCE(thetvdb_id, 0) FROM dbseries WHERE id = ?", &id)
+			tvdb := database.Getdatarow[int](
+				false,
+				"SELECT COALESCE(thetvdb_id, 0) FROM dbseries WHERE id = ?",
+				id,
+			)
 			p := providers.GetTMDB()
+
 			if p == nil || tvdb <= 0 {
 				return nil
 			}
+
 			s, err := p.FindSeriesByTVDbID(ctx, tvdb)
 			if err != nil || s == nil || s.ID <= 0 {
 				return nil
 			}
+
 			if imgs, err := p.GetSeriesImages(ctx, s.ID); err == nil {
 				return tmdbCoverOptions(imgs.Posters)
 			}
+
 			return nil
 		})
 
@@ -141,11 +168,20 @@ func coverOptions(ctx context.Context, typ string, id uint64) []coverOption {
 		var a struct {
 			Title, Artist, Group string
 		}
-		a.Title = database.Getdatarow[string](false, "SELECT COALESCE(title, '') FROM dbalbums WHERE id = ?", &id)
-		a.Artist = database.Getdatarow[string](false, "SELECT COALESCE((SELECT ar.name FROM dbalbum_artists daa "+
-			"INNER JOIN dbartists ar ON ar.id = daa.dbartist_id WHERE daa.dbalbum_id = ? ORDER BY daa.position LIMIT 1), '')", &id)
+
+		a.Title = database.Getdatarow[string](
+			false,
+			"SELECT COALESCE(title, '') FROM dbalbums WHERE id = ?",
+			id,
+		)
+		a.Artist = database.Getdatarow[string](
+			false,
+			"SELECT COALESCE((SELECT ar.name FROM dbalbum_artists daa "+
+				"INNER JOIN dbartists ar ON ar.id = daa.dbartist_id WHERE daa.dbalbum_id = ? ORDER BY daa.position LIMIT 1), '')",
+			id,
+		)
 		a.Group = database.Getdatarow[string](false,
-			"SELECT COALESCE(musicbrainz_release_group_id, '') FROM dbalbums WHERE id = ?", &id)
+			"SELECT COALESCE(musicbrainz_release_group_id, '') FROM dbalbums WHERE id = ?", id)
 
 		if a.Group != "" {
 			sources = append(sources, func(ctx context.Context) []coverOption {
@@ -161,14 +197,20 @@ func coverOptions(ctx context.Context, typ string, id uint64) []coverOption {
 							return releaseCoverOptions("iTunes", res)
 						}
 					}
+
 					return nil
 				},
 				func(ctx context.Context) []coverOption {
 					if p := providers.GetDeezer(); p != nil {
-						if res, err := p.SearchAlbums(ctx, strings.TrimSpace(a.Artist+" "+a.Title), 10); err == nil {
+						if res, err := p.SearchAlbums(
+							ctx,
+							strings.TrimSpace(logger.JoinStrings(a.Artist, " ", a.Title)),
+							10,
+						); err == nil {
 							return releaseCoverOptions("Deezer", res)
 						}
 					}
+
 					return nil
 				})
 		}
@@ -179,13 +221,32 @@ func coverOptions(ctx context.Context, typ string, id uint64) []coverOption {
 			table, authors, link = "dbaudiobooks", "dbaudiobook_authors", "dbaudiobook_id"
 		}
 
-		title := database.Getdatarow[string](false, "SELECT COALESCE(title, '') FROM "+table+" WHERE id = ?", &id)
-		author := database.Getdatarow[string](false, "SELECT COALESCE((SELECT au.name FROM "+authors+" r "+
-			"INNER JOIN dbauthors au ON au.id = r.dbauthor_id WHERE r."+link+" = ? ORDER BY r.position LIMIT 1), '')", &id)
+		title := database.Getdatarow[string](
+			false,
+			logger.JoinStrings("SELECT COALESCE(title, '') FROM ", table, " WHERE id = ?"),
+			id,
+		)
+		author := database.Getdatarow[string](
+			false,
+			logger.JoinStrings(
+				"SELECT COALESCE((SELECT au.name FROM ",
+				authors,
+				" r ",
+				"INNER JOIN dbauthors au ON au.id = r.dbauthor_id WHERE r.",
+				link,
+				" = ? ORDER BY r.position LIMIT 1), '')",
+			),
+			id,
+		)
 
 		var work string
+
 		if typ == "book" {
-			work = database.Getdatarow[string](false, "SELECT COALESCE(openlibrary_id, '') FROM dbbooks WHERE id = ?", &id)
+			work = database.Getdatarow[string](
+				false,
+				"SELECT COALESCE(openlibrary_id, '') FROM dbbooks WHERE id = ?",
+				id,
+			)
 		}
 
 		if title != "" || work != "" {
@@ -198,9 +259,11 @@ func coverOptions(ctx context.Context, typ string, id uint64) []coverOption {
 	results := make([][]coverOption, len(sources))
 
 	var wg sync.WaitGroup
-	for i, f := range sources {
-		wg.Go(func() { results[i] = f(ctx) })
+
+	for sourceIndex, f := range sources {
+		wg.Go(func() { results[sourceIndex] = f(ctx) })
 	}
+
 	wg.Wait()
 
 	out := make([]coverOption, 0, 32)
@@ -216,8 +279,9 @@ func coverOptions(ctx context.Context, typ string, id uint64) []coverOption {
 		add(coverOption{URL: u, Source: t("Current")})
 	}
 
-	for _, r := range results {
-		for _, o := range r {
+	for rIndex := range results {
+		for elementIndex := range results[rIndex] {
+			o := results[rIndex][elementIndex]
 			add(o)
 		}
 	}
@@ -229,19 +293,20 @@ func coverOptions(ctx context.Context, typ string, id uint64) []coverOption {
 // them), at most 40.
 func tmdbCoverOptions(posters []apiexternal_v2.Image) []coverOption {
 	out := make([]coverOption, 0, min(len(posters), 40))
-	for _, p := range posters {
+	for posterIndex := range posters {
+		p := posters[posterIndex]
 		if p.FilePath == "" {
 			continue
 		}
 
-		size := strconv.Itoa(p.Width) + "×" + strconv.Itoa(p.Height)
+		size := logger.JoinStrings(strconv.Itoa(p.Width), "×", strconv.Itoa(p.Height))
 		if p.ISO639_1 != "" {
-			size += " · " + p.ISO639_1
+			size = logger.JoinStrings(size, " · ", p.ISO639_1)
 		}
 
 		out = append(out, coverOption{
-			URL:    "https://image.tmdb.org/t/p/w780" + p.FilePath,
-			Thumb:  "https://image.tmdb.org/t/p/w185" + p.FilePath,
+			URL:    logger.JoinStrings("https://image.tmdb.org/t/p/w780", p.FilePath),
+			Thumb:  logger.JoinStrings("https://image.tmdb.org/t/p/w185", p.FilePath),
 			Source: "TMDB",
 			Size:   size,
 		})
@@ -257,7 +322,7 @@ func tmdbCoverOptions(posters []apiexternal_v2.Image) []coverOption {
 // group's releases in the Cover Art Archive.
 func coverArtArchiveOptions(ctx context.Context, group string) []coverOption {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		"https://coverartarchive.org/release-group/"+group, nil)
+		logger.JoinStrings("https://coverartarchive.org/release-group/", group), nil)
 	if err != nil {
 		return nil
 	}
@@ -279,15 +344,20 @@ func coverArtArchiveOptions(ctx context.Context, group string) []coverOption {
 			Thumbnails map[string]string `json:"thumbnails"`
 		} `json:"images"`
 	}
+
 	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body) != nil {
 		return nil
 	}
 
 	out := make([]coverOption, 0, len(body.Images))
-	for _, img := range body.Images {
+	imgs := body.Images
+	for imgIndex := range imgs {
+		img := imgs[imgIndex]
 		if img.Front && img.Image != "" {
 			out = append(out, coverOption{
-				URL: img.Image, Thumb: cmp.Or(img.Thumbnails["250"], img.Thumbnails["small"]), Source: "Cover Art Archive",
+				URL:    img.Image,
+				Thumb:  cmp.Or(img.Thumbnails["250"], img.Thumbnails["small"]),
+				Source: "Cover Art Archive",
 			})
 		}
 	}
@@ -298,14 +368,15 @@ func coverArtArchiveOptions(ctx context.Context, group string) []coverOption {
 // releaseCoverOptions are the covers of album search results.
 func releaseCoverOptions(source string, res []apiexternal_v2.ReleaseSearchResult) []coverOption {
 	out := make([]coverOption, 0, len(res))
-	for _, r := range res {
+	for reIndex := range res {
+		r := res[reIndex]
 		if r.CoverURL == "" {
 			continue
 		}
 
 		size := r.Title
 		if len(r.Artists) > 0 {
-			size = r.Artists[0].Name + " – " + r.Title
+			size = logger.JoinStrings(r.Artists[0].Name, " – ", r.Title)
 		}
 
 		out = append(out, coverOption{URL: r.CoverURL, Source: source, Size: size})
@@ -343,17 +414,21 @@ func openLibraryCoverOptions(ctx context.Context, work, title, author string) []
 	}
 
 	out := make([]coverOption, 0, len(res))
-	for _, b := range res {
+	for reIndex := range res {
+		b := res[reIndex]
 		if b.CoverURL == "" {
 			continue
 		}
 
 		full := b.CoverURL
 		if strings.HasSuffix(full, "-M.jpg") || strings.HasSuffix(full, "-S.jpg") {
-			full = full[:len(full)-6] + "-L.jpg"
+			full = logger.JoinStrings(full[:len(full)-6], "-L.jpg")
 		}
 
-		out = append(out, coverOption{URL: full, Thumb: b.CoverURL, Source: "Open Library", Size: b.Title})
+		out = append(
+			out,
+			coverOption{URL: full, Thumb: b.CoverURL, Source: "Open Library", Size: b.Title},
+		)
 	}
 
 	return out
@@ -378,6 +453,7 @@ func HandleLibraryCoverChoose(c *gin.Context) {
 	u := strings.TrimSpace(c.PostForm("url"))
 	if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("No picture chosen.")})
+
 		return
 	}
 
@@ -388,7 +464,10 @@ func HandleLibraryCoverChoose(c *gin.Context) {
 
 	if err != nil {
 		logger.Logtype("warn", 0).Err(err).Str("url", u).Msg("Cover not chosen")
-		c.JSON(http.StatusBadGateway, gin.H{"error": tf("The picture could not be loaded: %s", err.Error())})
+		c.JSON(
+			http.StatusBadGateway,
+			gin.H{"error": tf("The picture could not be loaded: %s", err.Error())},
+		)
 
 		return
 	}
@@ -407,25 +486,33 @@ func HandleLibraryCoverUpload(c *gin.Context) {
 	fh, err := c.FormFile("file")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("No picture chosen.")})
+
 		return
 	}
 
 	if fh.Size > maxCoverBytes {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": t("The picture is larger than 8 MB.")})
+		c.JSON(
+			http.StatusRequestEntityTooLarge,
+			gin.H{"error": t("The picture is larger than 8 MB.")},
+		)
+
 		return
 	}
 
 	f, err := fh.Open()
 	if err == nil {
 		var data []byte
+
 		if data, err = readCover(f); err == nil {
 			err = saveChosenCover(typ, id, data, filepath.Ext(fh.Filename))
 		}
+
 		f.Close()
 	}
 
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+
 		return
 	}
 

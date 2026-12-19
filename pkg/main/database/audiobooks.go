@@ -228,14 +228,14 @@ func FindAudiobookByTitleAuthor(title, author *string) (*AudiobookSearchResult, 
 
 	if author != nil && *author != "" {
 		resolved := resolveAuthorNames(*author)
-		for i := range resolved {
-			for j := range resolved[i].ids {
+		for resolvedIndex := range resolved {
+			for idIndex := range resolved[resolvedIndex].ids {
 				Scanrowsdyn(false,
 					`SELECT ab.id FROM dbaudiobooks ab
 					 JOIN dbaudiobook_authors aa ON aa.dbaudiobook_id = ab.id
 					 WHERE aa.dbauthor_id = ? AND (ab.title = ? COLLATE NOCASE OR ab.slug = NULLIF(?, ''))
 					 ORDER BY ab.id LIMIT 1`,
-					&result.ID, &resolved[i].ids[j], title, &slug)
+					&result.ID, &resolved[resolvedIndex].ids[idIndex], title, &slug)
 
 				if result.ID > 0 {
 					return fillAudiobookResult(&result), nil
@@ -243,14 +243,14 @@ func FindAudiobookByTitleAuthor(title, author *string) (*AudiobookSearchResult, 
 			}
 		}
 
-		for i := range resolved {
-			for j := range resolved[i].ids {
+		for resolvedIndex2 := range resolved {
+			for idIndex2 := range resolved[resolvedIndex2].ids {
 				Scanrowsdyn(false,
 					`SELECT ab.id FROM dbaudiobooks ab
 					 JOIN dbaudiobook_authors aa ON aa.dbaudiobook_id = ab.id
 					 WHERE aa.dbauthor_id = ? AND (ab.title LIKE ? OR ab.slug LIKE NULLIF(?, '%%'))
 					 ORDER BY length(ab.title), ab.id LIMIT 1`,
-					&result.ID, &resolved[i].ids[j], &titlePattern, &slugPattern)
+					&result.ID, &resolved[resolvedIndex2].ids[idIndex2], &titlePattern, &slugPattern)
 
 				if result.ID > 0 {
 					return fillAudiobookResult(&result), nil
@@ -334,7 +334,7 @@ func FindAudiobooksByTitleAuthor(
 			&authorSlug,
 		)
 		// For each author, look for albums with matching title
-		for i := range authorIDs {
+		for authorIDIndex := range authorIDs {
 			if len(results) >= maxResults {
 				break
 			}
@@ -346,10 +346,10 @@ func FindAudiobooksByTitleAuthor(
 				`SELECT ab.id FROM dbaudiobooks ab
 				JOIN dbaudiobook_authors aba ON ab.id = aba.dbaudiobook_id
 				WHERE aba.dbauthor_id = ? AND (ab.title = ? COLLATE NOCASE OR ab.slug = NULLIF(?, '') COLLATE NOCASE)`,
-				&authorIDs[i], title, &slug)
+				&authorIDs[authorIDIndex], title, &slug)
 
-			for j := range ids {
-				addResult(ids[j])
+			for idIndex := range ids {
+				addResult(ids[idIndex])
 			}
 		}
 
@@ -358,7 +358,7 @@ func FindAudiobooksByTitleAuthor(
 			titlePattern := logger.JoinStrings("%", *title, "%")
 			slugPattern := logger.JoinStrings("%", slug, "%")
 
-			for i := range authorIDs {
+			for authorIDIndex2 := range authorIDs {
 				if len(results) >= maxResults {
 					break
 				}
@@ -370,10 +370,10 @@ func FindAudiobooksByTitleAuthor(
 					JOIN dbaudiobook_authors aba ON ab.id = aba.dbaudiobook_id
 					WHERE aba.dbauthor_id = ? AND (ab.title LIKE ? OR ab.slug LIKE NULLIF(?, '%%'))
 					ORDER BY length(ab.title), ab.id LIMIT ?`,
-					&authorIDs[i], &titlePattern, &slugPattern, uint(maxResults))
+					&authorIDs[authorIDIndex2], &titlePattern, &slugPattern, uint(maxResults))
 
-				for j := range ids {
-					addResult(ids[j])
+				for idIndex2 := range ids {
+					addResult(ids[idIndex2])
 				}
 			}
 		}
@@ -389,8 +389,8 @@ func FindAudiobooksByTitleAuthor(
 			&slug,
 		)
 
-		for i := range ids {
-			addResult(ids[i])
+		for idIndex3 := range ids {
+			addResult(ids[idIndex3])
 		}
 	}
 
@@ -408,8 +408,8 @@ func FindAudiobooksByTitleAuthor(
 			uint(maxResults),
 		)
 
-		for i := range ids {
-			addResult(ids[i])
+		for idIndex4 := range ids {
+			addResult(ids[idIndex4])
 		}
 	}
 
@@ -457,18 +457,18 @@ func fillAudiobookResult(result *AudiobookSearchResult) *AudiobookSearchResult {
 
 // FindAudiobookByID returns the dbaudiobooks row id as a search result, or nil
 // when it does not exist.
-func FindAudiobookByID(id uint) *AudiobookSearchResult {
-	if id == 0 ||
+func FindAudiobookByID(id *uint) *AudiobookSearchResult {
+	if *id == 0 ||
 		Getdatarow[uint](false, "SELECT count() FROM dbaudiobooks WHERE id = ?", id) == 0 {
 		return nil
 	}
 
-	return fillAudiobookResult(&AudiobookSearchResult{ID: id})
+	return fillAudiobookResult(&AudiobookSearchResult{ID: *id})
 }
 
 // FindAudiobookByASIN searches for an audiobook by ASIN.
-func FindAudiobookByASIN(asin string) (*AudiobookSearchResult, error) {
-	if asin == "" {
+func FindAudiobookByASIN(asin *string) (*AudiobookSearchResult, error) {
+	if *asin == "" {
 		return nil, logger.ErrNotFoundDbaudiobook
 	}
 
@@ -493,7 +493,7 @@ func FindAudiobookByASIN(asin string) (*AudiobookSearchResult, error) {
 
 // InsertAudiobookFile records an audiobook file in the database.
 func InsertAudiobookFile(
-	audiobookID uint,
+	audiobookID *uint,
 	filepath *string,
 	filename *string,
 	extension *string,
@@ -506,7 +506,7 @@ func InsertAudiobookFile(
 	discNumber *int,
 	dbaudiobookID *uint,
 ) error {
-	if audiobookID == 0 {
+	if *audiobookID == 0 {
 		return nil // Skip if no database ID
 	}
 
@@ -591,8 +591,8 @@ func GetAudiobookListEntryID(dbaudiobookID *uint, listname *string) uint {
 
 // UpdateAudiobookRootpath updates the rootpath for an audiobook.
 // audiobookID is the audiobooks.id (list entry), NOT dbaudiobook_id.
-func UpdateAudiobookRootpath(audiobookID uint, rootpath string) error {
-	if audiobookID == 0 {
+func UpdateAudiobookRootpath(audiobookID *uint, rootpath *string) error {
+	if *audiobookID == 0 {
 		return nil
 	}
 

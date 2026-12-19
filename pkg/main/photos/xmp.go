@@ -1,6 +1,7 @@
 package photos
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"html"
 	"regexp"
 	"slices"
@@ -26,16 +27,16 @@ var (
 
 // xmpValue is a property written as attribute (prop="v") or element.
 func xmpValue(b, prop string) string {
-	if i := strings.Index(b, prop+`="`); i >= 0 {
+	if i := strings.Index(b, logger.JoinStrings(prop, `="`)); i >= 0 {
 		rest := b[i+len(prop)+2:]
 		if j := strings.IndexByte(rest, '"'); j >= 0 {
 			return html.UnescapeString(rest[:j])
 		}
 	}
 
-	if i := strings.Index(b, "<"+prop+">"); i >= 0 {
+	if i := strings.Index(b, logger.JoinStrings("<", prop, ">")); i >= 0 {
 		rest := b[i+len(prop)+2:]
-		if j := strings.Index(rest, "</"+prop+">"); j >= 0 {
+		if j := strings.Index(rest, logger.JoinStrings("</", prop, ">")); j >= 0 {
 			return html.UnescapeString(strings.TrimSpace(rest[:j]))
 		}
 	}
@@ -53,7 +54,9 @@ func readXMP(b []byte, m *Meta, source string) {
 
 	if m.Taken.IsZero() || m.TakenSource == "name" || m.TakenSource == "file" ||
 		m.TakenSource == "exifmod" {
-		for _, prop := range []string{"exif:DateTimeOriginal", "photoshop:DateCreated", "xmp:CreateDate"} {
+		props := []string{"exif:DateTimeOriginal", "photoshop:DateCreated", "xmp:CreateDate"}
+		for propIndex := range props {
+			prop := props[propIndex]
 			if t, ok := parseExifTime(xmpValue(s, prop)); ok {
 				m.Taken, m.TakenSource = t, source
 				break
@@ -84,11 +87,13 @@ func readXMP(b []byte, m *Meta, source string) {
 		}
 	}
 
-	for _, bag := range xmpBagRe.FindAllStringSubmatch(s, -1) {
-		for _, li := range xmpLiRe.FindAllStringSubmatch(bag[2], -1) {
-			v := li[1]
+	bagList := xmpBagRe.FindAllStringSubmatch(s, -1)
+	for bagIndex := range bagList {
+		liList := xmpLiRe.FindAllStringSubmatch(bagList[bagIndex][2], -1)
+		for liIndex := range liList {
+			v := liList[liIndex][1]
 
-			switch bag[1] {
+			switch bagList[bagIndex][1] {
 			case "Iptc4xmpExt:PersonInImage":
 				add(&m.Persons, v)
 
@@ -111,8 +116,9 @@ func readXMP(b []byte, m *Meta, source string) {
 		}
 	}
 
-	for _, n := range xmpRegionNameRe.FindAllStringSubmatch(s, -1) {
-		add(&m.Persons, n[1]+n[2])
+	nList := xmpRegionNameRe.FindAllStringSubmatch(s, -1)
+	for nIndex := range nList {
+		add(&m.Persons, logger.JoinStrings(nList[nIndex][1], nList[nIndex][2]))
 	}
 
 	// A keyword that names a person isn't also a tag.
@@ -138,7 +144,9 @@ func xmpCoord(s string) (float64, bool) {
 
 	var v, div float64 = 0, 1
 
-	for _, p := range strings.Split(s[:len(s)-1], ",") {
+	items := strings.Split(s[:len(s)-1], ",")
+	for itemIndex := range items {
+		p := items[itemIndex]
 		f, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
 		if err != nil {
 			return 0, false

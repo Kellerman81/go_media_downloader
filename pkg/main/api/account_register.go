@@ -51,7 +51,9 @@ func registerAllowed(ip string, now time.Time) bool {
 
 	var recent []time.Time
 
-	for _, at := range registerTries.m[ip] {
+	ats := registerTries.m[ip]
+	for atIndex := range ats {
+		at := ats[atIndex]
 		if now.Sub(at) < time.Hour {
 			recent = append(recent, at)
 		}
@@ -83,7 +85,9 @@ func HandleLoginRegister(c *gin.Context) {
 	}
 
 	form := map[string]string{}
-	for _, f := range []string{"username", "name", "email", "reason"} {
+	items := []string{"username", "name", "email", "reason"}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		form[f] = strings.TrimSpace(c.PostForm(f))
 	}
 
@@ -96,12 +100,8 @@ func HandleLoginRegister(c *gin.Context) {
 		}
 
 		if problem == "" {
-			err := database.InsertAccountRequest(
-				form["username"],
-				form["email"],
-				form["name"],
-				form["reason"],
-			)
+			email, name, reason := form["email"], form["name"], form["reason"]
+			err := database.InsertAccountRequest(form["username"], &email, &name, &reason)
 
 			switch {
 			case errors.Is(err, database.ErrUserExists), errors.Is(err, database.ErrUserReserved):
@@ -111,8 +111,8 @@ func HandleLoginRegister(c *gin.Context) {
 			default:
 				// The approval or refusal is mailed in the requester's language.
 				providers.RememberBrowserLang(
-					form["username"],
-					browserLanguage(c.GetHeader("Accept-Language")),
+					new(form["username"]),
+					new(browserLanguage(c.GetHeader("Accept-Language"))),
 				)
 				notifyAdminsOfAccountRequest(form)
 
@@ -136,7 +136,7 @@ func HandleLoginRegister(c *gin.Context) {
 	field := func(name, label, kind, autocomplete string, rows int) gomponents.Node {
 		input := html.Input(
 			html.Class("form-control"),
-			html.ID("reg_"+name),
+			html.ID(logger.JoinStrings("reg_", name)),
 			html.Name(name),
 			html.Type(kind),
 			html.Value(
@@ -149,7 +149,7 @@ func HandleLoginRegister(c *gin.Context) {
 		if rows > 0 {
 			input = html.Textarea(
 				html.Class("form-control"),
-				html.ID("reg_"+name),
+				html.ID(logger.JoinStrings("reg_", name)),
 				html.Name(name),
 				html.Rows(strconv.Itoa(rows)),
 				html.Required(),
@@ -162,7 +162,7 @@ func HandleLoginRegister(c *gin.Context) {
 			html.Class("mb-3"),
 			html.Label(
 				html.Class("form-label"),
-				html.For("reg_"+name),
+				html.For(logger.JoinStrings("reg_", name)),
 				gomponents.Text(label),
 			),
 			input,
@@ -224,9 +224,12 @@ func registerProblem(form map[string]string) string {
 // notifyAdminsOfAccountRequest tells the admin accounts (and the built-in
 // admin) about a new account request.
 func notifyAdminsOfAccountRequest(form map[string]string) {
-	msg := form["name"] + " (" + form["email"] + ") asks for the account " + form["username"] + ": " + form["reason"]
+	msg := logger.JoinStrings(form["name"], " (", form["email"], ") asks for the account ", form["username"], ": ", form["reason"])
 	providers.NotifyAdmins(providers.AdminEventAccountRequest, providers.AdminMessage{
-		Title: "Account request", Message: msg, Link: "/admin/inbox#inbox-accounts", MailKind: "account_request",
+		Title:    "Account request",
+		Message:  msg,
+		Link:     "/admin/inbox#inbox-accounts",
+		MailKind: "account_request",
 		MailFields: map[string]any{
 			"Name":   form["name"],
 			"Email":  form["email"],
@@ -257,12 +260,14 @@ func renderAccountRequests(csrf, alert string) gomponents.Node {
 
 	rows := make([]gomponents.Node, 0, len(reqs))
 
-	for i := range reqs {
-		r := &reqs[i]
+	for requestIndex := range reqs {
+		r := &reqs[requestIndex]
 		id := strconv.FormatUint(uint64(r.ID), 10)
 
 		roles := make([]gomponents.Node, 0, len(database.Roles))
-		for _, role := range database.Roles {
+		items := database.Roles
+		for itemIndex := range items {
+			role := items[itemIndex]
 			if role != database.RoleAdmin {
 				roles = append(
 					roles,
@@ -280,7 +285,7 @@ func renderAccountRequests(csrf, alert string) gomponents.Node {
 				gomponents.Text(r.Name),
 				html.Div(
 					html.Class("small"),
-					html.A(html.Href("mailto:"+r.Email), gomponents.Text(r.Email)),
+					html.A(html.Href(logger.JoinStrings("mailto:", r.Email)), gomponents.Text(r.Email)),
 				),
 			),
 			html.Td(
@@ -311,7 +316,7 @@ func renderAccountRequests(csrf, alert string) gomponents.Node {
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-danger"),
 					hx.Post("/admin/account-requests/decline"),
-					hx.Confirm("Decline the request of "+r.Username+"?"),
+					hx.Confirm(logger.JoinStrings("Decline the request of ", r.Username, "?")),
 					html.I(html.Class("fa-solid fa-xmark me-1")),
 					gomponents.Text("Decline"),
 				),
@@ -337,7 +342,9 @@ func renderAccountRequests(csrf, alert string) gomponents.Node {
 func accountRequestOf(c *gin.Context) *database.AccountRequest {
 	id, _ := strconv.ParseUint(c.PostForm("id"), 10, 64)
 
-	for _, r := range database.GetAccountRequests() {
+	items := database.GetAccountRequests()
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if uint64(r.ID) == id {
 			return &r
 		}
@@ -371,20 +378,20 @@ func HandleAccountRequestApprove(c *gin.Context) {
 	// The mail goes first and must arrive at the mail server: without it
 	// nobody would know the password.
 	if err := providers.MailUserNow(
-		r.Username,
+		&r.Username,
 		"account_approved",
 		map[string]any{"User": r.Username, "Password": pw},
 	); err != nil {
 		reply(
-			"Not approved: the login couldn't be mailed ("+err.Error()+"). Check the mail notification for accounts (user_mail_notification).",
+			logger.JoinStrings("Not approved: the login couldn't be mailed (", err.Error(), "). Check the mail notification for accounts (user_mail_notification)."),
 			"danger",
 		)
 
 		return
 	}
 
-	if err := database.ApproveAccountRequest(&r.ID, c.PostForm("role"), pw); err != nil {
-		reply("Not approved: "+err.Error(), "danger")
+	if err := database.ApproveAccountRequest(&r.ID, new(c.PostForm("role")), pw); err != nil {
+		reply(logger.JoinStrings("Not approved: ", err.Error()), "danger")
 
 		return
 	}
@@ -399,11 +406,11 @@ func HandleAccountRequestApprove(c *gin.Context) {
 				getCSRFToken(c),
 				renderAlertNode(gomponents.Group([]gomponents.Node{
 					gomponents.Text(
-						"Approved: the login of " + r.Username + " went to " + r.Email + ". Give the account its media groups: ",
+						logger.JoinStrings("Approved: the login of ", r.Username, " went to ", r.Email, ". Give the account its media groups: "),
 					),
 					html.A(
-						html.Href("/admin/users?edit="+strconv.FormatUint(uint64(r.ID), 10)),
-						gomponents.Text("edit "+r.Username),
+						html.Href(logger.JoinStrings("/admin/users?edit=", strconv.FormatUint(uint64(r.ID), 10))),
+						gomponents.Text(logger.JoinStrings("edit ", r.Username)),
 					),
 				}), "success"),
 			),
@@ -417,7 +424,7 @@ func HandleAccountRequestDecline(c *gin.Context) {
 	r := accountRequestOf(c)
 	if r != nil {
 		// MailUser reads the address before it returns: the row may go.
-		providers.MailUser(r.Username, "account_declined", map[string]any{"User": r.Username})
+		providers.MailUser(&r.Username, "account_declined", map[string]any{"User": r.Username})
 
 		_ = database.DeleteUser(&r.ID)
 	}

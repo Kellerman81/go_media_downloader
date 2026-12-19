@@ -35,7 +35,8 @@ func TestCheckExtensions(t *testing.T) {
 		{false, false, ".mkv", false, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		ok, nr := scanner.CheckExtensions(tt.video, tt.other, pc, tt.ext)
 		if ok != tt.ok || nr != tt.norename {
 			t.Errorf(
@@ -81,7 +82,8 @@ func TestPlannedMovePath(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := scanner.PlannedMovePath(
 			tt.file,
 			pc,

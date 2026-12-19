@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Status flags of a uTorrent list row.
@@ -31,7 +32,7 @@ func (p *Provider) DownloadStates(
 	err = p.MakeRequestWithHeaders(
 		ctx,
 		http.MethodGet,
-		"/?"+url.Values{"list": {"1"}, "token": {token}}.Encode(),
+		logger.JoinStrings("/?", url.Values{"list": {"1"}, "token": {token}}.Encode()),
 		nil,
 		&list,
 		nil,
@@ -43,20 +44,20 @@ func (p *Provider) DownloadStates(
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(list.Torrents))
 
-	for _, row := range list.Torrents {
-		if len(row) < 5 {
+	for rowIndex := range list.Torrents {
+		if len(list.Torrents[rowIndex]) < 5 {
 			continue
 		}
 
-		hash, _ := row[0].(string)
-		status, _ := row[1].(float64)
-		name, _ := row[2].(string)
-		permille, _ := row[4].(float64)
+		hash, _ := list.Torrents[rowIndex][0].(string)
+		status, _ := list.Torrents[rowIndex][1].(float64)
+		name, _ := list.Torrents[rowIndex][2].(string)
+		permille, _ := list.Torrents[rowIndex][4].(float64)
 
 		var message string
 
-		if len(row) > 21 {
-			message, _ = row[21].(string)
+		if len(list.Torrents[rowIndex]) > 21 {
+			message, _ = list.Torrents[rowIndex][21].(string)
 		}
 
 		s := apiexternal_v2.DownloadState{

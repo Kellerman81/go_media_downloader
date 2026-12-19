@@ -68,7 +68,8 @@ func TestRuntimeMatcher_MatchRuntime(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			got := rm.MatchRuntime(tt.expected, tt.actual)
 			if got != tt.want {
@@ -108,7 +109,8 @@ func TestUnifiedParser_Parse(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := p.Parse(tt.filename)
 			if result.MediaType != tt.wantType {
@@ -131,7 +133,8 @@ func TestMediaType_String(t *testing.T) {
 		{MediaTypeUnknown, "unknown"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.want, func(t *testing.T) {
 			if got := tt.mt.String(); got != tt.want {
 				t.Errorf("String() = %q, want %q", got, tt.want)
@@ -157,7 +160,8 @@ func TestIsExtension(t *testing.T) {
 		{"mp3 is not lossless", ".mp3", IsLosslessAudioExtension, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			if got := tt.fn(tt.ext); got != tt.want {
 				t.Errorf("%s = %v, want %v", tt.name, got, tt.want)

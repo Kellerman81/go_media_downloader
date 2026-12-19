@@ -422,8 +422,8 @@ func (rm *RuntimeMatcher) MatchRuntime(expectedMS, actualMS int64) bool {
 func (rm *RuntimeMatcher) MatchTotalRuntime(expectedMS int64, tracks []TrackInfo) (bool, float64) {
 	var totalActual int64
 
-	for i := range tracks {
-		totalActual += tracks[i].RuntimeMS
+	for trackIndex := range tracks {
+		totalActual += tracks[trackIndex].RuntimeMS
 	}
 
 	diff := abs64(expectedMS - totalActual)
@@ -537,8 +537,8 @@ func IsLosslessAudioExtension(ext string) bool {
 
 // containsIgnoreCase checks if the slice contains the string (case-insensitive).
 func containsIgnoreCase(slice []string, str string) bool {
-	for i := range slice {
-		if len(slice[i]) == len(str) && (slice[i] == str || equalFoldASCII(slice[i], str)) {
+	for sliceIndex := range slice {
+		if len(slice[sliceIndex]) == len(str) && (slice[sliceIndex] == str || equalFoldASCII(slice[sliceIndex], str)) {
 			return true
 		}
 	}
@@ -552,10 +552,10 @@ func equalFoldASCII(s, t string) bool {
 		return false
 	}
 
-	for i := range len(s) {
-		sc := s[i]
+	for iteration := range len(s) {
+		sc := s[iteration]
 
-		tc := t[i]
+		tc := t[iteration]
 		if sc == tc {
 			continue
 		}

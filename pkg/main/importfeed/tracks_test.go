@@ -36,7 +36,8 @@ func TestAllRuntimesZero(t *testing.T) {
 		{"all nonzero", []int64{100, 200, 300}, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			if got := allRuntimesZero(tt.input); got != tt.expected {
 				t.Errorf("allRuntimesZero(%v) = %v, want %v", tt.input, got, tt.expected)
@@ -106,7 +107,9 @@ func TestVAAlbumRuntimeMatching(t *testing.T) {
 	discRuntimes := make(map[int]int64)
 	discCounts := make(map[int]int)
 
-	for i, track := range tracks {
+	for trackIndex2 := range tracks {
+		track := &tracks[trackIndex2]
+
 		totalRuntimeMS += track.RuntimeMS
 		if track.RuntimeMS == 0 {
 			missingRuntime++
@@ -115,17 +118,17 @@ func TestVAAlbumRuntimeMatching(t *testing.T) {
 		discCounts[track.DiscNumber]++
 
 		// Show first 5, last 2, and disc boundaries
-		showTrack := i < 5 || i >= len(tracks)-2
+		showTrack := trackIndex2 < 5 || trackIndex2 >= len(tracks)-2
 		if !showTrack {
 			// Also show disc boundaries
-			if i > 0 && tracks[i].DiscNumber != tracks[i-1].DiscNumber {
+			if trackIndex2 > 0 && tracks[trackIndex2].DiscNumber != tracks[trackIndex2-1].DiscNumber {
 				showTrack = true
 			}
 		}
 		if showTrack {
 			t.Logf(
 				"  [%02d] disc=%d track=%02d runtime=%6dms (%4.1fs) artist='%s' title='%s' album='%s'",
-				i+1,
+				trackIndex2+1,
 				track.DiscNumber,
 				track.TrackNumber,
 				track.RuntimeMS,
@@ -134,7 +137,7 @@ func TestVAAlbumRuntimeMatching(t *testing.T) {
 				truncateString(track.Title, 30),
 				truncateString(track.Album, 25),
 			)
-		} else if i == 5 {
+		} else if trackIndex2 == 5 {
 			t.Logf("  ... (%d more tracks) ...", len(tracks)-7)
 		}
 	}
@@ -180,7 +183,8 @@ func TestVAAlbumRuntimeMatching(t *testing.T) {
 		minRT = tracks[0].RuntimeMS
 		maxRT = tracks[0].RuntimeMS
 	}
-	for _, track := range tracks {
+	for trackIndex := range tracks {
+		track := tracks[trackIndex]
 		if track.RuntimeMS > 0 {
 			if track.RuntimeMS < minRT || minRT == 0 {
 				minRT = track.RuntimeMS
@@ -234,7 +238,8 @@ func TestVAAlbumRuntimeMatching(t *testing.T) {
 	var bestRelease *apiexternal_v2.ReleaseDetails
 	var bestReleaseScore string
 
-	for _, sq := range searchQueries {
+	for searchQueryIndex := range searchQueries {
+		sq := searchQueries[searchQueryIndex]
 		t.Logf("\n--- MusicBrainz search: %s ---", sq.label)
 		t.Logf("  Query: %s", sq.query)
 
@@ -245,14 +250,16 @@ func TestVAAlbumRuntimeMatching(t *testing.T) {
 		}
 		t.Logf("  Found %d results", len(results))
 
-		for i, r := range results {
+		for resultIndex := range results {
+			r := &results[resultIndex]
+
 			trackMatch := ""
 			if r.TrackCount == len(tracks) {
 				trackMatch = " <-- TRACK COUNT MATCH"
 			}
 			t.Logf(
 				"  [%d] '%s' by %v | tracks=%d | year=%d | country=%s | format=%s | type=%s | id=%s%s",
-				i+1,
+				resultIndex+1,
 				r.Title,
 				r.Artists,
 				r.TrackCount,
@@ -350,9 +357,9 @@ func TestVAAlbumRuntimeMatching(t *testing.T) {
 		"----  ---- ----------------------------------- -------- --------- --------- ------",
 	)
 
-	for i := range compareLen {
-		mbTrack := mbTracks[i]
-		localTrack := localSorted[i]
+	for compareLenIndex := range compareLen {
+		mbTrack := mbTracks[compareLenIndex]
+		localTrack := localSorted[compareLenIndex]
 
 		mbMS := mbTrack.Duration.Milliseconds()
 		localMS := localTrack.RuntimeMS
@@ -376,7 +383,7 @@ func TestVAAlbumRuntimeMatching(t *testing.T) {
 		totalDiffMS += absDiff
 		if absDiff > maxDiffMS {
 			maxDiffMS = absDiff
-			worstTrack = i
+			worstTrack = compareLenIndex
 		}
 
 		// Show all tracks for full visibility
@@ -408,22 +415,23 @@ func TestVAAlbumRuntimeMatching(t *testing.T) {
 	// Step 12: Test progressive runtime matching tolerances
 	t.Logf("\n=== Progressive Runtime Tolerance Analysis ===")
 	tolerances := []int64{1000, 2000, 3000, 4000, 5000}
-	for _, tol := range tolerances {
+	for tolIndex := range tolerances {
 		matched := 0
-		for i := range compareLen {
-			mbMS := mbTracks[i].Duration.Milliseconds()
-			localMS := localSorted[i].RuntimeMS
-			if int64(math.Abs(float64(localMS-mbMS))) <= tol {
+		for compareLenIndex2 := range compareLen {
+			mbMS := mbTracks[compareLenIndex2].Duration.Milliseconds()
+			localMS := localSorted[compareLenIndex2].RuntimeMS
+			if int64(math.Abs(float64(localMS-mbMS))) <= tolerances[tolIndex] {
 				matched++
 			}
 		}
 		pct := float64(matched) / float64(compareLen) * 100
-		t.Logf("  Tolerance %dms: %d/%d matched (%.0f%%)", tol, matched, compareLen, pct)
+		t.Logf("  Tolerance %dms: %d/%d matched (%.0f%%)", tolerances[tolIndex], matched, compareLen, pct)
 	}
 
 	// Step 13: Total runtime comparison
 	var mbTotalMS int64
-	for _, tr := range mbTracks {
+	for mbTrackIndex := range mbTracks {
+		tr := mbTracks[mbTrackIndex]
 		mbTotalMS += tr.Duration.Milliseconds()
 	}
 	runtimeDiff := totalRuntimeMS - mbTotalMS
@@ -525,13 +533,14 @@ func TestAddFoundNoMBID(t *testing.T) {
 	// Split album title into individual keyword tokens (no space issues)
 	titleWords := strings.Fields(searchTitle)
 	var releaseTokens []string
-	for _, w := range titleWords {
+	for titleWordIndex := range titleWords {
+		w := titleWords[titleWordIndex]
 		releaseTokens = append(releaseTokens, "release:"+w)
 	}
 	titleTokenQuery := fmt.Sprintf(
 		`artist:"%s" AND %s`,
 		artist,
-		strings.Join(releaseTokens, " AND "),
+		logger.JoinStringsSep(releaseTokens, " AND "),
 	)
 
 	// Best working query: unquoted release tokens, no artist field
@@ -541,18 +550,21 @@ func TestAddFoundNoMBID(t *testing.T) {
 	if serr != nil || len(results) == 0 {
 		t.Fatalf("No results for best query: %v", serr)
 	}
-	for i, r := range results {
+	for resultIndex2 := range results {
+		r := &results[resultIndex2]
+
 		match := ""
 		if r.TrackCount == fileCount {
 			match = " <-- TRACK COUNT MATCH"
 		}
 		t.Logf("  [%d] %q artists=%v | tracks=%d | year=%d | id=%s%s",
-			i+1, r.Title, r.Artists, r.TrackCount, r.ReleaseYear, r.MusicBrainzID, match)
+			resultIndex2+1, r.Title, r.Artists, r.TrackCount, r.ReleaseYear, r.MusicBrainzID, match)
 	}
 
 	// Fetch full details for all track-count-matching candidates
 	t.Logf("\n--- Full release details for track-count matches ---")
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		if r.TrackCount != fileCount {
 			continue
 		}
@@ -564,7 +576,9 @@ func TestAddFoundNoMBID(t *testing.T) {
 		t.Logf("  Release: %q | artist=%v | tracks=%d | id=%s",
 			details.Title, details.Artists, details.TrackCount, details.ID)
 		var totalMs int64
-		for _, tr := range details.Tracks {
+		trs := details.Tracks
+		for trIndex := range trs {
+			tr := trs[trIndex]
 			totalMs += tr.Duration.Milliseconds()
 		}
 		t.Logf("    Total runtime: %dms (%.1fs)", totalMs, float64(totalMs)/1000)
@@ -630,7 +644,8 @@ func TestTracksFilterDiagnostic(t *testing.T) {
 		},
 	}
 
-	for _, q := range queries {
+	for queryIndex := range queries {
+		q := queries[queryIndex]
 		t.Logf("\n--- %s ---", q.label)
 		t.Logf("  Query: %s", q.query)
 		results, _, err := mbProvider.SearchReleases(ctx, q.query, 10, 0)
@@ -639,13 +654,15 @@ func TestTracksFilterDiagnostic(t *testing.T) {
 			continue
 		}
 		t.Logf("  Results: %d", len(results))
-		for i, r := range results {
+		for resultIndex := range results {
+			r := &results[resultIndex]
+
 			targetMark := ""
 			if r.MusicBrainzID == targetID {
 				targetMark = " *** TARGET ***"
 			}
 			t.Logf("  [%d] %q | tracks=%d | year=%d | id=%s%s",
-				i+1, r.Title, r.TrackCount, r.ReleaseYear, r.MusicBrainzID, targetMark)
+				resultIndex+1, r.Title, r.TrackCount, r.ReleaseYear, r.MusicBrainzID, targetMark)
 		}
 	}
 }
@@ -663,7 +680,8 @@ func TestVDGGDiagnostic(t *testing.T) {
 		t.Skipf("folder not accessible: %v", err)
 	}
 	var files []string
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() {
 			continue
 		}
@@ -707,7 +725,8 @@ func TestVDGGDiagnostic(t *testing.T) {
 	tracks = parser_v2.EnrichTracksWithTags(tracks)
 	fileCount := len(tracks)
 	var localTotalMs int64
-	for _, tr := range tracks {
+	for trackIndex := range tracks {
+		tr := tracks[trackIndex]
 		localTotalMs += tr.RuntimeMS
 	}
 	t.Logf(
@@ -773,7 +792,8 @@ func TestVDGGDiagnostic(t *testing.T) {
 			strings.ReplaceAll(albumTitle, ",", " /"), artist))},
 	}
 
-	for _, q := range queries {
+	for queryIndex := range queries {
+		q := queries[queryIndex]
 		t.Logf("\n--- %s ---", q.label)
 		t.Logf("  Query: %s", q.query)
 		results, _, serr := mbProvider.SearchReleases(ctx, q.query, 50, 0)
@@ -782,13 +802,17 @@ func TestVDGGDiagnostic(t *testing.T) {
 			continue
 		}
 		t.Logf("  Raw results: %d", len(results))
-		for i, r := range results {
+		for resultIndex := range results {
+			r := &results[resultIndex]
+
 			var rArtists []string
-			for _, a := range r.Artists {
+			items := r.Artists
+			for itemIndex := range items {
+				a := items[itemIndex]
 				rArtists = append(rArtists, a.Name)
 			}
 			t.Logf("  [%d] %q | tracks=%d | year=%d | id=%s",
-				i+1, r.Title, r.TrackCount, r.ReleaseYear, r.MusicBrainzID)
+				resultIndex+1, r.Title, r.TrackCount, r.ReleaseYear, r.MusicBrainzID)
 
 			// Track count filter
 			if r.TrackCount != fileCount {
@@ -799,7 +823,9 @@ func TestVDGGDiagnostic(t *testing.T) {
 			// Artist filter
 			artistMatch := IsVariousArtists(artist)
 			if !artistMatch {
-				for _, a := range r.Artists {
+				values := r.Artists
+				for valueIndex := range values {
+					a := values[valueIndex]
 					if strings.EqualFold(a.Name, artist) {
 						artistMatch = true
 						break
@@ -819,8 +845,8 @@ func TestVDGGDiagnostic(t *testing.T) {
 				continue
 			}
 			var relRuntimeMs int64
-			for j := range rd.Tracks {
-				relRuntimeMs += rd.Tracks[j].Duration.Milliseconds()
+			for trackIndex2 := range rd.Tracks {
+				relRuntimeMs += rd.Tracks[trackIndex2].Duration.Milliseconds()
 			}
 			diff := localTotalMs - relRuntimeMs
 			if diff < 0 {
@@ -855,12 +881,14 @@ func TestVDGGDiagnostic(t *testing.T) {
 func TestAddFilesClearsMissing(t *testing.T) {
 	useTestDB(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbalbums (id, title) values (1, 'Album')",
 		"insert into albums (id, dbalbum_id, listname, missing) values (5, 1, 'Music Library', 1)",
 		"insert into dbaudiobooks (id, title) values (1, 'Book')",
 		"insert into audiobooks (id, dbaudiobook_id, listname, missing) values (6, 1, 'Audiobook Library', 1)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -895,7 +923,9 @@ func TestAddFilesClearsMissing(t *testing.T) {
 		t.Fatal("audiobook files not added")
 	}
 
-	for _, table := range []string{"albums", "audiobooks"} {
+	tables := []string{"albums", "audiobooks"}
+	for tableIndex := range tables {
+		table := tables[tableIndex]
 		if got := database.Getdatarow[int](false, "select missing from "+table); got != 0 {
 			t.Errorf("%s: missing = %d, want 0", table, got)
 		}

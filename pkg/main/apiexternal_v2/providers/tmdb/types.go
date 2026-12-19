@@ -281,8 +281,10 @@ func convertMovieSearchResults(
 	tmdbResults []tmdbMovieSearchResult,
 ) []apiexternal_v2.MovieSearchResult {
 	results := make([]apiexternal_v2.MovieSearchResult, len(tmdbResults))
-	for i, r := range tmdbResults {
-		results[i] = apiexternal_v2.MovieSearchResult{
+	for tmdbResultIndex := range tmdbResults {
+		r := &tmdbResults[tmdbResultIndex]
+
+		results[tmdbResultIndex] = apiexternal_v2.MovieSearchResult{
 			ID:            r.ID,
 			Title:         r.Title,
 			OriginalTitle: r.OriginalTitle,
@@ -306,8 +308,10 @@ func convertSeriesSearchResults(
 	tmdbResults []tmdbSeriesSearchResult,
 ) []apiexternal_v2.SeriesSearchResult {
 	results := make([]apiexternal_v2.SeriesSearchResult, len(tmdbResults))
-	for i, r := range tmdbResults {
-		results[i] = apiexternal_v2.SeriesSearchResult{
+	for tmdbResultIndex := range tmdbResults {
+		r := &tmdbResults[tmdbResultIndex]
+
+		results[tmdbResultIndex] = apiexternal_v2.SeriesSearchResult{
 			ID:           r.ID,
 			Name:         r.Name,
 			OriginalName: r.OriginalName,
@@ -372,8 +376,12 @@ func convertMovieDetails(tmdb *tmdbMovieDetails) *apiexternal_v2.MovieDetails {
 
 	// The earliest digital (type 4) and physical (type 5) release anywhere.
 	if tmdb.ReleaseDates != nil {
-		for _, r := range tmdb.ReleaseDates.Results {
-			for _, d := range r.ReleaseDates {
+		items := tmdb.ReleaseDates.Results
+		for itemIndex := range items {
+			r := items[itemIndex]
+			values := r.ReleaseDates
+			for valueIndex := range values {
+				d := values[valueIndex]
 				day := d.ReleaseDate[:min(len(d.ReleaseDate), 10)]
 				if len(day) != 10 {
 					continue
@@ -396,8 +404,12 @@ func convertMovieDetails(tmdb *tmdbMovieDetails) *apiexternal_v2.MovieDetails {
 
 	// The first certification a country's releases name.
 	if tmdb.ReleaseDates != nil {
-		for _, r := range tmdb.ReleaseDates.Results {
-			for _, d := range r.ReleaseDates {
+		entries := tmdb.ReleaseDates.Results
+		for entryIndex := range entries {
+			r := entries[entryIndex]
+			items2 := r.ReleaseDates
+			for items2Index := range items2 {
+				d := items2[items2Index]
 				if c := strings.TrimSpace(d.Certification); c != "" {
 					details.Certifications = append(details.Certifications,
 						apiexternal_v2.Certification{Country: r.Country, Rating: c})
@@ -470,7 +482,9 @@ func convertSeriesDetails(tmdb *tmdbSeriesDetails) *apiexternal_v2.SeriesDetails
 	}
 
 	if tmdb.ContentRatings != nil {
-		for _, r := range tmdb.ContentRatings.Results {
+		items := tmdb.ContentRatings.Results
+		for itemIndex := range items {
+			r := items[itemIndex]
 			if c := strings.TrimSpace(r.Rating); c != "" {
 				details.Certifications = append(details.Certifications,
 					apiexternal_v2.Certification{Country: r.Country, Rating: c})
@@ -483,8 +497,10 @@ func convertSeriesDetails(tmdb *tmdbSeriesDetails) *apiexternal_v2.SeriesDetails
 
 func convertGenres(tmdbGenres []tmdbGenre) []apiexternal_v2.Genre {
 	genres := make([]apiexternal_v2.Genre, len(tmdbGenres))
-	for i, g := range tmdbGenres {
-		genres[i] = apiexternal_v2.Genre{
+	for tmdbGenreIndex := range tmdbGenres {
+		g := &tmdbGenres[tmdbGenreIndex]
+
+		genres[tmdbGenreIndex] = apiexternal_v2.Genre{
 			ID:   g.ID,
 			Name: g.Name,
 		}
@@ -497,8 +513,10 @@ func convertProductionCompanies(
 	tmdbCompanies []tmdbProductionCompany,
 ) []apiexternal_v2.ProductionCompany {
 	companies := make([]apiexternal_v2.ProductionCompany, len(tmdbCompanies))
-	for i, c := range tmdbCompanies {
-		companies[i] = apiexternal_v2.ProductionCompany{
+	for tmdbCompanyIndex := range tmdbCompanies {
+		c := &tmdbCompanies[tmdbCompanyIndex]
+
+		companies[tmdbCompanyIndex] = apiexternal_v2.ProductionCompany{
 			ID:            c.ID,
 			Name:          c.Name,
 			LogoPath:      c.LogoPath,
@@ -511,8 +529,10 @@ func convertProductionCompanies(
 
 func convertNetworks(tmdbNetworks []tmdbNetwork) []apiexternal_v2.Network {
 	networks := make([]apiexternal_v2.Network, len(tmdbNetworks))
-	for i, n := range tmdbNetworks {
-		networks[i] = apiexternal_v2.Network{
+	for tmdbNetworkIndex := range tmdbNetworks {
+		n := &tmdbNetworks[tmdbNetworkIndex]
+
+		networks[tmdbNetworkIndex] = apiexternal_v2.Network{
 			ID:            n.ID,
 			Name:          n.Name,
 			LogoPath:      n.LogoPath,
@@ -525,8 +545,10 @@ func convertNetworks(tmdbNetworks []tmdbNetwork) []apiexternal_v2.Network {
 
 func convertSpokenLanguages(tmdbLangs []tmdbSpokenLanguage) []apiexternal_v2.SpokenLanguage {
 	langs := make([]apiexternal_v2.SpokenLanguage, len(tmdbLangs))
-	for i, l := range tmdbLangs {
-		langs[i] = apiexternal_v2.SpokenLanguage{
+	for tmdbLangIndex := range tmdbLangs {
+		l := &tmdbLangs[tmdbLangIndex]
+
+		langs[tmdbLangIndex] = apiexternal_v2.SpokenLanguage{
 			ISO639_1:    l.ISO639_1,
 			Name:        l.Name,
 			EnglishName: l.EnglishName,
@@ -538,8 +560,10 @@ func convertSpokenLanguages(tmdbLangs []tmdbSpokenLanguage) []apiexternal_v2.Spo
 
 func convertAlternativeTitles(tmdbTitles []tmdbAlternativeTitle) []apiexternal_v2.AlternativeTitle {
 	titles := make([]apiexternal_v2.AlternativeTitle, len(tmdbTitles))
-	for i, t := range tmdbTitles {
-		titles[i] = apiexternal_v2.AlternativeTitle{
+	for tmdbTitleIndex := range tmdbTitles {
+		t := &tmdbTitles[tmdbTitleIndex]
+
+		titles[tmdbTitleIndex] = apiexternal_v2.AlternativeTitle{
 			Title:     t.Title,
 			ISO3166_1: t.ISO3166_1,
 			Type:      t.Type,
@@ -551,8 +575,10 @@ func convertAlternativeTitles(tmdbTitles []tmdbAlternativeTitle) []apiexternal_v
 
 func convertSeasons(tmdbSeasons []tmdbSeason) []apiexternal_v2.Season {
 	seasons := make([]apiexternal_v2.Season, len(tmdbSeasons))
-	for i, s := range tmdbSeasons {
-		seasons[i] = apiexternal_v2.Season{
+	for tmdbSeasonIndex := range tmdbSeasons {
+		s := &tmdbSeasons[tmdbSeasonIndex]
+
+		seasons[tmdbSeasonIndex] = apiexternal_v2.Season{
 			ID:           s.ID,
 			SeasonNumber: s.SeasonNumber,
 			Name:         s.Name,
@@ -592,8 +618,10 @@ func convertCredits(tmdbCredits *tmdbCredits) *apiexternal_v2.Credits {
 
 func convertCastMembers(tmdbCast []tmdbCast) []apiexternal_v2.CastMember {
 	cast := make([]apiexternal_v2.CastMember, len(tmdbCast))
-	for i, c := range tmdbCast {
-		cast[i] = apiexternal_v2.CastMember{
+	for tmdbCastIndex := range tmdbCast {
+		c := &tmdbCast[tmdbCastIndex]
+
+		cast[tmdbCastIndex] = apiexternal_v2.CastMember{
 			ID:          c.ID,
 			Name:        c.Name,
 			Character:   c.Character,
@@ -608,8 +636,10 @@ func convertCastMembers(tmdbCast []tmdbCast) []apiexternal_v2.CastMember {
 
 func convertCrewMembers(tmdbCrew []tmdbCrew) []apiexternal_v2.CrewMember {
 	crew := make([]apiexternal_v2.CrewMember, len(tmdbCrew))
-	for i, c := range tmdbCrew {
-		crew[i] = apiexternal_v2.CrewMember{
+	for tmdbCrewIndex := range tmdbCrew {
+		c := &tmdbCrew[tmdbCrewIndex]
+
+		crew[tmdbCrewIndex] = apiexternal_v2.CrewMember{
 			ID:          c.ID,
 			Name:        c.Name,
 			Job:         c.Job,
@@ -643,8 +673,10 @@ func convertImageCollection(tmdbImages *tmdbImageCollection) *apiexternal_v2.Ima
 
 func convertImages(tmdbImages []tmdbImage) []apiexternal_v2.Image {
 	images := make([]apiexternal_v2.Image, len(tmdbImages))
-	for i, img := range tmdbImages {
-		images[i] = apiexternal_v2.Image{
+	for tmdbImageIndex := range tmdbImages {
+		img := &tmdbImages[tmdbImageIndex]
+
+		images[tmdbImageIndex] = apiexternal_v2.Image{
 			FilePath:    img.FilePath,
 			Width:       img.Width,
 			Height:      img.Height,
@@ -660,8 +692,10 @@ func convertImages(tmdbImages []tmdbImage) []apiexternal_v2.Image {
 
 func convertVideos(tmdbVideos []tmdbVideo) []apiexternal_v2.Video {
 	videos := make([]apiexternal_v2.Video, len(tmdbVideos))
-	for i, v := range tmdbVideos {
-		videos[i] = apiexternal_v2.Video{
+	for tmdbVideoIndex := range tmdbVideos {
+		v := &tmdbVideos[tmdbVideoIndex]
+
+		videos[tmdbVideoIndex] = apiexternal_v2.Video{
 			ID:          v.ID,
 			Key:         v.Key,
 			Name:        v.Name,

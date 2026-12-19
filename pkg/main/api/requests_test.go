@@ -40,6 +40,10 @@ func TestRequestable(t *testing.T) {
 		config.MediaConfig{Movies: append(mediaGroup("EN"), de...), Series: mediaGroup("X")},
 	)
 
+	if err := database.ExecNErr("insert or ignore into dbmovies (id) values (99)"); err != nil {
+		t.Fatal(err)
+	}
+
 	// Stands in for an Add Media handler: adds dbmovie 99 to the list once.
 	add := func(c *gin.Context) {
 		list, quality := c.PostForm("movie_list"), c.PostForm("movie_quality_profile")
@@ -113,8 +117,8 @@ func TestRequestable(t *testing.T) {
 		asAdmin(c)
 
 		form := url.Values{"id": {itoa(int(id))}}
-		for i := 0; i+1 < len(extra); i += 2 {
-			form.Set(extra[i], extra[i+1])
+		for iteration := 0; iteration+1 < len(extra); iteration += 2 {
+			form.Set(extra[iteration], extra[iteration+1])
 		}
 
 		c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(form.Encode()))
@@ -220,7 +224,11 @@ func TestRequestable(t *testing.T) {
 		body,
 		"removed from EN List",
 	) ||
-		database.Getdatarow[uint](false, "select count() from movies where id = ?", &held.EntryID) != 0 {
+		database.Getdatarow[uint](
+			false,
+			"select count() from movies where id = ?",
+			&held.EntryID,
+		) != 0 {
 		t.Errorf("reject of an older request: %s", body)
 	}
 }
@@ -283,7 +291,7 @@ func TestHeldSeries(t *testing.T) {
 		t.Errorf("holding the series changed %d episodes", n)
 	}
 
-	if err := database.ApproveMediaRequest(&r, "", ""); err != nil {
+	if err := database.ApproveMediaRequest(&r, new(""), new("")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -317,7 +325,7 @@ func TestSearchSelectionSkipsHeld(t *testing.T) {
 			logger.SearchGenMissingEnd,
 		)
 
-		return database.GetrowsN[uint](false, 10, "select id from ("+q+")", &list)
+		return database.GetrowsN[uint](false, 10, "select id from ("+q+")", new(list))
 	}
 
 	if got := missing(config.MediaTypeMovie, "DE List"); len(got) != 1 {

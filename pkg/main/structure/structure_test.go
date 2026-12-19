@@ -19,6 +19,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	_ "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/books"
 	_ "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/movies"
+	_ "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/series"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
 )
 
@@ -91,7 +92,8 @@ func TestTrimStringInclAfterString(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := trimStringInclAfterString(tt.input, tt.search)
 			if result != tt.expected {
@@ -176,7 +178,8 @@ func TestStringRemoveAllRunes(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := stringRemoveAllRunes(tt.input, tt.remove)
 			if result != tt.expected {
@@ -265,7 +268,8 @@ func TestUpdateRootpath(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			got, ok := computeRootpath(tt.file, tt.cfgp)
 			if ok != tt.expectedOk {
@@ -336,7 +340,8 @@ func TestChecksplit(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := checksplit(tt.input)
 			if result != tt.expected {
@@ -414,7 +419,8 @@ func TestGetRootPath(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := getrootpath(tt.input)
 			if result != tt.expected {
@@ -481,7 +487,8 @@ func TestTestInputnotifier(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result, err := TestInputnotifier(tt.template)
 
@@ -494,7 +501,9 @@ func TestTestInputnotifier(t *testing.T) {
 			}
 
 			// Check if expected strings are contained in result
-			for _, expected := range tt.contains {
+			expecteds := tt.contains
+			for expectedIndex := range expecteds {
+				expected := expecteds[expectedIndex]
 				if !strings.Contains(result, expected) {
 					t.Errorf(
 						"TestInputnotifier() result should contain %q, got: %q",
@@ -552,7 +561,8 @@ func TestTestParsertype(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result, err := TestParsertype(tt.template, "")
 
@@ -565,7 +575,9 @@ func TestTestParsertype(t *testing.T) {
 			}
 
 			// Check if expected strings are contained in result
-			for _, expected := range tt.contains {
+			expecteds := tt.contains
+			for expectedIndex := range expecteds {
+				expected := expecteds[expectedIndex]
 				if !strings.Contains(result, expected) {
 					t.Errorf("TestParsertype() result should contain %q, got: %q", expected, result)
 				}
@@ -581,15 +593,18 @@ func TestComputeRootpathAudioIsAlbumFolder(t *testing.T) {
 	album := filepath.Join(lib, "E", "Elton John", "Wonderful Crazy Night (2016)")
 	multi := filepath.Join(lib, "M", "Moby", "Play (1999)")
 
-	for _, d := range []string{album, filepath.Join(multi, "CD1"), filepath.Join(multi, "CD2")} {
+	items := []string{album, filepath.Join(multi, "CD1"), filepath.Join(multi, "CD2")}
+	for itemIndex := range items {
+		d := items[itemIndex]
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, typ := range []uint{config.MediaTypeMusic, config.MediaTypeAudiobook} {
+	typList := []uint{config.MediaTypeMusic, config.MediaTypeAudiobook}
+	for typIndex := range typList {
 		cfgp := &config.MediaTypeConfig{
-			IsType:  typ,
+			IsType:  typList[typIndex],
 			DataMap: map[int]*config.MediaDataConfig{0: {CfgPath: &config.PathsConfig{Path: lib}}},
 		}
 
@@ -608,12 +623,13 @@ func TestComputeRootpathAudioIsAlbumFolder(t *testing.T) {
 			{"/elsewhere/a.mp3", "", false},
 		}
 
-		for _, tt := range tests {
+		for testIndex := range tests {
+			tt := tests[testIndex]
 			got, ok := computeRootpath(tt.path, cfgp)
 			if got != tt.want || ok != tt.wantOK {
 				t.Errorf(
 					"type %d computeRootpath(%q) = %q, %v; want %q, %v",
-					typ,
+					typList[typIndex],
 					tt.path,
 					got,
 					ok,
@@ -630,7 +646,9 @@ func TestComputeRootpathAudioIsAlbumFolder(t *testing.T) {
 func TestAudioRootpathKeepsAlbumNamedLikeDisc(t *testing.T) {
 	lib := t.TempDir()
 
-	for _, name := range []string{"Trance Tapes (2021)", "Nashville On The Record - Volume 2 (2015)", "Party im Blutschloss (B0C9JKXKYX)"} {
+	names := []string{"Trance Tapes (2021)", "Nashville On The Record - Volume 2 (2015)", "Party im Blutschloss (B0C9JKXKYX)"}
+	for nameIndex := range names {
+		name := names[nameIndex]
 		dir := filepath.Join(lib, "Artist", name)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -671,7 +689,8 @@ func TestComputeRootpathBookIsBookFolder(t *testing.T) {
 		{"/elsewhere/a.epub", "", false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		got, ok := computeRootpath(tt.path, cfgp)
 		if got != tt.want || ok != tt.wantOK {
 			t.Errorf(
@@ -717,7 +736,8 @@ func TestReplacedFileTakesLanguageSubtitles(t *testing.T) {
 }
 
 func TestOrganizeBookReplacesOldFile(t *testing.T) {
-	for _, moveReplaced := range []bool{false, true} {
+	moveReplacedList := []bool{false, true}
+	for moveReplacedIndex := range moveReplacedList {
 		useTestDB(t)
 
 		base := t.TempDir()
@@ -726,10 +746,12 @@ func TestOrganizeBookReplacesOldFile(t *testing.T) {
 		oldBook := filepath.Join(lib, "Dune", "Dune.pdf")
 		writeFiles(t, newBook, oldBook)
 
-		for _, q := range []string{
+		items := []string{
 			"insert into dbbooks (id, title, slug) values (1, 'Dune', 'dune')",
 			"insert into books (id, dbbook_id, listname, missing) values (1, 1, 'Books', 0)",
-		} {
+		}
+		for itemIndex := range items {
+			q := items[itemIndex]
 			if err := database.ExecNErr(q); err != nil {
 				t.Fatal(err)
 			}
@@ -737,13 +759,13 @@ func TestOrganizeBookReplacesOldFile(t *testing.T) {
 
 		if err := database.ExecNErr(
 			"insert into book_files (location, book_id, dbbook_id) values (?, 1, 1)",
-			oldBook,
+			&oldBook,
 		); err != nil {
 			t.Fatal(err)
 		}
 
 		target := &config.PathsConfig{
-			Name: "lib", Path: lib, Replacelower: !moveReplaced, MoveReplaced: moveReplaced,
+			Name: "lib", Path: lib, Replacelower: !moveReplacedList[moveReplacedIndex], MoveReplaced: moveReplacedList[moveReplacedIndex],
 			MoveReplacedTargetPath: filepath.Join(base, "replaced"),
 		}
 		s := &Organizer{
@@ -785,16 +807,16 @@ func TestOrganizeBookReplacesOldFile(t *testing.T) {
 			got,
 			[]string{"Dune.epub"},
 		) {
-			t.Errorf("move=%t: library = %v, want only the new book", moveReplaced, got)
+			t.Errorf("move=%t: library = %v, want only the new book", moveReplacedList[moveReplacedIndex], got)
 		}
 
-		if moveReplaced != exists(filepath.Join(base, "replaced", "Dune", "Dune.pdf")) {
-			t.Errorf("move=%t: replaced folder state wrong", moveReplaced)
+		if moveReplacedList[moveReplacedIndex] != exists(filepath.Join(base, "replaced", "Dune", "Dune.pdf")) {
+			t.Errorf("move=%t: replaced folder state wrong", moveReplacedList[moveReplacedIndex])
 		}
 
 		if rows(t, "select count() from book_files") != 1 ||
 			rows(t, "select count() from book_files where location = ?", oldBook) != 0 {
-			t.Errorf("move=%t: book_files not updated", moveReplaced)
+			t.Errorf("move=%t: book_files not updated", moveReplacedList[moveReplacedIndex])
 		}
 	}
 }
@@ -803,7 +825,7 @@ func TestBookLowerQuality(t *testing.T) {
 	cfgp := &config.MediaTypeConfig{IsType: config.MediaTypeBook}
 	qual := &config.QualityConfig{Name: "ebook"}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		name, oldExt, newFormat string
 		lower                   bool
 	}{
@@ -812,13 +834,17 @@ func TestBookLowerQuality(t *testing.T) {
 		{"pdf over epub", ".epub", "pdf", true},
 		{"same format", ".epub", "epub", true},
 		{"unknown library format", ".xyz", "pdf", false},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		useTestDB(t)
 
-		for _, q := range []string{
+		items := []string{
 			"insert into dbbooks (id, title, slug) values (1, 'Dune', 'dune')",
 			"insert into books (id, dbbook_id, listname, missing) values (1, 1, 'Books', 0)",
-		} {
+		}
+		for itemIndex := range items {
+			q := items[itemIndex]
 			if err := database.ExecNErr(q); err != nil {
 				t.Fatal(err)
 			}
@@ -827,8 +853,8 @@ func TestBookLowerQuality(t *testing.T) {
 		if tc.oldExt != "" {
 			if err := database.ExecNErr(
 				"insert into book_files (location, extension, book_id, dbbook_id) values ('/lib/Dune/Dune'||?, ?, 1, 1)",
-				tc.oldExt,
-				tc.oldExt,
+				&tc.oldExt,
+				&tc.oldExt,
 			); err != nil {
 				t.Fatal(err)
 			}
@@ -850,10 +876,12 @@ func TestOrganizeBookKeepsLowerQualityFile(t *testing.T) {
 	oldBook := filepath.Join(lib, "Dune", "Dune.epub")
 	writeFiles(t, newBook, oldBook)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbbooks (id, title, slug) values (1, 'Dune', 'dune')",
 		"insert into books (id, dbbook_id, listname, missing) values (1, 1, 'Books', 0)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -861,7 +889,7 @@ func TestOrganizeBookKeepsLowerQualityFile(t *testing.T) {
 
 	if err := database.ExecNErr(
 		"insert into book_files (location, extension, book_id, dbbook_id) values (?, '.epub', 1, 1)",
-		oldBook,
+		&oldBook,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -924,8 +952,9 @@ func TestComputeRootpathBoundaryAndLongestPath(t *testing.T) {
 		{"/elsewhere/data/x.mkv", "", false},
 	}
 
-	for i := 0; i < 20; i++ { // map order is random; repeat
-		for _, tt := range tests {
+	for iteration := 0; iteration < 20; iteration++ { // map order is random; repeat
+		for testIndex := range tests {
+			tt := tests[testIndex]
 			got, ok := computeRootpath(tt.file, cfgp)
 			if got != filepath.FromSlash(tt.want) || ok != tt.wantOK {
 				t.Fatalf(
@@ -950,7 +979,9 @@ func TestRemoveOtherFilesOnlySwapsExtension(t *testing.T) {
 	video := filepath.Join(dir, "Movie.mkv")
 	sub := filepath.Join(dir, "Movie.srt")
 
-	for _, f := range []string{video, sub} {
+	items := []string{video, sub}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -994,7 +1025,9 @@ func TestCleanUpAlbumFolderKeepsAudio(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, f := range []string{"cover.jpg", filepath.Join("CD2", "09 - Extra.FLAC")} {
+	items := []string{"cover.jpg", filepath.Join("CD2", "09 - Extra.FLAC")}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if err := os.WriteFile(filepath.Join(withAudio, f), []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -1030,7 +1063,8 @@ func TestIsForeignUnpackPath(t *testing.T) {
 		{`C:\downloads\_UNPACK_Movie\movie.mkv`, true},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := isForeignUnpackPath(tt.path); got != tt.want {
 			t.Errorf("isForeignUnpackPath(%q) = %v; want %v", tt.path, got, tt.want)
 		}
@@ -1075,7 +1109,8 @@ func TestPresortTargetPath(t *testing.T) {
 		{"music rootpath", config.MediaTypeMusic, "/lib/Artist/Album", false, "/lib/Artist/Album"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		s := &Organizer{
 			Cfgp: &config.MediaTypeConfig{IsType: tt.isType},
 			targetpathCfg: &config.PathsConfig{
@@ -1109,7 +1144,8 @@ func useTestDB(t *testing.T) {
 func writeFiles(t *testing.T, paths ...string) {
 	t.Helper()
 
-	for _, p := range paths {
+	for pathIndex := range paths {
+		p := paths[pathIndex]
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -1157,8 +1193,9 @@ func TestMoveRemoveOldMediaFileDeletes(t *testing.T) {
 	writeFiles(t, old, sub, nfo)
 
 	if err := database.ExecNErr(
-		"insert into movie_files (location, movie_id) values (?, 1), ('/other.mkv', 1)",
-		old,
+		"insert or ignore into dbmovies (id) values (1); insert or ignore into movies (id, dbmovie_id) values (1, 1); "+
+			"insert into movie_files (location, movie_id) values (?, 1), ('/other.mkv', 1)",
+		&old,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -1206,8 +1243,9 @@ func TestMoveRemoveOldMediaFileMissingDropsRow(t *testing.T) {
 
 	gone := filepath.Join(t.TempDir(), "gone.mkv")
 	if err := database.ExecNErr(
-		"insert into movie_files (location, movie_id) values (?, 1)",
-		gone,
+		"insert or ignore into dbmovies (id) values (1); insert or ignore into movies (id, dbmovie_id) values (1, 1); "+
+			"insert into movie_files (location, movie_id) values (?, 1)",
+		&gone,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -1377,10 +1415,12 @@ func TestOrganizeBookEndToEnd(t *testing.T) {
 	newBook := filepath.Join(dl, "dune.epub")
 	writeFiles(t, newBook, filepath.Join(dl, "dune.nfo"))
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbbooks (id, title, slug) values (1, 'Dune', 'dune')",
 		"insert into books (id, dbbook_id, listname, quality_profile, missing) values (1, 1, 'Books', 'ebook', 1)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -1443,9 +1483,10 @@ func TestOrganizeBookEndToEnd(t *testing.T) {
 }
 
 func TestOrganizeRejectsMissingIDs(t *testing.T) {
-	for _, mt := range []uint{config.MediaTypeMovie, config.MediaTypeSeries, config.MediaTypeBook, config.MediaTypeAudiobook, config.MediaTypeMusic} {
+	mtList := []uint{config.MediaTypeMovie, config.MediaTypeSeries, config.MediaTypeBook, config.MediaTypeAudiobook, config.MediaTypeMusic}
+	for mtIndex := range mtList {
 		s := &Organizer{
-			Cfgp:          &config.MediaTypeConfig{IsType: mt},
+			Cfgp:          &config.MediaTypeConfig{IsType: mtList[mtIndex]},
 			targetpathCfg: &config.PathsConfig{},
 			sourcepathCfg: &config.PathsConfig{},
 		}
@@ -1457,7 +1498,7 @@ func TestOrganizeRejectsMissingIDs(t *testing.T) {
 			false,
 			false,
 		); err == nil {
-			t.Errorf("type %d: organize without a database id succeeded", mt)
+			t.Errorf("type %d: organize without a database id succeeded", mtList[mtIndex])
 		}
 	}
 }
@@ -1494,7 +1535,8 @@ func TestFileCleanupKeepsLibraryCompanions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, f := range libFiles {
+	for libFileIndex := range libFiles {
+		f := libFiles[libFileIndex]
 		if !exists(f) {
 			t.Errorf("library file deleted: %s", f)
 		}
@@ -1527,7 +1569,13 @@ func TestMergeChecks(t *testing.T) {
 		t.Errorf("library and import path: got %+v, want %+v", got, want)
 	}
 
-	if got := mergeChecks(&config.PathsConfig{}, imp); !slices.Equal(got.allowedLanguages, []string{"en"}) {
+	if got := mergeChecks(
+		&config.PathsConfig{},
+		imp,
+	); !slices.Equal(
+		got.allowedLanguages,
+		[]string{"en"},
+	) {
 		t.Errorf("languages only on the import path: got %v", got.allowedLanguages)
 	}
 }
@@ -1560,6 +1608,78 @@ func TestRuntimeMismatch(t *testing.T) {
 	s.checks.maxRuntimeDifference = 0
 	if _, _, wrong := s.runtimeMismatch(m, 207, true); !wrong {
 		t.Error("without a tolerance any difference must be rejected")
+	}
+
+	if err := s.validateRuntime(m, 0, true, &Organizerdata{}); err != nil {
+		t.Errorf("missing expected runtime was rejected: %v", err)
+	}
+
+	if err := s.validateRuntime(&database.ParseInfo{}, 149, true, &Organizerdata{}); err != nil {
+		t.Errorf("missing probed runtime was rejected: %v", err)
+	}
+}
+
+func TestSeriesRuntimeMetadata(t *testing.T) {
+	useTestDB(t)
+
+	queries := []string{
+		"insert into dbseries (id, seriename) values (1, 'Dexter: New Blood')",
+		"insert into dbserie_episodes (id, dbserie_id, season) values (1, 1, '1')",
+	}
+	for queryIndex := range queries {
+		query := queries[queryIndex]
+		if err := database.ExecNErr(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	s := &Organizer{
+		Cfgp:         &config.MediaTypeConfig{IsType: config.MediaTypeSeries},
+		checkruntime: true,
+	}
+	quality := &config.QualityConfig{}
+
+	tcs := []struct {
+		name                string
+		episode, series     any
+		wantRuntimeMetadata string
+	}{
+		{name: "empty series runtime", episode: 0, series: ""},
+		{name: "null runtimes"},
+		{name: "series fallback", series: "50", wantRuntimeMetadata: "50"},
+	}
+	for tcIndex := range tcs {
+		tc := tcs[tcIndex]
+		t.Run(tc.name, func(t *testing.T) {
+			if err := database.ExecNErr("update dbserie_episodes set runtime = ? where id = 1", tc.episode); err != nil {
+				t.Fatal(err)
+			}
+			if err := database.ExecNErr("update dbseries set runtime = ? where id = 1", tc.series); err != nil {
+				t.Fatal(err)
+			}
+
+			episode := database.ParseInfo{
+				DbserieID: 1, SerieID: 1, DbserieEpisodeID: 1, SerieEpisodeID: 1, Identifier: "S01E01",
+			}
+			m := episode
+			// A missing list stops at ParseFileAdditional, after the series checks.
+			err := s.Organize(t.Context(), &Organizerdata{Listid: -1}, &m, quality, false, true)
+			if !errors.Is(err, logger.ErrListnameTemplateEmpty) {
+				t.Fatalf("organize stopped before probing: %v", err)
+			}
+			if m.RuntimeStr != tc.wantRuntimeMetadata {
+				t.Errorf("organize runtime = %q, want %q", m.RuntimeStr, tc.wantRuntimeMetadata)
+			}
+
+			plan := &MediaFilePlan{}
+			if !s.planSeriesEpisodes(plan, &episode, quality) || len(plan.Issues) != 0 {
+				t.Errorf("preview issues: %+v", plan.Issues)
+			}
+			if episode.SeasonStr != "1" || episode.RuntimeStr != tc.wantRuntimeMetadata {
+				t.Errorf("preview season = %q and runtime = %q, want season 1 and runtime %q",
+					episode.SeasonStr, episode.RuntimeStr, tc.wantRuntimeMetadata)
+			}
+		})
 	}
 }
 
@@ -1612,7 +1732,9 @@ func TestCleanFolderPath(t *testing.T) {
 }
 
 func TestValidateAudiobookLanguage(t *testing.T) {
-	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+	tools := []string{"ffmpeg", "ffprobe"}
+	for toolIndex := range tools {
+		tool := tools[toolIndex]
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not installed", tool)
 		}
@@ -1623,8 +1745,8 @@ func TestValidateAudiobookLanguage(t *testing.T) {
 		t.Helper()
 
 		album := &parser_v2.AlbumInfo{SourceFolder: t.TempDir()}
-		for i := range 3 {
-			f := filepath.Join(album.SourceFolder, strconv.Itoa(i+1)+".m4a")
+		for iteration := range 3 {
+			f := filepath.Join(album.SourceFolder, strconv.Itoa(iteration+1)+".m4a")
 
 			args := []string{"-v", "error", "-f", "lavfi", "-i", "sine=duration=2", "-c:a", "aac"}
 			if language != "" {
@@ -1650,8 +1772,8 @@ func TestValidateAudiobookLanguage(t *testing.T) {
 
 	remaining := func(album *parser_v2.AlbumInfo) int {
 		n := 0
-		for i := range album.Tracks {
-			if _, err := os.Stat(album.Tracks[i].Filepath); err == nil {
+		for trackIndex := range album.Tracks {
+			if _, err := os.Stat(album.Tracks[trackIndex].Filepath); err == nil {
 				n++
 			}
 		}
@@ -1679,7 +1801,8 @@ func TestValidateAudiobookLanguage(t *testing.T) {
 		{"unknown passes", org(true, "eng"), true, "", false, 3},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		album := book(t, tt.language)
 
 		err := tt.s.validateAudiobookLanguage(context.Background(), album, tt.movable)
@@ -1699,31 +1822,33 @@ func TestValidateAudiobookLanguage(t *testing.T) {
 func TestTranslateNamingData(t *testing.T) {
 	useTestDB(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title) values (1, 'The Boat'), (2, 'Other')",
 		"insert into dbseries (id, seriename) values (1, 'Saving Lives at Sea')",
 		"insert into dbserie_episodes (id, dbserie_id, title) values (1, 1, 'Searching for a Pulse')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	database.SetTranslation("dbmovie", 1, "title", "de", "Das Boot: 1/2", "The Boat")
+	database.SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new("Das Boot: 1/2"), "The Boat")
 	database.SetTranslation(
-		"dbserie",
-		1,
-		"title",
-		"de",
-		"Lebensretter auf See",
+		new("dbserie"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new("Lebensretter auf See"),
 		"Saving Lives at Sea",
 	)
 	database.SetTranslation(
-		"dbserie_episode",
-		1,
-		"title",
-		"de",
-		"Suche nach dem Puls",
+		new("dbserie_episode"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new("Suche nach dem Puls"),
 		"Searching for a Pulse",
 	)
 
@@ -1757,7 +1882,9 @@ func TestWrapLooseBookFiles(t *testing.T) {
 	dir := t.TempDir()
 	old := time.Now().Add(-time.Hour)
 
-	for _, name := range []string{"30 Cupcakes.epub", "30 Cupcakes.pdf", "30 Cupcakes.jpg", "readme.nfo", ".hidden.epub", "fresh.epub"} {
+	names := []string{"30 Cupcakes.epub", "30 Cupcakes.pdf", "30 Cupcakes.jpg", "readme.nfo", ".hidden.epub", "fresh.epub"}
+	for nameIndex := range names {
+		name := names[nameIndex]
 		p := filepath.Join(dir, name)
 		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
@@ -1829,16 +1956,28 @@ func TestSortBookFilesBestFirst(t *testing.T) {
 // file in it; delete_disallowed deletes it, never the import folder.
 func TestSkipDisallowedAlbum(t *testing.T) {
 	dl := t.TempDir()
-	clean, bad, named := filepath.Join(dl, "Artist - Album"), filepath.Join(dl, "Artist - Other"), filepath.Join(dl, "Artist - Live SAMPLE")
-	for _, f := range []string{
+	clean, bad, named := filepath.Join(
+		dl,
+		"Artist - Album",
+	), filepath.Join(
+		dl,
+		"Artist - Other",
+	), filepath.Join(
+		dl,
+		"Artist - Live SAMPLE",
+	)
+	items := []string{
 		filepath.Join(clean, "01.flac"), filepath.Join(bad, "01.flac"), filepath.Join(bad, "promo.sample.txt"), filepath.Join(named, "01.flac"),
-	} {
+	}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		_ = os.MkdirAll(filepath.Dir(f), 0o755)
 		_ = os.WriteFile(f, []byte("x"), 0o644)
 	}
 
 	s := &Organizer{sourcepathCfg: &config.PathsConfig{Path: dl, Disallowed: []string{"sample"}}}
-	if s.skipDisallowedAlbum(clean) || !s.skipDisallowedAlbum(bad) || !s.skipDisallowedAlbum(named) {
+	if s.skipDisallowedAlbum(clean) || !s.skipDisallowedAlbum(bad) ||
+		!s.skipDisallowedAlbum(named) {
 		t.Fatal("disallowed check")
 	}
 	if _, err := os.Stat(bad); err != nil {
@@ -1859,5 +1998,30 @@ func TestSkipDisallowedAlbum(t *testing.T) {
 	s.skipDisallowedAlbum(named)
 	if _, err := os.Stat(named); err != nil {
 		t.Error("the import folder was deleted")
+	}
+}
+
+// TestLanguageAllowed: an untagged audio track (the parser drops "und")
+// passes through an "und" or empty allowed_languages entry, a tagged one
+// only through its language.
+func TestLanguageAllowed(t *testing.T) {
+	tests := []struct {
+		allowed, languages []string
+		want               bool
+	}{
+		{[]string{"English", "eng", "und"}, nil, true},
+		{[]string{"English", "eng", "UND"}, nil, true},
+		{[]string{"English", ""}, nil, true},
+		{[]string{"English", "eng"}, nil, false},
+		{[]string{"English", "eng", "und"}, []string{"hin"}, false},
+		{[]string{"English", "eng", "und"}, []string{"eng"}, true},
+		{nil, []string{"hin"}, true},
+	}
+
+	for i := range tests {
+		s := &Organizer{checks: pathChecks{allowedLanguages: tests[i].allowed}}
+		if got := s.languageAllowed(&database.ParseInfo{Languages: tests[i].languages}); got != tests[i].want {
+			t.Errorf("allowed %q, languages %q: %v", tests[i].allowed, tests[i].languages, got)
+		}
 	}
 }

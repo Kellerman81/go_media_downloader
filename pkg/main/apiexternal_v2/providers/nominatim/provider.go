@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 const baseURL = "https://nominatim.openstreetmap.org"
@@ -64,12 +65,14 @@ func Place(ctx context.Context, lat, lon float64, lang string) (place, country s
 
 	var r reverseResponse
 
-	if err := client().MakeRequest(ctx, "GET", "/reverse?"+q.Encode(), nil, &r, nil); err != nil {
+	if err := client().MakeRequest(ctx, "GET", logger.JoinStrings("/reverse?", q.Encode()), nil, &r, nil); err != nil {
 		return "", "", err
 	}
 
 	a := r.Address
-	for _, v := range []string{a.City, a.Town, a.Village, a.Municipality, a.Hamlet, a.County, a.State, r.Name} {
+	items := []string{a.City, a.Town, a.Village, a.Municipality, a.Hamlet, a.County, a.State, r.Name}
+	for itemIndex := range items {
+		v := items[itemIndex]
 		if v = strings.TrimSpace(v); v != "" {
 			return v, strings.TrimSpace(a.Country), nil
 		}
@@ -106,14 +109,17 @@ func Search(ctx context.Context, query, lang string, limit int) ([]Hit, error) {
 		Type        string `json:"type"`
 	}
 
-	if err := client().MakeRequest(ctx, "GET", "/search?"+q.Encode(), nil, &rows, nil); err != nil {
+	if err := client().MakeRequest(ctx, "GET", logger.JoinStrings("/search?", q.Encode()), nil, &rows, nil); err != nil {
 		return nil, err
 	}
 
 	hits := make([]Hit, 0, len(rows))
-	for _, r := range rows {
+	items := rows
+	for itemIndex := range items {
+		r := items[itemIndex]
 		lat, err1 := strconv.ParseFloat(r.Lat, 64)
 		lon, err2 := strconv.ParseFloat(r.Lon, 64)
+
 		if err1 == nil && err2 == nil {
 			hits = append(hits, Hit{Name: r.DisplayName, Lat: lat, Lon: lon, Category: r.Type})
 		}

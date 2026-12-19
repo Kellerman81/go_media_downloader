@@ -24,7 +24,8 @@ func TestBoundPagination(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		got := tt.in
 		boundPagination(&got)
 

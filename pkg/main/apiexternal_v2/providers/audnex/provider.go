@@ -197,10 +197,10 @@ func (p *Provider) SearchAuthorByName(
 	}
 
 	results := make([]apiexternal_v2.AuthorSearchResult, 0, len(response))
-	for i := range response {
+	for responseIndex := range response {
 		results = append(results, apiexternal_v2.AuthorSearchResult{
-			ID:           response[i].ASIN,
-			Name:         response[i].Name,
+			ID:           response[responseIndex].ASIN,
+			Name:         response[responseIndex].Name,
 			ProviderType: apiexternal_v2.ProviderAudnex,
 		})
 	}

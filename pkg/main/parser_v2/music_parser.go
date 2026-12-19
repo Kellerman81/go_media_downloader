@@ -237,15 +237,16 @@ func (mp *MusicParser) parseAlbumName(name string, result *MusicParseResult) {
 	// if it's in parentheses (e.g., "(Live)" is often part of the album name)
 	// Release-type words are ordinary English ("Live and Let Die", "Album"),
 	// so a bare one only counts as a tag when it ends the name.
-	for _, loc := range mp.patterns.releaseType.FindAllStringSubmatchIndex(cleanedName, -1) {
-		matchStr := cleanedName[loc[0]:loc[1]]
+	locList := mp.patterns.releaseType.FindAllStringSubmatchIndex(cleanedName, -1)
+	for locIndex := range locList {
+		matchStr := cleanedName[locList[locIndex][0]:locList[locIndex][1]]
 		bracketed := matchStr[0] == '(' || matchStr[0] == '['
 
-		if !bracketed && strings.TrimSpace(cleanedName[loc[3]:]) != "" {
+		if !bracketed && strings.TrimSpace(cleanedName[locList[locIndex][3]:]) != "" {
 			continue
 		}
 
-		result.ReleaseType = normalizeReleaseType(cleanedName[loc[2]:loc[3]])
+		result.ReleaseType = normalizeReleaseType(cleanedName[locList[locIndex][2]:locList[locIndex][3]])
 		// Only strip release type if it's NOT in parentheses/brackets
 		if !bracketed {
 			cleanedName = strings.Replace(cleanedName, matchStr, " ", 1)
@@ -279,7 +280,7 @@ func (mp *MusicParser) parseAlbumName(name string, result *MusicParseResult) {
 		}
 
 		for loc != nil {
-			cleanedName = cleanedName[:loc[0]] + " " + cleanedName[loc[1]:]
+			cleanedName = logger.JoinStrings(cleanedName[:loc[0]], " ", cleanedName[loc[1]:])
 			loc = mp.findFormatTag(cleanedName)
 		}
 	}
@@ -363,10 +364,11 @@ func (mp *MusicParser) parseAlbumName(name string, result *MusicParseResult) {
 // ("Magnum Opus"), so outside brackets they only count when written in
 // uppercase the way scene/NZB names spell tags.
 func (mp *MusicParser) findFormatTag(name string) []int {
-	for _, loc := range mp.patterns.format.FindAllStringSubmatchIndex(name, -1) {
-		word := name[loc[2]:loc[3]]
-		if name[loc[0]] == '(' || name[loc[0]] == '[' {
-			return loc
+	locList := mp.patterns.format.FindAllStringSubmatchIndex(name, -1)
+	for locIndex := range locList {
+		word := name[locList[locIndex][2]:locList[locIndex][3]]
+		if name[locList[locIndex][0]] == '(' || name[locList[locIndex][0]] == '[' {
+			return locList[locIndex]
 		}
 
 		if (strings.EqualFold(word, "opus") || strings.EqualFold(word, "ape")) &&
@@ -374,7 +376,7 @@ func (mp *MusicParser) findFormatTag(name string) []int {
 			continue
 		}
 
-		return loc
+		return locList[locIndex]
 	}
 
 	return nil
@@ -477,8 +479,8 @@ func normalizeScenePart(s string, replaceDash bool) string {
 	needsClean := false
 
 	prevWasSpace := false
-	for i := range len(s) {
-		c := s[i]
+	for iteration := range len(s) {
+		c := s[iteration]
 		if c == '.' || c == '_' || (replaceDash && c == '-') || (c == ' ' && prevWasSpace) {
 			needsClean = true
 			break
@@ -495,8 +497,8 @@ func normalizeScenePart(s string, replaceDash bool) string {
 	defer logger.PlAddBuffer.Put(buf)
 
 	lastWasSpace := false
-	for i := range len(s) {
-		c := s[i]
+	for iteration2 := range len(s) {
+		c := s[iteration2]
 		if c == '.' || c == '_' || (replaceDash && c == '-') {
 			c = ' '
 		}
@@ -556,7 +558,8 @@ func cleanAlbumTitle(album string) string {
 	// Run cleanup patterns multiple times to catch overlapping matches
 	for range 3 {
 		changed := false
-		for _, p := range patterns {
+		for patternIndex := range patterns {
+			p := patterns[patternIndex]
 			if p.MatchString(album) {
 				album = p.ReplaceAllLiteralString(album, " ")
 				changed = true
@@ -572,7 +575,7 @@ func cleanAlbumTitle(album string) string {
 	// Scene releases often use "Artist Vol.NN" while the DB title uses "Artist NN"
 	if loc := database.GetCachedRegexp(`(?i)\bVol\.?\s+(\d+)\b`).
 		FindStringSubmatchIndex(album); loc != nil {
-		album = album[:loc[0]] + album[loc[2]:loc[3]] + album[loc[1]:]
+		album = logger.JoinStrings(album[:loc[0]], album[loc[2]:loc[3]], album[loc[1]:])
 	}
 
 	// Remove trailing year patterns that might remain
@@ -597,8 +600,8 @@ func cleanAlbumTitle(album string) string {
 			// Single pass: check for at least one letter and no lowercase letters.
 			// Pure numbers like "58" are volume/track numbers, not scene groups.
 			hasLetter, hasLower := false, false
-			for i := range len(lastWord) {
-				c := lastWord[i]
+			for lastWordIndex := range len(lastWord) {
+				c := lastWord[lastWordIndex]
 				if c >= 'A' && c <= 'Z' {
 					hasLetter = true
 				} else if c >= 'a' && c <= 'z' {
@@ -649,7 +652,8 @@ func StripReleaseType(album *string) string {
 
 	for range 3 {
 		changed := false
-		for _, p := range patterns {
+		for patternIndex := range patterns {
+			p := patterns[patternIndex]
 			if p.MatchString(*album) {
 				*album = p.ReplaceAllLiteralString(*album, " ")
 				changed = true
@@ -730,8 +734,8 @@ func splitArtists(s string) []string {
 
 	var artists []string
 
-	for i := range parts {
-		p := strings.TrimSpace(parts[i])
+	for partIndex := range parts {
+		p := strings.TrimSpace(parts[partIndex])
 		if p != "" {
 			artists = append(artists, p)
 		}

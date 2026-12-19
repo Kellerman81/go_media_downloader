@@ -58,7 +58,9 @@ func TestProfileScore(t *testing.T) {
 		)
 	}
 
-	for _, want := range []string{"Romance", "Lacey Chabert", "Crown Media"} {
+	wants := []string{"Romance", "Lacey Chabert", "Crown Media"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !slices.Contains(romance.Reasons, want) {
 			t.Errorf("reasons %v lack %s", romance.Reasons, want)
 		}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -40,7 +41,7 @@ func albumByID(acc *userAccess, s string) *database.PictureAlbum {
 		return nil
 	}
 
-	a, err := database.GetPictureAlbum(uint(id))
+	a, err := database.GetPictureAlbum(new(uint(id)))
 	if err != nil || !albumVisible(acc, a) {
 		return nil
 	}
@@ -54,6 +55,7 @@ func albumQuery(acc *userAccess, a *database.PictureAlbum, lang string) photoQue
 
 	if a.Filter != "" {
 		v, _ := url.ParseQuery(a.Filter)
+
 		q = photoQueryOf(v)
 	} else {
 		q.AlbumID = a.ID
@@ -69,6 +71,7 @@ func albumQuery(acc *userAccess, a *database.PictureAlbum, lang string) photoQue
 func albumFilter(raw string) string {
 	v, _ := url.ParseQuery(raw)
 	q := photoQueryOf(v)
+
 	q.AlbumID, q.By = 0, ""
 
 	out := q.values()
@@ -81,7 +84,7 @@ func albumFilter(raw string) string {
 // account sees it, else its newest.
 func albumCover(acc *userAccess, a *database.PictureAlbum, q photoQuery) uint {
 	if a.CoverID > 0 {
-		if p, err := database.GetPicture(a.CoverID); err == nil && p.ID > 0 &&
+		if p, err := database.GetPicture(&a.CoverID); err == nil && p.ID > 0 &&
 			strings.EqualFold(p.MediaGroup, a.MediaGroup) && acc.allowsPicture(p) {
 			return p.ID
 		}
@@ -89,14 +92,18 @@ func albumCover(acc *userAccess, a *database.PictureAlbum, q photoQuery) uint {
 
 	where, args := q.where()
 
-	return database.Getdatarow[uint](false, "select p.id from pictures p where "+where+q.order()+" limit 1", args...)
+	return database.Getdatarow[uint](
+		false,
+		logger.JoinStrings("select p.id from pictures p where ", where, q.order(), " limit 1"),
+		args...)
 }
 
 // albumText checks an album's name and description.
 func albumText(name, description string) (string, string, bool) {
 	name, description = strings.TrimSpace(name), strings.TrimSpace(description)
 
-	return name, description, name != "" && utf8.RuneCountInString(name) <= 200 && utf8.RuneCountInString(description) <= 2000
+	return name, description, name != "" && utf8.RuneCountInString(name) <= 200 &&
+		utf8.RuneCountInString(description) <= 2000
 }
 
 // albumVisibility is the visibility of the form as the account may set it:
@@ -127,7 +134,10 @@ func HandlePhotoAlbumCreate(c *gin.Context) {
 
 	name, description, ok := albumText(c.PostForm("name"), c.PostForm("description"))
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": t("Give the album a name (at most 200 characters).")})
+		c.JSON(
+			http.StatusBadRequest,
+			gin.H{"error": t("Give the album a name (at most 200 characters).")},
+		)
 
 		return
 	}
@@ -156,9 +166,12 @@ func HandlePhotoAlbumCreate(c *gin.Context) {
 		return
 	}
 
-	database.AddPictureAlbumItems(id, ids)
+	database.AddPictureAlbumItems(&id, ids)
 
-	c.JSON(http.StatusOK, gin.H{"id": id, "name": name, "url": "/photos/album/" + strconv.FormatUint(uint64(id), 10)})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"id": id, "name": name, "url": logger.JoinStrings("/photos/album/", strconv.FormatUint(uint64(id), 10))},
+	)
 }
 
 // HandlePhotoAlbumEdit changes an album (/photos/album/:id, its owner
@@ -186,28 +199,39 @@ func HandlePhotoAlbumEdit(c *gin.Context) {
 	case "save":
 		name, description, ok := albumText(c.PostForm("name"), c.PostForm("description"))
 		if !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": t("Give the album a name (at most 200 characters).")})
+			c.JSON(
+				http.StatusBadRequest,
+				gin.H{"error": t("Give the album a name (at most 200 characters).")},
+			)
 
 			return
 		}
 
-		a.Name, a.Description, a.Visibility = name, description, albumVisibility(acc, c.PostForm("visibility"))
+		a.Name, a.Description, a.Visibility = name, description, albumVisibility(
+			acc,
+			c.PostForm("visibility"),
+		)
 		err = database.UpdatePictureAlbum(a)
+
 	case "delete":
-		err = database.DeletePictureAlbum(a.ID)
+		err = database.DeletePictureAlbum(&a.ID)
 	case "add", "remove":
 		ids := photoIDs(c)
 		if a.Filter != "" || len(ids) == 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": t("Pictures are added by hand only to albums of chosen pictures.")})
+			c.JSON(
+				http.StatusBadRequest,
+				gin.H{"error": t("Pictures are added by hand only to albums of chosen pictures.")},
+			)
 
 			return
 		}
 
 		if c.PostForm("action") == "add" {
-			database.AddPictureAlbumItems(a.ID, ids)
+			database.AddPictureAlbumItems(&a.ID, ids)
 		} else {
-			database.RemovePictureAlbumItems(a.ID, ids)
+			database.RemovePictureAlbumItems(&a.ID, ids)
 		}
+
 	case "cover":
 		ids := photoIDs(c)
 		if len(ids) != 1 {
@@ -218,6 +242,7 @@ func HandlePhotoAlbumEdit(c *gin.Context) {
 
 		a.CoverID = ids[0]
 		err = database.UpdatePictureAlbum(a)
+
 	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown action"})
 
@@ -242,7 +267,9 @@ func HandlePhotoAlbumList(c *gin.Context) {
 	out := make([]gin.H, 0)
 
 	if slices.Contains(photoGroups(acc), group) {
-		for _, a := range database.PictureAlbums(group, acc.Name, acc.Admin()) {
+		items := database.PictureAlbums(&group, &acc.Name, new(acc.Admin()))
+		for itemIndex := range items {
+			a := items[itemIndex]
 			if a.Filter == "" && albumEditable(acc, &a) {
 				out = append(out, gin.H{"id": a.ID, "name": a.Name, "mine": a.Username == acc.Name})
 			}
@@ -274,10 +301,13 @@ func PhotoAlbumsPage(c *gin.Context) {
 		group = groups[0]
 	}
 
-	var content gomponents.Node = html.Div(html.Class("alert alert-info"), gomponents.Text(t("No picture folders are set up.")))
+	content := html.Div(
+		html.Class("alert alert-info"),
+		gomponents.Text(t("No picture folders are set up.")),
+	)
 
 	if group != "" {
-		content = renderPhotoAlbums(acc, groups, group, requestLanguage(c))
+		content = renderPhotoAlbums(acc, groups, &group, requestLanguage(c))
 	}
 
 	renderPageIn(c, t("Photo albums"), false, html.Div(
@@ -286,29 +316,32 @@ func PhotoAlbumsPage(c *gin.Context) {
 		renderEnhancedPageHeader(
 			"fa-solid fa-layer-group",
 			t("Photo albums"),
-			t("Albums keep a filter of the Photos page (new pictures that match appear in them) or pictures you chose."),
+			t(
+				"Albums keep a filter of the Photos page (new pictures that match appear in them) or pictures you chose.",
+			),
 		),
 		content,
 		photoPageScript(c, acc, group),
 	))
 }
 
-func renderPhotoAlbums(acc *userAccess, groups []string, group, lang string) gomponents.Node {
+func renderPhotoAlbums(acc *userAccess, groups []string, group *string, lang string) gomponents.Node {
 	tabs := make([]pageTab, 0, len(groups))
-	for _, g := range groups {
+	for groupIndex := range groups {
+		g := groups[groupIndex]
 		tabs = append(tabs, pageTab{
 			icon:   "fa-layer-group",
 			label:  collectionDisplayName(config.GetSettingsPicture(g), g),
-			href:   "/photos/albums?group=" + url.QueryEscape(g),
-			active: g == group,
+			href:   logger.JoinStrings("/photos/albums?group=", url.QueryEscape(g)),
+			active: g == *group,
 		})
 	}
 
-	albums := database.PictureAlbums(group, acc.Name, acc.Admin())
+	albums := database.PictureAlbums(group, &acc.Name, new(acc.Admin()))
 	cards := make([]gomponents.Node, 0, len(albums))
 
-	for i := range albums {
-		a := &albums[i]
+	for albumIndex := range albums {
+		a := &albums[albumIndex]
 		q := albumQuery(acc, a, lang)
 		id := strconv.FormatUint(uint64(a.ID), 10)
 		cover := albumCover(acc, a, q)
@@ -320,26 +353,41 @@ func renderPhotoAlbums(acc *userAccess, groups []string, group, lang string) gom
 
 		cards = append(cards, html.A(
 			html.Class("card border-0 shadow-sm text-reset text-decoration-none ph-album-card"),
-			html.Href("/photos/album/"+id),
+			html.Href(logger.JoinStrings("/photos/album/", id)),
 			gomponents.If(cover > 0, html.Img(
 				html.Class("card-img-top"),
-				html.Src("/photos/thumb/"+strconv.FormatUint(uint64(cover), 10)),
+				html.Src(logger.JoinStrings("/photos/thumb/", strconv.FormatUint(uint64(cover), 10))),
 				html.Alt(""),
 				gomponents.Attr("loading", "lazy"),
 			)),
-			gomponents.If(cover == 0, html.Div(html.Class("card-img-top ph-album-empty"), html.I(html.Class("fa-solid fa-images")))),
+			gomponents.If(
+				cover == 0,
+				html.Div(
+					html.Class("card-img-top ph-album-empty"),
+					html.I(html.Class("fa-solid fa-images")),
+				),
+			),
 			html.Div(
 				html.Class("card-body p-2"),
 				html.Div(html.Class("fw-semibold text-truncate"), gomponents.Text(a.Name)),
 				html.Div(
 					html.Class("small text-muted"),
-					gomponents.Text(tf("%d pictures", photoCount(q))+" · "+kind),
+					gomponents.Text(logger.JoinStrings(tf("%d pictures", photoCount(q)), " · ", kind)),
 				),
 				html.Div(
 					html.Class("small text-muted text-truncate"),
-					gomponents.If(a.Visibility == database.AlbumPublic, html.I(html.Class("fa-solid fa-globe me-1"))),
-					gomponents.If(a.Visibility == database.AlbumGroup, html.I(html.Class("fa-solid fa-users me-1"))),
-					gomponents.If(a.Visibility == database.AlbumPrivate, html.I(html.Class("fa-solid fa-lock me-1"))),
+					gomponents.If(
+						a.Visibility == database.AlbumPublic,
+						html.I(html.Class("fa-solid fa-globe me-1")),
+					),
+					gomponents.If(
+						a.Visibility == database.AlbumGroup,
+						html.I(html.Class("fa-solid fa-users me-1")),
+					),
+					gomponents.If(
+						a.Visibility == database.AlbumPrivate,
+						html.I(html.Class("fa-solid fa-lock me-1")),
+					),
 					gomponents.Text(a.Username),
 				),
 			),
@@ -348,7 +396,9 @@ func renderPhotoAlbums(acc *userAccess, groups []string, group, lang string) gom
 
 	if len(cards) == 0 {
 		cards = append(cards, html.P(html.Class("text-muted"), gomponents.Text(
-			t("No albums yet. On the Photos page, Save as album keeps the filters you chose; Add to album… (a picture's menu or the selection) collects pictures by hand."),
+			t(
+				"No albums yet. On the Photos page, Save as album keeps the filters you chose; Add to album… (a picture's menu or the selection) collects pictures by hand.",
+			),
 		)))
 	}
 
@@ -357,7 +407,7 @@ func renderPhotoAlbums(acc *userAccess, groups []string, group, lang string) gom
 			html.Class("d-flex gap-2 mb-3"),
 			html.A(
 				html.Class("btn btn-sm btn-outline-secondary"),
-				html.Href("/photos?group="+url.QueryEscape(group)),
+				html.Href(logger.JoinStrings("/photos?group=", url.QueryEscape(*group))),
 				html.I(html.Class("fa-solid fa-images me-1")),
 				gomponents.Text(t("Photos")),
 			),
@@ -395,24 +445,27 @@ func PhotoAlbumPage(c *gin.Context) {
 	editable := albumEditable(acc, a)
 
 	// The album's filter as the form the share dialog shares ("view").
-	hidden := []gomponents.Node{html.Input(html.Type("hidden"), html.Name("group"), html.Value(a.MediaGroup))}
+	hidden := []gomponents.Node{
+		html.Input(html.Type("hidden"), html.Name("group"), html.Value(a.MediaGroup)),
+	}
 
-	for k, vs := range q.values() {
-		if k == "group" {
+	for valueKey, vs := range q.values() {
+		if valueKey == "group" {
 			continue
 		}
 
-		for _, v := range vs {
-			hidden = append(hidden, html.Input(html.Type("hidden"), html.Name(k), html.Value(v)))
+		for valueIndex := range vs {
+			v := vs[valueIndex]
+			hidden = append(hidden, html.Input(html.Type("hidden"), html.Name(valueKey), html.Value(v)))
 		}
 	}
 
 	button := func(icon, label, onclick, cls string) gomponents.Node {
 		return html.Button(
 			html.Type("button"),
-			html.Class("btn btn-sm "+cls),
+			html.Class(logger.JoinStrings("btn btn-sm ", cls)),
 			gomponents.Attr("onclick", onclick),
-			html.I(html.Class("fa-solid "+icon+" me-1")),
+			html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-1"))),
 			gomponents.Text(label),
 		)
 	}
@@ -422,14 +475,14 @@ func PhotoAlbumPage(c *gin.Context) {
 		kind = t("Filter: new pictures that match appear here")
 	}
 
-	state := "window.phAlbum = " + string(jsonValue(gin.H{
+	state := logger.JoinStrings("window.phAlbum = ", string(jsonValue(gin.H{
 		"id":          a.ID,
 		"name":        a.Name,
 		"description": a.Description,
 		"visibility":  a.Visibility,
 		"manual":      a.Filter == "",
 		"editable":    editable,
-	})) + "; window.phShareTitle = " + jsString(a.Name) + ";"
+	})), "; window.phShareTitle = ", jsString(a.Name), ";")
 
 	renderPageIn(c, a.Name, false, html.Div(
 		html.Class("config-section-enhanced"),
@@ -441,11 +494,14 @@ func PhotoAlbumPage(c *gin.Context) {
 				html.Class("card-body d-flex flex-wrap gap-2 align-items-center"),
 				html.A(
 					html.Class("btn btn-sm btn-outline-secondary"),
-					html.Href("/photos/albums?group="+url.QueryEscape(a.MediaGroup)),
+					html.Href(logger.JoinStrings("/photos/albums?group=", url.QueryEscape(a.MediaGroup))),
 					html.I(html.Class("fa-solid fa-arrow-left me-1")),
 					gomponents.Text(t("Albums")),
 				),
-				html.Span(html.Class("small text-muted"), gomponents.Text(a.Username+" · "+albumVisibilityLabel(a.Visibility)+" · "+kind)),
+				html.Span(
+					html.Class("small text-muted"),
+					gomponents.Text(logger.JoinStrings(a.Username, " · ", albumVisibilityLabel(a.Visibility), " · ", kind)),
+				),
 				html.Span(html.Class("flex-grow-1")),
 				gomponents.If(a.Visibility == database.AlbumPublic && photoPublicOn(), html.A(
 					html.Class("btn btn-sm btn-outline-secondary"),
@@ -454,9 +510,23 @@ func PhotoAlbumPage(c *gin.Context) {
 					html.I(html.Class("fa-solid fa-globe me-1")),
 					gomponents.Text(t("Public page")),
 				)),
-				gomponents.If(acc.Admin() || acc.CanShare(), button("fa-share-nodes", t("Share…"), "phShare(false)", "btn-outline-secondary")),
-				gomponents.If(editable, button("fa-pen", t("Edit…"), "phAlbumEdit()", "btn-outline-secondary")),
-				gomponents.If(editable, button("fa-trash", t("Delete"), "phAlbumDelete()", "btn-outline-danger")),
+				gomponents.If(
+					acc.Admin() || acc.CanShare(),
+					button(
+						"fa-share-nodes",
+						t("Share…"),
+						"phShare(false)",
+						"btn-outline-secondary",
+					),
+				),
+				gomponents.If(
+					editable,
+					button("fa-pen", t("Edit…"), "phAlbumEdit()", "btn-outline-secondary"),
+				),
+				gomponents.If(
+					editable,
+					button("fa-trash", t("Delete"), "phAlbumDelete()", "btn-outline-danger"),
+				),
 			),
 		),
 		html.Form(html.ID("phForm"), html.Class("d-none"), gomponents.Group(hidden)),

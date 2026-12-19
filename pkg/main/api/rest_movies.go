@@ -90,7 +90,7 @@ func apiMovieDelete(ctx *gin.Context) {
 
 	_, err := database.DeleteRow("dbmovies", "id=?", &id)
 	if err == nil {
-		database.DeleteMediaExtras("movie", id)
+		database.DeleteMediaExtras(new("movie"), id)
 	}
 
 	handleDBError(ctx, err, StrOK)
@@ -571,9 +571,9 @@ func apimoviesSearch(c *gin.Context) {
 			found = true
 
 			if err := worker.Dispatch(
-				"searchmovie_movies_"+media.Name+"_"+strconv.Itoa(
+				logger.JoinStrings("searchmovie_movies_", media.Name, "_", strconv.Itoa(
 					int(movie.ID),
-				),
+				)),
 				func(_ uint32, ctx context.Context) error {
 					searchvar := searcher.NewSearcher(media, nil, "", nil)
 
@@ -666,7 +666,7 @@ func apiMoviesRssSearchList(c *gin.Context) {
 
 			err := searchresults.SearchRSS(ctx, media, media.CfgQuality, false, false)
 			if err != nil {
-				str := "failed with " + err.Error()
+				str := logger.JoinStrings("failed with ", err.Error())
 				c.JSON(http.StatusNotFound, str)
 				searchresults.Close()
 
@@ -833,7 +833,7 @@ func apirefreshMovie(c *gin.Context) {
 	}
 
 	if err := worker.Dispatch(
-		"Refresh Single Movie_"+id,
+		logger.JoinStrings("Refresh Single Movie_", id),
 		func(_ uint32, _ context.Context) error {
 			return utils.RefreshMovie(cfgp, &id)
 		},

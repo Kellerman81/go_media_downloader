@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/utils"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
@@ -21,7 +22,7 @@ import (
 
 // wizardFolder is one folder entered on the Paths step.
 type wizardFolder struct {
-	group, kind, path string // kind: "library" or "import"
+	group, kind, path string // kind: "library", "import" or "picture" (only read)
 }
 
 // wizardCheckFolders checks the Paths step's folders before anything is
@@ -34,45 +35,47 @@ func wizardCheckFolders(folders []wizardFolder, create bool) []string {
 
 	var used []wizardFolder
 
-	for _, f := range folders {
+	for folderIndex := range folders {
+		f := folders[folderIndex]
 		if f.path == "" {
 			continue
 		}
 
-		label := f.group + " " + f.kind + " folder " + f.path
+		label := logger.JoinStrings(f.group, " ", f.kind, " folder ", f.path)
 
 		info, err := os.Stat(f.path)
 
 		switch {
 		case os.IsNotExist(err) && create:
 			if err := os.MkdirAll(f.path, 0o755); err != nil {
-				problems = append(problems, label+": can't be created ("+err.Error()+")")
+				problems = append(problems, logger.JoinStrings(label, ": can't be created (", err.Error(), ")"))
 				continue
 			}
 
 		case os.IsNotExist(err):
 			problems = append(
 				problems,
-				label+" doesn't exist (tick \"Create folders\" or create it)",
+				logger.JoinStrings(label, " doesn't exist (tick \"Create folders\" or create it)"),
 			)
 
 			continue
 
 		case err != nil:
-			problems = append(problems, label+": "+err.Error())
+			problems = append(problems, logger.JoinStrings(label, ": ", err.Error()))
 			continue
 
 		case !info.IsDir():
-			problems = append(problems, label+" is a file, not a folder")
+			problems = append(problems, logger.JoinStrings(label, " is a file, not a folder"))
 			continue
 		}
 
-		if !checkWritable(f.path) {
-			problems = append(problems, label+" is not writable for this app")
+		if f.kind != "picture" && !checkWritable(f.path) {
+			problems = append(problems, logger.JoinStrings(label, " is not writable for this app"))
 		}
 
 		clean := filepath.Clean(f.path)
-		for _, u := range used {
+		for usedIndex := range used {
+			u := used[usedIndex]
 			other := filepath.Clean(u.path)
 			switch {
 			case other == clean:
@@ -153,12 +156,12 @@ func wizardDirVerdict(clientDir, importDir string) (msg, level string) {
 
 	switch {
 	case c == i || wizardInside(c, i):
-		return "Matches the import folder " + importDir + ".", "success"
+		return logger.JoinStrings("Matches the import folder ", importDir, "."), "success"
 	case visible:
-		return "Downloads land in " + clientDir + ", but the group's import folder is " + importDir + ": the organizer won't find them. Set the client's category folder or the import path so they match.", "danger"
+		return logger.JoinStrings("Downloads land in ", clientDir, ", but the group's import folder is ", importDir, ": the organizer won't find them. Set the client's category folder or the import path so they match."), "danger"
 	}
 
-	return "The client names the folder " + clientDir + ", which this app can't see. That's fine when it is the same folder as " + importDir + " mounted under another path (separate containers); otherwise downloads are never organized.", "warning"
+	return logger.JoinStrings("The client names the folder ", clientDir, ", which this app can't see. That's fine when it is the same folder as ", importDir, " mounted under another path (separate containers); otherwise downloads are never organized."), "warning"
 }
 
 // HandleWizardCheckDownloadFolders asks the download client where each
@@ -176,9 +179,9 @@ func HandleWizardCheckDownloadFolders(c *gin.Context) {
 		c.String(
 			http.StatusOK,
 			renderAlert(
-				"No download client was set up in this run (step "+fmt.Sprint(
+				logger.JoinStrings("No download client was set up in this run (step ", fmt.Sprint(
 					wizStepDownloader,
-				)+").",
+				), ")."),
 				"warning",
 			),
 		)
@@ -191,9 +194,15 @@ func HandleWizardCheckDownloadFolders(c *gin.Context) {
 
 	rows := make([]gomponents.Node, 0, len(wizardMediaGroupDefs))
 
-	for _, d := range wizardEnabledGroups(state) {
+	items := wizardEnabledGroups(state)
+	for itemIndex := range items {
+		d := items[itemIndex]
+		if d.picture() {
+			continue // nothing is downloaded
+		}
+
 		g := state.Groups[d.key]
-		category := strings.TrimSpace(c.PostForm("wizard_rec_" + d.key + "_dlcat"))
+		category := strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_rec_", d.key, "_dlcat")))
 
 		importDir := ""
 		if p := config.GetSettingsPath(g.ImportPath); p != nil {
@@ -217,7 +226,7 @@ func HandleWizardCheckDownloadFolders(c *gin.Context) {
 		rows = append(rows, html.Tr(
 			html.Td(
 				html.Strong(gomponents.Text(g.Name)),
-				html.Div(html.Class("small text-muted"), gomponents.Text("category: "+category)),
+				html.Div(html.Class("small text-muted"), gomponents.Text(logger.JoinStrings("category: ", category))),
 			),
 			html.Td(result),
 		))
@@ -230,7 +239,7 @@ func HandleWizardCheckDownloadFolders(c *gin.Context) {
 			html.THead(
 				html.Tr(
 					html.Th(gomponents.Text("Group")),
-					html.Th(gomponents.Text("Where "+dl.Name+" puts finished downloads")),
+					html.Th(gomponents.Text(logger.JoinStrings("Where ", dl.Name, " puts finished downloads"))),
 				),
 			),
 			html.TBody(gomponents.Group(rows)),
@@ -260,7 +269,7 @@ func HandleWizardRunJob(c *gin.Context) {
 		c.String(
 			http.StatusOK,
 			renderComponentToString(
-				html.Span(html.Class("small text-"+level), gomponents.Text(msg)),
+				html.Span(html.Class(logger.JoinStrings("small text-", level)), gomponents.Text(msg)),
 			),
 		)
 	}
@@ -271,19 +280,42 @@ func HandleWizardRunJob(c *gin.Context) {
 		return
 	}
 
-	cfgp := config.GetSettingsMedia(cfgName)
-	if cfgp == nil || !slices.Contains(jobTypesFor(cfgp), job) {
-		status("Unknown job "+job+" for "+cfgName, "warning")
+	// The photo and game scans cover all their groups.
+	if scan, ok := map[string][2]string{
+		"photoscan": {"Scan Photos", photoScanJob},
+		"gamescan":  {"Scan Games", gameScanJob},
+	}[job]; ok {
+		fn := config.GetSettingsGeneral().Jobs[scan[1]]
+		if fn == nil {
+			status(logger.JoinStrings("Unknown job ", job), "warning")
+
+			return
+		}
+
+		if err := worker.Dispatch(scan[0], fn, worker.QueueData); err != nil {
+			status(logger.JoinStrings("Failed to start: ", err.Error()), "danger")
+
+			return
+		}
+
+		status("✓ Started (Management → Queue)", "success")
 
 		return
 	}
 
-	err := worker.Dispatch(job+"_"+cfgName, func(key uint32, ctx context.Context) error {
+	cfgp := config.GetSettingsMedia(cfgName)
+	if cfgp == nil || !slices.Contains(jobTypesFor(cfgp), job) {
+		status(logger.JoinStrings("Unknown job ", job, " for ", cfgName), "warning")
+
+		return
+	}
+
+	err := worker.Dispatch(logger.JoinStrings(job, "_", cfgName), func(key uint32, ctx context.Context) error {
 		// force: an explicit click runs even while the scheduler is off.
 		return utils.SingleJobs(ctx, job, cfgName, "", true, key)
 	}, "Data")
 	if err != nil {
-		status("Failed to start: "+err.Error(), "danger")
+		status(logger.JoinStrings("Failed to start: ", err.Error()), "danger")
 
 		return
 	}
@@ -320,8 +352,25 @@ func renderWizardNextSteps(state wizardState, csrfToken string) gomponents.Node 
 
 	video := false
 
-	for _, d := range wizardEnabledGroups(state) {
+	items := wizardEnabledGroups(state)
+	for itemIndex := range items {
+		d := items[itemIndex]
 		cfgName := wizardMediaConfigName(d, state.Groups[d.key].Name)
+
+		if !d.searches() {
+			job, hint, page, open := "photoscan", "Reads the pictures of the picture folders: dates, places, thumbnails", "/photos", "Open Photos"
+			if d.game() {
+				job, hint, page, open = "gamescan", "Reads the games of the game folders", "/games", "Open Games"
+			}
+
+			rows = append(rows, html.Li(html.Class("list-group-item"),
+				html.Div(html.Class("fw-semibold mb-1"), gomponents.Text(state.Groups[d.key].Name)),
+				button("Scan now", job, cfgName, hint),
+				html.A(html.Class("btn btn-sm btn-outline-secondary mb-2"), html.Href(page),
+					gomponents.Text(open))))
+
+			continue
+		}
 
 		cfgp := config.GetSettingsMedia(cfgName)
 		if cfgp == nil {
@@ -333,7 +382,9 @@ func renderWizardNextSteps(state wizardState, csrfToken string) gomponents.Node 
 		jobs := jobTypesFor(cfgp)
 
 		buttons := make([]gomponents.Node, 0, len(wizardFinishJobs))
-		for _, j := range wizardFinishJobs {
+		values := wizardFinishJobs
+		for valueIndex := range values {
+			j := values[valueIndex]
 			if slices.Contains(jobs, j.job) {
 				buttons = append(buttons, button(j.label, j.job, cfgName, j.hint))
 			}
@@ -369,5 +420,8 @@ func renderWizardNextSteps(state wizardState, csrfToken string) gomponents.Node 
 
 // wizardMediaConfigName is the internal name of a group (movie_EN, ...).
 func wizardMediaConfigName(d wizardMediaGroupDef, name string) string {
-	return map[string]string{"movies": "movie_", "series": "serie_", "music": "music_", "audiobooks": "audiobook_", "books": "book_", "comics": "comic_"}[d.key] + name
+	return logger.JoinStrings(map[string]string{
+		"movies": "movie_", "series": "serie_", "music": "music_", "audiobooks": "audiobook_",
+		"books": "book_", "comics": "comic_", "pictures": config.PicturePrefix, "games": config.GamePrefix,
+	}[d.key], name)
 }

@@ -167,7 +167,8 @@ func TestInstallJellyfinWeb(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if v := jfWebVersion(); v != "12.4" || !jfWebReady() || filepath.Base(jfWebDir()) != "jellyfin-web-12.4" {
+	if v := jfWebVersion(); v != "12.4" || !jfWebReady() ||
+		filepath.Base(jfWebDir()) != "jellyfin-web-12.4" {
 		t.Fatalf("after the update: %s %s", v, jfWebDir())
 	}
 

@@ -86,7 +86,9 @@ func pickTranslations(response *tmdbTranslations) []apiexternal_v2.Translation {
 		"ar": "SA",
 	}
 
-	for _, t := range response.Translations {
+	items := response.Translations
+	for itemIndex := range items {
+		t := items[itemIndex]
 		lang := strings.ToLower(t.Language)
 		if lang == "" {
 			continue
@@ -125,7 +127,8 @@ func pickTranslations(response *tmdbTranslations) []apiexternal_v2.Translation {
 	}
 
 	out := make([]apiexternal_v2.Translation, 0, len(order))
-	for _, l := range order {
+	for orderIndex := range order {
+		l := order[orderIndex]
 		out = append(out, byLang[l].tr)
 	}
 

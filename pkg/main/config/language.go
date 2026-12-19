@@ -309,10 +309,11 @@ func MetadataLanguages(isType uint) []string {
 func normalizeMetadataLanguages(cfg *MainConfig) bool {
 	changed := false
 
-	for _, groups := range [][]MediaTypeConfig{cfg.Media.Movies, cfg.Media.Series, cfg.Media.Books, cfg.Media.AudioBooks, cfg.Media.Music, cfg.Media.Comics} {
-		for i := range groups {
-			if l := LanguageCode(groups[i].MetadataLanguage); l != groups[i].MetadataLanguage {
-				groups[i].MetadataLanguage = l
+	groupsList := [][]MediaTypeConfig{cfg.Media.Movies, cfg.Media.Series, cfg.Media.Books, cfg.Media.AudioBooks, cfg.Media.Music, cfg.Media.Comics}
+	for groupsIndex := range groupsList {
+		for groupIndex := range groupsList[groupsIndex] {
+			if l := LanguageCode(groupsList[groupsIndex][groupIndex].MetadataLanguage); l != groupsList[groupsIndex][groupIndex].MetadataLanguage {
+				groupsList[groupsIndex][groupIndex].MetadataLanguage = l
 				changed = true
 			}
 		}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -22,11 +23,11 @@ func haveLists(c *gin.Context, kind string) []string {
 	acc := accessOf(c)
 
 	if name := strings.TrimSpace(c.PostForm("have_list")); name != "" {
-		cfgp, listid := findCfgpAndListID(name, kind+"_", mediaEntriesForKind(kind))
+		cfgp, listid := findCfgpAndListID(name, logger.JoinStrings(kind, "_"), mediaEntriesForKind(kind))
 		if cfgp != nil && listid >= 0 && acc.wholeGroup(cfgp.NamePrefix) {
 			lists := make([]string, len(cfgp.Lists))
-			for i := range cfgp.Lists {
-				lists[i] = cfgp.Lists[i].Name
+			for listIndex := range cfgp.Lists {
+				lists[listIndex] = cfgp.Lists[listIndex].Name
 			}
 
 			return lists
@@ -35,13 +36,15 @@ func haveLists(c *gin.Context, kind string) []string {
 
 	var lists []string
 
-	for _, media := range mediaEntriesForKind(kind) {
-		if !acc.wholeGroup(kind + "_" + media.Name) {
+	medias := mediaEntriesForKind(kind)
+	for mediaIndex := range medias {
+		media := medias[mediaIndex]
+		if !acc.wholeGroup(logger.JoinStrings(kind, "_", media.Name)) {
 			continue
 		}
 
-		for i := range media.Lists {
-			lists = append(lists, media.Lists[i].Name)
+		for listIndex2 := range media.Lists {
+			lists = append(lists, media.Lists[listIndex2].Name)
 		}
 	}
 
@@ -56,13 +59,20 @@ func haveIn(lists []string, from, cond string, args ...any) bool {
 	}
 
 	in := make([]any, len(lists))
-	for i := range lists {
-		in[i] = &lists[i]
+	for listIndex := range lists {
+		in[listIndex] = &lists[listIndex]
 	}
 
 	return database.Getdatarow[bool](false,
-		"SELECT EXISTS(SELECT 1 FROM "+from+" WHERE ("+cond+") AND e.listname COLLATE NOCASE IN (?"+
-			strings.Repeat(", ?", len(lists)-1)+"))",
+		logger.JoinStrings(
+			"SELECT EXISTS(SELECT 1 FROM ",
+			from,
+			" WHERE (",
+			cond,
+			") AND e.listname COLLATE NOCASE IN (?",
+			strings.Repeat(", ?", len(lists)-1),
+			"))",
+		),
 		append(args, in...)...)
 }
 
@@ -111,7 +121,13 @@ func haveSeries(lists []string, s *apiexternal_v2.SeriesSearchResult) bool {
 // as long as it does not identify a different work at the same provider.
 func bookResultMatch(b *apiexternal_v2.BookSearchResult) (string, []any) {
 	ids := bookIDsFromSearch(*b)
-	args := append(ids.matchArgs(), strings.TrimSpace(b.Title), firstBookAuthor(b.Authors), b.PublishYear)
+	args := append(
+		ids.matchArgs(),
+		strings.TrimSpace(b.Title),
+		firstBookAuthor(b.Authors),
+		b.PublishYear,
+	)
+
 	return bookIdentifierMatch + ` OR (?6 <> '' AND ?7 <> '' AND d.title = ?6 COLLATE NOCASE
 		AND (?8 = 0 OR COALESCE(d.year, 0) = 0 OR d.year = ?8)
 		AND (?1 = '' OR COALESCE(d.openlibrary_id, '') = '')
@@ -127,8 +143,13 @@ func haveBook(lists []string, b *apiexternal_v2.BookSearchResult) bool {
 
 func storedBook(b *apiexternal_v2.BookSearchResult) uint {
 	cond, args := bookResultMatch(b)
-	return database.Getdatarow[uint](false, "SELECT d.id FROM dbbooks d WHERE "+cond+
-		" ORDER BY CASE WHEN ("+bookIdentifierMatch+") THEN 0 ELSE 1 END, d.id LIMIT 1", args...)
+	return database.Getdatarow[uint](false, logger.JoinStrings(
+		"SELECT d.id FROM dbbooks d WHERE ",
+		cond,
+		" ORDER BY CASE WHEN (",
+		bookIdentifierMatch,
+		") THEN 0 ELSE 1 END, d.id LIMIT 1",
+	), args...)
 }
 
 func haveAudiobook(lists []string, a *apiexternal_v2.AudiobookSearchResult) bool {
@@ -175,7 +196,9 @@ func metaAddButton(have bool, class string, nodes ...gomponents.Node) gomponents
 	if have {
 		var keep []string
 
-		for _, c := range strings.Fields(class) {
+		items := strings.Fields(class)
+		for itemIndex := range items {
+			c := items[itemIndex]
 			if !strings.HasPrefix(c, "add-") && c != "btn-success" {
 				keep = append(keep, c)
 			}
@@ -183,7 +206,7 @@ func metaAddButton(have bool, class string, nodes ...gomponents.Node) gomponents
 
 		return html.Button(
 			html.Type("button"),
-			html.Class(strings.Join(keep, " ")+" btn-outline-secondary"),
+			html.Class(logger.JoinStrings(logger.JoinStringsSep(keep, " "), " btn-outline-secondary")),
 			html.Disabled(),
 			html.Title(t("Already in a list of this media group")),
 			html.I(

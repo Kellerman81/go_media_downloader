@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
 )
 
@@ -16,9 +17,13 @@ type nzbGetHistoryItem struct {
 	Status string `json:"Status"` // "SUCCESS/ALL", "FAILURE/PAR", "DELETED/MANUAL", ...
 }
 
-// historyState maps an NZBGet history status. WARNING means finished with a
-// script or health warning; DELETED counts as failed, as in Sonarr.
+// historyState maps an NZBGet history status. A skipped URL never became an
+// NZB download. Other warnings indicate a finished download with issues.
 func historyState(status string) string {
+	if status == "WARNING/SKIPPED" {
+		return apiexternal_v2.DownloadFailed
+	}
+
 	kind, _, _ := strings.Cut(status, "/")
 	switch kind {
 	case "SUCCESS", "WARNING":
@@ -68,10 +73,12 @@ func (p *Provider) DownloadStates(
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(queue)+len(history))
 
-	for _, h := range history {
+	items := history
+	for itemIndex := range items {
+		h := items[itemIndex]
 		s := apiexternal_v2.DownloadState{Name: h.Name, State: historyState(h.Status)}
 		if s.State == apiexternal_v2.DownloadFailed {
-			s.Message = "NZBGet: " + h.Status
+			s.Message = logger.JoinStrings("NZBGet: ", h.Status)
 		} else {
 			s.Progress = 100
 		}
@@ -79,7 +86,9 @@ func (p *Provider) DownloadStates(
 		out[strconv.Itoa(h.NZBID)] = s
 	}
 
-	for _, q := range queue {
+	values := queue
+	for valueIndex := range values {
+		q := values[valueIndex]
 		var progress float64
 		if q.FileSizeMB > 0 {
 			progress = float64(q.FileSizeMB-q.RemainingSizeMB) / float64(q.FileSizeMB) * 100
@@ -98,7 +107,7 @@ func (p *Provider) DownloadStates(
 func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData bool) error {
 	nzbID, err := strconv.Atoi(id)
 	if err != nil {
-		return errors.New("nzbget: invalid NZBID " + id)
+		return errors.New(logger.JoinStrings("nzbget: invalid NZBID ", id))
 	}
 
 	queueAction, historyAction := "GroupDelete", "HistoryDelete"

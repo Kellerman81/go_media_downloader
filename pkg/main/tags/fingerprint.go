@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"strings"
+
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -109,7 +109,7 @@ func IdentifyTrack(
 
 	artist := best.ArtistName
 	if artist == "" && len(best.Artists) > 0 {
-		artist = strings.Join(best.Artists, ", ")
+		artist = logger.JoinStringsSep(best.Artists, ", ")
 	}
 
 	return &IdentificationResult{
@@ -134,9 +134,9 @@ const acoustIDMinScore = 0.5
 func bestAcoustIDMatch(matches []apiexternal_v2.RecordingMatch) *apiexternal_v2.RecordingMatch {
 	var best *apiexternal_v2.RecordingMatch
 
-	for i := range matches {
-		if matches[i].Score >= acoustIDMinScore && (best == nil || matches[i].Score > best.Score) {
-			best = &matches[i]
+	for matchIndex := range matches {
+		if matches[matchIndex].Score >= acoustIDMinScore && (best == nil || matches[matchIndex].Score > best.Score) {
+			best = &matches[matchIndex]
 		}
 	}
 
@@ -166,8 +166,8 @@ func FingerprintReleaseIDs(ctx context.Context, audioPath string) ([]string, err
 	seen := make(map[string]struct{}, len(matches))
 	releaseIDs := make([]string, 0, len(matches))
 
-	for i := range matches {
-		id := matches[i].ReleaseID
+	for matchIndex := range matches {
+		id := matches[matchIndex].ReleaseID
 		if id == "" {
 			continue
 		}

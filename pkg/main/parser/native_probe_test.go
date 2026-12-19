@@ -22,8 +22,8 @@ func dumpStreams(t *testing.T, r *ffProbeJSON) {
 	t.Helper()
 	t.Logf("duration=%q", r.Format.Duration)
 
-	for i := range r.Streams {
-		s := &r.Streams[i]
+	for streamIndex := range r.Streams {
+		s := &r.Streams[streamIndex]
 		t.Logf("  %-5s codec=%-12s %dx%d ch=%d rate=%s lang=%q",
 			s.CodecType, s.CodecName, s.Width, s.Height, s.Channels, s.SampleRate, s.language())
 	}
@@ -34,9 +34,9 @@ func wantVideo(t *testing.T, r *ffProbeJSON, codec string, w, h int, dur float64
 
 	var v *ffProbeStream
 
-	for i := range r.Streams {
-		if r.Streams[i].CodecType == "video" {
-			v = &r.Streams[i]
+	for streamIndex := range r.Streams {
+		if r.Streams[streamIndex].CodecType == "video" {
+			v = &r.Streams[streamIndex]
 			break
 		}
 	}
@@ -105,9 +105,9 @@ func TestNativeProbeMKV(t *testing.T) {
 	// Audio stream present with codec + channels.
 	var a *ffProbeStream
 
-	for i := range r.Streams {
-		if r.Streams[i].CodecType == "audio" {
-			a = &r.Streams[i]
+	for streamIndex := range r.Streams {
+		if r.Streams[streamIndex].CodecType == "audio" {
+			a = &r.Streams[streamIndex]
 			break
 		}
 	}
@@ -146,8 +146,8 @@ func le32(v uint32) []byte { return binary.LittleEndian.AppendUint32(nil, v) }
 
 func cat(parts ...[]byte) []byte {
 	var out []byte
-	for _, p := range parts {
-		out = append(out, p...)
+	for pIndex := range parts {
+		out = append(out, parts[pIndex]...)
 	}
 
 	return out
@@ -324,12 +324,12 @@ func writeSample(t *testing.T, name string, data []byte) string {
 }
 
 func streamsByType(r *ffProbeJSON) (video, audio *ffProbeStream) {
-	for i := range r.Streams {
-		switch r.Streams[i].CodecType {
+	for streamIndex := range r.Streams {
+		switch r.Streams[streamIndex].CodecType {
 		case "video":
-			video = &r.Streams[i]
+			video = &r.Streams[streamIndex]
 		case "audio":
-			audio = &r.Streams[i]
+			audio = &r.Streams[streamIndex]
 		}
 	}
 
@@ -513,14 +513,15 @@ func TestMP4Boxes(t *testing.T) {
 	}
 
 	// Sizes pointing past the end stop the walk instead of panicking.
-	for _, bad := range [][]byte{
+	badList := [][]byte{
 		cat(be32(100), []byte("trak")),
 		cat(be32(4), []byte("trak")),
 		cat(be32(1), []byte("wide"), binary.BigEndian.AppendUint64(nil, 99)),
 		cat(be32(1), []byte("wide")),
-	} {
-		if boxes := mp4Boxes(bad); len(boxes) != 0 {
-			t.Errorf("mp4Boxes(%x) = %+v, want none", bad, boxes)
+	}
+	for badIndex := range badList {
+		if boxes := mp4Boxes(badList[badIndex]); len(boxes) != 0 {
+			t.Errorf("mp4Boxes(%x) = %+v, want none", badList[badIndex], boxes)
 		}
 	}
 }
@@ -536,9 +537,10 @@ func TestParseMvhd(t *testing.T) {
 		t.Errorf("v1 = %d, %d", ts, d)
 	}
 
-	for _, short := range [][]byte{nil, {0}, {1, 0, 0}} {
-		if ts, d := parseMvhd(short); ts != 0 || d != 0 {
-			t.Errorf("parseMvhd(%x) = %d, %d", short, ts, d)
+	shortList := [][]byte{nil, {0}, {1, 0, 0}}
+	for shortIndex := range shortList {
+		if ts, d := parseMvhd(shortList[shortIndex]); ts != 0 || d != 0 {
+			t.Errorf("parseMvhd(%x) = %d, %d", shortList[shortIndex], ts, d)
 		}
 	}
 }
@@ -581,7 +583,8 @@ func TestEbmlVints(t *testing.T) {
 		{nil, 0, 0},
 	}
 
-	for _, tt := range ids {
+	for idIndex := range ids {
+		tt := ids[idIndex]
 		if id, n := readEbmlID(tt.in); id != tt.id || n != tt.size {
 			t.Errorf("readEbmlID(%x) = %x, %d, want %x, %d", tt.in, id, n, tt.id, tt.size)
 		}
@@ -599,7 +602,8 @@ func TestEbmlVints(t *testing.T) {
 		{[]byte{0x40}, 0, 0},
 	}
 
-	for _, tt := range sizes {
+	for sizeIndex := range sizes {
+		tt := sizes[sizeIndex]
 		if v, n := readEbmlSize(tt.in); v != tt.v || n != tt.size {
 			t.Errorf("readEbmlSize(%x) = %d, %d, want %d, %d", tt.in, v, n, tt.v, tt.size)
 		}
@@ -719,7 +723,7 @@ func TestCodecMaps(t *testing.T) {
 }
 
 func TestMP4AudioSampleEntry(t *testing.T) {
-	for _, tt := range []struct {
+	tts := []struct {
 		name       string
 		objectType byte
 		config     []byte
@@ -729,7 +733,9 @@ func TestMP4AudioSampleEntry(t *testing.T) {
 		{"MP3", 0x6b, nil, "mp3"},
 		{"unknown MPEG-4 audio", 0x40, []byte{5, 2, 0xf8, 0}, ""},
 		{"truncated config", 0x40, []byte{5, 2, 0x11}, ""},
-	} {
+	}
+	for testCaseIndex := range tts {
+		tt := tts[testCaseIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			decoder := cat([]byte{tt.objectType}, make([]byte, 12), tt.config)
 			es := cat([]byte{0, 2, 0, 4, 0x80, byte(len(decoder))}, decoder)
@@ -764,7 +770,8 @@ func TestHasUsableVideo(t *testing.T) {
 		{[]ffProbeStream{{CodecType: "Video", CodecName: "h264", Height: 720}}, true},
 	}
 
-	for _, tt := range cases {
+	for testCaseIndex := range cases {
+		tt := cases[testCaseIndex]
 		if got := hasUsableVideo(tt.streams); got != tt.want {
 			t.Errorf("hasUsableVideo(%+v) = %t, want %t", tt.streams, got, tt.want)
 		}

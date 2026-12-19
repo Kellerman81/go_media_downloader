@@ -153,24 +153,27 @@ func TestRunConsistencyCheck(t *testing.T) {
 		t.Fatalf("%d checks, want %d", len(checks), len(want))
 	}
 
-	for _, repair := range []bool{false, true} {
-		for _, c := range checks {
-			res, err := RunConsistencyCheck(c.Key, repair, 5, nil)
+	repairList := []bool{false, true}
+	for repairIndex := range repairList {
+		for checkIndex2 := range checks {
+			c := checks[checkIndex2]
+			res, err := RunConsistencyCheck(c.Key, repairList[repairIndex], 5, nil)
 			if err != nil {
-				t.Fatalf("%s repair=%v: %v", c.Key, repair, err)
+				t.Fatalf("%s repair=%v: %v", c.Key, repairList[repairIndex], err)
 			}
 
 			if !maps.Equal(res.Counts, want[c.Key]) {
-				t.Errorf("%s repair=%v: counts %v, want %v", c.Key, repair, res.Counts, want[c.Key])
+				t.Errorf("%s repair=%v: counts %v, want %v", c.Key, repairList[repairIndex], res.Counts, want[c.Key])
 			}
 
-			if !repair && res.Total() > 0 && len(res.Samples) == 0 {
+			if !repairList[repairIndex] && res.Total() > 0 && len(res.Samples) == 0 {
 				t.Errorf("%s: no samples", c.Key)
 			}
 		}
 	}
 
-	for _, c := range checks {
+	for checkIndex := range checks {
+		c := checks[checkIndex]
 		if res, err := RunConsistencyCheck(c.Key, false, 5, nil); err != nil || res.Total() != 0 {
 			t.Errorf("%s after repair: %v, %v", c.Key, res.Counts, err)
 		}

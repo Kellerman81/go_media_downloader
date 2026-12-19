@@ -114,12 +114,12 @@ func (d *feedResults) getirc(
 
 	re, err := regexp.Compile(cl.IRCAnnounceRegex)
 	if err != nil {
-		return errors.New("invalid irc_announce_regex: " + err.Error())
+		return errors.New(logger.JoinStrings("invalid irc_announce_regex: ", err.Error()))
 	}
 
 	// Keyed per media config: same-named lists in different configs must not
 	// share (and drain) one session's buffer.
-	key := cfgp.NamePrefix + "\x00" + cfglist.Name
+	key := logger.JoinStrings(cfgp.NamePrefix, "\x00", cfglist.Name)
 	session, created := ensureIRCSession(key, cfglist.Name, cl)
 
 	// On the very first run the connection was just opened, so give it a brief
@@ -152,8 +152,8 @@ func (d *feedResults) getirc(
 	}()
 
 	seen := make(map[string]struct{}, len(lines))
-	for idx := range lines {
-		m := namedSubmatches(re, lines[idx])
+	for lineIndex := range lines {
+		m := namedSubmatches(re, lines[lineIndex])
 		if len(m) == 0 {
 			continue
 		}
@@ -256,7 +256,7 @@ func (d *feedResults) addIRCMatch(
 
 	case config.MediaTypeMusic:
 		artist := strings.TrimSpace(m["artist"])
-		if title == "" || seenAdd(seen, artist+"\x00"+title) {
+		if title == "" || seenAdd(seen, logger.JoinStrings(artist, "\x00", title)) {
 			return
 		}
 
@@ -270,7 +270,7 @@ func (d *feedResults) addIRCMatch(
 
 	case config.MediaTypeAudiobook:
 		author := strings.TrimSpace(m["author"])
-		if title == "" || seenAdd(seen, author+"\x00"+title) {
+		if title == "" || seenAdd(seen, logger.JoinStrings(author, "\x00", title)) {
 			return
 		}
 
@@ -285,7 +285,7 @@ func (d *feedResults) addIRCMatch(
 
 	case config.MediaTypeBook:
 		author := strings.TrimSpace(m["author"])
-		if title == "" || seenAdd(seen, author+"\x00"+title) {
+		if title == "" || seenAdd(seen, logger.JoinStrings(author, "\x00", title)) {
 			return
 		}
 
@@ -345,8 +345,8 @@ func resolveSeriesTvdb(name string, year int) int {
 	}
 
 	best := 0
-	for i := range res {
-		r := &res[i]
+	for reIndex := range res {
+		r := &res[reIndex]
 		if !strings.EqualFold(r.Name, name) && !strings.EqualFold(r.OriginalName, name) {
 			continue
 		}
@@ -375,7 +375,7 @@ func normaliseImdbID(raw string) string {
 	}
 
 	if !strings.HasPrefix(id, "tt") {
-		id = "tt" + id
+		id = logger.JoinStrings("tt", id)
 	}
 
 	return id
@@ -392,9 +392,9 @@ func namedSubmatches(re *regexp.Regexp, s string) map[string]string {
 	names := re.SubexpNames()
 
 	out := make(map[string]string, len(names))
-	for i, name := range names {
-		if name != "" && i < len(match) {
-			out[name] = match[i]
+	for nameIndex := range names {
+		if names[nameIndex] != "" && nameIndex < len(match) {
+			out[names[nameIndex]] = match[nameIndex]
 		}
 	}
 
@@ -438,14 +438,14 @@ func ensureIRCSession(key, listName string, cl *config.ListsConfig) (*ircSession
 // ircFingerprint captures the connection-relevant settings so a changed config
 // restarts the session.
 func ircFingerprint(cl *config.ListsConfig) string {
-	return strings.Join([]string{
+	return logger.JoinStringsSep([]string{
 		cl.IRCServer,
 		strconv.FormatBool(cl.IRCUseTLS),
 		cl.IRCNick,
 		cl.IRCNickServPassword,
 		cl.IRCInviteCommand,
-		strings.Join(cl.IRCChannels, ","),
-		strings.Join(cl.IRCAnnounceNicks, ","),
+		logger.JoinStringsSep(cl.IRCChannels, ","),
+		logger.JoinStringsSep(cl.IRCAnnounceNicks, ","),
 	}, "\x00")
 }
 
@@ -541,7 +541,7 @@ func (s *ircSession) connectAndListen(ctx context.Context, cl *config.ListsConfi
 	reader := bufio.NewReader(conn)
 
 	send := func(msg string) error {
-		if _, werr := writer.WriteString(msg + "\r\n"); werr != nil {
+		if _, werr := writer.WriteString(logger.JoinStrings(msg, "\r\n")); werr != nil {
 			return werr
 		}
 
@@ -608,7 +608,7 @@ func (s *ircSession) connectAndListen(ctx context.Context, cl *config.ListsConfi
 
 		line, rerr := reader.ReadString('\n')
 		if rerr != nil {
-			pending += line
+			pending = logger.JoinStrings(pending, line)
 
 			if isTimeout(rerr) && ctx.Err() == nil && !identifyBy.IsZero() &&
 				!time.Now().Before(identifyBy) {
@@ -641,7 +641,7 @@ func (s *ircSession) connectAndListen(ctx context.Context, cl *config.ListsConfi
 		}
 
 		idleReads = 0
-		line = strings.TrimRight(pending+line, "\r\n")
+		line = strings.TrimRight(logger.JoinStrings(pending, line), "\r\n")
 		pending = ""
 
 		if line == "" {
@@ -649,7 +649,7 @@ func (s *ircSession) connectAndListen(ctx context.Context, cl *config.ListsConfi
 		}
 
 		if cmd, arg, ok := ircPing(line); ok {
-			_ = send("PONG :" + cmd + arg)
+			_ = send(logger.JoinStrings("PONG :", cmd, arg))
 			continue
 		}
 
@@ -668,7 +668,7 @@ func (s *ircSession) connectAndListen(ctx context.Context, cl *config.ListsConfi
 		if !joined {
 			if ircIsWelcome(line) {
 				if cl.IRCNickServPassword != "" {
-					_ = send("PRIVMSG NickServ :IDENTIFY " + cl.IRCNickServPassword)
+					_ = send(logger.JoinStrings("PRIVMSG NickServ :IDENTIFY ", cl.IRCNickServPassword))
 					identifyBy = time.Now().Add(ircIdentifyTimeout)
 				} else {
 					s.joinChannels(send, cl)
@@ -686,9 +686,9 @@ func (s *ircSession) connectAndListen(ctx context.Context, cl *config.ListsConfi
 
 				nickRetries++
 
-				nick += "_"
+				nick = logger.JoinStrings(nick, "_")
 
-				if err := send("NICK " + nick); err != nil {
+				if err := send(logger.JoinStrings("NICK ", nick)); err != nil {
 					return err
 				}
 
@@ -727,8 +727,8 @@ func (*ircSession) joinChannels(send func(string) error, cl *config.ListsConfig)
 		_ = send(cl.IRCInviteCommand)
 	}
 
-	for i := range cl.IRCChannels {
-		_ = send("JOIN " + cl.IRCChannels[i])
+	for ircChannelIndex := range cl.IRCChannels {
+		_ = send(logger.JoinStrings("JOIN ", cl.IRCChannels[ircChannelIndex]))
 	}
 }
 
@@ -779,7 +779,8 @@ func (s *ircSession) requeue(lines []string, failed bool) {
 	merged := make([]string, 0, len(lines)+len(s.buffer))
 	dropped := 0
 
-	for _, l := range lines {
+	for lineIndex := range lines {
+		l := lines[lineIndex]
 		if failed {
 			if s.attempts == nil {
 				s.attempts = make(map[string]uint8)
@@ -800,7 +801,9 @@ func (s *ircSession) requeue(lines []string, failed bool) {
 
 	merged = append(merged, s.buffer...)
 	if over := len(merged) - ircBufferMax; over > 0 {
-		for _, l := range merged[:over] {
+		items := merged[:over]
+		for itemIndex := range items {
+			l := items[itemIndex]
 			delete(s.attempts, l)
 		}
 
@@ -828,7 +831,8 @@ func (s *ircSession) commit(lines []string) {
 		return
 	}
 
-	for _, l := range lines {
+	for lineIndex := range lines {
+		l := lines[lineIndex]
 		delete(s.attempts, l)
 	}
 }
@@ -900,11 +904,11 @@ func dialIRC(
 
 // ircRegister performs the initial NICK/USER handshake.
 func ircRegister(send func(string) error, cl *config.ListsConfig) error {
-	if err := send("NICK " + cl.IRCNick); err != nil {
+	if err := send(logger.JoinStrings("NICK ", cl.IRCNick)); err != nil {
 		return err
 	}
 
-	return send("USER " + cl.IRCNick + " 0 * :" + cl.IRCNick)
+	return send(logger.JoinStrings("USER ", cl.IRCNick, " 0 * :", cl.IRCNick))
 }
 
 // ircPing reports whether line is a server PING and returns the token to echo.
@@ -960,13 +964,17 @@ func ircIdentifyResult(line string) (done, ok bool) {
 	}
 
 	text := strings.ToLower(fields[3])
-	for _, s := range []string{"you are now identified", "you are now logged in", "password accepted", "you are now recognized"} {
+	items := []string{"you are now identified", "you are now logged in", "password accepted", "you are now recognized"}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if strings.Contains(text, s) {
 			return true, true
 		}
 	}
 
-	for _, s := range []string{"invalid password", "password incorrect", "incorrect password", "is not registered", "isn't registered", "not a registered"} {
+	values := []string{"invalid password", "password incorrect", "incorrect password", "is not registered", "isn't registered", "not a registered"}
+	for valueIndex := range values {
+		s := values[valueIndex]
 		if strings.Contains(text, s) {
 			return true, false
 		}
@@ -999,18 +1007,18 @@ func stripIRCFormatting(s string) string {
 
 	b.Grow(len(s))
 
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; c {
+	for byteOffset := 0; byteOffset < len(s); byteOffset++ {
+		switch c := s[byteOffset]; c {
 		case 0x02, 0x0F, 0x11, 0x16, 0x1D, 0x1E, 0x1F:
 		case 0x03: // colour: \x03[fg[,bg]] with up to two digits each
-			fg := ircColorDigits(s, i+1)
+			fg := ircColorDigits(s, byteOffset+1)
 
-			i += fg
+			byteOffset += fg
 
-			if fg > 0 && i+2 < len(s) && s[i+1] == ',' && isASCIIDigit(s[i+2]) {
-				i++
+			if fg > 0 && byteOffset+2 < len(s) && s[byteOffset+1] == ',' && isASCIIDigit(s[byteOffset+2]) {
+				byteOffset++
 
-				i += ircColorDigits(s, i+1)
+				byteOffset += ircColorDigits(s, byteOffset+1)
 			}
 
 		default:
@@ -1084,8 +1092,8 @@ func isTimeout(err error) bool {
 // lowerSet builds a lowercased lookup set from a slice, skipping empty entries.
 func lowerSet(values []string) map[string]struct{} {
 	out := make(map[string]struct{}, len(values))
-	for i := range values {
-		v := strings.ToLower(strings.TrimSpace(values[i]))
+	for valueIndex := range values {
+		v := strings.ToLower(strings.TrimSpace(values[valueIndex]))
 		if v != "" {
 			out[v] = struct{}{}
 		}
@@ -1106,7 +1114,8 @@ func StopAllIRCSessions() {
 
 	ircSessionsMu.Unlock()
 
-	for _, s := range sessions {
+	for sessionIndex := range sessions {
+		s := sessions[sessionIndex]
 		s.cancel()
 	}
 }

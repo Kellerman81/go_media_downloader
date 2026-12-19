@@ -106,7 +106,7 @@ func runConcurrencyTest(
 	startTime := time.Now()
 
 	// Launch goroutines
-	for i := range testGoroutines {
+	for testGoroutineIndex := range testGoroutines {
 		wg.Add(1)
 		go func(goroutineID int) {
 			defer wg.Done()
@@ -150,7 +150,7 @@ func runConcurrencyTest(
 				// Small delay to make test more realistic
 				time.Sleep(time.Millisecond * time.Duration(goroutineID%10+1))
 			}
-		}(i)
+		}(testGoroutineIndex)
 	}
 
 	wg.Wait()
@@ -173,10 +173,10 @@ func countRateLimitViolations(requestTimes []time.Time) int64 {
 	violations := int64(0)
 
 	// Sort request times
-	for i := 0; i < len(requestTimes)-1; i++ {
-		for j := i + 1; j < len(requestTimes); j++ {
-			if requestTimes[i].After(requestTimes[j]) {
-				requestTimes[i], requestTimes[j] = requestTimes[j], requestTimes[i]
+	for requestTimeIndex := 0; requestTimeIndex < len(requestTimes)-1; requestTimeIndex++ {
+		for requestTimeIndex2 := requestTimeIndex + 1; requestTimeIndex2 < len(requestTimes); requestTimeIndex2++ {
+			if requestTimes[requestTimeIndex].After(requestTimes[requestTimeIndex2]) {
+				requestTimes[requestTimeIndex], requestTimes[requestTimeIndex2] = requestTimes[requestTimeIndex2], requestTimes[requestTimeIndex]
 			}
 		}
 	}
@@ -186,12 +186,12 @@ func countRateLimitViolations(requestTimes []time.Time) int64 {
 	// that skew without hiding real over-admission.
 	const clockSlack = 20 * time.Millisecond
 
-	for i := range requestTimes {
-		windowStart := requestTimes[i]
+	for requestTimeIndex3 := range requestTimes {
+		windowStart := requestTimes[requestTimeIndex3]
 		windowEnd := windowStart.Add(testInterval - clockSlack)
 		count := 0
 
-		for j := i; j < len(requestTimes) && requestTimes[j].Before(windowEnd); j++ {
+		for iteration := requestTimeIndex3; iteration < len(requestTimes) && requestTimes[iteration].Before(windowEnd); iteration++ {
 			count++
 		}
 
@@ -220,7 +220,7 @@ func testRaceConditions(t *testing.T, limiterName string, createLimiter func() R
 	// Launch many goroutines simultaneously
 	for range raceGoroutines {
 		wg.Go(func() {
-			for j := range raceIterations {
+			for raceIterationIndex := range raceIterations {
 				allowed, _ := limiter.Allow()
 				if allowed {
 					atomic.AddInt64(&allowedCount, 1)
@@ -229,7 +229,7 @@ func testRaceConditions(t *testing.T, limiterName string, createLimiter func() R
 				}
 
 				// Random tiny delay to increase chance of race conditions
-				if j%10 == 0 {
+				if raceIterationIndex%10 == 0 {
 					time.Sleep(time.Microsecond)
 				}
 			}
@@ -276,7 +276,9 @@ func printResults(t *testing.T, limiterName string, results TestResults) {
 
 	if len(results.Errors) > 0 {
 		t.Logf("Errors encountered:")
-		for _, err := range results.Errors {
+		errs := results.Errors
+		for errIndex := range errs {
+			err := errs[errIndex]
 			t.Logf("  - %s", err)
 		}
 	}
@@ -670,10 +672,10 @@ func TestZeroRateLimitViolations(t *testing.T) {
 	lim := NewLimiter(100*time.Millisecond, 3)
 
 	// Allow the maximum number of requests
-	for i := range 3 {
+	for iteration := range 3 {
 		allowed, _ := lim.Allow()
 		if !allowed {
-			t.Errorf("Request %d should have been allowed", i+1)
+			t.Errorf("Request %d should have been allowed", iteration+1)
 		}
 	}
 

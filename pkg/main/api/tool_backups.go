@@ -29,7 +29,9 @@ func init() {
 }
 
 func findBackupTarget(name string) *config.BackupTargetConfig {
-	for _, t := range config.GetSettingsBackupAll() {
+	items := config.GetSettingsBackupAll()
+	for itemIndex := range items {
+		t := items[itemIndex]
 		if strings.EqualFold(t.Name, name) {
 			return &t
 		}
@@ -41,15 +43,18 @@ func findBackupTarget(name string) *config.BackupTargetConfig {
 func backupFileState(f *database.BackupFile) (string, string) {
 	switch {
 	case f.RemovedAt.Valid:
-		return "copied, removed locally " + f.RemovedAt.Time.Local().Format("2006-01-02 15:04"), "text-muted"
+		return logger.JoinStrings("copied, removed locally ", f.RemovedAt.Time.Local().
+				Format("2006-01-02 15:04")),
+			"text-muted"
 	case f.UploadedAt.Valid && f.LastError != "":
-		return "copied " + f.UploadedAt.Time.Local().Format("2006-01-02 15:04") + "; " + f.LastError, "text-warning"
+		return logger.JoinStrings("copied ", f.UploadedAt.Time.Local().
+			Format("2006-01-02 15:04"), "; ", f.LastError), "text-warning"
 	case f.UploadedAt.Valid:
-		return "copied " + f.UploadedAt.Time.Local().Format("2006-01-02 15:04"), "text-success"
+		return logger.JoinStrings("copied ", f.UploadedAt.Time.Local().Format("2006-01-02 15:04")), "text-success"
 	case f.Attempts >= database.BackupMaxAttempts:
-		return "failed: " + f.LastError, "text-danger"
+		return logger.JoinStrings("failed: ", f.LastError), "text-danger"
 	case f.LastError != "":
-		return "waiting (try " + strconv.Itoa(f.Attempts+1) + "): " + f.LastError, "text-warning"
+		return logger.JoinStrings("waiting (try ", strconv.Itoa(f.Attempts+1), "): ", f.LastError), "text-warning"
 	}
 
 	return "waiting", ""
@@ -58,52 +63,73 @@ func backupFileState(f *database.BackupFile) (string, string) {
 func renderBackupTargets(csrf string) gomponents.Node {
 	targets := config.GetSettingsBackupAll()
 	if len(targets) == 0 {
-		return html.Div(html.Class("alert alert-info"), gomponents.Text("No backup targets yet: add one under Configuration → Backup."))
+		return html.Div(
+			html.Class("alert alert-info"),
+			gomponents.Text("No backup targets yet: add one under Configuration → Backup."),
+		)
 	}
 
 	button := func(action, name, icon, label, cls string) gomponents.Node {
 		return html.Button(
 			html.Type("button"),
-			html.Class("btn btn-sm "+cls),
-			hx.Post("/admin/backups/"+action),
+			html.Class(logger.JoinStrings("btn btn-sm ", cls)),
+			hx.Post(logger.JoinStrings("/admin/backups/", action)),
 			hx.Vals(string(jsonValue(map[string]string{"name": name}))),
 			hx.Headers(wizardCSRFHeader(csrf)),
 			hx.Target("#backupTargets"),
 			hx.Swap("innerHTML"),
 			gomponents.Attr("hx-indicator", "#backupSpin"),
-			html.I(html.Class("fa-solid "+icon+" me-1")),
+			html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-1"))),
 			gomponents.Text(label),
 		)
 	}
 
 	cards := make([]gomponents.Node, 0, len(targets))
 
-	for _, t := range targets {
-		n := database.BackupCountsOf(t.Name)
+	for targetIndex := range targets {
+		t := targets[targetIndex]
+		n := database.BackupCountsOf(&t.Name)
 
 		last := "not run yet"
 		if r, ok := cloudbackup.LastResult(t.Name); ok {
-			last = r.At.Local().Format("2006-01-02 15:04") + ": " + strconv.Itoa(r.Queued) + " queued, " +
-				strconv.Itoa(r.Uploaded) + " copied, " + strconv.Itoa(r.Removed) + " removed, " + strconv.Itoa(r.Failed) + " failed"
+			last = logger.JoinStrings(r.At.Local().
+				Format("2006-01-02 15:04"), ": ", strconv.Itoa(
+				r.Queued,
+			), " queued, ", strconv.Itoa(
+				r.Uploaded,
+			), " copied, ", strconv.Itoa(
+				r.Removed,
+			), " removed, ", strconv.Itoa(
+				r.Failed,
+			), " failed")
 			if r.Err != "" {
-				last += " (" + r.Err + ")"
+				last = logger.JoinStrings(last, " (", r.Err, ")")
 			}
 		}
 
 		rows := make([]gomponents.Node, 0)
 
-		for _, f := range database.RecentBackupFiles(t.Name, 30) {
+		items := database.RecentBackupFiles(&t.Name, new(int(30)))
+		for itemIndex := range items {
+			f := items[itemIndex]
 			state, cls := backupFileState(&f)
+
 			rows = append(rows, html.Tr(
-				html.Td(html.Class("text-break small"), gomponents.Text(f.Location),
-					gomponents.If(f.Remote != "", html.Div(html.Class("text-muted"), gomponents.Text("→ "+f.Remote)))),
-				html.Td(html.Class("small "+cls), gomponents.Text(state)),
+				html.Td(
+					html.Class("text-break small"),
+					gomponents.Text(f.Location),
+					gomponents.If(
+						f.Remote != "",
+						html.Div(html.Class("text-muted"), gomponents.Text(logger.JoinStrings("→ ", f.Remote))),
+					),
+				),
+				html.Td(html.Class(logger.JoinStrings("small ", cls)), gomponents.Text(state)),
 			))
 		}
 
 		removal := "kept"
 		if t.RemoveLocal {
-			removal = "removed " + strconv.Itoa(t.RemoveLocalAfterDays) + " days after the copy"
+			removal = logger.JoinStrings("removed ", strconv.Itoa(t.RemoveLocalAfterDays), " days after the copy")
 		}
 
 		cards = append(cards, html.Div(
@@ -113,23 +139,55 @@ func renderBackupTargets(csrf string) gomponents.Node {
 				html.Div(
 					html.Class("d-flex flex-wrap gap-2 align-items-center mb-2"),
 					html.H5(html.Class("mb-0 me-2"), gomponents.Text(t.Name)),
-					gomponents.If(!t.Enabled, html.Span(html.Class("badge bg-secondary"), gomponents.Text("off"))),
+					gomponents.If(
+						!t.Enabled,
+						html.Span(html.Class("badge bg-secondary"), gomponents.Text("off")),
+					),
 					html.Span(html.Class("flex-grow-1")),
 					button("test", t.Name, "fa-plug", "Test", "btn-outline-secondary"),
-					gomponents.If(n.Failed > 0, button("retry", t.Name, "fa-rotate", "Retry failed", "btn-outline-warning")),
+					gomponents.If(
+						n.Failed > 0,
+						button("retry", t.Name, "fa-rotate", "Retry failed", "btn-outline-warning"),
+					),
 				),
-				html.Div(html.Class("small text-muted mb-2"),
-					gomponents.Text(t.Remote+" · "+strings.Join(t.MediaGroups, ", ")+" · copied "+strconv.Itoa(t.CopyAfterDays)+
-						" days after they were added, local files "+removal)),
-				html.Div(html.Class("mb-2"),
-					html.Span(html.Class("badge bg-primary me-1"), gomponents.Text(strconv.Itoa(n.Pending)+" waiting")),
-					html.Span(html.Class("badge bg-success me-1"), gomponents.Text(strconv.Itoa(n.Uploaded)+" copied")),
-					html.Span(html.Class("badge bg-secondary me-1"), gomponents.Text(strconv.Itoa(n.Removed)+" removed locally")),
-					html.Span(html.Class("badge bg-danger me-1"), gomponents.Text(strconv.Itoa(n.Failed)+" failed")),
+				html.Div(
+					html.Class("small text-muted mb-2"),
+					gomponents.Text(
+						logger.JoinStrings(t.Remote, " · ", logger.JoinStringsSep(
+							t.MediaGroups,
+							", ",
+						), " · copied ", strconv.Itoa(
+							t.CopyAfterDays,
+						), " days after they were added, local files ", removal),
+					),
 				),
-				html.Div(html.Class("small mb-2"), gomponents.Text("Last run: "+last)),
-				gomponents.If(len(rows) > 0, html.Div(html.Class("table-responsive"),
-					html.Table(html.Class("table table-sm align-middle mb-0"), html.TBody(rows...)))),
+				html.Div(
+					html.Class("mb-2"),
+					html.Span(
+						html.Class("badge bg-primary me-1"),
+						gomponents.Text(logger.JoinStrings(strconv.Itoa(n.Pending), " waiting")),
+					),
+					html.Span(
+						html.Class("badge bg-success me-1"),
+						gomponents.Text(logger.JoinStrings(strconv.Itoa(n.Uploaded), " copied")),
+					),
+					html.Span(
+						html.Class("badge bg-secondary me-1"),
+						gomponents.Text(logger.JoinStrings(strconv.Itoa(n.Removed), " removed locally")),
+					),
+					html.Span(
+						html.Class("badge bg-danger me-1"),
+						gomponents.Text(logger.JoinStrings(strconv.Itoa(n.Failed), " failed")),
+					),
+				),
+				html.Div(html.Class("small mb-2"), gomponents.Text(logger.JoinStrings("Last run: ", last))),
+				gomponents.If(len(rows) > 0, html.Div(
+					html.Class("table-responsive"),
+					html.Table(
+						html.Class("table table-sm align-middle mb-0"),
+						html.TBody(rows...),
+					),
+				)),
 			),
 		))
 	}
@@ -142,7 +200,7 @@ func adminPageBackups(c *gin.Context) {
 
 	var buf strings.Builder
 
-	page("Backups", false, false, true, html.Div(
+	page(c, "Backups", false, false, true, html.Div(
 		html.Class("config-section-enhanced"),
 		renderEnhancedPageHeader(
 			"fa-solid fa-cloud-arrow-up",
@@ -167,8 +225,15 @@ func adminPageBackups(c *gin.Context) {
 				html.I(html.Class("fa-solid fa-play me-1")),
 				gomponents.Text("Run now"),
 			),
-			html.Span(html.ID("backupSpin"), html.Class("htmx-indicator spinner-border spinner-border-sm ms-2")),
-			html.StyleEl(gomponents.Raw("#backupSpin{display:none}#backupSpin.htmx-request{display:inline-block}")),
+			html.Span(
+				html.ID("backupSpin"),
+				html.Class("htmx-indicator spinner-border spinner-border-sm ms-2"),
+			),
+			html.StyleEl(
+				gomponents.Raw(
+					"#backupSpin{display:none}#backupSpin.htmx-request{display:inline-block}",
+				),
+			),
 		),
 		html.Div(html.ID("backupTargets"), renderBackupTargets(csrf)),
 	)).Render(&buf)
@@ -197,7 +262,11 @@ func HandleBackupAction(c *gin.Context) {
 			}
 		}()
 
-		alert = renderAlert("Started: the counts change while it runs (reload the page).", "success")
+		alert = renderAlert(
+			"Started: the counts change while it runs (reload the page).",
+			"success",
+		)
+
 	case "test", "retry":
 		t := findBackupTarget(c.PostForm("name"))
 		if t == nil {
@@ -207,9 +276,12 @@ func HandleBackupAction(c *gin.Context) {
 		}
 
 		if c.Param("action") == "retry" {
-			database.RetryBackupFiles(t.Name)
+			database.RetryBackupFiles(&t.Name)
 
-			alert = renderAlert(t.Name+": the failed files are copied again at the next run.", "success")
+			alert = renderAlert(
+				logger.JoinStrings(t.Name, ": the failed files are copied again at the next run."),
+				"success",
+			)
 
 			break
 		}
@@ -218,10 +290,14 @@ func HandleBackupAction(c *gin.Context) {
 		defer cancel()
 
 		if err := cloudbackup.Test(ctx, t.Remote); err != nil {
-			alert = renderAlert(t.Name+": "+err.Error(), "danger")
+			alert = renderAlert(logger.JoinStrings(t.Name, ": ", err.Error()), "danger")
 		} else {
-			alert = renderAlert(t.Name+": "+cloudbackup.Executable()+" reaches "+t.Remote+".", "success")
+			alert = renderAlert(
+				logger.JoinStrings(t.Name, ": ", cloudbackup.Executable(), " reaches ", t.Remote, "."),
+				"success",
+			)
 		}
+
 	default:
 		c.String(http.StatusNotFound, renderAlert("Unknown action.", "danger"))
 
@@ -229,5 +305,5 @@ func HandleBackupAction(c *gin.Context) {
 	}
 
 	c.Header("Content-Type", "text/html")
-	c.String(http.StatusOK, alert+renderComponentToString(renderBackupTargets(getCSRFToken(c))))
+	c.String(http.StatusOK, logger.JoinStrings(alert, renderComponentToString(renderBackupTargets(getCSRFToken(c)))))
 }

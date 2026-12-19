@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // The items of the Jellyfin API: the media groups are the libraries
@@ -376,7 +377,9 @@ type jfQuery struct {
 // jfRows runs an item query: the rows of a page and the total.
 func jfRows(k *jfKind, q jfQuery) ([]jfRow, int) {
 	groups := make([]libGroup, 0, len(q.Groups))
-	for _, g := range q.Groups {
+	items := q.Groups
+	for itemIndex := range items {
+		g := items[itemIndex]
 		if g.Kind.Type == k.LibType {
 			groups = append(groups, g)
 		}
@@ -384,7 +387,7 @@ func jfRows(k *jfKind, q jfQuery) ([]jfRow, int) {
 
 	inner, args := withGroups(k.SQL, groups)
 	if k.Code == jfArtist {
-		inner += " GROUP BY 1"
+		inner = logger.JoinStrings(inner, " GROUP BY 1")
 	}
 
 	args = append(args, q.Args...)
@@ -392,12 +395,12 @@ func jfRows(k *jfKind, q jfQuery) ([]jfRow, int) {
 	where := " WHERE 1"
 
 	if q.Cond != "" {
-		where += q.Cond
+		where = logger.JoinStrings(where, q.Cond)
 	}
 
 	total := -1
 	if !q.NoTotal {
-		total = database.Getdatarow[int](false, "SELECT count() FROM ("+inner+") x"+where, args...)
+		total = database.Getdatarow[int](false, logger.JoinStrings("SELECT count() FROM (", inner, ") x", where), args...)
 	}
 
 	order := q.Order
@@ -407,15 +410,15 @@ func jfRows(k *jfKind, q jfQuery) ([]jfRow, int) {
 
 	limit := ""
 	if q.Limit > 0 {
-		limit = " LIMIT " + strconv.Itoa(q.Limit) + " OFFSET " + strconv.Itoa(max(q.Start, 0))
+		limit = logger.JoinStrings(" LIMIT ", strconv.Itoa(q.Limit), " OFFSET ", strconv.Itoa(max(q.Start, 0)))
 	} else if q.Start > 0 {
-		limit = " LIMIT -1 OFFSET " + strconv.Itoa(q.Start)
+		limit = logger.JoinStrings(" LIMIT -1 OFFSET ", strconv.Itoa(q.Start))
 	}
 
 	rows := database.StructscanT[jfRow](
 		false,
 		uint(min(max(q.Limit, 16), 1000)),
-		"SELECT * FROM ("+inner+") x"+where+" ORDER BY "+order+", x.id"+limit,
+		logger.JoinStrings("SELECT * FROM (", inner, ") x", where, " ORDER BY ", order, ", x.id", limit),
 		args...)
 
 	return rows, total
@@ -429,19 +432,17 @@ func (k *jfKind) filesOf(idExpr string) string { return fmt.Sprintf(k.Files, idE
 func (k *jfKind) playedCond(user string) (string, []any) {
 	w := strconv.FormatFloat(database.Watched, 'f', 2, 64)
 	if !k.Folder {
-		return "EXISTS (SELECT 1 FROM play_history h WHERE h.username = ? AND h.kind = ? AND h.completion >= " + w +
-			" AND h.file_id IN (" + k.filesOf(
+		return logger.JoinStrings("EXISTS (SELECT 1 FROM play_history h WHERE h.username = ? AND h.kind = ? AND h.completion >= ", w, " AND h.file_id IN (", k.filesOf(
 			"x.id",
-		) + "))", []any{
+		), "))"), []any{
 			user,
 			k.PlayKind,
 		}
 	}
 
-	return "NOT EXISTS (SELECT 1 FROM (" + k.filesOf(
+	return logger.JoinStrings("NOT EXISTS (SELECT 1 FROM (", k.filesOf(
 		"x.id",
-	) + ") ff WHERE NOT EXISTS (SELECT 1 FROM play_history h " +
-		"WHERE h.username = ? AND h.kind = ? AND h.file_id = ff.id AND h.completion >= " + w + "))", []any{
+	), ") ff WHERE NOT EXISTS (SELECT 1 FROM play_history h "+"WHERE h.username = ? AND h.kind = ? AND h.file_id = ff.id AND h.completion >= ", w, "))"), []any{
 		user,
 		k.PlayKind,
 	}
@@ -449,15 +450,14 @@ func (k *jfKind) playedCond(user string) (string, []any) {
 
 // resumableCond is "the account stopped in the middle of the item".
 func (k *jfKind) resumableCond(user string) (string, []any) {
-	return "EXISTS (SELECT 1 FROM play_history h WHERE h.username = ? AND h.kind = ? AND h.position > 0 AND h.completion < " +
-		strconv.FormatFloat(
-			database.Watched,
-			'f',
-			2,
-			64,
-		) + " AND h.file_id IN (" + k.filesOf(
+	return logger.JoinStrings("EXISTS (SELECT 1 FROM play_history h WHERE h.username = ? AND h.kind = ? AND h.position > 0 AND h.completion < ", strconv.FormatFloat(
+		database.Watched,
+		'f',
+		2,
+		64,
+	), " AND h.file_id IN (", k.filesOf(
 		"x.id",
-	) + "))", []any{
+	), "))"), []any{
 		user,
 		k.PlayKind,
 	}
@@ -490,21 +490,22 @@ func jfOrder(sortBy, sortOrder string, def string) string {
 
 	var out []string
 
-	for i, s := range strings.Split(sortBy, ",") {
-		col := jfSortColumns[strings.ToLower(strings.TrimSpace(s))]
+	sList := strings.Split(sortBy, ",")
+	for splitIndex := range sList {
+		col := jfSortColumns[strings.ToLower(strings.TrimSpace(sList[splitIndex]))]
 		if col == "" {
 			continue
 		}
 
 		dir := ""
-		if i < len(orders) && strings.EqualFold(strings.TrimSpace(orders[i]), "descending") ||
-			i >= len(orders) && len(orders) > 0 &&
+		if splitIndex < len(orders) && strings.EqualFold(strings.TrimSpace(orders[splitIndex]), "descending") ||
+			splitIndex >= len(orders) && len(orders) > 0 &&
 				strings.EqualFold(strings.TrimSpace(orders[0]), "descending") {
 			dir = " DESC"
 		}
 
 		if col != "random()" {
-			col += dir
+			col = logger.JoinStrings(col, dir)
 		}
 
 		out = append(out, col)
@@ -514,7 +515,7 @@ func jfOrder(sortBy, sortOrder string, def string) string {
 		return def
 	}
 
-	return strings.Join(out, ", ")
+	return logger.JoinStringsSep(out, ", ")
 }
 
 // jfSeasonRow is a season of a series with files.
@@ -533,10 +534,14 @@ func jfSeasons(groups []libGroup, seriesID uint64) []jfSeasonRow {
 	return database.StructscanT[jfSeasonRow](
 		false,
 		32,
-		"SELECT CAST(COALESCE(de.season, '0') AS INTEGER) AS season, count() AS files, COALESCE(d.seriename, '') AS name, "+
-			"d.id AS db_id FROM serie_episode_files f INNER JOIN dbserie_episodes de ON de.id = f.dbserie_episode_id "+
-			"INNER JOIN series s ON s.id = f.serie_id INNER JOIN dbseries d ON d.id = s.dbserie_id "+
-			"WHERE f.serie_id = ? AND "+cond+" GROUP BY 1 ORDER BY 1",
+		logger.JoinStrings(
+			"SELECT CAST(COALESCE(de.season, '0') AS INTEGER) AS season, count() AS files, COALESCE(d.seriename, '') AS name, ",
+			"d.id AS db_id FROM serie_episode_files f INNER JOIN dbserie_episodes de ON de.id = f.dbserie_episode_id ",
+			"INNER JOIN series s ON s.id = f.serie_id INNER JOIN dbseries d ON d.id = s.dbserie_id ",
+			"WHERE f.serie_id = ? AND ",
+			cond,
+			" GROUP BY 1 ORDER BY 1",
+		),
 		append([]any{seriesID}, args...)...)
 }
 
@@ -551,13 +556,13 @@ func jfDate(s string) string {
 		return ""
 	}
 
-	return s[:10] + "T00:00:00.0000000Z"
+	return logger.JoinStrings(s[:10], "T00:00:00.0000000Z")
 }
 
 // jfCreated turns a row's created_at into Jellyfin's format.
 func jfCreated(s string) string {
 	if len(s) >= 19 && s[4] == '-' {
-		return s[:10] + "T" + s[11:19] + ".0000000Z"
+		return logger.JoinStrings(s[:10], "T", s[11:19], ".0000000Z")
 	}
 
 	return ""
@@ -671,7 +676,7 @@ func (k *jfKind) item(r *jfRow, sid string) jfItem {
 		if r.Name == "" {
 			it.Name = path.Base(
 				path.Dir(
-					strings.ReplaceAll(jfFirstLocation("album_files", "album_id", r.ID), "\\", "/"),
+					strings.ReplaceAll(jfFirstLocation("album_files", "album_id", &r.ID), "\\", "/"),
 				),
 			)
 		}
@@ -762,7 +767,7 @@ func (k *jfKind) item(r *jfRow, sid string) jfItem {
 
 	it.GenreItems = jfGenreItems(it.Genres)
 	it.SortName = strings.ToLower(it.Name)
-	it.Etag = strconv.FormatUint(uint64(crc32.ChecksumIEEE([]byte(it.ID+r.Created))), 16)
+	it.Etag = strconv.FormatUint(uint64(crc32.ChecksumIEEE([]byte(logger.JoinStrings(it.ID, r.Created)))), 16)
 
 	return it
 }
@@ -773,15 +778,15 @@ func jfSeasonName(n int) string {
 		return "Specials"
 	}
 
-	return "Season " + strconv.Itoa(n)
+	return logger.JoinStrings("Season ", strconv.Itoa(n))
 }
 
 // jfFirstLocation is the location of an entry's first file.
-func jfFirstLocation(table, fk string, id uint64) string {
+func jfFirstLocation(table, fk string, id *uint64) string {
 	return database.Getdatarow[string](
 		false,
-		"SELECT location FROM "+table+" WHERE "+fk+" = ? ORDER BY id LIMIT 1",
-		&id,
+		logger.JoinStrings("SELECT location FROM ", table, " WHERE ", fk, " = ? ORDER BY id LIMIT 1"),
+		id,
 	)
 }
 
@@ -824,8 +829,8 @@ func jfSeasonItem(seriesID uint64, s *jfSeasonRow, sid string) jfItem {
 // account state: jfBuild adds it).
 func jfItems(k *jfKind, rows []jfRow, sid, lang string) []jfItem {
 	items := make([]jfItem, len(rows))
-	for i := range rows {
-		items[i] = k.item(&rows[i], sid)
+	for rowIndex := range rows {
+		items[rowIndex] = k.item(&rows[rowIndex], sid)
 	}
 
 	jfTranslate(k, rows, items, lang)
@@ -843,16 +848,16 @@ func jfTranslate(k *jfKind, rows []jfRow, items []jfItem, lang string) {
 	if k.Code == jfArtist || k.Code == jfAlbum || k.Code == jfTrack {
 		unknown := trText(lang, t("Unknown artist"))
 
-		for i := range rows {
-			if rows[i].ArtistID != 0 {
+		for rowIndex := range rows {
+			if rows[rowIndex].ArtistID != 0 {
 				continue
 			}
 
-			rows[i].Artist = unknown
+			rows[rowIndex].Artist = unknown
 
 			a := jfNameID{Name: unknown, ID: jfID(jfArtist, 0)}
 
-			items[i].AlbumArtist, items[i].Artists, items[i].AlbumArtists, items[i].ArtistItems = unknown, []string{
+			items[rowIndex].AlbumArtist, items[rowIndex].Artists, items[rowIndex].AlbumArtists, items[rowIndex].ArtistItems = unknown, []string{
 				unknown,
 			}, []jfNameID{
 				a,
@@ -861,16 +866,16 @@ func jfTranslate(k *jfKind, rows []jfRow, items []jfItem, lang string) {
 			}
 
 			if k.Code == jfArtist {
-				rows[i].Name, items[i].Name, items[i].SortName = unknown, unknown, "\uffff"
-				items[i].AlbumArtist, items[i].Artists, items[i].AlbumArtists, items[i].ArtistItems = "", nil, nil, nil
+				rows[rowIndex].Name, items[rowIndex].Name, items[rowIndex].SortName = unknown, unknown, "\uffff"
+				items[rowIndex].AlbumArtist, items[rowIndex].Artists, items[rowIndex].AlbumArtists, items[rowIndex].ArtistItems = "", nil, nil, nil
 			}
 		}
 	}
 
 	ids := func(f func(*jfRow) uint64) []uint {
 		out := make([]uint, 0, len(rows))
-		for i := range rows {
-			out = append(out, uint(f(&rows[i])))
+		for rowIndex2 := range rows {
+			out = append(out, uint(f(&rows[rowIndex2])))
 		}
 
 		return out
@@ -885,18 +890,18 @@ func jfTranslate(k *jfKind, rows []jfRow, items []jfItem, lang string) {
 			ids(func(r *jfRow) uint64 { return r.DbID }),
 		)
 
-		for i := range rows {
-			tr := trs[uint(rows[i].DbID)]
+		for rowIndex3 := range rows {
+			tr := trs[uint(rows[rowIndex3].DbID)]
 			if v := tr["title"]; v != "" {
-				if items[i].OriginalTitle == "" && v != items[i].Name {
-					items[i].OriginalTitle = items[i].Name
+				if items[rowIndex3].OriginalTitle == "" && v != items[rowIndex3].Name {
+					items[rowIndex3].OriginalTitle = items[rowIndex3].Name
 				}
 
-				items[i].Name, items[i].SortName = v, strings.ToLower(v)
+				items[rowIndex3].Name, items[rowIndex3].SortName = v, strings.ToLower(v)
 			}
 
 			if v := firstText(tr["overview"], tr["description"]); v != "" {
-				items[i].Overview = v
+				items[rowIndex3].Overview = v
 			}
 		}
 
@@ -912,10 +917,10 @@ func jfTranslate(k *jfKind, rows []jfRow, items []jfItem, lang string) {
 			ids(func(r *jfRow) uint64 { return r.Db2 }),
 		)
 
-		for i := range rows {
-			items[i].Name = firstText(eps[uint(rows[i].DbID)]["title"], items[i].Name)
-			items[i].Overview = firstText(eps[uint(rows[i].DbID)]["overview"], items[i].Overview)
-			items[i].SeriesName = firstText(series[uint(rows[i].Db2)]["title"], items[i].SeriesName)
+		for rowIndex4 := range rows {
+			items[rowIndex4].Name = firstText(eps[uint(rows[rowIndex4].DbID)]["title"], items[rowIndex4].Name)
+			items[rowIndex4].Overview = firstText(eps[uint(rows[rowIndex4].DbID)]["overview"], items[rowIndex4].Overview)
+			items[rowIndex4].SeriesName = firstText(series[uint(rows[rowIndex4].Db2)]["title"], items[rowIndex4].SeriesName)
 		}
 
 	case jfBookPart:
@@ -925,8 +930,8 @@ func jfTranslate(k *jfKind, rows []jfRow, items []jfItem, lang string) {
 			ids(func(r *jfRow) uint64 { return r.Db2 }),
 		)
 
-		for i := range rows {
-			items[i].Album = firstText(books[uint(rows[i].Db2)]["title"], items[i].Album)
+		for rowIndex5 := range rows {
+			items[rowIndex5].Album = firstText(books[uint(rows[rowIndex5].Db2)]["title"], items[rowIndex5].Album)
 		}
 	}
 }

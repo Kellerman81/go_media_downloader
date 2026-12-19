@@ -32,15 +32,15 @@ func CalculateDiscID(files []string) (string, error) {
 
 	entries := make([]discIDTrack, 0, len(files))
 
-	for i := range files {
-		info := ReadTagsForFirstFile([]string{files[i]})
+	for fileIndex := range files {
+		info := ReadTagsForFirstFile([]string{files[fileIndex]})
 		if info == nil || info.Runtime == 0 {
-			return "", fmt.Errorf("could not read duration from %s", files[i])
+			return "", fmt.Errorf("could not read duration from %s", files[fileIndex])
 		}
 
 		sectors := int64(math.Round(info.Runtime.Seconds() * 75))
 		if sectors <= 0 {
-			return "", fmt.Errorf("invalid duration for %s", files[i])
+			return "", fmt.Errorf("invalid duration for %s", files[fileIndex])
 		}
 
 		entries = append(entries, discIDTrack{
@@ -68,8 +68,8 @@ func discIDFromTracks(entries []discIDTrack) (string, error) {
 	firstDisc := 0
 	multiDisc := false
 
-	for i := range entries {
-		switch d := entries[i].discNum; {
+	for entryIndex := range entries {
+		switch d := entries[entryIndex].discNum; {
 		case d <= 0:
 		case firstDisc == 0:
 			firstDisc = d
@@ -81,9 +81,9 @@ func discIDFromTracks(entries []discIDTrack) (string, error) {
 
 	if multiDisc {
 		kept := entries[:0]
-		for i := range entries {
-			if entries[i].discNum == firstDisc {
-				kept = append(kept, entries[i])
+		for entryIndex2 := range entries {
+			if entries[entryIndex2].discNum == firstDisc {
+				kept = append(kept, entries[entryIndex2])
 			}
 		}
 
@@ -108,8 +108,8 @@ func discIDFromTracks(entries []discIDTrack) (string, error) {
 	// error surfaced. Otherwise keep file order, as intended.
 	allTagged := true
 
-	for i := range entries {
-		if entries[i].trackNum <= 0 {
+	for entryIndex3 := range entries {
+		if entries[entryIndex3].trackNum <= 0 {
 			allTagged = false
 			break
 		}
@@ -129,8 +129,8 @@ func discIDFromTracks(entries []discIDTrack) (string, error) {
 
 	offsets[0] = leadIn
 
-	for i := 1; i < len(entries); i++ {
-		offsets[i] = offsets[i-1] + entries[i-1].sectors
+	for entryIndex4 := 1; entryIndex4 < len(entries); entryIndex4++ {
+		offsets[entryIndex4] = offsets[entryIndex4-1] + entries[entryIndex4-1].sectors
 	}
 
 	// Leadout = last track offset + last track length.
@@ -150,9 +150,9 @@ func discIDFromTracks(entries []discIDTrack) (string, error) {
 		uint32(leadout),
 	)
 
-	for i := range 99 {
-		if i < len(entries) {
-			buf.WriteHex8(uint32(offsets[i])) //nolint:gosec // CD frame offset fits in uint32
+	for iteration := range 99 {
+		if iteration < len(entries) {
+			buf.WriteHex8(uint32(offsets[iteration])) //nolint:gosec // CD frame offset fits in uint32
 		} else {
 			buf.WriteString("00000000")
 		}

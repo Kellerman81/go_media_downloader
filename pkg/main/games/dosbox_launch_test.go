@@ -164,7 +164,9 @@ func TestLaunchOf(t *testing.T) {
 	}
 
 	// Unpacked: by the marker, and (an older marker) by the .bat name.
-	for _, marker := range []string{"top=aliarca\n", ""} {
+	markers := []string{"top=aliarca\n", ""}
+	for markerIndex := range markers {
+		marker := markers[markerIndex]
 		u := filepath.Join(dir, "Arcade (1994)")
 		os.RemoveAll(u)
 		touch(t, filepath.Join(u, "aarcade", "aarcade.exe"))
@@ -238,7 +240,9 @@ func TestWriteDOSBoxGame(t *testing.T) {
 
 	var conf, cd []byte
 
-	for _, f := range z.File {
+	items := z.File
+	for itemIndex := range items {
+		f := items[itemIndex]
 		names = append(names, f.Name)
 
 		switch f.Name {

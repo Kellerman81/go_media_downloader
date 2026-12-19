@@ -87,7 +87,8 @@ func TestMP4WriteTagsKeepsStreamsAndUnknownAtoms(t *testing.T) {
 
 	var pics int
 
-	for _, l := range lines {
+	for lineIndex := range lines {
+		l := lines[lineIndex]
 		if strings.HasPrefix(l, "video") {
 			pics++
 		}
@@ -121,18 +122,18 @@ func TestMP4WriteTagsKeepsStreamsAndUnknownAtoms(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, want := range unknown {
+	for wantIndex := range unknown {
 		var found bool
 
-		for _, a := range other {
-			if bytes.Equal(a, want) {
+		for aIndex := range other {
+			if bytes.Equal(other[aIndex], unknown[wantIndex]) {
 				found = true
 				break
 			}
 		}
 
 		if !found {
-			t.Errorf("atom %q lost or changed", want[4:8])
+			t.Errorf("atom %q lost or changed", unknown[wantIndex][4:8])
 		}
 	}
 }
@@ -168,7 +169,9 @@ func TestRebuildMoovFreeform(t *testing.T) {
 
 	names := map[string]bool{}
 
-	for _, b := range mp4children(ilst) {
+	items := mp4children(ilst)
+	for itemIndex := range items {
+		b := items[itemIndex]
 		names[mp4FreeformName(b.body)] = true
 	}
 

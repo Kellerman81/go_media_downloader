@@ -8,15 +8,17 @@ import "testing"
 func TestImportExclusions(t *testing.T) {
 	useUsersTestDB(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, imdb_id) values (1, 'Old', 'tt0001'), (2, 'Other', 'tt0002'), (3, 'Old again', 'tt0001')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if err := AddImportExclusion("movie", "movie_DE", new(uint(1)), "Old"); err != nil {
+	if err := AddImportExclusion(new("movie"), new("movie_DE"), new(uint(1)), new("Old")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -31,7 +33,7 @@ func TestImportExclusions(t *testing.T) {
 		"other group":  {"movie_EN", 1, false},
 		"no row":       {"movie_DE", 0, false},
 	} {
-		if got := ImportExcluded("movie", tc.group, &tc.id); got != tc.want {
+		if got := ImportExcluded(new("movie"), &tc.group, &tc.id); got != tc.want {
 			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
 	}
@@ -44,7 +46,7 @@ func TestImportExclusions(t *testing.T) {
 	if err := DeleteImportExclusion(
 		&ex[0].ID,
 	); err != nil ||
-		ImportExcluded("movie", "movie_DE", new(uint(1))) {
+		ImportExcluded(new("movie"), new("movie_DE"), new(uint(1))) {
 		t.Errorf("still excluded after removing: %v", err)
 	}
 }
@@ -54,16 +56,16 @@ func TestMonitoredCollections(t *testing.T) {
 	useUsersTestDB(t)
 
 	if err := MonitorCollection(
-		10,
-		"Saga",
-		"EN List",
+		new(10),
+		new("Saga"),
+		new("EN List"),
 		true,
 	); err != nil ||
-		!CollectionMonitored(10, "en list") {
+		!CollectionMonitored(new(10), new("en list")) {
 		t.Fatalf("monitored: %v", err)
 	}
 
-	if err := MonitorCollection(10, "Saga Collection", "EN List", true); err != nil {
+	if err := MonitorCollection(new(10), new("Saga Collection"), new("EN List"), true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -72,12 +74,12 @@ func TestMonitoredCollections(t *testing.T) {
 	}
 
 	if err := MonitorCollection(
-		10,
-		"",
-		"EN List",
+		new(10),
+		new(""),
+		new("EN List"),
 		false,
 	); err != nil ||
-		CollectionMonitored(10, "EN List") {
+		CollectionMonitored(new(10), new("EN List")) {
 		t.Errorf("still monitored: %v", err)
 	}
 }
@@ -88,22 +90,24 @@ func TestMonitoredCollections(t *testing.T) {
 func TestSearchExclusionCandidates(t *testing.T) {
 	useUsersTestDB(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, year, imdb_id) values (1, 'The Matrix Reloaded', 2003, 'tt0234215'), " +
 			"(2, 'The Matrix', 1999, 'tt0133093'), (3, 'Other', 2000, 'tt0000003'), (4, 'Matrix copy', 0, 'tt0133093')",
 		"insert into movies (dbmovie_id, listname) values (1, 'EN Watch')",
 		"insert into dbseries (id, seriename, firstaired, thetvdb_id) values (5, 'The Matrix Show', '2010-01-01', 77)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if err := AddImportExclusion("movie", "movie_EN", new(uint(2)), "The Matrix"); err != nil {
+	if err := AddImportExclusion(new("movie"), new("movie_EN"), new(uint(2)), new("The Matrix")); err != nil {
 		t.Fatal(err)
 	}
 
-	got := SearchExclusionCandidates("movie", "movie_EN", []string{"en watch"}, "the matrix", 10)
+	got := SearchExclusionCandidates(new("movie"), new("movie_EN"), []string{"en watch"}, "the matrix", 10)
 	if len(got) != 2 || got[0].DBID != 2 || !got[0].Excluded || got[0].Year != 1999 ||
 		got[0].Listed ||
 		got[1].DBID != 1 ||
@@ -114,8 +118,8 @@ func TestSearchExclusionCandidates(t *testing.T) {
 
 	// The copy shares the excluded IMDb ID; another group has no exclusion.
 	if got := SearchExclusionCandidates(
-		"movie",
-		"movie_DE",
+		new("movie"),
+		new("movie_DE"),
 		nil,
 		"tt0133093",
 		10,
@@ -125,8 +129,8 @@ func TestSearchExclusionCandidates(t *testing.T) {
 	}
 
 	if got := SearchExclusionCandidates(
-		"movie",
-		"movie_EN",
+		new("movie"),
+		new("movie_EN"),
 		nil,
 		"tt0133093",
 		10,
@@ -136,8 +140,8 @@ func TestSearchExclusionCandidates(t *testing.T) {
 	}
 
 	if got := SearchExclusionCandidates(
-		"series",
-		"serie_EN",
+		new("series"),
+		new("serie_EN"),
 		nil,
 		"77",
 		10,
@@ -147,7 +151,7 @@ func TestSearchExclusionCandidates(t *testing.T) {
 		t.Errorf("series by TVDB ID: %+v", got)
 	}
 
-	if got := SearchExclusionCandidates("movie", "movie_EN", nil, "  ", 10); got != nil {
+	if got := SearchExclusionCandidates(new("movie"), new("movie_EN"), nil, "  ", 10); got != nil {
 		t.Errorf("empty search: %+v", got)
 	}
 

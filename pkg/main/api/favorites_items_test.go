@@ -16,28 +16,30 @@ func TestItemFavorites(t *testing.T) {
 		Games:  []config.MediaTypeConfig{{Name: "retro"}},
 	}})
 
-	for _, q := range []string{
+	items := []string{
 		"insert into users (username, password_hash, role) values ('boss', 'x', 'admin'), ('anna', 'x', 'user')",
 		"insert into games (id, media_group, system, location, title, favorite) values (1, 'retro', 'snes', '/a', 'A', 1), (2, 'retro', 'snes', '/b', 'B', 0)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if got := itemFavorites("boss", favGamesKey); len(got) != 1 || got[0] != 1 {
+	if got := itemFavorites(new("boss"), new(favGamesKey)); len(got) != 1 || got[0] != 1 {
 		t.Errorf("admin starts with the shared favorites: %v", got)
 	}
 
-	if got := itemFavorites("anna", favGamesKey); len(got) != 0 {
+	if got := itemFavorites(new("anna"), new(favGamesKey)); len(got) != 0 {
 		t.Errorf("account starts empty: %v", got)
 	}
 
-	if err := setItemFavorites("anna", favGamesKey, []uint{2}, true); err != nil {
+	if err := setItemFavorites(new("anna"), new(favGamesKey), []uint{2}, true); err != nil {
 		t.Fatal(err)
 	}
 
-	if s := itemFavoriteSet("anna", favGamesKey); !s[2] || s[1] {
+	if s := itemFavoriteSet(new("anna"), new(favGamesKey)); !s[2] || s[1] {
 		t.Errorf("anna's favorites: %v", s)
 	}
 
@@ -63,8 +65,8 @@ func TestItemFavorites(t *testing.T) {
 		t.Errorf("boss's favorite games: %+v", rows)
 	}
 
-	_ = setItemFavorites("anna", favGamesKey, []uint{2}, false)
-	if len(itemFavorites("anna", favGamesKey)) != 0 {
+	_ = setItemFavorites(new("anna"), new(favGamesKey), []uint{2}, false)
+	if len(itemFavorites(new("anna"), new(favGamesKey))) != 0 {
 		t.Error("removed favorite kept")
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -261,7 +262,7 @@ func TestMediaServerSwitchedOff(t *testing.T) {
 	}
 
 	// Plex is on for series, but not in serie_meta_source_priority (default list).
-	if got := config.GetSettingsGeneral().SerieMetaSourcePriority; strings.Join(
+	if got := config.GetSettingsGeneral().SerieMetaSourcePriority; logger.JoinStringsSep(
 		got,
 		",",
 	) != "tvdb,tvmaze,tmdb,trakt" {
@@ -279,7 +280,7 @@ func TestMediaServerSwitchedOff(t *testing.T) {
 
 func TestMediaServerJellyfin(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("api_key") != "key" || r.URL.Path != "/Items" ||
+		if r.Header.Get("Authorization") != `MediaBrowser Token="key"` || r.URL.Path != "/Items" ||
 			r.URL.Query().Get("IncludeItemTypes") != "Movie" {
 			w.WriteHeader(http.StatusNotFound)
 			return

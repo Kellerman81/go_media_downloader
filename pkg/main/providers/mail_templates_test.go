@@ -31,7 +31,9 @@ func useMailSettings(t *testing.T, publicURL, brandName, brandIcon string) {
 func TestMailTemplates(t *testing.T) {
 	useMailSettings(t, "https://media.example.org/", "", "")
 
-	for _, k := range MailKinds[1:] {
+	items := MailKinds[1:]
+	for itemIndex := range items {
+		k := items[itemIndex]
 		fields := mailSample(k.Name)
 		fields["User"] = "<b>anna</b>"
 
@@ -47,10 +49,12 @@ func TestMailTemplates(t *testing.T) {
 			t.Errorf("%s subject: %q", k.Name, m.Subject)
 		}
 
-		for _, want := range []string{
+		wants := []string{
 			"Go Media", "Downloader", `src="https://media.example.org/static/img/icons/icon-192x192.png"`,
 			`href="https://media.example.org/"`,
-		} {
+		}
+		for wantIndex := range wants {
+			want := wants[wantIndex]
 			if !strings.Contains(m.HTML, want) {
 				t.Errorf("%s html lacks %q", k.Name, want)
 			}
@@ -254,7 +258,9 @@ func TestMailTemplateLanguages(t *testing.T) {
 	}
 
 	// Every German template renders.
-	for _, k := range MailKinds[1:] {
+	items := MailKinds[1:]
+	for itemIndex := range items {
+		k := items[itemIndex]
 		render(k.Name, "de")
 	}
 }
@@ -268,7 +274,8 @@ func TestSplitMailSubject(t *testing.T) {
 
 	layout, _ := builtinMail(MailLayout + ".tmpl")
 	entries, _ := defaultMailTemplates.ReadDir("mailtemplates")
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		src, _ := builtinMail(e.Name())
 
 		subject, rest, ok := SplitMailSubject(src)
@@ -280,7 +287,8 @@ func TestSplitMailSubject(t *testing.T) {
 			continue
 		}
 
-		if !ok || strings.Contains(rest, `define "subject"`) || !strings.Contains(rest, `define "text"`) {
+		if !ok || strings.Contains(rest, `define "subject"`) ||
+			!strings.Contains(rest, `define "text"`) {
 			t.Fatalf("%s: %v %q", e.Name(), ok, subject)
 		}
 
@@ -292,18 +300,29 @@ func TestSplitMailSubject(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if got, err := renderMailWith(layout, JoinMailSubject(subject, rest), data); err != nil || got.Subject != want.Subject ||
-			got.Text != want.Text || got.HTML != want.HTML {
+		if got, err := renderMailWith(
+			layout,
+			JoinMailSubject(subject, rest),
+			data,
+		); err != nil || got.Subject != want.Subject ||
+			got.Text != want.Text ||
+			got.HTML != want.HTML {
 			t.Errorf("%s: another mail after split and join: %v %q", e.Name(), err, got.Subject)
 		}
 	}
 
-	subject, rest, ok := SplitMailSubject(`{{- define "subject" -}}{{if .A}}a{{else}}b{{end}} x {{with .B}}{{.}}{{end}}{{end}}{{define "text"}}t{{end}}`)
-	if !ok || subject != `{{if .A}}a{{else}}b{{end}} x {{with .B}}{{.}}{{end}}` || rest != `{{define "text"}}t{{end}}` {
+	subject, rest, ok := SplitMailSubject(
+		`{{- define "subject" -}}{{if .A}}a{{else}}b{{end}} x {{with .B}}{{.}}{{end}}{{end}}{{define "text"}}t{{end}}`,
+	)
+	if !ok || subject != `{{if .A}}a{{else}}b{{end}} x {{with .B}}{{.}}{{end}}` ||
+		rest != `{{define "text"}}t{{end}}` {
 		t.Errorf("nested: %v %q %q", ok, subject, rest)
 	}
 
-	if got := JoinMailSubject("Hi  {{.User}}\n", `{{define "text"}}t{{end}}`); got != "{{define \"subject\"}}Hi {{.User}}{{end}}\n\n{{define \"text\"}}t{{end}}" {
+	if got := JoinMailSubject(
+		"Hi  {{.User}}\n",
+		`{{define "text"}}t{{end}}`,
+	); got != "{{define \"subject\"}}Hi {{.User}}{{end}}\n\n{{define \"text\"}}t{{end}}" {
 		t.Errorf("join without a comment: %q", got)
 	}
 

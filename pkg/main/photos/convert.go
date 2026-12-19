@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -62,7 +63,15 @@ func convertUpload(ctx context.Context, path string, r convert.Rules) string {
 			return path
 		}
 
-		t = r.Needed(path, convert.Info{Codec: strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."), Width: m.Width, Height: m.Height})
+		t = r.Needed(
+			path,
+			convert.Info{
+				Codec:  strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
+				Width:  m.Width,
+				Height: m.Height,
+			},
+		)
+
 	case convert.KindVideo:
 		if r.Video == nil {
 			return path
@@ -80,23 +89,29 @@ func convertUpload(ctx context.Context, path string, r convert.Rules) string {
 		return path
 	}
 
-	unlock, err := convert.Lock(ctx)
+	cctx, done, err := convert.Turn(ctx, path, t, convert.SourcePhotos)
 	if err != nil {
 		return path
 	}
-	defer unlock()
+	defer done()
 
 	var out string
+
 	if t.Kind == convert.KindImage {
-		out, err = ConvertImage(ctx, path, t, r.Originals)
+		out, err = ConvertImage(cctx, path, t, r.Originals)
 	} else {
-		out, err = convert.File(ctx, path, t, convert.Options{MP4: true, Originals: r.Originals})
+		out, err = convert.File(cctx, path, t, convert.Options{MP4: true, Originals: r.Originals})
 	}
 
 	if err != nil {
-		if ctx.Err() == nil {
+		// Cancelled on the Conversions page: the file stays as it is.
+		if ctx.Err() == nil && !errors.Is(err, convert.ErrCanceled) {
 			convert.MarkFailed(path)
-			logger.Logtype("error", 0).Err(err).Str(logger.StrFile, path).Str("template", t.Name).Msg("Photos: conversion failed")
+			logger.Logtype("error", 0).
+				Err(err).
+				Str(logger.StrFile, path).
+				Str("template", t.Name).
+				Msg("Photos: conversion failed")
 		}
 
 		return path
@@ -108,7 +123,12 @@ func convertUpload(ctx context.Context, path string, r convert.Rules) string {
 // ConvertImage converts a picture with the template: turned upright,
 // scaled down to the template's longest side; a JPEG keeps the original's
 // EXIF (its orientation set to upright) and XMP blocks.
-func ConvertImage(ctx context.Context, path string, t *convert.Template, originals string) (string, error) {
+func ConvertImage(
+	ctx context.Context,
+	path string,
+	t *convert.Template,
+	originals string,
+) (string, error) {
 	m, _, tiff, xmp, err := rawMeta(path)
 	if err != nil {
 		return "", err
@@ -120,13 +140,22 @@ func ConvertImage(ctx context.Context, path string, t *convert.Template, origina
 
 	chain := "null"
 	if t.MaxSide > 0 && max(m.Width, m.Height) > t.MaxSide {
-		chain = fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:flags=lanczos", t.MaxSide, t.MaxSide)
+		chain = fmt.Sprintf(
+			"scale=%d:%d:force_original_aspect_ratio=decrease:flags=lanczos",
+			t.MaxSide,
+			t.MaxSide,
+		)
 	}
 
 	tmp := convert.Temp(path, t.Ext)
 
 	output := append(append([]string{}, t.Args...), "-update", "1", tmp)
-	if _, err := renderImage(ctx, &database.Picture{Location: path, Orientation: m.Orientation}, chain, output); err != nil {
+	if _, err := renderImage(
+		ctx,
+		&database.Picture{Location: path, Orientation: m.Orientation},
+		chain,
+		output,
+	); err != nil {
 		os.Remove(tmp)
 
 		return "", err
@@ -140,12 +169,16 @@ func ConvertImage(ctx context.Context, path string, t *convert.Template, origina
 		}
 	}
 
-	out, err := convert.Finish(path, tmp, t.Ext, originals)
+	out, err := convert.Finish(path, tmp, t.Ext, originals, false)
 	if err != nil {
 		return "", err
 	}
 
-	logger.Logtype("info", 1).Str(logger.StrFile, path).Str("target", out).Str("template", t.Name).Msg("Photos: converted")
+	logger.Logtype("info", 1).
+		Str(logger.StrFile, path).
+		Str("target", out).
+		Str("template", t.Name).
+		Msg("Photos: converted")
 
 	return out, nil
 }
@@ -159,6 +192,7 @@ func addJPEGMeta(path string, tiff, xmp []byte) error {
 
 	if isTIFF(tiff) && len(tiff)+8 <= 0xFFFF {
 		exif := append([]byte("Exif\x00\x00"), uprightTIFF(tiff)...)
+
 		segs = append(segs, jpegSegment(0xE1, exif)...)
 	}
 
@@ -211,6 +245,7 @@ func uprightTIFF(tiff []byte) []byte {
 	b := append([]byte(nil), tiff...)
 
 	var bo binary.ByteOrder = binary.LittleEndian
+
 	if b[0] == 'M' {
 		bo = binary.BigEndian
 	}
@@ -221,8 +256,8 @@ func uprightTIFF(tiff []byte) []byte {
 	}
 
 	n := int(bo.Uint16(b[ifd:]))
-	for i := range n {
-		e := ifd + 2 + i*12
+	for iteration := range n {
+		e := ifd + 2 + iteration*12
 		if e+12 > len(b) {
 			break
 		}

@@ -100,7 +100,8 @@ func TestBuildURL(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		got := buildURL(tt.rss, tt.indexerid, qual, &tt.row, []byte("&t=search"))
 		if got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
@@ -117,7 +118,7 @@ func TestGetaddstr(t *testing.T) {
 	e := &apiexternal_v2.Nzbwithprio{}
 	e.Info.Year = 2019
 
-	for _, c := range []struct {
+	items := []struct {
 		cfgp *config.MediaTypeConfig
 		qual *config.QualityConfig
 		want string
@@ -126,7 +127,9 @@ func TestGetaddstr(t *testing.T) {
 		{movie, nil, "1917 2019"},
 		{movie, &config.QualityConfig{ExcludeYearFromTitleSearch: true}, "1917"},
 		{music, &config.QualityConfig{}, "1917"},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if got := getaddstr(c.cfgp, c.qual, "1917", e); got != c.want {
 			t.Errorf("%v %+v: %q, want %q", c.cfgp.IsType, c.qual, got, c.want)
 		}
@@ -134,7 +137,12 @@ func TestGetaddstr(t *testing.T) {
 
 	ep := &apiexternal_v2.Nzbwithprio{}
 	ep.Info.Identifier = "S01E05"
-	if got := getaddstr(serie, &config.QualityConfig{ExcludeYearFromTitleSearch: true}, "Show", ep); got != "Show S01E05" {
+	if got := getaddstr(
+		serie,
+		&config.QualityConfig{ExcludeYearFromTitleSearch: true},
+		"Show",
+		ep,
+	); got != "Show S01E05" {
 		t.Errorf("series: %q", got)
 	}
 }

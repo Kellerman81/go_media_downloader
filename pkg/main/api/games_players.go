@@ -201,10 +201,10 @@ func playerBar(g *database.Game, system string, more ...gomponents.Node) gompone
 	return html.Div(
 		html.ID("bar"),
 		html.A(
-			html.Href("/games?group="+url.QueryEscape(g.MediaGroup)),
-			gomponents.Text("← "+t("Games")),
+			html.Href(logger.JoinStrings("/games?group=", url.QueryEscape(g.MediaGroup))),
+			gomponents.Text(logger.JoinStrings("← ", t("Games"))),
 		),
-		html.Span(gomponents.Text(g.Title+" · "+system)),
+		html.Span(gomponents.Text(logger.JoinStrings(g.Title, " · ", system))),
 		gomponents.Group(more),
 	)
 }
@@ -220,7 +220,7 @@ const playerPageCSS = `html,body{margin:0;height:100%;background:#000;color:#ddd
 // versions (?v=) has /data/game point at the chosen one.
 func renderScummVMPage(c *gin.Context, g *database.Game) {
 	id := strconv.FormatUint(uint64(g.ID), 10)
-	base := "/games/scummvm/" + id + "/"
+	base := logger.JoinStrings("/games/scummvm/", id, "/")
 
 	var versions []string
 
@@ -237,16 +237,16 @@ func renderScummVMPage(c *gin.Context, g *database.Game) {
 			v = 0
 		}
 
-		version = "/@" + strconv.Itoa(v)
+		version = logger.JoinStrings("/@", strconv.Itoa(v))
 
 		opts := make([]gomponents.Node, 0, len(versions))
-		for i, name := range versions {
+		for versionIndex := range versions {
 			opts = append(
 				opts,
 				html.Option(
-					html.Value(strconv.Itoa(i)),
-					gomponents.If(i == v, html.Selected()),
-					gomponents.Text(name),
+					html.Value(strconv.Itoa(versionIndex)),
+					gomponents.If(versionIndex == v, html.Selected()),
+					gomponents.Text(versions[versionIndex]),
 				),
 			)
 		}
@@ -264,7 +264,7 @@ func renderScummVMPage(c *gin.Context, g *database.Game) {
 		html.Head(
 			html.Meta(html.Charset("utf-8")),
 			html.Meta(html.Name("viewport"), html.Content("width=device-width, initial-scale=1")),
-			html.TitleEl(gomponents.Text(g.Title+" · ScummVM")),
+			html.TitleEl(gomponents.Text(logger.JoinStrings(g.Title, " · ScummVM"))),
 			html.StyleEl(gomponents.Raw(playerPageCSS+`
 #canvas{display:block;width:100vw;height:100vh;outline:none}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;text-align:center;padding:1rem}
@@ -290,7 +290,7 @@ func renderScummVMPage(c *gin.Context, g *database.Game) {
 			),
 			html.Div(
 				html.ID("start"),
-				html.Button(html.Type("button"), gomponents.Text("▶ "+t("Start"))),
+				html.Button(html.Type("button"), gomponents.Text(logger.JoinStrings("▶ ", t("Start")))),
 				html.P(
 					gomponents.Text(
 						t(
@@ -304,11 +304,11 @@ func renderScummVMPage(c *gin.Context, g *database.Game) {
 				html.TabIndex("-1"),
 				gomponents.Attr("oncontextmenu", "event.preventDefault()"),
 			),
-			html.Script(gomponents.Raw(gamePlayJS(id)+`
+			html.Script(gomponents.Raw(logger.JoinStrings(gamePlayJS(id), `
 (function () {
 	// ScummVM fetches its data from /data: here, with /data/game the
 	// game's folder (the chosen version).
-	var base = `+jsString(base)+`, version = `+jsString(version)+`, of = window.fetch;
+	var base = `, jsString(base), `, version = `, jsString(version), `, of = window.fetch;
 	window.fetch = function (u, o) {
 		if (typeof u === 'string' && u.indexOf('/data/') === 0) {
 			if (u.indexOf('/data/game/') === 0) { u = '/data/game' + version + u.slice(10); }
@@ -333,7 +333,7 @@ func renderScummVMPage(c *gin.Context, g *database.Game) {
 		document.body.appendChild(s);
 		document.getElementById('canvas').focus();
 	});
-})();`)),
+})();`))),
 		),
 	)).Render(c.Writer)
 }
@@ -428,7 +428,7 @@ func renderBoxedwinePage(c *gin.Context, g *database.Game) {
 	if prog != "" {
 		program = path.Base(prog)
 		if d := path.Dir(prog); d != "." {
-			dir += "/" + d
+			dir = logger.JoinStrings(dir, "/", d)
 		}
 	}
 
@@ -440,18 +440,19 @@ func renderBoxedwinePage(c *gin.Context, g *database.Game) {
 	if dirs := games.WindowsDirs(g); len(dirs) > 0 {
 		overlay = true
 
-		for i, d := range dirs {
-			dirs[i] = `C:\files\` + strings.ReplaceAll(d, "/", `\`)
+		for directoryIndex, d := range dirs {
+			dirs[directoryIndex] = logger.JoinStrings(`C:\files\`, strings.ReplaceAll(d, "/", `\`))
 		}
 
-		env = "WINEPATH=" + strings.Join(dirs, ";")
+		env = logger.JoinStrings("WINEPATH=", logger.JoinStringsSep(dirs, ";"))
 	}
 
 	var choose gomponents.Node
 
 	if len(progs) > 1 {
 		opts := make([]gomponents.Node, 0, len(progs))
-		for _, p := range progs {
+		for progIndex := range progs {
+			p := progs[progIndex]
 			opts = append(
 				opts,
 				html.Option(
@@ -482,8 +483,8 @@ html,body{height:auto}body{padding-top:2.6rem}#bar.idle{opacity:1}`)),
 
 	var setup bytes.Buffer
 
-	_ = html.Script(gomponents.Raw(gamePlayJS(id) + `
-var gmdProgram = ` + jsString(program) + `, gmdWorkDir = ` + jsString(dir) + `, gmdEnv = ` + jsString(env) + `, gmdOverlay = ` + strconv.FormatBool(overlay) + `;
+	_ = html.Script(gomponents.Raw(logger.JoinStrings(gamePlayJS(id), `
+var gmdProgram = `, jsString(program), `, gmdWorkDir = `, jsString(dir), `, gmdEnv = `, jsString(env), `, gmdOverlay = `, strconv.FormatBool(overlay), `;
 var gmdSetConfiguration = setConfiguration;
 setConfiguration = function () {
 	gmdSetConfiguration();
@@ -498,7 +499,7 @@ setConfiguration = function () {
 document.addEventListener('DOMContentLoaded', function () {
 	var log = document.getElementById('showConsole');
 	if (log && log.checked) { log.checked = false; if (typeof toggleConsole === 'function') { toggleConsole(); } }
-});`)).Render(&setup)
+});`))).Render(&setup)
 
 	shell := []byte(`<script src="boxedwine-shell.js"></script>`)
 	if !bytes.Contains(page, shell) {

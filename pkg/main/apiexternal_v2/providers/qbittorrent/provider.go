@@ -140,11 +140,11 @@ func (p *Provider) AddTorrent(
 	}
 
 	if len(request.Tags) > 0 {
-		formData.Set("tags", logger.JoinStringsSep(request.Tags, ","))
+		formData.Set("tags", logger.JoinStringsSepSkipEmpty(request.Tags, ","))
 	}
 
-	for k, v := range request.Options {
-		formData.Set(k, v)
+	for optionKey, v := range request.Options {
+		formData.Set(optionKey, v)
 	}
 
 	hash := strings.ToLower(base.InfoHashFromURL(request.URL))
@@ -219,7 +219,7 @@ func (p *Provider) GetTorrentInfo(
 		return nil, err
 	}
 
-	resp, err := p.makeRequest(ctx, http.MethodGet, "/torrents/info?hashes="+url.QueryEscape(hash))
+	resp, err := p.makeRequest(ctx, http.MethodGet, logger.JoinStrings("/torrents/info?hashes=", url.QueryEscape(hash)))
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +249,7 @@ func (p *Provider) ListTorrents(
 
 	endpoint := "/torrents/info"
 	if filter != "" {
-		endpoint += "?filter=" + filter
+		endpoint = logger.JoinStrings(endpoint, "?filter=", filter)
 	}
 
 	resp, err := p.makeRequest(ctx, http.MethodGet, endpoint)
@@ -265,8 +265,8 @@ func (p *Provider) ListTorrents(
 	}
 
 	torrents := make([]apiexternal_v2.TorrentInfo, len(qbtTorrents))
-	for i, qbt := range qbtTorrents {
-		torrents[i] = *convertTorrentInfo(&qbt)
+	for qbtTorrentIndex, qbt := range qbtTorrents {
+		torrents[qbtTorrentIndex] = *convertTorrentInfo(&qbt)
 	}
 
 	return &apiexternal_v2.TorrentListResponse{
@@ -485,9 +485,10 @@ func multipartBody(fields url.Values, torrentData []byte) (*requestBody, error) 
 
 	mw := multipart.NewWriter(&buf)
 
-	for k, vs := range fields {
-		for _, v := range vs {
-			if err := mw.WriteField(k, v); err != nil {
+	for fieldKey, vs := range fields {
+		for valueIndex := range vs {
+			v := vs[valueIndex]
+			if err := mw.WriteField(fieldKey, v); err != nil {
 				return nil, fmt.Errorf("building multipart body: %w", err)
 			}
 		}

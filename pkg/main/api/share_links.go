@@ -48,13 +48,19 @@ type shareFile struct {
 }
 
 // shareFiles are the files of the link's entry, in the Library's order.
-func shareFiles(k *libKind, entryID uint) []shareFile {
+func shareFiles(k *libKind, entryID *uint) []shareFile {
 	return database.StructscanT[shareFile](
 		false,
 		16,
-		"SELECT id, location FROM "+k.Files+" WHERE "+k.FilesFK+
-			" = ? AND location != '' ORDER BY "+libFileOrder[k.Type],
-		&entryID,
+		logger.JoinStrings(
+			"SELECT id, location FROM ",
+			k.Files,
+			" WHERE ",
+			k.FilesFK,
+			" = ? AND location != '' ORDER BY ",
+			libFileOrder[k.Type],
+		),
+		entryID,
 	)
 }
 
@@ -85,7 +91,7 @@ func newShareToken() string {
 
 // shareURL is the link's address as the admin's browser reaches the server.
 func shareURL(c *gin.Context, token string) string {
-	return adminPageURL(c, "/share/"+token)
+	return adminPageURL(c, logger.JoinStrings("/share/", token))
 }
 
 // HandleShareCreate creates a link (/admin/shares/create: type, id,
@@ -97,12 +103,15 @@ func HandleShareCreate(c *gin.Context) {
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
 
 	var entries []uint
+
 	if coll := c.PostForm("collection"); coll != "" {
 		g, set, _ := libSetEntries(c, acc, c.PostForm("group"), "collection", coll, "year, id")
 		if k == nil || k.Type != "movie" || g == nil || g.Kind.Type != "movie" || len(set) == 0 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": t("Unknown entry")})
+
 			return
 		}
+
 		entries, id, err = set, uint64(set[0]), nil
 	}
 
@@ -113,7 +122,10 @@ func HandleShareCreate(c *gin.Context) {
 	}
 
 	if !acc.mayShare(k, &id) && (acc.Admin() || acc.CanDownload()) {
-		c.JSON(http.StatusForbidden, gin.H{"error": t("Sharing is switched off for this media group.")})
+		c.JSON(
+			http.StatusForbidden,
+			gin.H{"error": t("Sharing is switched off for this media group.")},
+		)
 
 		return
 	}
@@ -131,26 +143,38 @@ func HandleShareCreate(c *gin.Context) {
 	mode := c.DefaultPostForm("mode", "download")
 	if mode != "download" && mode != sharePlayerMode {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Unknown sharing mode")})
+
 		return
 	}
 
 	selection := mediaShareSelection{Mode: mode, Entries: entries}
 	if raw := c.PostForm("file_id"); raw != "" {
 		if mode == sharePlayerMode && selection.playlist(k) || len(entries) > 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": t("Recipients choose where to start in the playlist.")})
+			c.JSON(
+				http.StatusBadRequest,
+				gin.H{"error": t("Recipients choose where to start in the playlist.")},
+			)
+
 			return
 		}
+
 		fid, err := strconv.ParseUint(raw, 10, strconv.IntSize)
 		if err != nil || fid == 0 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": t("Choose a file to share")})
+
 			return
 		}
+
 		selection.FileID = uint(fid)
 	}
+
 	s := database.ShareLink{Kind: k.Type, EntryID: uint(id), CreatedBy: acc.Name}
 	files := selectedShareFiles(k, &s, selection)
-	if mode == sharePlayerMode && !selection.playlist(k) && (len(files) != 1 || selection.FileID == 0 || !shareChoice(k, files[0].ID, files[0].Location).Playable) {
+
+	if mode == sharePlayerMode && !selection.playlist(k) &&
+		(len(files) != 1 || selection.FileID == 0 || !shareChoice(k, files[0].ID, files[0].Location).Playable) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Choose a playable file to share")})
+
 		return
 	}
 
@@ -173,9 +197,11 @@ func HandleShareCreate(c *gin.Context) {
 
 	s.Token, s.Title, s.ExpiresAt = newShareToken(), it.Title, exp.Format(database.ShareTimeFormat)
 	if len(entries) > 0 {
-		s.Title = cmp.Or(database.Getdatarow[string](false,
+		s.Title = cmp.Or(database.Getdatarow[string](
+			false,
 			"SELECT collection_name FROM dbmovies WHERE collection_id = ? AND collection_name != '' LIMIT 1",
-			c.PostForm("collection")), it.Title)
+			c.PostForm("collection"),
+		), it.Title)
 	}
 
 	if selection.FileID != 0 || mode == sharePlayerMode || len(entries) > 0 {
@@ -225,7 +251,7 @@ func renderShares(c *gin.Context, csrf, owner string, showExpired bool) gomponen
 	vals := ""
 
 	if owner != "" {
-		links, vals = database.ShareLinksBy(owner), `, "mine": "1"`
+		links, vals = database.ShareLinksBy(new(owner)), `, "mine": "1"`
 	}
 
 	if len(links) == 0 {
@@ -236,14 +262,14 @@ func renderShares(c *gin.Context, csrf, owner string, showExpired bool) gomponen
 	rows := make([]gomponents.Node, 0, len(links))
 	expiredCount := 0
 
-	for i := range links {
-		if !now.Before(links[i].Expires()) {
+	for linkIndex := range links {
+		if !now.Before(links[linkIndex].Expires()) {
 			expiredCount++
 		}
 	}
 
-	for i := range links {
-		s := &links[i]
+	for linkIndex2 := range links {
+		s := &links[linkIndex2]
 		id := strconv.FormatUint(uint64(s.ID), 10)
 		link := shareURL(c, s.Token)
 		expired := !now.Before(s.Expires())
@@ -257,7 +283,7 @@ func renderShares(c *gin.Context, csrf, owner string, showExpired bool) gomponen
 		if expired {
 			rowClass = "share-expired"
 			if !showExpired {
-				rowClass += " d-none"
+				rowClass = logger.JoinStrings(rowClass, " d-none")
 			}
 		}
 
@@ -267,7 +293,8 @@ func renderShares(c *gin.Context, csrf, owner string, showExpired bool) gomponen
 			if selection, ok := mediaShareOf(s); ok && selection.Mode == sharePlayerMode {
 				mode = t("Play or read in browser")
 			}
-			details += " · " + mode
+
+			details = logger.JoinStrings(details, " · ", mode)
 		}
 
 		rows = append(rows, html.Tr(
@@ -277,14 +304,14 @@ func renderShares(c *gin.Context, csrf, owner string, showExpired bool) gomponen
 				html.Div(
 					html.Class("small text-muted"),
 					gomponents.Text(
-						details+" · "+s.CreatedBy+" · "+shortTime(s.CreatedAt),
+						logger.JoinStrings(details, " · ", s.CreatedBy, " · ", shortTime(s.CreatedAt)),
 					),
 				),
 			),
 			html.Td(
 				html.Class("small text-nowrap"),
 				state,
-				gomponents.Text(" "+s.Expires().Local().Format("2006-01-02 15:04")),
+				gomponents.Text(logger.JoinStrings(" ", s.Expires().Local().Format("2006-01-02 15:04"))),
 			),
 			html.Td(
 				html.Class("text-center"),
@@ -317,12 +344,11 @@ func renderShares(c *gin.Context, csrf, owner string, showExpired bool) gomponen
 					html.Title(t("Copy the link")),
 					gomponents.Attr(
 						"onclick",
-						"navigator.clipboard.writeText("+jsString(
+						logger.JoinStrings("navigator.clipboard.writeText(", jsString(
 							link,
-						)+").then(function(){showToaster('success',"+
-							jsString(
-								t("Link copied"),
-							)+")})",
+						), ").then(function(){showToaster('success',", jsString(
+							t("Link copied"),
+						), ")})"),
 					),
 					html.I(html.Class("fa-solid fa-copy")),
 				),
@@ -341,7 +367,7 @@ func renderShares(c *gin.Context, csrf, owner string, showExpired bool) gomponen
 					hx.Post(
 						"/admin/shares/delete",
 					),
-					hx.Vals(`{"id": "`+id+`"`+vals+`}`),
+					hx.Vals(logger.JoinStrings(`{"id": "`, id, `"`, vals, `}`)),
 					hx.Include("#shareShowExpired"),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target(
@@ -375,12 +401,14 @@ var e = document.getElementById('shareNoActive'); if (e) { e.classList.toggle('d
 			html.Label(
 				html.Class("form-check-label small"),
 				html.For("shareShowExpired"),
-				gomponents.Text(tf("Show expired links (%d), with their downloads and plays", expiredCount)),
+				gomponents.Text(
+					tf("Show expired links (%d), with their downloads and plays", expiredCount),
+				),
 			),
 		)),
 		gomponents.If(active == 0, html.P(
 			html.ID("shareNoActive"),
-			html.Class("text-muted mb-2"+map[bool]string{true: " d-none", false: ""}[showExpired]),
+			html.Class(logger.JoinStrings("text-muted mb-2", map[bool]string{true: " d-none", false: ""}[showExpired])),
 			gomponents.Text(t("No active links.")),
 		)),
 		shareTable(rows, active == 0, showExpired),
@@ -392,9 +420,9 @@ var e = document.getElementById('shareNoActive'); if (e) { e.classList.toggle('d
 func shareTable(rows []gomponents.Node, onlyExpired, showExpired bool) gomponents.Node {
 	class := "table-responsive"
 	if onlyExpired {
-		class += " share-expired"
+		class = logger.JoinStrings(class, " share-expired")
 		if !showExpired {
-			class += " d-none"
+			class = logger.JoinStrings(class, " d-none")
 		}
 	}
 
@@ -434,7 +462,7 @@ func shareMediaLink(s *database.ShareLink) string {
 		v, _ := url.ParseQuery(sel.Filter)
 		v.Set("group", sel.Group)
 
-		return "/photos?" + v.Encode()
+		return logger.JoinStrings("/photos?", v.Encode())
 	}
 
 	k := libKindByType(s.Kind)
@@ -444,7 +472,7 @@ func shareMediaLink(s *database.ShareLink) string {
 
 	listname := database.Getdatarow[string](
 		false,
-		"SELECT listname FROM "+k.entryTable()+" WHERE id = ?",
+		logger.JoinStrings("SELECT listname FROM ", k.entryTable(), " WHERE id = ?"),
 		&s.EntryID,
 	)
 
@@ -490,7 +518,7 @@ func HandleShareDelete(c *gin.Context) {
 
 // shareOf is the request's valid (not expired) link; nil after answering.
 func shareOf(c *gin.Context) (*database.ShareLink, *libKind) {
-	s, err := database.GetShareLink(c.Param("token"))
+	s, err := database.GetShareLink(new(c.Param("token")))
 	if err != nil || s == nil || s.ID == 0 || !time.Now().Before(s.Expires()) ||
 		(s.Kind != shareKindPictures && libKindByType(s.Kind) == nil) {
 		sharePage(
@@ -508,7 +536,7 @@ func shareOf(c *gin.Context) (*database.ShareLink, *libKind) {
 
 // shareCookie is the name and value of the cookie a correct password sets.
 func shareCookie(s *database.ShareLink) (string, string) {
-	return "gmd_share_" + s.Token[:12], hex.EncodeToString(
+	return logger.JoinStrings("gmd_share_", s.Token[:12]), hex.EncodeToString(
 		rememberMAC(rememberServerSecret(), "share", s.Token, s.PasswordHash),
 	)
 }
@@ -548,24 +576,37 @@ func HandleSharePage(c *gin.Context) {
 	selection, ok := mediaShareOf(s)
 	if !ok {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
+
 	if len(selection.Entries) > 0 {
 		shareCollectionPage(c, s, k, selection)
+
 		return
 	}
+
 	if selection.Mode == sharePlayerMode {
 		if selection.FileID == 0 {
 			sharePlaylistPage(c, s, k, selection)
+
 			return
 		}
+
 		if playback := loadSharePlayback(s, k, selection); playback != nil {
 			sharePlayerPage(c, playback)
 		} else {
-			sharePage(c, http.StatusNotFound, s.Title, html.P(gomponents.Text(t("The files are no longer there."))))
+			sharePage(
+				c,
+				http.StatusNotFound,
+				s.Title,
+				html.P(gomponents.Text(t("The files are no longer there."))),
+			)
 		}
+
 		return
 	}
+
 	shareDownloadPage(c, s, k, selection)
 }
 
@@ -587,7 +628,7 @@ func HandleSharePassword(c *gin.Context) {
 		return
 	}
 
-	if !checkSharedPassword("share:"+s.Token, s.PasswordHash, c.PostForm("password")) {
+	if !checkSharedPassword(logger.JoinStrings("share:", s.Token), s.PasswordHash, c.PostForm("password")) {
 		loginLimiter.fail(ip, now)
 		sharePasswordForm(c, http.StatusUnauthorized, t("Wrong password"))
 
@@ -603,12 +644,12 @@ func HandleSharePassword(c *gin.Context) {
 		name,
 		value,
 		int(time.Until(s.Expires()).Seconds())+60,
-		"/share/"+s.Token,
+		logger.JoinStrings("/share/", s.Token),
 		"",
 		c.Request.TLS != nil,
 		true,
 	)
-	c.Redirect(http.StatusSeeOther, "/share/"+s.Token)
+	c.Redirect(http.StatusSeeOther, logger.JoinStrings("/share/", s.Token))
 }
 
 func sharePasswordForm(c *gin.Context, status int, msg string) {
@@ -679,7 +720,7 @@ func sharePageWide(
 		),
 		html.Body(html.Main(
 			html.Class("container py-4"),
-			html.Style("max-width:"+width),
+			html.Style(logger.JoinStrings("max-width:", width)),
 			html.Div(html.Class("card shadow-sm"), html.Div(html.Class("card-body p-4"), body)),
 			html.P(
 				html.Class("text-center text-muted small mt-3"),
@@ -708,7 +749,7 @@ func shareDownloadGuard(c *gin.Context, s *database.ShareLink, what string) (fun
 	setClientSession(c, &userAccess{Name: tf("Share link of %s", s.CreatedBy)})
 	database.CountShareDownload(&s.ID)
 
-	return streamGuard(c, "download", s.Kind+"-share:"+what)
+	return streamGuard(c, "download", logger.JoinStrings(s.Kind, "-share:", what))
 }
 
 // HandleShareFile sends one file of the link (/share/:token/file/:fid).
@@ -721,11 +762,12 @@ func HandleShareFile(c *gin.Context) {
 	selection, valid := mediaShareOf(s)
 	if k == nil || !valid || selection.Mode == sharePlayerMode {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	if !shareUnlocked(c, s) {
-		c.Redirect(http.StatusSeeOther, "/share/"+s.Token)
+		c.Redirect(http.StatusSeeOther, logger.JoinStrings("/share/", s.Token))
 
 		return
 	}
@@ -739,7 +781,9 @@ func HandleShareFile(c *gin.Context) {
 
 	var loc string
 
-	for _, f := range selectedShareFiles(k, s, selection) {
+	items := selectedShareFiles(k, s, selection)
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if uint64(f.ID) == fid {
 			loc = f.Location
 		}
@@ -775,11 +819,12 @@ func HandleShareZip(c *gin.Context) {
 	selection, valid := mediaShareOf(s)
 	if k == nil || !valid || selection.Mode == sharePlayerMode {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	if !shareUnlocked(c, s) {
-		c.Redirect(http.StatusSeeOther, "/share/"+s.Token)
+		c.Redirect(http.StatusSeeOther, logger.JoinStrings("/share/", s.Token))
 
 		return
 	}
@@ -806,19 +851,22 @@ func HandleShareZip(c *gin.Context) {
 
 	base := filepath.Dir(files[0].Location)
 
-	for _, f := range files[1:] {
-		for !strings.HasPrefix(f.Location, base+string(filepath.Separator)) && filepath.Dir(base) != base {
+	items := files[1:]
+	for itemIndex := range items {
+		f := items[itemIndex]
+		for !strings.HasPrefix(f.Location, logger.JoinStrings(base, string(filepath.Separator))) && filepath.Dir(base) != base {
 			base = filepath.Dir(base)
 		}
 	}
 
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", attachment(logger.StringToSlug(s.Title)+".zip"))
+	c.Header("Content-Disposition", attachment(logger.JoinStrings(logger.StringToSlug(s.Title), ".zip")))
 	c.Status(http.StatusOK)
 
 	zw := zip.NewWriter(c.Writer)
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		name, err := filepath.Rel(base, f.Location)
 		if err != nil || strings.HasPrefix(name, "..") {
 			name = filepath.Base(f.Location)
@@ -853,6 +901,7 @@ func HandleShareCover(c *gin.Context) {
 
 		if err != nil || k == nil || !slices.Contains(sel.Entries, uint(id)) {
 			c.AbortWithStatus(http.StatusNotFound)
+
 			return
 		}
 

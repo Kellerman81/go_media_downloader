@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -42,7 +43,7 @@ func faviconLinks() gomponents.Node {
 			html.Rel(rel),
 			html.Type("image/png"),
 			gomponents.Attr("sizes", size),
-			html.Href(dir+"icon-"+size+".png"),
+			html.Href(logger.JoinStrings(dir+"icon-", size, ".png")),
 		)
 	}
 
@@ -166,7 +167,7 @@ func renderPageIn(ctx *gin.Context, title string, management bool, content gompo
 	if ctx.Query("embed") == "1" {
 		node = html.Doctype(html.HTML(
 			html.Lang("en"),
-			pageHead(title+" · "+brandFullName()),
+			pageHead(logger.JoinStrings(title, " · ", brandFullName())),
 			html.Body(
 				html.Class("helper-embed"),
 				pageScripts(),
@@ -192,17 +193,19 @@ func renderPageIn(ctx *gin.Context, title string, management bool, content gompo
 }
 
 func page(
+	ctx *gin.Context,
 	title string,
 	activeConfig bool,
 	activeDatabase bool,
 	activeManagement bool,
 	addcontent ...gomponents.Node,
 ) gomponents.Node {
-	return pageAs(nil, title, activeConfig, activeDatabase, activeManagement, addcontent...)
+	return pageAs(accessOf(ctx), title, activeConfig, activeDatabase, activeManagement, addcontent...)
 }
 
 // pageAs is page for an account: non-admins get their reduced sidebar, and
-// the top bar names the account (nil: an admin page, no name).
+// the top bar names the account (nil: no session, shown as the built-in
+// admin).
 func pageAs(
 	acc *userAccess,
 	title string,
@@ -213,13 +216,13 @@ func pageAs(
 ) gomponents.Node {
 	pageTitle := brandFullName()
 	if strings.TrimSpace(title) != "" {
-		pageTitle = title + " · " + pageTitle
+		pageTitle = logger.JoinStrings(title, " · ", pageTitle)
 	}
 
 	app := acc != nil && acc.App
 	tv := acc != nil && acc.TV
 	// Not inside gomponents.If below: its arguments are evaluated even when
-	// acc is nil (the admin pages built by page()).
+	// acc is nil.
 	canReport := acc != nil && acc.CanReport()
 
 	return html.Doctype(
@@ -246,10 +249,7 @@ func pageAs(
 					createNavbarFor(acc, activeDatabase),
 					gomponents.If(
 						acc != nil,
-						html.Script(gomponents.Raw("window.gmdUser = "+jsString(accName(acc))+";"+
-							"window.gmdSettings = "+accountSettingsJS(acc)+";"+
-							"window.gmdNetMinutes = "+strconv.Itoa(config.GetSettingsGeneral().PlayerSpeedTestMinutes)+";"+
-							"window.gmdCanReport = "+strconv.FormatBool(canReport)+";"+themeSyncScript)),
+						html.Script(gomponents.Raw(logger.JoinStrings("window.gmdUser = ", jsString(accName(acc)), ";"+"window.gmdSettings = ", accountSettingsJS(acc), ";"+"window.gmdNetMinutes = ", strconv.Itoa(config.GetSettingsGeneral().PlayerSpeedTestMinutes), ";"+"window.gmdCanReport = ", strconv.FormatBool(canReport), ";"+themeSyncScript))),
 					),
 					html.Script(gomponents.Raw(sidebarModeScript)),
 					html.Div(
@@ -434,6 +434,38 @@ function expandAllCollapsedSections(container) {
     });
 }
 
+// openConfigField opens every collapsed section around the form field
+// of that name, then scrolls to it and marks it.
+function openConfigField(fieldName) {
+    var root = document.getElementById('main-content') || document;
+    var field = Array.prototype.find.call(root.querySelectorAll('[name]'), function(el) {
+        return el.name === fieldName;
+    }) || Array.prototype.find.call(root.querySelectorAll('[name]'), function(el) {
+        return el.name === fieldName + '__present';
+    });
+    if (!field) {
+        if (typeof showToaster === 'function') { showToaster('warning', fieldName + ' was not found on this page'); }
+        return;
+    }
+    for (var el = field.parentElement; el && el !== root; el = el.parentElement) {
+        if (!el.classList.contains('collapse') || el.classList.contains('show')) { continue; }
+        el.classList.add('show');
+        if (!el.id) { continue; }
+        root.querySelectorAll('[data-bs-target="#' + el.id + '"], [href="#' + el.id + '"]').forEach(function(btn) {
+            btn.classList.remove('collapsed');
+            btn.setAttribute('aria-expanded', 'true');
+        });
+    }
+    var shown = field;
+    if (field.type === 'hidden' || field.offsetParent === null) {
+        shown = field.closest('.mb-3, .form-group, .row') || field.parentElement;
+    }
+    shown.scrollIntoView({behavior: 'smooth', block: 'center'});
+    shown.classList.add('config-field-target');
+    setTimeout(function() { shown.classList.remove('config-field-target'); }, 2500);
+    if (shown === field) { field.focus({preventScroll: true}); }
+}
+
 // Open config page with hash anchor for auto-expand
 function openConfigPage(baseUrl, configName) {
     if (!configName) {
@@ -449,6 +481,13 @@ function openConfigPage(baseUrl, configName) {
 document.addEventListener('DOMContentLoaded', function() {
     // The Library keeps its open entry in the hash (#album/12) itself.
     if (document.getElementById('libModal')) { return; }
+    // #field=<form field>: open the sections around one setting (the
+    // "Used by" links of the config pages).
+    if (window.location.hash.indexOf('#field=') === 0) {
+        var fieldName = decodeURIComponent(window.location.hash.substring(7));
+        setTimeout(function() { openConfigField(fieldName); }, 300);
+        return;
+    }
     if (window.location.hash) {
         var configName = decodeURIComponent(window.location.hash.substring(1));
         // A plain anchor (#accountContact): the browser scrolls to it itself.
@@ -494,12 +533,12 @@ document.addEventListener('DOMContentLoaded', function() {
 func copyrightLine(year int) string {
 	years := "2025"
 	if year > 2025 {
-		years += "–" + strconv.Itoa(year)
+		years = logger.JoinStrings(years, "–", strconv.Itoa(year))
 	}
 
 	if brandIsOwn() {
-		return "© " + years + " " + brandFullName() + " · powered by Go Media Downloader"
+		return logger.JoinStrings("© ", years, " ", brandFullName(), " · powered by Go Media Downloader")
 	}
 
-	return "© " + years + " Go Media Downloader - Advanced Media Automation"
+	return logger.JoinStrings("© ", years, " Go Media Downloader - Advanced Media Automation")
 }

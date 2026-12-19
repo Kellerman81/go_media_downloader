@@ -72,6 +72,7 @@ func nativeProbe(file string) (*ffProbeJSON, error) {
 	}
 
 	var out *ffProbeJSON
+
 	switch {
 	case magic[4] == 'f' && magic[5] == 't' && magic[6] == 'y' && magic[7] == 'p':
 		out, err = probeMP4(f)
@@ -90,8 +91,8 @@ func nativeProbe(file string) (*ffProbeJSON, error) {
 	// Native probes do not interpret track disposition. Use the external
 	// analyzer when choosing between audio tracks or identifying an unknown codec.
 	audioTracks := 0
-	for i := range out.Streams {
-		stream := &out.Streams[i]
+	for streamIndex := range out.Streams {
+		stream := &out.Streams[streamIndex]
 		if isAudioStream(stream) {
 			audioTracks++
 			if audioTracks > 1 || stream.CodecName == "" {
@@ -113,9 +114,9 @@ func nativeProbe(file string) (*ffProbeJSON, error) {
 // codec and a resolution. When false the caller treats the probe as a miss and
 // falls back to ffprobe, so native only "wins" when it is confident.
 func hasUsableVideo(streams []ffProbeStream) bool {
-	for i := range streams {
-		if strings.EqualFold(streams[i].CodecType, "video") &&
-			streams[i].CodecName != "" && streams[i].Height > 0 {
+	for streamIndex := range streams {
+		if strings.EqualFold(streams[streamIndex].CodecType, "video") &&
+			streams[streamIndex].CodecName != "" && streams[streamIndex].Height > 0 {
 			return true
 		}
 	}
@@ -176,9 +177,9 @@ func mp4Boxes(data []byte) []mp4Box {
 }
 
 func findMP4Box(boxes []mp4Box, typ string) ([]byte, bool) {
-	for i := range boxes {
-		if boxes[i].typ == typ {
-			return boxes[i].body, true
+	for boxeIndex := range boxes {
+		if boxes[boxeIndex].typ == typ {
+			return boxes[boxeIndex].body, true
 		}
 	}
 
@@ -200,12 +201,12 @@ func probeMP4(f *os.File) (*ffProbeJSON, error) {
 		}
 	}
 
-	for i := range boxes {
-		if boxes[i].typ != "trak" {
+	for boxeIndex := range boxes {
+		if boxes[boxeIndex].typ != "trak" {
 			continue
 		}
 
-		if st, ok := mp4TrakStream(boxes[i].body); ok {
+		if st, ok := mp4TrakStream(boxes[boxeIndex].body); ok {
 			out.Streams = append(out.Streams, st)
 		}
 	}
@@ -356,6 +357,7 @@ func mp4TrakStream(trak []byte) (ffProbeStream, bool) {
 			// QuickTime also uses numeric language codes. Leave those to ffprobe.
 			codec = ""
 		}
+
 		st := langStream("audio", codec, lang)
 		if len(se.body) >= 28 {
 			st.Channels = int(binary.BigEndian.Uint16(se.body[16:18]))
@@ -432,19 +434,27 @@ func mp4AudioCodec(entry mp4Box) string {
 			if entry.typ == "sowt" {
 				return "pcm_s16le"
 			}
+
 			return "pcm_s16be"
 		}
+
 	case "ipcm":
-		if config, ok := findMP4Box(mp4AudioBoxes(entry.body), "pcmC"); ok && len(config) >= 6 && config[4] <= 1 {
+		if config, ok := findMP4Box(
+			mp4AudioBoxes(entry.body),
+			"pcmC",
+		); ok && len(config) >= 6 &&
+			config[4] <= 1 {
 			switch config[5] {
 			case 16, 24, 32:
 				endian := "be"
 				if config[4] == 1 {
 					endian = "le"
 				}
-				return "pcm_s" + strconv.Itoa(int(config[5])) + endian
+
+				return logger.JoinStrings("pcm_s", strconv.Itoa(int(config[5])), endian)
 			}
 		}
+
 	case "ac-3":
 		return "ac3"
 	case "ec-3":
@@ -468,6 +478,7 @@ func mp4AudioBoxes(body []byte) []mp4Box {
 	if len(body) < 28 {
 		return nil
 	}
+
 	switch binary.BigEndian.Uint16(body[8:10]) {
 	case 0:
 		return mp4Boxes(body[28:])
@@ -476,6 +487,7 @@ func mp4AudioBoxes(body []byte) []mp4Box {
 			return mp4Boxes(body[44:])
 		}
 	}
+
 	return nil
 }
 
@@ -494,18 +506,23 @@ func mp4ESCodec(boxes []mp4Box) string {
 
 	offset := 3
 	flags := es[2]
+
 	if flags&0x80 != 0 {
 		offset += 2
 	}
+
 	if flags&0x40 != 0 {
 		if offset >= len(es) {
 			return ""
 		}
+
 		offset += 1 + int(es[offset])
 	}
+
 	if flags&0x20 != 0 {
 		offset += 2
 	}
+
 	if offset > len(es) {
 		return ""
 	}
@@ -514,6 +531,7 @@ func mp4ESCodec(boxes []mp4Box) string {
 	if len(decoder) < 13 {
 		return ""
 	}
+
 	switch decoder[0] {
 	case 0x6b:
 		return "mp3"
@@ -526,6 +544,7 @@ func mp4ESCodec(boxes []mp4Box) string {
 			}
 		}
 	}
+
 	return ""
 }
 
@@ -533,16 +552,19 @@ func mp4Descriptor(data []byte, tag byte) []byte {
 	if len(data) < 2 || data[0] != tag {
 		return nil
 	}
+
 	size := 0
-	for i := 1; i < len(data) && i <= 4; i++ {
-		size = size<<7 | int(data[i]&0x7f)
-		if data[i]&0x80 == 0 {
-			if size <= len(data)-i-1 {
-				return data[i+1 : i+1+size]
+	for iteration := 1; iteration < len(data) && iteration <= 4; iteration++ {
+		size = size<<7 | int(data[iteration]&0x7f)
+		if data[iteration]&0x80 == 0 {
+			if size <= len(data)-iteration-1 {
+				return data[iteration+1 : iteration+1+size]
 			}
+
 			break
 		}
 	}
+
 	return nil
 }
 
@@ -616,8 +638,8 @@ func readEbmlID(b []byte) (uint64, int) {
 
 	var v uint64
 
-	for i := range length {
-		v = v<<8 | uint64(b[i])
+	for lengthIndex := range length {
+		v = v<<8 | uint64(b[lengthIndex])
 	}
 
 	return v, length
@@ -635,17 +657,17 @@ func readEbmlSize(b []byte) (uint64, int) {
 	}
 
 	v := uint64(b[0] & (0xFF >> length))
-	for i := 1; i < length; i++ {
-		v = v<<8 | uint64(b[i])
+	for lengthIndex := 1; lengthIndex < length; lengthIndex++ {
+		v = v<<8 | uint64(b[lengthIndex])
 	}
 
 	return v, length
 }
 
 func ebmlVintLength(first byte) int {
-	for i := range 8 {
-		if first&(0x80>>i) != 0 {
-			return i + 1
+	for iteration := range 8 {
+		if first&(0x80>>iteration) != 0 {
+			return iteration + 1
 		}
 	}
 
@@ -655,8 +677,8 @@ func ebmlVintLength(first byte) int {
 func ebmlUint(b []byte) uint64 {
 	var v uint64
 
-	for i := range b {
-		v = v<<8 | uint64(b[i])
+	for elementIndex := range b {
+		v = v<<8 | uint64(b[elementIndex])
 	}
 
 	return v
@@ -685,13 +707,14 @@ func probeHead(
 		return nil, err
 	}
 
-	for _, n := range [...]int64{initialHeaderProbe, maxHeaderProbe} {
-		head := make([]byte, min(n, st.Size()))
+	nList := [...]int64{initialHeaderProbe, maxHeaderProbe}
+	for nIndex := range nList {
+		head := make([]byte, min(nList[nIndex], st.Size()))
 		if _, err := f.ReadAt(head, 0); err != nil && !errors.Is(err, io.EOF) {
 			return nil, err
 		}
 
-		out, err := parse(head, st.Size() <= n || n == maxHeaderProbe)
+		out, err := parse(head, st.Size() <= nList[nIndex] || nList[nIndex] == maxHeaderProbe)
 		if !errors.Is(err, errHeaderIncomplete) {
 			return out, err
 		}

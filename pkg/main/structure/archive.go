@@ -102,8 +102,8 @@ func isAllDigits(s string) bool {
 		return false
 	}
 
-	for i := range len(s) {
-		if s[i] < '0' || s[i] > '9' {
+	for iteration := range len(s) {
+		if s[iteration] < '0' || s[iteration] > '9' {
 			return false
 		}
 	}
@@ -155,7 +155,7 @@ func getUnpackCommand(archivePath, extractPath string) (string, []string, error)
 		if generalCfg.SevenZipPath != "" {
 			return generalCfg.SevenZipPath, []string{
 				"x",
-				"-o" + extractPath,
+				logger.JoinStrings("-o", extractPath),
 				"-y",
 				archivePath,
 			}, nil
@@ -167,7 +167,7 @@ func getUnpackCommand(archivePath, extractPath string) (string, []string, error)
 		if generalCfg.SevenZipPath != "" {
 			return generalCfg.SevenZipPath, []string{
 				"x",
-				"-o" + extractPath,
+				logger.JoinStrings("-o", extractPath),
 				"-y",
 				archivePath,
 			}, nil
@@ -183,13 +183,13 @@ func getUnpackCommand(archivePath, extractPath string) (string, []string, error)
 		if generalCfg.SevenZipPath != "" {
 			return generalCfg.SevenZipPath, []string{
 				"x",
-				"-o" + extractPath,
+				logger.JoinStrings("-o", extractPath),
 				"-y",
 				archivePath,
 			}, nil
 		}
 
-		return "7z", []string{"x", "-o" + extractPath, "-y", archivePath}, nil
+		return "7z", []string{"x", logger.JoinStrings("-o", extractPath), "-y", archivePath}, nil
 
 	case logger.HasSuffixI(archivePath, ".001"):
 		// Split archive (name.7z.001 or generic name.001). 7-Zip opens the
@@ -197,19 +197,19 @@ func getUnpackCommand(archivePath, extractPath string) (string, []string, error)
 		if generalCfg.SevenZipPath != "" {
 			return generalCfg.SevenZipPath, []string{
 				"x",
-				"-o" + extractPath,
+				logger.JoinStrings("-o", extractPath),
 				"-y",
 				archivePath,
 			}, nil
 		}
 
-		return "7z", []string{"x", "-o" + extractPath, "-y", archivePath}, nil
+		return "7z", []string{"x", logger.JoinStrings("-o", extractPath), "-y", archivePath}, nil
 
 	case logger.HasSuffixI(archivePath, ".gz"):
 		if generalCfg.SevenZipPath != "" {
 			return generalCfg.SevenZipPath, []string{
 				"x",
-				"-o" + extractPath,
+				logger.JoinStrings("-o", extractPath),
 				"-y",
 				archivePath,
 			}, nil
@@ -221,7 +221,7 @@ func getUnpackCommand(archivePath, extractPath string) (string, []string, error)
 		if generalCfg.SevenZipPath != "" {
 			return generalCfg.SevenZipPath, []string{
 				"x",
-				"-o" + extractPath,
+				logger.JoinStrings("-o", extractPath),
 				"-y",
 				archivePath,
 			}, nil
@@ -233,7 +233,7 @@ func getUnpackCommand(archivePath, extractPath string) (string, []string, error)
 		if generalCfg.SevenZipPath != "" {
 			return generalCfg.SevenZipPath, []string{
 				"x",
-				"-o" + extractPath,
+				logger.JoinStrings("-o", extractPath),
 				"-y",
 				archivePath,
 			}, nil
@@ -273,8 +273,8 @@ func (lw *limitedWriter) Write(p []byte) (int, error) {
 // streamsToStdout reports whether the unpack command emits decompressed data on
 // stdout (gzip/bzip2/xz invoked with -c) rather than writing files itself.
 func streamsToStdout(args []string) bool {
-	for i := range args {
-		if args[i] == "-c" {
+	for argumentIndex := range args {
+		if args[argumentIndex] == "-c" {
 			return true
 		}
 	}
@@ -288,6 +288,7 @@ func extractArchive(ctx context.Context, archivePath, extractPath string) error 
 	if err != nil {
 		return err
 	}
+
 	extractPath, err = filepath.Abs(extractPath)
 	if err != nil {
 		return err
@@ -315,6 +316,7 @@ func extractArchive(ctx context.Context, archivePath, extractPath string) error 
 	usingSevenZip := command == szCmd && slices.Equal(args, szArgs)
 
 	var output []byte
+
 	if usingSevenZip {
 		output, err = runSevenZipUnpack(ctx, archivePath, extractPath, szCmd, szArgs)
 	} else {
@@ -373,10 +375,14 @@ func sevenZipUnpackCommand(archivePath, extractPath string) (string, []string) {
 		szCmd = "7z"
 	}
 
-	return szCmd, []string{"x", "-o" + extractPath, "-y", archivePath}
+	return szCmd, []string{"x", logger.JoinStrings("-o", extractPath), "-y", archivePath}
 }
 
-func runSevenZipUnpack(ctx context.Context, archivePath, extractPath, command string, args []string) ([]byte, error) {
+func runSevenZipUnpack(
+	ctx context.Context,
+	archivePath, extractPath, command string,
+	args []string,
+) ([]byte, error) {
 	if compressedTarFlag(archivePath) == "" {
 		return runUnpack(ctx, archivePath, extractPath, command, args)
 	}
@@ -390,19 +396,28 @@ func runSevenZipUnpack(ctx context.Context, archivePath, extractPath, command st
 	defer os.RemoveAll(tmp)
 
 	tarPath := filepath.Join(tmp, "archive.tar")
+
 	out, err := os.Create(tarPath)
 	if err != nil {
 		return nil, err
 	}
 
 	cmd := exec.CommandContext(ctx, command, "x", "-so", "-y", archivePath)
+
 	cmd.Dir = filepath.Dir(archivePath)
+
 	output, err := runUnpackStream(ctx, cmd, out)
 	if err != nil {
 		return output, err
 	}
 
-	return runUnpack(ctx, tarPath, extractPath, command, []string{"x", "-ttar", "-o" + extractPath, "-y", tarPath})
+	return runUnpack(
+		ctx,
+		tarPath,
+		extractPath,
+		command,
+		[]string{"x", "-ttar", logger.JoinStrings("-o", extractPath), "-y", tarPath},
+	)
 }
 
 func extractRAR(ctx context.Context, archivePath, extractPath string) error {
@@ -424,9 +439,10 @@ func extractRAR(ctx context.Context, archivePath, extractPath string) error {
 		}
 
 		entry, err := archive.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return nil
 		}
+
 		if err != nil {
 			return err
 		}
@@ -435,13 +451,16 @@ func extractRAR(ctx context.Context, archivePath, extractPath string) error {
 		if !filepath.IsLocal(name) {
 			return fmt.Errorf("invalid RAR path %q", entry.Name)
 		}
+
 		if entry.LinkType != 0 || (!entry.IsDir && !entry.Mode().IsRegular()) {
 			continue
 		}
+
 		if entry.IsDir {
 			if err := root.MkdirAll(name, 0o755); err != nil {
 				return err
 			}
+
 			continue
 		}
 
@@ -460,7 +479,11 @@ func extractRAR(ctx context.Context, archivePath, extractPath string) error {
 		}
 
 		if !entry.ModificationTime.IsZero() {
-			if err := root.Chtimes(name, entry.ModificationTime, entry.ModificationTime); err != nil {
+			if err := root.Chtimes(
+				name,
+				entry.ModificationTime,
+				entry.ModificationTime,
+			); err != nil {
 				return err
 			}
 		}
@@ -488,7 +511,7 @@ func runUnpack(
 	// maxStreamExtractBytes to defend against decompression bombs.
 	outName := strings.TrimSuffix(filepath.Base(archivePath), filepath.Ext(archivePath))
 	if outName == "" || outName == filepath.Base(archivePath) {
-		outName = filepath.Base(archivePath) + ".out"
+		outName = logger.JoinStrings(filepath.Base(archivePath), ".out")
 	}
 
 	outPath := filepath.Join(extractPath, outName)
@@ -499,7 +522,6 @@ func runUnpack(
 	}
 
 	output, err := runUnpackStream(ctx, cmd, outFile)
-
 	// Remove the partial output if extraction failed (including bomb abort).
 	if err != nil {
 		os.Remove(outPath)
@@ -510,8 +532,10 @@ func runUnpack(
 
 func runUnpackStream(ctx context.Context, cmd *exec.Cmd, out *os.File) ([]byte, error) {
 	var stderr bytes.Buffer
+
 	cmd.Stdout = &limitedWriter{ctx: ctx, w: out, limit: maxStreamExtractBytes}
 	cmd.Stderr = &stderr
+
 	err := cmd.Run()
 
 	return stderr.Bytes(), errors.Join(err, out.Close())
@@ -519,16 +543,19 @@ func runUnpackStream(ctx context.Context, cmd *exec.Cmd, out *os.File) ([]byte, 
 
 func legacyUnpackPath(archivePath string) string {
 	stem := strings.TrimSuffix(archivePath, filepath.Ext(archivePath))
+
 	stem = logger.TrimSuffixI(stem, ".tar")
 	stem = logger.TrimSuffixI(stem, ".part1")
 	stem = logger.TrimSuffixI(stem, ".part01")
-	return stem + "_unpack"
+
+	return logger.JoinStrings(stem, "_unpack")
 }
 
 func legacyUnpackComplete(archivePath, legacyPath string) bool {
 	if _, err := os.Lstat(legacyPath); err != nil {
 		return false
 	}
+
 	if compressedTarFlag(archivePath) != "" {
 		entries, err := os.ReadDir(legacyPath)
 		if err == nil && len(entries) == 1 && entries[0].Type().IsRegular() &&
@@ -537,6 +564,7 @@ func legacyUnpackComplete(archivePath, legacyPath string) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -598,20 +626,27 @@ func unpackArchivesInFolder(
 	// there is no record of which succeeded, so extract each to its own path.
 	destinations := make(map[string]struct{}, len(archiveFiles))
 	legacyCounts := make(map[string]int, len(archiveFiles))
-	for _, archivePath := range archiveFiles {
-		destinations[archivePath+"_unpack"] = struct{}{}
+
+	archivePaths := archiveFiles
+	for archivePathIndex := range archivePaths {
+		archivePath := archivePaths[archivePathIndex]
+		destinations[logger.JoinStrings(archivePath, "_unpack")] = struct{}{}
 		legacyCounts[legacyUnpackPath(archivePath)]++
 	}
 
-	for _, archivePath := range archiveFiles {
+	items := archiveFiles
+	for itemIndex := range items {
+		archivePath := items[itemIndex]
 		if err := ctx.Err(); err != nil {
 			return extracted, err
 		}
 
-		extractPath := archivePath + "_unpack"
+		extractPath := logger.JoinStrings(archivePath, "_unpack")
 		legacyPath := legacyUnpackPath(archivePath)
 		_, reserved := destinations[legacyPath]
-		if legacyCounts[legacyPath] == 1 && !reserved && legacyUnpackComplete(archivePath, legacyPath) {
+
+		if legacyCounts[legacyPath] == 1 && !reserved &&
+			legacyUnpackComplete(archivePath, legacyPath) {
 			logger.Logtype("info", 1).
 				Str(logger.StrFile, archivePath).
 				Msg("Archive already extracted, skipping")
@@ -627,17 +662,18 @@ func unpackArchivesInFolder(
 		// remove it on failure.
 		if err := os.Mkdir(extractPath, 0o755); err != nil {
 			activeUnpacks.Delete(extractPath)
+
 			if !errors.Is(err, fs.ErrExist) {
 				logger.Logtype("error", 1).
 					Str(logger.StrFile, archivePath).
 					Err(err).
 					Msg("Failed to create archive extraction directory")
 			}
+
 			continue
 		}
 
 		err := extractArchive(ctx, archivePath, extractPath)
-
 		if err != nil {
 			logger.Logtype("error", 1).
 				Str(logger.StrFile, archivePath).
@@ -655,10 +691,12 @@ func unpackArchivesInFolder(
 			}
 
 			activeUnpacks.Delete(extractPath)
+
 			continue
 		}
 
 		activeUnpacks.Delete(extractPath)
+
 		extracted = append(extracted, extractPath)
 	}
 

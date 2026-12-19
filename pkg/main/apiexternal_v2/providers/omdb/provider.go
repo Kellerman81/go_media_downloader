@@ -56,7 +56,7 @@ func (p *Provider) SearchMovies(
 ) ([]apiexternal_v2.MovieSearchResult, error) {
 	endpoint := logger.JoinStrings("/?s=", url.QueryEscape(query), "&type=movie")
 	if year > 0 {
-		endpoint += logger.JoinStrings("&y=", strconv.Itoa(year))
+		endpoint = logger.JoinStrings(endpoint, logger.JoinStrings("&y=", strconv.Itoa(year)))
 	}
 
 	var response omdbSearchResponse
@@ -123,7 +123,7 @@ func (p *Provider) SearchSeries(
 ) ([]apiexternal_v2.SeriesSearchResult, error) {
 	endpoint := logger.JoinStrings("/?s=", url.QueryEscape(query), "&type=series")
 	if year > 0 {
-		endpoint += logger.JoinStrings("&y=", strconv.Itoa(year))
+		endpoint = logger.JoinStrings(endpoint, logger.JoinStrings("&y=", strconv.Itoa(year)))
 	}
 
 	var response omdbSearchResponse
@@ -188,14 +188,14 @@ func (p *Provider) SearchByTitle(
 ) ([]OmdbSearchResult, error) {
 	endpoint := logger.JoinStrings("/?s=", url.QueryEscape(title))
 	if year > 0 {
-		endpoint += logger.JoinStrings("&y=", strconv.Itoa(year))
+		endpoint = logger.JoinStrings(endpoint, logger.JoinStrings("&y=", strconv.Itoa(year)))
 	}
 
 	if mediaType != "" {
-		endpoint += logger.JoinStrings(
+		endpoint = logger.JoinStrings(endpoint, logger.JoinStrings(
 			"&type=",
 			url.QueryEscape(mediaType),
-		) // movie, series, episode
+		)) // movie, series, episode
 	}
 
 	var response omdbSearchResponse

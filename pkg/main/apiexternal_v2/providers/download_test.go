@@ -430,8 +430,10 @@ func TestSABnzbdDownload(t *testing.T) {
 		t.Logf("Warning: Failed to list downloads: %v", err)
 	} else {
 		t.Logf("✓ Found %d download(s)", list.Total)
-		for i, torrent := range list.Torrents {
-			t.Logf("  [%d] %s - %.2f%%", i+1, torrent.Name, torrent.Progress)
+		for torrentIndex := range list.Torrents {
+			torrent := &list.Torrents[torrentIndex]
+
+			t.Logf("  [%d] %s - %.2f%%", torrentIndex+1, torrent.Name, torrent.Progress)
 		}
 	}
 
@@ -514,8 +516,10 @@ func TestNZBGetDownload(t *testing.T) {
 		t.Logf("Warning: Failed to list downloads: %v", err)
 	} else {
 		t.Logf("✓ Found %d download(s)", list.Total)
-		for i, torrent := range list.Torrents {
-			t.Logf("  [%d] %s - %.2f%%", i+1, torrent.Name, torrent.Progress)
+		for torrentIndex := range list.Torrents {
+			torrent := &list.Torrents[torrentIndex]
+
+			t.Logf("  [%d] %s - %.2f%%", torrentIndex+1, torrent.Name, torrent.Progress)
 		}
 	}
 

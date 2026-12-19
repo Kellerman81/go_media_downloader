@@ -36,7 +36,9 @@ func Issues() []string {
 	}
 
 	out := make([]string, 0, len(snap.issues))
-	for _, is := range snap.issues {
+	items := snap.issues
+	for itemIndex := range items {
+		is := items[itemIndex]
 		out = append(out, is.msg)
 	}
 
@@ -96,9 +98,9 @@ func GetSettingsGame(name string) *MediaTypeConfig {
 	name = strings.TrimPrefix(name, GamePrefix)
 
 	all := GetSettingsGameAll()
-	for i := range all {
-		if strings.EqualFold(all[i].Name, name) {
-			return &all[i]
+	for allIndex := range all {
+		if strings.EqualFold(all[allIndex].Name, name) {
+			return &all[allIndex]
 		}
 	}
 
@@ -121,9 +123,9 @@ func GetSettingsComic(name string) *MediaTypeConfig {
 	name = strings.TrimPrefix(name, ComicPrefix)
 
 	all := GetSettingsComicAll()
-	for i := range all {
-		if strings.EqualFold(all[i].Name, name) {
-			return &all[i]
+	for allIndex := range all {
+		if strings.EqualFold(all[allIndex].Name, name) {
+			return &all[allIndex]
 		}
 	}
 
@@ -146,9 +148,9 @@ func GetSettingsPicture(name string) *MediaTypeConfig {
 	name = strings.TrimPrefix(name, PicturePrefix)
 
 	all := GetSettingsPictureAll()
-	for i := range all {
-		if strings.EqualFold(all[i].Name, name) {
-			return &all[i]
+	for allIndex := range all {
+		if strings.EqualFold(all[allIndex].Name, name) {
+			return &all[allIndex]
 		}
 	}
 
@@ -159,7 +161,9 @@ func GetSettingsPicture(name string) *MediaTypeConfig {
 // import from the import path into the library path: set on either path,
 // they count.
 func QualityChecks(importPath, libraryPath string) (checkRuntime, deleteWrongLanguage bool) {
-	for _, name := range [...]string{importPath, libraryPath} {
+	names := [...]string{importPath, libraryPath}
+	for nameIndex := range names {
+		name := names[nameIndex]
 		if p := GetSettingsPath(name); p != nil {
 			checkRuntime = checkRuntime || p.CheckRuntime
 			deleteWrongLanguage = deleteWrongLanguage || p.DeleteWrongLanguage
@@ -214,6 +218,16 @@ func GetSettingsBackupAll() []BackupTargetConfig {
 	}
 
 	return currentSnapshot.cachetoml.Backup
+}
+
+// GetSettingsSiteAll returns the external sites.
+func GetSettingsSiteAll() []SiteConfig {
+	currentSnapshot := getCurrentConfig()
+	if currentSnapshot == nil {
+		return nil
+	}
+
+	return currentSnapshot.cachetoml.Sites
 }
 
 // GetSettingsExportAll returns the exports.
@@ -321,12 +335,12 @@ func GetSettingsMediaListAll() []string {
 			continue
 		}
 
-		for i := range cfg.Lists {
-			if slices.Contains(retlists, cfg.Lists[i].Name) {
+		for listIndex := range cfg.Lists {
+			if slices.Contains(retlists, cfg.Lists[listIndex].Name) {
 				continue
 			}
 
-			retlists = append(retlists, cfg.Lists[i].Name)
+			retlists = append(retlists, cfg.Lists[listIndex].Name)
 		}
 	}
 
@@ -410,7 +424,9 @@ func RangeSettingsMediaLists(media string, fn func(*MediaListsConfig)) {
 		return
 	}
 
-	for _, l := range cfg.Lists {
+	items := cfg.Lists
+	for itemIndex := range items {
+		l := items[itemIndex]
 		fn(&l)
 	}
 }
@@ -539,7 +555,8 @@ func GetMusicMetaSourcePriority() []string {
 	// Only filter providers whose required credentials are absent.
 	// "musicbrainz" and "discogs" are unconditional — no key needed.
 	out := make([]string, 0, len(base))
-	for _, p := range base {
+	for baseIndex := range base {
+		p := base[baseIndex]
 		switch p {
 		case "acoustid":
 			if cfg.AcoustIDAPIKey == "" {
@@ -556,6 +573,43 @@ func GetMusicMetaSourcePriority() []string {
 	}
 
 	return out
+}
+
+// defaultAudiobookMetaSources is used when AudiobookMetaSourcePriority is
+// empty: Audible's description first, as before the setting existed.
+var defaultAudiobookMetaSources = []string{"audible", "audnex", "openlibrary"}
+
+// AudiobookMetaSources is audiobook_meta_source_priority: the sources besides
+// Audible's own lookup (which always runs: it identifies the book), and the
+// order their descriptions are preferred in. Unknown names are dropped;
+// empty means the default.
+func AudiobookMetaSources() []string {
+	cfg := GetSettingsGeneral()
+	if cfg == nil || len(cfg.AudiobookMetaSourcePriority) == 0 {
+		return defaultAudiobookMetaSources
+	}
+
+	out := make([]string, 0, len(cfg.AudiobookMetaSourcePriority))
+	items := cfg.AudiobookMetaSourcePriority
+	for itemIndex := range items {
+		s := items[itemIndex]
+		s = strings.ToLower(strings.TrimSpace(s))
+		if slices.Contains(defaultAudiobookMetaSources, s) && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+
+	if len(out) == 0 {
+		return defaultAudiobookMetaSources
+	}
+
+	return out
+}
+
+// AudiobookMetaSourceOn reports whether an audiobook source (audnex,
+// openlibrary) is in audiobook_meta_source_priority.
+func AudiobookMetaSourceOn(source string) bool {
+	return slices.Contains(AudiobookMetaSources(), source)
 }
 
 // GetMusicSourcePenalty returns the configured distance penalty for a metadata provider.
@@ -600,7 +654,7 @@ func RangeSettingsDownloader(fn func(string, *DownloaderConfig)) {
 func FfprobeExecutable() string {
 	name := "ffprobe"
 	if runtime.GOOS == "windows" {
-		name += ".exe"
+		name = logger.JoinStrings(name, ".exe")
 	}
 
 	g := GetSettingsGeneral()
@@ -649,23 +703,25 @@ func (c *MediaTypeConfig) PathOf(file string) *PathsConfig {
 	)
 
 	file = filepath.Clean(file)
+
 	check := func(p *PathsConfig) {
 		if p == nil || p.Path == "" {
 			return
 		}
 
 		dir := filepath.Clean(p.Path)
-		if (file == dir || strings.HasPrefix(file, dir+string(filepath.Separator))) && len(dir) > n {
+		if (file == dir || strings.HasPrefix(file, logger.JoinStrings(dir, string(filepath.Separator)))) &&
+			len(dir) > n {
 			best, n = p, len(dir)
 		}
 	}
 
-	for i := range c.Data {
-		check(c.Data[i].CfgPath)
+	for dataIndex := range c.Data {
+		check(c.Data[dataIndex].CfgPath)
 	}
 
-	for i := range c.DataImport {
-		check(c.DataImport[i].CfgPath)
+	for dataImportIndex := range c.DataImport {
+		check(c.DataImport[dataImportIndex].CfgPath)
 	}
 
 	return best

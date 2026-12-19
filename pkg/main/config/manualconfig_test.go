@@ -1,7 +1,12 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -11,6 +16,7 @@ func TestDecodeManualConfig(t *testing.T) {
 [global]
 identifiedby = "date"
 search = false
+source = "none"
 
 [[config]]
 name = "Unset"
@@ -18,6 +24,7 @@ name = "Unset"
 [[config]]
 name = "Overrides"
 identifiedby = "ep"
+source = "tvdb"
 dont_search = false
 dont_upgrade = true
 `))
@@ -28,19 +35,23 @@ dont_upgrade = true
 	unset, over := cfg.Config[0], cfg.Config[1]
 
 	// Unset fields take [global]; upgrade has no global default, so it stays.
-	if unset.Identifiedby != "date" || !unset.DontSearch || unset.DontUpgrade ||
+	if unset.Identifiedby != "date" || unset.Source != "none" || !unset.DontSearch || unset.DontUpgrade ||
 		unset.Explicit.Has("dont_search") {
 		t.Errorf("unset entry = %+v", unset)
 	}
 
 	// Explicit values win, also an explicit false.
-	if over.Identifiedby != "ep" || over.DontSearch || !over.DontUpgrade ||
+	if over.Identifiedby != "ep" || over.Source != "tvdb" || over.DontSearch || !over.DontUpgrade ||
 		!over.Explicit.Has("dont_search") {
 		t.Errorf("explicit entry = %+v", over)
 	}
 
 	if v, ok := cfg.Global.DefaultFor("dont_search"); !ok || v != true {
 		t.Errorf("DefaultFor(dont_search) = %v, %v", v, ok)
+	}
+
+	if v, ok := cfg.Global.DefaultFor("source"); !ok || v != "none" {
+		t.Errorf("DefaultFor(source) = %v, %v", v, ok)
 	}
 
 	if _, ok := cfg.Global.DefaultFor("dont_upgrade"); ok {
@@ -54,6 +65,48 @@ dont_upgrade = true
 	}
 }
 
+// TestSeriesExample checks that config/series.example.toml decodes and shows
+// every series setting (also as a commented line), so a new setting of
+// ManualEntrySettings or ManualScraperSettings gets an example.
+func TestSeriesExample(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "config", "series.example.toml"))
+	if errors.Is(err, os.ErrNotExist) {
+		t.Skip("no repository config folder")
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := DecodeManualConfig(data)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if len(cfg.Config) == 0 {
+		t.Fatal("no [[config]] entries")
+	}
+
+	typs := []reflect.Type{
+		reflect.TypeFor[ManualGlobalConfig](),
+		reflect.TypeFor[ManualEntrySettings](),
+		reflect.TypeFor[ManualScraperSettings](),
+	}
+	for typIndex := range typs {
+		typ := typs[typIndex]
+		for f := range typ.Fields() {
+			key := strings.Split(f.Tag.Get("toml"), ",")[0]
+			if key == "" || key == "-" {
+				continue
+			}
+
+			if !regexp.MustCompile(`(?m)^(# )?` + key + ` = `).Match(data) {
+				t.Errorf("series.example.toml lacks %s (%s.%s)", key, typ.Name(), f.Name)
+			}
+		}
+	}
+}
+
 // manualConfigBenchData is shaped like a production series file: a
 // [global] section and 250 entries, some with more keys.
 func manualConfigBenchData() []byte {
@@ -61,15 +114,15 @@ func manualConfigBenchData() []byte {
 
 	b.WriteString("[global]\nidentifiedby = \"ep\"\nupgrade = true\nsearch = true\n")
 
-	for i := range 250 {
-		fmt.Fprintf(&b, "[[config]]\nname = \"Series %d\"\ntvdb_id = %d\n", i, 100000+i)
+	for iteration := range 250 {
+		fmt.Fprintf(&b, "[[config]]\nname = \"Series %d\"\ntvdb_id = %d\n", iteration, 100000+iteration)
 
-		if i%5 == 0 {
+		if iteration%5 == 0 {
 			fmt.Fprintf(
 				&b,
 				"alternatename = [\"Series %d (2013)\", \"The Series %d\"]\nidentifiedby = \"date\"\n",
-				i,
-				i,
+				iteration,
+				iteration,
 			)
 		}
 	}

@@ -129,13 +129,15 @@ func contentVectors(ctx context.Context, c *immichml.Client) ([][]float32, error
 
 	vecs := make([][]float32, len(ContentLabels))
 
-	for i, l := range ContentLabels {
+	for contentLabelIndex := range ContentLabels {
+		l := &ContentLabels[contentLabelIndex]
+
 		v, err := c.Text(ctx, l.Prompt)
 		if err != nil {
 			return nil, err
 		}
 
-		vecs[i] = normalize(v)
+		vecs[contentLabelIndex] = normalize(v)
 	}
 
 	labelURL, labelVecs = c.BaseURL, vecs
@@ -146,8 +148,8 @@ func contentVectors(ctx context.Context, c *immichml.Client) ([][]float32, error
 func normalize(v []float32) []float32 {
 	var n float64
 
-	for _, x := range v {
-		n += float64(x) * float64(x)
+	for xIndex := range v {
+		n += float64(v[xIndex]) * float64(v[xIndex])
 	}
 
 	n = math.Sqrt(n)
@@ -156,8 +158,8 @@ func normalize(v []float32) []float32 {
 	}
 
 	out := make([]float32, len(v))
-	for i, x := range v {
-		out[i] = float32(float64(x) / n)
+	for elementIndex := range v {
+		out[elementIndex] = float32(float64(v[elementIndex]) / n)
 	}
 
 	return out
@@ -166,8 +168,8 @@ func normalize(v []float32) []float32 {
 func dot(a, b []float32) float64 {
 	var s float64
 
-	for i := range min(len(a), len(b)) {
-		s += float64(a[i]) * float64(b[i])
+	for iteration := range min(len(a), len(b)) {
+		s += float64(a[iteration]) * float64(b[iteration])
 	}
 
 	return s
@@ -180,32 +182,33 @@ func zeroShot(img []float32, labels [][]float32) []string {
 	logits := make([]float64, len(labels))
 	maxL := math.Inf(-1)
 
-	for i, l := range labels {
-		logits[i] = clipScale * dot(img, l)
-		maxL = math.Max(maxL, logits[i])
+	for labelIndex := range labels {
+		logits[labelIndex] = clipScale * dot(img, labels[labelIndex])
+		maxL = math.Max(maxL, logits[labelIndex])
 	}
 
 	var sum float64
 
 	probs := make([]float64, len(labels))
-	for i, l := range logits {
-		probs[i] = math.Exp(l - maxL)
+	for logitIndex := range logits {
+		probs[logitIndex] = math.Exp(logits[logitIndex] - maxL)
 
-		sum += probs[i]
+		sum += probs[logitIndex]
 	}
 
 	idx := make([]int, len(labels))
-	for i := range idx {
-		idx[i] = i
+	for elementIndex := range idx {
+		idx[elementIndex] = elementIndex
 	}
 
 	slices.SortFunc(idx, func(a, b int) int { return cmp.Compare(probs[b], probs[a]) })
 
 	var out []string
 
-	for _, i := range idx[:min(contentMax, len(idx))] {
-		if probs[i]/sum >= contentMinP {
-			out = append(out, ContentLabels[i].Key)
+	iList := idx[:min(contentMax, len(idx))]
+	for iIndex := range iList {
+		if probs[iList[iIndex]]/sum >= contentMinP {
+			out = append(out, ContentLabels[iList[iIndex]].Key)
 		}
 	}
 
@@ -214,8 +217,8 @@ func zeroShot(img []float32, labels [][]float32) []string {
 
 func vecBytes(v []float32) []byte {
 	b := make([]byte, 4*len(v))
-	for i, x := range v {
-		binary.LittleEndian.PutUint32(b[4*i:], math.Float32bits(x))
+	for elementIndex := range v {
+		binary.LittleEndian.PutUint32(b[4*elementIndex:], math.Float32bits(v[elementIndex]))
 	}
 
 	return b
@@ -223,8 +226,8 @@ func vecBytes(v []float32) []byte {
 
 func bytesVec(b []byte) []float32 {
 	v := make([]float32, len(b)/4)
-	for i := range v {
-		v[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[4*i:]))
+	for elementIndex := range v {
+		v[elementIndex] = math.Float32frombits(binary.LittleEndian.Uint32(b[4*elementIndex:]))
 	}
 
 	return v
@@ -246,7 +249,9 @@ func assign(persons *[]*person, emb []float32) *person {
 
 	bestSim := faceSimilarity
 
-	for _, p := range *persons {
+	items := *persons
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if s := dot(p.mean, emb); s >= bestSim {
 			best, bestSim = p, s
 		}
@@ -262,8 +267,8 @@ func assign(persons *[]*person, emb []float32) *person {
 	n := float32(best.faces)
 	mean := make([]float32, len(emb))
 
-	for i := range mean {
-		mean[i] = (best.mean[i]*n + emb[i]) / (n + 1)
+	for meanIndex := range mean {
+		mean[meanIndex] = (best.mean[meanIndex]*n + emb[meanIndex]) / (n + 1)
 	}
 
 	best.mean, best.faces, best.changed = normalize(mean), best.faces+1, true
@@ -326,7 +331,7 @@ func AnalyzeAll(ctx context.Context) {
 
 	labels, err := contentVectors(ctx, client)
 	if err != nil {
-		setAnalyzeErr("AI service not reachable: " + err.Error())
+		setAnalyzeErr(logger.JoinStrings("AI service not reachable: ", err.Error()))
 		logger.Logtype("warn", 0).
 			Err(err).
 			Str("url", g.PhotoAIURL).
@@ -337,7 +342,9 @@ func AnalyzeAll(ctx context.Context) {
 
 	var persons []*person
 
-	for _, p := range database.PicturePersons() {
+	items := database.PicturePersons()
+	for itemIndex := range items {
+		p := items[itemIndex]
 		persons = append(
 			persons,
 			&person{id: p.ID, name: p.Name, mean: normalize(bytesVec(p.Embedding)), faces: p.Faces},
@@ -345,9 +352,11 @@ func AnalyzeAll(ctx context.Context) {
 	}
 
 	defer func() {
-		for _, p := range persons {
+		items := persons
+		for itemIndex2 := range items {
+			p := items[itemIndex2]
 			if p.changed {
-				database.UpdatePicturePerson(p.id, vecBytes(p.mean), p.faces)
+				database.UpdatePicturePerson(&p.id, vecBytes(p.mean), &p.faces)
 			}
 		}
 	}()
@@ -357,28 +366,28 @@ func AnalyzeAll(ctx context.Context) {
 	done, fails := 0, 0
 
 	for ctx.Err() == nil {
-		batch := database.PicturesToAnalyze(50)
+		batch := database.PicturesToAnalyze(new(50))
 		if len(batch) == 0 {
 			break
 		}
 
-		for i := range batch {
+		for batchIndex := range batch {
 			if ctx.Err() != nil {
 				return
 			}
 
-			if err := analyzePicture(ctx, client, &batch[i], labels, &persons); err != nil {
-				database.SetPictureAIState(batch[i].ID, 2)
+			if err := analyzePicture(ctx, client, &batch[batchIndex], labels, &persons); err != nil {
+				database.SetPictureAIState(&batch[batchIndex].ID, new(2))
 
 				fails++
 
 				logger.Logtype("warn", 0).
 					Err(err).
-					Str("file", batch[i].Location).
+					Str("file", batch[batchIndex].Location).
 					Msg("Photos: AI analysis failed")
 
 				if fails >= 3 {
-					setAnalyzeErr("stopped after 3 failures in a row: " + err.Error())
+					setAnalyzeErr(logger.JoinStrings("stopped after 3 failures in a row: ", err.Error()))
 
 					return
 				}
@@ -422,14 +431,16 @@ func analyzePicture(
 		return err
 	}
 
-	database.SetPictureTags(p.ID, "ai", "content", zeroShot(res.Clip, labels))
+	database.SetPictureTags(&p.ID, new("ai"), new("content"), zeroShot(res.Clip, labels))
 
 	var (
 		faces []database.PictureFace
 		names []string
 	)
 
-	for _, f := range res.Faces {
+	items := res.Faces
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if res.Width == 0 || res.Height == 0 || f.X2-f.X1 < faceMinPixels ||
 			f.Y2-f.Y1 < faceMinPixels ||
 			len(f.Embedding) == 0 {
@@ -444,28 +455,27 @@ func analyzePicture(
 		}
 
 		w, h := float64(res.Width), float64(res.Height)
-		box := strconv.FormatFloat(
+		box := logger.JoinStrings(strconv.FormatFloat(
 			f.X1/w,
 			'f',
 			4,
 			64,
-		) + "," + strconv.FormatFloat(
+		), ",", strconv.FormatFloat(
 			f.Y1/h,
 			'f',
 			4,
 			64,
-		) + "," +
-			strconv.FormatFloat(
-				f.X2/w,
-				'f',
-				4,
-				64,
-			) + "," + strconv.FormatFloat(
+		), ",", strconv.FormatFloat(
+			f.X2/w,
+			'f',
+			4,
+			64,
+		), ",", strconv.FormatFloat(
 			f.Y2/h,
 			'f',
 			4,
 			64,
-		)
+		))
 
 		faces = append(
 			faces,
@@ -478,21 +488,21 @@ func analyzePicture(
 		)
 	}
 
-	database.ReplacePictureFaces(p.ID, faces)
-	database.SetPictureTags(p.ID, "ai", "person", names)
-	database.SetPictureAIState(p.ID, 1)
+	database.ReplacePictureFaces(&p.ID, faces)
+	database.SetPictureTags(&p.ID, new("ai"), new("person"), names)
+	database.SetPictureAIState(&p.ID, new(1))
 
 	return nil
 }
 
 // FaceImage is a square picture of a face (made once, kept in the cache).
 func FaceImage(ctx context.Context, f *database.PictureFace) (string, error) {
-	out := filepath.Join(CacheDir(), "faces", strconv.FormatUint(uint64(f.ID), 10)+".webp")
+	out := filepath.Join(CacheDir(), "faces", logger.JoinStrings(strconv.FormatUint(uint64(f.ID), 10), ".webp"))
 	if _, err := os.Stat(out); err == nil {
 		return out, nil
 	}
 
-	p, err := database.GetPicture(f.PictureID)
+	p, err := database.GetPicture(&f.PictureID)
 	if err != nil || p == nil {
 		return "", fmt.Errorf("picture of face %d: %w", f.ID, err)
 	}
@@ -517,6 +527,7 @@ func FaceImage(ctx context.Context, f *database.PictureFace) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(dir)
+
 	tmp := filepath.Join(dir, "preview.webp")
 	chain := fmt.Sprintf(
 		"crop=iw*%.4f:ih*%.4f:iw*%.4f:ih*%.4f,scale=160:160:force_original_aspect_ratio=increase,crop=160:160",
@@ -544,7 +555,7 @@ var ErrAnalyzing = errors.New("the picture analysis is running")
 // MoveFace gives one face another person: the person with the name (a new
 // one when nobody has it), or a new unknown person for "". The means of
 // both persons follow, so later scans match their faces correctly.
-func MoveFace(faceID uint, name string) error {
+func MoveFace(faceID *uint, name *string) error {
 	if !analyzeMu.TryLock() {
 		return ErrAnalyzing
 	}
@@ -553,11 +564,11 @@ func MoveFace(faceID uint, name string) error {
 
 	f, err := database.GetPictureFace(faceID)
 	if err != nil || f == nil || f.ID == 0 {
-		return fmt.Errorf("face %d: %w", faceID, logger.ErrNotFound)
+		return fmt.Errorf("face %d: %w", *faceID, logger.ErrNotFound)
 	}
 
 	target := uint(0)
-	if name != "" {
+	if *name != "" {
 		target = database.PicturePersonByName(name)
 	}
 
@@ -568,37 +579,37 @@ func MoveFace(faceID uint, name string) error {
 	if target == 0 {
 		target = database.AddPicturePerson(f.Embedding)
 		if target == 0 {
-			return fmt.Errorf("new person for face %d: %w", faceID, logger.ErrNotFound)
+			return fmt.Errorf("new person for face %d: %w", *faceID, logger.ErrNotFound)
 		}
 
-		if name != "" {
-			database.NamePicturePerson(target, name)
+		if *name != "" {
+			database.NamePicturePerson(&target, name)
 		}
 	}
 
 	old := f.PersonID
-	database.SetPictureFacePerson(f.ID, target)
+	database.SetPictureFacePerson(&f.ID, &target)
 
 	for _, id := range []uint{old, target} {
-		embs := database.PicturePersonEmbeddings(id)
+		embs := database.PicturePersonEmbeddings(&id)
 		if len(embs) == 0 {
 			continue
 		}
 
 		var mean []float32
 
-		for _, b := range embs {
-			v := normalize(bytesVec(b))
+		for bIndex := range embs {
+			v := normalize(bytesVec(embs[bIndex]))
 			if mean == nil {
 				mean = make([]float32, len(v))
 			}
 
-			for i := range min(len(v), len(mean)) {
-				mean[i] += v[i]
+			for iteration := range min(len(v), len(mean)) {
+				mean[iteration] += v[iteration]
 			}
 		}
 
-		database.UpdatePicturePerson(id, vecBytes(normalize(mean)), len(embs))
+		database.UpdatePicturePerson(&id, vecBytes(normalize(mean)), new(len(embs)))
 	}
 
 	return nil

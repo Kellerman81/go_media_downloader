@@ -45,15 +45,23 @@ func TestGallery(t *testing.T) {
 	userHash, _ := database.HashSharePassword("bea-secret")
 	if err := database.ExecNErr(
 		"insert into users (username, password_hash, role, media_groups, features) values ('bea', ?, 'user', '', ''), ('tom', ?, 'user', '', '')",
-		userHash, userHash,
+		&userHash,
+		&userHash,
 	); err != nil {
 		t.Fatal(err)
 	}
 
 	galleryHash, _ := database.HashSharePassword("party")
 	g := &database.PictureGallery{
-		MediaGroup: "family", Name: "Summer party", Folder: "Party", Token: newShareToken(),
-		PasswordHash: galleryHash, Members: "bea", AllowUpload: true, AllowDownload: true, AllowFeedback: true,
+		MediaGroup:    "family",
+		Name:          "Summer party",
+		Folder:        "Party",
+		Token:         newShareToken(),
+		PasswordHash:  galleryHash,
+		Members:       "bea",
+		AllowUpload:   true,
+		AllowDownload: true,
+		AllowFeedback: true,
 	}
 
 	id, err := database.AddPictureGallery(g)
@@ -71,11 +79,14 @@ func TestGallery(t *testing.T) {
 	api.POST("/gallery/:token/leave", HandleGalleryLeave)
 	api.POST("/gallery/:token/upload", HandleGalleryUpload)
 	api.GET("/gallery/:token/original/:id", HandleGalleryOriginal)
+	api.GET("/gallery/:token/live/:id", HandleGalleryLive)
 	api.GET("/gallery/:token/info/:id", HandleGalleryInfo)
 	api.POST("/gallery/:token/vote/:id", HandleGalleryVote)
 	api.POST("/gallery/:token/comment/:id", HandleGalleryComment)
 
-	for _, m := range galleryDavMethods {
+	items := galleryDavMethods
+	for itemIndex2 := range items {
+		m := items[itemIndex2]
 		r.Handle(m, galleryDavPrefix+":token/*path", HandleGalleryDav)
 	}
 
@@ -102,7 +113,9 @@ func TestGallery(t *testing.T) {
 	}
 
 	cookieOf := func(w *httptest.ResponseRecorder) *http.Cookie {
-		for _, c := range w.Result().Cookies() {
+		items := w.Result().Cookies()
+		for itemIndex := range items {
+			c := items[itemIndex]
 			if strings.HasPrefix(c.Name, "gmd_gal_") && c.Value != "" {
 				return c
 			}
@@ -141,22 +154,31 @@ func TestGallery(t *testing.T) {
 		return string(b)
 	}
 
-	if w := do(httptest.NewRequest(http.MethodGet, base, nil), nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="name"`) {
+	if w := do(
+		httptest.NewRequest(http.MethodGet, base, nil),
+		nil,
+	); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), `name="name"`) {
 		t.Fatalf("join form: %d", w.Code)
 	}
 
-	if w := do(httptest.NewRequest(http.MethodGet, galleryPrefix+"nope", nil), nil); w.Code != http.StatusNotFound {
+	if w := do(
+		httptest.NewRequest(http.MethodGet, galleryPrefix+"nope", nil),
+		nil,
+	); w.Code != http.StatusNotFound {
 		t.Errorf("unknown gallery: %d", w.Code)
 	}
 
-	for _, c := range []struct {
+	values := []struct {
 		v    url.Values
 		want int
 	}{
 		{url.Values{"name": {"Anna"}, "password": {"wrong"}}, http.StatusUnauthorized},
 		{url.Values{"name": {"BEA"}, "password": {"party"}}, http.StatusBadRequest},
 		{url.Values{"name": {" ... "}, "password": {"party"}}, http.StatusBadRequest},
-	} {
+	}
+	for valueIndex := range values {
+		c := values[valueIndex]
 		if w := form(base+"/join", c.v, nil); w.Code != c.want || cookieOf(w) != nil {
 			t.Errorf("join %v: %d", c.v, w.Code)
 		}
@@ -169,11 +191,19 @@ func TestGallery(t *testing.T) {
 		t.Fatalf("join: %d", w.Code)
 	}
 
-	if w := do(httptest.NewRequest(http.MethodGet, base, nil), anna); !strings.Contains(w.Body.String(), "Anna Maria") || !strings.Contains(w.Body.String(), "galFiles") {
+	if w := do(
+		httptest.NewRequest(http.MethodGet, base, nil),
+		anna,
+	); !strings.Contains(w.Body.String(), "Anna Maria") ||
+		!strings.Contains(w.Body.String(), "galFiles") {
 		t.Errorf("gallery page for Anna: %d", w.Code)
 	}
 
-	if d := upload(anna, map[string]string{"a.jpg": "one", "notes.txt": "x"}); d["saved"] != 1 || d["failed"] != 1 {
+	if d := upload(
+		anna,
+		map[string]string{"a.jpg": "one", "notes.txt": "x"},
+	); d["saved"] != 1 ||
+		d["failed"] != 1 {
 		t.Errorf("Anna's upload: %v", d)
 	}
 
@@ -182,16 +212,26 @@ func TestGallery(t *testing.T) {
 	}
 
 	// A member: wrong account, then bea; the same picture under another name is skipped.
-	if w := form(base+"/login", url.Values{"username": {"tom"}, "password": {"bea-secret"}}, nil); w.Code != http.StatusUnauthorized {
+	if w := form(
+		base+"/login",
+		url.Values{"username": {"tom"}, "password": {"bea-secret"}},
+		nil,
+	); w.Code != http.StatusUnauthorized {
 		t.Errorf("non-member login: %d", w.Code)
 	}
 
-	bea := cookieOf(form(base+"/login", url.Values{"username": {"bea"}, "password": {"bea-secret"}}, nil))
+	bea := cookieOf(
+		form(base+"/login", url.Values{"username": {"bea"}, "password": {"bea-secret"}}, nil),
+	)
 	if bea == nil {
 		t.Fatal("member login failed")
 	}
 
-	if d := upload(bea, map[string]string{"IMG_9.jpg": "one", "b.jpg": "two"}); d["saved"] != 1 || d["skipped"] != 1 {
+	if d := upload(
+		bea,
+		map[string]string{"IMG_9.jpg": "one", "b.jpg": "two"},
+	); d["saved"] != 1 ||
+		d["skipped"] != 1 {
 		t.Errorf("bea's upload: %v", d)
 	}
 
@@ -203,30 +243,73 @@ func TestGallery(t *testing.T) {
 	forged := *anna
 	forged.Value = "guest." + strings.SplitN(galleryCookieValueFor(g, "bea"), ".", 3)[1] + "." + strings.SplitN(anna.Value, ".", 3)[2]
 
-	if w := do(httptest.NewRequest(http.MethodGet, base, nil), &forged); !strings.Contains(w.Body.String(), `name="name"`) {
+	if w := do(
+		httptest.NewRequest(http.MethodGet, base, nil),
+		&forged,
+	); !strings.Contains(
+		w.Body.String(),
+		`name="name"`,
+	) {
 		t.Error("forged cookie let in")
 	}
 
 	// Pictures: only the gallery's.
 	pid := func(loc string) string {
 		// The scan after an upload may have it already.
-		database.ExecN("insert or ignore into pictures (media_group, location, folder, file_size, file_mtime) values ('family', ?, 'x', 3, 1)", loc)
+		database.ExecN(
+			"insert or ignore into pictures (media_group, location, folder, file_size, file_mtime) values ('family', ?, 'x', 3, 1)",
+			loc,
+		)
 
-		return strconv.Itoa(int(database.Getdatarow[uint](false, "select id from pictures where location = ?", loc)))
+		return strconv.Itoa(
+			int(
+				database.Getdatarow[uint](false, "select id from pictures where location = ?", loc),
+			),
+		)
 	}
 
-	in, out := pid(filepath.Join(up, "Party", "Anna Maria", "a.jpg")), pid(filepath.Join(up, "bea", "private.jpg"))
+	in, out := pid(
+		filepath.Join(up, "Party", "Anna Maria", "a.jpg"),
+	), pid(
+		filepath.Join(up, "bea", "private.jpg"),
+	)
 
-	if w := do(httptest.NewRequest(http.MethodGet, base+"/original/"+in, nil), anna); w.Code != http.StatusOK || w.Body.String() != "one" {
+	if w := do(
+		httptest.NewRequest(http.MethodGet, base+"/original/"+in, nil),
+		anna,
+	); w.Code != http.StatusOK ||
+		w.Body.String() != "one" {
 		t.Errorf("gallery picture: %d", w.Code)
 	}
 
-	if w := do(httptest.NewRequest(http.MethodGet, base+"/original/"+out, nil), anna); w.Code != http.StatusNotFound {
+	if w := do(
+		httptest.NewRequest(http.MethodGet, base+"/original/"+out, nil),
+		anna,
+	); w.Code != http.StatusNotFound {
 		t.Errorf("picture outside the gallery: %d", w.Code)
 	}
 
-	if w := do(httptest.NewRequest(http.MethodGet, base+"/original/"+in, nil), nil); w.Code != http.StatusNotFound {
+	if w := do(
+		httptest.NewRequest(http.MethodGet, base+"/original/"+in, nil),
+		nil,
+	); w.Code != http.StatusNotFound {
 		t.Errorf("picture without joining: %d", w.Code)
+	}
+
+	// Live clips: the same access (warm=1 answers without converting).
+	tcs := []struct {
+		id     string
+		cookie *http.Cookie
+		want   int
+	}{{in, anna, http.StatusNoContent}, {out, anna, http.StatusNotFound}, {in, nil, http.StatusNotFound}}
+	for tcIndex := range tcs {
+		tc := tcs[tcIndex]
+		if w := do(
+			httptest.NewRequest(http.MethodGet, base+"/live/"+tc.id+"?warm=1", nil),
+			tc.cookie,
+		); w.Code != tc.want {
+			t.Errorf("live clip %s (joined %v): %d, want %d", tc.id, tc.cookie != nil, w.Code, tc.want)
+		}
 	}
 
 	// Who uploaded it; likes, dislikes and comments of the visitors (the
@@ -253,17 +336,28 @@ func TestGallery(t *testing.T) {
 		var d map[string]int
 
 		token := info(cookie).Public.Token
-		_ = json.Unmarshal(form(base+"/vote/"+in, url.Values{"value": {v}, "token": {token}}, cookie).Body.Bytes(), &d)
+		_ = json.Unmarshal(
+			form(base+"/vote/"+in, url.Values{"value": {v}, "token": {token}}, cookie).Body.Bytes(),
+			&d,
+		)
 
 		return d
 	}
 
 	// Without the token of the info, no vote; a token is the visitor's.
-	if w := form(base+"/vote/"+in, url.Values{"value": {"1"}}, anna); w.Code != http.StatusBadRequest {
+	if w := form(
+		base+"/vote/"+in,
+		url.Values{"value": {"1"}},
+		anna,
+	); w.Code != http.StatusBadRequest {
 		t.Errorf("vote without a token: %d", w.Code)
 	}
 
-	if w := form(base+"/vote/"+in, url.Values{"value": {"1"}, "token": {info(bea).Public.Token}}, anna); w.Code != http.StatusBadRequest {
+	if w := form(
+		base+"/vote/"+in,
+		url.Values{"value": {"1"}, "token": {info(bea).Public.Token}},
+		anna,
+	); w.Code != http.StatusBadRequest {
 		t.Errorf("vote with another visitor's token: %d", w.Code)
 	}
 
@@ -276,7 +370,7 @@ func TestGallery(t *testing.T) {
 	}
 
 	picID, _ := strconv.Atoi(in)
-	if n, _, _ := database.PictureVotes(uint(picID), ""); n != 1 {
+	if n, _, _ := database.PictureVotes(new(uint(picID)), new("")); n != 1 {
 		t.Errorf("public likes: %d", n)
 	}
 
@@ -284,27 +378,47 @@ func TestGallery(t *testing.T) {
 		t.Errorf("Anna takes the like back: %v", d)
 	}
 
-	if w := form(base+"/vote/"+in, url.Values{"value": {"5"}, "token": {info(anna).Public.Token}}, anna); w.Code != http.StatusBadRequest {
+	if w := form(
+		base+"/vote/"+in,
+		url.Values{"value": {"5"}, "token": {info(anna).Public.Token}},
+		anna,
+	); w.Code != http.StatusBadRequest {
 		t.Errorf("vote 5: %d", w.Code)
 	}
 
 	// Comments: a form token at least a few seconds old; the hidden field
 	// filled (a bot) is answered as stored but drops the comment.
 	annaVoter := galleryVoter(g, "Anna Maria")
-	if w := form(base+"/comment/"+in, url.Values{"text": {"Too fast"}, "token": {info(anna).Public.Token}}, anna); w.Code != http.StatusBadRequest {
+	if w := form(
+		base+"/comment/"+in,
+		url.Values{"text": {"Too fast"}, "token": {info(anna).Public.Token}},
+		anna,
+	); w.Code != http.StatusBadRequest {
 		t.Errorf("comment with a fresh token: %d", w.Code)
 	}
 
 	aged := publicToken(annaVoter, time.Now().Add(-time.Minute))
-	if w := form(base+"/comment/"+in, url.Values{"text": {"Buy pills"}, "token": {aged}, "website": {"x"}}, anna); w.Code != http.StatusOK {
+	if w := form(
+		base+"/comment/"+in,
+		url.Values{"text": {"Buy pills"}, "token": {aged}, "website": {"x"}},
+		anna,
+	); w.Code != http.StatusOK {
 		t.Errorf("honeypot comment: %d", w.Code)
 	}
 
-	if w := form(base+"/comment/"+in, url.Values{"text": {"Great shot"}, "name": {"bea"}, "token": {aged}}, anna); w.Code != http.StatusOK {
+	if w := form(
+		base+"/comment/"+in,
+		url.Values{"text": {"Great shot"}, "name": {"bea"}, "token": {aged}},
+		anna,
+	); w.Code != http.StatusOK {
 		t.Errorf("comment: %d %s", w.Code, w.Body)
 	}
 
-	if w := form(base+"/comment/"+in, url.Values{"text": {"x"}}, nil); w.Code != http.StatusNotFound {
+	if w := form(
+		base+"/comment/"+in,
+		url.Values{"text": {"x"}},
+		nil,
+	); w.Code != http.StatusNotFound {
 		t.Errorf("comment without joining: %d", w.Code)
 	}
 
@@ -324,15 +438,29 @@ func TestGallery(t *testing.T) {
 		t.Errorf("info without feedback: %+v", d)
 	}
 
-	if w := form(base+"/vote/"+in, url.Values{"value": {"1"}, "token": {aged}}, anna); w.Code != http.StatusForbidden {
+	if w := form(
+		base+"/vote/"+in,
+		url.Values{"value": {"1"}, "token": {aged}},
+		anna,
+	); w.Code != http.StatusForbidden {
 		t.Errorf("vote without feedback: %d", w.Code)
 	}
 
-	if w := form(base+"/comment/"+in, url.Values{"text": {"Hi"}, "token": {aged}}, anna); w.Code != http.StatusForbidden {
+	if w := form(
+		base+"/comment/"+in,
+		url.Values{"text": {"Hi"}, "token": {aged}},
+		anna,
+	); w.Code != http.StatusForbidden {
 		t.Errorf("comment without feedback: %d", w.Code)
 	}
 
-	if w := do(httptest.NewRequest(http.MethodGet, base, nil), anna); !strings.Contains(w.Body.String(), "phInteract = false") {
+	if w := do(
+		httptest.NewRequest(http.MethodGet, base, nil),
+		anna,
+	); !strings.Contains(
+		w.Body.String(),
+		"phInteract = false",
+	) {
 		t.Error("page without feedback still offers likes")
 	}
 
@@ -351,7 +479,7 @@ func TestGallery(t *testing.T) {
 		return do(req, nil).Code
 	}
 
-	for _, c := range []struct {
+	entries := []struct {
 		method, path, user, pass, body string
 		want                           int
 	}{
@@ -364,7 +492,9 @@ func TestGallery(t *testing.T) {
 		{http.MethodPut, "/Cleo/d.jpg", "Cleo", "party", "two", http.StatusNoContent},
 		{http.MethodPut, "/bea/e.jpg", "Cleo", "party", "four", http.StatusForbidden},
 		{http.MethodDelete, "/Cleo/c.jpg", "Cleo", "party", "", http.StatusForbidden},
-	} {
+	}
+	for entryIndex := range entries {
+		c := entries[entryIndex]
 		loginLimiter.reset("192.0.2.1")
 
 		if got := dav(c.method, c.path, c.user, c.pass, c.body); got != c.want {
@@ -380,7 +510,13 @@ func TestGallery(t *testing.T) {
 	g.PasswordHash, _ = database.HashSharePassword("other")
 	_ = database.UpdatePictureGallery(g)
 
-	if w := do(httptest.NewRequest(http.MethodGet, base, nil), anna); !strings.Contains(w.Body.String(), `name="name"`) {
+	if w := do(
+		httptest.NewRequest(http.MethodGet, base, nil),
+		anna,
+	); !strings.Contains(
+		w.Body.String(),
+		`name="name"`,
+	) {
 		t.Error("old cookie after a new password")
 	}
 

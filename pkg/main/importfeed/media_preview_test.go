@@ -128,7 +128,9 @@ func TestComicCandidates(t *testing.T) {
 
 	var provider *MediaCandidate
 
-	for _, c := range set.Candidates {
+	items := set.Candidates
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if c.Source == MediaSourceComicVine {
 			provider = c
 		}

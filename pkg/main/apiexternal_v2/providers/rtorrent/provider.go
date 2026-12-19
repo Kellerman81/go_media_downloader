@@ -72,7 +72,9 @@ func (f *xmlFault) String() string {
 	var code, msg string
 
 	if f.Value.Struct != nil {
-		for _, m := range f.Value.Struct.Members {
+		items := f.Value.Struct.Members
+		for itemIndex := range items {
+			m := items[itemIndex]
 			switch m.Name {
 			case "faultCode":
 				switch {
@@ -127,7 +129,7 @@ func NewProvider(
 
 	xmlrpcPath := "/RPC2"
 	if urlBase != "" {
-		xmlrpcPath = strings.TrimSuffix(urlBase, "/") + "/RPC2"
+		xmlrpcPath = logger.JoinStrings(strings.TrimSuffix(urlBase, "/"), "/RPC2")
 	}
 
 	xmlrpcURL := fmt.Sprintf("%s://%s:%d%s", scheme, host, port, xmlrpcPath)
@@ -339,12 +341,12 @@ func encodeXMLRPCRequest(method string, params []any) ([]byte, error) {
 
 	b.WriteString("</methodName><params>")
 
-	for _, param := range params {
+	for paramIndex := range params {
 		b.WriteString("<param><value>")
 
-		switch t := param.(type) {
+		switch t := params[paramIndex].(type) {
 		case int:
-			b.WriteString("<i8>" + strconv.Itoa(t) + "</i8>")
+			b.WriteString(logger.JoinStrings("<i8>", strconv.Itoa(t), "</i8>"))
 		case bool:
 			if t {
 				b.WriteString("<boolean>1</boolean>")
@@ -353,7 +355,7 @@ func encodeXMLRPCRequest(method string, params []any) ([]byte, error) {
 			}
 
 		case []byte:
-			b.WriteString("<base64>" + base64.StdEncoding.EncodeToString(t) + "</base64>")
+			b.WriteString(logger.JoinStrings("<base64>", base64.StdEncoding.EncodeToString(t), "</base64>"))
 		default:
 			b.WriteString("<string>")
 
@@ -398,9 +400,9 @@ func (p *Provider) callXMLRPC(
 	}
 
 	if p.username != "" && p.password != "" {
-		auth := base64.StdEncoding.EncodeToString([]byte(p.username + ":" + p.password))
+		auth := base64.StdEncoding.EncodeToString([]byte(logger.JoinStrings(p.username, ":", p.password)))
 
-		headers["Authorization"] = "Basic " + auth
+		headers["Authorization"] = logger.JoinStrings("Basic ", auth)
 	}
 
 	var response xmlRPCResponse

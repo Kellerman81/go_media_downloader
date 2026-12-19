@@ -125,8 +125,8 @@ func (ap *AudiobookParser) Parse(filename string) *AudiobookParseResult {
 	if match := ap.patterns.asin.FindString(name); match != "" {
 		result.ASIN = ap.extractASIN(match)
 		// Remove ASIN with surrounding brackets/parens if present
-		cleanedName = strings.Replace(cleanedName, "["+match+"]", "", 1)
-		cleanedName = strings.Replace(cleanedName, "("+match+")", "", 1)
+		cleanedName = strings.Replace(cleanedName, logger.JoinStrings("[", match, "]"), "", 1)
+		cleanedName = strings.Replace(cleanedName, logger.JoinStrings("(", match, ")"), "", 1)
 		cleanedName = strings.Replace(cleanedName, match, "", 1)
 	}
 
@@ -171,7 +171,7 @@ func (ap *AudiobookParser) Parse(filename string) *AudiobookParseResult {
 		}
 
 		if strip {
-			cleanedName = cleanedName[:start] + " " + cleanedName[end:]
+			cleanedName = logger.JoinStrings(cleanedName[:start], " ", cleanedName[end:])
 		}
 	}
 
@@ -262,9 +262,9 @@ func (ap *AudiobookParser) extractAuthorTitle(name string, result *AudiobookPars
 
 		if isSceneFormat {
 			potentialAuthor = strings.ReplaceAll(potentialAuthor, ".", " ")
-			potentialAuthor = logger.JoinStringsSep(strings.Fields(potentialAuthor), " ")
+			potentialAuthor = logger.JoinStringsSepSkipEmpty(strings.Fields(potentialAuthor), " ")
 			potentialTitle = strings.ReplaceAll(potentialTitle, ".", " ")
-			potentialTitle = logger.JoinStringsSep(strings.Fields(potentialTitle), " ")
+			potentialTitle = logger.JoinStringsSepSkipEmpty(strings.Fields(potentialTitle), " ")
 		}
 
 		// Clean scene tags from title (DE, AUDIOBOOK, FLAC, year, release group, etc.)
@@ -296,7 +296,7 @@ func (ap *AudiobookParser) extractAuthorTitle(name string, result *AudiobookPars
 
 		// For scene format, replace dots with spaces (e.g., "Paul.K.Lunow" -> "Paul K Lunow")
 		potentialAuthor = strings.ReplaceAll(potentialAuthor, ".", " ")
-		potentialAuthor = logger.JoinStringsSep(
+		potentialAuthor = logger.JoinStringsSepSkipEmpty(
 			strings.Fields(potentialAuthor),
 			" ",
 		) // Clean up extra spaces
@@ -305,7 +305,7 @@ func (ap *AudiobookParser) extractAuthorTitle(name string, result *AudiobookPars
 		potentialTitle = cleanAudiobookSceneTags(potentialTitle)
 		potentialTitle = strings.ReplaceAll(potentialTitle, ".", " ")
 		potentialTitle = strings.ReplaceAll(potentialTitle, "-", " ")
-		potentialTitle = logger.JoinStringsSep(
+		potentialTitle = logger.JoinStringsSepSkipEmpty(
 			strings.Fields(potentialTitle),
 			" ",
 		) // Clean up extra spaces
@@ -404,9 +404,9 @@ func (*AudiobookParser) UpdateFileRuntimes(
 ) {
 	var totalRuntime int64
 
-	for i := range result.Files {
-		if runtime, ok := runtimes[result.Files[i].Filename]; ok {
-			result.Files[i].RuntimeMS = runtime
+	for fileIndex := range result.Files {
+		if runtime, ok := runtimes[result.Files[fileIndex].Filename]; ok {
+			result.Files[fileIndex].RuntimeMS = runtime
 
 			totalRuntime += runtime
 		}
@@ -418,8 +418,10 @@ func (*AudiobookParser) UpdateFileRuntimes(
 // filesToTracks converts AudiobookFileInfo slice to TrackInfo slice for runtime matching.
 func filesToTracks(files []AudiobookFileInfo) []TrackInfo {
 	tracks := make([]TrackInfo, len(files))
-	for i, f := range files {
-		tracks[i] = TrackInfo{
+	for fileIndex := range files {
+		f := &files[fileIndex]
+
+		tracks[fileIndex] = TrackInfo{
 			Filename:    f.Filename,
 			TrackNumber: f.PartNumber,
 			RuntimeMS:   f.RuntimeMS,
@@ -464,8 +466,8 @@ func splitAuthors(s string) []string {
 
 	var authors []string
 
-	for i := range parts {
-		p := strings.TrimSpace(parts[i])
+	for partIndex := range parts {
+		p := strings.TrimSpace(parts[partIndex])
 		if p != "" {
 			authors = append(authors, p)
 		}
@@ -508,27 +510,27 @@ func cleanAudiobookSceneTags(title string) string {
 	// Work backwards from the end, removing known tags
 	lastValidIdx := len(parts) - 1
 
-	for i, part := range slices.Backward(parts) {
+	for partIndex, part := range slices.Backward(parts) {
 		part := strings.TrimSpace(part)
 
 		// Check if it's a known scene tag
 		if logger.SlicesContainsI(audiobookSceneTags, part) {
-			lastValidIdx = i - 1
+			lastValidIdx = partIndex - 1
 			continue
 		}
 
 		// Check if it's a year (4 digits starting with 19 or 20)
 		if len(part) == 4 && (logger.HasPrefixI(part, "19") || logger.HasPrefixI(part, "20")) {
 			if _, err := strconv.Atoi(part); err == nil {
-				lastValidIdx = i - 1
+				lastValidIdx = partIndex - 1
 				continue
 			}
 		}
 
 		// Check if it looks like a release group (all caps/mixed, short, at the end)
-		if i == len(parts)-1 && len(part) <= 12 && isAlphanumeric(part) {
+		if partIndex == len(parts)-1 && len(part) <= 12 && isAlphanumeric(part) {
 			// Likely a release group - skip it
-			lastValidIdx = i - 1
+			lastValidIdx = partIndex - 1
 			continue
 		}
 
@@ -540,7 +542,7 @@ func cleanAudiobookSceneTags(title string) string {
 		lastValidIdx = 0
 	}
 
-	return logger.JoinStringsSep(parts[:lastValidIdx+1], " ")
+	return logger.JoinStringsSepSkipEmpty(parts[:lastValidIdx+1], " ")
 }
 
 // isAlphanumeric checks if a string contains only alphanumeric characters.
@@ -562,7 +564,7 @@ func normalizeISBN(isbn string) string {
 
 	isbn = strings.ReplaceAll(isbn, " ", "")
 	if len(isbn) > 0 && isbn[len(isbn)-1] == 'x' {
-		isbn = isbn[:len(isbn)-1] + "X"
+		isbn = logger.JoinStrings(isbn[:len(isbn)-1], "X")
 	}
 
 	return isbn

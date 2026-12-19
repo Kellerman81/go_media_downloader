@@ -17,13 +17,13 @@ func useTestQualities(t *testing.T) {
 
 	q := func(entries ...any) []database.Qualities {
 		var out []database.Qualities
-		for i := 0; i < len(entries); i += 2 {
+		for entryIndex := 0; entryIndex < len(entries); entryIndex += 2 {
 			out = append(
 				out,
 				database.Qualities{
-					ID:       uint(i/2 + 1),
-					Name:     entries[i].(string),
-					Priority: entries[i+1].(int),
+					ID:       uint(entryIndex/2 + 1),
+					Name:     entries[entryIndex].(string),
+					Priority: entries[entryIndex+1].(int),
 				},
 			)
 		}
@@ -82,7 +82,9 @@ func orderOf(q *config.QualityConfig, key string) []string {
 }
 
 func valueOf(q *config.QualityConfig, key, name string) int {
-	for _, e := range qpEntries(q, key) {
+	items := qpEntries(q, key)
+	for itemIndex := range items {
+		e := items[itemIndex]
 		if e.Name == name {
 			return e.Value
 		}

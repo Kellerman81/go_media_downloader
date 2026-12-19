@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // findBookFields: the work and the edition that matched the search (its
@@ -40,14 +41,13 @@ func (p *Provider) FindBook(
 		return nil, nil
 	}
 
-	endpoint := "/search.json?title=" + url.QueryEscape(
+	endpoint := logger.JoinStrings("/search.json?title=", url.QueryEscape(
 		title,
-	) + "&author=" + url.QueryEscape(
+	), "&author=", url.QueryEscape(
 		author,
-	) +
-		"&limit=10&fields=" + url.QueryEscape(
+	), "&limit=10&fields=", url.QueryEscape(
 		findBookFields,
-	)
+	))
 
 	var response struct {
 		Docs []olFindDoc `json:"docs"`
@@ -79,24 +79,27 @@ func pickFoundBook(docs []olFindDoc, title, author string) int {
 
 	contains := -1
 
-	for i := range docs {
-		if !hasAuthor(docs[i].AuthorName, who) {
+	for docIndex := range docs {
+		if !hasAuthor(docs[docIndex].AuthorName, who) {
 			continue
 		}
 
-		titles := []string{docs[i].Title}
-		for _, e := range docs[i].Editions.Docs {
+		titles := []string{docs[docIndex].Title}
+		items := docs[docIndex].Editions.Docs
+		for itemIndex := range items {
+			e := items[itemIndex]
 			titles = append(titles, e.Title)
 		}
 
-		for _, t := range titles {
+		for titleIndex := range titles {
+			t := titles[titleIndex]
 			n := normalizeWorkTitle(t)
 			if n == want {
-				return i
+				return docIndex
 			}
 
 			if contains == -1 && len([]rune(want)) >= 8 && strings.Contains(n, want) {
-				contains = i
+				contains = docIndex
 			}
 		}
 	}
@@ -107,7 +110,8 @@ func pickFoundBook(docs []olFindDoc, title, author string) int {
 // hasAuthor reports whether one of names is who (normalized): "Ake
 // Edwardson" is "Åke Edwardson".
 func hasAuthor(names []string, who string) bool {
-	for _, n := range names {
+	for nameIndex := range names {
+		n := names[nameIndex]
 		if normalizeWorkTitle(n) == who {
 			return true
 		}

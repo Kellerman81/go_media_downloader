@@ -170,7 +170,9 @@ func (p *Provider) GetTorrentInfo(
 		return nil, err
 	}
 
-	for _, torrent := range list.Torrents {
+	torrents := list.Torrents
+	for torrentIndex := range torrents {
+		torrent := torrents[torrentIndex]
 		if torrent.Hash == hash {
 			return &torrent, nil
 		}
@@ -208,7 +210,9 @@ func (p *Provider) ListTorrents(
 	}
 
 	torrents := make([]apiexternal_v2.TorrentInfo, 0, len(queueResult.Queue.Slots))
-	for _, slot := range queueResult.Queue.Slots {
+	slots := queueResult.Queue.Slots
+	for slotIndex := range slots {
+		slot := slots[slotIndex]
 		torrent := p.convertSlotToTorrentInfo(slot)
 		torrents = append(torrents, torrent)
 	}
@@ -416,7 +420,7 @@ func (p *Provider) GetHTTPClient() *http.Client {
 
 // makeRequest makes an HTTP request to the SABnzbd API
 func (p *Provider) makeRequest(ctx context.Context, params url.Values) (*http.Response, error) {
-	requestURL := p.baseURL + "?" + params.Encode()
+	requestURL := logger.JoinStrings(p.baseURL, "?", params.Encode())
 
 	headers := map[string]string{
 		"User-Agent": "apiexternal_v2/1.0",
@@ -662,7 +666,8 @@ type sabCategory struct {
 func sabCategoryDir(complete, category string, cats []sabCategory) string {
 	complete = strings.TrimRight(complete, `/\`)
 
-	for _, c := range cats {
+	for catIndex := range cats {
+		c := cats[catIndex]
 		if category == "" || !strings.EqualFold(c.Name, category) || c.Dir == "" {
 			continue
 		}
@@ -671,7 +676,7 @@ func sabCategoryDir(complete, category string, cats []sabCategory) string {
 			return c.Dir
 		}
 
-		return complete + "/" + c.Dir
+		return logger.JoinStrings(complete, "/", c.Dir)
 	}
 
 	return complete

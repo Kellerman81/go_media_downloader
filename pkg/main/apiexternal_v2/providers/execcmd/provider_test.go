@@ -60,7 +60,9 @@ func TestTestConnection(t *testing.T) {
 	plain := filepath.Join(t.TempDir(), "plain")
 	os.WriteFile(plain, []byte("x"), 0o644)
 
-	for _, bad := range []string{plain, t.TempDir(), "/does/not/exist"} {
+	bads := []string{plain, t.TempDir(), "/does/not/exist"}
+	for badIndex := range bads {
+		bad := bads[badIndex]
 		if NewProvider(bad).TestConnection(context.Background()) == nil {
 			t.Errorf("%s accepted", bad)
 		}

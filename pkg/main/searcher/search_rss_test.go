@@ -12,8 +12,8 @@ import (
 func TestPickRSSSeasonSeries(t *testing.T) {
 	rows := func() []database.DbstaticTwoUint {
 		out := make([]database.DbstaticTwoUint, 55)
-		for i := range out {
-			out[i] = database.DbstaticTwoUint{Num1: uint(i + 1), Num2: uint(i + 100)}
+		for outIndex := range out {
+			out[outIndex] = database.DbstaticTwoUint{Num1: uint(outIndex + 1), Num2: uint(outIndex + 100)}
 		}
 
 		return out
@@ -27,7 +27,8 @@ func TestPickRSSSeasonSeries(t *testing.T) {
 			t.Fatalf("run %d: %d series", run, len(got))
 		}
 
-		for _, r := range got {
+		for gotIndex := range got {
+			r := got[gotIndex]
 			if r.Num2 != r.Num1+99 {
 				t.Fatalf("pair broken: %+v", r)
 			}

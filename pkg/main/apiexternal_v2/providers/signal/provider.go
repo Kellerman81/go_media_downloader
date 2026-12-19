@@ -12,6 +12,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
 )
 
@@ -44,7 +45,7 @@ func (p *Provider) SendNotification(
 ) (*apiexternal_v2.NotificationResponse, error) {
 	text := req.Message
 	if req.Title != "" {
-		text = req.Title + "\n" + req.Message
+		text = logger.JoinStrings(req.Title, "\n", req.Message)
 	}
 
 	body, err := json.Marshal(

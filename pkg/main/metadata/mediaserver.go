@@ -92,7 +92,9 @@ func mediaServerEnabled(server, kind string) bool {
 }
 
 func parseMSDate(s string) time.Time {
-	for _, layout := range []string{"2006-01-02", time.RFC3339, "2006-01-02T15:04:05.0000000Z"} {
+	layouts := []string{"2006-01-02", time.RFC3339, "2006-01-02T15:04:05.0000000Z"}
+	for layoutIndex := range layouts {
+		layout := layouts[layoutIndex]
 		if t, err := time.Parse(layout, s); err == nil {
 			return t
 		}
@@ -145,12 +147,12 @@ func fromJellyfin(it *jellyfin.LibraryItem) *msItem {
 		m.Tagline = it.Taglines[0]
 	}
 
-	for i, g := range it.Genres {
-		if i > 0 {
-			m.Genres += ", "
+	for genreIndex := range it.Genres {
+		if genreIndex > 0 {
+			m.Genres = logger.JoinStrings(m.Genres, ", ")
 		}
 
-		m.Genres += g
+		m.Genres = logger.JoinStrings(m.Genres, it.Genres[genreIndex])
 	}
 
 	return m
@@ -158,7 +160,7 @@ func fromJellyfin(it *jellyfin.LibraryItem) *msItem {
 
 // mediaServerIndex returns the (cached) index of a server's movies or shows.
 func mediaServerIndex(ctx context.Context, server, kind string) (*msIndex, error) {
-	key := server + "/" + kind
+	key := logger.JoinStrings(server, "/", kind)
 
 	msIndexMu.Lock()
 	defer msIndexMu.Unlock()
@@ -201,8 +203,8 @@ func mediaServerIndex(ctx context.Context, server, kind string) (*msIndex, error
 			return nil, msIndexFailed(key, err)
 		}
 
-		for i := range items {
-			add(fromPlex(&items[i]), items[i].IMDbID(), items[i].TMDbID(), items[i].TVDbID())
+		for itemIndex := range items {
+			add(fromPlex(&items[itemIndex]), items[itemIndex].IMDbID(), items[itemIndex].TMDbID(), items[itemIndex].TVDbID())
 		}
 
 	case sourceJellyfin:
@@ -217,8 +219,8 @@ func mediaServerIndex(ctx context.Context, server, kind string) (*msIndex, error
 			return nil, msIndexFailed(key, err)
 		}
 
-		for i := range items {
-			add(fromJellyfin(&items[i]), items[i].IMDbID(), items[i].TMDbID(), items[i].TVDbID())
+		for itemIndex2 := range items {
+			add(fromJellyfin(&items[itemIndex2]), items[itemIndex2].IMDbID(), items[itemIndex2].TMDbID(), items[itemIndex2].TVDbID())
 		}
 	}
 
@@ -340,8 +342,8 @@ func MediaServerEpisodes(server string, imdb string, tvdb int) ([]MediaServerEpi
 			return nil, err
 		}
 
-		for i := range eps {
-			items = append(items, fromPlex(&eps[i]))
+		for epIndex := range eps {
+			items = append(items, fromPlex(&eps[epIndex]))
 		}
 
 	case sourceJellyfin:
@@ -351,13 +353,14 @@ func MediaServerEpisodes(server string, imdb string, tvdb int) ([]MediaServerEpi
 			return nil, err
 		}
 
-		for i := range eps {
-			items = append(items, fromJellyfin(&eps[i]))
+		for epIndex2 := range eps {
+			items = append(items, fromJellyfin(&eps[epIndex2]))
 		}
 	}
 
 	out := make([]MediaServerEpisode, 0, len(items))
-	for _, e := range items {
+	for itemIndex := range items {
+		e := items[itemIndex]
 		if e.Episode > 0 {
 			out = append(
 				out,
@@ -393,7 +396,8 @@ func MediaServerPoster(kind, imdb string, tmdb, tvdb int) (posterURL, server str
 		priority = g.SerieMetaSourcePriority
 	}
 
-	for _, src := range priority {
+	for priorityIndex := range priority {
+		src := priority[priorityIndex]
 		if src != sourcePlex && src != sourceJellyfin {
 			continue
 		}
@@ -412,20 +416,20 @@ func MediaServerPoster(kind, imdb string, tmdb, tvdb int) (posterURL, server str
 				"X-Plex-Token": {g.PlexToken},
 			}
 
-			return strings.TrimSuffix(
+			return logger.JoinStrings(strings.TrimSuffix(
 				g.PlexServerURL,
 				"/",
-			) + "/photo/:/transcode?" + q.Encode(), src
+			), "/photo/:/transcode?", q.Encode()), src
 		}
 
-		q := url.Values{"maxWidth": {"342"}, "api_key": {g.JellyfinToken}}
-
-		return strings.TrimSuffix(
+		// Jellyfin serves images without the key (and Jellyfin 12 refuses
+		// api_key in the query).
+		return logger.JoinStrings(strings.TrimSuffix(
 			g.JellyfinServerURL,
 			"/",
-		) + "/Items/" + url.PathEscape(
+		), "/Items/", url.PathEscape(
 			it.Key,
-		) + "/Images/Primary?" + q.Encode(), src
+		), "/Images/Primary?maxWidth=342"), src
 	}
 
 	return "", ""
@@ -482,7 +486,9 @@ func MediaServerLinks(kind, imdb string, tmdb, tvdb int) []MediaServerLink {
 
 	var links []MediaServerLink
 
-	for _, server := range []string{sourcePlex, sourceJellyfin} {
+	servers := []string{sourcePlex, sourceJellyfin}
+	for serverIndex := range servers {
+		server := servers[serverIndex]
 		it, err := mediaServerLookup(server, kind, imdb, tmdb, tvdb)
 		if err != nil || it == nil {
 			continue
@@ -498,8 +504,7 @@ func MediaServerLinks(kind, imdb string, tmdb, tvdb int) []MediaServerLink {
 				links,
 				MediaServerLink{
 					"Plex",
-					strings.TrimSuffix(g.PlexServerURL, "/") + "/web/index.html#!/server/" + id +
-						"/details?key=" + url.QueryEscape("/library/metadata/"+it.Key),
+					logger.JoinStrings(strings.TrimSuffix(g.PlexServerURL, "/"), "/web/index.html#!/server/", id, "/details?key=", url.QueryEscape(logger.JoinStrings("/library/metadata/", it.Key))),
 				},
 			)
 		} else {
@@ -507,8 +512,7 @@ func MediaServerLinks(kind, imdb string, tmdb, tvdb int) []MediaServerLink {
 				links,
 				MediaServerLink{
 					"Jellyfin",
-					strings.TrimSuffix(g.JellyfinServerURL, "/") + "/web/index.html#/details?id=" +
-						url.QueryEscape(it.Key) + "&serverId=" + url.QueryEscape(id),
+					logger.JoinStrings(strings.TrimSuffix(g.JellyfinServerURL, "/"), "/web/index.html#/details?id=", url.QueryEscape(it.Key), "&serverId=", url.QueryEscape(id)),
 				},
 			)
 		}

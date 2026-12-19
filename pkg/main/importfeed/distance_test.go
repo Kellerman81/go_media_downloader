@@ -16,6 +16,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/musicbrainz"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/tags"
@@ -75,15 +76,17 @@ func TestAudiobookSortWithRuntimeVerification(t *testing.T) {
 	t.Logf("Fetched %d chapters from Audnex for ASIN %s", len(chapters), asin)
 
 	dbTracks := make([]database.DbtrackWithArtist, len(chapters))
-	for i, ch := range chapters {
-		dbTracks[i] = database.DbtrackWithArtist{
+	for chapterIndex := range chapters {
+		ch := &chapters[chapterIndex]
+
+		dbTracks[chapterIndex] = database.DbtrackWithArtist{
 			Dbtrack: database.Dbtrack{
 				Title:       ch.Title,
-				TrackNumber: uint16(i + 1),
+				TrackNumber: uint16(chapterIndex + 1),
 				RuntimeMs:   ch.LengthMs,
 			},
 		}
-		t.Logf("  Chapter %2d: %s (%.1fs)", i+1, ch.Title, float64(ch.LengthMs)/1000)
+		t.Logf("  Chapter %2d: %s (%.1fs)", chapterIndex+1, ch.Title, float64(ch.LengthMs)/1000)
 	}
 
 	if len(localTracks) != len(dbTracks) {
@@ -96,17 +99,19 @@ func TestAudiobookSortWithRuntimeVerification(t *testing.T) {
 	// === Step 4: Verify all chapters matched and in disc-sequential file order ===
 	t.Log("\n=== MATCH RESULT ===")
 	var errors []string
-	for i, track := range result {
+	for resultIndex := range result {
+		track := &result[resultIndex]
+
 		basename := filepath.Base(track.Filepath)
 		status := "OK"
-		if !matched[i] {
+		if !matched[resultIndex] {
 			status = "UNMATCHED"
 			errors = append(
 				errors,
-				fmt.Sprintf("chapter %d (%s) has no match", i+1, dbTracks[i].Title),
+				fmt.Sprintf("chapter %d (%s) has no match", resultIndex+1, dbTracks[resultIndex].Title),
 			)
 		}
-		t.Logf("  Chapter %2d (%s) <- %-50s [%s]", i+1, dbTracks[i].Title, basename, status)
+		t.Logf("  Chapter %2d (%s) <- %-50s [%s]", resultIndex+1, dbTracks[resultIndex].Title, basename, status)
 	}
 
 	if !verifyDiscSequentialOrder(result) {
@@ -118,7 +123,7 @@ func TestAudiobookSortWithRuntimeVerification(t *testing.T) {
 	}
 
 	if len(errors) > 0 {
-		t.Errorf("FAILED:\n  %s", strings.Join(errors, "\n  "))
+		t.Errorf("FAILED:\n  %s", logger.JoinStringsSep(errors, "\n  "))
 	} else {
 		t.Logf("\nSUCCESS: all %d chapters matched in disc-sequential order", len(result))
 	}
@@ -138,7 +143,8 @@ func requireDir(t *testing.T, dir string) {
 // by verifying the numeric filename prefix is monotonically increasing.
 func verifyDiscSequentialOrder(tracks []parser_v2.TrackInfo) bool {
 	prevPrefix := ""
-	for _, track := range tracks {
+	for trackIndex := range tracks {
+		track := tracks[trackIndex]
 		basename := filepath.Base(track.Filepath)
 		numPrefix := ""
 		for _, c := range basename {
@@ -180,11 +186,12 @@ func TestLapAssignPaddedRectangular(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			got := lapAssign(tt.cost)
-			for i := range tt.want {
-				if got[i] != tt.want[i] {
+			for wantIndex := range tt.want {
+				if got[wantIndex] != tt.want[wantIndex] {
 					t.Fatalf("lapAssign = %v, want %v", got, tt.want)
 				}
 			}
@@ -206,7 +213,8 @@ func TestRecommendationThresholds(t *testing.T) {
 		{[]float64{0.4, 0.45}, recNone},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := recommendation(tt.dists, nil); got != tt.want {
 			t.Errorf("recommendation(%v) = %d, want %d", tt.dists, got, tt.want)
 		}
@@ -256,10 +264,10 @@ func TestDistanceWithTracksRejectedPairCountsBothSides(t *testing.T) {
 // chapters 19 and 20 are only 10 s apart.
 func abChapters(n int) []database.DbtrackWithArtist {
 	db := make([]database.DbtrackWithArtist, n)
-	for i := range db {
-		db[i].TrackNumber = uint16(i + 1)
-		db[i].DiscNumber = 1
-		db[i].RuntimeMs = int64(300_000 + i*60_000)
+	for dbIndex := range db {
+		db[dbIndex].TrackNumber = uint16(dbIndex + 1)
+		db[dbIndex].DiscNumber = 1
+		db[dbIndex].RuntimeMs = int64(300_000 + dbIndex*60_000)
 	}
 
 	db[18].RuntimeMs = 600_000
@@ -270,9 +278,9 @@ func abChapters(n int) []database.DbtrackWithArtist {
 
 func abLocal(db []database.DbtrackWithArtist) []parser_v2.TrackInfo {
 	local := make([]parser_v2.TrackInfo, len(db))
-	for i := range local {
-		local[i].TrackNumber = i + 1
-		local[i].RuntimeMS = db[i].RuntimeMs
+	for localIndex := range local {
+		local[localIndex].TrackNumber = localIndex + 1
+		local[localIndex].RuntimeMS = db[localIndex].RuntimeMs
 	}
 
 	// Each of files 19/20 is 9 s off its own chapter but 1 s off the other one.
@@ -289,10 +297,10 @@ func TestMatchTracksByDistanceAudiobookKeepsFileOrder(t *testing.T) {
 
 	// Precondition: the unconstrained assignment swaps files 19 and 20.
 	cost := make([][]float64, len(db))
-	for i := range cost {
-		cost[i] = make([]float64, len(local))
-		for j := range cost[i] {
-			cost[i][j] = trackDistance(&local[j], &db[i], false, true, data)
+	for costIndex := range cost {
+		cost[costIndex] = make([]float64, len(local))
+		for costIndex2 := range cost[costIndex] {
+			cost[costIndex][costIndex2] = trackDistance(&local[costIndex2], &db[costIndex], false, true, data)
 		}
 	}
 
@@ -301,9 +309,9 @@ func TestMatchTracksByDistanceAudiobookKeepsFileOrder(t *testing.T) {
 	}
 
 	result, matched, used := matchTracksByDistance(local, db, false, true, data)
-	for i := range db {
-		if !matched[i] || !used[i] || result[i].TrackNumber != i+1 {
-			t.Fatalf("chapter %d got file %d (matched=%v)", i+1, result[i].TrackNumber, matched[i])
+	for dbIndex := range db {
+		if !matched[dbIndex] || !used[dbIndex] || result[dbIndex].TrackNumber != dbIndex+1 {
+			t.Fatalf("chapter %d got file %d (matched=%v)", dbIndex+1, result[dbIndex].TrackNumber, matched[dbIndex])
 		}
 	}
 }
@@ -321,14 +329,14 @@ func TestMatchTracksByDistanceAudiobookMissingChapterKeepsOrder(t *testing.T) {
 	local = append(local[:4:4], local[5:]...)
 
 	result, matched, _ := matchTracksByDistance(local, db, false, true, data)
-	for i := range db {
+	for dbIndex := range db {
 		switch {
-		case i == 4:
-			if matched[i] {
-				t.Fatalf("missing chapter 5 matched file %d", result[i].TrackNumber)
+		case dbIndex == 4:
+			if matched[dbIndex] {
+				t.Fatalf("missing chapter 5 matched file %d", result[dbIndex].TrackNumber)
 			}
-		case !matched[i] || result[i].TrackNumber != i+1:
-			t.Fatalf("chapter %d got file %d (matched=%v)", i+1, result[i].TrackNumber, matched[i])
+		case !matched[dbIndex] || result[dbIndex].TrackNumber != dbIndex+1:
+			t.Fatalf("chapter %d got file %d (matched=%v)", dbIndex+1, result[dbIndex].TrackNumber, matched[dbIndex])
 		}
 	}
 }
@@ -395,7 +403,8 @@ func TestSingleFileTotalMatch(t *testing.T) {
 		{"no chapter runtimes", 2_545_544, 0, 9, prod, false, 0},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			ok, _, tol := singleFileTotalMatch(tt.localMs, tt.chaptersMs, tt.chapters, tt.data)
 			if ok != tt.want || tol != tt.wantTolMs {
@@ -421,9 +430,9 @@ func TestSingleFileAudiobookAgainstChapters(t *testing.T) {
 
 	chapterMs := []int64{54614, 441876, 389399, 238608, 148329, 471481, 243577, 313330, 329933}
 	db := make([]database.DbtrackWithArtist, len(chapterMs))
-	for i := range db {
-		db[i].TrackNumber = uint16(i + 1)
-		db[i].RuntimeMs = chapterMs[i]
+	for dbIndex := range db {
+		db[dbIndex].TrackNumber = uint16(dbIndex + 1)
+		db[dbIndex].RuntimeMs = chapterMs[dbIndex]
 	}
 
 	local := []parser_v2.TrackInfo{
@@ -532,7 +541,8 @@ func TestSdNormalizeUnicode(t *testing.T) {
 		{"!!!", ""},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := sdNormalize(tt.in); got != tt.want {
 			t.Errorf("sdNormalize(%q) = %q, want %q", tt.in, got, tt.want)
 		}
@@ -555,7 +565,8 @@ func TestStringDistBasicNonASCII(t *testing.T) {
 		{"both punctuation only equal", "...", "...", 0, 0},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		got := stringDistBasic(tt.a, tt.b)
 		if got < tt.wantMin || got > tt.wantMax {
 			t.Errorf("%s: stringDistBasic(%q, %q) = %v, want [%v, %v]",
@@ -625,7 +636,8 @@ func TestLynyrdSkynyrdDiagnostic(t *testing.T) {
 	}
 
 	var files []string
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() {
 			continue
 		}
@@ -681,10 +693,12 @@ func TestLynyrdSkynyrdDiagnostic(t *testing.T) {
 	fileCount := len(tracks)
 	t.Logf("\n=== Tracks (%d) ===", fileCount)
 	var localTotalMs int64
-	for i, tr := range tracks {
+	for trackIndex := range tracks {
+		tr := &tracks[trackIndex]
+
 		localTotalMs += tr.RuntimeMS
 		t.Logf("  [%02d] disc=%d track=%02d runtime=%6dms (%.1fs) title=%q artist=%q",
-			i+1, tr.DiscNumber, tr.TrackNumber, tr.RuntimeMS,
+			trackIndex+1, tr.DiscNumber, tr.TrackNumber, tr.RuntimeMS,
 			float64(tr.RuntimeMS)/1000, tr.Title, tr.Artist)
 	}
 	t.Logf("  Local total runtime: %dms (%.1fs)", localTotalMs, float64(localTotalMs)/1000)
@@ -709,7 +723,9 @@ func TestLynyrdSkynyrdDiagnostic(t *testing.T) {
 	} else {
 		t.Logf("  Title   : %q", details.Title)
 		var detailArtistNames []string
-		for _, a := range details.Artists {
+		items := details.Artists
+		for itemIndex := range items {
+			a := items[itemIndex]
 			detailArtistNames = append(detailArtistNames, a.Name)
 		}
 		t.Logf("  Artists : %v", detailArtistNames)
@@ -718,10 +734,12 @@ func TestLynyrdSkynyrdDiagnostic(t *testing.T) {
 		t.Logf("  Country : %s", details.Country)
 		t.Logf("  Format  : %s", details.Format)
 		var mbTotalMs int64
-		for i, tr := range details.Tracks {
+		for trackIndex2 := range details.Tracks {
+			tr := &details.Tracks[trackIndex2]
+
 			mbTotalMs += tr.Duration.Milliseconds()
 			t.Logf("  [%02d] disc=%d track=%02d runtime=%6dms (%.1fs) title=%q",
-				i+1, tr.DiscNumber, tr.TrackNumber, tr.Duration.Milliseconds(),
+				trackIndex2+1, tr.DiscNumber, tr.TrackNumber, tr.Duration.Milliseconds(),
 				tr.Duration.Seconds(), tr.Title)
 		}
 		t.Logf("  MB total runtime: %dms (%.1fs)", mbTotalMs, float64(mbTotalMs)/1000)
@@ -752,7 +770,8 @@ func TestLynyrdSkynyrdDiagnostic(t *testing.T) {
 			fmt.Sprintf(`release:"%s" AND artist:"%s"`, tagAlbum, tagAlbumArtist),
 		},
 	}
-	for _, q := range queries {
+	for queryIndex := range queries {
+		q := queries[queryIndex]
 		if q.query == ` AND artist:""` || strings.TrimSpace(q.query) == "" {
 			continue
 		}
@@ -764,17 +783,21 @@ func TestLynyrdSkynyrdDiagnostic(t *testing.T) {
 			continue
 		}
 		t.Logf("  Results: %d", len(results))
-		for i, r := range results {
+		for resultIndex := range results {
+			r := &results[resultIndex]
+
 			targetMark := ""
 			if r.MusicBrainzID == lsMBRelease {
 				targetMark = " *** TARGET ***"
 			}
 			var rArtists []string
-			for _, a := range r.Artists {
+			values := r.Artists
+			for valueIndex := range values {
+				a := values[valueIndex]
 				rArtists = append(rArtists, a.Name)
 			}
 			t.Logf("  [%d] %q | artist=%v | tracks=%d | year=%d | id=%s%s",
-				i+1, r.Title, rArtists, r.TrackCount, r.ReleaseYear, r.MusicBrainzID, targetMark)
+				resultIndex+1, r.Title, rArtists, r.TrackCount, r.ReleaseYear, r.MusicBrainzID, targetMark)
 		}
 	}
 
@@ -783,14 +806,16 @@ func TestLynyrdSkynyrdDiagnostic(t *testing.T) {
 		t.Logf("\n=== albumMatchDistance against target release ===")
 
 		var artistNames []string
-		for _, a := range details.Artists {
+		items2 := details.Artists
+		for items2Index := range items2 {
+			a := items2[items2Index]
 			artistNames = append(artistNames, a.Name)
 		}
 		candidate := &database.AlbumSearchResult{
 			ID:                   0, // not in DB
 			MusicBrainzReleaseID: lsMBRelease,
 			Title:                details.Title,
-			Artist:               strings.Join(artistNames, ", "),
+			Artist:               logger.JoinStringsSep(artistNames, ", "),
 			TotalTracks:          details.TrackCount,
 			Year:                 details.ReleaseYear,
 		}
@@ -818,27 +843,27 @@ func TestLynyrdSkynyrdDiagnostic(t *testing.T) {
 			result, matched, used := matchTracksByDistance(tracks, dbTracks, isVA, false, data)
 
 			unmatchedDB, unusedLocal := 0, 0
-			for _, m := range matched {
-				if !m {
+			for mIndex := range matched {
+				if !matched[mIndex] {
 					unmatchedDB++
 				}
 			}
-			for _, u := range used {
-				if !u {
+			for uIndex := range used {
+				if !used[uIndex] {
 					unusedLocal++
 				}
 			}
 			t.Logf("  unmatchedDB=%d  unusedLocal=%d", unmatchedDB, unusedLocal)
 
-			for i, tr := range result {
-				if !matched[i] {
-					t.Logf("  DB[%02d] %q — UNMATCHED", i+1, dbTracks[i].Title)
+			for resultIndex2, tr := range result {
+				if !matched[resultIndex2] {
+					t.Logf("  DB[%02d] %q — UNMATCHED", resultIndex2+1, dbTracks[resultIndex2].Title)
 					continue
 				}
-				d := trackDistance(&tr, &dbTracks[i], isVA, false, data)
-				rtDiff := tr.RuntimeMS - dbTracks[i].RuntimeMs
+				d := trackDistance(&tr, &dbTracks[resultIndex2], isVA, false, data)
+				rtDiff := tr.RuntimeMS - dbTracks[resultIndex2].RuntimeMs
 				t.Logf("  DB[%02d] %q <- local %q  trackDist=%.4f  rtDiff=%+dms",
-					i+1, dbTracks[i].Title, tr.Title, d, rtDiff)
+					resultIndex2+1, dbTracks[resultIndex2].Title, tr.Title, d, rtDiff)
 			}
 
 			// Full distance
@@ -883,7 +908,8 @@ func TestRecommendationConfiguredThresholds(t *testing.T) {
 		{"zero means default", []float64{0.05, 0.06}, &config.MediaDataConfig{}, recMedium},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := recommendation(tt.dists, tt.data); got != tt.want {
 			t.Errorf("%s: recommendation(%v) = %d, want %d", tt.name, tt.dists, got, tt.want)
 		}
@@ -906,7 +932,8 @@ func TestUweJensenDiagnostic(t *testing.T) {
 	}
 
 	var files []string
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() {
 			continue
 		}
@@ -957,10 +984,12 @@ func TestUweJensenDiagnostic(t *testing.T) {
 	fileCount := len(tracks)
 	t.Logf("\n=== Tracks (%d) ===", fileCount)
 	var localTotalMs int64
-	for i, tr := range tracks {
+	for trackIndex := range tracks {
+		tr := &tracks[trackIndex]
+
 		localTotalMs += tr.RuntimeMS
 		t.Logf("  [%02d] disc=%d track=%02d runtime=%6dms (%.1fs) title=%q artist=%q",
-			i+1, tr.DiscNumber, tr.TrackNumber, tr.RuntimeMS,
+			trackIndex+1, tr.DiscNumber, tr.TrackNumber, tr.RuntimeMS,
 			float64(tr.RuntimeMS)/1000, tr.Title, tr.Artist)
 	}
 	t.Logf("  Local total runtime: %dms (%.1fs)", localTotalMs, float64(localTotalMs)/1000)
@@ -997,7 +1026,9 @@ func TestUweJensenDiagnostic(t *testing.T) {
 		t.Logf("  ERROR fetching release: %v", err)
 	} else {
 		var detailArtistNames []string
-		for _, a := range details.Artists {
+		items := details.Artists
+		for itemIndex := range items {
+			a := items[itemIndex]
 			detailArtistNames = append(detailArtistNames, a.Name)
 		}
 		t.Logf("  Title   : %q", details.Title)
@@ -1007,10 +1038,12 @@ func TestUweJensenDiagnostic(t *testing.T) {
 		t.Logf("  Country : %s", details.Country)
 		t.Logf("  Format  : %s", details.Format)
 		var mbTotalMs int64
-		for i, tr := range details.Tracks {
+		for trackIndex2 := range details.Tracks {
+			tr := &details.Tracks[trackIndex2]
+
 			mbTotalMs += tr.Duration.Milliseconds()
 			t.Logf("  [%02d] disc=%d track=%02d runtime=%6dms title=%q",
-				i+1, tr.DiscNumber, tr.TrackNumber, tr.Duration.Milliseconds(), tr.Title)
+				trackIndex2+1, tr.DiscNumber, tr.TrackNumber, tr.Duration.Milliseconds(), tr.Title)
 		}
 		t.Logf("  MB total runtime: %dms (%.1fs)", mbTotalMs, float64(mbTotalMs)/1000)
 	}
@@ -1034,17 +1067,21 @@ func TestUweJensenDiagnostic(t *testing.T) {
 		t.Logf("  Search ERROR: %v", serr)
 	} else {
 		t.Logf("  Raw results: %d", len(searchResults))
-		for i, r := range searchResults {
+		for searchResultIndex := range searchResults {
+			r := &searchResults[searchResultIndex]
+
 			targetMark := ""
 			if r.MusicBrainzID == ujMBRelease {
 				targetMark = " *** TARGET ***"
 			}
 			var rArtists []string
-			for _, a := range r.Artists {
+			values := r.Artists
+			for valueIndex := range values {
+				a := values[valueIndex]
 				rArtists = append(rArtists, a.Name)
 			}
 			t.Logf("  [%d] %q | artist=%v | tracks=%d | year=%d | id=%s%s",
-				i+1, r.Title, rArtists, r.TrackCount, r.ReleaseYear, r.MusicBrainzID, targetMark)
+				searchResultIndex+1, r.Title, rArtists, r.TrackCount, r.ReleaseYear, r.MusicBrainzID, targetMark)
 
 			// Step A: track count filter
 			if r.TrackCount != fileCount {
@@ -1055,7 +1092,9 @@ func TestUweJensenDiagnostic(t *testing.T) {
 			// Step B: artist filter (client-side)
 			artistMatch := IsVariousArtists(artist)
 			if !artistMatch {
-				for _, a := range r.Artists {
+				items2 := r.Artists
+				for items2Index := range items2 {
+					a := items2[items2Index]
 					if strings.EqualFold(a.Name, artist) {
 						artistMatch = true
 						break
@@ -1076,8 +1115,8 @@ func TestUweJensenDiagnostic(t *testing.T) {
 			}
 
 			var relRuntimeMs int64
-			for j := range rd.Tracks {
-				relRuntimeMs += rd.Tracks[j].Duration.Milliseconds()
+			for trackIndex3 := range rd.Tracks {
+				relRuntimeMs += rd.Tracks[trackIndex3].Duration.Milliseconds()
 			}
 			runtimeDiff := localTotalMs - relRuntimeMs
 			if runtimeDiff < 0 {
@@ -1112,7 +1151,8 @@ func TestUweJensenDiagnostic(t *testing.T) {
 		{"artist only (no release filter)", "artist:\"Uwe Jensen\"~2"},
 	}
 	t.Logf("\n=== Typo / diacritic robustness checks ===")
-	for _, v := range typoVariants {
+	for typoVariantIndex := range typoVariants {
+		v := typoVariants[typoVariantIndex]
 		t.Logf("\n--- %s ---", v.label)
 		t.Logf("  Query: %s", v.query)
 		res, _, verr := mbProvider.SearchReleases(ctx, v.query, 5, 0)
@@ -1121,17 +1161,21 @@ func TestUweJensenDiagnostic(t *testing.T) {
 			continue
 		}
 		t.Logf("  Results: %d", len(res))
-		for i, r := range res {
+		for reIndex := range res {
+			r := &res[reIndex]
+
 			targetMark := ""
 			if r.MusicBrainzID == ujMBRelease {
 				targetMark = " *** TARGET ***"
 			}
 			var rArtists []string
-			for _, a := range r.Artists {
+			items3 := r.Artists
+			for items3Index := range items3 {
+				a := items3[items3Index]
 				rArtists = append(rArtists, a.Name)
 			}
 			t.Logf("  [%d] %q | tracks=%d | year=%d | id=%s%s",
-				i+1, r.Title, r.TrackCount, r.ReleaseYear, r.MusicBrainzID, targetMark)
+				reIndex+1, r.Title, r.TrackCount, r.ReleaseYear, r.MusicBrainzID, targetMark)
 			_ = rArtists
 		}
 	}
@@ -1140,14 +1184,16 @@ func TestUweJensenDiagnostic(t *testing.T) {
 	if details != nil {
 		t.Logf("\n=== albumMatchDistance against target release ===")
 		var artistNames []string
-		for _, a := range details.Artists {
+		items4 := details.Artists
+		for items4Index := range items4 {
+			a := items4[items4Index]
 			artistNames = append(artistNames, a.Name)
 		}
 		candidate := &database.AlbumSearchResult{
 			ID:                   0,
 			MusicBrainzReleaseID: ujMBRelease,
 			Title:                details.Title,
-			Artist:               strings.Join(artistNames, ", "),
+			Artist:               logger.JoinStringsSep(artistNames, ", "),
 			TotalTracks:          details.TrackCount,
 			Year:                 details.ReleaseYear,
 		}
@@ -1180,26 +1226,26 @@ func TestUweJensenDiagnostic(t *testing.T) {
 			result, matched, used := matchTracksByDistance(tracks, dbTracks, isVA, false, data)
 
 			unmatchedDB, unusedLocal := 0, 0
-			for _, m := range matched {
-				if !m {
+			for mIndex := range matched {
+				if !matched[mIndex] {
 					unmatchedDB++
 				}
 			}
-			for _, u := range used {
-				if !u {
+			for uIndex := range used {
+				if !used[uIndex] {
 					unusedLocal++
 				}
 			}
 			t.Logf("  unmatchedDB=%d  unusedLocal=%d", unmatchedDB, unusedLocal)
-			for i, tr := range result {
-				if !matched[i] {
-					t.Logf("  DB[%02d] %q — UNMATCHED", i+1, dbTracks[i].Title)
+			for resultIndex, tr := range result {
+				if !matched[resultIndex] {
+					t.Logf("  DB[%02d] %q — UNMATCHED", resultIndex+1, dbTracks[resultIndex].Title)
 					continue
 				}
-				d := trackDistance(&tr, &dbTracks[i], isVA, false, data)
-				rtDiff := tr.RuntimeMS - dbTracks[i].RuntimeMs
+				d := trackDistance(&tr, &dbTracks[resultIndex], isVA, false, data)
+				rtDiff := tr.RuntimeMS - dbTracks[resultIndex].RuntimeMs
 				t.Logf("  DB[%02d] %q <- local %q  trackDist=%.4f  rtDiff=%+dms",
-					i+1, dbTracks[i].Title, tr.Title, d, rtDiff)
+					resultIndex+1, dbTracks[resultIndex].Title, tr.Title, d, rtDiff)
 			}
 
 			fullDist := albumDistanceWithTracks(
@@ -1216,9 +1262,9 @@ func TestUweJensenDiagnostic(t *testing.T) {
 // chaptersOf returns n chapters of ms each.
 func chaptersOf(n int, ms int64) []database.DbtrackWithArtist {
 	out := make([]database.DbtrackWithArtist, n)
-	for i := range out {
-		out[i] = database.DbtrackWithArtist{
-			Dbtrack: database.Dbtrack{Title: "Kapitel", TrackNumber: uint16(i + 1), RuntimeMs: ms},
+	for outIndex := range out {
+		out[outIndex] = database.DbtrackWithArtist{
+			Dbtrack: database.Dbtrack{Title: "Kapitel", TrackNumber: uint16(outIndex + 1), RuntimeMs: ms},
 		}
 	}
 
@@ -1228,8 +1274,8 @@ func chaptersOf(n int, ms int64) []database.DbtrackWithArtist {
 // filesOf returns n local files of ms each.
 func filesOf(n int, ms int64) []parser_v2.TrackInfo {
 	out := make([]parser_v2.TrackInfo, n)
-	for i := range out {
-		out[i] = parser_v2.TrackInfo{Filename: "part.mp3", TrackNumber: i + 1, RuntimeMS: ms}
+	for outIndex := range out {
+		out[outIndex] = parser_v2.TrackInfo{Filename: "part.mp3", TrackNumber: outIndex + 1, RuntimeMS: ms}
 	}
 
 	return out
@@ -1254,7 +1300,8 @@ func TestRepackedTotalMatch(t *testing.T) {
 		{"file without runtime", append(filesOf(29, 620_000), parser_v2.TrackInfo{}), false},
 	}
 
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		if ok, _, _ := repackedTotalMatch(
 			tc.local,
 			chapters*chapterMs,
@@ -1290,7 +1337,8 @@ func TestSelectBestAudiobookMatchesRepacked(t *testing.T) {
 		{"other title", book("Die Legende von Sleepy Hollow", 322), 0},
 	}
 
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		got := selectBestAudiobookMatches(
 			[]*database.AudiobookSearchResult{tc.m}, 152, localMs, data,
 			"Am Abgrund der Zeit", "Andreas Schreiner",
@@ -1346,17 +1394,17 @@ func TestAudiobookDistanceWithTracksEmbeddedChapters(t *testing.T) {
 
 	// Two editions of the same length: chapters of 290/310 s and of 300 s.
 	uneven := chaptersOf(10, 300_000)
-	for i := range uneven {
-		uneven[i].RuntimeMs = 290_000 + int64(i%2)*20_000
+	for unevenIndex := range uneven {
+		uneven[unevenIndex].RuntimeMs = 290_000 + int64(unevenIndex%2)*20_000
 	}
 
 	even := chaptersOf(10, 300_000)
 
 	file := func(chapters []database.DbtrackWithArtist) []parser_v2.TrackInfo {
 		f := filesOf(1, 3_000_000)
-		for i := range chapters {
+		for chapterIndex := range chapters {
 			f[0].Chapters = append(f[0].Chapters, tags.Chapter{
-				Title: chapters[i].Title, RuntimeMS: chapters[i].RuntimeMs,
+				Title: chapters[chapterIndex].Title, RuntimeMS: chapters[chapterIndex].RuntimeMs,
 			})
 		}
 
@@ -1373,12 +1421,12 @@ func TestAudiobookDistanceWithTracksEmbeddedChapters(t *testing.T) {
 	}
 
 	local := file(uneven)
-	for i := range local[0].Chapters {
+	for chapterIndex2 := range local[0].Chapters {
 		// The release's own titles must not count against it.
-		local[0].Chapters[i].Title = fmt.Sprintf(
+		local[0].Chapters[chapterIndex2].Title = fmt.Sprintf(
 			"%03d - Kapitel %d.1 - Ronja Räubertochter",
-			i+1,
-			i+1,
+			chapterIndex2+1,
+			chapterIndex2+1,
 		)
 	}
 
@@ -1417,13 +1465,13 @@ func fileWithChapters(ms ...int64) parser_v2.TrackInfo {
 	f := parser_v2.TrackInfo{Filename: "book.m4b", TrackNumber: 1, DiscNumber: 1}
 
 	var start int64
-	for i, d := range ms {
+	for elementIndex := range ms {
 		f.Chapters = append(f.Chapters, tags.Chapter{
-			Title:   fmt.Sprintf("%03d - Kapitel %d.1 - Buch", i+1, i+1),
-			StartMS: start, RuntimeMS: d,
+			Title:   fmt.Sprintf("%03d - Kapitel %d.1 - Buch", elementIndex+1, elementIndex+1),
+			StartMS: start, RuntimeMS: ms[elementIndex],
 		})
-		start += d
-		f.RuntimeMS += d
+		start += ms[elementIndex]
+		f.RuntimeMS += ms[elementIndex]
 	}
 
 	return f
@@ -1439,9 +1487,10 @@ func TestReleaseChapterList(t *testing.T) {
 
 	// The book: chapters of 200, 400 and 300 s (starts 0, 200, 600 s).
 	db := chaptersOf(3, 0)
-	for i, d := range []int64{200_000, 400_000, 300_000} {
-		db[i].Title = fmt.Sprintf("Kapitel %d", i+1)
-		db[i].RuntimeMs = d
+	dList := []int64{200_000, 400_000, 300_000}
+	for elementIndex := range dList {
+		db[elementIndex].Title = fmt.Sprintf("Kapitel %d", elementIndex+1)
+		db[elementIndex].RuntimeMs = dList[elementIndex]
 	}
 
 	ch := func(title string, start, length int64) tags.Chapter {
@@ -1450,7 +1499,9 @@ func TestReleaseChapterList(t *testing.T) {
 
 	// Same cuts: the book's titles, the file's times - with or without the option.
 	same := fileWithChapters(201_000, 399_000, 300_000)
-	for _, d := range []*config.MediaDataConfig{data, replace} {
+	items := []*config.MediaDataConfig{data, replace}
+	for itemIndex := range items {
+		d := items[itemIndex]
 		want := []tags.Chapter{
 			ch("Kapitel 1", 0, 201_000),
 			ch("Kapitel 2", 201_000, 399_000),
@@ -1514,8 +1565,8 @@ func TestReleaseChapterList(t *testing.T) {
 	untitled[1].Title = ""
 
 	already := fileWithChapters(200_000, 400_000, 300_000)
-	for i := range already.Chapters {
-		already.Chapters[i].Title = db[i].Title
+	for chapterIndex := range already.Chapters {
+		already.Chapters[chapterIndex].Title = db[chapterIndex].Title
 	}
 
 	for name, c := range map[string]struct {
@@ -1625,7 +1676,9 @@ var benchPairs = [][2]string{
 func BenchmarkStringDist(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
-		for _, p := range benchPairs {
+		for pIndex := range benchPairs {
+			p := &benchPairs[pIndex]
+
 			stringDist(p[0], p[1])
 		}
 	}
@@ -1646,21 +1699,21 @@ func matrixTracks() ([]parser_v2.TrackInfo, []database.DbtrackWithArtist) {
 	}
 
 	local := make([]parser_v2.TrackInfo, 40)
-	for i := range local {
-		local[i] = parser_v2.TrackInfo{
-			Title:       titles[i%len(titles)],
+	for localIndex := range local {
+		local[localIndex] = parser_v2.TrackInfo{
+			Title:       titles[localIndex%len(titles)],
 			Artist:      "Robert",
-			TrackNumber: i + 1,
-			RuntimeMS:   int64(100_000 + i*7_000),
+			TrackNumber: localIndex + 1,
+			RuntimeMS:   int64(100_000 + localIndex*7_000),
 		}
 	}
 
 	db := make([]database.DbtrackWithArtist, 15)
-	for i := range db {
-		db[i].Title = titles[(i*3)%len(titles)]
-		db[i].Artist = "Robert Louis"
-		db[i].TrackNumber = uint16(i + 1)
-		db[i].RuntimeMs = int64(100_000 + i*19_000)
+	for dbIndex := range db {
+		db[dbIndex].Title = titles[(dbIndex*3)%len(titles)]
+		db[dbIndex].Artist = "Robert Louis"
+		db[dbIndex].TrackNumber = uint16(dbIndex + 1)
+		db[dbIndex].RuntimeMs = int64(100_000 + dbIndex*19_000)
 	}
 
 	return local, db
@@ -1671,29 +1724,32 @@ func matrixTracks() ([]parser_v2.TrackInfo, []database.DbtrackWithArtist) {
 func TestTrackScorerReuse(t *testing.T) {
 	local, db := matrixTracks()
 
-	for _, data := range []*config.MediaDataConfig{nil, {PerTrackToleranceSeconds: 10, PerTrackToleranceSecondsMax: 30}} {
-		for _, isVA := range []bool{false, true} {
-			sc := newTrackScorer(isVA, true, data)
+	datas := []*config.MediaDataConfig{nil, {PerTrackToleranceSeconds: 10, PerTrackToleranceSecondsMax: 30}}
+	for dataIndex := range datas {
+		data := datas[dataIndex]
+		isVAList := []bool{false, true}
+		for isVAIndex := range isVAList {
+			sc := newTrackScorer(isVAList[isVAIndex], true, data)
 			lts, dts := sc.localTexts(local), sc.dbTexts(db)
 
-			for i := range db {
-				for j := range local {
+			for dbIndex := range db {
+				for localIndex := range local {
 					if got, want := sc.dist(
-						&local[j],
-						&db[i],
-						&lts[j],
-						&dts[i],
+						&local[localIndex],
+						&db[dbIndex],
+						&lts[localIndex],
+						&dts[dbIndex],
 					), trackDistance(
-						&local[j],
-						&db[i],
-						isVA,
+						&local[localIndex],
+						&db[dbIndex],
+						isVAList[isVAIndex],
 						true,
 						data,
 					); got != want {
 						t.Fatalf(
 							"%q vs %q: reused %v, single %v",
-							local[j].Title,
-							db[i].Title,
+							local[localIndex].Title,
+							db[dbIndex].Title,
 							got,
 							want,
 						)

@@ -38,7 +38,6 @@ type cacheVersion struct {
 }
 
 func (cd cacheDirs) versions() []cacheVersion {
-
 	scummBuild := ""
 	if marker, err := os.ReadFile(filepath.Join(cd.root, "scummvm", "current")); err == nil {
 		id := strings.TrimSpace(string(marker))
@@ -58,14 +57,21 @@ func (cd cacheDirs) versions() []cacheVersion {
 			cached: cachedReleases(filepath.Join(cd.root, "boxedwine"), "", ".complete"),
 			source: "https://github.com/danoon2/Boxedwine/releases",
 			check: func(ctx context.Context) (string, string, error) {
-				return latestBrowserRelease(ctx, "https://api.github.com/repos/danoon2/Boxedwine/releases?per_page=20", true)
+				return latestBrowserRelease(
+					ctx,
+					"https://api.github.com/repos/danoon2/Boxedwine/releases?per_page=20",
+					true,
+				)
 			},
 			install: games.InstallBoxedwine,
 		},
 		{
-			key:   "scummvm",
-			label: "ScummVM", configured: t("Rolling browser build"), cached: scummBuild, buildID: true,
-			source: "https://scummvm.kuendig.io/",
+			key:        "scummvm",
+			label:      "ScummVM",
+			configured: t("Rolling browser build"),
+			cached:     scummBuild,
+			buildID:    true,
+			source:     "https://scummvm.kuendig.io/",
 			check: func(ctx context.Context) (string, string, error) {
 				build, err := games.ScummVMUpstreamBuild(ctx)
 				return build, "", err
@@ -81,7 +87,11 @@ func (cd cacheDirs) versions() []cacheVersion {
 			cached: cachedReleases(cd.root, "jellyfin-web-", "index.html"),
 			source: "https://github.com/jellyfin/jellyfin/releases/latest",
 			check: func(ctx context.Context) (string, string, error) {
-				return latestBrowserRelease(ctx, "https://api.github.com/repos/jellyfin/jellyfin/releases/latest", false)
+				return latestBrowserRelease(
+					ctx,
+					"https://api.github.com/repos/jellyfin/jellyfin/releases/latest",
+					false,
+				)
 			},
 			install: func(ctx context.Context, version, _ string) error {
 				return installJellyfinWeb(ctx, strings.TrimPrefix(version, "v"))
@@ -93,7 +103,11 @@ func (cd cacheDirs) versions() []cacheVersion {
 			cached: cachedReleases(filepath.Join(cd.root, "emulatorjs"), "", "loader.js"),
 			source: "https://github.com/EmulatorJS/EmulatorJS/releases/latest",
 			check: func(ctx context.Context) (string, string, error) {
-				return latestBrowserRelease(ctx, "https://api.github.com/repos/EmulatorJS/EmulatorJS/releases/latest", false)
+				return latestBrowserRelease(
+					ctx,
+					"https://api.github.com/repos/EmulatorJS/EmulatorJS/releases/latest",
+					false,
+				)
 			},
 			install: func(ctx context.Context, version, _ string) error {
 				return games.InstallEJS(ctx, strings.TrimPrefix(version, "v"))
@@ -105,18 +119,25 @@ func (cd cacheDirs) versions() []cacheVersion {
 // cachedReleases lists versions with the entry file the player needs.
 func cachedReleases(parent, prefix, entryFile string) string {
 	dirs, _ := os.ReadDir(parent)
+
 	var versions []string
-	for _, dir := range dirs {
+
+	for directoryIndex := range dirs {
+		dir := dirs[directoryIndex]
 		version, matches := strings.CutPrefix(dir.Name(), prefix)
 		if !dir.IsDir() || !matches {
 			continue
 		}
-		if _, ok := cacheVersionParts(version); ok && cacheVersionFile(filepath.Join(parent, dir.Name(), entryFile)) {
+
+		if _, ok := cacheVersionParts(
+			version,
+		); ok &&
+			cacheVersionFile(filepath.Join(parent, dir.Name(), entryFile)) {
 			versions = append(versions, version)
 		}
 	}
 
-	return strings.Join(versions, ", ")
+	return logger.JoinStringsSep(versions, ", ")
 }
 
 func cacheVersionFile(path string) bool {
@@ -127,7 +148,11 @@ func cacheVersionFile(path string) bool {
 // latestBrowserRelease uses the stable GitHub release. When checking
 // Boxedwine it skips releases that lack the browser archive, and returns
 // that archive's address too.
-func latestBrowserRelease(ctx context.Context, endpoint string, requireWebAsset bool) (string, string, error) {
+func latestBrowserRelease(
+	ctx context.Context,
+	endpoint string,
+	requireWebAsset bool,
+) (string, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return "", "", err
@@ -135,6 +160,7 @@ func latestBrowserRelease(ctx context.Context, endpoint string, requireWebAsset 
 
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "go-media-downloader")
+
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", "", err
@@ -158,9 +184,11 @@ func latestBrowserRelease(ctx context.Context, endpoint string, requireWebAsset 
 	decoder := json.NewDecoder(io.LimitReader(resp.Body, 1<<20))
 	if !requireWebAsset {
 		var r release
+
 		if err := decoder.Decode(&r); err != nil {
 			return "", "", err
 		}
+
 		if r.Tag != "" && !r.Draft && !r.Prerelease {
 			return r.Tag, "", nil
 		}
@@ -169,14 +197,21 @@ func latestBrowserRelease(ctx context.Context, endpoint string, requireWebAsset 
 	}
 
 	var releases []release
+
 	if err := decoder.Decode(&releases); err != nil {
 		return "", "", err
 	}
-	for _, r := range releases {
+
+	items := releases
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if r.Tag == "" || r.Draft || r.Prerelease {
 			continue
 		}
-		for _, asset := range r.Assets {
+
+		assets := r.Assets
+		for assetIndex := range assets {
+			asset := assets[assetIndex]
 			name := strings.ToLower(asset.Name)
 			if strings.Contains(name, "web") && strings.HasSuffix(name, ".zip") {
 				return r.Tag, asset.URL, nil
@@ -189,20 +224,23 @@ func latestBrowserRelease(ctx context.Context, endpoint string, requireWebAsset 
 
 func cacheVersionParts(v string) ([3]int, bool) {
 	var parts [3]int
+
 	// Boxedwine uses tags such as 26R1.0; the other releases use X.Y.Z.
 	v = strings.Replace(strings.TrimPrefix(strings.TrimSpace(v), "v"), "R", ".", 1)
+
 	values := strings.Split(v, ".")
+
 	if len(values) < 2 || len(values) > len(parts) {
 		return parts, false
 	}
 
-	for i, value := range values {
-		n, err := strconv.Atoi(value)
+	for valueIndex := range values {
+		n, err := strconv.Atoi(values[valueIndex])
 		if err != nil || n < 0 {
 			return parts, false
 		}
 
-		parts[i] = n
+		parts[valueIndex] = n
 	}
 
 	return parts, true
@@ -212,9 +250,11 @@ func (v cacheVersion) status() (class, label string) {
 	if v.err != nil {
 		return "text-bg-warning", t("Version check failed")
 	}
+
 	if v.upstream == "" {
 		return "", ""
 	}
+
 	if v.buildID {
 		switch v.cached {
 		case "":
@@ -228,12 +268,13 @@ func (v cacheVersion) status() (class, label string) {
 
 	upstream, upOK := cacheVersionParts(v.upstream)
 	configured, pinOK := cacheVersionParts(v.configured)
+
 	if !upOK || !pinOK {
 		return "text-bg-secondary", t("Version comparison unavailable")
 	}
 
-	for i, n := range upstream {
-		switch cmp.Compare(n, configured[i]) {
+	for upstreamIndex := range upstream {
+		switch cmp.Compare(upstream[upstreamIndex], configured[upstreamIndex]) {
 		case 1:
 			return "text-bg-info", t("Newer release available")
 		case -1:
@@ -246,12 +287,23 @@ func (v cacheVersion) status() (class, label string) {
 
 func renderCacheVersionPanel(cd cacheDirs, csrf string) gomponents.Node {
 	return html.Section(html.Class("card mb-3"), hx.Headers(wizardCSRFHeader(csrf)),
-		html.Div(html.Class("card-body"),
-			html.Div(html.Class("d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2"),
+		html.Div(
+			html.Class("card-body"),
+			html.Div(
+				html.Class(
+					"d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2",
+				),
 				html.H2(html.Class("h5 mb-0"), gomponents.Text(t("Player versions"))),
-				html.Button(html.Class("btn btn-sm btn-outline-primary"), html.Type("button"),
-					hx.Get("/admin/cache/versions"), hx.Target("#cacheVersions"),
-					gomponents.Attr("hx-disabled-elt", "this"), gomponents.Attr("hx-indicator", "#cacheVersionLoading"),
+				html.Button(
+					html.Class("btn btn-sm btn-outline-primary"),
+					html.Type("button"),
+					hx.Get("/admin/cache/versions"),
+					hx.Target("#cacheVersions"),
+					gomponents.Attr(
+						"hx-disabled-elt",
+						"this",
+					),
+					gomponents.Attr("hx-indicator", "#cacheVersionLoading"),
 					html.I(html.Class("fa-solid fa-arrows-rotate me-1")),
 					gomponents.Text(t("Check for updates")),
 				),
@@ -260,7 +312,11 @@ func renderCacheVersionPanel(cd cacheDirs, csrf string) gomponents.Node {
 				html.Span(html.Class("spinner-border spinner-border-sm me-1")),
 				gomponents.Text(t("Checking versions…")),
 			),
-			html.Div(html.ID("cacheVersions"), gomponents.Attr("aria-live", "polite"), renderCacheVersions(cd.versions(), "")),
+			html.Div(
+				html.ID("cacheVersions"),
+				gomponents.Attr("aria-live", "polite"),
+				renderCacheVersions(cd.versions(), ""),
+			),
 		),
 	)
 }
@@ -272,17 +328,22 @@ func HandleCacheVersions(c *gin.Context) {
 	defer cancel()
 
 	versions := currentCacheDirs().versions()
+
 	var pending sync.WaitGroup
-	for i := range versions {
+
+	for versionIndex := range versions {
 		pending.Go(func() {
-			v := &versions[i]
+			v := &versions[versionIndex]
+
 			v.upstream, v.asset, v.err = v.check(ctx)
 		})
 	}
+
 	pending.Wait()
 
 	c.Header("Cache-Control", "no-store")
 	c.Header("Content-Type", "text/html; charset=utf-8")
+
 	_ = renderCacheVersions(versions, "").Render(c.Writer)
 }
 
@@ -292,7 +353,10 @@ func HandleCacheVersions(c *gin.Context) {
 func HandleCacheVersionUpdate(c *gin.Context) {
 	versions := currentCacheDirs().versions()
 
-	i := slices.IndexFunc(versions, func(v cacheVersion) bool { return v.key == c.PostForm("component") })
+	i := slices.IndexFunc(
+		versions,
+		func(v cacheVersion) bool { return v.key == c.PostForm("component") },
+	)
 	if i < 0 {
 		c.String(http.StatusBadRequest, "unknown component")
 
@@ -302,7 +366,9 @@ func HandleCacheVersionUpdate(c *gin.Context) {
 	v := &versions[i]
 
 	checkCtx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
+
 	v.upstream, v.asset, v.err = v.check(checkCtx)
+
 	cancel()
 
 	var alert string
@@ -314,32 +380,57 @@ func HandleCacheVersionUpdate(c *gin.Context) {
 		alert = renderAlert(tf("%s is up to date.", v.label), "info")
 	default:
 		// Jellyfin's package is some 100 MB; the download goes on if the page is left.
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 30*time.Minute)
+		ctx, cancel := context.WithTimeout(
+			context.WithoutCancel(c.Request.Context()),
+			30*time.Minute,
+		)
 		err := v.install(ctx, v.upstream, v.asset)
+
 		cancel()
 
 		if err != nil {
-			logger.Logtype("error", 0).Err(err).Str("component", v.key).Str("version", v.upstream).Msg("Cache manager: player update failed")
-			alert = renderAlert(tf("%s: updating to %s failed, the version in use stays: %s", v.label, v.upstream, err.Error()), "danger")
+			logger.Logtype("error", 0).
+				Err(err).
+				Str("component", v.key).
+				Str("version", v.upstream).
+				Msg("Cache manager: player update failed")
+
+			alert = renderAlert(
+				tf(
+					"%s: updating to %s failed, the version in use stays: %s",
+					v.label,
+					v.upstream,
+					err.Error(),
+				),
+				"danger",
+			)
 		} else {
-			logger.Logtype("info", 0).Str("component", v.key).Str("version", v.upstream).Msg("Cache manager: player updated")
+			logger.Logtype("info", 0).
+				Str("component", v.key).
+				Str("version", v.upstream).
+				Msg("Cache manager: player updated")
+
 			alert = renderAlert(tf("%s updated to %s.", v.label, v.upstream), "success")
 		}
 	}
 
 	// The table again, with the versions after the update and the check's answer.
 	fresh := currentCacheDirs().versions()
+
 	fresh[i].upstream, fresh[i].err = v.upstream, v.err
 
 	c.Header("Cache-Control", "no-store")
 	c.Header("Content-Type", "text/html; charset=utf-8")
+
 	_ = renderCacheVersions(fresh, alert).Render(c.Writer)
 }
 
 // updatable reports whether the check found a release to update to.
 func (v cacheVersion) updatable() bool {
 	switch _, label := v.status(); label {
-	case t("Newer release available"), t("Upstream build available"), t("Different upstream build available"):
+	case t("Newer release available"),
+		t("Upstream build available"),
+		t("Different upstream build available"):
 		return v.install != nil
 	}
 
@@ -348,15 +439,20 @@ func (v cacheVersion) updatable() bool {
 
 func renderCacheVersions(versions []cacheVersion, alert string) gomponents.Node {
 	rows := make([]gomponents.Node, 0, len(versions))
-	for _, v := range versions {
+	for versionIndex := range versions {
+		v := versions[versionIndex]
 		class, label := v.status()
+
 		var status gomponents.Node
+
 		if label != "" {
 			var detail gomponents.Node
+
 			if v.err != nil {
 				detail = html.Title(v.err.Error())
 			}
-			status = html.Span(html.Class("badge "+class), detail, gomponents.Text(label))
+
+			status = html.Span(html.Class(logger.JoinStrings("badge ", class)), detail, gomponents.Text(label))
 		}
 
 		rows = append(rows, html.Tr(
@@ -364,7 +460,12 @@ func renderCacheVersions(versions []cacheVersion, alert string) gomponents.Node 
 			html.Td(gomponents.Text(v.configured)),
 			html.Td(gomponents.Text(cmp.Or(v.cached, t("Not cached")))),
 			html.Td(gomponents.If(v.upstream != "", html.A(
-				html.Href(v.source), html.Target("_blank"), html.Rel("noopener"), gomponents.Text(v.upstream),
+				html.Href(
+					v.source,
+				),
+				html.Target("_blank"),
+				html.Rel("noopener"),
+				gomponents.Text(v.upstream),
 			)), gomponents.If(v.upstream == "", gomponents.Text("–"))),
 			html.Td(status),
 			html.Td(html.Class("text-end"), gomponents.If(v.updatable(), html.Button(

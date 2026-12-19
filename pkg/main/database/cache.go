@@ -786,8 +786,8 @@ func SlicesCacheContainsI(isType uint, query string, w *string) bool {
 	v := *w
 
 	arr := GetCachedStringArr(mtstrings.GetStringsMap(isType, query), false, true)
-	for i := range arr {
-		if v == arr[i] || strings.EqualFold(v, arr[i]) {
+	for elementIndex := range arr {
+		if v == arr[elementIndex] || strings.EqualFold(v, arr[elementIndex]) {
 			return true
 		}
 	}
@@ -823,8 +823,8 @@ func SlicesCacheContainsDelete(s, v string) {
 // Returns true if f returns true for any element.
 func CacheOneStringTwoIntIndexFunc(s string, f func(*syncops.DbstaticOneStringTwoInt) bool) bool {
 	arr := GetCachedTwoIntArr(s, false, true)
-	for i := range arr {
-		if f(&arr[i]) {
+	for elementIndex := range arr {
+		if f(&arr[elementIndex]) {
 			return true
 		}
 	}
@@ -838,9 +838,9 @@ func CacheOneStringTwoIntIndexFunc(s string, f func(*syncops.DbstaticOneStringTw
 // found, 0 is returned.
 func CacheOneStringTwoIntIndexFuncRet(s string, id uint, listname string) uint {
 	arr := GetCachedTwoIntArr(s, false, true)
-	for i := range arr {
-		if arr[i].Num1 == id && strings.EqualFold(arr[i].Str, listname) {
-			return arr[i].Num2
+	for elementIndex := range arr {
+		if arr[elementIndex].Num1 == id && strings.EqualFold(arr[elementIndex].Str, listname) {
+			return arr[elementIndex].Num2
 		}
 	}
 
@@ -853,9 +853,9 @@ func CacheOneStringTwoIntIndexFuncRet(s string, id uint, listname string) uint {
 // listname. If no match is found, it sets listname to an empty string.
 func CacheOneStringTwoIntIndexFuncStr(isType uint, query string, i uint) string {
 	arr := GetCachedTwoIntArr(mtstrings.GetStringsMap(isType, query), false, true)
-	for j := range arr {
-		if arr[j].Num2 == i {
-			return arr[j].Str
+	for elementIndex := range arr {
+		if arr[elementIndex].Num2 == i {
+			return arr[elementIndex].Str
 		}
 	}
 
@@ -873,9 +873,9 @@ func CacheThreeStringIntIndexFunc(s string, u *string) uint {
 	t := *u
 
 	arr := GetCachedThreeStringArr(s, false, true)
-	for i := range arr {
-		if arr[i].Str3 == t || strings.EqualFold(arr[i].Str3, t) {
-			return arr[i].Num2
+	for elementIndex := range arr {
+		if arr[elementIndex].Str3 == t || strings.EqualFold(arr[elementIndex].Str3, t) {
+			return arr[elementIndex].Num2
 		}
 	}
 
@@ -887,9 +887,9 @@ func CacheThreeStringIntIndexFunc(s string, u *string) uint {
 // matches the int str. Returns 0 if no match found.
 func CacheThreeStringIntIndexFuncGetYear(s string, i uint) uint16 {
 	arr := GetCachedThreeStringArr(s, false, true)
-	for j := range arr {
-		if arr[j].Num2 == i {
-			return uint16(arr[j].Num1) //nolint:gosec // safe: value within target type range
+	for elementIndex := range arr {
+		if arr[elementIndex].Num2 == i {
+			return uint16(arr[elementIndex].Num1) //nolint:gosec // safe: value within target type range
 		}
 	}
 

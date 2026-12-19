@@ -23,7 +23,8 @@ func TestPickLanguage(t *testing.T) {
 		{map[string]int{"de": 1, "en": 1}, ""}, // tie
 		{map[string]int{}, ""},
 	}
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := pickLanguage(tt.votes); got != tt.want {
 			t.Errorf("pickLanguage(%v) = %q, want %q", tt.votes, got, tt.want)
 		}
@@ -210,8 +211,8 @@ func testChapters(t *testing.T, n int, seconds, language string) []string {
 	dir := t.TempDir()
 	files := make([]string, n)
 
-	for i := range files {
-		files[i] = filepath.Join(dir, fmt.Sprintf("%02d.m4a", i+1))
+	for fileIndex := range files {
+		files[fileIndex] = filepath.Join(dir, fmt.Sprintf("%02d.m4a", fileIndex+1))
 
 		args := []string{
 			"-v",
@@ -227,7 +228,7 @@ func testChapters(t *testing.T, n int, seconds, language string) []string {
 			args = append(args, "-metadata:s:a:0", "language="+language)
 		}
 
-		if out, err := exec.Command("ffmpeg", append(args, files[i])...).
+		if out, err := exec.Command("ffmpeg", append(args, files[fileIndex])...).
 			CombinedOutput(); err != nil {
 			t.Fatalf("creating test file: %v: %s", err, out)
 		}

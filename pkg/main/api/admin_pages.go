@@ -6,13 +6,14 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
 
-func adminPage() string {
-	pageNode := page(brandFullName(), false, false, false, renderModernAdminIntro())
+func adminPage(ctx *gin.Context) string {
+	pageNode := page(ctx, brandFullName(), false, false, false, renderModernAdminIntro())
 
 	// Render to string
 	var buf strings.Builder
@@ -84,10 +85,19 @@ func adminPageConfig(ctx *gin.Context) {
 		title, content = "Config Quality", renderQualityConfig(configv, csrfToken)
 
 	case "backup":
-		title, content = "Config Backup", renderBackupConfig(config.GetSettingsBackupAll(), csrfToken)
+		title, content = "Config Backup", renderBackupConfig(
+			config.GetSettingsBackupAll(),
+			csrfToken,
+		)
 
 	case "conversion":
-		title, content = "Config Conversion", renderConversionConfig(config.GetSettingsConversionAll(), csrfToken)
+		title, content = "Config Conversion", renderConversionConfig(
+			config.GetSettingsConversionAll(),
+			csrfToken,
+		)
+
+	case "sites":
+		title, content = "Config External Sites", renderSitesConfig(config.GetSettingsSiteAll(), csrfToken)
 
 	case "export":
 		title, content = "Config Export", renderExportConfig(
@@ -106,12 +116,12 @@ func adminPageConfig(ctx *gin.Context) {
 		title, content = "Config Scheduler", renderSchedulerConfig(configv, csrfToken)
 
 	default:
-		sendNotFound(ctx, "unknown config type: "+configType)
+		sendNotFound(ctx, logger.JoinStrings("unknown config type: ", configType))
 
 		return
 	}
 
-	pageNode := page(title, true, false, false, html.Div(renderConfigSearch(), content))
+	pageNode := page(ctx, title, true, false, false, html.Div(renderConfigSearch(), content))
 
 	// Render to string
 	var buf strings.Builder
@@ -124,7 +134,7 @@ func adminPageConfig(ctx *gin.Context) {
 
 func adminPageTestParse(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page("String Parse Test", false, false, true, renderTestParsePage(csrfToken))
+	pageNode := page(ctx, "String Parse Test", false, false, true, renderTestParsePage(csrfToken))
 
 	var buf strings.Builder
 
@@ -136,7 +146,7 @@ func adminPageTestParse(ctx *gin.Context) {
 
 func adminPageMovieMetadata(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(
+	pageNode := page(ctx,
 		"Movie Metadata Lookup",
 		false,
 		false,
@@ -154,7 +164,7 @@ func adminPageMovieMetadata(ctx *gin.Context) {
 
 func adminPageTraktAuth(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page("Trakt Authentication", false, false, true, renderTraktAuthPage(csrfToken))
+	pageNode := page(ctx, "Trakt Authentication", false, false, true, renderTraktAuthPage(csrfToken))
 
 	var buf strings.Builder
 
@@ -166,7 +176,7 @@ func adminPageTraktAuth(ctx *gin.Context) {
 
 func adminPageNamingTest(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page("Naming Convention Test", false, false, true, renderNamingTestPage(csrfToken))
+	pageNode := page(ctx, "Naming Convention Test", false, false, true, renderNamingTestPage(csrfToken))
 
 	var buf strings.Builder
 
@@ -178,7 +188,7 @@ func adminPageNamingTest(ctx *gin.Context) {
 
 func adminPageJobManagement(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page("Job Management", false, false, true, renderJobManagementPage(csrfToken))
+	pageNode := page(ctx, "Job Management", false, false, true, renderJobManagementPage(csrfToken))
 
 	var buf strings.Builder
 
@@ -198,7 +208,7 @@ func adminPageCronGenerator(ctx *gin.Context) {
 
 func adminPageDebugStats(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page("Debug Statistics", false, false, true, renderDebugStatsPage(csrfToken))
+	pageNode := page(ctx, "Debug Statistics", false, false, true, renderDebugStatsPage(csrfToken))
 
 	var buf strings.Builder
 
@@ -210,7 +220,7 @@ func adminPageDebugStats(ctx *gin.Context) {
 
 func adminPageDatabaseMaintenance(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(
+	pageNode := page(ctx,
 		"Database Maintenance",
 		false,
 		false,
@@ -228,7 +238,7 @@ func adminPageDatabaseMaintenance(ctx *gin.Context) {
 
 func adminPageSearchDownload(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page("Search & Download", false, false, true, gomponents.Group([]gomponents.Node{
+	pageNode := page(ctx, "Search & Download", false, false, true, gomponents.Group([]gomponents.Node{
 		renderSearchDownloadPage(csrfToken),
 		renderGameSearchDownload(csrfToken),
 	}))
@@ -243,7 +253,7 @@ func adminPageSearchDownload(ctx *gin.Context) {
 
 func adminPagePushoverTest(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page("Notification Test", false, false, true, renderPushoverTestPage(csrfToken))
+	pageNode := page(ctx, "Notification Test", false, false, true, renderPushoverTestPage(csrfToken))
 
 	var buf strings.Builder
 
@@ -255,7 +265,7 @@ func adminPagePushoverTest(ctx *gin.Context) {
 
 func adminPageLogViewer(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page("Log Viewer", false, false, true, renderLogViewerPage(csrfToken))
+	pageNode := page(ctx, "Log Viewer", false, false, true, renderLogViewerPage(csrfToken))
 
 	var buf strings.Builder
 
@@ -267,7 +277,7 @@ func adminPageLogViewer(ctx *gin.Context) {
 
 func adminPageFeedParsing(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page("Feed Parser & Results", false, false, true, renderFeedParsingPage(csrfToken))
+	pageNode := page(ctx, "Feed Parser & Results", false, false, true, renderFeedParsingPage(csrfToken))
 
 	var buf strings.Builder
 
@@ -279,7 +289,7 @@ func adminPageFeedParsing(ctx *gin.Context) {
 
 func adminPageFolderStructure(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(
+	pageNode := page(ctx,
 		"Folder Structure Organizer",
 		false,
 		false,
@@ -298,7 +308,7 @@ func adminPageFolderStructure(ctx *gin.Context) {
 // New Management Tools Admin Page Handlers.
 func adminPageMediaCleanup(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(
+	pageNode := page(ctx,
 		"Media Cleanup Wizard",
 		false,
 		false,
@@ -316,7 +326,7 @@ func adminPageMediaCleanup(ctx *gin.Context) {
 
 func adminPageMissingEpisodes(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(
+	pageNode := page(ctx,
 		"Missing Episodes Finder",
 		false,
 		false,
@@ -334,7 +344,7 @@ func adminPageMissingEpisodes(ctx *gin.Context) {
 
 func adminPageLogAnalysis(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(
+	pageNode := page(ctx,
 		"Log Analysis Dashboard",
 		false,
 		false,
@@ -352,7 +362,7 @@ func adminPageLogAnalysis(ctx *gin.Context) {
 
 func adminPageStorageHealth(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(
+	pageNode := page(ctx,
 		"Storage Health Monitor",
 		false,
 		false,
@@ -370,7 +380,7 @@ func adminPageStorageHealth(ctx *gin.Context) {
 
 func adminPageServiceHealth(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(
+	pageNode := page(ctx,
 		"External Service Health Check",
 		false,
 		false,
@@ -388,7 +398,7 @@ func adminPageServiceHealth(ctx *gin.Context) {
 
 func adminPageAPITesting(ctx *gin.Context) {
 	// csrfToken := getCSRFToken(ctx)
-	pageNode := page("API Testing Suite", false, false, true, renderAPITestingPage())
+	pageNode := page(ctx, "API Testing Suite", false, false, true, renderAPITestingPage())
 
 	var buf strings.Builder
 
@@ -425,7 +435,7 @@ func adminPageDatabase(ctx *gin.Context) {
 
 	// Reject invalid table names (like source maps, static files, etc.)
 	if strings.Contains(tableName, ".") || strings.Contains(tableName, "/") {
-		sendNotFound(ctx, "Invalid table name: "+tableName)
+		sendNotFound(ctx, logger.JoinStrings("Invalid table name: ", tableName))
 
 		return
 	}
@@ -433,15 +443,15 @@ func adminPageDatabase(ctx *gin.Context) {
 	// Verify the table exists by checking if GetTableDefaults returns valid data
 	tableDefault := database.GetTableDefaults(tableName)
 	if tableDefault.Table == "" {
-		sendNotFound(ctx, "Table not found: "+tableName)
+		sendNotFound(ctx, logger.JoinStrings("Table not found: ", tableName))
 
 		return
 	}
 
 	// Create page title from table name
-	pageTitle := "Database " + strings.ToTitle(strings.ReplaceAll(tableName, "_", " "))
+	pageTitle := logger.JoinStrings("Database ", strings.ToTitle(strings.ReplaceAll(tableName, "_", " ")))
 
-	pageNode := page(
+	pageNode := page(ctx,
 		pageTitle,
 		false,
 		true,
@@ -458,7 +468,7 @@ func adminPageDatabase(ctx *gin.Context) {
 }
 
 func AdminPageAny(ctx *gin.Context, pageTitle string, content gomponents.Node) {
-	pageNode := page(pageTitle, false, false, true, content)
+	pageNode := page(ctx, pageTitle, false, false, true, content)
 	// Render to string
 	var buf strings.Builder
 
@@ -470,7 +480,7 @@ func AdminPageAny(ctx *gin.Context, pageTitle string, content gomponents.Node) {
 
 func adminPageQualityReorder(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(
+	pageNode := page(ctx,
 		"Quality Reorder Testing",
 		false,
 		false,

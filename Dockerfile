@@ -60,7 +60,7 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
         libchromaprint-tools \
         libheif-examples \
         unzip unrar rclone \
-        ca-certificates && \
+        curl ca-certificates && \
     # GPU drivers for the Library player's player_hwaccel: VA-API for AMD
     # (all platforms), Intel VA-API and Quick Sync on amd64 only.
     apt-get install -y --no-install-recommends mesa-va-drivers && \
@@ -74,6 +74,35 @@ RUN ln -fs /usr/share/zoneinfo/Europe/Berlin /etc/localtime && \
 
 # UID/GID 999, same as the bookworm image, so existing volumes stay writable.
 RUN groupadd -r appuser && useradd -r -g appuser appuser
+
+# yt-dlp for External Sites ([[sites]]): the release binary (Debian's
+# package is too old for sites that change often), owned by appuser so
+# "yt-dlp -U" works. YouTube needs a JavaScript runtime: Deno, the one
+# yt-dlp enables by default (Debian's Node.js is too old for it). Other
+# architectures (arm/v7) get neither. Separate steps with set -x and
+# retries, so a failed download names itself in the build log.
+RUN set -eux; \
+    case "$(dpkg --print-architecture)" in \
+        amd64) yt=yt-dlp_linux ;; \
+        arm64) yt=yt-dlp_linux_aarch64 ;; \
+        *) exit 0 ;; \
+    esac; \
+    curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 \
+        -o /usr/local/bin/yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/latest/download/$yt"; \
+    chmod 755 /usr/local/bin/yt-dlp; \
+    chown appuser:appuser /usr/local/bin/yt-dlp
+
+RUN set -eux; \
+    case "$(dpkg --print-architecture)" in \
+        amd64) deno=x86_64 ;; \
+        arm64) deno=aarch64 ;; \
+        *) exit 0 ;; \
+    esac; \
+    curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 \
+        -o /tmp/deno.zip "https://github.com/denoland/deno/releases/latest/download/deno-$deno-unknown-linux-gnu.zip"; \
+    unzip -q -o /tmp/deno.zip -d /usr/local/bin; \
+    chmod 755 /usr/local/bin/deno; \
+    rm /tmp/deno.zip
 
 RUN mkdir -p /app/config /app/databases /app/logs /app/backup /app/temp /app/cache /app/docs /app/schema /app/static && \
     chown -R appuser:appuser /app

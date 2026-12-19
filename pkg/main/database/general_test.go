@@ -70,9 +70,9 @@ func TestPopulateAllSlugsFixesMissingAndStale(t *testing.T) {
 	}
 
 	want := []string{"wilde-wellen", "garri-potter", ""}
-	for i := range want {
-		if books[i] != want[i] {
-			t.Errorf("dbbooks %d slug = %q, want %q", i+1, books[i], want[i])
+	for wantIndex := range want {
+		if books[wantIndex] != want[wantIndex] {
+			t.Errorf("dbbooks %d slug = %q, want %q", wantIndex+1, books[wantIndex], want[wantIndex])
 		}
 	}
 

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"net/http"
 	"strings"
 	"time"
@@ -33,7 +34,7 @@ func PageRequest(ctx context.Context, chromeURL, pageURL string) (*http.Request,
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		strings.TrimRight(chromeURL, "/")+"/content", bytes.NewReader(body))
+		logger.JoinStrings(strings.TrimRight(chromeURL, "/"), "/content"), bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}

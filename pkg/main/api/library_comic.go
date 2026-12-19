@@ -10,6 +10,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/comics"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -52,8 +53,13 @@ func comicFileOf(c *gin.Context, param string) (uint64, *comicFile) {
 
 		return 0, nil
 	}
-	if p := currentSharePlayback(c); p != nil && (p.link.EntryID != r[0].ComicID || p.file.Location != r[0].Location) {
+
+	if p := currentSharePlayback(
+		c,
+	); p != nil &&
+		(p.link.EntryID != r[0].ComicID || p.file.Location != r[0].Location) {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return 0, nil
 	}
 
@@ -74,7 +80,7 @@ func libComicReadButton(fileID uint, loc string) gomponents.Node {
 	if comicArchive(loc) {
 		return html.A(
 			html.Class("btn btn-sm btn-outline-success py-0 me-1"),
-			html.Href("/library/comic/"+id),
+			html.Href(logger.JoinStrings("/library/comic/", id)),
 			html.Title(t("Read")),
 			html.I(html.Class("fa-solid fa-book-open")),
 		)
@@ -82,7 +88,7 @@ func libComicReadButton(fileID uint, loc string) gomponents.Node {
 
 	return html.A(
 		html.Class("btn btn-sm btn-outline-success py-0 me-1"),
-		html.Href("/library/comic/"+id+"/file"),
+		html.Href(logger.JoinStrings("/library/comic/", id, "/file")),
 		html.Target(
 			"_blank",
 		),
@@ -99,16 +105,17 @@ func HandleLibraryComic(c *gin.Context) {
 	}
 
 	if !comicArchive(f.Location) {
-		c.Redirect(http.StatusFound, "/library/comic/"+strconv.FormatUint(id, 10)+"/file")
+		c.Redirect(http.StatusFound, logger.JoinStrings("/library/comic/", strconv.FormatUint(id, 10), "/file"))
 
 		return
 	}
 
-	base := "/library/comic/" + strconv.FormatUint(id, 10)
+	base := logger.JoinStrings("/library/comic/", strconv.FormatUint(id, 10))
 	back := "/library"
+
 	if p := currentSharePlayback(c); p != nil {
-		base = p.base + "/player"
-		back = p.base + "?closed=1"
+		base = logger.JoinStrings(p.base, "/player")
+		back = logger.JoinStrings(p.base, "?closed=1")
 	}
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
@@ -165,11 +172,7 @@ func HandleLibraryComic(c *gin.Context) {
 					gomponents.Attr("aria-label", t("Page")),
 				),
 			),
-			html.Script(gomponents.Raw("var crID = "+strconv.FormatUint(id, 10)+
-				", crCsrf = "+jsString(getCSRFToken(c))+
-				", crBase = "+jsString(base)+", crBack = "+jsString(back)+
-				", crShared = "+strconv.FormatBool(currentSharePlayback(c) != nil)+
-				", crTexts = "+string(jsonValue(map[string]string{
+			html.Script(gomponents.Raw(logger.JoinStrings("var crID = ", strconv.FormatUint(id, 10), ", crCsrf = ", jsString(getCSRFToken(c)), ", crBase = ", jsString(base), ", crBack = ", jsString(back), ", crShared = ", strconv.FormatBool(currentSharePlayback(c) != nil), ", crTexts = ", string(jsonValue(map[string]string{
 				"ltr": t(
 					"Left to right",
 				),
@@ -178,7 +181,7 @@ func HandleLibraryComic(c *gin.Context) {
 				"height": t("Fit height"),
 				"end":    t("The end."),
 				"next":   t("Next"),
-			}))+";\n"+comicReaderJS)),
+			})), ";\n"+comicReaderJS))),
 		),
 	)).Render(c.Writer)
 }
@@ -202,8 +205,9 @@ func HandleLibraryComicPages(c *gin.Context) {
 	if p := currentSharePlayback(c); p != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"id": id, "pages": len(pages), "start": 0, "rtl": f.Kind == "manga",
-			"title": p.link.Title, "back": p.base + "?closed=1",
+			"title": p.link.Title, "back": logger.JoinStrings(p.base, "?closed=1"),
 		})
+
 		return
 	}
 
@@ -240,26 +244,26 @@ func HandleLibraryComicPages(c *gin.Context) {
 
 	prev, next := uint(0), uint(0)
 
-	for i, x := range ids {
-		if uint64(x) == id {
-			if i > 0 {
-				prev = ids[i-1]
+	for idIndex := range ids {
+		if uint64(ids[idIndex]) == id {
+			if idIndex > 0 {
+				prev = ids[idIndex-1]
 			}
 
-			if i+1 < len(ids) {
-				next = ids[i+1]
+			if idIndex+1 < len(ids) {
+				next = ids[idIndex+1]
 			}
 		}
 	}
 
 	back := "/library"
 	if cfg := mediaConfigOfList(f.Listname); cfg != nil {
-		back += "?group=" + url.QueryEscape(
+		back = logger.JoinStrings(back, "?group=", url.QueryEscape(
 			cfg.NamePrefix,
-		) + "#comic/" + strconv.FormatUint(
+		), "#comic/", strconv.FormatUint(
 			uint64(f.ComicID),
 			10,
-		)
+		))
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -297,6 +301,7 @@ func HandleLibraryComicPage(c *gin.Context) {
 	if currentSharePlayback(c) == nil {
 		c.Header("Cache-Control", "private, max-age=604800")
 	}
+
 	c.Data(http.StatusOK, ct, b)
 }
 
@@ -311,7 +316,7 @@ func HandleLibraryComicFile(c *gin.Context) {
 	c.Header("Content-Type", mediaContentType(f.Location))
 	c.Header(
 		"Content-Disposition",
-		"inline; filename*=UTF-8''"+url.PathEscape(filepath.Base(f.Location)),
+		logger.JoinStrings("inline; filename*=UTF-8''", url.PathEscape(filepath.Base(f.Location))),
 	)
 	http.ServeFile(c.Writer, c.Request, f.Location)
 }
@@ -344,7 +349,7 @@ func HandleLibraryComicProgress(c *gin.Context) {
 	started := database.Getdatarow[int](
 		false,
 		"select count() from play_history where username = ? and kind = 'comic' and file_id = ?",
-		user,
+		&user,
 		&fid,
 	) == 0
 

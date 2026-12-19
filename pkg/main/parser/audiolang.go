@@ -132,9 +132,9 @@ func DetectAudioLanguages(
 		return nil, nil, err
 	}
 
-	for track, tag := range tags {
-		if !untaggedLanguage(tag) && !preferListening {
-			languages = append(languages, tag)
+	for track := range tags {
+		if !untaggedLanguage(tags[track]) && !preferListening {
+			languages = append(languages, tags[track])
 			continue
 		}
 
@@ -144,8 +144,8 @@ func DetectAudioLanguages(
 		}
 
 		if code == "" {
-			if tag != "" {
-				languages = append(languages, tag)
+			if tags[track] != "" {
+				languages = append(languages, tags[track])
 			}
 
 			continue
@@ -155,7 +155,7 @@ func DetectAudioLanguages(
 			Str(logger.StrFile, file).
 			Int("track", track).
 			Str("language", code).
-			Str("tag", tag).
+			Str("tag", tags[track]).
 			Msg("Detected audio language")
 
 		languages = append(languages, trackLanguageTag(code))
@@ -188,8 +188,8 @@ func probeAudioTags(ctx context.Context, file string) (float64, []string, error)
 	duration, _ := strconv.ParseFloat(res.Format.Duration, 64)
 
 	tags := make([]string, len(res.Streams))
-	for i := range res.Streams {
-		tags[i] = res.Streams[i].language()
+	for streamIndex := range res.Streams {
+		tags[streamIndex] = res.Streams[streamIndex].language()
 	}
 
 	return duration, tags, nil
@@ -208,8 +208,8 @@ func detectTrackLanguage(
 	starts := clipStarts(duration)
 
 	clips := make([]langClip, len(starts))
-	for i := range starts {
-		clips[i] = langClip{file: file, track: track, start: starts[i]}
+	for startIndex := range starts {
+		clips[startIndex] = langClip{file: file, track: track, start: starts[startIndex]}
 	}
 
 	return voteLanguage(ctx, client, clips)
@@ -233,7 +233,8 @@ func voteLanguage(
 	votes := make(map[string]int, len(clips))
 	names := make(map[string]string, len(clips))
 
-	for _, c := range clips {
+	for clipIndex := range clips {
+		c := clips[clipIndex]
 		wav, err := extractClip(ctx, c.file, c.track, c.start)
 		if err != nil {
 			return "", "", err
@@ -286,7 +287,8 @@ func DetectBookLanguages(
 
 	var tagged []string
 
-	for _, tag := range tags {
+	for tagIndex := range tags {
+		tag := tags[tagIndex]
 		if !untaggedLanguage(tag) {
 			tagged = append(tagged, tag)
 		}
@@ -300,11 +302,13 @@ func DetectBookLanguages(
 	var clips []langClip
 
 	if len(sample) == 1 {
-		for _, start := range clipStarts(duration) {
-			clips = append(clips, langClip{file: sample[0], start: start})
+		startList := clipStarts(duration)
+		for startIndex := range startList {
+			clips = append(clips, langClip{file: sample[0], start: startList[startIndex]})
 		}
 	} else {
-		for _, f := range sample {
+		for sampleIndex := range sample {
+			f := sample[sampleIndex]
 			d := duration
 			if f != sample[len(sample)/2] {
 				if d, _, err = probeAudioTags(ctx, f); err != nil {
@@ -338,8 +342,8 @@ func DetectBookLanguages(
 func bookSampleFiles(files []string) []string {
 	out := make([]string, 0, len(langClipPositions))
 
-	for _, p := range langClipPositions {
-		f := files[int(p*float64(len(files)-1)+0.5)]
+	for pIndex := range langClipPositions {
+		f := files[int(langClipPositions[pIndex]*float64(len(files)-1)+0.5)]
 		if len(out) == 0 || out[len(out)-1] != f {
 			out = append(out, f)
 		}
@@ -380,8 +384,8 @@ func clipStarts(duration float64) []float64 {
 	}
 
 	starts := make([]float64, len(langClipPositions))
-	for i, p := range langClipPositions {
-		starts[i] = duration * p
+	for langClipPositionIndex := range langClipPositions {
+		starts[langClipPositionIndex] = duration * langClipPositions[langClipPositionIndex]
 	}
 
 	return starts
@@ -405,7 +409,7 @@ func extractClip(ctx context.Context, file string, track int, start float64) ([]
 		"-i",
 		file,
 		"-map",
-		"0:a:"+strconv.Itoa(track),
+		logger.JoinStrings("0:a:", strconv.Itoa(track)),
 		"-ac",
 		"1",
 		"-ar",
@@ -436,7 +440,7 @@ func extractClip(ctx context.Context, file string, track int, start float64) ([]
 func ffmpegFilename() string {
 	executable := "ffmpeg"
 	if runtime.GOOS == "windows" {
-		executable += ".exe"
+		executable = logger.JoinStrings(executable, ".exe")
 	}
 
 	return filepath.Join(filepath.Dir(getFFProbeFilename()), executable)

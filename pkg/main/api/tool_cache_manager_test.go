@@ -3,6 +3,7 @@ package api
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -35,7 +36,8 @@ func TestCacheFolders(t *testing.T) {
 	}
 
 	got := map[string]int64{}
-	for _, f := range infos {
+	for infoIndex := range infos {
+		f := infos[infoIndex]
 		got[f.dir] = f.bytes
 	}
 
@@ -44,9 +46,9 @@ func TestCacheFolders(t *testing.T) {
 		t.Fatalf("folders %v, want %v", got, want)
 	}
 
-	for k, v := range want {
-		if got[k] != v {
-			t.Errorf("%s: %d bytes, want %d", k, got[k], v)
+	for wantKey, v := range want {
+		if got[wantKey] != v {
+			t.Errorf("%s: %d bytes, want %d", wantKey, got[wantKey], v)
 		}
 	}
 
@@ -65,5 +67,35 @@ func TestCacheFolders(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(root, "gamecovers/01")); !os.IsNotExist(err) {
 		t.Error("the resized covers are still there")
+	}
+}
+
+// TestRenderKeepDays: each cache_keep_days entry is a row of its folder
+// (also one this version doesn't know) and days; the new row has the
+// folder selection.
+func TestRenderKeepDays(t *testing.T) {
+	out := renderComponentToString(renderKeepDays("general_CacheKeepDays", []string{"karaoke=14", " Old = 3"}))
+
+	for _, want := range []string{
+		`<option value="karaoke" selected>Karaoke (karaoke)</option>`,
+		`name="general_CacheKeepDays_value" value="14"`,
+		`<option selected value="old">old</option>`,
+		`name="general_CacheKeepDays_value" value="3"`,
+		`name="general_CacheKeepDays_key__present"`,
+		`&lt;option value=&#34;subs&#34;&gt;`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in %s", want, out)
+		}
+	}
+
+	if karaokePrecacheWarning("movies", nil) != nil {
+		t.Error("a movie group got the karaoke warning")
+	}
+
+	if out := renderComponentToString(
+		karaokePrecacheWarning("music", []string{"karaoke"}),
+	); !strings.Contains(out, "alert-warning") {
+		t.Errorf("music group with karaoke: %s", out)
 	}
 }

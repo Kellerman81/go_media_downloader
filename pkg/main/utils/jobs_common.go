@@ -86,27 +86,27 @@ func checkreachedflag(
 
 	var minPrio int
 
-	for idx := range arr {
+	for elementIndex := range arr {
 		if err := logger.CheckContextEnded(rootctx); err != nil {
 			return err
 		}
 
-		if !config.CheckGroup("quality_", arr[idx].QualityProfile) {
+		if !config.CheckGroup("quality_", arr[elementIndex].QualityProfile) {
 			logger.Logtype("debug", 1).
-				Uint(logger.StrID, arr[idx].ID).
+				Uint(logger.StrID, arr[elementIndex].ID).
 				Str("type", mediatype.GetCategoryName(cfgp.IsType)).
 				Msg("Quality not found")
 
 			continue
 		}
 
-		qualCfg := config.GetSettingsQuality(arr[idx].QualityProfile)
+		qualCfg := config.GetSettingsQuality(arr[elementIndex].QualityProfile)
 
 		// Use audio priority function for audio media types
 		if isAudioType {
 			minPrio, _ = searcher.GetpriobyfilesAudio(
 				cfgp.IsType,
-				&arr[idx].ID,
+				&arr[elementIndex].ID,
 				false,
 				-1,
 				qualCfg,
@@ -115,7 +115,7 @@ func checkreachedflag(
 		} else {
 			minPrio, _ = searcher.Getpriobyfiles(
 				cfgp.IsType,
-				&arr[idx].ID,
+				&arr[elementIndex].ID,
 				false,
 				-1,
 				qualCfg,
@@ -126,10 +126,10 @@ func checkreachedflag(
 		reached := minPrio >= qualCfg.CutoffPriority
 
 		// Only update if the state needs to change
-		if reached && !arr[idx].QualityReached {
-			database.ExecN(updateQueryReached, 1, &arr[idx].ID)
-		} else if !reached && arr[idx].QualityReached {
-			database.ExecN(updateQueryReached, 0, &arr[idx].ID)
+		if reached && !arr[elementIndex].QualityReached {
+			database.ExecN(updateQueryReached, 1, &arr[elementIndex].ID)
+		} else if !reached && arr[elementIndex].QualityReached {
+			database.ExecN(updateQueryReached, 0, &arr[elementIndex].ID)
 		}
 	}
 
@@ -142,7 +142,7 @@ func checkreachedflag(
 func jobImportParseCommon(
 	ctx context.Context,
 	m *database.ParseInfo,
-	pathv string,
+	pathv *string,
 	cfgp *config.MediaTypeConfig,
 	list *config.MediaListsConfig,
 	addfound bool,
@@ -166,14 +166,14 @@ func jobImportParseCommon(
 	// For series, also need to get episodes to import
 	if cfgp.IsType == config.MediaTypeSeries {
 		if m.DbserieID == 0 || m.SerieID == 0 {
-			m.TempTitle = pathv
+			m.TempTitle = *pathv
 			m.AddUnmatched(cfgp, &list.Name, logger.ErrNotFoundDbserie)
 
 			return logger.ErrNotFoundDbserie
 		}
 	} else if mediaID == 0 && (cfgp.IsType != config.MediaTypeMovie || !addfound) {
 		// Movies with addfound fall through to the add-found import below.
-		m.TempTitle = pathv
+		m.TempTitle = *pathv
 		m.AddUnmatched(cfgp, &list.Name, logger.ErrNotFound)
 
 		return logger.ErrNotFoundMovie
@@ -268,7 +268,7 @@ func jobImportParseCommon(
 			}
 
 			if m.MovieID == 0 {
-				m.TempTitle = pathv
+				m.TempTitle = *pathv
 				m.AddUnmatched(cfgp, &list.Name, logger.ErrNotFoundMovie)
 
 				return logger.ErrNotFoundMovie
@@ -279,7 +279,7 @@ func jobImportParseCommon(
 		{
 			err := m.Getepisodestoimport()
 			if err != nil || len(m.Episodes) == 0 {
-				m.TempTitle = pathv
+				m.TempTitle = *pathv
 				m.AddUnmatched(cfgp, &list.Name, err)
 
 				return err
@@ -290,7 +290,7 @@ func jobImportParseCommon(
 	// Common parsing logic
 	parser.GetPriorityMapQual(m, cfgp, list.CfgQuality, true, false)
 
-	m.File = pathv
+	m.File = *pathv
 
 	// Only parse video file for video media types (movies, series)
 	// Books don't have video content; music/audiobooks are audio-only
@@ -307,9 +307,9 @@ func jobImportParseCommon(
 		reached = 1
 	}
 
-	basefile := filepath.Base(pathv)
-	extfile := filepath.Ext(pathv)
-	fileSize, bitrate, languages := m.FileDetails(pathv)
+	basefile := filepath.Base(*pathv)
+	extfile := filepath.Ext(*pathv)
+	fileSize, bitrate, languages := m.FileDetails(*pathv)
 
 	// Get queries from StringsMap
 	insertQuery := mtstrings.GetStringsMap(cfgp.IsType, "InsertFile")
@@ -327,11 +327,11 @@ func jobImportParseCommon(
 	switch cfgp.IsType {
 	case config.MediaTypeMovie:
 		{ // Movies: single insert
-			m.TempTitle = pathv
+			m.TempTitle = *pathv
 
 			// Update rootpath if empty
 			if mediaID != 0 && database.Getdatarow[string](false, selectRootpath, &mediaID) == "" {
-				structure.UpdateRootpath(pathv, "movies", &mediaID, cfgp)
+				structure.UpdateRootpath(*pathv, "movies", &mediaID, cfgp)
 			}
 
 			database.ExecN(insertQuery,
@@ -353,8 +353,8 @@ func jobImportParseCommon(
 
 			var count uint
 
-			for idx := range m.Episodes {
-				database.Scanrowsdyn(false, countQuery, &count, &m.File, &m.Episodes[idx].Num1)
+			for episodeIndex := range m.Episodes {
+				database.Scanrowsdyn(false, countQuery, &count, &m.File, &m.Episodes[episodeIndex].Num1)
 
 				if count >= 1 {
 					continue
@@ -364,16 +364,16 @@ func jobImportParseCommon(
 					&m.File, &basefile, &extfile, &qualityProfileName,
 					&m.ResolutionID, &m.QualityID, &m.CodecID, &m.AudioID,
 					&m.Proper, &m.Repack, &m.Extended,
-					&m.SerieID, &m.Episodes[idx].Num1, &m.Episodes[idx].Num2, &m.DbserieID,
+					&m.SerieID, &m.Episodes[episodeIndex].Num1, &m.Episodes[episodeIndex].Num2, &m.DbserieID,
 					&m.Height, &m.Width,
 					&fileSize, &m.Runtime, &bitrate, &languages,
 				)
 
-				database.ExecN(updateMissing, &m.Episodes[idx].Num1)
-				database.ExecN(updateReached, &reached, &m.Episodes[idx].Num1)
+				database.ExecN(updateMissing, &m.Episodes[episodeIndex].Num1)
+				database.ExecN(updateReached, &reached, &m.Episodes[episodeIndex].Num1)
 
 				if qualityProfileName != "" {
-					database.ExecN(updateProfile, &qualityProfileName, &m.Episodes[idx].Num1)
+					database.ExecN(updateProfile, &qualityProfileName, &m.Episodes[episodeIndex].Num1)
 				}
 
 				// deleteUnmatched already runs once, unconditionally, for
@@ -387,14 +387,14 @@ func jobImportParseCommon(
 
 	// Update caches
 	if config.GetSettingsGeneral().UseMediaCache || config.GetSettingsGeneral().UseFileCache {
-		database.SlicesCacheContainsDelete(mediatype.GetCacheUnmatchedKey(cfgp.IsType), pathv)
-		database.AppendCache(mediatype.GetCacheFilesKey(cfgp.IsType), pathv)
+		database.SlicesCacheContainsDelete(mediatype.GetCacheUnmatchedKey(cfgp.IsType), *pathv)
+		database.AppendCache(mediatype.GetCacheFilesKey(cfgp.IsType), *pathv)
 	}
 
 	// Update rootpath for series (after loop)
 	if cfgp.IsType == config.MediaTypeSeries && m.SerieID != 0 {
 		if database.Getdatarow[string](false, selectRootpath, &m.SerieID) == "" {
-			structure.UpdateRootpath(pathv, "series", &m.SerieID, cfgp)
+			structure.UpdateRootpath(*pathv, "series", &m.SerieID, cfgp)
 		}
 	}
 
@@ -405,7 +405,7 @@ func jobImportParseCommon(
 // Books are single-file media that only need filename parsing and database matching.
 func jobImportParseBook(
 	m *database.ParseInfo,
-	pathv string,
+	pathv *string,
 	cfgp *config.MediaTypeConfig,
 	list *config.MediaListsConfig,
 	addfound bool,
@@ -443,7 +443,7 @@ func jobImportParseBook(
 		// Try to import by ISBN
 		dbID, importErr := importfeed.JobImportBooks(
 			context.Background(),
-			m.ISBN,
+			&m.ISBN,
 			cfgp,
 			cfgp.GetMediaListsEntryListID(list.Name),
 			true,
@@ -462,7 +462,7 @@ func jobImportParseBook(
 	}
 
 	if m.BookID == 0 {
-		m.TempTitle = pathv
+		m.TempTitle = *pathv
 		m.AddUnmatched(cfgp, &list.Name, logger.ErrNotFoundBook)
 
 		return logger.ErrNotFoundBook
@@ -471,7 +471,7 @@ func jobImportParseBook(
 	// Calculate priority for books (format-based)
 	parser.GetPriorityMapQual(m, cfgp, list.CfgQuality, true, false)
 
-	m.File = pathv
+	m.File = *pathv
 
 	// Calculate quality reached (format-only for books, matching the
 	// existing-file score the cutoff is checked against on rescans)
@@ -481,8 +481,8 @@ func jobImportParseBook(
 		reached = 1
 	}
 
-	basefile := filepath.Base(pathv)
-	extfile := filepath.Ext(pathv)
+	basefile := filepath.Base(*pathv)
+	extfile := filepath.Ext(*pathv)
 
 	// Get queries from StringsMap
 	insertQuery := mtstrings.GetStringsMap(cfgp.IsType, "InsertFile")
@@ -495,7 +495,7 @@ func jobImportParseBook(
 
 	// Update rootpath if empty
 	if m.BookID != 0 && database.Getdatarow[string](false, selectRootpath, &m.BookID) == "" {
-		structure.UpdateRootpath(pathv, "books", &m.BookID, cfgp)
+		structure.UpdateRootpath(*pathv, "books", &m.BookID, cfgp)
 	}
 
 	// Insert file record
@@ -509,8 +509,8 @@ func jobImportParseBook(
 
 	// Update caches
 	if config.GetSettingsGeneral().UseMediaCache || config.GetSettingsGeneral().UseFileCache {
-		database.SlicesCacheContainsDelete(logger.CacheUnmatchedBook, pathv)
-		database.AppendCache(logger.CacheFilesBook, pathv)
+		database.SlicesCacheContainsDelete(logger.CacheUnmatchedBook, *pathv)
+		database.AppendCache(logger.CacheFilesBook, *pathv)
 	}
 
 	return nil
@@ -614,8 +614,8 @@ func importFeedEntries(
 	args := logger.PLArrAny.Get()
 	defer logger.PLArrAny.Put(args)
 
-	for idx := range list.IgnoreMapLists {
-		args.Arr = append(args.Arr, &list.IgnoreMapLists[idx])
+	for ignoreMapListIndex := range list.IgnoreMapLists {
+		args.Arr = append(args.Arr, &list.IgnoreMapLists[ignoreMapListIndex])
 	}
 
 	// Aggregate per-entry outcomes so one summary line is logged per run.
@@ -639,10 +639,10 @@ func importFeedEntries(
 				existing = database.GetrowsNuncached[uint](
 					database.Getdatarow[uint](
 						false,
-						logger.JoinStrings("select count() from movies where "+listnamefilter),
+						logger.JoinStrings(logger.JoinStrings("select count() from movies where ", listnamefilter)),
 						args.Arr...,
 					),
-					logger.JoinStrings("select dbmovie_id from movies where "+listnamefilter),
+					logger.JoinStrings(logger.JoinStrings("select dbmovie_id from movies where ", listnamefilter)),
 					args.Arr,
 				)
 			}
@@ -653,8 +653,8 @@ func importFeedEntries(
 				getid   uint
 			)
 
-			for idx := range feed.Movies {
-				if feed.Movies[idx] == "" {
+			for movyIndex := range feed.Movies {
+				if feed.Movies[movyIndex] == "" {
 					continue
 				}
 
@@ -662,11 +662,11 @@ func importFeedEntries(
 					return err
 				}
 
-				if !logger.HasPrefixI(feed.Movies[idx], "tt") {
-					feed.Movies[idx] = logger.AddImdbPrefix(feed.Movies[idx])
+				if !logger.HasPrefixI(feed.Movies[movyIndex], "tt") {
+					feed.Movies[movyIndex] = logger.AddImdbPrefix(feed.Movies[movyIndex])
 				}
 
-				movieid = importfeed.MovieFindDBIDByImdb(&feed.Movies[idx])
+				movieid = importfeed.MovieFindDBIDByImdb(&feed.Movies[movyIndex])
 
 				if movieid != 0 {
 					if config.GetSettingsGeneral().UseMediaCache {
@@ -702,15 +702,15 @@ func importFeedEntries(
 					}
 				}
 
-				allowed, _ = importfeed.AllowMovieImport(&feed.Movies[idx], list.CfgList)
+				allowed, _ = importfeed.AllowMovieImport(&feed.Movies[movyIndex], list.CfgList)
 				if allowed {
 					pl.Submit(func() {
 						defer logger.HandlePanic()
 
 						importfeed.JobImportMoviesByList(
 							ctx,
-							feed.Movies[idx],
-							idx,
+							feed.Movies[movyIndex],
+							movyIndex,
 							cfgp,
 							listid,
 							true,
@@ -719,7 +719,7 @@ func importFeedEntries(
 					})
 				} else {
 					logger.Logtype("debug", 1).
-						Str(logger.StrImdb, feed.Movies[idx]).
+						Str(logger.StrImdb, feed.Movies[movyIndex]).
 						Msg("not allowed movie")
 				}
 			}
@@ -752,21 +752,21 @@ func importFeedEntries(
 				return nil
 			}
 
-			for idx := range feed.Books {
+			for bookIndex := range feed.Books {
 				pl.Submit(func() {
 					defer logger.HandlePanic()
 
-					importfeed.JobImportDBBook(ctx, &feed.Books[idx], idx, cfgp, listid)
+					importfeed.JobImportDBBook(ctx, &feed.Books[bookIndex], bookIndex, cfgp, listid)
 				})
 			}
 		}
 
 	case config.MediaTypeComic:
-		for idx := range feed.Comics {
-			if _, err := importfeed.ImportComicWant(cfgp, listid, &feed.Comics[idx]); err != nil {
+		for comicIndex := range feed.Comics {
+			if _, err := importfeed.ImportComicWant(cfgp, listid, &feed.Comics[comicIndex]); err != nil {
 				logger.Logtype("error", 1).
 					Err(err).
-					Str("series", feed.Comics[idx].Series.Name).
+					Str("series", feed.Comics[comicIndex].Series.Name).
 					Msg("Import comics")
 			}
 		}
@@ -787,16 +787,16 @@ func importFeedEntries(
 				return nil
 			}
 
-			for idx := range feed.Audiobooks {
+			for audiobookIndex := range feed.Audiobooks {
 				logger.Logtype("debug", 2).
-					Int("idx", idx).
-					Str("name", feed.Audiobooks[idx].Name).
-					Str("author", feed.Audiobooks[idx].AuthorName).
+					Int("idx", audiobookIndex).
+					Str("name", feed.Audiobooks[audiobookIndex].Name).
+					Str("author", feed.Audiobooks[audiobookIndex].AuthorName).
 					Msg("Submitting audiobook import job")
 				pl.Submit(func() {
 					defer logger.HandlePanic()
 
-					importfeed.JobImportDBAudiobook(ctx, &feed.Audiobooks[idx], idx, cfgp, listid)
+					importfeed.JobImportDBAudiobook(ctx, &feed.Audiobooks[audiobookIndex], audiobookIndex, cfgp, listid)
 				})
 			}
 		}
@@ -807,11 +807,11 @@ func importFeedEntries(
 				return nil
 			}
 
-			for idx := range feed.Albums {
+			for albumIndex := range feed.Albums {
 				pl.Submit(func() {
 					defer logger.HandlePanic()
 
-					importfeed.JobImportDBAlbum(ctx, &feed.Albums[idx], idx, cfgp, listid)
+					importfeed.JobImportDBAlbum(ctx, &feed.Albums[albumIndex], albumIndex, cfgp, listid)
 				})
 			}
 		}

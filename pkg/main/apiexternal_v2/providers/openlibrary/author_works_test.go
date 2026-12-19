@@ -49,7 +49,8 @@ func TestSelectAuthorWorks(t *testing.T) {
 	got := selectAuthorWorks(docs, "Ken Follett", "", []string{"en", "de"})
 
 	var titles []string
-	for _, d := range got {
+	for gotIndex := range got {
+		d := got[gotIndex]
 		titles = append(titles, d.Title+"/"+strconv.Itoa(d.EditionCount))
 	}
 
@@ -93,10 +94,10 @@ func TestAuthorWorksPages(t *testing.T) {
 		}
 
 		docs := make([]olSearchDoc, n)
-		for i := range docs {
-			docs[i] = olSearchDoc{
-				Key: "/works/OL" + strconv.Itoa(off+i) + "W", Title: "Book " + strconv.Itoa(off+i),
-				FirstPublishYear: 1970 + i, EditionCount: 1, Language: []string{"eng"},
+		for docIndex := range docs {
+			docs[docIndex] = olSearchDoc{
+				Key: "/works/OL" + strconv.Itoa(off+docIndex) + "W", Title: "Book " + strconv.Itoa(off+docIndex),
+				FirstPublishYear: 1970 + docIndex, EditionCount: 1, Language: []string{"eng"},
 				AuthorName: []string{"Ken Follett"}, AuthorKey: []string{"OL229268A"},
 			}
 		}

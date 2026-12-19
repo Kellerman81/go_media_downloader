@@ -81,6 +81,7 @@ func takePrecacheRestarts() map[string]bool {
 	defer precacheRestarts.Unlock()
 
 	kinds := precacheRestarts.kinds
+
 	precacheRestarts.kinds = nil
 
 	return kinds
@@ -88,9 +89,14 @@ func takePrecacheRestarts() map[string]bool {
 
 // precacheCursors carries the cursors of the tasks over from the last run;
 // tasks of the restarted kinds start at the beginning.
-func precacheCursors(tasks []precacheTask, last map[string]uint64, restart map[string]bool) map[string]uint64 {
+func precacheCursors(
+	tasks []precacheTask,
+	last map[string]uint64,
+	restart map[string]bool,
+) map[string]uint64 {
 	after := make(map[string]uint64, len(tasks))
-	for _, task := range tasks {
+	for taskIndex := range tasks {
+		task := tasks[taskIndex]
 		if !restart[cmp.Or(precacheSubKinds[task.kind], task.kind)] {
 			after[task.key] = last[task.key]
 		}
@@ -102,7 +108,9 @@ func precacheCursors(tasks []precacheTask, last map[string]uint64, restart map[s
 // precachedKinds are the kinds some media group precaches.
 func precachedKinds() map[string]bool {
 	kinds := make(map[string]bool)
-	for _, task := range precacheTasks() {
+	tasks := precacheTasks()
+	for taskIndex := range tasks {
+		task := tasks[taskIndex]
 		kinds[cmp.Or(precacheSubKinds[task.kind], task.kind)] = true
 	}
 
@@ -117,60 +125,109 @@ func init() {
 // library lists or scanner group. Only table names from the app enter SQL.
 func precacheTasks() []precacheTask {
 	var tasks []precacheTask
-	for _, group := range config.PrecacheGroups() {
+
+	groups := config.PrecacheGroups()
+	for groupIndex := range groups {
+		group := groups[groupIndex]
 		var lib *libKind
-		for i := range libKinds {
-			if strings.HasPrefix(group.NamePrefix, libKinds[i].Prefix) {
-				lib = &libKinds[i]
+
+		for libKindIndex := range libKinds {
+			if strings.HasPrefix(group.NamePrefix, libKinds[libKindIndex].Prefix) {
+				lib = &libKinds[libKindIndex]
 				break
 			}
 		}
 
 		add := func(kind, query string, args any) {
 			tasks = append(tasks, precacheTask{
-				key: group.NamePrefix + "\x00" + kind, kind: kind, query: query, args: args, lib: lib,
+				key:   logger.JoinStrings(group.NamePrefix, "\x00", kind),
+				kind:  kind,
+				query: query,
+				args:  args,
+				lib:   lib,
 			})
 		}
 		files := func(columns string) string {
-			return "SELECT " + columns + " FROM " + lib.Files + " f JOIN " + lib.entryTable() + " e ON e.id = f." + lib.FilesFK +
-				" WHERE e.listname IN (?) AND f.id > ? ORDER BY f.id LIMIT ?"
+			return logger.JoinStrings(
+				"SELECT ",
+				columns,
+				" FROM ",
+				lib.Files,
+				" f JOIN ",
+				lib.entryTable(),
+				" e ON e.id = f.",
+				lib.FilesFK,
+				" WHERE e.listname IN (?) AND f.id > ? ORDER BY f.id LIMIT ?",
+			)
 		}
 
 		seen := make(map[string]bool)
-		for _, kind := range group.Precache {
+		kinds := group.Precache
+		for kindIndex := range kinds {
+			kind := kinds[kindIndex]
 			if seen[kind] || !config.CanPrecache(kind, group.IsType) {
 				continue
 			}
+
 			seen[kind] = true
 			switch kind {
 			case config.PrecacheGameCover:
-				add(kind, "SELECT id FROM games WHERE media_group = ? COLLATE NOCASE AND cover <> '' AND id > ? ORDER BY id LIMIT ?", group.Name)
+				add(
+					kind,
+					"SELECT id FROM games WHERE media_group = ? COLLATE NOCASE AND cover <> '' AND id > ? ORDER BY id LIMIT ?",
+					group.Name,
+				)
 			case config.PrecachePhotos:
-				add(kind, "SELECT id FROM pictures WHERE media_group = ? COLLATE NOCASE AND id > ? ORDER BY id LIMIT ?", group.Name)
-				add(precachePhotoFaces, "SELECT f.id FROM picture_faces f JOIN pictures p ON p.id = f.picture_id"+
-					" WHERE p.media_group = ? COLLATE NOCASE AND f.id > ? ORDER BY f.id LIMIT ?", group.Name)
+				add(
+					kind,
+					"SELECT id FROM pictures WHERE media_group = ? COLLATE NOCASE AND id > ? ORDER BY id LIMIT ?",
+					group.Name,
+				)
+				add(
+					precachePhotoFaces,
+					"SELECT f.id FROM picture_faces f JOIN pictures p ON p.id = f.picture_id"+
+						" WHERE p.media_group = ? COLLATE NOCASE AND f.id > ? ORDER BY f.id LIMIT ?",
+					group.Name,
+				)
+
 			default:
 				if lib == nil || len(group.ListsNames) == 0 {
 					continue
 				}
+
 				switch kind {
 				case config.PrecacheCovers:
 					column := lib.dbColumn()
-					add(kind, "SELECT DISTINCT "+column+" AS id FROM "+lib.entryTable()+
-						" WHERE listname IN (?) AND "+column+" > ? ORDER BY id LIMIT ?", group.ListsNames)
+					add(kind, logger.JoinStrings(
+						"SELECT DISTINCT ",
+						column,
+						" AS id FROM ",
+						lib.entryTable(),
+						" WHERE listname IN (?) AND ",
+						column,
+						" > ? ORDER BY id LIMIT ?",
+					), group.ListsNames)
+
 					if lib.is(episodic) {
 						add(precacheEpisodeThumbs, files("f.id"), group.ListsNames)
 					}
+
 				case config.PrecacheKaraoke:
 					if config.GetSettingsGeneral().KaraokeSeparationURL != "" {
-						add(kind, files("f.id, COALESCE(f.location, '') AS location"), group.ListsNames)
+						add(
+							kind,
+							files("f.id, COALESCE(f.location, '') AS location"),
+							group.ListsNames,
+						)
 					}
+
 				case config.PrecacheSubtitles, config.PrecacheSprites:
 					add(kind, files("f.id, COALESCE(f.location, '') AS location"), group.ListsNames)
 				}
 			}
 		}
 	}
+
 	return tasks
 }
 
@@ -180,33 +237,46 @@ func precacheMediaFiles(parent context.Context) error {
 	if !precacheProgress.TryLock() {
 		return nil
 	}
+
 	defer precacheProgress.Unlock()
 
 	tasks := precacheTasks()
 	after := precacheCursors(tasks, precacheProgress.after, takePrecacheRestarts())
+
 	precacheProgress.after = after
 
-	index := slices.IndexFunc(tasks, func(t precacheTask) bool { return t.key == precacheProgress.next })
+	index := slices.IndexFunc(
+		tasks,
+		func(t precacheTask) bool { return t.key == precacheProgress.next },
+	)
+
 	index = max(index, 0)
+
 	ctx, cancel := context.WithTimeout(parent, precacheRunTime)
+
 	defer cancel()
 
 	var runErr error
+
 	for len(tasks) > 0 && ctx.Err() == nil {
 		task := tasks[index]
 		done, err := precacheBatch(ctx, task, after)
+
 		switch {
 		case ctx.Err() != nil:
 			// Give another selection the first batch next run.
 			index++
 		case done || err != nil:
 			tasks = slices.Delete(tasks, index, index+1)
+
 			if err != nil {
 				runErr = errors.Join(runErr, err)
 			}
+
 		default:
 			index++
 		}
+
 		if index == len(tasks) {
 			index = 0
 		}
@@ -216,6 +286,7 @@ func precacheMediaFiles(parent context.Context) error {
 	if len(tasks) != 0 {
 		precacheProgress.next = tasks[index].key
 	}
+
 	return errors.Join(runErr, parent.Err())
 }
 
@@ -226,69 +297,98 @@ func precacheBatch(ctx context.Context, task precacheTask, after map[string]uint
 	}
 
 	var items []precacheItem
+
 	if err := database.Getdb(false).SelectContext(ctx, &items, query, args...); err != nil {
 		return false, fmt.Errorf("precache %s: %w", task.key, err)
 	}
 
-	for _, item := range items {
+	values := items
+	for valueIndex := range values {
+		item := values[valueIndex]
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
+
 		err := precacheFile(ctx, task, item)
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
+
 		if err != nil && !errors.Is(err, errNoCover) && !errors.Is(err, os.ErrNotExist) {
-			logger.Logtype("debug", 0).Err(err).Str("cache", task.kind).Uint64("id", item.ID).Msg("Media precache skipped a file")
+			logger.Logtype("debug", 0).
+				Err(err).
+				Str("cache", task.kind).
+				Uint64("id", item.ID).
+				Msg("Media precache skipped a file")
 		}
+
 		after[task.key] = item.ID
 	}
 
 	if len(items) < precacheBatchSize {
 		delete(after, task.key)
+
 		return true, nil
 	}
+
 	return false, nil
 }
 
 func precacheFile(ctx context.Context, task precacheTask, item precacheItem) error {
 	switch task.kind {
 	case config.PrecacheCovers:
-		path, err := libraryCoverFile(task.lib.Type, item.ID)
+		path, err := libraryCoverFile(task.lib.Type, new(item.ID))
 		if err == nil && ctx.Err() == nil {
 			coverThumb(path)
 		}
+
 		return err
+
 	case precacheEpisodeThumbs:
-		_, err := episodeThumbFile(item.ID)
+		_, err := episodeThumbFile(new(item.ID))
 		return err
+
 	case config.PrecacheGameCover:
-		game, err := database.GetGame(uint(item.ID))
+		game, err := database.GetGame(new(uint(item.ID)))
 		if err != nil || game == nil || game.ID == 0 {
 			return err
 		}
+
 		_, err = games.CoverThumb(ctx, game)
+
 		return err
+
 	case config.PrecachePhotos:
-		pic, err := database.GetPicture(uint(item.ID))
+		pic, err := database.GetPicture(new(uint(item.ID)))
 		if err != nil || pic == nil || pic.ID == 0 {
 			return err
 		}
+
 		_, gridErr := photos.Thumb(ctx, pic, photos.SizeGrid)
 		_, viewErr := photos.ViewFile(ctx, pic)
+
 		return errors.Join(gridErr, viewErr)
+
 	case precachePhotoFaces:
-		face, err := database.GetPictureFace(uint(item.ID))
+		face, err := database.GetPictureFace(new(uint(item.ID)))
 		if err != nil || face == nil || face.ID == 0 {
 			return err
 		}
+
 		_, err = photos.FaceImage(ctx, face)
+
 		return err
+
 	case config.PrecacheKaraoke:
+		if stem := karaokeStemPath(item.Path); stem == "" || fileExists(karaokeAgedMark(stem)) {
+			return nil
+		}
+
 		stem, _, service := planKaraokeStem(item.Path, true)
 		if service != "" {
 			return separateKaraoke(ctx, service, item.Path, stem)
 		}
+
 	case config.PrecacheSubtitles:
 		return precacheSubtitles(ctx, item.Path)
 	case config.PrecacheSprites:
@@ -296,6 +396,7 @@ func precacheFile(ctx context.Context, task precacheTask, item precacheItem) err
 		if err != nil {
 			return err
 		}
+
 		out := filepath.Join(spriteCacheDir(), spriteName(item.Path, st.ModTime()))
 		if _, err := os.Stat(out); errors.Is(err, os.ErrNotExist) {
 			if claimed, _ := claimSprite(out); claimed {
@@ -305,6 +406,7 @@ func precacheFile(ctx context.Context, task precacheTask, item precacheItem) err
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -314,19 +416,31 @@ func precacheSubtitles(ctx context.Context, path string) error {
 	}
 
 	probe, err := probeMedia(ctx, path)
+
 	var tracks []string
-	for _, track := range probe.SubTracks {
+
+	items := probe.SubTracks
+	for itemIndex := range items {
+		track := items[itemIndex]
 		if textSubCodecs[track.Codec] {
-			tracks = append(tracks, "0:s:"+strconv.Itoa(track.Index))
+			tracks = append(tracks, logger.JoinStrings("0:s:", strconv.Itoa(track.Index)))
 		}
 	}
-	for _, track := range tracks {
+
+	for trackIndex := range tracks {
+		track := tracks[trackIndex]
 		_, trackErr := subtitleCues(ctx, path, track, tracks)
+
 		err = errors.Join(err, trackErr)
 	}
-	for _, sub := range externalSubs(path) {
+
+	subs := externalSubs(path)
+	for subIndex := range subs {
+		sub := subs[subIndex]
 		_, subErr := subtitleCues(ctx, sub.Path, "0:s:0", nil)
+
 		err = errors.Join(err, subErr)
 	}
+
 	return err
 }

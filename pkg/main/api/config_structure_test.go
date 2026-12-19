@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // TestStructureAndFeedPagesListEveryGroup: the Folder Structure page offers
@@ -19,7 +20,9 @@ func TestStructureAndFeedPagesListEveryGroup(t *testing.T) {
 	structure := renderComponentToString(renderFolderStructurePage("tok"))
 	feeds := renderComponentToString(renderFeedParsingPage("tok"))
 
-	for _, g := range []string{"movie_EN", "serie_X", "music_M", "audiobook_A", "book_B", "comic_C"} {
+	items := []string{"movie_EN", "serie_X", "music_M", "audiobook_A", "book_B", "comic_C"}
+	for itemIndex := range items {
+		g := items[itemIndex]
 		if !strings.Contains(structure, `value="`+g+`"`) {
 			t.Errorf("structure page lacks %s", g)
 		}
@@ -29,11 +32,11 @@ func TestStructureAndFeedPagesListEveryGroup(t *testing.T) {
 		}
 	}
 
-	if f := requestKindFilter(); !strings.Contains(strings.Join(f.Options, ","), "comic") {
+	if f := requestKindFilter(); !strings.Contains(logger.JoinStringsSep(f.Options, ","), "comic") {
 		t.Error("request kind filter lacks comics")
 	}
 
-	if f := playKindFilter(); !strings.Contains(strings.Join(f.Options, ","), "book,comic,game") {
+	if f := playKindFilter(); !strings.Contains(logger.JoinStringsSep(f.Options, ","), "book,comic,game") {
 		t.Errorf("play kind filter: %v", f.Options)
 	}
 }

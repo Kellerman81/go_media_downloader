@@ -70,8 +70,20 @@ func TestDiscoverPageChrome(t *testing.T) {
 		`<div><a class="Footer-Freetour-Menu-Link" href="https://other.example/join">Join today</a><a class="Footer-Freetour-Menu-Link" href="/legal/tos">Terms of service</a>` +
 		`<a class="Footer-Freetour-Menu-Link" href="https://shop.example/">Shop our toys</a><a class="Footer-Freetour-Menu-Link" href="/support">Support center</a></div>`
 
-	page := `<html><body>` + footer + `<div class="Grid list">` + card("1", "The First Scene") + card("2", "Second Scene Here") +
-		card("3", "Third One") + card("4", "Number Four") + `</div></body></html>`
+	page := `<html><body>` + footer + `<div class="Grid list">` + card(
+		"1",
+		"The First Scene",
+	) + card(
+		"2",
+		"Second Scene Here",
+	) +
+		card(
+			"3",
+			"Third One",
+		) + card(
+		"4",
+		"Number Four",
+	) + `</div></body></html>`
 
 	doc, err := htmlquery.Parse(strings.NewReader(page))
 	if err != nil {
@@ -79,7 +91,8 @@ func TestDiscoverPageChrome(t *testing.T) {
 	}
 
 	got := Discover(doc, 5)
-	if len(got) == 0 || got[0].Items != 4 || got[0].Samples[1] != (Sample{Title: "Second Scene Here", URL: "/videos/2/v"}) {
+	if len(got) == 0 || got[0].Items != 4 ||
+		got[0].Samples[1] != (Sample{Title: "Second Scene Here", URL: "/videos/2/v"}) {
 		t.Fatalf("best: %+v", got)
 	}
 
@@ -92,7 +105,7 @@ func TestDiscoverPageChrome(t *testing.T) {
 // TestGuessDateFormat: the layout reads every date, text around them stays
 // literal, day-first wins where both orders read them; ISO needs none.
 func TestGuessDateFormat(t *testing.T) {
-	for _, c := range []struct {
+	items := []struct {
 		dates  []string
 		layout string
 		ok     bool
@@ -104,7 +117,9 @@ func TestGuessDateFormat(t *testing.T) {
 		{[]string{"March 5, 2021", "April 12, 2021"}, "January 2, 2006", true},
 		{[]string{"01/13/2022", "02/01/2022"}, "01/02/2006", true}, // 13 can't be a month
 		{[]string{"soon"}, "", false},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		layout, ok := guessDateFormat(c.dates)
 		if layout != c.layout || ok != c.ok {
 			t.Errorf("%v: %q %v, want %q %v", c.dates, layout, ok, c.layout, c.ok)

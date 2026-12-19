@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"context"
 	"database/sql"
 	"strings"
 	"testing"
@@ -18,7 +19,9 @@ func TestParseDateString(t *testing.T) {
 		t.Errorf("valid date = %+v", got)
 	}
 
-	for _, bad := range []string{"", "2023-02-29", "29.02.2024", "2024"} {
+	bads := []string{"", "2023-02-29", "29.02.2024", "2024"}
+	for badIndex := range bads {
+		bad := bads[badIndex]
 		if got := ParseDateString(bad); got.Valid {
 			t.Errorf("ParseDateString(%q) = %+v, want invalid", bad, got)
 		}
@@ -51,7 +54,8 @@ func TestLevenshteinDistance(t *testing.T) {
 		{"Dune", "dune", 1},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := levenshteinDistance(tt.a, tt.b); got != tt.want {
 			t.Errorf("levenshteinDistance(%q, %q) = %d, want %d", tt.a, tt.b, got, tt.want)
 		}
@@ -101,7 +105,8 @@ func TestChapterValues(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		num, start, length := chapterValues(&tt.ch)
 		if num != tt.num || start != tt.startMs || length != tt.lengthMs {
 			t.Errorf("%s: got (%d, %d, %d), want (%d, %d, %d)",
@@ -220,5 +225,60 @@ func TestTimeConversions(t *testing.T) {
 		if got := BuildCommaSeparatedString(items); got != want {
 			t.Errorf("BuildCommaSeparatedString(%v) = %q, want %q", items, got, want)
 		}
+	}
+}
+
+func TestOpenLibraryMatch(t *testing.T) {
+	results := []apiexternal_v2.BookSearchResult{
+		{ID: "/works/OL1W", Title: "Project Hail Mary", Authors: []string{"Someone Else"}},
+		{ID: "/works/OL2W", Title: "The Martian", Authors: []string{"Andy Weir"}},
+		{ID: "/works/OL3W", Title: "Project Hail Mary: A Novel", Authors: []string{"Andy Weir"}},
+	}
+
+	tcs := []struct{ title, author, want string }{
+		{"Project Hail Mary", "Andy Weir", "/works/OL3W"},
+		{"Project Hail Mary (Unabridged)", "", "/works/OL1W"},
+		{"Project Hale Mary", "andy weir", "/works/OL3W"},
+		{"Artemis", "Andy Weir", ""},
+		{"Project Hail Mary", "Brandon Sanderson", ""},
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
+		got := ""
+		if m := openLibraryMatch(results, tc.title, tc.author); m != nil {
+			got = m.ID
+		}
+
+		if got != tc.want {
+			t.Errorf("%q / %q: got %q, want %q", tc.title, tc.author, got, tc.want)
+		}
+	}
+}
+
+func TestAudiobookDescription(t *testing.T) {
+	ctx := context.Background()
+
+	// Default order: audible, audnex, openlibrary.
+	s := &AudiobookDescriptionSources{
+		Audible:     &apiexternal_v2.AudiobookDetails{Description: " from audible "},
+		Audnex:      &apiexternal_v2.AudiobookDetails{Description: "from audnex"},
+		AudnexAsked: true,
+	}
+	if got := AudiobookDescription(ctx, s); got != "from audible" {
+		t.Errorf("audible first: got %q", got)
+	}
+
+	s.Audible = &apiexternal_v2.AudiobookDetails{}
+	if got := AudiobookDescription(ctx, s); got != "from audnex" {
+		t.Errorf("audnex fills in: got %q", got)
+	}
+
+	s.Audnex = &apiexternal_v2.AudiobookDetails{Summary: "audnex summary"}
+	if got := AudiobookDescription(ctx, s); got != "audnex summary" {
+		t.Errorf("summary when no description: got %q", got)
+	}
+
+	if got := AudiobookDescription(ctx, &AudiobookDescriptionSources{AudnexAsked: true}); got != "" {
+		t.Errorf("nothing known: got %q", got)
 	}
 }

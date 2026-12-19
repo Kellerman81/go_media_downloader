@@ -12,6 +12,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 //
@@ -99,7 +100,7 @@ func (p *Provider) SearchBooks(
 	endpoint := fmt.Sprintf("/search/index.xml?key=%s&q=%s",
 		p.apiKey, url.QueryEscape(query))
 	if page > 1 {
-		endpoint += fmt.Sprintf("&page=%d", page)
+		endpoint = logger.JoinStrings(endpoint, fmt.Sprintf("&page=%d", page))
 	}
 
 	var response grSearchResponse
@@ -207,7 +208,7 @@ func (p *Provider) GetBooksByAuthor(
 
 	endpoint := fmt.Sprintf("/author/list/%s?key=%s&format=xml", url.PathEscape(authorID), p.apiKey)
 	if page > 1 {
-		endpoint += fmt.Sprintf("&page=%d", page)
+		endpoint = logger.JoinStrings(endpoint, fmt.Sprintf("&page=%d", page))
 	}
 
 	var response grAuthorBooksResponse

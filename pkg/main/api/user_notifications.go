@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -30,10 +31,13 @@ func HandleAccountNotifications(c *gin.Context) {
 		FromAdmin bool `json:"from_admin,omitempty"`
 	}
 
-	stored := database.OpenUserNotifications(accName(acc))
+	stored := database.OpenUserNotifications(new(accName(acc)))
 	items := make([]accountNotification, 0, len(stored))
-	for _, item := range stored {
+
+	for storedIndex := range stored {
+		item := stored[storedIndex]
 		subject, fromAdmin := strings.CutPrefix(item.Title, adminBrowserTitlePrefix)
+
 		item.Title = subject
 		item.Link = movedPagePath(item.Link)
 		items = append(items, accountNotification{UserNotification: item, FromAdmin: fromAdmin})
@@ -53,7 +57,7 @@ func HandleAccountNotificationDismiss(c *gin.Context) {
 	id64, _ := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	id := uint(id64)
 
-	if err := database.DismissUserNotification(accName(accessOf(c)), &id); err != nil {
+	if err := database.DismissUserNotification(new(accName(accessOf(c))), &id); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 
 		return
@@ -82,8 +86,8 @@ func HandleAccountEmail(c *gin.Context) {
 		return
 	}
 
-	if err := database.SetUserEmail(accName(accessOf(c)), email); err != nil {
-		reply(t("Not saved: ")+err.Error(), "danger")
+	if err := database.SetUserEmail(new(accName(accessOf(c))), &email); err != nil {
+		reply(logger.JoinStrings(t("Not saved: "), err.Error()), "danger")
 
 		return
 	}
@@ -99,7 +103,9 @@ func validAccountEmail(email string) bool {
 	if email == "" {
 		return true
 	}
+
 	a, err := mail.ParseAddress(email)
+
 	return err == nil && a.Address == email
 }
 
@@ -155,7 +161,9 @@ func renderEmailForm(csrf, email, alert string) gomponents.Node {
 // with the request feature, reports only with the report feature.
 func accountEvents(acc *userAccess) []string {
 	events := make([]string, 0, len(providers.Events))
-	for _, e := range providers.Events {
+	items := providers.Events
+	for itemIndex := range items {
+		e := items[itemIndex]
 		switch {
 		case (e == providers.EventRequest || e == providers.EventAvailable) && !acc.CanRequest():
 		case e == providers.EventReport && !acc.CanReport():
@@ -181,6 +189,7 @@ func HandleAccountMessages(c *gin.Context) {
 	acc := accessOf(c)
 	if acc.Admin() && (acc.Name == DefaultUsername || c.PostForm("personal") != "1") {
 		handleAdminMessages(c, acc)
+
 		return
 	}
 
@@ -197,7 +206,7 @@ func HandleAccountMessages(c *gin.Context) {
 	}
 
 	if err := c.Request.ParseForm(); err != nil {
-		reply(t("Not saved: ")+err.Error(), "danger")
+		reply(logger.JoinStrings(t("Not saved: "), err.Error()), "danger")
 
 		return
 	}
@@ -207,23 +216,27 @@ func HandleAccountMessages(c *gin.Context) {
 	// sent: their stored choice stays.
 	kept := map[string]bool{
 		providers.ChannelMail: providers.MailNotification() == nil ||
-			database.GetUserEmail(name) == "",
+			database.GetUserEmail(&name) == "",
 		providers.ChannelPush: pushCfg == nil,
 	}
 
-	for _, e := range accountEvents(acc) {
+	items := accountEvents(acc)
+	for itemIndex := range items {
+		e := items[itemIndex]
 		chosen := slices.DeleteFunc(slices.Clone(c.Request.PostForm[e]), func(ch string) bool {
 			return !slices.Contains(providers.Channels, ch) || kept[ch]
 		})
 
-		for _, ch := range providers.NotifyChannels(name, e) {
+		ches := providers.NotifyChannels(name, e)
+		for chIndex := range ches {
+			ch := ches[chIndex]
 			if kept[ch] {
 				chosen = append(chosen, ch)
 			}
 		}
 
-		if err := providers.SetNotifyChannels(name, e, chosen); err != nil {
-			reply(t("Not saved: ")+err.Error(), "danger")
+		if err := providers.SetNotifyChannels(&name, e, chosen); err != nil {
+			reply(logger.JoinStrings(t("Not saved: "), err.Error()), "danger")
 
 			return
 		}
@@ -231,11 +244,11 @@ func HandleAccountMessages(c *gin.Context) {
 
 	if pushCfg != nil && !acc.Admin() {
 		if err := database.SetUserSetting(
-			name,
-			providers.PushTargetSetting,
-			strings.TrimSpace(c.PostForm("push_target")),
+			&name,
+			new(providers.PushTargetSetting),
+			new(strings.TrimSpace(c.PostForm("push_target"))),
 		); err != nil {
-			reply(t("Not saved: ")+err.Error(), "danger")
+			reply(logger.JoinStrings(t("Not saved: "), err.Error()), "danger")
 
 			return
 		}
@@ -269,9 +282,10 @@ func HandleAccountPushTest(c *gin.Context) {
 
 func accountMessageCard(title, icon, width string, body ...gomponents.Node) gomponents.Node {
 	heading := html.H5(html.Class("card-title"),
-		html.I(html.Class("fa-solid "+icon+" me-2"), gomponents.Attr("aria-hidden", "true")),
+		html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2")), gomponents.Attr("aria-hidden", "true")),
 		gomponents.Text(title))
-	return html.Div(html.Class("card mt-3"), html.Style("max-width: "+width),
+
+	return html.Div(html.Class("card mt-3"), html.Style(logger.JoinStrings("max-width: ", width)),
 		html.Div(html.Class("card-body"), heading, gomponents.Group(body)))
 }
 
@@ -285,14 +299,16 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 
 	name := accName(acc)
 	formID := "accountMessages"
+
 	if acc.Admin() {
 		formID = "accountPersonalMessages"
 	}
+
 	pushCfg, _ := providers.PushNotification()
 	// Mail only when the admin set it up; greyed out until the account
 	// has an address.
 	mailOn := providers.MailNotification() != nil
-	mailOff := mailOn && database.GetUserEmail(name) == ""
+	mailOff := mailOn && database.GetUserEmail(&name) == ""
 
 	labels := map[string]string{
 		providers.EventRequest:   t("Request approved or declined"),
@@ -320,16 +336,19 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 	}
 
 	head := []gomponents.Node{html.Th(gomponents.Text(t("Message")))}
-	for _, ch := range channels {
+	for channelIndex := range channels {
+		ch := channels[channelIndex]
 		head = append(head, html.Th(html.Class("text-center"), gomponents.Text(ch.label)))
 	}
 
 	rows := make([]gomponents.Node, 0, len(events))
-	for _, e := range events {
+	for eventIndex := range events {
+		e := events[eventIndex]
 		on := providers.NotifyChannels(name, e)
 		cells := []gomponents.Node{html.Td(gomponents.Text(labels[e]))}
 
-		for _, ch := range channels {
+		for channelIndex2 := range channels {
+			ch := channels[channelIndex2]
 			cells = append(cells, html.Td(
 				html.Class("text-center"),
 				html.Input(
@@ -337,7 +356,7 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 					html.Class("form-check-input"),
 					html.Name(e),
 					html.Value(ch.id),
-					gomponents.Attr("aria-label", labels[e]+": "+ch.label),
+					gomponents.Attr("aria-label", logger.JoinStrings(labels[e], ": ", ch.label)),
 					gomponents.If(
 						slices.Contains(on, ch.id),
 						html.Checked(),
@@ -368,9 +387,12 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 			html.Form(
 				hx.Post("/account/messages"),
 				hx.Headers(wizardCSRFHeader(csrf)),
-				hx.Target("#"+formID),
+				hx.Target(logger.JoinStrings("#", formID)),
 				hx.Swap("outerHTML"),
-				gomponents.If(acc.Admin(), html.Input(html.Type("hidden"), html.Name("personal"), html.Value("1"))),
+				gomponents.If(
+					acc.Admin(),
+					html.Input(html.Type("hidden"), html.Name("personal"), html.Value("1")),
+				),
 				html.Table(
 					html.Class("table table-sm align-middle"),
 					html.THead(html.Tr(head...)),
@@ -406,7 +428,7 @@ func renderPushRecipient(csrf, name string, pushCfg *config.NotificationConfig) 
 				html.ID("acc_push"),
 				html.Name("push_target"),
 				html.Value(
-					database.GetUserSetting(name, providers.PushTargetSetting),
+					database.GetUserSetting(new(name), new(string(providers.PushTargetSetting))),
 				),
 				gomponents.Attr("autocomplete", "off"),
 			),
@@ -424,17 +446,17 @@ func renderPushRecipient(csrf, name string, pushCfg *config.NotificationConfig) 
 		),
 		gomponents.If(
 			pushCfg != nil,
-			html.Script(gomponents.Raw(`window.accPushTest = function (btn) {
+			html.Script(gomponents.Raw(logger.JoinStrings(`window.accPushTest = function (btn) {
 	var v = document.getElementById('acc_push').value, out = document.getElementById('acc_push_result');
 	var show = function (msg, ok) { out.textContent = msg; out.className = 'small mt-1 ' + (ok ? 'text-success' : 'text-danger'); };
 	btn.disabled = true;
 	fetch('/account/push-test', { method: 'POST', credentials: 'same-origin',
-		headers: { 'X-CSRF-Token': `+jsString(csrf)+` }, body: new URLSearchParams({ push_target: v }) })
+		headers: { 'X-CSRF-Token': `, jsString(csrf), ` }, body: new URLSearchParams({ push_target: v }) })
 		.then(function (r) { return r.json(); })
 		.then(function (d) { show(d.success || d.error, !!d.success); })
 		.catch(function (e) { show(String(e), false); })
 		.finally(function () { btn.disabled = false; });
-};`)),
+};`))),
 		),
 	)
 }

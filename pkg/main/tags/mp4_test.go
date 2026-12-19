@@ -27,7 +27,8 @@ func TestFfmpegBesideFfprobe(t *testing.T) {
 		{"/opt/ff/ffprobe.exe", true, "/opt/ff/ffmpeg.exe"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := ffmpegBesideFfprobe(tt.in, tt.windows); got != tt.want {
 			t.Errorf("ffmpegBesideFfprobe(%q, %v) = %q, want %q", tt.in, tt.windows, got, tt.want)
 		}
@@ -40,7 +41,9 @@ func TestFfmpegBesideFfprobe(t *testing.T) {
 func requireFFmpegTools(t *testing.T) {
 	t.Helper()
 
-	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+	tools := []string{"ffmpeg", "ffprobe"}
+	for toolIndex := range tools {
+		tool := tools[toolIndex]
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not installed - skipping", tool)
 		}
@@ -354,8 +357,8 @@ func TestTrakBitrate(t *testing.T) {
 
 		binary.BigEndian.PutUint32(body[8:12], count)
 
-		for i, s := range sizes {
-			binary.BigEndian.PutUint32(body[12+4*i:], s)
+		for sizeIndex := range sizes {
+			binary.BigEndian.PutUint32(body[12+4*sizeIndex:], sizes[sizeIndex])
 		}
 
 		return mp4children(mp4Box("stsz", body))
@@ -381,7 +384,8 @@ func TestTrakBitrate(t *testing.T) {
 		{"no stsz", nil, 0},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := trakBitrate(mdia, tt.stbl); got != tt.want {
 			t.Errorf("%s: got %d kbps, want %d", tt.name, got, tt.want)
 		}

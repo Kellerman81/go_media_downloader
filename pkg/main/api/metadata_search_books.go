@@ -30,13 +30,13 @@ const (
 // optionsSelectCol renders a labelled <select> column with explicit value/label pairs.
 func optionsSelectCol(id, label string, values, labels []string, cols int) gomponents.Node {
 	opts := make([]gomponents.Node, 0, len(values))
-	for i, v := range values {
-		lbl := v
-		if i < len(labels) {
-			lbl = labels[i]
+	for valueIndex := range values {
+		lbl := values[valueIndex]
+		if valueIndex < len(labels) {
+			lbl = labels[valueIndex]
 		}
 
-		opts = append(opts, html.Option(html.Value(v), gomponents.Text(lbl)))
+		opts = append(opts, html.Option(html.Value(values[valueIndex]), gomponents.Text(lbl)))
 	}
 
 	if len(values) == 0 {
@@ -199,7 +199,11 @@ func bookMetadataSearchContent(
 								true,
 							),
 							musicListSelectCol("bk3_list", mediaConfigs, 3),
-							musicButtonCol(t("Preview books by this author"), "fas fa-eye", "bookSearch('bk3')"),
+							musicButtonCol(
+								t("Preview books by this author"),
+								"fas fa-eye",
+								"bookSearch('bk3')",
+							),
 						),
 					),
 					html.Div(html.ID("bk3_results"), html.Class("mt-3")),
@@ -499,7 +503,7 @@ func bookSearchDispatch(
 ) ([]apiexternal_v2.BookSearchResult, error) {
 	if provider == provGoodreads {
 		if p := providers.GetGoodreads(); p != nil {
-			query := strings.TrimSpace(strings.TrimSpace(author) + " " + strings.TrimSpace(title))
+			query := strings.TrimSpace(logger.JoinStrings(strings.TrimSpace(author), " ", strings.TrimSpace(title)))
 			return p.SearchBooks(ctx, query, 1)
 		}
 
@@ -529,7 +533,7 @@ func SearchBookMetadata(c *gin.Context) {
 	results, err := bookSearchDispatch(ctx, provider, title, author, 25)
 	if err != nil {
 		logger.Logtype("error", 0).Err(err).Str("provider", provider).Msg("book search failed")
-		renderMusicAlert(c, t("Search failed: ")+err.Error(), "danger")
+		renderMusicAlert(c, logger.JoinStrings(t("Search failed: "), err.Error()), "danger")
 
 		return
 	}
@@ -543,14 +547,18 @@ func SearchBookMetadata(c *gin.Context) {
 	lists := haveLists(c, "book")
 	admin := accessOf(c).Admin()
 	nodes := make([]gomponents.Node, 0, len(results))
-	for i := range results {
-		book := &results[i]
+
+	for resultIndex := range results {
+		book := &results[resultIndex]
 		inGroup := haveBook(lists, book)
 		stored := inGroup || (admin && storedBook(book) != 0)
+
 		nodes = append(nodes, createBookResultCard(*book, inGroup, stored, selectView))
 	}
+
 	if selectView {
 		renderMusicHTML(c, bookSelectionList(nodes))
+
 		return
 	}
 
@@ -558,21 +566,30 @@ func SearchBookMetadata(c *gin.Context) {
 	renderMusicHTML(c, html.Div(count, gomponents.Group(nodes)))
 }
 
-func createBookResultCard(book apiexternal_v2.BookSearchResult, inGroup, stored, selectable bool) gomponents.Node {
+func createBookResultCard(
+	book apiexternal_v2.BookSearchResult,
+	inGroup, stored, selectable bool,
+) gomponents.Node {
 	title := book.Title
 	if book.PublishYear > 0 {
 		title = fmt.Sprintf("%s (%d)", book.Title, book.PublishYear)
 	}
 
-	authorStr := strings.Join(book.Authors, ", ")
+	authorStr := logger.JoinStringsSep(book.Authors, ", ")
 
 	var control gomponents.Node
+
 	switch {
 	case inGroup:
 		control = nil
 	case selectable:
-		control = html.Input(html.Type("checkbox"), html.Class("form-check-input book-select-check"),
-			gomponents.Attr("aria-label", title), bookSearchAttributes(book))
+		control = html.Input(
+			html.Type("checkbox"),
+			html.Class("form-check-input book-select-check"),
+			gomponents.Attr("aria-label", title),
+			bookSearchAttributes(book),
+		)
+
 	default:
 		control = metaAddButton(false, "btn btn-success btn-sm add-book-btn ms-3",
 			bookSearchAttributes(book),
@@ -602,7 +619,7 @@ func createBookResultCard(book apiexternal_v2.BookSearchResult, inGroup, stored,
 						if book.ISBN13 != "" {
 							return html.Span(
 								html.Class("badge bg-secondary me-1"),
-								gomponents.Text("ISBN: "+book.ISBN13),
+								gomponents.Text(logger.JoinStrings("ISBN: ", book.ISBN13)),
 							)
 						}
 
@@ -668,7 +685,7 @@ func AddBooksByAuthor(c *gin.Context) {
 
 	authorCopy := author
 	if err := worker.Dispatch(
-		"add_book_author_"+author+"_"+listName,
+		logger.JoinStrings("add_book_author_", author, "_", listName),
 		func(_ uint32, ctx context.Context) error {
 			err := importfeed.JobImportDBBook(
 				ctx,
@@ -754,7 +771,7 @@ func SearchAudiobookMetadata(c *gin.Context) {
 	} else {
 		query := title
 		if author != "" {
-			query = strings.TrimSpace(author + " " + title)
+			query = strings.TrimSpace(logger.JoinStrings(author, " ", title))
 		}
 
 		results, err = provider.SearchAudiobooks(ctx, query, 25)
@@ -762,7 +779,7 @@ func SearchAudiobookMetadata(c *gin.Context) {
 
 	if err != nil {
 		logger.Logtype("error", 0).Err(err).Msg("audiobook search failed")
-		renderMusicAlert(c, t("Search failed: ")+err.Error(), "danger")
+		renderMusicAlert(c, logger.JoinStrings(t("Search failed: "), err.Error()), "danger")
 
 		return
 	}
@@ -788,10 +805,10 @@ func SearchAudiobookMetadata(c *gin.Context) {
 
 	lists := haveLists(c, "audiobook")
 
-	for i := range results {
+	for resultIndex := range results {
 		nodes = append(
 			nodes,
-			createAudiobookResultCard(results[i], haveAudiobook(lists, &results[i])),
+			createAudiobookResultCard(results[resultIndex], haveAudiobook(lists, &results[resultIndex])),
 		)
 	}
 
@@ -814,8 +831,8 @@ func audiobookDurationStr(d time.Duration) string {
 }
 
 func createAudiobookResultCard(ab apiexternal_v2.AudiobookSearchResult, have bool) gomponents.Node {
-	authorStr := strings.Join(ab.Authors, ", ")
-	narratorStr := strings.Join(ab.Narrators, ", ")
+	authorStr := logger.JoinStringsSep(ab.Authors, ", ")
+	narratorStr := logger.JoinStringsSep(ab.Narrators, ", ")
 	durationStr := audiobookDurationStr(ab.Duration)
 
 	return html.Div(
@@ -829,7 +846,7 @@ func createAudiobookResultCard(ab apiexternal_v2.AudiobookSearchResult, have boo
 						if authorStr != "" {
 							return html.Small(
 								html.Class("text-muted d-block"),
-								gomponents.Text("by "+authorStr),
+								gomponents.Text(logger.JoinStrings("by ", authorStr)),
 							)
 						}
 
@@ -880,12 +897,12 @@ func createAudiobookResultCard(ab apiexternal_v2.AudiobookSearchResult, have boo
 // audiobookSelectionList renders a checklist of audiobooks with an Add Selected bar.
 func audiobookSelectionList(results []apiexternal_v2.AudiobookSearchResult) gomponents.Node {
 	items := make([]gomponents.Node, 0, len(results))
-	for i := range results {
-		ab := results[i]
+	for resultIndex := range results {
+		ab := results[resultIndex]
 
 		label := ab.Title
 		if len(ab.Authors) > 0 {
-			label = ab.Title + " — " + strings.Join(ab.Authors, ", ")
+			label = logger.JoinStrings(ab.Title, " — ", logger.JoinStringsSep(ab.Authors, ", "))
 		}
 
 		items = append(items, html.Label(
@@ -947,7 +964,7 @@ func AddAudiobooksByAuthor(c *gin.Context) {
 
 	authorCopy := author
 	if err := worker.Dispatch(
-		"add_audiobook_author_"+author+"_"+listName,
+		logger.JoinStrings("add_audiobook_author_", author, "_", listName),
 		func(_ uint32, ctx context.Context) error {
 			err := importfeed.JobImportDBAudiobook(
 				ctx,
@@ -1053,7 +1070,7 @@ func AddAudiobookToDatabase(c *gin.Context) {
 			logger.Logtype("error", 0).Err(err).Msg("Failed to get audiobook details")
 			c.JSON(
 				http.StatusInternalServerError,
-				gin.H{"error": t("Failed to get audiobook details: ") + err.Error()},
+				gin.H{"error": logger.JoinStrings(t("Failed to get audiobook details: "), err.Error())},
 			)
 
 			return
@@ -1087,7 +1104,7 @@ func AddAudiobookToDatabase(c *gin.Context) {
 			logger.Logtype("error", 0).Err(err).Msg("Failed to insert audiobook")
 			c.JSON(
 				http.StatusInternalServerError,
-				gin.H{"error": t("Failed to add audiobook to database: ") + err.Error()},
+				gin.H{"error": logger.JoinStrings(t("Failed to add audiobook to database: "), err.Error())},
 			)
 
 			return
@@ -1137,7 +1154,7 @@ func AddAudiobookToDatabase(c *gin.Context) {
 	); err != nil {
 		c.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": t("Failed to add audiobook: ") + err.Error()},
+			gin.H{"error": logger.JoinStrings(t("Failed to add audiobook: "), err.Error())},
 		)
 
 		return
@@ -1150,7 +1167,7 @@ func AddAudiobookToDatabase(c *gin.Context) {
 		len(audiobookExists) == 0,
 	)
 
-	c.JSON(http.StatusOK, gin.H{"success": t("Audiobook added successfully to ") + listName})
+	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Audiobook added successfully to "), listName)})
 }
 
 // AddBookManual handles manual book entry.
@@ -1188,10 +1205,16 @@ func AddBookManual(c *gin.Context) {
 	// one is given) is linked into the list instead of creating a duplicate.
 	existingID := bookMetadataID(bookIdentifiers{isbn: bookISBN(isbn)})
 	if existingID == 0 {
-		existingID = database.Getdatarow[uint](false, `SELECT d.id FROM dbbooks d WHERE d.title = ? COLLATE NOCASE
+		existingID = database.Getdatarow[uint](
+			false,
+			`SELECT d.id FROM dbbooks d WHERE d.title = ? COLLATE NOCASE
 			AND (? = '' OR EXISTS (SELECT 1 FROM dbauthors a WHERE a.name = ? COLLATE NOCASE
 			AND (a.id = d.dbauthor_id OR EXISTS (SELECT 1 FROM dbbook_authors x WHERE x.dbbook_id = d.id AND x.dbauthor_id = a.id))))
-			ORDER BY d.id LIMIT 1`, &title, &author, &author)
+			ORDER BY d.id LIMIT 1`,
+			&title,
+			&author,
+			&author,
+		)
 	}
 
 	nowTime := time.Now()
@@ -1215,7 +1238,11 @@ func AddBookManual(c *gin.Context) {
 			return
 		}
 	} else {
-		details := &apiexternal_v2.BookDetails{Title: title, PublishYear: year, Publisher: publisher}
+		details := &apiexternal_v2.BookDetails{
+			Title:       title,
+			PublishYear: year,
+			Publisher:   publisher,
+		}
 		switch normalized := bookISBN(isbn); len(normalized) {
 		case 10:
 			details.ISBN10 = normalized
@@ -1224,6 +1251,7 @@ func AddBookManual(c *gin.Context) {
 		default:
 			details.ISBN13 = isbn
 		}
+
 		newID, err := insertBookMetadata(details)
 		if err != nil {
 			logger.Logtype("error", 0).Err(err).Msg("Failed to insert manual book")
@@ -1241,8 +1269,10 @@ func AddBookManual(c *gin.Context) {
 	if err := importfeed.LinkBookAuthors(dbBookID, nil, author); err != nil {
 		logger.Logtype("error", 0).Err(err).Msg("Failed to save book author")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": t("Failed to add book to database")})
+
 		return
 	}
+
 	if existingID == 0 {
 		importfeed.TranslateBook(c.Request.Context(), dbBookID)
 	}
@@ -1269,7 +1299,7 @@ func AddBookManual(c *gin.Context) {
 	); err != nil {
 		c.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": t("Failed to add book: ") + err.Error()},
+			gin.H{"error": logger.JoinStrings(t("Failed to add book: "), err.Error())},
 		)
 
 		return
@@ -1282,7 +1312,7 @@ func AddBookManual(c *gin.Context) {
 		existingID == 0,
 	)
 
-	c.JSON(http.StatusOK, gin.H{"success": t("Book added manually to ") + listName})
+	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Book added manually to "), listName)})
 }
 
 // Lookups of AddAudiobookManual for an existing dbaudiobooks row. The title
@@ -1431,7 +1461,7 @@ func AddAudiobookManual(c *gin.Context) {
 	); err != nil {
 		c.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": t("Failed to add audiobook: ") + err.Error()},
+			gin.H{"error": logger.JoinStrings(t("Failed to add audiobook: "), err.Error())},
 		)
 
 		return
@@ -1439,7 +1469,7 @@ func AddAudiobookManual(c *gin.Context) {
 
 	notifyManualAdd("audiobook", listName, dbaudiobookID, len(existing) == 0)
 
-	c.JSON(http.StatusOK, gin.H{"success": t("Audiobook added manually to ") + listName})
+	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Audiobook added manually to "), listName)})
 }
 
 // linkManualAudiobookPeople links (or creates) the author/narrator of a new
@@ -1465,7 +1495,7 @@ func linkManualAudiobookPeople(dbaudiobookID *uint, author, narrator string) {
 		return
 	}
 
-	narratorID := importfeed.AddOrGetNarrator(narrator)
+	narratorID := importfeed.AddOrGetNarrator(new(narrator))
 	if narratorID == 0 {
 		return
 	}

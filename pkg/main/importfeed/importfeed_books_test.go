@@ -42,7 +42,8 @@ func TestAudiobookLanguageAllowed(t *testing.T) {
 		{"klingon", []string{"en"}, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := audiobookLanguageAllowed(tt.lang, tt.allowed); got != tt.want {
 			t.Errorf("audiobookLanguageAllowed(%q, %v) = %v, want %v",
 				tt.lang, tt.allowed, got, tt.want)
@@ -54,11 +55,13 @@ func TestAudiobookLanguageAllowed(t *testing.T) {
 // the way a list entry does: Audible finds them, Audnex adds the details
 // and the chapters.
 func TestImportAudiobooksByAuthorThroughMock(t *testing.T) {
-	for _, tc := range []struct{ name, author, authorID string }{
+	tcs := []struct{ name, author, authorID string }{
 		{"Audible", "Parker Example", ""},
 		// Audible doesn't know the name: the author's ASIN leads to Audnex.
 		{"Audnex fallback", "Somebody Else", "MOCKA77001"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		t.Run(tc.name, func(t *testing.T) {
 			mocktest.Run(t, func(_ string) {
 				useTestDB(t)
@@ -69,7 +72,9 @@ func TestImportAudiobooksByAuthorThroughMock(t *testing.T) {
 					providers.SetAudnex(oldAudnex)
 				})
 				providers.SetAudible("us", audible.NewProvider())
-				providers.SetAudnex(audnex.NewProviderWithConfig(base.ClientConfig{Timeout: 5 * time.Second}))
+				providers.SetAudnex(
+					audnex.NewProviderWithConfig(base.ClientConfig{Timeout: 5 * time.Second}),
+				)
 
 				const list = "Mock audiobooks"
 				cfg := &config.MediaTypeConfig{
@@ -78,7 +83,10 @@ func TestImportAudiobooksByAuthorThroughMock(t *testing.T) {
 					Lists:         []config.MediaListsConfig{{Name: list}},
 				}
 				if err := jobImportDBAudiobook(t.Context(), &config.ManualConfig{
-					ManualBookSettings: config.ManualBookSettings{AuthorName: tc.author, AuthorID: tc.authorID},
+					ManualBookSettings: config.ManualBookSettings{
+						AuthorName: tc.author,
+						AuthorID:   tc.authorID,
+					},
 				}, cfg, 0, "author"); err != nil {
 					t.Fatal(err)
 				}
@@ -97,15 +105,24 @@ func TestImportAudiobooksByAuthorThroughMock(t *testing.T) {
 					t.Fatal(err)
 				}
 				if book.Title != "The Mock Recording" || book.Desc == "" || book.Pub != "Mock Audio" ||
-					book.Runtime != 180 || book.Chapters != 5 || book.Series != "The Mock Tapes" {
+					book.Runtime != 180 ||
+					book.Chapters != 5 ||
+					book.Series != "The Mock Tapes" {
 					t.Fatalf("audiobook row = %+v", book)
 				}
-				if n := database.Getdatarow[int](false,
-					"SELECT count() FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? AND runtime_ms > 0", &book.ID); n != 5 {
+				if n := database.Getdatarow[int](
+					false,
+					"SELECT count() FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? AND runtime_ms > 0",
+					&book.ID,
+				); n != 5 {
 					t.Errorf("%d chapters with a runtime, want 5", n)
 				}
-				if n := database.Getdatarow[int](false,
-					"SELECT count() FROM audiobooks WHERE dbaudiobook_id = ? AND listname = ?", &book.ID, list); n != 1 {
+				if n := database.Getdatarow[int](
+					false,
+					"SELECT count() FROM audiobooks WHERE dbaudiobook_id = ? AND listname = ?",
+					&book.ID,
+					list,
+				); n != 1 {
 					t.Errorf("audiobook in the list %d times", n)
 				}
 			})
@@ -160,8 +177,8 @@ func TestFetchGoodreadsAuthorBooksPaginates(t *testing.T) {
 	// A server that ignores the page parameter returns page 1 forever.
 	same := []apiexternal_v2.BookSearchResult{{ID: "1"}}
 	f = &fakeGRAuthor{pages: map[int][]apiexternal_v2.BookSearchResult{}}
-	for i := 1; i <= 20; i++ {
-		f.pages[i] = same
+	for iteration := 1; iteration <= 20; iteration++ {
+		f.pages[iteration] = same
 	}
 
 	if got := fetchGoodreadsAuthorBooks(
@@ -183,11 +200,13 @@ func TestAddBookSeries(t *testing.T) {
 
 	cfgp := &config.MediaTypeConfig{}
 
-	for _, b := range []apiexternal_v2.BookSearchResult{
+	items := []apiexternal_v2.BookSearchResult{
 		{Title: "The Pillars of the Earth", ISBN13: "9780451166890", SeriesName: "Kingsbridge", SeriesPosition: "1"},
 		{Title: "World Without End", ISBN13: "9780451228550", SeriesName: "kingsbridge", SeriesPosition: "2"},
 		{Title: "Never", ISBN13: "9780593300015"},
-	} {
+	}
+	for itemIndex := range items {
+		b := items[itemIndex]
 		// No list: the book is written, then the list entry is refused.
 		if err := addBookToDatabase(
 			context.Background(),
@@ -258,10 +277,12 @@ func TestTranslateBook(t *testing.T) {
 	}
 
 	cfgp := config.GetSettingsMedia("book_Books")
-	for _, b := range []apiexternal_v2.BookSearchResult{
+	items := []apiexternal_v2.BookSearchResult{
 		{ID: "/works/OL1914022W", Title: "The Pillars of the Earth", ProviderType: apiexternal_v2.ProviderOpenLibrary},
 		{ID: "/works/OL1914053W", Title: "Eye of the Needle", ProviderType: apiexternal_v2.ProviderOpenLibrary},
-	} {
+	}
+	for itemIndex := range items {
+		b := items[itemIndex]
 		if err := addBookToDatabase(
 			context.Background(),
 			&b,
@@ -317,7 +338,9 @@ func TestImportBooksBySeriesFromGoodreads(t *testing.T) {
 
 		old := providers.GetGoodreads()
 		t.Cleanup(func() { providers.SetGoodreads(old) })
-		providers.SetGoodreads(goodreads.NewProviderWithConfig(base.ClientConfig{Timeout: 5 * time.Second}, "mock"))
+		providers.SetGoodreads(
+			goodreads.NewProviderWithConfig(base.ClientConfig{Timeout: 5 * time.Second}, "mock"),
+		)
 
 		cfg := config.GetSettingsMedia("book_Books")
 		if err := jobImportDBBook(t.Context(), &config.ManualConfig{
@@ -339,7 +362,8 @@ func TestImportBooksBySeriesFromGoodreads(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Title != "The Mock Manuscript" || got.Author != "Ada Placeholder" || got.Series != "Mock Chronicles" {
+		if got.Title != "The Mock Manuscript" || got.Author != "Ada Placeholder" ||
+			got.Series != "Mock Chronicles" {
 			t.Fatalf("book from the Goodreads series = %+v", got)
 		}
 	})
@@ -459,7 +483,10 @@ func TestAddFoundBook(t *testing.T) {
 	); author != "Ken Follett" {
 		t.Errorf("primary author = %q", author)
 	}
-	if err := database.ExecNErr("UPDATE dbbooks SET dbauthor_id = NULL WHERE id = ?", &id); err != nil {
+	if err := database.ExecNErr(
+		"UPDATE dbbooks SET dbauthor_id = NULL WHERE id = ?",
+		&id,
+	); err != nil {
 		t.Fatal(err)
 	}
 	if err := LinkBookAuthors(id, []string{"Coauthor"}, "Fallback name"); err != nil {

@@ -69,7 +69,7 @@ func HandleCronValidation(ctx *gin.Context) {
 	// Generate human-readable description
 	description := generateCronDescription(expression)
 	if strings.HasPrefix(expression, "@") {
-		description = "Descriptor " + htmlstd.EscapeString(expression)
+		description = logger.JoinStrings("Descriptor ", htmlstd.EscapeString(expression))
 	}
 
 	// Calculate next 5 run times
@@ -102,12 +102,12 @@ func HandleCronValidation(ctx *gin.Context) {
 		<div class="card-body">
 			<ul class="list-unstyled mb-0">`)
 
-	for i, runTime := range nextRuns {
+	for nextRunIndex := range nextRuns {
 		fmt.Fprintf(&out, `
 				<li class="d-flex align-items-center mb-2">
 					<span class="badge bg-primary me-3">%d</span>
 					<span class="font-monospace">%s</span>
-				</li>`, i+1, runTime)
+				</li>`, nextRunIndex+1, nextRuns[nextRunIndex])
 	}
 
 	out.WriteString(`

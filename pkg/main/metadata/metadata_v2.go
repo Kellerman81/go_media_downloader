@@ -1,10 +1,12 @@
 package metadata
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,7 +14,6 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/audible"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/audnex"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/discogs"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/goodreads"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/musicbrainz"
@@ -43,6 +44,20 @@ func UpdateString(
 			*field = newValue
 		}
 
+		return true
+	}
+
+	return false
+}
+
+// UpdateImage is UpdateString for image URLs: a stored value that is not a
+// full URL (older imports kept TMDB/TVDB-relative paths) is replaced too.
+func UpdateImage(field *string, newValue string, overwrite bool) bool {
+	if newValue == "" || *field == newValue {
+		return false
+	}
+	if overwrite || *field == "" || !strings.HasPrefix(*field, "http") {
+		*field = newValue
 		return true
 	}
 
@@ -197,8 +212,7 @@ func BuildCommaSeparatedString(items []string) string {
 		return items[0]
 	}
 
-	// Use strings.Join for 2+ items - it's optimized and handles capacity well
-	return logger.JoinStringsSep(items, ",")
+	return logger.JoinStringsSepSkipEmpty(items, ",")
 }
 
 // -----------------------------------------------------------------------------
@@ -300,12 +314,10 @@ var metaUnicodeReplacer = strings.NewReplacer(
 )
 
 var (
-	audnexProvider    *audnex.Provider
 	goodreadsProvider *goodreads.Provider
 	discogsProvider   *discogs.Provider
 
 	// sync.Once instances for thread-safe initialization.
-	audnexOnce    sync.Once
 	goodreadsOnce sync.Once
 	discogsOnce   sync.Once
 
@@ -329,14 +341,6 @@ func getOpenLibraryProvider() *openlibrary.Provider {
 // getAudibleProvider returns the registry's shared Audible provider for region.
 func getAudibleProvider(region audible.Region) *audible.Provider {
 	return providers.SharedAudible(string(region))
-}
-
-func getAudnexProvider() *audnex.Provider {
-	audnexOnce.Do(func() {
-		audnexProvider = audnex.NewProvider()
-	})
-
-	return audnexProvider
 }
 
 func getMusicBrainzProvider() *musicbrainz.Provider {
@@ -477,9 +481,18 @@ func AudiobookGetMetadata(
 		Str(logger.StrTitle, audiobook.Title).
 		Msg("ended get audiobook metadata for")
 
+	hadDescription := audiobook.Description != ""
+	desc := AudiobookDescriptionSources{
+		Region: cfgp.AudibleRegion,
+		ASIN:   audiobook.ASIN,
+		Title:  audiobook.Title,
+	}
+
 	// Try Audible first (by ASIN)
 	if audiobook.ASIN != "" {
-		audibleErr := audiobookUpdateFromAudible(
+		var audibleErr error
+
+		desc.Audible, audibleErr = audiobookUpdateFromAudible(
 			ctx,
 			audible.Region(cfgp.AudibleRegion),
 			audiobook,
@@ -489,12 +502,17 @@ func AudiobookGetMetadata(
 			logger.Logtype("debug", 2).Err(audibleErr).Msg("Audible lookup failed, trying Audnex")
 
 			// If Audible failed completely, try Audnex
-			if err := audiobookUpdateFromAudnex(
+			var err error
+
+			desc.Audnex, err = audiobookUpdateFromAudnex(
 				ctx,
 				audible.Region(cfgp.AudibleRegion),
 				audiobook,
 				overwrite,
-			); err != nil {
+			)
+			desc.AudnexAsked = true
+
+			if err != nil {
 				logger.Logtype("debug", 2).Err(err).Msg("Audnex lookup also failed")
 			}
 		} else if audiobook.DbbookID == 0 {
@@ -502,14 +520,32 @@ func AudiobookGetMetadata(
 			logger.Logtype("debug", 2).
 				Msg("Audible succeeded but no book link, trying Audnex for additional metadata")
 
-			if err := audiobookUpdateFromAudnex(
+			var err error
+
+			desc.Audnex, err = audiobookUpdateFromAudnex(
 				ctx,
 				audible.Region(cfgp.AudibleRegion),
 				audiobook,
 				false,
-			); err != nil {
+			)
+			desc.AudnexAsked = true
+
+			if err != nil {
 				logger.Logtype("debug", 2).Err(err).Msg("Audnex supplemental lookup failed")
 			}
+		}
+	}
+
+	// The description follows audiobook_meta_source_priority, not the
+	// order the sources were asked in above.
+	if overwrite || !hadDescription {
+		if desc.Title == "" {
+			desc.Title = audiobook.Title
+		}
+
+		desc.Author = audiobookFirstAuthor(&audiobook.ID)
+		if d := AudiobookDescription(ctx, &desc); d != "" {
+			audiobook.Description = d
 		}
 	}
 
@@ -530,40 +566,194 @@ func AudiobookGetMetadata(
 	return nil
 }
 
-// audiobookUpdateFromAudible updates audiobook metadata from Audible.
+// audiobookUpdateFromAudnex updates audiobook metadata from Audnex and
+// returns what Audnex sent. Audnex left out of audiobook_meta_source_priority
+// is an error.
 func audiobookUpdateFromAudnex(
 	ctx context.Context,
 	region audible.Region,
 	audiobook *database.Dbaudiobook,
 	overwrite bool,
-) error {
-	provider := getAudnexProvider()
+) (*apiexternal_v2.AudiobookDetails, error) {
+	provider := providers.GetAudnex()
+	if provider == nil {
+		return nil, logger.ErrDisabled
+	}
 
 	details, err := provider.GetBookByASIN(ctx, audiobook.ASIN, string(region))
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	applyAudiobookDetails(audiobook, details, overwrite)
 
-	return nil
+	return details, nil
 }
 
-// audiobookUpdateFromAudible updates audiobook metadata from Audible.
+// audiobookUpdateFromAudible updates audiobook metadata from Audible and
+// returns what Audible sent.
 func audiobookUpdateFromAudible(
 	ctx context.Context,
 	region audible.Region,
 	audiobook *database.Dbaudiobook,
 	overwrite bool,
-) error {
+) (*apiexternal_v2.AudiobookDetails, error) {
 	provider := getAudibleProvider(region)
 
 	details, err := provider.SearchByASIN(ctx, audiobook.ASIN)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	applyAudiobookDetails(audiobook, details, overwrite)
+
+	return details, nil
+}
+
+// audiobookFirstAuthor returns the name of the audiobook's first author.
+func audiobookFirstAuthor(id *uint) string {
+	var name string
+	if *id == 0 {
+		return name
+	}
+
+	database.Scanrowsdyn(false,
+		`SELECT a.name FROM dbauthors a
+		 JOIN dbaudiobook_authors aa ON a.id = aa.dbauthor_id
+		 WHERE aa.dbaudiobook_id = ?
+		 ORDER BY aa.position ASC
+		 LIMIT 1`,
+		&name, id)
+
+	return name
+}
+
+// AudiobookDescriptionSources holds what is known about an audiobook when its
+// description is chosen. Audible and Audnex are the details those sources
+// already sent (nil when they weren't asked or failed).
+type AudiobookDescriptionSources struct {
+	Region      string
+	ASIN        string
+	Title       string
+	Author      string
+	Audible     *apiexternal_v2.AudiobookDetails
+	Audnex      *apiexternal_v2.AudiobookDetails
+	AudnexAsked bool
+}
+
+// AudiobookDescription returns the description of the first source in
+// audiobook_meta_source_priority that has one. Audnex and Open Library are
+// only asked when no earlier source in the list had a description.
+func AudiobookDescription(ctx context.Context, s *AudiobookDescriptionSources) string {
+	sources := config.AudiobookMetaSources()
+	for sourceIndex := range sources {
+		source := sources[sourceIndex]
+		var d string
+
+		switch source {
+		case "audible":
+			d = audiobookDetailsDescription(s.Audible)
+		case "audnex":
+			if !s.AudnexAsked && s.ASIN != "" {
+				s.AudnexAsked = true
+				if p := providers.GetAudnex(); p != nil {
+					s.Audnex, _ = p.GetBookByASIN(ctx, s.ASIN, s.Region)
+				}
+			}
+
+			d = audiobookDetailsDescription(s.Audnex)
+		case "openlibrary":
+			d = OpenLibraryDescription(ctx, s.Title, s.Author)
+		}
+
+		if d != "" {
+			return d
+		}
+	}
+
+	return ""
+}
+
+func audiobookDetailsDescription(d *apiexternal_v2.AudiobookDetails) string {
+	if d == nil {
+		return ""
+	}
+
+	return strings.TrimSpace(cmp.Or(d.Description, d.Summary))
+}
+
+// OpenLibraryDescription looks the title up on Open Library and returns the
+// description of the work, or "" when no result matches title and author
+// closely enough. Audiobook titles are compared without series or subtitle.
+func OpenLibraryDescription(ctx context.Context, title, author string) string {
+	p := providers.GetOpenLibrary()
+	if p == nil || title == "" {
+		return ""
+	}
+
+	results, err := p.SearchBooks(ctx, olTitleKey(title), author, 5)
+	if err != nil {
+		logger.Logtype("debug", 1).Err(err).Str(logger.StrTitle, title).Msg("Open Library search failed")
+
+		return ""
+	}
+
+	match := openLibraryMatch(results, title, author)
+	if match == nil {
+		return ""
+	}
+
+	details, err := p.GetBookByID(ctx, match.ID)
+	if err != nil || details == nil {
+		return ""
+	}
+
+	return strings.TrimSpace(details.Description)
+}
+
+// olTitleKey reduces a title to what Open Library and Audible share: no
+// series in parentheses, no subtitle after a colon, lower case, no accents.
+func olTitleKey(title string) string {
+	title = cleanGoodreadsTitle(title)
+	if i := strings.IndexByte(title, ':'); i > 0 {
+		title = title[:i]
+	}
+
+	return metaUnicodeReplacer.Replace(strings.ToLower(strings.TrimSpace(title)))
+}
+
+// openLibraryMatch returns the first result whose title is within a few
+// edits of title and, when author is known, that names the author's last
+// name. A description of a different book is worse than none.
+func openLibraryMatch(
+	results []apiexternal_v2.BookSearchResult,
+	title, author string,
+) *apiexternal_v2.BookSearchResult {
+	want := olTitleKey(title)
+	if want == "" {
+		return nil
+	}
+
+	maxDist := max(2, len(want)/10)
+
+	var lastName string
+	if f := strings.Fields(metaUnicodeReplacer.Replace(strings.ToLower(author))); len(f) > 0 {
+		lastName = f[len(f)-1]
+	}
+
+	for resultIndex := range results {
+		if levenshteinDistance(want, olTitleKey(results[resultIndex].Title)) > maxDist {
+			continue
+		}
+
+		if lastName != "" && !slices.ContainsFunc(results[resultIndex].Authors, func(a string) bool {
+			return strings.Contains(metaUnicodeReplacer.Replace(strings.ToLower(a)), lastName)
+		}) {
+			continue
+		}
+
+		return &results[resultIndex]
+	}
 
 	return nil
 }
@@ -578,21 +768,12 @@ func audiobookSupplementFromGoodreads(ctx context.Context, audiobook *database.D
 
 	provider := getGoodreadsProvider()
 
-	// Get the primary author name for the search query
-	var authorName string
-
-	database.Scanrowsdyn(false,
-		`SELECT a.name FROM dbauthors a
-		 JOIN dbaudiobook_authors aa ON a.id = aa.dbauthor_id
-		 WHERE aa.dbaudiobook_id = ?
-		 ORDER BY aa.position ASC
-		 LIMIT 1`,
-		&authorName, &audiobook.ID)
+	authorName := audiobookFirstAuthor(&audiobook.ID)
 
 	// Construct search query
 	searchQuery := audiobook.Title
 	if authorName != "" {
-		searchQuery += " " + authorName
+		searchQuery = logger.JoinStrings(searchQuery, " ", authorName)
 	}
 
 	logger.Logtype("debug", 2).
@@ -678,8 +859,8 @@ func goodreadsFindBestMatch(
 
 	bestDistance := -1
 
-	for i := range results {
-		result := &results[i]
+	for resultIndex := range results {
+		result := &results[resultIndex]
 
 		// Clean and normalize result title (remove series info after parentheses)
 		resultTitle := metaUnicodeReplacer.Replace(
@@ -764,22 +945,22 @@ func levenshteinDistance(s1, s2 string) int {
 	prev := bufs.prev
 	curr := bufs.curr
 
-	for j := range prev {
-		prev[j] = j
+	for prevIndex := range prev {
+		prev[prevIndex] = prevIndex
 	}
 
-	for i := 1; i <= len1; i++ {
-		curr[0] = i
-		for j := 1; j <= len2; j++ {
+	for lenIndex := 1; lenIndex <= len1; lenIndex++ {
+		curr[0] = lenIndex
+		for lenIndex2 := 1; lenIndex2 <= len2; lenIndex2++ {
 			cost := 0
-			if s1[i-1] != s2[j-1] {
+			if s1[lenIndex-1] != s2[lenIndex2-1] {
 				cost = 1
 			}
 
-			curr[j] = min(
-				prev[j]+1,      // deletion
-				curr[j-1]+1,    // insertion
-				prev[j-1]+cost, // substitution
+			curr[lenIndex2] = min(
+				prev[lenIndex2]+1,      // deletion
+				curr[lenIndex2-1]+1,    // insertion
+				prev[lenIndex2-1]+cost, // substitution
 			)
 		}
 
@@ -803,8 +984,8 @@ func runBatchedInserts(batch []batchedInsert) {
 	}
 
 	_ = database.ExecNTx(func(exec func(querystring string, args ...any) error) error {
-		for i := range batch {
-			_ = exec(batch[i].query, batch[i].args...)
+		for batchIndex := range batch {
+			_ = exec(batch[batchIndex].query, batch[batchIndex].args...)
 		}
 
 		return nil
@@ -913,18 +1094,19 @@ func applyAudiobookDetails(
 	if len(details.Authors) > 0 && audiobook.ID > 0 {
 		// Existing author links in one query instead of one per author.
 		linked := make(map[uint]struct{})
-		for _, id := range database.GetrowsN[uint](false, 0,
+		idList := database.GetrowsN[uint](false, 0,
 			"SELECT dbauthor_id FROM dbaudiobook_authors WHERE dbaudiobook_id = ?",
-			&audiobook.ID) {
-			linked[id] = struct{}{}
+			&audiobook.ID)
+		for idIndex := range idList {
+			linked[idList[idIndex]] = struct{}{}
 		}
 
-		for idx := range details.Authors {
-			if details.Authors[idx] == "" {
+		for authorIndex := range details.Authors {
+			if details.Authors[authorIndex] == "" {
 				continue
 			}
 
-			dbauthorID := getOrCreateAuthorID(&details.Authors[idx])
+			dbauthorID := getOrCreateAuthorID(&details.Authors[authorIndex])
 			if dbauthorID == 0 {
 				continue
 			}
@@ -937,7 +1119,7 @@ func applyAudiobookDetails(
 
 			batch = append(batch, batchedInsert{
 				query: "INSERT INTO dbaudiobook_authors (dbaudiobook_id, dbauthor_id, position) VALUES (?, ?, ?)",
-				args:  []any{audiobook.ID, dbauthorID, idx},
+				args:  []any{audiobook.ID, dbauthorID, authorIndex},
 			})
 		}
 	}
@@ -945,18 +1127,19 @@ func applyAudiobookDetails(
 	// Populate dbnarrators and dbaudiobook_narrators tables
 	if len(details.Narrators) > 0 && audiobook.ID > 0 {
 		linked := make(map[uint]struct{})
-		for _, id := range database.GetrowsN[uint](false, 0,
+		idList2 := database.GetrowsN[uint](false, 0,
 			"SELECT dbnarrator_id FROM dbaudiobook_narrators WHERE dbaudiobook_id = ?",
-			&audiobook.ID) {
-			linked[id] = struct{}{}
+			&audiobook.ID)
+		for idIndex2 := range idList2 {
+			linked[idList2[idIndex2]] = struct{}{}
 		}
 
-		for idx := range details.Narrators {
-			if details.Narrators[idx] == "" {
+		for narratorIndex := range details.Narrators {
+			if details.Narrators[narratorIndex] == "" {
 				continue
 			}
 
-			dbnarratorID := getOrCreateNarratorID(&details.Narrators[idx])
+			dbnarratorID := getOrCreateNarratorID(&details.Narrators[narratorIndex])
 			if dbnarratorID == 0 {
 				continue
 			}
@@ -969,7 +1152,7 @@ func applyAudiobookDetails(
 
 			batch = append(batch, batchedInsert{
 				query: "INSERT INTO dbaudiobook_narrators (dbaudiobook_id, dbnarrator_id, position) VALUES (?, ?, ?)",
-				args:  []any{audiobook.ID, dbnarratorID, idx},
+				args:  []any{audiobook.ID, dbnarratorID, narratorIndex},
 			})
 		}
 	}
@@ -978,14 +1161,15 @@ func applyAudiobookDetails(
 	if len(details.Chapters) > 0 && audiobook.ID > 0 {
 		// Existing chapter numbers in one query instead of one per chapter.
 		existing := make(map[int]struct{})
-		for _, num := range database.GetrowsN[int](false, 0,
+		numList := database.GetrowsN[int](false, 0,
 			"SELECT chapter_number FROM dbaudiobook_chapters WHERE dbaudiobook_id = ?",
-			&audiobook.ID) {
-			existing[num] = struct{}{}
+			&audiobook.ID)
+		for numIndex := range numList {
+			existing[numList[numIndex]] = struct{}{}
 		}
 
-		for i := range details.Chapters {
-			chapterNumber, startMs, lengthMs := chapterValues(&details.Chapters[i])
+		for chapterIndex := range details.Chapters {
+			chapterNumber, startMs, lengthMs := chapterValues(&details.Chapters[chapterIndex])
 			if _, ok := existing[chapterNumber]; ok {
 				continue
 			}
@@ -996,9 +1180,9 @@ func applyAudiobookDetails(
 				query: "INSERT INTO dbaudiobook_chapters (dbaudiobook_id, title, chapter_number, position, start_time_ms, end_time_ms, runtime_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
 				args: []any{
 					audiobook.ID,
-					details.Chapters[i].Title,
+					details.Chapters[chapterIndex].Title,
 					chapterNumber,
-					details.Chapters[i].Number,
+					details.Chapters[chapterIndex].Number,
 					startMs,
 					startMs + lengthMs,
 					lengthMs,
@@ -1362,20 +1546,21 @@ func applyAlbumDetails(
 	if len(details.Artists) > 0 && album.ID > 0 {
 		// Existing album-artist links in one query instead of one per artist.
 		linked := make(map[uint]struct{})
-		for _, id := range database.GetrowsN[uint](false, 0,
+		idList := database.GetrowsN[uint](false, 0,
 			"SELECT dbartist_id FROM dbalbum_artists WHERE dbalbum_id = ?",
-			&album.ID) {
-			linked[id] = struct{}{}
+			&album.ID)
+		for idIndex := range idList {
+			linked[idList[idIndex]] = struct{}{}
 		}
 
-		for idx := range details.Artists {
-			if details.Artists[idx].Name == "" {
+		for artistIndex := range details.Artists {
+			if details.Artists[artistIndex].Name == "" {
 				continue
 			}
 
 			dbartistID, created := getOrCreateArtistID(
-				&details.Artists[idx].Name,
-				&details.Artists[idx].ID,
+				&details.Artists[artistIndex].Name,
+				&details.Artists[artistIndex].ID,
 				artistCache,
 			)
 			if dbartistID == 0 {
@@ -1384,8 +1569,8 @@ func applyAlbumDetails(
 
 			// Newly created artist with a MusicBrainz id: fetch full metadata
 			// (including aliases) and persist it.
-			if created && details.Artists[idx].ID != "" {
-				enrichNewArtist(ctx, dbartistID)
+			if created && details.Artists[artistIndex].ID != "" {
+				enrichNewArtist(ctx, &dbartistID)
 			}
 
 			if _, ok := linked[dbartistID]; ok {
@@ -1396,7 +1581,7 @@ func applyAlbumDetails(
 
 			batch = append(batch, batchedInsert{
 				query: "INSERT INTO dbalbum_artists (dbalbum_id, dbartist_id, position) VALUES (?, ?, ?)",
-				args:  []any{album.ID, dbartistID, idx},
+				args:  []any{album.ID, dbartistID, artistIndex},
 			})
 		}
 	}
@@ -1416,28 +1601,32 @@ func applyAlbumDetails(
 	}
 
 	existingTracks := make(map[[2]int]uint)
-	for _, tr := range database.StructscanT[trackRow](false, 0,
+	trs := database.StructscanT[trackRow](false, 0,
 		"SELECT id, disc_number, track_number FROM dbtracks WHERE dbalbum_id = ?",
-		&album.ID) {
+		&album.ID)
+	for trIndex := range trs {
+		tr := trs[trIndex]
 		existingTracks[[2]int{tr.DiscNumber, tr.TrackNumber}] = tr.ID
 	}
 
 	// Existing track-artist relations for the album in one query.
 	linkedTrackArtists := make(map[[2]uint]struct{})
-	for _, rel := range database.GetrowsN[database.DbstaticTwoUint](false, 0,
+	rels := database.GetrowsN[database.DbstaticTwoUint](false, 0,
 		"SELECT ta.dbtrack_id, ta.dbartist_id FROM dbtrack_artists ta INNER JOIN dbtracks t ON t.id = ta.dbtrack_id WHERE t.dbalbum_id = ?",
-		&album.ID) {
+		&album.ID)
+	for relIndex := range rels {
+		rel := rels[relIndex]
 		linkedTrackArtists[[2]uint{rel.Num1, rel.Num2}] = struct{}{}
 	}
 
 	// Resolve all referenced track artists up front - no database reads may
 	// happen inside the transaction below.
-	for i := range details.Tracks {
-		for idx := range details.Tracks[i].Artists {
-			if details.Tracks[i].Artists[idx].Name != "" {
+	for trackIndex := range details.Tracks {
+		for artistIndex2 := range details.Tracks[trackIndex].Artists {
+			if details.Tracks[trackIndex].Artists[artistIndex2].Name != "" {
 				_, _ = getOrCreateArtistID(
-					&details.Tracks[i].Artists[idx].Name,
-					&details.Tracks[i].Artists[idx].ID,
+					&details.Tracks[trackIndex].Artists[artistIndex2].Name,
+					&details.Tracks[trackIndex].Artists[artistIndex2].ID,
 					artistCache,
 				)
 			}
@@ -1447,11 +1636,11 @@ func applyAlbumDetails(
 	// Insert new tracks and their artist links (plus the collected album-artist
 	// links) in one transaction; ids for fresh tracks come from the insert.
 	_ = database.ExecNTxNid(func(exec func(querystring string, args ...any) (int64, error)) error {
-		for i := range batch {
-			_, _ = exec(batch[i].query, batch[i].args...)
+		for batchIndex := range batch {
+			_, _ = exec(batch[batchIndex].query, batch[batchIndex].args...)
 		}
 
-		for i := range details.Tracks {
+		for trackIndex2 := range details.Tracks {
 			// Position is a running sequence across the whole release for
 			// every provider except MusicBrainz (which sets Position to the
 			// real per-disc number and leaves TrackNumber at 0) - Discogs,
@@ -1460,24 +1649,24 @@ func applyAlbumDetails(
 			// stored track_number resets per disc like the DB queries
 			// expect (e.g. "order by disc_number, track_number"), falling
 			// back to Position only for providers that leave it at 0.
-			trackNum := details.Tracks[i].TrackNumber
+			trackNum := details.Tracks[trackIndex2].TrackNumber
 			if trackNum == 0 {
-				trackNum = details.Tracks[i].Position
+				trackNum = details.Tracks[trackIndex2].Position
 			}
 
-			key := [2]int{details.Tracks[i].DiscNumber, trackNum}
+			key := [2]int{details.Tracks[trackIndex2].DiscNumber, trackNum}
 
 			dbtrackID, ok := existingTracks[key]
 			if !ok {
 				newid, err := exec(
 					"INSERT INTO dbtracks (dbalbum_id, title, track_number, disc_number, runtime_ms, acoustid, musicbrainz_recording_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
 					&album.ID,
-					&details.Tracks[i].Title,
+					&details.Tracks[trackIndex2].Title,
 					&trackNum,
-					&details.Tracks[i].DiscNumber,
-					details.Tracks[i].Duration.Milliseconds(),
-					&details.Tracks[i].AcoustID,
-					&details.Tracks[i].MusicBrainzID,
+					&details.Tracks[trackIndex2].DiscNumber,
+					details.Tracks[trackIndex2].Duration.Milliseconds(),
+					&details.Tracks[trackIndex2].AcoustID,
+					&details.Tracks[trackIndex2].MusicBrainzID,
 				)
 				if err != nil || newid == 0 {
 					continue
@@ -1487,7 +1676,9 @@ func applyAlbumDetails(
 				existingTracks[key] = dbtrackID
 			}
 
-			for idx, artistRef := range details.Tracks[i].Artists {
+			for artistIndex3 := range details.Tracks[trackIndex2].Artists {
+				artistRef := &details.Tracks[trackIndex2].Artists[artistIndex3]
+
 				if artistRef.Name == "" {
 					continue
 				}
@@ -1508,7 +1699,7 @@ func applyAlbumDetails(
 					"INSERT INTO dbtrack_artists (dbtrack_id, dbartist_id, position) VALUES (?, ?, ?)",
 					&dbtrackID,
 					&artistID,
-					&idx,
+					&artistIndex3,
 				)
 			}
 		}
@@ -1551,7 +1742,7 @@ func getOrCreateArtistID(name, mbid *string, cache map[string]uint) (uint, bool)
 		}
 	} else if mbid != nil && *mbid != "" {
 		_, _ = database.ExecNid(
-			`UPDATE dbartists SET musicbrainz_id = ? WHERE id = ? AND (musicbrainz_id IS NULL OR musicbrainz_id = "")`,
+			`UPDATE dbartists SET musicbrainz_id = ? WHERE id = ? AND (musicbrainz_id IS NULL OR musicbrainz_id = '')`,
 			mbid,
 			&artistID,
 		)
@@ -1566,10 +1757,10 @@ func getOrCreateArtistID(name, mbid *string, cache map[string]uint) (uint, bool)
 
 // enrichNewArtist fetches full metadata (including aliases) for a just-created
 // artist and persists it.
-func enrichNewArtist(ctx context.Context, dbartistID uint) {
+func enrichNewArtist(ctx context.Context, dbartistID *uint) {
 	var dbartist database.Dbartist
 
-	if err := dbartist.GetDbartistByIDP(&dbartistID); err != nil {
+	if err := dbartist.GetDbartistByIDP(dbartistID); err != nil {
 		return
 	}
 
@@ -1589,7 +1780,7 @@ func enrichNewArtist(ctx context.Context, dbartistID uint) {
 		&dbartist.Genres,
 		&dbartist.BeginDate,
 		&dbartist.EndDate,
-		&dbartistID,
+		dbartistID,
 	)
 }
 
@@ -1648,8 +1839,8 @@ func applyArtistDetails(
 		return
 	}
 
-	for i := range details.Aliases {
-		aliasName := details.Aliases[i]
+	for aliasIndex := range details.Aliases {
+		aliasName := details.Aliases[aliasIndex]
 		if aliasName == "" || aliasName == artist.Name {
 			continue
 		}

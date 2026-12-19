@@ -97,34 +97,34 @@ func (d *downloadertype) downloadNzb() error {
 		nzbIndexer = d.Nzb.NZB.Indexer.Name
 	}
 
-	for idx := range d.Quality.Indexer {
+	for indexerIndex := range d.Quality.Indexer {
 		if nzbIndexer == "" ||
-			!strings.EqualFold(d.Quality.Indexer[idx].TemplateIndexer, nzbIndexer) {
+			!strings.EqualFold(d.Quality.Indexer[indexerIndex].TemplateIndexer, nzbIndexer) {
 			continue
 		}
 
-		if d.Quality.Indexer[idx].CfgPath == nil {
+		if d.Quality.Indexer[indexerIndex].CfgPath == nil {
 			continue
 		}
 
-		if d.Quality.Indexer[idx].CfgDownloader == nil {
+		if d.Quality.Indexer[indexerIndex].CfgDownloader == nil {
 			continue
 		}
 
-		if d.Quality.Indexer[idx].CategoryDownloader == "" {
+		if d.Quality.Indexer[indexerIndex].CategoryDownloader == "" {
 			continue
 		}
 
 		logger.Logtype("debug", 2).
-			Str(logger.StrIndexer, d.Quality.Indexer[idx].TemplateIndexer).
-			Str("Downloader", d.Quality.Indexer[idx].TemplateDownloader).
+			Str(logger.StrIndexer, d.Quality.Indexer[indexerIndex].TemplateIndexer).
+			Str("Downloader", d.Quality.Indexer[indexerIndex].TemplateDownloader).
 			Msg("Download")
 
-		d.IndexerCfg = d.Quality.Indexer[idx].CfgIndexer
-		d.Category = d.Quality.Indexer[idx].CategoryDownloader
-		d.TargetCfg = d.Quality.Indexer[idx].CfgPath
-		d.Downloader = d.Quality.Indexer[idx].TemplateDownloader
-		d.DownloaderCfg = d.Quality.Indexer[idx].CfgDownloader
+		d.IndexerCfg = d.Quality.Indexer[indexerIndex].CfgIndexer
+		d.Category = d.Quality.Indexer[indexerIndex].CategoryDownloader
+		d.TargetCfg = d.Quality.Indexer[indexerIndex].CfgPath
+		d.Downloader = d.Quality.Indexer[indexerIndex].TemplateDownloader
+		d.DownloaderCfg = d.Quality.Indexer[indexerIndex].CfgDownloader
 
 		break
 	}
@@ -333,7 +333,7 @@ func (d *downloadertype) downloadNzbType(isType uint, savePath, downloadID strin
 		return
 	}
 
-	downloadstate.Started(isType, &historyID, &d.DownloaderCfg.Name, downloadID)
+	downloadstate.Started(isType, &historyID, &d.DownloaderCfg.Name, new(downloadID))
 }
 
 // getdownloadtargetfolder returns the target download folder path for a download based on whether it is a movie or TV show download.
@@ -410,9 +410,9 @@ func (d *downloadertype) notify() {
 // It constructs the filename based on Targetfile, downloads the file to the Path
 // in TargetCfg using scanner.DownloadFile, and returns any error.
 func (d *downloadertype) downloadByDrone() error {
-	filename := (d.Targetfile + ".nzb")
+	filename := (logger.JoinStrings(d.Targetfile, ".nzb"))
 	if d.Nzb.NZB.IsTorrent {
-		filename = (d.Targetfile + ".torrent")
+		filename = (logger.JoinStrings(d.Targetfile, ".torrent"))
 	}
 
 	urlv := logger.Checkhtmlentities(d.Nzb.NZB.DownloadURL)
@@ -772,10 +772,10 @@ func clientTakes(dlType string, torrent bool) bool {
 // a release of the protocol (a torrent never goes to a Usenet client, an
 // NZB never to a torrent client); else 0, refused by downloadNzb.
 func fittingEntry(q *config.QualityConfig, torrent bool) int {
-	for idx := range q.Indexer {
-		if q.Indexer[idx].CfgPath != nil && q.Indexer[idx].CfgDownloader != nil &&
-			clientTakes(q.Indexer[idx].CfgDownloader.DlType, torrent) {
-			return idx
+	for indexerIndex := range q.Indexer {
+		if q.Indexer[indexerIndex].CfgPath != nil && q.Indexer[indexerIndex].CfgDownloader != nil &&
+			clientTakes(q.Indexer[indexerIndex].CfgDownloader.DlType, torrent) {
+			return indexerIndex
 		}
 	}
 

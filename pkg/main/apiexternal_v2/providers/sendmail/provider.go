@@ -101,8 +101,10 @@ const implicitTLSPort = 465
 // dropping empty ones.
 func splitRecipients(list []string) []string {
 	out := make([]string, 0, len(list))
-	for i := range list {
-		for _, addr := range strings.Split(list[i], ",") {
+	for listIndex := range list {
+		addrs := strings.Split(list[listIndex], ",")
+		for addrIndex := range addrs {
+			addr := addrs[addrIndex]
 			if addr = strings.TrimSpace(stripCRLF(addr)); addr != "" {
 				out = append(out, addr)
 			}
@@ -134,11 +136,11 @@ func buildMessage(
 
 	var buf bytes.Buffer
 
-	buf.WriteString("From: " + from + "\r\n")
-	buf.WriteString("To: " + logger.JoinStringsSep(to, ", ") + "\r\n")
-	buf.WriteString("Subject: " + mime.QEncoding.Encode("utf-8", subject) + "\r\n")
-	buf.WriteString("Date: " + now.Format(time.RFC1123Z) + "\r\n")
-	buf.WriteString("Message-ID: <" + hex.EncodeToString(rnd[:]) + "@" + domain + ">\r\n")
+	buf.WriteString(logger.JoinStrings("From: ", from, "\r\n"))
+	buf.WriteString(logger.JoinStrings("To: ", logger.JoinStringsSepSkipEmpty(to, ", "), "\r\n"))
+	buf.WriteString(logger.JoinStrings("Subject: ", mime.QEncoding.Encode("utf-8", subject), "\r\n"))
+	buf.WriteString(logger.JoinStrings("Date: ", now.Format(time.RFC1123Z), "\r\n"))
+	buf.WriteString(logger.JoinStrings("Message-ID: <", hex.EncodeToString(rnd[:]), "@", domain, ">\r\n"))
 	buf.WriteString("MIME-Version: 1.0\r\n")
 
 	if html == "" {
@@ -171,10 +173,10 @@ func buildMessage(
 
 	_ = altW.Close()
 
-	altType := "multipart/alternative; boundary=" + altW.Boundary()
+	altType := logger.JoinStrings("multipart/alternative; boundary=", altW.Boundary())
 
 	if len(inline) == 0 {
-		buf.WriteString("Content-Type: " + altType + "\r\n\r\n")
+		buf.WriteString(logger.JoinStrings("Content-Type: ", altType, "\r\n\r\n"))
 		buf.Write(alt.Bytes())
 
 		return buf.Bytes()
@@ -182,30 +184,31 @@ func buildMessage(
 
 	rel := multipart.NewWriter(&buf)
 	buf.WriteString(
-		"Content-Type: multipart/related; boundary=" + rel.Boundary() + `; type="multipart/alternative"` + "\r\n\r\n",
+		logger.JoinStrings("Content-Type: multipart/related; boundary=", rel.Boundary(), `; type="multipart/alternative"`+"\r\n\r\n"),
 	)
 
 	altPart, _ := rel.CreatePart(textproto.MIMEHeader{"Content-Type": {altType}})
 
 	_, _ = altPart.Write(alt.Bytes())
 
-	for _, img := range inline {
+	for inlineIndex := range inline {
+		img := inline[inlineIndex]
 		cid := stripCRLF(img.CID)
 		part, _ := rel.CreatePart(textproto.MIMEHeader{
 			"Content-Type": {
-				stripCRLF(
+				logger.JoinStrings(stripCRLF(
 					img.ContentType,
-				) + `; name="` + strings.ReplaceAll(
+				), `; name="`, strings.ReplaceAll(
 					stripCRLF(img.Name),
 					`"`,
 					"",
-				) + `"`,
+				), `"`),
 			},
 			"Content-Transfer-Encoding": {"base64"},
-			"Content-ID":                {"<" + cid + ">"},
+			"Content-ID":                {logger.JoinStrings("<", cid, ">")},
 			"X-Attachment-Id":           {cid},
 			"Content-Disposition": {
-				`inline; filename="` + strings.ReplaceAll(stripCRLF(img.Name), `"`, "") + `"`,
+				logger.JoinStrings(`inline; filename="`, strings.ReplaceAll(stripCRLF(img.Name), `"`, ""), `"`),
 			},
 		})
 		writeBase64(part, img.Data)
@@ -228,11 +231,11 @@ func writeQP(w io.Writer, s string) {
 func writeBase64(w io.Writer, data []byte) {
 	enc := base64.StdEncoding.EncodeToString(data)
 	for len(enc) > 76 {
-		_, _ = io.WriteString(w, enc[:76]+"\r\n")
+		_, _ = io.WriteString(w, logger.JoinStrings(enc[:76], "\r\n"))
 		enc = enc[76:]
 	}
 
-	_, _ = io.WriteString(w, enc+"\r\n")
+	_, _ = io.WriteString(w, logger.JoinStrings(enc, "\r\n"))
 }
 
 // dial connects to the SMTP server honouring ctx, using implicit TLS on port
@@ -384,8 +387,8 @@ func (p *Provider) send(ctx context.Context, from string, to []string, msg []byt
 		return err
 	}
 
-	for i := range to {
-		if err := client.Rcpt(to[i]); err != nil {
+	for toIndex := range to {
+		if err := client.Rcpt(to[toIndex]); err != nil {
 			return err
 		}
 	}

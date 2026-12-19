@@ -24,7 +24,14 @@ func TestSeriesTVDBSearch(t *testing.T) {
 
 	loadTestConfig(t, config.Configfile, &config.MainConfig{})
 
-	if _, _, err := SeriesTVDBSearch(context.Background(), "Breaking Bad", 6); !errors.Is(err, ErrNoTVDBSearch) {
+	if _, _, err := SeriesTVDBSearch(
+		context.Background(),
+		"Breaking Bad",
+		6,
+	); !errors.Is(
+		err,
+		ErrNoTVDBSearch,
+	) {
 		t.Errorf("no source: %v", err)
 	}
 
@@ -33,8 +40,11 @@ func TestSeriesTVDBSearch(t *testing.T) {
 
 		switch r.URL.Path {
 		case "/3/search/tv":
-			fmt.Fprint(w, `{"results":[{"id":1396,"name":"Breaking Bad","first_air_date":"2008-01-20"},`+
-				`{"id":999,"name":"Fan Show"},{"id":5,"name":"Third"}]}`)
+			fmt.Fprint(
+				w,
+				`{"results":[{"id":1396,"name":"Breaking Bad","first_air_date":"2008-01-20"},`+
+					`{"id":999,"name":"Fan Show"},{"id":5,"name":"Third"}]}`,
+			)
 		case "/3/tv/1396/external_ids":
 			fmt.Fprint(w, `{"id":1396,"tvdb_id":81189}`)
 		case "/3/tv/5/external_ids":
@@ -45,13 +55,16 @@ func TestSeriesTVDBSearch(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	SetTMDB(tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"))
+	SetTMDB(
+		tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"),
+	)
 	t.Cleanup(func() { SetTMDB(nil) })
 
 	config.GetSettingsGeneral().TheMovieDBApiKey = "key"
 
 	res, source, err := SeriesTVDBSearch(context.Background(), "Breaking Bad", 2)
-	if err != nil || source != "TMDB" || len(res) != 1 || res[0].TVDbID != 81189 || res[0].ID != 1396 ||
+	if err != nil || source != "TMDB" || len(res) != 1 || res[0].TVDbID != 81189 ||
+		res[0].ID != 1396 ||
 		res[0].FirstAirDate.Year() != 2008 {
 		t.Fatalf("%s %+v %v", source, res, err)
 	}

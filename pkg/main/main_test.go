@@ -69,7 +69,7 @@ func Init(tb testing.TB) {
 
 	os.Mkdir("./temp", 0o777)
 	if !scanner.CheckFileExist(config.Configfile) {
-		config.ClearCfg()
+		config.ClearCfg("")
 		config.WriteCfg()
 	}
 	config.LoadCfgDB(false)
@@ -374,7 +374,8 @@ func TestGetTmdb(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if list == nil || list.Name != "Mock list" || len(list.Items) == 0 || list.Items[0].Title != "The Mock Heist" {
+		if list == nil || list.Name != "Mock list" || len(list.Items) == 0 ||
+			list.Items[0].Title != "The Mock Heist" {
 			t.Fatalf("unexpected TMDB list: %+v", list)
 		}
 	})
@@ -505,8 +506,8 @@ func TestGenIncQuery(t *testing.T) {
 		}
 		// args := make([]any, 0, len(cfgp.Lists)+2)
 		args := logger.PLArrAny.Get()
-		for idx := range cfgp.Lists {
-			args.Arr = append(args.Arr, &cfgp.Lists[idx].Name)
+		for listIndex := range cfgp.Lists {
+			args.Arr = append(args.Arr, &cfgp.Lists[listIndex].Name)
 		}
 
 		bld := logger.PlAddBuffer.Get()
@@ -620,8 +621,8 @@ func TestGenQuery(t *testing.T) {
 		return
 	}
 	args := make([]any, 0, len(cfgp.Lists)+2)
-	for i := range cfgp.Lists {
-		args = append(args, &cfgp.Lists[i].Name)
+	for listIndex := range cfgp.Lists {
+		args = append(args, &cfgp.Lists[listIndex].Name)
 	}
 	if scaninterval != 0 {
 		if scandatepre == 0 {
@@ -1122,14 +1123,14 @@ func joinCats(cats []int) string {
 	var b bytes.Buffer
 	defer b.Reset()
 	// b.Grow(30)
-	for idx := range cats {
-		if cats[idx] == 0 {
+	for categoryIndex := range cats {
+		if cats[categoryIndex] == 0 {
 			continue
 		}
 		if b.Len() >= 1 {
 			b.WriteString(",")
 		}
-		b.WriteString(strconv.Itoa(cats[idx]))
+		b.WriteString(strconv.Itoa(cats[categoryIndex]))
 	}
 	return b.String()
 }
@@ -1163,7 +1164,7 @@ func unidecode2(s string) string {
 	var ret strings.Builder
 	var laststr string
 	ret.Grow(len(s))
-	for i, r := range s {
+	for byteOffset, r := range s {
 		ss, ok := substituteRune[r]
 		if ok {
 			if ss == laststr {
@@ -1175,7 +1176,7 @@ func unidecode2(s string) string {
 		}
 		laststr = ""
 		if r < unicode.MaxASCII {
-			c := s[i]
+			c := s[byteOffset]
 			if 'A' <= c && c <= 'Z' {
 				c += 'a' - 'A'
 				ret.WriteByte(c)
@@ -1267,9 +1268,9 @@ func (s *UIntSet) Length() int {
 
 func (s *UIntSet) Remove(valchk uint32) {
 	newv := s.Values[:0]
-	for _, val := range s.Values {
-		if val != valchk {
-			newv = append(newv, val)
+	for valIndex := range s.Values {
+		if s.Values[valIndex] != valchk {
+			newv = append(newv, s.Values[valIndex])
 		}
 	}
 	s.Values = newv
@@ -1343,8 +1344,8 @@ func BenchmarkQuery11(b *testing.B) {
 	var cachetconst map[uint32]struct{}
 	for b.Loop() {
 		cachetconst = make(map[uint32]struct{}, 1200000)
-		for i := range 1000000 {
-			cachetconst[uint32(i)] = struct{}{}
+		for titleID := range 1000000 {
+			cachetconst[uint32(titleID)] = struct{}{}
 		}
 		// _, _ = cachetconst[uint32(999555)]
 	}
@@ -1355,8 +1356,8 @@ func BenchmarkQuery12(b *testing.B) {
 
 	for b.Loop() {
 		cachetconst := NewUintSetMaxSize(1200000)
-		for i := range 1000000 {
-			cachetconst.Add(uint32(i))
+		for titleID := range 1000000 {
+			cachetconst.Add(uint32(titleID))
 		}
 		_ = cachetconst.Contains(999555)
 	}
@@ -1404,8 +1405,8 @@ func BenchmarkAllowRange(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		for idx := range arr {
-			_ = idx
+		for rowIndex := range arr {
+			_ = rowIndex
 		}
 	}
 	PrintMemUsage()
@@ -1421,8 +1422,10 @@ func BenchmarkAllowRange2(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		for _, r := range arr {
-			_ = r
+		for rIndex := range arr {
+			r := &arr[rIndex]
+
+			_ = *r
 		}
 	}
 	PrintMemUsage()
@@ -1552,25 +1555,25 @@ func BenchmarkQuery6(b *testing.B) {
 		var d []database.Dbmovie
 		_, _ = parserimdb.Read() // skip header
 		records, _ := parserimdb.ReadAll()
-		for _, record := range records {
-			year, err := strconv.ParseInt(record[10], 0, 64)
+		for recordIndex := range records {
+			year, err := strconv.ParseInt(records[recordIndex][10], 0, 64)
 			if err != nil {
 				continue
 			}
-			votes, err := strconv.ParseInt(record[12], 0, 64)
+			votes, err := strconv.ParseInt(records[recordIndex][12], 0, 64)
 			if err != nil {
 				continue
 			}
-			voteavg, err := strconv.ParseFloat(record[8], 64)
+			voteavg, err := strconv.ParseFloat(records[recordIndex][8], 64)
 			if err != nil {
 				continue
 			}
 			d = append(
 				d,
 				database.Dbmovie{
-					ImdbID:      record[1],
-					Title:       record[5],
-					URL:         record[6],
+					ImdbID:      records[recordIndex][1],
+					Title:       records[recordIndex][5],
+					URL:         records[recordIndex][6],
 					VoteAverage: float32(voteavg),
 					Year:        uint16(year),
 					VoteCount:   int32(votes),
@@ -1779,8 +1782,8 @@ func Benchmark3old(b *testing.B) {
 				}
 			}
 		}
-		for idx := range unwantedRunes {
-			str = strings.ReplaceAll(str, string(unwantedRunes[idx]), "-")
+		for runeIndex := range unwantedRunes {
+			str = strings.ReplaceAll(str, string(unwantedRunes[runeIndex]), "-")
 		}
 		// clear(unwantedRunes)
 	}
@@ -1919,8 +1922,8 @@ func BenchmarkTestRange1(b *testing.B) {
 	database.RefreshCached(logger.CacheDBSeriesAlt, true)
 	for b.Loop() {
 		c := database.GetCachedTwoStringArr(logger.CacheDBSeriesAlt, true, true)
-		for idx := range c {
-			_ = c[idx]
+		for titleIndex := range c {
+			_ = c[titleIndex]
 		}
 	}
 	PrintMemUsage()
@@ -1932,8 +1935,11 @@ func BenchmarkTestRange2(b *testing.B) {
 	b.ReportAllocs()
 	database.RefreshCached(logger.CacheDBSeriesAlt, true)
 	for b.Loop() {
-		for _, d := range database.GetCachedTwoStringArr(logger.CacheDBSeriesAlt, true, true) {
-			_ = d
+		dList := database.GetCachedTwoStringArr(logger.CacheDBSeriesAlt, true, true)
+		for dIndex := range dList {
+			d := &dList[dIndex]
+
+			_ = *d
 		}
 	}
 	PrintMemUsage()
@@ -2042,8 +2048,8 @@ func BenchmarkJoinString6(b *testing.B) {
 
 func BenchmarkGrowRemove(b *testing.B) {
 	var str []string
-	for j := range 1000 {
-		str = append(str, strconv.Itoa(j))
+	for number := range 1000 {
+		str = append(str, strconv.Itoa(number))
 	}
 
 	for b.Loop() {
@@ -2126,8 +2132,8 @@ func BenchmarkPrio2(b *testing.B) {
 func BenchmarkMakeRemove2(b *testing.B) {
 	for b.Loop() {
 		str := make([]string, 0, 1000)
-		for j := range 1000 {
-			str = append(str, strconv.Itoa(j))
+		for number := range 1000 {
+			str = append(str, strconv.Itoa(number))
 		}
 		str2 := str[:0]
 		for x := range str {
@@ -2223,12 +2229,12 @@ func TestMusicAlbumDatabaseLookup(t *testing.T) {
 
 	// Test various NZB title formats against the database
 	// album.Str1 = artist name, album.Str2 = album title, album.Num = dbalbum_id
-	for i, album := range existingAlbums {
-		if i >= 20 { // Limit to first 20 albums for speed
+	for albumIndex, album := range existingAlbums {
+		if albumIndex >= 20 { // Limit to first 20 albums for speed
 			break
 		}
 
-		t.Run(fmt.Sprintf("Album_%d_%s", i, album.Str2), func(t *testing.T) {
+		t.Run(fmt.Sprintf("Album_%d_%s", albumIndex, album.Str2), func(t *testing.T) {
 			// Generate various NZB-style title formats
 			nzbFormats := []string{
 				// Standard format: "Artist - Album"
@@ -2275,10 +2281,10 @@ func TestMusicAlbumDatabaseLookup(t *testing.T) {
 				),
 			}
 
-			for _, nzbTitle := range nzbFormats {
+			for nzbTitleIndex := range nzbFormats {
 				m := &database.ParseInfo{
-					File:  nzbTitle,
-					Title: nzbTitle,
+					File:  nzbFormats[nzbTitleIndex],
+					Title: nzbFormats[nzbTitleIndex],
 				}
 
 				// Test the artist-first lookup
@@ -2286,15 +2292,15 @@ func TestMusicAlbumDatabaseLookup(t *testing.T) {
 
 				switch m.DbalbumID {
 				case 0:
-					t.Logf("FAILED to find: %s (expected DbalbumID: %d)", nzbTitle, album.Num)
+					t.Logf("FAILED to find: %s (expected DbalbumID: %d)", nzbFormats[nzbTitleIndex], album.Num)
 				case album.Num:
-					t.Logf("SUCCESS: Found album with title format: %s", nzbTitle)
+					t.Logf("SUCCESS: Found album with title format: %s", nzbFormats[nzbTitleIndex])
 				default:
 					t.Logf(
 						"PARTIAL: Found different album ID %d (expected %d) for: %s",
 						m.DbalbumID,
 						album.Num,
-						nzbTitle,
+						nzbFormats[nzbTitleIndex],
 					)
 				}
 			}
@@ -2473,12 +2479,12 @@ func TestAudiobookDatabaseLookup(t *testing.T) {
 
 	// Test various NZB title formats against the database
 	// book.Str1 = author name, book.Str2 = book title, book.Num = dbaudiobook_id
-	for i, book := range existingBooks {
-		if i >= 20 { // Limit to first 20 books for speed
+	for bookIndex, book := range existingBooks {
+		if bookIndex >= 20 { // Limit to first 20 books for speed
 			break
 		}
 
-		t.Run(fmt.Sprintf("Audiobook_%d_%s", i, book.Str2), func(t *testing.T) {
+		t.Run(fmt.Sprintf("Audiobook_%d_%s", bookIndex, book.Str2), func(t *testing.T) {
 			// Generate various NZB-style title formats
 			nzbFormats := []string{
 				// Standard format: "Author - Title"
@@ -2499,10 +2505,10 @@ func TestAudiobookDatabaseLookup(t *testing.T) {
 				book.Str1 + " - " + book.Str2 + " [Audiobook]",
 			}
 
-			for _, nzbTitle := range nzbFormats {
+			for nzbTitleIndex := range nzbFormats {
 				m := &database.ParseInfo{
-					File:  nzbTitle,
-					Title: nzbTitle,
+					File:  nzbFormats[nzbTitleIndex],
+					Title: nzbFormats[nzbTitleIndex],
 				}
 
 				// Test the author-first lookup
@@ -2510,15 +2516,15 @@ func TestAudiobookDatabaseLookup(t *testing.T) {
 
 				switch m.DbaudiobookID {
 				case 0:
-					t.Logf("FAILED to find: %s (expected DbaudiobookID: %d)", nzbTitle, book.Num)
+					t.Logf("FAILED to find: %s (expected DbaudiobookID: %d)", nzbFormats[nzbTitleIndex], book.Num)
 				case book.Num:
-					t.Logf("SUCCESS: Found audiobook with title format: %s", nzbTitle)
+					t.Logf("SUCCESS: Found audiobook with title format: %s", nzbFormats[nzbTitleIndex])
 				default:
 					t.Logf(
 						"PARTIAL: Found different audiobook ID %d (expected %d) for: %s",
 						m.DbaudiobookID,
 						book.Num,
-						nzbTitle,
+						nzbFormats[nzbTitleIndex],
 					)
 				}
 			}
@@ -2678,8 +2684,8 @@ func TestMusicGetDBIDsFull(t *testing.T) {
 	t.Logf("Testing %d albums", len(existingAlbums))
 
 	// album.Str1 = artist name, album.Str2 = album title, album.Num = dbalbum_id
-	for i, album := range existingAlbums {
-		if i >= 10 { // Limit to 10 for speed
+	for albumIndex, album := range existingAlbums {
+		if albumIndex >= 10 { // Limit to 10 for speed
 			break
 		}
 
@@ -2875,15 +2881,16 @@ func TestAudiobooksGetDBIDsFull(t *testing.T) {
 				// Simulate pattern removal (like cleanRawNZBTitle)
 				cleanPatterns := []string{"FLAC", "MP3", "AAC", "WEB", "CD", "OST"}
 				upperTitle := strings.ToUpper(cleanedTitle)
-				for _, pattern := range cleanPatterns {
-					for _, sep := range []string{" ", "-"} {
-						if idx := strings.LastIndex(upperTitle, sep+pattern); idx != -1 {
-							endIdx := idx + len(sep) + len(pattern)
+				for patternIndex := range cleanPatterns {
+					sepList := []string{" ", "-"}
+					for sepIndex := range sepList {
+						if idx := strings.LastIndex(upperTitle, sepList[sepIndex]+cleanPatterns[patternIndex]); idx != -1 {
+							endIdx := idx + len(sepList[sepIndex]) + len(cleanPatterns[patternIndex])
 							if endIdx == len(cleanedTitle) ||
 								(endIdx < len(cleanedTitle) && (cleanedTitle[endIdx] == ' ' || cleanedTitle[endIdx] == '-')) {
 								cleanedTitle = cleanedTitle[:idx]
 								upperTitle = strings.ToUpper(cleanedTitle)
-								t.Logf("Debug: Removed '%s' -> '%s'", pattern, cleanedTitle)
+								t.Logf("Debug: Removed '%s' -> '%s'", cleanPatterns[patternIndex], cleanedTitle)
 							}
 						}
 					}
@@ -3064,11 +3071,11 @@ func TestDebugDatabaseLookup(t *testing.T) {
 				 JOIN dbalbum_artists aa ON a.id = aa.dbalbum_id
 				 WHERE aa.dbartist_id = ?
 				 LIMIT 10`,
-				artistID,
+				&artistID,
 			)
 			t.Logf("Albums for artist ID %d:", artistID)
-			for _, title := range albumTitles {
-				t.Logf("  - Title='%s'", title)
+			for titleIndex := range albumTitles {
+				t.Logf("  - Title='%s'", albumTitles[titleIndex])
 			}
 		}
 	}
@@ -3084,7 +3091,7 @@ func TestDebugDatabaseLookup(t *testing.T) {
 			false,
 			"SELECT title FROM dbalbums WHERE id = ?",
 			&matchedTitle,
-			m.DbalbumID,
+			&m.DbalbumID,
 		)
 		t.Logf("Matched album title: '%s'", matchedTitle)
 	}
@@ -3109,7 +3116,9 @@ func TestDebugArtistLookup(t *testing.T) {
 	)
 
 	t.Logf("First 10 artists in database:")
-	for _, a := range artists {
+	for aIndex := range artists {
+		a := &artists[aIndex]
+
 		t.Logf(
 			"  ID=%d, Name='%s', SortName='%s', NameBytes=%v",
 			a.Num,
@@ -3180,7 +3189,9 @@ func TestDebugArtistLookup(t *testing.T) {
 		 WHERE aa.dbartist_id = 1
 		 LIMIT 20`,
 	)
-	for _, a := range albums {
+	for aIndex2 := range albums {
+		a := &albums[aIndex2]
+
 		t.Logf("  ID=%d, Title='%s', Slug='%s'", a.Num, a.Str1, a.Str2)
 	}
 
@@ -3237,10 +3248,12 @@ func TestDebugArtistLookup(t *testing.T) {
 			false,
 			10,
 			`SELECT listname as str1, '' as str2, id as num FROM albums WHERE dbalbum_id = ?`,
-			m.DbalbumID,
+			&m.DbalbumID,
 		)
 		t.Logf("All album entries for DbalbumID=%d:", m.DbalbumID)
-		for _, e := range albumEntries {
+		for eIndex := range albumEntries {
+			e := &albumEntries[eIndex]
+
 			t.Logf("  AlbumID=%d, ListName='%s'", e.Num, e.Str1)
 		}
 		if len(albumEntries) == 0 {
@@ -3295,12 +3308,12 @@ func TestMusicSearcherFlow(t *testing.T) {
 	t.Logf("Testing %d albums with full searcher flow", len(existingAlbums))
 
 	// album.Str1 = artist name, album.Str2 = album title, album.Num = dbalbum_id
-	for i, album := range existingAlbums {
-		if i >= 10 {
+	for albumIndex, album := range existingAlbums {
+		if albumIndex >= 10 {
 			break
 		}
 
-		t.Run(fmt.Sprintf("SearcherFlow_%d_%s", i, album.Str2), func(t *testing.T) {
+		t.Run(fmt.Sprintf("SearcherFlow_%d_%s", albumIndex, album.Str2), func(t *testing.T) {
 			// Generate various NZB-style title formats to test
 			nzbFormats := []string{
 				// Standard format: "Artist - Album"
@@ -3327,14 +3340,14 @@ func TestMusicSearcherFlow(t *testing.T) {
 				),
 			}
 
-			for _, nzbTitle := range nzbFormats {
+			for nzbTitleIndex := range nzbFormats {
 				// Create a fresh ParseInfo
 				m := database.PLParseInfo.Get()
 				defer m.Close()
 
 				// Step 1: Parse the file (exactly like searcher does)
 				parser_v2.ParseFileP(
-					nzbTitle,
+					nzbFormats[nzbTitleIndex],
 					false, // usepath
 					false, // usefolder
 					cfgp,
@@ -3353,7 +3366,7 @@ func TestMusicSearcherFlow(t *testing.T) {
 				err := music.Handler.GetDBIDsFull(m, cfgp, true, false)
 
 				if err != nil {
-					t.Logf("FAILED: GetDBIDsFull error for '%s': %v", nzbTitle, err)
+					t.Logf("FAILED: GetDBIDsFull error for '%s': %v", nzbFormats[nzbTitleIndex], err)
 					// Debug: check if DbalbumID was found
 					t.Logf(
 						"  Debug: DbalbumID=%d, AlbumID=%d, ListID=%d",
@@ -3367,13 +3380,15 @@ func TestMusicSearcherFlow(t *testing.T) {
 							false,
 							10,
 							"SELECT listname as str1, '' as str2, id as num FROM albums WHERE dbalbum_id = ?",
-							m.DbalbumID,
+							&m.DbalbumID,
 						)
 						t.Logf(
 							"  Debug: Album entries in 'albums' table for DbalbumID=%d:",
 							m.DbalbumID,
 						)
-						for _, e := range albumEntries {
+						for eIndex := range albumEntries {
+							e := &albumEntries[eIndex]
+
 							t.Logf("    AlbumID=%d, ListName='%s'", e.Num, e.Str1)
 						}
 						if len(albumEntries) == 0 {
@@ -3382,16 +3397,16 @@ func TestMusicSearcherFlow(t *testing.T) {
 						t.Logf("  Debug: Config list[0].Name='%s'", cfgp.Lists[0].Name)
 					}
 				} else if m.DbalbumID == album.Num {
-					t.Logf("SUCCESS: Found correct album (ID=%d) for '%s'", m.DbalbumID, nzbTitle)
+					t.Logf("SUCCESS: Found correct album (ID=%d) for '%s'", m.DbalbumID, nzbFormats[nzbTitleIndex])
 				} else if m.DbalbumID != 0 {
 					t.Logf(
 						"PARTIAL: Found album ID %d (expected %d) for '%s'",
 						m.DbalbumID,
 						album.Num,
-						nzbTitle,
+						nzbFormats[nzbTitleIndex],
 					)
 				} else {
-					t.Logf("FAILED: No album found for '%s'", nzbTitle)
+					t.Logf("FAILED: No album found for '%s'", nzbFormats[nzbTitleIndex])
 				}
 			}
 		})
@@ -3459,7 +3474,7 @@ func TestVARSSArtistsPath(t *testing.T) {
 					false,
 					10,
 					"SELECT listname as str1, '' as str2, id as num FROM albums WHERE dbalbum_id = ?",
-					m.DbalbumID,
+					&m.DbalbumID,
 				)
 				if len(entries) == 0 {
 					t.Logf(
@@ -3467,7 +3482,9 @@ func TestVARSSArtistsPath(t *testing.T) {
 						m.DbalbumID,
 					)
 				}
-				for _, e := range entries {
+				for eIndex := range entries {
+					e := &entries[eIndex]
+
 					t.Logf("  => albums.id=%d  listname=%q", e.Num, e.Str1)
 				}
 			default:
@@ -3525,7 +3542,9 @@ func TestBravoHits58MissingSearchPath(t *testing.T) {
 		return
 	}
 
-	for _, src := range bravoAlbums {
+	for srcIndex := range bravoAlbums {
+		src := &bravoAlbums[srcIndex]
+
 		sourceAlbumID := uint(src.Num)
 		wantedTitle := src.Str2
 		artistName := src.Str1

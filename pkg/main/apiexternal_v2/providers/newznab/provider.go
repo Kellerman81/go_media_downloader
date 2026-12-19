@@ -64,6 +64,11 @@ var ErrBroke = errors.New("broke")
 // ErrIndexerAPI wraps an error document returned by the indexer.
 var ErrIndexerAPI = errors.New("indexer returned error")
 
+// ErrUnsupportedQuery marks the newznab errors 201-203 (incorrect parameter,
+// no such function, function not available): the indexer works but can't
+// answer this kind of query, e.g. Jackett's limetorrents an IMDb search.
+var ErrUnsupportedQuery = errors.New("query not supported by the indexer")
+
 // indexerQuotaBlock matches the base client's block for a
 // "Request limit reached" HTTP 400 when no retry time is given.
 const indexerQuotaBlock = 3 * time.Hour
@@ -119,7 +124,7 @@ func NewProvider(cfg ProviderConfig) *Provider {
 	// Create separate client for download statistics tracking
 	// Downloads are rare (1-2 per thousands of searches) so they should be tracked separately
 	downloadClientConfig := base.ClientConfig{
-		Name:                    clientName + "_download",
+		Name:                    logger.JoinStrings(clientName, "_download"),
 		BaseURL:                 cfg.BaseURL,
 		Timeout:                 timeout,
 		AuthType:                base.AuthNone,
@@ -240,7 +245,7 @@ func CustomEndpoint(customURL, customAPI, apiKey string) string {
 		endpoint = customURL
 	}
 
-	if apiKey == "" || strings.Contains(endpoint, apiKeyParam+"=") {
+	if apiKey == "" || strings.Contains(endpoint, logger.JoinStrings(apiKeyParam, "=")) {
 		return endpoint
 	}
 
@@ -427,12 +432,12 @@ func (p *Provider) parseXMLResponse(
 
 				var code, description string
 
-				for idx := range t.Attr {
-					switch t.Attr[idx].Name.Local {
+				for attrIndex := range t.Attr {
+					switch t.Attr[attrIndex].Name.Local {
 					case "code":
-						code = t.Attr[idx].Value
+						code = t.Attr[attrIndex].Value
 					case "description":
-						description = t.Attr[idx].Value
+						description = t.Attr[attrIndex].Value
 					}
 				}
 
@@ -444,11 +449,11 @@ func (p *Provider) parseXMLResponse(
 					break
 				}
 
-				for idx := range t.Attr {
-					switch t.Attr[idx].Name.Local {
+				for attrIndex2 := range t.Attr {
+					switch t.Attr[attrIndex2].Name.Local {
 					case "url":
 						if currentNZB.DownloadURL == "" {
-							currentNZB.DownloadURL = t.Attr[idx].Value
+							currentNZB.DownloadURL = t.Attr[attrIndex2].Value
 						}
 
 					case "length":
@@ -457,7 +462,7 @@ func (p *Provider) parseXMLResponse(
 						}
 
 						size, err := strconv.ParseInt(
-							t.Attr[idx].Value,
+							t.Attr[attrIndex2].Value,
 							10,
 							64,
 						)
@@ -476,12 +481,12 @@ func (p *Provider) parseXMLResponse(
 				nameidx = -1
 
 				valueidx = -1
-				for idx := range t.Attr {
-					switch t.Attr[idx].Name.Local {
+				for attrIndex3 := range t.Attr {
+					switch t.Attr[attrIndex3].Name.Local {
 					case "name":
-						nameidx = idx
+						nameidx = attrIndex3
 					case "value":
-						valueidx = idx
+						valueidx = attrIndex3
 					}
 				}
 
@@ -686,65 +691,65 @@ func (p *Provider) convertJSON1Items(
 ) ([]apiexternal_v2.Nzbwithprio, error) {
 	results := make([]apiexternal_v2.Nzbwithprio, 0, len(items))
 
-	for i := range items {
+	for itemIndex := range items {
 		nzb := apiexternal_v2.Nzb{
-			ID:             items[i].GUID.Text,
-			Title:          items[i].Title,
+			ID:             items[itemIndex].GUID.Text,
+			Title:          items[itemIndex].Title,
 			SourceEndpoint: p.GetProviderName(),
-			Size:           items[i].Size,
+			Size:           items[itemIndex].Size,
 			IsTorrent:      p.isTorznab,
 		}
 
 		// Parse publish date
-		if items[i].PubDate != "" {
-			if t, err := time.Parse(time.RFC1123Z, items[i].PubDate); err == nil {
+		if items[itemIndex].PubDate != "" {
+			if t, err := time.Parse(time.RFC1123Z, items[itemIndex].PubDate); err == nil {
 				nzb.PubDate = t
-			} else if t, err := time.Parse(time.RFC1123, items[i].PubDate); err == nil {
+			} else if t, err := time.Parse(time.RFC1123, items[itemIndex].PubDate); err == nil {
 				nzb.PubDate = t
 			}
 		}
 
 		// Extract download URL from enclosure or link
-		if items[i].Enclosure.Attributes.URL != "" {
-			nzb.DownloadURL = items[i].Enclosure.Attributes.URL
+		if items[itemIndex].Enclosure.Attributes.URL != "" {
+			nzb.DownloadURL = items[itemIndex].Enclosure.Attributes.URL
 
 			// Parse size from enclosure if not in main item
-			if nzb.Size == 0 && items[i].Enclosure.Attributes.Length != "" {
+			if nzb.Size == 0 && items[itemIndex].Enclosure.Attributes.Length != "" {
 				if size, err := strconv.ParseInt(
-					items[i].Enclosure.Attributes.Length,
+					items[itemIndex].Enclosure.Attributes.Length,
 					10,
 					64,
 				); err == nil {
 					nzb.Size = size
 				}
 			}
-		} else if items[i].Link != "" {
-			nzb.DownloadURL = items[i].Link
+		} else if items[itemIndex].Link != "" {
+			nzb.DownloadURL = items[itemIndex].Link
 		}
 
 		// Process custom attributes to populate NZB fields
-		for j := range items[i].Attributes {
-			switch items[i].Attributes[j].Attribute.Name {
+		for attributeIndex := range items[itemIndex].Attributes {
+			switch items[itemIndex].Attributes[attributeIndex].Attribute.Name {
 			case "imdb", "imdbid":
-				nzb.IMDBID = normalizeImdbID(items[i].Attributes[j].Attribute.Value)
+				nzb.IMDBID = normalizeImdbID(items[itemIndex].Attributes[attributeIndex].Attribute.Value)
 			case "seeders":
-				if n, err := strconv.Atoi(items[i].Attributes[j].Attribute.Value); err == nil {
+				if n, err := strconv.Atoi(items[itemIndex].Attributes[attributeIndex].Attribute.Value); err == nil {
 					nzb.Seeders, nzb.SeedersKnown = n, true
 				}
 
 			case "tvdbid":
-				if id, err := strconv.Atoi(items[i].Attributes[j].Attribute.Value); err == nil {
+				if id, err := strconv.Atoi(items[itemIndex].Attributes[attributeIndex].Attribute.Value); err == nil {
 					nzb.TVDBID = id
 				}
 
 			case "season":
-				nzb.Season = items[i].Attributes[j].Attribute.Value
+				nzb.Season = items[itemIndex].Attributes[attributeIndex].Attribute.Value
 			case "episode":
-				nzb.Episode = items[i].Attributes[j].Attribute.Value
+				nzb.Episode = items[itemIndex].Attributes[attributeIndex].Attribute.Value
 			case "category":
 				nzb.Category = moreSpecificCategory(
 					nzb.Category,
-					items[i].Attributes[j].Attribute.Value,
+					items[itemIndex].Attributes[attributeIndex].Attribute.Value,
 				)
 			}
 		}
@@ -761,7 +766,7 @@ func (p *Provider) convertJSON1Items(
 
 		results = append(results, apiexternal_v2.Nzbwithprio{
 			NZB:         nzb,
-			WantedTitle: items[i].Title,
+			WantedTitle: items[itemIndex].Title,
 		})
 	}
 
@@ -775,52 +780,52 @@ func (p *Provider) convertJSON2Items(
 ) ([]apiexternal_v2.Nzbwithprio, error) {
 	results := make([]apiexternal_v2.Nzbwithprio, 0, len(items))
 
-	for i := range items {
+	for itemIndex := range items {
 		nzb := apiexternal_v2.Nzb{
-			ID:             items[i].GUID.Text,
-			Title:          items[i].Title,
+			ID:             items[itemIndex].GUID.Text,
+			Title:          items[itemIndex].Title,
 			SourceEndpoint: p.GetProviderName(),
-			Size:           items[i].Size,
+			Size:           items[itemIndex].Size,
 			IsTorrent:      p.isTorznab,
 		}
 
 		// Parse publish date
-		if items[i].PubDate != "" {
-			if t, err := time.Parse(time.RFC1123Z, items[i].PubDate); err == nil {
+		if items[itemIndex].PubDate != "" {
+			if t, err := time.Parse(time.RFC1123Z, items[itemIndex].PubDate); err == nil {
 				nzb.PubDate = t
-			} else if t, err := time.Parse(time.RFC1123, items[i].PubDate); err == nil {
+			} else if t, err := time.Parse(time.RFC1123, items[itemIndex].PubDate); err == nil {
 				nzb.PubDate = t
 			}
 		}
 
 		// Extract download URL from enclosure or link
-		if items[i].Enclosure.URL != "" {
-			nzb.DownloadURL = items[i].Enclosure.URL
+		if items[itemIndex].Enclosure.URL != "" {
+			nzb.DownloadURL = items[itemIndex].Enclosure.URL
 
 			// Parse size from enclosure if not in main item
-			if nzb.Size == 0 && items[i].Enclosure.Length != "" {
-				if size, err := strconv.ParseInt(items[i].Enclosure.Length, 10, 64); err == nil {
+			if nzb.Size == 0 && items[itemIndex].Enclosure.Length != "" {
+				if size, err := strconv.ParseInt(items[itemIndex].Enclosure.Length, 10, 64); err == nil {
 					nzb.Size = size
 				}
 			}
-		} else if items[i].Link != "" {
-			nzb.DownloadURL = items[i].Link
+		} else if items[itemIndex].Link != "" {
+			nzb.DownloadURL = items[itemIndex].Link
 		}
 
 		// Process custom attributes from both possible attribute fields to populate NZB fields
-		for j := range items[i].Attributes {
+		for attributeIndex := range items[itemIndex].Attributes {
 			p.processAttributeForNzb(
 				&nzb,
-				items[i].Attributes[j].Name,
-				items[i].Attributes[j].Value,
+				items[itemIndex].Attributes[attributeIndex].Name,
+				items[itemIndex].Attributes[attributeIndex].Value,
 			)
 		}
 
-		for j := range items[i].Attributes2 {
+		for attributeIndex2 := range items[itemIndex].Attributes2 {
 			p.processAttributeForNzb(
 				&nzb,
-				items[i].Attributes2[j].Name,
-				items[i].Attributes2[j].Value,
+				items[itemIndex].Attributes2[attributeIndex2].Name,
+				items[itemIndex].Attributes2[attributeIndex2].Value,
 			)
 		}
 
@@ -836,7 +841,7 @@ func (p *Provider) convertJSON2Items(
 
 		results = append(results, apiexternal_v2.Nzbwithprio{
 			NZB:         nzb,
-			WantedTitle: items[i].Title,
+			WantedTitle: items[itemIndex].Title,
 		})
 	}
 
@@ -922,8 +927,8 @@ func isDigits(s string) bool {
 		return false
 	}
 
-	for i := range len(s) {
-		if s[i] < '0' || s[i] > '9' {
+	for iteration := range len(s) {
+		if s[iteration] < '0' || s[iteration] > '9' {
 			return false
 		}
 	}
@@ -937,6 +942,10 @@ func isDigits(s string) bool {
 func (p *Provider) indexerError(code, description string) error {
 	if code == "500" || code == "501" || logger.ContainsI(description, "limit reached") {
 		p.MarkServerRateLimited(description, indexerQuotaBlock)
+	}
+
+	if code == "201" || code == "202" || code == "203" {
+		return fmt.Errorf("%w: %w: code %s: %s", ErrIndexerAPI, ErrUnsupportedQuery, code, description)
 	}
 
 	return fmt.Errorf("%w: code %s: %s", ErrIndexerAPI, code, description)
@@ -1018,8 +1027,8 @@ func convertCapabilities(caps *newznabCaps) *apiexternal_v2.IndexerCapabilities 
 	}
 
 	categories := make([]apiexternal_v2.IndexerCategory, len(caps.Categories))
-	for i, cat := range caps.Categories {
-		categories[i] = convertCategory(&cat)
+	for categoryIndex, cat := range caps.Categories {
+		categories[categoryIndex] = convertCategory(&cat)
 	}
 
 	return &apiexternal_v2.IndexerCapabilities{
@@ -1036,8 +1045,8 @@ func convertCapabilities(caps *newznabCaps) *apiexternal_v2.IndexerCapabilities 
 
 func convertCategory(cat *newznabCategory) apiexternal_v2.IndexerCategory {
 	subcats := make([]apiexternal_v2.IndexerCategory, len(cat.Subcategories))
-	for i, sub := range cat.Subcategories {
-		subcats[i] = convertCategory(&sub)
+	for subcategoryIndex, sub := range cat.Subcategories {
+		subcats[subcategoryIndex] = convertCategory(&sub)
 	}
 
 	return apiexternal_v2.IndexerCategory{
@@ -1055,9 +1064,9 @@ func flattenCategoryIDs(cats []apiexternal_v2.IndexerCategory) []string {
 	var collect func(c []apiexternal_v2.IndexerCategory)
 
 	collect = func(c []apiexternal_v2.IndexerCategory) {
-		for i := range c {
-			ids = append(ids, c[i].ID)
-			collect(c[i].Subcategories)
+		for elementIndex := range c {
+			ids = append(ids, c[elementIndex].ID)
+			collect(c[elementIndex].Subcategories)
 		}
 	}
 	collect(cats)
@@ -1115,7 +1124,7 @@ func scanOf(caps *newznabCaps) *CapsScan {
 		GrabMax: max(l.GrabMax, l.GrabMaxC), GrabCurrent: max(l.GrabCurrent, l.GrabCurC),
 	}
 
-	for _, s := range []struct {
+	items := []struct {
 		name string
 		s    newznabSearch
 	}{
@@ -1124,14 +1133,18 @@ func scanOf(caps *newznabCaps) *CapsScan {
 		{"movie-search", caps.Searching.MovieSearch},
 		{"audio-search", caps.Searching.AudioSearch},
 		{"book-search", caps.Searching.BookSearch},
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if s.s.Available == "" {
 			continue
 		}
 
 		var params []string
 
-		for _, p := range strings.Split(s.s.SupportedParams, ",") {
+		values := strings.Split(s.s.SupportedParams, ",")
+		for valueIndex := range values {
+			p := values[valueIndex]
 			if p = strings.TrimSpace(p); p != "" {
 				params = append(params, p)
 			}
@@ -1147,7 +1160,8 @@ func scanOf(caps *newznabCaps) *CapsScan {
 
 	cats = func(in []newznabCategory) []CapsCategory {
 		res := make([]CapsCategory, 0, len(in))
-		for _, c := range in {
+		for inIndex := range in {
+			c := in[inIndex]
 			res = append(res, CapsCategory{ID: c.ID, Name: c.Name, Subs: cats(c.Subcategories)})
 		}
 

@@ -34,7 +34,7 @@ func libFileButtons(k *libKind, fileID uint, label string) gomponents.Node {
 		html.A(
 			html.Class("btn btn-sm btn-outline-secondary py-0 me-1 lib-download"),
 			html.Title(t("Download")),
-			html.Href("/library/download/"+k.Type+"/"+id),
+			html.Href(logger.JoinStrings("/library/download/", k.Type, "/", id)),
 			gomponents.Attr("download"),
 			html.I(html.Class("fa-solid fa-download")),
 		),
@@ -44,7 +44,7 @@ func libFileButtons(k *libKind, fileID uint, label string) gomponents.Node {
 			html.Title(t("Report this file as wrong (quality, language, content)")),
 			gomponents.Attr(
 				"onclick",
-				"libReport("+jsString(k.Type)+", "+id+", "+jsString(label)+")",
+				logger.JoinStrings("libReport(", jsString(k.Type), ", ", id, ", ", jsString(label), ")"),
 			),
 			html.I(html.Class("fa-solid fa-flag")),
 		),
@@ -61,7 +61,7 @@ func libEntryDownload(k *libKind, entryID uint, files int) gomponents.Node {
 		html.Class("btn btn-sm btn-outline-secondary lib-download"),
 		html.Title(t("All files as one ZIP")),
 		html.Href(
-			"/library/download-entry/"+k.Type+"/"+strconv.FormatUint(uint64(entryID), 10),
+			logger.JoinStrings("/library/download-entry/", k.Type, "/", strconv.FormatUint(uint64(entryID), 10)),
 		),
 		gomponents.Attr(
 			"download",
@@ -81,7 +81,11 @@ func libFileOf(c *gin.Context, typ, idStr string) (*libKind, uint, string, bool)
 		return nil, 0, "", false
 	}
 
-	loc := database.Getdatarow[string](false, "SELECT location FROM "+k.Files+" WHERE id = ?", &id)
+	loc := database.Getdatarow[string](false, logger.JoinStrings(
+		"SELECT location FROM ",
+		k.Files,
+		" WHERE id = ?",
+	), &id)
 
 	return k, uint(id), loc, loc != ""
 }
@@ -106,7 +110,7 @@ func HandleLibraryDownload(c *gin.Context) {
 		return
 	}
 
-	if fileEntryDisables(k, uint64(id), groupDownload) {
+	if fileEntryDisables(k, new(uint64(id)), groupDownload) {
 		c.String(http.StatusForbidden, t("Downloads are switched off for this media group."))
 
 		return
@@ -118,7 +122,7 @@ func HandleLibraryDownload(c *gin.Context) {
 		return
 	}
 
-	done, ok := streamGuard(c, "download", k.Type+":"+strconv.FormatUint(uint64(id), 10))
+	done, ok := streamGuard(c, "download", logger.JoinStrings(k.Type, ":", strconv.FormatUint(uint64(id), 10)))
 	if !ok {
 		return
 	}
@@ -147,8 +151,14 @@ func HandleLibraryDownloadEntry(c *gin.Context) {
 	locs := database.GetrowsN[string](
 		false,
 		32,
-		"SELECT location FROM "+k.Files+" WHERE "+k.FilesFK+
-			" = ? AND location != '' ORDER BY "+libFileOrder[k.Type],
+		logger.JoinStrings(
+			"SELECT location FROM ",
+			k.Files,
+			" WHERE ",
+			k.FilesFK,
+			" = ? AND location != '' ORDER BY ",
+			libFileOrder[k.Type],
+		),
 		&id,
 	)
 	if len(locs) == 0 {
@@ -157,7 +167,7 @@ func HandleLibraryDownloadEntry(c *gin.Context) {
 		return
 	}
 
-	done, ok := streamGuard(c, "download", k.Type+"-all:"+c.Param("id"))
+	done, ok := streamGuard(c, "download", logger.JoinStrings(k.Type, "-all:", c.Param("id")))
 	if !ok {
 		return
 	}
@@ -167,12 +177,13 @@ func HandleLibraryDownloadEntry(c *gin.Context) {
 	base := filepath.Dir(locs[0])
 
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", attachment(filepath.Base(base)+".zip"))
+	c.Header("Content-Disposition", attachment(logger.JoinStrings(filepath.Base(base), ".zip")))
 	c.Status(http.StatusOK)
 
 	zw := zip.NewWriter(c.Writer)
 
-	for _, loc := range locs {
+	for locIndex := range locs {
+		loc := locs[locIndex]
 		name, err := filepath.Rel(base, loc)
 		if err != nil || strings.HasPrefix(name, "..") {
 			name = filepath.Base(loc)
@@ -270,8 +281,8 @@ func renderReports(csrf, alert string) gomponents.Node {
 	reports := database.GetMediaReports()
 	rows := make([]gomponents.Node, 0, len(reports))
 
-	for i := range reports {
-		r := &reports[i]
+	for reportIndex := range reports {
+		r := &reports[reportIndex]
 		id := strconv.FormatUint(uint64(r.ID), 10)
 
 		var loc string
@@ -279,7 +290,7 @@ func renderReports(csrf, alert string) gomponents.Node {
 		if k := libKindByType(r.Kind); k != nil {
 			loc = database.Getdatarow[string](
 				false,
-				"SELECT location FROM "+k.Files+" WHERE id = ?",
+				logger.JoinStrings("SELECT location FROM ", k.Files, " WHERE id = ?"),
 				&r.FileID,
 			)
 		}
@@ -287,11 +298,11 @@ func renderReports(csrf, alert string) gomponents.Node {
 		action := func(act, label, class, confirm string) gomponents.Node {
 			return html.Button(
 				html.Type("button"),
-				html.Class("btn btn-sm "+class+" me-1 mb-1"),
+				html.Class(logger.JoinStrings("btn btn-sm ", class, " me-1 mb-1")),
 				hx.Post(
 					"/admin/reports/resolve",
 				),
-				hx.Vals(`{"id": "`+id+`", "action": "`+act+`"}`),
+				hx.Vals(logger.JoinStrings(`{"id": "`, id, `", "action": "`, act, `"}`)),
 				hx.Headers(wizardCSRFHeader(csrf)),
 				hx.Target(
 					"#reportsContent",
@@ -316,7 +327,7 @@ func renderReports(csrf, alert string) gomponents.Node {
 				),
 			),
 			html.Td(
-				html.Div(playTitleLinkOf(libFileLink(libKindByType(r.Kind), r.FileID), r.Title)),
+				html.Div(playTitleLinkOf(libFileLink(libKindByType(r.Kind), &r.FileID), r.Title)),
 				html.Div(
 					html.Class("small text-muted font-monospace text-break"),
 					gomponents.Text(orDash(loc)),
@@ -395,8 +406,8 @@ func HandleReportResolve(c *gin.Context) {
 	action := c.PostForm("action")
 	if action == "dismiss" {
 		database.CloseMediaReport(&rid)
-		providers.NotifyUserMail(r.Username, providers.EventReport, "Report reviewed: "+r.Title,
-			"An admin checked "+r.Title+" you reported and kept the file.", "",
+		providers.NotifyUserMail(&r.Username, providers.EventReport, new(logger.JoinStrings("Report reviewed: ", r.Title)),
+			new(logger.JoinStrings("An admin checked ", r.Title, " you reported and kept the file.")), new(""),
 			"report_reviewed", map[string]any{"Item": r.Title})
 		reply(t("Report dismissed."), "success")
 
@@ -412,13 +423,13 @@ func HandleReportResolve(c *gin.Context) {
 
 	loc := database.Getdatarow[string](
 		false,
-		"SELECT location FROM "+k.Files+" WHERE id = ?",
+		logger.JoinStrings("SELECT location FROM ", k.Files, " WHERE id = ?"),
 		&r.FileID,
 	)
 	if loc != "" {
 		if _, err := scanner.RemoveFile(loc); err != nil {
 			logger.Logtype("error", 0).Err(err).Str("file", loc).Msg("Reports: delete file")
-			reply(t("The file could not be deleted: ")+err.Error(), "danger")
+			reply(logger.JoinStrings(t("The file could not be deleted: "), err.Error()), "danger")
 
 			return
 		}
@@ -429,7 +440,7 @@ func HandleReportResolve(c *gin.Context) {
 	}
 
 	database.DeleteRow(k.Files, "id = ?", &r.FileID)
-	database.CloseMediaReports(r.Kind, &r.FileID)
+	database.CloseMediaReports(&r.Kind, &r.FileID)
 
 	logger.Logtype("info", 0).
 		Str("type", k.Type).
@@ -437,24 +448,24 @@ func HandleReportResolve(c *gin.Context) {
 		Str("action", action).
 		Msg("Reports: file deleted")
 
-	told := r.Title + " you reported was removed."
+	told := logger.JoinStrings(r.Title, " you reported was removed.")
 	if action == "research" {
-		told = r.Title + " you reported was removed and is searched again."
+		told = logger.JoinStrings(r.Title, " you reported was removed and is searched again.")
 	}
 
 	providers.NotifyUserMail(
-		r.Username,
+		&r.Username,
 		providers.EventReport,
-		"Report handled: "+r.Title,
-		told,
-		"",
+		new(logger.JoinStrings("Report handled: ", r.Title)),
+		&told,
+		new(""),
 		"report_handled",
 		map[string]any{"Item": r.Title, "Searched": action == "research"},
 	)
 
-	msg := "Deleted " + filepath.Base(loc) + "."
+	msg := logger.JoinStrings("Deleted ", filepath.Base(loc), ".")
 	if action == "research" {
-		msg += " The entry is missing again and is searched by the next search runs (or use its Search button in the Library)."
+		msg = logger.JoinStrings(msg, " The entry is missing again and is searched by the next search runs (or use its Search button in the Library).")
 	}
 
 	reply(msg, "success")
@@ -464,7 +475,7 @@ func HandleReportResolve(c *gin.Context) {
 func libFileEntry(k *libKind, fileID *uint) (string, string) {
 	entryID := database.Getdatarow[uint64](
 		false,
-		"SELECT "+k.FilesFK+" FROM "+k.Files+" WHERE id = ?",
+		logger.JoinStrings("SELECT ", k.FilesFK, " FROM ", k.Files, " WHERE id = ?"),
 		fileID,
 	)
 	if it := loadLibraryItem(k, &entryID); it != nil {
@@ -484,8 +495,16 @@ func markFileMissing(k *libKind, fileID *uint) {
 		return
 	}
 
-	database.ExecN("UPDATE "+k.entryTable()+" SET missing = 1, quality_reached = 0 WHERE id = "+
-		"(SELECT "+k.FilesFK+" FROM "+k.Files+" WHERE id = ?)", fileID)
+	database.ExecN(logger.JoinStrings(
+		"UPDATE ",
+		k.entryTable(),
+		" SET missing = 1, quality_reached = 0 WHERE id = ",
+		"(SELECT ",
+		k.FilesFK,
+		" FROM ",
+		k.Files,
+		" WHERE id = ?)",
+	), fileID)
 }
 
 // reportsBadge is the number of open reports, when there are any.

@@ -207,9 +207,9 @@ func apiParseString(ctx *gin.Context) {
 	var cfgv string
 
 	if getcfg.Typ == logger.StrMovie {
-		cfgv = "movie_" + getcfg.Config
+		cfgv = logger.JoinStrings("movie_", getcfg.Config)
 	} else {
-		cfgv = "serie_" + getcfg.Config
+		cfgv = logger.JoinStrings("serie_", getcfg.Config)
 	}
 
 	cfgp := config.GetSettingsMedia(cfgv)
@@ -240,9 +240,9 @@ func apiParseFile(ctx *gin.Context) {
 	var cfgv string
 
 	if getcfg.Typ == logger.StrMovie {
-		cfgv = "movie_" + getcfg.Config
+		cfgv = logger.JoinStrings("movie_", getcfg.Config)
 	} else {
-		cfgv = "serie_" + getcfg.Config
+		cfgv = logger.JoinStrings("serie_", getcfg.Config)
 	}
 
 	cfgp := config.GetSettingsMedia(cfgv)
@@ -400,8 +400,8 @@ func apiDBBackup(ctx *gin.Context) {
 		worker.PauseWorkerPools(context.Background())
 	}
 
-	backupto := "./backup/data.db." + database.GetVersion() + "." + time.Now().
-		Format("20060102_150405")
+	backupto := logger.JoinStrings("./backup/data.db.", database.GetVersion(), ".", time.Now().
+		Format("20060102_150405"))
 	err := database.Backup(&backupto, config.GetSettingsGeneral().MaxDatabaseBackups)
 
 	// Workers must always be restarted, whether or not the backup itself
@@ -447,7 +447,7 @@ func apiDBCleanupOrphans(ctx *gin.Context) {
 		sendJSONError(
 			ctx,
 			http.StatusInternalServerError,
-			"orphan cleanup incomplete: "+err.Error(),
+			logger.JoinStrings("orphan cleanup incomplete: ", err.Error()),
 		)
 
 		return
@@ -479,12 +479,12 @@ func apiDBClear(ctx *gin.Context) {
 	// empty Table field, for anything not in its known-table switch) -
 	// otherwise any apikey holder could DELETE/VACUUM arbitrary tables.
 	if database.GetTableDefaults(tableName).Table == "" {
-		sendBadRequest(ctx, "Unknown table: "+tableName)
+		sendBadRequest(ctx, logger.JoinStrings("Unknown table: ", tableName))
 
 		return
 	}
 
-	err := database.ExecNErr("DELETE from " + tableName)
+	err := database.ExecNErr(logger.JoinStrings("DELETE from ", tableName))
 	if err == nil {
 		err = database.ExecNErr("VACUUM")
 	}
@@ -493,7 +493,7 @@ func apiDBClear(ctx *gin.Context) {
 }
 
 // @Summary      Delete one row of a table
-// @Description  Deletes the row with the given id from the given table. Related rows in other tables are not deleted (see /api/db/cleanuporphans).
+// @Description  Deletes the row with the given id from the given table. With SQLite, rows in other tables that reference it are deleted or unlinked as the schema declares; with MySQL they stay (see /api/db/cleanuporphans).
 // @Tags         database
 // @Param        name  path      string  true  "Database table to delete from, e.g. movies, dbmovies, series"
 // @Param        id    path      string  true  "Value of the id column of the row to delete"
@@ -517,12 +517,12 @@ func apiDBDelete(ctx *gin.Context) {
 	// See apiDBClear for why tableName must be checked against the
 	// allowlist before being concatenated into the query.
 	if database.GetTableDefaults(tableName).Table == "" {
-		sendBadRequest(ctx, "Unknown table: "+tableName)
+		sendBadRequest(ctx, logger.JoinStrings("Unknown table: ", tableName))
 
 		return
 	}
 
-	err := database.ExecNErr("DELETE FROM "+tableName+" WHERE id = ?", &id)
+	err := database.ExecNErr(logger.JoinStrings("DELETE FROM ", tableName, " WHERE id = ?"), &id)
 	handleDBError(ctx, err, StrOK)
 }
 
@@ -618,7 +618,7 @@ func apiQualityDelete(ctx *gin.Context) {
 	}
 
 	if _, err := database.DeleteRow("qualities", logger.FilterByID, &id); err != nil {
-		sendBadRequest(ctx, "Failed to delete quality: "+err.Error())
+		sendBadRequest(ctx, logger.JoinStrings("Failed to delete quality: ", err.Error()))
 
 		return
 	}
@@ -684,7 +684,7 @@ func apiQualityUpdate(ctx *gin.Context) {
 	}
 
 	if writeErr != nil {
-		sendBadRequest(ctx, "Failed to save quality: "+writeErr.Error())
+		sendBadRequest(ctx, logger.JoinStrings("Failed to save quality: ", writeErr.Error()))
 
 		return
 	}
@@ -721,7 +721,9 @@ func apiListQualityPriorities(ctx *gin.Context) {
 	}
 
 	returnprios := make([]parser.Prioarr, 0, 1000)
-	for _, prio := range parser.Getallprios() {
+	prios := parser.Getallprios()
+	for prioIndex := range prios {
+		prio := prios[prioIndex]
 		if prio.QualityGroup == name {
 			returnprios = append(returnprios, prio)
 		}
@@ -955,11 +957,11 @@ func apiStructure(ctx *gin.Context) {
 	var getconfig string
 
 	if strings.EqualFold(cfg.Grouptype, logger.StrMovie) {
-		getconfig = "movie_" + cfg.Configentry
+		getconfig = logger.JoinStrings("movie_", cfg.Configentry)
 	}
 
 	if strings.EqualFold(cfg.Grouptype, logger.StrSeries) {
-		getconfig = "serie_" + cfg.Configentry
+		getconfig = logger.JoinStrings("serie_", cfg.Configentry)
 	}
 
 	// defer media.Close()
@@ -991,14 +993,19 @@ func apiStructure(ctx *gin.Context) {
 
 	var cfgimport *config.MediaDataImportConfig
 
-	for _, imp := range cfgp.DataImport {
+	imps := cfgp.DataImport
+	for impIndex := range imps {
+		imp := imps[impIndex]
 		if strings.EqualFold(imp.TemplatePath, cfg.Sourcepathtemplate) {
 			cfgimport = &imp
 			break
 		}
 	}
 
-	checkruntime, deletewronglanguage := config.QualityChecks(cfg.Sourcepathtemplate, cfg.Targetpathtemplate)
+	checkruntime, deletewronglanguage := config.QualityChecks(
+		cfg.Sourcepathtemplate,
+		cfg.Targetpathtemplate,
+	)
 	if cfg.Disableruntimecheck {
 		checkruntime = false
 	}
@@ -1053,9 +1060,9 @@ func apiAlbumForceMatch(ctx *gin.Context) {
 	var getconfig string
 
 	if strings.EqualFold(cfg.Grouptype, "music") {
-		getconfig = "music_" + cfg.Configentry
+		getconfig = logger.JoinStrings("music_", cfg.Configentry)
 	} else if strings.EqualFold(cfg.Grouptype, "audiobook") {
-		getconfig = "audiobook_" + cfg.Configentry
+		getconfig = logger.JoinStrings("audiobook_", cfg.Configentry)
 	} else {
 		sendBadRequest(ctx, "grouptype must be music or audiobook")
 
@@ -1090,7 +1097,9 @@ func apiAlbumForceMatch(ctx *gin.Context) {
 
 	var cfgimport *config.MediaDataImportConfig
 
-	for _, imp := range cfgp.DataImport {
+	imps := cfgp.DataImport
+	for impIndex := range imps {
+		imp := imps[impIndex]
 		if strings.EqualFold(imp.TemplatePath, cfg.Sourcepathtemplate) {
 			cfgimport = &imp
 			break

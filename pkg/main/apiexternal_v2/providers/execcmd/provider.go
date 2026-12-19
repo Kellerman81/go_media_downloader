@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Timeout bounds one run of the program.
@@ -49,7 +50,7 @@ func (p *Provider) SendNotification(
 
 	cmd := exec.CommandContext(ctx, p.command, req.Title, req.Message)
 
-	cmd.Env = append(os.Environ(), "GMD_TITLE="+req.Title, "GMD_MESSAGE="+req.Message)
+	cmd.Env = append(os.Environ(), logger.JoinStrings("GMD_TITLE=", req.Title), logger.JoinStrings("GMD_MESSAGE=", req.Message))
 
 	var out bytes.Buffer
 

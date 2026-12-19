@@ -124,10 +124,10 @@ var (
 // AdditionalReason to nil and clearing the Episodes and Languages maps for each element.
 // This helps prepare the slice for reuse without reallocating memory.
 func clearNzbSlice(slice []apiexternal_v2.Nzbwithprio) {
-	for i := range slice {
-		slice[i].AdditionalReason = nil
-		clear(slice[i].Info.Episodes)
-		clear(slice[i].Info.Languages)
+	for sliceIndex := range slice {
+		slice[sliceIndex].AdditionalReason = nil
+		clear(slice[sliceIndex].Info.Episodes)
+		clear(slice[sliceIndex].Info.Languages)
 	}
 }
 
@@ -317,7 +317,7 @@ func (s *ConfigSearcher) MediaSearch(
 	// digital or disc release.
 	if downloadentries && cfgp.IsType == config.MediaTypeMovie && s.Quality != nil &&
 		s.Quality.WaitForHomeRelease {
-		if from, wait := homeReleaseWait(p.e.Dbid, s.Quality, time.Now()); wait {
+		if from, wait := homeReleaseWait(&p.e.Dbid, s.Quality, time.Now()); wait {
 			logger.Logtype("debug", 0).
 				Uint(logger.StrID, mediaid).
 				Str("from", from.Format("2006-01-02")).
@@ -468,8 +468,16 @@ func (s *ConfigSearcher) searchindexers(ctx context.Context, userss bool, p *sea
 	// queried first when the worker pool is saturated.
 	indexers := make([]*config.IndexersConfig, 0, len(s.Quality.IndexerCfg))
 
-	for _, indcfg := range s.Quality.IndexerCfg {
-		if indcfg == nil || !strings.EqualFold(indcfg.IndexerType, "newznab") {
+	scheduled := worker.IsScheduled(ctx)
+
+	indcfgs := s.Quality.IndexerCfg
+	for indcfgIndex := range indcfgs {
+		indcfg := indcfgs[indcfgIndex]
+		if indcfg == nil || !indcfg.Searchable(userss) {
+			continue
+		}
+
+		if indcfgIndex < len(s.Quality.Indexer) && !s.Quality.Indexer[indcfgIndex].UsedBy(scheduled) {
 			continue
 		}
 
@@ -500,7 +508,8 @@ func (s *ConfigSearcher) searchindexers(ctx context.Context, userss bool, p *sea
 
 	atomic.StoreInt32(&s.Done, 0)
 
-	for _, indcfg := range indexers {
+	for indexerIndex := range indexers {
+		indcfg := indexers[indexerIndex]
 		pl.Submit(func() {
 			defer logger.HandlePanic()
 
@@ -583,7 +592,8 @@ func (s *ConfigSearcher) searchnameid(
 	// HasSearchID checks if the entry has a valid search ID for the media type.
 	usequerysearch := p.titlesearch ||
 		!mediatype.SupportsIDSearch(s.Cfgp.IsType) ||
-		!mediatype.HasSearchID(s.Cfgp.IsType, &p.e)
+		!mediatype.HasSearchID(s.Cfgp.IsType, &p.e) ||
+		noIDSearch(indcfg, s.Cfgp.IsType)
 
 	// Collect this indexer's results in a goroutine-local slice so result-count
 	// decisions (title fallback, first-found short-circuit) are per-indexer and
@@ -607,8 +617,18 @@ func (s *ConfigSearcher) searchnameid(
 
 		err = s.performIDSearch(ctx, p, indcfg, cats, &local)
 
-		// Fall back to the titles when the ID search found nothing.
-		if title, alt := idSearchFallback(s.Quality, len(local.Arr)); title || alt {
+		if errors.Is(err, newznab.ErrUnsupportedQuery) {
+			// The indexer has no ID search: its titles are the only way in.
+			setNoIDSearch(indcfg, s.Cfgp.IsType)
+			logger.Logtype("info", 2).
+				Str(logger.StrIndexer, indcfg.Name).
+				Err(err).
+				Msg("Indexer has no ID search, searching by title from now on")
+
+			err = nil
+			usequerysearch = true
+		} else if title, alt := idSearchFallback(s.Quality, len(local.Arr)); title || alt {
+			// Fall back to the titles when the ID search found nothing.
 			logger.Logtype("debug", 2).
 				Str(logger.StrIndexer, indcfg.Name).
 				Str("search_type", s.searchActionType).
@@ -645,6 +665,24 @@ func (s *ConfigSearcher) searchnameid(
 	}
 
 	return err
+}
+
+// noIDSearchSeen holds the indexers (url + media type) that answered an ID
+// search with "not supported"; they are searched by title until a restart.
+var noIDSearchSeen sync.Map
+
+func noIDSearchKey(indcfg *config.IndexersConfig, isType uint) string {
+	return logger.JoinStrings(indcfg.URL, "|", strconv.FormatUint(uint64(isType), 10))
+}
+
+func noIDSearch(indcfg *config.IndexersConfig, isType uint) bool {
+	_, ok := noIDSearchSeen.Load(noIDSearchKey(indcfg, isType))
+
+	return ok
+}
+
+func setNoIDSearch(indcfg *config.IndexersConfig, isType uint) {
+	noIDSearchSeen.Store(noIDSearchKey(indcfg, isType), struct{}{})
 }
 
 // idSearchFallback: after an ID search with found results, whether to
@@ -705,9 +743,10 @@ func (s *ConfigSearcher) performTitleSearch(
 
 	// Absolute episode search (for shows with absolute numbering like anime or long-running series)
 	// Only search by absolute episode if it's filled and different from regular episode
-	if !altOnly && mediatype.SupportsAbsoluteEpisode(s.Cfgp.IsType) && p.e.Info.AbsoluteEpisode > 0 {
+	if !altOnly && mediatype.SupportsAbsoluteEpisode(s.Cfgp.IsType) &&
+		p.e.Info.AbsoluteEpisode > 0 {
 		// Build search string with absolute episode number (e.g., "Series Name E643")
-		absoluteSearch := p.e.WantedTitle + " E" + strconv.Itoa(p.e.Info.AbsoluteEpisode)
+		absoluteSearch := logger.JoinStrings(p.e.WantedTitle, " E", strconv.Itoa(p.e.Info.AbsoluteEpisode))
 		// A failed title search must not be masked by a later successful query.
 		if errsub := s.executeQuerySearch(
 			ctx,
@@ -738,8 +777,8 @@ func (s *ConfigSearcher) performTitleSearch(
 		// Cache wanted title for comparison
 		wantedTitle := p.e.WantedTitle
 
-		for i := range p.sourcealttitles {
-			altTitle := &p.sourcealttitles[i]
+		for sourcealttitleIndex := range p.sourcealttitles {
+			altTitle := &p.sourcealttitles[sourcealttitleIndex]
 			if altTitle.Str1 == "" || altTitle.Str1 == wantedTitle {
 				continue
 			}
@@ -799,12 +838,12 @@ func (s *ConfigSearcher) Download() {
 		func(e *apiexternal_v2.Nzbwithprio) *config.QualityConfig { return s.getentryquality(&e.Info) },
 	)
 
-	for idx := range s.Accepted {
-		if s.checkdownloaded(idx) {
+	for acceptedIndex := range s.Accepted {
+		if s.checkdownloaded(acceptedIndex) {
 			continue
 		}
 
-		entry := &s.Accepted[idx]
+		entry := &s.Accepted[acceptedIndex]
 
 		if acceptedMediaID(s.Cfgp.IsType, entry) == 0 {
 			logger.Logtype("warn", 0).
@@ -913,12 +952,12 @@ func (s *ConfigSearcher) Download() {
 // waits for its home release, and from when it searches: the earliest
 // digital or physical release less home_release_days_before, else the
 // theatrical release plus theatrical_to_home_days (without dates: no wait).
-func homeReleaseWait(dbmovieID uint, q *config.QualityConfig, now time.Time) (time.Time, bool) {
+func homeReleaseWait(dbmovieID *uint, q *config.QualityConfig, now time.Time) (time.Time, bool) {
 	var digital, physical, theatrical string
 
 	database.GetdatarowArgs(
 		"select coalesce(digital_release, ''), coalesce(physical_release, ''), coalesce(substr(release_date, 1, 10), '') from dbmovies where id = ?",
-		&dbmovieID,
+		dbmovieID,
 		&digital,
 		&physical,
 		&theatrical,
@@ -934,7 +973,9 @@ func homeReleaseFrom(
 	now time.Time,
 ) (time.Time, bool) {
 	home := ""
-	for _, d := range []string{digital, physical} {
+	items := []string{digital, physical}
+	for itemIndex := range items {
+		d := items[itemIndex]
 		if len(d) == 10 && (home == "" || d < home) {
 			home = d
 		}
@@ -1034,10 +1075,12 @@ func nzbContentsReason(contents newznab.NZBContents, blocked []string) string {
 		blocked = defaultBlockedReleaseFiles
 	}
 
-	for _, f := range contents.Files {
+	items := contents.Files
+	for itemIndex := range items {
+		f := items[itemIndex]
 		ext := strings.ToLower(filepath.Ext(f))
 		if ext != "" && logger.SlicesContainsI(blocked, ext) {
-			return "the NZB contains " + filepath.Base(f) + " (blocked_release_files)"
+			return logger.JoinStrings("the NZB contains ", filepath.Base(f), " (blocked_release_files)")
 		}
 	}
 
@@ -1061,9 +1104,9 @@ func (s *ConfigSearcher) waitForCutoff(
 
 	var first time.Time
 
-	for i := range s.Accepted {
-		pub := s.Accepted[i].NZB.PubDate
-		if pub.IsZero() || acceptedMediaID(s.Cfgp.IsType, &s.Accepted[i]) != mid {
+	for acceptedIndex := range s.Accepted {
+		pub := s.Accepted[acceptedIndex].NZB.PubDate
+		if pub.IsZero() || acceptedMediaID(s.Cfgp.IsType, &s.Accepted[acceptedIndex]) != mid {
 			continue
 		}
 
@@ -1100,11 +1143,11 @@ func preferProtocolFirst(
 	preferred := make([]bool, len(accepted))
 	found := false
 
-	for i := range accepted {
-		q := qualityOf(&accepted[i])
+	for acceptedIndex := range accepted {
+		q := qualityOf(&accepted[acceptedIndex])
 		if q != nil && q.PreferProtocol != "" &&
-			strings.EqualFold(q.PreferProtocol, releaseProtocol(&accepted[i])) {
-			preferred[i], found = true, true
+			strings.EqualFold(q.PreferProtocol, releaseProtocol(&accepted[acceptedIndex])) {
+			preferred[acceptedIndex], found = true, true
 		}
 	}
 
@@ -1114,10 +1157,11 @@ func preferProtocolFirst(
 
 	ordered := make([]apiexternal_v2.Nzbwithprio, 0, len(accepted))
 
-	for _, first := range []bool{true, false} {
-		for i := range accepted {
-			if preferred[i] == first {
-				ordered = append(ordered, accepted[i])
+	firstList := []bool{true, false}
+	for firstIndex := range firstList {
+		for acceptedIndex2 := range accepted {
+			if preferred[acceptedIndex2] == firstList[firstIndex] {
+				ordered = append(ordered, accepted[acceptedIndex2])
 			}
 		}
 	}
@@ -1141,10 +1185,10 @@ func (s *ConfigSearcher) waitForProtocol(
 
 	var first time.Time
 
-	for i := range s.Accepted {
-		pub := s.Accepted[i].NZB.PubDate
-		if pub.IsZero() || acceptedMediaID(s.Cfgp.IsType, &s.Accepted[i]) != mid ||
-			releaseProtocol(&s.Accepted[i]) != releaseProtocol(entry) {
+	for acceptedIndex := range s.Accepted {
+		pub := s.Accepted[acceptedIndex].NZB.PubDate
+		if pub.IsZero() || acceptedMediaID(s.Cfgp.IsType, &s.Accepted[acceptedIndex]) != mid ||
+			releaseProtocol(&s.Accepted[acceptedIndex]) != releaseProtocol(entry) {
 			continue
 		}
 
@@ -1662,7 +1706,7 @@ func recordIndexerFail(ctx context.Context, url *string, err error) {
 			err,
 			logger.ErrToWait,
 		) || errors.Is(err, logger.ErrDisabled) || isRateLimitError(err) ||
-		errors.Is(err, context.Canceled) {
+		errors.Is(err, context.Canceled) || errors.Is(err, newznab.ErrUnsupportedQuery) {
 		return
 	}
 
@@ -1680,11 +1724,11 @@ func (s *ConfigSearcher) findIndexerConfig(templateList string) int {
 	}
 
 	// Cache miss - do O(n) search and populate cache
-	for idx := range s.Quality.Indexer {
-		if s.Quality.Indexer[idx].TemplateIndexer == templateList ||
-			strings.EqualFold(s.Quality.Indexer[idx].TemplateIndexer, templateList) {
-			s.indexerConfigMap[templateList] = idx
-			return idx
+	for indexerIndex := range s.Quality.Indexer {
+		if s.Quality.Indexer[indexerIndex].TemplateIndexer == templateList ||
+			strings.EqualFold(s.Quality.Indexer[indexerIndex].TemplateIndexer, templateList) {
+			s.indexerConfigMap[templateList] = indexerIndex
+			return indexerIndex
 		}
 	}
 
@@ -1785,8 +1829,8 @@ func logsearcherror(msg string, id uint, isType uint, title string, err error) {
 func (s *ConfigSearcher) logDenialSummary() {
 	counts := make(map[string]int, 8)
 
-	for i := range s.Denied {
-		reason := s.Denied[i].Reason
+	for deniedIndex := range s.Denied {
+		reason := s.Denied[deniedIndex].Reason
 		if reason == "" {
 			reason = "other"
 		}
@@ -1972,8 +2016,8 @@ func searchArtistsOrAuthors(
 	// cfgp.ListsNames is pre-built in setupMediaConfig — reuse it directly.
 	// &cfgp.ListsNames[i] points into the stable config backing array (safe to hold across the query).
 	listnames := cfgp.ListsNames
-	for i := range listnames {
-		args.Arr = append(args.Arr, &listnames[i])
+	for listnameIndex := range listnames {
+		args.Arr = append(args.Arr, &listnames[listnameIndex])
 	}
 
 	// Debug: log listnames being searched
@@ -2058,12 +2102,12 @@ func searchArtistsOrAuthors(
 
 	var err error
 
-	for i := range rows {
+	for rowIndex := range rows {
 		if errctx := logger.CheckContextEnded(ctx); errctx != nil {
 			return errctx
 		}
 
-		if errsub := searchSingleArtistOrAuthor(ctx, cfgp, &rows[i], forMissing); errsub != nil {
+		if errsub := searchSingleArtistOrAuthor(ctx, cfgp, &rows[rowIndex], forMissing); errsub != nil {
 			err = errsub
 		}
 	}
@@ -2101,7 +2145,9 @@ func searchSingleArtistOrAuthor(
 	// Get first available quality config
 	var quality *config.QualityConfig
 
-	for _, lst := range cfgp.Lists {
+	lsts := cfgp.Lists
+	for lstIndex := range lsts {
+		lst := lsts[lstIndex]
 		if lst.CfgQuality != nil {
 			quality = lst.CfgQuality
 			break
@@ -2164,16 +2210,16 @@ func searchSingleArtistOrAuthor(
 			"SELECT DISTINCT series_name FROM dbaudiobooks JOIN dbaudiobook_authors ON dbaudiobooks.id = dbaudiobook_authors.dbaudiobook_id WHERE dbaudiobook_authors.dbauthor_id = ? AND dbaudiobooks.series_name != ''",
 			&row.Num,
 		)
-		for i := range seriesNames {
+		for seriesNameIndex := range seriesNames {
 			if logger.CheckContextEnded(ctx) != nil {
 				break
 			}
 
-			p.e.SearchFor = seriesNames[i]
+			p.e.SearchFor = seriesNames[seriesNameIndex]
 			s.searchindexers(ctx, false, p)
 			logger.Logtype("info", 3).
 				Str("author", row.Str).
-				Str("series", seriesNames[i]).
+				Str("series", seriesNames[seriesNameIndex]).
 				Msg("Searching by series name")
 		}
 	}
@@ -2186,16 +2232,16 @@ func searchSingleArtistOrAuthor(
 			"SELECT DISTINCT series_name FROM dbalbums JOIN dbalbum_artists ON dbalbums.id = dbalbum_artists.dbalbum_id WHERE dbalbum_artists.dbartist_id = ? AND dbalbums.series_name != ''",
 			&row.Num,
 		)
-		for i := range seriesNames {
+		for seriesNameIndex2 := range seriesNames {
 			if logger.CheckContextEnded(ctx) != nil {
 				break
 			}
 
-			p.e.SearchFor = seriesNames[i]
+			p.e.SearchFor = seriesNames[seriesNameIndex2]
 			s.searchindexers(ctx, false, p)
 			logger.Logtype("info", 3).
 				Str("artist", row.Str).
-				Str("series", seriesNames[i]).
+				Str("series", seriesNames[seriesNameIndex2]).
 				Msg("Searching by series name")
 		}
 	}
@@ -2250,15 +2296,15 @@ func calcPrioFromFiles(
 		oldf = append(oldf, loc(0))
 	}
 
-	for i := 1; i < n; i++ {
-		p := prio(i)
+	for iteration := 1; iteration < n; iteration++ {
+		p := prio(iteration)
 
 		if p > minPrio {
 			minPrio = p
 		}
 
 		if collectOldFiles && wantedprio > p {
-			oldf = append(oldf, loc(i))
+			oldf = append(oldf, loc(iteration))
 		}
 	}
 
@@ -2331,12 +2377,12 @@ func withPending(
 
 	prio = minPrio
 
-	for i := range pending {
+	for pendingIndex := range pending {
 		p := calculateFilePriority(&database.FilePrio{
-			ResolutionID: pending[i].ResolutionID,
-			QualityID:    pending[i].QualityID,
-			CodecID:      pending[i].CodecID,
-			AudioID:      pending[i].AudioID,
+			ResolutionID: pending[pendingIndex].ResolutionID,
+			QualityID:    pending[pendingIndex].QualityID,
+			CodecID:      pending[pendingIndex].CodecID,
+			AudioID:      pending[pendingIndex].AudioID,
 		}, qualcfg, false)
 		if p == 0 {
 			return minPrio, false

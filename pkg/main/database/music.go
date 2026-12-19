@@ -247,7 +247,7 @@ func (track *Dbtrack) GetDbtrackByIDP(id *uint) error {
 
 // GetDbtracksByAlbumID returns all tracks for a given album ID,
 // ordered by disc_number, track_number.
-func GetDbtracksByAlbumID(albumID uint) []Dbtrack {
+func GetDbtracksByAlbumID(albumID *uint) []Dbtrack {
 	return StructscanT[Dbtrack](
 		false,
 		Getdatarow[uint](false, "select count() from dbtracks where dbalbum_id = ?", albumID),
@@ -266,7 +266,7 @@ type DbtrackWithArtist struct {
 // GetDbtracksByAlbumIDWithArtist returns all tracks for an album enriched with
 // their primary artist name (position=1 in dbtrack_artists), ordered by disc
 // then track number. Artist is empty string when no artist row is found.
-func GetDbtracksByAlbumIDWithArtist(albumID uint) []DbtrackWithArtist {
+func GetDbtracksByAlbumIDWithArtist(albumID *uint) []DbtrackWithArtist {
 	return StructscanT[DbtrackWithArtist](
 		false,
 		Getdatarow[uint](false, "select count() from dbtracks where dbalbum_id = ?", albumID),
@@ -305,7 +305,7 @@ type AlbumSearchResult struct {
 // synthetic albums a fallback provider left in no list - and the list-less
 // one cannot take the folder's files.
 func preferListedAlbum(idExpr string) string {
-	return "ORDER BY EXISTS (SELECT 1 FROM albums l WHERE l.dbalbum_id = " + idExpr + ") DESC LIMIT 1"
+	return logger.JoinStrings("ORDER BY EXISTS (SELECT 1 FROM albums l WHERE l.dbalbum_id = ", idExpr, ") DESC LIMIT 1")
 }
 
 // FindAlbumByArtistTitle searches for an album by artist and title.
@@ -450,8 +450,11 @@ func FindAlbumByArtistTitle(artist, title *string) (*AlbumSearchResult, error) {
 
 	Scanrowsdyn(
 		false,
-		"SELECT id FROM dbalbums WHERE title = ? COLLATE NOCASE OR slug = NULLIF(?, '') "+preferListedAlbum(
-			"dbalbums.id",
+		logger.JoinStrings(
+			"SELECT id FROM dbalbums WHERE title = ? COLLATE NOCASE OR slug = NULLIF(?, '') ",
+			preferListedAlbum(
+				"dbalbums.id",
+			),
 		),
 		&result.ID,
 		title,
@@ -470,8 +473,11 @@ func FindAlbumByArtistTitle(artist, title *string) (*AlbumSearchResult, error) {
 	if strippedTitle != *title && strippedTitle != "" {
 		Scanrowsdyn(
 			false,
-			"SELECT id FROM dbalbums WHERE title = ? COLLATE NOCASE OR slug = NULLIF(?, '') "+preferListedAlbum(
-				"dbalbums.id",
+			logger.JoinStrings(
+				"SELECT id FROM dbalbums WHERE title = ? COLLATE NOCASE OR slug = NULLIF(?, '') ",
+				preferListedAlbum(
+					"dbalbums.id",
+				),
 			),
 			&result.ID,
 			&strippedTitle,
@@ -525,22 +531,24 @@ func FindAlbumsByArtistTitle(artist, title *string, maxResults int) ([]*AlbumSea
 	// costs two fill queries, so broad LIKE matches must not run unbounded.
 	addIDs := func(ids []uint) {
 	next:
-		for _, id := range ids {
+		for idIndex := range ids {
 			if len(results) >= maxResults {
 				return
 			}
 
-			if id == 0 {
+			if ids[idIndex] == 0 {
 				continue
 			}
 
-			for _, r := range results {
-				if r.ID == id {
+			items := results
+			for itemIndex := range items {
+				r := items[itemIndex]
+				if r.ID == ids[idIndex] {
 					continue next
 				}
 			}
 
-			results = append(results, fillAlbumResult(&AlbumSearchResult{ID: id}, ""))
+			results = append(results, fillAlbumResult(&AlbumSearchResult{ID: ids[idIndex]}, ""))
 		}
 	}
 
@@ -706,7 +714,7 @@ func FindAlbumsByArtistTitle(artist, title *string, maxResults int) ([]*AlbumSea
 
 		// Also try with stripped title for LIKE matches
 		if strippedTitle != "" && strippedTitle != *title && len(results) < maxResults {
-			likeStripped := strippedTitle + "%"
+			likeStripped := logger.JoinStrings(strippedTitle, "%")
 
 			ids = GetrowsN[uint](false, limit,
 				"SELECT id FROM dbalbums WHERE title LIKE ? ORDER BY length(title), id LIMIT ?",
@@ -881,8 +889,8 @@ func GetAlbumByRootpath(rootpath string) (*Album, error) {
 }
 
 // UpdateAlbumRootpath updates the rootpath for an album.
-func UpdateAlbumRootpath(albumID uint, rootpath string) error {
-	if albumID == 0 {
+func UpdateAlbumRootpath(albumID *uint, rootpath *string) error {
+	if *albumID == 0 {
 		return nil
 	}
 
@@ -921,12 +929,12 @@ func GetAlbumListEntryID(dbalbumID *uint, listname *string) uint {
 
 // FindAlbumByID returns the dbalbums row id as a search result, or nil when
 // it does not exist.
-func FindAlbumByID(id uint) *AlbumSearchResult {
-	if id == 0 || Getdatarow[uint](false, "SELECT count() FROM dbalbums WHERE id = ?", id) == 0 {
+func FindAlbumByID(id *uint) *AlbumSearchResult {
+	if *id == 0 || Getdatarow[uint](false, "SELECT count() FROM dbalbums WHERE id = ?", id) == 0 {
 		return nil
 	}
 
-	return fillAlbumResult(&AlbumSearchResult{ID: id}, "")
+	return fillAlbumResult(&AlbumSearchResult{ID: *id}, "")
 }
 
 // FindAlbumByMusicBrainzID searches for an album by its MusicBrainz release ID.

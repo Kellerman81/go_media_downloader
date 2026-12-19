@@ -47,16 +47,19 @@ func TestExportsPageAndConfig(t *testing.T) {
 	})
 
 	exports := config.GetSettingsExportAll()
-	if !strings.Contains(body, "updated successfully") || len(exports) != 1 || exports[0].SourceLists[0] != "EN List" ||
+	if !strings.Contains(body, "updated successfully") || len(exports) != 1 ||
+		exports[0].SourceLists[0] != "EN List" ||
 		!exports[0].Enabled ||
 		exports[0].TargetFile != file {
 		t.Fatalf("saved %+v: %s", exports, body)
 	}
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, year, imdb_id) values (1, 'Alien', 1979, 'tt0078748')",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}

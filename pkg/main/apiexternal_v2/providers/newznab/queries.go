@@ -146,9 +146,9 @@ func buildURL(
 		bld.WriteString("&dl=1")
 	}
 
-	for idx := range cfgqual.Indexer {
-		if strings.EqualFold(cfgqual.Indexer[idx].TemplateIndexer, row.Name) {
-			bld.WriteString(cfgqual.Indexer[idx].AdditionalQueryParams)
+	for indexerIndex := range cfgqual.Indexer {
+		if strings.EqualFold(cfgqual.Indexer[indexerIndex].TemplateIndexer, row.Name) {
+			bld.WriteString(cfgqual.Indexer[indexerIndex].AdditionalQueryParams)
 
 			break
 		}
@@ -179,12 +179,12 @@ func (p *Provider) process(
 
 	var firstid string
 
-	for idx := range result {
+	for resultIndex := range result {
 		if firstid == "" {
-			firstid = result[idx].NZB.ID
+			firstid = result[resultIndex].NZB.ID
 		}
 
-		results.Add(&result[idx])
+		results.Add(&result[resultIndex])
 	}
 
 	if errors.Is(err, ErrBroke) {

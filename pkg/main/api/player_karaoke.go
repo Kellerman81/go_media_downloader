@@ -65,6 +65,13 @@ var (
 	karaokeSem  = make(chan struct{}, 1) // one separation at a time
 )
 
+// karaokeAgedMark is the empty file left for an instrumental the
+// retention (cache_keep_days) removed: the precache job doesn't separate
+// that song again, only playing it in karaoke mode does.
+func karaokeAgedMark(stem string) string {
+	return logger.JoinStrings(strings.TrimSuffix(stem, ".audio"), ".aged")
+}
+
 func karaokeCacheDir() string {
 	return filepath.Join(filepath.Dir(filepath.Clean(coverCacheDir())), "karaoke")
 }
@@ -79,16 +86,16 @@ func karaokeStemPath(path string) string {
 
 	h := sha1.Sum(
 		[]byte(
-			path + "|" + strconv.FormatInt(
+			logger.JoinStrings(path, "|", strconv.FormatInt(
 				st.Size(),
 				10,
-			) + "|" + st.ModTime().
+			), "|", st.ModTime().
 				UTC().
-				Format(time.RFC3339Nano),
+				Format(time.RFC3339Nano)),
 		),
 	)
 
-	return filepath.Join(karaokeCacheDir(), hex.EncodeToString(h[:])+".audio")
+	return filepath.Join(karaokeCacheDir(), logger.JoinStrings(hex.EncodeToString(h[:]), ".audio"))
 }
 
 // karaokeStem is the separated instrumental of a file ("" while there is
@@ -98,9 +105,11 @@ func karaokeStem(path string, start bool) (string, string) {
 	if service != "" {
 		go func() { _ = separateKaraoke(context.Background(), service, path, stem) }()
 	}
+
 	if state == karaokeReady {
 		return stem, state
 	}
+
 	return "", state
 }
 
@@ -111,6 +120,7 @@ func planKaraokeStem(path string, start bool) (stem, state, service string) {
 	if stem == "" {
 		return "", karaokeOff, ""
 	}
+
 	if st, err := os.Stat(stem); err == nil && st.Size() > 0 {
 		return stem, karaokeReady, ""
 	}
@@ -128,6 +138,7 @@ func planKaraokeStem(path string, start bool) (stem, state, service string) {
 			if current.state == karaokeWorking || time.Since(current.at) < karaokeRetry {
 				return "", current.state, ""
 			}
+
 			if start && karaokeJobs.CompareAndSwap(stem, current, job) {
 				return stem, karaokeWorking, service
 			}
@@ -136,6 +147,7 @@ func planKaraokeStem(path string, start bool) (stem, state, service string) {
 				return stem, karaokeWorking, service
 			}
 		}
+
 		if !start {
 			return "", karaokeOff, ""
 		}
@@ -147,14 +159,17 @@ func separateKaraoke(parent context.Context, service, path, stem string) error {
 	case karaokeSem <- struct{}{}:
 	case <-parent.Done():
 		karaokeJobs.Delete(stem)
+
 		return parent.Err()
 	}
+
 	defer func() { <-karaokeSem }()
 
 	// Playback may have finished the work between the first disk check and
 	// this reservation.
 	if st, err := os.Stat(stem); err == nil && st.Size() > 0 {
 		karaokeJobs.Delete(stem)
+
 		return nil
 	}
 
@@ -168,6 +183,16 @@ func separateKaraoke(parent context.Context, service, path, stem string) error {
 	} else {
 		karaokeJobs.Delete(stem)
 	}
+
+	if err == nil {
+		_ = os.Remove(karaokeAgedMark(stem))
+
+		// An instrumental is as big as the song: with a retention the old
+		// ones go as new ones come, not only in the daily cache cleanup.
+		var res cacheCleanupResult
+		cleanupAgedFolder(parent, &res, time.Now(), "karaoke")
+	}
+
 	return err
 }
 
@@ -236,8 +261,8 @@ func parseLRC(s string) []playCue {
 		}
 
 		text, words := lrcWords(line)
-		for _, t := range times {
-			out = append(out, playCue{Start: t, Text: text, W: words})
+		for tIndex := range times {
+			out = append(out, playCue{Start: times[tIndex], Text: text, W: words})
 		}
 	}
 
@@ -252,11 +277,11 @@ func parseLRC(s string) []playCue {
 		return 0
 	})
 
-	for i := range out {
-		if i+1 < len(out) {
-			out[i].End = out[i+1].Start
+	for outIndex := range out {
+		if outIndex+1 < len(out) {
+			out[outIndex].End = out[outIndex+1].Start
 		} else {
-			out[i].End = out[i].Start + 5
+			out[outIndex].End = out[outIndex].Start + 5
 		}
 	}
 
@@ -301,10 +326,11 @@ func lrcWords(line string) (string, []float64) {
 			chunk = rest[:m[0]]
 		}
 
-		for i, w := range strings.Fields(chunk) {
-			words = append(words, w)
+		wList := strings.Fields(chunk)
+		for fieldIndex := range wList {
+			words = append(words, wList[fieldIndex])
 
-			if i == 0 {
+			if fieldIndex == 0 {
 				times = append(times, next)
 			} else {
 				times = append(times, -1)
@@ -325,7 +351,7 @@ func lrcWords(line string) (string, []float64) {
 		rest = rest[m[1]:]
 	}
 
-	return strings.Join(words, " "), times
+	return logger.JoinStringsSep(words, " "), times
 }
 
 // whisperLine is a Whisper segment as a karaoke line with its words'
@@ -336,8 +362,10 @@ func whisperLine(s whisper.Segment, text string) playCue {
 	words := strings.Fields(text)
 	if len(s.Words) == len(words) {
 		cue.W = make([]float64, len(words))
-		for i, w := range s.Words {
-			cue.W[i] = w.Start
+		for wordIndex := range s.Words {
+			w := &s.Words[wordIndex]
+
+			cue.W[wordIndex] = w.Start
 		}
 	}
 
@@ -349,8 +377,8 @@ func whisperLine(s whisper.Segment, text string) playCue {
 // line by their length; a line is sung at most about three words a
 // second, so a pause before the next line doesn't stretch it.
 func fillWordTimes(lines []playCue) {
-	for i := range lines {
-		l := &lines[i]
+	for lineIndex := range lines {
+		l := &lines[lineIndex]
 
 		words := strings.Fields(l.Text)
 		if len(words) == 0 {
@@ -360,20 +388,20 @@ func fillWordTimes(lines []playCue) {
 
 		if len(l.W) != len(words) {
 			l.W = make([]float64, len(words))
-			for k := range l.W {
-				l.W[k] = -1
+			for elementIndex := range l.W {
+				l.W[elementIndex] = -1
 			}
 		}
 
 		weights := make([]float64, len(words))
 		chars := 0
 
-		for k, w := range words {
-			n := utf8.RuneCountInString(w)
+		for wordIndex := range words {
+			n := utf8.RuneCountInString(words[wordIndex])
 
 			chars += n
 
-			weights[k] = float64(n) + 2
+			weights[wordIndex] = float64(n) + 2
 		}
 
 		end := min(l.End, l.Start+0.35*float64(len(words))+0.05*float64(chars)+0.3)
@@ -399,15 +427,15 @@ func fillWordTimes(lines []playCue) {
 			}
 
 			total := 0.0
-			for k := a; k < b; k++ {
-				total += weights[k]
+			for iteration := a; iteration < b; iteration++ {
+				total += weights[iteration]
 			}
 
 			acc := 0.0
-			for k := a + 1; k < b; k++ {
-				acc += weights[k-1]
+			for iteration2 := a + 1; iteration2 < b; iteration2++ {
+				acc += weights[iteration2-1]
 
-				l.W[k] = l.W[a] + (stop-l.W[a])*acc/total
+				l.W[iteration2] = l.W[a] + (stop-l.W[a])*acc/total
 			}
 
 			a = b
@@ -447,7 +475,7 @@ func loadLyrics(
 ) karaokeLyrics {
 	key := path
 	if !whisper {
-		key += "\x00quick"
+		key = logger.JoinStrings(key, "\x00quick")
 	}
 
 	if v, ok := karaokeLyricsCache.Load(key); ok && time.Now().Before(v.(karaokeLyrics).until) {
@@ -480,7 +508,7 @@ func findKaraokeLyrics(
 	useWhisper bool,
 ) karaokeLyrics {
 	if b, err := os.ReadFile(
-		strings.TrimSuffix(path, filepath.Ext(path)) + ".lrc",
+		logger.JoinStrings(strings.TrimSuffix(path, filepath.Ext(path)), ".lrc"),
 	); err == nil &&
 		hasLRCTimes(string(b)) {
 		return karaokeLyrics{Lines: parseLRC(string(b)), Synced: true, Source: "lrc"}
@@ -517,7 +545,8 @@ func findKaraokeLyrics(
 
 				var lines []playCue
 
-				for _, s := range segs {
+				for segIndex := range segs {
+					s := segs[segIndex]
 					if text := strings.TrimSpace(s.Text); text != "" {
 						lines = append(lines, whisperLine(s, text))
 					}
@@ -594,7 +623,7 @@ func HandlePlayerKaraoke(c *gin.Context) {
 	if c.Query("prefetch") == "1" {
 		karaokePrefetch(
 			path,
-			playMetaOf(c.Param("kind"), c.Param("id"), path, requestLanguage(c), p),
+			playMetaOf(c.Param("kind"), new(c.Param("id")), path, requestLanguage(c), p),
 			p.Duration,
 		)
 		c.Status(http.StatusAccepted)
@@ -605,7 +634,7 @@ func HandlePlayerKaraoke(c *gin.Context) {
 	// Lyrics alone (the Lyrics button): the song keeps its vocals, so no
 	// separation; Whisper only when asked (it takes minutes).
 	if c.Query("lyrics") == "1" {
-		m := playMetaOf(c.Param("kind"), c.Param("id"), path, requestLanguage(c), p)
+		m := playMetaOf(c.Param("kind"), new(c.Param("id")), path, requestLanguage(c), p)
 		l := loadLyrics(c.Request.Context(), path, m, p.Duration, c.Query("whisper") == "1")
 
 		c.JSON(http.StatusOK, gin.H{
@@ -627,7 +656,7 @@ func HandlePlayerKaraoke(c *gin.Context) {
 		return
 	}
 
-	m := playMetaOf(c.Param("kind"), c.Param("id"), path, requestLanguage(c), p)
+	m := playMetaOf(c.Param("kind"), new(c.Param("id")), path, requestLanguage(c), p)
 	l := loadKaraokeLyrics(c.Request.Context(), path, m, p.Duration)
 
 	out["lines"], out["synced"], out["source"] = l.Lines, l.Synced, l.Source
@@ -658,9 +687,9 @@ func karaokeVideoArgs(
 		return nil, false, err
 	}
 
-	graph, audio := "[1:v]ass="+ffFilterPath(ass)+"[v]", "0:a:0"
+	graph, audio := logger.JoinStrings("[1:v]ass=", ffFilterPath(ass), "[v]"), "0:a:0"
 	if af != "" {
-		graph += ";[0:a:0]" + af + "[a]"
+		graph = logger.JoinStrings(graph, ";[0:a:0]", af, "[a]")
 
 		audio = "[a]"
 	}
@@ -690,7 +719,7 @@ func karaokeVideoArgs(
 		"-c:a",
 		"aac",
 		"-b:a",
-		strconv.Itoa(min(max(kbps, 128), 320))+"k",
+		logger.JoinStrings(strconv.Itoa(min(max(kbps, 128), 320)), "k"),
 		"-ar",
 		"44100",
 		"-ac",
@@ -735,22 +764,24 @@ func karaokeASSFile(path string, start float64) (string, error) {
 	)
 	b.WriteString("[Events]\nFormat: Layer, Start, End, Style, Text\n")
 
-	for i, l := range lines {
+	for lineIndex := range lines {
+		l := &lines[lineIndex]
+
 		if l.End-start <= 0 {
 			continue
 		}
 
 		fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Sing,{\\pos(640,330)}%s\n",
-			assTime(l.Start-start), assTime(l.End-start), karaokeASSWords(l))
+			assTime(l.Start-start), assTime(l.End-start), karaokeASSWords(*l))
 
-		if i+1 < len(lines) {
+		if lineIndex+1 < len(lines) {
 			fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Next,{\\pos(640,450)}%s\n",
-				assTime(l.Start-start), assTime(l.End-start), assText(lines[i+1].Text))
+				assTime(l.Start-start), assTime(l.End-start), assText(lines[lineIndex+1].Text))
 		}
 	}
 
 	sum := sha1.Sum(fmt.Appendf(nil, "karaoke|%s|%.3f|%d", path, start, len(lines)))
-	out := filepath.Join(subCacheDir(), "karaoke-"+hex.EncodeToString(sum[:10])+".ass")
+	out := filepath.Join(subCacheDir(), logger.JoinStrings("karaoke-", hex.EncodeToString(sum[:10]), ".ass"))
 
 	if err := os.MkdirAll(subCacheDir(), 0o755); err != nil {
 		return "", err
@@ -776,17 +807,17 @@ func karaokeASSWords(l playCue) string {
 		fmt.Fprintf(&b, "{\\k%d}", lead)
 	}
 
-	for j, w := range words {
+	for wordIndex := range words {
 		end := l.End
-		if j+1 < len(words) {
-			end = l.W[j+1]
+		if wordIndex+1 < len(words) {
+			end = l.W[wordIndex+1]
 		}
 
-		if j > 0 {
+		if wordIndex > 0 {
 			b.WriteString(" ")
 		}
 
-		fmt.Fprintf(&b, "{\\kf%d}%s", cs(end-l.W[j]), assText(w))
+		fmt.Fprintf(&b, "{\\kf%d}%s", cs(end-l.W[wordIndex]), assText(words[wordIndex]))
 	}
 
 	return b.String()

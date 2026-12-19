@@ -2,7 +2,7 @@ package api
 
 import (
 	"fmt"
-	"strings"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -18,7 +18,7 @@ func TestStatsGridRows(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into movies (listname, missing, quality_reached) values ('EN', 1, 0), ('EN', 0, 1), ('EN', 0, 0)",
 		"insert into series (id, listname) values (1, 'X')",
 		"insert into serie_episodes (serie_id, missing, quality_reached) values (1, 1, 0), (1, 0, 0)",
@@ -28,14 +28,18 @@ func TestStatsGridRows(t *testing.T) {
 		"insert into comics (listname, missing, quality_reached) values ('C', 1, 0)",
 		"insert into games (media_group, system, location, title) values ('Games', 'nes', '/a.nes', 'A'), ('Games', 'nes', '/b.nes', 'B')",
 		"insert into game_wanted (media_group, system, igdb_id, title, status) values ('Games', 'nes', 1, 'C', 'wanted'), ('Games', 'nes', 2, 'D', 'done')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
 
 	var got []string
-	for _, r := range statsGridRows() {
+	values := statsGridRows()
+	for valueIndex := range values {
+		r := values[valueIndex]
 		got = append(
 			got,
 			fmt.Sprintf(
@@ -51,7 +55,7 @@ func TestStatsGridRows(t *testing.T) {
 	}
 
 	want := "Movies EN 3/1/1/1|Episodes X 2/1/0/1|Music Music 1/0/1/0|Audiobooks AB 1/1/0/0|Books B 1/0/0/1|Comics C 1/1/0/0|Games Games 2/1/-1/-1"
-	if strings.Join(got, "|") != want {
-		t.Errorf("rows:\n%s\nwant:\n%s", strings.Join(got, "|"), want)
+	if logger.JoinStringsSep(got, "|") != want {
+		t.Errorf("rows:\n%s\nwant:\n%s", logger.JoinStringsSep(got, "|"), want)
 	}
 }

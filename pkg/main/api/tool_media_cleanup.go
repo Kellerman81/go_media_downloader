@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -19,7 +20,7 @@ import (
 // HandleMediaCleanup handles media cleanup requests.
 func HandleMediaCleanup(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -121,7 +122,7 @@ func HandleMediaCleanup(c *gin.Context) {
 		html.Tr(html.Td(gomponents.Text("Media Types:")), html.Td(gomponents.Text(mediaTypes))),
 		html.Tr(
 			html.Td(gomponents.Text("Min File Size:")),
-			html.Td(gomponents.Text(minFileSizeStr+" MB")),
+			html.Td(gomponents.Text(logger.JoinStrings(minFileSizeStr, " MB"))),
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Mode:")),
@@ -201,7 +202,7 @@ func HandleMediaCleanup(c *gin.Context) {
 					return "none"
 				}
 
-				return strings.Join(scanPaths, ", ")
+				return logger.JoinStringsSep(scanPaths, ", ")
 			}())),
 		),
 	)
@@ -211,7 +212,7 @@ func HandleMediaCleanup(c *gin.Context) {
 			html.Td(gomponents.Text("Paths Skipped:")),
 			html.Td(
 				gomponents.Text(
-					strings.Join(rejectedPaths, ", ")+" (not inside a configured media path)",
+					logger.JoinStrings(logger.JoinStringsSep(rejectedPaths, ", "), " (not inside a configured media path)"),
 				),
 			),
 		))
@@ -239,7 +240,7 @@ func HandleMediaCleanup(c *gin.Context) {
 		html.Class(alertClass),
 		html.Div(
 			html.Class("card-header border-0"),
-			html.Style("background: var(--bs-"+func() string {
+			html.Style(logger.JoinStrings("background: var(--bs-", func() string {
 				if totalIssues > 10 {
 					return "danger"
 				} else if totalIssues > 5 {
@@ -247,10 +248,10 @@ func HandleMediaCleanup(c *gin.Context) {
 				}
 
 				return "success"
-			}()+"-bg-subtle);"),
+			}(), "-bg-subtle);")),
 			html.Div(
 				html.Class("d-flex align-items-center"),
-				html.Span(html.Class("badge "+func() string {
+				html.Span(html.Class(logger.JoinStrings("badge ", func() string {
 					if totalIssues > 10 {
 						return "bg-danger"
 					} else if totalIssues > 5 {
@@ -258,8 +259,8 @@ func HandleMediaCleanup(c *gin.Context) {
 					}
 
 					return "bg-success"
-				}()+" me-3"), html.I(html.Class("fas fa-broom me-1")), gomponents.Text("Cleanup")),
-				html.H5(html.Class("card-title mb-0 "+func() string {
+				}(), " me-3")), html.I(html.Class("fas fa-broom me-1")), gomponents.Text("Cleanup")),
+				html.H5(html.Class(logger.JoinStrings("card-title mb-0 ", func() string {
 					if totalIssues > 10 {
 						return "text-danger"
 					} else if totalIssues > 5 {
@@ -267,7 +268,7 @@ func HandleMediaCleanup(c *gin.Context) {
 					}
 
 					return "text-success"
-				}()+" fw-bold"), gomponents.Text(message)),
+				}(), " fw-bold")), gomponents.Text(message)),
 			),
 		),
 		html.Div(
@@ -313,9 +314,12 @@ func cleanupGroups(mediaType string) [][]config.MediaTypeConfig {
 func cleanupRoots(mediaType string) []string {
 	var roots []string
 
-	for _, group := range cleanupGroups(mediaType) {
-		for i := range group {
-			for _, pathCfg := range group[i].Data {
+	groupList := cleanupGroups(mediaType)
+	for groupIndex2 := range groupList {
+		for groupIndex := range groupList[groupIndex2] {
+			pathCfgs := groupList[groupIndex2][groupIndex].Data
+			for pathCfgIndex := range pathCfgs {
+				pathCfg := pathCfgs[pathCfgIndex]
 				if pathCfg.CfgPath != nil && pathCfg.CfgPath.Path != "" {
 					roots = append(roots, filepath.Clean(pathCfg.CfgPath.Path))
 				}
@@ -330,8 +334,8 @@ func cleanupRoots(mediaType string) []string {
 // lies inside another one in the list, so a directory tree is walked once.
 func collapseNestedPaths(paths []string) []string {
 	sorted := slices.Clone(paths)
-	for i := range sorted {
-		sorted[i] = filepath.Clean(sorted[i])
+	for sortedIndex2 := range sorted {
+		sorted[sortedIndex2] = filepath.Clean(sorted[sortedIndex2])
 	}
 
 	slices.Sort(sorted)
@@ -339,7 +343,8 @@ func collapseNestedPaths(paths []string) []string {
 	sorted = slices.Compact(sorted)
 
 	out := make([]string, 0, len(sorted))
-	for _, p := range sorted {
+	for sortedIndex := range sorted {
+		p := sorted[sortedIndex]
 		if !pathWithinAny(p, out) {
 			out = append(out, p)
 		}
@@ -365,7 +370,9 @@ func cleanupScanPaths(input, mediaType string) (scan, rejected []string) {
 
 	seen := make(map[string]bool)
 
-	for _, line := range strings.Split(input, "\n") {
+	lines := strings.Split(input, "\n")
+	for lineIndex := range lines {
+		line := lines[lineIndex]
 		p := strings.TrimSpace(line)
 		if p == "" {
 			continue
@@ -390,7 +397,8 @@ func cleanupScanPaths(input, mediaType string) (scan, rejected []string) {
 
 // pathWithinAny reports whether p equals or lies below one of roots.
 func pathWithinAny(p string, roots []string) bool {
-	for _, root := range roots {
+	for rootIndex := range roots {
+		root := roots[rootIndex]
 		rel, err := filepath.Rel(root, p)
 		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return true
@@ -504,7 +512,7 @@ func renderMediaCleanupWizardPage(csrfToken string) gomponents.Node {
 					hx.Target("#cleanupResults"),
 					hx.Swap("innerHTML"),
 					hx.Post("/admin/cleanup"),
-					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+					hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 					hx.Include("#cleanupForm"),
 				),
 				html.Button(

@@ -153,7 +153,9 @@ func MovieFindImdbIDByTitle(
 
 	slug := logger.StringToSlugCached(m.Title)
 
-	for _, val := range getsearchprovider(false) {
+	vals := getsearchprovider(false)
+	for valIndex := range vals {
+		val := vals[valIndex]
 		if processprovider(val, m, cfgp, &slug) {
 			return
 		}
@@ -187,15 +189,15 @@ func pickImdbYearCandidate(
 		return -1
 	}
 
-	for idx := range arr {
-		if arr[idx].Num != 0 && arr[idx].Num == int(m.Year) {
-			return idx
+	for elementIndex := range arr {
+		if arr[elementIndex].Num != 0 && arr[elementIndex].Num == int(m.Year) {
+			return elementIndex
 		}
 	}
 
-	for idx := range arr {
-		if checkimdbyearsingle(m, cfgp, &arr[idx].Str, arr[idx].Num) {
-			return idx
+	for elementIndex2 := range arr {
+		if checkimdbyearsingle(m, cfgp, &arr[elementIndex2].Str, arr[elementIndex2].Num) {
+			return elementIndex2
 		}
 	}
 
@@ -250,20 +252,20 @@ func processprovider(
 			&m.Title,
 			slug,
 		)
-		for idx := range arr2 {
+		for elementIndex := range arr2 {
 			haveyear = 0
 			database.Scanrowsdyn(
 				true,
 				"select coalesce(start_year, 0) from imdb_titles where tconst = ? and title_type in "+imdbMovieTitleTypes,
 				&haveyear,
-				&arr2[idx],
+				&arr2[elementIndex],
 			)
 
-			if !checkimdbyearsingle(m, cfgp, &arr2[idx], haveyear) {
+			if !checkimdbyearsingle(m, cfgp, &arr2[elementIndex], haveyear) {
 				continue
 			}
 
-			m.Imdb = arr2[idx]
+			m.Imdb = arr2[elementIndex]
 			m.MovieFindDBIDByImdbParser()
 
 			return true
@@ -298,19 +300,19 @@ func processprovider(
 			return false
 		}
 
-		for idx := range tbl {
+		for tblIndex := range tbl {
 			m.Imdb = ""
 			database.Scanrowsdyn(
 				false,
 				"select imdb_id from dbmovies where moviedb_id = ?",
 				&m.Imdb,
-				&tbl[idx].ID,
+				&tbl[tblIndex].ID,
 			)
 
 			if m.Imdb == "" {
 				moviedbexternal, err := tmdbp.GetMovieExternalIDs(
 					context.Background(),
-					tbl[idx].ID,
+					tbl[tblIndex].ID,
 				)
 				if err != nil || moviedbexternal.IMDbID == "" {
 					continue
@@ -363,17 +365,17 @@ func processprovider(
 			return false
 		}
 
-		for idx := range tbl {
+		for tblIndex2 := range tbl {
 			if !checkimdbyearsingle(
 				m,
 				cfgp,
-				&tbl[idx].ImdbID,
-				logger.StringToInt(tbl[idx].Year),
+				&tbl[tblIndex2].ImdbID,
+				logger.StringToInt(tbl[tblIndex2].Year),
 			) {
 				continue
 			}
 
-			m.Imdb = tbl[idx].ImdbID
+			m.Imdb = tbl[tblIndex2].ImdbID
 			m.MovieFindDBIDByImdbParser()
 
 			return true
@@ -437,7 +439,7 @@ func JobImportMoviesByList(
 // row with the TMDB id TMDB gives for imdb. The row is switched to imdb, the
 // id TMDB confirms, so the film isn't added a second time. 0 when there is
 // none (or no TMDB); lang is the group's metadata language for the lookup.
-func movieOfNewImdb(imdb, lang string) uint {
+func movieOfNewImdb(imdb *string, lang string) uint {
 	p := providers.GetTMDB()
 	if p == nil {
 		return 0
@@ -446,7 +448,7 @@ func movieOfNewImdb(imdb, lang string) uint {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	found, err := p.WithFallbackLanguage(lang).FindMovieByIMDbID(ctx, imdb)
+	found, err := p.WithFallbackLanguage(lang).FindMovieByIMDbID(ctx, *imdb)
 	if err != nil || found == nil || len(found.MovieResults) == 0 || found.MovieResults[0].ID == 0 {
 		return 0
 	}
@@ -478,12 +480,12 @@ func movieOfNewImdb(imdb, lang string) uint {
 
 	if err := database.ExecNErr(
 		"update dbmovies set imdb_id = ? where id = ?",
-		&imdb,
+		imdb,
 		&row.ID,
 	); err != nil {
 		logger.Logtype("error", 1).
 			Err(err).
-			Str(logger.StrImdb, imdb).
+			Str(logger.StrImdb, *imdb).
 			Uint(logger.StrID, row.ID).
 			Msg("IMDb id not switched")
 
@@ -491,7 +493,7 @@ func movieOfNewImdb(imdb, lang string) uint {
 	}
 
 	logger.Logtype("info", 1).
-		Str(logger.StrImdb, imdb).
+		Str(logger.StrImdb, *imdb).
 		Str("old_imdb", row.ImdbID).
 		Uint(logger.StrID, row.ID).
 		Int("tmdb", tmdbID).
@@ -499,7 +501,7 @@ func movieOfNewImdb(imdb, lang string) uint {
 
 	if config.GetSettingsGeneral().UseMediaCache {
 		database.AppendCacheThreeString(logger.CacheDBMovie, syncops.DbstaticThreeStringTwoInt{
-			Str1: row.Title, Str2: row.Slug, Str3: imdb, Num1: row.Year, Num2: row.ID,
+			Str1: row.Title, Str2: row.Slug, Str3: *imdb, Num1: row.Year, Num2: row.ID,
 		})
 	}
 
@@ -564,7 +566,7 @@ func JobImportMovies(
 			"select id from dbmovies where imdb_id = ?",
 			&dbmovie.ImdbID,
 		) == 0 {
-			dbmovie.ID = movieOfNewImdb(dbmovie.ImdbID, cfgp.MetadataLanguage)
+			dbmovie.ID = movieOfNewImdb(&dbmovie.ImdbID, cfgp.MetadataLanguage)
 		}
 
 		if dbmovie.ID == 0 && database.Getdatarow[uint](
@@ -665,8 +667,8 @@ func existsInConfigList(table, idCol string, dbid *uint, cfgp *config.MediaTypeC
 
 	args.Arr = append(args.Arr, dbid)
 
-	for idx := range cfgp.ListsNames {
-		args.Arr = append(args.Arr, &cfgp.ListsNames[idx])
+	for listsNameIndex := range cfgp.ListsNames {
+		args.Arr = append(args.Arr, &cfgp.ListsNames[listsNameIndex])
 	}
 
 	var cnt uint
@@ -692,7 +694,7 @@ func trackedIDInConfigList(
 	table, idCol string,
 	dbid *uint,
 	cfgp *config.MediaTypeConfig,
-	preferList string,
+	preferList *string,
 ) uint {
 	if dbid == nil || *dbid == 0 {
 		return 0
@@ -701,9 +703,9 @@ func trackedIDInConfigList(
 	if cfgp == nil || cfgp.ListsLen == 0 {
 		return database.Getdatarow[uint](
 			false,
-			"select id from "+table+" where "+idCol+" = ? and listname = ? COLLATE NOCASE",
+			logger.JoinStrings("select id from ", table, " where ", idCol, " = ? and listname = ? COLLATE NOCASE"),
 			dbid,
-			&preferList,
+			preferList,
 		)
 	}
 
@@ -711,11 +713,11 @@ func trackedIDInConfigList(
 
 	args.Arr = append(args.Arr, dbid)
 
-	for idx := range cfgp.ListsNames {
-		args.Arr = append(args.Arr, &cfgp.ListsNames[idx])
+	for listsNameIndex := range cfgp.ListsNames {
+		args.Arr = append(args.Arr, &cfgp.ListsNames[listsNameIndex])
 	}
 
-	args.Arr = append(args.Arr, &preferList)
+	args.Arr = append(args.Arr, preferList)
 
 	var id uint
 
@@ -748,33 +750,57 @@ func replaceListEntries(
 
 	arr := database.Getrowssize[string](
 		false,
-		"select count() from "+table+" where "+idCol+" = ? and listname != ? COLLATE NOCASE",
-		"select listname from "+table+" where "+idCol+" = ? and listname != ? COLLATE NOCASE",
+		logger.JoinStrings(
+			"select count() from ",
+			table,
+			" where ",
+			idCol,
+			" = ? and listname != ? COLLATE NOCASE",
+		),
+		logger.JoinStrings(
+			"select listname from ",
+			table,
+			" where ",
+			idCol,
+			" = ? and listname != ? COLLATE NOCASE",
+		),
 		dbid,
 		&cfgplist.Name,
 	)
 
 	var replaced bool
 
-	for idx := range arr {
-		if !logger.SlicesContainsI(cfgplist.ReplaceMapLists, arr[idx]) {
+	for elementIndex := range arr {
+		if !logger.SlicesContainsI(cfgplist.ReplaceMapLists, arr[elementIndex]) {
 			continue
 		}
 
 		if cfgplist.TemplateQuality == "" {
 			database.ExecN(
-				"update "+table+" SET listname = ? where "+idCol+" = ? and listname = ? COLLATE NOCASE",
+				logger.JoinStrings(
+					"update ",
+					table,
+					" SET listname = ? where ",
+					idCol,
+					" = ? and listname = ? COLLATE NOCASE",
+				),
 				&cfgplist.Name,
 				dbid,
-				&arr[idx],
+				&arr[elementIndex],
 			)
 		} else {
 			database.ExecN(
-				"update "+table+" SET listname = ?, quality_profile = ? where "+idCol+" = ? and listname = ? COLLATE NOCASE",
+				logger.JoinStrings(
+					"update ",
+					table,
+					" SET listname = ?, quality_profile = ? where ",
+					idCol,
+					" = ? and listname = ? COLLATE NOCASE",
+				),
 				&cfgplist.Name,
 				&cfgplist.TemplateQuality,
 				dbid,
-				&arr[idx],
+				&arr[elementIndex],
 			)
 		}
 
@@ -798,7 +824,7 @@ func Checkaddmovieentry(
 		return logger.ErrListnameEmpty
 	}
 
-	if excludedFromImport("movie", cfgp, dbid) {
+	if excludedFromImport(new("movie"), cfgp, dbid) {
 		return nil
 	}
 
@@ -818,8 +844,8 @@ func Checkaddmovieentry(
 			}
 		} else {
 			args := logger.PLArrAny.Get()
-			for idx := range cfgplist.IgnoreMapLists {
-				args.Arr = append(args.Arr, &cfgplist.IgnoreMapLists[idx])
+			for ignoreMapListIndex := range cfgplist.IgnoreMapLists {
+				args.Arr = append(args.Arr, &cfgplist.IgnoreMapLists[ignoreMapListIndex])
 			}
 
 			args.Arr = append(args.Arr, dbid)
@@ -846,19 +872,19 @@ func Checkaddmovieentry(
 			var replaced bool
 
 			arr := database.GetCachedTwoIntArr(logger.CacheMovie, false, true)
-			for idx := range arr {
-				if arr[idx].Num1 != *dbid {
+			for elementIndex := range arr {
+				if arr[elementIndex].Num1 != *dbid {
 					continue
 				}
 
-				if !strings.EqualFold(arr[idx].Str, cfgplist.Name) &&
-					logger.SlicesContainsI(cfgplist.ReplaceMapLists, arr[idx].Str) {
+				if !strings.EqualFold(arr[elementIndex].Str, cfgplist.Name) &&
+					logger.SlicesContainsI(cfgplist.ReplaceMapLists, arr[elementIndex].Str) {
 					if cfgplist.TemplateQuality == "" {
 						database.ExecN(
 							"update movies SET listname = ? where dbmovie_id = ? and listname = ? COLLATE NOCASE",
 							&cfgplist.Name,
 							dbid,
-							&arr[idx].Str,
+							&arr[elementIndex].Str,
 						)
 					} else {
 						database.ExecN(
@@ -866,7 +892,7 @@ func Checkaddmovieentry(
 							&cfgplist.Name,
 							&cfgplist.TemplateQuality,
 							dbid,
-							&arr[idx].Str,
+							&arr[elementIndex].Str,
 						)
 					}
 
@@ -887,8 +913,8 @@ func Checkaddmovieentry(
 				dbid,
 				&cfgplist.Name,
 			)
-			for idx := range arr {
-				if !logger.SlicesContainsI(cfgplist.ReplaceMapLists, arr[idx]) {
+			for elementIndex2 := range arr {
+				if !logger.SlicesContainsI(cfgplist.ReplaceMapLists, arr[elementIndex2]) {
 					continue
 				}
 
@@ -897,7 +923,7 @@ func Checkaddmovieentry(
 						"update movies SET listname = ? where dbmovie_id = ? and listname = ? COLLATE NOCASE",
 						&cfgplist.Name,
 						dbid,
-						&arr[idx],
+						&arr[elementIndex2],
 					)
 				} else {
 					database.ExecN(
@@ -905,7 +931,7 @@ func Checkaddmovieentry(
 						&cfgplist.Name,
 						&cfgplist.TemplateQuality,
 						dbid,
-						&arr[idx],
+						&arr[elementIndex2],
 					)
 				}
 
@@ -926,8 +952,8 @@ func Checkaddmovieentry(
 	if cfgplist.IgnoreMapListsLen >= 1 {
 		if getcount == 0 {
 			args := logger.PLArrAny.Get()
-			for idx := range cfgplist.IgnoreMapLists {
-				args.Arr = append(args.Arr, &cfgplist.IgnoreMapLists[idx])
+			for ignoreMapListIndex2 := range cfgplist.IgnoreMapLists {
+				args.Arr = append(args.Arr, &cfgplist.IgnoreMapLists[ignoreMapListIndex2])
 			}
 
 			args.Arr = append(args.Arr, dbid)
@@ -1022,14 +1048,14 @@ func AllowMovieImport(imdb *string, listcfg *config.ListsConfig) (bool, error) {
 		return true, nil
 	}
 
-	for idx := range listcfg.Excludegenre {
-		if logger.SlicesContainsI(genrearr, listcfg.Excludegenre[idx]) {
-			return false, errors.New(("excluded by " + listcfg.Excludegenre[idx]))
+	for excludegenreIndex := range listcfg.Excludegenre {
+		if logger.SlicesContainsI(genrearr, listcfg.Excludegenre[excludegenreIndex]) {
+			return false, errors.New((logger.JoinStrings("excluded by ", listcfg.Excludegenre[excludegenreIndex])))
 		}
 	}
 
-	for idx := range listcfg.Includegenre {
-		if logger.SlicesContainsI(genrearr, listcfg.Includegenre[idx]) {
+	for includegenreIndex := range listcfg.Includegenre {
+		if logger.SlicesContainsI(genrearr, listcfg.Includegenre[includegenreIndex]) {
 			return true, nil
 		}
 	}
@@ -1238,7 +1264,7 @@ func jobImportDBSeries(
 	)
 
 	if strings.EqualFold(serieconfig.Source, "none") {
-		dbserie.ID = findDbserieByName(&serieconfig.Name, serieconfig.TvdbID)
+		dbserie.ID = findDbserieByName(&serieconfig.Name, &serieconfig.TvdbID)
 
 		if addnew {
 			if dbserie.ID == 0 {
@@ -1255,16 +1281,17 @@ func jobImportDBSeries(
 		}
 
 		if dbserie.ID >= 1 {
-			for idx := range serieconfig.AlternateName {
-				addalternateserietitle(&dbserie.ID, &serieconfig.AlternateName[idx])
+			for alternateNameIndex := range serieconfig.AlternateName {
+				addalternateserietitle(&dbserie.ID, &serieconfig.AlternateName[alternateNameIndex])
 			}
 		}
 	}
 
 	// ThePornDB fills a series the way a scraper does.
-	if strings.EqualFold(serieconfig.Source, "scraper") || strings.EqualFold(serieconfig.Source, "theporndb") {
+	if strings.EqualFold(serieconfig.Source, "scraper") ||
+		strings.EqualFold(serieconfig.Source, "theporndb") {
 		// Look up existing series by name
-		dbserie.ID = findDbserieByName(&serieconfig.Name, serieconfig.TvdbID)
+		dbserie.ID = findDbserieByName(&serieconfig.Name, &serieconfig.TvdbID)
 
 		if addnew {
 			if dbserie.ID == 0 {
@@ -1281,8 +1308,8 @@ func jobImportDBSeries(
 		}
 
 		if dbserie.ID >= 1 {
-			for idx := range serieconfig.AlternateName {
-				addalternateserietitle(&dbserie.ID, &serieconfig.AlternateName[idx])
+			for alternateNameIndex2 := range serieconfig.AlternateName {
+				addalternateserietitle(&dbserie.ID, &serieconfig.AlternateName[alternateNameIndex2])
 			}
 		}
 
@@ -1330,7 +1357,7 @@ func jobImportDBSeries(
 				&count,
 				&serieconfig.TvdbID,
 			)
-		} else if dbserie.ID = findDbserieByName(&serieconfig.Name, 0); dbserie.ID != 0 {
+		} else if dbserie.ID = findDbserieByName(&serieconfig.Name, new(int(0))); dbserie.ID != 0 {
 			count = 1
 		}
 
@@ -1354,8 +1381,8 @@ func jobImportDBSeries(
 		}
 
 		if dbserie.ID != 0 {
-			for idx := range serieconfig.AlternateName {
-				addalternateserietitle(&dbserie.ID, &serieconfig.AlternateName[idx])
+			for alternateNameIndex3 := range serieconfig.AlternateName {
+				addalternateserietitle(&dbserie.ID, &serieconfig.AlternateName[alternateNameIndex3])
 			}
 		}
 
@@ -1457,24 +1484,24 @@ func jobImportDBSeries(
 						"select title, region, slug from imdb_akas where tconst = ?",
 						&dbserie.ImdbID,
 					)
-					for idx := range arr {
-						if database.GetDBStaticOneStringOneIntIdx(titles, arr[idx].Str1) != -1 {
+					for elementIndex := range arr {
+						if database.GetDBStaticOneStringOneIntIdx(titles, arr[elementIndex].Str1) != -1 {
 							continue
 						}
 
-						if logger.SlicesContainsI(serieconfig.DisallowedName, arr[idx].Str1) {
+						if logger.SlicesContainsI(serieconfig.DisallowedName, arr[elementIndex].Str1) {
 							continue
 						}
 
-						if cfgp.TitleRegionAllowed(arr[idx].Str2) {
+						if cfgp.TitleRegionAllowed(arr[elementIndex].Str2) {
 							titles = append(
 								titles,
 								database.DbstaticOneStringOneUInt{
 									Num: dbserie.ID,
-									Str: arr[idx].Str1,
+									Str: arr[elementIndex].Str1,
 								},
 							)
-							addalternateserietitle(&dbserie.ID, &arr[idx].Str1, &arr[idx].Str2)
+							addalternateserietitle(&dbserie.ID, &arr[elementIndex].Str1, &arr[elementIndex].Str2)
 						}
 					}
 				}
@@ -1482,42 +1509,42 @@ func jobImportDBSeries(
 				if config.GetSettingsGeneral().SerieAlternateTitleMetaSourceTrakt &&
 					(dbserie.TraktID != 0 || dbserie.ImdbID != "") {
 					tbl := providers.TraktSerieAliases(context.Background(), dbserie.TraktID)
-					for idx := range tbl {
-						if database.GetDBStaticOneStringOneIntIdx(titles, tbl[idx].Title) != -1 {
+					for tblIndex := range tbl {
+						if database.GetDBStaticOneStringOneIntIdx(titles, tbl[tblIndex].Title) != -1 {
 							continue
 						}
 
-						if logger.SlicesContainsI(serieconfig.DisallowedName, tbl[idx].Title) {
+						if logger.SlicesContainsI(serieconfig.DisallowedName, tbl[tblIndex].Title) {
 							continue
 						}
 
-						if cfgp.TitleRegionAllowed(tbl[idx].ISO3166_1) {
+						if cfgp.TitleRegionAllowed(tbl[tblIndex].ISO3166_1) {
 							titles = append(
 								titles,
 								database.DbstaticOneStringOneUInt{
 									Num: dbserie.ID,
-									Str: tbl[idx].Title,
+									Str: tbl[tblIndex].Title,
 								},
 							)
 							addalternateserietitle(
 								&dbserie.ID,
-								&tbl[idx].Title,
-								&tbl[idx].ISO3166_1,
+								&tbl[tblIndex].Title,
+								&tbl[tblIndex].ISO3166_1,
 							)
 						}
 					}
 				}
 
-				for idx := range tbl {
-					if database.GetDBStaticOneStringOneIntIdx(titles, tbl[idx]) != -1 {
+				for tblIndex2 := range tbl {
+					if database.GetDBStaticOneStringOneIntIdx(titles, tbl[tblIndex2]) != -1 {
 						continue
 					}
 
-					addalternateserietitle(&dbserie.ID, &tbl[idx])
+					addalternateserietitle(&dbserie.ID, &tbl[tblIndex2])
 
 					titles = append(
 						titles,
-						database.DbstaticOneStringOneUInt{Num: dbserie.ID, Str: tbl[idx]},
+						database.DbstaticOneStringOneUInt{Num: dbserie.ID, Str: tbl[tblIndex2]},
 					)
 				}
 
@@ -1534,11 +1561,11 @@ func jobImportDBSeries(
 					addalternateserietitle(&dbserie.ID, &dbserie.Seriename)
 				}
 
-				for idx := range serieconfig.DisallowedName {
+				for disallowedNameIndex := range serieconfig.DisallowedName {
 					database.ExecN(
 						"delete from dbserie_alternates where dbserie_id = ? and title = ? COLLATE NOCASE",
 						&dbserie.ID,
-						&serieconfig.DisallowedName[idx],
+						&serieconfig.DisallowedName[disallowedNameIndex],
 					)
 				}
 
@@ -1575,7 +1602,8 @@ func jobImportDBSeries(
 						episodes = make(map[string]*collectedEpisode)
 					}
 
-					for _, source := range priorities {
+					for priorityIndex := range priorities {
+						source := priorities[priorityIndex]
 						switch source {
 						case "trakt":
 							if config.GetSettingsGeneral().SerieMetaSourceTrakt &&
@@ -1623,16 +1651,16 @@ func jobImportDBSeries(
 		)
 		// Check every ignore list before replacing anything, so a skip can't
 		// leave the rows seen before it already moved to this list.
-		for idx := range arr {
-			if logger.SlicesContainsI(cfgp.Lists[listid].IgnoreMapLists, arr[idx].Str) {
+		for elementIndex2 := range arr {
+			if logger.SlicesContainsI(cfgp.Lists[listid].IgnoreMapLists, arr[elementIndex2].Str) {
 				return errSeriesSkipped
 			}
 		}
 
 		var replaced bool
 
-		for idx := range arr {
-			if !logger.SlicesContainsI(cfgp.Lists[listid].ReplaceMapLists, arr[idx].Str) {
+		for elementIndex3 := range arr {
+			if !logger.SlicesContainsI(cfgp.Lists[listid].ReplaceMapLists, arr[elementIndex3].Str) {
 				continue
 			}
 
@@ -1640,14 +1668,14 @@ func jobImportDBSeries(
 				database.ExecN(
 					"update series SET listname = ? where id = ?",
 					&cfgp.Lists[listid].Name,
-					&arr[idx].Num,
+					&arr[elementIndex3].Num,
 				)
 			} else {
 				database.ExecN(
 					"update series SET listname = ?, quality_profile = ? where id = ?",
 					&cfgp.Lists[listid].Name,
 					&cfgp.Lists[listid].TemplateQuality,
-					&arr[idx].Num,
+					&arr[elementIndex3].Num,
 				)
 			}
 
@@ -1659,13 +1687,13 @@ func jobImportDBSeries(
 		}
 
 		if !existsInConfigList("series", "dbserie_id", &dbserie.ID, cfgp) &&
-			!excludedFromImport("series", cfgp, &dbserie.ID) {
+			!excludedFromImport(new("series"), cfgp, &dbserie.ID) {
 			logger.Logtype("debug", 2).
 				Str(logger.StrListname, cfgp.Lists[listid].Name).
 				Int(logger.StrTvdb, serieconfig.TvdbID).
 				Msg("Add series for")
 
-			serieAliases := logger.JoinStringsSep(serieconfig.AlternateName, ",")
+			serieAliases := logger.JoinStringsSepSkipEmpty(serieconfig.AlternateName, ",")
 
 			// Store the wanted quality on the series row: the list's quality
 			// template wins, falling back to the media group's default. Episodes
@@ -1703,7 +1731,7 @@ func jobImportDBSeries(
 
 			NotifyAdded(cfgp, providers.EventAddedToList, cfgp.Lists[listid].Name, dbserie.ID)
 		} else {
-			serieAliases := logger.JoinStringsSep(serieconfig.AlternateName, ",")
+			serieAliases := logger.JoinStringsSepSkipEmpty(serieconfig.AlternateName, ",")
 			database.ExecN(
 				"update series SET aliases=?, search_specials=?, dont_search=?, dont_upgrade=? where dbserie_id = ? and listname = ? COLLATE NOCASE",
 				&serieAliases,
@@ -1732,8 +1760,8 @@ func jobImportDBSeries(
 	// Set of existing (dbserie_episode_id, serie_id) links for O(1) lookups -
 	// the previous nested linear scan was O(series x dbepisodes x episodes).
 	existingEpisodes := make(map[database.DbstaticTwoUint]struct{}, len(episodes))
-	for idx := range episodes {
-		existingEpisodes[episodes[idx]] = struct{}{}
+	for episodeIndex := range episodes {
+		existingEpisodes[episodes[episodeIndex]] = struct{}{}
 	}
 
 	arr := database.Getrowssize[uint](
@@ -1742,13 +1770,13 @@ func jobImportDBSeries(
 		"select id from series where dbserie_id = ?",
 		&dbserie.ID,
 	)
-	for idx := range arr {
+	for elementIndex4 := range arr {
 		// The series row carries the wanted quality for its list/config; this is
 		// authoritative and correct even when a different config is doing the import.
 		quality := database.Getdatarow[string](
 			false,
 			"select quality_profile from series where id = ?",
-			&arr[idx],
+			&arr[elementIndex4],
 		)
 
 		if quality == "" {
@@ -1757,7 +1785,7 @@ func jobImportDBSeries(
 			quality = database.Getdatarow[string](
 				false,
 				"select quality_profile from serie_episodes where serie_id = ? and quality_profile != '' and quality_profile is not NULL limit 1",
-				&arr[idx],
+				&arr[elementIndex4],
 			)
 		}
 
@@ -1768,7 +1796,7 @@ func jobImportDBSeries(
 			listname := database.Getdatarow[string](
 				false,
 				"select listname from series where id = ?",
-				&arr[idx],
+				&arr[elementIndex4],
 			)
 			if lid := cfgp.GetMediaListsEntryListID(listname); lid >= 0 &&
 				cfgp.Lists[lid].TemplateQuality != "" {
@@ -1780,7 +1808,7 @@ func jobImportDBSeries(
 		// per-statement implicit transactions pay a full fsync each.
 		_ = database.ExecNTx(func(exec func(querystring string, args ...any) error) error {
 			for idxdb := range dbseries {
-				key := database.DbstaticTwoUint{Num1: dbseries[idxdb], Num2: arr[idx]}
+				key := database.DbstaticTwoUint{Num1: dbseries[idxdb], Num2: arr[elementIndex4]}
 				if _, exists := existingEpisodes[key]; exists {
 					continue
 				}
@@ -1788,7 +1816,7 @@ func jobImportDBSeries(
 				_ = exec(
 					"Insert into serie_episodes (dbserie_id, serie_id, missing, quality_profile, dbserie_episode_id) values (?, ?, 1, ?, ?)",
 					&dbserie.ID,
-					&arr[idx],
+					&arr[elementIndex4],
 					&quality,
 					&dbseries[idxdb],
 				)
@@ -1804,7 +1832,7 @@ func jobImportDBSeries(
 // findDbserieByName looks up a dbseries row by name. When tvdbID is set, rows
 // carrying a different TVDB id are excluded so remakes/same-named shows with
 // their own TVDB entry are not collapsed into one; a row with the same id wins.
-func findDbserieByName(name *string, tvdbID int) uint {
+func findDbserieByName(name *string, tvdbID *int) uint {
 	if (*name) == "" {
 		return 0
 	}
@@ -1837,7 +1865,7 @@ func insertdbserie(serieconfig *config.ManualConfig, dbserie *database.Dbserie) 
 	}
 
 	if dbserie.ID == 0 {
-		dbserie.ID = findDbserieByName(&serieconfig.Name, serieconfig.TvdbID)
+		dbserie.ID = findDbserieByName(&serieconfig.Name, &serieconfig.TvdbID)
 		if dbserie.ID != 0 && serieconfig.TvdbID != 0 {
 			// Claim a same-named row that had no TVDB id yet.
 			database.ExecN(
@@ -1880,12 +1908,12 @@ func insertdbserie(serieconfig *config.ManualConfig, dbserie *database.Dbserie) 
 		)
 	}
 
-	for idx := range serieconfig.AlternateName {
-		if serieconfig.AlternateName[idx] == "" {
+	for alternateNameIndex := range serieconfig.AlternateName {
+		if serieconfig.AlternateName[alternateNameIndex] == "" {
 			continue
 		}
 
-		addalternateserietitle(&dbserie.ID, &serieconfig.AlternateName[idx])
+		addalternateserietitle(&dbserie.ID, &serieconfig.AlternateName[alternateNameIndex])
 	}
 
 	addalternateserietitle(&dbserie.ID, &serieconfig.Name)

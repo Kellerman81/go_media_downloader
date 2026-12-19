@@ -11,6 +11,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // DefaultAPI is the US region; EU domains use https://api.eu.mailgun.net/v3.
@@ -80,7 +81,7 @@ func (p *Provider) SendNotification(
 	err := p.MakeRequestWithHeaders(
 		ctx,
 		http.MethodPost,
-		"/"+p.domain+"/messages",
+		logger.JoinStrings("/", p.domain, "/messages"),
 		strings.NewReader(form.Encode()),
 		nil,
 		nil,
@@ -95,5 +96,5 @@ func (p *Provider) SendNotification(
 
 // TestConnection checks the API key and that the sending domain exists.
 func (p *Provider) TestConnection(ctx context.Context) error {
-	return p.MakeRequest(ctx, http.MethodGet, "/domains/"+url.PathEscape(p.domain), nil, nil, nil)
+	return p.MakeRequest(ctx, http.MethodGet, logger.JoinStrings("/domains/", url.PathEscape(p.domain)), nil, nil, nil)
 }

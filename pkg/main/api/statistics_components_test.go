@@ -16,7 +16,8 @@ func TestSuccessRateBadge(t *testing.T) {
 		{1, 1, "danger", "50.0%"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		class, text := successRateBadge(tt.success, tt.failure)
 		if class != tt.class || text != tt.text {
 			t.Errorf("successRateBadge(%d, %d) = %q, %q; want %q, %q",

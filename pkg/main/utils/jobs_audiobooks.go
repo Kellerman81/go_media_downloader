@@ -35,22 +35,22 @@ func refreshaudiobooks(ctx context.Context, cfgp *config.MediaTypeConfig, arr []
 
 	var err error
 
-	for idx := range arr {
+	for elementIndex := range arr {
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err
 		}
 
 		logger.Logtype("info", 1).
-			Str("asin", arr[idx]).
+			Str("asin", arr[elementIndex]).
 			Msg("Refresh Audiobook")
 
-		listid := getrefreshaudiobooklistid(&arr[idx], cfgp)
+		listid := getrefreshaudiobooklistid(&arr[elementIndex], cfgp)
 		if listid == -1 {
 			continue
 		}
 
 		_, errsub := importfeed.JobImportAudiobooks(
-			ctx, arr[idx],
+			ctx, &arr[elementIndex],
 			cfgp,
 			listid,
 			false,
@@ -90,11 +90,11 @@ func RefreshAudiobook(cfgp *config.MediaTypeConfig, id *string) error {
 
 // RetagAudiobook re-writes audio tags for a single audiobook by its dbaudiobook ID.
 // It uses existing DB metadata (from the original Audnex import) rather than re-matching.
-func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint) error {
+func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID *uint) error {
 	// Get audiobook metadata from DB
 	var dbAudiobook database.Dbaudiobook
 
-	if err := dbAudiobook.GetDbaudiobookByIDP(&dbID); err != nil {
+	if err := dbAudiobook.GetDbaudiobookByIDP(dbID); err != nil {
 		return err
 	}
 
@@ -110,10 +110,10 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 		database.Getdatarow[uint](
 			false,
 			"SELECT count() FROM audiobook_files WHERE dbaudiobook_id = ?",
-			&dbID,
+			dbID,
 		),
 		"SELECT location, track_number, disc_number FROM audiobook_files WHERE dbaudiobook_id = ? ORDER BY disc_number, track_number",
-		&dbID,
+		dbID,
 	)
 	if len(files) == 0 {
 		return errNoFilesFoundForAudiobook
@@ -126,7 +126,7 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 		"SELECT n.name FROM dbnarrators n "+
 			"JOIN dbaudiobook_narrators an ON n.id = an.dbnarrator_id "+
 			"WHERE an.dbaudiobook_id = ? LIMIT 1",
-		&narrator, &dbID)
+		&narrator, dbID)
 
 	// Get chapter titles from DB (keyed by chapter number)
 	type chapterRow struct {
@@ -139,10 +139,10 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 		database.Getdatarow[uint](
 			false,
 			"SELECT count() FROM dbaudiobook_chapters WHERE dbaudiobook_id = ?",
-			&dbID,
+			dbID,
 		),
 		"SELECT title, chapter_number FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? ORDER BY chapter_number",
-		&dbID,
+		dbID,
 	)
 
 	// Track numbers restart per disc, so they cannot key chapter_number on
@@ -154,8 +154,8 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 	positional := len(chapters) == len(files)
 
 	multiDisc := false
-	for i := range files {
-		if files[i].DiscNumber > 1 {
+	for fileIndex := range files {
+		if files[fileIndex].DiscNumber > 1 {
 			multiDisc = true
 			break
 		}
@@ -165,8 +165,8 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 
 	if !positional && !multiDisc {
 		chapterMap = make(map[int]string, len(chapters))
-		for i := range chapters {
-			chapterMap[int(chapters[i].ChapterNumber)] = chapters[i].Title
+		for chapterIndex := range chapters {
+			chapterMap[int(chapters[chapterIndex].ChapterNumber)] = chapters[chapterIndex].Title
 		}
 	}
 
@@ -174,7 +174,7 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 	album := &parser_v2.AlbumInfo{
 		Title:      dbAudiobook.Title,
 		Year:       int(dbAudiobook.Year),
-		DatabaseID: dbID,
+		DatabaseID: *dbID,
 		TrackCount: len(files),
 		ASIN:       dbAudiobook.ASIN,
 		Narrator:   narrator,
@@ -189,11 +189,11 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 	}
 
 	tracks := make([]parser_v2.TrackInfo, 0, len(files))
-	for i := range files {
+	for fileIndex2 := range files {
 		track := parser_v2.TrackInfo{
-			Filepath:    files[i].Location,
-			TrackNumber: int(files[i].TrackNumber),
-			DiscNumber:  int(files[i].DiscNumber),
+			Filepath:    files[fileIndex2].Location,
+			TrackNumber: int(files[fileIndex2].TrackNumber),
+			DiscNumber:  int(files[fileIndex2].DiscNumber),
 			ASIN:        dbAudiobook.ASIN,
 			Narrator:    narrator,
 		}
@@ -201,9 +201,9 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 		var title string
 
 		if positional {
-			title = chapters[i].Title
+			title = chapters[fileIndex2].Title
 		} else if chapterMap != nil {
-			title = chapterMap[int(files[i].TrackNumber)]
+			title = chapterMap[int(files[fileIndex2].TrackNumber)]
 		}
 
 		if singleFile {
@@ -213,14 +213,14 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 			importfeed.AddReleaseChapters(
 				ctx,
 				&track,
-				dbID,
+				*dbID,
 				dbAudiobook.ASIN,
 				cfgp.AudibleRegion,
 				data,
 			)
 		} else if title != "" {
 			track.Title = title
-		} else if ti, err := parser_v2.ReadAudioTags(files[i].Location); err == nil && ti != nil {
+		} else if ti, err := parser_v2.ReadAudioTags(files[fileIndex2].Location); err == nil && ti != nil {
 			track.Title = ti.Title
 			parser_v2.PutTrackInfo(ti)
 		}
@@ -234,12 +234,12 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint
 	embedArt := false
 
 	embedLyrics := false
-	for idx := range cfgp.Data {
-		if cfgp.Data[idx].EmbedArt {
+	for dataIndex := range cfgp.Data {
+		if cfgp.Data[dataIndex].EmbedArt {
 			embedArt = true
 		}
 
-		if cfgp.Data[idx].EmbedLyrics {
+		if cfgp.Data[dataIndex].EmbedLyrics {
 			embedLyrics = true
 		}
 	}
@@ -262,11 +262,11 @@ func RetagAuthorAudiobooks(
 
 	var lastErr error
 
-	for i := range ids {
-		if err := RetagAudiobook(ctx, cfgp, ids[i]); err != nil {
+	for idIndex := range ids {
+		if err := RetagAudiobook(ctx, cfgp, &ids[idIndex]); err != nil {
 			lastErr = err
 			logger.Logtype("error", 1).
-				Uint("dbaudiobook_id", ids[i]).
+				Uint("dbaudiobook_id", ids[idIndex]).
 				Err(err).
 				Msg("Failed to retag audiobook")
 		}
@@ -284,17 +284,25 @@ func RetagAllAudiobooks(ctx context.Context, cfgp *config.MediaTypeConfig) error
 	// Scoped to this config's lists: the retag uses this config's settings.
 	ids := database.Getrowssize[uint](
 		false,
-		"SELECT count(DISTINCT f.dbaudiobook_id) FROM audiobook_files f JOIN audiobooks a ON a.id = f.audiobook_id WHERE a.listname IN (?"+cfgp.ListsQu+")",
-		"SELECT DISTINCT f.dbaudiobook_id FROM audiobook_files f JOIN audiobooks a ON a.id = f.audiobook_id WHERE a.listname IN (?"+cfgp.ListsQu+")",
+		logger.JoinStrings(
+			"SELECT count(DISTINCT f.dbaudiobook_id) FROM audiobook_files f JOIN audiobooks a ON a.id = f.audiobook_id WHERE a.listname IN (?",
+			cfgp.ListsQu,
+			")",
+		),
+		logger.JoinStrings(
+			"SELECT DISTINCT f.dbaudiobook_id FROM audiobook_files f JOIN audiobooks a ON a.id = f.audiobook_id WHERE a.listname IN (?",
+			cfgp.ListsQu,
+			")",
+		),
 		configListArgs(cfgp)...)
 
 	var lastErr error
 
-	for i := range ids {
-		if err := RetagAudiobook(ctx, cfgp, ids[i]); err != nil {
+	for idIndex := range ids {
+		if err := RetagAudiobook(ctx, cfgp, &ids[idIndex]); err != nil {
 			lastErr = err
 			logger.Logtype("error", 1).
-				Uint("dbaudiobook_id", ids[i]).
+				Uint("dbaudiobook_id", ids[idIndex]).
 				Err(err).
 				Msg("Failed to retag audiobook")
 		}

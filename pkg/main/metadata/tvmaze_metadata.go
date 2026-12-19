@@ -48,8 +48,8 @@ func (f fieldTracker) String() string {
 	defer logger.PlAddBuffer.Put(bld)
 
 	first := true
-	for i, name := range fieldNames {
-		if f&(1<<i) == 0 {
+	for fieldNameIndex := range fieldNames {
+		if f&(1<<fieldNameIndex) == 0 {
 			continue
 		}
 
@@ -57,7 +57,7 @@ func (f fieldTracker) String() string {
 			bld.WriteByte(',')
 		}
 
-		bld.WriteString(name)
+		bld.WriteString(fieldNames[fieldNameIndex])
 
 		first = false
 	}
@@ -274,13 +274,13 @@ func applyTVmazeMetadata(
 
 	// Handle images
 	if show.PosterPath != "" {
-		if UpdateString(&serie.Poster, show.PosterPath, overwrite, nil) {
+		if UpdateImage(&serie.Poster, show.PosterPath, overwrite) {
 			updated |= fieldPoster
 		}
 	}
 
 	if show.BackdropPath != "" {
-		if UpdateString(&serie.Fanart, show.BackdropPath, overwrite, nil) {
+		if UpdateImage(&serie.Fanart, show.BackdropPath, overwrite) {
 			updated |= fieldFanart
 		}
 	}

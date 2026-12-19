@@ -390,7 +390,8 @@ func seriesIDs() []int {
 	return out
 }
 
-// ---- Jellyfin and Emby (same API; api_key in the query)
+// ---- Jellyfin and Emby (same API; key in the Authorization or X-Emby-Token
+// header, or the query)
 
 func jfID(kind string, id int) string { return kind + strconv.Itoa(id) }
 
@@ -511,7 +512,8 @@ func jfPage(w http.ResponseWriter, q map[string][]string, items []map[string]any
 
 func jellyfin(m *mock, w http.ResponseWriter, r *request) {
 	q := r.URL.Query()
-	if q.Get("api_key") == "" && q.Get("ApiKey") == "" && r.Header.Get("X-Emby-Token") == "" {
+	if q.Get("api_key") == "" && q.Get("ApiKey") == "" && r.Header.Get("X-Emby-Token") == "" &&
+		!strings.Contains(r.Header.Get("Authorization"), "Token=") {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}

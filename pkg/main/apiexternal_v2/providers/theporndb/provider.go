@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"io"
 	"net/http"
 	"net/url"
@@ -82,9 +83,9 @@ func get(ctx context.Context, key, path string, q url.Values, out any) error {
 	lastCall = time.Now()
 	pace.Unlock()
 
-	u := APIURL + path
+	u := logger.JoinStrings(APIURL, path)
 	if len(q) > 0 {
-		u += "?" + q.Encode()
+		u = logger.JoinStrings(u, "?", q.Encode())
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -92,7 +93,7 @@ func get(ctx context.Context, key, path string, q url.Values, out any) error {
 		return err
 	}
 
-	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Authorization", logger.JoinStrings("Bearer ", key))
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "go_media_downloader")
 
@@ -141,7 +142,7 @@ func GetSite(ctx context.Context, key, identifier string) (Site, error) {
 		Data Site `json:"data"`
 	}
 
-	err := get(ctx, key, "/sites/"+url.PathEscape(identifier), nil, &r)
+	err := get(ctx, key, logger.JoinStrings("/sites/", url.PathEscape(identifier)), nil, &r)
 	if err == nil && r.Data.ID == 0 {
 		err = ErrNotFound
 	}

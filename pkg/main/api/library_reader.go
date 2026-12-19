@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -70,9 +71,11 @@ func serveBookReaderFile(c *gin.Context, loc string) {
 	}
 
 	c.Header("Content-Type", mediaContentType(loc))
+
 	if currentSharePlayback(c) == nil {
 		c.Header("Cache-Control", "private, max-age=3600")
 	}
+
 	http.ServeFile(c.Writer, c.Request, loc)
 }
 
@@ -125,7 +128,7 @@ func libReadButton(fileID uint, loc, title string, at float64, small bool) gompo
 
 	class := "btn btn-sm btn-success"
 	if small {
-		class += " py-0 me-1"
+		class = logger.JoinStrings(class, " py-0 me-1")
 	}
 
 	return html.Button(
@@ -134,25 +137,24 @@ func libReadButton(fileID uint, loc, title string, at float64, small bool) gompo
 		html.Title(t("Read book")),
 		gomponents.Attr(
 			"onclick",
-			"libRead("+strconv.FormatUint(
+			logger.JoinStrings("libRead(", strconv.FormatUint(
 				uint64(fileID),
 				10,
-			)+", "+jsString(
+			), ", ", jsString(
 				kind,
-			)+", "+jsString(
+			), ", ", jsString(
 				title,
-			)+", "+
-				strconv.FormatFloat(
-					at,
-					'f',
-					4,
-					64,
-				)+", "+jsString(
+			), ", ", strconv.FormatFloat(
+				at,
+				'f',
+				4,
+				64,
+			), ", ", jsString(
 				path.Base(strings.ReplaceAll(loc, "\\", "/")),
-			)+")",
+			), ")"),
 		),
 		html.I(
-			html.Class("fa-solid fa-book-open"+map[bool]string{false: " me-1"}[small]),
+			html.Class(logger.JoinStrings("fa-solid fa-book-open", map[bool]string{false: " me-1"}[small])),
 		),
 		gomponents.If(!small, gomponents.Text(t("Read book"))),
 	)
@@ -173,7 +175,7 @@ func renderReaderModal() gomponents.Node {
 				title,
 			),
 			gomponents.Attr("onclick", onclick),
-			html.I(html.Class("fa-solid "+icon)),
+			html.I(html.Class(logger.JoinStrings("fa-solid ", icon))),
 		)
 	}
 
@@ -1127,7 +1129,8 @@ func readFrom(c float64) float64 {
 
 // libFirstReadButton opens the first file of a book the reader can show.
 func libFirstReadButton(files []libFile, it *libItem) gomponents.Node {
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		if readerKind(f.Location) != "" {
 			return libReadButton(f.ID, f.Location, it.Title, readFrom(it.Watched[f.ID]), false)
 		}

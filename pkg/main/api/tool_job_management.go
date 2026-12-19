@@ -71,11 +71,11 @@ func renderJobManagementPage(csrfToken string) gomponents.Node {
 					html.H5(html.Class("form-section-title"), gomponents.Text("Job Options")),
 
 					renderFormGroup("job", map[string]string{
-						"ListName": "Optional: limit the job to one list of the media configuration. " +
-							"Only used by " + strings.Join(
+						"ListName": logger.JoinStrings("Optional: limit the job to one list of the media configuration. "+
+							"Only used by ", logger.JoinStringsSep(
 							jobTypesWithList,
 							", ",
-						) + ".",
+						), "."),
 					}, map[string]string{
 						"ListName": "List Name",
 					}, "ListName", "select", "", map[string][]string{
@@ -143,7 +143,7 @@ func renderJobManagementPage(csrfToken string) gomponents.Node {
 					hx.Target("#jobResults"),
 					hx.Swap("innerHTML"),
 					hx.Post("/admin/jobmanagement"),
-					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+					hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 					hx.Include("#jobForm"),
 				),
 				html.Button(
@@ -269,11 +269,12 @@ func jobMediaConfigs() []string {
 
 	var out []string
 
-	for _, group := range [][]config.MediaTypeConfig{
+	groupList := [][]config.MediaTypeConfig{
 		media.Movies, media.Series, media.Music, media.Books, media.Comics, media.AudioBooks, media.Games,
-	} {
-		for i := range group {
-			out = append(out, group[i].NamePrefix)
+	}
+	for groupIndex2 := range groupList {
+		for groupIndex := range groupList[groupIndex2] {
+			out = append(out, groupList[groupIndex2][groupIndex].NamePrefix)
 		}
 	}
 
@@ -309,7 +310,9 @@ func runGameJob(ctx context.Context, job string, g *config.MediaTypeConfig, forc
 		games.ScanOne(ctx, g)
 	case jobGameSearch:
 		if force {
-			for _, w := range database.GameWantedByStatus(database.GameWantedOpen) {
+			items := database.GameWantedByStatus(new(database.GameWantedOpen))
+			for itemIndex := range items {
+				w := items[itemIndex]
 				if strings.EqualFold(w.MediaGroup, g.Name) {
 					games.SearchWanted(ctx, w.ID, "")
 				}
@@ -348,14 +351,19 @@ func jobTypesFor(cfgp *config.MediaTypeConfig) []string {
 	types := []string{logger.StrData}
 
 	if h := mediatype.Get(cfgp.IsType); h != nil {
-		for _, pair := range h.GetSchedulerJobNames() {
+		pairList := h.GetSchedulerJobNames()
+		for pairIndex := range pairList {
+			pair := &pairList[pairIndex]
+
 			if !slices.Contains(types, pair[1]) {
 				types = append(types, pair[1])
 			}
 		}
 	}
 
-	for _, generic := range []string{logger.StrReachedFlag, logger.StrClearHistory} {
+	generics := []string{logger.StrReachedFlag, logger.StrClearHistory}
+	for genericIndex := range generics {
+		generic := generics[genericIndex]
 		if !slices.Contains(types, generic) {
 			types = append(types, generic)
 		}
@@ -376,7 +384,8 @@ func jobListScript(mediaConfigs []string) gomponents.Node {
 	lists := make(map[string][]jobListOption, len(mediaConfigs))
 	jobs := make(map[string][]string, len(mediaConfigs))
 
-	for _, name := range mediaConfigs {
+	for mediaConfigIndex := range mediaConfigs {
+		name := mediaConfigs[mediaConfigIndex]
 		cfgp := jobConfig(name)
 		if cfgp == nil {
 			continue
@@ -384,7 +393,9 @@ func jobListScript(mediaConfigs []string) gomponents.Node {
 
 		jobs[name] = jobTypesFor(cfgp)
 
-		for _, l := range cfgp.Lists {
+		items := cfgp.Lists
+		for itemIndex := range items {
+			l := items[itemIndex]
 			if l.Name != "" {
 				lists[name] = append(lists[name], jobListOption{Name: l.Name, Disabled: !l.Enabled})
 			}
@@ -395,9 +406,9 @@ func jobListScript(mediaConfigs []string) gomponents.Node {
 		map[string]any{"lists": lists, "jobs": jobs, "withList": jobTypesWithList},
 	)
 
-	return html.Script(gomponents.Raw(`
+	return html.Script(gomponents.Raw(logger.JoinStrings(`
 		(function() {
-			var cfg = ` + string(data) + `;
+			var cfg = `, string(data), `;
 			var form = document.getElementById('jobForm');
 			if (!form) return;
 			var media = form.querySelector('[name="job_MediaConfig"]');
@@ -448,13 +459,13 @@ func jobListScript(mediaConfigs []string) gomponents.Node {
 			fillJobs();
 			fill();
 		})();
-	`))
+	`)))
 }
 
 // HandleJobManagement handles job start requests.
 func HandleJobManagement(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -478,7 +489,7 @@ func HandleJobManagement(c *gin.Context) {
 
 	cfgp := jobConfig(mediaConfig)
 	if cfgp == nil {
-		c.String(http.StatusOK, renderAlert("Unknown media configuration "+mediaConfig, "warning"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Unknown media configuration ", mediaConfig), "warning"))
 
 		return
 	}
@@ -486,7 +497,7 @@ func HandleJobManagement(c *gin.Context) {
 	if !slices.Contains(jobTypesFor(cfgp), jobType) {
 		c.String(
 			http.StatusOK,
-			renderAlert("Job "+jobType+" does not exist for "+mediaConfig, "warning"),
+			renderAlert(logger.JoinStrings("Job ", jobType, " does not exist for ", mediaConfig), "warning"),
 		)
 
 		return
@@ -497,7 +508,7 @@ func HandleJobManagement(c *gin.Context) {
 		if _, ok := cfgp.ListsMapIdx[listName]; !ok {
 			c.String(
 				http.StatusOK,
-				renderAlert("Media configuration "+mediaConfig+" has no list "+listName, "warning"),
+				renderAlert(logger.JoinStrings("Media configuration ", mediaConfig, " has no list ", listName), "warning"),
 			)
 
 			return
@@ -505,7 +516,7 @@ func HandleJobManagement(c *gin.Context) {
 	}
 
 	// Start the job using worker.Dispatch
-	err := worker.Dispatch(jobType+"_"+mediaConfig, func(key uint32, ctx context.Context) error {
+	err := worker.Dispatch(logger.JoinStrings(jobType, "_", mediaConfig), func(key uint32, ctx context.Context) error {
 		if cfgp.IsType == config.MediaTypeGame {
 			return runGameJob(ctx, jobType, cfgp, force)
 		}
@@ -513,7 +524,7 @@ func HandleJobManagement(c *gin.Context) {
 		return utils.SingleJobs(ctx, jobType, mediaConfig, listName, force, key)
 	}, "Data")
 	if err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to start job: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to start job: ", err.Error()), "danger"))
 
 		return
 	}

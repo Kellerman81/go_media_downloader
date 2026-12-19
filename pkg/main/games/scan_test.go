@@ -3,9 +3,9 @@ package games
 import (
 	"context"
 	"fmt"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -73,7 +73,8 @@ func TestScanGroup(t *testing.T) {
 	)
 	got := map[string]database.Game{}
 
-	for _, gm := range all {
+	for allIndex := range all {
+		gm := all[allIndex]
 		got[gm.Title] = gm
 	}
 
@@ -130,8 +131,8 @@ func TestScanGroup(t *testing.T) {
 // dataPaths are resolved data entries of the folders.
 func dataPaths(dirs ...string) []config.MediaDataConfig {
 	out := make([]config.MediaDataConfig, len(dirs))
-	for i, d := range dirs {
-		out[i].CfgPath = &config.PathsConfig{Path: d}
+	for directoryIndex := range dirs {
+		out[directoryIndex].CfgPath = &config.PathsConfig{Path: dirs[directoryIndex]}
 	}
 
 	return out
@@ -141,7 +142,9 @@ func dataPaths(dirs ...string) []config.MediaDataConfig {
 // system subfolders is a ROM folder, others name their own system.
 func TestFolders(t *testing.T) {
 	root := t.TempDir()
-	for _, d := range []string{"roms/snes", "roms/config", "eXoDOS/eXo/eXoDOS", "eXoScummVM/eXo/eXoScummVM", "eXoAppleIIGS/eXo/eXoAppleIIGS"} {
+	items := []string{"roms/snes", "roms/config", "eXoDOS/eXo/eXoDOS", "eXoScummVM/eXo/eXoScummVM", "eXoAppleIIGS/eXo/eXoAppleIIGS"}
+	for itemIndex := range items {
+		d := items[itemIndex]
 		_ = os.MkdirAll(filepath.Join(root, d), 0o755)
 	}
 
@@ -161,11 +164,12 @@ func TestFolders(t *testing.T) {
 	fl, missing := folders(g)
 
 	var got []string
-	for _, f := range fl {
+	for flIndex := range fl {
+		f := fl[flIndex]
 		got = append(got, fmt.Sprintf("%s:%v:%s", filepath.Base(f.dir), f.roms, f.system))
 	}
 
-	if want := "roms:true:,eXoDOS:false:dos,eXoScummVM:false:scummvm,eXoAppleIIGS:false:appleiigs"; strings.Join(
+	if want := "roms:true:,eXoDOS:false:dos,eXoScummVM:false:scummvm,eXoAppleIIGS:false:appleiigs"; logger.JoinStringsSep(
 		got,
 		",",
 	) != want ||
@@ -204,7 +208,9 @@ func TestDeleteGame(t *testing.T) {
 
 	cfg := &config.MediaTypeConfig{Name: "retro", Data: dataPaths(roms)}
 
-	for _, loc := range []string{file, filepath.Join(unpacked, "zelda.sfc")} {
+	locs := []string{file, filepath.Join(unpacked, "zelda.sfc")}
+	for locIndex := range locs {
+		loc := locs[locIndex]
 		g := database.Game{
 			MediaGroup: "retro",
 			System:     "snes",
@@ -220,7 +226,7 @@ func TestDeleteGame(t *testing.T) {
 			t.Fatalf("%s: %v", loc, err)
 		}
 
-		if got, _ := database.GetGame(g2.ID); got != nil && got.ID != 0 {
+		if got, _ := database.GetGame(&g2.ID); got != nil && got.ID != 0 {
 			t.Errorf("%s: row left", loc)
 		}
 	}
@@ -233,7 +239,9 @@ func TestDeleteGame(t *testing.T) {
 		t.Error("the system folder was deleted")
 	}
 
-	for _, loc := range []string{outside, roms, filepath.Join(roms, "..", "other", "Doom.zip")} {
+	items := []string{outside, roms, filepath.Join(roms, "..", "other", "Doom.zip")}
+	for itemIndex := range items {
+		loc := items[itemIndex]
 		if err := deleteGame(
 			cfg,
 			&database.Game{ID: 999, MediaGroup: "retro", Location: loc},

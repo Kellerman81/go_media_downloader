@@ -342,9 +342,9 @@ func (p *Provider) GetReleaseIDsByDiscID(
 	}
 
 	ids := make([]string, 0, len(response.Releases))
-	for i := range response.Releases {
-		if response.Releases[i].ID != "" {
-			ids = append(ids, response.Releases[i].ID)
+	for releaseIndex := range response.Releases {
+		if response.Releases[releaseIndex].ID != "" {
+			ids = append(ids, response.Releases[releaseIndex].ID)
 		}
 	}
 
@@ -379,9 +379,9 @@ func (p *Provider) GetReleaseIDsByISRC(
 	seen := make(map[string]struct{})
 	ids := make([]string, 0)
 
-	for i := range response.Recordings {
-		for j := range response.Recordings[i].Releases {
-			id := response.Recordings[i].Releases[j].ID
+	for recordingIndex := range response.Recordings {
+		for releaseIndex := range response.Recordings[recordingIndex].Releases {
+			id := response.Recordings[recordingIndex].Releases[releaseIndex].ID
 			if id == "" {
 				continue
 			}

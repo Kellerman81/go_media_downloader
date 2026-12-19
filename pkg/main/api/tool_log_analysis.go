@@ -2,10 +2,10 @@ package api
 
 import (
 	"fmt"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"net/http"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -145,7 +145,7 @@ func renderLogAnalysisDashboardPage(csrfToken string) gomponents.Node {
 // HandleLogAnalysis handles log analysis requests.
 func HandleLogAnalysis(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -176,7 +176,7 @@ func HandleLogAnalysis(c *gin.Context) {
 
 	logDir, err := getLogDir()
 	if err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to locate log files: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to locate log files: ", err.Error()), "danger"))
 
 		return
 	}
@@ -184,7 +184,7 @@ func HandleLogAnalysis(c *gin.Context) {
 	analysisResults, err := performLogAnalysis(logDir, logName, timeRange, logLevel, maxLines,
 		errorPattern, performanceMetrics, accessPattern, startTime)
 	if err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to analyze logs: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to analyze logs: ", err.Error()), "danger"))
 
 		return
 	}
@@ -201,19 +201,20 @@ func HandleLogAnalysis(c *gin.Context) {
 	separator := html.Tr(html.Td(gomponents.Attr("colspan", "2"), html.Hr()))
 	itemList := func(items []CountedItem, format func(*CountedItem) string) gomponents.Node {
 		lis := make([]gomponents.Node, 0, len(items))
-		for i := range items {
-			lis = append(lis, html.Li(gomponents.Text(format(&items[i]))))
+		for itemIndex := range items {
+			lis = append(lis, html.Li(gomponents.Text(format(&items[itemIndex]))))
 		}
 
 		return html.Ol(html.Class("mb-0 ps-3 small"), gomponents.Group(lis))
 	}
 	fileNames := func(files []string) string {
 		names := make([]string, 0, len(files))
-		for _, f := range files {
+		for fileIndex := range files {
+			f := files[fileIndex]
 			names = append(names, filepath.Base(f))
 		}
 
-		return strings.Join(names, ", ")
+		return logger.JoinStringsSep(names, ", ")
 	}
 	timeLabel := func(t time.Time) string {
 		if t.IsZero() {
@@ -223,17 +224,17 @@ func HandleLogAnalysis(c *gin.Context) {
 		return t.Local().Format("2006-01-02 15:04:05")
 	}
 
-	covered := timeLabel(analysisResults.First) + " to " + timeLabel(analysisResults.Last)
+	covered := logger.JoinStrings(timeLabel(analysisResults.First), " to ", timeLabel(analysisResults.Last))
 	if analysisResults.Truncated {
-		covered += fmt.Sprintf(
+		covered = logger.JoinStrings(covered, fmt.Sprintf(
 			" (newest %d entries; raise Max Lines to look further back)",
 			maxLines,
-		)
+		))
 	}
 
 	results := []gomponents.Node{
 		heading("Analysis Configuration:"),
-		row("Log File:", logName+".log"),
+		row("Log File:", logger.JoinStrings(logName, ".log")),
 		row("Time Range:", timeRange),
 		row("Minimum Log Level:", logLevel),
 		row("Max Lines:", strconv.FormatInt(maxLines, 10)),
@@ -374,7 +375,7 @@ func HandleLogAnalysis(c *gin.Context) {
 		html.Class(alertClass),
 		html.Div(
 			html.Class("card-header border-0"),
-			html.Style("background: var(--bs-"+func() string {
+			html.Style(logger.JoinStrings("background: var(--bs-", func() string {
 				if errorCount > 50 {
 					return "danger"
 				} else if errorCount > 10 {
@@ -382,10 +383,10 @@ func HandleLogAnalysis(c *gin.Context) {
 				}
 
 				return "info"
-			}()+"-bg-subtle);"),
+			}(), "-bg-subtle);")),
 			html.Div(
 				html.Class("d-flex align-items-center"),
-				html.Span(html.Class("badge "+func() string {
+				html.Span(html.Class(logger.JoinStrings("badge ", func() string {
 					if errorCount > 50 {
 						return "bg-danger"
 					} else if errorCount > 10 {
@@ -393,8 +394,8 @@ func HandleLogAnalysis(c *gin.Context) {
 					}
 
 					return "bg-info"
-				}()+" me-3"), html.I(html.Class("fas fa-chart-line me-1")), gomponents.Text("Analysis")),
-				html.H5(html.Class("card-title mb-0 "+func() string {
+				}(), " me-3")), html.I(html.Class("fas fa-chart-line me-1")), gomponents.Text("Analysis")),
+				html.H5(html.Class(logger.JoinStrings("card-title mb-0 ", func() string {
 					if errorCount > 50 {
 						return "text-danger"
 					} else if errorCount > 10 {
@@ -402,7 +403,7 @@ func HandleLogAnalysis(c *gin.Context) {
 					}
 
 					return "text-info"
-				}()+" fw-bold"), gomponents.Text(message)),
+				}(), " fw-bold")), gomponents.Text(message)),
 			),
 		),
 		html.Div(

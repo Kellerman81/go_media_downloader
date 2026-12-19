@@ -43,39 +43,41 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 			media.Comics,
 		),
 	)
-	for i := range media.Movies {
-		lists = append(lists, media.Movies[i].NamePrefix)
+	for movyIndex := range media.Movies {
+		lists = append(lists, media.Movies[movyIndex].NamePrefix)
 	}
 
-	for i := range media.Series {
-		lists = append(lists, media.Series[i].NamePrefix)
+	for seriesIndex := range media.Series {
+		lists = append(lists, media.Series[seriesIndex].NamePrefix)
 	}
 
-	for i := range media.Music {
-		lists = append(lists, media.Music[i].NamePrefix)
+	for musicIndex := range media.Music {
+		lists = append(lists, media.Music[musicIndex].NamePrefix)
 	}
 
-	for i := range media.Books {
-		lists = append(lists, media.Books[i].NamePrefix)
+	for bookIndex := range media.Books {
+		lists = append(lists, media.Books[bookIndex].NamePrefix)
 	}
 
-	for i := range media.AudioBooks {
-		lists = append(lists, media.AudioBooks[i].NamePrefix)
+	for audioBookIndex := range media.AudioBooks {
+		lists = append(lists, media.AudioBooks[audioBookIndex].NamePrefix)
 	}
 
-	for i := range media.Comics {
-		lists = append(lists, media.Comics[i].NamePrefix)
+	for comicIndex := range media.Comics {
+		lists = append(lists, media.Comics[comicIndex].NamePrefix)
 	}
 
-	for i := range media.Games {
-		lists = append(lists, media.Games[i].NamePrefix)
+	for gameIndex := range media.Games {
+		lists = append(lists, media.Games[gameIndex].NamePrefix)
 	}
 
 	systems := make([]gomponents.Node, 0, len(games.Systems()))
-	for _, sys := range games.Systems() {
+	items := games.Systems()
+	for itemIndex := range items {
+		sys := items[itemIndex]
 		systems = append(
 			systems,
-			html.Option(html.Value(sys.ID), gomponents.Text(sys.Title+" ("+sys.ID+")")),
+			html.Option(html.Value(sys.ID), gomponents.Text(logger.JoinStrings(sys.Title, " (", sys.ID, ")"))),
 		)
 	}
 
@@ -271,7 +273,7 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 					hx.Target("#namingResults"),
 					hx.Swap("innerHTML"),
 					hx.Post("/admin/namingtest"),
-					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+					hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 					hx.Include("#namingTestForm"),
 				),
 				html.Button(
@@ -431,7 +433,7 @@ func namingTestByDBID(c *gin.Context, cfg apiNameInput, idStr, perListTable, fkC
 
 	id, err := strconv.Atoi(idStr)
 	if err != nil || id <= 0 {
-		c.String(200, renderAlert("Invalid ID: "+idStr, "danger"))
+		c.String(200, renderAlert(logger.JoinStrings("Invalid ID: ", idStr), "danger"))
 
 		return
 	}
@@ -456,7 +458,13 @@ func namingTestByDBID(c *gin.Context, cfg apiNameInput, idStr, perListTable, fkC
 	)
 
 	database.GetdatarowArgs(
-		"SELECT "+fkColumn+", rootpath, listname FROM "+perListTable+" WHERE id = ? LIMIT 1",
+		logger.JoinStrings(
+			"SELECT ",
+			fkColumn,
+			", rootpath, listname FROM ",
+			perListTable,
+			" WHERE id = ? LIMIT 1",
+		),
 		&id, &dbid, &rootpath, &listname,
 	)
 
@@ -542,7 +550,7 @@ func namingPreviewProbe(
 // HandleNamingTest handles naming convention test requests.
 func HandleNamingTest(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(200, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(200, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -604,7 +612,7 @@ func HandleNamingTest(c *gin.Context) {
 
 		movieID, err = strconv.Atoi(movieIDStr)
 		if err != nil {
-			c.String(200, renderAlert("Invalid Movie ID: "+err.Error(), "danger"))
+			c.String(200, renderAlert(logger.JoinStrings("Invalid Movie ID: ", err.Error()), "danger"))
 
 			return
 		}
@@ -618,7 +626,7 @@ func HandleNamingTest(c *gin.Context) {
 
 		serieID, err = strconv.Atoi(serieIDStr)
 		if err != nil {
-			c.String(200, renderAlert("Invalid Series ID: "+err.Error(), "danger"))
+			c.String(200, renderAlert(logger.JoinStrings("Invalid Series ID: ", err.Error()), "danger"))
 
 			return
 		}
@@ -879,7 +887,7 @@ func namingCompletePath(
 		folder = filepath.Join(targetRoot, o.Foldername)
 	}
 
-	return filepath.Join(folder, o.Filename+filepath.Ext(sourceFile))
+	return filepath.Join(folder, logger.JoinStrings(o.Filename, filepath.Ext(sourceFile)))
 }
 
 // renderNamingResults renders the naming test results.
@@ -954,7 +962,7 @@ func renderNamingResults(
 		html.Tr(html.Td(gomponents.Text("Config Used:")), html.Td(gomponents.Text(configKey))),
 		html.Tr(html.Td(gomponents.Text("File Path:")), html.Td(gomponents.Text(filePath))),
 		html.Tr(
-			html.Td(gomponents.Text(idLabel+":")),
+			html.Td(gomponents.Text(logger.JoinStrings(idLabel, ":"))),
 			html.Td(gomponents.Text(strconv.Itoa(id))),
 		),
 		html.Tr(html.Td(gomponents.Attr("colspan", "2"), html.Hr())),
@@ -989,15 +997,15 @@ func renderNamingResults(
 			}
 
 			if foldername != "" && filename != "" {
-				return foldername + "/" + filename
+				return logger.JoinStrings(foldername, "/", filename)
 			}
 
 			if foldername != "" {
-				return foldername + "/[filename not generated]"
+				return logger.JoinStrings(foldername, "/[filename not generated]")
 			}
 
 			if filename != "" {
-				return "[folder not generated]/" + filename
+				return logger.JoinStrings("[folder not generated]/", filename)
 			}
 
 			return "No path generated"
@@ -1071,7 +1079,7 @@ func renderNamingResults(
 					resultRows,
 					html.Tr(
 						html.Td(gomponents.Text("Languages:")),
-						html.Td(gomponents.Text(strings.Join(parseInfo.Languages, ", "))),
+						html.Td(gomponents.Text(logger.JoinStringsSep(parseInfo.Languages, ", "))),
 					),
 				)
 			}
@@ -1157,7 +1165,7 @@ func renderNamingResults(
 		html.Class(alertClass),
 		html.Div(
 			html.Class("card-header border-0"),
-			html.Style("background: var(--bs-"+func() string {
+			html.Style(logger.JoinStrings("background: var(--bs-", func() string {
 				if foldername != "" && filename != "" {
 					return "success"
 				} else if foldername != "" || filename != "" {
@@ -1165,10 +1173,10 @@ func renderNamingResults(
 				}
 
 				return "danger"
-			}()+"-bg-subtle);"),
+			}(), "-bg-subtle);")),
 			html.Div(
 				html.Class("d-flex align-items-center"),
-				html.Span(html.Class("badge "+func() string {
+				html.Span(html.Class(logger.JoinStrings("badge ", func() string {
 					if foldername != "" && filename != "" {
 						return "bg-success"
 					} else if foldername != "" || filename != "" {
@@ -1176,7 +1184,7 @@ func renderNamingResults(
 					}
 
 					return "bg-danger"
-				}()+" me-3"), html.I(html.Class(icon+" me-1")), gomponents.Text(func() string {
+				}(), " me-3")), html.I(html.Class(logger.JoinStrings(icon, " me-1"))), gomponents.Text(func() string {
 					if foldername != "" && filename != "" {
 						return "Success"
 					} else if foldername != "" || filename != "" {
@@ -1185,7 +1193,7 @@ func renderNamingResults(
 
 					return "Failed"
 				}())),
-				html.H5(html.Class("card-title mb-0 "+func() string {
+				html.H5(html.Class(logger.JoinStrings("card-title mb-0 ", func() string {
 					if foldername != "" && filename != "" {
 						return "text-success"
 					} else if foldername != "" || filename != "" {
@@ -1193,7 +1201,7 @@ func renderNamingResults(
 					}
 
 					return "text-danger"
-				}()+" fw-bold"), gomponents.Text(message)),
+				}(), " fw-bold")), gomponents.Text(message)),
 			),
 		),
 		html.Div(
@@ -1303,7 +1311,7 @@ func renderNamingResults(
 func namingTestGame(c *gin.Context, configKey, filePath string) {
 	g := config.GetSettingsGame(strings.TrimPrefix(configKey, config.GamePrefix))
 	if g == nil {
-		c.String(http.StatusOK, renderAlert("Unknown game group "+configKey, "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Unknown game group ", configKey), "danger"))
 
 		return
 	}
@@ -1327,7 +1335,7 @@ func namingTestGame(c *gin.Context, configKey, filePath string) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("No folder of the group takes this system: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("No folder of the group takes this system: ", err.Error()), "danger"),
 		)
 
 		return

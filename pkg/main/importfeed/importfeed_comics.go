@@ -61,7 +61,8 @@ type ComicSeries struct {
 func ComicVineIssues(issues []comicvine.Issue) map[string]comicvine.Issue {
 	out := make(map[string]comicvine.Issue, len(issues))
 
-	for _, i := range issues {
+	for issueIndex := range issues {
+		i := issues[issueIndex]
 		if n := comics.NormNumber(i.Number); n != "" {
 			out[n] = i
 		}
@@ -122,7 +123,7 @@ func LookupComicSeries(
 	year int,
 	manga bool,
 ) (*ComicSeries, error) {
-	key := comicKey(name) + "|" + strconv.Itoa(year) + "|" + strconv.FormatBool(manga)
+	key := logger.JoinStrings(comicKey(name), "|", strconv.Itoa(year), "|", strconv.FormatBool(manga))
 
 	seriesCache.Lock()
 
@@ -150,8 +151,8 @@ func LookupComicSeries(
 
 	var found *ComicSeries
 
-	for _, src := range sources {
-		s, err := src()
+	for srcIndex := range sources {
+		s, err := sources[srcIndex]()
 		if err != nil {
 			return nil, err
 		}
@@ -186,14 +187,14 @@ func seriesFromComicVine(ctx context.Context, apiKey, name string, year int) (*C
 		score int
 	)
 
-	for i := range found {
-		sc := comicFit(name, found[i].Name) * 10
-		if sc > 0 && year > 0 && found[i].StartYear == year {
+	for foundIndex := range found {
+		sc := comicFit(name, found[foundIndex].Name) * 10
+		if sc > 0 && year > 0 && found[foundIndex].StartYear == year {
 			sc += 5
 		}
 
 		if sc > score {
-			best, score = &found[i], sc
+			best, score = &found[foundIndex], sc
 		}
 	}
 
@@ -229,13 +230,15 @@ func seriesFromAniList(
 		score int
 	)
 
-	for i := range found {
+	for foundIndex := range found {
 		sc := 0
-		for _, t := range found[i].Titles {
+		items := found[foundIndex].Titles
+		for itemIndex := range items {
+			t := items[itemIndex]
 			sc = max(sc, comicFit(name, t)*10)
 		}
 
-		sameYear := year > 0 && found[i].StartYear == year
+		sameYear := year > 0 && found[foundIndex].StartYear == year
 		if sc > 0 && sameYear {
 			sc += 5
 		}
@@ -245,7 +248,7 @@ func seriesFromAniList(
 		}
 
 		if sc > score {
-			best, score = &found[i], sc
+			best, score = &found[foundIndex], sc
 		}
 	}
 
@@ -266,7 +269,7 @@ func seriesFromAniList(
 	return &ComicSeries{
 		Name:      title,
 		Kind:      "manga",
-		Genres:    strings.Join(best.Genres, ", "),
+		Genres:    logger.JoinStringsSep(best.Genres, ", "),
 		Summary:   best.Summary,
 		Cover:     best.Cover,
 		Year:      best.StartYear,
@@ -293,9 +296,9 @@ func AddComic(
 
 	slug := logger.StringToSlugCached(name)
 
-	id := database.FindDbcomic(slug, number)
+	id := database.FindDbcomic(&slug, &number)
 	if id == 0 && name != seriesName {
-		id = database.FindDbcomic(logger.StringToSlugCached(seriesName), number)
+		id = database.FindDbcomic(new(logger.StringToSlugCached(seriesName)), &number)
 	}
 
 	var issueID, released string
@@ -425,14 +428,14 @@ func RefreshComics(ctx context.Context, ids []uint) error {
 	// The issues of the Comic Vine volumes, once a run.
 	volumes := make(map[string]map[string]comicvine.Issue)
 
-	for i := range ids {
+	for idIndex := range ids {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 
 		var c database.Dbcomic
 
-		if c.GetDbcomicByIDP(&ids[i]) != nil {
+		if c.GetDbcomicByIDP(&ids[idIndex]) != nil {
 			continue
 		}
 
@@ -468,7 +471,7 @@ func RefreshComics(ctx context.Context, ids []uint) error {
 			&s.AnilistID,
 			&s.AgeMin,
 			&s.AgeMin,
-			&ids[i],
+			&ids[idIndex],
 		)
 
 		if c.Unit == "issue" && (c.ComicvineID == "" || !c.PublishDate.Valid) {
@@ -567,7 +570,8 @@ func SearchComicSeries(ctx context.Context, name string) ([]ComicSeriesResult, e
 			return nil, err
 		}
 
-		for _, v := range vols {
+		for volIndex := range vols {
+			v := vols[volIndex]
 			out = append(out, ComicSeriesResult{ComicSeries: ComicSeries{
 				Name:              v.Name,
 				Kind:              "comic",
@@ -586,7 +590,8 @@ func SearchComicSeries(ctx context.Context, name string) ([]ComicSeriesResult, e
 		return out, err
 	}
 
-	for _, m := range mangas {
+	for mangaIndex := range mangas {
+		m := mangas[mangaIndex]
 		age := -1
 		if m.Adult {
 			age = 18
@@ -600,7 +605,7 @@ func SearchComicSeries(ctx context.Context, name string) ([]ComicSeriesResult, e
 		out = append(out, ComicSeriesResult{ComicSeries: ComicSeries{
 			Name:      title,
 			Kind:      "manga",
-			Genres:    strings.Join(m.Genres, ", "),
+			Genres:    logger.JoinStringsSep(m.Genres, ", "),
 			Summary:   m.Summary,
 			Cover:     m.Cover,
 			Year:      m.StartYear,
@@ -657,8 +662,8 @@ func ComicWantsFromConfig(ctx context.Context, path string) ([]ComicWant, error)
 
 	out := make([]ComicWant, 0, len(f.Config))
 
-	for i := range f.Config {
-		c := &f.Config[i]
+	for configIndex := range f.Config {
+		c := &f.Config[configIndex]
 		if strings.TrimSpace(c.Name) == "" || c.DontSearch {
 			continue
 		}
@@ -701,7 +706,8 @@ func ComicWantsFromAniList(ctx context.Context, user string) ([]ComicWant, error
 
 	out := make([]ComicWant, 0, len(list))
 
-	for _, m := range list {
+	for listIndex := range list {
+		m := list[listIndex]
 		last := m.Volumes
 		if last <= 0 {
 			last = max(m.ReadVolumes+1, 1)
@@ -725,7 +731,7 @@ func ComicWantsFromAniList(ctx context.Context, user string) ([]ComicWant, error
 		out = append(out, ComicWant{Series: ComicSeries{
 			Name:      title,
 			Kind:      "manga",
-			Genres:    strings.Join(m.Genres, ", "),
+			Genres:    logger.JoinStringsSep(m.Genres, ", "),
 			Summary:   m.Summary,
 			Cover:     m.Cover,
 			Year:      m.StartYear,
@@ -741,14 +747,15 @@ func ComicWantsFromAniList(ctx context.Context, user string) ([]ComicWant, error
 func ComicWantsFromComicVine(ctx context.Context, key string, ids []uint) ([]ComicWant, error) {
 	out := make([]ComicWant, 0, len(ids))
 
-	for _, id := range ids {
-		v, issues, err := comicvine.GetVolume(ctx, key, id)
+	for idIndex := range ids {
+		v, issues, err := comicvine.GetVolume(ctx, key, ids[idIndex])
 		if err != nil {
 			return out, err
 		}
 
 		nums := make([]float64, 0, len(issues))
-		for _, i := range issues {
+		for issueIndex := range issues {
+			i := issues[issueIndex]
 			if f, err := strconv.ParseFloat(i.Number, 64); err == nil && f >= 0 {
 				nums = append(nums, f)
 			}

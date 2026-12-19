@@ -35,15 +35,15 @@ func apiAudiobooksDBList(ctx *gin.Context) {
 
 	query := "select id,created_at,updated_at,title,asin,audible_id,runtime_minutes,chapter_count,release_date,publisher,language,abridged,cover_url,sample_url,average_rating,ratings_count,year,slug,dbbook_id,description from dbaudiobooks"
 	if params.Order != "" {
-		query += " order by " + params.Order
+		query = logger.JoinStrings(query, " order by ", params.Order)
 	}
 
 	if params.Limit > 0 {
-		query += " limit " + strconv.Itoa(
+		query = logger.JoinStrings(query, " limit ", strconv.Itoa(
 			int(params.Limit),
-		) + " offset " + strconv.Itoa(
+		), " offset ", strconv.Itoa(
 			int(params.Offset),
-		)
+		))
 	}
 
 	data := database.StructscanT[database.Dbaudiobook](false, params.Limit, query)
@@ -83,15 +83,15 @@ func apiAudiobooksListGet(ctx *gin.Context) {
 
 	query := "select id,created_at,updated_at,blacklisted,quality_reached,quality_profile,missing,dont_upgrade,dont_search,listname,rootpath,dbaudiobook_id,author_id,book_series_id from audiobooks where listname = ? COLLATE NOCASE"
 	if params.Order != "" {
-		query += " order by " + params.Order
+		query = logger.JoinStrings(query, " order by ", params.Order)
 	}
 
 	if params.Limit > 0 {
-		query += " limit " + strconv.Itoa(
+		query = logger.JoinStrings(query, " limit ", strconv.Itoa(
 			int(params.Limit),
-		) + " offset " + strconv.Itoa(
+		), " offset ", strconv.Itoa(
 			int(params.Offset),
-		)
+		))
 	}
 
 	data := database.StructscanT[database.Audiobook](false, params.Limit, query, &name)
@@ -126,7 +126,7 @@ func apiAudiobookDelete(ctx *gin.Context) {
 	); err != nil {
 		ctx.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": "Failed to delete audiobook files: " + err.Error()},
+			gin.H{"error": logger.JoinStrings("Failed to delete audiobook files: ", err.Error())},
 		)
 
 		return
@@ -136,7 +136,7 @@ func apiAudiobookDelete(ctx *gin.Context) {
 	if err := database.ExecNErr("DELETE FROM audiobooks WHERE id = ?", &id); err != nil {
 		ctx.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": "Failed to delete audiobook: " + err.Error()},
+			gin.H{"error": logger.JoinStrings("Failed to delete audiobook: ", err.Error())},
 		)
 
 		return
@@ -238,7 +238,7 @@ func apiAudiobooksSearchMissing(c *gin.Context) {
 		logger.StrSearchMissingInc,
 		logger.StrSearchMissingInc+"_",
 		"Search",
-		"Search started for audiobook list "+listName,
+		logger.JoinStrings("Search started for audiobook list ", listName),
 	)
 }
 
@@ -297,7 +297,7 @@ func apiAudiobooksSearchAuthorsMissing(c *gin.Context) {
 		logger.StrRssAuthors,
 		logger.StrRssAuthors+"_",
 		"Search",
-		"Author search (missing) started for audiobook list "+listName,
+		logger.JoinStrings("Author search (missing) started for audiobook list ", listName),
 	)
 }
 
@@ -322,7 +322,7 @@ func apiAudiobooksSearchAuthorsUpgrade(c *gin.Context) {
 		logger.StrRssAuthorsUpgrade,
 		logger.StrRssAuthorsUpgrade+"_",
 		"Search",
-		"Author search (upgrade) started for audiobook list "+listName,
+		logger.JoinStrings("Author search (upgrade) started for audiobook list ", listName),
 	)
 }
 
@@ -362,7 +362,7 @@ func apirefreshAudiobook(c *gin.Context) {
 		c,
 		mediaConfigForList(logger.StrAudiobook, listname),
 		logger.StrAudiobook,
-		"Refresh Single Audiobook_"+id,
+		logger.JoinStrings("Refresh Single Audiobook_", id),
 		func(_ context.Context, cfgp *config.MediaTypeConfig) error {
 			return utils.RefreshAudiobook(cfgp, &id)
 		},
@@ -396,9 +396,9 @@ func apiRetagAudiobook(c *gin.Context) {
 		c,
 		mediaConfigForList(logger.StrAudiobook, listname),
 		logger.StrAudiobook,
-		"Retag Audiobook_"+c.Param(logger.StrID),
+		logger.JoinStrings("Retag Audiobook_", c.Param(logger.StrID)),
 		func(ctx context.Context, cfgp *config.MediaTypeConfig) error {
-			return utils.RetagAudiobook(ctx, cfgp, dbID)
+			return utils.RetagAudiobook(ctx, cfgp, &dbID)
 		},
 	)
 }
@@ -424,7 +424,7 @@ func apiRetagAuthorAudiobooks(c *gin.Context) {
 		c,
 		mediaConfigForList(logger.StrAudiobook, ""),
 		logger.StrAudiobook,
-		"Retag Author Audiobooks_"+c.Param(logger.StrID),
+		logger.JoinStrings("Retag Author Audiobooks_", c.Param(logger.StrID)),
 		func(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 			return utils.RetagAuthorAudiobooks(ctx, cfgp, &authorID)
 		},
@@ -489,25 +489,25 @@ func apiAudiobooksAddAuthor(c *gin.Context) {
 		return
 	}
 
-	cfgpstr := logger.StrAudiobook + "_" + mediaName
+	cfgpstr := logger.JoinStrings(logger.StrAudiobook, "_", mediaName)
 
 	cfgp := config.GetSettingsMedia(cfgpstr)
 	if cfgp == nil {
-		sendBadRequest(c, "audiobook config not found: "+cfgpstr)
+		sendBadRequest(c, logger.JoinStrings("audiobook config not found: ", cfgpstr))
 
 		return
 	}
 
 	listid, ok := cfgp.ListsMapIdx[listName]
 	if !ok {
-		sendBadRequest(c, "list "+listName+" not found in "+cfgpstr)
+		sendBadRequest(c, logger.JoinStrings("list ", listName, " not found in ", cfgpstr))
 
 		return
 	}
 
 	authorIDCopy := authorID
 	if err := worker.Dispatch(
-		"add_author_"+authorID+"_"+cfgpstr,
+		logger.JoinStrings("add_author_", authorID, "_", cfgpstr),
 		func(_ uint32, ctx context.Context) error {
 			// Import all audiobooks by this author into dbaudiobooks and audiobooks.
 			// CheckaddAudiobookEntry (called internally) creates the authors tracking entry.
@@ -522,5 +522,5 @@ func apiAudiobooksAddAuthor(c *gin.Context) {
 		return
 	}
 
-	sendSuccess(c, "Author "+authorID+" queued for import into "+cfgpstr+"/"+listName)
+	sendSuccess(c, logger.JoinStrings("Author ", authorID, " queued for import into ", cfgpstr, "/", listName))
 }

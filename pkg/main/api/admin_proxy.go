@@ -73,7 +73,9 @@ var adminProxyClient = &http.Client{Timeout: 30 * time.Second}
 // resolveProxyMethod returns the required HTTP method for path (no query
 // string) and whether it's allowed through this proxy at all.
 func resolveProxyMethod(path string) (string, bool) {
-	for _, r := range adminProxyRoutes {
+	items := adminProxyRoutes
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if r.pattern.MatchString(path) {
 			return r.method, true
 		}
@@ -119,7 +121,7 @@ func HandleAdminAPIProxy(c *gin.Context) {
 
 	u.RawQuery = q.Encode()
 
-	target = "http://127.0.0.1:" + config.GetSettingsGeneral().WebPort + u.String()
+	target = logger.JoinStrings("http://127.0.0.1:", config.GetSettingsGeneral().WebPort, u.String())
 
 	req, err := http.NewRequestWithContext(c.Request.Context(), method, target, nil)
 	if err != nil {

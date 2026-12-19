@@ -2,6 +2,8 @@ package providers
 
 import (
 	"encoding/json"
+	"errors"
+	"net/mail"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -20,7 +22,15 @@ const (
 )
 
 // AdminEvents are the incoming messages administrators can subscribe to.
-var AdminEvents = []string{AdminEventAccountRequest, EventRequested, EventReported, AdminEventContact, AdminEventUpload, AdminEventStorage, AdminEventIncident}
+var AdminEvents = []string{
+	AdminEventAccountRequest,
+	EventRequested,
+	EventReported,
+	AdminEventContact,
+	AdminEventUpload,
+	AdminEventStorage,
+	AdminEventIncident,
+}
 
 // AdminNotificationPreference holds an admin's personal channels and the names
 // of configured notification destinations for an event.
@@ -30,43 +40,94 @@ type AdminNotificationPreference struct {
 }
 
 func AdminNotificationPreferences(name string) map[string]AdminNotificationPreference {
-	prefs := make(map[string]AdminNotificationPreference, len(AdminEvents))
-	_ = json.Unmarshal([]byte(database.GetUserSetting(name, adminNotificationSetting)), &prefs)
-	if prefs == nil {
-		prefs = make(map[string]AdminNotificationPreference, len(AdminEvents))
+	prefs := savedAdminNotificationPreferences(name)
+
+	// An admin account takes over what the built-in admin saved: that
+	// login stops once such an account exists.
+	var builtin map[string]AdminNotificationPreference
+	if !strings.EqualFold(name, database.SystemAdmin) {
+		builtin = savedAdminNotificationPreferences(database.SystemAdmin)
 	}
 
 	// Until the admin saves a choice, retain the account-request channels and
-	// the built-in admin's contact and upload destinations from General.
+	// the contact and upload destinations from General.
 	g := config.GetSettingsGeneral()
-	for _, event := range AdminEvents {
+	for adminEventIndex := range AdminEvents {
+		event := AdminEvents[adminEventIndex]
 		if _, saved := prefs[event]; saved {
 			continue
 		}
+
+		if pref, saved := builtin[event]; saved {
+			prefs[event] = pref
+
+			continue
+		}
+
 		switch {
 		case event == AdminEventAccountRequest:
 			prefs[event] = AdminNotificationPreference{Channels: NotifyChannels(name, EventMessage)}
-		case strings.EqualFold(name, database.SystemAdmin) && event == AdminEventContact:
+		case event == AdminEventContact:
 			prefs[event] = AdminNotificationPreference{Providers: g.AdminContactNotifications}
-		case strings.EqualFold(name, database.SystemAdmin) && event == AdminEventUpload:
+		case event == AdminEventUpload:
 			prefs[event] = AdminNotificationPreference{Providers: g.AdminUploadNotifications}
 		case event == AdminEventStorage || event == AdminEventIncident:
 			prefs[event] = AdminNotificationPreference{Channels: []string{ChannelWeb}}
 		}
 	}
+
 	return prefs
 }
 
-func SaveAdminNotificationPreferences(name string, prefs map[string]AdminNotificationPreference, pushTarget *string) error {
+func savedAdminNotificationPreferences(name string) map[string]AdminNotificationPreference {
+	prefs := make(map[string]AdminNotificationPreference, len(AdminEvents))
+
+	_ = json.Unmarshal([]byte(database.GetUserSetting(new(name), new(string(adminNotificationSetting)))), &prefs)
+
+	if prefs == nil {
+		prefs = make(map[string]AdminNotificationPreference, len(AdminEvents))
+	}
+
+	return prefs
+}
+
+// AdminRecipients are the accounts with the admin role, or the built-in
+// admin while none exists (its login is off from then on).
+func AdminRecipients() []string {
+	var admins []string
+
+	users := database.GetUsers()
+	for userIndex := range users {
+		user := &users[userIndex]
+		if user.Role == database.RoleAdmin &&
+			!strings.EqualFold(user.Username, database.SystemAdmin) {
+			admins = append(admins, user.Username)
+		}
+	}
+
+	if len(admins) == 0 {
+		return []string{database.SystemAdmin}
+	}
+
+	return admins
+}
+
+func SaveAdminNotificationPreferences(
+	name string,
+	prefs map[string]AdminNotificationPreference,
+	pushTarget *string,
+) error {
 	settings, err := json.Marshal(prefs)
 	if err != nil {
 		return err
 	}
+
 	values := map[string]string{adminNotificationSetting: string(settings)}
 	if pushTarget != nil {
 		values[PushTargetSetting] = *pushTarget
 	}
-	return database.SetUserSettings(name, values)
+
+	return database.SetUserSettings(new(name), values)
 }
 
 func IsAdminNotificationDestination(cfg *config.NotificationConfig) bool {
@@ -81,72 +142,160 @@ type AdminMessage struct {
 }
 
 // NotifyAdmins announces an Inbox item to the administrators who subscribed.
-// A configured destination shared by multiple admins receives one copy.
+// Shared destinations and email addresses receive one copy per event.
 func NotifyAdmins(event string, msg AdminMessage) {
-	admins := []string{database.SystemAdmin}
-	for _, user := range database.GetUsers() {
-		if user.Role == database.RoleAdmin && !strings.EqualFold(user.Username, database.SystemAdmin) {
-			admins = append(admins, user.Username)
-		}
-	}
+	admins := AdminRecipients()
 
 	kind := msg.MailKind
 	if kind == "" {
 		kind = "notification"
 	}
+
 	abs := msg.URL
 	if abs == "" {
 		if base := PublicURL(); base != "" && strings.HasPrefix(msg.Link, "/") {
-			abs = base + msg.Link
+			abs = logger.JoinStrings(base, msg.Link)
 		}
 	}
+
 	body := msg.Message
 	if abs != "" {
-		body += "\n\n" + abs
+		body = logger.JoinStrings(body, "\n\n", abs)
 	}
 
 	sent := make(map[string]bool)
-	for _, name := range admins {
+	// Only the notification worker reads and writes this map.
+	sentMail := make(map[string]bool)
+	for adminIndex := range admins {
+		name := admins[adminIndex]
 		pref := AdminNotificationPreferences(name)[event]
 		if len(pref.Channels) > 0 {
-			notifyUserOnChannels(name, pref.Channels, msg.Title, msg.Message, msg.Link, abs, kind, msg.MailFields)
+			notifyUserOnChannels(
+				&name,
+				pref.Channels,
+				&msg.Title,
+				&msg.Message,
+				&msg.Link,
+				abs,
+				kind,
+				msg.MailFields,
+				sentMail,
+			)
 		}
-		for _, dest := range pref.Providers {
+
+		for providerIndex := range pref.Providers {
+			dest := pref.Providers[providerIndex]
 			if sent[dest] {
 				continue
 			}
+
 			sent[dest] = true
+
 			cfg := config.GetSettingsNotification(dest)
+
 			if !IsAdminNotificationDestination(cfg) {
 				continue
 			}
+
 			if cfg.NotificationType == "csv" {
-				scanner.AppendCsv(cfg.Outputto, msg.Title+": "+strings.ReplaceAll(body, "\n", " "))
+				scanner.AppendCsv(cfg.Outputto, logger.JoinStrings(msg.Title, ": ", strings.ReplaceAll(body, "\n", " ")))
+
 				continue
 			}
+
 			if !enqueueSend(func() {
-				if err := sendAdminDestination(cfg, name, msg, body, abs); err != nil {
-					logger.Logtype("warn", 0).Err(err).Str("notification", dest).Str("event", event).Msg("Admin notification not sent")
+				if err := sendAdminDestination(cfg, name, msg, body, abs, sentMail); err != nil {
+					logger.Logtype("warn", 0).
+						Err(err).
+						Str("notification", dest).
+						Str("event", event).
+						Msg("Admin notification not sent")
 				}
 			}) {
-				logger.Logtype("warn", 0).Str("notification", dest).Str("event", event).Msg("Notification queue full - notification dropped")
+				logger.Logtype("warn", 0).
+					Str("notification", dest).
+					Str("event", event).
+					Msg("Notification queue full - notification dropped")
 			}
 		}
 	}
 }
 
-func sendAdminDestination(cfg *config.NotificationConfig, username string, msg AdminMessage, body, abs string) error {
-	if msg.MailKind == "" || !mailTypes[cfg.NotificationType] {
+func mailRecipientKey(address string) string {
+	if parsed, err := mail.ParseAddress(address); err == nil {
+		address = parsed.Address
+	}
+
+	return strings.ToLower(strings.TrimSpace(address))
+}
+
+func sendAdminDestination(
+	cfg *config.NotificationConfig,
+	username string,
+	msg AdminMessage,
+	body, abs string,
+	sentMail map[string]bool,
+) error {
+	if !mailTypes[cfg.NotificationType] {
 		return SendNotification(cfg, body, msg.Title)
 	}
 
-	if err := CheckNotificationFields(cfg); err != nil {
-		return err
+	configured := emails(cfg.SMTPToEmail)
+	recipients := make(map[string]string, len(configured))
+	var keys []string
+	for configuredIndex := range configured {
+		address := configured[configuredIndex]
+		key := mailRecipientKey(address)
+		if !sentMail[key] && recipients[key] == "" {
+			keys = append(keys, key)
+			recipients[key] = address
+		}
 	}
-	fields := notificationTemplateFields(username, msg.Title, msg.Message, abs, msg.MailFields)
-	mail, err := buildMail(cfg, msg.MailKind, fields)
-	if err != nil {
-		return err
+
+	if len(configured) > 0 && len(keys) == 0 {
+		return nil
 	}
-	return sendRenderedMail(cfg, mail, nil)
+
+	send := func(options map[string]string) error {
+		return sendNotification(cfg, body, msg.Title, options)
+	}
+
+	if msg.MailKind != "" {
+		if err := CheckNotificationFields(cfg); err != nil {
+			return err
+		}
+
+		fields := notificationTemplateFields(username, msg.Title, msg.Message, abs, msg.MailFields)
+
+		rendered, err := buildMail(cfg, msg.MailKind, fields)
+		if err != nil {
+			return err
+		}
+
+		send = func(options map[string]string) error {
+			return sendRenderedMail(cfg, rendered, options)
+		}
+	}
+
+	if len(keys) == len(configured) {
+		if err := send(nil); err != nil {
+			return err
+		}
+		for keyIndex := range keys {
+			sentMail[keys[keyIndex]] = true
+		}
+		return nil
+	}
+
+	var errs []error
+	for keyIndex2 := range keys {
+		key := keys[keyIndex2]
+		if err := send(map[string]string{"to": recipients[key]}); err != nil {
+			errs = append(errs, err)
+		} else {
+			sentMail[key] = true
+		}
+	}
+
+	return errors.Join(errs...)
 }

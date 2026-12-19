@@ -65,7 +65,7 @@ func AddShareLink(s *ShareLink) error {
 }
 
 // GetShareLink returns the link of a token.
-func GetShareLink(token string) (*ShareLink, error) {
+func GetShareLink(token *string) (*ShareLink, error) {
 	return Structscan[ShareLink](
 		"select "+shareColumns+" from share_links where token = ?",
 		false,
@@ -74,8 +74,12 @@ func GetShareLink(token string) (*ShareLink, error) {
 }
 
 // GetShareLinkByID returns the link of an id.
-func GetShareLinkByID(id uint) (*ShareLink, error) {
-	return Structscan[ShareLink]("select "+shareColumns+" from share_links where id = ?", false, &id)
+func GetShareLinkByID(id *uint) (*ShareLink, error) {
+	return Structscan[ShareLink](
+		"select "+shareColumns+" from share_links where id = ?",
+		false,
+		id,
+	)
 }
 
 // GetShareLinks returns all links, newest first.
@@ -93,7 +97,7 @@ func DeleteShareLink(id *uint) error {
 }
 
 // ShareLinksBy returns the links an account created, newest first.
-func ShareLinksBy(username string) []ShareLink {
+func ShareLinksBy(username *string) []ShareLink {
 	return StructscanT[ShareLink](
 		false,
 		16,
@@ -124,7 +128,10 @@ func CountShareDownload(id *uint) {
 
 // CountSharePlay counts a play of a link's player.
 func CountSharePlay(id *uint) {
-	ExecN("update share_links set plays = plays + 1, last_play = current_timestamp where id = ?", id)
+	ExecN(
+		"update share_links set plays = plays + 1, last_play = current_timestamp where id = ?",
+		id,
+	)
 }
 
 // SharePlayUser is the name a link's plays are recorded under in the play

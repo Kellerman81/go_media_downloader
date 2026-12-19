@@ -49,24 +49,28 @@ func groupHasTMDB(cfgp *config.MediaTypeConfig, tmdbID int) bool {
 	}
 
 	args := []any{tmdbID}
-	for i := range cfgp.Lists {
-		args = append(args, cfgp.Lists[i].Name)
+	for listIndex := range cfgp.Lists {
+		args = append(args, cfgp.Lists[listIndex].Name)
 	}
 
 	return database.Getdatarow[bool](
 		false,
-		"SELECT EXISTS(SELECT 1 FROM movies m INNER JOIN dbmovies d ON d.id = m.dbmovie_id "+
-			"WHERE d.moviedb_id = ? AND m.listname COLLATE NOCASE IN (?"+strings.Repeat(", ?", len(cfgp.Lists)-1)+"))",
+		logger.JoinStrings(
+			"SELECT EXISTS(SELECT 1 FROM movies m INNER JOIN dbmovies d ON d.id = m.dbmovie_id ",
+			"WHERE d.moviedb_id = ? AND m.listname COLLATE NOCASE IN (?",
+			strings.Repeat(", ?", len(cfgp.Lists)-1),
+			"))",
+		),
 		args...)
 }
 
 // groupExcludesTMDB reports whether the media group excluded the movie.
-func groupExcludesTMDB(cfgp *config.MediaTypeConfig, tmdbID int) bool {
+func groupExcludesTMDB(cfgp *config.MediaTypeConfig, tmdbID *int) bool {
 	return database.Getdatarow[bool](
 		false,
 		"SELECT EXISTS(SELECT 1 FROM import_exclusions e INNER JOIN dbmovies d ON d.id = e.db_id "+
 			"WHERE e.kind = 'movie' AND e.media_group = ? COLLATE NOCASE AND d.moviedb_id = ?)",
-		cfgp.NamePrefix,
+		&cfgp.NamePrefix,
 		tmdbID,
 	)
 }
@@ -151,18 +155,20 @@ func HandleLibraryCollection(c *gin.Context) {
 	saveCollectionParts(coll)
 
 	parts := make([]collectionPart, 0, len(coll.Parts))
-	for _, p := range coll.Parts {
+	items := coll.Parts
+	for itemIndex := range items {
+		p := items[itemIndex]
 		year, _, _ := strings.Cut(p.ReleaseDate, "-")
 
 		parts = append(parts, collectionPart{
 			TMDB: p.ID, Title: p.Title, Year: year,
-			Have: groupHasTMDB(cfgp, p.ID), Excluded: groupExcludesTMDB(cfgp, p.ID),
+			Have: groupHasTMDB(cfgp, p.ID), Excluded: groupExcludesTMDB(cfgp, &p.ID),
 		})
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"id": coll.ID, "name": coll.Name, "parts": parts,
-		"monitored": database.CollectionMonitored(coll.ID, c.Query("list")),
+		"monitored": database.CollectionMonitored(&coll.ID, new(c.Query("list"))),
 	})
 }
 
@@ -174,16 +180,21 @@ func saveCollectionParts(coll *tmdb.MovieCollection) {
 	}
 
 	args := []any{coll.ID, coll.Name}
-	for _, p := range coll.Parts {
+	items := coll.Parts
+	for itemIndex := range items {
+		p := items[itemIndex]
 		args = append(args, p.ID)
 	}
 
 	database.ExecN(
-		"UPDATE dbmovies SET collection_id = ?, collection_name = ? WHERE collection_id IS NULL AND moviedb_id IN (?"+
+		logger.JoinStrings(
+			"UPDATE dbmovies SET collection_id = ?, collection_name = ? WHERE collection_id IS NULL AND moviedb_id IN (?",
 			strings.Repeat(
 				", ?",
 				len(coll.Parts)-1,
-			)+")",
+			),
+			")",
+		),
 		args...)
 }
 
@@ -215,9 +226,9 @@ func HandleLibraryCollectionAdd(c *gin.Context) {
 
 	if m := c.PostForm("monitor"); m != "" {
 		if err := database.MonitorCollection(
-			coll.ID,
-			coll.Name,
-			cfgp.Lists[listid].Name,
+			&coll.ID,
+			&coll.Name,
+			&cfgp.Lists[listid].Name,
 			m == "1",
 		); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -229,14 +240,16 @@ func HandleLibraryCollectionAdd(c *gin.Context) {
 	missing := 0
 
 	if c.PostForm("add") == "1" {
-		for _, p := range coll.Parts {
-			if !groupHasTMDB(cfgp, p.ID) && !groupExcludesTMDB(cfgp, p.ID) {
+		items := coll.Parts
+		for itemIndex := range items {
+			p := items[itemIndex]
+			if !groupHasTMDB(cfgp, p.ID) && !groupExcludesTMDB(cfgp, &p.ID) {
 				missing++
 			}
 		}
 
 		if missing > 0 {
-			key := strconv.Itoa(coll.ID) + "|" + strings.ToLower(listname)
+			key := logger.JoinStrings(strconv.Itoa(coll.ID), "|", strings.ToLower(listname))
 			if _, running := collectionAdding.LoadOrStore(key, true); !running {
 				go func() {
 					defer collectionAdding.Delete(key)
@@ -265,8 +278,10 @@ func addCollectionParts(
 
 	added := 0
 
-	for _, part := range coll.Parts {
-		if ctx.Err() != nil || groupHasTMDB(cfgp, part.ID) || groupExcludesTMDB(cfgp, part.ID) {
+	parts := coll.Parts
+	for partIndex := range parts {
+		part := parts[partIndex]
+		if ctx.Err() != nil || groupHasTMDB(cfgp, part.ID) || groupExcludesTMDB(cfgp, &part.ID) {
 			continue
 		}
 
@@ -310,7 +325,9 @@ func checkMonitoredCollections(ctx context.Context) {
 		return
 	}
 
-	for _, m := range database.GetMonitoredCollections() {
+	items := database.GetMonitoredCollections()
+	for itemIndex := range items {
+		m := items[itemIndex]
 		if ctx.Err() != nil {
 			return
 		}

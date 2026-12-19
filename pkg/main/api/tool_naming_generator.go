@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/games"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/structure"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -86,7 +87,9 @@ var ngTypeFields = map[string][]string{
 
 // ngKnownType reports whether dataType is one of ngTypes.
 func ngKnownType(dataType string) bool {
-	for _, t := range ngTypes {
+	items := ngTypes
+	for itemIndex := range items {
+		t := items[itemIndex]
 		if t.Value == dataType {
 			return true
 		}
@@ -183,7 +186,9 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 	}
 
 	typeOptions := make([]gomponents.Node, 0, len(ngTypes))
-	for _, t := range ngTypes {
+	items := ngTypes
+	for itemIndex := range items {
+		t := items[itemIndex]
 		typeOptions = append(
 			typeOptions,
 			html.Option(html.Value(t.Value), gomponents.If(t.Value == dataType, html.Selected()),
@@ -192,7 +197,9 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 	}
 
 	placeholder := ""
-	for _, e := range ngExamples {
+	values := ngExamples
+	for valueIndex := range values {
+		e := values[valueIndex]
 		if e.DataType == dataType {
 			placeholder = e.Template
 			break
@@ -202,10 +209,14 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 	examples := []gomponents.Node{
 		html.Option(html.Value(""), gomponents.Text("Start from an example…")),
 	}
-	for _, t := range ngTypes {
+	entries := ngTypes
+	for entryIndex := range entries {
+		t := entries[entryIndex]
 		var opts []gomponents.Node
 
-		for _, e := range ngExamples {
+		items2 := ngExamples
+		for itemIndex2 := range items2 {
+			e := items2[itemIndex2]
 			if e.DataType == t.Value {
 				opts = append(
 					opts,
@@ -391,7 +402,7 @@ func renderNamingFields(dataType string) gomponents.Node {
 	fields, structures := getFieldsForDataType(dataType)
 
 	item := func(name, template, description, example, kind string) gomponents.Node {
-		search := strings.ToLower(name + " " + description)
+		search := strings.ToLower(logger.JoinStrings(name, " ", description))
 		nodes := []gomponents.Node{
 			html.Class("list-group-item list-group-item-action py-1 px-2 ng-field"),
 			html.Type("button"),
@@ -416,7 +427,7 @@ func renderNamingFields(dataType string) gomponents.Node {
 				nodes,
 				html.Div(
 					html.Class("small text-success text-truncate"),
-					gomponents.Text("e.g. "+example),
+					gomponents.Text(logger.JoinStrings("e.g. ", example)),
 				),
 			)
 		}
@@ -436,7 +447,8 @@ func renderNamingFields(dataType string) gomponents.Node {
 	}
 
 	structItems := make([]gomponents.Node, 0, len(structures))
-	for _, st := range structures {
+	for structureIndex := range structures {
+		st := structures[structureIndex]
 		structItems = append(
 			structItems,
 			item(st.Name, st.Template, st.Description, st.Example, ""),
@@ -446,7 +458,8 @@ func renderNamingFields(dataType string) gomponents.Node {
 	var order []string
 
 	byCategory := make(map[string][]gomponents.Node)
-	for _, f := range fields {
+	for fieldIndex := range fields {
+		f := fields[fieldIndex]
 		if _, ok := byCategory[f.Category]; !ok {
 			order = append(order, f.Category)
 		}
@@ -461,7 +474,8 @@ func renderNamingFields(dataType string) gomponents.Node {
 
 	sections = append(sections, section("Template structures", structItems))
 
-	for _, c := range order {
+	for orderIndex := range order {
+		c := order[orderIndex]
 		sections = append(sections, section(c, byCategory[c]))
 	}
 
@@ -495,7 +509,7 @@ func HandleNamingCheck(ctx *gin.Context) {
 	)
 
 	if !ngKnownType(dataType) {
-		ctx.String(http.StatusOK, renderAlert("Unknown template type "+dataType, "danger"))
+		ctx.String(http.StatusOK, renderAlert(logger.JoinStrings("Unknown template type ", dataType), "danger"))
 
 		return
 	}
@@ -528,7 +542,8 @@ func HandleNamingCheck(ctx *gin.Context) {
 
 	list := func(items []string) gomponents.Node {
 		lis := make([]gomponents.Node, 0, len(items))
-		for _, it := range items {
+		for itemIndex := range items {
+			it := items[itemIndex]
 			lis = append(lis, html.Li(gomponents.Text(it)))
 		}
 
@@ -704,9 +719,11 @@ func getFieldsForDataType(dataType string) ([]TemplateField, []TemplateStructure
 	}
 
 	filtered := fields[:0]
-	for _, f := range fields {
-		for _, p := range prefixes {
-			if f.Name == p || strings.HasPrefix(f.Name, p+".") {
+	for fieldIndex := range fields {
+		f := fields[fieldIndex]
+		for prefixeIndex := range prefixes {
+			p := prefixes[prefixeIndex]
+			if f.Name == p || strings.HasPrefix(f.Name, logger.JoinStrings(p, ".")) {
 				filtered = append(filtered, f)
 				break
 			}
@@ -2828,7 +2845,8 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 	}
 
 	// Add nested fields
-	for _, field := range fields {
+	for fieldIndex := range fields {
+		field := fields[fieldIndex]
 		validFields[field.Name] = true
 	}
 
@@ -2859,7 +2877,8 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 		templateRefs := findTemplateReferences(templateStr)
 
 		// Verify field references
-		for _, ref := range templateRefs {
+		for templateRefIndex := range templateRefs {
+			ref := templateRefs[templateRefIndex]
 			if ref == "" {
 				continue
 			}
@@ -2878,7 +2897,7 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 			verification.Valid = false
 			verification.Errors = append(
 				verification.Errors,
-				"Unknown field reference: "+fieldName,
+				logger.JoinStrings("Unknown field reference: ", fieldName),
 			)
 
 			// Suggest similar field names
@@ -2886,7 +2905,7 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 			if suggestion != "" {
 				verification.Suggestions = append(
 					verification.Suggestions,
-					"Did you mean '"+suggestion+"' instead of '"+fieldName+"'?",
+					logger.JoinStrings("Did you mean '", suggestion, "' instead of '", fieldName, "'?"),
 				)
 			}
 		}
@@ -2939,7 +2958,7 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 
 		if err != nil {
 			verification.Valid = false
-			verification.Errors = append(verification.Errors, "Template error: "+err.Error())
+			verification.Errors = append(verification.Errors, logger.JoinStrings("Template error: ", err.Error()))
 		}
 	}
 
@@ -3000,8 +3019,9 @@ func isTemplateFunction(ref string) bool {
 		"ge",
 	}
 
-	for _, fn := range functions {
-		if strings.HasPrefix(ref, fn+" ") || ref == fn {
+	for functionIndex := range functions {
+		fn := functions[functionIndex]
+		if strings.HasPrefix(ref, logger.JoinStrings(fn, " ")) || ref == fn {
 			return true
 		}
 	}
@@ -3090,7 +3110,7 @@ func calculateSimilarity(s1, s2 string) int {
 func gameNamingFields() []TemplateField {
 	field := func(name, typ, desc, example string) TemplateField {
 		return TemplateField{
-			Name: name, Type: typ, Template: "{{." + name + "}}",
+			Name: name, Type: typ, Template: logger.JoinStrings("{{.", name, "}}"),
 			Description: desc, Example: example, Category: "Game",
 		}
 	}

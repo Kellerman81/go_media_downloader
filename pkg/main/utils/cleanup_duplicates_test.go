@@ -45,21 +45,23 @@ func TestDuplicateSpecsMatchSchema(t *testing.T) {
 
 	var specs []dupTableSpec
 
-	for _, mt := range []uint{config.MediaTypeMovie, config.MediaTypeSeries, config.MediaTypeBook, config.MediaTypeAudiobook, config.MediaTypeMusic} {
-		spec, ok := specForType(mt)
+	mtList := []uint{config.MediaTypeMovie, config.MediaTypeSeries, config.MediaTypeBook, config.MediaTypeAudiobook, config.MediaTypeMusic}
+	for mtIndex := range mtList {
+		spec, ok := specForType(mtList[mtIndex])
 		if !ok {
-			t.Fatalf("no spec for type %d", mt)
+			t.Fatalf("no spec for type %d", mtList[mtIndex])
 		}
 
 		specs = append(specs, spec)
 
-		trackers, _ := trackerSpecForType(mt)
+		trackers, _ := trackerSpecForType(mtList[mtIndex])
 		specs = append(specs, trackers...)
 	}
 
 	specs = append(specs, episodeDupSpec)
 
-	for _, s := range specs {
+	for specIndex := range specs {
+		s := specs[specIndex]
 		cols := map[string][]string{s.table: {"id"}}
 		if s.idCol != "" {
 			// dedupTableForConfig groups by idCol within the config's lists.
@@ -80,12 +82,15 @@ func TestDuplicateSpecsMatchSchema(t *testing.T) {
 			cols[s.childTable] = append(cols[s.childTable], s.childFK)
 		}
 
-		for _, ref := range s.refs {
+		for refIndex := range s.refs {
+			ref := &s.refs[refIndex]
+
 			cols[ref[0]] = append(cols[ref[0]], ref[1])
 		}
 
 		for table, cs := range cols {
-			for _, c := range cs {
+			for candidateIndex := range cs {
+				c := cs[candidateIndex]
 				if err := database.ExecNErr(
 					"select " + c + " from " + table + " limit 0",
 				); err != nil {
@@ -150,6 +155,7 @@ func TestDedupSeriesDeletesEpisodes(t *testing.T) {
 
 	exec(t, "insert into dbseries (id, seriename) values (1, 'Dark')")
 	exec(t, "insert into series (id, dbserie_id, listname) values (1, 1, 'A'), (2, 1, 'B')")
+	exec(t, "insert into dbserie_episodes (id, dbserie_id) values (100, 1)")
 	exec(
 		t,
 		"insert into serie_episodes (id, serie_id, dbserie_episode_id) values (10, 1, 100), (20, 2, 100)",
@@ -203,6 +209,7 @@ func TestDedupTrackerRepointsReferences(t *testing.T) {
 func TestPickKeeperWithoutQualityFallsBackToFirstWithFiles(t *testing.T) {
 	useTestDB(t)
 
+	exec(t, "insert into dbalbums (id) values (1)")
 	exec(
 		t,
 		"insert into albums (id, dbalbum_id, listname, quality_profile) values (1, 1, 'A', 'missing'), (2, 1, 'B', ''), (3, 1, 'A', '')",
@@ -226,6 +233,9 @@ func TestPickKeeperWithoutQualityFallsBackToFirstWithFiles(t *testing.T) {
 func TestCleanupDuplicateEpisodes(t *testing.T) {
 	useTestDB(t)
 
+	exec(t, "insert into dbseries (id) values (1)")
+	exec(t, "insert into series (id, dbserie_id) values (1, 1), (2, 1)")
+	exec(t, "insert into dbserie_episodes (id, dbserie_id) values (100, 1), (101, 1)")
 	exec(
 		t,
 		"insert into serie_episodes (id, serie_id, dbserie_episode_id) values (10, 1, 100), (11, 1, 100), (12, 1, 101), (13, 2, 100)",

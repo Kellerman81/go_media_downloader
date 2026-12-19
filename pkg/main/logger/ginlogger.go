@@ -166,7 +166,9 @@ func LoggerWithOptions(opt *Options) gin.HandlerFunc {
 		}
 
 		// add fields
-		for _, f := range opt.FieldsOrder {
+		items := opt.FieldsOrder
+		for itemIndex := range items {
+			f := items[itemIndex]
 			// Name field
 			if f == NameFieldName && !opt.isExcluded(f) && len(opt.Name) > 0 {
 				event.Str(NameFieldName, opt.Name)
@@ -303,7 +305,9 @@ func isSensitiveParam(name string) bool {
 		return true
 	}
 
-	for _, s := range []string{"apikey", "api_key", "token", "password", "passwd", "secret"} {
+	items := []string{"apikey", "api_key", "token", "password", "passwd", "secret"}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if strings.Contains(n, s) {
 			return true
 		}
@@ -326,7 +330,7 @@ func RedactQuery(raw string) string {
 	// newznab search type.
 	salted := slices.ContainsFunc(parts, func(p string) bool { return strings.HasPrefix(p, "s=") })
 
-	for i, p := range parts {
+	for partIndex, p := range parts {
 		k, _, hasValue := strings.Cut(p, "=")
 		if !hasValue {
 			continue
@@ -338,7 +342,7 @@ func RedactQuery(raw string) string {
 		}
 
 		if isSensitiveParam(name) || salted && name == "t" {
-			parts[i] = k + "=REDACTED"
+			parts[partIndex] = k + "=REDACTED"
 			changed = true
 		}
 	}
@@ -347,7 +351,7 @@ func RedactQuery(raw string) string {
 		return raw
 	}
 
-	return JoinStringsSep(parts, "&")
+	return JoinStringsSepSkipEmpty(parts, "&")
 }
 
 // secretPathRe matches the services that carry their credential in the URL

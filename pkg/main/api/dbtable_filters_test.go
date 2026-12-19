@@ -34,7 +34,8 @@ func openMigratedSchema(t *testing.T) *sql.DB {
 
 	sort.Strings(files)
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -95,9 +96,14 @@ func TestTableFiltersCompileAgainstSchema(t *testing.T) {
 
 		base := "select " + td.DefaultColumns + " from " + td.Table + " WHERE "
 
-		for _, def := range defs {
-			for _, cl := range def.Clauses {
-				for _, v := range []string{"1", "0"} {
+		for defIndex := range defs {
+			def := defs[defIndex]
+			cls := def.Clauses
+			for clIndex := range cls {
+				cl := cls[clIndex]
+				items := []string{"1", "0"}
+				for itemIndex := range items {
+					v := items[itemIndex]
 					cond, args, ok := cl.apply(v)
 					if !ok {
 						continue
@@ -134,7 +140,8 @@ func TestTableDefaultQueriesCompileAgainstSchema(t *testing.T) {
 
 	rows.Close()
 
-	for _, table := range tables {
+	for tableIndex := range tables {
+		table := tables[tableIndex]
 		td := database.GetTableDefaults(table)
 		if td.Table == "" {
 			// A new migration's table needs an entry, or the admin
@@ -162,13 +169,13 @@ func TestTableDefaultQueriesCompileAgainstSchema(t *testing.T) {
 		_, _, legacyHandled := applyDefinedFilterClauses(table, ctx)
 
 		conds, idArgs := genericIDFilters(table, cols, legacyHandled, ctx)
-		for i, cond := range conds {
+		for conditionIndex := range conds {
 			explainOK(
 				t,
 				db,
 				table+"/generic-id",
-				"select "+td.DefaultColumns+" from "+td.Table+" WHERE "+cond,
-				idArgs[i],
+				"select "+td.DefaultColumns+" from "+td.Table+" WHERE "+conds[conditionIndex],
+				idArgs[conditionIndex],
 			)
 		}
 
@@ -177,8 +184,8 @@ func TestTableDefaultQueriesCompileAgainstSchema(t *testing.T) {
 		}
 
 		args := make([]any, td.DefaultQueryParamCount)
-		for i := range args {
-			args[i] = "%x%"
+		for argumentIndex := range args {
+			args[argumentIndex] = "%x%"
 		}
 
 		explainOK(

@@ -84,7 +84,9 @@ func TestScanGroup(t *testing.T) {
 	}
 
 	var persons []string
-	for _, tg := range database.PictureTags(b.ID) {
+	tgs := database.PictureTags(&b.ID)
+	for tgIndex := range tgs {
+		tg := tgs[tgIndex]
 		if tg.Kind == "person" {
 			persons = append(persons, tg.Value)
 		}
@@ -95,14 +97,14 @@ func TestScanGroup(t *testing.T) {
 	}
 
 	// A manual tag stays through rescans; an unchanged file isn't read again.
-	database.AddPictureTag([]uint{b.ID}, "tag", "Familie")
+	database.AddPictureTag([]uint{b.ID}, new("tag"), new("Familie"))
 
 	if st := ScanGroup(context.Background(), g); st.Added != 0 || st.Changed != 0 || st.Found != 2 {
 		t.Errorf("rescan: %+v", st)
 	}
 
 	if !slices.ContainsFunc(
-		database.PictureTags(b.ID),
+		database.PictureTags(&b.ID),
 		func(tg database.PictureTag) bool { return tg.Value == "Familie" },
 	) {
 		t.Error("manual tag lost")
@@ -130,7 +132,7 @@ func TestScanGroup(t *testing.T) {
 		t.Errorf("removed: %+v", st)
 	}
 
-	if len(database.PictureTags(b.ID)) != 0 {
+	if len(database.PictureTags(&b.ID)) != 0 {
 		t.Error("tags of the removed picture stay")
 	}
 

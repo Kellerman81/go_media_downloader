@@ -15,6 +15,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // The mails to accounts (account approved or declined, temporary
@@ -61,10 +62,22 @@ var MailKinds = []MailKind{
 	{AdminEventUpload, "File upload (to the admins)", ".User .Files .Link .Lang"},
 	{MailAdminRequest, "New request (to the admins)", ".User .Item .Link .Lang"},
 	{MailAdminReport, "File report (to the admins)", ".User .Item .Reason .Note .Link .Lang"},
-	{AdminEventContact, "Message from an account (to the admins)", ".User .Reason .Text .Link .Lang"},
+	{
+		AdminEventContact,
+		"Message from an account (to the admins)",
+		".User .Reason .Text .Link .Lang",
+	},
 	{AdminEventStorage, "Storage alert (to the admins)", ".Problems .Fine .Link .Lang"},
-	{AdminEventIncident, "Connection problem (to the admins)", ".Client .Recovered .Duration .Link .Lang"},
-	{"notification", "Other messages (admin messages to accounts, anything without its own template)", ".Title .Message .Link .Lang"},
+	{
+		AdminEventIncident,
+		"Connection problem (to the admins)",
+		".Client .Recovered .Duration .Link .Lang",
+	},
+	{
+		"notification",
+		"Other messages (admin messages to accounts, anything without its own template)",
+		".Title .Message .Link .Lang",
+	},
 }
 
 // The mail kinds of the admins' requests and reports (their events are
@@ -141,10 +154,10 @@ var langRe = regexp.MustCompile(`^[a-z]{2,3}$`)
 // "<kind>.<lang>.tmpl" (lang "" or "en": the default).
 func mailFile(kind, lang string) string {
 	if lang == "" || lang == "en" || !langRe.MatchString(lang) {
-		return kind + ".tmpl"
+		return logger.JoinStrings(kind, ".tmpl")
 	}
 
-	return kind + "." + lang + ".tmpl"
+	return logger.JoinStrings(kind, ".", lang, ".tmpl")
 }
 
 // customMail and builtinMail read the changed and the program's file.
@@ -154,7 +167,7 @@ func customMail(name string) (string, bool) {
 }
 
 func builtinMail(name string) (string, bool) {
-	b, err := defaultMailTemplates.ReadFile("mailtemplates/" + name)
+	b, err := defaultMailTemplates.ReadFile(logger.JoinStrings("mailtemplates/", name))
 	return string(b), err == nil
 }
 
@@ -176,11 +189,11 @@ func MailTemplateSource(kind, lang string) (src string, custom bool, err error) 
 		return src, false, nil
 	}
 
-	if src, ok := customMail(kind + ".tmpl"); ok {
+	if src, ok := customMail(logger.JoinStrings(kind, ".tmpl")); ok {
 		return src, false, nil
 	}
 
-	if src, ok := builtinMail(kind + ".tmpl"); ok {
+	if src, ok := builtinMail(logger.JoinStrings(kind, ".tmpl")); ok {
 		return src, false, nil
 	}
 
@@ -198,7 +211,7 @@ func DefaultMailTemplate(kind, lang string) (string, error) {
 		return src, nil
 	}
 
-	if src, ok := builtinMail(kind + ".tmpl"); ok {
+	if src, ok := builtinMail(logger.JoinStrings(kind, ".tmpl")); ok {
 		return src, nil
 	}
 
@@ -211,7 +224,8 @@ func MailLangs() []string {
 	var out []string
 
 	entries, _ := defaultMailTemplates.ReadDir("mailtemplates")
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		parts := strings.Split(e.Name(), ".")
 		if len(parts) == 3 && !slices.Contains(out, parts[1]) {
 			out = append(out, parts[1])
@@ -251,7 +265,7 @@ func renderMailWith(layout, src string, data map[string]any) (RenderedMail, erro
 	}
 
 	// A subject is one line.
-	m.Subject = strings.Join(strings.Fields(b.String()), " ")
+	m.Subject = logger.JoinStringsSep(strings.Fields(b.String()), " ")
 
 	b.Reset()
 
@@ -324,7 +338,7 @@ func renderTextWith(src string, data map[string]any) (string, string, error) {
 		return "", "", err
 	}
 
-	subject := strings.Join(strings.Fields(b.String()), " ")
+	subject := logger.JoinStringsSep(strings.Fields(b.String()), " ")
 
 	b.Reset()
 
@@ -391,7 +405,7 @@ func mailIcon(inline bool) (string, *apiexternal_v2.InlineImage) {
 			if data, err := os.ReadFile(file); err == nil {
 				return "cid:" + mailIconCID, &apiexternal_v2.InlineImage{
 					CID:         mailIconCID,
-					Name:        "icon" + filepath.Ext(file),
+					Name:        logger.JoinStrings("icon", filepath.Ext(file)),
 					ContentType: ct,
 					Data:        data,
 				}
@@ -400,7 +414,7 @@ func mailIcon(inline bool) (string, *apiexternal_v2.InlineImage) {
 	}
 
 	if base := PublicURL(); base != "" {
-		return base + link, nil
+		return logger.JoinStrings(base, link), nil
 	}
 
 	return "", nil
@@ -437,11 +451,11 @@ func mailData(
 	}
 
 	if base := PublicURL(); base != "" {
-		data["URL"], data["LoginURL"], data["AccountURL"] = base+"/", base+"/login", base+"/account"
+		data["URL"], data["LoginURL"], data["AccountURL"] = logger.JoinStrings(base, "/"), logger.JoinStrings(base, "/login"), logger.JoinStrings(base, "/account")
 	}
 
-	for k, v := range fields {
-		data[k] = v
+	for fieldKey, v := range fields {
+		data[fieldKey] = v
 	}
 
 	return data, img
@@ -474,7 +488,7 @@ func buildMail(
 func mailSample(kind string) map[string]any {
 	link := ""
 	if base := PublicURL(); base != "" {
-		link = base + "/library"
+		link = logger.JoinStrings(base, "/library")
 	}
 
 	title, message := "Now available: The Holiday", "The Holiday you requested was downloaded and can be played in the Library."
@@ -494,9 +508,11 @@ func mailSample(kind string) map[string]any {
 		title, message = "Account request", "Anna Example (anna@example.org) asks for the account anna."
 	case AdminEventUpload:
 		title, message = "anna uploaded 3 files", "They wait in the upload folder to be screened."
+
 		if base := PublicURL(); base != "" {
-			link = base + "/admin/inbox#inbox-uploads"
+			link = logger.JoinStrings(base, "/admin/inbox#inbox-uploads")
 		}
+
 	case MailAdminRequest:
 		title, message = "New media request", "anna requested The Holiday."
 	case MailAdminReport:
@@ -533,7 +549,11 @@ func mailSample(kind string) map[string]any {
 	case AdminEventContact:
 		out["Reason"], out["Text"] = "Problem with a file", "The Holiday has no German audio."
 	case AdminEventStorage:
-		out["Problems"], out["Fine"] = []string{"/data/movies: 4.2 % free (low)"}, []string{"/data/series"}
+		out["Problems"], out["Fine"] = []string{
+			"/data/movies: 4.2 % free (low)",
+		}, []string{
+			"/data/series",
+		}
 	case AdminEventIncident:
 		out["Client"], out["Recovered"], out["Duration"] = "TMDb", false, ""
 	}
@@ -670,7 +690,11 @@ func sendMail(cfg *config.NotificationConfig, to string, m RenderedMail) error {
 }
 
 // sendRenderedMail uses the configured recipients when options is nil.
-func sendRenderedMail(cfg *config.NotificationConfig, m RenderedMail, options map[string]string) error {
+func sendRenderedMail(
+	cfg *config.NotificationConfig,
+	m RenderedMail,
+	options map[string]string,
+) error {
 	cm, ok := apiexternal_v2.GetGlobalClientManager()
 	if !ok {
 		return errNotificationNotRegistered
@@ -712,8 +736,9 @@ func SplitMailSubject(src string) (string, string, bool) {
 
 	depth := 0
 
-	for _, m := range actionRe.FindAllStringSubmatchIndex(src[loc[1]:], -1) {
-		words := src[loc[1]+m[2] : loc[1]+m[3]]
+	mList := actionRe.FindAllStringSubmatchIndex(src[loc[1]:], -1)
+	for mIndex := range mList {
+		words := src[loc[1]+mList[mIndex][2] : loc[1]+mList[mIndex][3]]
 		first, _, _ := strings.Cut(words, " ")
 
 		switch first {
@@ -721,8 +746,8 @@ func SplitMailSubject(src string) (string, string, bool) {
 			depth++
 		case "end":
 			if depth == 0 {
-				subject := src[loc[1] : loc[1]+m[0]]
-				rest := src[:loc[0]] + strings.TrimLeft(src[loc[1]+m[1]:], "\n")
+				subject := src[loc[1] : loc[1]+mList[mIndex][0]]
+				rest := logger.JoinStrings(src[:loc[0]], strings.TrimLeft(src[loc[1]+mList[mIndex][1]:], "\n"))
 
 				return subject, rest, true
 			}
@@ -737,7 +762,7 @@ func SplitMailSubject(src string) (string, string, bool) {
 // JoinMailSubject puts a subject block into a template: after its leading
 // comment ({{- /* ... */ -}}), else at the start.
 func JoinMailSubject(subject, rest string) string {
-	block := `{{define "subject"}}` + strings.Join(strings.Fields(subject), " ") + "{{end}}\n\n"
+	block := logger.JoinStrings(`{{define "subject"}}`, logger.JoinStringsSep(strings.Fields(subject), " "), "{{end}}\n\n")
 
 	if strings.HasPrefix(rest, "{{- /*") || strings.HasPrefix(rest, "{{/*") {
 		if end := strings.Index(rest, "*/"); end >= 0 {
@@ -745,10 +770,10 @@ func JoinMailSubject(subject, rest string) string {
 				at := end + stop + 2
 				head := rest[:at]
 
-				return head + "\n" + block + strings.TrimLeft(rest[at:], "\n")
+				return logger.JoinStrings(head, "\n", block, strings.TrimLeft(rest[at:], "\n"))
 			}
 		}
 	}
 
-	return block + rest
+	return logger.JoinStrings(block, rest)
 }

@@ -105,17 +105,17 @@ func convertSearchResults(
 ) []apiexternal_v2.SeriesSearchResult {
 	results := make([]apiexternal_v2.SeriesSearchResult, 0, len(tvmazeResults))
 
-	for i := range tvmazeResults {
+	for tvmazeResultIndex := range tvmazeResults {
 		results = append(results, apiexternal_v2.SeriesSearchResult{
-			ID:           tvmazeResults[i].Show.ID,
-			Name:         tvmazeResults[i].Show.Name,
-			FirstAirDate: parseTVMazeDate(tvmazeResults[i].Show.Premiered),
-			Overview:     stripHTML(tvmazeResults[i].Show.Summary),
-			PosterPath:   getImageURL(tvmazeResults[i].Show.Image),
-			VoteAverage:  tvmazeResults[i].Show.Rating.Average,
+			ID:           tvmazeResults[tvmazeResultIndex].Show.ID,
+			Name:         tvmazeResults[tvmazeResultIndex].Show.Name,
+			FirstAirDate: parseTVMazeDate(tvmazeResults[tvmazeResultIndex].Show.Premiered),
+			Overview:     stripHTML(tvmazeResults[tvmazeResultIndex].Show.Summary),
+			PosterPath:   getImageURL(tvmazeResults[tvmazeResultIndex].Show.Image),
+			VoteAverage:  tvmazeResults[tvmazeResultIndex].Show.Rating.Average,
 			ProviderName: provider,
-			TVDbID:       tvmazeResults[i].Show.Externals.TVDB,
-			IMDbID:       tvmazeResults[i].Show.Externals.IMDB,
+			TVDbID:       tvmazeResults[tvmazeResultIndex].Show.Externals.TVDB,
+			IMDbID:       tvmazeResults[tvmazeResultIndex].Show.Externals.IMDB,
 		})
 	}
 
@@ -125,10 +125,10 @@ func convertSearchResults(
 func convertShowToDetails(show *tvmazeShow) *apiexternal_v2.SeriesDetails {
 	// Convert genres
 	genres := make([]apiexternal_v2.Genre, len(show.Genres))
-	for i, g := range show.Genres {
-		genres[i] = apiexternal_v2.Genre{
-			ID:   i + 1,
-			Name: g,
+	for genreIndex := range show.Genres {
+		genres[genreIndex] = apiexternal_v2.Genre{
+			ID:   genreIndex + 1,
+			Name: show.Genres[genreIndex],
 		}
 	}
 
@@ -186,8 +186,8 @@ func parseTVMazeDate(dateStr string) time.Time {
 		time.RFC3339,
 	}
 
-	for i := range layouts {
-		if t, err := time.Parse(layouts[i], dateStr); err == nil {
+	for layoutIndex := range layouts {
+		if t, err := time.Parse(layouts[layoutIndex], dateStr); err == nil {
 			return t
 		}
 	}

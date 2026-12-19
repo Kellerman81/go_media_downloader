@@ -29,13 +29,17 @@ func TestLibraryEntryMenu(t *testing.T) {
 		},
 	)
 
-	for _, q := range []string{
+	items := []string{
+		"insert or ignore into dbmovies (id) values (1)",
+		"insert or ignore into dbalbums (id) values (2)",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (11, 1, 1, '/m/Alien.mkv')",
 		"insert into albums (id, dbalbum_id, listname) values (2, 2, 'M List')",
 		"insert into album_files (id, album_id, dbalbum_id, location, track_number) values (21, 2, 2, '/a/01.flac', 1), (22, 2, 2, '/a/02.flac', 2)",
 		"insert into play_history (username, kind, file_id, completion) values ('anna', 'movie', 11, 1)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -114,7 +118,7 @@ func TestLibrarySetMenu(t *testing.T) {
 		},
 	)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbartists (id, name) values (7, 'Band'), (8, 'Other')",
 		"insert into dbalbums (id, title) values (1, 'One'), (2, 'Two'), (3, 'Three')",
 		"insert into dbalbum_artists (dbalbum_id, dbartist_id, position) values (1, 7, 0), (2, 7, 0), (3, 8, 0)",
@@ -124,7 +128,9 @@ func TestLibrarySetMenu(t *testing.T) {
 		"insert into dbmovies (id, title, collection_id) values (1, 'Alien', 50), (2, 'Aliens', 50), (3, 'Up', 0)",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 2, 'EN List'), (3, 3, 'EN List')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (21, 1, 1, '/m/1.mkv')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}

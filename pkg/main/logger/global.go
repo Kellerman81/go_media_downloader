@@ -629,8 +629,8 @@ func seMulti(season string, episodes []int) string {
 
 	fmt.Fprintf(&b, "S%02d", s)
 
-	for _, ep := range episodes {
-		fmt.Fprintf(&b, "E%02d", ep)
+	for epIndex := range episodes {
+		fmt.Fprintf(&b, "E%02d", episodes[epIndex])
 	}
 
 	return b.String()
@@ -640,7 +640,9 @@ func seMulti(season string, episodes []int) string {
 // "The Hobbit" → "Hobbit, The", "A Song" → "Song, A".
 func titleThe(s string) string {
 	s = strings.TrimSpace(s)
-	for _, article := range []string{"The ", "A ", "An "} {
+	articles := []string{"The ", "A ", "An "}
+	for articleIndex := range articles {
+		article := articles[articleIndex]
 		if strings.HasPrefix(s, article) {
 			return s[len(article):] + ", " + strings.TrimSpace(article)
 		}
@@ -767,8 +769,8 @@ func Checkhtmlentities(instr string) string {
 		return html.UnescapeString(instr)
 	}
 
-	for idx := range ArrHTMLEntities {
-		if strings.Contains(instr, ArrHTMLEntities[idx]) {
+	for arrHTMLEntityIndex := range ArrHTMLEntities {
+		if strings.Contains(instr, ArrHTMLEntities[arrHTMLEntityIndex]) {
 			return html.UnescapeString(instr)
 		}
 	}
@@ -888,8 +890,8 @@ func stringToSlugBuffer(ret *AddBuffer, instr string) {
 				// punctuation ("Ri ", "E"): apply the same rules as ASCII input
 				// so the result stays a lowercase, hyphenated slug.
 				tr := tb[position]
-				for i := range len(tr) {
-					c := rune(tr[i])
+				for trIndex := range len(tr) {
+					c := rune(tr[trIndex])
 					if 'A' <= c && c <= 'Z' {
 						c += 'a' - 'A'
 					}
@@ -1172,8 +1174,8 @@ func HasSuffixI(s, suffix string) bool {
 // the leading dot, e.g. ".MP3" → "mp3", "FLAC" → "flac".
 func ExtToFormat(ext string) string {
 	ext = TrimPrefixI(ext, ".")
-	for i := range len(ext) {
-		if ext[i] >= 'A' && ext[i] <= 'Z' {
+	for extIndex := range len(ext) {
+		if ext[extIndex] >= 'A' && ext[extIndex] <= 'Z' {
 			return strings.ToLower(ext)
 		}
 	}
@@ -1185,8 +1187,8 @@ func ExtToFormat(ext string) string {
 // a strings.ToLower allocation when the extension is already all-lowercase.
 func FileExt(p string) string {
 	ext := path.Ext(p)
-	for i := range len(ext) {
-		if ext[i] >= 'A' && ext[i] <= 'Z' {
+	for extIndex := range len(ext) {
+		if ext[extIndex] >= 'A' && ext[extIndex] <= 'Z' {
 			return strings.ToLower(ext)
 		}
 	}
@@ -1239,18 +1241,16 @@ func JoinStrings(elems ...string) string {
 	b := PlAddBuffer.Get()
 	defer PlAddBuffer.Put(b)
 
-	for idx := range elems {
-		if elems[idx] != "" {
-			b.WriteString(elems[idx])
+	for elementIndex := range elems {
+		if elems[elementIndex] != "" {
+			b.WriteString(elems[elementIndex])
 		}
 	}
 
 	return b.String()
 }
 
-// JoinStringsSep concatenates the elements of the provided slice of strings
-// into a single string, separated by the provided separator string.
-// It is optimized to avoid unnecessary allocations when there are few elements.
+// JoinStringsSep puts sep between consecutive elements, including empty strings.
 func JoinStringsSep(elems []string, sep string) string {
 	switch len(elems) {
 	case 0:
@@ -1264,15 +1264,41 @@ func JoinStringsSep(elems []string, sep string) string {
 	b := PlAddBuffer.Get()
 	defer PlAddBuffer.Put(b)
 
+	b.WriteString(elems[0])
+	tail := elems[1:]
+	for tailIndex := range tail {
+		b.WriteString(sep)
+		b.WriteString(tail[tailIndex])
+	}
+
+	return b.String()
+}
+
+// JoinStringsSepSkipEmpty skips empty elements and adds sep after each
+// nonempty element that precedes the final slice position.
+func JoinStringsSepSkipEmpty(elems []string, sep string) string {
+	switch len(elems) {
+	case 0:
+		return ""
+	case 1:
+		return elems[0]
+	}
+
+	initializePools()
+
+	b := PlAddBuffer.Get()
+	defer PlAddBuffer.Put(b)
+
 	l := len(elems)
-	for idx, val := range elems {
+	for elementIndex := range elems {
+		val := elems[elementIndex]
 		if val == "" {
 			continue
 		}
 
 		b.WriteString(val)
 
-		if idx < l-1 {
+		if elementIndex < l-1 {
 			b.WriteString(sep)
 		}
 	}
@@ -1602,8 +1628,8 @@ func SplitByLR(str string, splitby byte) (string, string) { // left, right
 
 // SlicesContainsI reports whether v is present in s - case insensitive.
 func SlicesContainsI(s []string, v string) bool {
-	for idx := range s {
-		if v == s[idx] || strings.EqualFold(v, s[idx]) {
+	for elementIndex := range s {
+		if v == s[elementIndex] || strings.EqualFold(v, s[elementIndex]) {
 			return true
 		}
 	}
@@ -1614,9 +1640,9 @@ func SlicesContainsI(s []string, v string) bool {
 // SlicesIndexI returns the index of the first occurrence of v in s, using case-insensitive comparison.
 // If v is not found in s, it returns -1.
 func SlicesIndexI(s []string, v string) int {
-	for idx := range s {
-		if v == s[idx] || strings.EqualFold(v, s[idx]) {
-			return idx
+	for elementIndex := range s {
+		if v == s[elementIndex] || strings.EqualFold(v, s[elementIndex]) {
+			return elementIndex
 		}
 	}
 
@@ -1625,8 +1651,8 @@ func SlicesIndexI(s []string, v string) int {
 
 // SlicesContainsPart2I reports whether any element of s is contained in v - case insensitive.
 func SlicesContainsPart2I(s []string, v string) bool {
-	for idx := range s {
-		if ContainsI(v, s[idx]) {
+	for elementIndex := range s {
+		if ContainsI(v, s[elementIndex]) {
 			return true
 		}
 	}
@@ -1656,8 +1682,8 @@ func StringRemoveAllRunesP(s *string, r ...byte) {
 	if len(r) > 1 {
 		var bl bool
 
-		for idx := range r {
-			if strings.ContainsRune(*s, rune(r[idx])) {
+		for elementIndex := range r {
+			if strings.ContainsRune(*s, rune(r[elementIndex])) {
 				bl = true
 				break
 			}
@@ -1673,12 +1699,12 @@ func StringRemoveAllRunesP(s *string, r ...byte) {
 	out := PlAddBuffer.Get()
 	defer PlAddBuffer.Put(out)
 
-	for idx := 0; idx < len(*s); idx++ {
-		if isruneinbyteslice((*s)[idx], r) {
+	for iteration := range len(*s) {
+		if isruneinbyteslice((*s)[iteration], r) {
 			continue
 		}
 
-		out.WriteByte((*s)[idx])
+		out.WriteByte((*s)[iteration])
 	}
 
 	*s = out.String()
@@ -1706,11 +1732,11 @@ func StringReplaceWith(s string, r, t byte) string {
 	buf := PlAddBuffer.Get()
 	defer PlAddBuffer.Put(buf)
 
-	for idx := 0; idx < len(s); idx++ {
-		if s[idx] == r {
+	for iteration := range len(s) {
+		if s[iteration] == r {
 			buf.WriteByte(t)
 		} else {
-			buf.WriteByte(s[idx])
+			buf.WriteByte(s[iteration])
 		}
 	}
 
@@ -1733,11 +1759,11 @@ func StringReplaceWithP(s *string, r, t byte) {
 	buf := PlAddBuffer.Get()
 	defer PlAddBuffer.Put(buf)
 
-	for idx := 0; idx < len(*s); idx++ {
-		if (*s)[idx] == r {
+	for iteration := range len(*s) {
+		if (*s)[iteration] == r {
 			buf.WriteByte(t)
 		} else {
-			buf.WriteByte((*s)[idx])
+			buf.WriteByte((*s)[iteration])
 		}
 	}
 
@@ -1820,7 +1846,9 @@ func GetFieldComments(v any) map[string]string {
 	// groups).
 	// longcomment, else the short comment (a field documented only there
 	// had no help at all).
-	for _, field := range reflect.VisibleFields(t) {
+	fields := reflect.VisibleFields(t)
+	for fieldIndex := range fields {
+		field := fields[fieldIndex]
 		comment := field.Tag.Get("longcomment")
 		if comment == "" {
 			comment = field.Tag.Get("comment")
@@ -1861,7 +1889,9 @@ func GetFieldDisplayNames(v any) map[string]string {
 	}
 
 	// All fields, those of embedded structs too.
-	for _, field := range reflect.VisibleFields(t) {
+	fields := reflect.VisibleFields(t)
+	for fieldIndex := range fields {
+		field := fields[fieldIndex]
 		displayName := field.Tag.Get("displayname")
 		if displayName != "" {
 			displayNames[field.Name] = displayName

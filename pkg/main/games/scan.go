@@ -119,14 +119,14 @@ func ScanAll(ctx context.Context) []ScanStats {
 	names := make([]string, 0, len(groups))
 	stats := make([]ScanStats, 0, len(groups))
 
-	for i := range groups {
-		if groups[i].Name == "" {
+	for groupIndex := range groups {
+		if groups[groupIndex].Name == "" {
 			continue
 		}
 
-		names = append(names, groups[i].Name)
+		names = append(names, groups[groupIndex].Name)
 
-		st := ScanGroup(ctx, &groups[i])
+		st := ScanGroup(ctx, &groups[groupIndex])
 
 		stats = append(stats, st)
 
@@ -192,7 +192,8 @@ func romSystemDirs(root string) map[string]string {
 	entries, _ := os.ReadDir(root)
 	out := make(map[string]string)
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		sys := SystemOf(e.Name())
 		if !e.IsDir() || sys == nil {
 			continue
@@ -219,10 +220,10 @@ func folders(g *config.MediaTypeConfig) ([]folder, []string) {
 		missing []string
 	)
 
-	for i := range g.Data {
-		p := g.Data[i].CfgPath
+	for dataIndex := range g.Data {
+		p := g.Data[dataIndex].CfgPath
 		if p == nil || p.Path == "" {
-			missing = append(missing, g.Data[i].TemplatePath)
+			missing = append(missing, g.Data[dataIndex].TemplatePath)
 			continue
 		}
 
@@ -255,7 +256,8 @@ func sources(g *config.MediaTypeConfig) ([]source, []string) {
 	fl, missing := folders(g)
 	out := make([]source, 0, len(fl))
 
-	for _, f := range fl {
+	for flIndex := range fl {
+		f := fl[flIndex]
 		if f.roms {
 			for sys, dir := range romSystemDirs(f.dir) {
 				out = append(out, source{dir: dir, system: sys, recursive: true})
@@ -294,7 +296,9 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 	st := ScanStats{Group: g.Name}
 
 	known := make(map[string]database.GameFileState)
-	for _, f := range database.GameFileStates(g.Name) {
+	items := database.GameFileStates(&g.Name)
+	for itemIndex := range items {
+		f := items[itemIndex]
 		known[f.Location] = f
 	}
 
@@ -305,7 +309,8 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 
 	complete := len(missing) == 0
 
-	for _, src := range srcs {
+	for srcIndex := range srcs {
+		src := srcs[srcIndex]
 		// add stores a game: a file, or an unpacked game's folder by its
 		// main file (name: the folder's, size and mtime: of all its files).
 		add := func(path, name string, size, mtime int64) {
@@ -326,7 +331,7 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 				Title:      n.Title,
 				Region:     n.Region,
 				Year:       n.Year,
-				Flags:      strings.Join(n.Flags, ","),
+				Flags:      logger.JoinStringsSep(n.Flags, ","),
 				FileSize:   size,
 				FileMtime:  mtime,
 			}
@@ -381,7 +386,7 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 					if main := mainFile(path); main != "" {
 						size, mtime := dirState(path)
 						// The folder's name, not taken apart at a dot.
-						add(main, name+".zip", size, mtime)
+						add(main, logger.JoinStrings(name, ".zip"), size, mtime)
 					}
 
 					return fs.SkipDir
@@ -390,7 +395,7 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 				// A console dump of several files: the folder is the game.
 				if SystemByID(src.system).Folders && filepath.Dir(path) == src.dir {
 					if size, mtime := dirState(path); size > 0 {
-						add(path, name+".zip", size, mtime)
+						add(path, logger.JoinStrings(name, ".zip"), size, mtime)
 					}
 
 					return fs.SkipDir
@@ -460,7 +465,7 @@ var coverKinds = []string{
 func launchBoxCovers(dir string) *coverIndex {
 	images := ""
 
-	for d, i := dir, 0; i < 4; d, i = filepath.Dir(d), i+1 {
+	for d, iteration := dir, 0; iteration < 4; d, iteration = filepath.Dir(d), iteration+1 {
 		if st, err := os.Stat(filepath.Join(d, "Images")); err == nil && st.IsDir() {
 			images = filepath.Join(d, "Images")
 			break
@@ -475,9 +480,10 @@ func launchBoxCovers(dir string) *coverIndex {
 	platforms, _ := os.ReadDir(images)
 
 	// Worse kinds first, so the better ones overwrite them.
-	for k := len(coverKinds) - 1; k >= 0; k-- {
-		for _, p := range platforms {
-			root := filepath.Join(images, p.Name(), coverKinds[k])
+	for iteration2 := len(coverKinds) - 1; iteration2 >= 0; iteration2-- {
+		for platformIndex := range platforms {
+			p := platforms[platformIndex]
+			root := filepath.Join(images, p.Name(), coverKinds[iteration2])
 
 			_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 				if err != nil || d.IsDir() {
@@ -523,9 +529,9 @@ func (c *coverIndex) find(title string) string {
 // paths, never be one of them.
 func DeleteGame(g *database.Game) error {
 	groups := config.GetSettingsGameAll()
-	for i := range groups {
-		if groups[i].Name == g.MediaGroup {
-			return deleteGame(&groups[i], g)
+	for groupIndex := range groups {
+		if groups[groupIndex].Name == g.MediaGroup {
+			return deleteGame(&groups[groupIndex], g)
 		}
 	}
 
@@ -561,8 +567,8 @@ func deleteGame(cfg *config.MediaTypeConfig, g *database.Game) error {
 // insideDataPath reports whether path lies below one of the group's data
 // paths.
 func insideDataPath(g *config.MediaTypeConfig, path string) bool {
-	for i := range g.Data {
-		p := g.Data[i].CfgPath
+	for dataIndex := range g.Data {
+		p := g.Data[dataIndex].CfgPath
 		if p == nil || p.Path == "" {
 			continue
 		}

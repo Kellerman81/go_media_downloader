@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 const apiURL = "https://joinjoaomgcd.appspot.com/_ah/api"
@@ -48,7 +49,7 @@ func (p *Provider) call(ctx context.Context, endpoint string, q url.Values) erro
 	if err := p.MakeRequest(
 		ctx,
 		http.MethodGet,
-		endpoint+"?"+q.Encode(),
+		logger.JoinStrings(endpoint, "?", q.Encode()),
 		nil,
 		&resp,
 		nil,
@@ -57,7 +58,7 @@ func (p *Provider) call(ctx context.Context, endpoint string, q url.Values) erro
 	}
 
 	if !resp.Success {
-		return errors.New("join: " + resp.ErrorMessage)
+		return errors.New(logger.JoinStrings("join: ", resp.ErrorMessage))
 	}
 
 	return nil

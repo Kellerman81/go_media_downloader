@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/utils"
 	"github.com/gin-gonic/gin"
@@ -36,20 +37,20 @@ func listReviewLists() []listReviewOption {
 			return nil
 		}
 
-		for i := range cfgp.Lists {
-			l := &cfgp.Lists[i]
+		for listIndex := range cfgp.Lists {
+			l := &cfgp.Lists[listIndex]
 			if !l.Enabled || l.CfgList == nil {
 				continue
 			}
 
-			label := cfgp.NamePrefix + " / " + l.Name
+			label := logger.JoinStrings(cfgp.NamePrefix, " / ", l.Name)
 			if !l.Addfound {
-				label += " (add_found off)"
+				label = logger.JoinStrings(label, " (add_found off)")
 			}
 
 			out = append(
 				out,
-				listReviewOption{Value: cfgp.NamePrefix + "|" + strconv.Itoa(i), Label: label},
+				listReviewOption{Value: logger.JoinStrings(cfgp.NamePrefix, "|", strconv.Itoa(listIndex)), Label: label},
 			)
 		}
 
@@ -82,7 +83,8 @@ func adminPageListReview(c *gin.Context) {
 	lists := listReviewLists()
 
 	opts := make([]gomponents.Node, 0, len(lists))
-	for _, l := range lists {
+	for listIndex := range lists {
+		l := lists[listIndex]
 		opts = append(
 			opts,
 			html.Option(
@@ -95,7 +97,7 @@ func adminPageListReview(c *gin.Context) {
 
 	var buf strings.Builder
 
-	page("List Review", false, false, true, html.Div(
+	page(c, "List Review", false, false, true, html.Div(
 		html.Class("config-section-enhanced"),
 		renderEnhancedPageHeader(
 			"fa-solid fa-list-check",
@@ -153,7 +155,7 @@ func HandleListReviewItems(c *gin.Context) {
 
 	items, err := utils.ListReview(ctx, cfgp, listid)
 	if err != nil {
-		c.String(http.StatusOK, renderAlert("The list couldn't be loaded: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("The list couldn't be loaded: ", err.Error()), "danger"))
 
 		return
 	}
@@ -164,8 +166,8 @@ func HandleListReviewItems(c *gin.Context) {
 	have := 0
 	cards := make([]gomponents.Node, 0, len(items))
 
-	for i := range items {
-		it := &items[i]
+	for itemIndex := range items {
+		it := &items[itemIndex]
 		if it.Have == 1 {
 			have++
 		}
@@ -177,11 +179,11 @@ func HandleListReviewItems(c *gin.Context) {
 
 	c.String(http.StatusOK, renderComponentToString(html.Div(
 		html.P(html.Class("text-muted"), gomponents.Text(
-			strconv.Itoa(
+			logger.JoinStrings(strconv.Itoa(
 				len(items),
-			)+" entries in "+l.Name+" ("+l.CfgList.ListType+"), "+strconv.Itoa(
+			), " entries in ", l.Name, " (", l.CfgList.ListType, "), ", strconv.Itoa(
 				have,
-			)+" of them already in the group.",
+			), " of them already in the group."),
 		)),
 		gomponents.If(len(items) == 0, html.P(gomponents.Text("The source returned nothing."))),
 		html.Div(html.Class("lr-grid"), gomponents.Group(cards)),
@@ -193,13 +195,13 @@ func renderListReviewCard(it *utils.ListReviewItem, list, csrf string) gomponent
 
 	switch {
 	case it.DbID != 0 && (it.Kind == "movie" || it.Kind == "series"):
-		cover = "/library/cover/" + it.Kind + "/" + strconv.FormatUint(
+		cover = logger.JoinStrings("/library/cover/", it.Kind, "/", strconv.FormatUint(
 			uint64(it.DbID),
 			10,
-		)
+		))
 
 	case it.Kind == "movie" && it.ImdbID != "":
-		cover = "/admin/list-review/poster?imdb=" + url.QueryEscape(it.ImdbID)
+		cover = logger.JoinStrings("/admin/list-review/poster?imdb=", url.QueryEscape(it.ImdbID))
 	}
 
 	var links []gomponents.Node
@@ -218,24 +220,24 @@ func renderListReviewCard(it *utils.ListReviewItem, list, csrf string) gomponent
 	}
 
 	if it.ImdbID != "" {
-		link("https://www.imdb.com/title/"+url.PathEscape(it.ImdbID)+"/", "IMDb")
+		link(logger.JoinStrings("https://www.imdb.com/title/", url.PathEscape(it.ImdbID), "/"), "IMDb")
 		link(
-			"https://www.themoviedb.org/redirect?external_source=imdb_id&external_id="+url.QueryEscape(
+			logger.JoinStrings("https://www.themoviedb.org/redirect?external_source=imdb_id&external_id=", url.QueryEscape(
 				it.ImdbID,
-			),
+			)),
 			"TMDB",
 		)
-		link("https://trakt.tv/search/imdb/"+url.PathEscape(it.ImdbID), "Trakt")
+		link(logger.JoinStrings("https://trakt.tv/search/imdb/", url.PathEscape(it.ImdbID)), "Trakt")
 	}
 
 	if it.TvdbID != 0 {
-		link("https://thetvdb.com/dereferrer/series/"+strconv.Itoa(it.TvdbID), "TheTVDB")
-		link("https://trakt.tv/search/tvdb/"+strconv.Itoa(it.TvdbID)+"?id_type=show", "Trakt")
+		link(logger.JoinStrings("https://thetvdb.com/dereferrer/series/", strconv.Itoa(it.TvdbID)), "TheTVDB")
+		link(logger.JoinStrings("https://trakt.tv/search/tvdb/", strconv.Itoa(it.TvdbID), "?id_type=show"), "Trakt")
 	}
 
 	title := it.Title
 	if it.Year > 0 {
-		title += " (" + strconv.Itoa(it.Year) + ")"
+		title = logger.JoinStrings(title, " (", strconv.Itoa(it.Year), ")")
 	}
 
 	var action gomponents.Node
@@ -326,7 +328,7 @@ func HandleListReviewAdd(c *gin.Context) {
 			renderComponentToString(
 				html.Span(
 					html.Class("badge bg-danger text-wrap"),
-					gomponents.Text("Not added: "+err.Error()),
+					gomponents.Text(logger.JoinStrings("Not added: ", err.Error())),
 				),
 			),
 		)
@@ -366,7 +368,7 @@ func HandleListReviewPoster(c *gin.Context) {
 
 	if s, _ := poster.(string); s != "" {
 		c.Header("Cache-Control", "private, max-age=86400")
-		c.Redirect(http.StatusFound, "https://image.tmdb.org/t/p/w185"+s)
+		c.Redirect(http.StatusFound, logger.JoinStrings("https://image.tmdb.org/t/p/w185", s))
 
 		return
 	}

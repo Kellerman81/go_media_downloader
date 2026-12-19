@@ -36,11 +36,12 @@ func TranslateMovie(ctx context.Context, m *database.Dbmovie) {
 		return
 	}
 
-	for _, lang := range langs {
+	mediaType, titleField, overviewField, taglineField := "dbmovie", "title", "overview", "tagline"
+	for langIndex, lang := range langs {
 		tr := findTranslation(trs, lang)
-		database.SetTranslation("dbmovie", m.ID, "title", lang, tr.Title, m.Title)
-		database.SetTranslation("dbmovie", m.ID, "overview", lang, tr.Overview, m.Overview)
-		database.SetTranslation("dbmovie", m.ID, "tagline", lang, tr.Tagline, m.Tagline)
+		database.SetTranslation(&mediaType, &m.ID, &titleField, &langs[langIndex], &tr.Title, m.Title)
+		database.SetTranslation(&mediaType, &m.ID, &overviewField, &langs[langIndex], &tr.Overview, m.Overview)
+		database.SetTranslation(&mediaType, &m.ID, &taglineField, &langs[langIndex], &tr.Tagline, m.Tagline)
 	}
 }
 
@@ -65,7 +66,8 @@ func TranslateSerie(ctx context.Context, s *database.Dbserie) {
 		Overview string `db:"overview"`
 	}](false, 100, "SELECT id, season, episode, COALESCE(title, '') AS title, COALESCE(overview, '') AS overview FROM dbserie_episodes WHERE dbserie_id = ?", &s.ID)
 
-	for _, lang := range langs {
+	mediaType, episodeType, titleField, overviewField := "dbserie", "dbserie_episode", "title", "overview"
+	for langIndex, lang := range langs {
 		tr, err := p.GetSeriesTranslation(ctx, s.ThetvdbID, lang)
 		if err != nil {
 			logger.Logtype("warn", 1).
@@ -77,8 +79,8 @@ func TranslateSerie(ctx context.Context, s *database.Dbserie) {
 			continue
 		}
 
-		database.SetTranslation("dbserie", s.ID, "title", lang, tr.Title, s.Seriename)
-		database.SetTranslation("dbserie", s.ID, "overview", lang, tr.Overview, s.Overview)
+		database.SetTranslation(&mediaType, &s.ID, &titleField, &langs[langIndex], &tr.Title, s.Seriename)
+		database.SetTranslation(&mediaType, &s.ID, &overviewField, &langs[langIndex], &tr.Overview, s.Overview)
 
 		if len(episodes) == 0 {
 			continue
@@ -96,12 +98,13 @@ func TranslateSerie(ctx context.Context, s *database.Dbserie) {
 		}
 
 		byNumber := make(map[string]apiexternal_v2.EpisodeTranslation, len(eps))
-		for _, e := range eps {
-			byNumber[strconv.Itoa(e.Season)+"x"+strconv.Itoa(e.Episode)] = e
+		for epIndex := range eps {
+			e := eps[epIndex]
+			byNumber[logger.JoinStrings(strconv.Itoa(e.Season), "x", strconv.Itoa(e.Episode))] = e
 		}
 
-		for i := range episodes {
-			e := &episodes[i]
+		for episodeIndex := range episodes {
+			e := &episodes[episodeIndex]
 			season, err1 := strconv.Atoi(e.Season)
 			episode, err2 := strconv.Atoi(e.Episode)
 
@@ -109,14 +112,14 @@ func TranslateSerie(ctx context.Context, s *database.Dbserie) {
 				continue
 			}
 
-			tr := byNumber[strconv.Itoa(season)+"x"+strconv.Itoa(episode)]
-			database.SetTranslation("dbserie_episode", e.ID, "title", lang, tr.Title, e.Title)
+			tr := byNumber[logger.JoinStrings(strconv.Itoa(season), "x", strconv.Itoa(episode))]
+			database.SetTranslation(&episodeType, &e.ID, &titleField, &langs[langIndex], &tr.Title, e.Title)
 			database.SetTranslation(
-				"dbserie_episode",
-				e.ID,
-				"overview",
-				lang,
-				tr.Overview,
+				&episodeType,
+				&e.ID,
+				&overviewField,
+				&langs[langIndex],
+				&tr.Overview,
 				e.Overview,
 			)
 		}
@@ -147,7 +150,8 @@ func TranslateAudiobook(ctx context.Context, a *database.Dbaudiobook) {
 		return
 	}
 
-	for _, lang := range langs {
+	mediaType, titleField, descriptionField := "dbaudiobook", "title", "description"
+	for langIndex, lang := range langs {
 		region := audnexRegions[lang]
 		if region == "" {
 			continue
@@ -163,13 +167,13 @@ func TranslateAudiobook(ctx context.Context, a *database.Dbaudiobook) {
 			}
 		}
 
-		database.SetTranslation("dbaudiobook", a.ID, "title", lang, title, a.Title)
+		database.SetTranslation(&mediaType, &a.ID, &titleField, &langs[langIndex], &title, a.Title)
 		database.SetTranslation(
-			"dbaudiobook",
-			a.ID,
-			"description",
-			lang,
-			description,
+			&mediaType,
+			&a.ID,
+			&descriptionField,
+			&langs[langIndex],
+			&description,
 			a.Description,
 		)
 	}
@@ -197,8 +201,9 @@ func TranslateBook(ctx context.Context, b *database.Dbbook) map[string]string {
 		return nil
 	}
 
-	for _, lang := range langs {
-		database.SetTranslation("dbbook", b.ID, "title", lang, titles[lang], b.Title)
+	mediaType, titleField := "dbbook", "title"
+	for langIndex, lang := range langs {
+		database.SetTranslation(&mediaType, &b.ID, &titleField, &langs[langIndex], new(titles[lang]), b.Title)
 	}
 
 	return titles
@@ -206,7 +211,8 @@ func TranslateBook(ctx context.Context, b *database.Dbbook) map[string]string {
 
 // findTranslation is the translation into lang; empty when there is none.
 func findTranslation(trs []apiexternal_v2.Translation, lang string) apiexternal_v2.Translation {
-	for _, tr := range trs {
+	for trIndex := range trs {
+		tr := trs[trIndex]
 		if tr.Language == lang {
 			return tr
 		}

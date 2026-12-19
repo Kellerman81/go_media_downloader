@@ -32,7 +32,8 @@ func TestAccountUpload(t *testing.T) {
 		var body bytes.Buffer
 
 		mw := multipart.NewWriter(&body)
-		for _, n := range names {
+		for nameIndex := range names {
+			n := names[nameIndex]
 			w, _ := mw.CreateFormFile("file", n)
 			_, _ = w.Write([]byte("content of " + n))
 		}
@@ -67,7 +68,9 @@ func TestAccountUpload(t *testing.T) {
 		t.Fatalf("upload: %d %v", code, out)
 	}
 
-	for _, rel := range []string{"kid/Holiday/clips/a.mkv", "kid/Holiday/escape.txt", "kid/Holiday/b.zip"} {
+	rels := []string{"kid/Holiday/clips/a.mkv", "kid/Holiday/escape.txt", "kid/Holiday/b.zip"}
+	for relIndex := range rels {
+		rel := rels[relIndex]
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("%s: %v", rel, err)
 		}

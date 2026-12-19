@@ -154,7 +154,8 @@ func TestLibraryCoverFromPlex(t *testing.T) {
 	}
 
 	files, _ := filepath.Glob(filepath.Join(defaultCoverCacheDir, "*"))
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		if strings.Contains(f, "secret") {
 			t.Errorf("token in cache file name: %s", f)
 		}
@@ -173,7 +174,9 @@ func TestLibraryCoverFromFiles(t *testing.T) {
 
 	// Album 1: cover.jpg next to the tracks; album 2: only an embedded picture.
 	withFolder, withTag := filepath.Join(t.TempDir(), "a1"), filepath.Join(t.TempDir(), "a2")
-	for _, d := range []string{withFolder, withTag} {
+	items := []string{withFolder, withTag}
+	for itemIndex := range items {
+		d := items[itemIndex]
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -194,10 +197,12 @@ func TestLibraryCoverFromFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, q := range []string{
+	values := []string{
 		"insert into dbalbums (id, title, cover_url) values (1, 'One', ''), (2, 'Two', 'https://127.0.0.1:1/dead.jpg'), (3, 'Three', '')",
 		"insert into album_files (id, location, dbalbum_id, track_number) values (1, '" + filepath.Join(withFolder, "01.mp3") + "', 1, 1), (2, '" + tagged + "', 2, 1)",
-	} {
+	}
+	for valueIndex := range values {
+		q := values[valueIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -235,7 +240,7 @@ func TestLibraryCoverFromFrame(t *testing.T) {
 
 	if err := database.ExecNErr(
 		"insert into serie_episode_files (id, serie_id, serie_episode_id, dbserie_id, location) values (5, 1, 1, 1, ?)",
-		video,
+		&video,
 	); err != nil {
 		t.Fatal(err)
 	}

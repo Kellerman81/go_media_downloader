@@ -24,7 +24,8 @@ func TestNZBCleanBracketPrefixes(t *testing.T) {
 	}
 
 	n := NewNZBPreprocessor()
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := n.Clean(tt.input); got != tt.want {
 			t.Errorf("Clean(%q) = %q; want %q", tt.input, got, tt.want)
 		}
@@ -33,11 +34,13 @@ func TestNZBCleanBracketPrefixes(t *testing.T) {
 
 func TestNZBBracketTitleNotTreatedAsUsenet(t *testing.T) {
 	n := NewNZBPreprocessor()
-	for _, in := range []string{
+	ins := []string{
 		"[2019] Some Title 1080p.mkv",
 		"[Kinder] Die Biene Maja 1975 German.mkv",
 		"Title [Director's Cut] 2019.mkv",
-	} {
+	}
+	for inIndex := range ins {
+		in := ins[inIndex]
 		if n.IsNZBFormat(in) {
 			t.Errorf("IsNZBFormat(%q) = true; the bracket is part of the name", in)
 		}
@@ -98,7 +101,8 @@ func TestNZBPreprocessor_Clean(t *testing.T) {
 	}
 
 	nzb := NewNZBPreprocessor()
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := nzb.Clean(tt.input)
 			if result != tt.expected {
@@ -122,7 +126,8 @@ func TestNZBPreprocessor_IsNZBFormat(t *testing.T) {
 	}
 
 	nzb := NewNZBPreprocessor()
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.input[:min(30, len(tt.input))], func(t *testing.T) {
 			result := nzb.IsNZBFormat(tt.input)
 			if result != tt.expected {

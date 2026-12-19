@@ -148,7 +148,7 @@ func apiSeriesDelete(ctx *gin.Context) {
 
 	_, err := database.DeleteRow("dbseries", logger.FilterByID, &id)
 	if err == nil {
-		database.DeleteMediaExtras("series", id)
+		database.DeleteMediaExtras(new("series"), id)
 	}
 
 	handleDBError(ctx, err, StrOK)
@@ -850,7 +850,7 @@ func apirefreshSerie(c *gin.Context) {
 		return
 	}
 
-	if err := worker.Dispatch("Refresh Single Serie_"+id, func(_ uint32, _ context.Context) error {
+	if err := worker.Dispatch(logger.JoinStrings("Refresh Single Serie_", id), func(_ uint32, _ context.Context) error {
 		return utils.RefreshSerie(cfgp, &id)
 	}, "Feeds"); err != nil {
 		sendDispatchError(c, err)
@@ -945,18 +945,18 @@ func apiSeriesSearch(c *gin.Context) {
 			}
 
 			if err := worker.Dispatch(
-				"searchseries_series_"+media.Name+"_"+strconv.Itoa(
+				logger.JoinStrings("searchseries_series_", media.Name, "_", strconv.Itoa(
 					int(serie.ID),
-				),
+				)),
 				func(_ uint32, ctx context.Context) error {
 					episodes := database.GetrowsN[uint](
 						false,
 						database.Getdatarow[uint](
 							false,
-							"select count() from "+from,
+							logger.JoinStrings("select count() from ", from),
 							&serie.ID,
 						),
-						"select id from "+from,
+						logger.JoinStrings("select id from ", from),
 						&serie.ID,
 					)
 
@@ -1032,9 +1032,9 @@ func apiSeriesSearchSeason(c *gin.Context) {
 			}
 
 			if err := worker.Dispatch(
-				"searchseriesseason_series_"+media.Name+"_"+strconv.Itoa(
+				logger.JoinStrings("searchseriesseason_series_", media.Name, "_", strconv.Itoa(
 					int(serie.ID),
-				)+"_"+season,
+				), "_", season),
 				func(_ uint32, ctx context.Context) error {
 					episodes := database.GetrowsN[uint](
 						false,
@@ -1115,9 +1115,9 @@ func apiSeriesSearchRSS(c *gin.Context) {
 			}
 
 			if err := worker.Dispatch(
-				"searchseriesrss_series_"+media.Name+"_"+strconv.Itoa(
+				logger.JoinStrings("searchseriesrss_series_", media.Name, "_", strconv.Itoa(
 					int(serie.ID),
-				),
+				)),
 				func(uint32, context.Context) error {
 					s, err := searcher.SearchSerieRSSSeasonSingle(&serie.ID, "", false, media)
 					s.Close()
@@ -1253,11 +1253,11 @@ func apiSeriesSearchRSSSeasons(c *gin.Context) {
 			}
 
 			if err := worker.Dispatch(
-				"searchseriesrssseasons_series_"+media.Name+"_"+strconv.Itoa(
+				logger.JoinStrings("searchseriesrssseasons_series_", media.Name, "_", strconv.Itoa(
 					int(serie.ID),
-				),
+				)),
 				func(_ uint32, ctx context.Context) error {
-					return searcher.SearchSerieRSSSeasonsAll(ctx, media, serie.ID)
+					return searcher.SearchSerieRSSSeasonsAll(ctx, media, &serie.ID)
 				},
 				"Search",
 			); err != nil {
@@ -1319,9 +1319,9 @@ func apiSeriesSearchRSSSeason(c *gin.Context) {
 			}
 
 			if err := worker.Dispatch(
-				"searchseriesrssseason_series_"+media.Name+"_"+strconv.Itoa(
+				logger.JoinStrings("searchseriesrssseason_series_", media.Name, "_", strconv.Itoa(
 					int(serie.ID),
-				)+"_"+season,
+				), "_", season),
 				func(uint32, context.Context) error {
 					s, err := searcher.SearchSerieRSSSeasonSingle(
 						&serie.ID,
@@ -1396,7 +1396,7 @@ func apiSeriesEpisodeSearch(c *gin.Context) {
 			}
 
 			if err := worker.Dispatch(
-				"searchseriesepisode_series_"+media.Name+"_"+strconv.Itoa(id),
+				logger.JoinStrings("searchseriesepisode_series_", media.Name, "_", strconv.Itoa(id)),
 				func(_ uint32, ctx context.Context) error {
 					results := searcher.NewSearcher(media, nil, "", nil)
 
@@ -1500,7 +1500,7 @@ func apiSeriesEpisodeSearchList(c *gin.Context) {
 
 			err := searchresults.MediaSearch(ctx, media, serieepi.ID, titlesearch, false, false)
 			if err != nil {
-				str := "failed with " + err.Error()
+				str := logger.JoinStrings("failed with ", err.Error())
 				c.JSON(http.StatusNotFound, str)
 				searchresults.Close()
 
@@ -1562,7 +1562,7 @@ func apiSeriesRssSearchList(c *gin.Context) {
 				false,
 			)
 			if err != nil {
-				str := "failed with " + err.Error()
+				str := logger.JoinStrings("failed with ", err.Error())
 				c.JSON(http.StatusNotFound, str)
 				searchresults.Close()
 

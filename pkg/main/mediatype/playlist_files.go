@@ -1,6 +1,10 @@
 package mediatype
 
-import "github.com/Kellerman81/go_media_downloader/pkg/main/database"
+import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+)
 
 // PlaylistFile is a file a playlist item plays.
 type PlaylistFile struct {
@@ -25,8 +29,8 @@ func fileOrder(t string) string {
 // limit files.
 func PlaylistItemFiles(
 	it *database.PlaylistItem,
-	entryTitle string,
-	limit uint,
+	entryTitle *string,
+	limit *uint,
 ) (string, []PlaylistFile) {
 	const episodeFiles = `SELECT f.id, f.location,
 		TRIM(COALESCE(dse.identifier, '') || ' ' || COALESCE(dse.title, '')) AS label
@@ -37,18 +41,21 @@ func PlaylistItemFiles(
 	case "movie":
 		return "movie", database.StructscanT[PlaylistFile](
 			false,
-			min(limit, 4),
-			"SELECT id, location, ? AS label FROM movie_files WHERE movie_id = ? AND location != '' ORDER BY "+fileOrder(
-				"movie",
-			)+
+			min(*limit, 4),
+			logger.JoinStrings(
+				"SELECT id, location, ? AS label FROM movie_files WHERE movie_id = ? AND location != '' ORDER BY ",
+				fileOrder(
+					"movie",
+				),
 				" LIMIT ?",
+			),
 			entryTitle,
 			&it.EntryID,
 			limit,
 		)
 
 	case "series":
-		return "episode", database.StructscanT[PlaylistFile](false, min(limit, 64), episodeFiles+
+		return "episode", database.StructscanT[PlaylistFile](false, min(*limit, 64), episodeFiles+
 			`WHERE se.serie_id = ? AND f.location != ''
 			ORDER BY CAST(dse.season AS INTEGER), CAST(dse.episode AS INTEGER), dse.identifier, f.id LIMIT ?`, &it.EntryID, limit)
 
@@ -59,11 +66,14 @@ func PlaylistItemFiles(
 	case "album":
 		return "track", database.StructscanT[PlaylistFile](
 			false,
-			min(limit, 32),
-			"SELECT id, location, '' AS label FROM album_files WHERE album_id = ? AND location != '' ORDER BY "+fileOrder(
-				"album",
-			)+
+			min(*limit, 32),
+			logger.JoinStrings(
+				"SELECT id, location, '' AS label FROM album_files WHERE album_id = ? AND location != '' ORDER BY ",
+				fileOrder(
+					"album",
+				),
 				" LIMIT ?",
+			),
 			&it.EntryID,
 			limit,
 		)
@@ -77,11 +87,14 @@ func PlaylistItemFiles(
 	case "audiobook":
 		return "audiobook", database.StructscanT[PlaylistFile](
 			false,
-			min(limit, 32),
-			"SELECT id, location, '' AS label FROM audiobook_files WHERE audiobook_id = ? AND location != '' ORDER BY "+
+			min(*limit, 32),
+			logger.JoinStrings(
+				"SELECT id, location, '' AS label FROM audiobook_files WHERE audiobook_id = ? AND location != '' ORDER BY ",
 				fileOrder(
 					"audiobook",
-				)+" LIMIT ?",
+				),
+				" LIMIT ?",
+			),
 			&it.EntryID,
 			limit,
 		)

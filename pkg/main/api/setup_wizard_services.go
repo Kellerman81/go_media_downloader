@@ -18,8 +18,11 @@ import (
 	"sync"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/comicvine"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/igdb"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/thegamesdb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/tmdb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -65,12 +68,12 @@ var wizardServices = []wizardService{
 			key := v("tmdb")
 			if tmdb.IsReadAccessToken(key) {
 				return wizardHTTPCheck(ctx, "https://api.themoviedb.org/3/configuration",
-					map[string]string{"Authorization": "Bearer " + key}, nil)
+					map[string]string{"Authorization": logger.JoinStrings("Bearer ", key)}, nil)
 			}
 
 			return wizardHTTPCheck(
 				ctx,
-				"https://api.themoviedb.org/3/configuration?api_key="+url.QueryEscape(key),
+				logger.JoinStrings("https://api.themoviedb.org/3/configuration?api_key=", url.QueryEscape(key)),
 				nil,
 				nil,
 			)
@@ -90,7 +93,7 @@ var wizardServices = []wizardService{
 		test: func(ctx context.Context, v func(string) string) (bool, string) {
 			return wizardHTTPCheck(
 				ctx,
-				"https://www.omdbapi.com/?i=tt0111161&apikey="+url.QueryEscape(v("omdb")),
+				logger.JoinStrings("https://www.omdbapi.com/?i=tt0111161&apikey=", url.QueryEscape(v("omdb"))),
 				nil,
 				func(body []byte) (bool, string) {
 					var r struct{ Response, Error string }
@@ -153,9 +156,9 @@ var wizardServices = []wizardService{
 		test: func(ctx context.Context, v func(string) string) (bool, string) {
 			return wizardHTTPCheck(
 				ctx,
-				"https://ws.audioscrobbler.com/2.0/?method=chart.gettopartists&limit=1&format=json&api_key="+url.QueryEscape(
+				logger.JoinStrings("https://ws.audioscrobbler.com/2.0/?method=chart.gettopartists&limit=1&format=json&api_key=", url.QueryEscape(
 					v("lastfm"),
-				),
+				)),
 				nil,
 				func(body []byte) (bool, string) {
 					var r struct {
@@ -188,9 +191,9 @@ var wizardServices = []wizardService{
 			// A wrong fingerprint is fine; only error 4 means the key is wrong.
 			return wizardHTTPCheck(
 				ctx,
-				"https://api.acoustid.org/v2/lookup?format=json&duration=10&fingerprint=AQAA&client="+url.QueryEscape(
+				logger.JoinStrings("https://api.acoustid.org/v2/lookup?format=json&duration=10&fingerprint=AQAA&client=", url.QueryEscape(
 					v("acoustid"),
-				),
+				)),
 				nil,
 				func(body []byte) (bool, string) {
 					type acoustidError struct {
@@ -228,7 +231,7 @@ var wizardServices = []wizardService{
 			return wizardHTTPCheck(
 				ctx,
 				"https://api.discogs.com/oauth/identity",
-				map[string]string{"Authorization": "Discogs token=" + v("discogs")},
+				map[string]string{"Authorization": logger.JoinStrings("Discogs token=", v("discogs"))},
 				nil,
 			)
 		},
@@ -248,9 +251,9 @@ var wizardServices = []wizardService{
 		test: func(ctx context.Context, v func(string) string) (bool, string) {
 			return wizardHTTPCheck(
 				ctx,
-				"https://www.theaudiodb.com/api/v1/json/"+url.PathEscape(
+				logger.JoinStrings("https://www.theaudiodb.com/api/v1/json/", url.PathEscape(
 					v("theaudiodb"),
-				)+"/search.php?s=coldplay",
+				), "/search.php?s=coldplay"),
 				nil,
 				nil,
 			)
@@ -288,6 +291,172 @@ var wizardServices = []wizardService{
 		set:     func(g *config.GeneralConfig, s string) { g.GoodreadsAPIKey = s },
 	},
 	{
+		key:     "igdbid",
+		label:   "IGDB client ID (Twitch)",
+		section: "Games",
+		kinds:   []string{"game"},
+		level:   "recommended",
+		why:     "Searching games to add as wanted on the Games page: titles, years, platforms, covers. Create a free application at dev.twitch.tv (OAuth redirect http://localhost, category Application Integration) and enter its client ID and a client secret.",
+		link:    "https://dev.twitch.tv/console/apps",
+		get:     func(g *config.GeneralConfig) string { return g.IGDBClientID },
+		set:     func(g *config.GeneralConfig, s string) { g.IGDBClientID = s },
+		test: func(ctx context.Context, v func(string) string) (bool, string) {
+			if v("igdbsecret") == "" {
+				return false, "enter the client secret too"
+			}
+
+			ctx, cancel := context.WithTimeout(ctx, wizardTestTimeout)
+			defer cancel()
+
+			// Not igdb.Get: its clients are kept per ID and secret, a test
+			// with a typo would stay among them.
+			c := &igdb.Client{ClientID: v("igdbid"), Secret: v("igdbsecret"), HTTP: &http.Client{Timeout: wizardTestTimeout}}
+			if _, err := c.Search(ctx, "zelda", nil, 1); err != nil {
+				return false, err.Error()
+			}
+
+			return true, "OK"
+		},
+	},
+	{
+		key:      "igdbsecret",
+		label:    "IGDB client secret (Twitch)",
+		section:  "Games",
+		kinds:    []string{"game"},
+		level:    "recommended",
+		why:      "The secret of the same Twitch application (New Secret on its page).",
+		secret:   true,
+		testWith: "igdbid",
+		get:      func(g *config.GeneralConfig) string { return g.IGDBClientSecret },
+		set:      func(g *config.GeneralConfig, s string) { g.IGDBClientSecret = s },
+	},
+	{
+		key:     "thegamesdb",
+		label:   "TheGamesDB API key",
+		section: "Games",
+		kinds:   []string{"game"},
+		level:   "optional",
+		why:     "Descriptions, genres, release dates and box art where IGDB has none. A public key (1,000 calls a month) is requested in TheGamesDB's forum.",
+		link:    "https://forums.thegamesdb.net/viewforum.php?f=10",
+		secret:  true,
+		get:     func(g *config.GeneralConfig) string { return g.TheGamesDBKey },
+		set:     func(g *config.GeneralConfig, s string) { g.TheGamesDBKey = s },
+		test: func(ctx context.Context, v func(string) string) (bool, string) {
+			ctx, cancel := context.WithTimeout(ctx, wizardTestTimeout)
+			defer cancel()
+
+			c := &thegamesdb.Client{Key: v("thegamesdb"), HTTP: &http.Client{Timeout: wizardTestTimeout}}
+
+			left, _, err := c.Allowance(ctx)
+			if err != nil {
+				return false, err.Error()
+			}
+
+			return true, fmt.Sprintf("OK, %d calls left this month", left)
+		},
+	},
+	{
+		key:     "ssdevid",
+		label:   "ScreenScraper developer ID",
+		section: "Games",
+		kinds:   []string{"game"},
+		level:   "optional",
+		why:     "Identifies ROM files by their checksum and supplies their box art. Developer credentials are requested in ScreenScraper's forum.",
+		link:    "https://www.screenscraper.fr/",
+		get:     func(g *config.GeneralConfig) string { return g.ScreenScraperDevID },
+		set:     func(g *config.GeneralConfig, s string) { g.ScreenScraperDevID = s },
+	},
+	{
+		key:     "ssdevpassword",
+		label:   "ScreenScraper developer password",
+		section: "Games",
+		kinds:   []string{"game"},
+		level:   "optional",
+		why:     "Comes with the developer ID.",
+		secret:  true,
+		get:     func(g *config.GeneralConfig) string { return g.ScreenScraperDevPassword },
+		set:     func(g *config.GeneralConfig, s string) { g.ScreenScraperDevPassword = s },
+	},
+	{
+		key:     "ssuser",
+		label:   "ScreenScraper user",
+		section: "Games",
+		kinds:   []string{"game"},
+		level:   "optional",
+		why:     "Your ScreenScraper account: more lookups per day, faster.",
+		get:     func(g *config.GeneralConfig) string { return g.ScreenScraperUser },
+		set:     func(g *config.GeneralConfig, s string) { g.ScreenScraperUser = s },
+	},
+	{
+		key:     "sspassword",
+		label:   "ScreenScraper password",
+		section: "Games",
+		kinds:   []string{"game"},
+		level:   "optional",
+		why:     "The password of that account.",
+		secret:  true,
+		get:     func(g *config.GeneralConfig) string { return g.ScreenScraperPassword },
+		set:     func(g *config.GeneralConfig, s string) { g.ScreenScraperPassword = s },
+	},
+	{
+		key:     "photoai",
+		label:   "Photo AI service (Immich machine learning)",
+		section: "Photos",
+		kinds:   []string{"picture"},
+		level:   "optional",
+		why:     "Tags what a picture shows (beach, dog, snow) and finds faces to name as persons. Address of a local immich-machine-learning container, e.g. http://192.168.1.10:3003",
+		link:    "https://immich.app/docs/install/docker-compose/",
+		get:     func(g *config.GeneralConfig) string { return g.PhotoAIURL },
+		set:     func(g *config.GeneralConfig, s string) { g.PhotoAIURL = strings.TrimRight(s, "/") },
+		test: func(ctx context.Context, v func(string) string) (bool, string) {
+			return wizardHTTPCheck(ctx, logger.JoinStrings(strings.TrimRight(v("photoai"), "/"), "/ping"), nil,
+				func(body []byte) (bool, string) {
+					if strings.Contains(string(body), "pong") {
+						return true, "OK"
+					}
+
+					return false, "answers, but not like the Immich machine-learning service"
+				})
+		},
+	},
+	{
+		key:     "aiimage",
+		label:   "AI image editing (OpenAI-compatible images API)",
+		section: "Photos",
+		kinds:   []string{"picture"},
+		level:   "optional",
+		why:     "The photo editor's AI edit: describe a change and the picture comes back edited. The picture is sent to this service. OpenAI: https://api.openai.com/v1; a self-hosted compatible server (e.g. stable-diffusion.cpp's sd-server, see the wiki's Photos page) keeps pictures at home.",
+		link:    "https://platform.openai.com/docs/guides/image-generation",
+		get:     func(g *config.GeneralConfig) string { return g.AIImageURL },
+		set:     func(g *config.GeneralConfig, s string) { g.AIImageURL = strings.TrimRight(s, "/") },
+		test: func(ctx context.Context, v func(string) string) (bool, string) {
+			return aiImageCheck(ctx, v("aiimage"), v("aiimagekey"))
+		},
+	},
+	{
+		key:      "aiimagekey",
+		label:    "AI image editing API key",
+		section:  "Photos",
+		kinds:    []string{"picture"},
+		level:    "optional",
+		why:      "OpenAI: a key from platform.openai.com (edits are billed to it). Empty for a server without keys.",
+		secret:   true,
+		testWith: "aiimage",
+		get:      func(g *config.GeneralConfig) string { return g.AIImageKey },
+		set:      func(g *config.GeneralConfig, s string) { g.AIImageKey = s },
+	},
+	{
+		key:      "aiimagemodel",
+		label:    "AI image editing model",
+		section:  "Photos",
+		kinds:    []string{"picture"},
+		level:    "optional",
+		why:      "OpenAI: gpt-image-1 (or gpt-image-1-mini, dall-e-2); other servers: the name of a model they serve. Empty: the service's default.",
+		testWith: "aiimage",
+		get:      func(g *config.GeneralConfig) string { return g.AIImageModel },
+		set:      func(g *config.GeneralConfig, s string) { g.AIImageModel = strings.TrimSpace(s) },
+	},
+	{
 		key:     "plexurl",
 		label:   "Plex server URL",
 		section: "Media servers",
@@ -303,7 +472,7 @@ var wizardServices = []wizardService{
 
 			return wizardHTTPCheck(
 				ctx,
-				strings.TrimRight(v("plexurl"), "/")+"/library/sections",
+				logger.JoinStrings(strings.TrimRight(v("plexurl"), "/"), "/library/sections"),
 				map[string]string{
 					"X-Plex-Token": v("plextoken"),
 					"Accept":       "application/json",
@@ -339,8 +508,8 @@ var wizardServices = []wizardService{
 				return false, "enter the API key too"
 			}
 
-			return wizardHTTPCheck(ctx, strings.TrimRight(v("jellyfinurl"), "/")+"/System/Info",
-				map[string]string{"X-Emby-Token": v("jellyfintoken")}, nil)
+			return wizardHTTPCheck(ctx, logger.JoinStrings(strings.TrimRight(v("jellyfinurl"), "/"), "/System/Info"),
+				mediaBrowserAuth(v("jellyfintoken")), nil)
 		},
 	},
 	{
@@ -372,13 +541,13 @@ func wizardHTTPCheck(ctx context.Context, rawURL string, headers map[string]stri
 
 	req.Header.Set("User-Agent", "go_media_downloader setup wizard")
 
-	for k, v := range headers {
-		req.Header.Set(k, v)
+	for headerKey, v := range headers {
+		req.Header.Set(headerKey, v)
 	}
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return false, "not reachable: " + err.Error()
+		return false, logger.JoinStrings("not reachable: ", err.Error())
 	}
 	defer resp.Body.Close()
 
@@ -401,7 +570,9 @@ func wizardHTTPCheck(ctx context.Context, rawURL string, headers map[string]stri
 // wizardServicesFor are the services the chosen media kinds use.
 func wizardServicesFor(kinds map[string]bool) []wizardService {
 	out := make([]wizardService, 0, len(wizardServices))
-	for _, s := range wizardServices {
+	items := wizardServices
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if len(s.kinds) == 0 || wizardAnyKind(kinds, s.kinds...) {
 			out = append(out, s)
 		}
@@ -468,7 +639,9 @@ func renderWizardStepServices(csrfToken string, state wizardState) gomponents.No
 	order := make([]string, 0)
 	bySection := make(map[string][]gomponents.Node)
 
-	for _, s := range wizardServicesFor(kinds) {
+	items := wizardServicesFor(kinds)
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if _, ok := bySection[s.section]; !ok {
 			order = append(order, s.section)
 		}
@@ -484,21 +657,21 @@ func renderWizardStepServices(csrfToken string, state wizardState) gomponents.No
 			html.Class("col-md-6 mb-3"),
 			html.Label(
 				html.Class("form-label mb-1"),
-				html.For("wizardSvc"+s.key),
-				gomponents.Text(s.label+" "),
-				html.Span(html.Class("badge "+badge), gomponents.Text(s.level)),
+				html.For(logger.JoinStrings("wizardSvc", s.key)),
+				gomponents.Text(logger.JoinStrings(s.label, " ")),
+				html.Span(html.Class(logger.JoinStrings("badge ", badge)), gomponents.Text(s.level)),
 			),
 			html.Input(
 				html.Type(typ),
 				html.Class("form-control"),
-				html.ID("wizardSvc"+s.key),
-				html.Name("wizard_svc_"+s.key),
+				html.ID(logger.JoinStrings("wizardSvc", s.key)),
+				html.Name(logger.JoinStrings("wizard_svc_", s.key)),
 				html.Value(s.get(g)),
 				gomponents.Attr("autocomplete", "off"),
 			),
 			html.Div(
 				html.Class("small text-muted mt-1"),
-				gomponents.Text(s.why+" "),
+				gomponents.Text(logger.JoinStrings(s.why, " ")),
 				gomponents.If(
 					s.link != "",
 					html.A(
@@ -517,9 +690,11 @@ func renderWizardStepServices(csrfToken string, state wizardState) gomponents.No
 		"Music":      "MusicBrainz, Deezer and iTunes need no key.",
 		"Audiobooks": "Audible and Audnexus need no key.",
 		"Books":      "OpenLibrary needs no key.",
+		"Pictures":   "Place names come from OpenStreetMap's Nominatim without a key (photo_place_lookup).",
 	}
 
-	for _, sec := range order {
+	for orderIndex := range order {
+		sec := order[orderIndex]
 		sections = append(
 			sections,
 			html.Div(html.Class("card mb-3"), html.Div(html.Class("card-body"),
@@ -535,15 +710,19 @@ func renderWizardStepServices(csrfToken string, state wizardState) gomponents.No
 	// Per chosen group (all when none were chosen): movies and series share
 	// the video kind, the note is about series only.
 	chosen := make(map[string]bool)
-	for _, d := range wizardEnabledGroups(state) {
+	values := wizardEnabledGroups(state)
+	for valueIndex := range values {
+		d := values[valueIndex]
 		chosen[d.label] = true
 	}
 
 	var notes []string
 
-	for _, k := range []string{"Series", "Audiobooks", "Books", "Music"} {
+	entries := []string{"Series", "Audiobooks", "Books", "Music", "Pictures"}
+	for entryIndex := range entries {
+		k := entries[entryIndex]
 		if len(chosen) == 0 || chosen[k] {
-			notes = append(notes, k+": "+keyless[k])
+			notes = append(notes, logger.JoinStrings(k, ": ", keyless[k]))
 		}
 	}
 
@@ -560,7 +739,7 @@ func renderWizardStepServices(csrfToken string, state wizardState) gomponents.No
 			gomponents.Group(sections),
 			gomponents.If(
 				len(notes) > 0,
-				html.P(html.Class("small text-muted"), gomponents.Text(strings.Join(notes, " · "))),
+				html.P(html.Class("small text-muted"), gomponents.Text(logger.JoinStringsSep(notes, " · "))),
 			),
 			html.Div(
 				html.Class("form-group submit-group mt-3"),
@@ -600,7 +779,7 @@ func renderWizardStepServices(csrfToken string, state wizardState) gomponents.No
 func HandleWizardTestServices(c *gin.Context) {
 	_ = c.Request.ParseForm()
 
-	v := func(key string) string { return strings.TrimSpace(c.PostForm("wizard_svc_" + key)) }
+	v := func(key string) string { return strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_svc_", key))) }
 
 	type result struct {
 		label, msg string
@@ -612,7 +791,9 @@ func HandleWizardTestServices(c *gin.Context) {
 		wg      sync.WaitGroup
 	)
 
-	for i, s := range wizardServices {
+	for wizardServiceIndex := range wizardServices {
+		s := &wizardServices[wizardServiceIndex]
+
 		if s.test == nil || v(s.key) == "" {
 			continue
 		}
@@ -625,13 +806,14 @@ func HandleWizardTestServices(c *gin.Context) {
 			ok, msg := s.test(c.Request.Context(), v)
 
 			results[i] = result{label: s.label, ok: ok, msg: msg}
-		}(i, s)
+		}(wizardServiceIndex, *s)
 	}
 
 	wg.Wait()
 
 	items := make([]gomponents.Node, 0, len(results))
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		if r.label == "" {
 			continue
 		}
@@ -644,8 +826,8 @@ func HandleWizardTestServices(c *gin.Context) {
 		items = append(
 			items,
 			html.Li(
-				html.I(html.Class("fa-solid "+icon+" me-2")),
-				html.Strong(gomponents.Text(r.label+": ")),
+				html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2"))),
+				html.Strong(gomponents.Text(logger.JoinStrings(r.label, ": "))),
 				gomponents.Text(text),
 			),
 		)
@@ -678,8 +860,10 @@ func wizardSaveServicesStep(c *gin.Context) string {
 		updated.WebAPIKey = k
 	}
 
-	for _, s := range wizardServices {
-		v, ok := c.GetPostForm("wizard_svc_" + s.key)
+	items := wizardServices
+	for itemIndex := range items {
+		s := items[itemIndex]
+		v, ok := c.GetPostForm(logger.JoinStrings("wizard_svc_", s.key))
 		if !ok {
 			continue
 		}
@@ -691,14 +875,16 @@ func wizardSaveServicesStep(c *gin.Context) string {
 		s.set(&updated, v)
 	}
 
-	for _, l := range wizardLimits {
-		p := "wizard_limit_" + l.key + "_"
-		if _, ok := c.GetPostForm(p + "calls"); !ok {
+	values := wizardLimits
+	for valueIndex := range values {
+		l := values[valueIndex]
+		p := logger.JoinStrings("wizard_limit_", l.key, "_")
+		if _, ok := c.GetPostForm(logger.JoinStrings(p, "calls")); !ok {
 			continue
 		}
 
 		num := func(field string, lo, hi int) int {
-			n, _ := strconv.Atoi(strings.TrimSpace(c.PostForm(p + field)))
+			n, _ := strconv.Atoi(strings.TrimSpace(c.PostForm(logger.JoinStrings(p, field))))
 			return min(max(n, lo), hi)
 		}
 
@@ -706,24 +892,24 @@ func wizardSaveServicesStep(c *gin.Context) string {
 	}
 
 	if err := config.UpdateCfgEntryAny(&updated); err != nil {
-		return renderAlert("Failed to save: "+err.Error(), "danger")
+		return renderAlert(logger.JoinStrings("Failed to save: ", err.Error()), "danger")
 	}
 
 	if err := wizardSaveImdb(c); err != nil {
-		return renderAlert("Failed to save the IMDb settings: "+err.Error(), "danger")
+		return renderAlert(logger.JoinStrings("Failed to save the IMDb settings: ", err.Error()), "danger")
 	}
 
 	// TMDb, OMDb, Trakt and the media servers pick their keys up now.
-	providers.RegisterMetadataProviders()
+	providers.ReloadGeneralProviders()
 	providers.RegisterMediaServerProviders()
 
 	msg := "Services saved."
 	if updated.WebAPIKey != g.WebAPIKey {
-		msg += " The web password is now the new API key."
+		msg = logger.JoinStrings(msg, " The web password is now the new API key.")
 	}
 
 	if restart {
-		msg += " Restart the downloader once to use the changed music/book keys."
+		msg = logger.JoinStrings(msg, " Restart the downloader once to use the changed music/book keys.")
 	}
 
 	return renderAlert(msg, "success")
@@ -832,20 +1018,22 @@ func renderWizardLimits(g *config.GeneralConfig) gomponents.Node {
 	}
 
 	rows := make([]gomponents.Node, 0, len(wizardLimits))
-	for _, l := range wizardLimits {
+	items := wizardLimits
+	for itemIndex := range items {
+		l := items[itemIndex]
 		c, s, t := wizardLimitValues(l, g)
-		p := "wizard_limit_" + l.key + "_"
+		p := logger.JoinStrings("wizard_limit_", l.key, "_")
 
-		rec := strconv.Itoa(
+		rec := logger.JoinStrings(strconv.Itoa(
 			l.rec[0],
-		) + " / " + strconv.Itoa(
+		), " / ", strconv.Itoa(
 			l.rec[1],
-		) + " s, " + strconv.Itoa(
+		), " s, ", strconv.Itoa(
 			l.rec[2],
-		) + " s"
+		), " s")
 
 		rows = append(rows, html.Tr(html.Td(gomponents.Text(l.label)),
-			html.Td(num(p+"calls", c)), html.Td(num(p+"seconds", s)), html.Td(num(p+"timeout", t)),
+			html.Td(num(logger.JoinStrings(p, "calls"), c)), html.Td(num(logger.JoinStrings(p, "seconds"), s)), html.Td(num(logger.JoinStrings(p, "timeout"), t)),
 			html.Td(
 				html.Class("small text-muted wiz-limit-rec"),
 				html.Data(
@@ -855,7 +1043,7 @@ func renderWizardLimits(g *config.GeneralConfig) gomponents.Node {
 				html.Data("seconds", strconv.Itoa(l.rec[1])),
 				html.Data("timeout", strconv.Itoa(l.rec[2])),
 				html.Data("prefix", p),
-				gomponents.Text(rec+" ("+l.note+")"),
+				gomponents.Text(logger.JoinStrings(rec, " (", l.note, ")")),
 			)))
 	}
 
@@ -950,7 +1138,9 @@ func wizardRecommendedImdb(state wizardState) config.ImdbConfig {
 		ImdbIDSize:       12000000,
 	}
 
-	for _, d := range wizardEnabledGroups(state) {
+	items := wizardEnabledGroups(state)
+	for itemIndex := range items {
+		d := items[itemIndex]
 		if d.key == "series" && !slices.Contains(cfg.Indexedtypes, "tvSeries") {
 			cfg.Indexedtypes = append(cfg.Indexedtypes, "tvSeries", "tvMiniSeries")
 		}
@@ -973,14 +1163,14 @@ func renderWizardImdb(state wizardState) gomponents.Node {
 			html.Input(
 				html.Type("checkbox"),
 				html.Class("form-check-input"),
-				html.ID("wizImdb"+name),
-				html.Name("wizard_imdb_"+name),
+				html.ID(logger.JoinStrings("wizImdb", name)),
+				html.Name(logger.JoinStrings("wizard_imdb_", name)),
 				html.Value("1"),
 				gomponents.If(on, html.Checked()),
 			),
 			html.Label(
 				html.Class("form-check-label"),
-				html.For("wizImdb"+name),
+				html.For(logger.JoinStrings("wizImdb", name)),
 				gomponents.Text(label),
 			),
 			html.Div(html.Class("form-text mt-0"), gomponents.Text(hint)),
@@ -1009,7 +1199,7 @@ func renderWizardImdb(state wizardState) gomponents.Node {
 				html.Class("form-control form-control-sm"),
 				html.Name("wizard_imdb_regions"),
 				html.Placeholder("Other regions, e.g. MX, KR"),
-				html.Value(strings.Join(wizardImdbOther(rec.Indexedlanguages), ", ")),
+				html.Value(logger.JoinStringsSep(wizardImdbOther(rec.Indexedlanguages), ", ")),
 			),
 			html.Div(
 				html.Class("form-text"),
@@ -1037,8 +1227,10 @@ func renderWizardImdb(state wizardState) gomponents.Node {
 func wizardImdbChecks(name string, choices [][2]string, on []string) gomponents.Node {
 	boxes := make([]gomponents.Node, 0, len(choices))
 
-	for _, ch := range choices {
-		id := "wiz" + strings.NewReplacer("\\", "", "_", "").Replace(name+ch[0])
+	for chIndex := range choices {
+		ch := &choices[chIndex]
+
+		id := logger.JoinStrings("wiz", strings.NewReplacer("\\", "", "_", "").Replace(logger.JoinStrings(name, ch[0])))
 
 		boxes = append(boxes, html.Div(
 			html.Class("form-check form-check-inline"),
@@ -1062,7 +1254,8 @@ func wizardImdbChecks(name string, choices [][2]string, on []string) gomponents.
 func wizardImdbOther(regions []string) []string {
 	var out []string
 
-	for _, r := range regions {
+	for regionIndex := range regions {
+		r := regions[regionIndex]
 		if !slices.ContainsFunc(wizardImdbRegions, func(ch [2]string) bool { return ch[0] == r }) {
 			out = append(out, r)
 		}
@@ -1083,7 +1276,9 @@ func wizardSaveImdb(c *gin.Context) error {
 	split := func(field string) []string {
 		var out []string
 
-		for _, f := range c.PostFormArray(field) {
+		items := c.PostFormArray(field)
+		for itemIndex := range items {
+			f := items[itemIndex]
 			for v := range strings.SplitSeq(f, ",") {
 				if v = strings.TrimSpace(v); strings.EqualFold(v, "UK") {
 					v = "GB"

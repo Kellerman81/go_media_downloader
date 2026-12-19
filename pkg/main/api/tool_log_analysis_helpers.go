@@ -99,7 +99,9 @@ type logEntry struct {
 
 // getLogDir returns the directory holding the application's log files.
 func getLogDir() (string, error) {
-	for _, dir := range []string{"logs", "../logs", "../../logs"} {
+	dirs := []string{"logs", "../logs", "../../logs"}
+	for directoryIndex := range dirs {
+		dir := dirs[directoryIndex]
 		if _, err := os.Stat(filepath.Join(dir, appLogName+".log")); err == nil {
 			return filepath.Abs(dir)
 		}
@@ -112,8 +114,8 @@ func getLogDir() (string, error) {
 // Rotated files last written before since can't hold entries in range and
 // are skipped.
 func logFiles(dir, name string, since time.Time) []string {
-	rotated, _ := filepath.Glob(filepath.Join(dir, name+"-*.log"))
-	gz, _ := filepath.Glob(filepath.Join(dir, name+"-*.log.gz"))
+	rotated, _ := filepath.Glob(filepath.Join(dir, logger.JoinStrings(name, "-*.log")))
+	gz, _ := filepath.Glob(filepath.Join(dir, logger.JoinStrings(name, "-*.log.gz")))
 
 	rotated = append(rotated, gz...)
 
@@ -121,13 +123,14 @@ func logFiles(dir, name string, since time.Time) []string {
 	slices.Sort(rotated)
 
 	files := make([]string, 0, len(rotated)+1)
-	for _, f := range rotated {
+	for rotatedIndex := range rotated {
+		f := rotated[rotatedIndex]
 		if info, err := os.Stat(f); err == nil && !info.ModTime().Before(since) {
 			files = append(files, f)
 		}
 	}
 
-	if current := filepath.Join(dir, name+".log"); fileExists(current) {
+	if current := filepath.Join(dir, logger.JoinStrings(name, ".log")); fileExists(current) {
 		files = append(files, current)
 	}
 
@@ -141,7 +144,9 @@ func fileExists(path string) bool {
 
 // parseLogTime parses a log entry's time with the logger's configured format.
 func parseLogTime(s string) (time.Time, bool) {
-	for _, layout := range []string{logger.GetTimeFormat(), time.RFC3339Nano} {
+	layouts := []string{logger.GetTimeFormat(), time.RFC3339Nano}
+	for layoutIndex := range layouts {
+		layout := layouts[layoutIndex]
 		if layout == "" {
 			continue
 		}
@@ -167,7 +172,8 @@ func readLogEntries(
 	ring := make([]logEntry, 0, min(maxEntries, 4096))
 	next := 0 // ring write position once it is full
 
-	for _, file := range files {
+	for fileIndex := range files {
+		file := files[fileIndex]
 		if err := scanLogFile(file, func(line []byte) {
 			var e logEntry
 
@@ -277,10 +283,10 @@ func errorGroup(e *logEntry) string {
 	}
 
 	if len(text) > 120 {
-		text = text[:120] + "…"
+		text = logger.JoinStrings(text[:120], "…")
 	}
 
-	return key + ": " + text
+	return logger.JoinStrings(key, ": ", text)
 }
 
 // endpointGroup is a request's method and path with the query removed and
@@ -291,7 +297,7 @@ func endpointGroup(e *logEntry) string {
 		path = pathNumberRe.ReplaceAllString(path, "/:id$1")
 	}
 
-	return strings.TrimSpace(e.Method + " " + path)
+	return strings.TrimSpace(logger.JoinStrings(e.Method, " ", path))
 }
 
 // topCounted returns up to n items with the highest count.
@@ -308,7 +314,9 @@ func topCounted(
 	slices.SortFunc(items, less)
 
 	out := make([]CountedItem, 0, min(n, len(items)))
-	for _, it := range items[:min(n, len(items))] {
+	its := items[:min(n, len(items))]
+	for itIndex := range its {
+		it := its[itIndex]
 		out = append(out, *it)
 	}
 
@@ -360,8 +368,8 @@ func performLogAnalysis(
 
 	errorsByGroup := make(map[string]*CountedItem)
 
-	for i := range entries {
-		e := &entries[i]
+	for entryIndex := range entries {
+		e := &entries[entryIndex]
 		if !e.at.IsZero() {
 			if results.First.IsZero() || e.at.Before(results.First) {
 				results.First = e.at
@@ -428,8 +436,8 @@ func analyzeWebLog(
 
 	var totalMs float64
 
-	for i := range requests {
-		e := &requests[i]
+	for requestIndex := range requests {
+		e := &requests[requestIndex]
 		if e.Path == "" {
 			continue
 		}
@@ -440,7 +448,7 @@ func analyzeWebLog(
 
 		if e.Elapsed > results.MaxResponseMs {
 			results.MaxResponseMs = e.Elapsed
-			results.SlowestRequest = e.Method + " " + e.Path
+			results.SlowestRequest = logger.JoinStrings(e.Method, " ", e.Path)
 		}
 
 		if e.Elapsed >= slowRequestMs {

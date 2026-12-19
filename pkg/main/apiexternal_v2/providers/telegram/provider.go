@@ -10,6 +10,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
 )
 
@@ -24,7 +25,7 @@ type Provider struct {
 func NewProvider(botToken, chatID string) *Provider {
 	return &Provider{
 		BaseClient: base.NewBaseClient(
-			base.ServiceConfig("telegram", "https://api.telegram.org/bot"+botToken),
+			base.ServiceConfig("telegram", logger.JoinStrings("https://api.telegram.org/bot", botToken)),
 		),
 		chatID: chatID,
 	}
@@ -46,7 +47,7 @@ func (r *apiResponse) err() error {
 		return nil
 	}
 
-	return errors.New("telegram: " + r.Description)
+	return errors.New(logger.JoinStrings("telegram: ", r.Description))
 }
 
 // messageText is the HTML text of a notification.
@@ -55,7 +56,7 @@ func messageText(title, message string) string {
 		return html.EscapeString(message)
 	}
 
-	return "<b>" + html.EscapeString(title) + "</b>\n" + html.EscapeString(message)
+	return logger.JoinStrings("<b>", html.EscapeString(title), "</b>\n", html.EscapeString(message))
 }
 
 func (p *Provider) SendNotification(

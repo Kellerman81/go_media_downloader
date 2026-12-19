@@ -23,14 +23,16 @@ func CastFrom(c *apiexternal_v2.Credits) []database.MediaCast {
 	}
 
 	out := make([]database.MediaCast, 0, min(len(c.Cast), database.MaxStoredCast))
-	for _, m := range c.Cast[:min(len(c.Cast), database.MaxStoredCast)] {
+	items := c.Cast[:min(len(c.Cast), database.MaxStoredCast)]
+	for itemIndex := range items {
+		m := items[itemIndex]
 		out = append(
 			out,
 			database.MediaCast{
 				PersonID:  m.ID,
 				Name:      m.Name,
 				Character: m.Character,
-				Profile:   m.ProfilePath,
+				Profile:   apiexternal_v2.TMDBImage(m.ProfilePath),
 			},
 		)
 	}
@@ -53,22 +55,24 @@ func CompaniesFrom(
 	networks []apiexternal_v2.Network,
 ) []database.MediaCompany {
 	out := make([]database.MediaCompany, 0, len(production)+len(networks))
-	for _, c := range production {
+	for productionIndex := range production {
+		c := production[productionIndex]
 		out = append(out, database.MediaCompany{
 			Role:      database.CompanyProduction,
 			CompanyID: c.ID,
 			Name:      c.Name,
-			Logo:      c.LogoPath,
+			Logo:      apiexternal_v2.TMDBImage(c.LogoPath),
 			Country:   c.OriginCountry,
 		})
 	}
 
-	for _, n := range networks {
+	for networkIndex := range networks {
+		n := networks[networkIndex]
 		out = append(out, database.MediaCompany{
 			Role:      database.CompanyNetwork,
 			CompanyID: n.ID,
 			Name:      n.Name,
-			Logo:      n.LogoPath,
+			Logo:      apiexternal_v2.TMDBImage(n.LogoPath),
 			Country:   n.OriginCountry,
 		})
 	}
@@ -79,7 +83,8 @@ func CompaniesFrom(
 // RelatedMovies converts TMDB movie results for saving.
 func RelatedMovies(rs []apiexternal_v2.MovieSearchResult) []database.MediaRelated {
 	out := make([]database.MediaRelated, 0, len(rs))
-	for _, r := range rs {
+	for resultIndex := range rs {
+		r := rs[resultIndex]
 		out = append(
 			out,
 			database.MediaRelated{
@@ -87,7 +92,7 @@ func RelatedMovies(rs []apiexternal_v2.MovieSearchResult) []database.MediaRelate
 				Title:  r.Title,
 				Year:   yearOf(r.ReleaseDate),
 				Rating: r.VoteAverage,
-				Poster: r.PosterPath,
+				Poster: apiexternal_v2.TMDBImage(r.PosterPath),
 			},
 		)
 	}
@@ -98,7 +103,8 @@ func RelatedMovies(rs []apiexternal_v2.MovieSearchResult) []database.MediaRelate
 // RelatedSeries converts TMDB series results for saving.
 func RelatedSeries(rs []apiexternal_v2.SeriesSearchResult) []database.MediaRelated {
 	out := make([]database.MediaRelated, 0, len(rs))
-	for _, r := range rs {
+	for resultIndex := range rs {
+		r := rs[resultIndex]
 		out = append(
 			out,
 			database.MediaRelated{
@@ -106,7 +112,7 @@ func RelatedSeries(rs []apiexternal_v2.SeriesSearchResult) []database.MediaRelat
 				Title:  r.Name,
 				Year:   yearOf(r.FirstAirDate),
 				Rating: r.VoteAverage,
-				Poster: r.PosterPath,
+				Poster: apiexternal_v2.TMDBImage(r.PosterPath),
 			},
 		)
 	}
@@ -116,20 +122,20 @@ func RelatedSeries(rs []apiexternal_v2.SeriesSearchResult) []database.MediaRelat
 
 // SaveMovieExtras saves the cast and related titles of a dbmovies row from
 // its TMDB details.
-func SaveMovieExtras(dbmovieID uint, d *apiexternal_v2.MovieDetails) {
+func SaveMovieExtras(dbmovieID *uint, d *apiexternal_v2.MovieDetails) {
 	if d == nil {
 		return
 	}
 
 	if err := database.SaveMediaExtras(
-		"movie",
+		new("movie"),
 		dbmovieID,
 		CastFrom(d.Credits),
 		RelatedMovies(d.Recommendations),
 		RelatedMovies(d.Similar),
 		CompaniesFrom(d.ProductionCompanies, nil),
 	); err != nil {
-		logger.Logtype("warn", 1).Err(err).Uint(logger.StrID, dbmovieID).Msg("Movie cast not saved")
+		logger.Logtype("warn", 1).Err(err).Uint(logger.StrID, *dbmovieID).Msg("Movie cast not saved")
 	}
 }
 
@@ -157,8 +163,8 @@ func serieSaveTmdbExtras(serie *database.Dbserie, lang string) {
 	}
 
 	if err := database.SaveMediaExtras(
-		"series",
-		serie.ID,
+		new("series"),
+		&serie.ID,
 		CastFrom(d.Credits),
 		RelatedSeries(d.Recommendations),
 		RelatedSeries(d.Similar),

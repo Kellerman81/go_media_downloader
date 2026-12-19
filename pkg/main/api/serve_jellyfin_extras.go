@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -32,7 +33,8 @@ func jfGenreID(name string) string {
 // jfGenreItems links an item's genres.
 func jfGenreItems(genres []string) []jfNameID {
 	out := make([]jfNameID, 0, len(genres))
-	for _, g := range genres {
+	for genreIndex := range genres {
+		g := genres[genreIndex]
 		out = append(out, jfNameID{Name: g, ID: jfGenreID(g)})
 	}
 
@@ -47,7 +49,8 @@ var jfGenreKinds = map[string]byte{"movie": jfMovie, "series": jfSeries, "album"
 func jfGenreCounts(groups []libGroup) map[string]int {
 	counts := make(map[string]int)
 
-	for _, g := range groups {
+	for groupIndex := range groups {
+		g := groups[groupIndex]
 		code, ok := jfGenreKinds[g.Kind.Type]
 		if !ok {
 			continue
@@ -57,8 +60,10 @@ func jfGenreCounts(groups []libGroup) map[string]int {
 			jfKinds[code],
 			jfQuery{Groups: []libGroup{g}, Cond: " AND x.genres != ''", NoTotal: true},
 		)
-		for i := range rows {
-			for _, name := range splitGenres(rows[i].Genres) {
+		for rowIndex := range rows {
+			names := splitGenres(rows[rowIndex].Genres)
+			for nameIndex := range names {
+				name := names[nameIndex]
 				counts[name]++
 			}
 		}
@@ -78,7 +83,8 @@ func jfGenres(c *gin.Context, _ map[string]string) {
 
 	var use []libGroup
 
-	for _, g := range groups {
+	for groupIndex := range groups {
+		g := groups[groupIndex]
 		if (g.Kind.Type == "album") == music {
 			use = append(use, g)
 		}
@@ -109,7 +115,8 @@ func jfGenres(c *gin.Context, _ map[string]string) {
 	}
 
 	items := make([]jfItem, 0, len(names))
-	for _, n := range names {
+	for nameIndex := range names {
+		n := names[nameIndex]
 		items = append(items, jfItem{
 			Name:              n,
 			ServerID:          jfServerID(),
@@ -144,7 +151,8 @@ func jfGenreNamesOf(groups []libGroup, ids []string) []string {
 		missing bool
 	)
 
-	for _, id := range ids {
+	for idIndex := range ids {
+		id := ids[idIndex]
 		if v, ok := jfGenreNames.Load(strings.ReplaceAll(id, "-", "")); ok {
 			out = append(out, v.(string))
 		} else {
@@ -187,15 +195,15 @@ var jfPersonNames sync.Map // TMDB person ID -> name
 
 // jfPersonOf is a person's name and TMDB picture: from the saved cast,
 // else from the cast handed out since the start.
-func jfPersonOf(personID uint64) (name, profile string, ok bool) {
+func jfPersonOf(personID *uint64) (name, profile string, ok bool) {
 	if p, found := database.MediaPerson(personID); found {
 		return p.Name, p.Profile, true
 	}
 
-	if v, found := jfPersonNames.Load(personID); found {
+	if v, found := jfPersonNames.Load(*personID); found {
 		name, _ = v.(string)
 
-		if img, has := jfPersonImages.Load(personID); has {
+		if img, has := jfPersonImages.Load(*personID); has {
 			profile, _ = img.(string)
 		}
 
@@ -237,15 +245,14 @@ func jfPersonCastCond(code byte, personIDs []uint64) (string, []any) {
 	}
 
 	args := []any{kind}
-	for _, id := range personIDs {
-		args = append(args, id)
+	for idIndex := range personIDs {
+		args = append(args, personIDs[idIndex])
 	}
 
-	return " AND EXISTS (SELECT 1 FROM media_cast mc WHERE mc.kind = ? AND mc.db_id = x.db_id AND mc.person_id IN (?" +
-		strings.Repeat(
-			", ?",
-			len(personIDs)-1,
-		) + "))", args
+	return logger.JoinStrings(" AND EXISTS (SELECT 1 FROM media_cast mc WHERE mc.kind = ? AND mc.db_id = x.db_id AND mc.person_id IN (?", strings.Repeat(
+		", ?",
+		len(personIDs)-1,
+	), "))"), args
 }
 
 // jfPersons answers the people search (/Persons?searchTerm=): the cast
@@ -260,9 +267,11 @@ func jfPersons(c *gin.Context, _ map[string]string) {
 
 	var conds []string
 
-	args := []any{"%" + term + "%"}
+	args := []any{logger.JoinStrings("%", term, "%")}
 
-	for _, g := range jfGroups(c) {
+	values := jfGroups(c)
+	for valueIndex := range values {
+		g := values[valueIndex]
 		parent := map[string]string{"movie": "movies m WHERE m.dbmovie_id", "series": "series m WHERE m.dbserie_id"}[g.Kind.Type]
 		if parent == "" || len(g.Lists) == 0 {
 			continue
@@ -270,15 +279,16 @@ func jfPersons(c *gin.Context, _ map[string]string) {
 
 		conds = append(
 			conds,
-			"(mc.kind = ? AND EXISTS (SELECT 1 FROM "+parent+" = mc.db_id AND m.listname COLLATE NOCASE IN (?"+
-				strings.Repeat(
-					", ?",
-					len(g.Lists)-1,
-				)+")))",
+			logger.JoinStrings("(mc.kind = ? AND EXISTS (SELECT 1 FROM ", parent, " = mc.db_id AND m.listname COLLATE NOCASE IN (?", strings.Repeat(
+				", ?",
+				len(g.Lists)-1,
+			), ")))"),
 		)
 		args = append(args, g.Kind.Type)
 
-		for _, l := range g.Lists {
+		entries := g.Lists
+		for entryIndex := range entries {
+			l := entries[entryIndex]
 			args = append(args, l)
 		}
 	}
@@ -297,17 +307,22 @@ func jfPersons(c *gin.Context, _ map[string]string) {
 	rows := database.StructscanT[database.MediaCast](
 		false,
 		uint(limit),
-		"SELECT person_id, MAX(name) AS name, '' AS character, MAX(profile) AS profile FROM media_cast mc WHERE person_id > 0 AND name LIKE ? AND ("+
-			strings.Join(
+		logger.JoinStrings(
+			"SELECT person_id, MAX(name) AS name, '' AS character, MAX(profile) AS profile FROM media_cast mc WHERE person_id > 0 AND name LIKE ? AND (",
+			logger.JoinStringsSep(
 				conds,
 				" OR ",
-			)+") GROUP BY person_id ORDER BY count() DESC, name LIMIT "+strconv.Itoa(
-			limit,
+			),
+			") GROUP BY person_id ORDER BY count() DESC, name LIMIT ",
+			strconv.Itoa(
+				limit,
+			),
 		),
 		args...)
 
 	items := make([]jfItem, 0, len(rows))
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		items = append(
 			items,
 			jfPersonItem(uint64(r.PersonID), r.Name, r.Profile),
@@ -339,16 +354,18 @@ func jfAddDetails(c *gin.Context, it *jfItem, code byte, dbID uint64) {
 
 	if tr, err := trailerOf(ctx, typ, dbID, lang); err == nil && tr != nil {
 		it.RemoteTrailers = []jfTrailer{
-			{URL: "https://www.youtube.com/watch?v=" + tr.Key, Name: tr.Name},
+			{URL: logger.JoinStrings("https://www.youtube.com/watch?v=", tr.Key), Name: tr.Name},
 		}
 	}
 
-	e := extrasOf(ctx, typ, dbID, lang)
+	e := extrasOf(ctx, &typ, dbID, lang)
 	if e == nil {
 		return
 	}
 
-	for _, m := range e.Cast {
+	items := e.Cast
+	for itemIndex := range items {
+		m := items[itemIndex]
 		if len(it.People) == jfMaxCast {
 			break
 		}
@@ -401,7 +418,7 @@ func jfSimilar(c *gin.Context, p map[string]string) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
 
-	e := extrasOf(ctx, typ, rows[0].DbID, requestLanguage(c))
+	e := extrasOf(ctx, &typ, rows[0].DbID, requestLanguage(c))
 	if e == nil {
 		jfResult(c, nil, 0, 0)
 
@@ -410,7 +427,8 @@ func jfSimilar(c *gin.Context, p map[string]string) {
 
 	var lists []string
 
-	for _, g := range groups {
+	for groupIndex := range groups {
+		g := groups[groupIndex]
 		if g.Kind.Type == typ {
 			lists = append(lists, g.Lists...)
 		}
@@ -421,7 +439,8 @@ func jfSimilar(c *gin.Context, p map[string]string) {
 
 	var ids []any
 
-	for _, t := range titles {
+	for titleIndex := range titles {
+		t := titles[titleIndex]
 		if t.EntryID != 0 && uint64(t.EntryID) != n && !slices.Contains(ids, any(t.EntryID)) {
 			ids = append(ids, t.EntryID)
 		}
@@ -442,7 +461,7 @@ func jfSimilar(c *gin.Context, p map[string]string) {
 		k,
 		jfQuery{
 			Groups:  groups,
-			Cond:    " AND x.id IN (?" + strings.Repeat(", ?", len(ids)-1) + ")",
+			Cond:    logger.JoinStrings(" AND x.id IN (?", strings.Repeat(", ?", len(ids)-1), ")"),
 			Args:    ids,
 			NoTotal: true,
 		},
@@ -453,11 +472,15 @@ func jfSimilar(c *gin.Context, p map[string]string) {
 }
 
 func init() {
-	for _, p := range []string{"genres", "musicgenres"} {
+	items := []string{"genres", "musicgenres"}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		jfRoute2(http.MethodGet, p, false, jfGenres)
 	}
 
-	for _, p := range []string{"items/{id}/similar", "shows/{id}/similar", "movies/{id}/similar"} {
+	values := []string{"items/{id}/similar", "shows/{id}/similar", "movies/{id}/similar"}
+	for valueIndex := range values {
+		p := values[valueIndex]
 		jfRoute2(http.MethodGet, p, false, jfSimilar)
 	}
 }
@@ -487,7 +510,8 @@ func movieCollections() map[uint64]movieCollectionRef {
 		"SELECT id, collection_id, collection_name FROM dbmovies WHERE collection_id > 0")
 
 	out := make(map[uint64]movieCollectionRef, len(refs))
-	for _, r := range refs {
+	for referenceIndex := range refs {
+		r := refs[referenceIndex]
 		out[r.DbID] = r
 	}
 
@@ -502,7 +526,8 @@ func jfBoxSetsOf(groups []libGroup) []jfBoxSetGroup {
 
 	byID := make(map[int]*jfBoxSetGroup)
 
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		ref, ok := colls[r.DbID]
 		if !ok {
 			continue
@@ -535,7 +560,8 @@ func jfBoxSetsOf(groups []libGroup) []jfBoxSetGroup {
 func jfMovieGroups(groups []libGroup) []libGroup {
 	var out []libGroup
 
-	for _, g := range groups {
+	for groupIndex := range groups {
+		g := groups[groupIndex]
 		if g.Kind.Type == "movie" {
 			out = append(out, g)
 		}
@@ -604,8 +630,8 @@ func jfBoxSetList(c *gin.Context, groups []libGroup) {
 	sets := jfBoxSetsOf(jfMovieGroups(groups))
 
 	items := make([]jfItem, 0, len(sets))
-	for i := range sets {
-		items = append(items, jfBoxSetItem(&sets[i]))
+	for setIndex := range sets {
+		items = append(items, jfBoxSetItem(&sets[setIndex]))
 	}
 
 	start, limit := jfInt(c, "startIndex"), jfInt(c, "limit")
@@ -622,7 +648,9 @@ func jfBoxSetList(c *gin.Context, groups []libGroup) {
 
 // jfBoxSetMovies answers the account's movies of a collection.
 func jfBoxSetMovies(c *gin.Context, coll int) {
-	for _, g := range jfBoxSetsOf(jfMovieGroups(jfGroups(c))) {
+	values := jfBoxSetsOf(jfMovieGroups(jfGroups(c)))
+	for valueIndex := range values {
+		g := values[valueIndex]
 		if g.ID != coll {
 			continue
 		}
@@ -638,7 +666,7 @@ func jfBoxSetMovies(c *gin.Context, coll int) {
 
 // jfBoxSetFirstMovie is the dbmovies row of a collection's first movie
 // (for its images).
-func jfBoxSetFirstMovie(coll int) uint64 {
+func jfBoxSetFirstMovie(coll *int) uint64 {
 	return database.Getdatarow[uint64](
 		false,
 		"SELECT id FROM dbmovies WHERE collection_id = ? ORDER BY year LIMIT 1",
@@ -657,12 +685,8 @@ func jfNoWebClient(c *gin.Context, _ map[string]string) {
 	c.Data(
 		http.StatusOK,
 		"text/html; charset=utf-8",
-		[]byte(`<!doctype html><html><head><meta charset="utf-8">`+
-			`<meta name="viewport" content="width=device-width, initial-scale=1"><title>`+xmlEscape(serverName())+`</title>`+
-			`<style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#212529;background:#fff}`+
-			`@media (prefers-color-scheme:dark){body{color:#e9ecef;background:#19222c}a{color:#6ea8fe}}</style></head><body>`+
-			`<h1>`+xmlEscape(serverName())+`</h1><p>`+esc(t("This address is for Jellyfin apps that bring their own player: Swiftfin, Infuse, Findroid and the Jellyfin apps for TVs. The Jellyfin web client and the official Jellyfin app for iPhone and iPad, which shows it, are not included."))+
-			`</p><p><a href="/">`+esc(t("Open the web interface"))+`</a></p></body></html>`),
+		[]byte(logger.JoinStrings(`<!doctype html><html><head><meta charset="utf-8">`+
+			`<meta name="viewport" content="width=device-width, initial-scale=1"><title>`, xmlEscape(serverName()), `</title>`+`<style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#212529;background:#fff}`+`@media (prefers-color-scheme:dark){body{color:#e9ecef;background:#19222c}a{color:#6ea8fe}}</style></head><body>`+`<h1>`, xmlEscape(serverName()), `</h1><p>`, esc(t("This address is for Jellyfin apps that bring their own player: Swiftfin, Infuse, Findroid and the Jellyfin apps for TVs. The Jellyfin web client and the official Jellyfin app for iPhone and iPad, which shows it, are not included.")), `</p><p><a href="/">`, esc(t("Open the web interface")), `</a></p></body></html>`)),
 	)
 }
 

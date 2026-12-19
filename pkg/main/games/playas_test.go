@@ -105,7 +105,8 @@ func TestPlayAs(t *testing.T) {
 		return ""
 	}
 
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		p := filepath.Join(dir, tc.name+".zip")
 		writeZip(t, p, tc.files)
 
@@ -136,7 +137,9 @@ func TestPlayOptions(t *testing.T) {
 
 	keys := func(g *database.Game) []string {
 		var out []string
-		for _, s := range PlayOptions(g) {
+		items := PlayOptions(g)
+		for itemIndex := range items {
+			s := items[itemIndex]
 			out = append(out, s.Key())
 		}
 

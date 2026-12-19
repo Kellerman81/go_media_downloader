@@ -11,6 +11,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
 )
 
@@ -29,7 +30,7 @@ func NewProvider(baseURL, username, password string) (*Provider, error) {
 		return nil, err
 	}
 
-	bc := base.NewBaseClient(base.ServiceConfig("flood", strings.TrimRight(baseURL, "/")+"/api"))
+	bc := base.NewBaseClient(base.ServiceConfig("flood", logger.JoinStrings(strings.TrimRight(baseURL, "/"), "/api")))
 
 	bc.GetHTTPClient().Jar = jar
 

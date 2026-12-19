@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -72,11 +73,11 @@ func getCurrentConfig() *ConfigSnapshot {
 // whose elements buildConfigSnapshot writes resolved pointers into.
 func cloneMediaTypeConfigs(src []MediaTypeConfig) []MediaTypeConfig {
 	dst := slices.Clone(src)
-	for i := range dst {
-		dst[i].Data = slices.Clone(dst[i].Data)
-		dst[i].DataImport = slices.Clone(dst[i].DataImport)
-		dst[i].Lists = slices.Clone(dst[i].Lists)
-		dst[i].Notification = slices.Clone(dst[i].Notification)
+	for destinationIndex := range dst {
+		dst[destinationIndex].Data = slices.Clone(dst[destinationIndex].Data)
+		dst[destinationIndex].DataImport = slices.Clone(dst[destinationIndex].DataImport)
+		dst[destinationIndex].Lists = slices.Clone(dst[destinationIndex].Lists)
+		dst[destinationIndex].Notification = slices.Clone(dst[destinationIndex].Notification)
 	}
 
 	return dst
@@ -99,8 +100,8 @@ func cloneMainConfig(src *MainConfig) *MainConfig {
 	dst.Scheduler = slices.Clone(src.Scheduler)
 
 	dst.Quality = slices.Clone(src.Quality)
-	for i := range dst.Quality {
-		dst.Quality[i].Indexer = slices.Clone(dst.Quality[i].Indexer)
+	for qualityIndex := range dst.Quality {
+		dst.Quality[qualityIndex].Indexer = slices.Clone(dst.Quality[qualityIndex].Indexer)
 	}
 
 	dst.Media.Movies = cloneMediaTypeConfigs(src.Media.Movies)
@@ -144,11 +145,11 @@ func (c *issueCollector) addf(key, format string, args ...any) {
 	}
 
 	msg := fmt.Sprintf(format, args...)
-	if _, ok := c.seen[key+"\x00"+msg]; ok {
+	if _, ok := c.seen[logger.JoinStrings(key, "\x00", msg)]; ok {
 		return
 	}
 
-	c.seen[key+"\x00"+msg] = struct{}{}
+	c.seen[logger.JoinStrings(key, "\x00", msg)] = struct{}{}
 	c.issues = append(c.issues, configIssue{key: key, msg: msg})
 }
 
@@ -164,14 +165,14 @@ func checkNames[T any](
 	emptyFatal bool,
 ) error {
 	seen := make(map[string]int, len(items))
-	for i := range items {
-		nm := name(&items[i])
+	for itemIndex := range items {
+		nm := name(&items[itemIndex])
 		if nm == "" {
 			if emptyFatal {
-				return validationError("%s configuration %d missing name", section, i)
+				return validationError("%s configuration %d missing name", section, itemIndex)
 			}
 
-			c.addf("empty|"+section, "%s configuration %d missing name", section, i)
+			c.addf(logger.JoinStrings("empty|", section), "%s configuration %d missing name", section, itemIndex)
 
 			continue
 		}
@@ -179,18 +180,18 @@ func checkNames[T any](
 		key := strings.ToLower(nm)
 		if j, ok := seen[key]; ok {
 			c.addf(
-				"dup|"+section+"|"+key,
+				logger.JoinStrings("dup|", section, "|", key),
 				"duplicate %s name '%s' (entries %d and %d; names are compared case-insensitively, only the first is used)",
 				section,
 				nm,
 				j,
-				i,
+				itemIndex,
 			)
 
 			continue
 		}
 
-		seen[key] = i
+		seen[key] = itemIndex
 	}
 
 	return nil
@@ -214,21 +215,21 @@ func validateMediaTypeConfigs(
 		return err
 	}
 
-	for i := range items {
-		if len(items[i].Data) == 0 {
+	for itemIndex := range items {
+		if len(items[itemIndex].Data) == 0 {
 			if legacy {
 				return validationError(
 					"%s configuration '%s' missing data paths",
 					section,
-					items[i].Name,
+					items[itemIndex].Name,
 				)
 			}
 
-			c.addf("nodata|"+section+"|"+items[i].Name,
-				"%s configuration '%s' missing data paths", section, items[i].Name)
+			c.addf(logger.JoinStrings("nodata|", section, "|", items[itemIndex].Name),
+				"%s configuration '%s' missing data paths", section, items[itemIndex].Name)
 		}
 
-		_ = checkNames(c, section+" '"+items[i].Name+"' list", items[i].Lists,
+		_ = checkNames(c, logger.JoinStrings(section, " '", items[itemIndex].Name, "' list"), items[itemIndex].Lists,
 			func(l *MediaListsConfig) string { return l.Name }, false)
 	}
 
@@ -254,6 +255,18 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 
 	if config.General.WorkerParse < 1 || config.General.WorkerParse > 100 {
 		return validationError("invalid worker_parse count, must be 1-100")
+	}
+
+	switch config.General.DatabaseType {
+	case "", "sqlite":
+	case "mysql":
+		if config.General.DatabaseDSN == "" || config.General.ImdbDatabaseDSN == "" {
+			c.addf("database_dsn", "database_type 'mysql' needs database_dsn and imdb_database_dsn")
+		} else if config.General.DatabaseDSN == config.General.ImdbDatabaseDSN {
+			c.addf("imdb_database_dsn", "imdb_database_dsn must name another database than database_dsn")
+		}
+	default:
+		c.addf("database_type", "database_type %q is not 'sqlite' or 'mysql'", config.General.DatabaseType)
 	}
 
 	if config.General.WorkerSearch > 100 {
@@ -284,31 +297,32 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		usesQuality, usesPath, usesIndexr bool
 	)
 
-	for _, m := range media {
+	for mediaIndex := range media {
+		m := media[mediaIndex]
 		mediaCount += len(m.items)
 		if err := validateMediaTypeConfigs(c, m.section, m.items, m.legacy); err != nil {
 			return err
 		}
 
-		for i := range m.items {
-			if m.items[i].TemplateQuality != "" {
+		for itemIndex := range m.items {
+			if m.items[itemIndex].TemplateQuality != "" {
 				usesQuality = true
 			}
 
-			for j := range m.items[i].Lists {
-				if m.items[i].Lists[j].TemplateQuality != "" {
+			for listIndex := range m.items[itemIndex].Lists {
+				if m.items[itemIndex].Lists[listIndex].TemplateQuality != "" {
 					usesQuality = true
 				}
 			}
 
-			for j := range m.items[i].Data {
-				if m.items[i].Data[j].TemplatePath != "" {
+			for dataIndex := range m.items[itemIndex].Data {
+				if m.items[itemIndex].Data[dataIndex].TemplatePath != "" {
 					usesPath = true
 				}
 			}
 
-			for j := range m.items[i].DataImport {
-				if m.items[i].DataImport[j].TemplatePath != "" {
+			for dataImportIndex := range m.items[itemIndex].DataImport {
+				if m.items[itemIndex].DataImport[dataImportIndex].TemplatePath != "" {
 					usesPath = true
 				}
 			}
@@ -321,9 +335,9 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		)
 	}
 
-	for i := range config.Quality {
-		for j := range config.Quality[i].Indexer {
-			if config.Quality[i].Indexer[j].TemplateIndexer != "" {
+	for qualityIndex := range config.Quality {
+		for indexerIndex := range config.Quality[qualityIndex].Indexer {
+			if config.Quality[qualityIndex].Indexer[indexerIndex].TemplateIndexer != "" {
 				usesIndexr = true
 			}
 		}
@@ -343,9 +357,9 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		return err
 	}
 
-	for idx := range config.Indexers {
-		if config.Indexers[idx].URL == "" {
-			return validationError("indexer '%s' missing URL", config.Indexers[idx].Name)
+	for indexerIndex2 := range config.Indexers {
+		if config.Indexers[indexerIndex2].URL == "" {
+			return validationError("indexer '%s' missing URL", config.Indexers[indexerIndex2].Name)
 		}
 	}
 
@@ -394,7 +408,17 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		false,
 	)
 	checkExports(config, c)
-	_ = checkNames(c, "backup", config.Backup, func(c *BackupTargetConfig) string { return c.Name }, false)
+
+	_ = checkNames(c, "sites", config.Sites, func(c *SiteConfig) string { return c.Name }, false)
+	checkSites(config, c)
+
+	_ = checkNames(
+		c,
+		"backup",
+		config.Backup,
+		func(c *BackupTargetConfig) string { return c.Name },
+		false,
+	)
 	checkBackups(config, c)
 	checkConversions(config, c)
 	checkProtocols(config, c)
@@ -428,8 +452,8 @@ func putFirst[T any](m map[string]*T, key string, v *T) bool {
 		return false
 	}
 
-	for k := range m {
-		if strings.EqualFold(k, key) {
+	for mapKey := range m {
+		if strings.EqualFold(mapKey, key) {
 			return false
 		}
 	}
@@ -441,7 +465,8 @@ func putFirst[T any](m map[string]*T, key string, v *T) bool {
 
 // logIssues logs every non-fatal issue of a snapshot as a warning.
 func logIssues(issues []configIssue) {
-	for _, is := range issues {
+	for issueIndex := range issues {
+		is := issues[issueIndex]
 		logger.Logtype("warn", 0).
 			Str("issue", is.msg).
 			Msg("config problem (not fatal when loading)")
@@ -452,11 +477,13 @@ func logIssues(issues []configIssue) {
 // before (multiset comparison by key), i.e. the ones a change introduced.
 func newIssues(before, after []configIssue) (introduced, preexisting []configIssue) {
 	count := make(map[string]int, len(before))
-	for _, is := range before {
+	for beforeIndex := range before {
+		is := before[beforeIndex]
 		count[is.key]++
 	}
 
-	for _, is := range after {
+	for afterIndex := range after {
+		is := after[afterIndex]
 		if count[is.key] > 0 {
 			count[is.key]--
 
@@ -492,25 +519,32 @@ type TemplateUse struct {
 	List string
 	// Field is the setting (TOML name) holding the reference.
 	Field string
+	// Index is the position of the referring media group in its media
+	// type's array, of the quality or of the export.
+	Index int
+	// Row is the position of the referring row in its sub-array: data,
+	// data_import, notification, the list (List set) or the
+	// [[quality.indexers]] row.
+	Row int
 }
 
 // String is the referring entry the way config issues name it.
 func (u TemplateUse) String() string {
 	switch {
 	case u.Section == "quality" && u.List != "":
-		return "quality_" + u.Owner + " indexer " + u.List
+		return logger.JoinStrings("quality_", u.Owner, " indexer ", u.List)
 	case u.Section == "quality":
-		return "quality_" + u.Owner
+		return logger.JoinStrings("quality_", u.Owner)
 	case u.Section == "export":
-		return "export '" + u.Owner + "'"
+		return logger.JoinStrings("export '", u.Owner, "'")
 	case u.List != "":
-		return u.Owner + " list " + u.List
+		return logger.JoinStrings(u.Owner, " list ", u.List)
 	}
 
 	return u.Owner
 }
 
-func useKey(kind, name string) string { return kind + "\x00" + strings.ToLower(name) }
+func useKey(kind, name string) string { return logger.JoinStrings(kind, "\x00", strings.ToLower(name)) }
 
 // lookupRef is the template of that name (exact, else case-insensitive).
 func lookupRef[T any](m map[string]*T, name string) (string, *T) {
@@ -518,9 +552,9 @@ func lookupRef[T any](m map[string]*T, name string) (string, *T) {
 		return name, v
 	}
 
-	for k, v := range m {
-		if strings.EqualFold(k, name) {
-			return k, v
+	for mapKey, v := range m {
+		if strings.EqualFold(mapKey, name) {
+			return mapKey, v
 		}
 	}
 
@@ -557,7 +591,7 @@ func resolveRef[T any](r *refResolver, m map[string]*T, kind, name string, use T
 	}
 
 	owner := use.String()
-	r.issues.addf("ref|"+kind+"|"+strings.ToLower(name)+"|"+owner,
+	r.issues.addf(logger.JoinStrings("ref|", kind, "|", strings.ToLower(name), "|", owner),
 		"%s references %s '%s', which is not configured", owner, kind, name)
 
 	return nil
@@ -672,14 +706,6 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 		snapshot.General.GameCoverLookups = 2000
 	}
 
-	if snapshot.General.GameScanHours <= 0 {
-		snapshot.General.GameScanHours = 12
-	}
-
-	if snapshot.General.StorageCheckHours == 0 {
-		snapshot.General.StorageCheckHours = 6
-	}
-
 	if snapshot.General.StorageLowSpacePercent <= 0 {
 		snapshot.General.StorageLowSpacePercent = 10
 	}
@@ -688,8 +714,8 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 		snapshot.General.StorageCriticalSpacePercent = 5
 	}
 
-	if snapshot.General.PhotoScanHours <= 0 {
-		snapshot.General.PhotoScanHours = 12
+	if snapshot.General.PhotoDiaryGapDays <= 0 {
+		snapshot.General.PhotoDiaryGapDays = 14
 	}
 
 	if snapshot.General.PhotoPlaceLookup == "" {
@@ -717,21 +743,21 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 	}
 
 	// Build configuration maps
-	for idx := range tomlConfig.Downloader {
-		cfg := &tomlConfig.Downloader[idx]
+	for downloaderIndex := range tomlConfig.Downloader {
+		cfg := &tomlConfig.Downloader[downloaderIndex]
 
 		putFirst(snapshot.Downloader, cfg.Name, cfg)
 	}
 
-	for idx := range tomlConfig.Indexers {
-		cfg := &tomlConfig.Indexers[idx]
+	for indexerIndex := range tomlConfig.Indexers {
+		cfg := &tomlConfig.Indexers[indexerIndex]
 
 		cfg.MaxEntriesStr = logger.IntToString(cfg.MaxEntries)
 		putFirst(snapshot.Indexer, cfg.Name, cfg)
 	}
 
-	for idx := range tomlConfig.Lists {
-		cfg := &tomlConfig.Lists[idx]
+	for listIndex := range tomlConfig.Lists {
+		cfg := &tomlConfig.Lists[listIndex]
 
 		cfg.ExcludegenreLen = len(cfg.Excludegenre)
 		cfg.IncludegenreLen = len(cfg.Includegenre)
@@ -744,14 +770,14 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 			Msg("Registered list configuration")
 	}
 
-	for idx := range tomlConfig.Notification {
-		cfg := &tomlConfig.Notification[idx]
+	for notificationIndex := range tomlConfig.Notification {
+		cfg := &tomlConfig.Notification[notificationIndex]
 
 		putFirst(snapshot.Notification, cfg.Name, cfg)
 	}
 
-	for idx := range tomlConfig.Paths {
-		cfg := &tomlConfig.Paths[idx]
+	for pathIndex := range tomlConfig.Paths {
+		cfg := &tomlConfig.Paths[pathIndex]
 
 		cfg.AllowedLanguagesLen = len(cfg.AllowedLanguages)
 		cfg.AllowedOtherExtensionsLen = len(cfg.AllowedOtherExtensions)
@@ -773,24 +799,25 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 	}
 
 	// CRITICAL: Process regex configs BEFORE quality configs so quality configs can reference them
-	for idx := range tomlConfig.Regex {
-		cfg := &tomlConfig.Regex[idx]
+	for regexIndex := range tomlConfig.Regex {
+		cfg := &tomlConfig.Regex[regexIndex]
 
 		cfg.RejectedLen = len(cfg.Rejected)
 		cfg.RequiredLen = len(cfg.Required)
 		putFirst(snapshot.Regex, cfg.Name, cfg)
 	}
 
-	for idx := range tomlConfig.Quality {
-		cfg := &tomlConfig.Quality[idx]
-		owner := TemplateUse{Section: "quality", Owner: cfg.Name}
+	for qualityIndex := range tomlConfig.Quality {
+		cfg := &tomlConfig.Quality[qualityIndex]
+		owner := TemplateUse{Section: "quality", Owner: cfg.Name, Index: qualityIndex}
 		// Build indexer configuration references
 		cfg.IndexerCfg = make([]*IndexersConfig, len(cfg.Indexer))
-		for idx2 := range cfg.Indexer {
-			ind := &cfg.Indexer[idx2]
+		for indexerIndex2 := range cfg.Indexer {
+			ind := &cfg.Indexer[indexerIndex2]
 			owner := owner
 
 			owner.List = ind.TemplateIndexer
+			owner.Row = indexerIndex2
 
 			ind.CfgDownloader = resolveRef(
 				refs,
@@ -806,7 +833,7 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 				ind.TemplateIndexer,
 				withField(owner, "template_indexer"),
 			)
-			cfg.IndexerCfg[idx2] = ind.CfgIndexer
+			cfg.IndexerCfg[indexerIndex2] = ind.CfgIndexer
 			ind.CfgPath = resolveRef(
 				refs,
 				snapshot.Path,
@@ -835,8 +862,8 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 		putFirst(snapshot.Quality, cfg.Name, cfg)
 	}
 
-	for idx := range tomlConfig.Scheduler {
-		cfg := &tomlConfig.Scheduler[idx]
+	for schedulerIndex := range tomlConfig.Scheduler {
+		cfg := &tomlConfig.Scheduler[schedulerIndex]
 
 		putFirst(snapshot.Scheduler, cfg.Name, cfg)
 	}
@@ -855,30 +882,33 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 		{tomlConfig.Media.Comics, ComicPrefix, MediaTypeComic},
 	}
 
-	for _, m := range media {
-		for idx := range m.items {
-			cfg := &m.items[idx]
-			setupMediaTypeConfig(cfg, m.prefix, m.isType, snapshot, refs)
-			setupMediaConfigLists(cfg, snapshot, refs)
+	for mediaIndex := range media {
+		m := media[mediaIndex]
+		for itemIndex := range m.items {
+			cfg := &m.items[itemIndex]
+			setupMediaTypeConfig(cfg, m.prefix, m.isType, itemIndex, snapshot, refs)
+			setupMediaConfigLists(cfg, itemIndex, snapshot, refs)
 
 			if cfg.Name != "" {
-				putFirst(snapshot.Media, m.prefix+cfg.Name, cfg)
+				putFirst(snapshot.Media, logger.JoinStrings(m.prefix, cfg.Name), cfg)
 			}
 		}
 	}
 
 	// Picture and game groups resolve their paths and quality like the
 	// other media groups, but aren't in snapshot.Media: no jobs run for them.
-	for _, m := range []struct {
+	values := []struct {
 		items  []MediaTypeConfig
 		prefix string
 		isType uint
 	}{
 		{tomlConfig.Media.Pictures, PicturePrefix, MediaTypePicture},
 		{tomlConfig.Media.Games, GamePrefix, MediaTypeGame},
-	} {
-		for idx := range m.items {
-			setupMediaTypeConfig(&m.items[idx], m.prefix, m.isType, snapshot, refs)
+	}
+	for valueIndex := range values {
+		m := values[valueIndex]
+		for itemIndex2 := range m.items {
+			setupMediaTypeConfig(&m.items[itemIndex2], m.prefix, m.isType, itemIndex2, snapshot, refs)
 		}
 	}
 
@@ -979,17 +1009,17 @@ var (
 func checkConversions(config *MainConfig, c *issueCollector) {
 	seen := map[string]bool{}
 
-	for i := range config.Conversion {
-		t := &config.Conversion[i]
-		key := "conversion|" + strings.ToLower(t.Kind+"|"+t.Name)
+	for conversionIndex := range config.Conversion {
+		t := &config.Conversion[conversionIndex]
+		key := logger.JoinStrings("conversion|", strings.ToLower(logger.JoinStrings(t.Kind, "|", t.Name)))
 
 		bad := func(format string, args ...any) {
-			c.addf(key+"|"+format, "conversion '"+t.Name+"': "+format, args...)
+			c.addf(logger.JoinStrings(key, "|", format), logger.JoinStrings("conversion '", t.Name, "': ", format), args...)
 		}
 
 		switch {
 		case !conversionName.MatchString(t.Name):
-			bad("name must be letters, digits, _ or - (entry %d)", i)
+			bad("name must be letters, digits, _ or - (entry %d)", conversionIndex)
 		case seen[key]:
 			bad("the %s template is there twice, only the first is used", t.Kind)
 		}
@@ -1016,24 +1046,30 @@ var conversionName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 func checkBackups(config *MainConfig, c *issueCollector) {
 	groups := map[string]bool{}
 
-	for _, m := range []struct {
+	values := []struct {
 		items  []MediaTypeConfig
 		prefix string
 	}{
-		{config.Media.Movies, "movie_"}, {config.Media.Series, "serie_"}, {config.Media.Books, "book_"},
-		{config.Media.AudioBooks, "audiobook_"}, {config.Media.Music, "music_"}, {config.Media.Comics, ComicPrefix},
-	} {
-		for i := range m.items {
-			groups[strings.ToLower(m.prefix+m.items[i].Name)] = true
+		{config.Media.Movies, "movie_"},
+		{config.Media.Series, "serie_"},
+		{config.Media.Books, "book_"},
+		{config.Media.AudioBooks, "audiobook_"},
+		{config.Media.Music, "music_"},
+		{config.Media.Comics, ComicPrefix},
+	}
+	for valueIndex := range values {
+		m := values[valueIndex]
+		for itemIndex := range m.items {
+			groups[strings.ToLower(logger.JoinStrings(m.prefix, m.items[itemIndex].Name))] = true
 		}
 	}
 
-	for i := range config.Backup {
-		b := &config.Backup[i]
-		key := "backup|" + strings.ToLower(b.Name)
+	for backupIndex := range config.Backup {
+		b := &config.Backup[backupIndex]
+		key := logger.JoinStrings("backup|", strings.ToLower(b.Name))
 
 		bad := func(format string, args ...any) {
-			c.addf(key+"|"+format, "backup '"+b.Name+"': "+format, args...)
+			c.addf(logger.JoinStrings(key, "|", format), logger.JoinStrings("backup '", b.Name, "': ", format), args...)
 		}
 
 		if b.Enabled && strings.TrimSpace(b.Remote) == "" {
@@ -1044,37 +1080,130 @@ func checkBackups(config *MainConfig, c *issueCollector) {
 			bad("copy_after_days and remove_local_after_days must be 0 or more")
 		}
 
-		for _, g := range b.MediaGroups {
+		entries := b.MediaGroups
+		for entryIndex := range entries {
+			g := entries[entryIndex]
 			if !groups[strings.ToLower(g)] {
-				bad("media group %q doesn't exist (movie_, serie_, music_, audiobook_, book_ or comic groups)", g)
+				bad(
+					"media group %q doesn't exist (movie_, serie_, music_, audiobook_, book_ or comic groups)",
+					g,
+				)
 			}
+		}
+	}
+}
+
+// SiteGroups are the media groups of a site's media type.
+func SiteGroups(media *MediaConfig, mediaType string) []MediaTypeConfig {
+	switch mediaType {
+	case "movie":
+		return media.Movies
+	case "series":
+		return media.Series
+	case "music":
+		return media.Music
+	case "audiobook":
+		return media.AudioBooks
+	}
+
+	return nil
+}
+
+// checkSites reports sites whose settings don't fit together.
+func checkSites(config *MainConfig, c *issueCollector) {
+	for siteIndex := range config.Sites {
+		s := &config.Sites[siteIndex]
+		key := logger.JoinStrings("sites|", strings.ToLower(s.Name))
+
+		bad := func(format string, args ...any) {
+			c.addf(logger.JoinStrings(key, "|", format), logger.JoinStrings("site '", s.Name, "': ", format), args...)
+		}
+
+		if !slices.Contains(SiteMediaTypes, s.MediaType) {
+			bad("media_type must be one of %s, not %q", logger.JoinStringsSep(SiteMediaTypes, ", "), s.MediaType)
+		}
+
+		if !slices.Contains(SiteMetadata, s.Metadata) {
+			bad("metadata must be itunes, deezer, spotify or empty, not %q", s.Metadata)
+		}
+
+		if s.Metadata != "" && s.MediaType != "music" {
+			bad("metadata %s is for media_type music", s.Metadata)
+		}
+
+		if s.Metadata == "" && !strings.Contains(s.SearchURL, "{query}") {
+			bad("search_url needs {query}")
+		}
+
+		if s.AudioFormat != "" && !slices.Contains(SiteAudioTypes, s.AudioFormat) {
+			bad("audio_format must be one of %s, not %q", logger.JoinStringsSep(SiteAudioTypes, ", "), s.AudioFormat)
+		}
+
+		oneOf := func(field, value string, values []string) {
+			if !slices.Contains(values, value) {
+				bad("%s must be one of %s, not %q", field, logger.JoinStringsSep(values[1:], ", "), value)
+			}
+		}
+
+		oneOf("video_codec", s.VideoCodec, SiteVideoCodecs)
+		oneOf("audio_codec", s.AudioCodec, SiteAudioCodecs)
+		oneOf("container", s.Container, SiteContainers)
+		oneOf("audio_tracks", s.AudioTracks, SiteAudioTrack)
+		oneOf("subtitles", s.Subtitles, SiteSubtitles)
+		oneOf("audio_quality", s.AudioQuality, SiteAudioRates)
+
+		if !slices.Contains(SiteResolutions, s.MaxResolution) {
+			bad("max_resolution must be 0, 2160, 1440, 1080, 720, 480 or 360, not %d", s.MaxResolution)
+		}
+
+		if s.AudioTracks != "" && len(s.AudioLanguages) == 0 {
+			bad("audio_tracks = %s needs audio_languages", s.AudioTracks)
+		}
+
+		if s.Subtitles == "languages" && len(s.SubtitleLanguages) == 0 {
+			bad("subtitles = languages needs subtitle_languages")
+		}
+
+		if (s.Username == "") != (s.Password == "") {
+			bad("username and password go together")
+		}
+
+		if s.CookiesFile != "" {
+			if _, err := os.Stat(s.CookiesFile); err != nil {
+				bad("cookies_file %q can't be read", s.CookiesFile)
+			}
+		}
+
+		groups := SiteGroups(&config.Media, s.MediaType)
+		if !slices.ContainsFunc(groups, func(g MediaTypeConfig) bool { return strings.EqualFold(g.Name, s.MediaGroup) }) {
+			bad("media_group %q is no %s media group", s.MediaGroup, s.MediaType)
 		}
 	}
 }
 
 func checkExports(config *MainConfig, c *issueCollector) {
 	list := func(name string) *ListsConfig {
-		for i := range config.Lists {
-			if strings.EqualFold(config.Lists[i].Name, name) {
-				return &config.Lists[i]
+		for listIndex := range config.Lists {
+			if strings.EqualFold(config.Lists[listIndex].Name, name) {
+				return &config.Lists[listIndex]
 			}
 		}
 
 		return nil
 	}
 
-	for i := range config.Export {
-		e := &config.Export[i]
-		key := "export|" + strings.ToLower(e.Name)
+	for exportIndex := range config.Export {
+		e := &config.Export[exportIndex]
+		key := logger.JoinStrings("export|", strings.ToLower(e.Name))
 
 		bad := func(format string, args ...any) {
-			c.addf(key+"|"+format, "export '"+e.Name+"': "+format, args...)
+			c.addf(logger.JoinStrings(key, "|", format), logger.JoinStrings("export '", e.Name, "': ", format), args...)
 		}
 
 		if !slices.Contains(ExportMediaTypes, e.MediaType) {
 			bad(
 				"media_type must be one of %s, not %q",
-				strings.Join(ExportMediaTypes, ", "),
+				logger.JoinStringsSep(ExportMediaTypes, ", "),
 				e.MediaType,
 			)
 		}
@@ -1092,7 +1221,9 @@ func checkExports(config *MainConfig, c *issueCollector) {
 			bad("filter_watched must be watched, unwatched or empty, not %q", e.FilterWatched)
 		}
 
-		for _, y := range e.FilterYears {
+		items := e.FilterYears
+		for itemIndex := range items {
+			y := items[itemIndex]
 			if _, _, ok := ExportYearRange(y); !ok {
 				bad("filter_years entry %q must be a year or a range (1990-1999, -1980, 2010-)", y)
 			}
@@ -1120,22 +1251,24 @@ func checkExports(config *MainConfig, c *issueCollector) {
 		}
 
 		if !slices.Contains(ExportSources, e.Source) {
-			bad("source must be one of %s, not %q", strings.Join(ExportSources, ", "), e.Source)
+			bad("source must be one of %s, not %q", logger.JoinStringsSep(ExportSources, ", "), e.Source)
 		}
 
 		if !slices.Contains(ExportTargets, e.Target) {
-			bad("target must be one of %s, not %q", strings.Join(ExportTargets, ", "), e.Target)
+			bad("target must be one of %s, not %q", logger.JoinStringsSep(ExportTargets, ", "), e.Target)
 		}
 
 		if e.PathStyle != "" && !slices.Contains(ExportPathStyles, e.PathStyle) {
 			bad(
 				"path_style must be one of %s, not %q",
-				strings.Join(ExportPathStyles, ", "),
+				logger.JoinStringsSep(ExportPathStyles, ", "),
 				e.PathStyle,
 			)
 		}
 
-		for _, m := range e.PathMap {
+		values := e.PathMap
+		for valueIndex := range values {
+			m := values[valueIndex]
 			if from, _, ok := strings.Cut(m, "="); !ok || strings.TrimSpace(from) == "" {
 				bad("path_map entry %q must be 'server path=target path'", m)
 			}
@@ -1171,13 +1304,14 @@ func checkExports(config *MainConfig, c *issueCollector) {
 					"target_list %q has type %q, which can't be written (%s)",
 					e.TargetList,
 					l.ListType,
-					strings.Join(ExportListTypes, ", "),
+					logger.JoinStringsSep(ExportListTypes, ", "),
 				)
 			}
 
 		case "csv", "json", "letterboxd", "m3u", "pls":
 			// A playlist only for the accounts' Exports tab writes no file.
-			forAccountsOnly := e.ForAccounts && !e.Enabled && (e.Target == "m3u" || e.Target == "pls")
+			forAccountsOnly := e.ForAccounts && !e.Enabled &&
+				(e.Target == "m3u" || e.Target == "pls")
 			if e.TargetFile == "" && !forAccountsOnly {
 				bad("the %s target needs target_file", e.Target)
 			}
@@ -1200,31 +1334,52 @@ func checkProtocols(config *MainConfig, c *issueCollector) {
 		return v == "" || strings.EqualFold(v, "usenet") || strings.EqualFold(v, "torrent")
 	}
 
-	for i := range config.Indexers {
-		if !ok(config.Indexers[i].Protocol) {
+	for indexerIndex := range config.Indexers {
+		if !ok(config.Indexers[indexerIndex].Protocol) {
 			c.addf(
-				"protocol|indexer|"+config.Indexers[i].Name,
+				logger.JoinStrings("protocol|indexer|", config.Indexers[indexerIndex].Name),
 				"indexer '%s': protocol must be usenet or torrent, not %q",
-				config.Indexers[i].Name,
-				config.Indexers[i].Protocol,
+				config.Indexers[indexerIndex].Name,
+				config.Indexers[indexerIndex].Protocol,
 			)
 		}
 	}
 
-	for i := range config.Quality {
-		if !ok(config.Quality[i].PreferProtocol) {
+	for qualityIndex := range config.Quality {
+		if !ok(config.Quality[qualityIndex].PreferProtocol) {
 			c.addf(
-				"protocol|quality|"+config.Quality[i].Name,
+				logger.JoinStrings("protocol|quality|", config.Quality[qualityIndex].Name),
 				"quality '%s': prefer_protocol must be usenet or torrent, not %q",
-				config.Quality[i].Name,
-				config.Quality[i].PreferProtocol,
+				config.Quality[qualityIndex].Name,
+				config.Quality[qualityIndex].PreferProtocol,
 			)
+		}
+
+		for indexerIndex := range config.Quality[qualityIndex].Indexer {
+			ind := &config.Quality[qualityIndex].Indexer[indexerIndex]
+			if !slices.Contains(IndexerSearchModes, strings.ToLower(ind.SearchMode)) {
+				c.addf(
+					logger.JoinStrings("search_mode|", config.Quality[qualityIndex].Name, "|", ind.TemplateIndexer),
+					"quality '%s' indexer '%s': search_mode must be all, manual, automatic or off, not %q (used by every search)",
+					config.Quality[qualityIndex].Name,
+					ind.TemplateIndexer,
+					ind.SearchMode,
+				)
+			}
 		}
 	}
 }
 
 func withField(u TemplateUse, field string) TemplateUse {
 	u.Field = field
+	return u
+}
+
+// withRow is withField for a setting of a sub-array row.
+func withRow(u TemplateUse, field string, row int) TemplateUse {
+	u.Field = field
+	u.Row = row
+
 	return u
 }
 
@@ -1249,7 +1404,9 @@ func recordOtherUses(cfg *MainConfig, snapshot *ConfigSnapshot, refs *refResolve
 		withField(general, "user_push_notification"),
 	)
 
-	for _, n := range g.AdminContactNotifications {
+	items := g.AdminContactNotifications
+	for itemIndex := range items {
+		n := items[itemIndex]
 		recordUse(
 			refs,
 			snapshot.Notification,
@@ -1259,7 +1416,9 @@ func recordOtherUses(cfg *MainConfig, snapshot *ConfigSnapshot, refs *refResolve
 		)
 	}
 
-	for _, n := range g.AdminUploadNotifications {
+	values := g.AdminUploadNotifications
+	for valueIndex := range values {
+		n := values[valueIndex]
 		recordUse(
 			refs,
 			snapshot.Notification,
@@ -1269,20 +1428,20 @@ func recordOtherUses(cfg *MainConfig, snapshot *ConfigSnapshot, refs *refResolve
 		)
 	}
 
-	for i := range cfg.Export {
-		e := TemplateUse{Section: "export", Owner: cfg.Export[i].Name}
+	for exportIndex := range cfg.Export {
+		e := TemplateUse{Section: "export", Owner: cfg.Export[exportIndex].Name, Index: exportIndex}
 		recordUse(
 			refs,
 			snapshot.List,
 			"list",
-			cfg.Export[i].SourceList,
+			cfg.Export[exportIndex].SourceList,
 			withField(e, "source_list"),
 		)
 		recordUse(
 			refs,
 			snapshot.List,
 			"list",
-			cfg.Export[i].TargetList,
+			cfg.Export[exportIndex].TargetList,
 			withField(e, "target_list"),
 		)
 	}

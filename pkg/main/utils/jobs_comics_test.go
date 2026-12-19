@@ -14,6 +14,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/anilist"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -51,7 +52,9 @@ func TestComicsScanAddFound(t *testing.T) {
 	t.Cleanup(func() { anilist.APIURL = old })
 
 	root := t.TempDir()
-	for _, rel := range []string{"Berserk/Berserk v01.cbz", "Berserk/Berserk v02.cbz", "Saga/Saga 001 (2012).cbz", "Saga/cover.jpg"} {
+	rels := []string{"Berserk/Berserk v01.cbz", "Berserk/Berserk v02.cbz", "Saga/Saga 001 (2012).cbz", "Saga/cover.jpg"}
+	for relIndex := range rels {
+		rel := rels[relIndex]
 		p := filepath.Join(root, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(p), 0o755)
 
@@ -127,7 +130,8 @@ func TestComicsScanAddFound(t *testing.T) {
 	)
 
 	got := make([]string, 0, len(rows))
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		got = append(
 			got,
 			fmt.Sprintf(
@@ -148,8 +152,8 @@ func TestComicsScanAddFound(t *testing.T) {
 		"Saga #1|Saga|1|||1",
 	}
 
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("comics:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	if logger.JoinStringsSep(got, "\n") != logger.JoinStringsSep(want, "\n") {
+		t.Errorf("comics:\n%s\nwant:\n%s", logger.JoinStringsSep(got, "\n"), logger.JoinStringsSep(want, "\n"))
 	}
 
 	// One lookup per series (a run's lookups are kept).

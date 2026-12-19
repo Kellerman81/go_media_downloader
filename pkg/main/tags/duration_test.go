@@ -8,7 +8,9 @@ import (
 )
 
 func TestNativeDurationDispatch(t *testing.T) {
-	for _, s := range []string{testMP3Sample, testOGGSample} {
+	items := []string{testMP3Sample, testOGGSample}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if _, err := os.Stat(s); err != nil {
 			t.Logf("skip %s (absent)", s)
 			continue

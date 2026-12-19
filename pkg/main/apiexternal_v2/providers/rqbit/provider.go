@@ -12,6 +12,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Provider talks to one rqbit instance.
@@ -62,7 +63,7 @@ func (p *Provider) AddTorrent(
 	err := p.MakeRequestWithHeaders(
 		ctx,
 		http.MethodPost,
-		"/torrents?"+q.Encode(),
+		logger.JoinStrings("/torrents?", q.Encode()),
 		strings.NewReader(req.URL),
 		&resp,
 		nil,
@@ -76,7 +77,7 @@ func (p *Provider) AddTorrent(
 		err := p.MakeRequest(
 			ctx,
 			http.MethodPost,
-			"/torrents/"+resp.Details.InfoHash+"/pause",
+			logger.JoinStrings("/torrents/", resp.Details.InfoHash, "/pause"),
 			nil,
 			nil,
 			nil,

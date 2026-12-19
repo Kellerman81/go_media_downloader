@@ -63,7 +63,10 @@ func seedMusic(t *testing.T) {
 		"insert into dbalbum_titles (dbalbum_id, title, slug) values (11, 'WYWH', 'wywh')",
 	)
 
-	for _, link := range [][2]int{{10, 1}, {11, 1}, {12, 2}, {13, 3}} {
+	linkList := [][2]int{{10, 1}, {11, 1}, {12, 2}, {13, 3}}
+	for linkIndex := range linkList {
+		link := &linkList[linkIndex]
+
 		mustExec(
 			t,
 			db,
@@ -106,7 +109,8 @@ func TestFindDbalbumByArtistFirst(t *testing.T) {
 		{"", 0, ""},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		m := ParseInfo{File: tt.raw}
 		m.FindDbalbumByArtistFirst()
 
@@ -166,7 +170,8 @@ func TestFindDbaudiobookByAuthorFirst(t *testing.T) {
 		{"Someone Else - Mythos", 0},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		m := ParseInfo{File: tt.raw}
 		m.FindDbaudiobookByAuthorFirst()
 
@@ -381,7 +386,8 @@ func TestFindDbbookByAuthorFirst(t *testing.T) {
 		{"Robert Jordan - The Way of Kings", 0},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		m := ParseInfo{File: tt.raw}
 		m.FindDbbookByAuthorFirst()
 
@@ -443,7 +449,8 @@ func migratedDB(t testing.TB, dir string) *sqlx.DB {
 
 	sort.Strings(files)
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -496,7 +503,9 @@ func stmtSQL(e ast.Expr) string {
 		return stmtSQL(v.X) + stmtSQL(v.Y)
 	case *ast.CallExpr:
 		var out string
-		for _, a := range v.Args {
+		items := v.Args
+		for itemIndex := range items {
+			a := items[itemIndex]
 			out += stmtSQL(a)
 		}
 
@@ -583,7 +592,8 @@ func TestTitleOrSlugEqual(t *testing.T) {
 		{"Other", "x", "Dune", "", false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := titleOrSlugEqual(tt.title, tt.slug, tt.wantTitle, tt.wantSlug); got != tt.want {
 			t.Errorf("titleOrSlugEqual(%q,%q,%q,%q) = %v, want %v",
 				tt.title, tt.slug, tt.wantTitle, tt.wantSlug, got, tt.want)
@@ -607,7 +617,8 @@ func TestParseInfoPoolMissListID(t *testing.T) {
 		got = append(got, m)
 	}
 
-	for _, m := range got {
+	for gotIndex := range got {
+		m := got[gotIndex]
 		m.Close()
 	}
 
@@ -682,10 +693,12 @@ func TestAlbumAndBookCreditChecks(t *testing.T) {
 	)
 	mustExec(t, db, "insert into dbbook_authors (dbbook_id, dbauthor_id) values (1, 2)")
 
-	for _, tt := range []struct {
+	tts := []struct {
 		artist string
 		want   bool
-	}{{"prince", true}, {"the artist", true}, {"Madonna", false}} {
+	}{{"prince", true}, {"the artist", true}, {"Madonna", false}}
+	for testCaseIndex := range tts {
+		tt := tts[testCaseIndex]
 		m := ParseInfo{Artist: tt.artist}
 		id := uint(1)
 		if got := m.albumHasArtist(&id); got != tt.want {
@@ -693,10 +706,12 @@ func TestAlbumAndBookCreditChecks(t *testing.T) {
 		}
 	}
 
-	for _, tt := range []struct {
+	items := []struct {
 		author string
 		want   bool
-	}{{"main author", true}, {"Co Author", true}, {"Other", false}} {
+	}{{"main author", true}, {"Co Author", true}, {"Other", false}}
+	for itemIndex := range items {
+		tt := items[itemIndex]
 		m := ParseInfo{Artist: tt.author}
 		id := uint(1)
 		if got := m.bookHasAuthor(&id); got != tt.want {
@@ -749,7 +764,8 @@ func TestParseresolution(t *testing.T) {
 		{0, 0, "SD"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		m := ParseInfo{Width: tt.w, Height: tt.h}
 		if got := m.Parseresolution(); got != tt.want {
 			t.Errorf("Parseresolution(%dx%d) = %q, want %q", tt.w, tt.h, got, tt.want)
@@ -844,7 +860,8 @@ func TestCleanRawNZBTitle(t *testing.T) {
 		{"Weblife - Record", "Weblife - Record"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := cleanRawNZBTitle(tt.in); got != tt.want {
 			t.Errorf("cleanRawNZBTitle(%q) = %q, want %q", tt.in, got, tt.want)
 		}
@@ -862,7 +879,8 @@ func TestCleanSceneGroupFromAlbum(t *testing.T) {
 		{"Album--Deluxe Mix", "Album - Deluxe Mix"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := cleanSceneGroupFromAlbum(tt.in); got != tt.want {
 			t.Errorf("cleanSceneGroupFromAlbum(%q) = %q, want %q", tt.in, got, tt.want)
 		}
@@ -889,7 +907,8 @@ func TestLooksLikeSceneTag(t *testing.T) {
 		{"VERYLONGGROUPNAME", false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := looksLikeSceneTag(tt.in); got != tt.want {
 			t.Errorf("looksLikeSceneTag(%q) = %t, want %t", tt.in, got, tt.want)
 		}
@@ -908,7 +927,8 @@ func TestExpandVANames(t *testing.T) {
 		{nil, nil},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := expandVANames(tt.in); !slices.Equal(got, tt.want) {
 			t.Errorf("expandVANames(%q) = %q, want %q", tt.in, got, tt.want)
 		}
@@ -932,7 +952,8 @@ func TestParseEpisodeList(t *testing.T) {
 		{"", nil},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := parseEpisodeList(tt.in); !slices.Equal(got, tt.want) {
 			t.Errorf("parseEpisodeList(%q) = %v, want %v", tt.in, got, tt.want)
 		}
@@ -977,7 +998,8 @@ func TestPrefixTitleMatch(t *testing.T) {
 		{"Bravo.Hits.130", "Bravo Hits", false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		got := prefixTitleMatch(
 			tt.release,
 			logger.StringToSlugCached(tt.release),
@@ -1006,7 +1028,8 @@ func TestLongestPrefixMatch(t *testing.T) {
 		{"Dome Live", -1},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := longestPrefixMatch(
 			tt.release,
 			logger.StringToSlugCached(tt.release),
@@ -1036,7 +1059,8 @@ func TestStripTitlePrefixPostfixGetQual(t *testing.T) {
 		{"[ www.example.org ]", "[ www.example.org ]"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		m := ParseInfo{Title: tt.in}
 		m.StripTitlePrefixPostfixGetQual(qual)
 
@@ -1084,7 +1108,8 @@ func TestRegexGetMatchesStr1(t *testing.T) {
 		{"/tv/The.Daily.Show.S29E10.mkv", "The Daily Show", "", 0},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		m := ParseInfo{File: tt.file, Title: tt.title, Date: tt.date}
 		m.RegexGetMatchesStr1(series)
 
@@ -1183,7 +1208,8 @@ func TestPreferOriginalDbserie(t *testing.T) {
 		{"Unknown Show", 0, 0},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		m := ParseInfo{Year: tt.year}
 		m.FindDbserieByNameWithSlug(tt.title)
 		m.PreferOriginalDbserie(&tt.title)
@@ -1198,7 +1224,7 @@ func TestEpisodeNumbers(t *testing.T) {
 	useMigratedMainDB(t)
 	SetStaticRegexp(strRegexSeriesIdentifier)
 
-	for _, tt := range []struct {
+	tts := []struct {
 		identifier, season string
 		wantSeason         string
 		wantEpisodes       []int
@@ -1207,7 +1233,9 @@ func TestEpisodeNumbers(t *testing.T) {
 		{"S03E17", "03", "3", []int{17}},
 		{"S00E05", "00", "0", []int{5}},
 		{"2024-01-31", "", "", nil},
-	} {
+	}
+	for testCaseIndex := range tts {
+		tt := tts[testCaseIndex]
 		m := &ParseInfo{Identifier: tt.identifier, SeasonStr: tt.season}
 
 		season, episodes := m.EpisodeNumbers()
@@ -1255,7 +1283,7 @@ func TestFileDetails(t *testing.T) {
 func TestIsAudioBitrateAcceptable(t *testing.T) {
 	q := &config.QualityConfig{MinAudioBitrate: 256}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		m    ParseInfo
 		want bool
 	}{
@@ -1264,7 +1292,9 @@ func TestIsAudioBitrateAcceptable(t *testing.T) {
 		{ParseInfo{File: "Album MP3"}, true},
 		{ParseInfo{AudioBitrate: 128, AudioFormat: "flac"}, true},
 		{ParseInfo{AudioBitrate: 128, File: "Album [FLAC] 128kbps"}, true},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := tc.m.IsAudioBitrateAcceptable(q); got != tc.want {
 			t.Errorf("%+v: %v, want %v", tc.m, got, tc.want)
 		}

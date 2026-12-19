@@ -65,8 +65,8 @@ func TestWatchedHistory(t *testing.T) {
 		{Episode: true, TVDB: 555, Season: 1, Number: 1},
 		{Episode: true, TVDB: 555, Season: 1, Number: 2},
 	}
-	for i := range historyBatch {
-		items = append(items, WatchedItem{TMDB: 1000 + i})
+	for historyBatchIndex := range historyBatch {
+		items = append(items, WatchedItem{TMDB: 1000 + historyBatchIndex})
 	}
 
 	added, err := p.AddToHistory(context.Background(), items)

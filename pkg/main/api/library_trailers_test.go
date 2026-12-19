@@ -65,7 +65,9 @@ func TestPickTrailer(t *testing.T) {
 		},
 	}
 
-	for _, tc := range []struct{ lang, want string }{{"de", "de-new"}, {"en", "en-trailer"}, {"es", "en-trailer"}} {
+	tcs := []struct{ lang, want string }{{"de", "de-new"}, {"en", "en-trailer"}, {"es", "en-trailer"}}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		got := pickTrailer(videos, tc.lang)
 		if got == nil || got.Key != tc.want {
 			t.Errorf("%s: %+v, want %s", tc.lang, got, tc.want)

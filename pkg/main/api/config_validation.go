@@ -8,12 +8,15 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // validateListIntersection validates that values don't intersect with forbidden lists.
 func validateListIntersection(values []string, forbidden []string, fieldName string) error {
-	for _, value := range values {
-		for _, forbiddenValue := range forbidden {
+	for valueIndex := range values {
+		value := values[valueIndex]
+		for forbiddenIndex := range forbidden {
+			forbiddenValue := forbidden[forbiddenIndex]
 			if strings.EqualFold(value, forbiddenValue) {
 				return fmt.Errorf("%s contains forbidden value: %s", fieldName, value)
 			}
@@ -65,8 +68,8 @@ func (cv *ConfigValidator[T]) ValidateAll(configs []T) error {
 		name := cv.GetName(config)
 
 		return validateWithContext(cv.ConfigType, name, func() error {
-			for _, validator := range cv.Validators {
-				if err := validator(config); err != nil {
+			for validatorIndex := range cv.Validators {
+				if err := cv.Validators[validatorIndex](config); err != nil {
 					return err
 				}
 			}
@@ -93,8 +96,8 @@ func (cv *ConfigValidator[T]) ValidateAll(configs []T) error {
 			result.Successful,
 		)
 
-		for i, err := range result.Errors {
-			fmt.Fprintf(sb, "  %d. %s\n", i+1, err.Error())
+		for errorIndex := range result.Errors {
+			fmt.Fprintf(sb, "  %d. %s\n", errorIndex+1, result.Errors[errorIndex].Error())
 		}
 
 		return fmt.Errorf("%s", sb.String())
@@ -221,7 +224,9 @@ func validateImdbConfig(cfg *config.ImdbConfig) error {
 	}
 
 	// init_imdb matches the types exactly, so a wrongly cased type never matches.
-	for _, indexedType := range cfg.Indexedtypes {
+	indexedTypes := cfg.Indexedtypes
+	for indexedTypeIndex := range indexedTypes {
+		indexedType := indexedTypes[indexedTypeIndex]
 		if slices.ContainsFunc(
 			imdbTitleTypes,
 			func(t choiceOption) bool { return t.Value == indexedType },
@@ -229,7 +234,9 @@ func validateImdbConfig(cfg *config.ImdbConfig) error {
 			continue
 		}
 
-		for _, t := range imdbTitleTypes {
+		items := imdbTitleTypes
+		for itemIndex := range items {
+			t := items[itemIndex]
 			if strings.EqualFold(t.Value, indexedType) {
 				return fmt.Errorf(
 					"invalid indexed type %q: IMDb's type is %q (case matters)",
@@ -283,7 +290,8 @@ func validateRegexConfig(configs []config.RegexConfig) error {
 
 // validateQualityConfig validates quality configuration.
 func validateQualityConfig(configs []config.QualityConfig) error {
-	for _, cfg := range configs {
+	for configIndex := range configs {
+		cfg := configs[configIndex]
 		if cfg.Name == "" {
 			return errors.New("quality name cannot be empty")
 		}
@@ -305,7 +313,9 @@ func validateSchedulerConfig(configs []config.SchedulerConfig) error {
 func (v *ConfigValidationSet) ValidateConfig(cfg any) error {
 	// Use reflection to get field values and apply validators
 	// This is a simplified implementation - in a real scenario you'd use reflection
-	for _, rule := range v.Rules {
+	rules := v.Rules
+	for ruleIndex := range rules {
+		rule := rules[ruleIndex]
 		if err := rule.Validator(cfg); err != nil {
 			return err
 		}
@@ -357,7 +367,7 @@ var (
 func validatePlayerConfig(g *config.GeneralConfig) error {
 	oneOf := func(name, v string, list []string) error {
 		if v != "" && !slices.Contains(list, v) {
-			return fmt.Errorf("%s must be one of %s", name, strings.Join(list, ", "))
+			return fmt.Errorf("%s must be one of %s", name, logger.JoinStringsSep(list, ", "))
 		}
 
 		return nil
@@ -374,18 +384,16 @@ func validatePlayerConfig(g *config.GeneralConfig) error {
 		return errors.New("player_downmix_boost must be between 0 and 10")
 	case g.GameCoverLookups < 0:
 		return errors.New("game_cover_lookups_per_day must not be negative")
-	case g.GameScanHours < 0:
-		return errors.New("game_scan_hours must not be negative")
-	case g.StorageCheckHours < -1:
-		return errors.New("storage_check_hours must be -1 (off) or more")
 	case g.StorageLowSpacePercent < 0 || g.StorageLowSpacePercent > 99:
 		return errors.New("storage_low_space_percent must be between 0 and 99")
 	case g.StorageCriticalSpacePercent < 0 || g.StorageCriticalSpacePercent > 99:
 		return errors.New("storage_critical_space_percent must be between 0 and 99")
 	case g.StorageLowSpacePercent > 0 && g.StorageCriticalSpacePercent > g.StorageLowSpacePercent:
-		return errors.New("storage_critical_space_percent must not be above storage_low_space_percent")
-	case g.PhotoScanHours < 0:
-		return errors.New("photo_scan_hours must not be negative")
+		return errors.New(
+			"storage_critical_space_percent must not be above storage_low_space_percent",
+		)
+	case g.PhotoDiaryGapDays < 0:
+		return errors.New("photo_diary_gap_days must not be negative")
 	case g.PhotoPlaceLookup != "" && !slices.Contains(photoPlaceLookups, g.PhotoPlaceLookup):
 		return errors.New("photo_place_lookup must be osm or off")
 	case g.PhotoMapTiles != "" && (!validServiceURL(g.PhotoMapTiles) ||
@@ -393,6 +401,8 @@ func validatePlayerConfig(g *config.GeneralConfig) error {
 		return errors.New("photo_map_tiles must be an http(s) address with {z}, {x} and {y}")
 	case g.PhotoAIURL != "" && !validServiceURL(g.PhotoAIURL):
 		return errors.New("photo_ai_url must be an http(s) address like http://192.168.1.10:3003")
+	case g.AIImageURL != "" && !validServiceURL(g.AIImageURL):
+		return errors.New("ai_image_url must be an http(s) address like https://api.openai.com/v1")
 	case g.KaraokeSeparationURL != "" && !validServiceURL(g.KaraokeSeparationURL):
 		return errors.New(
 			"karaoke_separation_url must be an http(s) address like http://192.168.1.10:8000/separate",

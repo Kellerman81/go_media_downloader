@@ -68,10 +68,12 @@ func TestTMDBListExport(t *testing.T) {
 
 	t.Cleanup(func() { providers.SetTMDB(old) })
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, moviedb_id) values (1, 'Fight Club', 550), (2, 'Alien', 348), (3, 'No ID', 0)",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'Mine'), (2, 2, 'Mine'), (3, 3, 'Mine')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -134,10 +136,12 @@ func TestServiceListExports(t *testing.T) {
 	t.Cleanup(restore)
 	t.Chdir(t.TempDir())
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, imdb_id) values (1, 'One', 'tt1'), (2, 'Two', 'tt2'), (3, 'Three', 'tt3')",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'Mine'), (2, 2, 'Mine'), (3, 3, 'Mine')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}

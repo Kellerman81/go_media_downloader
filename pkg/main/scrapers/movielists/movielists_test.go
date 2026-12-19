@@ -21,7 +21,8 @@ const rtEditorial = `<tr><td>1.</td><td><span class="meta-data-wrapper">
 
 func lbPage(names ...string) string {
 	page := `<ul class="grid">`
-	for _, n := range names {
+	for nameIndex := range names {
+		n := names[nameIndex]
 		page += `<li class="griditem"><div class="react-component" data-item-name="` + n + `" data-item-slug="x"></div></li>`
 	}
 

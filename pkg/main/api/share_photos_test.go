@@ -33,9 +33,11 @@ func TestSharePhotoFeedback(t *testing.T) {
 	publicCommentLimit.hits = make(map[string][]time.Time)
 	publicLikeLimit.hits = make(map[string][]time.Time)
 
-	if err := database.ExecNErr(`insert into pictures (media_group, location, folder, file_size, file_mtime, taken_at) values
+	if err := database.ExecNErr(
+		`insert into pictures (media_group, location, folder, file_size, file_mtime, taken_at) values
 		('Bilder', '/data/Bilder/Urlaub/a.jpg', 'Urlaub', 1, 1, '2025-07-10 09:00:00'),
-		('Bilder', '/data/Bilder/Privat/b.jpg', 'Privat', 1, 1, '2025-07-11 09:00:00')`); err != nil {
+		('Bilder', '/data/Bilder/Privat/b.jpg', 'Privat', 1, 1, '2025-07-11 09:00:00')`,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -43,10 +45,18 @@ func TestSharePhotoFeedback(t *testing.T) {
 	out := database.Getdatarow[uint](false, "select id from pictures where location like '%/b.jpg'")
 
 	link := func(feedback bool) *database.ShareLink {
-		sel, _ := json.Marshal(photoShareSelection{Group: "Bilder", IDs: []uint{in}, Feedback: feedback})
+		sel, _ := json.Marshal(
+			photoShareSelection{Group: "Bilder", IDs: []uint{in}, Feedback: feedback},
+		)
 
-		s := &database.ShareLink{Token: newShareToken(), Kind: shareKindPictures, Title: "Holiday", CreatedBy: "admin", Selection: string(sel),
-			ExpiresAt: time.Now().UTC().Add(time.Hour).Format(database.ShareTimeFormat)}
+		s := &database.ShareLink{
+			Token:     newShareToken(),
+			Kind:      shareKindPictures,
+			Title:     "Holiday",
+			CreatedBy: "admin",
+			Selection: string(sel),
+			ExpiresAt: time.Now().UTC().Add(time.Hour).Format(database.ShareTimeFormat),
+		}
 		if err := database.AddShareLink(s); err != nil {
 			t.Fatal(err)
 		}
@@ -91,7 +101,9 @@ func TestSharePhotoFeedback(t *testing.T) {
 	w := do(http.MethodGet, path(on, "info", in), nil, nil)
 
 	var cookie *http.Cookie
-	for _, ck := range w.Result().Cookies() {
+	cks := w.Result().Cookies()
+	for ckIndex := range cks {
+		ck := cks[ckIndex]
 		if ck.Name == shareVisitorCookie {
 			cookie = ck
 		}
@@ -103,7 +115,11 @@ func TestSharePhotoFeedback(t *testing.T) {
 
 	info := func(ck *http.Cookie) publicPhotoInfo {
 		var d publicPhotoInfo
-		if err := json.Unmarshal(do(http.MethodGet, path(on, "info", in), nil, ck).Body.Bytes(), &d); err != nil || d.Public == nil {
+		if err := json.Unmarshal(
+			do(http.MethodGet, path(on, "info", in), nil, ck).Body.Bytes(),
+			&d,
+		); err != nil ||
+			d.Public == nil {
 			t.Fatalf("info: %v %+v", err, d)
 		}
 
@@ -115,7 +131,12 @@ func TestSharePhotoFeedback(t *testing.T) {
 		t.Errorf("info: %+v", d)
 	}
 
-	if w := do(http.MethodPost, path(on, "vote", in), url.Values{"value": {"1"}}, cookie); w.Code != http.StatusBadRequest {
+	if w := do(
+		http.MethodPost,
+		path(on, "vote", in),
+		url.Values{"value": {"1"}},
+		cookie,
+	); w.Code != http.StatusBadRequest {
 		t.Errorf("vote without a token: %d", w.Code)
 	}
 
@@ -124,8 +145,17 @@ func TestSharePhotoFeedback(t *testing.T) {
 		Vote  int `json:"vote"`
 	}
 
-	w = do(http.MethodPost, path(on, "vote", in), url.Values{"value": {"1"}, "token": {info(cookie).Public.Token}}, cookie)
-	if err := json.Unmarshal(w.Body.Bytes(), &voted); err != nil || voted.Vote != 1 || voted.Likes != 1 {
+	w = do(
+		http.MethodPost,
+		path(on, "vote", in),
+		url.Values{"value": {"1"}, "token": {info(cookie).Public.Token}},
+		cookie,
+	)
+	if err := json.Unmarshal(
+		w.Body.Bytes(),
+		&voted,
+	); err != nil || voted.Vote != 1 ||
+		voted.Likes != 1 {
 		t.Errorf("vote: %d %s", w.Code, w.Body)
 	}
 
@@ -135,11 +165,19 @@ func TestSharePhotoFeedback(t *testing.T) {
 	}
 
 	aged := publicToken(visitor, time.Now().Add(-time.Minute))
-	if w := do(http.MethodPost, path(on, "comment", in), url.Values{"name": {"Oma"}, "text": {"Schön"}, "token": {aged}}, cookie); w.Code != http.StatusOK {
+	if w := do(
+		http.MethodPost,
+		path(on, "comment", in),
+		url.Values{"name": {"Oma"}, "text": {"Schön"}, "token": {aged}},
+		cookie,
+	); w.Code != http.StatusOK {
 		t.Errorf("comment: %d %s", w.Code, w.Body)
 	}
 
-	if d := info(cookie); d.Public.Vote != 1 || len(d.Public.Comments) != 1 || d.Public.Comments[0].Name != "Oma" {
+	if d := info(
+		cookie,
+	); d.Public.Vote != 1 || len(d.Public.Comments) != 1 ||
+		d.Public.Comments[0].Name != "Oma" {
 		t.Errorf("info after like and comment: %+v", d.Public)
 	}
 
@@ -153,16 +191,34 @@ func TestSharePhotoFeedback(t *testing.T) {
 		t.Errorf("info without feedback: %d", w.Code)
 	}
 
-	if w := do(http.MethodPost, path(off, "vote", in), url.Values{"value": {"1"}, "token": {aged}}, cookie); w.Code != http.StatusForbidden {
+	if w := do(
+		http.MethodPost,
+		path(off, "vote", in),
+		url.Values{"value": {"1"}, "token": {aged}},
+		cookie,
+	); w.Code != http.StatusForbidden {
 		t.Errorf("vote without feedback: %d", w.Code)
 	}
 
-	if w := do(http.MethodPost, path(off, "comment", in), url.Values{"name": {"x"}, "text": {"y"}, "token": {aged}}, cookie); w.Code != http.StatusForbidden {
+	if w := do(
+		http.MethodPost,
+		path(off, "comment", in),
+		url.Values{"name": {"x"}, "text": {"y"}, "token": {aged}},
+		cookie,
+	); w.Code != http.StatusForbidden {
 		t.Errorf("comment without feedback: %d", w.Code)
 	}
 
 	for s, want := range map[*database.ShareLink]string{on: "phInteract = true", off: "phInteract = false"} {
-		if body := do(http.MethodGet, "/share/"+s.Token, nil, nil).Body.String(); !strings.Contains(body, want) {
+		if body := do(
+			http.MethodGet,
+			"/share/"+s.Token,
+			nil,
+			nil,
+		).Body.String(); !strings.Contains(
+			body,
+			want,
+		) {
 			t.Errorf("page of %s: no %q", s.Title, want)
 		}
 	}

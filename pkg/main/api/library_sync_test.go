@@ -11,8 +11,10 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/jellyfin"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/plex"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/trakt"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/mocktest"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 )
 
@@ -26,7 +28,7 @@ func TestSyncWatched(t *testing.T) {
 	}
 
 	fid := uint(22)
-	if err := database.SetWatched("admin", "episode", &fid, true); err != nil {
+	if err := database.SetWatched(new("admin"), new("episode"), &fid, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -41,7 +43,7 @@ func TestSyncWatched(t *testing.T) {
 
 	in, out := syncWatched(
 		context.Background(),
-		"admin",
+		new("admin"),
 		groupsOf(adminAccess),
 		items,
 		syncDirOf("both"),
@@ -57,8 +59,8 @@ func TestSyncWatched(t *testing.T) {
 	}
 
 	if c := database.PlayCompletions(
-		"admin",
-		"movie",
+		new("admin"),
+		new("movie"),
 		"movie_files",
 		"movie_id",
 		new(uint64(1)),
@@ -66,14 +68,14 @@ func TestSyncWatched(t *testing.T) {
 		t.Fatalf("movie not watched: %v", c)
 	}
 
-	if p := database.PlayResume("admin", "episode", new(uint(21))); p != 300 {
+	if p := database.PlayResume(new("admin"), new("episode"), new(uint(21))); p != 300 {
 		t.Fatalf("position: %v", p)
 	}
 
 	// Again: nothing left to do, the position isn't taken over twice.
 	in, out = syncWatched(
 		context.Background(),
-		"admin",
+		new("admin"),
 		groupsOf(adminAccess),
 		items,
 		syncDirOf("both"),
@@ -96,7 +98,7 @@ func TestSyncWatchedDirections(t *testing.T) {
 	}
 
 	fid := uint(22)
-	if err := database.SetWatched("admin", "episode", &fid, true); err != nil {
+	if err := database.SetWatched(new("admin"), new("episode"), &fid, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -111,7 +113,7 @@ func TestSyncWatchedDirections(t *testing.T) {
 
 	if in, out := syncWatched(
 		context.Background(),
-		"admin",
+		new("admin"),
 		groupsOf(adminAccess),
 		items,
 		syncDirOf("export"),
@@ -123,8 +125,8 @@ func TestSyncWatchedDirections(t *testing.T) {
 	}
 
 	if c := database.PlayCompletions(
-		"admin",
-		"movie",
+		new("admin"),
+		new("movie"),
 		"movie_files",
 		"movie_id",
 		new(uint64(1)),
@@ -134,7 +136,7 @@ func TestSyncWatchedDirections(t *testing.T) {
 
 	if in, out := syncWatched(
 		context.Background(),
-		"admin",
+		new("admin"),
 		groupsOf(adminAccess),
 		items,
 		syncDirOf("import"),
@@ -152,7 +154,7 @@ func TestSyncWatchedDirections(t *testing.T) {
 
 	_, out := syncWatched(
 		context.Background(),
-		"admin",
+		new("admin"),
 		groupsOf(adminAccess),
 		items[:1],
 		syncDirOf("export"),
@@ -180,7 +182,7 @@ func TestSyncWatchedDirections(t *testing.T) {
 	sent = nil
 	if syncWatched(
 		context.Background(),
-		"admin",
+		new("admin"),
 		groupsOf(adminAccess),
 		items[:1],
 		syncDirOf("import"),
@@ -207,7 +209,10 @@ func TestSyncItemsThroughMock(t *testing.T) {
 		old, oldJF := providers.GetPlex(), providers.GetJellyfin()
 		t.Cleanup(func() { providers.SetMediaServers(old, oldJF) })
 		cfg := base.ClientConfig{Timeout: 3 * time.Second, RateLimitCalls: 100, RateLimitSeconds: 1}
-		providers.SetMediaServers(plex.NewProviderWithConfig(cfg), jellyfin.NewProviderWithConfig(cfg))
+		providers.SetMediaServers(
+			plex.NewProviderWithConfig(cfg),
+			jellyfin.NewProviderWithConfig(cfg),
+		)
 
 		check := func(name string, items []syncItem, err error) {
 			t.Helper()
@@ -215,13 +220,23 @@ func TestSyncItemsThroughMock(t *testing.T) {
 				t.Fatalf("%s: %v", name, err)
 			}
 			var watched []string
-			for _, it := range items {
+			for itemIndex := range items {
+				it := items[itemIndex]
 				if it.Watched {
-					watched = append(watched, strings.Join(syncKeys(it.Episode, it.Imdb, it.Tmdb, it.Tvdb, it.Season, it.Number), "|"))
+					watched = append(
+						watched,
+						logger.JoinStringsSep(
+							syncKeys(it.Episode, it.Imdb, it.Tmdb, it.Tvdb, it.Season, it.Number),
+							"|",
+						),
+					)
 				}
 			}
 			if len(items) != 5+39 || len(watched) != 2 ||
-				!strings.Contains(watched[0], "tt7700001") || !strings.Contains(watched[1], "770101") {
+				!strings.Contains(
+					watched[0],
+					"tt7700001",
+				) || !strings.Contains(watched[1], "770101") {
 				t.Errorf("%s: %d items, watched %q", name, len(items), watched)
 			}
 		}
@@ -233,4 +248,64 @@ func TestSyncItemsThroughMock(t *testing.T) {
 		items, err = jellyfinSyncItems(t.Context(), "http://emby.mock:8096", "mock", "admin")
 		check("emby", items, err)
 	})
+}
+
+// TestSyncWatchedAllGroups: a title in two groups gets the server's watched
+// state in both when watched state is shared, whichever entry already has it.
+func TestSyncWatchedAllGroups(t *testing.T) {
+	watchedList := []uint{11, 12}
+	for watchedIndex := range watchedList {
+		useTestConfig(t, config.MainConfig{
+			General: config.GeneralConfig{
+				WatchedSyncSettings: config.WatchedSyncSettings{WatchedAcrossGroups: true},
+			},
+			Media: config.MediaConfig{Movies: append(mediaGroup("EN"), mediaGroup("DE")...)},
+		})
+
+		values := []string{
+			"insert into dbmovies (id, title, year, imdb_id) values (1, 'Alien', 1979, 'tt0078748')",
+			"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 1, 'DE List')",
+			"insert into movie_files (id, movie_id, dbmovie_id, location) values (11, 1, 1, '/en/alien.mkv'), (12, 2, 1, '/de/alien.mkv')",
+		}
+		for valueIndex := range values {
+			if err := database.ExecNErr(values[valueIndex]); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		completion := func(movie uint64, file uint) float64 {
+			return database.PlayCompletions(new("admin"), new("movie"), "movie_files", "movie_id", &movie)[file]
+		}
+
+		// One entry is watched, set while sharing was off.
+		if err := database.SetUserSetting(new("admin"), new(settingWatchedGroups), new("0")); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := database.SetWatched(new("admin"), new("movie"), &watchedList[watchedIndex], true); err != nil {
+			t.Fatal(err)
+		}
+
+		if completion(1, 11) >= database.Watched && completion(2, 12) >= database.Watched {
+			t.Fatal("both watched before the sync")
+		}
+
+		if err := database.SetUserSetting(new("admin"), new(settingWatchedGroups), new("1")); err != nil {
+			t.Fatal(err)
+		}
+
+		in, _ := syncWatched(
+			context.Background(),
+			new("admin"),
+			groupsOf(adminAccess),
+			[]syncItem{{Key: "m1", Imdb: "tt0078748", Watched: true}},
+			syncDirOf("both"),
+			nil,
+			nil,
+		)
+		if in != 1 || completion(1, 11) < database.Watched || completion(2, 12) < database.Watched {
+			t.Fatalf("file %d watched first: imported %d, EN %v, DE %v",
+				watchedList[watchedIndex], in, completion(1, 11), completion(2, 12))
+		}
+	}
 }

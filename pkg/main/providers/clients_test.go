@@ -215,7 +215,8 @@ func TestNewDownloadClientKeepsSubPath(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		client, err := NewDownloadClient(&tt.cfg)
 		if err != nil {
 			t.Fatalf("%+v: %v", tt.cfg, err)
@@ -250,7 +251,8 @@ func TestBuildBaseURL(t *testing.T) {
 		{"nas.local:9091", 1234, 0, "http://nas.local:9091"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := buildBaseURL(tt.host, tt.port, tt.def); got != tt.want {
 			t.Errorf(
 				"buildBaseURL(%q, %d, %d) = %q, want %q",
@@ -265,7 +267,9 @@ func TestBuildBaseURL(t *testing.T) {
 }
 
 func TestNewDownloadClientEveryType(t *testing.T) {
-	for _, typ := range DownloadClientTypes() {
+	typs := DownloadClientTypes()
+	for typIndex := range typs {
+		typ := typs[typIndex]
 		client, err := NewDownloadClient(&config.DownloaderConfig{
 			Name: "d", DlType: typ.Name, Hostname: "localhost", Username: "u", Password: "p",
 		})

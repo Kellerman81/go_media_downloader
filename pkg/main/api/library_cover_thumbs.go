@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha1"
 	"encoding/hex"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"image"
 	"image/draw"
 	_ "image/gif" // GIF covers are stored as JPEG
@@ -52,8 +53,10 @@ func cachedFile(dir, base string) (string, bool) {
 
 // cachedFileStat is cachedFile with the file's info.
 func cachedFileStat(dir, base string) (string, os.FileInfo, bool) {
-	for _, ext := range coverExts {
-		p := filepath.Join(dir, base+ext)
+	exts := coverExts
+	for extIndex := range exts {
+		ext := exts[extIndex]
+		p := filepath.Join(dir, logger.JoinStrings(base, ext))
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p, st, true
 		}
@@ -130,7 +133,7 @@ func jpegSrcTag(head []byte) string {
 
 // jpegWithSrc puts the source tag into a JPEG as its first segment.
 func jpegWithSrc(data []byte, tag string) []byte {
-	payload := coverSrcPrefix + tag
+	payload := logger.JoinStrings(coverSrcPrefix, tag)
 	out := make([]byte, 0, len(data)+4+len(payload))
 
 	out = append(out, 0xFF, 0xD8, 0xFF, 0xFE, byte((len(payload)+2)>>8), byte(len(payload)+2))
@@ -181,13 +184,15 @@ func saveCover(dir, base, tag string, data []byte, typeOrExt string) (string, er
 		return "", err
 	}
 
-	for _, e := range coverExts {
-		if other := filepath.Join(dir, base+e); other != path {
+	items := coverExts
+	for itemIndex := range items {
+		e := items[itemIndex]
+		if other := filepath.Join(dir, logger.JoinStrings(base, e)); other != path {
 			os.Remove(other)
 		}
 	}
 
-	os.Remove(filepath.Join(dir, base+"-t400.jpg"))
+	os.Remove(filepath.Join(dir, logger.JoinStrings(base, "-t400.jpg")))
 
 	if st, err := os.Stat(path); err == nil {
 		coverSrcs.Store(
@@ -238,7 +243,7 @@ func coverThumb(path string) string {
 	}
 
 	dir := filepath.Dir(path)
-	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) + "-t400"
+	base := logger.JoinStrings(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)), "-t400")
 
 	fresh := func() (string, bool) {
 		p, tst, ok := cachedFileStat(dir, base)

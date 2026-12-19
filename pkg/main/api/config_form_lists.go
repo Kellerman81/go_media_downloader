@@ -14,7 +14,7 @@ import (
 func renderListsForm(idx int, configv *config.ListsConfig, csrfToken string) gomponents.Node {
 	comments := logger.GetFieldComments(configv)
 	displayNames := logger.GetFieldDisplayNames(configv)
-	group := "lists_" + strconv.Itoa(idx)
+	group := logger.JoinStrings("lists_", strconv.Itoa(idx))
 
 	return renderOptimizedArrayItemForm("lists", configv.Name, "List", configv,
 		renderListsConfigSections(configv, group, comments, displayNames, csrfToken))
@@ -47,14 +47,14 @@ func renderListsConfigSections(
 ) gomponents.Node {
 	// Sanitize name for use in HTML ID (replace spaces and special characters)
 	sanitizedName := strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")
-	accordionId := "listsConfigAccordion-" + sanitizedName
+	accordionId := logger.JoinStrings("listsConfigAccordion-", sanitizedName)
 
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
 
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", "basic-lists-"+configv.Name, true,
+		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-lists-", configv.Name), true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{
@@ -139,11 +139,11 @@ func renderListsConfigSections(
 		// Source Configuration
 		renderConfigGroupWithParent(
 			"Source Configuration",
-			"source-lists-"+strings.ReplaceAll(
+			logger.JoinStrings("source-lists-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{Name: "URL", Type: "text", Value: configv.URL, Options: nil},
@@ -173,7 +173,7 @@ func renderListsConfigSections(
 		// Trakt Settings
 		renderConfigGroupWithParent(
 			"Trakt Settings",
-			"trakt-lists-"+strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
+			logger.JoinStrings("trakt-lists-", strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")),
 			false,
 			[]FormFieldDefinition{
 				{Name: "TraktUsername", Type: "text", Value: configv.TraktUsername, Options: nil},
@@ -196,11 +196,11 @@ func renderListsConfigSections(
 		// Filter Settings
 		renderConfigGroupWithParent(
 			"Filter Settings",
-			"filter-lists-"+strings.ReplaceAll(
+			logger.JoinStrings("filter-lists-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{Name: "Limit", Type: "text", Value: configv.Limit, Options: nil},
@@ -218,7 +218,7 @@ func renderListsConfigSections(
 		// TMDB Settings
 		renderConfigGroupWithParent(
 			"TMDB Settings",
-			"tmdb-lists-"+strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
+			logger.JoinStrings("tmdb-lists-", strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")),
 			false,
 			[]FormFieldDefinition{
 				{Name: "TmdbDiscover", Type: "array", Value: configv.TmdbDiscover, Options: nil},
@@ -240,11 +240,11 @@ func renderListsConfigSections(
 		// Media Server Settings
 		renderConfigGroupWithParent(
 			"Media Server Settings",
-			"mediaserver-lists-"+strings.ReplaceAll(
+			logger.JoinStrings("mediaserver-lists-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{Name: "PlexServerURL", Type: "text", Value: configv.PlexServerURL, Options: nil},
@@ -280,11 +280,11 @@ func renderListsConfigSections(
 		// Movie Scraper - Basic Configuration
 		renderConfigGroupWithParent(
 			"Movie Scraper - Basic Configuration",
-			"moviescraper-basic-"+strings.ReplaceAll(
+			logger.JoinStrings("moviescraper-basic-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -323,11 +323,11 @@ func renderListsConfigSections(
 		// Movie Scraper - HTML/XPath Settings
 		renderConfigGroupWithParent(
 			"Movie Scraper - HTML/XPath Settings",
-			"moviescraper-xpath-"+strings.ReplaceAll(
+			logger.JoinStrings("moviescraper-xpath-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -390,11 +390,11 @@ func renderListsConfigSections(
 		// Movie Scraper - Pagination Settings
 		renderConfigGroupWithParent(
 			"Movie Scraper - Pagination Settings",
-			"moviescraper-pagination-"+strings.ReplaceAll(
+			logger.JoinStrings("moviescraper-pagination-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -427,11 +427,11 @@ func renderListsConfigSections(
 		// Movie Scraper - CSRF API Settings
 		renderConfigGroupWithParent(
 			"Movie Scraper - CSRF API Settings",
-			"moviescraper-csrfapi-"+strings.ReplaceAll(
+			logger.JoinStrings("moviescraper-csrfapi-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -506,11 +506,11 @@ func renderListsConfigSections(
 		// Movie Scraper - Common Settings
 		renderConfigGroupWithParent(
 			"Movie Scraper - Common Settings",
-			"moviescraper-common-"+strings.ReplaceAll(
+			logger.JoinStrings("moviescraper-common-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -535,11 +535,11 @@ func renderListsConfigSections(
 		// Mapped RSS feed (rssmapped)
 		renderConfigGroupWithParent(
 			"RSS Feed Mapping",
-			"rssmapping-"+strings.ReplaceAll(
+			logger.JoinStrings("rssmapping-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -582,11 +582,11 @@ func renderListsConfigSections(
 		// Chart / Bestseller Scraper Settings
 		renderConfigGroupWithParent(
 			"Chart / Bestseller Scraper Settings",
-			"chartscraper-"+strings.ReplaceAll(
+			logger.JoinStrings("chartscraper-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -647,7 +647,7 @@ func renderListsConfigSections(
 		// IRC Announce Settings
 		renderConfigGroupWithParent(
 			"IRC Announce Settings",
-			"irc-"+strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
+			logger.JoinStrings("irc-", strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")),
 			false,
 			[]FormFieldDefinition{
 				{Name: "IRCServer", Type: "text", Value: configv.IRCServer, Options: nil},

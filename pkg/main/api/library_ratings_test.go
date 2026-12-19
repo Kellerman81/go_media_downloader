@@ -27,26 +27,28 @@ func TestLibraryRate(t *testing.T) {
 		t.Fatalf("rate: %d %s", w.Code, w.Body)
 	}
 
-	if got := database.RatingOf("anna", "movie", 2); got != 4 {
+	if got := database.RatingOf(new("anna"), new("movie"), new(uint(2))); got != 4 {
 		t.Fatalf("saved: %d", got)
 	}
 
-	if got := database.RatingOf("bob", "movie", 2); got != 0 {
+	if got := database.RatingOf(new("bob"), new("movie"), new(uint(2))); got != 0 {
 		t.Fatalf("other account: %d", got)
 	}
 
-	for _, form := range []url.Values{
+	forms := []url.Values{
 		{"kind": {"movie"}, "id": {"999"}, "rating": {"4"}},
 		{"kind": {"game"}, "id": {"2"}, "rating": {"4"}},
 		{"kind": {"movie"}, "id": {"2"}, "rating": {"9"}},
-	} {
+	}
+	for formIndex := range forms {
+		form := forms[formIndex]
 		if w := callAs(anna, HandleLibraryRate, form); w.Code == http.StatusOK {
 			t.Errorf("accepted %v", form)
 		}
 	}
 
 	btn := renderComponentToString(
-		libRateButton("movie", 2, database.RatingOf("anna", "movie", 2), false, ""),
+		libRateButton("movie", 2, database.RatingOf(new("anna"), new("movie"), new(uint(2))), false, ""),
 	)
 	if !strings.Contains(btn, "btn-warning") || !strings.Contains(btn, `lib-rate-n ms-1">4<`) ||
 		!strings.Contains(btn, "★★★★☆") {
@@ -56,7 +58,7 @@ func TestLibraryRate(t *testing.T) {
 	// Removing it.
 	callAs(anna, HandleLibraryRate, url.Values{"kind": {"movie"}, "id": {"2"}, "rating": {"0"}})
 
-	if got := database.RatingOf("anna", "movie", 2); got != 0 {
+	if got := database.RatingOf(new("anna"), new("movie"), new(uint(2))); got != 0 {
 		t.Fatalf("removed: %d", got)
 	}
 }

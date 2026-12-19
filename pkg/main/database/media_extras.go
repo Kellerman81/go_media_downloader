@@ -96,13 +96,13 @@ type MediaRelatedRow struct {
 // title (kind "movie" with a dbmovies id, "series" with a dbseries id);
 // nil companies keep the saved ones (a source without them).
 func SaveMediaExtras(
-	kind string,
-	dbID uint,
+	kind *string,
+	dbID *uint,
 	cast []MediaCast,
 	recommended, similar []MediaRelated,
 	companies []MediaCompany,
 ) error {
-	if dbID == 0 {
+	if *dbID == 0 {
 		return nil
 	}
 
@@ -123,17 +123,17 @@ func SaveMediaExtras(
 			return err
 		}
 
-		for i := range cast[:min(len(cast), MaxStoredCast)] {
-			c := &cast[i]
+		for castIndex := range cast[:min(len(cast), MaxStoredCast)] {
+			c := &cast[castIndex]
 			if err := exec(
 				"INSERT INTO media_cast (kind, db_id, position, person_id, name, character, profile) VALUES (?, ?, ?, ?, ?, ?, ?)",
 				kind,
 				dbID,
-				i,
-				c.PersonID,
-				c.Name,
-				c.Character,
-				c.Profile,
+				castIndex,
+				&c.PersonID,
+				&c.Name,
+				&c.Character,
+				&c.Profile,
 			); err != nil {
 				return err
 			}
@@ -146,19 +146,19 @@ func SaveMediaExtras(
 		}
 
 		for relation, titles := range map[string][]MediaRelated{RelationRecommended: recommended, RelationSimilar: similar} {
-			for i := range titles {
-				r := &titles[i]
+			for titleIndex := range titles {
+				r := &titles[titleIndex]
 				if err := exec(
 					"INSERT INTO media_related (kind, db_id, relation, position, tmdb_id, title, year, rating, poster) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
 					kind,
 					dbID,
 					relation,
-					i,
-					r.TMDB,
-					r.Title,
-					r.Year,
-					r.Rating,
-					r.Poster,
+					titleIndex,
+					&r.TMDB,
+					&r.Title,
+					&r.Year,
+					&r.Rating,
+					&r.Poster,
 				); err != nil {
 					return err
 				}
@@ -170,8 +170,8 @@ func SaveMediaExtras(
 }
 
 // SaveMediaCompanies replaces the companies of a title alone.
-func SaveMediaCompanies(kind string, dbID uint, companies []MediaCompany) error {
-	if dbID == 0 {
+func SaveMediaCompanies(kind *string, dbID *uint, companies []MediaCompany) error {
+	if dbID == nil || *dbID == 0 {
 		return nil
 	}
 
@@ -182,8 +182,8 @@ func SaveMediaCompanies(kind string, dbID uint, companies []MediaCompany) error 
 
 func replaceCompanies(
 	exec func(string, ...any) error,
-	kind string,
-	dbID uint,
+	kind *string,
+	dbID *uint,
 	companies []MediaCompany,
 ) error {
 	if err := exec(
@@ -196,8 +196,8 @@ func replaceCompanies(
 
 	pos := map[string]int{}
 
-	for i := range companies {
-		c := &companies[i]
+	for companyIndex := range companies {
+		c := &companies[companyIndex]
 		if c.Name == "" {
 			continue
 		}
@@ -206,12 +206,12 @@ func replaceCompanies(
 			"INSERT INTO media_companies (kind, db_id, role, position, company_id, name, logo, country) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 			kind,
 			dbID,
-			c.Role,
+			&c.Role,
 			pos[c.Role],
-			c.CompanyID,
-			c.Name,
-			c.Logo,
-			c.Country,
+			&c.CompanyID,
+			&c.Name,
+			&c.Logo,
+			&c.Country,
 		); err != nil {
 			return err
 		}
@@ -225,7 +225,7 @@ func replaceCompanies(
 // DeleteMediaExtras removes the saved cast, related titles and companies of a deleted
 // title (no foreign key: db_id refers to dbmovies or dbseries by kind;
 // dbID as the route gives it).
-func DeleteMediaExtras(kind string, dbID any) {
+func DeleteMediaExtras(kind *string, dbID any) {
 	ExecN("DELETE FROM media_cast WHERE kind = ? AND db_id = ?", kind, dbID)
 	ExecN("DELETE FROM media_related WHERE kind = ? AND db_id = ?", kind, dbID)
 	ExecN("DELETE FROM media_companies WHERE kind = ? AND db_id = ?", kind, dbID)
@@ -233,7 +233,7 @@ func DeleteMediaExtras(kind string, dbID any) {
 
 // MediaCompaniesOf is the saved companies of a title, production companies
 // first.
-func MediaCompaniesOf(kind string, dbID uint64) []MediaCompany {
+func MediaCompaniesOf(kind *string, dbID *uint64) []MediaCompany {
 	return StructscanT[MediaCompany](
 		false,
 		40,
@@ -244,7 +244,7 @@ func MediaCompaniesOf(kind string, dbID uint64) []MediaCompany {
 }
 
 // MediaCastOf is the saved cast of a title, in billing order.
-func MediaCastOf(kind string, dbID uint64) []MediaCast {
+func MediaCastOf(kind *string, dbID *uint64) []MediaCast {
 	return StructscanT[MediaCast](
 		false,
 		MaxStoredCast,
@@ -256,7 +256,7 @@ func MediaCastOf(kind string, dbID uint64) []MediaCast {
 
 // MediaPerson is a person's saved name and picture (by TMDB person id;
 // false when no saved cast names them).
-func MediaPerson(personID uint64) (MediaCast, bool) {
+func MediaPerson(personID *uint64) (MediaCast, bool) {
 	r := StructscanT[MediaCast](
 		false,
 		1,
@@ -273,7 +273,7 @@ func MediaPerson(personID uint64) (MediaCast, bool) {
 
 // MediaRelatedOf is the saved related titles of a title (relation
 // RelationRecommended or RelationSimilar), in TMDB's order.
-func MediaRelatedOf(kind string, dbID uint64, relation string) []MediaRelated {
+func MediaRelatedOf(kind *string, dbID *uint64, relation *string) []MediaRelated {
 	return StructscanT[MediaRelated](
 		false,
 		20,

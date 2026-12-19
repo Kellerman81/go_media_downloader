@@ -2,6 +2,7 @@ package deezer
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -182,4 +183,52 @@ func (p *Provider) getAlbumTracks(ctx context.Context, id int) ([]deezerTrack, e
 	}
 
 	return all, nil
+}
+
+// SearchTracks searches tracks by a free text (artist, title, album).
+func (p *Provider) SearchTracks(
+	ctx context.Context,
+	query string,
+	limit int,
+) ([]apiexternal_v2.TrackSearchResult, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+
+	buf := logger.PlAddBuffer.Get()
+	buf.WriteString("/search?q=")
+	buf.WriteURL(query)
+	buf.WriteString("&limit=")
+	buf.WriteInt(limit)
+
+	endpoint := buf.String()
+	logger.PlAddBuffer.Put(buf)
+
+	var resp deezerTrackSearch
+
+	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &resp, nil); err != nil {
+		return nil, err
+	}
+
+	if err := resp.Error.toError(); err != nil {
+		return nil, err
+	}
+
+	out := make([]apiexternal_v2.TrackSearchResult, 0, len(resp.Data))
+	for i := range resp.Data {
+		t := &resp.Data[i]
+		out = append(out, apiexternal_v2.TrackSearchResult{
+			ID:           strconv.Itoa(t.ID),
+			Title:        t.Title,
+			Artists:      []string{t.Artist.Name},
+			Album:        t.Album.Title,
+			TrackNumber:  t.TrackPosition,
+			DiscNumber:   t.DiskNumber,
+			DurationMs:   t.Duration * 1000,
+			CoverURL:     t.Album.CoverBig,
+			ProviderType: apiexternal_v2.ProviderDeezer,
+		})
+	}
+
+	return out, nil
 }

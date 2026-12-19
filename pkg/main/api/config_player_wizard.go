@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -28,7 +29,7 @@ func playerWizardButton(name string) gomponents.Node {
 		html.Button(
 			html.Type("button"),
 			html.Class("btn btn-sm btn-outline-primary ms-2"),
-			gomponents.Attr("onclick", "gmdPlayerWizard('"+kind+"', this.parentElement)"),
+			gomponents.Attr("onclick", logger.JoinStrings("gmdPlayerWizard('", kind, "', this.parentElement)")),
 			html.I(html.Class("fa-solid fa-wand-magic-sparkles me-1")),
 			gomponents.Text("Wizard…"),
 		),

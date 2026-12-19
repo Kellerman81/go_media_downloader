@@ -35,13 +35,13 @@ func photoAreaOf(s string) *photoArea {
 
 	var f [4]float64
 
-	for i, p := range parts {
-		v, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
+	for partIndex := range parts {
+		v, err := strconv.ParseFloat(strings.TrimSpace(parts[partIndex]), 64)
 		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 			return nil
 		}
 
-		f[i] = v
+		f[partIndex] = v
 	}
 
 	a := photoArea{South: f[0], West: f[1], North: f[2], East: f[3]}
@@ -54,7 +54,7 @@ func photoAreaOf(s string) *photoArea {
 
 func (a *photoArea) String() string {
 	f := func(v float64) string { return strconv.FormatFloat(math.Round(v*1e6)/1e6, 'f', -1, 64) }
-	return f(a.South) + "," + f(a.West) + "," + f(a.North) + "," + f(a.East)
+	return logger.JoinStrings(f(a.South), ",", f(a.West), ",", f(a.North), ",", f(a.East))
 }
 
 // areaValue is the area as its parameter ("": none).
@@ -108,11 +108,14 @@ func photoMapLevel(zoom int) string {
 // at a zoom level, within view (nil: everywhere).
 func photoMapClusters(q photoQuery, zoom int, view *photoArea) []photoCluster {
 	where, args := q.where()
-	where += " and p.latitude is not null and p.longitude is not null"
+
+	where = logger.JoinStrings(where, " and p.latitude is not null and p.longitude is not null")
 
 	if view != nil {
 		c, a := view.cond()
-		where += " and " + c
+
+		where = logger.JoinStrings(where, " and ", c)
+
 		args = append(args, a...)
 	}
 
@@ -127,6 +130,7 @@ func photoMapClusters(q photoQuery, zoom int, view *photoArea) []photoCluster {
 		// Cells of about 60 of the map's 256-pixel tiles' pixels; the offset
 		// keeps cast's rounding toward zero from doubling the cells at 0.
 		cell := 360 / math.Pow(2, float64(min(zoom, 22))) * 60 / 256
+
 		group = "cast((p.latitude + 90) / ? as int), cast((p.longitude + 180) / ? as int)"
 
 		args = append(args, cell, cell)
@@ -143,15 +147,22 @@ func photoMapClusters(q photoQuery, zoom int, view *photoArea) []photoCluster {
 	rows := database.StructscanT[row](
 		false,
 		0,
-		`select avg(p.latitude) as lat, avg(p.longitude) as lon, count() as count, max(p.id) as cover,
+		logger.JoinStrings(
+			`select avg(p.latitude) as lat, avg(p.longitude) as lon, count() as count, max(p.id) as cover,
 			max(p.place) as place, max(p.country) as country,
 			min(p.latitude) as south, min(p.longitude) as west, max(p.latitude) as north, max(p.longitude) as east
-		from pictures p where `+where+` group by `+group+` order by count desc limit 2000`,
+		from pictures p where `,
+			where,
+			` group by `,
+			group,
+			` order by count desc limit 2000`,
+		),
 		args...)
 
 	out := make([]photoCluster, 0, len(rows))
 
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		c := photoCluster{Lat: r.Lat, Lon: r.Lon, Count: r.Count, Cover: r.Cover, Label: r.Place}
 
 		if photoMapLevel(zoom) == "country" && r.Country != "" {
@@ -168,7 +179,17 @@ func photoMapClusters(q photoQuery, zoom int, view *photoArea) []photoCluster {
 		}
 
 		if c.Label == "" {
-			c.Label = strconv.FormatFloat(r.Lat, 'f', 3, 64) + ", " + strconv.FormatFloat(r.Lon, 'f', 3, 64)
+			c.Label = logger.JoinStrings(strconv.FormatFloat(
+				r.Lat,
+				'f',
+				3,
+				64,
+			), ", ", strconv.FormatFloat(
+				r.Lon,
+				'f',
+				3,
+				64,
+			))
 		}
 
 		out = append(out, c)
@@ -185,6 +206,7 @@ func HandlePhotoMap(c *gin.Context) {
 	v.Del("country")
 
 	q := photoQueryOf(v)
+
 	q.Lang = requestLanguage(c)
 	q.User = accName(accessOf(c))
 
@@ -197,15 +219,20 @@ func HandlePhotoMap(c *gin.Context) {
 	q.limitTo(accessOf(c))
 
 	zoom, _ := strconv.Atoi(c.Query("zoom"))
+
 	zoom = min(max(zoom, 0), 22)
 
 	// The whole world for countries (few markers), else what is in view.
 	var view *photoArea
+
 	if photoMapLevel(zoom) != "country" {
 		view = photoAreaOf(c.Query("view"))
 	}
 
-	c.JSON(http.StatusOK, gin.H{"level": photoMapLevel(zoom), "clusters": photoMapClusters(q, zoom, view)})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"level": photoMapLevel(zoom), "clusters": photoMapClusters(q, zoom, view)},
+	)
 }
 
 // photoTileMaxAge is how long a cached map tile is used before it is
@@ -257,7 +284,9 @@ func HandlePhotoTile(c *gin.Context) {
 	x, errX := strconv.Atoi(c.Param("x"))
 	y, errY := strconv.Atoi(strings.TrimSuffix(c.Param("y"), ".png"))
 
-	if errZ != nil || errX != nil || errY != nil || z < 0 || z > 19 || x < 0 || y < 0 || x >= 1<<z || y >= 1<<z {
+	if errZ != nil || errX != nil || errY != nil || z < 0 || z > 19 || x < 0 || y < 0 ||
+		x >= 1<<z ||
+		y >= 1<<z {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return
@@ -265,8 +294,15 @@ func HandlePhotoTile(c *gin.Context) {
 
 	stale := ""
 
-	for _, server := range photoTileServers() {
-		file := filepath.Join(photoTileDir(server), strconv.Itoa(z), strconv.Itoa(x), strconv.Itoa(y)+".png")
+	servers := photoTileServers()
+	for serverIndex := range servers {
+		server := servers[serverIndex]
+		file := filepath.Join(
+			photoTileDir(server),
+			strconv.Itoa(z),
+			strconv.Itoa(x),
+			logger.JoinStrings(strconv.Itoa(y), ".png"),
+		)
 
 		fi, err := os.Stat(file)
 		if err == nil && time.Since(fi.ModTime()) <= photoTileMaxAge {
@@ -282,8 +318,9 @@ func HandlePhotoTile(c *gin.Context) {
 
 		img, terr := osmtiles.Tile(c.Request.Context(), server, z, x, y)
 		if terr == nil && len(img) > 0 {
-			if os.MkdirAll(filepath.Dir(file), 0o755) == nil && os.WriteFile(file+".part", img, 0o644) == nil {
-				_ = os.Rename(file+".part", file)
+			if os.MkdirAll(filepath.Dir(file), 0o755) == nil &&
+				os.WriteFile(logger.JoinStrings(file, ".part"), img, 0o644) == nil {
+				_ = os.Rename(logger.JoinStrings(file, ".part"), file)
 			}
 
 			c.Header("Cache-Control", "private, max-age=604800")

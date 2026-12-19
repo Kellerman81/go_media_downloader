@@ -52,7 +52,11 @@ func TestGetWatchlist(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 
 		switch {
-		case r.URL.Path == "/Users" && r.URL.Query().Get("api_key") == "key":
+		case r.URL.Query().Has("api_key"):
+			http.Error(w, "api_key in the query", http.StatusUnauthorized)
+		case r.Header.Get("Authorization") != `MediaBrowser Token="key"`:
+			http.Error(w, "no token", http.StatusUnauthorized)
+		case r.URL.Path == "/Users":
 			_, _ = w.Write([]byte(`[{"Name":"Other","Id":"u1"},{"Name":"Kellers","Id":"u2"}]`))
 		case r.URL.Path == "/Users/u2/Items" && r.URL.Query().Get("IsFavorite") == "true":
 			_, _ = w.Write(

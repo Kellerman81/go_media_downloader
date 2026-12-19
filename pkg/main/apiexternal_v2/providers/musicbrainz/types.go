@@ -209,30 +209,30 @@ type mbTextRep struct {
 func convertArtistSearchResults(artists []mbArtist) []apiexternal_v2.ArtistSearchResult {
 	results := make([]apiexternal_v2.ArtistSearchResult, 0, len(artists))
 
-	for i := range artists {
+	for artistIndex := range artists {
 		result := apiexternal_v2.ArtistSearchResult{
-			ID:             artists[i].ID,
-			Name:           artists[i].Name,
-			SortName:       artists[i].SortName,
-			Type:           artists[i].Type,
-			Country:        artists[i].Country,
-			Disambiguation: artists[i].Disambiguation,
-			MusicBrainzID:  artists[i].ID,
+			ID:             artists[artistIndex].ID,
+			Name:           artists[artistIndex].Name,
+			SortName:       artists[artistIndex].SortName,
+			Type:           artists[artistIndex].Type,
+			Country:        artists[artistIndex].Country,
+			Disambiguation: artists[artistIndex].Disambiguation,
+			MusicBrainzID:  artists[artistIndex].ID,
 			ProviderType:   apiexternal_v2.ProviderMusicBrainz,
 		}
 
 		// Area
-		if artists[i].Area.Name != "" {
-			result.Area = artists[i].Area.Name
+		if artists[artistIndex].Area.Name != "" {
+			result.Area = artists[artistIndex].Area.Name
 		}
 
 		// Active years
-		if artists[i].LifeSpan.Begin != "" {
-			result.BeginYear = extractYear(artists[i].LifeSpan.Begin)
+		if artists[artistIndex].LifeSpan.Begin != "" {
+			result.BeginYear = extractYear(artists[artistIndex].LifeSpan.Begin)
 		}
 
-		if artists[i].LifeSpan.End != "" {
-			result.EndYear = extractYear(artists[i].LifeSpan.End)
+		if artists[artistIndex].LifeSpan.End != "" {
+			result.EndYear = extractYear(artists[artistIndex].LifeSpan.End)
 		}
 
 		results = append(results, result)
@@ -272,8 +272,8 @@ func convertArtistToDetails(artist *mbArtistResponse) *apiexternal_v2.ArtistDeta
 	// Aliases
 	if len(artist.Aliases) > 0 {
 		aliases := make([]string, 0, len(artist.Aliases))
-		for i := range artist.Aliases {
-			aliases = append(aliases, artist.Aliases[i].Name)
+		for aliasIndex := range artist.Aliases {
+			aliases = append(aliases, artist.Aliases[aliasIndex].Name)
 		}
 
 		details.Aliases = aliases
@@ -282,16 +282,16 @@ func convertArtistToDetails(artist *mbArtistResponse) *apiexternal_v2.ArtistDeta
 	// Tags/Genres
 	if len(artist.Tags) > 0 {
 		tags := make([]string, 0, len(artist.Tags))
-		for i := range artist.Tags {
-			tags = append(tags, artist.Tags[i].Name)
+		for tagIndex := range artist.Tags {
+			tags = append(tags, artist.Tags[tagIndex].Name)
 		}
 
 		details.Genres = tags
 	}
 
 	// URLs from relations
-	for i := range artist.Relations {
-		rel := artist.Relations[i]
+	for relationIndex := range artist.Relations {
+		rel := artist.Relations[relationIndex]
 		if rel.URL.Resource == "" {
 			continue
 		}
@@ -310,30 +310,30 @@ func convertArtistToDetails(artist *mbArtistResponse) *apiexternal_v2.ArtistDeta
 func convertReleaseSearchResults(releases []mbRelease) []apiexternal_v2.ReleaseSearchResult {
 	results := make([]apiexternal_v2.ReleaseSearchResult, 0, len(releases))
 
-	for i := range releases {
+	for releaseIndex := range releases {
 		result := apiexternal_v2.ReleaseSearchResult{
-			ID:             releases[i].ID,
-			Title:          releases[i].Title,
-			Status:         releases[i].Status,
-			Country:        releases[i].Country,
-			Barcode:        releases[i].Barcode,
-			MusicBrainzID:  releases[i].ID,
-			ReleaseGroupID: releases[i].ReleaseGroup.ID,
+			ID:             releases[releaseIndex].ID,
+			Title:          releases[releaseIndex].Title,
+			Status:         releases[releaseIndex].Status,
+			Country:        releases[releaseIndex].Country,
+			Barcode:        releases[releaseIndex].Barcode,
+			MusicBrainzID:  releases[releaseIndex].ID,
+			ReleaseGroupID: releases[releaseIndex].ReleaseGroup.ID,
 			ProviderType:   apiexternal_v2.ProviderMusicBrainz,
 		}
 
 		// Release date
-		if releases[i].Date != "" {
-			result.ReleaseYear = extractYear(releases[i].Date)
+		if releases[releaseIndex].Date != "" {
+			result.ReleaseYear = extractYear(releases[releaseIndex].Date)
 		}
 
 		// Artists
-		if len(releases[i].ArtistCredit) > 0 {
-			artists := make([]apiexternal_v2.ArtistRef, len(releases[i].ArtistCredit))
-			for j := range releases[i].ArtistCredit {
-				artists[j] = apiexternal_v2.ArtistRef{
-					Name: releases[i].ArtistCredit[j].Artist.Name,
-					ID:   releases[i].ArtistCredit[j].Artist.ID,
+		if len(releases[releaseIndex].ArtistCredit) > 0 {
+			artists := make([]apiexternal_v2.ArtistRef, len(releases[releaseIndex].ArtistCredit))
+			for artistCreditIndex := range releases[releaseIndex].ArtistCredit {
+				artists[artistCreditIndex] = apiexternal_v2.ArtistRef{
+					Name: releases[releaseIndex].ArtistCredit[artistCreditIndex].Artist.Name,
+					ID:   releases[releaseIndex].ArtistCredit[artistCreditIndex].Artist.ID,
 				}
 			}
 
@@ -341,22 +341,22 @@ func convertReleaseSearchResults(releases []mbRelease) []apiexternal_v2.ReleaseS
 		}
 
 		// Label
-		if len(releases[i].LabelInfo) > 0 && releases[i].LabelInfo[0].Label.Name != "" {
-			result.Label = releases[i].LabelInfo[0].Label.Name
-			result.CatalogNumber = releases[i].LabelInfo[0].CatalogNumber
+		if len(releases[releaseIndex].LabelInfo) > 0 && releases[releaseIndex].LabelInfo[0].Label.Name != "" {
+			result.Label = releases[releaseIndex].LabelInfo[0].Label.Name
+			result.CatalogNumber = releases[releaseIndex].LabelInfo[0].CatalogNumber
 		}
 
 		// Format from media
-		if len(releases[i].Media) > 0 {
-			result.Format = releases[i].Media[0].Format
+		if len(releases[releaseIndex].Media) > 0 {
+			result.Format = releases[releaseIndex].Media[0].Format
 			// Collect per-disc formats and count total tracks
-			mediaFormats := make([]string, len(releases[i].Media))
+			mediaFormats := make([]string, len(releases[releaseIndex].Media))
 
 			totalTracks := 0
-			for j := range releases[i].Media {
-				mediaFormats[j] = releases[i].Media[j].Format
+			for mediaIndex := range releases[releaseIndex].Media {
+				mediaFormats[mediaIndex] = releases[releaseIndex].Media[mediaIndex].Format
 
-				totalTracks += releases[i].Media[j].TrackCount
+				totalTracks += releases[releaseIndex].Media[mediaIndex].TrackCount
 			}
 
 			result.MediaFormats = mediaFormats
@@ -364,8 +364,8 @@ func convertReleaseSearchResults(releases []mbRelease) []apiexternal_v2.ReleaseS
 		}
 
 		// Release group type
-		if releases[i].ReleaseGroup.PrimaryType != "" {
-			result.Type = releases[i].ReleaseGroup.PrimaryType
+		if releases[releaseIndex].ReleaseGroup.PrimaryType != "" {
+			result.Type = releases[releaseIndex].ReleaseGroup.PrimaryType
 		}
 
 		results = append(results, result)
@@ -395,10 +395,10 @@ func convertReleaseToDetails(release *mbReleaseResponse) *apiexternal_v2.Release
 	// Artists
 	if len(release.ArtistCredit) > 0 {
 		artists := make([]apiexternal_v2.ArtistRef, 0, len(release.ArtistCredit))
-		for i := range release.ArtistCredit {
+		for artistCreditIndex := range release.ArtistCredit {
 			artists = append(artists, apiexternal_v2.ArtistRef{
-				Name: release.ArtistCredit[i].Artist.Name,
-				ID:   release.ArtistCredit[i].Artist.ID,
+				Name: release.ArtistCredit[artistCreditIndex].Artist.Name,
+				ID:   release.ArtistCredit[artistCreditIndex].Artist.ID,
 			})
 		}
 
@@ -436,19 +436,19 @@ func convertReleaseToDetails(release *mbReleaseResponse) *apiexternal_v2.Release
 		totalTracks := 0
 
 		for discNum := range release.Media {
-			for i := range release.Media[discNum].Tracks {
+			for trackIndex := range release.Media[discNum].Tracks {
 				track := apiexternal_v2.Track{
-					ID:         release.Media[discNum].Tracks[i].Recording.ID,
-					Title:      release.Media[discNum].Tracks[i].Title,
-					Position:   release.Media[discNum].Tracks[i].Position,
+					ID:         release.Media[discNum].Tracks[trackIndex].Recording.ID,
+					Title:      release.Media[discNum].Tracks[trackIndex].Title,
+					Position:   release.Media[discNum].Tracks[trackIndex].Position,
 					DiscNumber: discNum + 1,
 					Duration: time.Duration(
-						release.Media[discNum].Tracks[i].Length,
+						release.Media[discNum].Tracks[trackIndex].Length,
 					) * time.Millisecond,
-					MusicBrainzID: release.Media[discNum].Tracks[i].Recording.ID,
+					MusicBrainzID: release.Media[discNum].Tracks[trackIndex].Recording.ID,
 				}
-				if len(release.Media[discNum].Tracks[i].Recording.ISRCs) > 0 {
-					track.ISRC = release.Media[discNum].Tracks[i].Recording.ISRCs[0]
+				if len(release.Media[discNum].Tracks[trackIndex].Recording.ISRCs) > 0 {
+					track.ISRC = release.Media[discNum].Tracks[trackIndex].Recording.ISRCs[0]
 				}
 
 				tracks = append(tracks, track)
@@ -469,8 +469,8 @@ func convertReleaseToDetails(release *mbReleaseResponse) *apiexternal_v2.Release
 
 	if len(tags) > 0 {
 		genres := make([]string, 0, len(tags))
-		for i := range tags {
-			genres = append(genres, tags[i].Name)
+		for tagIndex := range tags {
+			genres = append(genres, tags[tagIndex].Name)
 		}
 
 		details.Genres = genres
@@ -483,15 +483,15 @@ func convertReleaseToDetails(release *mbReleaseResponse) *apiexternal_v2.Release
 // group, falling back to the first release. Empty when the group carries no
 // releases — MusicBrainzID must never hold a release-group ID.
 func pickGroupReleaseID(releases []mbRelease) string {
-	for i := range releases {
-		if releases[i].ID != "" && strings.EqualFold(releases[i].Status, "official") {
-			return releases[i].ID
+	for releaseIndex := range releases {
+		if releases[releaseIndex].ID != "" && strings.EqualFold(releases[releaseIndex].Status, "official") {
+			return releases[releaseIndex].ID
 		}
 	}
 
-	for i := range releases {
-		if releases[i].ID != "" {
-			return releases[i].ID
+	for releaseIndex2 := range releases {
+		if releases[releaseIndex2].ID != "" {
+			return releases[releaseIndex2].ID
 		}
 	}
 
@@ -518,10 +518,10 @@ func convertReleaseGroupToDetails(group *mbReleaseGroupResponse) *apiexternal_v2
 	// Artists
 	if len(group.ArtistCredit) > 0 {
 		artists := make([]apiexternal_v2.ArtistRef, 0, len(group.ArtistCredit))
-		for i := range group.ArtistCredit {
+		for artistCreditIndex := range group.ArtistCredit {
 			artists = append(artists, apiexternal_v2.ArtistRef{
-				Name: group.ArtistCredit[i].Artist.Name,
-				ID:   group.ArtistCredit[i].Artist.ID,
+				Name: group.ArtistCredit[artistCreditIndex].Artist.Name,
+				ID:   group.ArtistCredit[artistCreditIndex].Artist.ID,
 			})
 		}
 
@@ -531,8 +531,8 @@ func convertReleaseGroupToDetails(group *mbReleaseGroupResponse) *apiexternal_v2
 	// Tags
 	if len(group.Tags) > 0 {
 		genres := make([]string, 0, len(group.Tags))
-		for i := range group.Tags {
-			genres = append(genres, group.Tags[i].Name)
+		for tagIndex := range group.Tags {
+			genres = append(genres, group.Tags[tagIndex].Name)
 		}
 
 		details.Genres = genres
@@ -552,10 +552,10 @@ func convertRecordingToTrack(recording *mbRecordingResponse) *apiexternal_v2.Tra
 	// Artists
 	if len(recording.ArtistCredit) > 0 {
 		artists := make([]apiexternal_v2.ArtistRef, 0, len(recording.ArtistCredit))
-		for i := range recording.ArtistCredit {
+		for artistCreditIndex := range recording.ArtistCredit {
 			artists = append(artists, apiexternal_v2.ArtistRef{
-				Name: recording.ArtistCredit[i].Artist.Name,
-				ID:   recording.ArtistCredit[i].Artist.ID,
+				Name: recording.ArtistCredit[artistCreditIndex].Artist.Name,
+				ID:   recording.ArtistCredit[artistCreditIndex].Artist.ID,
 			})
 		}
 
@@ -575,8 +575,8 @@ func convertRecordingToTrack(recording *mbRecordingResponse) *apiexternal_v2.Tra
 	// Tags
 	if len(recording.Tags) > 0 {
 		genres := make([]string, 0, len(recording.Tags))
-		for i := range recording.Tags {
-			genres = append(genres, recording.Tags[i].Name)
+		for tagIndex := range recording.Tags {
+			genres = append(genres, recording.Tags[tagIndex].Name)
 		}
 
 		track.Genres = genres

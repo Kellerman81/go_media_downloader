@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scanner"
 	"github.com/gin-gonic/gin"
@@ -19,8 +20,8 @@ func renderPushoverTestPage(csrfToken string) gomponents.Node {
 	notifications := config.GetSettingsNotificationAll()
 
 	notificationConfigs := make([]string, 0, len(notifications))
-	for i := range notifications {
-		notificationConfigs = append(notificationConfigs, notifications[i].Name)
+	for notificationIndex := range notifications {
+		notificationConfigs = append(notificationConfigs, notifications[notificationIndex].Name)
 	}
 
 	return html.Div(
@@ -72,11 +73,11 @@ func renderPushoverTestPage(csrfToken string) gomponents.Node {
 					),
 					html.P(
 						gomponents.Text(
-							"The message is sent through the selected configuration with its own type and settings. "+
-								"Every notification type works: "+strings.Join(
+							logger.JoinStrings("The message is sent through the selected configuration with its own type and settings. "+
+								"Every notification type works: ", logger.JoinStringsSep(
 								providers.NotificationTypeNames(),
 								", ",
-							)+".",
+							), "."),
 						),
 					),
 					html.P(
@@ -103,7 +104,7 @@ func renderPushoverTestPage(csrfToken string) gomponents.Node {
 					hx.Target("#pushoverResults"),
 					hx.Swap("innerHTML"),
 					hx.Post("/admin/pushovertest"),
-					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+					hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 					hx.Include("#pushoverForm"),
 				),
 				html.Button(
@@ -128,7 +129,7 @@ func renderPushoverTestPage(csrfToken string) gomponents.Node {
 // HandlePushoverTest handles Pushover test message requests.
 func HandlePushoverTest(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -183,7 +184,7 @@ func HandlePushoverTest(c *gin.Context) {
 
 		c.String(
 			http.StatusOK,
-			renderAlert("Unsupported notification type: "+notifCfg.NotificationType, "warning"),
+			renderAlert(logger.JoinStrings("Unsupported notification type: ", notifCfg.NotificationType), "warning"),
 		)
 
 		return
@@ -222,7 +223,7 @@ func HandlePushoverTest(c *gin.Context) {
 					html.P(
 						html.Class("mb-2"),
 						html.Style("color: var(--bs-body-color);"),
-						gomponents.Text("Failed to send "+notifCfg.NotificationType+" message:"),
+						gomponents.Text(logger.JoinStrings("Failed to send ", notifCfg.NotificationType, " message:")),
 					),
 					html.P(
 						html.Class("mb-2"),
@@ -269,7 +270,7 @@ func HandlePushoverTest(c *gin.Context) {
 						html.Class("mb-3 text-center"),
 						html.Style("color: var(--bs-body-color);"),
 						gomponents.Text(
-							"Test message sent via "+notifCfg.NotificationType+" with the following details:",
+							logger.JoinStrings("Test message sent via ", notifCfg.NotificationType, " with the following details:"),
 						),
 					),
 					html.Div(
@@ -355,7 +356,7 @@ func HandlePushoverTest(c *gin.Context) {
 											),
 											html.Div(
 												html.Class("fw-semibold mb-1"),
-												gomponents.Text("Title: "+messageTitle),
+												gomponents.Text(logger.JoinStrings("Title: ", messageTitle)),
 											),
 											html.Div(
 												html.Class("text-muted small"),

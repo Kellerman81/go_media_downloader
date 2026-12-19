@@ -40,6 +40,9 @@ type Session struct {
 	// dismissed) the setup wizard, so the dashboard doesn't redirect to it on
 	// every load while the config still looks untouched.
 	WizardDismissed bool
+	// TwoFactorSetup keeps the session on My Account until the account
+	// has a second login factor (require_two_factor).
+	TwoFactorSetup bool
 }
 
 var sessionStore = &SessionStore{
@@ -72,6 +75,8 @@ func (s *Session) access() *userAccess {
 // createSession creates a new session for the account. An empty csrfToken
 // gets a random one.
 func (ss *SessionStore) createSession(acc *userAccess, csrfToken string) *Session {
+	setup := twoFactorSetupNeeded(acc)
+
 	ss.mutex.Lock()
 	defer ss.mutex.Unlock()
 
@@ -90,6 +95,8 @@ func (ss *SessionStore) createSession(acc *userAccess, csrfToken string) *Sessio
 		Groups:    acc.Groups,
 		Features:  acc.Features,
 		CSRFToken: csrfToken,
+		// Before the lock: it reads the database.
+		TwoFactorSetup: setup,
 	}
 
 	ss.sessions[sessionID] = session
@@ -110,13 +117,15 @@ func (ss *SessionStore) getSession(sessionID string) (*Session, bool) {
 		return nil, false
 	}
 
-	if !time.Now().After(session.ExpiresAt) {
+	// The built-in admin's sessions end once an admin account exists.
+	expired := time.Now().After(session.ExpiresAt) || session.UserID == DefaultUsername && !builtinAdminLoginEnabled()
+	if !expired {
 		return session, true
 	}
 
 	ss.mutex.Lock()
 
-	if cur, ok := ss.sessions[sessionID]; ok && time.Now().After(cur.ExpiresAt) {
+	if cur, ok := ss.sessions[sessionID]; ok && cur == session {
 		delete(ss.sessions, sessionID)
 	}
 
@@ -142,6 +151,19 @@ func (ss *SessionStore) deleteUserSessions(name string) {
 	for id, s := range ss.sessions {
 		if strings.EqualFold(s.UserID, name) {
 			delete(ss.sessions, id)
+		}
+	}
+}
+
+// clearTwoFactorSetup lets the account's sessions out of My Account once it
+// has a second login factor.
+func (ss *SessionStore) clearTwoFactorSetup(name string) {
+	ss.mutex.Lock()
+	defer ss.mutex.Unlock()
+
+	for _, s := range ss.sessions {
+		if strings.EqualFold(s.UserID, name) {
+			s.TwoFactorSetup = false
 		}
 	}
 }
@@ -207,7 +229,7 @@ func renderGenerateAPIKeyButton(fieldName string) gomponents.Node {
 		html.Title("Fill in a random key; remember to save afterwards"),
 		html.I(html.Class("fa-solid fa-dice me-1")),
 		gomponents.Text("Generate"),
-		gomponents.Attr("onclick", "gmdGenerateApiKey("+string(jsonValue(fieldName))+")"),
+		gomponents.Attr("onclick", logger.JoinStrings("gmdGenerateApiKey(", string(jsonValue(fieldName)), ")")),
 	)
 }
 
@@ -226,7 +248,7 @@ var dummyPasswordHash = sync.OnceValue(func() string {
 // (targetLimiter): passwords tried from many addresses against one account
 // lock that account for a while; it doesn't even check the password then.
 func authenticateUser(username, password string) (*userAccess, bool) {
-	key := "user:" + strings.ToLower(username)
+	key := logger.JoinStrings("user:", strings.ToLower(username))
 
 	now := time.Now()
 	if targetLimiter.blockedFor(key, now) > 0 {
@@ -246,8 +268,16 @@ func authenticateUser(username, password string) (*userAccess, bool) {
 }
 
 func checkUserPassword(username, password string) (*userAccess, bool) {
-	if subtle.ConstantTimeCompare([]byte(username), []byte(DefaultUsername)) == 1 {
-		if subtle.ConstantTimeCompare([]byte(password), []byte(webPassword())) == 1 {
+	if strings.EqualFold(username, DefaultUsername) {
+		// Off once an admin account exists: the name is known to everyone.
+		if !builtinAdminLoginEnabled() {
+			database.CheckPassword(dummyPasswordHash(), password)
+
+			return nil, false
+		}
+
+		if subtle.ConstantTimeCompare([]byte(username), []byte(DefaultUsername)) == 1 &&
+			subtle.ConstantTimeCompare([]byte(password), []byte(webPassword())) == 1 {
 			return adminAccess, true
 		}
 
@@ -520,12 +550,15 @@ func loginPage(c *gin.Context) {
 														"info",
 													),
 												),
+												gomponents.If(
+													c.Query("info") == "adminreset",
+													createAlert(t("The new password is set. Sign in with it."), "success"),
+												),
 												// Login form
 												html.Form(
 													html.Method("POST"),
 													html.Action("/login"),
 													html.ID("loginForm"),
-
 													html.Div(
 														html.Class("mb-3"),
 														html.Label(
@@ -550,7 +583,6 @@ func loginPage(c *gin.Context) {
 															),
 														),
 													),
-
 													html.Div(
 														html.Class("mb-3"),
 														html.Label(
@@ -575,7 +607,6 @@ func loginPage(c *gin.Context) {
 															),
 														),
 													),
-
 													html.Div(
 														html.Div(
 															html.Class(
@@ -599,28 +630,40 @@ func loginPage(c *gin.Context) {
 															),
 														),
 													),
-													gomponents.If(resetAvailable() || registrationAvailable(), html.Div(
-														html.Class(
-															"small mt-2 d-flex justify-content-between",
+													gomponents.If(
+														!builtinAdminLoginEnabled(),
+														html.Div(
+															html.Class("small mt-2"),
+															html.A(html.Href("/login/admin-reset"), html.Class("text-muted"),
+																gomponents.Text(t("Admin: reset the password with the web API key"))),
 														),
-														gomponents.If(
-															resetAvailable(),
-															html.A(
-																html.Href("/login/reset"),
-																gomponents.Text(t("Forgot password?")),
+													),
+													gomponents.If(
+														resetAvailable() || registrationAvailable(),
+														html.Div(
+															html.Class(
+																"small mt-2 d-flex justify-content-between",
 															),
-														),
-														gomponents.If(
-															registrationAvailable(),
-															html.A(
-																html.Href("/login/register"),
-																gomponents.Text(
-																	t("Request an account"),
+															gomponents.If(
+																resetAvailable(),
+																html.A(
+																	html.Href("/login/reset"),
+																	gomponents.Text(
+																		t("Forgot password?"),
+																	),
+																),
+															),
+															gomponents.If(
+																registrationAvailable(),
+																html.A(
+																	html.Href("/login/register"),
+																	gomponents.Text(
+																		t("Request an account"),
+																	),
 																),
 															),
 														),
-													)),
-
+													),
 													html.Div(
 														html.Class("d-grid gap-2 mt-3"),
 														html.Button(
@@ -644,14 +687,24 @@ func loginPage(c *gin.Context) {
 															),
 														),
 													),
-													gomponents.If(photoPublicOn() && len(database.PublicPictureAlbums()) > 0, html.Div(
-														html.Class("text-center small mt-3"),
-														html.A(
-															html.Href(publicPhotosPrefix),
-															html.I(html.Class("fa-solid fa-images me-1")),
-															gomponents.Text(t("Public photo albums")),
+													gomponents.If(
+														photoPublicOn() &&
+															len(database.PublicPictureAlbums()) > 0,
+														html.Div(
+															html.Class("text-center small mt-3"),
+															html.A(
+																html.Href(publicPhotosPrefix),
+																html.I(
+																	html.Class(
+																		"fa-solid fa-images me-1",
+																	),
+																),
+																gomponents.Text(
+																	t("Public photo albums"),
+																),
+															),
 														),
-													)),
+													),
 												),
 											),
 										),
@@ -763,9 +816,22 @@ func handleLogin(c *gin.Context) {
 
 	loginLimiter.reset(ip)
 
+	remember := c.PostForm("remember-me") != ""
+	if id := twoFactorUserID(acc); id != 0 {
+		startTwoFactorLogin(c, acc, id, remember, temporary)
+
+		return
+	}
+
+	c.Redirect(http.StatusFound, finishLogin(c, acc, remember, temporary))
+}
+
+// finishLogin starts the session of a login (after the second factor, if
+// the account has one) and returns the page to go to.
+func finishLogin(c *gin.Context, acc *userAccess, remember, temporary bool) string {
 	var session *Session
 
-	if key, ok := rememberKeyFor(acc.Name); ok && c.PostForm("remember-me") != "" {
+	if key, ok := rememberKeyFor(acc.Name); ok && remember {
 		token := newRememberToken(key, acc.Name, time.Now().Add(RememberDuration))
 
 		session = sessionStore.createSession(acc, rememberCSRFToken(key, token))
@@ -780,7 +846,7 @@ func handleLogin(c *gin.Context) {
 	setCSRFCookie(c, session.CSRFToken, int(SessionDuration.Seconds()))
 
 	// The language of its mails while it keeps "lang" on "auto".
-	providers.RememberBrowserLang(acc.Name, browserLanguage(c.GetHeader("Accept-Language")))
+	providers.RememberBrowserLang(&acc.Name, new(browserLanguage(c.GetHeader("Accept-Language"))))
 
 	home := homePath(acc)
 	if appMode(c) {
@@ -791,7 +857,7 @@ func handleLogin(c *gin.Context) {
 		home = "/account?pwreset=1"
 	}
 
-	c.Redirect(http.StatusFound, home)
+	return home
 }
 
 // requestIsHTTPS reports whether the client reached us over HTTPS, either
@@ -813,7 +879,13 @@ const (
 // the router believes: the local network, where the reverse proxy runs.
 // Anyone else's are ignored, so a forged header can't dodge the limits.
 var TrustedProxies = []string{
-	"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7", "fe80::/10",
+	"127.0.0.0/8",
+	"10.0.0.0/8",
+	"172.16.0.0/12",
+	"192.168.0.0/16",
+	"::1/128",
+	"fc00::/7",
+	"fe80::/10",
 }
 
 // targetLimiter counts failed logins per target (an account, a share
@@ -929,7 +1001,8 @@ func (l *loginRateLimiter) reset(ip string) {
 // quiet for loginMaxLockout. Caller holds l.mu.
 func (l *loginRateLimiter) pruneLocked(now time.Time) {
 	for ip, a := range l.attempts {
-		if now.After(a.blockedUntil) && now.Sub(a.lastFailure) > cmp.Or(l.maxLockout, loginMaxLockout) {
+		if now.After(a.blockedUntil) &&
+			now.Sub(a.lastFailure) > cmp.Or(l.maxLockout, loginMaxLockout) {
 			delete(l.attempts, ip)
 		}
 	}
@@ -979,7 +1052,7 @@ func protectAdminRoutes(c *gin.Context) {
 
 		authorizeAccount(c)
 
-		if c.IsAborted() {
+		if c.IsAborted() || twoFactorGate(c, path) {
 			return
 		}
 	}
@@ -1003,7 +1076,7 @@ func NotFoundPage(c *gin.Context) {
 					html.Name("viewport"),
 					html.Content("width=device-width, initial-scale=1, shrink-to-fit=no"),
 				),
-				html.TitleEl(gomponents.Text("404 - Page Not Found | "+brandFullName())),
+				html.TitleEl(gomponents.Text(logger.JoinStrings("404 - Page Not Found | ", brandFullName()))),
 				faviconLinks(),
 				// AdminKit and the color mode of this browser, like every page.
 				themeHead(),

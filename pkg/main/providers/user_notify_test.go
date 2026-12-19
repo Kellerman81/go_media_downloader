@@ -26,25 +26,27 @@ func TestRequestMediaArrived(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into media_requests (username, kind, entry_id, listname, title, status) values ('bea', 'series', 3, 'L', 'Show', 'approved')",
 		"insert into media_requests (username, kind, entry_id, listname, title, status) values ('cid', 'series', 3, 'L', 'Show', 'open')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	RequestMediaArrived("series", 3)
-	RequestMediaArrived("series", 3)
+	RequestMediaArrived(new("series"), new(uint(3)))
+	RequestMediaArrived(new("series"), new(uint(3)))
 
-	got := database.OpenUserNotifications("bea")
+	got := database.OpenUserNotifications(new("bea"))
 	if len(got) != 1 || got[0].Title != "Now available: Show" ||
 		got[0].Link != "/library#series/3" {
 		t.Errorf("bea's messages: %+v", got)
 	}
 
-	if len(database.OpenUserNotifications("cid")) != 0 {
+	if len(database.OpenUserNotifications(new("cid"))) != 0 {
 		t.Error("an open (not approved) request was told")
 	}
 }
@@ -99,13 +101,13 @@ func TestNotifyUserChannels(t *testing.T) {
 	}
 
 	// Push without a recipient sends nothing; with one, to the account's topic.
-	NotifyUser("ann", EventRequest, "Request approved: A", "A was approved.", "")
+	NotifyUser(new("ann"), EventRequest, new("Request approved: A"), new("A was approved."), new(""))
 
-	if err := database.SetUserSetting("ann", PushTargetSetting, "ann-topic"); err != nil {
+	if err := database.SetUserSetting(new("ann"), new(PushTargetSetting), new("ann-topic")); err != nil {
 		t.Fatal(err)
 	}
 
-	NotifyUser("ann", EventRequest, "Request approved: B", "B was approved.", "")
+	NotifyUser(new("ann"), EventRequest, new("Request approved: B"), new("B was approved."), new(""))
 
 	select {
 	case got := <-topics:
@@ -117,14 +119,14 @@ func TestNotifyUserChannels(t *testing.T) {
 	}
 
 	// Only the bell: no push.
-	if err := SetNotifyChannels("ann", EventReport, []string{ChannelWeb}); err != nil {
+	if err := SetNotifyChannels(new("ann"), EventReport, []string{ChannelWeb}); err != nil {
 		t.Fatal(err)
 	}
 
-	NotifyUser("ann", EventReport, "Report handled: C", "C was handled.", "")
+	NotifyUser(new("ann"), EventReport, new("Report handled: C"), new("C was handled."), new(""))
 
 	// Nothing at all: not even the bell.
-	if err := SetNotifyChannels("ann", EventAvailable, nil); err != nil {
+	if err := SetNotifyChannels(new("ann"), EventAvailable, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -132,7 +134,7 @@ func TestNotifyUserChannels(t *testing.T) {
 		t.Errorf("none: %v", got)
 	}
 
-	NotifyUser("ann", EventAvailable, "Now available: D", "D arrived.", "")
+	NotifyUser(new("ann"), EventAvailable, new("Now available: D"), new("D arrived."), new(""))
 
 	select {
 	case got := <-topics:
@@ -141,7 +143,9 @@ func TestNotifyUserChannels(t *testing.T) {
 	}
 
 	var titles []string
-	for _, n := range database.OpenUserNotifications("ann") {
+	items := database.OpenUserNotifications(new("ann"))
+	for itemIndex := range items {
+		n := items[itemIndex]
 		titles = append(titles, n.Title)
 	}
 
@@ -218,16 +222,16 @@ func TestNotifyUserMailTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := database.SetUserEmail("ann", "ann@example.org"); err != nil {
+	if err := database.SetUserEmail(new("ann"), new("ann@example.org")); err != nil {
 		t.Fatal(err)
 	}
 
 	NotifyUserMail(
-		"ann",
+		new("ann"),
 		EventRequest,
-		"Request approved: The Holiday",
-		"The Holiday was approved.",
-		"/library#movie/3",
+		new("Request approved: The Holiday"),
+		new("The Holiday was approved."),
+		new("/library#movie/3"),
 		"request_approved",
 		map[string]any{"Item": "The Holiday"},
 	)
@@ -293,7 +297,7 @@ func TestPushFromTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := database.SetUserSetting("ann", PushTargetSetting, "ann-topic"); err != nil {
+	if err := database.SetUserSetting(new("ann"), new(PushTargetSetting), new("ann-topic")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -309,11 +313,11 @@ func TestPushFromTemplates(t *testing.T) {
 	}
 
 	NotifyUserMail(
-		"ann",
+		new("ann"),
 		EventAvailable,
-		"Now available: The Holiday",
-		"The Holiday you requested was downloaded.",
-		"/library#movie/3",
+		new("Now available: The Holiday"),
+		new("The Holiday you requested was downloaded."),
+		new("/library#movie/3"),
 		"available",
 		map[string]any{"Item": "The Holiday"},
 	)
@@ -331,11 +335,11 @@ func TestPushFromTemplates(t *testing.T) {
 	}
 
 	NotifyUserMail(
-		"ann",
+		new("ann"),
 		EventAvailable,
-		"Now available: Elf",
-		"Elf arrived.",
-		"",
+		new("Now available: Elf"),
+		new("Elf arrived."),
+		new(""),
 		"available",
 		map[string]any{"Item": "Elf"},
 	)
@@ -366,13 +370,13 @@ func TestUserLang(t *testing.T) {
 		t.Errorf("nothing: %q", got)
 	}
 
-	RememberBrowserLang("ann", "de")
+	RememberBrowserLang(new("ann"), new("de"))
 
 	if got := userLang("ann"); got != "de" {
 		t.Errorf("browser: %q", got)
 	}
 
-	if err := database.SetUserSetting("ann", "lang", "auto"); err != nil {
+	if err := database.SetUserSetting(new("ann"), new("lang"), new("auto")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -380,7 +384,7 @@ func TestUserLang(t *testing.T) {
 		t.Errorf("auto: %q", got)
 	}
 
-	if err := database.SetUserSetting("ann", "lang", "en"); err != nil {
+	if err := database.SetUserSetting(new("ann"), new("lang"), new("en")); err != nil {
 		t.Fatal(err)
 	}
 

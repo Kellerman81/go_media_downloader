@@ -90,7 +90,8 @@ func TestRenderImagePrefersHEIFDecoder(t *testing.T) {
 	if r == g && g == b {
 		t.Fatal("render was grayscale despite having a color HEIF decode")
 	}
-	if !strings.HasSuffix(ThumbPath(p, SizeView), "-"+PreviewRevision(pic)+".webp") || PreviewRevision(pic) == "" {
+	if !strings.HasSuffix(ThumbPath(p, SizeView), "-"+PreviewRevision(pic)+".webp") ||
+		PreviewRevision(pic) == "" {
 		t.Fatal("HEIF viewer thumbnail reused the old cache key")
 	}
 }
@@ -110,15 +111,22 @@ func TestToneMappedHEIFDoesNotCacheFFmpegFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, get := range []func() (string, error){
+	getList := []func() (string, error){
 		func() (string, error) { return Thumb(t.Context(), p, SizeGrid) },
 		func() (string, error) { return ViewFile(t.Context(), p) },
-	} {
-		if _, err := get(); err == nil || !strings.Contains(err.Error(), "tone-mapped primary image requires a working libheif decoder") {
+	}
+	for getIndex := range getList {
+		if _, err := getList[getIndex](); err == nil ||
+			!strings.Contains(
+				err.Error(),
+				"tone-mapped primary image requires a working libheif decoder",
+			) {
 			t.Fatalf("wanted a decoder error instead of FFmpeg fallback: %v", err)
 		}
 	}
-	for _, size := range []string{SizeGrid, SizeView} {
+	sizes := []string{SizeGrid, SizeView}
+	for sizeIndex := range sizes {
+		size := sizes[sizeIndex]
 		if _, err := os.Stat(ThumbPath(p, size)); !os.IsNotExist(err) {
 			t.Fatalf("cached a fallback for size %s: %v", size, err)
 		}
@@ -143,8 +151,8 @@ func TestThumbOfDamagedJPEG(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	preview := image.NewRGBA(image.Rect(0, 0, 16, 12))
-	for i := 0; i < len(preview.Pix); i += 4 {
-		preview.Pix[i], preview.Pix[i+3] = 255, 255
+	for pixIndex := 0; pixIndex < len(preview.Pix); pixIndex += 4 {
+		preview.Pix[pixIndex], preview.Pix[pixIndex+3] = 255, 255
 	}
 
 	var jpg bytes.Buffer

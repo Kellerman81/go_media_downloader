@@ -59,11 +59,11 @@ func frameWalkDuration(tb testing.TB, path string) (time.Duration, int64) {
 
 	var fh mp3FrameHeader
 
-	for i := 0; i+4 <= len(buf); i++ {
-		if buf[i] == 0xFF && buf[i+1]&0xE0 == 0xE0 {
-			if h, ok := parseMP3FrameHeader(buf[i : i+4]); ok {
+	for iteration := 0; iteration+4 <= len(buf); iteration++ {
+		if buf[iteration] == 0xFF && buf[iteration+1]&0xE0 == 0xE0 {
+			if h, ok := parseMP3FrameHeader(buf[iteration : iteration+4]); ok {
 				fh = h
-				off = i
+				off = iteration
 
 				break
 			}

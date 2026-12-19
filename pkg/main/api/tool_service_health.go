@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -166,7 +167,7 @@ func renderExternalServiceHealthCheckPage(csrfToken string) gomponents.Node {
 					hx.Target("#serviceResults"),
 					hx.Swap("innerHTML"),
 					hx.Post("/admin/service-health/quick"),
-					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+					hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 					hx.Include("#serviceHealthForm"),
 				),
 				html.Button(
@@ -192,7 +193,7 @@ func renderExternalServiceHealthCheckPage(csrfToken string) gomponents.Node {
 // HandleServiceHealth handles external service health check requests.
 func HandleServiceHealth(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -291,7 +292,9 @@ func HandleServiceHealth(c *gin.Context) {
 	}
 
 	// Add real service results
-	for _, service := range healthResults.ServiceDetails {
+	services := healthResults.ServiceDetails
+	for serviceIndex := range services {
+		service := services[serviceIndex]
 		statusIcon := "❌"
 		statusText := service.ErrorMessage
 
@@ -308,22 +311,24 @@ func HandleServiceHealth(c *gin.Context) {
 
 		case "timeout":
 			statusIcon = "⏰"
-			statusText = "Timeout - " + service.ErrorMessage
+			statusText = logger.JoinStrings("Timeout - ", service.ErrorMessage)
 
 		case "error":
 			statusIcon = "❌"
-			statusText = "Error - " + service.ErrorMessage
+			statusText = logger.JoinStrings("Error - ", service.ErrorMessage)
 		}
 
 		results = append(
 			results,
 			html.Tr(
-				html.Td(gomponents.Text(service.Name+":")),
-				html.Td(gomponents.Text(statusIcon+" "+statusText)),
+				html.Td(gomponents.Text(logger.JoinStrings(service.Name, ":"))),
+				html.Td(gomponents.Text(logger.JoinStrings(statusIcon, " ", statusText))),
 			),
 		)
 
-		for _, check := range service.Checks {
+		checks := service.Checks
+		for checkIndex := range checks {
+			check := checks[checkIndex]
 			results = append(results, html.Tr(
 				html.Td(),
 				html.Td(html.Class("small text-muted ps-4"), gomponents.Text(check)),
@@ -339,7 +344,9 @@ func HandleServiceHealth(c *gin.Context) {
 			responsiveServices int
 		)
 
-		for _, service := range healthResults.ServiceDetails {
+		items := healthResults.ServiceDetails
+		for itemIndex := range items {
+			service := items[itemIndex]
 			if service.Status == "online" && service.ResponseTime > 0 {
 				totalResponseTime += service.ResponseTime
 				responsiveServices++
@@ -390,7 +397,9 @@ func HandleServiceHealth(c *gin.Context) {
 		)
 
 		// Add each failed service dynamically
-		for _, service := range healthResults.ServiceDetails {
+		values := healthResults.ServiceDetails
+		for valueIndex := range values {
+			service := values[valueIndex]
 			if service.Status == "online" || service.Status == "disabled" {
 				continue
 			}
@@ -403,7 +412,7 @@ func HandleServiceHealth(c *gin.Context) {
 			results = append(
 				results,
 				html.Tr(
-					html.Td(gomponents.Text(service.Name+":")),
+					html.Td(gomponents.Text(logger.JoinStrings(service.Name, ":"))),
 					html.Td(gomponents.Text(errorMsg)),
 				),
 			)
@@ -471,7 +480,7 @@ func HandleServiceHealth(c *gin.Context) {
 		html.Class(alertClass),
 		html.Div(
 			html.Class("card-header border-0"),
-			html.Style("background: var(--bs-"+func() string {
+			html.Style(logger.JoinStrings("background: var(--bs-", func() string {
 				if failedServices >= totalServices/2 {
 					return "danger"
 				} else if failedServices > 0 {
@@ -479,10 +488,10 @@ func HandleServiceHealth(c *gin.Context) {
 				}
 
 				return "success"
-			}()+"-bg-subtle);"),
+			}(), "-bg-subtle);")),
 			html.Div(
 				html.Class("d-flex align-items-center"),
-				html.Span(html.Class("badge "+func() string {
+				html.Span(html.Class(logger.JoinStrings("badge ", func() string {
 					if failedServices >= totalServices/2 {
 						return "bg-danger"
 					} else if failedServices > 0 {
@@ -490,8 +499,8 @@ func HandleServiceHealth(c *gin.Context) {
 					}
 
 					return "bg-success"
-				}()+" me-3"), html.I(html.Class("fas fa-heartbeat me-1")), gomponents.Text("Health")),
-				html.H5(html.Class("card-title mb-0 "+func() string {
+				}(), " me-3")), html.I(html.Class("fas fa-heartbeat me-1")), gomponents.Text("Health")),
+				html.H5(html.Class(logger.JoinStrings("card-title mb-0 ", func() string {
 					if failedServices >= totalServices/2 {
 						return "text-danger"
 					} else if failedServices > 0 {
@@ -499,7 +508,7 @@ func HandleServiceHealth(c *gin.Context) {
 					}
 
 					return "text-success"
-				}()+" fw-bold"), gomponents.Text(message)),
+				}(), " fw-bold")), gomponents.Text(message)),
 			),
 		),
 		html.Div(

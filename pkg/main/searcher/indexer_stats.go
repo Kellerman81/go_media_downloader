@@ -39,7 +39,8 @@ func sortIndexersByHealth(indexers []*config.IndexersConfig) {
 	// Compute each indexer's rate once (it involves a client lookup/lock and
 	// a stats read) instead of up to twice per comparison during the sort.
 	rates := make(map[*config.IndexersConfig]float64, len(indexers))
-	for _, ind := range indexers {
+	for indexerIndex := range indexers {
+		ind := indexers[indexerIndex]
 		rates[ind] = indexerSuccessRate(ind)
 	}
 

@@ -263,9 +263,9 @@ func renderMovieMetadataPage(csrfToken string) gomponents.Node {
 		),
 		// Fills the provider dropdown for the media type and the ID label and
 		// test value for the provider.
-		html.Script(gomponents.Raw(`
+		html.Script(gomponents.Raw(logger.JoinStrings(`
 			(function(){
-				var providers = `+mdProvidersJSON()+`;
+				var providers = `, mdProvidersJSON(), `;
 				function el(id){ return document.getElementById(id); }
 				function current(){
 					var t = el('metadata_MediaType'), p = el('metadata_Provider');
@@ -306,14 +306,14 @@ func renderMovieMetadataPage(csrfToken string) gomponents.Node {
 				}
 				if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 			})();
-		`)),
+		`))),
 	)
 }
 
 // HandleMovieMetadata handles media metadata lookup requests (movies, series, episodes).
 func HandleMovieMetadata(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -330,7 +330,7 @@ func HandleMovieMetadata(c *gin.Context) {
 	}
 
 	if identifier == "" {
-		c.String(http.StatusOK, renderAlert("Please enter the "+prov.IDLabel, "warning"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Please enter the ", prov.IDLabel), "warning"))
 
 		return
 	}
@@ -678,11 +678,11 @@ func traktSeasonEpisodes(imdbID string, season int) ([]*apiexternal_v2.Episode, 
 // joinGenres lists genre names comma-separated.
 func joinGenres(genres []apiexternal_v2.Genre) string {
 	names := make([]string, len(genres))
-	for i := range genres {
-		names[i] = genres[i].Name
+	for genreIndex := range genres {
+		names[genreIndex] = genres[genreIndex].Name
 	}
 
-	return strings.Join(names, ", ")
+	return logger.JoinStringsSep(names, ", ")
 }
 
 // handleSeriesMetadataLookup handles series metadata lookup.
@@ -762,10 +762,10 @@ func handleSeriesMetadataLookup(imdbID, tvdbID, provider string, updateDB bool) 
 			}
 		} else if err != nil {
 			if lastError != "" {
-				lastError += "; "
+				lastError = logger.JoinStrings(lastError, "; ")
 			}
 
-			lastError += fmt.Sprintf("Trakt API error: %v", err)
+			lastError = logger.JoinStrings(lastError, fmt.Sprintf("Trakt API error: %v", err))
 		}
 	}
 
@@ -844,7 +844,8 @@ func handleEpisodeMetadataLookup(
 		if episodes, err := traktSeasonEpisodes(seriesImdbID, season); err == nil &&
 			len(episodes) > 0 {
 			// Find the specific episode
-			for _, ep := range episodes {
+			for episodeIndex := range episodes {
+				ep := episodes[episodeIndex]
 				if ep.EpisodeNumber != episode {
 					continue
 				}
@@ -862,10 +863,10 @@ func handleEpisodeMetadataLookup(
 			}
 		} else if err != nil {
 			if lastError != "" {
-				lastError += "; "
+				lastError = logger.JoinStrings(lastError, "; ")
 			}
 
-			lastError += fmt.Sprintf("Trakt episodes API error: %v", err)
+			lastError = logger.JoinStrings(lastError, fmt.Sprintf("Trakt episodes API error: %v", err))
 		}
 	}
 
@@ -907,14 +908,14 @@ func handleEpisodeMetadataLookup(
 }
 
 // findDbserieID resolves an existing dbseries row by TVDB ID, falling back to IMDB ID.
-func findDbserieID(imdbID string, tvdbID *int) uint {
+func findDbserieID(imdbID *string, tvdbID *int) uint {
 	var id uint
 
 	if (*tvdbID) != 0 {
 		database.Scanrowsdyn(false, database.QueryDbseriesGetIDByTvdb, &id, tvdbID)
 	}
 
-	if id == 0 && imdbID != "" {
+	if id == 0 && *imdbID != "" {
 		database.Scanrowsdyn(false, "select id from dbseries where imdb_id = ?", &id, imdbID)
 	}
 
@@ -929,7 +930,7 @@ func updateSeriesMetadataDB(imdbID, tvdbID, provider string) error {
 
 	var dbserie database.Dbserie
 
-	if id := findDbserieID(imdbID, &tvdbIDInt); id != 0 {
+	if id := findDbserieID(new(imdbID), &tvdbIDInt); id != 0 {
 		if err := dbserie.GetDbserieByIDP(&id); err != nil {
 			return fmt.Errorf("load series %d: %w", id, err)
 		}
@@ -1032,7 +1033,7 @@ func updateEpisodeMetadataDB(
 ) error {
 	tvdbIDInt, _ := strconv.Atoi(tvdbID)
 
-	dbserieID := findDbserieID(imdbID, &tvdbIDInt)
+	dbserieID := findDbserieID(new(imdbID), &tvdbIDInt)
 	if dbserieID == 0 {
 		return errors.New("series not found in database")
 	}
@@ -1077,7 +1078,7 @@ func renderMetadataResults(result map[string]any) string {
 	// has to be reported before reaching them.
 	if errMsg, ok := result["error"].(string); ok && errMsg != "" {
 		if note, ok := result["note"].(string); ok && note != "" {
-			errMsg += " - " + note
+			errMsg = logger.JoinStrings(errMsg, " - ", note)
 		}
 
 		return renderAlert(errMsg, "warning")
@@ -1086,12 +1087,12 @@ func renderMetadataResults(result map[string]any) string {
 	if dbErr, ok := result["db_error"].(string); ok && dbErr != "" {
 		delete(result, "db_error")
 
-		return renderAlert(
-			"Database update failed: "+dbErr,
+		return logger.JoinStrings(renderAlert(
+			logger.JoinStrings("Database update failed: ", dbErr),
 			"danger",
-		) + renderMetadataResults(
+		), renderMetadataResults(
 			result,
-		)
+		))
 	}
 
 	// For real metadata results, format based on media type
@@ -1126,7 +1127,7 @@ func renderMetadataResults(result map[string]any) string {
 					html.P(
 						html.Class("card-text text-muted mb-0"),
 						gomponents.Text(
-							"Unable to render metadata for unknown media type: "+mediaType,
+							logger.JoinStrings("Unable to render metadata for unknown media type: ", mediaType),
 						),
 					),
 				),
@@ -1150,7 +1151,9 @@ func mdNum[T int | int32 | int64 | uint | uint16](n T) string {
 func renderMediaMetadataResult(heading string, rows [][2]string) string {
 	trs := make([]gomponents.Node, 0, len(rows))
 
-	for _, r := range rows {
+	for rIndex := range rows {
+		r := &rows[rIndex]
+
 		if r[1] == "" {
 			continue
 		}
@@ -1221,11 +1224,11 @@ func handleBookMetadataLookup(isbn string, updateDB bool) string {
 	book.ISBN10 = isbn10
 
 	if err := metadata.BookGetMetadata(context.Background(), &book, true); err != nil {
-		return renderAlert("Book metadata lookup failed: "+err.Error(), "danger")
+		return renderAlert(logger.JoinStrings("Book metadata lookup failed: ", err.Error()), "danger")
 	}
 
 	if book.Title == "" {
-		return renderAlert("No book metadata found for ISBN "+isbn, "warning")
+		return renderAlert(logger.JoinStrings("No book metadata found for ISBN ", isbn), "warning")
 	}
 
 	heading := "Book"
@@ -1265,7 +1268,7 @@ func handleBookMetadataLookup(isbn string, updateDB bool) string {
 			if book.DbauthorID == 0 {
 				book.DbauthorID = database.Getdatarow[uint](
 					false,
-					"SELECT dbauthor_id FROM dbbooks WHERE id = ?",
+					"SELECT COALESCE(dbauthor_id, 0) FROM dbbooks WHERE id = ?",
 					&id,
 				)
 			}
@@ -1304,7 +1307,7 @@ func handleBookMetadataLookup(isbn string, updateDB bool) string {
 				&book.ID,
 			)
 			if err != nil {
-				heading = "Book (database update failed: " + err.Error() + ")"
+				heading = logger.JoinStrings("Book (database update failed: ", err.Error(), ")")
 			} else {
 				heading = fmt.Sprintf("Book (saved to database, id %d)", id)
 			}
@@ -1340,11 +1343,11 @@ func handleAudiobookMetadataLookup(asin *string, updateDB bool) string {
 	if err := metadata.AudiobookGetMetadata(
 		context.Background(), audiobookMetadataConfig(), &ab, true,
 	); err != nil {
-		return renderAlert("Audiobook metadata lookup failed: "+err.Error(), "danger")
+		return renderAlert(logger.JoinStrings("Audiobook metadata lookup failed: ", err.Error()), "danger")
 	}
 
 	if ab.Title == "" {
-		return renderAlert("No audiobook metadata found for ASIN "+(*asin), "warning")
+		return renderAlert(logger.JoinStrings("No audiobook metadata found for ASIN ", (*asin)), "warning")
 	}
 
 	heading := "Audiobook"
@@ -1373,7 +1376,7 @@ func handleAudiobookMetadataLookup(asin *string, updateDB bool) string {
 			if ab.DbbookID == 0 {
 				ab.DbbookID = database.Getdatarow[uint](
 					false,
-					"SELECT dbbook_id FROM dbaudiobooks WHERE id = ?",
+					"SELECT COALESCE(dbbook_id, 0) FROM dbaudiobooks WHERE id = ?",
 					&id,
 				)
 			}
@@ -1402,7 +1405,7 @@ func handleAudiobookMetadataLookup(asin *string, updateDB bool) string {
 				&ab.ID,
 			)
 			if err != nil {
-				heading = "Audiobook (database update failed: " + err.Error() + ")"
+				heading = logger.JoinStrings("Audiobook (database update failed: ", err.Error(), ")")
 			} else {
 				metadata.TranslateAudiobook(context.Background(), &ab)
 
@@ -1435,12 +1438,12 @@ func handleAlbumMetadataLookup(mbReleaseID *string, updateDB bool) string {
 	album.MusicbrainzReleaseID = *mbReleaseID
 
 	if err := metadata.AlbumGetMetadata(context.Background(), &album, true); err != nil {
-		return renderAlert("Album metadata lookup failed: "+err.Error(), "danger")
+		return renderAlert(logger.JoinStrings("Album metadata lookup failed: ", err.Error()), "danger")
 	}
 
 	if album.Title == "" {
 		return renderAlert(
-			"No album metadata found for MusicBrainz release "+(*mbReleaseID),
+			logger.JoinStrings("No album metadata found for MusicBrainz release ", (*mbReleaseID)),
 			"warning",
 		)
 	}
@@ -1488,7 +1491,7 @@ func handleAlbumMetadataLookup(mbReleaseID *string, updateDB bool) string {
 				&album.ID,
 			)
 			if err != nil {
-				heading = "Album (database update failed: " + err.Error() + ")"
+				heading = logger.JoinStrings("Album (database update failed: ", err.Error(), ")")
 			} else {
 				heading = fmt.Sprintf("Album (saved to database, id %d)", id)
 			}
@@ -1947,7 +1950,7 @@ func renderSeriesMetadataDisplay(result map[string]any) string {
 			resultRows,
 			html.Tr(
 				html.Td(gomponents.Text("Runtime:")),
-				html.Td(gomponents.Text(runtime+" minutes")),
+				html.Td(gomponents.Text(logger.JoinStrings(runtime, " minutes"))),
 			),
 		)
 	}

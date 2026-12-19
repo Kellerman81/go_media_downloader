@@ -156,10 +156,10 @@ func (p *Provider) GetEpisodeDetails(
 		return nil, err
 	}
 
-	for i := range allEpisodes {
-		if allEpisodes[i].SeasonNumber == seasonNumber &&
-			allEpisodes[i].EpisodeNumber == episodeNumber {
-			return &allEpisodes[i], nil
+	for allEpisodeIndex := range allEpisodes {
+		if allEpisodes[allEpisodeIndex].SeasonNumber == seasonNumber &&
+			allEpisodes[allEpisodeIndex].EpisodeNumber == episodeNumber {
+			return &allEpisodes[allEpisodeIndex], nil
 		}
 	}
 
@@ -195,8 +195,8 @@ func (p *Provider) GetAllEpisodes(
 		}
 
 		// Convert episodes from this page
-		for i := range response.Data {
-			allEpisodes = append(allEpisodes, *convertV2EpisodeToDetails(&response.Data[i]))
+		for dataIndex := range response.Data {
+			allEpisodes = append(allEpisodes, *convertV2EpisodeToDetails(&response.Data[dataIndex]))
 		}
 
 		// Check if there are more pages
@@ -234,9 +234,9 @@ func (p *Provider) GetSeriesAlternativeTitles(
 
 	// v2 API provides aliases as string array
 	titles := make([]apiexternal_v2.AlternativeTitle, len(response.Data.Aliases))
-	for i, alias := range response.Data.Aliases {
-		titles[i] = apiexternal_v2.AlternativeTitle{
-			Title: alias,
+	for aliasIndex := range response.Data.Aliases {
+		titles[aliasIndex] = apiexternal_v2.AlternativeTitle{
+			Title: response.Data.Aliases[aliasIndex],
 			Type:  "alias",
 		}
 	}

@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // URLs of Twitch's token service and IGDB's API (tests replace them).
@@ -32,7 +34,7 @@ func CoverURL(imageID string) string {
 		return ""
 	}
 
-	return "https://images.igdb.com/igdb/image/upload/t_cover_big/" + imageID + ".jpg"
+	return logger.JoinStrings("https://images.igdb.com/igdb/image/upload/t_cover_big/", imageID, ".jpg")
 }
 
 // Client is an IGDB client of one Twitch application.
@@ -56,7 +58,7 @@ func Get(clientID, secret string) *Client {
 	clientsMu.Lock()
 	defer clientsMu.Unlock()
 
-	key := clientID + "\x00" + secret
+	key := logger.JoinStrings(clientID, "\x00", secret)
 	if c, ok := clients[key]; ok {
 		return c
 	}
@@ -89,7 +91,7 @@ func (c *Client) accessToken(ctx context.Context) (string, error) {
 		"grant_type":    {"client_credentials"},
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, TokenURL+"?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, logger.JoinStrings(TokenURL, "?", q.Encode()), nil)
 	if err != nil {
 		return "", err
 	}
@@ -162,8 +164,12 @@ func (c *Client) Search(
 	platforms []int,
 	limit int,
 ) ([]Game, error) {
-	body, err := c.query(ctx, "/games", searchQuery(name, platforms, limit,
-		"name,summary,first_release_date,cover.image_id,platforms,release_dates.platform,release_dates.date"))
+	body, err := c.query(ctx, "/games", searchQuery(
+		name,
+		platforms,
+		limit,
+		"name,summary,first_release_date,cover.image_id,platforms,release_dates.platform,release_dates.date",
+	))
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +181,9 @@ func (c *Client) Search(
 	}
 
 	out := make([]Game, 0, len(raw))
-	for _, g := range raw {
+	items := raw
+	for itemIndex := range items {
+		g := items[itemIndex]
 		year := 0
 		if g.FirstReleaseDate > 0 {
 			year = time.Unix(g.FirstReleaseDate, 0).UTC().Year()
@@ -209,7 +217,9 @@ func (c *Client) Search(
 func systemYear(g gameJSON, platforms []int) int {
 	var first int64
 
-	for _, r := range g.ReleaseDates {
+	items := g.ReleaseDates
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if r.Date > 0 && slices.Contains(platforms, r.Platform) && (first == 0 || r.Date < first) {
 			first = r.Date
 		}
@@ -235,16 +245,15 @@ func rerelease(g Game) int {
 // the platforms when given.
 func searchQuery(name string, platforms []int, limit int, fields string) string {
 	// Quotes in the search text are escaped.
-	q := `search "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(name) +
-		`"; fields ` + fields + `; limit ` + strconv.Itoa(min(max(limit, 1), 50)) + ";"
+	q := logger.JoinStrings(`search "`, strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(name), `"; fields `, fields, `; limit `, strconv.Itoa(min(max(limit, 1), 50)), ";")
 
 	if len(platforms) > 0 {
 		ids := make([]string, len(platforms))
-		for i, p := range platforms {
-			ids[i] = strconv.Itoa(p)
+		for platformIndex := range platforms {
+			ids[platformIndex] = strconv.Itoa(platforms[platformIndex])
 		}
 
-		q += " where platforms = (" + strings.Join(ids, ",") + ");"
+		q = logger.JoinStrings(q, " where platforms = (", logger.JoinStringsSep(ids, ","), ");")
 	}
 
 	return q
@@ -261,7 +270,7 @@ func (c *Client) query(ctx context.Context, endpoint, q string) ([]byte, error) 
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPost,
-		APIURL+endpoint,
+		logger.JoinStrings(APIURL, endpoint),
 		strings.NewReader(q),
 	)
 	if err != nil {
@@ -269,7 +278,7 @@ func (c *Client) query(ctx context.Context, endpoint, q string) ([]byte, error) 
 	}
 
 	req.Header.Set("Client-ID", c.ClientID)
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", logger.JoinStrings("Bearer ", token))
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.HTTP.Do(req)
@@ -377,8 +386,8 @@ func (c *Client) SearchDetails(
 
 	out := make([]Details, 0, len(raw))
 
-	for i := range raw {
-		r := &raw[i]
+	for rawIndex := range raw {
+		r := &raw[rawIndex]
 		d := Details{
 			ID:        r.ID,
 			Name:      r.Name,
@@ -387,18 +396,24 @@ func (c *Client) SearchDetails(
 			Platforms: r.Platforms,
 		}
 
-		for _, g := range r.Genres {
+		items := r.Genres
+		for itemIndex := range items {
+			g := items[itemIndex]
 			d.Genres = append(d.Genres, g.Name)
 		}
 
-		for _, rd := range r.ReleaseDates {
+		rds := r.ReleaseDates
+		for rdIndex := range rds {
+			rd := rds[rdIndex]
 			d.Releases = append(
 				d.Releases,
 				Release{Date: rd.Date, Platform: rd.Platform, Region: rd.ReleaseRegion.Region},
 			)
 		}
 
-		for _, a := range r.AgeRatings {
+		values := r.AgeRatings
+		for valueIndex := range values {
+			a := values[valueIndex]
 			if a.Organization.Name != "" && a.RatingCategory.Rating != "" {
 				d.AgeRatings = append(
 					d.AgeRatings,

@@ -196,13 +196,13 @@ func CollectFilesOnly(folder string, extensions []string) ([]string, error) {
 
 // HasExtension checks if a filename has one of the given extensions.
 func HasExtension(filename string, extensions []string) bool {
-	for i := range extensions {
-		if len(filename) <= len(extensions[i]) {
+	for extensionIndex := range extensions {
+		if len(filename) <= len(extensions[extensionIndex]) {
 			continue
 		}
 
-		suffix := filename[len(filename)-len(extensions[i]):]
-		if equalFoldASCII(suffix, extensions[i]) {
+		suffix := filename[len(filename)-len(extensions[extensionIndex]):]
+		if equalFoldASCII(suffix, extensions[extensionIndex]) {
 			return true
 		}
 	}
@@ -252,8 +252,8 @@ func ParseASINFromPath(folderPath string) string {
 // "asin", or making up the whole name.
 func extractASINFromString(s string) string {
 	words := strings.Fields(s)
-	for i, raw := range words {
-		word := strings.Trim(raw, "()[]")
+	for wordIndex := range words {
+		word := strings.Trim(words[wordIndex], "()[]")
 		if isModernASIN(word) {
 			return word
 		}
@@ -262,8 +262,8 @@ func extractASINFromString(s string) string {
 			continue
 		}
 
-		bracketed := len(raw) > len(word)
-		prefixed := i > 0 && strings.EqualFold(strings.TrimRight(words[i-1], ":-"), "asin")
+		bracketed := len(words[wordIndex]) > len(word)
+		prefixed := wordIndex > 0 && strings.EqualFold(strings.TrimRight(words[wordIndex-1], ":-"), "asin")
 
 		if bracketed || prefixed || len(words) == 1 {
 			return word
@@ -280,8 +280,8 @@ func isModernASIN(s string) bool {
 		return false
 	}
 
-	for i := 2; i < len(s); i++ {
-		c := s[i]
+	for byteOffset := 2; byteOffset < len(s); byteOffset++ {
+		c := s[byteOffset]
 		if (c < '0' || c > '9') && (c < 'A' || c > 'Z') {
 			return false
 		}
@@ -372,7 +372,7 @@ func parseAudiobookChapterPattern(filename string, info *TrackInfo) bool {
 	info.Artist = strings.TrimSpace(matches[1]) // Author
 	info.Album = strings.TrimSpace(matches[2])  // Book title
 	info.TrackNumber, _ = strconv.Atoi(matches[3])
-	info.Title = "Chapter " + matches[3]
+	info.Title = logger.JoinStrings("Chapter ", matches[3])
 	info.IsChapter = true
 	info.ChapterNum = info.TrackNumber
 
@@ -388,7 +388,7 @@ func parseAudiobookPartPattern(filename string, info *TrackInfo) bool {
 
 	info.Album = strings.TrimSpace(matches[1])
 	info.TrackNumber, _ = strconv.Atoi(matches[2])
-	info.Title = "Part " + matches[2]
+	info.Title = logger.JoinStrings("Part ", matches[2])
 	info.IsChapter = true
 	info.ChapterNum = info.TrackNumber
 
@@ -499,8 +499,8 @@ func readTagsForFirstFileCtx(ctx context.Context, files []string) *TrackInfo {
 	// fallback (might have a MusicBrainzID) without re-reading the file.
 	var first *TrackInfo
 
-	for i := range maxTries {
-		track, err := readAudioTagsCtx(ctx, files[i], false)
+	for maxTryIndex := range maxTries {
+		track, err := readAudioTagsCtx(ctx, files[maxTryIndex], false)
 		if err != nil {
 			continue
 		}
@@ -676,21 +676,21 @@ func readAudioTagsCtx(ctx context.Context, filePath string, needDuration bool) (
 	}
 
 	// Parse stream-level info
-	for i := range result.Streams {
-		if result.Streams[i].CodecType != "audio" {
+	for streamIndex := range result.Streams {
+		if result.Streams[streamIndex].CodecType != "audio" {
 			continue
 		}
 
-		info.Format = result.Streams[i].CodecName
+		info.Format = result.Streams[streamIndex].CodecName
 
-		if result.Streams[i].SampleRate != "" {
-			info.SampleRate, _ = strconv.Atoi(result.Streams[i].SampleRate)
+		if result.Streams[streamIndex].SampleRate != "" {
+			info.SampleRate, _ = strconv.Atoi(result.Streams[streamIndex].SampleRate)
 		}
 
-		info.Channels = result.Streams[i].Channels
+		info.Channels = result.Streams[streamIndex].Channels
 
 		// Stream tags can override format tags
-		parseFFProbeTags(info, result.Streams[i].Tags)
+		parseFFProbeTags(info, result.Streams[streamIndex].Tags)
 
 		break
 	}
@@ -745,15 +745,15 @@ func parseFFProbeTags(info *TrackInfo, tagMap map[string]string) {
 
 	// Helper to get tag with multiple possible keys
 	getTag := func(keys ...string) string {
-		for i := range keys {
+		for keyIndex := range keys {
 			// Try exact match
-			if val, ok := tagMap[keys[i]]; ok && val != "" {
+			if val, ok := tagMap[keys[keyIndex]]; ok && val != "" {
 				return val
 			}
 
 			// Try case-insensitive
-			for k, v := range tagMap {
-				if strings.EqualFold(k, keys[i]) && v != "" {
+			for tagMapKey, v := range tagMap {
+				if strings.EqualFold(tagMapKey, keys[keyIndex]) && v != "" {
 					return v
 				}
 			}
@@ -927,12 +927,12 @@ func ffprobeChapters(ctx context.Context, filePath string) ([]tags.Chapter, erro
 	}
 
 	chapters := make([]tags.Chapter, len(res.Chapters))
-	for i := range res.Chapters {
-		start, _ := strconv.ParseFloat(res.Chapters[i].StartTime, 64)
-		end, _ := strconv.ParseFloat(res.Chapters[i].EndTime, 64)
+	for chapterIndex := range res.Chapters {
+		start, _ := strconv.ParseFloat(res.Chapters[chapterIndex].StartTime, 64)
+		end, _ := strconv.ParseFloat(res.Chapters[chapterIndex].EndTime, 64)
 
-		chapters[i] = tags.Chapter{
-			Title:     res.Chapters[i].Tags["title"],
+		chapters[chapterIndex] = tags.Chapter{
+			Title:     res.Chapters[chapterIndex].Tags["title"],
 			StartMS:   int64(math.Round(start * 1000)),
 			RuntimeMS: int64(math.Round((end - start) * 1000)),
 		}
@@ -951,10 +951,10 @@ func IsLosslessFormat(format string) bool {
 func CollectTracksFromFiles(files []string) []TrackInfo {
 	tracks := make([]TrackInfo, 0, len(files))
 
-	for i := range files {
-		track := ParseAudioFilename(files[i])
+	for fileIndex := range files {
+		track := ParseAudioFilename(files[fileIndex])
 
-		track.Filepath = files[i]
+		track.Filepath = files[fileIndex]
 		tracks = append(tracks, *track)
 	}
 
@@ -1038,8 +1038,8 @@ func NormalizeDiscTrackNumbers(tracks []TrackInfo) {
 
 	// Check if tags already provide multiple distinct disc numbers
 	discSet := make(map[int]bool)
-	for i := range tracks {
-		discSet[tracks[i].DiscNumber] = true
+	for trackIndex := range tracks {
+		discSet[tracks[trackIndex].DiscNumber] = true
 	}
 
 	if len(discSet) > 1 {
@@ -1060,14 +1060,14 @@ func NormalizeDiscTrackNumbers(tracks []TrackInfo) {
 func normalizeFromTrackNumbers(tracks []TrackInfo) bool {
 	encodedDiscs := make(map[int]int)
 
-	for i := range tracks {
-		if tracks[i].TrackNumber < 100 || tracks[i].TrackNumber >= 1000 {
+	for trackIndex := range tracks {
+		if tracks[trackIndex].TrackNumber < 100 || tracks[trackIndex].TrackNumber >= 1000 {
 			return false
 		}
 
-		disc := tracks[i].TrackNumber / 100
+		disc := tracks[trackIndex].TrackNumber / 100
 
-		track := tracks[i].TrackNumber % 100
+		track := tracks[trackIndex].TrackNumber % 100
 		if track == 0 || track > 99 {
 			return false
 		}
@@ -1079,17 +1079,17 @@ func normalizeFromTrackNumbers(tracks []TrackInfo) bool {
 		return false
 	}
 
-	for i := range encodedDiscs {
-		if encodedDiscs[i] < 2 {
+	for encodedDiscKey := range encodedDiscs {
+		if encodedDiscs[encodedDiscKey] < 2 {
 			return false
 		}
 	}
 
-	for i := range tracks {
-		origTrack := tracks[i].TrackNumber
+	for trackIndex2 := range tracks {
+		origTrack := tracks[trackIndex2].TrackNumber
 
-		tracks[i].DiscNumber = origTrack / 100
-		tracks[i].TrackNumber = origTrack % 100
+		tracks[trackIndex2].DiscNumber = origTrack / 100
+		tracks[trackIndex2].TrackNumber = origTrack % 100
 	}
 
 	logger.Logtype("info", 1).
@@ -1110,7 +1110,9 @@ func normalizeFromFilenames(tracks []TrackInfo) {
 	parsed := make([]filenameDisc, len(tracks))
 	encodedDiscs := make(map[int]int)
 
-	for i, t := range tracks {
+	for trackIndex := range tracks {
+		t := &tracks[trackIndex]
+
 		base := filepath.Base(t.Filepath)
 
 		// Extract leading number from filename
@@ -1135,7 +1137,7 @@ func normalizeFromFilenames(tracks []TrackInfo) {
 			return
 		}
 
-		parsed[i] = filenameDisc{disc: disc, track: track}
+		parsed[trackIndex] = filenameDisc{disc: disc, track: track}
 		encodedDiscs[disc]++
 	}
 
@@ -1143,15 +1145,15 @@ func normalizeFromFilenames(tracks []TrackInfo) {
 		return
 	}
 
-	for i := range encodedDiscs {
-		if encodedDiscs[i] < 2 {
+	for encodedDiscKey := range encodedDiscs {
+		if encodedDiscs[encodedDiscKey] < 2 {
 			return
 		}
 	}
 
-	for i := range tracks {
-		tracks[i].DiscNumber = parsed[i].disc
-		tracks[i].TrackNumber = parsed[i].track
+	for trackIndex2 := range tracks {
+		tracks[trackIndex2].DiscNumber = parsed[trackIndex2].disc
+		tracks[trackIndex2].TrackNumber = parsed[trackIndex2].track
 	}
 
 	logger.Logtype("info", 1).
@@ -1181,8 +1183,8 @@ func SortTracksByDiscAndTrack(tracks []TrackInfo) {
 func CalculateTotalRuntime(tracks []TrackInfo) time.Duration {
 	var total time.Duration
 
-	for i := range tracks {
-		total += tracks[i].Runtime
+	for trackIndex := range tracks {
+		total += tracks[trackIndex].Runtime
 	}
 
 	return total
@@ -1199,8 +1201,8 @@ func ValidateAlbum(album *AlbumInfo, expectedTracks int) (bool, []int) {
 	// Check if we have all tracks 1..expectedTracks
 	trackMap := make(map[int]map[int]bool) // disc -> track -> exists
 
-	for i := range album.Tracks {
-		disc := album.Tracks[i].DiscNumber
+	for trackIndex := range album.Tracks {
+		disc := album.Tracks[trackIndex].DiscNumber
 		if disc == 0 {
 			disc = 1
 		}
@@ -1209,16 +1211,16 @@ func ValidateAlbum(album *AlbumInfo, expectedTracks int) (bool, []int) {
 			trackMap[disc] = make(map[int]bool)
 		}
 
-		trackMap[disc][album.Tracks[i].TrackNumber] = true
+		trackMap[disc][album.Tracks[trackIndex].TrackNumber] = true
 	}
 
 	// Single disc album
 	if album.DiscCount <= 1 {
 		var missing []int
 
-		for i := 1; i <= expectedTracks; i++ {
-			if !trackMap[1][i] {
-				missing = append(missing, i)
+		for expectedTrackIndex := 1; expectedTrackIndex <= expectedTracks; expectedTrackIndex++ {
+			if !trackMap[1][expectedTrackIndex] {
+				missing = append(missing, expectedTrackIndex)
 			}
 		}
 
@@ -1241,13 +1243,13 @@ func validateTrackSequence(album *AlbumInfo) (bool, []int) {
 
 	// Group by disc
 	discTracks := make(map[int][]int)
-	for i := range album.Tracks {
-		disc := album.Tracks[i].DiscNumber
+	for trackIndex := range album.Tracks {
+		disc := album.Tracks[trackIndex].DiscNumber
 		if disc == 0 {
 			disc = 1
 		}
 
-		discTracks[disc] = append(discTracks[disc], album.Tracks[i].TrackNumber)
+		discTracks[disc] = append(discTracks[disc], album.Tracks[trackIndex].TrackNumber)
 	}
 
 	var allMissing []int
@@ -1265,30 +1267,30 @@ func validateTrackSequence(album *AlbumInfo) (bool, []int) {
 		minTrack := tracks[0]
 		if minTrack > 1 {
 			// Missing tracks at the start
-			for i := 1; i < minTrack; i++ {
-				allMissing = append(allMissing, disc*100+i) // Encode disc in track number
+			for minTrackIndex := 1; minTrackIndex < minTrack; minTrackIndex++ {
+				allMissing = append(allMissing, disc*100+minTrackIndex) // Encode disc in track number
 			}
 		}
 
 		// Check for duplicates and gaps
-		for i := 1; i < len(tracks); i++ {
-			if tracks[i] == tracks[i-1] {
+		for trackIndex2 := 1; trackIndex2 < len(tracks); trackIndex2++ {
+			if tracks[trackIndex2] == tracks[trackIndex2-1] {
 				// Duplicate track numbers within the same disc means
 				// disc/track tags are unreliable (e.g., multi-disc audiobook
 				// with all tracks tagged as disc 1)
-				allMissing = append(allMissing, disc*100+tracks[i])
+				allMissing = append(allMissing, disc*100+tracks[trackIndex2])
 				continue
 			}
 
-			expected := tracks[i-1] + 1
+			expected := tracks[trackIndex2-1] + 1
 
-			actual := tracks[i]
+			actual := tracks[trackIndex2]
 			if actual <= expected {
 				continue
 			}
 
-			for j := expected; j < actual; j++ {
-				allMissing = append(allMissing, disc*100+j)
+			for actualIndex := expected; actualIndex < actual; actualIndex++ {
+				allMissing = append(allMissing, disc*100+actualIndex)
 			}
 		}
 	}

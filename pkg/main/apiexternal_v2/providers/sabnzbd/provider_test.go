@@ -90,7 +90,9 @@ func TestQueuePriorityNumberOrString(t *testing.T) {
 	}
 
 	want := map[string]int{"a": 1, "b": -1, "c": 0}
-	for _, it := range list.Torrents {
+	its := list.Torrents
+	for itIndex := range its {
+		it := its[itIndex]
 		if it.Priority != want[it.Hash] {
 			t.Errorf("%s: priority %d, want %d", it.Hash, it.Priority, want[it.Hash])
 		}
@@ -117,13 +119,15 @@ func TestSabCategoryDir(t *testing.T) {
 		{Name: "music"},
 	}
 
-	for _, tc := range []struct{ category, want string }{
+	tcs := []struct{ category, want string }{
 		{"Movies", "/data/complete/Movies"}, // relative: below the completed folder
 		{"tv", "/mnt/tv"},                   // absolute
 		{"music", "/data/complete"},         // no folder of its own
 		{"unknown", "/data/complete"},
 		{"", "/data/complete"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := sabCategoryDir("/data/complete/", tc.category, cats); got != tc.want {
 			t.Errorf("%q: got %q, want %q", tc.category, got, tc.want)
 		}

@@ -54,8 +54,8 @@ func NewParserWithConfig(cfg ParserConfig) *Parser {
 
 	// Build audiobook extensions map for quick lookup
 	p.audiobookExtensions = make(map[string]bool)
-	for i := range AudiobookExtensions {
-		p.audiobookExtensions[AudiobookExtensions[i]] = true
+	for audiobookExtensionIndex := range AudiobookExtensions {
+		p.audiobookExtensions[AudiobookExtensions[audiobookExtensionIndex]] = true
 	}
 
 	return p
@@ -367,8 +367,8 @@ func (*Parser) isAudiobookFile(filename, ext string) bool {
 		return true
 	}
 
-	for i := range audiobookIndicators {
-		if logger.ContainsI(filename, audiobookIndicators[i]) {
+	for audiobookIndicatorIndex := range audiobookIndicators {
+		if logger.ContainsI(filename, audiobookIndicators[audiobookIndicatorIndex]) {
 			return true
 		}
 	}
@@ -414,12 +414,12 @@ func (p *Parser) DetectMediaTypeFromDirectory(dirPath string) MediaType {
 		audiobookish bool
 	)
 
-	for i := range entries {
-		if entries[i].IsDir() {
+	for entryIndex := range entries {
+		if entries[entryIndex].IsDir() {
 			continue
 		}
 
-		ext := logger.FileExt(entries[i].Name())
+		ext := logger.FileExt(entries[entryIndex].Name())
 
 		switch {
 		case IsVideoExtension(ext):
@@ -432,7 +432,7 @@ func (p *Parser) DetectMediaTypeFromDirectory(dirPath string) MediaType {
 			hasAudio = true
 			audioCount++
 
-			if p.isAudiobookFile(entries[i].Name(), ext) {
+			if p.isAudiobookFile(entries[entryIndex].Name(), ext) {
 				audiobookish = true
 			}
 		}
@@ -489,8 +489,8 @@ func Gettypeids(inval string, qualitytype []database.Qualities) uint {
 		disableParserStringMatch = general.DisableParserStringMatch
 	}
 
-	for idx := range qualitytype {
-		qual := &qualitytype[idx]
+	for qualitytypeIndex := range qualitytype {
+		qual := &qualitytype[qualitytypeIndex]
 		if qual.Strings != "" && !disableParserStringMatch &&
 			logger.SlicesContainsI(qual.StringsLowerSplitted, inval) {
 			if qual.ID != 0 {

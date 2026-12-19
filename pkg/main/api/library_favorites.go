@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -20,7 +21,7 @@ const favoritesName = "Favorites"
 
 // favoritesID is the account's favorites playlist (0 without one; create
 // makes it).
-func favoritesID(user string, create bool) uint {
+func favoritesID(user *string, create bool) uint {
 	id := database.Getdatarow[uint](
 		false,
 		"SELECT id FROM playlists WHERE username = ? AND name = ?",
@@ -31,7 +32,7 @@ func favoritesID(user string, create bool) uint {
 		return id
 	}
 
-	p := database.Playlist{Username: user, Name: favoritesName}
+	p := database.Playlist{Username: *user, Name: favoritesName}
 	if err := database.SavePlaylist(&p); err != nil {
 		return 0
 	}
@@ -51,10 +52,10 @@ func favoriteColumn(kind string) string {
 // favoriteCond is the SQL condition "idExpr is a favorite of the account"
 // for items of a playlist kind, with its arguments.
 func favoriteCond(user, kind, idExpr string) (string, []any) {
-	return "EXISTS (SELECT 1 FROM playlist_items fi INNER JOIN playlists fp ON fp.id = fi.playlist_id WHERE fp.username = ? " +
-		"AND fp.name = ? AND fi.kind = ? AND fi." + favoriteColumn(
+	return logger.JoinStrings("EXISTS (SELECT 1 FROM playlist_items fi INNER JOIN playlists fp ON fp.id = fi.playlist_id WHERE fp.username = ? "+
+		"AND fp.name = ? AND fi.kind = ? AND fi.", favoriteColumn(
 		kind,
-	) + " = " + idExpr + ")", []any{
+	), " = ", idExpr, ")"), []any{
 		user,
 		favoritesName,
 		kind,
@@ -65,12 +66,14 @@ func favoriteCond(user, kind, idExpr string) (string, []any) {
 func favoriteSet(user string) map[string]map[uint]bool {
 	out := make(map[string]map[uint]bool)
 
-	id := favoritesID(user, false)
+	id := favoritesID(new(user), false)
 	if id == 0 {
 		return out
 	}
 
-	for _, it := range database.GetPlaylistItems(&id) {
+	its := database.GetPlaylistItems(&id)
+	for itIndex := range its {
+		it := its[itIndex]
 		n := it.EntryID
 		if favoriteColumn(it.Kind) == "item_id" {
 			n = it.ItemID
@@ -89,24 +92,28 @@ func favoriteSet(user string) map[string]map[uint]bool {
 // setFavorite adds an item to the account's favorites or takes it out.
 // entry is the list entry (series of an episode, album of a track), item
 // the episode or track ID.
-func setFavorite(acc *userAccess, kind string, entry, item uint, on bool) error {
+func setFavorite(acc *userAccess, kind *string, entry, item uint, on bool) error {
 	user := accName(acc)
 
 	if !on {
-		id := favoritesID(user, false)
+		id := favoritesID(&user, false)
 		if id == 0 {
 			return nil
 		}
 
 		n := entry
-		if favoriteColumn(kind) == "item_id" {
+		if favoriteColumn(*kind) == "item_id" {
 			n = item
 		}
 
 		return database.ExecNErr(
-			"DELETE FROM playlist_items WHERE playlist_id = ? AND kind = ? AND "+favoriteColumn(
-				kind,
-			)+" = ?",
+			logger.JoinStrings(
+				"DELETE FROM playlist_items WHERE playlist_id = ? AND kind = ? AND ",
+				favoriteColumn(
+					*kind,
+				),
+				" = ?",
+			),
 			&id,
 			kind,
 			&n,
@@ -115,18 +122,18 @@ func setFavorite(acc *userAccess, kind string, entry, item uint, on bool) error 
 
 	items := playlistItemsFor(
 		acc,
-		[]database.PlaylistItem{{Kind: kind, EntryID: entry, ItemID: item}},
+		[]database.PlaylistItem{{Kind: *kind, EntryID: entry, ItemID: item}},
 	)
 	if len(items) == 0 {
 		return database.ErrPlaylistMissing
 	}
 
-	id := favoritesID(user, true)
+	id := favoritesID(&user, true)
 	if id == 0 {
 		return database.ErrPlaylistMissing
 	}
 
-	_, err := database.AddPlaylistItems(user, &id, items)
+	_, err := database.AddPlaylistItems(&user, &id, items)
 
 	return err
 }
@@ -144,7 +151,7 @@ func HandleLibraryFavorite(c *gin.Context) {
 		return
 	}
 
-	if err := setFavorite(accessOf(c), kind, uint(entry), uint(item), on); err != nil {
+	if err := setFavorite(accessOf(c), &kind, uint(entry), uint(item), on); err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("entry not found")})
 
 		return
@@ -162,7 +169,7 @@ func isFavorite(user, kind string, entry, item uint) bool {
 		n = item
 	}
 
-	return database.Getdatarow[bool](false, "SELECT "+cond, append(args, n)...)
+	return database.Getdatarow[bool](false, logger.JoinStrings("SELECT ", cond), append(args, n)...)
 }
 
 // libFavoriteButton is the heart that makes an item a favorite or not
@@ -178,12 +185,12 @@ func libFavoriteButton(kind string, entry, item uint, on, small bool) gomponents
 	}
 
 	if small {
-		class += " py-0 me-1"
+		class = logger.JoinStrings(class, " py-0 me-1")
 	}
 
 	return html.Button(
 		html.Type("button"),
-		html.Class(class+" lib-fav"),
+		html.Class(logger.JoinStrings(class, " lib-fav")),
 		html.Title(title),
 		gomponents.Attr("aria-label", title),
 		html.Data("kind", kind),

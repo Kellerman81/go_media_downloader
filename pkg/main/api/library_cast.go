@@ -24,7 +24,7 @@ func libCastChip(g *libGroup, q libQuery) gomponents.Node {
 		html.Class("mb-2 d-flex align-items-center gap-2"),
 		gomponents.If(
 			person > 0,
-			libRateButton("person", person, database.RatingOf(q.User, "person", person), false, ""),
+			libRateButton("person", person, database.RatingOf(&q.User, new("person"), &person), false, ""),
 		),
 		html.Span(
 			html.Class("badge bg-primary fs-6 fw-normal"),

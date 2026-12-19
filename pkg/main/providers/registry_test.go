@@ -138,7 +138,8 @@ func TestMetadataProviderRegistry(t *testing.T) {
 	SetAudible("uk", nil)
 
 	if GetOMDB() != om || GetTMDB() != tm || GetTrakt() != tr || GetTVDB() != tv || GetTVMaze() != mz ||
-		GetAudnex() != an || GetOpenLibrary() != ol || GetGoodreads() != gr ||
+		GetAudnex() != an || GetOpenLibrary() != ol ||
+		GetGoodreads() != gr ||
 		GetMusicBrainz() != mb ||
 		GetAcoustID() != ac ||
 		GetLastFM() != lf ||
@@ -151,10 +152,12 @@ func TestMetadataProviderRegistry(t *testing.T) {
 	}
 
 	all := GetAllMetadataProviders()
-	for _, key := range []string{
+	keys := []string{
 		"omdb", "tmdb", "trakt", "tvdb", "tvmaze", "audnex", "openlibrary", "goodreads", "musicbrainz",
 		"acoustid", "lastfm", "discogs", "deezer", "theaudiodb", "itunes", "audible_de",
-	} {
+	}
+	for keyIndex := range keys {
+		key := keys[keyIndex]
 		if all[key] == nil {
 			t.Errorf("GetAllMetadataProviders is missing %q", key)
 		}

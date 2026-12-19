@@ -261,31 +261,31 @@ func refreshmovies(
 
 	var err error
 
-	for idx := range arr {
+	for elementIndex := range arr {
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err
 		}
 
 		logger.Logtype("info", 1).
-			Str(logger.StrImdb, arr[idx]).
+			Str(logger.StrImdb, arr[elementIndex]).
 			Msg("Refresh Movie")
 
 		// The scheduled refresh pulls a global movie list but runs per config,
 		// so a movie may belong to a different movie config's list. Skip those
 		// here — their own config's refresh run handles them — instead of
 		// passing listid -1 down and failing with "listid not set".
-		listid := getrefreshlistid(&arr[idx], cfgp)
+		listid := getrefreshlistid(&arr[elementIndex], cfgp)
 		if listid == -1 {
 			logger.Logtype("debug", 1).
-				Str(logger.StrImdb, arr[idx]).
+				Str(logger.StrImdb, arr[elementIndex]).
 				Msg("Skipped refresh: movie not in this config's lists")
 
 			continue
 		}
 
 		errsub := importfeed.JobImportMoviesByList(
-			ctx, arr[idx],
-			idx,
+			ctx, arr[elementIndex],
+			elementIndex,
 			cfgp,
 			listid,
 			false,

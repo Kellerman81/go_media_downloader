@@ -19,7 +19,7 @@ func renderDownloaderForm(
 ) gomponents.Node {
 	comments := logger.GetFieldComments(configv)
 	displayNames := logger.GetFieldDisplayNames(configv)
-	group := "downloader_" + strconv.Itoa(idx)
+	group := logger.JoinStrings("downloader_", strconv.Itoa(idx))
 
 	return renderOptimizedArrayItemForm("downloader", configv.Name, "Downloader", configv,
 		renderDownloaderConfigSections(configv, group, comments, displayNames, csrfToken))
@@ -45,14 +45,14 @@ func renderDownloaderConfigSections(
 ) gomponents.Node {
 	// Sanitize name for use in HTML ID (replace spaces and special characters)
 	sanitizedName := strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")
-	accordionId := "downloaderConfigAccordion-" + sanitizedName
+	accordionId := logger.JoinStrings("downloaderConfigAccordion-", sanitizedName)
 
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
 
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", "basic-downloader-"+configv.Name, true,
+		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-downloader-", configv.Name), true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{
@@ -85,11 +85,11 @@ func renderDownloaderConfigSections(
 		// Connection Settings
 		renderConfigGroupWithParent(
 			"Connection Settings",
-			"connection-downloader-"+strings.ReplaceAll(
+			logger.JoinStrings("connection-downloader-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{Name: "Hostname", Type: "text", Value: configv.Hostname, Options: nil},
@@ -106,11 +106,11 @@ func renderDownloaderConfigSections(
 		// Download Settings
 		renderConfigGroupWithParent(
 			"Download Settings",
-			"download-downloader-"+strings.ReplaceAll(
+			logger.JoinStrings("download-downloader-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{Name: "AddPaused", Type: "checkbox", Value: configv.AddPaused, Options: nil},
@@ -127,11 +127,11 @@ func renderDownloaderConfigSections(
 		// Deluge-Specific Settings
 		renderConfigGroupWithParent(
 			"Deluge Settings",
-			"deluge-downloader-"+strings.ReplaceAll(
+			logger.JoinStrings("deluge-downloader-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -168,19 +168,26 @@ func renderOptimizedArrayItemForm(
 	}
 
 	var roles gomponents.Node
+
 	if itemType == "paths" {
 		roles = pathRoleBadges(name)
 	}
 
 	// Sanitize name for use in HTML ID (replace spaces and special characters)
 	sanitizedName := strings.ReplaceAll(strings.ReplaceAll(name, " ", "-"), "_", "-")
-	collapseId := itemType + "_" + sanitizedName + "_collapse"
+	collapseId := logger.JoinStrings(itemType, "_", sanitizedName, "_collapse")
 
 	return html.Div(
 		html.Class(ClassArrayItem),
 		listTypes,
-		renderConfigEntryHeader(collapseId, "fas fa-folder", displayName+" "+name,
-			gomponents.Group([]gomponents.Node{templateUsesBadge(templateUseKinds[itemType], name), roles})),
+		renderConfigEntryHeader(
+			collapseId,
+			"fas fa-folder",
+			logger.JoinStrings(displayName, " ", name),
+			gomponents.Group(
+				[]gomponents.Node{configStateBadge(cfg), templateUsesBadge(templateUseKinds[itemType], name), roles},
+			),
+		),
 		html.Div(
 			html.ID(collapseId),
 			html.Class("collapse"),

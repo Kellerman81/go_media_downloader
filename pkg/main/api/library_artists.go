@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -19,7 +20,7 @@ import (
 func renderLibraryArtists(g *libGroup, q libQuery) gomponents.Node {
 	cond, args := "", make([]any, 0)
 	if q.Search != "" {
-		cond, args = " AND x.name LIKE ?", []any{"%" + q.Search + "%"}
+		cond, args = " AND x.name LIKE ?", []any{logger.JoinStrings("%", q.Search, "%")}
 	}
 
 	start, limit := 0, q.Size
@@ -43,33 +44,33 @@ func renderLibraryArtists(g *libGroup, q libQuery) gomponents.Node {
 
 	cards := make([]gomponents.Node, 0, len(rows))
 
-	for i := range rows {
-		id := strconv.FormatUint(rows[i].ID, 10)
+	for rowIndex := range rows {
+		id := strconv.FormatUint(rows[rowIndex].ID, 10)
 
 		cards = append(cards, html.Div(
 			html.Class("lib-card"),
-			html.Title(items[i].Name),
+			html.Title(items[rowIndex].Name),
 			html.Data("lib-set", "artist"),
 			html.Data("lib-set-id", id),
-			html.Data("lib-title", items[i].Name),
+			html.Data("lib-title", items[rowIndex].Name),
 			gomponents.Attr(
 				"onclick",
-				"libShowArtist("+jsString(id)+")",
+				logger.JoinStrings("libShowArtist(", jsString(id), ")"),
 			),
 			html.Style("cursor:pointer"),
 			html.Div(
 				html.Class("lib-cover"),
 				html.Img(
-					html.Src("/library/artist-image/"+id),
+					html.Src(logger.JoinStrings("/library/artist-image/", id)),
 					html.Alt(""),
 					gomponents.Attr("loading", "lazy"),
 				),
 				libMoreButton(),
 			),
-			html.Div(html.Class("lib-title text-truncate"), gomponents.Text(items[i].Name)),
+			html.Div(html.Class("lib-title text-truncate"), gomponents.Text(items[rowIndex].Name)),
 			html.Div(
 				html.Class("lib-sub text-truncate"),
-				gomponents.Text(tf("%d albums", rows[i].Children)),
+				gomponents.Text(tf("%d albums", rows[rowIndex].Children)),
 			),
 		))
 	}
@@ -106,7 +107,7 @@ func libArtistChip(g *libGroup, q libQuery) gomponents.Node {
 		libRateButton(
 			"artist",
 			uint(artist),
-			database.RatingOf(q.User, "artist", uint(artist)),
+			database.RatingOf(&q.User, new("artist"), new(uint(artist))),
 			false,
 			"",
 		),
@@ -151,7 +152,7 @@ func HandleLibraryArtistImage(c *gin.Context) {
 		return
 	}
 
-	path, err := jfImageFile(jfArtist, id, "primary")
+	path, err := jfImageFile(jfArtist, &id, "primary")
 	if err != nil || id == 0 {
 		// An album of the artist the account may see.
 		albums, _ := jfRows(
@@ -165,7 +166,7 @@ func HandleLibraryArtistImage(c *gin.Context) {
 			},
 		)
 		if len(albums) > 0 {
-			path, err = libraryCoverFile("album", albums[0].DbID)
+			path, err = libraryCoverFile("album", &albums[0].DbID)
 		}
 	}
 

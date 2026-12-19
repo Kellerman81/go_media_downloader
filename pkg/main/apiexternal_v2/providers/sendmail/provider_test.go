@@ -16,13 +16,14 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 func TestSplitRecipients(t *testing.T) {
 	got := splitRecipients([]string{" a@x.org , ,b@x.org", "c@x.org\r\n", ""})
 	want := []string{"a@x.org", "b@x.org", "c@x.org"}
 
-	if strings.Join(got, "|") != strings.Join(want, "|") {
+	if logger.JoinStringsSep(got, "|") != logger.JoinStringsSep(want, "|") {
 		t.Errorf("splitRecipients = %q, want %q", got, want)
 	}
 }
@@ -40,7 +41,7 @@ func TestBuildMessageHeaders(t *testing.T) {
 		),
 	)
 
-	for _, want := range []string{
+	wants := []string{
 		"Subject: =?utf-8?q?Gr=C3=BC=C3=9Fe?=\r\n",
 		"Date: Thu, 01 Jan 1970 00:00:00 +0000\r\n",
 		"MIME-Version: 1.0\r\n",
@@ -48,7 +49,9 @@ func TestBuildMessageHeaders(t *testing.T) {
 		"Content-Transfer-Encoding: quoted-printable\r\n",
 		"@example.org>\r\n",
 		"line1\r\nline2",
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(msg, want) {
 			t.Errorf("message missing %q:\n%s", want, msg)
 		}
@@ -143,7 +146,7 @@ func TestSendWithoutCredentialsSkipsAuth(t *testing.T) {
 		t.Fatalf("SendNotification: %v", err)
 	}
 
-	got := strings.Join(<-cmds, " ")
+	got := logger.JoinStringsSep(<-cmds, " ")
 	if got != "EHLO MAIL RCPT RCPT DATA QUIT" {
 		t.Errorf("commands = %q", got)
 	}

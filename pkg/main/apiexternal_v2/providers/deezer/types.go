@@ -115,6 +115,18 @@ type deezerTracksList struct {
 	Next  string        `json:"next"`
 }
 
+// deezerTrackSearch is a /search (tracks) answer.
+type deezerTrackSearch struct {
+	Error *deezerError `json:"error"`
+	Data  []struct {
+		deezerTrack
+		Album struct {
+			Title    string `json:"title"`
+			CoverBig string `json:"cover_big"`
+		} `json:"album"`
+	} `json:"data"`
+}
+
 type deezerTrack struct {
 	ID                    int          `json:"id"`
 	Readable              bool         `json:"readable"`
@@ -142,28 +154,28 @@ type deezerTrack struct {
 
 func convertSearchToReleases(results []deezerAlbumResult) []apiexternal_v2.ReleaseSearchResult {
 	out := make([]apiexternal_v2.ReleaseSearchResult, 0, len(results))
-	for i := range results {
+	for resultIndex := range results {
 		rel := apiexternal_v2.ReleaseSearchResult{
-			ID:           strconv.Itoa(results[i].ID),
-			Title:        results[i].Title,
-			TrackCount:   results[i].NbTracks,
-			CoverURL:     results[i].CoverXL,
-			DeezerID:     results[i].ID,
+			ID:           strconv.Itoa(results[resultIndex].ID),
+			Title:        results[resultIndex].Title,
+			TrackCount:   results[resultIndex].NbTracks,
+			CoverURL:     results[resultIndex].CoverXL,
+			DeezerID:     results[resultIndex].ID,
 			ProviderType: apiexternal_v2.ProviderDeezer,
 		}
 		if rel.CoverURL == "" {
-			rel.CoverURL = results[i].CoverBig
+			rel.CoverURL = results[resultIndex].CoverBig
 		}
 
-		if results[i].Artist.Name != "" {
+		if results[resultIndex].Artist.Name != "" {
 			rel.Artists = []apiexternal_v2.ArtistRef{{
-				Name: results[i].Artist.Name,
-				ID:   strconv.Itoa(results[i].Artist.ID),
+				Name: results[resultIndex].Artist.Name,
+				ID:   strconv.Itoa(results[resultIndex].Artist.ID),
 			}}
 		}
 
-		if results[i].ReleaseDate != "" {
-			if year, _, ok := parseYear(results[i].ReleaseDate); ok {
+		if results[resultIndex].ReleaseDate != "" {
+			if year, _, ok := parseYear(results[resultIndex].ReleaseDate); ok {
 				rel.ReleaseYear = year
 			}
 		}
@@ -201,15 +213,17 @@ func convertAlbumToDetails(album *deezerAlbumDetail) *apiexternal_v2.ReleaseDeta
 		}}
 	}
 
-	for i := range album.Genres.Data {
-		details.Genres = append(details.Genres, album.Genres.Data[i].Name)
+	for dataIndex := range album.Genres.Data {
+		details.Genres = append(details.Genres, album.Genres.Data[dataIndex].Name)
 	}
 
 	tracks := make([]apiexternal_v2.Track, 0, len(album.Tracks.Data))
-	for i, t := range album.Tracks.Data {
+	for dataIndex2 := range album.Tracks.Data {
+		t := &album.Tracks.Data[dataIndex2]
+
 		tn := t.TrackPosition
 		if tn == 0 {
-			tn = i + 1
+			tn = dataIndex2 + 1
 		}
 
 		dn := t.DiskNumber
@@ -219,7 +233,7 @@ func convertAlbumToDetails(album *deezerAlbumDetail) *apiexternal_v2.ReleaseDeta
 
 		tracks = append(tracks, apiexternal_v2.Track{
 			Title:       t.Title,
-			Position:    i + 1,
+			Position:    dataIndex2 + 1,
 			TrackNumber: tn,
 			DiscNumber:  dn,
 			Duration:    time.Duration(t.Duration) * time.Second,

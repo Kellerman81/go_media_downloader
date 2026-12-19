@@ -12,7 +12,9 @@ import (
 // parseAudnexDate parses Audnex release dates, which are ISO timestamps
 // ("2021-01-26T00:00:00.000Z"), falling back to a plain date.
 func parseAudnexDate(s string) (time.Time, bool) {
-	for _, layout := range [...]string{time.RFC3339Nano, time.RFC3339, "2006-01-02"} {
+	layouts := [...]string{time.RFC3339Nano, time.RFC3339, "2006-01-02"}
+	for layoutIndex := range layouts {
+		layout := layouts[layoutIndex]
 		if t, err := time.Parse(layout, s); err == nil {
 			return t, true
 		}
@@ -216,10 +218,10 @@ func convertBookToDetails(book *audnexBookResponse) *apiexternal_v2.AudiobookDet
 		authors := make([]string, 0, len(book.Authors))
 
 		authorIDs := make([]string, 0, len(book.Authors))
-		for i := range book.Authors {
-			authors = append(authors, book.Authors[i].Name)
-			if book.Authors[i].ASIN != "" {
-				authorIDs = append(authorIDs, book.Authors[i].ASIN)
+		for authorIndex := range book.Authors {
+			authors = append(authors, book.Authors[authorIndex].Name)
+			if book.Authors[authorIndex].ASIN != "" {
+				authorIDs = append(authorIDs, book.Authors[authorIndex].ASIN)
 			}
 		}
 
@@ -232,10 +234,10 @@ func convertBookToDetails(book *audnexBookResponse) *apiexternal_v2.AudiobookDet
 		narrators := make([]string, 0, len(book.Narrators))
 
 		narratorIDs := make([]string, 0, len(book.Narrators))
-		for i := range book.Narrators {
-			narrators = append(narrators, book.Narrators[i].Name)
-			if book.Narrators[i].ASIN != "" {
-				narratorIDs = append(narratorIDs, book.Narrators[i].ASIN)
+		for narratorIndex := range book.Narrators {
+			narrators = append(narrators, book.Narrators[narratorIndex].Name)
+			if book.Narrators[narratorIndex].ASIN != "" {
+				narratorIDs = append(narratorIDs, book.Narrators[narratorIndex].ASIN)
 			}
 		}
 
@@ -254,8 +256,8 @@ func convertBookToDetails(book *audnexBookResponse) *apiexternal_v2.AudiobookDet
 	// Genres
 	if len(book.Genres) > 0 {
 		genres := make([]string, 0, len(book.Genres))
-		for i := range book.Genres {
-			genres = append(genres, book.Genres[i].Name)
+		for genreIndex := range book.Genres {
+			genres = append(genres, book.Genres[genreIndex].Name)
 		}
 
 		details.Genres = genres
@@ -275,15 +277,15 @@ func convertBookToDetails(book *audnexBookResponse) *apiexternal_v2.AudiobookDet
 func convertChapters(chapters []audnexChapter) []apiexternal_v2.AudiobookChapter {
 	result := make([]apiexternal_v2.AudiobookChapter, 0, len(chapters))
 
-	for i := range chapters {
+	for chapterIndex := range chapters {
 		result = append(result, apiexternal_v2.AudiobookChapter{
-			Number:        i + 1,
-			ChapterNumber: i + 1,
-			Title:         chapters[i].Title,
-			StartOffset:   time.Duration(chapters[i].StartOffsetMs) * time.Millisecond,
-			StartOffsetMs: int64(chapters[i].StartOffsetMs),
-			LengthMs:      int64(chapters[i].LengthMs),
-			Duration:      time.Duration(chapters[i].LengthMs) * time.Millisecond,
+			Number:        chapterIndex + 1,
+			ChapterNumber: chapterIndex + 1,
+			Title:         chapters[chapterIndex].Title,
+			StartOffset:   time.Duration(chapters[chapterIndex].StartOffsetMs) * time.Millisecond,
+			StartOffsetMs: int64(chapters[chapterIndex].StartOffsetMs),
+			LengthMs:      int64(chapters[chapterIndex].LengthMs),
+			Duration:      time.Duration(chapters[chapterIndex].LengthMs) * time.Millisecond,
 		})
 	}
 
@@ -303,49 +305,49 @@ func convertAuthorToDetails(author *audnexAuthorResponse) *apiexternal_v2.Author
 func convertAuthorBooks(books []audnexBookItem) []apiexternal_v2.AudiobookSearchResult {
 	results := make([]apiexternal_v2.AudiobookSearchResult, 0, len(books))
 
-	for i := range books {
+	for bookIndex := range books {
 		result := apiexternal_v2.AudiobookSearchResult{
-			ID:             books[i].ASIN,
-			ASIN:           books[i].ASIN,
-			Title:          books[i].Title,
-			Subtitle:       books[i].Subtitle,
-			CoverURL:       books[i].Image,
-			Duration:       time.Duration(books[i].RuntimeMinutes) * time.Minute,
-			RuntimeMinutes: books[i].RuntimeMinutes,
+			ID:             books[bookIndex].ASIN,
+			ASIN:           books[bookIndex].ASIN,
+			Title:          books[bookIndex].Title,
+			Subtitle:       books[bookIndex].Subtitle,
+			CoverURL:       books[bookIndex].Image,
+			Duration:       time.Duration(books[bookIndex].RuntimeMinutes) * time.Minute,
+			RuntimeMinutes: books[bookIndex].RuntimeMinutes,
 			ProviderType:   apiexternal_v2.ProviderAudnex,
 		}
 
 		// Authors
-		if len(books[i].Authors) > 0 {
-			authors := make([]string, 0, len(books[i].Authors))
-			for j := range books[i].Authors {
-				authors = append(authors, books[i].Authors[j].Name)
+		if len(books[bookIndex].Authors) > 0 {
+			authors := make([]string, 0, len(books[bookIndex].Authors))
+			for authorIndex := range books[bookIndex].Authors {
+				authors = append(authors, books[bookIndex].Authors[authorIndex].Name)
 			}
 
 			result.Authors = authors
 		}
 
 		// Narrators
-		if len(books[i].Narrators) > 0 {
-			narrators := make([]string, 0, len(books[i].Narrators))
-			for j := range books[i].Narrators {
-				narrators = append(narrators, books[i].Narrators[j].Name)
+		if len(books[bookIndex].Narrators) > 0 {
+			narrators := make([]string, 0, len(books[bookIndex].Narrators))
+			for narratorIndex := range books[bookIndex].Narrators {
+				narrators = append(narrators, books[bookIndex].Narrators[narratorIndex].Name)
 			}
 
 			result.Narrators = narrators
 		}
 
 		// Series
-		if len(books[i].Series) > 0 {
-			result.Series = books[i].Series[0].Name
-			result.SeriesName = books[i].Series[0].Name
-			result.SeriesASIN = books[i].Series[0].ASIN
-			result.SeriesPosition = books[i].Series[0].Position
+		if len(books[bookIndex].Series) > 0 {
+			result.Series = books[bookIndex].Series[0].Name
+			result.SeriesName = books[bookIndex].Series[0].Name
+			result.SeriesASIN = books[bookIndex].Series[0].ASIN
+			result.SeriesPosition = books[bookIndex].Series[0].Position
 		}
 
 		// Release year
-		if books[i].ReleaseDate != "" {
-			if t, ok := parseAudnexDate(books[i].ReleaseDate); ok {
+		if books[bookIndex].ReleaseDate != "" {
+			if t, ok := parseAudnexDate(books[bookIndex].ReleaseDate); ok {
 				result.ReleaseYear = t.Year()
 			}
 		}

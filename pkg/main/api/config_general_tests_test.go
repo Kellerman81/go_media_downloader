@@ -13,11 +13,13 @@ import (
 // TestGeneralTests: the wizard's service tests are found by their General
 // fields, and the handler tests with the posted (unsaved) value.
 func TestGeneralTests(t *testing.T) {
-	for _, f := range []string{
+	items := []string{
 		"TheMovieDBApiKey", "OmdbAPIKey", "TraktClientID", "PlexServerURL", "PlexToken",
 		"JellyfinToken", "EmbyServerURL", "HeadlessChromeURL", "WhisperURL", "PhotoAIURL", "KaraokeSeparationURL",
 		"IGDBClientSecret", "OpenSubtitlesPassword", "ScreenScraperUser", "TheGamesDBKey", "ThePornDBAPIKey",
-	} {
+	}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if generalTests()[f] == nil {
 			t.Errorf("no test for %s", f)
 		}
@@ -27,7 +29,12 @@ func TestGeneralTests(t *testing.T) {
 		t.Error("addons")
 	}
 
-	if s := renderComponentToString(renderFormGroup("general", nil, nil, "UploadDir", "folderpath", "", nil)); !strings.Contains(s, `gmdPathBrowse(&#34;general_UploadDir&#34;)`) {
+	if s := renderComponentToString(
+		renderFormGroup("general", nil, nil, "UploadDir", "folderpath", "", nil),
+	); !strings.Contains(
+		s,
+		`gmdPathBrowse(&#34;general_UploadDir&#34;)`,
+	) {
 		t.Errorf("upload_dir without folder browser: %s", s)
 	}
 

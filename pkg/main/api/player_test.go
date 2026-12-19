@@ -20,6 +20,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -84,10 +85,12 @@ func playerFixtures(t *testing.T) map[string]string {
 		paths[name] = p
 	}
 
-	for _, q := range []string{
+	items := []string{
 		"insert into movie_files (id, location) values (1, '" + paths["h264.mkv"] + "'), (2, '" + paths["mpeg4.avi"] + "')",
 		"insert into album_files (id, location) values (3, '" + paths["song.mp3"] + "'), (4, '" + paths["song.wma"] + "')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -109,8 +112,8 @@ func playerRequest(
 	asAdmin(c)
 	c.Request = httptest.NewRequest(http.MethodGet, "/x?"+query, nil)
 
-	for k, v := range header {
-		c.Request.Header[k] = v
+	for headerKey, v := range header {
+		c.Request.Header[headerKey] = v
 	}
 
 	c.Params = gin.Params{{Key: "kind", Value: kind}, {Key: "id", Value: id}}
@@ -151,9 +154,11 @@ func TestPlayer(t *testing.T) {
 		return out
 	}
 
-	for _, tc := range []struct{ kind, id, mode string }{
+	tcs := []struct{ kind, id, mode string }{
 		{"movie", "1", "remux"}, {"movie", "2", "transcode"}, {"track", "3", "direct"}, {"track", "4", "transcode"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := info(tc.kind, tc.id); got["mode"] != tc.mode {
 			t.Errorf("%s/%s mode = %v, want %s", tc.kind, tc.id, got["mode"], tc.mode)
 		}
@@ -179,8 +184,8 @@ func TestPlayer(t *testing.T) {
 		t.Errorf("audio qualities = %s", q)
 	}
 
-	_ = database.SetUserSetting(DefaultUsername, settingUpscaleVideo, "1080")
-	_ = database.SetUserSetting(DefaultUsername, settingUpscaleAudio, "1")
+	_ = database.SetUserSetting(new(DefaultUsername), new(settingUpscaleVideo), new("1080"))
+	_ = database.SetUserSetting(new(DefaultUsername), new(settingUpscaleAudio), new("1"))
 
 	if q, _ := json.Marshal(
 		info("movie", "2")["qualities"],
@@ -200,8 +205,8 @@ func TestPlayer(t *testing.T) {
 		t.Errorf("audio qualities above the file = %s", q)
 	}
 
-	_ = database.SetUserSetting(DefaultUsername, settingUpscaleVideo, "")
-	_ = database.SetUserSetting(DefaultUsername, settingUpscaleAudio, "")
+	_ = database.SetUserSetting(new(DefaultUsername), new(settingUpscaleVideo), new(""))
+	_ = database.SetUserSetting(new(DefaultUsername), new(settingUpscaleAudio), new(""))
 
 	// A measured conversion speed is reported with its quality.
 	conversionSpeeds.Store("audio|64", 0.8)
@@ -265,7 +270,9 @@ func TestPlayer(t *testing.T) {
 	}
 
 	// Audio transcode at a bitrate, also of a file the browser could play.
-	for _, id := range []string{"3", "4"} {
+	ids := []string{"3", "4"}
+	for idIndex := range ids {
+		id := ids[idIndex]
 		w = playerRequest(t, HandlePlayerStream, "track", id, "q=64", nil)
 		if v, a, _, _ := probeBytes(
 			t,
@@ -446,7 +453,7 @@ func TestPlayerHWAccel(t *testing.T) {
 		"vaapi",
 		defaultSel,
 	)
-	if err != nil || !usedHW || !strings.Contains(strings.Join(args, " "), "-c:v h264_vaapi") {
+	if err != nil || !usedHW || !strings.Contains(logger.JoinStringsSep(args, " "), "-c:v h264_vaapi") {
 		t.Fatalf("vaapi args: %v %v %v", usedHW, err, args)
 	}
 
@@ -502,10 +509,13 @@ func TestPlayerBook(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	paths := playerFixtures(t)
 
-	for _, q := range []string{
+	items := []string{
+		"insert or ignore into dbaudiobooks (id) values (7)",
 		"insert into audiobook_files (id, location, dbaudiobook_id) values (11, '" + paths["song.mp3"] + "', 7), (12, '" + paths["song.wma"] + "', 7)",
 		"insert into dbaudiobook_chapters (dbaudiobook_id, title, start_time_ms, position) values (7, 'One', 0, 1), (7, 'Two', 4000, 2), (7, 'Beyond', 60000, 3)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -558,7 +568,7 @@ func TestPlayerHLS(t *testing.T) {
 		"/d",
 		defaultSel,
 	)
-	joined := strings.Join(args, " ")
+	joined := logger.JoinStringsSep(args, " ")
 
 	if err != nil || !strings.Contains(joined, "-readrate 2 -readrate_initial_burst 60 -i") ||
 		!strings.Contains(joined, "-force_key_frames") ||
@@ -695,7 +705,7 @@ func TestPlayerKeyframeStart(t *testing.T) {
 
 	if err := database.ExecNErr(
 		"insert into movie_files (id, location) values (6, ?)",
-		src,
+		&src,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -818,7 +828,7 @@ func TestAcquireTranscodeWait(t *testing.T) {
 func TestPlayMetaOf(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN")})
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbartists (id, name) values (901, 'Various Artists')",
 		"insert into dbalbums (id, title) values (901, 'Bravo Hits 22')",
 		"insert into dbalbum_artists (dbalbum_id, dbartist_id, position) values (901, 901, 0)",
@@ -828,7 +838,9 @@ func TestPlayMetaOf(t *testing.T) {
 		"insert into dbseries (id, seriename, firstaired) values (901, 'Terra X', '1982-01-17')",
 		"insert into dbserie_episodes (id, dbserie_id, identifier, title, first_aired, overview) values (901, 901, 'S2018E32', 'Der große Bluff', '2018-11-04', 'About bluffing')",
 		"insert into serie_episode_files (id, location, dbserie_id, dbserie_episode_id) values (901, '/v/e.mkv', 901, 901)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -836,7 +848,7 @@ func TestPlayMetaOf(t *testing.T) {
 
 	tags := map[string]string{"title": "Wannabe", "artist": "Spice Girls", "album": "tag album"}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		kind, id, path string
 		tags           map[string]string
 		want           playMeta
@@ -855,10 +867,12 @@ func TestPlayMetaOf(t *testing.T) {
 			Cover: "/library/cover/series/901", Year: "1982", EpisodeTitle: "Der große Bluff", Aired: "2018-11-04",
 			EpisodeOverview: "About bluffing",
 		}},
-	} {
+	}
+	for tcIndex := range tcs {
+		tc := tcs[tcIndex]
 		if got := playMetaOf(
 			tc.kind,
-			tc.id,
+			&tc.id,
 			tc.path,
 			"",
 			playProbe{Tags: tc.tags},
@@ -868,35 +882,35 @@ func TestPlayMetaOf(t *testing.T) {
 	}
 
 	// In the account's language where there are translations.
-	database.SetTranslation("dbserie", 901, "title", "en", "Terra X Docs", "Terra X")
+	database.SetTranslation(new("dbserie"), new(uint(901)), new("title"), new("en"), new("Terra X Docs"), "Terra X")
 	database.SetTranslation(
-		"dbserie_episode",
-		901,
-		"title",
-		"en",
-		"The Big Bluff",
+		new("dbserie_episode"),
+		new(uint(901)),
+		new("title"),
+		new("en"),
+		new("The Big Bluff"),
 		"Der große Bluff",
 	)
 	database.SetTranslation(
-		"dbserie_episode",
-		901,
-		"overview",
-		"en",
-		"Bluffing explained",
+		new("dbserie_episode"),
+		new(uint(901)),
+		new("overview"),
+		new("en"),
+		new("Bluffing explained"),
 		"About bluffing",
 	)
 	database.SetTranslation(
-		"dbmovie",
-		901,
-		"title",
-		"en",
-		"Monsters and Myths",
+		new("dbmovie"),
+		new(uint(901)),
+		new("title"),
+		new("en"),
+		new("Monsters and Myths"),
 		"Monster und Mythen",
 	)
 
 	if got := playMetaOf(
 		"episode",
-		"901",
+		new(string("901")),
 		"/v/e.mkv",
 		"en",
 		playProbe{},
@@ -908,7 +922,7 @@ func TestPlayMetaOf(t *testing.T) {
 
 	if got := playMetaOf(
 		"movie",
-		"901",
+		new(string("901")),
 		"/v/m.mkv",
 		"en",
 		playProbe{},
@@ -921,18 +935,19 @@ func TestPlayMetaOf(t *testing.T) {
 // TestStreamBufferBlocks: data crossing many pooled blocks comes out
 // unchanged, written and read in odd sizes, with the limit below a block.
 func TestStreamBufferBlocks(t *testing.T) {
-	for _, limit := range []int{1000, streamBlockSize + 7, 3 * streamBlockSize} {
+	limitList := []int{1000, streamBlockSize + 7, 3 * streamBlockSize}
+	for limitIndex := range limitList {
 		want := make([]byte, 5*streamBlockSize+123)
-		for i := range want {
-			want[i] = byte(i * 7)
+		for wantIndex := range want {
+			want[wantIndex] = byte(wantIndex * 7)
 		}
 
-		b := newStreamBuffer(limit)
+		b := newStreamBuffer(limitList[limitIndex])
 
 		go func() {
 			rest := want
-			for i := 0; len(rest) > 0; i++ {
-				n := min(len(rest), 1+(i*977)%70000)
+			for iteration := 0; len(rest) > 0; iteration++ {
+				n := min(len(rest), 1+(iteration*977)%70000)
 				if _, err := b.Write(rest[:n]); err != nil {
 					return
 				}
@@ -958,7 +973,7 @@ func TestStreamBufferBlocks(t *testing.T) {
 		if !bytes.Equal(got, want) {
 			t.Fatalf(
 				"limit %d: got %d bytes, want %d (equal prefix %v)",
-				limit,
+				limitList[limitIndex],
 				len(got),
 				len(want),
 				bytes.HasPrefix(want, got),
@@ -1038,7 +1053,7 @@ func TestPlayerUpscale(t *testing.T) {
 // through a reverse proxy in that network; the internet through the proxy
 // is not, nor a forwarded header from outside.
 func TestPlayerLocal(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		remote, realIP, fwd string
 		want                bool
 	}{
@@ -1048,7 +1063,9 @@ func TestPlayerLocal(t *testing.T) {
 		{"172.17.0.1:5000", "176.198.236.84", "", false},
 		{"172.17.0.1:5000", "", "176.198.236.84", false},
 		{"176.198.236.84:5000", "192.168.1.20", "", false},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		r := httptest.NewRequest(http.MethodGet, "/", nil)
 		r.RemoteAddr = tc.remote
 
@@ -1132,8 +1149,10 @@ func TestTranscoderSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	joined := strings.Join(args, " ")
-	for _, want := range []string{"-readrate 1.5 -readrate_initial_burst 60 ", "-preset slow", "-threads 3", "-crf 21 -maxrate 4000k", "volume=2"} {
+	joined := logger.JoinStringsSep(args, " ")
+	wants := []string{"-readrate 1.5 -readrate_initial_burst 60 ", "-preset slow", "-threads 3", "-crf 21 -maxrate 4000k", "volume=2"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(joined, want) {
 			t.Errorf("args lack %q: %s", want, joined)
 		}
@@ -1177,10 +1196,13 @@ func TestPlayerIntro(t *testing.T) {
 
 	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{Movies: append(en, de...)}})
 
-	for _, q := range []string{
+	items := []string{
+		"insert or ignore into dbmovies (id) values (1), (2)",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 2, 'DE List')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (11, 1, 1, '/m/a.mkv'), (12, 2, 2, '/m/b.mkv')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -1188,7 +1210,7 @@ func TestPlayerIntro(t *testing.T) {
 
 	if cfg := playFileGroup(
 		"movie",
-		11,
+		new(uint(11)),
 	); cfg == nil || cfg.NamePrefix != "movie_EN" ||
 		playIntroFile(cfg, 0) != intro ||
 		len(playIntroPicks(cfg)) != 1 {
@@ -1197,7 +1219,7 @@ func TestPlayerIntro(t *testing.T) {
 
 	if cfg := playFileGroup(
 		"movie",
-		12,
+		new(uint(12)),
 	); cfg == nil || playIntroFile(cfg, 0) != "" ||
 		len(playIntroPicks(cfg)) != 0 {
 		t.Errorf("group without an intro: %+v", cfg)
@@ -1339,22 +1361,61 @@ func TestProbeMediaInvalid(t *testing.T) {
 func TestLosslessAudio(t *testing.T) {
 	track := playKinds["track"]
 
-	args, _, err := ffmpegArgs("/x/a.m4a", track, playProbe{ACodec: "alac", Kbps: 900}, "original", 0, "none", playSel{})
-	if j := strings.Join(args, " "); err != nil || !strings.Contains(j, "-c:a flac -ac 2 -f flac pipe:1") {
+	args, _, err := ffmpegArgs(
+		"/x/a.m4a",
+		track,
+		playProbe{ACodec: "alac", Kbps: 900},
+		"original",
+		0,
+		"none",
+		playSel{},
+	)
+	if j := logger.JoinStringsSep(
+		args,
+		" ",
+	); err != nil ||
+		!strings.Contains(j, "-c:a flac -ac 2 -f flac pipe:1") {
 		t.Errorf("alac original: %v %s", err, j)
 	}
 
-	args, _, _ = ffmpegArgs("/x/a.dsf", track, playProbe{ACodec: "dsd_lsbf"}, "original", 0, "none", playSel{})
-	if j := strings.Join(args, " "); !strings.Contains(j, "-c:a flac -ac 2 -ar 88200 -f flac") {
+	args, _, _ = ffmpegArgs(
+		"/x/a.dsf",
+		track,
+		playProbe{ACodec: "dsd_lsbf"},
+		"original",
+		0,
+		"none",
+		playSel{},
+	)
+	if j := logger.JoinStringsSep(args, " "); !strings.Contains(j, "-c:a flac -ac 2 -ar 88200 -f flac") {
 		t.Errorf("dsd original: %s", j)
 	}
 
-	args, _, _ = ffmpegArgs("/x/a.m4a", track, playProbe{ACodec: "alac", Kbps: 900}, "192", 0, "none", playSel{})
-	if j := strings.Join(args, " "); !strings.Contains(j, "libmp3lame") {
+	args, _, _ = ffmpegArgs(
+		"/x/a.m4a",
+		track,
+		playProbe{ACodec: "alac", Kbps: 900},
+		"192",
+		0,
+		"none",
+		playSel{},
+	)
+	if j := logger.JoinStringsSep(args, " "); !strings.Contains(j, "libmp3lame") {
 		t.Errorf("alac 192: %s", j)
 	}
 
-	if args, _, _ = ffmpegArgs("/x/a.mp3", track, playProbe{ACodec: "mp3"}, "original", 0, "none", playSel{}); slices.Contains(args, "flac") {
+	if args, _, _ = ffmpegArgs(
+		"/x/a.mp3",
+		track,
+		playProbe{ACodec: "mp3"},
+		"original",
+		0,
+		"none",
+		playSel{},
+	); slices.Contains(
+		args,
+		"flac",
+	) {
 		t.Errorf("mp3 as flac: %v", args)
 	}
 
@@ -1364,7 +1425,8 @@ func TestLosslessAudio(t *testing.T) {
 	}
 
 	src := filepath.Join(t.TempDir(), "a.m4a")
-	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=d=1", "-c:a", "alac", src).CombinedOutput(); err != nil {
+	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=d=1", "-c:a", "alac", src).
+		CombinedOutput(); err != nil {
 		t.Skipf("no alac encoder: %s", out)
 	}
 
@@ -1382,8 +1444,9 @@ func TestLosslessAudio(t *testing.T) {
 // gets 480p in the player, not only 360p.
 func TestPlayerQualityMatchesDetection(t *testing.T) {
 	for w := 320; w <= 7680; w += 8 {
-		for _, aspect := range []float64{4.0 / 3, 16.0 / 9, 1.85, 2.0, 2.39, 2.76, 3.56} {
-			h := int(float64(w)/aspect + 0.5)
+		aspectList := []float64{4.0 / 3, 16.0 / 9, 1.85, 2.0, 2.39, 2.76, 3.56}
+		for aspectIndex := range aspectList {
+			h := int(float64(w)/aspectList[aspectIndex] + 0.5)
 			class := database.ResolutionClass(w, h)
 			if class == 0 {
 				continue
@@ -1394,13 +1457,20 @@ func TestPlayerQualityMatchesDetection(t *testing.T) {
 				t.Fatalf("%d×%d: detection %s, class %d", w, h, got, class)
 			}
 
-			if !fitsVideo(videoProfile{Name: m.Parseresolution(), Height: class}, videoClass(playProbe{Width: w, Height: h}), 0) {
+			if !fitsVideo(
+				videoProfile{Name: m.Parseresolution(), Height: class},
+				videoClass(playProbe{Width: w, Height: h}),
+				0,
+			) {
 				t.Errorf("%d×%d is %dp in the library but the player doesn't offer it", w, h, class)
 			}
 		}
 	}
 
-	if c := videoClass(playProbe{Width: 720, Height: 300}); !fitsVideo(videoProfile{Height: 480}, c, 0) || fitsVideo(videoProfile{Height: 720}, c, 0) {
+	if c := videoClass(
+		playProbe{Width: 720, Height: 300},
+	); !fitsVideo(videoProfile{Height: 480}, c, 0) ||
+		fitsVideo(videoProfile{Height: 720}, c, 0) {
 		t.Errorf("720×300: class %d", c)
 	}
 }

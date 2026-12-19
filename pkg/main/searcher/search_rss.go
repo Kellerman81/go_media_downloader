@@ -362,8 +362,8 @@ func pickRSSSeasonSeries(
 	rows = rows[:min(n, len(rows))]
 
 	now := time.Now()
-	for i := range rows {
-		last[rows[i].Num1] = now
+	for rowIndex := range rows {
+		last[rows[rowIndex].Num1] = now
 	}
 
 	return rows
@@ -378,10 +378,9 @@ func rssAiredBefore(cfgp *config.MediaTypeConfig) string {
 		return ""
 	}
 
-	return " and (dbserie_episodes.first_aired < date('now','localtime','" +
-		strconv.Itoa(
-			cfgp.Data[0].CfgPath.MissingScanReleaseDatePre,
-		) + " days') or dbserie_episodes.first_aired is null)"
+	return logger.JoinStrings(" and (dbserie_episodes.first_aired < date('now','localtime','", strconv.Itoa(
+		cfgp.Data[0].CfgPath.MissingScanReleaseDatePre,
+	), " days') or dbserie_episodes.first_aired is null)")
 }
 
 // SearchSeriesRSSSeasons searches the RSS feeds for the seasons with missing
@@ -413,8 +412,16 @@ func SearchSeriesRSSSeasons(ctx context.Context, cfgp *config.MediaTypeConfig) e
 		ctx,
 		cfgp,
 		pickRSSSeasonSeries(cfgp.NamePrefix, rows, rssSeasonsPerRun),
-		"select distinct season from dbserie_episodes where dbserie_id = ? and season != '' and ((Select search_specials from series where id =?)=1 OR ((Select search_specials from series where id =?)=0 and season != '0'))"+aired+" and dbserie_episodes.id in ( Select distinct dbserie_episode_id from serie_episodes where missing=1 and dont_search = 0 and dbserie_id = ? )",
-		"select count(distinct season) from dbserie_episodes where dbserie_id = ? and season != '' and ((Select search_specials from series where id =?)=1 OR ((Select search_specials from series where id =?)=0 and season != '0'))"+aired+" and dbserie_episodes.id in ( Select distinct dbserie_episode_id from serie_episodes where missing=1 and dont_search = 0 and dbserie_id = ? )",
+		logger.JoinStrings(
+			"select distinct season from dbserie_episodes where dbserie_id = ? and season != '' and ((Select search_specials from series where id =?)=1 OR ((Select search_specials from series where id =?)=0 and season != '0'))",
+			aired,
+			" and dbserie_episodes.id in ( Select distinct dbserie_episode_id from serie_episodes where missing=1 and dont_search = 0 and dbserie_id = ? )",
+		),
+		logger.JoinStrings(
+			"select count(distinct season) from dbserie_episodes where dbserie_id = ? and season != '' and ((Select search_specials from series where id =?)=1 OR ((Select search_specials from series where id =?)=0 and season != '0'))",
+			aired,
+			" and dbserie_episodes.id in ( Select distinct dbserie_episode_id from serie_episodes where missing=1 and dont_search = 0 and dbserie_id = ? )",
+		),
 	)
 }
 
@@ -459,16 +466,16 @@ const (
 func SearchSerieRSSSeasonsAll(
 	ctx context.Context,
 	cfgp *config.MediaTypeConfig,
-	serieid uint,
+	serieid *uint,
 ) error {
-	row := database.DbstaticTwoUint{Num1: serieid}
-	database.Scanrowsdyn(false, "select dbserie_id from series where id = ?", &row.Num2, serieid)
+	row := database.DbstaticTwoUint{Num1: *serieid}
+	database.Scanrowsdyn(false, "select dbserie_id from series where id = ?", &row.Num2, *serieid)
 
 	if row.Num2 == 0 {
 		return logger.ErrNotFound
 	}
 
-	if database.Getdatarow[bool](false, "select dont_search from series where id = ?", &serieid) {
+	if database.Getdatarow[bool](false, "select dont_search from series where id = ?", serieid) {
 		return logger.ErrDisabled
 	}
 
@@ -637,7 +644,7 @@ func searchseason(
 
 	var err error
 
-	for i := range seasons {
+	for seasonIndex := range seasons {
 		if errctx := logger.CheckContextEnded(ctx); errctx != nil {
 			return errctx
 		}
@@ -652,7 +659,7 @@ func searchseason(
 			cfgp,
 			cfgp.Lists[listid].CfgQuality,
 			tvdbid,
-			seasons[i],
+			seasons[seasonIndex],
 			true,
 			true,
 			true,
@@ -811,7 +818,7 @@ func searchseasonRows(
 ) error {
 	var err error
 
-	for idx := range tbl {
+	for tblIndex := range tbl {
 		if errctx := logger.CheckContextEnded(ctx); errctx != nil {
 			return errctx
 		}
@@ -819,7 +826,7 @@ func searchseasonRows(
 		if errsub := searchseason(
 			ctx,
 			cfgp,
-			&tbl[idx],
+			&tbl[tblIndex],
 			queryseason,
 			queryseasoncount,
 		); errsub != nil {

@@ -52,16 +52,18 @@ func seedAudiobooks(t *testing.T) {
 func TestAudiobookFileAndRootpathHelpers(t *testing.T) {
 	seedAudiobooks(t)
 
-	if res, err := FindAudiobookByASIN("B0759MNMD2"); err != nil || res.ID != 10 {
+	if res, err := FindAudiobookByASIN(new(string("B0759MNMD2"))); err != nil || res.ID != 10 {
 		t.Errorf("by ASIN = %+v, %v", res, err)
 	}
 
-	if res, err := FindAudiobookByASIN("B07H8Q5SQD"); err != nil || res.ID != 11 {
+	if res, err := FindAudiobookByASIN(new(string("B07H8Q5SQD"))); err != nil || res.ID != 11 {
 		t.Errorf("by Audible id = %+v, %v", res, err)
 	}
 
-	for _, missing := range []string{"", "B000000000"} {
-		if _, err := FindAudiobookByASIN(missing); !errors.Is(err, logger.ErrNotFoundDbaudiobook) {
+	missings := []string{"", "B000000000"}
+	for missingIndex := range missings {
+		missing := missings[missingIndex]
+		if _, err := FindAudiobookByASIN(&missing); !errors.Is(err, logger.ErrNotFoundDbaudiobook) {
 			t.Errorf("FindAudiobookByASIN(%q) err = %v", missing, err)
 		}
 	}
@@ -82,7 +84,7 @@ func TestAudiobookFileAndRootpathHelpers(t *testing.T) {
 		10,
 	)
 	if err := InsertAudiobookFile(
-		100,
+		new(uint(100)),
 		&file,
 		&name,
 		&ext,
@@ -107,7 +109,7 @@ func TestAudiobookFileAndRootpathHelpers(t *testing.T) {
 		t.Errorf("GetAudiobookByRootpath = %+v, %v", ab, err)
 	}
 
-	if err := UpdateAudiobookRootpath(100, root+" (2017)"); err != nil {
+	if err := UpdateAudiobookRootpath(new(uint(100)), new(root+" (2017)")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -150,7 +152,8 @@ func TestFindAudiobooksByTitleAuthor(t *testing.T) {
 
 	if len(res) != 2 || res[0].ID != 3 || res[1].ID != 2 {
 		ids := make([]uint, 0, len(res))
-		for _, r := range res {
+		for reIndex := range res {
+			r := res[reIndex]
 			ids = append(ids, r.ID)
 		}
 

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // kindSQL is how the features of a kind's metadata rows are read.
@@ -88,8 +89,14 @@ func markTVMovies(byIMDb map[string]*Features) {
 		ids = append(ids, id)
 	}
 
-	for _, id := range database.GetrowsN[string](true, uint(len(ids)),
-		"SELECT tconst FROM imdb_titles WHERE title_type = 'tvMovie' AND tconst IN (?"+strings.Repeat(", ?", len(ids)-1)+")", ids...) {
+	items := database.GetrowsN[string](true, uint(len(ids)),
+		logger.JoinStrings(
+			"SELECT tconst FROM imdb_titles WHERE title_type = 'tvMovie' AND tconst IN (?",
+			strings.Repeat(", ?", len(ids)-1),
+			")",
+		), ids...)
+	for itemIndex := range items {
+		id := items[itemIndex]
 		if f := byIMDb[id]; f != nil && !slices.Contains(f.Genres, TVMovie) {
 			f.Genres = append(f.Genres, TVMovie)
 		}
@@ -121,8 +128,8 @@ const chunk = 500
 
 // Load reads the features of metadata rows of a kind (by db id) and names
 // the people and companies in the profile (nil: not named).
-func Load(kind string, ids []uint, p *Profile) map[uint]*Features {
-	k, ok := kinds[kind]
+func Load(kind *string, ids []uint, p *Profile) map[uint]*Features {
+	k, ok := kinds[*kind]
 	out := make(map[uint]*Features, len(ids))
 
 	if !ok || len(ids) == 0 {
@@ -134,22 +141,38 @@ func Load(kind string, ids []uint, p *Profile) map[uint]*Features {
 		in := strings.Repeat(", ?", len(part))[2:]
 
 		args := make([]any, len(part))
-		for i := range part {
-			args[i] = part[i]
+		for partIndex := range part {
+			args[partIndex] = part[partIndex]
 		}
 
 		byIMDb := map[string]*Features{}
 
-		for _, r := range database.StructscanT[struct {
+		items := database.StructscanT[struct {
 			ID     uint    `db:"id"`
 			Genre  string  `db:"genre"`
 			Year   int     `db:"year"`
 			Rating float64 `db:"rating"`
 			Lang   string  `db:"lang"`
 			IMDb   string  `db:"imdb"`
-		}](false, uint(len(part)), "SELECT id, COALESCE("+k.genre+", '') AS genre, COALESCE("+k.year+", 0) AS year, COALESCE("+
-			k.rating+", 0) AS rating, COALESCE("+k.lang+", '') AS lang, COALESCE("+k.imdb+", '') AS imdb FROM "+k.table+
-			" WHERE id IN ("+in+")", args...) {
+		}](false, uint(len(part)), logger.JoinStrings(
+			"SELECT id, COALESCE(",
+			k.genre,
+			", '') AS genre, COALESCE(",
+			k.year,
+			", 0) AS year, COALESCE(",
+			k.rating,
+			", 0) AS rating, COALESCE(",
+			k.lang,
+			", '') AS lang, COALESCE(",
+			k.imdb,
+			", '') AS imdb FROM ",
+			k.table,
+			" WHERE id IN (",
+			in,
+			")",
+		), args...)
+		for itemIndex := range items {
+			r := items[itemIndex]
 			f := &Features{
 				Genres:   SplitGenres(r.Genre),
 				Year:     r.Year,
@@ -182,16 +205,26 @@ func Load(kind string, ids []uint, p *Profile) map[uint]*Features {
 				strings.Replace(k.people, "%s", in, 1),
 				args...)
 
-		case kind == "movie" || kind == "series":
+		case *kind == "movie" || *kind == "series":
 			people = database.StructscanT[link](
 				false,
 				0,
-				"SELECT db_id, person_id AS id, name FROM media_cast WHERE kind = ? AND position < ? AND person_id > 0 AND db_id IN ("+in+")",
+				logger.JoinStrings(
+					"SELECT db_id, person_id AS id, name FROM media_cast WHERE kind = ? AND position < ? AND person_id > 0 AND db_id IN (",
+					in,
+					")",
+				),
 				append([]any{kind, CastPositions}, args...)...)
 
-			for _, c := range database.StructscanT[link](false, 0,
-				"SELECT db_id, company_id AS id, name FROM media_companies WHERE kind = ? AND role = 'production' AND company_id > 0 AND db_id IN ("+in+")",
-				append([]any{kind}, args...)...) {
+			values := database.StructscanT[link](false, 0,
+				logger.JoinStrings(
+					"SELECT db_id, company_id AS id, name FROM media_companies WHERE kind = ? AND role = 'production' AND company_id > 0 AND db_id IN (",
+					in,
+					")",
+				),
+				append([]any{kind}, args...)...)
+			for valueIndex := range values {
+				c := values[valueIndex]
 				if f := out[c.DbID]; f != nil {
 					f.Companies = append(f.Companies, c.ID)
 				}
@@ -202,7 +235,8 @@ func Load(kind string, ids []uint, p *Profile) map[uint]*Features {
 			}
 		}
 
-		for _, l := range people {
+		for peopleIndex := range people {
+			l := people[peopleIndex]
 			if f := out[l.DbID]; f != nil {
 				f.People = append(f.People, l.ID)
 			}

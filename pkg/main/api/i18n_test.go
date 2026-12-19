@@ -2,7 +2,9 @@ package api
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +13,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -135,7 +139,7 @@ func TestLoadLanguages(test *testing.T) {
 	test.Cleanup(func() { loadLanguages(testLanguagesDir) })
 	loadLanguages(dir)
 
-	if got := strings.Join(languages, ","); got != "en,xx,zz" {
+	if got := logger.JoinStringsSep(languages, ","); got != "en,xx,zz" {
 		test.Errorf("languages %s, want en,xx,zz", got)
 	}
 
@@ -197,7 +201,8 @@ func TestCatalogs(test *testing.T) {
 		test.Fatal("no language files in " + testLanguagesDir)
 	}
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		data, err := os.ReadFile(f)
 		if err != nil {
 			test.Fatal(err)
@@ -245,9 +250,12 @@ var trMarkRes = []*regexp.Regexp{
 func TestCatalogsComplete(t *testing.T) {
 	keys := map[string]string{}
 
-	for _, pattern := range trSourceFiles {
+	patterns := trSourceFiles
+	for patternIndex := range patterns {
+		pattern := patterns[patternIndex]
 		files, _ := filepath.Glob(pattern)
-		for _, f := range files {
+		for fileIndex2 := range files {
+			f := files[fileIndex2]
 			if strings.HasSuffix(f, "_test.go") || f == "i18n.go" {
 				continue
 			}
@@ -257,10 +265,13 @@ func TestCatalogsComplete(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			for _, re := range trMarkRes {
-				for _, m := range re.FindAllStringSubmatch(string(src), -1) {
+			res := trMarkRes
+			for reIndex := range res {
+				re := res[reIndex]
+				mList := re.FindAllStringSubmatch(string(src), -1)
+				for mIndex := range mList {
 					key := strings.NewReplacer(`\"`, `"`, `\'`, `'`, `\\`, `\`, `\n`, "\n").
-						Replace(m[1])
+						Replace(mList[mIndex][1])
 					keys[key] = f
 				}
 			}
@@ -274,7 +285,8 @@ func TestCatalogsComplete(t *testing.T) {
 	// The files as written: en.json lists its unchanged texts as well.
 	files, _ := filepath.Glob(filepath.Join(testLanguagesDir, "*.json"))
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		var lf langFile
 
 		data, err := os.ReadFile(f)
@@ -299,6 +311,113 @@ func TestCatalogsComplete(t *testing.T) {
 
 		if missing > 50 {
 			t.Errorf("%s: %d texts without translation", lang, missing)
+		}
+	}
+}
+
+// TestTranslateMarks: nested, unclosed and stray marks, and a page with
+// tens of thousands of marks in linear time (a series of 900 episodes took
+// 42 s when every mark copied the whole response).
+func TestTranslateMarks(test *testing.T) {
+	cat := map[string]string{"Hello": "Hallo", "%s of %s": "%s von %s"}
+
+	for in, want := range map[string]string{
+		t("Hello") + " " + t("Other"):           "Hallo Other",
+		tf("%s of %s", t("Hello"), 3):           "Hallo von 3",
+		"a" + string(trClose) + "b":             "ab",
+		"a" + string(trOpen) + "b" + t("Hello"): "abHallo",
+		"a" + string(trSep) + "b":               "ab",
+		string(trOpen) + "x" + string(trSep):    "x",
+		"ü" + t("Hello"):                       "üHallo",
+	} {
+		if got := string(translateMarks([]byte(in), cat)); got != want {
+			test.Errorf("translateMarks(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	var page strings.Builder
+	for iteration := range 40000 {
+		page.WriteString("<tr><td>")
+		page.WriteString(t("Hello"))
+		page.WriteString("</td><td>")
+		page.WriteString(tf("%s of %s", iteration, 9))
+		page.WriteString("</td></tr>")
+	}
+
+	start := time.Now()
+	out := translateMarks([]byte(page.String()), cat)
+
+	if d := time.Since(start); d > 2*time.Second {
+		test.Errorf("80,000 marks took %v", d)
+	}
+
+	if strings.Count(string(out), "Hallo") != 40000 || !strings.Contains(string(out), "39999 von 9") {
+		test.Error("large page not translated")
+	}
+}
+
+// TestI18nMiddlewareGzip: large held responses are gzipped for clients
+// that accept it, translated first; small ones and other clients get them
+// as they are.
+func TestI18nMiddlewareGzip(test *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	big := strings.Repeat("<p>"+t("Hello")+"</p>", 1000)
+
+	r := gin.New()
+	r.Use(i18nMiddleware)
+	r.GET("/big", func(c *gin.Context) { c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(big)) })
+	r.GET("/small", func(c *gin.Context) { c.Data(http.StatusOK, "text/html", []byte("<p>hi</p>")) })
+
+	get := func(path, enc string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+
+		if enc != "" {
+			req.Header.Set("Accept-Encoding", enc)
+		}
+
+		r.ServeHTTP(w, req)
+
+		return w
+	}
+
+	want := strings.Repeat("<p>Hello</p>", 1000)
+
+	w := get("/big", "gzip, deflate, br")
+	if w.Header().Get("Content-Encoding") != "gzip" || w.Header().Get("Vary") != "Accept-Encoding" {
+		test.Fatalf("headers %v", w.Header())
+	}
+
+	zr, err := gzip.NewReader(w.Body)
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	body, err := io.ReadAll(zr)
+	if err != nil || string(body) != want {
+		test.Errorf("gzipped body %d bytes, %v", len(body), err)
+	}
+
+	tcs := []struct{ path, enc string }{{"/big", ""}, {"/big", "gzip;q=0"}, {"/small", "gzip"}}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
+		w := get(tc.path, tc.enc)
+		if w.Header().Get("Content-Encoding") != "" {
+			test.Errorf("%s with %q compressed", tc.path, tc.enc)
+		}
+	}
+
+	if w := get("/big", ""); w.Body.String() != want {
+		test.Error("plain body changed")
+	}
+
+	for header, ok := range map[string]bool{
+		"gzip": true, "GZIP;q=0.5": true, "br, *": true, "deflate, br": false,
+		"gzip;q=0": false, "gzip; q=0.0": false, "": false,
+	} {
+		if acceptsGzip(header) != ok {
+			test.Errorf("acceptsGzip(%q) = %v", header, !ok)
 		}
 	}
 }

@@ -90,7 +90,8 @@ func TestConnectionCheck(t *testing.T) {
 	results := runConnectionCheck(t.Context())
 
 	got := map[string]connResult{}
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		got[r.Area+"/"+r.Name] = r
 	}
 
@@ -114,7 +115,9 @@ func TestConnectionCheck(t *testing.T) {
 	html := renderComponentToString(renderConnectionCheck(results))
 	top := html[:strings.Index(html, "<h6 class=\"mt-4")]
 
-	for _, want := range []string{"connections fail", "Lists · down (rss)", "Folders · nowhere", "Lists · busy (rss)"} {
+	wants := []string{"connections fail", "Lists · down (rss)", "Folders · nowhere", "Lists · busy (rss)"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(top, want) {
 			t.Errorf("summary lacks %q", want)
 		}

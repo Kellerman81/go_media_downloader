@@ -24,7 +24,7 @@ func TestCollapseNestedPaths(t *testing.T) {
 func TestPathWithinAny(t *testing.T) {
 	roots := []string{"/data2/movies", "/data/EN_Series"}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		path string
 		want bool
 	}{
@@ -34,7 +34,9 @@ func TestPathWithinAny(t *testing.T) {
 		{"/data2", false},
 		{"/data/EN_Series/../DE_Series", false},
 		{"/etc", false},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := pathWithinAny(cleanPathForTest(tc.path), roots); got != tc.want {
 			t.Errorf("pathWithinAny(%q) = %v, want %v", tc.path, got, tc.want)
 		}
@@ -115,7 +117,9 @@ func TestCleanupTypes(t *testing.T) {
 		"insert into games (media_group, system, location, title) values ('retro', 'snes', '/gone/z.sfc', 'Z')",
 	)
 
-	for _, mt := range []string{"comics", "pictures", "games"} {
+	mts := []string{"comics", "pictures", "games"}
+	for mtIndex := range mts {
+		mt := mts[mtIndex]
 		if n := performBrokenLinksCheck(mt); n != 1 {
 			t.Errorf("%s broken links: %d", mt, n)
 		}

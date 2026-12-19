@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 const apiURL = "https://api.prowlapp.com/publicapi"
@@ -71,7 +72,7 @@ func (p *Provider) TestConnection(ctx context.Context) error {
 	return p.MakeRequestWithHeaders(
 		ctx,
 		http.MethodGet,
-		"/verify?apikey="+url.QueryEscape(p.apiKey),
+		logger.JoinStrings("/verify?apikey=", url.QueryEscape(p.apiKey)),
 		nil,
 		nil,
 		nil,

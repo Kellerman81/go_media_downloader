@@ -13,7 +13,7 @@ import (
 )
 
 func TestRtWordIndex(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		s, word    string
 		start, end int
 	}{
@@ -22,7 +22,9 @@ func TestRtWordIndex(t *testing.T) {
 		{"Movie.WEB2.WEB", "web", 11, 14},         // first occurrence is followed by a digit
 		{"web-dl", "web", 0, 3},
 		{"x", "", -1, -1},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if start, end := rtWordIndex(tc.s, tc.word); start != tc.start || end != tc.end {
 			t.Errorf(
 				"rtWordIndex(%q, %q) = %d, %d; want %d, %d",
@@ -108,13 +110,15 @@ func TestHandleRegexTesting(t *testing.T) {
 	all.Set("test_string", "Film.2024.German.1080p.WEB.x264-GRP")
 	body := postRegexTest(t, all)
 
-	for _, want := range []string{
+	wants := []string{
 		`<strong>de</strong></td><td style="vertical-align: top;" class="small">SD</td><td style="vertical-align: top;"><span class="badge bg-success">Accepted</span>`,
 		`<strong>en</strong></td><td style="vertical-align: top;" class="small">—</td><td style="vertical-align: top;"><span class="badge bg-success">Accepted</span>`,
 		"1080p</span><span class=\"small text-muted mx-2\">string “1080p”",
 		"regex → “WEB”",
 		"<td class=\"fw-semibold\">year</td><td><strong>2024</strong>",
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(body, want) {
 			t.Errorf("accepted name: body lacks %s", want)
 		}
@@ -169,12 +173,14 @@ func TestHandleRegexPattern(t *testing.T) {
 		`(?i)\b(?P<src>cam|ts)\b`,
 		"Movie.2024.CAM.x264-GRP\r\nMovie.2024.1080p.WEB-GRP\n\n",
 	)
-	for _, want := range []string{
+	wants := []string{
 		"Matches 1 of 2 sample names",
 		`Movie.2024.<mark class="px-0">CAM</mark>.x264-GRP`,
 		"src: CAM",
 		"no match",
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("result lacks %s:\n%s", want, out)
 		}
@@ -204,13 +210,15 @@ func TestRenderRegexTesterPagePatternTab(t *testing.T) {
 	}
 
 	out := b.String()
-	for _, want := range []string{
+	wants := []string{
 		`id="rtPattern" name="pattern" value="\bCAM\b"`,
 		`class="tab-pane fade show active" id="rtPanePattern"`,
 		`class="tab-pane fade" id="rtPaneName"`,
 		`hx-post="/admin/regex-tester/pattern"`,
 		"Movie.Title.2023.CAM.x264-GROUP",
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("page lacks %s", want)
 		}

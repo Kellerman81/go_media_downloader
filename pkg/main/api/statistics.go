@@ -192,7 +192,8 @@ func getMovieStatistics(_ context.Context) (MovieStatistics, error) {
 		WHERE mf.quality_profile IS NOT NULL AND mf.quality_profile != ''
 		GROUP BY mf.quality_profile
 		ORDER BY count DESC`)
-	for _, q := range qualityData {
+	for qualityDataIndex := range qualityData {
+		q := qualityData[qualityDataIndex]
 		if q.Str != "" {
 			stats.ByQuality[q.Str] = int(
 				q.Num,
@@ -207,7 +208,8 @@ func getMovieStatistics(_ context.Context) (MovieStatistics, error) {
 		WHERE listname IS NOT NULL AND listname != ''
 		GROUP BY listname
 		ORDER BY count DESC`)
-	for _, l := range listData {
+	for listDataIndex := range listData {
+		l := listData[listDataIndex]
 		if l.Str != "" {
 			stats.ByList[l.Str] = int(l.Num)
 		}
@@ -272,7 +274,8 @@ func getSeriesStatistics(_ context.Context) (SeriesStatistics, error) {
 		WHERE sef.quality_profile IS NOT NULL AND sef.quality_profile != ''
 		GROUP BY sef.quality_profile
 		ORDER BY count DESC`)
-	for _, q := range qualityData {
+	for qualityDataIndex := range qualityData {
+		q := qualityData[qualityDataIndex]
 		if q.Str != "" {
 			stats.ByQuality[q.Str] = int(
 				q.Num,
@@ -287,7 +290,8 @@ func getSeriesStatistics(_ context.Context) (SeriesStatistics, error) {
 		WHERE listname IS NOT NULL AND listname != ''
 		GROUP BY listname
 		ORDER BY count DESC`)
-	for _, l := range listData {
+	for listDataIndex := range listData {
+		l := listData[listDataIndex]
 		if l.Str != "" {
 			stats.ByList[l.Str] = int(l.Num)
 		}
@@ -349,7 +353,8 @@ func getLibraryStatistics(table, fileTable, fk string) MediaLibraryStats {
 			`SELECT quality_profile, COUNT(*) as count FROM %s
 			WHERE quality_profile IS NOT NULL AND quality_profile != ''
 			GROUP BY quality_profile ORDER BY count DESC`, table))
-	for _, q := range qualityData {
+	for qualityDataIndex := range qualityData {
+		q := qualityData[qualityDataIndex]
 		if q.Str != "" {
 			stats.ByQuality[q.Str] = int(q.Num)
 		}
@@ -360,7 +365,8 @@ func getLibraryStatistics(table, fileTable, fk string) MediaLibraryStats {
 			`SELECT listname, COUNT(*) as count FROM %s
 			WHERE listname IS NOT NULL AND listname != ''
 			GROUP BY listname ORDER BY count DESC`, table))
-	for _, l := range listData {
+	for listDataIndex := range listData {
+		l := listData[listDataIndex]
 		if l.Str != "" {
 			stats.ByList[l.Str] = int(l.Num)
 		}
@@ -521,25 +527,29 @@ func collectStorageStatistics(ctx context.Context, progress *atomic.Int64) Stora
 	}
 
 	config.RangeSettingsMedia(func(mediaName string, mediaConfig *config.MediaTypeConfig) error {
-		for _, dataConfig := range mediaConfig.Data {
+		dataConfigs := mediaConfig.Data
+		for dataConfigIndex := range dataConfigs {
+			dataConfig := dataConfigs[dataConfigIndex]
 			if dataConfig.CfgPath == nil {
 				continue
 			}
 
 			addPath(
-				mediaName+" ("+dataConfig.CfgPath.Name+")",
+				logger.JoinStrings(mediaName, " (", dataConfig.CfgPath.Name, ")"),
 				dataConfig.CfgPath.Path,
 				mediaConfig.IsType,
 			)
 		}
 
-		for _, importConfig := range mediaConfig.DataImport {
+		importConfigs := mediaConfig.DataImport
+		for importConfigIndex := range importConfigs {
+			importConfig := importConfigs[importConfigIndex]
 			if importConfig.CfgPath == nil {
 				continue
 			}
 
 			addPath(
-				mediaName+" Import ("+importConfig.CfgPath.Name+")",
+				logger.JoinStrings(mediaName, " Import (", importConfig.CfgPath.Name, ")"),
 				importConfig.CfgPath.Path,
 				mediaConfig.IsType,
 			)
@@ -555,7 +565,7 @@ func collectStorageStatistics(ctx context.Context, progress *atomic.Int64) Stora
 
 	var wg sync.WaitGroup
 
-	for i := range jobs {
+	for jobIndex := range jobs {
 		wg.Add(1)
 
 		go func(i int) {
@@ -563,19 +573,19 @@ func collectStorageStatistics(ctx context.Context, progress *atomic.Int64) Stora
 			defer logger.HandlePanic()
 
 			results[i] = walkPath(ctx, jobs[i].path, jobs[i].mediaType, progress)
-		}(i)
+		}(jobIndex)
 	}
 
 	wg.Wait()
 
-	for i := range jobs {
-		ps := results[i]
+	for jobIndex2 := range jobs {
+		ps := results[jobIndex2]
 		if ps.Partial {
 			stats.Partial = true
 		}
 
 		// Paths that failed stay in, with the reason.
-		stats.ByPath[jobs[i].key] = ps
+		stats.ByPath[jobs[jobIndex2].key] = ps
 
 		stats.TotalFileCount += ps.FileCount
 		stats.TotalPaths++
@@ -590,16 +600,16 @@ func collectStorageStatistics(ctx context.Context, progress *atomic.Int64) Stora
 func dropNestedPathJobs[T any](jobs []T, key func(T) (string, uint)) []T {
 	out := jobs[:0:0]
 
-	for i := range jobs {
-		pi, ti := key(jobs[i])
+	for jobIndex := range jobs {
+		pi, ti := key(jobs[jobIndex])
 		nested := false
 
-		for j := range jobs {
-			if i == j {
+		for jobIndex2 := range jobs {
+			if jobIndex == jobIndex2 {
 				continue
 			}
 
-			pj, tj := key(jobs[j])
+			pj, tj := key(jobs[jobIndex2])
 			if tj != ti || filepath.Clean(pj) == filepath.Clean(pi) {
 				continue
 			}
@@ -611,7 +621,7 @@ func dropNestedPathJobs[T any](jobs []T, key func(T) (string, uint)) []T {
 		}
 
 		if !nested {
-			out = append(out, jobs[i])
+			out = append(out, jobs[jobIndex])
 		}
 	}
 
@@ -737,11 +747,14 @@ func isMediaFileForType(ext string, mediaType uint) bool {
 	case config.MediaTypePicture:
 		_, ok := photos.Extensions[ext]
 		return ok
+
 	default:
 		_, picture := photos.Extensions[ext]
 		return picture || videoExtensions[ext] || audioExtensions[ext] ||
 			audiobookExtensions[ext] || bookExtensions[ext] ||
-			parser_v2.IsVideoExtension(ext) || parser_v2.IsAudioExtension(ext) || parser_v2.IsBookExtension(ext)
+			parser_v2.IsVideoExtension(
+				ext,
+			) || parser_v2.IsAudioExtension(ext) || parser_v2.IsBookExtension(ext)
 	}
 }
 

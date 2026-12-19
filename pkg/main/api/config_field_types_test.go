@@ -15,9 +15,11 @@ func TestConfigFieldTypes(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN")})
 
 	paths := renderComponentToString(renderPathsConfig([]config.PathsConfig{{Name: "p"}}, "tok"))
-	for _, want := range []string{
+	wants := []string{
 		`data-media-types="comic"`, `id="cfgTypeFilter"`,
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(paths, want) {
 			t.Errorf("paths page lacks %s", want)
 		}
@@ -46,7 +48,9 @@ func TestConfigFieldTypes(t *testing.T) {
 	}
 
 	for name, types := range configFieldTypes {
-		for _, ty := range strings.Fields(types) {
+		ties := strings.Fields(types)
+		for tyIndex := range ties {
+			ty := ties[tyIndex]
 			if !strings.Contains(
 				" movie serie music audiobook book comic game picture ",
 				" "+ty+" ",
@@ -63,9 +67,17 @@ func TestConfigEntryKinds(t *testing.T) {
 	var list config.ListsConfig
 	list.Name, list.ListType = "l", "imdbcsv"
 	forms := map[string]string{
-		"downloader":    renderComponentToString(renderDownloaderForm(0, &config.DownloaderConfig{Name: "d", DlType: "sabnzbd"}, "")),
-		"notifications": renderComponentToString(renderNotificationForm(0, &config.NotificationConfig{Name: "n", NotificationType: "csv"}, "")),
-		"lists":         renderComponentToString(renderListsForm(0, &list, "")),
+		"downloader": renderComponentToString(
+			renderDownloaderForm(0, &config.DownloaderConfig{Name: "d", DlType: "sabnzbd"}, ""),
+		),
+		"notifications": renderComponentToString(
+			renderNotificationForm(
+				0,
+				&config.NotificationConfig{Name: "n", NotificationType: "csv"},
+				"",
+			),
+		),
+		"lists": renderComponentToString(renderListsForm(0, &list, "")),
 	}
 	for form, k := range configEntryKinds {
 		out := forms[form]
@@ -80,7 +92,8 @@ func TestConfigEntryKinds(t *testing.T) {
 			at := strings.Index(out, `for="`+form+`_0_`+name+`"`)
 			wrap := strings.LastIndex(out[:max(at, 0)], "data-cfg-field")
 			tag, _, _ := strings.Cut(out[max(wrap, 0):], ">")
-			if at < 0 || wrap < 0 || !strings.Contains(tag, `data-kinds="`+kinds+`" data-kind-field="`+k.field+`"`) {
+			if at < 0 || wrap < 0 ||
+				!strings.Contains(tag, `data-kinds="`+kinds+`" data-kind-field="`+k.field+`"`) {
 				t.Errorf("%s: field %s not on the form or without its kinds", form, name)
 			}
 		}
@@ -97,16 +110,17 @@ func TestPathFieldRoles(t *testing.T) {
 		t.Fatalf("only %d settings found", len(labels))
 	}
 	seen := map[string]bool{}
-	for _, l := range labels {
-		name := l[1]
+	for lIndex := range labels {
+		name := labels[lIndex][1]
 		if seen[name] {
 			continue
 		}
 		seen[name] = true
-		at := strings.Index(out, l[0])
+		at := strings.Index(out, labels[lIndex][0])
 		wrap := strings.LastIndex(out[:at], "data-cfg-field")
 		tag, _, _ := strings.Cut(out[max(wrap, 0):], ">")
-		if roles := pathFieldRoles[name]; roles == "" || !strings.Contains(tag, `data-path-roles="`+roles+`"`) {
+		if roles := pathFieldRoles[name]; roles == "" ||
+			!strings.Contains(tag, `data-path-roles="`+roles+`"`) {
 			t.Errorf("%s: no roles on the form (%q)", name, roles)
 		}
 	}

@@ -64,7 +64,8 @@ func TestPhotoMap(t *testing.T) {
 
 	labels := func(cs []photoCluster) map[string]int {
 		out := map[string]int{}
-		for _, c := range cs {
+		for candidateIndex := range cs {
+			c := cs[candidateIndex]
 			out[c.Label] = c.Count
 		}
 
@@ -80,11 +81,15 @@ func TestPhotoMap(t *testing.T) {
 	}
 
 	level, cs := markers("3", "")
-	if got := labels(cs); level != "country" || len(got) != 2 || got["Deutschland"] != 3 || got["France"] != 1 {
+	if got := labels(
+		cs,
+	); level != "country" || len(got) != 2 || got["Deutschland"] != 3 ||
+		got["France"] != 1 {
 		t.Fatalf("countries (%s): %v", level, got)
 	}
 
-	for _, c := range cs {
+	for cIndex := range cs {
+		c := cs[cIndex]
 		if c.Label == "Deutschland" && (c.Country != "Deutschland" || c.Area != "") {
 			t.Errorf("country marker = %+v", c)
 		}
@@ -99,7 +104,8 @@ func TestPhotoMap(t *testing.T) {
 		t.Fatalf("places (%s): %v", level, got)
 	}
 
-	for _, c := range cs {
+	for cIndex2 := range cs {
+		c := cs[cIndex2]
 		if c.Label == "Berlin" {
 			if n := count(url.Values{"area": {c.Area}}); n != 2 {
 				t.Errorf("Berlin's area %s: %d pictures", c.Area, n)
@@ -117,14 +123,19 @@ func TestPhotoMap(t *testing.T) {
 		t.Errorf("out of view: %+v", cs)
 	}
 
-	for _, bad := range []string{"1,2,3", "60,0,40,10", "0,0,100,1", "a,b,c,d"} {
+	bads := []string{"1,2,3", "60,0,40,10", "0,0,100,1", "a,b,c,d"}
+	for badIndex := range bads {
+		bad := bads[badIndex]
 		if photoAreaOf(bad) != nil {
 			t.Errorf("area %q accepted", bad)
 		}
 	}
 
 	// Across the date line.
-	if a := photoAreaOf("50,170,60,-170"); a == nil || count(url.Values{"area": {a.String()}}) != 0 {
+	if a := photoAreaOf(
+		"50,170,60,-170",
+	); a == nil ||
+		count(url.Values{"area": {a.String()}}) != 0 {
 		t.Errorf("date line area = %v", a)
 	}
 }
@@ -173,13 +184,20 @@ func TestPhotoTile(t *testing.T) {
 		t.Errorf("blocked: %d %q", w.Code, w.Body)
 	}
 
-	if files, _ := filepath.Glob(filepath.Join(cache, "photos", "tiles", "*", "3", "2", "1.png")); len(files) != 0 {
+	if files, _ := filepath.Glob(
+		filepath.Join(cache, "photos", "tiles", "*", "3", "2", "1.png"),
+	); len(
+		files,
+	) != 0 {
 		t.Errorf("blocked tile kept: %v", files)
 	}
 
 	blocked = false
 
-	if w := get("/tile/3/2/1.png"); w.Code != http.StatusOK || !strings.HasSuffix(w.Body.String(), "tile /t/3/2/1.png") ||
+	if w := get(
+		"/tile/3/2/1.png",
+	); w.Code != http.StatusOK ||
+		!strings.HasSuffix(w.Body.String(), "tile /t/3/2/1.png") ||
 		w.Header().Get("Content-Type") != "image/png" {
 		t.Fatalf("tile: %d %q %s", w.Code, w.Body, w.Header().Get("Content-Type"))
 	}
@@ -194,7 +212,10 @@ func TestPhotoTile(t *testing.T) {
 	_ = os.Chtimes(files[0], old, old)
 	down = true
 
-	if w := get("/tile/3/2/1.png"); w.Code != http.StatusOK || !strings.HasSuffix(w.Body.String(), "tile /t/3/2/1.png") {
+	if w := get(
+		"/tile/3/2/1.png",
+	); w.Code != http.StatusOK ||
+		!strings.HasSuffix(w.Body.String(), "tile /t/3/2/1.png") {
 		t.Errorf("stale: %d %q", w.Code, w.Body)
 	}
 }

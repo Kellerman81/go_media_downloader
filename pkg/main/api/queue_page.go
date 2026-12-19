@@ -16,7 +16,7 @@ import (
 
 // renderQueuePage renders the queue monitoring page.
 func renderQueuePage(ctx *gin.Context) {
-	pageNode := page("Queue Monitor", false, false, true, renderQueueGrid())
+	pageNode := page(ctx, "Queue Monitor", false, false, true, renderQueueGrid())
 
 	var buf strings.Builder
 
@@ -104,11 +104,11 @@ func renderQueueCard() gomponents.Node {
 
 	queueData := make([]map[string]any, 0, len(queues))
 
-	for _, i := range ids {
-		value := queues[i]
+	for iIndex := range ids {
+		value := queues[ids[iIndex]]
 
 		queueData = append(queueData, map[string]any{
-			"id":      i,
+			"id":      ids[iIndex],
 			"queue":   value.Queue,
 			"job":     value.Name,
 			"added":   value.Added.Format("2006-01-02 15:04:05"),
@@ -118,7 +118,7 @@ func renderQueueCard() gomponents.Node {
 
 	rows := make([]gomponents.Node, 0, len(queueData))
 
-	for _, item := range queueData {
+	for itemIndex := range queueData {
 		rows = append(rows, html.Tr(
 			html.Style("border-left: 4px solid #007bff; transition: all 0.2s;"),
 			html.Td(
@@ -126,7 +126,7 @@ func renderQueueCard() gomponents.Node {
 				html.Span(
 					html.Class("badge bg-primary"),
 					html.Style("font-size: 0.875rem; border-radius: 15px;"),
-					gomponents.Text(fmt.Sprintf("#%v", item["id"])),
+					gomponents.Text(fmt.Sprintf("#%v", queueData[itemIndex]["id"])),
 				),
 			),
 			html.Td(
@@ -134,7 +134,7 @@ func renderQueueCard() gomponents.Node {
 				html.Span(
 					html.Class("fw-semibold"),
 					html.Style("color: var(--bs-body-color);"),
-					gomponents.Text(fmt.Sprintf("%v", item["queue"])),
+					gomponents.Text(fmt.Sprintf("%v", queueData[itemIndex]["queue"])),
 				),
 			),
 			html.Td(
@@ -144,7 +144,7 @@ func renderQueueCard() gomponents.Node {
 						html.Class("fas fa-cog me-2"),
 						html.Style("color: var(--bs-secondary-color);"),
 					),
-					html.Span(gomponents.Text(fmt.Sprintf("%v", item["job"]))),
+					html.Span(gomponents.Text(fmt.Sprintf("%v", queueData[itemIndex]["job"]))),
 				),
 			),
 			html.Td(
@@ -152,7 +152,7 @@ func renderQueueCard() gomponents.Node {
 				html.Small(
 					html.Class("text-muted"),
 					html.I(html.Class("fas fa-plus me-1")),
-					gomponents.Text(fmt.Sprintf("%v", item["added"])),
+					gomponents.Text(fmt.Sprintf("%v", queueData[itemIndex]["added"])),
 				),
 			),
 			html.Td(
@@ -160,7 +160,7 @@ func renderQueueCard() gomponents.Node {
 				html.Small(
 					html.Class("text-success fw-semibold"),
 					html.I(html.Class("fas fa-play me-1")),
-					gomponents.Text(fmt.Sprintf("%v", item["started"])),
+					gomponents.Text(fmt.Sprintf("%v", queueData[itemIndex]["started"])),
 				),
 			),
 			html.Td(
@@ -169,8 +169,8 @@ func renderQueueCard() gomponents.Node {
 					html.Class("btn btn-outline-danger btn-sm cancel-queue-btn"),
 					html.Style("border-radius: 20px; padding: 0.4rem 1rem;"),
 					html.Type("button"),
-					html.Data("queue-id", fmt.Sprintf("%v", item["id"])),
-					gomponents.Attr("aria-label", fmt.Sprintf("Cancel job #%v", item["id"])),
+					html.Data("queue-id", fmt.Sprintf("%v", queueData[itemIndex]["id"])),
+					gomponents.Attr("aria-label", fmt.Sprintf("Cancel job #%v", queueData[itemIndex]["id"])),
 					html.I(
 						html.Class("fas fa-times me-1"),
 						gomponents.Attr("aria-hidden", "true"),

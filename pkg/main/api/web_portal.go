@@ -6,13 +6,22 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
 // userPagePrefixes are the pages every account may open (each checks the
 // account's rights); the admin pages are below /admin.
 var userPagePrefixes = []string{
-	"/library", "/photos", "/games", "/calendar", "/help", "/account", "/metadata-search", "/search", "/add",
+	"/library",
+	"/photos",
+	"/games",
+	"/calendar",
+	"/help",
+	"/account",
+	"/metadata-search",
+	"/search",
+	"/add",
 }
 
 // webPortalPrefixes are the web interface's paths: the pages, their static
@@ -20,11 +29,19 @@ var userPagePrefixes = []string{
 // app endpoints (/jellyfin, /subsonic, /dav, /opds, /dlna) and /swagger
 // are not.
 var webPortalPrefixes = append([]string{
-	"/admin", "/login", "/logout", "/share", "/gallery", "/public", "/cast", "/castcover", "/static",
+	"/admin",
+	"/login",
+	"/logout",
+	"/share",
+	"/gallery",
+	"/public",
+	"/cast",
+	"/castcover",
+	"/static",
 }, userPagePrefixes...)
 
 func hasPathPrefix(path, prefix string) bool {
-	return path == prefix || strings.HasPrefix(path, prefix+"/")
+	return path == prefix || strings.HasPrefix(path, logger.JoinStrings(prefix, "/"))
 }
 
 // isWebPortalPath reports whether a request path belongs to the web
@@ -34,7 +51,10 @@ func isWebPortalPath(path string) bool {
 		return true
 	}
 
-	return slices.ContainsFunc(webPortalPrefixes, func(p string) bool { return hasPathPrefix(path, p) })
+	return slices.ContainsFunc(
+		webPortalPrefixes,
+		func(p string) bool { return hasPathPrefix(path, p) },
+	)
 }
 
 // movedPagePath is the path of a link stored before the pages moved out of
@@ -47,12 +67,13 @@ func movedPagePath(path string) string {
 	}
 
 	if slices.ContainsFunc(userPagePrefixes, func(p string) bool {
-		return rest == p || strings.HasPrefix(rest, p) && strings.ContainsAny(rest[len(p):len(p)+1], "/?#")
+		return rest == p ||
+			strings.HasPrefix(rest, p) && strings.ContainsAny(rest[len(p):len(p)+1], "/?#")
 	}) {
 		return rest
 	}
 
-	return "/admin" + rest
+	return logger.JoinStrings("/admin", rest)
 }
 
 // oldWebPath is the current path of a web address from before the pages
@@ -85,7 +106,7 @@ func redirectOldWebPath(c *gin.Context) bool {
 	}
 
 	if q := c.Request.URL.RawQuery; q != "" {
-		to += "?" + q
+		to = logger.JoinStrings(to, "?", q)
 	}
 
 	code := http.StatusMovedPermanently
@@ -106,7 +127,8 @@ func needsLogin(path string) bool {
 }
 
 // WebPortalGate turns the web interface away while web_portal_enabled is
-// false (read per request, so a changed config applies at once).
+// false. The setting is read per request, but a hand edit of config.toml
+// reaches it only through the file watcher (enable_file_watcher) or a restart.
 func WebPortalGate(c *gin.Context) {
 	g := config.GetSettingsGeneral()
 	if g == nil || g.WebPortalEnabled || !isWebPortalPath(c.Request.URL.Path) {
@@ -115,7 +137,11 @@ func WebPortalGate(c *gin.Context) {
 		return
 	}
 
-	c.String(http.StatusForbidden,
-		"The web interface is disabled: set web_portal_enabled = true in [general] of config.toml.")
+	msg := "The web interface is disabled: set web_portal_enabled = true in [general] of config.toml, then restart the program."
+	if config.FileWatcherActive.Load() {
+		msg = "The web interface is disabled: set web_portal_enabled = true in [general] of config.toml; the change applies when the file is saved."
+	}
+
+	c.String(http.StatusForbidden, msg)
 	c.Abort()
 }

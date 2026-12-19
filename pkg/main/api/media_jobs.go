@@ -39,25 +39,25 @@ type mediaJobDispatchConfig struct {
 // already queued (or was submitted within the duplicate window), 500 otherwise.
 func sendDispatchError(c *gin.Context, err error) {
 	if errors.Is(err, worker.ErrNotQueued) {
-		sendJSONError(c, http.StatusConflict, "Job already queued: "+err.Error())
+		sendJSONError(c, http.StatusConflict, logger.JoinStrings("Job already queued: ", err.Error()))
 
 		return
 	}
 
-	sendJSONError(c, http.StatusInternalServerError, "Job not started: "+err.Error())
+	sendJSONError(c, http.StatusInternalServerError, logger.JoinStrings("Job not started: ", err.Error()))
 }
 
 // findMediaConfigByName resolves a media config of one type by its configured
 // name: exact key first, then a case-insensitive match on the name.
 func findMediaConfigByName(prefix, name string) *config.MediaTypeConfig {
-	if cfgp := config.GetSettingsMedia(prefix + "_" + name); cfgp != nil {
+	if cfgp := config.GetSettingsMedia(logger.JoinStrings(prefix, "_", name)); cfgp != nil {
 		return cfgp
 	}
 
 	var found *config.MediaTypeConfig
 
 	config.RangeSettingsMediaBreak(func(_ string, media *config.MediaTypeConfig) bool {
-		if strings.HasPrefix(media.NamePrefix, prefix+"_") && strings.EqualFold(media.Name, name) {
+		if strings.HasPrefix(media.NamePrefix, logger.JoinStrings(prefix, "_")) && strings.EqualFold(media.Name, name) {
 			found = media
 			return true
 		}
@@ -81,7 +81,7 @@ func findMediaConfigByList(prefix, listname string) (*config.MediaTypeConfig, st
 	)
 
 	config.RangeSettingsMediaBreak(func(_ string, media *config.MediaTypeConfig) bool {
-		if !strings.HasPrefix(media.NamePrefix, prefix+"_") {
+		if !strings.HasPrefix(media.NamePrefix, logger.JoinStrings(prefix, "_")) {
 			return false
 		}
 
@@ -108,7 +108,7 @@ func mediaConfigForList(prefix, listname string) *config.MediaTypeConfig {
 	var first *config.MediaTypeConfig
 
 	config.RangeSettingsMediaBreak(func(_ string, media *config.MediaTypeConfig) bool {
-		if strings.HasPrefix(media.NamePrefix, prefix+"_") {
+		if strings.HasPrefix(media.NamePrefix, logger.JoinStrings(prefix, "_")) {
 			first = media
 			return true
 		}
@@ -128,7 +128,7 @@ func dispatchConfigFunc(
 	fn func(context.Context, *config.MediaTypeConfig) error,
 ) {
 	if cfgp == nil {
-		sendNotFound(c, "No "+typeName+" configuration found")
+		sendNotFound(c, logger.JoinStrings("No ", typeName, " configuration found"))
 
 		return
 	}
@@ -157,7 +157,7 @@ func dispatchConfigFuncAll(
 	)
 
 	config.RangeSettingsMedia(func(_ string, media *config.MediaTypeConfig) error {
-		if !strings.HasPrefix(media.NamePrefix, prefix+"_") {
+		if !strings.HasPrefix(media.NamePrefix, logger.JoinStrings(prefix, "_")) {
 			return nil
 		}
 
@@ -165,7 +165,7 @@ func dispatchConfigFuncAll(
 
 		cfgp := media
 		if err := worker.Dispatch(
-			name+"_"+cfgp.NamePrefix,
+			logger.JoinStrings(name, "_", cfgp.NamePrefix),
 			func(_ uint32, ctx context.Context) error {
 				return fn(ctx, cfgp)
 			},
@@ -184,7 +184,7 @@ func dispatchConfigFuncAll(
 	})
 
 	if foundConfigs == 0 {
-		sendNotFound(c, "No "+typeName+" configuration found")
+		sendNotFound(c, logger.JoinStrings("No ", typeName, " configuration found"))
 
 		return
 	}
@@ -197,7 +197,7 @@ func dispatchConfigFuncAll(
 func parseUintParam(c *gin.Context, name string) (uint, bool) {
 	v, err := strconv.ParseUint(c.Param(name), 10, 32)
 	if err != nil {
-		sendBadRequest(c, "Invalid "+name)
+		sendBadRequest(c, logger.JoinStrings("Invalid ", name))
 
 		return 0, false
 	}
@@ -216,16 +216,16 @@ func dispatchClearHistory(c *gin.Context, prefix, typeName, name string) {
 	}
 
 	if media == nil {
-		sendNotFound(c, typeName+" configuration or list "+name+" not found")
+		sendNotFound(c, logger.JoinStrings(typeName, " configuration or list ", name, " not found"))
 
 		return
 	}
 
 	cfgpstr := media.NamePrefix
 
-	jobname := logger.StrClearHistory + "_" + cfgpstr
+	jobname := logger.JoinStrings(logger.StrClearHistory+"_", cfgpstr)
 	if listname != "" {
-		jobname += "_" + listname
+		jobname = logger.JoinStrings(jobname, "_", listname)
 	}
 
 	if err := worker.Dispatch(jobname, func(key uint32, ctx context.Context) error {
@@ -252,13 +252,13 @@ func dispatchNamedConfigJob(
 	}
 
 	if media == nil {
-		sendNotFound(c, typeName+" configuration or list "+name+" not found")
+		sendNotFound(c, logger.JoinStrings(typeName, " configuration or list ", name, " not found"))
 
 		return
 	}
 
 	cfgpstr := media.NamePrefix
-	if err := worker.Dispatch(jobnamePrefix+cfgpstr, func(key uint32, ctx context.Context) error {
+	if err := worker.Dispatch(logger.JoinStrings(jobnamePrefix, cfgpstr), func(key uint32, ctx context.Context) error {
 		return utils.SingleJobs(ctx, job, cfgpstr, "", true, key)
 	}, queue); err != nil {
 		sendDispatchError(c, err)
@@ -322,7 +322,7 @@ func dispatchMediaJobsForConfig(
 				!media.Lists[idxi].CfgList.Enabled {
 				logger.Logtype("debug", 1).
 					Str("list", media.Lists[idxi].Name).
-					Msg("Skipping disabled " + typeName + " list")
+					Msg(logger.JoinStrings("Skipping disabled ", typeName, " list"))
 
 				continue
 			}
@@ -333,10 +333,10 @@ func dispatchMediaJobsForConfig(
 				Str("job", job).
 				Str("list", listname).
 				Str("queue", queue).
-				Msg("Dispatching " + typeName + " job")
+				Msg(logger.JoinStrings("Dispatching ", typeName, " job"))
 
 			if err := worker.Dispatch(
-				job+"_"+cfgpstr+"_"+listname,
+				logger.JoinStrings(job, "_", cfgpstr, "_", listname),
 				func(key uint32, ctx context.Context) error {
 					return utils.SingleJobs(ctx, job, cfgpstr, listname, true, key)
 				},
@@ -357,7 +357,7 @@ func dispatchMediaJobsForConfig(
 				Str("job", job).
 				Str("media", cfgpstr).
 				Int("total_lists", len(media.Lists)).
-				Msg("No enabled " + typeName + " lists found to dispatch job")
+				Msg(logger.JoinStrings("No enabled ", typeName, " lists found to dispatch job"))
 		}
 
 		return started, firstErr
@@ -366,7 +366,7 @@ func dispatchMediaJobsForConfig(
 		// refresh/refreshinc run unforced so they honour SchedulerDisabled, as before.
 		force := job != "refresh" && job != "refreshinc"
 		if err := worker.Dispatch(
-			job+"_"+cfgpstr,
+			logger.JoinStrings(job, "_", cfgpstr),
 			func(key uint32, ctx context.Context) error {
 				return utils.SingleJobs(ctx, job, cfgpstr, "", force, key)
 			},
@@ -400,7 +400,7 @@ func dispatchJobAllConfigs(c *gin.Context, prefix, typeName, job, successMsg str
 	)
 
 	config.RangeSettingsMedia(func(_ string, media *config.MediaTypeConfig) error {
-		if !strings.HasPrefix(media.NamePrefix, prefix+"_") {
+		if !strings.HasPrefix(media.NamePrefix, logger.JoinStrings(prefix, "_")) {
 			return nil
 		}
 
@@ -410,7 +410,7 @@ func dispatchJobAllConfigs(c *gin.Context, prefix, typeName, job, successMsg str
 			Str("job", job).
 			Str("media", media.NamePrefix).
 			Int("lists", len(media.Lists)).
-			Msg("Processing " + typeName + " media config")
+			Msg(logger.JoinStrings("Processing ", typeName, " media config"))
 
 		n, err := dispatchMediaJobsForConfig(job, typeName, media)
 
@@ -426,8 +426,8 @@ func dispatchJobAllConfigs(c *gin.Context, prefix, typeName, job, successMsg str
 	if foundConfigs == 0 {
 		logger.Logtype("warn", 1).
 			Str("job", job).
-			Msg("No " + typeName + " media configurations found")
-		sendNotFound(c, "No "+typeName+" media configurations found")
+			Msg(logger.JoinStrings("No ", typeName, " media configurations found"))
+		sendNotFound(c, logger.JoinStrings("No ", typeName, " media configurations found"))
 
 		return
 	}
@@ -440,12 +440,12 @@ func dispatchJobAllConfigs(c *gin.Context, prefix, typeName, job, successMsg str
 func dispatchMediaAllJobs(c *gin.Context, mt mediaJobDispatchConfig) {
 	jobParam := c.Param(StrJobLower)
 	if !validateJobParam(jobParam, mt.AllowedJobs) {
-		sendJSONError(c, http.StatusBadRequest, "Job "+jobParam+" not allowed!")
+		sendJSONError(c, http.StatusBadRequest, logger.JoinStrings("Job ", jobParam, " not allowed!"))
 
 		return
 	}
 
-	dispatchJobAllConfigs(c, mt.NamePrefix, mt.TypeName, jobParam, "Job "+jobParam+" started")
+	dispatchJobAllConfigs(c, mt.NamePrefix, mt.TypeName, jobParam, logger.JoinStrings("Job ", jobParam, " started"))
 }
 
 // dispatchMediaJob implements the shared "start a job for one named
@@ -453,7 +453,7 @@ func dispatchMediaAllJobs(c *gin.Context, mt mediaJobDispatchConfig) {
 func dispatchMediaJob(c *gin.Context, mt mediaJobDispatchConfig) {
 	jobParam := c.Param(StrJobLower)
 	if !validateJobParam(jobParam, mt.AllowedJobs) {
-		sendJSONError(c, http.StatusBadRequest, "Job "+jobParam+" not allowed!")
+		sendJSONError(c, http.StatusBadRequest, logger.JoinStrings("Job ", jobParam, " not allowed!"))
 
 		return
 	}
@@ -462,13 +462,13 @@ func dispatchMediaJob(c *gin.Context, mt mediaJobDispatchConfig) {
 
 	media := findMediaConfigByName(mt.NamePrefix, name)
 	if media == nil {
-		sendNotFound(c, mt.TypeName+" configuration "+name+" not found")
+		sendNotFound(c, logger.JoinStrings(mt.TypeName, " configuration ", name, " not found"))
 
 		return
 	}
 
 	started, err := dispatchMediaJobsForConfig(jobParam, mt.TypeName, media)
-	sendDispatchResult(c, "Job "+jobParam+" started", started, err)
+	sendDispatchResult(c, logger.JoinStrings("Job ", jobParam, " started"), started, err)
 }
 
 // searchListEntry searches the indexers for the list entry in the id path
@@ -483,7 +483,7 @@ func searchListEntry(c *gin.Context, prefix, table string) {
 
 	listname := database.Getdatarow[string](
 		false,
-		"select listname from "+table+" where id = ?",
+		logger.JoinStrings("select listname from ", table, " where id = ?"),
 		&id,
 	)
 
@@ -507,7 +507,7 @@ func searchListEntry(c *gin.Context, prefix, table string) {
 		false,
 		false,
 	); err != nil {
-		c.JSON(http.StatusNotFound, "failed with "+err.Error())
+		c.JSON(http.StatusNotFound, logger.JoinStrings("failed with ", err.Error()))
 
 		return
 	}
@@ -540,7 +540,7 @@ func rssPreviewGroup(c *gin.Context, prefix string) {
 		false,
 		false,
 	); err != nil {
-		c.JSON(http.StatusNotFound, "failed with "+err.Error())
+		c.JSON(http.StatusNotFound, logger.JoinStrings("failed with ", err.Error()))
 
 		return
 	}
@@ -565,7 +565,7 @@ func queryFlag(c *gin.Context, name string, def bool) bool {
 // start, through the job queue; their schedules first run after a whole
 // interval (hours for the scans).
 func StartPictureGameJobs() {
-	for _, j := range []struct {
+	items := []struct {
 		name, job, queue string
 		delay            time.Duration
 		on               func() bool
@@ -576,7 +576,9 @@ func StartPictureGameJobs() {
 			"Games: Downloads and Covers", gameDownloadsJob, worker.QueueFeeds, 3 * time.Minute,
 			func() bool { return len(config.GetSettingsGameAll()) > 0 },
 		},
-	} {
+	}
+	for itemIndex := range items {
+		j := items[itemIndex]
 		time.AfterFunc(j.delay, func() {
 			if !j.on() {
 				return

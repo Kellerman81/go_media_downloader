@@ -29,7 +29,7 @@ var AccountShareKinds = []string{
 }
 
 // AccountSharesOf returns an account's shares.
-func AccountSharesOf(username string) []AccountShare {
+func AccountSharesOf(username *string) []AccountShare {
 	return StructscanT[AccountShare](
 		false,
 		16,
@@ -51,7 +51,7 @@ func AllAccountShares() []AccountShare {
 
 // AddAccountShare gives an account part of a media group; an existing one
 // is kept.
-func AddAccountShare(username, group, kind, value string) error {
+func AddAccountShare(username, group, kind, value *string) error {
 	return ExecNErr(
 		"insert or ignore into account_shares (username, media_group, kind, value) values (?, ?, ?, ?)",
 		username,
@@ -62,24 +62,24 @@ func AddAccountShare(username, group, kind, value string) error {
 }
 
 // DeleteAccountShare removes one share of an account.
-func DeleteAccountShare(username string, id uint) {
+func DeleteAccountShare(username *string, id *uint) {
 	ExecN("delete from account_shares where id = ? and username = ?", id, username)
 }
 
 // DeleteAccountShares removes all shares of an account (it was deleted or
 // renamed).
-func DeleteAccountShares(username string) {
+func DeleteAccountShares(username *string) {
 	ExecN("delete from account_shares where username = ?", username)
 }
 
 // RenameAccountShares moves the shares of a renamed account.
-func RenameAccountShares(from, to string) {
+func RenameAccountShares(from, to *string) {
 	ExecN("update account_shares set username = ? where username = ?", to, from)
 }
 
 // PictureFolders are the folders with pictures of a group (absolute, with
 // their parent folders up to the group's roots), for choosing a share.
-func PictureFolders(group string) []string {
+func PictureFolders(group *string) []string {
 	return GetrowsN[string](
 		false,
 		1000,

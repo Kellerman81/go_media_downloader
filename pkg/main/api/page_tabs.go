@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -43,9 +44,10 @@ func renderDialogTabs(label string, tabs []pageTab) gomponents.Node {
 func renderLinkTabs(label string, tabs []pageTab, content gomponents.Node) gomponents.Node {
 	nav := make([]gomponents.Node, 0, len(tabs))
 
-	for _, tb := range tabs {
+	for tabIndex := range tabs {
+		tb := tabs[tabIndex]
 		link := []gomponents.Node{
-			html.Class("nav-link" + map[bool]string{true: " active"}[tb.active]),
+			html.Class(logger.JoinStrings("nav-link", map[bool]string{true: " active"}[tb.active])),
 			html.Href(tb.href),
 			gomponents.If(tb.active, gomponents.Attr("aria-current", "page")),
 		}
@@ -72,7 +74,7 @@ func tabLabel(tb pageTab) []gomponents.Node {
 		gomponents.If(
 			tb.icon != "",
 			html.I(
-				html.Class(tabIcon(tb.icon)+" fa-fw me-1"),
+				html.Class(logger.JoinStrings(tabIcon(tb.icon), " fa-fw me-1")),
 				gomponents.Attr("aria-hidden", "true"),
 			),
 		),
@@ -85,7 +87,7 @@ func tabLabel(tb pageTab) []gomponents.Node {
 // class ("fas fa-film") stays.
 func tabIcon(icon string) string {
 	if len(icon) > 3 && icon[:3] == "fa-" {
-		return "fa-solid " + icon
+		return logger.JoinStrings("fa-solid ", icon)
 	}
 
 	return icon
@@ -94,9 +96,11 @@ func tabIcon(icon string) string {
 func renderPaneTabs(class, label string, tabs []pageTab, hash bool) gomponents.Node {
 	open := 0
 
-	for i, tb := range tabs {
+	for tabIndex := range tabs {
+		tb := &tabs[tabIndex]
+
 		if tb.active {
-			open = i
+			open = tabIndex
 
 			break
 		}
@@ -105,16 +109,18 @@ func renderPaneTabs(class, label string, tabs []pageTab, hash bool) gomponents.N
 	nav := make([]gomponents.Node, 0, len(tabs))
 	panes := make([]gomponents.Node, 0, len(tabs))
 
-	for i, tb := range tabs {
-		active := i == open
+	for tabIndex2 := range tabs {
+		tb := &tabs[tabIndex2]
+
+		active := tabIndex2 == open
 		link := []gomponents.Node{
 			html.Class(
-				"nav-link" + map[bool]string{true: " active"}[active] + map[bool]string{true: " " + tb.class}[tb.class != ""],
+				logger.JoinStrings("nav-link", map[bool]string{true: " active"}[active], map[bool]string{true: logger.JoinStrings(" ", tb.class)}[tb.class != ""]),
 			),
-			html.Href("#" + tb.id),
-			html.ID(tb.id + "-tab"),
+			html.Href(logger.JoinStrings("#", tb.id)),
+			html.ID(logger.JoinStrings(tb.id, "-tab")),
 			html.Data("bs-toggle", "tab"),
-			html.Data("bs-target", "#"+tb.id),
+			html.Data("bs-target", logger.JoinStrings("#", tb.id)),
 			gomponents.Attr("role", "tab"),
 			gomponents.Attr("aria-controls", tb.id),
 			gomponents.Attr("aria-selected", map[bool]string{true: "true", false: "false"}[active]),
@@ -123,14 +129,14 @@ func renderPaneTabs(class, label string, tabs []pageTab, hash bool) gomponents.N
 		nav = append(nav, html.Li(
 			html.Class("nav-item"),
 			gomponents.Attr("role", "presentation"),
-			html.A(append(append(link, tb.attrs...), tabLabel(tb)...)...),
+			html.A(append(append(link, tb.attrs...), tabLabel(*tb)...)...),
 		))
 
 		panes = append(panes, html.Div(
-			html.Class("tab-pane fade"+map[bool]string{true: " show active"}[active]),
+			html.Class(logger.JoinStrings("tab-pane fade", map[bool]string{true: " show active"}[active])),
 			html.ID(tb.id),
 			gomponents.Attr("role", "tabpanel"),
-			gomponents.Attr("aria-labelledby", tb.id+"-tab"),
+			gomponents.Attr("aria-labelledby", logger.JoinStrings(tb.id, "-tab")),
 			tb.body,
 		))
 	}

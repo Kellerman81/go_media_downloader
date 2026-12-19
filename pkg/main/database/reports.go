@@ -70,7 +70,7 @@ func GetMediaReports() []MediaReport {
 }
 
 // UserMediaReports are the open reports of an account, newest first.
-func UserMediaReports(username string) []MediaReport {
+func UserMediaReports(username *string) []MediaReport {
 	return StructscanT[MediaReport](
 		false,
 		8,
@@ -97,7 +97,7 @@ func CountMediaReports() uint {
 
 // CloseMediaReports removes the reports of a file (all accounts): it was
 // handled.
-func CloseMediaReports(kind string, fileID *uint) error {
+func CloseMediaReports(kind *string, fileID *uint) error {
 	return ExecNErr("delete from media_reports where kind = ? and file_id = ?", kind, fileID)
 }
 

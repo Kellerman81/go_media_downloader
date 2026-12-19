@@ -42,13 +42,21 @@ type libItem struct {
 func loadLibraryItem(k *libKind, id *uint64) *libItem {
 	genre := "''"
 	if k.Genre != "" {
-		genre = "COALESCE(" + k.Genre + ", '')"
+		genre = logger.JoinStrings("COALESCE(", k.Genre, ", '')")
 	}
 
 	rows := database.StructscanT[libRow](false, 1,
-		"SELECT "+k.Select+", "+genre+` AS genre,
+		logger.JoinStrings(
+			"SELECT ",
+			k.Select,
+			", ",
+			genre,
+			` AS genre,
 			COALESCE(CAST(e.created_at AS TEXT), '') AS created_at,
-			COALESCE(CAST(e.updated_at AS TEXT), '') AS updated_at FROM `+k.From+" WHERE e.id = ?", id)
+			COALESCE(CAST(e.updated_at AS TEXT), '') AS updated_at FROM `,
+			k.From,
+			" WHERE e.id = ?",
+		), id)
 	if len(rows) == 0 {
 		return nil
 	}
@@ -78,7 +86,7 @@ func HandleLibraryItem(c *gin.Context) {
 
 	it.Lang = requestLanguage(c)
 	it.Favs = favoriteSet(accName(accessOf(c)))
-	it.Ratings = libItemRatings(accName(accessOf(c)), k)
+	it.Ratings = libItemRatings(new(accName(accessOf(c))), k)
 
 	acc := accessOf(c)
 
@@ -95,8 +103,8 @@ func HandleLibraryItem(c *gin.Context) {
 	it.Filter = libFilterFiles(c.Query("filter"))
 
 	if pk := cmp.Or(libPlayKinds[k.Type], watchKinds[k.Type]); pk != "" {
-		it.Watched = database.PlayCompletions(accName(accessOf(c)), pk, k.Files, k.FilesFK, &id)
-		it.Last = database.LastPlayedFile(accName(accessOf(c)), pk, k.Files, k.FilesFK, &id)
+		it.Watched = database.PlayCompletions(new(accName(accessOf(c))), &pk, k.Files, k.FilesFK, &id)
+		it.Last = database.LastPlayedFile(new(accName(accessOf(c))), &pk, k.Files, k.FilesFK, &id)
 	}
 
 	c.String(http.StatusOK, renderComponentToString(renderLibraryItem(it)))
@@ -106,6 +114,52 @@ type libFile struct {
 	ID       uint   `db:"id"`
 	Location string `db:"location"`
 	Quality  string `db:"quality_profile"`
+	Seconds  int64  `db:"seconds"` // its runtime (movies, audiobooks; 0: unknown)
+}
+
+// libFileSeconds is the runtime column of a type's files, in seconds.
+var libFileSeconds = map[string]string{
+	"movie":     "COALESCE(runtime_seconds, 0)",
+	"audiobook": "COALESCE(runtime_ms, 0) / 1000",
+}
+
+// libClock is a length as h:mm:ss or m:ss ("" for none).
+func libClock(sec int64) string {
+	switch {
+	case sec <= 0:
+		return ""
+	case sec >= 3600:
+		return fmt.Sprintf("%d:%02d:%02d", sec/3600, sec/60%60, sec%60)
+	}
+
+	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
+}
+
+// libEpisodeLength is an episode's length cell: its own runtime, else
+// "≈" the series' usual one.
+func libEpisodeLength(own, series int64) gomponents.Node {
+	if own == 0 && series > 0 {
+		return html.Td(
+			html.Class("small text-nowrap text-muted"),
+			html.Title(t("The usual length of the series' episodes")),
+			gomponents.Text(logger.JoinStrings("≈ ", libRuntime(series))),
+		)
+	}
+
+	return html.Td(html.Class("small text-nowrap"), gomponents.Text(libRuntime(own)))
+}
+
+// libRuntime is a runtime as "1h 52m" or "42m" ("" for none).
+func libRuntime(sec int64) string {
+	if sec < 60 {
+		return ""
+	}
+
+	if h, m := sec/3600, sec/60%60; h > 0 {
+		return fmt.Sprintf("%dh %dm", h, m)
+	}
+
+	return fmt.Sprintf("%dm", sec/60)
 }
 
 type libHistory struct {
@@ -115,12 +169,14 @@ type libHistory struct {
 }
 
 type libEpisode struct {
-	FileID   uint   `db:"file_id"`
-	ID       uint   `db:"id"`
-	DbID     uint   `db:"db_id"`
-	Ident    string `db:"identifier"`
-	Title    string `db:"title"`
-	Aired    string `db:"aired"`
+	FileID uint   `db:"file_id"`
+	ID     uint   `db:"id"`
+	DbID   uint   `db:"db_id"`
+	Ident  string `db:"identifier"`
+	Title  string `db:"title"`
+	Aired  string `db:"aired"`
+	// Seconds: the runtime of its file, else the one of its metadata.
+	Seconds  int64  `db:"seconds"`
 	Missing  bool   `db:"missing"`
 	HasFiles bool   `db:"have"`
 	Source   string `db:"scraper_url"`
@@ -140,7 +196,7 @@ type libTrack struct {
 	FileID  uint   `db:"file_id"`
 }
 
-func libAlbumTracks(albumID, dbalbumID uint) []libTrack {
+func libAlbumTracks(albumID *uint, dbalbumID *uint) []libTrack {
 	return database.StructscanT[libTrack](
 		false,
 		50,
@@ -151,8 +207,8 @@ func libAlbumTracks(albumID, dbalbumID uint) []libTrack {
 					OR t.title != '' AND instr(lower(f.filename), lower(t.title)) > 0))
 				ORDER BY f.dbtrack_id = t.id DESC, f.track_number = t.track_number DESC, f.id LIMIT 1), 0) AS file_id
 		FROM dbtracks t WHERE t.dbalbum_id = ? ORDER BY t.disc_number, t.track_number LIMIT 500`,
-		&albumID,
-		&dbalbumID,
+		albumID,
+		dbalbumID,
 	)
 }
 
@@ -162,7 +218,8 @@ func libAlbumTracks(albumID, dbalbumID uint) []libTrack {
 func libTrackCounts(tracks []libTrack, fileCount int) (unmatched, spare int) {
 	used := make(map[uint]bool)
 
-	for _, tr := range tracks {
+	for trackIndex := range tracks {
+		tr := tracks[trackIndex]
 		if tr.FileID == 0 {
 			unmatched++
 		} else {
@@ -208,22 +265,39 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 	files := database.StructscanT[libFile](
 		false,
 		50,
-		"SELECT id, location, COALESCE(quality_profile, '') AS quality_profile FROM "+k.Files+" WHERE "+k.FilesFK+" = ? ORDER BY "+
-			libFileOrder[k.Type]+" LIMIT 500",
+		logger.JoinStrings(
+			"SELECT id, location, COALESCE(quality_profile, '') AS quality_profile, ",
+			cmp.Or(
+				libFileSeconds[k.Type],
+				"0",
+			),
+			" AS seconds FROM ",
+			k.Files,
+			" WHERE ",
+			k.FilesFK,
+			" = ? ORDER BY ",
+			libFileOrder[k.Type],
+			" LIMIT 500",
+		),
 		&it.ID,
 	)
 	history := database.StructscanT[libHistory](
 		false,
 		25,
-		"SELECT title, COALESCE(indexer, '') AS indexer, COALESCE(substr(downloaded_at, 1, 16), '') AS downloaded_at FROM "+
-			k.History+" WHERE "+k.FilesFK+" = ? ORDER BY id DESC LIMIT 25",
+		logger.JoinStrings(
+			"SELECT title, COALESCE(indexer, '') AS indexer, COALESCE(substr(downloaded_at, 1, 16), '') AS downloaded_at FROM ",
+			k.History,
+			" WHERE ",
+			k.FilesFK,
+			" = ? ORDER BY id DESC LIMIT 25",
+		),
 		&it.ID,
 	)
 
 	// Counts of all rows; the tables show the first ones.
 	fileCount := database.Getdatarow[int](
 		false,
-		"SELECT count() FROM "+k.Files+" WHERE "+k.FilesFK+" = ?",
+		logger.JoinStrings("SELECT count() FROM ", k.Files, " WHERE ", k.FilesFK, " = ?"),
 		&it.ID,
 	)
 
@@ -245,39 +319,45 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 		)
 		episodeCount = database.Getdatarow[int](
 			false,
-			"SELECT count() FROM serie_episodes se WHERE se.serie_id = ?"+epWhere,
+			logger.JoinStrings("SELECT count() FROM serie_episodes se WHERE se.serie_id = ?", epWhere),
 			&it.ID,
 		)
 		episodes = database.StructscanT[libEpisode](
 			false,
 			100,
-			`SELECT se.id, dse.id AS db_id, COALESCE(dse.identifier, '') AS identifier, COALESCE(dse.title, '') AS title,
-				COALESCE(substr(dse.first_aired, 1, 10), '') AS aired, se.missing, COALESCE(dse.scraper_url, '') AS scraper_url,
+			logger.JoinStrings(
+				`SELECT se.id, dse.id AS db_id, COALESCE(dse.identifier, '') AS identifier, COALESCE(dse.title, '') AS title,
+				COALESCE(substr(dse.first_aired, 1, 10), '') AS aired, se.missing,
+				COALESCE(NULLIF((SELECT max(f.runtime_seconds) FROM serie_episode_files f WHERE f.serie_episode_id = se.id), 0),
+					dse.runtime * 60, 0) AS seconds, COALESCE(dse.scraper_url, '') AS scraper_url,
 				COALESCE((SELECT f.id FROM serie_episode_files f WHERE f.serie_episode_id = se.id ORDER BY f.id LIMIT 1), 0) AS file_id,
 				EXISTS (SELECT 1 FROM serie_episode_files f WHERE f.serie_episode_id = se.id) AS have,
 				COALESCE((SELECT group_concat(f.filename, ' ') FROM serie_episode_files f WHERE f.serie_episode_id = se.id), '') AS files,
 				(se.dont_search OR s.dont_search) AS dont_search
 			FROM serie_episodes se INNER JOIN dbserie_episodes dse ON dse.id = se.dbserie_episode_id
 				INNER JOIN series s ON s.id = se.serie_id
-			WHERE se.serie_id = ?`+epWhere+` ORDER BY CAST(dse.season AS INTEGER) DESC, CAST(dse.episode AS INTEGER) DESC, dse.identifier DESC LIMIT 1000`,
+			WHERE se.serie_id = ?`,
+				epWhere,
+				` ORDER BY CAST(dse.season AS INTEGER) DESC, CAST(dse.episode AS INTEGER) DESC, dse.identifier DESC LIMIT 1000`,
+			),
 			&it.ID,
 		)
 
 		ids := make([]uint, 0, len(episodes))
-		for i := range episodes {
-			ids = append(ids, episodes[i].DbID)
+		for episodeIndex := range episodes {
+			ids = append(ids, episodes[episodeIndex].DbID)
 		}
 
 		trs := database.TranslationsIn("dbserie_episode", it.Lang, ids)
-		for i := range episodes {
-			episodes[i].Title = firstText(trs[episodes[i].DbID]["title"], episodes[i].Title)
+		for episodeIndex2 := range episodes {
+			episodes[episodeIndex2].Title = firstText(trs[episodes[episodeIndex2].DbID]["title"], episodes[episodeIndex2].Title)
 		}
 	}
 
 	var tracks []libTrack
 
 	if k.Type == "album" {
-		tracks = libAlbumTracks(it.ID, it.DbID)
+		tracks = libAlbumTracks(&it.ID, &it.DbID)
 	}
 
 	_, spareFiles := libTrackCounts(tracks, fileCount)
@@ -293,13 +373,16 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 	}
 
 	fileNames := make(map[uint]string, len(files))
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		fileNames[f.ID] = path.Base(f.Location)
 	}
 
 	trackRows := make([]gomponents.Node, 0, len(shownTracks))
 
-	for i, tr := range shownTracks {
+	for shownTrackIndex := range shownTracks {
+		tr := &shownTracks[shownTrackIndex]
+
 		num := strconv.Itoa(tr.Number)
 		if multiDisc {
 			num = fmt.Sprintf("%d-%02d", max(tr.Disc, 1), tr.Number)
@@ -336,7 +419,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 		trackRows = append(
 			trackRows,
 			html.Tr(
-				libListRow(i, tr.Title, num, tr.Title, fileNames[tr.FileID]),
+				libListRow(shownTrackIndex, tr.Title, num, tr.Title, fileNames[tr.FileID]),
 				libWatchState(it.Watched, tr.FileID),
 				html.Td(html.Class("small text-nowrap font-monospace"), gomponents.Text(num)),
 				html.Td(html.Class("small"), gomponents.Text(tr.Title)),
@@ -350,7 +433,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 							"track",
 							tr.FileID,
 							"tracks",
-							i,
+							shownTrackIndex,
 							tr.Title,
 							it.Watched[tr.FileID] >= database.Watched,
 							tr.FileID == it.Last,
@@ -386,22 +469,73 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 		meta = append(meta, strconv.Itoa(it.Year))
 	}
 
+	// The entry's length in seconds (movies and audiobooks), also for the
+	// External Sites search.
+	var entrySeconds int64
+
+	// A movie's runtime: its metadata's, else its file's.
+	if k.Type == "movie" {
+		sec := 60 * database.Getdatarow[int64](
+			false,
+			"SELECT COALESCE(runtime, 0) FROM dbmovies WHERE id = ?",
+			&it.DbID,
+		)
+		if sec == 0 {
+			sec = slices.MaxFunc(
+				append(files, libFile{}),
+				func(a, b libFile) int { return cmp.Compare(a.Seconds, b.Seconds) },
+			).Seconds
+		}
+
+		entrySeconds = sec
+
+		if r := libRuntime(sec); r != "" {
+			meta = append(meta, r)
+		}
+	}
+
+	// An audiobook's length: its metadata's, else its files' together.
+	if k.Type == "audiobook" {
+		sec := 60 * database.Getdatarow[int64](
+			false,
+			"SELECT COALESCE(runtime_minutes, 0) FROM dbaudiobooks WHERE id = ?",
+			&it.DbID,
+		)
+		if sec == 0 {
+			sec = database.Getdatarow[int64](
+				false,
+				"SELECT COALESCE(sum(runtime_ms), 0) / 1000 FROM audiobook_files WHERE audiobook_id = ?",
+				&it.ID,
+			)
+		}
+
+		entrySeconds = sec
+
+		if r := libRuntime(sec); r != "" {
+			meta = append(meta, r)
+		}
+	}
+
 	meta = append(meta, it.Listname)
 
 	playKind := libPlayKinds[k.Type]
 
+	fileLength := libFileSeconds[k.Type] != ""
 	fileRows := make([]gomponents.Node, 0, len(files))
-	for i, f := range files {
+
+	for fileIndex3 := range files {
+		f := &files[fileIndex3]
+
 		fileRows = append(
 			fileRows,
 			html.Tr(
-				libListRow(i, path.Base(f.Location), path.Base(f.Location), f.Quality),
+				libListRow(fileIndex3, path.Base(f.Location), path.Base(f.Location), f.Quality),
 				libWatchState(it.Watched, f.ID),
 				html.Td(
 					html.Class("text-nowrap"),
 					gomponents.If(
 						playKind != "",
-						libPlayButton(playKind, f.ID, "files", i, path.Base(f.Location),
+						libPlayButton(playKind, f.ID, "files", fileIndex3, path.Base(f.Location),
 							it.Watched[f.ID] >= database.Watched, f.ID == it.Last),
 					),
 					libFileButtons(k, f.ID, path.Base(f.Location)),
@@ -427,9 +561,14 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 					gomponents.If(k.Type == "comic", libWatchedMark("comic", f.ID, it.Watched)),
 				),
 				html.Td(html.Class("font-monospace small text-break"), gomponents.Text(f.Location)),
+				gomponents.If(
+					fileLength,
+					html.Td(html.Class("small text-nowrap"), gomponents.Text(libClock(f.Seconds))),
+				),
 				html.Td(html.Class("small"), gomponents.Text(f.Quality)),
 				html.Td(
 					html.Class("text-end text-nowrap"),
+					libConvertButton(k, "file", f.ID, path.Base(f.Location)),
 					libPartDeleteButtons("file", k.Type, f.ID, !it.NoFileDelete),
 				),
 			),
@@ -437,7 +576,8 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 	}
 
 	histRows := make([]gomponents.Node, 0, len(history))
-	for _, h := range history {
+	for historyIndex := range history {
+		h := history[historyIndex]
 		histRows = append(
 			histRows,
 			html.Tr(
@@ -451,8 +591,23 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 		)
 	}
 
+	// Episodes without a runtime of their own show the series' usual one.
+	var seriesSeconds int64
+
+	if k.Type == "series" {
+		seriesSeconds = 60 * database.Getdatarow[int64](
+			false,
+			"SELECT CAST(COALESCE(runtime, '0') AS INTEGER) FROM dbseries WHERE id = ?",
+			&it.DbID,
+		)
+	}
+
 	epRows := make([]gomponents.Node, 0, len(episodes))
-	for i, e := range episodes {
+	siteTarget := libSiteTarget(k, it)
+
+	for episodeIndex3 := range episodes {
+		e := &episodes[episodeIndex3]
+
 		status := html.Span(
 			html.Class("badge bg-body-tertiary text-body border"),
 			gomponents.Text("—"),
@@ -477,10 +632,10 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 					gomponents.Attr("loading", "lazy"),
 					html.Alt(""),
 					html.Src(
-						"/library/thumb/episode/"+strconv.FormatUint(
+						logger.JoinStrings("/library/thumb/episode/", strconv.FormatUint(
 							uint64(e.FileID),
 							10,
-						),
+						)),
 					),
 				),
 			)
@@ -489,12 +644,13 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 		epRows = append(
 			epRows,
 			html.Tr(
-				libListRow(i, e.Title, e.Ident, e.Title, e.Aired, e.Files),
+				libListRow(episodeIndex3, e.Title, e.Ident, e.Title, e.Aired, e.Files),
 				libWatchState(it.Watched, e.FileID),
 				thumb,
 				html.Td(html.Class("small text-nowrap font-monospace"), gomponents.Text(e.Ident)),
 				html.Td(html.Class("small"), gomponents.Text(e.Title)),
 				html.Td(html.Class("small text-nowrap"), gomponents.Text(e.Aired)),
+				libEpisodeLength(e.Seconds, seriesSeconds),
 				html.Td(status),
 				html.Td(
 					html.Class("text-end text-nowrap"),
@@ -506,13 +662,13 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 							"episode",
 							e.FileID,
 							"episodes",
-							len(episodes)-i,
-							e.Ident+" "+e.Title,
+							len(episodes)-episodeIndex3,
+							logger.JoinStrings(e.Ident, " ", e.Title),
 							it.Watched[e.FileID] >= database.Watched,
 							e.FileID == it.Last,
 						),
 					),
-					gomponents.If(e.FileID > 0, libFileButtons(k, e.FileID, e.Ident+" "+e.Title)),
+					gomponents.If(e.FileID > 0, libFileButtons(k, e.FileID, logger.JoinStrings(e.Ident, " ", e.Title))),
 					gomponents.If(
 						e.FileID > 0,
 						libPlaylistAddMenu(
@@ -540,15 +696,23 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 								fmt.Sprintf(
 									"libAction('search', %s)",
 									jsString(
-										"/api/series/episodes/search/list/"+strconv.FormatUint(
+										logger.JoinStrings("/api/series/episodes/search/list/", strconv.FormatUint(
 											uint64(e.ID),
 											10,
-										)+"?download=true",
+										), "?download=true"),
 									),
 								),
 							),
 							html.I(html.Class("fa-solid fa-magnifying-glass")),
 						),
+					),
+					gomponents.Iff(
+						!e.HasFiles && !e.DontSearch && siteTarget != nil,
+						func() gomponents.Node {
+							q := logger.JoinStrings(it.Title, " ", e.Ident)
+
+							return libSiteButton(siteTarget, q, q, cmp.Or(e.Seconds, seriesSeconds), true)
+						},
 					),
 					gomponents.If(
 						libHTTPURL(e.Source),
@@ -580,6 +744,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 						),
 						html.I(html.Class("fa-solid fa-pen")),
 					),
+					gomponents.If(e.FileID > 0, libConvertButton(k, "file", e.FileID, logger.JoinStrings(e.Ident, " ", e.Title))),
 					libPartDeleteButtons("episode", k.Type, e.ID, e.HasFiles && !it.NoFileDelete),
 				),
 			),
@@ -601,7 +766,8 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 		}
 
 		ths := make([]gomponents.Node, 0, len(head))
-		for _, h := range head {
+		for headIndex := range head {
+			h := head[headIndex]
 			ths = append(ths, html.Th(html.Class("small"), gomponents.Text(h)))
 		}
 
@@ -621,14 +787,14 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 
 	idStr := strconv.FormatUint(uint64(it.ID), 10)
 	refreshURL := map[string]string{"movie": "movies", "series": "series", "album": "music", "audiobook": "audiobooks", "book": "books"}[k.Type]
-	searchURL := k.SearchURL + idStr
+	searchURL := logger.JoinStrings(k.SearchURL, idStr)
 
 	// Series: only the episodes the missing search would take, and the
 	// button only when there are any (specials only count when wanted).
 	searchable, searchArgs := true, "?download=true"
 
 	if k.Type == "series" {
-		searchURL, searchArgs = "/api/series/search/id/"+idStr, searchArgs+"&missing=true"
+		searchURL, searchArgs = logger.JoinStrings("/api/series/search/id/", idStr), logger.JoinStrings(searchArgs, "&missing=true")
 		searchable = database.Getdatarow[int](
 			false,
 			"select count() from "+seriesWantedMissing,
@@ -645,7 +811,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 		}
 
 		playFirst = html.Button(html.Type("button"), html.Class("btn btn-sm btn-success"),
-			gomponents.Attr("onclick", "libPlayFirst("+jsString(list)+")"),
+			gomponents.Attr("onclick", logger.JoinStrings("libPlayFirst(", jsString(list), ")")),
 			html.I(html.Class("fa-solid fa-play me-1")), gomponents.Text(t("Play")))
 
 		// Series and albums also play shuffled.
@@ -661,15 +827,17 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 				playFirst,
 				html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-success"),
 					html.Title(shuffle), gomponents.Attr("aria-label", shuffle),
-					gomponents.Attr("onclick", "libPlayRandom("+jsString(list)+")"),
+					gomponents.Attr("onclick", logger.JoinStrings("libPlayRandom(", jsString(list), ")")),
 					html.I(html.Class("fa-solid fa-shuffle"))),
 			})
 		}
 	}
 
 	var shareChoices []shareFileChoice
+
 	if it.CanShare {
-		for _, file := range files {
+		for fileIndex2 := range files {
+			file := files[fileIndex2]
 			shareChoices = append(shareChoices, shareChoice(k, file.ID, file.Location))
 		}
 	}
@@ -728,9 +896,15 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 		gomponents.If(!it.DontSearch && searchable, libSearchMenu(func(title bool) string {
 			return fmt.Sprintf(
 				"libAction('search', %s)",
-				jsString(searchURL+searchArgs+"&searchByTitle="+strconv.FormatBool(title)),
+				jsString(logger.JoinStrings(searchURL, searchArgs, "&searchByTitle=", strconv.FormatBool(title))),
 			)
 		}, map[bool]string{true: t("Search missing episodes"), false: t("Search")}[k.Type == "series"])),
+		gomponents.If(!it.DontSearch && (k.Type == "series" && searchable || k.Type != "series" && (it.Missing || fileCount == 0)),
+			gomponents.Group(func() []gomponents.Node {
+				q, name := libSiteQuery(k, it)
+
+				return []gomponents.Node{libSiteButton(libSiteTarget(k, it), q, name, entrySeconds, false)}
+			}())),
 		gomponents.If(it.DontSearch, html.Span(
 			html.Class("badge bg-secondary align-self-center"),
 			html.Title(
@@ -749,13 +923,17 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 				fmt.Sprintf(
 					"libAction('refresh', %s)",
 					jsString(
-						"/api/"+refreshURL+"/refresh/"+strconv.FormatUint(uint64(it.DbID), 10),
+						logger.JoinStrings("/api/", refreshURL, "/refresh/", strconv.FormatUint(uint64(it.DbID), 10)),
 					),
 				),
 			),
 			html.I(html.Class("fa-solid fa-rotate")),
 		),
 		html.Span(html.Class("flex-grow-1")),
+		gomponents.If(
+			fileCount > 1 && (k.Type == "album" || k.Type == "audiobook"),
+			libConvertButton(k, "entry", it.ID, it.Title),
+		),
 		libDeleteMenu(func(files, exclude bool) string {
 			return fmt.Sprintf("libDelete(%s, %d, %t, %t)", jsString(k.Type), it.ID, files, exclude)
 		}, fileCount > 0 && !it.NoFileDelete, map[bool]string{true: t("and its file"), false: tf("and its %d files", fileCount)}[fileCount == 1]),
@@ -778,7 +956,7 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 
 	coverClass := "rounded shadow-sm lib-detail-cover"
 	if k.Square {
-		coverClass += " lib-detail-square"
+		coverClass = logger.JoinStrings(coverClass, " lib-detail-square")
 	}
 
 	overview := it.Overview
@@ -812,7 +990,15 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 						),
 					),
 					table(
-						[]string{"", t("Episode"), t("Title"), t("Aired"), t("Status"), ""},
+						[]string{
+							"",
+							t("Episode"),
+							t("Title"),
+							t("Aired"),
+							t("Length"),
+							t("Status"),
+							"",
+						},
 						epRows,
 						episodeCount,
 						map[bool]string{true: t("No episodes."), false: t("No episodes match the filter.")}[it.Filter == "all"],
@@ -870,7 +1056,10 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 					libFileListTools(k.Type, cmp.Or(libPlayKinds[k.Type], watchKinds[k.Type])),
 				),
 				table(
-					[]string{"", t("File"), t("Quality"), ""},
+					map[bool][]string{
+						false: {"", t("File"), t("Quality"), ""},
+						true:  {"", t("File"), t("Length"), t("Quality"), ""},
+					}[fileLength],
 					fileRows,
 					fileCount,
 					t("No files."),
@@ -952,18 +1141,34 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 	return html.Div(
 		html.Data("title", it.Title),
 		gomponents.If(it.NoDownload, html.Class("lib-no-download")),
-		gomponents.If(it.NoDownload, html.StyleEl(gomponents.Raw(".lib-no-download .lib-download{display:none!important}"))),
+		gomponents.If(
+			it.NoDownload,
+			html.StyleEl(gomponents.Raw(".lib-no-download .lib-download{display:none!important}")),
+		),
 		html.Div(html.Class("d-flex flex-column flex-md-row gap-4"),
 			html.Div(
 				html.Class("lib-detail-cover-wrap position-relative align-self-start"),
-				html.Img(html.Class(coverClass), html.Src(libCoverURL(k, &it.libRow)), html.Alt("")),
+				html.Img(
+					html.Class(coverClass),
+					html.Src(libCoverURL(k, &it.libRow)),
+					html.Alt(""),
+				),
 				gomponents.If(it.Admin, html.Button(
 					html.Type("button"),
-					html.Class("btn btn-sm btn-light shadow-sm position-absolute bottom-0 end-0 m-2 lib-cover-change"),
+					html.Class(
+						"btn btn-sm btn-light shadow-sm position-absolute bottom-0 end-0 m-2 lib-cover-change",
+					),
 					html.Title(t("Change the cover")),
 					gomponents.Attr("aria-label", t("Change the cover")),
-					gomponents.Attr("onclick", "libCoverChoose("+jsString(k.Type)+", "+strconv.FormatUint(uint64(it.DbID), 10)+
-						", this.closest('[data-title]').dataset.title)"),
+					gomponents.Attr(
+						"onclick",
+						logger.JoinStrings("libCoverChoose(", jsString(
+							k.Type,
+						), ", ", strconv.FormatUint(
+							uint64(it.DbID),
+							10,
+						), ", this.closest('[data-title]').dataset.title)"),
+					),
 					html.I(html.Class("fa-solid fa-image")),
 				)),
 			),
@@ -974,24 +1179,31 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 					html.Class("mb-2 d-flex gap-2 align-items-center flex-wrap"),
 					html.Span(
 						html.Class("badge bg-primary"),
-						html.I(html.Class("fa-solid "+k.Icon+" me-1")),
+						html.I(html.Class(logger.JoinStrings("fa-solid ", k.Icon, " me-1"))),
 						gomponents.Text(k.Label),
 					),
 					libStatusBadge(
 						&it.libRow,
 					),
 					libMissingReason(it, fileCount, tracks),
-					libRatingBadge(k, it.DbID),
-					libAgeBadge(k, it.DbID),
+					libRatingBadge(k, &it.DbID),
+					libAgeBadge(k, &it.DbID),
 				),
 				html.Div(
 					html.Class("text-muted small mb-2"),
-					gomponents.Text(strings.Join(meta, " · ")),
+					gomponents.Text(logger.JoinStringsSep(meta, " · ")),
 				),
 				gomponents.If(it.CreatedAt != "" || it.UpdatedAt != "",
-					html.Div(html.Class("small text-muted d-flex flex-wrap column-gap-3 mb-2"),
-						gomponents.If(it.CreatedAt != "", html.Span(gomponents.Text(tf("Created %s", it.CreatedAt)))),
-						gomponents.If(it.UpdatedAt != "", html.Span(gomponents.Text(tf("Last updated %s", it.UpdatedAt)))),
+					html.Div(
+						html.Class("small text-muted d-flex flex-wrap column-gap-3 mb-2"),
+						gomponents.If(
+							it.CreatedAt != "",
+							html.Span(gomponents.Text(tf("Created %s", it.CreatedAt))),
+						),
+						gomponents.If(
+							it.UpdatedAt != "",
+							html.Span(gomponents.Text(tf("Last updated %s", it.UpdatedAt))),
+						),
 					),
 				),
 				libGenreBadges(k.Type, it.Genre),
@@ -1056,7 +1268,7 @@ func libFilterNote(list, filter string, shown, all int) gomponents.Node {
 func libListRow(i int, title string, search ...string) gomponents.Node {
 	return gomponents.Group([]gomponents.Node{
 		html.Data("i", strconv.Itoa(i)), html.Data("title", title),
-		html.Data("q", strings.ToLower(strings.Join(search, " "))),
+		html.Data("q", strings.ToLower(logger.JoinStringsSep(search, " "))),
 	})
 }
 
@@ -1091,7 +1303,9 @@ func libListTools(
 
 	if len(orders) > 0 {
 		opts := make([]gomponents.Node, 0, len(orders))
-		for _, o := range orders {
+		for oIndex := range orders {
+			o := &orders[oIndex]
+
 			opts = append(opts, html.Option(html.Value(o[0]), gomponents.Text(o[1])))
 		}
 
@@ -1165,9 +1379,9 @@ func libMarkShownMenu(kind string) gomponents.Node {
 			html.Class("dropdown-item"),
 			gomponents.Attr(
 				"onclick",
-				"libMarkShown(this, "+jsString(kind)+", "+strconv.FormatBool(on)+")",
+				logger.JoinStrings("libMarkShown(this, ", jsString(kind), ", ", strconv.FormatBool(on), ")"),
 			),
-			html.I(html.Class(icon+" me-2")),
+			html.I(html.Class(logger.JoinStrings(icon, " me-2"))),
 			gomponents.Text(label),
 		))
 	}
@@ -1306,7 +1520,7 @@ func libExtLinks(it *libItem) []calendarExtLink {
 			&it.DbID,
 		)
 		if u, err := url.Parse(src); err == nil && libHTTPURL(src) && u.Host != "" {
-			add(t("Source"), "fa-solid fa-globe", u.Scheme+"://"+u.Host+"/")
+			add(t("Source"), "fa-solid fa-globe", logger.JoinStrings(u.Scheme, "://", u.Host, "/"))
 		}
 
 	case "album":
@@ -1369,7 +1583,8 @@ func libExtLinksNode(links []calendarExtLink) gomponents.Node {
 	}
 
 	nodes := make([]gomponents.Node, 0, len(links))
-	for _, l := range links {
+	for linkIndex := range links {
+		l := links[linkIndex]
 		nodes = append(
 			nodes,
 			html.A(
@@ -1377,7 +1592,7 @@ func libExtLinksNode(links []calendarExtLink) gomponents.Node {
 				html.Href(l.URL),
 				html.Target("_blank"),
 				html.Rel("noopener"),
-				html.I(html.Class(l.Icon+" me-1")),
+				html.I(html.Class(logger.JoinStrings(l.Icon, " me-1"))),
 				gomponents.Text(l.Label),
 			),
 		)
@@ -1406,7 +1621,7 @@ func HandleLibraryDeletePart(c *gin.Context) {
 		rowTable = "serie_episodes"
 	}
 
-	if database.Getdatarow[int](false, "SELECT count() FROM "+rowTable+" WHERE id = ?", &id) == 0 {
+	if database.Getdatarow[int](false, logger.JoinStrings("SELECT count() FROM ", rowTable, " WHERE id = ?"), &id) == 0 {
 		c.JSON(
 			http.StatusNotFound,
 			gin.H{
@@ -1420,7 +1635,7 @@ func HandleLibraryDeletePart(c *gin.Context) {
 	removed := 0
 
 	if c.PostForm("files") == "1" {
-		n, status, err := removeEntryFiles(k, part, id)
+		n, status, err := removeEntryFiles(k, part, &id)
 		if err != nil {
 			c.JSON(status, gin.H{"error": err.Error()})
 
@@ -1456,22 +1671,34 @@ func HandleLibraryDeletePart(c *gin.Context) {
 // of an episode's file rows (part=episode), unless the media group
 // switches file deletion off; the rows stay. The files deleted, or the
 // answer's status and error.
-func removeEntryFiles(k *libKind, part string, id uint64) (int, int, error) {
-	filesQuery := "SELECT location FROM " + k.Files + " WHERE id = ?"
-	entry := database.Getdatarow[uint64](false, "SELECT "+k.FilesFK+" FROM "+k.Files+" WHERE id = ?", &id)
+func removeEntryFiles(k *libKind, part string, id *uint64) (int, int, error) {
+	filesQuery := logger.JoinStrings("SELECT location FROM ", k.Files, " WHERE id = ?")
+	entry := database.Getdatarow[uint64](
+		false,
+		logger.JoinStrings("SELECT ", k.FilesFK, " FROM ", k.Files, " WHERE id = ?"),
+		id,
+	)
 
 	if part == "episode" {
 		filesQuery = "SELECT location FROM serie_episode_files WHERE serie_episode_id = ?"
-		entry = database.Getdatarow[uint64](false, "SELECT serie_id FROM serie_episodes WHERE id = ?", &id)
+		entry = database.Getdatarow[uint64](
+			false,
+			"SELECT serie_id FROM serie_episodes WHERE id = ?",
+			id,
+		)
 	}
 
 	if groupDisables(k, &entry, groupFileDelete) {
-		return 0, http.StatusForbidden, errors.New(t("Deleting files is switched off for this media group."))
+		return 0, http.StatusForbidden, errors.New(
+			t("Deleting files is switched off for this media group."),
+		)
 	}
 
 	removed := 0
 
-	for _, loc := range database.GetrowsN[string](false, 10, filesQuery, &id) {
+	locs := database.GetrowsN[string](false, 10, filesQuery, id)
+	for locIndex := range locs {
+		loc := locs[locIndex]
 		if loc == "" {
 			continue
 		}
@@ -1504,14 +1731,19 @@ func HandleLibraryDelete(c *gin.Context) {
 	removed, failed := 0, 0
 
 	if c.PostForm("files") == "1" && groupDisables(k, &id, groupFileDelete) {
-		c.JSON(http.StatusForbidden, gin.H{"error": t("Deleting files is switched off for this media group.")})
+		c.JSON(
+			http.StatusForbidden,
+			gin.H{"error": t("Deleting files is switched off for this media group.")},
+		)
 
 		return
 	}
 
 	if c.PostForm("files") == "1" {
-		for _, loc := range database.GetrowsN[string](false, 100,
-			"SELECT location FROM "+k.Files+" WHERE "+k.FilesFK+" = ?", &id) {
+		locs := database.GetrowsN[string](false, 100,
+			logger.JoinStrings("SELECT location FROM ", k.Files, " WHERE ", k.FilesFK, " = ?"), &id)
+		for locIndex := range locs {
+			loc := locs[locIndex]
 			if _, err := scanner.RemoveFile(loc); err != nil {
 				failed++
 
@@ -1540,7 +1772,7 @@ func HandleLibraryDelete(c *gin.Context) {
 		if err := excludeLibraryEntry(k, &id); err != nil {
 			c.JSON(
 				http.StatusInternalServerError,
-				gin.H{"error": t("not excluded, the entry was kept: ") + err.Error()},
+				gin.H{"error": logger.JoinStrings(t("not excluded, the entry was kept: "), err.Error())},
 			)
 
 			return
@@ -1572,8 +1804,8 @@ func deleteLibraryEntry(k *libKind, id *uint64) error {
 		database.DeleteRow("serie_episode_histories", "serie_id = ?", id)
 		database.DeleteRow("serie_episodes", "serie_id = ?", id)
 	} else {
-		database.DeleteRow(k.Files, k.FilesFK+" = ?", id)
-		database.DeleteRow(k.History, k.FilesFK+" = ?", id)
+		database.DeleteRow(k.Files, logger.JoinStrings(k.FilesFK, " = ?"), id)
+		database.DeleteRow(k.History, logger.JoinStrings(k.FilesFK, " = ?"), id)
 	}
 
 	_, err := database.DeleteRow(k.entryTable(), "id = ?", id)
@@ -1589,7 +1821,8 @@ func libGenreBadges(kind, genres string) gomponents.Node {
 	}
 
 	badges := make([]gomponents.Node, 0, len(names))
-	for _, g := range names {
+	for nameIndex := range names {
+		g := names[nameIndex]
 		badges = append(
 			badges,
 			html.Button(
@@ -1598,7 +1831,7 @@ func libGenreBadges(kind, genres string) gomponents.Node {
 				html.Title(
 					t("Show all with this genre"),
 				),
-				gomponents.Attr("onclick", "libShowGenre("+jsString(kind)+", "+jsString(g)+")"),
+				gomponents.Attr("onclick", logger.JoinStrings("libShowGenre(", jsString(kind), ", ", jsString(g), ")")),
 				gomponents.Text(g),
 			),
 		)

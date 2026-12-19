@@ -71,10 +71,10 @@ func temporaryPassword() string {
 		b = append(b, pick(lower+upper+digit))
 	}
 
-	for i := len(b) - 1; i > 0; i-- {
-		j, _ := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
+	for iteration := len(b) - 1; iteration > 0; iteration-- {
+		j, _ := rand.Int(rand.Reader, big.NewInt(int64(iteration+1)))
 
-		b[i], b[j.Int64()] = b[j.Int64()], b[i]
+		b[iteration], b[j.Int64()] = b[j.Int64()], b[iteration]
 	}
 
 	return string(b)
@@ -90,7 +90,7 @@ func requestPasswordReset(username string, now time.Time) {
 
 	u, err := database.GetUserByName(&username)
 	if err != nil || u.ID == 0 || u.Role == database.RolePending ||
-		database.GetUserEmail(u.Username) == "" {
+		database.GetUserEmail(&u.Username) == "" {
 		return
 	}
 
@@ -110,7 +110,7 @@ func requestPasswordReset(username string, now time.Time) {
 		return
 	}
 
-	if !providers.MailUser(u.Username, "password_reset", map[string]any{
+	if !providers.MailUser(&u.Username, "password_reset", map[string]any{
 		"User": u.Username, "Password": pw, "Hours": int(resetValid.Hours()),
 	}) {
 		return
@@ -159,7 +159,8 @@ var resetLimit = &publicLimiter{max: 5, window: time.Hour, hits: make(map[string
 func HandleLoginReset(c *gin.Context) {
 	if c.Request.Method == http.MethodPost {
 		// Per address: each request costs a bcrypt hash and may send a mail.
-		if ip := c.ClientIP(); loginLimiter.blockedFor(ip, time.Now()) == 0 && resetLimit.allow(ip, time.Now()) {
+		if ip := c.ClientIP(); loginLimiter.blockedFor(ip, time.Now()) == 0 &&
+			resetLimit.allow(ip, time.Now()) {
 			requestPasswordReset(c.PostForm("username"), time.Now())
 		}
 

@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -28,18 +29,18 @@ func libRateButton(kind string, id uint, cur int, small bool, label string) gomp
 		title = tf("Rate %s", label)
 	}
 
-	class := "btn btn-sm dropdown-toggle lib-rate " + map[bool]string{true: "btn-warning", false: "btn-outline-warning"}[cur > 0]
+	class := logger.JoinStrings("btn btn-sm dropdown-toggle lib-rate ", map[bool]string{true: "btn-warning", false: "btn-outline-warning"}[cur > 0])
 	if small {
-		class += " py-0 me-1"
+		class = logger.JoinStrings(class, " py-0 me-1")
 	}
 
 	items := make([]gomponents.Node, 0, database.MaxRating+2)
 	for n := database.MaxRating; n >= 1; n-- {
 		items = append(items, html.Li(html.Button(
 			html.Type("button"),
-			html.Class("dropdown-item text-warning"+map[bool]string{true: " active"}[n == cur]),
+			html.Class(logger.JoinStrings("dropdown-item text-warning", map[bool]string{true: " active"}[n == cur])),
 			html.Aria("label", tf("%d of 5 stars", n)),
-			gomponents.Attr("onclick", "libRate(this, "+strconv.Itoa(n)+")"),
+			gomponents.Attr("onclick", logger.JoinStrings("libRate(this, ", strconv.Itoa(n), ")")),
 			gomponents.Text(libStars(n)),
 		)))
 	}
@@ -68,7 +69,7 @@ func libRateButton(kind string, id uint, cur int, small bool, label string) gomp
 			html.Aria("expanded", "false"),
 			html.I(
 				html.Class(
-					map[bool]string{true: "fa-solid", false: "fa-regular"}[cur > 0]+" fa-star",
+					logger.JoinStrings(map[bool]string{true: "fa-solid", false: "fa-regular"}[cur > 0], " fa-star"),
 				),
 			),
 			html.Span(
@@ -87,8 +88,8 @@ func libRateButton(kind string, id uint, cur int, small bool, label string) gomp
 // libStars draws n of 5 stars as text.
 func libStars(n int) string {
 	s := ""
-	for i := 1; i <= database.MaxRating; i++ {
-		s += map[bool]string{true: "★", false: "☆"}[i <= n]
+	for maxRatingIndex := 1; maxRatingIndex <= database.MaxRating; maxRatingIndex++ {
+		s = logger.JoinStrings(s, map[bool]string{true: "★", false: "☆"}[maxRatingIndex <= n])
 	}
 
 	return s
@@ -128,7 +129,7 @@ func HandleLibraryRate(c *gin.Context) {
 	if table != "" &&
 		!database.Getdatarow[bool](
 			false,
-			"SELECT EXISTS (SELECT 1 FROM "+table+" WHERE id = ?)",
+			logger.JoinStrings("SELECT EXISTS (SELECT 1 FROM ", table, " WHERE id = ?)"),
 			&id,
 		) {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("entry not found")})
@@ -136,7 +137,7 @@ func HandleLibraryRate(c *gin.Context) {
 		return
 	}
 
-	if err := database.SetRating(accName(accessOf(c)), kind, uint(id), rating); err != nil {
+	if err := database.SetRating(new(accName(accessOf(c))), &kind, new(uint(id)), &rating); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 
 		return
@@ -150,7 +151,7 @@ func HandleLibraryRate(c *gin.Context) {
 // libItemRatings is the account's ratings the detail dialog of a kind
 // shows: the title's kind and its author or artist, the episodes of a
 // series, the tracks of an album.
-func libItemRatings(user string, k *libKind) map[string]map[uint]int {
+func libItemRatings(user *string, k *libKind) map[string]map[uint]int {
 	kinds := []string{k.Type}
 
 	switch k.Type {
@@ -163,8 +164,9 @@ func libItemRatings(user string, k *libKind) map[string]map[uint]int {
 	}
 
 	out := make(map[string]map[uint]int, len(kinds))
-	for _, kind := range kinds {
-		out[kind] = database.RatingsOf(user, kind)
+	for kindIndex := range kinds {
+		kind := kinds[kindIndex]
+		out[kind] = database.RatingsOf(user, &kind)
 	}
 
 	return out

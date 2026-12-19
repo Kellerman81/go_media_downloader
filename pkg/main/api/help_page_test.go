@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -16,7 +17,9 @@ import (
 // marks its texts for the translation of the page; has compares without.
 func TestHelpSections(t *testing.T) {
 	ids := func(acc *userAccess) (out []string) {
-		for _, s := range helpSections(acc, "") {
+		items := helpSections(acc, "")
+		for itemIndex := range items {
+			s := items[itemIndex]
 			out = append(out, s.id)
 		}
 
@@ -24,7 +27,9 @@ func TestHelpSections(t *testing.T) {
 	}
 
 	has := func(acc *userAccess, title string) bool {
-		for _, s := range helpSections(acc, "") {
+		values := helpSections(acc, "")
+		for valueIndex := range values {
+			s := values[valueIndex]
 			if slices.ContainsFunc(
 				s.items,
 				func(it helpItem) bool { return strings.Trim(it.title, "") == title },
@@ -53,7 +58,9 @@ func TestHelpSections(t *testing.T) {
 		t.Errorf("user sections: %v", got)
 	}
 
-	for _, title := range []string{"Requests", "Download", "Report a file", "Search at the indexers", "Search missing", "Apps and devices"} {
+	titles := []string{"Requests", "Download", "Report a file", "Search at the indexers", "Search missing", "Apps and devices"}
+	for titleIndex := range titles {
+		title := titles[titleIndex]
 		if has(user, title) {
 			t.Errorf("user is told about %q", title)
 		}
@@ -98,17 +105,20 @@ func TestHelpPage(t *testing.T) {
 	}
 }
 
-// TestHelpApps: the per-app guides cover the protocols that are on, with
-// their addresses, and only for accounts with the apps feature.
+// TestHelpApps: the Apps tab has a card per server that is on and serves
+// something of the account's (OPDS without books doesn't), with its
+// address, and a table of which server fits which of the account's
+// groups; nothing for accounts without the apps feature.
 func TestHelpApps(t *testing.T) {
-	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN")})
+	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN"), Music: mediaGroup("Music")})
 
 	g := config.GetSettingsGeneral()
-	g.ServeJellyfin, g.ServeWebDAV, g.ServeSubsonic, g.ServeOPDS, g.ServeDLNA = true, true, false, true, false
+	g.ServeJellyfin, g.ServeWebDAV, g.ServeSubsonic, g.ServeOPDS, g.ServeDLNA = true, true, true, true, false
 
 	apps := &userAccess{
 		Name:     "a",
 		Role:     database.RoleUser,
+		Groups:   []string{"movie_EN", "music_Music"},
 		Features: []string{database.FeatureApps},
 	}
 
@@ -117,19 +127,65 @@ func TestHelpApps(t *testing.T) {
 		t.Fatal("no apps section")
 	}
 
-	addresses := map[string]bool{}
-	for _, it := range s.items {
-		addresses[it.address] = true
+	addresses := map[string]string{}
+	svs := s.services
+	for svIndex := range svs {
+		sv := svs[svIndex]
+		addresses[sv.address] = logger.JoinStringsSep(sv.types, ",")
 	}
 
-	for _, a := range []string{"https://media.example/jellyfin", "https://media.example/dav", "https://media.example/opds"} {
-		if !addresses[a] {
-			t.Errorf("no guide with %s: %v", a, addresses)
+	for a, types := range map[string]string{
+		"https://media.example/jellyfin": "movie,album",
+		"https://media.example/subsonic": "album",
+		"https://media.example/dav":      "movie,album",
+	} {
+		if addresses[a] != types {
+			t.Errorf("%s serves %q, want %q (%v)", a, addresses[a], types, addresses)
 		}
 	}
 
-	if addresses["https://media.example/subsonic"] {
-		t.Error("guide for Subsonic, which is off")
+	if _, ok := addresses["https://media.example/opds"]; ok {
+		t.Error("OPDS card without books or comics")
+	}
+
+	var b strings.Builder
+	if err := s.body.Render(&b); err != nil {
+		t.Fatal(err)
+	}
+
+	// Music: Subsonic first (the best fit), then Jellyfin and WebDAV.
+	body := b.String()
+	if !strings.Contains(body, `class="btn btn-sm btn-primary me-1 mb-1" href="#help-app-subsonic"`) ||
+		!strings.Contains(body, `id="help-app-jellyfin"`) ||
+		!strings.Contains(body, ">EN<") {
+		t.Errorf("apps tab: %s", body)
+	}
+
+	// Every app download has a platform, an icon and a web address; the
+	// Jellyfin app links its store pages.
+	items := s.services
+	for itemIndex := range items {
+		sv := items[itemIndex]
+		values := sv.apps
+		for valueIndex := range values {
+			app := values[valueIndex]
+			for dIndex := range app.downloads {
+				d := &app.downloads[dIndex]
+
+				if !strings.HasPrefix(d[0], "https://") || d[1] == "" || d[2] == "" {
+					t.Errorf("%s: download %q", app.title, *d)
+				}
+			}
+		}
+	}
+
+	if !strings.Contains(body, `href="https://apps.apple.com/app/id1480192618"`) ||
+		!strings.Contains(
+			body,
+			`href="https://play.google.com/store/apps/details?id=org.jellyfin.mobile"`,
+		) ||
+		!strings.Contains(body, "fa-brands fa-google-play") {
+		t.Error("Jellyfin app store links")
 	}
 
 	if helpApps(&userAccess{Name: "u", Role: database.RoleUser}, "https://media.example") != nil {
@@ -162,7 +218,9 @@ func TestHelpPhotosGames(t *testing.T) {
 	}
 
 	find := func(acc *userAccess, id, title string) (bool, bool) {
-		for _, s := range helpSections(acc, "") {
+		values := helpSections(acc, "")
+		for valueIndex := range values {
+			s := values[valueIndex]
 			if s.id == id {
 				return true, slices.ContainsFunc(
 					s.items,
@@ -187,6 +245,25 @@ func TestHelpPhotosGames(t *testing.T) {
 	}
 	if sec, up := find(uploader, "help-photos", "Uploading pictures"); !sec || !up {
 		t.Errorf("share with upload: section %v, upload %v", sec, up)
+	}
+
+	// Apps: the WebDAV card has the pictures with the PhotoSync stores.
+	g := config.GetSettingsGeneral()
+	g.ServeWebDAV = true
+
+	uploader.Features = append(uploader.Features, database.FeatureApps)
+
+	apps := helpApps(uploader, "")
+	if apps == nil || !slices.ContainsFunc(apps.services, func(sv helpService) bool {
+		return sv.id == "webdav" && slices.ContainsFunc(sv.apps, func(it helpItem) bool {
+			return slices.ContainsFunc(
+				it.downloads,
+				func(d [3]string) bool { return d[0] == "https://apps.apple.com/app/id415850124" },
+			) &&
+				slices.ContainsFunc(it.downloads, func(d [3]string) bool { return strings.Contains(d[0], "com.touchbyte.photosync") })
+		})
+	}) {
+		t.Error("no PhotoSync store links for pictures over WebDAV")
 	}
 
 	if sec, _ := find(viewer, "help-games", ""); sec {

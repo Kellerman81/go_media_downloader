@@ -234,16 +234,16 @@ func convertSearchResults(
 ) []apiexternal_v2.MovieSearchResult {
 	results := make([]apiexternal_v2.MovieSearchResult, 0, len(traktResults))
 
-	for i := range traktResults {
-		if traktResults[i].Type == "movie" && traktResults[i].Movie != nil {
+	for traktResultIndex := range traktResults {
+		if traktResults[traktResultIndex].Type == "movie" && traktResults[traktResultIndex].Movie != nil {
 			results = append(results, apiexternal_v2.MovieSearchResult{
-				ID:           traktResults[i].Movie.IDs.Trakt,
-				Title:        traktResults[i].Movie.Title,
-				Year:         traktResults[i].Movie.Year,
-				ReleaseDate:  parseTraktDate(traktResults[i].Movie.Released),
-				Overview:     traktResults[i].Movie.Overview,
-				VoteAverage:  traktResults[i].Movie.Rating,
-				IMDbID:       traktResults[i].Movie.IDs.IMDB,
+				ID:           traktResults[traktResultIndex].Movie.IDs.Trakt,
+				Title:        traktResults[traktResultIndex].Movie.Title,
+				Year:         traktResults[traktResultIndex].Movie.Year,
+				ReleaseDate:  parseTraktDate(traktResults[traktResultIndex].Movie.Released),
+				Overview:     traktResults[traktResultIndex].Movie.Overview,
+				VoteAverage:  traktResults[traktResultIndex].Movie.Rating,
+				IMDbID:       traktResults[traktResultIndex].Movie.IDs.IMDB,
 				ProviderName: provider,
 			})
 		}
@@ -258,17 +258,17 @@ func convertSearchToSeriesResults(
 ) []apiexternal_v2.SeriesSearchResult {
 	results := make([]apiexternal_v2.SeriesSearchResult, 0, len(traktResults))
 
-	for i := range traktResults {
-		if traktResults[i].Type == "show" && traktResults[i].Show != nil {
+	for traktResultIndex := range traktResults {
+		if traktResults[traktResultIndex].Type == "show" && traktResults[traktResultIndex].Show != nil {
 			results = append(results, apiexternal_v2.SeriesSearchResult{
-				ID:           traktResults[i].Show.IDs.Trakt,
-				Name:         traktResults[i].Show.Title,
-				FirstAirDate: parseTraktDate(traktResults[i].Show.FirstAired),
-				Overview:     traktResults[i].Show.Overview,
-				VoteAverage:  traktResults[i].Show.Rating,
+				ID:           traktResults[traktResultIndex].Show.IDs.Trakt,
+				Name:         traktResults[traktResultIndex].Show.Title,
+				FirstAirDate: parseTraktDate(traktResults[traktResultIndex].Show.FirstAired),
+				Overview:     traktResults[traktResultIndex].Show.Overview,
+				VoteAverage:  traktResults[traktResultIndex].Show.Rating,
 				ProviderName: provider,
-				TVDbID:       traktResults[i].Show.IDs.TVDB,
-				IMDbID:       traktResults[i].Show.IDs.IMDB,
+				TVDbID:       traktResults[traktResultIndex].Show.IDs.TVDB,
+				IMDbID:       traktResults[traktResultIndex].Show.IDs.IMDB,
 			})
 		}
 	}
@@ -279,10 +279,10 @@ func convertSearchToSeriesResults(
 func convertMovieToDetails(movie *traktMovieResponse) *apiexternal_v2.MovieDetails {
 	// Convert genres
 	genres := make([]apiexternal_v2.Genre, len(movie.Genres))
-	for i, g := range movie.Genres {
-		genres[i] = apiexternal_v2.Genre{
-			ID:   i + 1,
-			Name: g,
+	for genreIndex := range movie.Genres {
+		genres[genreIndex] = apiexternal_v2.Genre{
+			ID:   genreIndex + 1,
+			Name: movie.Genres[genreIndex],
 		}
 	}
 
@@ -306,10 +306,10 @@ func convertMovieToDetails(movie *traktMovieResponse) *apiexternal_v2.MovieDetai
 func convertShowToDetails(show *traktShowResponse) *apiexternal_v2.SeriesDetails {
 	// Convert genres
 	genres := make([]apiexternal_v2.Genre, len(show.Genres))
-	for i, g := range show.Genres {
-		genres[i] = apiexternal_v2.Genre{
-			ID:   i + 1,
-			Name: g,
+	for genreIndex := range show.Genres {
+		genres[genreIndex] = apiexternal_v2.Genre{
+			ID:   genreIndex + 1,
+			Name: show.Genres[genreIndex],
 		}
 	}
 
@@ -374,16 +374,16 @@ func convertPopularMovies(
 ) *apiexternal_v2.PopularMoviesResponse {
 	results := make([]apiexternal_v2.MovieSearchResult, 0, len(items))
 
-	for i := range items {
-		if items[i].Movie != nil {
+	for itemIndex := range items {
+		if items[itemIndex].Movie != nil {
 			results = append(results, apiexternal_v2.MovieSearchResult{
-				ID:           items[i].Movie.IDs.Trakt,
-				Title:        items[i].Movie.Title,
-				Year:         items[i].Movie.Year,
-				ReleaseDate:  parseTraktDate(items[i].Movie.Released),
-				Overview:     items[i].Movie.Overview,
-				VoteAverage:  items[i].Movie.Rating,
-				IMDbID:       items[i].Movie.IDs.IMDB,
+				ID:           items[itemIndex].Movie.IDs.Trakt,
+				Title:        items[itemIndex].Movie.Title,
+				Year:         items[itemIndex].Movie.Year,
+				ReleaseDate:  parseTraktDate(items[itemIndex].Movie.Released),
+				Overview:     items[itemIndex].Movie.Overview,
+				VoteAverage:  items[itemIndex].Movie.Rating,
+				IMDbID:       items[itemIndex].Movie.IDs.IMDB,
 				ProviderName: "trakt",
 			})
 		}
@@ -403,17 +403,17 @@ func convertPopularSeries(
 ) *apiexternal_v2.PopularSeriesResponse {
 	results := make([]apiexternal_v2.SeriesSearchResult, 0, len(items))
 
-	for i := range items {
-		if items[i].Show != nil {
+	for itemIndex := range items {
+		if items[itemIndex].Show != nil {
 			results = append(results, apiexternal_v2.SeriesSearchResult{
-				ID:           items[i].Show.IDs.Trakt,
-				Name:         items[i].Show.Title,
-				FirstAirDate: parseTraktDate(items[i].Show.FirstAired),
-				Overview:     items[i].Show.Overview,
-				VoteAverage:  items[i].Show.Rating,
+				ID:           items[itemIndex].Show.IDs.Trakt,
+				Name:         items[itemIndex].Show.Title,
+				FirstAirDate: parseTraktDate(items[itemIndex].Show.FirstAired),
+				Overview:     items[itemIndex].Show.Overview,
+				VoteAverage:  items[itemIndex].Show.Rating,
 				ProviderName: "trakt",
-				TVDbID:       items[i].Show.IDs.TVDB,
-				IMDbID:       items[i].Show.IDs.IMDB,
+				TVDbID:       items[itemIndex].Show.IDs.TVDB,
+				IMDbID:       items[itemIndex].Show.IDs.IMDB,
 			})
 		}
 	}
@@ -428,22 +428,22 @@ func convertPopularSeries(
 
 func convertCredits(credits *traktCreditsResponse) *apiexternal_v2.Credits {
 	cast := make([]apiexternal_v2.CastMember, len(credits.Cast))
-	for i := range credits.Cast {
-		cast[i] = apiexternal_v2.CastMember{
-			ID:        credits.Cast[i].Person.IDs.Trakt,
-			Name:      credits.Cast[i].Person.Name,
-			Character: credits.Cast[i].Character,
-			Order:     i,
+	for castIndex := range credits.Cast {
+		cast[castIndex] = apiexternal_v2.CastMember{
+			ID:        credits.Cast[castIndex].Person.IDs.Trakt,
+			Name:      credits.Cast[castIndex].Person.Name,
+			Character: credits.Cast[castIndex].Character,
+			Order:     castIndex,
 		}
 	}
 
 	crew := make([]apiexternal_v2.CrewMember, 0)
 	for department := range credits.Crew {
-		for i := range credits.Crew[department] {
+		for crewIndex := range credits.Crew[department] {
 			crew = append(crew, apiexternal_v2.CrewMember{
-				ID:         credits.Crew[department][i].Person.IDs.Trakt,
-				Name:       credits.Crew[department][i].Person.Name,
-				Job:        credits.Crew[department][i].Job,
+				ID:         credits.Crew[department][crewIndex].Person.IDs.Trakt,
+				Name:       credits.Crew[department][crewIndex].Person.Name,
+				Job:        credits.Crew[department][crewIndex].Job,
 				Department: department,
 			})
 		}
@@ -478,8 +478,8 @@ func parseTraktDate(dateStr string) time.Time {
 		"2006-01-02",
 	}
 
-	for i := range layouts {
-		if t, err := time.Parse(layouts[i], dateStr); err == nil {
+	for layoutIndex := range layouts {
+		if t, err := time.Parse(layouts[layoutIndex], dateStr); err == nil {
 			return t
 		}
 	}

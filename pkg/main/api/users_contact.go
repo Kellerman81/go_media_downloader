@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -34,7 +35,9 @@ const (
 )
 
 func contactReasonLabel(key string) string {
-	for _, r := range contactReasons {
+	for rIndex := range contactReasons {
+		r := &contactReasons[rIndex]
+
 		if r[0] == key {
 			return r[1]
 		}
@@ -44,9 +47,11 @@ func contactReasonLabel(key string) string {
 }
 
 // renderContactForm is My Account's form to write the admin.
-func renderContactForm(csrf, user, alert string) gomponents.Node {
+func renderContactForm(csrf string, user *string, alert string) gomponents.Node {
 	opts := make([]gomponents.Node, 0, len(contactReasons))
-	for _, r := range contactReasons {
+	for rIndex := range contactReasons {
+		r := &contactReasons[rIndex]
+
 		opts = append(opts, html.Option(html.Value(r[0]), gomponents.Text(r[1])))
 	}
 
@@ -102,22 +107,22 @@ func renderContactForm(csrf, user, alert string) gomponents.Node {
 }
 
 // renderOwnContactThreads are the account's messages with the answers.
-func renderOwnContactThreads(csrf, user string) gomponents.Node {
-	msgs := database.ContactMessagesOf(user, 30)
+func renderOwnContactThreads(csrf string, user *string) gomponents.Node {
+	msgs := database.ContactMessagesOf(user, new(30))
 	if len(msgs) == 0 {
 		return nil
 	}
 
 	ids := make([]uint, len(msgs))
-	for i := range msgs {
-		ids[i] = msgs[i].ID
+	for msgIndex := range msgs {
+		ids[msgIndex] = msgs[msgIndex].ID
 	}
 
 	replies := database.ContactRepliesOf(ids)
 	threads := make([]gomponents.Node, 0, len(msgs))
 
-	for i := range msgs {
-		threads = append(threads, renderContactThread(&msgs[i], replies[msgs[i].ID], false, csrf))
+	for msgIndex2 := range msgs {
+		threads = append(threads, renderContactThread(&msgs[msgIndex2], replies[msgs[msgIndex2].ID], false, csrf))
 	}
 
 	return html.Div(html.Class("mt-4"),
@@ -136,9 +141,9 @@ func renderContactThread(
 	bubble := func(who, when, text string, admin bool) gomponents.Node {
 		class := "border rounded p-2 mb-2"
 		if admin {
-			class += " border-primary ms-4"
+			class = logger.JoinStrings(class, " border-primary ms-4")
 		} else {
-			class += " me-4"
+			class = logger.JoinStrings(class, " me-4")
 		}
 
 		return html.Div(
@@ -146,7 +151,7 @@ func renderContactThread(
 			html.Div(
 				html.Class("small text-muted"),
 				html.Strong(gomponents.Text(who)),
-				gomponents.Text(" · "+when),
+				gomponents.Text(logger.JoinStrings(" · ", when)),
 			),
 			html.Div(html.Style("white-space: pre-wrap"), gomponents.Text(text)),
 		)
@@ -157,7 +162,8 @@ func renderContactThread(
 		nodes = append(nodes, bubble(contactReasonLabel(m.Reason), m.CreatedAt, m.Message, false))
 	}
 
-	for _, r := range replies {
+	for replyIndex := range replies {
+		r := replies[replyIndex]
 		who := r.Username
 		if r.FromAdmin {
 			who = t("Admin")
@@ -170,7 +176,7 @@ func renderContactThread(
 	post, target := hx.Post("/account/contact/reply"), "#accountContact"
 
 	if forAdmin {
-		post, target = hx.Post("/admin/messages/"+id+"?action=reply"), "#contactMessages"
+		post, target = hx.Post(logger.JoinStrings("/admin/messages/", id, "?action=reply")), "#contactMessages"
 	}
 
 	nodes = append(
@@ -218,12 +224,12 @@ func HandleAccountContactReply(c *gin.Context) {
 		c.String(
 			http.StatusOK,
 			renderComponentToString(
-				renderContactForm(getCSRFToken(c), acc.Name, renderAlert(msg, level)),
+				renderContactForm(getCSRFToken(c), &acc.Name, renderAlert(msg, level)),
 			),
 		)
 	}
 
-	m := database.GetContactMessage(uint(id))
+	m := database.GetContactMessage(new(uint(id)))
 
 	switch {
 	case m == nil || !strings.EqualFold(m.Username, acc.Name):
@@ -236,14 +242,14 @@ func HandleAccountContactReply(c *gin.Context) {
 
 		return
 
-	case database.RecentContactMessages(acc.Name) >= contactMaxPerHour:
+	case database.RecentContactMessages(&acc.Name) >= contactMaxPerHour:
 		reply(t("You sent many messages in the last hour; please wait a little."), "warning")
 
 		return
 	}
 
-	if err := database.AddContactReply(m.ID, acc.Name, false, text); err != nil {
-		reply(t("The message could not be saved: ")+err.Error(), "danger")
+	if err := database.AddContactReply(&m.ID, &acc.Name, new(false), &text); err != nil {
+		reply(logger.JoinStrings(t("The message could not be saved: "), err.Error()), "danger")
 
 		return
 	}
@@ -264,7 +270,7 @@ func HandleAccountContact(c *gin.Context) {
 		c.String(
 			http.StatusOK,
 			renderComponentToString(
-				renderContactForm(getCSRFToken(c), acc.Name, renderAlert(msg, level)),
+				renderContactForm(getCSRFToken(c), &acc.Name, renderAlert(msg, level)),
 			),
 		)
 	}
@@ -285,14 +291,14 @@ func HandleAccountContact(c *gin.Context) {
 
 		return
 
-	case database.RecentContactMessages(acc.Name) >= contactMaxPerHour:
+	case database.RecentContactMessages(&acc.Name) >= contactMaxPerHour:
 		reply(t("You sent many messages in the last hour; please wait a little."), "warning")
 
 		return
 	}
 
-	if err := database.AddContactMessage(acc.Name, reason, text); err != nil {
-		reply(t("The message could not be saved: ")+err.Error(), "danger")
+	if err := database.AddContactMessage(&acc.Name, &reason, &text); err != nil {
+		reply(logger.JoinStrings(t("The message could not be saved: "), err.Error()), "danger")
 
 		return
 	}
@@ -303,17 +309,28 @@ func HandleAccountContact(c *gin.Context) {
 
 // sendContactNotifications announces a new message in the admin Inbox.
 func sendContactNotifications(c *gin.Context, user, reason, text string) {
-	title := adminNotificationText(tf("Message from %s: %s", user, adminNotificationText(contactReasonLabel(reason))))
+	title := adminNotificationText(
+		tf("Message from %s: %s", user, adminNotificationText(contactReasonLabel(reason))),
+	)
 	body := text
+
 	if r := []rune(body); len(r) > 900 {
-		body = string(r[:900]) + "…"
+		body = logger.JoinStrings(string(r[:900]), "…")
 	}
 
 	const page = "/admin/inbox#inbox-messages"
+
 	providers.NotifyAdmins(providers.AdminEventContact, providers.AdminMessage{
-		Title: title, Message: body, Link: page, URL: adminPageURL(c, page),
-		MailKind:   providers.AdminEventContact,
-		MailFields: map[string]any{"User": user, "Reason": adminNotificationText(contactReasonLabel(reason)), "Text": body},
+		Title:    title,
+		Message:  body,
+		Link:     page,
+		URL:      adminPageURL(c, page),
+		MailKind: providers.AdminEventContact,
+		MailFields: map[string]any{
+			"User":   user,
+			"Reason": adminNotificationText(contactReasonLabel(reason)),
+			"Text":   body,
+		},
 	})
 }
 
@@ -322,10 +339,11 @@ func notificationOptions() []SelectOption {
 	all := config.GetSettingsNotificationAll()
 	out := make([]SelectOption, 0, len(all))
 
-	for _, n := range all {
+	for allIndex := range all {
+		n := all[allIndex]
 		out = append(
 			out,
-			SelectOption{Value: n.Name, Label: n.Name + " (" + n.NotificationType + ")"},
+			SelectOption{Value: n.Name, Label: logger.JoinStrings(n.Name, " (", n.NotificationType, ")")},
 		)
 	}
 
@@ -333,7 +351,7 @@ func notificationOptions() []SelectOption {
 }
 
 func renderMessagesList(csrf string) gomponents.Node {
-	msgs := database.ContactMessages(500)
+	msgs := database.ContactMessages(new(500))
 	if len(msgs) == 0 {
 		return html.Div(
 			html.ID("contactMessages"),
@@ -344,10 +362,10 @@ func renderMessagesList(csrf string) gomponents.Node {
 	act := func(id uint, action, icon, title, class string) gomponents.Node {
 		return html.Button(
 			html.Type("button"),
-			html.Class("btn btn-sm "+class+" ms-1"),
+			html.Class(logger.JoinStrings("btn btn-sm ", class, " ms-1")),
 			html.Title(title),
 			hx.Post(
-				"/admin/messages/"+strconv.FormatUint(uint64(id), 10)+"?action="+action,
+				logger.JoinStrings("/admin/messages/", strconv.FormatUint(uint64(id), 10), "?action=", action),
 			),
 			hx.Headers(wizardCSRFHeader(csrf)),
 			hx.Target(
@@ -355,22 +373,23 @@ func renderMessagesList(csrf string) gomponents.Node {
 			),
 			hx.Swap("outerHTML"),
 			gomponents.If(action == "delete", hx.Confirm(t("Delete this message?"))),
-			html.I(html.Class("fa-solid "+icon)),
+			html.I(html.Class(logger.JoinStrings("fa-solid ", icon))),
 		)
 	}
 
 	ids := make([]uint, len(msgs))
-	for i := range msgs {
-		ids[i] = msgs[i].ID
+	for msgIndex2 := range msgs {
+		ids[msgIndex2] = msgs[msgIndex2].ID
 	}
 
 	replies := database.ContactRepliesOf(ids)
 
 	cards := make([]gomponents.Node, 0, len(msgs))
-	for _, m := range msgs {
+	for msgIndex := range msgs {
+		m := msgs[msgIndex]
 		class := "card mb-2 border-0 shadow-sm"
 		if m.Done {
-			class += " opacity-50"
+			class = logger.JoinStrings(class, " opacity-50")
 		}
 
 		toggle := act(m.ID, "done", "fa-check", t("Mark done"), "btn-outline-success")
@@ -417,7 +436,7 @@ func HandleContactMessage(c *gin.Context) {
 
 	switch c.Query("action") {
 	case "reply":
-		m := database.GetContactMessage(uint(id))
+		m := database.GetContactMessage(new(uint(id)))
 		text := strings.TrimSpace(c.PostForm("message"))
 
 		if m == nil || text == "" || utf8.RuneCountInString(text) > contactMaxLen {
@@ -426,16 +445,16 @@ func HandleContactMessage(c *gin.Context) {
 			return
 		}
 
-		if err := database.AddContactReply(m.ID, accName(accessOf(c)), true, text); err != nil {
+		if err := database.AddContactReply(&m.ID, new(accName(accessOf(c))), new(true), &text); err != nil {
 			c.String(http.StatusInternalServerError, renderAlert(err.Error(), "danger"))
 
 			return
 		}
 
-		database.SetContactMessageDone(m.ID, true)
+		database.SetContactMessageDone(&m.ID, new(true))
 
 		// Plain text in the account's language.
-		lang := database.GetUserSetting(m.Username, "lang")
+		lang := database.GetUserSetting(&m.Username, new(string("lang")))
 		if languageNames[lang] == "" {
 			lang = "en"
 		}
@@ -452,19 +471,19 @@ func HandleContactMessage(c *gin.Context) {
 			),
 		)
 		providers.NotifyUserMail(
-			m.Username,
+			&m.Username,
 			providers.EventMessage,
-			title,
-			text,
-			"/account#accountContact",
+			&title,
+			&text,
+			new("/account#accountContact"),
 			"message_answer",
 			map[string]any{"Answer": text, "Question": m.Message},
 		)
 
 	case "done", "open":
-		database.SetContactMessageDone(uint(id), c.Query("action") == "done")
+		database.SetContactMessageDone(new(uint(id)), new(c.Query("action") == "done"))
 	case "delete":
-		database.DeleteContactMessage(uint(id))
+		database.DeleteContactMessage(new(uint(id)))
 	default:
 		c.AbortWithStatus(http.StatusBadRequest)
 

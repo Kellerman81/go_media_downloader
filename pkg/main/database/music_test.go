@@ -49,7 +49,7 @@ func TestAlbumFileAndRootpathHelpers(t *testing.T) {
 	}
 
 	moved := "/data/music/Pink Floyd/The Wall (1979)"
-	if err := UpdateAlbumRootpath(100, moved); err != nil {
+	if err := UpdateAlbumRootpath(new(uint(100)), &moved); err != nil {
 		t.Fatal(err)
 	}
 
@@ -85,9 +85,9 @@ func TestFindAlbumsByArtistTitleBoundedAndOrdered(t *testing.T) {
 		db,
 		"insert into dbalbums (id, title, slug, series_name) values (1, 'Live', 'live', 'Tour')",
 	)
-	for i := 2; i <= 40; i++ {
+	for iteration := 2; iteration <= 40; iteration++ {
 		mustExec(t, db, "insert into dbalbums (id, title, slug) values (?, ?, ?)",
-			i, "Live "+strconv.Itoa(i), "live-"+strconv.Itoa(i))
+			iteration, "Live "+strconv.Itoa(iteration), "live-"+strconv.Itoa(iteration))
 	}
 
 	title := "Live"
@@ -106,7 +106,8 @@ func TestFindAlbumsByArtistTitleBoundedAndOrdered(t *testing.T) {
 	}
 
 	seen := map[uint]bool{}
-	for _, r := range res {
+	for reIndex := range res {
+		r := res[reIndex]
 		if seen[r.ID] {
 			t.Fatalf("duplicate result ID %d", r.ID)
 		}
@@ -168,7 +169,9 @@ func TestFindAlbumByArtistTitlePrefersListed(t *testing.T) {
 	mustExec(t, db, "insert into dbalbum_artists (dbalbum_id, dbartist_id) values (9, 1)")
 
 	artist, title := "Pink Floyd", "The Wall"
-	for _, a := range []string{artist, ""} {
+	items := []string{artist, ""}
+	for itemIndex := range items {
+		a := items[itemIndex]
 		got, err := FindAlbumByArtistTitle(&a, &title)
 		if err != nil || got == nil || got.ID != 10 {
 			t.Errorf("artist %q: got %+v (%v), want the listed album 10", a, got, err)

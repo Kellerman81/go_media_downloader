@@ -41,8 +41,8 @@ func (d *feedResults) getlistsource(ctx context.Context, list *config.MediaLists
 
 	added := 0
 
-	for i := range items {
-		it := &items[i]
+	for itemIndex := range items {
+		it := &items[itemIndex]
 
 		switch {
 		case l.ListType == "radarrlist":
@@ -51,7 +51,7 @@ func (d *feedResults) getlistsource(ctx context.Context, list *config.MediaLists
 			}
 
 		case it.TvdbID != 0 || it.Title != "":
-			if checkaddtvdbfeed(it.TvdbID, it.Title, list, d) {
+			if checkaddtvdbfeed(&it.TvdbID, it.Title, list, d) {
 				added++
 			}
 		}
@@ -92,15 +92,16 @@ func (d *feedResults) getrssmapped(
 		unmatched []string
 	)
 
-	for i := range items {
-		if limit > 0 && i >= limit {
+	for itemIndex := range items {
+		if limit > 0 && itemIndex >= limit {
 			break
 		}
 
-		it := &items[i]
+		it := &items[itemIndex]
 
 		if series {
-			if (it.TvdbID != 0 || it.Title != "") && checkaddtvdbfeed(it.TvdbID, it.Title, list, d) {
+			if (it.TvdbID != 0 || it.Title != "") &&
+				checkaddtvdbfeed(&it.TvdbID, it.Title, list, d) {
 				added++
 			}
 
@@ -123,7 +124,8 @@ func (d *feedResults) getrssmapped(
 	}
 
 	logger.Logtype("info", 1).Str(logger.StrListname, list.Name).Str("type", l.ListType).
-		Int("items", len(items)).Int("new", added).Strs("unmatched_titles", unmatched).Msg("list read")
+		Int("items", len(items)).
+		Int("new", added).Strs("unmatched_titles", unmatched).Msg("list read")
 
 	return nil
 }

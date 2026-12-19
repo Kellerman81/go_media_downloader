@@ -1,7 +1,9 @@
 package database
 
 import (
+	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 )
 
@@ -33,23 +35,23 @@ func TestUserFeaturesAndSettings(t *testing.T) {
 	}
 
 	if err := SaveUserSettings(
-		"bea",
-		`{"lp-vol":"0.5"}`,
+		new(string("bea")),
+		new(string(`{"lp-vol":"0.5"}`)),
 	); err != nil ||
-		GetUserSettings("bea") != `{"lp-vol":"0.5"}` {
-		t.Fatalf("settings of bea: %q, %v", GetUserSettings("bea"), err)
+		GetUserSettings(new(string("bea"))) != `{"lp-vol":"0.5"}` {
+		t.Fatalf("settings of bea: %q, %v", GetUserSettings(new(string("bea"))), err)
 	}
 
-	if GetUserSettings(SystemAdmin) != "{}" {
-		t.Fatalf("admin settings before saving: %q", GetUserSettings(SystemAdmin))
+	if GetUserSettings(new(string(SystemAdmin))) != "{}" {
+		t.Fatalf("admin settings before saving: %q", GetUserSettings(new(string(SystemAdmin))))
 	}
 
 	if err := SaveUserSettings(
-		SystemAdmin,
-		`{"lib-page-size":"50"}`,
+		new(string(SystemAdmin)),
+		new(string(`{"lib-page-size":"50"}`)),
 	); err != nil ||
-		GetUserSettings(SystemAdmin) != `{"lib-page-size":"50"}` {
-		t.Fatalf("admin settings: %q, %v", GetUserSettings(SystemAdmin), err)
+		GetUserSettings(new(string(SystemAdmin))) != `{"lib-page-size":"50"}` {
+		t.Fatalf("admin settings: %q, %v", GetUserSettings(new(string(SystemAdmin))), err)
 	}
 
 	admin, _ := GetUserByName(new(SystemAdmin))
@@ -77,11 +79,13 @@ func TestUserFeaturesAndSettings(t *testing.T) {
 func TestUserActivities(t *testing.T) {
 	useUsersTestDB(t)
 
-	for _, h := range []PlayHistory{
+	items := []PlayHistory{
 		{Username: "Bea", Kind: "movie", FileID: 1, Duration: 100, Position: 50},
 		{Username: "bea", Kind: "track", FileID: 2, Duration: 100, Position: 50},
 		{Username: "cid", Kind: "movie", FileID: 1, Duration: 100, Position: 50},
-	} {
+	}
+	for itemIndex := range items {
+		h := items[itemIndex]
 		if err := PlayProgress(&h, true); err != nil {
 			t.Fatal(err)
 		}
@@ -113,37 +117,37 @@ func TestSetUserSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := SaveUserSettings("bea", `{"lp-vol":"0.5"}`); err != nil {
+	if err := SaveUserSettings(new(string("bea")), new(string(`{"lp-vol":"0.5"}`))); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := SetUserSetting(
-		"bea",
-		"theme",
-		"dark",
+		new("bea"),
+		new("theme"),
+		new("dark"),
 	); err != nil ||
-		GetUserSettings("bea") != `{"lp-vol":"0.5","theme":"dark"}` {
-		t.Fatalf("settings of bea: %s, %v", GetUserSettings("bea"), err)
+		!sameJSON(GetUserSettings(new(string("bea"))), `{"lp-vol":"0.5","theme":"dark"}`) {
+		t.Fatalf("settings of bea: %s, %v", GetUserSettings(new(string("bea"))), err)
 	}
 
 	if err := SetUserSetting(
-		SystemAdmin,
-		"theme",
-		"auto",
+		new(SystemAdmin),
+		new("theme"),
+		new("auto"),
 	); err != nil ||
-		GetUserSettings(SystemAdmin) != `{"theme":"auto"}` {
-		t.Fatalf("admin settings: %s, %v", GetUserSettings(SystemAdmin), err)
+		!sameJSON(GetUserSettings(new(string(SystemAdmin))), `{"theme":"auto"}`) {
+		t.Fatalf("admin settings: %s, %v", GetUserSettings(new(string(SystemAdmin))), err)
 	}
 
 	ExecN("update users set settings = 'broken' where username = 'bea'")
 
 	if err := SetUserSetting(
-		"bea",
-		"theme",
-		"light",
+		new("bea"),
+		new("theme"),
+		new("light"),
 	); err != nil ||
-		GetUserSettings("bea") != `{"theme":"light"}` {
-		t.Errorf("after broken settings: %s, %v", GetUserSettings("bea"), err)
+		!sameJSON(GetUserSettings(new(string("bea"))), `{"theme":"light"}`) {
+		t.Errorf("after broken settings: %s, %v", GetUserSettings(new(string("bea"))), err)
 	}
 }
 
@@ -170,4 +174,15 @@ func TestCheckPasswordRules(t *testing.T) {
 	if _, err := HashPassword("short"); !errors.Is(err, ErrUserPassword) {
 		t.Errorf("HashPassword accepted a weak password: %v", err)
 	}
+}
+
+// sameJSON compares JSON objects regardless of spacing and key order (MySQL
+// reorders the keys of a JSON column).
+func sameJSON(got, want string) bool {
+	var g, w map[string]any
+	if json.Unmarshal([]byte(got), &g) != nil || json.Unmarshal([]byte(want), &w) != nil {
+		return false
+	}
+
+	return reflect.DeepEqual(g, w)
 }

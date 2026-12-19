@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -14,9 +15,10 @@ import (
 func TestWebPortalGate(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	for _, enabled := range []bool{false, true} {
+	enabledList := []bool{false, true}
+	for enabledIndex := range enabledList {
 		cfg := config.MainConfig{Media: config.MediaConfig{Movies: mediaGroup("EN")}}
-		cfg.General.WebPortalEnabled = enabled
+		cfg.General.WebPortalEnabled = enabledList[enabledIndex]
 		useTestConfig(t, cfg)
 
 		r := gin.New()
@@ -34,11 +36,32 @@ func TestWebPortalGate(t *testing.T) {
 			w := httptest.NewRecorder()
 			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 
-			if blocked := w.Code == http.StatusForbidden; blocked != (page && !enabled) {
-				t.Errorf("enabled=%v %s: %d", enabled, path, w.Code)
+			if blocked := w.Code == http.StatusForbidden; blocked != (page && !enabledList[enabledIndex]) {
+				t.Errorf("enabled=%v %s: %d", enabledList[enabledIndex], path, w.Code)
 			}
 		}
 	}
+
+	// The message asks for a restart unless the config watcher runs.
+	cfg := config.MainConfig{Media: config.MediaConfig{Movies: mediaGroup("EN")}}
+	useTestConfig(t, cfg)
+
+	r := gin.New()
+	r.Use(WebPortalGate)
+
+	watchingList := []bool{false, true}
+	for watchingIndex := range watchingList {
+		config.FileWatcherActive.Store(watchingList[watchingIndex])
+
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/login", nil))
+
+		if restart := strings.Contains(w.Body.String(), "restart"); restart == watchingList[watchingIndex] {
+			t.Errorf("watcher=%v: %q", watchingList[watchingIndex], w.Body.String())
+		}
+	}
+
+	config.FileWatcherActive.Store(false)
 }
 
 func TestMovedPagePath(t *testing.T) {
@@ -72,7 +95,7 @@ func TestOldWebPathRedirect(t *testing.T) {
 		}
 	})
 
-	for _, c := range []struct {
+	items := []struct {
 		method, in, want string
 		code             int
 	}{
@@ -88,12 +111,22 @@ func TestOldWebPathRedirect(t *testing.T) {
 		{"GET", "/api/movies/nothing", "", http.StatusNotFound},
 		{"GET", "/api/sharex", "", http.StatusNotFound},
 		{"GET", "/api/jellyfin/x", "", http.StatusNotFound},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(c.method, c.in, nil))
 
 		if w.Code != c.code || w.Header().Get("Location") != c.want {
-			t.Errorf("%s %s: %d %q, want %d %q", c.method, c.in, w.Code, w.Header().Get("Location"), c.code, c.want)
+			t.Errorf(
+				"%s %s: %d %q, want %d %q",
+				c.method,
+				c.in,
+				w.Code,
+				w.Header().Get("Location"),
+				c.code,
+				c.want,
+			)
 		}
 	}
 }

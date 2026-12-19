@@ -8,7 +8,8 @@ import "testing"
 func TestPickFoundBook(t *testing.T) {
 	doc := func(title, author string, editions ...string) olFindDoc {
 		d := olFindDoc{olSearchDoc: olSearchDoc{Title: title, AuthorName: []string{author}}}
-		for _, e := range editions {
+		for editionIndex := range editions {
+			e := editions[editionIndex]
 			d.Editions.Docs = append(d.Editions.Docs, struct {
 				Title string `json:"title"`
 			}{e})
@@ -27,7 +28,7 @@ func TestPickFoundBook(t *testing.T) {
 		doc("Das vertauschte Gesicht", "Åke Edwardson"),
 	}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		title, author string
 		want          int
 	}{
@@ -36,7 +37,9 @@ func TestPickFoundBook(t *testing.T) {
 		{"Tod eines Handlungsreisenden", "Arthur Miller", 0},
 		{"Die Säulen der Erde", "Nobody", -1},
 		{"Tod", "Arthur Miller", -1},
-	} {
+	}
+	for tcIndex := range tcs {
+		tc := tcs[tcIndex]
 		if got := pickFoundBook(docs, tc.title, tc.author); got != tc.want {
 			t.Errorf("%s / %s: %d, want %d", tc.title, tc.author, got, tc.want)
 		}

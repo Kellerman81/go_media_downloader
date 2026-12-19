@@ -87,7 +87,9 @@ func zipComicInfo(file string) ([]byte, error) {
 	}
 	defer z.Close()
 
-	for _, f := range z.File {
+	items := z.File
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if !isComicInfo(f.Name) {
 			continue
 		}

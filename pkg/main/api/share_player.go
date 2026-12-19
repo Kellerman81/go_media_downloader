@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -45,6 +46,7 @@ func shareEntries(s *database.ShareLink, sel *mediaShareSelection) []uint {
 
 func mediaShareOf(s *database.ShareLink) (mediaShareSelection, bool) {
 	var selection mediaShareSelection
+
 	if s.Selection == "" {
 		return selection, true
 	}
@@ -52,26 +54,39 @@ func mediaShareOf(s *database.ShareLink) (mediaShareSelection, bool) {
 	if err := json.Unmarshal([]byte(s.Selection), &selection); err != nil {
 		return selection, false
 	}
+
 	if selection.Mode == sharePlayerMode {
 		k := libKindByType(s.Kind)
 		return selection, k != nil && (selection.FileID != 0 || selection.playlist(k))
 	}
-	return selection, selection.Mode == "download" && (selection.FileID != 0 || len(selection.Entries) > 0)
+
+	return selection, selection.Mode == "download" &&
+		(selection.FileID != 0 || len(selection.Entries) > 0)
 }
 
-func selectedShareFiles(k *libKind, s *database.ShareLink, selection mediaShareSelection) []shareFile {
+func selectedShareFiles(
+	k *libKind,
+	s *database.ShareLink,
+	selection mediaShareSelection,
+) []shareFile {
 	if selection.FileID == 0 {
 		var files []shareFile
+
 		for _, id := range shareEntries(s, &selection) {
-			files = append(files, shareFiles(k, id)...)
+			files = append(files, shareFiles(k, &id)...)
 		}
 
 		return files
 	}
 
 	for _, id := range shareEntries(s, &selection) {
-		if f := database.StructscanT[shareFile](false, 1, "SELECT id, location FROM "+k.Files+
-			" WHERE id = ? AND "+k.FilesFK+" = ? AND location != ''", &selection.FileID, &id); len(f) > 0 {
+		if f := database.StructscanT[shareFile](false, 1, logger.JoinStrings(
+			"SELECT id, location FROM ",
+			k.Files,
+			" WHERE id = ? AND ",
+			k.FilesFK,
+			" = ? AND location != ''",
+		), &selection.FileID, &id); len(f) > 0 {
 			return f
 		}
 	}
@@ -118,7 +133,7 @@ func sharedFileAllowed(c *gin.Context, k *libKind, id uint64) bool {
 }
 
 func (p *sharePlayback) owner() string {
-	return "share:" + strconv.FormatUint(uint64(p.link.ID), 10)
+	return logger.JoinStrings("share:", strconv.FormatUint(uint64(p.link.ID), 10))
 }
 
 func (p *sharePlayback) fileID() string { return strconv.FormatUint(uint64(p.file.ID), 10) }
@@ -126,6 +141,7 @@ func (p *sharePlayback) fileID() string { return strconv.FormatUint(uint64(p.fil
 func withSharePlayback(c *gin.Context, p *sharePlayback) {
 	c.Set(sharePlaybackContext, p)
 	setClientSession(c, &userAccess{Name: p.owner()})
+
 	c.Params = append(c.Params, gin.Param{Key: "kind", Value: libPlayKinds[p.kind.Type]},
 		gin.Param{Key: "id", Value: p.fileID()})
 	c.Header("Cache-Control", "private, no-store")
@@ -134,19 +150,26 @@ func withSharePlayback(c *gin.Context, p *sharePlayback) {
 	c.Header("X-Content-Type-Options", "nosniff")
 }
 
-func loadSharePlayback(s *database.ShareLink, k *libKind, selection mediaShareSelection) *sharePlayback {
+func loadSharePlayback(
+	s *database.ShareLink,
+	k *libKind,
+	selection mediaShareSelection,
+) *sharePlayback {
 	if selection.FileID == 0 {
 		return nil
 	}
+
 	files := selectedShareFiles(k, s, selection)
 	if len(files) != 1 || !shareChoice(k, files[0].ID, files[0].Location).Playable {
 		return nil
 	}
+
 	f := files[0]
 	if st, err := os.Stat(f.Location); err != nil || !st.Mode().IsRegular() {
 		return nil
 	}
-	return &sharePlayback{s, k, f, "/share/" + s.Token}
+
+	return &sharePlayback{s, k, f, logger.JoinStrings("/share/", s.Token)}
 }
 
 // playables for a series follow the episode numbers, including shows with
@@ -157,6 +180,7 @@ func sharePlaylistFiles(k *libKind, s *database.ShareLink, sel mediaShareSelecti
 	}
 
 	entryID := s.EntryID
+
 	return database.StructscanT[shareFile](false, 16, `SELECT f.id, f.location
 		FROM serie_episode_files f
 		LEFT JOIN serie_episodes se ON se.id = f.serie_episode_id
@@ -169,8 +193,7 @@ func sharedPlayerDock(base, settings string) gomponents.Node {
 	return gomponents.Group{
 		playerDock(),
 		html.StyleEl(gomponents.Raw(playerCSS)),
-		html.Script(gomponents.Raw("window.lpShareRoot=" + jsString(base+"/player") + ";\n" +
-			"window.lpShareProgress=" + jsString(base+"/progress") + ";\n" + settings + playerJS)),
+		html.Script(gomponents.Raw(logger.JoinStrings("window.lpShareRoot=", jsString(logger.JoinStrings(base, "/player")), ";\n"+"window.lpShareProgress=", jsString(logger.JoinStrings(base, "/progress")), ";\n", settings, playerJS))),
 	}
 }
 
@@ -180,19 +203,38 @@ func sharePlaylistPage(c *gin.Context, s *database.ShareLink, k *libKind, sel me
 		ID    string `json:"id"`
 		Label string `json:"label"`
 	}
-	base := "/share/" + s.Token
+
+	base := logger.JoinStrings("/share/", s.Token)
 	files, total := shareListFiles(c, k, s.EntryID, sharePlaylistFiles(k, s, sel))
 	playlist := make([]item, 0, len(files))
-	for i := range files {
+
+	for fileIndex := range files {
 		idx := strconv.Itoa(len(playlist))
-		playlist = append(playlist, item{libPlayKinds[k.Type], strconv.FormatUint(uint64(files[i].id), 10), files[i].label})
-		files[i].click = "lpPlayList(lpShareItems," + idx + "," + jsString(s.Title) + "," + jsString(base+"/cover") + ")"
+
+		playlist = append(
+			playlist,
+			item{libPlayKinds[k.Type], strconv.FormatUint(uint64(files[fileIndex].id), 10), files[fileIndex].label},
+		)
+		files[fileIndex].click = logger.JoinStrings("lpPlayList(lpShareItems,", idx, ",", jsString(
+			s.Title,
+		), ",", jsString(
+			logger.JoinStrings(base, "/cover"),
+		), ")")
 	}
+
 	c.Header("Cache-Control", "private, no-store")
+
 	if len(playlist) == 0 {
-		sharePage(c, http.StatusNotFound, s.Title, html.P(gomponents.Text(t("The files are no longer there."))))
+		sharePage(
+			c,
+			http.StatusNotFound,
+			s.Title,
+			html.P(gomponents.Text(t("The files are no longer there."))),
+		)
+
 		return
 	}
+
 	sharePageWide(c, http.StatusOK, s.Title, "60rem", gomponents.Group{
 		pageScripts(),
 		shareEntryBody(c, s, k, gomponents.Group{
@@ -202,63 +244,99 @@ func sharePlaylistPage(c *gin.Context, s *database.ShareLink, k *libKind, sel me
 				html.I(html.Class("fa-solid fa-play me-2")), gomponents.Text(t("Play"))),
 			shareFileList(files),
 		}),
-		sharedPlayerDock(base, "window.lpShareFileRoot="+jsString(base+"/play/")+";\n"+
-			"window.lpShareItems="+string(jsonValue(playlist))+";\n"),
+		sharedPlayerDock(base, logger.JoinStrings("window.lpShareFileRoot=", jsString(logger.JoinStrings(base, "/play/")), ";\n"+"window.lpShareItems=", string(jsonValue(playlist)), ";\n")),
 	}, shareHead())
 }
 
 func sharePlayerPage(c *gin.Context, p *sharePlayback) {
 	withSharePlayback(c, p)
+
 	if p.kind.Type == "comic" && comicArchive(p.file.Location) && c.Query("closed") == "" {
 		HandleLibraryComic(c)
+
 		return
 	}
 
 	name := filepath.Base(p.file.Location)
+
 	var ep *shareEpisode
+
 	if p.kind.Type == "series" {
 		ep = shareEpisodes(c, p.link.EntryID, p.file.ID)[p.file.ID]
 	}
 
 	var player gomponents.Node
+
 	action, icon := t("Play"), "fa-play"
+
 	if kind := libPlayKinds[p.kind.Type]; kind != "" {
 		player = sharedPlayerDock(p.base, "")
 	} else if p.kind.Type == "comic" && comicArchive(p.file.Location) {
 		sharePageWide(c, http.StatusOK, p.link.Title, "60rem", shareEntryBody(c, p.link, p.kind,
-			html.A(html.Class("btn btn-primary mt-3"), html.Href(p.base),
-				html.I(html.Class("fa-solid fa-book-open me-2")), gomponents.Text(t("Start reading")))), shareHead())
+			html.A(
+				html.Class("btn btn-primary mt-3"),
+				html.Href(p.base),
+				html.I(
+					html.Class("fa-solid fa-book-open me-2"),
+				),
+				gomponents.Text(t("Start reading")),
+			)), shareHead())
+
 		return
 	} else {
 		player = gomponents.Group{
 			renderReaderModal(),
 			html.StyleEl(gomponents.Raw(readerCSS)),
-			html.Script(gomponents.Raw("window.libShareReaderURL=" + jsString(p.base+"/player/content") + ";\n" +
-				"function libNotify(kind, msg) { if (typeof showToaster === 'function') { showToaster(kind, msg); } else { alert(msg); } }\n" +
-				readerJS)),
+			html.Script(
+				gomponents.Raw(
+					logger.JoinStrings("window.libShareReaderURL=", jsString(logger.JoinStrings(p.base, "/player/content")), ";\n"+"function libNotify(kind, msg) { if (typeof showToaster === 'function') { showToaster(kind, msg); } else { alert(msg); } }\n"+readerJS),
+				),
+			),
 		}
 		action, icon = t("Start reading"), "fa-book-open"
 	}
 
 	title := p.link.Title
 	if ep != nil && ep.Ident != "" {
-		title += " - " + ep.label(name)
+		title = logger.JoinStrings(title, " - ", ep.label(name))
 	}
 
-	click := "lpPlayList([{kind:" + jsString(libPlayKinds[p.kind.Type]) + ",id:" + jsString(p.fileID()) +
-		",label:" + jsString(ep.label(name)) + "}],0," + jsString(title) + "," + jsString(p.base+"/cover") + ")"
+	click := logger.JoinStrings("lpPlayList([{kind:", jsString(
+		libPlayKinds[p.kind.Type],
+	), ",id:", jsString(
+		p.fileID(),
+	), ",label:", jsString(
+		ep.label(name),
+	), "}],0,", jsString(
+		title,
+	), ",", jsString(
+		logger.JoinStrings(p.base, "/cover"),
+	), ")")
 	if libPlayKinds[p.kind.Type] == "" {
-		click = "libRead(" + jsString(p.fileID()) + "," + jsString(readerKind(p.file.Location)) + "," +
-			jsString(p.link.Title) + ",0," + jsString(name) + ")"
+		click = logger.JoinStrings("libRead(", jsString(
+			p.fileID(),
+		), ",", jsString(
+			readerKind(p.file.Location),
+		), ",", jsString(
+			p.link.Title,
+		), ",0,", jsString(
+			name,
+		), ")")
 	}
 
 	var size int64
+
 	if st, err := os.Stat(p.file.Location); err == nil {
 		size = st.Size()
 	}
 
-	button := html.Button(html.Class("btn btn-primary"), html.Type("button"), gomponents.Attr("onclick", click),
-		html.I(html.Class("fa-solid "+icon+" me-2")), gomponents.Text(action))
+	button := html.Button(
+		html.Class("btn btn-primary"),
+		html.Type("button"),
+		gomponents.Attr("onclick", click),
+		html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2"))),
+		gomponents.Text(action),
+	)
 
 	sharePageWide(c, http.StatusOK, p.link.Title, "60rem", gomponents.Group{
 		pageScripts(),
@@ -287,6 +365,7 @@ func HandleSharePlayProgress(c *gin.Context) {
 		!playerSIDRe.MatchString(sid) || c.PostForm("kind") != libPlayKinds[k.Type] ||
 		!slices.Contains([]string{"start", "play", "pause", "end", "stop"}, state) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid progress"})
+
 		return
 	}
 
@@ -297,14 +376,15 @@ func HandleSharePlayProgress(c *gin.Context) {
 	files := selectedShareFiles(k, s, selection)
 	if len(files) != 1 || uint64(files[0].ID) != fileID {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid progress"})
+
 		return
 	}
 
 	pos, _ := strconv.ParseFloat(c.PostForm("pos"), 64)
 	dur, _ := strconv.ParseFloat(c.PostForm("dur"), 64)
 
-	stopMsg, err := recordPlayProgress(database.SharePlayUser+s.CreatedBy, playReport{
-		SID:     "share" + sid,
+	stopMsg, err := recordPlayProgress(new(logger.JoinStrings(database.SharePlayUser, s.CreatedBy)), playReport{
+		SID:     logger.JoinStrings("share", sid),
 		Kind:    c.PostForm("kind"),
 		FileID:  fileID,
 		State:   state,
@@ -319,6 +399,7 @@ func HandleSharePlayProgress(c *gin.Context) {
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid progress"})
+
 		return
 	}
 
@@ -330,48 +411,63 @@ func HandleSharePlayer(c *gin.Context) {
 	if s == nil {
 		return
 	}
+
 	if k == nil || !shareUnlocked(c, s) {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
+
 	selection, ok := mediaShareOf(s)
 	if !ok || selection.Mode != sharePlayerMode {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
+
 	// Legacy links keep their original file. Playlist requests select an
 	// entry member by ID, or recover the file from the share's HLS session.
 	action := c.Param("action")
 	fid := c.Param("fid")
 	sid := c.Param("part")
+
 	if action == "segment" {
 		v, found := hlsSessions.Load(sid)
 		if !found || v.(*hlsSession).shareID != s.ID {
 			c.AbortWithStatus(http.StatusNotFound)
+
 			return
 		}
+
 		if selection.FileID == 0 {
 			fid = v.(*hlsSession).id
 		}
 	}
+
 	if selection.FileID == 0 {
 		id, err := strconv.ParseUint(fid, 10, strconv.IntSize)
 		if err != nil || id == 0 {
 			c.AbortWithStatus(http.StatusNotFound)
+
 			return
 		}
+
 		selection.FileID = uint(id)
 	} else if fid != "" {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
+
 	p := loadSharePlayback(s, k, selection)
 	if p == nil {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
 	withSharePlayback(c, p)
+
 	if libPlayKinds[k.Type] != "" {
 		switch action {
 		case "info":
@@ -383,14 +479,17 @@ func HandleSharePlayer(c *gin.Context) {
 		case "segment":
 			c.Params = append(c.Params, gin.Param{Key: "sid", Value: sid})
 			HandlePlayerHLSFile(c)
+
 		case "sprite":
 			HandlePlayerSprite(c)
 		case "sub":
 			c.Params = append(c.Params, gin.Param{Key: "sid", Value: c.Param("part")})
 			HandlePlayerSub(c)
+
 		default:
 			c.AbortWithStatus(http.StatusNotFound)
 		}
+
 		return
 	}
 
@@ -401,15 +500,19 @@ func HandleSharePlayer(c *gin.Context) {
 		case "page":
 			c.Params = append(c.Params, gin.Param{Key: "n", Value: c.Param("part")})
 			HandleLibraryComicPage(c)
+
 		default:
 			c.AbortWithStatus(http.StatusNotFound)
 		}
+
 		return
 	}
 
 	if c.Param("action") == "content" && readerKind(p.file.Location) != "" {
 		serveBookReaderFile(c, p.file.Location)
+
 		return
 	}
+
 	c.AbortWithStatus(http.StatusNotFound)
 }

@@ -18,7 +18,7 @@ func TestPlayLibraryLink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		kind string
 		id   uint
 		want string
@@ -27,8 +27,10 @@ func TestPlayLibraryLink(t *testing.T) {
 		{"movie", 99, ""},
 		{"game", 7, "/games?group=retro&q=Act+Raiser"},
 		{"photo", 1, ""},
-	} {
-		if got := playLibraryLink(tc.kind, tc.id); got != tc.want {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
+		if got := playLibraryLink(tc.kind, &tc.id); got != tc.want {
 			t.Errorf("%s %d: %q, want %q", tc.kind, tc.id, got, tc.want)
 		}
 	}

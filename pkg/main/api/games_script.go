@@ -16,6 +16,16 @@ const gamesCSS = `
  display:flex;align-items:center;justify-content:center;font-size:.75rem}
 .gm-fav{position:absolute;top:.4rem;right:.4rem;color:#ffc107;text-shadow:0 0 3px rgba(0,0,0,.8)}
 .gm-name{font-weight:600;font-size:.875rem;margin-top:.35rem}
+.gm-check{position:absolute;top:.4rem;left:.4rem;width:1.6rem;height:1.6rem;border-radius:50%;background:rgba(0,0,0,.45);color:transparent;
+ border:2px solid #fff;display:none;align-items:center;justify-content:center;font-size:.8rem;z-index:2}
+.gm-selecting .gm-check{display:flex}
+.gm-selecting .gmd-more{display:none}
+.gm-selecting .gm-card:hover .gm-art img{transform:none}
+.gm-card.gm-selected .gm-check{background:var(--bs-primary,#3b7ddd);color:#fff}
+.gm-card.gm-selected .gm-art{outline:3px solid var(--bs-primary,#3b7ddd);outline-offset:-3px}
+.gm-selbar{position:sticky;top:0;z-index:20;background:var(--bs-primary,#3b7ddd);color:#fff;padding:.5rem .75rem;border-radius:.5rem;
+ margin-bottom:.75rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.gm-selbar.d-none{display:none!important}
 `
 
 const gamesJS = `
@@ -168,6 +178,52 @@ function gmDelete(id, title) {
 	};
 	var msg = _tf('Delete "%s"? Its file (an unpacked game\'s folder) is deleted from the disk.', title || '');
 	if (typeof confirmAction === 'function') { confirmAction(_t('Delete game'), msg, go, { confirmLabel: _t('Delete'), danger: true }); } else if (confirm(msg)) { go(); }
+}
+
+// Select mode (admins): a click on a game selects it instead of opening
+// it; the bar deletes the selected games. A new grid page starts empty.
+var gmSelecting = false;
+function gmCardClick(card, id) {
+	if (!gmSelecting) { return gmOpen(id); }
+	card.classList.toggle('gm-selected');
+	gmSelCount();
+	return false;
+}
+function gmSelectMode(on) {
+	gmSelecting = on;
+	var g = document.getElementById('gmGrid');
+	g.classList.toggle('gm-selecting', on);
+	document.getElementById('gmSelBar').classList.toggle('d-none', !on);
+	if (!on) { g.querySelectorAll('.gm-selected').forEach(function (c) { c.classList.remove('gm-selected'); }); }
+	gmSelCount();
+}
+function gmSelected() { return Array.prototype.map.call(document.querySelectorAll('#gmGrid .gm-card.gm-selected'), function (c) { return c.dataset.id; }); }
+function gmSelCount() {
+	var c = document.querySelector('#gmSelBar .gm-selcount');
+	if (c) { c.textContent = _tf('%d selected', gmSelected().length); }
+}
+function gmSelAll() { document.querySelectorAll('#gmGrid .gm-card').forEach(function (c) { c.classList.add('gm-selected'); }); gmSelCount(); }
+document.addEventListener('htmx:afterSwap', function (e) { if (e.detail.target && e.detail.target.id === 'gmGrid') { gmSelCount(); } });
+
+function gmDelSelected() {
+	var ids = gmSelected();
+	if (!ids.length) { if (typeof showToaster === 'function') { showToaster('warning', _t('Select games first')); } return; }
+	var go = function () {
+		var body = new URLSearchParams();
+		ids.forEach(function (id) { body.append('id', id); });
+		body.append('csrf_token', gmCsrf);
+		fetch('/games/delete', { method: 'POST', credentials: 'same-origin', body: body, headers: { 'X-CSRF-Token': gmCsrf } })
+			.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
+			.then(function (d) {
+				if (typeof showToaster === 'function') {
+					showToaster('success', _tf('%d games deleted', (d.deleted || []).length));
+					if (d.skipped) { showToaster('warning', _tf('%d games could not be deleted', d.skipped)); }
+				}
+				gmReloadGrid();
+			}).catch(function (e) { alert(e.message); });
+	};
+	var msg = _tf('Delete %d games? Their files (an unpacked game\'s folder) are deleted from the disk.', ids.length);
+	if (typeof confirmAction === 'function') { confirmAction(_t('Delete games'), msg, go, { confirmLabel: _t('Delete'), danger: true }); } else if (confirm(msg)) { go(); }
 }
 
 function gmScan() {

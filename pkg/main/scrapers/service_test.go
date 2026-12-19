@@ -9,7 +9,7 @@ import (
 // TestScraperTypeOf: source "theporndb" needs no scraper_type, "scraper"
 // does, any other source has no scraper.
 func TestScraperTypeOf(t *testing.T) {
-	for _, c := range []struct {
+	items := []struct {
 		source, scraperType string
 		want                ScraperType
 		ok                  bool
@@ -19,7 +19,9 @@ func TestScraperTypeOf(t *testing.T) {
 		{"scraper", "HTMLXPath", ScraperTypeHTMLXPath, true},
 		{"scraper", "", "", false},
 		{"tvdb", "htmlxpath", "", false},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		cfg := &config.ManualConfig{}
 		cfg.Name, cfg.Source = "x", c.source
 		cfg.ScraperType = c.scraperType

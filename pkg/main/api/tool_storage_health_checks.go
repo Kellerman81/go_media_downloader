@@ -61,7 +61,11 @@ func performStorageHealthCheck(
 
 	results.TotalPaths = len(mediaPaths)
 
-	for _, mediaPath := range mediaPaths {
+	for mediaPathIndex := range mediaPaths {
+		sp := mediaPaths[mediaPathIndex]
+		mediaPath := sp.path
+		low, critical := storageThresholds(sp.cfg, lowSpaceThreshold, criticalSpaceThreshold)
+
 		pathInfo := StoragePathInfo{
 			Path: mediaPath,
 		}
@@ -90,9 +94,9 @@ func performStorageHealthCheck(
 					pathInfo.FreePercent = float64(freeBytes) / float64(totalBytes) * 100
 
 					// Determine status based on free space
-					if pathInfo.FreePercent < criticalSpaceThreshold {
+					if pathInfo.FreePercent < critical {
 						pathInfo.Status = "critical"
-					} else if pathInfo.FreePercent < lowSpaceThreshold {
+					} else if pathInfo.FreePercent < low {
 						pathInfo.Status = "warning"
 					}
 				}
@@ -153,53 +157,84 @@ func performStorageHealthCheck(
 	return results
 }
 
+// storagePath is a folder of the storage check and the [[paths]] entry it
+// came from first (its alert thresholds).
+type storagePath struct {
+	path string
+	cfg  *config.PathsConfig
+}
+
+// storageThresholds are the low and critical free-space limits of a
+// folder: the path entry's overrides (0 = the given ones, -1 = off), with
+// critical never above low.
+func storageThresholds(p *config.PathsConfig, low, critical float64) (float64, float64) {
+	if p != nil {
+		switch {
+		case p.StorageLowSpacePercent < 0:
+			return 0, 0
+		case p.StorageLowSpacePercent > 0:
+			low = float64(p.StorageLowSpacePercent)
+		}
+
+		switch {
+		case p.StorageCriticalSpacePercent < 0:
+			critical = 0
+		case p.StorageCriticalSpacePercent > 0:
+			critical = float64(p.StorageCriticalSpacePercent)
+		}
+	}
+
+	return low, min(critical, low)
+}
+
 // getConfiguredMediaPaths returns all configured media paths from the application config.
-func getConfiguredMediaPaths() []string {
+func getConfiguredMediaPaths() []storagePath {
 	pathSet := make(map[string]bool)
 
-	uniquePaths := make([]string, 0)
+	uniquePaths := make([]storagePath, 0)
 
-	addPath := func(path string) {
-		if path == "" || pathSet[path] {
+	add := func(cfg *config.PathsConfig) {
+		if cfg == nil || cfg.Path == "" || pathSet[cfg.Path] {
 			return
 		}
 
-		pathSet[path] = true
-		uniquePaths = append(uniquePaths, path)
+		pathSet[cfg.Path] = true
+		uniquePaths = append(uniquePaths, storagePath{path: cfg.Path, cfg: cfg})
 	}
 
 	// Cover every configured media type (movies, series, music, books,
 	// audiobooks) and their import paths, not just movies/series - mirrors
 	// config.RangeSettingsMedia's usage in getStorageStatistics (statistics.go).
 	config.RangeSettingsMedia(func(_ string, mediaConfig *config.MediaTypeConfig) error {
-		for _, dataConfig := range mediaConfig.Data {
-			if dataConfig.CfgPath != nil {
-				addPath(dataConfig.CfgPath.Path)
-			}
+		dataConfigs := mediaConfig.Data
+		for dataConfigIndex := range dataConfigs {
+			dataConfig := dataConfigs[dataConfigIndex]
+			add(dataConfig.CfgPath)
 		}
 
-		for _, importConfig := range mediaConfig.DataImport {
-			if importConfig.CfgPath != nil {
-				addPath(importConfig.CfgPath.Path)
-			}
+		importConfigs := mediaConfig.DataImport
+		for importConfigIndex := range importConfigs {
+			importConfig := importConfigs[importConfigIndex]
+			add(importConfig.CfgPath)
 		}
 
 		return nil
 	})
 
 	// The picture and game groups aren't media groups of RangeSettingsMedia.
-	for _, groups := range [][]config.MediaTypeConfig{config.GetSettingsPictureAll(), config.GetSettingsGameAll()} {
-		for i := range groups {
-			for _, d := range groups[i].Data {
-				if d.CfgPath != nil {
-					addPath(d.CfgPath.Path)
-				}
+	groupsList := [][]config.MediaTypeConfig{config.GetSettingsPictureAll(), config.GetSettingsGameAll()}
+	for groupsIndex := range groupsList {
+		for groupIndex := range groupsList[groupsIndex] {
+			items := groupsList[groupsIndex][groupIndex].Data
+			for itemIndex := range items {
+				d := items[itemIndex]
+				add(d.CfgPath)
 			}
 
-			for _, d := range groups[i].DataImport {
-				if d.CfgPath != nil {
-					addPath(d.CfgPath.Path)
-				}
+			values := groupsList[groupsIndex][groupIndex].DataImport
+			for valueIndex := range values {
+				d := values[valueIndex]
+				add(d.CfgPath)
 			}
 		}
 	}
@@ -336,10 +371,12 @@ func performIOTest(path string, slowMBps float64) IOTestResult {
 
 	testMB := float64(len(testData)) / (1024 * 1024)
 	if slowMBps > 0 {
-		for _, t := range []struct {
+		items := []struct {
 			name string
 			d    time.Duration
-		}{{"Write", result.WriteTime}, {"Read", result.ReadTime}} {
+		}{{"Write", result.WriteTime}, {"Read", result.ReadTime}}
+		for itemIndex := range items {
+			t := items[itemIndex]
 			if t.d <= 0 {
 				continue
 			}

@@ -169,8 +169,8 @@ func TestCompanionsOf(t *testing.T) {
 	)
 
 	got := companionsOf(filepath.Join(dir, "Heat.mkv"), subtitleExts)
-	for i := range got {
-		got[i] = filepath.Base(got[i])
+	for gotIndex := range got {
+		got[gotIndex] = filepath.Base(got[gotIndex])
 	}
 
 	sort.Strings(got)

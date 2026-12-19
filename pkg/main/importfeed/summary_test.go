@@ -17,6 +17,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/mocktest"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 )
@@ -50,11 +51,11 @@ func TestAudiobookSortWithZeroRuntimes(t *testing.T) {
 	// RuntimeMs=0 causes matchTracksByDistance to skip the track_length component;
 	// matching falls back to track_title (if tags are set) and track_index.
 	dbTracks := make([]database.DbtrackWithArtist, len(localTracks))
-	for i := range dbTracks {
-		dbTracks[i] = database.DbtrackWithArtist{
+	for dbTrackIndex := range dbTracks {
+		dbTracks[dbTrackIndex] = database.DbtrackWithArtist{
 			Dbtrack: database.Dbtrack{
-				TrackNumber: uint16(i + 1), // sequential 1..N
-				RuntimeMs:   0,             // zero — simulates missing DB data
+				TrackNumber: uint16(dbTrackIndex + 1), // sequential 1..N
+				RuntimeMs:   0,                        // zero — simulates missing DB data
 			},
 		}
 	}
@@ -63,19 +64,21 @@ func TestAudiobookSortWithZeroRuntimes(t *testing.T) {
 	result, matched, _ := matchTracksByDistance(localTracks, dbTracks, false, true, nil)
 
 	unmatchedCount := 0
-	for _, m := range matched {
-		if !m {
+	for mIndex := range matched {
+		if !matched[mIndex] {
 			unmatchedCount++
 		}
 	}
 
 	t.Log("\n=== RESULT ===")
-	for i, track := range result {
+	for resultIndex := range result {
+		track := &result[resultIndex]
+
 		status := "OK"
-		if !matched[i] {
+		if !matched[resultIndex] {
 			status = "UNMATCHED"
 		}
-		t.Logf("  Chapter %2d <- %-50s [%s]", i+1, filepath.Base(track.Filepath), status)
+		t.Logf("  Chapter %2d <- %-50s [%s]", resultIndex+1, filepath.Base(track.Filepath), status)
 	}
 
 	if unmatchedCount > 0 {
@@ -122,14 +125,16 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 	})
 	providers.SetAudnex(audnexProvider)
 
-	dbTracks := resolveChaptersForMatching(ctx, 0, asin, region)
+	dbTracks := resolveChaptersForMatching(ctx, new(uint(0)), asin, region)
 	if len(dbTracks) == 0 {
 		t.Fatal("resolveChaptersForMatching returned no chapters")
 	}
 	t.Logf("Resolved %d chapters from Audnex", len(dbTracks))
-	for i, ch := range dbTracks {
+	for dbTrackIndex := range dbTracks {
+		ch := &dbTracks[dbTrackIndex]
+
 		t.Logf("  DB[%2d] track=%2d runtime=%6dms title=%s",
-			i, ch.TrackNumber, ch.RuntimeMs, ch.Title)
+			dbTrackIndex, ch.TrackNumber, ch.RuntimeMs, ch.Title)
 	}
 
 	// === Step 1b: Album distance (audiobookMatchDistance) ===
@@ -154,7 +159,8 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 	t.Log("\n=== ALBUM DISTANCE (audiobookMatchDistance) ===")
 	t.Logf("  %-40s  %6s  %s", "candidate", "dist", "band")
 	var albumErrors []string
-	for _, tc := range candidates {
+	for candidateIndex := range candidates {
+		tc := candidates[candidateIndex]
 		mock := &database.AudiobookSearchResult{
 			Title:        tc.title,
 			Author:       tc.author,
@@ -182,7 +188,7 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 		t.Logf("  %-40s  %.4f  %s  [%s]", tc.label, dist, band, status)
 	}
 	if len(albumErrors) > 0 {
-		t.Errorf("audiobookMatchDistance FAILED:\n  %s", strings.Join(albumErrors, "\n  "))
+		t.Errorf("audiobookMatchDistance FAILED:\n  %s", logger.JoinStringsSep(albumErrors, "\n  "))
 	}
 
 	// === Step 2: Collect and enrich local tracks ===
@@ -204,25 +210,27 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 	}
 
 	t.Log("\n=== LOCAL TRACKS (before matching) ===")
-	for i, tr := range localTracks {
+	for localTrackIndex := range localTracks {
+		tr := &localTracks[localTrackIndex]
+
 		t.Logf("  [%2d] disc=%d track=%2d runtime=%6dms file=%s",
-			i, tr.DiscNumber, tr.TrackNumber, tr.RuntimeMS,
+			localTrackIndex, tr.DiscNumber, tr.TrackNumber, tr.RuntimeMS,
 			filepath.Base(tr.Filepath))
 	}
 
 	// === Step 3: Distance matrix — every local track vs every chapter ===
 	t.Log("\n=== DISTANCE MATRIX (local rows × chapter cols, best 3 per row) ===")
 	t.Logf("  %-40s  %s", "local file", "top-3 chapter matches (ch dist)")
-	for j := range localTracks {
+	for localTrackIndex2 := range localTracks {
 		type hit struct {
 			ch   int
 			dist float64
 		}
 		var hits []hit
-		for i := range dbTracks {
+		for dbTrackIndex2 := range dbTracks {
 			hits = append(
 				hits,
-				hit{i + 1, trackDistance(&localTracks[j], &dbTracks[i], false, true, nil)},
+				hit{dbTrackIndex2 + 1, trackDistance(&localTracks[localTrackIndex2], &dbTracks[dbTrackIndex2], false, true, nil)},
 			)
 		}
 		sort.Slice(hits, func(a, b int) bool { return hits[a].dist < hits[b].dist })
@@ -231,24 +239,26 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 			top = top[:3]
 		}
 		var parts []string
-		for _, h := range top {
+		for topIndex := range top {
+			h := top[topIndex]
 			parts = append(parts, fmt.Sprintf("ch%02d=%.3f", h.ch, h.dist))
 		}
-		t.Logf("  %-40s  %s", filepath.Base(localTracks[j].Filepath), strings.Join(parts, "  "))
+		t.Logf("  %-40s  %s", filepath.Base(localTracks[localTrackIndex2].Filepath), logger.JoinStringsSep(parts, "  "))
 	}
 
 	// === Step 3b: Component breakdown for the ambiguous pair (chapters 13 & 14) ===
 	t.Log("\n=== COMPONENT DISTANCES for ambiguous pair (chapters 13 & 14, both ~447s) ===")
-	for _, chIdx := range []int{12, 13} { // 0-based
-		ch := &dbTracks[chIdx]
+	chIdxList := []int{12, 13}
+	for chIdxIndex := range chIdxList { // 0-based
+		ch := &dbTracks[chIdxList[chIdxIndex]]
 		t.Logf("  Chapter %d: title=%q runtime=%dms track#=%d",
-			chIdx+1, ch.Title, ch.RuntimeMs, ch.TrackNumber)
-		for j := range localTracks {
-			local := &localTracks[j]
+			chIdxList[chIdxIndex]+1, ch.Title, ch.RuntimeMs, ch.TrackNumber)
+		for localTrackIndex3 := range localTracks {
+			local := &localTracks[localTrackIndex3]
 			dist := trackDistance(local, ch, false, true, nil)
 			if dist < 0.9 {
 				t.Logf("    local[%2d] %-38s  total=%.3f  (runtime=%dms track#=%d)",
-					j, filepath.Base(local.Filepath), dist, local.RuntimeMS, local.TrackNumber)
+					localTrackIndex3, filepath.Base(local.Filepath), dist, local.RuntimeMS, local.TrackNumber)
 			}
 		}
 	}
@@ -258,44 +268,47 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 
 	t.Log("\n=== MATCH RESULT ===")
 	var errors []string
-	for i, tr := range result {
-		chTitle := dbTracks[i].Title
+	for resultIndex := range result {
+		tr := &result[resultIndex]
+
+		chTitle := dbTracks[resultIndex].Title
 		basename := filepath.Base(tr.Filepath)
 		status := "OK"
-		if !matched[i] {
+		if !matched[resultIndex] {
 			status = "UNMATCHED"
-			errors = append(errors, fmt.Sprintf("chapter %d (%s) has no match", i+1, chTitle))
+			errors = append(errors, fmt.Sprintf("chapter %d (%s) has no match", resultIndex+1, chTitle))
 		}
-		t.Logf("  Chapter %2d (%s) <- %-40s [%s]", i+1, chTitle, basename, status)
+		t.Logf("  Chapter %2d (%s) <- %-40s [%s]", resultIndex+1, chTitle, basename, status)
 
 		// The files are named "N - Kapitel N.mp3" so the correct file for
 		// chapter i+1 starts with the string "<i+1> - " or "<i+1> -" prefix.
-		if matched[i] {
-			expectedPrefix := fmt.Sprintf("%d - ", i+1)
+		if matched[resultIndex] {
+			expectedPrefix := fmt.Sprintf("%d - ", resultIndex+1)
 			if !strings.HasPrefix(basename, expectedPrefix) {
 				errors = append(errors, fmt.Sprintf(
 					"chapter %d: expected file starting with %q, got %q",
-					i+1, expectedPrefix, basename))
+					resultIndex+1, expectedPrefix, basename))
 			}
 		}
 	}
 
 	// === Step 4: Special check for the ambiguous pair (tracks 13 and 14, both ~447s) ===
-	for _, ambig := range []int{12, 13} { // 0-based indices
-		if !matched[ambig] {
+	ambigList := []int{12, 13}
+	for ambigIndex := range ambigList { // 0-based indices
+		if !matched[ambigList[ambigIndex]] {
 			continue
 		}
-		expectedPrefix := fmt.Sprintf("%d - ", ambig+1)
-		basename := filepath.Base(result[ambig].Filepath)
+		expectedPrefix := fmt.Sprintf("%d - ", ambigList[ambigIndex]+1)
+		basename := filepath.Base(result[ambigList[ambigIndex]].Filepath)
 		if !strings.HasPrefix(basename, expectedPrefix) {
 			errors = append(errors, fmt.Sprintf(
 				"ambiguous track check FAILED: chapter %d should map to %q* but got %q",
-				ambig+1, expectedPrefix, basename))
+				ambigList[ambigIndex]+1, expectedPrefix, basename))
 		}
 	}
 
 	if len(errors) > 0 {
-		t.Errorf("matchTracksByDistance FAILED:\n  %s", strings.Join(errors, "\n  "))
+		t.Errorf("matchTracksByDistance FAILED:\n  %s", logger.JoinStringsSep(errors, "\n  "))
 	} else {
 		t.Logf("\nSUCCESS: all %d chapters matched in correct order", len(result))
 		t.Log(
@@ -326,7 +339,8 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 
 	var fullDists []float64
 	var fullDistErrors []string
-	for _, tc := range fullDistCandidates {
+	for fullDistCandidateIndex := range fullDistCandidates {
+		tc := fullDistCandidates[fullDistCandidateIndex]
 		mock := &database.AudiobookSearchResult{
 			Title:        tc.title,
 			Author:       tc.author,
@@ -358,7 +372,7 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 		}
 	}
 	if len(fullDistErrors) > 0 {
-		t.Errorf("audiobookDistanceWithTracks FAILED:\n  %s", strings.Join(fullDistErrors, "\n  "))
+		t.Errorf("audiobookDistanceWithTracks FAILED:\n  %s", logger.JoinStringsSep(fullDistErrors, "\n  "))
 	}
 
 	// === Step 6: recommendation ===
@@ -573,26 +587,26 @@ func TestBoyzoneADifferentBeatBonusTrack(t *testing.T) {
 	)
 
 	unmatchedDB, unusedLocal := 0, 0
-	for i, m := range matched {
+	for matchedIndex := range matched {
 		localTitle := "(unmatched)"
-		if m {
-			localTitle = result[i].Title
+		if matched[matchedIndex] {
+			localTitle = result[matchedIndex].Title
 			if localTitle == "" {
-				localTitle = fmt.Sprintf("(no title, runtime=%dms)", result[i].RuntimeMS)
+				localTitle = fmt.Sprintf("(no title, runtime=%dms)", result[matchedIndex].RuntimeMS)
 			}
 		} else {
 			unmatchedDB++
 		}
-		t.Logf("  DB[%2d] %-35s → local: %s", i+1, dbTracksWithBonus[i].Title, localTitle)
+		t.Logf("  DB[%2d] %-35s → local: %s", matchedIndex+1, dbTracksWithBonus[matchedIndex].Title, localTitle)
 	}
-	for j, u := range used {
-		if !u {
+	for usedIndex := range used {
+		if !used[usedIndex] {
 			unusedLocal++
 			t.Logf(
 				"  Local[%2d] track#=%d runtime=%dms → UNUSED",
-				j+1,
-				localTracksNoTitle[j].TrackNumber,
-				localTracksNoTitle[j].RuntimeMS,
+				usedIndex+1,
+				localTracksNoTitle[usedIndex].TrackNumber,
+				localTracksNoTitle[usedIndex].RuntimeMS,
 			)
 		}
 	}
@@ -659,26 +673,26 @@ func TestBoyzoneADifferentBeatBonusTrack(t *testing.T) {
 	)
 
 	unmatchedDB2, unusedLocal2 := 0, 0
-	for i, m := range matched2 {
+	for matchedIndex2 := range matched2 {
 		localTitle := "(unmatched)"
-		if m {
-			localTitle = result2[i].Title
+		if matched2[matchedIndex2] {
+			localTitle = result2[matchedIndex2].Title
 			if localTitle == "" {
 				localTitle = "(no title)"
 			}
 		} else {
 			unmatchedDB2++
 		}
-		t.Logf("  DB[%2d] %-35s → local: %s", i+1, dbTracksWithoutBonus[i].Title, localTitle)
+		t.Logf("  DB[%2d] %-35s → local: %s", matchedIndex2+1, dbTracksWithoutBonus[matchedIndex2].Title, localTitle)
 	}
-	for j, u := range used2 {
-		if !u {
+	for usedIndex2 := range used2 {
+		if !used2[usedIndex2] {
 			unusedLocal2++
 			t.Logf(
 				"  Local[%2d] track#=%d runtime=%dms → UNUSED",
-				j+1,
-				localTracksNoTitle[j].TrackNumber,
-				localTracksNoTitle[j].RuntimeMS,
+				usedIndex2+1,
+				localTracksNoTitle[usedIndex2].TrackNumber,
+				localTracksNoTitle[usedIndex2].RuntimeMS,
 			)
 		}
 	}
@@ -809,7 +823,9 @@ func TestBoyzoneADifferentBeatBonusTrack(t *testing.T) {
 		{5, 6}, {5, 7}, // local[5] (226.9s, #7) vs DSLFL(#7) and IIaW(#8)
 	}
 	prevLocal := -1
-	for _, p := range pairs {
+	for pIndex := range pairs {
+		p := &pairs[pIndex]
+
 		if p[0] != prevLocal && prevLocal != -1 {
 			t.Log("")
 		}
@@ -973,7 +989,9 @@ func TestOpenLibraryFallback(t *testing.T) {
 		var requests []struct{ Service, URI string }
 		mocktest.GetJSON(t, t.Context(), mockURL, "/_mock/requests", &requests)
 		triedAudible := false
-		for _, req := range requests {
+		reqs := requests
+		for requestIndex := range reqs {
+			req := reqs[requestIndex]
 			uri, err := url.ParseRequestURI(req.URI)
 			if err != nil {
 				t.Fatal(err)
@@ -1090,19 +1108,19 @@ func TestIronMaidenWrongEditionMatching(t *testing.T) {
 	)
 
 	unmatchedDB, unusedLocal := 0, 0
-	for i, m := range matched {
+	for matchedIndex := range matched {
 		localTitle := "(unmatched)"
-		if m {
-			localTitle = result[i].Title
+		if matched[matchedIndex] {
+			localTitle = result[matchedIndex].Title
 		} else {
 			unmatchedDB++
 		}
-		t.Logf("  DB[%d] %-25s → local: %s", i+1, dbTracksWrongEdition[i].Title, localTitle)
+		t.Logf("  DB[%d] %-25s → local: %s", matchedIndex+1, dbTracksWrongEdition[matchedIndex].Title, localTitle)
 	}
-	for j, u := range used {
-		if !u {
+	for usedIndex := range used {
+		if !used[usedIndex] {
 			unusedLocal++
-			t.Logf("  Local[%d] %-25s → UNUSED", j+1, localTracks[j].Title)
+			t.Logf("  Local[%d] %-25s → UNUSED", usedIndex+1, localTracks[usedIndex].Title)
 		}
 	}
 	t.Logf("  unmatchedDB=%d  unusedLocal=%d", unmatchedDB, unusedLocal)
@@ -1220,10 +1238,12 @@ func localTracks(tracks ...dbTrack) ([]parser_v2.TrackInfo, int64) {
 
 	var total int64
 
-	for i, tr := range tracks {
-		out[i] = parser_v2.TrackInfo{
+	for trackIndex := range tracks {
+		tr := &tracks[trackIndex]
+
+		out[trackIndex] = parser_v2.TrackInfo{
 			Title:       tr.title,
-			TrackNumber: i + 1,
+			TrackNumber: trackIndex + 1,
 			DiscNumber:  1,
 			RuntimeMS:   tr.ms,
 			Artist:      "Pink Floyd",

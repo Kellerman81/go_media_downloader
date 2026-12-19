@@ -167,8 +167,8 @@ func goodreads(_ *mock, w http.ResponseWriter, r *request) {
 	best := grBestBook{ID: 770001, Title: "The Mock Manuscript", Author: author, ImageURL: grImage}
 	path := strings.TrimSuffix(r.URL.Path, ".xml")
 
-	switch {
-	case path == "/search/index":
+	switch path {
+	case "/search/index":
 		type work struct {
 			Year int        `xml:"original_publication_year"`
 			Best grBestBook `xml:"best_book"`
@@ -181,7 +181,7 @@ func goodreads(_ *mock, w http.ResponseWriter, r *request) {
 			XMLName xml.Name `xml:"search"`
 			Works   []work   `xml:"results>work"`
 		}{Works: works}})
-	case path == "/book/show/770001" || path == "/book/isbn/9780000770010":
+	case "/book/show/770001", "/book/isbn/9780000770010":
 		type seriesWork struct {
 			Position string `xml:"user_position"`
 			ID       int    `xml:"series>id"`
@@ -213,7 +213,7 @@ func goodreads(_ *mock, w http.ResponseWriter, r *request) {
 			Rating: "4.10", Ratings: 77, Pages: 320, Authors: []grAuthor{author},
 			SeriesWork: []seriesWork{{Position: "1", ID: 770001, Title: "Mock Chronicles"}},
 		}})
-	case path == "/author/show/770001":
+	case "/author/show/770001":
 		writeXML(w, http.StatusOK, resp{Inner: struct {
 			XMLName xml.Name `xml:"author"`
 			ID      int      `xml:"id"`
@@ -223,7 +223,7 @@ func goodreads(_ *mock, w http.ResponseWriter, r *request) {
 			Works   int      `xml:"works_count"`
 			Born    string   `xml:"born_at"`
 		}{ID: 770001, Name: "Ada Placeholder", Image: grImage, About: "Writes books for test suites.", Works: 1, Born: "1980/01/01"}})
-	case path == "/author/list/770001":
+	case "/author/list/770001":
 		type book struct {
 			ID     int    `xml:"id"`
 			ISBN13 string `xml:"isbn13"`
@@ -247,7 +247,7 @@ func goodreads(_ *mock, w http.ResponseWriter, r *request) {
 			Total int    `xml:"total,attr"`
 			Book  []book `xml:"book"`
 		}{1, 1, 1, []book{{770001, "9780000770010", "The Mock Manuscript", grImage, 2021}}}}})
-	case path == "/series/770001":
+	case "/series/770001":
 		type seriesWork struct {
 			Position string     `xml:"user_position"`
 			WorkID   int        `xml:"work>id"`

@@ -74,7 +74,12 @@ func refreshMediaServers(ctx context.Context) {
 	}
 
 	if p := GetPlex(); p != nil && g.PlexServerURL != "" && g.PlexToken != "" {
-		refreshPlex(ctx, g.PlexServerURL, g.PlexToken, mapFolders(folders, serverPathMap(g.PlexPathMap, g)))
+		refreshPlex(
+			ctx,
+			g.PlexServerURL,
+			g.PlexToken,
+			mapFolders(folders, serverPathMap(g.PlexPathMap, g)),
+		)
 	}
 
 	j := GetJellyfin()
@@ -82,13 +87,15 @@ func refreshMediaServers(ctx context.Context) {
 		return
 	}
 
-	for _, s := range []struct {
+	items := []struct {
 		url, token string
 		pathMap    []string
 	}{
 		{g.JellyfinServerURL, g.JellyfinToken, serverPathMap(g.JellyfinPathMap, g)},
 		{g.EmbyServerURL, g.EmbyToken, serverPathMap(g.EmbyPathMap, g)},
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if s.url == "" || s.token == "" {
 			continue
 		}
@@ -149,8 +156,11 @@ func refreshPlex(ctx context.Context, serverURL, token string, folders map[strin
 	for folder, isType := range folders {
 		key := ""
 
-		for _, s := range sections {
-			for _, root := range s.Paths {
+		for sectionIndex2 := range sections {
+			s := sections[sectionIndex2]
+			roots := s.Paths
+			for rootIndex := range roots {
+				root := roots[rootIndex]
 				if pathWithin(folder, root) {
 					key = s.Key
 				}
@@ -165,7 +175,8 @@ func refreshPlex(ctx context.Context, serverURL, token string, folders map[strin
 			continue
 		}
 
-		for _, s := range sections {
+		for sectionIndex := range sections {
+			s := sections[sectionIndex]
 			if s.Type != plexSectionTypes[isType] || done[s.Key] {
 				continue
 			}
@@ -186,7 +197,8 @@ func refreshPlex(ctx context.Context, serverURL, token string, folders map[strin
 func MapPathPrefix(entries []string, path string) string {
 	best, to := "", ""
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		from, target, ok := strings.Cut(e, "=")
 
 		from, target = strings.TrimRight(
@@ -206,12 +218,12 @@ func MapPathPrefix(entries []string, path string) string {
 		return path
 	}
 
-	return to + path[len(best):]
+	return logger.JoinStrings(to, path[len(best):])
 }
 
 // pathWithin reports whether path is root or below it.
 func pathWithin(path, root string) bool {
 	root = strings.TrimRight(root, "/\\")
 
-	return path == root || strings.HasPrefix(path, root+"/") || strings.HasPrefix(path, root+"\\")
+	return path == root || strings.HasPrefix(path, logger.JoinStrings(root, "/")) || strings.HasPrefix(path, logger.JoinStrings(root, "\\"))
 }

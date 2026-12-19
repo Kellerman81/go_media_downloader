@@ -36,7 +36,7 @@ func TestExtractOLID(t *testing.T) {
 }
 
 func TestExtractTextValue(t *testing.T) {
-	for _, tt := range []struct {
+	tts := []struct {
 		in   any
 		want string
 	}{
@@ -45,7 +45,9 @@ func TestExtractTextValue(t *testing.T) {
 		{map[string]any{"type": "/type/text", "value": "typed description"}, "typed description"},
 		{map[string]any{"type": "/type/text"}, ""},
 		{42, ""},
-	} {
+	}
+	for testCaseIndex := range tts {
+		tt := tts[testCaseIndex]
 		if got := extractTextValue(tt.in); got != tt.want {
 			t.Errorf("extractTextValue(%v) = %q, want %q", tt.in, got, tt.want)
 		}
@@ -68,9 +70,10 @@ func TestWorkAuthorTypeLoose(t *testing.T) {
 		t.Fatalf("authors = %d, want 3", len(w.Authors))
 	}
 
-	for i, want := range []string{"/type/author_role", "/type/author_role", ""} {
-		if w.Authors[i].Type.Key != want {
-			t.Errorf("author %d type = %q, want %q", i, w.Authors[i].Type.Key, want)
+	wantList := []string{"/type/author_role", "/type/author_role", ""}
+	for elementIndex := range wantList {
+		if w.Authors[elementIndex].Type.Key != wantList[elementIndex] {
+			t.Errorf("author %d type = %q, want %q", elementIndex, w.Authors[elementIndex].Type.Key, wantList[elementIndex])
 		}
 	}
 

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -69,28 +70,36 @@ func subSettingAllowed(key, value string) bool {
 
 	switch key {
 	case settingSubColor:
-		for _, c := range subColors {
+		for cIndex := range subColors {
+			c := &subColors[cIndex]
+
 			if c[0] == value {
 				return true
 			}
 		}
 
 	case settingSubSize:
-		for _, s := range subSizes {
+		items := subSizes
+		for itemIndex := range items {
+			s := items[itemIndex]
 			if s.Key == value {
 				return true
 			}
 		}
 
 	case settingSubPos:
-		for _, p := range subPositions {
+		for pIndex := range subPositions {
+			p := &subPositions[pIndex]
+
 			if p[0] == value {
 				return true
 			}
 		}
 
 	case settingSubBurn:
-		for _, b := range subBurns {
+		for bIndex := range subBurns {
+			b := &subBurns[bIndex]
+
 			if b[0] == value {
 				return true
 			}
@@ -110,21 +119,25 @@ type subStyle struct {
 func subStyleOf(user string) subStyle {
 	st := subStyle{Color: subColors[0][2], Factor: 1, Pos: "bottom"}
 
-	c := database.GetUserSetting(user, settingSubColor)
-	for _, x := range subColors {
+	c := database.GetUserSetting(new(user), new(string(settingSubColor)))
+	for xIndex := range subColors {
+		x := &subColors[xIndex]
+
 		if x[0] == c {
 			st.Color = x[2]
 		}
 	}
 
-	z := database.GetUserSetting(user, settingSubSize)
-	for _, x := range subSizes {
+	z := database.GetUserSetting(new(user), new(string(settingSubSize)))
+	items := subSizes
+	for itemIndex := range items {
+		x := items[itemIndex]
 		if x.Key == z {
 			st.Factor = x.Factor
 		}
 	}
 
-	if p := database.GetUserSetting(user, settingSubPos); p == "raised" || p == "top" {
+	if p := database.GetUserSetting(new(user), new(string(settingSubPos))); p == "raised" || p == "top" {
 		st.Pos = p
 	}
 
@@ -140,7 +153,7 @@ func assColour(css string) string {
 		return "&H00FFFFFF"
 	}
 
-	return "&H00" + strings.ToUpper(css[4:6]+css[2:4]+css[0:2])
+	return logger.JoinStrings("&H00", strings.ToUpper(logger.JoinStrings(css[4:6], css[2:4], css[0:2])))
 }
 
 func assTime(sec float64) string {
@@ -168,7 +181,7 @@ func assText(s string) string {
 			on = "0"
 		}
 
-		return `{\` + strings.ToLower(strings.Trim(tag, "</>")) + on + `}`
+		return logger.JoinStrings(`{\`, strings.ToLower(strings.Trim(tag, "</>")), on, `}`)
 	})
 	s = stdhtml.UnescapeString(cueOtherTagRe.ReplaceAllString(s, ""))
 
@@ -216,7 +229,8 @@ func burnSubFile(path string, sel playSel, start float64) (string, error) {
 	)
 	b.WriteString("[Events]\nFormat: Layer, Start, End, Style, Text\n")
 
-	for _, c := range cues {
+	for cueIndex := range cues {
+		c := cues[cueIndex]
 		if c.End-start <= 0 {
 			continue
 		}
@@ -231,7 +245,7 @@ func burnSubFile(path string, sel playSel, start float64) (string, error) {
 	}
 
 	sum := sha1.Sum(fmt.Appendf(nil, "%s|%s|%.3f|%+v", path, sel.BurnSub, start, st))
-	out := filepath.Join(subCacheDir(), "burn-"+hex.EncodeToString(sum[:10])+".ass")
+	out := filepath.Join(subCacheDir(), logger.JoinStrings("burn-", hex.EncodeToString(sum[:10]), ".ass"))
 
 	if err := os.MkdirAll(subCacheDir(), 0o755); err != nil {
 		return "", err
@@ -255,12 +269,14 @@ func renderSubStyleSettings(setting func(string) string, save string) gomponents
 		cur := setting(key)
 		nodes := make([]gomponents.Node, 0, len(opts))
 
-		for i, o := range opts {
+		for optionIndex := range opts {
+			o := &opts[optionIndex]
+
 			nodes = append(
 				nodes,
 				html.Option(
 					html.Value(o[0]),
-					gomponents.If(cur == o[0] || cur == "" && i == 0, html.Selected()),
+					gomponents.If(cur == o[0] || cur == "" && optionIndex == 0, html.Selected()),
 					gomponents.Text(o[1]),
 				),
 			)
@@ -268,10 +284,10 @@ func renderSubStyleSettings(setting func(string) string, save string) gomponents
 
 		return html.Div(
 			html.Class("col-sm-6 mb-3"),
-			html.Label(html.Class("form-label"), html.For("acc_"+key), gomponents.Text(label)),
+			html.Label(html.Class("form-label"), html.For(logger.JoinStrings("acc_", key)), gomponents.Text(label)),
 			html.Select(
 				html.Class("form-select"),
-				html.ID("acc_"+key),
+				html.ID(logger.JoinStrings("acc_", key)),
 				html.Name(key),
 				gomponents.Attr("onchange", save),
 				gomponents.Group(nodes),
@@ -280,13 +296,17 @@ func renderSubStyleSettings(setting func(string) string, save string) gomponents
 	}
 
 	colors := make([][2]string, 0, len(subColors))
-	for _, c := range subColors {
+	for cIndex := range subColors {
+		c := &subColors[cIndex]
+
 		colors = append(colors, [2]string{c[0], c[1]})
 	}
 
 	// "normal" first: the default when nothing is set.
 	sizes := [][2]string{{"normal", t("Normal")}}
-	for _, s := range subSizes {
+	items := subSizes
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if s.Key != "normal" {
 			sizes = append(sizes, [2]string{s.Key, s.Label})
 		}

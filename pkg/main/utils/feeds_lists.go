@@ -129,8 +129,8 @@ func traktSeq[T any](
 				return
 			}
 
-			for i := range items {
-				if !yield(items[i]) {
+			for itemIndex := range items {
+				if !yield(items[itemIndex]) {
 					return
 				}
 

@@ -82,15 +82,15 @@ func convertSearchResults(
 ) []apiexternal_v2.MovieSearchResult {
 	results := make([]apiexternal_v2.MovieSearchResult, 0, len(omdbResults))
 
-	for i := range omdbResults {
-		if strings.EqualFold(omdbResults[i].Type, "movie") {
+	for omdbResultIndex := range omdbResults {
+		if strings.EqualFold(omdbResults[omdbResultIndex].Type, "movie") {
 			results = append(results, apiexternal_v2.MovieSearchResult{
 				ID:           0, // OMDB doesn't use numeric IDs
-				Title:        omdbResults[i].Title,
-				Year:         parseYear(omdbResults[i].Year),
-				PosterPath:   notAvailable(omdbResults[i].Poster),
+				Title:        omdbResults[omdbResultIndex].Title,
+				Year:         parseYear(omdbResults[omdbResultIndex].Year),
+				PosterPath:   notAvailable(omdbResults[omdbResultIndex].Poster),
 				ProviderName: provider,
-				IMDbID:       omdbResults[i].ImdbID, // OMDB provides IMDb ID directly in search results
+				IMDbID:       omdbResults[omdbResultIndex].ImdbID, // OMDB provides IMDb ID directly in search results
 			})
 		}
 	}
@@ -104,14 +104,14 @@ func convertSearchToSeriesResults(
 ) []apiexternal_v2.SeriesSearchResult {
 	results := make([]apiexternal_v2.SeriesSearchResult, 0, len(omdbResults))
 
-	for i := range omdbResults {
-		if strings.EqualFold(omdbResults[i].Type, "series") {
+	for omdbResultIndex := range omdbResults {
+		if strings.EqualFold(omdbResults[omdbResultIndex].Type, "series") {
 			results = append(results, apiexternal_v2.SeriesSearchResult{
 				ID:           0, // OMDB doesn't use numeric IDs
-				Name:         omdbResults[i].Title,
-				PosterPath:   notAvailable(omdbResults[i].Poster),
+				Name:         omdbResults[omdbResultIndex].Title,
+				PosterPath:   notAvailable(omdbResults[omdbResultIndex].Poster),
 				ProviderName: provider,
-				IMDbID:       omdbResults[i].ImdbID,
+				IMDbID:       omdbResults[omdbResultIndex].ImdbID,
 			})
 		}
 	}
@@ -155,10 +155,10 @@ func convertDetailsToMovieDetails(details *omdbDetailsResponse) *apiexternal_v2.
 	genres := make([]apiexternal_v2.Genre, 0)
 	if notAvailable(details.Genre) != "" {
 		genreNames := strings.Split(details.Genre, ", ")
-		for i, name := range genreNames {
+		for genreNameIndex := range genreNames {
 			genres = append(genres, apiexternal_v2.Genre{
-				ID:   i + 1,
-				Name: name,
+				ID:   genreNameIndex + 1,
+				Name: genreNames[genreNameIndex],
 			})
 		}
 	}
@@ -264,8 +264,8 @@ func parseOMDBDate(dateStr string) time.Time {
 		"2006",
 	}
 
-	for i := range layouts {
-		if t, err := time.Parse(layouts[i], dateStr); err == nil {
+	for layoutIndex := range layouts {
+		if t, err := time.Parse(layouts[layoutIndex], dateStr); err == nil {
 			return t
 		}
 	}

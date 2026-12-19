@@ -19,7 +19,7 @@ func TestLibrarySuggestRow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	accessTestData(t)
 
-	for _, s := range []string{
+	items := []string{
 		"update dbmovies set genres = 'Romance,Drama', year = 2015 where id = 2",
 		"insert into dbmovies (id, title, genres, year, vote_average) values " +
 			"(3, 'Love Two', 'Romance', 2016, 6), (4, 'Love Three', 'Romance,Drama', 2017, 6), (5, 'Scream', 'Horror', 1990, 7), " +
@@ -30,7 +30,9 @@ func TestLibrarySuggestRow(t *testing.T) {
 			"(15, 5, 5, '/5.mkv'), (16, 6, 6, '/6.mkv'), (17, 7, 7, '/7.mkv'), (18, 8, 8, '/8.mkv')",
 		"insert into media_cast (kind, db_id, position, person_id, name) values ('movie', 2, 0, 7, 'Lacey Chabert'), " +
 			"('movie', 3, 0, 7, 'Lacey Chabert'), ('movie', 6, 0, 7, 'Lacey Chabert')",
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}
@@ -43,11 +45,12 @@ func TestLibrarySuggestRow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, f := range []uint{12, 13, 14} {
+	fList := []uint{12, 13, 14}
+	for fIndex := range fList {
 		h := database.PlayHistory{
 			Username: "anna",
 			Kind:     "movie",
-			FileID:   f,
+			FileID:   fList[fIndex],
 			Position: 100,
 			Duration: 100,
 		}
@@ -56,7 +59,7 @@ func TestLibrarySuggestRow(t *testing.T) {
 		}
 	}
 
-	if err := database.SetRating("anna", "movie", 5, 1); err != nil {
+	if err := database.SetRating(new("anna"), new("movie"), new(uint(5)), new(1)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -68,7 +71,7 @@ func TestLibrarySuggestRow(t *testing.T) {
 		t.Fatalf("row without the setting: %s", renderComponentToString(row))
 	}
 
-	if err := database.SaveUserSettings("anna", `{"suggestions":"1"}`); err != nil {
+	if err := database.SaveUserSettings(new(string("anna")), new(string(`{"suggestions":"1"}`))); err != nil {
 		t.Fatal(err)
 	}
 
@@ -94,8 +97,8 @@ func TestLibrarySuggestRow(t *testing.T) {
 	}
 
 	titles := make([]string, len(rows))
-	for i := range rows {
-		titles[i] = rows[i].Row.Title
+	for rowIndex2 := range rows {
+		titles[rowIndex2] = rows[rowIndex2].Row.Title
 	}
 
 	if titles[0] != "Unseen Love" || slices.Contains(titles, "Unseen Slasher") ||
@@ -156,7 +159,8 @@ func TestLibrarySuggestRow(t *testing.T) {
 	suggestionsChanged("anna")
 
 	rows, _ = userSuggestions(q, de)
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		if r.Row.ID == 6 {
 			t.Fatal("dismissed title suggested again")
 		}

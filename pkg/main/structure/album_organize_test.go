@@ -51,7 +51,8 @@ func albumOrganizer(lib, dl string, replaceLower, moveReplaced bool) *Organizer 
 // TestMoveAlbumIntoPlaceReplacesWholeAlbum: the new release goes into a new
 // folder; every old track, its leftovers and the emptied old folders go.
 func TestMoveAlbumIntoPlaceReplacesWholeAlbum(t *testing.T) {
-	for _, moveReplaced := range []bool{false, true} {
+	moveReplacedList := []bool{false, true}
+	for moveReplacedIndex := range moveReplacedList {
 		useTestDB(t)
 
 		base := t.TempDir()
@@ -77,11 +78,12 @@ func TestMoveAlbumIntoPlaceReplacesWholeAlbum(t *testing.T) {
 		writeFiles(t, newTracks...)
 
 		var old []database.AudioFilePrio
-		for _, f := range oldTracks {
+		for oldTrackIndex := range oldTracks {
+			f := oldTracks[oldTrackIndex]
 			old = append(old, database.AudioFilePrio{Location: f})
 		}
 
-		s := albumOrganizer(lib, dl, !moveReplaced, moveReplaced)
+		s := albumOrganizer(lib, dl, !moveReplacedList[moveReplacedIndex], moveReplacedList[moveReplacedIndex])
 		target := filepath.Join(lib, "G", "General Base", "In Trance")
 		o := &Organizerdata{
 			Folder:     rel,
@@ -101,19 +103,19 @@ func TestMoveAlbumIntoPlaceReplacesWholeAlbum(t *testing.T) {
 			got,
 			[]string{"01 - In Trance.flac", "02 - Base Of Love.flac"},
 		) {
-			t.Errorf("move=%t: new album = %v", moveReplaced, got)
+			t.Errorf("move=%t: new album = %v", moveReplacedList[moveReplacedIndex], got)
 		}
 
 		if exists(oldDir) {
-			t.Errorf("move=%t: old album folder still there: %v", moveReplaced, listDir(t, oldDir))
+			t.Errorf("move=%t: old album folder still there: %v", moveReplacedList[moveReplacedIndex], listDir(t, oldDir))
 		}
 
 		if !exists(filepath.Join(lib, "G", "General Base")) {
-			t.Errorf("move=%t: artist folder holding the new album was removed", moveReplaced)
+			t.Errorf("move=%t: artist folder holding the new album was removed", moveReplacedList[moveReplacedIndex])
 		}
 
 		replaced := filepath.Join(base, "replaced")
-		if moveReplaced {
+		if moveReplacedList[moveReplacedIndex] {
 			if got := listDir(t, replaced); len(got) != 4 {
 				t.Errorf("replaced folder = %v, want old tracks, cover and cue", got)
 			}
@@ -198,7 +200,9 @@ func TestAlbumUpgradeCheck(t *testing.T) {
 	kept := filepath.Join(dir, "lib", "1 - Kapitel 1.mp3")
 	source := filepath.Join(dir, "src", "a.mp3")
 
-	for _, f := range []string{kept, source} {
+	items := []string{kept, source}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -242,10 +246,10 @@ func TestAlbumUpgradeCheck(t *testing.T) {
 func TestAssignAudiobookChapters(t *testing.T) {
 	chapters := func(lengths ...int64) []apiexternal_v2.AudiobookChapter {
 		out := make([]apiexternal_v2.AudiobookChapter, len(lengths))
-		for i, l := range lengths {
-			out[i] = apiexternal_v2.AudiobookChapter{
-				Title:    "Kapitel " + strconv.Itoa(i+1),
-				LengthMs: l,
+		for lengthIndex := range lengths {
+			out[lengthIndex] = apiexternal_v2.AudiobookChapter{
+				Title:    "Kapitel " + strconv.Itoa(lengthIndex+1),
+				LengthMs: lengths[lengthIndex],
 			}
 		}
 
@@ -254,8 +258,8 @@ func TestAssignAudiobookChapters(t *testing.T) {
 
 	files := func(runtimes ...int64) []parser_v2.TrackInfo {
 		out := make([]parser_v2.TrackInfo, len(runtimes))
-		for i, r := range runtimes {
-			out[i] = parser_v2.TrackInfo{RuntimeMS: r}
+		for runtimeIndex := range runtimes {
+			out[runtimeIndex] = parser_v2.TrackInfo{RuntimeMS: runtimes[runtimeIndex]}
 		}
 
 		return out
@@ -314,18 +318,19 @@ func TestAssignAudiobookChapters(t *testing.T) {
 		},
 	}
 
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		got, note := assignAudiobookChapters(tc.chapters, tc.tracks)
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: titles %v, want %v", tc.name, got, tc.want)
 		}
 
-		for i := range tc.tracks {
+		for trackIndex := range tc.tracks {
 			if span := [2]int{
-				tc.tracks[i].ChapterFirst,
-				tc.tracks[i].ChapterLast,
-			}; span != tc.spans[i] {
-				t.Errorf("%s: track %d covers %v, want %v", tc.name, i+1, span, tc.spans[i])
+				tc.tracks[trackIndex].ChapterFirst,
+				tc.tracks[trackIndex].ChapterLast,
+			}; span != tc.spans[trackIndex] {
+				t.Errorf("%s: track %d covers %v, want %v", tc.name, trackIndex+1, span, tc.spans[trackIndex])
 			}
 		}
 
@@ -348,7 +353,8 @@ func TestWriteChapterSpan(t *testing.T) {
 		{2, 4, ""},
 	}
 
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		var b strings.Builder
 		writeChapterSpan(
 			&b,
@@ -401,7 +407,8 @@ func TestEmbeddedChapterNote(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := embeddedChapterNote(&tt.t, tt.book); got != tt.want {
 			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}
@@ -419,7 +426,8 @@ func TestCollectAlbumFolders(t *testing.T) {
 		t.Helper()
 
 		root := t.TempDir()
-		for _, f := range files {
+		for fileIndex := range files {
+			f := files[fileIndex]
 			p := filepath.Join(root, f)
 			if strings.HasSuffix(f, "/") {
 				if err := os.MkdirAll(p, 0o755); err != nil {
@@ -443,9 +451,9 @@ func TestCollectAlbumFolders(t *testing.T) {
 
 	rel := func(root string, dirs []string) []string {
 		out := make([]string, len(dirs))
-		for i := range dirs {
-			r, _ := filepath.Rel(root, dirs[i])
-			out[i] = filepath.ToSlash(r)
+		for directoryIndex := range dirs {
+			r, _ := filepath.Rel(root, dirs[directoryIndex])
+			out[directoryIndex] = filepath.ToSlash(r)
 		}
 
 		return out
@@ -470,7 +478,8 @@ func TestCollectAlbumFolders(t *testing.T) {
 		{"empty", nil, []string{"."}},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		root := mk(t, tt.files...)
 		if got := rel(
 			root,

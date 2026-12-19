@@ -116,9 +116,9 @@ func noiseJPEG(t *testing.T, w, h int) []byte {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	seed := uint32(1)
 
-	for i := range img.Pix {
+	for pixIndex := range img.Pix {
 		seed = seed*1664525 + 1013904223
-		img.Pix[i] = uint8(seed >> 24)
+		img.Pix[pixIndex] = uint8(seed >> 24)
 	}
 
 	var buf bytes.Buffer

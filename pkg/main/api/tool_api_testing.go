@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -24,10 +25,11 @@ type apiEndpointDoc struct {
 // (the previous hardcoded counts were wrong for Movies/Series/General).
 func renderAPIEndpointsSection(id, title string, endpoints []apiEndpointDoc) gomponents.Node {
 	items := make([]gomponents.Node, 0, len(endpoints))
-	for _, e := range endpoints {
+	for endpointIndex := range endpoints {
+		e := endpoints[endpointIndex]
 		items = append(
 			items,
-			html.Li(gomponents.Text(e.Method+" "+e.Path+" - "+e.Desc)),
+			html.Li(gomponents.Text(logger.JoinStrings(e.Method, " ", e.Path, " - ", e.Desc))),
 		)
 	}
 
@@ -35,21 +37,21 @@ func renderAPIEndpointsSection(id, title string, endpoints []apiEndpointDoc) gom
 		html.Class("accordion-item"),
 		html.H2(
 			html.Class("accordion-header"),
-			html.ID("heading"+id),
+			html.ID(logger.JoinStrings("heading", id)),
 			html.Button(
 				html.Class("accordion-button collapsed"),
 				html.Type("button"),
 				gomponents.Attr("data-bs-toggle", "collapse"),
-				gomponents.Attr("data-bs-target", "#collapse"+id),
+				gomponents.Attr("data-bs-target", logger.JoinStrings("#collapse", id)),
 				gomponents.Attr("aria-expanded", "false"),
-				gomponents.Attr("aria-controls", "collapse"+id),
+				gomponents.Attr("aria-controls", logger.JoinStrings("collapse", id)),
 				gomponents.Text(fmt.Sprintf("%s (%d)", title, len(endpoints))),
 			),
 		),
 		html.Div(
-			html.ID("collapse"+id),
+			html.ID(logger.JoinStrings("collapse", id)),
 			html.Class("accordion-collapse collapse"),
-			gomponents.Attr("aria-labelledby", "heading"+id),
+			gomponents.Attr("aria-labelledby", logger.JoinStrings("heading", id)),
 			gomponents.Attr("data-bs-parent", "#endpointsAccordion"),
 			html.Div(
 				html.Class("accordion-body"),
@@ -899,9 +901,9 @@ func renderAPITestingPage() gomponents.Node {
 		), // End resizable container
 
 		// JavaScript for functionality
-		html.Script(gomponents.Raw(`
+		html.Script(gomponents.Raw(logger.JoinStrings(`
 			// Store the original API key for reset functionality
-			const originalAPIKey = '`+apiKey+`';
+			const originalAPIKey = '`, apiKey, `';
 			
 			// Job options mapping - kept in sync with each type's allowedjobs*str
 			// constant in routes.go.
@@ -1209,7 +1211,7 @@ func renderAPITestingPage() gomponents.Node {
 					document.body.style.msUserSelect = '';
 				}
 			}
-		`)),
+		`))),
 	)
 }
 

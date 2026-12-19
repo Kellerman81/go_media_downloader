@@ -59,7 +59,7 @@ var notificationRegMu sync.Mutex
 func parseServerURL(serverURL string) (host string, port int, useSSL bool) {
 	host, port, useSSL, path := base.SplitHostURL(serverURL, 0, 0)
 
-	return host + path, port, useSSL
+	return logger.JoinStrings(host, path), port, useSSL
 }
 
 // RegisterNotificationProviders replaces the registered notification
@@ -95,7 +95,9 @@ type notificationType struct {
 func emails(list string) []string {
 	var out []string
 
-	for _, e := range strings.Split(list, ",") {
+	items := strings.Split(list, ",")
+	for itemIndex := range items {
+		e := items[itemIndex]
 		if e = strings.TrimSpace(e); e != "" {
 			out = append(out, e)
 		}
@@ -117,7 +119,7 @@ var notificationTypes = []notificationType{
 		},
 		build: func(c *config.NotificationConfig, ua string) (apiexternal_v2.NotificationProvider, error) {
 			return pushover.NewProviderWithConfig(base.ClientConfig{
-				Name:                      "pushover_" + c.Name,
+				Name:                      logger.JoinStrings("pushover_", c.Name),
 				Timeout:                   30 * time.Second,
 				AuthType:                  base.AuthNone, // Pushover handles auth via form parameters
 				RateLimitCalls:            300,           // Pushover allows ~10,000/month = ~300/hour conservative
@@ -140,7 +142,7 @@ var notificationTypes = []notificationType{
 			host, port, useSSL := parseServerURL(c.ServerURL)
 
 			return gotify.NewProviderWithConfig(base.ClientConfig{
-				Name:                      "gotify_" + c.Name,
+				Name:                      logger.JoinStrings("gotify_", c.Name),
 				Timeout:                   30 * time.Second,
 				AuthType:                  base.AuthNone, // Gotify provider handles auth internally
 				RateLimitCalls:            1000,          // Gotify is self-hosted, generous limit
@@ -361,17 +363,19 @@ var notificationTypes = []notificationType{
 // included, in the order the config screens offer them.
 func NotificationTypeNames() []string {
 	names := make([]string, len(notificationTypes))
-	for i, t := range notificationTypes {
-		names[i] = t.name
+	for notificationTypeIndex := range notificationTypes {
+		t := &notificationTypes[notificationTypeIndex]
+
+		names[notificationTypeIndex] = t.name
 	}
 
 	return names
 }
 
 func findNotificationType(name string) *notificationType {
-	for i := range notificationTypes {
-		if notificationTypes[i].name == name {
-			return &notificationTypes[i]
+	for notificationTypeIndex := range notificationTypes {
+		if notificationTypes[notificationTypeIndex].name == name {
+			return &notificationTypes[notificationTypeIndex]
 		}
 	}
 
@@ -398,7 +402,9 @@ func CheckNotificationFields(cfg *config.NotificationConfig) error {
 	}
 
 	required := t.required(cfg)
-	for _, field := range slices.Sorted(maps.Keys(required)) {
+	fields := slices.Sorted(maps.Keys(required))
+	for fieldIndex := range fields {
+		field := fields[fieldIndex]
 		if required[field] == "" {
 			return fmt.Errorf("%s: %w", field, ErrNotificationField)
 		}
@@ -482,6 +488,10 @@ func sendContext() (context.Context, context.CancelFunc) {
 // notification entry of any type but csv. The limits are those of the
 // respective services.
 func SendNotification(cfg *config.NotificationConfig, message, title string) error {
+	return sendNotification(cfg, message, title, nil)
+}
+
+func sendNotification(cfg *config.NotificationConfig, message, title string, options map[string]string) error {
 	if !IsSentNotification(cfg.NotificationType) {
 		return fmt.Errorf(
 			"notification type %q: %w",
@@ -521,6 +531,7 @@ func SendNotification(cfg *config.NotificationConfig, message, title string) err
 	_, err := provider.SendNotification(ctx, apiexternal_v2.NotificationRequest{
 		Title:   title,
 		Message: message,
+		Options: options,
 	})
 
 	return err

@@ -31,7 +31,9 @@ func TestGameWantSystems(t *testing.T) {
 
 	ids := func(group string) []string {
 		var out []string
-		for _, s := range gameWantSystems(group) {
+		items := gameWantSystems(group)
+		for itemIndex := range items {
+			s := items[itemIndex]
 			out = append(out, s.ID)
 		}
 

@@ -239,9 +239,9 @@ func (h *handler) GetDBIDsFull(
 // addFoundListID is the list of the group's import with add_found that
 // found books go to; -1 without one.
 func addFoundListID(cfgp *config.MediaTypeConfig) int {
-	for i := range cfgp.DataImport {
-		if cfgp.DataImport[i].AddFound && cfgp.DataImport[i].AddFoundList != "" {
-			return cfgp.GetMediaListsEntryListID(cfgp.DataImport[i].AddFoundList)
+	for dataImportIndex := range cfgp.DataImport {
+		if cfgp.DataImport[dataImportIndex].AddFound && cfgp.DataImport[dataImportIndex].AddFoundList != "" {
+			return cfgp.GetMediaListsEntryListID(cfgp.DataImport[dataImportIndex].AddFoundList)
 		}
 	}
 
@@ -261,25 +261,25 @@ func (*handler) findInLists(m *database.ParseInfo, cfgp *config.MediaTypeConfig)
 	}
 
 	if m.BookID == 0 && cfgp.Name != "" && m.ListID == -1 {
-		for idx := range cfgp.Lists {
+		for listIndex := range cfgp.Lists {
 			if config.GetSettingsGeneral().UseMediaCache {
 				m.BookID = database.CacheOneStringTwoIntIndexFuncRet(
 					logger.CacheBook,
 					m.DbbookID,
-					cfgp.Lists[idx].Name,
+					cfgp.Lists[listIndex].Name,
 				)
 			} else {
 				database.Scanrowsdyn(
 					false,
 					"select id from books where listname = ? COLLATE NOCASE and dbbook_id = ?",
 					&m.BookID,
-					&cfgp.Lists[idx].Name,
+					&cfgp.Lists[listIndex].Name,
 					&m.DbbookID,
 				)
 			}
 
 			if m.BookID != 0 {
-				m.ListID = idx
+				m.ListID = listIndex
 				break
 			}
 		}
@@ -534,7 +534,7 @@ func (*handler) FillSearchVar(entry *apiexternal_v2.Nzbwithprio, mediaid uint) e
 
 	// If series info is available, search by series name + position
 	if seriesName != "" && seriesPosition != "" {
-		entry.SearchFor = seriesName + " " + seriesPosition
+		entry.SearchFor = logger.JoinStrings(seriesName, " ", seriesPosition)
 		return nil
 	}
 
@@ -547,7 +547,7 @@ func (*handler) FillSearchVar(entry *apiexternal_v2.Nzbwithprio, mediaid uint) e
 
 	// Build search query: "Title Author"
 	if authorName != "" {
-		entry.SearchFor = entry.WantedTitle + " " + authorName
+		entry.SearchFor = logger.JoinStrings(entry.WantedTitle, " ", authorName)
 	} else {
 		entry.SearchFor = entry.WantedTitle
 	}
@@ -701,8 +701,8 @@ func (*handler) FillNamingData(
 // "listname in (?" + cfgp.ListsQu + ")" placeholder count.
 func refreshListArgs(cfgp *config.MediaTypeConfig) []any {
 	args := make([]any, 0, len(cfgp.Lists))
-	for i := range cfgp.Lists {
-		args = append(args, &cfgp.Lists[i].Name)
+	for listIndex := range cfgp.Lists {
+		args = append(args, &cfgp.Lists[listIndex].Name)
 	}
 
 	return args
@@ -720,7 +720,11 @@ func (*handler) GetRefreshIncData(cfgp *config.MediaTypeConfig) any {
 	return database.GetrowsN[string](
 		false,
 		100,
-		"select distinct dbbooks.isbn_13 from dbbooks inner join books on books.dbbook_id = dbbooks.id where dbbooks.isbn_13 != '' and books.listname in (?"+cfgp.ListsQu+") group by dbbooks.isbn_13 order by dbbooks.updated_at asc limit 100",
+		logger.JoinStrings(
+			"select distinct dbbooks.isbn_13 from dbbooks inner join books on books.dbbook_id = dbbooks.id where dbbooks.isbn_13 != '' and books.listname in (?",
+			cfgp.ListsQu,
+			") group by dbbooks.isbn_13 order by dbbooks.updated_at asc limit 100",
+		),
 		args...,
 	)
 }
@@ -732,12 +736,12 @@ func (*handler) GetRefreshFullData(cfgp *config.MediaTypeConfig) any {
 	}
 
 	args := refreshListArgs(cfgp)
-	join := "from dbbooks inner join books on books.dbbook_id = dbbooks.id where dbbooks.isbn_13 != '' and books.listname in (?" + cfgp.ListsQu + ")"
+	join := logger.JoinStrings("from dbbooks inner join books on books.dbbook_id = dbbooks.id where dbbooks.isbn_13 != '' and books.listname in (?", cfgp.ListsQu, ")")
 
 	return database.GetrowsN[string](
 		false,
-		database.Getdatarow[uint](false, "select count(distinct dbbooks.isbn_13) "+join, args...),
-		"select distinct dbbooks.isbn_13 "+join+" group by dbbooks.isbn_13",
+		database.Getdatarow[uint](false, logger.JoinStrings("select count(distinct dbbooks.isbn_13) ", join), args...),
+		logger.JoinStrings("select distinct dbbooks.isbn_13 ", join, " group by dbbooks.isbn_13"),
 		args...,
 	)
 }

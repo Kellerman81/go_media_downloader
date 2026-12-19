@@ -16,7 +16,7 @@ func TestFailedDownloads(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title) values (1, 'Alien'), (2, 'Heat')",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN'), (2, 2, 'EN')",
 		"insert into movie_histories (id, movie_id, title, indexer, download_state, download_message, state_changed_at) values " +
@@ -30,7 +30,9 @@ func TestFailedDownloads(t *testing.T) {
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id) values (5, 1, 1, 1)",
 		"insert into serie_episode_histories (id, serie_episode_id, title, download_state, state_changed_at) values " +
 			"(1, 5, 'Show.S01E02', 'removed', datetime('now','localtime','-3 hours'))",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}

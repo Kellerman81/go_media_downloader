@@ -53,7 +53,7 @@ var fileNameReplacer = strings.NewReplacer(
 func gameFileName(g *config.MediaTypeConfig, w *database.GameWanted) string {
 	name := w.Title
 	if w.Year > 0 {
-		name += " (" + strconv.Itoa(w.Year) + ")"
+		name = logger.JoinStrings(name, " (", strconv.Itoa(w.Year), ")")
 	}
 
 	if g != nil && strings.TrimSpace(g.Naming) != "" {
@@ -108,9 +108,9 @@ func ImportTarget(g *config.MediaTypeConfig, w *database.GameWanted, file string
 
 	switch {
 	case (w.System == "windows" || w.System == "dos") && ext != ".zip":
-		return filepath.Join(dest, gameFileName(g, w)+".zip"), nil
+		return filepath.Join(dest, logger.JoinStrings(gameFileName(g, w), ".zip")), nil
 	case strings.TrimSpace(g.Naming) != "":
-		return filepath.Join(dest, gameFileName(g, w)+ext), nil
+		return filepath.Join(dest, logger.JoinStrings(gameFileName(g, w), ext)), nil
 	}
 
 	return filepath.Join(dest, filepath.Base(file)), nil

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -32,6 +33,10 @@ type wizardTool struct {
 	folder  bool   // the setting is the program's folder (ffprobe, mediainfo)
 	fileOK  bool   // a folder setting may also be the program itself (ffprobe)
 	derived bool   // no setting of its own (ffmpeg: next to ffprobe, else PATH)
+	// pathOnly: no setting, the program (or one of alts) is looked up on
+	// the PATH (heif-dec).
+	pathOnly bool
+	alts     []string
 	// fixed: no setting, always this path relative to the working folder
 	// (init_imdb). Only checked for existence, never run: running it
 	// starts the IMDb import.
@@ -45,16 +50,21 @@ type wizardTool struct {
 	set  func(*config.GeneralConfig, string)
 }
 
-// wizardMediaKinds are the kinds (video, music, audiobook, book, comic) of the
+// wizardMediaKinds are the kinds (video, music, audiobook, book, comic,
+// picture, game) of the
 // chosen groups; all of them when none were chosen.
 func wizardMediaKinds(state wizardState) map[string]bool {
 	kinds := make(map[string]bool)
-	for _, d := range wizardEnabledGroups(state) {
+	items := wizardEnabledGroups(state)
+	for itemIndex := range items {
+		d := items[itemIndex]
 		kinds[d.qualityKind] = true
 	}
 
 	if len(kinds) == 0 {
-		for _, d := range wizardMediaGroupDefs {
+		values := wizardMediaGroupDefs
+		for valueIndex := range values {
+			d := values[valueIndex]
 			kinds[d.qualityKind] = true
 		}
 	}
@@ -63,7 +73,8 @@ func wizardMediaKinds(state wizardState) map[string]bool {
 }
 
 func wizardAnyKind(kinds map[string]bool, want ...string) bool {
-	for _, w := range want {
+	for wantIndex := range want {
+		w := want[wantIndex]
 		if kinds[w] {
 			return true
 		}
@@ -86,7 +97,11 @@ var wizardTools = []wizardTool{
 				return "required", "Reads runtime, resolution, codecs and languages of downloads; music tags; the player"
 			}
 
-			return "", "Not used for books and comics"
+			if k["picture"] {
+				return "recommended", "Reads the length and rotation of videos among the pictures"
+			}
+
+			return "", "Not used for books, comics and games"
 		},
 		get: func(g *config.GeneralConfig) string { return g.FfprobePath },
 		set: func(g *config.GeneralConfig, v string) { g.FfprobePath = v },
@@ -99,8 +114,16 @@ var wizardTools = []wizardTool{
 		args:    []string{"-version"},
 		pkg:     "ffmpeg",
 		need: func(k map[string]bool) (string, string) {
+			if k["picture"] {
+				return "required", "Makes the thumbnails of every picture and video on the Photos page; also converts video and audio for the player. Found next to ffprobe, else on the PATH"
+			}
+
 			if wizardAnyKind(k, "video", "music", "audiobook") {
 				return "recommended", "Converts video and audio for the in-browser player; covers; MP4/M4B tags. Found next to ffprobe, else on the PATH"
+			}
+
+			if k["game"] {
+				return "optional", "Makes the small cover previews of the Games page. Found next to ffprobe, else on the PATH"
 			}
 
 			return "", "Not used for books and comics"
@@ -111,7 +134,7 @@ var wizardTools = []wizardTool{
 		need: func(kinds map[string]bool) (string, string) {
 			why := "Unpacks downloaded archives; handles every format (.rar, .zip, .7z, .tar) when a tool below is missing"
 			if kinds["comic"] {
-				why += "; opens .cb7 comics"
+				why = logger.JoinStrings(why, "; opens .cb7 comics")
 			}
 
 			return "recommended", why
@@ -152,6 +175,14 @@ var wizardTools = []wizardTool{
 		set: func(g *config.GeneralConfig, v string) { g.RclonePath = v },
 	},
 	{
+		key: "ytdlp", label: "yt-dlp", bin: "yt-dlp", args: []string{"--version"}, pkg: "yt-dlp",
+		need: func(map[string]bool) (string, string) {
+			return "optional", "Searches and downloads from video and audio sites (External Sites); the release binary is newer than the distribution package"
+		},
+		get: func(g *config.GeneralConfig) string { return g.YtdlpPath },
+		set: func(g *config.GeneralConfig, v string) { g.YtdlpPath = v },
+	},
+	{
 		key:    "mediainfo",
 		label:  "MediaInfo",
 		bin:    "mediainfo",
@@ -167,6 +198,22 @@ var wizardTools = []wizardTool{
 		},
 		get: func(g *config.GeneralConfig) string { return g.MediainfoPath },
 		set: func(g *config.GeneralConfig, v string) { g.MediainfoPath = v },
+	},
+	{
+		key:      "heifdec",
+		label:    "heif-dec (libheif)",
+		bin:      "heif-dec",
+		alts:     []string{"heif-convert"},
+		pathOnly: true,
+		args:     []string{"--version"},
+		pkg:      "libheif-examples",
+		need: func(k map[string]bool) (string, string) {
+			if k["picture"] {
+				return "recommended", "Decodes HEIC/HEIF and AVIF pictures (iPhone photos); ffmpeg alone can't read every one of them, HDR photos not at all"
+			}
+
+			return "", "Only used for pictures"
+		},
 	},
 	{
 		key:   "initimdb",
@@ -227,7 +274,7 @@ type wizardToolResult struct {
 
 func wizardExe(name string) string {
 	if runtime.GOOS == "windows" {
-		return name + ".exe"
+		return logger.JoinStrings(name, ".exe")
 	}
 
 	return name
@@ -257,6 +304,17 @@ func wizardFindTool(t wizardTool, setting, ffprobeFolder string) string {
 			}
 
 			return t.fixed
+		}
+
+		return ""
+
+	case t.pathOnly:
+		items := append([]string{t.bin}, t.alts...)
+		for itemIndex := range items {
+			n := items[itemIndex]
+			if p := try(n); p != "" {
+				return p
+			}
 		}
 
 		return ""
@@ -291,7 +349,9 @@ var toolSearchDirs = func() []string {
 	case "windows":
 		var out []string
 
-		for _, env := range []string{"ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"} {
+		envs := []string{"ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"}
+		for envIndex := range envs {
+			env := envs[envIndex]
 			if base := os.Getenv(env); base != "" {
 				out = append(
 					out,
@@ -343,16 +403,21 @@ func findToolOnSystem(t wizardTool, setting string) string {
 		names = append(names, "7za", "7zz")
 	}
 
-	for _, n := range names {
+	for nameIndex := range names {
+		n := names[nameIndex]
 		if p, err := exec.LookPath(n); err == nil {
 			return p
 		}
 	}
 
-	for _, pattern := range toolSearchDirs() {
+	patterns := toolSearchDirs()
+	for patternIndex := range patterns {
+		pattern := patterns[patternIndex]
 		dirs, _ := filepath.Glob(pattern)
-		for _, dir := range dirs {
-			for _, n := range names {
+		for directoryIndex := range dirs {
+			dir := dirs[directoryIndex]
+			for nameIndex2 := range names {
+				n := names[nameIndex2]
 				p := filepath.Join(dir, wizardExe(n))
 				if st, err := os.Stat(
 					p,
@@ -374,10 +439,12 @@ func wizardToolVersion(ctx context.Context, path string, args []string) string {
 
 	// Some print their banner with a non-zero exit (unrar without arguments).
 	out, _ := exec.CommandContext(ctx, path, args...).CombinedOutput()
-	for _, line := range strings.Split(string(out), "\n") {
+	lines := strings.Split(string(out), "\n")
+	for lineIndex := range lines {
+		line := lines[lineIndex]
 		if line = strings.TrimSpace(line); line != "" {
 			if len(line) > 90 {
-				line = line[:90] + "…"
+				line = logger.JoinStrings(line[:90], "…")
 			}
 
 			return line
@@ -409,14 +476,18 @@ func wizardCheckTools(ctx context.Context, values map[string]string) []wizardToo
 
 	var ffprobeFolder string
 
-	for _, t := range wizardTools {
+	items := wizardTools
+	for itemIndex := range items {
+		t := items[itemIndex]
 		if t.key == "ffprobe" {
 			ffprobeFolder = setting(t)
 		}
 	}
 
 	out := make([]wizardToolResult, 0, len(wizardTools))
-	for _, t := range wizardTools {
+	entries := wizardTools
+	for entryIndex := range entries {
+		t := entries[entryIndex]
 		r := wizardToolResult{tool: t, setting: setting(t)}
 
 		r.path = wizardFindTool(t, r.setting, ffprobeFolder)
@@ -426,7 +497,9 @@ func wizardCheckTools(ctx context.Context, values map[string]string) []wizardToo
 
 		// 7-Zip installs as 7za or 7zz on some systems.
 		if r.path == "" && t.key == "7zip" && r.setting == "" {
-			for _, alt := range []string{"7za", "7zz"} {
+			alts := []string{"7za", "7zz"}
+			for altIndex := range alts {
+				alt := alts[altIndex]
 				if p, err := exec.LookPath(alt); err == nil {
 					r.hint = p
 					break
@@ -459,7 +532,8 @@ func renderWizardToolTable(
 	var missing []string
 
 	rows := make([]gomponents.Node, 0, len(results))
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		need, why := r.tool.need(kinds)
 
 		badge := map[string]string{"required": "bg-danger", "recommended": "bg-warning text-dark", "optional": "bg-secondary"}[need]
@@ -485,7 +559,7 @@ func renderWizardToolTable(
 				html.Span(html.Class("badge bg-danger me-1"), gomponents.Text("Missing")),
 				html.Span(
 					html.Class("small text-muted"),
-					gomponents.Text("install package "+r.tool.pkg),
+					gomponents.Text(logger.JoinStrings("install package ", r.tool.pkg)),
 				),
 				gomponents.If(r.hint != "", html.Div(
 					html.Class("small"),
@@ -506,21 +580,26 @@ func renderWizardToolTable(
 		if r.tool.fixed != "" {
 			field = html.Span(
 				html.Class("small text-muted"),
-				gomponents.Text("in the program's folder: "+r.tool.fixed),
+				gomponents.Text(logger.JoinStrings("in the program's folder: ", r.tool.fixed)),
+			)
+		} else if r.tool.pathOnly {
+			field = html.Span(
+				html.Class("small text-muted"),
+				gomponents.Text(logger.JoinStrings("on the PATH (", logger.JoinStringsSep(append([]string{r.tool.bin}, r.tool.alts...), " or "), ")")),
 			)
 		} else if !r.tool.derived {
-			placeholder := r.tool.bin + " (on the PATH)"
+			placeholder := logger.JoinStrings(r.tool.bin, " (on the PATH)")
 			switch {
 			case r.tool.fileOK:
-				placeholder = "folder or path of " + r.tool.bin + " (empty: PATH)"
+				placeholder = logger.JoinStrings("folder or path of ", r.tool.bin, " (empty: PATH)")
 			case r.tool.folder:
-				placeholder = "folder of " + r.tool.bin + " (empty: PATH)"
+				placeholder = logger.JoinStrings("folder of ", r.tool.bin, " (empty: PATH)")
 			}
 
 			field = html.Input(
 				html.Type("text"),
 				html.Class("form-control form-control-sm"),
-				html.Name("wizard_tool_"+r.tool.key),
+				html.Name(logger.JoinStrings("wizard_tool_", r.tool.key)),
 				html.Value(wizardToolFieldValue(r)),
 				html.Placeholder(placeholder),
 			)
@@ -529,7 +608,7 @@ func renderWizardToolTable(
 		rows = append(rows, html.Tr(
 			html.Td(
 				html.Strong(gomponents.Text(r.tool.label)),
-				html.Div(html.Span(html.Class("badge "+badge), gomponents.Text(label))),
+				html.Div(html.Span(html.Class(logger.JoinStrings("badge ", badge)), gomponents.Text(label))),
 			),
 			html.Td(html.Class("small"), gomponents.Text(why)),
 			html.Td(status),
@@ -540,10 +619,10 @@ func renderWizardToolTable(
 	summary := renderAlert("All required and recommended tools were found.", "success")
 	if len(missing) > 0 {
 		summary = renderAlert(
-			"Missing: "+strings.Join(
+			logger.JoinStrings("Missing: ", logger.JoinStringsSep(
 				missing,
 				", ",
-			)+". Install them (the Docker image has them all) or enter where they are, then Check again.",
+			), ". Install them (the Docker image has them all) or enter where they are, then Check again."),
 			"warning",
 		)
 	}
@@ -598,10 +677,10 @@ func renderWizardStepTools(
 
 	devNote := "No GPU render device (/dev/dri/renderD*) was found: VA-API and Quick Sync need one passed into the container; NVIDIA's NVENC needs the NVIDIA container runtime (--runtime=nvidia). Else keep \"none\" (CPU)."
 	if len(devs) > 0 {
-		devNote = "GPU render device found: " + strings.Join(
+		devNote = logger.JoinStrings("GPU render device found: ", logger.JoinStringsSep(
 			devs,
 			", ",
-		) + ". VA-API suits AMD and Intel, Quick Sync Intel only, NVENC NVIDIA; auto tests them and takes the first that works. A failing GPU falls back to the CPU."
+		), ". VA-API suits AMD and Intel, Quick Sync Intel only, NVENC NVIDIA; auto tests them and takes the first that works. A failing GPU falls back to the CPU.")
 	}
 
 	opt := func(v, label string) gomponents.Node {
@@ -695,12 +774,14 @@ func renderWizardStepTools(
 // wizardToolValues are the tool paths of the form.
 func wizardToolValues(c *gin.Context) map[string]string {
 	values := make(map[string]string)
-	for _, t := range wizardTools {
-		if t.derived {
+	items := wizardTools
+	for itemIndex := range items {
+		t := items[itemIndex]
+		if t.derived || t.pathOnly {
 			continue
 		}
 
-		if v, ok := c.GetPostForm("wizard_tool_" + t.key); ok {
+		if v, ok := c.GetPostForm(logger.JoinStrings("wizard_tool_", t.key)); ok {
 			values[t.key] = strings.TrimSpace(v)
 		}
 	}
@@ -731,7 +812,9 @@ func wizardSaveToolsStep(c *gin.Context) string {
 	updated := *g
 
 	for key, v := range wizardToolValues(c) {
-		for _, t := range wizardTools {
+		items := wizardTools
+		for itemIndex := range items {
+			t := items[itemIndex]
 			if t.key == key && t.set != nil {
 				t.set(&updated, v)
 			}
@@ -748,7 +831,7 @@ func wizardSaveToolsStep(c *gin.Context) string {
 	}
 
 	if err := config.UpdateCfgEntryAny(&updated); err != nil {
-		return renderAlert("Failed to save the tool settings: "+err.Error(), "danger")
+		return renderAlert(logger.JoinStrings("Failed to save the tool settings: ", err.Error()), "danger")
 	}
 
 	return renderAlert("Tool settings saved.", "success")
@@ -771,6 +854,7 @@ var toolFields = map[string]string{
 	"UnzipPath":     "unzip",
 	"TarPath":       "tar",
 	"RclonePath":    "rclone",
+	"YtdlpPath":     "ytdlp",
 	"FpcalcPath":    "fpcalc",
 }
 
@@ -788,7 +872,9 @@ func HandleFindTool(c *gin.Context) {
 
 	var t wizardTool
 
-	for _, w := range wizardTools {
+	items := wizardTools
+	for itemIndex := range items {
+		w := items[itemIndex]
 		if w.key == key {
 			t = w
 		}
@@ -800,7 +886,7 @@ func HandleFindTool(c *gin.Context) {
 			http.StatusOK,
 			gin.H{
 				"found":   false,
-				"message": t.bin + " was not found; install the package " + t.pkg,
+				"message": logger.JoinStrings(t.bin, " was not found; install the package ", t.pkg),
 			},
 		)
 

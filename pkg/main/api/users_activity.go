@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -34,18 +35,18 @@ func userActivityButtons(id, name string, a database.UserActivity) gomponents.No
 		return html.Button(
 			html.Type("button"),
 			html.Class(
-				"btn btn-sm me-1 "+map[bool]string{true: "btn-outline-info", false: "btn-outline-secondary"}[n > 0],
+				logger.JoinStrings("btn btn-sm me-1 ", map[bool]string{true: "btn-outline-info", false: "btn-outline-secondary"}[n > 0]),
 			),
-			html.Title(userActivityTitles[what]+" of "+name),
+			html.Title(logger.JoinStrings(userActivityTitles[what], " of ", name)),
 			gomponents.Attr(
 				"onclick",
-				"usersActivity("+id+", "+jsString(
+				logger.JoinStrings("usersActivity(", id, ", ", jsString(
 					what,
-				)+", "+jsString(
-					userActivityTitles[what]+" of "+name,
-				)+")",
+				), ", ", jsString(
+					logger.JoinStrings(userActivityTitles[what], " of ", name),
+				), ")"),
 			),
-			html.I(html.Class("fa-solid "+icon+" me-1")),
+			html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-1"))),
 			gomponents.Text(strconv.Itoa(n)),
 		)
 	}
@@ -104,11 +105,11 @@ func HandleUserActivity(c *gin.Context) {
 
 	switch c.Query("what") {
 	case "plays":
-		node = renderUserPlays(u.Username)
+		node = renderUserPlays(&u.Username)
 	case "reports":
-		node = renderUserReports(u.Username)
+		node = renderUserReports(&u.Username)
 	case "requests":
-		node = renderUserRequests(u.Username)
+		node = renderUserRequests(&u.Username)
 	default:
 		c.String(http.StatusBadRequest, "unknown activity")
 
@@ -122,8 +123,8 @@ func HandleUserActivity(c *gin.Context) {
 
 func activityTable(heads []string, rows []gomponents.Node) gomponents.Node {
 	ths := make([]gomponents.Node, len(heads))
-	for i, h := range heads {
-		ths[i] = html.Th(gomponents.Text(h))
+	for headIndex := range heads {
+		ths[headIndex] = html.Th(gomponents.Text(heads[headIndex]))
 	}
 
 	return html.Div(
@@ -137,7 +138,7 @@ func activityEmpty(text string) gomponents.Node {
 	return html.P(html.Class("text-muted mb-0"), gomponents.Text(text))
 }
 
-func renderUserPlays(username string) gomponents.Node {
+func renderUserPlays(username *string) gomponents.Node {
 	t := database.UserPlayTotals(username)
 	if t.Titles == 0 {
 		return activityEmpty("Nothing played yet.")
@@ -149,11 +150,11 @@ func renderUserPlays(username string) gomponents.Node {
 			html.Div(html.Class("small text-muted"), gomponents.Text(label))))
 	}
 
-	plays := database.RecentPlays(username, 100)
+	plays := database.RecentPlays(username, new(100))
 	rows := make([]gomponents.Node, 0, len(plays))
 
-	for i := range plays {
-		h := &plays[i]
+	for playIndex := range plays {
+		h := &plays[playIndex]
 		pct := 0
 
 		if h.Completion > 0 {
@@ -178,11 +179,11 @@ func renderUserPlays(username string) gomponents.Node {
 				html.Div(
 					html.Class("progress"),
 					html.Style("height: .9rem"),
-					html.Title(strconv.Itoa(pct)+"%"),
+					html.Title(logger.JoinStrings(strconv.Itoa(pct), "%")),
 					html.Div(
-						html.Class("progress-bar "+bar),
-						html.Style("width: "+strconv.Itoa(pct)+"%"),
-						gomponents.Text(strconv.Itoa(pct)+"%"),
+						html.Class(logger.JoinStrings("progress-bar ", bar)),
+						html.Style(logger.JoinStrings("width: ", strconv.Itoa(pct), "%")),
+						gomponents.Text(logger.JoinStrings(strconv.Itoa(pct), "%")),
 					),
 				),
 			),
@@ -212,18 +213,18 @@ func renderUserPlays(username string) gomponents.Node {
 // playedTime shows hours, short times in minutes.
 func playedTime(hours float64) string {
 	if hours >= 1 {
-		return strconv.FormatFloat(hours, 'f', 1, 64) + " h"
+		return logger.JoinStrings(strconv.FormatFloat(hours, 'f', 1, 64), " h")
 	}
 
-	return strconv.Itoa(int(hours*60+0.5)) + " min"
+	return logger.JoinStrings(strconv.Itoa(int(hours*60+0.5)), " min")
 }
 
-func renderUserReports(username string) gomponents.Node {
+func renderUserReports(username *string) gomponents.Node {
 	reports := database.UserMediaReports(username)
 	rows := make([]gomponents.Node, 0, len(reports))
 
-	for i := range reports {
-		r := &reports[i]
+	for reportIndex := range reports {
+		r := &reports[reportIndex]
 		reason := database.ReportReasons[r.Reason]
 
 		if reason == "" {
@@ -251,12 +252,12 @@ func renderUserReports(username string) gomponents.Node {
 	})
 }
 
-func renderUserRequests(username string) gomponents.Node {
+func renderUserRequests(username *string) gomponents.Node {
 	requests := database.UserMediaRequests(username)
 	rows := make([]gomponents.Node, 0, len(requests))
 
-	for i := range requests {
-		r := &requests[i]
+	for requestIndex := range requests {
+		r := &requests[requestIndex]
 		status := html.Span(
 			html.Class("badge text-bg-secondary"),
 			gomponents.Text("Waiting for approval"),
@@ -276,7 +277,7 @@ func renderUserRequests(username string) gomponents.Node {
 				gomponents.If(r.EntryID == 0, gomponents.Text(orDash(r.Title))),
 				gomponents.If(r.EntryID != 0, html.A(
 					html.Href(
-						"/library#"+r.Kind+"/"+strconv.FormatUint(uint64(r.EntryID), 10),
+						logger.JoinStrings("/library#", r.Kind, "/", strconv.FormatUint(uint64(r.EntryID), 10)),
 					),
 					gomponents.Text(orDash(r.Title)),
 				)),
@@ -300,12 +301,12 @@ func renderUserRequests(username string) gomponents.Node {
 
 // renderActivityHandled lists what the account was told about its handled
 // requests or reports (handled ones are no longer stored themselves).
-func renderActivityHandled(username string, prefixes ...string) gomponents.Node {
+func renderActivityHandled(username *string, prefixes ...string) gomponents.Node {
 	msgs := database.UserNotificationsTitled(username, prefixes...)
 
 	rows := make([]gomponents.Node, 0, len(msgs))
-	for i := range msgs {
-		m := &msgs[i]
+	for msgIndex := range msgs {
+		m := &msgs[msgIndex]
 		head, title, _ := strings.Cut(m.Title, ": ")
 
 		rows = append(rows, html.Tr(

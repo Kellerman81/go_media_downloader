@@ -51,7 +51,7 @@ func NewProviderWithConfig(
 
 	baseURL := fmt.Sprintf("%s://%s:%d", scheme, hostOnly, port)
 	if subPath = strings.Trim(subPath, "/"); subPath != "" {
-		baseURL += "/" + subPath
+		baseURL = logger.JoinStrings(baseURL, "/", subPath)
 	}
 
 	config.BaseURL = baseURL
@@ -134,7 +134,7 @@ func (p *Provider) SendNotification(
 	// never ends up in logged URLs.
 	fullEndpoint := "/message"
 	if useBaseURL != p.baseURL {
-		fullEndpoint = strings.TrimRight(useBaseURL, "/") + fullEndpoint
+		fullEndpoint = logger.JoinStrings(strings.TrimRight(useBaseURL, "/"), fullEndpoint)
 	}
 
 	// Use BaseClient's MakeRequest with custom response handler
@@ -197,7 +197,7 @@ func (p *Provider) SendNotification(
 func (p *Provider) TestConnection(ctx context.Context) error {
 	// Get server version to test connectivity
 	endpoint := "/version"
-	requestURL := p.baseURL + endpoint
+	requestURL := logger.JoinStrings(p.baseURL, endpoint)
 
 	req, err := http.NewRequestWithContext(ctx, "GET", requestURL, nil)
 	if err != nil {

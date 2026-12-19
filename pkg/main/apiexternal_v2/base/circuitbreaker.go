@@ -4,6 +4,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"weak"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
@@ -78,11 +79,90 @@ func newCircuitBreaker(config CircuitBreakerConfig, clientName string) *CircuitB
 		config.MaxOpenTime = 4 * time.Hour
 	}
 
-	return &CircuitBreaker{
+	cb := &CircuitBreaker{
 		config:     config,
 		clientName: clientName,
 		state:      StateClosed,
 	}
+
+	breakers.add(cb)
+
+	return cb
+}
+
+// breakers finds the breakers of a client name for RetryBreaker. Clients
+// are created anew when the config changes; weak pointers let the old ones
+// go.
+var breakers = &breakerRegistry{byName: make(map[string][]weak.Pointer[CircuitBreaker])}
+
+type breakerRegistry struct {
+	mu     sync.Mutex
+	byName map[string][]weak.Pointer[CircuitBreaker]
+}
+
+func (r *breakerRegistry) add(cb *CircuitBreaker) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.byName[cb.clientName] = append(r.live(cb.clientName), weak.Make(cb))
+}
+
+// live drops the collected breakers of a name and returns the rest.
+func (r *breakerRegistry) live(name string) []weak.Pointer[CircuitBreaker] {
+	list := r.byName[name][:0]
+	items := r.byName[name]
+	for itemIndex := range items {
+		w := items[itemIndex]
+		if w.Value() != nil {
+			list = append(list, w)
+		}
+	}
+
+	if len(list) == 0 {
+		delete(r.byName, name)
+
+		return nil
+	}
+
+	r.byName[name] = list
+
+	return list
+}
+
+// RetryBreaker lets the paused requests of a client be tried again now: each
+// open breaker of that name admits a request at once, and a single success
+// closes it (announced through BreakerHook like any recovery); a failure
+// pauses it again. Returns how many breakers were paused.
+func RetryBreaker(name string) int {
+	breakers.mu.Lock()
+	list := breakers.live(name)
+	breakers.mu.Unlock()
+
+	n := 0
+
+	for listIndex := range list {
+		w := list[listIndex]
+		if cb := w.Value(); cb != nil && cb.retryNow() {
+			n++
+		}
+	}
+
+	return n
+}
+
+func (cb *CircuitBreaker) retryNow() bool {
+	cb.mu.Lock()
+	defer cb.mu.Unlock()
+
+	if cb.state == StateClosed {
+		return false
+	}
+
+	cb.state = StateHalfOpen
+	cb.halfOpenAttempts = 0
+	cb.halfOpenSuccess = max(0, cb.config.HalfOpenMax-1)
+
+	return true
 }
 
 // CanMakeRequest checks if a request can be made. In half-open state an

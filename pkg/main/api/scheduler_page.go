@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -14,7 +15,7 @@ import (
 
 // renderSchedulerPage renders the scheduler monitoring page.
 func renderSchedulerPage(ctx *gin.Context) {
-	pageNode := page(
+	pageNode := page(ctx,
 		"Scheduler Monitor",
 		false,
 		false,
@@ -60,14 +61,14 @@ func scheduleActionButtons(id any, job string, paused bool) gomponents.Node {
 
 func scheduleActionButton(id any, job, action, label, icon, class string) gomponents.Node {
 	return html.Button(
-		html.Class("btn btn-sm text-nowrap schedule-action-btn "+class),
+		html.Class(logger.JoinStrings("btn btn-sm text-nowrap schedule-action-btn ", class)),
 		html.Style("border-radius: 20px; padding: 0.4rem 1rem;"),
 		html.Type("button"),
 		html.Data("schedule-id", fmt.Sprintf("%v", id)),
 		html.Data("action", action),
 		html.Data("job", job),
-		gomponents.Attr("aria-label", label+": "+job),
-		html.I(html.Class(icon+" me-1"), gomponents.Attr("aria-hidden", "true")),
+		gomponents.Attr("aria-label", logger.JoinStrings(label, ": ", job)),
+		html.I(html.Class(logger.JoinStrings(icon, " me-1")), gomponents.Attr("aria-hidden", "true")),
 		gomponents.Text(label),
 	)
 }
@@ -77,14 +78,14 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 	schedules := worker.GetSchedules()
 	schedulerData := make([]map[string]any, 0, len(schedules))
 
-	for i := range schedules {
+	for scheduleKey := range schedules {
 		schedulerData = append(schedulerData, map[string]any{
-			"id":        i,
-			"job":       schedules[i].JobName,
-			"lastrun":   schedules[i].LastRun.Format("2006-01-02 15:04:05"),
-			"nextrun":   schedules[i].NextRun.Format("2006-01-02 15:04:05"),
-			"isrunning": schedules[i].IsRunning,
-			"paused":    schedules[i].Paused,
+			"id":        scheduleKey,
+			"job":       schedules[scheduleKey].JobName,
+			"lastrun":   schedules[scheduleKey].LastRun.Format("2006-01-02 15:04:05"),
+			"nextrun":   schedules[scheduleKey].NextRun.Format("2006-01-02 15:04:05"),
+			"isrunning": schedules[scheduleKey].IsRunning,
+			"paused":    schedules[scheduleKey].Paused,
 		})
 	}
 
@@ -95,29 +96,29 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 
 	var rows []gomponents.Node
 
-	for _, item := range schedulerData {
-		isRunning, _ := item["isrunning"].(bool)
-		paused, _ := item["paused"].(bool)
+	for itemIndex := range schedulerData {
+		isRunning, _ := schedulerData[itemIndex]["isrunning"].(bool)
+		paused, _ := schedulerData[itemIndex]["paused"].(bool)
 
-		nextRun := fmt.Sprintf("%v", item["nextrun"])
+		nextRun := fmt.Sprintf("%v", schedulerData[itemIndex]["nextrun"])
 		if paused {
 			nextRun = "—"
 		}
 
 		rows = append(rows, html.Tr(
-			html.Style("border-left: 4px solid "+func() string {
+			html.Style(logger.JoinStrings("border-left: 4px solid ", func() string {
 				if isRunning {
 					return "#28a745"
 				}
 
 				return "#6c757d"
-			}()+"; transition: all 0.2s;"),
+			}(), "; transition: all 0.2s;")),
 			html.Td(
 				html.Style("padding: 1rem; vertical-align: middle;"),
 				html.Span(
 					html.Class("badge bg-secondary"),
 					html.Style("font-size: 0.875rem; border-radius: 15px;"),
-					gomponents.Text(fmt.Sprintf("#%v", item["id"])),
+					gomponents.Text(fmt.Sprintf("#%v", schedulerData[itemIndex]["id"])),
 				),
 			),
 			html.Td(
@@ -130,7 +131,7 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 					html.Span(
 						html.Class("fw-semibold"),
 						html.Style("color: var(--bs-body-color);"),
-						gomponents.Text(fmt.Sprintf("%v", item["job"])),
+						gomponents.Text(fmt.Sprintf("%v", schedulerData[itemIndex]["job"])),
 					),
 				),
 			),
@@ -139,7 +140,7 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 				html.Small(
 					html.Class("text-muted"),
 					html.I(html.Class("fas fa-history me-1")),
-					gomponents.Text(fmt.Sprintf("%v", item["lastrun"])),
+					gomponents.Text(fmt.Sprintf("%v", schedulerData[itemIndex]["lastrun"])),
 				),
 			),
 			html.Td(
@@ -181,7 +182,7 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 			),
 			html.Td(
 				html.Style("padding: 1rem; vertical-align: middle; text-align: center;"),
-				scheduleActionButtons(item["id"], fmt.Sprintf("%v", item["job"]), paused),
+				scheduleActionButtons(schedulerData[itemIndex]["id"], fmt.Sprintf("%v", schedulerData[itemIndex]["job"]), paused),
 			),
 		))
 	}

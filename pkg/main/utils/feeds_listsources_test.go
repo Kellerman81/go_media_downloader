@@ -27,12 +27,21 @@ func TestFeedsRSSMapped(t *testing.T) {
 	list := &config.MediaListsConfig{
 		Name: "rss",
 		CfgList: &config.ListsConfig{
-			ListBaseSettings: config.ListBaseSettings{ListType: "rssmapped", URL: srv.URL, Limit: "2"},
-			ListRSSSettings:  config.ListRSSSettings{RSSTvdbField: "tvdb"},
+			ListBaseSettings: config.ListBaseSettings{
+				ListType: "rssmapped",
+				URL:      srv.URL,
+				Limit:    "2",
+			},
+			ListRSSSettings: config.ListRSSSettings{RSSTvdbField: "tvdb"},
 		},
 	}
 
-	d, err := Feeds(context.Background(), &config.MediaTypeConfig{IsType: config.MediaTypeMovie}, list, true)
+	d, err := Feeds(
+		context.Background(),
+		&config.MediaTypeConfig{IsType: config.MediaTypeMovie},
+		list,
+		true,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +50,12 @@ func TestFeedsRSSMapped(t *testing.T) {
 		t.Errorf("movies = %v, want %v", d.Movies, want)
 	}
 
-	d, err = Feeds(context.Background(), &config.MediaTypeConfig{IsType: config.MediaTypeSeries}, list, true)
+	d, err = Feeds(
+		context.Background(),
+		&config.MediaTypeConfig{IsType: config.MediaTypeSeries},
+		list,
+		true,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

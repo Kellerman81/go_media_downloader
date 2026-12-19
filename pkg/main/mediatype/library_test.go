@@ -5,7 +5,9 @@ import "testing"
 // TestLibraryTypes: the lookups by Library type, player kind, config kind
 // and group name agree.
 func TestLibraryTypes(t *testing.T) {
-	for _, lt := range LibraryTypes() {
+	lts := LibraryTypes()
+	for ltIndex := range lts {
+		lt := lts[ltIndex]
 		if LibraryTypeOf(lt.Type) == nil ||
 			LibraryTypeOfConfigKind(lt.ConfigKind).Type != lt.Type ||
 			LibraryTypeOfGroup(lt.Prefix+"EN").Type != lt.Type ||

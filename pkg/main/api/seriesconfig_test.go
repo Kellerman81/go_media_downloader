@@ -17,9 +17,11 @@ import (
 )
 
 func TestSeriesConfigPath(t *testing.T) {
-	for _, bad := range []string{
+	bads := []string{
 		"", "../config.toml", "config.toml", "sub/series.toml", `..\x.toml`, "series.txt", "/etc/x.toml",
-	} {
+	}
+	for badIndex := range bads {
+		bad := bads[badIndex]
 		if _, err := seriesConfigPath(bad); err == nil {
 			t.Errorf("seriesConfigPath(%q) accepted", bad)
 		}
@@ -47,6 +49,7 @@ func TestMarshalSeriesConfig(t *testing.T) {
 	out, err := marshalSeriesConfig(
 		in,
 		map[string]any{"global": map[string]any{"identifiedby": "ep"}},
+		false,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +75,46 @@ func TestMarshalSeriesConfig(t *testing.T) {
 	}
 }
 
+// TestMarshalSeriesConfigSkipEmpty: with config_skip_empty, explicit empty
+// values are left out unless they override a [global] default.
+func TestMarshalSeriesConfigSkipEmpty(t *testing.T) {
+	cfg, err := config.DecodeManualConfig([]byte(`[global]
+search = false
+[[config]]
+name = 'Dan Brown'
+alternatename = []
+disallowedname = []
+dont_upgrade = false
+dont_search = false
+ignore_runtime = true
+source = 'none'
+target = ''
+author_name = 'Dan Brown'
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := marshalSeriesConfig(cfg, map[string]any{"global": map[string]any{"search": false}}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "[[config]]\nname = 'Dan Brown'\ndont_search = false\nignore_runtime = true\nsource = 'none'\nauthor_name = 'Dan Brown'\n"
+	if !strings.Contains(string(out), want) {
+		t.Errorf("saved:\n%s\nwant:\n%s", out, want)
+	}
+
+	back, err := config.DecodeManualConfig(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if back.Config[0].DontSearch || back.Config[0].DontUpgrade || !back.Config[0].IgnoreRuntime {
+		t.Errorf("after save: %+v", back.Config[0])
+	}
+}
+
 func TestSeriesConfigSaveKeepsDefaultsAndOverrides(t *testing.T) {
 	file := []byte(`[global]
 identifiedby = 'date'
@@ -93,6 +136,7 @@ dont_search = false
 	out, err := marshalSeriesConfig(
 		cfg,
 		map[string]any{"global": map[string]any{"identifiedby": "date", "search": false}},
+		false,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -163,6 +207,7 @@ name = 'Follows'
 [[config]]
 name = 'Own'
 identifiedby = 'ep'
+source = 'tvdb'
 dont_search = false
 `), 0o600); err != nil {
 		t.Fatal(err)
@@ -186,6 +231,7 @@ dont_search = false
 		url.Values{
 			"file":         {"series_t.toml"},
 			"identifiedby": {"date"},
+			"source":       {"none"},
 			"search":       {"off"},
 			"upgrade":      {""},
 		},
@@ -202,12 +248,12 @@ dont_search = false
 
 	// The series without own values follow the new defaults (the old ones
 	// weren't written into it); explicit values stay.
-	if follows.Identifiedby != "date" || !follows.DontSearch ||
+	if follows.Identifiedby != "date" || follows.Source != "none" || !follows.DontSearch ||
 		bits.OnesCount64(uint64(follows.Explicit)) != 1 {
 		t.Errorf("follows = %+v\n%s", follows, raw)
 	}
 
-	if own.Identifiedby != "ep" || own.DontSearch {
+	if own.Identifiedby != "ep" || own.Source != "tvdb" || own.DontSearch {
 		t.Errorf("own = %+v", own)
 	}
 
@@ -219,7 +265,7 @@ dont_search = false
 	post(url.Values{"file": {"series_t.toml"}})
 
 	raw, _ = os.ReadFile(file)
-	if strings.Contains(string(raw), "identifiedby = 'date'") ||
+	if strings.Contains(string(raw), "identifiedby = 'date'") || strings.Contains(string(raw), "source = 'none'") ||
 		!strings.Contains(string(raw), "[global]\ncustom = 'kept'") {
 		t.Errorf("after clearing:\n%s", raw)
 	}
@@ -248,14 +294,17 @@ func TestHandleSeriesConfigCreate(t *testing.T) {
 		t.Fatalf("create: status %d", got)
 	}
 
-	for _, bad := range [][2]string{
+	badList := [][2]string{
 		{"audio_new.toml", "audiobook"}, // exists, never overwritten
 		{"../escape", "series"},
 		{"config", "series"}, // config.toml
 		{"other", "movie"},   // no such kind
-	} {
+	}
+	for badIndex := range badList {
+		bad := &badList[badIndex]
+
 		if got := post(bad[0], bad[1]); got != http.StatusBadRequest {
-			t.Errorf("%v: status %d, want 400", bad, got)
+			t.Errorf("%v: status %d, want 400", *bad, got)
 		}
 	}
 
@@ -308,7 +357,9 @@ func TestHandleSeriesConfigCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, want := range []string{`action="/admin/seriesconfig/create"`, "No list imports this file yet", "<code>audiobookconfig</code>", "./config/audio_new.toml"} {
+	wants := []string{`action="/admin/seriesconfig/create"`, "No list imports this file yet", "<code>audiobookconfig</code>", "./config/audio_new.toml"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("page lacks %s", want)
 		}
@@ -378,9 +429,16 @@ func TestSeriesConfigFilterBrandID(t *testing.T) {
 	comments, names := getSerieConfigMetadata()
 
 	form := renderComponentToString(renderSeriesConfigSections(
-		&config.ManualConfig{ManualScraperSettings: config.ManualScraperSettings{FilterBrandID: 42}},
-		"series", "serie", comments, names))
-	if !strings.Contains(form, `name="serie_FilterBrandID"`) || !strings.Contains(form, `value="42"`) {
+		&config.ManualConfig{
+			ManualScraperSettings: config.ManualScraperSettings{FilterBrandID: 42},
+		},
+		"series",
+		"serie",
+		comments,
+		names,
+	))
+	if !strings.Contains(form, `name="serie_FilterBrandID"`) ||
+		!strings.Contains(form, `value="42"`) {
 		t.Error("form lacks filter_brand_id")
 	}
 

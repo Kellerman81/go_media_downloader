@@ -15,6 +15,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -82,7 +83,7 @@ func clientAuthenticate(c *gin.Context, user, password string) (*userAccess, err
 		return nil, errClientLogin
 	}
 
-	key := sha256.Sum256([]byte(user + "\x00" + password))
+	key := sha256.Sum256([]byte(logger.JoinStrings(user, "\x00", password)))
 	if v, ok := clientLogins.Load(key); ok {
 		if l, ok := v.(clientLogin); ok && time.Now().Before(l.until) {
 			return l.acc, nil
@@ -134,13 +135,13 @@ func basicAuth(realm string) gin.HandlerFunc {
 		switch {
 		case ok && errors.Is(err, errClientNoApps):
 			// No new password prompt: the password was right.
-			c.String(http.StatusForbidden, "Forbidden: "+err.Error())
+			c.String(http.StatusForbidden, logger.JoinStrings("Forbidden: ", err.Error()))
 			c.Abort()
 
 			return
 
 		case !ok || err != nil:
-			c.Header("WWW-Authenticate", `Basic realm="`+realm+`", charset="UTF-8"`)
+			c.Header("WWW-Authenticate", logger.JoinStrings(`Basic realm="`, realm, `", charset="UTF-8"`))
 			c.AbortWithStatus(http.StatusUnauthorized)
 
 			return
@@ -156,7 +157,9 @@ func basicAuth(realm string) gin.HandlerFunc {
 func groupsOf(acc *userAccess, types ...string) []libGroup {
 	var out []libGroup
 
-	for _, g := range libraryGroups() {
+	items := libraryGroups()
+	for itemIndex := range items {
+		g := items[itemIndex]
 		if (len(types) == 0 || slices.Contains(types, g.Kind.Type)) && acc.AllowsGroup(g.Name) {
 			g.Shares = acc.sharesOf(g.Name)
 			out = append(out, g)
@@ -182,7 +185,7 @@ func groupTitle(g *libGroup, lang string) string {
 		return label
 	}
 
-	return label + " " + suffix
+	return logger.JoinStrings(label, " ", suffix)
 }
 
 // trText translates a text marked with t() into lang (the responses of the
@@ -301,7 +304,7 @@ func fileTitle(loc string) string {
 
 // fileSeconds is the length of a media file in seconds: from its files
 // row, else from ffprobe (cached).
-func fileSeconds(c *gin.Context, kind string, fileID uint64, loc string) float64 {
+func fileSeconds(c *gin.Context, kind string, fileID *uint64, loc string) float64 {
 	var secs float64
 
 	switch kind {
@@ -309,28 +312,28 @@ func fileSeconds(c *gin.Context, kind string, fileID uint64, loc string) float64
 		secs = database.Getdatarow[float64](
 			false,
 			"SELECT COALESCE(runtime_seconds, 0) FROM movie_files WHERE id = ?",
-			&fileID,
+			fileID,
 		)
 
 	case "episode":
 		secs = database.Getdatarow[float64](
 			false,
 			"SELECT COALESCE(runtime_seconds, 0) FROM serie_episode_files WHERE id = ?",
-			&fileID,
+			fileID,
 		)
 
 	case "track":
 		secs = database.Getdatarow[float64](
 			false,
 			"SELECT COALESCE(runtime_ms, 0) / 1000.0 FROM album_files WHERE id = ?",
-			&fileID,
+			fileID,
 		)
 
 	case "audiobook":
 		secs = database.Getdatarow[float64](
 			false,
 			"SELECT COALESCE(runtime_ms, 0) / 1000.0 FROM audiobook_files WHERE id = ?",
-			&fileID,
+			fileID,
 		)
 	}
 
@@ -368,17 +371,20 @@ func localRequest(r *http.Request) bool {
 // that are on (My Account).
 func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 	g := config.GetSettingsGeneral()
+
 	if !acc.CanUseApps() {
 		return nil
 	}
+
 	audiobookshelf := g.ServeAudiobookshelf && len(groupsOf(acc, "audiobook")) > 0
-	if !g.ServeJellyfin && !g.ServeWebDAV && !g.ServeSubsonic && !audiobookshelf && !g.ServeOPDS && !g.ServeDLNA {
+	if !g.ServeJellyfin && !g.ServeWebDAV && !g.ServeSubsonic && !audiobookshelf && !g.ServeOPDS &&
+		!g.ServeDLNA {
 		return nil
 	}
 
-	base := "http://" + c.Request.Host
+	base := logger.JoinStrings("http://", c.Request.Host)
 	if requestIsHTTPS(c) {
-		base = "https://" + c.Request.Host
+		base = logger.JoinStrings("https://", c.Request.Host)
 	}
 
 	var rows []gomponents.Node
@@ -392,7 +398,7 @@ func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 			html.Class("list-group-item"),
 			html.Div(
 				html.Class("fw-semibold"),
-				html.I(html.Class("fa-solid "+icon+" me-2 text-primary")),
+				html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2 text-primary"))),
 				gomponents.Text(name),
 			),
 			gomponents.If(
@@ -410,7 +416,7 @@ func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 		g.ServeJellyfin,
 		"fa-tv",
 		"Jellyfin",
-		base+"/jellyfin",
+		logger.JoinStrings(base, "/jellyfin"),
 		t(
 			"Infuse, Swiftfin, Findroid and the Jellyfin apps for TVs: add a Jellyfin server with this address and log in as here.",
 		),
@@ -419,7 +425,7 @@ func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 		g.ServeWebDAV,
 		"fa-folder-open",
 		"WebDAV",
-		base+"/dav",
+		logger.JoinStrings(base, "/dav"),
 		t(
 			"Infuse, nPlayer, Finder or Explorer: the folders of your media, read only. In VLC, open the address as a network stream: a folder plays as a playlist. Log in as here. Windows Explorer refuses files over 50 MB (FileSizeLimitInBytes of the WebClient service): play videos with VLC instead.",
 		),
@@ -428,7 +434,7 @@ func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 		g.ServeSubsonic,
 		"fa-music",
 		"Subsonic",
-		base+"/subsonic",
+		logger.JoinStrings(base, "/subsonic"),
 		t(
 			"play:Sub, Substreamer, Amperfy, Symfonium: your music. Switch on the plain password (legacy) login in the app.",
 		),
@@ -437,14 +443,16 @@ func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 		audiobookshelf,
 		"fa-headphones",
 		"Audiobookshelf",
-		base+"/audiobookshelf",
-		t("The Audiobookshelf app, Plappa, BookPlayer, NovelWave, ShelfPlayer, Lissen: your audiobooks. Add an Audiobookshelf server with this address and log in as here."),
+		logger.JoinStrings(base, "/audiobookshelf"),
+		t(
+			"The Audiobookshelf app, Plappa, BookPlayer, NovelWave, ShelfPlayer, Lissen: your audiobooks. Add an Audiobookshelf server with this address and log in as here.",
+		),
 	)
 	row(
 		g.ServeOPDS,
 		"fa-book",
 		"OPDS",
-		base+"/opds",
+		logger.JoinStrings(base, "/opds"),
 		t("KOReader, Moon+ Reader, Librera, Thorium: your books. Log in as here."),
 	)
 	row(
@@ -474,7 +482,12 @@ func renderAccountApps(c *gin.Context, acc *userAccess) gomponents.Node {
 			html.P(
 				html.Class("small mt-3 mb-0"),
 				html.I(html.Class("fa-solid fa-circle-question me-1 text-primary")),
-				html.A(html.Href("/help#help-apps"), gomponents.Text(t("Which apps work and how to set them up: Help → Apps and devices"))),
+				html.A(
+					html.Href("/help#help-apps"),
+					gomponents.Text(
+						t("Which apps work and how to set them up: Help → Apps and devices"),
+					),
+				),
 			),
 		))
 }

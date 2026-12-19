@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 var errMissingServer = errors.New("plex server URL and token are required")
@@ -80,7 +81,7 @@ func (p *Provider) GetWatchlist(
 	err := p.MakeRequest(
 		ctx,
 		http.MethodGet,
-		strings.TrimSuffix(serverURL, "/")+"/playlists/all?"+params.Encode(),
+		logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), "/playlists/all?", params.Encode()),
 		nil,
 		&response,
 		nil,
@@ -97,7 +98,9 @@ func (p *Provider) GetWatchlist(
 func (item *WatchlistItem) guidValue(scheme string) []string {
 	var out []string
 
-	for _, guid := range item.GUIDS {
+	guids := item.GUIDS
+	for guidIndex := range guids {
+		guid := guids[guidIndex]
 		if after, ok := strings.CutPrefix(guid.ID, scheme); ok {
 			out = append(out, after)
 		}
@@ -121,7 +124,9 @@ func (item *WatchlistItem) IMDbID() string {
 
 // TVDbID returns the item's TVDB ID or 0.
 func (item *WatchlistItem) TVDbID() int {
-	for _, id := range item.guidValue("tvdb://") {
+	ids := item.guidValue("tvdb://")
+	for idIndex := range ids {
+		id := ids[idIndex]
 		if n, err := strconv.Atoi(id); err == nil {
 			return n
 		}

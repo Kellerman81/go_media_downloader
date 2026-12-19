@@ -19,7 +19,14 @@ func TestContextUserAgent(t *testing.T) {
 	bc := NewBaseClient(ClientConfig{Name: "t", BaseURL: srv.URL, UserAgent: "general/1.0"})
 	noop := func(*http.Response) error { return nil }
 
-	if err := bc.MakeRequest(context.Background(), http.MethodGet, "/", nil, nil, noop); err != nil {
+	if err := bc.MakeRequest(
+		context.Background(),
+		http.MethodGet,
+		"/",
+		nil,
+		nil,
+		noop,
+	); err != nil {
 		t.Fatal(err)
 	}
 

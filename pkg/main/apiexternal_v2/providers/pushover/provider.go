@@ -186,7 +186,7 @@ func (p *Provider) SendNotification(
 	}
 
 	if pushoverResp.Status != 1 {
-		errorMsg := logger.JoinStringsSep(pushoverResp.Errors, ", ")
+		errorMsg := logger.JoinStringsSepSkipEmpty(pushoverResp.Errors, ", ")
 
 		return &apiexternal_v2.NotificationResponse{
 			Success:   false,
@@ -214,7 +214,7 @@ func (p *Provider) TestConnection(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(
 		ctx,
 		"POST",
-		p.GetBaseURL()+"/users/validate.json",
+		logger.JoinStrings(p.GetBaseURL(), "/users/validate.json"),
 		strings.NewReader(params.Encode()),
 	)
 	if err != nil {
@@ -241,7 +241,7 @@ func (p *Provider) TestConnection(ctx context.Context) error {
 	}
 
 	if pushoverResp.Status != 1 {
-		errorMsg := logger.JoinStringsSep(pushoverResp.Errors, ", ")
+		errorMsg := logger.JoinStringsSepSkipEmpty(pushoverResp.Errors, ", ")
 		return errors.New(logger.JoinStrings("pushover validation failed: ", errorMsg))
 	}
 
@@ -256,7 +256,7 @@ func (p *Provider) GetSounds(ctx context.Context) (map[string]string, error) {
 		Errors []string          `json:"errors"`
 	}
 
-	endpoint := "/sounds.json?token=" + p.apiToken
+	endpoint := logger.JoinStrings("/sounds.json?token=", p.apiToken)
 
 	var soundsResp soundsResponse
 
@@ -273,7 +273,7 @@ func (p *Provider) GetSounds(ctx context.Context) (map[string]string, error) {
 	}
 
 	if soundsResp.Status != 1 {
-		errorMsg := logger.JoinStringsSep(soundsResp.Errors, ", ")
+		errorMsg := logger.JoinStringsSepSkipEmpty(soundsResp.Errors, ", ")
 		return nil, errors.New(logger.JoinStrings("pushover sounds request failed: ", errorMsg))
 	}
 

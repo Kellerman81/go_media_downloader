@@ -17,10 +17,12 @@ func TestHandlePhotoAI(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{Movies: mediaGroup("EN")}})
 
-	for _, q := range []string{
+	items := []string{
 		"insert into pictures (media_group, location, folder, file_size, file_mtime, ai_state) values " +
 			"('family', '/p/a.jpg', '', 1, 1, 1), ('family', '/p/b.jpg', '', 1, 1, 0), ('family', '/p/c.jpg', '', 1, 1, 2)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}

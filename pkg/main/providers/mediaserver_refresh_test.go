@@ -13,6 +13,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/jellyfin"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/plex"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // TestMediaServerRefresh: imported folders go, mapped to the servers'
@@ -65,14 +66,16 @@ func TestMediaServerRefresh(t *testing.T) {
 	MediaImported(series, "/elsewhere/Show/S01/e1.mkv")
 	refreshMediaServers(context.Background())
 
-	got := strings.Join(hits, "\n")
-	for _, want := range []string{
+	got := logger.JoinStringsSep(hits, "\n")
+	wants := []string{
 		"GET /plex/library/sections/1/refresh?/media/movies/Heat (1995) ",
 		"GET /plex/library/sections/2/refresh?",
 		"GET /plex/library/sections/3/refresh?",
 		`POST /jf/Library/Media/Updated? {"Updates":[{"Path":"/elsewhere/Show/S01","UpdateType":"Created"},{"Path":"/jfmedia/movies/Heat (1995)","UpdateType":"Created"}]}`,
 		`POST /emby/Library/Media/Updated? {"Updates":[{"Path":"/elsewhere/Show/S01","UpdateType":"Created"},{"Path":"/media/movies/Heat (1995)","UpdateType":"Created"}]}`,
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}

@@ -11,11 +11,15 @@ import (
 // TestNeeded: a file is converted when its kind has a template, it is one
 // of convert_from (if set) and isn't in the format and size already.
 func TestNeeded(t *testing.T) {
-	r := Rules{Video: Get("h265_1080p", KindVideo), Audio: Get("flac", KindAudio), Image: Get("jpg_1920", KindImage)}
+	r := Rules{
+		Video: Get("h265_1080p", KindVideo),
+		Audio: Get("flac", KindAudio),
+		Image: Get("jpg_1920", KindImage),
+	}
 	from := r
 	from.From = []string{"mpeg4", "WMV", ".heic"}
 
-	for _, c := range []struct {
+	items := []struct {
 		rules Rules
 		path  string
 		info  Info
@@ -37,7 +41,9 @@ func TestNeeded(t *testing.T) {
 		{from, "a.heic", Info{Codec: "heic"}, true},
 		{from, "a.png", Info{Codec: "png"}, false},
 		{Rules{}, "a.mkv", Info{Codec: "h264"}, false},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if got := c.rules.Needed(c.path, c.info) != nil; got != c.want {
 			t.Errorf("%s %+v from %v: %v, want %v", c.path, c.info, c.rules.From, got, c.want)
 		}
@@ -62,7 +68,7 @@ func TestFinish(t *testing.T) {
 	write("a.mkv", "other")
 	orig := write("a.avi", "avi")
 
-	out, err := Finish(orig, write("a.converting.mkv", "new"), ".mkv", keep)
+	out, err := Finish(orig, write("a.converting.mkv", "new"), ".mkv", keep, false)
 	if err != nil || out != filepath.Join(dir, "a (2).mkv") {
 		t.Fatalf("finish: %s %v", out, err)
 	}
@@ -74,7 +80,7 @@ func TestFinish(t *testing.T) {
 	// .mkv to .mkv: replaced, the original removed.
 	orig = write("b.mkv", "old")
 
-	out, err = Finish(orig, write("b.converting.mkv", "new"), ".mkv", "")
+	out, err = Finish(orig, write("b.converting.mkv", "new"), ".mkv", "", false)
 	if b, _ := os.ReadFile(out); err != nil || string(b) != "new" || out != orig {
 		t.Errorf("replace: %s %q %v", out, b, err)
 	}
@@ -83,13 +89,24 @@ func TestFinish(t *testing.T) {
 	write("c.jpg", "same")
 	orig = write("c.png", "png")
 
-	out, err = Finish(orig, write("c.converting.jpg", "same"), ".jpg", "")
+	out, err = Finish(orig, write("c.converting.jpg", "same"), ".jpg", "", false)
 	if err != nil || out != filepath.Join(dir, "c.jpg") {
 		t.Errorf("same: %s %v", out, err)
 	}
 
 	if _, err := os.Stat(filepath.Join(dir, "c (2).jpg")); err == nil {
 		t.Error("duplicate kept")
+	}
+	// Keep: .mkv to .mkv beside the original, which stays.
+	orig = write("d.mkv", "old")
+
+	out, err = Finish(orig, write("d.converting.mkv", "new"), ".mkv", keep, true)
+	if b, _ := os.ReadFile(out); err != nil || string(b) != "new" || out != filepath.Join(dir, "d (2).mkv") {
+		t.Errorf("keep: %s %q %v", out, b, err)
+	}
+
+	if b, _ := os.ReadFile(orig); string(b) != "old" {
+		t.Errorf("keep: original %q", b)
 	}
 }
 
@@ -102,15 +119,39 @@ func TestFolder(t *testing.T) {
 
 	dir := t.TempDir()
 	gen := func(name string, args ...string) {
-		args = append(append([]string{"-hide_banner", "-loglevel", "error", "-y"}, args...), filepath.Join(dir, name))
+		args = append(
+			append([]string{"-hide_banner", "-loglevel", "error", "-y"}, args...),
+			filepath.Join(dir, name),
+		)
 		if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
 			t.Fatalf("%s: %v %s", name, err, out)
 		}
 	}
 
-	gen("movie.avi", "-f", "lavfi", "-i", "testsrc=size=1280x960:rate=10:duration=1", "-f", "lavfi", "-i", "sine=duration=1",
-		"-c:v", "mpeg4", "-c:a", "mp3")
-	gen("clip.mkv", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=1", "-c:v", "libx264")
+	gen(
+		"movie.avi",
+		"-f",
+		"lavfi",
+		"-i",
+		"testsrc=size=1280x960:rate=10:duration=1",
+		"-f",
+		"lavfi",
+		"-i",
+		"sine=duration=1",
+		"-c:v",
+		"mpeg4",
+		"-c:a",
+		"mp3",
+	)
+	gen(
+		"clip.mkv",
+		"-f",
+		"lavfi",
+		"-i",
+		"testsrc=size=320x240:rate=10:duration=1",
+		"-c:v",
+		"libx264",
+	)
 	gen("song.wav", "-f", "lavfi", "-i", "sine=duration=1")
 
 	before, _ := os.Stat(filepath.Join(dir, "clip.mkv"))
@@ -120,21 +161,34 @@ func TestFolder(t *testing.T) {
 
 	ctx := context.Background()
 
-	if info, err := Probe(ctx, filepath.Join(dir, "movie.mkv")); err != nil || info.Codec != "h264" || info.Height != 720 {
+	if info, err := Probe(
+		ctx,
+		filepath.Join(dir, "movie.mkv"),
+	); err != nil || info.Codec != "h264" ||
+		info.Height != 720 {
 		t.Errorf("movie: %+v %v", info, err)
 	}
 
-	if info, err := Probe(ctx, filepath.Join(dir, "song.flac")); err != nil || info.Codec != "flac" {
+	if info, err := Probe(
+		ctx,
+		filepath.Join(dir, "song.flac"),
+	); err != nil ||
+		info.Codec != "flac" {
 		t.Errorf("song: %+v %v", info, err)
 	}
 
-	for _, gone := range []string{"movie.avi", "song.wav"} {
+	gones := []string{"movie.avi", "song.wav"}
+	for goneIndex := range gones {
+		gone := gones[goneIndex]
 		if _, err := os.Stat(filepath.Join(dir, gone)); err == nil {
 			t.Errorf("%s still there", gone)
 		}
 	}
 
-	if after, err := os.Stat(filepath.Join(dir, "clip.mkv")); err != nil || !after.ModTime().Equal(before.ModTime()) {
+	if after, err := os.Stat(
+		filepath.Join(dir, "clip.mkv"),
+	); err != nil ||
+		!after.ModTime().Equal(before.ModTime()) {
 		t.Error("h264 clip converted")
 	}
 }

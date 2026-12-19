@@ -4,6 +4,7 @@
 package comics
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -45,8 +46,8 @@ var (
 	// An issue number: negative ("-1"), with decimals ("12.5"), a half
 	// ("½", "1/2"), or a letter suffix ("001.MU", "1AU", "001.NOW", "5A").
 	issueNum = `(-?\d{1,4}(?:\.\d+)?(?:\.?[A-Za-z]{1,4})?|\d*\s?½|1/2)`
-	hashRe   = regexp.MustCompile(`#\s*` + issueNum)
-	numberRe = regexp.MustCompile(`(?:^|[\s_\-])` + issueNum + `(?:$|[\s_\-])`)
+	hashRe   = regexp.MustCompile(logger.JoinStrings(`#\s*`, issueNum))
+	numberRe = regexp.MustCompile(logger.JoinStrings(`(?:^|[\s_\-])`, issueNum, `(?:$|[\s_\-])`))
 	spaceRe  = regexp.MustCompile(`[\s_]+`)
 	// sceneDotRe are the dots of "Batman.001.2016": not between digits (a
 	// decimal) unless a year follows.
@@ -118,14 +119,14 @@ func NormNumber(s string) string {
 
 	out := whole
 	if frac != "" {
-		out += "." + frac
+		out = logger.JoinStrings(out, ".", frac)
 	}
 
 	if neg && out != "0" {
-		out = "-" + out
+		out = logger.JoinStrings("-", out)
 	}
 
-	return out + suffix
+	return logger.JoinStrings(out, suffix)
 }
 
 // ParseName reads a file name (with or without extension) or folder name:
@@ -159,15 +160,17 @@ func ParseName(name string) Name {
 			n.Year, _ = strconv.Atoi(clean[loc[2]:loc[3]])
 		}
 
-		clean = clean[:loc[0]] + " " + clean[loc[1]:]
+		clean = logger.JoinStrings(clean[:loc[0]], " ", clean[loc[1]:])
 	}
 
 	cut := len(clean)
 
-	for _, p := range []struct {
+	items := []struct {
 		re   *regexp.Regexp
 		unit string
-	}{{volumeRe, "volume"}, {chapterRe, "chapter"}, {hashRe, "issue"}, {numberRe, "issue"}} {
+	}{{volumeRe, "volume"}, {chapterRe, "chapter"}, {hashRe, "issue"}, {numberRe, "issue"}}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		loc := p.re.FindStringSubmatchIndex(clean)
 		if p.re == numberRe {
 			// A plain number: the last one ("2000 AD 2150"); a year after
@@ -218,9 +221,9 @@ func allNumbers(s string) [][]int {
 			break
 		}
 
-		for i := range loc {
-			if loc[i] >= 0 {
-				loc[i] += pos
+		for locIndex := range loc {
+			if loc[locIndex] >= 0 {
+				loc[locIndex] += pos
 			}
 		}
 
@@ -274,12 +277,12 @@ func ComicTitle(series, number, unit string) string {
 	case number == "":
 		return series
 	case unit == "volume":
-		return series + " Vol. " + number
+		return logger.JoinStrings(series, " Vol. ", number)
 	case unit == "chapter":
-		return series + " Ch. " + number
+		return logger.JoinStrings(series, " Ch. ", number)
 	}
 
-	return series + " #" + number
+	return logger.JoinStrings(series, " #", number)
 }
 
 // ParseNumbers reads numbers like "1-12, 15, 20.5" (at most 1000).

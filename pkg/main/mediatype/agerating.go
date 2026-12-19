@@ -43,7 +43,9 @@ func CertificationAge(country, rating string) int {
 		return a
 	}
 
-	for _, u := range unrated {
+	items := unrated
+	for itemIndex := range items {
+		u := items[itemIndex]
 		if r == u {
 			return -1
 		}
@@ -66,8 +68,10 @@ func PickCertification(
 	certs []apiexternal_v2.Certification,
 	countries ...string,
 ) (string, string, int) {
-	for _, country := range countries {
-		for _, c := range certs {
+	for countryIndex := range countries {
+		country := countries[countryIndex]
+		for certIndex := range certs {
+			c := certs[certIndex]
 			if !strings.EqualFold(c.Country, country) {
 				continue
 			}

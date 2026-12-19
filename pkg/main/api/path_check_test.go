@@ -21,7 +21,9 @@ func TestPathBrowse(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	dir := t.TempDir()
-	for _, d := range []string{"beta", "Alpha", "gamma/deep"} {
+	items := []string{"beta", "Alpha", "gamma/deep"}
+	for itemIndex := range items {
+		d := items[itemIndex]
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 			t.Fatal(err)
 		}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
 	"github.com/gin-gonic/gin"
 )
@@ -48,7 +49,7 @@ func accessOf(c *gin.Context) *userAccess {
 		if s, ok := v.(*Session); ok {
 			acc = s.access()
 			if !acc.Admin() && acc.Name != "" {
-				acc.Shares = sharesOfAccount(acc.Name)
+				acc.Shares = sharesOfAccount(&acc.Name)
 				acc.setAgeLimit()
 			}
 		}
@@ -103,14 +104,16 @@ func (a *userAccess) Lists() []string {
 
 	var out []string
 
-	for _, g := range a.Groups {
+	items := a.Groups
+	for itemIndex := range items {
+		g := items[itemIndex]
 		cfgp := config.GetSettingsMedia(g)
 		if cfgp == nil {
 			continue
 		}
 
-		for i := range cfgp.Lists {
-			out = append(out, cfgp.Lists[i].Name)
+		for listIndex := range cfgp.Lists {
+			out = append(out, cfgp.Lists[listIndex].Name)
 		}
 	}
 
@@ -135,7 +138,7 @@ func (k *libKind) entryTable() string {
 // dbColumn is the list entry column referencing the metadata row
 // (dbmovie_id, ...).
 func (k *libKind) dbColumn() string {
-	return strings.TrimSuffix(k.DbTable, "s") + "_id"
+	return logger.JoinStrings(strings.TrimSuffix(k.DbTable, "s"), "_id")
 }
 
 // allowsEntry reports whether the list entry (movies.id, series.id, ...)
@@ -148,7 +151,7 @@ func (a *userAccess) allowsEntry(k *libKind, id any) bool {
 	cond, args := a.entryCond(k, "e")
 
 	return database.Getdatarow[bool](false,
-		"SELECT EXISTS(SELECT 1 FROM "+k.entryTable()+" e WHERE e.id = ? AND "+cond+")",
+		logger.JoinStrings("SELECT EXISTS(SELECT 1 FROM ", k.entryTable(), " e WHERE e.id = ? AND ", cond, ")"),
 		append([]any{id}, args...)...)
 }
 
@@ -163,7 +166,15 @@ func (a *userAccess) allowsDB(k *libKind, dbID any) bool {
 
 	return database.Getdatarow[bool](
 		false,
-		"SELECT EXISTS(SELECT 1 FROM "+k.entryTable()+" e WHERE e."+k.dbColumn()+" = ? AND "+cond+")",
+		logger.JoinStrings(
+			"SELECT EXISTS(SELECT 1 FROM ",
+			k.entryTable(),
+			" e WHERE e.",
+			k.dbColumn(),
+			" = ? AND ",
+			cond,
+			")",
+		),
 		append([]any{dbID}, args...)...)
 }
 
@@ -178,8 +189,17 @@ func (a *userAccess) allowsFile(k *libKind, fileID any) bool {
 
 	return database.Getdatarow[bool](
 		false,
-		"SELECT EXISTS(SELECT 1 FROM "+k.Files+" f INNER JOIN "+k.entryTable()+" e ON e.id = f."+k.FilesFK+
-			" WHERE f.id = ? AND "+cond+")",
+		logger.JoinStrings(
+			"SELECT EXISTS(SELECT 1 FROM ",
+			k.Files,
+			" f INNER JOIN ",
+			k.entryTable(),
+			" e ON e.id = f.",
+			k.FilesFK,
+			" WHERE f.id = ? AND ",
+			cond,
+			")",
+		),
 		append([]any{fileID}, args...)...)
 }
 
@@ -194,7 +214,11 @@ func (a *userAccess) allowsEpisode(episodeID any) bool {
 
 	return database.Getdatarow[bool](
 		false,
-		"SELECT EXISTS(SELECT 1 FROM serie_episodes se INNER JOIN series e ON e.id = se.serie_id WHERE se.id = ? AND "+cond+")",
+		logger.JoinStrings(
+			"SELECT EXISTS(SELECT 1 FROM serie_episodes se INNER JOIN series e ON e.id = se.serie_id WHERE se.id = ? AND ",
+			cond,
+			")",
+		),
 		append([]any{episodeID}, args...)...)
 }
 
@@ -235,6 +259,8 @@ var userPaths = []string{
 	"/calendar/day-events",
 	"/calendar/ical",
 	"/help",
+	"/help/wiki",
+	"/help/wiki/", // the handler limits other accounts to the user guide
 }
 
 // requestPaths are the "Add media" page and its search and add calls.
@@ -280,7 +306,7 @@ func (a *userAccess) allowsRequestTarget(c *gin.Context) bool {
 		}
 
 		// Only the group's default list, the one Add Media offers them.
-		cfgp, listid := findCfgpAndListID(name, kind+"_", mediaEntriesForKind(kind))
+		cfgp, listid := findCfgpAndListID(name, logger.JoinStrings(kind, "_"), mediaEntriesForKind(kind))
 		if cfgp == nil || listid < 0 || !a.wholeGroup(cfgp.NamePrefix) ||
 			!strings.EqualFold(cfgp.Lists[listid].Name, defaultRequestList(cfgp)) {
 			return false
@@ -312,6 +338,9 @@ func (a *userAccess) allowsPath(method, path string) bool {
 		return a.CanRequest()
 	case method == http.MethodPost && path == "/library/comic/progress":
 		return true // the handler checks the file
+	case method == http.MethodPost && (path == "/library/play/fx" ||
+		(strings.HasPrefix(path, "/photos/fx/") && !strings.HasSuffix(path, "/save"))):
+		return true // the account's own filter settings; the handlers check the file
 	case method == http.MethodPost && (path == "/library/play/progress" || path == "/library/watched" ||
 		path == "/library/watched-entry" || path == "/library/read/progress" ||
 		path == "/library/continue-drop" || path == "/library/rate" ||
@@ -378,8 +407,8 @@ func (a *userAccess) calendarEvents(events []calendarEvent) []calendarEvent {
 	today := calendarToday()
 	out := events[:0]
 
-	for i := range events {
-		e := events[i]
+	for eventIndex := range events {
+		e := events[eventIndex]
 		if !slices.ContainsFunc(e.Entries, func(en calendarEntry) bool { return !allowed(en) }) {
 			out = append(out, e)
 			continue
@@ -415,7 +444,7 @@ func playFileFor(c *gin.Context) (string, playKind, bool) {
 
 	// A video of a picture folder: the account's picture groups decide.
 	if kind == "picture" {
-		p, perr := database.GetPicture(uint(n))
+		p, perr := database.GetPicture(new(uint(n)))
 		if err != nil || perr != nil || p == nil || p.ID == 0 || !photos.IsVideo(p.Location) ||
 			!accessOf(c).allowsPicture(p) {
 			return "", playKind{}, false
@@ -461,7 +490,9 @@ func (a *userAccess) allowsProxyPath(path string) bool {
 		return false
 	}
 
-	for _, s := range userProxySearches {
+	items := userProxySearches
+	for itemIndex := range items {
+		s := items[itemIndex]
 		m := s.re.FindStringSubmatch(path)
 		if m == nil {
 			continue
@@ -532,7 +563,11 @@ func groupNameDisables(group, what string) bool {
 // groupDisables reports whether the media group of a list entry switches
 // what off; the group is the one with the entry's list.
 func groupDisables(k *libKind, id any, what string) bool {
-	list := database.Getdatarow[string](false, "SELECT listname FROM "+k.entryTable()+" WHERE id = ?", id)
+	list := database.Getdatarow[string](
+		false,
+		logger.JoinStrings("SELECT listname FROM ", k.entryTable(), " WHERE id = ?"),
+		id,
+	)
 	off := false
 
 	config.RangeSettingsMedia(func(name string, media *config.MediaTypeConfig) error {
@@ -540,8 +575,8 @@ func groupDisables(k *libKind, id any, what string) bool {
 			return nil
 		}
 
-		for i := range media.Lists {
-			if strings.EqualFold(media.Lists[i].Name, list) && mediaDisables(media, what) {
+		for listIndex := range media.Lists {
+			if strings.EqualFold(media.Lists[listIndex].Name, list) && mediaDisables(media, what) {
 				off = true
 			}
 		}
@@ -560,12 +595,16 @@ func fileDisables(playKind string, fileID uint64, what string) bool {
 		return false
 	}
 
-	return fileEntryDisables(k, fileID, what)
+	return fileEntryDisables(k, new(fileID), what)
 }
 
 // fileEntryDisables is groupDisables for the entry a file of kind k belongs to.
-func fileEntryDisables(k *libKind, fileID uint64, what string) bool {
-	entry := database.Getdatarow[uint64](false, "SELECT "+k.FilesFK+" FROM "+k.Files+" WHERE id = ?", &fileID)
+func fileEntryDisables(k *libKind, fileID *uint64, what string) bool {
+	entry := database.Getdatarow[uint64](
+		false,
+		logger.JoinStrings("SELECT ", k.FilesFK, " FROM ", k.Files, " WHERE id = ?"),
+		fileID,
+	)
 
 	return entry != 0 && groupDisables(k, &entry, what)
 }

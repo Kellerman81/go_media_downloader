@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"io"
 	"net/http"
 	"regexp"
@@ -41,6 +42,7 @@ func RSS(ctx context.Context, feedURL string, m RSSMapping) ([]Item, error) {
 
 	if m.TitleRegex != "" {
 		var err error
+
 		if titleRe, err = regexp.Compile(m.TitleRegex); err != nil {
 			return nil, fmt.Errorf("rss: rss_title_regex: %w", err)
 		}
@@ -51,18 +53,21 @@ func RSS(ctx context.Context, feedURL string, m RSSMapping) ([]Item, error) {
 	err := client("rss").MakeRequestWithHeaders(ctx, http.MethodGet, feedURL, nil, nil,
 		func(resp *http.Response) error {
 			var err error
+
 			items, err = rssItems(resp.Body)
 
 			return err
 		},
-		map[string]string{"Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"})
+		map[string]string{
+			"Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
+		})
 	if err != nil {
 		return nil, err
 	}
 
 	out := make([]Item, 0, len(items))
-	for _, fields := range items {
-		out = append(out, rssItem(fields, m, titleRe))
+	for fieldsIndex := range items {
+		out = append(out, rssItem(items[fieldsIndex], m, titleRe))
 	}
 
 	return out, nil
@@ -148,6 +153,7 @@ func rssField(fields map[string]string, names, def string) string {
 // text, the first one counts) and its attributes as "name@attr".
 func rssItems(r io.Reader) ([]map[string]string, error) {
 	dec := xml.NewDecoder(r)
+
 	dec.Strict = false
 	dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil }
 
@@ -190,15 +196,18 @@ func rssItems(r io.Reader) ([]map[string]string, error) {
 
 			stack = append(stack, &open{name: name})
 
-			for _, a := range t.Attr {
-				key := name + "@" + strings.ToLower(a.Name.Local)
+			values := t.Attr
+			for valueIndex := range values {
+				a := values[valueIndex]
+				key := logger.JoinStrings(name, "@", strings.ToLower(a.Name.Local))
 				if _, ok := cur[key]; !ok {
 					cur[key] = a.Value
 				}
 			}
 
 		case xml.CharData:
-			for _, o := range stack {
+			for stackIndex := range stack {
+				o := stack[stackIndex]
 				o.text.Write(t)
 			}
 
@@ -215,6 +224,7 @@ func rssItems(r io.Reader) ([]map[string]string, error) {
 			}
 
 			o := stack[len(stack)-1]
+
 			stack = stack[:len(stack)-1]
 
 			if v := strings.TrimSpace(o.text.String()); v != "" {

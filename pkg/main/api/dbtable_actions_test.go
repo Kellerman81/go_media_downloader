@@ -11,7 +11,8 @@ import (
 // navigate button must point at an admin database page.
 func TestTableActionsReachable(t *testing.T) {
 	for table, actions := range tableActions {
-		for _, a := range actions {
+		for actionIndex := range actions {
+			a := actions[actionIndex]
 			url := strings.NewReplacer("{id}", "42", "{listname}", "My%20List").Replace(a.URL)
 			path, _, _ := strings.Cut(url, "?")
 

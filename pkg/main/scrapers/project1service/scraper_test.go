@@ -144,8 +144,10 @@ func TestProject1ServiceIntegration(t *testing.T) {
 		// Check for actors
 		if len(firstRelease.Actors) > 0 {
 			actorNames := make([]string, len(firstRelease.Actors))
-			for i, actor := range firstRelease.Actors {
-				actorNames[i] = actor.Name
+			for actorIndex := range firstRelease.Actors {
+				actor := &firstRelease.Actors[actorIndex]
+
+				actorNames[actorIndex] = actor.Name
 			}
 			t.Logf("Actors: %v", actorNames)
 		}
@@ -184,7 +186,8 @@ func TestProject1ServiceIntegration(t *testing.T) {
 			{"Multiple---Dashes", "Multiple-Dashes"},
 		}
 
-		for _, tt := range tests {
+		for testIndex := range tests {
+			tt := tests[testIndex]
 			result := cleanTitle(tt.input)
 			if result != tt.expected {
 				t.Errorf("cleanTitle(%q) = %q, expected %q", tt.input, result, tt.expected)
@@ -214,9 +217,11 @@ func TestProject1ServiceIntegration(t *testing.T) {
 
 		// Validate each release can be processed
 		validCount := 0
-		for i, release := range releases {
+		for releaseIndex := range releases {
+			release := &releases[releaseIndex]
+
 			if release.DateReleased.IsZero() {
-				t.Logf("Release %d (%s) has invalid date", i, release.Title)
+				t.Logf("Release %d (%s) has invalid date", releaseIndex, release.Title)
 				continue
 			}
 
@@ -227,7 +232,7 @@ func TestProject1ServiceIntegration(t *testing.T) {
 			if len(identifier) < 8 {
 				t.Errorf(
 					"Release %d (%s) generates invalid identifier: %s",
-					i,
+					releaseIndex,
 					release.Title,
 					identifier,
 				)
@@ -251,8 +256,8 @@ func contains(s, substr string) bool {
 }
 
 func containsRune(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
+	for substrIndex := 0; substrIndex <= len(s)-len(substr); substrIndex++ {
+		if s[substrIndex:substrIndex+len(substr)] == substr {
 			return true
 		}
 	}
@@ -270,7 +275,8 @@ func TestBuildProject1ItemURL(t *testing.T) {
 		{"https://www.lesbea.com/", "https://www.lesbea.com/42/A-Title"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := buildProject1ItemURL(tt.startURL, 42, "A Title"); got != tt.want {
 			t.Errorf("buildProject1ItemURL(%q) = %q, want %q", tt.startURL, got, tt.want)
 		}
@@ -322,11 +328,13 @@ func plotTestDB(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbseries (id, seriename) values (1, 'site')",
 		"insert into dbserie_episodes (dbserie_id, identifier, title, overview, scraper_id) values " +
 			"(1, 'a', 'A', '', '101'), (1, 'b', 'B', 'kept', '102'), (1, 'c', 'C', '', '103'), (1, 'd', 'D', '', 'x')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -334,7 +342,7 @@ func plotTestDB(t *testing.T) {
 }
 
 func overviews() string {
-	return strings.Join(database.GetrowsN[string](false, 4,
+	return logger.JoinStringsSep(database.GetrowsN[string](false, 4,
 		"select title || '=' || overview from dbserie_episodes order by title"), ",")
 }
 
@@ -359,10 +367,10 @@ func TestBackfillPlots(t *testing.T) {
 	if want := []string{
 		releaseURL("103"),
 		releaseURL("101"),
-	}; strings.Join(
+	}; logger.JoinStringsSep(
 		ft.urls,
 		" ",
-	) != strings.Join(
+	) != logger.JoinStringsSep(
 		want,
 		" ",
 	) {

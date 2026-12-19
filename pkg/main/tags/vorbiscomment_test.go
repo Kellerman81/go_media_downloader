@@ -12,9 +12,9 @@ func TestParseVorbisCommentListMalformed(t *testing.T) {
 		{0, 0, 0, 0, 1, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF}, // comment length past end
 	}
 
-	for i, b := range bad {
-		if _, _, _, ok := parseVorbisCommentList(b); ok {
-			t.Errorf("case %d: expected !ok", i)
+	for badIndex := range bad {
+		if _, _, _, ok := parseVorbisCommentList(bad[badIndex]); ok {
+			t.Errorf("case %d: expected !ok", badIndex)
 		}
 	}
 }
@@ -30,15 +30,19 @@ func TestApplyVorbisCommentTotals(t *testing.T) {
 		{[][2]string{{"TRACKNUMBER", " 7 "}, {"TRACKC", "9"}, {"DISCC", "3"}}, 7, 9, 0, 3},
 	}
 
-	for i, c := range cases {
+	for testCaseIndex := range cases {
+		c := &cases[testCaseIndex]
+
 		var tags AudioTags
-		for _, kv := range c.comments {
+		for kvIndex := range c.comments {
+			kv := &c.comments[kvIndex]
+
 			applyVorbisComment(kv[0], kv[1], &tags)
 		}
 
 		if tags.TrackNumber != c.track || tags.TotalTracks != c.tTot ||
 			tags.DiscNumber != c.disc || tags.TotalDiscs != c.dT {
-			t.Errorf("case %d: got %d/%d %d/%d", i, tags.TrackNumber, tags.TotalTracks,
+			t.Errorf("case %d: got %d/%d %d/%d", testCaseIndex, tags.TrackNumber, tags.TotalTracks,
 				tags.DiscNumber, tags.TotalDiscs)
 		}
 	}

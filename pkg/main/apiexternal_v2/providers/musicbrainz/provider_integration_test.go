@@ -11,6 +11,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/musicbrainz"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // newTestProvider creates a MusicBrainz provider suitable for live API tests.
@@ -82,10 +83,10 @@ func buildQueryWithArtistPerWord(album, artist string) string {
 		return `release:` + album + ` AND artist:` + luceneEscape(words[0])
 	}
 	parts := make([]string, len(words))
-	for i, w := range words {
-		parts[i] = `artist:` + luceneEscape(w)
+	for wordIndex, w := range words {
+		parts[wordIndex] = `artist:` + luceneEscape(w)
 	}
-	return `release:` + album + ` AND ` + strings.Join(parts, ` AND `)
+	return `release:` + album + ` AND ` + logger.JoinStringsSep(parts, ` AND `)
 }
 
 // TestMusicBrainzSearchQueryComparison compares title-only vs title+artist queries
@@ -135,7 +136,8 @@ func TestMusicBrainzSearchQueryComparison(t *testing.T) {
 		},
 	}
 
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		t.Run(tc.name, func(t *testing.T) {
 			queryOld := buildQueryTitleOnly(tc.album)
 			queryNew := buildQueryWithArtist(tc.album, tc.artist)
@@ -152,8 +154,11 @@ func TestMusicBrainzSearchQueryComparison(t *testing.T) {
 			t.Logf("Title-only: total=%d returned=%d", oldCount, len(oldResults))
 
 			oldArtistHits := 0
-			for _, r := range oldResults {
-				for _, a := range r.Artists {
+			for oldResultIndex := range oldResults {
+				r := oldResults[oldResultIndex]
+				items := r.Artists
+				for itemIndex := range items {
+					a := items[itemIndex]
 					if strings.EqualFold(a.Name, tc.artist) {
 						oldArtistHits++
 						break
@@ -169,7 +174,8 @@ func TestMusicBrainzSearchQueryComparison(t *testing.T) {
 
 			if tc.wantAnyMBID != "" {
 				found := false
-				for _, r := range oldResults {
+				for oldResultIndex2 := range oldResults {
+					r := oldResults[oldResultIndex2]
 					if r.ID == tc.wantAnyMBID || r.MusicBrainzID == tc.wantAnyMBID {
 						found = true
 					}
@@ -186,8 +192,11 @@ func TestMusicBrainzSearchQueryComparison(t *testing.T) {
 			t.Logf("Title+artist: total=%d returned=%d", newCount, len(newResults))
 
 			newArtistHits := 0
-			for _, r := range newResults {
-				for _, a := range r.Artists {
+			for newResultIndex := range newResults {
+				r := newResults[newResultIndex]
+				values := r.Artists
+				for valueIndex := range values {
+					a := values[valueIndex]
 					if strings.EqualFold(a.Name, tc.artist) {
 						newArtistHits++
 						break
@@ -203,7 +212,8 @@ func TestMusicBrainzSearchQueryComparison(t *testing.T) {
 
 			if tc.wantAnyMBID != "" {
 				found := false
-				for _, r := range newResults {
+				for newResultIndex2 := range newResults {
+					r := newResults[newResultIndex2]
 					if r.ID == tc.wantAnyMBID || r.MusicBrainzID == tc.wantAnyMBID {
 						found = true
 					}
@@ -230,36 +240,36 @@ func TestMusicBrainzSearchQueryComparison(t *testing.T) {
 
 			// Print top-5 results from each for visual inspection
 			t.Log("--- Top 5 title-only results ---")
-			for i, r := range oldResults {
-				if i >= 5 {
+			for oldResultIndex3, r := range oldResults {
+				if oldResultIndex3 >= 5 {
 					break
 				}
 				artistNames := make([]string, len(r.Artists))
-				for j, a := range r.Artists {
-					artistNames[j] = a.Name
+				for artistIndex, a := range r.Artists {
+					artistNames[artistIndex] = a.Name
 				}
 				t.Logf(
 					"  [%d] %s - %s (tracks=%d, id=%s)",
-					i+1,
-					strings.Join(artistNames, ", "),
+					oldResultIndex3+1,
+					logger.JoinStringsSep(artistNames, ", "),
 					r.Title,
 					r.TrackCount,
 					r.ID,
 				)
 			}
 			t.Log("--- Top 5 title+artist results ---")
-			for i, r := range newResults {
-				if i >= 5 {
+			for newResultIndex3, r := range newResults {
+				if newResultIndex3 >= 5 {
 					break
 				}
 				artistNames := make([]string, len(r.Artists))
-				for j, a := range r.Artists {
-					artistNames[j] = a.Name
+				for artistIndex2, a := range r.Artists {
+					artistNames[artistIndex2] = a.Name
 				}
 				t.Logf(
 					"  [%d] %s - %s (tracks=%d, id=%s)",
-					i+1,
-					strings.Join(artistNames, ", "),
+					newResultIndex3+1,
+					logger.JoinStringsSep(artistNames, ", "),
 					r.Title,
 					r.TrackCount,
 					r.ID,
@@ -315,9 +325,11 @@ func TestMusicBrainzArtistQueryVariants(t *testing.T) {
 		},
 	}
 
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		t.Run(tc.artist+" - "+tc.album, func(t *testing.T) {
-			for _, v := range variants {
+			for variantIndex := range variants {
+				v := variants[variantIndex]
 				time.Sleep(1500 * time.Millisecond)
 				q := v.query(tc.album, tc.artist)
 				results, total, err := p.SearchReleases(ctx, q, 50, 0)
@@ -328,8 +340,11 @@ func TestMusicBrainzArtistQueryVariants(t *testing.T) {
 
 				artistHits := 0
 				wantFound := false
-				for _, r := range results {
-					for _, a := range r.Artists {
+				for resultIndex := range results {
+					r := results[resultIndex]
+					items := r.Artists
+					for itemIndex := range items {
+						a := items[itemIndex]
 						if strings.EqualFold(a.Name, tc.artist) {
 							artistHits++
 							break

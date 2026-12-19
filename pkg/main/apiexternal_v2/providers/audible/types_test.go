@@ -2,7 +2,7 @@ package audible
 
 import (
 	"encoding/json"
-	"strings"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"testing"
 	"time"
 )
@@ -39,7 +39,7 @@ func TestAudibleRatingAndCategoriesDecode(t *testing.T) {
 		t.Errorf("rating = %v / %d", d.Rating, d.RatingsCount)
 	}
 
-	if strings.Join(d.Genres, "|") != "Fiction|Thriller|Suspense" {
+	if logger.JoinStringsSep(d.Genres, "|") != "Fiction|Thriller|Suspense" {
 		t.Errorf("genres = %q", d.Genres)
 	}
 }

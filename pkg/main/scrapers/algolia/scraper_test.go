@@ -127,7 +127,8 @@ func TestAlgoliaIntegration(t *testing.T) {
 			},
 		}
 
-		for _, tc := range testCases {
+		for testCaseIndex := range testCases {
+			tc := testCases[testCaseIndex]
 			t.Run(tc.name, func(t *testing.T) {
 				// Create a copy of config for this test
 				testScraper := &Scraper{
@@ -219,8 +220,10 @@ func TestAlgoliaIntegration(t *testing.T) {
 		// Check for actors
 		if len(firstHit.Actors) > 0 {
 			actorNames := make([]string, len(firstHit.Actors))
-			for i, actor := range firstHit.Actors {
-				actorNames[i] = actor.Name
+			for actorIndex := range firstHit.Actors {
+				actor := &firstHit.Actors[actorIndex]
+
+				actorNames[actorIndex] = actor.Name
 			}
 			t.Logf("Actors: %v", actorNames)
 		}
@@ -304,16 +307,18 @@ func TestAlgoliaIntegration(t *testing.T) {
 		invalidDates := 0
 		emptyClipIDs := 0
 
-		for i, hit := range hits {
+		for hitIndex2 := range hits {
+			hit := &hits[hitIndex2]
+
 			if hit.ClipID == 0 {
 				emptyClipIDs++
-				t.Logf("Hit %d (%s) has zero ClipID", i, hit.Title)
+				t.Logf("Hit %d (%s) has zero ClipID", hitIndex2, hit.Title)
 				continue
 			}
 
 			if hit.ReleaseDate == "" {
 				invalidDates++
-				t.Logf("Hit %d (%s) has empty release date", i, hit.Title)
+				t.Logf("Hit %d (%s) has empty release date", hitIndex2, hit.Title)
 				continue
 			}
 
@@ -321,7 +326,7 @@ func TestAlgoliaIntegration(t *testing.T) {
 			_, err := time.Parse("2006-01-02", hit.ReleaseDate)
 			if err != nil {
 				invalidDates++
-				t.Logf("Hit %d (%s) has invalid date format: %s", i, hit.Title, hit.ReleaseDate)
+				t.Logf("Hit %d (%s) has invalid date format: %s", hitIndex2, hit.Title, hit.ReleaseDate)
 				continue
 			}
 
@@ -329,7 +334,7 @@ func TestAlgoliaIntegration(t *testing.T) {
 			identifier := hit.ReleaseDate[2:]
 
 			if len(identifier) < 8 {
-				t.Errorf("Hit %d (%s) generates invalid identifier: %s", i, hit.Title, identifier)
+				t.Errorf("Hit %d (%s) generates invalid identifier: %s", hitIndex2, hit.Title, identifier)
 				continue
 			}
 
@@ -351,7 +356,8 @@ func TestAlgoliaIntegration(t *testing.T) {
 		// Check filter effectiveness
 		if cfg.SiteFilterName != "" {
 			matchingFilter := 0
-			for _, hit := range hits {
+			for hitIndex := range hits {
+				hit := hits[hitIndex]
 				if hit.Sitename == cfg.SiteFilterName {
 					matchingFilter++
 				}
@@ -400,7 +406,8 @@ func TestAlgoliaIntegration(t *testing.T) {
 			},
 		}
 
-		for _, tc := range testCases {
+		for testCaseIndex2 := range testCases {
+			tc := testCases[testCaseIndex2]
 			t.Run(tc.name, func(t *testing.T) {
 				// Use the same regex patterns from the scraper
 				re1 := `"applicationID":"([a-zA-Z0-9]{1,})","apiKey":"([a-zA-Z0-9=,\.]{1,})"`
@@ -482,7 +489,8 @@ func TestAlgoliaFilters(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			scraper := &Scraper{
 				config: tt.config,
@@ -509,7 +517,8 @@ func TestBuildFacetFilterNetworkSite(t *testing.T) {
 		{",Site", ""},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		s := &Scraper{config: &Config{NetworkSiteFilterName: tt.value}}
 
 		got, err := url.QueryUnescape(s.buildFacetFilter())
@@ -592,11 +601,13 @@ func plotTestDB(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbseries (id, seriename) values (1, 'site')",
 		"insert into dbserie_episodes (dbserie_id, identifier, title, overview, scraper_id) values " +
 			"(1, 'a', 'A', '', '101'), (1, 'b', 'B', 'kept', '102'), (1, 'c', 'C', '', '103'), (1, 'd', 'D', '', 'x')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -604,7 +615,7 @@ func plotTestDB(t *testing.T) {
 }
 
 func overviews() string {
-	return strings.Join(database.GetrowsN[string](false, 4,
+	return logger.JoinStringsSep(database.GetrowsN[string](false, 4,
 		"select title || '=' || overview from dbserie_episodes order by title"), ",")
 }
 

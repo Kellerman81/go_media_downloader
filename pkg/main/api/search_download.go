@@ -45,28 +45,28 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 			media.Comics,
 		),
 	)
-	for i := range media.Movies {
-		mediaConfigs = append(mediaConfigs, media.Movies[i].NamePrefix)
+	for movyIndex := range media.Movies {
+		mediaConfigs = append(mediaConfigs, media.Movies[movyIndex].NamePrefix)
 	}
 
-	for i := range media.Series {
-		mediaConfigs = append(mediaConfigs, media.Series[i].NamePrefix)
+	for seriesIndex := range media.Series {
+		mediaConfigs = append(mediaConfigs, media.Series[seriesIndex].NamePrefix)
 	}
 
-	for i := range media.Music {
-		mediaConfigs = append(mediaConfigs, media.Music[i].NamePrefix)
+	for musicIndex := range media.Music {
+		mediaConfigs = append(mediaConfigs, media.Music[musicIndex].NamePrefix)
 	}
 
-	for i := range media.Books {
-		mediaConfigs = append(mediaConfigs, media.Books[i].NamePrefix)
+	for bookIndex := range media.Books {
+		mediaConfigs = append(mediaConfigs, media.Books[bookIndex].NamePrefix)
 	}
 
-	for i := range media.AudioBooks {
-		mediaConfigs = append(mediaConfigs, media.AudioBooks[i].NamePrefix)
+	for audioBookIndex := range media.AudioBooks {
+		mediaConfigs = append(mediaConfigs, media.AudioBooks[audioBookIndex].NamePrefix)
 	}
 
-	for i := range media.Comics {
-		mediaConfigs = append(mediaConfigs, media.Comics[i].NamePrefix)
+	for comicIndex := range media.Comics {
+		mediaConfigs = append(mediaConfigs, media.Comics[comicIndex].NamePrefix)
 	}
 
 	// Movie, series, episode and item options are populated dynamically via apiAdminDropdownData
@@ -182,7 +182,9 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 							html.Class("form-group-enhanced mb-4"),
 							html.Div(
 								html.Class("p-3 border rounded-3 shadow-sm"),
-								html.Style("background-color: var(--ak-surface-bg, var(--bs-body-bg));"),
+								html.Style(
+									"background-color: var(--ak-surface-bg, var(--bs-body-bg));",
+								),
 								html.Div(
 									html.Class("d-flex align-items-center mb-2"),
 									html.I(html.Class("fa-solid fa-list text-primary me-2")),
@@ -244,7 +246,7 @@ func renderSearchDownloadPage(csrfToken string) gomponents.Node {
 					hx.Target("#searchResults"),
 					hx.Swap("innerHTML"),
 					hx.Post("/admin/searchdownload"),
-					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+					hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 					hx.Include("#searchForm"),
 					html.I(html.Class("fas fa-search action-icon me-1")),
 					html.Span(
@@ -682,7 +684,7 @@ func searchItemSelect(id, label, table, placeholder, configSource string) gompon
 			html.ID(id),
 			html.Name(id),
 			html.Class("form-select choices-ajax"),
-			html.Data("ajax-url", "/admin/dropdown/"+table+"/id"),
+			html.Data("ajax-url", logger.JoinStrings("/admin/dropdown/", table, "/id")),
 			html.Data("placeholder", placeholder),
 			html.Data("allow-clear", "true"),
 			html.Data("config-source", configSource),
@@ -694,7 +696,7 @@ func searchItemSelect(id, label, table, placeholder, configSource string) gompon
 // HandleSearchDownload handles search and download requests.
 func HandleSearchDownload(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -798,7 +800,7 @@ func HandleSearchDownload(c *gin.Context) {
 		titleSearch,
 	)
 	if err != nil {
-		c.String(http.StatusOK, renderAlert("Search failed: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Search failed: ", err.Error()), "danger"))
 
 		return
 	}
@@ -924,7 +926,9 @@ func performSearch(
 		// Find the appropriate list config
 		var listConfig *config.MediaListsConfig
 
-		for _, list := range mediaTypeConfig.Lists {
+		lists := mediaTypeConfig.Lists
+		for listIndex := range lists {
+			list := lists[listIndex]
 			if strings.EqualFold(list.Name, movie.Listname) {
 				listConfig = &list
 				break
@@ -996,7 +1000,9 @@ func performSearch(
 		// Find the appropriate list config
 		var listConfig *config.MediaListsConfig
 
-		for _, list := range mediaTypeConfig.Lists {
+		items := mediaTypeConfig.Lists
+		for itemIndex := range items {
+			list := items[itemIndex]
 			if strings.EqualFold(list.Name, serie.Listname) {
 				listConfig = &list
 				break
@@ -1055,18 +1061,22 @@ func performSearch(
 		// after every episode rather than relying on the shared extraction below.
 		var seriesAccepted, seriesDenied []SearchResult
 
-		for i := range episodeIDs {
+		for episodeIDIndex := range episodeIDs {
 			if e := sr.MediaSearch(
-				ctx, mediaTypeConfig, episodeIDs[i], titleSearch, false, false,
+				ctx, mediaTypeConfig, episodeIDs[episodeIDIndex], titleSearch, false, false,
 			); e != nil {
 				continue // skip this episode, keep searching the rest
 			}
 
-			for _, nzb := range sr.Accepted {
+			nzbs := sr.Accepted
+			for nzbIndex := range nzbs {
+				nzb := nzbs[nzbIndex]
 				seriesAccepted = append(seriesAccepted, convertNzbwithprioToSearchResult(nzb))
 			}
 
-			for _, nzb := range sr.Denied {
+			values := sr.Denied
+			for valueIndex := range values {
+				nzb := values[valueIndex]
 				seriesDenied = append(seriesDenied, convertNzbwithprioToSearchResult(nzb))
 			}
 		}
@@ -1115,7 +1125,9 @@ func performSearch(
 		// Find the appropriate list config
 		var listConfig *config.MediaListsConfig
 
-		for _, list := range mediaTypeConfig.Lists {
+		entries := mediaTypeConfig.Lists
+		for entryIndex := range entries {
+			list := entries[entryIndex]
 			if strings.EqualFold(list.Name, serie.Listname) {
 				listConfig = &list
 				break
@@ -1192,11 +1204,15 @@ func performSearch(
 	// Convert Nzbwithprio results to SearchResult
 	var accepted, denied []SearchResult
 
-	for _, nzb := range searchResults.Accepted {
+	nzbs2 := searchResults.Accepted
+	for nzbs2Index := range nzbs2 {
+		nzb := nzbs2[nzbs2Index]
 		accepted = append(accepted, convertNzbwithprioToSearchResult(nzb))
 	}
 
-	for _, nzb := range searchResults.Denied {
+	nzbs3 := searchResults.Denied
+	for nzbs3Index := range nzbs3 {
+		nzb := nzbs3[nzbs3Index]
 		denied = append(denied, convertNzbwithprioToSearchResult(nzb))
 	}
 
@@ -1545,7 +1561,9 @@ func renderResultsTable(
 
 	// Create table rows
 	rows := make([]gomponents.Node, 0, len(results))
-	for i, result := range results {
+	for resultIndex := range results {
+		result := &results[resultIndex]
+
 		rowCells := []gomponents.Node{
 			html.Td(
 				html.Class("font-monospace small"),
@@ -1605,7 +1623,7 @@ func renderResultsTable(
 							gomponents.Text(downloadBtnText),
 							html.Type("button"),
 							hx.Post("/admin/searchdownload"),
-							hx.Target(fmt.Sprintf("#download-result-%s-%d", tableType, i)),
+							hx.Target(fmt.Sprintf("#download-result-%s-%d", tableType, resultIndex)),
 							hx.Swap("innerHTML"),
 							hx.Vals(
 								fmt.Sprintf(
@@ -1623,7 +1641,7 @@ func renderResultsTable(
 						),
 					),
 					html.Div(
-						html.ID(fmt.Sprintf("download-result-%s-%d", tableType, i)),
+						html.ID(fmt.Sprintf("download-result-%s-%d", tableType, resultIndex)),
 						html.Style("min-height: 20px; margin-top: 5px;"),
 					),
 				),

@@ -25,7 +25,8 @@ func comicMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 	lists := getMediaListsByType(acc, "comic")
 
 	listOpts := make([]gomponents.Node, 0, len(lists))
-	for _, l := range lists {
+	for listIndex := range lists {
+		l := lists[listIndex]
 		listOpts = append(listOpts, html.Option(html.Value(l), gomponents.Text(l)))
 	}
 
@@ -79,7 +80,7 @@ func comicMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 			),
 			html.Div(html.ID("cmResults")),
 		),
-		html.Script(gomponents.Raw("var cmCsrf = "+jsString(csrf)+";\n"+comicSearchJS)),
+		html.Script(gomponents.Raw(logger.JoinStrings("var cmCsrf = ", jsString(csrf), ";\n"+comicSearchJS))),
 	)
 }
 
@@ -147,7 +148,8 @@ func HandleComicSeriesSearch(c *gin.Context) {
 	}
 
 	out := make([]gin.H, 0, len(found))
-	for _, s := range found {
+	for foundIndex := range found {
+		s := found[foundIndex]
 		out = append(out, gin.H{
 			"name":      s.Name,
 			"kind":      s.Kind,
@@ -232,12 +234,12 @@ func HandleAddComic(c *gin.Context) {
 
 	added := 0
 
-	for _, n := range numbers {
+	for nIndex := range numbers {
 		id, err := importfeed.AddComic(
 			cfgp,
 			listid,
 			name,
-			comics.Name{Title: name, Number: comics.Number(n), Unit: unit},
+			comics.Name{Title: name, Number: comics.Number(numbers[nIndex]), Unit: unit},
 			s,
 		)
 		if err != nil {

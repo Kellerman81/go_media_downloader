@@ -44,8 +44,8 @@ func useWantedConfig(t *testing.T) {
 	t.Cleanup(func() { config.Configfile = oldFile })
 
 	group := func(name string, lists ...config.MediaListsConfig) config.MediaTypeConfig {
-		for i := range lists {
-			lists[i].TemplateList, lists[i].TemplateQuality = "listA", "HD"
+		for listIndex := range lists {
+			lists[listIndex].TemplateList, lists[listIndex].TemplateQuality = "listA", "HD"
 		}
 
 		return config.MediaTypeConfig{
@@ -86,11 +86,13 @@ func useWantedConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, year) values (1, 'Gideon''s Trumpet', 1980), (2, 'Special Delivery', 2000)",
 		"insert into movies (dbmovie_id, listname, missing) values (1, 'EN Hallmark', 1), (1, 'DE Hallmark', 1), " +
 			"(2, 'Solar Web', 1), (2, 'Old List', 1), (2, 'EN Hallmark', 0)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -118,7 +120,7 @@ func TestWantedTabMultipleLists(t *testing.T) {
 
 	movies, _ := findWantedSection("movie")
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		f    wantedFilter
 		want uint
 	}{
@@ -129,7 +131,9 @@ func TestWantedTabMultipleLists(t *testing.T) {
 		{wantedFilter{Group: "DE", List: "EN Hallmark"}, 0},
 		{wantedFilter{Group: "nope"}, 0},
 		{wantedFilter{Search: "gideon", Group: "EN"}, 1},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		q, args := movies.countQuery(tc.f)
 		if got := database.Getdatarow[uint](false, q, args...); got != tc.want {
 			t.Errorf("%+v: %d rows, want %d", tc.f, got, tc.want)
@@ -137,12 +141,14 @@ func TestWantedTabMultipleLists(t *testing.T) {
 	}
 
 	body := wantedTabBody(t, "")
-	for _, want := range []string{
+	wants := []string{
 		"Gideon&#39;s Trumpet (1980)", "Media Group", ">EN<", ">DE<", "DE Hallmark",
 		"Solar Web <span class=\"badge bg-secondary\">disabled</span>",
 		"Old List <span class=\"badge bg-warning text-dark\">not configured</span>",
 		"Showing 1–4 of 4",
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(body, want) {
 			t.Errorf("tab body lacks %q", want)
 		}

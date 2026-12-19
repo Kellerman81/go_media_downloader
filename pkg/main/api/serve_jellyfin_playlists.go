@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -73,7 +74,7 @@ func jfSetFavorite(c *gin.Context, id string, on bool) {
 	}
 
 	if it, ok := jfPlaylistItem(id); ok {
-		_ = setFavorite(accessOf(c), it.Kind, it.EntryID, it.ItemID, on)
+		_ = setFavorite(accessOf(c), &it.Kind, it.EntryID, it.ItemID, on)
 	}
 
 	jfUserDataReply(c, id)
@@ -122,7 +123,7 @@ func jfPlaylistItemOf(p *database.Playlist) jfItem {
 		BackdropImageTags:  make([]string, 0),
 		PlayAccess:         "Full",
 		SortName:           strings.ToLower(p.Name),
-		DateCreated:        jfCreated(p.Updated + ":00"),
+		DateCreated:        jfCreated(logger.JoinStrings(p.Updated, ":00")),
 		CanDelete:          true,
 	}
 }
@@ -131,15 +132,17 @@ func jfPlaylistItemOf(p *database.Playlist) jfItem {
 // views as smart playlists.
 func jfPlaylistList(c *gin.Context) []jfItem {
 	user := accName(accessOf(c))
-	lists := database.GetPlaylists(user)
+	lists := database.GetPlaylists(&user)
 	views := savedViews(accessOf(c))
 	out := make([]jfItem, 0, len(lists)+len(views))
 
-	for _, p := range lists {
+	for listIndex := range lists {
+		p := lists[listIndex]
 		out = append(out, jfPlaylistItemOf(&p))
 	}
 
-	for _, v := range views {
+	for viewIndex := range views {
+		v := views[viewIndex]
 		out = append(out, jfSmartItem(&v))
 	}
 
@@ -208,7 +211,7 @@ func jfPlaylistOf(c *gin.Context, id string) (*database.Playlist, bool) {
 
 	pid := uint(n)
 
-	p, err := database.GetPlaylist(accName(accessOf(c)), &pid)
+	p, err := database.GetPlaylist(new(accName(accessOf(c))), &pid)
 
 	return p, err == nil && p.ID != 0
 }
@@ -241,7 +244,8 @@ func playlistEntries(acc *userAccess, groups []libGroup, id uint, lang string) [
 	from := make(map[key]uint)
 	ids := make(map[byte][]any)
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		code := codes[f.Kind]
 		n := uint64(f.ID)
 
@@ -279,21 +283,22 @@ func playlistEntries(acc *userAccess, groups []libGroup, id uint, lang string) [
 			k,
 			jfQuery{
 				Groups:  groups,
-				Cond:    " AND x.id IN (?" + strings.Repeat(", ?", len(list)-1) + ")",
+				Cond:    logger.JoinStrings(" AND x.id IN (?", strings.Repeat(", ?", len(list)-1), ")"),
 				Args:    list,
 				NoTotal: true,
 			},
 		)
 		items := jfItems(k, rows, jfServerID(), lang)
 
-		for i := range rows {
-			found[key{code, rows[i].ID}] = playlistEntry{Code: code, Row: rows[i], Item: items[i]}
+		for rowIndex := range rows {
+			found[key{code, rows[rowIndex].ID}] = playlistEntry{Code: code, Row: rows[rowIndex], Item: items[rowIndex]}
 		}
 	}
 
 	out := make([]playlistEntry, 0, len(order))
 
-	for _, k := range order {
+	for orderIndex := range order {
+		k := order[orderIndex]
 		if e, ok := found[k]; ok {
 			e.Item.PlaylistItemID = strconv.FormatUint(uint64(from[k]), 10)
 			out = append(out, e)
@@ -312,10 +317,10 @@ func jfPlaylistEntries(c *gin.Context, p *database.Playlist, start, limit int) {
 	entries := playlistEntries(acc, jfGroups(c), p.ID, requestLanguage(c))
 	items := make([]jfItem, 0, len(entries))
 
-	for i := range entries {
-		e := &entries[i]
+	for entryIndex := range entries {
+		e := &entries[entryIndex]
 
-		e.Item.UserData = jfUserDataOf(user, jfKinds[e.Code], &e.Row, e.Item.ID, e.Item.IsFolder)
+		e.Item.UserData = jfUserDataOf(&user, jfKinds[e.Code], &e.Row, e.Item.ID, e.Item.IsFolder)
 		e.Item.UserData.IsFavorite = jfFavoriteOf(favs, e.Code, e.Row.ID)
 		items = append(items, e.Item)
 	}
@@ -349,7 +354,8 @@ func jfGetPlaylistItems(c *gin.Context, p map[string]string) {
 // jfIDsParam reads item IDs from the query or the JSON body's field.
 func jfIDsParam(c *gin.Context, query string, body []string) []string {
 	ids := jfList(c, query)
-	for _, s := range body {
+	for bodyIndex := range body {
+		s := body[bodyIndex]
 		if s = strings.TrimSpace(s); s != "" {
 			ids = append(ids, strings.ToLower(s))
 		}
@@ -362,7 +368,8 @@ func jfIDsParam(c *gin.Context, query string, body []string) []string {
 func jfAddToPlaylist(c *gin.Context, id uint, ids []string) error {
 	var in []database.PlaylistItem
 
-	for _, s := range ids {
+	for idIndex := range ids {
+		s := ids[idIndex]
 		if it, ok := jfPlaylistItem(s); ok {
 			in = append(in, it)
 		}
@@ -373,7 +380,7 @@ func jfAddToPlaylist(c *gin.Context, id uint, ids []string) error {
 	}
 
 	acc := accessOf(c)
-	_, err := database.AddPlaylistItems(accName(acc), &id, playlistItemsFor(acc, in))
+	_, err := database.AddPlaylistItems(new(accName(acc)), &id, playlistItemsFor(acc, in))
 
 	return err
 }
@@ -439,11 +446,13 @@ func jfPlaylistRemove(c *gin.Context, p map[string]string) {
 		return
 	}
 
-	for _, s := range jfList(c, "entryIds") {
+	items := jfList(c, "entryIds")
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if n, err := strconv.ParseUint(s, 10, 64); err == nil {
 			item := uint(n)
 
-			_ = database.RemovePlaylistItem(pl.Username, &pl.ID, &item)
+			_ = database.RemovePlaylistItem(&pl.Username, &pl.ID, &item)
 		}
 	}
 
@@ -459,7 +468,7 @@ func jfDeleteItem(c *gin.Context, p map[string]string) {
 		return
 	}
 
-	if err := database.DeletePlaylist(pl.Username, &pl.ID); err != nil {
+	if err := database.DeletePlaylist(&pl.Username, &pl.ID); err != nil {
 		c.AbortWithStatus(http.StatusInternalServerError)
 
 		return

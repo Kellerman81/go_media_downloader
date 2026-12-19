@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -86,11 +87,13 @@ func TestWizardHTTPCheck(t *testing.T) {
 func TestWizardServicesFor(t *testing.T) {
 	keys := func(kinds map[string]bool) string {
 		var out []string
-		for _, s := range wizardServicesFor(kinds) {
+		items := wizardServicesFor(kinds)
+		for itemIndex := range items {
+			s := items[itemIndex]
 			out = append(out, s.key)
 		}
 
-		return strings.Join(out, ",")
+		return logger.JoinStringsSep(out, ",")
 	}
 
 	if got := keys(
@@ -199,8 +202,8 @@ func TestWizardSaveServicesLimitsAndImdb(t *testing.T) {
 	}
 
 	imdb := config.GetSettingsImdb()
-	if imdb == nil || strings.Join(imdb.Indexedtypes, "|") != "movie|tvSeries" ||
-		strings.Join(imdb.Indexedlanguages, "|") != "DE|\\N" ||
+	if imdb == nil || logger.JoinStringsSep(imdb.Indexedtypes, "|") != "movie|tvSeries" ||
+		logger.JoinStringsSep(imdb.Indexedlanguages, "|") != "DE|\\N" ||
 		imdb.Indexfull ||
 		!imdb.UseMemory ||
 		imdb.ImdbIDSize == 0 {
@@ -248,8 +251,8 @@ func TestWizardImdbChecks(t *testing.T) {
 		"wizard_imdb_types":   {"movie", "tvMiniSeries"},
 		"wizard_imdb_regions": {"\\N", "US", "uk, MX, US"},
 	})
-	if strings.Join(imdb.Indexedtypes, "|") != "movie|tvMiniSeries" ||
-		strings.Join(imdb.Indexedlanguages, "|") != "\\N|US|GB|MX" {
+	if logger.JoinStringsSep(imdb.Indexedtypes, "|") != "movie|tvMiniSeries" ||
+		logger.JoinStringsSep(imdb.Indexedlanguages, "|") != "\\N|US|GB|MX" {
 		t.Errorf("imdb: %v %v", imdb.Indexedtypes, imdb.Indexedlanguages)
 	}
 
@@ -261,7 +264,7 @@ func TestWizardImdbChecks(t *testing.T) {
 		t.Errorf("no region ticked: %v", imdb.Indexedlanguages)
 	}
 
-	if got := wizardImdbOther([]string{"\\N", "GB", "MX"}); strings.Join(got, ",") != "MX" {
+	if got := wizardImdbOther([]string{"\\N", "GB", "MX"}); logger.JoinStringsSep(got, ",") != "MX" {
 		t.Errorf("other regions: %v", got)
 	}
 }

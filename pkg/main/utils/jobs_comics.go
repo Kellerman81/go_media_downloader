@@ -35,7 +35,7 @@ func refreshComicsWrapper(ctx context.Context, _ *config.MediaTypeConfig, data a
 // its entry, missing and quality reached updated.
 func jobImportParseComic(
 	m *database.ParseInfo,
-	pathv string,
+	pathv *string,
 	cfgp *config.MediaTypeConfig,
 	list *config.MediaListsConfig,
 ) error {
@@ -58,7 +58,7 @@ func jobImportParseComic(
 	}
 
 	if m.ComicID == 0 {
-		m.TempTitle = pathv
+		m.TempTitle = *pathv
 		m.AddUnmatched(cfgp, &list.Name, logger.ErrNotFoundComic)
 
 		return logger.ErrNotFoundComic
@@ -66,14 +66,14 @@ func jobImportParseComic(
 
 	parser.GetPriorityMapQual(m, cfgp, list.CfgQuality, true, false)
 
-	m.File = pathv
+	m.File = *pathv
 
 	reached := 0
 	if parser.ComparablePriority(m, cfgp) >= list.CfgQuality.CutoffPriority {
 		reached = 1
 	}
 
-	basefile, extfile := filepath.Base(pathv), filepath.Ext(pathv)
+	basefile, extfile := filepath.Base(*pathv), filepath.Ext(*pathv)
 	qualityProfileName := list.CfgQuality.Name
 
 	if database.Getdatarow[string](
@@ -81,7 +81,7 @@ func jobImportParseComic(
 		mtstrings.GetStringsMap(cfgp.IsType, "SelectRootpath"),
 		&m.ComicID,
 	) == "" {
-		structure.UpdateRootpath(pathv, "comics", &m.ComicID, cfgp)
+		structure.UpdateRootpath(*pathv, "comics", &m.ComicID, cfgp)
 	}
 
 	database.ExecN(mtstrings.GetStringsMap(cfgp.IsType, "InsertFile"),
@@ -95,8 +95,8 @@ func jobImportParseComic(
 	database.ExecN(mtstrings.GetStringsMap(cfgp.IsType, "DeleteUnmatchedByPath"), pathv)
 
 	if config.GetSettingsGeneral().UseMediaCache || config.GetSettingsGeneral().UseFileCache {
-		database.SlicesCacheContainsDelete(logger.CacheUnmatchedComic, pathv)
-		database.AppendCache(logger.CacheFilesComic, pathv)
+		database.SlicesCacheContainsDelete(logger.CacheUnmatchedComic, *pathv)
+		database.AppendCache(logger.CacheFilesComic, *pathv)
 	}
 
 	return nil

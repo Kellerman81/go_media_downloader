@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -164,6 +165,6 @@ func InboxPage(c *gin.Context) {
 // Inbox tab; links in notifications still point there.
 func inboxRedirect(tab string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Redirect(http.StatusFound, "/admin/inbox#inbox-"+tab)
+		c.Redirect(http.StatusFound, logger.JoinStrings("/admin/inbox#inbox-", tab))
 	}
 }

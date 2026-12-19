@@ -16,6 +16,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/tags"
 	"github.com/gin-gonic/gin"
 )
@@ -48,6 +49,7 @@ func addAudiobookshelfRoutes(router *gin.Engine) {
 	stream := app.Group("/s/item", absAuthenticate)
 	stream.GET("/:id/:file", absStream)
 	stream.HEAD("/:id/:file", absStream)
+
 	api := app.Group("/api", absAuthenticate)
 	api.POST("/authorize", absAuthorize)
 	api.GET("/me", func(c *gin.Context) { c.JSON(http.StatusOK, absUser(c, "")) })
@@ -61,7 +63,10 @@ func addAudiobookshelfRoutes(router *gin.Engine) {
 	api.GET("/libraries/:id/items", absLibraryItems)
 	api.GET("/libraries/:id/personalized", absPersonalized)
 	api.GET("/libraries/:id/search", absSearch)
-	api.GET("/libraries/:id/filterdata", func(c *gin.Context) { c.JSON(http.StatusOK, absFilterData()) })
+	api.GET(
+		"/libraries/:id/filterdata",
+		func(c *gin.Context) { c.JSON(http.StatusOK, absFilterData()) },
+	)
 	api.POST("/items/batch/get", absBatchGet)
 	api.GET("/items/:id", absItem)
 	api.GET("/items/:id/download", absDownload)
@@ -95,12 +100,13 @@ func absKey(name, purpose string) ([]byte, bool) {
 
 func absLogin(c *gin.Context) {
 	var credentials struct {
-		Username string `json:"username" form:"username"`
-		Password string `json:"password" form:"password"`
+		Username string `form:"username" json:"username"`
+		Password string `form:"password" json:"password"`
 	}
 
 	if c.ShouldBind(&credentials) != nil {
 		c.AbortWithStatus(http.StatusBadRequest)
+
 		return
 	}
 
@@ -112,12 +118,14 @@ func absLogin(c *gin.Context) {
 		}
 
 		c.AbortWithStatusJSON(status, gin.H{"message": err.Error()})
+
 		return
 	}
 
 	legacy, ok := absLegacyToken(acc.Name)
 	if !ok {
 		c.AbortWithStatus(http.StatusUnauthorized)
+
 		return
 	}
 
@@ -147,12 +155,17 @@ func absJWT(name, kind string, life time.Duration) string {
 
 	now := time.Now()
 	payload, _ := json.Marshal(map[string]any{
-		"userId": jfUserID(name), "username": name, "type": kind, "iat": now.Unix(), "exp": now.Add(life).Unix(),
+		"userId": jfUserID(
+			name,
+		),
+		"username": name,
+		"type":     kind,
+		"iat":      now.Unix(),
+		"exp":      now.Add(life).Unix(),
 	})
-	msg := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`)) + "." +
-		base64.RawURLEncoding.EncodeToString(payload)
+	msg := logger.JoinStrings(base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`)), ".", base64.RawURLEncoding.EncodeToString(payload))
 
-	return msg + "." + base64.RawURLEncoding.EncodeToString(absJWTSignature(key, msg))
+	return logger.JoinStrings(msg, ".", base64.RawURLEncoding.EncodeToString(absJWTSignature(key, msg)))
 }
 
 func absJWTSignature(key []byte, msg string) []byte {
@@ -181,13 +194,15 @@ func absParseJWT(token, kind string) (string, bool) {
 		Exp      int64  `json:"exp"`
 	}
 
-	if json.Unmarshal(raw, &claims) != nil || claims.Type != kind || time.Now().Unix() >= claims.Exp {
+	if json.Unmarshal(raw, &claims) != nil || claims.Type != kind ||
+		time.Now().Unix() >= claims.Exp {
 		return "", false
 	}
 
 	key, ok := absKey(claims.Username, "jwt")
 	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if !ok || err != nil || !hmac.Equal(sig, absJWTSignature(key, parts[0]+"."+parts[1])) {
+
+	if !ok || err != nil || !hmac.Equal(sig, absJWTSignature(key, logger.JoinStrings(parts[0], ".", parts[1]))) {
 		return "", false
 	}
 
@@ -205,6 +220,7 @@ func absRefresh(c *gin.Context) {
 	name, valid := absParseJWT(token, "refresh")
 	if !valid {
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid refresh token"})
+
 		return
 	}
 
@@ -215,6 +231,7 @@ func absRefresh(c *gin.Context) {
 	legacy, ok := absLegacyToken(name)
 	if !ok {
 		c.AbortWithStatus(http.StatusUnauthorized)
+
 		return
 	}
 
@@ -230,16 +247,23 @@ func absLogout(c *gin.Context) {
 
 func absAuthenticate(c *gin.Context) {
 	token := c.Query("token")
-	if scheme, value, ok := strings.Cut(c.GetHeader("Authorization"), " "); ok && strings.EqualFold(scheme, "Bearer") {
+	if scheme, value, ok := strings.Cut(
+		c.GetHeader("Authorization"),
+		" ",
+	); ok &&
+		strings.EqualFold(scheme, "Bearer") {
 		token = strings.TrimSpace(value)
 	}
 
 	name, valid := absParseJWT(token, "access")
 	if !valid {
 		name = rememberTokenUser(token)
+
 		key, ok := absKey(name, "account")
+
 		if _, valid := parseRememberToken(key, token, time.Now()); !ok || !valid {
 			c.AbortWithStatus(http.StatusUnauthorized)
+
 			return
 		}
 	}
@@ -261,6 +285,7 @@ func absUseAccount(c *gin.Context, name string) bool {
 		user, err := database.GetUserByName(&name)
 		if err != nil || user.ID == 0 || user.Role == database.RolePending {
 			c.AbortWithStatus(http.StatusUnauthorized)
+
 			return false
 		}
 
@@ -269,6 +294,7 @@ func absUseAccount(c *gin.Context, name string) bool {
 
 	if !acc.CanUseApps() {
 		c.AbortWithStatus(http.StatusForbidden)
+
 		return false
 	}
 
@@ -281,7 +307,7 @@ func absUseAccount(c *gin.Context, name string) bool {
 // account's playback key for "<book id>:<account>", so the session alone
 // names its account (the public track route has no login).
 func absSessionID(key []byte, bookID, user string, expires time.Time) string {
-	return newRememberToken(key, bookID+":"+user, expires)
+	return newRememberToken(key, logger.JoinStrings(bookID, ":", user), expires)
 }
 
 // absSessionBook is the book of a session id valid for the account (ids
@@ -302,8 +328,10 @@ func absPublicTrack(c *gin.Context) {
 	_, user, _ := strings.Cut(rememberTokenUser(session), ":")
 	key, ok := absKey(user, "playback")
 	book, valid := absSessionBook(key, session)
+
 	if user == "" || !ok || !valid {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -318,8 +346,10 @@ func absPublicTrack(c *gin.Context) {
 
 	parts := absParts(g, row.ID)
 	index, err := strconv.Atoi(c.Param("index"))
+
 	if err != nil || index < 1 || index > len(parts) {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -337,29 +367,50 @@ func absAuthorize(c *gin.Context) {
 // x-refresh-token), else as the refresh_token cookie.
 func absAuthResponse(c *gin.Context, token string, refresh bool) {
 	var defaultLibrary string
+
 	if groups := absGroups(c); len(groups) > 0 {
 		defaultLibrary = jfGroupID(groups[0].Name)
 	}
 
 	name := accessOf(c).Name
 	user := absUser(c, token)
+
 	user["accessToken"], user["refreshToken"] = absJWT(name, "access", absAccessLife), nil
 
 	if refresh {
-		if rt := absJWT(name, "refresh", absRefreshLife); c.GetHeader("x-return-tokens") == "true" ||
+		if rt := absJWT(
+			name,
+			"refresh",
+			absRefreshLife,
+		); c.GetHeader(
+			"x-return-tokens",
+		) == "true" ||
 			c.GetHeader("x-refresh-token") != "" {
 			user["refreshToken"] = rt
 		} else {
 			c.SetSameSite(http.SameSiteLaxMode)
-			c.SetCookie("refresh_token", rt, int(absRefreshLife.Seconds()), "/", "", c.Request.TLS != nil, true)
+			c.SetCookie(
+				"refresh_token",
+				rt,
+				int(absRefreshLife.Seconds()),
+				"/",
+				"",
+				c.Request.TLS != nil,
+				true,
+			)
 		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"user": user, "userDefaultLibraryId": defaultLibrary,
 		"serverSettings": gin.H{
-			"id": "server-settings", "version": absVersion, "serverName": serverName(), "language": "en-us",
-			"chromecastEnabled": false, "sortingIgnorePrefix": false, "sortingPrefixes": []string{},
+			"id":                    "server-settings",
+			"version":               absVersion,
+			"serverName":            serverName(),
+			"language":              "en-us",
+			"chromecastEnabled":     false,
+			"sortingIgnorePrefix":   false,
+			"sortingPrefixes":       []string{},
 			"authActiveAuthMethods": []string{"local"},
 		},
 		"ereaderDevices": []any{}, "Source": "gmd",
@@ -383,20 +434,26 @@ func absUser(c *gin.Context, token string) gin.H {
 	acc := accessOf(c)
 	groups := absGroups(c)
 	ids := make([]string, 0, len(groups))
-	for _, g := range groups {
+
+	for groupIndex2 := range groups {
+		g := groups[groupIndex2]
 		ids = append(ids, jfGroupID(g.Name))
 	}
 
 	progress := make([]absProgress, 0)
-	for _, g := range groups {
-		for _, row := range absHistoryRows(g, acc.Name) {
-			if p, ok := absProgressOf(acc.Name, absBookID(row.ID), absParts(g, row.ID)); ok {
+	for groupIndex := range groups {
+		g := groups[groupIndex]
+		rows := absHistoryRows(g, acc.Name)
+		for rowIndex := range rows {
+			row := rows[rowIndex]
+			if p, ok := absProgressOf(&acc.Name, absBookID(row.ID), absParts(g, row.ID)); ok {
 				progress = append(progress, p)
 			}
 		}
 	}
 
 	var createdAt, lastSeen int64
+
 	if acc.Name != DefaultUsername {
 		if u, err := database.GetUserByName(&acc.Name); err == nil {
 			createdAt, lastSeen = absTimestamp(u.CreatedAt), absTimestamp(u.LastLogin)
@@ -404,10 +461,20 @@ func absUser(c *gin.Context, token string) gin.H {
 	}
 
 	user := gin.H{
-		"id": jfUserID(acc.Name), "username": acc.Name, "type": "user", "isActive": true,
-		"isLocked": false, "createdAt": createdAt, "lastSeen": lastSeen, "hasOpenIDLink": false,
-		"mediaProgress": progress, "bookmarks": []any{}, "librariesAccessible": ids,
-		"seriesHideFromContinueListening": []string{}, "itemTagsSelected": []string{}, "itemTagsAccessible": []string{},
+		"id":                              jfUserID(acc.Name),
+		"username":                        acc.Name,
+		"type":                            "user",
+		"isActive":                        true,
+		"isLocked":                        false,
+		"createdAt":                       createdAt,
+		"lastSeen":                        lastSeen,
+		"hasOpenIDLink":                   false,
+		"mediaProgress":                   progress,
+		"bookmarks":                       []any{},
+		"librariesAccessible":             ids,
+		"seriesHideFromContinueListening": []string{},
+		"itemTagsSelected":                []string{},
+		"itemTagsAccessible":              []string{},
 		"permissions": gin.H{
 			"download": false, "update": false, "delete": false, "upload": false,
 			"accessAllLibraries": false, "accessAllTags": true, "accessExplicitContent": true,
@@ -430,18 +497,34 @@ func absLibraryOf(g libGroup, lang string) gin.H {
 	// Every field of Audiobookshelf's library JSON: plappa's decoder drops
 	// the list (and keeps loading) when one is missing.
 	return gin.H{
-		"id": id, "name": name, "mediaType": "book", "provider": "audible", "icon": "audiobookshelf",
-		"folders":      []gin.H{{"id": id, "libraryId": id, "fullPath": "/" + name, "addedAt": 0}},
-		"displayOrder": 1, "createdAt": 0, "lastUpdate": 0, "lastScan": nil, "lastScanVersion": nil,
+		"id":        id,
+		"name":      name,
+		"mediaType": "book",
+		"provider":  "audible",
+		"icon":      "audiobookshelf",
+		"folders": []gin.H{
+			{"id": id, "libraryId": id, "fullPath": logger.JoinStrings("/", name), "addedAt": 0},
+		},
+		"displayOrder":    1,
+		"createdAt":       0,
+		"lastUpdate":      0,
+		"lastScan":        nil,
+		"lastScanVersion": nil,
 		"settings": gin.H{
-			"coverAspectRatio": 1, "disableWatcher": true, "autoScanCronExpression": nil,
-			"skipMatchingMediaWithAsin": false, "skipMatchingMediaWithIsbn": false,
-			"audiobooksOnly": false, "epubsAllowScriptedContent": false, "hideSingleBookSeries": false,
+			"coverAspectRatio":                   1,
+			"disableWatcher":                     true,
+			"autoScanCronExpression":             nil,
+			"skipMatchingMediaWithAsin":          false,
+			"skipMatchingMediaWithIsbn":          false,
+			"audiobooksOnly":                     false,
+			"epubsAllowScriptedContent":          false,
+			"hideSingleBookSeries":               false,
 			"onlyShowLaterBooksInContinueSeries": false,
 			"metadataPrecedence": []string{
 				"folderStructure", "audioMetatags", "nfoFile", "txtFiles", "opfFile", "absMetadata",
 			},
-			"markAsFinishedPercentComplete": nil, "markAsFinishedTimeRemaining": 10,
+			"markAsFinishedPercentComplete": nil,
+			"markAsFinishedTimeRemaining":   10,
 		},
 	}
 }
@@ -451,7 +534,11 @@ func absLibraryOf(g libGroup, lang string) gin.H {
 func absListeningSessions(c *gin.Context) {
 	perPage := max(1, cmp.Or(absIntQuery(c, "itemsPerPage"), 10))
 	c.JSON(http.StatusOK, gin.H{
-		"total": 0, "numPages": 0, "page": absIntQuery(c, "page"), "itemsPerPage": perPage, "sessions": []any{},
+		"total":        0,
+		"numPages":     0,
+		"page":         absIntQuery(c, "page"),
+		"itemsPerPage": perPage,
+		"sessions":     []any{},
 	})
 }
 
@@ -462,9 +549,12 @@ func absIntQuery(c *gin.Context, name string) int {
 
 func absLibraries(c *gin.Context) {
 	libraries := make([]gin.H, 0)
-	for _, g := range absGroups(c) {
+	items := absGroups(c)
+	for itemIndex := range items {
+		g := items[itemIndex]
 		libraries = append(libraries, absLibraryOf(g, requestLanguage(c)))
 	}
+
 	c.JSON(http.StatusOK, gin.H{"libraries": libraries})
 }
 
@@ -473,6 +563,7 @@ func absLibraryGroup(c *gin.Context) *libGroup {
 	if g == nil {
 		c.AbortWithStatus(http.StatusNotFound)
 	}
+
 	return g
 }
 
@@ -485,10 +576,19 @@ func absLibrary(c *gin.Context) {
 	library := absLibraryOf(*g, requestLanguage(c))
 	if !strings.Contains(c.Query("include"), "filterdata") {
 		c.JSON(http.StatusOK, library)
+
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"library": library, "issues": 0, "numUserPlaylists": 0, "filterdata": absFilterData()})
+	c.JSON(
+		http.StatusOK,
+		gin.H{
+			"library":          library,
+			"issues":           0,
+			"numUserPlaylists": 0,
+			"filterdata":       absFilterData(),
+		},
+	)
 }
 
 func absFilterData() gin.H {
@@ -513,9 +613,17 @@ func absFindBook(c *gin.Context, id string) (libGroup, jfRow, bool) {
 func absLookupBook(c *gin.Context, id string) (libGroup, jfRow, bool) {
 	code, n, valid := parseJFID(id)
 	if valid && code == jfBook {
-		for _, g := range absGroups(c) {
+		items := absGroups(c)
+		for itemIndex := range items {
+			g := items[itemIndex]
 			rows, _ := jfRows(jfKinds[jfBook], jfQuery{
-				Groups: []libGroup{g}, Cond: " AND x.id = ?", Args: []any{n}, Limit: 1, NoTotal: true,
+				Groups: []libGroup{
+					g,
+				},
+				Cond:    " AND x.id = ?",
+				Args:    []any{n},
+				Limit:   1,
+				NoTotal: true,
 			})
 			if len(rows) > 0 {
 				return g, rows[0], true
@@ -530,16 +638,33 @@ func absItemOf(g libGroup, r jfRow, lang string) gin.H {
 	id := absBookID(r.ID)
 	date, _ := time.Parse(time.RFC3339, jfCreated(r.Created))
 	title, description := r.Name, r.Overview
+
 	if lang != "" && lang != "en" {
 		tr := database.TranslationsIn("dbaudiobook", lang, []uint{uint(r.DbID)})[uint(r.DbID)]
+
 		title, description = firstText(tr["title"], title), firstText(tr["overview"], description)
 	}
 
 	metadata := gin.H{
-		"title": title, "titleIgnorePrefix": title, "subtitle": nil, "authorName": r.Artist, "authorNameLF": r.Artist,
-		"authors": []absName{}, "narrators": []string{}, "narratorName": "", "seriesName": "",
-		"description": description, "genres": []string{}, "series": []any{}, "publishedYear": nil,
-		"publishedDate": nil, "publisher": nil, "isbn": nil, "asin": nil, "language": nil, "explicit": false,
+		"title":             title,
+		"titleIgnorePrefix": title,
+		"subtitle":          nil,
+		"authorName":        r.Artist,
+		"authorNameLF":      r.Artist,
+		"authors":           []absName{},
+		"narrators":         []string{},
+		"narratorName":      "",
+		"seriesName":        "",
+		"description":       description,
+		"genres":            []string{},
+		"series":            []any{},
+		"publishedYear":     nil,
+		"publishedDate":     nil,
+		"publisher":         nil,
+		"isbn":              nil,
+		"asin":              nil,
+		"language":          nil,
+		"explicit":          false,
 	}
 	if r.Year > 0 {
 		metadata["publishedYear"] = strconv.Itoa(r.Year)
@@ -551,15 +676,40 @@ func absItemOf(g libGroup, r jfRow, lang string) gin.H {
 	}
 
 	library := jfGroupID(g.Name)
+
 	return gin.H{
-		"id": id, "ino": id, "libraryId": library, "folderId": library, "path": title, "relPath": title,
-		"addedAt": added, "updatedAt": added, "mtimeMs": added, "ctimeMs": added, "birthtimeMs": added,
-		"lastScan": added, "scanVersion": absVersion, "mediaType": "book", "isFile": r.Children == 1,
-		"isMissing": false, "isInvalid": false, "numFiles": r.Children, "size": r.Size,
+		"id":          id,
+		"ino":         id,
+		"libraryId":   library,
+		"folderId":    library,
+		"path":        title,
+		"relPath":     title,
+		"addedAt":     added,
+		"updatedAt":   added,
+		"mtimeMs":     added,
+		"ctimeMs":     added,
+		"birthtimeMs": added,
+		"lastScan":    added,
+		"scanVersion": absVersion,
+		"mediaType":   "book",
+		"isFile":      r.Children == 1,
+		"isMissing":   false,
+		"isInvalid":   false,
+		"numFiles":    r.Children,
+		"size":        r.Size,
 		"media": gin.H{
-			"id": id, "libraryItemId": id, "metadata": metadata, "coverPath": "/api/items/" + id + "/cover",
-			"duration": r.Runtime, "numTracks": r.Children, "numAudioFiles": r.Children, "numChapters": 0,
-			"tags": []string{}, "ebookFile": nil, "ebookFormat": nil, "size": r.Size,
+			"id":            id,
+			"libraryItemId": id,
+			"metadata":      metadata,
+			"coverPath":     logger.JoinStrings("/api/items/", id, "/cover"),
+			"duration":      r.Runtime,
+			"numTracks":     r.Children,
+			"numAudioFiles": r.Children,
+			"numChapters":   0,
+			"tags":          []string{},
+			"ebookFile":     nil,
+			"ebookFormat":   nil,
+			"size":          r.Size,
 		},
 	}
 }
@@ -567,9 +717,12 @@ func absItemOf(g libGroup, r jfRow, lang string) gin.H {
 func absItemsOf(c *gin.Context, g libGroup, rows []jfRow) []gin.H {
 	items := make([]gin.H, 0, len(rows))
 	lang := requestLanguage(c)
-	for _, row := range rows {
+
+	for rowIndex := range rows {
+		row := rows[rowIndex]
 		items = append(items, absItemOf(g, row, lang))
 	}
+
 	return items
 }
 
@@ -581,20 +734,28 @@ func absLibraryItems(c *gin.Context) {
 
 	page, _ := strconv.Atoi(c.Query("page"))
 	limit, _ := strconv.Atoi(c.Query("limit"))
+
 	page, limit = min(max(page, 0), 1_000_000), min(max(limit, 0), 1000)
+
 	order := map[string]string{
 		"addedAt": "x.created", "updatedAt": "x.created", "media.duration": "x.runtime",
 		"media.metadata.authorName": "x.artist COLLATE NOCASE", "media.metadata.authorNameLF": "x.artist COLLATE NOCASE",
 		"media.metadata.publishedYear": "x.year",
 	}[c.Query("sort")]
+
 	if order == "" {
 		order = "x.name COLLATE NOCASE"
 	}
-	if c.Query("desc") == "1" || c.Query("sortDesc") == "1" || c.Query("sortDesc") == "true" || c.Query("desc") == "true" {
-		order += " DESC"
+
+	if c.Query("desc") == "1" || c.Query("sortDesc") == "1" || c.Query("sortDesc") == "true" ||
+		c.Query("desc") == "true" {
+		order = logger.JoinStrings(order, " DESC")
 	}
 
-	rows, total := jfRows(jfKinds[jfBook], jfQuery{Groups: []libGroup{*g}, Start: page * limit, Limit: limit, Order: order})
+	rows, total := jfRows(
+		jfKinds[jfBook],
+		jfQuery{Groups: []libGroup{*g}, Start: page * limit, Limit: limit, Order: order},
+	)
 	c.JSON(http.StatusOK, gin.H{
 		"results": absItemsOf(c, *g, rows), "total": total, "limit": limit, "page": page,
 		"sortBy": c.Query("sort"), "sortDesc": strings.HasSuffix(order, " DESC"), "filterBy": "",
@@ -610,23 +771,46 @@ func absSearch(c *gin.Context) {
 
 	q := strings.ToLower(strings.TrimSpace(c.Query("q")))
 	results := make([]gin.H, 0)
+
 	if q != "" {
 		rows, _ := jfRows(jfKinds[jfBook], jfQuery{
-			Groups: []libGroup{*g}, Cond: " AND (instr(lower(x.name), ?) > 0 OR instr(lower(x.artist), ?) > 0)",
-			Args: []any{q, q}, NoTotal: true, Limit: 30,
+			Groups: []libGroup{
+				*g,
+			},
+			Cond:    " AND (instr(lower(x.name), ?) > 0 OR instr(lower(x.artist), ?) > 0)",
+			Args:    []any{q, q},
+			NoTotal: true,
+			Limit:   30,
 		})
-		for _, row := range rows {
+		for rowIndex := range rows {
+			row := rows[rowIndex]
 			key, value := "title", row.Name
 			if !strings.Contains(strings.ToLower(value), q) {
 				key, value = "author", row.Artist
 			}
+
 			results = append(results, gin.H{
-				"libraryItem": absItemOf(*g, row, requestLanguage(c)), "matchKey": key, "matchText": value,
+				"libraryItem": absItemOf(
+					*g,
+					row,
+					requestLanguage(c),
+				),
+				"matchKey":  key,
+				"matchText": value,
 			})
 		}
 	}
 
-	c.JSON(http.StatusOK, gin.H{"book": results, "authors": []any{}, "narrators": []any{}, "series": []any{}, "tags": []any{}})
+	c.JSON(
+		http.StatusOK,
+		gin.H{
+			"book":      results,
+			"authors":   []any{},
+			"narrators": []any{},
+			"series":    []any{},
+			"tags":      []any{},
+		},
+	)
 }
 
 func absCover(c *gin.Context) {
@@ -634,8 +818,10 @@ func absCover(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if path, err := libraryCoverFile("audiobook", row.DbID); err == nil {
+
+	if path, err := libraryCoverFile("audiobook", &row.DbID); err == nil {
 		c.File(path)
+
 		return
 	}
 
@@ -649,8 +835,14 @@ func absStream(c *gin.Context) {
 	}
 
 	part, err := strconv.ParseUint(c.Param("file"), 10, 64)
-	if err != nil || database.Getdatarow[uint64](false, "SELECT audiobook_id FROM audiobook_files WHERE id = ?", &part) != row.ID {
+	if err != nil ||
+		database.Getdatarow[uint64](
+			false,
+			"SELECT audiobook_id FROM audiobook_files WHERE id = ?",
+			&part,
+		) != row.ID {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
 
@@ -671,14 +863,22 @@ type absTrack struct {
 // absFileMetadata is an Audiobookshelf file's metadata.
 func absFileMetadata(part jfRow) gin.H {
 	name := filepath.Base(part.Location)
+
 	var changed int64
+
 	if st, err := os.Stat(part.Location); err == nil {
 		changed = st.ModTime().UnixMilli()
 	}
 
 	return gin.H{
-		"filename": name, "ext": filepath.Ext(name), "path": name, "relPath": name, "size": part.Size,
-		"mtimeMs": changed, "ctimeMs": changed, "birthtimeMs": changed,
+		"filename":    name,
+		"ext":         filepath.Ext(name),
+		"path":        name,
+		"relPath":     name,
+		"size":        part.Size,
+		"mtimeMs":     changed,
+		"ctimeMs":     changed,
+		"birthtimeMs": changed,
 	}
 }
 
@@ -694,21 +894,23 @@ func absParts(g libGroup, id uint64) []jfRow {
 		Groups: []libGroup{g}, Cond: " AND x.parent_id = ?", Args: []any{id},
 		Order: "x.pidx, x.idx, x.loc", NoTotal: true,
 	})
+
 	return rows
 }
 
 func absPlaybackParts(c *gin.Context, g libGroup, book jfRow) []jfRow {
 	parts := absParts(g, book.ID)
-	for i := range parts {
-		if parts[i].Runtime <= 0 {
-			probe, err := probeMedia(c.Request.Context(), parts[i].Location)
+	for partIndex := range parts {
+		if parts[partIndex].Runtime <= 0 {
+			probe, err := probeMedia(c.Request.Context(), parts[partIndex].Location)
 			if err == nil {
-				parts[i].Runtime = probe.Duration
+				parts[partIndex].Runtime = probe.Duration
 			} else if len(parts) == 1 {
-				parts[i].Runtime = book.Runtime
+				parts[partIndex].Runtime = book.Runtime
 			}
 		}
 	}
+
 	return parts
 }
 
@@ -718,36 +920,51 @@ func absPlaybackParts(c *gin.Context, g libGroup, book jfRow) []jfRow {
 func absTracks(bookID string, parts []jfRow) ([]absTrack, float64) {
 	tracks := make([]absTrack, 0, len(parts))
 	offset := 0.0
-	for i, part := range parts {
+
+	for partIndex := range parts {
+		part := &parts[partIndex]
+
 		ino := strconv.FormatUint(part.ID, 10)
+
 		tracks = append(tracks, absTrack{
-			Index: i + 1, Ino: ino, StartOffset: offset, Duration: part.Runtime,
+			Index: partIndex + 1, Ino: ino, StartOffset: offset, Duration: part.Runtime,
 			Title:      fileTitle(filepath.Base(part.Location)),
-			ContentURL: "/api/items/" + bookID + "/file/" + ino,
+			ContentURL: logger.JoinStrings("/api/items/", bookID, "/file/", ino),
 			MIMEType:   mediaContentType(part.Location),
-			Metadata:   absFileMetadata(part),
+			Metadata:   absFileMetadata(*part),
 		})
+
 		offset += part.Runtime
 	}
+
 	return tracks, offset
 }
 
 func absChapters(book jfRow, parts []jfRow, tracks []absTrack, duration float64) []absChapter {
 	rows := database.StructscanT[database.DbaudiobookChapter](
-		false, 32, "SELECT title, start_time_ms, end_time_ms, runtime_ms FROM dbaudiobook_chapters "+
-			"WHERE dbaudiobook_id = ? ORDER BY chapter_number, id", &book.DbID,
+		false,
+		32,
+		"SELECT title, start_time_ms, end_time_ms, runtime_ms FROM dbaudiobook_chapters "+
+			"WHERE dbaudiobook_id = ? ORDER BY chapter_number, id",
+		&book.DbID,
 	)
 
 	chapters := make([]absChapter, 0, max(len(tracks), len(rows)))
-	for _, row := range rows {
+	for rowIndex := range rows {
+		row := rows[rowIndex]
 		start, end := float64(row.StartTimeMs)/1000, float64(row.EndTimeMs)/1000
 		if end <= start {
 			end = start + float64(row.RuntimeMs)/1000
 		}
+
 		if start >= 0 && end > start && end <= duration+1 {
-			chapters = append(chapters, absChapter{len(chapters), start, min(end, duration), row.Title})
+			chapters = append(
+				chapters,
+				absChapter{len(chapters), start, min(end, duration), row.Title},
+			)
 		}
 	}
+
 	if len(chapters) == len(rows) && len(rows) > 0 {
 		return chapters
 	}
@@ -757,21 +974,38 @@ func absChapters(book jfRow, parts []jfRow, tracks []absTrack, duration float64)
 		ext := strings.ToLower(filepath.Ext(parts[0].Location))
 		if ext == ".m4b" || ext == ".m4a" || ext == ".mp4" {
 			embedded, _ := tags.ReadMP4Chapters(parts[0].Location)
-			for _, row := range embedded {
-				start, end := float64(row.StartMS)/1000, min(float64(row.StartMS+row.RuntimeMS)/1000, duration)
+			for embeddedIndex := range embedded {
+				row := embedded[embeddedIndex]
+				start, end := float64(
+					row.StartMS,
+				)/1000, min(
+					float64(row.StartMS+row.RuntimeMS)/1000,
+					duration,
+				)
 				if start >= 0 && end > start {
 					chapters = append(chapters, absChapter{len(chapters), start, end, row.Title})
 				}
 			}
+
 			if len(chapters) > 0 {
 				return chapters
 			}
 		}
 	}
 
-	for _, track := range tracks {
-		chapters = append(chapters, absChapter{len(chapters), track.StartOffset, track.StartOffset + track.Duration, track.Title})
+	for trackIndex := range tracks {
+		track := tracks[trackIndex]
+		chapters = append(
+			chapters,
+			absChapter{
+				len(chapters),
+				track.StartOffset,
+				track.StartOffset + track.Duration,
+				track.Title,
+			},
+		)
 	}
+
 	return chapters
 }
 
@@ -781,36 +1015,79 @@ func absExpand(c *gin.Context, g libGroup, row jfRow, parts []jfRow) gin.H {
 	tracks, duration := absTracks(id, parts)
 	media := item["media"].(gin.H)
 	meta := media["metadata"].(gin.H)
-	meta["authors"] = database.StructscanT[absName](false, 4,
+
+	meta["authors"] = database.StructscanT[absName](
+		false,
+		4,
 		"SELECT CAST(a.id AS TEXT) AS id, a.name FROM dbaudiobook_authors r JOIN dbauthors a ON a.id = r.dbauthor_id "+
-			"WHERE r.dbaudiobook_id = ? ORDER BY r.position", &row.DbID)
+			"WHERE r.dbaudiobook_id = ? ORDER BY r.position",
+		&row.DbID,
+	)
+
 	narrators := database.GetrowsN[string](false, 4,
 		"SELECT a.name FROM dbaudiobook_narrators r JOIN dbnarrators a ON a.id = r.dbnarrator_id "+
 			"WHERE r.dbaudiobook_id = ? ORDER BY r.position", &row.DbID)
-	meta["narrators"], meta["narratorName"] = narrators, strings.Join(narrators, ", ")
+
+	meta["narrators"], meta["narratorName"] = narrators, logger.JoinStringsSep(narrators, ", ")
+
 	chapters := absChapters(row, parts, tracks, duration)
-	media["tracks"], media["duration"], media["chapters"], media["numChapters"] = tracks, duration, chapters, len(chapters)
+
+	media["tracks"], media["duration"], media["chapters"], media["numChapters"] = tracks, duration, chapters, len(
+		chapters,
+	)
+
 	audioFiles := make([]gin.H, 0, len(parts))
 	libraryFiles := make([]gin.H, 0, len(parts))
+
 	var size int64
-	for i, part := range parts {
+
+	for partIndex := range parts {
+		part := &parts[partIndex]
+
 		ino := strconv.FormatUint(part.ID, 10)
-		track := tracks[i]
+		track := tracks[partIndex]
 		format := strings.ToUpper(strings.TrimPrefix(filepath.Ext(part.Location), "."))
 		changed := track.Metadata["mtimeMs"]
+
 		audioFiles = append(audioFiles, gin.H{
-			"ino": ino, "index": track.Index, "metadata": track.Metadata, "addedAt": changed, "updatedAt": changed,
-			"trackNumFromMeta": track.Index, "discNumFromMeta": nil, "trackNumFromFilename": nil,
-			"discNumFromFilename": nil, "manuallyVerified": false, "exclude": false, "error": nil,
-			"format": format, "duration": track.Duration, "bitRate": part.Bitrate * 1000, "language": nil,
-			"codec": strings.ToLower(format), "timeBase": "", "channels": 2, "channelLayout": "stereo",
-			"chapters": []absChapter{}, "embeddedCoverArt": nil, "metaTags": gin.H{}, "mimeType": track.MIMEType,
+			"ino":                  ino,
+			"index":                track.Index,
+			"metadata":             track.Metadata,
+			"addedAt":              changed,
+			"updatedAt":            changed,
+			"trackNumFromMeta":     track.Index,
+			"discNumFromMeta":      nil,
+			"trackNumFromFilename": nil,
+			"discNumFromFilename":  nil,
+			"manuallyVerified":     false,
+			"exclude":              false,
+			"error":                nil,
+			"format":               format,
+			"duration":             track.Duration,
+			"bitRate":              part.Bitrate * 1000,
+			"language":             nil,
+			"codec": strings.ToLower(
+				format,
+			),
+			"timeBase":         "",
+			"channels":         2,
+			"channelLayout":    "stereo",
+			"chapters":         []absChapter{},
+			"embeddedCoverArt": nil,
+			"metaTags":         gin.H{},
+			"mimeType":         track.MIMEType,
 		})
 		libraryFiles = append(libraryFiles, gin.H{
-			"ino": ino, "metadata": track.Metadata, "addedAt": changed, "updatedAt": changed, "fileType": "audio",
+			"ino":       ino,
+			"metadata":  track.Metadata,
+			"addedAt":   changed,
+			"updatedAt": changed,
+			"fileType":  "audio",
 		})
+
 		size += part.Size
 	}
+
 	media["audioFiles"], media["size"] = audioFiles, size
 	item["libraryFiles"], item["size"] = libraryFiles, size
 
@@ -818,8 +1095,8 @@ func absExpand(c *gin.Context, g libGroup, row jfRow, parts []jfRow) gin.H {
 }
 
 type absName struct {
-	ID   string `json:"id" db:"id"`
-	Name string `json:"name" db:"name"`
+	ID   string `db:"id"   json:"id"`
+	Name string `db:"name" json:"name"`
 }
 
 func absItem(c *gin.Context) {
@@ -830,8 +1107,9 @@ func absItem(c *gin.Context) {
 
 	parts := absPlaybackParts(c, g, row)
 	item := absExpand(c, g, row, parts)
+
 	if strings.Contains(c.Query("include"), "progress") {
-		if progress, found := absProgressOf(accName(accessOf(c)), absBookID(row.ID), parts); found {
+		if progress, found := absProgressOf(new(accName(accessOf(c))), absBookID(row.ID), parts); found {
 			item["userMediaProgress"] = progress
 		}
 	}
@@ -847,8 +1125,10 @@ func absPlay(c *gin.Context) {
 
 	name := accName(accessOf(c))
 	key, ok := absKey(name, "playback")
+
 	if !ok {
 		c.AbortWithStatus(http.StatusUnauthorized)
+
 		return
 	}
 
@@ -856,10 +1136,13 @@ func absPlay(c *gin.Context) {
 		MediaPlayer string         `json:"mediaPlayer"`
 		DeviceInfo  map[string]any `json:"deviceInfo"`
 	}
+
 	_ = c.ShouldBindJSON(&body) // all optional
+
 	if body.DeviceInfo == nil {
 		body.DeviceInfo = map[string]any{}
 	}
+
 	body.DeviceInfo["ipAddress"], body.DeviceInfo["serverVersion"] = c.ClientIP(), absVersion
 
 	parts := absPlaybackParts(c, g, row)
@@ -868,20 +1151,39 @@ func absPlay(c *gin.Context) {
 	media := item["media"].(gin.H)
 	meta := media["metadata"].(gin.H)
 	now := time.Now()
-	progress, _ := absProgressOf(name, id, parts)
+	progress, _ := absProgressOf(&name, id, parts)
+
 	if progress.IsFinished {
 		progress.CurrentTime = 0
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"id": absSessionID(key, id, name, now.Add(48*time.Hour)), "userId": jfUserID(name),
-		"libraryId": item["libraryId"], "libraryItemId": id, "libraryItem": item, "episodeId": nil,
-		"mediaType": "book", "mediaMetadata": meta, "chapters": media["chapters"], "coverPath": media["coverPath"],
-		"displayTitle": meta["title"], "displayAuthor": meta["authorName"], "duration": media["duration"],
-		"playMethod": 0, "mediaPlayer": cmp.Or(body.MediaPlayer, "unknown"), "deviceInfo": body.DeviceInfo,
-		"date": now.Format("2006-01-02"), "dayOfWeek": now.Weekday().String(), "timeListening": 0,
-		"serverVersion": absVersion, "startTime": progress.CurrentTime, "currentTime": progress.CurrentTime,
-		"startedAt": now.UnixMilli(), "updatedAt": now.UnixMilli(), "audioTracks": media["tracks"], "videoTrack": nil,
+		"id":            absSessionID(key, id, name, now.Add(48*time.Hour)),
+		"userId":        jfUserID(name),
+		"libraryId":     item["libraryId"],
+		"libraryItemId": id,
+		"libraryItem":   item,
+		"episodeId":     nil,
+		"mediaType":     "book",
+		"mediaMetadata": meta,
+		"chapters":      media["chapters"],
+		"coverPath":     media["coverPath"],
+		"displayTitle":  meta["title"],
+		"displayAuthor": meta["authorName"],
+		"duration":      media["duration"],
+		"playMethod":    0,
+		"mediaPlayer":   cmp.Or(body.MediaPlayer, "unknown"),
+		"deviceInfo":    body.DeviceInfo,
+		"date":          now.Format("2006-01-02"),
+		"dayOfWeek":     now.Weekday().String(),
+		"timeListening": 0,
+		"serverVersion": absVersion,
+		"startTime":     progress.CurrentTime,
+		"currentTime":   progress.CurrentTime,
+		"startedAt":     now.UnixMilli(),
+		"updatedAt":     now.UnixMilli(),
+		"audioTracks":   media["tracks"],
+		"videoTrack":    nil,
 	})
 }
 
@@ -891,13 +1193,17 @@ func absBatchGet(c *gin.Context) {
 	var body struct {
 		IDs []string `json:"libraryItemIds"`
 	}
+
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.AbortWithStatus(http.StatusBadRequest)
+
 		return
 	}
 
 	items := make([]gin.H, 0, len(body.IDs))
-	for _, id := range body.IDs {
+	ids := body.IDs
+	for idIndex := range ids {
+		id := ids[idIndex]
 		if g, row, ok := absLookupBook(c, id); ok {
 			items = append(items, absExpand(c, g, row, absPlaybackParts(c, g, row)))
 		}
@@ -914,7 +1220,13 @@ func absDownload(c *gin.Context) {
 		return
 	}
 
-	c.Params = append(c.Params[:0],
-		gin.Param{Key: "type", Value: "audiobook"}, gin.Param{Key: "id", Value: strconv.FormatUint(row.ID, 10)})
+	c.Params = append(
+		c.Params[:0],
+		gin.Param{
+			Key:   "type",
+			Value: "audiobook",
+		},
+		gin.Param{Key: "id", Value: strconv.FormatUint(row.ID, 10)},
+	)
 	HandleLibraryDownloadEntry(c)
 }

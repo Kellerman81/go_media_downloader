@@ -84,7 +84,9 @@ func TestSuggestionsPage(t *testing.T) {
 	}
 
 	body := get()
-	for _, want := range []string{"Liked Twice (2019)", "like A, B", "TMDB recommendations", "genres: romance", `data-key="movie:t500"`, "EN List", "Not looked for yet"} {
+	wants := []string{"Liked Twice (2019)", "like A, B", "TMDB recommendations", "genres: romance", `data-key="movie:t500"`, "EN List", "Not looked for yet"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
 )
 
@@ -38,7 +39,8 @@ func NewProvider(apiKey, from string, to []string) (*Provider, error) {
 	}
 
 	p := &Provider{from: address{Email: f.Address, Name: f.Name}}
-	for _, t := range to {
+	for toIndex := range to {
+		t := to[toIndex]
 		a, err := mail.ParseAddress(t)
 		if err != nil {
 			return nil, err
@@ -49,7 +51,7 @@ func NewProvider(apiKey, from string, to []string) (*Provider, error) {
 
 	cfg := base.ServiceConfig("sendgrid", apiURL)
 
-	cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "Authorization", "Bearer "+apiKey
+	cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "Authorization", logger.JoinStrings("Bearer ", apiKey)
 	p.BaseClient = base.NewBaseClient(cfg)
 
 	return p, nil
@@ -97,7 +99,9 @@ func (p *Provider) SendNotification(
 
 		var att []attachment
 
-		for _, img := range req.Inline {
+		imgs := req.Inline
+		for imgIndex := range imgs {
+			img := imgs[imgIndex]
 			att = append(att, attachment{
 				Content: base64.StdEncoding.EncodeToString(
 					img.Data,

@@ -12,7 +12,10 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
+	"maragu.dev/gomponents"
+	"maragu.dev/gomponents/html"
 )
 
 func libraryTestData(t *testing.T) {
@@ -27,26 +30,27 @@ func libraryTestData(t *testing.T) {
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id, missing) values (1, 1, 1, 1, 1)",
 	}
 
-	for i := 1; i <= 50; i++ {
+	for iteration := 1; iteration <= 50; iteration++ {
 		q = append(
 			q,
 			fmt.Sprintf(
 				"insert into dbmovies (id, title, year, overview) values (%d, 'Movie %02d', %d, 'Plot %d')",
-				i,
-				i,
-				2000+i,
-				i,
+				iteration,
+				iteration,
+				2000+iteration,
+				iteration,
 			),
 			fmt.Sprintf(
 				"insert into movies (id, dbmovie_id, listname, missing) values (%d, %d, 'EN List', %d)",
-				i,
-				i,
-				i%2,
+				iteration,
+				iteration,
+				iteration%2,
 			),
 		)
 	}
 
-	for _, s := range q {
+	for queryIndex := range q {
+		s := q[queryIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +91,9 @@ func TestLibraryGrid(t *testing.T) {
 	}
 
 	// The default page size (100) holds all 50; so does "all".
-	for _, size := range []string{"", "&size=all"} {
+	sizes := []string{"", "&size=all"}
+	for sizeIndex := range sizes {
+		size := sizes[sizeIndex]
 		if _, out := libGet(
 			t,
 			HandleLibraryGrid,
@@ -219,10 +225,12 @@ func TestLibrarySorts(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	libraryTestData(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into movie_histories (movie_id, dbmovie_id, title, downloaded_at) values (7, 7, 'a', '2026-01-01'), (9, 9, 'b', '2026-03-01'), (7, 7, 'c', '2026-02-01')",
 		"insert into movie_files (movie_id, dbmovie_id, location, created_at) values (12, 12, '/x/12.mkv', '2026-05-01'), (3, 3, '/x/3.mkv', '2026-04-01')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -232,7 +240,9 @@ func TestLibrarySorts(t *testing.T) {
 		_, out := libGet(t, HandleLibraryGrid, query)
 
 		var got []string
-		for _, part := range strings.Split(out, `class="lib-title text-truncate" title="`)[1:] {
+		parts := strings.Split(out, `class="lib-title text-truncate" title="`)[1:]
+		for partIndex := range parts {
+			part := parts[partIndex]
 			got = append(got, part[:strings.Index(part, `"`)])
 		}
 
@@ -256,8 +266,12 @@ func TestLibrarySorts(t *testing.T) {
 
 	// Random: a seed gives a stable order, and the pages hold every entry once.
 	seen := map[string]bool{}
-	for _, page := range []string{"1", "2"} {
-		for _, title := range titles("group=movie_EN&filter=all&sort=random&seed=4242&size=30&page=" + page) {
+	pages := []string{"1", "2"}
+	for pageIndex := range pages {
+		page := pages[pageIndex]
+		values := titles("group=movie_EN&filter=all&sort=random&seed=4242&size=30&page=" + page)
+		for valueIndex := range values {
+			title := values[valueIndex]
 			if seen[title] {
 				t.Errorf("%s on two pages", title)
 			}
@@ -284,11 +298,11 @@ func TestLibrarySorts(t *testing.T) {
 	), titles(
 		"group=movie_EN&filter=all&sort=random&seed=2",
 	)
-	if strings.Join(a, ",") == strings.Join(b, ",") ||
-		strings.Join(
+	if logger.JoinStringsSep(a, ",") == logger.JoinStringsSep(b, ",") ||
+		logger.JoinStringsSep(
 			a,
 			",",
-		) != strings.Join(
+		) != logger.JoinStringsSep(
 			titles("group=movie_EN&filter=all&sort=random&seed=1"),
 			",",
 		) {
@@ -316,7 +330,7 @@ func TestLibraryExtraFilters(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	libraryTestData(t)
 
-	for _, q := range []string{
+	items := []string{
 		"update dbmovies set genres = 'Action, Horror' where id in (3, 5)",
 		"update dbmovies set genres = 'Horror' where id = 8",
 		"update dbmovies set genres = 'Comedy,Action' where id = 9",
@@ -327,7 +341,9 @@ func TestLibraryExtraFilters(t *testing.T) {
 		"insert into movie_files (movie_id, dbmovie_id, location, resolution_id) values (5, 5, '/x/5.mkv', 6), (8, 8, '/x/8.mkv', 5)",
 		"insert into media_cast (kind, db_id, position, person_id, name) values ('movie', 3, 0, 1, 'Ann Actor'), " +
 			"('movie', 9, 0, 1, 'Ann Actor'), ('movie', 5, 0, 2, 'Ben B')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -384,7 +400,9 @@ func TestLibraryExtraFilters(t *testing.T) {
 	}
 
 	// Several lists: entries of any of them; one not of the group is left out.
-	if err := database.ExecNErr("update movies set listname = 'Second List' where id in (1, 2)"); err != nil {
+	if err := database.ExecNErr(
+		"update movies set listname = 'Second List' where id in (1, 2)",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -394,16 +412,30 @@ func TestLibraryExtraFilters(t *testing.T) {
 	inLists := func(lists string) int {
 		where, args := libWhere(&two, libQuery{Group: "movie_EN", Filter: "all", List: lists})
 
-		return len(database.GetrowsN[int](false, 100,
-			"SELECT id FROM (SELECT "+two.Kind.Select+" FROM "+two.Kind.From+") e WHERE "+where, args...))
+		return len(database.GetrowsN[int](
+			false,
+			100,
+			"SELECT id FROM (SELECT "+two.Kind.Select+" FROM "+two.Kind.From+") e WHERE "+where,
+			args...))
 	}
 
-	if a, b, both, other := inLists("Second List"), inLists("EN List"), inLists("EN List|second list"),
-		inLists("Second List|Other"); a != 2 || b != 48 || both != 50 || other != 2 {
+	if a, b, both, other := inLists(
+		"Second List",
+	), inLists(
+		"EN List",
+	), inLists(
+		"EN List|second list",
+	),
+		inLists(
+			"Second List|Other",
+		); a != 2 || b != 48 || both != 50 ||
+		other != 2 {
 		t.Errorf("lists: second %d, EN %d, both %d, second|other %d", a, b, both, other)
 	}
 
-	out := renderComponentToString(renderLibraryExtraFilters(&two, libQuery{List: "EN List|Second List"}))
+	out := renderComponentToString(
+		renderLibraryExtraFilters(&two, libQuery{List: "EN List|Second List"}),
+	)
 	if !strings.Contains(out, `<input type="hidden" name="list" value="EN List|Second List">`) ||
 		!strings.Contains(out, `value="Second List" checked`) {
 		t.Errorf("list picker:\n%s", out)
@@ -413,10 +445,12 @@ func TestLibraryExtraFilters(t *testing.T) {
 	g := libGroupByName("movie_EN")
 	out = renderComponentToString(renderLibraryExtraFilters(g, libQuery{Genre: "Horror"}))
 
-	for _, want := range []string{
+	wants := []string{
 		`<input type="hidden" name="genre" value="Horror">`, `value="Horror" checked`, `value="Comedy" onchange`,
 		`<input type="hidden" name="res" value="">`, `name="year_from"`,
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("filter row lacks %s:\n%s", want, out)
 		}
@@ -427,7 +461,9 @@ func TestLibraryRatingFilter(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	libraryTestData(t)
 
-	if err := database.ExecNErr("update dbseries set rating = '7,5', siterating = '4.0' where id = 1"); err != nil {
+	if err := database.ExecNErr(
+		"update dbseries set rating = '7,5', siterating = '4.0' where id = 1",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -436,11 +472,14 @@ func TestLibraryRatingFilter(t *testing.T) {
 		q.Group, q.Filter = "serie_X", "all"
 		where, args := libWhere(g, q)
 
-		return len(database.GetrowsN[int](false, 10,
-			"SELECT id FROM (SELECT "+g.Kind.Select+" FROM "+g.Kind.From+") e WHERE "+where, args...)) == 1
+		return len(database.GetrowsN[int](
+			false,
+			10,
+			"SELECT id FROM (SELECT "+g.Kind.Select+" FROM "+g.Kind.From+") e WHERE "+where,
+			args...)) == 1
 	}
 
-	for _, c := range []struct {
+	items := []struct {
 		q    libQuery
 		want bool
 	}{
@@ -449,21 +488,32 @@ func TestLibraryRatingFilter(t *testing.T) {
 		{libQuery{RatingTo: 5, RatingBy: "site"}, true},
 		{libQuery{RatingFrom: 8}, false},
 		{libQuery{RatingFrom: 7.4, RatingTo: 7.6}, true}, // read as 7.5, not 7
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if got := found(c.q); got != c.want {
 			t.Errorf("%+v: found %v", c.q, got)
 		}
 	}
 
-	out := renderComponentToString(renderLibraryExtraFilters(g, libQuery{RatingBy: "site", RatingFrom: 5.5}))
-	for _, want := range []string{`name="rating_by"`, `value="site" selected`, `name="rating_from"`, `value="5.5"`, `name="rating_to"`} {
+	out := renderComponentToString(
+		renderLibraryExtraFilters(g, libQuery{RatingBy: "site", RatingFrom: 5.5}),
+	)
+	wants := []string{`name="rating_by"`, `value="site" selected`, `name="rating_from"`, `value="5.5"`, `name="rating_to"`}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("series filter row lacks %s", want)
 		}
 	}
 
 	// Movies have one rating: no choice.
-	if out := renderComponentToString(renderLibraryExtraFilters(libGroupByName("movie_EN"), libQuery{})); strings.Contains(out, `name="rating_by"`) ||
+	if out := renderComponentToString(
+		renderLibraryExtraFilters(libGroupByName("movie_EN"), libQuery{}),
+	); strings.Contains(
+		out,
+		`name="rating_by"`,
+	) ||
 		!strings.Contains(out, `name="rating_from"`) {
 		t.Error("movie filter row: rating inputs")
 	}
@@ -471,20 +521,24 @@ func TestLibraryRatingFilter(t *testing.T) {
 	// Audiobooks: average_rating, 0-5.
 	useMediaConfig(t, config.MediaConfig{AudioBooks: mediaGroup("AB")})
 
-	for _, q := range []string{
+	values := []string{
 		"insert into dbaudiobooks (id, title, average_rating) values (1, 'Good', 4.5), (2, 'Meh', 2), (3, 'Unrated', 0)",
 		"insert into audiobooks (id, dbaudiobook_id, listname) values (1, 1, 'AB List'), (2, 2, 'AB List'), (3, 3, 'AB List')",
-	} {
+	}
+	for valueIndex := range values {
+		q := values[valueIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	ab := libGroupByName("audiobook_AB")
-	for _, c := range []struct {
+	entries := []struct {
 		q    libQuery
 		want int
-	}{{libQuery{RatingFrom: 4}, 1}, {libQuery{RatingTo: 3}, 1}, {libQuery{RatingFrom: 1}, 2}, {libQuery{}, 3}} {
+	}{{libQuery{RatingFrom: 4}, 1}, {libQuery{RatingTo: 3}, 1}, {libQuery{RatingFrom: 1}, 2}, {libQuery{}, 3}}
+	for entryIndex := range entries {
+		c := entries[entryIndex]
 		q, want := c.q, c.want
 		q.Group, q.Filter = "audiobook_AB", "all"
 		if rows, _ := libraryRows(ab, q); len(rows) != want {
@@ -492,7 +546,12 @@ func TestLibraryRatingFilter(t *testing.T) {
 		}
 	}
 
-	if out := renderComponentToString(renderLibraryExtraFilters(ab, libQuery{})); !strings.Contains(out, `max="5"`) {
+	if out := renderComponentToString(
+		renderLibraryExtraFilters(ab, libQuery{}),
+	); !strings.Contains(
+		out,
+		`max="5"`,
+	) {
 		t.Error("audiobook rating inputs: max 5")
 	}
 }
@@ -501,13 +560,15 @@ func TestLibraryFolderTitle(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	useMediaConfig(t, config.MediaConfig{Music: mediaGroup("Music")})
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbalbums (id, title) values (1, ''), (2, 'Named')",
 		"insert into albums (id, dbalbum_id, listname) values (1, 1, 'Music List'), (2, 2, 'Music List')",
 		"insert into album_files (album_id, dbalbum_id, location) values (1, 1, '/music/Artist - Lost Album (1999)/01.flac')",
 		"insert into dbartists (id, name) values (1, 'Someone')",
 		"insert into dbalbum_artists (dbalbum_id, dbartist_id, position) values (2, 1, 0)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -602,9 +663,11 @@ func TestLibraryPlayAll(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	libraryTestData(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into movie_files (movie_id, dbmovie_id, location) values (7, 7, '/x/7.mkv'), (9, 9, '/x/9.mkv'), (8, 8, '')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -653,25 +716,29 @@ func TestLibraryWatched(t *testing.T) {
 		},
 	)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title) values (1, 'Seen'), (2, 'Almost'), (3, 'Not yet')",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 2, 'EN List'), (3, 3, 'EN List')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (11, 1, 1, '/a'), (12, 2, 2, '/b'), (13, 3, 3, '/c')",
 		"insert into dbaudiobooks (id, title) values (1, 'Book')",
 		"insert into audiobooks (id, dbaudiobook_id, listname) values (1, 1, 'AB List')",
 		"insert into audiobook_files (id, audiobook_id, dbaudiobook_id, location) values (21, 1, 1, '/p')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, h := range []database.PlayHistory{
+	values := []database.PlayHistory{
 		{Username: "anna", Kind: "movie", FileID: 11, Position: 5720, Duration: 6000}, // 95.3%: the credits skipped
 		{Username: "anna", Kind: "movie", FileID: 12, Position: 5640, Duration: 6000}, // 94%
 		{Username: "anna", Kind: "audiobook", FileID: 21, Position: 3600, Duration: 3600},
 		{Username: "bob", Kind: "movie", FileID: 13, Position: 6000, Duration: 6000},
-	} {
+	}
+	for valueIndex := range values {
+		h := values[valueIndex]
 		if err := database.PlayProgress(&h, true); err != nil {
 			t.Fatal(err)
 		}
@@ -679,9 +746,9 @@ func TestLibraryWatched(t *testing.T) {
 
 	groups := libraryGroups()
 	group := func(name string) *libGroup {
-		for i := range groups {
-			if groups[i].Name == name {
-				return &groups[i]
+		for groupIndex := range groups {
+			if groups[groupIndex].Name == name {
+				return &groups[groupIndex]
 			}
 		}
 
@@ -697,11 +764,12 @@ func TestLibraryWatched(t *testing.T) {
 		)
 
 		var out []string
-		for _, r := range rows {
+		for rowIndex := range rows {
+			r := rows[rowIndex]
 			out = append(out, r.Title+map[bool]string{true: "+"}[r.Watched])
 		}
 
-		return strings.Join(out, ",")
+		return logger.JoinStringsSep(out, ",")
 	}
 
 	if got := titles("all"); got != "Almost,Not yet,Seen+" {
@@ -723,22 +791,25 @@ func TestLibraryWatched(t *testing.T) {
 	}
 
 	// An album is heard when every track was played.
-	for _, q := range []string{
+	entries := []string{
 		"insert into dbalbums (id, title) values (1, 'Half'), (2, 'Whole')",
 		"insert into albums (id, dbalbum_id, listname) values (1, 1, 'MU List'), (2, 2, 'MU List')",
 		"insert into album_files (id, album_id, dbalbum_id, location) values (31, 1, 1, '/1a'), (32, 1, 1, '/1b'), (33, 2, 2, '/2a'), (34, 2, 2, '/2b')",
-	} {
+	}
+	for entryIndex := range entries {
+		q := entries[entryIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, id := range []uint{31, 33, 34} {
+	idList := []uint{31, 33, 34}
+	for idIndex := range idList {
 		if err := database.PlayProgress(
 			&database.PlayHistory{
 				Username: "anna",
 				Kind:     "track",
-				FileID:   id,
+				FileID:   idList[idIndex],
 				Position: 200,
 				Duration: 200,
 			},
@@ -767,20 +838,28 @@ func TestLibraryWatched(t *testing.T) {
 func TestLibraryEpisodesWatched(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{Series: mediaGroup("X")})
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbseries (id, seriename) values (1, 'Show')",
 		"insert into series (id, dbserie_id, listname) values (1, 1, 'X List')",
 		"insert into dbserie_episodes (id, dbserie_id, identifier, title, season, episode) values (1, 1, 'S01E01', 'One', '1', '1'), (2, 1, 'S01E02', 'Two', '1', '2'), (3, 1, 'S01E03', 'Three', '1', '3')",
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id, missing) values (1, 1, 1, 1, 0), (2, 1, 1, 2, 0), (3, 1, 1, 3, 1)",
 		"insert into serie_episode_files (id, serie_episode_id, serie_id, dbserie_id, dbserie_episode_id, location) values (41, 1, 1, 1, 1, '/e1'), (42, 2, 1, 1, 2, '/e2')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	if err := database.PlayProgress(
-		&database.PlayHistory{Username: "anna", Kind: "episode", FileID: 41, Position: 1500, Duration: 1500},
+		&database.PlayHistory{
+			Username: "anna",
+			Kind:     "episode",
+			FileID:   41,
+			Position: 1500,
+			Duration: 1500,
+		},
 		true,
 	); err != nil {
 		t.Fatal(err)
@@ -797,14 +876,18 @@ func TestLibraryEpisodesWatched(t *testing.T) {
 		"unwatched": "Two",
 		"missing":   "Three",
 	} {
-		rows, total := libraryEpisodeRows(g, libQuery{User: "anna", Filter: filter, View: "episodes"})
+		rows, total := libraryEpisodeRows(
+			g,
+			libQuery{User: "anna", Filter: filter, View: "episodes"},
+		)
 
 		var got []string
-		for _, r := range rows {
+		for rowIndex := range rows {
+			r := rows[rowIndex]
 			got = append(got, r.Title)
 		}
 
-		if strings.Join(got, ",") != want || total != len(rows) {
+		if logger.JoinStringsSep(got, ",") != want || total != len(rows) {
 			t.Errorf("%s: %v (total %d), want %s", filter, got, total, want)
 		}
 	}
@@ -816,19 +899,21 @@ func TestLibrarySearchTranslations(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	libraryTestData(t)
 
-	database.SetTranslation("dbmovie", 1, "title", "de", "Unterseeboot", "Movie 01")
-	database.SetTranslation("dbmovie", 2, "overview", "fr", "Un sous-marin", "Plot 2")
-	database.SetTranslation("dbserie", 1, "title", "de", "Die Küstenwache", "Site Show")
-	database.SetTranslation("dbserie_episode", 1, "title", "de", "Pilotfolge", "Pilot")
+	database.SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new("Unterseeboot"), "Movie 01")
+	database.SetTranslation(new("dbmovie"), new(uint(2)), new("overview"), new("fr"), new("Un sous-marin"), "Plot 2")
+	database.SetTranslation(new("dbserie"), new(uint(1)), new("title"), new("de"), new("Die Küstenwache"), "Site Show")
+	database.SetTranslation(new("dbserie_episode"), new(uint(1)), new("title"), new("de"), new("Pilotfolge"), "Pilot")
 
-	for _, tc := range []struct{ query, want, not string }{
+	tcs := []struct{ query, want, not string }{
 		{"group=movie_EN&filter=all&q=unterseeboot", "Movie 01", "Movie 02"},
 		{"group=movie_EN&filter=all&q=sous-marin", "Movie 02", "Movie 01"},
 		{"group=movie_EN&filter=all&q=movie+-unterseeboot", "Movie 02", "Movie 01"},
 		{"group=serie_X&filter=all&q=K%C3%BCstenwache", "Site Show", "Nothing found"},
 		{"group=serie_X&view=episodes&filter=all&q=pilotfolge", "Pilot", "Nothing found"},
 		{"group=serie_X&view=episodes&filter=all&q=K%C3%BCstenwache", "Pilot", "Nothing found"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if _, out := libGet(
 			t,
 			HandleLibraryGrid,
@@ -853,7 +938,7 @@ func TestLibraryProgress(t *testing.T) {
 		},
 	)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbseries (id, seriename) values (1, 'Show')",
 		"insert into series (id, dbserie_id, listname) values (1, 1, 'X List')",
 		"insert into dbserie_episodes (id, dbserie_id, identifier, season, episode) values (1, 1, 'S01E01', '1', '1'), (2, 1, 'S01E02', '1', '2'), (3, 1, 'S01E03', '1', '3')",
@@ -864,25 +949,31 @@ func TestLibraryProgress(t *testing.T) {
 		"insert into audiobook_files (id, audiobook_id, dbaudiobook_id, location) values (21, 1, 1, '/p1'), (22, 1, 1, '/p2')",
 		"insert into dbmovies (id, title) values (1, 'Film')",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List')",
-	} {
+	}
+	for itemIndex2 := range items {
+		q := items[itemIndex2]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, h := range []database.PlayHistory{
+	values := []database.PlayHistory{
 		{Username: "anna", Kind: "episode", FileID: 11, Position: 1800, Duration: 1800},
 		{Username: "anna", Kind: "episode", FileID: 12, Position: 60, Duration: 1800}, // started only
 		{Username: "anna", Kind: "audiobook", FileID: 21, Position: 3600, Duration: 3600},
 		{Username: "bob", Kind: "audiobook", FileID: 22, Position: 3600, Duration: 3600},
-	} {
+	}
+	for valueIndex := range values {
+		h := values[valueIndex]
 		if err := database.PlayProgress(&h, true); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	group := func(name string) *libGroup {
-		for _, g := range libraryGroups() {
+		items := libraryGroups()
+		for itemIndex := range items {
+			g := items[itemIndex]
 			if g.Name == name {
 				return &g
 			}
@@ -972,11 +1063,13 @@ func TestLibraryAgeFilter(t *testing.T) {
 	t.Cleanup(clearAgeCache)
 
 	// Toy Story 0, Shrek 6, Alien 16, Up not known, Cars 0.
-	for _, q := range []string{
+	items := []string{
 		"update dbmovies set age_min = 0 where id in (1, 5)",
 		"update dbmovies set age_min = 6 where id = 2",
 		"update dbmovies set age_min = 16 where id = 3",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -998,7 +1091,7 @@ func TestLibraryAgeFilter(t *testing.T) {
 			args...)
 	}
 
-	free := shareAccess(t, "free", []string{"movie_EN"})
+	free := shareAccess(t, new("free"), []string{"movie_EN"})
 	if got := ids(free, "6"); !slices.Equal(got, []int{1, 2, 5}) {
 		t.Errorf("up to 6: %v", got)
 	}
@@ -1007,7 +1100,7 @@ func TestLibraryAgeFilter(t *testing.T) {
 		t.Errorf("any age: %v", got)
 	}
 
-	kid := shareAccess(t, "free", []string{"movie_EN"})
+	kid := shareAccess(t, new("free"), []string{"movie_EN"})
 	kid.AgeLimited, kid.MaxAge = true, 12
 
 	// 16 is above the limit: ignored, the limit still applies.
@@ -1067,7 +1160,7 @@ func TestLibraryPageLastGroup(t *testing.T) {
 
 	// A share of the first group: only its animated movies, also when the
 	// page picks the group itself.
-	shareAccess(t, "kid", nil, [3]string{"movie_EN", "genre", "animation"})
+	shareAccess(t, new("kid"), nil, [3]string{"movie_EN", "genre", "animation"})
 
 	body := page(&Session{UserID: "kid", Role: database.RoleUser}, "")
 	if !strings.Contains(body, "Toy Story") || strings.Contains(body, "Alien") {
@@ -1136,7 +1229,7 @@ func TestListDisplayName(t *testing.T) {
 
 // TestLibStateBadge: the grid's filter hides its own badge only.
 func TestLibStateBadge(t *testing.T) {
-	for _, c := range []struct {
+	items := []struct {
 		missing, have bool
 		filter, want  string
 	}{
@@ -1146,7 +1239,9 @@ func TestLibStateBadge(t *testing.T) {
 		{true, false, "missing", ""},
 		{true, true, "missing", "Downloaded"},
 		{true, false, "all", "Missing"},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		out := ""
 		if n := libStateBadge(c.missing, c.have, c.filter); n != nil {
 			out = renderComponentToString(n)
@@ -1187,7 +1282,8 @@ func TestLibraryFilterCombined(t *testing.T) {
 	ids := func(filter string) map[uint]bool {
 		rows, _ := libraryRows(g, libQuery{Group: "movie_EN", Filter: filter})
 		out := map[uint]bool{}
-		for _, r := range rows {
+		for rowIndex := range rows {
+			r := rows[rowIndex]
 			out[r.ID] = true
 		}
 
@@ -1196,12 +1292,22 @@ func TestLibraryFilterCombined(t *testing.T) {
 
 	missing, incomplete, both := ids("missing"), ids("incomplete"), ids("missing,incomplete")
 	if len(both) != 3 || len(missing) == len(both) || len(incomplete) == len(both) {
-		t.Fatalf("test data: %d missing, %d incomplete, %d both", len(missing), len(incomplete), len(both))
+		t.Fatalf(
+			"test data: %d missing, %d incomplete, %d both",
+			len(missing),
+			len(incomplete),
+			len(both),
+		)
 	}
 
 	for id := range missing {
 		if both[id] != incomplete[id] {
-			t.Errorf("movie %d: missing,incomplete = %v, incomplete = %v", id, both[id], incomplete[id])
+			t.Errorf(
+				"movie %d: missing,incomplete = %v, incomplete = %v",
+				id,
+				both[id],
+				incomplete[id],
+			)
 		}
 	}
 
@@ -1225,9 +1331,54 @@ func TestLibraryFilterCombined(t *testing.T) {
 		c.Request = httptest.NewRequest(http.MethodGet, "/library?group=movie_EN&"+query, nil)
 		LibraryPage(c)
 
-		if body := w.Body.String(); !strings.Contains(body, want) || !strings.Contains(body, `data-none="all"`) ||
+		if body := w.Body.String(); !strings.Contains(body, want) ||
+			!strings.Contains(body, `data-none="all"`) ||
 			!strings.Contains(body, `onclick="libResetFilters()"`) {
 			t.Errorf("%s: filter picker without %s", query, want)
 		}
+	}
+}
+
+// TestPagerNav: first and last page with gaps around the current ones,
+// the page line only below, nothing for one page.
+func TestPagerNav(t *testing.T) {
+	link := func(p int) []gomponents.Node {
+		return []gomponents.Node{html.Class("page-link"), html.Href(fmt.Sprintf("?page=%d", p))}
+	}
+
+	render := func(n gomponents.Node) string {
+		var b strings.Builder
+		if n != nil {
+			_ = n.Render(&b)
+		}
+
+		return b.String()
+	}
+
+	out := render(pagerNav(5, 10, false, link))
+	wants := []string{
+		`href="?page=4">‹`, `href="?page=1">1<`, "…", `href="?page=3">3<`,
+		`class="page-item active"><a class="page-link" href="?page=5">5<`,
+		`href="?page=7">7<`, `href="?page=10">10<`, `href="?page=6">›`, tf("Page %d of %d", 5, 10),
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
+		if !strings.Contains(out, want) {
+			t.Errorf("pager lacks %q:\n%s", want, out)
+		}
+	}
+
+	if strings.Contains(out, `href="?page=2">2<`) || strings.Contains(out, `href="?page=8">8<`) {
+		t.Errorf("pages outside the window shown:\n%s", out)
+	}
+
+	top := render(pagerNav(1, 3, true, link))
+	if strings.Contains(top, "Page %d of") || !strings.Contains(top, "pagination-sm") ||
+		!strings.Contains(top, `class="page-item disabled"><a class="page-link" href="?page=0">‹`) {
+		t.Errorf("top pager:\n%s", top)
+	}
+
+	if render(pagerNav(1, 1, false, link)) != "" {
+		t.Error("pager for a single page")
 	}
 }

@@ -19,7 +19,8 @@ func TestOLKeyPath(t *testing.T) {
 		{"weird", "authors", "/authors/weird"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := olKeyPath(tt.id, tt.fallback); got != tt.want {
 			t.Errorf("olKeyPath(%q, %q) = %q, want %q", tt.id, tt.fallback, got, tt.want)
 		}
@@ -66,8 +67,10 @@ func TestSearchAuthors(t *testing.T) {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"docs":[{"key":"OL16835661A","name":"Ken Follett","work_count":0},` +
-			`{"key":"OL229268A","name":"Ken Follett","birth_date":"5 June 1949","top_work":"The Pillars of the Earth","work_count":327}]}`))
+		_, _ = w.Write(
+			[]byte(`{"docs":[{"key":"OL16835661A","name":"Ken Follett","work_count":0},` +
+				`{"key":"OL229268A","name":"Ken Follett","birth_date":"5 June 1949","top_work":"The Pillars of the Earth","work_count":327}]}`),
+		)
 	}))
 	defer srv.Close()
 

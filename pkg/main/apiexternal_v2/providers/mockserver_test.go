@@ -50,7 +50,8 @@ const liveProviderTestsEnv = "GMD_LIVE_PROVIDER_TESTS"
 
 func requireLiveProviderTest(t *testing.T) {
 	t.Helper()
-	if testing.Short() || os.Getenv(liveProviderTestsEnv) != "1" || os.Getenv(base.MockServerEnv) != "" {
+	if testing.Short() || os.Getenv(liveProviderTestsEnv) != "1" ||
+		os.Getenv(base.MockServerEnv) != "" {
 		t.Skip("live provider test: set GMD_LIVE_PROVIDER_TESTS=1 without mock mode or -short")
 	}
 }
@@ -78,8 +79,15 @@ func TestMockProviders(t *testing.T) {
 			if _, err := indexer.FetchNZB(ctx, nzb.DownloadURL); err != nil {
 				t.Fatalf("fetch and parse Newznab NZB: %v", err)
 			}
-			_, torrent := mockRelease(t, ctx, "torznab.mock", true, "t=tvsearch&tvdbid=770101&season=1&ep=1")
-			if !strings.Contains(torrent.Title, "Mockville.S01E01.") || base.InfoHashFromURL(torrent.DownloadURL) == "" {
+			_, torrent := mockRelease(
+				t,
+				ctx,
+				"torznab.mock",
+				true,
+				"t=tvsearch&tvdbid=770101&season=1&ep=1",
+			)
+			if !strings.Contains(torrent.Title, "Mockville.S01E01.") ||
+				base.InfoHashFromURL(torrent.DownloadURL) == "" {
 				t.Fatalf("unexpected Torznab episode: %q (%q)", torrent.Title, torrent.DownloadURL)
 			}
 		})
@@ -100,7 +108,8 @@ func testMockMetadata(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if result == nil || len(result.MovieResults) != 1 || result.MovieResults[0].Title != "The Mock Heist" {
+			if result == nil || len(result.MovieResults) != 1 ||
+				result.MovieResults[0].Title != "The Mock Heist" {
 				t.Fatalf("unexpected mock IMDb result: %+v", result)
 			}
 		})
@@ -126,8 +135,10 @@ func testMockBooks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if book.Title != "The Mock Recording" || book.RuntimeMinutes != 180 || book.SeriesName != "The Mock Tapes" ||
-			len(book.Narrators) != 1 || book.ReleaseYear != 2022 {
+		if book.Title != "The Mock Recording" || book.RuntimeMinutes != 180 ||
+			book.SeriesName != "The Mock Tapes" ||
+			len(book.Narrators) != 1 ||
+			book.ReleaseYear != 2022 {
 			t.Fatalf("book = %+v", book)
 		}
 		chapters, err := p.GetChaptersByASIN(ctx, "MOCK770001", "us")
@@ -138,7 +149,11 @@ func testMockBooks(t *testing.T) {
 		if err != nil || len(authors) != 1 {
 			t.Fatalf("author search = %+v, %v", authors, err)
 		}
-		if author, err := p.GetAuthorByASIN(ctx, authors[0].ID); err != nil || author.Name != "Parker Example" {
+		if author, err := p.GetAuthorByASIN(
+			ctx,
+			authors[0].ID,
+		); err != nil ||
+			author.Name != "Parker Example" {
 			t.Fatalf("author = %+v, %v", author, err)
 		}
 		books, err := p.GetAuthorBooks(ctx, authors[0].ID)
@@ -157,10 +172,15 @@ func testMockBooks(t *testing.T) {
 			t.Fatalf("search = %+v, %v", hits, err)
 		}
 		book, err := p.SearchByISBN(ctx, "9780000770010")
-		if err != nil || book.SeriesName != "Mock Chronicles" || book.PageCount != 320 || len(book.Authors) != 1 {
+		if err != nil || book.SeriesName != "Mock Chronicles" || book.PageCount != 320 ||
+			len(book.Authors) != 1 {
 			t.Fatalf("book by ISBN = %+v, %v", book, err)
 		}
-		if author, err := p.GetAuthorByID(ctx, "770001"); err != nil || author.Name != "Ada Placeholder" {
+		if author, err := p.GetAuthorByID(
+			ctx,
+			"770001",
+		); err != nil ||
+			author.Name != "Ada Placeholder" {
 			t.Fatalf("author = %+v, %v", author, err)
 		}
 		if books, err := p.GetBooksByAuthor(ctx, "770001", 1); err != nil || len(books) != 1 {
@@ -207,19 +227,34 @@ func testMockMusic(t *testing.T) {
 		}
 		byBarcode, err := p.GetReleaseByBarcode(ctx, release.Barcode)
 		mockAlbum(t, byBarcode, err)
-		if track, err := p.GetRecordingByISRC(ctx, release.Tracks[1].ISRC); err != nil || track.Title != "Second Assertion" {
+		if track, err := p.GetRecordingByISRC(
+			ctx,
+			release.Tracks[1].ISRC,
+		); err != nil ||
+			track.Title != "Second Assertion" {
 			t.Fatalf("recording by ISRC = %+v, %v", track, err)
 		}
-		if group, err := p.GetReleaseGroupByID(ctx, release.ReleaseGroupID); err != nil || group.Title != "Placeholder Sessions" {
+		if group, err := p.GetReleaseGroupByID(
+			ctx,
+			release.ReleaseGroupID,
+		); err != nil ||
+			group.Title != "Placeholder Sessions" {
 			t.Fatalf("release group = %+v, %v", group, err)
 		}
-		if hits, total, err := p.SearchReleases(ctx, `release:"Placeholder Sessions" AND artist:"The Mock Ensemble"`, 50, 0); err != nil || len(hits) != 1 || total != 1 {
+		if hits, total, err := p.SearchReleases(
+			ctx,
+			`release:"Placeholder Sessions" AND artist:"The Mock Ensemble"`,
+			50,
+			0,
+		); err != nil || len(hits) != 1 ||
+			total != 1 {
 			t.Fatalf("release search = %+v, %v", hits, err)
 		}
 	})
 
 	t.Run("AcoustID", func(t *testing.T) {
-		matches, err := acoustid.NewProviderWithConfig(cfg, "mock").LookupByFingerprint(ctx, "AQADtMmybfGO8NCNEESLnzHyXNOHeHnG", 243)
+		matches, err := acoustid.NewProviderWithConfig(cfg, "mock").
+			LookupByFingerprint(ctx, "AQADtMmybfGO8NCNEESLnzHyXNOHeHnG", 243)
 		if err != nil || len(matches) == 0 || matches[0].RecordingTitle != "Final Teardown" {
 			t.Fatalf("fingerprint lookup = %+v, %v", matches, err)
 		}
@@ -231,7 +266,12 @@ func testMockMusic(t *testing.T) {
 		p := lastfm.NewProviderWithConfig(lfm)
 		album, err := p.GetAlbumInfo(ctx, "The Mock Ensemble", "Placeholder Sessions", "")
 		mockAlbum(t, album, err)
-		if top, err := p.GetTopArtists(ctx, 1, 50); err != nil || len(top) != 1 || top[0].Name != "The Mock Ensemble" {
+		if top, err := p.GetTopArtists(
+			ctx,
+			1,
+			50,
+		); err != nil || len(top) != 1 ||
+			top[0].Name != "The Mock Ensemble" {
 			t.Fatalf("top artists = %+v, %v", top, err)
 		}
 		if _, err := p.GetAlbumInfo(ctx, "Nobody", "Nothing", ""); err == nil {
@@ -305,7 +345,9 @@ func testMockMediaServers(t *testing.T, mockURL string) {
 			t.Fatalf("machine id = %q, %v", machine, err)
 		}
 		movies, err := p.LibraryItems(ctx, srv, tok, "movie")
-		if err != nil || len(movies) != 5 || movies[0].TMDbID() != 770001 || movies[0].ViewCount != 1 || movies[1].ViewCount != 0 {
+		if err != nil || len(movies) != 5 || movies[0].TMDbID() != 770001 ||
+			movies[0].ViewCount != 1 ||
+			movies[1].ViewCount != 0 {
 			t.Fatalf("movies = %+v, %v", movies, err)
 		}
 		if err := p.Scrobble(ctx, srv, tok, movies[1].RatingKey); err != nil {
@@ -315,7 +357,8 @@ func testMockMediaServers(t *testing.T, mockURL string) {
 			t.Errorf("scrobbled movie not watched: %+v", movies[1])
 		}
 		episodes, err := p.AllEpisodes(ctx, srv, tok)
-		if err != nil || len(episodes) != 39 || episodes[0].ViewCount != 1 || episodes[0].GrandparentRatingKey != "770101" {
+		if err != nil || len(episodes) != 39 || episodes[0].ViewCount != 1 ||
+			episodes[0].GrandparentRatingKey != "770101" {
 			t.Fatalf("%d episodes, first %+v, %v", len(episodes), episodes, err)
 		}
 
@@ -330,7 +373,14 @@ func testMockMediaServers(t *testing.T, mockURL string) {
 			t.Errorf("watchlist after add = %+v", watchlist)
 		}
 
-		if err := p.CreatePlaylist(ctx, srv, tok, machine, "All", []string{"770001", "770002"}); err != nil {
+		if err := p.CreatePlaylist(
+			ctx,
+			srv,
+			tok,
+			machine,
+			"All",
+			[]string{"770001", "770002"},
+		); err != nil {
 			t.Fatal(err)
 		}
 		lists, err := p.Playlists(ctx, srv, tok)
@@ -341,7 +391,13 @@ func testMockMediaServers(t *testing.T, mockURL string) {
 		if err != nil || len(entries) != 2 || entries[1].PlaylistItemID == 0 {
 			t.Fatalf("playlist items = %+v, %v", entries, err)
 		}
-		if err := p.RemoveFromPlaylist(ctx, srv, tok, lists[0].RatingKey, entries[1].PlaylistItemID); err != nil {
+		if err := p.RemoveFromPlaylist(
+			ctx,
+			srv,
+			tok,
+			lists[0].RatingKey,
+			entries[1].PlaylistItemID,
+		); err != nil {
 			t.Fatal(err)
 		}
 		if entries, _ = p.PlaylistItems(ctx, srv, tok, lists[0].RatingKey); len(entries) != 1 {
@@ -352,7 +408,13 @@ func testMockMediaServers(t *testing.T, mockURL string) {
 		if err != nil || len(sections) != 3 {
 			t.Fatalf("sections = %+v, %v", sections, err)
 		}
-		if err := p.RefreshSection(ctx, srv, tok, sections[0].Key, "/media/movies/The Mock Heist (2021)"); err != nil {
+		if err := p.RefreshSection(
+			ctx,
+			srv,
+			tok,
+			sections[0].Key,
+			"/media/movies/The Mock Heist (2021)",
+		); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := p.MachineID(ctx, srv, ""); err == nil {
@@ -360,7 +422,9 @@ func testMockMediaServers(t *testing.T, mockURL string) {
 		}
 	})
 
-	for _, name := range []string{"jellyfin", "emby"} {
+	names := []string{"jellyfin", "emby"}
+	for nameIndex := range names {
+		name := names[nameIndex]
 		t.Run(name, func(t *testing.T) {
 			srv, key := "http://"+name+".mock:8096", "mock"
 			p := jellyfin.NewProviderWithConfig(cfg)
@@ -368,17 +432,25 @@ func testMockMediaServers(t *testing.T, mockURL string) {
 				t.Fatalf("server id = %q, %v", id, err)
 			}
 			movies, err := p.LibraryItems(ctx, srv, key, "Movie")
-			if err != nil || len(movies) != 5 || movies[0].ProviderIds["Imdb"] != "tt7700001" || movies[0].RuntimeMinutes() != 118 {
+			if err != nil || len(movies) != 5 || movies[0].ProviderIds["Imdb"] != "tt7700001" ||
+				movies[0].RuntimeMinutes() != 118 {
 				t.Fatalf("movies = %+v, %v", movies, err)
 			}
-			if eps, err := p.SeriesEpisodes(ctx, srv, key, "s770101"); err != nil || len(eps) != 16 {
+			if eps, err := p.SeriesEpisodes(
+				ctx,
+				srv,
+				key,
+				"s770101",
+			); err != nil ||
+				len(eps) != 16 {
 				t.Fatalf("episodes = %d, %v", len(eps), err)
 			}
 			if err := p.MarkPlayed(ctx, srv, key, "Mock", "e77010122"); err != nil {
 				t.Fatal(err)
 			}
 			eps, err := p.UserItems(ctx, srv, key, "mock", "Episode")
-			if err != nil || len(eps) != 39 || !eps[0].UserData.Played || !eps[1].UserData.Played || eps[2].UserData.Played {
+			if err != nil || len(eps) != 39 || !eps[0].UserData.Played || !eps[1].UserData.Played ||
+				eps[2].UserData.Played {
 				t.Fatalf("user episodes = %d, %v", len(eps), err)
 			}
 
@@ -392,11 +464,24 @@ func testMockMediaServers(t *testing.T, mockURL string) {
 			if err := p.UnmarkFavorite(ctx, srv, key, "mock", "m770002"); err != nil {
 				t.Fatal(err)
 			}
-			if favs, _ = p.GetWatchlist(ctx, srv, key, "mock"); len(favs) != 2 || favs[0].Id != "m770003" {
+			if favs, _ = p.GetWatchlist(
+				ctx,
+				srv,
+				key,
+				"mock",
+			); len(favs) != 2 ||
+				favs[0].Id != "m770003" {
 				t.Errorf("favorites after change = %+v", favs)
 			}
 
-			if err := p.CreatePlaylist(ctx, srv, key, "mock", "All", []string{"m770001", "e77010121"}); err != nil {
+			if err := p.CreatePlaylist(
+				ctx,
+				srv,
+				key,
+				"mock",
+				"All",
+				[]string{"m770001", "e77010121"},
+			); err != nil {
 				t.Fatal(err)
 			}
 			lists, err := p.Playlists(ctx, srv, key, "mock")
@@ -407,10 +492,21 @@ func testMockMediaServers(t *testing.T, mockURL string) {
 			if err != nil || len(entries) != 2 || entries[0].PlaylistItemID == "" {
 				t.Fatalf("playlist items = %+v, %v", entries, err)
 			}
-			if err := p.RemoveFromPlaylist(ctx, srv, key, lists[0].Id, []string{entries[0].PlaylistItemID}); err != nil {
+			if err := p.RemoveFromPlaylist(
+				ctx,
+				srv,
+				key,
+				lists[0].Id,
+				[]string{entries[0].PlaylistItemID},
+			); err != nil {
 				t.Fatal(err)
 			}
-			if err := p.MediaUpdated(ctx, srv, key, []string{"/jfmedia/movies/The Mock Heist (2021)"}); err != nil {
+			if err := p.MediaUpdated(
+				ctx,
+				srv,
+				key,
+				[]string{"/jfmedia/movies/The Mock Heist (2021)"},
+			); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := p.ServerID(ctx, srv, ""); err == nil {
@@ -424,11 +520,15 @@ func testMockMediaServers(t *testing.T, mockURL string) {
 		Playlists []struct{ Items []string }
 	}
 	mocktest.GetJSON(t, ctx, mockURL, "/_mock/mediaservers", &state)
-	if got := state["plex"].Refreshes; len(got) != 1 || got[0] != "section 1 /media/movies/The Mock Heist (2021)" {
+	if got := state["plex"].Refreshes; len(got) != 1 ||
+		got[0] != "section 1 /media/movies/The Mock Heist (2021)" {
 		t.Errorf("plex refreshes = %q", got)
 	}
-	for _, name := range []string{"jellyfin", "emby"} {
-		if got := state[name]; len(got.Refreshes) != 1 || len(got.Playlists) != 1 || len(got.Playlists[0].Items) != 1 {
+	items := []string{"jellyfin", "emby"}
+	for itemIndex := range items {
+		name := items[itemIndex]
+		if got := state[name]; len(got.Refreshes) != 1 || len(got.Playlists) != 1 ||
+			len(got.Playlists[0].Items) != 1 {
 			t.Errorf("%s state = %+v", name, got)
 		}
 	}
@@ -438,7 +538,8 @@ func testMockComics(t *testing.T) {
 	ctx := t.Context()
 	t.Run("AniList", func(t *testing.T) {
 		hits, err := anilist.SearchManga(ctx, "Stub Hunter")
-		if err != nil || len(hits) != 1 || hits[0].ID != 770001 || hits[0].StartYear != 2012 || strings.Contains(hits[0].Summary, "<") {
+		if err != nil || len(hits) != 1 || hits[0].ID != 770001 || hits[0].StartYear != 2012 ||
+			strings.Contains(hits[0].Summary, "<") {
 			t.Fatalf("search = %+v, %v", hits, err)
 		}
 		list, err := anilist.UserMangaList(ctx, "mock")
@@ -451,11 +552,14 @@ func testMockComics(t *testing.T) {
 	})
 	t.Run("Comic Vine", func(t *testing.T) {
 		hits, err := comicvine.SearchVolumes(ctx, "mock", "Mock Saga")
-		if err != nil || len(hits) != 1 || hits[0].StartYear != 2015 || hits[0].Publisher != "Mock Comics" {
+		if err != nil || len(hits) != 1 || hits[0].StartYear != 2015 ||
+			hits[0].Publisher != "Mock Comics" {
 			t.Fatalf("search = %+v, %v", hits, err)
 		}
 		vol, issues, err := comicvine.GetVolume(ctx, "mock", hits[0].ID)
-		if err != nil || vol.Name != "Mock Saga" || len(issues) != 3 || issues[0].Date != "2015-03-11" || issues[2].Date != "2015-07-01" {
+		if err != nil || vol.Name != "Mock Saga" || len(issues) != 3 ||
+			issues[0].Date != "2015-03-11" ||
+			issues[2].Date != "2015-07-01" {
 			t.Fatalf("volume = %+v, %+v, %v", vol, issues, err)
 		}
 		if _, err := comicvine.SearchVolumes(ctx, "", "Mock Saga"); err == nil {
@@ -469,14 +573,23 @@ func testMockGames(t *testing.T) {
 	t.Run("IGDB", func(t *testing.T) {
 		c := igdb.Get("mock", "secret")
 		games, err := c.Search(ctx, "Super Mock World", []int{19, 58}, 20)
-		if err != nil || len(games) != 1 || games[0].Year != 1991 || games[0].CoverID != "mock770001" {
+		if err != nil || len(games) != 1 || games[0].Year != 1991 ||
+			games[0].CoverID != "mock770001" {
 			t.Fatalf("search = %+v, %v", games, err)
 		}
 		details, err := c.SearchDetails(ctx, "Super Mock World", nil, 10)
-		if err != nil || len(details) != 1 || len(details[0].Genres) != 2 || len(details[0].AgeRatings) != 2 || len(details[0].Releases) != 2 {
+		if err != nil || len(details) != 1 || len(details[0].Genres) != 2 ||
+			len(details[0].AgeRatings) != 2 ||
+			len(details[0].Releases) != 2 {
 			t.Fatalf("details = %+v, %v", details, err)
 		}
-		if games, err := c.Search(ctx, "Super Mock World", []int{29}, 20); err != nil || len(games) != 0 {
+		if games, err := c.Search(
+			ctx,
+			"Super Mock World",
+			[]int{29},
+			20,
+		); err != nil ||
+			len(games) != 0 {
 			t.Fatalf("other platform = %+v, %v", games, err)
 		}
 		if _, err := igdb.Get("mock", "").Search(ctx, "x", nil, 1); err == nil {
@@ -493,35 +606,71 @@ func testMockGames(t *testing.T) {
 			t.Fatalf("platforms = %+v, %v", platforms, err)
 		}
 		games, err := c.SearchGames(ctx, "Stub Quest", []int{18, 36})
-		if err != nil || len(games) != 1 || games[0].Rating != "T - Teen" || !strings.HasSuffix(games[0].BoxArt, "/medium/boxart/front/770002-1.jpg") {
+		if err != nil || len(games) != 1 || games[0].Rating != "T - Teen" ||
+			!strings.HasSuffix(games[0].BoxArt, "/medium/boxart/front/770002-1.jpg") {
 			t.Fatalf("games = %+v, %v", games, err)
 		}
 	})
 	t.Run("ScreenScraper", func(t *testing.T) {
-		cred := screenscraper.Credentials{DevID: "mock", DevPassword: "mock", User: "mock", Password: "mock"}
+		cred := screenscraper.Credentials{
+			DevID:       "mock",
+			DevPassword: "mock",
+			User:        "mock",
+			Password:    "mock",
+		}
 		if err := screenscraper.CheckCredentials(ctx, cred); err != nil {
 			t.Fatal(err)
 		}
-		game, err := screenscraper.Lookup(ctx, cred, screenscraper.Systems["snes"], "1234ABCD", "Super Mock World (USA).sfc", 524288)
+		game, err := screenscraper.Lookup(
+			ctx,
+			cred,
+			screenscraper.Systems["snes"],
+			"1234ABCD",
+			"Super Mock World (USA).sfc",
+			524288,
+		)
 		if err != nil || game.ID != 770001 || !strings.Contains(game.BoxURL, "box-2D(eu)") {
 			t.Fatalf("lookup = %+v, %v", game, err)
 		}
 		if box, err := screenscraper.Fetch(ctx, game.BoxURL); err != nil || len(box) < 100 {
 			t.Fatalf("box art: %d bytes, %v", len(box), err)
 		}
-		if _, err := screenscraper.Lookup(ctx, cred, 4, "0", "Unknown Game.sfc", 1); !errors.Is(err, screenscraper.ErrNotFound) {
+		if _, err := screenscraper.Lookup(
+			ctx,
+			cred,
+			4,
+			"0",
+			"Unknown Game.sfc",
+			1,
+		); !errors.Is(
+			err,
+			screenscraper.ErrNotFound,
+		) {
 			t.Errorf("unknown game: %v", err)
 		}
 	})
 }
 
 func testMockSubtitles(t *testing.T) {
-	p := opensubtitles.NewProvider(base.ClientConfig{Timeout: 3 * time.Second, APIKey: "mock"}, "user", "secret")
+	p := opensubtitles.NewProvider(
+		base.ClientConfig{Timeout: 3 * time.Second, APIKey: "mock"},
+		"user",
+		"secret",
+	)
 	if err := p.Check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	subs, err := p.Search(t.Context(), opensubtitles.Query{ParentImdbID: "tt7700101", Season: 1, Episode: 2, Languages: []string{"de"}})
-	if err != nil || len(subs) != 1 || subs[0].Language != "de" || !strings.Contains(subs[0].Release, "S01E02") {
+	subs, err := p.Search(
+		t.Context(),
+		opensubtitles.Query{
+			ParentImdbID: "tt7700101",
+			Season:       1,
+			Episode:      2,
+			Languages:    []string{"de"},
+		},
+	)
+	if err != nil || len(subs) != 1 || subs[0].Language != "de" ||
+		!strings.Contains(subs[0].Release, "S01E02") {
 		t.Fatalf("search = %+v, %v", subs, err)
 	}
 	data, err := p.Download(t.Context(), subs[0].FileID)
@@ -541,7 +690,13 @@ func testMockPlaces(t *testing.T) {
 	}
 }
 
-func mockRelease(t *testing.T, ctx context.Context, host string, torrent bool, query string) (*newznab.Provider, apiexternal_v2.Nzb) {
+func mockRelease(
+	t *testing.T,
+	ctx context.Context,
+	host string,
+	torrent bool,
+	query string,
+) (*newznab.Provider, apiexternal_v2.Nzb) {
 	t.Helper()
 	protocol := "usenet"
 	if torrent {
@@ -559,7 +714,8 @@ func mockRelease(t *testing.T, ctx context.Context, host string, torrent bool, q
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(results) == 0 || results[0].NZB.IsTorrent != torrent || results[0].NZB.DownloadURL == "" {
+	if len(results) == 0 || results[0].NZB.IsTorrent != torrent ||
+		results[0].NZB.DownloadURL == "" {
 		t.Fatalf("%s returned no usable release", host)
 	}
 	return p, results[0].NZB
@@ -572,10 +728,16 @@ func testMockDownloads(t *testing.T) {
 	_, nzb := mockRelease(t, ctx, "indexer.mock", false, "t=movie&imdbid=tt7700001")
 	_, torrent := mockRelease(t, ctx, "torznab.mock", true, "t=search&q="+url.QueryEscape(category))
 
-	for _, name := range []string{"sabnzbd", "nzbget", "qbittorrent", "deluge", "transmission", "vuze", "rtorrent", "aria2"} {
+	names := []string{"sabnzbd", "nzbget", "qbittorrent", "deluge", "transmission", "vuze", "rtorrent", "aria2"}
+	for nameIndex := range names {
+		name := names[nameIndex]
 		t.Run(name, func(t *testing.T) {
 			client, err := providers.NewDownloadClient(&config.DownloaderConfig{
-				Name: name, DlType: name, Hostname: name + ".mock", Username: "mock", Password: "mock",
+				Name:     name,
+				DlType:   name,
+				Hostname: name + ".mock",
+				Username: "mock",
+				Password: "mock",
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -603,14 +765,20 @@ func testMockDownloads(t *testing.T) {
 				t.Fatal(err)
 			}
 			state, ok := states[apiexternal_v2.NormalizeDownloadID(id)]
-			if !ok || state.Name == "" || state.State == "" || state.State == apiexternal_v2.DownloadFailed {
+			if !ok || state.Name == "" || state.State == "" ||
+				state.State == apiexternal_v2.DownloadFailed {
 				t.Fatalf("no usable state for download %q in %+v", id, states)
 			}
 		})
 	}
 }
 
-func addMockDownload(t *testing.T, ctx context.Context, client any, category, nzb, torrent string) string {
+func addMockDownload(
+	t *testing.T,
+	ctx context.Context,
+	client any,
+	category, nzb, torrent string,
+) string {
 	t.Helper()
 	var id string
 	switch c := client.(type) {
@@ -625,7 +793,10 @@ func addMockDownload(t *testing.T, ctx context.Context, client any, category, nz
 	case interface {
 		AddTorrent(context.Context, apiexternal_v2.TorrentAddRequest) (*apiexternal_v2.TorrentAddResponse, error)
 	}:
-		r, err := c.AddTorrent(ctx, apiexternal_v2.TorrentAddRequest{URL: torrent, Category: category, Label: category})
+		r, err := c.AddTorrent(
+			ctx,
+			apiexternal_v2.TorrentAddRequest{URL: torrent, Category: category, Label: category},
+		)
 		if err != nil || r == nil || !r.Success {
 			t.Fatalf("add torrent: %+v, %v", r, err)
 		}
@@ -660,13 +831,18 @@ func testMockNotifications(t *testing.T, mockURL string) {
 				t.Fatal(err)
 			}
 			const body = "Recorded by mockserver"
-			resp, err := p.SendNotification(ctx, apiexternal_v2.NotificationRequest{Title: title, Message: body})
+			resp, err := p.SendNotification(
+				ctx,
+				apiexternal_v2.NotificationRequest{Title: title, Message: body},
+			)
 			if err != nil || resp == nil || !resp.Success {
 				t.Fatalf("send notification: %+v, %v", resp, err)
 			}
 			var received []message
 			mocktest.GetJSON(t, ctx, mockURL, "/_mock/messages", &received)
-			for _, m := range received {
+			items := received
+			for itemIndex := range items {
+				m := items[itemIndex]
 				if m == (message{name, title, body}) {
 					return
 				}

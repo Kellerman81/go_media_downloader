@@ -14,11 +14,13 @@ func TestLibraryCollections(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	libraryTestData(t)
 
-	for _, s := range []string{
+	items := []string{
 		"update dbmovies set collection_id = 9485, collection_name = 'The Fast and the Furious Collection' where id in (3, 5, 7)",
 		"update dbmovies set collection_id = 1, collection_name = 'Single Collection' where id = 9",
 		"update dbmovies set collection_id = 0 where id = 11",
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}

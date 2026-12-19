@@ -163,12 +163,12 @@ func comicOfName(m *database.ParseInfo) uint {
 
 	number := n.Number
 
-	if id := database.FindDbcomic(logger.StringToSlugCached(n.Title), number); id != 0 {
+	if id := database.FindDbcomic(new(logger.StringToSlugCached(n.Title)), &number); id != 0 {
 		return id
 	}
 
 	return database.FindDbcomicByTitle(
-		logger.StringToSlugCached(comics.ComicTitle(n.Title, number, n.Unit)),
+		new(logger.StringToSlugCached(comics.ComicTitle(n.Title, number, n.Unit))),
 	)
 }
 
@@ -177,7 +177,7 @@ func comicOfName(m *database.ParseInfo) uint {
 func comicName(m *database.ParseInfo) string {
 	if m.ComicInfo && m.Title != "" {
 		if m.Year > 0 {
-			return m.Title + " (" + strconv.Itoa(int(m.Year)) + ")"
+			return logger.JoinStrings(m.Title, " (", strconv.Itoa(int(m.Year)), ")")
 		}
 
 		return m.Title
@@ -228,9 +228,9 @@ func (h *handler) GetDBIDsFull(
 // addFoundListID is the list of the group's import with add_found that
 // found comics go to; -1 without one.
 func addFoundListID(cfgp *config.MediaTypeConfig) int {
-	for i := range cfgp.DataImport {
-		if cfgp.DataImport[i].AddFound && cfgp.DataImport[i].AddFoundList != "" {
-			return cfgp.GetMediaListsEntryListID(cfgp.DataImport[i].AddFoundList)
+	for dataImportIndex := range cfgp.DataImport {
+		if cfgp.DataImport[dataImportIndex].AddFound && cfgp.DataImport[dataImportIndex].AddFoundList != "" {
+			return cfgp.GetMediaListsEntryListID(cfgp.DataImport[dataImportIndex].AddFoundList)
 		}
 	}
 
@@ -250,25 +250,25 @@ func (*handler) findInLists(m *database.ParseInfo, cfgp *config.MediaTypeConfig)
 	}
 
 	if m.ComicID == 0 && cfgp.Name != "" && m.ListID == -1 {
-		for idx := range cfgp.Lists {
+		for listIndex := range cfgp.Lists {
 			if config.GetSettingsGeneral().UseMediaCache {
 				m.ComicID = database.CacheOneStringTwoIntIndexFuncRet(
 					logger.CacheComic,
 					m.DbcomicID,
-					cfgp.Lists[idx].Name,
+					cfgp.Lists[listIndex].Name,
 				)
 			} else {
 				database.Scanrowsdyn(
 					false,
 					"select id from comics where listname = ? COLLATE NOCASE and dbcomic_id = ?",
 					&m.ComicID,
-					&cfgp.Lists[idx].Name,
+					&cfgp.Lists[listIndex].Name,
 					&m.DbcomicID,
 				)
 			}
 
 			if m.ComicID != 0 {
-				m.ListID = idx
+				m.ListID = listIndex
 				break
 			}
 		}
@@ -542,14 +542,14 @@ func SearchName(series, number, unit string) string {
 
 	n, err := strconv.Atoi(number[:i])
 	if err != nil {
-		return series + " " + number
+		return logger.JoinStrings(series, " ", number)
 	}
 
 	switch unit {
 	case "volume":
 		return fmt.Sprintf("%s v%02d", series, n)
 	case "chapter":
-		return series + " " + number
+		return logger.JoinStrings(series, " ", number)
 	}
 
 	return fmt.Sprintf("%s %03d", series, n)
@@ -668,8 +668,8 @@ func (*handler) FillNamingData(
 // "listname in (?" + cfgp.ListsQu + ")" placeholder count.
 func refreshListArgs(cfgp *config.MediaTypeConfig) []any {
 	args := make([]any, 0, len(cfgp.Lists))
-	for i := range cfgp.Lists {
-		args = append(args, &cfgp.Lists[i].Name)
+	for listIndex := range cfgp.Lists {
+		args = append(args, &cfgp.Lists[listIndex].Name)
 	}
 
 	return args
@@ -685,7 +685,11 @@ func (*handler) GetRefreshIncData(cfgp *config.MediaTypeConfig) any {
 	return database.GetrowsN[uint](
 		false,
 		100,
-		"select distinct dbcomics.id from dbcomics inner join comics on comics.dbcomic_id = dbcomics.id where comics.listname in (?"+cfgp.ListsQu+") order by dbcomics.updated_at asc limit 100",
+		logger.JoinStrings(
+			"select distinct dbcomics.id from dbcomics inner join comics on comics.dbcomic_id = dbcomics.id where comics.listname in (?",
+			cfgp.ListsQu,
+			") order by dbcomics.updated_at asc limit 100",
+		),
 		refreshListArgs(cfgp)...,
 	)
 }
@@ -697,12 +701,12 @@ func (*handler) GetRefreshFullData(cfgp *config.MediaTypeConfig) any {
 	}
 
 	args := refreshListArgs(cfgp)
-	join := "from dbcomics inner join comics on comics.dbcomic_id = dbcomics.id where comics.listname in (?" + cfgp.ListsQu + ")"
+	join := logger.JoinStrings("from dbcomics inner join comics on comics.dbcomic_id = dbcomics.id where comics.listname in (?", cfgp.ListsQu, ")")
 
 	return database.GetrowsN[uint](
 		false,
-		database.Getdatarow[uint](false, "select count(distinct dbcomics.id) "+join, args...),
-		"select distinct dbcomics.id "+join,
+		database.Getdatarow[uint](false, logger.JoinStrings("select count(distinct dbcomics.id) ", join), args...),
+		logger.JoinStrings("select distinct dbcomics.id ", join),
 		args...,
 	)
 }

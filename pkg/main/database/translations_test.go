@@ -17,9 +17,9 @@ func TestTranslations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	SetTranslation("dbmovie", 1, "title", "de", "Das Boot", "The Boat")
-	SetTranslation("dbmovie", 1, "overview", "de", "A submarine.", "A submarine.")
-	SetTranslation("dbmovie", 2, "title", "de", "Anderer", "Other")
+	SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new(" Das Boot "), "The Boat")
+	SetTranslation(new("dbmovie"), new(uint(1)), new("overview"), new("de"), new("A submarine."), "A submarine.")
+	SetTranslation(new("dbmovie"), new(uint(2)), new("title"), new("de"), new("Anderer"), "Other")
 
 	got := TranslationsIn("dbmovie", "de", []uint{1, 2, 3})
 	if want := map[string]string{
@@ -30,25 +30,29 @@ func TestTranslations(t *testing.T) {
 	}
 
 	// Edited by hand: a refresh doesn't change or remove it.
-	if err := SetManualTranslation("dbmovie", 1, "title", "de", "Das Boot (1981)"); err != nil {
+	manualText := " Das Boot (1981) "
+	if err := SetManualTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), &manualText); err != nil {
 		t.Fatal(err)
 	}
+	if manualText != " Das Boot (1981) " {
+		t.Errorf("translation input changed: %q", manualText)
+	}
 
-	SetTranslation("dbmovie", 1, "title", "de", "Das Boot", "The Boat")
-	SetTranslation("dbmovie", 1, "title", "de", "", "The Boat")
+	SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new("Das Boot"), "The Boat")
+	SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new(""), "The Boat")
 
 	if tr := GetTranslations(
-		"dbmovie",
-		1,
+		new("dbmovie"),
+		new(uint(1)),
 	); len(tr) != 1 || tr[0].Text != "Das Boot (1981)" ||
 		!tr[0].Manual {
 		t.Errorf("manual translation %+v", tr)
 	}
 
 	// A fetched one the source no longer has goes.
-	SetTranslation("dbmovie", 2, "title", "de", "", "Other")
+	SetTranslation(new("dbmovie"), new(uint(2)), new("title"), new("de"), new(""), "Other")
 
-	if tr := GetTranslations("dbmovie", 2); len(tr) != 0 {
+	if tr := GetTranslations(new("dbmovie"), new(uint(2))); len(tr) != 0 {
 		t.Errorf("translation kept after the source dropped it: %+v", tr)
 	}
 

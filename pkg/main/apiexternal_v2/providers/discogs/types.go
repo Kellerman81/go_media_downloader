@@ -296,14 +296,14 @@ func convertSearchResultsToReleases(
 ) []apiexternal_v2.ReleaseSearchResult {
 	releases := make([]apiexternal_v2.ReleaseSearchResult, 0, len(results))
 
-	for i := range results {
-		if results[i].Type != "release" && results[i].Type != "master" {
+	for resultIndex := range results {
+		if results[resultIndex].Type != "release" && results[resultIndex].Type != "master" {
 			continue
 		}
 
 		// Discogs search returns titles as "Artist - Release Title".
 		// Split on the first " - " to populate Artists and clean up the title.
-		title := results[i].Title
+		title := results[resultIndex].Title
 
 		var artists []apiexternal_v2.ArtistRef
 
@@ -313,54 +313,54 @@ func convertSearchResultsToReleases(
 		}
 
 		result := apiexternal_v2.ReleaseSearchResult{
-			ID:           strconv.Itoa(results[i].ID),
+			ID:           strconv.Itoa(results[resultIndex].ID),
 			Title:        title,
 			Artists:      artists,
-			Country:      results[i].Country,
-			DiscogsID:    results[i].ID,
+			Country:      results[resultIndex].Country,
+			DiscogsID:    results[resultIndex].ID,
 			ProviderType: apiexternal_v2.ProviderDiscogs,
 		}
 
 		// Year
-		if results[i].Year != "" {
-			result.ReleaseYear, _ = strconv.Atoi(results[i].Year)
+		if results[resultIndex].Year != "" {
+			result.ReleaseYear, _ = strconv.Atoi(results[resultIndex].Year)
 		}
 
 		// Master ID
-		if results[i].MasterID > 0 {
-			result.MasterID = results[i].MasterID
+		if results[resultIndex].MasterID > 0 {
+			result.MasterID = results[resultIndex].MasterID
 		}
 
 		// Labels
-		if len(results[i].Label) > 0 {
-			result.Label = results[i].Label[0]
+		if len(results[resultIndex].Label) > 0 {
+			result.Label = results[resultIndex].Label[0]
 		}
 
 		// Catalog number
-		if results[i].CatNo != "" {
-			result.CatalogNumber = results[i].CatNo
+		if results[resultIndex].CatNo != "" {
+			result.CatalogNumber = results[resultIndex].CatNo
 		}
 
 		// Format
-		if len(results[i].Format) > 0 {
-			result.Format = logger.JoinStringsSep(results[i].Format, ", ")
+		if len(results[resultIndex].Format) > 0 {
+			result.Format = logger.JoinStringsSepSkipEmpty(results[resultIndex].Format, ", ")
 		}
 
 		// Genres
-		if len(results[i].Genre) > 0 {
-			result.Genres = results[i].Genre
+		if len(results[resultIndex].Genre) > 0 {
+			result.Genres = results[resultIndex].Genre
 		}
 
 		// Cover
-		if results[i].CoverImage != "" {
-			result.CoverURL = results[i].CoverImage
-		} else if results[i].Thumb != "" {
-			result.CoverURL = results[i].Thumb
+		if results[resultIndex].CoverImage != "" {
+			result.CoverURL = results[resultIndex].CoverImage
+		} else if results[resultIndex].Thumb != "" {
+			result.CoverURL = results[resultIndex].Thumb
 		}
 
 		// Barcode
-		if len(results[i].Barcode) > 0 {
-			result.Barcode = results[i].Barcode[0]
+		if len(results[resultIndex].Barcode) > 0 {
+			result.Barcode = results[resultIndex].Barcode[0]
 		}
 
 		releases = append(releases, result)
@@ -374,23 +374,23 @@ func convertSearchResultsToArtists(
 ) []apiexternal_v2.ArtistSearchResult {
 	artists := make([]apiexternal_v2.ArtistSearchResult, 0, len(results))
 
-	for i := range results {
-		if results[i].Type != "artist" {
+	for resultIndex := range results {
+		if results[resultIndex].Type != "artist" {
 			continue
 		}
 
 		result := apiexternal_v2.ArtistSearchResult{
-			ID:           strconv.Itoa(results[i].ID),
-			Name:         results[i].Title,
-			DiscogsID:    results[i].ID,
+			ID:           strconv.Itoa(results[resultIndex].ID),
+			Name:         results[resultIndex].Title,
+			DiscogsID:    results[resultIndex].ID,
 			ProviderType: apiexternal_v2.ProviderDiscogs,
 		}
 
 		// Image
-		if results[i].CoverImage != "" {
-			result.ImageURL = results[i].CoverImage
-		} else if results[i].Thumb != "" {
-			result.ImageURL = results[i].Thumb
+		if results[resultIndex].CoverImage != "" {
+			result.ImageURL = results[resultIndex].CoverImage
+		} else if results[resultIndex].Thumb != "" {
+			result.ImageURL = results[resultIndex].Thumb
 		}
 
 		artists = append(artists, result)
@@ -410,9 +410,9 @@ func convertArtistToDetails(artist *discogsArtistResponse) *apiexternal_v2.Artis
 	}
 
 	// Image
-	for i := range artist.Images {
-		if artist.Images[i].Type == "primary" {
-			details.ImageURL = artist.Images[i].URI
+	for imageIndex := range artist.Images {
+		if artist.Images[imageIndex].Type == "primary" {
+			details.ImageURL = artist.Images[imageIndex].URI
 			break
 		}
 	}
@@ -434,8 +434,8 @@ func convertArtistToDetails(artist *discogsArtistResponse) *apiexternal_v2.Artis
 	// Members (for groups)
 	if len(artist.Members) > 0 {
 		members := make([]string, 0, len(artist.Members))
-		for i := range artist.Members {
-			members = append(members, artist.Members[i].Name)
+		for memberIndex := range artist.Members {
+			members = append(members, artist.Members[memberIndex].Name)
 		}
 
 		details.Members = members
@@ -444,8 +444,8 @@ func convertArtistToDetails(artist *discogsArtistResponse) *apiexternal_v2.Artis
 	// Groups (for solo artists)
 	if len(artist.Groups) > 0 {
 		groups := make([]string, 0, len(artist.Groups))
-		for i := range artist.Groups {
-			groups = append(groups, artist.Groups[i].Name)
+		for groupIndex := range artist.Groups {
+			groups = append(groups, artist.Groups[groupIndex].Name)
 		}
 
 		details.Groups = groups
@@ -459,8 +459,8 @@ func convertArtistReleasesToResults(
 ) []apiexternal_v2.ReleaseSearchResult {
 	results := make([]apiexternal_v2.ReleaseSearchResult, 0, len(releases))
 
-	for i := range releases {
-		r := releases[i]
+	for releaseIndex := range releases {
+		r := releases[releaseIndex]
 		result := apiexternal_v2.ReleaseSearchResult{
 			ID:           strconv.Itoa(r.ID),
 			Title:        r.Title,
@@ -506,10 +506,10 @@ func convertReleaseToDetails(release *discogsReleaseResponse) *apiexternal_v2.Re
 	// Artists
 	if len(release.Artists) > 0 {
 		artists := make([]apiexternal_v2.ArtistRef, 0, len(release.Artists))
-		for i := range release.Artists {
+		for artistIndex := range release.Artists {
 			artists = append(artists, apiexternal_v2.ArtistRef{
-				Name: release.Artists[i].Name,
-				ID:   strconv.Itoa(release.Artists[i].ID),
+				Name: release.Artists[artistIndex].Name,
+				ID:   strconv.Itoa(release.Artists[artistIndex].ID),
 			})
 		}
 
@@ -526,11 +526,11 @@ func convertReleaseToDetails(release *discogsReleaseResponse) *apiexternal_v2.Re
 	// Formats
 	if len(release.Formats) > 0 {
 		formats := make([]string, 0, len(release.Formats))
-		for i := range release.Formats {
-			formats = append(formats, release.Formats[i].Name)
+		for formatIndex := range release.Formats {
+			formats = append(formats, release.Formats[formatIndex].Name)
 		}
 
-		details.Format = logger.JoinStringsSep(formats, ", ")
+		details.Format = logger.JoinStringsSepSkipEmpty(formats, ", ")
 		details.DiscCount = countDiscs(release.Formats)
 	}
 
@@ -545,8 +545,8 @@ func convertReleaseToDetails(release *discogsReleaseResponse) *apiexternal_v2.Re
 		tracks := make([]apiexternal_v2.Track, 0, len(release.Tracklist))
 
 		seq := 0 // 1-based sequential position across all tracks
-		for i := range release.Tracklist {
-			t := release.Tracklist[i]
+		for tracklistIndex := range release.Tracklist {
+			t := release.Tracklist[tracklistIndex]
 			if t.Type != "track" && t.Type != "" {
 				continue
 			}
@@ -572,10 +572,10 @@ func convertReleaseToDetails(release *discogsReleaseResponse) *apiexternal_v2.Re
 			// Track artists
 			if len(t.Artists) > 0 {
 				trackArtists := make([]apiexternal_v2.ArtistRef, 0, len(t.Artists))
-				for j := range t.Artists {
+				for artistIndex2 := range t.Artists {
 					trackArtists = append(trackArtists, apiexternal_v2.ArtistRef{
-						Name: t.Artists[j].Name,
-						ID:   strconv.Itoa(t.Artists[j].ID),
+						Name: t.Artists[artistIndex2].Name,
+						ID:   strconv.Itoa(t.Artists[artistIndex2].ID),
 					})
 				}
 
@@ -590,19 +590,19 @@ func convertReleaseToDetails(release *discogsReleaseResponse) *apiexternal_v2.Re
 	}
 
 	// Identifiers (barcode, etc.)
-	for i := range release.Identifiers {
-		switch release.Identifiers[i].Type {
+	for identifierIndex := range release.Identifiers {
+		switch release.Identifiers[identifierIndex].Type {
 		case "Barcode":
 			if details.Barcode == "" {
-				details.Barcode = release.Identifiers[i].Value
+				details.Barcode = release.Identifiers[identifierIndex].Value
 			}
 		}
 	}
 
 	// Cover image
-	for i := range release.Images {
-		if release.Images[i].Type == "primary" {
-			details.CoverURL = release.Images[i].URI
+	for imageIndex := range release.Images {
+		if release.Images[imageIndex].Type == "primary" {
+			details.CoverURL = release.Images[imageIndex].URI
 			break
 		}
 	}
@@ -634,10 +634,10 @@ func convertMasterToDetails(master *discogsMasterResponse) *apiexternal_v2.Relea
 	// Artists
 	if len(master.Artists) > 0 {
 		artists := make([]apiexternal_v2.ArtistRef, 0, len(master.Artists))
-		for i := range master.Artists {
+		for artistIndex := range master.Artists {
 			artists = append(artists, apiexternal_v2.ArtistRef{
-				Name: master.Artists[i].Name,
-				ID:   strconv.Itoa(master.Artists[i].ID),
+				Name: master.Artists[artistIndex].Name,
+				ID:   strconv.Itoa(master.Artists[artistIndex].ID),
 			})
 		}
 
@@ -653,8 +653,8 @@ func convertMasterToDetails(master *discogsMasterResponse) *apiexternal_v2.Relea
 		tracks := make([]apiexternal_v2.Track, 0, len(master.Tracklist))
 		seq := 0
 
-		for i := range master.Tracklist {
-			t := &master.Tracklist[i]
+		for tracklistIndex := range master.Tracklist {
+			t := &master.Tracklist[tracklistIndex]
 			if t.Type != "track" && t.Type != "" {
 				continue
 			}
@@ -686,9 +686,9 @@ func convertMasterToDetails(master *discogsMasterResponse) *apiexternal_v2.Relea
 	}
 
 	// Cover image
-	for i := range master.Images {
-		if master.Images[i].Type == "primary" {
-			details.CoverURL = master.Images[i].URI
+	for imageIndex := range master.Images {
+		if master.Images[imageIndex].Type == "primary" {
+			details.CoverURL = master.Images[imageIndex].URI
 			break
 		}
 	}
@@ -705,22 +705,22 @@ func convertVersionsToResults(
 ) []apiexternal_v2.ReleaseSearchResult {
 	results := make([]apiexternal_v2.ReleaseSearchResult, 0, len(versions))
 
-	for i := range versions {
-		year, _ := strconv.Atoi(versions[i].Year)
+	for versionIndex := range versions {
+		year, _ := strconv.Atoi(versions[versionIndex].Year)
 		result := apiexternal_v2.ReleaseSearchResult{
-			ID:            strconv.Itoa(versions[i].ID),
-			Title:         versions[i].Title,
-			Country:       versions[i].Country,
+			ID:            strconv.Itoa(versions[versionIndex].ID),
+			Title:         versions[versionIndex].Title,
+			Country:       versions[versionIndex].Country,
 			ReleaseYear:   year,
-			Format:        versions[i].Format,
-			Label:         versions[i].Label,
-			CatalogNumber: versions[i].CatNo,
-			DiscogsID:     versions[i].ID,
+			Format:        versions[versionIndex].Format,
+			Label:         versions[versionIndex].Label,
+			CatalogNumber: versions[versionIndex].CatNo,
+			DiscogsID:     versions[versionIndex].ID,
 			ProviderType:  apiexternal_v2.ProviderDiscogs,
 		}
 
-		if versions[i].Thumb != "" {
-			result.CoverURL = versions[i].Thumb
+		if versions[versionIndex].Thumb != "" {
+			result.CoverURL = versions[versionIndex].Thumb
 		}
 
 		results = append(results, result)
@@ -734,23 +734,23 @@ func convertLabelReleasesToResults(
 ) []apiexternal_v2.ReleaseSearchResult {
 	results := make([]apiexternal_v2.ReleaseSearchResult, 0, len(releases))
 
-	for i := range releases {
+	for releaseIndex := range releases {
 		result := apiexternal_v2.ReleaseSearchResult{
-			ID:            strconv.Itoa(releases[i].ID),
-			Title:         releases[i].Title,
-			ReleaseYear:   releases[i].Year,
-			CatalogNumber: releases[i].CatNo,
-			Format:        releases[i].Format,
-			DiscogsID:     releases[i].ID,
+			ID:            strconv.Itoa(releases[releaseIndex].ID),
+			Title:         releases[releaseIndex].Title,
+			ReleaseYear:   releases[releaseIndex].Year,
+			CatalogNumber: releases[releaseIndex].CatNo,
+			Format:        releases[releaseIndex].Format,
+			DiscogsID:     releases[releaseIndex].ID,
 			ProviderType:  apiexternal_v2.ProviderDiscogs,
 		}
 
-		if releases[i].Artist != "" {
-			result.Artists = []apiexternal_v2.ArtistRef{{Name: releases[i].Artist}}
+		if releases[releaseIndex].Artist != "" {
+			result.Artists = []apiexternal_v2.ArtistRef{{Name: releases[releaseIndex].Artist}}
 		}
 
-		if releases[i].Thumb != "" {
-			result.CoverURL = releases[i].Thumb
+		if releases[releaseIndex].Thumb != "" {
+			result.CoverURL = releases[releaseIndex].Thumb
 		}
 
 		results = append(results, result)
@@ -778,17 +778,17 @@ func parseDiscogsDate(dateStr string) time.Time {
 	}
 
 	nums := [3]int{0, 1, 1}
-	for i := range parts {
-		n, err := strconv.Atoi(parts[i])
+	for partIndex := range parts {
+		n, err := strconv.Atoi(parts[partIndex])
 		if err != nil {
 			return time.Time{}
 		}
 
-		if i > 0 && n == 0 {
+		if partIndex > 0 && n == 0 {
 			break
 		}
 
-		nums[i] = n
+		nums[partIndex] = n
 	}
 
 	if nums[0] <= 0 || nums[1] > 12 || nums[2] > 31 {
@@ -817,8 +817,8 @@ func parseDuration(durStr string) time.Duration {
 
 	seconds := 0
 
-	for i := range parts {
-		n, err := strconv.Atoi(parts[i])
+	for partIndex := range parts {
+		n, err := strconv.Atoi(parts[partIndex])
 		if err != nil || n < 0 {
 			return 0
 		}
@@ -908,9 +908,9 @@ func parseDiscTrack(pos string) (disc, track int) {
 	// Only treat the separator as a disc-track boundary when both sides
 	// contain at least one digit (avoids mis-parsing "A-1" as disc "A").
 	sepIdx := -1
-	for i, r := range pos {
+	for byteOffset, r := range pos {
 		if r == '-' || r == '.' {
-			sepIdx = i
+			sepIdx = byteOffset
 			break
 		}
 	}
@@ -918,9 +918,9 @@ func parseDiscTrack(pos string) (disc, track int) {
 	parseDigits := func(s string) int {
 		var n int
 
-		for i := range s {
-			if s[i] >= '0' && s[i] <= '9' {
-				n = n*10 + int(s[i]-'0')
+		for byteOffset2 := range s {
+			if s[byteOffset2] >= '0' && s[byteOffset2] <= '9' {
+				n = n*10 + int(s[byteOffset2]-'0')
 			}
 		}
 
@@ -945,8 +945,8 @@ func parseDiscTrack(pos string) (disc, track int) {
 // countDiscs counts the number of discs from formats.
 func countDiscs(formats []discogsFormat) int {
 	total := 0
-	for i := range formats {
-		qty, err := strconv.Atoi(formats[i].Qty)
+	for formatIndex := range formats {
+		qty, err := strconv.Atoi(formats[formatIndex].Qty)
 		if err == nil && qty > 0 {
 			total += qty
 		} else {

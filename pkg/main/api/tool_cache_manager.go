@@ -1,10 +1,12 @@
 package api
 
 import (
+	html2 "html"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -72,8 +74,11 @@ var cacheFolders = []cacheFolder{
 		keep:     []string{"ss"},
 	},
 	{
-		name: "sprites", label: "Timeline sprites", precache: config.PrecacheSprites, key: "sprites",
-		about: "Timeline preview images for videos. Made again when a video is opened or precached.",
+		name:     "sprites",
+		label:    "Timeline sprites",
+		precache: config.PrecacheSprites,
+		key:      "sprites",
+		about:    "Timeline preview images for videos. Made again when a video is opened or precached.",
 	},
 	{
 		name:  "gamepacks",
@@ -95,6 +100,11 @@ var cacheFolders = []cacheFolder{
 		name:  "boxedwine",
 		label: "Boxedwine",
 		about: "The browser build of Boxedwine, downloaded again when a game is played.",
+	},
+	{
+		name:  "wiki",
+		label: "Help wiki",
+		about: "Wiki pages of the Help page and the context help, loaded again from the wiki after a day.",
 	},
 	{
 		name:  "jellyfin-web-",
@@ -127,9 +137,14 @@ func (cd cacheDirs) known() []cacheFolder {
 }
 
 var precacheMediaTypes = map[string]uint{
-	"movies": config.MediaTypeMovie, "series": config.MediaTypeSeries, "music": config.MediaTypeMusic,
-	"audiobooks": config.MediaTypeAudiobook, "books": config.MediaTypeBook, "comics": config.MediaTypeComic,
-	"pictures": config.MediaTypePicture, "games": config.MediaTypeGame,
+	"movies":     config.MediaTypeMovie,
+	"series":     config.MediaTypeSeries,
+	"music":      config.MediaTypeMusic,
+	"audiobooks": config.MediaTypeAudiobook,
+	"books":      config.MediaTypeBook,
+	"comics":     config.MediaTypeComic,
+	"pictures":   config.MediaTypePicture,
+	"games":      config.MediaTypeGame,
 }
 
 func precacheCacheOptions(groupType string) []SelectOption {
@@ -139,11 +154,15 @@ func precacheCacheOptions(groupType string) []SelectOption {
 	}
 
 	var options []SelectOption
-	for _, folder := range (cacheDirs{}).known() {
+
+	folders := (cacheDirs{}).known()
+	for folderIndex := range folders {
+		folder := folders[folderIndex]
 		if config.CanPrecache(folder.precache, mediaType) {
 			options = append(options, SelectOption{Value: folder.precache, Label: folder.label})
 		}
 	}
+
 	return options
 }
 
@@ -157,7 +176,9 @@ type cacheFolderInfo struct {
 
 // cacheFolderOf returns the known folder a folder of the cache root is.
 func (cd cacheDirs) folderOf(name string) (cacheFolder, bool) {
-	for _, f := range cd.known() {
+	items := cd.known()
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if name == f.name || (strings.HasSuffix(f.name, "-") && strings.HasPrefix(name, f.name)) {
 			return f, true
 		}
@@ -180,7 +201,8 @@ func (cd cacheDirs) infos() ([]cacheFolderInfo, error) {
 
 	out := make([]cacheFolderInfo, 0, len(entries))
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if !e.IsDir() {
 			continue
 		}
@@ -227,7 +249,8 @@ func (cd cacheDirs) empty(f cacheFolder, dir string) (int64, error) {
 
 	var freed int64
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() && logger.SlicesContainsI(f.keep, e.Name()) {
 			continue
 		}
@@ -270,7 +293,7 @@ func adminPageCacheManager(c *gin.Context) {
 	renderPageIn(c, "Cache Manager", true, html.Div(html.Class("config-section-enhanced"),
 		renderPageHeaderActions(
 			"Cache Manager",
-			"The folders of the file cache next to the cover cache ("+currentCacheDirs().root+"): what each holds, its size, and emptying it.",
+			logger.JoinStrings("The folders of the file cache next to the cover cache (", currentCacheDirs().root, "): what each holds, its size, and emptying it."),
 			html.Button(
 				html.Type("button"),
 				html.Class("btn btn-outline-primary text-nowrap"),
@@ -310,13 +333,19 @@ func HandleCacheEmpty(c *gin.Context) {
 
 	f, ok := cd.folderOf(dir)
 	if !ok || dir != filepath.Base(dir) || strings.Contains(dir, "..") {
-		writeCacheFolders(c, renderAlert("Not a cache folder: "+dir, "danger"))
+		writeCacheFolders(c, renderAlert(logger.JoinStrings("Not a cache folder: ", dir), "danger"))
 
 		return
 	}
 
 	if rebuild && (f.precache == "" || !precachedKinds()[f.precache]) {
-		writeCacheFolders(c, renderAlert(f.label+" is not precached by any media group: nothing to rebuild.", "warning"))
+		writeCacheFolders(
+			c,
+			renderAlert(
+				logger.JoinStrings(f.label, " is not precached by any media group: nothing to rebuild."),
+				"warning",
+			),
+		)
 
 		return
 	}
@@ -326,7 +355,7 @@ func HandleCacheEmpty(c *gin.Context) {
 			writeCacheFolders(
 				c,
 				renderAlert(
-					strconv.Itoa(n)+" transcodes are running; the folder is emptied when they end.",
+					logger.JoinStrings(strconv.Itoa(n), " transcodes are running; the folder is emptied when they end."),
 					"warning",
 				),
 			)
@@ -338,7 +367,7 @@ func HandleCacheEmpty(c *gin.Context) {
 	freed, err := cd.empty(f, dir)
 	if err != nil {
 		logger.Logtype("error", 0).Err(err).Str("folder", dir).Msg("Cache manager: emptying failed")
-		writeCacheFolders(c, renderAlert("Emptying "+dir+" failed: "+err.Error(), "danger"))
+		writeCacheFolders(c, renderAlert(logger.JoinStrings("Emptying ", dir, " failed: ", err.Error()), "danger"))
 
 		return
 	}
@@ -349,15 +378,17 @@ func HandleCacheEmpty(c *gin.Context) {
 		Bool("rebuild", rebuild).
 		Msg("Cache manager: folder emptied")
 
-	msg := f.label + " emptied: " + cacheSize(freed) + " freed."
+	msg := logger.JoinStrings(f.label, " emptied: ", cacheSize(freed), " freed.")
 	if rebuild {
-		msg += " " + startPrecacheRebuild(f.precache)
+		msg = logger.JoinStrings(msg, " ", startPrecacheRebuild(f.precache))
 	}
 
 	writeCacheFolders(c, renderAlert(msg, "success"))
+
 	switch f.name {
 	case "boxedwine", "emulatorjs", "scummvm", "jellyfin-web-":
-		_ = html.Div(html.ID("cacheVersions"), hx.SwapOOB("innerHTML"), renderCacheVersions(cd.versions(), "")).Render(c.Writer)
+		_ = html.Div(html.ID("cacheVersions"), hx.SwapOOB("innerHTML"), renderCacheVersions(cd.versions(), "")).
+			Render(c.Writer)
 	}
 }
 
@@ -383,22 +414,21 @@ func startPrecacheRebuild(kind string) string {
 func HandleCacheCleanup(c *gin.Context) {
 	res, err := CleanupFileCache(c.Request.Context())
 	if err != nil {
-		writeCacheFolders(c, renderAlert("Cleanup failed: "+err.Error(), "danger"))
+		writeCacheFolders(c, renderAlert(logger.JoinStrings("Cleanup failed: ", err.Error()), "danger"))
 
 		return
 	}
 
 	writeCacheFolders(c, renderAlert(
-		"Removed "+strconv.Itoa(
+		logger.JoinStrings("Removed ", strconv.Itoa(
 			res.Covers,
-		)+" covers, "+strconv.Itoa(
+		), " covers, ", strconv.Itoa(
 			res.Subtitles,
-		)+" subtitles, "+strconv.Itoa(res.Aged)+" files past their retention and "+
-			strconv.Itoa(
-				res.Temp,
-			)+" temporary files: "+cacheSize(
+		), " subtitles, ", strconv.Itoa(res.Aged), " files past their retention and ", strconv.Itoa(
+			res.Temp,
+		), " temporary files: ", cacheSize(
 			res.Bytes,
-		)+" freed.",
+		), " freed."),
 		"success",
 	))
 }
@@ -419,7 +449,7 @@ func writeCacheFolders(c *gin.Context, alert string) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			alert+renderAlert("The cache folder can't be read: "+err.Error(), "danger"),
+			logger.JoinStrings(alert, renderAlert(logger.JoinStrings("The cache folder can't be read: ", err.Error()), "danger")),
 		)
 
 		return
@@ -442,12 +472,13 @@ func renderCacheFolders(infos []cacheFolderInfo, csrf string) gomponents.Node {
 	precached := precachedKinds()
 	keepDays := cacheKeepDays()
 
-	for _, f := range infos {
+	for infoIndex := range infos {
+		f := infos[infoIndex]
 		total += f.bytes
 
-		confirm := "Empty " + f.label + " (" + cacheSize(f.bytes) + ")?"
+		confirm := logger.JoinStrings("Empty ", f.label, " (", cacheSize(f.bytes), ")?")
 		if f.costly {
-			confirm += " Rebuilding it takes long."
+			confirm = logger.JoinStrings(confirm, " Rebuilding it takes long.")
 		}
 
 		rows = append(rows, html.Tr(
@@ -488,10 +519,13 @@ func renderCacheFolders(infos []cacheFolderInfo, csrf string) gomponents.Node {
 					hx.Vals(string(jsonValue(map[string]string{"folder": f.dir, "rebuild": "1"}))),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#cacheFolders"),
-					hx.Confirm(confirm+" Precaching then fills it again from the start."),
+					hx.Confirm(logger.JoinStrings(confirm, " Precaching then fills it again from the start.")),
 					html.Title("Empty and rebuild: precaching fills it again from the start"),
 					html.I(html.Class("fa-solid fa-rotate")),
-					html.Span(html.Class("d-none d-sm-inline ms-1"), gomponents.Text("Empty and rebuild")),
+					html.Span(
+						html.Class("d-none d-sm-inline ms-1"),
+						gomponents.Text("Empty and rebuild"),
+					),
 				)),
 			),
 		))
@@ -521,6 +555,122 @@ func renderCacheFolders(infos []cacheFolderInfo, csrf string) gomponents.Node {
 					)),
 				),
 			),
+		),
+	)
+}
+
+// keepDaysFolder is a cache folder cache_keep_days can age out.
+type keepDaysFolder struct{ key, label string }
+
+// keepDaysFolders are the folders of the cache_keep_days selection.
+func keepDaysFolders() []keepDaysFolder {
+	folders := (cacheDirs{}).known()
+	out := make([]keepDaysFolder, 0, len(folders))
+
+	for folderIndex := range folders {
+		if folders[folderIndex].key != "" {
+			out = append(out, keepDaysFolder{folders[folderIndex].key, folders[folderIndex].label})
+		}
+	}
+
+	return out
+}
+
+// keepDaysSelect is the folder selection of a cache_keep_days row; a
+// folder this version doesn't know stays selectable.
+func keepDaysSelect(fieldName, current string) string {
+	var b strings.Builder
+
+	b.WriteString(`<select class="form-select me-2" name="`)
+	b.WriteString(html2.EscapeString(logger.JoinStrings(fieldName, "_key")))
+	b.WriteString(`"><option value="">— cache folder —</option>`)
+
+	known := false
+	folders := keepDaysFolders()
+
+	for folderIndex := range folders {
+		f := &folders[folderIndex]
+		b.WriteString(`<option value="`)
+		b.WriteString(html2.EscapeString(f.key))
+		b.WriteString(`"`)
+
+		if f.key == current {
+			known = true
+
+			b.WriteString(" selected")
+		}
+
+		b.WriteString(">")
+		b.WriteString(html2.EscapeString(logger.JoinStrings(f.label, " (", f.key, ")")))
+		b.WriteString("</option>")
+	}
+
+	if !known && current != "" {
+		b.WriteString(`<option selected value="`)
+		b.WriteString(html2.EscapeString(current))
+		b.WriteString(`">`)
+		b.WriteString(html2.EscapeString(current))
+		b.WriteString("</option>")
+	}
+
+	b.WriteString("</select>")
+
+	return b.String()
+}
+
+// keepDaysInput is the days field of a cache_keep_days row.
+func keepDaysInput(fieldName, days string) string {
+	return logger.JoinStrings(
+		`<input class="form-control me-2" style="max-width: 10rem" type="number" min="1" step="1" placeholder="days" name="`,
+		html2.EscapeString(logger.JoinStrings(fieldName, "_value")),
+		`" value="`, html2.EscapeString(days), `">`,
+	)
+}
+
+// renderKeepDays is the cache_keep_days widget: a row of cache folder and
+// days per entry ('folder=days' in the config file).
+func renderKeepDays(fieldName string, value any) gomponents.Node {
+	entries, _ := value.([]string)
+	nodes := []gomponents.Node{
+		html.ID(logger.JoinStrings(fieldName, "-container")),
+		arrayPresentMarker(logger.JoinStrings(fieldName, "_key")),
+	}
+
+	for entryIndex := range entries {
+		key, days, _ := strings.Cut(entries[entryIndex], "=")
+		nodes = append(nodes, html.Div(
+			html.Class(ClassDFlex+" mb-2"),
+			gomponents.Raw(keepDaysSelect(fieldName, strings.ToLower(strings.TrimSpace(key)))),
+			gomponents.Raw(keepDaysInput(fieldName, strings.TrimSpace(days))),
+			arrayRemoveRowButton(),
+		))
+	}
+
+	return html.Div(append(nodes, arrayAddRowButton(
+		logger.JoinStrings(keepDaysSelect(fieldName, ""), keepDaysInput(fieldName, "")),
+	))...)
+}
+
+// karaokePrecacheWarning is the note under a music group's Precache:
+// precaching karaoke keeps an instrumental of every song.
+func karaokePrecacheWarning(groupType string, precache []string) gomponents.Node {
+	if !config.CanPrecache(config.PrecacheKaraoke, precacheMediaTypes[groupType]) {
+		return nil
+	}
+
+	class := "alert alert-light border small py-2 mt-2 mb-0"
+	if slices.Contains(precache, config.PrecacheKaraoke) {
+		class = "alert alert-warning small py-2 mt-2 mb-0"
+	}
+
+	return html.Div(
+		html.Class(class),
+		html.I(html.Class("fa-solid fa-triangle-exclamation me-2")),
+		html.Strong(gomponents.Text("Karaoke takes a lot of space: ")),
+		gomponents.Text(
+			"precaching it keeps an instrumental of every song of this group, about as much space as the music itself. "+
+				"Set a retention for the karaoke cache folder (General → Library and Player → Cache Retention, cache_keep_days): "+
+				"instrumentals not played for that many days are removed and not precached again.",
 		),
 	)
 }

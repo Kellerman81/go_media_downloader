@@ -136,9 +136,9 @@ func mediaFileSkipReason(
 
 // isUnmatchedFile reports whether fpath is on the unmatched list; the
 // structure walk skips those files.
-func isUnmatchedFile(cfgp *config.MediaTypeConfig, fpath string) bool {
+func isUnmatchedFile(cfgp *config.MediaTypeConfig, fpath *string) bool {
 	if config.GetSettingsGeneral().UseFileCache {
-		return database.SlicesCacheContains(cfgp.IsType, logger.CacheUnmatched, fpath)
+		return database.SlicesCacheContains(cfgp.IsType, logger.CacheUnmatched, *fpath)
 	}
 
 	return database.Getdatarow[uint](
@@ -199,7 +199,7 @@ func PreviewMediaFile(
 	data *config.MediaDataImportConfig,
 	cache *importfeed.MediaSearchCache,
 ) *MediaFilePreview {
-	p := &MediaFilePreview{File: fpath, Folder: folder, Unmatched: isUnmatchedFile(cfgp, fpath)}
+	p := &MediaFilePreview{File: fpath, Folder: folder, Unmatched: isUnmatchedFile(cfgp, new(fpath))}
 
 	m := parser_v2.ParseFile(fpath, true, true, cfgp, -1)
 	if m == nil {
@@ -209,7 +209,7 @@ func PreviewMediaFile(
 
 	defer m.Close()
 
-	p.Release = strings.Join(strings.Fields(strings.Join(
+	p.Release = logger.JoinStringsSep(strings.Fields(logger.JoinStringsSep(
 		[]string{m.Resolution, m.Quality, m.Codec, m.Audio}, " ")), " ")
 
 	// Same title cleanup as the movie and book lookups.
@@ -320,6 +320,7 @@ func PlanMediaFile(
 	checkRuntime, deleteWrongLanguage := config.QualityChecks(data.TemplatePath, targetTemplate)
 	s := NewStructure(cfgp, data.TemplatePath, targetTemplate,
 		checkRuntime, deleteWrongLanguage, *mediaID)
+
 	if s == nil {
 		return nil, logger.ErrNotFound
 	}
@@ -393,10 +394,8 @@ func PlanMediaFile(
 			"select location from comic_files where comic_id = ?", &m.ComicID)
 	}
 
-	if m.RuntimeStr != "" && m.RuntimeStr != "0" {
-		if v, err := strconv.Atoi(m.RuntimeStr); err == nil && v > 0 {
-			runtime = uint(v)
-		}
+	if minutes, err := strconv.Atoi(m.RuntimeStr); err == nil && minutes > 0 {
+		runtime = uint(minutes)
 	}
 
 	if cfgp.IsType == config.MediaTypeSeries && len(m.Episodes) > 0 &&
@@ -412,7 +411,7 @@ func PlanMediaFile(
 	}
 
 	plan.Priority = m.Priority
-	plan.Release = strings.Join(strings.Fields(strings.Join(
+	plan.Release = logger.JoinStringsSep(strings.Fields(logger.JoinStringsSep(
 		[]string{m.Resolution, m.Quality, m.Codec, m.Audio}, " ")), " ")
 	plan.Languages = slices.Clone(m.Languages)
 
@@ -466,7 +465,7 @@ func PlanMediaFile(
 	if len(plan.OldFiles) > 0 {
 		switch {
 		case s.targetpathCfg.MoveReplaced && s.targetpathCfg.MoveReplacedTargetPath != "":
-			plan.OldFilesFate = "moved to " + s.targetpathCfg.MoveReplacedTargetPath
+			plan.OldFilesFate = logger.JoinStrings("moved to ", s.targetpathCfg.MoveReplacedTargetPath)
 		case s.targetpathCfg.Replacelower:
 			plan.OldFilesFate = "deleted"
 		default:
@@ -550,14 +549,6 @@ func (s *Organizer) planSeriesEpisodes(
 			&m.RuntimeStr,
 			&m.DbserieID,
 		)
-
-		if (m.RuntimeStr == "" || m.RuntimeStr == "0") && s.checkruntime {
-			plan.issuef(
-				true,
-				false,
-				"neither the episode nor the series has a runtime (check_runtime is on)",
-			)
-		}
 	}
 
 	if m.SeasonStr == "" && identifiedby != logger.StrDate {
@@ -568,10 +559,10 @@ func (s *Organizer) planSeriesEpisodes(
 	parser.GetPriorityMapQual(m, s.Cfgp, cfgQuality, true, true)
 
 	wanted := 0
-	for i := range m.Episodes {
+	for episodeIndex := range m.Episodes {
 		oldPrio, oldfiles := searcher.Getpriobyfiles(
 			config.MediaTypeSeries,
-			&m.Episodes[i].Num1,
+			&m.Episodes[episodeIndex].Num1,
 			true,
 			m.Priority,
 			cfgQuality,
@@ -585,7 +576,7 @@ func (s *Organizer) planSeriesEpisodes(
 		} else if database.Getdatarow[uint](
 			false,
 			"select count() from serie_episode_files where serie_episode_id = ?",
-			&m.Episodes[i].Num1,
+			&m.Episodes[episodeIndex].Num1,
 		) == 0 {
 			wanted++
 		}
@@ -667,6 +658,7 @@ func OrganizeMediaFile(
 	checkRuntime, deleteWrongLanguage := config.QualityChecks(data.TemplatePath, targetTemplate)
 	s := NewStructure(cfgp, data.TemplatePath, targetTemplate,
 		checkRuntime, deleteWrongLanguage, mediaID)
+
 	if s == nil {
 		return logger.ErrNotFound
 	}
@@ -685,7 +677,7 @@ func OrganizeMediaFile(
 	if errors.Is(err, errLowerQuality) {
 		text := skipReasonText["lower_quality"]
 		if !scanner.CheckFileExist(fpath) {
-			text += "; the import file was deleted"
+			text = logger.JoinStrings(text, "; the import file was deleted")
 		}
 
 		return fmt.Errorf("%w: %s", errNotOrganized, text)

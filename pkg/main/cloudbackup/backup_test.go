@@ -79,7 +79,11 @@ func TestRun(t *testing.T) {
 
 	lib, remote := t.TempDir(), t.TempDir()
 	useBackupConfig(t, lib, config.BackupTargetConfig{
-		Name: "cloud", Enabled: true, Remote: remote, MediaGroups: []string{"movie_EN"}, RemoveLocal: true,
+		Name:        "cloud",
+		Enabled:     true,
+		Remote:      remote,
+		MediaGroups: []string{"movie_EN"},
+		RemoveLocal: true,
 	})
 
 	newFile := filepath.Join(lib, "New (2020)", "new.mkv")
@@ -87,13 +91,16 @@ func TestRun(t *testing.T) {
 	writeFile(t, filepath.Join(lib, "New (2020)", "new.de.srt"), "subtitle")
 	writeFile(t, filepath.Join(lib, "Old (2001)", "old.mkv"), "old")
 
-	for _, q := range []string{
+	items := []string{
 		"insert into backup_targets (name, since) values ('cloud', '2010-01-01 00:00:00')",
+		"insert into dbmovies (id) values (1), (2), (3)",
 		"insert into movies (id, dbmovie_id, listname, quality_profile) values (1, 1, 'x', 'Q'), (2, 2, 'x', 'Q'), (3, 3, 'x', 'Q')",
 		"insert into movie_files (location, movie_id) values ('" + newFile + "', 1)",
 		"insert into movie_files (location, movie_id, created_at) values ('" + filepath.Join(lib, "Old (2001)", "old.mkv") + "', 2, '2000-01-01 00:00:00')",
 		"insert into movie_files (location, movie_id) values ('" + filepath.Join(lib, "Gone", "gone.mkv") + "', 3)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -108,7 +115,9 @@ func TestRun(t *testing.T) {
 		t.Errorf("result %+v", r)
 	}
 
-	for _, f := range []string{"new.mkv", "new.de.srt"} {
+	values := []string{"new.mkv", "new.de.srt"}
+	for valueIndex := range values {
+		f := values[valueIndex]
 		if _, err := os.Stat(filepath.Join(remote, "movie_EN", "New (2020)", f)); err != nil {
 			t.Errorf("not copied: %s", f)
 		}
@@ -122,12 +131,15 @@ func TestRun(t *testing.T) {
 		t.Error("file from before the target copied")
 	}
 
-	if database.Getdatarow[int](false, "select count(*) from movie_files where movie_id = 1") != 0 ||
+	if database.Getdatarow[int](
+		false,
+		"select count(*) from movie_files where movie_id = 1",
+	) != 0 ||
 		database.Getdatarow[int](false, "select dont_search + dont_upgrade from movies where id = 1") != 2 {
 		t.Error("library record not dropped or movie not marked")
 	}
 
-	if n := database.BackupCountsOf("cloud"); n.Uploaded != 1 || n.Removed != 1 || n.Pending != 0 {
+	if n := database.BackupCountsOf(new(string("cloud"))); n.Uploaded != 1 || n.Removed != 1 || n.Pending != 0 {
 		t.Errorf("counts %+v", n)
 	}
 }
@@ -137,7 +149,11 @@ func TestRun(t *testing.T) {
 func TestRunFailure(t *testing.T) {
 	lib := t.TempDir()
 	useBackupConfig(t, lib, config.BackupTargetConfig{
-		Name: "cloud", Enabled: true, Remote: "nowhere:", MediaGroups: []string{"movie_EN"}, BackupExisting: true,
+		Name:           "cloud",
+		Enabled:        true,
+		Remote:         "nowhere:",
+		MediaGroups:    []string{"movie_EN"},
+		BackupExisting: true,
 	})
 
 	old := runRclone
@@ -149,19 +165,23 @@ func TestRunFailure(t *testing.T) {
 
 	f := filepath.Join(lib, "A", "a.mkv")
 	writeFile(t, f, "x")
-	_ = database.ExecNErr("insert into movie_files (location, movie_id) values (?, 1)", f)
+	_ = database.ExecNErr(
+		"insert into dbmovies (id) values (1); insert into movies (id, dbmovie_id) values (1, 1); "+
+			"insert into movie_files (location, movie_id) values (?, 1)",
+		&f,
+	)
 
 	for range database.BackupMaxAttempts + 1 {
 		_ = Run(context.Background())
 	}
 
-	if n := database.BackupCountsOf("cloud"); n.Failed != 1 || n.Pending != 0 {
+	if n := database.BackupCountsOf(new(string("cloud"))); n.Failed != 1 || n.Pending != 0 {
 		t.Errorf("after the attempts: %+v", n)
 	}
 
-	database.RetryBackupFiles("cloud")
+	database.RetryBackupFiles(new(string("cloud")))
 
-	if n := database.BackupCountsOf("cloud"); n.Failed != 0 || n.Pending != 1 {
+	if n := database.BackupCountsOf(new(string("cloud"))); n.Failed != 0 || n.Pending != 1 {
 		t.Errorf("after retry: %+v", n)
 	}
 

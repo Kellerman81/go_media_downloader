@@ -17,6 +17,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/tags"
 )
 
@@ -31,7 +32,9 @@ import (
 const EJSVersion = "4.2.3"
 
 // ejsCDN is EmulatorJS's data folder of a release.
-func ejsCDN(version string) string { return "https://cdn.emulatorjs.org/" + version + "/data/" }
+func ejsCDN(version string) string {
+	return logger.JoinStrings("https://cdn.emulatorjs.org/", version, "/data/")
+}
 
 // EJSActiveVersion is the EmulatorJS release in use.
 func EJSActiveVersion() string { return activeVersion("emulatorjs", EJSVersion) }
@@ -44,7 +47,12 @@ func InstallEJS(ctx context.Context, version string) error {
 	}
 
 	dir := filepath.Join(filepath.Dir(ejsDir()), version)
-	if _, err := cachedFetch(ctx, ejsClient, ejsCDN(version)+"loader.js", filepath.Join(dir, "loader.js")); err != nil {
+	if _, err := cachedFetch(
+		ctx,
+		ejsClient,
+		logger.JoinStrings(ejsCDN(version), "loader.js"),
+		filepath.Join(dir, "loader.js"),
+	); err != nil {
 		return fmt.Errorf("emulatorjs %s: %w", version, err)
 	}
 
@@ -79,7 +87,12 @@ func EJSFile(ctx context.Context, rel string) (string, error) {
 		return "", ErrNoFile
 	}
 
-	return cachedFetch(ctx, ejsClient, ejsCDN(EJSActiveVersion())+rel, filepath.Join(ejsDir(), filepath.FromSlash(rel)))
+	return cachedFetch(
+		ctx,
+		ejsClient,
+		logger.JoinStrings(ejsCDN(EJSActiveVersion()), rel),
+		filepath.Join(ejsDir(), filepath.FromSlash(rel)),
+	)
 }
 
 // cachedFetch returns local, downloading src into it first when it isn't
@@ -90,7 +103,7 @@ func cachedFetch(ctx context.Context, client *http.Client, src, local string) (s
 	}
 
 	// A file the server didn't have is remembered for a while.
-	missing := local + ".missing"
+	missing := logger.JoinStrings(local, ".missing")
 	if st, err := os.Stat(missing); err == nil && time.Since(st.ModTime()) < 24*time.Hour {
 		return "", ErrNoFile
 	}
@@ -158,7 +171,7 @@ func cachedFetch(ctx context.Context, client *http.Client, src, local string) (s
 // BiosFile is the BIOS archive of a game's system: <system folder>/bios/
 // <folder name>.zip, else the only file there ("" none).
 func BiosFile(location string) string {
-	for d, i := filepath.Dir(location), 0; i < 3; d, i = filepath.Dir(d), i+1 {
+	for d, iteration := filepath.Dir(location), 0; iteration < 3; d, iteration = filepath.Dir(d), iteration+1 {
 		bios := filepath.Join(d, "bios")
 
 		entries, err := os.ReadDir(bios)
@@ -168,13 +181,15 @@ func BiosFile(location string) string {
 
 		var files []fs.DirEntry
 
-		for _, e := range entries {
+		for entryIndex := range entries {
+			e := entries[entryIndex]
 			if !e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
 				files = append(files, e)
 			}
 		}
 
-		for _, e := range files {
+		for fileIndex := range files {
+			e := files[fileIndex]
 			if strings.EqualFold(
 				strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())),
 				filepath.Base(d),
@@ -225,6 +240,7 @@ func CoverThumb(ctx context.Context, g *database.Game) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(dir)
+
 	tmp := filepath.Join(dir, "preview.webp")
 
 	cmd := exec.CommandContext(

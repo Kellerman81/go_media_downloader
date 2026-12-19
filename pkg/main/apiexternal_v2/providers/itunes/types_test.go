@@ -15,7 +15,9 @@ func TestParseReleaseDate(t *testing.T) {
 		t.Errorf("year only = %d %v %t", year, at, ok)
 	}
 
-	for _, bad := range []string{"", "97", "abcd-01-01"} {
+	bads := []string{"", "97", "abcd-01-01"}
+	for badIndex := range bads {
+		bad := bads[badIndex]
 		if _, _, ok := parseReleaseDate(bad); ok {
 			t.Errorf("parseReleaseDate(%q) accepted", bad)
 		}

@@ -131,9 +131,9 @@ func removeCached(path string, info os.FileInfo, res *cacheCleanupResult) bool {
 // when they couldn't be read completely (nothing is removed then).
 func coverOwnerIDs(kind string) (map[uint64]struct{}, bool) {
 	o := coverOwners[kind]
-	query := "SELECT DISTINCT " + o.column + " FROM " + o.table + " WHERE " + o.column + " > 0"
+	query := logger.JoinStrings("SELECT DISTINCT ", o.column, " FROM ", o.table, " WHERE ", o.column, " > 0")
 
-	want := database.Getdatarow[uint](false, "SELECT count() FROM ("+query+")")
+	want := database.Getdatarow[uint](false, logger.JoinStrings("SELECT count() FROM (", query, ")"))
 	ids := database.GetrowsN[uint64](false, want, query)
 
 	if uint(len(ids)) != want {
@@ -141,8 +141,8 @@ func coverOwnerIDs(kind string) (map[uint64]struct{}, bool) {
 	}
 
 	set := make(map[uint64]struct{}, len(ids))
-	for _, id := range ids {
-		set[id] = struct{}{}
+	for idIndex := range ids {
+		set[ids[idIndex]] = struct{}{}
 	}
 
 	return set, true
@@ -181,7 +181,8 @@ func cleanupCovers(ctx context.Context, res *cacheCleanupResult) error {
 	owners := make(map[string]map[uint64]struct{})
 	skip := make(map[string]bool)
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -229,9 +230,11 @@ func cleanupCovers(ctx context.Context, res *cacheCleanupResult) error {
 
 	// Chosen covers of entries that are gone.
 	chosen, _ := os.ReadDir(coverChosenDir())
-	for _, e := range chosen {
+	for chosenIndex := range chosen {
+		e := chosen[chosenIndex]
 		kind, id, ok := parseCoverName(e.Name())
 		set, loaded := owners[kind]
+
 		if !ok || e.IsDir() || skip[kind] {
 			continue
 		}
@@ -250,7 +253,8 @@ func cleanupCovers(ctx context.Context, res *cacheCleanupResult) error {
 		}
 
 		info, err := e.Info()
-		if _, used := set[id]; !used && err == nil && removeCached(filepath.Join(coverChosenDir(), e.Name()), info, res) {
+		if _, used := set[id]; !used && err == nil &&
+			removeCached(filepath.Join(coverChosenDir(), e.Name()), info, res) {
 			res.Covers++
 		}
 	}
@@ -287,7 +291,8 @@ func cleanupSubs(ctx context.Context, res *cacheCleanupResult) error {
 
 	infos := make(map[string]os.FileInfo)
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		info, err := e.Info()
 		if err != nil {
 			continue
@@ -331,11 +336,13 @@ func cleanupSubs(ctx context.Context, res *cacheCleanupResult) error {
 			return err
 		}
 
-		current := subCurrentPrefix(key, g.src)
+		current := subCurrentPrefix(key, &g.src)
 
 		kept := 0
 
-		for _, name := range g.files {
+		names := g.files
+		for nameIndex := range names {
+			name := names[nameIndex]
 			if current != "" && strings.HasPrefix(name, current) {
 				kept++
 				continue
@@ -348,7 +355,7 @@ func cleanupSubs(ctx context.Context, res *cacheCleanupResult) error {
 
 		// The source note of a source without conversions; a fresh one may
 		// belong to a conversion still running.
-		srcName := key + subSourceExt
+		srcName := logger.JoinStrings(key, subSourceExt)
 		if info := infos[srcName]; kept == 0 && info != nil &&
 			(len(g.files) > 0 || time.Since(info.ModTime()) > tempMaxAge) {
 			removeCached(filepath.Join(dir, srcName), info, res)
@@ -361,26 +368,26 @@ func cleanupSubs(ctx context.Context, res *cacheCleanupResult) error {
 // subCurrentPrefix is the name prefix of the still valid conversions of a
 // source ("" for none): the file exists unchanged and, unless it is a
 // subtitle file next to a video, is a downloaded movie or episode.
-func subCurrentPrefix(key, src string) string {
-	if src == "" || subSourceKey(src) != key {
+func subCurrentPrefix(key string, src *string) string {
+	if *src == "" || subSourceKey(*src) != key {
 		return ""
 	}
 
-	st, err := os.Stat(src)
+	st, err := os.Stat(*src)
 	if err != nil {
 		return ""
 	}
 
-	if !subFileExts[strings.ToLower(filepath.Ext(src))] && !database.Getdatarow[bool](
+	if !subFileExts[strings.ToLower(filepath.Ext(*src))] && !database.Getdatarow[bool](
 		false,
 		"SELECT EXISTS(SELECT 1 FROM movie_files WHERE location = ?) OR EXISTS(SELECT 1 FROM serie_episode_files WHERE location = ?)",
-		&src,
-		&src,
+		src,
+		src,
 	) {
 		return ""
 	}
 
-	return key + "-" + strconv.FormatInt(st.ModTime().UnixNano(), 10) + "-"
+	return logger.JoinStrings(key, "-", strconv.FormatInt(st.ModTime().UnixNano(), 10), "-")
 }
 
 // cacheKeepDays are the days of cache_keep_days by folder key; entries
@@ -388,7 +395,9 @@ func subCurrentPrefix(key, src string) string {
 func cacheKeepDays() map[string]int {
 	out := map[string]int{}
 
-	for _, entry := range config.GetSettingsGeneral().CacheKeepDays {
+	entries := config.GetSettingsGeneral().CacheKeepDays
+	for entryIndex := range entries {
+		entry := entries[entryIndex]
 		key, value, ok := strings.Cut(entry, "=")
 		if n, err := strconv.Atoi(strings.TrimSpace(value)); ok && err == nil && n > 0 {
 			out[strings.ToLower(strings.TrimSpace(key))] = n
@@ -400,7 +409,14 @@ func cacheKeepDays() map[string]int {
 
 // cleanupAged removes the files of the cache folders with a retention
 // (cache_keep_days) that were made longer ago, leaving kept subfolders.
+// Karaoke instrumentals count from their last play and leave a mark
+// (karaokeAgedMark).
 func cleanupAged(ctx context.Context, res *cacheCleanupResult, now time.Time) {
+	cleanupAgedFolder(ctx, res, now, "")
+}
+
+// cleanupAgedFolder is cleanupAged for the folder of that key ("" all).
+func cleanupAgedFolder(ctx context.Context, res *cacheCleanupResult, now time.Time, only string) {
 	days := cacheKeepDays()
 	if len(days) == 0 {
 		return
@@ -413,9 +429,10 @@ func cleanupAged(ctx context.Context, res *cacheCleanupResult, now time.Time) {
 		return
 	}
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		f, known := cd.folderOf(e.Name())
-		if !e.IsDir() || !known || f.key == "" || days[f.key] == 0 {
+		if !e.IsDir() || !known || f.key == "" || days[f.key] == 0 || (only != "" && f.key != only) {
 			continue
 		}
 
@@ -435,9 +452,18 @@ func cleanupAged(ctx context.Context, res *cacheCleanupResult, now time.Time) {
 				return nil
 			}
 
-			if info, err := d.Info(); err == nil && info.Mode().IsRegular() && info.ModTime().Before(cutoff) &&
+			if f.key == "karaoke" && strings.HasSuffix(path, ".aged") {
+				return nil
+			}
+
+			if info, err := d.Info(); err == nil && info.Mode().IsRegular() &&
+				info.ModTime().Before(cutoff) &&
 				removeCached(path, info, res) {
 				res.Aged++
+
+				if f.key == "karaoke" && strings.HasSuffix(path, ".audio") {
+					_ = os.WriteFile(karaokeAgedMark(path), nil, 0o644)
+				}
 			}
 
 			return nil

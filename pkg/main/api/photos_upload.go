@@ -64,9 +64,9 @@ func queueUploadScan() {
 // path cleaned, below dir; "" for paths that leave the album or aren't
 // pictures.
 func uploadTarget(dir, sub, name string) string {
-	rel := path.Clean("/" + strings.ReplaceAll(name, "\\", "/"))
+	rel := path.Clean(logger.JoinStrings("/", strings.ReplaceAll(name, "\\", "/")))
 	if sub != "" {
-		rel = path.Clean("/" + safeAlbumName(sub) + rel)
+		rel = path.Clean(logger.JoinStrings("/", safeAlbumName(sub), rel))
 	}
 
 	if rel == "/" || strings.Contains(rel, "/.") {
@@ -89,8 +89,8 @@ func freeName(p string) string {
 	ext := filepath.Ext(p)
 	base := strings.TrimSuffix(p, ext)
 
-	for i := 2; i < 1000; i++ {
-		q := fmt.Sprintf("%s (%d)%s", base, i, ext)
+	for iteration := 2; iteration < 1000; iteration++ {
+		q := fmt.Sprintf("%s (%d)%s", base, iteration, ext)
 		if _, err := os.Stat(q); errors.Is(err, os.ErrNotExist) {
 			return q
 		}
@@ -108,8 +108,8 @@ func pictureModes(file string) (fileMode, dirMode fs.FileMode) {
 	)
 
 	groups := config.GetSettingsPictureAll()
-	for i := range groups {
-		if p := groups[i].PathOf(file); p != nil && len(p.Path) > n {
+	for groupIndex := range groups {
+		if p := groups[groupIndex].PathOf(file); p != nil && len(p.Path) > n {
 			best, n = p, len(p.Path)
 		}
 	}
@@ -129,7 +129,7 @@ func saveUpload(target string, r io.Reader) error {
 		_ = os.Chmod(filepath.Dir(target), dirMode)
 	}
 
-	tmp := target + ".part"
+	tmp := logger.JoinStrings(target, ".part")
 
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -170,9 +170,9 @@ func HandlePhotoUpload(c *gin.Context) {
 	group := c.Query("group")
 	g := config.GetSettingsPicture(group)
 
-	dir := acc.uploadDir(config.PicturePrefix + group)
+	dir := acc.uploadDir(logger.JoinStrings(config.PicturePrefix, group))
 	if acc.Admin() && g != nil && photos.UploadRoot(g) != "" {
-		dir = photos.UploadRoot(g) + "/" + safeAlbumName(accName(acc))
+		dir = logger.JoinStrings(photos.UploadRoot(g), "/", safeAlbumName(accName(acc)))
 	}
 
 	if g == nil || dir == "" || !acc.CanUpload() {
@@ -329,8 +329,12 @@ func renderPhotoUploadDialog(group string) gomponents.Node {
 							html.Class("d-none"),
 							html.ID("phUpFiles"),
 							html.Multiple(),
-							html.Accept(strings.Join(slices.Sorted(maps.Keys(photos.Extensions)), ",")+","+
-								strings.Join(slices.Sorted(maps.Keys(photos.VideoExtensions)), ",")),
+							html.Accept(
+								logger.JoinStrings(logger.JoinStringsSep(slices.Sorted(maps.Keys(photos.Extensions)), ","), ",", logger.JoinStringsSep(
+									slices.Sorted(maps.Keys(photos.VideoExtensions)),
+									",",
+								)),
+							),
 							gomponents.Attr("onchange", "phUpload(this.files)"),
 						),
 					),
@@ -356,7 +360,7 @@ func renderPhotoUploadDialog(group string) gomponents.Node {
 				html.Div(html.ID("phUpStatus"), html.Class("small")),
 			),
 		)),
-		html.Script(gomponents.Raw("var phUpGroup = "+jsString(group)+";\n"+photoUploadJS)),
+		html.Script(gomponents.Raw(logger.JoinStrings("var phUpGroup = ", jsString(group), ";\n"+photoUploadJS))),
 	)
 }
 

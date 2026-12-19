@@ -1,6 +1,10 @@
 package database
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+)
 
 // MediaRequest is media a requestinguser asked for (media_requests). It
 // waits with its Add Media call (AddRoute, AddForm) until an admin
@@ -62,7 +66,7 @@ func RequestEntryQuality(r *MediaRequest) string {
 
 	return Getdatarow[string](
 		false,
-		"select coalesce(quality_profile, '') from "+table+" where id = ?",
+		logger.JoinStrings("select coalesce(quality_profile, '') from ", table, " where id = ?"),
 		&r.EntryID,
 	)
 }
@@ -78,7 +82,7 @@ func GetMediaRequests() []MediaRequest {
 
 // UserMediaRequests are the requests of an account still open or waiting
 // for their media, newest first.
-func UserMediaRequests(username string) []MediaRequest {
+func UserMediaRequests(username *string) []MediaRequest {
 	return StructscanT[MediaRequest](
 		false,
 		8,
@@ -140,17 +144,17 @@ func AddMediaRequest(r *MediaRequest) error {
 }
 
 // SetRequestEntry links a request to the entry its approval created.
-func SetRequestEntry(r *MediaRequest, entryID uint, listname string) error {
+func SetRequestEntry(r *MediaRequest, entryID *uint, listname *string) error {
 	if err := ExecNErr(
 		"update media_requests set entry_id = ?, listname = ? where id = ?",
-		&entryID,
-		&listname,
+		entryID,
+		listname,
 		&r.ID,
 	); err != nil {
 		return err
 	}
 
-	r.EntryID, r.Listname = entryID, listname
+	r.EntryID, r.Listname = *entryID, *listname
 
 	return nil
 }
@@ -159,38 +163,47 @@ func SetRequestEntry(r *MediaRequest, entryID uint, listname string) error {
 // its media (status approved).
 // listname and quality ("" keeps the entry's) move it to another list or
 // quality profile first; a series' episodes get the quality too.
-func ApproveMediaRequest(r *MediaRequest, listname, quality string) error {
+func ApproveMediaRequest(r *MediaRequest, listname, quality *string) error {
 	table, ok := RequestKinds[r.Kind]
 	if !ok {
 		return ErrUserInvalid
 	}
 
-	if listname != "" {
+	if listname != nil && *listname != "" {
 		col := requestDBColumns[table]
 		if Getdatarow[bool](
 			false,
-			"select exists(select 1 from "+table+" where "+col+" = (select "+col+" from "+table+
+			logger.JoinStrings(
+				"select exists(select 1 from ",
+				table,
+				" where ",
+				col,
+				" = (select ",
+				col,
+				" from ",
+				table,
 				" where id = ?) and listname = ? collate nocase and id <> ?)",
+			),
 			&r.EntryID,
-			&listname,
+			listname,
 			&r.EntryID,
 		) {
 			return ErrRequestDuplicate
 		}
 
 		if err := ExecNErr(
-			"update "+table+" set listname = ? where id = ?",
-			&listname,
+			logger.JoinStrings("update ", table, " set listname = ? where id = ?"),
+			listname,
 			&r.EntryID,
 		); err != nil {
 			return err
 		}
 	}
 
-	if quality != "" {
+	if quality != nil && *quality != "" {
 		if err := ExecNErr(
-			"update "+table+" set quality_profile = ? where id = ?",
-			&quality,
+			logger.JoinStrings("update ", table, " set quality_profile = ? where id = ?"),
+			quality,
 			&r.EntryID,
 		); err != nil {
 			return err
@@ -199,7 +212,7 @@ func ApproveMediaRequest(r *MediaRequest, listname, quality string) error {
 		if r.Kind == "series" {
 			if err := ExecNErr(
 				"update serie_episodes set quality_profile = ? where serie_id = ?",
-				&quality,
+				quality,
 				&r.EntryID,
 			); err != nil {
 				return err
@@ -208,7 +221,7 @@ func ApproveMediaRequest(r *MediaRequest, listname, quality string) error {
 	}
 
 	if err := ExecNErr(
-		"update "+table+" set dont_search = 0 where id = ?",
+		logger.JoinStrings("update ", table, " set dont_search = 0 where id = ?"),
 		&r.EntryID,
 	); err != nil {
 		return err
@@ -226,7 +239,7 @@ func CloseMediaRequest(id *uint) error {
 
 // NewEntryIDs returns the ids of kind's list entries in listname created
 // after afterID.
-func NewEntryIDs(kind string, afterID uint, listname *string) []uint {
+func NewEntryIDs(kind string, afterID *uint, listname *string) []uint {
 	table, ok := RequestKinds[kind]
 	if !ok {
 		return nil
@@ -235,8 +248,8 @@ func NewEntryIDs(kind string, afterID uint, listname *string) []uint {
 	return GetrowsN[uint](
 		false,
 		10,
-		"select id from "+table+" where id > ? and listname = ? collate nocase order by id",
-		&afterID,
+		logger.JoinStrings("select id from ", table, " where id > ? and listname = ? collate nocase order by id"),
+		afterID,
 		listname,
 	)
 }
@@ -248,5 +261,5 @@ func MaxEntryID(kind string) uint {
 		return 0
 	}
 
-	return Getdatarow[uint](false, "select coalesce(max(id), 0) from "+table)
+	return Getdatarow[uint](false, logger.JoinStrings("select coalesce(max(id), 0) from ", table))
 }

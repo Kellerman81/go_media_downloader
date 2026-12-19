@@ -32,12 +32,14 @@ func TestPlaylistHandlers(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	accessTestData(t)
 
-	for _, s := range []string{
+	items := []string{
 		"insert into dbserie_episodes (id, dbserie_id, identifier, title, season, episode) values (2, 1, 'S01E02', 'Second', '1', '2')",
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id) values (6, 1, 1, 2)",
 		"insert into serie_episode_files (id, serie_id, serie_episode_id, dbserie_episode_id, dbserie_id, location) values " +
 			"(22, 1, 6, 2, 1, '/s1e2.mkv'), (21, 1, 5, 1, 1, '/s1e1.mkv')",
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}

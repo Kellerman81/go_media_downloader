@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // The pages show metadata texts (titles, overviews) in the account's
@@ -20,20 +21,20 @@ func libTranslate(k *libKind, rows []libRow, lang string) {
 	}
 
 	ids := make([]uint, 0, len(rows))
-	for i := range rows {
-		ids = append(ids, rows[i].DbID)
+	for rowIndex := range rows {
+		ids = append(ids, rows[rowIndex].DbID)
 	}
 
 	trs := database.TranslationsIn(mediaType, lang, ids)
 
-	for i := range rows {
-		tr := trs[rows[i].DbID]
+	for rowIndex2 := range rows {
+		tr := trs[rows[rowIndex2].DbID]
 		if v := tr["title"]; v != "" {
-			rows[i].Title, rows[i].NoTitle = v, false
+			rows[rowIndex2].Title, rows[rowIndex2].NoTitle = v, false
 		}
 
 		if v := firstText(tr["overview"], tr["description"]); v != "" {
-			rows[i].Overview = v
+			rows[rowIndex2].Overview = v
 		}
 	}
 }
@@ -46,16 +47,16 @@ func libTranslateEpisodes(rows []libEpRow, lang string) {
 	}
 
 	eps, series := make([]uint, 0, len(rows)), make([]uint, 0, len(rows))
-	for i := range rows {
-		eps = append(eps, rows[i].EpDbID)
-		series = append(series, rows[i].DbID)
+	for rowIndex := range rows {
+		eps = append(eps, rows[rowIndex].EpDbID)
+		series = append(series, rows[rowIndex].DbID)
 	}
 
 	epTr := database.TranslationsIn("dbserie_episode", lang, eps)
 	serTr := database.TranslationsIn("dbserie", lang, series)
 
-	for i := range rows {
-		r := &rows[i]
+	for rowIndex2 := range rows {
+		r := &rows[rowIndex2]
 
 		r.Title = firstText(epTr[r.EpDbID]["title"], r.Title)
 		r.Overview = firstText(epTr[r.EpDbID]["overview"], r.Overview)
@@ -75,8 +76,8 @@ func translateCalendarEvents(events []calendarEvent, lang string) {
 
 	types := map[string]string{"movie": "dbmovie", "audiobook": "dbaudiobook", "book": "dbbook"}
 
-	for i := range events {
-		e := &events[i]
+	for eventIndex := range events {
+		e := &events[eventIndex]
 		if e.Type == "series" {
 			ids["dbserie_episode"] = append(ids["dbserie_episode"], key(e.dbKey))
 			ids["dbserie"] = append(ids["dbserie"], key(e.coverKey))
@@ -94,8 +95,8 @@ func translateCalendarEvents(events []calendarEvent, lang string) {
 		trs[mt] = database.TranslationsIn(mt, lang, list)
 	}
 
-	for i := range events {
-		e := &events[i]
+	for eventIndex2 := range events {
+		e := &events[eventIndex2]
 
 		if e.Type != "series" {
 			tr := trs[types[e.Type]][key(e.dbKey)]
@@ -117,7 +118,7 @@ func translateCalendarEvents(events []calendarEvent, lang string) {
 		e.Overview = firstText(ep["overview"], e.Overview)
 
 		if e.EpTitle = firstText(ep["title"], e.EpTitle); e.EpTitle != "" {
-			e.Show, e.Title = name, name+" - "+e.EpTitle
+			e.Show, e.Title = name, logger.JoinStrings(name, " - ", e.EpTitle)
 		} else {
 			e.Title = name
 		}
@@ -126,7 +127,8 @@ func translateCalendarEvents(events []calendarEvent, lang string) {
 
 // firstText is the first text that isn't empty.
 func firstText(texts ...string) string {
-	for _, s := range texts {
+	for textIndex := range texts {
+		s := texts[textIndex]
 		if s != "" {
 			return s
 		}

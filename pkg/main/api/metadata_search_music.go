@@ -179,10 +179,11 @@ func musicMetadataSearchContent(mediaConfigs []string, csrfToken string) gompone
 // musicTabs are the mode tabs of the music, book and audiobook forms: heads
 // give each pane (by id) its icon and label.
 func musicTabs(heads []pageTab, panes ...pageTab) gomponents.Node {
-	for i := range panes {
-		for _, h := range heads {
-			if h.id == panes[i].id {
-				panes[i].icon, panes[i].label = h.icon, h.label
+	for paneIndex := range panes {
+		for headIndex := range heads {
+			h := heads[headIndex]
+			if h.id == panes[paneIndex].id {
+				panes[paneIndex].icon, panes[paneIndex].label = h.icon, h.label
 			}
 		}
 	}
@@ -225,7 +226,8 @@ func musicProviderSelectCol(id string, providerKeys []string) gomponents.Node {
 		)
 	}
 
-	for _, k := range providerKeys {
+	for providerKeyIndex := range providerKeys {
+		k := providerKeys[providerKeyIndex]
 		opts = append(opts, html.Option(html.Value(k), gomponents.Text(musicProviderLabel(k))))
 	}
 
@@ -276,7 +278,7 @@ func musicButtonCol(label, icon, onclick string) gomponents.Node {
 			html.Type("button"),
 			html.Class("btn btn-primary"),
 			gomponents.Attr("onclick", onclick),
-			html.I(html.Class(icon+" me-1"), gomponents.Attr("aria-hidden", "true")),
+			html.I(html.Class(logger.JoinStrings(icon, " me-1")), gomponents.Attr("aria-hidden", "true")),
 			gomponents.Text(label),
 		),
 	)
@@ -286,18 +288,22 @@ func musicButtonCol(label, icon, onclick string) gomponents.Node {
 func musicFilterRow(prefix string) gomponents.Node {
 	typeChecks := make([]gomponents.Node, 0, len(musicReleaseTypeOptions))
 	// The values stay MusicBrainz' names; only the labels are translated.
-	for _, rt := range musicReleaseTypeOptions {
+	rts := musicReleaseTypeOptions
+	for rtIndex := range rts {
+		rt := rts[rtIndex]
 		typeChecks = append(
 			typeChecks,
-			musicCheck(prefix+"_type_"+rt, prefix+"_type", rt, t(rt), false),
+			musicCheck(logger.JoinStrings(prefix, "_type_", rt), logger.JoinStrings(prefix, "_type"), rt, t(rt), false),
 		)
 	}
 
 	formatChecks := make([]gomponents.Node, 0, len(musicFormatOptions))
-	for _, f := range musicFormatOptions {
+	items := musicFormatOptions
+	for itemIndex := range items {
+		f := items[itemIndex]
 		formatChecks = append(
 			formatChecks,
-			musicCheck(prefix+"_fmt_"+f, prefix+"_format", f, t(f), musicFormatDefaults[f]),
+			musicCheck(logger.JoinStrings(prefix, "_fmt_", f), logger.JoinStrings(prefix, "_format"), f, t(f), musicFormatDefaults[f]),
 		)
 	}
 
@@ -374,7 +380,7 @@ func releaseBadges(r *apiexternal_v2.ReleaseSearchResult) gomponents.Node {
 
 	format := r.Format
 	if format == "" && len(r.MediaFormats) > 0 {
-		format = strings.Join(r.MediaFormats, "+")
+		format = logger.JoinStringsSep(r.MediaFormats, "+")
 	}
 
 	if format != "" {
@@ -419,11 +425,13 @@ func releaseTitleLine(r *apiexternal_v2.ReleaseSearchResult) string {
 // releaseArtistLine joins the release artists.
 func releaseArtistLine(r *apiexternal_v2.ReleaseSearchResult) string {
 	names := make([]string, 0, len(r.Artists))
-	for _, a := range r.Artists {
+	items := r.Artists
+	for itemIndex := range items {
+		a := items[itemIndex]
 		names = append(names, a.Name)
 	}
 
-	return strings.Join(names, ", ")
+	return logger.JoinStringsSep(names, ", ")
 }
 
 // createMusicResultCard renders a single album result with an Add button that
@@ -448,7 +456,7 @@ func createMusicResultCard(release *apiexternal_v2.ReleaseSearchResult, have boo
 						if artistStr != "" {
 							return html.Small(
 								html.Class("text-muted d-block mb-1"),
-								gomponents.Text("by "+artistStr),
+								gomponents.Text(logger.JoinStrings("by ", artistStr)),
 							)
 						}
 
@@ -459,7 +467,7 @@ func createMusicResultCard(release *apiexternal_v2.ReleaseSearchResult, have boo
 						if release.Label != "" {
 							return html.Small(
 								html.Class("text-muted d-block"),
-								gomponents.Text(t("Label: ")+release.Label),
+								gomponents.Text(logger.JoinStrings(t("Label: "), release.Label)),
 							)
 						}
 
@@ -502,7 +510,7 @@ func SearchMusicMetadata(c *gin.Context) {
 			Err(err).
 			Str("provider", provider).
 			Msg("music album search failed")
-		renderMusicAlert(c, t("Search failed: ")+err.Error(), "danger")
+		renderMusicAlert(c, logger.JoinStrings(t("Search failed: "), err.Error()), "danger")
 
 		return
 	}
@@ -540,8 +548,8 @@ func SearchMusicMetadata(c *gin.Context) {
 
 	lists := haveLists(c, "music")
 
-	for i := range results {
-		nodes = append(nodes, createMusicResultCard(&results[i], haveAlbum(lists, &results[i])))
+	for resultIndex := range results {
+		nodes = append(nodes, createMusicResultCard(&results[resultIndex], haveAlbum(lists, &results[resultIndex])))
 	}
 
 	renderMusicHTML(c, html.Div(nodes...))
@@ -588,13 +596,13 @@ func AddAlbumToDatabase(c *gin.Context) {
 				Msg("Failed to add album")
 			c.JSON(
 				http.StatusInternalServerError,
-				gin.H{"error": t("Failed to add album: ") + err.Error()},
+				gin.H{"error": logger.JoinStrings(t("Failed to add album: "), err.Error())},
 			)
 
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{"success": t("Added \"") + release.Title + "\" to " + listName})
+		c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Added \""), release.Title, "\" to ", listName)})
 
 		return
 	}
@@ -614,13 +622,13 @@ func AddAlbumToDatabase(c *gin.Context) {
 		logger.Logtype("error", 0).Err(err).Str("mbid", mbid).Msg("Failed to add album")
 		c.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": t("Failed to add album: ") + err.Error()},
+			gin.H{"error": logger.JoinStrings(t("Failed to add album: "), err.Error())},
 		)
 
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": t("Album added successfully to ") + listName})
+	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Album added successfully to "), listName)})
 }
 
 // ---------------------------------------------------------------------------
@@ -651,7 +659,7 @@ func SearchMusicArtists(c *gin.Context) {
 	artists, err := musicSearchArtists(ctx, provider, query, 5)
 	if err != nil {
 		logger.Logtype("error", 0).Err(err).Str("provider", provider).Msg("artist search failed")
-		renderMusicAlert(c, t("Search failed: ")+err.Error(), "danger")
+		renderMusicAlert(c, logger.JoinStrings(t("Search failed: "), err.Error()), "danger")
 
 		return
 	}
@@ -671,15 +679,15 @@ func SearchMusicArtists(c *gin.Context) {
 
 	wg := pool.NewSizedGroup(maxConcurrentArtistPreviewFetches)
 
-	for i := range artists {
+	for artistIndex := range artists {
 		wg.Add()
 
 		go func() {
 			defer wg.Done()
 
-			result, _ := musicArtistReleases(ctx, provider, &artists[i], 5)
+			result, _ := musicArtistReleases(ctx, provider, &artists[artistIndex], 5)
 
-			previews[i] = result
+			previews[artistIndex] = result
 		}()
 	}
 
@@ -692,8 +700,8 @@ func SearchMusicArtists(c *gin.Context) {
 		html.H6(html.Class("mb-2"), gomponents.Text(t("Select the correct artist:"))),
 	)
 
-	for i := range artists {
-		nodes = append(nodes, createArtistCard(mode, &artists[i], previews[i]))
+	for artistIndex2 := range artists {
+		nodes = append(nodes, createArtistCard(mode, &artists[artistIndex2], previews[artistIndex2]))
 	}
 
 	renderMusicHTML(c, html.Div(nodes...))
@@ -716,14 +724,14 @@ func createArtistCard(
 	previews []apiexternal_v2.ReleaseSearchResult,
 ) gomponents.Node {
 	previewNodes := make([]gomponents.Node, 0, len(previews))
-	for i := range previews {
-		if i >= 5 {
+	for previewIndex := range previews {
+		if previewIndex >= 5 {
 			break
 		}
 
 		previewNodes = append(
 			previewNodes,
-			html.Li(gomponents.Text(releaseTitleLine(&previews[i]))),
+			html.Li(gomponents.Text(releaseTitleLine(&previews[previewIndex]))),
 		)
 	}
 
@@ -789,7 +797,7 @@ func createArtistCard(
 							if artist.Disambiguation != "" {
 								return html.Span(
 									html.Class("text-muted ms-2 small"),
-									gomponents.Text("("+artist.Disambiguation+")"),
+									gomponents.Text(logger.JoinStrings("(", artist.Disambiguation, ")")),
 								)
 							}
 
@@ -799,7 +807,7 @@ func createArtistCard(
 							if len(meta) > 0 {
 								return html.Div(
 									html.Class("text-muted small"),
-									gomponents.Text(strings.Join(meta, " · ")),
+									gomponents.Text(logger.JoinStringsSep(meta, " · ")),
 								)
 							}
 
@@ -856,7 +864,7 @@ func AddArtistAlbumsFiltered(c *gin.Context) {
 	artistCopy := artist
 
 	if err := worker.Dispatch(
-		"add_artist_"+artist.Name+"_"+listName,
+		logger.JoinStrings("add_artist_", artist.Name, "_", listName),
 		func(_ uint32, jobctx context.Context) error {
 			releases, err := musicArtistReleases(jobctx, provider, &artistCopy, 200)
 			if err != nil {
@@ -869,18 +877,18 @@ func AddArtistAlbumsFiltered(c *gin.Context) {
 			}
 
 			added := 0
-			for i := range releases {
+			for releaseIndex := range releases {
 				if jobctx.Err() != nil {
 					break
 				}
 
-				if !musicReleaseMatchesFilters(&releases[i], types, formats) {
+				if !musicReleaseMatchesFilters(&releases[releaseIndex], types, formats) {
 					continue
 				}
 
 				if err := importfeed.AddAlbumFromSearchResult(
 					jobctx,
-					&releases[i],
+					&releases[releaseIndex],
 					cfgp,
 					listid,
 				); err == nil {
@@ -942,18 +950,18 @@ func ListArtistReleasesForSelection(c *gin.Context) {
 
 	releases, err := musicArtistReleases(ctx, provider, &artist, 200)
 	if err != nil {
-		renderMusicAlert(c, t("Failed to list releases: ")+err.Error(), "danger")
+		renderMusicAlert(c, logger.JoinStrings(t("Failed to list releases: "), err.Error()), "danger")
 
 		return
 	}
 
 	items := make([]gomponents.Node, 0, len(releases))
-	for i := range releases {
-		if !musicReleaseMatchesFilters(&releases[i], types, formats) {
+	for releaseIndex := range releases {
+		if !musicReleaseMatchesFilters(&releases[releaseIndex], types, formats) {
 			continue
 		}
 
-		items = append(items, musicReleaseCheckItem(&releases[i]))
+		items = append(items, musicReleaseCheckItem(&releases[releaseIndex]))
 	}
 
 	if len(items) == 0 {
@@ -1039,17 +1047,17 @@ func AddSelectedAlbums(c *gin.Context) {
 	releasesCopy := releases
 
 	if err := worker.Dispatch(
-		"add_selected_"+listName,
+		logger.JoinStrings("add_selected_", listName),
 		func(_ uint32, jobctx context.Context) error {
 			added := 0
-			for i := range releasesCopy {
+			for releasesCopyIndex := range releasesCopy {
 				if jobctx.Err() != nil {
 					break
 				}
 
 				if err := importfeed.AddAlbumFromSearchResult(
 					jobctx,
-					&releasesCopy[i],
+					&releasesCopy[releasesCopyIndex],
 					cfgp,
 					listid,
 				); err == nil {
@@ -1105,7 +1113,7 @@ func SearchMusicSeriesMetadata(c *gin.Context) {
 	results, _, err := musicSearchAlbums(ctx, provMusicBrainz, "", seriesName, 25)
 	if err != nil {
 		logger.Logtype("error", 0).Err(err).Str("series", seriesName).Msg("series search failed")
-		renderMusicAlert(c, t("Search failed: ")+err.Error(), "danger")
+		renderMusicAlert(c, logger.JoinStrings(t("Search failed: "), err.Error()), "danger")
 
 		return
 	}
@@ -1137,8 +1145,8 @@ func SearchMusicSeriesMetadata(c *gin.Context) {
 
 	lists := haveLists(c, "music")
 
-	for i := range results {
-		nodes = append(nodes, createMusicResultCard(&results[i], haveAlbum(lists, &results[i])))
+	for resultIndex := range results {
+		nodes = append(nodes, createMusicResultCard(&results[resultIndex], haveAlbum(lists, &results[resultIndex])))
 	}
 
 	renderMusicHTML(c, html.Div(nodes...))
@@ -1167,7 +1175,7 @@ func DiscoverSeriesAlbumsByName(c *gin.Context) {
 
 	nameCopy := seriesName
 	if err := worker.Dispatch(
-		"import_series_"+seriesName+"_"+listName,
+		logger.JoinStrings("import_series_", seriesName, "_", listName),
 		func(_ uint32, ctx context.Context) error {
 			err := importfeed.JobImportDBAlbum(
 				ctx,
@@ -1211,7 +1219,7 @@ func DiscoverSeriesAlbumsByName(c *gin.Context) {
 
 // renderMusicAlert writes a Bootstrap alert HTML fragment.
 func renderMusicAlert(c *gin.Context, msg, level string) {
-	renderMusicHTML(c, html.Div(html.Class("alert alert-"+level+" mb-0"), gomponents.Text(msg)))
+	renderMusicHTML(c, html.Div(html.Class(logger.JoinStrings("alert alert-", level, " mb-0")), gomponents.Text(msg)))
 }
 
 // renderMusicHTML renders a node as an HTML fragment response.

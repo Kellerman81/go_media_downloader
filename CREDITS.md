@@ -100,5 +100,7 @@ Tools (programs the downloader runs, when installed)
 - [metaflac (FLAC)](https://xiph.org/flac/): writing FLAC tags
 - [rclone](https://rclone.org/): cloud backups
 - [UnRAR](https://www.rarlab.com/rar_add.htm), [7-Zip](https://www.7-zip.org/), [UnZip (Info-ZIP)](https://infozip.sourceforge.net/UnZip.html), [GNU tar](https://www.gnu.org/software/tar/): unpacking downloads, comics and games
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp): searching and downloading from video and audio sites (External Sites)
+- [Deno](https://deno.com/): JavaScript runtime yt-dlp uses for YouTube (shipped in the Docker image)
 
 For a list of the used Go Modules please look into the go.mod File in pkg/main and pkg/imdb

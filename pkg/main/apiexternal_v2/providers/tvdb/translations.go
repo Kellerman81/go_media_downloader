@@ -56,8 +56,8 @@ func (p *Provider) GetEpisodeTranslations(
 			return nil, err
 		}
 
-		for i := range response.Data {
-			ep := &response.Data[i]
+		for dataIndex := range response.Data {
+			ep := &response.Data[dataIndex]
 			in := func(field string) bool {
 				l, ok := ep.Language[field]
 				return !ok || strings.EqualFold(l, language)

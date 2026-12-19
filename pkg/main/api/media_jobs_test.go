@@ -28,7 +28,8 @@ func TestMediaJobQueue(t *testing.T) {
 		{logger.StrRssAuthors, "Data"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := mediaJobQueue(tt.job); got != tt.want {
 			t.Errorf("mediaJobQueue(%q) = %q, want %q", tt.job, got, tt.want)
 		}

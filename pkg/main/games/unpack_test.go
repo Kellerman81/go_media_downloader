@@ -49,9 +49,11 @@ func TestUnpack(t *testing.T) {
 	game := func(loc string) *database.Game {
 		t.Helper()
 
-		for _, f := range database.GameFileStates("unpack") {
+		items := database.GameFileStates(new("unpack"))
+		for itemIndex2 := range items {
+			f := items[itemIndex2]
 			if f.Location == loc {
-				g, err := database.GetGame(f.ID)
+				g, err := database.GetGame(&f.ID)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -92,7 +94,7 @@ func TestUnpack(t *testing.T) {
 		)
 	}
 
-	if n := len(database.GameFileStates("unpack")); n != 2 {
+	if n := len(database.GameFileStates(new("unpack"))); n != 2 {
 		t.Errorf("%d games, want 2 (the folder is one)", n)
 	}
 
@@ -136,7 +138,9 @@ func TestUnpack(t *testing.T) {
 	}
 
 	var names []string
-	for _, f := range z.File {
+	items := z.File
+	for itemIndex := range items {
+		f := items[itemIndex]
 		names = append(names, f.Name)
 	}
 

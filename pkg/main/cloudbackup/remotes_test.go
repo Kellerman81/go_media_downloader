@@ -64,7 +64,9 @@ func TestRemotes(t *testing.T) {
 	ctx := context.Background()
 
 	webdav, err := FindProvider(ctx, "webdav")
-	if err != nil || webdav.Option("url") == nil || webdav.Option("pass") == nil || !webdav.Option("pass").IsPassword || webdav.OAuth() {
+	if err != nil || webdav.Option("url") == nil || webdav.Option("pass") == nil ||
+		!webdav.Option("pass").IsPassword ||
+		webdav.OAuth() {
 		t.Fatalf("webdav: %v %+v", err, webdav)
 	}
 
@@ -79,12 +81,20 @@ func TestRemotes(t *testing.T) {
 	}
 
 	folder := t.TempDir()
-	if err := CreateRemote(ctx, "pics", "alias", map[string]string{"remote": folder, "nonsense": "x"}); err != nil {
+	if err := CreateRemote(
+		ctx,
+		"pics",
+		"alias",
+		map[string]string{"remote": folder, "nonsense": "x"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := CreateRemote(ctx, "dav", "webdav", map[string]string{
-		"url": "https://dav.example.org/remote.php/webdav", "user": "-anna", "pass": "secret-pw", "vendor": "nextcloud",
+		"url":    "https://dav.example.org/remote.php/webdav",
+		"user":   "-anna",
+		"pass":   "secret-pw",
+		"vendor": "nextcloud",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,12 +102,14 @@ func TestRemotes(t *testing.T) {
 	b, _ := os.ReadFile(file)
 	conf := string(b)
 
-	if strings.Contains(conf, "secret-pw") || !strings.Contains(conf, "user = -anna") || strings.Contains(conf, "nonsense") {
+	if strings.Contains(conf, "secret-pw") || !strings.Contains(conf, "user = -anna") ||
+		strings.Contains(conf, "nonsense") {
 		t.Errorf("config file:\n%s", conf)
 	}
 
 	list, err := Remotes(ctx)
-	if err != nil || len(list) != 2 || list[0] != (Remote{"dav", "webdav"}) || list[1] != (Remote{"pics", "alias"}) {
+	if err != nil || len(list) != 2 || list[0] != (Remote{"dav", "webdav"}) ||
+		list[1] != (Remote{"pics", "alias"}) {
 		t.Fatalf("remotes: %v %+v", err, list)
 	}
 
@@ -105,8 +117,15 @@ func TestRemotes(t *testing.T) {
 		t.Errorf("test pics: %v", err)
 	}
 
-	for _, name := range []string{"", "a b", "-x", "a:b", "x;rm"} {
-		if err := CreateRemote(ctx, name, "alias", map[string]string{"remote": folder}); err == nil {
+	names := []string{"", "a b", "-x", "a:b", "x;rm"}
+	for nameIndex := range names {
+		name := names[nameIndex]
+		if err := CreateRemote(
+			ctx,
+			name,
+			"alias",
+			map[string]string{"remote": folder},
+		); err == nil {
 			t.Errorf("name %q created", name)
 		}
 	}
@@ -122,7 +141,12 @@ func TestRemotes(t *testing.T) {
 	// With a token (rclone authorize), rclone's questions (shared client_id,
 	// refresh, Shared Drive) are answered and the remote stays.
 	token := `{"access_token":"fake","token_type":"Bearer","refresh_token":"fake-refresh","expiry":"2026-12-12T10:03:18+01:00"}`
-	if err := CreateRemote(ctx, "gd", "drive", map[string]string{"scope": "drive", "token": token}); err != nil {
+	if err := CreateRemote(
+		ctx,
+		"gd",
+		"drive",
+		map[string]string{"scope": "drive", "token": token},
+	); err != nil {
 		t.Errorf("drive with a token: %v", err)
 	}
 
@@ -144,7 +168,7 @@ func TestRemotes(t *testing.T) {
 }
 
 func TestProviderMatches(t *testing.T) {
-	for _, c := range []struct {
+	items := []struct {
 		list, provider string
 		want           bool
 	}{
@@ -153,7 +177,9 @@ func TestProviderMatches(t *testing.T) {
 		{"AWS,Minio", "Wasabi", false},
 		{"!AWS,Minio", "Wasabi", true},
 		{"!AWS,Minio", "AWS", false},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if got := ProviderMatches(c.list, c.provider); got != c.want {
 			t.Errorf("%q %q: %v", c.list, c.provider, got)
 		}

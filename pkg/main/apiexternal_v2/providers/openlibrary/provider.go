@@ -93,11 +93,11 @@ func (p *Provider) SearchBooks(
 	// is not read as a field search.
 	searchURL := fmt.Sprintf("/search.json?q=%s", url.QueryEscape(logger.LuceneEscape(query)))
 	if author != "" {
-		searchURL += fmt.Sprintf("&author=%s", url.QueryEscape(author))
+		searchURL = logger.JoinStrings(searchURL, fmt.Sprintf("&author=%s", url.QueryEscape(author)))
 	}
 
 	if limit > 0 {
-		searchURL += fmt.Sprintf("&limit=%d", limit)
+		searchURL = logger.JoinStrings(searchURL, fmt.Sprintf("&limit=%d", limit))
 	}
 
 	var response olSearchResponse
@@ -134,7 +134,10 @@ func (p *Provider) SearchAuthors(ctx context.Context, name string, limit int) ([
 		return nil, err
 	}
 
-	slices.SortStableFunc(response.Docs, func(a, b AuthorHit) int { return b.WorkCount - a.WorkCount })
+	slices.SortStableFunc(
+		response.Docs,
+		func(a, b AuthorHit) int { return b.WorkCount - a.WorkCount },
+	)
 
 	return response.Docs, nil
 }
@@ -149,36 +152,50 @@ func (p *Provider) SearchByISBN(
 	return p.getBookEdition(ctx, endpoint)
 }
 
-func (p *Provider) getBookEdition(ctx context.Context, endpoint string) (*apiexternal_v2.BookDetails, error) {
+func (p *Provider) getBookEdition(
+	ctx context.Context,
+	endpoint string,
+) (*apiexternal_v2.BookDetails, error) {
 	var response olEditionResponse
+
 	if err := p.MakeRequest(ctx, "GET", endpoint, nil, &response, nil); err != nil {
 		return nil, err
 	}
 
 	details := convertEditionToBookDetails(&response)
-	for _, ref := range response.Authors {
+	refs := response.Authors
+	for referenceIndex := range refs {
+		ref := refs[referenceIndex]
 		details.Authors = p.appendBookAuthor(ctx, details.Authors, ref.Key)
 	}
+
 	return details, nil
 }
 
 // GetBookByID retrieves book details by OpenLibrary ID.
 // ID format: /works/OL123W, /books/OL123M or the bare OL123W / OL123M.
-func (p *Provider) GetBookByID(ctx context.Context, id string) (*apiexternal_v2.BookDetails, error) {
+func (p *Provider) GetBookByID(
+	ctx context.Context,
+	id string,
+) (*apiexternal_v2.BookDetails, error) {
 	path := olKeyPath(id, "works")
 	if strings.HasPrefix(path, "/books/") {
-		return p.getBookEdition(ctx, path+".json")
+		return p.getBookEdition(ctx, logger.JoinStrings(path, ".json"))
 	}
 
 	var response olWorkResponse
-	if err := p.MakeRequest(ctx, "GET", path+".json", nil, &response, nil); err != nil {
+
+	if err := p.MakeRequest(ctx, "GET", logger.JoinStrings(path, ".json"), nil, &response, nil); err != nil {
 		return nil, err
 	}
 
 	details := convertWorkToBookDetails(&response)
-	for _, ref := range response.Authors {
+	refs := response.Authors
+	for referenceIndex := range refs {
+		ref := refs[referenceIndex]
 		details.Authors = p.appendBookAuthor(ctx, details.Authors, ref.Author.Key)
 	}
+
 	return details, nil
 }
 
@@ -187,10 +204,12 @@ func (p *Provider) appendBookAuthor(ctx context.Context, names []string, key str
 	if id == "" || ctx.Err() != nil {
 		return names
 	}
+
 	author, err := p.GetAuthorByID(ctx, id)
 	if err == nil && author.Name != "" && !slices.Contains(names, author.Name) {
 		return append(names, author.Name)
 	}
+
 	return names
 }
 
@@ -200,7 +219,7 @@ func (p *Provider) GetAuthorByID(
 	ctx context.Context,
 	id string,
 ) (*apiexternal_v2.AuthorDetails, error) {
-	endpoint := olKeyPath(id, "authors") + ".json"
+	endpoint := logger.JoinStrings(olKeyPath(id, "authors"), ".json")
 
 	var response olAuthorResponse
 
@@ -219,7 +238,7 @@ func (p *Provider) GetBooksByAuthor(
 ) ([]apiexternal_v2.BookSearchResult, error) {
 	endpoint := fmt.Sprintf("/authors/%s/works.json", url.PathEscape(extractOLID(authorID)))
 	if limit > 0 {
-		endpoint += fmt.Sprintf("?limit=%d", limit)
+		endpoint = logger.JoinStrings(endpoint, fmt.Sprintf("?limit=%d", limit))
 	}
 
 	var response olAuthorWorksResponse
@@ -239,7 +258,7 @@ func (p *Provider) GetEditionsByWork(
 ) ([]apiexternal_v2.BookSearchResult, error) {
 	endpoint := fmt.Sprintf("/works/%s/editions.json", url.PathEscape(extractOLID(workID)))
 	if limit > 0 {
-		endpoint += fmt.Sprintf("?limit=%d", limit)
+		endpoint = logger.JoinStrings(endpoint, fmt.Sprintf("?limit=%d", limit))
 	}
 
 	var response olEditionsResponse

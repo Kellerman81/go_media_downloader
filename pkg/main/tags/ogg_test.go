@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 func TestOGGNativeDuration(t *testing.T) {
@@ -37,10 +39,12 @@ func TestOGGWriteTagsFFmpegVerified(t *testing.T) {
 	dir := t.TempDir()
 	cover := genCover(t, dir)
 
-	for _, c := range []struct{ name, codec string }{
+	items := []struct{ name, codec string }{
 		{"vorbis.ogg", "libvorbis"},
 		{"opus.opus", "libopus"},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		t.Run(c.name, func(t *testing.T) {
 			path := filepath.Join(dir, c.name)
 			genFixture(t, "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-c:a", c.codec,
@@ -76,7 +80,7 @@ func TestOGGWriteTagsFFmpegVerified(t *testing.T) {
 
 			off, _ := commentHeaderPayload(hd.packets[1])
 			if _, comments, _, _ := parseVorbisCommentList(hd.packets[1][off:]); !strings.Contains(
-				strings.Join(comments, "\n"), "CUSTOMKEY=keepme") {
+				logger.JoinStringsSep(comments, "\n"), "CUSTOMKEY=keepme") {
 				t.Error("unmodelled comment CUSTOMKEY lost")
 			}
 
@@ -164,9 +168,9 @@ func TestOGGWriteReadRoundTrip(t *testing.T) {
 	}
 
 	// Write twice to confirm the rewrite is repeatable and produces a valid file.
-	for i := range 2 {
+	for iteration := range 2 {
 		if err := h.WriteTags(context.Background(), path, want); err != nil {
-			t.Fatalf("WriteTags #%d: %v", i+1, err)
+			t.Fatalf("WriteTags #%d: %v", iteration+1, err)
 		}
 	}
 
@@ -184,7 +188,8 @@ func TestOGGWriteReadRoundTrip(t *testing.T) {
 		{"ISRC", got.ISRC, want.ISRC},
 		{"MBReleaseID", got.MBReleaseID, want.MBReleaseID},
 	}
-	for _, c := range checks {
+	for checkIndex := range checks {
+		c := checks[checkIndex]
 		if c.got != c.want {
 			t.Errorf("%s = %q, want %q", c.name, c.got, c.want)
 		}
@@ -237,8 +242,8 @@ const clickOggFirstPage = "4f6767530002000000000000000011106f5300000000c7e79f6b0
 // bitwiseOggCRC is an independent, table-free reference implementation.
 func bitwiseOggCRC(data []byte) uint32 {
 	var crc uint32
-	for _, b := range data {
-		crc ^= uint32(b) << 24
+	for bIndex := range data {
+		crc ^= uint32(data[bIndex]) << 24
 		for range 8 {
 			if crc&0x80000000 != 0 {
 				crc = crc<<1 ^ 0x04c11db7
@@ -291,8 +296,9 @@ func verifyOggPages(t *testing.T, data []byte) int {
 		nseg := int(data[off+26])
 		size := 27 + nseg
 
-		for _, l := range data[off+27 : off+27+nseg] {
-			size += int(l)
+		lList := data[off+27 : off+27+nseg]
+		for lIndex := range lList {
+			size += int(lList[lIndex])
 		}
 
 		page := append([]byte(nil), data[off:off+size]...)
@@ -343,7 +349,8 @@ func synthOpus(t *testing.T, comments []string, audioPages int) []byte {
 	binary.LittleEndian.PutUint32(n[:], uint32(len(comments)))
 	tagsPkt.Write(n[:])
 
-	for _, c := range comments {
+	for commentIndex := range comments {
+		c := comments[commentIndex]
 		binary.LittleEndian.PutUint32(n[:], uint32(len(c)))
 		tagsPkt.Write(n[:])
 		tagsPkt.WriteString(c)
@@ -360,15 +367,15 @@ func synthOpus(t *testing.T, comments []string, audioPages int) []byte {
 	out.Write(bos)
 
 	hdrPages := buildOggPages([][]byte{tagsPkt.Bytes()}, 0, serial, 1, false)
-	for _, p := range hdrPages {
-		out.Write(p)
+	for pIndex := range hdrPages {
+		out.Write(hdrPages[pIndex])
 	}
 
 	seq := uint32(1 + len(hdrPages))
 
-	for i := range audioPages {
-		p := buildOggPages([][]byte{bytes.Repeat([]byte{byte(i)}, 300)}, 0, serial, seq, i == audioPages-1)[0]
-		binary.LittleEndian.PutUint64(p[6:14], uint64(960*(i+1)))
+	for audioPageIndex := range audioPages {
+		p := buildOggPages([][]byte{bytes.Repeat([]byte{byte(audioPageIndex)}, 300)}, 0, serial, seq, audioPageIndex == audioPages-1)[0]
+		binary.LittleEndian.PutUint64(p[6:14], uint64(960*(audioPageIndex+1)))
 		binary.LittleEndian.PutUint32(p[22:26], 0)
 		binary.LittleEndian.PutUint32(p[22:26], oggCRC(p))
 		out.Write(p)
@@ -404,8 +411,8 @@ func TestBuildOggPagesMultiPage(t *testing.T) {
 	}
 
 	var stream []byte
-	for _, p := range pages {
-		stream = append(stream, p...)
+	for pIndex := range pages {
+		stream = append(stream, pages[pIndex]...)
 	}
 
 	verifyOggPages(t, stream)
@@ -483,9 +490,11 @@ func TestOGGWriteTagsMultiPageCover(t *testing.T) {
 	}
 
 	_, comments, _, _ := parseVorbisCommentList(hd.packets[1][8:])
-	joined := strings.Join(comments, "\n")
+	joined := logger.JoinStringsSep(comments, "\n")
 
-	for _, want := range []string{"ARTISTS=Keep A; Keep B", "CUSTOMKEY=keepme", "TITLE=New"} {
+	wants := []string{"ARTISTS=Keep A; Keep B", "CUSTOMKEY=keepme", "TITLE=New"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(joined, want) {
 			t.Errorf("comment %q missing after write", want)
 		}
@@ -547,13 +556,13 @@ func TestParsePictureBlockMalformed(t *testing.T) {
 		base64.StdEncoding.EncodeToString(make([]byte, 31)),
 	}
 
-	for i, c := range cases {
+	for testCaseIndex, c := range cases {
 		var tags AudioTags
 
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
-					t.Fatalf("case %d panicked: %v", i, r)
+					t.Fatalf("case %d panicked: %v", testCaseIndex, r)
 				}
 			}()
 
@@ -561,17 +570,18 @@ func TestParsePictureBlockMalformed(t *testing.T) {
 		}()
 
 		if tags.CoverData != nil {
-			t.Errorf("case %d: expected no cover, got %d bytes", i, len(tags.CoverData))
+			t.Errorf("case %d: expected no cover, got %d bytes", testCaseIndex, len(tags.CoverData))
 		}
 	}
 
 	// Fuzz-style: random truncations/garbles of a valid block must never panic.
 	valid := h.buildPictureBlock(&AudioTags{CoverData: []byte("img"), CoverMIME: "image/png"})
 	for cut := range len(valid) + 1 {
-		for _, flip := range []byte{0x00, 0xFF} {
+		flipList := []byte{0x00, 0xFF}
+		for flipIndex := range flipList {
 			b := append([]byte(nil), valid[:cut]...)
 			if cut > 6 {
-				b[6] = flip
+				b[6] = flipList[flipIndex]
 			}
 
 			var tags AudioTags

@@ -26,7 +26,8 @@ func TestStringToSlug(t *testing.T) {
 		{"Unicode characters", "café", "cafe"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := StringToSlug(tt.input)
 			if result != tt.expected {
@@ -69,7 +70,8 @@ func TestTimeAfter(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := TimeAfter(tt.time1, tt.time2)
 			if result != tt.expected {
@@ -126,7 +128,8 @@ func TestLastIndexI(t *testing.T) {
 		{"different content", "hello world", "FLAC", -1},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := LastIndexI(tt.a, tt.b)
 			if result != tt.expected {
@@ -170,7 +173,8 @@ func TestCheckContextEnded(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := tt.setupCtx()
 			err := CheckContextEnded(ctx)
@@ -197,7 +201,8 @@ func TestStringToInt(t *testing.T) {
 		{"Comma decimal", "123,45", 123},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := StringToInt(tt.input)
 			if result != tt.expected {
@@ -221,11 +226,41 @@ func TestJoinStrings(t *testing.T) {
 		{"Multiple strings", []string{"hello", "beautiful", "world"}, "hellobeautifulworld"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := JoinStrings(tt.inputs...)
 			if result != tt.expected {
 				t.Errorf("JoinStrings(%v) = %q, expected %q", tt.inputs, result, tt.expected)
+			}
+		})
+	}
+}
+
+func TestJoinStringsSep(t *testing.T) {
+	tests := []struct {
+		name      string
+		input     []string
+		separator string
+		joined    string
+		skipping  string
+	}{
+		{"nil slice", nil, ",", "", ""},
+		{"one element", []string{"a"}, ",", "a", "a"},
+		{"multiple elements", []string{"a", "b"}, "::", "a::b", "a::b"},
+		{"empty elements", []string{"", "a", "", "b", ""}, ",", ",a,,b,", "a,b,"},
+		{"all empty", []string{"", "", ""}, ",", ",,", ""},
+		{"empty separator", []string{"", "a", "b", ""}, "", "ab", "ab"},
+	}
+
+	for testIndex := range tests {
+		tt := tests[testIndex]
+		t.Run(tt.name, func(t *testing.T) {
+			if got := JoinStringsSep(tt.input, tt.separator); got != tt.joined {
+				t.Errorf("JoinStringsSep(%q, %q) = %q, want %q", tt.input, tt.separator, got, tt.joined)
+			}
+			if got := JoinStringsSepSkipEmpty(tt.input, tt.separator); got != tt.skipping {
+				t.Errorf("JoinStringsSepSkipEmpty(%q, %q) = %q, want %q", tt.input, tt.separator, got, tt.skipping)
 			}
 		})
 	}
@@ -242,7 +277,8 @@ func TestIntToString(t *testing.T) {
 		{"Max uint16", 65535, "65535"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := IntToString(tt.input)
 			if result != tt.expected {
@@ -263,7 +299,8 @@ func TestAddBuffer_WriteInt(t *testing.T) {
 		{"Positive number", 12345, "12345"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			initializePools()
 			b := PlAddBuffer.Get()
@@ -287,7 +324,8 @@ func TestAddBuffer_WriteUInt16(t *testing.T) {
 		{"Max uint16", 65535, "65535"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			initializePools()
 			b := PlAddBuffer.Get()
@@ -311,7 +349,8 @@ func TestAddBuffer_WriteUInt(t *testing.T) {
 		{"Large number", 4294967295, "4294967295"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			initializePools()
 			b := PlAddBuffer.Get()
@@ -335,7 +374,8 @@ func TestAddBuffer_WriteStringMap(t *testing.T) {
 		{"Movies map", 0, "test", ""},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			initializePools()
 			b := PlAddBuffer.Get()
@@ -367,7 +407,8 @@ func TestAddBuffer_WriteURL(t *testing.T) {
 		{"Unicode characters", "テスト", "%E3%83%86%E3%82%B9%E3%83%88"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			initializePools()
 			b := PlAddBuffer.Get()
@@ -432,7 +473,8 @@ func TestParseStringTemplate(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			gotErr, gotResult, _ := ParseStringTemplate(tt.message, tt.messageData)
 			if gotErr != tt.wantErr {
@@ -503,7 +545,8 @@ func TestCheckhtmlentities(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := Checkhtmlentities(tt.input)
 			if result != tt.expected {
@@ -527,7 +570,8 @@ func TestAddImdbPrefixP(t *testing.T) {
 		{"Invalid IMDb ID", "abc", "ttabc"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := AddImdbPrefix(tt.input)
 			if result != tt.expected {
@@ -558,7 +602,8 @@ func TestPath(t *testing.T) {
 		{"Mixed slashes", "test\\//path", true, "test/path"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			input := tt.input
 			Path(&input, tt.allowslash)
@@ -591,7 +636,8 @@ func TestTrim(t *testing.T) {
 		{"All cutset chars", "---", []rune{'-'}, "---"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := Trim(tt.input, tt.cutset...)
 			if result != tt.expected {
@@ -618,7 +664,8 @@ func TestTrimLeft(t *testing.T) {
 		{"Multiple different chars", "--_test", []rune{'-', '_'}, "test"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := TrimLeft(tt.input, tt.cutset...)
 			if result != tt.expected {
@@ -651,7 +698,8 @@ func TestTrimRight(t *testing.T) {
 		{"Multiple different chars", "test--_", []rune{'-', '_'}, "test"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := TrimRight(tt.input, tt.cutset...)
 			if result != tt.expected {
@@ -686,7 +734,8 @@ func TestContainsI(t *testing.T) {
 		{"Special chars match", "Hello! World?", "HELLO!", true},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := ContainsI(tt.a, tt.b)
 			if result != tt.expected {
@@ -714,7 +763,8 @@ func TestContainsByteI(t *testing.T) {
 		{"Special chars match", []byte("Hello! World?"), []byte("HELLO!"), true},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := ContainsByteI(tt.a, tt.b)
 			if result != tt.expected {
@@ -741,7 +791,8 @@ func TestContainsInt(t *testing.T) {
 		{"Multiple occurrences", "123123123", 123, true},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := ContainsInt(tt.a, tt.b)
 			if result != tt.expected {
@@ -771,7 +822,8 @@ func TestHasPrefixI(t *testing.T) {
 		{"Longer prefix than string", "hi", "hello", false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := HasPrefixI(tt.s, tt.prefix)
 			if result != tt.expected {
@@ -812,7 +864,8 @@ func TestHasSuffixI(t *testing.T) {
 		{"Special characters case match", "Hello???", "???", true},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := HasSuffixI(tt.s, tt.suffix)
 			if result != tt.expected {
@@ -847,7 +900,8 @@ func TestIndexI(t *testing.T) {
 		{"Multiple possible matches", "hello hello HELLO", "hello", 0},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := IndexI(tt.a, tt.b)
 			if result != tt.expected {
@@ -870,7 +924,8 @@ func TestInt64ToUint(t *testing.T) {
 		{"Large positive value", int64(1) << 40, uint(1) << 40},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := Int64ToUint(tt.input)
 			if result != tt.expected {
@@ -896,7 +951,8 @@ func TestStringToDuration(t *testing.T) {
 		{"Large duration", "9223372036854775807", time.Duration(9223372036854775807)},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := time.Duration(StringToDuration(tt.input))
 			if result != tt.expected {
@@ -922,7 +978,8 @@ func TestStringToInt32(t *testing.T) {
 		{"Overflow value", "2147483648", 0},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := StringToInt32(tt.input)
 			if result != tt.expected {
@@ -948,7 +1005,8 @@ func TestStringToUInt16(t *testing.T) {
 		{"Leading zeros", "00123", 123},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := StringToUInt16(tt.input)
 			if result != tt.expected {
@@ -975,7 +1033,8 @@ func TestStringToInt64(t *testing.T) {
 		{"Valid negative", "-123456789", -123456789},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := StringToInt64(tt.input)
 			if result != tt.expected {
@@ -1036,7 +1095,8 @@ func TestSlicesContainsI(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := SlicesContainsI(tt.slice, tt.value)
 			if result != tt.expected {
@@ -1103,7 +1163,8 @@ func TestSlicesContainsPart2I(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := SlicesContainsPart2I(tt.slice, tt.value)
 			if result != tt.expected {
@@ -1189,7 +1250,8 @@ func TestStringRemoveAllRunesP(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			input := tt.input
 			StringRemoveAllRunesP(&input, tt.runes...)
@@ -1265,7 +1327,8 @@ func TestStringReplaceWith(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := StringReplaceWith(tt.input, tt.r, tt.t)
 			if result != tt.expected {
@@ -1334,7 +1397,8 @@ func TestStringReplaceWithP(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			input := tt.input
 			StringReplaceWithP(&input, tt.r, tt.t)
@@ -1423,15 +1487,16 @@ func TestFieldTagHelpers(t *testing.T) {
 		t.Error("GetFieldCommentByName gave a wrong answer")
 	}
 
-	for _, v := range []any{nil, 42, "text"} {
-		if len(GetFieldDisplayNames(v)) != 0 || len(GetFieldComments(v)) != 0 {
-			t.Errorf("tag helpers returned entries for %T", v)
+	vList := []any{nil, 42, "text"}
+	for vIndex := range vList {
+		if len(GetFieldDisplayNames(vList[vIndex])) != 0 || len(GetFieldComments(vList[vIndex])) != 0 {
+			t.Errorf("tag helpers returned entries for %T", vList[vIndex])
 		}
 	}
 }
 
 func TestTemplateFormatHelpers(t *testing.T) {
-	for _, tt := range []struct {
+	tts := []struct {
 		season string
 		eps    []int
 		want   string
@@ -1440,7 +1505,9 @@ func TestTemplateFormatHelpers(t *testing.T) {
 		{"1", []int{5}, "S01E05"},
 		{"12", []int{1, 2, 3}, "S12E01E02E03"},
 		{"x", []int{1}, "S00E01"},
-	} {
+	}
+	for testCaseIndex := range tts {
+		tt := tts[testCaseIndex]
 		if got := seMulti(tt.season, tt.eps); got != tt.want {
 			t.Errorf("seMulti(%q, %v) = %q, want %q", tt.season, tt.eps, got, tt.want)
 		}

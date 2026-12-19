@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 type torrentStats struct {
@@ -64,7 +65,9 @@ func (p *Provider) DownloadStates(
 	}
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(resp.Torrents))
-	for _, t := range resp.Torrents {
+	items := resp.Torrents
+	for itemIndex := range items {
+		t := items[itemIndex]
 		s := t.Stats.state()
 
 		s.Name = t.Name
@@ -82,5 +85,5 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData boo
 		action = "/delete"
 	}
 
-	return p.MakeRequest(ctx, http.MethodPost, "/torrents/"+id+action, nil, nil, nil)
+	return p.MakeRequest(ctx, http.MethodPost, logger.JoinStrings("/torrents/", id, action), nil, nil, nil)
 }

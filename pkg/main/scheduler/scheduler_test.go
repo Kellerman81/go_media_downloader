@@ -39,7 +39,8 @@ func TestParseInterval(t *testing.T) {
 		{in: "12h1d", err: true},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		got, err := parseInterval(tt.in)
 		if (err != nil) != tt.err {
 			t.Errorf("parseInterval(%q) err = %v, want err %v", tt.in, err, tt.err)
@@ -63,7 +64,8 @@ func TestIntervalToCron(t *testing.T) {
 		24 * time.Hour, 7 * 24 * time.Hour,
 	}
 
-	for _, d := range convertible {
+	for convertibleIndex := range convertible {
+		d := convertible[convertibleIndex]
 		expr, ok := intervalToCron(d, "job_"+d.String())
 		if !ok {
 			t.Errorf("%v: expected a cron expression", d)
@@ -87,10 +89,12 @@ func TestIntervalToCron(t *testing.T) {
 		}
 	}
 
-	for _, d := range []time.Duration{
+	items := []time.Duration{
 		30 * time.Second, 90 * time.Minute, 7 * time.Minute, 36 * time.Hour,
 		5 * time.Hour, 48 * time.Hour, 3 * 24 * time.Hour,
-	} {
+	}
+	for itemIndex := range items {
+		d := items[itemIndex]
 		if expr, ok := intervalToCron(d, "x"); ok {
 			t.Errorf("%v should fall back to an interval timer, got %q", d, expr)
 		}
@@ -153,26 +157,30 @@ func TestRefreshJobsHaveScheduleFields(t *testing.T) {
 	def := &config.SchedulerConfig{}
 	v := reflect.ValueOf(def).Elem()
 
-	for i := range v.NumField() {
-		f := v.Type().Field(i)
+	for numFieldIndex := range v.NumField() {
+		f := v.Type().Field(numFieldIndex)
 		if f.Type.Kind() == reflect.String {
-			v.Field(i).SetString(f.Name)
+			v.Field(numFieldIndex).SetString(f.Name)
 		}
 	}
 
 	cfgp := &config.MediaTypeConfig{CfgScheduler: &config.SchedulerConfig{}}
 	seen := map[string]string{}
 
-	for _, typ := range []uint{
+	typList := []uint{
 		config.MediaTypeMovie, config.MediaTypeSeries, config.MediaTypeBook,
 		config.MediaTypeAudiobook, config.MediaTypeMusic,
-	} {
-		h := mediatype.Get(typ)
+	}
+	for typIndex := range typList {
+		h := mediatype.Get(typList[typIndex])
 		if h == nil {
-			t.Fatalf("no handler for media type %d", typ)
+			t.Fatalf("no handler for media type %d", typList[typIndex])
 		}
 
-		for _, pair := range h.GetSchedulerJobNames() {
+		pairList := h.GetSchedulerJobNames()
+		for pairIndex := range pairList {
+			pair := &pairList[pairIndex]
+
 			job := pair[0]
 			if !strings.HasPrefix(job, "refresh") {
 				continue
@@ -212,8 +220,8 @@ func TestRefreshJobsHaveScheduleFields(t *testing.T) {
 }
 
 // TestPictureGameSchedules: the photo and game jobs are scheduled while
-// picture or game groups exist, the scans every photo_scan_hours /
-// game_scan_hours (12 by default).
+// picture or game groups exist, at the Default scheduler's interval (12h
+// for the scans by default); "off" switches a job off.
 func TestPictureGameSchedules(t *testing.T) {
 	load := func(cfg config.MainConfig) {
 		t.Helper()
@@ -225,7 +233,9 @@ func TestPictureGameSchedules(t *testing.T) {
 		cfg.General.WorkerFiles, cfg.General.WorkerParse, cfg.General.WorkerSearch = 1, 1, 1
 		cfg.Paths = []config.PathsConfig{{Name: "alpha", Path: t.TempDir()}}
 		cfg.Quality = []config.QualityConfig{{Name: "HD"}}
-		cfg.Scheduler = []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}}
+		if len(cfg.Scheduler) == 0 {
+			cfg.Scheduler = []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}}
+		}
 		cfg.Media.Movies = []config.MediaTypeConfig{{
 			Name: "EN", TemplateQuality: "HD", TemplateScheduler: "Default",
 			Data: []config.MediaDataConfig{{TemplatePath: "alpha"}},
@@ -247,7 +257,9 @@ func TestPictureGameSchedules(t *testing.T) {
 
 	intervals := func() map[string]string {
 		out := map[string]string{}
-		for _, s := range collectSchedules() {
+		items := collectSchedules()
+		for itemIndex := range items {
+			s := items[itemIndex]
 			out[s.jobname] = s.interval
 		}
 
@@ -256,17 +268,26 @@ func TestPictureGameSchedules(t *testing.T) {
 
 	load(config.MainConfig{})
 
-	for _, job := range []string{"ScanPhotos", "ScanGames", "GameDownloads", "PrecacheMediaFiles"} {
+	jobs := []string{"ScanPhotos", "ScanGames", "GameDownloads", "PrecacheMediaFiles"}
+	for jobIndex := range jobs {
+		job := jobs[jobIndex]
 		if _, ok := intervals()[job]; ok {
 			t.Errorf("%s scheduled without groups", job)
 		}
 	}
 
 	load(config.MainConfig{
-		General: config.GeneralConfig{PhotoSettings: config.PhotoSettings{PhotoScanHours: 6}},
+		Scheduler: []config.SchedulerConfig{{
+			Name: "Default", IntervalImdb: "3d", IntervalPhotoScan: "6h",
+			IntervalGameDownloads: "off", CronPrecache: "0 3 * * *",
+		}},
 		Media: config.MediaConfig{
 			Pictures: []config.MediaTypeConfig{
-				{Name: "family", Precache: []string{config.PrecachePhotos}, Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}},
+				{
+					Name:     "family",
+					Precache: []string{config.PrecachePhotos},
+					Data:     []config.MediaDataConfig{{TemplatePath: "alpha"}},
+				},
 			},
 			Games: []config.MediaTypeConfig{
 				{Name: "retro", Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}},
@@ -275,13 +296,25 @@ func TestPictureGameSchedules(t *testing.T) {
 	})
 
 	got := intervals()
-	for job, want := range map[string]string{"ScanPhotos": "6h", "ScanGames": "12h", "GameDownloads": "30m", "PrecacheMediaFiles": "30m"} {
+	if _, ok := got["GameDownloads"]; ok {
+		t.Error("GameDownloads scheduled although switched off")
+	}
+
+	for job, want := range map[string]string{"ScanPhotos": "6h", "ScanGames": "12h"} {
 		if got[job] != want {
 			t.Errorf("%s: interval %q, want %q", job, got[job], want)
 		}
 
 		if _, err := parseInterval(got[job]); err != nil {
 			t.Errorf("%s: %v", job, err)
+		}
+	}
+
+	items := collectSchedules()
+	for itemIndex := range items {
+		if items[itemIndex].jobname == "PrecacheMediaFiles" &&
+			(items[itemIndex].interval != "" || items[itemIndex].cron != "0 3 * * *") {
+			t.Errorf("PrecacheMediaFiles: interval %q cron %q, want the cron", items[itemIndex].interval, items[itemIndex].cron)
 		}
 	}
 }

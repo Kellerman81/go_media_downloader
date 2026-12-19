@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // DefaultBaseURL is the API's address.
@@ -116,7 +117,7 @@ func (p *Provider) Search(ctx context.Context, q Query) ([]Subtitle, error) {
 	}
 
 	if len(q.Languages) > 0 {
-		params.Set("languages", strings.ToLower(strings.Join(q.Languages, ",")))
+		params.Set("languages", strings.ToLower(logger.JoinStringsSep(q.Languages, ",")))
 	}
 
 	var r searchResponse
@@ -124,7 +125,7 @@ func (p *Provider) Search(ctx context.Context, q Query) ([]Subtitle, error) {
 	if err := p.MakeRequest(
 		ctx,
 		http.MethodGet,
-		"/subtitles?"+params.Encode(),
+		logger.JoinStrings("/subtitles?", params.Encode()),
 		nil,
 		&r,
 		nil,
@@ -134,9 +135,13 @@ func (p *Provider) Search(ctx context.Context, q Query) ([]Subtitle, error) {
 
 	var out []Subtitle
 
-	for _, d := range r.Data {
+	items := r.Data
+	for itemIndex := range items {
+		d := items[itemIndex]
 		a := d.Attributes
-		for _, f := range a.Files {
+		values := a.Files
+		for valueIndex := range values {
+			f := values[valueIndex]
 			out = append(out, Subtitle{
 				FileID:          f.FileID,
 				FileName:        f.FileName,
@@ -198,7 +203,7 @@ func (p *Provider) Download(ctx context.Context, fileID int) ([]byte, error) {
 
 	headers := map[string]string{"Content-Type": "application/json"}
 	if token != "" {
-		headers["Authorization"] = "Bearer " + token
+		headers["Authorization"] = logger.JoinStrings("Bearer ", token)
 	}
 
 	body, _ := json.Marshal(map[string]int{"file_id": fileID})
@@ -221,7 +226,7 @@ func (p *Provider) Download(ctx context.Context, fileID int) ([]byte, error) {
 	}
 
 	if r.Link == "" {
-		return nil, errors.New("no download link: " + r.Message)
+		return nil, errors.New(logger.JoinStrings("no download link: ", r.Message))
 	}
 
 	var data []byte

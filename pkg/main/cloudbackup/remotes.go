@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // The remotes of rclone's config file, set up from the web interface:
@@ -112,6 +113,7 @@ func (o *Option) DefaultString() string {
 		}
 
 		return "false"
+
 	case float64:
 		return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%f", v), "0"), ".")
 	}
@@ -135,9 +137,9 @@ func (p *Provider) OAuth() bool {
 
 // Option is a setting of the type by name, nil when it has none.
 func (p *Provider) Option(name string) *Option {
-	for i := range p.Options {
-		if p.Options[i].Name == name {
-			return &p.Options[i]
+	for optionIndex := range p.Options {
+		if p.Options[optionIndex].Name == name {
+			return &p.Options[optionIndex]
 		}
 	}
 
@@ -167,6 +169,7 @@ func Providers(ctx context.Context) ([]Provider, error) {
 	}
 
 	var list []Provider
+
 	if err := json.Unmarshal(out, &list); err != nil {
 		return nil, fmt.Errorf("rclone config providers: %w", err)
 	}
@@ -185,9 +188,9 @@ func FindProvider(ctx context.Context, name string) (*Provider, error) {
 		return nil, err
 	}
 
-	for i := range list {
-		if list[i].Name == name {
-			return &list[i], nil
+	for listIndex := range list {
+		if list[listIndex].Name == name {
+			return &list[listIndex], nil
 		}
 	}
 
@@ -231,7 +234,9 @@ func ValidRemoteName(name string) bool {
 }
 
 // errRemoteName is the answer to an unusable name.
-var errRemoteName = errors.New("a remote name has letters, digits, '_', '.' and '-' (up to 64, starting with a letter or digit)")
+var errRemoteName = errors.New(
+	"a remote name has letters, digits, '_', '.' and '-' (up to 64, starting with a letter or digit)",
+)
 
 // CreateRemote writes a remote of a type with its settings (only the
 // type's own; empty ones left out) to the config file; passwords are
@@ -250,13 +255,17 @@ func CreateRemote(ctx context.Context, name, typ string, settings map[string]str
 
 	// Without a token rclone would start its browser login on the server.
 	if p.OAuth() && strings.TrimSpace(settings["token"]) == "" {
-		return fmt.Errorf("%s logs in through a browser: run rclone authorize %q on a computer with a browser and paste the token", typ, typ)
+		return fmt.Errorf(
+			"%s logs in through a browser: run rclone authorize %q on a computer with a browser and paste the token",
+			typ,
+			typ,
+		)
 	}
 
 	keys := make([]string, 0, len(settings))
-	for k, v := range settings {
-		if strings.TrimSpace(v) != "" && p.Option(k) != nil {
-			keys = append(keys, k)
+	for settingKey, v := range settings {
+		if strings.TrimSpace(v) != "" && p.Option(settingKey) != nil {
+			keys = append(keys, settingKey)
 		}
 	}
 
@@ -264,7 +273,8 @@ func CreateRemote(ctx context.Context, name, typ string, settings map[string]str
 
 	// "--" ends rclone's flags: a value starting with "-" stays a value.
 	args := []string{"config", "create", "--non-interactive", "--obscure", "--", name, typ}
-	for _, k := range keys {
+	for keyIndex := range keys {
+		k := keys[keyIndex]
 		args = append(args, k, strings.TrimSpace(settings[k]))
 	}
 
@@ -278,6 +288,7 @@ func CreateRemote(ctx context.Context, name, typ string, settings map[string]str
 	// answered (answerQuestion) until it is done; a missing setting fails.
 	for range 10 {
 		var state rcloneState
+
 		if json.Unmarshal(out, &state) != nil || (state.State == "" && state.Error == "") {
 			return nil
 		}
@@ -365,7 +376,7 @@ func TestRemote(ctx context.Context, name string) error {
 		return errRemoteName
 	}
 
-	_, err := runRclone(ctx, "lsjson", "--max-depth", "1", "--dirs-only", name+":")
+	_, err := runRclone(ctx, "lsjson", "--max-depth", "1", "--dirs-only", logger.JoinStrings(name, ":"))
 
 	return err
 }

@@ -55,7 +55,9 @@ func TestExternalSubs(t *testing.T) {
 
 	// A movie folder: everything counts.
 	dir := t.TempDir()
-	for _, f := range []string{"Movie.mkv", "Movie.en.srt", "Movie.ger.forced.srt", "other.ass", "Movie.nfo", "Subs/Movie/2_English.srt"} {
+	items := []string{"Movie.mkv", "Movie.en.srt", "Movie.ger.forced.srt", "other.ass", "Movie.nfo", "Subs/Movie/2_English.srt"}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		write(filepath.Join(dir, f))
 	}
 
@@ -67,7 +69,8 @@ func TestExternalSubs(t *testing.T) {
 	}
 
 	var subs []sub
-	for _, s := range got {
+	for gotIndex := range got {
+		s := got[gotIndex]
 		rel, _ := filepath.Rel(dir, s.Path)
 		subs = append(subs, sub{rel, s.Label, s.Lang, s.Forced})
 	}
@@ -84,7 +87,9 @@ func TestExternalSubs(t *testing.T) {
 
 	// A season folder: only the episode's own files.
 	dir = t.TempDir()
-	for _, f := range []string{"S01E01.mkv", "S01E02.mkv", "S01E01.de.srt", "S01E02.de.srt", "notes.srt"} {
+	values := []string{"S01E01.mkv", "S01E02.mkv", "S01E01.de.srt", "S01E02.de.srt", "notes.srt"}
+	for valueIndex := range values {
+		f := values[valueIndex]
 		write(filepath.Join(dir, f))
 	}
 
@@ -221,7 +226,7 @@ func TestPlayerTracks(t *testing.T) {
 
 	if err := database.ExecNErr(
 		"insert into movie_files (id, location) values (5, ?)",
-		video,
+		&video,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +259,10 @@ func TestPlayerTracks(t *testing.T) {
 	g.CoverCacheDir = filepath.Join(t.TempDir(), "covers")
 	t.Cleanup(func() { g.CoverCacheDir = oldDir })
 
-	for _, sub := range [][2]string{{"s0", "Inside"}, {"x0", "Grüße"}} {
+	subList := [][2]string{{"s0", "Inside"}, {"x0", "Grüße"}}
+	for subIndex := range subList {
+		sub := &subList[subIndex]
+
 		w := httptestSub(t, sub[0])
 
 		var res struct{ Cues []playCue }
@@ -304,7 +312,9 @@ func TestPlayerTracks(t *testing.T) {
 		t.Errorf("ass file:\n%s", b)
 	}
 
-	for _, q := range []string{"a=2", "burn=0", "burnsub=../x"} {
+	items := []string{"a=2", "burn=0", "burnsub=../x"}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if w := playerRequest(
 			t,
 			HandlePlayerStream,

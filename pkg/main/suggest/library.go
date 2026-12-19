@@ -57,10 +57,10 @@ type Candidate struct {
 // Key identifies a candidate (dismissed ones are kept by it).
 func (c *Candidate) Key() string {
 	if c.TMDB > 0 {
-		return c.Kind + ":t" + strconv.Itoa(c.TMDB)
+		return logger.JoinStrings(c.Kind, ":t", strconv.Itoa(c.TMDB))
 	}
 
-	return c.Kind + ":i" + c.IMDb
+	return logger.JoinStrings(c.Kind, ":i", c.IMDb)
 }
 
 // Run is the result of a run for a kind.
@@ -228,13 +228,13 @@ func findAll(ctx context.Context) error {
 	dismissed := LoadState().Dismissed
 	runs := map[string]*Run{}
 
-	for _, kind := range LibraryKinds {
-		r, err := Find(ctx, kind, dismissed)
+	for l := range LibraryKinds {
+		r, err := Find(ctx, &LibraryKinds[l], dismissed)
 		if err != nil {
 			r.Error = err.Error()
 		}
 
-		runs[kind] = r
+		runs[LibraryKinds[l]] = r
 	}
 
 	stateMu.Lock()
@@ -274,24 +274,28 @@ var libraries = map[string]librarySQL{
 // librarySeeds weighs every title of a kind in the database: 1, more with
 // files and plays; rated ones by their average rating (a poorly rated
 // title counts against its genres and people).
-func librarySeeds(kind string) map[uint]float64 {
-	q := libraries[kind]
+func librarySeeds(kind *string) map[uint]float64 {
+	q := libraries[*kind]
 	seeds := map[uint]float64{}
 
-	for _, r := range database.StructscanT[struct {
+	items := database.StructscanT[struct {
 		DbID  uint `db:"db_id"`
 		Files bool `db:"files"`
-	}](false, 0, q.seeds) {
+	}](false, 0, q.seeds)
+	for itemIndex := range items {
+		r := items[itemIndex]
 		seeds[r.DbID] = 1
 		if r.Files {
 			seeds[r.DbID] += 0.5
 		}
 	}
 
-	for _, r := range database.StructscanT[struct {
+	values := database.StructscanT[struct {
 		DbID  uint `db:"db_id"`
 		Plays int  `db:"plays"`
-	}](false, 0, q.plays) {
+	}](false, 0, q.plays)
+	for valueIndex := range values {
+		r := values[valueIndex]
 		if _, ok := seeds[r.DbID]; ok {
 			seeds[r.DbID] += 0.3 * math.Log1p(float64(r.Plays))
 		}
@@ -314,7 +318,7 @@ type exclusions struct {
 	keys map[string]bool
 }
 
-func loadExclusions(kind string, dismissed []string) *exclusions {
+func loadExclusions(kind *string, dismissed []string) *exclusions {
 	ex := &exclusions{
 		tmdb: map[int]bool{},
 		imdb: map[string]bool{},
@@ -322,18 +326,22 @@ func loadExclusions(kind string, dismissed []string) *exclusions {
 		keys: map[string]bool{},
 	}
 
-	for _, r := range database.StructscanT[struct {
+	items := database.StructscanT[struct {
 		TMDB int    `db:"tmdb"`
 		IMDb string `db:"imdb"`
 		TVDB int    `db:"tvdb"`
-	}](false, 0, libraries[kind].exclude) {
+	}](false, 0, libraries[*kind].exclude)
+	for itemIndex := range items {
+		r := items[itemIndex]
 		ex.tmdb[r.TMDB] = r.TMDB > 0
 		ex.imdb[r.IMDb] = r.IMDb != ""
 		ex.tvdb[r.TVDB] = r.TVDB > 0
 	}
 
 	// Titles deleted with "don't add again".
-	for _, id := range database.GetrowsN[string](false, 0, "SELECT ext_id FROM import_exclusions WHERE kind = ? AND ext_id != ''", kind) {
+	ids := database.GetrowsN[string](false, 0, "SELECT ext_id FROM import_exclusions WHERE kind = ? AND ext_id != ''", kind)
+	for idIndex := range ids {
+		id := ids[idIndex]
 		if n, err := strconv.Atoi(id); err == nil {
 			ex.tvdb[n] = true
 		} else {
@@ -341,7 +349,8 @@ func loadExclusions(kind string, dismissed []string) *exclusions {
 		}
 	}
 
-	for _, k := range dismissed {
+	for dismissedIndex := range dismissed {
+		k := dismissed[dismissedIndex]
 		ex.keys[k] = true
 	}
 
@@ -350,12 +359,12 @@ func loadExclusions(kind string, dismissed []string) *exclusions {
 
 func (ex *exclusions) has(c *Candidate) bool {
 	return ex.tmdb[c.TMDB] || ex.imdb[c.IMDb] || ex.tvdb[c.TVDB] || ex.keys[c.Key()] ||
-		(c.TMDB > 0 && ex.keys[c.Kind+":i"+c.IMDb])
+		(c.TMDB > 0 && ex.keys[logger.JoinStrings(c.Kind, ":i", c.IMDb)])
 }
 
 // Find looks for titles of a kind to add (dismissed: Candidate keys to
 // leave out).
-func Find(ctx context.Context, kind string, dismissed []string) (*Run, error) {
+func Find(ctx context.Context, kind *string, dismissed []string) (*Run, error) {
 	run := &Run{Updated: time.Now()}
 
 	tmdb := providers.GetTMDB()
@@ -417,12 +426,14 @@ func Find(ctx context.Context, kind string, dismissed []string) (*Run, error) {
 
 	run.TopGenres = p.TopGenres(6)
 
-	for _, id := range p.TopPeople(6) {
-		run.TopPeople = append(run.TopPeople, p.names["p"+strconv.Itoa(id)])
+	idList := p.TopPeople(6)
+	for idIndex := range idList {
+		run.TopPeople = append(run.TopPeople, p.names[logger.JoinStrings("p", strconv.Itoa(idList[idIndex]))])
 	}
 
-	for _, id := range p.TopCompanies(6) {
-		run.TopCompanies = append(run.TopCompanies, p.names["c"+strconv.Itoa(id)])
+	idList2 := p.TopCompanies(6)
+	for idIndex2 := range idList2 {
+		run.TopCompanies = append(run.TopCompanies, p.names[logger.JoinStrings("c", strconv.Itoa(idList2[idIndex2]))])
 	}
 
 	list := make([]*Candidate, 0, len(cands))
@@ -443,7 +454,8 @@ func Find(ctx context.Context, kind string, dismissed []string) (*Run, error) {
 	// recommended and discovered ones, poster and TMDB id of IMDb ones, the
 	// ids that show whether the title is in the database after all.
 	if tmdb != nil {
-		for _, c := range list {
+		for listIndex := range list {
+			c := list[listIndex]
 			if ctx.Err() != nil {
 				break
 			}
@@ -484,17 +496,17 @@ func final(list []*Candidate) []Candidate {
 		out = append(out, *c)
 	}
 
-	for i, c := range list {
+	for listIndex, c := range list {
 		if src := sourceOf(c); quota[src] > 0 && len(out) < Count {
 			quota[src]--
 
-			take(i)
+			take(listIndex)
 		}
 	}
 
-	for i := range list {
-		if !taken[i] && len(out) < Count {
-			take(i)
+	for listIndex2 := range list {
+		if !taken[listIndex2] && len(out) < Count {
+			take(listIndex2)
 		}
 	}
 
@@ -522,7 +534,8 @@ func pick(list []*Candidate) []*Candidate {
 	quota := map[string]int{"related": Count, "imdb": Count, "discover": Count}
 	out := make([]*Candidate, 0, Count*3)
 
-	for _, c := range list {
+	for listIndex := range list {
+		c := list[listIndex]
 		if src := sourceOf(c); quota[src] > 0 {
 			quota[src]--
 
@@ -549,14 +562,16 @@ func score(p *Profile, c *Candidate) {
 	}
 
 	reasons := slices.Clone(c.why)
-	for _, r := range res.Reasons {
+	items := res.Reasons
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if !slices.Contains(reasons, r) {
 			reasons = append(reasons, r)
 		}
 	}
 
 	if len(c.recNames) > 0 {
-		reasons = append(reasons, "like "+strings.Join(c.recNames[:min(2, len(c.recNames))], ", "))
+		reasons = append(reasons, logger.JoinStrings("like ", logger.JoinStringsSep(c.recNames[:min(2, len(c.recNames))], ", ")))
 	}
 
 	c.Reasons = reasons[:min(len(reasons), 5)]
@@ -565,7 +580,7 @@ func score(p *Profile, c *Candidate) {
 // relatedCandidates are the recommended and similar titles of the
 // database's titles that aren't in it, weighed by the titles recommending
 // them.
-func relatedCandidates(kind string, seeds map[uint]float64, add func(*Candidate, string, string)) {
+func relatedCandidates(kind *string, seeds map[uint]float64, add func(*Candidate, string, string)) {
 	type rel struct {
 		DbID   uint    `db:"db_id"`
 		TMDB   int     `db:"tmdb_id"`
@@ -578,12 +593,14 @@ func relatedCandidates(kind string, seeds map[uint]float64, add func(*Candidate,
 	byTMDB := map[int]*Candidate{}
 	recs := map[int][]uint{}
 
-	for _, r := range database.StructscanT[rel](false, 0,
-		"SELECT db_id, tmdb_id, title, year, rating, poster FROM media_related WHERE kind = ?", kind) {
+	items := database.StructscanT[rel](false, 0,
+		"SELECT db_id, tmdb_id, title, year, rating, poster FROM media_related WHERE kind = ?", kind)
+	for itemIndex := range items {
+		r := items[itemIndex]
 		c := byTMDB[r.TMDB]
 		if c == nil {
 			c = &Candidate{
-				Kind:   kind,
+				Kind:   *kind,
 				TMDB:   r.TMDB,
 				Title:  r.Title,
 				Year:   r.Year,
@@ -611,12 +628,15 @@ func relatedCandidates(kind string, seeds map[uint]float64, add func(*Candidate,
 	})
 
 	// Most of them are recommended by one title only.
-	for _, c := range list[:min(len(list), 300)] {
+	values := list[:min(len(list), 300)]
+	for valueIndex := range values {
+		c := values[valueIndex]
 		ids := recs[c.TMDB]
 		slices.SortFunc(ids, func(a, b uint) int { return cmp.Compare(seeds[b], seeds[a]) })
 
-		for _, id := range ids[:min(len(ids), 2)] {
-			if t := titleOf(kind, id); t != "" {
+		top := ids[:min(len(ids), 2)]
+		for idIndex := range top {
+			if t := titleOf(kind, &top[idIndex]); t != "" {
 				c.recNames = append(c.recNames, t)
 			}
 		}
@@ -625,16 +645,16 @@ func relatedCandidates(kind string, seeds map[uint]float64, add func(*Candidate,
 	}
 }
 
-func titleOf(kind string, dbID uint) string {
-	if kind == "series" {
+func titleOf(kind *string, dbID *uint) string {
+	if *kind == "series" {
 		return database.Getdatarow[string](
 			false,
 			"SELECT seriename FROM dbseries WHERE id = ?",
-			&dbID,
+			dbID,
 		)
 	}
 
-	return database.Getdatarow[string](false, "SELECT title FROM dbmovies WHERE id = ?", &dbID)
+	return database.Getdatarow[string](false, "SELECT title FROM dbmovies WHERE id = ?", dbID)
 }
 
 // imdbTypes are the IMDb title types of a kind.
@@ -649,17 +669,19 @@ const imdbMinVotes = 300
 // imdbCandidates offers the IMDb titles of the kind (with imdbMinVotes)
 // scored best by the profile; all of them set how common each genre is
 // (Profile.SetBase).
-func imdbCandidates(kind string, p *Profile, add func(*Candidate, string, string)) {
+func imdbCandidates(kind *string, p *Profile, add func(*Candidate, string, string)) {
 	if database.Getdb(true) == nil {
 		return
 	}
 
 	votes := map[string][2]float64{}
-	for _, r := range database.StructscanT[struct {
+	items := database.StructscanT[struct {
 		TConst string  `db:"tconst"`
 		Votes  int     `db:"num_votes"`
 		Rating float64 `db:"average_rating"`
-	}](true, 0, "SELECT tconst, num_votes, average_rating FROM imdb_ratings WHERE num_votes >= ?", imdbMinVotes) {
+	}](true, 0, "SELECT tconst, num_votes, average_rating FROM imdb_ratings WHERE num_votes >= ?", imdbMinVotes)
+	for itemIndex := range items {
+		r := items[itemIndex]
 		votes[r.TConst] = [2]float64{float64(r.Votes), r.Rating}
 	}
 
@@ -680,10 +702,16 @@ func imdbCandidates(kind string, p *Profile, add func(*Candidate, string, string
 		cands []*Candidate
 	)
 
-	for _, t := range database.StructscanT[title](true, 0,
-		"SELECT tconst, title_type, primary_title, COALESCE(start_year, 0) AS start_year, COALESCE(genres, '') AS genres FROM imdb_titles "+
-			"WHERE title_type IN ("+imdbTypes[kind]+") AND COALESCE(is_adult, 0) = 0 AND start_year >= 1930 "+
-			"AND tconst IN (SELECT tconst FROM imdb_ratings WHERE num_votes >= ?)", imdbMinVotes) {
+	values := database.StructscanT[title](true, 0,
+		logger.JoinStrings(
+			"SELECT tconst, title_type, primary_title, COALESCE(start_year, 0) AS start_year, COALESCE(genres, '') AS genres FROM imdb_titles ",
+			"WHERE title_type IN (",
+			imdbTypes[*kind],
+			") AND COALESCE(is_adult, 0) = 0 AND start_year >= 1930 ",
+			"AND tconst IN (SELECT tconst FROM imdb_ratings WHERE num_votes >= ?)",
+		), imdbMinVotes)
+	for valueIndex := range values {
+		t := values[valueIndex]
 		v, ok := votes[t.TConst]
 		if !ok {
 			continue
@@ -697,7 +725,7 @@ func imdbCandidates(kind string, p *Profile, add func(*Candidate, string, string
 		pool = append(pool, f)
 
 		c := &Candidate{
-			Kind:   kind,
+			Kind:   *kind,
 			IMDb:   t.TConst,
 			Title:  t.Title,
 			Year:   t.Year,
@@ -711,7 +739,8 @@ func imdbCandidates(kind string, p *Profile, add func(*Candidate, string, string
 
 	p.SetBase(pool)
 
-	for _, c := range cands {
+	for candIndex := range cands {
+		c := cands[candIndex]
 		// The votes only decide between equals.
 		c.Score = p.Score(&c.feats).Score + 0.05*math.Log10(c.related)
 		c.related = 0
@@ -721,7 +750,9 @@ func imdbCandidates(kind string, p *Profile, add func(*Candidate, string, string
 		return cmp.Or(cmp.Compare(b.Score, a.Score), strings.Compare(a.IMDb, b.IMDb))
 	})
 
-	for _, c := range cands[:min(len(cands), 200)] {
+	entries := cands[:min(len(cands), 200)]
+	for entryIndex := range entries {
+		c := entries[entryIndex]
 		c.Score = 0
 		add(c, "imdb", "")
 	}
@@ -731,20 +762,22 @@ func imdbCandidates(kind string, p *Profile, add func(*Candidate, string, string
 // top companies and (movies) cast, and their upcoming ones.
 func discoverCandidates(
 	ctx context.Context,
-	kind string,
+	kind *string,
 	tmdb discoverer,
 	p *Profile,
 	add func(*Candidate, string, string),
 ) {
 	today := time.Now().Format("2006-01-02")
-	dateField := map[string]string{"movie": "primary_release_date", "series": "first_air_date"}[kind]
+	dateField := map[string]string{"movie": "primary_release_date", "series": "first_air_date"}[*kind]
 
 	ask := func(params, source, reason string) {
 		if ctx.Err() != nil {
 			return
 		}
 
-		for _, c := range discover(ctx, tmdb, kind, params) {
+		items := discover(ctx, tmdb, kind, params)
+		for itemIndex := range items {
+			c := items[itemIndex]
 			src := source
 			if c.Upcoming {
 				src = "upcoming"
@@ -755,42 +788,42 @@ func discoverCandidates(
 	}
 
 	companies := p.TopCompanies(5)
-	for _, id := range companies {
+	for idIndex := range companies {
 		ask(
-			"with_companies="+strconv.Itoa(id)+"&sort_by=popularity.desc",
+			logger.JoinStrings("with_companies=", strconv.Itoa(companies[idIndex]), "&sort_by=popularity.desc"),
 			"company",
-			p.names["c"+strconv.Itoa(id)],
+			p.names[logger.JoinStrings("c", strconv.Itoa(companies[idIndex]))],
 		)
 	}
 
 	people := p.TopPeople(5)
-	if kind == "movie" {
-		for _, id := range people {
+	if *kind == "movie" {
+		for idIndex2 := range people {
 			ask(
-				"with_cast="+strconv.Itoa(id)+"&sort_by=popularity.desc",
+				logger.JoinStrings("with_cast=", strconv.Itoa(people[idIndex2]), "&sort_by=popularity.desc"),
 				"cast",
-				p.names["p"+strconv.Itoa(id)],
+				p.names[logger.JoinStrings("p", strconv.Itoa(people[idIndex2]))],
 			)
 		}
 	}
 
 	if len(companies) > 0 {
 		ask(
-			"with_companies="+joinInts(
+			logger.JoinStrings("with_companies=", joinInts(
 				companies,
 				"|",
-			)+"&"+dateField+".gte="+today+"&sort_by=popularity.desc",
+			), "&", dateField, ".gte=", today, "&sort_by=popularity.desc"),
 			"upcoming",
 			"",
 		)
 	}
 
-	if kind == "movie" && len(people) > 0 {
+	if *kind == "movie" && len(people) > 0 {
 		ask(
-			"with_cast="+joinInts(
+			logger.JoinStrings("with_cast=", joinInts(
 				people,
 				"|",
-			)+"&"+dateField+".gte="+today+"&sort_by=popularity.desc",
+			), "&", dateField, ".gte=", today, "&sort_by=popularity.desc"),
 			"upcoming",
 			"",
 		)
@@ -799,11 +832,11 @@ func discoverCandidates(
 
 func joinInts(ids []int, sep string) string {
 	s := make([]string, len(ids))
-	for i, id := range ids {
-		s[i] = strconv.Itoa(id)
+	for idIndex := range ids {
+		s[idIndex] = strconv.Itoa(ids[idIndex])
 	}
 
-	return strings.Join(s, sep)
+	return logger.JoinStringsSep(s, sep)
 }
 
 // discoverer is the part of the TMDB provider a run uses.
@@ -826,20 +859,22 @@ type discoverer interface {
 }
 
 // discover is one page of TMDB Discover as candidates.
-func discover(ctx context.Context, tmdb discoverer, kind, params string) []*Candidate {
+func discover(ctx context.Context, tmdb discoverer, kind *string, params string) []*Candidate {
 	now := time.Now()
 
 	var out []*Candidate
 
-	if kind == "movie" {
+	if *kind == "movie" {
 		r, err := tmdb.DiscoverMovies(ctx, params, 1)
 		if err != nil || r == nil {
 			return nil
 		}
 
-		for _, m := range r.Results {
+		items := r.Results
+		for itemIndex := range items {
+			m := items[itemIndex]
 			c := &Candidate{
-				Kind:   kind,
+				Kind:   *kind,
 				TMDB:   m.ID,
 				Title:  m.Title,
 				Year:   yearOf(m.ReleaseDate),
@@ -860,9 +895,11 @@ func discover(ctx context.Context, tmdb discoverer, kind, params string) []*Cand
 		return nil
 	}
 
-	for _, s := range r.Results {
+	values := r.Results
+	for valueIndex := range values {
+		s := values[valueIndex]
 		c := &Candidate{
-			Kind:   kind,
+			Kind:   *kind,
 			TMDB:   s.ID,
 			Title:  s.Name,
 			Year:   yearOf(s.FirstAirDate),
@@ -948,18 +985,22 @@ func enrich(ctx context.Context, tmdb discoverer, c *Candidate) {
 	if !slices.Contains(c.Sources, "imdb") {
 		c.feats.Genres = nil
 
-		for _, g := range genres {
+		for genreIndex := range genres {
+			g := genres[genreIndex]
 			c.feats.Genres = append(c.feats.Genres, imdbGenre(g.Name))
 		}
 	}
 
 	if credits != nil {
-		for _, m := range credits.Cast[:min(len(credits.Cast), CastPositions)] {
+		items := credits.Cast[:min(len(credits.Cast), CastPositions)]
+		for itemIndex := range items {
+			m := items[itemIndex]
 			c.feats.People = append(c.feats.People, m.ID)
 		}
 	}
 
-	for _, co := range companies {
+	for companyIndex := range companies {
+		co := companies[companyIndex]
 		c.feats.Companies = append(c.feats.Companies, co.ID)
 	}
 }
@@ -988,35 +1029,39 @@ func imdbGenre(g string) string {
 const backfillLimit = 1000
 
 // backfillCompanies loads the TMDB companies of titles without any.
-func backfillCompanies(ctx context.Context, kind string, tmdb discoverer) int {
+func backfillCompanies(ctx context.Context, kind *string, tmdb discoverer) int {
 	type row struct {
 		ID  uint `db:"id"`
 		Ext int  `db:"ext"`
 	}
 
 	q := "SELECT id, moviedb_id AS ext FROM dbmovies d WHERE moviedb_id > 0"
-	if kind == "series" {
+	if *kind == "series" {
 		q = "SELECT id, thetvdb_id AS ext FROM dbseries d WHERE thetvdb_id > 0"
 	}
 
 	rows := database.StructscanT[row](
 		false,
 		backfillLimit,
-		q+" AND NOT EXISTS (SELECT 1 FROM media_companies mc WHERE mc.kind = ? AND mc.db_id = d.id) ORDER BY RANDOM() LIMIT ?",
+		logger.JoinStrings(
+			q,
+			" AND NOT EXISTS (SELECT 1 FROM media_companies mc WHERE mc.kind = ? AND mc.db_id = d.id) ORDER BY RANDOM() LIMIT ?",
+		),
 		kind,
 		backfillLimit,
 	)
 
 	n := 0
 
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		if ctx.Err() != nil {
 			break
 		}
 
 		var companies []database.MediaCompany
 
-		if kind == "movie" {
+		if *kind == "movie" {
 			d, err := tmdb.GetMovieByID(ctx, r.Ext)
 			if err != nil || d == nil {
 				continue
@@ -1032,7 +1077,7 @@ func backfillCompanies(ctx context.Context, kind string, tmdb discoverer) int {
 			companies = metadata.CompaniesFrom(d.ProductionCompanies, d.Networks)
 		}
 
-		if err := database.SaveMediaCompanies(kind, r.ID, companies); err == nil {
+		if err := database.SaveMediaCompanies(kind, &r.ID, companies); err == nil {
 			n++
 		}
 	}

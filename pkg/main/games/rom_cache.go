@@ -57,7 +57,7 @@ func PackKey(location string, size, mtime int64, as, launchConf string) string {
 // there yet (once at a time per package).
 func CachedPack(key string, build func(io.Writer) error) (string, error) {
 	dir := packDir()
-	path := filepath.Join(dir, key+".zip")
+	path := filepath.Join(dir, logger.JoinStrings(key, ".zip"))
 
 	v, _ := packLocks.LoadOrStore(path, &sync.Mutex{})
 	mu := v.(*sync.Mutex)
@@ -77,7 +77,7 @@ func CachedPack(key string, build func(io.Writer) error) (string, error) {
 		return "", err
 	}
 
-	tmp, err := os.CreateTemp(dir, key+"-*.tmp")
+	tmp, err := os.CreateTemp(dir, logger.JoinStrings(key, "-*.tmp"))
 	if err != nil {
 		return "", err
 	}
@@ -114,7 +114,8 @@ func prunePacks(dir string) {
 		return
 	}
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		info, err := e.Info()
 		if err != nil || e.IsDir() {
 			continue

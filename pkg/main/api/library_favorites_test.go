@@ -18,7 +18,7 @@ func TestLibraryFavorite(t *testing.T) {
 	admin := &Session{UserID: DefaultUsername, Role: database.RoleAdmin}
 	anna := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_EN"}}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		s    *Session
 		form url.Values
 		code int
@@ -27,7 +27,9 @@ func TestLibraryFavorite(t *testing.T) {
 		{admin, url.Values{"kind": {"episode"}, "entry": {"1"}, "item": {"6"}, "on": {"1"}}, http.StatusOK},
 		{admin, url.Values{"kind": {"nothing"}, "entry": {"1"}, "on": {"1"}}, http.StatusBadRequest},
 		{anna, url.Values{"kind": {"series"}, "entry": {"1"}, "on": {"1"}}, http.StatusNotFound},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if w := callAs(tc.s, HandleLibraryFavorite, tc.form); w.Code != tc.code {
 			t.Errorf("%s %v: %d, want %d", tc.s.UserID, tc.form, w.Code, tc.code)
 		}
@@ -39,13 +41,13 @@ func TestLibraryFavorite(t *testing.T) {
 	}
 
 	if lists := database.GetPlaylists(
-		"admin",
+		new("admin"),
 	); len(lists) != 1 || lists[0].Name != favoritesName ||
 		lists[0].Items != 2 {
 		t.Fatalf("playlists: %+v", lists)
 	}
 
-	if len(database.GetPlaylists("anna")) != 0 {
+	if len(database.GetPlaylists(new("anna"))) != 0 {
 		t.Fatal("anna got a favorites playlist for nothing")
 	}
 

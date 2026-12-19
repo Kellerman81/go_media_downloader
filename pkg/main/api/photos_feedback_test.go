@@ -23,7 +23,7 @@ func TestPhotoFeedbackPage(t *testing.T) {
 		}}},
 	})
 
-	for _, q := range []string{
+	items := []string{
 		`insert into pictures (id, media_group, location, folder, file_size, file_mtime, taken_at) values
 		(1, 'Bilder', '/data/Bilder/Urlaub/liked.jpg', 'Urlaub', 1, 1, '2025-07-10 09:00:00'),
 		(2, 'Bilder', '/data/Bilder/Urlaub/disliked.jpg', 'Urlaub', 1, 1, '2025-07-11 09:00:00'),
@@ -34,7 +34,9 @@ func TestPhotoFeedbackPage(t *testing.T) {
 		`insert into picture_notes (media_group, kind, ref, username, text) values
 		('Bilder', 'picture', '1', 'anna', 'Am See'), ('Bilder', 'day', '2025-07-11', 'bob', 'Regentag'),
 		('Bilder', 'folder', 'Urlaub', 'anna', 'Sommer 2025')`,
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +44,11 @@ func TestPhotoFeedbackPage(t *testing.T) {
 
 	get := func(acc *userAccess, query string) *httptest.ResponseRecorder {
 		r := gin.New()
-		r.GET("/photos/feedback", func(c *gin.Context) { setClientSession(c, acc) }, PhotoFeedbackPage)
+		r.GET(
+			"/photos/feedback",
+			func(c *gin.Context) { setClientSession(c, acc) },
+			PhotoFeedbackPage,
+		)
 
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/photos/feedback?"+query, nil))
@@ -56,52 +62,82 @@ func TestPhotoFeedbackPage(t *testing.T) {
 	}
 
 	// Comments: searched by name and text, escaped.
-	if body := get(adminAccess, "q="+url.QueryEscape("light")).Body.String(); !strings.Contains(body, "Wonderful &lt;b&gt;light&lt;/b&gt;") || strings.Contains(body, ">again<") {
+	if body := get(
+		adminAccess,
+		"q="+url.QueryEscape("light"),
+	).Body.String(); !strings.Contains(body, "Wonderful &lt;b&gt;light&lt;/b&gt;") ||
+		strings.Contains(body, ">again<") {
 		t.Error("comments: search for light")
 	}
 
-	if body := get(adminAccess, "q=nothing").Body.String(); strings.Contains(body, "Wonderful") || !strings.Contains(body, "No comments found.") {
+	if body := get(
+		adminAccess,
+		"q=nothing",
+	).Body.String(); strings.Contains(body, "Wonderful") ||
+		!strings.Contains(body, "No comments found.") {
 		t.Error("comments: search without hits")
 	}
 
 	// Notes: every kind, newest first, searched by text and author.
 	body := get(adminAccess, "tab=notes").Body.String()
-	if !strings.Contains(body, "Am See") || !strings.Contains(body, `/photos/diary?group=Bilder`) || !strings.Contains(body, "2025-07-11") ||
-		!strings.Contains(body, "fa-folder") || strings.Index(body, "Sommer 2025") > strings.Index(body, "Am See") ||
+	if !strings.Contains(body, "Am See") || !strings.Contains(body, `/photos/diary?group=Bilder`) ||
+		!strings.Contains(body, "2025-07-11") ||
+		!strings.Contains(body, "fa-folder") ||
+		strings.Index(body, "Sommer 2025") > strings.Index(body, "Am See") ||
 		!strings.Contains(body, `/photos/thumb/1"`) {
 		t.Error("notes: kinds or order")
 	}
 
-	if body := get(adminAccess, "tab=notes&q=bob").Body.String(); !strings.Contains(body, "Regentag") || strings.Contains(body, "Am See") {
+	if body := get(
+		adminAccess,
+		"tab=notes&q=bob",
+	).Body.String(); !strings.Contains(body, "Regentag") ||
+		strings.Contains(body, "Am See") {
 		t.Error("notes: search by author")
 	}
 
 	// An admin deletes a note whose folder has no pictures any more.
-	database.ExecN("insert into picture_notes (id, media_group, kind, ref, username, text) values (99, 'Bilder', 'folder', 'Gone', 'anna', 'old')")
+	database.ExecN(
+		"insert into picture_notes (id, media_group, kind, ref, username, text) values (99, 'Bilder', 'folder', 'Gone', 'anna', 'old')",
+	)
 
 	pr := gin.New()
-	pr.POST("/photos/note", func(c *gin.Context) { setClientSession(c, adminAccess) }, HandlePhotoNote)
+	pr.POST(
+		"/photos/note",
+		func(c *gin.Context) { setClientSession(c, adminAccess) },
+		HandlePhotoNote,
+	)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/photos/note", strings.NewReader("id=99&delete=1"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	pr.ServeHTTP(w, req)
 
-	if w.Code != http.StatusOK || database.Getdatarow[int](false, "select count() from picture_notes where id = 99") != 0 {
+	if w.Code != http.StatusOK ||
+		database.Getdatarow[int](false, "select count() from picture_notes where id = 99") != 0 {
 		t.Errorf("orphaned note not deleted: %d %s", w.Code, w.Body.String())
 	}
 
 	// Votes: most liked and most disliked.
-	if top := database.TopVotedPictures(false, 10); len(top) != 2 || top[0].PictureID != 1 || top[0].Likes != 3 || top[1].PictureID != 3 {
+	if top := database.TopVotedPictures(
+		false,
+		new(10),
+	); len(top) != 2 || top[0].PictureID != 1 || top[0].Likes != 3 ||
+		top[1].PictureID != 3 {
 		t.Errorf("most liked: %+v", top)
 	}
 
-	if top := database.TopVotedPictures(true, 10); len(top) != 2 || top[0].PictureID != 2 || top[0].Dislikes != 2 || top[1].PictureID != 3 {
+	if top := database.TopVotedPictures(
+		true,
+		new(10),
+	); len(top) != 2 || top[0].PictureID != 2 || top[0].Dislikes != 2 ||
+		top[1].PictureID != 3 {
 		t.Errorf("most disliked: %+v", top)
 	}
 
 	body = get(adminAccess, "tab=votes").Body.String()
-	if !strings.Contains(body, "Most liked") || !strings.Contains(body, "liked.jpg") || !strings.Contains(body, "disliked.jpg") ||
+	if !strings.Contains(body, "Most liked") || !strings.Contains(body, "liked.jpg") ||
+		!strings.Contains(body, "disliked.jpg") ||
 		!strings.Contains(body, `phHide(&#39;1&#39;,true)`) {
 		t.Error("votes tab")
 	}

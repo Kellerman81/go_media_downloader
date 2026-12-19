@@ -70,7 +70,9 @@ func Run(ctx context.Context) error {
 
 	var errs []error
 
-	for _, t := range config.GetSettingsBackupAll() {
+	items := config.GetSettingsBackupAll()
+	for itemIndex := range items {
+		t := items[itemIndex]
 		if !t.Enabled || ctx.Err() != nil {
 			continue
 		}
@@ -78,8 +80,14 @@ func Run(ctx context.Context) error {
 		r := runTarget(ctx, &t)
 		results.Store(t.Name, r)
 
-		logger.Logtype("info", 0).Str("target", t.Name).Int("queued", r.Queued).Int("uploaded", r.Uploaded).
-			Int("removed", r.Removed).Int("failed", r.Failed).Str("error", r.Err).Msg("Backup")
+		logger.Logtype("info", 0).
+			Str("target", t.Name).
+			Int("queued", r.Queued).
+			Int("uploaded", r.Uploaded).
+			Int("removed", r.Removed).
+			Int("failed", r.Failed).
+			Str("error", r.Err).
+			Msg("Backup")
 
 		if r.Err != "" {
 			errs = append(errs, fmt.Errorf("%s: %s", t.Name, r.Err))
@@ -100,7 +108,9 @@ type groupOf struct {
 func groupsOf(t *config.BackupTargetConfig) []groupOf {
 	var out []groupOf
 
-	for _, name := range t.MediaGroups {
+	names := t.MediaGroups
+	for nameIndex := range names {
+		name := names[nameIndex]
 		cfgp := config.GetSettingsMedia(name)
 		if cfgp == nil {
 			continue
@@ -113,8 +123,8 @@ func groupsOf(t *config.BackupTargetConfig) []groupOf {
 
 		g := groupOf{name: cfgp.NamePrefix, ft: ft, cfgp: cfgp}
 
-		for i := range cfgp.Data {
-			if p := cfgp.Data[i].CfgPath; p != nil && p.Path != "" {
+		for dataIndex := range cfgp.Data {
+			if p := cfgp.Data[dataIndex].CfgPath; p != nil && p.Path != "" {
 				g.roots = append(g.roots, filepath.Clean(p.Path))
 			}
 		}
@@ -134,7 +144,7 @@ func runTarget(ctx context.Context, t *config.BackupTargetConfig) Result {
 		return r
 	}
 
-	since := database.BackupTargetSince(t.Name)
+	since := database.BackupTargetSince(&t.Name)
 	if t.BackupExisting {
 		since = ""
 	}
@@ -142,20 +152,34 @@ func runTarget(ctx context.Context, t *config.BackupTargetConfig) Result {
 	groups := groupsOf(t)
 	until := time.Now().AddDate(0, 0, -t.CopyAfterDays)
 
-	for _, g := range groups {
-		for _, root := range g.roots {
+	for groupIndex2 := range groups {
+		g := groups[groupIndex2]
+		items := g.roots
+		for itemIndex := range items {
+			root := items[itemIndex]
 			if r.Queued < queuePerRun {
-				r.Queued += database.QueueBackupFiles(t.Name, g.name, g.ft.table, root, since, until, queuePerRun-r.Queued)
+				r.Queued += database.QueueBackupFiles(
+					t.Name,
+					g.name,
+					g.ft.table,
+					root,
+					since,
+					until,
+					queuePerRun-r.Queued,
+				)
 			}
 		}
 	}
 
 	byName := map[string]groupOf{}
-	for _, g := range groups {
+	for groupIndex := range groups {
+		g := groups[groupIndex]
 		byName[strings.ToLower(g.name)] = g
 	}
 
-	for _, f := range database.PendingBackupFiles(t.Name, uploadPerRun) {
+	values := database.PendingBackupFiles(&t.Name, new(int(uploadPerRun)))
+	for valueIndex := range values {
+		f := values[valueIndex]
 		if ctx.Err() != nil {
 			break
 		}
@@ -165,7 +189,7 @@ func runTarget(ctx context.Context, t *config.BackupTargetConfig) Result {
 		fi, err := os.Stat(f.Location)
 		if !ok || err != nil {
 			// Replaced by an upgrade or deleted before the copy.
-			database.DeleteBackupFile(f.ID)
+			database.DeleteBackupFile(&f.ID)
 
 			continue
 		}
@@ -177,13 +201,19 @@ func runTarget(ctx context.Context, t *config.BackupTargetConfig) Result {
 			}
 
 			r.Failed++
-			database.MarkBackupFailed(f.ID, err.Error())
-			logger.Logtype("warn", 0).Err(err).Str("target", t.Name).Str(logger.StrFile, f.Location).Msg("Backup: copy failed")
+
+			database.MarkBackupFailed(&f.ID, new(err.Error()))
+			logger.Logtype("warn", 0).
+				Err(err).
+				Str("target", t.Name).
+				Str(logger.StrFile, f.Location).
+				Msg("Backup: copy failed")
 
 			continue
 		}
 
-		database.MarkBackupUploaded(f.ID, remote, fi.Size())
+		database.MarkBackupUploaded(&f.ID, &remote, new(fi.Size()))
+
 		r.Uploaded++
 	}
 
@@ -192,7 +222,9 @@ func runTarget(ctx context.Context, t *config.BackupTargetConfig) Result {
 		// "now" with remove_local_after_days 0.
 		before := time.Now().AddDate(0, 0, -t.RemoveLocalAfterDays).Add(time.Second)
 
-		for _, f := range database.BackupFilesToRemove(t.Name, before, uploadPerRun) {
+		entries := database.BackupFilesToRemove(&t.Name, before, new(int(uploadPerRun)))
+		for entryIndex := range entries {
+			f := entries[entryIndex]
 			if ctx.Err() != nil {
 				break
 			}
@@ -204,13 +236,19 @@ func runTarget(ctx context.Context, t *config.BackupTargetConfig) Result {
 
 			if err := removeLocal(ctx, g, f); err != nil {
 				r.Failed++
-				database.MarkBackupFailed(f.ID, "remove: "+err.Error())
-				logger.Logtype("warn", 0).Err(err).Str("target", t.Name).Str(logger.StrFile, f.Location).Msg("Backup: local file not removed")
+
+				database.MarkBackupFailed(&f.ID, new(logger.JoinStrings("remove: ", err.Error())))
+				logger.Logtype("warn", 0).
+					Err(err).
+					Str("target", t.Name).
+					Str(logger.StrFile, f.Location).
+					Msg("Backup: local file not removed")
 
 				continue
 			}
 
-			database.MarkBackupRemoved(f.ID)
+			database.MarkBackupRemoved(&f.ID)
+
 			r.Removed++
 		}
 	}
@@ -221,10 +259,12 @@ func runTarget(ctx context.Context, t *config.BackupTargetConfig) Result {
 // remotePath is where a file of the group goes: the target's remote, the
 // group's name, the path below the group's library folder.
 func remotePath(t *config.BackupTargetConfig, g groupOf, location string) (string, error) {
-	for _, root := range g.roots {
+	items := g.roots
+	for itemIndex := range items {
+		root := items[itemIndex]
 		rel, err := filepath.Rel(root, location)
 		if err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
-			return joinRemote(t.Remote, g.name+"/"+filepath.ToSlash(rel)), nil
+			return joinRemote(t.Remote, logger.JoinStrings(g.name, "/", filepath.ToSlash(rel))), nil
 		}
 	}
 
@@ -234,10 +274,10 @@ func remotePath(t *config.BackupTargetConfig, g groupOf, location string) (strin
 func joinRemote(remote, rel string) string {
 	remote = strings.TrimSpace(remote)
 	if strings.HasSuffix(remote, ":") || strings.HasSuffix(remote, "/") {
-		return remote + rel
+		return logger.JoinStrings(remote, rel)
 	}
 
-	return remote + "/" + rel
+	return logger.JoinStrings(remote, "/", rel)
 }
 
 // companions are a file and the files beside it that share its name
@@ -246,14 +286,15 @@ func companions(location string) []string {
 	out := []string{location}
 
 	dir := filepath.Dir(location)
-	stem := strings.TrimSuffix(filepath.Base(location), filepath.Ext(location)) + "."
+	stem := logger.JoinStrings(strings.TrimSuffix(filepath.Base(location), filepath.Ext(location)), ".")
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return out
 	}
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		n := e.Name()
 		if !e.IsDir() && strings.HasPrefix(n, stem) && n != filepath.Base(location) {
 			out = append(out, filepath.Join(dir, n))
@@ -264,7 +305,12 @@ func companions(location string) []string {
 }
 
 // upload copies a file and its companions; the remote path of the file.
-func upload(ctx context.Context, t *config.BackupTargetConfig, g groupOf, location string) (string, error) {
+func upload(
+	ctx context.Context,
+	t *config.BackupTargetConfig,
+	g groupOf,
+	location string,
+) (string, error) {
 	remote, err := remotePath(t, g, location)
 	if err != nil {
 		return "", err
@@ -272,8 +318,10 @@ func upload(ctx context.Context, t *config.BackupTargetConfig, g groupOf, locati
 
 	remoteDir := remote[:strings.LastIndex(remote, "/")+1]
 
-	for _, f := range companions(location) {
-		args := []string{"copyto", f, remoteDir + filepath.Base(f)}
+	items := companions(location)
+	for itemIndex := range items {
+		f := items[itemIndex]
+		args := []string{"copyto", f, logger.JoinStrings(remoteDir, filepath.Base(f))}
 		if t.BwLimit != "" {
 			args = append(args, "--bwlimit", t.BwLimit)
 		}
@@ -306,7 +354,9 @@ func removeLocal(ctx context.Context, g groupOf, f database.BackupFile) error {
 		return fmt.Errorf("remote copy has %d bytes, the file %d", size, fi.Size())
 	}
 
-	for _, c := range companions(f.Location) {
+	items := companions(f.Location)
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if err := os.Remove(c); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -319,10 +369,13 @@ func removeLocal(ctx context.Context, g groupOf, f database.BackupFile) error {
 
 func dropRecord(g groupOf, location string) {
 	if gen := config.GetSettingsGeneral(); gen != nil && gen.UseFileCache {
-		database.SlicesCacheContainsDelete(mtstrings.GetStringsMap(g.cfgp.IsType, logger.CacheFiles), location)
+		database.SlicesCacheContainsDelete(
+			mtstrings.GetStringsMap(g.cfgp.IsType, logger.CacheFiles),
+			location,
+		)
 	}
 
-	database.DropLibraryFile(g.ft.table, g.ft.parent, g.ft.fk, location)
+	database.DropLibraryFile(g.ft.table, g.ft.parent, g.ft.fk, new(location))
 }
 
 // RemoteSize is the size of a remote file.
@@ -392,6 +445,7 @@ func runRcloneNamed(ctx context.Context, name string, args ...string) ([]byte, e
 	var stderr strings.Builder
 
 	cmd := exec.CommandContext(ctx, Executable(), args...)
+
 	cmd.Stderr = &stderr
 
 	out, err := cmd.Output()

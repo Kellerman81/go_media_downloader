@@ -12,6 +12,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/games"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -42,7 +43,9 @@ func gameWantSystems(group string) []games.System {
 
 	var out []games.System
 
-	for _, s := range games.Systems() {
+	items := games.Systems()
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if len(igdb.Platforms[s.ID]) > 0 && g.CfgQuality.WantsSystem(s.ID) {
 			out = append(out, s)
 		}
@@ -102,7 +105,7 @@ var gameSystemMakers = []struct {
 // PlayStation is named PS1 there, the name in file names stays.
 func gameSystemListLabel(s games.System) string {
 	if s.ID == "psx" {
-		return s.Title + " (PS1)"
+		return logger.JoinStrings(s.Title, " (PS1)")
 	}
 
 	return s.Title
@@ -117,7 +120,8 @@ func gameSystemOptgroups(systems []games.System) []gomponents.Node {
 	group := func(label string, in func(id string) bool) {
 		var opts []gomponents.Node
 
-		for _, s := range systems {
+		for systemIndex := range systems {
+			s := systems[systemIndex]
 			if !used[s.ID] && in(s.ID) {
 				used[s.ID] = true
 				opts = append(
@@ -135,7 +139,9 @@ func gameSystemOptgroups(systems []games.System) []gomponents.Node {
 		}
 	}
 
-	for _, m := range gameSystemMakers {
+	items := gameSystemMakers
+	for itemIndex := range items {
+		m := items[itemIndex]
 		group(m.label, func(id string) bool { return slices.Contains(m.ids, id) })
 	}
 
@@ -155,7 +161,9 @@ func gameSystemsNote(group string, acc *userAccess) gomponents.Node {
 
 	all := 0
 
-	for _, s := range games.Systems() {
+	items := games.Systems()
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if len(igdb.Platforms[s.ID]) > 0 {
 			all++
 		}
@@ -191,9 +199,11 @@ func gameSystemsNote(group string, acc *userAccess) gomponents.Node {
 func gameSystemOptions() []SelectOption {
 	var out []SelectOption
 
-	for _, s := range games.Systems() {
+	items := games.Systems()
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if len(igdb.Platforms[s.ID]) > 0 {
-			out = append(out, SelectOption{Value: s.ID, Label: s.Title + " (" + s.ID + ")"})
+			out = append(out, SelectOption{Value: s.ID, Label: logger.JoinStrings(s.Title, " (", s.ID, ")")})
 		}
 	}
 
@@ -247,12 +257,13 @@ func HandleGameIGDB(c *gin.Context) {
 
 	// What the collection (group) has or wants of the system already.
 	knows := func(uint, string) (bool, bool) { return false, false }
-	if group := c.Query("group"); group != "" && accessOf(c).wholeGroup(config.GamePrefix+group) {
-		knows = games.CollectionKnows(group, c.Query("system"))
+	if group := c.Query("group"); group != "" && accessOf(c).wholeGroup(logger.JoinStrings(config.GamePrefix, group)) {
+		knows = games.CollectionKnows(&group, new(c.Query("system")))
 	}
 
 	out := make([]gin.H, 0, len(found))
-	for _, f := range found {
+	for foundIndex := range found {
+		f := found[foundIndex]
 		have, wanted := knows(uint(f.ID), f.Name)
 
 		out = append(
@@ -332,7 +343,7 @@ func HandleGameWantedList(c *gin.Context) {
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
-	_ = renderGameWanted(group, acc, getCSRFToken(c)).Render(c.Writer)
+	_ = renderGameWanted(&group, acc, getCSRFToken(c)).Render(c.Writer)
 }
 
 var gameWantedBadges = map[string][2]string{
@@ -346,11 +357,11 @@ var gameWantedBadges = map[string][2]string{
 
 // renderGameWanted is a group's wanted list; its buttons replace it (the
 // .gm-wanted around it), so several lists can be on one page.
-func renderGameWanted(group string, acc *userAccess, csrf string) gomponents.Node {
+func renderGameWanted(group *string, acc *userAccess, csrf string) gomponents.Node {
 	return html.Div(html.Class("gm-wanted"), renderGameWantedList(group, acc, csrf))
 }
 
-func renderGameWantedList(group string, acc *userAccess, csrf string) gomponents.Node {
+func renderGameWantedList(group *string, acc *userAccess, csrf string) gomponents.Node {
 	list := database.GameWantedList(group)
 	if len(list) == 0 {
 		return html.P(
@@ -361,25 +372,25 @@ func renderGameWantedList(group string, acc *userAccess, csrf string) gomponents
 
 	rows := make([]gomponents.Node, 0, len(list))
 
-	for i := range list {
-		w := &list[i]
+	for listIndex := range list {
+		w := &list[listIndex]
 		id := strconv.FormatUint(uint64(w.ID), 10)
 		badge := gameWantedBadges[w.Status]
 
 		action := func(path, icon, title, class, confirm string) gomponents.Node {
 			return html.Button(
 				html.Type("button"),
-				html.Class("btn btn-sm "+class+" ms-1"),
+				html.Class(logger.JoinStrings("btn btn-sm ", class, " ms-1")),
 				html.Title(title),
 				hx.Post(
 					path,
 				),
-				hx.Vals(`{"id": "`+id+`", "group": "`+group+`"}`),
+				hx.Vals(logger.JoinStrings(`{"id": "`, id, `", "group": "`, *group, `"}`)),
 				hx.Headers(wizardCSRFHeader(csrf)),
 				hx.Target("closest .gm-wanted"),
 				hx.Swap("outerHTML"),
 				gomponents.If(confirm != "", hx.Confirm(confirm)),
-				html.I(html.Class("fa-solid "+icon)),
+				html.I(html.Class(logger.JoinStrings("fa-solid ", icon))),
 			)
 		}
 
@@ -401,16 +412,16 @@ func renderGameWantedList(group string, acc *userAccess, csrf string) gomponents
 				html.Div(
 					html.Class("fw-semibold"),
 					gomponents.Text(
-						w.Title+map[bool]string{true: " (" + strconv.Itoa(w.Year) + ")"}[w.Year > 0],
+						logger.JoinStrings(w.Title, map[bool]string{true: logger.JoinStrings(" (", strconv.Itoa(w.Year), ")")}[w.Year > 0]),
 					),
 				),
 				html.Div(
 					html.Class("small text-muted"),
-					gomponents.Text(games.SystemByID(w.System).Title+" · "+w.AddedBy),
+					gomponents.Text(logger.JoinStrings(games.SystemByID(w.System).Title, " · ", w.AddedBy)),
 				),
 			),
 			html.Td(
-				html.Span(html.Class("badge "+badge[0]), gomponents.Text(badge[1])),
+				html.Span(html.Class(logger.JoinStrings("badge ", badge[0])), gomponents.Text(badge[1])),
 				gomponents.If(
 					w.ReleaseTitle != "",
 					html.Div(html.Class("small text-break"), gomponents.Text(w.ReleaseTitle)),
@@ -468,7 +479,7 @@ func HandleGameWantedSearch(c *gin.Context) {
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
-	_ = renderGameWanted(c.PostForm("group"), accessOf(c), getCSRFToken(c)).Render(c.Writer)
+	_ = renderGameWanted(new(c.PostForm("group")), accessOf(c), getCSRFToken(c)).Render(c.Writer)
 }
 
 // HandleGameWantedDelete removes a wanted game (/games/wanted/delete: id, group).
@@ -480,11 +491,11 @@ func HandleGameWantedDelete(c *gin.Context) {
 		return
 	}
 
-	database.DeleteGameWanted(uint(id))
+	database.DeleteGameWanted(new(uint(id)))
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
-	_ = renderGameWanted(c.PostForm("group"), accessOf(c), getCSRFToken(c)).Render(c.Writer)
+	_ = renderGameWanted(new(c.PostForm("group")), accessOf(c), getCSRFToken(c)).Render(c.Writer)
 }
 
 // renderGameWantedSection is the Wanted part of the Games page with the
@@ -502,7 +513,7 @@ func renderGameWantedSection(group string, acc *userAccess, csrf string) gompone
 			html.ID("gmWantedBox"),
 			gomponents.Attr(
 				"ontoggle",
-				"if (this.open) { htmx.ajax('GET', '/games/wanted?group="+group+"', '#gmWanted'); }",
+				logger.JoinStrings("if (this.open) { htmx.ajax('GET', '/games/wanted?group=", group, "', '#gmWanted'); }"),
 			),
 			html.Summary(
 				html.Class("card-body py-2 d-flex align-items-center gap-2"),

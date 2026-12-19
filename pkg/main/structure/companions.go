@@ -47,7 +47,8 @@ func companionsOf(mediafile string, exts []string) []string {
 
 	var out []string
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() || !logger.SlicesContainsI(exts, filepath.Ext(e.Name())) {
 			continue
 		}
@@ -86,8 +87,8 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 	wholeFolder := s.Cfgp.IsType != config.MediaTypeSeries && o.Folder != "" &&
 		filepath.Clean(o.Folder) != filepath.Clean(s.sourcepathCfg.Path) &&
 		strings.HasPrefix(
-			filepath.Clean(mediaDir)+string(filepath.Separator),
-			filepath.Clean(o.Folder)+string(filepath.Separator),
+			logger.JoinStrings(filepath.Clean(mediaDir), string(filepath.Separator)),
+			logger.JoinStrings(filepath.Clean(o.Folder), string(filepath.Separator)),
 		)
 
 	var files []string
@@ -113,7 +114,8 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 		})
 	} else {
 		entries, _ := os.ReadDir(mediaDir)
-		for _, e := range entries {
+		for entryIndex := range entries {
+			e := entries[entryIndex]
 			path := filepath.Join(mediaDir, e.Name())
 			if e.IsDir() || path == o.MediaFile ||
 				!logger.SlicesContainsI(exts, filepath.Ext(e.Name())) {
@@ -127,7 +129,9 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 	}
 
 	perExt := make(map[string]int, len(files))
-	for _, f := range files {
+	items := files
+	for itemIndex := range items {
+		f := items[itemIndex]
 		perExt[strings.ToLower(filepath.Ext(f))]++
 	}
 
@@ -140,19 +144,21 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 		MediaType:      s.Cfgp.IsType,
 	}
 
-	for _, f := range files {
+	values := files
+	for valueIndex := range values {
+		f := values[valueIndex]
 		stem := fileStem(f)
 
 		suffix, ok := stemSuffix(stem, mediaStem, "._- ")
 		switch {
 		case ok && suffix != "":
-			suffix = "." + strings.TrimLeft(suffix, "._- ")
+			suffix = logger.JoinStrings(".", strings.TrimLeft(suffix, "._- "))
 		case ok:
 		case perExt[strings.ToLower(filepath.Ext(f))] > 1:
-			suffix = "." + stem
+			suffix = logger.JoinStrings(".", stem)
 		}
 
-		newpath, err := scanner.MoveFile(f, s.sourcepathCfg, o.TargetPath, o.Filename+suffix, opts)
+		newpath, err := scanner.MoveFile(f, s.sourcepathCfg, o.TargetPath, logger.JoinStrings(o.Filename, suffix), opts)
 		if err != nil {
 			if !errors.Is(err, logger.ErrNotFound) {
 				logger.Logtype("error", 1).
@@ -193,11 +199,12 @@ func (s *Organizer) retireOldAlbumFolders(o *Organizerdata, retired []string, mo
 	isProtected := func(dir string) bool {
 		dir = filepath.Clean(dir)
 		if dir == "." || dir == sep ||
-			(o.TargetPath != "" && strings.HasPrefix(dir, filepath.Clean(o.TargetPath)+sep)) {
+			(o.TargetPath != "" && strings.HasPrefix(dir, logger.JoinStrings(filepath.Clean(o.TargetPath), sep))) {
 			return true
 		}
 
-		for _, p := range protected {
+		for protectedIndex := range protected {
+			p := protected[protectedIndex]
 			if p == "" {
 				continue
 			}
@@ -205,7 +212,7 @@ func (s *Organizer) retireOldAlbumFolders(o *Organizerdata, retired []string, mo
 			// The folder itself, or a parent of it (the album folder above a
 			// disc folder of the new target, the artist folder, ...).
 			p = filepath.Clean(p)
-			if dir == p || strings.HasPrefix(p, dir+sep) {
+			if dir == p || strings.HasPrefix(p, logger.JoinStrings(dir, sep)) {
 				return true
 			}
 		}
@@ -215,7 +222,8 @@ func (s *Organizer) retireOldAlbumFolders(o *Organizerdata, retired []string, mo
 
 	dirs := make(map[string]struct{})
 
-	for _, f := range retired {
+	for retiredIndex := range retired {
+		f := retired[retiredIndex]
 		dir := filepath.Dir(f)
 		// A disc folder's album folder is retired with it.
 		if isDiscFolderName(filepath.Base(dir)) {
@@ -259,7 +267,9 @@ func (s *Organizer) retireOldAlbumFolders(o *Organizerdata, retired []string, mo
 			continue
 		}
 
-		for _, f := range leftovers {
+		items := leftovers
+		for itemIndex := range items {
+			f := items[itemIndex]
 			var err error
 
 			if move {
@@ -297,7 +307,8 @@ func removeEmptyDirs(dir string) {
 		return
 	}
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() {
 			removeEmptyDirs(filepath.Join(dir, e.Name()))
 		}
@@ -310,7 +321,9 @@ func removeEmptyDirs(dir string) {
 // "Disc 2", "Disk 03").
 func isDiscFolderName(name string) bool {
 	n := strings.ToLower(strings.TrimSpace(name))
-	for _, p := range []string{"cd", "disc", "disk"} {
+	items := []string{"cd", "disc", "disk"}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if rest, ok := strings.CutPrefix(n, p); ok {
 			rest = strings.TrimLeft(rest, " ._-")
 			return rest != "" && strings.Trim(rest, "0123456789") == ""

@@ -1,6 +1,10 @@
 package database
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+)
 
 // ContactMessage is a message an account sent the admin (contact_messages).
 type ContactMessage struct {
@@ -13,7 +17,7 @@ type ContactMessage struct {
 }
 
 // AddContactMessage stores a message to the admin.
-func AddContactMessage(username, reason, message string) error {
+func AddContactMessage(username, reason, message *string) error {
 	return ExecNErr(
 		"insert into contact_messages (username, reason, message) values (?, ?, ?)",
 		username,
@@ -23,10 +27,10 @@ func AddContactMessage(username, reason, message string) error {
 }
 
 // ContactMessages returns the messages, open ones first, newest first.
-func ContactMessages(limit int) []ContactMessage {
+func ContactMessages(limit *int) []ContactMessage {
 	return StructscanT[ContactMessage](
 		false,
-		uint(max(limit, 0)),
+		uint(max(*limit, 0)),
 		"select id, strftime('%Y-%m-%d %H:%M', created_at, 'localtime') as created_at, username, reason, message, done "+
 			"from contact_messages order by done, created_at desc limit ?",
 		limit,
@@ -39,7 +43,7 @@ func OpenContactMessages() int {
 }
 
 // RecentContactMessages counts what an account sent in the last hour.
-func RecentContactMessages(username string) int {
+func RecentContactMessages(username *string) int {
 	return Getdatarow[int](
 		false,
 		"select count() from contact_messages where username = ? and created_at >= datetime('now', '-1 hour')",
@@ -48,12 +52,12 @@ func RecentContactMessages(username string) int {
 }
 
 // SetContactMessageDone marks a message done or open again.
-func SetContactMessageDone(id uint, done bool) {
+func SetContactMessageDone(id *uint, done *bool) {
 	ExecN("update contact_messages set done = ? where id = ?", done, id)
 }
 
 // DeleteContactMessage removes a message.
-func DeleteContactMessage(id uint) {
+func DeleteContactMessage(id *uint) {
 	ExecN("delete from contact_replies where message_id = ?", id)
 	ExecN("delete from contact_messages where id = ?", id)
 }
@@ -70,7 +74,7 @@ type ContactReply struct {
 
 // AddContactReply adds an answer to a message: an admin's reply, or the
 // account's follow-up, which opens the message again.
-func AddContactReply(messageID uint, username string, fromAdmin bool, text string) error {
+func AddContactReply(messageID *uint, username *string, fromAdmin *bool, text *string) error {
 	if err := ExecNErr(
 		"insert into contact_replies (message_id, username, from_admin, message) values (?, ?, ?, ?)",
 		messageID,
@@ -81,7 +85,7 @@ func AddContactReply(messageID uint, username string, fromAdmin bool, text strin
 		return err
 	}
 
-	if !fromAdmin {
+	if !*fromAdmin {
 		ExecN("update contact_messages set done = 0 where id = ?", messageID)
 	}
 
@@ -96,12 +100,18 @@ func ContactRepliesOf(ids []uint) map[uint][]ContactReply {
 	}
 
 	args := make([]any, len(ids))
-	for i := range ids {
-		args[i] = ids[i]
+	for idIndex := range ids {
+		args[idIndex] = &ids[idIndex]
 	}
 
-	for _, r := range StructscanT[ContactReply](false, 64, "select id, strftime('%Y-%m-%d %H:%M', created_at, 'localtime') as created_at, "+
-		"message_id, username, from_admin, message from contact_replies where message_id in (?"+strings.Repeat(",?", len(ids)-1)+") order by id", args...) {
+	items := StructscanT[ContactReply](false, 64, logger.JoinStrings(
+		"select id, strftime('%Y-%m-%d %H:%M', created_at, 'localtime') as created_at, ",
+		"message_id, username, from_admin, message from contact_replies where message_id in (?",
+		strings.Repeat(",?", len(ids)-1),
+		") order by id",
+	), args...)
+	for itemIndex := range items {
+		r := items[itemIndex]
 		out[r.MessageID] = append(out[r.MessageID], r)
 	}
 
@@ -109,10 +119,10 @@ func ContactRepliesOf(ids []uint) map[uint][]ContactReply {
 }
 
 // ContactMessagesOf returns an account's messages, newest first.
-func ContactMessagesOf(username string, limit int) []ContactMessage {
+func ContactMessagesOf(username *string, limit *int) []ContactMessage {
 	return StructscanT[ContactMessage](
 		false,
-		uint(max(limit, 0)),
+		uint(max(*limit, 0)),
 		"select id, strftime('%Y-%m-%d %H:%M', created_at, 'localtime') as created_at, username, reason, message, done "+
 			"from contact_messages where username = ? order by created_at desc limit ?",
 		username,
@@ -121,7 +131,7 @@ func ContactMessagesOf(username string, limit int) []ContactMessage {
 }
 
 // GetContactMessage returns one message (nil when it's gone).
-func GetContactMessage(id uint) *ContactMessage {
+func GetContactMessage(id *uint) *ContactMessage {
 	r := StructscanT[ContactMessage](
 		false,
 		1,

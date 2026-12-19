@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/metadata"
@@ -26,7 +27,7 @@ type collectedEpisode struct {
 }
 
 func episodeKey(season, episode int) string {
-	return strconv.Itoa(season) + "-" + strconv.Itoa(episode)
+	return logger.JoinStrings(strconv.Itoa(season), "-", strconv.Itoa(episode))
 }
 
 // collectTvdbSeriesEpisodes fetches all episodes of a series from TVDB in
@@ -50,8 +51,8 @@ func collectTvdbSeriesEpisodes(id int) (map[string]*collectedEpisode, error) {
 		return episodes, err
 	}
 
-	for i := range apiEpisodes {
-		ep := &apiEpisodes[i]
+	for apiEpisodeIndex := range apiEpisodes {
+		ep := &apiEpisodes[apiEpisodeIndex]
 
 		episodes[episodeKey(ep.SeasonNumber, ep.EpisodeNumber)] = &collectedEpisode{
 			Season:         ep.SeasonNumber,
@@ -60,7 +61,7 @@ func collectTvdbSeriesEpisodes(id int) (map[string]*collectedEpisode, error) {
 			Title:          ep.Name,
 			FirstAired:     ep.AirDate,
 			Overview:       ep.Overview,
-			Poster:         ep.StillPath,
+			Poster:         apiexternal_v2.TVDBImage(ep.StillPath),
 		}
 	}
 
@@ -89,14 +90,14 @@ func mergeTraktIntoCollectedEpisodes(imdbID string, episodes map[string]*collect
 		return
 	}
 
-	for i := range seasons {
-		seasonEpisodes, err := provider.GetSeasonEpisodes(ctx, seriesID, seasons[i].SeasonNumber)
+	for seasonIndex := range seasons {
+		seasonEpisodes, err := provider.GetSeasonEpisodes(ctx, seriesID, seasons[seasonIndex].SeasonNumber)
 		if err != nil {
 			continue
 		}
 
-		for j := range seasonEpisodes {
-			ep := seasonEpisodes[j]
+		for seasonEpisodeIndex := range seasonEpisodes {
+			ep := seasonEpisodes[seasonEpisodeIndex]
 			key := episodeKey(ep.SeasonNumber, ep.EpisodeNumber)
 
 			existing, ok := episodes[key]
@@ -149,7 +150,8 @@ func mergeMediaServerIntoCollectedEpisodes(
 		return
 	}
 
-	for _, ep := range eps {
+	for epIndex := range eps {
+		ep := eps[epIndex]
 		key := episodeKey(ep.Season, ep.Episode)
 
 		existing, ok := episodes[key]

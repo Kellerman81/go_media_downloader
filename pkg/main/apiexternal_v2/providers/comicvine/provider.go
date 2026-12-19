@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // APIURL is Comic Vine's API (tests replace it).
@@ -80,7 +82,7 @@ func SearchVolumes(ctx context.Context, key, name string) ([]Volume, error) {
 		"limit":      {"10"},
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, APIURL+"/search/?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, logger.JoinStrings(APIURL, "/search/?", q.Encode()), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -127,13 +129,15 @@ func SearchVolumes(ctx context.Context, key, name string) ([]Volume, error) {
 
 	out := make([]Volume, 0, len(raw.Results))
 
-	for _, r := range raw.Results {
+	items := raw.Results
+	for itemIndex := range items {
+		r := items[itemIndex]
 		v := Volume{ID: r.ID, Name: r.Name, Issues: r.Issues, Summary: strings.TrimSpace(r.Deck)}
 
 		v.StartYear, _ = strconv.Atoi(strings.TrimSpace(r.StartYear))
 
 		if v.Summary == "" {
-			v.Summary = strings.Join(strings.Fields(htmlRe.ReplaceAllString(r.Desc, " ")), " ")
+			v.Summary = logger.JoinStringsSep(strings.Fields(htmlRe.ReplaceAllString(r.Desc, " ")), " ")
 		}
 
 		if r.Publisher != nil {
@@ -165,7 +169,7 @@ func get(ctx context.Context, path string, q url.Values, out any) error {
 	lastCall = time.Now()
 	pace.Unlock()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, APIURL+path+"?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, logger.JoinStrings(APIURL, path, "?", q.Encode()), nil)
 	if err != nil {
 		return err
 	}
@@ -222,7 +226,7 @@ type Issue struct {
 func GetVolume(ctx context.Context, key string, id uint) (*Volume, []Issue, error) {
 	var v volumeJSON
 
-	if err := get(ctx, "/volume/4050-"+strconv.FormatUint(uint64(id), 10)+"/", url.Values{
+	if err := get(ctx, logger.JoinStrings("/volume/4050-", strconv.FormatUint(uint64(id), 10), "/"), url.Values{
 		"api_key": {key}, "format": {"json"},
 		"field_list": {"id,name,start_year,publisher,deck,description,image,count_of_issues"},
 	}, &v); err != nil {
@@ -234,7 +238,7 @@ func GetVolume(ctx context.Context, key string, id uint) (*Volume, []Issue, erro
 	vol.StartYear, _ = strconv.Atoi(strings.TrimSpace(v.StartYear))
 
 	if vol.Summary == "" {
-		vol.Summary = strings.Join(strings.Fields(htmlRe.ReplaceAllString(v.Desc, " ")), " ")
+		vol.Summary = logger.JoinStringsSep(strings.Fields(htmlRe.ReplaceAllString(v.Desc, " ")), " ")
 	}
 
 	if v.Publisher != nil {
@@ -260,7 +264,7 @@ func GetVolume(ctx context.Context, key string, id uint) (*Volume, []Issue, erro
 				key,
 			},
 			"format":     {"json"},
-			"filter":     {"volume:" + strconv.FormatUint(uint64(id), 10)},
+			"filter":     {logger.JoinStrings("volume:", strconv.FormatUint(uint64(id), 10))},
 			"field_list": {"id,issue_number,store_date,cover_date"},
 			"limit":      {"100"},
 			"offset":     {strconv.Itoa(offset)},
@@ -268,7 +272,9 @@ func GetVolume(ctx context.Context, key string, id uint) (*Volume, []Issue, erro
 			return &vol, numbers, err
 		}
 
-		for _, i := range issues {
+		items := issues
+		for itemIndex := range items {
+			i := items[itemIndex]
 			if n := strings.TrimSpace(i.Number); n != "" {
 				numbers = append(
 					numbers,

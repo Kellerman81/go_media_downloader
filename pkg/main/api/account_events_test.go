@@ -32,7 +32,10 @@ func TestAccountEventNotification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.TrimSpace(string(b)); !strings.Contains(got, wantReportNotification) || strings.Contains(got, "EN ") {
+	if got := strings.TrimSpace(
+		string(b),
+	); !strings.Contains(got, wantReportNotification) ||
+		strings.Contains(got, "EN ") {
 		t.Errorf("notification %q, want %q", got, wantReportNotification)
 	}
 }
@@ -41,7 +44,10 @@ func TestAccountEventNotificationThroughMock(t *testing.T) {
 	mocktest.Run(t, func(mockURL string) {
 		title := "Media report " + rand.Text()
 		sendTestAccountReport(t, config.NotificationConfig{
-			Name: "log", NotificationType: "gotify", ServerURL: "http://gotify.mock", Apikey: "mock",
+			Name:             "log",
+			NotificationType: "gotify",
+			ServerURL:        "http://gotify.mock",
+			Apikey:           "mock",
 		}, title)
 
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -53,7 +59,9 @@ func TestAccountEventNotificationThroughMock(t *testing.T) {
 		for {
 			var messages []struct{ Service, Title, Text string }
 			mocktest.GetJSON(t, ctx, mockURL, "/_mock/messages", &messages)
-			for _, message := range messages {
+			items := messages
+			for itemIndex := range items {
+				message := items[itemIndex]
 				if message.Title != title {
 					continue
 				}
@@ -85,7 +93,12 @@ func sendTestAccountReport(t *testing.T, notification config.NotificationConfig,
 		},
 	}
 	en[0].Notification = []config.MediaNotificationConfig{
-		{MapNotification: notification.Name, Title: title, Event: providers.EventReported, Message: "EN {{.Title}}"},
+		{
+			MapNotification: notification.Name,
+			Title:           title,
+			Event:           providers.EventReported,
+			Message:         "EN {{.Title}}",
+		},
 	}
 
 	useTestConfig(t, config.MainConfig{
@@ -99,11 +112,13 @@ func sendTestAccountReport(t *testing.T, notification config.NotificationConfig,
 		providers.RegisterNotificationProviders()
 	}
 
-	for _, s := range []string{
+	items := []string{
 		"insert into dbmovies (id, title) values (2, 'Deutsch')",
 		"insert into movies (id, dbmovie_id, listname) values (2, 2, 'DE List')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (12, 2, 2, '/media/de.mkv')",
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}

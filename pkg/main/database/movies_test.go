@@ -22,7 +22,8 @@ func TestChecknzbtitleB(t *testing.T) {
 		{"x", "", 0, false, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := ChecknzbtitleB(tt.title, "", tt.nzb, tt.pm1, tt.year); got != tt.want {
 			t.Errorf(
 				"ChecknzbtitleB(%q, %q, %d, %t) = %t, want %t",

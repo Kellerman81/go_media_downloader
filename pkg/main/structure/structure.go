@@ -38,6 +38,8 @@ func init() {
 
 // Organizer struct contains configuration and path information for organizing media files.
 type Organizer struct {
+	// lastTarget: the folder walkorganizefolder moved its file to.
+	lastTarget string
 	// ManualId is a unit containing a manually set ID
 	manualID uint
 	// forced bypasses normal candidate search (ForceMatchAlbumFolder run mode).
@@ -816,6 +818,7 @@ func (s *Organizer) validateRuntime(
 
 // runtimeMismatch compares the probed runtime of m with the wanted runtime
 // in minutes and reports whether validateRuntime rejects the file.
+// A comparison requires both the expected and probed durations.
 func (s *Organizer) runtimeMismatch(
 	m *database.ParseInfo,
 	runtime uint,
@@ -946,7 +949,9 @@ func (s *Organizer) languageOrNameAllowed(m *database.ParseInfo, names []string)
 		return true
 	}
 
-	for _, allowed := range s.checks.allowedLanguages {
+	alloweds := s.checks.allowedLanguages
+	for allowedIndex := range alloweds {
+		allowed := alloweds[allowedIndex]
 		if allowed != "" && logger.SlicesContainsI(names, allowed) {
 			return true
 		}
@@ -978,8 +983,8 @@ func (s *Organizer) validateAudiobookLanguage(
 	}
 
 	files := make([]string, len(album.Tracks))
-	for i := range album.Tracks {
-		files[i] = album.Tracks[i].Filepath
+	for trackIndex := range album.Tracks {
+		files[trackIndex] = album.Tracks[trackIndex].Filepath
 	}
 
 	languages, names, err := parser.DetectBookLanguages(
@@ -1010,10 +1015,10 @@ func (s *Organizer) validateAudiobookLanguage(
 	}
 
 	if s.deletewronglanguage {
-		for i := range files {
-			if _, err := scanner.RemoveFile(files[i]); err != nil {
+		for fileIndex := range files {
+			if _, err := scanner.RemoveFile(files[fileIndex]); err != nil {
 				logger.Logtype("error", 1).
-					Str(logger.StrFile, files[i]).
+					Str(logger.StrFile, files[fileIndex]).
 					Err(err).
 					Msg("failed to delete wrong language audiobook file")
 			}
@@ -1039,10 +1044,13 @@ func (s *Organizer) languageAllowed(m *database.ParseInfo) bool {
 		return true
 	}
 
+	// An untagged track passes through an empty or "und" entry: the parser
+	// drops "und" tags, so both mean "language unknown".
 	lenlang := len(m.Languages)
-	for i := range s.checks.allowedLanguages {
-		if (lenlang == 0 && s.checks.allowedLanguages[i] == "") ||
-			logger.SlicesContainsI(m.Languages, s.checks.allowedLanguages[i]) {
+	for allowedLanguageIndex := range s.checks.allowedLanguages {
+		allowed := s.checks.allowedLanguages[allowedLanguageIndex]
+		if (lenlang == 0 && (allowed == "" || strings.EqualFold(allowed, "und"))) ||
+			logger.SlicesContainsI(m.Languages, allowed) {
 			return true
 		}
 	}
@@ -1085,9 +1093,9 @@ func stringRemoveAllRunes(s string, r byte) string {
 	out.WriteString(s[:idx])
 
 	// Continue from after first occurrence
-	for i := idx + 1; i < len(s); i++ {
-		if s[i] != r {
-			out.WriteByte(s[i])
+	for byteOffset := idx + 1; byteOffset < len(s); byteOffset++ {
+		if s[byteOffset] != r {
+			out.WriteByte(s[byteOffset])
 		}
 	}
 
@@ -1313,28 +1321,28 @@ func protectTemplateSeparators(tmpl string) string {
 	b.Grow(len(tmpl))
 
 	inAction := false
-	for i := 0; i < len(tmpl); i++ {
+	for byteOffset := 0; byteOffset < len(tmpl); byteOffset++ {
 		switch {
-		case !inAction && strings.HasPrefix(tmpl[i:], "{{"):
+		case !inAction && strings.HasPrefix(tmpl[byteOffset:], "{{"):
 			inAction = true
 
 			b.WriteString("{{")
 
-			i++
+			byteOffset++
 
-		case inAction && strings.HasPrefix(tmpl[i:], "}}"):
+		case inAction && strings.HasPrefix(tmpl[byteOffset:], "}}"):
 			inAction = false
 
 			b.WriteString("}}")
 
-			i++
+			byteOffset++
 
-		case !inAction && tmpl[i] == '/':
+		case !inAction && tmpl[byteOffset] == '/':
 			b.WriteByte(templateSlash)
-		case !inAction && tmpl[i] == '\\':
+		case !inAction && tmpl[byteOffset] == '\\':
 			b.WriteByte(templateBackslash)
 		default:
-			b.WriteByte(tmpl[i])
+			b.WriteByte(tmpl[byteOffset])
 		}
 	}
 
@@ -1360,16 +1368,16 @@ func cleanFolderPath(p string) string {
 	segs := strings.Split(p, "/")
 	out := segs[:0]
 
-	for i, seg := range segs {
+	for segIndex, seg := range segs {
 		seg = cleanPathName(seg)
-		if seg == "" && i > 0 {
+		if seg == "" && segIndex > 0 {
 			continue
 		}
 
 		out = append(out, seg)
 	}
 
-	return strings.Join(out, "/")
+	return logger.JoinStringsSep(out, "/")
 }
 
 // cleanorgafilefolder clears the foldername and filename fields of the provided Organizerdata struct to empty strings.
@@ -1453,6 +1461,7 @@ func (s *Organizer) restoreStashedFile(stashed, original string) {
 	opts := s.replacedMoveOptions()
 	// A path override must not prevent restoring the file it already held.
 	opts.MinFreeSpaceGB = 0
+
 	_, err := scanner.MoveFile(stashed, nil, filepath.Dir(original), "", opts)
 	if err != nil {
 		logger.Logtype("error", 1).
@@ -1512,12 +1521,12 @@ func (s *Organizer) moveMediaFile(o *Organizerdata) (string, error) {
 
 		var firstMovedPath string
 
-		for idx, mediaFile := range o.MediaFiles {
+		for mediaFileIndex, mediaFile := range o.MediaFiles {
 			// Use generated filename if available and lengths match, otherwise use original
 			var trackFilename string
 
-			if useGeneratedFilenames && o.Filenames[idx] != "" {
-				trackFilename = o.Filenames[idx]
+			if useGeneratedFilenames && o.Filenames[mediaFileIndex] != "" {
+				trackFilename = o.Filenames[mediaFileIndex]
 			} else {
 				trackFilename = filepath.Base(mediaFile)
 			}
@@ -1533,7 +1542,7 @@ func (s *Organizer) moveMediaFile(o *Organizerdata) (string, error) {
 				logger.Logtype("error", 1).
 					Str(logger.StrFile, mediaFile).
 					Str("targetFilename", trackFilename).
-					Int("trackNumber", idx+1).
+					Int("trackNumber", mediaFileIndex+1).
 					Err(err).
 					Msg("Failed to move track file")
 
@@ -1545,7 +1554,7 @@ func (s *Organizer) moveMediaFile(o *Organizerdata) (string, error) {
 				NewName: filepath.Base(movedPath),
 			})
 
-			if idx == 0 {
+			if mediaFileIndex == 0 {
 				firstMovedPath = movedPath
 			}
 		}
@@ -1633,7 +1642,9 @@ func (s *Organizer) moveRemoveOldMediaFile(
 	)
 
 	// Subtitles etc. named after the old file, language-suffixed ones included.
-	for _, additionalfile := range companionsOf(oldfile, s.sourcepathCfg.AllowedOtherExtensions) {
+	additionalfiles := companionsOf(oldfile, s.sourcepathCfg.AllowedOtherExtensions)
+	for additionalfileIndex := range additionalfiles {
+		additionalfile := additionalfiles[additionalfileIndex]
 		if move {
 			_, err = scanner.MoveFile(additionalfile, nil, moveTargetPath, "", moveOpts)
 			if err != nil {
@@ -1699,9 +1710,9 @@ func (s *Organizer) dropOldFileRecord(oldfile string, oldfilep *string, id *uint
 // getDataConfig returns the MediaDataConfig whose CfgPath matches the
 // organizer's target path config, or nil if none matches.
 func (s *Organizer) getDataConfig() *config.MediaDataConfig {
-	for idx := range s.Cfgp.Data {
-		if s.Cfgp.Data[idx].CfgPath == s.targetpathCfg {
-			return &s.Cfgp.Data[idx]
+	for dataIndex := range s.Cfgp.Data {
+		if s.Cfgp.Data[dataIndex].CfgPath == s.targetpathCfg {
+			return &s.Cfgp.Data[dataIndex]
 		}
 	}
 
@@ -1792,11 +1803,6 @@ func (s *Organizer) Organize(
 				&m.RuntimeStr,
 				&m.DbserieID,
 			)
-
-			if (m.RuntimeStr == "" || m.RuntimeStr == "0") && checkruntime &&
-				identifiedby != "date" {
-				return errWrongRuntime
-			}
 		}
 
 		if m.SeasonStr == "" && identifiedby != "date" {
@@ -1857,11 +1863,8 @@ func (s *Organizer) Organize(
 		namingID = &m.DbalbumID
 	}
 
-	// Parse runtime string to uint
-	if m.RuntimeStr != "" && m.RuntimeStr != "0" {
-		if getrun, err := strconv.Atoi(m.RuntimeStr); err == nil {
-			runtime = uint(getrun)
-		}
+	if minutes, err := strconv.Atoi(m.RuntimeStr); err == nil && minutes > 0 {
+		runtime = uint(minutes)
 	}
 
 	switch s.Cfgp.IsType {
@@ -1939,7 +1942,8 @@ func (s *Organizer) Organize(
 			o.Filename,
 			scanner.MoveFileOptions{MediaType: s.Cfgp.IsType},
 		)
-		for _, old := range oldfiles {
+		for oldfileIndex := range oldfiles {
+			old := oldfiles[oldfileIndex]
 			if old != planned || old == o.MediaFile || !scanner.CheckFileExist(old) {
 				continue
 			}
@@ -2046,16 +2050,16 @@ func (s *Organizer) Organize(
 		database.ExecN(updateQuery, &reached, &m.MovieID)
 
 	case config.MediaTypeSeries:
-		for idx := range m.Episodes {
+		for episodeIndex := range m.Episodes {
 			database.ExecN(insertQuery,
 				&newpath, &filebase, &fileext, &cfgquality.Name,
 				&m.ResolutionID, &m.QualityID, &m.CodecID, &m.AudioID,
 				&m.Proper, &m.Repack, &m.Extended,
-				&m.SerieID, &m.Episodes[idx].Num1, &m.Episodes[idx].Num2, &m.DbserieID,
+				&m.SerieID, &m.Episodes[episodeIndex].Num1, &m.Episodes[episodeIndex].Num2, &m.DbserieID,
 				&m.Height, &m.Width,
 				&fileSize, &m.Runtime, &bitrate, &languages,
 			)
-			database.ExecN(updateQuery, &reached, &m.Episodes[idx].Num1)
+			database.ExecN(updateQuery, &reached, &m.Episodes[episodeIndex].Num1)
 		}
 
 	case config.MediaTypeBook:
@@ -2220,7 +2224,7 @@ func (s *Organizer) moveremoveoldfiles(
 ) error {
 	var err error
 
-	for idx := range oldfiles {
+	for oldfileIndex := range oldfiles {
 		if usecompare {
 			// Skip only when this "old" entry is literally the exact file we
 			// just wrote as the replacement (defense in depth - the caller,
@@ -2232,14 +2236,14 @@ func (s *Organizer) moveremoveoldfiles(
 			// every pre-existing file there would then always match and
 			// never actually get removed, even though it is a genuinely
 			// different, lower-priority file for the same episode.
-			if oldfiles[idx] == filepath.Join(o.TargetPath, o.Filename) {
+			if oldfiles[oldfileIndex] == filepath.Join(o.TargetPath, o.Filename) {
 				continue
 			}
 		}
 
 		// Missing files are handled too: moveRemoveOldMediaFile drops their
 		// stale DB rows instead of leaving them behind forever.
-		err = s.moveRemoveOldMediaFile(oldfiles[idx], &oldfiles[idx], id, move)
+		err = s.moveRemoveOldMediaFile(oldfiles[oldfileIndex], &oldfiles[oldfileIndex], id, move)
 		if err != nil {
 			// Continue the loop on a single old-file failure rather than
 			// aborting the whole batch - callers reach this after the new
@@ -2247,7 +2251,7 @@ func (s *Organizer) moveremoveoldfiles(
 			// returning here previously skipped the DB insert/cache update
 			// for a file that was already physically in the library.
 			logger.Logtype("error", 1).
-				Str(logger.StrFile, oldfiles[idx]).
+				Str(logger.StrFile, oldfiles[oldfileIndex]).
 				Err(err).
 				Msg("Move old")
 		}
@@ -2269,17 +2273,17 @@ func (s *Organizer) notify(
 	// Accounts waiting for this title (approved requests) are told it arrived.
 	switch s.Cfgp.IsType {
 	case config.MediaTypeMovie:
-		providers.RequestMediaArrived("movie", m.MovieID)
+		providers.RequestMediaArrived(new("movie"), &m.MovieID)
 	case config.MediaTypeSeries:
-		providers.RequestMediaArrived("series", m.SerieID)
+		providers.RequestMediaArrived(new("series"), &m.SerieID)
 	case config.MediaTypeMusic:
-		providers.RequestMediaArrived("album", m.AlbumID)
+		providers.RequestMediaArrived(new("album"), &m.AlbumID)
 	case config.MediaTypeAudiobook:
-		providers.RequestMediaArrived("audiobook", m.AudiobookID)
+		providers.RequestMediaArrived(new("audiobook"), &m.AudiobookID)
 	case config.MediaTypeBook:
-		providers.RequestMediaArrived("book", m.BookID)
+		providers.RequestMediaArrived(new("book"), &m.BookID)
 	case config.MediaTypeComic:
-		providers.RequestMediaArrived("comic", m.ComicID)
+		providers.RequestMediaArrived(new("comic"), &m.ComicID)
 	}
 
 	providers.MediaImported(s.Cfgp, filepath.Join(o.TargetPath, o.Filename))
@@ -2466,10 +2470,10 @@ func (s *Organizer) GetSeriesEpisodes(
 	var oldfiles []string
 
 	newtbl := m.Episodes[:0]
-	for idx := range m.Episodes {
+	for episodeIndex := range m.Episodes {
 		oldPrio, getoldfiles := searcher.Getpriobyfiles(
 			config.MediaTypeSeries,
-			&m.Episodes[idx].Num1,
+			&m.Episodes[episodeIndex].Num1,
 			true,
 			m.Priority,
 			cfgquality,
@@ -2483,12 +2487,12 @@ func (s *Organizer) GetSeriesEpisodes(
 			allowed = database.Getdatarow[uint](
 				false,
 				"select count() from serie_episode_files where serie_episode_id = ?",
-				&m.Episodes[idx].Num1,
+				&m.Episodes[episodeIndex].Num1,
 			) == 0
 		}
 
 		if allowed {
-			newtbl = append(newtbl, m.Episodes[idx])
+			newtbl = append(newtbl, m.Episodes[episodeIndex])
 		}
 	}
 
@@ -2531,7 +2535,9 @@ func (s *Organizer) GetSeriesEpisodes(
 // the configured allowed extensions and calls RemoveFile on the
 // same filename with that extension.
 func (s *Organizer) removeotherfiles(videofile string) {
-	for _, f := range companionsOf(videofile, s.sourcepathCfg.AllowedOtherExtensions) {
+	items := companionsOf(videofile, s.sourcepathCfg.AllowedOtherExtensions)
+	for itemIndex := range items {
+		f := items[itemIndex]
 		scanner.RemoveFile(f)
 	}
 }
@@ -2578,8 +2584,10 @@ func OrganizeSingleFolder(
 		// Continue processing even if unpacking fails
 	}
 
-	// Skip folders where files were modified within the last minute (still being written)
-	if folderHasRecentFiles(folder) {
+	// Skip folders where files were modified within the last minute (still
+	// being written), unless a finished download asks for its folder.
+	_, fresh := watched(ctx, folder)
+	if !fresh && folderHasRecentFiles(folder) {
 		logger.Logtype("info", 1).
 			Str(logger.StrPath, folder).
 			Msg("skipped - folder has recently modified files")
@@ -2598,10 +2606,17 @@ func OrganizeSingleFolder(
 	// Convert videos and audio files (convert_video, convert_audio) before
 	// they are matched; blocked and disallowed folders are left alone.
 	if rules := convert.RulesOf(data); rules.Video != nil || rules.Audio != nil {
-		convert.Folder(ctx, folder, rules, s.sourcepathCfg.MinVideoSizeByte, func(name string) bool {
-			return logger.SlicesContainsPart2I(s.sourcepathCfg.Disallowed, name) ||
-				s.sourcepathCfg.BlockedLen >= 1 && logger.SlicesContainsPart2I(s.sourcepathCfg.Blocked, name)
-		})
+		convert.Folder(
+			ctx,
+			folder,
+			rules,
+			s.sourcepathCfg.MinVideoSizeByte,
+			func(name string) bool {
+				return logger.SlicesContainsPart2I(s.sourcepathCfg.Disallowed, name) ||
+					s.sourcepathCfg.BlockedLen >= 1 &&
+						logger.SlicesContainsPart2I(s.sourcepathCfg.Blocked, name)
+			},
+		)
 	}
 
 	// For multi-file media (music, audiobooks), use the album processing workflow
@@ -2627,6 +2642,7 @@ func OrganizeSingleFolder(
 		}
 
 		reason, matchReport, err := s.organizeAlbumFolderViaAPI(ctx, folder, cfgp, data)
+		reportImport(ctx, ImportResult{File: folder, Err: err, Reason: reason, Deleted: err != nil && !scanner.CheckFileExist(folder)})
 		if err != nil && reason != "" && data.MoveUnprocessed != "" &&
 			scanner.CheckFileExist(folder) {
 			moveUnprocessedFolder(
@@ -2681,7 +2697,9 @@ func OrganizeSingleFolder(
 		sortBookFilesBestFirst(files)
 	}
 
-	for _, fpath := range files {
+	fpaths := files
+	for fpathIndex := range fpaths {
+		fpath := fpaths[fpathIndex]
 		if err := ctx.Err(); err != nil {
 			if walkErr == nil {
 				walkErr = err
@@ -2704,15 +2722,21 @@ func OrganizeSingleFolder(
 				Str(logger.StrFile, fpath).
 				Msg("skipped - disallowed")
 
+			reportImport(ctx, ImportResult{File: fpath, Reason: "disallowed"})
+
 			continue
 
 		default:
 			continue
 		}
 
-		if isUnmatchedFile(cfgp, fpath) {
+		if isUnmatchedFile(cfgp, &fpath) {
+			reportImport(ctx, ImportResult{File: fpath, Reason: "unmatched_before"})
+
 			continue
 		}
+
+		s.lastTarget = ""
 
 		organized, moveReason, result := s.walkorganizefolder(
 			ctx,
@@ -2721,6 +2745,12 @@ func OrganizeSingleFolder(
 			cfgp,
 			importAddFound,
 		)
+
+		if organized {
+			reportImport(ctx, ImportResult{File: fpath, Target: s.lastTarget})
+		} else {
+			reportImport(ctx, ImportResult{File: fpath, Err: result, Reason: moveReason, Deleted: !scanner.CheckFileExist(fpath)})
+		}
 		if organized {
 			anyOrganized = true
 		}
@@ -2781,7 +2811,8 @@ func WrapLooseBookFiles(dir string) int {
 	groups := make(map[string][]string)
 	books := make(map[string]bool)
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() {
 			continue
 		}
@@ -2820,7 +2851,8 @@ func WrapLooseBookFiles(dir string) int {
 
 		moved := false
 
-		for _, name := range names {
+		for nameIndex := range names {
+			name := names[nameIndex]
 			if err := os.Rename(filepath.Join(dir, name), filepath.Join(target, name)); err != nil {
 				logger.Logtype("error", 1).
 					Str(logger.StrFile, filepath.Join(dir, name)).
@@ -2947,7 +2979,7 @@ func (s *Organizer) walkorganizefolder(
 				return false, "small_file", nil
 			}
 
-			if logger.TimeAfter(info.ModTime(), logger.TimeGetNow().Add(-2*time.Minute)) {
+			if _, fresh := watched(ctx, fpath); !fresh && logger.TimeAfter(info.ModTime(), logger.TimeGetNow().Add(-2*time.Minute)) {
 				logger.Logtype("error", 1).
 					Str(logger.StrFile, fpath).
 					Msg("file modified too recently")
@@ -3098,6 +3130,7 @@ func (s *Organizer) walkorganizefolder(
 
 	recordOrganized(cfgp.IsType, mediaEntryIDs(cfgp.IsType, m), folder, fpath, "", nil)
 
+	s.lastTarget = o.TargetPath
 	s.cleanUpFolder(folder)
 
 	return true, "", nil
@@ -3116,8 +3149,8 @@ func mediaEntryIDs(isType uint, m *database.ParseInfo) []uint {
 		}
 
 		ids := make([]uint, 0, len(m.Episodes))
-		for i := range m.Episodes {
-			ids = append(ids, m.Episodes[i].Num1)
+		for episodeIndex := range m.Episodes {
+			ids = append(ids, m.Episodes[episodeIndex].Num1)
 		}
 
 		return ids
@@ -3157,9 +3190,11 @@ func recordOrganized(isType uint, ids []uint, folder, file, reason string, err e
 // SABnzbd ("_UNPACK_<name>"). Our own extraction folders are named
 // "<archive>_unpack" and do not match.
 func isForeignUnpackPath(fpath string) bool {
-	for _, part := range strings.FieldsFunc(fpath, func(r rune) bool {
+	parts := strings.FieldsFunc(fpath, func(r rune) bool {
 		return r == '/' || r == '\\'
-	}) {
+	})
+	for partIndex := range parts {
+		part := parts[partIndex]
 		if logger.HasPrefixI(part, "_unpack") {
 			return true
 		}
@@ -3178,7 +3213,10 @@ func (s *Organizer) skipDisallowedAlbum(folder string) bool {
 
 	if s.sourcepathCfg.DeleteDisallowed && s.belowSource(folder) {
 		if err := os.RemoveAll(folder); err != nil {
-			logger.Logtype("error", 1).Err(err).Str(logger.StrPath, folder).Msg("delete disallowed folder")
+			logger.Logtype("error", 1).
+				Err(err).
+				Str(logger.StrPath, folder).
+				Msg("delete disallowed folder")
 		} else {
 			logger.Logtype("info", 1).Str(logger.StrPath, folder).Msg("deleted - disallowed")
 		}
@@ -3203,7 +3241,8 @@ func (s *Organizer) albumDisallowed(folder string) bool {
 
 	found := false
 	filepath.WalkDir(folder, func(fpath string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && logger.SlicesContainsPart2I(s.sourcepathCfg.Disallowed, fpath) {
+		if err == nil && !d.IsDir() &&
+			logger.SlicesContainsPart2I(s.sourcepathCfg.Disallowed, fpath) {
 			found = true
 			return filepath.SkipAll
 		}
@@ -3218,7 +3257,8 @@ func (s *Organizer) albumDisallowed(folder string) bool {
 func (s *Organizer) belowSource(folder string) bool {
 	rel, err := filepath.Rel(filepath.Clean(s.sourcepathCfg.Path), filepath.Clean(folder))
 
-	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return err == nil && rel != "." && rel != ".." &&
+		!strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // checksubfiles checks for any disallowed subtitle files in the same

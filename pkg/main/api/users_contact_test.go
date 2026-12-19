@@ -57,13 +57,13 @@ func TestAccountContact(t *testing.T) {
 		t.Fatalf("send: %s", out)
 	}
 
-	msgs := database.ContactMessages(10)
+	msgs := database.ContactMessages(new(10))
 	if len(msgs) != 1 || msgs[0].Username != "bea" || msgs[0].Reason != "problem" ||
 		msgs[0].Message != "The movie A has no sound." {
 		t.Fatalf("stored: %+v", msgs)
 	}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		sess         *Session
 		reason, text string
 		want         string
@@ -72,7 +72,9 @@ func TestAccountContact(t *testing.T) {
 		{bea, "other", "  ", "at most 4000 characters"},
 		{bea, "other", strings.Repeat("x", 4001), "at most 4000 characters"},
 		{&Session{UserID: DefaultUsername, Role: database.RoleAdmin}, "other", "x", "can’t write to itself"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if out := send(tc.sess, tc.reason, tc.text); !strings.Contains(out, tc.want) {
 			t.Errorf("%q/%q: %s", tc.reason, tc.text[:min(len(tc.text), 20)], out)
 		}
@@ -107,7 +109,7 @@ func TestAccountContact(t *testing.T) {
 
 	post(HandleContactMessage, admin, "/?action=delete", nil, idp)
 
-	if len(database.ContactMessages(100)) != 9 {
+	if len(database.ContactMessages(new(100))) != 9 {
 		t.Error("not deleted")
 	}
 
@@ -145,7 +147,7 @@ func TestContactNotificationText(t *testing.T) {
 
 	loadTestLanguages(t)
 
-	if err := database.SetUserSetting(DefaultUsername, "lang", "de"); err != nil {
+	if err := database.SetUserSetting(new(DefaultUsername), new("lang"), new("de")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -190,11 +192,11 @@ func TestContactReplies(t *testing.T) {
 	bea := &Session{UserID: "bea", Role: database.RoleUser}
 	admin := &Session{UserID: DefaultUsername, Role: database.RoleAdmin}
 
-	if err := database.AddContactMessage("bea", "problem", "No sound in film A"); err != nil {
+	if err := database.AddContactMessage(new("bea"), new("problem"), new("No sound in film A")); err != nil {
 		t.Fatal(err)
 	}
 
-	id := database.ContactMessages(1)[0].ID
+	id := database.ContactMessages(new(1))[0].ID
 	idp := gin.Params{{Key: "id", Value: strconv.FormatUint(uint64(id), 10)}}
 
 	if out := post(
@@ -215,14 +217,14 @@ func TestContactReplies(t *testing.T) {
 	}
 
 	if n := database.OpenUserNotifications(
-		"bea",
+		new("bea"),
 	); len(n) != 1 ||
 		!strings.Contains(n[0].Title, "Answer to your message") {
 		t.Errorf("bea's messages: %+v", n)
 	}
 
 	if out := renderComponentToString(
-		renderContactForm("", "bea", ""),
+		renderContactForm("", new("bea"), ""),
 	); !strings.Contains(out, "Fixed, please try again.") ||
 		!strings.Contains(out, "No sound in film A") {
 		t.Errorf("My Account thread: %s", out)
@@ -262,7 +264,7 @@ func TestContactReplies(t *testing.T) {
 		t.Errorf("replies: %+v", r)
 	}
 
-	database.DeleteContactMessage(id)
+	database.DeleteContactMessage(&id)
 
 	if len(database.ContactRepliesOf([]uint{id})[id]) != 0 {
 		t.Error("replies left after deleting the message")

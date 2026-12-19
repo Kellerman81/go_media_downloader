@@ -8,6 +8,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -134,7 +135,9 @@ var wantedSections = []wantedSection{
 
 // findWantedSection looks up a section by its key.
 func findWantedSection(key string) (wantedSection, bool) {
-	for _, s := range wantedSections {
+	items := wantedSections
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if s.Key == key {
 			return s, true
 		}
@@ -154,8 +157,12 @@ type wantedList struct {
 func (s wantedSection) lists() []wantedList {
 	var out []wantedList
 
-	for _, m := range mediaEntriesForKind(s.Kind) {
-		for _, l := range m.Lists {
+	items := mediaEntriesForKind(s.Kind)
+	for itemIndex := range items {
+		m := items[itemIndex]
+		values := m.Lists
+		for valueIndex := range values {
+			l := values[valueIndex]
 			if l.Name != "" {
 				out = append(out, wantedList{Group: m.Name, Name: l.Name, Enabled: l.Enabled})
 			}
@@ -168,7 +175,8 @@ func (s wantedSection) lists() []wantedList {
 // listInfo finds the configured list named name (list names are matched
 // case-insensitively, like the listname columns).
 func listInfo(lists []wantedList, name string) (wantedList, bool) {
-	for _, l := range lists {
+	for listIndex := range lists {
+		l := lists[listIndex]
 		if strings.EqualFold(l.Name, name) {
 			return l, true
 		}
@@ -193,13 +201,13 @@ func wantedFilterFrom(ctx *gin.Context) wantedFilter {
 }
 
 func (f wantedFilter) query() string {
-	return "&q=" + url.QueryEscape(
+	return logger.JoinStrings("&q=", url.QueryEscape(
 		f.Search,
-	) + "&group=" + url.QueryEscape(
+	), "&group=", url.QueryEscape(
 		f.Group,
-	) + "&list=" + url.QueryEscape(
+	), "&list=", url.QueryEscape(
 		f.List,
-	)
+	))
 }
 
 // where returns the section's WHERE clause for f and its args. A group
@@ -210,13 +218,13 @@ func (s wantedSection) where(f wantedFilter) (string, []any) {
 	var args []any
 
 	if f.Search != "" {
-		where += " AND " + s.SearchExpr + " LIKE ? ESCAPE '\\'"
+		where = logger.JoinStrings(where, " AND ", s.SearchExpr, " LIKE ? ESCAPE '\\'")
 
-		args = append(args, "%"+escapeLikePattern(f.Search)+"%")
+		args = append(args, logger.JoinStrings("%", escapeLikePattern(f.Search), "%"))
 	}
 
 	if f.List != "" {
-		where += " AND " + s.ListExpr + " = ? COLLATE NOCASE"
+		where = logger.JoinStrings(where, " AND ", s.ListExpr, " = ? COLLATE NOCASE")
 
 		args = append(args, f.List)
 	}
@@ -224,22 +232,25 @@ func (s wantedSection) where(f wantedFilter) (string, []any) {
 	if f.Group != "" {
 		var names []string
 
-		for _, l := range s.lists() {
+		items := s.lists()
+		for itemIndex := range items {
+			l := items[itemIndex]
 			if l.Group == f.Group {
 				names = append(names, l.Name)
 			}
 		}
 
 		if len(names) == 0 {
-			return where + " AND 0", args
+			return logger.JoinStrings(where, " AND 0"), args
 		}
 
-		where += " AND " + s.ListExpr + " COLLATE NOCASE IN (?" + strings.Repeat(
+		where = logger.JoinStrings(where, " AND ", s.ListExpr, " COLLATE NOCASE IN (?", strings.Repeat(
 			", ?",
 			len(names)-1,
-		) + ")"
+		), ")")
 
-		for _, n := range names {
+		for nameIndex := range names {
+			n := names[nameIndex]
 			args = append(args, n)
 		}
 	}
@@ -250,7 +261,7 @@ func (s wantedSection) where(f wantedFilter) (string, []any) {
 // countQuery / rowsQuery assemble the COUNT and paginated SELECT for a section.
 func (s wantedSection) countQuery(f wantedFilter) (string, []any) {
 	where, args := s.where(f)
-	return "SELECT COUNT(*) " + s.From + " WHERE " + where, args
+	return logger.JoinStrings("SELECT COUNT(*) ", s.From, " WHERE ", where), args
 }
 
 // escapeLikePattern escapes LIKE wildcards so a search for "100%" or "a_b"
@@ -264,8 +275,21 @@ func (s wantedSection) rowsQuery(f wantedFilter, page int) (string, []any) {
 
 	args = append(args, wantedPageSize, (page-1)*wantedPageSize)
 
-	return "SELECT " + s.LabelExpr + " AS label, " + s.IDExpr + " AS id, " + s.ListExpr + " AS listname " +
-		s.From + " WHERE " + where + " " + s.OrderBy + " LIMIT ? OFFSET ?", args
+	return logger.JoinStrings(
+		"SELECT ",
+		s.LabelExpr,
+		" AS label, ",
+		s.IDExpr,
+		" AS id, ",
+		s.ListExpr,
+		" AS listname ",
+		s.From,
+		" WHERE ",
+		where,
+		" ",
+		s.OrderBy,
+		" LIMIT ? OFFSET ?",
+	), args
 }
 
 // wantedRow is one missing list entry.
@@ -277,7 +301,7 @@ type wantedRow struct {
 
 // renderWantedPage serves the full Wanted page.
 func renderWantedPage(ctx *gin.Context) {
-	pageNode := page("Wanted", false, false, true, renderWantedContent())
+	pageNode := page(ctx, "Wanted", false, false, true, renderWantedContent())
 
 	var buf strings.Builder
 
@@ -302,7 +326,8 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 
 	var groups []string
 
-	for _, l := range lists {
+	for listIndex := range lists {
+		l := lists[listIndex]
 		if len(groups) == 0 || groups[len(groups)-1] != l.Group {
 			groups = append(groups, l.Group)
 		}
@@ -312,7 +337,8 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 
 	groupOpts = append(groupOpts, html.Option(html.Value(""), gomponents.Text("All media groups")))
 
-	for _, g := range groups {
+	for groupIndex := range groups {
+		g := groups[groupIndex]
 		groupOpts = append(groupOpts, html.Option(html.Value(g), gomponents.Text(g)))
 	}
 
@@ -320,17 +346,19 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 
 	listOpts = append(listOpts, html.Option(html.Value(""), gomponents.Text("All lists")))
 
-	for _, g := range groups {
+	for groupIndex2 := range groups {
+		g := groups[groupIndex2]
 		opts := []gomponents.Node{gomponents.Attr("label", g)}
 
-		for _, l := range lists {
+		for listIndex2 := range lists {
+			l := lists[listIndex2]
 			if l.Group != g {
 				continue
 			}
 
 			label := l.Name
 			if !l.Enabled {
-				label += " (disabled)"
+				label = logger.JoinStrings(label, " (disabled)")
 			}
 
 			opts = append(opts, html.Option(html.Value(l.Name), gomponents.Text(label)))
@@ -342,12 +370,12 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 	// Each control reloads the results with the whole form's values.
 	reload := func(trigger string) gomponents.Node {
 		return gomponents.Group([]gomponents.Node{
-			hx.Get("/admin/wanted/tab?media=" + s.Key),
+			hx.Get(logger.JoinStrings("/admin/wanted/tab?media=", s.Key)),
 			hx.Trigger(trigger),
 			hx.Include("closest form"),
-			hx.Target("#" + resID),
+			hx.Target(logger.JoinStrings("#", resID)),
 			hx.Swap("innerHTML"),
-			hx.Indicator("#" + resID + "-ind"),
+			hx.Indicator(logger.JoinStrings("#", resID, "-ind")),
 		})
 	}
 
@@ -369,12 +397,12 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 					html.Type("search"),
 					html.Class("form-control"),
 					html.Name("q"),
-					html.Placeholder("Filter "+strings.ToLower(s.Title)+"..."),
-					gomponents.Attr("aria-label", "Filter "+s.Title),
+					html.Placeholder(logger.JoinStrings("Filter ", strings.ToLower(s.Title), "...")),
+					gomponents.Attr("aria-label", logger.JoinStrings("Filter ", s.Title)),
 					reload("keyup changed delay:350ms, search"),
 				),
 				html.Span(
-					html.ID(resID+"-ind"),
+					html.ID(logger.JoinStrings(resID, "-ind")),
 					html.Class("input-group-text htmx-indicator"),
 					html.Div(html.Class("spinner-border spinner-border-sm")),
 				),
@@ -408,15 +436,17 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 func renderWantedContent() gomponents.Node {
 	tabs := make([]pageTab, 0, len(wantedSections))
 
-	for _, s := range wantedSections {
+	items := wantedSections
+	for itemIndex := range items {
+		s := items[itemIndex]
 		// Total (unfiltered) count for the tab badge.
 		cq, _ := s.countQuery(wantedFilter{})
 		total := int(database.Getdatarow[uint](false, cq))
 
-		resID := "wres-" + s.Key
+		resID := logger.JoinStrings("wres-", s.Key)
 
 		tabs = append(tabs, pageTab{
-			id:    "wanted-" + s.Key,
+			id:    logger.JoinStrings("wanted-", s.Key),
 			icon:  s.Icon,
 			label: s.Title,
 			badge: html.Span(html.Class("badge bg-secondary"), gomponents.Textf("%d", total)),
@@ -426,7 +456,7 @@ func renderWantedContent() gomponents.Node {
 				// Results region — lazy-loads the first page.
 				html.Div(
 					html.ID(resID),
-					hx.Get("/admin/wanted/tab?media="+s.Key+"&page=1"),
+					hx.Get(logger.JoinStrings("/admin/wanted/tab?media=", s.Key, "&page=1")),
 					hx.Trigger("load"),
 					hx.Swap("innerHTML"),
 					html.Div(
@@ -520,7 +550,7 @@ func wantedListCells(lists []wantedList, name string) []gomponents.Node {
 		return []gomponents.Node{
 			html.Td(html.Class("text-muted"), gomponents.Text("—")),
 			html.Td(
-				gomponents.Text(name+" "),
+				gomponents.Text(logger.JoinStrings(name, " ")),
 				html.Span(
 					html.Class("badge bg-warning text-dark"),
 					gomponents.Text("not configured"),
@@ -557,19 +587,19 @@ func wantedResults(
 	rows []wantedRow,
 ) gomponents.Node {
 	if total == 0 {
-		msg := "All " + strings.ToLower(sec.Title) + " are accounted for."
+		msg := logger.JoinStrings("All ", strings.ToLower(sec.Title), " are accounted for.")
 		icon := "fas fa-check-circle"
 		color := "#28a745"
 
 		if f != (wantedFilter{}) {
-			msg = "No missing " + strings.ToLower(sec.Title) + " match the filter."
+			msg = logger.JoinStrings("No missing ", strings.ToLower(sec.Title), " match the filter.")
 			icon = "fas fa-magnifying-glass"
 			color = "#6c757d"
 		}
 
 		return html.Div(
 			html.Class("text-center text-muted p-5"),
-			html.I(html.Class(icon+" mb-3"), html.Style("font-size: 3rem; color: "+color+";")),
+			html.I(html.Class(logger.JoinStrings(icon, " mb-3")), html.Style(logger.JoinStrings("font-size: 3rem; color: ", color, ";"))),
 			html.H5(html.Class("text-muted"), gomponents.Text("Nothing to show")),
 			html.P(html.Class("text-muted mb-0"), gomponents.Text(msg)),
 		)
@@ -585,7 +615,8 @@ func wantedResults(
 	lists := sec.lists()
 
 	trs := make([]gomponents.Node, 0, len(rows))
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		idStr := strconv.FormatUint(uint64(r.ID), 10)
 
 		listCells := wantedListCells(lists, r.Listname)
@@ -600,7 +631,7 @@ func wantedResults(
 				html.Class("btn btn-sm btn-outline-primary wanted-search-btn"),
 				html.Data("media", sec.Key),
 				html.Data("id", idStr),
-				gomponents.Attr("aria-label", "Search for "+r.Label+" in "+r.Listname),
+				gomponents.Attr("aria-label", logger.JoinStrings("Search for ", r.Label, " in ", r.Listname)),
 				html.I(
 					html.Class("fas fa-magnifying-glass me-1"),
 					gomponents.Attr("aria-hidden", "true"),
@@ -657,8 +688,8 @@ func wantedPagination(key string, f wantedFilter, page, totalPages int) gomponen
 		return gomponents.Text("")
 	}
 
-	base := "/admin/wanted/tab?media=" + key + f.query() + "&page="
-	resTarget := "#wres-" + key
+	base := logger.JoinStrings("/admin/wanted/tab?media=", key, f.query(), "&page=")
+	resTarget := logger.JoinStrings("#wres-", key)
 
 	pageBtn := func(label string, target int, disabled bool) gomponents.Node {
 		liClass := "page-item"
@@ -673,7 +704,7 @@ func wantedPagination(key string, f wantedFilter, page, totalPages int) gomponen
 		}
 		if !disabled {
 			btn = append(btn,
-				hx.Get(base+strconv.Itoa(target)),
+				hx.Get(logger.JoinStrings(base, strconv.Itoa(target))),
 				hx.Target(resTarget),
 				hx.Swap("innerHTML"),
 			)
@@ -755,19 +786,19 @@ func wantedGamesTab() *pageTab {
 		return nil
 	}
 
-	open := len(database.GameWantedByStatus(database.GameWantedOpen)) +
-		len(database.GameWantedByStatus(database.GameWantedDownloading))
+	open := len(database.GameWantedByStatus(new(database.GameWantedOpen))) +
+		len(database.GameWantedByStatus(new(database.GameWantedDownloading)))
 
 	lists := make([]gomponents.Node, 0, len(groups))
-	for i := range groups {
+	for groupIndex := range groups {
 		lists = append(
 			lists,
 			html.H6(
 				html.Class("fw-semibold mt-3"),
-				gomponents.Text(config.GamePrefix+groups[i].Name),
+				gomponents.Text(logger.JoinStrings(config.GamePrefix, groups[groupIndex].Name)),
 			),
 			html.Div(
-				hx.Get("/games/wanted?group="+url.QueryEscape(groups[i].Name)),
+				hx.Get(logger.JoinStrings("/games/wanted?group=", url.QueryEscape(groups[groupIndex].Name))),
 				hx.Trigger("load"),
 				hx.Swap("innerHTML"),
 				html.Span(html.Class("spinner-border spinner-border-sm")),

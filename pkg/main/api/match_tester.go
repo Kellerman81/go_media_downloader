@@ -157,7 +157,9 @@ func (s *mtSession) ensurePage(n int) []*mtFolder {
 	end := min((n+1)*mtPageSize, len(s.Folders))
 
 	p := make([]*mtFolder, 0, end-n*mtPageSize)
-	for _, f := range s.Folders[n*mtPageSize : end] {
+	items := s.Folders[n*mtPageSize : end]
+	for itemIndex := range items {
+		f := items[itemIndex]
 		p = append(p, &mtFolder{Path: f})
 	}
 
@@ -178,7 +180,8 @@ func (s *mtSession) testFolders(folders []*mtFolder) {
 
 	var wg sync.WaitGroup
 
-	for _, f := range folders {
+	for folderIndex := range folders {
+		f := folders[folderIndex]
 		wg.Add(1)
 
 		sem <- struct{}{}
@@ -205,7 +208,9 @@ func (s *mtSession) testFolders(folders []*mtFolder) {
 
 			case s.ctx.Err() != nil:
 			case s.Kind.album():
-				for _, p := range importfeed.PreviewAudioFolder(s.ctx, f.Path, cfgp, dataCfg) {
+				items := importfeed.PreviewAudioFolder(s.ctx, f.Path, cfgp, dataCfg)
+				for itemIndex := range items {
+					p := items[itemIndex]
 					entries = append(entries, &mtEntry{Entry: p})
 				}
 
@@ -218,7 +223,8 @@ func (s *mtSession) testFolders(folders []*mtFolder) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 
-			for _, e := range entries {
+			for entryIndex := range entries {
+				e := entries[entryIndex]
 				s.nextID++
 
 				e.ID = s.nextID
@@ -310,13 +316,13 @@ func mtSources(cfgp *config.MediaTypeConfig, counts bool) []mtSource {
 	seen := make(map[string]bool)
 	seenUnprocessed := make(map[string]bool)
 
-	for i := range cfgp.DataImport {
-		imp := &cfgp.DataImport[i]
+	for dataImportIndex := range cfgp.DataImport {
+		imp := &cfgp.DataImport[dataImportIndex]
 		if imp.CfgPath != nil && imp.CfgPath.Path != "" && !seen[imp.CfgPath.Path] {
 			seen[imp.CfgPath.Path] = true
 			out = append(out, mtSource{
-				Value: strconv.Itoa(i) + "|" + imp.CfgPath.Path,
-				Label: "Import: " + imp.CfgPath.Path + " (" + imp.TemplatePath + ")",
+				Value: logger.JoinStrings(strconv.Itoa(dataImportIndex), "|", imp.CfgPath.Path),
+				Label: logger.JoinStrings("Import: ", imp.CfgPath.Path, " (", imp.TemplatePath, ")"),
 			})
 		}
 
@@ -332,7 +338,8 @@ func mtSources(cfgp *config.MediaTypeConfig, counts bool) []mtSource {
 			continue
 		}
 
-		for _, r := range reasons {
+		for reasonIndex := range reasons {
+			r := reasons[reasonIndex]
 			p := filepath.Join(imp.MoveUnprocessed, r.Name())
 			if !r.IsDir() || seen[p] {
 				continue
@@ -340,12 +347,12 @@ func mtSources(cfgp *config.MediaTypeConfig, counts bool) []mtSource {
 
 			seen[p] = true
 
-			label := "Unprocessed: " + r.Name()
+			label := logger.JoinStrings("Unprocessed: ", r.Name())
 			if counts {
-				label += fmt.Sprintf(" (%d folders)", mtCountEntries(p))
+				label = logger.JoinStrings(label, fmt.Sprintf(" (%d folders)", mtCountEntries(p)))
 			}
 
-			out = append(out, mtSource{Value: strconv.Itoa(i) + "|" + p, Label: label})
+			out = append(out, mtSource{Value: logger.JoinStrings(strconv.Itoa(dataImportIndex), "|", p), Label: label})
 		}
 	}
 
@@ -367,7 +374,8 @@ func mtCountEntries(dir string) int {
 
 	for {
 		names, err := f.Readdirnames(1024)
-		for _, name := range names {
+		for nameIndex := range names {
+			name := names[nameIndex]
 			if !strings.HasPrefix(name, ".") {
 				n++
 			}
@@ -382,7 +390,9 @@ func mtCountEntries(dir string) int {
 // mtResolveSource checks value against the sources of cfgp, so only
 // configured paths can be scanned.
 func mtResolveSource(cfgp *config.MediaTypeConfig, value string) (int, string, string, bool) {
-	for _, src := range mtSources(cfgp, false) {
+	srcs := mtSources(cfgp, false)
+	for sourceIndex := range srcs {
+		src := srcs[sourceIndex]
 		if src.Value != value {
 			continue
 		}
@@ -412,7 +422,8 @@ func mtCollectFolders(
 
 	var out []string
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if !e.IsDir() {
 			continue
 		}
@@ -422,7 +433,9 @@ func mtCollectFolders(
 			continue
 		}
 
-		for _, f := range structure.CollectAlbumFolders(ctx, filepath.Join(root, e.Name()), cfgp, data.CfgPath) {
+		items := structure.CollectAlbumFolders(ctx, filepath.Join(root, e.Name()), cfgp, data.CfgPath)
+		for itemIndex := range items {
+			f := items[itemIndex]
 			if logger.ContainsI(f, "_unpack") ||
 				logger.SlicesContainsPart2I(data.CfgPath.Disallowed, f) ||
 				(data.CfgPath.BlockedLen >= 1 && logger.SlicesContainsPart2I(data.CfgPath.Blocked, f)) {
@@ -439,7 +452,7 @@ func mtCollectFolders(
 // ── Handlers ─────────────────────────────────────────────────────────────────
 
 func adminPageMatchTester(ctx *gin.Context) {
-	pageNode := page("Match Tester", false, false, true, renderMatchTesterPage(getCSRFToken(ctx)))
+	pageNode := page(ctx, "Match Tester", false, false, true, renderMatchTesterPage(getCSRFToken(ctx)))
 
 	var buf strings.Builder
 
@@ -452,7 +465,8 @@ func adminPageMatchTester(ctx *gin.Context) {
 func mtRender(ctx *gin.Context, nodes ...gomponents.Node) {
 	var buf strings.Builder
 
-	for _, n := range nodes {
+	for nodeIndex := range nodes {
+		n := nodes[nodeIndex]
 		n.Render(&buf)
 	}
 
@@ -461,7 +475,7 @@ func mtRender(ctx *gin.Context, nodes ...gomponents.Node) {
 }
 
 func mtAlert(class, msg string) gomponents.Node {
-	return html.Div(html.Class("alert alert-"+class+" mb-2"), gomponents.Text(msg))
+	return html.Div(html.Class(logger.JoinStrings("alert alert-", class, " mb-2")), gomponents.Text(msg))
 }
 
 // HandleMatchTesterSources returns the source options of the chosen config.
@@ -484,7 +498,8 @@ func HandleMatchTesterSources(ctx *gin.Context) {
 	}
 
 	nodes := make([]gomponents.Node, 0, len(sources))
-	for _, src := range sources {
+	for sourceIndex := range sources {
+		src := sources[sourceIndex]
 		nodes = append(nodes, html.Option(html.Value(src.Value), gomponents.Text(src.Label)))
 	}
 
@@ -508,7 +523,7 @@ func HandleMatchTesterStart(ctx *gin.Context) {
 	if kind == nil {
 		mtRender(
 			ctx,
-			mtAlert("danger", "The match tester doesn't support media config "+cfgName+"."),
+			mtAlert("danger", logger.JoinStrings("The match tester doesn't support media config ", cfgName, ".")),
 		)
 
 		return
@@ -523,7 +538,7 @@ func HandleMatchTesterStart(ctx *gin.Context) {
 
 	folders := mtCollectFolders(ctx, root, cfgp, &cfgp.DataImport[idx])
 	if len(folders) == 0 {
-		mtRender(ctx, mtAlert("info", "No "+kind.FolderNoun+" found in "+root+"."))
+		mtRender(ctx, mtAlert("info", logger.JoinStrings("No ", kind.FolderNoun, " found in ", root, ".")))
 
 		return
 	}
@@ -652,7 +667,7 @@ func HandleMatchTesterSelect(ctx *gin.Context) {
 	s.mu.Lock()
 
 	if e, ok := s.entries[id]; ok {
-		e.Selected = ctx.PostForm("sel_"+strconv.Itoa(id)) != ""
+		e.Selected = ctx.PostForm(logger.JoinStrings("sel_", strconv.Itoa(id))) != ""
 	}
 
 	s.mu.Unlock()
@@ -710,8 +725,12 @@ func HandleMatchTesterProcess(ctx *gin.Context) {
 
 	s.mu.Lock()
 
-	for _, f := range s.pages[n] {
-		for _, e := range f.Entries {
+	items := s.pages[n]
+	for itemIndex := range items {
+		f := items[itemIndex]
+		values := f.Entries
+		for valueIndex := range values {
+			e := values[valueIndex]
 			if !e.Selected || e.Status == mtQueued || e.Status == mtRunning || e.Status == mtDone {
 				continue
 			}
@@ -729,20 +748,22 @@ func HandleMatchTesterProcess(ctx *gin.Context) {
 
 	s.mu.Unlock()
 
-	for _, e := range queued {
+	for queuedIndex := range queued {
+		e := queued[queuedIndex]
 		mtDispatch(s, e, cfgp, data)
 	}
 
 	msg := fmt.Sprintf("Queued %d entries for organizing.", len(queued))
 	if skipped > 0 {
-		msg += fmt.Sprintf(" %d selected entries have no candidate.", skipped)
+		msg = logger.JoinStrings(msg, fmt.Sprintf(" %d selected entries have no candidate.", skipped))
 	}
 
 	nodes := []gomponents.Node{mtAlert("info", msg)}
 
 	s.mu.Lock()
 
-	for _, e := range queued {
+	for queuedIndex2 := range queued {
+		e := queued[queuedIndex2]
 		nodes = append(nodes, renderMTStatus(s, e, true))
 	}
 
@@ -774,9 +795,9 @@ func mtDispatch(
 		return
 	}
 
-	name := "matchtester_" + cfgp.NamePrefix + "_" + e.Entry.Folder
+	name := logger.JoinStrings("matchtester_", cfgp.NamePrefix, "_", e.Entry.Folder)
 	if e.Entry.File != "" {
-		name += "_" + filepath.Base(e.Entry.File)
+		name = logger.JoinStrings(name, "_", filepath.Base(e.Entry.File))
 	}
 
 	err := worker.Dispatch(name, func(_ uint32, ctx context.Context) error {
@@ -791,7 +812,7 @@ func mtDispatch(
 
 		dbID, err := importfeed.ImportPreviewCandidate(ctx, c, e.Entry, cfgp, listid)
 		if err != nil {
-			setStatus(mtFailed, "creating database entry: "+err.Error())
+			setStatus(mtFailed, logger.JoinStrings("creating database entry: ", err.Error()))
 
 			return err
 		}
@@ -831,7 +852,7 @@ func mtDispatch(
 		return nil
 	}, worker.QueueData)
 	if err != nil {
-		setStatus(mtFailed, "not queued: "+err.Error())
+		setStatus(mtFailed, logger.JoinStrings("not queued: ", err.Error()))
 	}
 }
 
@@ -888,7 +909,9 @@ func mtRenamePlan(
 		Dir:     preview.FolderTarget,
 		Upgrade: &preview.Upgrade,
 	}
-	for _, t := range preview.Tracks {
+	items := preview.Tracks
+	for itemIndex := range items {
+		t := items[itemIndex]
 		plan.Files[t.Source] = t.Target
 	}
 
@@ -900,7 +923,9 @@ func mtRenamePlan(
 func renderMatchTesterPage(csrfToken string) gomponents.Node {
 	// One group per kind; the chosen config decides what is tested.
 	options := []gomponents.Node{html.Option(html.Value(""), gomponents.Text("-- select --"))}
-	for _, k := range mtKinds {
+	items := mtKinds
+	for itemIndex := range items {
+		k := items[itemIndex]
 		configs := k.configs()
 		if len(configs) == 0 {
 			continue
@@ -910,7 +935,8 @@ func renderMatchTesterPage(csrfToken string) gomponents.Node {
 
 		group = append(group, gomponents.Attr("label", k.Label))
 
-		for _, c := range configs {
+		for configIndex := range configs {
+			c := configs[configIndex]
 			group = append(
 				group,
 				html.Option(html.Value(c), html.Data("hint", k.Subtitle), gomponents.Text(c)),
@@ -1013,8 +1039,8 @@ func renderMTPage(s *mtSession, n int, csrfToken string) gomponents.Node {
 	defer s.mu.Unlock()
 
 	rows := make([]gomponents.Node, 0, len(folders))
-	for i, f := range folders {
-		rows = append(rows, renderMTFolder(s, n, i, f)...)
+	for folderIndex, f := range folders {
+		rows = append(rows, renderMTFolder(s, n, folderIndex, f)...)
 	}
 
 	pager := func(target int, label string, enabled bool) gomponents.Node {
@@ -1111,7 +1137,9 @@ func renderMTFolder(s *mtSession, n, i int, f *mtFolder) []gomponents.Node {
 	strong, medium := importfeed.RecThresholds(dataCfg)
 
 	out := make([]gomponents.Node, 0, 2*len(f.Entries))
-	for _, e := range f.Entries {
+	items := f.Entries
+	for itemIndex := range items {
+		e := items[itemIndex]
 		row := renderMTEntryRow
 		if e.Media != nil {
 			row = renderMTMediaEntryRow
@@ -1136,7 +1164,7 @@ func renderMTFolder(s *mtSession, n, i int, f *mtFolder) []gomponents.Node {
 				gomponents.Text(filepath.Base(f.Path)),
 			),
 			html.Td(html.ColSpan(strconv.Itoa(s.Kind.columns()-2)), html.Class("text-muted"),
-				gomponents.Text("no "+s.Kind.FileNoun+" files")),
+				gomponents.Text(logger.JoinStrings("no ", s.Kind.FileNoun, " files"))),
 		))
 	}
 
@@ -1153,7 +1181,7 @@ func mtSelectCell(s *mtSession, e *mtEntry, selectable bool) gomponents.Node {
 	return html.Td(html.Input(
 		html.Type("checkbox"),
 		html.Class("form-check-input"),
-		html.Name("sel_"+strconv.Itoa(e.ID)),
+		html.Name(logger.JoinStrings("sel_", strconv.Itoa(e.ID))),
 		gomponents.If(e.Selected, html.Checked()),
 		hx.Post(mtRoute+"/select"),
 		hx.Vals(fmt.Sprintf(`{"sid": %q, "id": "%d"}`, s.ID, e.ID)),
@@ -1169,10 +1197,10 @@ func mtDetailLink(s *mtSession, e *mtEntry, name string) gomponents.Node {
 	return html.A(
 		html.Href("#"),
 		hx.Get(fmt.Sprintf("%s/entry?sid=%s&id=%d", mtRoute, s.ID, e.ID)),
-		hx.Target("#mt-detail-"+idStr),
+		hx.Target(logger.JoinStrings("#mt-detail-", idStr)),
 		hx.Swap("innerHTML"),
 		gomponents.Attr("hx-on::after-request",
-			"document.getElementById('mt-detail-row-"+idStr+"').classList.remove('d-none')"),
+			logger.JoinStrings("document.getElementById('mt-detail-row-", idStr, "').classList.remove('d-none')")),
 		gomponents.Text(name),
 	)
 }
@@ -1198,7 +1226,7 @@ func renderMTEntryRow(s *mtSession, e *mtEntry, strong, medium float64) gomponen
 	)
 
 	return html.Tr(
-		html.ID("mt-row-"+idStr),
+		html.ID(logger.JoinStrings("mt-row-", idStr)),
 		checkbox,
 		folderCell,
 		html.Td(gomponents.Text(p.Album)),
@@ -1222,7 +1250,7 @@ func renderMTSummaryCells(
 
 	cell := func(suffix string, children ...gomponents.Node) gomponents.Node {
 		return html.Td(
-			html.ID("mt-"+suffix+"-"+idStr),
+			html.ID(logger.JoinStrings("mt-", suffix, "-", idStr)),
 			gomponents.If(oob, hx.SwapOOB("true")),
 			gomponents.Group(children),
 		)
@@ -1251,7 +1279,7 @@ func renderMTSummaryCells(
 }
 
 func renderMTStatus(s *mtSession, e *mtEntry, oob bool) gomponents.Node {
-	id := "mt-status-" + strconv.Itoa(e.ID)
+	id := logger.JoinStrings("mt-status-", strconv.Itoa(e.ID))
 
 	var (
 		poll  bool
@@ -1315,7 +1343,7 @@ func renderMTDetail(
 		html.Div(html.Class("small text-muted"), gomponents.Text(fmt.Sprintf(
 			"%d files, %s%s%s",
 			p.Files, mtDuration(p.RuntimeMS),
-			mtIf(p.MBID != "", ", MBID "+p.MBID), mtIf(p.ASIN != "", ", ASIN "+p.ASIN),
+			mtIf(p.MBID != "", logger.JoinStrings(", MBID ", p.MBID)), mtIf(p.ASIN != "", logger.JoinStrings(", ASIN ", p.ASIN)),
 		))),
 	}
 
@@ -1323,12 +1351,14 @@ func renderMTDetail(
 		return html.Div(
 			html.Class("p-2 border rounded bg-body-tertiary"),
 			gomponents.Group(info),
-			mtAlert("warning", "No candidates found ("+p.Err+")."),
+			mtAlert("warning", logger.JoinStrings("No candidates found (", p.Err, ").")),
 		)
 	}
 
 	candRows := make([]gomponents.Node, 0, len(p.Candidates))
-	for _, c := range p.Candidates {
+	items := p.Candidates
+	for itemIndex := range items {
+		c := items[itemIndex]
 		isChosen := chosen != nil && c.Key == chosen.Key
 
 		candRows = append(candRows, html.Tr(
@@ -1350,7 +1380,7 @@ func renderMTDetail(
 							url.QueryEscape(c.Key),
 						),
 					),
-					hx.Target("#mt-detail-"+idStr),
+					hx.Target(logger.JoinStrings("#mt-detail-", idStr)),
 					hx.Swap("innerHTML"),
 					gomponents.Text("Use"),
 				)),
@@ -1404,15 +1434,15 @@ func renderMTTracks(
 	switch {
 	case c.DBID == 0:
 		planNote = html.Div(html.Class("small text-muted mb-1"), gomponents.Text(
-			"Not in the database yet - it is created from "+mtCandidateSource(
+			logger.JoinStrings("Not in the database yet - it is created from ", mtCandidateSource(
 				c,
-			)+" when processed; the new filenames are computed then.",
+			), " when processed; the new filenames are computed then."),
 		))
 
 	case plan.Err != "":
 		planNote = html.Div(
 			html.Class("small text-danger mb-1"),
-			gomponents.Text("Rename plan: "+plan.Err),
+			gomponents.Text(logger.JoinStrings("Rename plan: ", plan.Err)),
 		)
 
 	case plan.Dir != "":
@@ -1424,7 +1454,9 @@ func renderMTTracks(
 	}
 
 	rows := make([]gomponents.Node, 0, len(c.Rows))
-	for _, r := range c.Rows {
+	items := c.Rows
+	for itemIndex := range items {
+		r := items[itemIndex]
 		var rowClass, mark string
 
 		switch {
@@ -1479,7 +1511,7 @@ func renderMTTracks(
 	}
 
 	return html.Div(
-		html.H6(gomponents.Text("Tracks: "+c.Title)),
+		html.H6(gomponents.Text(logger.JoinStrings("Tracks: ", c.Title))),
 		planNote,
 		renderMTUpgrade(plan.Upgrade),
 		leftover,
@@ -1525,10 +1557,12 @@ func renderMTUpgrade(u *structure.AlbumUpgradeCheck) gomponents.Node {
 	}
 
 	files := make([]gomponents.Node, 0, len(u.Existing))
-	for _, f := range u.Existing {
+	items := u.Existing
+	for itemIndex := range items {
+		f := items[itemIndex]
 		bitrate := "?"
 		if f.Bitrate > 0 {
-			bitrate = strconv.Itoa(f.Bitrate) + " kbps"
+			bitrate = logger.JoinStrings(strconv.Itoa(f.Bitrate), " kbps")
 		}
 
 		files = append(files, html.Tr(
@@ -1599,7 +1633,7 @@ func mtScoreBadge(dist, strong, medium float64) gomponents.Node {
 	sim := math.Max(0, 1-dist) * 100
 
 	return html.Span(
-		html.Class("badge "+class),
+		html.Class(logger.JoinStrings("badge ", class)),
 		html.Title(
 			fmt.Sprintf("distance %.3f (strong < %.2f, medium ≤ %.2f)", dist, strong, medium),
 		),
@@ -1619,23 +1653,23 @@ func mtDiffText(wanted, have string) gomponents.Node {
 
 	return html.Span(
 		html.Class("text-danger fw-semibold"),
-		html.Title("was: "+have),
+		html.Title(logger.JoinStrings("was: ", have)),
 		gomponents.Text(wanted),
 	)
 }
 
 func mtCandidateSource(c *importfeed.PreviewCandidate) string {
 	if c.DBID != 0 {
-		return "database #" + strconv.FormatUint(
+		return logger.JoinStrings("database #", strconv.FormatUint(
 			uint64(c.DBID),
 			10,
-		) + mtIf(
+		), mtIf(
 			c.Source != importfeed.PreviewSourceDatabase,
-			" ("+c.Source+")",
-		)
+			logger.JoinStrings(" (", c.Source, ")"),
+		))
 	}
 
-	return c.Source + " (new)"
+	return logger.JoinStrings(c.Source, " (new)")
 }
 
 // mtIssues lists what differs, like beets' "(missing tracks, album, …)".
@@ -1663,7 +1697,9 @@ func mtIssues(c *importfeed.PreviewCandidate, p *importfeed.PreviewEntry) string
 	}
 
 	changed := 0
-	for _, r := range c.Rows {
+	items := c.Rows
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if !r.Missing && !r.Extra && !strings.EqualFold(r.LocalTitle, r.WantedTitle) {
 			changed++
 		}
@@ -1673,7 +1709,7 @@ func mtIssues(c *importfeed.PreviewCandidate, p *importfeed.PreviewEntry) string
 		issues = append(issues, fmt.Sprintf("%d titles", changed))
 	}
 
-	return strings.Join(issues, ", ")
+	return logger.JoinStringsSep(issues, ", ")
 }
 
 func mtTrackPos(disc, track int, show bool) string {
@@ -1710,7 +1746,8 @@ func mtIf(cond bool, s string) string {
 }
 
 func coalesce(values ...string) string {
-	for _, v := range values {
+	for valueIndex := range values {
+		v := values[valueIndex]
 		if v != "" {
 			return v
 		}

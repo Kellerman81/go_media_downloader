@@ -16,23 +16,25 @@ func TestPlayProgress(t *testing.T) {
 		Position: 0,
 		Duration: 1000,
 	}
-	for _, step := range []struct {
+	steps := []struct {
 		pos     float64
 		started bool
-	}{{0, true}, {600, false}, {300, false}} {
+	}{{0, true}, {600, false}, {300, false}}
+	for stepIndex := range steps {
+		step := steps[stepIndex]
 		h.Position = step.pos
 		if err := PlayProgress(&h, step.started); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	rows := RecentPlays("bea", 10)
+	rows := RecentPlays(new("bea"), new(10))
 	if len(rows) != 1 || rows[0].Plays != 1 || rows[0].Position != 300 ||
 		rows[0].Completion != 0.6 {
 		t.Fatalf("history after one play: %+v", rows)
 	}
 
-	if got := PlayResume("bea", "movie", new(uint(7))); got != 300 {
+	if got := PlayResume(new("bea"), new("movie"), new(uint(7))); got != 300 {
 		t.Errorf("resume at %v, want 300", got)
 	}
 
@@ -41,7 +43,7 @@ func TestPlayProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := PlayResume("bea", "movie", new(uint(7))); got != 0 {
+	if got := PlayResume(new("bea"), new("movie"), new(uint(7))); got != 0 {
 		t.Errorf("resume of a finished file at %v", got)
 	}
 
@@ -51,8 +53,8 @@ func TestPlayProgress(t *testing.T) {
 	}
 
 	if rows := RecentPlays(
-		"",
-		10,
+		new(""),
+		new(10),
 	); len(rows) != 1 || rows[0].Plays != 2 ||
 		rows[0].Completion != 0 {
 		t.Errorf("history after the second play: %+v", rows)
@@ -60,7 +62,7 @@ func TestPlayProgress(t *testing.T) {
 
 	if stats := PlayStatsBy(
 		"username",
-		30,
+		new(30),
 	); len(stats) != 1 || stats[0].Key != "bea" ||
 		stats[0].Plays != 2 {
 		t.Errorf("stats by account: %+v", stats)
@@ -72,29 +74,33 @@ func TestPlayProgress(t *testing.T) {
 func TestWatchedAndContinue(t *testing.T) {
 	useUsersTestDB(t)
 
-	for _, q := range []string{
+	values := []string{
 		"insert into dbmovies (id, title, year) values (1, 'A', 2020), (2, 'B', 2021), (3, 'C', 2022)",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 2, 'EN List'), (3, 3, 'DE List')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (11, 1, 1, '/a'), (12, 2, 2, '/b'), (13, 3, 3, '/c')",
-	} {
+	}
+	for valueIndex := range values {
+		q := values[valueIndex]
 		if err := ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, h := range []PlayHistory{
+	entries := []PlayHistory{
 		{Username: "bea", Kind: "movie", FileID: 11, Title: "A", Position: 1200, Duration: 6000},
 		{Username: "bea", Kind: "movie", FileID: 12, Title: "B", Position: 5900, Duration: 6000},
 		{Username: "bea", Kind: "movie", FileID: 13, Title: "C", Position: 900, Duration: 6000},
-	} {
+	}
+	for entryIndex := range entries {
+		h := entries[entryIndex]
 		if err := PlayProgress(&h, true); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	if items := ContinuePlaying(
-		"bea",
-		"movie",
+		new("bea"),
+		new("movie"),
 		[]string{"EN List"},
 		10,
 	); len(items) != 1 || items[0].FileID != 11 ||
@@ -103,13 +109,13 @@ func TestWatchedAndContinue(t *testing.T) {
 		t.Fatalf("continue: %+v", items)
 	}
 
-	if err := SetWatched("bea", "movie", new(uint(11)), true); err != nil {
+	if err := SetWatched(new("bea"), new("movie"), new(uint(11)), true); err != nil {
 		t.Fatal(err)
 	}
 
 	if items := ContinuePlaying(
-		"bea",
-		"movie",
+		new("bea"),
+		new("movie"),
 		[]string{"EN List", "DE List"},
 		10,
 	); len(items) != 1 ||
@@ -117,17 +123,17 @@ func TestWatchedAndContinue(t *testing.T) {
 		t.Errorf("continue after watching A: %+v", items)
 	}
 
-	if c := PlayCompletions("bea", "movie", "movie_files", "movie_id", new(uint64(1))); c[11] != 1 {
+	if c := PlayCompletions(new("bea"), new("movie"), "movie_files", "movie_id", new(uint64(1))); c[11] != 1 {
 		t.Errorf("completions of A: %v", c)
 	}
 
-	if err := SetWatched("bea", "movie", new(uint(11)), false); err != nil {
+	if err := SetWatched(new("bea"), new("movie"), new(uint(11)), false); err != nil {
 		t.Fatal(err)
 	}
 
 	if c := PlayCompletions(
-		"bea",
-		"movie",
+		new("bea"),
+		new("movie"),
 		"movie_files",
 		"movie_id",
 		new(uint64(1)),
@@ -142,15 +148,15 @@ func TestWatchedAndContinue(t *testing.T) {
 func TestPlaySessions(t *testing.T) {
 	useUsersTestDB(t)
 
-	id := StartPlaySession("bea", "movie", 11, "A", "direct", "original", false)
+	id := StartPlaySession(new("bea"), new("movie"), new(uint(11)), new("A"), new("direct"), new("original"), new(false))
 	if id == 0 {
 		t.Fatal("no session row")
 	}
 
-	AddPlaySeconds(id, 10, "")
-	AddPlaySeconds(id, 5, "transcode")
+	AddPlaySeconds(&id, new(float64(10)), new(""))
+	AddPlaySeconds(&id, new(float64(5)), new("transcode"))
 
-	s := PlaySessionsSince(1)
+	s := PlaySessionsSince(new(1))
 	if len(s) != 1 || s[0].Seconds != 15 || s[0].Mode != "transcode" || s[0].Title != "A" {
 		t.Errorf("sessions: %+v", s)
 	}
@@ -161,29 +167,32 @@ func TestPlaySessions(t *testing.T) {
 func TestLastPlayedFile(t *testing.T) {
 	useUsersTestDB(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbaudiobooks (id, title) values (1, 'Book')",
 		"insert into audiobooks (id, dbaudiobook_id, listname) values (1, 1, 'L')",
 		"insert into audiobook_files (id, audiobook_id, dbaudiobook_id, location) values (1, 1, 1, '/p1'), (2, 1, 1, '/p2'), (3, 1, 1, '/p3')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	last := func() uint {
-		return LastPlayedFile("bea", "audiobook", "audiobook_files", "audiobook_id", new(uint64(1)))
+		return LastPlayedFile(new("bea"), new("audiobook"), "audiobook_files", "audiobook_id", new(uint64(1)))
 	}
 	if last() != 0 {
 		t.Fatal("played something before playing")
 	}
 
-	for _, id := range []uint{1, 2} {
+	idList := []uint{1, 2}
+	for idIndex := range idList {
 		if err := PlayProgress(
 			&PlayHistory{
 				Username: "bea",
 				Kind:     "audiobook",
-				FileID:   id,
+				FileID:   idList[idIndex],
 				Position: 60,
 				Duration: 3600,
 			},
@@ -194,14 +203,14 @@ func TestLastPlayedFile(t *testing.T) {
 
 		if err := ExecNErr(
 			"update play_history set updated_at = datetime('now', '-' || ? || ' minutes') where file_id = ?",
-			10-id,
-			id,
+			10-idList[idIndex],
+			&idList[idIndex],
 		); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if err := SetWatched("bea", "audiobook", new(uint(3)), true); err != nil {
+	if err := SetWatched(new("bea"), new("audiobook"), new(uint(3)), true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -215,27 +224,29 @@ func TestLastPlayedFile(t *testing.T) {
 func TestFinishAudiobook(t *testing.T) {
 	useUsersTestDB(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbaudiobooks (id, title) values (1, 'Book')",
 		"insert into audiobooks (id, dbaudiobook_id, listname) values (1, 1, 'L')",
 		"insert into audiobook_files (id, audiobook_id, dbaudiobook_id, location, track_number) values (1, 1, 1, '/p1', 1), (2, 1, 1, '/p2', 2), (3, 1, 1, '/p3', 3)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if FinishAudiobook("bea", new(uint(2))) {
+	if FinishAudiobook(new("bea"), new(uint(2))) {
 		t.Error("a middle part finished the book")
 	}
 
-	if !FinishAudiobook("bea", new(uint(3))) {
+	if !FinishAudiobook(new("bea"), new(uint(3))) {
 		t.Fatal("the last part didn't finish the book")
 	}
 
 	if c := PlayCompletions(
-		"bea",
-		"audiobook",
+		new("bea"),
+		new("audiobook"),
 		"audiobook_files",
 		"audiobook_id",
 		new(uint64(1)),
@@ -250,18 +261,20 @@ func TestFinishAudiobook(t *testing.T) {
 func TestContinueAudiobook(t *testing.T) {
 	useUsersTestDB(t)
 
-	for _, q := range []string{
+	values := []string{
 		"insert into dbaudiobooks (id, title) values (1, 'Book')",
 		"insert into audiobooks (id, dbaudiobook_id, listname) values (1, 1, 'L')",
 		"insert into audiobook_files (id, audiobook_id, dbaudiobook_id, location, track_number, runtime_ms) values " +
 			"(1, 1, 1, '/p1', 1, 3600000), (2, 1, 1, '/p2', 2, 3600000), (3, 1, 1, '/p3', 3, 1800000)",
-	} {
+	}
+	for valueIndex := range values {
+		q := values[valueIndex]
 		if err := ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for i, h := range []PlayHistory{
+	for elementIndex, h := range []PlayHistory{
 		{Username: "bea", Kind: "audiobook", FileID: 1, Position: 600, Duration: 3600},
 		{Username: "bea", Kind: "audiobook", FileID: 2, Position: 1800, Duration: 3600},
 	} {
@@ -271,14 +284,14 @@ func TestContinueAudiobook(t *testing.T) {
 
 		if err := ExecNErr(
 			"update play_history set updated_at = datetime('now', '-' || ? || ' minutes') where file_id = ?",
-			10-i,
-			h.FileID,
+			10-elementIndex,
+			&h.FileID,
 		); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	items := ContinuePlaying("bea", "audiobook", []string{"L"}, 10)
+	items := ContinuePlaying(new("bea"), new("audiobook"), []string{"L"}, 10)
 	if len(items) != 1 {
 		t.Fatalf("items: %+v", items)
 	}
@@ -295,21 +308,23 @@ func TestContinueAudiobook(t *testing.T) {
 func TestUserPlayTotals(t *testing.T) {
 	useUsersTestDB(t)
 
-	if got := UserPlayTotals("bea"); got != (PlayTotals{}) {
+	if got := UserPlayTotals(new("bea")); got != (PlayTotals{}) {
 		t.Fatalf("totals without plays: %+v", got)
 	}
 
-	for _, h := range []PlayHistory{
+	items := []PlayHistory{
 		{Username: "bea", Kind: "movie", FileID: 1, Duration: 3600, Position: 3600},
 		{Username: "bea", Kind: "episode", FileID: 2, Duration: 3600, Position: 1800},
 		{Username: "cid", Kind: "movie", FileID: 1, Duration: 3600, Position: 3600},
-	} {
+	}
+	for itemIndex := range items {
+		h := items[itemIndex]
 		if err := PlayProgress(&h, true); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	got := UserPlayTotals("BEA")
+	got := UserPlayTotals(new("BEA"))
 	if got.Titles != 2 || got.Plays != 2 || got.Hours != 1.5 || got.Finished != 1 ||
 		got.Last == "" {
 		t.Errorf("totals: %+v", got)
@@ -323,7 +338,7 @@ func TestUserPlayTotals(t *testing.T) {
 func TestShareWatched(t *testing.T) {
 	useUsersTestDB(t)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, year) values (1, 'A', 2020), (3, 'C', 2022)",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 1, 'DE List'), (3, 3, 'EN List')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (11, 1, 1, '/en/a'), (21, 2, 1, '/de/a'), (22, 2, 1, '/de/a2'), (31, 3, 3, '/en/c')",
@@ -333,7 +348,9 @@ func TestShareWatched(t *testing.T) {
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id) values (1, 1, 1, 1), (2, 2, 1, 1), (3, 2, 1, 2)",
 		"insert into serie_episode_files (id, location, serie_id, serie_episode_id, dbserie_episode_id, dbserie_id) values " +
 			"(101, '/en/s1', 1, 1, 1, 1), (201, '/de/s1', 2, 2, 1, 1), (202, '/de/s2', 2, 3, 2, 1)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := ExecNErr(q); err != nil {
 			t.Fatal(q, err)
 		}
@@ -342,7 +359,7 @@ func TestShareWatched(t *testing.T) {
 	old := ShareWatched
 	t.Cleanup(func() { ShareWatched = old })
 
-	ShareWatched = func(user string) bool { return user == "bea" }
+	ShareWatched = func(user *string) bool { return *user == "bea" }
 
 	watched := func(user, kind string, file uint) bool {
 		return Getdatarow[bool](
@@ -356,7 +373,7 @@ func TestShareWatched(t *testing.T) {
 	}
 
 	f11 := uint(11)
-	if err := SetWatched("bea", "movie", &f11, true); err != nil {
+	if err := SetWatched(new("bea"), new("movie"), &f11, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -365,7 +382,7 @@ func TestShareWatched(t *testing.T) {
 	}
 
 	f21 := uint(21)
-	if err := SetWatched("bea", "movie", &f21, false); err != nil {
+	if err := SetWatched(new("bea"), new("movie"), &f21, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -373,7 +390,7 @@ func TestShareWatched(t *testing.T) {
 		t.Error("unwatched isn't shared")
 	}
 
-	if err := SetWatched("cy", "movie", &f11, true); err != nil {
+	if err := SetWatched(new("cy"), new("movie"), &f11, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -405,8 +422,8 @@ func TestShareWatched(t *testing.T) {
 
 	serie := uint64(1)
 	if err := SetEntryWatched(
-		"bea",
-		"episode",
+		new("bea"),
+		new("episode"),
 		"serie_episode_files",
 		"serie_id",
 		&serie,

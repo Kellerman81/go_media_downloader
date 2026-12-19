@@ -42,13 +42,16 @@ func TestRenderMTUpgrade(t *testing.T) {
 		},
 	}
 
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		var b strings.Builder
 		if err := renderMTUpgrade(&tc.check).Render(&b); err != nil {
 			t.Fatal(err)
 		}
 
-		for _, w := range tc.want {
+		items := tc.want
+		for itemIndex := range items {
+			w := items[itemIndex]
 			if !strings.Contains(b.String(), w) {
 				t.Errorf("%s: output lacks %q:\n%s", tc.name, w, b.String())
 			}
@@ -74,7 +77,8 @@ func TestMTEntryPreselect(t *testing.T) {
 		{"no candidate", &mtEntry{Entry: &importfeed.PreviewEntry{}}, false},
 	}
 
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		if got := tc.e.preselect(0.1); got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
@@ -86,13 +90,15 @@ func TestMTSources(t *testing.T) {
 	imp := filepath.Join(root, "import")
 	unprocessed := filepath.Join(root, "tocheck")
 
-	for _, d := range []string{
+	items := []string{
 		imp,
 		filepath.Join(unprocessed, "no_match", "Book A"),
 		filepath.Join(unprocessed, "no_match", "Book B"),
 		filepath.Join(unprocessed, "no_match", ".hidden"),
 		filepath.Join(unprocessed, "no_files"),
-	} {
+	}
+	for itemIndex := range items {
+		d := items[itemIndex]
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -110,8 +116,8 @@ func TestMTSources(t *testing.T) {
 
 	labels := func(src []mtSource) []string {
 		out := make([]string, len(src))
-		for i := range src {
-			out[i] = src[i].Label
+		for sourceIndex := range src {
+			out[sourceIndex] = src[sourceIndex].Label
 		}
 
 		return out
@@ -161,12 +167,14 @@ func TestRenderMatchTesterPageGroupsConfigsByKind(t *testing.T) {
 
 	// Music and audiobooks share the album matcher; series and books have no
 	// config here and get no group.
-	for _, want := range []string{
+	wants := []string{
 		`<optgroup label="Music &amp; Audiobooks"><option value="music_Music"`,
 		`<option value="audiobook_Audio"`,
 		`<optgroup label="Movies"><option value="movie_EN"`,
 		`<optgroup label="Comics"><option value="comic_Comics"`,
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %s", want)
 		}

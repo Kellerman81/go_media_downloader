@@ -106,7 +106,9 @@ func TestParseGeneralClientSettings(t *testing.T) {
 	})
 
 	got, _ := parseGeneralConfig(c)
-	if got.ServerName != "Home" || !got.ServeWebDAV || !got.ServeJellyfin || !got.ServeAudiobookshelf || got.ServeSubsonic ||
+	if got.ServerName != "Home" || !got.ServeWebDAV || !got.ServeJellyfin ||
+		!got.ServeAudiobookshelf ||
+		got.ServeSubsonic ||
 		got.ServeOPDS ||
 		!got.ServeDLNA ||
 		got.DLNAUser != "family" ||
@@ -146,8 +148,10 @@ func TestSchedulerIntervalControls(t *testing.T) {
 	form.Set("scheduler_0_IntervalFeeds_amount", "")
 	form.Set("scheduler_0_IntervalIndexerRss_amount", "0")
 	got, err = parseSchedulerConfigs(newFormContext(t, form))
-	if err != nil || len(got) != 1 || got[0].IntervalFeeds != "" || got[0].IntervalIndexerRss != "" ||
-		got[0].IntervalDatabaseBackup != "" || got[0].CronImdb != "0 6 * * *" {
+	if err != nil || len(got) != 1 || got[0].IntervalFeeds != "" ||
+		got[0].IntervalIndexerRss != "" ||
+		got[0].IntervalDatabaseBackup != "" ||
+		got[0].CronImdb != "0 6 * * *" {
 		t.Fatalf("cleared intervals or cron did not save: %+v, %v", got, err)
 	}
 
@@ -191,8 +195,8 @@ func TestGeneralFieldsInFormAndParser(t *testing.T) {
 	var walk func(rt reflect.Type)
 
 	walk = func(rt reflect.Type) {
-		for i := range rt.NumField() {
-			f := rt.Field(i)
+		for numFieldIndex := range rt.NumField() {
+			f := rt.Field(numFieldIndex)
 			if f.Anonymous {
 				walk(f.Type)
 
@@ -209,7 +213,11 @@ func TestGeneralFieldsInFormAndParser(t *testing.T) {
 			}
 
 			if !strings.Contains(string(form), name) {
-				t.Errorf("%s (%s) isn't on the General page (config_form_general.go)", f.Name, f.Tag.Get("toml"))
+				t.Errorf(
+					"%s (%s) isn't on the General page (config_form_general.go)",
+					f.Name,
+					f.Tag.Get("toml"),
+				)
 			}
 		}
 	}

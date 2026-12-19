@@ -52,7 +52,9 @@ func (m *Manager) RegisterHandler(handler TagHandler) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	for _, ext := range handler.SupportedFormats() {
+	exts := handler.SupportedFormats()
+	for extIndex := range exts {
+		ext := exts[extIndex]
 		m.handlers[strings.ToLower(ext)] = handler
 	}
 }

@@ -1,6 +1,7 @@
 package games
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -83,10 +84,11 @@ func ParseName(file string) Name {
 		}
 	}
 
-	for _, m := range nameGroupRe.FindAllStringSubmatch(base, -1) {
-		if m[2] != "" || strings.HasPrefix(m[0], "[") {
+	mList := nameGroupRe.FindAllStringSubmatch(base, -1)
+	for mIndex := range mList {
+		if mList[mIndex][2] != "" || strings.HasPrefix(mList[mIndex][0], "[") {
 			// GoodTools codes in brackets.
-			code := strings.ToLower(m[2])
+			code := strings.ToLower(mList[mIndex][2])
 
 			switch {
 			case code == "!":
@@ -110,7 +112,7 @@ func ParseName(file string) Name {
 			continue
 		}
 
-		for part := range strings.SplitSeq(m[1], ",") {
+		for part := range strings.SplitSeq(mList[mIndex][1], ",") {
 			part = strings.TrimSpace(part)
 
 			low := strings.ToLower(part)
@@ -152,15 +154,17 @@ var articles = []string{"The", "A", "An", "Der", "Die", "Das", "Le", "La", "Les"
 func articleFirst(title string) string {
 	main, sub, hasSub := strings.Cut(title, " - ")
 
-	for _, a := range articles {
-		if strings.HasSuffix(main, ", "+a) {
-			main = a + " " + strings.TrimSuffix(main, ", "+a)
+	items := articles
+	for itemIndex := range items {
+		a := items[itemIndex]
+		if strings.HasSuffix(main, logger.JoinStrings(", ", a)) {
+			main = logger.JoinStrings(a, " ", strings.TrimSuffix(main, logger.JoinStrings(", ", a)))
 			break
 		}
 	}
 
 	if hasSub {
-		return main + " - " + sub
+		return logger.JoinStrings(main, " - ", sub)
 	}
 
 	return main

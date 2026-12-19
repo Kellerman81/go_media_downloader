@@ -24,21 +24,23 @@ func TestHandleAccountSetting(t *testing.T) {
 
 	s := &Session{UserID: DefaultUsername, Role: database.RoleAdmin}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		key, value string
 		want       int
 	}{
 		{"theme", "dark", http.StatusOK}, // 204 is only written when the request ends
 		{"theme", "purple", http.StatusBadRequest},
 		{"lp-vol", "1", http.StatusBadRequest},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		w := callAs(s, HandleAccountSetting, url.Values{"key": {tc.key}, "value": {tc.value}})
 		if w.Code != tc.want {
 			t.Errorf("%s=%s: status %d, want %d", tc.key, tc.value, w.Code, tc.want)
 		}
 	}
 
-	if got := database.GetUserSettings(DefaultUsername); got != `{"theme":"dark"}` {
+	if got := database.GetUserSettings(new(string(DefaultUsername))); strings.ReplaceAll(got, " ", "") != `{"theme":"dark"}` {
 		t.Errorf("stored settings: %s", got)
 	}
 }
@@ -55,7 +57,7 @@ func TestAccountSettingUpscale(t *testing.T) {
 		Media: config.MediaConfig{Movies: mediaGroup("EN")},
 	})
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		key, value string
 		ok         bool
 	}{
@@ -88,7 +90,9 @@ func TestAccountSettingUpscale(t *testing.T) {
 		{settingPhotoStopped, "1", true},
 		{settingPhotoStopped, "", true},
 		{settingPhotoStopped, "0", false},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := accountSettingAllowed(tc.key, tc.value); got != tc.ok {
 			t.Errorf("%s=%q: %v", tc.key, tc.value, got)
 		}
@@ -134,9 +138,9 @@ func TestLastGridView(t *testing.T) {
 	database.ExecN("insert into users (username, password_hash, role) values ('anna', 'x', 'user')")
 
 	if err := database.SetUserSetting(
-		"anna",
-		"view_lib_movie_EN",
-		"filter=missing&sort=year&page=4",
+		new("anna"),
+		new("view_lib_movie_EN"),
+		new("filter=missing&sort=year&page=4"),
 	); err != nil {
 		t.Fatal(err)
 	}

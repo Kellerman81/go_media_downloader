@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"io"
 	"net/http"
 	"net/url"
@@ -114,7 +115,7 @@ func Lookup(
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
-		APIURL+"/jeuInfos.php?"+q.Encode(),
+		logger.JoinStrings(APIURL, "/jeuInfos.php?", q.Encode()),
 		nil,
 	)
 	if err != nil {
@@ -164,17 +165,23 @@ func Lookup(
 	g := &Game{ID: uint(id)}
 
 	best := len(regionOrder) + 1
-	for _, n := range j.Noms {
+	items := j.Noms
+	for itemIndex := range items {
+		n := items[itemIndex]
 		if r := regionRank(n.Region); r < best {
 			g.Name, best = n.Text, r
 		}
 	}
 
 	// Box art, else the title screen.
-	for _, kind := range []string{"box-2D", "sstitle", "ss"} {
+	kinds := []string{"box-2D", "sstitle", "ss"}
+	for kindIndex := range kinds {
+		kind := kinds[kindIndex]
 		best = len(regionOrder) + 1
 
-		for _, m := range j.Medias {
+		values := j.Medias
+		for valueIndex := range values {
+			m := values[valueIndex]
 			if m.Type != kind || m.URL == "" {
 				continue
 			}
@@ -274,7 +281,7 @@ func CheckCredentials(ctx context.Context, cred Credentials) error {
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
-		APIURL+"/ssuserInfos.php?"+q.Encode(),
+		logger.JoinStrings(APIURL, "/ssuserInfos.php?", q.Encode()),
 		nil,
 	)
 	if err != nil {

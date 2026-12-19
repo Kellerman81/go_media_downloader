@@ -28,6 +28,8 @@ type ManualGlobalConfig struct {
 	Upgrade *bool `comment:"Default for upgrade searches: false sets dont_upgrade for all series" displayname:"Default Upgrade" toml:"upgrade"`
 	// Search false makes dont_search default to true.
 	Search *bool `comment:"Default for searches: false sets dont_search for all series" displayname:"Default Search" toml:"search"`
+	// Source is the default for source ("tvdb", "scraper", "theporndb" or "none").
+	Source string `comment:"Default metadata source for all series of this file" displayname:"Default Metadata Source" toml:"source"`
 }
 
 // ManualConfig is an entry of a manual config file (seriesconfig,
@@ -315,6 +317,9 @@ type MainConfig struct {
 	// and media server playlists.
 	Export []ExportConfig `comment:"Exports of movies or series from the database, media lists, another list or a playlist\nto a list of another service, a file or a Plex/Jellyfin playlist" toml:"export"`
 
+	// Sites are external sites searched and downloaded from with yt-dlp.
+	Sites []SiteConfig `comment:"External sites to search and download from with yt-dlp (Library Tasks > External Sites)" displayname:"External Sites" longcomment:"External sites to search and download from with yt-dlp (Library Tasks > External Sites).\nEach entry searches a site (a search URL with {query}, e.g. YouTube, SoundCloud, Dailymotion) or a music catalog (iTunes, Deezer, Spotify: metadata only, the audio is then searched on YouTube),\nand downloads the chosen result into the first import folder (data_import) of a media group, which then imports it.\nNo DRM: protected streams (Spotify, Netflix, ...) are never downloaded." toml:"sites"`
+
 	// Conversion are own and changed conversion templates (convert_video,
 	// convert_audio, convert_image of data_import).
 	Conversion []ConversionTemplateConfig `comment:"Conversion templates for convert_video, convert_audio and convert_image of the import paths.\nAn entry with the name and kind of a built-in template replaces it" toml:"conversion"`
@@ -364,15 +369,14 @@ type BrandingSettings struct {
 	BrandSubtitle string `comment:"Second line under the name in the sidebar; also appended to the name in titles.\nDefault: Downloader (only with the default name)" displayname:"Site Subtitle" longcomment:"The small line under the name at the top of the sidebar. The full name of the site is the name and this subtitle.\nWith the default name the default subtitle is Downloader; with an own name it is empty unless set here." toml:"brand_subtitle"`
 	// BrandIcon is an own icon: a URL or a picture file on the server
 	BrandIcon string `comment:"Own icon of the site: a picture file on the server or an http(s) URL.\nEmpty: the program's icon" displayname:"Site Icon" longcomment:"Replaces the icon in the sidebar, on the sign-in page, as the browser tab icon (favicon) and of the installed web app.\nA file is a path on the server (in Docker: inside the container, e.g. '/config/logo.png'); PNG, SVG, WebP or JPEG, square, at least 192x192 pixels.\nAn http(s) URL is loaded by the browser from there.\nExample: '/config/logo.png'" toml:"brand_icon"`
+	// HelpWikiURL is where the help pages' wiki comes from
+	HelpWikiURL string `comment:"Where the Help page and the question mark in the top bar load the documentation from.\nEmpty: the project's GitHub wiki; off: no wiki help" displayname:"Help Wiki" longcomment:"The Help page's Documentation tab, the wiki pages under /help/wiki and the question mark in the top bar (help for the page you are on) show the project's wiki.\nEmpty: the wiki on GitHub (pages are kept a day in the cache folder 'wiki'; the pictures load from GitHub).\nAn http(s) address: a copy of the wiki elsewhere (the page name and .md are appended).\nA folder on the server: the wiki's .md files there (in Docker: inside the container), e.g. for an install without internet.\noff: no wiki help.\nAdmins see every page, other accounts only the User-Guide page.\nExample: '/config/wiki'" toml:"help_wiki_url"`
 	// BrandCSS is own CSS added to every page
 	BrandCSS string `comment:"Own CSS added to every page after the program's styles, to change colors and classes.\nEmpty: none" displayname:"Own CSS" longcomment:"CSS rules added to every page (admin and end-user pages, the sign-in page) after all of the program's styles, so they override them.\nThe pages use Bootstrap 5 (AdminKit), so its variables and classes can be changed, for example:\n:root { --bs-primary: #8e44ad; --bs-primary-rgb: 142,68,173; }\n.btn-primary { --bs-btn-bg: #8e44ad; --bs-btn-border-color: #8e44ad; --bs-btn-hover-bg: #6c3483; }\n.sidebar, .sidebar-content, .sidebar-link, a.sidebar-link { background: #2c1a3a; }\nA mistake here can make pages hard to use; empty the field to go back." toml:"brand_css"`
 }
 
 // GameSettings are the [general] settings of the games category.
 type GameSettings struct {
-	// GameScanHours is how often the game folders are scanned
-	GameScanHours int `comment:"How often the folders of the [[media.games]] groups are scanned for new and removed games, in hours.\nDefault: 12" displayname:"Game Scan Interval (hours)" longcomment:"The game folders are scanned this often (and two minutes after the start); the Games page also has a button to scan now. A scan only reads the folders, not the files.\nDefault: 12" toml:"game_scan_hours"`
-
 	// IGDBClientID and IGDBClientSecret are a Twitch developer application
 	IGDBClientID     string `comment:"Client ID of a Twitch developer application, for IGDB (game search and wanted games).\nEmpty: no IGDB" displayname:"IGDB Client ID (Twitch)"     longcomment:"IGDB (the game database of Twitch) is searched when adding wanted games on the Games page: titles, release years, platforms and covers.\nCreate an application at dev.twitch.tv/console (free; OAuth redirect http://localhost, category Application Integration) and enter its Client ID and a Client Secret here." toml:"igdb_client_id"`
 	IGDBClientSecret string `comment:"Client secret of the Twitch developer application (IGDB)"                                              displayname:"IGDB Client Secret (Twitch)"                                                                                                                                                                                                                                                                                                                                   toml:"igdb_client_secret"`
@@ -392,8 +396,8 @@ type GameSettings struct {
 // PhotoSettings are the [general] settings of the pictures category: how
 // often the folders are scanned, place names, the AI service.
 type PhotoSettings struct {
-	// PhotoScanHours is how often the picture folders are scanned
-	PhotoScanHours int `comment:"How often the folders of the [[media.pictures]] groups are scanned for new and changed pictures, in hours.\nDefault: 12" displayname:"Photo Scan Interval (hours)" longcomment:"The folders of the pictures groups are scanned this often (and once after the start): new pictures are read (date, camera, position, the tags and persons of XMP sidecars), removed ones dropped, thumbnails made ahead.\nA scan only reads files that are new or changed since the last one.\nThe Photos page also has a button to scan now.\nDefault: 12" toml:"photo_scan_hours"`
+	// PhotoDiaryGapDays splits the photo diary into trips.
+	PhotoDiaryGapDays int `comment:"Photo diary: days without notes after which the diary starts a new trip (an entry of its trip list).\nDefault: 14" displayname:"Photo Diary Trip Gap (days)" longcomment:"The photo diary groups its days with notes into trips: a gap of more than this many days between two noted days starts a new trip, chosen in the diary's trip list (e.g. a holiday in Norway and one in the Balkans a year later).\n0 or empty: 14.\nDefault: 14" toml:"photo_diary_gap_days"`
 
 	// PhotoMapTiles is the tile server of the photo maps.
 	PhotoMapTiles string `comment:"Tile server of the photo maps: an address with {z}, {x} and {y}.\nEmpty: OpenStreetMap's (https://tile.openstreetmap.org/{z}/{x}/{y}.png)" displayname:"Photo Map Tiles" longcomment:"The photo maps (Map on the Photos page, the picture's details, setting a place) load their tiles through this server, which keeps them a week in the photo cache.\nEmpty: OpenStreetMap's tile server. It refuses networks it blocked (every tile then says Access blocked, and the log says so): use another tile server here, e.g. one of your own, and mind its terms (attribution, usage limits, API key in the address).\nExample: https://tiles.example.org/{z}/{x}/{y}.png" toml:"photo_map_tiles"`
@@ -422,14 +426,14 @@ type ServerSettings struct {
 	// WebPort defines port for web interface and API - default: 9090
 	WebPort string `comment:"TCP port number for the web interface and API server.\nThe application will listen on this" displayname:"Web Interface Port" longcomment:"TCP port number for the web interface and API server.\nThe application will listen on this port for HTTP connections.\nMake sure the port is not used by other applications.\nCommon alternatives: 8080, 8090, 9091\nExample: '9090' or '8080'\nDefault: '9090'" toml:"webport"`
 
-	// WebAPIKey defines API key for API calls - default: mysecure
-	WebAPIKey string `comment:"API key required for authentication with the REST API.\nUsed by third-party applications and scripts to" displayname:"Web API Key" longcomment:"API key required for authentication with the REST API.\nUsed by third-party applications and scripts to access the API.\nAlso serves as the default admin password for the web interface.\nUse a strong, unique key for security.\nExample: 'mySecureApiKey123'\nDefault: 'mysecure' (change this!)" toml:"webapikey"`
+	// WebAPIKey defines API key for API calls (random in a new config)
+	WebAPIKey string `comment:"API key required for authentication with the REST API.\nUsed by third-party applications and scripts to" displayname:"Web API Key" longcomment:"API key required for authentication with the REST API.\nUsed by third-party applications and scripts to access the API.\nAlso the password of the built-in admin login while no account has the admin role,\nand the key that resets an admin account's password on the login page.\nUse a strong, unique key for security.\nExample: 'mySecureApiKey123'\nDefault: a random key, made when the config file is created" toml:"webapikey"`
 
 	// PublicURL is the address the web interface is reached at from outside
 	PublicURL string `comment:"The address the web interface is reached at from outside (links in mails and notifications).\nEmpty: the address of the last request" displayname:"Public Address" longcomment:"The address the web interface is reached at from outside, e.g. https://media.example.org,\nbehind a reverse proxy with its path, e.g. https://example.org/media.\nLinks in mails (account approved, password reset, notifications) and in push messages use it.\nEmpty: the address the web interface was last reached at (X-Forwarded-Proto and X-Forwarded-Host of a reverse proxy are honoured,\nbut not a path prefix). Example: 'https://media.example.org'" toml:"public_url"`
 
 	// WebPortalEnabled serves the web interface (WebPortalGate) - default: true
-	WebPortalEnabled bool `comment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides" displayname:"Enable Web Interface" longcomment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides a user-friendly interface for configuration and monitoring.\nWhen false, no web page is served (login, admin and end-user pages, share links): only the REST API (/api/movies, /api/series, ...), the app endpoints (Jellyfin, Subsonic, WebDAV, OPDS, DLNA) and Swagger answer. Turn it back on in this file.\nDefault: true" toml:"web_portal_enabled"`
+	WebPortalEnabled bool `comment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides" displayname:"Enable Web Interface" longcomment:"Enable the web-based administration interface.\nWhen true, you can access the application through a web browser.\nProvides a user-friendly interface for configuration and monitoring.\nWhen false, no web page is served (login, admin and end-user pages, share links): only the REST API (/api/movies, /api/series, ...), the app endpoints (Jellyfin, Subsonic, WebDAV, OPDS, DLNA) and Swagger answer. Turn it back on in this file, then restart the program (with enable_file_watcher on, saving the file is enough).\nDefault: true" toml:"web_portal_enabled"`
 
 	// SuggestionsEnabled finds movies and series to add (Suggestions page,
 	// job Find Suggestions daily) - default: false
@@ -444,6 +448,9 @@ type ServerSettings struct {
 	// PasswordMinLength is the shortest password an account may set - default: 10
 	PasswordMinLength int `comment:"Shortest password an account may set (web accounts).\nDefault: 10 (0 = default, at least 8)" displayname:"Password Minimum Length" longcomment:"Shortest password an account may set for the web interface.\nChecked when a password is set or changed; existing passwords keep working.\nDefault: 10 (0 = default). Values below 8 count as 8." toml:"password_min_length"`
 
+	// RequireTwoFactor makes accounts set up a second login factor - default: "" (nobody)
+	RequireTwoFactor string `comment:"Accounts that must set up a second login factor (authenticator app or passkey):\n'' = nobody, 'admins', 'all'" displayname:"Require Two-Factor Login" longcomment:"Accounts that must set up a second login factor (an authenticator app or a passkey, My Account → Security).\nAfter the login such an account only reaches My Account until it has one.\nThe built-in admin login (the web API key) and the app logins (WebDAV, Jellyfin, Subsonic, OPDS, Audiobookshelf, gallery logins) ask no second factor.\n'' = nobody (each account decides), 'admins', 'all'. Default: ''" toml:"require_two_factor"`
+
 	// PasswordCharClasses is how many kinds of characters a password needs - default: 3
 	PasswordCharClasses int `comment:"How many of the four kinds of characters a password needs:\nlowercase letters, uppercase letters, digits, other characters.\nDefault: 3 (0 = default, 1 = any)" displayname:"Password Character Kinds" longcomment:"How many of the four kinds of characters a password needs:\nlowercase letters, uppercase letters, digits and other characters (space, punctuation, ...).\nDefault: 3 (\"3 of 4\"; 0 = default). 1 accepts any password of the minimum length." toml:"password_char_classes"`
 
@@ -453,6 +460,11 @@ type ServerSettings struct {
 	// When set to true, the application will monitor specified directories for file changes
 	// Default is false
 	EnableFileWatcher bool `comment:"Enable automatic monitoring of configuration file changes.\nWhen true, the application will watch the config file" displayname:"Enable Configuration File Watcher" longcomment:"Enable automatic monitoring of configuration file changes.\nWhen true, the application will watch the config file and reload changes automatically.\nAllows configuration updates without restarting the application.\nUseful for live configuration adjustments during operation.\nMay consume additional system resources for file monitoring.\nDefault: false (manual restart required for config changes)" toml:"enable_file_watcher"`
+
+	// ConfigSkipComments and ConfigSkipEmpty make the saved config.toml
+	// shorter (see compactConfig).
+	ConfigSkipComments bool `comment:"Write config.toml without the description comments." displayname:"Config File Without Comments" longcomment:"When the program saves config.toml (settings pages, setup wizard), it writes a description above every setting. With this on it leaves them out: the file gets much shorter, the descriptions stay on the settings pages and in the wiki.\nApplies from the next save.\nDefault: false" toml:"config_skip_comments"`
+	ConfigSkipEmpty    bool `comment:"Write config.toml and the Series Config files without settings that are empty, 0 or false." displayname:"Config File Without Empty Settings" longcomment:"When the program saves config.toml, settings whose value is empty ('', [], {}), 0 or false are left out (with their description). A setting that is missing reads the same as one with that value, so nothing changes; their defaults still apply. Add a setting back by hand or on the settings pages.\nThe Series Config page saves its files (series, books, audiobooks, music, comics) the same way; an empty value that overrides a [global] default is kept.\nApplies from the next save.\nDefault: false" toml:"config_skip_empty"`
 }
 
 // LoggingSettings are the [general] settings of the log files.
@@ -540,8 +552,15 @@ type CacheSettings struct {
 	SearcherSize int `comment:"Initial memory allocation size for search result storage.\nHigher values reduce memory reallocations during large searches" displayname:"Search Result Buffer Size" longcomment:"Initial memory allocation size for search result storage.\nHigher values reduce memory reallocations during large searches.\nCalculate as: (number of indexers) × (max entries per search) × (alternate titles).\nToo low causes frequent reallocations, too high wastes memory.\nRecommended range: 1000-10000\nDefault: 5000\nCurrently not used by the searcher (kept for config compatibility)." toml:"searcher_size"`
 }
 
-// DatabaseSettings are the [general] settings of the database backups.
+// DatabaseSettings are the [general] settings of the databases and their backups.
 type DatabaseSettings struct {
+	// DatabaseType selects SQLite (the files in ./databases) or a MySQL/MariaDB server
+	DatabaseType string `comment:"Database the program keeps its data in: 'sqlite' (the files in ./databases) or 'mysql' (a MySQL or MariaDB server, see database_dsn).\nDefault: sqlite. A change takes effect after a restart" displayname:"Database Type" longcomment:"Database the program keeps its data in.\n- 'sqlite': the files data.db and imdb.db in ./databases (default)\n- 'mysql': a MySQL 8 or MariaDB 10.6 (or newer) server, given by database_dsn and imdb_database_dsn. The tables are created on the first start; to take the data along, use Tools - Database Maintenance - Copy to MySQL first.\nA change takes effect after a restart." toml:"database_type"`
+	// DatabaseDSN is the MySQL connection of the main database
+	DatabaseDSN string `comment:"MySQL/MariaDB connection of the main database (for database_type 'mysql'): user:password@tcp(host:3306)/database" displayname:"Database Connection" longcomment:"MySQL/MariaDB connection of the main database, used when database_type is 'mysql'.\nFormat: user:password@tcp(host:3306)/database (the database must exist and be empty or made by this program; the user needs to create tables and triggers in it).\nExample: gmd:secret@tcp(192.168.1.10:3306)/gmd" toml:"database_dsn"`
+	// ImdbDatabaseDSN is the MySQL connection of the IMDb database
+	ImdbDatabaseDSN string `comment:"MySQL/MariaDB connection of the IMDb database (for database_type 'mysql'): user:password@tcp(host:3306)/database. Use a database of its own" displayname:"IMDb Database Connection" longcomment:"MySQL/MariaDB connection of the IMDb database, used when database_type is 'mysql'. Use a database of its own (not the one of database_dsn): the IMDb import replaces its tables.\nFormat: user:password@tcp(host:3306)/database\nExample: gmd:secret@tcp(192.168.1.10:3306)/gmd_imdb" toml:"imdb_database_dsn"`
+
 	// MaxDatabaseBackups defines the maximum number of database backups to retain
 	MaxDatabaseBackups int `comment:"Maximum number of database backup files to keep before deleting old ones.\nAutomatic backups are created" displayname:"Maximum Database Backups" longcomment:"Maximum number of database backup files to keep before deleting old ones.\nAutomatic backups are created during maintenance and configuration changes.\nOlder backups beyond this limit are automatically deleted.\nSet to 0 to completely disable database backups (not recommended).\nHigher values preserve more backup history but use more disk space.\nRecommended range: 3-10 backups\nDefault: 0 (backups disabled)" toml:"max_database_backups"`
 
@@ -557,16 +576,16 @@ type MetadataSources struct {
 	AgeLimitShowUnrated bool `comment:"Accounts with an age limit also see movies and series without a known age rating.\nDefault: false (hidden)" displayname:"Age Limit: Show Unrated" longcomment:"An account with an age limit (user management) sees movies and series up to that age. Titles whose rating isn't known yet (not fetched yet, or TMDb has none for the country or the US) are hidden from it unless this is on.\nDefault: false" toml:"age_limit_show_unrated"`
 
 	// MovieMetaSourceImdb defines whether to scan IMDB for movie metadata - default: false
-	MovieMetaSourceImdb bool `comment:"Enable IMDB as a metadata source for movies.\nWhen true, movie information like ratings, cast, plot, etc will be fetched" displayname:"Movie IMDB Metadata" longcomment:"Enable IMDB as a metadata source for movies.\nWhen true, movie information like ratings, cast, plot, etc. will be fetched from IMDB.\nRequires local IMDB database setup (see imdbindexer section).\nProvides comprehensive movie data but requires significant setup.\nDefault: false" toml:"movie_meta_source_imdb"`
+	MovieMetaSourceImdb bool `comment:"Use IMDb (the local IMDb database) for movies: identifying them by title and their details." displayname:"Movie IMDB Metadata" longcomment:"Use IMDb for movies: the local IMDb database (see [imdbindexer]) gives titles, years, ratings and runtimes; no plot.\nTurns the source on for both uses: identifying a movie by its title (RSS and file names, movie_rss_meta_source_priority / movie_parse_meta_source_priority) and fetching its details in movie_meta_source_priority order. A source in a priority list whose switch is off is skipped.\nDefault: false when missing in the file; a new configuration has true." toml:"movie_meta_source_imdb"`
 
 	// MovieMetaSourceTmdb defines whether to scan TMDb for movie metadata - default: false
-	MovieMetaSourceTmdb bool `comment:"Enable The Movie Database (TMDb) as a metadata source for movies.\nWhen true, movie information will be fetched from TMDb" displayname:"Movie TMDb Metadata" longcomment:"Enable The Movie Database (TMDb) as a metadata source for movies.\nWhen true, movie information will be fetched from TMDb API.\nRequires themoviedb_apikey to be configured.\nProvides high-quality movie metadata with posters and backdrops.\nDefault: false" toml:"movie_meta_source_tmdb"`
+	MovieMetaSourceTmdb bool `comment:"Use TMDb for movies: identifying them by title and their details." displayname:"Movie TMDb Metadata" longcomment:"Use The Movie Database for movies: overview, genres, posters and backdrops, release dates, collections. Needs themoviedb_apikey.\nTurns the source on for both uses: identifying a movie by its title (RSS and file names, movie_rss_meta_source_priority / movie_parse_meta_source_priority) and fetching its details in movie_meta_source_priority order. A source in a priority list whose switch is off is skipped.\nDefault: false when missing in the file; a new configuration has true (needs its API key where it has one)." toml:"movie_meta_source_tmdb"`
 
 	// MovieMetaSourceOmdb defines whether to scan OMDB for movie metadata - default: false
-	MovieMetaSourceOmdb bool `comment:"Enable Open Movie Database (OMDb) as a metadata source for movies.\nWhen true, movie information will be fetched from OMDb" displayname:"Movie OMDb Metadata" longcomment:"Enable Open Movie Database (OMDb) as a metadata source for movies.\nWhen true, movie information will be fetched from OMDb API.\nRequires omdb_apikey to be configured.\nProvides movie ratings, plot summaries, and basic metadata.\nDefault: false" toml:"movie_meta_source_omdb"`
+	MovieMetaSourceOmdb bool `comment:"Use OMDb for movies: identifying them by title and their details." displayname:"Movie OMDb Metadata" longcomment:"Use the Open Movie Database for movies: plot, ratings and basic details. Needs omdb_apikey.\nTurns the source on for both uses: identifying a movie by its title (RSS and file names, movie_rss_meta_source_priority / movie_parse_meta_source_priority) and fetching its details in movie_meta_source_priority order. A source in a priority list whose switch is off is skipped.\nDefault: false" toml:"movie_meta_source_omdb"`
 
 	// MovieMetaSourceTrakt defines whether to scan Trakt for movie metadata - default: false
-	MovieMetaSourceTrakt bool `comment:"Enable Trakt as a metadata source for movies.\nWhen true, movie information will be fetched from Trakt API" displayname:"Movie Trakt Metadata" longcomment:"Enable Trakt as a metadata source for movies.\nWhen true, movie information will be fetched from Trakt API.\nRequires Trakt authentication (client ID/secret) to be configured.\nProvides user ratings, watch statistics, and social features.\nDefault: false" toml:"movie_meta_source_trakt"`
+	MovieMetaSourceTrakt bool `comment:"Use Trakt for movie details." displayname:"Movie Trakt Metadata" longcomment:"Use Trakt for movie details (overview, ratings, IDs) in movie_meta_source_priority order. Needs trakt_client_id. Trakt is not used to identify movies by title.\nA source in movie_meta_source_priority whose switch is off is skipped.\nDefault: false" toml:"movie_meta_source_trakt"`
 
 	// MovieMetaSourcePlex defines whether to use the Plex server as a movie metadata source - default: false
 	MovieMetaSourcePlex bool `comment:"Enable your Plex server as a metadata source for movies.\nFills empty fields of movies Plex has, matched by IMDB/TMDb ID" displayname:"Movie Plex Metadata" longcomment:"Enable your Plex server (plex_server_url, plex_token) as a metadata source for movies.\nOnly movies in your Plex libraries are found, matched by IMDB or TMDb ID.\nPlex answers in its library language, which helps when other sources lack a translation.\nAdd 'plex' to movie_meta_source_priority to set its position; it is skipped while this is off.\nDefault: false" toml:"movie_meta_source_plex"`
@@ -575,19 +594,16 @@ type MetadataSources struct {
 	MovieMetaSourceJellyfin bool `comment:"Enable your Jellyfin server as a metadata source for movies.\nFills empty fields of movies Jellyfin has, matched by IMDB/TMDb ID" displayname:"Movie Jellyfin Metadata" longcomment:"Enable your Jellyfin server (jellyfin_server_url, jellyfin_token) as a metadata source for movies.\nOnly movies in your Jellyfin libraries are found, matched by IMDB or TMDb ID.\nAdd 'jellyfin' to movie_meta_source_priority to set its position; it is skipped while this is off.\nDefault: false" toml:"movie_meta_source_jellyfin"`
 
 	// MovieAlternateTitleMetaSourceImdb defines whether to scan IMDB for alternate movie titles - default: false
-	MovieAlternateTitleMetaSourceImdb bool `comment:"Fetch alternate movie titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved" displayname:"Movie IMDB Alternate Titles" longcomment:"Fetch alternate movie titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved from IMDB.\nHelps find releases with different naming conventions or translations.\nRequires movie_meta_source_imdb to be enabled.\nDefault: false" toml:"movie_alternate_title_meta_source_imdb"`
+	MovieAlternateTitleMetaSourceImdb bool `comment:"Fetch alternate movie titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved" displayname:"Movie IMDB Alternate Titles" longcomment:"Fetch alternate movie titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved from IMDB.\nHelps find releases with different naming conventions or translations.\nRequires movie_meta_source_imdb to be enabled.\nDefault: false when missing in the file; a new configuration has true." toml:"movie_alternate_title_meta_source_imdb"`
 
 	// MovieAlternateTitleMetaSourceTmdb defines whether to scan TMDb for alternate movie titles - default: false
-	MovieAlternateTitleMetaSourceTmdb bool `comment:"Fetch alternate movie titles from TMDb to improve search results.\nWhen true, international titles and alternate names are retrieved" displayname:"Movie TMDb Alternate Titles" longcomment:"Fetch alternate movie titles from TMDb to improve search results.\nWhen true, international titles and alternate names are retrieved from TMDb.\nImproves matching of releases with regional or translated titles.\nRequires movie_meta_source_tmdb to be enabled.\nDefault: false" toml:"movie_alternate_title_meta_source_tmdb"`
-
-	// MovieAlternateTitleMetaSourceOmdb defines whether to scan OMDB for alternate movie titles - default: false
-	MovieAlternateTitleMetaSourceOmdb bool `comment:"Fetch alternate movie titles from OMDb to improve search results.\nWhen true, alternative titles are retrieved from OMDb API" displayname:"Movie OMDb Alternate Titles" longcomment:"Fetch alternate movie titles from OMDb to improve search results.\nWhen true, alternative titles are retrieved from OMDb API.\nProvides additional title variations for better release matching.\nRequires movie_meta_source_omdb to be enabled.\nDefault: false" toml:"movie_alternate_title_meta_source_omdb"`
+	MovieAlternateTitleMetaSourceTmdb bool `comment:"Fetch alternate movie titles from TMDb to improve search results.\nWhen true, international titles and alternate names are retrieved" displayname:"Movie TMDb Alternate Titles" longcomment:"Fetch alternate movie titles from TMDb to improve search results.\nWhen true, international titles and alternate names are retrieved from TMDb.\nImproves matching of releases with regional or translated titles.\nRequires movie_meta_source_tmdb to be enabled.\nDefault: false when missing in the file; a new configuration has true (needs its API key where it has one)." toml:"movie_alternate_title_meta_source_tmdb"`
 
 	// MovieAlternateTitleMetaSourceTrakt defines whether to scan Trakt for alternate movie titles - default: false
 	MovieAlternateTitleMetaSourceTrakt bool `comment:"Fetch alternate movie titles from Trakt to improve search results.\nWhen true, alternative titles and aliases are retrieved" displayname:"Movie Trakt Alternate Titles" longcomment:"Fetch alternate movie titles from Trakt to improve search results.\nWhen true, alternative titles and aliases are retrieved from Trakt API.\nProvides community-contributed title variations for better matching.\nRequires movie_meta_source_trakt to be enabled.\nDefault: false" toml:"movie_alternate_title_meta_source_trakt"`
 
 	// SerieAlternateTitleMetaSourceImdb defines whether to scan IMDB for alternate series titles - default: false
-	SerieAlternateTitleMetaSourceImdb bool `comment:"Fetch alternate TV series titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved" displayname:"Series IMDB Alternate Titles" longcomment:"Fetch alternate TV series titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved from IMDB.\nHelps find releases with different naming conventions or translations.\nRequires IMDB database setup and appropriate series metadata source.\nDefault: false" toml:"serie_alternate_title_meta_source_imdb"`
+	SerieAlternateTitleMetaSourceImdb bool `comment:"Fetch alternate TV series titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved" displayname:"Series IMDB Alternate Titles" longcomment:"Fetch alternate TV series titles from IMDB to improve search results.\nWhen true, foreign language titles and alternate names are retrieved from IMDB.\nHelps find releases with different naming conventions or translations.\nRequires IMDB database setup and appropriate series metadata source.\nDefault: false when missing in the file; a new configuration has true." toml:"serie_alternate_title_meta_source_imdb"`
 
 	// SerieAlternateTitleMetaSourceTrakt defines whether to scan Trakt for alternate series titles - default: false
 	SerieAlternateTitleMetaSourceTrakt bool `comment:"Fetch alternate TV series titles from Trakt to improve search results.\nWhen true, alternative titles and aliases are retrieved" displayname:"Series Trakt Alternate Titles" longcomment:"Fetch alternate TV series titles from Trakt to improve search results.\nWhen true, alternative titles and aliases are retrieved from Trakt API.\nProvides community-contributed title variations for better matching.\nRequires serie_meta_source_trakt to be enabled.\nDefault: false" toml:"serie_alternate_title_meta_source_trakt"`
@@ -596,13 +612,13 @@ type MetadataSources struct {
 	MovieMetaSourcePriority []string `comment:"Priority order for movie metadata providers.\nWhen specified, this overrides individual movie_meta_source_* settings" displayname:"Movie Metadata Source Priority" longcomment:"Priority order for movie metadata providers.\nList providers in order of preference: first is tried first; on a refresh only the first may overwrite stored fields, later ones fill gaps.\nAvailable options: 'imdb', 'tmdb', 'omdb', 'trakt', 'plex', 'jellyfin'\n'plex' and 'jellyfin' are skipped unless movie_meta_source_plex / movie_meta_source_jellyfin is on.\nExample: ['tmdb', 'imdb', 'omdb', 'plex']\nDefault: imdb, tmdb, omdb, trakt" multiline:"true" toml:"movie_meta_source_priority"`
 
 	// MovieRSSMetaSourcePriority defines priority order to scan metadata providers for movie RSS - overrides individual settings
-	MovieRSSMetaSourcePriority []string `comment:"Priority order for movie metadata when processing RSS feeds.\nWhen specified, this overrides individual movie_meta_source_* settings" displayname:"Movie RSS Metadata Priority" longcomment:"Priority order for movie metadata when processing RSS feeds.\nWhen specified, this overrides individual movie_meta_source_* settings for RSS imports.\nList providers in order of preference for RSS-discovered movies.\nAvailable options: 'imdb', 'tmdb', 'omdb', 'trakt'\nExample: ['tmdb', 'imdb']\nLeave empty to use individual settings." multiline:"true" toml:"movie_rss_meta_source_priority"`
+	MovieRSSMetaSourcePriority []string `comment:"Order of the sources that identify a movie from RSS releases by its title.\nEmpty: imdb, tmdb, omdb" displayname:"Movie RSS Metadata Priority" longcomment:"Order of the sources that identify a movie (find its IMDb ID) from RSS releases by title and year; the first that finds it wins.\nAvailable: imdb, tmdb, omdb. Each also needs its movie_meta_source_* switch: a source whose switch is off is skipped.\nExample: ['tmdb', 'imdb']\nEmpty: imdb, tmdb, omdb" multiline:"true" toml:"movie_rss_meta_source_priority"`
 
 	// MovieParseMetaSourcePriority defines priority order to scan metadata providers for movie file parsing - overrides individual settings
-	MovieParseMetaSourcePriority []string `comment:"Priority order for movie metadata when parsing files.\nWhen specified, this overrides individual movie_meta_source_* settings for parsing" displayname:"Movie Parse Metadata Priority" longcomment:"Priority order for movie metadata when parsing files.\nWhen specified, this overrides individual movie_meta_source_* settings for file parsing.\nList providers in order of preference for identifying movies from filenames.\nAvailable options: 'imdb', 'tmdb', 'omdb', 'trakt'\nExample: ['imdb', 'tmdb']\nLeave empty to use individual settings." multiline:"true" toml:"movie_parse_meta_source_priority"`
+	MovieParseMetaSourcePriority []string `comment:"Order of the sources that identify a movie from file names by its title.\nEmpty: imdb, tmdb, omdb" displayname:"Movie Parse Metadata Priority" longcomment:"Order of the sources that identify a movie (find its IMDb ID) from file names by title and year; the first that finds it wins.\nAvailable: imdb, tmdb, omdb. Each also needs its movie_meta_source_* switch: a source whose switch is off is skipped.\nExample: ['tmdb', 'imdb']\nEmpty: imdb, tmdb, omdb" multiline:"true" toml:"movie_parse_meta_source_priority"`
 
 	// SerieMetaSourceTmdb defines whether to scan TMDb for series metadata - default: false
-	SerieMetaSourceTmdb bool `comment:"Enable The Movie Database (TMDb) as a metadata source for TV series.\nWhen true, series information" displayname:"Series TMDb Metadata" longcomment:"Enable The Movie Database (TMDb) as a metadata source for TV series.\nWhen true, series information will be fetched from TMDb API.\nRequires themoviedb_apikey to be configured.\nProvides high-quality series metadata with posters and episode information.\nDefault: false" toml:"serie_meta_source_tmdb"`
+	SerieMetaSourceTmdb bool `comment:"Enable The Movie Database (TMDb) as a metadata source for TV series.\nWhen true, series information" displayname:"Series TMDb Metadata" longcomment:"Enable The Movie Database (TMDb) as a metadata source for TV series.\nWhen true, series information will be fetched from TMDb API.\nRequires themoviedb_apikey to be configured.\nProvides high-quality series metadata with posters and episode information.\nDefault: false when missing in the file; a new configuration has true (needs its API key where it has one)." toml:"serie_meta_source_tmdb"`
 
 	// SerieMetaSourceTrakt defines whether to scan Trakt for series metadata - default: false
 	SerieMetaSourceTrakt bool `comment:"Enable Trakt as a metadata source for TV series.\nWhen true, series information will be fetched" displayname:"Series Trakt Metadata" longcomment:"Enable Trakt as a metadata source for TV series.\nWhen true, series information will be fetched from Trakt API.\nRequires Trakt authentication (client ID/secret) to be configured.\nProvides user ratings, watch statistics, and social features for series.\nDefault: false" toml:"serie_meta_source_trakt"`
@@ -614,14 +630,14 @@ type MetadataSources struct {
 	SerieMetaSourceJellyfin bool `comment:"Enable your Jellyfin server as a metadata source for TV series and episodes.\nFills empty fields of series Jellyfin has, matched by TVDB/IMDB/TMDb ID" displayname:"Series Jellyfin Metadata" longcomment:"Enable your Jellyfin server (jellyfin_server_url, jellyfin_token) as a metadata source for TV series and their episodes.\nOnly series in your Jellyfin libraries are found, matched by TVDB, IMDB or TMDb ID.\nAdd 'jellyfin' to serie_meta_source_priority to set its position; it is skipped while this is off.\nDefault: false" toml:"serie_meta_source_jellyfin"`
 
 	// SerieMetaSourcePriority defines the order of the series metadata sources
-	SerieMetaSourcePriority []string `comment:"Priority order for TV series metadata providers.\nThe first source that answers may overwrite on refresh; later ones only fill gaps" displayname:"Series Metadata Source Priority" longcomment:"Priority order for TV series metadata providers.\nAvailable: tvdb, tvmaze, tmdb, trakt, plex, jellyfin\nThe first source that delivers data may overwrite stored fields on a refresh; every later source only fills empty fields.\ntmdb, trakt, plex and jellyfin also need their serie_meta_source_* switch.\nEpisodes are listed by TVDB when it is in the list; the other sources fill gaps in this order.\nDefault: tvdb, tvmaze, tmdb, trakt (the order before this setting existed)" multiline:"true" toml:"serie_meta_source_priority"`
+	SerieMetaSourcePriority []string `comment:"Priority order for TV series metadata providers.\nThe first source that answers may overwrite on refresh; later ones only fill gaps" displayname:"Series Metadata Source Priority" longcomment:"Priority order for TV series metadata providers.\nAvailable: tvdb, tvmaze, tmdb, trakt, plex, jellyfin\nThe first source that delivers data may overwrite stored fields on a refresh; every later source only fills empty fields.\ntmdb, trakt, plex and jellyfin also need their serie_meta_source_* switch.\nEpisodes are listed by TVDB when it is in the list; trakt, plex and jellyfin then fill missing episodes and episode fields in this order (tvmaze and tmdb don't add episodes).\nDefault: tvdb, tvmaze, tmdb, trakt (the order before this setting existed)" multiline:"true" toml:"serie_meta_source_priority"`
 
 	// MusicMetaSourcePriority controls which music metadata providers are active and in what order.
 	// An empty list enables all providers in the default order: musicbrainz → acoustid → lastfm → discogs → deezer.
 	// To disable a provider, omit it from the list.
 	// Note: removing 'musicbrainz' severely limits matching — it is the track-listing source
 	// for candidates not yet fully populated in the database.
-	MusicMetaSourcePriority []string `comment:"Active music metadata providers in priority order.\nEmpty = all available providers in default order (musicbrainz → acoustid → lastfm → discogs → deezer → theaudiodb → itunes).\nTo disable a provider, omit it from the list." displayname:"Music Metadata Source Priority" longcomment:"Controls which music metadata providers are active and the order they are tried.\nEmpty list (default): all available providers are used in the default order:\n  musicbrainz → acoustid → lastfm → discogs → deezer → theaudiodb → itunes\nTo disable a provider, simply omit it:\n  ['musicbrainz', 'lastfm', 'discogs'] - skip AcoustID fingerprinting\n  ['musicbrainz', 'discogs'] - skip both AcoustID and Last.fm\nNote: 'acoustid' and 'lastfm' also require their API keys to be configured.\nWarning: removing 'musicbrainz' from the list will break track-listing lookups\nfor albums not yet fully populated in the local database." multiline:"true" toml:"music_meta_source_priority"`
+	MusicMetaSourcePriority []string `comment:"Active music metadata providers in priority order.\nEmpty = all available providers in default order (musicbrainz → acoustid → lastfm → discogs → deezer → theaudiodb → itunes).\nTo disable a provider, omit it from the list." displayname:"Music Metadata Source Priority" longcomment:"Controls which music metadata providers are active and the order they are tried.\nEmpty list (default): all available providers are used in the default order:\n  musicbrainz → acoustid → lastfm → discogs → deezer → theaudiodb → itunes\nTo disable a provider, simply omit it:\n  ['musicbrainz', 'lastfm', 'discogs'] - skip AcoustID fingerprinting\n  ['musicbrainz', 'discogs'] - skip both AcoustID and Last.fm\nNote: 'acoustid' and 'lastfm' also require their API keys to be configured.\nWarning: removing 'musicbrainz' from the list will break track-listing lookups\nfor albums not yet fully populated in the local database.\nA change applies when the general settings are saved (or config.toml is reloaded)." multiline:"true" toml:"music_meta_source_priority"`
 
 	// MusicMetaSourcePenalties adds a fixed distance penalty for candidates from specific
 	// metadata providers. Keys are provider names (e.g. "discogs", "lastfm"), values are
@@ -629,6 +645,10 @@ type MetadataSources struct {
 	// A positive value makes a provider's candidates harder to match; use 0.0 to disable.
 	// Example: {"discogs": 0.1} adds 0.10 to every Discogs candidate's distance score.
 	MusicMetaSourcePenalties map[string]float64 `comment:"Distance penalty added to candidates from specific metadata providers.\nKeys are provider names (e.g. 'discogs', 'lastfm'), values are the extra distance.\nPositive value = harder to match." displayname:"Music Metadata Source Penalties" toml:"music_meta_source_penalties"`
+
+	// AudiobookMetaSourcePriority are the audiobook sources besides Audible
+	// and the order their descriptions are preferred in.
+	AudiobookMetaSourcePriority []string `comment:"Audiobook metadata sources besides Audible, and which description wins: audible, audnex, openlibrary.\nEmpty: audible, audnex, openlibrary" displayname:"Audiobook Metadata Sources" longcomment:"Audible always identifies an audiobook (by its ASIN, in the group's audible_region) and gives its title, authors, narrators, series and runtime. This list says which other sources are used and in which order their description is preferred:\n- audible: the description of Audible's own lookup.\n- audnex: Audnexus, the chapter list (replace_embedded_chapters, matching by chapters), the publisher, language and genres, and its description. Left out: no Audnexus requests, no chapter lists.\n- openlibrary: the description of the matching Open Library book (searched by title and author; only a close match counts), for books whose Audible text is short or missing.\nThe description is taken from the first source in the list that has one (Audnex and Open Library are only asked when the sources before them had none; when none has one, Audible's is kept); the other fields from Audible first, the sources then fill gaps.\nExamples: ['openlibrary', 'audible', 'audnex'] prefers Open Library's description; ['audible'] uses Audible alone.\nA change applies when the general settings are saved.\nEmpty: audible, audnex, openlibrary (Audible's description first, as before the setting existed)" multiline:"true" toml:"audiobook_meta_source_priority"`
 }
 
 // ProviderKeys are the [general] settings of the accounts at the metadata providers: API keys, tokens, Trakt app.
@@ -641,6 +661,12 @@ type ProviderKeys struct {
 
 	// TheMovieDBApiKey defines API key for TMDb - get from: https://www.themoviedb.org/settings/api
 	TheMovieDBApiKey string `comment:"API Read Access Token or API Key for The Movie Database (TMDb).\nThe token is needed to sync TMDB lists (list_sync)" displayname:"TMDb API Key" longcomment:"Credential for The Movie Database (TMDb): posters, plot, cast, popular and discover lists, etc.\nBoth credentials of https://www.themoviedb.org/settings/api work: the API Read Access Token (the long 'eyJ...' one) or the short API Key.\nSyncing TMDB lists (list_sync, TMDB login) needs the API Read Access Token.\nLeave empty if you don't want TMDb integration.\nExample: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6' or 'eyJhbGciOiJIUzI1NiJ9...'" toml:"themoviedb_apikey"`
+
+	// SpotifyClientID and SpotifyClientSecret are an app's client
+	// credentials for the Spotify catalog of External Sites.
+	SpotifyClientID string `comment:"Client ID of a Spotify app (developer.spotify.com) for searching Spotify in External Sites" displayname:"Spotify Client ID" longcomment:"Client ID of an app from developer.spotify.com/dashboard, for [[sites]] with metadata 'spotify' (search only: titles, artists, albums, covers; audio comes from audio_search).\nDefault: empty" toml:"spotify_client_id"`
+
+	SpotifyClientSecret string `comment:"Client secret of that Spotify app" displayname:"Spotify Client Secret" longcomment:"Client secret of the Spotify app of spotify_client_id.\nDefault: empty" toml:"spotify_client_secret"`
 
 	// TraktClientID defines client ID for Trakt - get from: https://trakt.tv/oauth/applications/new
 	TraktClientID string `comment:"Client ID for Trakt API integration.\nRequired for Trakt features like list syncing and user ratings.\nNote: Trakt currently requires a paid account (Trakt VIP) for API access." displayname:"Trakt Client ID" longcomment:"Client ID for Trakt API integration.\nRequired for Trakt features like list syncing and user ratings.\nNote: Trakt currently requires a paid account (Trakt VIP) for API access.\nCreate an application at: https://trakt.tv/oauth/applications/new\nUse 'http://localhost:9090' as the redirect URI.\nLeave empty if you don't want Trakt integration.\nExample: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0'" toml:"trakt_client_id"`
@@ -886,7 +912,7 @@ type LibrarySettings struct {
 	CoverCacheDir string `comment:"Folder for cached covers and posters of the Library page.\nDefault: ./cache/covers" displayname:"Cover Cache Folder" longcomment:"Folder where the Library page stores covers and posters after loading them once from TMDb, TheTVDB, the music and book providers, Plex or Jellyfin.\nIn Docker, map it to a volume so the cache survives container updates.\nThe folder can be emptied any time; covers are loaded again when shown.\nDefault: ./cache/covers" toml:"cover_cache_dir"`
 
 	// CacheKeepDays sets how long the files of a cache folder are kept
-	CacheKeepDays []string `comment:"How long files of a cache folder are kept: 'folder=days' entries, e.g. 'subs=30'.\nEmpty: kept until unused" displayname:"Cache Retention (days)" longcomment:"How long the files of a cache folder are kept, as 'folder=days' entries.\nThe Clean up file cache job removes files of these folders made more than that many days ago;\nthey are made again when needed.\nFolders: covers, subs, karaoke, photos, gamecovers, sprites, gamepacks.\nExample: ['subs=30', 'sprites=90']\nNot listed or 0: kept as long as they are used (game packages: 30 days unused)." toml:"cache_keep_days"`
+	CacheKeepDays []string `comment:"How long files of a cache folder are kept: a cache folder and its days per entry ('folder=days' in the file, e.g. 'karaoke=14').\nEmpty: kept until unused" displayname:"Cache Retention (days)" longcomment:"How long the files of a cache folder are kept, as 'folder=days' entries.\nThe Clean up file cache job removes files of these folders made more than that many days ago;\nthey are made again when needed.\nFolders: covers, subs, karaoke, photos, gamecovers, sprites, gamepacks.\nkaraoke: an instrumental of the separation service takes about as much space as its song. It counts from its last play, is also removed after every new separation, and isn't separated again by the Precache Media Files job, only when the song is played in karaoke mode again.\nExample: ['subs=30', 'sprites=90']\nNot listed or 0: kept as long as they are used (game packages: 30 days unused)." toml:"cache_keep_days"`
 
 	// PlayerVideoProfiles are the transcoding qualities of the Library player
 	PlayerVideoProfiles []string `comment:"Video qualities the Library player can transcode to.\nFormat: name|height|video kbit/s|audio kbit/s" displayname:"Player Video Qualities" longcomment:"Video qualities offered by the Library player when a file can't be played as it is (e.g. MKV/AVI) or a lower bitrate is wanted, and the heights accounts may upscale to (My Account).\nOne entry per quality: name|height|video kbit/s|audio kbit/s\nThe height is a maximum: smaller videos keep their size unless the account allows upscaling. Keep the names: accounts store the name of the quality they chose (the Wizard button builds the list and keeps existing names).\nVideo bitrates for H.264 (the player's codec), from 'good' to 'very good':\n- 8K (4320): 50000-100000 kbit/s\n- 4K (2160): 16000-45000\n- 1440p: 9000-16000\n- 1080p: 6000-20000\n- 720p: 2000-5000\n- 480p: 1000-2000\n- 360p: 500-1000\nAudio: 96-128 kbit/s for small qualities, 160-192 for 720p/1080p, 256-320 for 4K/8K.\nThe connection needs about video + audio bitrate plus 20 % (e.g. 1080p 8 Mbit/s: about 10 Mbit/s).\nTranscoding uses ffmpeg (next to ffprobe_path, or from PATH) and costs CPU: 1080p works on most CPUs, 4K in real time needs player_hw_accel (VA-API, Quick Sync), 8K mostly can't be converted in real time and is only useful for upscaling to an 8K TV.\nDefault: 8K 80 Mbps|4320|80000|320, 4K 40 Mbps|2160|40000|320, 4K 25 Mbps|2160|25000|256, 4K 16 Mbps|2160|16000|256, 1440p 12 Mbps|1440|12000|192, 1440p 9 Mbps|1440|9000|192, 1080p 20 Mbps|1080|20000|192, 1080p 12 Mbps|1080|12000|192, 1080p 10 Mbps|1080|10000|192, 1080p|1080|8000|192, 720p|720|4000|160, 720p 3 Mbps|720|3000|160, 720p 2 Mbps|720|2000|128, 480p|480|1500|128, 360p|360|700|96" multiline:"true" toml:"player_video_profiles"`
@@ -1019,11 +1045,11 @@ type UserNotifications struct {
 	UserPushNotification string `comment:"Name of a [[notification]] of type ntfy, pushover or telegram that sends the accounts' push messages.\nEmpty: no push" displayname:"User Push Messages Via" longcomment:"Name of a [[notification]] entry of type ntfy, pushover or telegram.\nAccounts enter their own recipient in My Account and choose per event whether it is pushed:\nan ntfy topic, a Pushover user key or a Telegram chat ID.\nThe entry's server, app token or bot is used; only the recipient is the account's.\nEmpty: no push messages.\nExample: 'Ntfy'" toml:"user_push_notification"`
 
 	// AdminContactNotifications name the [[notification]] entries that pass on the accounts' messages
-	AdminContactNotifications []string `comment:"Default [[notification]] entries for messages accounts send the built-in admin.\nThe built-in admin can choose destinations on My Account → Messages" displayname:"Admin Contact Notifications" longcomment:"Accounts can write the admin from My Account (a reason and a text). Every message is kept in the Inbox. These [[notification]] entries are the built-in admin’s defaults until it saves delivery choices on My Account → Messages.\nExample: ['pushover-admin']" multiline:"true" toml:"admin_contact_notifications"`
+	AdminContactNotifications []string `comment:"Default [[notification]] entries for messages accounts send the admins.\nEach admin can choose destinations on My Account → Messages" displayname:"Admin Contact Notifications" longcomment:"Accounts can write the admin from My Account (a reason and a text). Every message is kept in the Inbox. These [[notification]] entries are every admin’s defaults until the admin saves delivery choices on My Account → Messages.\nExample: ['pushover-admin']" multiline:"true" toml:"admin_contact_notifications"`
 	// UploadDir is the folder accounts with the upload feature put files in, one subfolder each
 	UploadDir string `comment:"Folder accounts with the upload feature put files in (any kind), each in a subfolder of its name; the admin screens them.\nEmpty: no uploads besides pictures" displayname:"Upload Folder" longcomment:"Accounts with the upload feature can upload files from My Account (tab Upload) into <this folder>/<account name>/, keeping the subfolders of an uploaded folder. Nothing is added to the library by itself: the admin screens the files in the Inbox (tab Uploads), downloads or deletes them and moves what he keeps into the media folders.\nadmin_upload_notifications tell the admin about new uploads.\nIn Docker map it to a volume. Not one of the media folders.\nExample: '/data/uploads'" toml:"upload_dir"`
 	// AdminUploadNotifications name the [[notification]] entries that tell the admin about uploads
-	AdminUploadNotifications []string `comment:"Default [[notification]] entries for the built-in admin when an account uploads files.\nThe built-in admin can choose destinations on My Account → Messages" displayname:"Upload Notifications" toml:"admin_upload_notifications"`
+	AdminUploadNotifications []string `comment:"Default [[notification]] entries for the admins when an account uploads files.\nEach admin can choose destinations on My Account → Messages" displayname:"Upload Notifications" toml:"admin_upload_notifications"`
 }
 
 // ExternalTools are the [general] settings of the programs and services the app calls.
@@ -1060,6 +1086,19 @@ type ExternalTools struct {
 	// loads the pages of chart, bestseller and htmlxpath scrapes
 	HeadlessChromeURL string `comment:"Base URL of a headless Chrome (browserless) that loads chart, bestseller and htmlxpath scraper pages.\nEmpty fetches them directly" displayname:"Headless Chrome URL" longcomment:"Base URL of a headless Chrome service with the browserless /content API (e.g. container ghcr.io/browserless/chromium).\nWhen set, musiccharts and bookbestsellers lists, htmlxpath movie scraper lists and htmlxpath series scrapers\nload their pages through it instead of a direct HTTP request,\nfor sites that only serve a real browser.\nExample: 'http://192.168.1.59:9222'\nDefault: empty (direct request)" toml:"headless_chrome_url"`
 
+	// YtdlpPath is the yt-dlp executable of External Sites
+	YtdlpPath string `comment:"Path to the yt-dlp executable for External Sites. Default: yt-dlp from PATH" displayname:"yt-dlp Executable Path" longcomment:"Path to yt-dlp (github.com/yt-dlp/yt-dlp), used by [[sites]] (Library Tasks > External Sites) to search and download. ffmpeg must be in PATH too (merging, audio extraction).\nKeep it current (yt-dlp -U): sites change often.\nDefault: empty (yt-dlp from PATH)" toml:"ytdlp_path"`
+
+	// AIImageURL is the OpenAI-compatible images API of the photo editor's
+	// edit by prompt
+	AIImageURL string `comment:"OpenAI-compatible images API for the photo editor's AI edit by prompt.\nEmpty disables" displayname:"AI Image Editing URL" longcomment:"Base URL of an OpenAI-compatible images API (POST <url>/images/edits) for the photo editor's 'AI edit': describe a change and the picture comes back edited.\nThe picture is sent to this service. OpenAI: 'https://api.openai.com/v1' with ai_image_model 'gpt-image-1'; a compatible self-hosted server (e.g. stable-diffusion.cpp's sd-server, see the wiki's Photos page) keeps pictures at home: 'http://192.168.1.10:1234/v1'.\nExample: 'https://api.openai.com/v1'\nDefault: empty (no AI edit)" toml:"ai_image_url"`
+
+	// AIImageKey is the API key of ai_image_url
+	AIImageKey string `comment:"API key for ai_image_url (sent as Bearer token). Empty: none" displayname:"AI Image Editing API Key" longcomment:"API key for ai_image_url, sent as 'Authorization: Bearer <key>'. OpenAI: a key from platform.openai.com (the edits are billed to it). Empty for a server without keys.\nDefault: empty" toml:"ai_image_key"`
+
+	// AIImageModel is the model of ai_image_url
+	AIImageModel string `comment:"Model for the AI edit, e.g. gpt-image-1. Empty: the service's default" displayname:"AI Image Editing Model" longcomment:"Model name sent with each AI edit. OpenAI: 'gpt-image-1' (or 'gpt-image-1-mini', 'dall-e-2'); for other servers the name of the model they serve.\nDefault: empty (the service's default)" toml:"ai_image_model"`
+
 	// UnzipPath specifies the path to the unzip executable for unpacking ZIP archives
 	UnzipPath string `comment:"Absolute path to the unzip executable for extracting ZIP archives.\nSpecifying the full path improves performance" displayname:"Unzip Executable Path" longcomment:"Absolute path to the unzip executable for extracting ZIP archives.\nSpecifying the full path improves performance by avoiding PATH searches.\nUsed as fallback for ZIP files if 7-Zip is not available.\nAvailable on most Unix-like systems by default.\nExample: '/usr/bin/unzip' or 'C:\\Windows\\System32\\tar.exe'\nDefault: 'unzip' (search in PATH)" toml:"unzip_path"`
 
@@ -1090,12 +1129,9 @@ type FileHandling struct {
 	// MinFreeSpaceGB is the space kept free on the library drives
 	MinFreeSpaceGB uint16 `comment:"Free space in GB to keep on the library drives (0 = no check)" displayname:"Minimum Free Space (GB)" longcomment:"Free space in GB the library drives keep: no release is sent to the download client while the first data path of its media group has less, and no file is copied into the library when less would remain.\nMoves on the same drive need no space and always run.\nDefault: 0 (no check)" toml:"min_free_space_gb"`
 
-	// StorageCheckHours is how often the scheduled storage check runs
-	StorageCheckHours int `comment:"How often the library and import folders are checked for free space and reachability, in hours (-1 = off).\nDefault: 6" displayname:"Storage Check Interval (hours)" longcomment:"The scheduled job Check Storage looks at every data and import folder of the media groups this often: whether it is reachable and how much space is free.\nWhen a folder falls below storage_low_space_percent or storage_critical_space_percent free space, or can't be reached, the admins get the admin notification Storage alert (Inbox → Admin notifications); again when it is fine again, and once a day while it stays so.\n0 means 6; -1 switches the check off.\nDefault: 6" toml:"storage_check_hours"`
-
 	// StorageLowSpacePercent and StorageCriticalSpacePercent are the alert thresholds
-	StorageLowSpacePercent      int `comment:"Free space in percent below which a folder gets a low-space alert.\nDefault: 10"   displayname:"Low Space Alert (%)"      longcomment:"The scheduled storage check (storage_check_hours) and the Storage Health page warn when a folder's drive has less free space than this, in percent of its size.\nDefault: 10" toml:"storage_low_space_percent"`
-	StorageCriticalSpacePercent int `comment:"Free space in percent below which a folder gets a critical alert.\nDefault: 5" displayname:"Critical Space Alert (%)" longcomment:"The scheduled storage check (storage_check_hours) and the Storage Health page report a folder as critical when its drive has less free space than this, in percent of its size.\nDefault: 5"  toml:"storage_critical_space_percent"`
+	StorageLowSpacePercent      int `comment:"Free space in percent below which a folder gets a low-space alert.\nDefault: 10" displayname:"Low Space Alert (%)"      longcomment:"The scheduled storage check (interval_storage_check of the Default scheduler) and the Storage Health page warn when a folder's drive has less free space than this, in percent of its size.\nA [[paths]] entry can set its own limit (storage_low_space_percent there).\nDefault: 10"                toml:"storage_low_space_percent"`
+	StorageCriticalSpacePercent int `comment:"Free space in percent below which a folder gets a critical alert.\nDefault: 5"   displayname:"Critical Space Alert (%)" longcomment:"The scheduled storage check (interval_storage_check of the Default scheduler) and the Storage Health page report a folder as critical when its drive has less free space than this, in percent of its size.\nA [[paths]] entry can set its own limit (storage_critical_space_percent there).\nDefault: 5" toml:"storage_critical_space_percent"`
 }
 
 // ImdbConfig defines the configuration for the IMDb indexer.
@@ -1131,10 +1167,13 @@ type MediaConfig struct {
 	// Series defines the configuration for all series media types
 	Series []MediaTypeConfig `comment:"Configuration definitions for all your TV series and episodic content.\nEach entry defines a separate media" displayname:"TV Series Media Groups" longcomment:"Configuration definitions for all your TV series and episodic content.\nEach entry defines a separate media group with its own settings for:\n- Quality profiles and search preferences\n- Storage paths and file organization\n- Indexers and download clients to use\n- Notification settings for new episodes\n- List integrations and metadata sources\nYou can create multiple series groups for different types:\n- Regular TV shows, anime, documentaries, etc.\n- Different quality requirements (4K vs HD)\n- Separate storage locations or indexers\nExample: Create 'tv-hd' and 'tv-4k' groups with different quality profiles" toml:"series"`
 	// Movies defines the configuration for all movies media types
-	Movies     []MediaTypeConfig `comment:"Configuration definitions for all your movie collections and film content.\nEach entry defines a separate media" displayname:"Movie Media Groups" longcomment:"Configuration definitions for all your movie collections and film content.\nEach entry defines a separate media group with its own settings for:\n- Quality profiles and search preferences\n- Storage paths and file organization\n- Indexers and download clients to use\n- Notification settings for new releases\n- List integrations and metadata sources\nYou can create multiple movie groups for different purposes:\n- Different genres (action, documentaries, foreign films)\n- Quality tiers (4K, HD, standard definition)\n- Separate storage locations or collection types\nExample: Create 'movies-4k' and 'movies-hd' groups with different storage paths" toml:"movies"`
-	Books      []MediaTypeConfig
-	AudioBooks []MediaTypeConfig
-	Music      []MediaTypeConfig
+	Movies []MediaTypeConfig `comment:"Configuration definitions for all your movie collections and film content.\nEach entry defines a separate media" displayname:"Movie Media Groups" longcomment:"Configuration definitions for all your movie collections and film content.\nEach entry defines a separate media group with its own settings for:\n- Quality profiles and search preferences\n- Storage paths and file organization\n- Indexers and download clients to use\n- Notification settings for new releases\n- List integrations and metadata sources\nYou can create multiple movie groups for different purposes:\n- Different genres (action, documentaries, foreign films)\n- Quality tiers (4K, HD, standard definition)\n- Separate storage locations or collection types\nExample: Create 'movies-4k' and 'movies-hd' groups with different storage paths" toml:"movies"`
+	// Books, AudioBooks and Music are the book, audiobook and music groups.
+	// Files written before these tags read [[media.Books]] etc.; the decoder
+	// matches keys case-insensitively, so those still load.
+	Books      []MediaTypeConfig `comment:"Book groups: lists, quality, search, download and naming of e-books" displayname:"Book Groups" toml:"books"`
+	AudioBooks []MediaTypeConfig `comment:"Audiobook groups: lists, quality, search, download and naming of audiobooks" displayname:"Audiobook Groups" toml:"audiobooks"`
+	Music      []MediaTypeConfig `comment:"Music groups: artist and album lists, quality, search, download and tagging" displayname:"Music Groups" toml:"music"`
 	// Pictures are folders of pictures for the Photos page; they are not
 	// downloaded, only scanned (not media groups of the download jobs).
 	Pictures []MediaTypeConfig `comment:"Picture groups for the Photos page: data are the picture folders ([[paths]]), scanned with their subfolders.\nNothing is downloaded" displayname:"Picture Groups" longcomment:"Picture groups for the Photos page; accounts see a group when picture_<name> is among their media groups.\ndata: the [[paths]] with the pictures (JPEG, PNG, GIF, WebP, AVIF, HEIC/HEIF, TIFF, BMP), scanned with all their subfolders, which are the albums. Files are only read, never changed.\nOf the path, blocked skips folders and files whose path contains one of its words, min_size skips smaller files (MB).\nQuality, scheduler, lists and naming are not used." toml:"pictures"`
@@ -1155,11 +1194,14 @@ type MediaTypeConfig struct {
 	// Precache selects the caches the scheduled precache job builds for this group.
 	// DisableDownload, DisableShare and DisableFileDelete switch these off for
 	// every account (admins too); an account's own rights still apply.
-	DisableDownload   bool `comment:"Nobody downloads files of this group (Library, share links, apps). Default: false" displayname:"Disable Downloads" longcomment:"Switches downloading off for this group, for every account including admins: the Library's Download, download share links, and the downloads of the Jellyfin, Subsonic and Audiobookshelf apps. Playing in the browser and apps stays. An account without the download right can't download in any group.\nDefault: false" toml:"disable_download"`
-	DisableShare      bool `comment:"Nobody creates share links of this group. Default: false" displayname:"Disable Sharing" longcomment:"Switches share links off for this group, for every account including admins. Existing links keep working until they expire (delete them under Shared Links). An account without the share right can't share in any group.\nDefault: false" toml:"disable_share"`
-	DisableFileDelete bool `comment:"Nobody deletes files of this group from the Library. Default: false" displayname:"Disable File Deletion" longcomment:"Switches the Library's 'Delete with the files' (entries, episodes and files) off for this group, for admins too; removing entries from the lists keeps working and the files stay on disk.\nDefault: false" toml:"disable_file_delete"`
+	DisableDownload   bool `comment:"Nobody downloads files of this group (Library, share links, apps). Default: false" displayname:"Disable Downloads"     longcomment:"Switches downloading off for this group, for every account including admins: the Library's Download, download share links, and the downloads of the Jellyfin, Subsonic and Audiobookshelf apps. Playing in the browser and apps stays. An account without the download right can't download in any group.\nDefault: false" toml:"disable_download"`
+	DisableShare      bool `comment:"Nobody creates share links of this group. Default: false"                          displayname:"Disable Sharing"       longcomment:"Switches share links off for this group, for every account including admins. Existing links keep working until they expire (delete them under Shared Links). An account without the share right can't share in any group.\nDefault: false"                                                                                 toml:"disable_share"`
+	DisableFileDelete bool `comment:"Nobody deletes files of this group from the Library. Default: false"               displayname:"Disable File Deletion" longcomment:"Switches the Library's 'Delete with the files' (entries, episodes and files) off for this group, for admins too; removing entries from the lists keeps working and the files stay on disk.\nDefault: false"                                                                                                                toml:"disable_file_delete"`
 
-	Precache []string `comment:"Caches to build for this group in the Precache Media Files job. Empty: on demand." displayname:"Precache" longcomment:"Build selected media caches in the separate Precache Media Files job. Options depend on the group type. TOML values: covers, gamecovers, karaoke, photos, subs, sprites. Example: ['covers', 'sprites']. Karaoke uses the configured separation service." toml:"precache"`
+	// ArchivePath is the folder Stale Media moves the group's entries to.
+	ArchivePath string `comment:"Folder that Stale Media (Library Tasks) moves this group's unwatched entries to.\nEmpty: no archive, only delete" displayname:"Archive Folder" longcomment:"Folder that Library Tasks → Stale Media moves entries of this group to (movies, series, albums, audiobooks added long ago and not played since).\nThe entry's folder keeps its place below the group's data path, e.g. /archive/movies/Title (2001)/; the entry leaves the list (optionally excluded, so lists don't add it again).\nMay be on another disk or share (the files are copied, then removed). Empty: Stale Media only offers delete.\nDefault: empty" toml:"archive_path"`
+
+	Precache []string `comment:"Caches to build for this group in the Precache Media Files job. Empty: on demand." displayname:"Precache" longcomment:"Build selected media caches in the separate Precache Media Files job. Options depend on the group type. TOML values: covers, gamecovers, karaoke, photos, subs, sprites. Example: ['covers', 'sprites']. Karaoke uses the configured separation service and keeps an instrumental of every song of the group: about as much space as the music itself; a retention for karaoke in cache_keep_days removes the ones not played." toml:"precache"`
 
 	// IntroVideo is a video the player shows before each video of the group.
 	IntroVideo string `comment:"Video file(s) the player shows before each movie or episode of the group (skippable): ',' one after another, '|' one at random.\nEmpty: none" displayname:"Intro Video" longcomment:"Full path of a video file the player shows before each movie or episode of this group that starts from its beginning (not when resuming, casting or over AirPlay). It can be skipped. Use a format browsers play as it is (MP4 with H.264 and AAC).\nSeveral videos: ',' plays them one after another, '|' picks one of them at random each time; missing files are left out.\nEmpty: no intro.\nExamples: '/data/intros/cinema.mp4', '/data/intros/a.mp4|/data/intros/b.mp4', '/data/intros/trailer1.mp4|/data/intros/trailer2.mp4,/data/intros/cinema.mp4'" toml:"intro_video"`
@@ -1885,8 +1927,9 @@ type IndexersConfig struct {
 	// Name is the name of the template
 	Name string `comment:"Unique name for this indexer configuration.\nUsed to identify this indexer in quality profiles and logs.\nChoose" displayname:"Indexer Configuration Name" longcomment:"Unique name for this indexer configuration.\nUsed to identify this indexer in quality profiles and logs.\nChoose a descriptive name that identifies the indexer site.\nExample: 'nzbgeek', 'drunkenslug', 'nzbfinder'" toml:"name"`
 
-	// IndexerType is the type of the indexer, currently has to be newznab
-	IndexerType string `comment:"Protocol type used by this indexer.\nCurrently only 'newznab' is supported.\nNewznab is the standard API used" displayname:"Indexer Protocol Type" longcomment:"Protocol type used by this indexer.\nCurrently only 'newznab' is supported.\nNewznab is the standard API used by most Usenet indexers.\nTorrent indexers using Newznab-compatible APIs also use 'newznab'.\nExample: 'newznab'" toml:"type"`
+	// IndexerType is the API of the indexer: newznab, torznab or torrent
+	// (all spoken by the newznab provider), torrentrss (RSS feed only).
+	IndexerType string `comment:"API of this indexer: newznab (Usenet), torznab or torrent (Jackett, Prowlarr, ...), torrentrss (only an RSS feed)." displayname:"Indexer Protocol Type" longcomment:"API of this indexer:\n- newznab: Usenet indexers and NZBHydra\n- torznab or torrent: torrent indexers with a Torznab API (Jackett, Prowlarr); the same client as newznab\n- torrentrss: a feed that has no search, used only by the RSS searches\nWhether releases are NZBs or torrents is the protocol setting.\nExample: 'newznab'" toml:"type"`
 
 	// URL is the main url of the indexer
 	URL string `comment:"Base URL of the indexer website.\nThis should be the main domain without any API paths.\nDo" displayname:"Indexer Base URL" longcomment:"Base URL of the indexer website.\nThis should be the main domain without any API paths.\nDo not include '/api' or other paths - they're added automatically.\nMust include protocol (http:// or https://).\nExample: 'https://api.nzbgeek.info' or 'https://drunkenslug.com'" toml:"url"`
@@ -1966,7 +2009,11 @@ type PathsConfig struct {
 	Name string `comment:"Unique name for this path configuration.\nUsed to identify this path template in media configurations.\nChoose a" displayname:"Path Configuration Name" longcomment:"Unique name for this path configuration.\nUsed to identify this path template in media configurations.\nChoose a descriptive name that indicates the media type or purpose.\nExample: 'movies-4k', 'tv-shows', 'anime', 'documentaries'" toml:"name"`
 	// Path is the path where the media will be stored
 	Path           string `comment:"Absolute path where media files will be organized and stored. \nThis is the root directory for your media library" displayname:"Media Storage Directory" longcomment:"Absolute path where media files will be organized and stored. \nThis is the root directory for your media library. \nMust be an absolute path accessible to the application. \nEnsure the directory exists and has proper read/write permissions. \nExample: '/media/movies', '/mnt/storage/tv-shows', 'D:\\\\Movies'" toml:"path"`
-	MinFreeSpaceGB uint16 `comment:"Free space in GB to keep on this drive. 0 uses the General setting." displayname:"Minimum Free Space (GB)" longcomment:"Overrides the General minimum free space for this path. Set to 0 to use the General setting. The reserve applies before sending downloads to the first library path and when copying files to this path across drives." toml:"min_free_space_gb"`
+	MinFreeSpaceGB uint16 `comment:"Free space in GB to keep on this drive. 0 uses the General setting."                                               displayname:"Minimum Free Space (GB)" longcomment:"Overrides the General minimum free space for this path. Set to 0 to use the General setting. The reserve applies before sending downloads to the first library path and when copying files to this path across drives."                                                                                                toml:"min_free_space_gb"`
+	// StorageLowSpacePercent and StorageCriticalSpacePercent override the
+	// General storage alert thresholds for this folder.
+	StorageLowSpacePercent      int `comment:"Free space in percent below which this folder gets a low-space alert. 0 uses the General setting, -1 = no space alerts for this folder." displayname:"Low Space Alert (%)" longcomment:"Overrides storage_low_space_percent of [general] for this folder: the scheduled storage check (interval_storage_check of the Default scheduler, Storage alert and Incidents) and the Storage Health page warn when the folder's drive has less free space than this, in percent of its size.\nUseful for a big drive that is meant to stay nearly full: e.g. 2 on a 20 TB drive still leaves 400 GB.\n-1 switches the space alerts of this folder off (an unreachable folder is still reported).\nDefault: 0 (the General setting)" toml:"storage_low_space_percent"`
+	StorageCriticalSpacePercent int `comment:"Free space in percent below which this folder gets a critical alert. 0 uses the General setting, -1 = no critical alert for this folder." displayname:"Critical Space Alert (%)" longcomment:"Overrides storage_critical_space_percent of [general] for this folder: below this free space the storage check reports the folder as critical.\nMust not be above the folder's low space limit.\n-1: never critical (only the low-space alert).\nDefault: 0 (the General setting)" toml:"storage_critical_space_percent"`
 	// AllowedVideoExtensions lists the allowed video file extensions
 	AllowedVideoExtensions []string `comment:"List of video file extensions that will be processed and renamed.\nThese files are considered main" displayname:"Video File Extensions" longcomment:"List of video file extensions that will be processed and renamed.\nThese files are considered main media files and will be renamed according to your naming scheme.\nInclude the dot (.) prefix for each extension.\nCommon video formats: .mkv, .mp4, .avi, .m4v, .wmv, .mov\nExample: ['.mkv', '.mp4', '.avi', '.m4v']" multiline:"true" toml:"allowed_video_extensions"`
 	// AllowedVideoExtensionsLen is the number of allowed video extensions
@@ -2067,7 +2114,7 @@ type PathsConfig struct {
 	// MoveReplacedTargetPath is the path to the folder for replaced media
 	MoveReplacedTargetPath string `comment:"Absolute path where replaced/upgraded files are moved for backup.\nUsed when move_replaced is enabled to store" displayname:"Replaced Files Directory" longcomment:"Absolute path where replaced/upgraded files are moved for backup.\nUsed when move_replaced is enabled to store old versions of files.\nMust be an absolute path accessible to the application.\nConsider storage space as this will accumulate replaced files over time.\nRequired when move_replaced is true, ignored otherwise.\nExample: '/backup/replaced-media', '/storage/old-files'" toml:"move_replaced_target_path"`
 	// SetChmod is the chmod for files in octal format, default 0777
-	SetChmod       string `comment:"File permissions to set on organized media files (Unix/Linux only).\nUse octal format (3-4 digits) to"        displayname:"File Permissions Octal"   longcomment:"File permissions to set on organized media files (Unix/Linux only).\nUse octal format (3-4 digits) to specify read/write/execute permissions.\nApplied to all organized files of the library folder, imported games, and pictures uploaded to the folder (library or upload folder).\nIgnored on Windows systems - only affects Unix-like systems.\nCommon values: '0644' (rw-r--r--), '0664' (rw-rw-r--), '0777' (rwxrwxrwx)\nDefault: '0777'"                                                                               toml:"set_chmod"`
+	SetChmod       string `comment:"File permissions to set on organized media files (Unix/Linux only).\nUse octal format (3-4 digits) to"        displayname:"File Permissions Octal"   longcomment:"File permissions to set on organized media files (Unix/Linux only).\nUse octal format (3-4 digits) to specify read/write/execute permissions.\nApplied to all organized files of the library folder, imported games, and pictures uploaded to the folder (library or upload folder).\nIgnored on Windows systems - only affects Unix-like systems.\nCommon values: '0644' (rw-r--r--), '0664' (rw-rw-r--), '0777' (rwxrwxrwx)\nDefault: '0777'"                          toml:"set_chmod"`
 	SetChmodFolder string `comment:"Directory permissions to set on organized media folders (Unix/Linux only).\nUse octal format (3-4 digits) to" displayname:"Folder Permissions Octal" longcomment:"Directory permissions to set on organized media folders (Unix/Linux only).\nUse octal format (3-4 digits) to specify read/write/execute permissions.\nApplied to all created directories (organized media, game imports, picture uploads).\nIgnored on Windows systems - only affects Unix-like systems.\nFolders typically need execute permission for access (x bit set).\nCommon values: '0755' (rwxr-xr-x), '0775' (rwxrwxr-x), '0777' (rwxrwxrwx)\nDefault: '0777'" toml:"set_chmod_folder"`
 }
 
@@ -2301,7 +2348,54 @@ type QualityIndexerConfig struct {
 	HistoryCheckTitle bool `comment:"Enable title-based duplicate checking in addition to URL-based checking.\nWhen true, both release URLs and titles" displayname:"Check Title In History" longcomment:"Enable title-based duplicate checking in addition to URL-based checking.\nWhen true, both release URLs and titles are checked against download history.\nWhen false, only URLs are checked for duplicates (faster).\nTitle checking helps prevent:\n- Re-downloading same content from different URLs\n- Downloading reposts or mirrors of already grabbed releases\n- Processing renamed versions of already downloaded content\nUseful when indexers frequently change URLs or have multiple mirrors.\nMay increase processing time but improves duplicate detection accuracy.\nDefault: false" toml:"history_check_title"`
 	// CategoriesIndexer are the categories to use for the indexer
 	CategoriesIndexer string `comment:"Comma-separated list of indexer categories to search (no spaces).\nSpecifies which content categories on the indexer" displayname:"Indexer Categories" longcomment:"Comma-separated list of indexer categories to search (no spaces).\nSpecifies which content categories on the indexer should be searched.\nCategories vary by indexer but commonly include:\n- Movies: 2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060\n- TV: 5000, 5020, 5030, 5040, 5045, 5050, 5060, 5070\n- Anime: 5070 (TV), 2070 (Movies)\nCheck your indexer's category list for specific numbers.\nMore categories = broader search but more API calls and results.\nExample: '2000,2010,2020' for SD/HD/UHD movies\nExample: '5000,5020,5030' for SD/HD/UHD TV shows" toml:"categories_indexer"`
+	// SearchMode says which searches use the indexer: "all" (or empty),
+	// "manual", "automatic" or "off".
+	SearchMode string `comment:"Which searches use this indexer: all (default, also empty), manual, automatic or off." displayname:"Used By" longcomment:"Which searches use this indexer:\n- all (default, also empty): every search\n- manual: only searches you start (the Search buttons of the web pages, the REST API, Run now in Job Management or the scheduler page), not the scheduled ones\n- automatic: only the scheduled searches (missing, upgrade, RSS)\n- off: no search\nThe indexer itself must be enabled (indexers: enabled; for RSS rss_enabled) either way." toml:"search_mode"`
 }
+
+// Values of QualityIndexerConfig.SearchMode.
+const (
+	IndexerSearchAll       = "all"
+	IndexerSearchManual    = "manual"
+	IndexerSearchAutomatic = "automatic"
+	IndexerSearchOff       = "off"
+)
+
+// IndexerSearchModes are the valid search_mode values ("" = all).
+var IndexerSearchModes = []string{"", IndexerSearchAll, IndexerSearchManual, IndexerSearchAutomatic, IndexerSearchOff}
+
+// UsedBy reports whether the indexer takes part in a search; scheduled is
+// true for searches the scheduler started.
+func (q *QualityIndexerConfig) UsedBy(scheduled bool) bool {
+	switch strings.ToLower(q.SearchMode) {
+	case IndexerSearchManual:
+		return !scheduled
+	case IndexerSearchAutomatic:
+		return scheduled
+	case IndexerSearchOff:
+		return false
+	default:
+		return true
+	}
+}
+
+// Searchable reports whether a search of this kind may ask the indexer:
+// newznab, torznab and torrent indexers answer searches and RSS, a
+// torrentrss one only RSS. Unknown types are never asked.
+func (i *IndexersConfig) Searchable(rss bool) bool {
+	switch strings.ToLower(i.IndexerType) {
+	case "newznab", "torznab", "torrent":
+		return true
+	case "torrentrss":
+		return rss
+	default:
+		return false
+	}
+}
+
+// IntervalOff as a scheduler interval switches the job off, also one that
+// runs at a default interval while neither an interval nor a cron is set.
+const IntervalOff = "off"
 
 type SchedulerConfig struct {
 	// Name is the name of the template - see https://github.com/Kellerman81/go_media_downloader/wiki/Scheduler for details
@@ -2464,22 +2558,82 @@ type SchedulerConfig struct {
 	IntervalCacheRefresh string `comment:"Time interval between automatic cache refresh operations.\nControls how often database caches are fully refreshed" displayname:"Cache Refresh Interval" longcomment:"Time interval between automatic cache refresh operations.\nControls how often database caches are fully refreshed to ensure data consistency.\nCache refreshes rebuild in-memory data from the database to prevent stale data.\nSupports Go duration format: '1h', '6h', '12h', '24h', '2d'\nAlso supports cron format for specific timing\nFrequent refreshes keep data current but increase system load.\nBalance between data freshness and performance impact.\nRecommended: '6h' for regular cache refresh, '24h' for light usage\nExample: '6h' for every 6 hours cache refresh" toml:"interval_cache_refresh"`
 
 	// IntervalDownloadCheck is the interval for checking the state of sent downloads
-	IntervalDownloadCheck string `comment:"Time interval between checks of the downloads sent to download clients.\nEmpty with an empty cron uses 2m" displayname:"Download Check Interval" longcomment:"Time interval between checks of the downloads sent to download clients.\nEach check asks every client with open downloads for their state and progress,\nmarks failed ones and resets the item's last scan so it is searched again.\nEmpty (with an empty cron) uses the default of 2m.\nExample: '2m'" toml:"interval_download_check"`
+	IntervalDownloadCheck string `comment:"Time interval between checks of the downloads sent to download clients.\nEmpty with an empty cron uses 2m; off switches it off" displayname:"Download Check Interval" longcomment:"Time interval between checks of the downloads sent to download clients.\nEach check asks every client with open downloads for their state and progress,\nmarks failed ones and resets the item's last scan so it is searched again.\nEmpty (with an empty cron) uses the default of 2m. 'off' switches the job off.\nExample: '2m'" toml:"interval_download_check"`
 
 	// CronDownloadCheck is the cron schedule for checking the state of sent downloads
 	CronDownloadCheck string `comment:"Cron schedule for download state checks (alternative to interval).\nUse cron format for precise timing" displayname:"Download Check Cron Schedule" longcomment:"Cron schedule for download state checks (alternative to interval).\nUse cron format for precise timing.\nExample: '*/2 * * * *'" toml:"cron_download_check"`
 
 	// IntervalMovieCollections is the interval for adding new movies of monitored collections
-	IntervalMovieCollections string `comment:"Time interval between checks of the monitored TMDB collections for new movies.\nEmpty with an empty cron uses 1d" displayname:"Movie Collections Check Interval" longcomment:"Time interval between checks of the monitored TMDB collections (Library movie dialog:\n'Add new movies automatically') for new movies, which are added to the collection's list.\nEmpty (with an empty cron) uses the default of 1d.\nExample: '1d'" toml:"interval_movie_collections"`
+	IntervalMovieCollections string `comment:"Time interval between checks of the monitored TMDB collections for new movies.\nEmpty with an empty cron uses 1d; off switches it off" displayname:"Movie Collections Check Interval" longcomment:"Time interval between checks of the monitored TMDB collections (Library movie dialog:\n'Add new movies automatically') for new movies, which are added to the collection's list.\nEmpty (with an empty cron) uses the default of 1d. 'off' switches the job off.\nExample: '1d'" toml:"interval_movie_collections"`
 
 	// CronMovieCollections is the cron schedule for the monitored collections check
 	CronMovieCollections string `comment:"Cron schedule for the monitored TMDB collections check (alternative to interval)" displayname:"Movie Collections Check Cron Schedule" longcomment:"Cron schedule for the monitored TMDB collections check (alternative to interval).\nExample: '0 5 * * *' for daily at 5 AM" toml:"cron_movie_collections"`
 
 	// IntervalFileCacheCleanup is the interval for removing orphaned cached files
-	IntervalFileCacheCleanup string `comment:"Time interval between cleanups of the cover and subtitle cache.\nEmpty with an empty cron uses 1d" displayname:"File Cache Cleanup Interval" longcomment:"Time interval between cleanups of the cover and subtitle cache.\nRemoves cached covers and episode thumbnails of entries no list has any more,\nand converted subtitles of files that were removed or replaced.\nEverything removed is rebuilt when it is needed again.\nEmpty (with an empty cron) uses the default of 1d.\nExample: '1d'" toml:"interval_file_cache_cleanup"`
+	IntervalFileCacheCleanup string `comment:"Time interval between cleanups of the cover and subtitle cache.\nEmpty with an empty cron uses 1d; off switches it off" displayname:"File Cache Cleanup Interval" longcomment:"Time interval between cleanups of the cover and subtitle cache.\nRemoves cached covers and episode thumbnails of entries no list has any more,\nand converted subtitles of files that were removed or replaced.\nEverything removed is rebuilt when it is needed again.\nEmpty (with an empty cron) uses the default of 1d. 'off' switches the job off.\nExample: '1d'" toml:"interval_file_cache_cleanup"`
 
 	// CronFileCacheCleanup is the cron schedule for removing orphaned cached files
 	CronFileCacheCleanup string `comment:"Cron schedule for cleanups of the cover and subtitle cache (alternative to interval).\nUse cron format for precise timing" displayname:"File Cache Cleanup Cron Schedule" longcomment:"Cron schedule for cleanups of the cover and subtitle cache (alternative to interval).\nUse cron format for precise timing.\nExample: '0 4 * * *' for daily at 4 AM" toml:"cron_file_cache_cleanup"`
+
+	// IntervalWatchedSync is the interval of the Sync Watched State job
+	IntervalWatchedSync string `comment:"Time interval of the watched state sync with Plex, Jellyfin, Emby and Trakt.\nEmpty with an empty cron uses 6h; off switches it off" displayname:"Sync Watched State Interval" longcomment:"Time interval of the scheduled job Sync Watched State: the watched state sync with Plex, Jellyfin, Emby and Trakt.\nRuns only while watched_sync_user is set.\nEmpty (with an empty cron) uses the default of 6h; 'off' switches the job off.\nExample: '6h'" toml:"interval_watched_sync"`
+
+	// CronWatchedSync is the cron schedule of the Sync Watched State job
+	CronWatchedSync string `comment:"Cron schedule of the watched state sync with Plex, Jellyfin, Emby and Trakt (alternative to interval)" displayname:"Sync Watched State Cron Schedule" longcomment:"Cron schedule of the scheduled job Sync Watched State (alternative to interval).\nExample: '0 */6 * * *' for every 6 hours" toml:"cron_watched_sync"`
+
+	// IntervalStorageCheck is the interval of the Check Storage job
+	IntervalStorageCheck string `comment:"Time interval of the free space and reachability check of the library and import folders.\nEmpty with an empty cron uses 6h; off switches it off" displayname:"Check Storage Interval" longcomment:"Time interval of the scheduled job Check Storage: the free space and reachability check of the library and import folders.\nThe admins get the Storage alert notification when a folder runs low or can't be reached (storage_low_space_percent, storage_critical_space_percent).\nEmpty (with an empty cron) uses the default of 6h; 'off' switches the job off.\nExample: '6h'" toml:"interval_storage_check"`
+
+	// CronStorageCheck is the cron schedule of the Check Storage job
+	CronStorageCheck string `comment:"Cron schedule of the free space and reachability check of the library and import folders (alternative to interval)" displayname:"Check Storage Cron Schedule" longcomment:"Cron schedule of the scheduled job Check Storage (alternative to interval).\nExample: '0 */6 * * *' for every 6 hours" toml:"cron_storage_check"`
+
+	// IntervalPhotoScan is the interval of the Scan Photos job
+	IntervalPhotoScan string `comment:"Time interval of the scans of the [[media.pictures]] folders for new and changed pictures.\nEmpty with an empty cron uses 12h; off switches it off" displayname:"Scan Photos Interval" longcomment:"Time interval of the scheduled job Scan Photos: the scans of the [[media.pictures]] folders for new and changed pictures.\nRuns only with pictures groups. A scan only reads files that are new or changed since the last one; the Photos page also has a button to scan now.\nEmpty (with an empty cron) uses the default of 12h; 'off' switches the job off.\nExample: '12h'" toml:"interval_photo_scan"`
+
+	// CronPhotoScan is the cron schedule of the Scan Photos job
+	CronPhotoScan string `comment:"Cron schedule of the scans of the [[media.pictures]] folders for new and changed pictures (alternative to interval)" displayname:"Scan Photos Cron Schedule" longcomment:"Cron schedule of the scheduled job Scan Photos (alternative to interval).\nExample: '0 3 * * *' for daily at 3 AM" toml:"cron_photo_scan"`
+
+	// IntervalGameScan is the interval of the Scan Games job
+	IntervalGameScan string `comment:"Time interval of the scans of the [[media.games]] folders for new and removed games.\nEmpty with an empty cron uses 12h; off switches it off" displayname:"Scan Games Interval" longcomment:"Time interval of the scheduled job Scan Games: the scans of the [[media.games]] folders for new and removed games.\nRuns only with games groups. The Games page also has a button to scan now.\nEmpty (with an empty cron) uses the default of 12h; 'off' switches the job off.\nExample: '12h'" toml:"interval_game_scan"`
+
+	// CronGameScan is the cron schedule of the Scan Games job
+	CronGameScan string `comment:"Cron schedule of the scans of the [[media.games]] folders for new and removed games (alternative to interval)" displayname:"Scan Games Cron Schedule" longcomment:"Cron schedule of the scheduled job Scan Games (alternative to interval).\nExample: '0 3 * * *' for daily at 3 AM" toml:"cron_game_scan"`
+
+	// IntervalAgeRatings is the interval of the Fill Age Ratings job
+	IntervalAgeRatings string `comment:"Time interval of filling in missing age ratings from TMDB.\nEmpty with an empty cron uses 6h; off switches it off" displayname:"Fill Age Ratings Interval" longcomment:"Time interval of the scheduled job Fill Age Ratings: filling in missing age ratings from TMDB.\nRuns only with themoviedb_apikey.\nEmpty (with an empty cron) uses the default of 6h; 'off' switches the job off.\nExample: '6h'" toml:"interval_age_ratings"`
+
+	// CronAgeRatings is the cron schedule of the Fill Age Ratings job
+	CronAgeRatings string `comment:"Cron schedule of filling in missing age ratings from TMDB (alternative to interval)" displayname:"Fill Age Ratings Cron Schedule" longcomment:"Cron schedule of the scheduled job Fill Age Ratings (alternative to interval).\nExample: '0 */6 * * *' for every 6 hours" toml:"cron_age_ratings"`
+
+	// IntervalGameDownloads is the interval of the Games: Downloads and Covers job
+	IntervalGameDownloads string `comment:"Time interval of the check of game downloads and missing game covers.\nEmpty with an empty cron uses 30m; off switches it off" displayname:"Games: Downloads and Covers Interval" longcomment:"Time interval of the scheduled job Games: Downloads and Covers: the check of game downloads and missing game covers.\nRuns only with games groups.\nEmpty (with an empty cron) uses the default of 30m; 'off' switches the job off.\nExample: '30m'" toml:"interval_game_downloads"`
+
+	// CronGameDownloads is the cron schedule of the Games: Downloads and Covers job
+	CronGameDownloads string `comment:"Cron schedule of the check of game downloads and missing game covers (alternative to interval)" displayname:"Games: Downloads and Covers Cron Schedule" longcomment:"Cron schedule of the scheduled job Games: Downloads and Covers (alternative to interval).\nExample: '*/30 * * * *' for every 30 minutes" toml:"cron_game_downloads"`
+
+	// IntervalPrecache is the interval of the Precache Media Files job
+	IntervalPrecache string `comment:"Time interval of precaching the media files of groups with precache set.\nEmpty with an empty cron uses 30m; off switches it off" displayname:"Precache Media Files Interval" longcomment:"Time interval of the scheduled job Precache Media Files: precaching the media files of groups with precache set.\nRuns only while a group has precache set.\nEmpty (with an empty cron) uses the default of 30m; 'off' switches the job off.\nExample: '30m'" toml:"interval_precache"`
+
+	// CronPrecache is the cron schedule of the Precache Media Files job
+	CronPrecache string `comment:"Cron schedule of precaching the media files of groups with precache set (alternative to interval)" displayname:"Precache Media Files Cron Schedule" longcomment:"Cron schedule of the scheduled job Precache Media Files (alternative to interval).\nExample: '*/30 * * * *' for every 30 minutes" toml:"cron_precache"`
+
+	// IntervalExports is the interval of the Run Exports job
+	IntervalExports string `comment:"Time interval of the check for [[export]] entries whose interval is over.\nEmpty with an empty cron uses 15m; off switches it off" displayname:"Run Exports Interval" longcomment:"Time interval of the scheduled job Run Exports: the check for [[export]] entries whose interval is over.\nRuns only while an enabled export has an interval; each export still runs at its own interval.\nEmpty (with an empty cron) uses the default of 15m; 'off' switches the job off.\nExample: '15m'" toml:"interval_exports"`
+
+	// CronExports is the cron schedule of the Run Exports job
+	CronExports string `comment:"Cron schedule of the check for [[export]] entries whose interval is over (alternative to interval)" displayname:"Run Exports Cron Schedule" longcomment:"Cron schedule of the scheduled job Run Exports (alternative to interval).\nExample: '*/15 * * * *' for every 15 minutes" toml:"cron_exports"`
+
+	// IntervalBackups is the interval of the Run Backups job
+	IntervalBackups string `comment:"Time interval of copying new files to the [[backup]] targets.\nEmpty with an empty cron uses 1h; off switches it off" displayname:"Run Backups Interval" longcomment:"Time interval of the scheduled job Run Backups: copying new files to the [[backup]] targets.\nRuns only while a backup target is enabled.\nEmpty (with an empty cron) uses the default of 1h; 'off' switches the job off.\nExample: '1h'" toml:"interval_backups"`
+
+	// CronBackups is the cron schedule of the Run Backups job
+	CronBackups string `comment:"Cron schedule of copying new files to the [[backup]] targets (alternative to interval)" displayname:"Run Backups Cron Schedule" longcomment:"Cron schedule of the scheduled job Run Backups (alternative to interval).\nExample: '0 * * * *' for hourly" toml:"cron_backups"`
+
+	// IntervalSuggestions is the interval of the Find Suggestions job
+	IntervalSuggestions string `comment:"Time interval of finding suggestions (suggestions_enabled).\nEmpty with an empty cron uses 1d; off switches it off" displayname:"Find Suggestions Interval" longcomment:"Time interval of the scheduled job Find Suggestions: finding suggestions (suggestions_enabled).\nRuns only with suggestions_enabled.\nEmpty (with an empty cron) uses the default of 1d; 'off' switches the job off.\nExample: '1d'" toml:"interval_suggestions"`
+
+	// CronSuggestions is the cron schedule of the Find Suggestions job
+	CronSuggestions string `comment:"Cron schedule of finding suggestions (suggestions_enabled) (alternative to interval)" displayname:"Find Suggestions Cron Schedule" longcomment:"Cron schedule of the scheduled job Find Suggestions (alternative to interval).\nExample: '0 4 * * *' for daily at 4 AM" toml:"cron_suggestions"`
 
 	// CronCacheRefresh is the cron schedule for cache refreshes
 	CronCacheRefresh string `comment:"Cron schedule for automatic cache refresh operations (alternative to interval).\nUse cron format for precise timing" displayname:"Cache Refresh Cron Schedule" longcomment:"Cron schedule for automatic cache refresh operations (alternative to interval).\nUse cron format for precise timing control instead of simple intervals.\nStandard cron format: 'minute hour day month weekday'\nCommon examples:\n- '0 */6 * * *': Every 6 hours\n- '0 2,8,14,20 * * *': 4 times daily at 2 AM, 8 AM, 2 PM, 8 PM\n- '0 3 * * *': Daily at 3 AM\nCache refreshes rebuild in-memory data from database for consistency.\nSchedule during lower usage periods to minimize performance impact.\nExample: '0 */6 * * *' for every 6 hours cache refresh" toml:"cron_cache_refresh"`
@@ -2502,7 +2656,9 @@ func (cfgp *MediaTypeConfig) TitleRegionAllowed(region string) bool {
 		return true
 	}
 
-	for _, l := range cfgp.MetadataTitleLanguages {
+	items := cfgp.MetadataTitleLanguages
+	for itemIndex := range items {
+		l := items[itemIndex]
 		if strings.EqualFold(l, region) ||
 			(strings.EqualFold(l, "UK") && strings.EqualFold(region, "GB")) {
 			return true
@@ -2529,9 +2685,9 @@ func (cfgp *MediaTypeConfig) GetMediaListsEntryListID(listname string) int {
 		return k
 	}
 
-	for k := range cfgp.Lists {
-		if cfgp.Lists[k].Name == listname || strings.EqualFold(cfgp.Lists[k].Name, listname) {
-			return k
+	for listIndex := range cfgp.Lists {
+		if cfgp.Lists[listIndex].Name == listname || strings.EqualFold(cfgp.Lists[listIndex].Name, listname) {
+			return listIndex
 		}
 	}
 
@@ -2566,7 +2722,7 @@ func (l *ListsConfig) GetTmdbPages() int {
 // Otherwise returns empty string.
 func (list *MediaListsConfig) Getlistnamefilterignore() string {
 	if list.IgnoreMapListsLen >= 1 {
-		return ("listname in (?" + list.IgnoreMapListsQu + ") and ")
+		return (logger.JoinStrings("listname in (?", list.IgnoreMapListsQu, ") and "))
 	}
 
 	return ""
@@ -2580,10 +2736,10 @@ func (quality *QualityConfig) QualityIndexerByQualityAndTemplate(ind *IndexersCo
 		return -1
 	}
 
-	for index := range quality.Indexer {
-		if quality.Indexer[index].TemplateIndexer == ind.Name ||
-			strings.EqualFold(quality.Indexer[index].TemplateIndexer, ind.Name) {
-			return index
+	for indexerIndex := range quality.Indexer {
+		if quality.Indexer[indexerIndex].TemplateIndexer == ind.Name ||
+			strings.EqualFold(quality.Indexer[indexerIndex].TemplateIndexer, ind.Name) {
+			return indexerIndex
 		}
 	}
 
@@ -2600,10 +2756,10 @@ func (quality *QualityConfig) QualityIndexerByQualityAndTemplateCheckRegex(
 		return nil
 	}
 
-	for index := range quality.Indexer {
-		if quality.Indexer[index].TemplateIndexer == ind.Name ||
-			strings.EqualFold(quality.Indexer[index].TemplateIndexer, ind.Name) {
-			return quality.Indexer[index].CfgRegex
+	for indexerIndex := range quality.Indexer {
+		if quality.Indexer[indexerIndex].TemplateIndexer == ind.Name ||
+			strings.EqualFold(quality.Indexer[indexerIndex].TemplateIndexer, ind.Name) {
+			return quality.Indexer[indexerIndex].CfgRegex
 		}
 	}
 
@@ -2620,10 +2776,10 @@ func (quality *QualityConfig) QualityIndexerByQualityAndTemplateCheckTitle(
 		return false
 	}
 
-	for index := range quality.Indexer {
-		if quality.Indexer[index].TemplateIndexer == ind.Name ||
-			strings.EqualFold(quality.Indexer[index].TemplateIndexer, ind.Name) {
-			return quality.Indexer[index].HistoryCheckTitle
+	for indexerIndex := range quality.Indexer {
+		if quality.Indexer[indexerIndex].TemplateIndexer == ind.Name ||
+			strings.EqualFold(quality.Indexer[indexerIndex].TemplateIndexer, ind.Name) {
+			return quality.Indexer[indexerIndex].HistoryCheckTitle
 		}
 	}
 
@@ -2640,10 +2796,10 @@ func (quality *QualityConfig) QualityIndexerByQualityAndTemplateSkipEmpty(
 		return false
 	}
 
-	for index := range quality.Indexer {
-		if quality.Indexer[index].TemplateIndexer == ind.Name ||
-			strings.EqualFold(quality.Indexer[index].TemplateIndexer, ind.Name) {
-			return quality.Indexer[index].SkipEmptySize
+	for indexerIndex := range quality.Indexer {
+		if quality.Indexer[indexerIndex].TemplateIndexer == ind.Name ||
+			strings.EqualFold(quality.Indexer[indexerIndex].TemplateIndexer, ind.Name) {
+			return quality.Indexer[indexerIndex].SkipEmptySize
 		}
 	}
 
@@ -2697,6 +2853,91 @@ type BackupTargetConfig struct {
 	// BwLimit limits the bandwidth.
 	BwLimit string `comment:"Bandwidth limit of the uploads as rclone takes it, e.g. '10M' (10 MiB/s) or '08:00,2M 23:00,off'.\nEmpty: no limit" displayname:"Bandwidth Limit" longcomment:"Passed to rclone as --bwlimit: a rate (10M = 10 MiB/s) or a timetable ('08:00,2M 23:00,off').\nDefault: empty (no limit)" toml:"bwlimit"`
 }
+
+// SiteConfig is an external site ([[sites]]) searched and downloaded
+// from with yt-dlp.
+type SiteConfig struct {
+	// Name identifies the site.
+	Name string `comment:"Unique name of the site." displayname:"Name" longcomment:"Unique name of the site, shown in the site list of External Sites." toml:"name"`
+
+	// SearchURL is what yt-dlp gets for a search, with {query}.
+	SearchURL string `comment:"Search for yt-dlp, {query} is the search text: 'ytsearch20:{query}' = YouTube, 20 results; 'scsearch20:{query}' = SoundCloud; or a search page URL" displayname:"Search URL" longcomment:"What yt-dlp lists for a search; {query} becomes the search text (URL-encoded in a URL).\nA prefix names the site and the number of results: 'ytsearch20:{query}' searches YouTube and lists 20 results ('ytsearch:' only 1, 'ytsearchall:' everything).\nPrefixes: ytsearch (YouTube), scsearch (SoundCloud), gvsearch (Google Video), yvsearch (Yahoo Video), bilisearch (Bilibili), nicosearch (Niconico), rkfnsearch (Rokfin), prxstories / prxseries (PRX).\nSearch pages: 'https://www.youtube.com/results?search_query={query}', 'https://music.youtube.com/search?q={query}', 'https://www.dailymotion.com/search/{query}/videos'.\nThe list under the sites has the details.\nNot used with metadata." toml:"search_url"`
+
+	// Metadata searches a music catalog instead of the site.
+	Metadata string `comment:"Search a music catalog instead: itunes, deezer or spotify (audio then from audio_search). Empty: the site" displayname:"Metadata Catalog" longcomment:"Search a music catalog for tracks instead of a site: 'itunes', 'deezer' (both without keys) or 'spotify' (spotify_client_id and spotify_client_secret in [general]).\nThe catalog gives the title, artist, album, year and cover; the audio is searched with audio_search and tagged with them.\nOnly for media_type music.\nDefault: empty (search the site)" toml:"metadata"`
+
+	// AudioSearch finds the audio of a catalog track.
+	AudioSearch string `comment:"Where the audio of a catalog track comes from: {artist}, {title}, {album}. Default: 'ytsearch1:{artist} - {title} audio'" displayname:"Audio Search" longcomment:"What yt-dlp downloads for a track from the catalog; {artist}, {title} and {album} are filled in. The first result is taken.\nDefault: 'ytsearch1:{artist} - {title} audio'" toml:"audio_search"`
+
+	// MediaType is the kind of media the site gives.
+	MediaType string `comment:"movie, series, music or audiobook: video or audio download" displayname:"Media Type" longcomment:"What the downloads are: movie or series (video), music or audiobook (audio only).\nDefault: movie" toml:"media_type"`
+
+	// MediaGroup is the group whose import folder gets the downloads.
+	MediaGroup string `comment:"Media group of that type whose first import folder (data_import) gets the downloads" displayname:"Media Group" longcomment:"Name of a media group of the media type (e.g. 'EN' for movie_EN). Downloads go to its first import folder (data_import) and are then imported by its structure job.\nRequired." toml:"media_group"`
+
+	// MaxResolution caps the video height.
+	MaxResolution int `comment:"Highest video resolution to download (height: 2160, 1440, 1080, 720, 480). 0: the best there is" displayname:"Max Resolution" longcomment:"Videos are downloaded in the best resolution up to this height; a video only offered in higher ones comes in its lowest.\nmovie and series.\nDefault: 0 (the best there is)" toml:"max_resolution"`
+
+	// VideoCodec is the preferred video codec.
+	VideoCodec string `comment:"Preferred video codec: h264 (plays everywhere), h265, vp9 or av1. Empty: the best the site has" displayname:"Video Codec" longcomment:"Video codec to prefer when the site offers several: h264 plays on every device and TV, h265 and vp9 are smaller at the same quality, av1 is smallest but needs newer devices. A video without it comes in the next one.\nmovie and series.\nDefault: empty (the best the site has, often vp9 or av1)" toml:"video_codec"`
+
+	// AudioCodec is the preferred audio codec of videos.
+	AudioCodec string `comment:"Preferred audio codec of videos: aac or opus. Empty: the best the site has" displayname:"Audio Codec" longcomment:"Audio codec to prefer for the sound of videos: aac plays everywhere (needed by many TVs in mp4), opus is better at the same size.\nmovie and series.\nDefault: empty (the best the site has)" toml:"audio_codec"`
+
+	// Container is the video file type.
+	Container string `comment:"File type of videos: mkv or mp4. Default: mkv" displayname:"Video File Type" longcomment:"File type the video and its sound and subtitles are put together in: mkv takes every codec and subtitle, mp4 plays on more devices (with h264 and aac best; subtitles become mov_text).\nmovie and series.\nDefault: mkv" toml:"container"`
+
+	// AudioTracks chooses the sound tracks of videos.
+	AudioTracks string `comment:"Sound tracks of videos: empty = the main track, language = the first of audio_languages the video has, languages = each of audio_languages the video has" displayname:"Audio Tracks" longcomment:"Which sound tracks of a video with several (e.g. YouTube's dubbed tracks) are downloaded:\n- empty: the main track (its language is marked unknown, the import's language check decides)\n- language: the first of audio_languages the video has, else the main track\n- languages: a track of each of audio_languages the video has (up to 4 languages), else the main track\nmovie and series.\nDefault: empty" toml:"audio_tracks"`
+
+	// AudioLanguages are the wanted sound track languages.
+	AudioLanguages []string `comment:"Languages (ISO 639-1, e.g. 'de', 'en') of audio_tracks language or languages, the first one first" displayname:"Audio Languages" longcomment:"The languages audio_tracks looks for, in this order: language downloads the first the video has, languages each it has (the first 4 of the list).\nExample: ['de', 'en']" toml:"audio_languages"`
+
+	// Subtitles chooses the subtitles put into videos.
+	Subtitles string `comment:"Subtitles put into videos: empty = all, languages = those of subtitle_languages, none" displayname:"Subtitles" longcomment:"Which subtitles of the site are put into the video file:\n- empty: all of them\n- languages: those of subtitle_languages\n- none: no subtitles\nmovie and series.\nDefault: empty (all)" toml:"subtitles"`
+
+	// SubtitleLanguages are the wanted subtitle languages.
+	SubtitleLanguages []string `comment:"Subtitle languages (ISO 639-1) of subtitles = languages" displayname:"Subtitle Languages" longcomment:"The subtitle languages subtitles = languages takes, e.g. ['de', 'en'].\nA language also takes its regional ones (en: en-US, en-GB)." toml:"subtitle_languages"`
+
+	// AutoSubtitles adds the site's generated subtitles.
+	AutoSubtitles bool `comment:"Also take the site's generated subtitles (YouTube's automatic captions) when there are no real ones" displayname:"Generated Subtitles" longcomment:"Also takes the subtitles the site makes itself (YouTube: automatic captions and their translations) for the languages without real ones.\nWith subtitles = all that can be over 100 languages: use it with subtitles = languages.\nDefault: false" toml:"auto_subtitles"`
+
+	// AudioFormat is the audio file type of music and audiobooks.
+	AudioFormat string `comment:"Audio file type of music and audiobooks: m4a, mp3, opus, flac, alac, wav, aac, vorbis or best. Default: m4a" displayname:"Audio File Type" longcomment:"File type yt-dlp extracts music and audiobooks to (-x --audio-format): m4a (AAC, usually without re-encoding from YouTube), mp3, opus, flac, alac or wav (lossless containers: the sound stays as lossy as the site sends it), aac, vorbis, or best (as the site sends it).\nDefault: m4a" toml:"audio_format"`
+
+	// AudioQuality is the bitrate of converted audio.
+	AudioQuality string `comment:"Bitrate of audio that is converted (mp3, opus, aac, vorbis): 320K, 256K, 192K, 128K or best. Empty: yt-dlp's default" displayname:"Audio Quality" longcomment:"Bitrate yt-dlp converts music and audiobooks to (--audio-quality) when the file type needs a conversion; best is the highest variable quality.\nDefault: empty (yt-dlp's default, 5 = medium variable quality)" toml:"audio_quality"`
+
+	// CookiesFile is a cookies.txt for sites that need a login.
+	CookiesFile string `comment:"cookies.txt (Netscape format) of a logged-in browser, for sites or videos that need a login or an age check" displayname:"Cookies File" longcomment:"A cookies.txt file in Netscape format, exported from a browser that is logged in to the site (e.g. with the extension 'Get cookies.txt LOCALLY'); yt-dlp then searches and downloads as that account (--cookies). Needed for age-restricted, members-only or private videos.\nThe file must be readable by the program (in Docker: a path inside the container, e.g. /config/cookies.txt). yt-dlp writes renewed cookies back into it.\nDefault: empty" toml:"cookies_file"`
+
+	// Username logs in to the site.
+	Username string `comment:"Login name for sites yt-dlp logs in to itself (not YouTube: use a cookies file there)" displayname:"Username" longcomment:"Account name for the sites whose login yt-dlp knows (--username), e.g. Vimeo or Niconico. YouTube and most big sites don't allow that anymore: use cookies_file there.\nDefault: empty" toml:"username"`
+
+	// Password is the password of Username.
+	Password string `comment:"Password of username" displayname:"Password" longcomment:"Password of the account in username (--password).\nDefault: empty" toml:"password"`
+
+	// Format is yt-dlp's -f.
+	Format string `comment:"Advanced: yt-dlp format selection (-f), replaces what the settings above choose. Empty: chosen by them" displayname:"Format (advanced)" longcomment:"yt-dlp format selection, passed as -f instead of the one the settings above build (max_resolution, video_codec, audio_codec and container still sort the choice). Examples: 'bv*[height<=1080]+ba/b[height<=1080]', 'bestaudio[ext=m4a]/bestaudio'.\nDefault: empty (built from the settings above)" toml:"format"`
+
+	// Args are more yt-dlp arguments.
+	Args []string `comment:"Advanced: more yt-dlp arguments, one per entry, e.g. ['--limit-rate', '5M']" displayname:"Extra Arguments (advanced)" longcomment:"More arguments for yt-dlp, one per entry, e.g. ['--limit-rate', '5M'] or ['--cookies-from-browser', 'firefox']. They come after the ones the settings make, so they win where both set the same (e.g. a -f here replaces the chosen format).\nDefault: none" toml:"args"`
+}
+
+// The values a site takes (SiteConfig).
+var (
+	SiteMediaTypes = []string{"movie", "series", "music", "audiobook"}
+	SiteMetadata   = []string{"", "itunes", "deezer", "spotify"}
+	SiteAudioTypes = []string{"m4a", "mp3", "opus", "flac", "alac", "wav", "aac", "vorbis", "best"}
+	// SiteResolutions are the max_resolution choices (0: no limit).
+	SiteResolutions = []int{0, 2160, 1440, 1080, 720, 480, 360}
+	SiteVideoCodecs = []string{"", "h264", "h265", "vp9", "av1"}
+	SiteAudioCodecs = []string{"", "aac", "opus"}
+	SiteContainers  = []string{"", "mkv", "mp4"}
+	SiteAudioTrack  = []string{"", "language", "languages"}
+	SiteSubtitles   = []string{"", "languages", "none"}
+	SiteAudioRates  = []string{"", "best", "320K", "256K", "192K", "128K"}
+)
 
 // ExportConfig is an export ([[export]]): the movies or series of a source
 // written to a target, adding what the target lacks or (sync) also

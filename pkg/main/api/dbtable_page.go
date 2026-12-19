@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -18,7 +19,8 @@ func buildDatabaseTableSelect() gomponents.Node {
 		options,
 		gomponents.El("option", gomponents.Attr("value", ""), gomponents.Text("— select table —")),
 	)
-	for _, t := range tables {
+	for tableIndex := range tables {
+		t := tables[tableIndex]
 		options = append(
 			options,
 			gomponents.El("option", gomponents.Attr("value", t), gomponents.Text(t)),
@@ -47,7 +49,7 @@ func buildDatabaseTableSelect() gomponents.Node {
 
 // adminDatabaseTab component.
 func adminDatabaseContent(tableName string, csrfToken string) gomponents.Node {
-	tableColumns := getAdminTableColumns(tableName)
+	tableColumns := getAdminTableColumns(new(tableName))
 	tableDefault := database.GetTableDefaults(tableName)
 
 	tableInfo := TableInfo{
@@ -168,10 +170,11 @@ func adminModal() gomponents.Node {
 func adminAddModal(tableName string, csrfToken string) gomponents.Node {
 	// Get table columns to create empty data map - use form-specific columns to exclude joined columns
 	emptyData := make(map[string]any)
-	tableColumns := getAdminFormColumns(tableName)
+	tableColumns := getAdminFormColumns(new(tableName))
 
 	// Initialize empty data for all columns except auto-generated ones
-	for _, col := range tableColumns {
+	for tableColumnIndex := range tableColumns {
+		col := tableColumns[tableColumnIndex]
 		columnName := col.Name
 		if strings.Contains(col.Name, " as ") {
 			columnName = strings.Split(col.Name, " as ")[1]
@@ -942,11 +945,13 @@ func renderTableEditForm(
 	// logger.Logtype("info", 1).Any("csrf", csrfToken).Msg("testtable")
 
 	// Get table columns for displaynames - use form-specific columns to exclude joined columns
-	tableColumns := getAdminFormColumns(table)
+	tableColumns := getAdminFormColumns(new(table))
 
-	formID := "db-table-form-" + table + "-" + id
+	formID := logger.JoinStrings("db-table-form-", table, "-", id)
 	columnMap := make(map[string]string)
-	for _, col := range tableColumns {
+
+	for tableColumnIndex := range tableColumns {
+		col := tableColumns[tableColumnIndex]
 		cleanName := col.Name
 		if strings.Contains(col.Name, " as ") {
 			cleanName = strings.Split(col.Name, " as ")[1]
@@ -966,13 +971,14 @@ func renderTableEditForm(
 
 		var capitalizedParts []string
 
-		for _, part := range parts {
+		for partIndex := range parts {
+			part := parts[partIndex]
 			if len(part) > 0 {
 				capitalizedParts = append(capitalizedParts, strings.ToTitle(strings.ToLower(part)))
 			}
 		}
 
-		return strings.Join(capitalizedParts, " ")
+		return logger.JoinStringsSep(capitalizedParts, " ")
 	}
 	// Sort keys to ensure consistent field ordering
 	sortedKeys := make([]string, 0, len(data))
@@ -982,7 +988,8 @@ func renderTableEditForm(
 
 	slices.Sort(sortedKeys)
 
-	for _, col := range sortedKeys {
+	for sortedKeyIndex := range sortedKeys {
+		col := sortedKeys[sortedKeyIndex]
 		fieldData := data[col]
 
 		// Skip readonly fields entirely - don't include them in forms
@@ -990,7 +997,7 @@ func renderTableEditForm(
 			continue
 		}
 
-		fieldName := "field-" + col
+		fieldName := logger.JoinStrings("field-", col)
 		displayName := getColumnDisplayName(col)
 
 		// The qualities' type is one of qualityTypes.
@@ -1032,10 +1039,10 @@ func renderTableEditForm(
 
 	if id == "new" {
 		formTitle = "Add New Row"
-		formAction = "/admin/table/" + table + "/insert"
+		formAction = logger.JoinStrings("/admin/table/", table, "/insert")
 	} else {
 		formTitle = "Edit Row"
-		formAction = "/admin/table/" + table + "/update/" + id
+		formAction = logger.JoinStrings("/admin/table/", table, "/update/", id)
 	}
 
 	return html.Div(
@@ -1056,11 +1063,14 @@ func renderTableEditForm(
 		),
 	)
 }
+
 func renderTable(tableInfo *TableInfo, csrfToken string) gomponents.Node {
 	header := make([]gomponents.Node, 0, len(tableInfo.Columns)+1)
 	aliases := make([]string, 0, len(tableInfo.Columns))
 
-	for _, col := range tableInfo.Columns {
+	cols := tableInfo.Columns
+	for colIndex := range cols {
+		col := cols[colIndex]
 		var addnode gomponents.Node
 
 		// Extract the alias from "table.column as alias" format for display

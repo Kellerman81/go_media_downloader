@@ -103,10 +103,10 @@ type tvdbV2Episode struct {
 func convertV2SeriesToDetails(series *tvdbV2Series) *apiexternal_v2.SeriesDetails {
 	// Convert genres from string array to Genre structs
 	genres := make([]apiexternal_v2.Genre, len(series.Genre))
-	for i, g := range series.Genre {
-		genres[i] = apiexternal_v2.Genre{
-			ID:   i + 1, // v2 doesn't provide genre IDs, use index
-			Name: g,
+	for genreIndex := range series.Genre {
+		genres[genreIndex] = apiexternal_v2.Genre{
+			ID:   genreIndex + 1, // v2 doesn't provide genre IDs, use index
+			Name: series.Genre[genreIndex],
 		}
 	}
 
@@ -561,8 +561,8 @@ func parseTVDBDate(dateStr string) time.Time {
 		"2006-01-02 15:04:05",
 	}
 
-	for i := range layouts {
-		if t, err := time.Parse(layouts[i], dateStr); err == nil {
+	for layoutIndex := range layouts {
+		if t, err := time.Parse(layouts[layoutIndex], dateStr); err == nil {
 			return t
 		}
 	}

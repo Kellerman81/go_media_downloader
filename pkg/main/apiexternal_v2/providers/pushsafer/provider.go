@@ -10,6 +10,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 const apiURL = "https://www.pushsafer.com/api"
@@ -63,7 +64,7 @@ func (p *Provider) send(ctx context.Context, title, message string) error {
 	}
 
 	if resp.Status != 1 {
-		return errors.New("pushsafer: " + resp.Error)
+		return errors.New(logger.JoinStrings("pushsafer: ", resp.Error))
 	}
 
 	return nil

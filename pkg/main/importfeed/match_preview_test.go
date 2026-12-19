@@ -40,7 +40,7 @@ func TestPreviewTrackRows(t *testing.T) {
 		t.Fatalf("got %d rows; want 4 (2 pairs, 1 missing, 1 extra)", len(rows))
 	}
 
-	for i, want := range []struct {
+	wantList := []struct {
 		local, wanted    string
 		missing, isExtra bool
 	}{
@@ -48,11 +48,14 @@ func TestPreviewTrackRows(t *testing.T) {
 		{"02.mp3", "Song", false, false},
 		{"", "Outro", true, false},
 		{"99.mp3", "", false, true},
-	} {
-		r := rows[i]
+	}
+	for elementIndex := range wantList {
+		want := &wantList[elementIndex]
+
+		r := rows[elementIndex]
 		if r.LocalFile != want.local || r.WantedTitle != want.wanted ||
 			r.Missing != want.missing || r.Extra != want.isExtra {
-			t.Errorf("row %d = %+v; want %+v", i, r, want)
+			t.Errorf("row %d = %+v; want %+v", elementIndex, r, *want)
 		}
 	}
 
@@ -63,8 +66,8 @@ func TestPreviewTrackRows(t *testing.T) {
 
 func TestFinishPreviewEntrySortsAndCaps(t *testing.T) {
 	e := &PreviewEntry{}
-	for i := range previewMaxCandidates + 3 {
-		e.Candidates = append(e.Candidates, &PreviewCandidate{Dist: 1 - float64(i)/100})
+	for previewMaxCandidateIndex := range previewMaxCandidates + 3 {
+		e.Candidates = append(e.Candidates, &PreviewCandidate{Dist: 1 - float64(previewMaxCandidateIndex)/100})
 	}
 
 	finishPreviewEntry(e)
@@ -73,9 +76,9 @@ func TestFinishPreviewEntrySortsAndCaps(t *testing.T) {
 		t.Fatalf("kept %d candidates; want %d", len(e.Candidates), previewMaxCandidates)
 	}
 
-	for i := 1; i < len(e.Candidates); i++ {
-		if e.Candidates[i-1].Dist > e.Candidates[i].Dist {
-			t.Fatalf("candidates not sorted by distance at %d", i)
+	for candidateIndex := 1; candidateIndex < len(e.Candidates); candidateIndex++ {
+		if e.Candidates[candidateIndex-1].Dist > e.Candidates[candidateIndex].Dist {
+			t.Fatalf("candidates not sorted by distance at %d", candidateIndex)
 		}
 	}
 

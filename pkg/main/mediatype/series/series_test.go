@@ -19,7 +19,8 @@ func TestTrimStringInclAfterString(t *testing.T) {
 		{"Episode Title", "", "Episode Title"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := trimStringInclAfterString(tt.in, tt.trim); got != tt.want {
 			t.Errorf(
 				"trimStringInclAfterString(%q, %q) = %q, want %q",

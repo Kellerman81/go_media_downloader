@@ -35,22 +35,22 @@ func refreshmusic(ctx context.Context, cfgp *config.MediaTypeConfig, arr []strin
 
 	var err error
 
-	for idx := range arr {
+	for elementIndex := range arr {
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err
 		}
 
 		logger.Logtype("info", 1).
-			Str("musicbrainz_id", arr[idx]).
+			Str("musicbrainz_id", arr[elementIndex]).
 			Msg("Refresh Album")
 
-		listid := getrefreshalbumlistid(&arr[idx], cfgp)
+		listid := getrefreshalbumlistid(&arr[elementIndex], cfgp)
 		if listid == -1 {
 			continue
 		}
 
 		_, errsub := importfeed.JobImportAlbums(
-			ctx, arr[idx],
+			ctx, &arr[elementIndex],
 			cfgp,
 			listid,
 			false,
@@ -96,11 +96,11 @@ func RefreshAlbum(cfgp *config.MediaTypeConfig, id *string) error {
 
 // RetagAlbum re-writes audio tags for a single album by its dbalbum ID.
 // It uses existing DB metadata (from the original MusicBrainz import) rather than re-matching.
-func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint) error {
+func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID *uint) error {
 	// Get album metadata from DB
 	var dbAlbum database.Dbalbum
 
-	if err := dbAlbum.GetDbalbumByIDP(&dbID); err != nil {
+	if err := dbAlbum.GetDbalbumByIDP(dbID); err != nil {
 		return err
 	}
 
@@ -118,10 +118,10 @@ func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint) er
 		database.Getdatarow[uint](
 			false,
 			"SELECT count() FROM album_files WHERE dbalbum_id = ?",
-			&dbID,
+			dbID,
 		),
 		"SELECT location, track_number, disc_number, acoustid, dbtrack_id FROM album_files WHERE dbalbum_id = ? ORDER BY disc_number, track_number",
-		&dbID,
+		dbID,
 	)
 	if len(files) == 0 {
 		return errNoFilesFoundForAlbum
@@ -143,22 +143,22 @@ func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint) er
 		database.Getdatarow[uint](
 			false,
 			"SELECT count() FROM dbtracks WHERE dbalbum_id = ?",
-			&dbID,
+			dbID,
 		),
 		"SELECT id, title, musicbrainz_recording_id, isrc, acoustid, track_number, disc_number FROM dbtracks WHERE dbalbum_id = ?",
-		&dbID,
+		dbID,
 	)
 
 	trackMap := make(map[uint]*trackMeta, len(dbTracks))
-	for idx := range dbTracks {
-		trackMap[dbTracks[idx].ID] = &dbTracks[idx]
+	for dbTrackIndex := range dbTracks {
+		trackMap[dbTracks[dbTrackIndex].ID] = &dbTracks[dbTrackIndex]
 	}
 
 	// Build AlbumInfo from DB metadata
 	album := &parser_v2.AlbumInfo{
 		Title:       dbAlbum.Title,
 		Year:        int(dbAlbum.Year),
-		DatabaseID:  dbID,
+		DatabaseID:  *dbID,
 		TrackCount:  dbAlbum.TotalTracks,
 		Label:       dbAlbum.Label,
 		Genre:       dbAlbum.Genres,
@@ -170,16 +170,16 @@ func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint) er
 	}
 
 	tracks := make([]parser_v2.TrackInfo, 0, len(files))
-	for i := range files {
+	for fileIndex := range files {
 		track := parser_v2.TrackInfo{
-			Filepath:    files[i].Location,
-			TrackNumber: int(files[i].TrackNumber),
-			DiscNumber:  int(files[i].DiscNumber),
-			AcoustID:    files[i].AcoustID,
+			Filepath:    files[fileIndex].Location,
+			TrackNumber: int(files[fileIndex].TrackNumber),
+			DiscNumber:  int(files[fileIndex].DiscNumber),
+			AcoustID:    files[fileIndex].AcoustID,
 		}
 
 		// Use track metadata from DB (from the original MusicBrainz import)
-		if tm, ok := trackMap[files[i].DbtrackID]; ok {
+		if tm, ok := trackMap[files[fileIndex].DbtrackID]; ok {
 			track.Title = tm.Title
 			track.MusicBrainzID = tm.MusicbrainzRecordingID
 
@@ -187,7 +187,7 @@ func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint) er
 			if tm.AcoustID != "" {
 				track.AcoustID = tm.AcoustID
 			}
-		} else if ti, err := parser_v2.ReadAudioTags(files[i].Location); err == nil && ti != nil {
+		} else if ti, err := parser_v2.ReadAudioTags(files[fileIndex].Location); err == nil && ti != nil {
 			// Fallback to file tags if no DB track found
 			track.Title = ti.Title
 			track.Artist = ti.Artist
@@ -205,12 +205,12 @@ func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID uint) er
 	embedArt := false
 
 	embedLyrics := false
-	for idx := range cfgp.Data {
-		if cfgp.Data[idx].EmbedArt {
+	for dataIndex := range cfgp.Data {
+		if cfgp.Data[dataIndex].EmbedArt {
 			embedArt = true
 		}
 
-		if cfgp.Data[idx].EmbedLyrics {
+		if cfgp.Data[dataIndex].EmbedLyrics {
 			embedLyrics = true
 		}
 	}
@@ -229,11 +229,11 @@ func RetagArtistAlbums(ctx context.Context, cfgp *config.MediaTypeConfig, artist
 
 	var lastErr error
 
-	for i := range ids {
-		if err := RetagAlbum(ctx, cfgp, ids[i]); err != nil {
+	for idIndex := range ids {
+		if err := RetagAlbum(ctx, cfgp, &ids[idIndex]); err != nil {
 			lastErr = err
 			logger.Logtype("error", 1).
-				Uint("dbalbum_id", ids[i]).
+				Uint("dbalbum_id", ids[idIndex]).
 				Err(err).
 				Msg("Failed to retag album")
 		}
@@ -251,17 +251,25 @@ func RetagAllAlbums(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 	// Scoped to this config's lists: the retag uses this config's settings.
 	ids := database.Getrowssize[uint](
 		false,
-		"SELECT count(DISTINCT f.dbalbum_id) FROM album_files f JOIN albums a ON a.id = f.album_id WHERE a.listname IN (?"+cfgp.ListsQu+")",
-		"SELECT DISTINCT f.dbalbum_id FROM album_files f JOIN albums a ON a.id = f.album_id WHERE a.listname IN (?"+cfgp.ListsQu+")",
+		logger.JoinStrings(
+			"SELECT count(DISTINCT f.dbalbum_id) FROM album_files f JOIN albums a ON a.id = f.album_id WHERE a.listname IN (?",
+			cfgp.ListsQu,
+			")",
+		),
+		logger.JoinStrings(
+			"SELECT DISTINCT f.dbalbum_id FROM album_files f JOIN albums a ON a.id = f.album_id WHERE a.listname IN (?",
+			cfgp.ListsQu,
+			")",
+		),
 		configListArgs(cfgp)...)
 
 	var lastErr error
 
-	for i := range ids {
-		if err := RetagAlbum(ctx, cfgp, ids[i]); err != nil {
+	for idIndex := range ids {
+		if err := RetagAlbum(ctx, cfgp, &ids[idIndex]); err != nil {
 			lastErr = err
 			logger.Logtype("error", 1).
-				Uint("dbalbum_id", ids[i]).
+				Uint("dbalbum_id", ids[idIndex]).
 				Err(err).
 				Msg("Failed to retag album")
 		}

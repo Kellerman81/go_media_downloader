@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Playlists of a Jellyfin user (exports write playlists of movies and
@@ -22,7 +24,7 @@ func (p *Provider) Playlists(
 		return nil, err
 	}
 
-	return p.items(ctx, serverURL, apiKey, "/Users/"+url.PathEscape(uid)+"/Items", url.Values{
+	return p.items(ctx, serverURL, apiKey, logger.JoinStrings("/Users/", url.PathEscape(uid), "/Items"), url.Values{
 		"Recursive": {"true"}, "IncludeItemTypes": {"Playlist"},
 	})
 }
@@ -42,7 +44,7 @@ func (p *Provider) PlaylistItems(
 		ctx,
 		serverURL,
 		apiKey,
-		"/Playlists/"+url.PathEscape(playlistID)+"/Items",
+		logger.JoinStrings("/Playlists/", url.PathEscape(playlistID), "/Items"),
 		url.Values{
 			"UserId": {uid}, "Fields": {"ProviderIds"},
 		},
@@ -68,15 +70,14 @@ func (p *Provider) CreatePlaylist(
 
 	// Jellyfin reads the JSON body, Emby the query: both are sent.
 	q := url.Values{
-		"api_key":   {apiKey},
 		"Name":      {name},
-		"Ids":       {strings.Join(ids, ",")},
+		"Ids":       {logger.JoinStringsSep(ids, ",")},
 		"UserId":    {uid},
 		"MediaType": {"Video"},
 	}
 
-	return p.MakeRequestWithHeaders(ctx, http.MethodPost, serverURL+"/Playlists?"+q.Encode(),
-		bytes.NewReader(body), nil, nil, map[string]string{"Content-Type": "application/json"})
+	return p.request(ctx, http.MethodPost, logger.JoinStrings(serverURL, "/Playlists?", q.Encode()), apiKey,
+		bytes.NewReader(body), nil, map[string]string{"Content-Type": "application/json"})
 }
 
 // AddToPlaylist adds items to a playlist.
@@ -92,12 +93,13 @@ func (p *Provider) AddToPlaylist(
 		return err
 	}
 
-	return p.MakeRequest(
+	return p.request(
 		ctx,
 		http.MethodPost,
-		serverURL+"/Playlists/"+url.PathEscape(playlistID)+"/Items?"+url.Values{
-			"Ids": {strings.Join(ids, ",")}, "UserId": {uid}, "api_key": {apiKey},
-		}.Encode(),
+		logger.JoinStrings(serverURL, "/Playlists/", url.PathEscape(playlistID), "/Items?", url.Values{
+			"Ids": {logger.JoinStringsSep(ids, ",")}, "UserId": {uid},
+		}.Encode()),
+		apiKey,
 		nil,
 		nil,
 		nil,
@@ -112,12 +114,13 @@ func (p *Provider) RemoveFromPlaylist(
 ) error {
 	serverURL = strings.TrimSuffix(serverURL, "/")
 
-	return p.MakeRequest(
+	return p.request(
 		ctx,
 		http.MethodDelete,
-		serverURL+"/Playlists/"+url.PathEscape(playlistID)+"/Items?"+url.Values{
-			"EntryIds": {strings.Join(entryIDs, ",")}, "api_key": {apiKey},
-		}.Encode(),
+		logger.JoinStrings(serverURL, "/Playlists/", url.PathEscape(playlistID), "/Items?", url.Values{
+			"EntryIds": {logger.JoinStringsSep(entryIDs, ",")},
+		}.Encode()),
+		apiKey,
 		nil,
 		nil,
 		nil,

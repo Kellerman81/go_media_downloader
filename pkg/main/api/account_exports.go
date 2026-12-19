@@ -36,7 +36,9 @@ const (
 func accountExports(acc *userAccess) []config.ExportConfig {
 	var out []config.ExportConfig
 
-	for _, e := range config.GetSettingsExportAll() {
+	items := config.GetSettingsExportAll()
+	for itemIndex := range items {
+		e := items[itemIndex]
 		if !e.ForAccounts || !utils.ExportIsPlaylist(&e) || acc.Name == "" {
 			continue
 		}
@@ -67,15 +69,19 @@ func accountExports(acc *userAccess) []config.ExportConfig {
 func exportServerFolders(exports []config.ExportConfig) []string {
 	var out []string
 
-	for i := range exports {
-		for _, g := range utils.ExportGroups(&exports[i]) {
-			m := config.GetSettingsMedia(g)
+	for exportIndex := range exports {
+		groups := utils.ExportGroups(&exports[exportIndex])
+		for groupIndex := range groups {
+			m := config.GetSettingsMedia(groups[groupIndex])
 			if m == nil {
 				continue
 			}
 
-			for _, d := range m.Data {
-				if d.CfgPath != nil && d.CfgPath.Path != "" && !slices.Contains(out, d.CfgPath.Path) {
+			data := m.Data
+			for dataIndex := range data {
+				d := data[dataIndex]
+				if d.CfgPath != nil && d.CfgPath.Path != "" &&
+					!slices.Contains(out, d.CfgPath.Path) {
 					out = append(out, d.CfgPath.Path)
 				}
 			}
@@ -99,18 +105,24 @@ func exportPathProposal(c *gin.Context, folder string) string {
 	base := path.Base(strings.ReplaceAll(strings.TrimRight(folder, `/\`), `\`, "/"))
 
 	if strings.Contains(c.GetHeader("User-Agent"), "Windows") {
-		return `\\` + host + `\` + base
+		return logger.JoinStrings(`\\`, host, `\`, base)
 	}
 
-	return "smb://" + host + "/" + base
+	return logger.JoinStrings("smb://", host, "/", base)
 }
 
 // accountExportMap is the account's mapping by server folder.
 func accountExportMap(user string) map[string]string {
 	out := make(map[string]string)
 
-	for _, line := range strings.Split(database.GetUserSetting(user, exportPathMapKey), "\n") {
-		if from, to, ok := strings.Cut(line, "="); ok && strings.TrimSpace(from) != "" && strings.TrimSpace(to) != "" {
+	lines := strings.Split(database.GetUserSetting(new(user), new(string(exportPathMapKey))), "\n")
+	for lineIndex := range lines {
+		line := lines[lineIndex]
+		if from, to, ok := strings.Cut(
+			line,
+			"=",
+		); ok && strings.TrimSpace(from) != "" &&
+			strings.TrimSpace(to) != "" {
 			out[strings.TrimSpace(from)] = strings.TrimSpace(to)
 		}
 	}
@@ -127,42 +139,62 @@ func renderAccountExports(c *gin.Context, acc *userAccess, csrf string) gomponen
 	}
 
 	saved := accountExportMap(acc.Name)
-	style := cmp.Or(database.GetUserSetting(acc.Name, exportPathStyleKey), "auto")
+	style := cmp.Or(database.GetUserSetting(&acc.Name, new(string(exportPathStyleKey))), "auto")
 
 	rows := []gomponents.Node{}
 	proposed := false
 
-	for i, f := range exportServerFolders(exports) {
-		v, ok := saved[f]
+	fList := exportServerFolders(exports)
+	for elementIndex := range fList {
+		v, ok := saved[fList[elementIndex]]
 		if !ok {
-			v, proposed = exportPathProposal(c, f), true
+			v, proposed = exportPathProposal(c, fList[elementIndex]), true
 		}
 
-		id := "exp-map-" + strconv.Itoa(i)
+		id := logger.JoinStrings("exp-map-", strconv.Itoa(elementIndex))
 
 		rows = append(rows, html.Tr(
-			html.Td(html.Class("small text-break"), html.Label(html.For(id), html.Code(gomponents.Text(f)))),
 			html.Td(
-				html.Input(html.Type("hidden"), html.Name("from"), html.Value(f)),
-				html.Input(html.Class("form-control form-control-sm"), html.ID(id), html.Name("to"), html.Value(v)),
+				html.Class("small text-break"),
+				html.Label(html.For(id), html.Code(gomponents.Text(fList[elementIndex]))),
+			),
+			html.Td(
+				html.Input(html.Type("hidden"), html.Name("from"), html.Value(fList[elementIndex])),
+				html.Input(
+					html.Class("form-control form-control-sm"),
+					html.ID(id),
+					html.Name("to"),
+					html.Value(v),
+				),
 			),
 		))
 	}
 
 	styles := []gomponents.Node{}
-	for _, o := range [][2]string{{"auto", t("Automatic")}, {"windows", "Windows (\\)"}, {"posix", "Linux, macOS (/)"}} {
-		styles = append(styles, html.Option(html.Value(o[0]), gomponents.If(o[0] == style, html.Selected()), gomponents.Text(o[1])))
+	oList := [][2]string{{"auto", t("Automatic")}, {"windows", "Windows (\\)"}, {"posix", "Linux, macOS (/)"}}
+	for oIndex := range oList {
+		o := &oList[oIndex]
+
+		styles = append(
+			styles,
+			html.Option(
+				html.Value(o[0]),
+				gomponents.If(o[0] == style, html.Selected()),
+				gomponents.Text(o[1]),
+			),
+		)
 	}
 
 	links := make([]gomponents.Node, 0, len(exports))
-	for _, e := range exports {
+	for exportIndex := range exports {
+		e := exports[exportIndex]
 		links = append(links, html.A(
 			html.Class("list-group-item list-group-item-action d-flex align-items-center gap-2"),
-			html.Href("/account/export?name="+url.QueryEscape(e.Name)),
+			html.Href(logger.JoinStrings("/account/export?name=", url.QueryEscape(e.Name))),
 			gomponents.Attr("download"),
 			html.I(html.Class("fa-solid fa-download text-primary")),
 			html.Span(html.Class("flex-grow-1"), gomponents.Text(e.Name)),
-			html.Span(html.Class("small text-muted"), gomponents.Text(e.MediaType+" · "+e.Target)),
+			html.Span(html.Class("small text-muted"), gomponents.Text(logger.JoinStrings(e.MediaType, " · ", e.Target))),
 		))
 	}
 
@@ -181,16 +213,36 @@ func renderAccountExports(c *gin.Context, acc *userAccess, csrf string) gomponen
 			html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrf)),
 			html.Div(html.Class("table-responsive"), html.Table(
 				html.Class("table table-sm align-middle"),
-				html.THead(html.Tr(html.Th(gomponents.Text(t("Folder on the server"))), html.Th(gomponents.Text(t("On your computer"))))),
+				html.THead(
+					html.Tr(
+						html.Th(gomponents.Text(t("Folder on the server"))),
+						html.Th(gomponents.Text(t("On your computer"))),
+					),
+				),
 				html.TBody(rows...),
 			)),
 			html.Div(
 				html.Class("d-flex flex-wrap gap-2 align-items-end"),
 				html.Div(
-					html.Label(html.Class("form-label small mb-1"), html.For("exp-style"), gomponents.Text(t("Path style"))),
-					html.Select(append([]gomponents.Node{html.Class("form-select form-select-sm"), html.ID("exp-style"), html.Name("style")}, styles...)...),
+					html.Label(
+						html.Class("form-label small mb-1"),
+						html.For("exp-style"),
+						gomponents.Text(t("Path style")),
+					),
+					html.Select(
+						append(
+							[]gomponents.Node{
+								html.Class("form-select form-select-sm"),
+								html.ID("exp-style"),
+								html.Name("style"),
+							},
+							styles...)...),
 				),
-				html.Button(html.Type("submit"), html.Class("btn btn-sm btn-primary"), gomponents.Text(t("Save"))),
+				html.Button(
+					html.Type("submit"),
+					html.Class("btn btn-sm btn-primary"),
+					gomponents.Text(t("Save")),
+				),
 			),
 		),
 	)
@@ -210,9 +262,9 @@ func HandleAccountExportsSave(c *gin.Context) {
 
 	var lines []string
 
-	for i := range from {
-		if i < len(to) && strings.TrimSpace(from[i]) != "" && strings.TrimSpace(to[i]) != "" {
-			lines = append(lines, strings.TrimSpace(from[i])+"="+strings.TrimSpace(to[i]))
+	for fromIndex := range from {
+		if fromIndex < len(to) && strings.TrimSpace(from[fromIndex]) != "" && strings.TrimSpace(to[fromIndex]) != "" {
+			lines = append(lines, logger.JoinStrings(strings.TrimSpace(from[fromIndex]), "=", strings.TrimSpace(to[fromIndex])))
 		}
 	}
 
@@ -221,8 +273,8 @@ func HandleAccountExportsSave(c *gin.Context) {
 		style = "auto"
 	}
 
-	if err := database.SetUserSettings(acc.Name, map[string]string{
-		exportPathMapKey:   strings.Join(lines, "\n"),
+	if err := database.SetUserSettings(&acc.Name, map[string]string{
+		exportPathMapKey:   logger.JoinStringsSep(lines, "\n"),
 		exportPathStyleKey: style,
 	}); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
@@ -240,7 +292,9 @@ func HandleAccountExport(c *gin.Context) {
 
 	var e *config.ExportConfig
 
-	for _, x := range accountExports(acc) {
+	items := accountExports(acc)
+	for itemIndex := range items {
+		x := items[itemIndex]
 		if strings.EqualFold(x.Name, c.Query("name")) {
 			e = &x
 
@@ -255,18 +309,23 @@ func HandleAccountExport(c *gin.Context) {
 	}
 
 	var pathMap []string
+
 	for from, to := range accountExportMap(acc.Name) {
-		pathMap = append(pathMap, from+"="+to)
+		pathMap = append(pathMap, logger.JoinStrings(from, "=", to))
 	}
 
-	style := database.GetUserSetting(acc.Name, exportPathStyleKey)
+	style := database.GetUserSetting(&acc.Name, new(string(exportPathStyleKey)))
 	if len(pathMap) > 0 && style == "" {
 		style = "auto"
 	}
 
 	body, err := utils.ExportPlaylist(c.Request.Context(), e, pathMap, style)
 	if err != nil {
-		logger.Logtype("warn", 0).Err(err).Str("export", e.Name).Str("user", acc.Name).Msg("Account export")
+		logger.Logtype("warn", 0).
+			Err(err).
+			Str("export", e.Name).
+			Str("user", acc.Name).
+			Msg("Account export")
 		c.String(http.StatusInternalServerError, err.Error())
 
 		return
@@ -277,6 +336,6 @@ func HandleAccountExport(c *gin.Context) {
 		ext, typ = ".pls", "audio/x-scpls"
 	}
 
-	c.Header("Content-Disposition", attachment(cmp.Or(safeAlbumName(e.Name), "export")+ext))
-	c.Data(http.StatusOK, typ+"; charset=utf-8", body)
+	c.Header("Content-Disposition", attachment(logger.JoinStrings(cmp.Or(safeAlbumName(e.Name), "export"), ext)))
+	c.Data(http.StatusOK, logger.JoinStrings(typ, "; charset=utf-8"), body)
 }

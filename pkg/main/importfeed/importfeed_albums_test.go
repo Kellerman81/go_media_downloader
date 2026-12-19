@@ -17,6 +17,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/mocktest"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 func TestPickReleaseIDForGroup(t *testing.T) {
@@ -139,7 +140,9 @@ func TestImportAlbumsBySeriesUsesSeriesID(t *testing.T) {
 
 	var groupLookups []string
 
-	for _, uri := range seen() {
+	uris := seen()
+	for uriIndex := range uris {
+		uri := uris[uriIndex]
 		if strings.HasPrefix(uri, "/release?") {
 			t.Errorf("series with an ID must not run a release search: %s", uri)
 		}
@@ -163,11 +166,11 @@ func TestImportAlbumsBySeriesByName(t *testing.T) {
 	p, seen := fakeMusicBrainz(t, func(path string) string {
 		rel := func(ids ...string) string {
 			parts := make([]string, len(ids))
-			for i, id := range ids {
-				parts[i] = `{"type":"part of","target-type":"release_group","release_group":{"id":"` + id + `"}}`
+			for idIndex := range ids {
+				parts[idIndex] = `{"type":"part of","target-type":"release_group","release_group":{"id":"` + ids[idIndex] + `"}}`
 			}
 
-			return `{"relations":[` + strings.Join(parts, ",") + `]}`
+			return `{"relations":[` + logger.JoinStringsSep(parts, ",") + `]}`
 		}
 
 		switch path {
@@ -210,7 +213,8 @@ func TestImportAlbumsBySeriesByName(t *testing.T) {
 
 	var groupLookups []string
 
-	for _, uri := range uris {
+	for uriIndex := range uris {
+		uri := uris[uriIndex]
 		if strings.HasPrefix(uri, "/release?") {
 			t.Errorf("resolved series must not fall back to a release search: %s", uri)
 		}
@@ -378,7 +382,7 @@ func TestImportAlbumsByArtistOneEditionPerAlbum(t *testing.T) {
 				`","primary-type":"Album"},"media":[{"format":"` + format + `"}]}`
 		}
 
-		return `{"releases":[` + strings.Join([]string{
+		return `{"releases":[` + logger.JoinStringsSep([]string{
 			edition("vinyl1", "G1", "Vinyl"),
 			edition("cd1", "G1", "CD"),
 			edition("cd2", "G1", "CD"),
@@ -399,7 +403,9 @@ func TestImportAlbumsByArtistOneEditionPerAlbum(t *testing.T) {
 
 	var details []string
 
-	for _, uri := range seen() {
+	uris := seen()
+	for uriIndex := range uris {
+		uri := uris[uriIndex]
 		if rest, ok := strings.CutPrefix(uri, "/release/"); ok {
 			details = append(details, strings.SplitN(rest, "?", 2)[0])
 		}
@@ -418,7 +424,9 @@ func TestImportAlbumsByArtistThroughMock(t *testing.T) {
 	mocktest.Run(t, func(_ string) {
 		useTestDB(t)
 
-		p := musicbrainz.NewProviderWithConfig(base.ClientConfig{RateLimitCalls: 100, RateLimitSeconds: 1})
+		p := musicbrainz.NewProviderWithConfig(
+			base.ClientConfig{RateLimitCalls: 100, RateLimitSeconds: 1},
+		)
 		orig := getMusicBrainzProvider
 		getMusicBrainzProvider = func() *musicbrainz.Provider { return p }
 		t.Cleanup(func() { getMusicBrainzProvider = orig })
@@ -429,7 +437,9 @@ func TestImportAlbumsByArtistThroughMock(t *testing.T) {
 			Data:   []config.MediaDataConfig{{MBMediaFormats: []string{"CD"}}},
 			Lists:  []config.MediaListsConfig{{Name: list}},
 		}
-		album := config.ManualConfig{ManualMusicSettings: config.ManualMusicSettings{ArtistName: "The Mock Ensemble"}}
+		album := config.ManualConfig{
+			ManualMusicSettings: config.ManualMusicSettings{ArtistName: "The Mock Ensemble"},
+		}
 		if err := importAlbumsByArtist(t.Context(), &album, cfgp, 0, p); err != nil {
 			t.Fatal(err)
 		}
@@ -447,15 +457,25 @@ func TestImportAlbumsByArtistThroughMock(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got.Title != "Placeholder Sessions" || got.Group != "77000000-0000-4000-8000-000000000003" ||
-			got.Tracks != 3 || got.Runtime != 645000 || got.Year != 2019 {
+			got.Tracks != 3 ||
+			got.Runtime != 645000 ||
+			got.Year != 2019 {
 			t.Fatalf("album row = %+v", got)
 		}
-		if title := database.Getdatarow[string](false,
+		if title := database.Getdatarow[string](
+			false,
 			`SELECT title FROM dbtracks WHERE dbalbum_id = ? AND track_number = 3 AND runtime_ms = 243000
-				AND isrc = 'XXMCK1900003' AND musicbrainz_recording_id = '77000000-0000-4000-8000-000000000103'`, &got.ID); title != "Final Teardown" {
+				AND isrc = 'XXMCK1900003' AND musicbrainz_recording_id = '77000000-0000-4000-8000-000000000103'`,
+			&got.ID,
+		); title != "Final Teardown" {
 			t.Errorf("track 3 = %q", title)
 		}
-		if n := database.Getdatarow[int](false, "SELECT count() FROM albums WHERE dbalbum_id = ? AND listname = ?", &got.ID, list); n != 1 {
+		if n := database.Getdatarow[int](
+			false,
+			"SELECT count() FROM albums WHERE dbalbum_id = ? AND listname = ?",
+			&got.ID,
+			list,
+		); n != 1 {
 			t.Errorf("album in the list %d times", n)
 		}
 	})

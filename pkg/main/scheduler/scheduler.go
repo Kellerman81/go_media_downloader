@@ -111,7 +111,8 @@ func Reload() {
 // apply must be called with applyMu held.
 func apply(specs []scheduleSpec) {
 	desired := make(map[string]scheduleSpec, len(specs))
-	for _, s := range specs {
+	for specIndex2 := range specs {
+		s := specs[specIndex2]
 		desired[s.name] = s
 	}
 
@@ -130,7 +131,8 @@ func apply(specs []scheduleSpec) {
 
 	added := 0
 
-	for _, s := range specs {
+	for specIndex := range specs {
+		s := specs[specIndex]
 		if _, ok := active[s.name]; ok {
 			continue
 		}
@@ -170,8 +172,14 @@ func collectSchedules() []scheduleSpec {
 		groupnamestr := mediatype.GetCategoryName(cfgp.IsType)
 		h := mediatype.Get(cfgp.IsType)
 
-		for _, str := range mediaJobNames {
+		strs := mediaJobNames
+		for strIndex := range strs {
+			str := strs[strIndex]
 			intervalstr, cronstr := mediaSchedule(cfgp, def, h, str)
+			if isOff(intervalstr) {
+				intervalstr = ""
+			}
+
 			if intervalstr == "" && cronstr == "" {
 				continue
 			}
@@ -216,30 +224,53 @@ func collectSchedules() []scheduleSpec {
 		return specs
 	}
 
-	for _, g := range []struct {
+	g := config.GetSettingsGeneral()
+
+	items := []struct {
 		interval, cron, name, queue, jobname string
 	}{
 		{def.IntervalDatabaseBackup, def.CronDatabaseBackup, "Backup Database", worker.QueueData, "BackupDatabase"},
 		{def.IntervalDatabaseCheck, def.CronDatabaseCheck, "Check Database", worker.QueueData, "CheckDatabase"},
 		{def.IntervalImdb, def.CronImdb, "Refresh IMDB", worker.QueueFeeds, "RefreshImdb"},
 		{def.IntervalCacheRefresh, def.CronCacheRefresh, "Refresh Cache", worker.QueueData, "RefreshCache"},
-		{downloadCheckInterval(def), def.CronDownloadCheck, "Check Downloads", worker.QueueRSS, "CheckDownloads"},
-		{fileCacheCleanupInterval(def), def.CronFileCacheCleanup, "Cleanup File Cache", worker.QueueData, "CleanupFileCache"},
-		{
-			dailyUnlessSet(def.IntervalMovieCollections, def.CronMovieCollections), def.CronMovieCollections,
-			"Check Movie Collections", worker.QueueFeeds, "CheckMovieCollections",
-		},
-		{watchedSyncInterval(), "", "Sync Watched State", worker.QueueFeeds, "SyncWatchedState"},
-		{storageCheckInterval(), "", "Check Storage", worker.QueueData, "CheckStorage"},
-		{hoursIf(len(config.GetSettingsPictureAll()) > 0, config.GetSettingsGeneral().PhotoScanHours), "", "Scan Photos", worker.QueueData, "ScanPhotos"},
-		{hoursIf(len(config.GetSettingsGameAll()) > 0, config.GetSettingsGeneral().GameScanHours), "", "Scan Games", worker.QueueData, "ScanGames"},
-		{map[bool]string{true: "6h"}[config.GetSettingsGeneral().TheMovieDBApiKey != ""], "", "Fill Age Ratings", worker.QueueData, "FillAgeRatings"},
-		{map[bool]string{true: "30m"}[len(config.GetSettingsGameAll()) > 0], "", "Games: Downloads and Covers", worker.QueueFeeds, "GameDownloads"},
-		{map[bool]string{true: "30m"}[len(config.PrecacheGroups()) > 0], "", "Precache Media Files", worker.QueueFeeds, "PrecacheMediaFiles"},
-		{exportsInterval(), "", "Run Exports", worker.QueueFeeds, "RunExports"},
-		{backupsInterval(), "", "Run Backups", worker.QueueData, "RunBackups"},
-		{map[bool]string{true: "24h"}[config.GetSettingsGeneral().SuggestionsEnabled], "", "Find Suggestions", worker.QueueFeeds, "FindSuggestions"},
-	} {
+	}
+
+	// The jobs below have a default interval and run only while they have
+	// something to do.
+	defaulted := []struct {
+		on                       bool
+		interval, cron, fallback string
+		name, queue, jobname     string
+	}{
+		{true, def.IntervalDownloadCheck, def.CronDownloadCheck, "2m", "Check Downloads", worker.QueueRSS, "CheckDownloads"},
+		{true, def.IntervalFileCacheCleanup, def.CronFileCacheCleanup, "1d", "Cleanup File Cache", worker.QueueData, "CleanupFileCache"},
+		{true, def.IntervalMovieCollections, def.CronMovieCollections, "1d", "Check Movie Collections", worker.QueueFeeds, "CheckMovieCollections"},
+		{strings.TrimSpace(g.WatchedSyncUser) != "", def.IntervalWatchedSync, def.CronWatchedSync, "6h", "Sync Watched State", worker.QueueFeeds, "SyncWatchedState"},
+		{true, def.IntervalStorageCheck, def.CronStorageCheck, "6h", "Check Storage", worker.QueueData, "CheckStorage"},
+		{len(config.GetSettingsPictureAll()) > 0, def.IntervalPhotoScan, def.CronPhotoScan, "12h", "Scan Photos", worker.QueueData, "ScanPhotos"},
+		{len(config.GetSettingsGameAll()) > 0, def.IntervalGameScan, def.CronGameScan, "12h", "Scan Games", worker.QueueData, "ScanGames"},
+		{g.TheMovieDBApiKey != "", def.IntervalAgeRatings, def.CronAgeRatings, "6h", "Fill Age Ratings", worker.QueueData, "FillAgeRatings"},
+		{len(config.GetSettingsGameAll()) > 0, def.IntervalGameDownloads, def.CronGameDownloads, "30m", "Games: Downloads and Covers", worker.QueueFeeds, "GameDownloads"},
+		{len(config.PrecacheGroups()) > 0, def.IntervalPrecache, def.CronPrecache, "30m", "Precache Media Files", worker.QueueFeeds, "PrecacheMediaFiles"},
+		{exportsDue(), def.IntervalExports, def.CronExports, "15m", "Run Exports", worker.QueueFeeds, "RunExports"},
+		{backupsEnabled(), def.IntervalBackups, def.CronBackups, "1h", "Run Backups", worker.QueueData, "RunBackups"},
+		{g.SuggestionsEnabled, def.IntervalSuggestions, def.CronSuggestions, "1d", "Find Suggestions", worker.QueueFeeds, "FindSuggestions"},
+	}
+	for defaultedIndex := range defaulted {
+		d := &defaulted[defaultedIndex]
+
+		interval, cron := defaultSchedule(d.on, d.interval, d.cron, d.fallback)
+		items = append(items, struct {
+			interval, cron, name, queue, jobname string
+		}{interval, cron, d.name, d.queue, d.jobname})
+	}
+
+	for itemIndex := range items {
+		g := items[itemIndex]
+		if isOff(g.interval) {
+			g.interval = ""
+		}
+
 		if g.interval == "" && g.cron == "" {
 			continue
 		}
@@ -257,82 +288,49 @@ func collectSchedules() []scheduleSpec {
 	return specs
 }
 
-// downloadCheckInterval is the Default scheduler's download check interval;
-// the check runs every 2 minutes unless an interval or cron is set.
-func downloadCheckInterval(def *config.SchedulerConfig) string {
-	if def.IntervalDownloadCheck == "" && def.CronDownloadCheck == "" {
-		return "2m"
+// isOff reports whether an interval is IntervalOff.
+func isOff(interval string) bool {
+	return strings.EqualFold(strings.TrimSpace(interval), config.IntervalOff)
+}
+
+// defaultSchedule is the interval and cron of a job with a default
+// interval: nothing while it has nothing to do (on false) or is switched
+// off, the default while neither an interval nor a cron is set.
+func defaultSchedule(on bool, interval, cron, fallback string) (string, string) {
+	if !on || isOff(interval) {
+		return "", ""
 	}
 
-	return def.IntervalDownloadCheck
-}
-
-// fileCacheCleanupInterval is the Default scheduler's file cache cleanup
-// interval; it runs daily unless an interval or cron is set.
-func fileCacheCleanupInterval(def *config.SchedulerConfig) string {
-	return dailyUnlessSet(def.IntervalFileCacheCleanup, def.CronFileCacheCleanup)
-}
-
-// dailyUnlessSet is a job's interval: daily when neither an interval nor a
-// cron is set.
-// watchedSyncInterval runs the watched state sync every 6 hours while an
-// account is set for it (watched_sync_user).
-func watchedSyncInterval() string {
-	if strings.TrimSpace(config.GetSettingsGeneral().WatchedSyncUser) == "" {
-		return ""
-	}
-
-	return "6h"
-}
-
-// exportsInterval checks every 15 minutes for exports whose interval is
-// over (utils.RunDueExports), while an enabled export has one.
-func exportsInterval() string {
-	for _, e := range config.GetSettingsExportAll() {
-		if e.Enabled && strings.TrimSpace(e.Interval) != "" {
-			return "15m"
-		}
-	}
-
-	return ""
-}
-
-// backupsInterval runs the backup targets hourly while one is enabled.
-func backupsInterval() string {
-	for _, b := range config.GetSettingsBackupAll() {
-		if b.Enabled {
-			return "1h"
-		}
-	}
-
-	return ""
-}
-
-// storageCheckInterval is storage_check_hours, "" when switched off (-1).
-func storageCheckInterval() string {
-	return hoursIf(config.GetSettingsGeneral().StorageCheckHours > 0, config.GetSettingsGeneral().StorageCheckHours)
-}
-
-// hoursIf is an interval of hours (12 when not set), "" when off: the
-// photo and game scans run only with picture or game groups.
-func hoursIf(on bool, hours int) string {
-	if !on {
-		return ""
-	}
-
-	if hours <= 0 {
-		hours = 12
-	}
-
-	return strconv.Itoa(hours) + "h"
-}
-
-func dailyUnlessSet(interval, cron string) string {
 	if interval == "" && cron == "" {
-		return "1d"
+		return fallback, ""
 	}
 
-	return interval
+	return interval, cron
+}
+
+// exportsDue reports whether an enabled export has an interval
+// (utils.RunDueExports runs the due ones).
+func exportsDue() bool {
+	items := config.GetSettingsExportAll()
+	for itemIndex := range items {
+		if items[itemIndex].Enabled && strings.TrimSpace(items[itemIndex].Interval) != "" {
+			return true
+		}
+	}
+
+	return false
+}
+
+// backupsEnabled reports whether a backup target is enabled.
+func backupsEnabled() bool {
+	items := config.GetSettingsBackupAll()
+	for itemIndex := range items {
+		if items[itemIndex].Enabled {
+			return true
+		}
+	}
+
+	return false
 }
 
 func mediaQueue(str string) string {
@@ -531,8 +529,12 @@ func dispatchCron(s scheduleSpec, cronstr string) (uint32, bool) {
 }
 
 // ValidInterval reports why a scheduler interval can't be used (nil: it
-// can; the config check).
+// can; the config check). "off" switches a job off.
 func ValidInterval(s string) error {
+	if isOff(s) {
+		return nil
+	}
+
 	_, err := parseInterval(s)
 	return err
 }
@@ -547,10 +549,12 @@ func parseInterval(str string) (time.Duration, error) {
 
 	var total time.Duration
 
-	for _, u := range []struct {
+	items := []struct {
 		suffix byte
 		unit   time.Duration
-	}{{'w', 7 * 24 * time.Hour}, {'d', 24 * time.Hour}} {
+	}{{'w', 7 * 24 * time.Hour}, {'d', 24 * time.Hour}}
+	for itemIndex := range items {
+		u := items[itemIndex]
 		i := 0
 		for i < len(rest) && rest[i] >= '0' && rest[i] <= '9' {
 			i++
@@ -613,7 +617,7 @@ func intervalToCron(d time.Duration, name string) (string, bool) {
 			return "* * * * *", true
 		}
 
-		return strconv.Itoa(seed%n) + "/" + strconv.Itoa(n) + " * * * *", true
+		return logger.JoinStrings(strconv.Itoa(seed%n), "/", strconv.Itoa(n), " * * * *"), true
 
 	case d%time.Hour != 0:
 		return "", false
@@ -624,15 +628,15 @@ func intervalToCron(d time.Duration, name string) (string, bool) {
 		}
 
 		if n == 1 {
-			return minute + " * * * *", true
+			return logger.JoinStrings(minute, " * * * *"), true
 		}
 
-		return minute + " " + strconv.Itoa((seed/60)%n) + "/" + strconv.Itoa(n) + " * * *", true
+		return logger.JoinStrings(minute, " ", strconv.Itoa((seed/60)%n), "/", strconv.Itoa(n), " * * *"), true
 
 	case d == 24*time.Hour:
-		return minute + " " + hour + " * * *", true
+		return logger.JoinStrings(minute, " ", hour, " * * *"), true
 	case d == 7*24*time.Hour:
-		return minute + " " + hour + " * * " + strconv.Itoa((seed/1440)%7), true
+		return logger.JoinStrings(minute, " ", hour, " * * ", strconv.Itoa((seed/1440)%7)), true
 	}
 
 	return "", false

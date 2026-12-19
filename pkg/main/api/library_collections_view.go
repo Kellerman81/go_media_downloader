@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -36,16 +37,22 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 
 	having := "count() >= 2"
 	if search != "" {
-		having += " AND name LIKE ?"
+		having = logger.JoinStrings(having, " AND name LIKE ?")
 
-		args = append(args, "%"+search+"%")
+		args = append(args, logger.JoinStrings("%", search, "%"))
 	}
 
-	grouped := "SELECT d.collection_id AS id, MAX(d.collection_name) AS name, count() AS movies, MIN(e.year) AS y_from, MAX(e.year) AS y_to, " +
-		"MIN(printf('%04d-%d', e.year, e.db_id)) AS first FROM (" + inner + ") e INNER JOIN dbmovies d ON d.id = e.db_id WHERE " + where +
-		" AND d.collection_id > 0 GROUP BY d.collection_id HAVING " + having
+	grouped := logger.JoinStrings(
+		"SELECT d.collection_id AS id, MAX(d.collection_name) AS name, count() AS movies, MIN(e.year) AS y_from, MAX(e.year) AS y_to, ",
+		"MIN(printf('%04d-%d', e.year, e.db_id)) AS first FROM (",
+		inner,
+		") e INNER JOIN dbmovies d ON d.id = e.db_id WHERE ",
+		where,
+		" AND d.collection_id > 0 GROUP BY d.collection_id HAVING ",
+		having,
+	)
 
-	total := database.Getdatarow[int](false, "SELECT count() FROM ("+grouped+")", args...)
+	total := database.Getdatarow[int](false, logger.JoinStrings("SELECT count() FROM (", grouped, ")"), args...)
 	if total == 0 {
 		return html.P(
 			html.Class("text-muted text-center py-5"),
@@ -63,22 +70,23 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 	}
 
 	if q.Rev {
-		order = strings.ReplaceAll(order, ", ", " DESC, ") + " DESC"
+		order = logger.JoinStrings(strings.ReplaceAll(order, ", ", " DESC, "), " DESC")
 	}
 
 	colls := database.StructscanT[libCollection](
 		false,
 		q.capacity(),
-		"SELECT * FROM ("+grouped+") ORDER BY "+order+q.limit(),
+		logger.JoinStrings("SELECT * FROM (", grouped, ") ORDER BY ", order, q.limit()),
 		args...)
 
 	cards := make([]gomponents.Node, 0, len(colls))
-	for _, c := range colls {
+	for collIndex := range colls {
+		c := colls[collIndex]
 		_, first, _ := strings.Cut(c.First, "-")
 
 		years := strconv.Itoa(c.From)
 		if c.To != c.From {
-			years += "–" + strconv.Itoa(c.To)
+			years = logger.JoinStrings(years, "–", strconv.Itoa(c.To))
 		}
 
 		cards = append(cards, html.Div(
@@ -89,13 +97,13 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 			html.Data("lib-title", c.Name),
 			gomponents.Attr(
 				"onclick",
-				"libShowCollection("+strconv.Itoa(c.ID)+")",
+				logger.JoinStrings("libShowCollection(", strconv.Itoa(c.ID), ")"),
 			),
 			html.Style("cursor:pointer"),
 			html.Div(
 				html.Class("lib-cover"),
 				html.Img(
-					html.Src("/library/cover/movie/"+first),
+					html.Src(logger.JoinStrings("/library/cover/movie/", first)),
 					html.Alt(""),
 					gomponents.Attr("loading", "lazy"),
 				),
@@ -108,7 +116,7 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 			html.Div(html.Class("lib-title text-truncate"), gomponents.Text(c.Name)),
 			html.Div(
 				html.Class("lib-sub text-truncate"),
-				gomponents.Text(tf("%d movies", c.Movies)+" · "+years),
+				gomponents.Text(logger.JoinStrings(tf("%d movies", c.Movies), " · ", years)),
 			),
 		))
 	}

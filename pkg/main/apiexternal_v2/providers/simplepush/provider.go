@@ -10,6 +10,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 const apiURL = "https://api.simplepush.io/send"
@@ -56,7 +57,7 @@ func (p *Provider) send(ctx context.Context, title, message string) error {
 	}
 
 	if !strings.EqualFold(resp.Status, "OK") {
-		return errors.New("simplepush: " + resp.Message)
+		return errors.New(logger.JoinStrings("simplepush: ", resp.Message))
 	}
 
 	return nil

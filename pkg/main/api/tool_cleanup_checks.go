@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -34,14 +35,16 @@ var cleanupFileTables = []struct{ mediaType, table string }{
 func trackedFileLocations(mediaTypes string) []string {
 	var locations []string
 
-	for _, ft := range cleanupFileTables {
+	fts := cleanupFileTables
+	for ftIndex := range fts {
+		ft := fts[ftIndex]
 		if mediaTypes != "" && mediaTypes != "all" && mediaTypes != ft.mediaType {
 			continue
 		}
 
 		locations = append(
 			locations,
-			database.GetrowsN[string](false, 0, "SELECT location FROM "+ft.table)...)
+			database.GetrowsN[string](false, 0, logger.JoinStrings("SELECT location FROM ", ft.table))...)
 	}
 
 	return locations
@@ -51,7 +54,9 @@ func trackedFileLocations(mediaTypes string) []string {
 func performBrokenLinksCheck(mediaTypes string) int {
 	brokenCount := 0
 
-	for _, location := range trackedFileLocations(mediaTypes) {
+	locations := trackedFileLocations(mediaTypes)
+	for locationIndex := range locations {
+		location := locations[locationIndex]
 		if !checkFileExists(location) {
 			brokenCount++
 		}
@@ -68,7 +73,8 @@ func performEmptyDirectoriesCheck(scanPaths []string, minFileSize int64) int {
 	emptyCount := 0
 	pictureRoots := cleanupRoots("pictures")
 
-	for _, basePath := range scanPaths {
+	for scanPathIndex := range scanPaths {
+		basePath := scanPaths[scanPathIndex]
 		if _, err := os.Stat(basePath); os.IsNotExist(err) {
 			continue
 		}
@@ -111,7 +117,9 @@ func performEmptyDirectoriesCheck(scanPaths []string, minFileSize int64) int {
 			return nil
 		})
 
-		for _, dir := range dirs {
+		items := dirs
+		for itemIndex := range items {
+			dir := items[itemIndex]
 			if !hasMedia[dir] {
 				emptyCount++
 			}
@@ -129,12 +137,14 @@ func performOrphanedFilesCheck(scanPaths []string, mediaTypes string, minFileSiz
 	locations := trackedFileLocations(mediaTypes)
 
 	dbFiles := make(map[string]bool, len(locations))
-	for _, location := range locations {
+	for locationIndex := range locations {
+		location := locations[locationIndex]
 		dbFiles[location] = true
 	}
 
 	// Scan filesystem and check against database
-	for _, basePath := range scanPaths {
+	for scanPathIndex := range scanPaths {
+		basePath := scanPaths[scanPathIndex]
 		if _, err := os.Stat(basePath); os.IsNotExist(err) {
 			continue
 		}
@@ -177,7 +187,8 @@ func performDuplicateFilesCheck(scanPaths []string, minFileSize int64) int {
 	pictureRoots := cleanupRoots("pictures")
 
 	// Scan all files and group by size
-	for _, basePath := range scanPaths {
+	for scanPathIndex := range scanPaths {
+		basePath := scanPaths[scanPathIndex]
 		if _, err := os.Stat(basePath); os.IsNotExist(err) {
 			continue
 		}
@@ -262,8 +273,9 @@ func renderDatabaseChecksSection(csrfToken string) gomponents.Node {
 	checks := database.ConsistencyChecks()
 
 	items := make([]gomponents.Node, 0, len(checks))
-	for _, c := range checks {
-		id := "dbcheck_" + c.Key
+	for checkIndex := range checks {
+		c := checks[checkIndex]
+		id := logger.JoinStrings("dbcheck_", c.Key)
 
 		items = append(items, html.Div(
 			html.Class("form-check mb-2"),
@@ -279,15 +291,15 @@ func renderDatabaseChecksSection(csrfToken string) gomponents.Node {
 	button := func(label, icon, class, action string, extra ...gomponents.Node) gomponents.Node {
 		return html.Button(
 			html.Type("button"),
-			html.Class("btn "+class+" me-2"),
+			html.Class(logger.JoinStrings("btn ", class, " me-2")),
 			html.Name("action"), html.Value(action),
 			hx.Post("/admin/cleanup/database"),
 			hx.Target("#dbChecksResults"),
 			hx.Swap("innerHTML"),
 			hx.Include("#dbChecksForm"),
-			hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+			hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 			gomponents.Group(extra),
-			html.I(html.Class("fas "+icon+" me-1")),
+			html.I(html.Class(logger.JoinStrings("fas ", icon, " me-1"))),
 			gomponents.Text(label),
 		)
 	}
@@ -325,7 +337,7 @@ func renderDatabaseChecksSection(csrfToken string) gomponents.Node {
 // media cleanup page, as a preview or as a repair.
 func HandleDatabaseChecks(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -344,7 +356,9 @@ func HandleDatabaseChecks(c *gin.Context) {
 	var total int64
 
 	// Run in the checks' own order, not the order the browser sent them.
-	for _, check := range database.ConsistencyChecks() {
+	checks := database.ConsistencyChecks()
+	for checkIndex := range checks {
+		check := checks[checkIndex]
 		if !slices.Contains(selected, check.Key) {
 			continue
 		}
@@ -370,11 +384,11 @@ func HandleDatabaseChecks(c *gin.Context) {
 	case total > 0:
 		class = "alert-warning"
 
-		title += " - nothing was changed"
+		title = logger.JoinStrings(title, " - nothing was changed")
 	}
 
 	c.String(http.StatusOK, renderComponentToString(html.Div(
-		html.Div(html.Class("alert "+class), html.Strong(gomponents.Text(title))),
+		html.Div(html.Class(logger.JoinStrings("alert ", class)), html.Strong(gomponents.Text(title))),
 		html.Table(
 			html.Class("table table-sm align-top"),
 			html.THead(html.Tr(
@@ -402,14 +416,16 @@ func renderDatabaseCheckRow(
 
 	details := make([]gomponents.Node, 0)
 	if len(tables) > 0 {
-		details = append(details, html.Div(gomponents.Text(strings.Join(tables, ", "))))
+		details = append(details, html.Div(gomponents.Text(logger.JoinStringsSep(tables, ", "))))
 	}
 
 	if len(res.Samples) > 0 {
 		label := fmt.Sprintf("Examples (%d)", len(res.Samples))
 
 		items := make([]gomponents.Node, 0, len(res.Samples))
-		for _, s := range res.Samples {
+		values := res.Samples
+		for valueIndex := range values {
+			s := values[valueIndex]
 			items = append(items, html.Li(html.Code(gomponents.Text(s))))
 		}
 
@@ -426,7 +442,7 @@ func renderDatabaseCheckRow(
 	if err != nil {
 		details = append(
 			details,
-			html.Div(html.Class("text-danger"), gomponents.Text("Error: "+err.Error())),
+			html.Div(html.Class("text-danger"), gomponents.Text(logger.JoinStrings("Error: ", err.Error()))),
 		)
 	}
 

@@ -15,7 +15,9 @@ func TestParseYear(t *testing.T) {
 		t.Errorf("year only = %d %v %t", year, at, ok)
 	}
 
-	for _, bad := range []string{"", "0000"[:3], "n/a-01-01"} {
+	bads := []string{"", "0000"[:3], "n/a-01-01"}
+	for badIndex := range bads {
+		bad := bads[badIndex]
 		if _, _, ok := parseYear(bad); ok {
 			t.Errorf("parseYear(%q) accepted", bad)
 		}

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -87,19 +88,19 @@ func legacyClause(c filterClause) filterClause {
 func (c filterClause) apply(value string) (cond string, args []any, ok bool) {
 	switch c.Op {
 	case opLike:
-		return c.Column + " LIKE ?", []any{"%" + value + "%"}, true
+		return logger.JoinStrings(c.Column, " LIKE ?"), []any{logger.JoinStrings("%", value, "%")}, true
 	case opEq:
-		return c.Column + " = ?", []any{value}, true
+		return logger.JoinStrings(c.Column, " = ?"), []any{value}, true
 	case opGte:
-		return c.Column + " >= ?", []any{value}, true
+		return logger.JoinStrings(c.Column, " >= ?"), []any{value}, true
 	case opDateEq:
-		return "DATE(" + c.Column + ") = ?", []any{value}, true
+		return logger.JoinStrings("DATE(", c.Column, ") = ?"), []any{value}, true
 	case opNullPair:
 		switch value {
 		case "1":
-			return c.Column + " IS NOT NULL", nil, true
+			return logger.JoinStrings(c.Column, " IS NOT NULL"), nil, true
 		case "0":
-			return c.Column + " IS NULL", nil, true
+			return logger.JoinStrings(c.Column, " IS NULL"), nil, true
 		default:
 			return "", nil, false
 		}
@@ -107,9 +108,9 @@ func (c filterClause) apply(value string) (cond string, args []any, ok bool) {
 	case opLiteral01:
 		switch value {
 		case "1":
-			return c.Column + " = 1", nil, true
+			return logger.JoinStrings(c.Column, " = 1"), nil, true
 		case "0":
-			return c.Column + " = 0", nil, true
+			return logger.JoinStrings(c.Column, " = 0"), nil, true
 		default:
 			return "", nil, false
 		}
@@ -163,8 +164,8 @@ func downloadStateFilter(table string) tableFilterField {
 		Options:      downloadStateOptions,
 		OptionLabels: downloadStateLabels,
 		Clauses: []filterClause{
-			legacyClause(eqCol(table + ".download_state")),
-			eqCol(table + ".download_state"),
+			legacyClause(eqCol(logger.JoinStrings(table, ".download_state"))),
+			eqCol(logger.JoinStrings(table, ".download_state")),
 		},
 	}
 }
@@ -447,7 +448,7 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Clauses: []filterClause{
 				rawClause(
 					"movie_files.resolution_id IN (SELECT id FROM qualities WHERE type = 1 AND name LIKE ?)",
-					func(v string) []any { return []any{"%" + v + "%"} },
+					func(v string) []any { return []any{logger.JoinStrings("%", v, "%")} },
 				),
 			},
 		},
@@ -494,7 +495,7 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Clauses: []filterClause{
 				rawClause(
 					"serie_episode_files.resolution_id IN (SELECT id FROM qualities WHERE type = 1 AND name LIKE ?)",
-					func(v string) []any { return []any{"%" + v + "%"} },
+					func(v string) []any { return []any{logger.JoinStrings("%", v, "%")} },
 				),
 			},
 		},
@@ -779,7 +780,7 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Clauses: []filterClause{
 				rawClause(
 					"(isbn_13 LIKE ? OR isbn_10 LIKE ?)",
-					func(v string) []any { return []any{"%" + v + "%", "%" + v + "%"} },
+					func(v string) []any { return []any{logger.JoinStrings("%", v, "%"), logger.JoinStrings("%", v, "%")} },
 				),
 			},
 		},
@@ -900,7 +901,7 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Clauses: []filterClause{
 				rawClause(
 					"(books.author_id IN (SELECT authors.id FROM authors JOIN dbauthors ON authors.dbauthor_id = dbauthors.id WHERE dbauthors.name LIKE ?) OR dbbooks.dbauthor_id IN (SELECT id FROM dbauthors WHERE name LIKE ?))",
-					func(v string) []any { return []any{"%" + v + "%", "%" + v + "%"} },
+					func(v string) []any { return []any{logger.JoinStrings("%", v, "%"), logger.JoinStrings("%", v, "%")} },
 				),
 			},
 		},
@@ -1102,7 +1103,7 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Clauses: []filterClause{
 				rawClause(
 					"dbaudiobooks.id IN (SELECT dbaudiobook_narrators.dbaudiobook_id FROM dbaudiobook_narrators JOIN dbnarrators ON dbaudiobook_narrators.dbnarrator_id = dbnarrators.id WHERE dbnarrators.name LIKE ?)",
-					func(v string) []any { return []any{"%" + v + "%"} },
+					func(v string) []any { return []any{logger.JoinStrings("%", v, "%")} },
 				),
 			},
 		},
@@ -1193,7 +1194,7 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Clauses: []filterClause{
 				rawClause(
 					"audiobooks.dbaudiobook_id IN (SELECT dbaudiobook_narrators.dbaudiobook_id FROM dbaudiobook_narrators JOIN dbnarrators ON dbaudiobook_narrators.dbnarrator_id = dbnarrators.id WHERE dbnarrators.name LIKE ?)",
-					func(v string) []any { return []any{"%" + v + "%"} },
+					func(v string) []any { return []any{logger.JoinStrings("%", v, "%")} },
 				),
 			},
 		},
@@ -1355,7 +1356,7 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Clauses: []filterClause{
 				rawClause(
 					"id IN (SELECT dbalbum_artists.dbalbum_id FROM dbalbum_artists JOIN dbartists ON dbalbum_artists.dbartist_id = dbartists.id WHERE dbartists.name LIKE ?)",
-					func(v string) []any { return []any{"%" + v + "%"} },
+					func(v string) []any { return []any{logger.JoinStrings("%", v, "%")} },
 				),
 			},
 		},
@@ -1539,7 +1540,7 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Clauses: []filterClause{
 				rawClause(
 					"albums.artist_id IN (SELECT artists.id FROM artists JOIN dbartists ON artists.dbartist_id = dbartists.id WHERE dbartists.name LIKE ?)",
-					func(v string) []any { return []any{"%" + v + "%"} },
+					func(v string) []any { return []any{logger.JoinStrings("%", v, "%")} },
 				),
 			},
 		},
@@ -1757,7 +1758,7 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Placeholder: "Filter by TVDB ID...",
 			Clauses: []filterClause{rawClause(
 				"serie_episodes.dbserie_id IN (SELECT id FROM dbseries WHERE thetvdb_id LIKE ?)",
-				func(v string) []any { return []any{"%" + v + "%"} },
+				func(v string) []any { return []any{logger.JoinStrings("%", v, "%")} },
 			)},
 		},
 		{
@@ -1989,6 +1990,36 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Label:   "Played After",
 			Widget:  "datetime-local",
 			Clauses: []filterClause{gte("updated_at")},
+		},
+	},
+	"site_downloads": {
+		{
+			Field:        "status",
+			Label:        "Result",
+			Widget:       "select",
+			Options:      []string{"", "queued", "running", "done", "not_imported", "deleted", "failed", "cancelled", "interrupted"},
+			OptionLabels: []string{"All", "Queued", "Running", "Imported", "Not imported", "Deleted by the import", "Failed", "Cancelled", "Interrupted"},
+			Clauses:      []filterClause{eqCol("status")},
+		},
+		{
+			Field:       "site",
+			Label:       "Site",
+			Widget:      "text",
+			Placeholder: "Site name...",
+			Clauses:     []filterClause{like("site")},
+		},
+		{
+			Field:       "media_group",
+			Label:       "Media Group",
+			Widget:      "text",
+			Placeholder: "Group name...",
+			Clauses:     []filterClause{like("media_group")},
+		},
+		{
+			Field:   "created_at",
+			Label:   "Added After",
+			Widget:  "datetime-local",
+			Clauses: []filterClause{gte("created_at")},
 		},
 	},
 	"share_links": {
@@ -2434,13 +2465,13 @@ func playKindFilter() tableFilterField {
 func renderStaticSelect(label, field string, options, optionLabels []string) gomponents.Node {
 	opts := make([]gomponents.Node, 0, len(options))
 
-	for i, val := range options {
-		lbl := val
-		if i < len(optionLabels) {
-			lbl = optionLabels[i]
+	for optionIndex := range options {
+		lbl := options[optionIndex]
+		if optionIndex < len(optionLabels) {
+			lbl = optionLabels[optionIndex]
 		}
 
-		opts = append(opts, createOption(val, lbl, false))
+		opts = append(opts, createOption(options[optionIndex], lbl, false))
 	}
 
 	return html.Div(
@@ -2448,7 +2479,7 @@ func renderStaticSelect(label, field string, options, optionLabels []string) gom
 		html.Select(
 			append([]gomponents.Node{
 				html.Class("form-control custom-filter"),
-				html.ID("filter-" + field),
+				html.ID(logger.JoinStrings("filter-", field)),
 			}, opts...)...),
 	)
 }
@@ -2460,10 +2491,11 @@ func renderQualitySelect(label, field string) gomponents.Node {
 	opts := make([]gomponents.Node, 0, 3+len(qualityConfigs))
 
 	opts = append(opts, html.Class("form-control custom-filter"))
-	opts = append(opts, html.ID("filter-"+field))
+	opts = append(opts, html.ID(logger.JoinStrings("filter-", field)))
 	opts = append(opts, createOption("", "All Profiles", false))
 
-	for _, qc := range qualityConfigs {
+	for qualityConfigIndex := range qualityConfigs {
+		qc := qualityConfigs[qualityConfigIndex]
 		opts = append(opts, createOption(qc.Name, qc.Name, false))
 	}
 
@@ -2483,7 +2515,7 @@ func renderInputField(label, field, widget, placeholder string) gomponents.Node 
 	return html.Div(
 		html.Label(html.Class("form-label"), gomponents.Text(label)),
 		html.Input(html.Class("form-control custom-filter"), html.Type(typ),
-			html.ID("filter-"+field), html.Placeholder(placeholder)),
+			html.ID(logger.JoinStrings("filter-", field)), html.Placeholder(placeholder)),
 	)
 }
 
@@ -2504,7 +2536,9 @@ func renderFilterField(def tableFilterField) gomponents.Node {
 func renderFilterInputs(tableName string) []gomponents.Node {
 	var nodes []gomponents.Node
 
-	for _, def := range filterFieldDefs[tableName] {
+	defs := filterFieldDefs[tableName]
+	for defIndex := range defs {
+		def := defs[defIndex]
 		if def.Label == "" {
 			continue
 		}
@@ -2532,8 +2566,11 @@ func applyDefinedFilterClauses(
 
 	legacyHandled = make(map[string]struct{}, len(defs))
 
-	for _, def := range defs {
-		for _, cl := range def.Clauses {
+	for defIndex2 := range defs {
+		def := defs[defIndex2]
+		cls := def.Clauses
+		for clIndex := range cls {
+			cl := cls[clIndex]
 			if cl.Legacy {
 				legacyHandled[def.Field] = struct{}{}
 				break
@@ -2541,13 +2578,16 @@ func applyDefinedFilterClauses(
 		}
 	}
 
-	for _, def := range defs {
-		value := getParamValue(ctx, "filter-"+def.Field)
+	for defIndex := range defs {
+		def := defs[defIndex]
+		value := getParamValue(ctx, logger.JoinStrings("filter-", def.Field))
 		if value == "" {
 			continue
 		}
 
-		for _, cl := range def.Clauses {
+		items := def.Clauses
+		for itemIndex := range items {
+			cl := items[itemIndex]
 			cond, clauseArgs, ok := cl.apply(value)
 			if !ok {
 				continue
@@ -2578,7 +2618,7 @@ func buildCustomFilters(tableName string, ctx *gin.Context) (string, []any) {
 	// tableName itself, so qualifying with tableName is always correct and
 	// unambiguous, including for joined tables.
 	if idValue := getParamValue(ctx, "filter-id"); idValue != "" {
-		conditions = append(conditions, tableName+".id = ?")
+		conditions = append(conditions, logger.JoinStrings(tableName, ".id = ?"))
 		args = append(args, idValue)
 	}
 
@@ -2589,7 +2629,7 @@ func buildCustomFilters(tableName string, ctx *gin.Context) (string, []any) {
 
 	idConditions, idArgs := genericIDFilters(
 		tableName,
-		getColumnTypes(tableName),
+		getColumnTypes(new(tableName)),
 		legacyHandled,
 		ctx,
 	)
@@ -2601,7 +2641,7 @@ func buildCustomFilters(tableName string, ctx *gin.Context) (string, []any) {
 		return "", nil
 	}
 
-	return strings.Join(conditions, " AND "), args
+	return logger.JoinStringsSep(conditions, " AND "), args
 }
 
 // genericIDFilters applies any filter-*_id query param whose column exists in
@@ -2630,12 +2670,12 @@ func genericIDFilters(
 			continue
 		}
 
-		val := getParamValue(ctx, "filter-"+col)
+		val := getParamValue(ctx, logger.JoinStrings("filter-", col))
 		if val == "" {
 			continue
 		}
 
-		conditions = append(conditions, tableName+"."+col+" = ?")
+		conditions = append(conditions, logger.JoinStrings(tableName, ".", col, " = ?"))
 		args = append(args, val)
 	}
 
@@ -2685,9 +2725,9 @@ func renderCustomFilters(tableName string) gomponents.Node {
 				),
 			),
 		),
-		html.Script(gomponents.Raw(`
+		html.Script(gomponents.Raw(logger.JoinStrings(`
 			$(document).ready(function() {
-				var FILTER_KEY = 'tableFilters_`+tableName+`';
+				var FILTER_KEY = 'tableFilters_`, tableName, `';
 				function saveFilters() {
 					var data = {};
 					$('.custom-filter').each(function(){ if (this.id) data[this.id] = $(this).val(); });
@@ -2716,7 +2756,7 @@ func renderCustomFilters(tableName string) gomponents.Node {
 				} catch(e){}
 
 				// Whether the filters are open, per table like their values.
-				var OPEN_KEY = 'filtersCollapsed_`+tableName+`';
+				var OPEN_KEY = 'filtersCollapsed_`, tableName, `';
 				try {
 					if (localStorage.getItem(OPEN_KEY) === 'false') {
 						$('#filters-content').addClass('show');
@@ -2791,7 +2831,7 @@ func renderCustomFilters(tableName string) gomponents.Node {
 					});
 				}
 			});
-		`)),
+		`))),
 	)
 }
 
@@ -2802,7 +2842,9 @@ func qualityTypeFilter(values bool) []string {
 		out[0] = "All"
 	}
 
-	for _, qt := range qualityTypes {
+	qts := qualityTypes
+	for qtIndex := range qts {
+		qt := qts[qtIndex]
 		if values {
 			out = append(out, qt.value)
 		} else {

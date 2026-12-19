@@ -8,7 +8,7 @@ import (
 
 // TestCertificationAge: ratings of several countries as ages.
 func TestCertificationAge(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		country, rating string
 		want            int
 	}{
@@ -27,7 +27,9 @@ func TestCertificationAge(t *testing.T) {
 		{"AU", "MA15+", 15},
 		{"XX", "Unknown", -1},
 		{"DE", "", -1},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := CertificationAge(tc.country, tc.rating); got != tc.want {
 			t.Errorf("%s %q: %d, want %d", tc.country, tc.rating, got, tc.want)
 		}

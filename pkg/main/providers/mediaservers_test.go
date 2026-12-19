@@ -13,7 +13,8 @@ func TestMediaServerLimiterDefaults(t *testing.T) {
 		{2, 2, 20, 20},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		s, c := mediaServerLimiterDefaults(tt.seconds, tt.calls)
 		if s != tt.wantSeconds || c != tt.wantCalls {
 			t.Errorf("mediaServerLimiterDefaults(%d, %d) = %d, %d; want %d, %d",

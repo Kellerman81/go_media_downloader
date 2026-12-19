@@ -9,6 +9,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/importfeed"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // List review: a media list without add_found isn't imported by itself;
@@ -48,11 +49,11 @@ func groupListArgs(cfgp *config.MediaTypeConfig) (string, []any) {
 	}
 
 	args := make([]any, 0, len(cfgp.Lists))
-	for i := range cfgp.Lists {
-		args = append(args, cfgp.Lists[i].Name)
+	for listIndex := range cfgp.Lists {
+		args = append(args, cfgp.Lists[listIndex].Name)
 	}
 
-	return "listname COLLATE NOCASE IN (?" + strings.Repeat(", ?", len(args)-1) + ")", args
+	return logger.JoinStrings("listname COLLATE NOCASE IN (?", strings.Repeat(", ?", len(args)-1), ")"), args
 }
 
 type reviewRow struct {
@@ -95,7 +96,9 @@ func ListReview(
 
 	seen := map[string]bool{}
 
-	for _, imdb := range feed.Movies {
+	imdbs := feed.Movies
+	for imdbIndex := range imdbs {
+		imdb := imdbs[imdbIndex]
 		if imdb == "" || seen[imdb] {
 			continue
 		}
@@ -106,8 +109,12 @@ func ListReview(
 		it := ListReviewItem{Kind: "movie", ImdbID: imdb, Entry: string(entry), Title: imdb}
 
 		row, _ := database.Structscan[reviewRow](
-			"SELECT id, title, '' AS sub, COALESCE(year, 0) AS year, "+
-				"EXISTS (SELECT 1 FROM movies WHERE dbmovie_id = dbmovies.id AND "+in+") AS have FROM dbmovies WHERE imdb_id = ?",
+			logger.JoinStrings(
+				"SELECT id, title, '' AS sub, COALESCE(year, 0) AS year, ",
+				"EXISTS (SELECT 1 FROM movies WHERE dbmovie_id = dbmovies.id AND ",
+				in,
+				") AS have FROM dbmovies WHERE imdb_id = ?",
+			),
 			false,
 			append(inArgs, imdb)...)
 
@@ -119,7 +126,7 @@ func ListReview(
 				"SELECT 0 AS id, primary_title AS title, '' AS sub, COALESCE(start_year, 0) AS year, 0 AS have "+
 					"FROM imdb_titles WHERE tconst = ?",
 				true,
-				imdb,
+				&imdb,
 			); t != nil &&
 				t.Title != "" {
 				it.Title, it.Year = t.Title, t.Year
@@ -129,7 +136,9 @@ func ListReview(
 		out = append(out, it)
 	}
 
-	for _, s := range feed.Series {
+	items := feed.Series
+	for itemIndex := range items {
+		s := items[itemIndex]
 		entry, _ := json.Marshal(s)
 		it := ListReviewItem{
 			Kind:   "series",
@@ -143,9 +152,13 @@ func ListReview(
 			it.Have = 0
 
 			row, _ := database.Structscan[reviewRow](
-				"SELECT id, seriename AS title, COALESCE(network, '') AS sub, "+
-					"CAST(COALESCE(substr(firstaired, 1, 4), '0') AS INTEGER) AS year, "+
-					"EXISTS (SELECT 1 FROM series WHERE dbserie_id = dbseries.id AND "+in+") AS have FROM dbseries WHERE thetvdb_id = ?",
+				logger.JoinStrings(
+					"SELECT id, seriename AS title, COALESCE(network, '') AS sub, ",
+					"CAST(COALESCE(substr(firstaired, 1, 4), '0') AS INTEGER) AS year, ",
+					"EXISTS (SELECT 1 FROM series WHERE dbserie_id = dbseries.id AND ",
+					in,
+					") AS have FROM dbseries WHERE thetvdb_id = ?",
+				),
 				false,
 				append(inArgs, s.TvdbID)...)
 			if row != nil && row.ID != 0 {
@@ -160,7 +173,8 @@ func ListReview(
 	}
 
 	for kind, entries := range map[string][]config.ManualConfig{"book": feed.Books, "audiobook": feed.Audiobooks, "album": feed.Albums} {
-		for _, m := range entries {
+		for entryIndex := range entries {
+			m := entries[entryIndex]
 			entry, _ := json.Marshal(m)
 			sub := m.AuthorName
 
@@ -175,7 +189,9 @@ func ListReview(
 		}
 	}
 
-	for _, w := range feed.Comics {
+	values := feed.Comics
+	for valueIndex := range values {
+		w := values[valueIndex]
 		entry, _ := json.Marshal(w)
 
 		out = append(out, ListReviewItem{

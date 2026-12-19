@@ -10,7 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
-	"strings"
+
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -169,8 +169,8 @@ func (h *FLACHandler) parseFLACMeta(r io.Reader, withCover bool) (*AudioTags, er
 
 // parseVorbisComments extracts tag values from Vorbis Comment fields.
 func (*FLACHandler) parseVorbisComments(comments [][2]string, tags *AudioTags) {
-	for i := range comments {
-		applyVorbisComment(comments[i][0], comments[i][1], tags)
+	for commentIndex := range comments {
+		applyVorbisComment(comments[commentIndex][0], comments[commentIndex][1], tags)
 	}
 }
 
@@ -227,7 +227,7 @@ func (h *FLACHandler) WriteTags(ctx context.Context, filepath string, tags *Audi
 		// shorthand operations above in one invocation - drop the replaced
 		// front-cover blocks first. Back covers, artist photos etc. are kept.
 		if len(replace) > 0 {
-			blocks := "--block-number=" + strings.Join(replace, ",")
+			blocks := logger.JoinStrings("--block-number=", logger.JoinStringsSep(replace, ","))
 			exec.CommandContext(ctx, metaflac, "--remove", blocks, filepath).Run() //nolint:errcheck
 		}
 
@@ -353,18 +353,20 @@ func (*FLACHandler) buildTagArgs(tags *AudioTags) []string {
 
 	args := make([]string, 0, len(remove)+len(set))
 
-	for i := range vorbisFields {
-		if _, ok := remove[vorbisFields[i].keys[0]]; !ok {
+	for vorbisFieldIndex := range vorbisFields {
+		if _, ok := remove[vorbisFields[vorbisFieldIndex].keys[0]]; !ok {
 			continue
 		}
 
-		for _, k := range vorbisFields[i].keys {
-			args = append(args, "--remove-tag="+k)
+		items := vorbisFields[vorbisFieldIndex].keys
+		for itemIndex := range items {
+			k := items[itemIndex]
+			args = append(args, logger.JoinStrings("--remove-tag=", k))
 		}
 	}
 
-	for i := range set {
-		args = append(args, "--set-tag="+set[i])
+	for setIndex := range set {
+		args = append(args, logger.JoinStrings("--set-tag=", set[setIndex]))
 	}
 
 	return args

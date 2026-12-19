@@ -238,7 +238,9 @@ func TestUniqueTmpPath(t *testing.T) {
 		t.Fatalf("staging names collide: %q", a)
 	}
 
-	for _, p := range []string{a, b} {
+	items := []string{a, b}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if !strings.HasPrefix(p, "/x/movie.mkv"+tmpMoveSuffix+"-") {
 			t.Fatalf("unexpected staging name %q", p)
 		}
@@ -509,11 +511,13 @@ func TestMkdirAllModeEveryLevel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, p := range []string{
+	items := []string{
 		filepath.Join(dir, "a"),
 		filepath.Join(dir, "a", "b"),
 		target,
-	} {
+	}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		fi, err := os.Stat(p)
 		if err != nil {
 			t.Fatal(err)
@@ -535,7 +539,7 @@ func TestLowDiskSpace(t *testing.T) {
 	tenGB := int64(10) << 30
 	free := func(n int64) func(string) int64 { return func(string) int64 { return n } }
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		free, need, reserve int64
 		low                 bool
 	}{
@@ -545,7 +549,9 @@ func TestLowDiskSpace(t *testing.T) {
 		{tenGB, 0, 0, false},
 		{-1, 1 << 40, 5 << 30, false},
 		{100, 200, 0, true},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if low, _ := lowDiskSpace(free(tc.free), "/x", tc.need, tc.reserve); low != tc.low {
 			t.Errorf("free %d need %d reserve %d: %v", tc.free, tc.need, tc.reserve, low)
 		}
@@ -576,7 +582,13 @@ func TestCopyHonorsPathReserve(t *testing.T) {
 		t.Fatalf("destination should not exist after a rejected copy: %v", err)
 	}
 
-	if _, err := MoveFile(src, nil, dir, "renamed", MoveFileOptions{UseNil: true, MinFreeSpaceGB: reserve}); err != nil {
+	if _, err := MoveFile(
+		src,
+		nil,
+		dir,
+		"renamed",
+		MoveFileOptions{UseNil: true, MinFreeSpaceGB: reserve},
+	); err != nil {
 		t.Fatalf("same-drive rename should still work: %v", err)
 	}
 }

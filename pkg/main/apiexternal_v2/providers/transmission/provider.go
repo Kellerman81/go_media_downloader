@@ -69,7 +69,7 @@ func rpcURL(baseURL string) string {
 		return baseURL
 	}
 
-	return baseURL + "/transmission/rpc"
+	return logger.JoinStrings(baseURL, "/transmission/rpc")
 }
 
 // GetProviderType returns the provider type.
@@ -252,8 +252,8 @@ func (p *Provider) ListTorrents(
 	}
 
 	torrents := make([]apiexternal_v2.TorrentInfo, 0, len(torrentsData))
-	for _, data := range torrentsData {
-		torrentMap, ok := data.(map[string]any)
+	for dataIndex := range torrentsData {
+		torrentMap, ok := torrentsData[dataIndex].(map[string]any)
 		if !ok {
 			continue
 		}
@@ -430,9 +430,9 @@ func (p *Provider) sendRPC(
 	}
 
 	if p.username != "" && p.password != "" {
-		auth := base64.StdEncoding.EncodeToString([]byte(p.username + ":" + p.password))
+		auth := base64.StdEncoding.EncodeToString([]byte(logger.JoinStrings(p.username, ":", p.password)))
 
-		headers["Authorization"] = "Basic " + auth
+		headers["Authorization"] = logger.JoinStrings("Basic ", auth)
 	}
 
 	var rpcResponse transmissionRPCResponse

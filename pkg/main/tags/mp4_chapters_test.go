@@ -34,7 +34,9 @@ func TestReadMP4Chapters(t *testing.T) {
 		{Title: `Kapitel 3 \ Ende`, StartMS: 4000, RuntimeMS: 2000},
 	}
 
-	for _, format := range []string{"ipod", "mp4"} {
+	formats := []string{"ipod", "mp4"}
+	for formatIndex := range formats {
+		format := formats[formatIndex]
 		path := filepath.Join(dir, "book-"+format+".m4b")
 		genChapterFixture(t, path, format, want)
 
@@ -72,10 +74,12 @@ func chaptersClose(got, want []Chapter) bool {
 func TestNeroChapters(t *testing.T) {
 	chpl := []byte{1, 0, 0, 0, 0, 0, 0, 0, 2}
 
-	for _, c := range []struct {
+	items := []struct {
 		start uint64 // 100 ns units
 		title string
-	}{{0, "Eins"}, {25_000_000, "Zwei"}} {
+	}{{0, "Eins"}, {25_000_000, "Zwei"}}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		var start [8]byte
 		binary.BigEndian.PutUint64(start[:], c.start)
 		chpl = append(chpl, start[:]...)
@@ -115,7 +119,8 @@ func TestChapterText(t *testing.T) {
 		{"too short", []byte{0}, ""},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := chapterText(tt.sample); got != tt.want {
 			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}

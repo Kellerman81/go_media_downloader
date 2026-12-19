@@ -76,19 +76,20 @@ func renderFolderStructurePage(csrfToken string) gomponents.Node {
 	// audiobooks, books and comics.
 	var mediaConfigs []string
 
-	for _, group := range [][]config.MediaTypeConfig{
+	groupList := [][]config.MediaTypeConfig{
 		media.Movies, media.Series, media.Music, media.AudioBooks, media.Books, media.Comics,
-	} {
-		for i := range group {
-			mediaConfigs = append(mediaConfigs, group[i].NamePrefix)
+	}
+	for groupIndex2 := range groupList {
+		for groupIndex := range groupList[groupIndex2] {
+			mediaConfigs = append(mediaConfigs, groupList[groupIndex2][groupIndex].NamePrefix)
 		}
 	}
 
 	cfgdata := config.GetSettingsPathAll()
 
 	pathConfigs := make([]string, 0, len(cfgdata))
-	for i := range cfgdata {
-		pathConfigs = append(pathConfigs, cfgdata[i].Name)
+	for cfgdataIndex := range cfgdata {
+		pathConfigs = append(pathConfigs, cfgdata[cfgdataIndex].Name)
 	}
 
 	return html.Div(
@@ -427,7 +428,7 @@ func previewFolderOrganization(
 			results.FileOperations = append(results.FileOperations, FileOperation{
 				SourcePath: fpath,
 				Operation:  "skip",
-				Reason:     "Would not be organized: " + perr.Error(),
+				Reason:     logger.JoinStrings("Would not be organized: ", perr.Error()),
 			})
 
 			return nil //nolint:nilerr // the file is listed as skipped; the walk goes on
@@ -437,7 +438,7 @@ func previewFolderOrganization(
 
 		results.FileOperations = append(results.FileOperations, FileOperation{
 			SourcePath: fpath,
-			TargetPath: filepath.Join(preview.TargetFolder, preview.TargetFile+ext),
+			TargetPath: filepath.Join(preview.TargetFolder, logger.JoinStrings(preview.TargetFile, ext)),
 			Operation:  "move",
 			Reason:     "Preview - would organize this file",
 			MediaTitle: preview.Title,
@@ -494,7 +495,7 @@ func organizeFolderWithResults(
 	}
 
 	err := worker.Dispatch(
-		"structure_"+mediaTypeConfig.NamePrefix+"_"+folderPath,
+		logger.JoinStrings("structure_", mediaTypeConfig.NamePrefix, "_", folderPath),
 		func(_ uint32, ctx context.Context) error {
 			before := countFolderFiles(folderPath)
 
@@ -538,7 +539,7 @@ func organizeFolderWithResults(
 // HandleFolderStructure handles folder structure organization requests.
 func HandleFolderStructure(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -583,7 +584,7 @@ func HandleFolderStructure(c *gin.Context) {
 
 	// Check if folder exists
 	if _, err := os.Stat(folderPath); os.IsNotExist(err) {
-		c.String(http.StatusOK, renderAlert("Folder path does not exist: "+folderPath, "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Folder path does not exist: ", folderPath), "danger"))
 
 		return
 	}
@@ -628,7 +629,7 @@ func HandleFolderStructure(c *gin.Context) {
 	}
 
 	if err != nil {
-		c.String(http.StatusOK, renderAlert("Organization failed: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Organization failed: ", err.Error()), "danger"))
 
 		return
 	}
@@ -836,27 +837,27 @@ func renderFolderStructureResults(result map[string]any) string {
 
 		var operationItems []gomponents.Node
 
-		for i := range maxDisplay {
-			op := organizationResults.FileOperations[i]
+		for maxDisplayIndex := range maxDisplay {
+			op := organizationResults.FileOperations[maxDisplayIndex]
 
 			operationClass := "list-group-item"
 			switch op.Operation {
 			case "move":
-				operationClass += " list-group-item-success"
+				operationClass = logger.JoinStrings(operationClass, " list-group-item-success")
 			case "skip":
-				operationClass += " list-group-item-warning"
+				operationClass = logger.JoinStrings(operationClass, " list-group-item-warning")
 			case "error":
-				operationClass += " list-group-item-danger"
+				operationClass = logger.JoinStrings(operationClass, " list-group-item-danger")
 			case "queued":
-				operationClass += " list-group-item-info"
+				operationClass = logger.JoinStrings(operationClass, " list-group-item-info")
 			}
 
 			operationItems = append(operationItems, html.Div(
 				html.Class(operationClass),
-				html.Strong(gomponents.Text(strings.ToTitle(op.Operation)+": ")),
+				html.Strong(gomponents.Text(logger.JoinStrings(strings.ToTitle(op.Operation), ": "))),
 				gomponents.Text(op.SourcePath),
 				gomponents.If(op.TargetPath != "" && op.TargetPath != op.SourcePath,
-					gomponents.Text(" → "+op.TargetPath),
+					gomponents.Text(logger.JoinStrings(" → ", op.TargetPath)),
 				),
 				gomponents.If(op.Reason != "",
 					html.Small(html.Class("text-muted d-block"), gomponents.Text(op.Reason)),
@@ -917,7 +918,9 @@ func renderFolderStructureResults(result map[string]any) string {
 
 		var errorItems []gomponents.Node
 
-		for _, err := range organizationResults.Errors {
+		errs := organizationResults.Errors
+		for errIndex := range errs {
+			err := errs[errIndex]
 			errorItems = append(errorItems, html.Div(
 				html.Class("list-group-item list-group-item-danger"),
 				html.Strong(gomponents.Text("Error: ")),
@@ -1122,15 +1125,15 @@ func renderFolderStructureResults(result map[string]any) string {
 
 	// Create header card
 	headerCard := html.Div(
-		html.Class("card border-0 shadow-sm "+borderClass+" mb-4"),
+		html.Class(logger.JoinStrings("card border-0 shadow-sm ", borderClass, " mb-4")),
 		html.Div(
 			html.Class("card-header border-0"),
 			html.Style(gradientStyle),
 			html.Div(
 				html.Class("d-flex align-items-center"),
 				html.Span(
-					html.Class("badge "+badgeClass+" me-3"),
-					html.I(html.Class(badgeIcon+" me-1")),
+					html.Class(logger.JoinStrings("badge ", badgeClass, " me-3")),
+					html.I(html.Class(logger.JoinStrings(badgeIcon, " me-1"))),
 					gomponents.Text(badgeText),
 				),
 				html.H5(html.Class("card-title mb-0 fw-bold"), gomponents.Text(statusText)),

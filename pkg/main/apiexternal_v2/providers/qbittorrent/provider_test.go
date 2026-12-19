@@ -184,11 +184,11 @@ func TestAddTorrentDataIsMultipartUpload(t *testing.T) {
 		t.Errorf("torrents part = %q, want %q", file, data)
 	}
 
-	for k, want := range map[string]string{
+	for mapKey, want := range map[string]string{
 		"savepath": "/dl", "category": "tv", "tags": "a,b", "paused": "true", "stopped": "true",
 	} {
-		if got := fields.Get(k); got != want {
-			t.Errorf("field %s = %q, want %q", k, got, want)
+		if got := fields.Get(mapKey); got != want {
+			t.Errorf("field %s = %q, want %q", mapKey, got, want)
 		}
 	}
 

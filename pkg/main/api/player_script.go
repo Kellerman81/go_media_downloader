@@ -66,6 +66,7 @@ const playerCSS = `
 #libPlayer.lp-kfs .lp-lyrics .lp-ly{opacity:.3}#libPlayer.lp-kfs .lp-lyrics .lp-ly.now{opacity:1;color:#fff;transform:scale(1.04)}
 #libPlayer.lp-kfs .lp-lyrics .lp-ly.now .lp-w.sung{color:#ffc107}
 #libPlayer.lp-kfs .lp-ly-note{font-size:.9rem}
+#libPlayer.lp-kfs .lp-lyrics.lp-ly-plain .lp-ly{opacity:.9}
 #libPlayer.lp-kfs .btn-outline-secondary{color:#dee2e6;border-color:rgba(255,255,255,.35)}.lp-lyrics.lp-ly-plain .lp-ly{opacity:.9;cursor:default}
 #libPlayer .lp-lyricsbtn.active,#libPlayer .lp-karaoke.active{color:#fff;background:var(--bs-primary,#3b7ddd);border-color:var(--bs-primary,#3b7ddd)}
 .lp-cast-screen{width:160px;height:90px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;background:#111;color:#e9ecef;border-radius:.375rem;text-align:center;overflow:hidden;padding:.25rem}
@@ -110,12 +111,17 @@ body.lp-fullwin-on #toastContainer{z-index:1090!important}
 #libPlayer .lp-about-box img{width:96px;border-radius:.4rem;float:left;margin:0 .9rem .5rem 0}
 #libPlayer .lp-about-box .lp-about-ep{clear:both;border-top:1px solid rgba(255,255,255,.15);margin-top:.75rem;padding-top:.75rem}
 #libPlayer .lp-about-box p{font-size:.875rem;white-space:pre-line;margin:.35rem 0 0}
+#libPlayer .lp-fx{position:absolute;left:1rem;bottom:calc(100% + .5rem);z-index:6;width:min(26rem,calc(100vw - 2rem));max-height:65vh;display:flex;flex-direction:column;
+ background:rgba(25,32,42,.96);color:#e9ecef;border-radius:.6rem;box-shadow:0 .5rem 2rem rgba(0,0,0,.45)}
+#libPlayer.lp-fullwin .lp-fx,#libPlayer:fullscreen .lp-fx{top:1rem;bottom:auto;max-height:calc(100% - 9rem)}
+#libPlayer .lp-fx-head{display:flex;align-items:center;gap:.5rem;padding:.55rem .75rem;cursor:move;touch-action:none;user-select:none;border-bottom:1px solid rgba(255,255,255,.15)}
+#libPlayer .lp-fx-body{overflow:auto;padding:0 1rem .9rem}
 .lp-vol,.lib-size{-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;cursor:pointer;background:linear-gradient(to right,var(--bs-primary,#3b7ddd) var(--v,100%),rgba(128,128,128,.35) var(--v,100%))}
 .lp-vol::-webkit-slider-runnable-track,.lib-size::-webkit-slider-runnable-track{height:4px;background:transparent}
 .lp-vol::-webkit-slider-thumb,.lib-size::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border:0;border-radius:50%;background:var(--bs-primary,#3b7ddd);box-shadow:0 0 0 2px var(--bs-body-bg,#fff)}
 .lp-vol::-moz-range-track,.lib-size::-moz-range-track{height:4px;background:transparent}
 .lp-vol::-moz-range-thumb,.lib-size::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--bs-primary,#3b7ddd);box-shadow:0 0 0 2px var(--bs-body-bg,#fff)}
-`
+` + mediaFxCSS
 
 const playerJS = `
 // gmdZoom shows a cover big (the original for the Library's covers); a
@@ -505,6 +511,11 @@ function lpPlayList(list, idx, entry, cover) {
 		'<div class="lp-lyrics d-none" aria-live="polite"></div>' +
 		'<div class="lp-chapters d-flex flex-wrap gap-1 mb-2 d-none"></div>' +
 		'<div class="lp-list list-group mb-2 d-none" style="max-height:30vh;overflow-y:auto;position:relative"></div></div>' +
+		'<div class="lp-fx d-none" data-bs-theme="dark" role="dialog" aria-label="' + _t('Filters and transforms of the picture') + '">' +
+		'<div class="lp-fx-head" title="' + _t('Drag to move') + '"><i class="fa-solid fa-grip-vertical opacity-50"></i>' +
+		'<span class="fw-semibold flex-grow-1">' + _t('Filters and transforms of the picture') + '</span>' +
+		'<button type="button" class="btn-close btn-close-white" aria-label="' + _t('Close') + '"></button></div>' +
+		'<div class="lp-fx-body"></div></div>' +
 		'<div class="lp-bar">' +
 		'<div class="lp-media"></div>' +
 		'<div class="lp-main">' +
@@ -541,6 +552,7 @@ function lpPlayList(list, idx, entry, cover) {
 		'<button type="button" class="btn btn-sm btn-outline-secondary lp-airplay d-none" title="' + _t('Play on an Apple TV (AirPlay)') + '" aria-label="' + _t('Play on an Apple TV (AirPlay)') + '">' + lpAirPlayIcon + '</button>' +
 		'<button type="button" class="btn btn-sm btn-outline-secondary lp-cast d-none" title="' + _t('Play on a Chromecast') + '" aria-label="' + _t('Play on a Chromecast') + '"><i class="fa-brands fa-chromecast"></i></button>' +
 		lpBtn('lp-castinfo d-none', 'fa-tv', _t('Play on a TV or speaker')) +
+		(!music && !book ? lpBtn('lp-fxbtn', 'fa-sliders', _t('Filters and transforms of the picture')) : '') +
 		lpBtn('lp-about', 'fa-circle-info', _t('Details (I)')) +
 		(window.gmdCanReport ? lpBtn('lp-report', 'fa-flag', _t('Report this file as wrong (quality, language, content)')) : '') +
 		lpBtn('lp-show-chapters d-none', 'fa-bookmark', _t('Show the chapters')) +
@@ -551,6 +563,11 @@ function lpPlayList(list, idx, entry, cover) {
 		'</div></div></div>';
 	lpQ('.lp-entry').textContent = lp.entry && lp.entry !== list[lp.idx].label ? '· ' + lp.entry : '';
 	lpQ('.lp-about').addEventListener('click', function () { lpAbout(); });
+	if (lpQ('.lp-fxbtn')) {
+		lpQ('.lp-fxbtn').addEventListener('click', function () { lpFx(); });
+		lpQ('.lp-fx .btn-close').addEventListener('click', function () { lpFx(false); });
+		lpFxDrag();
+	}
 	lpQ('.lp-cast').addEventListener('click', lpCastToggle);
 	lpQ('.lp-castinfo').addEventListener('click', lpCastInfo);
 	if (lpQ('.lp-kfull')) { lpQ('.lp-kfull').addEventListener('click', lpKaraokeFull); }
@@ -571,6 +588,7 @@ function lpPlayList(list, idx, entry, cover) {
 	// Chapters and playlist are hidden until asked for; showing one makes
 	// the player big.
 	[['.lp-show-chapters', '.lp-chapters'], ['.lp-show-list', '.lp-list']].forEach(function (p) {
+		if (!lpQ(p[0])) { return; }
 		lpQ(p[0]).addEventListener('click', function () {
 			var part = lpQ(p[1]), show = part.classList.contains('d-none');
 			part.classList.toggle('d-none', !show);
@@ -860,6 +878,7 @@ function lpPlaceEl(el) {
 	if (old && old !== el) { lpUnfeed(old); old.pause(); old.removeAttribute('src'); old.load(); old.remove(); }
 	media.appendChild(el);
 	lp.el = el;
+	lpFxApply();
 	lpAirPlayShowButton();
 }
 
@@ -981,6 +1000,7 @@ function lpShowMeta() {
 
 function lpApply(info, preEl, startAt) {
 	lp.info = info;
+	lp.fx = info.audio ? null : mfxValues(info.fx);
 	lpShowMeta();
 	lp.audio = info.audio;
 	lp.sel = lpPickTracks(info);
@@ -994,6 +1014,8 @@ function lpApply(info, preEl, startAt) {
 		lpPlaceEl(lpTake(info.audio));
 	}
 	lpShowCover();
+	lpFxApply();
+	lpFxPanel();
 	lpOverlaySync();
 	lpAbout(true);
 	var sel = lpQ('.lp-quality');
@@ -2153,8 +2175,12 @@ function lpKaraokeShow() {
 	var b = lpQ('.lp-karaoke'), box = lpQ('.lp-lyrics'), f = lpQ('.lp-kfull'), lb = lpQ('.lp-lyricsbtn');
 	if (b) { b.classList.toggle('active', !!lp.karaoke); b.setAttribute('aria-pressed', lp.karaoke ? 'true' : 'false'); }
 	if (lb) { lb.classList.toggle('active', !!lp.lyrics); lb.setAttribute('aria-pressed', lp.lyrics ? 'true' : 'false'); }
-	if (f) { f.classList.toggle('d-none', !lp.karaoke); }
-	if (!lp.karaoke) { lpKaraokeFullEnd(); }
+	if (f) {
+		f.classList.toggle('d-none', !lpLyricsOn());
+		var ft = lp.karaoke ? _t('Karaoke in full screen (Esc ends it)') : _t('Lyrics in the full window (Esc ends it)');
+		f.title = ft; f.setAttribute('aria-label', ft);
+	}
+	if (!lpLyricsOn()) { lpKaraokeFullEnd(); }
 	if (box) { box.classList.toggle('d-none', !lpLyricsOn()); }
 	if (lpLyricsOn() && lpSize() !== 'expanded') { lp.sized = true; lpSetSize('expanded'); }
 	lpDockSpace();
@@ -2299,9 +2325,9 @@ function lpKaraokeWords() {
 	}
 }
 
-// lpKaraokeFull shows the karaoke over the whole screen (the browser's
-// full screen, else the window): big lyrics on the darkened cover, the
-// controls below. Esc or the button again ends it.
+// lpKaraokeFull shows the lyrics over the whole window, karaoke over the
+// whole screen (the browser's full screen, else the window): big lyrics on
+// the darkened cover, the controls below. Esc or the button again ends it.
 function lpKaraokeFull() {
 	var box = document.getElementById('libPlayer');
 	if (box.classList.contains('lp-kfs')) { lpKaraokeFullEnd(); return; }
@@ -2309,7 +2335,7 @@ function lpKaraokeFull() {
 	box.style.setProperty('--lp-kfs-cover', lp.cover ? 'url("' + lp.cover.replace(/"/g, '%22') + '")' : 'none');
 	var f = lpQ('.lp-kfull');
 	if (f) { f.classList.add('active'); f.querySelector('i').className = 'fa-solid fa-compress'; }
-	if (box.requestFullscreen) { box.requestFullscreen().catch(function () {}); }
+	if (lp.karaoke && box.requestFullscreen) { box.requestFullscreen().catch(function () {}); }
 	lp.kCur = -1;
 	lpKaraokeTick();
 }
@@ -2711,6 +2737,7 @@ document.addEventListener('keydown', function (e) {
 		case 'f': case 'F': lpFullscreen(); break;
 		case 'i': case 'I': lpAbout(); break;
 		case 'Escape':
+			if (lpQ('.lp-fx') && !lpQ('.lp-fx').classList.contains('d-none')) { lpFx(false); break; }
 			if (document.getElementById('libPlayer').classList.contains('lp-kfs')) { lpKaraokeFullEnd(); break; }
 			if (document.getElementById('libPlayer').classList.contains('lp-fullwin')) { lpFullWindow(false); }
 			break;
@@ -2797,6 +2824,7 @@ function lpOpenDetails(type, id) {
 // screen; they hide after a few seconds without mouse or keys while it
 // plays.
 function lpOverlaySync() {
+	lpFxClamp();
 	var box = document.getElementById('libPlayer');
 	if (!box) { return; }
 	var fs = (document.fullscreenElement || document.webkitFullscreenElement) === box;
@@ -2833,4 +2861,85 @@ document.addEventListener('webkitfullscreenchange', lpOverlaySync);
 	}, { passive: true });
 });
 function libNotify(kind, msg) { if (typeof showToaster === 'function') { showToaster(kind, msg); } else { alert(msg); } }
-`
+
+// lpFxApply puts the account's filters and transforms of the playing
+// video (lp.fx) on the video element.
+function lpFxApply() {
+	if (!lp || !lp.el || lp.el.tagName !== 'VIDEO') { return; }
+	var v = lp.fx || mfxValues(null);
+	lp.el.style.filter = mfxFilter(v, 'lpFxSvg');
+	lp.el.style.transform = mfxTransform(v);
+	var b = lpQ('.lp-fxbtn');
+	if (b) { b.classList.toggle('text-info', !mfxPart(v, 'f') || !mfxPart(v, 't')); }
+}
+
+// lpFx shows or hides (on: true/false, else toggles) the floating filters
+// box over the player.
+function lpFx(on) {
+	var box = lpQ('.lp-fx');
+	if (!box) { return; }
+	if (on === undefined) { on = box.classList.contains('d-none'); }
+	box.classList.toggle('d-none', !on);
+	lpQ('.lp-fxbtn').classList.toggle('active', on);
+	if (!on) { return; }
+	if (lpSize() === 'mini') { lp.sized = true; lpSetSize('expanded'); }
+	lpFxPanel();
+	lpFxClamp();
+}
+
+// lpFxDrag moves the filters box by its title bar. The place (left/top
+// within the player) holds while the player is open; lpFxClamp keeps it
+// inside the window when the player changes size.
+function lpFxDrag() {
+	var box = lpQ('.lp-fx'), head = box.querySelector('.lp-fx-head'), start = null;
+	head.addEventListener('pointerdown', function (e) {
+		if (e.button !== 0 || e.target.closest('button')) { return; }
+		var r = box.getBoundingClientRect();
+		start = { x: e.clientX - r.left, y: e.clientY - r.top };
+		head.setPointerCapture(e.pointerId);
+		e.preventDefault();
+	});
+	head.addEventListener('pointermove', function (e) {
+		if (!start) { return; }
+		var p = box.offsetParent.getBoundingClientRect();
+		lp.fxPos = { left: e.clientX - start.x - p.left, top: e.clientY - start.y - p.top };
+		lpFxClamp();
+	});
+	var end = function () { start = null; };
+	head.addEventListener('pointerup', end);
+	head.addEventListener('pointercancel', end);
+}
+
+// lpFxClamp keeps the filters box inside the window, at its moved place.
+function lpFxClamp() {
+	var box = lpQ('.lp-fx');
+	if (!box || !lp || box.classList.contains('d-none') || !box.offsetParent) { return; }
+	var p = box.offsetParent.getBoundingClientRect();
+	var vw = document.documentElement.clientWidth, vh = window.innerHeight;
+	if (!lp.fxPos) {
+		// Not moved yet: its CSS place, unless that leaves the window (above
+		// a tall player).
+		var r = box.getBoundingClientRect();
+		if (r.top >= 0 && r.left >= 0 && r.right <= vw && r.bottom <= vh) { return; }
+		lp.fxPos = { left: r.left - p.left, top: r.top - p.top };
+	}
+	var left = Math.min(Math.max(lp.fxPos.left, -p.left), vw - p.left - box.offsetWidth);
+	var top = Math.min(Math.max(lp.fxPos.top, -p.top), vh - p.top - Math.min(box.offsetHeight, 48));
+	box.style.left = Math.max(left, -p.left) + 'px';
+	box.style.top = top + 'px';
+	box.style.right = box.style.bottom = 'auto';
+}
+
+// lpFxPanel shows the filters of the playing video in the box.
+function lpFxPanel() {
+	var box = lpQ('.lp-fx .lp-fx-body');
+	if (!box || lpQ('.lp-fx').classList.contains('d-none')) { return; }
+	lp.fx = lp.fx || mfxValues(null);
+	if (!lp.fxSave) {
+		lp.fxSave = mfxSaver(function () { return '/library/play/fx'; }, function () { var it = lpItem(); return { kind: it.kind, id: it.id }; });
+	}
+	box.innerHTML = '';
+	box.appendChild(mfxPanel(lp.fx, function (v) { lp.fx = v; lpFxApply(); lp.fxSave(v); },
+		function (r) { return lp.el ? mfxFit(lp.el.clientWidth, lp.el.clientHeight, r) : 100; }));
+}
+` + mediaFxJS

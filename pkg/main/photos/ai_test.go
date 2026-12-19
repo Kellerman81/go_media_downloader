@@ -14,6 +14,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/immichml"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // fakeImmich answers like Immich's /predict: a text gets a one-hot vector
@@ -114,16 +115,16 @@ func TestAnalyzeAll(t *testing.T) {
 
 	var persons []*person
 
-	pics := database.PicturesToAnalyze(10)
+	pics := database.PicturesToAnalyze(new(10))
 	if len(pics) != 2 {
 		t.Fatalf("to analyse: %d", len(pics))
 	}
 
-	for i := range pics {
+	for picIndex := range pics {
 		if err := analyzePicture(
 			context.Background(),
 			immichml.New(srv.URL),
-			&pics[i],
+			&pics[picIndex],
 			labels,
 			&persons,
 		); err != nil {
@@ -135,14 +136,16 @@ func TestAnalyzeAll(t *testing.T) {
 		t.Fatalf("persons: %d %+v", len(persons), persons)
 	}
 
-	if len(database.PicturesToAnalyze(10)) != 0 {
+	if len(database.PicturesToAnalyze(new(10))) != 0 {
 		t.Error("pictures still to analyse")
 	}
 
 	tagsOf := func(id uint, kind string) []string {
 		var out []string
 
-		for _, tg := range database.PictureTags(id) {
+		tgs := database.PictureTags(&id)
+		for tgIndex := range tgs {
+			tg := tgs[tgIndex]
 			if tg.Kind == kind {
 				out = append(out, tg.Value)
 			}
@@ -164,16 +167,16 @@ func TestAnalyzeAll(t *testing.T) {
 		t.Errorf("faces of the second picture: %d", n)
 	}
 
-	database.NamePicturePerson(persons[0].id, "Anna")
+	database.NamePicturePerson(&persons[0].id, new("Anna"))
 
-	for i := range pics {
-		if !slices.Contains(tagsOf(pics[i].ID, "person"), "Anna") {
-			t.Errorf("picture %d not tagged Anna: %v", i, tagsOf(pics[i].ID, "person"))
+	for picIndex2 := range pics {
+		if !slices.Contains(tagsOf(pics[picIndex2].ID, "person"), "Anna") {
+			t.Errorf("picture %d not tagged Anna: %v", picIndex2, tagsOf(pics[picIndex2].ID, "person"))
 		}
 	}
 
 	// Naming Ben "anna" too joins his group into Anna's.
-	if kept := database.NamePicturePerson(persons[1].id, "anna"); kept != persons[0].id {
+	if kept := database.NamePicturePerson(&persons[1].id, new("anna")); kept != persons[0].id {
 		t.Errorf("merged into %d, want %d", kept, persons[0].id)
 	}
 
@@ -185,21 +188,21 @@ func TestAnalyzeAll(t *testing.T) {
 func TestZeroShotNothingSure(t *testing.T) {
 	// A picture equally like everything gets no content.
 	labels := make([][]float32, len(ContentLabels))
-	for i := range labels {
-		labels[i] = make([]float32, len(ContentLabels))
-		labels[i][i] = 1
+	for labelIndex := range labels {
+		labels[labelIndex] = make([]float32, len(ContentLabels))
+		labels[labelIndex][labelIndex] = 1
 	}
 
 	flat := make([]float32, len(ContentLabels))
-	for i := range flat {
-		flat[i] = 1
+	for flatIndex := range flat {
+		flat[flatIndex] = 1
 	}
 
 	if got := zeroShot(flat, labels); len(got) != 0 {
 		t.Errorf("got %v", got)
 	}
 
-	if !strings.Contains(strings.Join(zeroShot(labels[3], labels), ","), ContentLabels[3].Key) {
+	if !strings.Contains(logger.JoinStringsSep(zeroShot(labels[3], labels), ","), ContentLabels[3].Key) {
 		t.Error("clear match missing")
 	}
 }
@@ -223,33 +226,35 @@ func TestMoveFace(t *testing.T) {
 
 	x, y := vecBytes([]float32{1, 0}), vecBytes([]float32{0, 1})
 	anna := database.AddPicturePerson(x)
-	database.ReplacePictureFaces(1, []database.PictureFace{
+	database.ReplacePictureFaces(new(uint(1)), []database.PictureFace{
 		{PersonID: anna, Box: "0.1,0,0.2,0.1", Embedding: x},
 		{PersonID: anna, Box: "0.5,0,0.6,0.1", Embedding: x},
 	})
 	database.ReplacePictureFaces(
-		2,
+		new(uint(2)),
 		[]database.PictureFace{{PersonID: anna, Box: "0.1,0,0.2,0.1", Embedding: y}},
 	)
-	database.NamePicturePerson(anna, "Anna")
+	database.NamePicturePerson(&anna, new("Anna"))
 
-	faces := database.PictureFacesOf(1)
+	faces := database.PictureFacesOf(new(uint(1)))
 	if len(faces) != 2 || faces[0].Name != "Anna" || faces[0].Group != 3 {
 		t.Fatalf("faces %+v", faces)
 	}
 
 	persons := func(id uint) string {
 		var out []string
-		for _, tg := range database.PictureTags(id) {
+		tgs := database.PictureTags(&id)
+		for tgIndex := range tgs {
+			tg := tgs[tgIndex]
 			if tg.Kind == "person" {
 				out = append(out, tg.Value)
 			}
 		}
 
-		return strings.Join(out, ",")
+		return logger.JoinStringsSep(out, ",")
 	}
 
-	if err := MoveFace(faces[0].ID, "Ben"); err != nil {
+	if err := MoveFace(&faces[0].ID, new("Ben")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -257,7 +262,7 @@ func TestMoveFace(t *testing.T) {
 		t.Errorf("picture 1 after Ben: %q", got)
 	}
 
-	if err := MoveFace(faces[1].ID, ""); err != nil {
+	if err := MoveFace(&faces[1].ID, new("")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -265,8 +270,8 @@ func TestMoveFace(t *testing.T) {
 		t.Errorf("picture 1 without Anna: %q", got)
 	}
 
-	other := database.PictureFacesOf(2)[0]
-	if err := MoveFace(other.ID, "ben"); err != nil {
+	other := database.PictureFacesOf(new(uint(2)))[0]
+	if err := MoveFace(&other.ID, new("ben")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -274,12 +279,14 @@ func TestMoveFace(t *testing.T) {
 		t.Errorf("picture 2: %q", got)
 	}
 
-	if database.PicturePersonByName("Anna") != 0 {
+	if database.PicturePersonByName(new("Anna")) != 0 {
 		t.Error("Anna has no faces any more but is still there")
 	}
 
-	ben := database.PicturePersonByName("Ben")
-	for _, p := range database.PicturePersons() {
+	ben := database.PicturePersonByName(new("Ben"))
+	items := database.PicturePersons()
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if p.ID != ben {
 			continue
 		}

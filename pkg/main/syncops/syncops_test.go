@@ -177,15 +177,15 @@ func TestShutdownUnderLoad(t *testing.T) {
 	RegisterSyncMap(MapTypeString, sm)
 
 	var wg sync.WaitGroup
-	for i := range 50 {
+	for iteration := range 50 {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
-			for j := range 100 {
-				key := fmt.Sprintf("k_%d_%d", id, j)
+			for iteration2 := range 100 {
+				key := fmt.Sprintf("k_%d_%d", id, iteration2)
 				QueueSyncMapAdd(MapTypeString, key, []string{"v"}, 0, false, 0)
 			}
-		}(i)
+		}(iteration)
 	}
 
 	// Shut down while the goroutines are still submitting.
@@ -222,22 +222,22 @@ func TestConcurrentOperations(t *testing.T) {
 	var wg sync.WaitGroup
 
 	// Launch concurrent goroutines performing various operations
-	for i := range numGoroutines {
+	for numGoroutineIndex := range numGoroutines {
 		wg.Add(1)
 		go func(goroutineID int) {
 			defer wg.Done()
 
-			for j := range numOperationsPerGoroutine {
-				key := "key_" + string(rune('A'+goroutineID)) + "_" + string(rune('0'+j%10))
+			for numOperationsPerGoroutineIndex := range numOperationsPerGoroutine {
+				key := "key_" + string(rune('A'+goroutineID)) + "_" + string(rune('0'+numOperationsPerGoroutineIndex%10))
 				value := []string{
 					"value1_" + string(rune('A'+goroutineID)),
-					"value2_" + string(rune('0'+j%10)),
+					"value2_" + string(rune('0'+numOperationsPerGoroutineIndex%10)),
 				}
 				expires := time.Now().Unix() + 3600
 				lastScan := time.Now().Unix()
 
 				// Perform different operations based on iteration
-				switch j % 4 {
+				switch numOperationsPerGoroutineIndex % 4 {
 				case 0:
 					QueueSyncMapAdd(MapTypeString, key, value, expires, false, lastScan)
 				case 1:
@@ -248,7 +248,7 @@ func TestConcurrentOperations(t *testing.T) {
 					QueueSyncMapDelete(MapTypeString, key)
 				}
 			}
-		}(i)
+		}(numGoroutineIndex)
 	}
 
 	// Wait for all goroutines to complete
@@ -268,9 +268,9 @@ func TestQueueFullScenario(t *testing.T) {
 	// The queue size is 10000, so we'll try to add more operations
 	numOperations := 15000
 
-	for i := range numOperations {
-		key := "bulk_key_" + string(rune('0'+i%10))
-		value := []string{"bulk_value_" + string(rune('0'+i%10))}
+	for numOperationIndex := range numOperations {
+		key := "bulk_key_" + string(rune('0'+numOperationIndex%10))
+		value := []string{"bulk_value_" + string(rune('0'+numOperationIndex%10))}
 		expires := time.Now().Unix() + 3600
 		lastScan := time.Now().Unix()
 
@@ -420,9 +420,9 @@ func TestSyncMapAddDeleteVerification(t *testing.T) {
 		if len(retrievedData) != len(testData) {
 			t.Errorf("Expected %d items, got %d", len(testData), len(retrievedData))
 		}
-		for i, item := range testData {
-			if i >= len(retrievedData) || retrievedData[i] != item {
-				t.Errorf("Item %d: expected %s, got %s", i, item, retrievedData[i])
+		for testDataIndex := range testData {
+			if testDataIndex >= len(retrievedData) || retrievedData[testDataIndex] != testData[testDataIndex] {
+				t.Errorf("Item %d: expected %s, got %s", testDataIndex, testData[testDataIndex], retrievedData[testDataIndex])
 			}
 		}
 	})
@@ -483,17 +483,19 @@ func TestSyncMapAddDeleteVerification(t *testing.T) {
 		if len(retrievedData) != len(testData) {
 			t.Errorf("Expected %d items, got %d", len(testData), len(retrievedData))
 		}
-		for i, item := range testData {
-			if i >= len(retrievedData) {
-				t.Errorf("Missing item %d", i)
+		for testDataIndex2 := range testData {
+			item := &testData[testDataIndex2]
+
+			if testDataIndex2 >= len(retrievedData) {
+				t.Errorf("Missing item %d", testDataIndex2)
 				continue
 			}
-			retrieved := retrievedData[i]
+			retrieved := retrievedData[testDataIndex2]
 			if retrieved.Str1 != item.Str1 || retrieved.Str2 != item.Str2 ||
 				retrieved.Num != item.Num {
 				t.Errorf(
 					"Item %d mismatch: expected {%s, %s, %d}, got {%s, %s, %d}",
-					i,
+					testDataIndex2,
 					item.Str1,
 					item.Str2,
 					item.Num,
@@ -537,9 +539,9 @@ func TestSyncMapAddDeleteVerification(t *testing.T) {
 				len(retrievedData),
 			)
 		}
-		for i, item := range updatedData {
-			if i >= len(retrievedData) || retrievedData[i] != item {
-				t.Errorf("Updated item %d: expected %s, got %s", i, item, retrievedData[i])
+		for updatedDataIndex := range updatedData {
+			if updatedDataIndex >= len(retrievedData) || retrievedData[updatedDataIndex] != updatedData[updatedDataIndex] {
+				t.Errorf("Updated item %d: expected %s, got %s", updatedDataIndex, updatedData[updatedDataIndex], retrievedData[updatedDataIndex])
 			}
 		}
 
@@ -766,19 +768,19 @@ func TestConcurrentAddDeleteVerification(t *testing.T) {
 		itemsPerWorker := 50
 
 		// Add items concurrently
-		for i := range numWorkers {
+		for numWorkerIndex := range numWorkers {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
-				for j := range itemsPerWorker {
-					key := fmt.Sprintf("concurrent_key_%d_%d", workerID, j)
-					data := []string{fmt.Sprintf("worker_%d_item_%d", workerID, j)}
+				for itemsPerWorkerIndex := range itemsPerWorker {
+					key := fmt.Sprintf("concurrent_key_%d_%d", workerID, itemsPerWorkerIndex)
+					data := []string{fmt.Sprintf("worker_%d_item_%d", workerID, itemsPerWorkerIndex)}
 					expires := time.Now().Unix() + 3600
 					lastScan := time.Now().Unix()
 
 					QueueSyncMapAdd(MapTypeString, key, data, expires, false, lastScan)
 				}
-			}(i)
+			}(numWorkerIndex)
 		}
 
 		wg.Wait()
@@ -786,14 +788,14 @@ func TestConcurrentAddDeleteVerification(t *testing.T) {
 		// Verify all items were added
 		expectedItems := numWorkers * itemsPerWorker
 		actualItems := 0
-		for i := range numWorkers {
-			for j := range itemsPerWorker {
-				key := fmt.Sprintf("concurrent_key_%d_%d", i, j)
+		for numWorkerIndex2 := range numWorkers {
+			for itemsPerWorkerIndex2 := range itemsPerWorker {
+				key := fmt.Sprintf("concurrent_key_%d_%d", numWorkerIndex2, itemsPerWorkerIndex2)
 				if stringMap.Check(key) {
 					actualItems++
 					// Verify content
 					data := stringMap.GetVal(key)
-					expectedData := fmt.Sprintf("worker_%d_item_%d", i, j)
+					expectedData := fmt.Sprintf("worker_%d_item_%d", numWorkerIndex2, itemsPerWorkerIndex2)
 					if len(data) != 1 || data[0] != expectedData {
 						t.Errorf(
 							"Key %s has incorrect data: expected [%s], got %v",
@@ -814,17 +816,17 @@ func TestConcurrentAddDeleteVerification(t *testing.T) {
 	t.Run("ConcurrentDeleteAndVerifyRemoval", func(t *testing.T) {
 		// First add items to delete
 		numItems := 100
-		for i := range numItems {
-			key := fmt.Sprintf("delete_key_%d", i)
-			data := []string{fmt.Sprintf("delete_item_%d", i)}
+		for numItemIndex := range numItems {
+			key := fmt.Sprintf("delete_key_%d", numItemIndex)
+			data := []string{fmt.Sprintf("delete_item_%d", numItemIndex)}
 			expires := time.Now().Unix() + 3600
 			lastScan := time.Now().Unix()
 			QueueSyncMapAdd(MapTypeString, key, data, expires, false, lastScan)
 		}
 
 		// Verify all items exist
-		for i := range numItems {
-			key := fmt.Sprintf("delete_key_%d", i)
+		for numItemIndex2 := range numItems {
+			key := fmt.Sprintf("delete_key_%d", numItemIndex2)
 			if !stringMap.Check(key) {
 				t.Errorf("Key %s should exist before deletion", key)
 			}
@@ -835,25 +837,25 @@ func TestConcurrentAddDeleteVerification(t *testing.T) {
 		numWorkers := 10
 		itemsPerWorker := numItems / numWorkers
 
-		for i := range numWorkers {
+		for numWorkerIndex3 := range numWorkers {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
 				start := workerID * itemsPerWorker
 				end := start + itemsPerWorker
-				for j := start; j < end; j++ {
-					key := fmt.Sprintf("delete_key_%d", j)
+				for endIndex := start; endIndex < end; endIndex++ {
+					key := fmt.Sprintf("delete_key_%d", endIndex)
 					QueueSyncMapDelete(MapTypeString, key)
 				}
-			}(i)
+			}(numWorkerIndex3)
 		}
 
 		wg.Wait()
 
 		// Verify all items were deleted
 		remainingItems := 0
-		for i := range numItems {
-			key := fmt.Sprintf("delete_key_%d", i)
+		for numItemIndex3 := range numItems {
+			key := fmt.Sprintf("delete_key_%d", numItemIndex3)
 			if stringMap.Check(key) {
 				remainingItems++
 				t.Errorf("Key %s should not exist after deletion", key)
@@ -957,11 +959,11 @@ func TestQueueAtomicStringOpsConcurrent(t *testing.T) {
 		go func() {
 			defer wg.Done()
 
-			for i := range 50 {
-				v := strconv.Itoa(w*100 + i)
+			for iteration := range 50 {
+				v := strconv.Itoa(w*100 + iteration)
 				QueueAtomicAppendString(MapTypeString, "k", v)
 
-				if i%2 == 1 {
+				if iteration%2 == 1 {
 					QueueAtomicRemoveString(MapTypeString, "k", v)
 				}
 			}
@@ -999,7 +1001,9 @@ func TestQueueDeleteFuncsAllMapTypes(t *testing.T) {
 	twoInt.Add("k", nil, 1, false, 0)
 
 	all := func(int64) bool { return true }
-	for _, mt := range []MapType{MapTypeTwoString, MapTypeThreeString, MapTypeTwoInt} {
+	mts := []MapType{MapTypeTwoString, MapTypeThreeString, MapTypeTwoInt}
+	for mtIndex := range mts {
+		mt := mts[mtIndex]
 		if !QueueSyncMapDeleteFuncExpires(mt, all) {
 			t.Errorf("%s: DeleteFuncExpires failed", mt)
 		}
@@ -1043,7 +1047,8 @@ func TestQueueSyncMapCheckExpires(t *testing.T) {
 		{"stale", false, false},
 	}
 
-	for _, c := range cases {
+	for testCaseIndex := range cases {
+		c := cases[testCaseIndex]
 		if got := QueueSyncMapCheckExpires(MapTypeString, c.key, c.extend, 2); got != c.want {
 			t.Errorf("CheckExpires(%q, %t) = %t, want %t", c.key, c.extend, got, c.want)
 		}

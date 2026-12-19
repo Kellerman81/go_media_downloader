@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -61,7 +62,7 @@ const storageStatsURL = "/admin/statistics/storage"
 func storageRefresh(url, swap string, stats StorageStatistics) gomponents.Node {
 	trigger := "storageScan from:body"
 	if stats.Scanning {
-		trigger += ", every 3s"
+		trigger = logger.JoinStrings(trigger, ", every 3s")
 	}
 
 	return gomponents.Group(
@@ -82,7 +83,7 @@ func storageScanButton(stats StorageStatistics, class string) gomponents.Node {
 
 	return html.Button(
 		html.Type("button"),
-		html.Class("btn btn-sm "+class),
+		html.Class(logger.JoinStrings("btn btn-sm ", class)),
 		gomponents.If(stats.Scanning, html.Disabled()),
 		gomponents.Attr(
 			"hx-get",
@@ -164,10 +165,10 @@ func renderSystemCard(stats SystemStatistics) gomponents.Node {
 func renderLibraryCard(stats MediaLibraryStats, label, icon, colorClass string) gomponents.Node {
 	return html.Div(
 		html.Class("card-body text-center"),
-		html.H1(html.Class("display-4 "+colorClass), gomponents.Textf("%d", stats.Total)),
+		html.H1(html.Class(logger.JoinStrings("display-4 ", colorClass)), gomponents.Textf("%d", stats.Total)),
 		html.P(
 			html.Class("text-muted mb-2"),
-			html.I(html.Class(icon+" me-2")),
+			html.I(html.Class(logger.JoinStrings(icon, " me-2"))),
 			gomponents.Text(label),
 		),
 		html.P(html.Class("mb-0"),
@@ -210,7 +211,9 @@ func renderMediaDetailsCard(
 				gomponents.Text("No data")),
 		))
 	} else {
-		for _, quality := range slices.Sorted(maps.Keys(byQuality)) {
+		qualities := slices.Sorted(maps.Keys(byQuality))
+		for qualityIndex := range qualities {
+			quality := qualities[qualityIndex]
 			count := byQuality[quality]
 
 			qualityRows = append(qualityRows, html.Tr(
@@ -233,7 +236,9 @@ func renderMediaDetailsCard(
 				gomponents.Text("No data")),
 		))
 	} else {
-		for _, list := range slices.Sorted(maps.Keys(byList)) {
+		lists := slices.Sorted(maps.Keys(byList))
+		for listIndex := range lists {
+			list := lists[listIndex]
 			count := byList[list]
 
 			listRows = append(listRows, html.Tr(
@@ -358,7 +363,9 @@ func renderStorageDetails(stats StorageStatistics) gomponents.Node {
 		))
 	}
 
-	for _, mediaType := range slices.Sorted(maps.Keys(stats.ByPath)) {
+	mediaTypes := slices.Sorted(maps.Keys(stats.ByPath))
+	for mediaTypeIndex := range mediaTypes {
+		mediaType := mediaTypes[mediaTypeIndex]
 		info := stats.ByPath[mediaType]
 
 		var note gomponents.Node
@@ -449,7 +456,8 @@ func renderWorkerPoolStats(stats worker.Stats) gomponents.Node {
 	}
 
 	rows := make([]gomponents.Node, 0, len(pools))
-	for _, pool := range pools {
+	for poolIndex := range pools {
+		pool := pools[poolIndex]
 		s := pool.stats
 
 		statusClass := ""
@@ -530,7 +538,9 @@ func renderHTTPClientStats(stats HTTPStatistics) gomponents.Node {
 	rows := make([]gomponents.Node, 0)
 	hasClients := false
 
-	for _, name := range slices.Sorted(maps.Keys(stats.ClientStats)) {
+	names := slices.Sorted(maps.Keys(stats.ClientStats))
+	for nameIndex := range names {
+		name := names[nameIndex]
 		client := stats.ClientStats[name]
 
 		hasClients = true
@@ -570,7 +580,7 @@ func renderHTTPClientStats(stats HTTPStatistics) gomponents.Node {
 			html.Td(
 				html.Class("text-center"),
 				html.Span(
-					html.Class("badge text-bg-"+rateClass),
+					html.Class(logger.JoinStrings("badge text-bg-", rateClass)),
 					gomponents.Text(rateText),
 				),
 			),
@@ -630,7 +640,9 @@ func renderProviderStats(
 	rows := make([]gomponents.Node, 0)
 	hasProviders := false
 
-	for _, name := range slices.Sorted(maps.Keys(stats.ProviderStats)) {
+	names := slices.Sorted(maps.Keys(stats.ProviderStats))
+	for nameIndex := range names {
+		name := names[nameIndex]
 		provider := stats.ProviderStats[name]
 
 		hasProviders = true
@@ -676,7 +688,7 @@ func renderProviderStats(
 			html.Td(
 				html.Class("text-center"),
 				html.Span(
-					html.Class("badge text-bg-"+rateClass),
+					html.Class(logger.JoinStrings("badge text-bg-", rateClass)),
 					gomponents.Text(rateText),
 				),
 			),
@@ -695,7 +707,7 @@ func renderProviderStats(
 
 	return html.Div(
 		html.Div(
-			html.Class("card-header bg-"+colorClass+" text-white"),
+			html.Class(logger.JoinStrings("card-header bg-", colorClass, " text-white")),
 			html.H5(
 				html.Class("mb-0"),
 				html.I(html.Class("fa-solid fa-plug me-2")),
@@ -760,7 +772,7 @@ func truncateString(s string, maxLen int) string {
 		return s
 	}
 
-	return string(r[:maxLen-3]) + "..."
+	return logger.JoinStrings(string(r[:maxLen-3]), "...")
 }
 
 // successRateBadge returns the badge colour and text for a success rate.

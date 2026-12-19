@@ -22,13 +22,14 @@ func TestBackupFiles(t *testing.T) {
 	}
 
 	now := time.Now()
-	for i, name := range []string{"config.toml.20261101_120000", "data.db.53.20261128_080000", ".cfgwrite-1.tmp"} {
-		p := filepath.Join(dir, name)
-		if err := os.WriteFile(p, []byte(name), 0o600); err != nil {
+	nameList := []string{"config.toml.20261101_120000", "data.db.53.20261128_080000", ".cfgwrite-1.tmp"}
+	for elementIndex := range nameList {
+		p := filepath.Join(dir, nameList[elementIndex])
+		if err := os.WriteFile(p, []byte(nameList[elementIndex]), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
-		mod := now.Add(time.Duration(i) * time.Hour)
+		mod := now.Add(time.Duration(elementIndex) * time.Hour)
 		if err := os.Chtimes(p, mod, mod); err != nil {
 			t.Fatal(err)
 		}

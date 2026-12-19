@@ -1,6 +1,6 @@
 // setup_wizard.go implements an in-app guided setup flow that
 // walks a user through the same Media-groups -> Tools -> Paths -> Services ->
-// Indexer -> Downloader -> Lists -> Finalize chain that would otherwise
+// Indexer -> Downloader -> Lists -> Notifications -> Finalize chain that would otherwise
 // require hand-editing config.toml. Every step is optional/skippable. The
 // Tools step is in setup_wizard_tools.go, Services in setup_wizard_services.go.
 //
@@ -19,6 +19,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/newznab"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scheduler"
@@ -92,7 +94,9 @@ type wizardState struct {
 
 func adminPageSetupWizard(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page("Setup Wizard", false, false, true, renderSetupWizardShell(csrfToken))
+	// The built-in login creates the admin account first.
+	first := accessOf(ctx).Name == DefaultUsername
+	pageNode := page(ctx, "Setup Wizard", false, false, true, renderSetupWizardShell(csrfToken, first))
 
 	var buf strings.Builder
 
@@ -102,7 +106,7 @@ func adminPageSetupWizard(ctx *gin.Context) {
 	ctx.String(http.StatusOK, buf.String())
 }
 
-func renderSetupWizardShell(csrfToken string) gomponents.Node {
+func renderSetupWizardShell(csrfToken string, first bool) gomponents.Node {
 	return html.Div(
 		html.Class("col-12"),
 		html.Div(
@@ -110,7 +114,7 @@ func renderSetupWizardShell(csrfToken string) gomponents.Node {
 			renderEnhancedPageHeader(
 				"fa-solid fa-wand-magic-sparkles",
 				"Setup Wizard",
-				"Walks you through the basic configuration (media groups, the tools it needs, storage paths, web password and API keys, an indexer, a download client, and lists) that would otherwise need hand-editing config.toml. Every step is optional - skip anything you'd rather configure later under Settings.",
+				"Walks you through the basic configuration (media groups for movies, series, music, audiobooks, books, comics, photos and games; the tools they need, storage paths, web password and API keys, an indexer, a download client, lists and notifications) that would otherwise need hand-editing config.toml. Every step is optional - skip anything you'd rather configure later under Settings.",
 			),
 			html.A(
 				html.Class("btn btn-sm btn-outline-secondary ms-3 flex-shrink-0"),
@@ -118,6 +122,7 @@ func renderSetupWizardShell(csrfToken string) gomponents.Node {
 				gomponents.Text("Skip wizard, go to Dashboard"),
 			),
 		),
+		gomponents.If(first, renderFirstRunPassword(csrfToken)),
 		html.Div(
 			html.ID("wizard-step-content"),
 			renderWizardFragment(1, csrfToken, wizardState{}),
@@ -168,7 +173,7 @@ func wizardConfigLooksDefault() bool {
 	}
 
 	return len(media.Books) == 0 && len(media.AudioBooks) == 0 && len(media.Music) == 0 &&
-		len(media.Comics) == 0
+		len(media.Comics) == 0 && len(media.Pictures) == 0 && len(media.Games) == 0
 }
 
 // HandleWizardDismiss marks the current session as having seen the wizard so
@@ -201,7 +206,7 @@ func HandleWizardStepGet(c *gin.Context) {
 func HandleWizardStepSave(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.Header("Content-Type", "text/html")
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -250,7 +255,7 @@ func HandleWizardStepSave(c *gin.Context) {
 		c.Header("HX-Reswap", "innerHTML")
 		c.String(
 			http.StatusOK,
-			alert+"<script>document.getElementById('wizardStepAlert').scrollIntoView({behavior: 'smooth'})</script>",
+			logger.JoinStrings(alert, "<script>document.getElementById('wizardStepAlert').scrollIntoView({behavior: 'smooth'})</script>"),
 		)
 
 		return
@@ -263,7 +268,7 @@ func HandleWizardStepSave(c *gin.Context) {
 
 	c.String(
 		http.StatusOK,
-		alert+renderComponentToString(renderWizardFragment(next, csrfToken, state)),
+		logger.JoinStrings(alert, renderComponentToString(renderWizardFragment(next, csrfToken, state))),
 	)
 }
 
@@ -294,12 +299,14 @@ func readWizardState(c *gin.Context) wizardState {
 		Groups:     make(map[string]wizardGroupState, len(wizardMediaGroupDefs)),
 	}
 
-	for _, d := range wizardMediaGroupDefs {
+	items := wizardMediaGroupDefs
+	for itemIndex := range items {
+		d := items[itemIndex]
 		g := wizardGroupState{
-			Enabled:     wizardFormOrQuery(c, "wizard_ctx_group_"+d.key+"_enabled") != "",
-			Name:        wizardFormOrQuery(c, "wizard_ctx_group_"+d.key+"_name"),
-			LibraryPath: wizardFormOrQuery(c, "wizard_ctx_group_"+d.key+"_library"),
-			ImportPath:  wizardFormOrQuery(c, "wizard_ctx_group_"+d.key+"_import"),
+			Enabled:     wizardFormOrQuery(c, logger.JoinStrings("wizard_ctx_group_", d.key, "_enabled")) != "",
+			Name:        wizardFormOrQuery(c, logger.JoinStrings("wizard_ctx_group_", d.key, "_name")),
+			LibraryPath: wizardFormOrQuery(c, logger.JoinStrings("wizard_ctx_group_", d.key, "_library")),
+			ImportPath:  wizardFormOrQuery(c, logger.JoinStrings("wizard_ctx_group_", d.key, "_import")),
 		}
 		if g.Enabled || g.Name != "" || g.LibraryPath != "" || g.ImportPath != "" {
 			state.Groups[d.key] = g
@@ -321,7 +328,9 @@ func wizardHiddenState(state wizardState) gomponents.Node {
 		),
 	)
 
-	for _, d := range wizardMediaGroupDefs {
+	items := wizardMediaGroupDefs
+	for itemIndex := range items {
+		d := items[itemIndex]
 		g := state.Groups[d.key]
 
 		enabled := ""
@@ -332,22 +341,22 @@ func wizardHiddenState(state wizardState) gomponents.Node {
 		nodes = append(nodes,
 			html.Input(
 				html.Type("hidden"),
-				html.Name("wizard_ctx_group_"+d.key+"_enabled"),
+				html.Name(logger.JoinStrings("wizard_ctx_group_", d.key, "_enabled")),
 				html.Value(enabled),
 			),
 			html.Input(
 				html.Type("hidden"),
-				html.Name("wizard_ctx_group_"+d.key+"_name"),
+				html.Name(logger.JoinStrings("wizard_ctx_group_", d.key, "_name")),
 				html.Value(g.Name),
 			),
 			html.Input(
 				html.Type("hidden"),
-				html.Name("wizard_ctx_group_"+d.key+"_library"),
+				html.Name(logger.JoinStrings("wizard_ctx_group_", d.key, "_library")),
 				html.Value(g.LibraryPath),
 			),
 			html.Input(
 				html.Type("hidden"),
-				html.Name("wizard_ctx_group_"+d.key+"_import"),
+				html.Name(logger.JoinStrings("wizard_ctx_group_", d.key, "_import")),
 				html.Value(g.ImportPath),
 			),
 		)
@@ -402,8 +411,8 @@ func renderWizardFragment(step int, csrfToken string, state wizardState) gompone
 func wizardProgressBar(active int) gomponents.Node {
 	items := make([]gomponents.Node, 0, len(wizardStepLabels))
 
-	for i, label := range wizardStepLabels {
-		n := i + 1
+	for wizardStepLabelIndex := range wizardStepLabels {
+		n := wizardStepLabelIndex + 1
 		class := "badge rounded-pill bg-secondary me-2 mb-2"
 
 		switch {
@@ -413,7 +422,7 @@ func wizardProgressBar(active int) gomponents.Node {
 			class = "badge rounded-pill bg-success me-2 mb-2"
 		}
 
-		text := gomponents.Text(fmt.Sprintf("%d. %s", n, label))
+		text := gomponents.Text(fmt.Sprintf("%d. %s", n, wizardStepLabels[wizardStepLabelIndex]))
 		if n == active {
 			items = append(
 				items,
@@ -425,7 +434,7 @@ func wizardProgressBar(active int) gomponents.Node {
 
 		items = append(items, html.Button(
 			html.Type("button"),
-			html.Class(class+" border-0 wizard-step-link"),
+			html.Class(logger.JoinStrings(class, " border-0 wizard-step-link")),
 			html.Title(
 				"Go to this step (what you entered on this page and didn't save is dropped)",
 			),
@@ -462,7 +471,7 @@ func wizardGoToButton(n int) gomponents.Node {
 }
 
 func wizardCSRFHeader(csrfToken string) string {
-	return "{\"X-CSRF-Token\": \"" + csrfToken + "\"}"
+	return logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")
 }
 
 func wizardSaveButton(step int, csrfToken string) gomponents.Node {
@@ -509,7 +518,8 @@ func wizardTestButton(url, csrfToken string) gomponents.Node {
 // wizardNames extracts Name-like fields via the given accessor.
 func wizardNames[T any](items []T, name func(T) string) []string {
 	out := make([]string, 0, len(items))
-	for _, it := range items {
+	for itemIndex := range items {
+		it := items[itemIndex]
 		out = append(out, name(it))
 	}
 
@@ -517,7 +527,8 @@ func wizardNames[T any](items []T, name func(T) string) []string {
 }
 
 func wizardNameExists(names []string, want string) bool {
-	for _, n := range names {
+	for nameIndex := range names {
+		n := names[nameIndex]
 		if n == want {
 			return true
 		}
@@ -531,7 +542,8 @@ func wizardNameExists(names []string, want string) bool {
 func wizardNonEmpty(values []string) []string {
 	out := make([]string, 0, len(values))
 
-	for _, v := range values {
+	for valueIndex := range values {
+		v := values[valueIndex]
 		if v != "" {
 			out = append(out, v)
 		}
@@ -546,15 +558,25 @@ func wizardNonEmpty(values []string) []string {
 // wizard can create, including which per-type quality/extension defaults to
 // use.
 type wizardMediaGroupDef struct {
-	key           string // stable identifier: "movies","series","music","audiobooks","books","comics"
+	key           string // stable identifier: "movies","series","music","audiobooks","books","comics","pictures","games"
 	enabledField  string
 	nameField     string
 	label         string
 	defaultName   string
 	audibleRegion string
-	qualityKind   string // "video","music","audiobook","book","comic" - drives extension + quality defaults
+	qualityKind   string // "video","music","audiobook","book","comic","picture","game" - drives extension + quality defaults
+	hint          string // what the group does, under its checkbox
 	target        func(*config.MediaConfig) *[]config.MediaTypeConfig
 }
+
+// Pictures and games are not downloaded like the other kinds: pictures have
+// only folders, games a quality profile for wanted games but no regex,
+// schedule or lists (their scans have their own intervals).
+func (d wizardMediaGroupDef) picture() bool { return d.qualityKind == "picture" }
+func (d wizardMediaGroupDef) game() bool    { return d.qualityKind == "game" }
+
+// searches: the group gets regex, schedule and lists.
+func (d wizardMediaGroupDef) searches() bool { return !d.picture() && !d.game() }
 
 var wizardMediaGroupDefs = []wizardMediaGroupDef{
 	{
@@ -588,12 +610,26 @@ var wizardMediaGroupDefs = []wizardMediaGroupDef{
 		label: "Comics", defaultName: "Comics", qualityKind: "comic",
 		target: func(mc *config.MediaConfig) *[]config.MediaTypeConfig { return &mc.Comics },
 	},
+	{
+		key: "pictures", enabledField: "EnablePictures", nameField: "NamePictures",
+		label: "Pictures", defaultName: "Photos", qualityKind: "picture",
+		hint:   "Your picture folders on the Photos page: albums, map, people, sharing. Nothing is downloaded, the files are only read.",
+		target: func(mc *config.MediaConfig) *[]config.MediaTypeConfig { return &mc.Pictures },
+	},
+	{
+		key: "games", enabledField: "EnableGames", nameField: "NameGames",
+		label: "Games", defaultName: "Games", qualityKind: "game",
+		hint:   "Your ROMs and PC games on the Games page, many playable in the browser; wanted games are searched on the indexers.",
+		target: func(mc *config.MediaConfig) *[]config.MediaTypeConfig { return &mc.Games },
+	},
 }
 
 func wizardEnabledGroups(state wizardState) []wizardMediaGroupDef {
 	out := make([]wizardMediaGroupDef, 0, len(wizardMediaGroupDefs))
 
-	for _, d := range wizardMediaGroupDefs {
+	items := wizardMediaGroupDefs
+	for itemIndex := range items {
+		d := items[itemIndex]
 		if state.Groups[d.key].Enabled {
 			out = append(out, d)
 		}
@@ -632,6 +668,10 @@ func wizardExtensionHint(kind string) string {
 		return "ebook files (.epub/.pdf/.mobi/.azw3)"
 	case "comic":
 		return "comic files (.cbz/.cbr/.cb7/.pdf/.epub)"
+	case "picture":
+		return "pictures and videos (JPEG, PNG, HEIC, WebP, TIFF, MP4, ...), with all subfolders as albums; only read, never changed"
+	case "game":
+		return "ROMs in one subfolder per system (snes, n64, gba, psx, ...), or one ZIP per game in a folder named after its system (dos, scummvm, win9x, ...)"
 	default:
 		return "files"
 	}
@@ -657,26 +697,37 @@ func wizardConflicts(
 
 	var conflicts []string
 
-	for _, d := range groups {
+	for groupIndex := range groups {
+		d := groups[groupIndex]
 		name := state.Groups[d.key].Name
 
-		for _, existing := range *d.target(mc) {
+		existings := *d.target(mc)
+		for existingIndex := range existings {
+			existing := existings[existingIndex]
 			if strings.EqualFold(existing.Name, name) {
-				conflicts = append(conflicts, d.label+" media group \""+name+"\"")
+				conflicts = append(conflicts, logger.JoinStrings(d.label, " media group \"", name, "\""))
 				break
 			}
 		}
 
-		if _, ok := config.GetSettingsQualityOk(name + "-Quality"); ok {
-			conflicts = append(conflicts, "quality profile \""+name+"-Quality\"")
+		if d.picture() {
+			continue
 		}
 
-		if wizardNameExists(regexNames, name+"-Regex") {
-			conflicts = append(conflicts, "regex profile \""+name+"-Regex\"")
+		if _, ok := config.GetSettingsQualityOk(logger.JoinStrings(name, "-Quality")); ok {
+			conflicts = append(conflicts, logger.JoinStrings("quality profile \"", name, "-Quality\""))
 		}
 
-		if wizardNameExists(schedulerNames, name+"-Schedule") {
-			conflicts = append(conflicts, "schedule \""+name+"-Schedule\"")
+		if d.game() {
+			continue
+		}
+
+		if wizardNameExists(regexNames, logger.JoinStrings(name, "-Regex")) {
+			conflicts = append(conflicts, logger.JoinStrings("regex profile \"", name, "-Regex\""))
+		}
+
+		if wizardNameExists(schedulerNames, logger.JoinStrings(name, "-Schedule")) {
+			conflicts = append(conflicts, logger.JoinStrings("schedule \"", name, "-Schedule\""))
 		}
 	}
 
@@ -688,7 +739,9 @@ func wizardConflicts(
 func renderWizardStepGroups(csrfToken string, state wizardState) gomponents.Node {
 	rows := make([]gomponents.Node, 0, len(wizardMediaGroupDefs))
 
-	for _, d := range wizardMediaGroupDefs {
+	items := wizardMediaGroupDefs
+	for itemIndex := range items {
+		d := items[itemIndex]
 		g := state.Groups[d.key]
 
 		nameDefault := d.defaultName
@@ -700,14 +753,14 @@ func renderWizardStepGroups(csrfToken string, state wizardState) gomponents.Node
 			html.Class("col-md-6 col-lg-4 mb-3"),
 			renderFormGroup(
 				"wizard_group",
-				map[string]string{d.enabledField: "Create a " + d.label + " media group"},
-				map[string]string{d.enabledField: "Enable " + d.label},
+				map[string]string{d.enabledField: cmp.Or(d.hint, logger.JoinStrings("Create a ", d.label, " media group"))},
+				map[string]string{d.enabledField: logger.JoinStrings("Enable ", d.label)},
 				d.enabledField, "checkbox", g.Enabled, nil,
 			),
 			renderFormGroup(
 				"wizard_group",
 				map[string]string{d.nameField: "Group name"},
-				map[string]string{d.nameField: d.label + " Group Name"},
+				map[string]string{d.nameField: logger.JoinStrings(d.label, " Group Name")},
 				d.nameField, "text", nameDefault, nil,
 			),
 		))
@@ -741,12 +794,14 @@ func wizardSaveGroupsStep(
 
 	var enabledNames []string
 
-	for _, d := range wizardMediaGroupDefs {
+	items := wizardMediaGroupDefs
+	for itemIndex := range items {
+		d := items[itemIndex]
 		prev := state.Groups[d.key]
 
 		g := wizardGroupState{
-			Enabled:     c.PostForm("wizard_group_"+d.enabledField) != "",
-			Name:        strings.TrimSpace(c.PostForm("wizard_group_" + d.nameField)),
+			Enabled:     c.PostForm(logger.JoinStrings("wizard_group_", d.enabledField)) != "",
+			Name:        strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_group_", d.nameField))),
 			LibraryPath: prev.LibraryPath,
 			ImportPath:  prev.ImportPath,
 		}
@@ -765,7 +820,7 @@ func wizardSaveGroupsStep(
 		return "", groups
 	}
 
-	return renderAlert("Selected: "+strings.Join(enabledNames, ", "), "success"), groups
+	return renderAlert(logger.JoinStrings("Selected: ", logger.JoinStringsSep(enabledNames, ", ")), "success"), groups
 }
 
 // ---- Storage paths step (templated per group selected in the first step) ----
@@ -790,36 +845,46 @@ func renderWizardStepPaths(csrfToken string, state wizardState) gomponents.Node 
 
 	rows := make([]gomponents.Node, 0, len(enabled))
 
-	for _, d := range enabled {
+	for enabledIndex := range enabled {
+		d := enabled[enabledIndex]
 		g := state.Groups[d.key]
+
+		extensions, library, libraryLabel := "Extensions applied automatically: ", logger.JoinStrings("Main storage folder for finished ", g.Name), "Library Path"
+		if d.picture() {
+			extensions, library, libraryLabel = "Holds: ", "The folder with your pictures; its subfolders are the albums. More folders can be added later under Settings → Media.", "Picture Folder"
+		} else if d.game() {
+			extensions, library = "Holds: ", "Main storage folder of the games; wanted games are moved here after their download."
+		}
+
+		var importField gomponents.Node
+		if !d.picture() {
+			importField = gomponents.Group([]gomponents.Node{renderFormGroup(
+				"wizard_path",
+				map[string]string{
+					logger.JoinStrings("Import", d.label): logger.JoinStrings("Where the download client puts this group's finished downloads, as this app sees the folder (e.g. /downloads/completed/", d.label, "). The organizer moves them from here into the library. Leave empty if this group doesn't download."),
+				},
+				map[string]string{logger.JoinStrings("Import", d.label): "Download / Import Path"},
+				logger.JoinStrings("Import", d.label), "folderpath", "", nil,
+			),
+				renderPathCheckControl(csrfToken, logger.JoinStrings("wizard_path_Import", d.label)),
+			})
+		}
 
 		rows = append(rows, html.Div(
 			html.Class("col-md-6 mb-4 p-2 border rounded"),
 			html.H5(gomponents.Text(g.Name)),
 			html.P(
 				html.Class("text-muted small"),
-				gomponents.Text(
-					"Extensions applied automatically: "+wizardExtensionHint(d.qualityKind),
-				),
+				gomponents.Text(logger.JoinStrings(extensions, wizardExtensionHint(d.qualityKind))),
 			),
 			renderFormGroup(
 				"wizard_path",
-				map[string]string{
-					"Library" + d.label: "Main storage folder for finished " + g.Name,
-				},
-				map[string]string{"Library" + d.label: "Library Path"},
-				"Library"+d.label, "folderpath", "", nil,
+				map[string]string{logger.JoinStrings("Library", d.label): library},
+				map[string]string{logger.JoinStrings("Library", d.label): libraryLabel},
+				logger.JoinStrings("Library", d.label), "folderpath", "", nil,
 			),
-			renderPathCheckControl(csrfToken, "wizard_path_Library"+d.label),
-			renderFormGroup(
-				"wizard_path",
-				map[string]string{
-					"Import" + d.label: "Where the download client puts this group's finished downloads, as this app sees the folder (e.g. /downloads/completed/" + d.label + "). The organizer moves them from here into the library. Leave empty if this group doesn't download.",
-				},
-				map[string]string{"Import" + d.label: "Download / Import Path"},
-				"Import"+d.label, "folderpath", "", nil,
-			),
-			renderPathCheckControl(csrfToken, "wizard_path_Import"+d.label),
+			renderPathCheckControl(csrfToken, logger.JoinStrings("wizard_path_Library", d.label)),
+			importField,
 		))
 	}
 
@@ -868,20 +933,26 @@ func wizardSavePathsStep(
 	enabled := wizardEnabledGroups(state)
 	folders := make([]wizardFolder, 0, 2*len(enabled))
 
-	for _, d := range enabled {
+	for enabledIndex := range enabled {
+		d := enabled[enabledIndex]
 		name := groups[d.key].Name
+
+		library := "library"
+		if d.picture() {
+			library = "picture" // only read: needn't be writable
+		}
 
 		folders = append(
 			folders,
 			wizardFolder{
 				group: name,
-				kind:  "library",
-				path:  strings.TrimSpace(c.PostForm("wizard_path_Library" + d.label)),
+				kind:  library,
+				path:  strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_path_Library", d.label))),
 			},
 			wizardFolder{
 				group: name,
 				kind:  "import",
-				path:  strings.TrimSpace(c.PostForm("wizard_path_Import" + d.label)),
+				path:  strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_path_Import", d.label))),
 			},
 		)
 	}
@@ -893,38 +964,40 @@ func wizardSavePathsStep(
 		problems,
 	) > 0 {
 		return renderAlert(
-			"Nothing was saved, please correct: "+strings.Join(problems, "; "),
+			logger.JoinStrings("Nothing was saved, please correct: ", logger.JoinStringsSep(problems, "; ")),
 			"danger",
 		), groups
 	}
 
 	var created, failed []string
 
-	for _, d := range wizardEnabledGroups(state) {
+	items := wizardEnabledGroups(state)
+	for itemIndex := range items {
+		d := items[itemIndex]
 		g := groups[d.key]
 
-		if lib := strings.TrimSpace(c.PostForm("wizard_path_Library" + d.label)); lib != "" {
-			cfg := config.PathsConfig{Name: g.Name + "-Library", Path: lib, Upgrade: true}
+		if lib := strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_path_Library", d.label))); lib != "" {
+			cfg := config.PathsConfig{Name: logger.JoinStrings(g.Name, "-Library"), Path: lib, Upgrade: d.searches()}
 			wizardApplyExtensions(&cfg, d.qualityKind)
 
 			if err := config.UpdateCfgEntry(
-				config.Conf{Name: "path_" + cfg.Name, Data: cfg},
+				config.Conf{Name: logger.JoinStrings("path_", cfg.Name), Data: cfg},
 			); err != nil {
-				failed = append(failed, cfg.Name+": "+err.Error())
+				failed = append(failed, logger.JoinStrings(cfg.Name, ": ", err.Error()))
 			} else {
 				g.LibraryPath = cfg.Name
 				created = append(created, cfg.Name)
 			}
 		}
 
-		if imp := strings.TrimSpace(c.PostForm("wizard_path_Import" + d.label)); imp != "" {
-			cfg := config.PathsConfig{Name: g.Name + "-Import", Path: imp}
+		if imp := strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_path_Import", d.label))); imp != "" && !d.picture() {
+			cfg := config.PathsConfig{Name: logger.JoinStrings(g.Name, "-Import"), Path: imp}
 			wizardApplyExtensions(&cfg, d.qualityKind)
 
 			if err := config.UpdateCfgEntry(
-				config.Conf{Name: "path_" + cfg.Name, Data: cfg},
+				config.Conf{Name: logger.JoinStrings("path_", cfg.Name), Data: cfg},
 			); err != nil {
-				failed = append(failed, cfg.Name+": "+err.Error())
+				failed = append(failed, logger.JoinStrings(cfg.Name, ": ", err.Error()))
 			} else {
 				g.ImportPath = cfg.Name
 				created = append(created, cfg.Name)
@@ -935,14 +1008,14 @@ func wizardSavePathsStep(
 	}
 
 	if len(failed) > 0 {
-		return renderAlert("Failed to save path(s): "+strings.Join(failed, "; "), "danger"), groups
+		return renderAlert(logger.JoinStrings("Failed to save path(s): ", logger.JoinStringsSep(failed, "; ")), "danger"), groups
 	}
 
 	if len(created) == 0 {
 		return "", groups
 	}
 
-	return renderAlert("Path(s) saved: "+strings.Join(created, ", "), "success"), groups
+	return renderAlert(logger.JoinStrings("Path(s) saved: ", logger.JoinStringsSep(created, ", ")), "success"), groups
 }
 
 // ---- Indexer step ----
@@ -1068,7 +1141,7 @@ func wizardSaveIndexerStep(c *gin.Context) (alert, name string) {
 	// The limits as entered; 5 per 20 s when left empty.
 	atoi := func(field string, def int) int {
 		if n, err := strconv.Atoi(
-			strings.TrimSpace(c.PostForm("wizard_indexer_" + field)),
+			strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_indexer_", field))),
 		); err == nil &&
 			n >= 0 {
 			return n
@@ -1090,13 +1163,13 @@ func wizardSaveIndexerStep(c *gin.Context) (alert, name string) {
 		RssEntriesloop:    2,
 	}
 
-	if err := config.UpdateCfgEntry(config.Conf{Name: "indexer_" + nm, Data: cfg}); err != nil {
-		return renderAlert("Failed to save indexer: "+err.Error(), "danger"), ""
+	if err := config.UpdateCfgEntry(config.Conf{Name: logger.JoinStrings("indexer_", nm), Data: cfg}); err != nil {
+		return renderAlert(logger.JoinStrings("Failed to save indexer: ", err.Error()), "danger"), ""
 	}
 
 	providers.ReloadClientProviders()
 
-	return renderAlert("Indexer '"+nm+"' saved.", "success"), nm
+	return renderAlert(logger.JoinStrings("Indexer '", nm, "' saved."), "success"), nm
 }
 
 // HandleWizardTestIndexer performs a live capability check against the
@@ -1104,7 +1177,7 @@ func wizardSaveIndexerStep(c *gin.Context) (alert, name string) {
 func HandleWizardTestIndexer(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.Header("Content-Type", "text/html")
-		c.String(http.StatusOK, renderAlert("Failed to parse form: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form: ", err.Error()), "danger"))
 
 		return
 	}
@@ -1131,7 +1204,7 @@ func HandleWizardTestIndexer(c *gin.Context) {
 	defer cancel()
 
 	if err := provider.TestConnection(ctx); err != nil {
-		c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"))
 
 		return
 	}
@@ -1247,13 +1320,13 @@ func wizardSaveDownloaderStep(c *gin.Context) (alert, name string) {
 		Enabled:  true,
 	}
 
-	if err := config.UpdateCfgEntry(config.Conf{Name: "downloader_" + nm, Data: cfg}); err != nil {
-		return renderAlert("Failed to save download client: "+err.Error(), "danger"), ""
+	if err := config.UpdateCfgEntry(config.Conf{Name: logger.JoinStrings("downloader_", nm), Data: cfg}); err != nil {
+		return renderAlert(logger.JoinStrings("Failed to save download client: ", err.Error()), "danger"), ""
 	}
 
 	providers.ReloadClientProviders()
 
-	return renderAlert("Download client '"+nm+"' saved.", "success"), nm
+	return renderAlert(logger.JoinStrings("Download client '", nm, "' saved."), "success"), nm
 }
 
 // HandleWizardTestDownloader builds a throwaway provider instance from the
@@ -1261,7 +1334,7 @@ func wizardSaveDownloaderStep(c *gin.Context) (alert, name string) {
 func HandleWizardTestDownloader(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.Header("Content-Type", "text/html")
-		c.String(http.StatusOK, renderAlert("Failed to parse form: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form: ", err.Error()), "danger"))
 
 		return
 	}
@@ -1297,7 +1370,7 @@ func HandleWizardTestDownloader(c *gin.Context) {
 		username,
 		password,
 	); err != nil {
-		c.String(http.StatusOK, renderAlert("Connection failed: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"))
 
 		return
 	}
@@ -1317,10 +1390,10 @@ func HandleWizardTestDownloader(c *gin.Context) {
 	if err == nil && dir != "" {
 		msg, level := wizardDirVerdict(dir, "")
 
-		result += renderAlert(
-			"Finished downloads go to "+dir+" (per-category folders are checked in the Finalize step). "+msg,
+		result = logger.JoinStrings(result, renderAlert(
+			logger.JoinStrings("Finished downloads go to ", dir, " (per-category folders are checked in the Finalize step). ", msg),
 			level,
-		)
+		))
 	}
 
 	c.String(http.StatusOK, result)
@@ -1411,8 +1484,10 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 		)
 	}
 
+	downloads := slices.ContainsFunc(enabled, func(d wizardMediaGroupDef) bool { return !d.picture() })
+
 	warn := ""
-	if state.Indexer == "" || state.Downloader == "" {
+	if downloads && (state.Indexer == "" || state.Downloader == "") {
 		warn = " Note: no indexer/download client was configured in this run, so each group's quality profile will be created with an empty indexer/downloader - add one under Settings -> Quality (or go back to the Indexer and Download Client steps) before expecting searches to actually run."
 	}
 
@@ -1423,15 +1498,49 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 
 	rows := make([]gomponents.Node, 0, len(enabled))
 
-	for _, d := range enabled {
+	for enabledIndex := range enabled {
+		d := enabled[enabledIndex]
 		g := state.Groups[d.key]
 
 		pathSummary := "no library path configured"
 		if g.LibraryPath != "" {
-			pathSummary = "Library: " + g.LibraryPath
+			pathSummary = logger.JoinStrings("Library: ", g.LibraryPath)
 			if g.ImportPath != "" {
-				pathSummary += ", Import: " + g.ImportPath
+				pathSummary = logger.JoinStrings(pathSummary, ", Import: ", g.ImportPath)
 			}
+		}
+
+		if d.picture() {
+			rows = append(rows, html.Div(
+				html.Class("col-12 mb-4 p-3 border rounded"),
+				html.H5(gomponents.Text(g.Name)),
+				html.P(html.Class("text-muted small"), gomponents.Text(pathSummary)),
+				html.P(html.Class("small mb-0"), gomponents.Text(
+					"Nothing to choose: the folder is scanned every 12 hours (Scan Photos under Settings → Scheduler, interval_photo_scan). Accounts see the pictures once the group is among their media groups (Users).",
+				)),
+			))
+
+			continue
+		}
+
+		if d.game() {
+			rows = append(rows, html.Div(
+				html.Class("col-12 mb-4 p-3 border rounded"),
+				html.H5(gomponents.Text(g.Name)),
+				html.P(html.Class("text-muted small"), gomponents.Text(pathSummary)),
+				html.Div(
+					html.Class("wizard-rec mt-2"),
+					html.Data("rec", wizardRecommendJSON(d.key)),
+					html.Data("prefix", logger.JoinStrings("wizard_rec_", d.key, "_")),
+					html.Input(html.Type("hidden"), html.Name(logger.JoinStrings("wizard_rec_", d.key, "_shown")), html.Value("1")),
+					html.P(html.Class("small mb-1"), gomponents.Text(
+						logger.JoinStrings("Wanted games (added on the Games page with IGDB) are searched with the quality profile ", g.Name, "-Quality: its indexer and download client, in these categories."),
+					)),
+					renderWizardDownloadFields(d.key, "any", logger.JoinStrings("wizard_rec_", d.key, "_")),
+				),
+			))
+
+			continue
 		}
 
 		rows = append(rows, html.Div(
@@ -1440,9 +1549,9 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 			html.P(html.Class("text-muted small"), gomponents.Text(pathSummary)),
 			renderFormGroup(
 				"wizard_finalize",
-				map[string]string{"Lists" + d.label: "Feed(s) that add wanted " + g.Name},
-				map[string]string{"Lists" + d.label: "Lists"},
-				"Lists"+d.label, "selectarray", make([]string, 0),
+				map[string]string{logger.JoinStrings("Lists", d.label): logger.JoinStrings("Feed(s) that add wanted ", g.Name)},
+				map[string]string{logger.JoinStrings("Lists", d.label): "Lists"},
+				logger.JoinStrings("Lists", d.label), "selectarray", make([]string, 0),
 				map[string][]string{"options": listNames},
 			),
 			renderWizardGroupRecommend(d, g),
@@ -1454,7 +1563,7 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 		renderEnhancedPageHeader(
 			"fa-solid fa-check-double",
 			fmt.Sprintf("Step %d: Finalize Groups", wizStepFinalize),
-			"Attach lists to each group and check the recommended naming, release filters, categories and schedule, then Review what will be written. Each group gets its own quality profile, regex filter and schedule, tailored to its media kind."+warn,
+			logger.JoinStrings("Attach lists to each group and check the recommended naming, release filters, categories and schedule, then Review what will be written. Each group gets its own quality profile, regex filter and schedule, tailored to its media kind; a games group only the quality profile its wanted games are searched with, a pictures group nothing but its folder.", warn),
 		),
 		wizardRecommendScriptNode(),
 		html.Form(
@@ -1479,7 +1588,7 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 					hx.Headers(wizardCSRFHeader(csrfToken)),
 				),
 				gomponents.If(
-					state.Downloader != "",
+					state.Downloader != "" && downloads,
 					html.Button(
 						html.Class("btn btn-outline-info me-2"),
 						html.Type("button"),
@@ -1530,9 +1639,7 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 		return nil, renderAlertNode(
 			gomponents.Group([]gomponents.Node{
 				gomponents.Text(
-					"Nothing was saved: these already exist and the wizard would overwrite them: " +
-						strings.Join(conflicts, ", ") +
-						". Choose different group names in the first step, or edit the existing entries under Settings.",
+					logger.JoinStrings("Nothing was saved: these already exist and the wizard would overwrite them: ", logger.JoinStringsSep(conflicts, ", "), ". Choose different group names in the first step, or edit the existing entries under Settings."),
 				),
 				wizardGoToButton(wizStepGroups),
 			}),
@@ -1545,16 +1652,29 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 		invalid []string
 	)
 
-	for _, d := range wizardEnabledGroups(state) {
+	items := wizardEnabledGroups(state)
+	for itemIndex := range items {
+		d := items[itemIndex]
 		g := state.Groups[d.key]
+
+		if d.picture() {
+			mtc := config.MediaTypeConfig{Name: g.Name}
+			if g.LibraryPath != "" {
+				mtc.Data = []config.MediaDataConfig{{TemplatePath: g.LibraryPath}}
+			}
+
+			plan = append(plan, wizardPlannedGroup{def: d, media: mtc})
+
+			continue
+		}
 
 		gs, bad := wizardReadGroupSettings(c, d, g)
 
 		invalid = append(invalid, bad...)
 
-		schedulerName := g.Name + "-Schedule"
-		qualityName := g.Name + "-Quality"
-		regexName := g.Name + "-Regex"
+		schedulerName := logger.JoinStrings(g.Name, "-Schedule")
+		qualityName := logger.JoinStrings(g.Name, "-Quality")
+		regexName := logger.JoinStrings(g.Name, "-Regex")
 
 		mtc := config.MediaTypeConfig{
 			Name:              g.Name,
@@ -1592,9 +1712,11 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 			mtc.DataImport = []config.MediaDataImportConfig{imp}
 		}
 
-		for _, l := range wizardNonEmpty(c.PostFormArray("wizard_finalize_Lists" + d.label)) {
+		values := wizardNonEmpty(c.PostFormArray(logger.JoinStrings("wizard_finalize_Lists", d.label)))
+		for valueIndex := range values {
+			l := values[valueIndex]
 			mtc.Lists = append(mtc.Lists, config.MediaListsConfig{
-				Name:              g.Name + "-" + l,
+				Name:              logger.JoinStrings(g.Name, "-", l),
 				TemplateList:      l,
 				TemplateQuality:   qualityName,
 				TemplateScheduler: schedulerName,
@@ -1621,6 +1743,22 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 			CategoryDownloader: gs.dlcat,
 		}}
 
+		if d.game() {
+			// Games: folders and the quality profile wanted games are
+			// searched with; no regex, schedule, lists or notifications.
+			mtc = config.MediaTypeConfig{
+				Name:            g.Name,
+				TemplateQuality: qualityName,
+				Data:            mtc.Data,
+				DataImport:      mtc.DataImport,
+			}
+			quality.Indexer[0].TemplateRegex = ""
+
+			plan = append(plan, wizardPlannedGroup{def: d, settings: gs, media: mtc, quality: quality})
+
+			continue
+		}
+
 		plan = append(plan, wizardPlannedGroup{
 			def:      d,
 			settings: gs,
@@ -1637,7 +1775,7 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 
 	if len(invalid) > 0 {
 		return nil, renderAlert(
-			"Nothing was saved, please correct: "+strings.Join(invalid, "; "),
+			logger.JoinStrings("Nothing was saved, please correct: ", logger.JoinStringsSep(invalid, "; ")),
 			"danger",
 		)
 	}
@@ -1669,7 +1807,7 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 	backup, err := config.BackupConfig()
 	if err != nil {
 		return renderAlert(
-			"Nothing was saved: the backup of config.toml failed: "+err.Error(),
+			logger.JoinStrings("Nothing was saved: the backup of config.toml failed: ", err.Error()),
 			"danger",
 		)
 	}
@@ -1680,15 +1818,22 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 
 	created := make([]string, 0, len(plan))
 
-	for _, p := range plan {
-		for _, e := range []config.Conf{
-			{Name: "scheduler_" + p.scheduler.Name, Data: p.scheduler},
-			{Name: "regex_" + p.regex.Name, Data: p.regex},
-			{Name: "quality_" + p.quality.Name, Data: p.quality},
-		} {
+	for planIndex := range plan {
+		p := plan[planIndex]
+		items := []config.Conf{
+			{Name: logger.JoinStrings("scheduler_", p.scheduler.Name), Data: p.scheduler},
+			{Name: logger.JoinStrings("regex_", p.regex.Name), Data: p.regex},
+			{Name: logger.JoinStrings("quality_", p.quality.Name), Data: p.quality},
+		}
+		for itemIndex := range items {
+			e := items[itemIndex]
+			if strings.HasSuffix(e.Name, "_") { // not made for this kind
+				continue
+			}
+
 			if err := config.UpdateCfgEntry(e); err != nil {
 				return renderAlert(
-					"Failed to save "+e.Name+": "+err.Error()+". The previous configuration is in "+backup+".",
+					logger.JoinStrings("Failed to save ", e.Name, ": ", err.Error(), ". The previous configuration is in ", backup, "."),
 					"danger",
 				)
 			}
@@ -1700,7 +1845,7 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 
 	if err := config.UpdateCfgEntryAny(&mc); err != nil {
 		return renderAlert(
-			"Failed to save media groups: "+err.Error()+". The previous configuration is in "+backup+".",
+			logger.JoinStrings("Failed to save media groups: ", err.Error(), ". The previous configuration is in ", backup, "."),
 			"danger",
 		)
 	}
@@ -1709,8 +1854,7 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 	scheduler.Reload()
 
 	return renderAlert(
-		"Media group(s) saved: "+strings.Join(created, ", ")+
-			". Schedules and download clients have been updated - no restart needed. The previous configuration was backed up to "+backup+".",
+		logger.JoinStrings("Media group(s) saved: ", logger.JoinStringsSep(created, ", "), ". Schedules and download clients have been updated - no restart needed. The previous configuration was backed up to ", backup, "."),
 		"success",
 	)
 }
@@ -1740,7 +1884,7 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 			return p.Path
 		}
 
-		return name + " (not found)"
+		return logger.JoinStrings(name, " (not found)")
 	}
 	orNone := func(v, none string) string {
 		if v == "" {
@@ -1752,12 +1896,12 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 
 	cards := make([]gomponents.Node, 0, len(plan))
 
-	for _, p := range plan {
-		qi := p.quality.Indexer[0]
+	for planIndex := range plan {
+		p := plan[planIndex]
 		item := func(label string, value ...gomponents.Node) gomponents.Node {
 			return html.Li(
 				html.Class("mb-1"),
-				html.Strong(gomponents.Text(label+": ")),
+				html.Strong(gomponents.Text(logger.JoinStrings(label, ": "))),
 				gomponents.Group(value),
 			)
 		}
@@ -1772,20 +1916,55 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 			imp = pathOf(p.media.DataImport[0].TemplatePath)
 		}
 
+		if p.def.picture() {
+			cards = append(cards, html.Div(html.Class("border rounded p-3 mb-3"),
+				html.H6(gomponents.Text(logger.JoinStrings(p.def.label, " group ", p.media.Name))),
+				html.Ul(html.Class("small mb-0 ps-3"),
+					item("Picture folder", code(library)),
+					item("Scan", gomponents.Text("every 12 hours (Scheduler: interval_photo_scan), and on the Photos page with Scan now")),
+				)))
+
+			continue
+		}
+
+		qi := p.quality.Indexer[0]
+		qualityItem := item(
+			logger.JoinStrings("Quality profile ", p.quality.Name),
+			gomponents.Text(
+				logger.JoinStrings("indexer ", orNone(qi.TemplateIndexer, "none yet"), " in categories ", orNone(qi.CategoriesIndexer, "all"), "; download client ", orNone(qi.TemplateDownloader, "none yet"), " with category ", orNone(qi.CategoryDownloader, "none")),
+			),
+		)
+
+		if p.def.game() {
+			cards = append(cards, html.Div(html.Class("border rounded p-3 mb-3"),
+				html.H6(gomponents.Text(logger.JoinStrings(p.def.label, " group ", p.media.Name))),
+				html.Ul(html.Class("small mb-0 ps-3"),
+					item("Folders", gomponents.Text("games "), code(library), gomponents.Text(", downloads/import "), code(imp)),
+					qualityItem,
+					item("Scan", gomponents.Text("every 12 hours (Scheduler: interval_game_scan), and on the Games page with Scan now")),
+				)))
+
+			continue
+		}
+
 		sched := p.settings.schedule
 		lists := make([]string, 0, len(p.media.Lists))
 
-		for _, l := range p.media.Lists {
+		items := p.media.Lists
+		for itemIndex := range items {
+			l := items[itemIndex]
 			lists = append(lists, l.TemplateList)
 		}
 
 		notify := make([]string, 0, len(p.media.Notification))
-		for _, n := range p.media.Notification {
-			notify = append(notify, n.MapNotification+" ("+n.Event+")")
+		values := p.media.Notification
+		for valueIndex := range values {
+			n := values[valueIndex]
+			notify = append(notify, logger.JoinStrings(n.MapNotification, " (", n.Event, ")"))
 		}
 
 		cards = append(cards, html.Div(html.Class("border rounded p-3 mb-3"),
-			html.H6(gomponents.Text(p.def.label+" group "+p.media.Name)),
+			html.H6(gomponents.Text(logger.JoinStrings(p.def.label, " group ", p.media.Name))),
 			html.Ul(
 				html.Class("small mb-0 ps-3"),
 				item(
@@ -1796,27 +1975,9 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 					code(imp),
 				),
 				item("Naming", code(p.media.Naming)),
+				qualityItem,
 				item(
-					"Quality profile "+p.quality.Name,
-					gomponents.Text(
-						"indexer "+orNone(
-							qi.TemplateIndexer,
-							"none yet",
-						)+" in categories "+orNone(
-							qi.CategoriesIndexer,
-							"all",
-						)+
-							"; download client "+orNone(
-							qi.TemplateDownloader,
-							"none yet",
-						)+" with category "+orNone(
-							qi.CategoryDownloader,
-							"none",
-						),
-					),
-				),
-				item(
-					"Release filter "+p.regex.Name,
+					logger.JoinStrings("Release filter ", p.regex.Name),
 					gomponents.Textf(
 						"%d required, %d rejected pattern(s)",
 						len(p.regex.Required),
@@ -1824,26 +1985,25 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 					),
 				),
 				item(
-					"Schedule "+p.scheduler.Name,
+					logger.JoinStrings("Schedule ", p.scheduler.Name),
 					gomponents.Text(
-						"new releases "+orNone(
+						logger.JoinStrings("new releases ", orNone(
 							sched.RSS,
 							"off",
-						)+", missing "+orNone(
+						), ", missing ", orNone(
 							sched.Missing,
 							"off",
-						)+
-							", upgrades "+orNone(
+						), ", upgrades ", orNone(
 							sched.Upgrade,
 							"off",
-						)+", library scan "+orNone(
+						), ", library scan ", orNone(
 							sched.Scan,
 							"off",
-						),
+						)),
 					),
 				),
-				item("Lists", gomponents.Text(orNone(strings.Join(lists, ", "), "none"))),
-				item("Notifications", gomponents.Text(orNone(strings.Join(notify, ", "), "none"))),
+				item("Lists", gomponents.Text(orNone(logger.JoinStringsSep(lists, ", "), "none"))),
+				item("Notifications", gomponents.Text(orNone(logger.JoinStringsSep(notify, ", "), "none"))),
 				item(
 					"Options",
 					gomponents.Textf(
@@ -1903,7 +2063,8 @@ func renderWizardStepFinish(state wizardState, csrfToken string) gomponents.Node
 	groupCount := 0
 	if media != nil {
 		groupCount = len(media.Movies) + len(media.Series) + len(media.Music) +
-			len(media.AudioBooks) + len(media.Books) + len(media.Comics)
+			len(media.AudioBooks) + len(media.Books) + len(media.Comics) +
+			len(media.Pictures) + len(media.Games)
 	}
 
 	body := []gomponents.Node{
@@ -1923,8 +2084,14 @@ func renderWizardStepFinish(state wizardState, csrfToken string) gomponents.Node
 	// right away in the priority editor.
 	var profiles []gomponents.Node
 
-	for _, d := range wizardEnabledGroups(state) {
-		name := state.Groups[d.key].Name + "-Quality"
+	items := wizardEnabledGroups(state)
+	for itemIndex := range items {
+		d := items[itemIndex]
+		if !d.searches() {
+			continue // games rank releases by their own score: no priorities
+		}
+
+		name := logger.JoinStrings(state.Groups[d.key].Name, "-Quality")
 		if _, ok := config.GetSettingsQualityOk(name); !ok {
 			continue
 		}
@@ -1936,7 +2103,7 @@ func renderWizardStepFinish(state wizardState, csrfToken string) gomponents.Node
 				html.Button(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-primary"),
-					gomponents.Attr("onclick", "openPriorityEditor("+jsString(name)+")"),
+					gomponents.Attr("onclick", logger.JoinStrings("openPriorityEditor(", jsString(name), ")")),
 					html.I(
 						html.Class("fa-solid fa-arrow-down-wide-short me-1"),
 					),

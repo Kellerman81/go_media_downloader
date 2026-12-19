@@ -303,7 +303,7 @@ func NewBaseClient(cfg ClientConfig) *BaseClient {
 
 	ua := cfg.UserAgent
 	if ua == "" {
-		ua = "GoMediaDownloader/" + cfg.Name + " (https://github.com/Kellerman81/go_media_downloader)"
+		ua = logger.JoinStrings("GoMediaDownloader/", cfg.Name, " (https://github.com/Kellerman81/go_media_downloader)")
 	}
 
 	client := &BaseClient{
@@ -604,7 +604,7 @@ func truncateBody(b []byte) string {
 		return string(b)
 	}
 
-	return string(b[:maxErrorBodyInMessage]) + "...(truncated)"
+	return logger.JoinStrings(string(b[:maxErrorBodyInMessage]), "...(truncated)")
 }
 
 // resolveURL builds the request URL. A full URL is used as is, otherwise the
@@ -698,6 +698,7 @@ func (bc *BaseClient) doRequest(
 	} else {
 		req.Header["User-Agent"] = bc.userAgentHeader
 	}
+
 	if opts.acceptAny {
 		req.Header["Accept"] = headerAcceptAny
 	} else {
@@ -762,13 +763,19 @@ func (bc *BaseClient) doRequest(
 			break
 		}
 
+		backoff := bc.config.RetryBackoff * time.Duration(attempt+1)
+
+		// A server that asks for a pause (MusicBrainz' 503 "busy") gets it,
+		// up to maxRetryAfterWait.
 		if resp != nil {
+			if until := parseRetryAfter(resp.Header.Get("Retry-After"), time.Now()); !until.IsZero() {
+				backoff = min(max(backoff, time.Until(until)), maxRetryAfterWait)
+			}
+
 			drainAndClose(resp.Body)
 
 			resp = nil
 		}
-
-		backoff := bc.config.RetryBackoff * time.Duration(attempt+1)
 		logger.Logtype(logger.StatusDebug, 2).
 			Err(logger.RedactURLError(reqErr)).
 			Str("url", safeURL).
@@ -779,6 +786,14 @@ func (bc *BaseClient) doRequest(
 
 		if !sleepCtx(ctx, backoff) {
 			reqErr = ctx.Err()
+			break
+		}
+
+		// A retry is another request: it takes a rate limit slot like the
+		// first one. Before, retries went out on top of the limit, exactly
+		// when the server had just said it gets too many.
+		if err := bc.reserveRateLimit(ctx, max(opts.gracePeriod, maxRetryAfterWait)); err != nil {
+			reqErr = err
 			break
 		}
 	}
@@ -1134,6 +1149,10 @@ func parseRetryAfter(value string, now time.Time) time.Time {
 	return time.Time{}
 }
 
+// maxRetryAfterWait caps how long a retry waits for a Retry-After pause or
+// a rate limit slot.
+const maxRetryAfterWait = time.Minute
+
 // tryReserveRateLimit checks all client-side limiters and, if every one has
 // capacity, consumes a slot in each under one lock so concurrent callers
 // can't both pass the check and over-consume. It returns how long to wait
@@ -1326,11 +1345,11 @@ func (bc *BaseClient) applyAuth(req *http.Request) error {
 			return nil
 		}
 
-		param := url.QueryEscape(bc.config.APIKeyParam) + "=" + url.QueryEscape(bc.config.APIKey)
+		param := logger.JoinStrings(url.QueryEscape(bc.config.APIKeyParam), "=", url.QueryEscape(bc.config.APIKey))
 		if req.URL.RawQuery == "" {
 			req.URL.RawQuery = param
 		} else {
-			req.URL.RawQuery += "&" + param
+			req.URL.RawQuery = logger.JoinStrings(req.URL.RawQuery, "&", param)
 		}
 
 		return nil

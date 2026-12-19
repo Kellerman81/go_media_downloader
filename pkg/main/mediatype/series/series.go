@@ -110,8 +110,8 @@ var (
 		"UpdateQualityProfileByID": "update serie_episodes set quality_profile = ? where id = ?",
 		"DeleteUnmatchedByPath":    "delete from serie_file_unmatcheds where filepath = ?",
 		"CountFileByLocationAndID": "select count() from serie_episode_files where location = ? and serie_episode_id = ?",
-		"SelectRuntime":            "select runtime from dbseries where id = ?",
-		"SelectEpisodeRuntime":     "select runtime, season from dbserie_episodes where id = ?",
+		"SelectRuntime":            "select coalesce(runtime, '') from dbseries where id = ?",
+		"SelectEpisodeRuntime":     "select coalesce(runtime, 0), season from dbserie_episodes where id = ?",
 		"SelectIdentifiedBy":       "select identifiedby from dbseries where id = ?",
 		"SelectIgnoreRuntime":      "select ignore_runtime from serie_episodes where id = ?",
 		"InsertFileOrganize":       "insert into serie_episode_files (location, filename, extension, quality_profile, resolution_id, quality_id, codec_id, audio_id, proper, repack, extended, serie_id, serie_episode_id, dbserie_episode_id, dbserie_id, height, width, file_size, runtime_seconds, bitrate, languages) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -253,12 +253,12 @@ func (*handler) findInLists(m *database.ParseInfo, cfgp *config.MediaTypeConfig)
 	}
 
 	if m.SerieID == 0 && cfgp != nil && m.ListID == -1 {
-		for idx := range cfgp.Lists {
+		for listIndex := range cfgp.Lists {
 			if config.GetSettingsGeneral().UseMediaCache {
 				m.SerieID = database.CacheOneStringTwoIntIndexFuncRet(
 					logger.CacheSeries,
 					m.DbserieID,
-					cfgp.Lists[idx].Name,
+					cfgp.Lists[listIndex].Name,
 				)
 			} else {
 				database.Scanrowsdyn(
@@ -266,12 +266,12 @@ func (*handler) findInLists(m *database.ParseInfo, cfgp *config.MediaTypeConfig)
 					database.QuerySeriesGetIDByDBIDListname,
 					&m.SerieID,
 					&m.DbserieID,
-					&cfgp.Lists[idx].Name,
+					&cfgp.Lists[listIndex].Name,
 				)
 			}
 
 			if m.SerieID != 0 {
-				m.ListID = idx
+				m.ListID = listIndex
 				break
 			}
 		}
@@ -494,18 +494,18 @@ func (*handler) SearchConfigByName(
 	}
 
 	// Search for matching series name in this config file
-	for idx := range seriesConfigs {
-		if strings.EqualFold(strings.TrimSpace(seriesConfigs[idx].Name), searchName) {
-			return &seriesConfigs[idx], true
+	for seriesConfigIndex := range seriesConfigs {
+		if strings.EqualFold(strings.TrimSpace(seriesConfigs[seriesConfigIndex].Name), searchName) {
+			return &seriesConfigs[seriesConfigIndex], true
 		}
 
 		// Also check alternate names
-		for i := range seriesConfigs[idx].AlternateName {
+		for alternateNameIndex := range seriesConfigs[seriesConfigIndex].AlternateName {
 			if strings.EqualFold(
-				strings.TrimSpace(seriesConfigs[idx].AlternateName[i]),
+				strings.TrimSpace(seriesConfigs[seriesConfigIndex].AlternateName[alternateNameIndex]),
 				searchName,
 			) {
-				return &seriesConfigs[idx], true
+				return &seriesConfigs[seriesConfigIndex], true
 			}
 		}
 	}
@@ -907,12 +907,12 @@ func (*handler) FillNamingData(
 
 	// Fill episodes array
 	data.Episodes = make([]int, len(m.Episodes))
-	for idx := range m.Episodes {
+	for episodeIndex := range m.Episodes {
 		database.Scanrowsdyn(
 			false,
 			"select episode from dbserie_episodes where id = ? and episode != ''",
-			&data.Episodes[idx],
-			&m.Episodes[idx].Num2,
+			&data.Episodes[episodeIndex],
+			&m.Episodes[episodeIndex].Num2,
 		)
 	}
 
@@ -930,7 +930,7 @@ func (*handler) FillNamingData(
 	}
 
 	if m.Tvdb != "" && len(m.Tvdb) >= 1 && !logger.HasPrefixI(m.Tvdb, logger.StrTvdb) {
-		m.Tvdb = logger.StrTvdb + m.Tvdb
+		m.Tvdb = logger.JoinStrings(logger.StrTvdb, m.Tvdb)
 	}
 
 	return false, true // clearFolder=false for series (more complex handling needed)
@@ -948,8 +948,8 @@ type RefreshData struct {
 // "listname in (?" + cfgp.ListsQu + ")" placeholder count.
 func listArgs(cfgp *config.MediaTypeConfig) []any {
 	args := make([]any, 0, len(cfgp.Lists))
-	for i := range cfgp.Lists {
-		args = append(args, &cfgp.Lists[i].Name)
+	for listIndex := range cfgp.Lists {
+		args = append(args, &cfgp.Lists[listIndex].Name)
 	}
 
 	return args
@@ -970,7 +970,11 @@ func (*handler) GetRefreshIncData(cfgp *config.MediaTypeConfig) any {
 		Rows: database.GetrowsN[database.DbstaticTwoStringOneRInt](
 			false,
 			20,
-			"select seriename, (Select listname from series where dbserie_id=dbseries.id limit 1), thetvdb_id from dbseries where status = 'Continuing' and id in (select dbserie_id from series where listname in (?"+cfgp.ListsQu+")) order by updated_at asc limit 20",
+			logger.JoinStrings(
+				"select seriename, (Select listname from series where dbserie_id=dbseries.id limit 1), thetvdb_id from dbseries where status = 'Continuing' and id in (select dbserie_id from series where listname in (?",
+				cfgp.ListsQu,
+				")) order by updated_at asc limit 20",
+			),
 			args...,
 		),
 	}
@@ -984,14 +988,17 @@ func (*handler) GetRefreshFullData(cfgp *config.MediaTypeConfig) any {
 	}
 
 	args := listArgs(cfgp)
-	filter := "id in (select dbserie_id from series where listname in (?" + cfgp.ListsQu + "))"
+	filter := logger.JoinStrings("id in (select dbserie_id from series where listname in (?", cfgp.ListsQu, "))")
 
 	return RefreshData{
 		FirstPageOnly: false,
 		Rows: database.GetrowsN[database.DbstaticTwoStringOneRInt](
 			false,
-			database.Getdatarow[uint](false, "select count() from dbseries where "+filter, args...),
-			"select seriename, (Select listname from series where dbserie_id=dbseries.id limit 1), thetvdb_id from dbseries where "+filter,
+			database.Getdatarow[uint](false, logger.JoinStrings("select count() from dbseries where ", filter), args...),
+			logger.JoinStrings(
+				"select seriename, (Select listname from series where dbserie_id=dbseries.id limit 1), thetvdb_id from dbseries where ",
+				filter,
+			),
 			args...,
 		),
 	}

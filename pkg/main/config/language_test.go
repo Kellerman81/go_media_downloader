@@ -56,7 +56,9 @@ func TestLanguageNames(t *testing.T) {
 		}
 	}
 
-	for _, withdrawn := range []string{"iw", "in", "ji", "jw", "mo"} {
+	withdrawns := []string{"iw", "in", "ji", "jw", "mo"}
+	for withdrawnIndex := range withdrawns {
+		withdrawn := withdrawns[withdrawnIndex]
 		if _, ok := LanguageNames[withdrawn]; ok {
 			t.Errorf("withdrawn code %s listed", withdrawn)
 		}

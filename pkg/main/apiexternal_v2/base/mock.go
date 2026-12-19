@@ -1,6 +1,7 @@
 package base
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"net"
 	"net/http"
 	"net/url"
@@ -75,12 +76,13 @@ func (m *mockTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	r := req.Clone(req.Context())
+
 	r.URL.Scheme = m.mock.Scheme
 	r.URL.Host = m.mock.Host
-	r.URL.Path = strings.TrimSuffix(m.mock.Path, "/") + req.URL.Path
+	r.URL.Path = logger.JoinStrings(strings.TrimSuffix(m.mock.Path, "/"), req.URL.Path)
 
 	if req.URL.RawPath != "" {
-		r.URL.RawPath = strings.TrimSuffix(m.mock.Path, "/") + req.URL.RawPath
+		r.URL.RawPath = logger.JoinStrings(strings.TrimSuffix(m.mock.Path, "/"), req.URL.RawPath)
 	}
 
 	r.Host = m.mock.Host

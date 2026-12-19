@@ -36,15 +36,15 @@ func apiMusicDBList(ctx *gin.Context) {
 
 	query := "select id,created_at,updated_at,title,musicbrainz_release_group_id,musicbrainz_release_id,discogs_master_id,discogs_release_id,spotify_id,upc,release_date,release_type,format,label,country,total_tracks,total_runtime_ms,genres,styles,cover_url,year,slug from dbalbums"
 	if params.Order != "" {
-		query += " order by " + params.Order
+		query = logger.JoinStrings(query, " order by ", params.Order)
 	}
 
 	if params.Limit > 0 {
-		query += " limit " + strconv.Itoa(
+		query = logger.JoinStrings(query, " limit ", strconv.Itoa(
 			int(params.Limit),
-		) + " offset " + strconv.Itoa(
+		), " offset ", strconv.Itoa(
 			int(params.Offset),
-		)
+		))
 	}
 
 	data := database.StructscanT[database.Dbalbum](false, params.Limit, query)
@@ -84,15 +84,15 @@ func apiMusicListGet(ctx *gin.Context) {
 
 	query := "select id,created_at,updated_at,blacklisted,quality_reached,quality_profile,missing,dont_upgrade,dont_search,listname,rootpath,dbalbum_id,artist_id from albums where listname = ? COLLATE NOCASE"
 	if params.Order != "" {
-		query += " order by " + params.Order
+		query = logger.JoinStrings(query, " order by ", params.Order)
 	}
 
 	if params.Limit > 0 {
-		query += " limit " + strconv.Itoa(
+		query = logger.JoinStrings(query, " limit ", strconv.Itoa(
 			int(params.Limit),
-		) + " offset " + strconv.Itoa(
+		), " offset ", strconv.Itoa(
 			int(params.Offset),
-		)
+		))
 	}
 
 	data := database.StructscanT[database.Album](false, params.Limit, query, &name)
@@ -124,7 +124,7 @@ func apiMusicDelete(ctx *gin.Context) {
 	if err := database.ExecNErr("DELETE FROM album_files WHERE album_id = ?", &id); err != nil {
 		ctx.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": "Failed to delete album files: " + err.Error()},
+			gin.H{"error": logger.JoinStrings("Failed to delete album files: ", err.Error())},
 		)
 
 		return
@@ -134,7 +134,7 @@ func apiMusicDelete(ctx *gin.Context) {
 	if err := database.ExecNErr("DELETE FROM albums WHERE id = ?", &id); err != nil {
 		ctx.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": "Failed to delete album: " + err.Error()},
+			gin.H{"error": logger.JoinStrings("Failed to delete album: ", err.Error())},
 		)
 
 		return
@@ -161,15 +161,15 @@ func apiArtistsList(ctx *gin.Context) {
 
 	query := "select id,created_at,updated_at,name,sort_name,musicbrainz_id,discogs_id,spotify_id,artist_type,country,begin_date,end_date,disambiguation,bio,image_url,genres from dbartists"
 	if params.Order != "" {
-		query += " order by " + params.Order
+		query = logger.JoinStrings(query, " order by ", params.Order)
 	}
 
 	if params.Limit > 0 {
-		query += " limit " + strconv.Itoa(
+		query = logger.JoinStrings(query, " limit ", strconv.Itoa(
 			int(params.Limit),
-		) + " offset " + strconv.Itoa(
+		), " offset ", strconv.Itoa(
 			int(params.Offset),
-		)
+		))
 	}
 
 	data := database.StructscanT[database.Dbartist](false, params.Limit, query)
@@ -275,7 +275,7 @@ func apiMusicSearchMissing(c *gin.Context) {
 		logger.StrSearchMissingInc,
 		logger.StrSearchMissingInc+"_",
 		"Search",
-		"Search started for music list "+listName,
+		logger.JoinStrings("Search started for music list ", listName),
 	)
 }
 
@@ -334,7 +334,7 @@ func apiMusicSearchArtistsMissing(c *gin.Context) {
 		logger.StrRssArtists,
 		logger.StrRssArtists+"_",
 		"Search",
-		"Artist search (missing) started for music list "+listName,
+		logger.JoinStrings("Artist search (missing) started for music list ", listName),
 	)
 }
 
@@ -359,7 +359,7 @@ func apiMusicSearchArtistsUpgrade(c *gin.Context) {
 		logger.StrRssArtistsUpgrade,
 		logger.StrRssArtistsUpgrade+"_",
 		"Search",
-		"Artist search (upgrade) started for music list "+listName,
+		logger.JoinStrings("Artist search (upgrade) started for music list ", listName),
 	)
 }
 
@@ -399,7 +399,7 @@ func apirefreshAlbum(c *gin.Context) {
 		c,
 		mediaConfigForList("music", listname),
 		"music",
-		"Refresh Single Album_"+id,
+		logger.JoinStrings("Refresh Single Album_", id),
 		func(_ context.Context, cfgp *config.MediaTypeConfig) error {
 			return utils.RefreshAlbum(cfgp, &id)
 		},
@@ -433,9 +433,9 @@ func apiRetagAlbum(c *gin.Context) {
 		c,
 		mediaConfigForList("music", listname),
 		"music",
-		"Retag Album_"+c.Param(logger.StrID),
+		logger.JoinStrings("Retag Album_", c.Param(logger.StrID)),
 		func(ctx context.Context, cfgp *config.MediaTypeConfig) error {
-			return utils.RetagAlbum(ctx, cfgp, dbID)
+			return utils.RetagAlbum(ctx, cfgp, &dbID)
 		},
 	)
 }
@@ -461,7 +461,7 @@ func apiRetagArtistAlbums(c *gin.Context) {
 		c,
 		mediaConfigForList("music", ""),
 		"music",
-		"Retag Artist Albums_"+c.Param(logger.StrID),
+		logger.JoinStrings("Retag Artist Albums_", c.Param(logger.StrID)),
 		func(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 			return utils.RetagArtistAlbums(ctx, cfgp, &artistID)
 		},
@@ -520,7 +520,7 @@ func apiMusicFeedsDate(c *gin.Context) {
 		return
 	}
 
-	cfgpstr := "music_" + mediaName
+	cfgpstr := logger.JoinStrings("music_", mediaName)
 
 	// responded is set by every path inside the closure that already wrote
 	// a response, so the trailing writes below never double-write.
@@ -545,7 +545,7 @@ func apiMusicFeedsDate(c *gin.Context) {
 			if !media.Lists[idxlist].Enabled || media.Lists[idxlist].CfgList == nil {
 				responded = true
 
-				sendBadRequest(c, "list "+listName+" is disabled or not configured")
+				sendBadRequest(c, logger.JoinStrings("list ", listName, " is disabled or not configured"))
 
 				return nil
 			}
@@ -563,7 +563,7 @@ func apiMusicFeedsDate(c *gin.Context) {
 			cfgp := media
 
 			if err := worker.Dispatch(
-				"feeds_date_"+cfgpstr+"_"+listName,
+				logger.JoinStrings("feeds_date_", cfgpstr, "_", listName),
 				func(_ uint32, ctx context.Context) error {
 					return utils.ImportFeedsWithURL(
 						ctx,
@@ -591,12 +591,12 @@ func apiMusicFeedsDate(c *gin.Context) {
 	}
 
 	if !found {
-		sendBadRequest(c, "list "+listName+" not found in music config "+mediaName)
+		sendBadRequest(c, logger.JoinStrings("list ", listName, " not found in music config ", mediaName))
 
 		return
 	}
 
-	sendSuccess(c, "Feeds date import started for "+listName+" ("+dateStr+")")
+	sendSuccess(c, logger.JoinStrings("Feeds date import started for ", listName, " (", dateStr, ")"))
 }
 
 // @Summary      Add an artist and import their albums
@@ -623,25 +623,25 @@ func apiMusicAddArtist(c *gin.Context) {
 		return
 	}
 
-	cfgpstr := "music_" + mediaName
+	cfgpstr := logger.JoinStrings("music_", mediaName)
 
 	cfgp := config.GetSettingsMedia(cfgpstr)
 	if cfgp == nil {
-		sendBadRequest(c, "music config not found: "+cfgpstr)
+		sendBadRequest(c, logger.JoinStrings("music config not found: ", cfgpstr))
 
 		return
 	}
 
 	listid, ok := cfgp.ListsMapIdx[listName]
 	if !ok {
-		sendBadRequest(c, "list "+listName+" not found in "+cfgpstr)
+		sendBadRequest(c, logger.JoinStrings("list ", listName, " not found in ", cfgpstr))
 
 		return
 	}
 
 	artistIDCopy := artistID
 	if err := worker.Dispatch(
-		"add_artist_"+artistID+"_"+cfgpstr,
+		logger.JoinStrings("add_artist_", artistID, "_", cfgpstr),
 		func(_ uint32, ctx context.Context) error {
 			// Add artist to dbartists and artists tracking table with track_mode=albums.
 			_, err := importfeed.JobImportArtist(ctx, &importfeed.ArtistConfig{
@@ -669,7 +669,7 @@ func apiMusicAddArtist(c *gin.Context) {
 		return
 	}
 
-	sendSuccess(c, "Artist "+artistID+" queued for import into "+cfgpstr+"/"+listName)
+	sendSuccess(c, logger.JoinStrings("Artist ", artistID, " queued for import into ", cfgpstr, "/", listName))
 }
 
 // apiMusicDiscoverSeriesForArtist discovers and imports series albums for all albums of a tracked artist.
@@ -711,7 +711,7 @@ func apiMusicDiscoverSeriesForArtist(c *gin.Context) {
 
 	cfgp, listid := findMusicCfgpAndListID(ar[0].Listname)
 	if cfgp == nil {
-		sendBadRequest(c, "music config not found for list "+ar[0].Listname)
+		sendBadRequest(c, logger.JoinStrings("music config not found for list ", ar[0].Listname))
 
 		return
 	}
@@ -739,7 +739,7 @@ func apiMusicDiscoverSeriesForArtist(c *gin.Context) {
 	)
 
 	if len(albums) == 0 {
-		sendSuccess(c, "No series albums found for artist #"+id)
+		sendSuccess(c, logger.JoinStrings("No series albums found for artist #", id))
 
 		return
 	}
@@ -748,9 +748,10 @@ func apiMusicDiscoverSeriesForArtist(c *gin.Context) {
 	listidCopy := listid
 
 	if err := worker.Dispatch(
-		"discover_series_artist_"+id,
+		logger.JoinStrings("discover_series_artist_", id),
 		func(_ uint32, ctx context.Context) error {
-			for _, album := range albums {
+			for albumIndex := range albums {
+				album := albums[albumIndex]
 				importfeed.DiscoverAndAddSeriesAlbums(
 					ctx,
 					album.ReleaseGroupID,
@@ -771,6 +772,5 @@ func apiMusicDiscoverSeriesForArtist(c *gin.Context) {
 		return
 	}
 
-	sendSuccess(c, "Discover series albums queued for artist #"+id+
-		" ("+strconv.Itoa(len(albums))+" series found)")
+	sendSuccess(c, logger.JoinStrings("Discover series albums queued for artist #", id, " (", strconv.Itoa(len(albums)), " series found)"))
 }

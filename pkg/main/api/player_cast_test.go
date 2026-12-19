@@ -79,7 +79,9 @@ func TestCastRoutesNeedToken(t *testing.T) {
 	g.GET("/cast/:token/:kind/:id/sub/:sid", HandleCastSub)
 	g.OPTIONS("/cast/*path", HandleCastOptions)
 
-	for _, path := range []string{"/cast/x.1.ab/movie/1/stream", "/cast/x.1.ab/movie/1/sub/s0"} {
+	paths := []string{"/cast/x.1.ab/movie/1/stream", "/cast/x.1.ab/movie/1/sub/s0"}
+	for pathIndex := range paths {
+		path := paths[pathIndex]
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 
@@ -113,7 +115,7 @@ func TestWebVTT(t *testing.T) {
 func TestCastDirect(t *testing.T) {
 	video, audio := playKinds["movie"], playKinds["track"]
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		path string
 		pk   playKind
 		p    playProbe
@@ -126,7 +128,9 @@ func TestCastDirect(t *testing.T) {
 		{"a.mkv", video, playProbe{VCodec: "h264", ACodec: "aac", Height: 720}, false},
 		{"a.flac", audio, playProbe{ACodec: "flac"}, true},
 		{"a.m4a", audio, playProbe{ACodec: "alac"}, false},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := castDirect(tc.path, tc.pk, tc.p); got != tc.want {
 			t.Errorf("%s %+v: %v", tc.path, tc.p, got)
 		}
@@ -147,7 +151,7 @@ func TestCastQuality(t *testing.T) {
 		}}, Media: config.MediaConfig{Movies: mediaGroup("EN")}},
 	)
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		quality string
 		height  int
 		video   bool
@@ -157,7 +161,9 @@ func TestCastQuality(t *testing.T) {
 		{"original", 1080, true, "original"},
 		{"720p", 2160, true, "720p"},
 		{"original", 0, false, "original"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := castQuality(playProbe{Height: tc.height}, tc.quality, tc.video); got != tc.want {
 			t.Errorf("%s %d: %s, want %s", tc.quality, tc.height, got, tc.want)
 		}

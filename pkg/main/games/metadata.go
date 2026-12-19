@@ -73,7 +73,7 @@ func newMetaSource() *metaSource {
 var ErrNoMetaSource = errors.New("neither IGDB nor TheGamesDB is set up")
 
 // LookupGame looks one game up again now (the details view's button).
-func LookupGame(ctx context.Context, id uint) error {
+func LookupGame(ctx context.Context, id *uint) error {
 	src := newMetaSource()
 	if src == nil {
 		return ErrNoMetaSource
@@ -81,7 +81,7 @@ func LookupGame(ctx context.Context, id uint) error {
 
 	game, err := database.GetGame(id)
 	if err != nil || game == nil || game.ID == 0 {
-		return fmt.Errorf("game %d: %w", id, logger.ErrNotFound)
+		return fmt.Errorf("game %d: %w", *id, logger.ErrNotFound)
 	}
 
 	metaMu.Lock()
@@ -133,11 +133,12 @@ func LookupMetadata(ctx context.Context) {
 	}()
 
 	for {
-		batch := database.GamesWithoutMeta(metaBatch, tgdbLeft && !src.tgdbOff)
+		batch := database.GamesWithoutMeta(&metaBatch, new(tgdbLeft && !src.tgdbOff))
 
 		fresh := 0
 
-		for _, game := range batch {
+		for batchIndex := range batch {
+			game := batch[batchIndex]
 			if ctx.Err() != nil || !metaTimeLeft(ctx) {
 				return
 			}
@@ -205,7 +206,7 @@ func (s *metaSource) lookup(ctx context.Context, game *database.Game) (bool, err
 			cv = sib.Cover
 		}
 
-		database.SetGameMeta(game.ID, sib.IgdbID, &sib.GameMeta, cv)
+		database.SetGameMeta(&game.ID, &sib.IgdbID, &sib.GameMeta, &cv)
 
 		return true, nil
 	}
@@ -248,7 +249,7 @@ func (s *metaSource) lookup(ctx context.Context, game *database.Game) (bool, err
 			state = database.GameMetaTGDB
 		}
 
-		database.SetGameMeta(game.ID, 0, &database.GameMeta{MetaState: state}, "")
+		database.SetGameMeta(&game.ID, new(uint(0)), &database.GameMeta{MetaState: state}, new(""))
 
 		return false, nil
 	}
@@ -268,7 +269,7 @@ func (s *metaSource) lookup(ctx context.Context, game *database.Game) (bool, err
 		}
 	}
 
-	database.SetGameMeta(game.ID, igdbID, &meta, saved)
+	database.SetGameMeta(&game.ID, &igdbID, &meta, &saved)
 
 	return true, nil
 }
@@ -290,7 +291,9 @@ func titleFit(title, name string) int {
 	}
 
 	main := func(s string) string {
-		for _, sep := range []string{" - ", ": "} {
+		seps := []string{" - ", ": "}
+		for sepIndex := range seps {
+			sep := seps[sepIndex]
 			if m, _, ok := strings.Cut(s, sep); ok {
 				return coverKey(m)
 			}
@@ -304,7 +307,9 @@ func titleFit(title, name string) int {
 	}
 
 	words := releaseWords(name)
-	for _, w := range titleWords(title) {
+	items := titleWords(title)
+	for itemIndex := range items {
+		w := items[itemIndex]
 		if !slices.Contains(words, w) {
 			return 0
 		}
@@ -320,14 +325,16 @@ func bestIGDB(game *database.Game, found []igdb.Details) *igdb.Details {
 		score int
 	)
 
-	for i := range found {
-		sc := titleFit(game.Title, found[i].Name) * 10
+	for foundIndex := range found {
+		sc := titleFit(game.Title, found[foundIndex].Name) * 10
 		if sc == 0 {
 			continue
 		}
 
 		if game.Year > 0 {
-			for _, r := range found[i].Releases {
+			items := found[foundIndex].Releases
+			for itemIndex := range items {
+				r := items[itemIndex]
 				if r.Date > 0 && time.Unix(r.Date, 0).UTC().Year() == game.Year {
 					sc += 5
 
@@ -337,7 +344,7 @@ func bestIGDB(game *database.Game, found []igdb.Details) *igdb.Details {
 		}
 
 		if sc > score {
-			best, score = &found[i], sc
+			best, score = &found[foundIndex], sc
 		}
 	}
 
@@ -370,8 +377,12 @@ var igdbRegions = []struct{ word, region string }{
 func regionsOf(region string) []string {
 	var out []string
 
-	for _, w := range strings.FieldsFunc(strings.ToLower(region), func(r rune) bool { return !unicode.IsLetter(r) }) {
-		for _, m := range igdbRegions {
+	items := strings.FieldsFunc(strings.ToLower(region), func(r rune) bool { return !unicode.IsLetter(r) })
+	for itemIndex := range items {
+		w := items[itemIndex]
+		values := igdbRegions
+		for valueIndex := range values {
+			m := values[valueIndex]
 			if w == m.word && !slices.Contains(out, m.region) {
 				out = append(out, m.region)
 			}
@@ -389,7 +400,8 @@ func releaseDate(game *database.Game, releases []igdb.Release) string {
 	pick := func(fit func(r igdb.Release) bool) int64 {
 		var first int64
 
-		for _, r := range releases {
+		for releaseIndex := range releases {
+			r := releases[releaseIndex]
 			if r.Date > 0 && fit(r) && (first == 0 || r.Date < first) {
 				first = r.Date
 			}
@@ -420,13 +432,15 @@ func releaseDate(game *database.Game, releases []igdb.Release) string {
 
 func igdbMeta(game *database.Game, d *igdb.Details) database.GameMeta {
 	m := database.GameMeta{
-		Genres:      strings.Join(d.Genres, ", "),
+		Genres:      logger.JoinStringsSep(d.Genres, ", "),
 		Summary:     d.Summary,
 		ReleaseDate: releaseDate(game, d.Releases),
 	}
 
 	ratings := make([]AgeRating, 0, len(d.AgeRatings))
-	for _, a := range d.AgeRatings {
+	items := d.AgeRatings
+	for itemIndex := range items {
+		a := items[itemIndex]
 		ratings = append(ratings, AgeRating{Organization: a.Organization, Rating: a.Rating})
 	}
 
@@ -459,15 +473,15 @@ func (s *metaSource) lookupTGDB(
 		score int
 	)
 
-	for i := range found {
-		sc := titleFit(game.Title, found[i].Title) * 10
+	for foundIndex := range found {
+		sc := titleFit(game.Title, found[foundIndex].Title) * 10
 		if sc > 0 && game.Year > 0 &&
-			strings.HasPrefix(found[i].ReleaseDate, strconv.Itoa(game.Year)) {
+			strings.HasPrefix(found[foundIndex].ReleaseDate, strconv.Itoa(game.Year)) {
 			sc += 5
 		}
 
 		if sc > score {
-			best, score = &found[i], sc
+			best, score = &found[foundIndex], sc
 		}
 	}
 
@@ -476,14 +490,14 @@ func (s *metaSource) lookupTGDB(
 	}
 
 	genres := make([]string, 0, len(best.Genres))
-	for _, id := range best.Genres {
-		if n := s.tgdbGenres[id]; n != "" {
+	for idIndex := range best.Genres {
+		if n := s.tgdbGenres[best.Genres[idIndex]]; n != "" {
 			genres = append(genres, n)
 		}
 	}
 
 	m := &database.GameMeta{
-		Genres:      strings.Join(genres, ", "),
+		Genres:      logger.JoinStringsSep(genres, ", "),
 		Summary:     best.Overview,
 		ReleaseDate: best.ReleaseDate,
 		TgdbID:      best.ID,
@@ -522,7 +536,8 @@ func (s *metaSource) loadTGDBLists(ctx context.Context) error {
 	s.tgdbPlatforms = tgdbSystemPlatforms(platforms)
 
 	s.tgdbGenres = make(map[int]string, len(genres))
-	for _, g := range genres {
+	for genreIndex := range genres {
+		g := genres[genreIndex]
 		s.tgdbGenres[g.ID] = g.Name
 	}
 
@@ -596,11 +611,12 @@ func tgdbSystemPlatforms(platforms []thegamesdb.Named) map[string][]int {
 
 	for system, names := range tgdbNames {
 		keys := make([]string, len(names))
-		for i, n := range names {
-			keys[i] = coverKey(n)
+		for nameIndex := range names {
+			keys[nameIndex] = coverKey(names[nameIndex])
 		}
 
-		for _, p := range platforms {
+		for platformIndex := range platforms {
+			p := platforms[platformIndex]
 			if slices.Contains(keys, coverKey(p.Name)) || slices.Contains(keys, coverKey(p.Alias)) {
 				out[system] = append(out[system], p.ID)
 			}
@@ -646,7 +662,7 @@ func saveMetaCover(ctx context.Context, game *database.Game, url string) (string
 		ext = ".webp"
 	}
 
-	p := filepath.Join(dir, "meta-"+strconv.FormatUint(uint64(game.ID), 10)+ext)
+	p := filepath.Join(dir, logger.JoinStrings("meta-", strconv.FormatUint(uint64(game.ID), 10), ext))
 
 	return p, os.WriteFile(p, b, 0o644)
 }

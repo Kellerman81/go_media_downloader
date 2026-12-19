@@ -42,11 +42,11 @@ func TestPlaylists(t *testing.T) {
 		{Kind: "book", EntryID: 5, Title: "not playable"},
 	}
 
-	if n, err := AddPlaylistItems("bea", &mine.ID, items); err != nil || n != 3 {
+	if n, err := AddPlaylistItems(new("bea"), &mine.ID, items); err != nil || n != 3 {
 		t.Fatalf("added %d, %v", n, err)
 	}
 
-	if _, err := AddPlaylistItems("cid", &mine.ID, items); !errors.Is(err, ErrPlaylistMissing) {
+	if _, err := AddPlaylistItems(new("cid"), &mine.ID, items); !errors.Is(err, ErrPlaylistMissing) {
 		t.Errorf("cid added to bea's list: %v", err)
 	}
 
@@ -55,7 +55,7 @@ func TestPlaylists(t *testing.T) {
 		t.Fatalf("items: %+v", got)
 	}
 
-	if err := MovePlaylistItem("bea", &mine.ID, &got[2].ID, -1); err != nil {
+	if err := MovePlaylistItem(new("bea"), &mine.ID, &got[2].ID, -1); err != nil {
 		t.Fatal(err)
 	}
 
@@ -63,7 +63,7 @@ func TestPlaylists(t *testing.T) {
 		t.Errorf("after moving C up: %+v", got)
 	}
 
-	if _, err := GetPlaylist("cid", &mine.ID); err == nil {
+	if _, err := GetPlaylist(new("cid"), &mine.ID); err == nil {
 		t.Error("cid sees an unshared list")
 	}
 
@@ -72,16 +72,16 @@ func TestPlaylists(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if p, err := GetPlaylist("cid", &mine.ID); err != nil || p.Items != 3 || p.Username != "bea" {
+	if p, err := GetPlaylist(new("cid"), &mine.ID); err != nil || p.Items != 3 || p.Username != "bea" {
 		t.Errorf("shared list for cid: %+v, %v", p, err)
 	}
 
-	if lists := GetPlaylists("cid"); len(lists) != 1 {
+	if lists := GetPlaylists(new("cid")); len(lists) != 1 {
 		t.Errorf("lists of cid: %+v", lists)
 	}
 
 	if err := RemovePlaylistItem(
-		"bea",
+		new("bea"),
 		&mine.ID,
 		&got[0].ID,
 	); err != nil ||
@@ -89,15 +89,15 @@ func TestPlaylists(t *testing.T) {
 		t.Errorf("remove: %v", err)
 	}
 
-	if err := DeletePlaylist("cid", &mine.ID); !errors.Is(err, ErrPlaylistMissing) {
+	if err := DeletePlaylist(new("cid"), &mine.ID); !errors.Is(err, ErrPlaylistMissing) {
 		t.Errorf("cid deleted bea's list: %v", err)
 	}
 
 	if err := DeletePlaylist(
-		"bea",
+		new("bea"),
 		&mine.ID,
 	); err != nil || len(GetPlaylistItems(&mine.ID)) != 0 ||
-		len(GetPlaylists("bea")) != 0 {
+		len(GetPlaylists(new("bea"))) != 0 {
 		t.Errorf("delete: %v", err)
 	}
 }

@@ -61,14 +61,18 @@ func ParseNZBContents(r io.Reader) (NZBContents, error) {
 		case "nzb":
 			sawNZB = true
 		case "file":
-			for _, a := range el.Attr {
+			items := el.Attr
+			for itemIndex := range items {
+				a := items[itemIndex]
 				if a.Name.Local == "subject" {
 					out.Files = append(out.Files, subjectFileName(a.Value))
 				}
 			}
 
 		case "segment":
-			for _, a := range el.Attr {
+			values := el.Attr
+			for valueIndex := range values {
+				a := values[valueIndex]
 				if a.Name.Local == "bytes" {
 					var n int64
 

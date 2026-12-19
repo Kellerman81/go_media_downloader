@@ -214,32 +214,32 @@ type olTime struct {
 func convertSearchResults(docs []olSearchDoc) []apiexternal_v2.BookSearchResult {
 	results := make([]apiexternal_v2.BookSearchResult, 0, len(docs))
 
-	for i := range docs {
+	for docIndex := range docs {
 		result := apiexternal_v2.BookSearchResult{
-			ID:           docs[i].Key,
-			Title:        docs[i].Title,
-			Subtitle:     docs[i].Subtitle,
-			Authors:      docs[i].AuthorName,
-			PublishYear:  docs[i].FirstPublishYear,
+			ID:           docs[docIndex].Key,
+			Title:        docs[docIndex].Title,
+			Subtitle:     docs[docIndex].Subtitle,
+			Authors:      docs[docIndex].AuthorName,
+			PublishYear:  docs[docIndex].FirstPublishYear,
 			ProviderType: apiexternal_v2.ProviderOpenLibrary,
 		}
 
 		// Get ISBNs
-		if len(docs[i].ISBN) > 0 {
-			for j := range docs[i].ISBN {
-				if len(docs[i].ISBN[j]) == 13 && result.ISBN13 == "" {
-					result.ISBN13 = docs[i].ISBN[j]
-				} else if len(docs[i].ISBN[j]) == 10 && result.ISBN10 == "" {
-					result.ISBN10 = docs[i].ISBN[j]
+		if len(docs[docIndex].ISBN) > 0 {
+			for isbNIndex := range docs[docIndex].ISBN {
+				if len(docs[docIndex].ISBN[isbNIndex]) == 13 && result.ISBN13 == "" {
+					result.ISBN13 = docs[docIndex].ISBN[isbNIndex]
+				} else if len(docs[docIndex].ISBN[isbNIndex]) == 10 && result.ISBN10 == "" {
+					result.ISBN10 = docs[docIndex].ISBN[isbNIndex]
 				}
 			}
 		}
 
 		// Get cover URL
-		if docs[i].CoverI > 0 {
-			result.CoverURL = "https://covers.openlibrary.org/b/id/" + strconv.Itoa(
-				docs[i].CoverI,
-			) + "-M.jpg"
+		if docs[docIndex].CoverI > 0 {
+			result.CoverURL = logger.JoinStrings("https://covers.openlibrary.org/b/id/", strconv.Itoa(
+				docs[docIndex].CoverI,
+			), "-M.jpg")
 		}
 
 		results = append(results, result)
@@ -261,9 +261,9 @@ func convertWorkToBookDetails(work *olWorkResponse) *apiexternal_v2.BookDetails 
 
 	// Get cover URL from first cover ID
 	if len(work.Covers) > 0 && work.Covers[0] > 0 {
-		details.CoverURL = "https://covers.openlibrary.org/b/id/" + strconv.Itoa(
+		details.CoverURL = logger.JoinStrings("https://covers.openlibrary.org/b/id/", strconv.Itoa(
 			work.Covers[0],
-		) + "-L.jpg"
+		), "-L.jpg")
 	}
 
 	return details
@@ -314,9 +314,9 @@ func convertEditionToBookDetails(edition *olEditionResponse) *apiexternal_v2.Boo
 
 	// Cover URL
 	if len(edition.Covers) > 0 && edition.Covers[0] > 0 {
-		details.CoverURL = "https://covers.openlibrary.org/b/id/" + strconv.Itoa(
+		details.CoverURL = logger.JoinStrings("https://covers.openlibrary.org/b/id/", strconv.Itoa(
 			edition.Covers[0],
-		) + "-L.jpg"
+		), "-L.jpg")
 	}
 
 	// Languages
@@ -327,8 +327,8 @@ func convertEditionToBookDetails(edition *olEditionResponse) *apiexternal_v2.Boo
 	// Table of contents
 	if len(edition.TableOfContents) > 0 {
 		toc := make([]string, 0, len(edition.TableOfContents))
-		for i := range edition.TableOfContents {
-			toc = append(toc, edition.TableOfContents[i].Title)
+		for tableOfContentIndex := range edition.TableOfContents {
+			toc = append(toc, edition.TableOfContents[tableOfContentIndex].Title)
 		}
 
 		details.TableOfContents = toc
@@ -369,16 +369,16 @@ func convertToAuthorDetails(author *olAuthorResponse) *apiexternal_v2.AuthorDeta
 
 	// Photo URL
 	if len(author.Photos) > 0 && author.Photos[0] > 0 {
-		details.ImageURL = "https://covers.openlibrary.org/a/id/" + strconv.Itoa(
+		details.ImageURL = logger.JoinStrings("https://covers.openlibrary.org/a/id/", strconv.Itoa(
 			author.Photos[0],
-		) + "-L.jpg"
+		), "-L.jpg")
 	}
 
 	// Website from links
-	for i := range author.Links {
-		if logger.ContainsI(author.Links[i].Title, "website") ||
-			logger.ContainsI(author.Links[i].Title, "official") {
-			details.Website = author.Links[i].URL
+	for linkIndex := range author.Links {
+		if logger.ContainsI(author.Links[linkIndex].Title, "website") ||
+			logger.ContainsI(author.Links[linkIndex].Title, "official") {
+			details.Website = author.Links[linkIndex].URL
 			break
 		}
 	}
@@ -389,19 +389,19 @@ func convertToAuthorDetails(author *olAuthorResponse) *apiexternal_v2.AuthorDeta
 func convertAuthorWorksToSearchResults(entries []olWorkEntry) []apiexternal_v2.BookSearchResult {
 	results := make([]apiexternal_v2.BookSearchResult, 0, len(entries))
 
-	for i := range entries {
+	for entryIndex := range entries {
 		result := apiexternal_v2.BookSearchResult{
-			ID:           entries[i].Key,
-			Title:        entries[i].Title,
-			Subtitle:     entries[i].Subtitle,
+			ID:           entries[entryIndex].Key,
+			Title:        entries[entryIndex].Title,
+			Subtitle:     entries[entryIndex].Subtitle,
 			ProviderType: apiexternal_v2.ProviderOpenLibrary,
 		}
 
 		// Cover URL
-		if len(entries[i].Covers) > 0 && entries[i].Covers[0] > 0 {
-			result.CoverURL = "https://covers.openlibrary.org/b/id/" + strconv.Itoa(
-				entries[i].Covers[0],
-			) + "-M.jpg"
+		if len(entries[entryIndex].Covers) > 0 && entries[entryIndex].Covers[0] > 0 {
+			result.CoverURL = logger.JoinStrings("https://covers.openlibrary.org/b/id/", strconv.Itoa(
+				entries[entryIndex].Covers[0],
+			), "-M.jpg")
 		}
 
 		results = append(results, result)
@@ -413,32 +413,32 @@ func convertAuthorWorksToSearchResults(entries []olWorkEntry) []apiexternal_v2.B
 func convertEditionsToSearchResults(entries []olEditionEntry) []apiexternal_v2.BookSearchResult {
 	results := make([]apiexternal_v2.BookSearchResult, 0, len(entries))
 
-	for i := range entries {
+	for entryIndex := range entries {
 		result := apiexternal_v2.BookSearchResult{
-			ID:           entries[i].Key,
-			Title:        entries[i].Title,
+			ID:           entries[entryIndex].Key,
+			Title:        entries[entryIndex].Title,
 			ProviderType: apiexternal_v2.ProviderOpenLibrary,
 		}
 
 		// ISBNs
-		if len(entries[i].ISBN13) > 0 {
-			result.ISBN13 = entries[i].ISBN13[0]
+		if len(entries[entryIndex].ISBN13) > 0 {
+			result.ISBN13 = entries[entryIndex].ISBN13[0]
 		}
 
-		if len(entries[i].ISBN10) > 0 {
-			result.ISBN10 = entries[i].ISBN10[0]
+		if len(entries[entryIndex].ISBN10) > 0 {
+			result.ISBN10 = entries[entryIndex].ISBN10[0]
 		}
 
 		// Cover URL
-		if len(entries[i].Covers) > 0 && entries[i].Covers[0] > 0 {
-			result.CoverURL = "https://covers.openlibrary.org/b/id/" + strconv.Itoa(
-				entries[i].Covers[0],
-			) + "-M.jpg"
+		if len(entries[entryIndex].Covers) > 0 && entries[entryIndex].Covers[0] > 0 {
+			result.CoverURL = logger.JoinStrings("https://covers.openlibrary.org/b/id/", strconv.Itoa(
+				entries[entryIndex].Covers[0],
+			), "-M.jpg")
 		}
 
 		// Parse publish date for year
-		if entries[i].PublishDate != "" {
-			if t := parseOLDate(entries[i].PublishDate); !t.IsZero() {
+		if entries[entryIndex].PublishDate != "" {
+			if t := parseOLDate(entries[entryIndex].PublishDate); !t.IsZero() {
 				result.PublishYear = t.Year()
 			}
 		}
@@ -499,8 +499,8 @@ func parseOLDate(dateStr string) time.Time {
 		"02 Jan 2006",
 	}
 
-	for i := range layouts {
-		if t, err := time.Parse(layouts[i], dateStr); err == nil {
+	for layoutIndex := range layouts {
+		if t, err := time.Parse(layouts[layoutIndex], dateStr); err == nil {
 			return t
 		}
 	}

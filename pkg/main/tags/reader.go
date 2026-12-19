@@ -4,6 +4,7 @@ package tags
 
 import (
 	"context"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"time"
 )
 
@@ -105,7 +106,7 @@ type ErrUnsupportedFormat struct {
 }
 
 func (e *ErrUnsupportedFormat) Error() string {
-	return "unsupported audio format: " + e.Format
+	return logger.JoinStrings("unsupported audio format: ", e.Format)
 }
 
 // ErrReadFailed is returned when tag reading fails.
@@ -115,7 +116,7 @@ type ErrReadFailed struct {
 }
 
 func (e *ErrReadFailed) Error() string {
-	return "failed to read tags from " + e.Path + ": " + e.Reason
+	return logger.JoinStrings("failed to read tags from ", e.Path, ": ", e.Reason)
 }
 
 // ErrWriteFailed is returned when tag writing fails.
@@ -125,5 +126,5 @@ type ErrWriteFailed struct {
 }
 
 func (e *ErrWriteFailed) Error() string {
-	return "failed to write tags to " + e.Path + ": " + e.Reason
+	return logger.JoinStrings("failed to write tags to ", e.Path, ": ", e.Reason)
 }

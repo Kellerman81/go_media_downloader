@@ -12,6 +12,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/audible"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/tags"
 )
 
@@ -29,7 +30,8 @@ func TestDeriveQualityProfile(t *testing.T) {
 		{TrackInfo{Format: "mp3", Bitrate: 96}, "low"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := deriveQualityProfile(&tt.info); got != tt.want {
 			t.Errorf("deriveQualityProfile(%s/%d/%dbit) = %q, want %q",
 				tt.info.Format, tt.info.Bitrate, tt.info.BitDepth, got, tt.want)
@@ -98,8 +100,8 @@ func TestParseFFProbeTagsEdgeCases(t *testing.T) {
 
 func trackNums(tracks []TrackInfo) [][2]int {
 	out := make([][2]int, len(tracks))
-	for i := range tracks {
-		out[i] = [2]int{tracks[i].DiscNumber, tracks[i].TrackNumber}
+	for trackIndex := range tracks {
+		out[trackIndex] = [2]int{tracks[trackIndex].DiscNumber, tracks[trackIndex].TrackNumber}
 	}
 
 	return out
@@ -183,7 +185,8 @@ func TestValidateTrackSequence(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		album := AlbumInfo{Tracks: tt.tracks}
 		complete, missing := validateTrackSequence(&album)
 		slices.Sort(missing)
@@ -218,7 +221,9 @@ func TestHasExtension(t *testing.T) {
 func TestWalkFiles(t *testing.T) {
 	root := t.TempDir()
 
-	for _, f := range []string{"01.mp3", "02.FLAC", "cover.jpg", "CD2/03.mp3", "_unpack/x.mp3"} {
+	items := []string{"01.mp3", "02.FLAC", "cover.jpg", "CD2/03.mp3", "_unpack/x.mp3"}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		p := filepath.Join(root, f)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -234,8 +239,8 @@ func TestWalkFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for i := range got {
-		got[i], _ = filepath.Rel(root, got[i])
+	for gotIndex := range got {
+		got[gotIndex], _ = filepath.Rel(root, got[gotIndex])
 	}
 
 	// "_"-prefixed subfolders are skipped; results come back in path order.
@@ -313,7 +318,8 @@ func diagAddFoundGates(t *testing.T, offset, n int) {
 	ctx := context.Background()
 
 	var dirs []os.DirEntry
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() {
 			dirs = append(dirs, e)
 		}
@@ -344,8 +350,8 @@ func diagAddFoundGates(t *testing.T, offset, n int) {
 		"#", "FOLDER (truncated)", "ASIN", "FILES", "ADDFOUND STATUS")
 	t.Logf("%s", strings.Repeat("-", 140))
 
-	for i := offset; i < len(dirs) && i < offset+n; i++ {
-		e := dirs[i]
+	for offsetIndex := offset; offsetIndex < len(dirs) && offsetIndex < offset+n; offsetIndex++ {
+		e := dirs[offsetIndex]
 		name := e.Name()
 		subPath := filepath.Join(noMatchAudiobookDir, name)
 
@@ -400,7 +406,9 @@ func diagAddFoundGates(t *testing.T, offset, n int) {
 					triedTitles = append(triedTitles, tt)
 				}
 			}
-			for _, tt := range []string{pr.Title, tagAlbum} {
+			tts := []string{pr.Title, tagAlbum}
+			for ttIndex := range tts {
+				tt := tts[ttIndex]
 				if tt == "" {
 					continue
 				}
@@ -426,7 +434,8 @@ func diagAddFoundGates(t *testing.T, offset, n int) {
 			cache := make(map[string]*audibleCache)
 
 		outerBreak:
-			for _, tt := range triedTitles {
+			for titleIndex := range triedTitles {
+				tt := triedTitles[titleIndex]
 				titleKey := strings.ToLower(tt)
 				if _, seen := cache[titleKey]; !seen {
 					results, err := audibleProv.SearchByTitle(ctx, tt, 10)
@@ -436,7 +445,9 @@ func diagAddFoundGates(t *testing.T, offset, n int) {
 					}
 					cache[titleKey] = &audibleCache{results: results}
 				}
-				for _, r := range cache[titleKey].results {
+				items := cache[titleKey].results
+				for itemIndex := range items {
+					r := items[itemIndex]
 					if r.ASIN == "" {
 						continue
 					}
@@ -444,14 +455,17 @@ func diagAddFoundGates(t *testing.T, offset, n int) {
 					if !strings.Contains(rTitle, titleKey) && !strings.Contains(titleKey, rTitle) {
 						continue
 					}
-					for _, a := range authors {
+					for authorIndex := range authors {
+						a := authors[authorIndex]
 						if a == "" {
 							continue
 						}
 						aLower := strings.ToLower(a)
 						matched := false
 						// Exact substring match against Authors.
-						for _, ra := range r.Authors {
+						ras := r.Authors
+						for raIndex := range ras {
+							ra := ras[raIndex]
 							raLower := strings.ToLower(ra)
 							if strings.Contains(raLower, aLower) || strings.Contains(aLower, raLower) {
 								matched = true
@@ -464,14 +478,18 @@ func diagAddFoundGates(t *testing.T, offset, n int) {
 								if len(word) < 4 {
 									continue
 								}
-								for _, ra := range r.Authors {
+								values := r.Authors
+								for valueIndex := range values {
+									ra := values[valueIndex]
 									if strings.Contains(strings.ToLower(ra), word) {
 										matched = true
 										break
 									}
 								}
 								if !matched {
-									for _, sn := range []string{r.SeriesName, r.Series} {
+									sns := []string{r.SeriesName, r.Series}
+									for snIndex := range sns {
+										sn := sns[snIndex]
 										if strings.Contains(strings.ToLower(sn), word) {
 											matched = true
 											break
@@ -517,18 +535,20 @@ func diagAddFoundGates(t *testing.T, offset, n int) {
 			} else {
 				// Show all tried titles so it's clear what was attempted
 				tried := make([]string, len(triedTitles))
-				for k, tt := range triedTitles {
-					tried[k] = fmt.Sprintf("%q", tt)
+				for triedTitleIndex := range triedTitles {
+					tried[triedTitleIndex] = fmt.Sprintf("%q", triedTitles[triedTitleIndex])
 				}
 				fallbackAuthor := ""
-				for _, a := range []string{pr.Author, tagAlbumArtist, tagArtist} {
+				items2 := []string{pr.Author, tagAlbumArtist, tagArtist}
+				for items2Index := range items2 {
+					a := items2[items2Index]
 					if a != "" {
 						fallbackAuthor = a
 						break
 					}
 				}
 				status = fmt.Sprintf("Gate1 FAIL: Audible miss — tried [%s] author=%q",
-					strings.Join(tried, ", "), fallbackAuthor)
+					logger.JoinStringsSep(tried, ", "), fallbackAuthor)
 			}
 			noASIN++
 		case asinSource == "file-tag":
@@ -555,7 +575,7 @@ func diagAddFoundGates(t *testing.T, offset, n int) {
 			asinDisp = "(none)"
 		}
 
-		t.Logf("%-6d  %-52s  %-14s  %-5d  %s", i+1, folderDisp, asinDisp, fileCount, status)
+		t.Logf("%-6d  %-52s  %-14s  %-5d  %s", offsetIndex+1, folderDisp, asinDisp, fileCount, status)
 	}
 
 	total := min2(n, len(dirs)-offset)
@@ -603,7 +623,8 @@ func TestRegression_ParseAudioFilenameFallback(t *testing.T) {
 		{"05-Song.mp3", 5, "Song"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.input, func(t *testing.T) {
 			info := ParseAudioFilename(tt.input)
 			if info.TrackNumber != tt.track || info.Title != tt.title {
@@ -631,7 +652,8 @@ func TestRegression_ASINFromPath(t *testing.T) {
 		{"/x/Title asin: 0306406152", "0306406152"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.path, func(t *testing.T) {
 			if got := ParseASINFromPath(tt.path); got != tt.want {
 				t.Errorf("ParseASINFromPath(%q) = %q, want %q", tt.path, got, tt.want)
@@ -682,8 +704,8 @@ func TestValidateAlbum(t *testing.T) {
 func TestNormalizeFromFilenames(t *testing.T) {
 	mk := func(names ...string) []TrackInfo {
 		tracks := make([]TrackInfo, len(names))
-		for i, n := range names {
-			tracks[i] = TrackInfo{Filepath: "/music/Album/" + n, TrackNumber: 1}
+		for nameIndex := range names {
+			tracks[nameIndex] = TrackInfo{Filepath: "/music/Album/" + names[nameIndex], TrackNumber: 1}
 		}
 
 		return tracks
@@ -693,28 +715,32 @@ func TestNormalizeFromFilenames(t *testing.T) {
 	normalizeFromFilenames(tracks)
 
 	want := [][2]int{{1, 1}, {1, 2}, {2, 1}, {2, 2}}
-	for i, w := range want {
-		if tracks[i].DiscNumber != w[0] || tracks[i].TrackNumber != w[1] {
+	for wantIndex := range want {
+		w := &want[wantIndex]
+
+		if tracks[wantIndex].DiscNumber != w[0] || tracks[wantIndex].TrackNumber != w[1] {
 			t.Errorf("%s: disc/track = %d/%d, want %d/%d",
-				tracks[i].Filepath, tracks[i].DiscNumber, tracks[i].TrackNumber, w[0], w[1])
+				tracks[wantIndex].Filepath, tracks[wantIndex].DiscNumber, tracks[wantIndex].TrackNumber, w[0], w[1])
 		}
 	}
 
 	// Anything that isn't a clean 3-digit disc+track encoding leaves tracks alone.
-	for _, names := range [][]string{
+	namesList := [][]string{
 		{"01_a.mp3", "02_b.mp3", "03_c.mp3", "04_d.mp3"},      // 2 digits
 		{"101_a.mp3", "102_b.mp3", "103_c.mp3", "104_d.mp3"},  // one disc only
 		{"101_a.mp3", "102_b.mp3", "201_c.mp3", "x_d.mp3"},    // no number
 		{"101_a.mp3", "102_b.mp3", "201_c.mp3", "1000_d.mp3"}, // 4 digits
-	} {
-		tracks := mk(names...)
+	}
+	for namesIndex := range namesList {
+		tracks := mk(namesList[namesIndex]...)
 		normalizeFromFilenames(tracks)
 
-		for _, tr := range tracks {
+		for trackIndex := range tracks {
+			tr := tracks[trackIndex]
 			if tr.DiscNumber != 0 || tr.TrackNumber != 1 {
 				t.Errorf(
 					"%v: %s changed to disc/track %d/%d",
-					names,
+					namesList[namesIndex],
 					tr.Filepath,
 					tr.DiscNumber,
 					tr.TrackNumber,
@@ -728,10 +754,10 @@ func TestEnrichTracksWithTagsKeepsOrderAndFallback(t *testing.T) {
 	// More tracks than workers, none readable: every slot must fall back to
 	// its own parsed data, in input order.
 	tracks := make([]TrackInfo, enrichTagWorkers*3+1)
-	for i := range tracks {
-		tracks[i] = TrackInfo{
-			Filepath:    filepath.Join(t.TempDir(), fmt.Sprintf("missing-%d.mp3", i)),
-			TrackNumber: i + 1,
+	for trackIndex := range tracks {
+		tracks[trackIndex] = TrackInfo{
+			Filepath:    filepath.Join(t.TempDir(), fmt.Sprintf("missing-%d.mp3", trackIndex)),
+			TrackNumber: trackIndex + 1,
 		}
 	}
 
@@ -740,15 +766,15 @@ func TestEnrichTracksWithTagsKeepsOrderAndFallback(t *testing.T) {
 		t.Fatalf("got %d tracks, want %d", len(got), len(tracks))
 	}
 
-	for i := range got {
-		if got[i].Filepath != tracks[i].Filepath || got[i].TrackNumber != tracks[i].TrackNumber {
+	for gotIndex := range got {
+		if got[gotIndex].Filepath != tracks[gotIndex].Filepath || got[gotIndex].TrackNumber != tracks[gotIndex].TrackNumber {
 			t.Errorf(
 				"slot %d = %q #%d, want %q #%d",
-				i,
-				got[i].Filepath,
-				got[i].TrackNumber,
-				tracks[i].Filepath,
-				tracks[i].TrackNumber,
+				gotIndex,
+				got[gotIndex].Filepath,
+				got[gotIndex].TrackNumber,
+				tracks[gotIndex].Filepath,
+				tracks[gotIndex].TrackNumber,
 			)
 		}
 	}
@@ -759,7 +785,9 @@ func TestEnrichTracksWithTagsKeepsOrderAndFallback(t *testing.T) {
 }
 
 func TestReadEmbeddedChapters(t *testing.T) {
-	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+	tools := []string{"ffmpeg", "ffprobe"}
+	for toolIndex := range tools {
+		tool := tools[toolIndex]
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not installed - skipping", tool)
 		}
@@ -776,14 +804,15 @@ func TestReadEmbeddedChapters(t *testing.T) {
 	withChapters := filepath.Join(dir, "book.m4b")
 	plain := filepath.Join(dir, "plain.m4b")
 
-	for _, args := range [][]string{
+	argsList := [][]string{
 		{
 			"-f", "lavfi", "-i", "sine=duration=6", "-i", meta, "-map_metadata", "1",
 			"-map_chapters", "1", "-c:a", "aac", "-f", "mp4", withChapters,
 		},
 		{"-f", "lavfi", "-i", "sine=duration=6", "-c:a", "aac", "-f", "mp4", plain},
-	} {
-		if out, err := exec.Command("ffmpeg", append([]string{"-v", "error", "-y"}, args...)...).
+	}
+	for argsIndex := range argsList {
+		if out, err := exec.Command("ffmpeg", append([]string{"-v", "error", "-y"}, argsList[argsIndex]...)...).
 			CombinedOutput(); err != nil {
 			t.Skipf("ffmpeg cannot generate fixture (%v): %s", err, out)
 		}

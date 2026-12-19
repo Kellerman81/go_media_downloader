@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
@@ -104,7 +105,7 @@ func CalendarPageHandler(c *gin.Context) {
 				html.Class("card-body"),
 				html.Div(
 					html.ID("calendar-content"),
-					hx.Get("/calendar/content?"+c.Request.URL.RawQuery),
+					hx.Get(logger.JoinStrings("/calendar/content?", c.Request.URL.RawQuery)),
 					hx.Trigger("load"),
 					html.Div(
 						html.Class("text-center py-5"),
@@ -323,8 +324,8 @@ func (st calendarState) filter(events []calendarEvent, withGenre bool) []calenda
 	if g != nil {
 		// Within one media group an event shows only that group's entries.
 		today := calendarToday()
-		for i := range events {
-			e := &events[i]
+		for eventIndex := range events {
+			e := &events[eventIndex]
 			if e.Type != g.Kind.Type {
 				e.Entries = nil
 				continue
@@ -357,7 +358,9 @@ func (st calendarState) filter(events []calendarEvent, withGenre bool) []calenda
 
 // calendarHasGenre reports whether a comma-separated genre list holds genre.
 func calendarHasGenre(list, genre string) bool {
-	for _, g := range strings.Split(list, ",") {
+	items := strings.Split(list, ",")
+	for itemIndex := range items {
+		g := items[itemIndex]
 		if strings.EqualFold(strings.TrimSpace(g), genre) {
 			return true
 		}
@@ -369,7 +372,8 @@ func calendarHasGenre(list, genre string) bool {
 // calendarGenres lists the most common genres of events, by name.
 func calendarGenres(events []calendarEvent) []string {
 	lists := make([]string, 0, len(events))
-	for _, e := range events {
+	for eventIndex := range events {
+		e := events[eventIndex]
 		lists = append(lists, e.genre)
 	}
 
@@ -390,7 +394,7 @@ func CalendarICalHandler(c *gin.Context) {
 	)
 
 	c.Header("Content-Type", "text/calendar; charset=utf-8")
-	c.Header("Content-Disposition", "attachment; filename="+name)
+	c.Header("Content-Disposition", logger.JoinStrings("attachment; filename=", name))
 	c.String(http.StatusOK, generateICalContent(st.Events(), calendarTitle(st)))
 }
 
@@ -398,11 +402,11 @@ func CalendarICalHandler(c *gin.Context) {
 func calendarTitle(st calendarState) string {
 	title := "Media Calendar"
 	if st.Filter != "all" {
-		title += " - " + cases.Title(language.English).String(st.Filter)
+		title = logger.JoinStrings(title, " - ", cases.Title(language.English).String(st.Filter))
 	}
 
 	if st.OnlyMissing {
-		title += " (missing)"
+		title = logger.JoinStrings(title, " (missing)")
 	}
 
 	return title
@@ -452,20 +456,20 @@ func getCalendarEvents(startDate, endDate time.Time, eventType string) []calenda
 	// each entry opens in the Library of its media group.
 	groups := calendarGroupIndex()
 
-	for i := range events {
-		e := &events[i]
+	for eventIndex := range events {
+		e := &events[eventIndex]
 		if e.coverKey != "" {
-			e.PosterURL = "/library/cover/" + e.Type + "/" + e.coverKey
+			e.PosterURL = logger.JoinStrings("/library/cover/", e.Type, "/", e.coverKey)
 		}
 
-		g := groups[e.Type+"|"+strings.ToLower(e.Listname)]
+		g := groups[logger.JoinStrings(e.Type, "|", strings.ToLower(e.Listname))]
 		if g != "" && e.entryID > 0 {
-			e.LibraryURL = "/library?group=" + url.QueryEscape(
+			e.LibraryURL = logger.JoinStrings("/library?group=", url.QueryEscape(
 				g,
-			) + "#" + e.Type + "/" + strconv.FormatUint(
+			), "#", e.Type, "/", strconv.FormatUint(
 				uint64(e.entryID),
 				10,
-			)
+			))
 		}
 
 		e.Entries = []calendarEntry{{
@@ -482,9 +486,13 @@ func getCalendarEvents(startDate, endDate time.Time, eventType string) []calenda
 func calendarGroupIndex() map[string]string {
 	idx := make(map[string]string)
 
-	for _, g := range libraryGroups() {
-		for _, l := range g.Lists {
-			idx[g.Kind.Type+"|"+strings.ToLower(l)] = g.Name
+	items := libraryGroups()
+	for itemIndex := range items {
+		g := items[itemIndex]
+		values := g.Lists
+		for valueIndex := range values {
+			l := values[valueIndex]
+			idx[logger.JoinStrings(g.Kind.Type, "|", strings.ToLower(l))] = g.Name
 		}
 	}
 
@@ -499,8 +507,9 @@ func mergeCalendarEvents(events []calendarEvent) []calendarEvent {
 	merged := make([]calendarEvent, 0, len(events))
 	index := make(map[string]int, len(events))
 
-	for _, e := range events {
-		key := e.Type + ":" + e.dbKey
+	for eventIndex := range events {
+		e := events[eventIndex]
+		key := logger.JoinStrings(e.Type, ":", e.dbKey)
 		if e.dbKey == "" {
 			key = fmt.Sprintf("%s#%d", e.Type, e.ID)
 		}
@@ -529,8 +538,8 @@ func mergeCalendarEvents(events []calendarEvent) []calendarEvent {
 	}
 
 	today := calendarToday()
-	for i := range merged {
-		merged[i].settle(today)
+	for mergedIndex := range merged {
+		merged[mergedIndex].settle(today)
 	}
 
 	slices.SortStableFunc(merged, func(a, b calendarEvent) int {
@@ -556,13 +565,13 @@ func (e *calendarEvent) settle(today time.Time) {
 	lists := make([]string, 0, len(e.Entries))
 	first := -1
 
-	for i, en := range e.Entries {
+	for entryIndex, en := range e.Entries {
 		anyFile = anyFile || en.Downloaded
 		wanted = wanted || (en.Monitored && !en.Downloaded)
 		e.Monitored = e.Monitored || en.Monitored
 
 		if en.Downloaded && first < 0 {
-			first = i
+			first = entryIndex
 		}
 
 		if en.List != "" && !slices.Contains(lists, en.List) {
@@ -572,7 +581,7 @@ func (e *calendarEvent) settle(today time.Time) {
 
 	e.Downloaded = anyFile && !wanted
 	e.Partial = anyFile && wanted
-	e.Listname = strings.Join(lists, ", ")
+	e.Listname = logger.JoinStringsSep(lists, ", ")
 
 	e.Status = getMovieStatus(e.Downloaded, e.Monitored)
 	if e.Partial {
@@ -627,10 +636,11 @@ func getMovieCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 		FROM movies m
 		INNER JOIN dbmovies dm ON dm.id = m.dbmovie_id
 		WHERE dm.release_date >= ? AND dm.release_date < ?
-		ORDER BY dm.release_date ASC
+		ORDER BY dm.release_date ASC, m.id
 	`, startDate.Format("2006-01-02"), endDate.AddDate(0, 0, 1).Format("2006-01-02"))
 
-	for _, movie := range movieData {
+	for movieDataIndex := range movieData {
+		movie := movieData[movieDataIndex]
 		var (
 			releaseDate time.Time
 			err         error
@@ -742,10 +752,11 @@ func getSeriesCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 		INNER JOIN dbseries ds ON ds.id = s.dbserie_id
 		INNER JOIN dbserie_episodes dse ON dse.id = se.dbserie_episode_id
 		WHERE dse.first_aired >= ? AND dse.first_aired < ?
-		ORDER BY dse.first_aired ASC
+		ORDER BY dse.first_aired ASC, se.id
 	`, startDate.Format("2006-01-02"), endDate.AddDate(0, 0, 1).Format("2006-01-02"))
 
-	for _, series := range seriesData {
+	for seriesDataIndex := range seriesData {
+		series := seriesData[seriesDataIndex]
 		if series.FirstAired == nil {
 			continue
 		}
@@ -786,10 +797,10 @@ func getSeriesCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 		}
 
 		if series.FileID > 0 {
-			event.ThumbURL = "/library/thumb/episode/" + strconv.FormatUint(
+			event.ThumbURL = logger.JoinStrings("/library/thumb/episode/", strconv.FormatUint(
 				uint64(series.FileID),
 				10,
-			)
+			))
 		}
 
 		if series.EpisodeTitle != nil && strings.TrimSpace(*series.EpisodeTitle) != "" {
@@ -873,10 +884,11 @@ func getAlbumCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 		FROM albums a
 		INNER JOIN dbalbums da ON da.id = a.dbalbum_id
 		WHERE da.release_date >= ? AND da.release_date < ?
-		ORDER BY da.release_date ASC
+		ORDER BY da.release_date ASC, a.id
 	`, startDate.Format("2006-01-02"), endDate.AddDate(0, 0, 1).Format("2006-01-02"))
 
-	for _, album := range albumData {
+	for albumDataIndex := range albumData {
+		album := albumData[albumDataIndex]
 		if album.ReleaseDate == nil {
 			continue
 		}
@@ -953,10 +965,11 @@ func getAudiobookCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 		FROM audiobooks ab
 		INNER JOIN dbaudiobooks dab ON dab.id = ab.dbaudiobook_id
 		WHERE dab.release_date >= ? AND dab.release_date < ?
-		ORDER BY dab.release_date ASC
+		ORDER BY dab.release_date ASC, ab.id
 	`, startDate.Format("2006-01-02"), endDate.AddDate(0, 0, 1).Format("2006-01-02"))
 
-	for _, audiobook := range audiobookData {
+	for audiobookDataIndex := range audiobookData {
+		audiobook := audiobookData[audiobookDataIndex]
 		if audiobook.ReleaseDate == nil {
 			continue
 		}
@@ -1044,10 +1057,11 @@ func getBookCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 		FROM books b
 		INNER JOIN dbbooks db ON db.id = b.dbbook_id
 		WHERE db.publish_date >= ? AND db.publish_date < ?
-		ORDER BY db.publish_date ASC
+		ORDER BY db.publish_date ASC, b.id
 	`, startDate.Format("2006-01-02"), endDate.AddDate(0, 0, 1).Format("2006-01-02"))
 
-	for _, book := range bookData {
+	for bookDataIndex := range bookData {
+		book := bookData[bookDataIndex]
 		if book.PublishDate == nil {
 			continue
 		}
@@ -1117,12 +1131,13 @@ func getComicCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 		FROM comics c
 		INNER JOIN dbcomics d ON d.id = c.dbcomic_id
 		WHERE d.publish_date >= ? AND d.publish_date < ?
-		ORDER BY d.publish_date ASC
+		ORDER BY d.publish_date ASC, c.id
 	`, startDate.Format("2006-01-02"), endDate.AddDate(0, 0, 1).Format("2006-01-02"))
 
 	events := make([]calendarEvent, 0, len(rows))
 
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		if r.PublishDate == nil {
 			continue
 		}
@@ -1159,9 +1174,9 @@ func getComicCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 				{
 					Label: "Comic Vine",
 					Icon:  "fa-solid fa-book-open",
-					URL: "https://comicvine.gamespot.com/issue/4000-" + url.PathEscape(
+					URL: logger.JoinStrings("https://comicvine.gamespot.com/issue/4000-", url.PathEscape(
 						r.ComicVine,
-					) + "/",
+					), "/"),
 				},
 			}
 		}
@@ -1186,15 +1201,15 @@ func movieLinks(imdb string, tmdb, trakt int, website string) []calendarExtLink 
 	add := func(label, icon, u string) { links = append(links, calendarExtLink{Label: label, URL: u, Icon: icon}) }
 
 	if calendarID(imdb) {
-		add("IMDb", "fa-brands fa-imdb", "https://www.imdb.com/title/"+url.PathEscape(imdb))
+		add("IMDb", "fa-brands fa-imdb", logger.JoinStrings("https://www.imdb.com/title/", url.PathEscape(imdb)))
 	}
 
 	if tmdb > 0 {
-		add("TMDB", "fa-solid fa-film", "https://www.themoviedb.org/movie/"+strconv.Itoa(tmdb))
+		add("TMDB", "fa-solid fa-film", logger.JoinStrings("https://www.themoviedb.org/movie/", strconv.Itoa(tmdb)))
 	}
 
 	if trakt > 0 {
-		add("Trakt", "fa-solid fa-circle-play", "https://trakt.tv/movies/"+strconv.Itoa(trakt))
+		add("Trakt", "fa-solid fa-circle-play", logger.JoinStrings("https://trakt.tv/movies/", strconv.Itoa(trakt)))
 	}
 
 	// The website is often the IMDb page again.
@@ -1229,19 +1244,19 @@ func seriesLinks(imdb string, tvdb, trakt int) []calendarExtLink {
 	add := func(label, icon, u string) { links = append(links, calendarExtLink{Label: label, URL: u, Icon: icon}) }
 
 	if calendarID(imdb) {
-		add("IMDb", "fa-brands fa-imdb", "https://www.imdb.com/title/"+url.PathEscape(imdb))
+		add("IMDb", "fa-brands fa-imdb", logger.JoinStrings("https://www.imdb.com/title/", url.PathEscape(imdb)))
 	}
 
 	if tvdb > 0 {
 		add(
 			"TheTVDB",
 			"fa-solid fa-tv",
-			"https://thetvdb.com/dereferrer/series/"+strconv.Itoa(tvdb),
+			logger.JoinStrings("https://thetvdb.com/dereferrer/series/", strconv.Itoa(tvdb)),
 		)
 	}
 
 	if trakt > 0 {
-		add("Trakt", "fa-solid fa-circle-play", "https://trakt.tv/shows/"+strconv.Itoa(trakt))
+		add("Trakt", "fa-solid fa-circle-play", logger.JoinStrings("https://trakt.tv/shows/", strconv.Itoa(trakt)))
 	}
 
 	return links
@@ -1257,14 +1272,14 @@ func albumLinks(a *AlbumCalendarQuery) []calendarExtLink {
 		add(
 			"MusicBrainz",
 			"fa-solid fa-compact-disc",
-			"https://musicbrainz.org/release-group/"+url.PathEscape(a.MBGroup),
+			logger.JoinStrings("https://musicbrainz.org/release-group/", url.PathEscape(a.MBGroup)),
 		)
 
 	case calendarID(a.MBRelease):
 		add(
 			"MusicBrainz",
 			"fa-solid fa-compact-disc",
-			"https://musicbrainz.org/release/"+url.PathEscape(a.MBRelease),
+			logger.JoinStrings("https://musicbrainz.org/release/", url.PathEscape(a.MBRelease)),
 		)
 	}
 
@@ -1273,14 +1288,14 @@ func albumLinks(a *AlbumCalendarQuery) []calendarExtLink {
 		add(
 			"Discogs",
 			"fa-solid fa-record-vinyl",
-			"https://www.discogs.com/master/"+url.PathEscape(a.DiscogsMstr),
+			logger.JoinStrings("https://www.discogs.com/master/", url.PathEscape(a.DiscogsMstr)),
 		)
 
 	case calendarID(a.DiscogsRel):
 		add(
 			"Discogs",
 			"fa-solid fa-record-vinyl",
-			"https://www.discogs.com/release/"+url.PathEscape(a.DiscogsRel),
+			logger.JoinStrings("https://www.discogs.com/release/", url.PathEscape(a.DiscogsRel)),
 		)
 	}
 
@@ -1288,7 +1303,7 @@ func albumLinks(a *AlbumCalendarQuery) []calendarExtLink {
 		add(
 			"Deezer",
 			"fa-solid fa-headphones",
-			"https://www.deezer.com/album/"+url.PathEscape(a.Deezer),
+			logger.JoinStrings("https://www.deezer.com/album/", url.PathEscape(a.Deezer)),
 		)
 	}
 
@@ -1296,7 +1311,7 @@ func albumLinks(a *AlbumCalendarQuery) []calendarExtLink {
 		add(
 			"Apple Music",
 			"fa-brands fa-apple",
-			"https://music.apple.com/album/"+url.PathEscape(a.Itunes),
+			logger.JoinStrings("https://music.apple.com/album/", url.PathEscape(a.Itunes)),
 		)
 	}
 
@@ -1305,7 +1320,7 @@ func albumLinks(a *AlbumCalendarQuery) []calendarExtLink {
 		add(
 			"Last.fm",
 			"fa-brands fa-lastfm",
-			"https://www.last.fm/music/"+url.QueryEscape(a.Artist)+"/"+url.QueryEscape(a.Title),
+			logger.JoinStrings("https://www.last.fm/music/", url.QueryEscape(a.Artist), "/", url.QueryEscape(a.Title)),
 		)
 	}
 
@@ -1350,7 +1365,7 @@ func audiobookLinks(a *AudiobookCalendarQuery, region string) []calendarExtLink 
 			calendarExtLink{
 				Label: "Audible",
 				Icon:  "fa-brands fa-audible",
-				URL:   "https://" + site + "/pd/" + url.PathEscape(a.ASIN),
+				URL:   logger.JoinStrings("https://", site, "/pd/", url.PathEscape(a.ASIN)),
 			},
 		)
 	}
@@ -1358,9 +1373,9 @@ func audiobookLinks(a *AudiobookCalendarQuery, region string) []calendarExtLink 
 	links = append(links, calendarExtLink{
 		Label: "Goodreads",
 		Icon:  "fa-brands fa-goodreads",
-		URL: "https://www.goodreads.com/search?q=" + url.QueryEscape(
-			strings.TrimSpace(a.Title+" "+a.Author),
-		),
+		URL: logger.JoinStrings("https://www.goodreads.com/search?q=", url.QueryEscape(
+			strings.TrimSpace(logger.JoinStrings(a.Title, " ", a.Author)),
+		)),
 	})
 
 	return links
@@ -1376,14 +1391,14 @@ func bookLinks(b *BookCalendarQuery, author string) []calendarExtLink {
 		add(
 			"Open Library",
 			"fa-solid fa-book-open",
-			"https://openlibrary.org"+openLibraryBookPath(url.PathEscape(b.OpenLibrary)),
+			logger.JoinStrings("https://openlibrary.org", openLibraryBookPath(url.PathEscape(b.OpenLibrary))),
 		)
 
 	case calendarID(b.ISBN):
 		add(
 			"Open Library",
 			"fa-solid fa-book-open",
-			"https://openlibrary.org/isbn/"+url.PathEscape(b.ISBN),
+			logger.JoinStrings("https://openlibrary.org/isbn/", url.PathEscape(b.ISBN)),
 		)
 	}
 
@@ -1392,23 +1407,23 @@ func bookLinks(b *BookCalendarQuery, author string) []calendarExtLink {
 		add(
 			"Goodreads",
 			"fa-brands fa-goodreads",
-			"https://www.goodreads.com/book/show/"+url.PathEscape(b.Goodreads),
+			logger.JoinStrings("https://www.goodreads.com/book/show/", url.PathEscape(b.Goodreads)),
 		)
 
 	case calendarID(b.ISBN):
 		add(
 			"Goodreads",
 			"fa-brands fa-goodreads",
-			"https://www.goodreads.com/search?q="+url.QueryEscape(b.ISBN),
+			logger.JoinStrings("https://www.goodreads.com/search?q=", url.QueryEscape(b.ISBN)),
 		)
 
 	default:
 		add(
 			"Goodreads",
 			"fa-brands fa-goodreads",
-			"https://www.goodreads.com/search?q="+url.QueryEscape(
-				strings.TrimSpace(b.Title+" "+author),
-			),
+			logger.JoinStrings("https://www.goodreads.com/search?q=", url.QueryEscape(
+				strings.TrimSpace(logger.JoinStrings(b.Title, " ", author)),
+			)),
 		)
 	}
 
@@ -1417,7 +1432,9 @@ func bookLinks(b *BookCalendarQuery, author string) []calendarExtLink {
 
 // parseCalendarDate parses the date formats the release date columns hold.
 func parseCalendarDate(s string) (time.Time, bool) {
-	for _, layout := range []string{"2006-01-02", "2006-01-02T15:04:05Z", "2006-01-02 15:04:05", time.RFC3339} {
+	layouts := []string{"2006-01-02", "2006-01-02T15:04:05Z", "2006-01-02 15:04:05", time.RFC3339}
+	for layoutIndex := range layouts {
+		layout := layouts[layoutIndex]
 		if t, err := time.Parse(layout, s); err == nil {
 			return t, true
 		}
@@ -1439,16 +1456,7 @@ func calendarImageURL(path *string, base string) string {
 		return ""
 	}
 
-	p := *path
-	if strings.HasPrefix(p, "http://") || strings.HasPrefix(p, "https://") || base == "" {
-		if strings.HasPrefix(p, "http") {
-			return p
-		}
-
-		return ""
-	}
-
-	return strings.TrimSuffix(base, "/") + "/" + strings.TrimPrefix(p, "/")
+	return apiexternal_v2.ImageURL(*path, base)
 }
 
 // getMovieStatus returns the status string for a movie.
@@ -1498,19 +1506,20 @@ func generateICalContent(events []calendarEvent, calName string) string {
 	line("X-WR-CALNAME:%s", escapeICalText(calName))
 	line("X-WR-CALDESC:Release dates from Go Media Downloader")
 
-	for _, event := range events {
+	for eventIndex := range events {
+		event := events[eventIndex]
 		title := event.Title
 		if ep := episodeCode(event); ep != "" {
-			title += " " + ep
+			title = logger.JoinStrings(title, " ", ep)
 		}
 
-		desc := []string{"Type: " + caser.String(event.Type), "Status: " + event.Status}
+		desc := []string{logger.JoinStrings("Type: ", caser.String(event.Type)), logger.JoinStrings("Status: ", event.Status)}
 		if event.Listname != "" {
-			desc = append(desc, "Lists: "+event.Listname)
+			desc = append(desc, logger.JoinStrings("Lists: ", event.Listname))
 		}
 
 		if event.Network != "" {
-			desc = append(desc, "Network: "+event.Network)
+			desc = append(desc, logger.JoinStrings("Network: ", event.Network))
 		}
 
 		if event.IMDBRating > 0 {
@@ -1527,11 +1536,11 @@ func generateICalContent(events []calendarEvent, calName string) string {
 
 		category := caser.String(event.Type)
 		if event.Downloaded {
-			category += ",Downloaded"
+			category = logger.JoinStrings(category, ",Downloaded")
 		} else if event.Partial {
-			category += ",Partly downloaded"
+			category = logger.JoinStrings(category, ",Partly downloaded")
 		} else if event.Monitored {
-			category += ",Monitored"
+			category = logger.JoinStrings(category, ",Monitored")
 		}
 
 		uid := event.dbKey
@@ -1545,7 +1554,7 @@ func generateICalContent(events []calendarEvent, calName string) string {
 		line("DTSTART;VALUE=DATE:%s", event.Date.Format("20060102"))
 		line("DTEND;VALUE=DATE:%s", event.Date.AddDate(0, 0, 1).Format("20060102"))
 		line("SUMMARY:%s", escapeICalText(title))
-		line("DESCRIPTION:%s", escapeICalText(strings.Join(desc, "\n")))
+		line("DESCRIPTION:%s", escapeICalText(logger.JoinStringsSep(desc, "\n")))
 		line("CATEGORIES:%s", category)
 		line("TRANSP:TRANSPARENT")
 		line("END:VEVENT")
@@ -1615,5 +1624,5 @@ func truncateText(text string, maxLen int) string {
 		return text
 	}
 
-	return string([]rune(text)[:maxLen]) + "…"
+	return logger.JoinStrings(string([]rune(text)[:maxLen]), "…")
 }

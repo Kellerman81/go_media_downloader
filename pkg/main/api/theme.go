@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -59,7 +60,7 @@ func accountSettingAllowed(key, value string) bool {
 		return value == "" || slices.Contains(subModes, value)
 	case settingPlayerSize:
 		return value == "" || slices.Contains(playerSizes, value)
-	case settingSkipIntro, settingPhotoStopped:
+	case settingSkipIntro, settingPhotoStopped, database.NotePrivateSetting:
 		return value == "" || value == "1"
 	case settingQualityInternet, settingQualityHome:
 		return value == "" ||
@@ -233,8 +234,8 @@ func themeMenuItems() gomponents.Node {
 			html.Type("button"),
 			html.Class("dropdown-item"),
 			html.Data("gmd-theme-pick", t),
-			gomponents.Attr("onclick", "gmdSetTheme('"+t+"')"),
-			html.I(html.Class("fa-solid "+icon+" me-2")),
+			gomponents.Attr("onclick", logger.JoinStrings("gmdSetTheme('", t, "')")),
+			html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2"))),
 			gomponents.Text(label),
 		)
 	}
@@ -245,7 +246,7 @@ func themeMenuItems() gomponents.Node {
 			html.Type("button"),
 			html.Class("dropdown-item"),
 			html.Data("gmd-lang-pick", l),
-			gomponents.Attr("onclick", "gmdSetLang('"+l+"')"),
+			gomponents.Attr("onclick", logger.JoinStrings("gmdSetLang('", l, "')")),
 			html.I(html.Class("fa-solid fa-language me-2")),
 			gomponents.Text(label),
 		)
@@ -255,7 +256,9 @@ func themeMenuItems() gomponents.Node {
 
 	langs = append(langs, lang("auto", t("Like the browser")))
 
-	for _, l := range languages {
+	items := languages
+	for itemIndex := range items {
+		l := items[itemIndex]
 		langs = append(langs, lang(l, languageNames[l]))
 	}
 
@@ -286,7 +289,7 @@ func HandleAccountSetting(c *gin.Context) {
 		return
 	}
 
-	if err := database.SetUserSetting(accName(accessOf(c)), key, value); err != nil {
+	if err := database.SetUserSetting(new(accName(accessOf(c))), &key, &value); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 
 		return
@@ -301,8 +304,10 @@ var savedViewPages = []string{"lib", "photos", "games"}
 // savedViewKey reports whether key holds the saved grid state of a page's
 // group (view_lib_movie_EN).
 func savedViewKey(key string) bool {
-	for _, p := range savedViewPages {
-		if rest, ok := strings.CutPrefix(key, "view_"+p+"_"); ok && rest != "" && len(rest) <= 200 {
+	items := savedViewPages
+	for itemIndex := range items {
+		p := items[itemIndex]
+		if rest, ok := strings.CutPrefix(key, logger.JoinStrings("view_", p, "_")); ok && rest != "" && len(rest) <= 200 {
 			return true
 		}
 	}
@@ -318,14 +323,14 @@ func lastGridView(c *gin.Context, page, group string) (url.Values, bool) {
 		return nil, false
 	}
 
-	for k := range c.Request.URL.Query() {
-		if k != "group" {
+	for queryKey := range c.Request.URL.Query() {
+		if queryKey != "group" {
 			return nil, false
 		}
 	}
 
 	saved, err := url.ParseQuery(
-		database.GetUserSetting(accName(accessOf(c)), "view_"+page+"_"+group),
+		database.GetUserSetting(new(accName(accessOf(c))), new(logger.JoinStrings("view_", page, "_", group))),
 	)
 	if err != nil || len(saved) == 0 {
 		return nil, false

@@ -20,7 +20,7 @@ func TestValidShare(t *testing.T) {
 		},
 	})
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		group, kind, value, want string
 		ok                       bool
 	}{
@@ -37,18 +37,22 @@ func TestValidShare(t *testing.T) {
 		{"movie_EN", "list", "Other", "", false},
 		{"movie_EN", "folder", "/x", "", false},
 		{"movie_XX", "genre", "Drama", "", false},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		got, problem := validShare(tc.group, tc.kind, tc.value)
 		if (problem == "") != tc.ok || (tc.ok && got != tc.want) {
 			t.Errorf("%s/%s/%q: %q, %q", tc.group, tc.kind, tc.value, got, problem)
 		}
 	}
 
-	for _, tc := range []struct {
+	items := []struct {
 		v        string
 		from, to int
 		ok       bool
-	}{{"2005", 2005, 2005, true}, {"1990-1999", 1990, 1999, true}, {"2010-", 2010, 0, true}, {"-1980", 0, 1980, true}, {"x", 0, 0, false}, {"-", 0, 0, false}} {
+	}{{"2005", 2005, 2005, true}, {"1990-1999", 1990, 1999, true}, {"2010-", 2010, 0, true}, {"-1980", 0, 1980, true}, {"x", 0, 0, false}, {"-", 0, 0, false}}
+	for itemIndex := range items {
+		tc := items[itemIndex]
 		if from, to, ok := shareYears(
 			tc.v,
 		); ok != tc.ok ||

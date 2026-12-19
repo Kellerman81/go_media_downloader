@@ -96,35 +96,35 @@ type ResultSeries struct {
 	DbserieID uint   `comment:"Database series reference" displayname:"Series Reference"   db:"dbserie_id"`
 }
 type Dbserie struct {
-	Seriename       string    `comment:"Primary series title"          displayname:"Series Title"`
-	Season          string    `comment:"Current season info"           displayname:"Current Season"`
-	Status          string    `comment:"Series airing status"          displayname:"Airing Status"`
-	Firstaired      string    `comment:"Original air date"             displayname:"First Air Date"`
-	Network         string    `comment:"Broadcasting network name"     displayname:"TV Network"`
-	Runtime         string    `comment:"Episode duration minutes"      displayname:"Episode Runtime"`
-	Language        string    `comment:"Primary series language"       displayname:"Primary Language"`
-	Genre           string    `comment:"Series genre classification"   displayname:"Genre Category"`
-	Overview        string    `comment:"Series plot summary"           displayname:"Plot Summary"`
+	Seriename       string    `comment:"Primary series title"                    displayname:"Series Title"`
+	Season          string    `comment:"Current season info"                     displayname:"Current Season"`
+	Status          string    `comment:"Series airing status"                    displayname:"Airing Status"`
+	Firstaired      string    `comment:"Original air date"                       displayname:"First Air Date"`
+	Network         string    `comment:"Broadcasting network name"               displayname:"TV Network"`
+	Runtime         string    `comment:"Episode duration minutes"                displayname:"Episode Runtime"`
+	Language        string    `comment:"Primary series language"                 displayname:"Primary Language"`
+	Genre           string    `comment:"Series genre classification"             displayname:"Genre Category"`
+	Overview        string    `comment:"Series plot summary"                     displayname:"Plot Summary"`
 	Rating          string    `comment:"User rating from Trakt or TVmaze (0-10)" displayname:"User Rating"`
-	Siterating      string    `comment:"Site rating from TheTVDB (0-10)" displayname:"Site Rating"`
-	SiteratingCount string    `comment:"Number of TheTVDB votes"   displayname:"Site Rating Votes"   db:"siterating_count"`
-	Slug            string    `comment:"URL friendly identifier"       displayname:"URL Slug"`
-	ImdbID          string    `comment:"IMDB database identifier"      displayname:"IMDB Identifier"     db:"imdb_id"`
-	FreebaseMID     string    `comment:"Freebase machine identifier"   displayname:"Freebase Machine ID" db:"freebase_m_id"`
-	FreebaseID      string    `comment:"Freebase database identifier"  displayname:"Freebase Identifier" db:"freebase_id"`
-	Facebook        string    `comment:"Facebook page URL"             displayname:"Facebook Page"`
-	Instagram       string    `comment:"Instagram profile URL"         displayname:"Instagram Profile"`
-	Twitter         string    `comment:"Twitter profile URL"           displayname:"Twitter Profile"`
-	Banner          string    `comment:"Series banner image"           displayname:"Banner Image"`
-	Poster          string    `comment:"Series poster image"           displayname:"Poster Image"`
-	Fanart          string    `comment:"Series fanart image"           displayname:"Fanart Image"`
-	Identifiedby    string    `comment:"Episode identification method" displayname:"ID Method"`
-	CreatedAt       time.Time `comment:"Record creation timestamp"     displayname:"Date Created"        db:"created_at"`
-	UpdatedAt       time.Time `comment:"Last modification timestamp"   displayname:"Last Updated"        db:"updated_at"`
-	TraktID         int       `comment:"Trakt database identifier"     displayname:"Trakt Identifier"    db:"trakt_id"`
-	ThetvdbID       int       `comment:"TheTVDB database identifier"   displayname:"TVDB Identifier"     db:"thetvdb_id"`
-	TvrageID        int       `comment:"TVRage database identifier"    displayname:"TVRage Identifier"   db:"tvrage_id"`
-	ID              uint      `comment:"Unique series identifier"      displayname:"Series ID"`
+	Siterating      string    `comment:"Site rating from TheTVDB (0-10)"         displayname:"Site Rating"`
+	SiteratingCount string    `comment:"Number of TheTVDB votes"                 displayname:"Site Rating Votes"   db:"siterating_count"`
+	Slug            string    `comment:"URL friendly identifier"                 displayname:"URL Slug"`
+	ImdbID          string    `comment:"IMDB database identifier"                displayname:"IMDB Identifier"     db:"imdb_id"`
+	FreebaseMID     string    `comment:"Freebase machine identifier"             displayname:"Freebase Machine ID" db:"freebase_m_id"`
+	FreebaseID      string    `comment:"Freebase database identifier"            displayname:"Freebase Identifier" db:"freebase_id"`
+	Facebook        string    `comment:"Facebook page URL"                       displayname:"Facebook Page"`
+	Instagram       string    `comment:"Instagram profile URL"                   displayname:"Instagram Profile"`
+	Twitter         string    `comment:"Twitter profile URL"                     displayname:"Twitter Profile"`
+	Banner          string    `comment:"Series banner image"                     displayname:"Banner Image"`
+	Poster          string    `comment:"Series poster image"                     displayname:"Poster Image"`
+	Fanart          string    `comment:"Series fanart image"                     displayname:"Fanart Image"`
+	Identifiedby    string    `comment:"Episode identification method"           displayname:"ID Method"`
+	CreatedAt       time.Time `comment:"Record creation timestamp"               displayname:"Date Created"        db:"created_at"`
+	UpdatedAt       time.Time `comment:"Last modification timestamp"             displayname:"Last Updated"        db:"updated_at"`
+	TraktID         int       `comment:"Trakt database identifier"               displayname:"Trakt Identifier"    db:"trakt_id"`
+	ThetvdbID       int       `comment:"TheTVDB database identifier"             displayname:"TVDB Identifier"     db:"thetvdb_id"`
+	TvrageID        int       `comment:"TVRage database identifier"              displayname:"TVRage Identifier"   db:"tvrage_id"`
+	ID              uint      `comment:"Unique series identifier"                displayname:"Series ID"`
 }
 
 type DbserieAlternate struct {

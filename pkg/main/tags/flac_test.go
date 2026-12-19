@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/mewkiz/flac/meta"
 )
 
@@ -147,7 +148,8 @@ func TestFLACCoverKeepsOtherPictures(t *testing.T) {
 
 	var gotFront, gotBack int
 
-	for _, p := range pics {
+	for picIndex := range pics {
+		p := pics[picIndex]
 		switch {
 		case p.typ == 3 && bytes.Equal(p.data, newFront):
 			gotFront++
@@ -242,18 +244,22 @@ func TestFLACReadTagsRAM(t *testing.T) {
 
 func TestFLACBuildTagArgsPreservesUnset(t *testing.T) {
 	args := (&FLACHandler{}).buildTagArgs(&AudioTags{Title: "T", TrackNumber: 2, TotalTracks: 10})
-	joined := strings.Join(args, " ")
+	joined := logger.JoinStringsSep(args, " ")
 
-	for _, want := range []string{
+	wants := []string{
 		"--remove-tag=TITLE", "--remove-tag=TRACKNUMBER", "--remove-tag=TRACK",
 		"--remove-tag=TRACKTOTAL", "--set-tag=TITLE=T", "--set-tag=TRACKNUMBER=02",
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in %v", want, args)
 		}
 	}
 
-	for _, unwanted := range []string{"--remove-all-tags", "ARTIST", "REPLAYGAIN", "COMMENT"} {
+	unwanteds := []string{"--remove-all-tags", "ARTIST", "REPLAYGAIN", "COMMENT"}
+	for unwantedIndex := range unwanteds {
+		unwanted := unwanteds[unwantedIndex]
 		if strings.Contains(joined, unwanted) {
 			t.Errorf("unexpected %q in %v", unwanted, args)
 		}
@@ -262,11 +268,11 @@ func TestFLACBuildTagArgsPreservesUnset(t *testing.T) {
 	// Removes must precede sets (metaflac applies shorthand ops in order).
 	lastRemove, firstSet := -1, len(args)
 
-	for i, a := range args {
-		if strings.HasPrefix(a, "--remove-tag=") {
-			lastRemove = i
+	for argumentIndex := range args {
+		if strings.HasPrefix(args[argumentIndex], "--remove-tag=") {
+			lastRemove = argumentIndex
 		} else if firstSet == len(args) {
-			firstSet = i
+			firstSet = argumentIndex
 		}
 	}
 

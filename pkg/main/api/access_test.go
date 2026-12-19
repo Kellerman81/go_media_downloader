@@ -10,6 +10,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -43,7 +44,7 @@ func accessTestDataWith(t *testing.T, media config.MediaConfig) {
 
 	useMediaConfig(t, media)
 
-	for _, s := range []string{
+	items := []string{
 		"insert into dbmovies (id, title) values (1, 'English'), (2, 'Deutsch')",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 2, 'DE List')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (11, 1, 1, '/en.mkv'), (12, 2, 2, '/de.mkv')",
@@ -51,7 +52,9 @@ func accessTestDataWith(t *testing.T, media config.MediaConfig) {
 		"insert into series (id, dbserie_id, listname) values (1, 1, 'X List')",
 		"insert into dbserie_episodes (id, dbserie_id, identifier, title, season, episode) values (1, 1, 'S01E01', 'Pilot', '1', '1')",
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id, missing) values (5, 1, 1, 1, 1)",
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +104,7 @@ func TestUserAccessData(t *testing.T) {
 		t.Errorf("library page: groups or hidden actions wrong")
 	}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		handler gin.HandlerFunc
 		query   string
 		params  gin.Params
@@ -112,7 +115,9 @@ func TestUserAccessData(t *testing.T) {
 		{HandleLibraryPlaylist, "type=movie&id=1", nil, http.StatusNotFound},
 		{HandleLibraryCover, "", gin.Params{{Key: "type", Value: "movie"}, {Key: "id", Value: "1"}}, http.StatusNotFound},
 		{HandlePlayerInfo, "", gin.Params{{Key: "kind", Value: "movie"}, {Key: "id", Value: "11"}}, http.StatusNotFound},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		asUser(c, database.RoleUser, "movie_DE")
@@ -160,7 +165,7 @@ func TestUserAccessPaths(t *testing.T) {
 		Features: []string{database.FeatureRequest},
 	}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		acc          *userAccess
 		method, path string
 		want         bool
@@ -199,7 +204,9 @@ func TestUserAccessPaths(t *testing.T) {
 		{requester, http.MethodGet, "/admin/inbox", false},
 		{requester, http.MethodPost, "/admin/proxy", false},
 		{adminAccess, http.MethodGet, "/admin/config/general", true},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := tc.acc.allowsPath(tc.method, tc.path); got != tc.want {
 			t.Errorf("%s %s %s: %v, want %v", tc.acc.Role, tc.method, tc.path, got, tc.want)
 		}
@@ -405,7 +412,7 @@ func TestRequestDefaultList(t *testing.T) {
 	if got := getMediaListsByType(
 		requester,
 		"movie",
-	); strings.Join(
+	); logger.JoinStringsSep(
 		got,
 		",",
 	) != "DE Wishes,EN List" {
@@ -466,25 +473,44 @@ func TestGroupSwitches(t *testing.T) {
 		return w
 	}
 
-	if w := post(HandleLibraryDelete, url.Values{"type": {"movie"}, "id": {"2"}, "files": {"1"}}); w.Code != http.StatusForbidden {
+	if w := post(
+		HandleLibraryDelete,
+		url.Values{"type": {"movie"}, "id": {"2"}, "files": {"1"}},
+	); w.Code != http.StatusForbidden {
 		t.Errorf("delete with files in DE: %d %s", w.Code, w.Body)
 	}
 
-	if w := post(HandleLibraryDeletePart, url.Values{"type": {"movie"}, "part": {"file"}, "id": {"12"}, "files": {"1"}}); w.Code != http.StatusForbidden {
+	if w := post(
+		HandleLibraryDeletePart,
+		url.Values{"type": {"movie"}, "part": {"file"}, "id": {"12"}, "files": {"1"}},
+	); w.Code != http.StatusForbidden {
 		t.Errorf("delete a file in DE: %d %s", w.Code, w.Body)
 	}
 
-	if w := post(HandleShareCreate, url.Values{"type": {"movie"}, "id": {"2"}, "expires": {"1h"}}); w.Code != http.StatusForbidden {
+	if w := post(
+		HandleShareCreate,
+		url.Values{"type": {"movie"}, "id": {"2"}, "expires": {"1h"}},
+	); w.Code != http.StatusForbidden {
 		t.Errorf("share in DE: %d %s", w.Code, w.Body)
 	}
 
-	if _, out := libGet(t, HandleLibraryEntryMenu, "type=movie&id=2"); strings.Contains(out, `"download"`) ||
-		!strings.Contains(out, `"files":0`) || !strings.Contains(out, `"canShare":false`) {
+	if _, out := libGet(
+		t,
+		HandleLibraryEntryMenu,
+		"type=movie&id=2",
+	); strings.Contains(out, `"download"`) ||
+		!strings.Contains(out, `"files":0`) ||
+		!strings.Contains(out, `"canShare":false`) {
 		t.Errorf("menu in DE: %s", out)
 	}
 
-	if _, out := libGet(t, HandleLibraryEntryMenu, "type=movie&id=1"); !strings.Contains(out, `"download"`) ||
-		!strings.Contains(out, `"files":1`) || !strings.Contains(out, `"canShare":true`) {
+	if _, out := libGet(
+		t,
+		HandleLibraryEntryMenu,
+		"type=movie&id=1",
+	); !strings.Contains(out, `"download"`) ||
+		!strings.Contains(out, `"files":1`) ||
+		!strings.Contains(out, `"canShare":true`) {
 		t.Errorf("menu in EN: %s", out)
 	}
 }

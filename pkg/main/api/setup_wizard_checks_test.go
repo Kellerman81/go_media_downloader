@@ -69,14 +69,16 @@ func TestWizardDirVerdict(t *testing.T) {
 	dir := t.TempDir()
 	sub := filepath.Join(dir, "Movies")
 
-	for _, tc := range []struct{ client, imp, level string }{
+	tcs := []struct{ client, imp, level string }{
 		{dir, "", "success"},
 		{"/no/such/folder", "", "warning"},
 		{dir, dir + "/", "success"},             // the same
 		{sub, dir, "success"},                   // a category folder below the import folder
 		{dir, sub, "danger"},                    // visible, but elsewhere
 		{"/client/view/Movies", sub, "warning"}, // another container's name for it
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if _, level := wizardDirVerdict(tc.client, tc.imp); level != tc.level {
 			t.Errorf("%s vs %q: %s, want %s", tc.client, tc.imp, level, tc.level)
 		}

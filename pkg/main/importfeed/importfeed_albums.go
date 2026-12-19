@@ -189,10 +189,10 @@ func releaseMatchesMBFormats(r *apiexternal_v2.ReleaseSearchResult, formats []st
 		return false
 	}
 
-	for i := range r.MediaFormats {
+	for mediaFormatIndex := range r.MediaFormats {
 		matched := false
-		for j := range formats {
-			if strings.EqualFold(r.MediaFormats[i], formats[j]) {
+		for formatIndex := range formats {
+			if strings.EqualFold(r.MediaFormats[mediaFormatIndex], formats[formatIndex]) {
 				matched = true
 				break
 			}
@@ -217,13 +217,13 @@ func releaseImportFilters(
 ) (allowedTypes, mediaFormats []string) {
 	mediaFormats = album.MBMediaFormats
 
-	for i := range cfgp.Data {
-		if allowedTypes == nil && len(cfgp.Data[i].AllowedReleaseTypes) > 0 {
-			allowedTypes = cfgp.Data[i].AllowedReleaseTypes
+	for dataIndex := range cfgp.Data {
+		if allowedTypes == nil && len(cfgp.Data[dataIndex].AllowedReleaseTypes) > 0 {
+			allowedTypes = cfgp.Data[dataIndex].AllowedReleaseTypes
 		}
 
-		if mediaFormats == nil && len(cfgp.Data[i].MBMediaFormats) > 0 {
-			mediaFormats = cfgp.Data[i].MBMediaFormats
+		if mediaFormats == nil && len(cfgp.Data[dataIndex].MBMediaFormats) > 0 {
+			mediaFormats = cfgp.Data[dataIndex].MBMediaFormats
 		}
 	}
 
@@ -275,34 +275,34 @@ func importAlbumsByArtist(
 				return err
 			}
 
-			for i := range releases {
+			for releaseIndex := range releases {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
 
-				if len(allowedTypes) > 0 && releases[i].Type != "" &&
-					!logger.SlicesContainsI(allowedTypes, releases[i].Type) {
+				if len(allowedTypes) > 0 && releases[releaseIndex].Type != "" &&
+					!logger.SlicesContainsI(allowedTypes, releases[releaseIndex].Type) {
 					continue
 				}
 
-				if !releaseMatchesMBFormats(&releases[i], mediaFormats) {
+				if !releaseMatchesMBFormats(&releases[releaseIndex], mediaFormats) {
 					continue
 				}
 
-				if groupHandled(seenGroups, releases[i].ReleaseGroupID) {
+				if groupHandled(seenGroups, releases[releaseIndex].ReleaseGroupID) {
 					continue
 				}
 
 				if err := addAlbumToDatabase(
 					ctx,
-					&releases[i],
+					&releases[releaseIndex],
 					cfgp,
 					listid,
 					&artistName,
 				); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
-						Str("album", releases[i].Title).
+						Str("album", releases[releaseIndex].Title).
 						Msg("Failed to add album")
 				}
 			}
@@ -398,14 +398,14 @@ func importAlbumsBySeries(
 		query := luceneFieldPhrase("release", seriesName)
 		if len(mediaFormats) > 0 {
 			fmtParts := make([]string, 0, len(mediaFormats))
-			for i := range mediaFormats {
-				fmtParts = append(fmtParts, luceneFieldPhrase("format", mediaFormats[i]))
+			for mediaFormatIndex := range mediaFormats {
+				fmtParts = append(fmtParts, luceneFieldPhrase("format", mediaFormats[mediaFormatIndex]))
 			}
 
 			query = logger.JoinStrings(
 				query,
 				" AND (",
-				logger.JoinStringsSep(fmtParts, " OR "),
+				logger.JoinStringsSepSkipEmpty(fmtParts, " OR "),
 				")",
 			)
 		}
@@ -431,29 +431,29 @@ func importAlbumsBySeries(
 				return err
 			}
 
-			for i := range releases {
+			for releaseIndex := range releases {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
 
-				if len(allowedTypes) > 0 && releases[i].Type != "" &&
-					!logger.SlicesContainsI(allowedTypes, releases[i].Type) {
+				if len(allowedTypes) > 0 && releases[releaseIndex].Type != "" &&
+					!logger.SlicesContainsI(allowedTypes, releases[releaseIndex].Type) {
 					continue
 				}
 
 				// Client-side filter as a safety net (server-side Lucene filter is best-effort)
-				if !releaseMatchesMBFormats(&releases[i], mediaFormats) {
+				if !releaseMatchesMBFormats(&releases[releaseIndex], mediaFormats) {
 					continue
 				}
 
-				if groupHandled(seenGroups, releases[i].ReleaseGroupID) {
+				if groupHandled(seenGroups, releases[releaseIndex].ReleaseGroupID) {
 					continue
 				}
 
-				if err := addAlbumToDatabase(ctx, &releases[i], cfgp, listid, &str); err != nil {
+				if err := addAlbumToDatabase(ctx, &releases[releaseIndex], cfgp, listid, &str); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
-						Str("album", releases[i].Title).
+						Str("album", releases[releaseIndex].Title).
 						Msg("Failed to add album")
 				}
 			}
@@ -493,8 +493,8 @@ func importSingleAlbum(
 					return true
 				}
 
-				for j := range releases[i].Artists {
-					if namesMatch(releases[i].Artists[j].Name, album.ArtistName) {
+				for artistIndex := range releases[i].Artists {
+					if namesMatch(releases[i].Artists[artistIndex].Name, album.ArtistName) {
 						return true
 					}
 				}
@@ -519,7 +519,7 @@ func importSingleAlbum(
 // release group, preferring an official release. Empty if none is found.
 func resolveReleaseIDFromGroup(ctx context.Context, releaseGroupID string) string {
 	releases, err := retryOnRateLimit(ctx, func() ([]apiexternal_v2.ReleaseSearchResult, error) {
-		r, _, e := getMusicBrainzProvider().SearchReleases(ctx, "rgid:"+releaseGroupID, 25, 0)
+		r, _, e := getMusicBrainzProvider().SearchReleases(ctx, logger.JoinStrings("rgid:", releaseGroupID), 25, 0)
 		return r, e
 	})
 	if err != nil {
@@ -541,18 +541,18 @@ func pickReleaseIDForGroup(
 	releaseGroupID string,
 ) string {
 	fallback := ""
-	for i := range releases {
-		if releases[i].MusicBrainzID == "" ||
-			(releases[i].ReleaseGroupID != "" && releases[i].ReleaseGroupID != releaseGroupID) {
+	for releaseIndex := range releases {
+		if releases[releaseIndex].MusicBrainzID == "" ||
+			(releases[releaseIndex].ReleaseGroupID != "" && releases[releaseIndex].ReleaseGroupID != releaseGroupID) {
 			continue
 		}
 
-		if strings.EqualFold(releases[i].Status, "official") {
-			return releases[i].MusicBrainzID
+		if strings.EqualFold(releases[releaseIndex].Status, "official") {
+			return releases[releaseIndex].MusicBrainzID
 		}
 
 		if fallback == "" {
-			fallback = releases[i].MusicBrainzID
+			fallback = releases[releaseIndex].MusicBrainzID
 		}
 	}
 
@@ -671,8 +671,8 @@ func addAlbumToDatabase(
 			)
 			if err == nil && releaseDetails != nil {
 				// Calculate total runtime from tracks
-				for i := range releaseDetails.Tracks {
-					totalRuntimeMs += releaseDetails.Tracks[i].Duration.Milliseconds()
+				for trackIndex := range releaseDetails.Tracks {
+					totalRuntimeMs += releaseDetails.Tracks[trackIndex].Duration.Milliseconds()
 				}
 			}
 		}
@@ -686,7 +686,7 @@ func addAlbumToDatabase(
 	// Convert genres slice to comma-separated string
 	genres := ""
 	if len(release.Genres) > 0 {
-		genres = logger.JoinStringsSep(release.Genres, ", ")
+		genres = logger.JoinStringsSepSkipEmpty(release.Genres, ", ")
 	}
 
 	if existingID > 0 {
@@ -811,7 +811,7 @@ func addAlbumToDatabase(
 		// Gather all existence checks and artist lookups up front - ExecNTxNid
 		// below holds the write lock for the whole transaction, and any read
 		// helper called from inside it would deadlock on that same lock.
-		for i := range releaseDetails.Tracks {
+		for trackIndex2 := range releaseDetails.Tracks {
 			var existingTrack uint
 
 			// Check if track already exists
@@ -820,28 +820,28 @@ func addAlbumToDatabase(
 				"SELECT id FROM dbtracks WHERE dbalbum_id = ? AND disc_number = ? AND track_number = ?",
 				&existingTrack,
 				&dbalbumID,
-				&releaseDetails.Tracks[i].DiscNumber,
-				&releaseDetails.Tracks[i].Position,
+				&releaseDetails.Tracks[trackIndex2].DiscNumber,
+				&releaseDetails.Tracks[trackIndex2].Position,
 			)
 
-			plan := trackPlan{trackIdx: i, existingTrackID: existingTrack}
+			plan := trackPlan{trackIdx: trackIndex2, existingTrackID: existingTrack}
 
 			// Add track artists if available
-			if len(releaseDetails.Tracks[i].Artists) > 0 {
-				for idx := range releaseDetails.Tracks[i].Artists {
-					if releaseDetails.Tracks[i].Artists[idx].Name == "" {
+			if len(releaseDetails.Tracks[trackIndex2].Artists) > 0 {
+				for artistIndex := range releaseDetails.Tracks[trackIndex2].Artists {
+					if releaseDetails.Tracks[trackIndex2].Artists[artistIndex].Name == "" {
 						continue
 					}
 
 					artistID := addOrGetArtist(
-						&releaseDetails.Tracks[i].Artists[idx].Name,
-						&releaseDetails.Tracks[i].Artists[idx].ID,
+						&releaseDetails.Tracks[trackIndex2].Artists[artistIndex].Name,
+						&releaseDetails.Tracks[trackIndex2].Artists[artistIndex].ID,
 					)
 					if artistID == 0 {
 						continue
 					}
 
-					ap := trackArtistPlan{idx: idx, artistID: artistID}
+					ap := trackArtistPlan{idx: artistIndex, artistID: artistID}
 
 					if existingTrack > 0 {
 						database.Scanrowsdyn(
@@ -894,7 +894,9 @@ func addAlbumToDatabase(
 						continue
 					}
 
-					for _, ap := range plan.artists {
+					aps := plan.artists
+					for apIndex := range aps {
+						ap := aps[apIndex]
 						if ap.existingRelation != 0 {
 							continue
 						}
@@ -915,12 +917,12 @@ func addAlbumToDatabase(
 	// Add artists to the database and create relationships
 	var artistID uint
 
-	for idx := range release.Artists {
-		if release.Artists[idx].Name == "" {
+	for artistIndex2 := range release.Artists {
+		if release.Artists[artistIndex2].Name == "" {
 			continue
 		}
 
-		artistID = addOrGetArtist(&release.Artists[idx].Name, &release.Artists[idx].ID)
+		artistID = addOrGetArtist(&release.Artists[artistIndex2].Name, &release.Artists[artistIndex2].ID)
 		if artistID <= 0 {
 			continue
 		}
@@ -936,7 +938,7 @@ func addAlbumToDatabase(
 			_, _ = database.ExecNid(
 				`INSERT INTO dbalbum_artists (dbalbum_id, dbartist_id, position)
 					 VALUES (?, ?, ?)`,
-				&dbalbumID, &artistID, &idx,
+				&dbalbumID, &artistID, &artistIndex2,
 			)
 		}
 	}
@@ -999,8 +1001,8 @@ func addAlbumToDatabase(
 			artistSlugSearch              string
 		)
 
-		for i := range release.Artists {
-			relArtistRef := release.Artists[i]
+		for artistIndex3 := range release.Artists {
+			relArtistRef := release.Artists[artistIndex3]
 			if relArtistRef.Name == "" {
 				continue
 			}
@@ -1026,7 +1028,7 @@ func addAlbumToDatabase(
 				"dbartist_id",
 				&dbartistID,
 				cfgp,
-				listName2,
+				&listName2,
 			)
 
 			// Determine if this is the primary artist we want to track
@@ -1083,7 +1085,7 @@ func addAlbumToDatabase(
 				"dbartist_id",
 				&dbartistID,
 				cfgp,
-				listName2,
+				&listName2,
 			)
 
 			if trackedArtistID == 0 {
@@ -1117,7 +1119,7 @@ func addAlbumToDatabase(
 	if trackedArtistID > 0 {
 		// Link an existing album entry to the artist if not already linked
 		_, _ = database.ExecNid(
-			`UPDATE albums SET artist_id = ? WHERE dbalbum_id = ? AND listname = ? COLLATE NOCASE AND artist_id = 0`,
+			`UPDATE albums SET artist_id = ? WHERE dbalbum_id = ? AND listname = ? COLLATE NOCASE AND coalesce(artist_id, 0) = 0`,
 			&trackedArtistID,
 			&dbalbumID,
 			&listName2,
@@ -1147,7 +1149,7 @@ func addOrGetArtist(artistName, mbid *string) uint {
 		// Back-fill MBID if we now have one and the row has none.
 		if mbid != nil && *mbid != "" {
 			_, _ = database.ExecNid(
-				`UPDATE dbartists SET musicbrainz_id = ? WHERE id = ? AND (musicbrainz_id IS NULL OR musicbrainz_id = "")`,
+				`UPDATE dbartists SET musicbrainz_id = ? WHERE id = ? AND (musicbrainz_id IS NULL OR musicbrainz_id = '')`,
 				mbid,
 				&artistID,
 			)
@@ -1247,7 +1249,7 @@ func DiscoverAndAddArtistAlbums(
 
 	// Add each release to the database
 	albumsAdded := 0
-	for i := range releases {
+	for releaseIndex := range releases {
 		if err := ctx.Err(); err != nil {
 			break
 		}
@@ -1255,18 +1257,18 @@ func DiscoverAndAddArtistAlbums(
 		// Skip if we already have this album
 		var existingID uint
 
-		if releases[i].MusicBrainzID != "" {
+		if releases[releaseIndex].MusicBrainzID != "" {
 			database.Scanrowsdyn(
 				false,
 				"SELECT id FROM dbalbums WHERE musicbrainz_release_id = ?",
 				&existingID,
-				&releases[i].MusicBrainzID,
+				&releases[releaseIndex].MusicBrainzID,
 			)
 		}
 
 		if existingID > 0 {
 			logger.Logtype("debug", 2).
-				Str("album", releases[i].Title).
+				Str("album", releases[releaseIndex].Title).
 				Str("artist", *artistName).
 				Msg("Album already in database, skipping")
 
@@ -1274,11 +1276,11 @@ func DiscoverAndAddArtistAlbums(
 		}
 
 		// Filter by allowed release types
-		if len(allowedReleaseTypes) > 0 && releases[i].Type != "" {
-			if !logger.SlicesContainsI(allowedReleaseTypes, releases[i].Type) {
+		if len(allowedReleaseTypes) > 0 && releases[releaseIndex].Type != "" {
+			if !logger.SlicesContainsI(allowedReleaseTypes, releases[releaseIndex].Type) {
 				logger.Logtype("debug", 2).
-					Str("album", releases[i].Title).
-					Str("type", releases[i].Type).
+					Str("album", releases[releaseIndex].Title).
+					Str("type", releases[releaseIndex].Type).
 					Msg("Release type not allowed, skipping")
 
 				continue
@@ -1286,28 +1288,28 @@ func DiscoverAndAddArtistAlbums(
 		}
 
 		// Filter by media format (e.g. only CD releases)
-		if !releaseMatchesMBFormats(&releases[i], mediaFormats) {
+		if !releaseMatchesMBFormats(&releases[releaseIndex], mediaFormats) {
 			logger.Logtype("debug", 2).
-				Str("album", releases[i].Title).
-				Strs("disc_formats", releases[i].MediaFormats).
+				Str("album", releases[releaseIndex].Title).
+				Strs("disc_formats", releases[releaseIndex].MediaFormats).
 				Msg("Release format not allowed, skipping")
 
 			continue
 		}
 
 		// Add the album
-		err := addAlbumToDatabase(ctx, &releases[i], cfgp, listid, artistName)
+		err := addAlbumToDatabase(ctx, &releases[releaseIndex], cfgp, listid, artistName)
 		if err == nil {
 			albumsAdded++
 
 			logger.Logtype("info", 1).
-				Str("album", releases[i].Title).
+				Str("album", releases[releaseIndex].Title).
 				Str("artist", *artistName).
-				Int("year", releases[i].ReleaseYear).
+				Int("year", releases[releaseIndex].ReleaseYear).
 				Msg("Added album from artist discovery")
 		} else {
 			logger.Logtype("debug", 2).
-				Str("album", releases[i].Title).
+				Str("album", releases[releaseIndex].Title).
 				Str("artist", *artistName).
 				Err(err).
 				Msg("Failed to add album from artist discovery")
@@ -1379,15 +1381,15 @@ func getSeriesIDFromReleaseGroup(
 	}
 
 	// Look for "part of" series relationship
-	for i := range response.Relations {
-		if response.Relations[i].TargetType == "series" && response.Relations[i].Type == "part of" {
+	for relationIndex := range response.Relations {
+		if response.Relations[relationIndex].TargetType == "series" && response.Relations[relationIndex].Type == "part of" {
 			logger.Logtype("debug", 2).
 				Str("release_group_id", releaseGroupID).
-				Str("series_id", response.Relations[i].Series.ID).
-				Str("series_name", response.Relations[i].Series.Name).
+				Str("series_id", response.Relations[relationIndex].Series.ID).
+				Str("series_name", response.Relations[relationIndex].Series.Name).
 				Msg("Found series relationship")
 
-			return response.Relations[i].Series.ID, response.Relations[i].Series.Name, nil
+			return response.Relations[relationIndex].Series.ID, response.Relations[relationIndex].Series.Name, nil
 		}
 	}
 
@@ -1409,10 +1411,10 @@ func getReleaseGroupsInSeries(ctx context.Context, seriesID string) ([]string, e
 	// Extract all release group IDs
 	var releaseGroupIDs []string
 
-	for i := range response.Relations {
-		if response.Relations[i].TargetType == "release_group" &&
-			response.Relations[i].Type == "part of" {
-			releaseGroupIDs = append(releaseGroupIDs, response.Relations[i].ReleaseGroup.ID)
+	for relationIndex := range response.Relations {
+		if response.Relations[relationIndex].TargetType == "release_group" &&
+			response.Relations[relationIndex].Type == "part of" {
+			releaseGroupIDs = append(releaseGroupIDs, response.Relations[relationIndex].ReleaseGroup.ID)
 		}
 	}
 
@@ -1467,8 +1469,8 @@ func seriesReleaseGroupsByName(ctx context.Context, name string) []string {
 		bestGroups []string
 	)
 
-	for i := range response.Series {
-		sr := &response.Series[i]
+	for seriesIndex := range response.Series {
+		sr := &response.Series[seriesIndex]
 		if !strings.EqualFold(sr.Name, name) ||
 			!strings.EqualFold(sr.Type, "Release group series") {
 			continue
@@ -1513,13 +1515,13 @@ func addSeriesReleaseGroups(
 	albumsAdded := 0
 
 	// For each release group in the series, get one release and add it
-	for j := range releaseGroupIDs {
+	for releaseGroupIDIndex := range releaseGroupIDs {
 		if err := ctx.Err(); err != nil {
 			break
 		}
 
 		// Skip the original release group we already have
-		if releaseGroupIDs[j] == skipGroupID {
+		if releaseGroupIDs[releaseGroupIDIndex] == skipGroupID {
 			continue
 		}
 
@@ -1531,22 +1533,22 @@ func addSeriesReleaseGroups(
 			false,
 			"SELECT id FROM dbalbums WHERE musicbrainz_release_group_id = ?",
 			&existingID,
-			&releaseGroupIDs[j],
+			&releaseGroupIDs[releaseGroupIDIndex],
 		)
 
 		if existingID > 0 {
 			logger.Logtype("debug", 2).
-				Str("release_group_id", releaseGroupIDs[j]).
+				Str("release_group_id", releaseGroupIDs[releaseGroupIDIndex]).
 				Msg("Album already in database, skipping")
 
 			continue
 		}
 
 		// Get the release group details
-		releaseGroupDetails, err := mbProvider.GetReleaseGroupByID(ctx, releaseGroupIDs[j])
+		releaseGroupDetails, err := mbProvider.GetReleaseGroupByID(ctx, releaseGroupIDs[releaseGroupIDIndex])
 		if err != nil {
 			logger.Logtype("debug", 2).
-				Str("release_group_id", releaseGroupIDs[j]).
+				Str("release_group_id", releaseGroupIDs[releaseGroupIDIndex]).
 				Err(err).
 				Msg("Failed to get release group details")
 
@@ -1572,24 +1574,24 @@ func addSeriesReleaseGroups(
 			// Search for individual releases in this group and pick the first one matching the format filter.
 			rgReleases, _, rgErr := mbProvider.SearchReleases(
 				ctx,
-				fmt.Sprintf("rgid:%s", releaseGroupIDs[j]),
+				fmt.Sprintf("rgid:%s", releaseGroupIDs[releaseGroupIDIndex]),
 				50,
 				0,
 			)
 			if rgErr != nil || len(rgReleases) == 0 {
 				logger.Logtype("debug", 2).
-					Str("release_group_id", releaseGroupIDs[j]).
+					Str("release_group_id", releaseGroupIDs[releaseGroupIDIndex]).
 					Msg("No individual releases found for format check, skipping")
 
 				continue
 			}
 
-			for i := range rgReleases {
-				if !releaseMatchesMBFormats(&rgReleases[i], mediaFormats) {
+			for rgReleaseIndex := range rgReleases {
+				if !releaseMatchesMBFormats(&rgReleases[rgReleaseIndex], mediaFormats) {
 					continue
 				}
 
-				r := rgReleases[i]
+				r := rgReleases[rgReleaseIndex]
 
 				releaseToAdd = &r
 
@@ -1610,7 +1612,7 @@ func addSeriesReleaseGroups(
 				ID:             releaseGroupDetails.ID,
 				Title:          releaseGroupDetails.Title,
 				MusicBrainzID:  releaseGroupDetails.MusicBrainzID,
-				ReleaseGroupID: releaseGroupIDs[j],
+				ReleaseGroupID: releaseGroupIDs[releaseGroupIDIndex],
 				Artists:        releaseGroupDetails.Artists,
 				ReleaseYear:    releaseGroupDetails.ReleaseYear,
 				ProviderType:   apiexternal_v2.ProviderMusicBrainz,

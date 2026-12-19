@@ -32,7 +32,8 @@ func TestPhotoUploadPickerIncludesSupportedExtensions(t *testing.T) {
 	if want := len(photos.Extensions) + len(photos.VideoExtensions); len(exts) != want {
 		t.Fatalf("got %d extensions, want %d", len(exts), want)
 	}
-	for _, ext := range exts {
+	for extIndex := range exts {
+		ext := exts[extIndex]
 		if _, ok := photos.Extensions[ext]; !ok && !photos.VideoExtensions[ext] {
 			t.Errorf("picker accepts unsupported extension %q", ext)
 		}
@@ -47,7 +48,10 @@ func TestPhotoUpload(t *testing.T) {
 
 	pics, up := t.TempDir(), t.TempDir()
 	useTestConfig(t, config.MainConfig{
-		Paths: []config.PathsConfig{{Name: "pics", Path: pics}, {Name: "uploads", Path: up, SetChmod: "0600", SetChmodFolder: "0700"}},
+		Paths: []config.PathsConfig{
+			{Name: "pics", Path: pics},
+			{Name: "uploads", Path: up, SetChmod: "0600", SetChmodFolder: "0700"},
+		},
 		Media: config.MediaConfig{Movies: mediaGroup("EN"), Pictures: []config.MediaTypeConfig{
 			{
 				Name: "family",

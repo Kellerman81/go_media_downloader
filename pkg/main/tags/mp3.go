@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/bogem/id3v2/v2"
 )
 
@@ -114,7 +115,9 @@ func (*MP3Handler) extractTags(tag *id3v2.Tag) (*AudioTags, error) {
 	}
 
 	// Comment (COMM)
-	for _, frame := range tag.GetFrames("COMM") {
+	frames := tag.GetFrames("COMM")
+	for frameIndex := range frames {
+		frame := frames[frameIndex]
 		if comm, ok := frame.(id3v2.CommentFrame); ok {
 			tags.Comment = comm.Text
 			break
@@ -122,7 +125,9 @@ func (*MP3Handler) extractTags(tag *id3v2.Tag) (*AudioTags, error) {
 	}
 
 	// Unsynchronized lyrics (USLT)
-	for _, frame := range tag.GetFrames("USLT") {
+	items := tag.GetFrames("USLT")
+	for itemIndex := range items {
+		frame := items[itemIndex]
 		if uslt, ok := frame.(id3v2.UnsynchronisedLyricsFrame); ok {
 			tags.Lyrics = uslt.Lyrics
 			break
@@ -130,7 +135,9 @@ func (*MP3Handler) extractTags(tag *id3v2.Tag) (*AudioTags, error) {
 	}
 
 	// User defined text frames (TXXX) for MusicBrainz IDs and other metadata
-	for _, frame := range tag.GetFrames("TXXX") {
+	values := tag.GetFrames("TXXX")
+	for valueIndex := range values {
+		frame := values[valueIndex]
 		txxx, ok := frame.(id3v2.UserDefinedTextFrame)
 		if !ok {
 			continue
@@ -165,7 +172,9 @@ func (*MP3Handler) extractTags(tag *id3v2.Tag) (*AudioTags, error) {
 
 	// Unique file identifier (UFID) - sometimes used for MusicBrainz Recording ID
 	// (id3v2 parses UFID into UFIDFrame.)
-	for _, frame := range tag.GetFrames("UFID") {
+	entries := tag.GetFrames("UFID")
+	for entryIndex := range entries {
+		frame := entries[entryIndex]
 		ufid, ok := frame.(id3v2.UFIDFrame)
 		if !ok || tags.MBRecordingID != "" ||
 			!strings.Contains(ufid.OwnerIdentifier, "musicbrainz.org") {
@@ -331,8 +340,8 @@ func (h *MP3Handler) WriteTags(_ context.Context, filepath string, tags *AudioTa
 	// MusicBrainz / AcoustID / catalog / ReplayGain TXXX frames: replace only
 	// the descriptions being written (under every alias the reader accepts),
 	// so re-tagging neither duplicates them nor drops unrelated TXXX frames.
-	for i := range mp3TXXXFields {
-		f := &mp3TXXXFields[i]
+	for mp3TXXXFieldIndex := range mp3TXXXFields {
+		f := &mp3TXXXFields[mp3TXXXFieldIndex]
 
 		value := f.value(tags)
 		if value == "" {
@@ -349,7 +358,9 @@ func (h *MP3Handler) WriteTags(_ context.Context, filepath string, tags *AudioTa
 				return false
 			}
 
-			for _, a := range f.aliases {
+			items := f.aliases
+			for itemIndex := range items {
+				a := items[itemIndex]
 				if strings.EqualFold(udtf.Description, a) {
 					return false
 				}
@@ -399,7 +410,8 @@ func keepFrames(tag *id3v2.Tag, id string, keep func(id3v2.Framer) bool) {
 
 	tag.DeleteFrames(id)
 
-	for _, f := range frames {
+	for frameIndex := range frames {
+		f := frames[frameIndex]
 		if keep(f) {
 			tag.AddFrame(id, f)
 		}
@@ -409,7 +421,9 @@ func keepFrames(tag *id3v2.Tag, id string, keep func(id3v2.Framer) bool) {
 // hasPicture reports whether the tag already holds an APIC with exactly data
 // (e.g. a cover the caller read with ReadCoverData and passed back).
 func hasPicture(tag *id3v2.Tag, data []byte) bool {
-	for _, f := range tag.GetFrames("APIC") {
+	items := tag.GetFrames("APIC")
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if pf, ok := f.(id3v2.PictureFrame); ok && bytes.Equal(pf.Picture, data) {
 			return true
 		}
@@ -468,7 +482,7 @@ func parseTrackNum(s string) (track, total int) {
 // formatTrackNum formats track/total for writing.
 func formatTrackNum(track, total int) string {
 	if total > 0 {
-		return formatPaddedNum(track, total) + "/" + formatPaddedNum(total, total)
+		return logger.JoinStrings(formatPaddedNum(track, total), "/", formatPaddedNum(total, total))
 	}
 
 	return formatPaddedNum(track, total)

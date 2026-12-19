@@ -39,7 +39,9 @@ const dupDefaultPrecision = "high"
 
 // dupPrecision is the precision of name (default: high).
 func dupPrecision(name string) (string, int) {
-	for _, p := range dupPrecisions {
+	items := dupPrecisions
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if p.Name == name {
 			return p.Name, p.Distance
 		}
@@ -79,7 +81,7 @@ func saveDupHashes(h map[string]uint64) {
 		return
 	}
 
-	tmp := dupHashFile() + ".tmp"
+	tmp := logger.JoinStrings(dupHashFile(), ".tmp")
 	if err := os.MkdirAll(filepath.Dir(tmp), 0o755); err != nil {
 		return
 	}
@@ -102,7 +104,7 @@ func pictureHashes(ctx context.Context, files []dupFile, pr *dupProgress) map[ui
 
 	cache := loadDupHashes()
 	key := func(f *dupFile) string {
-		return strconv.FormatUint(uint64(f.ID), 10) + "-" + strconv.FormatInt(f.Mtime, 36)
+		return logger.JoinStrings(strconv.FormatUint(uint64(f.ID), 10), "-", strconv.FormatInt(f.Mtime, 36))
 	}
 
 	var (
@@ -125,14 +127,15 @@ func pictureHashes(ctx context.Context, files []dupFile, pr *dupProgress) map[ui
 				}
 
 				mu.Lock()
+
 				hashes[f.ID], fresh[key(f)] = h, h
 				mu.Unlock()
 			}
 		})
 	}
 
-	for i := range files {
-		f := &files[i]
+	for fileIndex := range files {
+		f := &files[fileIndex]
 		if h, ok := cache[key(f)]; ok {
 			hashes[f.ID] = h
 
@@ -154,14 +157,14 @@ func pictureHashes(ctx context.Context, files []dupFile, pr *dupProgress) map[ui
 	if len(fresh) > 0 {
 		// Only pictures that still exist stay in the file.
 		keep := make(map[string]uint64, len(files))
-		for i := range files {
-			if h, ok := cache[key(&files[i])]; ok {
-				keep[key(&files[i])] = h
+		for fileIndex2 := range files {
+			if h, ok := cache[key(&files[fileIndex2])]; ok {
+				keep[key(&files[fileIndex2])] = h
 			}
 		}
 
-		for k, h := range fresh {
-			keep[k] = h
+		for freshKey, h := range fresh {
+			keep[freshKey] = h
 		}
 
 		saveDupHashes(keep)
@@ -179,7 +182,7 @@ func thumbHash(ctx context.Context, ffmpeg string, f *dupFile) (uint64, error) {
 	thumb := photos.ThumbPath(p, photos.SizeGrid)
 	if _, err := os.Stat(thumb); err != nil {
 		// Made like the grid makes it: with the picture's orientation.
-		full, err := database.GetPicture(f.ID)
+		full, err := database.GetPicture(&f.ID)
 		if err != nil || full == nil {
 			return 0, errDupThumb
 		}
@@ -189,8 +192,22 @@ func thumbHash(ctx context.Context, ffmpeg string, f *dupFile) (uint64, error) {
 		}
 	}
 
-	out, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-v", "error", "-i", thumb,
-		"-vf", "scale=9:8:flags=area,format=gray", "-frames:v", "1", "-f", "rawvideo", "pipe:1").Output()
+	out, err := exec.CommandContext(
+		ctx,
+		ffmpeg,
+		"-hide_banner",
+		"-v",
+		"error",
+		"-i",
+		thumb,
+		"-vf",
+		"scale=9:8:flags=area,format=gray",
+		"-frames:v",
+		"1",
+		"-f",
+		"rawvideo",
+		"pipe:1",
+	).Output()
 	if err != nil {
 		return 0, err
 	}
@@ -230,20 +247,18 @@ func similarSets(ctx context.Context, files []dupFile, distance int, pr *dupProg
 		hs  []uint64
 	)
 
-	for i := range files {
-		if h, ok := hashes[files[i].ID]; ok {
-			idx, hs = append(idx, i), append(hs, h)
+	for fileIndex := range files {
+		if h, ok := hashes[files[fileIndex].ID]; ok {
+			idx, hs = append(idx, fileIndex), append(hs, h)
 		}
 	}
 
 	parent := make([]int, len(idx))
-	for i := range parent {
-		parent[i] = i
+	for parentIndex := range parent {
+		parent[parentIndex] = parentIndex
 	}
 
-	var find func(int) int
-
-	find = func(i int) int {
+	var find func(int) int = func(i int) int {
 		for parent[i] != i {
 			parent[i] = parent[parent[i]]
 			i = parent[i]
@@ -267,9 +282,10 @@ func similarSets(ctx context.Context, files []dupFile, distance int, pr *dupProg
 	}
 
 	groups := map[int][]dupFile{}
-	for i := range idx {
-		r := find(i)
-		groups[r] = append(groups[r], files[idx[i]])
+	for elementIndex := range idx {
+		r := find(elementIndex)
+
+		groups[r] = append(groups[r], files[idx[elementIndex]])
 	}
 
 	var sets [][]dupFile

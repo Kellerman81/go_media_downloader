@@ -204,7 +204,9 @@ func handleDBError(ctx *gin.Context, err error, successMessage string) {
 // validateJobParam validates if a job parameter is in the allowed list.
 func validateJobParam(job string, allowedJobs string) bool {
 	allowedList := make(map[string]bool)
-	for _, allowedJob := range splitAndTrim(allowedJobs, ",") {
+	items := splitAndTrim(allowedJobs, ",")
+	for itemIndex := range items {
+		allowedJob := items[itemIndex]
 		allowedList[allowedJob] = true
 	}
 
@@ -227,7 +229,7 @@ func splitAndTrim(s, delimiter string) []string {
 func getParamID(ctx *gin.Context, paramName string) (string, bool) {
 	id := ctx.Param(paramName)
 	if id == "" {
-		sendBadRequest(ctx, "Invalid or missing "+paramName)
+		sendBadRequest(ctx, logger.JoinStrings("Invalid or missing ", paramName))
 
 		return "", false
 	}
@@ -310,8 +312,8 @@ func findCfgpAndListID(
 	listName, prefix string,
 	entries []config.MediaTypeConfig,
 ) (*config.MediaTypeConfig, int) {
-	for i := range entries {
-		cfgp := config.GetSettingsMedia(prefix + entries[i].Name)
+	for entryIndex := range entries {
+		cfgp := config.GetSettingsMedia(logger.JoinStrings(prefix, entries[entryIndex].Name))
 		if cfgp == nil {
 			continue
 		}
@@ -323,15 +325,15 @@ func findCfgpAndListID(
 
 	// Lists are matched case-insensitively as a fallback, like the
 	// listname comparisons in the database.
-	for i := range entries {
-		cfgp := config.GetSettingsMedia(prefix + entries[i].Name)
+	for entryIndex2 := range entries {
+		cfgp := config.GetSettingsMedia(logger.JoinStrings(prefix, entries[entryIndex2].Name))
 		if cfgp == nil {
 			continue
 		}
 
-		for idx := range cfgp.Lists {
-			if strings.EqualFold(cfgp.Lists[idx].Name, listName) {
-				return cfgp, idx
+		for listIndex := range cfgp.Lists {
+			if strings.EqualFold(cfgp.Lists[listIndex].Name, listName) {
+				return cfgp, listIndex
 			}
 		}
 	}
@@ -368,7 +370,7 @@ func mediaEntriesForKind(kind string) []config.MediaTypeConfig {
 // notifyManualAdd sends the added_to_db (when dbAdded) and added_to_list
 // events of the media config owning listName for a manually added entry.
 func notifyManualAdd(kind, listName string, dbid uint, dbAdded bool) {
-	cfgp, _ := findCfgpAndListID(listName, kind+"_", mediaEntriesForKind(kind))
+	cfgp, _ := findCfgpAndListID(listName, logger.JoinStrings(kind, "_"), mediaEntriesForKind(kind))
 	if cfgp == nil {
 		return
 	}
@@ -386,7 +388,7 @@ func notifyManualAdd(kind, listName string, dbid uint, dbAdded bool) {
 func configuredListName(c *gin.Context, listName, kind string) (string, bool) {
 	if cfgp, listid := findCfgpAndListID(
 		listName,
-		kind+"_",
+		logger.JoinStrings(kind, "_"),
 		mediaEntriesForKind(kind),
 	); cfgp != nil &&
 		listid >= 0 {
@@ -395,7 +397,7 @@ func configuredListName(c *gin.Context, listName, kind string) (string, bool) {
 
 	c.JSON(
 		http.StatusBadRequest,
-		gin.H{"error": "List '" + listName + "' is not configured for " + kind + "s"},
+		gin.H{"error": logger.JoinStrings("List '", listName, "' is not configured for ", kind, "s")},
 	)
 
 	return "", false
@@ -426,7 +428,7 @@ func setManualDownloadIndexer(c *gin.Context, nzb *apiexternal_v2.Nzbwithprio) b
 
 	indexer := config.GetSettingsIndexer(name)
 	if indexer == nil {
-		sendBadRequest(c, "indexer "+name+" not found")
+		sendBadRequest(c, logger.JoinStrings("indexer ", name, " not found"))
 
 		return false
 	}

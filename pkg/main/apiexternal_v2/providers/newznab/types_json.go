@@ -108,7 +108,9 @@ type jsonErrorBody struct {
 }
 
 func (d *jsonErrorDoc) details() (code, description string, ok bool) {
-	for _, b := range []*jsonErrorBody{d.Error, d.Attributes} {
+	items := []*jsonErrorBody{d.Error, d.Attributes}
+	for itemIndex := range items {
+		b := items[itemIndex]
 		if b == nil {
 			continue
 		}

@@ -6,13 +6,14 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
 
 func renderStatsPage(ctx *gin.Context) {
-	pageNode := page("Media Statistics", false, false, true, renderStatsGrid())
+	pageNode := page(ctx, "Media Statistics", false, false, true, renderStatsGrid())
 
 	var buf strings.Builder
 
@@ -57,19 +58,34 @@ type statsGridRow struct {
 func statsGridRows() []statsGridRow {
 	var out []statsGridRow
 
-	for k := range statsGridKinds {
-		kind := &statsGridKinds[k]
+	for statsGridKindIndex := range statsGridKinds {
+		kind := &statsGridKinds[statsGridKindIndex]
 
-		for _, r := range database.StructscanT[struct {
+		items := database.StructscanT[struct {
 			List     string `db:"list"`
 			Total    int    `db:"total"`
 			Missing  int    `db:"missing"`
 			Finished int    `db:"finished"`
 			Upgrade  int    `db:"upgrade"`
-		}](false, 8, "SELECT "+kind.listCol+" AS list, COUNT(*) AS total, COALESCE(SUM(i.missing = 1), 0) AS missing, "+
-			"COALESCE(SUM(i.quality_reached = 1), 0) AS finished, COALESCE(SUM(i.quality_reached = 0 AND i.missing = 0), 0) AS upgrade "+
-			"FROM "+kind.from+" WHERE "+kind.listCol+" IS NOT NULL AND "+kind.listCol+" != '' GROUP BY "+kind.listCol+
-			" ORDER BY "+kind.listCol+" COLLATE NOCASE") {
+		}](false, 8, logger.JoinStrings(
+			"SELECT ",
+			kind.listCol,
+			" AS list, COUNT(*) AS total, COALESCE(SUM(i.missing = 1), 0) AS missing, ",
+			"COALESCE(SUM(i.quality_reached = 1), 0) AS finished, COALESCE(SUM(i.quality_reached = 0 AND i.missing = 0), 0) AS upgrade ",
+			"FROM ",
+			kind.from,
+			" WHERE ",
+			kind.listCol,
+			" IS NOT NULL AND ",
+			kind.listCol,
+			" != '' GROUP BY ",
+			kind.listCol,
+			" ORDER BY ",
+			kind.listCol,
+			" COLLATE NOCASE",
+		))
+		for itemIndex := range items {
+			r := items[itemIndex]
 			out = append(out, statsGridRow{
 				kind:     kind,
 				List:     r.List,
@@ -83,13 +99,15 @@ func statsGridRows() []statsGridRow {
 
 	games := &statsGridKind{"Games", "fa-gamepad", "#fd7e14", "bg-dark", "", ""}
 
-	for _, r := range database.StructscanT[struct {
+	values := database.StructscanT[struct {
 		List    string `db:"list"`
 		Total   int    `db:"total"`
 		Missing int    `db:"missing"`
 	}](false, 4, "SELECT g.media_group AS list, COUNT(*) AS total, "+
 		"(SELECT COUNT(*) FROM game_wanted w WHERE w.media_group = g.media_group AND w.status != 'done') AS missing "+
-		"FROM games g GROUP BY g.media_group ORDER BY g.media_group COLLATE NOCASE") {
+		"FROM games g GROUP BY g.media_group ORDER BY g.media_group COLLATE NOCASE")
+	for valueIndex := range values {
+		r := values[valueIndex]
 		out = append(
 			out,
 			statsGridRow{
@@ -119,9 +137,11 @@ func renderStatsGrid() gomponents.Node {
 		return fmt.Sprintf("%d", n)
 	}
 
-	for id, stat := range statsData {
+	for id := range statsData {
+		stat := &statsData[id]
+
 		rows = append(rows, html.Tr(
-			html.Style("border-left: 4px solid "+stat.kind.color+"; transition: all 0.2s;"),
+			html.Style(logger.JoinStrings("border-left: 4px solid ", stat.kind.color, "; transition: all 0.2s;")),
 			html.Td(
 				html.Style("padding: 1rem; vertical-align: middle;"),
 				html.Span(
@@ -133,9 +153,9 @@ func renderStatsGrid() gomponents.Node {
 			html.Td(
 				html.Style("padding: 1rem; vertical-align: middle;"),
 				html.Span(
-					html.Class("badge "+stat.kind.badge+" px-3 py-2"),
+					html.Class(logger.JoinStrings("badge ", stat.kind.badge, " px-3 py-2")),
 					html.Style("border-radius: 15px;"),
-					html.I(html.Class("fas "+stat.kind.icon+" me-1")),
+					html.I(html.Class(logger.JoinStrings("fas ", stat.kind.icon, " me-1"))),
 					gomponents.Text(stat.kind.label),
 				),
 			),

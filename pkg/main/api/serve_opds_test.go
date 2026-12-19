@@ -26,10 +26,12 @@ func TestOPDS(t *testing.T) {
 	w = f.do(t, http.MethodGet, "/opds/group/book_B", nil, admin)
 	body := w.Body.String()
 
-	for _, want := range []string{
+	wants := []string{
 		"<title>Novel</title>", "<name>Writer</name>", `href="/opds/file/51/novel.epub"`,
 		`type="application/epub+zip"`, `href="/opds/cover/1"`, "A story", "<opensearch:totalResults>1<",
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(body, want) {
 			t.Errorf("group feed lacks %s: %s", want, body)
 		}
@@ -37,10 +39,12 @@ func TestOPDS(t *testing.T) {
 
 	// Comics: their group, in the search and recently added, downloads.
 	w = f.do(t, http.MethodGet, "/opds/group/comic_C", nil, admin)
-	for _, want := range []string{
+	items := []string{
 		"<title>Saga #2</title>", `href="/opds/file/c61/saga%202.cbz"`, `type="application/vnd.comicbook+zip"`,
 		`href="/opds/cover/c1"`, "<dc:publisher>Image<", "urn:gmd:comic:1",
-	} {
+	}
+	for itemIndex := range items {
+		want := items[itemIndex]
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("comic feed lacks %s: %s", want, w.Body)
 		}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/utils"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -26,15 +27,15 @@ func exportSourceText(e *config.ExportConfig) string {
 	switch e.Source {
 	case "database":
 		if len(e.SourceGroups) > 0 {
-			s += ": " + strings.Join(e.SourceGroups, ", ")
+			s = logger.JoinStrings(s, ": ", logger.JoinStringsSep(e.SourceGroups, ", "))
 		}
 
 	case "media_lists":
-		s += ": " + strings.Join(e.SourceLists, ", ")
+		s = logger.JoinStrings(s, ": ", logger.JoinStringsSep(e.SourceLists, ", "))
 	case "list":
-		s += ": " + e.SourceList
+		s = logger.JoinStrings(s, ": ", e.SourceList)
 	case "playlist":
-		s += ": " + e.SourcePlaylist
+		s = logger.JoinStrings(s, ": ", e.SourcePlaylist)
 	}
 
 	if e.Source != "database" && e.Source != "media_lists" {
@@ -47,30 +48,32 @@ func exportSourceText(e *config.ExportConfig) string {
 		f = append(f, e.SourceFilter)
 	}
 
-	for _, part := range []struct {
+	parts := []struct {
 		label  string
 		values []string
-	}{{"genres", e.FilterGenres}, {"years", e.FilterYears}, {"people", e.FilterPeople}, {"folders", e.FilterFolders}} {
+	}{{"genres", e.FilterGenres}, {"years", e.FilterYears}, {"people", e.FilterPeople}, {"folders", e.FilterFolders}}
+	for partIndex := range parts {
+		part := parts[partIndex]
 		if len(part.values) > 0 {
-			f = append(f, part.label+" "+strings.Join(part.values, " or "))
+			f = append(f, logger.JoinStrings(part.label, " ", logger.JoinStringsSep(part.values, " or ")))
 		}
 	}
 
 	if e.FilterRating != "" {
-		r := "rating " + e.FilterRating
+		r := logger.JoinStrings("rating ", e.FilterRating)
 		if e.FilterRatingBy == "site" {
-			r += " (site)"
+			r = logger.JoinStrings(r, " (site)")
 		}
 
 		f = append(f, r)
 	}
 
 	if e.FilterWatched != "" {
-		f = append(f, e.FilterWatched+" by "+cmp.Or(e.FilterAccount, "admin"))
+		f = append(f, logger.JoinStrings(e.FilterWatched, " by ", cmp.Or(e.FilterAccount, "admin")))
 	}
 
 	if len(f) > 0 {
-		s += " (" + strings.Join(f, "; ") + ")"
+		s = logger.JoinStrings(s, " (", logger.JoinStringsSep(f, "; "), ")")
 	}
 
 	return s
@@ -80,11 +83,11 @@ func exportSourceText(e *config.ExportConfig) string {
 func exportTargetText(e *config.ExportConfig) string {
 	switch e.Target {
 	case "list":
-		return "list: " + e.TargetList
+		return logger.JoinStrings("list: ", e.TargetList)
 	case "csv", "json", "letterboxd", "m3u", "pls":
-		return e.Target + ": " + e.TargetFile
+		return logger.JoinStrings(e.Target, ": ", e.TargetFile)
 	case "plex_playlist", "jellyfin_playlist":
-		return e.Target + ": " + e.PlaylistName
+		return logger.JoinStrings(e.Target, ": ", e.PlaylistName)
 	}
 
 	return e.Target
@@ -96,14 +99,13 @@ func exportResultText(r utils.ExportResult) gomponents.Node {
 		return html.Span(html.Class("text-muted"), gomponents.Text("never run"))
 	}
 
-	text := r.Time.Format("2006-01-02 15:04") + ": " + strconv.Itoa(r.Source) + " titles, " +
-		strconv.Itoa(r.Added) + " added, " + strconv.Itoa(r.Removed) + " removed"
+	text := logger.JoinStrings(r.Time.Format("2006-01-02 15:04"), ": ", strconv.Itoa(r.Source), " titles, ", strconv.Itoa(r.Added), " added, ", strconv.Itoa(r.Removed), " removed")
 	if r.NotFound > 0 {
-		text += ", " + strconv.Itoa(r.NotFound) + " not on the target's server/service"
+		text = logger.JoinStrings(text, ", ", strconv.Itoa(r.NotFound), " not on the target's server/service")
 	}
 
 	if r.Error != "" {
-		return html.Span(html.Class("text-danger"), gomponents.Text(text+" - "+r.Error))
+		return html.Span(html.Class("text-danger"), gomponents.Text(logger.JoinStrings(text, " - ", r.Error)))
 	}
 
 	return gomponents.Text(text)
@@ -118,8 +120,8 @@ func renderExportsTable(csrf string) gomponents.Node {
 	states := utils.ExportStates()
 	rows := make([]gomponents.Node, 0, len(exports))
 
-	for i := range exports {
-		e := &exports[i]
+	for exportIndex := range exports {
+		e := &exports[exportIndex]
 
 		interval := e.Interval
 		if interval == "" {
@@ -139,9 +141,9 @@ func renderExportsTable(csrf string) gomponents.Node {
 			html.Td(
 				html.Class("text-break"),
 				gomponents.Text(
-					exportTargetText(
+					logger.JoinStrings(exportTargetText(
 						e,
-					)+" ("+map[bool]string{true: "sync", false: "add"}[e.Mode == "sync"]+")",
+					), " (", map[bool]string{true: "sync", false: "add"}[e.Mode == "sync"], ")"),
 				),
 			),
 			html.Td(gomponents.Text(interval)),
@@ -186,7 +188,7 @@ func adminPageExports(c *gin.Context) {
 
 	var buf strings.Builder
 
-	page("Exports", false, false, true, html.Div(
+	page(c, "Exports", false, false, true, html.Div(
 		html.Class("config-section-enhanced"),
 		renderEnhancedPageHeader(
 			"fa-solid fa-file-export",
@@ -233,12 +235,12 @@ func HandleExportRun(c *gin.Context) {
 		defer cancel()
 
 		if _, err := utils.RunExport(ctx, e); err != nil {
-			alert = renderAlert(e.Name+": "+err.Error(), "danger")
+			alert = renderAlert(logger.JoinStrings(e.Name, ": ", err.Error()), "danger")
 		} else {
-			alert = renderAlert(e.Name+": done.", "success")
+			alert = renderAlert(logger.JoinStrings(e.Name, ": done."), "success")
 		}
 	}
 
 	c.Header("Content-Type", "text/html")
-	c.String(http.StatusOK, alert+renderComponentToString(renderExportsTable(getCSRFToken(c))))
+	c.String(http.StatusOK, logger.JoinStrings(alert, renderComponentToString(renderExportsTable(getCSRFToken(c)))))
 }

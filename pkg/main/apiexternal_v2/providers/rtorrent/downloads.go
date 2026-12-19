@@ -55,7 +55,9 @@ func (p *Provider) DownloadStates(
 		return out, nil
 	}
 
-	for _, row := range resp.Params.Params[0].Value.Array.Data {
+	rows := resp.Params.Params[0].Value.Array.Data
+	for rowIndex := range rows {
+		row := rows[rowIndex]
 		if row.Array == nil || len(row.Array.Data) < 7 {
 			continue
 		}

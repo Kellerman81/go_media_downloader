@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -33,7 +34,8 @@ func TestParseRetryAfter(t *testing.T) {
 		{"Request limit reached. Retry in soon", time.Time{}},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := parseRetryAfter(tt.in, now); !got.Equal(tt.want) {
 			t.Errorf("parseRetryAfter(%q) = %v, want %v", tt.in, got, tt.want)
 		}
@@ -52,13 +54,17 @@ func TestHandleRateLimitResponseFallbackBlock(t *testing.T) {
 }
 
 func TestIsRetryableMethod(t *testing.T) {
-	for _, m := range []string{"", "GET", "HEAD", "OPTIONS", "PUT", "DELETE"} {
+	items := []string{"", "GET", "HEAD", "OPTIONS", "PUT", "DELETE"}
+	for itemIndex := range items {
+		m := items[itemIndex]
 		if !isRetryableMethod(m) {
 			t.Errorf("%q should be retryable", m)
 		}
 	}
 
-	for _, m := range []string{"POST", "PATCH"} {
+	values := []string{"POST", "PATCH"}
+	for valueIndex := range values {
+		m := values[valueIndex]
 		if isRetryableMethod(m) {
 			t.Errorf("%q must not be retryable", m)
 		}
@@ -285,6 +291,59 @@ func TestTokenNeedsRefresh(t *testing.T) {
 	for name, c := range cases {
 		if got := tokenNeedsRefresh(c.tok); got != c.want {
 			t.Errorf("%s: tokenNeedsRefresh = %t, want %t", name, got, c.want)
+		}
+	}
+}
+
+// TestRetriesTakeRateLimitSlots: a retry after a 503 waits for the rate
+// limiter like any request (MusicBrainz: one per second), and honours
+// Retry-After.
+func TestRetriesTakeRateLimitSlots(t *testing.T) {
+	var (
+		mu    sync.Mutex
+		times []time.Time
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		times = append(times, time.Now())
+		n := len(times)
+		mu.Unlock()
+
+		if n < 3 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+
+			return
+		}
+
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer srv.Close()
+
+	bc := NewBaseClient(ClientConfig{
+		Name:                    "t",
+		BaseURL:                 srv.URL,
+		MaxRetries:              2,
+		RetryBackoff:            time.Millisecond,
+		RateLimitCalls:          1,
+		RateLimitSeconds:        1,
+		CircuitBreakerThreshold: 100,
+	})
+
+	if err := bc.MakeRequest(context.Background(), http.MethodGet, "/get", nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	if len(times) != 3 {
+		t.Fatalf("sent %d times, want 3", len(times))
+	}
+
+	for i := 1; i < len(times); i++ {
+		if gap := times[i].Sub(times[i-1]); gap < 900*time.Millisecond {
+			t.Errorf("attempt %d only %v after the previous one, want the 1/s limit", i+1, gap)
 		}
 	}
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -138,7 +139,7 @@ func (w *streamWriter) WriteString(s string) (int, error) { return w.Write([]byt
 func streamKey(
 	user, kind, id string,
 ) string {
-	return strings.ToLower(user) + "|" + kind + "|" + id
+	return logger.JoinStrings(strings.ToLower(user), "|", kind, "|", id)
 }
 
 // streamGuard registers the request as a stream of kind/id: its writes
@@ -389,7 +390,7 @@ func HandlePlayerProgress(c *gin.Context) {
 	pos, _ := strconv.ParseFloat(c.PostForm("pos"), 64)
 	dur, _ := strconv.ParseFloat(c.PostForm("dur"), 64)
 
-	stopMsg, err := recordPlayProgress(acc.Name, playReport{
+	stopMsg, err := recordPlayProgress(&acc.Name, playReport{
 		SID:     sid,
 		Kind:    kind,
 		FileID:  fileID,
@@ -448,7 +449,7 @@ var errForeignSID = errors.New("player session of another account")
 // recordPlayProgress records a report of an account's player: Now Playing,
 // the history and the statistics. It returns the message of an admin who
 // stopped the player ("" to go on).
-func recordPlayProgress(user string, r playReport) (string, error) {
+func recordPlayProgress(user *string, r playReport) (string, error) {
 	title := r.Title[:min(len(r.Title), 200)]
 	id := strconv.FormatUint(r.FileID, 10)
 	pos, dur, state := r.Pos, r.Dur, r.State
@@ -456,14 +457,14 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 	nowPlayingMu.Lock()
 
 	p := nowPlayingMap[r.SID]
-	if p != nil && !strings.EqualFold(p.User, user) {
+	if p != nil && !strings.EqualFold(p.User, *user) {
 		nowPlayingMu.Unlock()
 
 		return "", errForeignSID
 	}
 
 	if p == nil {
-		p = &nowPlaying{SID: r.SID, User: user, Started: time.Now()}
+		p = &nowPlaying{SID: r.SID, User: *user, Started: time.Now()}
 		nowPlayingMap[r.SID] = p
 	}
 
@@ -482,6 +483,7 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 
 	if r.Listened > 0 {
 		delta = min(r.Listened, maxReportGap.Seconds())
+
 		p.played += delta
 	}
 
@@ -498,16 +500,16 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 
 	// Playing on in an unfinished file continues that play: no new one.
 	fid := uint(r.FileID)
-	resumed := newPlay && !r.Shared && database.ContinuesPlay(user, r.Kind, &fid)
+	resumed := newPlay && !r.Shared && database.ContinuesPlay(user, &r.Kind, &fid)
 
 	switch {
 	case newPlay:
 		p.counted = true
-		p.session = database.StartPlaySession(user, r.Kind, fid, title, r.Mode, r.Quality, resumed)
-		database.AddPlaySeconds(p.session, p.played, r.Mode)
+		p.session = database.StartPlaySession(user, &r.Kind, &fid, &title, &r.Mode, &r.Quality, &resumed)
+		database.AddPlaySeconds(&p.session, &p.played, &r.Mode)
 
 	case record && delta > 0:
-		database.AddPlaySeconds(p.session, delta, r.Mode)
+		database.AddPlaySeconds(&p.session, &delta, &r.Mode)
 	}
 
 	p.lastState, p.lastAt = state, now
@@ -531,7 +533,7 @@ func recordPlayProgress(user string, r playReport) (string, error) {
 
 	if record {
 		h := database.PlayHistory{
-			Username: user,
+			Username: *user,
 			Kind:     r.Kind,
 			FileID:   fid,
 			Title:    title,
@@ -624,8 +626,8 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 	players := nowPlayingList()
 	rows := make([]gomponents.Node, 0, len(players))
 
-	for i := range players {
-		p := &players[i]
+	for playerIndex := range players {
+		p := &players[playerIndex]
 
 		pct := 0
 		if p.Duration > 0 {
@@ -646,7 +648,7 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 				playTitleLink(p.Kind, nowPlayingFileID(p.ID), p.Title),
 				html.Div(
 					html.Class("small text-muted"),
-					gomponents.Text(p.Kind+" · "+orDash(p.Quality)+" · "+orDash(p.Mode)),
+					gomponents.Text(logger.JoinStrings(p.Kind, " · ", orDash(p.Quality), " · ", orDash(p.Mode))),
 				),
 			),
 			html.Td(
@@ -656,12 +658,12 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 					html.Style("height:.5rem"),
 					html.Div(
 						html.Class("progress-bar"),
-						html.Style("width:"+strconv.Itoa(pct)+"%"),
+						html.Style(logger.JoinStrings("width:", strconv.Itoa(pct), "%")),
 					),
 				),
 				html.Div(
 					html.Class("small text-muted"),
-					gomponents.Text(fmtClock(p.Position)+" / "+fmtClock(p.Duration)+" · "+state),
+					gomponents.Text(logger.JoinStrings(fmtClock(p.Position), " / ", fmtClock(p.Duration), " · ", state)),
 				),
 			),
 			html.Td(
@@ -718,7 +720,7 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 
 	limit := "unlimited"
 	if mbit := config.GetSettingsGeneral().PlayerMaxBandwidth; mbit > 0 {
-		limit = strconv.Itoa(mbit) + " Mbit/s"
+		limit = logger.JoinStrings(strconv.Itoa(mbit), " Mbit/s")
 	}
 
 	return html.Div(
@@ -726,8 +728,7 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 		html.Div(html.Class("card mb-3"), html.Div(html.Class("card-body"), current)),
 		html.P(
 			html.Class("small text-muted"),
-			gomponents.Text(strconv.Itoa(streamCount())+" streams sending · total bandwidth "+limit+
-				" (player_max_bandwidth)."),
+			gomponents.Text(logger.JoinStrings(strconv.Itoa(streamCount()), " streams sending · total bandwidth ", limit, " (player_max_bandwidth).")),
 		),
 	)
 }
@@ -736,15 +737,15 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 func fmtClock(s float64) string {
 	t := int(max(s, 0))
 	if t >= 3600 {
-		return strconv.Itoa(t/3600) + ":" + twoDigits(t/60%60) + ":" + twoDigits(t%60)
+		return logger.JoinStrings(strconv.Itoa(t/3600), ":", twoDigits(t/60%60), ":", twoDigits(t%60))
 	}
 
-	return strconv.Itoa(t/60) + ":" + twoDigits(t%60)
+	return logger.JoinStrings(strconv.Itoa(t/60), ":", twoDigits(t%60))
 }
 
 func twoDigits(n int) string {
 	if n < 10 {
-		return "0" + strconv.Itoa(n)
+		return logger.JoinStrings("0", strconv.Itoa(n))
 	}
 
 	return strconv.Itoa(n)
@@ -781,7 +782,7 @@ func HandleAccountSettings(c *gin.Context) {
 		return
 	}
 
-	if err := database.SaveUserSettings(user, string(body)); err != nil {
+	if err := database.SaveUserSettings(&user, new(string(body))); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 
 		return
@@ -793,7 +794,7 @@ func HandleAccountSettings(c *gin.Context) {
 // accountSettingsJS is the account's settings as a JavaScript object
 // literal for the page ("{}" when unset or broken).
 func accountSettingsJS(acc *userAccess) string {
-	s := database.GetUserSettings(accName(acc))
+	s := database.GetUserSettings(new(accName(acc)))
 
 	var obj map[string]any
 

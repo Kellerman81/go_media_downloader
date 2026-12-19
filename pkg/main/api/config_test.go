@@ -26,7 +26,8 @@ func TestFormBool(t *testing.T) {
 		{"garbage", false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := formBool(tt.in); got != tt.want {
 			t.Errorf("formBool(%q) = %v, want %v", tt.in, got, tt.want)
 		}
@@ -72,15 +73,18 @@ func TestFormRowIndexes(t *testing.T) {
 
 func TestConfigBuilderSetters(t *testing.T) {
 	c := newFormContext(t, url.Values{
-		"g_Cleared":                      {""},
-		"g_Ids":                          {"1", "2,3", ""},
-		"g_List__present":                {"1"},
-		"g_Float":                        {"1.5"},
-		"g_BadFloat":                     {"x"},
-		"g_Pen_key":                      {"a", ""},
-		"g_Pen_value":                    {"0.5", ""},
-		"g_Pen_key" + arrayPresentSuffix: {"1"},
-		"g_Small":                        {"300"},
+		"g_Cleared":                       {""},
+		"g_Ids":                           {"1", "2,3", ""},
+		"g_List__present":                 {"1"},
+		"g_Float":                         {"1.5"},
+		"g_BadFloat":                      {"x"},
+		"g_Pen_key":                       {"a", ""},
+		"g_Pen_value":                     {"0.5", ""},
+		"g_Pen_key" + arrayPresentSuffix:  {"1"},
+		"g_Small":                         {"300"},
+		"g_Keep_key":                      {"karaoke", "", "subs", "karaoke", "sprites"},
+		"g_Keep_value":                    {"14", "5", "30", "7", "0"},
+		"g_Keep_key" + arrayPresentSuffix: {"1"},
 	})
 
 	b := NewConfigBuilder(c, "g", "")
@@ -118,6 +122,22 @@ func TestConfigBuilderSetters(t *testing.T) {
 
 	if len(pen) != 1 || pen["a"] != 0.5 {
 		t.Errorf("SetStringFloatMap = %v", pen)
+	}
+
+	// cache_keep_days rows: no folder, 0 days and a second row of a
+	// folder are dropped.
+	keep := []string{"old=1"}
+	b.SetKeepDays(&keep, "Keep")
+
+	if !slices.Equal(keep, []string{"karaoke=14", "subs=30"}) {
+		t.Errorf("SetKeepDays = %v", keep)
+	}
+
+	absentKeep := []string{"subs=3"}
+	b.SetKeepDays(&absentKeep, "AbsentKeep")
+
+	if !slices.Equal(absentKeep, []string{"subs=3"}) {
+		t.Errorf("SetKeepDays without the widget = %v", absentKeep)
 	}
 
 	if err := b.Err(); err != nil {

@@ -3601,7 +3601,7 @@ window.SWAGGER_SPEC = {
         },
         "/api/db/delete/{name}/{id}": {
             "delete": {
-                "description": "Deletes the row with the given id from the given table. Related rows in other tables are not deleted (see /api/db/cleanuporphans).",
+                "description": "Deletes the row with the given id from the given table. With SQLite, rows in other tables that reference it are deleted or unlinked as the schema declares; with MySQL they stay (see /api/db/cleanuporphans).",
                 "tags": [
                     "database"
                 ],

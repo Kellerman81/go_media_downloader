@@ -89,17 +89,28 @@ func PendingFor(isType uint, mediaID *uint) []Pending {
 	}
 
 	return database.StructscanT[Pending](false, 0,
-		"select "+cols+" from "+k.history+
-			" where download_state in (?, ?, ?) and "+k.mediaCol+" = ?"+
-			" and downloaded_at > datetime('now','localtime','-"+fmt.Sprint(trackDays)+" days')"+
-			" and (download_state = ? or downloaded_at > datetime('now','localtime','-"+fmt.Sprint(pendingHours)+" hours'))",
+		logger.JoinStrings(
+			"select ",
+			cols,
+			" from ",
+			k.history,
+			" where download_state in (?, ?, ?) and ",
+			k.mediaCol,
+			" = ?",
+			" and downloaded_at > datetime('now','localtime','-",
+			fmt.Sprint(trackDays),
+			" days')",
+			" and (download_state = ? or downloaded_at > datetime('now','localtime','-",
+			fmt.Sprint(pendingHours),
+			" hours'))",
+		),
 		Added, Downloading, Completed, mediaID, Downloading)
 }
 
 func kindOf(isType uint) *kind {
-	for i := range kinds {
-		if kinds[i].isType == isType {
-			return &kinds[i]
+	for kindIndex := range kinds {
+		if kinds[kindIndex].isType == isType {
+			return &kinds[kindIndex]
 		}
 	}
 
@@ -109,15 +120,19 @@ func kindOf(isType uint) *kind {
 // Started marks the history row historyID of media type isType as sent to
 // the downloader config client, under the client's downloadID ("" when the
 // client returned none).
-func Started(isType uint, historyID *uint, client *string, downloadID string) {
+func Started(isType uint, historyID *uint, client *string, downloadID *string) {
 	k := kindOf(isType)
 	if k == nil || (*historyID) == 0 {
 		return
 	}
 
 	err := database.ExecNErr(
-		"update "+k.history+" set download_client = ?, download_id = ?, download_state = ?, download_progress = 0, "+
+		logger.JoinStrings(
+			"update ",
+			k.history,
+			" set download_client = ?, download_id = ?, download_state = ?, download_progress = 0, ",
 			"download_message = '', state_changed_at = datetime('now','localtime') where id = ?",
+		),
 		client,
 		downloadID,
 		Added,
@@ -149,12 +164,19 @@ func (k *kind) rows(where string, args ...any) []row {
 	return database.StructscanT[row](
 		false,
 		0,
-		"select id, download_client, download_id, download_state, download_progress, download_message, title, "+
-			k.mediaCol+" as media_id, (julianday('now','localtime') - julianday(coalesce(state_changed_at, downloaded_at))) * 86400 as age from "+
-			k.history+" where downloaded_at > datetime('now','localtime','-"+fmt.Sprint(
-			trackDays,
-		)+" days') and "+where+
+		logger.JoinStrings(
+			"select id, download_client, download_id, download_state, download_progress, download_message, title, ",
+			k.mediaCol,
+			" as media_id, (julianday('now','localtime') - julianday(coalesce(state_changed_at, downloaded_at))) * 86400 as age from ",
+			k.history,
+			" where downloaded_at > datetime('now','localtime','-",
+			fmt.Sprint(
+				trackDays,
+			),
+			" days') and ",
+			where,
 			" order by id desc",
+		),
 		args...)
 }
 
@@ -163,13 +185,13 @@ func (k *kind) set(r *row, state string, progress float64, message string) {
 		return
 	}
 
-	query := "update " + k.history + " set download_state = ?, download_progress = ?, download_message = ?"
+	query := logger.JoinStrings("update ", k.history, " set download_state = ?, download_progress = ?, download_message = ?")
 	if state != r.State {
-		query += ", state_changed_at = datetime('now','localtime')"
+		query = logger.JoinStrings(query, ", state_changed_at = datetime('now','localtime')")
 	}
 
 	if err := database.ExecNErr(
-		query+" where id = ?",
+		logger.JoinStrings(query, " where id = ?"),
 		state,
 		progress,
 		message,
@@ -202,7 +224,7 @@ func (k *kind) resetLastscan(mediaID *uint) {
 		return
 	}
 
-	database.ExecN("update "+k.mediaTable+" set lastscan = null where id = ?", mediaID)
+	database.ExecN(logger.JoinStrings("update ", k.mediaTable, " set lastscan = null where id = ?"), mediaID)
 }
 
 // normName compares release names regardless of separators and case.
@@ -224,12 +246,12 @@ func Check(ctx context.Context) error {
 
 	byClient := make(map[string][]tracked)
 
-	for i := range kinds {
-		k := &kinds[i]
+	for kindIndex := range kinds {
+		k := &kinds[kindIndex]
 
 		rows := k.rows("download_state in (?, ?) and download_client != ''", Added, Downloading)
-		for j := range rows {
-			byClient[rows[j].Client] = append(byClient[rows[j].Client], tracked{k, &rows[j]})
+		for rowIndex := range rows {
+			byClient[rows[rowIndex].Client] = append(byClient[rows[rowIndex].Client], tracked{k, &rows[rowIndex]})
 		}
 	}
 
@@ -253,7 +275,8 @@ func Check(ctx context.Context) error {
 
 		dlCfg := config.GetSettingsDownloader(name)
 
-		for _, t := range list {
+		for listIndex := range list {
+			t := list[listIndex]
 			checkRow(ctx, t.k, t.r, states, name, dlCfg)
 		}
 	}
@@ -275,13 +298,13 @@ func checkRow(
 			return
 		}
 
-		database.ExecN("update "+k.history+" set download_id = ? where id = ?", &r.DlID, &r.ID)
+		database.ExecN(logger.JoinStrings("update ", k.history, " set download_id = ? where id = ?"), &r.DlID, &r.ID)
 	}
 
 	st, ok := states[apiexternal_v2.NormalizeDownloadID(r.DlID)]
 	if !ok {
 		if r.Age > removedAfter.Seconds() {
-			k.set(r, Removed, r.Progress, "no longer in "+client)
+			k.set(r, Removed, r.Progress, logger.JoinStrings("no longer in ", client))
 		}
 
 		return
@@ -380,14 +403,14 @@ func Organized(isType uint, mediaIDs []uint, folder, file, reason, detail string
 			importNames(strings.TrimSuffix(filepath.Base(file), filepath.Ext(file)))...)
 	}
 
-	for i := range mediaIDs {
-		if mediaIDs[i] == 0 {
+	for mediaIDIndex := range mediaIDs {
+		if mediaIDs[mediaIDIndex] == 0 {
 			continue
 		}
 
 		rows := k.rows(
-			k.mediaCol+" = ? and download_state in (?, ?, ?)",
-			&mediaIDs[i],
+			logger.JoinStrings(k.mediaCol, " = ? and download_state in (?, ?, ?)"),
+			&mediaIDs[mediaIDIndex],
 			Added,
 			Downloading,
 			Completed,
@@ -398,9 +421,9 @@ func Organized(isType uint, mediaIDs []uint, folder, file, reason, detail string
 
 		r := &rows[0]
 
-		for i := range rows {
-			if n := normName(rows[i].Title); n != "" && slices.Contains(names, n) {
-				r = &rows[i]
+		for rowIndex := range rows {
+			if n := normName(rows[rowIndex].Title); n != "" && slices.Contains(names, n) {
+				r = &rows[rowIndex]
 				break
 			}
 		}
@@ -413,13 +436,13 @@ func Organized(isType uint, mediaIDs []uint, folder, file, reason, detail string
 
 		message := reason
 		if detail != "" {
-			message += ": " + detail
+			message = logger.JoinStrings(message, ": ", detail)
 		}
 
 		k.set(r, Rejected, r.Progress, message)
 
 		if reason != "lower_quality" {
-			k.resetLastscan(&mediaIDs[i])
+			k.resetLastscan(&mediaIDs[mediaIDIndex])
 		}
 	}
 }

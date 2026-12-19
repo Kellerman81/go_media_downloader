@@ -8,6 +8,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -22,8 +23,11 @@ import (
 func translationLanguages() []string {
 	langs := slices.Clone(languages)
 
-	for _, t := range []uint{config.MediaTypeMovie, config.MediaTypeSeries, config.MediaTypeBook, config.MediaTypeAudiobook, config.MediaTypeMusic} {
-		for _, l := range config.MetadataLanguages(t) {
+	tList := []uint{config.MediaTypeMovie, config.MediaTypeSeries, config.MediaTypeBook, config.MediaTypeAudiobook, config.MediaTypeMusic}
+	for tIndex := range tList {
+		items := config.MetadataLanguages(tList[tIndex])
+		for itemIndex := range items {
+			l := items[itemIndex]
 			if !slices.Contains(langs, l) {
 				langs = append(langs, l)
 			}
@@ -39,10 +43,11 @@ func translationLanguages() []string {
 // line to add one.
 func renderTranslationsEditor(mediaType string, mediaID uint) gomponents.Node {
 	fields := database.TranslationFields[mediaType]
-	trs := database.GetTranslations(mediaType, mediaID)
+	trs := database.GetTranslations(&mediaType, &mediaID)
 
 	rows := make([]gomponents.Node, 0, len(trs)+1)
-	for _, tr := range trs {
+	for trIndex := range trs {
+		tr := trs[trIndex]
 		rows = append(rows, html.Tr(
 			html.Data("lang", tr.Language),
 			html.Data("field", tr.Field),
@@ -89,12 +94,14 @@ func renderTranslationsEditor(mediaType string, mediaID uint) gomponents.Node {
 	langs := translationLanguages()
 	langOpts := make([]gomponents.Node, 0, len(langs))
 
-	for _, l := range langs {
+	for langIndex := range langs {
+		l := langs[langIndex]
 		langOpts = append(langOpts, html.Option(html.Value(l)))
 	}
 
 	fieldOpts := make([]gomponents.Node, 0, len(fields))
-	for _, f := range fields {
+	for fieldIndex := range fields {
+		f := fields[fieldIndex]
 		fieldOpts = append(fieldOpts, html.Option(html.Value(f.Field), gomponents.Text(f.Field)))
 	}
 
@@ -221,17 +228,17 @@ func HandleTranslationSave(c *gin.Context) {
 		database.TranslationFields[mediaType],
 		func(f struct{ Field, Column string }) bool { return f.Field == field },
 	) {
-		c.String(http.StatusBadRequest, "unknown field "+field)
+		c.String(http.StatusBadRequest, logger.JoinStrings("unknown field ", field))
 
 		return
 	}
 
 	if err := database.SetManualTranslation(
-		mediaType,
-		id,
-		field,
-		lang,
-		c.PostForm("text"),
+		&mediaType,
+		&id,
+		&field,
+		&lang,
+		new(c.PostForm("text")),
 	); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 

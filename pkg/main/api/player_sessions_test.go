@@ -58,7 +58,9 @@ func TestShuffleSkipNotRecorded(t *testing.T) {
 	accessTestData(t)
 
 	anna := &Session{UserID: "anna", Role: database.RoleUser, Groups: []string{"movie_DE"}}
-	for _, st := range []struct{ state, pos string }{{"start", "0"}, {"play", "2"}, {"end", "200"}} {
+	sts := []struct{ state, pos string }{{"start", "0"}, {"play", "2"}, {"end", "200"}}
+	for stateIndex := range sts {
+		st := sts[stateIndex]
 		callAs(anna, HandlePlayerProgress, url.Values{
 			"sid": {"skip1234"}, "kind": {"movie"}, "id": {"12"}, "state": {st.state},
 			"pos": {st.pos}, "dur": {"6000"}, "title": {"Deutsch"},
@@ -162,7 +164,7 @@ func TestPlayerProgressAndStop(t *testing.T) {
 	progress(anna, "play", "3", "12")
 
 	if list := nowPlayingList(); len(list) != 1 ||
-		database.PlayResume("anna", "movie", new(uint(12))) != 0 ||
+		database.PlayResume(new("anna"), new("movie"), new(uint(12))) != 0 ||
 		database.Getdatarow[int](false, "select count() from play_sessions") != 0 {
 		t.Fatalf("recorded below 5%%: %+v", list)
 	}
@@ -178,7 +180,7 @@ func TestPlayerProgressAndStop(t *testing.T) {
 		t.Errorf("%d play sessions, want 1", n)
 	}
 
-	if got := database.PlayResume("anna", "movie", new(uint(12))); got != 420 {
+	if got := database.PlayResume(new("anna"), new("movie"), new(uint(12))); got != 420 {
 		t.Errorf("resume at %v, want 420", got)
 	}
 
@@ -288,7 +290,7 @@ func TestContinueIsNotANewPlay(t *testing.T) {
 			false,
 			"select count() from play_sessions where resumed = 1",
 		) != 1 {
-		t.Fatalf("after continuing: %d plays, sessions %v", plays(), database.PlaySessionsSince(1))
+		t.Fatalf("after continuing: %d plays, sessions %v", plays(), database.PlaySessionsSince(new(1)))
 	}
 
 	play("third123", "990") // finished

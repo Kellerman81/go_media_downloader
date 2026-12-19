@@ -33,7 +33,8 @@ func TestDownloadNzbGuardsMissingConfig(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			d := &downloadertype{
 				Cfgp:    &config.MediaTypeConfig{},
@@ -60,7 +61,8 @@ func TestSavePath(t *testing.T) {
 		{"nzbvortex", "/a", "/target"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		d := &downloadertype{
 			TargetCfg:     &config.PathsConfig{Path: "/target"},
 			DownloaderCfg: &config.DownloaderConfig{DlType: tt.dlType, DelugeDlTo: tt.dlTo},
@@ -273,7 +275,7 @@ func TestFindNewDownload(t *testing.T) {
 // TestClientProtocol: a release goes only to a client of its protocol; the
 // fallback entry is the first fitting one.
 func TestClientProtocol(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		dlType  string
 		torrent bool
 		want    bool
@@ -284,7 +286,9 @@ func TestClientProtocol(t *testing.T) {
 		{"qbittorrent", false, false},
 		{"drone", true, true},
 		{"drone", false, true},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := clientTakes(tc.dlType, tc.torrent); got != tc.want {
 			t.Errorf("%s torrent=%t: %t", tc.dlType, tc.torrent, got)
 		}

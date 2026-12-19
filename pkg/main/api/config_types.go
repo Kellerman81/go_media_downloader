@@ -39,6 +39,8 @@ type FormFieldDefinition struct {
 	// Addon is a button at the end of the field's input group (Generate,
 	// Find); text, password and number fields.
 	Addon gomponents.Node `json:"-"`
+	// Note is shown under the field (a warning about the value).
+	Note gomponents.Node `json:"-"`
 }
 
 // Pre-configured validators for common config types.
@@ -203,6 +205,18 @@ var pathsValidator = &ConfigValidator[config.PathsConfig]{
 		func(c config.PathsConfig) error {
 			if c.AudioLanguageSource != "" && !slices.Contains(audioLanguageSources, c.AudioLanguageSource) {
 				return errors.New("audio_language_source must be tags or whisper")
+			}
+
+			return nil
+		},
+		func(c config.PathsConfig) error {
+			switch {
+			case c.StorageLowSpacePercent < -1 || c.StorageLowSpacePercent > 99:
+				return errors.New("storage_low_space_percent must be between -1 and 99")
+			case c.StorageCriticalSpacePercent < -1 || c.StorageCriticalSpacePercent > 99:
+				return errors.New("storage_critical_space_percent must be between -1 and 99")
+			case c.StorageLowSpacePercent > 0 && c.StorageCriticalSpacePercent > c.StorageLowSpacePercent:
+				return errors.New("storage_critical_space_percent must not be above storage_low_space_percent")
 			}
 
 			return nil

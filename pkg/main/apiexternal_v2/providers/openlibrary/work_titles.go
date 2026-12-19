@@ -51,15 +51,17 @@ func editionTitles(entries []olEditionEntry, languages []string) map[string]stri
 
 	counts := make(map[string]map[string][]spelling) // language -> normalized title -> spellings
 
-	for i := range entries {
-		title := strings.TrimRight(strings.TrimSpace(entries[i].Title), " .,;:/")
+	for entryIndex := range entries {
+		title := strings.TrimRight(strings.TrimSpace(entries[entryIndex].Title), " .,;:/")
 		slug := normalizeWorkTitle(title)
 
 		if slug == "" {
 			continue
 		}
 
-		for _, l := range entries[i].Languages {
+		items := entries[entryIndex].Languages
+		for itemIndex := range items {
+			l := items[itemIndex]
 			lang := config.LanguageCode(strings.TrimPrefix(l.Key, "/languages/"))
 			if !slices.Contains(languages, lang) {
 				continue
@@ -73,12 +75,12 @@ func editionTitles(entries []olEditionEntry, languages []string) map[string]stri
 
 			found := false
 
-			for j := range sp {
-				if sp[j].title != title {
+			for spIndex2 := range sp {
+				if sp[spIndex2].title != title {
 					continue
 				}
 
-				sp[j].n++
+				sp[spIndex2].n++
 
 				found = true
 
@@ -101,7 +103,8 @@ func editionTitles(entries []olEditionEntry, languages []string) map[string]stri
 		for _, sp := range slugs {
 			total, pick := 0, sp[0]
 
-			for _, s := range sp {
+			for spIndex := range sp {
+				s := sp[spIndex]
 				total += s.n
 				if s.n > pick.n || (s.n == pick.n && nonASCII(s.title) > nonASCII(pick.title)) {
 					pick = s

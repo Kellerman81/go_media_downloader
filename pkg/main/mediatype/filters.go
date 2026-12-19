@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // The filters the exports and the Library share: an entry's people, years
@@ -14,23 +15,39 @@ import (
 // audiobooks and books), with one argument, the name (case ignored). ""
 // for a type without people.
 func PeopleCond(libType, dbID string) string {
-	var names string
+	// No derived table: MySQL/MariaDB can't see the outer dbID inside one.
+	var from string
 
 	switch libType {
 	case "movie", "series":
-		names = "SELECT mc.name AS n FROM media_cast mc WHERE mc.kind = '" + libType + "' AND mc.db_id = " + dbID
+		from = logger.JoinStrings(
+			"media_cast x WHERE x.kind = '",
+			libType,
+			"' AND x.db_id = ",
+			dbID,
+		)
 	case "album":
-		names = "SELECT ar.name AS n FROM dbalbum_artists aa INNER JOIN dbartists ar ON ar.id = aa.dbartist_id WHERE aa.dbalbum_id = " + dbID
+		from = logger.JoinStrings(
+			"dbalbum_artists aa INNER JOIN dbartists x ON x.id = aa.dbartist_id WHERE aa.dbalbum_id = ",
+			dbID,
+		)
 	case "audiobook":
-		names = "SELECT au.name AS n FROM dbaudiobook_authors ba INNER JOIN dbauthors au ON au.id = ba.dbauthor_id " +
-			"WHERE ba.dbaudiobook_id = " + dbID
+		from = logger.JoinStrings(
+			"dbaudiobook_authors ba INNER JOIN dbauthors x ON x.id = ba.dbauthor_id ",
+			"WHERE ba.dbaudiobook_id = ",
+			dbID,
+		)
+
 	case "book":
-		names = "SELECT au.name AS n FROM dbbooks bk INNER JOIN dbauthors au ON au.id = bk.dbauthor_id WHERE bk.id = " + dbID
+		from = logger.JoinStrings(
+			"dbbooks bk INNER JOIN dbauthors x ON x.id = bk.dbauthor_id WHERE bk.id = ",
+			dbID,
+		)
 	default:
 		return ""
 	}
 
-	return "EXISTS (SELECT 1 FROM (" + names + ") WHERE lower(n) = lower(?))"
+	return logger.JoinStrings("EXISTS (SELECT 1 FROM ", from, " AND lower(x.name) = lower(?))")
 }
 
 // AnyOf joins conditions as alternatives: " AND (a OR b)", "" for none.
@@ -39,7 +56,7 @@ func AnyOf(conds []string) string {
 		return ""
 	}
 
-	return " AND (" + strings.Join(conds, " OR ") + ")"
+	return logger.JoinStrings(" AND (", logger.JoinStringsSep(conds, " OR "), ")")
 }
 
 // PeopleFilter is the filter "one of these people" for the type.
@@ -54,7 +71,8 @@ func PeopleFilter(libType, dbID string, people []string) (string, []any) {
 		args  []any
 	)
 
-	for _, p := range people {
+	for peopleIndex := range people {
+		p := people[peopleIndex]
 		if p = strings.TrimSpace(p); p != "" {
 			conds = append(conds, cond)
 			args = append(args, p)
@@ -72,7 +90,8 @@ func YearsFilter(year string, years []string) (string, []any) {
 		args  []any
 	)
 
-	for _, y := range years {
+	for yearIndex := range years {
+		y := years[yearIndex]
 		from, to, ok := config.ExportYearRange(y)
 		if !ok {
 			continue
@@ -80,13 +99,15 @@ func YearsFilter(year string, years []string) (string, []any) {
 
 		switch {
 		case from > 0 && to > 0:
-			conds = append(conds, year+" BETWEEN ? AND ?")
+			conds = append(conds, logger.JoinStrings(year, " BETWEEN ? AND ?"))
 			args = append(args, from, to)
+
 		case from > 0:
-			conds = append(conds, year+" >= ?")
+			conds = append(conds, logger.JoinStrings(year, " >= ?"))
 			args = append(args, from)
+
 		default:
-			conds = append(conds, "("+year+" > 0 AND "+year+" <= ?)")
+			conds = append(conds, logger.JoinStrings("(", year, " > 0 AND ", year, " <= ?)"))
 			args = append(args, to)
 		}
 	}
@@ -102,9 +123,13 @@ func FoldersFilter(files, fk, id string, folders []string) (string, []any) {
 		args  []any
 	)
 
-	for _, d := range folders {
+	for folderIndex := range folders {
+		d := folders[folderIndex]
 		if d = strings.TrimRight(strings.TrimSpace(d), `/\`); d != "" {
-			conds = append(conds, "EXISTS (SELECT 1 FROM "+files+" f WHERE f."+fk+" = "+id+" AND f.location LIKE ? ESCAPE '\\')")
+			conds = append(
+				conds,
+				logger.JoinStrings("EXISTS (SELECT 1 FROM ", files, " f WHERE f.", fk, " = ", id, " AND f.location LIKE ? ESCAPE '\\')"),
+			)
 			args = append(args, LikePrefix(d))
 		}
 	}
@@ -118,10 +143,10 @@ func LikePrefix(d string) string {
 
 	// Windows installs store backslashes.
 	if strings.Contains(d, `\`) && !strings.Contains(d, "/") {
-		return esc + `\\%`
+		return logger.JoinStrings(esc, `\\%`)
 	}
 
-	return esc + "/%"
+	return logger.JoinStrings(esc, "/%")
 }
 
 // SplitValues splits a filter value of the Library's address: entries
@@ -131,7 +156,9 @@ func SplitValues(v string, years bool) []string {
 
 	var out []string
 
-	for _, p := range strings.FieldsFunc(v, sep) {
+	items := strings.FieldsFunc(v, sep)
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if p = strings.TrimSpace(p); p != "" {
 			out = append(out, p)
 		}

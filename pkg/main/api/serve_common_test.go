@@ -62,7 +62,9 @@ func clientTestData(t *testing.T) *clientFixture {
 	useTestConfig(t, cfg)
 	useRememberSecret(t)
 
-	for _, f := range []string{"movie.mkv", "e1.mkv", "e2.mkv", "01 - Song.mp3", "part1.mp3", "novel.epub", "saga 2.cbz"} {
+	items := []string{"movie.mkv", "e1.mkv", "e2.mkv", "01 - Song.mp3", "part1.mp3", "novel.epub", "saga 2.cbz"}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if err := os.WriteFile(filepath.Join(dir, f), []byte("data of "+f), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -70,7 +72,7 @@ func clientTestData(t *testing.T) *clientFixture {
 
 	loc := func(f string) string { return strings.ReplaceAll(filepath.Join(dir, f), "'", "''") }
 
-	for _, s := range []string{
+	values := []string{
 		"insert into dbmovies (id, title, year, overview, imdb_id, moviedb_id, genres) values (1, 'Alien', 1979, 'In space', 'tt0078748', 348, 'Horror,Sci-Fi'), (2, 'Missing', 2000, '', '', 0, '')",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 2, 'EN List')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location, file_size) values (11, 1, 1, '" + loc("movie.mkv") + "', 18)",
@@ -97,7 +99,9 @@ func clientTestData(t *testing.T) *clientFixture {
 		"insert into dbcomics (id, title, series_name, number, unit, publisher, year) values (1, 'Saga #2', 'Saga', '2', 'issue', 'Image', 2012)",
 		"insert into comics (id, dbcomic_id, listname) values (1, 1, 'C List')",
 		"insert into comic_files (id, comic_id, dbcomic_id, location, file_size) values (61, 1, 1, '" + loc("saga 2.cbz") + "', 19)",
-	} {
+	}
+	for valueIndex := range values {
+		s := values[valueIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatalf("%s: %v", s, err)
 		}
@@ -145,8 +149,8 @@ func (f *clientFixture) do(
 	req := httptest.NewRequest(method, target, body)
 	req.RemoteAddr = "192.168.1.20:5000"
 
-	for k, v := range header {
-		req.Header[k] = v
+	for headerKey, v := range header {
+		req.Header[headerKey] = v
 	}
 
 	w := httptest.NewRecorder()
@@ -331,7 +335,9 @@ func TestRenderAccountApps(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "http://media.example/account", nil)
 
 	out := renderComponentToString(renderAccountApps(c, adminAccess))
-	for _, want := range []string{"http://media.example/jellyfin", "http://media.example/dav", "http://media.example/subsonic", "http://media.example/audiobookshelf", "http://media.example/opds", "DLNA"} {
+	wants := []string{"http://media.example/jellyfin", "http://media.example/dav", "http://media.example/subsonic", "http://media.example/audiobookshelf", "http://media.example/opds", "DLNA"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %s: %s", want, out)
 		}

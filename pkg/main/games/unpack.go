@@ -44,7 +44,7 @@ func LastUnpack() *UnpackResult { return lastUnpack.Load() }
 
 // GameDir is the unpacked game folder a file belongs to ("" none).
 func GameDir(location string) string {
-	for d, i := filepath.Dir(location), 0; i < 4; d, i = filepath.Dir(d), i+1 {
+	for d, iteration := filepath.Dir(location), 0; iteration < 4; d, iteration = filepath.Dir(d), iteration+1 {
 		if fileExists(filepath.Join(d, unpackedMarker)) {
 			return d
 		}
@@ -75,7 +75,7 @@ func unpackedTop(dir string) string {
 // is a zip.
 func ROMName(g *database.Game, sys System) string {
 	if dir := GameDir(g.Location); dir != "" && folderWhole(g, sys) {
-		return filepath.Base(dir) + ".zip"
+		return logger.JoinStrings(filepath.Base(dir), ".zip")
 	}
 
 	return filepath.Base(g.Location)
@@ -113,9 +113,9 @@ func UnpackAndScan(ctx context.Context, g *database.Game) {
 	}
 
 	groups := config.GetSettingsGameAll()
-	for i := range groups {
-		if groups[i].Name == g.MediaGroup {
-			ScanGroup(ctx, &groups[i])
+	for groupIndex := range groups {
+		if groups[groupIndex].Name == g.MediaGroup {
+			ScanGroup(ctx, &groups[groupIndex])
 		}
 	}
 
@@ -135,7 +135,7 @@ func unpack(ctx context.Context, g *database.Game) (string, error) {
 		return "", fmt.Errorf("%s exists already", target)
 	}
 
-	tmp := target + ".unpacking"
+	tmp := logger.JoinStrings(target, ".unpacking")
 	os.RemoveAll(tmp)
 
 	top, err := unzipTo(ctx, g.Location, tmp)
@@ -155,7 +155,7 @@ func unpack(ctx context.Context, g *database.Game) (string, error) {
 	// launch config by it.
 	if err := os.WriteFile(
 		filepath.Join(tmp, unpackedMarker),
-		[]byte("top="+strings.TrimSuffix(top, "/")+"\n"),
+		[]byte(logger.JoinStrings("top=", strings.TrimSuffix(top, "/"), "\n")),
 		0o644,
 	); err != nil {
 		os.RemoveAll(tmp)
@@ -170,7 +170,7 @@ func unpack(ctx context.Context, g *database.Game) (string, error) {
 	}
 
 	size, mtime := dirState(target)
-	if err := database.MoveGame(g.ID, mainFile(target), size, mtime); err != nil {
+	if err := database.MoveGame(&g.ID, new(mainFile(target)), &size, &mtime); err != nil {
 		return target, err
 	}
 
@@ -192,7 +192,9 @@ func unzipTo(ctx context.Context, file, dir string) (string, error) {
 
 	top := zipTop(z.File)
 
-	for _, f := range z.File {
+	items := z.File
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
@@ -263,7 +265,8 @@ func unzipFile(f *zip.File, dst string) error {
 func zipTop(files []*zip.File) string {
 	top := ""
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		name := strings.ReplaceAll(f.Name, `\`, "/")
 
 		i := strings.Index(name, "/")
@@ -324,21 +327,26 @@ func mainFile(dir string) string {
 
 	ext := func(p string) string { return strings.ToLower(filepath.Ext(p)) }
 
-	for _, lead := range leadExts {
-		for _, f := range files {
+	leads := leadExts
+	for leadIndex := range leads {
+		lead := leads[leadIndex]
+		for fileIndex3 := range files {
+			f := files[fileIndex3]
 			if ext(f) == lead {
 				return f
 			}
 		}
 	}
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		if imageSystems[ext(f)] != "" {
 			return f
 		}
 	}
 
-	for _, f := range files {
+	for fileIndex2 := range files {
+		f := files[fileIndex2]
 		if dosProgramName(path.Base(strings.ToLower(f))) && (ext(f) == ".com" || isDOSExeFile(f)) {
 			return f
 		}
@@ -376,7 +384,9 @@ func allFiles(dir string) []string {
 func dirState(dir string) (int64, int64) {
 	var size, mtime int64
 
-	for _, f := range allFiles(dir) {
+	items := allFiles(dir)
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if st, err := os.Stat(f); err == nil {
 			size += st.Size()
 
@@ -397,7 +407,8 @@ func WriteDirZip(w io.Writer, dir, first string) error {
 		files = append(append([]string{first}, files[:i]...), files[i+1:]...)
 	}
 
-	for _, p := range files {
+	for fileIndex := range files {
+		p := files[fileIndex]
 		if err := addZipFile(zw, dir, p); err != nil {
 			return err
 		}

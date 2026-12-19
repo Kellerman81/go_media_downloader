@@ -80,9 +80,9 @@ func TestWithLanguage(t *testing.T) {
 		t.Fatalf("requests: %q", queries)
 	}
 
-	for i := range want {
-		if queries[i] != want[i] {
-			t.Errorf("request %d: %q, want %q", i, queries[i], want[i])
+	for wantIndex := range want {
+		if queries[wantIndex] != want[wantIndex] {
+			t.Errorf("request %d: %q, want %q", wantIndex, queries[wantIndex], want[wantIndex])
 		}
 	}
 }
@@ -163,14 +163,20 @@ func TestAuthByKeyKind(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	for _, c := range []struct{ key, auth, param string }{
+	items := []struct{ key, auth, param string }{
 		{token, "Bearer " + token, ""},
 		{apiKey, "", apiKey},
-	} {
-		p := NewProviderWithConfig(base.ClientConfig{BaseURL: srv.URL + "/3", Timeout: 5 * time.Second}, c.key)
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
+		p := NewProviderWithConfig(
+			base.ClientConfig{BaseURL: srv.URL + "/3", Timeout: 5 * time.Second},
+			c.key,
+		)
 
 		res, err := p.GetPopularMovies(context.Background(), 1)
-		if err != nil || res == nil || len(res.Results) != 1 || gotAuth != c.auth || gotKey != c.param {
+		if err != nil || res == nil || len(res.Results) != 1 || gotAuth != c.auth ||
+			gotKey != c.param {
 			t.Errorf("%.8s: auth %q key %q, %+v %v", c.key, gotAuth, gotKey, res, err)
 		}
 	}

@@ -368,7 +368,7 @@ func getfuncarr[T any](u *T, s *sqlx.Rows) error {
 		*bool:
 		return s.Scan(u)
 	default:
-		return s.StructScan(u)
+		return scanStruct(s, s.Mapper, u)
 	}
 }
 
@@ -387,7 +387,7 @@ func Structscan[t any](querystring string, imdb bool, id ...any) (*t, error) {
 
 	var u t
 
-	err := row.StructScan(&u)
+	err := scanStruct(row, row.Mapper, &u)
 	if err != nil {
 		logSQLError(err, querystring)
 
@@ -410,7 +410,7 @@ func structscan1(querystring string, u any, id *uint) error {
 		return errStmtFailed
 	}
 
-	return row.StructScan(u)
+	return scanStruct(row, row.Mapper, u)
 }
 
 // StructscanT executes a SQL query and scans the result into a slice of the provided struct type.
@@ -438,10 +438,26 @@ func StructscanT[t any](imdb bool, size uint, querystring string, args ...any) [
 		result = make([]t, 0, size)
 	}
 
-	var u t
+	var (
+		u    t
+		dest []any
+	)
 
 	for rows.Next() {
-		err = rows.StructScan(&u)
+		if dest == nil {
+			cols, cerr := rows.Columns()
+			if cerr == nil {
+				dest, cerr = structDests(cols, rows.Mapper, &u)
+			}
+
+			if cerr != nil {
+				logSQLError(cerr, querystring)
+
+				return result
+			}
+		}
+
+		err = rows.Scan(dest...)
 		if err != nil {
 			logSQLError(err, querystring)
 
@@ -1119,7 +1135,7 @@ func GetTableDefaults(table string) QueryParams {
 
 	case "picture_notes":
 		q.Table = "picture_notes"
-		q.DefaultColumns = "id,created_at,updated_at,media_group,kind,ref,username,text"
+		q.DefaultColumns = "id,created_at,updated_at,media_group,kind,ref,username,private,text"
 		q.DefaultQuery = " where id like ? or media_group like ? or kind like ? or ref like ? or username like ? or text like ?"
 		q.DefaultQueryParamCount = 6
 		q.DefaultOrderBy = " order by id desc"
@@ -1132,6 +1148,39 @@ func GetTableDefaults(table string) QueryParams {
 		q.DefaultQueryParamCount = 3
 		q.DefaultOrderBy = " order by id desc"
 		q.Object = PictureFace{}
+
+	case "user_twofactor":
+		q.Table = "user_twofactor"
+		// The secret and the recovery code hashes stay out of the grid.
+		q.DefaultColumns = "user_id,totp_step,updated_at"
+		q.DefaultQuery = " where user_id like ?"
+		q.DefaultQueryParamCount = 1
+		q.DefaultOrderBy = " order by user_id"
+		q.Object = UserTwoFactor{}
+
+	case "user_passkeys":
+		q.Table = "user_passkeys"
+		q.DefaultColumns = "id,user_id,created_at,last_used,name,alg,sign_count"
+		q.DefaultQuery = " where id like ? or user_id like ? or name like ?"
+		q.DefaultQueryParamCount = 3
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = UserPasskey{}
+
+	case "media_filters":
+		q.Table = "media_filters"
+		q.DefaultColumns = "username,kind,item_id,settings,updated_at"
+		q.DefaultQuery = " where username like ? or kind like ? or item_id like ?"
+		q.DefaultQueryParamCount = 3
+		q.DefaultOrderBy = " order by updated_at desc"
+		q.Object = MediaFilter{}
+
+	case "site_downloads":
+		q.Table = "site_downloads"
+		q.DefaultColumns = "id,created_at,started_at,ended_at,site,media_type,media_group,title,url,uploader,username,status,files,error,imported"
+		q.DefaultQuery = " where title like ? or site like ? or url like ? or username like ?"
+		q.DefaultQueryParamCount = 4
+		q.DefaultOrderBy = " order by id desc"
+		q.Object = SiteDownload{}
 
 	case "geo_places":
 		q.Table = "geo_places"
@@ -1560,7 +1609,7 @@ func (qu *Querywithargs) buildquery() {
 	switch {
 	case qu.Select != "":
 		bld.WriteString(qu.Select)
-	case logger.ContainsI(qu.defaultcolumns, qu.Table+logger.StrDot):
+	case logger.ContainsI(qu.defaultcolumns, logger.JoinStrings(qu.Table, logger.StrDot)):
 		bld.WriteString(qu.defaultcolumns)
 	default:
 		if qu.InnerJoin != "" {
@@ -2236,18 +2285,18 @@ func InsertArray(table string, columns []string, values ...any) (sql.Result, err
 	bld.WriteString(" (")
 
 	// Write column names
-	for idx, col := range columns {
-		if idx > 0 {
+	for columnIndex := range columns {
+		if columnIndex > 0 {
 			bld.WriteByte(',')
 		}
 
-		bld.WriteString(col)
+		bld.WriteString(columns[columnIndex])
 	}
 
 	bld.WriteString(") values (?")
 
 	// Write placeholders
-	for i := 1; i < len(columns); i++ {
+	for columnIndex2 := 1; columnIndex2 < len(columns); columnIndex2++ {
 		bld.WriteString(",?")
 	}
 
@@ -2269,12 +2318,12 @@ func UpdateArray(table string, columns []string, where string, args ...any) (sql
 	bld.WriteString(table)
 	bld.WriteString(" set ")
 
-	for idx := range columns {
-		if idx != 0 {
+	for columnIndex := range columns {
+		if columnIndex != 0 {
 			bld.WriteByte(',')
 		}
 
-		bld.WriteString(columns[idx])
+		bld.WriteString(columns[columnIndex])
 		bld.WriteString(" = ?")
 	}
 
@@ -2293,9 +2342,9 @@ func UpdateArray(table string, columns []string, where string, args ...any) (sql
 // to delete. The args parameters allow providing arguments to replace any ?
 // placeholders in the where condition.
 func DeleteRow(table, where string, args ...any) (sql.Result, error) {
-	querystring := "delete from " + table
+	querystring := logger.JoinStrings("delete from ", table)
 	if where != "" {
-		querystring = querystring + " where " + where
+		querystring = logger.JoinStrings(querystring, " where ", where)
 	}
 
 	if GetDBLogLevel() == logger.StrDebug {
@@ -2340,6 +2389,10 @@ func DBQuickCheck() string {
 	logger.Logtype("info", 0).
 		Msg("Check Database for Errors")
 
+	if dbMySQL {
+		return mysqlCheckTables(true)
+	}
+
 	return queryrowfulllockconnect("PRAGMA quick_check;")
 }
 
@@ -2351,6 +2404,10 @@ func DBQuickCheck() string {
 func DBIntegrityCheck() string {
 	logger.Logtype("info", 0).
 		Msg("Check Database for Integrity")
+
+	if dbMySQL {
+		return mysqlCheckTables(false)
+	}
 
 	return queryrowfulllockconnect("PRAGMA integrity_check;")
 }
@@ -2390,9 +2447,9 @@ func GetDbstaticTwoStringOneInt(
 	// Filter elements that match the ID
 	var result []syncops.DbstaticTwoStringOneInt
 
-	for idx := range s {
-		if s[idx].Num == id {
-			result = append(result, s[idx])
+	for elementIndex := range s {
+		if s[elementIndex].Num == id {
+			result = append(result, s[elementIndex])
 		}
 	}
 
@@ -2415,6 +2472,12 @@ func ExchangeImdbDB() {
 		dbfiletemp = "./databases/imdbtemp.db"
 		dbfilebak  = "./databases/imdb.db.bak"
 	)
+
+	if dbMySQL {
+		exchangeImdbMySQL(dbfiletemp)
+
+		return
+	}
 
 	if !checkFile(dbfile) {
 		return
@@ -2492,7 +2555,7 @@ func validateImdbDBFile(path string) error {
 		return fmt.Errorf("%s: empty file", path)
 	}
 
-	db, err := sqlx.Connect("sqlite", "file:"+path+"?mode=ro&_pragma=busy_timeout(10000)")
+	db, err := sqlx.Connect("sqlite", logger.JoinStrings("file:", path, "?mode=ro&_pragma=busy_timeout(10000)"))
 	if err != nil {
 		return fmt.Errorf("%s: open: %w", path, err)
 	}

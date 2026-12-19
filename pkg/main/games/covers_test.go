@@ -130,8 +130,8 @@ func formatCRC(v uint32) string {
 	const hex = "0123456789ABCDEF"
 
 	b := make([]byte, 8)
-	for i := 7; i >= 0; i-- {
-		b[i] = hex[v&0xF]
+	for iteration := 7; iteration >= 0; iteration-- {
+		b[iteration] = hex[v&0xF]
 		v >>= 4
 	}
 

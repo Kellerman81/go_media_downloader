@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Item is a title of a list: a movie by its IMDb id, a series by its TVDB
@@ -67,13 +68,15 @@ func Radarr(ctx context.Context, serverURL, apiKey string) ([]Item, error) {
 		ImdbID string `json:"imdbId"`
 	}
 
-	if err := getJSON(ctx, client("radarr"), strings.TrimSuffix(serverURL, "/")+"/api/v3/movie",
+	if err := getJSON(ctx, client("radarr"), logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), "/api/v3/movie"),
 		map[string]string{"X-Api-Key": apiKey}, &movies); err != nil {
 		return nil, err
 	}
 
 	out := make([]Item, 0, len(movies))
-	for _, m := range movies {
+	items := movies
+	for itemIndex := range items {
+		m := items[itemIndex]
 		out = append(out, Item{Title: m.Title, ImdbID: m.ImdbID})
 	}
 
@@ -92,13 +95,15 @@ func Sonarr(ctx context.Context, serverURL, apiKey string) ([]Item, error) {
 		ImdbID string `json:"imdbId"`
 	}
 
-	if err := getJSON(ctx, client("sonarr"), strings.TrimSuffix(serverURL, "/")+"/api/v3/series",
+	if err := getJSON(ctx, client("sonarr"), logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), "/api/v3/series"),
 		map[string]string{"X-Api-Key": apiKey}, &series); err != nil {
 		return nil, err
 	}
 
 	out := make([]Item, 0, len(series))
-	for _, s := range series {
+	items := series
+	for itemIndex := range items {
+		s := items[itemIndex]
 		out = append(out, Item{Title: s.Title, TvdbID: s.TvdbID, ImdbID: s.ImdbID})
 	}
 
@@ -158,7 +163,7 @@ func Kitsu(ctx context.Context, user string) ([]Item, error) {
 	if err := getJSON(
 		ctx,
 		c,
-		KitsuURL+"/users?filter[name]="+url.QueryEscape(user),
+		logger.JoinStrings(KitsuURL, "/users?filter[name]=", url.QueryEscape(user)),
 		headers,
 		&users,
 	); err != nil {
@@ -166,11 +171,10 @@ func Kitsu(ctx context.Context, user string) ([]Item, error) {
 	}
 
 	if len(users.Data) == 0 {
-		return nil, errors.New("kitsu: no user " + user)
+		return nil, errors.New(logger.JoinStrings("kitsu: no user ", user))
 	}
 
-	next := KitsuURL + "/library-entries?filter[userId]=" + users.Data[0].ID +
-		"&filter[kind]=anime&filter[status]=current,planned&include=anime,anime.mappings&page[limit]=20"
+	next := logger.JoinStrings(KitsuURL, "/library-entries?filter[userId]=", users.Data[0].ID, "&filter[kind]=anime&filter[status]=current,planned&include=anime,anime.mappings&page[limit]=20")
 
 	var out []Item
 
@@ -185,11 +189,15 @@ func Kitsu(ctx context.Context, user string) ([]Item, error) {
 		// page) hold the TVDB ids.
 		titles, animeMaps, tvdbOf, tvdb := map[string]string{}, map[string][]string{}, map[string]int{}, map[string]int{}
 
-		for _, inc := range doc.Included {
+		incs := doc.Included
+		for incIndex := range incs {
+			inc := incs[incIndex]
 			switch inc.Type {
 			case "anime":
 				titles[inc.ID] = inc.Attributes.CanonicalTitle
-				for _, m := range inc.Relationships.Mappings.Data {
+				items := inc.Relationships.Mappings.Data
+				for itemIndex := range items {
+					m := items[itemIndex]
 					animeMaps[inc.ID] = append(animeMaps[inc.ID], m.ID)
 				}
 
@@ -206,7 +214,8 @@ func Kitsu(ctx context.Context, user string) ([]Item, error) {
 		}
 
 		for anime, maps := range animeMaps {
-			for _, m := range maps {
+			for mapIndex := range maps {
+				m := maps[mapIndex]
 				if tvdbOf[m] > 0 {
 					tvdb[anime] = tvdbOf[m]
 
@@ -215,7 +224,9 @@ func Kitsu(ctx context.Context, user string) ([]Item, error) {
 			}
 		}
 
-		for _, e := range doc.Data {
+		values := doc.Data
+		for valueIndex := range values {
+			e := values[valueIndex]
 			if e.Relationships.Anime.Data == nil {
 				continue
 			}
@@ -243,10 +254,12 @@ func MyAnimeList(ctx context.Context, clientID, user string) ([]Item, error) {
 
 	var out []Item
 
-	for _, status := range []string{"watching", "plan_to_watch"} {
-		next := MyAnimeListURL + "/users/" + url.PathEscape(
+	items := []string{"watching", "plan_to_watch"}
+	for itemIndex := range items {
+		status := items[itemIndex]
+		next := logger.JoinStrings(MyAnimeListURL, "/users/", url.PathEscape(
 			user,
-		) + "/animelist?status=" + status + "&limit=1000"
+		), "/animelist?status=", status, "&limit=1000")
 
 		for page := 0; next != "" && page < 20; page++ {
 			var r struct {
@@ -264,7 +277,9 @@ func MyAnimeList(ctx context.Context, clientID, user string) ([]Item, error) {
 				return out, err
 			}
 
-			for _, d := range r.Data {
+			values := r.Data
+			for valueIndex := range values {
+				d := values[valueIndex]
 				out = append(out, Item{Title: d.Node.Title})
 			}
 
@@ -297,7 +312,7 @@ func TVDBFavorites(ctx context.Context, apiKey, pin string) ([]Item, error) {
 	if err := c.MakeRequestWithHeaders(
 		ctx,
 		http.MethodPost,
-		TVDBURL+"/login",
+		logger.JoinStrings(TVDBURL, "/login"),
 		bytes.NewReader(body),
 		&login,
 		nil,
@@ -315,16 +330,16 @@ func TVDBFavorites(ctx context.Context, apiKey, pin string) ([]Item, error) {
 	if err := getJSON(
 		ctx,
 		c,
-		TVDBURL+"/user/favorites",
-		map[string]string{"Authorization": "Bearer " + login.Data.Token},
+		logger.JoinStrings(TVDBURL, "/user/favorites"),
+		map[string]string{"Authorization": logger.JoinStrings("Bearer ", login.Data.Token)},
 		&favs,
 	); err != nil {
 		return nil, err
 	}
 
 	out := make([]Item, 0, len(favs.Data.Series))
-	for _, id := range favs.Data.Series {
-		out = append(out, Item{TvdbID: id})
+	for idIndex := range favs.Data.Series {
+		out = append(out, Item{TvdbID: favs.Data.Series[idIndex]})
 	}
 
 	return out, nil

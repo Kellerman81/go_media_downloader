@@ -15,9 +15,9 @@ import (
 
 func changelogCommits(n int) []ghCommit {
 	out := make([]ghCommit, n)
-	for i := range out {
-		out[i].SHA = fmt.Sprintf("%07x%033d", 0xabc0000+i, 0)
-		out[i].Commit.Committer.Date = time.Date(2026, 11, 20-i, 12, 0, 0, 0, time.Local)
+	for outIndex := range out {
+		out[outIndex].SHA = fmt.Sprintf("%07x%033d", 0xabc0000+outIndex, 0)
+		out[outIndex].Commit.Committer.Date = time.Date(2026, 11, 20-outIndex, 12, 0, 0, 0, time.Local)
 	}
 
 	return out
@@ -56,8 +56,10 @@ func TestChangelogPage(t *testing.T) {
 		calls++
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `[`)
-		for i, c := range commits {
-			if i > 0 {
+		for commitIndex := range commits {
+			c := &commits[commitIndex]
+
+			if commitIndex > 0 {
 				fmt.Fprint(w, ",")
 			}
 			fmt.Fprintf(
@@ -109,7 +111,9 @@ func TestChangelogPage(t *testing.T) {
 	}
 
 	page := b.String()
-	for _, want := range []string{"v1.2.3", "This build", "Not in this build", "Newest change", "&lt;b&gt;text&lt;/b&gt;", "1 newer commits"} {
+	wants := []string{"v1.2.3", "This build", "Not in this build", "Newest change", "&lt;b&gt;text&lt;/b&gt;", "1 newer commits"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}

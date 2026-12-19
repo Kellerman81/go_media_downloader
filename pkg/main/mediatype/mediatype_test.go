@@ -250,9 +250,12 @@ func TestSchedulerJobNames(t *testing.T) {
 	mediatype.ForEach(func(h mediatype.Handler) {
 		seen := map[string]bool{}
 
-		for _, pair := range h.GetSchedulerJobNames() {
+		pairList := h.GetSchedulerJobNames()
+		for pairIndex := range pairList {
+			pair := &pairList[pairIndex]
+
 			if pair[0] == "" || pair[1] == "" {
-				t.Errorf("%s: empty job name in %v", h.GetTableName(), pair)
+				t.Errorf("%s: empty job name in %v", h.GetTableName(), *pair)
 			}
 
 			if seen[pair[0]] {

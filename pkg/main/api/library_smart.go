@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Smart playlists are the account's saved views of the Library (a search
@@ -58,7 +59,7 @@ func viewGroup(v *savedView) string {
 // accounts share of the media groups it sees.
 func savedViews(acc *userAccess) []savedView {
 	user := accName(acc)
-	views := accountViews(database.GetUserSettings(user))
+	views := accountViews(database.GetUserSettings(&user))
 
 	return append(views, sharedViews(acc)...)
 }
@@ -70,16 +71,20 @@ func sharedViews(acc *userAccess) []savedView {
 
 	var out []savedView
 
-	for _, u := range database.StructscanT[database.User](false, 0,
-		"select username, settings from users where username <> ? collate nocase and settings like '%shared%'", user) {
-		for _, v := range accountViews(u.Settings) {
+	items := database.StructscanT[database.User](false, 0,
+		"select username, settings from users where username <> ? collate nocase and settings like '%shared%'", &user)
+	for itemIndex := range items {
+		u := items[itemIndex]
+		values := accountViews(u.Settings)
+		for valueIndex := range values {
+			v := values[valueIndex]
 			if !v.Shared || !acc.AllowsGroup(viewGroup(&v)) {
 				continue
 			}
 
 			v.Owner = u.Username
 
-			v.Name += " (" + u.Username + ")"
+			v.Name = logger.JoinStrings(v.Name, " (", u.Username, ")")
 
 			out = append(out, v)
 		}
@@ -97,11 +102,12 @@ func sharedViewsJSON(views []savedView) string {
 	}
 
 	out := make([]shared, 0, len(views))
-	for _, v := range views {
+	for viewIndex := range views {
+		v := views[viewIndex]
 		out = append(
 			out,
 			shared{
-				Name:   strings.TrimSuffix(v.Name, " ("+v.Owner+")"),
+				Name:   strings.TrimSuffix(v.Name, logger.JoinStrings(" (", v.Owner, ")")),
 				Owner:  v.Owner,
 				Params: v.Params,
 			},
@@ -122,7 +128,9 @@ func smartID(v *savedView) uint64 { return uint64(crc32.ChecksumIEEE([]byte(v.Na
 
 // smartView returns the saved view with the ID the account sees.
 func smartView(acc *userAccess, id uint64) (*savedView, bool) {
-	for _, v := range savedViews(acc) {
+	items := savedViews(acc)
+	for itemIndex := range items {
+		v := items[itemIndex]
 		if smartID(&v) == id {
 			return &v, true
 		}
@@ -154,8 +162,8 @@ func smartEntries(acc *userAccess, lang string, v *savedView) (byte, []any) {
 		rows, _ := libraryEpisodeRows(g, q)
 
 		ids := make([]any, 0, len(rows))
-		for i := range rows {
-			ids = append(ids, uint64(rows[i].ID))
+		for rowIndex := range rows {
+			ids = append(ids, uint64(rows[rowIndex].ID))
 		}
 
 		return jfEpisode, ids
@@ -169,8 +177,8 @@ func smartEntries(acc *userAccess, lang string, v *savedView) (byte, []any) {
 	rows, _ := libraryRows(g, q)
 
 	ids := make([]any, 0, len(rows))
-	for i := range rows {
-		ids = append(ids, uint64(rows[i].ID))
+	for rowIndex2 := range rows {
+		ids = append(ids, uint64(rows[rowIndex2].ID))
 	}
 
 	return code, ids
@@ -188,21 +196,22 @@ func smartRows(acc *userAccess, lang string, v *savedView) (byte, []jfRow) {
 		jfKinds[code],
 		jfQuery{
 			Groups:  groupsOf(acc),
-			Cond:    " AND x.id IN (?" + strings.Repeat(", ?", len(ids)-1) + ")",
+			Cond:    logger.JoinStrings(" AND x.id IN (?", strings.Repeat(", ?", len(ids)-1), ")"),
 			Args:    ids,
 			NoTotal: true,
 		},
 	)
 
 	byID := make(map[uint64]jfRow, len(rows))
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		byID[r.ID] = r
 	}
 
 	out := make([]jfRow, 0, len(rows))
 
-	for _, id := range ids {
-		if r, ok := byID[id.(uint64)]; ok {
+	for idIndex := range ids {
+		if r, ok := byID[ids[idIndex].(uint64)]; ok {
 			out = append(out, r)
 		}
 	}

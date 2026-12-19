@@ -52,7 +52,9 @@ func TestSeriesConfigDetect(t *testing.T) {
 	}
 
 	out := post(srv.URL + "/list")
-	for _, want := range []string{"3 entries", "best guess", "Use these", "First Episode", "/v/2", "2024-01-02", `data-date=".//time/@datetime"`} {
+	wants := []string{"3 entries", "best guess", "Use these", "First Episode", "/v/2", "2024-01-02", `data-date=".//time/@datetime"`}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)
 		}
@@ -87,7 +89,11 @@ func TestSeriesConfigTVDBLookup(t *testing.T) {
 	lookup := func() string {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodGet, "/admin/seriesconfig/lookup?kind=tvdb&q=Breaking+Bad", nil)
+		c.Request = httptest.NewRequest(
+			http.MethodGet,
+			"/admin/seriesconfig/lookup?kind=tvdb&q=Breaking+Bad",
+			nil,
+		)
 		HandleSeriesConfigLookup(c)
 
 		return w.Body.String()
@@ -104,8 +110,11 @@ func TestSeriesConfigTVDBLookup(t *testing.T) {
 
 		switch r.URL.Path {
 		case "/3/search/tv":
-			fmt.Fprint(w, `{"results":[{"id":1396,"name":"Breaking Bad","first_air_date":"2008-01-20","overview":"A chemistry teacher."},`+
-				`{"id":999,"name":"Breaking Bad Fan Show","first_air_date":"2020-01-01"}]}`)
+			fmt.Fprint(
+				w,
+				`{"results":[{"id":1396,"name":"Breaking Bad","first_air_date":"2008-01-20","overview":"A chemistry teacher."},`+
+					`{"id":999,"name":"Breaking Bad Fan Show","first_air_date":"2020-01-01"}]}`,
+			)
 		case "/3/tv/1396/external_ids":
 			fmt.Fprint(w, `{"id":1396,"tvdb_id":81189,"imdb_id":"tt0903747"}`)
 		default:
@@ -114,13 +123,17 @@ func TestSeriesConfigTVDBLookup(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	providers.SetTMDB(tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"))
+	providers.SetTMDB(
+		tmdb.NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key"),
+	)
 	t.Cleanup(func() { providers.SetTMDB(nil) })
 
 	config.GetSettingsGeneral().TheMovieDBApiKey = "key"
 
 	out := lookup()
-	for _, want := range []string{"Breaking Bad", "81189", "2008", `data-idfield="serie_TvdbID"`} {
+	wants := []string{"Breaking Bad", "81189", "2008", `data-idfield="serie_TvdbID"`}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)
 		}
@@ -139,8 +152,12 @@ func TestSeriesConfigThePornDB(t *testing.T) {
 
 	comments, names := getSerieConfigMetadata()
 
-	form := renderComponentToString(renderSeriesConfigSections(&config.ManualConfig{}, "series", "serie", comments, names))
-	for _, want := range []string{`value="theporndb"`, `name="serie_ThePornDBSite"`, `scLookup(this, &#34;theporndb&#34;`} {
+	form := renderComponentToString(
+		renderSeriesConfigSections(&config.ManualConfig{}, "series", "serie", comments, names),
+	)
+	wants := []string{`value="theporndb"`, `name="serie_ThePornDBSite"`, `scLookup(this, &#34;theporndb&#34;`}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(form, want) {
 			t.Errorf("form lacks %s", want)
 		}
@@ -149,7 +166,11 @@ func TestSeriesConfigThePornDB(t *testing.T) {
 	lookup := func() string {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodGet, "/admin/seriesconfig/lookup?kind=theporndb&q=Moms+Teach+Sex", nil)
+		c.Request = httptest.NewRequest(
+			http.MethodGet,
+			"/admin/seriesconfig/lookup?kind=theporndb&q=Moms+Teach+Sex",
+			nil,
+		)
 		HandleSeriesConfigLookup(c)
 
 		return w.Body.String()
@@ -160,7 +181,10 @@ func TestSeriesConfigThePornDB(t *testing.T) {
 	}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"data":[{"id":187,"name":"Moms Teach Sex","url":"https://momsteachsex.com","network":{"name":"Nubiles"}}]}`)
+		fmt.Fprint(
+			w,
+			`{"data":[{"id":187,"name":"Moms Teach Sex","url":"https://momsteachsex.com","network":{"name":"Nubiles"}}]}`,
+		)
 	}))
 	defer srv.Close()
 
@@ -172,7 +196,9 @@ func TestSeriesConfigThePornDB(t *testing.T) {
 	config.GetSettingsGeneral().ThePornDBAPIKey = "tok"
 
 	out := lookup()
-	for _, want := range []string{"Moms Teach Sex", "187", "Nubiles", `data-idfield="serie_ThePornDBSite"`} {
+	items := []string{"Moms Teach Sex", "187", "Nubiles", `data-idfield="serie_ThePornDBSite"`}
+	for itemIndex := range items {
+		want := items[itemIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)
 		}
@@ -181,7 +207,11 @@ func TestSeriesConfigThePornDB(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(url.Values{
-		"serie_Name": {"Moms Teach Sex"}, "serie_Source": {"theporndb"}, "serie_ThePornDBSite": {" 187 "},
+		"serie_Name": {
+			"Moms Teach Sex",
+		},
+		"serie_Source":        {"theporndb"},
+		"serie_ThePornDBSite": {" 187 "},
 	}.Encode()))
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 

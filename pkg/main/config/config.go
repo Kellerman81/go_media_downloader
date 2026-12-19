@@ -1,13 +1,17 @@
 package config
 
 import (
+	"cmp"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -31,9 +35,31 @@ var (
 	mu         = sync.RWMutex{}
 )
 
+// FileWatcherActive is set once the config.toml watcher runs (main): only
+// then does a hand edit of the file apply without a restart.
+var FileWatcherActive atomic.Bool
+
 // GetConfigDir returns the directory path where configuration files are stored.
 func GetConfigDir() string {
 	return "./config"
+}
+
+// Created is set when this start created the config file: the first run.
+var Created bool
+
+// webKeyChars leaves out look-alikes (0/O, 1/l/I) so the key can be typed
+// from a screen.
+const webKeyChars = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+// NewWebKey is a random web API key (REST key, admin reset key) of 20 characters.
+func NewWebKey() string {
+	b := make([]byte, 20)
+	for i := range b {
+		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(webKeyChars))))
+		b[i] = webKeyChars[n.Int64()]
+	}
+
+	return string(b)
 }
 
 // LoadCfgDB loads the application configuration from a database file.
@@ -44,30 +70,22 @@ func GetConfigDir() string {
 func LoadCfgDB(reload bool) error {
 	if _, err := os.Stat(Configfile); errors.Is(err, os.ErrNotExist) {
 		fmt.Println(
-			"Config file not found. Creating a new default config file.",
+			"Config file not found. Creating a new default config file with a new random web password.",
 		)
-		ClearCfg()
-		WriteCfg()
+		// A fresh install may not have the config folder yet.
+		if err := os.MkdirAll(filepath.Dir(Configfile), 0o755); err != nil {
+			fmt.Println(err) //nolint:forbidigo // logger not initialized yet
 
-		port, apikey := "9090", "mysecure"
-		if general := GetSettingsGeneral(); general != nil {
-			if general.WebPort != "" {
-				port = general.WebPort
-			}
-
-			if general.WebAPIKey != "" {
-				apikey = general.WebAPIKey
-			}
+			return err
 		}
 
-		fmt.Println(
-			"Starting with the default configuration - nothing is configured yet.",
-		)
-		fmt.Printf( //nolint:forbidigo // logger not initialized yet
-			"Open http://localhost:%s/admin in your browser (user 'admin', password '%s') and run the Setup Wizard to finish configuring the app.\n",
-			port,
-			apikey,
-		)
+		ClearCfg("")
+
+		if err := WriteCfg(); err != nil {
+			return err
+		}
+
+		Created = true
 	} else {
 		fmt.Println(
 			"Config file found. Loading config.",
@@ -112,7 +130,9 @@ func Loadallsettings(_ bool) error {
 	}
 
 	// At startup the logger is not initialized yet and would drop these.
-	for _, is := range snapshot.issues {
+	items := snapshot.issues
+	for itemIndex := range items {
+		is := items[itemIndex]
 		fmt.Println(
 			"Config warning:",
 			is.msg,
@@ -151,41 +171,48 @@ func setupMediaTypeConfig(
 	mediaConfig *MediaTypeConfig,
 	prefix string,
 	isMediaType uint,
+	groupIndex int,
 	snapshot *ConfigSnapshot,
 	refs *refResolver,
 ) {
-	owner := TemplateUse{Section: "media", Owner: prefix + mediaConfig.Name}
+	owner := TemplateUse{Section: "media", Owner: logger.JoinStrings(prefix, mediaConfig.Name), Index: groupIndex}
 
 	// Initialize maps
 	mediaConfig.DataMap = make(map[int]*MediaDataConfig, len(mediaConfig.Data))
 	mediaConfig.DataImportMap = make(map[int]*MediaDataImportConfig, len(mediaConfig.DataImport))
 
 	// Setup Data configs
-	for idx2 := range mediaConfig.Data {
-		data := &mediaConfig.Data[idx2]
+	for dataIndex := range mediaConfig.Data {
+		data := &mediaConfig.Data[dataIndex]
 
-		data.CfgPath = resolveRef(refs, snapshot.Path, "path", data.TemplatePath, withField(owner, "data"))
-		mediaConfig.DataMap[idx2] = data
+		data.CfgPath = resolveRef(refs, snapshot.Path, "path", data.TemplatePath, withRow(owner, "data", dataIndex))
+		mediaConfig.DataMap[dataIndex] = data
 	}
 
 	// Setup DataImport configs
-	for idx2 := range mediaConfig.DataImport {
-		data := &mediaConfig.DataImport[idx2]
+	for dataImportIndex := range mediaConfig.DataImport {
+		data := &mediaConfig.DataImport[dataImportIndex]
 
-		data.CfgPath = resolveRef(refs, snapshot.Path, "path", data.TemplatePath, withField(owner, "data_import"))
-		mediaConfig.DataImportMap[idx2] = data
+		data.CfgPath = resolveRef(
+			refs,
+			snapshot.Path,
+			"path",
+			data.TemplatePath,
+			withRow(owner, "data_import", dataImportIndex),
+		)
+		mediaConfig.DataImportMap[dataImportIndex] = data
 	}
 
 	// Setup Notification configs
-	for idx2 := range mediaConfig.Notification {
-		n := &mediaConfig.Notification[idx2]
+	for notificationIndex := range mediaConfig.Notification {
+		n := &mediaConfig.Notification[notificationIndex]
 
 		n.CfgNotification = resolveRef(
 			refs,
 			snapshot.Notification,
 			"notification",
 			n.MapNotification,
-			withField(owner, "notification"),
+			withRow(owner, "notification", notificationIndex),
 		)
 	}
 
@@ -225,8 +252,8 @@ func setupMediaTypeConfig(
 
 	// Pre-compute list names so handlers don't allocate []string on every lookup call.
 	mediaConfig.ListsNames = make([]string, len(mediaConfig.Lists))
-	for i := range mediaConfig.Lists {
-		mediaConfig.ListsNames[i] = mediaConfig.Lists[i].Name
+	for listIndex := range mediaConfig.Lists {
+		mediaConfig.ListsNames[listIndex] = mediaConfig.Lists[listIndex].Name
 	}
 }
 
@@ -234,11 +261,17 @@ func setupMediaTypeConfig(
 func setupMediaListConfig(
 	listConfig *MediaListsConfig,
 	mediaConfig *MediaTypeConfig,
-	idxsub int,
+	groupIndex, idxsub int,
 	snapshot *ConfigSnapshot,
 	refs *refResolver,
 ) {
-	owner := TemplateUse{Section: "media", Owner: mediaConfig.NamePrefix, List: listConfig.Name}
+	owner := TemplateUse{
+		Section: "media",
+		Owner:   mediaConfig.NamePrefix,
+		List:    listConfig.Name,
+		Index:   groupIndex,
+		Row:     idxsub,
+	}
 
 	listConfig.CfgList = resolveRef(refs, snapshot.List, "list", listConfig.TemplateList, withField(owner, "template_list"))
 	listConfig.CfgQuality = resolveRef(
@@ -280,11 +313,12 @@ func setupMediaListConfig(
 // setupMediaConfigLists processes all lists for a media configuration.
 func setupMediaConfigLists(
 	mediaConfig *MediaTypeConfig,
+	groupIndex int,
 	snapshot *ConfigSnapshot,
 	refs *refResolver,
 ) {
 	for idxsub := range mediaConfig.Lists {
-		setupMediaListConfig(&mediaConfig.Lists[idxsub], mediaConfig, idxsub, snapshot, refs)
+		setupMediaListConfig(&mediaConfig.Lists[idxsub], mediaConfig, groupIndex, idxsub, snapshot, refs)
 	}
 }
 
@@ -299,35 +333,35 @@ func populateConfigsInMap(configMap map[string]any,
 
 	// All other configs use standard prefixes
 	for key := range snapshot.Downloader {
-		configMap["downloader_"+key] = *snapshot.Downloader[key]
+		configMap[logger.JoinStrings("downloader_", key)] = *snapshot.Downloader[key]
 	}
 
 	for key := range snapshot.Indexer {
-		configMap["indexer_"+key] = *snapshot.Indexer[key]
+		configMap[logger.JoinStrings("indexer_", key)] = *snapshot.Indexer[key]
 	}
 
 	for key := range snapshot.List {
-		configMap["list_"+key] = *snapshot.List[key]
+		configMap[logger.JoinStrings("list_", key)] = *snapshot.List[key]
 	}
 
 	for key := range snapshot.Notification {
-		configMap["notification_"+key] = *snapshot.Notification[key]
+		configMap[logger.JoinStrings("notification_", key)] = *snapshot.Notification[key]
 	}
 
 	for key := range snapshot.Path {
-		configMap["path_"+key] = *snapshot.Path[key]
+		configMap[logger.JoinStrings("path_", key)] = *snapshot.Path[key]
 	}
 
 	for key := range snapshot.Quality {
-		configMap["quality_"+key] = *snapshot.Quality[key]
+		configMap[logger.JoinStrings("quality_", key)] = *snapshot.Quality[key]
 	}
 
 	for key := range snapshot.Regex {
-		configMap["regex_"+key] = *snapshot.Regex[key]
+		configMap[logger.JoinStrings("regex_", key)] = *snapshot.Regex[key]
 	}
 
 	for key := range snapshot.Scheduler {
-		configMap["scheduler_"+key] = *snapshot.Scheduler[key]
+		configMap[logger.JoinStrings("scheduler_", key)] = *snapshot.Scheduler[key]
 	}
 }
 
@@ -337,8 +371,8 @@ func namesWithEmpty[T any](items []T, name func(*T) string) []string {
 
 	options = append(options, "")
 
-	for i := range items {
-		options = append(options, name(&items[i]))
+	for itemIndex := range items {
+		options = append(options, name(&items[itemIndex]))
 	}
 
 	return options
@@ -447,9 +481,9 @@ func upsertEntry[T any](s *[]T, val Conf, name func(*T) string) error {
 		return err
 	}
 
-	for i := range *s {
-		if strings.EqualFold(name(&(*s)[i]), name(&data)) {
-			(*s)[i] = data
+	for elementIndex := range *s {
+		if strings.EqualFold(name(&(*s)[elementIndex]), name(&data)) {
+			(*s)[elementIndex] = data
 			return nil
 		}
 	}
@@ -461,15 +495,15 @@ func upsertEntry[T any](s *[]T, val Conf, name func(*T) string) error {
 
 // removeEntry builds a new slice without the named entry.
 func removeEntry[T any](s *[]T, entry string, name func(*T) string) error {
-	for i := range *s {
-		if !strings.EqualFold(name(&(*s)[i]), entry) {
+	for elementIndex := range *s {
+		if !strings.EqualFold(name(&(*s)[elementIndex]), entry) {
 			continue
 		}
 
 		out := make([]T, 0, len(*s)-1)
 
-		out = append(out, (*s)[:i]...)
-		out = append(out, (*s)[i+1:]...)
+		out = append(out, (*s)[:elementIndex]...)
+		out = append(out, (*s)[elementIndex+1:]...)
 		*s = out
 
 		return nil
@@ -621,7 +655,7 @@ func applyConfigChange(op, entry string, mutate func(*MainConfig) error) error {
 		return &ConfigurationError{Type: op, Message: err.Error(), Cause: err}
 	}
 
-	cnt, err := toml.Marshal(candidate)
+	cnt, err := marshalConfig(candidate)
 	if err != nil {
 		logger.Logtype(logger.StatusError, 2).Err(err).Msg("Error marshaling config")
 
@@ -645,11 +679,11 @@ func applyConfigChange(op, entry string, mutate func(*MainConfig) error) error {
 
 	if len(introduced) > 0 {
 		msgs := make([]string, len(introduced))
-		for i := range introduced {
-			msgs[i] = introduced[i].msg
+		for introducedIndex := range introduced {
+			msgs[introducedIndex] = introduced[introducedIndex].msg
 		}
 
-		err := &ConfigurationError{Type: "validation", Message: strings.Join(msgs, "; ")}
+		err := &ConfigurationError{Type: "validation", Message: logger.JoinStringsSep(msgs, "; ")}
 		logger.Logtype(logger.StatusError, 2).
 			Err(err).
 			Str("entry", entry).
@@ -672,6 +706,127 @@ func applyConfigChange(op, entry string, mutate func(*MainConfig) error) error {
 		Msg("Configuration changed, snapshot rebuilt, and written to file")
 
 	return nil
+}
+
+// marshalConfig is the content of config.toml for cfg, without comments or
+// empty settings when its [general] config_skip_comments /
+// config_skip_empty say so.
+func marshalConfig(cfg *MainConfig) ([]byte, error) {
+	cnt, err := toml.Marshal(cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	return compactConfig(cnt, cfg.General.ConfigSkipComments, cfg.General.ConfigSkipEmpty), nil
+}
+
+// compactConfig drops the comment lines and/or the settings whose value is
+// empty, 0 or false (with the comments above them) from encoded TOML.
+// Config files are decoded into a zero MainConfig, so a missing setting
+// reads exactly like one with its zero value. Lines inside a multi-line
+// array are kept as they are.
+func compactConfig(cnt []byte, skipComments, skipEmpty bool) []byte {
+	if !skipComments && !skipEmpty {
+		return cnt
+	}
+
+	lines := strings.SplitAfter(string(cnt), "\n")
+	out := make([]string, 0, len(lines))
+
+	var (
+		pending []string // comments waiting for the line they describe
+		depth   int      // open brackets of a multi-line array
+	)
+
+	flush := func() {
+		if !skipComments {
+			out = append(out, pending...)
+		}
+
+		pending = pending[:0]
+	}
+
+	for lineIndex := range lines {
+		line := lines[lineIndex]
+		trimmed := strings.TrimSpace(line)
+
+		switch {
+		case depth > 0:
+			depth += tomlBracketDelta(trimmed)
+			out = append(out, line)
+
+		case strings.HasPrefix(trimmed, "#"):
+			pending = append(pending, line)
+
+		case trimmed == "" || strings.HasPrefix(trimmed, "["):
+			flush()
+
+			// No runs of blank lines where whole blocks were left out.
+			if trimmed != "" || (len(out) > 0 && strings.TrimSpace(out[len(out)-1]) != "") {
+				out = append(out, line)
+			}
+
+		default:
+			key, value, ok := strings.Cut(trimmed, "=")
+			if ok && skipEmpty && tomlZeroValue(strings.TrimSpace(value)) && !strings.ContainsAny(key, "'\"") {
+				pending = pending[:0]
+
+				continue
+			}
+
+			flush()
+
+			if ok {
+				depth = max(0, tomlBracketDelta(value))
+			}
+
+			out = append(out, line)
+		}
+	}
+
+	flush()
+
+	return []byte(logger.JoinStringsSep(out, ""))
+}
+
+// tomlZeroValue reports whether an encoded TOML value is empty, 0 or false.
+func tomlZeroValue(v string) bool {
+	switch v {
+	case "''", `""`, "[]", "{}", "0", "0.0", "false":
+		return true
+	}
+
+	return false
+}
+
+// tomlBracketDelta counts the [ and ] of a TOML line outside its strings.
+func tomlBracketDelta(s string) int {
+	delta := 0
+
+	var quote byte
+
+	for byteOffset := 0; byteOffset < len(s); byteOffset++ {
+		c := s[byteOffset]
+
+		switch {
+		case quote == '"' && c == '\\':
+			byteOffset++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '#':
+			return delta
+		case c == '[':
+			delta++
+		case c == ']':
+			delta--
+		}
+	}
+
+	return delta
 }
 
 // writeConfigFile replaces Configfile atomically (temp file + rename in the
@@ -774,6 +929,8 @@ func UpdateCfgEntryAny(configIn any) error {
 			t.Regex = data
 		case []ExportConfig:
 			t.Export = data
+		case []SiteConfig:
+			t.Sites = data
 		case []BackupTargetConfig:
 			t.Backup = data
 		case []ConversionTemplateConfig:
@@ -808,10 +965,9 @@ func GetToml() MainConfig {
 	return *cloneMainConfig(&currentSnapshot.cachetoml)
 }
 
-// ClearCfg clears all configuration settings by deleting the config database file,
-// resetting all config maps to empty maps, and reinitializing default settings.
-// It wipes the existing config and starts fresh with defaults.
-func ClearCfg() {
+// ClearCfg replaces the configuration with the defaults; webKey is the web
+// API key to keep, "" makes a new random one.
+func ClearCfg(webKey string) {
 	// Same lock-ordering reasoning as UpdateCfgEntry/DeleteCfgEntry: this
 	// unconditionally replaces the entire snapshot with hardcoded defaults,
 	// so racing it against a concurrent UpdateCfgEntry/DeleteCfgEntry could
@@ -829,7 +985,7 @@ func ClearCfg() {
 				LogCompress:  false,
 			},
 			ServerSettings: ServerSettings{
-				WebAPIKey:        "mysecure",
+				WebAPIKey:        cmp.Or(webKey, NewWebKey()),
 				WebPort:          "9090",
 				WebPortalEnabled: true,
 			},
@@ -840,6 +996,14 @@ func ClearCfg() {
 				WorkerSearch:      1,
 				WorkerIndexer:     1,
 				SchedulerDisabled: true,
+			},
+			MetadataSources: MetadataSources{
+				MovieMetaSourceImdb:               true,
+				MovieMetaSourceTmdb:               true,
+				MovieAlternateTitleMetaSourceImdb: true,
+				MovieAlternateTitleMetaSourceTmdb: true,
+				SerieMetaSourceTmdb:               true,
+				SerieAlternateTitleMetaSourceImdb: true,
 			},
 			ProviderLimits: ProviderLimits{
 				OmdbLimiterSeconds:       1,
@@ -979,7 +1143,7 @@ func WriteCfg() error {
 		return &ConfigurationError{Type: "write", Message: "no configuration snapshot available"}
 	}
 
-	cnt, err := toml.Marshal(&settings.cachetoml)
+	cnt, err := marshalConfig(&settings.cachetoml)
 	if err != nil {
 		logger.Logtype("error", 1).Err(err).Msg("Error marshaling config")
 
@@ -1004,7 +1168,7 @@ func rewriteConfigFile(cfg *MainConfig) error {
 		return err
 	}
 
-	cnt, err := toml.Marshal(cfg)
+	cnt, err := marshalConfig(cfg)
 	if err != nil {
 		return err
 	}
@@ -1026,7 +1190,7 @@ func BackupConfig() (string, error) {
 		return "", err
 	}
 
-	dest := "./backup/config.toml." + time.Now().Format("20060102_150405")
+	dest := logger.JoinStrings("./backup/config.toml.", time.Now().Format("20060102_150405"))
 
 	if err := os.WriteFile(dest, src, 0o600); err != nil {
 		return "", err
@@ -1043,7 +1207,7 @@ func CheckGroup(prefix, name string) bool {
 		return false
 	}
 
-	fullName := prefix + name
+	fullName := logger.JoinStrings(prefix, name)
 
 	snapshot := getCurrentConfig()
 	if snapshot == nil {

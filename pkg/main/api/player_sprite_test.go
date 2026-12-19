@@ -36,7 +36,7 @@ func TestPlayerSprite(t *testing.T) {
 
 	if err := database.ExecNErr(
 		"update movie_files set location = ? where id = 12",
-		video,
+		&video,
 	); err != nil {
 		t.Fatal(err)
 	}

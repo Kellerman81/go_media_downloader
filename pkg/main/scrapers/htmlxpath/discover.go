@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/antchfx/htmlquery"
 	"golang.org/x/net/html"
 )
@@ -55,7 +56,9 @@ func Discover(doc *html.Node, max int) []Candidate {
 	var walk func(n *html.Node)
 
 	walk = func(n *html.Node) {
-		for _, group := range siblingGroups(n) {
+		groups := siblingGroups(n)
+		for groupIndex := range groups {
+			group := groups[groupIndex]
 			if c, ok := discoverGroup(doc, group); ok && !seen[c.SceneNodeXPath] {
 				seen[c.SceneNodeXPath] = true
 				out = append(out, c)
@@ -74,10 +77,10 @@ func Discover(doc *html.Node, max int) []Candidate {
 
 	// Lists inside the entries of another list (the performers of each
 	// card) are parts of its entries.
-	for i := range out {
-		for j := range out {
-			if i != j && within(out[i].nodes, out[j].nodes) {
-				out[i].Score -= 40
+	for outIndex := range out {
+		for outIndex2 := range out {
+			if outIndex != outIndex2 && within(out[outIndex].nodes, out[outIndex2].nodes) {
+				out[outIndex].Score -= 40
 
 				break
 			}
@@ -96,11 +99,13 @@ func Discover(doc *html.Node, max int) []Candidate {
 // within reports whether every node of inner is below a node of outer.
 func within(inner, outer []*html.Node) bool {
 	set := make(map[*html.Node]bool, len(outer))
-	for _, n := range outer {
+	for outerIndex := range outer {
+		n := outer[outerIndex]
 		set[n] = true
 	}
 
-	for _, n := range inner {
+	for innerIndex := range inner {
+		n := inner[innerIndex]
 		found := false
 
 		for p := n.Parent; p != nil && !found; p = p.Parent {
@@ -142,7 +147,8 @@ func siblingGroups(n *html.Node) []group {
 
 	var out []group
 
-	for _, tag := range tags {
+	for tagIndex := range tags {
+		tag := tags[tagIndex]
 		nodes := byTag[tag]
 		if len(nodes) < 3 || tag == "option" || tag == "br" || tag == "img" || tag == "meta" ||
 			tag == "link" {
@@ -152,8 +158,11 @@ func siblingGroups(n *html.Node) []group {
 		// The class token most of them share.
 		count := map[string]int{}
 
-		for _, nd := range nodes {
-			for _, cl := range strings.Fields(htmlquery.SelectAttr(nd, "class")) {
+		for nodeIndex2 := range nodes {
+			nd := nodes[nodeIndex2]
+			cls := strings.Fields(htmlquery.SelectAttr(nd, "class"))
+			for clIndex := range cls {
+				cl := cls[clIndex]
 				count[cl]++
 			}
 		}
@@ -169,7 +178,8 @@ func siblingGroups(n *html.Node) []group {
 		if bestN >= 3 {
 			var members []*html.Node
 
-			for _, nd := range nodes {
+			for nodeIndex := range nodes {
+				nd := nodes[nodeIndex]
 				if slices.Contains(strings.Fields(htmlquery.SelectAttr(nd, "class")), best) {
 					members = append(members, nd)
 				}
@@ -190,7 +200,9 @@ func siblingGroups(n *html.Node) []group {
 func discoverGroup(doc *html.Node, g group) (Candidate, bool) {
 	withLink := 0
 
-	for _, n := range g.nodes {
+	values := g.nodes
+	for valueIndex := range values {
+		n := values[valueIndex]
 		if htmlquery.FindOne(n, "descendant-or-self::a[@href]") != nil {
 			withLink++
 		}
@@ -223,13 +235,14 @@ func discoverGroup(doc *html.Node, g group) (Candidate, bool) {
 			c.DateXPath,
 		); t != nil && t.Data == "time" &&
 			htmlquery.SelectAttr(t, "datetime") != "" {
-			c.DateXPath += "/@datetime"
+			c.DateXPath = logger.JoinStrings(c.DateXPath, "/@datetime")
 		}
 	}
 
 	if c.DateXPath != "" {
 		dates := make([]string, 0, len(items))
-		for _, n := range items {
+		for itemIndex := range items {
+			n := items[itemIndex]
 			if d := read(n, c.DateXPath, ""); d != "" {
 				dates = append(dates, d)
 			}
@@ -238,8 +251,8 @@ func discoverGroup(doc *html.Node, g group) (Candidate, bool) {
 		c.DateFormat, c.DateFormatOK = guessDateFormat(dates)
 	}
 
-	for i, n := range items {
-		if i == 3 {
+	for itemIndex2, n := range items {
+		if itemIndex2 == 3 {
 			break
 		}
 
@@ -256,7 +269,9 @@ func discoverGroup(doc *html.Node, g group) (Candidate, bool) {
 
 	// More items, a title, a link and a date each make it likelier.
 	c.Score = min(c.Items, 60)
-	for _, p := range []string{c.TitleXPath, c.URLXPath, c.DateXPath} {
+	entries := []string{c.TitleXPath, c.URLXPath, c.DateXPath}
+	for entryIndex := range entries {
+		p := entries[entryIndex]
 		if p != "" {
 			c.Score += 25
 		}
@@ -297,7 +312,16 @@ const discoverMinScore = 40
 
 // pageChromeWords mark the class or id of navigation, menus, headers and
 // footers.
-var pageChromeWords = []string{"menu", "footer", "navbar", "navigation", "sidebar", "breadcrumb", "pagination", "pager"}
+var pageChromeWords = []string{
+	"menu",
+	"footer",
+	"navbar",
+	"navigation",
+	"sidebar",
+	"breadcrumb",
+	"pagination",
+	"pager",
+}
 
 // inPageChrome reports whether n is, or is inside, navigation, a menu, a
 // header or a footer.
@@ -316,19 +340,24 @@ func inPageChrome(n *html.Node) bool {
 			return true
 		}
 
-		for _, tok := range strings.Fields(strings.ToLower(htmlquery.SelectAttr(p, "class") + " " + htmlquery.SelectAttr(p, "id"))) {
+		toks := strings.Fields(strings.ToLower(logger.JoinStrings(htmlquery.SelectAttr(p, "class"), " ", htmlquery.SelectAttr(p, "id"))))
+		for tokIndex := range toks {
+			tok := toks[tokIndex]
 			if tok == "nav" || strings.HasPrefix(tok, "nav-") || strings.HasPrefix(tok, "nav_") {
 				return true
 			}
 
-			for _, w := range pageChromeWords {
+			items := pageChromeWords
+			for itemIndex := range items {
+				w := items[itemIndex]
 				if strings.Contains(tok, w) {
 					return true
 				}
 			}
 
 			// "caption-header" of a card is not the page header.
-			if tok == "header" || strings.HasPrefix(tok, "header") || strings.HasPrefix(tok, "site-header") {
+			if tok == "header" || strings.HasPrefix(tok, "header") ||
+				strings.HasPrefix(tok, "site-header") {
 				return true
 			}
 		}
@@ -344,7 +373,8 @@ func linkPattern(items []*html.Node, urlXPath string) (float64, bool) {
 	count := map[string]int{}
 	deep, n := 0, 0
 
-	for _, it := range items {
+	for itemIndex := range items {
+		it := items[itemIndex]
 		u := read(it, urlXPath, "href")
 		if u == "" {
 			continue
@@ -362,7 +392,10 @@ func linkPattern(items []*html.Node, urlXPath string) (float64, bool) {
 		u, _, _ = strings.Cut(u, "#")
 
 		var segs []string
-		for _, sg := range strings.Split(u, "/") {
+
+		sgs := strings.Split(u, "/")
+		for sgIndex := range sgs {
+			sg := sgs[sgIndex]
 			if sg != "" {
 				segs = append(segs, sg)
 			}
@@ -377,7 +410,7 @@ func linkPattern(items []*html.Node, urlXPath string) (float64, bool) {
 			deep++
 		}
 
-		count[strings.ToLower(host)+"/"+first]++
+		count[logger.JoinStrings(strings.ToLower(host), "/", first)]++
 	}
 
 	if n == 0 {
@@ -400,9 +433,9 @@ func itemXPath(doc *html.Node, g group) string {
 		return parentXPath(doc, g.nodes[0].Parent, g.tag)
 	}
 
-	own := g.tag + "[" + classTest(g.class) + "]"
-	if len(htmlquery.Find(doc, "//"+own)) <= len(g.nodes) {
-		return "//" + own
+	own := logger.JoinStrings(g.tag, "[", classTest(g.class), "]")
+	if len(htmlquery.Find(doc, logger.JoinStrings("//", own))) <= len(g.nodes) {
+		return logger.JoinStrings("//", own)
 	}
 
 	return parentXPath(doc, g.nodes[0].Parent, own)
@@ -412,13 +445,15 @@ func itemXPath(doc *html.Node, g group) string {
 // the class of it that matches the fewest elements, else by its tag.
 func parentXPath(doc *html.Node, p *html.Node, step string) string {
 	if id := htmlquery.SelectAttr(p, "id"); id != "" {
-		return "//*[@id='" + id + "']/" + step
+		return logger.JoinStrings("//*[@id='", id, "']/", step)
 	}
 
-	best, bestN := "//"+p.Data+"/"+step, -1
+	best, bestN := logger.JoinStrings("//", p.Data, "/", step), -1
 
-	for _, cl := range strings.Fields(htmlquery.SelectAttr(p, "class")) {
-		xp := "//" + p.Data + "[" + classTest(cl) + "]/" + step
+	cls := strings.Fields(htmlquery.SelectAttr(p, "class"))
+	for clIndex := range cls {
+		cl := cls[clIndex]
+		xp := logger.JoinStrings("//", p.Data, "[", classTest(cl), "]/", step)
 		if n := len(htmlquery.Find(doc, xp)); n > 0 && (bestN < 0 || n < bestN) {
 			best, bestN = xp, n
 		}
@@ -428,7 +463,7 @@ func parentXPath(doc *html.Node, p *html.Node, step string) string {
 }
 
 func classTest(class string) string {
-	return "contains(concat(' ', normalize-space(@class), ' '), ' " + class + " ')"
+	return logger.JoinStrings("contains(concat(' ', normalize-space(@class), ' '), ' ", class, " ')")
 }
 
 // titleNode is an item's title: a heading, an element with title or name
@@ -452,7 +487,9 @@ func titleNode(n *html.Node) *html.Node {
 
 	var best *html.Node
 
-	for _, a := range htmlquery.Find(n, "descendant-or-self::a[@href]") {
+	items := htmlquery.Find(n, "descendant-or-self::a[@href]")
+	for itemIndex := range items {
+		a := items[itemIndex]
 		if best == nil || len(text(a)) > len(text(best)) {
 			best = a
 		}
@@ -474,8 +511,12 @@ func dateNode(n *html.Node) *html.Node {
 
 	var found *html.Node
 
-	for _, re := range []*regexp.Regexp{discoverDateRe, discoverYearRe} {
-		for _, e := range htmlquery.Find(n, ".//*[not(*)]") {
+	res := []*regexp.Regexp{discoverDateRe, discoverYearRe}
+	for reIndex := range res {
+		re := res[reIndex]
+		items := htmlquery.Find(n, ".//*[not(*)]")
+		for itemIndex := range items {
+			e := items[itemIndex]
 			if re.MatchString(text(e)) {
 				found = e
 				break
@@ -507,20 +548,22 @@ func commonPath(items []*html.Node, pick func(*html.Node) *html.Node) string {
 	if cl := strings.Fields(htmlquery.SelectAttr(target, "class")); len(cl) > 0 {
 		tries = append(
 			tries,
-			".//"+target.Data+"["+classTest(cl[0])+"]",
+			logger.JoinStrings(".//", target.Data, "[", classTest(cl[0]), "]"),
 		)
 	}
 
-	tries = append(tries, ".//"+target.Data)
+	tries = append(tries, logger.JoinStrings(".//", target.Data))
 
 	if p := positionalPath(items[0], target); p != "" {
 		tries = append(tries, p)
 	}
 
-	for _, xp := range tries {
+	for tryIndex := range tries {
+		xp := tries[tryIndex]
 		hits := 0
 
-		for _, it := range items {
+		for itemIndex := range items {
+			it := items[itemIndex]
 			if want := pick(it); want != nil && htmlquery.FindOne(it, xp) == want {
 				hits++
 			}
@@ -547,18 +590,18 @@ func positionalPath(root, n *html.Node) string {
 			}
 		}
 
-		steps = append([]string{cur.Data + "[" + strconv.Itoa(pos) + "]"}, steps...)
+		steps = append([]string{logger.JoinStrings(cur.Data, "[", strconv.Itoa(pos), "]")}, steps...)
 
 		if cur.Parent == nil {
 			return ""
 		}
 	}
 
-	return "./" + strings.Join(steps, "/")
+	return logger.JoinStrings("./", logger.JoinStringsSep(steps, "/"))
 }
 
 func text(n *html.Node) string {
-	return strings.Join(strings.Fields(htmlquery.InnerText(n)), " ")
+	return logger.JoinStringsSep(strings.Fields(htmlquery.InnerText(n)), " ")
 }
 
 // read is what an XPath of a candidate gives for an item, like the scraper.
@@ -613,7 +656,8 @@ func guessDateFormat(dates []string) (string, bool) {
 	}
 
 	all := func(layout string) bool {
-		for _, d := range dates {
+		for dateIndex := range dates {
+			d := dates[dateIndex]
 			if _, err := time.Parse(layout, d); err != nil {
 				return false
 			}
@@ -635,12 +679,14 @@ func guessDateFormat(dates []string) (string, bool) {
 
 	prefix, suffix := first[:loc[0]], first[loc[1]:]
 	// Literal text with digits could be read as part of the layout.
-	if strings.ContainsAny(prefix+suffix, "0123456789") {
+	if strings.ContainsAny(logger.JoinStrings(prefix, suffix), "0123456789") {
 		return "", false
 	}
 
-	for _, l := range dateLayouts {
-		if layout := prefix + l + suffix; all(layout) {
+	items := dateLayouts
+	for itemIndex := range items {
+		l := items[itemIndex]
+		if layout := logger.JoinStrings(prefix, l, suffix); all(layout) {
 			return layout, true
 		}
 	}

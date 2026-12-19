@@ -6,11 +6,12 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
+
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/structure"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/gin-gonic/gin"
@@ -55,7 +56,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 						hx.Target("#maintenanceResults"),
 						hx.Swap("innerHTML"),
 						hx.Post("/admin/dbmaintenance"),
-						hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+						hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 						hx.Vals("{\"action\": \"integrity\"}"),
 					),
 					html.Button(
@@ -65,7 +66,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 						hx.Target("#maintenanceResults"),
 						hx.Swap("innerHTML"),
 						hx.Post("/admin/dbmaintenance"),
-						hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+						hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 						hx.Vals("{\"action\": \"backup\"}"),
 					),
 					html.Button(
@@ -75,7 +76,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 						hx.Target("#maintenanceResults"),
 						hx.Swap("innerHTML"),
 						hx.Post("/admin/dbmaintenance"),
-						hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+						hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 						hx.Vals("{\"action\": \"vacuum\"}"),
 					),
 					html.Button(
@@ -85,8 +86,22 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 						hx.Target("#maintenanceResults"),
 						hx.Swap("innerHTML"),
 						hx.Post("/admin/dbmaintenance"),
-						hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+						hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 						hx.Vals("{\"action\": \"fillimdb\"}"),
+					),
+					gomponents.If(mysqlCopyAvailable(),
+						html.Button(
+							html.Class("btn btn-outline-primary mb-2"),
+							gomponents.Text("Copy to MySQL"),
+							html.Title("Copies data.db and imdb.db into the MySQL databases of database_dsn and imdb_database_dsn (replacing their content). Then set database_type to mysql and restart."),
+							html.Type("button"),
+							hx.Target("#maintenanceResults"),
+							hx.Swap("innerHTML"),
+							hx.Post("/admin/dbmaintenance"),
+							hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
+							hx.Vals("{\"action\": \"copymysql\"}"),
+							hx.Confirm("Copy the databases into MySQL? What the MySQL databases hold now is replaced."),
+						),
 					),
 				),
 
@@ -100,7 +115,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 						hx.Target("#maintenanceResults"),
 						hx.Swap("innerHTML"),
 						hx.Post("/admin/dbmaintenance"),
-						hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+						hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 						hx.Vals("{\"action\": \"clearcache\"}"),
 					),
 					html.Button(
@@ -110,7 +125,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 						hx.Target("#maintenanceResults"),
 						hx.Swap("innerHTML"),
 						hx.Post("/admin/dbmaintenance"),
-						hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+						hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 						hx.Vals("{\"action\": \"cleanuporphans\"}"),
 					),
 					html.Button(
@@ -120,7 +135,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 						hx.Target("#maintenanceResults"),
 						hx.Swap("innerHTML"),
 						hx.Post("/admin/dbmaintenance"),
-						hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+						hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 						hx.Vals("{\"action\": \"cleanuporphans_delete\"}"),
 						hx.Confirm("Delete all database rows whose parent row no longer exists?"),
 					),
@@ -131,7 +146,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 						hx.Target("#maintenanceResults"),
 						hx.Swap("innerHTML"),
 						hx.Post("/admin/dbmaintenance"),
-						hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+						hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 						hx.Vals("{\"action\": \"repairaudiorootpaths\"}"),
 					),
 					html.Button(
@@ -141,7 +156,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 						hx.Target("#maintenanceResults"),
 						hx.Swap("innerHTML"),
 						hx.Post("/admin/dbmaintenance"),
-						hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+						hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 						hx.Vals("{\"action\": \"repairaudiorootpaths_apply\"}"),
 						hx.Confirm(
 							"Set each album/audiobook/book rootpath to the folder its files are in? Back up the database first.",
@@ -171,7 +186,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 								hx.Target("#maintenanceResults"),
 								hx.Swap("innerHTML"),
 								hx.Post("/admin/dbmaintenance"),
-								hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+								hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 								hx.Include("#oldJobsForm"),
 								hx.Vals("{\"action\": \"removeoldjobs\"}"),
 							),
@@ -197,7 +212,8 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 								html.Name("tableName"),
 								gomponents.Group(func() []gomponents.Node {
 									options := make([]gomponents.Node, 0, len(tableNames))
-									for _, table := range tableNames {
+									for tableNameIndex2 := range tableNames {
+										table := tableNames[tableNameIndex2]
 										options = append(
 											options,
 											html.Option(html.Value(table), gomponents.Text(table)),
@@ -215,7 +231,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 							hx.Target("#maintenanceResults"),
 							hx.Swap("innerHTML"),
 							hx.Post("/admin/dbmaintenance"),
-							hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+							hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 							hx.Include("#clearTableForm"),
 							hx.Vals("{\"action\": \"clear\"}"),
 							hx.Confirm(
@@ -238,7 +254,8 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 								html.Name("tableName"),
 								gomponents.Group(func() []gomponents.Node {
 									options := make([]gomponents.Node, 0, len(tableNames))
-									for _, table := range tableNames {
+									for tableNameIndex := range tableNames {
+										table := tableNames[tableNameIndex]
 										options = append(
 											options,
 											html.Option(html.Value(table), gomponents.Text(table)),
@@ -267,7 +284,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 							hx.Target("#maintenanceResults"),
 							hx.Swap("innerHTML"),
 							hx.Post("/admin/dbmaintenance"),
-							hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+							hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 							hx.Include("#deleteRecordForm"),
 							hx.Vals("{\"action\": \"delete\"}"),
 							hx.Confirm(
@@ -412,6 +429,8 @@ func HandleDatabaseMaintenance(c *gin.Context) {
 		message, alertClass = performVacuum(c)
 	case "fillimdb":
 		message, alertClass = performFillIMDB(c)
+	case "copymysql":
+		message, alertClass = performCopyToMySQL()
 	case "clearcache":
 		message, alertClass = performClearCache(c)
 	case "removeoldjobs":
@@ -426,7 +445,7 @@ func HandleDatabaseMaintenance(c *gin.Context) {
 	}
 
 	result = html.Div(
-		html.Class("card border-0 shadow-sm border-"+alertClass),
+		html.Class(logger.JoinStrings("card border-0 shadow-sm border-", alertClass)),
 		html.Div(
 			html.Class("card-body"),
 			html.H5(
@@ -441,7 +460,7 @@ func HandleDatabaseMaintenance(c *gin.Context) {
 				html.I(html.Class("fas fa-clock me-2")),
 				html.Small(
 					gomponents.Text(
-						"Operation completed at: "+time.Now().Format("2006-01-02 15:04:05"),
+						logger.JoinStrings("Operation completed at: ", time.Now().Format("2006-01-02 15:04:05")),
 					),
 				),
 			),
@@ -472,7 +491,7 @@ func performCleanupOrphans(dryRun bool) (string, string) {
 
 	detail := ""
 	if len(tables) > 0 {
-		detail = " (" + strings.Join(tables, ", ") + ")"
+		detail = logger.JoinStrings(" (", logger.JoinStringsSep(tables, ", "), ")")
 	}
 
 	if err != nil {
@@ -514,8 +533,8 @@ func performRepairAudioRootpaths(apply bool) (string, string) {
 	res := structure.RepairAudioRootpaths(apply)
 
 	perTable := make(map[string]int)
-	for i := range res.Changes {
-		perTable[res.Changes[i].Table]++
+	for changeIndex := range res.Changes {
+		perTable[res.Changes[changeIndex].Table]++
 	}
 
 	summary := fmt.Sprintf(
@@ -529,19 +548,19 @@ func performRepairAudioRootpaths(apply bool) (string, string) {
 	)
 
 	if len(res.Changes) == 0 {
-		return "✅ All album/audiobook/book rootpaths match their files' folders - " + summary + ".", "success"
+		return logger.JoinStrings("✅ All album/audiobook/book rootpaths match their files' folders - ", summary, "."), "success"
 	}
 
 	const maxSamples = 10
 
 	samples := make([]string, 0, maxSamples)
-	for i := range res.Changes {
-		if i == maxSamples {
+	for changeIndex2 := range res.Changes {
+		if changeIndex2 == maxSamples {
 			samples = append(samples, "...")
 			break
 		}
 
-		c := &res.Changes[i]
+		c := &res.Changes[changeIndex2]
 
 		samples = append(samples, fmt.Sprintf("%s %d: %q -> %q", c.Table, c.ID, c.Old, c.New))
 	}
@@ -549,14 +568,14 @@ func performRepairAudioRootpaths(apply bool) (string, string) {
 	if !apply {
 		return fmt.Sprintf(
 			"⚠️ Preview: %s. Nothing was changed - use \"Apply Rootpath Repair\" to write them. %s",
-			summary, strings.Join(samples, "; "),
+			summary, logger.JoinStringsSep(samples, "; "),
 		), "warning"
 	}
 
 	return fmt.Sprintf(
 		"✅ Rootpath repair applied - %s. Clear the cache so library scans see the new rootpaths. %s",
 		summary,
-		strings.Join(samples, "; "),
+		logger.JoinStringsSep(samples, "; "),
 	), "success"
 }
 
@@ -591,8 +610,8 @@ func performBackup(_ *gin.Context) (string, string) {
 		}()
 	}
 
-	backupto := "./backup/data.db." + database.GetVersion() + "." + time.Now().
-		Format("20060102_150405")
+	backupto := logger.JoinStrings("./backup/data.db.", database.GetVersion(), ".", time.Now().
+		Format("20060102_150405"))
 
 	err := database.Backup(&backupto, config.GetSettingsGeneral().MaxDatabaseBackups)
 	if err != nil {
@@ -624,10 +643,47 @@ func performFillIMDB(_ *gin.Context) (string, string) {
 		return fn(key, ctx)
 	}, "Data")
 	if err != nil {
-		return "❌ Failed to start IMDB fill: " + err.Error(), "danger"
+		return logger.JoinStrings("❌ Failed to start IMDB fill: ", err.Error()), "danger"
 	}
 
 	return "✅ IMDB data population started in background.", "info"
+}
+
+// mysqlCopyAvailable: SQLite in use and the MySQL connections configured.
+func mysqlCopyAvailable() bool {
+	g := config.GetSettingsGeneral()
+
+	return !database.IsMySQL() && g.DatabaseDSN != "" && g.ImdbDatabaseDSN != ""
+}
+
+func performCopyToMySQL() (string, string) {
+	if !mysqlCopyAvailable() {
+		return "❌ Set database_dsn and imdb_database_dsn first (and keep database_type sqlite while copying).", "danger"
+	}
+
+	err := worker.Dispatch("CopyToMySQL", func(_ uint32, ctx context.Context) error {
+		counts, err := database.CopyToMySQL(ctx)
+		if err != nil {
+			logger.Logtype("error", 0).Err(err).Msg("Copy to MySQL")
+
+			return err
+		}
+
+		var rows int64
+		for _, n := range counts {
+			rows += n
+		}
+
+		logger.Logtype("info", 0).Int("tables", len(counts)).Int64("rows", rows).
+			Msg("Copy to MySQL done: set database_type = \"mysql\" and restart")
+
+		return nil
+	}, "Data")
+	if err != nil {
+		return logger.JoinStrings("❌ Failed to start the copy: ", err.Error()), "danger"
+	}
+
+	return "✅ Copy to MySQL started in the background (job CopyToMySQL; progress in the log). When it is done, set database_type to mysql and restart.", "info"
 }
 
 func performClearCache(_ *gin.Context) (string, string) {
@@ -687,7 +743,7 @@ func performClearTable(c *gin.Context) (string, string) {
 	}
 
 	// Call the actual clear table function (same as apiDBClear)
-	err := database.ExecNErr("DELETE FROM " + tableName)
+	err := database.ExecNErr(logger.JoinStrings("DELETE FROM ", tableName))
 	if err != nil {
 		return fmt.Sprintf("❌ Failed to clear table '%s': %s", tableName, err.Error()), "danger"
 	}
@@ -719,7 +775,7 @@ func performDeleteRecord(c *gin.Context) (string, string) {
 	}
 
 	// Call the actual delete record function (same as apiDBDelete)
-	err := database.ExecNErr("DELETE FROM "+tableName+" WHERE id = ?", &recordID)
+	err := database.ExecNErr(logger.JoinStrings("DELETE FROM ", tableName, " WHERE id = ?"), &recordID)
 	if err != nil {
 		return fmt.Sprintf(
 			"❌ Failed to delete record %s from table '%s': %s",

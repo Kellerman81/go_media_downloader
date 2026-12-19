@@ -44,13 +44,13 @@ const playlistColumns = "p.id, p.username, p.name, p.shared, strftime('%Y-%m-%d 
 
 // GetPlaylists returns the account's playlists and those others share, by
 // name (own first).
-func GetPlaylists(username string) []Playlist {
+func GetPlaylists(username *string) []Playlist {
 	return StructscanT[Playlist](false, 16, "SELECT "+playlistColumns+" FROM playlists p "+
 		"WHERE p.username = ? OR p.shared = 1 ORDER BY p.username <> ? COLLATE NOCASE, p.name COLLATE NOCASE", username, username)
 }
 
 // GetPlaylist returns a playlist the account may see (its own or shared).
-func GetPlaylist(username string, id *uint) (*Playlist, error) {
+func GetPlaylist(username *string, id *uint) (*Playlist, error) {
 	return Structscan[Playlist](
 		"SELECT "+playlistColumns+" FROM playlists p WHERE p.id = ? AND (p.username = ? OR p.shared = 1)",
 		false,
@@ -70,9 +70,9 @@ func SavePlaylist(p *Playlist) error {
 	if Getdatarow[bool](
 		false,
 		"SELECT EXISTS(SELECT 1 FROM playlists WHERE username = ? AND name = ? AND id <> ?)",
-		p.Username,
-		p.Name,
-		p.ID,
+		&p.Username,
+		&p.Name,
+		&p.ID,
 	) {
 		return ErrPlaylistExists
 	}
@@ -80,9 +80,9 @@ func SavePlaylist(p *Playlist) error {
 	if p.ID == 0 {
 		id, err := ExecNid(
 			"INSERT INTO playlists (username, name, shared) VALUES (?, ?, ?)",
-			p.Username,
-			p.Name,
-			p.Shared,
+			&p.Username,
+			&p.Name,
+			&p.Shared,
 		)
 		if err == nil {
 			p.ID = uint(id) //nolint:gosec // row ids are positive
@@ -91,20 +91,20 @@ func SavePlaylist(p *Playlist) error {
 		return err
 	}
 
-	if !ownsPlaylist(p.Username, &p.ID) {
+	if !ownsPlaylist(&p.Username, &p.ID) {
 		return ErrPlaylistMissing
 	}
 
 	return ExecNErr(
 		"UPDATE playlists SET name = ?, shared = ?, updated_at = datetime('now','localtime') WHERE id = ?",
-		p.Name,
-		p.Shared,
+		&p.Name,
+		&p.Shared,
 		&p.ID,
 	)
 }
 
 // DeletePlaylist removes one of the account's playlists with its items.
-func DeletePlaylist(username string, id *uint) error {
+func DeletePlaylist(username *string, id *uint) error {
 	if !ownsPlaylist(username, id) {
 		return ErrPlaylistMissing
 	}
@@ -117,7 +117,7 @@ func DeletePlaylist(username string, id *uint) error {
 	return ExecNErr("DELETE FROM playlists WHERE id = ?", id)
 }
 
-func ownsPlaylist(username string, id *uint) bool {
+func ownsPlaylist(username *string, id *uint) bool {
 	return Getdatarow[bool](
 		false,
 		"SELECT EXISTS(SELECT 1 FROM playlists WHERE id = ? AND username = ?)",
@@ -129,7 +129,7 @@ func ownsPlaylist(username string, id *uint) bool {
 // AddPlaylistItems appends items to one of the account's playlists, in
 // order; items it holds already are skipped. It returns how many were
 // added.
-func AddPlaylistItems(username string, id *uint, items []PlaylistItem) (int, error) {
+func AddPlaylistItems(username *string, id *uint, items []PlaylistItem) (int, error) {
 	if !ownsPlaylist(username, id) {
 		return 0, ErrPlaylistMissing
 	}
@@ -143,21 +143,21 @@ func AddPlaylistItems(username string, id *uint, items []PlaylistItem) (int, err
 	}
 	before := count()
 
-	for i := range items {
-		it := &items[i]
+	for itemIndex := range items {
+		it := &items[itemIndex]
 		if PlaylistEntryKinds[it.Kind] == "" {
 			continue
 		}
 
 		if err := ExecNErr(
 			"INSERT OR IGNORE INTO playlist_items (playlist_id, kind, entry_id, item_id, ref_id, title, position) "+
-				"VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(max(position), 0) + 1 FROM playlist_items WHERE playlist_id = ?))",
+				"SELECT ?, ?, ?, ?, ?, ?, COALESCE(max(position), 0) + 1 FROM playlist_items WHERE playlist_id = ?",
 			id,
-			it.Kind,
-			it.EntryID,
-			it.ItemID,
-			it.RefID,
-			it.Title,
+			&it.Kind,
+			&it.EntryID,
+			&it.ItemID,
+			&it.RefID,
+			&it.Title,
 			id,
 		); err != nil {
 			return count() - before, err
@@ -184,7 +184,7 @@ func GetPlaylistItems(id *uint) []PlaylistItem {
 }
 
 // RemovePlaylistItem takes an item out of one of the account's playlists.
-func RemovePlaylistItem(username string, id, itemID *uint) error {
+func RemovePlaylistItem(username *string, id, itemID *uint) error {
 	if !ownsPlaylist(username, id) {
 		return ErrPlaylistMissing
 	}
@@ -194,7 +194,7 @@ func RemovePlaylistItem(username string, id, itemID *uint) error {
 
 // MovePlaylistItem moves an item of one of the account's playlists one
 // place up (by < 0) or down.
-func MovePlaylistItem(username string, id, itemID *uint, by int) error {
+func MovePlaylistItem(username *string, id, itemID *uint, by int) error {
 	if !ownsPlaylist(username, id) {
 		return ErrPlaylistMissing
 	}
@@ -202,9 +202,9 @@ func MovePlaylistItem(username string, id, itemID *uint, by int) error {
 	items := GetPlaylistItems(id)
 
 	from := -1
-	for i := range items {
-		if items[i].ID == *itemID {
-			from = i
+	for itemIndex := range items {
+		if items[itemIndex].ID == *itemID {
+			from = itemIndex
 		}
 	}
 
@@ -220,15 +220,15 @@ func MovePlaylistItem(username string, id, itemID *uint, by int) error {
 	items[from], items[to] = items[to], items[from]
 
 	// Positions are renumbered 1..n, which also repairs gaps and ties.
-	for i := range items {
-		if items[i].Position == i+1 {
+	for itemIndex2 := range items {
+		if items[itemIndex2].Position == itemIndex2+1 {
 			continue
 		}
 
 		if err := ExecNErr(
 			"UPDATE playlist_items SET position = ? WHERE id = ?",
-			i+1,
-			&items[i].ID,
+			itemIndex2+1,
+			&items[itemIndex2].ID,
 		); err != nil {
 			return err
 		}

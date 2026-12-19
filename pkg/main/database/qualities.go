@@ -33,15 +33,15 @@ func (qual *Qualities) Gettypeidprioritysingle(
 	reorder *config.QualityConfig,
 ) int {
 	priority := qual.Priority
-	for idx := range reorder.QualityReorder {
-		if (reorder.QualityReorder[idx].ReorderType == qualitystringtype || strings.EqualFold(reorder.QualityReorder[idx].ReorderType, qualitystringtype)) &&
-			(reorder.QualityReorder[idx].Name == qual.Name || strings.EqualFold(reorder.QualityReorder[idx].Name, qual.Name)) {
-			priority = reorder.QualityReorder[idx].Newpriority
+	for qualityReorderIndex := range reorder.QualityReorder {
+		if (reorder.QualityReorder[qualityReorderIndex].ReorderType == qualitystringtype || strings.EqualFold(reorder.QualityReorder[qualityReorderIndex].ReorderType, qualitystringtype)) &&
+			(reorder.QualityReorder[qualityReorderIndex].Name == qual.Name || strings.EqualFold(reorder.QualityReorder[qualityReorderIndex].Name, qual.Name)) {
+			priority = reorder.QualityReorder[qualityReorderIndex].Newpriority
 		}
 
-		if (reorder.QualityReorder[idx].ReorderType == "position" || strings.EqualFold(reorder.QualityReorder[idx].ReorderType, "position")) &&
-			(reorder.QualityReorder[idx].Name == qualitystringtype || strings.EqualFold(reorder.QualityReorder[idx].Name, qualitystringtype)) {
-			priority *= reorder.QualityReorder[idx].Newpriority
+		if (reorder.QualityReorder[qualityReorderIndex].ReorderType == "position" || strings.EqualFold(reorder.QualityReorder[qualityReorderIndex].ReorderType, "position")) &&
+			(reorder.QualityReorder[qualityReorderIndex].Name == qualitystringtype || strings.EqualFold(reorder.QualityReorder[qualityReorderIndex].Name, qualitystringtype)) {
+			priority *= reorder.QualityReorder[qualityReorderIndex].Newpriority
 		}
 	}
 
@@ -51,8 +51,8 @@ func (qual *Qualities) Gettypeidprioritysingle(
 // GetAudioFormatID looks up the audio format ID from the qualities table (type 5)
 // for the given format string. Returns 0 if no match is found.
 func GetAudioFormatID(format string) uint {
-	for idx := range DBConnect.GetaudioformatsIn {
-		qual := &DBConnect.GetaudioformatsIn[idx]
+	for getaudioformatsInIndex := range DBConnect.GetaudioformatsIn {
+		qual := &DBConnect.GetaudioformatsIn[getaudioformatsInIndex]
 		if qual.Strings != "" && logger.SlicesContainsI(qual.StringsLowerSplitted, format) {
 			return qual.ID
 		}

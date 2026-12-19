@@ -14,9 +14,15 @@ func CanPrecache(kind string, mediaType uint) bool {
 	switch kind {
 	case PrecacheCovers:
 		switch mediaType {
-		case MediaTypeMovie, MediaTypeSeries, MediaTypeMusic, MediaTypeAudiobook, MediaTypeBook, MediaTypeComic:
+		case MediaTypeMovie,
+			MediaTypeSeries,
+			MediaTypeMusic,
+			MediaTypeAudiobook,
+			MediaTypeBook,
+			MediaTypeComic:
 			return true
 		}
+
 	case PrecacheGameCover:
 		return mediaType == MediaTypeGame
 	case PrecacheKaraoke:
@@ -26,6 +32,7 @@ func CanPrecache(kind string, mediaType uint) bool {
 	case PrecacheSubtitles, PrecacheSprites:
 		return mediaType == MediaTypeMovie || mediaType == MediaTypeSeries
 	}
+
 	return false
 }
 
@@ -35,18 +42,24 @@ func PrecacheGroups() []*MediaTypeConfig {
 	if media == nil {
 		return nil
 	}
+
 	var groups []*MediaTypeConfig
-	for _, list := range [][]MediaTypeConfig{
+
+	listList := [][]MediaTypeConfig{
 		media.Movies, media.Series, media.Music, media.AudioBooks, media.Books, media.Comics, media.Pictures, media.Games,
-	} {
-		for i := range list {
-			for _, kind := range list[i].Precache {
-				if CanPrecache(kind, list[i].IsType) {
-					groups = append(groups, &list[i])
+	}
+	for listIndex2 := range listList {
+		for listIndex := range listList[listIndex2] {
+			kinds := listList[listIndex2][listIndex].Precache
+			for kindIndex := range kinds {
+				kind := kinds[kindIndex]
+				if CanPrecache(kind, listList[listIndex2][listIndex].IsType) {
+					groups = append(groups, &listList[listIndex2][listIndex])
 					break
 				}
 			}
 		}
 	}
+
 	return groups
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -77,8 +78,8 @@ func pickTrailer(videos []apiexternal_v2.Video, lang string) *libTrailer {
 
 	var best *apiexternal_v2.Video
 
-	for i := range videos {
-		v := &videos[i]
+	for videoIndex := range videos {
+		v := &videos[videoIndex]
 		if v.Site != "YouTube" || v.Key == "" || rank(v) < 0 ||
 			(!strings.EqualFold(v.Language, lang) && !strings.EqualFold(v.Language, "en")) {
 			continue
@@ -136,7 +137,7 @@ func HandleLibraryTrailer(c *gin.Context) {
 // trailerOf returns the trailer of a movie or series (db ID) in lang,
 // cached for a day; nil without one.
 func trailerOf(ctx context.Context, typ string, id uint64, lang string) (*libTrailer, error) {
-	key := typ + "|" + strconv.FormatUint(id, 10) + "|" + lang
+	key := logger.JoinStrings(typ, "|", strconv.FormatUint(id, 10), "|", lang)
 
 	if v, ok := trailerCache.Load(key); ok && time.Now().Before(v.(trailerCacheEntry).until) {
 		return v.(trailerCacheEntry).trailer, nil

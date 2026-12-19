@@ -125,7 +125,8 @@ func TestBookParser_Parse(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := bp.Parse(tt.filename)
 
@@ -184,7 +185,8 @@ func TestISBN_Validation(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			var got bool
 			if tt.isISBN13 {
@@ -238,7 +240,8 @@ func TestRegression_Book(t *testing.T) {
 		{"Author - Volcano 3.epub", "Author", "Volcano 3", "", "", "", ""},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.input, func(t *testing.T) {
 			r := bp.Parse(tt.input)
 			if r.Author != tt.author || r.Title != tt.title || r.ISBN13 != tt.isbn13 ||

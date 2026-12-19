@@ -70,8 +70,8 @@ func normalizeKeyOpt(s string) string {
 
 	// Fast path: already all-lowercase ASCII — return as-is, no alloc.
 	needsConversion := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
+	for byteOffset := 0; byteOffset < len(s); byteOffset++ {
+		c := s[byteOffset]
 		if c >= 'A' && c <= 'Z' || c >= 0x80 {
 			needsConversion = true
 			break
@@ -85,8 +85,8 @@ func normalizeKeyOpt(s string) string {
 	bufPtr := normKeyPool.Get().(*[]byte)
 	buf := (*bufPtr)[:0]
 
-	for i := 0; i < len(s); i++ {
-		c := s[i]
+	for byteOffset2 := 0; byteOffset2 < len(s); byteOffset2++ {
+		c := s[byteOffset2]
 		if c < 0x80 {
 			if c >= 'A' && c <= 'Z' {
 				buf = append(buf, c+32)
@@ -94,11 +94,11 @@ func normalizeKeyOpt(s string) string {
 				buf = append(buf, c)
 			}
 		} else {
-			r, size := utf8.DecodeRuneInString(s[i:])
+			r, size := utf8.DecodeRuneInString(s[byteOffset2:])
 			var tmp [utf8.UTFMax]byte
 			n := utf8.EncodeRune(tmp[:], unicode.ToLower(r))
 			buf = append(buf, tmp[:n]...)
-			i += size - 1
+			byteOffset2 += size - 1
 		}
 	}
 
@@ -129,7 +129,8 @@ func BenchmarkNormalizeKey_Sizes(b *testing.B) {
 		{"MixedCase", "Game of Thrones"},
 		{"NonASCII", "Séries Très Intéressantes"},
 	}
-	for _, tc := range cases {
+	for testCaseIndex := range cases {
+		tc := cases[testCaseIndex]
 		b.Run("Original_"+tc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
@@ -150,15 +151,15 @@ func BenchmarkNormalizeKey_Sizes(b *testing.B) {
 // duplicate-title collisions (multiple entries per key).
 func generateTestArr(n int) []syncops.DbstaticTwoStringOneInt {
 	arr := make([]syncops.DbstaticTwoStringOneInt, n)
-	for i := range arr {
-		base := i
-		if i%10 == 0 && i > 0 {
-			base = i - 10 // collide with an earlier entry's title
+	for elementIndex := range arr {
+		base := elementIndex
+		if elementIndex%10 == 0 && elementIndex > 0 {
+			base = elementIndex - 10 // collide with an earlier entry's title
 		}
-		arr[i] = syncops.DbstaticTwoStringOneInt{
+		arr[elementIndex] = syncops.DbstaticTwoStringOneInt{
 			Str1: fmt.Sprintf("Series Title %d", base),
-			Str2: fmt.Sprintf("series-title-%d", i), // slugs are always unique
-			Num:  uint(i + 1),
+			Str2: fmt.Sprintf("series-title-%d", elementIndex), // slugs are always unique
+			Num:  uint(elementIndex + 1),
 		}
 	}
 	return arr
@@ -170,14 +171,14 @@ func buildIndexTwoStringByStr1OneMake(
 ) map[string][]*syncops.DbstaticTwoStringOneInt {
 	index := make(map[string][]*syncops.DbstaticTwoStringOneInt, len(arr)*2)
 
-	for i := range arr {
-		if arr[i].Str1 != "" {
-			key := normalizeKey(arr[i].Str1)
-			index[key] = append(index[key], &arr[i])
+	for elementIndex := range arr {
+		if arr[elementIndex].Str1 != "" {
+			key := normalizeKey(arr[elementIndex].Str1)
+			index[key] = append(index[key], &arr[elementIndex])
 		}
-		if arr[i].Str2 != "" {
-			key := normalizeKey(arr[i].Str2)
-			index[key] = append(index[key], &arr[i])
+		if arr[elementIndex].Str2 != "" {
+			key := normalizeKey(arr[elementIndex].Str2)
+			index[key] = append(index[key], &arr[elementIndex])
 		}
 	}
 
@@ -189,26 +190,26 @@ func buildIndexTwoStringByStr1TwoMake(
 	arr []syncops.DbstaticTwoStringOneInt,
 ) map[string][]*syncops.DbstaticTwoStringOneInt {
 	counts := make(map[string]int, len(arr))
-	for i := range arr {
-		if arr[i].Str1 != "" {
-			counts[normalizeKey(arr[i].Str1)]++
+	for elementIndex := range arr {
+		if arr[elementIndex].Str1 != "" {
+			counts[normalizeKey(arr[elementIndex].Str1)]++
 		}
-		if arr[i].Str2 != "" {
-			counts[normalizeKey(arr[i].Str2)]++
+		if arr[elementIndex].Str2 != "" {
+			counts[normalizeKey(arr[elementIndex].Str2)]++
 		}
 	}
 	index := make(map[string][]*syncops.DbstaticTwoStringOneInt, len(counts))
-	for k, cnt := range counts {
-		index[k] = make([]*syncops.DbstaticTwoStringOneInt, 0, cnt)
+	for countKey, cnt := range counts {
+		index[countKey] = make([]*syncops.DbstaticTwoStringOneInt, 0, cnt)
 	}
-	for i := range arr {
-		if arr[i].Str1 != "" {
-			key := normalizeKey(arr[i].Str1)
-			index[key] = append(index[key], &arr[i])
+	for elementIndex2 := range arr {
+		if arr[elementIndex2].Str1 != "" {
+			key := normalizeKey(arr[elementIndex2].Str1)
+			index[key] = append(index[key], &arr[elementIndex2])
 		}
-		if arr[i].Str2 != "" {
-			key := normalizeKey(arr[i].Str2)
-			index[key] = append(index[key], &arr[i])
+		if arr[elementIndex2].Str2 != "" {
+			key := normalizeKey(arr[elementIndex2].Str2)
+			index[key] = append(index[key], &arr[elementIndex2])
 		}
 	}
 	return index
@@ -249,24 +250,25 @@ func BenchmarkBuildIndex_OneMakeLenArr(b *testing.B) {
 
 // Sub-benchmarks at different sizes to see how each scales.
 func BenchmarkBuildIndex_Sizes(b *testing.B) {
-	for _, n := range []int{1000, 5000, 10000, 25000} {
-		arr := generateTestArr(n)
+	nList := []int{1000, 5000, 10000, 25000}
+	for nIndex := range nList {
+		arr := generateTestArr(nList[nIndex])
 
-		b.Run(fmt.Sprintf("OneMake2x_%d", n), func(b *testing.B) {
+		b.Run(fmt.Sprintf("OneMake2x_%d", nList[nIndex]), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				_ = buildIndexTwoStringByStr1OneMake(arr)
 			}
 		})
 
-		b.Run(fmt.Sprintf("OneMake1x_%d", n), func(b *testing.B) {
+		b.Run(fmt.Sprintf("OneMake1x_%d", nList[nIndex]), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				_ = buildIndexTwoStringByStr1(arr)
 			}
 		})
 
-		b.Run(fmt.Sprintf("TwoMake_%d", n), func(b *testing.B) {
+		b.Run(fmt.Sprintf("TwoMake_%d", nList[nIndex]), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				_ = buildIndexTwoStringByStr1TwoMake(arr)
@@ -276,9 +278,10 @@ func BenchmarkBuildIndex_Sizes(b *testing.B) {
 }
 
 func TestCompositeKey(t *testing.T) {
-	for _, n := range []uint{0, 7, 10, 123456789} {
-		if got := string(appendUint([]byte("x"), n)); got != "x"+uintString(n) {
-			t.Errorf("appendUint(%d) = %q", n, got)
+	nList := []uint{0, 7, 10, 123456789}
+	for nIndex := range nList {
+		if got := string(appendUint([]byte("x"), nList[nIndex])); got != "x"+uintString(nList[nIndex]) {
+			t.Errorf("appendUint(%d) = %q", nList[nIndex], got)
 		}
 	}
 
@@ -306,7 +309,8 @@ func TestNormalizeKey(t *testing.T) {
 		{"tt0123456", "tt0123456"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := normalizeKey(tt.in); got != tt.want {
 			t.Errorf("normalizeKey(%q) = %q, want %q", tt.in, got, tt.want)
 		}
@@ -316,10 +320,12 @@ func TestNormalizeKey(t *testing.T) {
 // TestHashKeyMatchesNormalizeKey pins hashKey to FNV-1a of normalizeKey, so
 // the string-set index stays exactly as case-insensitive as before.
 func TestHashKeyMatchesNormalizeKey(t *testing.T) {
-	for _, s := range []string{
+	items := []string{
 		"", "  ", "/data2/Music/ABBA/Gold (1992)/01 - Dancing Queen.flac",
 		"  /Data/Ünïcödé/ÄÖÜ ẞ/Track.MP3 ", "already lower", "MiXeD-Case_123",
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		h := fnv.New64a()
 		h.Write([]byte(normalizeKey(s)))
 

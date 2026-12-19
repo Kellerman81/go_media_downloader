@@ -61,10 +61,10 @@ func redactConfigSecrets(v any) any {
 func redactSecretsWalk(v any) {
 	switch t := v.(type) {
 	case map[string]any:
-		for k, val := range t {
+		for mapKey, val := range t {
 			if s, ok := val.(string); ok {
-				if s != "" && isSecretConfigField(k) {
-					t[k] = configRedacted
+				if s != "" && isSecretConfigField(mapKey) {
+					t[mapKey] = configRedacted
 				}
 
 				continue
@@ -74,8 +74,8 @@ func redactSecretsWalk(v any) {
 		}
 
 	case []any:
-		for _, val := range t {
-			redactSecretsWalk(val)
+		for valIndex := range t {
+			redactSecretsWalk(t[valIndex])
 		}
 	}
 }
@@ -118,12 +118,12 @@ func mergeRedacted(cur, old any) bool {
 	switch c := cur.(type) {
 	case map[string]any:
 		o, _ := old.(map[string]any)
-		for k, v := range c {
+		for mapKey, v := range c {
 			if s, ok := v.(string); ok && s == configRedacted {
-				if ov, ok := o[k]; ok {
-					c[k] = ov
+				if ov, ok := o[mapKey]; ok {
+					c[mapKey] = ov
 				} else {
-					c[k] = ""
+					c[mapKey] = ""
 				}
 
 				changed = true
@@ -131,21 +131,21 @@ func mergeRedacted(cur, old any) bool {
 				continue
 			}
 
-			if mergeRedacted(v, o[k]) {
+			if mergeRedacted(v, o[mapKey]) {
 				changed = true
 			}
 		}
 
 	case []any:
 		o, _ := old.([]any)
-		for i, v := range c {
+		for elementIndex := range c {
 			var ov any
 
-			if i < len(o) {
-				ov = o[i]
+			if elementIndex < len(o) {
+				ov = o[elementIndex]
 			}
 
-			if mergeRedacted(v, ov) {
+			if mergeRedacted(c[elementIndex], ov) {
 				changed = true
 			}
 		}
@@ -162,7 +162,8 @@ func mergeRedacted(cur, old any) bool {
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
 // @Router       /api/config/clear [delete].
 func apiConfigClear(ctx *gin.Context) {
-	config.ClearCfg()
+	// The caller keeps its key (it is also the admin password).
+	config.ClearCfg(config.GetSettingsGeneral().WebAPIKey)
 	config.WriteCfg()
 	sendJSONResponse(ctx, http.StatusOK, redactConfigSecrets(config.GetCfgAll()))
 }
@@ -207,7 +208,7 @@ func apiConfigDelete(ctx *gin.Context) {
 }
 
 // @Summary      Reload config.toml
-// @Description  Reloads config.toml from disk after manual edits: quality priorities, schedules, download clients, indexers and notifications are rebuilt.
+// @Description  Reloads config.toml from disk after manual edits: quality priorities, schedules, download clients, indexers, notifications and metadata providers are rebuilt.
 // @Tags         config
 // @Param        apikey query     string    true  "API key: the webapikey setting from [general] in config.toml"
 // @Success      200  {object}  Jsonconfigreloaded  "Configuration reloaded from the file"
@@ -220,12 +221,13 @@ func apiConfigRefreshFile(ctx *gin.Context) {
 	scheduler.Reload()
 	providers.ReloadClientProviders()
 	providers.RegisterNotificationProviders()
+	providers.ReloadGeneralProviders()
 	sendSuccess(ctx, "config reloaded")
 }
 
 // reloadRuntimeFor re-applies a saved or deleted config entry to the parts of
 // the running app that only read it at registration time: the download-client,
-// indexer and notification providers, and the scheduler. Without the config file watcher
+// indexer, notification and metadata providers, and the scheduler. Without the config file watcher
 // nothing else would pick the change up before a restart.
 func reloadRuntimeFor(name string) {
 	if strings.HasPrefix(name, "downloader_") || strings.HasPrefix(name, "indexer_") {
@@ -235,6 +237,10 @@ func reloadRuntimeFor(name string) {
 	// Notification providers carry the general user agent.
 	if name == "general" || strings.HasPrefix(name, "notification_") {
 		providers.RegisterNotificationProviders()
+	}
+
+	if name == "general" {
+		providers.ReloadGeneralProviders()
 	}
 
 	if affectsScheduler(name) {
@@ -250,7 +256,9 @@ func affectsScheduler(name string) bool {
 		return true
 	}
 
-	for _, p := range []string{"scheduler_", "serie_", "movie_", "book_", "audiobook_", "music_", "comic_", "picture_", "game_"} {
+	items := []string{"scheduler_", "serie_", "movie_", "book_", "audiobook_", "music_", "comic_", "picture_", "game_"}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if strings.HasPrefix(name, p) {
 			return true
 		}
@@ -405,13 +413,13 @@ func apiConfigUpdate(ctx *gin.Context) {
 		err = config.UpdateCfgEntry(config.Conf{Name: name, Data: getcfg})
 
 	default:
-		sendBadRequest(ctx, "Unknown config type: "+left)
+		sendBadRequest(ctx, logger.JoinStrings("Unknown config type: ", left))
 
 		return
 	}
 
 	if err != nil {
-		sendBadRequest(ctx, "Failed to update config: "+err.Error())
+		sendBadRequest(ctx, logger.JoinStrings("Failed to update config: ", err.Error()))
 
 		return
 	}
@@ -450,28 +458,28 @@ func apiListConfigType(ctx *gin.Context) {
 	case "downloader":
 		config.RangeSettingsDownloader(func(key string, cfgdata *config.DownloaderConfig) {
 			if strings.HasPrefix(key, right) {
-				list["downloader_"+key] = cfgdata
+				list[logger.JoinStrings("downloader_", key)] = cfgdata
 			}
 		})
 
 	case "indexer":
 		config.RangeSettingsIndexer(func(key string, cfgdata *config.IndexersConfig) {
 			if strings.HasPrefix(key, right) {
-				list["indexer_"+key] = cfgdata
+				list[logger.JoinStrings("indexer_", key)] = cfgdata
 			}
 		})
 
 	case "list":
 		config.RangeSettingsList(func(key string, cfgdata *config.ListsConfig) {
 			if strings.HasPrefix(key, right) {
-				list["list_"+key] = cfgdata
+				list[logger.JoinStrings("list_", key)] = cfgdata
 			}
 		})
 
 	case logger.StrSerie:
 		config.RangeSettingsMedia(func(key string, cfgdata *config.MediaTypeConfig) error {
 			if strings.HasPrefix(key, right) {
-				list["serie_"+key] = cfgdata
+				list[logger.JoinStrings("serie_", key)] = cfgdata
 			}
 
 			return nil
@@ -480,7 +488,7 @@ func apiListConfigType(ctx *gin.Context) {
 	case logger.StrMovie:
 		config.RangeSettingsMedia(func(key string, cfgdata *config.MediaTypeConfig) error {
 			if strings.HasPrefix(key, right) {
-				list["movie_"+key] = cfgdata
+				list[logger.JoinStrings("movie_", key)] = cfgdata
 			}
 
 			return nil
@@ -489,35 +497,35 @@ func apiListConfigType(ctx *gin.Context) {
 	case "notification":
 		config.RangeSettingsNotification(func(key string, cfgdata *config.NotificationConfig) {
 			if strings.HasPrefix(key, right) {
-				list["notification_"+key] = cfgdata
+				list[logger.JoinStrings("notification_", key)] = cfgdata
 			}
 		})
 
 	case "path":
 		config.RangeSettingsPath(func(key string, cfgdata *config.PathsConfig) {
 			if strings.HasPrefix(key, right) {
-				list["path_"+key] = cfgdata
+				list[logger.JoinStrings("path_", key)] = cfgdata
 			}
 		})
 
 	case "quality":
 		config.RangeSettingsQuality(func(key string, cfgdata *config.QualityConfig) {
 			if strings.HasPrefix(key, right) {
-				list["quality_"+key] = cfgdata
+				list[logger.JoinStrings("quality_", key)] = cfgdata
 			}
 		})
 
 	case "regex":
 		config.RangeSettingsRegex(func(key string, cfgdata *config.RegexConfig) {
 			if strings.HasPrefix(key, right) {
-				list["regex_"+key] = cfgdata
+				list[logger.JoinStrings("regex_", key)] = cfgdata
 			}
 		})
 
 	case "scheduler":
 		config.RangeSettingsScheduler(func(key string, cfgdata *config.SchedulerConfig) {
 			if strings.HasPrefix(key, right) {
-				list["scheduler_"+key] = cfgdata
+				list[logger.JoinStrings("scheduler_", key)] = cfgdata
 			}
 		})
 	}

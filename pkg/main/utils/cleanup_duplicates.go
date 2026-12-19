@@ -140,7 +140,8 @@ func CleanupListDuplicates(apply bool) {
 		// Author/artist/book_series tracker rows also live per-config for
 		// book/audiobook/music.
 		if specs, ok := trackerSpecForType(cfgp.IsType); ok {
-			for _, spec := range specs {
+			for specIndex := range specs {
+				spec := specs[specIndex]
 				g, d := dedupTableForConfig(spec, cfgp, cfgp.IsType, apply)
 
 				totalGroups += g
@@ -178,24 +179,42 @@ func dedupTableForConfig(
 	apply bool,
 ) (int, int) {
 	listargs := make([]any, 0, cfgp.ListsLen)
-	for i := range cfgp.ListsNames {
-		listargs = append(listargs, &cfgp.ListsNames[i])
+	for listsNameIndex := range cfgp.ListsNames {
+		listargs = append(listargs, &cfgp.ListsNames[listsNameIndex])
 	}
 
-	inClause := "listname in (?" + cfgp.ListsQu + ")"
+	inClause := logger.JoinStrings("listname in (?", cfgp.ListsQu, ")")
 
 	// Distinct db-item ids that have more than one row across this group's lists.
 	dupIDs := database.Getrowssize[uint](false,
-		"select count() from (select "+spec.idCol+" from "+spec.table+
-			" where "+inClause+" group by "+spec.idCol+" having count(*) > 1)",
-		"select "+spec.idCol+" from "+spec.table+
-			" where "+inClause+" group by "+spec.idCol+" having count(*) > 1",
+		logger.JoinStrings(
+			"select count() from (select ",
+			spec.idCol,
+			" from ",
+			spec.table,
+			" where ",
+			inClause,
+			" group by ",
+			spec.idCol,
+			" having count(*) > 1)",
+		),
+		logger.JoinStrings(
+			"select ",
+			spec.idCol,
+			" from ",
+			spec.table,
+			" where ",
+			inClause,
+			" group by ",
+			spec.idCol,
+			" having count(*) > 1",
+		),
 		listargs...)
 
 	var groups, deleted int
 
-	for i := range dupIDs {
-		if g, d := dedupeGroup(spec, cfgp.Name, inClause, dupIDs[i], listargs, isType, apply); g {
+	for dupIDIndex := range dupIDs {
+		if g, d := dedupeGroup(spec, cfgp.Name, inClause, dupIDs[dupIDIndex], listargs, isType, apply); g {
 			groups++
 
 			deleted += d
@@ -221,8 +240,16 @@ func dedupeGroup(
 	args = append(args, listargs...)
 
 	ids := database.Getrowssize[uint](false,
-		"select count() from "+spec.table+" where "+spec.idCol+" = ? and "+inClause,
-		"select id from "+spec.table+" where "+spec.idCol+" = ? and "+inClause+" order by id",
+		logger.JoinStrings("select count() from ", spec.table, " where ", spec.idCol, " = ? and ", inClause),
+		logger.JoinStrings(
+			"select id from ",
+			spec.table,
+			" where ",
+			spec.idCol,
+			" = ? and ",
+			inClause,
+			" order by id",
+		),
 		args...)
 	if len(ids) < 2 {
 		return false, 0
@@ -240,9 +267,11 @@ func dedupeGroup(
 		if apply {
 			// Repoint anything referencing the doomed row to the keeper first,
 			// then remove the row and its children.
-			for _, ref := range spec.refs {
+			for refIndex := range spec.refs {
+				ref := &spec.refs[refIndex]
+
 				database.ExecN(
-					"update "+ref[0]+" set "+ref[1]+" = ? where "+ref[1]+" = ?",
+					logger.JoinStrings("update ", ref[0], " set ", ref[1], " = ? where ", ref[1], " = ?"),
 					&keeper, &ids[id],
 				)
 			}
@@ -283,7 +312,7 @@ func pickKeeper(spec dupTableSpec, ids []uint, isType uint) uint {
 
 	for _, id := range ids {
 		if database.Getdatarow[uint](false,
-			"select count() from "+spec.fileTable+" where "+spec.fileFK+" = ?", &id) > 0 {
+			logger.JoinStrings("select count() from ", spec.fileTable, " where ", spec.fileFK, " = ?"), &id) > 0 {
 			withFiles = append(withFiles, id)
 		}
 	}
@@ -311,7 +340,7 @@ func pickKeeper(spec dupTableSpec, ids []uint, isType uint) uint {
 
 	for id := range withFiles {
 		profile := database.Getdatarow[string](false,
-			"select quality_profile from "+spec.table+" where id = ?", &withFiles[id])
+			logger.JoinStrings("select quality_profile from ", spec.table, " where id = ?"), &withFiles[id])
 		if profile == "" {
 			continue
 		}
@@ -368,10 +397,10 @@ func seriesFileScore(serieID *uint, qualcfg *config.QualityConfig) (int, int) {
 
 	var sum int
 
-	for i := range episodeIDs {
+	for episodeIDIndex := range episodeIDs {
 		prio, _ := searcher.Getpriobyfiles(
 			config.MediaTypeSeries,
-			&episodeIDs[i],
+			&episodeIDs[episodeIDIndex],
 			true,
 			-1,
 			qualcfg,
@@ -389,18 +418,18 @@ func seriesFileScore(serieID *uint, qualcfg *config.QualityConfig) (int, int) {
 // is deleted explicitly.
 func deleteParentRow(spec dupTableSpec, id *uint) {
 	if spec.fileTable != "" {
-		database.ExecN("delete from "+spec.fileTable+" where "+spec.fileFK+" = ?", id)
+		database.ExecN(logger.JoinStrings("delete from ", spec.fileTable, " where ", spec.fileFK, " = ?"), id)
 	}
 
 	if spec.histTable != "" {
-		database.ExecN("delete from "+spec.histTable+" where "+spec.histFK+" = ?", id)
+		database.ExecN(logger.JoinStrings("delete from ", spec.histTable, " where ", spec.histFK, " = ?"), id)
 	}
 
 	if spec.childTable != "" {
-		database.ExecN("delete from "+spec.childTable+" where "+spec.childFK+" = ?", id)
+		database.ExecN(logger.JoinStrings("delete from ", spec.childTable, " where ", spec.childFK, " = ?"), id)
 	}
 
-	database.ExecN("delete from "+spec.table+" where id = ?", id)
+	database.ExecN(logger.JoinStrings("delete from ", spec.table, " where id = ?"), id)
 }
 
 // episodeDupSpec lets pickKeeper compare duplicate serie_episodes rows by
@@ -423,13 +452,13 @@ func cleanupDuplicateEpisodes(apply bool) (int, int) {
 
 	var groups, deleted int
 
-	for i := range pairs {
+	for pairIndex := range pairs {
 		ids := database.Getrowssize[uint](
 			false,
 			"select count() from serie_episodes where serie_id = ? and dbserie_episode_id = ?",
 			"select id from serie_episodes where serie_id = ? and dbserie_episode_id = ? order by id",
-			&pairs[i].Num1,
-			&pairs[i].Num2,
+			&pairs[pairIndex].Num1,
+			&pairs[pairIndex].Num2,
 		)
 		if len(ids) < 2 {
 			continue

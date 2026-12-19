@@ -24,7 +24,8 @@ func TestVerifyGoTemplateRendersTemplate(t *testing.T) {
 		{"unknown function", "notification", "{{nosuchfunc .Title}}", false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			v := verifyGoTemplate(tt.tpl, tt.dataType)
 			if v.Valid != tt.valid {
@@ -37,14 +38,16 @@ func TestVerifyGoTemplateRendersTemplate(t *testing.T) {
 func TestHandleNamingCheck(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	for _, tc := range []struct{ name, tpl, dataType, want string }{
+	tcs := []struct{ name, tpl, dataType, want string }{
 		{"preview and valid", "{{.Dbmovie.Title}} ({{.Dbmovie.Year}})", "movie", "Inception (2000)"},
 		{"invalid field", "{{.Dbmovie.Nope}}", "movie", "alert-warning"},
 		{"music sample title", "{{printf \"%02d\" .Track}} - {{.Title}}", "music", "04 - Time"},
 		{"notification", "{{.Title}}", "notification", "text-success"},
 		{"unknown type", "{{.Title}}", "bogus", "Unknown template type bogus"},
 		{"empty", " ", "parser", "Type a template"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
@@ -68,7 +71,9 @@ func TestRenderNamingFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, want := range []string{`data-ng-insert="{{.Dbmovie.Title}}"`, "Template structures", "Movie Information"} {
+	wants := []string{`data-ng-insert="{{.Dbmovie.Title}}"`, "Template structures", "Movie Information"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("fields panel lacks %s", want)
 		}
@@ -87,7 +92,8 @@ func TestNamingFieldsPerType(t *testing.T) {
 	all, _ := getFieldsForDataType("parser")
 
 	has := func(fields []TemplateField, name string) bool {
-		for _, f := range fields {
+		for fieldIndex := range fields {
+			f := fields[fieldIndex]
 			if f.Name == name {
 				return true
 			}
@@ -96,7 +102,7 @@ func TestNamingFieldsPerType(t *testing.T) {
 		return false
 	}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		dataType  string
 		want, not []string
 	}{
@@ -105,19 +111,25 @@ func TestNamingFieldsPerType(t *testing.T) {
 		{"music", []string{"Dbalbum.Title", "AlbumArtist.Name", "Track", "TotalDiscs"}, []string{"Dbmovie.Title", "Dbaudiobook.Title"}},
 		{"book", []string{"Dbbook.Title", "Author.Name", "BookSeries.Name"}, []string{"Dbaudiobook.Title", "Track"}},
 		{"audiobook", []string{"Dbaudiobook.Title", "DbaudiobookChapter.Title", "Dbbook.SeriesPosition", "Track"}, []string{"Dbmovie.Title", "Dbalbum.Title"}},
-	} {
+	}
+	for tcIndex := range tcs {
+		tc := tcs[tcIndex]
 		fields, _ := getFieldsForDataType(tc.dataType)
 		if len(fields) >= len(all) {
 			t.Errorf("%s: %d fields, not filtered from %d", tc.dataType, len(fields), len(all))
 		}
 
-		for _, w := range tc.want {
+		items := tc.want
+		for itemIndex := range items {
+			w := items[itemIndex]
 			if !has(fields, w) {
 				t.Errorf("%s lacks %s", tc.dataType, w)
 			}
 		}
 
-		for _, n := range tc.not {
+		values := tc.not
+		for valueIndex := range values {
+			n := values[valueIndex]
 			if has(fields, n) {
 				t.Errorf("%s has %s", tc.dataType, n)
 			}
@@ -136,7 +148,9 @@ func TestNamingFieldsPerType(t *testing.T) {
 func TestNamingExamplesValid(t *testing.T) {
 	seen := map[string]bool{}
 
-	for _, e := range ngExamples {
+	items := ngExamples
+	for itemIndex := range items {
+		e := items[itemIndex]
 		if !ngKnownType(e.DataType) {
 			t.Errorf("%s: unknown type %s", e.Label, e.DataType)
 		}
@@ -148,7 +162,9 @@ func TestNamingExamplesValid(t *testing.T) {
 		}
 	}
 
-	for _, typ := range []string{"movie", "series", "music", "book", "comic", "audiobook", "game", "notification"} {
+	typs := []string{"movie", "series", "music", "book", "comic", "audiobook", "game", "notification"}
+	for typIndex := range typs {
+		typ := typs[typIndex]
 		if !seen[typ] {
 			t.Errorf("no example for %s", typ)
 		}
@@ -162,12 +178,14 @@ func TestRenderNamingGeneratorPagePrefill(t *testing.T) {
 	}
 
 	out := b.String()
-	for _, want := range []string{
+	wants := []string{
 		`<option value="music" selected>`,
 		`>{{.Title}}</textarea>`,
 		`hx-trigger="load"`,
 		`data-ng-insert="{{.Dbalbum.Title}}"`,
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("page lacks %s", want)
 		}

@@ -39,46 +39,68 @@ type absProgressUpdate struct {
 
 func absHistoryRows(g libGroup, user string) []jfRow {
 	rows, _ := jfRows(jfKinds[jfBook], jfQuery{
-		Groups: []libGroup{g}, NoTotal: true,
+		Groups:  []libGroup{g},
+		NoTotal: true,
 		Cond: " AND EXISTS (SELECT 1 FROM audiobook_files f JOIN play_history h ON h.file_id = f.id " +
 			"WHERE f.audiobook_id = x.id AND h.kind = 'audiobook' AND h.username = ?)",
 		Args: []any{user, user},
 		Order: "(SELECT max(h.updated_at) FROM audiobook_files f JOIN play_history h ON h.file_id = f.id " +
 			"WHERE f.audiobook_id = x.id AND h.kind = 'audiobook' AND h.username = ?) DESC",
 	})
+
 	return rows
 }
 
-func absProgressOf(user, id string, parts []jfRow) (absProgress, bool) {
-	p := absProgress{ID: id, UserID: jfUserID(user), LibraryItemID: id, MediaItemID: id, MediaItemType: "book"}
+func absProgressOf(user *string, id string, parts []jfRow) (absProgress, bool) {
+	p := absProgress{
+		ID:            id,
+		UserID:        jfUserID(*user),
+		LibraryItemID: id,
+		MediaItemID:   id,
+		MediaItemType: "book",
+	}
 	if len(parts) == 0 {
 		return p, false
 	}
 
-	rows := database.StructscanT[database.PlayHistory](false, uint(len(parts)),
+	rows := database.StructscanT[database.PlayHistory](
+		false,
+		uint(len(parts)),
 		"SELECT h.file_id, h.position, h.duration, h.completion, h.started_at, h.updated_at FROM play_history h "+
 			"JOIN audiobook_files f ON h.file_id = f.id WHERE h.username = ? AND h.kind = 'audiobook' "+
-			"AND f.audiobook_id = ? ORDER BY h.updated_at DESC, h.id DESC", user, parts[0].ParentID)
+			"AND f.audiobook_id = ? ORDER BY h.updated_at DESC, h.id DESC",
+		user,
+		&parts[0].ParentID,
+	)
 	history := make(map[uint]database.PlayHistory, len(rows))
-	for _, row := range rows {
+
+	for rowIndex := range rows {
+		row := rows[rowIndex]
 		history[row.FileID] = row
-		if startedAt := absTimestamp(row.StartedAt); startedAt > 0 && (p.StartedAt == 0 || startedAt < p.StartedAt) {
+		if startedAt := absTimestamp(
+			row.StartedAt,
+		); startedAt > 0 &&
+			(p.StartedAt == 0 || startedAt < p.StartedAt) {
 			p.StartedAt = startedAt
 		}
 	}
 
 	finished := len(rows) > 0
-	for _, part := range parts {
+	for partIndex := range parts {
+		part := parts[partIndex]
 		h := history[uint(part.ID)]
 		duration := part.Runtime
+
 		if duration <= 0 {
 			duration = h.Duration
 		}
+
 		if len(rows) > 0 && rows[0].FileID == uint(part.ID) {
 			p.CurrentTime = p.Duration + h.Position
 		}
 
 		finished = finished && h.Completion >= database.Watched
+
 		p.Duration += duration
 	}
 
@@ -88,6 +110,7 @@ func absProgressOf(user, id string, parts []jfRow) (absProgress, bool) {
 
 	p.LastUpdate = absTimestamp(rows[0].UpdatedAt)
 	p.IsFinished = finished
+
 	if finished {
 		p.CurrentTime = p.Duration
 		p.Progress = 1
@@ -106,15 +129,28 @@ func absGetProgress(c *gin.Context) {
 		return
 	}
 
-	if p, exists := absProgressOf(accName(accessOf(c)), absBookID(row.ID), absParts(g, row.ID)); exists {
+	if p, exists := absProgressOf(
+		new(accName(accessOf(c))),
+		absBookID(row.ID),
+		absParts(g, row.ID),
+	); exists {
 		c.JSON(http.StatusOK, p)
+
 		return
 	}
+
 	c.AbortWithStatus(http.StatusNotFound)
 }
 
-func absSetFinished(user string, row jfRow, finished bool) error {
-	return database.SetEntryWatched(user, "audiobook", "audiobook_files", "audiobook_id", &row.ID, finished)
+func absSetFinished(user *string, row jfRow, finished bool) error {
+	return database.SetEntryWatched(
+		user,
+		new("audiobook"),
+		"audiobook_files",
+		"audiobook_id",
+		&row.ID,
+		finished,
+	)
 }
 
 func absDeleteProgress(c *gin.Context) {
@@ -122,7 +158,8 @@ func absDeleteProgress(c *gin.Context) {
 	if !ok {
 		return
 	}
-	absProgressResult(c, absSetFinished(accName(accessOf(c)), row, false))
+
+	absProgressResult(c, absSetFinished(new(accName(accessOf(c))), row, false))
 }
 
 func absPatchProgress(c *gin.Context) {
@@ -132,10 +169,13 @@ func absPatchProgress(c *gin.Context) {
 func absSync(c *gin.Context, allowEmpty bool) {
 	key, ok := absKey(accName(accessOf(c)), "playback")
 	id, valid := absSessionBook(key, c.Param("id"))
+
 	if !ok || !valid {
 		c.AbortWithStatus(http.StatusNotFound)
+
 		return
 	}
+
 	absUpdateProgress(c, id, c.Param("id"), allowEmpty)
 }
 
@@ -149,25 +189,30 @@ func absUpdateProgress(c *gin.Context, id, session string, allowEmpty bool) {
 	}
 
 	var update absProgressUpdate
-	if err := c.ShouldBindJSON(&update); err != nil && !(allowEmpty && errors.Is(err, io.EOF)) {
+
+	if err := c.ShouldBindJSON(&update); err != nil && (!allowEmpty || !errors.Is(err, io.EOF)) {
 		c.AbortWithStatus(http.StatusBadRequest)
+
 		return
 	}
 
 	user := accName(accessOf(c))
 	switch {
 	case update.IsFinished != nil && *update.IsFinished:
-		absProgressResult(c, absSetFinished(user, row, true))
+		absProgressResult(c, absSetFinished(&user, row, true))
 	case update.CurrentTime != nil:
 		parts := absPlaybackParts(c, g, row)
 		position := max(*update.CurrentTime, 0)
-		err := absSavePosition(user, row, parts, position, update.IsFinished, session != "")
+		err := absSavePosition(&user, row, parts, &position, update.IsFinished, session != "")
+
 		if err == nil && session != "" {
-			absReportPlay(c, user, session, row, parts, position, update.TimeListened, allowEmpty)
+			absReportPlay(c, &user, session, row, parts, position, update.TimeListened, allowEmpty)
 		}
+
 		absProgressResult(c, err)
+
 	case update.IsFinished != nil:
-		absProgressResult(c, absSetFinished(user, row, false))
+		absProgressResult(c, absSetFinished(&user, row, false))
 	default:
 		absProgressResult(c, nil)
 	}
@@ -177,42 +222,54 @@ func absUpdateProgress(c *gin.Context, id, session string, allowEmpty bool) {
 // session reports it, whose play absReportPlay counts from 5% on; a new
 // file then starts without a play of its own.
 func absSavePosition(
-	user string,
+	user *string,
 	book jfRow,
 	parts []jfRow,
-	position float64,
+	bookPosition *float64,
 	isFinished *bool,
 	fromPlayer bool,
 ) error {
+	position := *bookPosition
 	if p, _ := absProgressOf(user, absBookID(book.ID), parts); p.IsFinished {
 		// A replay from the beginning needs fresh per-file progress.
 		if position >= p.Duration && isFinished == nil {
 			return nil
 		}
+
 		if err := absSetFinished(user, book, false); err != nil {
 			return err
 		}
 	}
 
-	for i, part := range parts {
-		if i < len(parts)-1 && position >= part.Runtime {
+	for partIndex, part := range parts {
+		if partIndex < len(parts)-1 && position >= part.Runtime {
 			position -= part.Runtime
 			continue
 		}
+
 		if part.Runtime > 0 && position >= part.Runtime {
 			if isFinished == nil {
 				return absSetFinished(user, book, true)
 			}
+
 			position = part.Runtime
 		}
+
 		fid := uint(part.ID)
 		if fromPlayer {
-			if err := database.ImportPlayPosition(user, "audiobook", &fid, position, part.Runtime); err != nil {
+			if err := database.ImportPlayPosition(
+				user,
+				new("audiobook"),
+				&fid,
+				&position,
+				&part.Runtime,
+			); err != nil {
 				return err
 			}
 		}
+
 		return database.PlayProgress(&database.PlayHistory{
-			Username: user, Kind: "audiobook", FileID: fid, Title: book.Name,
+			Username: *user, Kind: "audiobook", FileID: fid, Title: book.Name,
 			Position: position, Duration: part.Runtime,
 		}, false)
 	}
@@ -226,7 +283,7 @@ func absSavePosition(
 // session closes.
 func absReportPlay(
 	c *gin.Context,
-	user, session string,
+	user *string, session string,
 	book jfRow,
 	parts []jfRow,
 	position, listened float64,
@@ -244,12 +301,13 @@ func absReportPlay(
 
 	sum := sha1.Sum([]byte(session)) //nolint:gosec // only an ID
 	client := c.ClientIP()
+
 	if ua := c.GetHeader("User-Agent"); ua != "" {
-		client = ua + " (" + client + ")"
+		client = logger.JoinStrings(ua, " (", client, ")")
 	}
 
 	_, err := recordPlayProgress(user, playReport{
-		SID:      "abs" + hex.EncodeToString(sum[:])[:24],
+		SID:      logger.JoinStrings("abs", hex.EncodeToString(sum[:])[:24]),
 		Kind:     "audiobook",
 		FileID:   uint64(part.ID),
 		State:    state,
@@ -269,15 +327,19 @@ func absReportPlay(
 // absPartAt is the file of a book at a position of the whole book, and the
 // position inside that file.
 func absPartAt(parts []jfRow, position float64) (jfRow, float64, bool) {
-	for i, part := range parts {
-		if i < len(parts)-1 && position >= part.Runtime {
+	for partIndex := range parts {
+		part := &parts[partIndex]
+
+		if partIndex < len(parts)-1 && position >= part.Runtime {
 			position -= part.Runtime
 			continue
 		}
+
 		if part.Runtime > 0 {
 			position = min(position, part.Runtime)
 		}
-		return part, position, true
+
+		return *part, position, true
 	}
 
 	return jfRow{}, 0, false
@@ -286,34 +348,46 @@ func absPartAt(parts []jfRow, position float64) (jfRow, float64, bool) {
 func absProgressResult(c *gin.Context, err error) {
 	if err != nil {
 		c.AbortWithStatus(http.StatusInternalServerError)
+
 		return
 	}
+
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
 func absInProgress(c *gin.Context, g libGroup) []gin.H {
 	user := accName(accessOf(c))
 	items := make([]gin.H, 0)
-	for _, row := range absHistoryRows(g, user) {
-		p, ok := absProgressOf(user, absBookID(row.ID), absParts(g, row.ID))
+
+	rows := absHistoryRows(g, user)
+	for rowIndex := range rows {
+		row := rows[rowIndex]
+		p, ok := absProgressOf(&user, absBookID(row.ID), absParts(g, row.ID))
 		if !ok || p.IsFinished || p.CurrentTime <= 0 {
 			continue
 		}
+
 		item := absItemOf(g, row, requestLanguage(c))
+
 		item["userMediaProgress"] = p
 		items = append(items, item)
+
 		if len(items) == 25 {
 			break
 		}
 	}
+
 	return items
 }
 
 func absItemsInProgress(c *gin.Context) {
 	items := make([]gin.H, 0)
-	for _, g := range absGroups(c) {
+	values := absGroups(c)
+	for valueIndex := range values {
+		g := values[valueIndex]
 		items = append(items, absInProgress(c, g)...)
 	}
+
 	c.JSON(http.StatusOK, gin.H{"libraryItems": items})
 }
 
@@ -327,10 +401,30 @@ func absPersonalized(c *gin.Context) {
 		Groups: []libGroup{*g}, NoTotal: true, Limit: 25, Order: "x.created DESC",
 	})
 	shelves := make([]gin.H, 0, 2)
+
 	if items := absInProgress(c, *g); len(items) > 0 {
-		shelves = append(shelves, gin.H{"id": "continue-listening", "label": "Continue Listening", "labelStringKey": "LabelContinueListening", "type": "book", "entities": items})
+		shelves = append(
+			shelves,
+			gin.H{
+				"id":             "continue-listening",
+				"label":          "Continue Listening",
+				"labelStringKey": "LabelContinueListening",
+				"type":           "book",
+				"entities":       items,
+			},
+		)
 	}
-	shelves = append(shelves, gin.H{"id": "recently-added", "label": "Recently Added", "labelStringKey": "LabelRecentlyAdded", "type": "book", "entities": absItemsOf(c, *g, rows)})
+
+	shelves = append(
+		shelves,
+		gin.H{
+			"id":             "recently-added",
+			"label":          "Recently Added",
+			"labelStringKey": "LabelRecentlyAdded",
+			"type":           "book",
+			"entities":       absItemsOf(c, *g, rows),
+		},
+	)
 	c.JSON(http.StatusOK, shelves)
 }
 
@@ -349,6 +443,7 @@ const swiftEpoch = 978307200
 // times as strings or with fractions, and Swift apps dates in seconds.
 func (s *absLocalSession) UnmarshalJSON(b []byte) error {
 	var raw map[string]any
+
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
 	}
@@ -360,6 +455,7 @@ func (s *absLocalSession) UnmarshalJSON(b []byte) error {
 		case float64:
 			return strconv.FormatFloat(v, 'f', -1, 64)
 		}
+
 		return ""
 	}
 	number := func(k string) float64 {
@@ -391,11 +487,24 @@ func absSyncSession(c *gin.Context, session absLocalSession) gin.H {
 
 	user := accName(accessOf(c))
 	parts := absPlaybackParts(c, g, row)
-	if p, found := absProgressOf(user, absBookID(row.ID), parts); found && session.UpdatedAt > 0 && p.LastUpdate > session.UpdatedAt {
+
+	if p, found := absProgressOf(
+		&user,
+		absBookID(row.ID),
+		parts,
+	); found && session.UpdatedAt > 0 &&
+		p.LastUpdate > session.UpdatedAt {
 		return gin.H{"id": session.ID, "success": true, "progressSynced": false}
 	}
 
-	if err := absSavePosition(user, row, parts, max(session.CurrentTime, 0), nil, false); err != nil {
+	if err := absSavePosition(
+		&user,
+		row,
+		parts,
+		new(max(session.CurrentTime, 0)),
+		nil,
+		false,
+	); err != nil {
 		return gin.H{"id": session.ID, "success": false, "error": err.Error()}
 	}
 
@@ -405,13 +514,16 @@ func absSyncSession(c *gin.Context, session absLocalSession) gin.H {
 // absSyncLocal syncs one offline session (POST /api/session/local).
 func absSyncLocal(c *gin.Context) {
 	var session absLocalSession
+
 	if err := c.ShouldBindJSON(&session); err != nil {
 		c.AbortWithStatus(http.StatusBadRequest)
+
 		return
 	}
 
 	if result := absSyncSession(c, session); result["success"] == false {
 		c.String(http.StatusInternalServerError, "%v", result["error"])
+
 		return
 	}
 
@@ -424,7 +536,9 @@ func absSyncLocalAll(c *gin.Context) {
 	var body struct {
 		Sessions []absLocalSession `json:"sessions"`
 	}
+
 	data, err := io.ReadAll(io.LimitReader(c.Request.Body, 8<<20))
+
 	if trimmed := bytes.TrimSpace(data); err == nil && len(trimmed) > 0 {
 		// {sessions: [...]}, or the sessions alone.
 		if trimmed[0] == '[' {
@@ -433,15 +547,19 @@ func absSyncLocalAll(c *gin.Context) {
 			err = json.Unmarshal(trimmed, &body)
 		}
 	}
+
 	if err != nil {
 		logger.Logtype("warn", 0).Err(err).Str("client", c.GetHeader("User-Agent")).
 			Msg("Audiobookshelf: offline sessions not readable")
 		c.AbortWithStatus(http.StatusBadRequest)
+
 		return
 	}
 
 	results := make([]gin.H, 0, len(body.Sessions))
-	for _, session := range body.Sessions {
+	sessions := body.Sessions
+	for sessionIndex := range sessions {
+		session := sessions[sessionIndex]
 		results = append(results, absSyncSession(c, session))
 	}
 

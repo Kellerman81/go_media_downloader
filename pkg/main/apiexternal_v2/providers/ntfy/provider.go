@@ -11,6 +11,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
 )
 
@@ -35,7 +36,7 @@ func NewProvider(serverURL, topic, accessToken string) *Provider {
 	if user, pass, ok := strings.Cut(accessToken, ":"); ok {
 		cfg.AuthType, cfg.Username, cfg.Password = base.AuthBasic, user, pass
 	} else if accessToken != "" {
-		cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "Authorization", "Bearer "+accessToken
+		cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "Authorization", logger.JoinStrings("Bearer ", accessToken)
 	}
 
 	return &Provider{BaseClient: base.NewBaseClient(cfg), topic: topic}

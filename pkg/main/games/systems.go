@@ -4,7 +4,10 @@
 // region, year and flags from the file names, and finds covers.
 package games
 
-import "strings"
+import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"strings"
+)
 
 // System is a game system: its folder names, what plays it in the browser
 // (an EmulatorJS core or another player; neither: download only) and its
@@ -53,7 +56,7 @@ func (s System) PlayerTitle() string {
 		return "DOSBox Pure"
 	}
 
-	return s.Title + " (EmulatorJS)"
+	return logger.JoinStrings(s.Title, " (EmulatorJS)")
 }
 
 // systems are the known systems; aliases maps other folder names to them.
@@ -181,9 +184,9 @@ func SystemOf(folder string) *System {
 		key = strings.ToLower(a)
 	}
 
-	for i := range systems {
-		if strings.ToLower(systems[i].ID) == key {
-			return &systems[i]
+	for systemIndex := range systems {
+		if strings.ToLower(systems[systemIndex].ID) == key {
+			return &systems[systemIndex]
 		}
 	}
 
@@ -193,7 +196,9 @@ func SystemOf(folder string) *System {
 // SystemByID is a system by its games.system value; an unknown one is
 // returned as a download-only system of that name.
 func SystemByID(id string) System {
-	for _, s := range systems {
+	items := systems
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if s.ID == id {
 			return s
 		}

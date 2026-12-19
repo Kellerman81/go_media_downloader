@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -75,14 +76,17 @@ func directPlayable(dp *jfDeviceProfile, container string, p playProbe) bool {
 		names = []string{container}
 	}
 
-	for _, pr := range dp.DirectPlayProfiles {
+	prs := dp.DirectPlayProfiles
+	for prIndex := range prs {
+		pr := prs[prIndex]
 		if pr.Type != "" && !strings.EqualFold(pr.Type, "Video") {
 			continue
 		}
 
 		containerOK := false
 
-		for _, n := range names {
+		for nameIndex := range names {
+			n := names[nameIndex]
 			if listHas(pr.Container, n) {
 				containerOK = true
 			}
@@ -108,7 +112,8 @@ func jfQuality(p playProbe, maxBps int64) string {
 	profiles := videoProfiles()
 	best, bestKbps := "", 0
 
-	for _, vp := range profiles {
+	for profileIndex2 := range profiles {
+		vp := profiles[profileIndex2]
 		kbps := vp.VKbps + vp.AKbps
 		if int64(kbps)*1000 <= maxBps && kbps > bestKbps &&
 			(p.Height == 0 || vp.Height <= max(p.Height, 240)) {
@@ -119,7 +124,8 @@ func jfQuality(p playProbe, maxBps int64) string {
 	if best == "" && len(profiles) > 0 {
 		// None fits: the smallest.
 		low := profiles[0]
-		for _, vp := range profiles {
+		for profileIndex := range profiles {
+			vp := profiles[profileIndex]
 			if vp.VKbps < low.VKbps {
 				low = vp
 			}
@@ -172,7 +178,7 @@ func jfTranscodeInfo(
 		q.Set("AudioStreamIndex", strconv.Itoa(*req.AudioStreamIndex))
 	}
 
-	ms.TranscodingURL = "/videos/" + itemID + "/master.m3u8?" + q.Encode()
+	ms.TranscodingURL = logger.JoinStrings("/videos/", itemID, "/master.m3u8?", q.Encode())
 	ms.TranscodingSubProtocol, ms.TranscodingContainer = "hls", "ts"
 	ms.SupportsDirectPlay, ms.SupportsDirectStream = false, false
 }
@@ -267,7 +273,9 @@ func jfMaster(c *gin.Context, p map[string]string) {
 	}
 
 	kbps := probe.Kbps
-	for _, vp := range videoProfiles() {
+	vps := videoProfiles()
+	for vpIndex := range vps {
+		vp := vps[vpIndex]
 		if vp.Name == quality {
 			kbps = vp.VKbps + vp.AKbps
 		}
@@ -277,8 +285,7 @@ func jfMaster(c *gin.Context, p map[string]string) {
 	c.Data(
 		http.StatusOK,
 		"application/vnd.apple.mpegurl",
-		[]byte("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH="+
-			strconv.Itoa(max(kbps, 1)*1000)+"\n/jellyfin/hls/"+id+"/index.m3u8\n"),
+		[]byte(logger.JoinStrings("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=", strconv.Itoa(max(kbps, 1)*1000), "\n/jellyfin/hls/", id, "/index.m3u8\n")),
 	)
 }
 
@@ -310,7 +317,9 @@ func jfStopTranscode(playSession string) {
 }
 
 func init() {
-	for _, p := range []string{"videos/{id}/master.m3u8", "videos/{id}/main.m3u8"} {
+	items := []string{"videos/{id}/master.m3u8", "videos/{id}/main.m3u8"}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		jfRoute2(http.MethodGet, p, false, jfMaster)
 	}
 

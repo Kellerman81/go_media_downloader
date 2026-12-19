@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // AgeRating is the rating of a game by an organization: Organization
@@ -53,7 +55,7 @@ var letterAges = map[string]map[string]int{
 // number words as digits ("Twelve" 12, "CERO_B" B).
 func cleanRating(org, rating string) string {
 	r := strings.TrimSpace(rating)
-	if p := org + "_"; len(r) > len(p) && strings.EqualFold(r[:len(p)], p) {
+	if p := logger.JoinStrings(org, "_"); len(r) > len(p) && strings.EqualFold(r[:len(p)], p) {
 		r = r[len(p):]
 	}
 
@@ -102,8 +104,10 @@ func ageRatings(ratings []AgeRating) (string, int) {
 	)
 
 	add := func(r AgeRating, org string) {
-		text := org + " " + cleanRating(org, r.Rating)
-		for _, p := range parts {
+		text := logger.JoinStrings(org, " ", cleanRating(org, r.Rating))
+		items := parts
+		for itemIndex2 := range items {
+			p := items[itemIndex2]
 			if p == text {
 				return
 			}
@@ -116,17 +120,23 @@ func ageRatings(ratings []AgeRating) (string, int) {
 		}
 	}
 
-	for _, org := range ageOrgs {
-		for _, r := range ratings {
+	orgs := ageOrgs
+	for orgIndex := range orgs {
+		org := orgs[orgIndex]
+		for ratingIndex2 := range ratings {
+			r := ratings[ratingIndex2]
 			if strings.EqualFold(r.Organization, org) {
 				add(r, org)
 			}
 		}
 	}
 
-	for _, r := range ratings {
+	for ratingIndex := range ratings {
+		r := ratings[ratingIndex]
 		known := false
-		for _, org := range ageOrgs {
+		items := ageOrgs
+		for itemIndex := range items {
+			org := items[itemIndex]
 			known = known || strings.EqualFold(r.Organization, org)
 		}
 
@@ -135,5 +145,5 @@ func ageRatings(ratings []AgeRating) (string, int) {
 		}
 	}
 
-	return strings.Join(parts, ", "), max(age, 0)
+	return logger.JoinStringsSep(parts, ", "), max(age, 0)
 }

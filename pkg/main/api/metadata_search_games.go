@@ -2,6 +2,7 @@ package api
 
 import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -18,14 +19,17 @@ func gameAddGroups(acc *userAccess) map[string][]map[string]string {
 		return out
 	}
 
-	for _, group := range gameGroups(acc) {
+	groups := gameGroups(acc)
+	for groupIndex := range groups {
+		group := groups[groupIndex]
 		systems := gameWantSystems(group)
 		if len(systems) == 0 {
 			continue
 		}
 
 		opts := make([]map[string]string, 0, len(systems))
-		for _, s := range systems {
+		for systemIndex := range systems {
+			s := systems[systemIndex]
 			opts = append(opts, map[string]string{"id": s.ID, "title": s.Title})
 		}
 
@@ -39,7 +43,9 @@ func gameMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 	groups := gameAddGroups(acc)
 
 	groupOpts := make([]gomponents.Node, 0, len(groups))
-	for _, group := range gameGroups(acc) {
+	items := gameGroups(acc)
+	for itemIndex := range items {
+		group := items[itemIndex]
 		if _, ok := groups[group]; ok {
 			groupOpts = append(
 				groupOpts,
@@ -52,7 +58,9 @@ func gameMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 	}
 
 	notes := make([]gomponents.Node, 0, len(groups))
-	for _, group := range gameGroups(acc) {
+	values := gameGroups(acc)
+	for valueIndex := range values {
+		group := values[valueIndex]
 		if _, ok := groups[group]; ok {
 			notes = append(notes, gameSystemsNote(group, acc))
 		}
@@ -132,9 +140,9 @@ func gameMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 			),
 			html.Div(html.ID("amGameResults")),
 		),
-		html.Script(gomponents.Raw(`
+		html.Script(gomponents.Raw(logger.JoinStrings(`
 (function () {
-	var systems = `+string(jsonValue(groups))+`, csrf = `+jsString(csrf)+`;
+	var systems = `, string(jsonValue(groups)), `, csrf = `, jsString(csrf), `;
 	var group = document.getElementById('amGameGroup'), system = document.getElementById('amGameSystem');
 	function fill() {
 		system.innerHTML = '';
@@ -176,6 +184,6 @@ func gameMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 			.catch(function (e) { box.innerHTML = '<div class="alert alert-danger small">' + esc(e.message) + '</div>'; });
 		return false;
 	};
-})();`)),
+})();`))),
 	)
 }

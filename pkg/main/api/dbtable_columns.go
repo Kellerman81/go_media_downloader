@@ -8,12 +8,13 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Database operations and metadata functions
 
-func getAdminTableColumns(tableName string) []ColumnInfo {
-	tableDefault := database.GetTableDefaults(tableName)
+func getAdminTableColumns(tableName *string) []ColumnInfo {
+	tableDefault := database.GetTableDefaults(*tableName)
 	// For PRAGMA table_info queries, we need to handle the specific result structure
 	// PRAGMA table_info returns: cid, name, type, notnull, dflt_value, pk
 
@@ -33,11 +34,13 @@ func getAdminTableColumns(tableName string) []ColumnInfo {
 
 	var columns []ColumnInfo
 
-	for _, name := range columnsIn {
+	for columnsInIndex := range columnsIn {
+		name := columnsIn[columnsInIndex]
 		name = strings.TrimSpace(name)
 
 		columnType := "TEXT"
-		for _, testname := range columnNames {
+		for columnNameIndex := range columnNames {
+			testname := columnNames[columnNameIndex]
 			if strings.EqualFold(testname.Str1, name) {
 				columnType = testname.Str2
 				break
@@ -73,14 +76,14 @@ func getAdminTableColumns(tableName string) []ColumnInfo {
 }
 
 // getAdminFormColumns returns only the actual table columns (excluding joined columns) for forms.
-func getAdminFormColumns(tableName string) []ColumnInfo {
+func getAdminFormColumns(tableName *string) []ColumnInfo {
 	// For forms, we only want the actual table columns, not joined columns
 	const nameQuery = "SELECT name, type FROM pragma_table_info(?)"
 
 	columnNames := database.GetrowsN[database.DbstaticTwoString](false, 100, nameQuery, tableName)
 
 	// Get the struct type for reflection
-	tableDefault := database.GetTableDefaults(tableName)
+	tableDefault := database.GetTableDefaults(*tableName)
 
 	var structType reflect.Type
 
@@ -89,7 +92,8 @@ func getAdminFormColumns(tableName string) []ColumnInfo {
 	}
 
 	columns := make([]ColumnInfo, 0, len(columnNames))
-	for _, colInfo := range columnNames {
+	for columnNameIndex := range columnNames {
+		colInfo := columnNames[columnNameIndex]
 		name := colInfo.Str1
 		columnType := colInfo.Str2
 
@@ -131,13 +135,14 @@ func getStructFieldDisplayName(structType reflect.Type, fieldName string) string
 
 	var capitalizedParts []string
 
-	for _, part := range parts {
+	for partIndex := range parts {
+		part := parts[partIndex]
 		if len(part) > 0 {
 			capitalizedParts = append(capitalizedParts, strings.ToTitle(strings.ToLower(part)))
 		}
 	}
 
-	return strings.Join(capitalizedParts, " ")
+	return logger.JoinStringsSep(capitalizedParts, " ")
 }
 
 // getFieldMapping returns both struct field name and descriptive display name for a database field.
@@ -502,7 +507,8 @@ func getFieldMapping(dbField string) FieldMapping {
 		var structField strings.Builder
 
 		displayParts := make([]string, 0, len(parts))
-		for _, part := range parts {
+		for partIndex := range parts {
+			part := parts[partIndex]
 			if len(part) > 0 {
 				structField.WriteString(strings.ToTitle(strings.ToLower(part)))
 
@@ -510,7 +516,7 @@ func getFieldMapping(dbField string) FieldMapping {
 			}
 		}
 
-		displayName := strings.Join(displayParts, " ")
+		displayName := logger.JoinStringsSep(displayParts, " ")
 
 		return FieldMapping{structField.String(), displayName}
 	}
@@ -532,13 +538,14 @@ func getDescriptiveFieldName(fieldName string) string {
 }
 
 // getColumnTypes returns a map of column names to their SQLite types for a table.
-func getColumnTypes(tableName string) map[string]string {
+func getColumnTypes(tableName *string) map[string]string {
 	const nameQuery = "SELECT name, type FROM pragma_table_info(?)"
 
 	columnNames := database.GetrowsN[database.DbstaticTwoString](false, 100, nameQuery, tableName)
 
 	columnTypes := make(map[string]string, len(columnNames))
-	for _, col := range columnNames {
+	for columnNameIndex := range columnNames {
+		col := columnNames[columnNameIndex]
 		columnTypes[strings.ToLower(col.Str1)] = strings.ToUpper(col.Str2)
 	}
 
@@ -644,7 +651,7 @@ func adminTableColumnTypes(tableName string) (map[string]string, error) {
 		return nil, fmt.Errorf("table %q is not editable", tableName)
 	}
 
-	columnTypes := getColumnTypes(tableName)
+	columnTypes := getColumnTypes(new(tableName))
 	if len(columnTypes) == 0 {
 		return nil, fmt.Errorf("table %q has no columns", tableName)
 	}
@@ -761,24 +768,33 @@ func updateAdminRecord(tableName string, id *int, data map[string]any) error {
 }
 
 // adminRecordReferences lists child rows that still reference tableName.id.
-// foreign_keys is not enforced on data.db and CleanupOrphans later deletes
-// rows whose parent is gone, so deleting a referenced parent here would
-// silently cascade into its children.
-func adminRecordReferences(tableName string, id *int) []string {
+// With blockingOnly it lists only those whose foreign key neither cascades
+// nor sets NULL, which make SQLite refuse the delete.
+func adminRecordReferences(tableName string, id *int, blockingOnly bool) []string {
 	var refs []string
 
-	for _, child := range database.GetAllTableNames() {
-		fks := database.GetrowsN[database.DbstaticThreeString](
-			false,
-			0,
-			`SELECT "table", "from", coalesce("to",'id') FROM pragma_foreign_key_list(?) WHERE seq = 0`,
-			&child,
-		)
+	childs := database.GetAllTableNames()
+	for childIndex := range childs {
+		child := childs[childIndex]
+		fks := database.ForeignKeys(&child)
 
-		for idx := range fks {
-			if !strings.EqualFold(fks[idx].Str1, tableName) ||
-				!strings.EqualFold(fks[idx].Str3, "id") {
+		for fkIndex := range fks {
+			if !strings.EqualFold(fks[fkIndex].Str1, tableName) ||
+				!strings.EqualFold(fks[fkIndex].Str3, "id") {
 				continue
+			}
+
+			if blockingOnly {
+				onDelete := database.Getdatarow[string](
+					false,
+					`SELECT on_delete FROM pragma_foreign_key_list(?) WHERE "table" = ? AND "from" = ?`,
+					&child,
+					&fks[fkIndex].Str1,
+					&fks[fkIndex].Str2,
+				)
+				if onDelete == "CASCADE" || onDelete == "SET NULL" {
+					continue
+				}
 			}
 
 			n := database.Getdatarow[int](
@@ -786,12 +802,12 @@ func adminRecordReferences(tableName string, id *int) []string {
 				fmt.Sprintf(
 					`SELECT count(*) FROM (SELECT 1 FROM "%s" WHERE "%s" = ? LIMIT 1000)`,
 					child,
-					fks[idx].Str2,
+					fks[fkIndex].Str2,
 				),
 				id,
 			)
 			if n > 0 {
-				refs = append(refs, fmt.Sprintf("%s.%s (%d)", child, fks[idx].Str2, n))
+				refs = append(refs, fmt.Sprintf("%s.%s (%d)", child, fks[fkIndex].Str2, n))
 			}
 		}
 	}
@@ -812,15 +828,27 @@ func deleteAdminRecord(tableName string, id *int) error {
 		return errors.New("record not found")
 	}
 
-	if refs := adminRecordReferences(tableName, id); len(refs) > 0 {
-		return fmt.Errorf(
-			"record is still referenced by %s - delete or reassign those rows first",
-			strings.Join(refs, ", "),
-		)
+	// MySQL enforces no foreign keys (its schema declares none), so a delete
+	// there would leave the children behind for CleanupOrphans to remove.
+	if database.IsMySQL() {
+		if refs := adminRecordReferences(tableName, id, false); len(refs) > 0 {
+			return fmt.Errorf(
+				"record is still referenced by %s - delete or reassign those rows first",
+				logger.JoinStringsSep(refs, ", "),
+			)
+		}
 	}
 
-	// Use project's database delete method
+	// SQLite deletes or unlinks the referencing rows as the schema declares.
 	_, err := database.DeleteRow(tableName, "id = ?", id)
+	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
+		if refs := adminRecordReferences(tableName, id, true); len(refs) > 0 {
+			return fmt.Errorf(
+				"record is still referenced by %s - delete those rows first",
+				logger.JoinStringsSep(refs, ", "),
+			)
+		}
+	}
 
 	return err
 }
@@ -884,10 +912,10 @@ func getReferenceTable(fieldName string) string {
 	// Default: remove _id suffix and add 's' for pluralization
 	baseName := strings.TrimSuffix(fieldName, "_id")
 	if before, ok := strings.CutSuffix(baseName, "y"); ok {
-		return before + "ies"
+		return logger.JoinStrings(before, "ies")
 	}
 
-	return baseName + "s"
+	return logger.JoinStrings(baseName, "s")
 }
 
 // FieldMapping holds both struct field name and display name for a database field.

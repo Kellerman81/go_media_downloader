@@ -1,6 +1,7 @@
 package database
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"strconv"
 	"time"
 )
@@ -16,55 +17,104 @@ type PictureNote struct {
 	Ref        string    `db:"ref"`
 	Username   string    `db:"username"`
 	Text       string    `db:"text"`
+	// Private: only its author sees it.
+	Private bool `db:"private"`
 }
 
-// The kinds of notes.
+// The kinds of notes. NoteDiaryHide isn't a note: its row (no text) keeps
+// the picture Ref out of its author's photo diary.
 const (
-	NotePicture = "picture"
-	NoteDay     = "day"
-	NoteFolder  = "folder"
+	NotePicture   = "picture"
+	NoteDay       = "day"
+	NoteFolder    = "folder"
+	NoteDiaryHide = "diaryhide"
 )
 
-const pictureNoteColumns = "id, created_at, updated_at, media_group, kind, ref, username, text"
+// NotePrivateSetting is the account setting ("1") that shows the account's
+// notes to itself only, not to the others who see the pictures.
+const NotePrivateSetting = "diary_private"
 
-// PictureNotes are the notes on refs of a kind, oldest first.
-func PictureNotes(group, kind string, refs ...string) []PictureNote {
+// NoteVisibleCond is the SQL condition that a note (table alias) is shown to
+// viewer: its own, or one that isn't private, of an author whose notes
+// aren't private.
+func NoteVisibleCond(alias string, viewer *string) (string, []any) {
+	return logger.JoinStrings("(", alias, ".username = ? collate nocase or (", alias, ".private = 0 and ", alias, ".username not in (select username from users "+"where json_valid(settings) and json_extract(settings, '$."+NotePrivateSetting+"') = '1')))"), []any{viewer}
+}
+
+// SetDiaryHidden keeps a picture out of user's photo diary (hide) or
+// shows it there again.
+func SetDiaryHidden(group *string, picture uint, user *string, hide bool) error {
+	ref := pictureNoteRef(picture)
+	if err := ExecNErr(
+		"delete from picture_notes where media_group = ? collate nocase and kind = ? and ref = ? and username = ? collate nocase",
+		group, new(NoteDiaryHide), &ref, user,
+	); err != nil || !hide {
+		return err
+	}
+
+	_, err := AddPictureNote(group, new(NoteDiaryHide), &ref, user, new(""), new(false))
+
+	return err
+}
+
+const pictureNoteColumns = "id, created_at, updated_at, media_group, kind, ref, username, text, private"
+
+// PictureNotes are the notes on refs of a kind that viewer sees, oldest
+// first.
+func PictureNotes(viewer, group, kind *string, refs ...string) []PictureNote {
 	if len(refs) == 0 {
 		return nil
 	}
 
-	args := make([]any, 0, len(refs)+2)
+	visible, args := NoteVisibleCond("n", viewer)
+
 	args = append(args, group, kind)
 
 	in := "?"
-	for i := range refs {
-		if i > 0 {
-			in += ",?"
+	for referenceIndex := range refs {
+		if referenceIndex > 0 {
+			in = logger.JoinStrings(in, ",?")
 		}
 
-		args = append(args, refs[i])
+		args = append(args, refs[referenceIndex])
 	}
 
 	return StructscanT[PictureNote](
 		false,
 		0,
-		"select "+pictureNoteColumns+" from picture_notes where media_group = ? collate nocase and kind = ? and ref in ("+in+
+		logger.JoinStrings(
+			"select ",
+			pictureNoteColumns,
+			" from picture_notes n where ",
+			visible,
+			" and media_group = ? collate nocase and kind = ? and ref in (",
+			in,
 			") order by created_at, id",
+		),
 		args...,
 	)
 }
 
 // GetPictureNote returns one note.
-func GetPictureNote(id uint) (*PictureNote, error) {
-	return Structscan[PictureNote]("select "+pictureNoteColumns+" from picture_notes where id = ?", false, &id)
+func GetPictureNote(id *uint) (*PictureNote, error) {
+	return Structscan[PictureNote](
+		"select "+pictureNoteColumns+" from picture_notes where id = ?",
+		false,
+		id,
+	)
 }
 
 // AddPictureNote stores a new note and returns its id.
-func AddPictureNote(group, kind, ref, user, text string) (uint, error) {
+func AddPictureNote(group, kind, ref, user, text *string, private *bool) (uint, error) {
 	id := Getdatarow[uint](
 		false,
-		"insert into picture_notes (media_group, kind, ref, username, text) values (?, ?, ?, ?, ?) returning id",
-		group, kind, ref, user, text,
+		"insert into picture_notes (media_group, kind, ref, username, text, private) values (?, ?, ?, ?, ?, ?) returning id",
+		group,
+		kind,
+		ref,
+		user,
+		text,
+		private,
 	)
 	if id == 0 {
 		return 0, errNoteNotStored
@@ -75,13 +125,18 @@ func AddPictureNote(group, kind, ref, user, text string) (uint, error) {
 
 var errNoteNotStored = errorString("note not stored")
 
-// UpdatePictureNote changes the text of a note.
-func UpdatePictureNote(id uint, text string) error {
-	return ExecNErr("update picture_notes set text = ?, updated_at = current_timestamp where id = ?", text, id)
+// UpdatePictureNote changes the text of a note and whether it is private.
+func UpdatePictureNote(id *uint, text *string, private *bool) error {
+	return ExecNErr(
+		"update picture_notes set text = ?, private = ?, updated_at = current_timestamp where id = ?",
+		text,
+		private,
+		id,
+	)
 }
 
 // DeletePictureNote removes a note.
-func DeletePictureNote(id uint) error {
+func DeletePictureNote(id *uint) error {
 	return ExecNErr("delete from picture_notes where id = ?", id)
 }
 
@@ -90,10 +145,18 @@ func pictureNoteRef(id uint) string { return strconv.FormatUint(uint64(id), 10) 
 
 // SearchPictureNotes are the newest notes whose text or author contain q
 // ("" all), from offset on (the admin's review of the notes).
-func SearchPictureNotes(q string, limit, offset int) []PictureNote {
-	like := "%" + q + "%"
+func SearchPictureNotes(q *string, limit, offset *int) []PictureNote {
+	like := logger.JoinStrings("%", *q, "%")
 
-	return StructscanT[PictureNote](false, 0,
-		"select "+pictureNoteColumns+" from picture_notes where ? = '' or text like ? or username like ? order by id desc limit ? offset ?",
-		q, &like, &like, limit, offset)
+	return StructscanT[PictureNote](
+		false,
+		0,
+		"select "+pictureNoteColumns+" from picture_notes where kind != '"+NoteDiaryHide+
+			"' and (? = '' or text like ? or username like ?) order by id desc limit ? offset ?",
+		q,
+		&like,
+		&like,
+		limit,
+		offset,
+	)
 }

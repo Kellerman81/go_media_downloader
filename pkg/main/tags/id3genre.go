@@ -3,6 +3,8 @@ package tags
 import (
 	"strconv"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // id3v1Genres is the ID3v1 genre table including the Winamp extensions (0-191).
@@ -228,13 +230,14 @@ func normalizeID3Genre(s string) string {
 		parts := strings.Split(s, "\x00")
 		out := parts[:0]
 
-		for _, p := range parts {
+		for partIndex := range parts {
+			p := parts[partIndex]
 			if g := normalizeID3Genre(p); g != "" {
 				out = append(out, g)
 			}
 		}
 
-		return strings.Join(out, "/")
+		return logger.JoinStringsSep(out, "/")
 	}
 
 	s = strings.TrimSpace(s)
@@ -272,5 +275,5 @@ func normalizeID3Genre(s string) string {
 		return rest
 	}
 
-	return strings.Join(names, "/")
+	return logger.JoinStringsSep(names, "/")
 }

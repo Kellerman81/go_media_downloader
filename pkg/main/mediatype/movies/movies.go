@@ -168,7 +168,7 @@ func (*handler) GetTableName() string {
 // zero-padded variants up to 7 digits ("123456" -> "123456", "0123456").
 func imdbPaddingCandidates(src string) []string {
 	candidates := []string{src}
-	for padded := "0" + src; len(padded) <= 7; padded = "0" + padded {
+	for padded := logger.JoinStrings("0", src); len(padded) <= 7; padded = logger.JoinStrings("0", padded) {
 		candidates = append(candidates, padded)
 	}
 
@@ -181,7 +181,9 @@ func (*handler) GetDBIDs(info *database.ParseInfo) error {
 	// Handle IMDB lookup with padding optimization
 	if info.Imdb != "" {
 		if !logger.HasPrefixI(info.Imdb, logger.StrTt) {
-			for _, candidate := range imdbPaddingCandidates(info.Imdb) {
+			candidates := imdbPaddingCandidates(info.Imdb)
+			for candidateIndex := range candidates {
+				candidate := candidates[candidateIndex]
 				info.Imdb = candidate
 				info.MovieFindDBIDByImdbParser()
 
@@ -213,7 +215,9 @@ func (h *handler) GetDBIDsFull(
 	// Handle IMDB lookup with padding optimization
 	if m.Imdb != "" {
 		if !logger.HasPrefixI(m.Imdb, logger.StrTt) {
-			for _, candidate := range imdbPaddingCandidates(m.Imdb) {
+			candidates := imdbPaddingCandidates(m.Imdb)
+			for candidateIndex := range candidates {
+				candidate := candidates[candidateIndex]
 				m.Imdb = candidate
 				m.MovieFindDBIDByImdbParser()
 
@@ -267,25 +271,25 @@ func (*handler) findInLists(m *database.ParseInfo, cfgp *config.MediaTypeConfig)
 	}
 
 	if m.MovieID == 0 && cfgp.Name != "" && m.ListID == -1 {
-		for idx := range cfgp.Lists {
+		for listIndex := range cfgp.Lists {
 			if config.GetSettingsGeneral().UseMediaCache {
 				m.MovieID = database.CacheOneStringTwoIntIndexFuncRet(
 					logger.CacheMovie,
 					m.DbmovieID,
-					cfgp.Lists[idx].Name,
+					cfgp.Lists[listIndex].Name,
 				)
 			} else {
 				database.Scanrowsdyn(
 					false,
 					"select id from movies where listname = ? COLLATE NOCASE and dbmovie_id = ?",
 					&m.MovieID,
-					&cfgp.Lists[idx].Name,
+					&cfgp.Lists[listIndex].Name,
 					&m.DbmovieID,
 				)
 			}
 
 			if m.MovieID != 0 {
-				m.ListID = idx
+				m.ListID = listIndex
 				break
 			}
 		}
@@ -767,8 +771,8 @@ func (*handler) FillNamingData(
 // "listname in (?" + cfgp.ListsQu + ")" placeholder count.
 func refreshListArgs(cfgp *config.MediaTypeConfig) []any {
 	args := make([]any, 0, len(cfgp.Lists))
-	for i := range cfgp.Lists {
-		args = append(args, &cfgp.Lists[i].Name)
+	for listIndex := range cfgp.Lists {
+		args = append(args, &cfgp.Lists[listIndex].Name)
 	}
 
 	return args
@@ -786,7 +790,11 @@ func (*handler) GetRefreshIncData(cfgp *config.MediaTypeConfig) any {
 	return database.GetrowsN[string](
 		false,
 		100,
-		"select distinct dbmovies.imdb_id from dbmovies inner join movies on movies.dbmovie_id = dbmovies.id where movies.listname in (?"+cfgp.ListsQu+") group by dbmovies.imdb_id order by dbmovies.updated_at asc limit 100",
+		logger.JoinStrings(
+			"select distinct dbmovies.imdb_id from dbmovies inner join movies on movies.dbmovie_id = dbmovies.id where movies.listname in (?",
+			cfgp.ListsQu,
+			") group by dbmovies.imdb_id order by dbmovies.updated_at asc limit 100",
+		),
 		args...,
 	)
 }
@@ -798,12 +806,12 @@ func (*handler) GetRefreshFullData(cfgp *config.MediaTypeConfig) any {
 	}
 
 	args := refreshListArgs(cfgp)
-	join := "from dbmovies inner join movies on movies.dbmovie_id = dbmovies.id where movies.listname in (?" + cfgp.ListsQu + ")"
+	join := logger.JoinStrings("from dbmovies inner join movies on movies.dbmovie_id = dbmovies.id where movies.listname in (?", cfgp.ListsQu, ")")
 
 	return database.GetrowsN[string](
 		false,
-		database.Getdatarow[uint](false, "select count(distinct dbmovies.imdb_id) "+join, args...),
-		"select distinct dbmovies.imdb_id "+join+" group by dbmovies.imdb_id",
+		database.Getdatarow[uint](false, logger.JoinStrings("select count(distinct dbmovies.imdb_id) ", join), args...),
+		logger.JoinStrings("select distinct dbmovies.imdb_id ", join, " group by dbmovies.imdb_id"),
 		args...,
 	)
 }

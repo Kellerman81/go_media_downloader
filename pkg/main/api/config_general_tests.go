@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	tpdb "github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/theporndb"
 	"net/http"
 	"reflect"
 	"strings"
@@ -14,7 +13,9 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/opensubtitles"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/screenscraper"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/thegamesdb"
+	tpdb "github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/theporndb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -32,16 +33,22 @@ var generalTests = sync.OnceValue(func() map[string]generalTest {
 
 	// The setup wizard's service tests, found by the field each one sets.
 	fields := map[string]string{}
-	for _, s := range wizardServices {
+	items := wizardServices
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if f := wizardServiceField(s); f != "" {
 			fields[s.key] = f
 		}
 	}
 
-	for _, s := range wizardServices {
+	values := wizardServices
+	for valueIndex := range values {
+		s := values[valueIndex]
 		test := s.test
 		if s.testWith != "" {
-			for _, o := range wizardServices {
+			entries := wizardServices
+			for entryIndex := range entries {
+				o := entries[entryIndex]
 				if o.key == s.testWith {
 					test = o.test
 				}
@@ -64,7 +71,7 @@ var generalTests = sync.OnceValue(func() map[string]generalTest {
 				return false, "enter the address first"
 			}
 
-			status, msg := probeURL(ctx, u+path)
+			status, msg := probeURL(ctx, logger.JoinStrings(u, path))
 
 			return status != connError, msg
 		}
@@ -85,7 +92,7 @@ var generalTests = sync.OnceValue(func() map[string]generalTest {
 			u = u[:i]
 		}
 
-		status, msg := probeURL(ctx, u+"/json/version")
+		status, msg := probeURL(ctx, logger.JoinStrings(u, "/json/version"))
 
 		return status != connError, msg
 	}
@@ -95,8 +102,8 @@ var generalTests = sync.OnceValue(func() map[string]generalTest {
 			return false, "enter the address and the token"
 		}
 
-		return wizardHTTPCheck(ctx, strings.TrimRight(v("EmbyServerURL"), "/")+"/System/Info",
-			map[string]string{"X-Emby-Token": v("EmbyToken"), "Accept": "application/json"}, nil)
+		return wizardHTTPCheck(ctx, logger.JoinStrings(strings.TrimRight(v("EmbyServerURL"), "/"), "/System/Info"),
+			mediaBrowserAuth(v("EmbyToken")), nil)
 	}
 
 	tests["EmbyServerURL"], tests["EmbyToken"] = emby, emby
@@ -155,7 +162,9 @@ var generalTests = sync.OnceValue(func() map[string]generalTest {
 			User: v("ScreenScraperUser"), Password: v("ScreenScraperPassword"),
 		}))
 	}
-	for _, f := range []string{"ScreenScraperDevID", "ScreenScraperDevPassword", "ScreenScraperUser", "ScreenScraperPassword"} {
+	items2 := []string{"ScreenScraperDevID", "ScreenScraperDevPassword", "ScreenScraperUser", "ScreenScraperPassword"}
+	for items2Index := range items2 {
+		f := items2[items2Index]
 		tests[f] = ss
 	}
 
@@ -174,7 +183,9 @@ func wizardServiceField(s wizardService) string {
 
 	s.set(&g, marker)
 
-	for _, f := range reflect.VisibleFields(reflect.TypeOf(g)) {
+	items := reflect.VisibleFields(reflect.TypeOf(g))
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if f.Type.Kind() == reflect.String && !f.Anonymous {
 			if v := reflect.ValueOf(g).
 				FieldByIndex(f.Index); strings.TrimRight(
@@ -214,7 +225,7 @@ func HandleGeneralSettingTest(c *gin.Context) {
 
 	ok, msg := test(
 		ctx,
-		func(field string) string { return strings.TrimSpace(c.PostForm("general_" + field)) },
+		func(field string) string { return strings.TrimSpace(c.PostForm(logger.JoinStrings("general_", field))) },
 	)
 	if ok && msg == "" {
 		msg = "works"
@@ -227,7 +238,7 @@ func HandleGeneralSettingTest(c *gin.Context) {
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 	c.String(http.StatusOK, renderComponentToString(html.Span(html.Class(cls),
-		html.I(html.Class("fa-solid "+icon+" me-1")), gomponents.Text(msg))))
+		html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-1"))), gomponents.Text(msg))))
 }
 
 // generalFieldAddon is the button next to a General field: a Test for the
@@ -239,7 +250,7 @@ func generalFieldAddon(name string) gomponents.Node {
 
 	return html.Button(html.Class("btn btn-outline-info"), html.Type("button"),
 		html.Title("Tests the service with the values in this form (also before saving)"),
-		gomponents.Attr("onclick", "gmdTestSetting(this, "+string(jsonValue(name))+")"),
+		gomponents.Attr("onclick", logger.JoinStrings("gmdTestSetting(this, ", string(jsonValue(name)), ")")),
 		html.I(html.Class("fa-solid fa-plug-circle-check me-1")), gomponents.Text("Test"))
 }
 
@@ -262,8 +273,18 @@ const generalTestScript = `function gmdTestSetting(btn, field) {
 func pathBrowseAddon(fieldName string) gomponents.Node {
 	return gomponents.Group{
 		html.Button(html.Class("btn btn-outline-secondary"), html.Type("button"),
-			gomponents.Attr("onclick", "gmdPathBrowse("+jsString(fieldName)+")"),
+			gomponents.Attr("onclick", logger.JoinStrings("gmdPathBrowse(", jsString(fieldName), ")")),
 			html.I(html.Class("fa-solid fa-folder-tree me-1")), gomponents.Text("Browse…")),
 		html.Script(html.Src("/static/js/path-browser.js")),
+	}
+}
+
+// mediaBrowserAuth are the headers a Jellyfin or Emby server reads the API
+// key from: Jellyfin 12 only Authorization, older Emby only X-Emby-Token.
+func mediaBrowserAuth(key string) map[string]string {
+	return map[string]string{
+		"Authorization": logger.JoinStrings(`MediaBrowser Token="`, key, `"`),
+		"X-Emby-Token":  key,
+		"Accept":        "application/json",
 	}
 }

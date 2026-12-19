@@ -108,7 +108,7 @@ func fromLRCLIB(ctx context.Context, c *base.BaseClient, artist, title, album st
 
 	var resp lrclibResponse
 
-	if err := c.MakeRequest(ctx, "GET", "/get?"+params.Encode(), nil, &resp, nil); err != nil {
+	if err := c.MakeRequest(ctx, "GET", logger.JoinStrings("/get?", params.Encode()), nil, &resp, nil); err != nil {
 		return ""
 	}
 
@@ -149,7 +149,7 @@ func FetchSynced(ctx context.Context, artist, title, album string, duration int)
 
 	var resp lrclibResponse
 
-	if err := lrclibClient().MakeRequest(ctx, "GET", "/get?"+params.Encode(), nil, &resp, nil); err != nil ||
+	if err := lrclibClient().MakeRequest(ctx, "GET", logger.JoinStrings("/get?", params.Encode()), nil, &resp, nil); err != nil ||
 		resp.Instrumental {
 		return ""
 	}
@@ -167,7 +167,8 @@ func stripLRC(s string) string {
 	lines := strings.Split(s, "\n")
 	out := make([]string, 0, len(lines))
 
-	for _, line := range lines {
+	for lineIndex := range lines {
+		line := lines[lineIndex]
 		line = strings.TrimSpace(line)
 
 		hadTag := false
@@ -194,7 +195,7 @@ func stripLRC(s string) string {
 		out = append(out, line)
 	}
 
-	return strings.Join(out, "\n")
+	return logger.JoinStringsSep(out, "\n")
 }
 
 // isLRCTimeTag reports whether tag looks like "mm:ss", "mm:ss.xx" or "mm:ss:xx".
@@ -204,8 +205,8 @@ func isLRCTimeTag(tag string) bool {
 		return false
 	}
 
-	for i := range len(tag) {
-		c := tag[i]
+	for tagIndex := range len(tag) {
+		c := tag[tagIndex]
 		if (c < '0' || c > '9') && c != ':' && c != '.' {
 			return false
 		}
@@ -224,15 +225,15 @@ func cleanLyrics(s string) string {
 	buf := logger.PlAddBuffer.Get()
 	defer logger.PlAddBuffer.Put(buf)
 
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\r' {
+	for byteOffset := 0; byteOffset < len(s); byteOffset++ {
+		if s[byteOffset] == '\r' {
 			buf.WriteByte('\n')
 
-			if i+1 < len(s) && s[i+1] == '\n' {
-				i++ // skip the \n in \r\n
+			if byteOffset+1 < len(s) && s[byteOffset+1] == '\n' {
+				byteOffset++ // skip the \n in \r\n
 			}
 		} else {
-			buf.WriteByte(s[i])
+			buf.WriteByte(s[byteOffset])
 		}
 	}
 

@@ -30,7 +30,9 @@ func wizardFakeTool(t *testing.T, dir, name string) string {
 func wizardToolByKey(t *testing.T, key string) wizardTool {
 	t.Helper()
 
-	for _, tl := range wizardTools {
+	tls := wizardTools
+	for tlIndex := range tls {
+		tl := tls[tlIndex]
 		if tl.key == key {
 			return tl
 		}
@@ -85,7 +87,8 @@ func TestWizardFindTool(t *testing.T) {
 	)
 	byKey := map[string]wizardToolResult{}
 
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		byKey[r.tool.key] = r
 	}
 
@@ -121,8 +124,21 @@ func TestWizardToolNeeds(t *testing.T) {
 		t.Errorf("fpcalc for video: %q", need)
 	}
 
+	pictures := map[string]bool{"picture": true}
+	if need, _ := wizardToolByKey(t, "ffmpeg").need(pictures); need != "required" {
+		t.Errorf("pictures ffmpeg: %q", need)
+	}
+
+	if need, _ := wizardToolByKey(t, "heifdec").need(pictures); need != "recommended" {
+		t.Errorf("pictures heif-dec: %q", need)
+	}
+
+	if need, _ := wizardToolByKey(t, "heifdec").need(map[string]bool{"game": true}); need != "" {
+		t.Errorf("games heif-dec: %q", need)
+	}
+
 	// No groups chosen: everything counts.
-	if kinds := wizardMediaKinds(wizardState{}); len(kinds) != 5 {
+	if kinds := wizardMediaKinds(wizardState{}); len(kinds) != 7 {
 		t.Errorf("kinds without groups: %v", kinds)
 	}
 }
@@ -183,7 +199,8 @@ func TestWizardFindToolInitImdb(t *testing.T) {
 	}
 
 	results := wizardCheckTools(context.Background(), nil)
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		if r.tool.key == "initimdb" && (r.path == "" || r.version != "") {
 			t.Errorf("init_imdb result: path %q version %q", r.path, r.version)
 		}
@@ -201,7 +218,7 @@ func TestWizardFindToolInitImdb(t *testing.T) {
 // TestWizardToolFieldValue: a found tool fills its empty path field; the
 // folder for ffprobe and MediaInfo.
 func TestWizardToolFieldValue(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		r    wizardToolResult
 		want string
 	}{
@@ -211,7 +228,9 @@ func TestWizardToolFieldValue(t *testing.T) {
 		{wizardToolResult{tool: wizardToolByKey(t, "7zip"), hint: "/usr/bin/7za"}, "/usr/bin/7za"},
 		{wizardToolResult{tool: wizardToolByKey(t, "unrar"), setting: "/own/unrar", path: "/usr/bin/unrar"}, "/own/unrar"},
 		{wizardToolResult{tool: wizardToolByKey(t, "tar")}, ""},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := wizardToolFieldValue(tc.r); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.r.tool.key, got, tc.want)
 		}
@@ -252,13 +271,15 @@ func TestHandleFindTool(t *testing.T) {
 		return w.Code, w.Body.String()
 	}
 
-	for _, tc := range []struct{ field, value, want string }{
+	tcs := []struct{ field, value, want string }{
 		{"SevenZipPath", "", `"value":"` + filepath.Join(onPath, "7za") + `"`},
 		{"FfprobePath", ffprobe, `"value":"` + entered + `"`},
 		{"FpcalcPath", "", `"path":"` + fpcalc + `"`},
 		{"FpcalcPath", "", `"version":"fake fpcalc 1.0"`},
 		{"MetaflacPath", "", `"found":false`},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if code, body := find(
 			tc.field,
 			tc.value,

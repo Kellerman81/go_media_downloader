@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strconv"
-	"strings"
 	"testing"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 )
 
 func TestNzbgetPriority(t *testing.T) {
@@ -20,27 +22,8 @@ func TestNzbgetPriority(t *testing.T) {
 }
 
 func TestEditQueueFalseIsError(t *testing.T) {
-	var gotPriority float64
-
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/a.nzb" {
-			_, _ = w.Write([]byte("<nzb/>"))
-			return
-		}
-
-		var req struct {
-			Method string `json:"method"`
-			Params []any  `json:"params"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
-
-		switch req.Method {
-		case "editqueue":
-			_, _ = w.Write([]byte(`{"result":false}`))
-		case "append":
-			gotPriority, _ = req.Params[3].(float64)
-			_, _ = w.Write([]byte(`{"result":7}`))
-		}
+		_, _ = w.Write([]byte(`{"result":false}`))
 	}))
 	defer srv.Close()
 
@@ -60,14 +43,6 @@ func TestEditQueueFalseIsError(t *testing.T) {
 		t.Error("RemoveTorrent: expected error for result false")
 	}
 
-	id, err := p.AddNZBExtended(context.Background(), srv.URL+"/a.nzb", "", "n", 1, false)
-	if err != nil || id != 7 {
-		t.Fatalf("AddNZBExtended = %d, %v", id, err)
-	}
-
-	if gotPriority != 50 {
-		t.Errorf("append priority = %v, want 50", gotPriority)
-	}
 }
 
 func TestNzbgetCategoryDir(t *testing.T) {
@@ -77,11 +52,13 @@ func TestNzbgetCategoryDir(t *testing.T) {
 		"category2.name": "Series", "category2.destdir": "",
 	}
 
-	for _, tc := range []struct{ category, want string }{
+	tcs := []struct{ category, want string }{
 		{"movies", "/downloads/completed/Film"},
 		{"Series", "/downloads/completed/Series"}, // AppendCategoryDir is on by default
 		{"", "/downloads/completed"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := nzbgetCategoryDir(opts, tc.category); got != tc.want {
 			t.Errorf("%q: got %q, want %q", tc.category, got, tc.want)
 		}
@@ -93,91 +70,74 @@ func TestNzbgetCategoryDir(t *testing.T) {
 	}
 }
 
-// TestAddNZBAcceptsAnyType: the NZB is fetched accepting any type, as
-// NZBHydra2 answers a JSON-only Accept with HTTP 406.
-func TestAddNZBAcceptsAnyType(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/getnzb/api/1" {
-			if accept := r.Header.Get("Accept"); accept == "application/json" {
-				w.WriteHeader(http.StatusNotAcceptable)
-				_, _ = w.Write([]byte(`{"status":406,"message":"No acceptable representation"}`))
-
-				return
-			}
-
-			w.Header().Set("Content-Type", "application/x-nzb")
-			_, _ = w.Write([]byte("<nzb/>"))
-
-			return
-		}
-
-		_, _ = w.Write([]byte(`{"result":9}`))
-	}))
-	defer srv.Close()
-
-	u, _ := url.Parse(srv.URL)
-	port, _ := strconv.Atoi(u.Port())
-
-	p, err := NewProvider(u.Hostname(), port, "", "", false, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if id, err := p.AddNZBExtended(context.Background(), srv.URL+"/getnzb/api/1", "", "n", 0, false); err != nil || id != 9 {
-		t.Fatalf("AddNZBExtended = %d, %v", id, err)
-	}
-}
-
-func TestRejectedNZBLinksDoNotBlockNZBGet(t *testing.T) {
+func TestAddNZBDelegatesURLFetch(t *testing.T) {
 	indexer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/rejected" {
-			http.Error(w, "Request rejected", http.StatusForbidden)
-			return
-		}
-
-		_, _ = w.Write([]byte("<nzb/>"))
+		t.Error("Go Media Downloader fetched the NZB")
+		http.Error(w, "Request rejected", http.StatusForbidden)
 	}))
 	defer indexer.Close()
 
-	rpc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req jsonRPCRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-
-		switch req.Method {
-		case "version":
-			_, _ = w.Write([]byte(`{"result":"26.3"}`))
-		case "append":
-			_, _ = w.Write([]byte(`{"result":7}`))
-		default:
-			http.Error(w, "unexpected method", http.StatusBadRequest)
-		}
-	}))
-	defer rpc.Close()
-
-	u, _ := url.Parse(rpc.URL)
-	port, _ := strconv.Atoi(u.Port())
-	p, err := NewProvider(u.Hostname(), port, "", "", false, "")
-	if err != nil {
-		t.Fatal(err)
+	link := indexer.URL + "/getnzb/api/1?apikey=test&token=x%2By"
+	tcs := []struct {
+		name, filename string
+	}{
+		{"", ""},
+		{"Release", "Release.nzb"},
+		{"Release.nzb", "Release.nzb"},
 	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
+		t.Run(tc.name, func(t *testing.T) {
+			rpc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req jsonRPCRequest
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+					t.Error(err)
+					http.Error(w, "invalid RPC request", http.StatusBadRequest)
+					return
+				}
 
-	ctx := context.Background()
-	for range 6 {
-		err := p.AddNZB(ctx, indexer.URL+"/rejected", "", 0)
-		if err == nil || !strings.Contains(err.Error(), "HTTP 403") {
-			t.Fatalf("AddNZB for rejected link returned %v, want HTTP 403", err)
-		}
-	}
+				switch req.Method {
+				case "append":
+					want := []any{tc.filename, link, "tv", float64(50), false, true, "", float64(0), "SCORE", nil}
+					if !reflect.DeepEqual(req.Params, want) {
+						t.Errorf("append params = %#v, want %#v", req.Params, want)
+					}
+					_, _ = w.Write([]byte(`{"result":7}`))
+				case "listgroups":
+					_, _ = w.Write([]byte(`{"result":[]}`))
+				case "history":
+					_, _ = w.Write([]byte(`{"result":[{"NZBID":7,"Name":"Release","Status":"FAILURE/FETCH"},{"NZBID":8,"Name":"Skipped","Status":"WARNING/SKIPPED"}]}`))
+				default:
+					t.Errorf("unexpected RPC method %q", req.Method)
+					http.Error(w, "unexpected method", http.StatusBadRequest)
+				}
+			}))
+			defer rpc.Close()
 
-	if err := p.TestConnection(ctx); err != nil {
-		t.Fatalf("TestConnection after rejected links: %v", err)
-	}
+			u, _ := url.Parse(rpc.URL)
+			port, _ := strconv.Atoi(u.Port())
+			p, err := NewProvider(u.Hostname(), port, "", "", false, "")
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	id, err := p.AddNZBExtended(ctx, indexer.URL+"/valid", "", "valid", 0, false)
-	if err != nil || id != 7 {
-		t.Fatalf("AddNZBExtended for valid link = %d, %v, want 7, nil", id, err)
+			id, err := p.AddNZBURL(t.Context(), link, "tv", tc.name, 1, true)
+			if err != nil || id != "7" {
+				t.Fatalf("AddNZBURL = %q, %v, want 7, nil", id, err)
+			}
+
+			states, err := p.DownloadStates(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if state := states[id]; state.State != apiexternal_v2.DownloadFailed || state.Message != "NZBGet: FAILURE/FETCH" {
+				t.Errorf("fetch failure state = %+v", state)
+			}
+
+			if state := states["8"]; state.State != apiexternal_v2.DownloadFailed || state.Message != "NZBGet: WARNING/SKIPPED" {
+				t.Errorf("skipped URL state = %+v", state)
+			}
+		})
 	}
 }

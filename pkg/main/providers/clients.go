@@ -85,8 +85,10 @@ func DownloadClientTypes() []DownloadClientType {
 // DownloadClientTypeNames returns the DlType of every supported downloader.
 func DownloadClientTypeNames() []string {
 	names := make([]string, len(downloadClientTypes))
-	for i, t := range downloadClientTypes {
-		names[i] = t.Name
+	for downloadClientTypeIndex := range downloadClientTypes {
+		t := &downloadClientTypes[downloadClientTypeIndex]
+
+		names[downloadClientTypeIndex] = t.Name
 	}
 
 	return names
@@ -213,7 +215,7 @@ func buildBaseURL(hostname string, cfgPort, defaultPort int) string {
 		protocol = "https"
 	}
 
-	return protocol + "://" + host + ":" + strconv.Itoa(port) + path
+	return logger.JoinStrings(protocol, "://", host, ":", strconv.Itoa(port), path)
 }
 
 // RegisterDownloadClients replaces the registered download clients with the

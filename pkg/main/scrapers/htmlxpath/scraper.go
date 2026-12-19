@@ -277,9 +277,9 @@ func (*Scraper) extractText(node *html.Node, xpath, attribute string) string {
 	}
 
 	if attribute != "" {
-		for i := range targetNode.Attr {
-			if targetNode.Attr[i].Key == attribute {
-				return strings.TrimSpace(targetNode.Attr[i].Val)
+		for attrIndex := range targetNode.Attr {
+			if targetNode.Attr[attrIndex].Key == attribute {
+				return strings.TrimSpace(targetNode.Attr[attrIndex].Val)
 			}
 		}
 
@@ -309,21 +309,23 @@ func (*Scraper) extractActors(node *html.Node, xpath string) string {
 
 	var actors []string
 
-	for _, actorNode := range actorNodes {
+	for actorNodeIndex := range actorNodes {
+		actorNode := actorNodes[actorNodeIndex]
 		actor := strings.TrimSpace(htmlquery.InnerText(actorNode))
 		if actor != "" {
 			actors = append(actors, actor)
 		}
 	}
 
-	return logger.JoinStringsSep(actors, ", ")
+	return logger.JoinStringsSepSkipEmpty(actors, ", ")
 }
 
 // pageKey identifies a page by the URLs and titles of its scene nodes.
 func (s *Scraper) pageKey(sceneNodes []*html.Node) string {
 	var b strings.Builder
 
-	for _, n := range sceneNodes {
+	for sceneNodeIndex := range sceneNodes {
+		n := sceneNodes[sceneNodeIndex]
 		if s.config.URLXPath != "" {
 			b.WriteString(s.extractText(n, s.config.URLXPath, s.config.URLAttribute))
 		}
@@ -399,7 +401,7 @@ func episodeOverview(plot, actors string) string {
 	case actors == "":
 		return plot
 	default:
-		return plot + "\n\nActors: " + actors
+		return logger.JoinStrings(plot, "\n\nActors: ", actors)
 	}
 }
 
@@ -607,7 +609,8 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 			Int("scene_count", len(sceneNodes)).
 			Msg("Processing scenes")
 
-		for _, sceneNode := range sceneNodes {
+		for sceneNodeIndex := range sceneNodes {
+			sceneNode := sceneNodes[sceneNodeIndex]
 			// Extract data from scene node
 			title := s.extractText(sceneNode, s.config.TitleXPath, s.config.TitleAttribute)
 			// Resolve possibly-relative hrefs against the page base so the stored

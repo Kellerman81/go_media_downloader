@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Detection is the language the service heard in one clip.
@@ -138,7 +139,7 @@ func (p *Provider) Transcribe(
 
 	var res transcription
 
-	if err := p.MakeRequestWithHeaders(ctx, "POST", "/asr?"+q.Encode(), &buf, &res, nil,
+	if err := p.MakeRequestWithHeaders(ctx, "POST", logger.JoinStrings("/asr?", q.Encode()), &buf, &res, nil,
 		map[string]string{"Content-Type": mw.FormDataContentType()}); err != nil {
 		return nil, err
 	}

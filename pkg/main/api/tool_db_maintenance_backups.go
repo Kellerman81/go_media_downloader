@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -56,7 +57,8 @@ func listBackups(dir string) ([]backupFile, error) {
 
 	out := make([]backupFile, 0, len(entries))
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		// Not the temporary files of a config write (.cfgwrite-*).
 		if !e.Type().IsRegular() || strings.HasPrefix(e.Name(), ".") {
 			continue
@@ -94,7 +96,8 @@ func backupPath(dir, name string) string {
 		return ""
 	}
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		if f.name == name {
 			return filepath.Join(dir, name)
 		}
@@ -145,7 +148,7 @@ func HandleBackupList(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("The backup folder can't be read: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("The backup folder can't be read: ", err.Error()), "danger"),
 		)
 
 		return
@@ -160,7 +163,8 @@ func renderBackupList(files []backupFile) gomponents.Node {
 	}
 
 	rows := make([]gomponents.Node, 0, len(files))
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		rows = append(rows, html.Tr(
 			html.Td(html.Class("text-break"), html.Code(gomponents.Text(f.name))),
 			html.Td(html.Class("d-none d-md-table-cell"), gomponents.Text(f.kind)),
@@ -169,7 +173,7 @@ func renderBackupList(files []backupFile) gomponents.Node {
 			html.Td(html.Class("text-end"),
 				html.A(
 					html.Class("btn btn-sm btn-outline-primary"),
-					html.Href("/admin/dbmaintenance/backup/"+f.name),
+					html.Href(logger.JoinStrings("/admin/dbmaintenance/backup/", f.name)),
 					html.Title("Download"),
 					gomponents.Attr("download", f.name),
 					html.I(html.Class("fa-solid fa-download")),

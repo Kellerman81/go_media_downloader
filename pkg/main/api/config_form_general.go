@@ -48,8 +48,8 @@ func convertMapToSelectOptions(optionsMap map[string][]string) []SelectOption {
 
 	if options, ok := optionsMap["options"]; ok {
 		selectOptions = make([]SelectOption, len(options))
-		for i, opt := range options {
-			selectOptions[i] = SelectOption{Value: opt, Label: opt}
+		for optionIndex := range options {
+			selectOptions[optionIndex] = SelectOption{Value: options[optionIndex], Label: options[optionIndex]}
 		}
 	}
 
@@ -63,7 +63,8 @@ func convertSelectOptionsToMap(optionsMap []SelectOption) map[string][]string {
 	selectOptions := make([]string, 0, len(optionsMap))
 	values := make([]string, 0, len(optionsMap))
 
-	for _, row := range optionsMap {
+	for optionsMapIndex := range optionsMap {
+		row := optionsMap[optionsMapIndex]
 		selectOptions = append(selectOptions, row.Label)
 		values = append(values, fmt.Sprint(row.Value))
 	}
@@ -103,15 +104,29 @@ func renderGeneralConfigSections(
 					Name:  "WebAPIKey",
 					Type:  "password",
 					Value: configv.WebAPIKey,
-					Addon: renderGenerateAPIKeyButton(group + "_WebAPIKey"),
+					Addon: renderGenerateAPIKeyButton(logger.JoinStrings(group, "_WebAPIKey")),
 				},
 				{Name: "WebPortalEnabled", Type: "checkbox", Value: configv.WebPortalEnabled},
 				{Name: "PublicURL", Type: "text", Value: configv.PublicURL},
 				{Name: "RegistrationEnabled", Type: "checkbox", Value: configv.RegistrationEnabled},
-				{Name: "PasswordResetDisabled", Type: "checkbox", Value: configv.PasswordResetDisabled},
+				{
+					Name:  "PasswordResetDisabled",
+					Type:  "checkbox",
+					Value: configv.PasswordResetDisabled,
+				},
 				{Name: "PasswordMinLength", Type: "number", Value: configv.PasswordMinLength},
 				{Name: "PasswordCharClasses", Type: "number", Value: configv.PasswordCharClasses},
+				{
+					Name:  "RequireTwoFactor",
+					Type:  "select",
+					Value: configv.RequireTwoFactor,
+					Options: convertMapToSelectOptions(
+						map[string][]string{"options": {"", "admins", "all"}},
+					),
+				},
 				{Name: "EnableFileWatcher", Type: "checkbox", Value: configv.EnableFileWatcher},
+				{Name: "ConfigSkipComments", Type: "checkbox", Value: configv.ConfigSkipComments},
+				{Name: "ConfigSkipEmpty", Type: "checkbox", Value: configv.ConfigSkipEmpty},
 			}, group, comments, displayNames),
 
 		// LoggingSettings
@@ -175,8 +190,18 @@ func renderGeneralConfigSections(
 			}, group, comments, displayNames),
 
 		// DatabaseSettings
-		renderConfigGroup("Database Backups", "database", false,
+		renderConfigGroup("Database", "database", false,
 			[]FormFieldDefinition{
+				{
+					Name:  "DatabaseType",
+					Type:  "select",
+					Value: configv.DatabaseType,
+					Options: convertMapToSelectOptions(
+						map[string][]string{"options": {"sqlite", "mysql"}},
+					),
+				},
+				{Name: "DatabaseDSN", Type: "password", Value: configv.DatabaseDSN},
+				{Name: "ImdbDatabaseDSN", Type: "password", Value: configv.ImdbDatabaseDSN},
 				{Name: "MaxDatabaseBackups", Type: "number", Value: configv.MaxDatabaseBackups},
 				{
 					Name:  "DatabaseBackupStopTasks",
@@ -213,11 +238,6 @@ func renderGeneralConfigSections(
 					Name:  "MovieAlternateTitleMetaSourceTmdb",
 					Type:  "checkbox",
 					Value: configv.MovieAlternateTitleMetaSourceTmdb,
-				},
-				{
-					Name:  "MovieAlternateTitleMetaSourceOmdb",
-					Type:  "checkbox",
-					Value: configv.MovieAlternateTitleMetaSourceOmdb,
 				},
 				{
 					Name:  "MovieAlternateTitleMetaSourceTrakt",
@@ -276,6 +296,11 @@ func renderGeneralConfigSections(
 					Type:  "floatmap",
 					Value: configv.MusicMetaSourcePenalties,
 				},
+				{
+					Name:  "AudiobookMetaSourcePriority",
+					Type:  "array",
+					Value: configv.AudiobookMetaSourcePriority,
+				},
 			}, group, comments, displayNames),
 
 		// ProviderKeys
@@ -283,6 +308,8 @@ func renderGeneralConfigSections(
 			[]FormFieldDefinition{
 				{Name: "OmdbAPIKey", Type: "password", Value: configv.OmdbAPIKey},
 				{Name: "TheMovieDBApiKey", Type: "password", Value: configv.TheMovieDBApiKey},
+				{Name: "SpotifyClientID", Type: "text", Value: configv.SpotifyClientID},
+				{Name: "SpotifyClientSecret", Type: "password", Value: configv.SpotifyClientSecret},
 				{Name: "TraktClientID", Type: "text", Value: configv.TraktClientID},
 				{Name: "TraktClientSecret", Type: "password", Value: configv.TraktClientSecret},
 				{Name: "TraktRedirectUrl", Type: "text", Value: configv.TraktRedirectUrl},
@@ -456,7 +483,7 @@ func renderGeneralConfigSections(
 		renderConfigGroup("Library and Player", "library", false,
 			[]FormFieldDefinition{
 				{Name: "CoverCacheDir", Type: "folderpath", Value: configv.CoverCacheDir},
-				{Name: "CacheKeepDays", Type: "array", Value: configv.CacheKeepDays},
+				{Name: "CacheKeepDays", Type: "keepdays", Value: configv.CacheKeepDays},
 				{Name: "PlayerVideoProfiles", Type: "array", Value: configv.PlayerVideoProfiles},
 				{Name: "PlayerAudioBitrates", Type: "arrayint", Value: configv.PlayerAudioBitrates},
 				{Name: "PlayerMaxTranscodes", Type: "number", Value: configv.PlayerMaxTranscodes},
@@ -644,6 +671,12 @@ func renderGeneralConfigSections(
 					Value: configv.SevenZipPath,
 					Addon: renderFindToolButton(group, "SevenZipPath"),
 				},
+				{
+					Name:  "YtdlpPath",
+					Type:  "text",
+					Value: configv.YtdlpPath,
+					Addon: renderFindToolButton(group, "YtdlpPath"),
+				},
 				{Name: "WhisperURL", Type: "text", Value: configv.WhisperURL},
 				{Name: "HeadlessChromeURL", Type: "text", Value: configv.HeadlessChromeURL},
 				{
@@ -684,15 +717,22 @@ func renderGeneralConfigSections(
 				},
 				{Name: "UseFileBufferCopy", Type: "checkbox", Value: configv.UseFileBufferCopy},
 				{Name: "MinFreeSpaceGB", Type: "number", Value: configv.MinFreeSpaceGB},
-				{Name: "StorageCheckHours", Type: "number", Value: configv.StorageCheckHours},
-				{Name: "StorageLowSpacePercent", Type: "number", Value: configv.StorageLowSpacePercent},
-				{Name: "StorageCriticalSpacePercent", Type: "number", Value: configv.StorageCriticalSpacePercent},
+				{
+					Name:  "StorageLowSpacePercent",
+					Type:  "number",
+					Value: configv.StorageLowSpacePercent,
+				},
+				{
+					Name:  "StorageCriticalSpacePercent",
+					Type:  "number",
+					Value: configv.StorageCriticalSpacePercent,
+				},
 			}, group, comments, displayNames),
 
 		// PhotoSettings
 		renderConfigGroup("Photos", "photos", false,
 			[]FormFieldDefinition{
-				{Name: "PhotoScanHours", Type: "number", Value: configv.PhotoScanHours},
+				{Name: "PhotoDiaryGapDays", Type: "number", Value: configv.PhotoDiaryGapDays},
 				{
 					Name:  "PhotoPlaceLookup",
 					Type:  "select",
@@ -704,12 +744,14 @@ func renderGeneralConfigSections(
 				{Name: "PhotoMapTiles", Type: "text", Value: configv.PhotoMapTiles},
 				{Name: "PhotoPublic", Type: "checkbox", Value: configv.PhotoPublic},
 				{Name: "PhotoAIURL", Type: "text", Value: configv.PhotoAIURL},
+				{Name: "AIImageURL", Type: "text", Value: configv.AIImageURL},
+				{Name: "AIImageKey", Type: "password", Value: configv.AIImageKey},
+				{Name: "AIImageModel", Type: "text", Value: configv.AIImageModel},
 			}, group, comments, displayNames),
 
 		// GameSettings
 		renderConfigGroup("Games", "games", false,
 			[]FormFieldDefinition{
-				{Name: "GameScanHours", Type: "number", Value: configv.GameScanHours},
 				{Name: "IGDBClientID", Type: "text", Value: configv.IGDBClientID},
 				{Name: "IGDBClientSecret", Type: "password", Value: configv.IGDBClientSecret},
 				{Name: "ScreenScraperDevID", Type: "text", Value: configv.ScreenScraperDevID},
@@ -741,6 +783,7 @@ func renderGeneralConfigSections(
 				{Name: "BrandSubtitle", Type: "text", Value: configv.BrandSubtitle},
 				{Name: "BrandIcon", Type: "text", Value: configv.BrandIcon},
 				{Name: "BrandCSS", Type: "textarea", Value: configv.BrandCSS},
+				{Name: "HelpWikiURL", Type: "text", Value: configv.HelpWikiURL},
 			}, group, comments, displayNames),
 	)
 }
@@ -757,7 +800,7 @@ func renderFindToolButton(group, field string) gomponents.Node {
 		gomponents.Text("Find"),
 		gomponents.Attr(
 			"onclick",
-			fmt.Sprintf("gmdFindTool(this, %q, %q)", field, group+"_"+field),
+			fmt.Sprintf("gmdFindTool(this, %q, %q)", field, logger.JoinStrings(group, "_", field)),
 		),
 	)
 }
@@ -798,7 +841,8 @@ func renderImdbConfig(configv *config.ImdbConfig, csrfToken string) gomponents.N
 
 func configChoices(values ...string) []SelectOption {
 	options := make([]SelectOption, 0, len(values))
-	for _, value := range values {
+	for valueIndex := range values {
+		value := values[valueIndex]
 		options = append(options, SelectOption{Value: value, Label: value})
 	}
 

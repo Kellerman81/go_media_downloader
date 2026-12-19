@@ -40,6 +40,7 @@ func addCSS() gomponents.Node {
 					.alert:not(:has(> .alert-message)) { display: block; padding: .95rem; }
 					.alert-dismissible:not(:has(> .alert-message)) { padding-right: 2.85rem; }
 					.field-help-hint { font-size: 0.78rem; margin-top: 0; }
+					.config-field-target { outline: 3px solid #ffc107; outline-offset: 2px; border-radius: 4px; }
 					.field-help-toggle { font-size: 0.78rem; line-height: 1.2; text-decoration: none; vertical-align: baseline; }
 					.config-entry-toggle.accordion-button::after { display: none; }
 					.config-entry-toggle[aria-expanded="true"] .config-entry-chevron { transform: rotate(90deg); }

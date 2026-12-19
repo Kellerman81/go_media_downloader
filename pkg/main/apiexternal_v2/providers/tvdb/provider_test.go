@@ -43,5 +43,4 @@ func TestTVDBLanguage(t *testing.T) {
 	if langs["/series/81189"] != "de" || langs["/series/81189/episodes"] != "de" {
 		t.Errorf("Accept-Language not sent: %v", langs)
 	}
-
 }

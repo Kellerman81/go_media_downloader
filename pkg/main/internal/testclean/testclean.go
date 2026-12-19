@@ -16,7 +16,9 @@ var Folders = []string{"logs", "cache"}
 func Main(m *testing.M) {
 	existed := make(map[string]bool, len(Folders))
 
-	for _, d := range Folders {
+	items := Folders
+	for itemIndex := range items {
+		d := items[itemIndex]
 		if _, err := os.Stat(d); err == nil {
 			existed[d] = true
 		}
@@ -24,7 +26,9 @@ func Main(m *testing.M) {
 
 	code := m.Run()
 
-	for _, d := range Folders {
+	values := Folders
+	for valueIndex := range values {
+		d := values[valueIndex]
 		if !existed[d] {
 			_ = os.RemoveAll(d)
 		}

@@ -206,13 +206,15 @@ func (p *Provider) BatchLookup(
 	buf.WriteString("&format=json")
 	buf.WriteString("&batch=1")
 
-	for i, item := range items {
+	for itemIndex := range items {
+		item := &items[itemIndex]
+
 		buf.WriteString("&fingerprint.")
-		buf.WriteInt(i)
+		buf.WriteInt(itemIndex)
 		buf.WriteString("=")
 		buf.WriteURL(item.Fingerprint)
 		buf.WriteString("&duration.")
-		buf.WriteInt(i)
+		buf.WriteInt(itemIndex)
 		buf.WriteString("=")
 		buf.WriteInt(item.Duration)
 	}
@@ -232,15 +234,15 @@ func (p *Provider) BatchLookup(
 
 	// Group results by index
 	results := make([][]apiexternal_v2.RecordingMatch, len(items))
-	for i := range results {
-		results[i] = make([]apiexternal_v2.RecordingMatch, 0)
+	for resultIndex := range results {
+		results[resultIndex] = make([]apiexternal_v2.RecordingMatch, 0)
 	}
 
-	for i := range response.Results {
-		if response.Results[i].Index < len(results) {
-			results[response.Results[i].Index] = append(
-				results[response.Results[i].Index],
-				convertResult(&response.Results[i])...)
+	for resultIndex2 := range response.Results {
+		if response.Results[resultIndex2].Index < len(results) {
+			results[response.Results[resultIndex2].Index] = append(
+				results[response.Results[resultIndex2].Index],
+				convertResult(&response.Results[resultIndex2])...)
 		}
 	}
 

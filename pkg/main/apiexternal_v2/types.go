@@ -985,6 +985,9 @@ type TrackSearchResult struct {
 	TrackNumber  int          `json:"track_number,omitempty"`
 	DiscNumber   int          `json:"disc_number,omitempty"`
 	DurationMs   int          `json:"duration_ms,omitempty"`
+	ReleaseYear  int          `json:"release_year,omitempty"`
+	Genre        string       `json:"genre,omitempty"`
+	CoverURL     string       `json:"cover_url,omitempty"`
 	ProviderType ProviderType `json:"provider_type"`
 }
 

@@ -98,7 +98,14 @@ func generateFormField(col, formID, fieldName, displayName string, fieldData any
 
 	// Only references backed by a lookup endpoint get searchable dropdowns.
 	if refTable := searchableTableReferences[col]; refTable != "" {
-		return generateAjaxSelectField(col, formID+"-"+fieldName, fieldName, displayName, fieldData, refTable)
+		return generateAjaxSelectField(
+			col,
+			logger.JoinStrings(formID, "-", fieldName),
+			fieldName,
+			displayName,
+			fieldData,
+			refTable,
+		)
 	}
 
 	// Handle different data types
@@ -197,7 +204,8 @@ func generateConfigSelectField(col, fieldName, displayName string, fieldData any
 	switch col {
 	case "quality_profile":
 		qualityConfigs := config.GetSettingsQualityAll()
-		for _, qc := range qualityConfigs {
+		for qualityConfigIndex := range qualityConfigs {
+			qc := qualityConfigs[qualityConfigIndex]
 			options = append(options, qc.Name)
 		}
 
@@ -205,7 +213,9 @@ func generateConfigSelectField(col, fieldName, displayName string, fieldData any
 		options = append(options, config.GetSettingsMediaListAll()...)
 	case "quality_type":
 		labels := []string{""}
-		for _, qt := range qualityTypes {
+		qts := qualityTypes
+		for qtIndex := range qts {
+			qt := qts[qtIndex]
 			options = append(options, qt.value)
 			labels = append(labels, qt.label)
 		}
@@ -289,10 +299,10 @@ func generateAjaxSelectField(
 		ID:              id,
 		Name:            fieldName,
 		Label:           displayName,
-		AjaxURL:         "/admin/dropdown/" + refTable + "/" + col,
+		AjaxURL:         logger.JoinStrings("/admin/dropdown/", refTable, "/", col),
 		SelectedValue:   currentValue,
 		SelectedText:    selectedText,
-		Placeholder:     "Select " + displayName + "...",
+		Placeholder:     logger.JoinStrings("Select ", displayName, "..."),
 		AllowClear:      true,
 		SearchThreshold: 0,
 	})
@@ -378,7 +388,9 @@ func AjaxSelectField(options AjaxSelectOptions) gomponents.Node {
 	}
 
 	// Add any static options
-	for _, opt := range options.StaticOptions {
+	opts := options.StaticOptions
+	for optionIndex := range opts {
+		opt := opts[optionIndex]
 		var valueStr string
 
 		if opt.Value != nil {
@@ -474,7 +486,7 @@ func RenderFormGroup(
 	if inputType == fieldTypeSelect || inputType == fieldTypeSelectArray {
 		classelement = "form-select"
 		if inputType == fieldTypeSelectArray {
-			classelement += " selectpicker"
+			classelement = logger.JoinStrings(classelement, " selectpicker")
 		}
 	}
 
@@ -482,7 +494,7 @@ func RenderFormGroup(
 
 	id := name
 	if group != "" {
-		id = group + "_" + name
+		id = logger.JoinStrings(group, "_", name)
 	}
 
 	iconClass := getInputIcon(inputType)
@@ -517,8 +529,8 @@ func parseFormOptions(options map[string][]string, baseClass string) (string, []
 	var addDetails []gomponents.Node
 
 	if len(options) >= 1 {
-		for i, val := range options {
-			switch i {
+		for optionKey, val := range options {
+			switch optionKey {
 			case "class":
 				classelement = val[0]
 			case "style":
@@ -662,25 +674,25 @@ func createSelectInput(
 		labels, hasLabels := options["labels"]
 
 		if hasLabels && len(labels) == len(opts) {
-			for i, opt := range opts {
-				selected := opt == fmt.Sprintf("%v", value)
-				displayText := labels[i]
+			for optionIndex := range opts {
+				selected := opts[optionIndex] == fmt.Sprintf("%v", value)
+				displayText := labels[optionIndex]
 
-				optionElements = append(optionElements, createOption(opt, displayText, selected))
+				optionElements = append(optionElements, createOption(opts[optionIndex], displayText, selected))
 			}
 		} else {
 			opts2 := sort.StringSlice(opts)
 			opts2.Sort()
 
-			for i, opt := range opts2 {
-				selected := opt == fmt.Sprintf("%v", value)
+			for optionIndex2 := range opts2 {
+				selected := opts2[optionIndex2] == fmt.Sprintf("%v", value)
 
-				displayText := opt
-				if hasLabels && i < len(labels) {
-					displayText = labels[i]
+				displayText := opts2[optionIndex2]
+				if hasLabels && optionIndex2 < len(labels) {
+					displayText = labels[optionIndex2]
 				}
 
-				optionElements = append(optionElements, createOption(opt, displayText, selected))
+				optionElements = append(optionElements, createOption(opts2[optionIndex2], displayText, selected))
 			}
 		}
 	}
@@ -819,14 +831,15 @@ func createArrayInput(
 
 	nodes := make([]gomponents.Node, 0, len(values)+1)
 
-	for _, v := range values {
+	for valueIndex := range values {
+		v := values[valueIndex]
 		nodes = append(nodes, createArrayRow(id, classelement, fieldTypeText, v, addDetails))
 	}
 
 	nodes = append(nodes, createArrayAddButton(group, id, "addArrayItem", fieldTypeText))
 
 	return html.Div(
-		html.ID(id+"-container"),
+		html.ID(logger.JoinStrings(id, "-container")),
 		gomponents.Group(nodes),
 	)
 }
@@ -844,17 +857,17 @@ func createArrayIntInput(
 
 	nodes := make([]gomponents.Node, 0, len(values)+1)
 
-	for _, v := range values {
+	for vIndex := range values {
 		nodes = append(
 			nodes,
-			createArrayRow(id, classelement, fieldTypeNumber, strconv.Itoa(v), addDetails),
+			createArrayRow(id, classelement, fieldTypeNumber, strconv.Itoa(values[vIndex]), addDetails),
 		)
 	}
 
 	nodes = append(nodes, createArrayAddButton(group, id, "addArrayIntItem", fieldTypeNumber))
 
 	return html.Div(
-		html.ID(id+"-container"),
+		html.ID(logger.JoinStrings(id, "-container")),
 		gomponents.Group(nodes),
 	)
 }
@@ -931,14 +944,15 @@ func createArraySelectArrayInput(
 
 	nodes := make([]gomponents.Node, 0, len(values)+1)
 
-	for _, v := range values {
+	for valueIndex := range values {
+		v := values[valueIndex]
 		nodes = append(nodes, createArraySelectRow(id, v, options, addDetails))
 	}
 
 	nodes = append(nodes, createArraySelectAddButton(id, "addArraySelectArrayItem", optionString))
 
 	return html.Div(
-		html.ID(id+"-container"),
+		html.ID(logger.JoinStrings(id, "-container")),
 		gomponents.Group(nodes),
 	)
 }
@@ -962,7 +976,8 @@ func createArraySelectInput(
 		opts2 := sort.StringSlice(opts)
 		opts2.Sort()
 
-		for _, opt := range opts2 {
+		for optionIndex := range opts2 {
+			opt := opts2[optionIndex]
 			var selected bool
 
 			switch val := value.(type) {
@@ -977,7 +992,7 @@ func createArraySelectInput(
 	}
 
 	return html.Div(
-		html.ID(id+"-container"),
+		html.ID(logger.JoinStrings(id, "-container")),
 		html.Div(
 			html.Class(ClassDFlex),
 			html.Select(
@@ -999,7 +1014,8 @@ func buildOptionString(options map[string][]string) string {
 		opts2 := sort.StringSlice(opts)
 		opts2.Sort()
 
-		for _, opt := range opts2 {
+		for optionIndex := range opts2 {
+			opt := opts2[optionIndex]
 			optionString.WriteString("<option value=\"")
 			optionString.WriteString(opt)
 			optionString.WriteString("\">")
@@ -1023,7 +1039,8 @@ func createArraySelectRow(
 		opts2 := sort.StringSlice(opts)
 		opts2.Sort()
 
-		for _, opt := range opts2 {
+		for optionIndex := range opts2 {
+			opt := opts2[optionIndex]
 			selected := opt == value
 
 			optionElements = append(optionElements, createOption(opt, opt, selected))
@@ -1087,7 +1104,7 @@ func createCommentNode(comment, group, name string) gomponents.Node {
 		return nil
 	}
 
-	return renderFieldHelp(group+"-"+name, comment)
+	return renderFieldHelp(logger.JoinStrings(group, "-", name), comment)
 }
 
 // createFormLayout creates the final form layout.
@@ -1181,7 +1198,7 @@ func CreateAddButton(
 
 // CreateHTMXHeaders creates standardized HTMX headers with CSRF token.
 func CreateHTMXHeaders(csrfToken string) string {
-	return "{\"X-CSRF-Token\": \"" + csrfToken + "\"}"
+	return logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")
 }
 
 // CreateFormSubmitGroup creates a submit button group for forms.
@@ -1194,7 +1211,7 @@ func CreateFormSubmitGroup(
 	}
 
 	if submitIcon != "" {
-		btnAttrs = append(btnAttrs, html.I(html.Class(submitIcon+" me-1")))
+		btnAttrs = append(btnAttrs, html.I(html.Class(logger.JoinStrings(submitIcon, " me-1"))))
 	}
 
 	if submitText != "" {
@@ -1231,14 +1248,17 @@ func RenderFormFields(
 	fields []FormFieldDefinition,
 ) []gomponents.Node {
 	formGroups := make([]gomponents.Node, 0, len(fields))
-	for _, field := range fields {
+	for fieldIndex := range fields {
+		field := fields[fieldIndex]
 		// Convert SelectOption slice to map[string][]string for compatibility
 		optionsMap := make(map[string][]string)
 		if len(field.Options) > 0 {
 			options := make([]string, len(field.Options))
-			for i, opt := range field.Options {
+			for optionIndex := range field.Options {
+				opt := &field.Options[optionIndex]
+
 				if strVal, ok := opt.Value.(string); ok {
-					options[i] = strVal
+					options[optionIndex] = strVal
 				}
 			}
 

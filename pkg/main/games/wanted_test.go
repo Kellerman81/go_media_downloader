@@ -16,6 +16,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -27,7 +28,7 @@ func TestReleaseScore(t *testing.T) {
 	}
 	pc := &database.GameWanted{Title: "Myst", System: "windows"}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		w     *database.GameWanted
 		title string
 		cat   string
@@ -42,7 +43,9 @@ func TestReleaseScore(t *testing.T) {
 		{pc, "Myst-PROPHET", "4050", true},
 		{pc, "Myst-PROPHET", "1000", false},
 		{pc, "Myst.Update.v1.2-PLAZA", "4050", false},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := ReleaseScore(
 			tc.w,
 			&apiexternal_v2.Nzb{Title: tc.title, Category: tc.cat},
@@ -209,7 +212,7 @@ func TestWantedFlow(t *testing.T) {
 	SearchWanted(context.Background(), 0, "")
 
 	if open := database.GameWantedByStatus(
-		database.GameWantedOpen,
+		new(database.GameWantedOpen),
 	); len(open) != 1 ||
 		!strings.Contains(open[0].Message, "wanted_system") ||
 		strings.Contains(searched, "Wild") {
@@ -222,12 +225,12 @@ func TestWantedFlow(t *testing.T) {
 		t.Errorf("search: %s", searched)
 	}
 
-	got := database.GameWantedByStatus(database.GameWantedDownloading)
+	got := database.GameWantedByStatus(new(database.GameWantedDownloading))
 	if len(got) != 1 || got[0].ReleaseTitle != "ActRaiser.SNES-GoodSet" {
 		t.Fatalf(
 			"after the search: %+v / %+v",
 			got,
-			database.GameWantedByStatus(database.GameWantedOpen),
+			database.GameWantedByStatus(new(database.GameWantedOpen)),
 		)
 	}
 
@@ -243,19 +246,21 @@ func TestWantedFlow(t *testing.T) {
 
 	ImportFinished(context.Background())
 
-	if len(database.GameWantedByStatus(database.GameWantedDone)) != 0 {
+	if len(database.GameWantedByStatus(new(database.GameWantedDone))) != 0 {
 		t.Fatal("imported while the download is still fresh")
 	}
 
 	old := time.Now().Add(-time.Hour)
-	for _, p := range []string{folder, filepath.Join(folder, "ActRaiser (U).sfc"), filepath.Join(folder, "release.nfo")} {
+	items := []string{folder, filepath.Join(folder, "ActRaiser (U).sfc"), filepath.Join(folder, "release.nfo")}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		_ = os.Chtimes(p, old, old)
 	}
 
 	ImportFinished(context.Background())
 
-	if done := database.GameWantedByStatus(database.GameWantedDone); len(done) != 1 {
-		t.Fatalf("not imported: %+v", database.GameWantedByStatus(database.GameWantedDownloading))
+	if done := database.GameWantedByStatus(new(database.GameWantedDone)); len(done) != 1 {
+		t.Fatalf("not imported: %+v", database.GameWantedByStatus(new(database.GameWantedDownloading)))
 	}
 
 	if _, err := os.Stat(filepath.Join(roms, "snes", "roms", "ActRaiser (U).sfc")); err != nil {
@@ -277,18 +282,18 @@ func TestWantedFlow(t *testing.T) {
 		t.Fatalf("releases %+v, errors %v", rels, errs)
 	}
 
-	if err := DownloadGameRelease(g, "psx", "Wild Arms", "admin", &rels[0]); err == nil {
+	if err := DownloadGameRelease(g, new("psx"), new("Wild Arms"), "admin", &rels[0]); err == nil {
 		t.Error("a system outside wanted_system was downloaded")
 	}
 
-	if err := DownloadGameRelease(g, "snes", "Soul Blazer", "admin", &rels[0]); err != nil {
+	if err := DownloadGameRelease(g, new("snes"), new("Soul Blazer"), "admin", &rels[0]); err != nil {
 		t.Fatal(err)
 	}
 
 	if m := database.FindGameWanted(
-		"retro",
-		"snes",
-		"Soul Blazer",
+		new("retro"),
+		new("snes"),
+		new("Soul Blazer"),
 	); m == nil ||
 		m.Status != database.GameWantedDownloading {
 		t.Errorf("manual download: %+v", m)
@@ -323,11 +328,13 @@ func TestImportPCGame(t *testing.T) {
 	defer z.Close()
 
 	var names []string
-	for _, f := range z.File {
+	items := z.File
+	for itemIndex := range items {
+		f := items[itemIndex]
 		names = append(names, f.Name)
 	}
 
-	if strings.Join(names, ",") != "data/level.dat,myst.exe" {
+	if logger.JoinStringsSep(names, ",") != "data/level.dat,myst.exe" {
 		t.Errorf("zip: %v", names)
 	}
 }
@@ -367,7 +374,9 @@ func TestImportConsoleDump(t *testing.T) {
 		t.Fatalf("dest %s, want %s", dest, want)
 	}
 
-	for _, f := range []string{"PS3_GAME/PARAM.SFO", "PS3_GAME/ICON0.PNG", "PS3_GAME/USRDIR/data.dat"} {
+	items := []string{"PS3_GAME/PARAM.SFO", "PS3_GAME/ICON0.PNG", "PS3_GAME/USRDIR/data.dat"}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if _, err := os.Stat(filepath.Join(dest, f)); err != nil {
 			t.Errorf("%s: %v", f, err)
 		}
@@ -386,7 +395,9 @@ func TestImportConsoleDump(t *testing.T) {
 	}
 
 	got := map[string]database.Game{}
-	for _, gm := range database.StructscanT[database.Game](false, 0, "select "+database.GameColumns+" from games") {
+	gms := database.StructscanT[database.Game](false, 0, "select "+database.GameColumns+" from games")
+	for gmIndex := range gms {
+		gm := gms[gmIndex]
 		got[gm.Title] = gm
 	}
 
@@ -415,19 +426,21 @@ func TestCollectionKnows(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	for _, q := range []string{
+	items := []string{
 		"insert into games (media_group, system, location, title, igdb_id) values ('Games', 'gbc', '/g/Tetris DX (World).gbc', 'Tetris DX', 0)," +
 			" ('Games', 'gbc', '/g/Pokemon.gbc', 'Pokemon Gold', 1234), ('Games', 'gb', '/g/Tetris.gb', 'Tetris', 0), ('Other', 'gbc', '/o/Zelda.gbc', 'Zelda', 0)",
 		"insert into game_wanted (media_group, system, igdb_id, title) values ('Games', 'gbc', 99, 'Magical Tetris Challenge')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	knows := CollectionKnows("Games", "gbc")
+	knows := CollectionKnows(new(string("Games")), new(string("gbc")))
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		id           uint
 		name         string
 		have, wanted bool
@@ -437,7 +450,9 @@ func TestCollectionKnows(t *testing.T) {
 		{99, "Magical Tetris Challenge", false, true},
 		{5, "Tetris", false, false}, // the gb one
 		{6, "Zelda", false, false},  // another group
-	} {
+	}
+	for tcIndex := range tcs {
+		tc := tcs[tcIndex]
 		if have, wanted := knows(tc.id, tc.name); have != tc.have || wanted != tc.wanted {
 			t.Errorf("%s: have %v wanted %v", tc.name, have, wanted)
 		}
@@ -462,11 +477,18 @@ func TestImportPermissions(t *testing.T) {
 		filepath.Join(root, "dl", "Soul Blazer (USA).sfc")); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := os.Stat(filepath.Join(roms, "snes", "Soul Blazer (USA).sfc")); err != nil || st.Mode().Perm() != 0o600 {
+	if st, err := os.Stat(
+		filepath.Join(roms, "snes", "Soul Blazer (USA).sfc"),
+	); err != nil ||
+		st.Mode().Perm() != 0o600 {
 		t.Errorf("file mode: %v %v", st, err)
 	}
 
-	dest, err := importDownload(g, &database.GameWanted{Title: "Demon's Souls", Year: 2009, System: "ps3"}, filepath.Join(root, "dump"))
+	dest, err := importDownload(
+		g,
+		&database.GameWanted{Title: "Demon's Souls", Year: 2009, System: "ps3"},
+		filepath.Join(root, "dump"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

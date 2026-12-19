@@ -208,7 +208,7 @@ func ExecCmdJSON[T mediaInfoJSON | ffProbeJSON](
 	cmd.Stderr = stdErr
 	if err := cmd.Run(); err != nil {
 		return errors.New(
-			"error running cmd [" + stdErr.String() + "] " + err.Error() + " [" + outputBuf.String() + "]",
+			logger.JoinStrings("error running cmd [", stdErr.String(), "] ", err.Error(), " [", outputBuf.String(), "]"),
 		)
 	}
 

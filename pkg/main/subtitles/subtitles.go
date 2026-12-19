@@ -117,7 +117,8 @@ func Fetch(
 ) (int, error) {
 	var missing []string
 
-	for _, l := range langs {
+	for langIndex := range langs {
+		l := langs[langIndex]
 		if l = strings.ToLower(strings.TrimSpace(l)); l != "" && !hasSubtitle(video, l) {
 			missing = append(missing, l)
 		}
@@ -137,7 +138,8 @@ func Fetch(
 
 	saved := 0
 
-	for _, l := range missing {
+	for missingIndex := range missing {
+		l := missing[missingIndex]
 		best := pick(subs, l)
 		if best == nil {
 			continue
@@ -148,7 +150,7 @@ func Fetch(
 			return saved, err
 		}
 
-		target := strings.TrimSuffix(video, filepath.Ext(video)) + "." + l + ".srt"
+		target := logger.JoinStrings(strings.TrimSuffix(video, filepath.Ext(video)), ".", l, ".srt")
 		if err := os.WriteFile(target, data, 0o644); err != nil {
 			return saved, err
 		}
@@ -175,13 +177,13 @@ func pick(subs []opensubtitles.Subtitle, lang string) *opensubtitles.Subtitle {
 		return a.Downloads > b.Downloads
 	}
 
-	for i := range subs {
-		if subs[i].Language != lang && !strings.HasPrefix(subs[i].Language, lang+"-") {
+	for subIndex := range subs {
+		if subs[subIndex].Language != lang && !strings.HasPrefix(subs[subIndex].Language, logger.JoinStrings(lang, "-")) {
 			continue
 		}
 
-		if best == nil || better(&subs[i], best) {
-			best = &subs[i]
+		if best == nil || better(&subs[subIndex], best) {
+			best = &subs[subIndex]
 		}
 	}
 
@@ -196,8 +198,9 @@ var subtitleExts = []string{".srt", ".ass", ".ssa", ".sub", ".vtt"}
 func hasSubtitle(video, lang string) bool {
 	base := strings.TrimSuffix(video, filepath.Ext(video))
 
-	matches, _ := filepath.Glob(globEscape(base) + "." + lang + "*")
-	for _, f := range matches {
+	matches, _ := filepath.Glob(logger.JoinStrings(globEscape(base), ".", lang, "*"))
+	for matchIndex := range matches {
+		f := matches[matchIndex]
 		if slices.Contains(subtitleExts, strings.ToLower(filepath.Ext(f))) {
 			return true
 		}
@@ -235,13 +238,14 @@ func Hash(path string) (string, error) {
 
 	buf := make([]byte, chunk)
 
-	for _, off := range []int64{0, st.Size() - chunk} {
-		if _, err := f.ReadAt(buf, off); err != nil && err != io.EOF {
+	offList := []int64{0, st.Size() - chunk}
+	for offIndex := range offList {
+		if _, err := f.ReadAt(buf, offList[offIndex]); err != nil && err != io.EOF {
 			return "", err
 		}
 
-		for i := 0; i < chunk; i += 8 {
-			h += binary.LittleEndian.Uint64(buf[i:])
+		for chunkIndex := 0; chunkIndex < chunk; chunkIndex += 8 {
+			h += binary.LittleEndian.Uint64(buf[chunkIndex:])
 		}
 	}
 

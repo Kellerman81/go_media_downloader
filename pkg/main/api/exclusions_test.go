@@ -20,7 +20,7 @@ func TestDeleteWithExclusion(t *testing.T) {
 	}
 
 	cfgp := mediaConfigOfList("DE List")
-	if !groupHasTMDB(cfgp, 77) || groupExcludesTMDB(cfgp, 77) {
+	if !groupHasTMDB(cfgp, 77) || groupExcludesTMDB(cfgp, new(int(77))) {
 		t.Fatal("before: the group should have the movie and not exclude it")
 	}
 
@@ -33,12 +33,12 @@ func TestDeleteWithExclusion(t *testing.T) {
 		t.Fatalf("delete: %d %s", w.Code, w.Body)
 	}
 
-	if !database.ImportExcluded("movie", "movie_DE", new(uint(2))) ||
-		database.ImportExcluded("movie", "movie_EN", new(uint(2))) {
+	if !database.ImportExcluded(new("movie"), new("movie_DE"), new(uint(2))) ||
+		database.ImportExcluded(new("movie"), new("movie_EN"), new(uint(2))) {
 		t.Error("not excluded for DE only")
 	}
 
-	if groupHasTMDB(cfgp, 77) || !groupExcludesTMDB(cfgp, 77) {
+	if groupHasTMDB(cfgp, 77) || !groupExcludesTMDB(cfgp, new(int(77))) {
 		t.Error("after: the group should miss and exclude the movie")
 	}
 }

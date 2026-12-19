@@ -30,14 +30,16 @@ func TestRenderFieldHelp(t *testing.T) {
 			"- 'iso8601': <b>x</b>\nDefault: 'rfc3339'\nSee https://example.org/tz for zones",
 	)
 
-	for _, want := range []string{
+	wants := []string{
 		`field-help-hint">Specify the timestamp format.</small>`,
 		`data-bs-target="#help-general-TimeFormat"`,
 		`<div class="field-help-heading">Available options:</div><ul><li>&#39;rfc3339&#39;: 2023-01-15T14:30:45Z</li>`,
 		`&lt;b&gt;x&lt;/b&gt;`, // escaped
 		`<p><strong>Default:</strong> &#39;rfc3339&#39;</p>`,
 		`<a href="https://example.org/tz" target="_blank" rel="noopener">https://example.org/tz</a> for zones`,
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("help lacks %s\n%s", want, out)
 		}
@@ -92,7 +94,7 @@ func TestRenderChoiceChipsIMDbTypes(t *testing.T) {
 
 	out := b.String()
 
-	for _, want := range []string{
+	wants := []string{
 		// Real value posted, readable label shown, configured value checked.
 		`name="imdb_Indexedtypes" value="movie" autocomplete="off" checked>`,
 		`name="imdb_Indexedtypes" value="tvMovie" autocomplete="off">`,
@@ -100,7 +102,9 @@ func TestRenderChoiceChipsIMDbTypes(t *testing.T) {
 		// The wrongly cased configured value stays selected and is marked.
 		`value="tvmovie" autocomplete="off" checked>`,
 		`btn-outline-warning`,
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("chips lack %s\n%s", want, out)
 		}

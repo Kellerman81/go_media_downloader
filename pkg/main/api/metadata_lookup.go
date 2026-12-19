@@ -11,6 +11,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/audible"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/goccy/go-json"
 	"maragu.dev/gomponents"
@@ -467,7 +468,9 @@ func mdProvidersJSON() string {
 	}
 
 	byKind := make(map[string][]entry, len(mdKinds))
-	for _, p := range mdProviders {
+	items := mdProviders
+	for itemIndex := range items {
+		p := items[itemIndex]
 		byKind[p.Kind] = append(byKind[p.Kind], entry{p.Key, p.Label, p.IDLabel, p.Test})
 	}
 
@@ -524,15 +527,16 @@ func mdRows(result any) [][2]string {
 	}
 
 	keys := make([]string, 0, len(fields))
-	for k := range fields {
-		keys = append(keys, k)
+	for fieldKey := range fields {
+		keys = append(keys, fieldKey)
 	}
 
 	slices.Sort(keys)
 
 	rows := make([][2]string, 0, len(keys))
 
-	for _, k := range keys {
+	for keyIndex := range keys {
+		k := keys[keyIndex]
 		var v string
 
 		switch t := fields[k].(type) {
@@ -564,7 +568,7 @@ func mdRows(result any) [][2]string {
 			}
 
 			if len(v) > 600 {
-				v = v[:600] + "…"
+				v = logger.JoinStrings(v[:600], "…")
 			}
 		}
 
@@ -582,7 +586,9 @@ func renderMDResult(p *mdProvider, id string, took time.Duration, result any) go
 	rows := mdRows(result)
 
 	trs := make([]gomponents.Node, 0, len(rows))
-	for _, r := range rows {
+	for rIndex := range rows {
+		r := &rows[rIndex]
+
 		trs = append(trs, html.Tr(
 			html.Th(
 				html.Class("text-muted fw-normal text-nowrap"),
@@ -599,7 +605,7 @@ func renderMDResult(p *mdProvider, id string, took time.Duration, result any) go
 			html.Class(
 				"card-header bg-transparent d-flex justify-content-between align-items-center",
 			),
-			html.Strong(gomponents.Text(p.Label+" · "+p.IDLabel+" "+id)),
+			html.Strong(gomponents.Text(logger.JoinStrings(p.Label, " · ", p.IDLabel, " ", id))),
 			html.Span(
 				html.Class("badge bg-success"),
 				gomponents.Textf("%d fields · %s", len(rows), took),
@@ -635,8 +641,8 @@ var errMDNotInIMDb = errors.New(
 
 // imdbLocalTitle reads a title, its rating and alternative titles from the
 // local IMDb database (the init_imdb import).
-func imdbLocalTitle(id string) (*imdbTitle, error) {
-	id = strings.TrimSpace(id)
+func imdbLocalTitle(rawID string) (*imdbTitle, error) {
+	id := strings.TrimSpace(rawID)
 	if !strings.HasPrefix(id, "tt") {
 		return nil, errMDBadID
 	}
@@ -650,7 +656,7 @@ func imdbLocalTitle(id string) (*imdbTitle, error) {
 			"coalesce(t.runtime_minutes, 0) as runtime_minutes, coalesce(t.genres, '') as genres, "+
 			"coalesce(r.average_rating, 0) as rating, coalesce(r.num_votes, 0) as votes "+
 			"from imdb_titles t left join imdb_ratings r on r.tconst = t.tconst where t.tconst = ?",
-		id,
+		&id,
 	)
 	if len(rows) == 0 {
 		return nil, errMDNotInIMDb
@@ -660,7 +666,7 @@ func imdbLocalTitle(id string) (*imdbTitle, error) {
 
 	t.AlternativeTitles = database.GetrowsN[string](true, 50,
 		"select distinct title || case when region != '' then ' [' || region || ']' else '' end "+
-			"from imdb_akas where tconst = ? and title != ? order by region limit 50", id, &t.PrimaryTitle)
+			"from imdb_akas where tconst = ? and title != ? order by region limit 50", &id, &t.PrimaryTitle)
 
 	return t, nil
 }

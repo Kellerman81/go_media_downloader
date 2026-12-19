@@ -35,15 +35,15 @@ func apiBooksDBList(ctx *gin.Context) {
 
 	query := "select id,created_at,updated_at,title,original_title,isbn_13,isbn_10,asin,openlibrary_id,goodreads_id,description,publisher,publish_date,page_count,language,genres,cover_url,dbauthor_id,COALESCE(dbbook_series_id, 0) AS dbbook_series_id,series_position,average_rating,ratings_count,year,slug from dbbooks"
 	if params.Order != "" {
-		query += " order by " + params.Order
+		query = logger.JoinStrings(query, " order by ", params.Order)
 	}
 
 	if params.Limit > 0 {
-		query += " limit " + itoa(
+		query = logger.JoinStrings(query, " limit ", itoa(
 			int(params.Limit),
-		) + " offset " + itoa(
+		), " offset ", itoa(
 			int(params.Offset),
-		)
+		))
 	}
 
 	data := database.StructscanT[database.Dbbook](false, params.Limit, query)
@@ -83,15 +83,15 @@ func apiBooksListGet(ctx *gin.Context) {
 
 	query := "select id,created_at,updated_at,blacklisted,quality_reached,quality_profile,missing,dont_upgrade,dont_search,listname,rootpath,dbbook_id,book_series_id,author_id from books where listname = ? COLLATE NOCASE"
 	if params.Order != "" {
-		query += " order by " + params.Order
+		query = logger.JoinStrings(query, " order by ", params.Order)
 	}
 
 	if params.Limit > 0 {
-		query += " limit " + itoa(
+		query = logger.JoinStrings(query, " limit ", itoa(
 			int(params.Limit),
-		) + " offset " + itoa(
+		), " offset ", itoa(
 			int(params.Offset),
-		)
+		))
 	}
 
 	data := database.StructscanT[database.Book](false, params.Limit, query, &name)
@@ -123,7 +123,7 @@ func apiBookDelete(ctx *gin.Context) {
 	if err := database.ExecNErr("DELETE FROM book_files WHERE book_id = ?", &id); err != nil {
 		ctx.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": "Failed to delete book files: " + err.Error()},
+			gin.H{"error": logger.JoinStrings("Failed to delete book files: ", err.Error())},
 		)
 
 		return
@@ -133,7 +133,7 @@ func apiBookDelete(ctx *gin.Context) {
 	if err := database.ExecNErr("DELETE FROM books WHERE id = ?", &id); err != nil {
 		ctx.JSON(
 			http.StatusInternalServerError,
-			gin.H{"error": "Failed to delete book: " + err.Error()},
+			gin.H{"error": logger.JoinStrings("Failed to delete book: ", err.Error())},
 		)
 
 		return
@@ -169,7 +169,7 @@ func apirefreshBook(c *gin.Context) {
 		c,
 		mediaConfigForList(logger.StrBook, listname),
 		logger.StrBook,
-		"Refresh Single Book_"+id,
+		logger.JoinStrings("Refresh Single Book_", id),
 		func(_ context.Context, cfgp *config.MediaTypeConfig) error {
 			return utils.RefreshBook(cfgp, &id)
 		},
@@ -269,7 +269,7 @@ func apiBooksSearchMissing(c *gin.Context) {
 		logger.StrSearchMissingInc,
 		logger.StrSearchMissingInc+"_",
 		"Search",
-		"Search started for book list "+listName,
+		logger.JoinStrings("Search started for book list ", listName),
 	)
 }
 
@@ -328,7 +328,7 @@ func apiBooksSearchAuthorsMissing(c *gin.Context) {
 		logger.StrRssAuthors,
 		logger.StrRssAuthors+"_",
 		"Search",
-		"Author search (missing) started for book list "+listName,
+		logger.JoinStrings("Author search (missing) started for book list ", listName),
 	)
 }
 
@@ -353,7 +353,7 @@ func apiBooksSearchAuthorsUpgrade(c *gin.Context) {
 		logger.StrRssAuthorsUpgrade,
 		logger.StrRssAuthorsUpgrade+"_",
 		"Search",
-		"Author search (upgrade) started for book list "+listName,
+		logger.JoinStrings("Author search (upgrade) started for book list ", listName),
 	)
 }
 
@@ -386,7 +386,7 @@ func apiBooksFeedsDate(c *gin.Context) {
 	var found, responded bool
 
 	config.RangeSettingsMedia(func(_ string, media *config.MediaTypeConfig) error {
-		if found || !strings.HasPrefix(media.NamePrefix, logger.StrBook+"_") {
+		if found || !strings.HasPrefix(media.NamePrefix, logger.JoinStrings(logger.StrBook, "_")) {
 			return nil
 		}
 
@@ -404,7 +404,7 @@ func apiBooksFeedsDate(c *gin.Context) {
 			if !media.Lists[idxlist].Enabled || media.Lists[idxlist].CfgList == nil {
 				responded = true
 
-				sendBadRequest(c, "list "+listName+" is disabled or not configured")
+				sendBadRequest(c, logger.JoinStrings("list ", listName, " is disabled or not configured"))
 
 				return nil
 			}
@@ -422,7 +422,7 @@ func apiBooksFeedsDate(c *gin.Context) {
 			cfgp := media
 
 			if err := worker.Dispatch(
-				"feeds_date_books_"+media.Name+"_"+listName,
+				logger.JoinStrings("feeds_date_books_", media.Name, "_", listName),
 				func(_ uint32, ctx context.Context) error {
 					return utils.ImportFeedsWithURL(
 						ctx,
@@ -450,10 +450,10 @@ func apiBooksFeedsDate(c *gin.Context) {
 	}
 
 	if !found {
-		sendBadRequest(c, "list "+listName+" not found in books config "+mediaName)
+		sendBadRequest(c, logger.JoinStrings("list ", listName, " not found in books config ", mediaName))
 
 		return
 	}
 
-	sendSuccess(c, "Feeds date import started for "+listName+" ("+dateStr+")")
+	sendSuccess(c, logger.JoinStrings("Feeds date import started for ", listName, " (", dateStr, ")"))
 }

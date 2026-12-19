@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // listAudioFilesIn returns all audio file paths in a directory (non-recursive).
@@ -20,7 +22,8 @@ func listAudioFilesIn(dir string) []string {
 		".aac": true, ".alac": true, ".ape": true,
 	}
 	var files []string
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if !e.IsDir() {
 			if audioExts[strings.ToLower(filepath.Ext(e.Name()))] {
 				files = append(files, filepath.Join(dir, e.Name()))
@@ -64,7 +67,8 @@ func TestNoMatchMusicDiagnostic(t *testing.T) {
 	var noArtistCount, noAlbumCount, lowConfCount int
 
 	limit := maxDiagnosticSamples
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if !e.IsDir() {
 			continue
 		}
@@ -115,7 +119,8 @@ func TestNoMatchMusicDiagnostic(t *testing.T) {
 		"FOLDER (truncated)", "ARTIST", "ALBUM", "CONF", "ISSUES")
 	t.Logf("%s", strings.Repeat("-", 140))
 
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		folder := r.folder
 		if len(folder) > 50 {
 			folder = folder[:47] + "..."
@@ -129,7 +134,7 @@ func TestNoMatchMusicDiagnostic(t *testing.T) {
 			album = album[:22] + "..."
 		}
 		t.Logf("%-50s | %-25s | %-25s | %.2f   | %s",
-			folder, artist, album, r.confidence, strings.Join(r.issues, ", "))
+			folder, artist, album, r.confidence, logger.JoinStringsSep(r.issues, ", "))
 	}
 
 	t.Logf("\n=== SUMMARY ===")
@@ -152,7 +157,8 @@ func categorizeMusicFolders(t *testing.T, results []musicDiagResult) {
 		numberedSeries int // numbered folders
 	)
 
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		f := r.folder
 		switch {
 		case strings.HasPrefix(f, "(-_-)") || strings.HasPrefix(f, "(-") || strings.Contains(f, "= _"):
@@ -202,7 +208,8 @@ func diagMusicSamples(t *testing.T, offset, n int) {
 
 	// Collect only directories
 	var dirs []os.DirEntry
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() {
 			dirs = append(dirs, e)
 		}
@@ -215,8 +222,8 @@ func diagMusicSamples(t *testing.T, offset, n int) {
 	t.Logf("\n=== DETAILED MUSIC PARSE RESULTS (folders %d–%d of %d) ===\n",
 		offset+1, min2(offset+n, len(dirs)), len(dirs))
 
-	for i := offset; i < len(dirs) && i < offset+n; i++ {
-		e := dirs[i]
+	for offsetIndex := offset; offsetIndex < len(dirs) && offsetIndex < offset+n; offsetIndex++ {
+		e := dirs[offsetIndex]
 		name := e.Name()
 		pr := mp.ParseAlbumTitle(name)
 
@@ -246,8 +253,8 @@ func diagMusicSamples(t *testing.T, offset, n int) {
 		anyArtist := folderArtist != "" || tagArtist != "" || tagAlbumArtist != "" ||
 			rawArtist != ""
 
-		num := i - offset + 1
-		t.Logf("[%2d] #%-4d Folder: %q", num, i+1, name)
+		num := offsetIndex - offset + 1
+		t.Logf("[%2d] #%-4d Folder: %q", num, offsetIndex+1, name)
 		t.Logf(
 			"      folder→  artist=%q  album=%q  conf=%.2f",
 			folderArtist,
@@ -274,7 +281,9 @@ func diagMusicSamples(t *testing.T, offset, n int) {
 			)
 			if len(firedPairs) > 0 {
 				t.Logf("      search pairs that fire:")
-				for _, p := range firedPairs {
+				for pIndex := range firedPairs {
+					p := &firedPairs[pIndex]
+
 					t.Logf("        ✓ artist=%q  album=%q  [%s]", p[0], p[1], p[2])
 				}
 			} else {
@@ -358,7 +367,8 @@ func TestNoMatchMusicNZBStyleSamples(t *testing.T) {
 	t.Logf("They are fundamentally unmatchable as albums (no album structure).\n")
 
 	count := 0
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if !e.IsDir() {
 			continue
 		}
@@ -449,7 +459,8 @@ func TestMusicParser_ParseAlbum(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := &MusicParseResult{}
 			mp.parseAlbumName(tt.dirName, result)
@@ -619,7 +630,8 @@ func TestMusicParser_ParseAlbumTitle(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			result := mp.ParseAlbumTitle(tt.title)
 
@@ -651,7 +663,8 @@ func TestRegression_MusicTrackDisc(t *testing.T) {
 		{"01 - Song d2.flac", 1, 2, "Song"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.input, func(t *testing.T) {
 			tr := mp.Parse(tt.input).Tracks[0]
 			if tr.TrackNumber != tt.track || tr.DiscNumber != tt.disc || tr.Title != tt.title {
@@ -678,7 +691,8 @@ func TestRegression_MusicAlbumTags(t *testing.T) {
 		{"Artist - Album OPUS", "Artist", "Album", "", ""},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.input, func(t *testing.T) {
 			r := mp.ParseAlbumTitle(tt.input)
 			if r.Artist != tt.artist || r.Album != tt.album || r.ReleaseType != tt.releaseType ||

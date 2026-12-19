@@ -76,14 +76,16 @@ func (p *Provider) DownloadStates(
 
 	// Stopped first: a torrent URL's fetch finishes into the stopped list and
 	// starts its torrent, which the later calls then see.
-	for _, call := range []struct {
+	calls := []struct {
 		method string
 		params []any
 	}{
 		{"aria2.tellStopped", []any{0, 1000, statusKeys}},
 		{"aria2.tellActive", []any{statusKeys}},
 		{"aria2.tellWaiting", []any{0, 1000, statusKeys}},
-	} {
+	}
+	for callIndex := range calls {
+		call := calls[callIndex]
 		var list []status
 
 		if err := p.call(ctx, call.method, &list, call.params...); err != nil {
@@ -94,14 +96,14 @@ func (p *Provider) DownloadStates(
 	}
 
 	byGID := make(map[string]*status, len(all))
-	for i := range all {
-		byGID[all[i].GID] = &all[i]
+	for allIndex := range all {
+		byGID[all[allIndex].GID] = &all[allIndex]
 	}
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(all))
 
-	for i := range all {
-		s := &all[i]
+	for allIndex2 := range all {
+		s := &all[allIndex2]
 		if s.Status == "removed" {
 			continue
 		}
@@ -142,7 +144,8 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, _ bool) error 
 	}
 
 	gids := append([]string{id}, s.FollowedBy...)
-	for _, gid := range gids {
+	for gidIndex := range gids {
+		gid := gids[gidIndex]
 		// Active downloads need forceRemove; finished ones only lose their result.
 		_ = p.call(ctx, "aria2.forceRemove", nil, gid)
 		_ = p.call(ctx, "aria2.removeDownloadResult", nil, gid)

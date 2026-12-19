@@ -3,6 +3,8 @@ package utils
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/openlibrary"
@@ -14,8 +16,6 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/pelletier/go-toml/v2"
-	"os"
-	"path/filepath"
 )
 
 func TestListJobEnabled(t *testing.T) {
@@ -57,7 +57,8 @@ func TestListJobEnabled(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := listJobEnabled(&tt.list); got != tt.want {
 			t.Errorf("%s: listJobEnabled = %v, want %v", tt.name, got, tt.want)
 		}
@@ -104,7 +105,8 @@ func TestMBTitleCompatible(t *testing.T) {
 		{"", "Anything", false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := mbTitleCompatible(tt.local, tt.mb); got != tt.want {
 			t.Errorf("mbTitleCompatible(%q, %q) = %v; want %v", tt.local, tt.mb, got, tt.want)
 		}
@@ -126,10 +128,12 @@ func TestVerifyAndSortTracksFilenameFallbackPerDisc(t *testing.T) {
 	}
 
 	want := []struct{ disc, track int }{{1, 1}, {1, 2}, {2, 1}, {2, 2}}
-	for i, w := range want {
-		if album.Tracks[i].DiscNumber != w.disc || album.Tracks[i].TrackNumber != w.track {
-			t.Errorf("track %d = disc %d track %d; want %d/%d", i,
-				album.Tracks[i].DiscNumber, album.Tracks[i].TrackNumber, w.disc, w.track)
+	for wantIndex := range want {
+		w := &want[wantIndex]
+
+		if album.Tracks[wantIndex].DiscNumber != w.disc || album.Tracks[wantIndex].TrackNumber != w.track {
+			t.Errorf("track %d = disc %d track %d; want %d/%d", wantIndex,
+				album.Tracks[wantIndex].DiscNumber, album.Tracks[wantIndex].TrackNumber, w.disc, w.track)
 		}
 	}
 }
@@ -147,9 +151,9 @@ func TestVerifyAndSortTracksRestoresTaggedNumbers(t *testing.T) {
 		t.Fatal("verifyAndSortTracks = true; want false for duplicate tagged numbers")
 	}
 
-	for i := range album.Tracks {
-		if album.Tracks[i].TrackNumber != 3 {
-			t.Errorf("track %d number = %d; want the tagged 3", i, album.Tracks[i].TrackNumber)
+	for trackIndex := range album.Tracks {
+		if album.Tracks[trackIndex].TrackNumber != 3 {
+			t.Errorf("track %d number = %d; want the tagged 3", trackIndex, album.Tracks[trackIndex].TrackNumber)
 		}
 	}
 }
@@ -238,7 +242,13 @@ func TestBooksScanAddFound(t *testing.T) {
 		providers.SetOpenLibrary(openlibrary.NewProvider())
 
 		root := t.TempDir()
-		book := filepath.Join(root, "A", "Ada Placeholder", "The Mock Manuscript", "Ada Placeholder - The Mock Manuscript.epub")
+		book := filepath.Join(
+			root,
+			"A",
+			"Ada Placeholder",
+			"The Mock Manuscript",
+			"Ada Placeholder - The Mock Manuscript.epub",
+		)
 		if err := os.MkdirAll(filepath.Dir(book), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -251,17 +261,30 @@ func TestBooksScanAddFound(t *testing.T) {
 			General: config.GeneralConfig{
 				JobSettings: config.JobSettings{WorkerFiles: 1, WorkerParse: 1, WorkerSearch: 1},
 			},
-			Paths:     []config.PathsConfig{{Name: "bookpath", Path: root}},
-			Quality:   []config.QualityConfig{{Name: "Q"}},
-			Lists:     []config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "listA"}}},
+			Paths:   []config.PathsConfig{{Name: "bookpath", Path: root}},
+			Quality: []config.QualityConfig{{Name: "Q"}},
+			Lists: []config.ListsConfig{
+				{ListBaseSettings: config.ListBaseSettings{Name: "listA"}},
+			},
 			Scheduler: []config.SchedulerConfig{{Name: "Default"}},
-			Media: config.MediaConfig{Books: []config.MediaTypeConfig{{
-				Name:              "B",
-				TemplateQuality:   "Q",
-				TemplateScheduler: "Default",
-				Data:              []config.MediaDataConfig{{TemplatePath: "bookpath", AddFound: true, AddFoundList: "Book Library"}},
-				Lists:             []config.MediaListsConfig{{Name: "Book Library", TemplateList: "listA", TemplateQuality: "Q", Enabled: true}},
-			}}},
+			Media: config.MediaConfig{Books: []config.MediaTypeConfig{
+				{
+					Name:              "B",
+					TemplateQuality:   "Q",
+					TemplateScheduler: "Default",
+					Data: []config.MediaDataConfig{
+						{TemplatePath: "bookpath", AddFound: true, AddFoundList: "Book Library"},
+					},
+					Lists: []config.MediaListsConfig{
+						{
+							Name:            "Book Library",
+							TemplateList:    "listA",
+							TemplateQuality: "Q",
+							Enabled:         true,
+						},
+					},
+				},
+			}},
 		}
 
 		b, err := toml.Marshal(cfg)

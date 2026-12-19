@@ -11,6 +11,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -96,8 +97,8 @@ func selectAuthorWorks(docs []olSearchDoc, author, key string, languages []strin
 
 	var out []olSearchDoc
 
-	for i := range docs {
-		d := &docs[i]
+	for docIndex := range docs {
+		d := &docs[docIndex]
 		if !slices.Contains(d.AuthorKey, key) || len(d.AuthorKey) > authorWorksMaxCount {
 			continue
 		}
@@ -139,20 +140,20 @@ func selectAuthorWorks(docs []olSearchDoc, author, key string, languages []strin
 func authorKeyOf(docs []olSearchDoc, author string) string {
 	counts := make(map[string]int)
 
-	for i := range docs {
-		for j, name := range docs[i].AuthorName {
-			if j < len(docs[i].AuthorKey) &&
-				strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(author)) {
-				counts[docs[i].AuthorKey[j]]++
+	for docIndex := range docs {
+		for authorNameIndex := range docs[docIndex].AuthorName {
+			if authorNameIndex < len(docs[docIndex].AuthorKey) &&
+				strings.EqualFold(strings.TrimSpace(docs[docIndex].AuthorName[authorNameIndex]), strings.TrimSpace(author)) {
+				counts[docs[docIndex].AuthorKey[authorNameIndex]]++
 			}
 		}
 	}
 
 	var key string
 
-	for k, n := range counts {
-		if n > counts[key] || (n == counts[key] && k < key) {
-			key = k
+	for countKey, n := range counts {
+		if n > counts[key] || (n == counts[key] && countKey < key) {
+			key = countKey
 		}
 	}
 
@@ -165,7 +166,8 @@ func inLanguages(editions, languages []string) bool {
 		return true
 	}
 
-	for _, l := range editions {
+	for editionIndex := range editions {
+		l := editions[editionIndex]
 		if slices.Contains(languages, config.LanguageCode(l)) {
 			return true
 		}
@@ -180,11 +182,11 @@ func inLanguages(editions, languages []string) bool {
 func cleanWorkTitle(title, author string) string {
 	title = strings.TrimSpace(title)
 
-	if i := strings.Index(strings.ToLower(title), " by "+strings.ToLower(author)); i > 0 {
+	if i := strings.Index(strings.ToLower(title), logger.JoinStrings(" by ", strings.ToLower(author))); i > 0 {
 		title = strings.TrimSpace(title[:i])
 	}
 
-	if t := strings.Join(
+	if t := logger.JoinStringsSep(
 		strings.Fields(authorWorksBrackets.ReplaceAllString(title, " ")),
 		" ",
 	); t != "" {
@@ -193,11 +195,12 @@ func cleanWorkTitle(title, author string) string {
 
 	names := []string{strings.ToLower(author)}
 	if i := strings.LastIndex(author, " "); i > 0 {
-		names = append(names, strings.ToLower(author[i+1:]+", "+author[:i]))
+		names = append(names, strings.ToLower(logger.JoinStrings(author[i+1:], ", ", author[:i])))
 	}
 
-	for _, n := range names {
-		if strings.HasSuffix(strings.ToLower(title), " "+n) {
+	for nameIndex := range names {
+		n := names[nameIndex]
+		if strings.HasSuffix(strings.ToLower(title), logger.JoinStrings(" ", n)) {
 			title = strings.TrimRight(strings.TrimSpace(title[:len(title)-len(n)]), " -,:")
 		}
 	}

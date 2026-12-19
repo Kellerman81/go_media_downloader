@@ -262,25 +262,25 @@ func (*handler) findInLists(m *database.ParseInfo, cfgp *config.MediaTypeConfig)
 	}
 
 	if m.AlbumID == 0 && cfgp.Name != "" && m.ListID == -1 {
-		for idx := range cfgp.Lists {
+		for listIndex := range cfgp.Lists {
 			if config.GetSettingsGeneral().UseMediaCache {
 				m.AlbumID = database.CacheOneStringTwoIntIndexFuncRet(
 					logger.CacheAlbum,
 					m.DbalbumID,
-					cfgp.Lists[idx].Name,
+					cfgp.Lists[listIndex].Name,
 				)
 			} else {
 				database.Scanrowsdyn(
 					false,
 					"select id from albums where listname = ? COLLATE NOCASE and dbalbum_id = ?",
 					&m.AlbumID,
-					&cfgp.Lists[idx].Name,
+					&cfgp.Lists[listIndex].Name,
 					&m.DbalbumID,
 				)
 			}
 
 			if m.AlbumID != 0 {
-				m.ListID = idx
+				m.ListID = listIndex
 				break
 			}
 		}
@@ -441,28 +441,28 @@ func (*handler) SearchConfigByName(
 	}
 
 	// Search for matching name, artist, or album series in this config file
-	for idx := range configs {
+	for configIndex := range configs {
 		// Check primary name
-		if strings.EqualFold(strings.TrimSpace(configs[idx].Name), searchName) {
-			return &configs[idx], true
+		if strings.EqualFold(strings.TrimSpace(configs[configIndex].Name), searchName) {
+			return &configs[configIndex], true
 		}
 
 		// Check artist name
-		if configs[idx].ArtistName != "" &&
-			strings.EqualFold(strings.TrimSpace(configs[idx].ArtistName), searchName) {
-			return &configs[idx], true
+		if configs[configIndex].ArtistName != "" &&
+			strings.EqualFold(strings.TrimSpace(configs[configIndex].ArtistName), searchName) {
+			return &configs[configIndex], true
 		}
 
 		// Check album series name
-		if configs[idx].AlbumSeriesName != "" &&
-			strings.EqualFold(strings.TrimSpace(configs[idx].AlbumSeriesName), searchName) {
-			return &configs[idx], true
+		if configs[configIndex].AlbumSeriesName != "" &&
+			strings.EqualFold(strings.TrimSpace(configs[configIndex].AlbumSeriesName), searchName) {
+			return &configs[configIndex], true
 		}
 
 		// Check alternate names
-		for i := range configs[idx].AlternateName {
-			if strings.EqualFold(strings.TrimSpace(configs[idx].AlternateName[i]), searchName) {
-				return &configs[idx], true
+		for alternateNameIndex := range configs[configIndex].AlternateName {
+			if strings.EqualFold(strings.TrimSpace(configs[configIndex].AlternateName[alternateNameIndex]), searchName) {
+				return &configs[configIndex], true
 			}
 		}
 	}
@@ -595,7 +595,7 @@ func (*handler) FillSearchVar(entry *apiexternal_v2.Nzbwithprio, mediaid uint) e
 	// Build search query: "Title Artist"
 	if artistName != "" && artistName != "Various Artists" && artistName != "VA" &&
 		artistName != "Various" {
-		entry.SearchFor = entry.WantedTitle + " " + artistName
+		entry.SearchFor = logger.JoinStrings(entry.WantedTitle, " ", artistName)
 	} else {
 		entry.SearchFor = entry.WantedTitle
 	}
@@ -764,8 +764,8 @@ func (*handler) FillNamingData(
 // "listname in (?" + cfgp.ListsQu + ")" placeholder count.
 func refreshListArgs(cfgp *config.MediaTypeConfig) []any {
 	args := make([]any, 0, len(cfgp.Lists))
-	for i := range cfgp.Lists {
-		args = append(args, &cfgp.Lists[i].Name)
+	for listIndex := range cfgp.Lists {
+		args = append(args, &cfgp.Lists[listIndex].Name)
 	}
 
 	return args
@@ -783,7 +783,11 @@ func (*handler) GetRefreshIncData(cfgp *config.MediaTypeConfig) any {
 	return database.GetrowsN[string](
 		false,
 		100,
-		"select distinct dbalbums.musicbrainz_release_id from dbalbums inner join albums on albums.dbalbum_id = dbalbums.id where dbalbums.musicbrainz_release_id != '' and albums.listname in (?"+cfgp.ListsQu+") group by dbalbums.musicbrainz_release_id order by dbalbums.updated_at asc limit 100",
+		logger.JoinStrings(
+			"select distinct dbalbums.musicbrainz_release_id from dbalbums inner join albums on albums.dbalbum_id = dbalbums.id where dbalbums.musicbrainz_release_id != '' and albums.listname in (?",
+			cfgp.ListsQu,
+			") group by dbalbums.musicbrainz_release_id order by dbalbums.updated_at asc limit 100",
+		),
 		args...,
 	)
 }
@@ -795,16 +799,20 @@ func (*handler) GetRefreshFullData(cfgp *config.MediaTypeConfig) any {
 	}
 
 	args := refreshListArgs(cfgp)
-	join := "from dbalbums inner join albums on albums.dbalbum_id = dbalbums.id where dbalbums.musicbrainz_release_id != '' and albums.listname in (?" + cfgp.ListsQu + ")"
+	join := logger.JoinStrings("from dbalbums inner join albums on albums.dbalbum_id = dbalbums.id where dbalbums.musicbrainz_release_id != '' and albums.listname in (?", cfgp.ListsQu, ")")
 
 	return database.GetrowsN[string](
 		false,
 		database.Getdatarow[uint](
 			false,
-			"select count(distinct dbalbums.musicbrainz_release_id) "+join,
+			logger.JoinStrings("select count(distinct dbalbums.musicbrainz_release_id) ", join),
 			args...,
 		),
-		"select distinct dbalbums.musicbrainz_release_id "+join+" group by dbalbums.musicbrainz_release_id",
+		logger.JoinStrings(
+			"select distinct dbalbums.musicbrainz_release_id ",
+			join,
+			" group by dbalbums.musicbrainz_release_id",
+		),
 		args...,
 	)
 }

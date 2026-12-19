@@ -24,7 +24,8 @@ func TestPreviewCombinedReorder(t *testing.T) {
 		{"no rule", "2160p", "BluRay", 10, 20, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		reso, q, matched := previewCombinedReorder(qual, tt.reso, tt.quality, 10, 20)
 		if reso != tt.wantReso || q != tt.wantQual || matched != tt.wantMatch {
 			t.Errorf("%s: got (%d,%d,%v), want (%d,%d,%v)",

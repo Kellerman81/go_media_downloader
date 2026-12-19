@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -21,9 +22,10 @@ func TestHWEncoderArgs(t *testing.T) {
 		"nvenc": {"format=yuv420p", "-c:v h264_nvenc -preset p4"},
 	} {
 		init, upload, codec := hwEncoder(hw, "/dev/dri/renderD128")
-		joined := strings.Join(slices.Concat(init, []string{upload}, codec), " ")
+		joined := logger.JoinStringsSep(slices.Concat(init, []string{upload}, codec), " ")
 
-		for _, w := range want {
+		for wantIndex := range want {
+			w := want[wantIndex]
 			if !strings.Contains(joined, w) {
 				t.Errorf("%s lacks %q: %s", hw, w, joined)
 			}
@@ -89,7 +91,9 @@ func TestPlayerStreamGPUEncoders(t *testing.T) {
 
 	tested := 0
 
-	for _, hw := range hwEncoders {
+	hws := hwEncoders
+	for hwIndex := range hws {
+		hw := hws[hwIndex]
 		if err := testHWEncoder(t.Context(), hw); err != nil {
 			t.Logf("%s not here: %v", hw, err)
 			continue

@@ -127,7 +127,8 @@ func TestErrorDocuments(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			p := newTestProvider(
 				t,
@@ -221,7 +222,8 @@ func TestCapsURLUsesCustomSettings(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			var gotPath, gotQuery string
 
@@ -269,7 +271,8 @@ func TestCustomEndpoint(t *testing.T) {
 		{"/api", "", "a&b", "/api?apikey=a%26b"},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := CustomEndpoint(tt.customURL, tt.customAPI, tt.apiKey); got != tt.want {
 			t.Errorf("CustomEndpoint(%q, %q, %q) = %q, want %q",
 				tt.customURL, tt.customAPI, tt.apiKey, got, tt.want)
@@ -319,5 +322,26 @@ func TestScanOf(t *testing.T) {
 
 	if s := scanOf(&camel); s.APIMax != 500 || s.GrabMax != 10 {
 		t.Errorf("camel-case apilimits: %+v", s)
+	}
+}
+
+// TestUnsupportedQueryError: Jackett's "does not support the requested
+// query" (201) is ErrUnsupportedQuery and blocks nothing; a bad key isn't.
+func TestUnsupportedQueryError(t *testing.T) {
+	body := `<error code="201" description="limetorrents does not support the requested query."/>`
+	p := newTestProvider(t, ProviderConfig{}, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(body))
+	})
+
+	_, err := p.ExecuteRequest(context.Background(), p.baseURL+"/api?t=movie&imdbid=1", "", nil, nil)
+	if !errors.Is(err, ErrUnsupportedQuery) || !errors.Is(err, ErrIndexerAPI) {
+		t.Fatalf("err = %v, want ErrUnsupportedQuery", err)
+	}
+
+	body = `<error code="100" description="Incorrect user credentials"/>`
+
+	_, err = p.ExecuteRequest(context.Background(), p.baseURL+"/api?t=search", "", nil, nil)
+	if errors.Is(err, ErrUnsupportedQuery) {
+		t.Errorf("bad key counted as unsupported query: %v", err)
 	}
 }

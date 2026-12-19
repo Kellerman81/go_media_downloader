@@ -171,7 +171,8 @@ func TestActiveVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if v := EJSActiveVersion(); v != "4.3.0" || ejsDir() != filepath.Join(root, "emulatorjs", "4.3.0") {
+	if v := EJSActiveVersion(); v != "4.3.0" ||
+		ejsDir() != filepath.Join(root, "emulatorjs", "4.3.0") {
 		t.Fatalf("after an update: %q %s", v, ejsDir())
 	}
 
@@ -189,7 +190,11 @@ func TestActiveVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := os.WriteFile(filepath.Join(playerDir("boxedwine"), "source"), []byte("26R2.0 "+zip+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(
+		filepath.Join(playerDir("boxedwine"), "source"),
+		[]byte("26R2.0 "+zip+"\n"),
+		0o644,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -201,7 +206,9 @@ func TestActiveVersion(t *testing.T) {
 		t.Errorf("built-in release: %s", got)
 	}
 
-	for _, bad := range []string{"../x", "", "a b", "26R2/../.."} {
+	bads := []string{"../x", "", "a b", "26R2/../.."}
+	for badIndex := range bads {
+		bad := bads[badIndex]
 		if err := InstallEJS(context.Background(), bad); err == nil {
 			t.Errorf("version %q accepted", bad)
 		}

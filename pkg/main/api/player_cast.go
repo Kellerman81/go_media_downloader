@@ -14,6 +14,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -53,13 +54,13 @@ func newCastToken(user, kind, id string, expires time.Time) string {
 	u := base64.RawURLEncoding.EncodeToString([]byte(user))
 	exp := strconv.FormatInt(expires.Unix(), 10)
 
-	return u + "." + exp + "." + hex.EncodeToString(rememberMAC(key, "cast", u, kind, id, exp))
+	return logger.JoinStrings(u, ".", exp, ".", hex.EncodeToString(rememberMAC(key, "cast", u, kind, id, exp)))
 }
 
 // castTokenAccess is the account of a token valid for the file kind/id at
 // now; nil otherwise.
 func castTokenAccess(token, kind, id string, now time.Time) *userAccess {
-	cacheKey := token + "|" + kind + "|" + id
+	cacheKey := logger.JoinStrings(token, "|", kind, "|", id)
 	if v, ok := castTokens.Load(cacheKey); ok {
 		if e, ok := v.(castChecked); ok && now.Before(e.until) {
 			return e.acc
@@ -225,7 +226,8 @@ func webVTT(cues []playCue, shift float64) string {
 
 	b.WriteString("WEBVTT\n\n")
 
-	for _, cue := range cues {
+	for cueIndex := range cues {
+		cue := cues[cueIndex]
 		start, end := cue.Start-shift, cue.End-shift
 		if end <= 0 {
 			continue
@@ -259,13 +261,13 @@ func vttTime(t float64) string {
 	pad := func(n int64, w int) string {
 		v := strconv.FormatInt(n, 10)
 		for len(v) < w {
-			v = "0" + v
+			v = logger.JoinStrings("0", v)
 		}
 
 		return v
 	}
 
-	return pad(h, 2) + ":" + pad(m, 2) + ":" + pad(s, 2) + "." + pad(ms, 3)
+	return logger.JoinStrings(pad(h, 2), ":", pad(m, 2), ":", pad(s, 2), ".", pad(ms, 3))
 }
 
 // castVideoCodecs and castAudioCodecs are what every Chromecast decodes
@@ -323,7 +325,9 @@ func castQuality(p playProbe, quality string, video bool) string {
 
 	best, bestHeight := quality, 0
 
-	for _, vp := range videoProfiles() {
+	vps := videoProfiles()
+	for vpIndex := range vps {
+		vp := vps[vpIndex]
 		if vp.Height <= 1080 && vp.Height > bestHeight {
 			best, bestHeight = vp.Name, vp.Height
 		}
@@ -400,14 +404,14 @@ func HandlePlayerCast(c *gin.Context) {
 		return
 	}
 
-	base := "/cast/" + token + "/" + kind + "/" + id
+	base := logger.JoinStrings("/cast/", token, "/", kind, "/", id)
 	quality := c.DefaultQuery("q", "original")
 	start, _ := strconv.ParseFloat(c.Query("start"), 64)
 	video := !pk.Audio && p.VCodec != ""
 
 	out := gin.H{
 		"base":  strings.TrimRight(config.GetSettingsGeneral().CastURL, "/"),
-		"cover": "/castcover/" + token + "/" + kind + "/" + id + "/",
+		"cover": logger.JoinStrings("/castcover/", token, "/", kind, "/", id, "/"),
 	}
 
 	airplay := c.Query("target") == "airplay"
@@ -420,7 +424,7 @@ func HandlePlayerCast(c *gin.Context) {
 
 	switch {
 	case quality == "original" && sel.isDefault() && (airplay && airplayDirect(path, pk, p) || !airplay && castDirect(path, pk, p)):
-		out["url"], out["type"], out["start"], out["direct"] = base+"/stream?q=original", castContentType(
+		out["url"], out["type"], out["start"], out["direct"] = logger.JoinStrings(base, "/stream?q=original"), castContentType(
 			path,
 			video,
 		), 0.0, true
@@ -447,7 +451,7 @@ func HandlePlayerCast(c *gin.Context) {
 			return
 		}
 
-		out["url"], out["type"], out["start"], out["session"] = base+"/hls/"+sid+"/index.m3u8", "application/x-mpegURL", shown, sid
+		out["url"], out["type"], out["start"], out["session"] = logger.JoinStrings(base, "/hls/", sid, "/index.m3u8"), "application/x-mpegURL", shown, sid
 
 	default:
 		// The converted stream starts at the keyframe before start; the
@@ -462,7 +466,9 @@ func HandlePlayerCast(c *gin.Context) {
 			"pid":     {c.Query("pid")},
 			"convert": {"1"},
 		}
-		for _, k := range []string{"a", "burn", "burnsub", "karaoke"} {
+		items := []string{"a", "burn", "burnsub", "karaoke"}
+		for itemIndex := range items {
+			k := items[itemIndex]
 			if v := c.Query(k); v != "" {
 				q.Set(k, v)
 			}
@@ -486,23 +492,23 @@ func HandlePlayerCast(c *gin.Context) {
 			loadKaraokeLyrics(
 				c.Request.Context(),
 				path,
-				playMetaOf(kind, id, path, requestLanguage(c), p),
+				playMetaOf(kind, &id, path, requestLanguage(c), p),
 				p.Duration,
 			)
 		}
 
-		out["url"], out["type"], out["start"] = base+"/stream?"+q.Encode(), typ, shown
+		out["url"], out["type"], out["start"] = logger.JoinStrings(base, "/stream?", q.Encode()), typ, shown
 	}
 
 	if sub := c.Query("sub"); sub != "" && video {
-		out["sub"] = base + "/sub/" + url.PathEscape(
+		out["sub"] = logger.JoinStrings(base, "/sub/", url.PathEscape(
 			sub,
-		) + "?shift=" + strconv.FormatFloat(
+		), "?shift=", strconv.FormatFloat(
 			out["start"].(float64),
 			'f',
 			3,
 			64,
-		)
+		))
 	}
 
 	c.JSON(http.StatusOK, out)

@@ -13,7 +13,9 @@ func TestHelpCredits(t *testing.T) {
 	s := helpCredits()
 
 	byName := map[string]helpItem{}
-	for _, it := range s.items {
+	its := s.items
+	for itIndex := range its {
+		it := its[itIndex]
 		if (it.link == "" && len(it.links) == 0) || it.text == "" {
 			t.Errorf("%s: no link or text", it.title)
 		}
@@ -40,16 +42,21 @@ func TestHelpCredits(t *testing.T) {
 	// Every source and link has an icon; the image ones are shipped.
 	var files []string
 
-	for _, it := range s.items {
+	values := s.items
+	for valueIndex := range values {
+		it := values[valueIndex]
 		icons := []string{it.icon}
 		if len(it.links) > 0 {
 			icons = icons[:0]
-			for _, l := range it.links {
+			for lIndex := range it.links {
+				l := &it.links[lIndex]
+
 				icons = append(icons, l[2])
 			}
 		}
 
-		for _, ic := range icons {
+		for iconIndex := range icons {
+			ic := icons[iconIndex]
 			switch {
 			case ic == "":
 				t.Errorf("%s: an entry without an icon", it.title)
@@ -59,9 +66,14 @@ func TestHelpCredits(t *testing.T) {
 		}
 	}
 
-	for _, root := range []string{"../static", "../../../static"} {
-		for _, f := range files {
-			if _, err := os.Stat(filepath.Join(root, strings.TrimPrefix(f, "/static/"))); err != nil {
+	roots := []string{"../static", "../../../static"}
+	for rootIndex := range roots {
+		root := roots[rootIndex]
+		for fileIndex := range files {
+			f := files[fileIndex]
+			if _, err := os.Stat(
+				filepath.Join(root, strings.TrimPrefix(f, "/static/")),
+			); err != nil {
 				t.Errorf("icon: %v", err)
 			}
 		}

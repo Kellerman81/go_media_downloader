@@ -18,24 +18,26 @@ func TestAgeLimit(t *testing.T) {
 	t.Cleanup(clearAgeCache)
 
 	// Toy Story 0, Shrek 6, Alien 16, Up not known, Cars 0.
-	for _, q := range []string{
+	items := []string{
 		"update dbmovies set age_min = 0, certification = 'DE 0' where id in (1, 5)",
 		"update dbmovies set age_min = 6, certification = 'DE 6' where id = 2",
 		"update dbmovies set age_min = 16, certification = 'DE 16' where id = 3",
 		"insert into users (username, password_hash, role, media_groups) values ('kid', 'x', 'user', 'movie_EN')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	database.SetUserMaxAge("kid", 12)
+	database.SetUserMaxAge(new("kid"), new(12))
 
-	if got := database.UserMaxAge("kid"); got != 12 {
+	if got := database.UserMaxAge(new("kid")); got != 12 {
 		t.Fatalf("stored limit %d", got)
 	}
 
-	kid := shareAccess(t, "kid", []string{"movie_EN"})
+	kid := shareAccess(t, new("kid"), []string{"movie_EN"})
 	kid.setAgeLimit()
 
 	if got := visibleMovies(kid); !slices.Equal(got, []int{1, 2, 5}) {
@@ -83,10 +85,10 @@ func TestAgeLimit(t *testing.T) {
 	}
 
 	// Without a limit nothing changes.
-	database.SetUserMaxAge("kid", -1)
+	database.SetUserMaxAge(new("kid"), new(-1))
 	clearAgeCache()
 
-	free := shareAccess(t, "kid", []string{"movie_EN"})
+	free := shareAccess(t, new("kid"), []string{"movie_EN"})
 	free.setAgeLimit()
 
 	if got := visibleMovies(free); len(got) != 5 || !free.wholeGroup("movie_EN") {

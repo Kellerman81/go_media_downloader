@@ -50,19 +50,19 @@ func CacheDir() string {
 func ThumbPath(p *database.Picture, size string) string {
 	suffix := ".webp"
 	if revision := PreviewRevision(p.Location); revision != "" {
-		suffix = "-" + revision + suffix
+		suffix = logger.JoinStrings("-", revision, suffix)
 	}
 
 	return filepath.Join(
 		CacheDir(),
 		fmt.Sprintf("%02x", p.ID%256),
-		strconv.FormatUint(
+		logger.JoinStrings(strconv.FormatUint(
 			uint64(p.ID),
 			10,
-		)+"-"+size+"-"+strconv.FormatInt(
+		), "-", size, "-", strconv.FormatInt(
 			p.FileMtime,
 			36,
-		)+suffix,
+		), suffix),
 	)
 }
 
@@ -148,7 +148,7 @@ func Thumb(ctx context.Context, p *database.Picture, size string) (string, error
 		return "", err
 	}
 
-	tmp := out + ".part.webp"
+	tmp := logger.JoinStrings(out, ".part.webp")
 
 	if _, err := renderImage(
 		ctx,
@@ -206,6 +206,7 @@ func renderImage(
 		defer cleanup()
 
 		var out []byte
+
 		out, heifErr = runImageFFmpeg(ctx, ffmpeg, png, 0, chain, output)
 		if heifErr == nil {
 			return out, nil
@@ -215,7 +216,10 @@ func renderImage(
 	// FFmpeg may succeed by selecting the HDR gain map when it cannot read
 	// the tone-mapped primary image. Never serve that layer as the picture.
 	if heifHasToneMap(p.Location) {
-		return nil, fmt.Errorf("HEIF tone-mapped primary image requires a working libheif decoder: %w", heifErr)
+		return nil, fmt.Errorf(
+			"HEIF tone-mapped primary image requires a working libheif decoder: %w",
+			heifErr,
+		)
 	}
 
 	out, err := runImageFFmpeg(ctx, ffmpeg, p.Location, p.Orientation, chain, output)
@@ -282,19 +286,24 @@ func heifHasToneMap(path string) bool {
 	defer f.Close()
 
 	var header [8]byte
+
 	if _, err := io.ReadFull(f, header[:]); err != nil || string(header[4:]) != "ftyp" {
 		return false
 	}
 
 	size := uint64(binary.BigEndian.Uint32(header[:4]))
 	headerSize := uint64(len(header))
+
 	if size == 1 {
 		if _, err := io.ReadFull(f, header[:]); err != nil {
 			return false
 		}
+
 		size = binary.BigEndian.Uint64(header[:])
+
 		headerSize += uint64(len(header))
 	}
+
 	if size < headerSize+8 || size > 64<<10 {
 		return false
 	}
@@ -305,8 +314,9 @@ func heifHasToneMap(path string) bool {
 	if _, err := io.ReadFull(f, brands); err != nil {
 		return false
 	}
-	for i := 0; i+4 <= len(brands); i += 4 {
-		if i != 4 && string(brands[i:i+4]) == "tmap" {
+
+	for iteration := 0; iteration+4 <= len(brands); iteration += 4 {
+		if iteration != 4 && string(brands[iteration:iteration+4]) == "tmap" {
 			return true
 		}
 	}
@@ -326,13 +336,14 @@ func runImageFFmpeg(
 	inputOptions ...string,
 ) ([]byte, error) {
 	args := []string{"-hide_banner", "-loglevel", "error", "-y"}
+
 	args = append(args, inputOptions...)
 	// Videos play turned by their rotation, so their frame is too.
 	if !isHEIFExt(input) && !IsVideo(input) {
 		args = append(args, "-noautorotate")
 
 		if f := orientFilter[orientation]; f != "" {
-			chain = f + "," + chain
+			chain = logger.JoinStrings(f, ",", chain)
 		}
 	}
 
@@ -360,7 +371,9 @@ func runImageFFmpeg(
 func heifDecode(ctx context.Context, path string) (string, func(), error) {
 	var bin string
 
-	for _, name := range []string{"heif-dec", "heif-convert"} {
+	names := []string{"heif-dec", "heif-convert"}
+	for nameIndex := range names {
+		name := names[nameIndex]
 		if b, err := exec.LookPath(name); err == nil {
 			bin = b
 			break
@@ -430,26 +443,26 @@ func MakeThumbs(ctx context.Context) {
 
 	made, failed := 0, 0
 
-	for i := range all {
+	for allIndex := range all {
 		if ctx.Err() != nil {
 			return
 		}
 
-		if _, err := os.Stat(ThumbPath(&all[i], SizeGrid)); err == nil {
+		if _, err := os.Stat(ThumbPath(&all[allIndex], SizeGrid)); err == nil {
 			continue
 		}
 
-		if _, err := Thumb(ctx, &all[i], SizeGrid); err != nil {
+		if _, err := Thumb(ctx, &all[allIndex], SizeGrid); err != nil {
 			failed++
 
 			if failed <= 5 && !errors.Is(err, ErrThumbFailedBefore) {
 				logger.Logtype("warn", 0).
 					Err(err).
-					Str("file", all[i].Location).
+					Str("file", all[allIndex].Location).
 					Msg("Photos: thumbnail failed")
 				logger.Media(logger.MediaPhotos).
 					Err(err).
-					Str("file", all[i].Location).
+					Str("file", all[allIndex].Location).
 					Msg("thumbnail failed")
 			}
 
@@ -469,9 +482,9 @@ func MakeThumbs(ctx context.Context) {
 // removeStaleThumbs deletes made pictures of files that changed or are gone.
 func removeStaleThumbs(all []database.Picture) {
 	want := make(map[string]bool, len(all)*2)
-	for i := range all {
-		want[filepath.Base(ThumbPath(&all[i], SizeGrid))] = true
-		want[filepath.Base(ThumbPath(&all[i], SizeView))] = true
+	for allIndex := range all {
+		want[filepath.Base(ThumbPath(&all[allIndex], SizeGrid))] = true
+		want[filepath.Base(ThumbPath(&all[allIndex], SizeView))] = true
 	}
 
 	_ = filepath.WalkDir(CacheDir(), func(path string, d os.DirEntry, err error) error {

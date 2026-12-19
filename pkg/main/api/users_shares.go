@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -77,13 +78,17 @@ func shareGroupKinds(group string) []string {
 func shareGroups() []string {
 	var out []string
 
-	for _, g := range libraryGroups() {
+	items := libraryGroups()
+	for itemIndex := range items {
+		g := items[itemIndex]
 		out = append(out, g.Name)
 	}
 
-	for _, g := range config.GetSettingsPictureAll() {
+	values := config.GetSettingsPictureAll()
+	for valueIndex := range values {
+		g := values[valueIndex]
 		if g.Name != "" {
-			out = append(out, config.PicturePrefix+g.Name)
+			out = append(out, logger.JoinStrings(config.PicturePrefix, g.Name))
 		}
 	}
 
@@ -99,14 +104,14 @@ func pictureRoots(group string) []string {
 
 	var out []string
 
-	for i := range g.Data {
-		if p := g.Data[i].CfgPath; p != nil && p.Path != "" {
+	for dataIndex := range g.Data {
+		if p := g.Data[dataIndex].CfgPath; p != nil && p.Path != "" {
 			out = append(out, path.Clean(p.Path))
 		}
 	}
 
-	for i := range g.DataImport {
-		if p := g.DataImport[i].CfgPath; p != nil && p.Path != "" {
+	for dataImportIndex := range g.DataImport {
+		if p := g.DataImport[dataImportIndex].CfgPath; p != nil && p.Path != "" {
 			out = append(out, path.Clean(p.Path))
 		}
 	}
@@ -119,29 +124,52 @@ func pictureRoots(group string) []string {
 // kind doesn't fit the group.
 func shareItemQuery(g *libGroup, kind string) string {
 	k := g.Kind
-	lists := "e.listname COLLATE NOCASE IN (?" + strings.Repeat(", ?", len(g.Lists)-1) + ")"
+	lists := logger.JoinStrings("e.listname COLLATE NOCASE IN (?", strings.Repeat(", ?", len(g.Lists)-1), ")")
 
 	switch {
 	case kind == "title":
-		return "SELECT db_id AS id, title || CASE WHEN year > 0 THEN ' (' || year || ')' ELSE '' END || " +
-			"CASE WHEN sub <> '' THEN ' - ' || sub ELSE '' END AS label FROM (SELECT " + k.Select + " FROM " + k.From +
-			" WHERE " + lists + ") WHERE label LIKE ? GROUP BY db_id ORDER BY label COLLATE NOCASE"
+		return logger.JoinStrings(
+			"SELECT db_id AS id, title || CASE WHEN year > 0 THEN ' (' || year || ')' ELSE '' END || ",
+			"CASE WHEN sub <> '' THEN ' - ' || sub ELSE '' END AS label FROM (SELECT ",
+			k.Select,
+			" FROM ",
+			k.From,
+			" WHERE ",
+			lists,
+			") GROUP BY db_id HAVING label LIKE ? ORDER BY label COLLATE NOCASE",
+		)
 
 	case kind == "collection" && k.Type == "movie":
-		return "SELECT d.collection_id AS id, d.collection_name AS label FROM movies e INNER JOIN dbmovies d ON d.id = e.dbmovie_id " +
-			"WHERE " + lists + " AND d.collection_id > 0 AND d.collection_name LIKE ? GROUP BY d.collection_id ORDER BY label COLLATE NOCASE"
+		return logger.JoinStrings(
+			"SELECT d.collection_id AS id, d.collection_name AS label FROM movies e INNER JOIN dbmovies d ON d.id = e.dbmovie_id ",
+			"WHERE ",
+			lists,
+			" AND d.collection_id > 0 AND d.collection_name LIKE ? GROUP BY d.collection_id ORDER BY label COLLATE NOCASE",
+		)
 
 	case kind == "artist" && k.Type == "album":
-		return "SELECT ar.id, ar.name AS label FROM albums e INNER JOIN dbalbum_artists daa ON daa.dbalbum_id = e.dbalbum_id " +
-			"INNER JOIN dbartists ar ON ar.id = daa.dbartist_id WHERE " + lists + " AND ar.name LIKE ? GROUP BY ar.id ORDER BY label COLLATE NOCASE"
+		return logger.JoinStrings(
+			"SELECT ar.id, ar.name AS label FROM albums e INNER JOIN dbalbum_artists daa ON daa.dbalbum_id = e.dbalbum_id ",
+			"INNER JOIN dbartists ar ON ar.id = daa.dbartist_id WHERE ",
+			lists,
+			" AND ar.name LIKE ? GROUP BY ar.id ORDER BY label COLLATE NOCASE",
+		)
 
 	case kind == "author" && k.Type == "audiobook":
-		return "SELECT au.id, au.name AS label FROM audiobooks e INNER JOIN dbaudiobook_authors daa ON daa.dbaudiobook_id = e.dbaudiobook_id " +
-			"INNER JOIN dbauthors au ON au.id = daa.dbauthor_id WHERE " + lists + " AND au.name LIKE ? GROUP BY au.id ORDER BY label COLLATE NOCASE"
+		return logger.JoinStrings(
+			"SELECT au.id, au.name AS label FROM audiobooks e INNER JOIN dbaudiobook_authors daa ON daa.dbaudiobook_id = e.dbaudiobook_id ",
+			"INNER JOIN dbauthors au ON au.id = daa.dbauthor_id WHERE ",
+			lists,
+			" AND au.name LIKE ? GROUP BY au.id ORDER BY label COLLATE NOCASE",
+		)
 
 	case kind == "author" && k.Type == "book":
-		return "SELECT au.id, au.name AS label FROM books e INNER JOIN dbbooks d ON d.id = e.dbbook_id " +
-			"INNER JOIN dbauthors au ON au.id = d.dbauthor_id WHERE " + lists + " AND au.name LIKE ? GROUP BY au.id ORDER BY label COLLATE NOCASE"
+		return logger.JoinStrings(
+			"SELECT au.id, au.name AS label FROM books e INNER JOIN dbbooks d ON d.id = e.dbbook_id ",
+			"INNER JOIN dbauthors au ON au.id = d.dbauthor_id WHERE ",
+			lists,
+			" AND au.name LIKE ? GROUP BY au.id ORDER BY label COLLATE NOCASE",
+		)
 	}
 
 	return ""
@@ -167,19 +195,21 @@ func shareItems(group, kind, search string, id uint, limit int) []shareItem {
 	}
 
 	args := make([]any, 0, len(g.Lists)+2)
-	for _, l := range g.Lists {
+	items := g.Lists
+	for itemIndex := range items {
+		l := items[itemIndex]
 		args = append(args, l)
 	}
 
-	args = append(args, "%"+likeEscape(search)+"%")
+	args = append(args, logger.JoinStrings("%", likeEscape(search), "%"))
 	query = strings.Replace(query, " LIKE ?", " LIKE ? ESCAPE '\\'", 1)
 
 	if id > 0 {
-		query = "SELECT id, label FROM (" + query + ") WHERE id = ?"
+		query = logger.JoinStrings("SELECT id, label FROM (", query, ") WHERE id = ?")
 
 		args = append(args, id)
 	} else if limit > 0 {
-		query += " LIMIT " + strconv.Itoa(limit)
+		query = logger.JoinStrings(query, " LIMIT ", strconv.Itoa(limit))
 	}
 
 	return database.StructscanT[shareItem](false, 16, query, args...)
@@ -187,7 +217,7 @@ func shareItems(group, kind, search string, id uint, limit int) []shareItem {
 
 // shareItemValue is "Title (2001) #123" as a suggestion shows it.
 func shareItemValue(it *shareItem) string {
-	return it.Label + " #" + strconv.FormatUint(uint64(it.ID), 10)
+	return logger.JoinStrings(it.Label, " #", strconv.FormatUint(uint64(it.ID), 10))
 }
 
 // shareItemID reads the id of a single-title value: "… #123" or "123".
@@ -214,7 +244,7 @@ func shareValueLabel(s *database.AccountShare) string {
 		return shareItemValue(&items[0])
 	}
 
-	return "#" + s.Value + " (not in the group any more)"
+	return logger.JoinStrings("#", s.Value, " (not in the group any more)")
 }
 
 // shareValueOptions are suggestions for a share's value (search: what was
@@ -224,14 +254,14 @@ func shareValueOptions(group, kind, search string) []string {
 		items := shareItems(
 			group,
 			kind,
-			strings.TrimSpace(search[:strings.LastIndex(search+"#", "#")]),
+			strings.TrimSpace(search[:strings.LastIndex(logger.JoinStrings(search, "#"), "#")]),
 			0,
 			50,
 		)
 
 		out := make([]string, 0, len(items))
-		for i := range items {
-			out = append(out, shareItemValue(&items[i]))
+		for itemIndex := range items {
+			out = append(out, shareItemValue(&items[itemIndex]))
 		}
 
 		return out
@@ -251,16 +281,20 @@ func shareValueOptions(group, kind, search string) []string {
 			}
 		}
 
-		for _, r := range roots {
+		for rootIndex := range roots {
+			r := roots[rootIndex]
 			add(r)
 		}
 
-		for _, d := range database.PictureFolders(strings.TrimPrefix(group, config.PicturePrefix)) {
+		picturegroup := strings.TrimPrefix(group, config.PicturePrefix)
+		values := database.PictureFolders(&picturegroup)
+		for valueIndex := range values {
+			d := values[valueIndex]
 			// The folder and its parents below a root: each is an album.
 			for d = path.Clean(d); !slices.Contains(roots, d) && d != "/" && d != "."; d = path.Dir(d) {
 				if !slices.ContainsFunc(
 					roots,
-					func(r string) bool { return strings.HasPrefix(d, r+"/") },
+					func(r string) bool { return strings.HasPrefix(d, logger.JoinStrings(r, "/")) },
 				) {
 					break
 				}
@@ -305,7 +339,7 @@ func validShare(group, kind, value string) (string, string) {
 		value = path.Clean(value)
 		if !slices.ContainsFunc(
 			pictureRoots(group),
-			func(r string) bool { return value == r || strings.HasPrefix(value, r+"/") },
+			func(r string) bool { return value == r || strings.HasPrefix(value, logger.JoinStrings(r, "/")) },
 		) {
 			return "", "The folder must be one of the group's folders or below one."
 		}
@@ -339,10 +373,11 @@ func validShare(group, kind, value string) (string, string) {
 
 // renderUserShares is the card of an account's shares.
 func renderUserShares(csrf string, u *database.User, alert string) gomponents.Node {
-	shares := database.AccountSharesOf(u.Username)
+	shares := database.AccountSharesOf(&u.Username)
 
 	rows := make([]gomponents.Node, 0, len(shares))
-	for _, s := range shares {
+	for shareIndex := range shares {
+		s := shares[shareIndex]
 		whole := slices.ContainsFunc(
 			u.Groups(),
 			func(g string) bool { return strings.EqualFold(g, s.MediaGroup) },
@@ -373,12 +408,12 @@ func renderUserShares(csrf string, u *database.User, alert string) gomponents.No
 						"/admin/users/shares/delete",
 					),
 					hx.Vals(
-						`{"user": `+jsString(
+						logger.JoinStrings(`{"user": `, jsString(
 							u.Username,
-						)+`, "id": "`+strconv.FormatUint(
+						), `, "id": "`, strconv.FormatUint(
 							uint64(s.ID),
 							10,
-						)+`"}`,
+						), `"}`),
 					),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#userShares"),
@@ -392,19 +427,22 @@ func renderUserShares(csrf string, u *database.User, alert string) gomponents.No
 	shareable := shareGroups()
 	groups := make([]gomponents.Node, 0, len(shareable))
 
-	for _, g := range shareable {
+	for shareableIndex := range shareable {
+		g := shareable[shareableIndex]
 		groups = append(
 			groups,
 			html.Option(
 				html.Value(g),
-				html.Data("kinds", strings.Join(shareGroupKinds(g), " ")),
+				html.Data("kinds", logger.JoinStringsSep(shareGroupKinds(g), " ")),
 				gomponents.Text(g),
 			),
 		)
 	}
 
 	kinds := make([]gomponents.Node, 0, len(database.AccountShareKinds))
-	for _, k := range database.AccountShareKinds {
+	items := database.AccountShareKinds
+	for itemIndex := range items {
+		k := items[itemIndex]
 		kinds = append(kinds, html.Option(html.Value(k), gomponents.Text(shareKindLabels[k])))
 	}
 
@@ -540,7 +578,9 @@ func HandleUserShareValues(c *gin.Context) {
 
 	opts := make([]gomponents.Node, 0)
 	if slices.Contains(shareGroupKinds(group), kind) {
-		for _, v := range shareValueOptions(group, kind, c.Query("value")) {
+		items := shareValueOptions(group, kind, c.Query("value"))
+		for itemIndex := range items {
+			v := items[itemIndex]
 			opts = append(opts, html.Option(html.Value(v)))
 		}
 	}
@@ -578,13 +618,15 @@ func HandleUserShareAdd(c *gin.Context) {
 	case problem != "":
 		alert = renderAlert(problem, "warning")
 	default:
+		postgroup := c.PostForm("group")
+		postkind := c.PostForm("kind")
 		if err := database.AddAccountShare(
-			u.Username,
-			c.PostForm("group"),
-			c.PostForm("kind"),
-			value,
+			&u.Username,
+			&postgroup,
+			&postkind,
+			&value,
 		); err != nil {
-			alert = renderAlert("Not added: "+err.Error(), "danger")
+			alert = renderAlert(logger.JoinStrings("Not added: ", err.Error()), "danger")
 		}
 
 		clearShareCache()
@@ -605,7 +647,8 @@ func HandleUserShareDelete(c *gin.Context) {
 	}
 
 	if id, err := strconv.ParseUint(c.PostForm("id"), 10, 64); err == nil {
-		database.DeleteAccountShare(u.Username, uint(id))
+		uid := uint(id)
+		database.DeleteAccountShare(&u.Username, &uid)
 		clearShareCache()
 	}
 
@@ -616,9 +659,10 @@ func HandleUserShareDelete(c *gin.Context) {
 // shareSummary lists an account's shares for the Users table.
 func shareSummary(shares []database.AccountShare) string {
 	parts := make([]string, 0, len(shares))
-	for _, s := range shares {
-		parts = append(parts, s.MediaGroup+" ("+s.Kind+": "+shareValueLabel(&s)+")")
+	for shareIndex := range shares {
+		s := shares[shareIndex]
+		parts = append(parts, logger.JoinStrings(s.MediaGroup, " (", s.Kind, ": ", shareValueLabel(&s), ")"))
 	}
 
-	return strings.Join(parts, ", ")
+	return logger.JoinStringsSep(parts, ", ")
 }

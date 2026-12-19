@@ -21,10 +21,12 @@ func TestDirectPlayable(t *testing.T) {
 		Type       string `json:"Type"`
 	}{Container: "mp4,mkv", VideoCodec: "h264,hevc", AudioCodec: "aac,ac3", Type: "Video"})
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		container, v, a string
 		want            bool
-	}{{"mkv", "hevc", "ac3", true}, {"mp4", "h264", "aac", true}, {"avi", "h264", "aac", false}, {"mkv", "mpeg4", "aac", false}, {"mkv", "h264", "dts", false}} {
+	}{{"mkv", "hevc", "ac3", true}, {"mp4", "h264", "aac", true}, {"avi", "h264", "aac", false}, {"mkv", "mpeg4", "aac", false}, {"mkv", "h264", "dts", false}}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := directPlayable(
 			dp,
 			tc.container,
@@ -42,7 +44,9 @@ func TestDirectPlayable(t *testing.T) {
 // TestJellyfinTranscode: a file the app can't play gets a transcoding URL
 // that converts it to HLS.
 func TestJellyfinTranscode(t *testing.T) {
-	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+	tools := []string{"ffmpeg", "ffprobe"}
+	for toolIndex := range tools {
+		tool := tools[toolIndex]
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip(tool + " not installed")
 		}

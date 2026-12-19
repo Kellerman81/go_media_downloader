@@ -28,7 +28,7 @@ func handleConfigUpdate[T any](
 	saveFunc func([]T) error,
 ) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data ", err.Error()), "danger"))
 
 		return
 	}
@@ -37,7 +37,7 @@ func handleConfigUpdate[T any](
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Configuration validation failed: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Configuration validation failed: ", err.Error()), "danger"),
 		)
 
 		return
@@ -46,7 +46,7 @@ func handleConfigUpdate[T any](
 	if err := saveFunc(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to save "+configType+" configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to save ", configType, " configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -54,7 +54,7 @@ func handleConfigUpdate[T any](
 
 	c.String(
 		http.StatusOK,
-		renderAlert(strings.ToTitle(configType)+" configuration updated successfully!", "success"),
+		renderAlert(logger.JoinStrings(strings.ToTitle(configType), " configuration updated successfully!"), "success"),
 	)
 }
 
@@ -110,6 +110,7 @@ func HandleGeneralConfigUpdate(c *gin.Context) {
 
 	// Notification providers carry the general user agent.
 	providers.RegisterNotificationProviders()
+	providers.ReloadGeneralProviders()
 
 	c.String(http.StatusOK, renderAlert("Update successful", "success"))
 }
@@ -166,7 +167,7 @@ func HandleImdbConfigUpdate(c *gin.Context) {
 // HandleMediaConfigUpdate handles media configuration updates.
 func HandleMediaConfigUpdate(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data ", err.Error()), "danger"))
 
 		return
 	}
@@ -191,7 +192,7 @@ func HandleMediaConfigUpdate(c *gin.Context) {
 	if err := errors.Join(errs[:]...); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Configuration validation failed: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Configuration validation failed: ", err.Error()), "danger"),
 		)
 
 		return
@@ -218,7 +219,7 @@ func HandleDownloaderConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to parse downloader configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to parse downloader configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -228,7 +229,7 @@ func HandleDownloaderConfigUpdate(c *gin.Context) {
 	if err := saveDownloaderConfigs(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to save downloader configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to save downloader configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -247,7 +248,7 @@ func HandleListsConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to parse lists configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to parse lists configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -257,7 +258,7 @@ func HandleListsConfigUpdate(c *gin.Context) {
 	if err := saveListsConfigs(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to save lists configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to save lists configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -273,7 +274,7 @@ func HandleIndexersConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to parse indexer configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to parse indexer configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -283,7 +284,7 @@ func HandleIndexersConfigUpdate(c *gin.Context) {
 	if err := saveIndexersConfigs(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to save indexer configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to save indexer configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -299,7 +300,7 @@ func HandlePathsConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to parse paths configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to parse paths configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -309,7 +310,7 @@ func HandlePathsConfigUpdate(c *gin.Context) {
 	if err := savePathsConfigs(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to save paths configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to save paths configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -325,7 +326,7 @@ func HandleNotificationConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to parse notification configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to parse notification configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -335,7 +336,7 @@ func HandleNotificationConfigUpdate(c *gin.Context) {
 	if err := saveNotificationConfigs(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to save notification configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to save notification configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -354,7 +355,7 @@ func HandleRegexConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to parse regex configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to parse regex configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -364,7 +365,7 @@ func HandleRegexConfigUpdate(c *gin.Context) {
 	if err := saveRegexConfigs(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Failed to save regex configuration: "+err.Error(), "danger"),
+			renderAlert(logger.JoinStrings("Failed to save regex configuration: ", err.Error()), "danger"),
 		)
 
 		return
@@ -396,7 +397,7 @@ func HandleConfigUpdate(c *gin.Context) {
 		if _, err := config.BackupConfig(); err != nil {
 			c.String(
 				http.StatusOK,
-				renderAlert("Backup failed, configuration NOT saved: "+err.Error(), "danger"),
+				renderAlert(logger.JoinStrings("Backup failed, configuration NOT saved: ", err.Error()), "danger"),
 			)
 
 			return
@@ -426,6 +427,8 @@ func HandleConfigUpdate(c *gin.Context) {
 		HandleRegexConfigUpdate(c)
 	case "export":
 		HandleExportConfigUpdate(c)
+	case "sites":
+		HandleSitesConfigUpdate(c)
 	case "backup":
 		HandleBackupConfigUpdate(c)
 	case "conversion":
@@ -440,7 +443,7 @@ func HandleConfigUpdate(c *gin.Context) {
 // HandleTestParse handles test parsing requests.
 func HandleTestParse(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -516,7 +519,7 @@ func HandleTestParse(c *gin.Context) {
 
 	out := renderParseResults(m, filename, configKey, qualityKey)
 	if dbidErr != nil {
-		out = renderAlert("Database ID lookup failed: "+dbidErr.Error(), "warning") + out
+		out = logger.JoinStrings(renderAlert(logger.JoinStrings("Database ID lookup failed: ", dbidErr.Error()), "warning"), out)
 	}
 
 	c.String(http.StatusOK, out)
@@ -525,7 +528,7 @@ func HandleTestParse(c *gin.Context) {
 // HandleTraktAuth handles Trakt authentication requests.
 func HandleTraktAuth(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -718,7 +721,7 @@ func handleStoreTraktToken(c *gin.Context) {
 	if tokenErr != nil || token == nil || token.AccessToken == "" {
 		msg := "Failed to exchange authorization code for token. Please check the code and try again."
 		if tokenErr != nil {
-			msg += " Error: " + tokenErr.Error()
+			msg = logger.JoinStrings(msg, " Error: ", tokenErr.Error())
 		}
 
 		c.String(http.StatusOK, renderAlert(msg, "danger"))
@@ -783,7 +786,7 @@ func handleStoreTraktToken(c *gin.Context) {
 									html.Div(
 										html.Class("small"),
 										html.Style("font-family: monospace;"),
-										gomponents.Text(token.AccessToken[:20]+"..."),
+										gomponents.Text(logger.JoinStrings(token.AccessToken[:20], "...")),
 									),
 								),
 							),
@@ -974,7 +977,7 @@ func handleTestTraktAPI(c *gin.Context) {
 	if len(movies) == 0 {
 		msg := "API test failed - no movies returned. Check your network connection and token validity."
 		if testErr != nil {
-			msg += " Error: " + testErr.Error()
+			msg = logger.JoinStrings(msg, " Error: ", testErr.Error())
 		}
 
 		c.String(http.StatusOK, renderAlert(msg, "danger"))
@@ -984,10 +987,12 @@ func handleTestTraktAPI(c *gin.Context) {
 
 	var movieRows []gomponents.Node
 
-	for i, movie := range movies {
+	for movyIndex := range movies {
+		movie := &movies[movyIndex]
+
 		movieRows = append(movieRows,
 			html.Tr(
-				html.Td(gomponents.Text(fmt.Sprintf("%d", i+1))),
+				html.Td(gomponents.Text(fmt.Sprintf("%d", movyIndex+1))),
 				html.Td(gomponents.Text(movie.Title)),
 				html.Td(gomponents.Text(fmt.Sprintf("%d", movie.Year))),
 				html.Td(gomponents.Text(movie.IMDbID)),

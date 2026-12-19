@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -115,7 +116,7 @@ func renderStorageHealthMonitorPage(csrfToken string) gomponents.Node {
 					hx.Target("#storageResults"),
 					hx.Swap("innerHTML"),
 					hx.Post("/admin/storage-health/monitor"),
-					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+					hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 					hx.Include("#storageHealthForm"),
 					hx.Trigger("every 30s"),
 				),
@@ -142,7 +143,7 @@ func renderStorageHealthMonitorPage(csrfToken string) gomponents.Node {
 // HandleStorageHealth handles storage health monitoring requests.
 func HandleStorageHealth(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -218,7 +219,9 @@ func HandleStorageHealth(c *gin.Context) {
 	}
 
 	if checkDiskSpace {
-		for _, pathInfo := range healthResults.PathsDetails {
+		pathInfos := healthResults.PathsDetails
+		for pathInfoIndex := range pathInfos {
+			pathInfo := pathInfos[pathInfoIndex]
 			status := "✓"
 			switch pathStatus := pathInfo.Status; pathStatus {
 			case "warning":
@@ -247,7 +250,7 @@ func HandleStorageHealth(c *gin.Context) {
 			results = append(
 				results,
 				html.Tr(
-					html.Td(gomponents.Text(pathInfo.Path+":")),
+					html.Td(gomponents.Text(logger.JoinStrings(pathInfo.Path, ":"))),
 					html.Td(gomponents.Text(displayText)),
 				),
 			)
@@ -256,7 +259,9 @@ func HandleStorageHealth(c *gin.Context) {
 
 	if checkPermissions {
 		permissionsFailed := 0
-		for _, pathInfo := range healthResults.PathsDetails {
+		items := healthResults.PathsDetails
+		for itemIndex := range items {
+			pathInfo := items[itemIndex]
 			if !pathInfo.Accessible || pathInfo.Status == "error" {
 				permissionsFailed++
 			}
@@ -291,7 +296,9 @@ func HandleStorageHealth(c *gin.Context) {
 
 	if checkIOHealth {
 		ioResults := make([]string, 0)
-		for _, pathInfo := range healthResults.PathsDetails {
+		values := healthResults.PathsDetails
+		for valueIndex := range values {
+			pathInfo := values[valueIndex]
 			if pathInfo.IOTest.ReadTest && pathInfo.IOTest.WriteTest {
 				// Calculate actual throughput: 1MB test file / time in seconds
 				testSizeMB := 1.0 // 1MB test file size used in storage health tests
@@ -311,7 +318,8 @@ func HandleStorageHealth(c *gin.Context) {
 		}
 
 		if len(ioResults) > 0 {
-			for _, ioResult := range ioResults {
+			for ioResultIndex := range ioResults {
+				ioResult := ioResults[ioResultIndex]
 				results = append(
 					results,
 					html.Tr(
@@ -384,7 +392,9 @@ func HandleStorageHealth(c *gin.Context) {
 		)
 
 		// Add specific alerts for each problematic path
-		for _, pathInfo := range healthResults.PathsDetails {
+		entries := healthResults.PathsDetails
+		for entryIndex := range entries {
+			pathInfo := entries[entryIndex]
 			var alertText string
 
 			switch pathInfo.Status {
@@ -452,7 +462,7 @@ func HandleStorageHealth(c *gin.Context) {
 		html.Class(alertClass),
 		html.Div(
 			html.Class("card-header border-0"),
-			html.Style("background: var(--bs-"+func() string {
+			html.Style(logger.JoinStrings("background: var(--bs-", func() string {
 				switch healthResults.OverallStatus {
 				case "critical":
 					return "danger" // Red gradient
@@ -461,10 +471,10 @@ func HandleStorageHealth(c *gin.Context) {
 				default: // "healthy"
 					return "success" // Green gradient
 				}
-			}()+"-bg-subtle);"),
+			}(), "-bg-subtle);")),
 			html.Div(
 				html.Class("d-flex align-items-center"),
-				html.Span(html.Class("badge "+func() string {
+				html.Span(html.Class(logger.JoinStrings("badge ", func() string {
 					switch healthResults.OverallStatus {
 					case "critical":
 						return "bg-danger"
@@ -473,8 +483,8 @@ func HandleStorageHealth(c *gin.Context) {
 					default: // "healthy"
 						return "bg-success"
 					}
-				}()+" me-3"), html.I(html.Class("fas fa-hdd me-1")), gomponents.Text("Storage")),
-				html.H5(html.Class("card-title mb-0 "+func() string {
+				}(), " me-3")), html.I(html.Class("fas fa-hdd me-1")), gomponents.Text("Storage")),
+				html.H5(html.Class(logger.JoinStrings("card-title mb-0 ", func() string {
 					switch healthResults.OverallStatus {
 					case "critical":
 						return "text-danger"
@@ -483,7 +493,7 @@ func HandleStorageHealth(c *gin.Context) {
 					default: // "healthy"
 						return "text-success"
 					}
-				}()+" fw-bold"), gomponents.Text(message)),
+				}(), " fw-bold")), gomponents.Text(message)),
 			),
 		),
 		html.Div(

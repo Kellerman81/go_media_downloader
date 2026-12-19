@@ -7,6 +7,7 @@ package suggest
 
 import (
 	"cmp"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maps"
 	"math"
 	"slices"
@@ -67,7 +68,9 @@ func (p *Profile) Add(f *Features, w float64) {
 
 	p.weight += math.Abs(w)
 
-	for _, g := range f.Genres {
+	items := f.Genres
+	for itemIndex := range items {
+		g := items[itemIndex]
 		p.genres[normGenre(g)] += w
 	}
 
@@ -79,14 +82,14 @@ func (p *Profile) Add(f *Features, w float64) {
 		p.languages[f.Language] += w
 	}
 
-	for _, id := range f.People {
-		p.people[id] += w
-		p.peopleN[id]++
+	for idIndex := range f.People {
+		p.people[f.People[idIndex]] += w
+		p.peopleN[f.People[idIndex]]++
 	}
 
-	for _, id := range f.Companies {
-		p.companies[id] += w
-		p.companyN[id]++
+	for idIndex2 := range f.Companies {
+		p.companies[f.Companies[idIndex2]] += w
+		p.companyN[f.Companies[idIndex2]]++
 	}
 }
 
@@ -100,7 +103,7 @@ func (p *Profile) AddPerson(id int, w float64) {
 // Name names a person ("p") or company ("c") for the reasons.
 func (p *Profile) Name(kind string, id int, name string) {
 	if name != "" {
-		p.names[kind+strconv.Itoa(id)] = name
+		p.names[logger.JoinStrings(kind, strconv.Itoa(id))] = name
 	}
 }
 
@@ -113,8 +116,10 @@ func (p *Profile) SetBase(all []Features) {
 	}
 
 	p.base = map[string]float64{}
-	for i := range all {
-		for _, g := range all[i].Genres {
+	for allIndex := range all {
+		items := all[allIndex].Genres
+		for itemIndex := range items {
+			g := items[itemIndex]
 			p.base[normGenre(g)]++
 		}
 	}
@@ -202,7 +207,9 @@ func (p *Profile) Score(f *Features) Result {
 
 		var liked []pref
 
-		for _, g := range f.Genres {
+		items := f.Genres
+		for itemIndex := range items {
+			g := items[itemIndex]
 			v := p.genrePref(normGenre(g))
 
 			sum += v
@@ -216,7 +223,9 @@ func (p *Profile) Score(f *Features) Result {
 
 		slices.SortFunc(liked, func(a, b pref) int { return cmp.Compare(b.v, a.v) })
 
-		for _, l := range liked[:min(2, len(liked))] {
+		values := liked[:min(2, len(liked))]
+		for valueIndex := range values {
+			l := values[valueIndex]
 			r.Reasons = append(r.Reasons, l.name)
 		}
 	}
@@ -280,22 +289,22 @@ func (p *Profile) shared(
 ) float64 {
 	sum, best, bestID := 0.0, 0.0, 0
 
-	for _, id := range ids {
-		if count[id] < minSeeds {
+	for idIndex := range ids {
+		if count[ids[idIndex]] < minSeeds {
 			continue
 		}
 
-		v := min(w[id]/3, 1)
+		v := min(w[ids[idIndex]]/3, 1)
 
 		sum += v
 
 		if v > best {
-			best, bestID = v, id
+			best, bestID = v, ids[idIndex]
 		}
 	}
 
 	if bestID != 0 && best >= 0.3 {
-		if name := p.names[kind+strconv.Itoa(bestID)]; name != "" {
+		if name := p.names[logger.JoinStrings(kind, strconv.Itoa(bestID))]; name != "" {
 			*reasons = append(*reasons, name)
 		}
 	}

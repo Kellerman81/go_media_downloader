@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 )
 
 func TestSelectOptionsWithCurrent(t *testing.T) {
@@ -165,13 +167,60 @@ func TestNotificationMessageTextarea(t *testing.T) {
 // TestRenderNumberField: number settings are number inputs (no text),
 // whole numbers step by 1, decimals by any and show without trailing zeros.
 func TestRenderNumberField(t *testing.T) {
-	s := renderComponentToString(renderFormGroup("paths_0", nil, nil, "UpgradeScanInterval", "number", 7, nil))
-	if !strings.Contains(s, `type="number"`) || !strings.Contains(s, `step="1"`) || !strings.Contains(s, `value="7"`) {
+	s := renderComponentToString(
+		renderFormGroup("paths_0", nil, nil, "UpgradeScanInterval", "number", 7, nil),
+	)
+	if !strings.Contains(s, `type="number"`) || !strings.Contains(s, `step="1"`) ||
+		!strings.Contains(s, `value="7"`) {
 		t.Errorf("int field: %s", s)
 	}
 
-	s = renderComponentToString(renderFormGroup("general", nil, nil, "SomeRate", "number", 0.5, nil))
-	if !strings.Contains(s, `type="number"`) || !strings.Contains(s, `step="any"`) || !strings.Contains(s, `value="0.5"`) {
+	s = renderComponentToString(
+		renderFormGroup("general", nil, nil, "SomeRate", "number", 0.5, nil),
+	)
+	if !strings.Contains(s, `type="number"`) || !strings.Contains(s, `step="any"`) ||
+		!strings.Contains(s, `value="0.5"`) {
 		t.Errorf("float field: %s", s)
+	}
+}
+
+// TestConfigEntryState: switched-off entries and entries whose template is
+// off are marked; nested entries are titled by what they are.
+func TestConfigEntryState(t *testing.T) {
+	useTestConfig(t, config.MainConfig{
+		Media:      config.MediaConfig{Movies: mediaGroup("EN")},
+		Indexers:   []config.IndexersConfig{{Name: "nzbgeek", URL: "https://a.example", IndexerType: "newznab"}, {Name: "on", Enabled: true, URL: "https://b.example", IndexerType: "newznab"}},
+		Downloader: []config.DownloaderConfig{{Name: "sab", Enabled: true}},
+		Lists:      []config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "trakt", Enabled: false}}},
+	})
+
+	cases := []struct {
+		cfg  any
+		want string
+	}{
+		{&config.DownloaderConfig{Enabled: true}, ""},
+		{&config.DownloaderConfig{}, "disabled"},
+		{&config.IndexersConfig{}, "disabled"},
+		{&config.ExportConfig{Target: "m3u", ForAccounts: true}, "accounts only"},
+		{&config.ExportConfig{Target: "csv", ForAccounts: true}, "disabled"},
+		{&config.MediaListsConfig{}, "disabled"},
+		{&config.MediaListsConfig{Enabled: true, TemplateList: "trakt"}, "list disabled"},
+		{&config.QualityIndexerConfig{TemplateIndexer: "nzbgeek", TemplateDownloader: "sab"}, "indexer disabled"},
+		{&config.QualityIndexerConfig{TemplateIndexer: "on", TemplateDownloader: "sab"}, ""},
+		{&config.QualityReorderConfig{}, ""},
+	}
+	for i := range cases {
+		if got := configEntryState(cases[i].cfg); got != cases[i].want {
+			t.Errorf("%d %T: %q, want %q", i, cases[i].cfg, got, cases[i].want)
+		}
+	}
+
+	if got := qualityReorderTitle(&config.QualityReorderConfig{ReorderType: "resolution", Name: "1080p", Newpriority: 50}); got != "resolution 1080p → priority 50" {
+		t.Errorf("reorder title %q", got)
+	}
+
+	html := renderComponentToString(renderMediaListsForm("media_movies_0_lists", 0, &config.MediaListsConfig{TemplateList: "trakt", Enabled: true}))
+	if !strings.Contains(html, ">trakt</span>") || !strings.Contains(html, "list disabled") {
+		t.Errorf("list header %s", html[:min(len(html), 600)])
 	}
 }

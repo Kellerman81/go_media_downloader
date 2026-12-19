@@ -12,6 +12,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"github.com/goccy/go-json"
 	"golang.org/x/text/cases"
@@ -50,9 +51,9 @@ func HandleQualityReorderRules(c *gin.Context) {
 	if qualityConfig == nil {
 		c.String(
 			http.StatusOK,
-			`<p class="text-danger mb-0 text-center">Quality profile "<strong>`+stdhtml.EscapeString(
+			logger.JoinStrings(`<p class="text-danger mb-0 text-center">Quality profile "<strong>`, stdhtml.EscapeString(
 				selectedProfile,
-			)+`</strong>" not found.</p>`,
+			), `</strong>" not found.</p>`),
 		)
 
 		return
@@ -75,8 +76,10 @@ func HandleQualityReorderRules(c *gin.Context) {
 		out.WriteString(`</strong></p>`)
 
 		// Display each reorder rule
-		for i, rule := range qualityConfig.QualityReorder {
-			ruleID := fmt.Sprintf("rule_%d_%d", time.Now().Unix(), i)
+		for qualityReorderIndex := range qualityConfig.QualityReorder {
+			rule := &qualityConfig.QualityReorder[qualityReorderIndex]
+
+			ruleID := fmt.Sprintf("rule_%d_%d", time.Now().Unix(), qualityReorderIndex)
 
 			out.WriteString(`<div class="row mb-2 border rounded p-2 bg-white" data-rule-id="`)
 			out.WriteString(ruleID)
@@ -146,8 +149,8 @@ func HandleQualityReorderRules(c *gin.Context) {
 // HandleQualityReorderAddRule handles HTMX requests for adding a new reorder rule.
 func HandleQualityReorderAddRule(c *gin.Context) {
 	// Generate a new rule template
-	ruleHTML := `
-	<div class="row mb-2 border rounded p-2 bg-white" data-rule-id="` + fmt.Sprintf("%d", time.Now().Unix()) + `">
+	ruleHTML := logger.JoinStrings(`
+	<div class="row mb-2 border rounded p-2 bg-white" data-rule-id="`, fmt.Sprintf("%d", time.Now().Unix()), `">
 		<div class="col-md-2">
 			<select class="form-select form-select-sm" name="rule_type">
 				<option value="">Select Type</option>
@@ -177,7 +180,7 @@ func HandleQualityReorderAddRule(c *gin.Context) {
 				<i class="fas fa-trash"></i>
 			</button>
 		</div>
-	</div>`
+	</div>`)
 
 	c.String(http.StatusOK, ruleHTML)
 }
@@ -192,7 +195,8 @@ func HandleQualityReorderResetRules(c *gin.Context) {
 
 // contains checks if a string slice contains a specific string (case insensitive).
 func contains(slice []string, item string) bool {
-	for _, s := range slice {
+	for sliceIndex := range slice {
+		s := slice[sliceIndex]
 		if strings.EqualFold(s, item) {
 			return true
 		}
@@ -210,8 +214,8 @@ func previewCombinedReorder(
 	resolutionName, qualityName string,
 	prioReso, prioQual int,
 ) (reso, quality int, matched bool) {
-	for idx := range qual.QualityReorder {
-		reorder := &qual.QualityReorder[idx]
+	for qualityReorderIndex := range qual.QualityReorder {
+		reorder := &qual.QualityReorder[qualityReorderIndex]
 		if !strings.EqualFold(reorder.ReorderType, "combined_res_qual") {
 			continue
 		}
@@ -232,7 +236,7 @@ func previewCombinedReorder(
 
 func HandleQualityReorder(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -272,12 +276,14 @@ func HandleQualityReorder(c *gin.Context) {
 		var tempRules []TempReorderRule
 
 		if err := json.Unmarshal([]byte(reorderRulesJSON), &tempRules); err != nil {
-			c.String(http.StatusOK, renderAlert("Invalid reorder rules: "+err.Error(), "danger"))
+			c.String(http.StatusOK, renderAlert(logger.JoinStrings("Invalid reorder rules: ", err.Error()), "danger"))
 
 			return
 		}
 
-		for _, tempRule := range tempRules {
+		items := tempRules
+		for itemIndex := range items {
+			tempRule := items[itemIndex]
 			tempReorderRules = append(tempReorderRules, config.QualityReorderConfig{
 				Name:        tempRule.Name,
 				ReorderType: tempRule.Type,
@@ -290,7 +296,7 @@ func HandleQualityReorder(c *gin.Context) {
 	if originalConfig == nil {
 		c.String(
 			http.StatusOK,
-			renderAlert("Quality profile not found: "+selectedQuality, "danger"),
+			renderAlert(logger.JoinStrings("Quality profile not found: ", selectedQuality), "danger"),
 		)
 
 		return
@@ -320,7 +326,8 @@ func HandleQualityReorder(c *gin.Context) {
 
 	getresolutions = append(getresolutions, regex0)
 
-	for _, res := range allResolutions {
+	for allResolutionIndex := range allResolutions {
+		res := allResolutions[allResolutionIndex]
 		// Apply wanted only filter if enabled
 		includeResolution := true
 		if wantedOnly {
@@ -342,7 +349,8 @@ func HandleQualityReorder(c *gin.Context) {
 
 	getqualities = append(getqualities, regex0)
 
-	for _, qual := range allQualities {
+	for allQualityIndex := range allQualities {
+		qual := allQualities[allQualityIndex]
 		// Apply wanted only filter if enabled
 		includeQuality := true
 		if wantedOnly {
@@ -512,27 +520,29 @@ func HandleQualityReorder(c *gin.Context) {
 
 	var rows []gomponents.Node
 
-	for i, combo := range combinations {
+	for combinationIndex := range combinations {
+		combo := &combinations[combinationIndex]
+
 		// Build combination display (only resolution + quality)
 		combinationDisplay := ""
 		if combo.Resolution != "" {
-			combinationDisplay += combo.Resolution
+			combinationDisplay = logger.JoinStrings(combinationDisplay, combo.Resolution)
 		}
 
 		if combo.Quality != "" {
 			if combinationDisplay != "" {
-				combinationDisplay += " + "
+				combinationDisplay = logger.JoinStrings(combinationDisplay, " + ")
 			}
 
-			combinationDisplay += combo.Quality
+			combinationDisplay = logger.JoinStrings(combinationDisplay, combo.Quality)
 		}
 
 		if combo.AudioFormat != "" {
 			if combinationDisplay != "" {
-				combinationDisplay += " + "
+				combinationDisplay = logger.JoinStrings(combinationDisplay, " + ")
 			}
 
-			combinationDisplay += combo.AudioFormat
+			combinationDisplay = logger.JoinStrings(combinationDisplay, combo.AudioFormat)
 		}
 
 		if combinationDisplay == "" {
@@ -542,16 +552,16 @@ func HandleQualityReorder(c *gin.Context) {
 		// Build priority breakdown
 		priorityBreakdown := fmt.Sprintf("%d", combo.ResoPriority)
 		if combo.QualPriority >= 0 {
-			priorityBreakdown += fmt.Sprintf("+%d", combo.QualPriority)
+			priorityBreakdown = logger.JoinStrings(priorityBreakdown, fmt.Sprintf("+%d", combo.QualPriority))
 		} else {
-			priorityBreakdown += fmt.Sprintf("%d", combo.QualPriority)
+			priorityBreakdown = logger.JoinStrings(priorityBreakdown, fmt.Sprintf("%d", combo.QualPriority))
 		}
 
 		if combo.AudioFormatPriority != 0 {
 			if combo.AudioFormatPriority >= 0 {
-				priorityBreakdown += fmt.Sprintf("+%d", combo.AudioFormatPriority)
+				priorityBreakdown = logger.JoinStrings(priorityBreakdown, fmt.Sprintf("+%d", combo.AudioFormatPriority))
 			} else {
-				priorityBreakdown += fmt.Sprintf("%d", combo.AudioFormatPriority)
+				priorityBreakdown = logger.JoinStrings(priorityBreakdown, fmt.Sprintf("%d", combo.AudioFormatPriority))
 			}
 		}
 
@@ -586,7 +596,7 @@ func HandleQualityReorder(c *gin.Context) {
 				html.Class("text-center"),
 				html.Span(
 					html.Class("badge bg-secondary"),
-					gomponents.Text(fmt.Sprintf("%d", i+1)),
+					gomponents.Text(fmt.Sprintf("%d", combinationIndex+1)),
 				),
 			),
 			html.Td(gomponents.Text(combinationDisplay)),
@@ -602,15 +612,15 @@ func HandleQualityReorder(c *gin.Context) {
 	// Build filter info
 	filterInfo := ""
 	if filterResolution != "" && filterResolution != "all" {
-		filterInfo += fmt.Sprintf("Resolution: %s", filterResolution)
+		filterInfo = logger.JoinStrings(filterInfo, fmt.Sprintf("Resolution: %s", filterResolution))
 	}
 
 	if filterQuality != "" && filterQuality != "all" {
 		if filterInfo != "" {
-			filterInfo += ", "
+			filterInfo = logger.JoinStrings(filterInfo, ", ")
 		}
 
-		filterInfo += fmt.Sprintf("Quality: %s", filterQuality)
+		filterInfo = logger.JoinStrings(filterInfo, fmt.Sprintf("Quality: %s", filterQuality))
 	}
 
 	wantedInfo := fmt.Sprintf("Wanted Resolutions: %d, Wanted Qualities: %d",
@@ -693,7 +703,7 @@ func HandleQualityReorder(c *gin.Context) {
 				html.Class("card-header bg-body-tertiary"),
 				html.H5(html.Class("card-title mb-0"),
 					html.I(html.Class("fas fa-list-ol me-2 text-primary")),
-					gomponents.Text("Wanted Quality Priority Combinations: "+selectedQuality),
+					gomponents.Text(logger.JoinStrings("Wanted Quality Priority Combinations: ", selectedQuality)),
 				),
 				html.P(
 					html.Class("text-muted mb-0 mt-1"),
@@ -753,7 +763,9 @@ func HandleQualityProfileRules(c *gin.Context) {
 
 	var rules []RuleResponse
 
-	for _, rule := range qualityConfig.QualityReorder {
+	items := qualityConfig.QualityReorder
+	for itemIndex := range items {
+		rule := items[itemIndex]
 		rules = append(rules, RuleResponse{
 			Name:        rule.Name,
 			Type:        rule.ReorderType,
@@ -774,7 +786,8 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 		qualityOptions,
 		html.Option(html.Value(""), gomponents.Text("-- Select Quality Profile --")),
 	)
-	for _, qc := range qualityConfigs {
+	for qualityConfigIndex := range qualityConfigs {
+		qc := qualityConfigs[qualityConfigIndex]
 		qualityOptions = append(
 			qualityOptions,
 			html.Option(html.Value(qc.Name), gomponents.Text(qc.Name)),
@@ -791,7 +804,8 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 		resolutionOptions,
 		html.Option(html.Value("all"), gomponents.Text("All Resolutions")),
 	)
-	for _, res := range allResolutions {
+	for allResolutionIndex := range allResolutions {
+		res := allResolutions[allResolutionIndex]
 		if res.Name != "" {
 			resolutionOptions = append(
 				resolutionOptions,
@@ -806,7 +820,8 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 		qualityFilterOptions,
 		html.Option(html.Value("all"), gomponents.Text("All Qualities")),
 	)
-	for _, qual := range allQualities {
+	for allQualityIndex := range allQualities {
+		qual := allQualities[allQualityIndex]
 		if qual.Name != "" {
 			qualityFilterOptions = append(
 				qualityFilterOptions,
@@ -868,7 +883,7 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 									gomponents.Attr("hx-vals", "js:{profile: this.value}"),
 									gomponents.Attr(
 										"hx-headers",
-										`{"X-CSRF-Token": "`+csrfToken+`"}`,
+										logger.JoinStrings(`{"X-CSRF-Token": "`, csrfToken, `"}`),
 									),
 									gomponents.Attr("hx-indicator", "#loading-indicator"),
 									gomponents.Group(qualityOptions),

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/tags"
 )
 
@@ -39,13 +40,71 @@ var (
 
 func sameNameFile(path string, exts []string) string {
 	base := strings.TrimSuffix(path, filepath.Ext(path))
-	for _, ext := range exts {
-		if st, err := os.Stat(base + ext); err == nil && !st.IsDir() {
-			return base + ext
+	names := dirFiles(filepath.Dir(path))
+	name := filepath.Base(base)
+
+	for extIndex := range exts {
+		ext := exts[extIndex]
+		if names[logger.JoinStrings(name, ext)] {
+			return logger.JoinStrings(base, ext)
 		}
 	}
 
 	return ""
+}
+
+// dirListTTL is how long dirFiles keeps a folder's listing: long enough
+// for one page (the diary shows thousands of pictures from a few folders),
+// short enough that a new clip shows up on the next page.
+const dirListTTL = 10 * time.Second
+
+type dirList struct {
+	files map[string]bool
+	read  time.Time
+}
+
+var (
+	dirListMu sync.Mutex
+	dirLists  = map[string]dirList{}
+)
+
+// dirFiles are the names of the files (not folders) in dir, read once per
+// dirListTTL: a page checking every picture for a live clip asked the disk
+// up to four times per picture before (.mov, .MOV, .mp4, .MP4), slow on a
+// network or Unraid share.
+func dirFiles(dir string) map[string]bool {
+	now := time.Now()
+
+	dirListMu.Lock()
+	l, ok := dirLists[dir]
+	dirListMu.Unlock()
+
+	if ok && now.Sub(l.read) < dirListTTL {
+		return l.files
+	}
+
+	files := map[string]bool{}
+
+	entries, _ := os.ReadDir(dir)
+	for entryIndex := range entries {
+		e := entries[entryIndex]
+		if !e.IsDir() {
+			files[e.Name()] = true
+		}
+	}
+
+	dirListMu.Lock()
+	defer dirListMu.Unlock()
+
+	for d, old := range dirLists {
+		if now.Sub(old.read) >= dirListTTL {
+			delete(dirLists, d)
+		}
+	}
+
+	dirLists[dir] = dirList{files: files, read: now}
+
+	return files
 }
 
 // LiveClip is the clip of a live photo still ("" none).
@@ -77,7 +136,8 @@ func videoMeta(ctx context.Context, path string) (Meta, error) {
 	var m Meta
 
 	out, err := exec.CommandContext(ctx, config.FfprobeExecutable(), "-v", "error", "-print_format", "json",
-		"-show_format", "-show_streams", "-select_streams", "v:0", path).Output()
+		"-show_format", "-show_streams", "-select_streams", "v:0", path).
+		Output()
 	if err != nil {
 		return m, fmt.Errorf("ffprobe: %w", err)
 	}
@@ -95,6 +155,7 @@ func videoMeta(ctx context.Context, path string) (Meta, error) {
 			Tags map[string]string `json:"tags"`
 		} `json:"format"`
 	}
+
 	if err := json.Unmarshal(out, &probe); err != nil {
 		return m, err
 	}
@@ -104,10 +165,13 @@ func videoMeta(ctx context.Context, path string) (Meta, error) {
 	}
 
 	s := probe.Streams[0]
+
 	m.Width, m.Height, m.Orientation = s.Width, s.Height, 1
 
 	rotation, _ := strconv.Atoi(s.Tags["rotate"])
-	for _, sd := range s.SideData {
+	sds := s.SideData
+	for sdIndex := range sds {
+		sd := sds[sdIndex]
 		if sd.Rotation != 0 {
 			rotation = int(sd.Rotation)
 		}
@@ -119,11 +183,13 @@ func videoMeta(ctx context.Context, path string) (Meta, error) {
 
 	ft := probe.Format.Tags
 	tag := func(names ...string) string {
-		for _, n := range names {
+		for nameIndex := range names {
+			n := names[nameIndex]
 			if v := strings.TrimSpace(ft[n]); v != "" {
 				return v
 			}
 		}
+
 		return ""
 	}
 
@@ -153,11 +219,17 @@ func videoMeta(ctx context.Context, path string) (Meta, error) {
 		}
 	}
 
-	m.Camera = cameraName(tag("com.apple.quicktime.make", "make"), tag("com.apple.quicktime.model", "model"))
+	m.Camera = cameraName(
+		tag("com.apple.quicktime.make", "make"),
+		tag("com.apple.quicktime.model", "model"),
+	)
 
-	if sm := iso6709.FindStringSubmatch(tag("com.apple.quicktime.location.ISO6709", "location")); sm != nil {
+	if sm := iso6709.FindStringSubmatch(
+		tag("com.apple.quicktime.location.ISO6709", "location"),
+	); sm != nil {
 		lat, err1 := strconv.ParseFloat(sm[1], 64)
 		lon, err2 := strconv.ParseFloat(sm[2], 64)
+
 		if err1 == nil && err2 == nil && (lat != 0 || lon != 0) {
 			m.Lat, m.Lon, m.HasGPS = lat, lon, true
 		}
@@ -174,21 +246,44 @@ func wallClock(t time.Time) time.Time {
 
 var liveLocks sync.Map // output path -> *sync.Mutex
 
-// LiveClipFile is a live photo's clip as an H.264 MP4 every browser plays
-// (iPhones record HEVC), converted once into the cache.
-func LiveClipFile(ctx context.Context, stillPath string) (string, error) {
-	clip := LiveClip(stillPath)
+// liveClipPaths are the clip of a live photo and its converted copy in the
+// cache (named by the clip and its time, so a changed clip converts again).
+func liveClipPaths(stillPath string) (clip, out string, err error) {
+	clip = LiveClip(stillPath)
 	if clip == "" {
-		return "", errors.New("no live photo clip")
+		return "", "", errors.New("no live photo clip")
 	}
 
 	st, err := os.Stat(clip)
 	if err != nil {
+		return "", "", err
+	}
+
+	return clip, filepath.Join(CacheDir(), "live",
+		fmt.Sprintf("%x-%d.mp4", sha1.Sum([]byte(clip)), st.ModTime().Unix())), nil
+}
+
+// LiveClipCached reports whether the clip of a live photo needs no
+// converting: it is in the cache already, or there is no clip.
+func LiveClipCached(stillPath string) bool {
+	_, out, err := liveClipPaths(stillPath)
+	if err != nil {
+		return true
+	}
+
+	_, err = os.Stat(out)
+
+	return err == nil
+}
+
+// LiveClipFile is a live photo's clip as an H.264 MP4 every browser plays
+// (iPhones record HEVC), converted once into the cache.
+func LiveClipFile(ctx context.Context, stillPath string) (string, error) {
+	clip, out, err := liveClipPaths(stillPath)
+	if err != nil {
 		return "", err
 	}
 
-	out := filepath.Join(CacheDir(), "live",
-		fmt.Sprintf("%x-%d.mp4", sha1.Sum([]byte(clip)), st.ModTime().Unix()))
 	if _, err := os.Stat(out); err == nil {
 		return out, nil
 	}
@@ -210,13 +305,42 @@ func LiveClipFile(ctx context.Context, stillPath string) (string, error) {
 		return "", err
 	}
 
-	tmp := out + ".part.mp4"
+	tmp := logger.JoinStrings(out, ".part.mp4")
 
 	var stderr strings.Builder
 
-	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", clip,
-		"-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale='min(1280,iw)':-2", "-c:v", "libx264", "-preset", "veryfast",
-		"-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", tmp)
+	cmd := exec.CommandContext(
+		ctx,
+		ffmpeg,
+		"-hide_banner",
+		"-loglevel",
+		"error",
+		"-y",
+		"-i",
+		clip,
+		"-map",
+		"0:v:0",
+		"-map",
+		"0:a:0?",
+		"-vf",
+		"scale='min(1280,iw)':-2",
+		"-c:v",
+		"libx264",
+		"-preset",
+		"veryfast",
+		"-crf",
+		"23",
+		"-pix_fmt",
+		"yuv420p",
+		"-c:a",
+		"aac",
+		"-b:a",
+		"128k",
+		"-movflags",
+		"+faststart",
+		tmp,
+	)
+
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {

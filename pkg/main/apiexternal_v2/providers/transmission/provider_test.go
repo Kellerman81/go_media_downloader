@@ -125,7 +125,8 @@ func TestAddTorrentSendsBandwidthPriority(t *testing.T) {
 		{2, float64(1)},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		var gotArgs map[string]any
 
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -172,9 +173,9 @@ func TestGetStatusString(t *testing.T) {
 		"seed_waiting",
 		"seeding",
 	}
-	for i, w := range want {
-		if got := getStatusString(i); got != w {
-			t.Errorf("getStatusString(%d) = %q, want %q", i, got, w)
+	for wantIndex := range want {
+		if got := getStatusString(wantIndex); got != want[wantIndex] {
+			t.Errorf("getStatusString(%d) = %q, want %q", wantIndex, got, want[wantIndex])
 		}
 	}
 

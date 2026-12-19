@@ -2,9 +2,9 @@ package api
 
 import (
 	"fmt"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -24,41 +24,41 @@ func renderTestParsePage(csrfToken string) gomponents.Node {
 		len(media.Movies)+len(media.Series)+len(media.Music)+len(media.Books)+len(media.AudioBooks)+
 			len(media.Comics)+len(media.Games),
 	)
-	for i := range media.Movies {
-		lists = append(lists, media.Movies[i].NamePrefix)
+	for movyIndex := range media.Movies {
+		lists = append(lists, media.Movies[movyIndex].NamePrefix)
 	}
 
-	for i := range media.Series {
-		lists = append(lists, media.Series[i].NamePrefix)
+	for seriesIndex := range media.Series {
+		lists = append(lists, media.Series[seriesIndex].NamePrefix)
 	}
 
-	for i := range media.Music {
-		lists = append(lists, media.Music[i].NamePrefix)
+	for musicIndex := range media.Music {
+		lists = append(lists, media.Music[musicIndex].NamePrefix)
 	}
 
-	for i := range media.Books {
-		lists = append(lists, media.Books[i].NamePrefix)
+	for bookIndex := range media.Books {
+		lists = append(lists, media.Books[bookIndex].NamePrefix)
 	}
 
-	for i := range media.AudioBooks {
-		lists = append(lists, media.AudioBooks[i].NamePrefix)
+	for audioBookIndex := range media.AudioBooks {
+		lists = append(lists, media.AudioBooks[audioBookIndex].NamePrefix)
 	}
 
-	for i := range media.Comics {
-		lists = append(lists, media.Comics[i].NamePrefix)
+	for comicIndex := range media.Comics {
+		lists = append(lists, media.Comics[comicIndex].NamePrefix)
 	}
 
 	// Games: the name as the game scan reads it, and the wanted games a
 	// release of this name would be downloaded for.
-	for i := range media.Games {
-		lists = append(lists, media.Games[i].NamePrefix)
+	for gameIndex := range media.Games {
+		lists = append(lists, media.Games[gameIndex].NamePrefix)
 	}
 
 	qualitycfg := config.GetSettingsQualityAll()
 
 	qualities := make([]string, 0, len(qualitycfg))
-	for i := range qualitycfg {
-		qualities = append(qualities, qualitycfg[i].Name)
+	for qualitycfgIndex := range qualitycfg {
+		qualities = append(qualities, qualitycfg[qualitycfgIndex].Name)
 	}
 
 	return html.Div(
@@ -213,7 +213,7 @@ func renderParseResults(
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Languages:"))),
-			html.Td(gomponents.Text(strings.Join(m.Languages, ", "))),
+			html.Td(gomponents.Text(logger.JoinStringsSep(m.Languages, ", "))),
 		),
 
 		// Flags and properties
@@ -450,7 +450,7 @@ func renderGameParseResults(
 		html.Tr(html.Td(gomponents.Attr("colspan", "2"), html.Hr())),
 		parseTextRow("Title:", n.Title),
 		parseTextRow("Region:", n.Region),
-		parseTextRow("Flags:", strings.Join(n.Flags, ", ")),
+		parseTextRow("Flags:", logger.JoinStringsSep(n.Flags, ", ")),
 	}
 	if n.Year > 0 {
 		rows = append(rows, parseTextRow("Year:", strconv.Itoa(n.Year)))
@@ -469,9 +469,9 @@ func renderGameParseResults(
 		rows = append(rows, parseTextRow("In the collection:", "no game of this title"))
 	}
 
-	for i := range have {
+	for haveIndex := range have {
 		rows = append(rows, parseTextRow("In the collection:",
-			have[i].Title+" ("+games.SystemByID(have[i].System).Title+") - "+have[i].Location))
+			logger.JoinStrings(have[haveIndex].Title, " (", games.SystemByID(have[haveIndex].System).Title, ") - ", have[haveIndex].Location)))
 	}
 
 	type fit struct {
@@ -481,10 +481,10 @@ func renderGameParseResults(
 
 	var fits []fit
 
-	wanted := database.GameWantedList(cfgp.Name)
-	for i := range wanted {
-		if s := games.ReleaseScore(&wanted[i], &apiexternal_v2.Nzb{Title: filename}); s >= 0 {
-			fits = append(fits, fit{wanted[i], s})
+	wanted := database.GameWantedList(&cfgp.Name)
+	for wantedIndex := range wanted {
+		if s := games.ReleaseScore(&wanted[wantedIndex], &apiexternal_v2.Nzb{Title: filename}); s >= 0 {
+			fits = append(fits, fit{wanted[wantedIndex], s})
 		}
 	}
 
@@ -500,7 +500,8 @@ func renderGameParseResults(
 		)
 	}
 
-	for _, f := range fits {
+	for fitIndex := range fits {
+		f := fits[fitIndex]
 		rows = append(rows, parseTextRow(
 			"Fits wanted game:",
 			fmt.Sprintf(

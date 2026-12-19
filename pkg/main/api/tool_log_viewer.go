@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -98,7 +99,7 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 					hx.Target("#logResults"),
 					hx.Swap("innerHTML"),
 					hx.Post("/admin/logviewer"),
-					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+					hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 					hx.Include("#logForm"),
 					html.I(html.Class("fas fa-sync-alt me-2")),
 					gomponents.Text("Load Log"),
@@ -110,7 +111,7 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 					hx.Target("#logResults"),
 					hx.Swap("innerHTML"),
 					hx.Post("/admin/logviewer"),
-					hx.Headers("{\"X-CSRF-Token\": \""+csrfToken+"\"}"),
+					hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
 					hx.Include("#logForm"),
 					hx.Trigger("click, every 5s [window.gmdLogAuto]"),
 					html.ID("autoRefreshBtn"),
@@ -225,28 +226,28 @@ func HandleLogViewerDownload(c *gin.Context) {
 	file := logViewerFile(c.Query("file"))
 
 	lines, err := readLastLines(
-		filepath.Join("logs", file+".log"),
+		filepath.Join("logs", logger.JoinStrings(file, ".log")),
 		lineCount,
 		c.Query("level"),
 	)
 	if err != nil {
-		c.String(http.StatusInternalServerError, "Failed to read log file: "+err.Error())
+		c.String(http.StatusInternalServerError, logger.JoinStrings("Failed to read log file: ", err.Error()))
 
 		return
 	}
 
-	name := file + "-" + time.Now().Format("20060102-150405")
+	name := logger.JoinStrings(file, "-", time.Now().Format("20060102-150405"))
 	if level := c.Query("level"); level != "" {
-		name += "-" + level
+		name = logger.JoinStrings(name, "-", level)
 	}
 
-	c.Header("Content-Disposition", attachment(name+".log"))
-	c.Data(http.StatusOK, "text/plain; charset=utf-8", []byte(strings.Join(lines, "\n")+"\n"))
+	c.Header("Content-Disposition", attachment(logger.JoinStrings(name, ".log")))
+	c.Data(http.StatusOK, "text/plain; charset=utf-8", []byte(logger.JoinStrings(logger.JoinStringsSep(lines, "\n"), "\n")))
 }
 
 func HandleLogViewer(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to parse form data: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
 
 		return
 	}
@@ -262,11 +263,11 @@ func HandleLogViewer(c *gin.Context) {
 	}
 
 	// Read log file
-	logPath := filepath.Join("logs", logViewerFile(c.PostForm("log_LogFile"))+".log")
+	logPath := filepath.Join("logs", logger.JoinStrings(logViewerFile(c.PostForm("log_LogFile")), ".log"))
 
 	lines, err := readLastLines(logPath, lineCount, logLevel)
 	if err != nil {
-		c.String(http.StatusOK, renderAlert("Failed to read log file: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to read log file: ", err.Error()), "danger"))
 
 		return
 	}
@@ -274,7 +275,8 @@ func HandleLogViewer(c *gin.Context) {
 	// Create log display
 	var logNodes []gomponents.Node
 
-	for _, line := range lines {
+	for lineIndex := range lines {
+		line := lines[lineIndex]
 		// Determine log level for styling
 		class := "text-muted"
 		if strings.Contains(line, "error") || strings.Contains(line, "ERROR") {
@@ -287,7 +289,7 @@ func HandleLogViewer(c *gin.Context) {
 
 		logNodes = append(logNodes,
 			html.Div(
-				html.Class(class+" font-monospace small"),
+				html.Class(logger.JoinStrings(class, " font-monospace small")),
 				gomponents.Text(line),
 			),
 		)
@@ -326,7 +328,7 @@ func HandleLogViewer(c *gin.Context) {
 				),
 				func() gomponents.Node {
 					if logLevel != "" {
-						return gomponents.Text(" - Filtered by level: " + logLevel)
+						return gomponents.Text(logger.JoinStrings(" - Filtered by level: ", logLevel))
 					}
 
 					return gomponents.Text("")
@@ -396,7 +398,8 @@ func readLastLines(filename string, lineCount int, logLevel string) ([]string, e
 		}
 
 		filteredLines = filteredLines[:0]
-		for _, line := range lines {
+		for lineIndex := range lines {
+			line := lines[lineIndex]
 			line = strings.TrimSpace(line)
 			if line == "" {
 				continue
@@ -423,8 +426,8 @@ func readLastLines(filename string, lineCount int, logLevel string) ([]string, e
 	result := filteredLines[start:]
 
 	// Reverse the slice to show newest first
-	for i, j := 0, len(result)-1; i < j; i, j = i+1, j-1 {
-		result[i], result[j] = result[j], result[i]
+	for iteration, iteration2 := 0, len(result)-1; iteration < iteration2; iteration, iteration2 = iteration+1, iteration2-1 {
+		result[iteration], result[iteration2] = result[iteration2], result[iteration]
 	}
 
 	return result, nil

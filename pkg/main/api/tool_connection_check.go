@@ -88,10 +88,10 @@ func probeURL(ctx context.Context, raw string) (string, string) {
 	resp.Body.Close()
 
 	if resp.StatusCode >= 500 {
-		return connWarning, "Reachable, but the server answers " + resp.Status + "."
+		return connWarning, logger.JoinStrings("Reachable, but the server answers ", resp.Status, ".")
 	}
 
-	return connOK, "Reachable (HTTP " + strconv.Itoa(resp.StatusCode) + ")."
+	return connOK, logger.JoinStrings("Reachable (HTTP ", strconv.Itoa(resp.StatusCode), ").")
 }
 
 // fromService converts a Service Health result.
@@ -120,7 +120,7 @@ func fromService(area string, s ServiceInfo) connResult {
 		low := strings.ToLower(s.ErrorMessage)
 		if strings.Contains(low, "none configured") || strings.Contains(low, "not configured") ||
 			strings.Contains(low, "not initialized") || strings.Contains(low, "missing api key") {
-			r.Status, r.Message = connOff, "Not set up: "+s.ErrorMessage
+			r.Status, r.Message = connOff, logger.JoinStrings("Not set up: ", s.ErrorMessage)
 		}
 	}
 
@@ -160,7 +160,7 @@ func folderJob(area, name, dir string, write bool) connJob {
 	return connJob{area, name, dir, func(context.Context) (string, string) {
 		f := checkFolder(area, name, dir, "", write)
 		if f.Level == checkOK {
-			return connOK, "Exists" + map[bool]string{true: " and is writable.", false: "."}[write]
+			return connOK, logger.JoinStrings("Exists", map[bool]string{true: " and is writable.", false: "."}[write])
 		}
 
 		return connError, f.Message
@@ -192,9 +192,11 @@ func connectionJobs() []connJob {
 		}
 	}
 
-	for _, srv := range []struct{ name, url, token string }{
+	srvs := []struct{ name, url, token string }{
 		{"Jellyfin", g.JellyfinServerURL, g.JellyfinToken}, {"Emby", g.EmbyServerURL, g.EmbyToken},
-	} {
+	}
+	for srvIndex := range srvs {
+		srv := srvs[srvIndex]
 		if srv.url == "" || srv.token == "" {
 			continue
 		}
@@ -216,21 +218,23 @@ func connectionJobs() []connJob {
 	}
 
 	// Download clients.
-	for _, dl := range config.GetSettingsDownloaderAll() {
+	dls := config.GetSettingsDownloaderAll()
+	for dlIndex := range dls {
+		dl := dls[dlIndex]
 		if !dl.Enabled || dl.DlType == "drone" || dl.DlType == "" {
 			continue
 		}
 
 		target := dl.Hostname
 		if dl.Port > 0 {
-			target += ":" + strconv.Itoa(dl.Port)
+			target = logger.JoinStrings(target, ":", strconv.Itoa(dl.Port))
 		}
 
 		jobs = append(
 			jobs,
 			errJob(
 				"Download clients",
-				dl.Name+" ("+dl.DlType+")",
+				logger.JoinStrings(dl.Name, " (", dl.DlType, ")"),
 				redactURL(target),
 				func(ctx context.Context) error {
 					return wizardTestDownloaderConnection(
@@ -247,7 +251,9 @@ func connectionJobs() []connJob {
 	}
 
 	// List sources with an address.
-	for _, l := range config.GetSettingsListAll() {
+	items := config.GetSettingsListAll()
+	for itemIndex := range items {
+		l := items[itemIndex]
 		if !l.Enabled {
 			continue
 		}
@@ -256,7 +262,7 @@ func connectionJobs() []connJob {
 			l.URL,
 		); strings.HasPrefix(u, "http://") ||
 			strings.HasPrefix(u, "https://") {
-			jobs = append(jobs, urlJob("Lists", l.Name+" ("+l.ListType+")", u))
+			jobs = append(jobs, urlJob("Lists", logger.JoinStrings(l.Name, " (", l.ListType, ")"), u))
 		}
 	}
 
@@ -264,7 +270,7 @@ func connectionJobs() []connJob {
 	if len(config.GetSettingsComicAll()) > 0 {
 		jobs = append(
 			jobs,
-			urlJob("Comics", "Comic Vine", comicvine.APIURL+"/"),
+			urlJob("Comics", "Comic Vine", logger.JoinStrings(comicvine.APIURL, "/")),
 			urlJob("Comics", "AniList", anilist.APIURL),
 		)
 	}
@@ -292,13 +298,24 @@ func connectionJobs() []connJob {
 		}
 
 		if g.ScreenScraperDevID != "" {
-			jobs = append(jobs, urlJob("Games", "ScreenScraper", screenscraper.APIURL+"/"))
+			jobs = append(jobs, urlJob("Games", "ScreenScraper", logger.JoinStrings(screenscraper.APIURL, "/")))
 		}
 	}
 
 	if len(config.GetSettingsPictureAll()) > 0 {
 		if g.PhotoAIURL != "" {
 			jobs = append(jobs, urlJob("Photos", "Photo AI (photo_ai_url)", g.PhotoAIURL))
+		}
+
+		if g.AIImageURL != "" {
+			jobs = append(jobs, connJob{"Photos", "AI image editing (ai_image_url)", redactURL(g.AIImageURL),
+				func(ctx context.Context) (string, string) {
+					if ok, msg := aiImageCheck(ctx, g.AIImageURL, g.AIImageKey); !ok {
+						return connError, msg
+					}
+
+					return connOK, "Answers."
+				}})
 		}
 
 		if g.PhotoPlaceLookup == "osm" {
@@ -340,20 +357,22 @@ func connectionJobs() []connJob {
 	}
 
 	// Folders: every [[paths]] entry and its presort and move folders.
-	for _, p := range config.GetSettingsPathAll() {
+	values := config.GetSettingsPathAll()
+	for valueIndex := range values {
+		p := values[valueIndex]
 		jobs = append(jobs, folderJob("Folders", p.Name, p.Path, true))
 
 		if p.Usepresort && p.PresortFolderPath != "" {
 			jobs = append(
 				jobs,
-				folderJob("Folders", p.Name+" (presort)", p.PresortFolderPath, true),
+				folderJob("Folders", logger.JoinStrings(p.Name, " (presort)"), p.PresortFolderPath, true),
 			)
 		}
 
 		if p.MoveReplaced && p.MoveReplacedTargetPath != "" {
 			jobs = append(
 				jobs,
-				folderJob("Folders", p.Name+" (replaced files)", p.MoveReplacedTargetPath, true),
+				folderJob("Folders", logger.JoinStrings(p.Name, " (replaced files)"), p.MoveReplacedTargetPath, true),
 			)
 		}
 	}
@@ -400,7 +419,9 @@ func runConnectionCheck(ctx context.Context) []connResult {
 			int(connTimeout.Seconds()), 1, false,
 		)
 
-		for _, s := range res.ServiceDetails {
+		items := res.ServiceDetails
+		for itemIndex2 := range items {
+			s := items[itemIndex2]
 			area := map[string]string{"Indexer": "Indexers", "Notification": "Notifications"}[s.Type]
 			if area == "" {
 				area = "Metadata services"
@@ -412,7 +433,9 @@ func runConnectionCheck(ctx context.Context) []connResult {
 
 	sem := make(chan struct{}, connParallel)
 
-	for _, j := range connectionJobs() {
+	items := connectionJobs()
+	for itemIndex := range items {
+		j := items[itemIndex]
 		wg.Go(func() {
 			defer logger.HandlePanic()
 
@@ -470,16 +493,16 @@ func adminPageConnectionCheck(c *gin.Context) {
 
 	var buf strings.Builder
 
-	page("Connection Check", false, false, true, html.Div(
+	page(c, "Connection Check", false, false, true, html.Div(
 		html.Class("config-section-enhanced"),
 		renderEnhancedPageHeader(
 			"fa-solid fa-plug-circle-check",
 			"Connection Check",
-			"Tries every connection the configuration uses: metadata services, media servers, indexers, download clients, notifications, "+
+			logger.JoinStrings("Tries every connection the configuration uses: metadata services, media servers, indexers, download clients, notifications, "+
 				"list sources, the services of comics, games, photos, subtitles, lyrics and karaoke, and every folder. "+
-				"The ones that fail are listed on top. Takes up to "+strconv.Itoa(
+				"The ones that fail are listed on top. Takes up to ", strconv.Itoa(
 				int(connTimeout.Seconds()),
-			)+" seconds.",
+			), " seconds."),
 		),
 		html.Div(
 			html.Class("d-flex align-items-center gap-2 mb-3"),
@@ -538,7 +561,8 @@ func renderConnectionCheck(results []connResult) gomponents.Node {
 
 	counts := map[string]int{}
 
-	for _, r := range results {
+	for resultIndex2 := range results {
+		r := results[resultIndex2]
 		counts[r.Status]++
 
 		switch r.Status {
@@ -554,21 +578,22 @@ func renderConnectionCheck(results []connResult) gomponents.Node {
 	switch {
 	case len(failed)+len(warned) > 0:
 		items := make([]gomponents.Node, 0, len(failed)+len(warned))
-		for _, r := range slices.Concat(failed, warned) {
+		values := slices.Concat(failed, warned)
+		for valueIndex := range values {
+			r := values[valueIndex]
 			items = append(items, html.Li(
-				html.Strong(gomponents.Text(r.Area+" · "+r.Name)),
-				gomponents.Text(": "+r.Message),
+				html.Strong(gomponents.Text(logger.JoinStrings(r.Area, " · ", r.Name))),
+				gomponents.Text(logger.JoinStrings(": ", r.Message)),
 			))
 		}
 
 		level := map[bool]string{true: "alert-danger", false: "alert-warning"}[len(failed) > 0]
 
 		summary = html.Div(
-			html.Class("alert "+level),
+			html.Class(logger.JoinStrings("alert ", level)),
 			html.H6(
 				html.Class("alert-heading"),
-				gomponents.Text(fmt.Sprintf("%d of %d connections fail", len(failed), len(results))+
-					map[bool]string{true: fmt.Sprintf(", %d with a warning", len(warned)), false: ""}[len(warned) > 0]),
+				gomponents.Text(logger.JoinStrings(fmt.Sprintf("%d of %d connections fail", len(failed), len(results)), map[bool]string{true: fmt.Sprintf(", %d with a warning", len(warned)), false: ""}[len(warned) > 0])),
 			),
 			html.Ul(html.Class("mb-0"), gomponents.Group(items)),
 		)
@@ -622,7 +647,8 @@ func renderConnectionCheck(results []connResult) gomponents.Node {
 		rows = nil
 	}
 
-	for _, r := range results {
+	for resultIndex := range results {
+		r := results[resultIndex]
 		if r.Area != area {
 			flush()
 
@@ -639,7 +665,7 @@ func renderConnectionCheck(results []connResult) gomponents.Node {
 		rows = append(rows, html.Tr(
 			html.Td(gomponents.Text(r.Name)),
 			html.Td(html.Class("small text-break font-monospace"), gomponents.Text(r.Target)),
-			html.Td(html.Span(html.Class("badge "+b[0]), gomponents.Text(b[1]))),
+			html.Td(html.Span(html.Class(logger.JoinStrings("badge ", b[0])), gomponents.Text(b[1]))),
 			html.Td(html.Class("small text-nowrap"), gomponents.Text(took)),
 			html.Td(html.Class("small text-break"), gomponents.Text(r.Message)),
 		))

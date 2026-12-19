@@ -102,7 +102,7 @@ func musicSearchAlbums(
 	provider, artist, title string,
 	limit int,
 ) (results []apiexternal_v2.ReleaseSearchResult, fellBack bool, err error) {
-	query := strings.TrimSpace(strings.TrimSpace(artist) + " " + strings.TrimSpace(title))
+	query := strings.TrimSpace(logger.JoinStrings(strings.TrimSpace(artist), " ", strings.TrimSpace(title)))
 
 	switch provider {
 	case provDiscogs:
@@ -217,8 +217,8 @@ func musicReleaseMatchesFilters(
 		return false
 	}
 
-	for i := range r.MediaFormats {
-		if !logger.SlicesContainsI(formats, r.MediaFormats[i]) {
+	for mediaFormatIndex := range r.MediaFormats {
+		if !logger.SlicesContainsI(formats, r.MediaFormats[mediaFormatIndex]) {
 			return false
 		}
 	}

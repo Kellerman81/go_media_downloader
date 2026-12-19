@@ -94,7 +94,15 @@ func TestCircuitBreakerHook(t *testing.T) {
 	BreakerHook.Store(&h)
 	t.Cleanup(func() { BreakerHook.Store(nil) })
 
-	cb := newCircuitBreaker(CircuitBreakerConfig{Threshold: 2, Timeout: time.Millisecond, HalfOpenMax: 1, MaxOpenTime: time.Hour}, "hooked")
+	cb := newCircuitBreaker(
+		CircuitBreakerConfig{
+			Threshold:   2,
+			Timeout:     time.Millisecond,
+			HalfOpenMax: 1,
+			MaxOpenTime: time.Hour,
+		},
+		"hooked",
+	)
 
 	cb.RecordFailure()
 	cb.RecordFailure() // opens
@@ -140,5 +148,49 @@ func TestCircuitBreakerHook(t *testing.T) {
 
 	if len(events) != 4 || events[3] {
 		t.Errorf("after reset and success: %v", events)
+	}
+}
+
+// TestRetryBreaker: retrying a paused client admits a request at once
+// (before the timeout) and one success closes the breaker even when
+// half-open needs several; a closed or unknown client has nothing to retry.
+func TestRetryBreaker(t *testing.T) {
+	cb := newCircuitBreaker(
+		CircuitBreakerConfig{Threshold: 1, Timeout: time.Hour, HalfOpenMax: 3, MaxOpenTime: 4 * time.Hour},
+		"retry-test",
+	)
+
+	if RetryBreaker("retry-test") != 0 || RetryBreaker("no-such-client") != 0 {
+		t.Fatal("retry without an open breaker")
+	}
+
+	cb.RecordFailure()
+
+	if cb.CanMakeRequest() {
+		t.Fatal("open breaker admitted a request")
+	}
+
+	if RetryBreaker("retry-test") != 1 {
+		t.Fatal("open breaker not retried")
+	}
+
+	if !cb.CanMakeRequest() {
+		t.Fatal("no request after retry")
+	}
+
+	cb.RecordSuccess()
+
+	if cb.GetState() != string(StateClosed) {
+		t.Fatalf("state after one success = %s", cb.GetState())
+	}
+
+	// A failed retry pauses it again.
+	cb.RecordFailure()
+	RetryBreaker("retry-test")
+	cb.CanMakeRequest()
+	cb.RecordFailure()
+
+	if cb.GetState() != string(StateOpen) {
+		t.Fatalf("state after failed retry = %s", cb.GetState())
 	}
 }

@@ -39,10 +39,12 @@ func TestGameFileName(t *testing.T) {
 // TestImportNamed: with a naming template one downloaded ROM takes the
 // game's name; without one it keeps its file name.
 func TestImportNamed(t *testing.T) {
-	for _, tc := range []struct{ naming, want string }{
+	tcs := []struct{ naming, want string }{
 		{"", "mtrd-zm.gba"},
 		{"{{.Game.Title}} ({{.Game.Year}})", "Metroid Zero Mission (2004).gba"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		root := t.TempDir()
 		gba, src := filepath.Join(root, "gba"), filepath.Join(root, "dl")
 		_ = os.MkdirAll(gba, 0o755)

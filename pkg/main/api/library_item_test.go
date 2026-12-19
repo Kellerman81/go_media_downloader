@@ -23,36 +23,45 @@ func TestLibraryItemAndDelete(t *testing.T) {
 	dir := t.TempDir()
 	keep, gone := filepath.Join(dir, "keep.mkv"), filepath.Join(dir, "gone.mkv")
 
-	for _, f := range []string{keep, gone} {
+	items := []string{keep, gone}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, s := range []string{
+	values := []string{
 		"insert into movie_files (movie_id, dbmovie_id, location, quality_profile) values (2, 2, '" + gone + "', 'HD')",
 		"insert into movie_files (movie_id, dbmovie_id, location) values (4, 4, '" + keep + "')",
 		"insert into movie_histories (movie_id, dbmovie_id, title, indexer) values (2, 2, 'Movie.02.1080p', 'nzbgeek')",
 		"update dbmovies set genres = 'Action, Science Fiction' where id = 2",
 		"update movies set created_at = '2025-01-02 03:04:05', updated_at = '2025-03-04 05:06:07' where id = 2",
-	} {
+	}
+	for valueIndex := range values {
+		s := values[valueIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	updated := database.Getdatarow[string](false, "select cast(updated_at as text) from movies where id = 2")
+	updated := database.Getdatarow[string](
+		false,
+		"select cast(updated_at as text) from movies where id = 2",
+	)
 	if updated == "" {
 		t.Fatal("fixture has no update timestamp")
 	}
 	_, out := libGet(t, HandleLibraryItem, "type=movie&id=2")
-	for _, want := range []string{
+	wants := []string{
 		`data-title="Movie 02"`, gone, "Movie.02.1080p", "Delete entry and its file", "don&#39;t add again",
 		`libAction(&#39;refresh&#39;, &#34;/api/movies/refresh/2&#34;)`,
 		`data-entry-table="movies" data-entry-id="2" data-db-table="dbmovies" data-db-id="2"`,
 		`libShowGenre(&#34;movie&#34;, &#34;Science Fiction&#34;)`, ">Action</button>",
 		"2025-01-02 03:04:05", updated,
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("item lacks %s", want)
 		}
@@ -148,19 +157,23 @@ func TestLibraryDeletePart(t *testing.T) {
 	dir := t.TempDir()
 	ep, track := filepath.Join(dir, "ep.mkv"), filepath.Join(dir, "track.mp3")
 
-	for _, f := range []string{ep, track} {
+	items := []string{ep, track}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, s := range []string{
+	values := []string{
 		"insert into dbserie_episodes (id, dbserie_id, identifier, title, season, episode) values (2, 1, 'S01E02', 'Second', '1', '2')",
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id) values (2, 1, 1, 2)",
 		"insert into serie_episode_files (serie_id, serie_episode_id, dbserie_id, dbserie_episode_id, location) values (1, 2, 1, 2, '" + ep + "')",
 		"insert into serie_episode_histories (serie_id, serie_episode_id, dbserie_id, dbserie_episode_id, title) values (1, 2, 1, 2, 'S01E02.rel')",
 		"insert into album_files (id, location) values (7, '" + track + "')",
-	} {
+	}
+	for valueIndex := range values {
+		s := values[valueIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}
@@ -226,11 +239,13 @@ func TestLibraryDeletePart(t *testing.T) {
 		t.Error("track row kept")
 	}
 
-	for _, form := range []url.Values{
+	forms := []url.Values{
 		{"part": {"file"}, "type": {"album"}, "id": {"7"}},
 		{"part": {"episode"}, "type": {"movie"}, "id": {"1"}},
 		{"part": {"entry"}, "type": {"series"}, "id": {"1"}},
-	} {
+	}
+	for formIndex := range forms {
+		form := forms[formIndex]
 		if code, _ := del(form); code != http.StatusNotFound {
 			t.Errorf("%v accepted", form)
 		}
@@ -241,31 +256,37 @@ func TestLibraryExtLinks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	libraryTestData(t)
 
-	for _, q := range []string{
+	items := []string{
 		"update dbmovies set imdb_id = 'tt1375666', moviedb_id = 27205, trakt_id = 16662, url = 'https://inception.example/' where id = 1",
 		"update dbseries set thetvdb_id = 81189, trakt_id = 1388 where id = 1",
 		"update dbserie_episodes set scraper_url = 'https://site.example/video/1/Pilot' where id = 1",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	_, out := libGet(t, HandleLibraryItem, "type=movie&id=1")
-	for _, want := range []string{
+	wants := []string{
 		"https://www.imdb.com/title/tt1375666", "https://www.themoviedb.org/movie/27205",
 		"https://trakt.tv/movies/16662", `href="https://inception.example/"`, "fa-brands fa-imdb",
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("movie lacks %s", want)
 		}
 	}
 
 	_, out = libGet(t, HandleLibraryItem, "type=series&id=1&filter=all")
-	for _, want := range []string{
+	values := []string{
 		"https://thetvdb.com/dereferrer/series/81189", "https://trakt.tv/shows/1388",
 		`href="https://site.example/"`, `href="https://site.example/video/1/Pilot"`,
-	} {
+	}
+	for valueIndex := range values {
+		want := values[valueIndex]
 		if !strings.Contains(out, want) {
 			t.Errorf("series lacks %s", want)
 		}
@@ -289,7 +310,7 @@ func TestLibraryAlbumTracks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	useMediaConfig(t, config.MediaConfig{Music: mediaGroup("Music")})
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbalbums (id, title) values (1, 'Album')",
 		"insert into albums (id, dbalbum_id, listname, missing) values (1, 1, 'Music List', 1)",
 		`insert into dbtracks (id, dbalbum_id, disc_number, track_number, title) values
@@ -298,14 +319,18 @@ func TestLibraryAlbumTracks(t *testing.T) {
 			(1, 1, 1, 11, 1, 1, '01 - Intro.flac', '/m/01 - Intro.flac'),
 			(2, 1, 1, 0, 0, 2, '02 - Song.flac', '/m/02 - Song.flac'),
 			(3, 1, 1, 0, 1, 9, '09 - Other Side.flac', '/m/09 - Other Side.flac')`,
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	files := map[string]uint{}
-	for _, tr := range libAlbumTracks(1, 1) {
+	trs := libAlbumTracks(new(uint(1)), new(uint(1)))
+	for trIndex := range trs {
+		tr := trs[trIndex]
 		files[tr.Title] = tr.FileID
 	}
 
@@ -448,11 +473,13 @@ func TestLibrarySeriesSearchButton(t *testing.T) {
 		t.Error("missing episode: no search button")
 	}
 
-	for _, s := range []string{
+	items := []string{
 		"update serie_episodes set missing = 0 where id = 1",
 		"insert into dbserie_episodes (id, dbserie_id, identifier, title, season, episode) values (3, 1, 'S00E01', 'Special', '0', '1')",
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id, missing) values (3, 1, 1, 3, 1)",
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}
@@ -468,5 +495,45 @@ func TestLibrarySeriesSearchButton(t *testing.T) {
 
 	if !shown() {
 		t.Error("wanted special missing: no search button")
+	}
+}
+
+// TestLibClockRuntime: the lengths of files (h:mm:ss, m:ss) and runtimes
+// of movies and episodes ("1h 5m", "42m"); nothing for unknown ones.
+func TestLibClockRuntime(t *testing.T) {
+	for sec, want := range map[int64]string{0: "", 59: "0:59", 754: "12:34", 3725: "1:02:05"} {
+		if got := libClock(sec); got != want {
+			t.Errorf("libClock(%d) = %q, want %q", sec, got, want)
+		}
+	}
+
+	for sec, want := range map[int64]string{0: "", 30: "", 2520: "42m", 3900: "1h 5m", 6720: "1h 52m"} {
+		if got := libRuntime(sec); got != want {
+			t.Errorf("libRuntime(%d) = %q, want %q", sec, got, want)
+		}
+	}
+}
+
+// TestLibEpisodeLength: an episode's own runtime, else the series' usual
+// one marked as such, else nothing.
+func TestLibEpisodeLength(t *testing.T) {
+	items := []struct {
+		own, series int64
+		want        string
+	}{
+		{2640, 2700, ">44m</td>"},
+		{0, 2700, ">≈ 45m</td>"},
+		{0, 0, "></td>"},
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
+		var b strings.Builder
+		if err := libEpisodeLength(c.own, c.series).Render(&b); err != nil {
+			t.Fatal(err)
+		}
+
+		if !strings.HasSuffix(b.String(), c.want) {
+			t.Errorf("libEpisodeLength(%d, %d) = %s", c.own, c.series, b.String())
+		}
 	}
 }

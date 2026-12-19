@@ -19,16 +19,18 @@ func TestRemoveUnmatchedUnder(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	for _, p := range []string{
+	items := []string{
 		"/downloads/Books/Alexandra Ivy - Verlockung der Düsternis/a.epub",
 		"/downloads/Books/Alexandra Ivy - Verlockung der Düsternis/sub/a.pdf",
 		"/downloads/Books/Alexandra Ivy - Verlockung der Düsternis",
 		"/downloads/Books/Alexandra Ivy - Verlockung der Düsternis 2/a.epub",
 		"/downloads/Books/Other/a.epub",
-	} {
+	}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if err := database.ExecNErr(
 			"insert into book_file_unmatcheds (listname, filepath, parsed_data) values ('structure', ?, '')",
-			p,
+			&p,
 		); err != nil {
 			t.Fatal(err)
 		}

@@ -9,7 +9,9 @@ import "github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 func typeMap(f func(lt *mediatype.LibraryType) (key, value string, ok bool)) map[string]string {
 	out := make(map[string]string)
 
-	for _, lt := range mediatype.LibraryTypes() {
+	lts := mediatype.LibraryTypes()
+	for ltIndex := range lts {
+		lt := lts[ltIndex]
 		if k, v, ok := f(&lt); ok {
 			out[k] = v
 		}
@@ -67,8 +69,8 @@ var (
 
 // The tables and traits of the Library kinds come from their media type.
 func init() {
-	for i := range libKinds {
-		k := &libKinds[i]
+	for libKindIndex := range libKinds {
+		k := &libKinds[libKindIndex]
 
 		lt := mediatype.LibraryTypeOf(k.Type)
 		if lt == nil {

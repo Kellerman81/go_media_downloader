@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Playlists of a Plex server (exports write video playlists of movies and
@@ -25,12 +27,12 @@ func (p *Provider) Playlists(ctx context.Context, serverURL, token string) ([]Pl
 	}
 
 	out := make([]Playlist, 0, len(resp.MediaContainer.Metadata))
-	for i := range resp.MediaContainer.Metadata {
+	for metadataIndex := range resp.MediaContainer.Metadata {
 		out = append(
 			out,
 			Playlist{
-				RatingKey: resp.MediaContainer.Metadata[i].RatingKey,
-				Title:     resp.MediaContainer.Metadata[i].Title,
+				RatingKey: resp.MediaContainer.Metadata[metadataIndex].RatingKey,
+				Title:     resp.MediaContainer.Metadata[metadataIndex].Title,
 			},
 		)
 	}
@@ -47,7 +49,7 @@ func (p *Provider) PlaylistItems(
 		ctx,
 		serverURL,
 		token,
-		"/playlists/"+url.PathEscape(playlistKey)+"/items",
+		logger.JoinStrings("/playlists/", url.PathEscape(playlistKey), "/items"),
 		nil,
 	)
 	if err != nil {
@@ -59,10 +61,10 @@ func (p *Provider) PlaylistItems(
 
 // itemsURI is the uri parameter naming library items of the server.
 func itemsURI(machineID string, ratingKeys []string) string {
-	return "server://" + machineID + "/com.plexapp.plugins.library/library/metadata/" + strings.Join(
+	return logger.JoinStrings("server://", machineID, "/com.plexapp.plugins.library/library/metadata/", logger.JoinStringsSep(
 		ratingKeys,
 		",",
-	)
+	))
 }
 
 // send runs a request of the server that answers nothing needed.
@@ -84,7 +86,7 @@ func (p *Provider) send(
 	return p.MakeRequest(
 		ctx,
 		method,
-		strings.TrimSuffix(serverURL, "/")+path+"?"+params.Encode(),
+		logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), path, "?", params.Encode()),
 		nil,
 		nil,
 		nil,
@@ -118,7 +120,7 @@ func (p *Provider) AddToPlaylist(
 		http.MethodPut,
 		serverURL,
 		token,
-		"/playlists/"+url.PathEscape(playlistKey)+"/items",
+		logger.JoinStrings("/playlists/", url.PathEscape(playlistKey), "/items"),
 		url.Values{"uri": {itemsURI(machineID, ratingKeys)}},
 	)
 }
@@ -130,5 +132,5 @@ func (p *Provider) RemoveFromPlaylist(
 	playlistItemID int,
 ) error {
 	return p.send(ctx, http.MethodDelete, serverURL, token,
-		"/playlists/"+url.PathEscape(playlistKey)+"/items/"+strconv.Itoa(playlistItemID), nil)
+		logger.JoinStrings("/playlists/", url.PathEscape(playlistKey), "/items/", strconv.Itoa(playlistItemID)), nil)
 }

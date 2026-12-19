@@ -62,14 +62,14 @@ func sharedPhotoOf(c *gin.Context) (*database.Picture, photoShareSelection, bool
 
 	if !database.Getdatarow[bool](
 		false,
-		"select exists(select 1 from pictures p where "+where+" and p.id = ?)",
+		logger.JoinStrings("select exists(select 1 from pictures p where ", where, " and p.id = ?)"),
 		args...) {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return nil, sel, false
 	}
 
-	p, err := database.GetPicture(uint(id))
+	p, err := database.GetPicture(new(uint(id)))
 	if err != nil || p == nil {
 		c.AbortWithStatus(http.StatusNotFound)
 
@@ -77,6 +77,35 @@ func sharedPhotoOf(c *gin.Context) (*database.Picture, photoShareSelection, bool
 	}
 
 	return p, sel, true
+}
+
+// sharedDiary is a shared trip of a photo diary: its days with notes as its
+// creator sees them, oldest first, 20 a page (?page=), the notes read-only.
+func sharedDiary(c *gin.Context, q photoQuery, base string, d *photoDiaryShare) gomponents.Node {
+	days, acc := d.days(q.Group)
+
+	page, _ := strconv.Atoi(c.Query("page"))
+	pages := max(1, (len(days)+photoDiaryDays-1)/photoDiaryDays)
+	page = min(max(page, 0), pages-1)
+	days = days[min(page*photoDiaryDays, len(days)):min((page+1)*photoDiaryDays, len(days))]
+
+	pager := func(p int, label, icon string) gomponents.Node {
+		return html.A(
+			html.Class("btn btn-sm btn-outline-secondary"),
+			html.Href(logger.JoinStrings(base, "?page=", strconv.Itoa(p))),
+			html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-1"))),
+			gomponents.Text(label),
+		)
+	}
+
+	return html.Div(
+		html.Div(html.ID("phGrid"), gomponents.Group(photoDiaryCards(q, base, acc, days, false))),
+		html.Div(
+			html.Class("d-flex gap-2"),
+			gomponents.If(page > 0, pager(page-1, t("Older days"), "fa-arrow-left")),
+			gomponents.If(page < pages-1, pager(page+1, t("Newer days"), "fa-arrow-right")),
+		),
+	)
 }
 
 func sharePhotosPage(c *gin.Context, s *database.ShareLink) {
@@ -92,9 +121,14 @@ func sharePhotosPage(c *gin.Context, s *database.ShareLink) {
 		return
 	}
 
-	base := "/share/" + s.Token
+	base := logger.JoinStrings("/share/", s.Token)
 	q := sel.query()
 	total := photoCount(q)
+
+	grid := html.Div(html.ID("phGrid"), renderPhotoGrid(q, base, ""))
+	if sel.Diary != nil {
+		grid = sharedDiary(c, q, base, sel.Diary)
+	}
 
 	sharePageWide(c, http.StatusOK, s.Title, "80rem", gomponents.Group([]gomponents.Node{
 		html.Div(
@@ -104,8 +138,7 @@ func sharePhotosPage(c *gin.Context, s *database.ShareLink) {
 				html.H1(html.Class("h4 mb-1"), gomponents.Text(s.Title)),
 				html.Div(
 					html.Class("text-muted small"),
-					gomponents.Text(tf("%d pictures", total)+" · "+
-						tf("Available until %s", s.Expires().Local().Format("2006-01-02 15:04"))),
+					gomponents.Text(logger.JoinStrings(tf("%d pictures", total), " · ", tf("Available until %s", s.Expires().Local().Format("2006-01-02 15:04")))),
 				),
 			),
 			html.Input(
@@ -122,7 +155,7 @@ func sharePhotosPage(c *gin.Context, s *database.ShareLink) {
 				sel.Allowed && total > 0,
 				html.A(
 					html.Class("btn btn-primary btn-sm"),
-					html.Href(base+"/zip"),
+					html.Href(logger.JoinStrings(base, "/zip")),
 					gomponents.Attr("download"),
 					html.I(
 						html.Class("fa-solid fa-file-zipper me-2"),
@@ -131,17 +164,15 @@ func sharePhotosPage(c *gin.Context, s *database.ShareLink) {
 				),
 			),
 		),
-		html.Div(html.ID("phGrid"), renderPhotoGrid(q, base, "")),
+		grid,
 		renderPhotoViewer(),
 		html.Script(
 			gomponents.Raw(
-				"var phBase = " + jsString(
+				logger.JoinStrings("var phBase = ", jsString(
 					base,
-				) + ", phAdmin = false, phDownload = " + strconv.FormatBool(
+				), ", phAdmin = false, phDownload = ", strconv.FormatBool(
 					sel.Allowed,
-				) +
-					", phNoInfo = " + strconv.FormatBool(!sel.Feedback) + ", phInteract = " + strconv.FormatBool(sel.Feedback) +
-					", phFilterable = false, phCsrf = '', phGroup = '';\n" + photosJS,
+				), ", phNoInfo = ", strconv.FormatBool(!sel.Feedback), ", phInteract = ", strconv.FormatBool(sel.Feedback), ", phFilterable = false, phCsrf = '', phGroup = '';\n"+photosJS),
 			),
 		),
 	}), html.StyleEl(gomponents.Raw(photosCSS)), html.Script(gomponents.Raw(trJS)),
@@ -168,7 +199,7 @@ func HandleSharePhotoGrid(c *gin.Context) {
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
-	_ = renderPhotoGrid(q, "/share/"+s.Token, c.Query("prev")).Render(c.Writer)
+	_ = renderPhotoGrid(q, logger.JoinStrings("/share/", s.Token), c.Query("prev")).Render(c.Writer)
 }
 
 // HandleSharePhotoThumb, HandleSharePhotoView and HandleSharePhotoOriginal
@@ -182,6 +213,13 @@ func HandleSharePhotoThumb(c *gin.Context) {
 func HandleSharePhotoView(c *gin.Context) {
 	if p, _, ok := sharedPhotoOf(c); ok {
 		servePhotoView(c, p)
+	}
+}
+
+// HandleSharePhotoLive sends the clip of a shared live photo.
+func HandleSharePhotoLive(c *gin.Context) {
+	if p, _, ok := sharedPhotoOf(c); ok {
+		servePhotoLive(c, p)
 	}
 }
 
@@ -203,6 +241,7 @@ func HandleSharePhotoOriginal(c *gin.Context) {
 	if !play {
 		c.Header("Content-Disposition", attachment(filepath.Base(p.Location)))
 	}
+
 	c.File(p.Location)
 }
 
@@ -233,32 +272,32 @@ func writePhotoZip(c *gin.Context, q photoQuery, title string) {
 	rows := database.StructscanT[database.Picture](
 		false,
 		0,
-		"select "+photoColumns+" from pictures p where "+where+q.order(),
+		logger.JoinStrings("select ", photoColumns, " from pictures p where ", where, q.order()),
 		args...)
 
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", attachment(logger.StringToSlug(title)+".zip"))
+	c.Header("Content-Disposition", attachment(logger.JoinStrings(logger.StringToSlug(title), ".zip")))
 	c.Status(http.StatusOK)
 
 	zw := zip.NewWriter(c.Writer)
 	used := make(map[string]bool)
 
-	for i := range rows {
-		name := filepath.Base(rows[i].Location)
-		if rows[i].Folder != "" {
-			name = rows[i].Folder + "/" + name
+	for rowIndex := range rows {
+		name := filepath.Base(rows[rowIndex].Location)
+		if rows[rowIndex].Folder != "" {
+			name = logger.JoinStrings(rows[rowIndex].Folder, "/", name)
 		}
 
 		for n := 2; used[strings.ToLower(name)]; n++ {
 			ext := filepath.Ext(name)
 
-			name = strings.TrimSuffix(name, ext) + " (" + strconv.Itoa(n) + ")" + ext
+			name = logger.JoinStrings(strings.TrimSuffix(name, ext), " (", strconv.Itoa(n), ")", ext)
 		}
 
 		used[strings.ToLower(name)] = true
 
-		if err := zipFile(zw, rows[i].Location, name); err != nil {
-			logger.Logtype("warn", 0).Err(err).Str("file", rows[i].Location).Msg("Share link: ZIP")
+		if err := zipFile(zw, rows[rowIndex].Location, name); err != nil {
+			logger.Logtype("warn", 0).Err(err).Str("file", rows[rowIndex].Location).Msg("Share link: ZIP")
 
 			continue
 		}
@@ -282,6 +321,7 @@ func shareVoter(c *gin.Context, s *database.ShareLink, create bool) string {
 		}
 
 		b := make([]byte, 16)
+
 		_, _ = rand.Read(b)
 		v = hex.EncodeToString(b)
 
@@ -289,7 +329,7 @@ func shareVoter(c *gin.Context, s *database.ShareLink, create bool) string {
 		c.SetCookie(shareVisitorCookie, v, 365*24*3600, "/share/", "", c.Request.TLS != nil, true)
 	}
 
-	return "share:" + strconv.FormatUint(uint64(s.ID), 10) + ":" + v
+	return logger.JoinStrings("share:", strconv.FormatUint(uint64(s.ID), 10), ":", v)
 }
 
 // shareVoterLink is the share link id of a shareVoter key, 0 for others.
@@ -332,7 +372,7 @@ func HandleSharePhotoInfo(c *gin.Context) {
 		return
 	}
 
-	pub := publicInteractOf(p.ID, shareVoter(c, s, true))
+	pub := publicInteractOf(&p.ID, new(shareVoter(c, s, true)))
 
 	c.JSON(http.StatusOK, publicPhotoInfo{ID: p.ID, Tags: make([]photoInfoTag, 0), Public: &pub})
 }
@@ -345,7 +385,7 @@ func HandleSharePhotoVote(c *gin.Context) {
 		return
 	}
 
-	publicVote(c, p.ID, shareVoter(c, s, false))
+	publicVote(c, &p.ID, new(shareVoter(c, s, false)))
 }
 
 // HandleSharePhotoComment stores a visitor's comment on a shared picture
@@ -357,7 +397,8 @@ func HandleSharePhotoComment(c *gin.Context) {
 	}
 
 	voter := shareVoter(c, s, false)
-	if voter == "" || !publicTokenValid(c.PostForm("token"), voter, publicCommentMinAge, time.Now()) {
+	if voter == "" ||
+		!publicTokenValid(c.PostForm("token"), voter, publicCommentMinAge, time.Now()) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Reload the page and try again.")})
 
 		return

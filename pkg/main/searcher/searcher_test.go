@@ -90,7 +90,8 @@ func TestCalculateAudioBitratePriorityFromFile(t *testing.T) {
 		{0, "mp3", 0},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := calculateAudioBitratePriorityFromFile(tt.bitrate, tt.format); got != tt.want {
 			t.Errorf("calculateAudioBitratePriorityFromFile(%d, %q) = %d, want %d",
 				tt.bitrate, tt.format, got, tt.want)
@@ -111,7 +112,8 @@ func TestGetsearchtype(t *testing.T) {
 		{100, true, true, "upgrade", nil},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		got, err := getsearchtype(tt.prio, tt.dont, tt.force)
 		if got != tt.want || !errors.Is(err, tt.wantErr) {
 			t.Errorf("getsearchtype(%d, %t, %t) = %q, %v", tt.prio, tt.dont, tt.force, got, err)
@@ -197,9 +199,9 @@ func TestSortAcceptedByPriority(t *testing.T) {
 	sortAcceptedByPriority(accepted)
 
 	want := []string{"high-a", "high-b", "mid", "low"}
-	for i, w := range want {
-		if accepted[i].NZB.Title != w {
-			t.Fatalf("index %d: got %q, want %q", i, accepted[i].NZB.Title, w)
+	for wantIndex := range want {
+		if accepted[wantIndex].NZB.Title != want[wantIndex] {
+			t.Fatalf("index %d: got %q, want %q", wantIndex, accepted[wantIndex].NZB.Title, want[wantIndex])
 		}
 	}
 
@@ -214,9 +216,10 @@ func TestSortAcceptedByPriority(t *testing.T) {
 	}
 	sortAcceptedByPriority(accepted)
 
-	for i, w := range []string{"s2026e39-high", "s2026e39-low", "by-title"} {
-		if accepted[i].NZB.Title != w {
-			t.Fatalf("title matched, index %d: got %q, want %q", i, accepted[i].NZB.Title, w)
+	wList := []string{"s2026e39-high", "s2026e39-low", "by-title"}
+	for elementIndex := range wList {
+		if accepted[elementIndex].NZB.Title != wList[elementIndex] {
+			t.Fatalf("title matched, index %d: got %q, want %q", elementIndex, accepted[elementIndex].NZB.Title, wList[elementIndex])
 		}
 	}
 }
@@ -296,7 +299,7 @@ func TestHomeReleaseFrom(t *testing.T) {
 	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	q := &config.QualityConfig{HomeReleaseDaysBefore: 3, TheatricalToHomeDays: 60}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		digital, physical, theatrical string
 		wait                          bool
 		from                          string
@@ -305,7 +308,9 @@ func TestHomeReleaseFrom(t *testing.T) {
 		{"", "2026-06-03", "", false, "2026-05-31"},
 		{"", "", "2026-05-01", true, "2026-06-30"},
 		{"", "", "2026-03-01", false, "2026-04-30"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		from, wait := homeReleaseFrom(tc.digital, tc.physical, tc.theatrical, q, now)
 		if wait != tc.wait || from.Format("2006-01-02") != tc.from {
 			t.Errorf("%+v: wait %t from %s", tc, wait, from.Format("2006-01-02"))
@@ -413,17 +418,18 @@ func TestPreferProtocol(t *testing.T) {
 	)
 
 	var order []string
-	for i := range s.Accepted {
-		order = append(order, s.Accepted[i].NZB.Title)
+	for acceptedIndex := range s.Accepted {
+		order = append(order, s.Accepted[acceptedIndex].NZB.Title)
 	}
 
-	if strings.Join(order, ",") != "u1,t1,t2,t3" {
+	if logger.JoinStringsSep(order, ",") != "u1,t1,t2,t3" {
 		t.Errorf("order %v", order)
 	}
 
-	for i, want := range []bool{false, true, true, false} {
-		if _, wait := s.waitForProtocol(&s.Accepted[i], q); wait != want {
-			t.Errorf("%s: wait %t, want %t", s.Accepted[i].NZB.Title, wait, want)
+	wantList := []bool{false, true, true, false}
+	for elementIndex := range wantList {
+		if _, wait := s.waitForProtocol(&s.Accepted[elementIndex], q); wait != wantList[elementIndex] {
+			t.Errorf("%s: wait %t, want %t", s.Accepted[elementIndex].NZB.Title, wait, wantList[elementIndex])
 		}
 	}
 
@@ -463,12 +469,25 @@ func TestMediaSearchThroughMock(t *testing.T) {
 		nzbDir := t.TempDir()
 		cfg := config.MainConfig{}
 		cfg.General.WorkerFiles, cfg.General.WorkerParse, cfg.General.WorkerSearch = 1, 1, 1
-		cfg.Indexers = []config.IndexersConfig{{
-			Name: "MockNZB", IndexerType: "newznab", URL: "http://indexer.mock", Apikey: "mock", Enabled: true,
-		}}
-		cfg.Downloader = []config.DownloaderConfig{{
-			Name: "MockSABnzbd", DlType: "sabnzbd", Hostname: "sabnzbd.mock", Port: 8080, Password: "mock", Enabled: true,
-		}}
+		cfg.Indexers = []config.IndexersConfig{
+			{
+				Name:        "MockNZB",
+				IndexerType: "newznab",
+				URL:         "http://indexer.mock",
+				Apikey:      "mock",
+				Enabled:     true,
+			},
+		}
+		cfg.Downloader = []config.DownloaderConfig{
+			{
+				Name:     "MockSABnzbd",
+				DlType:   "sabnzbd",
+				Hostname: "sabnzbd.mock",
+				Port:     8080,
+				Password: "mock",
+				Enabled:  true,
+			},
+		}
 		cfg.Regex = []config.RegexConfig{{Name: "R"}}
 		cfg.Lists = []config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "listA"}}}
 		cfg.Paths = []config.PathsConfig{{Name: "alpha"}, {Name: "nzb", Path: nzbDir}}
@@ -478,17 +497,29 @@ func TestMediaSearchThroughMock(t *testing.T) {
 			WantedQuality:            []string{"webdl", "bluray"},
 			UseForPriorityResolution: true,
 			UseForPriorityQuality:    true,
-			Indexer: []config.QualityIndexerConfig{{
-				TemplateIndexer: "MockNZB", TemplateDownloader: "MockSABnzbd", TemplatePathNzb: "nzb", TemplateRegex: "R",
-				CategoryDownloader: "movies", CategoriesIndexer: "2000",
-			}},
+			Indexer: []config.QualityIndexerConfig{
+				{
+					TemplateIndexer:    "MockNZB",
+					TemplateDownloader: "MockSABnzbd",
+					TemplatePathNzb:    "nzb",
+					TemplateRegex:      "R",
+					CategoryDownloader: "movies",
+					CategoriesIndexer:  "2000",
+				},
+			},
 		}}
 		cfg.Scheduler = []config.SchedulerConfig{{Name: "Default", IntervalImdb: "3d"}}
-		cfg.Media.Movies = []config.MediaTypeConfig{{
-			Name: "EN", TemplateQuality: "HD", TemplateScheduler: "Default",
-			Data:  []config.MediaDataConfig{{TemplatePath: "alpha"}},
-			Lists: []config.MediaListsConfig{{Name: "EN List", TemplateList: "listA", TemplateQuality: "HD", Enabled: true}},
-		}}
+		cfg.Media.Movies = []config.MediaTypeConfig{
+			{
+				Name:              "EN",
+				TemplateQuality:   "HD",
+				TemplateScheduler: "Default",
+				Data:              []config.MediaDataConfig{{TemplatePath: "alpha"}},
+				Lists: []config.MediaListsConfig{
+					{Name: "EN List", TemplateList: "listA", TemplateQuality: "HD", Enabled: true},
+				},
+			},
+		}
 
 		b, err := toml.Marshal(cfg)
 		if err != nil {
@@ -509,10 +540,12 @@ func TestMediaSearchThroughMock(t *testing.T) {
 		t.Cleanup(worker.CloseWorkerPools)
 		Init()
 
-		for _, q := range []string{
+		items := []string{
 			"insert into dbmovies (id, title, year, imdb_id, moviedb_id) values (1, 'The Mock Heist', 2021, 'tt7700001', 770001)",
 			"insert into movies (id, dbmovie_id, listname, missing, quality_profile) values (1, 1, 'EN List', 1, 'HD')",
-		} {
+		}
+		for itemIndex := range items {
+			q := items[itemIndex]
 			if err := database.ExecNErr(q); err != nil {
 				t.Fatal(err)
 			}
@@ -528,14 +561,18 @@ func TestMediaSearchThroughMock(t *testing.T) {
 
 		if len(s.Accepted) == 0 {
 			reasons := make([]string, 0, len(s.Denied))
-			for _, d := range s.Denied {
+			values := s.Denied
+			for valueIndex := range values {
+				d := values[valueIndex]
 				reasons = append(reasons, d.NZB.Title+": "+d.Reason+" "+d.AdditionalReasonStr)
 			}
 
-			t.Fatalf("no release accepted; denied:\n%s", strings.Join(reasons, "\n"))
+			t.Fatalf("no release accepted; denied:\n%s", logger.JoinStringsSep(reasons, "\n"))
 		}
 
-		for _, a := range s.Accepted {
+		entries := s.Accepted
+		for entryIndex := range entries {
+			a := entries[entryIndex]
 			if !strings.Contains(a.NZB.Title, "1080p") || strings.Contains(a.NZB.Title, "German") {
 				t.Errorf("accepted %q against the profile (1080p WEB-DL or BluRay)", a.NZB.Title)
 			}
@@ -553,7 +590,8 @@ func TestMediaSearchThroughMock(t *testing.T) {
 			mocktest.GetJSON(t, ctx, mockURL, "/_mock/downloads", &downloads)
 
 			if len(downloads) > 0 {
-				if downloads[0].Client != "sabnzbd" || !strings.HasPrefix(downloads[0].Name, "The.Mock.Heist.2021.1080p") ||
+				if downloads[0].Client != "sabnzbd" ||
+					!strings.HasPrefix(downloads[0].Name, "The.Mock.Heist.2021.1080p") ||
 					downloads[0].Category != "movies" {
 					t.Fatalf("download: %+v", downloads[0])
 				}
@@ -568,7 +606,10 @@ func TestMediaSearchThroughMock(t *testing.T) {
 			}
 		}
 
-		if n := database.Getdatarow[int](false, "select count() from movie_histories where movie_id = 1"); n != 1 {
+		if n := database.Getdatarow[int](
+			false,
+			"select count() from movie_histories where movie_id = 1",
+		); n != 1 {
 			t.Errorf("%d history rows, want 1", n)
 		}
 	})
@@ -577,7 +618,7 @@ func TestMediaSearchThroughMock(t *testing.T) {
 // TestIDSearchFallback: an empty ID search falls back to the titles, or
 // with only search_for_alternate_title_if_empty to the alternate titles.
 func TestIDSearchFallback(t *testing.T) {
-	for _, c := range []struct {
+	items := []struct {
 		q          config.QualityConfig
 		found      int
 		title, alt bool
@@ -588,9 +629,19 @@ func TestIDSearchFallback(t *testing.T) {
 		{config.QualityConfig{SearchForAlternateTitleIfEmpty: true}, 0, false, false},
 		{config.QualityConfig{SearchForTitleIfEmpty: true, SearchForAlternateTitleIfEmpty: true, BackupSearchForAlternateTitle: true}, 3, false, false},
 		{config.QualityConfig{}, 0, false, false},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		if title, alt := idSearchFallback(&c.q, c.found); title != c.title || alt != c.alt {
-			t.Errorf("%+v found %d: title %v alt %v, want %v %v", c.q, c.found, title, alt, c.title, c.alt)
+			t.Errorf(
+				"%+v found %d: title %v alt %v, want %v %v",
+				c.q,
+				c.found,
+				title,
+				alt,
+				c.title,
+				c.alt,
+			)
 		}
 	}
 }

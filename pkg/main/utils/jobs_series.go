@@ -90,21 +90,21 @@ func refreshseries(
 
 	var err error
 
-	for idx := range tbl {
+	for tblIndex := range tbl {
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err
 		}
 
 		logger.Logtype("info", 0).
-			Int(logger.StrTvdb, tbl[idx].Num).
-			Int("row", idx).
+			Int(logger.StrTvdb, tbl[tblIndex].Num).
+			Int("row", tblIndex).
 			Int("of", of).
 			Msg("Refresh Serie")
 
-		errsub := importfeed.JobImportDBSeriesStatic(&tbl[idx], cfgp, firstPageOnly)
+		errsub := importfeed.JobImportDBSeriesStatic(&tbl[tblIndex], cfgp, firstPageOnly)
 		if errsub != nil {
 			logger.Logtype("error", 1).
-				Int(logger.StrTvdb, tbl[idx].Num).
+				Int(logger.StrTvdb, tbl[tblIndex].Num).
 				Err(errsub).
 				Msg("Import series failed")
 
@@ -177,7 +177,10 @@ func structurefolders(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 			continue
 		}
 
-		checkRuntime, deleteWrongLanguage := config.QualityChecks(dataimport.TemplatePath, defaulttemplate)
+		checkRuntime, deleteWrongLanguage := config.QualityChecks(
+			dataimport.TemplatePath,
+			defaulttemplate,
+		)
 
 		// Books and comics are organized by folder; loose ones get one first.
 		if cfgp.IsType == config.MediaTypeBook || cfgp.IsType == config.MediaTypeComic {
@@ -196,16 +199,16 @@ func structurefolders(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 			continue
 		}
 
-		for idx := range entry {
+		for entryIndex := range entry {
 			if err := logger.CheckContextEnded(ctx); err != nil {
 				return err
 			}
 
-			if !entry[idx].IsDir() {
+			if !entry[entryIndex].IsDir() {
 				continue
 			}
 
-			folderPath := filepath.Join(dataimport.CfgPath.Path, entry[idx].Name())
+			folderPath := filepath.Join(dataimport.CfgPath.Path, entry[entryIndex].Name())
 
 			if isAudioType {
 				// For music/audiobooks, recurse into subdirectories to find album folders
@@ -263,7 +266,9 @@ func structureFolderRecursive(
 	checkRuntime, deleteWrongLanguage bool,
 	pl pond.TaskGroup,
 ) {
-	for _, fp := range structure.CollectAlbumFolders(ctx, folderPath, cfgp, dataimport.CfgPath) {
+	fps := structure.CollectAlbumFolders(ctx, folderPath, cfgp, dataimport.CfgPath)
+	for fpIndex := range fps {
+		fp := fps[fpIndex]
 		pl.Submit(func() {
 			defer logger.HandlePanic()
 

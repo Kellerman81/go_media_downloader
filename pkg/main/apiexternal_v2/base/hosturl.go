@@ -1,6 +1,7 @@
 package base
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"net/url"
 	"strconv"
 	"strings"
@@ -18,7 +19,7 @@ func SplitHostURL(
 ) (host string, port int, useSSL bool, path string) {
 	raw = strings.TrimSpace(raw)
 	if !strings.Contains(raw, "://") {
-		raw = "http://" + raw
+		raw = logger.JoinStrings("http://", raw)
 	}
 
 	u, err := url.Parse(raw)
@@ -36,7 +37,7 @@ func SplitHostURL(
 	}
 
 	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
+		host = logger.JoinStrings("[", host, "]")
 	}
 
 	if port == 0 {

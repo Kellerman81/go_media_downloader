@@ -43,7 +43,11 @@ func TestLibraryReader(t *testing.T) {
 		t.Fatalf("range: %d %q", w.Code, w.Body)
 	}
 
-	if w := callAs(admin, HandleLibraryReadProgress, url.Values{"id": {"51"}, "pct": {"NaN"}}); w.Code != http.StatusBadRequest {
+	if w := callAs(
+		admin,
+		HandleLibraryReadProgress,
+		url.Values{"id": {"51"}, "pct": {"NaN"}},
+	); w.Code != http.StatusBadRequest {
 		t.Fatalf("non-finite progress: %d %s", w.Code, w.Body.String())
 	}
 
@@ -56,8 +60,8 @@ func TestLibraryReader(t *testing.T) {
 	}
 
 	if c := database.PlayCompletions(
-		"admin",
-		"book",
+		new("admin"),
+		new("book"),
 		"book_files",
 		"book_id",
 		new(uint64(1)),

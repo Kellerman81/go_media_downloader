@@ -30,22 +30,22 @@ func refreshbooks(ctx context.Context, cfgp *config.MediaTypeConfig, arr []strin
 
 	var err error
 
-	for idx := range arr {
+	for elementIndex := range arr {
 		if err := logger.CheckContextEnded(ctx); err != nil {
 			return err
 		}
 
 		logger.Logtype("info", 1).
-			Str("isbn", arr[idx]).
+			Str("isbn", arr[elementIndex]).
 			Msg("Refresh Book")
 
-		listid := getrefreshbooklistid(&arr[idx], cfgp)
+		listid := getrefreshbooklistid(&arr[elementIndex], cfgp)
 		if listid == -1 {
 			continue
 		}
 
 		_, errsub := importfeed.JobImportBooks(
-			ctx, arr[idx],
+			ctx, &arr[elementIndex],
 			cfgp,
 			listid,
 			false,

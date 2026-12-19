@@ -34,7 +34,7 @@ func TestMediaReports(t *testing.T) {
 		t.Fatalf("open reports: %d", CountMediaReports())
 	}
 
-	if err := CloseMediaReports("movie", new(uint(3))); err != nil || CountMediaReports() != 0 {
+	if err := CloseMediaReports(new("movie"), new(uint(3))); err != nil || CountMediaReports() != 0 {
 		t.Errorf("after closing the file's reports: %d, %v", CountMediaReports(), err)
 	}
 }
@@ -43,17 +43,19 @@ func TestMediaReports(t *testing.T) {
 func TestUserMediaReports(t *testing.T) {
 	useUsersTestDB(t)
 
-	for _, r := range []MediaReport{
+	items := []MediaReport{
 		{Username: "bea", Kind: "movie", FileID: 1, Title: "first", Reason: "quality"},
 		{Username: "cid", Kind: "movie", FileID: 1, Title: "other", Reason: "quality"},
 		{Username: "bea", Kind: "album", FileID: 2, Title: "second", Reason: "language"},
-	} {
+	}
+	for itemIndex := range items {
+		r := items[itemIndex]
 		if err := AddMediaReport(&r); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	got := UserMediaReports("Bea")
+	got := UserMediaReports(new("Bea"))
 	if len(got) != 2 || got[0].Title != "second" || got[1].Title != "first" ||
 		got[0].CreatedAt == "" {
 		t.Errorf("reports of bea: %+v", got)

@@ -22,13 +22,15 @@ func calDate(s string) time.Time {
 }
 
 func TestCalendarStateRange(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		view, date, first, last, prev, next string
 	}{
 		{"month", "2026-12-17", "2026-12-01", "2026-12-31", "2026-11-01", "2027-01-01"},
 		{"week", "2026-12-17", "2026-12-13", "2026-12-19", "2026-12-10", "2026-12-24"}, // Sunday to Saturday
 		{"agenda", "2026-12-17", "2026-12-10", "2027-02-07", "2026-10-18", "2027-02-15"},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		st := calendarState{View: tc.view, Filter: "all", Date: calDate(tc.date)}
 
 		first, last := st.Range()
@@ -124,7 +126,9 @@ func TestICalTextAndFolding(t *testing.T) {
 	long := "DESCRIPTION:" + strings.Repeat("Größe ", 40)
 
 	folded := foldICalLine(long)
-	for _, l := range strings.Split(folded, "\r\n") {
+	items := strings.Split(folded, "\r\n")
+	for itemIndex := range items {
+		l := items[itemIndex]
 		if len(l) > 75 || !utf8.ValidString(l) {
 			t.Fatalf("folded line %q: %d octets, valid UTF-8 %v", l, len(l), utf8.ValidString(l))
 		}
@@ -139,7 +143,7 @@ func TestCalendarICalHandler(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN"), Series: mediaGroup("TV")})
 
 	day := time.Now().UTC().Format("2006-01-02")
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, release_date, overview) values (1, 'Upcoming, Part 1', '" + day + " 00:00:00+00:00', 'Line one\nLine two')",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 1, 'Other List')",
 		"insert into dbseries (id, seriename) values (1, 'Show')",
@@ -147,7 +151,9 @@ func TestCalendarICalHandler(t *testing.T) {
 		"insert into dbserie_episodes (id, dbserie_id, season, episode, identifier, first_aired) values (1, 1, '1', '2', 'S01E02', '" + day + " 00:00:00+00:00')",
 		"insert into serie_episodes (id, dbserie_id, serie_id, dbserie_episode_id) values (1, 1, 1, 1)",
 		"insert into serie_episode_files (location, serie_episode_id, serie_id) values ('/x.mkv', 1, 1)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -197,7 +203,9 @@ func TestCalendarICalHandler(t *testing.T) {
 		t.Errorf("only missing:\n%s", body)
 	}
 
-	for _, l := range strings.Split(body, "\r\n") {
+	values := strings.Split(body, "\r\n")
+	for valueIndex := range values {
+		l := values[valueIndex]
 		if len(l) > 75 {
 			t.Errorf("unfolded line %q", l)
 		}
@@ -207,7 +215,7 @@ func TestCalendarICalHandler(t *testing.T) {
 func TestCalendarImageURL(t *testing.T) {
 	str := func(s string) *string { return &s }
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		path *string
 		base string
 		want string
@@ -219,7 +227,9 @@ func TestCalendarImageURL(t *testing.T) {
 		{str("relative.jpg"), "", ""},
 		{str(""), "https://x", ""},
 		{nil, "https://x", ""},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		if got := calendarImageURL(tc.path, tc.base); got != tc.want {
 			t.Errorf("calendarImageURL(%v, %q) = %q, want %q", tc.path, tc.base, got, tc.want)
 		}
@@ -249,11 +259,13 @@ func TestCalendarBooks(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{Books: mediaGroup("Books")})
 
 	day := time.Now().UTC().Format("2006-01-02")
-	for _, q := range []string{
+	items := []string{
 		"insert into dbauthors (id, name) values (1, 'Sebastian Fitzek')",
 		"insert into dbbooks (id, title, publish_date, dbauthor_id, cover_url) values (1, 'Der Nachtzug', '" + day + " 00:00:00+00:00', 1, 'https://covers.example/1.jpg')",
 		"insert into books (id, dbbook_id, listname) values (1, 1, 'Books List')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -273,10 +285,12 @@ func TestCalendarComics(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{Comics: mediaGroup("Comics")})
 
 	day := time.Now().UTC().Format("2006-01-02")
-	for _, q := range []string{
+	items := []string{
 		"insert into dbcomics (id, title, series_name, number, publisher, comicvine_id, publish_date) values (1, 'Saga #2', 'Saga', '2', 'Image', '330001', '" + day + "')",
 		"insert into comics (id, dbcomic_id, listname) values (1, 1, 'Comics List')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -306,7 +320,7 @@ func TestCalendarExternalLinks(t *testing.T) {
 	)
 
 	day := time.Now().UTC().Format("2006-01-02")
-	for _, q := range []string{
+	items := []string{
 		"insert into dbartists (id, name) values (1, 'Pink Floyd')",
 		"insert into dbalbums (id, title, release_date, musicbrainz_release_group_id, musicbrainz_release_id, discogs_master_id, deezer_id, itunes_id) " +
 			"values (1, 'The Wall', '" + day + "', 'mb-group', 'mb-rel', '0', '302127', '')",
@@ -318,20 +332,26 @@ func TestCalendarExternalLinks(t *testing.T) {
 		"insert into audiobooks (id, dbaudiobook_id, listname) values (1, 1, 'Audiobooks List')",
 		"insert into dbbooks (id, title, publish_date, dbauthor_id, isbn_13) values (1, 'Rumo', '" + day + "', 2, '9783492045698')",
 		"insert into books (id, dbbook_id, listname) values (1, 1, 'Books List')",
-	} {
+	}
+	for itemIndex2 := range items {
+		q := items[itemIndex2]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	byType := map[string]calendarEvent{}
-	for _, e := range (calendarState{View: "week", Filter: "all", Date: calDate(day)}).Events() {
+	values := (calendarState{View: "week", Filter: "all", Date: calDate(day)}).Events()
+	for valueIndex := range values {
+		e := values[valueIndex]
 		byType[e.Type] = e
 	}
 
 	urls := func(e calendarEvent) []string {
 		out := make([]string, 0, len(e.Links))
-		for _, l := range e.Links {
+		items := e.Links
+		for itemIndex := range items {
+			l := items[itemIndex]
 			out = append(out, l.Label+" "+l.URL)
 		}
 
@@ -388,23 +408,27 @@ func TestCalendarSeriesScraperLink(t *testing.T) {
 	useMediaConfig(t, config.MediaConfig{Series: mediaGroup("X")})
 
 	day := time.Now().UTC().Format("2006-01-02")
-	for _, q := range []string{
+	items := []string{
 		"insert into dbseries (id, seriename) values (1, 'Site Show')",
 		"insert into dbserie_episodes (id, dbserie_id, title, identifier, first_aired, scraper_url) values " +
 			"(1, 1, 'Scene', '" + day + "', '" + day + "', 'https://site.example/videos/1'), " +
 			"(2, 1, 'Other', 'x', '" + day + "', 'javascript:alert(1)')",
 		"insert into series (id, dbserie_id, listname) values (1, 1, 'X List')",
 		"insert into serie_episodes (id, serie_id, dbserie_episode_id, dbserie_id) values (1, 1, 1, 1), (2, 1, 2, 1)",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	links := map[string][]calendarExtLink{}
-	for _, e := range (calendarState{View: "week", Filter: "series", Date: calDate(day)}).Events() {
-		for i := range e.Links {
-			e.Links[i].Label = plain(e.Links[i].Label)
+	values := (calendarState{View: "week", Filter: "series", Date: calDate(day)}).Events()
+	for valueIndex := range values {
+		e := values[valueIndex]
+		for linkIndex := range e.Links {
+			e.Links[linkIndex].Label = plain(e.Links[linkIndex].Label)
 		}
 
 		links[e.EpTitle] = e.Links
@@ -437,7 +461,7 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 	today := time.Now() // local, like the calendar: UTC is a day behind after midnight
 	past, todayS := today.AddDate(0, 0, -2).Format("2006-01-02"), today.Format("2006-01-02")
 
-	for _, q := range []string{
+	items := []string{
 		// Movie 1: released two days ago, monitored, missing -> overdue.
 		"insert into dbmovies (id, title, release_date, genres, imdb_id, moviedb_id) values (1, 'Late One', '" + past + "', 'Action, Horror', 'tt1', 5)",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List')",
@@ -456,7 +480,9 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 			"(1, 1, 'A', 'Ep A', '1', '1', '" + todayS + "'), (2, 1, 'B', 'Ep B', '1', '2', '" + todayS + "'), (3, 1, 'C', 'Ep C', '1', '3', '" + todayS + "')",
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id) values (11, 4, 1, 1), (12, 4, 1, 2), (13, 4, 1, 3)",
 		"insert into serie_episode_files (id, serie_id, serie_episode_id, dbserie_id, dbserie_episode_id, location) values (7, 4, 12, 1, 2, '/x/b.mkv')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -465,7 +491,9 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 	st := calendarState{View: "agenda", Filter: "all", Date: calDate(todayS)}
 	byTitle := map[string]calendarEvent{}
 
-	for _, e := range st.Events() {
+	values := st.Events()
+	for valueIndex := range values {
+		e := values[valueIndex]
 		byTitle[e.Title] = e
 	}
 
@@ -542,7 +570,9 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 	}
 
 	agenda := page("agenda")
-	for _, want := range []string{"All media groups", "Any genre", `<option value="Horror">`, "Search overdue (2)", "2 overdue", "1 partly downloaded", `{&#34;type&#34;:&#34;movie&#34;,&#34;id&#34;:3}`, "2 new since yesterday"} {
+	wants := []string{"All media groups", "Any genre", `<option value="Horror">`, "Search overdue (2)", "2 overdue", "1 partly downloaded", `{&#34;type&#34;:&#34;movie&#34;,&#34;id&#34;:3}`, "2 new since yesterday"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(agenda, want) {
 			t.Errorf("page lacks %q", want)
 		}
@@ -586,7 +616,9 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 // TestMovieLinksWebsite: the website link is left out when it is a link
 // shown already (often the IMDb page).
 func TestMovieLinksWebsite(t *testing.T) {
-	for _, site := range []string{"https://www.imdb.com/title/tt0092494", "http://imdb.com/title/tt0092494/"} {
+	sites := []string{"https://www.imdb.com/title/tt0092494", "http://imdb.com/title/tt0092494/"}
+	for siteIndex := range sites {
+		site := sites[siteIndex]
 		links := movieLinks("tt0092494", 11548, 0, site)
 		if len(links) != 2 { // IMDb and TMDB
 			t.Errorf("%s shown again: %+v", site, links)
@@ -606,13 +638,17 @@ func TestMovieLinksWebsite(t *testing.T) {
 func TestCalendarLegend(t *testing.T) {
 	out := renderComponentToString(renderCalendarLegend())
 
-	for _, e := range []calendarEvent{{Downloaded: true}, {Partial: true}, {Overdue: true}, {Monitored: true}, {}} {
+	items := []calendarEvent{{Downloaded: true}, {Partial: true}, {Overdue: true}, {Monitored: true}, {}}
+	for itemIndex := range items {
+		e := items[itemIndex]
 		if !strings.Contains(out, getEventBadgeColor(e)) {
 			t.Errorf("legend lacks %s", getEventBadgeColor(e))
 		}
 	}
 
-	for _, label := range []string{"Downloaded", "Partly downloaded", "Overdue", "Monitored", "Unmonitored", "New"} {
+	labels := []string{"Downloaded", "Partly downloaded", "Overdue", "Monitored", "Unmonitored", "New"}
+	for labelIndex := range labels {
+		label := labels[labelIndex]
 		if !strings.Contains(out, label) {
 			t.Errorf("legend lacks %q", label)
 		}

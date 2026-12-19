@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/suggest"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -29,7 +30,7 @@ const settingSuggestions = "suggestions"
 
 // suggestionsOn reports whether the account switched suggestions on.
 func suggestionsOn(user string) bool {
-	return user != "" && database.GetUserSetting(user, settingSuggestions) == "1"
+	return user != "" && database.GetUserSetting(new(user), new(string(settingSuggestions))) == "1"
 }
 
 // settingSuggestHidden are the titles the account dismissed from its
@@ -43,7 +44,7 @@ const suggestHiddenMax = 500
 func suggestHidden(user, kind string) []uint {
 	var all map[string][]uint
 
-	if s := database.GetUserSetting(user, settingSuggestHidden); s != "" {
+	if s := database.GetUserSetting(new(user), new(string(settingSuggestHidden))); s != "" {
 		_ = json.Unmarshal([]byte(s), &all)
 	}
 
@@ -51,10 +52,10 @@ func suggestHidden(user, kind string) []uint {
 }
 
 // hideSuggestion dismisses a title from the account's suggestions.
-func hideSuggestion(user, kind string, dbID uint) error {
+func hideSuggestion(user *string, kind string, dbID uint) error {
 	var all map[string][]uint
 
-	if s := database.GetUserSetting(user, settingSuggestHidden); s != "" {
+	if s := database.GetUserSetting(user, new(string(settingSuggestHidden))); s != "" {
 		_ = json.Unmarshal([]byte(s), &all)
 	}
 
@@ -74,7 +75,7 @@ func hideSuggestion(user, kind string, dbID uint) error {
 		return err
 	}
 
-	return database.SetUserSetting(user, settingSuggestHidden, string(b))
+	return database.SetUserSetting(user, new(settingSuggestHidden), new(string(b)))
 }
 
 // suggestDislike is the seed weight of a dismissed title: against its
@@ -95,12 +96,12 @@ func HandleLibrarySuggestDrop(c *gin.Context) {
 
 	dbID := database.Getdatarow[uint](
 		false,
-		"SELECT "+k.dbColumn()+" FROM "+k.entryTable()+" WHERE id = ?",
+		logger.JoinStrings("SELECT ", k.dbColumn(), " FROM ", k.entryTable(), " WHERE id = ?"),
 		&id,
 	)
 
 	user := accName(accessOf(c))
-	if err := hideSuggestion(user, k.Type, dbID); err != nil {
+	if err := hideSuggestion(&user, k.Type, dbID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 
 		return
@@ -140,7 +141,7 @@ const suggestCacheTTL = 30 * time.Minute
 
 // suggestionsChanged drops an account's cached suggestions (a new rating).
 func suggestionsChanged(user string) {
-	prefix := strings.ToLower(user) + "\x00"
+	prefix := logger.JoinStrings(strings.ToLower(user), "\x00")
 
 	suggestCache.Range(func(k, _ any) bool {
 		if s, ok := k.(string); ok && strings.HasPrefix(s, prefix) {
@@ -154,14 +155,25 @@ func suggestionsChanged(user string) {
 // suggestSeedQuery is the watched titles of a kind (db id, files and plays
 // of them), for an account: username, play kind.
 func suggestSeedQuery(k *libKind) string {
-	return "SELECT e." + k.dbColumn() + " AS db_id, COUNT(DISTINCT ph.file_id) AS files, MAX(ph.plays) AS plays FROM play_history ph " +
-		"INNER JOIN " + k.Files + " f ON f.id = ph.file_id INNER JOIN " + k.entryTable() + " e ON e.id = f." + k.FilesFK +
-		" WHERE ph.username = ? AND ph.kind = ? AND ph.completion >= " + strconv.FormatFloat(
-		database.Watched,
-		'f',
-		2,
-		64,
-	) + " GROUP BY 1"
+	return logger.JoinStrings(
+		"SELECT e.",
+		k.dbColumn(),
+		" AS db_id, COUNT(DISTINCT ph.file_id) AS files, MAX(ph.plays) AS plays FROM play_history ph ",
+		"INNER JOIN ",
+		k.Files,
+		" f ON f.id = ph.file_id INNER JOIN ",
+		k.entryTable(),
+		" e ON e.id = f.",
+		k.FilesFK,
+		" WHERE ph.username = ? AND ph.kind = ? AND ph.completion >= ",
+		strconv.FormatFloat(
+			database.Watched,
+			'f',
+			2,
+			64,
+		),
+		" GROUP BY 1",
+	)
 }
 
 // suggestPartRatings averages the account's ratings of episodes or tracks
@@ -186,15 +198,17 @@ var suggestPersonKind = map[string]string{
 // (more for more episodes, tracks or plays), rated (instead: 5 stars
 // liked most, 1 star disliked), its episodes or tracks rated (half as
 // much), favorites.
-func userSeeds(user string, k *libKind) map[uint]float64 {
+func userSeeds(user *string, k *libKind) map[uint]float64 {
 	seeds := map[uint]float64{}
 
 	if kind := watchKinds[k.Type]; kind != "" {
-		for _, r := range database.StructscanT[struct {
+		items := database.StructscanT[struct {
 			DbID  uint `db:"db_id"`
 			Files int  `db:"files"`
 			Plays int  `db:"plays"`
-		}](false, 0, suggestSeedQuery(k), user, kind) {
+		}](false, 0, suggestSeedQuery(k), user, &kind)
+		for itemIndex := range items {
+			r := items[itemIndex]
 			switch {
 			case k.is(episodic):
 				seeds[r.DbID] = min(0.4+0.2*float64(r.Files), 2)
@@ -207,33 +221,44 @@ func userSeeds(user string, k *libKind) map[uint]float64 {
 	}
 
 	if q := suggestPartRatings[k.Type]; q != "" {
-		for _, r := range database.StructscanT[struct {
+		values := database.StructscanT[struct {
 			DbID   uint    `db:"db_id"`
 			Rating float64 `db:"rating"`
-		}](false, 0, q, user) {
+		}](false, 0, q, user)
+		for valueIndex := range values {
+			r := values[valueIndex]
 			seeds[r.DbID] += (r.Rating - 2.5) / 2
 		}
 	}
 
-	if favs := favoriteSet(user)[k.Type]; len(favs) > 0 {
+	if favs := favoriteSet(*user)[k.Type]; len(favs) > 0 {
 		ids := make([]any, 0, len(favs))
 		for id := range favs {
 			ids = append(ids, id)
 		}
 
-		for _, db := range database.GetrowsN[uint](false, uint(len(ids)), "SELECT "+k.dbColumn()+" FROM "+k.entryTable()+
-			" WHERE id IN (?"+strings.Repeat(", ?", len(ids)-1)+")", ids...) {
-			seeds[db]++
+		dbList := database.GetrowsN[uint](false, uint(len(ids)), logger.JoinStrings(
+			"SELECT ",
+			k.dbColumn(),
+			" FROM ",
+			k.entryTable(),
+			" WHERE id IN (?",
+			strings.Repeat(", ?", len(ids)-1),
+			")",
+		), ids...)
+		for dbIndex := range dbList {
+			seeds[dbList[dbIndex]]++
 		}
 	}
 
-	for _, id := range suggestHidden(user, k.Type) {
-		if _, seen := seeds[id]; !seen {
-			seeds[id] = suggestDislike
+	idList := suggestHidden(*user, k.Type)
+	for idIndex := range idList {
+		if _, seen := seeds[idList[idIndex]]; !seen {
+			seeds[idList[idIndex]] = suggestDislike
 		}
 	}
 
-	for id, stars := range database.RatingsOf(user, k.Type) {
+	for id, stars := range database.RatingsOf(user, &k.Type) {
 		seeds[id] = suggest.RatingWeight(stars)
 	}
 
@@ -242,7 +267,7 @@ func userSeeds(user string, k *libKind) map[uint]float64 {
 
 // userProfile builds the account's profile of a kind; nil with too few
 // seeds.
-func userProfile(user string, k *libKind) (*suggest.Profile, map[uint]float64) {
+func userProfile(user *string, k *libKind) (*suggest.Profile, map[uint]float64) {
 	seeds := userSeeds(user, k)
 	if len(seeds) < suggestMinSeeds {
 		return nil, seeds
@@ -255,13 +280,13 @@ func userProfile(user string, k *libKind) (*suggest.Profile, map[uint]float64) {
 		ids = append(ids, id)
 	}
 
-	feats := suggest.Load(k.Type, ids, p)
+	feats := suggest.Load(&k.Type, ids, p)
 	for id, w := range seeds {
 		p.Add(feats[id], w)
 	}
 
 	if pk := suggestPersonKind[k.Type]; pk != "" {
-		for id, stars := range database.RatingsOf(user, pk) {
+		for id, stars := range database.RatingsOf(user, &pk) {
 			p.AddPerson(int(id), suggest.RatingWeight(stars))
 		}
 	}
@@ -272,7 +297,7 @@ func userProfile(user string, k *libKind) (*suggest.Profile, map[uint]float64) {
 // userSuggestions scores the group's unwatched titles for the account
 // (cached); note says why there are none.
 func userSuggestions(q libQuery, g *libGroup) ([]suggestion, string) {
-	key := strings.ToLower(q.User) + "\x00" + g.Name + "\x00" + q.Lang
+	key := logger.JoinStrings(strings.ToLower(q.User), "\x00", g.Name, "\x00", q.Lang)
 	if v, ok := suggestCache.Load(key); ok {
 		if c, ok := v.(suggestCached); ok && time.Since(c.at) < suggestCacheTTL {
 			return c.rows, c.note
@@ -288,7 +313,7 @@ func userSuggestions(q libQuery, g *libGroup) ([]suggestion, string) {
 // cachedSuggestions are the account's cached suggestions of a group (ok
 // false: none, they are made on request).
 func cachedSuggestions(q libQuery, g *libGroup) ([]suggestion, string, bool) {
-	v, ok := suggestCache.Load(strings.ToLower(q.User) + "\x00" + g.Name + "\x00" + q.Lang)
+	v, ok := suggestCache.Load(logger.JoinStrings(strings.ToLower(q.User), "\x00", g.Name, "\x00", q.Lang))
 	if !ok {
 		return nil, "", false
 	}
@@ -304,7 +329,7 @@ func cachedSuggestions(q libQuery, g *libGroup) ([]suggestion, string, bool) {
 // suggestionDropEntry takes a list entry (watched, dismissed) out of the
 // account's cached suggestions, which stay shown without being made again.
 func suggestionDropEntry(user, typ string, entryID uint64) {
-	prefix := strings.ToLower(user) + "\x00"
+	prefix := logger.JoinStrings(strings.ToLower(user), "\x00")
 
 	suggestCache.Range(func(k, v any) bool {
 		key, _ := k.(string)
@@ -327,7 +352,7 @@ func suggestionDropEntry(user, typ string, entryID uint64) {
 func scoreUserSuggestions(q libQuery, g *libGroup) ([]suggestion, string) {
 	k := g.Kind
 
-	p, seeds := userProfile(q.User, k)
+	p, seeds := userProfile(&q.User, k)
 	if p == nil {
 		return nil, tf(
 			"Suggestions start once you have watched, heard or rated %d titles here.",
@@ -341,18 +366,24 @@ func scoreUserSuggestions(q libQuery, g *libGroup) ([]suggestion, string) {
 	cands := database.StructscanT[libRow](
 		false,
 		0,
-		"SELECT id, db_id, title, sub, year, overview, listname, missing, have, genre, dont_search FROM ("+
+		logger.JoinStrings(
+			"SELECT id, db_id, title, sub, year, overview, listname, missing, have, genre, dont_search FROM (",
 			libInner(
 				k,
 				"0",
 				"",
-			)+") e WHERE "+where,
+			),
+			") e WHERE ",
+			where,
+		),
 		args...)
 
 	// Started ones are in Continue already.
 	if kind := continueKinds[k.Type]; kind != "" {
 		started := map[uint]bool{}
-		for _, it := range database.ContinuePlaying(q.User, kind, g.Lists, 100) {
+		its := database.ContinuePlaying(&q.User, &kind, g.Lists, 100)
+		for itIndex := range its {
+			it := its[itIndex]
 			started[it.EntryID] = true
 		}
 
@@ -365,11 +396,11 @@ func scoreUserSuggestions(q libQuery, g *libGroup) ([]suggestion, string) {
 	}
 
 	ids := make([]uint, len(cands))
-	for i := range cands {
-		ids[i] = cands[i].DbID
+	for candIndex := range cands {
+		ids[candIndex] = cands[candIndex].DbID
 	}
 
-	feats := suggest.Load(k.Type, ids, p)
+	feats := suggest.Load(&k.Type, ids, p)
 
 	all := make([]suggest.Features, 0, len(feats))
 	for _, f := range feats {
@@ -380,8 +411,8 @@ func scoreUserSuggestions(q libQuery, g *libGroup) ([]suggestion, string) {
 
 	out := make([]suggestion, 0, len(cands))
 
-	for i := range cands {
-		f := feats[cands[i].DbID]
+	for candIndex2 := range cands {
+		f := feats[cands[candIndex2].DbID]
 		if f == nil {
 			continue
 		}
@@ -391,7 +422,7 @@ func scoreUserSuggestions(q libQuery, g *libGroup) ([]suggestion, string) {
 			continue // nothing in common with what the account likes
 		}
 
-		out = append(out, suggestion{Row: cands[i], Score: res.Score, Reasons: res.Reasons})
+		out = append(out, suggestion{Row: cands[candIndex2], Score: res.Score, Reasons: res.Reasons})
 	}
 
 	slices.SortFunc(out, func(a, b suggestion) int {
@@ -401,15 +432,15 @@ func scoreUserSuggestions(q libQuery, g *libGroup) ([]suggestion, string) {
 	out = out[:min(len(out), suggestCount)]
 
 	rows := make([]libRow, len(out))
-	for i := range out {
-		rows[i] = out[i].Row
+	for outIndex := range out {
+		rows[outIndex] = out[outIndex].Row
 	}
 
 	libFillTitles(k, rows)
 	libTranslate(k, rows, q.Lang)
 
-	for i := range out {
-		out[i].Row = rows[i]
+	for outIndex2 := range out {
+		out[outIndex2].Row = rows[outIndex2]
 	}
 
 	if len(out) == 0 {
@@ -442,7 +473,7 @@ func libSuggestRow(q libQuery, g *libGroup, load bool) gomponents.Node {
 			html.Button(
 				html.Type("button"),
 				html.Class("btn btn-sm btn-outline-secondary"),
-				hx.Get("/library/suggest-row?group="+url.QueryEscape(g.Name)),
+				hx.Get(logger.JoinStrings("/library/suggest-row?group=", url.QueryEscape(g.Name))),
 				hx.Target("closest .lib-suggest"),
 				hx.Swap("outerHTML"),
 				html.I(html.Class("fa-solid fa-wand-magic-sparkles me-1")),
@@ -472,16 +503,16 @@ func libSuggestRow(q libQuery, g *libGroup, load bool) gomponents.Node {
 	k := g.Kind
 	cards := make([]gomponents.Node, 0, len(rows))
 
-	for i := range rows {
-		s := &rows[i]
-		why := tf("Because you like %s", strings.Join(s.Reasons, ", "))
+	for rowIndex := range rows {
+		s := &rows[rowIndex]
+		why := tf("Because you like %s", logger.JoinStringsSep(s.Reasons, ", "))
 
 		cards = append(cards, html.Div(
 			html.Class("lib-continue-card"),
-			html.Title(s.Row.Title+" - "+why),
+			html.Title(logger.JoinStrings(s.Row.Title, " - ", why)),
 			libOpenAttrs(k, &s.Row),
 			html.Div(
-				html.Class("lib-cover"+map[bool]string{true: " lib-continue-square"}[k.Square]),
+				html.Class(logger.JoinStrings("lib-cover", map[bool]string{true: " lib-continue-square"}[k.Square])),
 				html.Img(
 					html.Src(libCoverURL(k, &s.Row)),
 					html.Alt(""),
@@ -495,8 +526,7 @@ func libSuggestRow(q libQuery, g *libGroup, load bool) gomponents.Node {
 					html.Aria("label", t("Not interested: don’t suggest it again")),
 					gomponents.Attr(
 						"onclick",
-						"event.stopPropagation(); libSuggestDrop(this, "+jsString(k.Type)+", "+
-							strconv.FormatUint(uint64(s.Row.ID), 10)+")",
+						logger.JoinStrings("event.stopPropagation(); libSuggestDrop(this, ", jsString(k.Type), ", ", strconv.FormatUint(uint64(s.Row.ID), 10), ")"),
 					),
 					html.I(html.Class("fa-solid fa-xmark")),
 				),
@@ -504,7 +534,7 @@ func libSuggestRow(q libQuery, g *libGroup, load bool) gomponents.Node {
 			html.Div(html.Class("lib-title text-truncate"), gomponents.Text(s.Row.Title)),
 			html.Div(
 				html.Class("lib-sub text-truncate"),
-				gomponents.Text(strings.Join(s.Reasons, " · ")),
+				gomponents.Text(logger.JoinStringsSep(s.Reasons, " · ")),
 			),
 		))
 	}

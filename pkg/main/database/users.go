@@ -157,7 +157,8 @@ func UserActivities() map[string]UserActivity {
 		"union all select lower(username), 'requests', count() from media_requests group by 1")
 
 	out := make(map[string]UserActivity, len(rows))
-	for _, r := range rows {
+	for rowIndex := range rows {
+		r := rows[rowIndex]
 		a := out[r.Username]
 		switch r.What {
 		case "plays":
@@ -227,8 +228,9 @@ func CheckPasswordRules(password string) error {
 	}
 
 	n := 0
-	for _, has := range []bool{lower, upper, digit, other} {
-		if has {
+	hasList := []bool{lower, upper, digit, other}
+	for hasIndex := range hasList {
+		if hasList[hasIndex] {
 			n++
 		}
 	}
@@ -270,7 +272,7 @@ func validUser(u *User) error {
 		return ErrUserReserved
 	}
 
-	u.Features = strings.Join(u.FeatureList(), ",")
+	u.Features = logger.JoinStringsSep(u.FeatureList(), ",")
 
 	return nil
 }
@@ -309,7 +311,7 @@ func InsertUser(u *User, password string) error {
 }
 
 // UpdateUser saves account details and changes the email only when supplied.
-func UpdateUser(u *User, updateEmail bool) error {
+func UpdateUser(u *User, updateEmail *bool) error {
 	if err := validUser(u); err != nil {
 		return err
 	}
@@ -348,8 +350,12 @@ func SetUserPassword(id *uint, password string) error {
 	)
 }
 
-// DeleteUser removes an account.
+// DeleteUser removes an account and its second factor.
 func DeleteUser(id *uint) error {
+	if err := DeleteUserTwoFactor(id); err != nil {
+		return err
+	}
+
 	return ExecNErr("delete from users where id = ?", id)
 }
 
@@ -360,7 +366,7 @@ func TouchUserLogin(id *uint) {
 
 // GetUserSettings returns the settings JSON of an account ("{}" without
 // any); the built-in admin's are in the SystemAdmin row.
-func GetUserSettings(name string) string {
+func GetUserSettings(name *string) string {
 	s := Getdatarow[string](false, "select settings from users where username = ?", name)
 	if s == "" {
 		return "{}"
@@ -371,8 +377,8 @@ func GetUserSettings(name string) string {
 
 // SaveUserSettings stores the settings JSON of an account, creating the
 // built-in admin's row on first use.
-func SaveUserSettings(name, settings string) error {
-	if err := ensureSettingsRow(name); err != nil {
+func SaveUserSettings(name *string, settings *string) error {
+	if err := ensureSettingsRow(*name); err != nil {
 		return err
 	}
 
@@ -385,7 +391,7 @@ func SaveUserSettings(name, settings string) error {
 
 // GetUserSetting is one string value of an account's settings JSON ("" when
 // it isn't set).
-func GetUserSetting(name, key string) string {
+func GetUserSetting(name *string, key *string) string {
 	return Getdatarow[string](
 		false,
 		"select coalesce(json_extract(case when json_valid(settings) then settings else '{}' end, "+
@@ -398,8 +404,8 @@ func GetUserSetting(name, key string) string {
 // SetUserSetting stores one string value in the settings JSON of an
 // account and keeps the others (pages without the whole settings, such as
 // the admin pages, change single values).
-func SetUserSetting(name, key, value string) error {
-	if err := ensureSettingsRow(name); err != nil {
+func SetUserSetting(name, key, value *string) error {
+	if err := ensureSettingsRow(*name); err != nil {
 		return err
 	}
 
@@ -413,20 +419,48 @@ func SetUserSetting(name, key, value string) error {
 }
 
 // SetUserSettings merges a group of string settings in a single update.
-func SetUserSettings(name string, values map[string]string) error {
+func SetUserSettings(name *string, values map[string]string) error {
 	settings, err := json.Marshal(values)
 	if err != nil {
 		return err
 	}
-	if err := ensureSettingsRow(name); err != nil {
+
+	if err := ensureSettingsRow(*name); err != nil {
 		return err
 	}
+
 	return ExecNErr(
 		"update users set settings = json_patch(case when json_valid(settings) then settings else '{}' end, ?), "+
 			"updated_at = datetime('now','localtime') where username = ?",
 		string(settings),
 		name,
 	)
+}
+
+// HasAdminAccount reports whether an account with the admin role exists
+// (not the built-in admin's settings row): the built-in login is off then.
+func HasAdminAccount() bool {
+	return Getdatarow[int](
+		false,
+		"select count() from users where role = ? and username <> ?",
+		new(string(RoleAdmin)),
+		new(string(SystemAdmin)),
+	) > 0
+}
+
+// SystemAdminID is the id of the built-in admin's row (created when
+// missing), which also keys its second login factor; 0 on an error.
+func SystemAdminID() uint {
+	if ensureSettingsRow(SystemAdmin) != nil {
+		return 0
+	}
+
+	u, err := GetUserByName(new(string(SystemAdmin)))
+	if err != nil {
+		return 0
+	}
+
+	return u.ID
 }
 
 // ensureSettingsRow creates the built-in admin's settings row on first use.
@@ -454,8 +488,8 @@ type AccountRequest struct {
 
 // InsertAccountRequest stores an account request (a users row of role
 // pending, without password).
-func InsertAccountRequest(username, email, name, reason string) error {
-	username = strings.TrimSpace(username)
+func InsertAccountRequest(rawUsername string, email, name, reason *string) error {
+	username := strings.TrimSpace(rawUsername)
 	if username == "" {
 		return ErrUserInvalid
 	}
@@ -472,9 +506,9 @@ func InsertAccountRequest(username, email, name, reason string) error {
 		"insert into users (username, password_hash, role, email, settings) values (?, '', ?, ?, json_object('request_name', ?, 'request_reason', ?))",
 		&username,
 		RolePending,
-		&email,
-		&name,
-		&reason,
+		email,
+		name,
+		reason,
 	)
 }
 
@@ -497,8 +531,8 @@ func CountAccountRequests() int {
 
 // ApproveAccountRequest turns an account request into an account of the
 // role with the password.
-func ApproveAccountRequest(id *uint, role, password string) error {
-	if !slices.Contains(Roles, role) {
+func ApproveAccountRequest(id *uint, role *string, password string) error {
+	if !slices.Contains(Roles, *role) {
 		return ErrUserInvalid
 	}
 
@@ -509,7 +543,7 @@ func ApproveAccountRequest(id *uint, role, password string) error {
 
 	return ExecNErr(
 		"update users set role = ?, password_hash = ?, settings = '{}', updated_at = datetime('now','localtime') where id = ? and role = ?",
-		&role,
+		role,
 		&hash,
 		id,
 		RolePending,

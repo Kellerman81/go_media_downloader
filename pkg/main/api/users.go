@@ -11,6 +11,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -73,16 +74,19 @@ func UsersPage(c *gin.Context) {
 func renderUsersContent(csrf string, edit *database.User, alert string) gomponents.Node {
 	users := database.GetUsers()
 	activity := database.UserActivities()
+	twoFactor := database.TwoFactorUserIDs()
 
 	shares := make(map[string][]database.AccountShare)
-	for _, s := range database.AllAccountShares() {
+	items := database.AllAccountShares()
+	for itemIndex := range items {
+		s := items[itemIndex]
 		shares[strings.ToLower(s.Username)] = append(shares[strings.ToLower(s.Username)], s)
 	}
 
 	rows := make([]gomponents.Node, 0, len(users))
-	for i := range users {
-		u := &users[i]
-		groups := strings.Join(u.Groups(), ", ")
+	for userIndex := range users {
+		u := &users[userIndex]
+		groups := logger.JoinStringsSep(u.Groups(), ", ")
 
 		if u.Role == database.RoleAdmin {
 			groups = "all"
@@ -119,7 +123,7 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 				html.Class("text-end text-nowrap"),
 				html.A(
 					html.Class("btn btn-sm btn-outline-primary me-1"),
-					html.Href("/admin/users?edit="+id),
+					html.Href(logger.JoinStrings("/admin/users?edit=", id)),
 					html.I(html.Class("fa-solid fa-pen me-1")),
 					gomponents.Text("Edit"),
 				),
@@ -128,22 +132,35 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 					html.Class("btn btn-sm btn-outline-warning me-1"),
 					gomponents.Attr(
 						"onclick",
-						"usersResetPassword("+id+", "+jsString(u.Username)+")",
+						logger.JoinStrings("usersResetPassword(", id, ", ", jsString(u.Username), ")"),
 					),
 					html.I(html.Class("fa-solid fa-key me-1")),
 					gomponents.Text("Reset password"),
 				),
+				gomponents.If(twoFactor[u.ID], html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-secondary me-1"),
+					hx.Post("/admin/users/2fa-reset"),
+					hx.Vals(logger.JoinStrings(`{"id": "`, id, `"}`)),
+					hx.Headers(wizardCSRFHeader(csrf)),
+					hx.Target("#usersContent"),
+					hx.Swap("innerHTML"),
+					hx.Confirm(logger.JoinStrings("Remove the two-factor login (app, passkeys, recovery codes) of ", u.Username, "? It then signs in with the password alone.")),
+					html.Title("The account has a two-factor login"),
+					html.I(html.Class("fa-solid fa-shield-halved me-1")),
+					gomponents.Text("Reset 2FA"),
+				)),
 				html.Button(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-danger"),
 					hx.Post(
 						"/admin/users/delete",
 					),
-					hx.Vals(`{"id": "`+id+`"}`),
+					hx.Vals(logger.JoinStrings(`{"id": "`, id, `"}`)),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#usersContent"),
 					hx.Swap("innerHTML"),
-					hx.Confirm("Delete the account "+u.Username+"? It is logged out at once."),
+					hx.Confirm(logger.JoinStrings("Delete the account ", u.Username, "? It is logged out at once.")),
 					html.I(html.Class("fa-solid fa-trash me-1")),
 					gomponents.Text("Delete"),
 				),
@@ -184,9 +201,9 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 		userActivityModal(),
 		html.Script(
 			gomponents.Raw(
-				"var usersPwRule = "+jsString(
+				logger.JoinStrings("var usersPwRule = ", jsString(
 					passwordRuleEnglish(),
-				)+";\n"+`function usersActivity(id, what, title) {
+				), ";\n"+`function usersActivity(id, what, title) {
 	var modal = document.getElementById('usersActivityModal');
 	modal.querySelector('.modal-title').textContent = title;
 	var body = modal.querySelector('.modal-body');
@@ -201,7 +218,7 @@ function usersResetPassword(id, name) {
 	var pw = prompt('New password for ' + name + ' (' + usersPwRule + '):');
 	if (!pw) { return; }
 	htmx.ajax('POST', '/admin/users/password', {target: '#usersContent', swap: 'innerHTML', values: {id: id, password: pw}});
-}`,
+}`),
 			),
 		),
 	)
@@ -233,7 +250,9 @@ func userFeatureBadges(u *database.User) gomponents.Node {
 	}
 
 	nodes := make([]gomponents.Node, 0, 4)
-	for _, f := range u.FeatureList() {
+	items := u.FeatureList()
+	for itemIndex := range items {
+		f := items[itemIndex]
 		nodes = append(
 			nodes,
 			html.Span(
@@ -254,11 +273,13 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 	if u == nil {
 		u = &database.User{Role: database.RoleUser}
 	} else if u.ID != 0 {
-		title, button = "Edit "+u.Username, "Save"
+		title, button = logger.JoinStrings("Edit ", u.Username), "Save"
 	}
 
 	roles := make([]gomponents.Node, 0, len(database.Roles))
-	for _, r := range database.Roles {
+	items := database.Roles
+	for itemIndex := range items {
+		r := items[itemIndex]
 		roles = append(
 			roles,
 			html.Option(
@@ -270,8 +291,10 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 	}
 
 	features := make([]gomponents.Node, 0, len(database.Features))
-	for _, f := range database.Features {
-		id := "userFeature_" + f
+	values := database.Features
+	for valueIndex := range values {
+		f := values[valueIndex]
+		id := logger.JoinStrings("userFeature_", f)
 
 		features = append(
 			features,
@@ -299,24 +322,31 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 	groups := make([]gomponents.Node, 0, 8)
 
 	names := make([]string, 0, 8)
-	for _, g := range libraryGroups() {
+	entries := libraryGroups()
+	for entryIndex := range entries {
+		g := entries[entryIndex]
 		names = append(names, g.Name)
 	}
 
-	for _, g := range config.GetSettingsGameAll() {
+	items2 := config.GetSettingsGameAll()
+	for items2Index := range items2 {
+		g := items2[items2Index]
 		if g.Name != "" {
-			names = append(names, config.GamePrefix+g.Name)
+			names = append(names, logger.JoinStrings(config.GamePrefix, g.Name))
 		}
 	}
 
-	for _, g := range config.GetSettingsPictureAll() {
+	items3 := config.GetSettingsPictureAll()
+	for items3Index := range items3 {
+		g := items3[items3Index]
 		if g.Name != "" {
-			names = append(names, config.PicturePrefix+g.Name)
+			names = append(names, logger.JoinStrings(config.PicturePrefix, g.Name))
 		}
 	}
 
-	for _, name := range names {
-		id := "userGroup_" + name
+	for nameIndex := range names {
+		name := names[nameIndex]
+		id := logger.JoinStrings("userGroup_", name)
 
 		groups = append(
 			groups,
@@ -429,7 +459,7 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 					html.Div(
 						html.Class("form-text"),
 						gomponents.Text(
-							"Password rules: "+passwordRuleEnglish()+" (General settings: password_min_length, password_char_classes).",
+							logger.JoinStrings("Password rules: ", passwordRuleEnglish(), " (General settings: password_min_length, password_char_classes)."),
 						),
 					),
 				)),
@@ -457,11 +487,11 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 					),
 				),
 			),
-			html.Script(gomponents.Raw(`var userRoleFeatures = `+string(presets)+`;
+			html.Script(gomponents.Raw(logger.JoinStrings(`var userRoleFeatures = `, string(presets), `;
 function userRolePreset(role) {
 	var on = userRoleFeatures[role] || [];
 	document.querySelectorAll('#userForm .user-feature').forEach(function (c) { c.checked = on.indexOf(c.value) >= 0; });
-}`)),
+}`))),
 			html.Div(
 				html.Class("mt-3"),
 				html.Button(
@@ -497,8 +527,8 @@ func HandleUserSave(c *gin.Context) {
 		Username:    strings.TrimSpace(c.PostForm("username")),
 		Email:       strings.TrimSpace(email),
 		Role:        c.PostForm("role"),
-		MediaGroups: strings.Join(c.PostFormArray("groups"), ","),
-		Features:    strings.Join(c.PostFormArray("features"), ","),
+		MediaGroups: logger.JoinStringsSep(c.PostFormArray("groups"), ","),
+		Features:    logger.JoinStringsSep(c.PostFormArray("features"), ","),
 	}
 
 	if id, err := strconv.ParseUint(c.PostForm("id"), 10, 64); err == nil {
@@ -529,13 +559,13 @@ func HandleUserSave(c *gin.Context) {
 
 	if u.ID == 0 {
 		if err := database.InsertUser(&u, c.PostForm("password")); err != nil {
-			usersReply(c, nil, "Not added: "+err.Error(), "danger")
+			usersReply(c, nil, logger.JoinStrings("Not added: ", err.Error()), "danger")
 
 			return
 		}
 
-		database.SetUserMaxAge(u.Username, maxAge)
-		usersReply(c, nil, "Account "+u.Username+" added.", "success")
+		database.SetUserMaxAge(&u.Username, &maxAge)
+		usersReply(c, nil, logger.JoinStrings("Account ", u.Username, " added."), "success")
 
 		return
 	}
@@ -550,22 +580,23 @@ func HandleUserSave(c *gin.Context) {
 	if !emailPresent {
 		u.Email = old.Email
 	}
-	if err := database.UpdateUser(&u, emailPresent); err != nil {
-		usersReply(c, &u, "Not saved: "+err.Error(), "danger")
+
+	if err := database.UpdateUser(&u, &emailPresent); err != nil {
+		usersReply(c, &u, logger.JoinStrings("Not saved: ", err.Error()), "danger")
 
 		return
 	}
 
-	database.SetUserMaxAge(u.Username, maxAge)
+	database.SetUserMaxAge(&u.Username, &maxAge)
 
 	if !strings.EqualFold(old.Username, u.Username) {
-		database.RenameAccountShares(old.Username, u.Username)
+		database.RenameAccountShares(&old.Username, &u.Username)
 		clearShareCache()
 	}
 
 	// Sessions carry name, role and groups: log the account out.
 	sessionStore.deleteUserSessions(old.Username)
-	usersReply(c, nil, "Account "+u.Username+" saved. It has to log in again.", "success")
+	usersReply(c, nil, logger.JoinStrings("Account ", u.Username, " saved. It has to log in again."), "success")
 }
 
 // HandleUserDelete deletes an account and ends its sessions (/admin/users/delete).
@@ -587,15 +618,15 @@ func HandleUserDelete(c *gin.Context) {
 	}
 
 	if err := database.DeleteUser(&uid); err != nil {
-		usersReply(c, nil, "Not deleted: "+err.Error(), "danger")
+		usersReply(c, nil, logger.JoinStrings("Not deleted: ", err.Error()), "danger")
 
 		return
 	}
 
-	database.DeleteAccountShares(u.Username)
+	database.DeleteAccountShares(&u.Username)
 	clearShareCache()
 	sessionStore.deleteUserSessions(u.Username)
-	usersReply(c, nil, "Account "+u.Username+" deleted.", "success")
+	usersReply(c, nil, logger.JoinStrings("Account ", u.Username, " deleted."), "success")
 }
 
 // HandleUserPassword sets a new password for an account and ends its
@@ -618,13 +649,13 @@ func HandleUserPassword(c *gin.Context) {
 	}
 
 	if err := database.SetUserPassword(&uid, c.PostForm("password")); err != nil {
-		usersReply(c, nil, "Password not changed: "+err.Error(), "danger")
+		usersReply(c, nil, logger.JoinStrings("Password not changed: ", err.Error()), "danger")
 
 		return
 	}
 
 	sessionStore.deleteUserSessions(u.Username)
-	usersReply(c, nil, "New password set for "+u.Username+". It has to log in again.", "success")
+	usersReply(c, nil, logger.JoinStrings("New password set for ", u.Username, ". It has to log in again."), "success")
 }
 
 // AccountPage lets an account change its own password (/account).
@@ -641,13 +672,13 @@ func AccountPage(c *gin.Context) {
 			pageTab{id: "acc-account", icon: "fa-key", label: t("Login"), body: html.Div(
 				gomponents.Raw(renderAlert(
 					t(
-						"This is the built-in admin login. Its password is the web API key: change it under Configuration → General.",
+						"This is the built-in admin login (password: the web API key). Create an account with the admin role under Users or in the Setup Wizard: the built-in login stops working then.",
 					),
 					"info",
 				)),
 				gomponents.If(
 					providers.MailNotification() != nil,
-					renderEmailForm(csrf, database.GetUserEmail(acc.Name), ""),
+					renderEmailForm(csrf, database.GetUserEmail(&acc.Name), ""),
 				),
 			)},
 		)
@@ -662,7 +693,7 @@ func AccountPage(c *gin.Context) {
 				),
 				gomponents.If(
 					providers.MailNotification() != nil,
-					renderEmailForm(csrf, database.GetUserEmail(acc.Name), ""),
+					renderEmailForm(csrf, database.GetUserEmail(&acc.Name), ""),
 				),
 			)},
 		)
@@ -688,6 +719,7 @@ func AccountPage(c *gin.Context) {
 	}
 
 	var messages gomponents.Node
+
 	if acc.Admin() {
 		messages = html.Div(
 			renderAdminMessagesForm(csrf, acc, ""),
@@ -700,13 +732,14 @@ func AccountPage(c *gin.Context) {
 	} else {
 		messages = renderMessagesForm(csrf, acc, "")
 	}
+
 	tabs = slices.Insert(tabs, 1, pageTab{
 		id:    "acc-messages",
 		icon:  "fa-envelope",
 		label: t("Messages"),
 		body: html.Div(
 			messages,
-			gomponents.If(!acc.Admin(), renderContactForm(csrf, acc.Name, "")),
+			gomponents.If(!acc.Admin(), renderContactForm(csrf, &acc.Name, "")),
 		),
 	})
 
@@ -721,11 +754,31 @@ func AccountPage(c *gin.Context) {
 	)
 
 	if exp := renderAccountExports(c, acc, csrf); exp != nil {
-		tabs = append(tabs, pageTab{id: "acc-exports", icon: "fa-file-export", label: t("Exports"), body: exp})
+		tabs = append(
+			tabs,
+			pageTab{id: "acc-exports", icon: "fa-file-export", label: t("Exports"), body: exp},
+		)
 	}
 
 	if sync := renderAccountPhotoSync(c, acc, csrf); sync != nil {
-		tabs = append(tabs, pageTab{id: "acc-photosync", icon: "fa-cloud-arrow-up", label: t("Photo sync"), body: sync})
+		tabs = append(
+			tabs,
+			pageTab{
+				id:    "acc-photosync",
+				icon:  "fa-cloud-arrow-up",
+				label: t("Photo sync"),
+				body:  sync,
+			},
+		)
+	}
+
+	if sec := renderAccountSecurity(c); sec != nil {
+		tabs = slices.Insert(tabs, 1, pageTab{
+			id:    "acc-security",
+			icon:  "fa-shield-halved",
+			label: t("Security"),
+			body:  sec,
+		})
 	}
 
 	if apps := renderAccountApps(c, acc); apps != nil {
@@ -758,7 +811,7 @@ func AccountPage(c *gin.Context) {
 func renderPlaybackForm(acc *userAccess) gomponents.Node {
 	name := accName(acc)
 	up := playUpscaleOf(acc)
-	setting := func(key string) string { return database.GetUserSetting(name, key) }
+	setting := func(key string) string { return database.GetUserSetting(&name, new(key)) }
 
 	save := "var s=this; gmdSetSetting(s.name, s.type === 'checkbox' ? (s.checked ? '1' : '') : s.value)" +
 		".then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } s.classList.add('is-valid'); setTimeout(function () { s.classList.remove('is-valid'); }, 1500); })" +
@@ -770,7 +823,7 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 			html.Input(
 				html.Type("checkbox"),
 				html.Class("form-check-input"),
-				html.ID("acc_"+key),
+				html.ID(logger.JoinStrings("acc_", key)),
 				html.Name(key),
 				gomponents.If(
 					setting(key) == "1",
@@ -780,7 +833,7 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 			),
 			html.Label(
 				html.Class("form-check-label"),
-				html.For("acc_"+key),
+				html.For(logger.JoinStrings("acc_", key)),
 				gomponents.Text(label),
 			),
 			gomponents.If(help != "", html.Div(html.Class("form-text"), gomponents.Text(help))),
@@ -799,7 +852,8 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 			gomponents.Text(first),
 		))
 
-		for _, vp := range profiles {
+		for profileIndex := range profiles {
+			vp := profiles[profileIndex]
 			opts = append(
 				opts,
 				html.Option(
@@ -814,10 +868,10 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 
 		return html.Div(
 			html.Class("mb-3"),
-			html.Label(html.Class("form-label"), html.For("acc_"+key), gomponents.Text(label)),
+			html.Label(html.Class("form-label"), html.For(logger.JoinStrings("acc_", key)), gomponents.Text(label)),
 			html.Select(
 				html.Class("form-select"),
-				html.ID("acc_"+key),
+				html.ID(logger.JoinStrings("acc_", key)),
 				html.Name(key),
 				gomponents.Attr("onchange", save),
 				gomponents.Group(opts),
@@ -835,17 +889,17 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 		gomponents.Text(t("Never: at most the file’s own resolution")),
 	))
 
-	for _, h := range heights {
-		label := strconv.Itoa(h) + "p"
-		if h == 2160 {
-			label += " (4K)"
+	for hIndex := range heights {
+		label := logger.JoinStrings(strconv.Itoa(heights[hIndex]), "p")
+		if heights[hIndex] == 2160 {
+			label = logger.JoinStrings(label, " (4K)")
 		}
 
 		ups = append(
 			ups,
 			html.Option(
-				html.Value(strconv.Itoa(h)),
-				gomponents.If(up.Video == h, html.Selected()),
+				html.Value(strconv.Itoa(heights[hIndex])),
+				gomponents.If(up.Video == heights[hIndex], html.Selected()),
 				gomponents.Text(label),
 			),
 		)
@@ -1070,15 +1124,15 @@ func renderAccountForm(csrf, alert string) gomponents.Node {
 	field := func(name, label, note string) gomponents.Node {
 		return html.Div(
 			html.Class("mb-3"),
-			html.Label(html.Class("form-label"), html.For("acc_"+name), gomponents.Text(label)),
+			html.Label(html.Class("form-label"), html.For(logger.JoinStrings("acc_", name)), gomponents.Text(label)),
 			html.Input(
 				html.Type("password"),
 				html.Class("form-control"),
-				html.ID("acc_"+name),
+				html.ID(logger.JoinStrings("acc_", name)),
 				html.Name(name),
 				html.Required(),
 				gomponents.If(name != "current", html.MinLength(strconv.Itoa(minLength))),
-				gomponents.If(note != "", gomponents.Attr("aria-describedby", "acc_"+name+"_note")),
+				gomponents.If(note != "", gomponents.Attr("aria-describedby", logger.JoinStrings("acc_", name, "_note"))),
 				gomponents.Attr(
 					"autocomplete",
 					map[bool]string{true: "current-password", false: "new-password"}[name == "current"],
@@ -1086,7 +1140,7 @@ func renderAccountForm(csrf, alert string) gomponents.Node {
 			),
 			gomponents.If(note != "", html.Div(
 				html.Class("form-text"),
-				html.ID("acc_"+name+"_note"),
+				html.ID(logger.JoinStrings("acc_", name, "_note")),
 				gomponents.Text(note),
 			)),
 		)
@@ -1106,7 +1160,11 @@ func renderAccountForm(csrf, alert string) gomponents.Node {
 					hx.Target("#accountContent"),
 					hx.Swap("innerHTML"),
 					field("current", t("Current password"), ""),
-					field("password", t("New password"), tf("Requirements: %s.", passwordRuleText())),
+					field(
+						"password",
+						t("New password"),
+						tf("Requirements: %s.", passwordRuleText()),
+					),
 					field("confirm", t("New password again"), t("The same password once more.")),
 					html.Button(
 						html.Type("submit"),
@@ -1205,7 +1263,8 @@ func languageSelect(key, label, cur, onchange string) gomponents.Node {
 		),
 	)
 
-	for _, code := range codes {
+	for codeIndex := range codes {
+		code := codes[codeIndex]
 		opts = append(
 			opts,
 			html.Option(
@@ -1218,10 +1277,10 @@ func languageSelect(key, label, cur, onchange string) gomponents.Node {
 
 	return html.Div(
 		html.Class("mb-3"),
-		html.Label(html.Class("form-label"), html.For("acc_"+key), gomponents.Text(label)),
+		html.Label(html.Class("form-label"), html.For(logger.JoinStrings("acc_", key)), gomponents.Text(label)),
 		html.Select(
 			html.Class("form-select"),
-			html.ID("acc_"+key),
+			html.ID(logger.JoinStrings("acc_", key)),
 			html.Name(key),
 			gomponents.Attr("onchange", onchange),
 			gomponents.Group(opts),
@@ -1244,7 +1303,9 @@ func subModeOptions(cur string) []gomponents.Node {
 
 	out := make([]gomponents.Node, 0, len(subModes))
 
-	for _, m := range subModes {
+	items := subModes
+	for itemIndex := range items {
+		m := items[itemIndex]
 		out = append(
 			out,
 			html.Option(
@@ -1269,7 +1330,9 @@ func renderPlayerSizeSetting(cur, save string) gomponents.Node {
 		"fullscreen": t("Full screen"),
 	}
 
-	for _, v := range playerSizes {
+	items := playerSizes
+	for itemIndex := range items {
+		v := items[itemIndex]
 		value := v
 		if v == "expanded" {
 			value = "" // the default

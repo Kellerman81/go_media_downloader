@@ -50,14 +50,14 @@ func (d *feedResults) listSync(
 			logger.Logtype("warn", 0).
 				Err(xerr).
 				Str(logger.StrListname, cfglist.Name).
-				Msg(service + " list export")
+				Msg(logger.JoinStrings(service, " list export"))
 
 			err = errors.Join(err, xerr)
 		} else if n > 0 {
 			logger.Logtype("info", 0).
 				Int("added", n).
 				Str(logger.StrListname, cfglist.Name).
-				Msg(service + " list export")
+				Msg(logger.JoinStrings(service, " list export"))
 		}
 	}
 
@@ -66,20 +66,20 @@ func (d *feedResults) listSync(
 
 // mediaListIDs are the IMDb IDs of a media list's movies and the TVDB IDs
 // of its series.
-func mediaListIDs(listname string) ([]string, []int) {
+func mediaListIDs(listname *string) ([]string, []int) {
 	imdb := database.GetrowsN[string](
 		false,
 		256,
 		"select distinct d.imdb_id from movies m inner join dbmovies d on d.id = m.dbmovie_id "+
 			"where m.listname = ? COLLATE NOCASE and d.imdb_id like 'tt%'",
-		&listname,
+		listname,
 	)
 	tvdb := database.GetrowsN[int](
 		false,
 		256,
 		"select distinct d.thetvdb_id from series s inner join dbseries d on d.id = s.dbserie_id "+
 			"where s.listname = ? COLLATE NOCASE and d.thetvdb_id > 0",
-		&listname,
+		listname,
 	)
 
 	return imdb, tvdb
@@ -105,7 +105,7 @@ func exportTraktList(
 
 	typ := map[bool]string{false: "movie", true: "show"}[series]
 	if list == "watchlist" {
-		typ += "s"
+		typ = logger.JoinStrings(typ, "s")
 	}
 
 	have, err := tp.GetTraktUserList(ctx, user, list, typ)
@@ -115,17 +115,18 @@ func exportTraktList(
 
 	onList := map[string]bool{}
 
-	for _, it := range have {
+	for haveIndex := range have {
+		it := have[haveIndex]
 		if it.Movie != nil && it.Movie.IDs.IMDB != "" {
 			onList[it.Movie.IDs.IMDB] = true
 		}
 
 		if it.Show != nil && it.Show.IDs.TVDB > 0 {
-			onList["tvdb:"+strconv.Itoa(it.Show.IDs.TVDB)] = true
+			onList[logger.JoinStrings("tvdb:", strconv.Itoa(it.Show.IDs.TVDB))] = true
 		}
 	}
 
-	imdb, tvdb := mediaListIDs(cfglist.Name)
+	imdb, tvdb := mediaListIDs(&cfglist.Name)
 
 	var (
 		addMovies []string
@@ -133,13 +134,14 @@ func exportTraktList(
 	)
 
 	if series {
-		for _, id := range tvdb {
-			if !onList["tvdb:"+strconv.Itoa(id)] {
-				addShows = append(addShows, id)
+		for idIndex := range tvdb {
+			if !onList[logger.JoinStrings("tvdb:", strconv.Itoa(tvdb[idIndex]))] {
+				addShows = append(addShows, tvdb[idIndex])
 			}
 		}
 	} else {
-		for _, id := range imdb {
+		for imdbIndex := range imdb {
+			id := imdb[imdbIndex]
 			if !onList[id] {
 				addMovies = append(addMovies, id)
 			}
@@ -166,45 +168,48 @@ func exportPlexWatchlist(ctx context.Context, cfglist *config.MediaListsConfig) 
 	}
 
 	onList := map[string]bool{}
-	for i := range have {
-		onList[have[i].IMDbID()] = true
-		onList["tvdb:"+strconv.Itoa(have[i].TVDbID())] = true
+	for haveIndex := range have {
+		onList[have[haveIndex].IMDbID()] = true
+		onList[logger.JoinStrings("tvdb:", strconv.Itoa(have[haveIndex].TVDbID()))] = true
 	}
 
 	plexIDs := map[string]string{} // imdb ID / "tvdb:N" -> Plex ID
 
-	for _, typ := range []string{"movie", "show"} {
+	typs := []string{"movie", "show"}
+	for typIndex := range typs {
+		typ := typs[typIndex]
 		items, err := pp.LibraryItems(ctx, server, token, typ)
 		if err != nil {
 			return 0, err
 		}
 
-		for i := range items {
-			id := items[i].PlexID()
+		for itemIndex := range items {
+			id := items[itemIndex].PlexID()
 			if id == "" {
 				continue
 			}
 
-			if imdb := items[i].IMDbID(); imdb != "" {
+			if imdb := items[itemIndex].IMDbID(); imdb != "" {
 				plexIDs[imdb] = id
 			}
 
-			if tvdb := items[i].TVDbID(); tvdb > 0 {
-				plexIDs["tvdb:"+strconv.Itoa(tvdb)] = id
+			if tvdb := items[itemIndex].TVDbID(); tvdb > 0 {
+				plexIDs[logger.JoinStrings("tvdb:", strconv.Itoa(tvdb))] = id
 			}
 		}
 	}
 
-	imdb, tvdb := mediaListIDs(cfglist.Name)
+	imdb, tvdb := mediaListIDs(&cfglist.Name)
 
 	keys := imdb
-	for _, id := range tvdb {
-		keys = append(keys, "tvdb:"+strconv.Itoa(id))
+	for idIndex := range tvdb {
+		keys = append(keys, logger.JoinStrings("tvdb:", strconv.Itoa(tvdb[idIndex])))
 	}
 
 	added := 0
 
-	for _, key := range keys {
+	for keyIndex := range keys {
+		key := keys[keyIndex]
 		id := plexIDs[key]
 		if id == "" || onList[key] {
 			continue
@@ -237,39 +242,42 @@ func exportJellyfinFavorites(ctx context.Context, cfglist *config.MediaListsConf
 	}
 
 	fav := map[string]bool{}
-	for i := range have {
-		fav[have[i].Id] = true
+	for haveIndex := range have {
+		fav[have[haveIndex].Id] = true
 	}
 
 	itemIDs := map[string]string{} // imdb ID / "tvdb:N" -> Jellyfin ID
 
-	for _, typ := range []string{"Movie", "Series"} {
+	typs := []string{"Movie", "Series"}
+	for typIndex := range typs {
+		typ := typs[typIndex]
 		items, err := jp.LibraryItems(ctx, server, key, typ)
 		if err != nil {
 			return 0, err
 		}
 
-		for i := range items {
-			if imdb := items[i].IMDbID(); imdb != "" {
-				itemIDs[imdb] = items[i].Id
+		for itemIndex := range items {
+			if imdb := items[itemIndex].IMDbID(); imdb != "" {
+				itemIDs[imdb] = items[itemIndex].Id
 			}
 
-			if tvdb := items[i].TVDbID(); tvdb > 0 {
-				itemIDs["tvdb:"+strconv.Itoa(tvdb)] = items[i].Id
+			if tvdb := items[itemIndex].TVDbID(); tvdb > 0 {
+				itemIDs[logger.JoinStrings("tvdb:", strconv.Itoa(tvdb))] = items[itemIndex].Id
 			}
 		}
 	}
 
-	imdb, tvdb := mediaListIDs(cfglist.Name)
+	imdb, tvdb := mediaListIDs(&cfglist.Name)
 
 	keys := imdb
-	for _, id := range tvdb {
-		keys = append(keys, "tvdb:"+strconv.Itoa(id))
+	for idIndex := range tvdb {
+		keys = append(keys, logger.JoinStrings("tvdb:", strconv.Itoa(tvdb[idIndex])))
 	}
 
 	added := 0
 
-	for _, k := range keys {
+	for keyIndex := range keys {
+		k := keys[keyIndex]
 		id := itemIDs[k]
 		if id == "" || fav[id] {
 			continue
@@ -315,20 +323,22 @@ func exportTMDBList(
 	}
 
 	onList := make(map[string]bool, len(have))
-	for _, it := range have {
-		onList[it.MediaType+":"+strconv.Itoa(it.MediaID)] = true
+	for haveIndex := range have {
+		it := have[haveIndex]
+		onList[logger.JoinStrings(it.MediaType, ":", strconv.Itoa(it.MediaID))] = true
 	}
 
 	var add []tmdb.V4ListItem
 
-	for _, id := range mediaListTMDBIDs(ctx, p, cfglist.Name, series) {
-		item := tmdb.V4ListItem{MediaType: "movie", MediaID: id}
+	idList := mediaListTMDBIDs(ctx, p, &cfglist.Name, series)
+	for idIndex := range idList {
+		item := tmdb.V4ListItem{MediaType: "movie", MediaID: idList[idIndex]}
 		if series {
 			item.MediaType = "tv"
 		}
 
-		if !onList[item.MediaType+":"+strconv.Itoa(id)] {
-			onList[item.MediaType+":"+strconv.Itoa(id)] = true
+		if !onList[logger.JoinStrings(item.MediaType, ":", strconv.Itoa(idList[idIndex]))] {
+			onList[logger.JoinStrings(item.MediaType, ":", strconv.Itoa(idList[idIndex]))] = true
 			add = append(add, item)
 		}
 	}
@@ -342,14 +352,14 @@ func exportTMDBList(
 
 // mediaListTMDBIDs are the TMDB IDs of a media list's movies, or of its
 // series (looked up by TVDB ID, cached).
-func mediaListTMDBIDs(ctx context.Context, p *tmdb.Provider, listname string, series bool) []int {
+func mediaListTMDBIDs(ctx context.Context, p *tmdb.Provider, listname *string, series bool) []int {
 	if !series {
 		return database.GetrowsN[int](
 			false,
 			256,
 			"select distinct d.moviedb_id from movies m inner join dbmovies d on d.id = m.dbmovie_id "+
 				"where m.listname = ? COLLATE NOCASE and d.moviedb_id > 0",
-			&listname,
+			listname,
 		)
 	}
 
@@ -358,17 +368,17 @@ func mediaListTMDBIDs(ctx context.Context, p *tmdb.Provider, listname string, se
 		256,
 		"select distinct d.thetvdb_id from series s inner join dbseries d on d.id = s.dbserie_id "+
 			"where s.listname = ? COLLATE NOCASE and d.thetvdb_id > 0",
-		&listname,
+		listname,
 	)
 
 	out := make([]int, 0, len(tvdbIDs))
 
-	for _, tvdb := range tvdbIDs {
+	for tvdbIndex := range tvdbIDs {
 		if ctx.Err() != nil {
 			break
 		}
 
-		if v, ok := tmdbSeriesIDs.Load(tvdb); ok {
+		if v, ok := tmdbSeriesIDs.Load(tvdbIDs[tvdbIndex]); ok {
 			if id := v.(int); id > 0 {
 				out = append(out, id)
 			}
@@ -377,11 +387,11 @@ func mediaListTMDBIDs(ctx context.Context, p *tmdb.Provider, listname string, se
 		}
 
 		id := 0
-		if s, err := p.FindSeriesByTVDbID(ctx, tvdb); err == nil && s != nil {
+		if s, err := p.FindSeriesByTVDbID(ctx, tvdbIDs[tvdbIndex]); err == nil && s != nil {
 			id = s.ID
 		}
 
-		tmdbSeriesIDs.Store(tvdb, id)
+		tmdbSeriesIDs.Store(tvdbIDs[tvdbIndex], id)
 
 		if id > 0 {
 			out = append(out, id)

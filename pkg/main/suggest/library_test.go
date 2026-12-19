@@ -31,7 +31,7 @@ func useTestDB(t *testing.T) {
 func TestFindRelated(t *testing.T) {
 	useTestDB(t)
 
-	for _, s := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, genres, year, moviedb_id, imdb_id) values (1, 'A', 'Romance', 2015, 101, 'tt1'), " +
 			"(2, 'B', 'Romance', 2016, 102, 'tt2'), (3, 'C', 'Horror', 1990, 103, 'tt3'), (4, 'D', 'Romance', 2018, 104, 'tt4')",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'L'), (2, 2, 'L'), (3, 3, 'L'), (4, 4, 'L')",
@@ -41,24 +41,28 @@ func TestFindRelated(t *testing.T) {
 			"('movie', 3, 'recommended', 0, 600, 'From Disliked', 2019), " +
 			"('movie', 1, 'similar', 0, 104, 'D', 2018), " +
 			"('movie', 4, 'recommended', 0, 700, 'Dismissed', 2020), ('movie', 4, 'recommended', 1, 800, 'Once', 2020)",
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if err := database.SetRating("anna", "movie", 3, 1); err != nil {
+	if err := database.SetRating(new("anna"), new("movie"), new(uint(3)), new(1)); err != nil {
 		t.Fatal(err)
 	}
 
-	run, err := Find(context.Background(), "movie", []string{"movie:t700"})
+	run, err := Find(context.Background(), new("movie"), []string{"movie:t700"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	got := map[int]int{}
-	for i, c := range run.Items {
-		got[c.TMDB] = i + 1
+	for itemIndex2 := range run.Items {
+		c := &run.Items[itemIndex2]
+
+		got[c.TMDB] = itemIndex2 + 1
 	}
 
 	switch {
@@ -100,7 +104,9 @@ func TestFindRelated(t *testing.T) {
 	}
 
 	s := LoadState()
-	for _, c := range s.Runs["movie"].Items {
+	values := s.Runs["movie"].Items
+	for valueIndex := range values {
+		c := values[valueIndex]
 		if c.TMDB == 500 || c.TMDB == 800 {
 			t.Errorf("left in the state: %d", c.TMDB)
 		}
@@ -200,7 +206,7 @@ func TestDiscoverAndEnrich(t *testing.T) {
 
 	discoverCandidates(
 		context.Background(),
-		"movie",
+		new("movie"),
 		f,
 		p,
 		func(c *Candidate, source, reason string) {
@@ -233,7 +239,8 @@ func TestDiscoverAndEnrich(t *testing.T) {
 	c := got[1]
 	enrich(context.Background(), f, c)
 
-	if !c.known || c.IMDb != "tt99" || !slices.Equal(c.feats.Genres, []string{"Sci-Fi", "Romance"}) ||
+	if !c.known || c.IMDb != "tt99" ||
+		!slices.Equal(c.feats.Genres, []string{"Sci-Fi", "Romance"}) ||
 		!slices.Equal(c.feats.People, []int{7}) ||
 		!slices.Equal(c.feats.Companies, []int{3}) {
 		t.Fatalf("enriched: %+v", c)

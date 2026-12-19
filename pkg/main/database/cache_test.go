@@ -23,7 +23,7 @@ func TestGlobalCacheRaceConditions(t *testing.T) {
 		iterations := 100
 
 		// Test concurrent reads and writes to defaultextension
-		for i := range numGoroutines {
+		for numGoroutineIndex := range numGoroutines {
 			wg.Add(2)
 
 			// Reader goroutine
@@ -34,20 +34,20 @@ func TestGlobalCacheRaceConditions(t *testing.T) {
 					_ = testCache.getexpiressql(false)
 					_ = testCache.getexpiressql(true)
 				}
-			}(i)
+			}(numGoroutineIndex)
 
 			// Writer goroutine (simulates configuration updates)
 			go func(id int) {
 				defer wg.Done()
-				for j := range iterations {
+				for iterationIndex := range iterations {
 					// Simulate updating the default extension
 					func() {
 						testCache.mu.Lock()
-						testCache.defaultextension = time.Duration(id+j) * time.Minute
+						testCache.defaultextension = time.Duration(id+iterationIndex) * time.Minute
 						testCache.mu.Unlock()
 					}()
 				}
-			}(i)
+			}(numGoroutineIndex)
 		}
 
 		wg.Wait()
@@ -66,7 +66,7 @@ func TestGlobalCacheRaceConditions(t *testing.T) {
 		numOperations := 1000
 
 		// Mix of different cache operations (only test safe operations)
-		for i := range numOperations {
+		for numOperationIndex := range numOperations {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
@@ -86,7 +86,7 @@ func TestGlobalCacheRaceConditions(t *testing.T) {
 						globalCache.mu.Unlock()
 					}
 				}
-			}(i)
+			}(numOperationIndex)
 		}
 
 		wg.Wait()
@@ -106,7 +106,7 @@ func TestGlobalCacheStress(t *testing.T) {
 	duration := 2 * time.Second
 
 	// Start multiple goroutines doing different operations
-	for i := range 10 {
+	for iteration := range 10 {
 		wg.Add(1)
 		go func(workerID int) {
 			defer wg.Done()
@@ -129,7 +129,7 @@ func TestGlobalCacheStress(t *testing.T) {
 			}
 
 			t.Logf("Worker %d completed %d operations", workerID, operations)
-		}(i)
+		}(iteration)
 	}
 
 	wg.Wait()
@@ -176,17 +176,17 @@ func TestGlobalCacheDataRaces(t *testing.T) {
 	}
 
 	// Start writers
-	for i := range 5 {
+	for iteration := range 5 {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
-			for j := range 500 {
+			for iteration2 := range 500 {
 				// Safe write
 				testCache.mu.Lock()
-				testCache.defaultextension = time.Duration(id*j) * time.Millisecond
+				testCache.defaultextension = time.Duration(id*iteration2) * time.Millisecond
 				testCache.mu.Unlock()
 			}
-		}(i)
+		}(iteration)
 	}
 
 	wg.Wait()

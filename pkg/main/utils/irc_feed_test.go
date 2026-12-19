@@ -282,7 +282,8 @@ func TestIRCIdentifyResult(t *testing.T) {
 		{":srv 001 bot :Welcome", false, false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if done, ok := ircIdentifyResult(tt.line); done != tt.done || ok != tt.ok {
 			t.Errorf(
 				"ircIdentifyResult(%q) = %v, %v; want %v, %v",
@@ -333,16 +334,16 @@ func TestIRCRequeue(t *testing.T) {
 	}
 
 	// A line that fails every run is dropped after ircMaxAttempts.
-	for i := 1; i <= ircMaxAttempts; i++ {
+	for ircMaxAttemptIndex := 1; ircMaxAttemptIndex <= ircMaxAttempts; ircMaxAttemptIndex++ {
 		s.requeue([]string{"poison"}, true)
 
 		got := s.drain()
-		if i < ircMaxAttempts && !slices.Equal(got, []string{"poison"}) {
-			t.Fatalf("attempt %d: buffer = %v, want [poison]", i, got)
+		if ircMaxAttemptIndex < ircMaxAttempts && !slices.Equal(got, []string{"poison"}) {
+			t.Fatalf("attempt %d: buffer = %v, want [poison]", ircMaxAttemptIndex, got)
 		}
 
-		if i == ircMaxAttempts && len(got) != 0 {
-			t.Fatalf("poison line still requeued after %d attempts: %v", i, got)
+		if ircMaxAttemptIndex == ircMaxAttempts && len(got) != 0 {
+			t.Fatalf("poison line still requeued after %d attempts: %v", ircMaxAttemptIndex, got)
 		}
 	}
 
@@ -363,12 +364,12 @@ func TestIRCRequeueBounded(t *testing.T) {
 	s := &ircSession{}
 
 	old := make([]string, 10)
-	for i := range old {
-		old[i] = "old" + strconv.Itoa(i)
+	for oldIndex := range old {
+		old[oldIndex] = "old" + strconv.Itoa(oldIndex)
 	}
 
-	for i := range ircBufferMax {
-		s.appendLine("new" + strconv.Itoa(i))
+	for ircBufferMaxIndex := range ircBufferMax {
+		s.appendLine("new" + strconv.Itoa(ircBufferMaxIndex))
 	}
 
 	s.requeue(old, true)

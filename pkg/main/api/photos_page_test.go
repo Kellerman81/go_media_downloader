@@ -7,7 +7,7 @@ import (
 )
 
 func TestPhotoHeadOf(t *testing.T) {
-	for _, c := range []struct {
+	items := []struct {
 		by, taken, key string
 		week           int
 	}{
@@ -21,17 +21,28 @@ func TestPhotoHeadOf(t *testing.T) {
 		{"week", "2027-01-01 12:00:00", "2026-12-28", 53},
 		// Without a date: the month heading (empty).
 		{"week", "", "", 0},
-	} {
+	}
+	for itemIndex := range items {
+		c := items[itemIndex]
 		h := photoHeadOf(c.by, c.taken)
 		if h.key != c.key || h.week != c.week {
-			t.Errorf("%s %q: %q week %d, want %q week %d", c.by, c.taken, h.key, h.week, c.key, c.week)
+			t.Errorf(
+				"%s %q: %q week %d, want %q week %d",
+				c.by,
+				c.taken,
+				h.key,
+				h.week,
+				c.key,
+				c.week,
+			)
 		}
 	}
 
 	var b strings.Builder
 	_ = photoHeadOf("week", "2026-11-28 10:00:00").node().Render(&b)
 
-	if !strings.Contains(b.String(), `data-week="2026-11-23"`) || !strings.Contains(b.String(), `data-weeknum="48"`) {
+	if !strings.Contains(b.String(), `data-week="2026-11-23"`) ||
+		!strings.Contains(b.String(), `data-weeknum="48"`) {
 		t.Errorf("week heading: %s", b.String())
 	}
 

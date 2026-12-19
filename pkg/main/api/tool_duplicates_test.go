@@ -25,8 +25,10 @@ func TestDuplicates(t *testing.T) {
 	de[0].DisableFileDelete = true
 	useTestConfig(t, config.MainConfig{
 		Media: config.MediaConfig{
-			Movies:   append(mediaGroup("EN"), de...),
-			Pictures: []config.MediaTypeConfig{{Name: "Fam", Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}}},
+			Movies: append(mediaGroup("EN"), de...),
+			Pictures: []config.MediaTypeConfig{
+				{Name: "Fam", Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}},
+			},
 		},
 	})
 
@@ -40,10 +42,22 @@ func TestDuplicates(t *testing.T) {
 		return p
 	}
 
-	a, b, c, d := write("a.mkv", "same-bytes"), write("b.mkv", "same-bytes"), write("c.mkv", "diff-bytes"), write("d.mkv", "x")
+	a, b, c, d := write(
+		"a.mkv",
+		"same-bytes",
+	), write(
+		"b.mkv",
+		"same-bytes",
+	), write(
+		"c.mkv",
+		"diff-bytes",
+	), write(
+		"d.mkv",
+		"x",
+	)
 	e := write("e.mkv", "one file, two rows")
 
-	for _, q := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, year) values (1, 'Heat', 1995), (2, 'Alien', 1979), (3, 'Brazil', 1985)",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 1, 'DE List'), (3, 2, 'EN List'), (4, 3, 'EN List')",
 		// Brazil has two rows of the same file: no duplicate in any mode.
@@ -56,7 +70,9 @@ func TestDuplicates(t *testing.T) {
 		"insert into pictures (id, media_group, location, folder, file_size, file_mtime, width, height, taken_at, taken_source, camera) values " +
 			"(1, 'Fam', '" + a + "', 'x', 10, 1, 4000, 3000, '2025-07-01 10:00:00', 'exif', 'Pixel'), " +
 			"(2, 'Fam', '" + c + "', 'y', 10, 1, 3000, 4000, '2025-07-01 10:00:00', 'exif', 'Pixel')",
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if err := database.ExecNErr(q); err != nil {
 			t.Fatal(err)
 		}
@@ -64,9 +80,10 @@ func TestDuplicates(t *testing.T) {
 
 	ids := func(sets [][]dupFile) [][]uint {
 		out := [][]uint{}
-		for _, s := range sets {
+		for sIndex := range sets {
 			row := []uint{}
-			for _, f := range s {
+			for elementIndex := range sets[sIndex] {
+				f := sets[sIndex][elementIndex]
 				row = append(row, f.ID)
 			}
 
@@ -80,17 +97,31 @@ func TestDuplicates(t *testing.T) {
 	ctx := context.Background()
 
 	// The same movie: the 1080p file first (the best).
-	if got := ids(dupSets(ctx, movies, movies.mode("title"), "", 0, nil)); len(got) != 2 || got[0][0] != 2 || got[0][1] != 1 {
+	if got := ids(
+		dupSets(ctx, movies, movies.mode("title"), "", 0, nil),
+	); len(got) != 2 || got[0][0] != 2 ||
+		got[0][1] != 1 {
 		t.Errorf("same movie: %v", got)
 	}
 
 	// Within one group Heat is there once.
-	if got := dupSets(ctx, movies, movies.mode("title"), `["EN List"]`, 0, nil); len(got) != 1 || got[0][0].ID != 3 {
+	if got := dupSets(
+		ctx,
+		movies,
+		movies.mode("title"),
+		`["EN List"]`,
+		0,
+		nil,
+	); len(got) != 1 ||
+		got[0][0].ID != 3 {
 		t.Errorf("same movie in EN: %v", ids(got))
 	}
 
 	// Identical content: a and b (by the size on disk), not c (same size, other bytes).
-	if got := ids(dupSets(ctx, movies, movies.mode("content"), "", 0, nil)); len(got) != 1 || len(got[0]) != 2 || got[0][0] != 2 {
+	if got := ids(
+		dupSets(ctx, movies, movies.mode("content"), "", 0, nil),
+	); len(got) != 1 || len(got[0]) != 2 ||
+		got[0][0] != 2 {
 		t.Errorf("identical content: %v", got)
 	}
 
@@ -104,7 +135,10 @@ func TestDuplicates(t *testing.T) {
 		t.Errorf("photo groups: %v", g)
 	}
 
-	if got := ids(dupSets(ctx, photos, photos.mode("shot"), "Fam", 0, nil)); len(got) != 1 || len(got[0]) != 2 {
+	if got := ids(
+		dupSets(ctx, photos, photos.mode("shot"), "Fam", 0, nil),
+	); len(got) != 1 ||
+		len(got[0]) != 2 {
 		t.Errorf("same shot: %v", got)
 	}
 
@@ -126,7 +160,12 @@ func TestDuplicates(t *testing.T) {
 
 	dupSearches.Delete("movie|title||")
 
-	if body := get("/admin/duplicates?type=movie&mode=title").Body.String(); !strings.Contains(body, "Not searched yet") {
+	if body := get(
+		"/admin/duplicates?type=movie&mode=title",
+	).Body.String(); !strings.Contains(
+		body,
+		"Not searched yet",
+	) {
 		t.Error("page before a search")
 	}
 
@@ -135,7 +174,7 @@ func TestDuplicates(t *testing.T) {
 		t.Fatalf("run: %d %q", w.Code, w.Header().Get("Location"))
 	}
 
-	for i := 0; ; i++ {
+	for iteration := 0; ; iteration++ {
 		var st struct{ Running bool }
 		_ = json.Unmarshal(get("/admin/duplicates/status?type=movie&mode=title").Body.Bytes(), &st)
 
@@ -143,7 +182,7 @@ func TestDuplicates(t *testing.T) {
 			break
 		}
 
-		if i > 200 {
+		if iteration > 200 {
 			t.Fatal("search doesn't finish")
 		}
 
@@ -155,14 +194,20 @@ func TestDuplicates(t *testing.T) {
 	body := w.Body.String()
 	if w.Code != http.StatusOK || !strings.Contains(body, "Heat (1995)") || !strings.Contains(body, `data-best="1" disabled`) ||
 		strings.Count(body, `class="dup-set"`) != 2 || !strings.Contains(body, `data-size="999"`) ||
-		!strings.Contains(body, `data-path="`+a+`"`) || !strings.Contains(body, `id="dupPrefer"`) {
+		!strings.Contains(body, `data-path="`+a+`"`) ||
+		!strings.Contains(body, `id="dupPrefer"`) {
 		t.Errorf("page: %d", w.Code)
 	}
 
 	del := func(id string) map[string][]any {
 		w := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/admin/duplicates/delete",
-			strings.NewReader(url.Values{"type": {"movie"}, "mode": {"title"}, "id": {id}}.Encode()))
+		req := httptest.NewRequest(
+			http.MethodPost,
+			"/admin/duplicates/delete",
+			strings.NewReader(
+				url.Values{"type": {"movie"}, "mode": {"title"}, "id": {id}}.Encode(),
+			),
+		)
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.ServeHTTP(w, req)
 
@@ -184,12 +229,20 @@ func TestDuplicates(t *testing.T) {
 		t.Errorf("delete in EN: %v", out)
 	}
 
-	if _, err := os.Stat(a); !os.IsNotExist(err) || database.Getdatarow[int](false, "select count() from movie_files where id = 1") != 0 {
+	if _, err := os.Stat(
+		a,
+	); !os.IsNotExist(err) ||
+		database.Getdatarow[int](false, "select count() from movie_files where id = 1") != 0 {
 		t.Errorf("EN file still there: %v", err)
 	}
 
 	// The kept result lost the file: Heat has one file left, no set.
-	if body := get("/admin/duplicates?type=movie&mode=title").Body.String(); strings.Count(body, `class="dup-set"`) != 1 ||
+	if body := get(
+		"/admin/duplicates?type=movie&mode=title",
+	).Body.String(); strings.Count(
+		body,
+		`class="dup-set"`,
+	) != 1 ||
 		strings.Contains(body, "Heat (1995)") {
 		t.Error("kept result after deleting")
 	}
@@ -199,7 +252,9 @@ func TestContentSetsSameFile(t *testing.T) {
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a.mkv"), filepath.Join(dir, "b.mkv")
 
-	for _, p := range []string{a, b} {
+	items := []string{a, b}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		if err := os.WriteFile(p, []byte("same-bytes"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -215,16 +270,30 @@ func TestContentSetsSameFile(t *testing.T) {
 	}
 
 	// Two rows of one path and a hard link: one file, no set.
-	if got := sets(dupFile{ID: 1, Location: a}, dupFile{ID: 2, Location: a}, dupFile{ID: 3, Location: link}); len(got) != 0 {
+	if got := sets(
+		dupFile{ID: 1, Location: a},
+		dupFile{ID: 2, Location: a},
+		dupFile{ID: 3, Location: link},
+	); len(
+		got,
+	) != 0 {
 		t.Errorf("one file: %d sets", len(got))
 	}
 
-	got := sets(dupFile{ID: 1, Location: a}, dupFile{ID: 2, Location: dir + "/./a.mkv"}, dupFile{ID: 3, Location: b})
+	got := sets(
+		dupFile{ID: 1, Location: a},
+		dupFile{ID: 2, Location: dir + "/./a.mkv"},
+		dupFile{ID: 3, Location: b},
+	)
 	if len(got) != 1 || len(got[0]) != 2 {
 		t.Fatalf("a twice and its copy b: %v", got)
 	}
 
-	if ids := []uint{got[0][0].ID, got[0][1].ID}; !slices.Contains(ids, 1) || !slices.Contains(ids, 3) {
+	if ids := []uint{
+		got[0][0].ID,
+		got[0][1].ID,
+	}; !slices.Contains(ids, 1) ||
+		!slices.Contains(ids, 3) {
 		t.Errorf("kept rows %v, want 1 and 3", ids)
 	}
 }

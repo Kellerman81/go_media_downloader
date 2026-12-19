@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -62,6 +63,32 @@ func TestGetMusicMetaSourcePriority(t *testing.T) {
 
 	if got := GetMusicMetaSourcePriority(); !slices.Equal(got, []string{"lastfm", "discogs"}) {
 		t.Errorf("configured = %v", got)
+	}
+}
+
+func TestAudiobookMetaSources(t *testing.T) {
+	tcs := []struct {
+		list, want []string
+		audnex     bool
+	}{
+		{nil, []string{"audible", "audnex", "openlibrary"}, true},
+		{[]string{" OpenLibrary", "audible", "openlibrary"}, []string{"openlibrary", "audible"}, false},
+		{[]string{"audible"}, []string{"audible"}, false},
+		{[]string{"goodreads"}, []string{"audible", "audnex", "openlibrary"}, true},
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
+		useSnapshot(t, &ConfigSnapshot{General: &GeneralConfig{
+			MetadataSources: MetadataSources{AudiobookMetaSourcePriority: tc.list},
+		}})
+
+		if got := AudiobookMetaSources(); !slices.Equal(got, tc.want) {
+			t.Errorf("%v: got %v, want %v", tc.list, got, tc.want)
+		}
+
+		if got := AudiobookMetaSourceOn("audnex"); got != tc.audnex {
+			t.Errorf("%v: audnex on = %v", tc.list, got)
+		}
 	}
 }
 
@@ -209,16 +236,22 @@ func TestTemplateUses(t *testing.T) {
 	cfg := testMainConfig()
 	cfg.General.UserMailNotification = "N1"
 	cfg.Export = []ExportConfig{{Name: "out", SourceList: "listA"}}
-	cfg.Media.Movies[0].Notification = []MediaNotificationConfig{{MapNotification: "n1"}}
+	cfg.Media.Movies[0].Notification = []MediaNotificationConfig{{}, {MapNotification: "n1"}}
 	useTempConfig(t, cfg)
+
+	// The page links to the setting by these positions.
+	if us := TemplateUses("notification", "n1"); len(us) == 0 || us[0].Index != 0 || us[0].Row != 1 {
+		t.Errorf("notification row: %+v", us)
+	}
 
 	str := func(us []TemplateUse) string {
 		var out []string
-		for _, u := range us {
+		for usIndex := range us {
+			u := us[usIndex]
 			out = append(out, u.String()+"."+u.Field)
 		}
 
-		return strings.Join(out, " ")
+		return logger.JoinStringsSep(out, " ")
 	}
 
 	for kind, want := range map[string]string{

@@ -11,7 +11,9 @@ func TestProviderLogKind(t *testing.T) {
 		t.Errorf("kind outside a provider package = %q, want other", got)
 	}
 
-	if got := NewBaseClient(ClientConfig{Name: "t", Kind: logger.ProviderDownloader}).config.Kind; got != logger.ProviderDownloader {
+	if got := NewBaseClient(
+		ClientConfig{Name: "t", Kind: logger.ProviderDownloader},
+	).config.Kind; got != logger.ProviderDownloader {
 		t.Errorf("explicit kind = %q, want downloader", got)
 	}
 

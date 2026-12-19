@@ -24,7 +24,9 @@ func TestWebDAV(t *testing.T) {
 	}
 
 	// Windows asks the root and the share without a login first.
-	for _, p := range []string{"/", "/dav", "/dav/movie_EN/"} {
+	items := []string{"/", "/dav", "/dav/movie_EN/"}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		w := f.do(t, http.MethodOptions, p, nil, nil)
 		if w.Code != http.StatusOK || w.Header().Get("DAV") != "1, 2" ||
 			!strings.Contains(w.Header().Get("Allow"), "PROPFIND") ||
@@ -54,7 +56,9 @@ func TestWebDAV(t *testing.T) {
 		t.Errorf("group folder's name: %s", w.Body)
 	}
 
-	for _, g := range []string{"/dav/movie_EN/", "/dav/serie_X/", "/dav/music_M/", "/dav/audiobook_A/", "/dav/book_B/"} {
+	values := []string{"/dav/movie_EN/", "/dav/serie_X/", "/dav/music_M/", "/dav/audiobook_A/", "/dav/book_B/"}
+	for valueIndex := range values {
+		g := values[valueIndex]
 		if !strings.Contains(w.Body.String(), g) {
 			t.Errorf("root lacks %s: %s", g, w.Body)
 		}
@@ -104,7 +108,9 @@ func TestWebDAV(t *testing.T) {
 		t.Fatalf("playlist without login: %d", w.Code)
 	}
 
-	for _, m := range []string{http.MethodPut, http.MethodDelete, "MKCOL", "MOVE"} {
+	entries := []string{http.MethodPut, http.MethodDelete, "MKCOL", "MOVE"}
+	for entryIndex := range entries {
+		m := entries[entryIndex]
 		if w := f.do(t, m, "/dav/movie_EN/movie.mkv", strings.NewReader("x"), admin); w.Code < 400 {
 			t.Errorf("%s allowed: %d", m, w.Code)
 		}
@@ -174,16 +180,18 @@ func TestWebDAVPictures(t *testing.T) {
 	clearShareCache()
 	t.Cleanup(clearShareCache)
 
-	for _, d := range []string{"Urlaub", "Privat"} {
+	items := []string{"Urlaub", "Privat"}
+	for itemIndex := range items {
+		d := items[itemIndex]
 		_ = os.MkdirAll(filepath.Join(pics, d), 0o755)
 		_ = os.WriteFile(filepath.Join(pics, d, "a.jpg"), []byte("jpg of "+d), 0o644)
 	}
 
 	if err := database.AddAccountShare(
-		"bea",
-		"picture_family",
-		"folder",
-		filepath.Join(pics, "Urlaub"),
+		new("bea"),
+		new("picture_family"),
+		new("folder"),
+		new(filepath.Join(pics, "Urlaub")),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -195,8 +203,8 @@ func TestWebDAVPictures(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(method, p, strings.NewReader(body))
 
-		for k, v := range h {
-			c.Request.Header.Set(k, v)
+		for mapKey, v := range h {
+			c.Request.Header.Set(mapKey, v)
 		}
 
 		c.Set("session", &Session{UserID: "bea", Role: database.RoleUser, Features: feats})

@@ -135,7 +135,8 @@ func TestCSRFAPIIntegration(t *testing.T) {
 			},
 		}
 
-		for _, tc := range testCases {
+		for testCaseIndex3 := range testCases {
+			tc := testCases[testCaseIndex3]
 			url := strings.ReplaceAll(cfg.APIURLPattern, "{page}", fmt.Sprintf("%d", tc.page))
 
 			if url != tc.expectedURL {
@@ -314,7 +315,8 @@ func TestCSRFAPIIntegration(t *testing.T) {
 			},
 		}
 
-		for _, tc := range testCases {
+		for testCaseIndex := range testCases {
+			tc := testCases[testCaseIndex]
 			t.Run(tc.name, func(t *testing.T) {
 				parsed, err := scraper.parseDate(tc.dateVal)
 				if tc.shouldFail {
@@ -408,7 +410,8 @@ func TestCSRFAPIIntegration(t *testing.T) {
 			},
 		}
 
-		for _, tc := range invalidConfigs {
+		for invalidConfigIndex := range invalidConfigs {
+			tc := invalidConfigs[invalidConfigIndex]
 			t.Run(tc.name, func(t *testing.T) {
 				_, err := NewScraper(tc.config)
 				if err == nil {
@@ -533,7 +536,8 @@ func TestCSRFAPIIntegration(t *testing.T) {
 			},
 		}
 
-		for _, tc := range testCases {
+		for testCaseIndex2 := range testCases {
+			tc := testCases[testCaseIndex2]
 			t.Run(tc.name, func(t *testing.T) {
 				shouldSkip := false
 				if tc.runtimeField != "" {
@@ -607,7 +611,8 @@ func TestCSRFAPIHelperFunctions(t *testing.T) {
 			},
 		}
 
-		for _, tt := range tests {
+		for testIndex3 := range tests {
+			tt := tests[testIndex3]
 			result := scraper.extractStringField(tt.obj, tt.field)
 			if result != tt.expected {
 				t.Errorf("extractStringField(%v, %q) = %q, expected %q",
@@ -646,7 +651,8 @@ func TestCSRFAPIHelperFunctions(t *testing.T) {
 			},
 		}
 
-		for _, tt := range tests {
+		for testIndex := range tests {
+			tt := tests[testIndex]
 			t.Run(tt.name, func(t *testing.T) {
 				results := scraper.extractResults(tt.data)
 				if len(results) != tt.expected {
@@ -690,7 +696,8 @@ func TestCSRFAPIHelperFunctions(t *testing.T) {
 			},
 		}
 
-		for _, tt := range tests {
+		for testIndex2 := range tests {
+			tt := tests[testIndex2]
 			t.Run(tt.name, func(t *testing.T) {
 				results := rootArrayScraper.extractResults(tt.data)
 				if len(results) != tt.expected {
@@ -740,7 +747,8 @@ func TestIsMissingRuntime(t *testing.T) {
 		{json.Number("1200"), false},
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		if got := isMissingRuntime(tt.v); got != tt.want {
 			t.Errorf("isMissingRuntime(%#v) = %v, want %v", tt.v, got, tt.want)
 		}
@@ -769,7 +777,8 @@ func TestParseDateFormats(t *testing.T) {
 		{float64(1710498600000), "2024-03-15"}, // milliseconds
 	}
 
-	for _, tt := range tests {
+	for testIndex := range tests {
+		tt := tests[testIndex]
 		got, err := s.parseDate(tt.in)
 		if err != nil {
 			t.Errorf("parseDate(%v): %v", tt.in, err)
@@ -885,8 +894,9 @@ func csrfServer(t *testing.T, rejectStatus int, body string) (*httptest.Server, 
 }
 
 func TestFetchAPIPageRefreshesCSRFToken(t *testing.T) {
-	for _, status := range []int{http.StatusForbidden, statusCSRFExpired} {
-		srv, tokens := csrfServer(t, status, `{"results":[{"title":"a"}]}`)
+	statusList := []int{http.StatusForbidden, statusCSRFExpired}
+	for statusIndex := range statusList {
+		srv, tokens := csrfServer(t, statusList[statusIndex], `{"results":[{"title":"a"}]}`)
 
 		s, err := NewScraper(&Config{
 			SiteName:         "t",
@@ -911,17 +921,17 @@ func TestFetchAPIPageRefreshesCSRFToken(t *testing.T) {
 		cancel()
 
 		if err != nil {
-			t.Fatalf("status %d: expected retry with fresh token to succeed, got %v", status, err)
+			t.Fatalf("status %d: expected retry with fresh token to succeed, got %v", statusList[statusIndex], err)
 		}
 
 		if got := len(s.extractResults(data)); got != 1 {
-			t.Errorf("status %d: expected 1 result, got %d", status, got)
+			t.Errorf("status %d: expected 1 result, got %d", statusList[statusIndex], got)
 		}
 
 		if tokens.Load() != 2 {
 			t.Errorf(
 				"status %d: expected exactly one token refresh, got %d fetches",
-				status,
+				statusList[statusIndex],
 				tokens.Load(),
 			)
 		}

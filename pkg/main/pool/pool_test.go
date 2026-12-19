@@ -75,14 +75,14 @@ func TestSizedWaitGroupConcurrent(t *testing.T) {
 
 	// Like sync.WaitGroup, Add must happen before Wait in the spawning
 	// goroutine; with a limit of 2 the third Add blocks until a slot frees.
-	for i := range 4 {
+	for iteration := range 4 {
 		swg.Add()
 		go func() {
 			defer swg.Done()
 
 			time.Sleep(10 * time.Millisecond)
 			mu.Lock()
-			results = append(results, i)
+			results = append(results, iteration)
 			mu.Unlock()
 		}()
 	}
@@ -175,7 +175,7 @@ func TestPoolobjRaceConditions(t *testing.T) {
 		numGoroutines := 50
 		iterations := 100
 
-		for i := range numGoroutines {
+		for numGoroutineIndex := range numGoroutines {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
@@ -193,7 +193,7 @@ func TestPoolobjRaceConditions(t *testing.T) {
 					// Return object to pool
 					pool.Put(obj)
 				}
-			}(i)
+			}(numGoroutineIndex)
 		}
 
 		wg.Wait()
@@ -248,7 +248,7 @@ func TestPoolobjRaceConditions(t *testing.T) {
 		numPools := 20
 
 		// Create multiple pools concurrently
-		for i := range numPools {
+		for numPoolIndex := range numPools {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
@@ -265,7 +265,7 @@ func TestPoolobjRaceConditions(t *testing.T) {
 						pool.Put(obj)
 					}
 				}
-			}(i)
+			}(numPoolIndex)
 		}
 
 		wg.Wait()
@@ -279,7 +279,7 @@ func TestSizedWaitGroupRaceConditions(t *testing.T) {
 		var wg sync.WaitGroup
 		numGoroutines := 50
 
-		for i := range numGoroutines {
+		for numGoroutineIndex := range numGoroutines {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
@@ -292,7 +292,7 @@ func TestSizedWaitGroupRaceConditions(t *testing.T) {
 
 				// Mark as done
 				swg.Done()
-			}(i)
+			}(numGoroutineIndex)
 		}
 
 		// Wait for all goroutines to complete
@@ -306,7 +306,7 @@ func TestSizedWaitGroupRaceConditions(t *testing.T) {
 		var wg sync.WaitGroup
 		numGroups := 10
 
-		for i := range numGroups {
+		for numGroupIndex := range numGroups {
 			wg.Add(1)
 			go func(id int) {
 				defer wg.Done()
@@ -315,7 +315,7 @@ func TestSizedWaitGroupRaceConditions(t *testing.T) {
 				var localWg sync.WaitGroup
 
 				// Start workers for this group
-				for j := range 20 {
+				for iteration := range 20 {
 					localWg.Add(1)
 					go func(workerID int) {
 						defer localWg.Done()
@@ -324,7 +324,7 @@ func TestSizedWaitGroupRaceConditions(t *testing.T) {
 
 						// Simulate work
 						time.Sleep(time.Microsecond * time.Duration(workerID%100))
-					}(j)
+					}(iteration)
 				}
 
 				// Wait for all workers to start
@@ -332,7 +332,7 @@ func TestSizedWaitGroupRaceConditions(t *testing.T) {
 
 				// Wait for this group to complete
 				swg.Wait()
-			}(i)
+			}(numGroupIndex)
 		}
 
 		wg.Wait()
@@ -349,7 +349,7 @@ func TestSizedWaitGroupRaceConditions(t *testing.T) {
 		// Start many workers
 		// Add before spawning: an Add inside the goroutine can race Wait, which
 		// then returns before any worker has started.
-		for i := range 1000 {
+		for iteration2 := range 1000 {
 			swg.Add()
 			go func(id int) {
 				defer swg.Done()
@@ -357,7 +357,7 @@ func TestSizedWaitGroupRaceConditions(t *testing.T) {
 				// Simulate variable work
 				time.Sleep(time.Microsecond * time.Duration(id%50))
 				atomic.AddInt64(&completed, 1)
-			}(i)
+			}(iteration2)
 		}
 
 		// Wait for all to complete
@@ -386,7 +386,7 @@ func TestPoolStressTest(t *testing.T) {
 		duration := 3 * time.Second
 
 		// Start many workers
-		for i := range 50 {
+		for iteration := range 50 {
 			wg.Add(1)
 			go func(workerID int) {
 				defer wg.Done()
@@ -403,7 +403,7 @@ func TestPoolStressTest(t *testing.T) {
 				}
 
 				atomic.AddInt64(&operations, ops)
-			}(i)
+			}(iteration)
 		}
 
 		wg.Wait()

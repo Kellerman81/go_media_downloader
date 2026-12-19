@@ -166,7 +166,7 @@ func (p *Provider) SearchMovies(
 ) ([]apiexternal_v2.MovieSearchResult, error) {
 	endpoint := fmt.Sprintf("/search/movie?query=%s", url.QueryEscape(query))
 	if year > 0 {
-		endpoint += fmt.Sprintf("&years=%d", year)
+		endpoint = logger.JoinStrings(endpoint, fmt.Sprintf("&years=%d", year))
 	}
 
 	var response traktSearchResponse
@@ -242,8 +242,10 @@ func (p *Provider) GetMovieAlternativeTitles(
 
 	// Convert Trakt aliases to AlternativeTitle format
 	results := make([]apiexternal_v2.AlternativeTitle, len(response))
-	for i, alias := range response {
-		results[i] = apiexternal_v2.AlternativeTitle{
+	for responseIndex := range response {
+		alias := &response[responseIndex]
+
+		results[responseIndex] = apiexternal_v2.AlternativeTitle{
 			Title:     alias.Title,
 			ISO3166_1: alias.Country,
 			Type:      "",
@@ -268,8 +270,10 @@ func (p *Provider) GetSeriesAlternativeTitles(
 
 	// Convert Trakt aliases to AlternativeTitle format
 	results := make([]apiexternal_v2.AlternativeTitle, len(response))
-	for i, alias := range response {
-		results[i] = apiexternal_v2.AlternativeTitle{
+	for responseIndex := range response {
+		alias := &response[responseIndex]
+
+		results[responseIndex] = apiexternal_v2.AlternativeTitle{
 			Title:     alias.Title,
 			ISO3166_1: alias.Country,
 			Type:      "",
@@ -291,7 +295,7 @@ func (p *Provider) SearchSeries(
 ) ([]apiexternal_v2.SeriesSearchResult, error) {
 	endpoint := fmt.Sprintf("/search/show?query=%s", url.QueryEscape(query))
 	if year > 0 {
-		endpoint += fmt.Sprintf("&years=%d", year)
+		endpoint = logger.JoinStrings(endpoint, fmt.Sprintf("&years=%d", year))
 	}
 
 	var response traktSearchResponse
@@ -394,8 +398,8 @@ func (p *Provider) GetAllSeasons(
 	}
 
 	seasons := make([]*apiexternal_v2.Season, 0, len(response))
-	for i := range response {
-		seasons = append(seasons, convertSeasonToDetails(&response[i]))
+	for responseIndex := range response {
+		seasons = append(seasons, convertSeasonToDetails(&response[responseIndex]))
 	}
 
 	return seasons, nil
@@ -439,8 +443,8 @@ func (p *Provider) GetSeasonEpisodes(
 	}
 
 	episodes := make([]*apiexternal_v2.Episode, 0, len(response))
-	for i := range response {
-		episodes = append(episodes, convertEpisodeToDetails(&response[i]))
+	for responseIndex := range response {
+		episodes = append(episodes, convertEpisodeToDetails(&response[responseIndex]))
 	}
 
 	return episodes, nil
@@ -462,7 +466,7 @@ func (p *Provider) GetPopularMovies(
 
 	endpoint := fmt.Sprintf("/movies/popular?page=%d&limit=%d&extended=full", page, limit)
 	if extraParams != "" {
-		endpoint += "&" + extraParams
+		endpoint = logger.JoinStrings(endpoint, "&", extraParams)
 	}
 
 	var response traktPopularResponse
@@ -486,7 +490,7 @@ func (p *Provider) GetPopularSeries(
 
 	endpoint := fmt.Sprintf("/shows/popular?page=%d&limit=%d&extended=full", page, limit)
 	if extraParams != "" {
-		endpoint += "&" + extraParams
+		endpoint = logger.JoinStrings(endpoint, "&", extraParams)
 	}
 
 	var response traktPopularResponse
@@ -510,7 +514,7 @@ func (p *Provider) GetTrendingMovies(
 
 	endpoint := fmt.Sprintf("/movies/trending?page=%d&limit=%d&extended=full", page, limit)
 	if extraParams != "" {
-		endpoint += "&" + extraParams
+		endpoint = logger.JoinStrings(endpoint, "&", extraParams)
 	}
 
 	var response traktPopularResponse
@@ -534,7 +538,7 @@ func (p *Provider) GetTrendingSeries(
 
 	endpoint := fmt.Sprintf("/shows/trending?page=%d&limit=%d&extended=full", page, limit)
 	if extraParams != "" {
-		endpoint += "&" + extraParams
+		endpoint = logger.JoinStrings(endpoint, "&", extraParams)
 	}
 
 	var response traktPopularResponse
@@ -558,7 +562,7 @@ func (p *Provider) GetUpcomingMovies(
 
 	endpoint := fmt.Sprintf("/movies/anticipated?page=%d&limit=%d&extended=full", page, limit)
 	if extraParams != "" {
-		endpoint += "&" + extraParams
+		endpoint = logger.JoinStrings(endpoint, "&", extraParams)
 	}
 
 	var response traktPopularResponse
@@ -647,14 +651,16 @@ func (p *Provider) videos(ctx context.Context, endpoint string) ([]apiexternal_v
 	}
 
 	out := make([]apiexternal_v2.Video, 0, len(response))
-	for _, v := range response {
+	items := response
+	for itemIndex := range items {
+		v := items[itemIndex]
 		key := youTubeKey(v.URL)
 		if key == "" {
 			continue
 		}
 
 		// Trakt's types are lower case ("trailer"); TMDB's capitalized.
-		typ := strings.ToUpper(v.Type[:min(1, len(v.Type))]) + v.Type[min(1, len(v.Type)):]
+		typ := logger.JoinStrings(strings.ToUpper(v.Type[:min(1, len(v.Type))]), v.Type[min(1, len(v.Type)):])
 
 		out = append(out, apiexternal_v2.Video{
 			Key: key, Name: v.Title, Site: "YouTube", Type: typ, Language: v.Language,
@@ -700,8 +706,10 @@ func (p *Provider) GetSimilarMovies(
 	}
 
 	results := make([]apiexternal_v2.MovieSearchResult, len(response))
-	for i, m := range response {
-		results[i] = apiexternal_v2.MovieSearchResult{
+	for responseIndex := range response {
+		m := &response[responseIndex]
+
+		results[responseIndex] = apiexternal_v2.MovieSearchResult{
 			ID:           m.IDs.Trakt,
 			Title:        m.Title,
 			Year:         m.Year,
@@ -729,8 +737,10 @@ func (p *Provider) GetSimilarSeries(
 	}
 
 	results := make([]apiexternal_v2.SeriesSearchResult, len(response))
-	for i, s := range response {
-		results[i] = apiexternal_v2.SeriesSearchResult{
+	for responseIndex := range response {
+		s := &response[responseIndex]
+
+		results[responseIndex] = apiexternal_v2.SeriesSearchResult{
 			ID:           s.IDs.Trakt,
 			Name:         s.Title,
 			FirstAirDate: parseTraktDate(s.FirstAired),
@@ -759,8 +769,10 @@ func (p *Provider) GetMovieRecommendations(
 	}
 
 	results := make([]apiexternal_v2.MovieSearchResult, len(response))
-	for i, m := range response {
-		results[i] = apiexternal_v2.MovieSearchResult{
+	for responseIndex := range response {
+		m := &response[responseIndex]
+
+		results[responseIndex] = apiexternal_v2.MovieSearchResult{
 			ID:           m.IDs.Trakt,
 			Title:        m.Title,
 			Year:         m.Year,
@@ -788,8 +800,10 @@ func (p *Provider) GetSeriesRecommendations(
 	}
 
 	results := make([]apiexternal_v2.SeriesSearchResult, len(response))
-	for i, s := range response {
-		results[i] = apiexternal_v2.SeriesSearchResult{
+	for responseIndex := range response {
+		s := &response[responseIndex]
+
+		results[responseIndex] = apiexternal_v2.SeriesSearchResult{
 			ID:           s.IDs.Trakt,
 			Name:         s.Title,
 			FirstAirDate: parseTraktDate(s.FirstAired),
@@ -825,10 +839,10 @@ func (p *Provider) GetWatchlist(
 
 	results := make([]TraktUserListItem, 0, len(response))
 
-	for i := range response {
+	for responseIndex := range response {
 		results = append(results, TraktUserListItem{
-			Movie: response[i].Movie,
-			Show:  response[i].Show,
+			Movie: response[responseIndex].Movie,
+			Show:  response[responseIndex].Show,
 		})
 	}
 
@@ -868,7 +882,7 @@ func (p *Provider) GetTraktSerieAnticipated(
 
 	endpoint := fmt.Sprintf("/shows/anticipated?page=%d&limit=%d&extended=full", page, limit)
 	if extraParams != "" {
-		endpoint += "&" + extraParams
+		endpoint = logger.JoinStrings(endpoint, "&", extraParams)
 	}
 
 	var response []traktAnticipatedItem
@@ -1100,7 +1114,7 @@ func (p *Provider) GetAuthorizationURL(state string) string {
 		params.Set("state", state)
 	}
 
-	return "https://trakt.tv/oauth/authorize?" + params.Encode()
+	return logger.JoinStrings("https://trakt.tv/oauth/authorize?", params.Encode())
 }
 
 // doTokenRequest makes a direct HTTP POST to Trakt's /oauth/token endpoint.
@@ -1420,7 +1434,8 @@ func (p *Provider) AddToTraktList(
 
 	if len(imdbIDs) > 0 {
 		movies := make([]map[string]any, 0, len(imdbIDs))
-		for _, id := range imdbIDs {
+		for imdbIDIndex := range imdbIDs {
+			id := imdbIDs[imdbIDIndex]
 			movies = append(movies, map[string]any{"ids": map[string]any{"imdb": id}})
 		}
 
@@ -1429,8 +1444,8 @@ func (p *Provider) AddToTraktList(
 
 	if len(tvdbIDs) > 0 {
 		shows := make([]map[string]any, 0, len(tvdbIDs))
-		for _, id := range tvdbIDs {
-			shows = append(shows, map[string]any{"ids": map[string]any{"tvdb": id}})
+		for idIndex := range tvdbIDs {
+			shows = append(shows, map[string]any{"ids": map[string]any{"tvdb": tvdbIDs[idIndex]}})
 		}
 
 		body["shows"] = shows

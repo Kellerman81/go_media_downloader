@@ -13,6 +13,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 )
 
@@ -47,13 +48,14 @@ func detailedServiceChecks(service *ServiceInfo, timeout time.Duration) {
 				err = errors.New(maskAPIKey(err.Error(), idx.Apikey))
 			}
 		}
+
 	default:
 		return
 	}
 
 	if err != nil {
 		service.Status = "error"
-		service.ErrorMessage = "Detailed test: " + err.Error()
+		service.ErrorMessage = logger.JoinStrings("Detailed test: ", err.Error())
 	}
 }
 
@@ -69,6 +71,7 @@ func maskAPIKey(s, key string) string {
 // imdbDetailedChecks counts the titles of the IMDB database.
 func imdbDetailedChecks(service *ServiceInfo) error {
 	titles := database.Getdatarow[int](true, "SELECT count() FROM imdb_titles")
+
 	service.Checks = append(service.Checks, fmt.Sprintf("Titles: %d", titles))
 
 	if titles == 0 {
@@ -94,6 +97,7 @@ func metadataDetailedChecks(ctx context.Context, service *ServiceInfo) error {
 				title = m.Title
 			}
 		}
+
 	case "OMDB":
 		label = "Movie " + healthMovieIMDb
 		if p := providers.GetOMDB(); p != nil {
@@ -102,6 +106,7 @@ func metadataDetailedChecks(ctx context.Context, service *ServiceInfo) error {
 				title = r.MovieResults[0].Title
 			}
 		}
+
 	case "Trakt":
 		label = "Movie " + healthMovieIMDb
 		if p := providers.GetTrakt(); p != nil {
@@ -110,6 +115,7 @@ func metadataDetailedChecks(ctx context.Context, service *ServiceInfo) error {
 				title = r.MovieResults[0].Title
 			}
 		}
+
 	case "TVDB":
 		label = fmt.Sprintf("Series %d", healthSeriesTVDB)
 		if p := providers.GetTVDB(); p != nil {
@@ -118,6 +124,7 @@ func metadataDetailedChecks(ctx context.Context, service *ServiceInfo) error {
 				title = r.Name
 			}
 		}
+
 	case "TVmaze":
 		label = "Series " + healthSeriesIMDb
 		if p := providers.GetTVMaze(); p != nil {
@@ -126,21 +133,22 @@ func metadataDetailedChecks(ctx context.Context, service *ServiceInfo) error {
 				title = r.TVResults[0].Name
 			}
 		}
+
 	default:
 		return nil
 	}
 
 	if err != nil {
-		service.Checks = append(service.Checks, label+": "+err.Error())
+		service.Checks = append(service.Checks, logger.JoinStrings(label, ": ", err.Error()))
 		return fmt.Errorf("%s: %w", strings.ToLower(label), err)
 	}
 
 	if title == "" {
-		service.Checks = append(service.Checks, label+": not found")
+		service.Checks = append(service.Checks, logger.JoinStrings(label, ": not found"))
 		return fmt.Errorf("%s not found", strings.ToLower(label))
 	}
 
-	service.Checks = append(service.Checks, label+": "+title)
+	service.Checks = append(service.Checks, logger.JoinStrings(label, ": ", title))
 
 	return nil
 }
@@ -171,7 +179,11 @@ type newznabCapsMode struct {
 }
 
 // indexerDetailedChecks reads the indexer's capabilities and runs a search.
-func indexerDetailedChecks(ctx context.Context, service *ServiceInfo, idx *config.IndexersConfig) error {
+func indexerDetailedChecks(
+	ctx context.Context,
+	service *ServiceInfo,
+	idx *config.IndexersConfig,
+) error {
 	get := func(params url.Values) ([]byte, error) {
 		if idx.Apikey != "" {
 			params.Set("apikey", idx.Apikey)
@@ -180,7 +192,7 @@ func indexerDetailedChecks(ctx context.Context, service *ServiceInfo, idx *confi
 		req, err := http.NewRequestWithContext(
 			ctx,
 			http.MethodGet,
-			strings.TrimSuffix(idx.URL, "/")+"/api?"+params.Encode(),
+			logger.JoinStrings(strings.TrimSuffix(idx.URL, "/"), "/api?", params.Encode()),
 			nil,
 		)
 		if err != nil {
@@ -207,6 +219,7 @@ func indexerDetailedChecks(ctx context.Context, service *ServiceInfo, idx *confi
 	}
 
 	var caps newznabCaps
+
 	if err := xml.Unmarshal(body, &caps); err != nil {
 		return fmt.Errorf("caps: not a Newznab answer: %w", err)
 	}
@@ -216,12 +229,12 @@ func indexerDetailedChecks(ctx context.Context, service *ServiceInfo, idx *confi
 	}
 
 	if caps.Server.Title != "" {
-		service.Checks = append(service.Checks, "Server: "+caps.Server.Title)
+		service.Checks = append(service.Checks, logger.JoinStrings("Server: ", caps.Server.Title))
 	}
 
 	var modes []string
 
-	for _, m := range []struct {
+	items := []struct {
 		name string
 		mode newznabCapsMode
 	}{
@@ -230,7 +243,9 @@ func indexerDetailedChecks(ctx context.Context, service *ServiceInfo, idx *confi
 		{"movie-search", caps.Searching.MovieSearch},
 		{"book-search", caps.Searching.BookSearch},
 		{"audio-search", caps.Searching.AudioSearch},
-	} {
+	}
+	for itemIndex := range items {
+		m := items[itemIndex]
 		if m.mode.Available == "yes" {
 			modes = append(modes, m.name)
 		}
@@ -241,7 +256,7 @@ func indexerDetailedChecks(ctx context.Context, service *ServiceInfo, idx *confi
 	}
 
 	service.Checks = append(service.Checks,
-		"Searches: "+strings.Join(modes, ", "),
+		logger.JoinStrings("Searches: ", logger.JoinStringsSep(modes, ", ")),
 		fmt.Sprintf("Categories: %d", len(caps.Categories)))
 
 	body, err = get(url.Values{"t": {"search"}, "q": {"test"}, "limit": {"5"}})
@@ -264,7 +279,10 @@ func indexerDetailedChecks(ctx context.Context, service *ServiceInfo, idx *confi
 		return fmt.Errorf("search: error %s %s", rss.Code, rss.Description)
 	}
 
-	service.Checks = append(service.Checks, fmt.Sprintf("Search \"test\": %d results", len(rss.Items)))
+	service.Checks = append(
+		service.Checks,
+		fmt.Sprintf("Search \"test\": %d results", len(rss.Items)),
+	)
 
 	return nil
 }

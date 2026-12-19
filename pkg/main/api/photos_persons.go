@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/gin-gonic/gin"
@@ -126,7 +127,9 @@ func PhotoPersonsPage(c *gin.Context) {
 
 	var cards []gomponents.Node
 
-	for _, p := range database.PicturePersons() {
+	items := database.PicturePersons()
+	for itemIndex := range items {
+		p := items[itemIndex]
 		// Single faces are mostly strangers in the background.
 		if p.Faces < 2 && p.Name == "" || p.FaceID == 0 {
 			continue
@@ -137,7 +140,7 @@ func PhotoPersonsPage(c *gin.Context) {
 		cards = append(cards, html.Div(
 			html.Class("ph-person card border-0 shadow-sm"),
 			html.Img(
-				html.Src("/photos/face/"+strconv.FormatUint(uint64(p.FaceID), 10)),
+				html.Src(logger.JoinStrings("/photos/face/", strconv.FormatUint(uint64(p.FaceID), 10))),
 				html.Alt(""),
 				html.Class("card-img-top"),
 				gomponents.Attr("loading", "lazy"),
@@ -174,7 +177,7 @@ func PhotoPersonsPage(c *gin.Context) {
 					p.Name != "",
 					html.A(
 						html.Class("small"),
-						html.Href("/photos?person="+p.Name),
+						html.Href(logger.JoinStrings("/photos?person=", p.Name)),
 						gomponents.Text(t("Show pictures")),
 					),
 				),
@@ -183,7 +186,9 @@ func PhotoPersonsPage(c *gin.Context) {
 	}
 
 	names := make([]gomponents.Node, 0)
-	for _, p := range database.PicturePersons() {
+	values := database.PicturePersons()
+	for valueIndex := range values {
+		p := values[valueIndex]
 		if p.Name != "" {
 			names = append(names, html.Option(html.Value(p.Name)))
 		}
@@ -221,7 +226,7 @@ func PhotoPersonsPage(c *gin.Context) {
 		html.DataList(html.ID("phPersonNames"), gomponents.Group(names)),
 		renderPhotoAIStatus(getCSRFToken(c), ""),
 		content,
-		html.Script(gomponents.Raw("var phCsrf = "+jsString(getCSRFToken(c))+";\n"+`
+		html.Script(gomponents.Raw(logger.JoinStrings("var phCsrf = ", jsString(getCSRFToken(c)), ";\n"+`
 function phNamePerson(f) {
 	var body = new URLSearchParams(new FormData(f));
 	body.append('csrf_token', phCsrf);
@@ -230,7 +235,7 @@ function phNamePerson(f) {
 		.then(function (d) { if (d.merged) { location.reload(); } else if (typeof showToaster === 'function') { showToaster('success', _t('Saved')); } })
 		.catch(function (e) { alert(e.message); });
 	return false;
-}`)),
+}`))),
 	))
 }
 
@@ -243,7 +248,7 @@ func HandlePhotoFace(c *gin.Context) {
 		return
 	}
 
-	f, err := database.GetPictureFace(uint(id))
+	f, err := database.GetPictureFace(new(uint(id)))
 	if err != nil || f == nil || f.ID == 0 {
 		c.AbortWithStatus(http.StatusNotFound)
 
@@ -272,7 +277,7 @@ func HandlePhotoPersonName(c *gin.Context) {
 		return
 	}
 
-	kept := database.NamePicturePerson(uint(id), name)
+	kept := database.NamePicturePerson(new(uint(id)), &name)
 	c.JSON(http.StatusOK, gin.H{"ok": true, "merged": kept != uint(id)})
 }
 
@@ -290,7 +295,7 @@ func HandlePhotoFaceName(c *gin.Context) {
 		return
 	}
 
-	f, err := database.GetPictureFace(uint(id))
+	f, err := database.GetPictureFace(new(uint(id)))
 	if err != nil || f == nil || f.ID == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("Unknown person")})
 
@@ -303,9 +308,9 @@ func HandlePhotoFaceName(c *gin.Context) {
 
 	switch {
 	case current == "" && name != "" && f.PersonID > 0:
-		database.NamePicturePerson(f.PersonID, name)
+		database.NamePicturePerson(&f.PersonID, &name)
 	default:
-		if err := photos.MoveFace(f.ID, name); err != nil {
+		if err := photos.MoveFace(&f.ID, &name); err != nil {
 			msg := err.Error()
 			if errors.Is(err, photos.ErrAnalyzing) {
 				msg = t("The picture analysis is running; try again when it is done.")
@@ -401,7 +406,7 @@ func renderPhotoAIStatus(csrf, note string) gomponents.Node {
 				),
 				gomponents.Attr("aria-valuemin", "0"),
 				gomponents.Attr("aria-valuemax", "100"),
-				html.Div(html.Class("progress-bar"), html.Style("width:"+strconv.Itoa(pct)+"%")),
+				html.Div(html.Class("progress-bar"), html.Style(logger.JoinStrings("width:", strconv.Itoa(pct), "%"))),
 			),
 			html.Div(
 				html.Class("small d-flex flex-wrap gap-3"),

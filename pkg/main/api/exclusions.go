@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -31,7 +32,7 @@ func excludeLibraryEntry(k *libKind, id *uint64) error {
 		return errNoMediaGroup
 	}
 
-	return database.AddImportExclusion(k.Type, cfgp.NamePrefix, &it.DbID, it.Title)
+	return database.AddImportExclusion(&k.Type, &cfgp.NamePrefix, &it.DbID, &it.Title)
 }
 
 // ExclusionsPage lists the exclusions (/admin/exclusions, admins).
@@ -59,10 +60,11 @@ func renderExclusionAdd(csrf string) gomponents.Node {
 	}
 
 	opts := make([]gomponents.Node, 0, len(groups))
-	for _, g := range groups {
+	for groupIndex := range groups {
+		g := groups[groupIndex]
 		opts = append(
 			opts,
-			html.Option(html.Value(g.Name), gomponents.Text(g.Name+" ("+g.Kind.Label+")")),
+			html.Option(html.Value(g.Name), gomponents.Text(logger.JoinStrings(g.Name, " (", g.Kind.Label, ")"))),
 		)
 	}
 
@@ -135,15 +137,15 @@ func HandleExclusionSearch(c *gin.Context) {
 	}
 
 	found := database.SearchExclusionCandidates(
-		g.Kind.Type,
-		g.Name,
+		&g.Kind.Type,
+		&g.Name,
 		g.Lists,
 		q,
 		exclusionSearchLimit,
 	)
 	if len(found) == 0 {
 		c.String(http.StatusOK, renderComponentToString(html.P(html.Class("text-muted mb-0"),
-			gomponents.Text("Nothing found in the "+g.Kind.Label+" metadata."))))
+			gomponents.Text(logger.JoinStrings("Nothing found in the ", g.Kind.Label, " metadata.")))))
 
 		return
 	}
@@ -151,8 +153,8 @@ func HandleExclusionSearch(c *gin.Context) {
 	csrf := getCSRFToken(c)
 	rows := make([]gomponents.Node, 0, len(found))
 
-	for i := range found {
-		f := &found[i]
+	for foundIndex := range found {
+		f := &found[foundIndex]
 		year := ""
 
 		if f.Year > 0 {
@@ -261,11 +263,11 @@ func HandleExclusionAdd(c *gin.Context) {
 	case !found:
 		alert = renderAlert("No such title in the database.", "danger")
 	default:
-		if err := database.AddImportExclusion(g.Kind.Type, g.Name, &id, title); err != nil {
+		if err := database.AddImportExclusion(&g.Kind.Type, &g.Name, &id, &title); err != nil {
 			alert = renderAlert(err.Error(), "danger")
 		} else {
 			alert = renderAlert(
-				"Excluded from "+g.Name+": "+orDash(title)+". Its lists won't add it again.",
+				logger.JoinStrings("Excluded from ", g.Name, ": ", orDash(title), ". Its lists won't add it again."),
 				"success",
 			)
 		}
@@ -285,8 +287,8 @@ func renderExclusions(csrf, alert string) gomponents.Node {
 	}
 
 	rows := make([]gomponents.Node, 0, len(ex))
-	for i := range ex {
-		e := &ex[i]
+	for exIndex := range ex {
+		e := &ex[exIndex]
 
 		rows = append(rows, html.Tr(
 			html.Td(html.Class("small text-nowrap"), gomponents.Text(shortTime(e.CreatedAt))),
@@ -302,7 +304,7 @@ func renderExclusions(csrf, alert string) gomponents.Node {
 					hx.Post(
 						"/admin/exclusions/delete",
 					),
-					hx.Vals(`{"id": "`+strconv.FormatUint(uint64(e.ID), 10)+`"}`),
+					hx.Vals(logger.JoinStrings(`{"id": "`, strconv.FormatUint(uint64(e.ID), 10), `"}`)),
 					hx.Headers(
 						wizardCSRFHeader(csrf),
 					),

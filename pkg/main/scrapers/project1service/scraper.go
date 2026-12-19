@@ -189,7 +189,9 @@ func (s *Scraper) getInstanceToken(ctx context.Context) error {
 	defer resp.Body.Close()
 
 	// Extract instance_token from cookies
-	for _, cookie := range resp.Cookies() {
+	cookies := resp.Cookies()
+	for cookyIndex := range cookies {
+		cookie := cookies[cookyIndex]
 		if cookie.Name != "instance_token" {
 			continue
 		}
@@ -231,7 +233,7 @@ func (s *Scraper) buildURL(page int) string {
 		params.Add("collectionId", fmt.Sprintf("%d", s.config.FilterCollectionID))
 	}
 
-	return baseURL + "?" + params.Encode()
+	return logger.JoinStrings(baseURL, "?", params.Encode())
 }
 
 // fetchPage fetches a single page of releases from the API.
@@ -298,7 +300,7 @@ const plotBackfillBatch = 20
 
 // releaseURL is the API URL of one release.
 func releaseURL(id string) string {
-	return "https://site-api.project1service.com/v2/releases/" + url.PathEscape(id)
+	return logger.JoinStrings("https://site-api.project1service.com/v2/releases/", url.PathEscape(id))
 }
 
 // backfillPlots fills the overview of up to plotBackfillBatch episodes of
@@ -306,18 +308,21 @@ func releaseURL(id string) string {
 // scraper_id. Failures are logged; they never fail the run.
 func (s *Scraper) backfillPlots(ctx context.Context) {
 	ids := database.GetrowsN[string](false, plotBackfillBatch,
-		`SELECT scraper_id FROM dbserie_episodes
+		logger.JoinStrings(
+			`SELECT scraper_id FROM dbserie_episodes
 		WHERE dbserie_id = ? AND COALESCE(overview, '') = '' AND COALESCE(scraper_id, '') <> ''
-		ORDER BY id DESC LIMIT `+strconv.Itoa(plotBackfillBatch), &s.dbserieID)
+		ORDER BY id DESC LIMIT `,
+			strconv.Itoa(plotBackfillBatch),
+		), &s.dbserieID)
 
 	filled := 0
 
-	for i, id := range ids {
+	for idIndex, id := range ids {
 		if _, err := strconv.Atoi(id); err != nil {
 			continue
 		}
 
-		if i > 0 {
+		if idIndex > 0 {
 			select {
 			case <-ctx.Done():
 				return
@@ -395,7 +400,7 @@ func buildProject1ItemURL(startURL string, id int, title string) string {
 	startURL = strings.ReplaceAll(startURL, "/videos/", "/video/")
 	startURL = strings.ReplaceAll(startURL, "/scenes/", "/scene/")
 
-	return strings.TrimRight(startURL, "/") + "/" + strconv.Itoa(id) + "/" + cleanTitle(title)
+	return logger.JoinStrings(strings.TrimRight(startURL, "/"), "/", strconv.Itoa(id), "/", cleanTitle(title))
 }
 
 // createEpisode creates or updates an episode in the database.
@@ -551,11 +556,11 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 			break
 		}
 
-		for i := range releases {
-			if err := s.createEpisode(ctx, &releases[i]); err != nil {
+		for releaseIndex := range releases {
+			if err := s.createEpisode(ctx, &releases[releaseIndex]); err != nil {
 				logger.Logtype(logger.StatusError, 0).
 					Err(err).
-					Str("title", releases[i].Title).
+					Str("title", releases[releaseIndex].Title).
 					Msg("Failed to create episode")
 
 				continue

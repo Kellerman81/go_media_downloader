@@ -59,9 +59,9 @@ func accountUploadDir(acc *userAccess) string {
 // anyUploadTarget is where an uploaded file goes below dir, keeping its
 // relative path; "" for hidden files or paths that leave dir.
 func anyUploadTarget(dir, sub, name string) string {
-	rel := path.Clean("/" + strings.ReplaceAll(name, "\\", "/"))
+	rel := path.Clean(logger.JoinStrings("/", strings.ReplaceAll(name, "\\", "/")))
 	if sub != "" {
-		rel = path.Clean("/" + safeAlbumName(sub) + rel)
+		rel = path.Clean(logger.JoinStrings("/", safeAlbumName(sub), rel))
 	}
 
 	if rel == "/" || strings.Contains(rel, "/.") {
@@ -130,8 +130,8 @@ func uploadFilePath(root, account, rel string) string {
 
 	base := filepath.Join(root, account)
 
-	p := filepath.Join(base, filepath.FromSlash(path.Clean("/"+rel)))
-	if p == base || !strings.HasPrefix(p, base+string(filepath.Separator)) {
+	p := filepath.Join(base, filepath.FromSlash(path.Clean(logger.JoinStrings("/", rel))))
+	if p == base || !strings.HasPrefix(p, logger.JoinStrings(base, string(filepath.Separator))) {
 		return ""
 	}
 
@@ -184,7 +184,7 @@ func saveAnyUpload(target string, r io.Reader) error {
 		return err
 	}
 
-	tmp := target + ".part"
+	tmp := logger.JoinStrings(target, ".part")
 
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -359,7 +359,8 @@ func renderAccountUpload(acc *userAccess) gomponents.Node {
 	files := listUploads(dir, false)
 	rows := make([]gomponents.Node, 0, len(files))
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		rows = append(rows, html.Tr(
 			html.Td(html.Class("text-break small"), gomponents.Text(f.Rel)),
 			html.Td(html.Class("text-end text-nowrap small"), gomponents.Text(cacheSize(f.Size))),
@@ -484,8 +485,9 @@ func renderUploadsInbox(csrf string) gomponents.Node {
 
 	rows := make([]gomponents.Node, 0, len(files))
 
-	for _, f := range files {
-		q := "account=" + url.QueryEscape(f.Account) + "&path=" + url.QueryEscape(f.Rel)
+	for fileIndex := range files {
+		f := files[fileIndex]
+		q := logger.JoinStrings("account=", url.QueryEscape(f.Account), "&path=", url.QueryEscape(f.Rel))
 
 		rows = append(rows, html.Tr(
 			html.Td(html.Class("text-nowrap"), gomponents.Text(f.Account)),
@@ -499,7 +501,7 @@ func renderUploadsInbox(csrf string) gomponents.Node {
 				html.Class("text-end text-nowrap"),
 				html.A(
 					html.Class("btn btn-sm btn-outline-primary me-1"),
-					html.Href("/admin/inbox/upload?"+q),
+					html.Href(logger.JoinStrings("/admin/inbox/upload?", q)),
 					html.Title(t("Download")),
 					html.I(html.Class("fa-solid fa-download")),
 				),
@@ -508,7 +510,7 @@ func renderUploadsInbox(csrf string) gomponents.Node {
 					html.Class("btn btn-sm btn-outline-danger"),
 					html.Title(t("Delete")),
 					hx.Post(
-						"/admin/inbox/upload/delete?"+q,
+						logger.JoinStrings("/admin/inbox/upload/delete?", q),
 					),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#uploadsContent"),

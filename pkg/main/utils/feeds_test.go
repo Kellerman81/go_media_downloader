@@ -52,8 +52,10 @@ func TestGetBookBestsellers_SpiegelHardcoverBelletristik(t *testing.T) {
 	}
 
 	t.Logf("scraped %d bestseller entries", len(d.Books))
-	for i, b := range d.Books {
-		t.Logf("  [%2d] title=%q  author=%q", i+1, b.Name, b.AuthorName)
+	for bookIndex := range d.Books {
+		b := &d.Books[bookIndex]
+
+		t.Logf("  [%2d] title=%q  author=%q", bookIndex+1, b.Name, b.AuthorName)
 	}
 }
 
@@ -99,13 +101,15 @@ func TestGetBookBestsellersAudiobookConfig(t *testing.T) {
 		},
 	}
 
-	for _, tc := range []struct {
+	tcs := []struct {
 		isType            uint
 		audiobooks, books int
 	}{
 		{config.MediaTypeAudiobook, 2, 0},
 		{config.MediaTypeBook, 0, 2},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		d := &feedResults{}
 		if err := d.getbookbestsellers(
 			context.Background(),
@@ -121,21 +125,21 @@ func TestGetBookBestsellersAudiobookConfig(t *testing.T) {
 		}
 
 		got := append(d.Audiobooks, d.Books...)
-		for i := range want {
-			if got[i].Name != want[i].Name || got[i].AuthorName != want[i].AuthorName ||
-				!got[i].SingleTitle {
+		for wantIndex := range want {
+			if got[wantIndex].Name != want[wantIndex].Name || got[wantIndex].AuthorName != want[wantIndex].AuthorName ||
+				!got[wantIndex].SingleTitle {
 				t.Errorf(
 					"type %d entry %d = %+v, want %+v",
 					tc.isType,
-					i,
+					wantIndex,
 					config.ManualConfig{
-						ManualEntrySettings: config.ManualEntrySettings{Name: got[i].Name},
+						ManualEntrySettings: config.ManualEntrySettings{Name: got[wantIndex].Name},
 						ManualBookSettings: config.ManualBookSettings{
-							AuthorName: got[i].AuthorName,
+							AuthorName: got[wantIndex].AuthorName,
 						},
-						SingleTitle: got[i].SingleTitle,
+						SingleTitle: got[wantIndex].SingleTitle,
 					},
-					want[i],
+					want[wantIndex],
 				)
 			}
 		}
@@ -184,8 +188,10 @@ func TestGetMusicCharts_OffizielleChartsCompilations(t *testing.T) {
 	}
 
 	t.Logf("scraped %d compilation chart entries", len(d.Albums))
-	for i, a := range d.Albums {
-		t.Logf("  [%2d] title=%q  artist=%q", i+1, a.Name, a.ArtistName)
+	for albumIndex := range d.Albums {
+		a := &d.Albums[albumIndex]
+
+		t.Logf("  [%2d] title=%q  artist=%q", albumIndex+1, a.Name, a.ArtistName)
 	}
 }
 

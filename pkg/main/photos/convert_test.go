@@ -78,11 +78,15 @@ func TestScanConvertsUploads(t *testing.T) {
 	copyFile(t, "testdata/sample.png", filepath.Join(upload, "anna", "fresh.png"))
 
 	old := time.Now().Add(-time.Hour)
-	for _, f := range []string{"keep.png"} {
+	items := []string{"keep.png"}
+	for itemIndex := range items {
+		f := items[itemIndex]
 		_ = os.Chtimes(filepath.Join(data, f), old, old)
 	}
 
-	for _, f := range []string{"new.png", "photo.jpg"} {
+	values := []string{"new.png", "photo.jpg"}
+	for valueIndex := range values {
+		f := values[valueIndex]
 		_ = os.Chtimes(filepath.Join(upload, "anna", f), old, old)
 	}
 
@@ -102,23 +106,31 @@ func TestScanConvertsUploads(t *testing.T) {
 		t.Fatalf("scan: %+v", st)
 	}
 
-	for _, f := range []string{
+	entries := []string{
 		filepath.Join(data, "keep.png"),
 		filepath.Join(upload, "anna", "new.jpg"),
 		filepath.Join(upload, "anna", "photo.jpg"),
 		filepath.Join(upload, "anna", "fresh.png"),
 		filepath.Join(originals, "new.png"),
-	} {
+	}
+	for entryIndex := range entries {
+		f := entries[entryIndex]
 		if _, err := os.Stat(f); err != nil {
 			t.Errorf("missing %s", f)
 		}
 	}
 
-	if database.Getdatarow[bool](false, "select exists(select 1 from pictures where location like '%new.png')") {
+	if database.Getdatarow[bool](
+		false,
+		"select exists(select 1 from pictures where location like '%new.png')",
+	) {
 		t.Error("original stored")
 	}
 
-	if !database.Getdatarow[bool](false, "select exists(select 1 from pictures where location like '%anna/new.jpg')") {
+	if !database.Getdatarow[bool](
+		false,
+		"select exists(select 1 from pictures where location like '%anna/new.jpg')",
+	) {
 		t.Error("converted file not stored")
 	}
 }

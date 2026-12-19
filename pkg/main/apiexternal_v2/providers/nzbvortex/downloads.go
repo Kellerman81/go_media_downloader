@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 type queueItem struct {
@@ -51,8 +52,9 @@ func (p *Provider) queue(ctx context.Context) ([]queueItem, error) {
 		Items []queueItem `json:"nzbs"`
 	}
 
-	for _, renew := range []bool{false, true} {
-		sid, err := p.session(ctx, renew)
+	renewList := []bool{false, true}
+	for renewIndex := range renewList {
+		sid, err := p.session(ctx, renewList[renewIndex])
 		if err != nil {
 			return nil, err
 		}
@@ -61,7 +63,7 @@ func (p *Provider) queue(ctx context.Context) ([]queueItem, error) {
 		if err := p.MakeRequest(
 			ctx,
 			http.MethodGet,
-			"/nzb?"+q.Encode(),
+			logger.JoinStrings("/nzb?", q.Encode()),
 			nil,
 			&resp,
 			nil,
@@ -88,8 +90,8 @@ func (p *Provider) DownloadStates(
 	}
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(items))
-	for i := range items {
-		out[apiexternal_v2.NormalizeDownloadID(items[i].AddUUID)] = items[i].state()
+	for itemIndex := range items {
+		out[apiexternal_v2.NormalizeDownloadID(items[itemIndex].AddUUID)] = items[itemIndex].state()
 	}
 
 	return out, nil
@@ -104,7 +106,8 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData boo
 		return err
 	}
 
-	for _, it := range items {
+	for itemIndex := range items {
+		it := items[itemIndex]
 		if apiexternal_v2.NormalizeDownloadID(
 			it.AddUUID,
 		) != apiexternal_v2.NormalizeDownloadID(
@@ -126,7 +129,7 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData boo
 		return p.MakeRequest(
 			ctx,
 			http.MethodGet,
-			"/nzb/"+strconv.Itoa(it.ID)+action+"?sessionid="+url.QueryEscape(sid),
+			logger.JoinStrings("/nzb/", strconv.Itoa(it.ID), action, "?sessionid=", url.QueryEscape(sid)),
 			nil,
 			nil,
 			nil,

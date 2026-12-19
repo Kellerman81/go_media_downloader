@@ -132,8 +132,8 @@ type acoustidSubmissionResult struct {
 func convertLookupResults(results []acoustidResult) []apiexternal_v2.RecordingMatch {
 	matches := make([]apiexternal_v2.RecordingMatch, 0, len(results))
 
-	for i := range results {
-		matches = append(matches, convertResult(&results[i])...)
+	for resultIndex := range results {
+		matches = append(matches, convertResult(&results[resultIndex])...)
 	}
 
 	return matches
@@ -142,8 +142,8 @@ func convertLookupResults(results []acoustidResult) []apiexternal_v2.RecordingMa
 func convertResult(result *acoustidResult) []apiexternal_v2.RecordingMatch {
 	matches := make([]apiexternal_v2.RecordingMatch, 0, len(result.Recordings))
 
-	for i := range result.Recordings {
-		rec := &result.Recordings[i]
+	for recordingIndex := range result.Recordings {
+		rec := &result.Recordings[recordingIndex]
 		match := apiexternal_v2.RecordingMatch{
 			AcoustID:       result.ID,
 			Score:          result.Score,
@@ -162,14 +162,14 @@ func convertResult(result *acoustidResult) []apiexternal_v2.RecordingMatch {
 			artists := make([]string, 0, len(rec.Artists))
 
 			artistIDs := make([]string, 0, len(rec.Artists))
-			for j := range rec.Artists {
-				artists = append(artists, rec.Artists[j].Name)
-				artistIDs = append(artistIDs, rec.Artists[j].ID)
+			for artistIndex := range rec.Artists {
+				artists = append(artists, rec.Artists[artistIndex].Name)
+				artistIDs = append(artistIDs, rec.Artists[artistIndex].ID)
 			}
 
 			match.Artists = artists
 			match.ArtistIDs = artistIDs
-			match.ArtistName = strings.Join(artists, ", ")
+			match.ArtistName = logger.JoinStringsSep(artists, ", ")
 			match.ArtistID = artistIDs[0]
 		}
 
@@ -186,8 +186,8 @@ func convertResult(result *acoustidResult) []apiexternal_v2.RecordingMatch {
 			// Album artists if different from track artists
 			if len(rg.Artists) > 0 {
 				albumArtists := make([]string, 0, len(rg.Artists))
-				for j := range rg.Artists {
-					albumArtists = append(albumArtists, rg.Artists[j].Name)
+				for artistIndex2 := range rg.Artists {
+					albumArtists = append(albumArtists, rg.Artists[artistIndex2].Name)
 				}
 
 				match.AlbumArtists = albumArtists
@@ -218,17 +218,17 @@ func convertResult(result *acoustidResult) []apiexternal_v2.RecordingMatch {
 			}
 
 			// Track position from mediums
-			for k := range release.Mediums {
-				for j := range release.Mediums[k].Tracks {
+			for mediumIndex := range release.Mediums {
+				for trackIndex := range release.Mediums[mediumIndex].Tracks {
 					// Find matching track by title or position
-					if !strings.EqualFold(release.Mediums[k].Tracks[j].Title, rec.Title) &&
-						len(release.Mediums[k].Tracks) != 1 {
+					if !strings.EqualFold(release.Mediums[mediumIndex].Tracks[trackIndex].Title, rec.Title) &&
+						len(release.Mediums[mediumIndex].Tracks) != 1 {
 						continue
 					}
 
-					match.TrackNumber = release.Mediums[k].Tracks[j].Position
-					match.DiscNumber = release.Mediums[k].Position
-					match.TotalTracks = release.Mediums[k].TrackCount
+					match.TrackNumber = release.Mediums[mediumIndex].Tracks[trackIndex].Position
+					match.DiscNumber = release.Mediums[mediumIndex].Position
+					match.TotalTracks = release.Mediums[mediumIndex].TrackCount
 
 					break
 				}

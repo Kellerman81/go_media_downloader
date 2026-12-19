@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -74,7 +76,8 @@ func loadLanguages(dir string) {
 		"en": "English",
 	}, make(map[string]map[string]string)
 
-	for _, f := range files {
+	for fileIndex := range files {
+		f := files[fileIndex]
 		lang := strings.ToLower(strings.TrimSuffix(filepath.Base(f), ".json"))
 		if strings.ContainsAny(lang, " '\"<>") {
 			continue
@@ -153,7 +156,7 @@ func trCheck(key, tr string) error {
 
 // t marks a text for translation.
 func t(s string) string {
-	return string(trOpen) + s + string(trClose)
+	return logger.JoinStrings(string(trOpen), s, string(trClose))
 }
 
 // tf marks a format and its arguments for translation; the arguments are
@@ -164,9 +167,9 @@ func tf(format string, args ...any) string {
 	b.WriteRune(trOpen)
 	b.WriteString(format)
 
-	for _, a := range args {
+	for aIndex := range args {
 		b.WriteRune(trSep)
-		fmt.Fprint(&b, a)
+		fmt.Fprint(&b, args[aIndex])
 	}
 
 	b.WriteRune(trClose)
@@ -183,8 +186,8 @@ func trFormat(format string, args []string) string {
 	}
 
 	vals := make([]any, len(args))
-	for i, a := range args {
-		vals[i] = a
+	for argumentIndex := range args {
+		vals[argumentIndex] = args[argumentIndex]
 	}
 
 	return fmt.Sprintf(trVerbRe.ReplaceAllString(format, "%${1}s"), vals...)
@@ -227,6 +230,73 @@ func trLookup(cat map[string]string, key string) string {
 	return key
 }
 
+// translateMarks replaces every marked text of out by its translation in
+// one pass: a stack holds the texts being read, so a format's argument that
+// is marked itself is translated before the format (innermost first). A
+// close mark without an open one is dropped; an open mark without a close
+// one and separators outside a text are taken out, their text kept.
+// Responses carry thousands of marks (a series with 900 episodes: ~18,000),
+// so each mark must not copy the whole response.
+func translateMarks(out []byte, cat map[string]string) []byte {
+	const markLen = 3 // the marks are private-use runes, 3 bytes in UTF-8
+
+	open, sep, closeMark := string(trOpen), string(trSep), string(trClose)
+	stack := []*bytes.Buffer{bytes.NewBuffer(make([]byte, 0, len(out)))}
+
+	for len(out) > 0 {
+		i := bytes.IndexByte(out, open[0]) // all three marks start with this byte
+		if i < 0 {
+			stack[len(stack)-1].Write(out)
+
+			break
+		}
+
+		top := stack[len(stack)-1]
+		top.Write(out[:i])
+		out = out[i:]
+
+		if len(out) < markLen {
+			top.Write(out)
+
+			break
+		}
+
+		switch string(out[:markLen]) {
+		case open:
+			stack = append(stack, new(bytes.Buffer))
+		case sep:
+			if len(stack) > 1 {
+				top.WriteString(sep)
+			}
+		case closeMark:
+			if len(stack) == 1 {
+				break
+			}
+
+			stack = stack[:len(stack)-1]
+
+			parts := strings.Split(top.String(), sep)
+			stack[len(stack)-1].WriteString(trFormat(trLookup(cat, parts[0]), parts[1:]))
+		default:
+			top.WriteByte(out[0])
+			out = out[1:]
+
+			continue
+		}
+
+		out = out[markLen:]
+	}
+
+	// Unclosed texts stay as they are, without their separators.
+	for len(stack) > 1 {
+		top := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		stack[len(stack)-1].WriteString(strings.ReplaceAll(top.String(), sep, ""))
+	}
+
+	return stack[0].Bytes()
+}
+
 var (
 	trJSRe  = regexp.MustCompile(`_t\('((?:[^'\\\n]|\\.)*)'\)`)
 	trJSfRe = regexp.MustCompile(`_tf\('((?:[^'\\\n]|\\.)*)'`)
@@ -237,43 +307,7 @@ var (
 func translateOutput(out []byte, lang string) []byte {
 	cat := catalogs[lang]
 
-	open, sep, closeMark := []byte(string(trOpen)), []byte(string(trSep)), []byte(string(trClose))
-
-	// Innermost first: a format's argument may be marked itself.
-	for {
-		end := bytes.Index(out, closeMark)
-		if end < 0 {
-			break
-		}
-
-		start := bytes.LastIndex(out[:end], open)
-		if start < 0 {
-			// A stray end mark: drop it.
-			out = append(out[:end], out[end+len(closeMark):]...)
-			continue
-		}
-
-		parts := bytes.Split(out[start+len(open):end], sep)
-		args := make([]string, 0, len(parts)-1)
-
-		for _, a := range parts[1:] {
-			args = append(args, string(a))
-		}
-
-		text := trFormat(trLookup(cat, string(parts[0])), args)
-
-		var b bytes.Buffer
-
-		b.Grow(len(out) + len(text))
-		b.Write(out[:start])
-		b.WriteString(text)
-		b.Write(out[end+len(closeMark):])
-
-		out = b.Bytes()
-	}
-
-	out = bytes.ReplaceAll(out, open, nil)
-	out = bytes.ReplaceAll(out, sep, nil)
+	out = translateMarks(out, cat)
 
 	if cat == nil {
 		return out
@@ -289,14 +323,14 @@ func translateOutput(out []byte, lang string) []byte {
 				return m
 			}
 
-			return []byte(prefix + strings.ReplaceAll(tr, `'`, `\'`) + suffix)
+			return []byte(logger.JoinStrings(prefix, strings.ReplaceAll(tr, `'`, `\'`), suffix))
 		})
 	}
 
 	jsText(trJSRe, "_t('", "')")
 	jsText(trJSfRe, "_tf('", "'")
 
-	return bytes.Replace(out, []byte(`<html lang="en"`), []byte(`<html lang="`+lang+`"`), 1)
+	return bytes.Replace(out, []byte(`<html lang="en"`), []byte(logger.JoinStrings(`<html lang="`, lang, `"`)), 1)
 }
 
 // trJS defines _t and _tf for the pages' scripts; the texts are already
@@ -313,7 +347,7 @@ func requestLanguage(c *gin.Context) string {
 			Lang string `json:"lang"`
 		}
 
-		if json.Unmarshal([]byte(database.GetUserSettings(accName(accessOf(c)))), &s) == nil &&
+		if json.Unmarshal([]byte(database.GetUserSettings(new(accName(accessOf(c))))), &s) == nil &&
 			s.Lang != "" && s.Lang != "auto" && languageNames[s.Lang] != "" {
 			return s.Lang
 		}
@@ -408,9 +442,77 @@ func (w *trWriter) finish(c *gin.Context) {
 		w.Header().Del("Content-Length")
 	}
 
+	out = w.compress(c, out)
+
 	if _, err := w.ResponseWriter.Write(out); err != nil && c.Request.Context().Err() == nil {
 		c.Error(err) //nolint:errcheck // recorded for the logger
 	}
+}
+
+// trGzipMin: smaller responses aren't worth compressing.
+const trGzipMin = 1400
+
+var trGzipPool = sync.Pool{New: func() any {
+	w, _ := gzip.NewWriterLevel(nil, gzip.BestSpeed)
+
+	return w
+}}
+
+// compress gzips a held response for a client that accepts it. Pages such
+// as the list settings are several MB of HTML (4.2 MB -> 650 KB), and no
+// proxy in front of the program compresses them. BestSpeed: 16 ms for
+// 4 MB, nearly the size of the slower levels.
+func (w *trWriter) compress(c *gin.Context, out []byte) []byte {
+	status := w.Status()
+	if len(out) < trGzipMin || w.Header().Get("Content-Encoding") != "" ||
+		status == http.StatusNoContent || status == http.StatusNotModified ||
+		!acceptsGzip(c.GetHeader("Accept-Encoding")) {
+		return out
+	}
+
+	var b bytes.Buffer
+
+	b.Grow(len(out) / 4)
+
+	gz, _ := trGzipPool.Get().(*gzip.Writer)
+	gz.Reset(&b)
+
+	_, err := gz.Write(out)
+	if err == nil {
+		err = gz.Close()
+	}
+
+	trGzipPool.Put(gz)
+
+	if err != nil {
+		return out
+	}
+
+	h := w.Header()
+	h.Set("Content-Encoding", "gzip")
+	h.Add("Vary", "Accept-Encoding")
+	h.Del("Content-Length")
+
+	return b.Bytes()
+}
+
+// acceptsGzip reports whether an Accept-Encoding header allows gzip (also
+// "*"), not counting a q=0 entry.
+func acceptsGzip(header string) bool {
+	for part := range strings.SplitSeq(header, ",") {
+		name, params, _ := strings.Cut(part, ";")
+
+		name = strings.TrimSpace(strings.ToLower(name))
+		if name != "gzip" && name != "*" {
+			continue
+		}
+
+		q := strings.ReplaceAll(strings.ToLower(params), " ", "")
+
+		return q != "q=0" && q != "q=0.0" && q != "q=0.00" && q != "q=0.000"
+	}
+
+	return false
 }
 
 // i18nMiddleware translates the marked texts of the responses.

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // TestJellyfinGenres: the genres of a library, and items by genre ID.
@@ -51,12 +52,14 @@ func TestJellyfinGenres(t *testing.T) {
 func TestJellyfinBoxSets(t *testing.T) {
 	f := clientTestData(t)
 
-	for _, s := range []string{
+	items := []string{
 		"insert into dbmovies (id, title, year, moviedb_id) values (3, 'Aliens', 1986, 679)",
 		"insert into movies (id, dbmovie_id, listname) values (3, 3, 'EN List')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location) values (13, 3, 3, '" + filepath.Join(f.dir, "movie.mkv") + "')",
 		"update dbmovies set collection_id = 8091, collection_name = 'Alien Collection' where moviedb_id in (348, 679)",
-	} {
+	}
+	for itemIndex := range items {
+		s := items[itemIndex]
 		if err := database.ExecNErr(s); err != nil {
 			t.Fatal(err)
 		}
@@ -107,11 +110,13 @@ func TestJellyfinBoxSets(t *testing.T) {
 
 func viewTypes(r jfTestResult) string {
 	var out []string
-	for _, v := range r.Items {
+	items := r.Items
+	for itemIndex := range items {
+		v := items[itemIndex]
 		out = append(out, v.CollectionType)
 	}
 
-	return strings.Join(out, ",")
+	return logger.JoinStringsSep(out, ",")
 }
 
 // TestJellyfinNoWebClient: the web client's address explains instead of
@@ -119,7 +124,9 @@ func viewTypes(r jfTestResult) string {
 func TestJellyfinNoWebClient(t *testing.T) {
 	f := clientTestData(t)
 
-	for _, p := range []string{"/jellyfin/", "/jellyfin/web/index.html"} {
+	items := []string{"/jellyfin/", "/jellyfin/web/index.html"}
+	for itemIndex := range items {
+		p := items[itemIndex]
 		w := f.do(t, "GET", p, nil, nil)
 		if w.Code != 200 || !strings.Contains(w.Body.String(), "Swiftfin") ||
 			strings.ContainsRune(w.Body.String(), trOpen) {
@@ -134,8 +141,8 @@ func TestJellyfinPerson(t *testing.T) {
 	f := clientTestData(t)
 
 	if err := database.SaveMediaExtras(
-		"movie",
-		1,
+		new("movie"),
+		new(uint(1)),
 		[]database.MediaCast{
 			{PersonID: 10205, Name: "Sigourney Weaver", Character: "Ripley", Profile: "/w.jpg"},
 		},

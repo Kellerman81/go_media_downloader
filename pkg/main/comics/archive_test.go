@@ -19,7 +19,8 @@ func writeZip(t *testing.T, file string, names ...string) {
 	}
 
 	z := zip.NewWriter(f)
-	for _, n := range names {
+	for nameIndex := range names {
+		n := names[nameIndex]
 		w, _ := z.Create(n)
 		_, _ = w.Write([]byte("img " + n))
 	}
@@ -70,7 +71,9 @@ func TestArchivePages(t *testing.T) {
 	src := filepath.Join(dir, "src")
 	_ = os.MkdirAll(src, 0o755)
 
-	for _, n := range []string{"b02.jpg", "b01.jpg"} {
+	items := []string{"b02.jpg", "b01.jpg"}
+	for itemIndex := range items {
+		n := items[itemIndex]
 		_ = os.WriteFile(filepath.Join(src, n), []byte("7z "+n), 0o644)
 	}
 

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Collections of Windows 3.x games that run each game in DOSBox (a C:
@@ -83,7 +84,8 @@ func launchFolders(dir string) []string {
 	var dirs []string
 
 	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if e.IsDir() && strings.HasPrefix(e.Name(), "!") {
 			dirs = append(dirs, filepath.Join(dir, e.Name()))
 		}
@@ -127,7 +129,8 @@ func findLaunch(src string) *DOSBoxLaunch {
 		return nil
 	}
 
-	for _, d := range launchDirs {
+	for launchDirIndex := range launchDirs {
+		d := launchDirs[launchDirIndex]
 		conf := filepath.Join(d, top, "dosbox.conf")
 		if !fileExists(conf) {
 			continue
@@ -158,19 +161,22 @@ type batNames struct {
 // launchByBat is the game folder whose .bat is named name (an unpacked
 // folder is named like its zip, the .bat too).
 func launchByBat(launchDirs []string, name string) string {
-	for _, d := range launchDirs {
+	for launchDirIndex := range launchDirs {
+		d := launchDirs[launchDirIndex]
 		v, ok := batIndex.Load(d)
 		if !ok || time.Since(v.(batNames).read) > time.Hour {
 			idx := batNames{names: map[string]string{}, read: time.Now()}
 
 			games, _ := os.ReadDir(d)
-			for _, gd := range games {
+			for gameIndex := range games {
+				gd := games[gameIndex]
 				if !gd.IsDir() {
 					continue
 				}
 
 				files, _ := os.ReadDir(filepath.Join(d, gd.Name()))
-				for _, f := range files {
+				for fileIndex := range files {
+					f := files[fileIndex]
 					if n := f.Name(); strings.EqualFold(filepath.Ext(n), ".bat") &&
 						!strings.EqualFold(n, "install.bat") {
 						idx.names[strings.ToLower(strings.TrimSuffix(n, filepath.Ext(n)))] = gd.Name()
@@ -196,7 +202,8 @@ func launchByBat(launchDirs []string, name string) string {
 // batch files the commands call (a menu: "call run", whose choices start
 // Windows), from the C: folder cwd; it returns the folder they end in.
 func (l *DOSBoxLaunch) analyze(lines []string, cwd string, files *launchFiles, depth int) string {
-	for _, line := range lines {
+	for lineIndex := range lines {
+		line := lines[lineIndex]
 		cmd := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "@"))
 		low := strings.ToLower(cmd)
 		fields := strings.Fields(cmd)
@@ -216,7 +223,9 @@ func (l *DOSBoxLaunch) analyze(lines []string, cwd string, files *launchFiles, d
 		case strings.EqualFold(fields[0], "win"):
 			l.Windows = true
 
-			for _, a := range fields[1:] {
+			items := fields[1:]
+			for itemIndex := range items {
+				a := items[itemIndex]
 				if strings.HasPrefix(a, "/") || strings.EqualFold(a, "runexit") {
 					continue
 				}
@@ -224,7 +233,7 @@ func (l *DOSBoxLaunch) analyze(lines []string, cwd string, files *launchFiles, d
 				if l.Program == "" {
 					l.Program = joinDOSPath(cwd, a)
 					if path.Ext(l.Program) == "" {
-						l.Program += ".exe"
+						l.Program = logger.JoinStrings(l.Program, ".exe")
 					}
 				}
 
@@ -238,7 +247,7 @@ func (l *DOSBoxLaunch) analyze(lines []string, cwd string, files *launchFiles, d
 			}
 
 			if path.Ext(name) == "" {
-				name += ".bat"
+				name = logger.JoinStrings(name, ".bat")
 			}
 
 			if !strings.EqualFold(path.Ext(name), ".bat") {
@@ -273,7 +282,7 @@ func launchFileIndex(src, top string) *launchFiles {
 		files: map[string]func() (io.ReadCloser, error){},
 		dirs:  map[string]bool{"": true},
 	}
-	prefix := strings.ToLower(top) + "/"
+	prefix := logger.JoinStrings(strings.ToLower(top), "/")
 
 	add := func(name string, open func() (io.ReadCloser, error)) {
 		rel := strings.TrimPrefix(strings.ToLower(strings.ReplaceAll(name, `\`, "/")), prefix)
@@ -293,7 +302,9 @@ func launchFileIndex(src, top string) *launchFiles {
 
 		g.zip = z
 
-		for _, f := range z.File {
+		items := z.File
+		for itemIndex := range items {
+			f := items[itemIndex]
 			if !f.FileInfo().IsDir() {
 				add(f.Name, f.Open)
 			}
@@ -349,14 +360,14 @@ func joinDOSPath(cwd, p string) string {
 	p = strings.ReplaceAll(p, `\`, "/")
 
 	if low := strings.ToLower(p); strings.HasPrefix(low, "c:") {
-		return strings.Trim(path.Clean("/"+p[2:]), "/")
+		return strings.Trim(path.Clean(logger.JoinStrings("/", p[2:])), "/")
 	}
 
 	if strings.HasPrefix(p, "/") {
 		return strings.Trim(path.Clean(p), "/")
 	}
 
-	return strings.Trim(path.Clean("/"+cwd+"/"+p), "/")
+	return strings.Trim(path.Clean(logger.JoinStrings("/", cwd, "/", p)), "/")
 }
 
 // dosboxSetup is a launch config made for DOSBox Pure.
@@ -427,25 +438,27 @@ func (s *dosboxSetup) autoexecLine(line, top string) (string, bool) {
 		// A folder as CD: it travels as a zip in the game's zip.
 		s.cdDir = strings.Trim(gameRelPath(fields[2], top), `\`)
 
-		return "IMGMOUNT " + fields[1] + " C:\\" + dosboxCDZip + " -t zip", true
+		return logger.JoinStrings("IMGMOUNT ", fields[1], " C:\\"+dosboxCDZip+" -t zip"), true
 
 	case strings.HasPrefix(low, "imgmount ") && len(fields) >= 3:
 		out := []string{"IMGMOUNT", fields[1]}
 		opts := false
 
-		for _, a := range fields[2:] {
+		items := fields[2:]
+		for itemIndex := range items {
+			a := items[itemIndex]
 			if strings.HasPrefix(a, "-") {
 				opts = true
 			}
 
 			if !opts {
-				a = quoteArg(`C:\` + strings.TrimLeft(gameRelPath(a, top), `\`))
+				a = quoteArg(logger.JoinStrings(`C:\`, strings.TrimLeft(gameRelPath(a, top), `\`)))
 			}
 
 			out = append(out, a)
 		}
 
-		return strings.Join(out, " "), true
+		return logger.JoinStringsSep(out, " "), true
 	}
 
 	return line, true
@@ -490,7 +503,7 @@ func splitArgs(cmd string) []string {
 // quoteArg quotes an argument with spaces.
 func quoteArg(a string) string {
 	if strings.ContainsAny(a, " \t") {
-		return `"` + a + `"`
+		return logger.JoinStrings(`"`, a, `"`)
 	}
 
 	return a
@@ -501,7 +514,7 @@ func quoteArg(a string) string {
 func gameRelPath(p, top string) string {
 	p = strings.Trim(strings.ReplaceAll(p, "/", `\`), `"`)
 
-	marker := `\` + strings.ToLower(top) + `\`
+	marker := logger.JoinStrings(`\`, strings.ToLower(top), `\`)
 	if i := strings.Index(strings.ToLower(p), marker); i >= 0 {
 		return p[i+len(marker):]
 	}
@@ -514,13 +527,15 @@ func (s *dosboxSetup) conf() []byte {
 	var b strings.Builder
 
 	if s.memsize != "" {
-		b.WriteString("[dosbox]\r\nmemsize=" + s.memsize + "\r\n")
+		b.WriteString(logger.JoinStrings("[dosbox]\r\nmemsize=", s.memsize, "\r\n"))
 	}
 
 	b.WriteString("[autoexec]\r\n")
 
-	for _, l := range s.autoexec {
-		b.WriteString(l + "\r\n")
+	items := s.autoexec
+	for itemIndex := range items {
+		l := items[itemIndex]
+		b.WriteString(logger.JoinStrings(l, "\r\n"))
 	}
 
 	return []byte(b.String())
@@ -542,13 +557,13 @@ func WriteDOSBoxGame(w io.Writer, g *database.Game, l *DOSBoxLaunch) error {
 	defer t.Close()
 
 	// C: is the zip's top folder; the tree may have taken off more.
-	extra := strings.TrimPrefix(t.top, l.Top+"/")
+	extra := strings.TrimPrefix(t.top, logger.JoinStrings(l.Top, "/"))
 	files := make(map[string]contentFile, len(t.files))
 	names := make([]string, 0, len(t.files))
 
 	for name, f := range t.files {
-		files[extra+name] = f
-		names = append(names, extra+name)
+		files[logger.JoinStrings(extra, name)] = f
+		names = append(names, logger.JoinStrings(extra, name))
 	}
 
 	sort.Strings(names)
@@ -557,9 +572,10 @@ func WriteDOSBoxGame(w io.Writer, g *database.Game, l *DOSBoxLaunch) error {
 
 	var cd []string
 
-	cdPrefix := strings.ToLower(strings.ReplaceAll(setup.cdDir, `\`, "/")) + "/"
+	cdPrefix := logger.JoinStrings(strings.ToLower(strings.ReplaceAll(setup.cdDir, `\`, "/")), "/")
 
-	for _, name := range names {
+	for nameIndex := range names {
+		name := names[nameIndex]
 		// The CD folder stays on C: too: start commands use it there.
 		if setup.cdDir != "" && strings.HasPrefix(strings.ToLower(name), cdPrefix) {
 			cd = append(cd, name)
@@ -579,7 +595,8 @@ func WriteDOSBoxGame(w io.Writer, g *database.Game, l *DOSBoxLaunch) error {
 		}
 
 		inner := zip.NewWriter(cw)
-		for _, name := range cd {
+		for cdIndex := range cd {
+			name := cd[cdIndex]
 			if err := copyToZip(inner, name[len(cdPrefix):], files[name]); err != nil {
 				return err
 			}

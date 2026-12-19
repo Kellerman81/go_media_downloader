@@ -14,7 +14,7 @@ import (
 func renderRegexForm(idx int, configv *config.RegexConfig) gomponents.Node {
 	comments := logger.GetFieldComments(configv)
 	displayNames := logger.GetFieldDisplayNames(configv)
-	group := "regex_" + strconv.Itoa(idx)
+	group := logger.JoinStrings("regex_", strconv.Itoa(idx))
 
 	return renderOptimizedArrayItemForm("regex", configv.Name, "Regex", configv,
 		renderRegexConfigSections(configv, group, comments, displayNames))
@@ -29,14 +29,14 @@ func renderRegexConfigSections(
 ) gomponents.Node {
 	// Sanitize name for use in HTML ID (replace spaces and special characters)
 	sanitizedName := strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")
-	accordionId := "regexConfigAccordion-" + sanitizedName
+	accordionId := logger.JoinStrings("regexConfigAccordion-", sanitizedName)
 
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
 
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", "basic-regex-"+configv.Name, true,
+		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-regex-", configv.Name), true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
@@ -45,11 +45,11 @@ func renderRegexConfigSections(
 		// Pattern Rules
 		renderConfigGroupWithParent(
 			"Pattern Rules",
-			"patterns-regex-"+strings.ReplaceAll(
+			logger.JoinStrings("patterns-regex-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{Name: "Required", Type: "array", Value: configv.Required, Options: nil},

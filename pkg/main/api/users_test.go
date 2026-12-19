@@ -23,14 +23,18 @@ func TestAdminUserEmail(t *testing.T) {
 	save := func() string {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest("POST", "/admin/users/save", strings.NewReader(form.Encode()))
+		c.Request = httptest.NewRequest(
+			"POST",
+			"/admin/users/save",
+			strings.NewReader(form.Encode()),
+		)
 		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		HandleUserSave(c)
 		return w.Body.String()
 	}
 	checkEmail := func(want string) {
 		t.Helper()
-		if got := database.GetUserEmail("bea"); got != want {
+		if got := database.GetUserEmail(new("bea")); got != want {
 			t.Fatalf("stored email = %q, want %q", got, want)
 		}
 	}
@@ -100,7 +104,9 @@ func TestAccountFormPasswordRules(t *testing.T) {
 
 	useMediaConfig(t, config.MediaConfig{Movies: mediaGroup("EN")})
 
-	out := string(translateOutput([]byte(renderComponentToString(renderAccountForm("tok", ""))), "en"))
+	out := string(
+		translateOutput([]byte(renderComponentToString(renderAccountForm("tok", ""))), "en"),
+	)
 	if !strings.Contains(out, "Requirements: at least 10 characters, 3 of: lowercase") ||
 		!strings.Contains(out, `minlength="10"`) || strings.Count(out, `minlength=`) != 2 {
 		t.Errorf("account form: %s", out)

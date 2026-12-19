@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -52,19 +53,19 @@ func syncKeys(episode bool, imdb string, tmdb, tvdb, season, number int) []strin
 
 	suffix := ""
 	if episode {
-		suffix = ":" + strconv.Itoa(season) + ":" + strconv.Itoa(number)
+		suffix = logger.JoinStrings(":", strconv.Itoa(season), ":", strconv.Itoa(number))
 	}
 
 	if strings.HasPrefix(imdb, "tt") {
-		keys = append(keys, "imdb:"+imdb+suffix)
+		keys = append(keys, logger.JoinStrings("imdb:", imdb, suffix))
 	}
 
 	if tmdb > 0 && !episode {
-		keys = append(keys, "tmdb:"+strconv.Itoa(tmdb))
+		keys = append(keys, logger.JoinStrings("tmdb:", strconv.Itoa(tmdb)))
 	}
 
 	if tvdb > 0 && episode {
-		keys = append(keys, "tvdb:"+strconv.Itoa(tvdb)+suffix)
+		keys = append(keys, logger.JoinStrings("tvdb:", strconv.Itoa(tvdb), suffix))
 	}
 
 	return keys
@@ -97,14 +98,20 @@ func syncLocals(user string, groups []libGroup, episode bool) []syncLocal {
 		return database.StructscanT[syncLocal](
 			false,
 			1024,
-			`SELECT e.id AS entry, min(f.id) AS file, COALESCE(d.imdb_id, '') AS imdb,
+			logger.JoinStrings(
+				`SELECT e.id AS entry, min(f.id) AS file, COALESCE(d.imdb_id, '') AS imdb,
 			COALESCE(d.moviedb_id, 0) AS tmdb, 0 AS tvdb, 0 AS season, 0 AS number,
 			EXISTS (SELECT 1 FROM play_history h INNER JOIN movie_files hf ON hf.id = h.file_id WHERE hf.movie_id = e.id
-				AND h.username = ? AND h.kind = 'movie' AND h.completion >= `+w+`) AS watched,
+				AND h.username = ? AND h.kind = 'movie' AND h.completion >= `,
+				w,
+				`) AS watched,
 			EXISTS (SELECT 1 FROM play_history h INNER JOIN movie_files hf ON hf.id = h.file_id WHERE hf.movie_id = e.id
 				AND h.username = ? AND h.kind = 'movie') AS started, COALESCE(max(f.runtime_seconds), 0) AS runtime
 			FROM movie_files f INNER JOIN movies e ON e.id = f.movie_id INNER JOIN dbmovies d ON d.id = e.dbmovie_id
-			WHERE `+cond+` GROUP BY e.id`,
+			WHERE `,
+				cond,
+				` GROUP BY e.id`,
+			),
 			append([]any{user, user}, args...)...)
 	}
 
@@ -113,24 +120,31 @@ func syncLocals(user string, groups []libGroup, episode bool) []syncLocal {
 	return database.StructscanT[syncLocal](
 		false,
 		4096,
-		`SELECT se.id AS entry, min(f.id) AS file, COALESCE(d.imdb_id, '') AS imdb, 0 AS tmdb,
+		logger.JoinStrings(
+			`SELECT se.id AS entry, min(f.id) AS file, COALESCE(d.imdb_id, '') AS imdb, 0 AS tmdb,
 		COALESCE(d.thetvdb_id, 0) AS tvdb, CAST(COALESCE(de.season, '0') AS INTEGER) AS season,
 		CAST(COALESCE(de.episode, '0') AS INTEGER) AS number,
 		EXISTS (SELECT 1 FROM play_history h INNER JOIN serie_episode_files hf ON hf.id = h.file_id WHERE hf.serie_episode_id = se.id
-			AND h.username = ? AND h.kind = 'episode' AND h.completion >= `+w+`) AS watched,
+			AND h.username = ? AND h.kind = 'episode' AND h.completion >= `,
+			w,
+			`) AS watched,
 		EXISTS (SELECT 1 FROM play_history h INNER JOIN serie_episode_files hf ON hf.id = h.file_id WHERE hf.serie_episode_id = se.id
 			AND h.username = ? AND h.kind = 'episode') AS started, COALESCE(max(f.runtime_seconds), 0) AS runtime
 		FROM serie_episode_files f INNER JOIN serie_episodes se ON se.id = f.serie_episode_id
 		INNER JOIN series s ON s.id = se.serie_id INNER JOIN dbseries d ON d.id = s.dbserie_id
 		INNER JOIN dbserie_episodes de ON de.id = se.dbserie_episode_id
-		WHERE `+cond+` GROUP BY se.id`,
+		WHERE `,
+			cond,
+			` GROUP BY se.id`,
+		),
 		append([]any{user, user}, args...)...)
 }
 
 func groupsOfType(groups []libGroup, typ string) []libGroup {
 	var out []libGroup
 
-	for _, g := range groups {
+	for groupIndex := range groups {
+		g := groups[groupIndex]
 		if g.Kind.Type == typ {
 			out = append(out, g)
 		}
@@ -165,62 +179,95 @@ func syncDirOf(s string) syncDir {
 // what was watched), gets the account's watched items the other side
 // doesn't list (out). It returns how many items were marked here and
 // there.
-func syncWatched(ctx context.Context, user string, groups []libGroup, items []syncItem, dir syncDir,
+func syncWatched(ctx context.Context, user *string, groups []libGroup, items []syncItem, dir syncDir,
 	mark func(context.Context, string) error, missing func([]*syncLocal) (int, error),
 ) (int, int) {
-	locals := make(map[string]*syncLocal)
+	// A title can be in several groups (EN and DE): every entry of it is
+	// kept per key, so none of them is left out.
+	locals := make(map[string][]*syncLocal)
 
 	var all []*syncLocal
 
-	for _, episode := range []bool{false, true} {
-		rows := syncLocals(user, groups, episode)
-		for i := range rows {
-			r := &rows[i]
+	episodeList := []bool{false, true}
+	for episodeIndex := range episodeList {
+		rows := syncLocals(*user, groups, episodeList[episodeIndex])
+		for rowIndex := range rows {
+			r := &rows[rowIndex]
 
-			r.Episode = episode
+			r.Episode = episodeList[episodeIndex]
 			all = append(all, r)
 
-			for _, k := range syncKeys(episode, r.Imdb, r.Tmdb, r.Tvdb, r.Season, r.Number) {
-				locals[k] = r
+			values := syncKeys(episodeList[episodeIndex], r.Imdb, r.Tmdb, r.Tvdb, r.Season, r.Number)
+			for valueIndex := range values {
+				k := values[valueIndex]
+				if !slices.Contains(locals[k], r) {
+					locals[k] = append(locals[k], r)
+				}
 			}
 		}
 	}
 
+	share := database.ShareWatched != nil && database.ShareWatched(user)
 	imported, exported := 0, 0
 	seen := make(map[*syncLocal]bool)
 
-	for _, it := range items {
+	for itemIndex := range items {
+		it := items[itemIndex]
 		if ctx.Err() != nil {
 			break
 		}
 
-		var l *syncLocal
+		var ls []*syncLocal
 
-		for _, k := range syncKeys(it.Episode, it.Imdb, it.Tmdb, it.Tvdb, it.Season, it.Number) {
-			if l = locals[k]; l != nil {
+		entries := syncKeys(it.Episode, it.Imdb, it.Tmdb, it.Tvdb, it.Season, it.Number)
+		for entryIndex := range entries {
+			if ls = locals[entries[entryIndex]]; len(ls) > 0 {
 				break
 			}
 		}
 
-		if l == nil || seen[l] {
+		if len(ls) == 0 || seen[ls[0]] {
 			continue
 		}
 
-		seen[l] = true
+		for i := range ls {
+			seen[ls[i]] = true
+		}
+
+		// Without shared watched state only one entry takes the server's
+		// state, as before; with it, every group's entry of the title.
+		if !share {
+			ls = ls[:1]
+		}
 
 		kind, table, column := "movie", "movie_files", "movie_id"
 		if it.Episode {
 			kind, table, column = "episode", "serie_episode_files", "serie_episode_id"
 		}
 
+		anyWatched := slices.ContainsFunc(ls, func(l *syncLocal) bool { return l.Watched })
+
 		switch {
-		case it.Watched && !l.Watched:
-			if dir.in &&
-				database.SetEntryWatched(user, kind, table, column, &l.Entry, true) == nil {
+		case it.Watched:
+			if !dir.in {
+				continue
+			}
+
+			done := false
+
+			for i := range ls {
+				if !ls[i].Watched &&
+					database.SetEntryWatched(user, &kind, table, column, &ls[i].Entry, true) == nil {
+					ls[i].Watched = true
+					done = true
+				}
+			}
+
+			if done {
 				imported++
 			}
 
-		case l.Watched && !it.Watched:
+		case anyWatched:
 			if !dir.out || mark == nil {
 				continue
 			}
@@ -234,14 +281,14 @@ func syncWatched(ctx context.Context, user string, groups []libGroup, items []sy
 					Msg("Watched sync: not marked on the server")
 			}
 
-		case dir.in && !l.Started && it.Position > 0:
+		case dir.in && !ls[0].Started && it.Position > 0:
 			total := it.Total
 			if total <= 0 {
-				total = l.Runtime
+				total = ls[0].Runtime
 			}
 
 			if total > 0 &&
-				database.ImportPlayPosition(user, kind, &l.File, it.Position, total) == nil {
+				database.ImportPlayPosition(user, &kind, &ls[0].File, &it.Position, &total) == nil {
 				imported++
 			}
 		}
@@ -250,7 +297,8 @@ func syncWatched(ctx context.Context, user string, groups []libGroup, items []sy
 	if dir.out && missing != nil && ctx.Err() == nil {
 		var send []*syncLocal
 
-		for _, l := range all {
+		for allIndex := range all {
+			l := all[allIndex]
 			if l.Watched && !seen[l] {
 				send = append(send, l)
 			}
@@ -304,7 +352,7 @@ func syncWatchedState(ctx context.Context) {
 		} else {
 			in, out := syncWatched(
 				ctx,
-				accName(acc),
+				new(accName(acc)),
 				groups,
 				items,
 				d,
@@ -321,20 +369,20 @@ func syncWatchedState(ctx context.Context) {
 	}
 
 	// Emby's API is Jellyfin's: the same sync with the Emby server.
-	syncWatchedJellyfin(ctx, accName(acc), groups, "Jellyfin", g.JellyfinServerURL, g.JellyfinToken,
+	syncWatchedJellyfin(ctx, new(accName(acc)), groups, "Jellyfin", g.JellyfinServerURL, g.JellyfinToken,
 		g.WatchedSyncJellyfinUser, g.WatchedSyncJellyfinDirection)
-	syncWatchedJellyfin(ctx, accName(acc), groups, "Emby", g.EmbyServerURL, g.EmbyToken,
+	syncWatchedJellyfin(ctx, new(accName(acc)), groups, "Emby", g.EmbyServerURL, g.EmbyToken,
 		g.WatchedSyncEmbyUser, g.WatchedSyncEmbyDirection)
 
 	if d := syncDirOf(g.WatchedSyncTraktDirection); d.in || d.out {
-		syncWatchedTrakt(ctx, accName(acc), groups, d)
+		syncWatchedTrakt(ctx, new(accName(acc)), groups, d)
 	}
 }
 
 // syncWatchedJellyfin syncs with a user of a Jellyfin or Emby server.
 func syncWatchedJellyfin(
 	ctx context.Context,
-	user string,
+	user *string,
 	groups []libGroup,
 	name, server, token, serverUser, dir string,
 ) {
@@ -361,12 +409,12 @@ func syncWatchedJellyfin(
 		Str("server", name).
 		Int("in", in).
 		Int("out", out).
-		Msg("Watched sync with " + name)
+		Msg(logger.JoinStrings("Watched sync with ", name))
 }
 
 // syncWatchedTrakt syncs with the authorized Trakt account: its history in,
 // the account's watched movies and episodes out (by IMDb, TMDB, TVDB ID).
-func syncWatchedTrakt(ctx context.Context, user string, groups []libGroup, d syncDir) {
+func syncWatchedTrakt(ctx context.Context, user *string, groups []libGroup, d syncDir) {
 	tp := providers.GetTrakt()
 	if tp == nil || tp.GetCurrentToken() == nil {
 		logger.Logtype("warn", 0).
@@ -383,7 +431,8 @@ func syncWatchedTrakt(ctx context.Context, user string, groups []libGroup, d syn
 	}
 
 	items := make([]syncItem, 0, len(watched))
-	for _, w := range watched {
+	for watchedIndex := range watched {
+		w := watched[watchedIndex]
 		items = append(
 			items,
 			syncItem{
@@ -412,7 +461,8 @@ func syncWatchedTrakt(ctx context.Context, user string, groups []libGroup, d syn
 func traktHistoryOf(ls []*syncLocal) []trakt.WatchedItem {
 	out := make([]trakt.WatchedItem, 0, len(ls))
 
-	for _, l := range ls {
+	for elementIndex := range ls {
+		l := ls[elementIndex]
 		if !strings.HasPrefix(l.Imdb, "tt") && l.Tmdb == 0 && l.Tvdb == 0 {
 			continue
 		}
@@ -453,18 +503,18 @@ func plexSyncItems(ctx context.Context, serverURL, token string) ([]syncItem, er
 	}
 
 	out := make([]syncItem, 0, len(movies)+len(episodes))
-	for i := range movies {
-		out = append(out, plexSyncItem(&movies[i], nil))
+	for movyIndex := range movies {
+		out = append(out, plexSyncItem(&movies[movyIndex], nil))
 	}
 
 	byKey := make(map[string]*plex.LibraryItem, len(shows))
-	for i := range shows {
-		byKey[shows[i].RatingKey] = &shows[i]
+	for showIndex := range shows {
+		byKey[shows[showIndex].RatingKey] = &shows[showIndex]
 	}
 
-	for i := range episodes {
-		if show := byKey[episodes[i].GrandparentRatingKey]; show != nil {
-			out = append(out, plexSyncItem(&episodes[i], show))
+	for episodeIndex := range episodes {
+		if show := byKey[episodes[episodeIndex].GrandparentRatingKey]; show != nil {
+			out = append(out, plexSyncItem(&episodes[episodeIndex], show))
 		}
 	}
 
@@ -504,8 +554,8 @@ func jellyfinSyncItems(
 		return nil, err
 	}
 
-	for i := range movies {
-		out = append(out, jellyfinSyncItem(&movies[i], nil))
+	for movyIndex := range movies {
+		out = append(out, jellyfinSyncItem(&movies[movyIndex], nil))
 	}
 
 	series, err := p.UserItems(ctx, serverURL, apiKey, username, "Series")
@@ -514,8 +564,8 @@ func jellyfinSyncItems(
 	}
 
 	byID := make(map[string]*jellyfin.LibraryItem, len(series))
-	for i := range series {
-		byID[series[i].Id] = &series[i]
+	for seriesIndex := range series {
+		byID[series[seriesIndex].Id] = &series[seriesIndex]
 	}
 
 	episodes, err := p.UserItems(ctx, serverURL, apiKey, username, "Episode")
@@ -523,9 +573,9 @@ func jellyfinSyncItems(
 		return nil, err
 	}
 
-	for i := range episodes {
-		if s := byID[episodes[i].SeriesID]; s != nil {
-			out = append(out, jellyfinSyncItem(&episodes[i], s))
+	for episodeIndex := range episodes {
+		if s := byID[episodes[episodeIndex].SeriesID]; s != nil {
+			out = append(out, jellyfinSyncItem(&episodes[episodeIndex], s))
 		}
 	}
 
@@ -539,8 +589,8 @@ func jellyfinSyncItem(it *jellyfin.LibraryItem, series *jellyfin.LibraryItem) sy
 	}
 
 	providerID := func(name string) string {
-		for k, v := range ids {
-			if strings.EqualFold(k, name) {
+		for idKey, v := range ids {
+			if strings.EqualFold(idKey, name) {
 				return v
 			}
 		}

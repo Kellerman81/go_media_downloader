@@ -2,7 +2,7 @@ package providers_test
 
 import (
 	"context"
-	"strings"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"testing"
 	"time"
 
@@ -21,10 +21,11 @@ import (
 // artistNames returns a comma-separated list of artist names from an ArtistRef slice.
 func artistNames(refs []apiexternal_v2.ArtistRef) string {
 	names := make([]string, 0, len(refs))
-	for _, r := range refs {
+	for referenceIndex := range refs {
+		r := refs[referenceIndex]
 		names = append(names, r.Name)
 	}
-	return strings.Join(names, ", ")
+	return logger.JoinStringsSep(names, ", ")
 }
 
 const (
@@ -509,7 +510,9 @@ const (
 func logTracks(t *testing.T, provider string, details *apiexternal_v2.ReleaseDetails) {
 	t.Helper()
 	seen := make(map[uint32]bool, len(details.Tracks))
-	for i, tr := range details.Tracks {
+	for trackIndex := range details.Tracks {
+		tr := &details.Tracks[trackIndex]
+
 		dn := tr.DiscNumber
 		if dn == 0 {
 			dn = 1
@@ -519,7 +522,7 @@ func logTracks(t *testing.T, provider string, details *apiexternal_v2.ReleaseDet
 			tn = tr.Position
 		}
 		if tn == 0 {
-			tn = i + 1
+			tn = trackIndex + 1
 		}
 		key := uint32(dn)*10000 + uint32(tn)
 		collision := ""
@@ -528,7 +531,7 @@ func logTracks(t *testing.T, provider string, details *apiexternal_v2.ReleaseDet
 		}
 		seen[key] = true
 		t.Logf("  [%s] track %d: disc=%d track=%d pos=%d dur=%s title=%q%s",
-			provider, i+1, tr.DiscNumber, tr.TrackNumber, tr.Position,
+			provider, trackIndex+1, tr.DiscNumber, tr.TrackNumber, tr.Position,
 			tr.Duration.Round(time.Second), tr.Title, collision)
 	}
 	if len(details.Artists) > 0 {
@@ -571,10 +574,12 @@ func TestFallbackDiag(t *testing.T) {
 				return
 			}
 			t.Logf("Last.fm SearchAlbums: %d results", len(results))
-			for i, r := range results {
+			for resultIndex := range results {
+				r := &results[resultIndex]
+
 				t.Logf(
 					"  [%d] %q by %q MBID=%s tracks=%d",
-					i+1,
+					resultIndex+1,
 					r.Title,
 					artistNames(r.Artists),
 					r.MusicBrainzID,
@@ -608,21 +613,25 @@ func TestFallbackDiag(t *testing.T) {
 			return
 		}
 		t.Logf("Discogs SearchReleases: %d results", len(results))
-		for i, r := range results {
+		for resultIndex2 := range results {
+			r := &results[resultIndex2]
+
 			t.Logf("  [%d] %q by %q DiscogsID=%d year=%d tracks=%d",
-				i+1, r.Title, artistNames(r.Artists), r.DiscogsID, r.ReleaseYear, r.TrackCount)
+				resultIndex2+1, r.Title, artistNames(r.Artists), r.DiscogsID, r.ReleaseYear, r.TrackCount)
 		}
 
 		// Fetch full details for first candidate with matching track count.
-		for i, r := range results {
+		for resultIndex3 := range results {
+			r := &results[resultIndex3]
+
 			details, ferr := p.GetReleaseByID(ctx, r.DiscogsID)
 			if ferr != nil || details == nil {
-				t.Logf("  [%d] GetReleaseByID(%d) error: %v", i+1, r.DiscogsID, ferr)
+				t.Logf("  [%d] GetReleaseByID(%d) error: %v", resultIndex3+1, r.DiscogsID, ferr)
 				continue
 			}
 			t.Logf(
 				"  [%d] GetReleaseByID(%d): %q tracks=%d fileCount=%d MATCH=%v",
-				i+1,
+				resultIndex3+1,
 				r.DiscogsID,
 				details.Title,
 				len(details.Tracks),
@@ -649,20 +658,24 @@ func TestFallbackDiag(t *testing.T) {
 			return
 		}
 		t.Logf("Deezer SearchAlbums: %d results", len(results))
-		for i, r := range results {
+		for resultIndex4 := range results {
+			r := &results[resultIndex4]
+
 			t.Logf("  [%d] %q by %q DeezerID=%d tracks=%d",
-				i+1, r.Title, artistNames(r.Artists), r.DeezerID, r.TrackCount)
+				resultIndex4+1, r.Title, artistNames(r.Artists), r.DeezerID, r.TrackCount)
 		}
 
-		for i, r := range results {
+		for resultIndex5 := range results {
+			r := &results[resultIndex5]
+
 			details, ferr := p.GetAlbumByID(ctx, r.DeezerID)
 			if ferr != nil || details == nil {
-				t.Logf("  [%d] GetAlbumByID(%d) error: %v", i+1, r.DeezerID, ferr)
+				t.Logf("  [%d] GetAlbumByID(%d) error: %v", resultIndex5+1, r.DeezerID, ferr)
 				continue
 			}
 			t.Logf(
 				"  [%d] GetAlbumByID(%d): %q tracks=%d fileCount=%d MATCH=%v",
-				i+1,
+				resultIndex5+1,
 				r.DeezerID,
 				details.Title,
 				len(details.Tracks),
@@ -689,20 +702,24 @@ func TestFallbackDiag(t *testing.T) {
 			return
 		}
 		t.Logf("TheAudioDB SearchAlbums: %d results", len(results))
-		for i, r := range results {
+		for resultIndex6 := range results {
+			r := &results[resultIndex6]
+
 			t.Logf("  [%d] %q by %q TheAudioDBID=%s tracks=%d",
-				i+1, r.Title, artistNames(r.Artists), r.TheAudioDBID, r.TrackCount)
+				resultIndex6+1, r.Title, artistNames(r.Artists), r.TheAudioDBID, r.TrackCount)
 		}
 
-		for i, r := range results {
+		for resultIndex7 := range results {
+			r := &results[resultIndex7]
+
 			details, ferr := p.GetTracksByAlbumID(ctx, r.TheAudioDBID)
 			if ferr != nil || details == nil {
-				t.Logf("  [%d] GetTracksByAlbumID(%s) error or nil: %v", i+1, r.TheAudioDBID, ferr)
+				t.Logf("  [%d] GetTracksByAlbumID(%s) error or nil: %v", resultIndex7+1, r.TheAudioDBID, ferr)
 				continue
 			}
 			t.Logf(
 				"  [%d] GetTracksByAlbumID(%s): %q tracks=%d fileCount=%d MATCH=%v",
-				i+1,
+				resultIndex7+1,
 				r.TheAudioDBID,
 				details.Title,
 				len(details.Tracks),
@@ -729,20 +746,24 @@ func TestFallbackDiag(t *testing.T) {
 			return
 		}
 		t.Logf("iTunes SearchAlbums: %d results", len(results))
-		for i, r := range results {
+		for resultIndex8 := range results {
+			r := &results[resultIndex8]
+
 			t.Logf("  [%d] %q by %q ITunesID=%d tracks=%d year=%d",
-				i+1, r.Title, artistNames(r.Artists), r.ITunesID, r.TrackCount, r.ReleaseYear)
+				resultIndex8+1, r.Title, artistNames(r.Artists), r.ITunesID, r.TrackCount, r.ReleaseYear)
 		}
 
-		for i, r := range results {
+		for resultIndex9 := range results {
+			r := &results[resultIndex9]
+
 			details, ferr := p.GetAlbumTracks(ctx, r.ITunesID)
 			if ferr != nil || details == nil {
-				t.Logf("  [%d] GetAlbumTracks(%d) error: %v", i+1, r.ITunesID, ferr)
+				t.Logf("  [%d] GetAlbumTracks(%d) error: %v", resultIndex9+1, r.ITunesID, ferr)
 				continue
 			}
 			t.Logf(
 				"  [%d] GetAlbumTracks(%d): %q tracks=%d fileCount=%d MATCH=%v",
-				i+1,
+				resultIndex9+1,
 				r.ITunesID,
 				details.Title,
 				len(details.Tracks),

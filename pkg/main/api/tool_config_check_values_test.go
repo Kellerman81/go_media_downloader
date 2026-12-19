@@ -1,10 +1,12 @@
 package api
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // TestConfigCheckValues: each kind of broken setting is reported once,
@@ -94,21 +96,24 @@ func TestConfigCheckValues(t *testing.T) {
 	useTestConfig(t, cfg)
 
 	var all []configFinding
-	for _, fn := range []func() []configFinding{
+	fnList := []func() []configFinding{
 		checkTemplates, checkRegexes, checkSchedulers, checkProviderKeys, checkIndexerSettings,
 		checkDownloaderSettings, checkNotificationSettings, checkQualitySettings, checkPathSettings,
-	} {
-		all = append(all, fn()...)
+	}
+	for fnIndex := range fnList {
+		all = append(all, fnList[fnIndex]()...)
 	}
 
 	text := make([]string, len(all))
-	for i, f := range all {
-		text[i] = f.Area + "|" + f.Subject + "|" + f.Message
+	for allIndex := range all {
+		f := &all[allIndex]
+
+		text[allIndex] = f.Area + "|" + f.Subject + "|" + f.Message
 	}
 
-	joined := strings.Join(text, "\n")
+	joined := logger.JoinStringsSep(text, "\n")
 
-	for _, want := range []string{
+	wants := []string{
 		"Templates|movie_BAD naming|", "Templates|movie_BAD notification added_data message|",
 		"Regex|r (required)|(unclosed",
 		"Scheduler|S interval_feeds|2x", "Scheduler|S cron_indexer_rss|61",
@@ -118,15 +123,19 @@ func TestConfigCheckValues(t *testing.T) {
 		"Notifications|push (pushover)|Not sent: apikey: empty", "Notifications|file (csv)|Not sent: output_to: empty",
 		"Qualities|Q2|cutoff_resolution 1080p isn't in wanted_resolution", "Qualities|Q2|No indexer", "Qualities|Q2|Every use_for_priority_* is off",
 		"Paths|beta|use_presort", `Paths|beta|set_chmod "abc"`, "Paths|beta|allowed_video_extensions is empty",
-	} {
+	}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in\n%s", want, joined)
 		}
 	}
 
-	for _, unwanted := range []string{
+	unwanteds := []string{
 		"cam", "interval_scan_data", "Services|OMDb", "Services|Trakt", "cron_imdb", "Indexers|fine", "Notifications|ok", "nzb|", "drone", "set_chmod_folder", "title template",
-	} {
+	}
+	for unwantedIndex := range unwanteds {
+		unwanted := unwanteds[unwantedIndex]
 		if strings.Contains(joined, unwanted) {
 			t.Errorf("reported %q:\n%s", unwanted, joined)
 		}
@@ -137,6 +146,9 @@ func TestConfigCheckValues(t *testing.T) {
 // area of the setting checks, saying what was checked.
 func TestConfigCheckValuesOK(t *testing.T) {
 	useTestConfig(t, config.MainConfig{
+		General: config.GeneralConfig{
+			MetadataSources: config.MetadataSources{MovieMetaSourceImdb: true},
+		},
 		Media: config.MediaConfig{Movies: mediaGroup("EN")},
 		Regex: []config.RegexConfig{
 			{Name: "r", Required: []string{`\b1080p\b`}, Rejected: []string{`\bcam\b`}},
@@ -145,7 +157,9 @@ func TestConfigCheckValuesOK(t *testing.T) {
 
 	areas, other := map[string]string{}, map[string]bool{}
 
-	for _, f := range checkSettingValues() {
+	items := checkSettingValues()
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if f.Level == checkOK {
 			areas[f.Area] = f.Message
 		} else {
@@ -158,7 +172,9 @@ func TestConfigCheckValuesOK(t *testing.T) {
 		t.Errorf("paths: ok %q, warned %v", areas["Paths"], other["Paths"])
 	}
 
-	for _, area := range []string{"Templates", "Regex", "Scheduler", "Services", "Indexers", "Download clients", "Notifications"} {
+	values := []string{"Templates", "Regex", "Scheduler", "Services", "Indexers", "Download clients", "Notifications"}
+	for valueIndex := range values {
+		area := values[valueIndex]
 		if areas[area] == "" {
 			t.Errorf("no OK row for %s: %v", area, areas)
 		}
@@ -166,5 +182,29 @@ func TestConfigCheckValuesOK(t *testing.T) {
 
 	if !strings.Contains(areas["Regex"], "2 expressions of 1 [[regex]] entries compile") {
 		t.Errorf("regex row: %q", areas["Regex"])
+	}
+}
+
+// TestConfigCheckMovieSourcesOff: movies whose source lists only name
+// switched-off sources get a warning per list.
+func TestConfigCheckMovieSourcesOff(t *testing.T) {
+	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{Movies: mediaGroup("EN")}})
+
+	var got []string
+
+	items := checkSettingValues()
+	for itemIndex := range items {
+		f := items[itemIndex]
+		if f.Area == "Services" && f.Level == checkWarning {
+			got = append(got, f.Subject)
+		}
+	}
+
+	wants := []string{"movie_meta_source_priority", "movie_rss_meta_source_priority", "movie_parse_meta_source_priority"}
+	for wantIndex := range wants {
+		want := wants[wantIndex]
+		if !slices.Contains(got, want) {
+			t.Errorf("no warning for %s: %v", want, got)
+		}
 	}
 }

@@ -7,7 +7,7 @@ import (
 )
 
 func TestAddNZBURLPaused(t *testing.T) {
-	for _, tc := range []struct {
+	tcs := []struct {
 		priority int
 		paused   bool
 		want     string
@@ -16,7 +16,9 @@ func TestAddNZBURLPaused(t *testing.T) {
 		{0, true, "-2"},
 		{1, false, "1"},
 		{0, false, ""},
-	} {
+	}
+	for testCaseIndex := range tcs {
+		tc := tcs[testCaseIndex]
 		var got string
 
 		p := newTestProvider(t, func(w http.ResponseWriter, r *http.Request) {

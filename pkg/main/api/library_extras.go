@@ -25,8 +25,6 @@ import (
 // similar titles and reviews from TMDB, else (no TMDB key or no TMDB id)
 // cast, related titles and videos from Trakt.
 
-const tmdbImageBase = "https://image.tmdb.org/t/p/"
-
 // libTMDB is the TMDB provider for a dbmovies / dbseries row: asking again
 // in its groups' metadata language when TMDB finds nothing (nil: no TMDB).
 func libTMDB(typ string, id *uint64) *tmdb.Provider {
@@ -36,7 +34,7 @@ func libTMDB(typ string, id *uint64) *tmdb.Provider {
 	}
 
 	return p.WithFallbackLanguage(
-		metadata.ListedLanguage(typ, uint(*id), 0),
+		metadata.ListedLanguage(typ, new(uint(*id)), new(int(0))),
 	)
 }
 
@@ -102,7 +100,7 @@ func traktIDOf(typ string, id *uint64) int {
 
 	return database.Getdatarow[int](
 		false,
-		"SELECT COALESCE(trakt_id, 0) FROM "+table+" WHERE id = ?",
+		logger.JoinStrings("SELECT COALESCE(trakt_id, 0) FROM ", table, " WHERE id = ?"),
 		id,
 	)
 }
@@ -181,7 +179,8 @@ func knownYear(t time.Time) int {
 
 func movieTitles(rs []apiexternal_v2.MovieSearchResult) []extraTitle {
 	out := make([]extraTitle, 0, len(rs))
-	for _, r := range rs {
+	for resultIndex := range rs {
+		r := rs[resultIndex]
 		out = append(
 			out,
 			extraTitle{
@@ -199,7 +198,8 @@ func movieTitles(rs []apiexternal_v2.MovieSearchResult) []extraTitle {
 
 func seriesTitles(rs []apiexternal_v2.SeriesSearchResult) []extraTitle {
 	out := make([]extraTitle, 0, len(rs))
-	for _, r := range rs {
+	for resultIndex := range rs {
+		r := rs[resultIndex]
 		out = append(
 			out,
 			extraTitle{
@@ -218,7 +218,8 @@ func seriesTitles(rs []apiexternal_v2.SeriesSearchResult) []extraTitle {
 // storedTitles converts saved related titles.
 func storedTitles(rs []database.MediaRelated) []extraTitle {
 	out := make([]extraTitle, 0, len(rs))
-	for _, r := range rs {
+	for resultIndex := range rs {
+		r := rs[resultIndex]
 		out = append(
 			out,
 			extraTitle{
@@ -236,8 +237,10 @@ func storedTitles(rs []database.MediaRelated) []extraTitle {
 
 // storedExtras fills the cast and related titles the metadata import saved;
 // false when there are none (not refreshed since, or no TMDB).
-func storedExtras(e *libExtras, typ string, id uint64) bool {
-	for _, c := range database.MediaCastOf(typ, id) {
+func storedExtras(e *libExtras, typ *string, id *uint64) bool {
+	items := database.MediaCastOf(typ, id)
+	for itemIndex := range items {
+		c := items[itemIndex]
 		e.Cast = append(
 			e.Cast,
 			apiexternal_v2.CastMember{
@@ -249,8 +252,8 @@ func storedExtras(e *libExtras, typ string, id uint64) bool {
 		)
 	}
 
-	e.Recommendations = storedTitles(database.MediaRelatedOf(typ, id, database.RelationRecommended))
-	e.Similar = storedTitles(database.MediaRelatedOf(typ, id, database.RelationSimilar))
+	e.Recommendations = storedTitles(database.MediaRelatedOf(typ, id, new(database.RelationRecommended)))
+	e.Similar = storedTitles(database.MediaRelatedOf(typ, id, new(database.RelationSimilar)))
 
 	return len(e.Cast)+len(e.Recommendations)+len(e.Similar) > 0
 }
@@ -258,17 +261,17 @@ func storedExtras(e *libExtras, typ string, id uint64) bool {
 // loadExtras fetches the More tab's data; nil when neither TMDB nor Trakt
 // knows the title. The cast and related titles come from the database when
 // the import saved them; videos and reviews are always loaded.
-func loadExtras(ctx context.Context, typ string, id *uint64, lang string) *libExtras {
+func loadExtras(ctx context.Context, typ *string, id *uint64, lang string) *libExtras {
 	e := &libExtras{}
 
-	e.Videos, _ = libVideos(ctx, typ, id, lang)
+	e.Videos, _ = libVideos(ctx, *typ, id, lang)
 
-	if storedExtras(e, typ, *id) {
+	if storedExtras(e, typ, id) {
 		e.Source = "TMDB"
 
 		if p := providers.GetTMDB(); p != nil {
-			if tid := tmdbIDOf(ctx, p, typ, id); tid > 0 {
-				if typ == "movie" {
+			if tid := tmdbIDOf(ctx, p, *typ, id); tid > 0 {
+				if *typ == "movie" {
 					e.Reviews, _ = p.GetMovieReviews(ctx, tid)
 				} else {
 					e.Reviews, _ = p.GetSeriesReviews(ctx, tid)
@@ -279,15 +282,15 @@ func loadExtras(ctx context.Context, typ string, id *uint64, lang string) *libEx
 		return e
 	}
 
-	if p := libTMDB(typ, id); p != nil {
-		if tid := tmdbIDOf(ctx, p, typ, id); tid > 0 {
+	if p := libTMDB(*typ, id); p != nil {
+		if tid := tmdbIDOf(ctx, p, *typ, id); tid > 0 {
 			e.Source = "TMDB"
 
 			var credits *apiexternal_v2.Credits
 
 			var related [2][]database.MediaRelated
 
-			if typ == "movie" {
+			if *typ == "movie" {
 				credits, _ = p.GetMovieCredits(ctx, tid)
 
 				recs, _ := p.GetMovieRecommendations(ctx, tid)
@@ -320,13 +323,13 @@ func loadExtras(ctx context.Context, typ string, id *uint64, lang string) *libEx
 				// title before its next refresh.
 				if err := database.SaveMediaExtras(
 					typ,
-					uint(*id),
+					new(uint(*id)),
 					metadata.CastFrom(credits),
 					related[0],
 					related[1],
 					nil,
 				); err != nil {
-					logger.Logtype("warn", 0).Err(err).Str("type", typ).Msg("Cast not saved")
+					logger.Logtype("warn", 0).Err(err).Str("type", *typ).Msg("Cast not saved")
 				}
 			}
 
@@ -335,12 +338,12 @@ func loadExtras(ctx context.Context, typ string, id *uint64, lang string) *libEx
 	}
 
 	if t := providers.GetTrakt(); t != nil {
-		if tid := traktIDOf(typ, id); tid > 0 {
+		if tid := traktIDOf(*typ, id); tid > 0 {
 			e.Source = "Trakt"
 
 			var credits *apiexternal_v2.Credits
 
-			if typ == "movie" {
+			if *typ == "movie" {
 				credits, _ = t.GetMovieCredits(ctx, tid)
 
 				sim, _ := t.GetSimilarMovies(ctx, tid)
@@ -376,22 +379,26 @@ func markInLibrary(typ string, lists []string, titles []extraTitle) {
 		return
 	}
 
-	in := " COLLATE NOCASE IN (?" + strings.Repeat(", ?", len(lists)-1) + ")"
+	in := logger.JoinStrings(" COLLATE NOCASE IN (?", strings.Repeat(", ?", len(lists)-1), ")")
 	largs := make([]any, len(lists))
 
-	for i := range lists {
-		largs[i] = lists[i]
+	for listIndex := range lists {
+		largs[listIndex] = lists[listIndex]
 	}
 
-	for i := range titles {
-		ti := &titles[i]
+	for titleIndex := range titles {
+		ti := &titles[titleIndex]
 
 		if typ == "movie" {
 			if ti.ID > 0 {
 				ti.EntryID = database.Getdatarow[uint](
 					false,
-					"SELECT e.id FROM movies e INNER JOIN dbmovies d ON d.id = e.dbmovie_id "+
-						"WHERE d.moviedb_id = ? AND e.listname"+in+" LIMIT 1",
+					logger.JoinStrings(
+						"SELECT e.id FROM movies e INNER JOIN dbmovies d ON d.id = e.dbmovie_id ",
+						"WHERE d.moviedb_id = ? AND e.listname",
+						in,
+						" LIMIT 1",
+					),
 					append([]any{ti.ID}, largs...)...)
 			}
 
@@ -400,16 +407,20 @@ func markInLibrary(typ string, lists []string, titles []extraTitle) {
 
 		ti.EntryID = database.Getdatarow[uint](
 			false,
-			"SELECT e.id FROM series e INNER JOIN dbseries d ON d.id = e.dbserie_id "+
-				"WHERE d.seriename = ? COLLATE NOCASE AND (? = 0 OR substr(d.firstaired, 1, 4) = ?) AND e.listname"+in+" LIMIT 1",
+			logger.JoinStrings(
+				"SELECT e.id FROM series e INNER JOIN dbseries d ON d.id = e.dbserie_id ",
+				"WHERE d.seriename = ? COLLATE NOCASE AND (? = 0 OR substr(d.firstaired, 1, 4) = ?) AND e.listname",
+				in,
+				" LIMIT 1",
+			),
 			append([]any{ti.Title, ti.Year, strconv.Itoa(ti.Year)}, largs...)...)
 	}
 }
 
 // extrasOf returns the More tab's data of a movie or series (db ID),
 // cached for a day; nil when unknown.
-func extrasOf(ctx context.Context, typ string, id uint64, lang string) *libExtras {
-	key := typ + "|" + strconv.FormatUint(id, 10) + "|" + lang
+func extrasOf(ctx context.Context, typ *string, id uint64, lang string) *libExtras {
+	key := logger.JoinStrings(*typ, "|", strconv.FormatUint(id, 10), "|", lang)
 
 	if v, ok := extrasCache.Load(key); ok && time.Now().Before(v.(extrasCacheEntry).until) {
 		return v.(extrasCacheEntry).extras
@@ -438,7 +449,7 @@ func HandleLibraryExtras(c *gin.Context) {
 	}
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
-	e := extrasOf(ctx, typ, id, listLanguage(c.Query("list")))
+	e := extrasOf(ctx, &typ, id, listLanguage(c.Query("list")))
 
 	cancel()
 
@@ -460,8 +471,8 @@ func HandleLibraryExtras(c *gin.Context) {
 		c.Query("list"),
 	); cfgp != nil &&
 		accessOf(c).wholeGroup(cfgp.NamePrefix) {
-		for i := range cfgp.Lists {
-			lists = append(lists, cfgp.Lists[i].Name)
+		for listIndex := range cfgp.Lists {
+			lists = append(lists, cfgp.Lists[listIndex].Name)
 		}
 	}
 
@@ -493,7 +504,9 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 	}
 
 	cast := make([]gomponents.Node, 0, 20)
-	for _, m := range e.Cast[:min(len(e.Cast), 20)] {
+	items := e.Cast[:min(len(e.Cast), 20)]
+	for itemIndex := range items {
+		m := items[itemIndex]
 		img := html.Div(
 			html.Class(
 				"lib-extras-face d-flex align-items-center justify-content-center bg-secondary-subtle text-secondary",
@@ -504,7 +517,7 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 		if m.ProfilePath != "" {
 			img = html.Img(
 				html.Class("lib-extras-face"),
-				html.Src(tmdbImageBase+"w185"+m.ProfilePath),
+				html.Src(apiexternal_v2.ImageURL(m.ProfilePath, apiexternal_v2.TMDBImageBase+"w185")),
 				html.Alt(""),
 				gomponents.Attr("loading", "lazy"),
 			)
@@ -516,7 +529,7 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 			html.Title(
 				tf("Show the titles with %s", m.Name),
 			),
-			gomponents.Attr("onclick", "libShowCast("+jsString(typ)+", "+jsString(m.Name)+")"),
+			gomponents.Attr("onclick", logger.JoinStrings("libShowCast(", jsString(typ), ", ", jsString(m.Name), ")")),
 			img,
 			html.Div(
 				html.Class("small fw-semibold text-truncate"),
@@ -549,7 +562,8 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 	})
 
 	vids := make([]gomponents.Node, 0, len(videos))
-	for _, v := range videos {
+	for videoIndex := range videos {
+		v := videos[videoIndex]
 		if v.Site != "YouTube" || v.Key == "" {
 			continue
 		}
@@ -561,16 +575,16 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 				html.Class("btn p-0 border-0 text-start lib-extras-video"),
 				gomponents.Attr(
 					"onclick",
-					"libShowTrailer({key: "+jsString(
+					logger.JoinStrings("libShowTrailer({key: ", jsString(
 						v.Key,
-					)+", name: "+jsString(
+					), ", name: ", jsString(
 						v.Name,
-					)+", language: "+jsString(
+					), ", language: ", jsString(
 						v.Language,
-					)+"})",
+					), "})"),
 				),
 				html.Img(
-					html.Src("https://i.ytimg.com/vi/"+v.Key+"/mqdefault.jpg"),
+					html.Src(logger.JoinStrings("https://i.ytimg.com/vi/", v.Key, "/mqdefault.jpg")),
 					html.Alt(""),
 					gomponents.Attr("loading", "lazy"),
 				),
@@ -581,7 +595,7 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 				),
 				html.Div(
 					html.Class("small text-muted"),
-					gomponents.Text(strings.TrimSpace(v.Type+" · "+strings.ToUpper(v.Language))),
+					gomponents.Text(strings.TrimSpace(logger.JoinStrings(v.Type, " · ", strings.ToUpper(v.Language)))),
 				),
 			),
 		)
@@ -589,12 +603,14 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 
 	titles := func(ts []extraTitle) gomponents.Node {
 		nodes := make([]gomponents.Node, 0, len(ts))
-		for _, ti := range ts[:min(len(ts), 20)] {
+		tis := ts[:min(len(ts), 20)]
+		for tiIndex := range tis {
+			ti := tis[tiIndex]
 			img := html.Div(html.Class("lib-extras-poster bg-secondary-subtle"))
 			if ti.Poster != "" {
 				img = html.Img(
 					html.Class("lib-extras-poster"),
-					html.Src(tmdbImageBase+"w185"+ti.Poster),
+					html.Src(apiexternal_v2.ImageURL(ti.Poster, apiexternal_v2.TMDBImageBase+"w185")),
 					html.Alt(""),
 					gomponents.Attr("loading", "lazy"),
 				)
@@ -607,7 +623,7 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 
 			if ti.Rating > 0 {
 				sub = strings.TrimPrefix(
-					sub+" · ★ "+strconv.FormatFloat(ti.Rating, 'f', 1, 64),
+					logger.JoinStrings(sub, " · ★ ", strconv.FormatFloat(ti.Rating, 'f', 1, 64)),
 					" · ",
 				)
 			}
@@ -621,12 +637,12 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 					html.Role("button"),
 					gomponents.Attr(
 						"onclick",
-						"openLibraryItem("+jsString(
+						logger.JoinStrings("openLibraryItem(", jsString(
 							typ,
-						)+", "+strconv.FormatUint(
+						), ", ", strconv.FormatUint(
 							uint64(ti.EntryID),
 							10,
-						)+")",
+						), ")"),
 					),
 				)
 
@@ -634,12 +650,11 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 				attrs = append(
 					attrs,
 					html.Role("button"),
-					gomponents.Attr("onclick", "window.open("+
-						jsString(
-							"https://www.themoviedb.org/"+map[bool]string{true: "movie", false: "tv"}[typ == "movie"]+"/"+strconv.Itoa(
-								ti.ID,
-							),
-						)+", '_blank', 'noopener')"),
+					gomponents.Attr("onclick", logger.JoinStrings("window.open(", jsString(
+						logger.JoinStrings("https://www.themoviedb.org/", map[bool]string{true: "movie", false: "tv"}[typ == "movie"], "/", strconv.Itoa(
+							ti.ID,
+						)),
+					), ", '_blank', 'noopener')")),
 				)
 			}
 
@@ -663,14 +678,16 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 	}
 
 	reviews := make([]gomponents.Node, 0, 5)
-	for _, r := range e.Reviews[:min(len(e.Reviews), 5)] {
+	values := e.Reviews[:min(len(e.Reviews), 5)]
+	for valueIndex := range values {
+		r := values[valueIndex]
 		head := r.Author
 		if r.Rating > 0 {
-			head += " · ★ " + strconv.FormatFloat(r.Rating, 'f', 1, 64)
+			head = logger.JoinStrings(head, " · ★ ", strconv.FormatFloat(r.Rating, 'f', 1, 64))
 		}
 
 		if len(r.CreatedAt) >= 10 {
-			head += " · " + r.CreatedAt[:10]
+			head = logger.JoinStrings(head, " · ", r.CreatedAt[:10])
 		}
 
 		short, rest := r.Content, ""
@@ -716,6 +733,6 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 			titles(sim),
 		),
 		section(t("Reviews"), len(reviews), gomponents.Group(reviews)),
-		html.P(html.Class("small text-muted mb-0"), gomponents.Text("Source: "+e.Source)),
+		html.P(html.Class("small text-muted mb-0"), gomponents.Text(logger.JoinStrings("Source: ", e.Source))),
 	)
 }

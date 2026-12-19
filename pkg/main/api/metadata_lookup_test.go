@@ -16,12 +16,14 @@ func TestIMDbLocalTitle(t *testing.T) {
 
 	t.Cleanup(restore)
 
-	for _, q := range []string{
+	items := []string{
 		`insert into imdb_titles (tconst, title_type, primary_title, original_title, start_year, runtime_minutes, genres)
 			values ('tt0959621', 'tvEpisode', 'Pilot', 'Pilot', 2008, 58, 'Crime,Drama,Thriller')`,
 		`insert into imdb_ratings (tconst, num_votes, average_rating) values ('tt0959621', 50000, 9.0)`,
 		`insert into imdb_akas (tconst, title, region) values ('tt0959621', 'Pilot', ''), ('tt0959621', 'Der Einstieg', 'DE')`,
-	} {
+	}
+	for itemIndex := range items {
+		q := items[itemIndex]
 		if _, err := database.Getdb(true).Exec(q); err != nil {
 			t.Fatal(err)
 		}

@@ -1027,6 +1027,29 @@ function libDeletePart(part, type, id, withFiles, btn) {
 	});
 }
 
+function libEsc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+
+// libConvert asks for the template and whether to keep the original, then
+// queues the conversion of a file (part "file") or of all files of the
+// entry (part "entry").
+function libConvert(type, part, id, label, templates) {
+	var opts = templates.split(',').map(function (n) { return '<option value="' + libEsc(n) + '">' + libEsc(n) + '</option>'; }).join('');
+	var msg = '<p class="mb-2 text-break">' + libEsc(label) + '</p>' +
+		'<label class="form-label small mb-1" for="libConvTpl">' + _t('Convert to') + '</label>' +
+		'<select class="form-select mb-2" id="libConvTpl">' + opts + '</select>' +
+		'<div class="form-check"><input class="form-check-input" type="checkbox" id="libConvKeep">' +
+		'<label class="form-check-label" for="libConvKeep">' + _t('Keep the original next to the new file') + '</label></div>' +
+		'<p class="small text-muted mt-2 mb-0">' + _t('Movies and episodes get the name of the naming template, audio files keep their name. The conversion runs as a job (Queue) and can take a long time.') + '</p>';
+	confirmAction(_t('Convert'), msg, function () {
+		var form = new URLSearchParams({ type: type, part: part, id: id, template: document.getElementById('libConvTpl').value,
+			keep: document.getElementById('libConvKeep').checked ? '1' : '0', csrf_token: libCsrf });
+		fetch('/library/convert', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+			.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
+			.then(function (d) { libNotify('success', d.queued === 1 ? _t('Conversion started') : _tf('Conversion of %d files started', d.queued)); })
+			.catch(function (e) { libNotify('error', e.message); });
+	}, { confirmLabel: _t('Convert'), danger: false });
+}
+
 function libDelete(type, id, withFiles, exclude) {
 	var msg = (withFiles ? _t('Delete this entry AND its files on disk? The files cannot be restored.') : _t('Delete this entry from the list? Files on disk are kept.')) +
 		(exclude ? _t(' The lists of this media group won\'t add it again.') : '');

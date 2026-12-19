@@ -77,7 +77,9 @@ func (p *Provider) DownloadStates(
 		len(queue.Queue.Slots)+len(history.History.Slots),
 	)
 
-	for _, slot := range queue.Queue.Slots {
+	slots := queue.Queue.Slots
+	for slotIndex := range slots {
+		slot := slots[slotIndex]
 		t := p.convertSlotToTorrentInfo(slot)
 
 		state := apiexternal_v2.DownloadQueued
@@ -90,7 +92,9 @@ func (p *Provider) DownloadStates(
 		}
 	}
 
-	for _, slot := range history.History.Slots {
+	items := history.History.Slots
+	for itemIndex := range items {
+		slot := items[itemIndex]
 		s := apiexternal_v2.DownloadState{
 			Name:    slot.Name,
 			State:   historyState(slot.Status),
@@ -111,7 +115,9 @@ func (p *Provider) DownloadStates(
 func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData bool) error {
 	var errs []error
 
-	for _, mode := range []string{"queue", "history"} {
+	modes := []string{"queue", "history"}
+	for modeIndex := range modes {
+		mode := modes[modeIndex]
 		var res sabBasicResult
 		if err := p.getJSON(ctx, url.Values{
 			"mode": {mode}, "name": {"delete"}, "value": {id},

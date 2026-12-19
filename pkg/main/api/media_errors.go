@@ -32,7 +32,9 @@ func mediaReportAllowed(user string, now time.Time) bool {
 
 	var recent []time.Time
 
-	for _, at := range mediaReports.m[user] {
+	ats := mediaReports.m[user]
+	for atIndex := range ats {
+		at := ats[atIndex]
 		if now.Sub(at) < time.Hour {
 			recent = append(recent, at)
 		}
@@ -61,7 +63,7 @@ func mediaReportFile(area, kind, id string) string {
 		return loc
 
 	case logger.MediaPhotos:
-		if p, err := database.GetPicture(uint(n)); err == nil && p != nil {
+		if p, err := database.GetPicture(new(uint(n))); err == nil && p != nil {
 			return p.Location
 		}
 
@@ -70,13 +72,13 @@ func mediaReportFile(area, kind, id string) string {
 		if table != "" {
 			return database.Getdatarow[string](
 				false,
-				"SELECT location FROM "+table+" WHERE id = ?",
+				logger.JoinStrings("SELECT location FROM ", table, " WHERE id = ?"),
 				&n,
 			)
 		}
 
 	case logger.MediaGames:
-		if g, err := database.GetGame(uint(n)); err == nil && g != nil {
+		if g, err := database.GetGame(new(uint(n))); err == nil && g != nil {
 			return g.Location
 		}
 	}
@@ -90,7 +92,9 @@ func HandleMediaErrorReport(c *gin.Context) {
 	area, kind, id := c.PostForm("area"), c.PostForm("kind"), c.PostForm("id")
 
 	known := false
-	for _, a := range logger.MediaAreas {
+	items := logger.MediaAreas
+	for itemIndex := range items {
+		a := items[itemIndex]
 		known = known || a == area
 	}
 

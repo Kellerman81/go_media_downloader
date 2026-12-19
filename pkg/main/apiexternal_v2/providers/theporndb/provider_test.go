@@ -23,8 +23,10 @@ func TestSiteScenes(t *testing.T) {
 			return
 		}
 
-		_, _ = w.Write([]byte(`{"data":[{"id":"u1","title":"A","date":"2026-11-30","description":"d",
-			"performers":[{"name":"P"}]}],"meta":{"last":3}}`))
+		_, _ = w.Write(
+			[]byte(`{"data":[{"id":"u1","title":"A","date":"2026-11-30","description":"d",
+			"performers":[{"name":"P"}]}],"meta":{"last":3}}`),
+		)
 	}))
 	defer srv.Close()
 
@@ -45,7 +47,15 @@ func TestSiteScenes(t *testing.T) {
 		t.Errorf("request %s", got.URL)
 	}
 
-	if _, _, err := SiteScenes(context.Background(), "bad", 1, 1); !errors.Is(err, ErrUnauthorized) {
+	if _, _, err := SiteScenes(
+		context.Background(),
+		"bad",
+		1,
+		1,
+	); !errors.Is(
+		err,
+		ErrUnauthorized,
+	) {
 		t.Errorf("refused token: %v", err)
 	}
 

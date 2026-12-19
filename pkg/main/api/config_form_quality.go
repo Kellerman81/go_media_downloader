@@ -14,8 +14,12 @@ import (
 
 func wantedAudioFormatChoices() []SelectOption {
 	values := []string{"flac", "alac", "wav", "mp3", "aac", "ogg", "opus", "m4a", "m4b"}
-	for _, format := range database.GetDBConnect().GetaudioformatsIn {
-		for _, alias := range format.StringsLowerSplitted {
+	formats := database.GetDBConnect().GetaudioformatsIn
+	for formatIndex := range formats {
+		format := formats[formatIndex]
+		items := format.StringsLowerSplitted
+		for itemIndex := range items {
+			alias := items[itemIndex]
 			if alias != "" && !slices.Contains(values, alias) {
 				values = append(values, alias)
 			}
@@ -54,9 +58,10 @@ func renderQualityReorderForm(
 
 	return renderArrayItemFormWithNameAndIndex(
 		"quality",
-		mainname+"_reorder",
+		logger.JoinStrings(mainname, "_reorder"),
 		i,
 		"Reorder",
+		qualityReorderTitle(configv),
 		configv,
 		fields,
 	)
@@ -74,6 +79,17 @@ func renderQualityIndexerForm(
 			Type:    "selectwithpreview",
 			Value:   configv.TemplateIndexer,
 			Options: convertMapToSelectOptions(config.GetSettingTemplatesFor("indexer")),
+		},
+		{
+			Name:  "SearchMode",
+			Type:  "select",
+			Value: configv.SearchMode,
+			Options: []SelectOption{
+				{Value: config.IndexerSearchAll, Label: config.IndexerSearchAll},
+				{Value: config.IndexerSearchManual, Label: config.IndexerSearchManual},
+				{Value: config.IndexerSearchAutomatic, Label: config.IndexerSearchAutomatic},
+				{Value: config.IndexerSearchOff, Label: config.IndexerSearchOff},
+			},
 		},
 		{
 			Name:    "TemplateDownloader",
@@ -113,25 +129,49 @@ func renderQualityIndexerForm(
 
 	return renderArrayItemFormWithNameAndIndex(
 		"quality",
-		mainname+"_indexer",
+		logger.JoinStrings(mainname, "_indexer"),
 		i,
 		"Indexer",
+		logger.JoinStrings(
+			logger.JoinStringsSepSkipEmpty([]string{configv.TemplateIndexer, configv.TemplateDownloader}, " → "),
+			searchModeTitle(configv.SearchMode),
+		),
 		configv,
 		fields,
 	)
 }
 
+// searchModeTitle is the hint in an indexer's card title when it doesn't
+// take part in every search.
+func searchModeTitle(mode string) string {
+	switch strings.ToLower(mode) {
+	case config.IndexerSearchManual:
+		return " (manual only)"
+	case config.IndexerSearchAutomatic:
+		return " (scheduled only)"
+	case config.IndexerSearchOff:
+		return " (off)"
+	default:
+		return ""
+	}
+}
+
 // renderQualityForm renders one row; idx is the row index used in the form field names.
 func renderQualityForm(idx int, configv *config.QualityConfig, csrfToken string) gomponents.Node {
-	group := "quality_main_" + strconv.Itoa(idx)
+	group := logger.JoinStrings("quality_main_", strconv.Itoa(idx))
 	comments := logger.GetFieldComments(configv)
 	displayNames := logger.GetFieldDisplayNames(configv)
 
-	collapseId := group + "_main_collapse"
+	collapseId := logger.JoinStrings(group, "_main_collapse")
 
 	return html.Div(
 		html.Class(ClassArrayItem),
-		renderConfigEntryHeader(collapseId, "fas fa-star", "Quality "+configv.Name, templateUsesBadge("quality", configv.Name)),
+		renderConfigEntryHeader(
+			collapseId,
+			"fas fa-star",
+			logger.JoinStrings("Quality ", configv.Name),
+			templateUsesBadge("quality", configv.Name),
+		),
 		html.Div(
 			html.ID(collapseId),
 			html.Class(ClassCollapse),
@@ -156,22 +196,22 @@ func renderQualityConfigSections(
 ) gomponents.Node {
 	// Sanitize name for use in HTML ID (replace spaces and special characters)
 	sanitizedName := strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")
-	accordionId := "qualityConfigAccordion-" + sanitizedName
+	accordionId := logger.JoinStrings("qualityConfigAccordion-", sanitizedName)
 
 	// Prepare sub-arrays
 	QualityReorder := make([]gomponents.Node, 0, len(configv.QualityReorder))
-	for i, qualityReorder := range configv.QualityReorder {
+	for qualityReorderIndex, qualityReorder := range configv.QualityReorder {
 		QualityReorder = append(
 			QualityReorder,
-			renderQualityReorderForm(i, strconv.Itoa(idx), &qualityReorder),
+			renderQualityReorderForm(qualityReorderIndex, strconv.Itoa(idx), &qualityReorder),
 		)
 	}
 
 	QualityIndexer := make([]gomponents.Node, 0, len(configv.Indexer))
-	for i, qualityIndexer := range configv.Indexer {
+	for indexerIndex, qualityIndexer := range configv.Indexer {
 		QualityIndexer = append(
 			QualityIndexer,
-			renderQualityIndexerForm(i, strconv.Itoa(idx), &qualityIndexer),
+			renderQualityIndexerForm(indexerIndex, strconv.Itoa(idx), &qualityIndexer),
 		)
 	}
 
@@ -180,7 +220,7 @@ func renderQualityConfigSections(
 		html.ID(accordionId),
 
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", "basic-quality-"+configv.Name, true,
+		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-quality-", configv.Name), true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
@@ -189,11 +229,11 @@ func renderQualityConfigSections(
 		// Quality Preferences
 		renderConfigGroupWithParent(
 			"Quality Preferences",
-			"preferences-quality-"+strings.ReplaceAll(
+			logger.JoinStrings("preferences-quality-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -270,11 +310,11 @@ func renderQualityConfigSections(
 		// Search Settings
 		renderConfigGroupWithParent(
 			"Search Settings",
-			"search-quality-"+strings.ReplaceAll(
+			logger.JoinStrings("search-quality-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -329,11 +369,11 @@ func renderQualityConfigSections(
 		// Validation Settings
 		renderConfigGroupWithParent(
 			"Validation Settings",
-			"validation-quality-"+strings.ReplaceAll(
+			logger.JoinStrings("validation-quality-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -361,11 +401,11 @@ func renderQualityConfigSections(
 		// Priority Settings
 		renderConfigGroupWithParent(
 			"Priority Settings",
-			"priority-quality-"+strings.ReplaceAll(
+			logger.JoinStrings("priority-quality-", strings.ReplaceAll(
 				strings.ReplaceAll(configv.Name, " ", "-"),
 				"_",
 				"-",
-			),
+			)),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -458,11 +498,11 @@ func renderQualityConfigSections(
 				),
 				gomponents.Attr(
 					"onclick",
-					"openPriorityEditor("+jsString(
+					logger.JoinStrings("openPriorityEditor(", jsString(
 						configv.Name,
-					)+", function () { refreshReorderRules("+jsString(
+					), ", function () { refreshReorderRules(", jsString(
 						configv.Name,
-					)+"); })",
+					), "); })"),
 				),
 				html.I(
 					html.Class("fa-solid fa-arrow-down-wide-short me-1"),
@@ -471,10 +511,10 @@ func renderQualityConfigSections(
 			)),
 		renderMediaArraySection(
 			"Reorder Rules",
-			"reorder-quality-"+configv.Name,
+			logger.JoinStrings("reorder-quality-", configv.Name),
 			QualityReorder,
 			"Add Reorder Rule",
-			"/admin/manage/qualityreorder/form/"+strconv.Itoa(idx),
+			logger.JoinStrings("/admin/manage/qualityreorder/form/", strconv.Itoa(idx)),
 			csrfToken,
 			accordionId,
 			typesVideo+" "+typesAudio,
@@ -483,10 +523,10 @@ func renderQualityConfigSections(
 		// Indexer Settings
 		renderMediaArraySection(
 			"Indexer Settings",
-			"indexer-quality-"+configv.Name,
+			logger.JoinStrings("indexer-quality-", configv.Name),
 			QualityIndexer,
 			"Add Indexer Setting",
-			"/admin/manage/qualityindexer/form/"+strconv.Itoa(idx),
+			logger.JoinStrings("/admin/manage/qualityindexer/form/", strconv.Itoa(idx)),
 			csrfToken,
 			accordionId,
 			typesIndexed,
@@ -497,8 +537,8 @@ func renderQualityConfigSections(
 // renderQualityConfig renders the quality configuration section.
 func renderQualityConfig(configv []config.QualityConfig, csrfToken string) gomponents.Node {
 	elements := make([]gomponents.Node, 0, len(configv))
-	for i, quality := range configv {
-		elements = append(elements, renderQualityForm(i, &quality, csrfToken))
+	for configvIndex, quality := range configv {
+		elements = append(elements, renderQualityForm(configvIndex, &quality, csrfToken))
 	}
 
 	return html.Div(
@@ -534,5 +574,14 @@ func renderQualityConfig(configv []config.QualityConfig, csrfToken string) gompo
 			),
 			html.Div(html.ID("addalert")),
 		),
+	)
+}
+
+// qualityReorderTitle sums up a reorder rule, which has no name of its own:
+// "resolution 1080p → priority 50".
+func qualityReorderTitle(r *config.QualityReorderConfig) string {
+	return logger.JoinStringsSepSkipEmpty(
+		[]string{r.ReorderType, r.Name, logger.JoinStrings("→ priority ", strconv.Itoa(r.Newpriority))},
+		" ",
 	)
 }

@@ -3,6 +3,7 @@ package tags
 import (
 	"encoding/binary"
 	"fmt"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"strconv"
 	"strings"
 )
@@ -204,17 +205,19 @@ var vorbisFields = []vorbisField{
 func vorbisCommentUpdate(tags *AudioTags) (set []string, remove map[string]struct{}) {
 	remove = make(map[string]struct{})
 
-	for i := range vorbisFields {
-		v := vorbisFields[i].value(tags)
+	for vorbisFieldIndex := range vorbisFields {
+		v := vorbisFields[vorbisFieldIndex].value(tags)
 		if v == "" {
 			continue
 		}
 
-		for _, k := range vorbisFields[i].keys {
+		items := vorbisFields[vorbisFieldIndex].keys
+		for itemIndex := range items {
+			k := items[itemIndex]
 			remove[k] = struct{}{}
 		}
 
-		set = append(set, vorbisFields[i].keys[0]+"="+v)
+		set = append(set, logger.JoinStrings(vorbisFields[vorbisFieldIndex].keys[0], "=", v))
 	}
 
 	return set, remove

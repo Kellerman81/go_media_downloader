@@ -47,7 +47,9 @@ func TestSimilarPictures(t *testing.T) {
 	dir := t.TempDir()
 
 	cfg := config.MainConfig{Media: config.MediaConfig{
-		Pictures: []config.MediaTypeConfig{{Name: "Fam", Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}}},
+		Pictures: []config.MediaTypeConfig{
+			{Name: "Fam", Data: []config.MediaDataConfig{{TemplatePath: "alpha"}}},
+		},
 	}}
 	cfg.General.CoverCacheDir = filepath.Join(dir, "covers")
 	useTestConfig(t, cfg)
@@ -98,9 +100,11 @@ func TestSimilarPictures(t *testing.T) {
 	b := save("b.jpg", scene(320, 240, false))
 	c := save("c.png", scene(640, 480, true))
 
-	if err := database.ExecNErr("insert into pictures (id, media_group, location, folder, file_size, file_mtime, width, height) values " +
-		"(1, 'Fam', '" + a + "', 'x', 3, 1, 640, 480), (2, 'Fam', '" + b + "', 'x', 2, 1, 320, 240), " +
-		"(3, 'Fam', '" + c + "', 'x', 3, 1, 640, 480)"); err != nil {
+	if err := database.ExecNErr(
+		"insert into pictures (id, media_group, location, folder, file_size, file_mtime, width, height) values " +
+			"(1, 'Fam', '" + a + "', 'x', 3, 1, 640, 480), (2, 'Fam', '" + b + "', 'x', 2, 1, 320, 240), " +
+			"(3, 'Fam', '" + c + "', 'x', 3, 1, 640, 480)",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -112,7 +116,8 @@ func TestSimilarPictures(t *testing.T) {
 	pr := &dupProgress{}
 
 	sets := dupSets(context.Background(), photos, m, "", d, pr)
-	if len(sets) != 1 || len(sets) == 1 && (len(sets[0]) != 2 || sets[0][0].ID != 1 || sets[0][1].ID != 2) {
+	if len(sets) != 1 ||
+		len(sets) == 1 && (len(sets[0]) != 2 || sets[0][0].ID != 1 || sets[0][1].ID != 2) {
 		t.Fatalf("sets %+v", sets)
 	}
 

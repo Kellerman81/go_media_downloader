@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -79,7 +80,7 @@ func HandlePathCheck(c *gin.Context) {
 			return
 		}
 
-		c.String(http.StatusOK, renderAlert("Cannot access path: "+err.Error(), "danger"))
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Cannot access path: ", err.Error()), "danger"))
 
 		return
 	}
@@ -108,7 +109,7 @@ func pathCheckBadge(label string, ok bool) gomponents.Node {
 	}
 
 	return html.Span(
-		html.Class(cssClass+" d-inline-flex align-items-center gap-1"),
+		html.Class(logger.JoinStrings(cssClass, " d-inline-flex align-items-center gap-1")),
 		html.I(html.Class(icon)),
 		gomponents.Text(label),
 	)
@@ -180,10 +181,11 @@ func HandlePathBrowse(c *gin.Context) {
 
 	entries, err := os.ReadDir(p)
 	if err != nil {
-		res.Note = "Can't read this folder: " + err.Error()
+		res.Note = logger.JoinStrings("Can't read this folder: ", err.Error())
 	}
 
-	for _, e := range entries {
+	for entryIndex := range entries {
+		e := entries[entryIndex]
 		if !e.IsDir() && e.Type()&os.ModeSymlink != 0 {
 			// A link to a folder counts as one.
 			if info, err := os.Stat(filepath.Join(p, e.Name())); err != nil || !info.IsDir() {
@@ -214,7 +216,9 @@ func HandlePathBrowse(c *gin.Context) {
 func pathBrowsePlaces() []string {
 	var places []string
 
-	for _, pc := range config.GetSettingsPathAll() {
+	pcs := config.GetSettingsPathAll()
+	for pcIndex := range pcs {
+		pc := pcs[pcIndex]
 		p := filepath.Clean(pc.Path)
 		if pc.Path == "" || !filepath.IsAbs(p) {
 			continue
@@ -259,9 +263,9 @@ func renderPathCheckControl(csrfToken, fieldName string) gomponents.Node {
 			hx.Swap("innerHTML"),
 			hx.Post("/admin/paths/check"),
 			hx.Vals(
-				`js:{path: (document.querySelector('[name=' + CSS.escape(`+string(
+				logger.JoinStrings(`js:{path: (document.querySelector('[name=' + CSS.escape(`, string(
 					fieldNameJSON,
-				)+`) + ']')||{}).value || ""}`,
+				), `) + ']')||{}).value || ""}`),
 			),
 			hx.Headers(wizardCSRFHeader(csrfToken)),
 		),

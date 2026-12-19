@@ -160,8 +160,8 @@ type GlobalScanPattern struct {
 // episode, identifier, date, year, audio, imdb, tvdb), for the regex tester.
 func GlobalScanPatterns() []GlobalScanPattern {
 	out := make([]GlobalScanPattern, 0, len(globalscanpatterns))
-	for i := range globalscanpatterns {
-		p := &globalscanpatterns[i]
+	for globalscanpatternIndex := range globalscanpatterns {
+		p := &globalscanpatterns[globalscanpatternIndex]
 
 		out = append(
 			out,
@@ -217,12 +217,12 @@ func setPrioritiesForTest(all, wanted []Prioarr) {
 		allIdx:    make(map[priokey]int, len(all)),
 		wantedIdx: make(map[priokey]int, len(wanted)),
 	}
-	for idx := range all {
-		ov.allIdx[makePriokey(all[idx].QualityGroup, all[idx].ResolutionID, all[idx].QualityID, all[idx].CodecID, all[idx].AudioID, all[idx].AudioFormatID)] = idx
+	for allIndex := range all {
+		ov.allIdx[makePriokey(all[allIndex].QualityGroup, all[allIndex].ResolutionID, all[allIndex].QualityID, all[allIndex].CodecID, all[allIndex].AudioID, all[allIndex].AudioFormatID)] = allIndex
 	}
 
-	for idx := range wanted {
-		ov.wantedIdx[makePriokey(wanted[idx].QualityGroup, wanted[idx].ResolutionID, wanted[idx].QualityID, wanted[idx].CodecID, wanted[idx].AudioID, wanted[idx].AudioFormatID)] = idx
+	for wantedIndex := range wanted {
+		ov.wantedIdx[makePriokey(wanted[wantedIndex].QualityGroup, wanted[wantedIndex].ResolutionID, wanted[wantedIndex].QualityID, wanted[wantedIndex].CodecID, wanted[wantedIndex].AudioID, wanted[wantedIndex].AudioFormatID)] = wantedIndex
 	}
 
 	prioSnapshot.Store(&prioritySnapshot{override: ov})
@@ -291,16 +291,26 @@ func (s *prioritySnapshot) materialize(wantedOnly bool) []Prioarr {
 
 	var out []Prioarr
 
-	for _, p := range s.profiles {
-		for _, rqKey := range p.resoQualOrder {
-			rq := p.resoQual[rqKey]
+	items := s.profiles
+	for itemIndex := range items {
+		p := items[itemIndex]
+		for rqKeyIndex := range p.resoQualOrder {
+			rqKey := &p.resoQualOrder[rqKeyIndex]
+
+			rq := p.resoQual[*rqKey]
 			if wantedOnly && !rq.wanted {
 				continue
 			}
 
-			for _, c := range p.codecOrder {
-				for _, a := range p.audioOrder {
-					for _, f := range p.afOrder {
+			values := p.codecOrder
+			for valueIndex := range values {
+				c := values[valueIndex]
+				entries := p.audioOrder
+				for entryIndex := range entries {
+					a := entries[entryIndex]
+					items2 := p.afOrder
+					for itemIndex2 := range items2 {
+						f := items2[itemIndex2]
 						out = append(out, Prioarr{
 							QualityGroup:  p.name,
 							ResolutionID:  rqKey[0],
@@ -355,25 +365,33 @@ func LoadDBPatterns() {
 	}
 
 	capacity := len(globalscanpatterns)
-	for _, val := range database.DBConnect.GetaudiosIn {
+	vals := database.DBConnect.GetaudiosIn
+	for valIndex := range vals {
+		val := vals[valIndex]
 		if val.UseRegex {
 			capacity++
 		}
 	}
 
-	for _, val := range database.DBConnect.GetcodecsIn {
+	values := database.DBConnect.GetcodecsIn
+	for valueIndex := range values {
+		val := values[valueIndex]
 		if val.UseRegex {
 			capacity++
 		}
 	}
 
-	for _, val := range database.DBConnect.GetqualitiesIn {
+	entries := database.DBConnect.GetqualitiesIn
+	for entryIndex := range entries {
+		val := entries[entryIndex]
 		if val.UseRegex {
 			capacity++
 		}
 	}
 
-	for _, val := range database.DBConnect.GetresolutionsIn {
+	vals2 := database.DBConnect.GetresolutionsIn
+	for vals2Index := range vals2 {
+		val := vals2[vals2Index]
 		if val.UseRegex {
 			capacity++
 		}
@@ -382,12 +400,15 @@ func LoadDBPatterns() {
 	scanpatterns = make([]regexpattern, 0, capacity)
 	scanpatterns = append(scanpatterns, globalscanpatterns[:]...)
 
-	for _, pattern := range globalscanpatterns {
+	patterns := globalscanpatterns
+	for patternIndex := range patterns {
+		pattern := patterns[patternIndex]
 		database.SetStaticRegexp(pattern.re)
 	}
 
 	addPatterns := func(items []database.Qualities, patternName string) {
-		for _, val := range items {
+		for itemIndex := range items {
+			val := items[itemIndex]
 			if val.UseRegex {
 				scanpatterns = append(scanpatterns, regexpattern{
 					name:     patternName,
@@ -424,6 +445,7 @@ func ReloadQualities() {
 	GenerateCutoffPriorities()
 
 	scanpatternsMu.Lock()
+
 	scanpatterns = nil
 	scanpatternsMu.Unlock()
 	LoadDBPatterns()
@@ -576,7 +598,7 @@ func parseffprobe(m *database.ParseInfo, quality *config.QualityConfig, result *
 
 	if result.Error.Code != 0 {
 		return errors.New(
-			"ffprobe error code " + strconv.Itoa(result.Error.Code) + " " + result.Error.String,
+			logger.JoinStrings("ffprobe error code ", strconv.Itoa(result.Error.Code), " ", result.Error.String),
 		)
 	}
 
@@ -588,12 +610,14 @@ func parseffprobe(m *database.ParseInfo, quality *config.QualityConfig, result *
 		m.Bitrate = int(math.Round(bitrate / 1000))
 	}
 
-	var redetermineprio bool
-	var audio *ffProbeStream
+	var (
+		redetermineprio bool
+		audio           *ffProbeStream
+	)
 
 	m.Languages = m.Languages[:0]
-	for i := range result.Streams {
-		stream := &result.Streams[i]
+	for streamIndex := range result.Streams {
+		stream := &result.Streams[streamIndex]
 		if isAudioStream(stream) {
 			if lang := stream.language(); lang != "" && !strings.EqualFold(lang, "und") {
 				m.Languages = append(m.Languages, lang)
@@ -727,16 +751,21 @@ func parsemediainfo(
 		return logger.ErrTracksEmpty
 	}
 
-	var redetermineprio bool
-	var audio *mediaInfoTrack
+	var (
+		redetermineprio bool
+		audio           *mediaInfoTrack
+	)
+
 	m.Languages = m.Languages[:0]
-	for i := range info.Media.Track {
-		track := &info.Media.Track[i]
+
+	for trackIndex := range info.Media.Track {
+		track := &info.Media.Track[trackIndex]
 		switch track.Type {
 		case "General":
 			if bitrate, err := strconv.ParseFloat(track.OverallBitRate, 64); err == nil {
 				m.Bitrate = int(math.Round(bitrate / 1000))
 			}
+
 		case "Audio":
 			if track.Language != "" && !strings.EqualFold(track.Language, "und") {
 				m.Languages = append(m.Languages, track.Language)
@@ -1185,21 +1214,24 @@ func GenerateAllQualityPriorities() {
 
 		// Codec / audio / audio-format priorities depend only on the profile and
 		// the component, so compute them once per dimension (not per combination).
-		for _, codec := range getcodecs {
+		for getcodecIndex := range getcodecs {
+			codec := getcodecs[getcodecIndex]
 			prio := codec.Gettypeidprioritysingle("codec", qual)
 
 			p.codec[codec.ID] = prio
 			p.codecOrder = append(p.codecOrder, dimVal{id: codec.ID, prio: prio})
 		}
 
-		for _, audio := range getaudios {
+		for getaudioIndex := range getaudios {
+			audio := getaudios[getaudioIndex]
 			prio := audio.Gettypeidprioritysingle("audio", qual)
 
 			p.audio[audio.ID] = prio
 			p.audioOrder = append(p.audioOrder, dimVal{id: audio.ID, prio: prio})
 		}
 
-		for _, af := range getaudioformats {
+		for getaudioformatIndex := range getaudioformats {
+			af := getaudioformats[getaudioformatIndex]
 			prio := af.Gettypeidprioritysingle("audio_format", qual)
 
 			p.audioFmt[af.ID] = prio
@@ -1208,10 +1240,12 @@ func GenerateAllQualityPriorities() {
 
 		// Resolution+quality priority (after combined reorder) and wanted-ness
 		// depend on the (resolution, quality) pair.
-		for _, reso := range getresolutions {
+		for getresolutionIndex := range getresolutions {
+			reso := getresolutions[getresolutionIndex]
 			prioresoorg := reso.Gettypeidprioritysingle("resolution", qual)
 
-			for _, quality := range getqualities {
+			for getqualityIndex := range getqualities {
+				quality := getqualities[getqualityIndex]
 				prioqualorg := quality.Gettypeidprioritysingle("quality", qual)
 
 				prioreso, prioqual := handleCombinedReorder(
@@ -1254,8 +1288,8 @@ func handleCombinedReorder(
 	resolutionName, qualityName string,
 	prioresoorg, prioqualorg int,
 ) (int, int) {
-	for idx := range qual.QualityReorder {
-		reorder := &qual.QualityReorder[idx]
+	for qualityReorderIndex := range qual.QualityReorder {
+		reorder := &qual.QualityReorder[qualityReorderIndex]
 		if reorder.ReorderType != "combined_res_qual" &&
 			!strings.EqualFold(reorder.ReorderType, "combined_res_qual") {
 			continue

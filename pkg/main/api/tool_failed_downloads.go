@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/downloadstate"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	hx "maragu.dev/gomponents-htmx"
@@ -41,7 +42,9 @@ func adminPageFailedDownloads(c *gin.Context) {
 
 	sel := func(name string, opts [][2]string) gomponents.Node {
 		nodes := make([]gomponents.Node, 0, len(opts))
-		for _, o := range opts {
+		for oIndex := range opts {
+			o := &opts[oIndex]
+
 			nodes = append(nodes, html.Option(html.Value(o[0]), gomponents.Text(o[1])))
 		}
 
@@ -54,7 +57,7 @@ func adminPageFailedDownloads(c *gin.Context) {
 
 	var buf strings.Builder
 
-	page("Failed Downloads", false, false, true, html.Div(
+	page(c, "Failed Downloads", false, false, true, html.Div(
 		html.Class("config-section-enhanced"),
 		renderEnhancedPageHeader(
 			"fa-solid fa-triangle-exclamation",
@@ -180,8 +183,8 @@ func HandleFailedDownloadsList(c *gin.Context) {
 
 	trs := make([]gomponents.Node, 0, len(rows))
 
-	for i := range rows {
-		r := &rows[i]
+	for rowIndex := range rows {
+		r := &rows[rowIndex]
 		if r.Resolved && !showResolved {
 			continue
 		}
@@ -208,11 +211,11 @@ func HandleFailedDownloadsList(c *gin.Context) {
 				gomponents.Text(r.Release),
 				html.Div(
 					html.Class("text-muted"),
-					gomponents.Text(strings.Trim(r.Indexer+" → "+r.Client, " →")),
+					gomponents.Text(strings.Trim(logger.JoinStrings(r.Indexer, " → ", r.Client), " →")),
 				),
 			),
 			html.Td(
-				html.Span(html.Class("badge "+badge), gomponents.Text(r.State)),
+				html.Span(html.Class(logger.JoinStrings("badge ", badge)), gomponents.Text(r.State)),
 				gomponents.If(
 					r.Resolved,
 					html.Span(
@@ -231,7 +234,7 @@ func HandleFailedDownloadsList(c *gin.Context) {
 				html.Class("btn btn-sm btn-outline-primary fd-search text-nowrap"),
 				html.Data(
 					"path",
-					failedSearchPaths[r.Kind]+strconv.FormatUint(uint64(r.MediaID), 10),
+					logger.JoinStrings(failedSearchPaths[r.Kind], strconv.FormatUint(uint64(r.MediaID), 10)),
 				),
 				gomponents.Attr("onclick", "fdSearch(this)"),
 				html.I(html.Class("fa-solid fa-magnifying-glass me-1")),
@@ -259,7 +262,7 @@ func HandleFailedDownloadsList(c *gin.Context) {
 	c.String(http.StatusOK, renderComponentToString(html.Div(
 		html.P(
 			html.Class("small text-muted"),
-			gomponents.Text(strconv.Itoa(len(trs))+" downloads"),
+			gomponents.Text(logger.JoinStrings(strconv.Itoa(len(trs)), " downloads")),
 		),
 		html.Div(html.Class("table-responsive"), html.Table(
 			html.Class("table table-sm align-middle"),

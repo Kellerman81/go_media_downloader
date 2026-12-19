@@ -87,7 +87,7 @@ func NewProviderWithConfig(config base.ClientConfig, apiKey string) *Provider {
 	headers := map[string]string{"Accept": "application/json"}
 
 	if IsReadAccessToken(apiKey) {
-		headers["Authorization"] = "Bearer " + apiKey
+		headers["Authorization"] = logger.JoinStrings("Bearer ", apiKey)
 	} else if apiKey != "" {
 		config.AuthType = base.AuthAPIKeyURL
 		config.APIKey = apiKey
@@ -133,7 +133,7 @@ func (p *Provider) SearchMovies(
 ) ([]apiexternal_v2.MovieSearchResult, error) {
 	reqURL := fmt.Sprintf("%s/search/movie?query=%s", p.baseURL, url.QueryEscape(query))
 	if year > 0 {
-		reqURL += fmt.Sprintf("&year=%d", year)
+		reqURL = logger.JoinStrings(reqURL, fmt.Sprintf("&year=%d", year))
 	}
 
 	var response struct {
@@ -219,7 +219,7 @@ func (p *Provider) SearchSeries(
 ) ([]apiexternal_v2.SeriesSearchResult, error) {
 	reqURL := fmt.Sprintf("%s/search/tv?query=%s", p.baseURL, url.QueryEscape(query))
 	if year > 0 {
-		reqURL += fmt.Sprintf("&first_air_date_year=%d", year)
+		reqURL = logger.JoinStrings(reqURL, fmt.Sprintf("&first_air_date_year=%d", year))
 	}
 
 	var response struct {
@@ -624,7 +624,7 @@ func videoLanguages(languages []string) string {
 		return ""
 	}
 
-	return "?include_video_language=" + url.QueryEscape(strings.Join(languages, ","))
+	return logger.JoinStrings("?include_video_language=", url.QueryEscape(logger.JoinStringsSep(languages, ",")))
 }
 
 // GetMovieVideos retrieves videos for a movie, in the given languages
@@ -634,7 +634,7 @@ func (p *Provider) GetMovieVideos(
 	id int,
 	languages ...string,
 ) ([]apiexternal_v2.Video, error) {
-	reqURL := fmt.Sprintf("%s/movie/%d/videos", p.baseURL, id) + videoLanguages(languages)
+	reqURL := logger.JoinStrings(fmt.Sprintf("%s/movie/%d/videos", p.baseURL, id), videoLanguages(languages))
 
 	var response struct {
 		Results []tmdbVideo `json:"results"`
@@ -659,7 +659,7 @@ func (p *Provider) GetSeriesVideos(
 	id int,
 	languages ...string,
 ) ([]apiexternal_v2.Video, error) {
-	reqURL := fmt.Sprintf("%s/tv/%d/videos", p.baseURL, id) + videoLanguages(languages)
+	reqURL := logger.JoinStrings(fmt.Sprintf("%s/tv/%d/videos", p.baseURL, id), videoLanguages(languages))
 
 	var response struct {
 		Results []tmdbVideo `json:"results"`
@@ -869,7 +869,7 @@ func (p *Provider) DiscoverMovies(
 		params = strings.TrimPrefix(params, "&")
 		params = strings.TrimPrefix(params, "?")
 
-		reqURL += "&" + params
+		reqURL = logger.JoinStrings(reqURL, "&", params)
 	}
 
 	var response struct {
@@ -923,7 +923,7 @@ func (p *Provider) DiscoverTV(
 		params = strings.TrimPrefix(params, "&")
 		params = strings.TrimPrefix(params, "?")
 
-		reqURL += "&" + params
+		reqURL = logger.JoinStrings(reqURL, "&", params)
 	}
 
 	var response struct {
@@ -1000,13 +1000,13 @@ func (p *Provider) makeRequest(ctx context.Context, reqURL string, target any) e
 			sep = "&"
 		}
 
-		endpoint += sep + "language=" + url.QueryEscape(p.language)
+		endpoint = logger.JoinStrings(endpoint, sep, "language=", url.QueryEscape(p.language))
 	}
 
 	return p.baseClient.MakeRequestWithHeaders(
 		ctx,
 		"GET",
-		"/"+endpoint,
+		logger.JoinStrings("/", endpoint),
 		nil,
 		target,
 		nil,
@@ -1136,7 +1136,9 @@ func (p *Provider) reviews(ctx context.Context, reqURL string) ([]Review, error)
 	}
 
 	out := make([]Review, 0, len(response.Results))
-	for _, r := range response.Results {
+	items := response.Results
+	for itemIndex := range items {
+		r := items[itemIndex]
 		rv := Review{Author: r.Author, Content: r.Content, CreatedAt: r.CreatedAt, URL: r.URL}
 		if r.AuthorDetails.Rating != nil {
 			rv.Rating = *r.AuthorDetails.Rating

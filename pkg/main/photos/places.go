@@ -32,20 +32,21 @@ func LookupPlaces(ctx context.Context) {
 	asked, failed := 0, 0
 
 	for ctx.Err() == nil {
-		batch := database.PicturesWithoutPlace(200)
+		batch := database.PicturesWithoutPlace(new(200))
 		if len(batch) == 0 {
 			break
 		}
 
-		for _, p := range batch {
+		for batchIndex := range batch {
+			p := batch[batchIndex]
 			if ctx.Err() != nil {
 				return
 			}
 
 			latKey, lonKey := placeKey(p.Latitude), placeKey(p.Longitude)
 
-			if g, cached := database.GetGeoPlace(latKey, lonKey); cached {
-				database.SetPicturePlace(p.ID, orNoPlace(g.Place), g.Country)
+			if g, cached := database.GetGeoPlace(&latKey, &lonKey); cached {
+				database.SetPicturePlace(&p.ID, new(orNoPlace(g.Place)), &g.Country)
 
 				continue
 			}
@@ -71,8 +72,8 @@ func LookupPlaces(ctx context.Context) {
 				continue
 			}
 
-			database.SetGeoPlace(latKey, lonKey, place, country)
-			database.SetPicturePlace(p.ID, orNoPlace(place), country)
+			database.SetGeoPlace(&latKey, &lonKey, &place, &country)
+			database.SetPicturePlace(&p.ID, new(orNoPlace(place)), &country)
 		}
 	}
 
@@ -88,7 +89,7 @@ func LookupPlaces(ctx context.Context) {
 // ~1 km, Nominatim with photo_place_lookup osm); "" without a name.
 func PlaceOf(ctx context.Context, lat, lon float64) (place, country string) {
 	latKey, lonKey := placeKey(lat), placeKey(lon)
-	if g, cached := database.GetGeoPlace(latKey, lonKey); cached {
+	if g, cached := database.GetGeoPlace(&latKey, &lonKey); cached {
 		return g.Place, g.Country
 	}
 
@@ -103,7 +104,7 @@ func PlaceOf(ctx context.Context, lat, lon float64) (place, country string) {
 		return "", ""
 	}
 
-	database.SetGeoPlace(latKey, lonKey, place, country)
+	database.SetGeoPlace(&latKey, &lonKey, &place, &country)
 
 	return place, country
 }

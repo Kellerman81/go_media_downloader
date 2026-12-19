@@ -40,6 +40,9 @@ const (
 	// photoSyncGenKey counts the account's new addresses: the old one
 	// stops working.
 	photoSyncGenKey = "photosync_gen"
+	// photoSyncSkipKnownKey ("1"): a photo the account sees already in
+	// another folder or album is not stored again.
+	photoSyncSkipKnownKey = "photosync_skip_known"
 )
 
 // photoSyncMethods are what sync apps need: reading the tree, creating
@@ -59,7 +62,7 @@ func photoSyncToken(user string) string {
 
 	u := base64.RawURLEncoding.EncodeToString([]byte(user))
 
-	return u + "." + photoSyncMAC(key, u, database.GetUserSetting(user, photoSyncGenKey))
+	return logger.JoinStrings(u, ".", photoSyncMAC(key, u, database.GetUserSetting(new(user), new(string(photoSyncGenKey)))))
 }
 
 func photoSyncMAC(key []byte, u, gen string) string {
@@ -82,7 +85,11 @@ func photoSyncAccount(token string) *userAccess {
 	user := string(raw)
 
 	key, ok := rememberKeyFor(user)
-	if !ok || !hmac.Equal([]byte(mac), []byte(photoSyncMAC(key, u, database.GetUserSetting(user, photoSyncGenKey)))) {
+	if !ok ||
+		!hmac.Equal(
+			[]byte(mac),
+			[]byte(photoSyncMAC(key, u, database.GetUserSetting(&user, new(string(photoSyncGenKey))))),
+		) {
 		return nil
 	}
 
@@ -107,7 +114,9 @@ func photoSyncAccount(token string) *userAccess {
 func photoSyncAlbums(acc *userAccess) []davFolder {
 	var out []davFolder
 
-	for _, group := range photoGroups(acc) {
+	groups := photoGroups(acc)
+	for groupIndex := range groups {
+		group := groups[groupIndex]
 		if dir := acc.uploadDir(pictureAccessName(group)); dir != "" {
 			out = append(out, davFolder{davName(group), dir})
 		}
@@ -124,10 +133,11 @@ func photoSyncFS(albums []davFolder) *davFS {
 		writable: make(map[string]bool),
 	}
 
-	for _, a := range albums {
+	for albumIndex := range albums {
+		a := albums[albumIndex]
 		fsys.dirs["/"] = append(fsys.dirs["/"], a.name)
-		fsys.roots["/"+a.name] = a.dir
-		fsys.writable["/"+a.name] = true
+		fsys.roots[logger.JoinStrings("/", a.name)] = a.dir
+		fsys.writable[logger.JoinStrings("/", a.name)] = true
 	}
 
 	return fsys
@@ -164,13 +174,23 @@ func HandlePhotoSync(c *gin.Context) {
 	albums := photoSyncAlbums(acc)
 	fsys := photoSyncFS(albums)
 
+	var known func(string) bool
+
+	if database.GetUserSetting(&acc.Name, new(string(photoSyncSkipKnownKey))) == "1" {
+		known = func(file string) bool { return photoSyncKnown(acc, new(file)) }
+	}
+
 	switch c.Request.Method {
 	case http.MethodPut:
-		photoSyncPut(c, fsys)
+		photoSyncPut(c, fsys, known)
 	case http.MethodPost:
-		photoSyncPost(c, fsys, albums)
+		photoSyncPost(c, fsys, albums, known)
 	default:
-		h := &webdav.Handler{Prefix: photoSyncPrefix + token, FileSystem: fsys, LockSystem: davLocks}
+		h := &webdav.Handler{
+			Prefix:     logger.JoinStrings(photoSyncPrefix, token),
+			FileSystem: fsys,
+			LockSystem: davLocks,
+		}
 		h.ServeHTTP(c.Writer, c.Request)
 	}
 }
@@ -178,7 +198,7 @@ func HandlePhotoSync(c *gin.Context) {
 // photoSyncTarget is the real path of a file at name in an album: "" when
 // it isn't in one, or isn't a picture or video.
 func photoSyncTarget(fsys *davFS, name string) string {
-	clean := path.Clean("/" + name)
+	clean := path.Clean(logger.JoinStrings("/", name))
 	if strings.Contains(clean, "/.") {
 		return ""
 	}
@@ -192,7 +212,7 @@ func photoSyncTarget(fsys *davFS, name string) string {
 
 // photoSyncPut stores a file sent by WebDAV: 201, or 204 when the same file
 // is there already.
-func photoSyncPut(c *gin.Context, fsys *davFS) {
+func photoSyncPut(c *gin.Context, fsys *davFS, known func(string) bool) {
 	target := photoSyncTarget(fsys, c.Param("path"))
 	if target == "" {
 		c.AbortWithStatus(http.StatusForbidden)
@@ -200,7 +220,7 @@ func photoSyncPut(c *gin.Context, fsys *davFS) {
 		return
 	}
 
-	saved, err := photoSyncSave(target, c.Request.Body)
+	saved, err := photoSyncSave(target, c.Request.Body, known)
 	if err != nil {
 		logger.Logtype("warn", 0).Err(err).Str("file", target).Msg("Photo sync: upload failed")
 		c.AbortWithStatus(http.StatusInsufficientStorage)
@@ -221,29 +241,30 @@ func photoSyncPut(c *gin.Context, fsys *davFS) {
 // photoSyncPost stores the files of a POST (multipart: "file" parts, or the
 // body as the file named by ?name=) in the album folder of the address;
 // the address of the account itself means its first album.
-func photoSyncPost(c *gin.Context, fsys *davFS, albums []davFolder) {
-	dir := path.Clean("/" + c.Param("path"))
+func photoSyncPost(c *gin.Context, fsys *davFS, albums []davFolder, known func(string) bool) {
+	dir := path.Clean(logger.JoinStrings("/", c.Param("path")))
 	if dir == "/" {
-		dir = "/" + albums[0].name
+		dir = logger.JoinStrings("/", albums[0].name)
 	}
 
 	saved, skipped, failed := 0, 0, 0
 
 	store := func(name string, r io.Reader) {
-		target := photoSyncTarget(fsys, dir+"/"+path.Base("/"+strings.ReplaceAll(name, "\\", "/")))
+		target := photoSyncTarget(fsys, logger.JoinStrings(dir, "/", path.Base(logger.JoinStrings("/", strings.ReplaceAll(name, "\\", "/")))))
 		if target == "" {
 			failed++
 
 			return
 		}
 
-		ok, err := photoSyncSave(target, r)
+		ok, err := photoSyncSave(target, r, known)
 
 		switch {
 		case err != nil:
 			logger.Logtype("warn", 0).Err(err).Str("file", target).Msg("Photo sync: upload failed")
 
 			failed++
+
 		case ok:
 			saved++
 		default:
@@ -256,7 +277,12 @@ func photoSyncPost(c *gin.Context, fsys *davFS, albums []davFolder) {
 	} else {
 		mr, err := c.Request.MultipartReader()
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "send the files as multipart parts named file, or the body with ?name="})
+			c.JSON(
+				http.StatusBadRequest,
+				gin.H{
+					"error": "send the files as multipart parts named file, or the body with ?name=",
+				},
+			)
 
 			return
 		}
@@ -288,23 +314,69 @@ func photoSyncPost(c *gin.Context, fsys *davFS, albums []davFolder) {
 }
 
 // photoSyncSave stores a file at target without overwriting: under a free
-// name when taken, removed again when it is the file already there
-// (false: skipped).
-func photoSyncSave(target string, r io.Reader) (bool, error) {
+// name when taken, removed again when it is the file already there or,
+// with known, a file known reports (false: skipped).
+func photoSyncSave(target string, r io.Reader, known func(string) bool) (bool, error) {
 	free := freeName(target)
 	if free == "" {
-		return false, errors.New("no free name for " + filepath.Base(target))
+		return false, errors.New(logger.JoinStrings("no free name for ", filepath.Base(target)))
 	}
 
 	if err := saveUpload(free, r); err != nil {
 		return false, err
 	}
 
-	if free != target && sameFileContent(target, free) {
+	if (free != target && sameFileContent(target, free)) || (known != nil && known(free)) {
 		return false, os.Remove(free)
 	}
 
 	return true, nil
+}
+
+// photoSyncKnown reports whether the account sees a picture with the
+// content of file in any of its groups and folders (same size, then the
+// same bytes).
+func photoSyncKnown(acc *userAccess, file *string) bool {
+	st, err := os.Stat(*file)
+	if err != nil || st.Size() == 0 {
+		return false
+	}
+
+	size := st.Size()
+
+	rows := database.StructscanT[database.Picture](false, 8, "select "+database.PictureColumns+
+		" from pictures where file_size = ? and location != ?", &size, file)
+	for rowIndex := range rows {
+		if acc.allowsPicture(&rows[rowIndex]) && sameFileContent(rows[rowIndex].Location, *file) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// HandleAccountPhotoSyncSettings saves the account's photo sync options
+// (POST /account/photosync/settings: skip_known=1).
+func HandleAccountPhotoSyncSettings(c *gin.Context) {
+	acc := accessOf(c)
+	if acc.Name == "" || len(photoSyncAlbums(acc)) == 0 {
+		c.AbortWithStatus(http.StatusForbidden)
+
+		return
+	}
+
+	v := ""
+	if c.PostForm("skip_known") == "1" {
+		v = "1"
+	}
+
+	if err := database.SetUserSetting(&acc.Name, new(photoSyncSkipKnownKey), &v); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+
+		return
+	}
+
+	c.Redirect(http.StatusSeeOther, "/account#acc-photosync")
 }
 
 // sameFileContent reports whether two files have the same size and bytes.
@@ -346,8 +418,8 @@ func HandleAccountPhotoSync(c *gin.Context) {
 		return
 	}
 
-	gen, _ := strconv.Atoi(database.GetUserSetting(acc.Name, photoSyncGenKey))
-	if err := database.SetUserSetting(acc.Name, photoSyncGenKey, strconv.Itoa(gen+1)); err != nil {
+	gen, _ := strconv.Atoi(database.GetUserSetting(&acc.Name, new(string(photoSyncGenKey))))
+	if err := database.SetUserSetting(&acc.Name, new(photoSyncGenKey), new(strconv.Itoa(gen+1))); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 
 		return
@@ -369,24 +441,35 @@ func renderAccountPhotoSync(c *gin.Context, acc *userAccess, csrf string) gompon
 		return nil
 	}
 
-	base := "http://" + c.Request.Host
+	base := logger.JoinStrings("http://", c.Request.Host)
 	if requestIsHTTPS(c) {
-		base = "https://" + c.Request.Host
+		base = logger.JoinStrings("https://", c.Request.Host)
 	}
 
-	base += photoSyncPrefix + token
+	base = logger.JoinStrings(base, photoSyncPrefix, token)
 
 	addresses := make([]gomponents.Node, 0, len(albums))
-	for _, a := range albums {
+	for albumIndex := range albums {
+		a := albums[albumIndex]
 		addresses = append(addresses, html.Li(
 			html.Class("list-group-item"),
-			gomponents.If(len(albums) > 1, html.Div(html.Class("fw-semibold small"), gomponents.Text(a.name))),
-			html.Code(html.Class("user-select-all text-break"), gomponents.Text(base+"/"+url.PathEscape(a.name)+"/")),
+			gomponents.If(
+				len(albums) > 1,
+				html.Div(html.Class("fw-semibold small"), gomponents.Text(a.name)),
+			),
+			html.Code(
+				html.Class("user-select-all text-break"),
+				gomponents.Text(logger.JoinStrings(base, "/", url.PathEscape(a.name), "/")),
+			),
 		))
 	}
 
 	step := func(title, text string) gomponents.Node {
-		return html.Li(html.Class("mb-2"), html.Strong(gomponents.Text(title+": ")), gomponents.Text(text))
+		return html.Li(
+			html.Class("mb-2"),
+			html.Strong(gomponents.Text(logger.JoinStrings(title, ": "))),
+			gomponents.Text(text),
+		)
 	}
 
 	return html.Div(
@@ -411,8 +494,44 @@ func renderAccountPhotoSync(c *gin.Context, acc *userAccess, csrf string) gompon
 		))),
 		html.Form(
 			html.Method("post"),
+			html.Action("/account/photosync/settings"),
+			html.Class("mb-3"),
+			html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrf)),
+			html.Div(
+				html.Class("form-check form-switch"),
+				html.Input(
+					html.Type("checkbox"),
+					html.Class("form-check-input"),
+					html.ID("psSkipKnown"),
+					html.Name("skip_known"),
+					html.Value("1"),
+					gomponents.If(
+						database.GetUserSetting(&acc.Name, new(string(photoSyncSkipKnownKey))) == "1",
+						html.Checked(),
+					),
+					gomponents.Attr("onchange", "this.form.submit()"),
+				),
+				html.Label(
+					html.Class("form-check-label"),
+					html.For("psSkipKnown"),
+					gomponents.Text(
+						t("Skip photos that are already in another folder or album you can see"),
+					),
+				),
+			),
+			html.Div(html.Class("form-text"), gomponents.Text(t(
+				"The same file (same bytes) anywhere in your photos is not stored again, for example when your phone sends photos you or someone else filed elsewhere already.",
+			))),
+		),
+		html.Form(
+			html.Method("post"),
 			html.Action("/account/photosync"),
-			gomponents.Attr("onsubmit", "return confirm("+jsString(t("Make a new address? The old one stops working, so change it in your apps."))+")"),
+			gomponents.Attr(
+				"onsubmit",
+				logger.JoinStrings("return confirm(", jsString(
+					t("Make a new address? The old one stops working, so change it in your apps."),
+				), ")"),
+			),
 			html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrf)),
 			html.Button(
 				html.Type("submit"),

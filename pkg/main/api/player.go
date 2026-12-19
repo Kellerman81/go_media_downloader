@@ -102,7 +102,11 @@ func playFile(kind, id string) (string, playKind, bool) {
 		return "", pk, false
 	}
 
-	loc := database.Getdatarow[string](false, "SELECT location FROM "+pk.Table+" WHERE id = ?", &n)
+	loc := database.Getdatarow[string](false, logger.JoinStrings(
+		"SELECT location FROM ",
+		pk.Table,
+		" WHERE id = ?",
+	), &n)
 	if loc == "" {
 		return "", pk, false
 	}
@@ -166,7 +170,7 @@ func probeMedia(ctx context.Context, path string) (playProbe, error) {
 
 		if errors.As(err, &ee) {
 			if msg := strings.TrimSpace(
-				strings.TrimPrefix(strings.TrimSpace(string(ee.Stderr)), path+":"),
+				strings.TrimPrefix(strings.TrimSpace(string(ee.Stderr)), logger.JoinStrings(path, ":")),
 			); msg != "" {
 				return playProbe{}, fmt.Errorf("ffprobe: %s (%w)", msg, err)
 			}
@@ -223,9 +227,9 @@ func probeMedia(ctx context.Context, path string) (playProbe, error) {
 
 	// Vorbis/FLAC tags come in upper case (TITLE), others in lower case.
 	p.Tags = make(map[string]string, len(raw.Format.Tags))
-	for k, v := range raw.Format.Tags {
+	for tagKey, v := range raw.Format.Tags {
 		if v = strings.TrimSpace(v); v != "" {
-			p.Tags[strings.ToLower(k)] = v
+			p.Tags[strings.ToLower(tagKey)] = v
 		}
 	}
 
@@ -234,7 +238,9 @@ func probeMedia(ctx context.Context, path string) (playProbe, error) {
 		p.Kbps = bps / 1000
 	}
 
-	for _, s := range raw.Streams {
+	items := raw.Streams
+	for itemIndex := range items {
+		s := items[itemIndex]
 		switch {
 		case s.CodecType == "video" && s.Disposition.AttachedPic == 0 && p.VCodec == "":
 			p.VCodec, p.Height, p.Width = s.CodecName, s.Height, s.Width
@@ -243,7 +249,9 @@ func probeMedia(ctx context.Context, path string) (playProbe, error) {
 			// frames upright, so the picture is as wide as the stored one is
 			// high (quality class, scaling).
 			rot, _ := strconv.ParseFloat(s.Tags.Rotate, 64)
-			for _, sd := range s.SideData {
+			sds := s.SideData
+			for sdIndex := range sds {
+				sd := sds[sdIndex]
 				if sd.Rotation != 0 {
 					rot = sd.Rotation
 				}
@@ -334,7 +342,7 @@ var playDetailQueries = map[string]string{
 }
 
 // addPlayDetails fills the Info panel's details of a file into m.
-func addPlayDetails(m *playMeta, kind, id string) {
+func addPlayDetails(m *playMeta, kind string, id *string) {
 	q, ok := playDetailQueries[kind]
 	if !ok {
 		return
@@ -369,17 +377,18 @@ func addPlayDetails(m *playMeta, kind, id string) {
 // playMetaOf takes the metadata from the database and the file's own tags:
 // for music the tags name the track and its performer (compilations list
 // "Various Artists" for the album), the database the album.
-func playMetaOf(kind, id, path, lang string, p playProbe) playMeta {
+func playMetaOf(kind string, id *string, path string, lang string, p playProbe) playMeta {
 	stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	join := func(parts ...string) string {
 		out := make([]string, 0, len(parts))
-		for _, s := range parts {
+		for partIndex := range parts {
+			s := parts[partIndex]
 			if s = strings.TrimSpace(s); s != "" && s != "0" {
 				out = append(out, s)
 			}
 		}
 
-		return strings.Join(out, " · ")
+		return logger.JoinStringsSep(out, " · ")
 	}
 
 	type row struct {
@@ -440,7 +449,7 @@ func playMetaOf(kind, id, path, lang string, p playProbe) playMeta {
 		)
 
 		m.Title = cmp.Or(r.A, stem)
-		m.Sub = join(r.B, strings.Join(strings.Fields(strings.ReplaceAll(r.C, ",", ", ")), " "))
+		m.Sub = join(r.B, logger.JoinStringsSep(strings.Fields(strings.ReplaceAll(r.C, ",", ", ")), " "))
 		m.Album = r.B
 		m.Cover = playCover("movie", r.D)
 		dbID = r.D
@@ -475,7 +484,7 @@ func playCover(typ, dbID string) string {
 		return ""
 	}
 
-	return "/library/cover/" + typ + "/" + dbID
+	return logger.JoinStrings("/library/cover/", typ, "/", dbID)
 }
 
 // playMode decides how the original quality is played.
@@ -513,7 +522,9 @@ type videoProfile struct {
 func videoProfiles() []videoProfile {
 	var out []videoProfile
 
-	for _, entry := range config.GetSettingsGeneral().PlayerVideoProfiles {
+	entries := config.GetSettingsGeneral().PlayerVideoProfiles
+	for entryIndex := range entries {
+		entry := entries[entryIndex]
 		parts := strings.Split(entry, "|")
 		if len(parts) != 4 {
 			continue
@@ -609,9 +620,9 @@ func playerLocal(r *http.Request) bool {
 
 func playUpscaleOf(acc *userAccess) playUpscale {
 	name := accName(acc)
-	h, _ := strconv.Atoi(database.GetUserSetting(name, settingUpscaleVideo))
+	h, _ := strconv.Atoi(database.GetUserSetting(&name, new(string(settingUpscaleVideo))))
 
-	return playUpscale{Video: h, Audio: database.GetUserSetting(name, settingUpscaleAudio) == "1"}
+	return playUpscale{Video: h, Audio: database.GetUserSetting(&name, new(string(settingUpscaleAudio))) == "1"}
 }
 
 // upscaleHeights are the heights an account can upscale to: those of the
@@ -619,7 +630,9 @@ func playUpscaleOf(acc *userAccess) playUpscale {
 func upscaleHeights() []int {
 	var out []int
 
-	for _, vp := range videoProfiles() {
+	vps := videoProfiles()
+	for vpIndex := range vps {
+		vp := vps[vpIndex]
 		if !slices.Contains(out, vp.Height) {
 			out = append(out, vp.Height)
 		}
@@ -654,15 +667,13 @@ func videoFilters(p playProbe, vp videoProfile, sel playSel) string {
 	if p.HDR && g.PlayerToneMap {
 		chain = append(
 			chain,
-			"setparams=color_primaries=bt2020:color_trc="+cmp.Or(
+			logger.JoinStrings("setparams=color_primaries=bt2020:color_trc=", cmp.Or(
 				p.Transfer,
 				"smpte2084",
-			)+":colorspace=bt2020nc:range=tv,"+
-				"zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap="+cmp.Or(
+			), ":colorspace=bt2020nc:range=tv,"+"zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=", cmp.Or(
 				g.PlayerToneMapAlgorithm,
 				"hable",
-			)+
-				":desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p",
+			), ":desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"),
 		)
 	}
 
@@ -673,11 +684,11 @@ func videoFilters(p playProbe, vp videoProfile, sel playSel) string {
 	if class := videoClass(p); upscales(vp, class) && vp.Height <= sel.UpscaleTo && p.Height > 0 {
 		scale = fmt.Sprintf("scale=-2:%d:flags=lanczos", (p.Height*vp.Height/class+1)/2*2)
 		if g.PlayerUpscaleSharpen {
-			scale += ",unsharp=5:5:0.6:5:5:0.0"
+			scale = logger.JoinStrings(scale, ",unsharp=5:5:0.6:5:5:0.0")
 		}
 	}
 
-	return strings.Join(append(chain, scale), ",")
+	return logger.JoinStringsSep(append(chain, scale), ",")
 }
 
 // downmixFilter is the audio filter of converted audio: the timestamps kept
@@ -687,7 +698,7 @@ func downmixFilter(p playProbe, sel playSel) string {
 	boost := config.GetSettingsGeneral().PlayerDownmixBoost
 	if sel.Audio < len(p.AudioTracks) && p.AudioTracks[sel.Audio].Channels > 2 && boost > 0 &&
 		boost != 1 {
-		return audioResync + ",volume=" + strconv.FormatFloat(boost, 'f', -1, 64)
+		return logger.JoinStrings(audioResync+",volume=", strconv.FormatFloat(boost, 'f', -1, 64))
 	}
 
 	return audioResync
@@ -719,16 +730,20 @@ func upscales(vp videoProfile, class int) bool {
 func baseProfile(profiles []videoProfile, class int) videoProfile {
 	best := -1
 
-	for i, vp := range profiles {
-		if !upscales(vp, class) && (best == -1 || vp.Height > profiles[best].Height) {
-			best = i
+	for profileIndex := range profiles {
+		vp := &profiles[profileIndex]
+
+		if !upscales(*vp, class) && (best == -1 || vp.Height > profiles[best].Height) {
+			best = profileIndex
 		}
 	}
 
 	if best == -1 {
-		for i, vp := range profiles {
+		for profileIndex2 := range profiles {
+			vp := &profiles[profileIndex2]
+
 			if best == -1 || vp.Height < profiles[best].Height {
-				best = i
+				best = profileIndex2
 			}
 		}
 	}
@@ -771,18 +786,19 @@ func HandlePlayerInfo(c *gin.Context) {
 				Msg("file can't be read (ffprobe)")
 		}
 
-		msg := t("the file can't be read: ") + err.Error()
+		msg := logger.JoinStrings(t("the file can't be read: "), err.Error())
 		if strings.Contains(err.Error(), "Invalid data found") {
 			// No container ffprobe knows: a broken or encrypted download,
 			// not something another quality could play.
-			msg = t(
+			msg = logger.JoinStrings(t(
 				"the file is damaged or isn't a video file: download it again.",
-			) + " (" + err.Error() + ")"
+			), " (", err.Error(), ")")
 		}
 
 		if currentSharePlayback(c) != nil {
 			msg = t("The shared file could not be played.")
 		}
+
 		c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
 
 		return
@@ -810,24 +826,24 @@ func HandlePlayerInfo(c *gin.Context) {
 
 	up := playUpscaleOf(accessOf(c))
 
-	orig.Label = map[string]string{"direct": t("Original"), "remux": t("Original (repackaged)"), "transcode": t("Original (converted)")}[mode] +
-		kbpsLabel(
-			orig.Kbps,
-		)
+	orig.Label = logger.JoinStrings(map[string]string{"direct": t("Original"), "remux": t("Original (repackaged)"), "transcode": t("Original (converted)")}[mode], kbpsLabel(
+		orig.Kbps,
+	))
 
 	qualities := []playQuality{orig}
 
 	if audioOnly {
-		for _, kbps := range config.GetSettingsGeneral().PlayerAudioBitrates {
+		kbpsList := config.GetSettingsGeneral().PlayerAudioBitrates
+		for kbpsIndex := range kbpsList {
 			// Not above the file's own bitrate: that adds nothing, unless
 			// the account wants it.
-			if kbps > 0 && (up.Audio || p.Kbps <= 0 || kbps <= p.Kbps) {
+			if kbpsList[kbpsIndex] > 0 && (up.Audio || p.Kbps <= 0 || kbpsList[kbpsIndex] <= p.Kbps) {
 				qualities = append(
 					qualities,
 					playQuality{
-						Value:     strconv.Itoa(kbps),
-						Label:     strconv.Itoa(kbps) + " kbit/s",
-						Kbps:      kbps,
+						Value:     strconv.Itoa(kbpsList[kbpsIndex]),
+						Label:     logger.JoinStrings(strconv.Itoa(kbpsList[kbpsIndex]), " kbit/s"),
+						Kbps:      kbpsList[kbpsIndex],
 						Converted: true,
 					},
 				)
@@ -836,7 +852,9 @@ func HandlePlayerInfo(c *gin.Context) {
 	} else {
 		class := videoClass(p)
 
-		for _, vp := range videoProfiles() {
+		items := videoProfiles()
+		for itemIndex := range items {
+			vp := items[itemIndex]
 			if config.GetSettingsGeneral().PlayerNoVideoTranscode ||
 				!fitsVideo(vp, class, up.Video) {
 				continue
@@ -864,15 +882,15 @@ func HandlePlayerInfo(c *gin.Context) {
 		}
 	}
 
-	for i := range qualities {
-		if !qualities[i].Converted {
+	for qualityIndex := range qualities {
+		if !qualities[qualityIndex].Converted {
 			continue
 		}
 
 		if v, ok := conversionSpeeds.Load(
-			speedKey(audioOnly, p, qualities[i].Value, playerHWAccel()),
+			speedKey(audioOnly, p, qualities[qualityIndex].Value, playerHWAccel()),
 		); ok {
-			qualities[i].Speed, _ = v.(float64)
+			qualities[qualityIndex].Speed, _ = v.(float64)
 		}
 	}
 
@@ -890,10 +908,12 @@ func HandlePlayerInfo(c *gin.Context) {
 			"SELECT count() FROM audiobook_files WHERE dbaudiobook_id = ?",
 			&dbID,
 		) == 1 {
-			for _, ch := range database.StructscanT[struct {
+			ches := database.StructscanT[struct {
 				Title string `db:"title"`
 				Start int64  `db:"start_time_ms"`
-			}](false, 50, "SELECT COALESCE(title, '') AS title, COALESCE(start_time_ms, 0) AS start_time_ms FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? ORDER BY position, chapter_number", &dbID) {
+			}](false, 50, "SELECT COALESCE(title, '') AS title, COALESCE(start_time_ms, 0) AS start_time_ms FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? ORDER BY position, chapter_number", &dbID)
+			for chIndex := range ches {
+				ch := ches[chIndex]
 				chapters = append(
 					chapters,
 					playChapter{Title: ch.Title, Start: float64(ch.Start) / 1000},
@@ -909,12 +929,12 @@ func HandlePlayerInfo(c *gin.Context) {
 	if shared == nil && c.Param("kind") != "track" {
 		fid := uint(fileID)
 
-		resume = database.PlayResume(accName(accessOf(c)), c.Param("kind"), &fid)
+		resume = database.PlayResume(new(accName(accessOf(c))), new(c.Param("kind")), &fid)
 	}
 
-	meta := playMetaOf(c.Param("kind"), c.Param("id"), path, requestLanguage(c), p)
+	meta := playMetaOf(c.Param("kind"), new(c.Param("id")), path, requestLanguage(c), p)
 	if shared != nil {
-		meta.Cover, meta.EntryType, meta.EntryID = shared.base+"/cover", "", 0
+		meta.Cover, meta.EntryType, meta.EntryID = logger.JoinStrings(shared.base, "/cover"), "", 0
 	}
 
 	res := gin.H{
@@ -928,15 +948,21 @@ func HandlePlayerInfo(c *gin.Context) {
 		res["audioTracks"] = audioInfos(p)
 		res["subtitles"] = subInfos(path, p)
 
-		if cfg := playFileGroup(c.Param("kind"), uint(fileID)); cfg != nil && shared == nil {
+		if shared == nil {
+			if fx := mediaFxOf(c, c.Param("kind"), uint(fileID)); fx != "" {
+				res["fx"] = json.RawMessage(fx)
+			}
+		}
+
+		if cfg := playFileGroup(c.Param("kind"), new(uint(fileID))); cfg != nil && shared == nil {
 			if picks := playIntroPicks(cfg); len(picks) > 0 {
 				urls := make([]string, len(picks))
-				for i, n := range picks {
-					urls[i] = "/library/play/intro/" + url.PathEscape(
+				for pickIndex := range picks {
+					urls[pickIndex] = logger.JoinStrings("/library/play/intro/", url.PathEscape(
 						cfg.NamePrefix,
-					) + "?n=" + strconv.Itoa(
-						n,
-					)
+					), "?n=", strconv.Itoa(
+						picks[pickIndex],
+					))
 				}
 
 				res["intros"] = urls
@@ -948,7 +974,7 @@ func HandlePlayerInfo(c *gin.Context) {
 }
 
 // playFileGroup is the media group of a played file (nil: none).
-func playFileGroup(kind string, fileID uint) *config.MediaTypeConfig {
+func playFileGroup(kind string, fileID *uint) *config.MediaTypeConfig {
 	k := libKindByType(playLibKinds[kind])
 	if k == nil {
 		return nil
@@ -956,9 +982,16 @@ func playFileGroup(kind string, fileID uint) *config.MediaTypeConfig {
 
 	listname := database.Getdatarow[string](
 		false,
-		"SELECT e.listname FROM "+k.entryTable()+" e INNER JOIN "+k.Files+
-			" f ON f."+k.FilesFK+" = e.id WHERE f.id = ?",
-		&fileID,
+		logger.JoinStrings(
+			"SELECT e.listname FROM ",
+			k.entryTable(),
+			" e INNER JOIN ",
+			k.Files,
+			" f ON f.",
+			k.FilesFK,
+			" = e.id WHERE f.id = ?",
+		),
+		fileID,
 	)
 
 	return mediaConfigOfList(listname)
@@ -970,10 +1003,14 @@ func playFileGroup(kind string, fileID uint) *config.MediaTypeConfig {
 func introCandidates(cfg *config.MediaTypeConfig) [][]string {
 	var parts [][]string
 
-	for _, part := range strings.Split(cfg.IntroVideo, ",") {
+	items := strings.Split(cfg.IntroVideo, ",")
+	for itemIndex := range items {
+		part := items[itemIndex]
 		var alts []string
 
-		for _, p := range strings.Split(part, "|") {
+		values := strings.Split(part, "|")
+		for valueIndex := range values {
+			p := values[valueIndex]
 			if p = strings.TrimSpace(p); p != "" {
 				alts = append(alts, p)
 			}
@@ -1003,12 +1040,13 @@ func playIntroPicks(cfg *config.MediaTypeConfig) []int {
 		base  int
 	)
 
-	for _, alts := range introCandidates(cfg) {
+	altsList := introCandidates(cfg)
+	for altsIndex := range altsList {
 		var ok []int
 
-		for i, p := range alts {
-			if introFileOK(p) {
-				ok = append(ok, base+i)
+		for altIndex := range altsList[altsIndex] {
+			if introFileOK(altsList[altsIndex][altIndex]) {
+				ok = append(ok, base+altIndex)
 			}
 		}
 
@@ -1016,7 +1054,7 @@ func playIntroPicks(cfg *config.MediaTypeConfig) []int {
 			picks = append(picks, ok[mrand.IntN(len(ok))]) //nolint:gosec // not security relevant
 		}
 
-		base += len(alts)
+		base += len(altsList[altsIndex])
 	}
 
 	return picks
@@ -1027,8 +1065,10 @@ func playIntroPicks(cfg *config.MediaTypeConfig) []int {
 func playIntroFile(cfg *config.MediaTypeConfig, n int) string {
 	i := 0
 
-	for _, alts := range introCandidates(cfg) {
-		for _, p := range alts {
+	altsList := introCandidates(cfg)
+	for altsIndex := range altsList {
+		for altIndex := range altsList[altsIndex] {
+			p := altsList[altsIndex][altIndex]
 			if i == n {
 				if introFileOK(p) {
 					return p
@@ -1195,7 +1235,7 @@ var conversionSpeeds sync.Map
 // for video, the source height.
 func speedKey(audioOnly bool, p playProbe, quality, hw string) string {
 	if audioOnly {
-		return "audio|" + quality
+		return logger.JoinStrings("audio|", quality)
 	}
 
 	return fmt.Sprintf("video|%s|%d|%s|%s", quality, p.Height, p.VCodec, hw)
@@ -1262,6 +1302,9 @@ func ffmpegArgs(
 	if sel.Karaoke && (pk.Audio || p.VCodec == "") {
 		if stem, _ := karaokeStem(path, false); stem != "" {
 			in = stem
+			// cache_keep_days counts an instrumental from its last play.
+			now := time.Now()
+			_ = os.Chtimes(stem, now, now)
 		}
 	}
 
@@ -1317,7 +1360,7 @@ func ffmpegArgs(
 			"-c:a",
 			"libmp3lame",
 			"-b:a",
-			strconv.Itoa(min(kbps, 320))+"k",
+			logger.JoinStrings(strconv.Itoa(min(kbps, 320)), "k"),
 			"-ar",
 			"44100",
 			"-ac",
@@ -1327,7 +1370,7 @@ func ffmpegArgs(
 			"pipe:1",
 		), false, nil
 	} else {
-		audioMap := "0:a:" + strconv.Itoa(sel.Audio) + "?"
+		audioMap := logger.JoinStrings("0:a:", strconv.Itoa(sel.Audio), "?")
 
 		if copyVideo {
 			args = append(args, "-map", "0:v:0", "-map", audioMap, "-sn")
@@ -1355,7 +1398,8 @@ func ffmpegArgs(
 			if quality != "original" {
 				found := false
 
-				for _, cand := range profiles {
+				for profileIndex := range profiles {
+					cand := profiles[profileIndex]
 					if cand.Name == quality {
 						vp, found = cand, true
 					}
@@ -1368,11 +1412,11 @@ func ffmpegArgs(
 
 			rate := []string{
 				"-b:v",
-				strconv.Itoa(vp.VKbps) + "k",
+				logger.JoinStrings(strconv.Itoa(vp.VKbps), "k"),
 				"-maxrate",
-				strconv.Itoa(vp.VKbps) + "k",
+				logger.JoinStrings(strconv.Itoa(vp.VKbps), "k"),
 				"-bufsize",
-				strconv.Itoa(2*vp.VKbps) + "k",
+				logger.JoinStrings(strconv.Itoa(2*vp.VKbps), "k"),
 			}
 			chain := videoFilters(p, vp, sel)
 
@@ -1384,7 +1428,7 @@ func ffmpegArgs(
 					return nil, false, err
 				}
 
-				chain = "ass=" + ffFilterPath(ass) + "," + chain
+				chain = logger.JoinStrings("ass=", ffFilterPath(ass), ",", chain)
 			}
 
 			// The GPU only encodes: decoding and scaling stay on the CPU,
@@ -1393,7 +1437,7 @@ func ffmpegArgs(
 
 			switch {
 			case usedHW:
-				chain += hwUpload
+				chain = logger.JoinStrings(chain, hwUpload)
 
 				codec = hwCodec
 
@@ -1413,9 +1457,9 @@ func ffmpegArgs(
 						"-crf",
 						strconv.Itoa(crf),
 						"-maxrate",
-						strconv.Itoa(vp.VKbps) + "k",
+						logger.JoinStrings(strconv.Itoa(vp.VKbps), "k"),
 						"-bufsize",
-						strconv.Itoa(2*vp.VKbps) + "k",
+						logger.JoinStrings(strconv.Itoa(2*vp.VKbps), "k"),
 					}
 				}
 			}
@@ -1430,9 +1474,9 @@ func ffmpegArgs(
 				args = append(
 					args,
 					"-filter_complex",
-					"[0:v:0][0:s:"+strconv.Itoa(
+					logger.JoinStrings("[0:v:0][0:s:", strconv.Itoa(
 						sel.Burn,
-					)+"]overlay=x=(W-w)/2:y=H-h:eof_action=pass,"+chain+"[v]",
+					), "]overlay=x=(W-w)/2:y=H-h:eof_action=pass,", chain, "[v]"),
 					"-map",
 					"[v]",
 					"-map",
@@ -1451,7 +1495,7 @@ func ffmpegArgs(
 				"-c:a",
 				"aac",
 				"-b:a",
-				strconv.Itoa(vp.AKbps)+"k",
+				logger.JoinStrings(strconv.Itoa(vp.AKbps), "k"),
 				"-ac",
 				"2",
 				"-af",
@@ -1498,7 +1542,7 @@ func keyframeStart(ctx context.Context, path string, t float64) float64 {
 
 	// ffprobe seeks like ffmpeg (to the keyframe before t) and lists the
 	// video packets from there.
-	out, err := exec.CommandContext(ctx, config.FfprobeExecutable(), "-v", "error", "-read_intervals", strconv.FormatFloat(t, 'f', 3, 64)+"%+#50",
+	out, err := exec.CommandContext(ctx, config.FfprobeExecutable(), "-v", "error", "-read_intervals", logger.JoinStrings(strconv.FormatFloat(t, 'f', 3, 64), "%+#50"),
 		"-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", path).
 		Output()
 	if err != nil {
@@ -2063,7 +2107,9 @@ type bookPart struct {
 func HandlePlayerBook(c *gin.Context) {
 	var ids []uint
 
-	for _, f := range strings.Split(c.Query("ids"), ",") {
+	items := strings.Split(c.Query("ids"), ",")
+	for itemIndex := range items {
+		f := items[itemIndex]
 		if n, err := strconv.ParseUint(
 			strings.TrimSpace(f),
 			10,
@@ -2076,8 +2122,8 @@ func HandlePlayerBook(c *gin.Context) {
 
 	if acc := accessOf(c); !acc.Admin() {
 		ak := libKindByType("audiobook")
-		for i := range ids {
-			if !acc.allowsFile(ak, &ids[i]) {
+		for idIndex := range ids {
+			if !acc.allowsFile(ak, &ids[idIndex]) {
 				ids = nil
 				break
 			}
@@ -2097,8 +2143,8 @@ func HandlePlayerBook(c *gin.Context) {
 
 	sem := make(chan struct{}, 4)
 
-	for i, id := range ids {
-		parts[i].ID = id
+	for idIndex2, id := range ids {
+		parts[idIndex2].ID = id
 
 		wg.Add(1)
 
@@ -2118,7 +2164,7 @@ func HandlePlayerBook(c *gin.Context) {
 			}
 
 			if p, err := probeMedia(c.Request.Context(), loc); err == nil {
-				parts[i].Duration = p.Duration
+				parts[idIndex2].Duration = p.Duration
 			}
 		}()
 	}
@@ -2126,10 +2172,10 @@ func HandlePlayerBook(c *gin.Context) {
 	wg.Wait()
 
 	total := 0.0
-	for i := range parts {
-		parts[i].Start = total
+	for partIndex := range parts {
+		parts[partIndex].Start = total
 
-		total += parts[i].Duration
+		total += parts[partIndex].Duration
 	}
 
 	dbID := database.Getdatarow[uint](
@@ -2139,10 +2185,12 @@ func HandlePlayerBook(c *gin.Context) {
 	)
 
 	chapters := make([]playChapter, 0)
-	for _, ch := range database.StructscanT[struct {
+	ches := database.StructscanT[struct {
 		Title string `db:"title"`
 		Start int64  `db:"start_time_ms"`
-	}](false, 100, "SELECT COALESCE(title, '') AS title, COALESCE(start_time_ms, 0) AS start_time_ms FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? ORDER BY position, chapter_number", &dbID) {
+	}](false, 100, "SELECT COALESCE(title, '') AS title, COALESCE(start_time_ms, 0) AS start_time_ms FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? ORDER BY position, chapter_number", &dbID)
+	for chIndex := range ches {
+		ch := ches[chIndex]
 		if start := float64(ch.Start) / 1000; start < total {
 			chapters = append(chapters, playChapter{Title: ch.Title, Start: start})
 		}
@@ -2221,7 +2269,7 @@ func hlsArgs(
 		args = append(
 			args,
 			"-force_key_frames",
-			"expr:gte(t,n_forced*"+strconv.Itoa(hlsSegment)+")",
+			logger.JoinStrings("expr:gte(t,n_forced*", strconv.Itoa(hlsSegment), ")"),
 		)
 	}
 
@@ -2338,9 +2386,10 @@ func HandlePlayerHLSStart(c *gin.Context) {
 
 	shareID := uint(0)
 	base := "/library/play/hls/"
+
 	if p := currentSharePlayback(c); p != nil {
 		shareID = p.link.ID
-		base = p.base + "/player/segment/"
+		base = logger.JoinStrings(p.base, "/player/segment/")
 	}
 
 	id, shown, status, err := startHLS(
@@ -2366,7 +2415,7 @@ func HandlePlayerHLSStart(c *gin.Context) {
 		http.StatusOK,
 		gin.H{
 			"session": id,
-			"url":     base + id + "/index.m3u8",
+			"url":     logger.JoinStrings(base, id, "/index.m3u8"),
 			"start":   shown,
 		},
 	)
@@ -2491,7 +2540,7 @@ func startHLS(
 			os.RemoveAll(dir)
 
 			return "", 0, http.StatusInternalServerError, errors.New(
-				t("the conversion didn't start: ") + strings.TrimSpace(stderr.messages()),
+				logger.JoinStrings(t("the conversion didn't start: "), strings.TrimSpace(stderr.messages())),
 			)
 		}
 
@@ -2521,7 +2570,8 @@ func hlsOwnedBy(c *gin.Context, id string) bool {
 
 	session := v.(*hlsSession)
 	if p := currentSharePlayback(c); p != nil {
-		return session.shareID == p.link.ID && session.kind == libPlayKinds[p.kind.Type] && session.id == p.fileID()
+		return session.shareID == p.link.ID && session.kind == libPlayKinds[p.kind.Type] &&
+			session.id == p.fileID()
 	}
 
 	return session.shareID == 0 && (acc.Admin() || strings.EqualFold(session.owner, acc.Name))

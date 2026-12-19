@@ -180,8 +180,8 @@ func (s *MovieScraper) Scrape(ctx context.Context, maxPages int) ([]string, erro
 			break
 		}
 
-		for idx := range movies {
-			imdbIDs = s.appendMovieImdbID(imdbIDs, seenIDs, &movies[idx])
+		for movyIndex := range movies {
+			imdbIDs = s.appendMovieImdbID(imdbIDs, seenIDs, &movies[movyIndex])
 		}
 
 		// Per-page spacing is enforced per site in scrapePage (sitethrottle).
@@ -274,7 +274,8 @@ func (s *MovieScraper) scrapePage(ctx context.Context, url string) ([]MovieData,
 
 	var movies []MovieData
 
-	for _, node := range movieNodes {
+	for movieNodeIndex := range movieNodes {
+		node := movieNodes[movieNodeIndex]
 		movie := s.extractMovieData(node)
 		if movie.Title != "" {
 			movies = append(movies, movie)
@@ -355,7 +356,8 @@ func (s *MovieScraper) extractMovieData(node *html.Node) MovieData {
 
 		var genres []string
 
-		for _, gNode := range genreNodes {
+		for genreNodeIndex := range genreNodes {
+			gNode := genreNodes[genreNodeIndex]
 			genre := strings.TrimSpace(htmlquery.InnerText(gNode))
 			if genre != "" {
 				genres = append(genres, genre)
@@ -363,7 +365,7 @@ func (s *MovieScraper) extractMovieData(node *html.Node) MovieData {
 		}
 
 		if len(genres) > 0 {
-			movie.Genre = logger.JoinStringsSep(genres, ", ")
+			movie.Genre = logger.JoinStringsSepSkipEmpty(genres, ", ")
 		}
 	}
 
@@ -387,8 +389,8 @@ func (s *MovieScraper) extractMovieData(node *html.Node) MovieData {
 						"January 2, 2006",
 						"2006",
 					}
-					for i := range formats {
-						if t, err := time.Parse(formats[i], movie.ReleaseDate); err == nil {
+					for formatIndex := range formats {
+						if t, err := time.Parse(formats[formatIndex], movie.ReleaseDate); err == nil {
 							movie.Year = t.Year()
 							break
 						}
