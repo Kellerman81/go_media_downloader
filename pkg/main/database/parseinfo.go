@@ -1179,7 +1179,7 @@ const querySharedTitleSeries = `with shared as (
 		or d.id in (select dbserie_id from dbserie_alternates where slug = ?2 || '-' || substr(d.firstaired, 1, 4)))
 )
 select id from dated where (select count(*) from dated) > 1
-order by substr(firstaired, 1, 4) = ?3 desc, firstaired limit 1`
+order by cast(substr(firstaired, 1, 4) as integer) = ?3 desc, firstaired limit 1`
 
 // PreferOriginalDbserie re-resolves a series found by title when that title is
 // shared by an original and its remake ("Charmed" 1998 and 2018). The name
@@ -1198,11 +1198,9 @@ func (m *ParseInfo) PreferOriginalDbserie(title *string) {
 		return
 	}
 
-	year := logger.IntToString(m.Year)
-
 	var id uint
 
-	Scanrowsdyn(false, querySharedTitleSeries, &id, title, &slug, &year)
+	Scanrowsdyn(false, querySharedTitleSeries, &id, title, &slug, &m.Year)
 
 	if id != 0 {
 		m.DbserieID = id

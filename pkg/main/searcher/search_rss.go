@@ -136,6 +136,20 @@ func (s *ConfigSearcher) handleSeasonSearch(
 		return nil
 	}
 
+	season := ""
+	if p.useseason {
+		season = p.season
+	}
+
+	if !tvSearchPossible(indcfg, season, "") {
+		logger.Logtype("debug", 4).
+			Str(logger.StrIndexer, indcfg.Name).
+			Int(logger.StrTvdb, p.thetvdbid).
+			Msg("Skipping indexer - its tv-search takes no tvdbid or season")
+
+		return nil
+	}
+
 	logger.Logtype("debug", 4).
 		Str(logger.StrIndexer, indcfg.Name).
 		Str("quality", s.Quality.Name).

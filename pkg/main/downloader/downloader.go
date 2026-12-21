@@ -450,15 +450,17 @@ func (d *downloadertype) downloadByClient() (string, error) {
 	switch c := client.(type) {
 	case torrentAdder:
 		url := logger.Checkhtmlentities(d.Nzb.NZB.DownloadURL)
+		data := d.resolveTorrentLink(ctx, &url)
 
 		resp, err := c.AddTorrent(ctx, apiexternal_v2.TorrentAddRequest{
-			URL:      url,
-			SavePath: d.DownloaderCfg.DelugeDlTo,
-			Category: d.Category,
-			Label:    d.Category,
-			Paused:   d.DownloaderCfg.AddPaused,
-			Priority: d.DownloaderCfg.Priority,
-			Options:  d.delugeOptions(),
+			URL:         url,
+			TorrentData: data,
+			SavePath:    d.DownloaderCfg.DelugeDlTo,
+			Category:    d.Category,
+			Label:       d.Category,
+			Paused:      d.DownloaderCfg.AddPaused,
+			Priority:    d.DownloaderCfg.Priority,
+			Options:     d.delugeOptions(),
 		})
 		if err != nil {
 			return "", err
@@ -515,6 +517,37 @@ func addedID(resp *apiexternal_v2.TorrentAddResponse, rawURL string) string {
 	}
 
 	return base.InfoHashFromURL(rawURL)
+}
+
+// resolveLinkClients fetch a torrent link themselves and fail when it
+// redirects to a magnet link (Deluge: "Invalid URI b”"); they take a
+// .torrent file before the URL. qBittorrent follows such links itself and
+// would add a file and the URL twice.
+var resolveLinkClients = map[string]bool{"deluge": true, "rtorrent": true, "transmission": true}
+
+// resolveTorrentLink follows the indexer's download link for the clients
+// that can't: url becomes the magnet link it redirects to, or the .torrent
+// file is returned. On failure the client gets the link as before.
+func (d *downloadertype) resolveTorrentLink(ctx context.Context, url *string) []byte {
+	if !d.Nzb.NZB.IsTorrent || d.Nzb.NZB.Indexer == nil ||
+		!resolveLinkClients[d.DownloaderCfg.DlType] ||
+		!strings.HasPrefix(*url, "http") {
+		return nil
+	}
+
+	magnet, data, err := providers.EnsureIndexer(d.Nzb.NZB.Indexer).FetchTorrent(ctx, *url)
+	if err != nil {
+		logger.Logtype("warn", 0).Err(err).Str("nzb", d.Nzb.NZB.Title).
+			Msg("Torrent link not resolved: the download client gets the link")
+
+		return nil
+	}
+
+	if magnet != "" {
+		*url = magnet
+	}
+
+	return data
 }
 
 // torrentAdder is the add call the torrent download clients share.

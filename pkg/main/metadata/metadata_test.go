@@ -49,7 +49,11 @@ func TestShouldUpdateRuntime(t *testing.T) {
 		{0, 0, true, false},
 		{0, 3, false, false}, // placeholder runtimes are never accepted
 		{0, 95, false, true},
-		{90, 95, false, false},
+		{90, 95, false, true}, // a broadcast slot gives way to exact minutes
+		{120, 86, false, true},
+		{120, 90, false, false},
+		{95, 90, false, false},
+		{97, 95, false, false},
 		{90, 95, true, true},
 		{2, 95, false, true}, // a placeholder current value is replaced
 		{90, 1, true, false},

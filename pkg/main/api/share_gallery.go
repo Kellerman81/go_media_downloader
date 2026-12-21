@@ -420,6 +420,40 @@ func galleryJoinPage(c *gin.Context, g *database.PictureGallery, status int, msg
 	))
 }
 
+// galleryDavHelp tells how to upload to a gallery from an app: the address,
+// the login, the steps per kind of app and their downloads.
+func galleryDavHelp(dav, davLogin string) gomponents.Node {
+	step := func(title, text string, downloads [][3]string) gomponents.Node {
+		return html.Li(
+			html.Class("mb-2"),
+			html.Strong(gomponents.Text(logger.JoinStrings(title, ": "))),
+			gomponents.Text(text),
+			helpDownloads(downloads),
+		)
+	}
+
+	return html.Div(
+		html.Class("mt-1"),
+		gomponents.Text(logger.JoinStrings(t("Address:"), " ")),
+		html.Code(html.Class("user-select-all"), gomponents.Text(dav)),
+		html.Br(),
+		gomponents.Text(davLogin),
+		html.Ul(
+			html.Class("ps-3 mt-2 mb-2"),
+			step(t("Photo sync apps"), t(
+				"PhotoSync, DavRoll, FolderSync and the like: add a WebDAV server with this address and the login above, then choose the folder with your name as the target of the transfer.",
+			), photoSyncDownloads()),
+			step(t("File managers"), t(
+				"Owlfiles, FE File Explorer, Cyberduck, WinSCP, the macOS Finder (Go → Connect to Server) or the Windows Explorer (Map network drive): connect with this address and the login above, then copy your pictures into the folder with your name.",
+			), webdavFileAppDownloads()),
+		),
+		html.P(html.Class("mb-2"), gomponents.Text(t("In PhotoSync turn on Preserve File Dates (settings of the WebDAV target): pictures without a date of their own, such as those saved from a messenger, then keep the date they were taken instead of the upload time."))),
+		gomponents.Text(t(
+			"Only pictures and videos are taken, into the folder with your name. Nothing is overwritten: a picture that is in the gallery already (the same file, whoever sent it) is skipped, another one with the same name is kept under a new name. New pictures show up after a short scan.",
+		)),
+	)
+}
+
 func galleryPage(c *gin.Context, g *database.PictureGallery, name string, member bool) {
 	base := logger.JoinStrings(galleryPrefix, g.Token)
 	q := galleryQuery(g)
@@ -494,17 +528,7 @@ func galleryPage(c *gin.Context, g *database.PictureGallery, name string, member
 		gomponents.If(g.AllowUpload, html.Details(
 			html.Class("small text-muted mb-3"),
 			html.Summary(gomponents.Text(t("Upload from an app (WebDAV)"))),
-			html.Div(
-				html.Class("mt-1"),
-				gomponents.Text(logger.JoinStrings(t("Address:"), " ")),
-				html.Code(html.Class("user-select-all"), gomponents.Text(dav)),
-				html.Br(),
-				gomponents.Text(
-					logger.JoinStrings(davLogin, " ", t(
-						"Your pictures go into the folder with your name; pictures that are in the gallery already are skipped.",
-					)),
-				),
-			),
+			galleryDavHelp(dav, davLogin),
 		)),
 		html.Div(html.ID("phGrid"), renderPhotoGrid(q, base, "")),
 		renderPhotoViewer(),
@@ -887,7 +911,7 @@ func HandleGalleryUpload(c *gin.Context) {
 
 			target := galleryFileTarget(dir, part.FileName())
 
-			switch ok, err := gallerySave(root, target, part); {
+			switch ok, err := gallerySave(root, target, part, time.Time{}); {
 			case target == "":
 				failed++
 			case err != nil:
@@ -939,7 +963,7 @@ var gallerySaveMu sync.Mutex
 // gallerySave stores a file at target without overwriting (a free name
 // when taken) and removes it again when the gallery below root has the
 // same file already, under any name and folder (false: skipped).
-func gallerySave(root, target string, r io.Reader) (bool, error) {
+func gallerySave(root, target string, r io.Reader, mtime time.Time) (bool, error) {
 	if target == "" {
 		return false, nil
 	}
@@ -956,25 +980,33 @@ func gallerySave(root, target string, r io.Reader) (bool, error) {
 	gallerySaveMu.Lock()
 	defer gallerySaveMu.Unlock()
 
-	if galleryHasFile(root, free) {
+	davSetMtime(free, mtime)
+
+	if dup := galleryDuplicate(root, free); dup != "" {
+		davDateDuplicate(target, dup, mtime)
+
 		return false, os.Remove(free)
+	}
+
+	if free != target {
+		davRememberSavedAs(target, free)
 	}
 
 	return true, nil
 }
 
-// galleryHasFile reports whether another file below root has the bytes of
-// file.
-func galleryHasFile(root, file string) bool {
+// galleryDuplicate is another file below root with the bytes of file ("":
+// none).
+func galleryDuplicate(root, file string) string {
 	st, err := os.Stat(file)
 	if err != nil {
-		return false
+		return ""
 	}
 
-	found := false
+	found := ""
 
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || found {
+		if err != nil || found != "" {
 			return nil
 		}
 
@@ -984,7 +1016,7 @@ func galleryHasFile(root, file string) bool {
 
 		if info, err := d.Info(); err == nil && info.Size() == st.Size() &&
 			sameFileContent(p, file) {
-			found = true
+			found = p
 
 			return filepath.SkipAll
 		}
@@ -1152,6 +1184,10 @@ func HandleGalleryDav(c *gin.Context) {
 
 	fsys := galleryFS(g, name)
 
+	if c.Request.Method == "PROPPATCH" && davProppatchDate(c, fsys, c.Param("path")) {
+		return
+	}
+
 	switch c.Request.Method {
 	case http.MethodPut:
 		target := photoSyncTarget(fsys, c.Param("path"))
@@ -1167,7 +1203,7 @@ func HandleGalleryDav(c *gin.Context) {
 			return
 		}
 
-		saved, err := gallerySave(galleryDir(g), target, c.Request.Body)
+		saved, err := gallerySave(galleryDir(g), target, c.Request.Body, davRequestMtime(c))
 		if err != nil {
 			logger.Logtype("warn", 0).Err(err).Str("file", target).Msg("Gallery: upload failed")
 			c.AbortWithStatus(http.StatusInsufficientStorage)

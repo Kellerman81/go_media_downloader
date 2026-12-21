@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/newznab"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -128,7 +129,8 @@ func HandleTestIndexerConnection(c *gin.Context) {
 
 // renderIndexerScanControl is the indexer form's "Scan capabilities": what
 // the indexer's t=caps says, with its values for max_entries and
-// limiter_calls_daily (static/js/indexer-caps.js).
+// limiter_calls_daily; and "Remembered capabilities": the caps the running
+// program checks searches against, to read again (static/js/indexer-caps.js).
 func renderIndexerScanControl() gomponents.Node {
 	return html.Div(
 		html.Class("mt-1"),
@@ -140,6 +142,13 @@ func renderIndexerScanControl() gomponents.Node {
 				html.Class("fa-solid fa-magnifying-glass-chart me-1"),
 			),
 			gomponents.Text("Scan capabilities"),
+		),
+		html.Button(
+			html.Class("btn btn-sm btn-outline-secondary ms-1"),
+			html.Type("button"),
+			gomponents.Attr("onclick", "gmdIndexerRemembered(this)"),
+			html.I(html.Class("fa-solid fa-clock-rotate-left me-1")),
+			gomponents.Text("Remembered capabilities"),
 		),
 		html.Div(html.Class("gmd-caps-out")),
 		html.Script(html.Src("/static/js/indexer-caps.js")),
@@ -206,6 +215,52 @@ func HandleIndexerCaps(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, scan)
+}
+
+// HandleIndexerCapsRemembered returns the capabilities the running program
+// uses for a saved indexer (name) - what its searches are checked against -
+// with when they were read and the last reading's error; refresh=1 reads
+// them from the indexer again first (/admin/indexers/caps/remembered).
+func HandleIndexerCapsRemembered(c *gin.Context) {
+	name := strings.TrimSpace(c.PostForm("name"))
+
+	ix := config.GetSettingsIndexer(name)
+	if ix == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Save the indexer first: only saved indexers have remembered capabilities."})
+
+		return
+	}
+
+	provider := providers.EnsureIndexer(ix)
+	if provider == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": logger.JoinStrings("indexer ", name, " has no provider")})
+
+		return
+	}
+
+	if c.PostForm("refresh") == "1" {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), wizardTestTimeout)
+		defer cancel()
+
+		provider.RefreshCaps(ctx) //nolint:errcheck // reported below as the last reading's error
+	}
+
+	scan, readAt, triedAt, err := provider.RememberedCaps()
+
+	out := gin.H{"scan": scan, "enabled": ix.Enabled}
+	if !readAt.IsZero() {
+		out["readAt"] = readAt.Format(time.RFC3339)
+	}
+
+	if !triedAt.IsZero() {
+		out["triedAt"] = triedAt.Format(time.RFC3339)
+	}
+
+	if err != nil {
+		out["error"] = err.Error()
+	}
+
+	c.JSON(http.StatusOK, out)
 }
 
 // HandleTestDownloaderConnection live-tests a download client's

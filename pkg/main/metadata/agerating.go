@@ -129,13 +129,9 @@ func movieCertifications(
 func seriesCertifications(ctx context.Context, tvdbID int) ([]apiexternal_v2.Certification, error) {
 	provider := providers.GetTMDB()
 
-	found, err := provider.FindSeriesByTVDbID(ctx, tvdbID)
-	if err != nil || found == nil || found.ID == 0 {
-		return nil, err
-	}
-
-	d, err := provider.GetSeriesByID(ctx, found.ID)
-	if err != nil || d == nil {
+	// The find returns the full details, certifications included.
+	d, err := provider.FindSeriesByTVDbID(ctx, tvdbID)
+	if err != nil || d == nil || d.ID == 0 {
 		return nil, err
 	}
 

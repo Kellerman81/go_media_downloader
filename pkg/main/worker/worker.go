@@ -55,8 +55,7 @@ const (
 
 	// Timing constants.
 	queueCheckInterval = 200 * time.Millisecond
-	queueCheckDelay    = 100 * time.Millisecond
-	maxQueueRetries    = 10
+	queueMaxWait       = time.Minute
 
 	// maxPoolQueueSize caps each worker pool's waiting queue - see the comment
 	// at its use in InitWorkerPools.
@@ -851,27 +850,20 @@ func checkQueueCapacity(capa int, waiting uint64, queue, name string) error {
 	return nil
 }
 
-// reserveQueueSlot rate-limits job admission per queue: a slot is free when
-// the last job was admitted at least queueCheckInterval ago, and is taken by
-// compare-and-swap on the queue's last-added timestamp, so concurrent
-// dispatchers cannot both pass the check. While the window is busy it waits in
-// queueCheckDelay steps and gives up after maxQueueRetries waits (re-checking
-// after the last one).
+// reserveQueueSlot rate-limits job admission per queue: jobs are admitted
+// queueCheckInterval apart. Each caller takes the next free slot by
+// compare-and-swap on the queue's last-added timestamp (so concurrent
+// dispatchers get different slots) and waits for it. Before, a caller gave
+// up after about a second, so of the jobs a schedule starts at the same
+// minute only the first few ran. It gives up only when its slot is more
+// than queueMaxWait away.
 func reserveQueueSlot(lastAdded *atomic.Int64, name string) error {
-	for attempt := 0; ; attempt++ {
+	for {
 		prev := lastAdded.Load()
-
 		now := time.Now().UnixNano()
-		if now-prev >= int64(queueCheckInterval) {
-			if lastAdded.CompareAndSwap(prev, now) {
-				return nil
-			}
+		slot := max(now, prev+int64(queueCheckInterval))
 
-			// Another dispatcher took the slot first - re-evaluate.
-			continue
-		}
-
-		if attempt >= maxQueueRetries {
+		if slot-now > int64(queueMaxWait) {
 			logger.Logtype("error", 1).
 				Str(logger.StrJob, name).
 				Msg("queue recently added")
@@ -879,7 +871,13 @@ func reserveQueueSlot(lastAdded *atomic.Int64, name string) error {
 			return ErrNotQueued
 		}
 
-		time.Sleep(queueCheckDelay)
+		if lastAdded.CompareAndSwap(prev, slot) {
+			if wait := slot - now; wait > 0 {
+				time.Sleep(time.Duration(wait))
+			}
+
+			return nil
+		}
 	}
 }
 

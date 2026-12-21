@@ -211,6 +211,17 @@ func GetPicture(id *uint) (*Picture, error) {
 	return Structscan[Picture]("select "+PictureColumns+" from pictures where id = ?", false, id)
 }
 
+// GetPictureByLocation is the picture of a file.
+func GetPictureByLocation(location *string) (*Picture, error) {
+	return Structscan[Picture]("select "+PictureColumns+" from pictures where location = ?", false, location)
+}
+
+// SetPictureFileDate stores a new modification time of a picture's file
+// and its taken date.
+func SetPictureFileDate(id *uint, mtime *int64, takenAt *string) {
+	ExecN("update pictures set file_mtime = ?, taken_at = ? where id = ?", mtime, takenAt, id)
+}
+
 // SetPictureFavorite marks or unmarks pictures as favorites.
 func SetPictureFavorite(ids []uint, on *bool) {
 	for idIndex := range ids {

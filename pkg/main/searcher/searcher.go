@@ -54,6 +54,12 @@ type ConfigSearcher struct {
 	// isSeasonSearch indicates this is a season or date-series name search
 	// (searchTypeSeason or searchTypeSeasonDate) that should use getmediadatarss
 	isSeasonSearch bool
+	// searchTitles are the titles chosen for a manual search
+	// (SetSearchTitles): they replace the title and alternate title queries.
+	searchTitles []string
+	// allTitles: search the title and all alternate titles after the ID
+	// search (SetSearchAllTitles), e.g. for many entries at once.
+	allTitles bool
 	// Cfgp is a pointer to a MediaTypeConfig
 	Cfgp *config.MediaTypeConfig
 	// Quality is a pointer to a QualityConfig
@@ -141,6 +147,8 @@ func (s *ConfigSearcher) reset() {
 	s.searchActionType = ""
 	s.isArtistAuthorSearch = false
 	s.isSeasonSearch = false
+	s.searchTitles = nil
+	s.allTitles = false
 	// Clear config references so a pooled searcher can never carry a stale
 	// quality profile into its next use (NewSearcher only overwrites Quality
 	// when the caller provides one).
@@ -239,6 +247,56 @@ func NewSearcher(
 	return s
 }
 
+// SetSearchAllTitles makes the search query the title and every alternate
+// title after the ID search (titles whose words another one already
+// covers are left out).
+func (s *ConfigSearcher) SetSearchAllTitles(all bool) {
+	s.allTitles = all
+}
+
+// allSearchTitles are the title and the alternate titles, without those
+// whose words an earlier one already covers.
+func allSearchTitles(title string, alts []syncops.DbstaticTwoStringOneInt) []string {
+	out := make([]string, 0, len(alts)+1)
+	sets := make([][]string, 0, len(alts)+1)
+
+	add := func(t string) {
+		logger.StringRemoveAllRunesP(&t, '&', '(', ')')
+		if t = strings.Join(strings.Fields(t), " "); t == "" {
+			return
+		}
+
+		words := titleToWordSet(t)
+		if isWordSetRedundant(words, sets) {
+			return
+		}
+
+		sets = append(sets, words)
+		out = append(out, t)
+	}
+
+	add(title)
+
+	for i := range alts {
+		add(alts[i].Str1)
+	}
+
+	return out
+}
+
+// SetSearchTitles sets the titles a manual search queries after the ID
+// search, instead of the title and the alternate titles; empty ones are
+// left out.
+func (s *ConfigSearcher) SetSearchTitles(titles []string) {
+	s.searchTitles = s.searchTitles[:0]
+
+	for i := range titles {
+		if t := strings.TrimSpace(titles[i]); t != "" {
+			s.searchTitles = append(s.searchTitles, t)
+		}
+	}
+}
+
 // MediaSearch searches indexers for the given media entry (movie or TV episode)
 // using the configured quality profile. It handles filling search variables,
 // executing searches across enabled indexers, parsing results, and optionally
@@ -288,7 +346,7 @@ func (s *ConfigSearcher) MediaSearch(
 	defer plsearchparam.Put(p)
 
 	p.mediaid = mediaid
-	p.titlesearch = titlesearch
+	p.titlesearch = titlesearch || len(s.searchTitles) > 0 || s.allTitles
 	p.searchtype = searchTypeMissing
 
 	handler := mediatype.Get(cfgp.IsType)
@@ -393,11 +451,15 @@ func (s *ConfigSearcher) MediaSearch(
 
 	// logger.Logtype("debug", 1).Uint("mediaid", mediaid).Bool("titlesearch", titlesearch).Msg("Pre Alternative Titles")
 
-	if titlesearch || s.Quality.BackupSearchForTitle || s.Quality.BackupSearchForAlternateTitle {
+	if p.titlesearch || s.Quality.BackupSearchForTitle || s.Quality.BackupSearchForAlternateTitle {
 		p.sourcealttitles = database.GetDbstaticTwoStringOneInt(
 			database.Getentryalternatetitlesdirect(&p.e.Dbid, s.Cfgp.IsType),
 			p.e.Dbid,
 		)
+	}
+
+	if s.allTitles && len(s.searchTitles) == 0 {
+		s.searchTitles = allSearchTitles(p.e.WantedTitle, p.sourcealttitles)
 	}
 
 	// logger.Logtype("debug", 1).Uint("mediaid", mediaid).Msg("Pre searchindexers")
@@ -590,10 +652,8 @@ func (s *ConfigSearcher) searchnameid(
 	// Query-only media types (books, audiobooks, music) always use query search
 	// as they don't have IMDB/TVDB IDs for ID-based search.
 	// HasSearchID checks if the entry has a valid search ID for the media type.
-	usequerysearch := p.titlesearch ||
-		!mediatype.SupportsIDSearch(s.Cfgp.IsType) ||
-		!mediatype.HasSearchID(s.Cfgp.IsType, &p.e) ||
-		noIDSearch(indcfg, s.Cfgp.IsType)
+	idsearch := mediatype.SupportsIDSearch(s.Cfgp.IsType) && mediatype.HasSearchID(s.Cfgp.IsType, &p.e)
+	usequerysearch := !idsearch
 
 	// Collect this indexer's results in a goroutine-local slice so result-count
 	// decisions (title fallback, first-found short-circuit) are per-indexer and
@@ -608,8 +668,27 @@ func (s *ConfigSearcher) searchnameid(
 	// search_for_title_if_empty).
 	altOnly := false
 
+	// An indexer that can't search by the ID (its caps, or an earlier
+	// "not supported" answer) is treated like an empty ID search: the
+	// quality's title settings decide, otherwise it is skipped.
+	if idsearch && !idSearchPossible(indcfg, s.Cfgp.IsType, p.e.NZB.Season, p.e.NZB.Episode) {
+		idsearch = false
+
+		title, alt := s.noIDTitleSearch(p)
+		if !title && !alt {
+			logger.Logtype("debug", 2).
+				Str(logger.StrIndexer, indcfg.Name).
+				Str("search_type", s.searchActionType).
+				Msg("Skipping indexer - no ID search, and the quality searches no titles")
+
+			return nil
+		}
+
+		usequerysearch, altOnly = true, alt
+	}
+
 	// ID-based search (more efficient)
-	if !usequerysearch {
+	if idsearch {
 		logger.Logtype("debug", 2).
 			Str(logger.StrIndexer, indcfg.Name).
 			Str("search_type", s.searchActionType).
@@ -618,14 +697,19 @@ func (s *ConfigSearcher) searchnameid(
 		err = s.performIDSearch(ctx, p, indcfg, cats, &local)
 
 		if errors.Is(err, newznab.ErrUnsupportedQuery) {
-			// The indexer has no ID search: its titles are the only way in.
+			// The indexer has no ID search after all (its caps didn't say).
 			setNoIDSearch(indcfg, s.Cfgp.IsType)
 			logger.Logtype("info", 2).
 				Str(logger.StrIndexer, indcfg.Name).
 				Err(err).
-				Msg("Indexer has no ID search, searching by title from now on")
+				Msg("Indexer has no ID search: from now on the quality's title settings decide")
 
 			err = nil
+			usequerysearch, altOnly = s.noIDTitleSearch(p)
+			usequerysearch = usequerysearch || altOnly
+		} else if p.titlesearch {
+			// "Search by ID and title": the titles too, whatever the ID
+			// search found.
 			usequerysearch = true
 		} else if title, alt := idSearchFallback(s.Quality, len(local.Arr)); title || alt {
 			// Fall back to the titles when the ID search found nothing.
@@ -685,6 +769,47 @@ func setNoIDSearch(indcfg *config.IndexersConfig, isType uint) {
 	noIDSearchSeen.Store(noIDSearchKey(indcfg, isType), struct{}{})
 }
 
+// idSearchPossible: whether the indexer can run the ID search of the media
+// type with every parameter it sends, by its caps (movie-search with
+// imdbid; tv-search with tvdbid, and season / ep when the episode has them)
+// and by no earlier "not supported" answer.
+func idSearchPossible(indcfg *config.IndexersConfig, isType uint, season, episode string) bool {
+	if noIDSearch(indcfg, isType) {
+		return false
+	}
+
+	switch isType {
+	case config.MediaTypeMovie:
+		return providers.EnsureIndexer(indcfg).SupportsSearch("movie-search", "imdbid")
+	case config.MediaTypeSeries:
+		return tvSearchPossible(indcfg, season, episode)
+	}
+
+	return true
+}
+
+// tvSearchPossible: whether the indexer's tv-search takes tvdbid and, when
+// given, season and ep. Without them the indexer would ignore the filter
+// and answer with any episodes of the series.
+func tvSearchPossible(indcfg *config.IndexersConfig, season, episode string) bool {
+	idx := providers.EnsureIndexer(indcfg)
+
+	return idx.SupportsSearch("tv-search", "tvdbid") &&
+		(season == "" || idx.SupportsSearch("tv-search", "season")) &&
+		(episode == "" || idx.SupportsSearch("tv-search", "ep"))
+}
+
+// noIDTitleSearch: what to search on an indexer without the ID search: the
+// titles when the search asks for them, else what the quality does after
+// an empty ID search.
+func (s *ConfigSearcher) noIDTitleSearch(p *searchParams) (title, altOnly bool) {
+	if p.titlesearch {
+		return true, false
+	}
+
+	return idSearchFallback(s.Quality, 0)
+}
+
 // idSearchFallback: after an ID search with found results, whether to
 // search the titles (search_for_title_if_empty) or only the alternate
 // titles (search_for_alternate_title_if_empty, which needs
@@ -715,6 +840,10 @@ func (s *ConfigSearcher) performTitleSearch(
 	results *apiexternal_v2.NzbSlice,
 	altOnly bool,
 ) error {
+	if len(s.searchTitles) > 0 {
+		return s.searchChosenTitles(ctx, p, indcfg, cats, results)
+	}
+
 	var err error
 
 	// Primary title search
@@ -815,6 +944,34 @@ func (s *ConfigSearcher) performTitleSearch(
 			} else if err == nil {
 				err = errsub
 			}
+		}
+	}
+
+	return err
+}
+
+// searchChosenTitles queries the titles chosen for a manual search, each
+// with the year or episode identifier, until the first finds something
+// with check_until_first_found.
+func (s *ConfigSearcher) searchChosenTitles(
+	ctx context.Context,
+	p *searchParams,
+	indcfg *config.IndexersConfig,
+	cats int,
+	results *apiexternal_v2.NzbSlice,
+) error {
+	var err error
+
+	for i := range s.searchTitles {
+		searchstr := s.searchTitles[i]
+		logger.StringRemoveAllRunesP(&searchstr, '&', '(', ')')
+
+		if errsub := s.executeQuerySearch(ctx, p, indcfg, cats, searchstr, "Chosen Title", results); errsub == nil {
+			if s.Quality.CheckUntilFirstFound && len(results.Arr) > 0 {
+				break
+			}
+		} else if err == nil {
+			err = errsub
 		}
 	}
 
@@ -1306,7 +1463,7 @@ func (s *ConfigSearcher) searchparse(
 			if provider := providers.EnsureIndexer(entry.NZB.Indexer); provider != nil {
 				entry.Info.Resolution = resolutionFromCategory(
 					entry.NZB.Category,
-					provider.SupportedCategories,
+					provider.SupportedCategories(),
 				)
 			}
 		}
@@ -1315,7 +1472,8 @@ func (s *ConfigSearcher) searchparse(
 			handler.ClearUntrustedID(entry)
 		}
 
-		if err := parser.GetDBIDs(&entry.Info, s.Cfgp, true, false); err != nil {
+		if err := parser.GetDBIDs(&entry.Info, s.Cfgp, true, false); err != nil &&
+			!s.searchedMovieTitle(e, entry, isRSS, err) {
 			s.logdenied1Str(
 				err.Error(),
 				entry,
@@ -1448,6 +1606,32 @@ func (s *ConfigSearcher) executeQuerySearch(
 	}
 
 	return nil
+}
+
+// searchedMovieTitle takes a release that a search for one movie found but
+// whose title names no movie of the library, when its title is that of the
+// searched movie (articles aside, with its year): "Christmas at the Keller
+// Ranch" for "Christmas at Keller Ranch".
+func (s *ConfigSearcher) searchedMovieTitle(
+	e, entry *apiexternal_v2.Nzbwithprio,
+	isRSS bool,
+	err error,
+) bool {
+	if isRSS || e == nil || e.Dbid == 0 || e.NzbmovieID == 0 || e.WantedTitle == "" ||
+		s.Cfgp.IsType != config.MediaTypeMovie || !errors.Is(err, logger.ErrNotFoundDbmovie) ||
+		e.Info.Year == 0 || s.Quality == nil {
+		return false
+	}
+
+	if !database.ChecknzbtitleB(e.WantedTitle, "", entry.NZB.Title, s.Quality.CheckYear1, e.Info.Year) {
+		return false
+	}
+
+	entry.Info.DbmovieID = e.Dbid
+	entry.Info.MovieID = e.NzbmovieID
+	entry.Info.ListID = e.Info.ListID
+
+	return true
 }
 
 // getmediadata validates the media data in the given entry against the

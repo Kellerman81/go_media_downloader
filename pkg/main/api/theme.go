@@ -154,6 +154,34 @@ const themeHeadScript = `(function () {
 		if (!g || !window.gmdSetSetting) { go(); return; }
 		window.gmdSetSetting('view_' + page + '_' + g, p.toString()).then(go, go);
 	};
+	// gmdMbarCount shows on a filter bar's phone Filter button (form.gmd-mbar,
+	// filterBarToggles) how many filters are set: the named fields in its
+	// .gmd-mf parts (and data-gmd-extra) with a value other than "", "all"
+	// or their default (data-gmd-defaults: name=value,...), less
+	// data-gmd-skip (sort order, grouping).
+	window.gmdMbarCount = function (form) {
+		var badge = form.querySelector('.gmd-mf-count');
+		if (!badge) { return; }
+		var skip = (form.dataset.gmdSkip || '').split(','), extra = (form.dataset.gmdExtra || '').split(','), set = {};
+		var defaults = (form.dataset.gmdDefaults || '').split(',');
+		Array.prototype.forEach.call(form.elements, function (el) {
+			if (!el.name || el.disabled || skip.indexOf(el.name) >= 0) { return; }
+			if (!el.closest('.gmd-mf') && extra.indexOf(el.name) < 0) { return; }
+			if ((el.type === 'checkbox' || el.type === 'radio') && !el.checked) { return; }
+			if (el.value === '' || el.value === 'all' || defaults.indexOf(el.name + '=' + el.value) >= 0) { return; }
+			set[el.name] = true;
+		});
+		var n = Object.keys(set).length;
+		badge.textContent = n;
+		badge.classList.toggle('d-none', n === 0);
+	};
+	var gmdMbarAll = function () { document.querySelectorAll('form.gmd-mbar').forEach(window.gmdMbarCount); };
+	document.addEventListener('change', function (e) {
+		var f = e.target.closest && e.target.closest('form.gmd-mbar');
+		if (f) { setTimeout(function () { window.gmdMbarCount(f); }, 0); }
+	});
+	document.addEventListener('htmx:afterSwap', gmdMbarAll);
+	if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', gmdMbarAll); } else { gmdMbarAll(); }
 	window.gmdSetLang = function (l) {
 		if (window.gmdSettings) { window.gmdSettings.lang = l; }
 		var tok = /(?:^|; )csrf_token=([^;]+)/.exec(document.cookie);

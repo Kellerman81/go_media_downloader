@@ -144,7 +144,9 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 		renderLinkTabs(t("Picture groups"), tabs, gomponents.Group([]gomponents.Node{
 			html.Form(
 				html.ID("phForm"),
-				html.Class("card border-0 shadow-sm mb-3"),
+				html.Class("card border-0 shadow-sm mb-3 gmd-mbar"),
+				html.Data("gmd-skip", "sort,by"),
+				html.Data("gmd-extra", "country,area"),
 				hx.Get("/photos/grid"),
 				hx.Target("#phGrid"),
 				hx.PushURL("false"),
@@ -168,7 +170,7 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 						html.Class("d-flex flex-wrap gap-2 align-items-center"),
 						html.Input(
 							html.Type("search"),
-							html.Class("form-control form-control-sm"),
+							html.Class("form-control form-control-sm gmd-msearch"),
 							html.Style("flex:1 1 12rem;max-width:28rem"),
 							html.ID(
 								"phSearch",
@@ -178,19 +180,7 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 							html.Placeholder(t("Search: file, place, person, tag…")),
 							gomponents.Attr("aria-label", t("Search")),
 						),
-						html.Button(
-							html.Type("button"),
-							html.Class("btn btn-sm btn-outline-secondary d-md-none"),
-							gomponents.Attr(
-								"onclick",
-								"this.closest('form').classList.toggle('ph-open')",
-							),
-							gomponents.Attr("aria-label", t("Filter")),
-							html.I(
-								html.Class("fa-solid fa-filter me-1"),
-							),
-							gomponents.Text(t("Filter")),
-						),
+						filterBarToggles("btn-sm"),
 						sel(
 							"folder",
 							t("All folders"),
@@ -212,13 +202,13 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 						sel("place", t("All places"), q.Place, facets["place"], nil),
 						sel("camera", t("All cameras"), q.Camera, facets["camera"], nil),
 						html.Select(
-							html.Class("form-select form-select-sm ph-filter-sel"),
+							html.Class("form-select form-select-sm ph-filter-sel gmd-mf"),
 							html.Name("sort"),
 							gomponents.Attr("aria-label", t("Sort")),
 							gomponents.Group(sortNodes),
 						),
 						html.Select(
-							html.Class("form-select form-select-sm ph-filter-sel"),
+							html.Class("form-select form-select-sm ph-filter-sel gmd-mf"),
 							html.Style("width:auto"),
 							html.Name("by"),
 							gomponents.Attr("aria-label", t("Group by")),
@@ -226,7 +216,7 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 							gomponents.Group(byNodes),
 						),
 						html.Input(
-							html.Class("btn-check"),
+							html.Class("btn-check gmd-mf"),
 							html.Type("checkbox"),
 							html.Name("fav"),
 							html.Value("1"),
@@ -234,7 +224,7 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 							gomponents.If(q.Fav, html.Checked()),
 						),
 						html.Label(
-							html.Class("btn btn-sm btn-outline-warning ph-favtoggle text-nowrap"),
+							html.Class("btn btn-sm btn-outline-warning ph-favtoggle text-nowrap gmd-mf"),
 							html.For("phFav"),
 							html.I(
 								html.Class("fa-solid fa-star me-1"),
@@ -243,7 +233,7 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 						),
 						html.Button(
 							html.Type("button"),
-							html.Class("btn btn-sm btn-outline-secondary text-nowrap"),
+							html.Class("btn btn-sm btn-outline-secondary text-nowrap gmd-mf"),
 							html.Title(
 								t(
 									"Clear the search and all filters, and sort by the default again",
@@ -255,7 +245,7 @@ func renderPhotos(groups []string, q photoQuery, acc *userAccess) gomponents.Nod
 						),
 					),
 					html.Div(
-						html.Class("d-flex flex-wrap gap-2 align-items-center mt-2"),
+						html.Class("d-flex flex-wrap gap-2 align-items-center mt-2 ph-tools-row"),
 						html.I(html.Class("fa-solid fa-image text-muted small")),
 						html.Input(
 							html.Type("range"),
@@ -497,7 +487,7 @@ func photoFilterSelect(
 		counts = append(counts, o.Count)
 	}
 
-	class := "ph-filter-sel"
+	class := "ph-filter-sel gmd-mf"
 	if len(opts) == 0 {
 		class = logger.JoinStrings(class, " d-none")
 	}

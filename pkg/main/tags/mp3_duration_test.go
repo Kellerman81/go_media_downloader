@@ -1,6 +1,7 @@
 package tags
 
 import (
+	"bufio"
 	"bytes"
 	"io"
 	"os"
@@ -74,7 +75,7 @@ func frameWalkDuration(tb testing.TB, path string) (time.Duration, int64) {
 		tb.Fatal("no MPEG frame found")
 	}
 
-	frames, _ := mp3CountFrames(f, audioStart+int64(off))
+	frames, _ := mp3CountFrames(bufio.NewReaderSize(nil, 64*1024), f, audioStart+int64(off))
 
 	return framesToDuration(frames, fh.samplesPerFrame(), fh.sampleRate), frames
 }

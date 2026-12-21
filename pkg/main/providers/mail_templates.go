@@ -383,8 +383,10 @@ const maxMailIcon = 1 << 20
 const mailIconCID = "gmd-icon"
 
 // mailIcon is the icon's address in a mail, and the image to embed:
-// embedded (inline) where the mail provider can, else linked at the public
-// address. SVG isn't shown by most mail programs: linked or left out.
+// linked at the public address when there is one, embedded (inline) only
+// without one and where the mail provider can. Gmail lists every embedded
+// picture as an attachment; data: URIs it doesn't show at all. SVG isn't
+// shown by most mail programs: linked or left out.
 func mailIcon(inline bool) (string, *apiexternal_v2.InlineImage) {
 	icon := strings.TrimSpace(config.GetSettingsGeneral().BrandIcon)
 	if strings.HasPrefix(icon, "http://") || strings.HasPrefix(icon, "https://") {
@@ -394,6 +396,11 @@ func mailIcon(inline bool) (string, *apiexternal_v2.InlineImage) {
 	file, link := icon, "/brand/icon"
 	if icon == "" {
 		file, link = "."+DefaultBrandIcon, DefaultBrandIcon
+	}
+
+	base := PublicURL()
+	if base != "" {
+		return logger.JoinStrings(base, link), nil
 	}
 
 	ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(file)))
@@ -411,10 +418,6 @@ func mailIcon(inline bool) (string, *apiexternal_v2.InlineImage) {
 				}
 			}
 		}
-	}
-
-	if base := PublicURL(); base != "" {
-		return logger.JoinStrings(base, link), nil
 	}
 
 	return "", nil

@@ -2,6 +2,8 @@
 // shows what an indexer's form row describes (server, result limit, daily
 // API and grab limits, search types with their parameters, categories) and
 // offers its values for max_entries and limiter_calls_daily;
+// gmdIndexerRemembered(button) shows the caps the running program uses for
+// the saved indexer (and reads them again);
 // gmdPickCategories(button) picks a quality indexer row's
 // categories_indexer from the indexer's category list. Every field that
 // uses it includes this file, so it defines itself once.
@@ -68,44 +70,83 @@
 		return ul;
 	}
 
+	// box renders a caps answer (CapsScan) with Apply buttons for row.
+	function box(row, d) {
+		var b = el('div', 'border rounded p-2 mt-2 small');
+		b.appendChild(line(row, 'Server', (d.serverTitle || '?') + (d.serverVersion ? ' ' + d.serverVersion : '')));
+		if (d.maxResults) { b.appendChild(line(row, 'Results per request (max)', d.maxResults, 'MaxEntries')); }
+		if (d.defaultLimit) { b.appendChild(line(row, 'Results per request (default)', d.defaultLimit)); }
+		if (d.apiMax) {
+			b.appendChild(line(row, 'API calls per day', d.apiMax, 'LimitercallsDaily'));
+			b.appendChild(line(row, 'API calls used today', d.apiCurrent));
+		} else {
+			b.appendChild(el('div', 'text-muted mb-1', 'The indexer reports no daily API limit (look it up on its site for limiter_calls_daily).'));
+		}
+		if (d.grabMax) { b.appendChild(line(row, 'Downloads per day', d.grabMax + ' (used today: ' + d.grabCurrent + ')')); }
+		if (d.searches && d.searches.length) {
+			var t = el('table', 'table table-sm mt-2 mb-2');
+			var head = t.createTHead().insertRow();
+			['Search', 'Available', 'Parameters'].forEach(function (h) { head.appendChild(el('th', '', h)); });
+			var body = t.createTBody();
+			d.searches.forEach(function (s) {
+				var tr = body.insertRow();
+				tr.insertCell().textContent = s.type;
+				tr.insertCell().textContent = s.available ? 'yes' : 'no';
+				tr.insertCell().textContent = (s.params || []).join(', ');
+			});
+			b.appendChild(t);
+		}
+		var det = el('details', '');
+		det.appendChild(el('summary', '', 'Categories (' + (d.categories || []).length + ')'));
+		det.appendChild(catTree(d.categories || []));
+		b.appendChild(det);
+		return b;
+	}
+
+	function failed(out, text) {
+		out.innerHTML = '';
+		out.appendChild(el('div', 'alert alert-danger py-1 px-2 mt-2 small', text));
+	}
+
 	window.gmdIndexerScan = function (btn) {
 		var row = rowOf(btn), out = btn.parentElement.querySelector('.gmd-caps-out');
 		var val = function (s) { var f = field(row, s); return f ? f.value.trim() : ''; };
 		out.innerHTML = '<span class="text-muted small">Reading the capabilities…</span>';
 		caps({ url: val('URL'), apikey: val('Apikey'), customapi: val('Customapi'), customurl: val('Customurl') })
-			.then(function (d) {
-				out.innerHTML = '';
-				var box = el('div', 'border rounded p-2 mt-2 small');
-				box.appendChild(line(row, 'Server', (d.serverTitle || '?') + (d.serverVersion ? ' ' + d.serverVersion : '')));
-				if (d.maxResults) { box.appendChild(line(row, 'Results per request (max)', d.maxResults, 'MaxEntries')); }
-				if (d.defaultLimit) { box.appendChild(line(row, 'Results per request (default)', d.defaultLimit)); }
-				if (d.apiMax) {
-					box.appendChild(line(row, 'API calls per day', d.apiMax, 'LimitercallsDaily'));
-					box.appendChild(line(row, 'API calls used today', d.apiCurrent));
-				} else {
-					box.appendChild(el('div', 'text-muted mb-1', 'The indexer reports no daily API limit (look it up on its site for limiter_calls_daily).'));
-				}
-				if (d.grabMax) { box.appendChild(line(row, 'Downloads per day', d.grabMax + ' (used today: ' + d.grabCurrent + ')')); }
-				if (d.searches && d.searches.length) {
-					var t = el('table', 'table table-sm mt-2 mb-2');
-					var head = t.createTHead().insertRow();
-					['Search', 'Available', 'Parameters'].forEach(function (h) { head.appendChild(el('th', '', h)); });
-					var body = t.createTBody();
-					d.searches.forEach(function (s) {
-						var tr = body.insertRow();
-						tr.insertCell().textContent = s.type;
-						tr.insertCell().textContent = s.available ? 'yes' : 'no';
-						tr.insertCell().textContent = (s.params || []).join(', ');
-					});
-					box.appendChild(t);
-				}
-				var det = el('details', '');
-				det.appendChild(el('summary', '', 'Categories (' + (d.categories || []).length + ')'));
-				det.appendChild(catTree(d.categories || []));
-				box.appendChild(det);
-				out.appendChild(box);
-			})
-			.catch(function (e) { out.innerHTML = ''; out.appendChild(el('div', 'alert alert-danger py-1 px-2 mt-2 small', 'Scan failed: ' + e.message)); });
+			.then(function (d) { out.innerHTML = ''; out.appendChild(box(row, d)); })
+			.catch(function (e) { failed(out, 'Scan failed: ' + e.message); });
+	};
+
+	// gmdIndexerRemembered shows the caps the running program checks this
+	// saved indexer's searches against; refresh reads them again first.
+	window.gmdIndexerRemembered = function (btn, refresh) {
+		var row = rowOf(btn), out = btn.closest('.mt-1').querySelector('.gmd-caps-out');
+		var name = field(row, 'Name');
+		if (!name || !name.value.trim()) { failed(out, 'Enter and save the indexer name first.'); return; }
+		out.innerHTML = '<span class="text-muted small">' + (refresh ? 'Reading the capabilities again…' : 'Loading…') + '</span>';
+		fetch('/admin/indexers/caps/remembered', {
+			method: 'POST', credentials: 'same-origin',
+			body: new URLSearchParams({ name: name.value.trim(), refresh: refresh ? '1' : '0' }),
+			headers: { 'X-CSRF-Token': csrf() }
+		}).then(function (r) {
+			return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; });
+		}).then(function (d) {
+			out.innerHTML = '';
+			var head = el('div', 'd-flex align-items-center gap-2 mt-2 small');
+			var when = function (s) { return s ? new Date(s).toLocaleString() : ''; };
+			head.appendChild(el('span', d.scan ? 'text-success' : 'text-warning',
+				d.scan ? 'Remembered since ' + when(d.readAt) : (d.enabled ? 'Not read yet: searches use the indexer without checking.' : 'Not read: the indexer is disabled.')));
+			var again = el('button', 'btn btn-sm btn-outline-primary py-0 px-2', 'Refresh now');
+			again.type = 'button';
+			again.onclick = function () { window.gmdIndexerRemembered(btn, true); };
+			head.appendChild(again);
+			out.appendChild(head);
+			if (d.error) {
+				out.appendChild(el('div', 'alert alert-warning py-1 px-2 mt-1 mb-0 small',
+					'Last reading (' + when(d.triedAt) + ') failed: ' + d.error + (d.scan ? ' - the capabilities read before stay in use.' : '')));
+			}
+			if (d.scan) { out.appendChild(box(row, d.scan)); }
+		}).catch(function (e) { failed(out, 'Can\'t load the remembered capabilities: ' + e.message); });
 	};
 
 	function modal() {

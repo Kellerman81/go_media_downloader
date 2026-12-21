@@ -189,6 +189,51 @@ func bytesPerOp(tb testing.TB, iters int, fn func()) uint64 {
 	return (m1.TotalAlloc - m0.TotalAlloc) / uint64(iters)
 }
 
+// TestFLACWithID3v2 reads and tags a FLAC file with an ID3v2 tag in front
+// of the stream, as some rippers write it.
+func TestFLACWithID3v2(t *testing.T) {
+	src, err := os.ReadFile(testFLACSample)
+	if err != nil {
+		t.Skipf("sample %s not available (%v)", testFLACSample, err)
+	}
+
+	frame := append([]byte("TIT2\x00\x00\x00\x06\x00\x00\x00"), "Hello"...)
+	id3 := append([]byte{'I', 'D', '3', 3, 0, 0, 0, 0, 0, byte(len(frame))}, frame...)
+	path := writeFile(t, t.TempDir(), "id3.flac", append(id3, src...))
+
+	h := NewFLACHandler()
+
+	want, err := h.ReadTags(testFLACSample)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := h.ReadTags(path)
+	if err != nil {
+		t.Fatalf("ReadTags: %v", err)
+	}
+
+	if got.Title != want.Title || got.SampleRate != want.SampleRate {
+		t.Errorf("read %q %d, want %q %d", got.Title, got.SampleRate, want.Title, want.SampleRate)
+	}
+
+	if _, err := exec.LookPath("metaflac"); err != nil {
+		return
+	}
+
+	if err := h.WriteTags(context.Background(), path, &AudioTags{
+		Title:     "Neu",
+		CoverData: tinyPNG(t, 10),
+		CoverMIME: "image/png",
+	}); err != nil {
+		t.Fatalf("WriteTags: %v", err)
+	}
+
+	if got, err = h.ReadTagsWithCover(path); err != nil || got.Title != "Neu" || len(got.CoverData) == 0 {
+		t.Errorf("after WriteTags: %v, title %q, cover %d bytes", err, got.Title, len(got.CoverData))
+	}
+}
+
 func TestFLACReadTags(t *testing.T) {
 	if _, err := os.Stat(testFLACSample); err != nil {
 		t.Skipf("sample %s not available (%v) - skipping", testFLACSample, err)

@@ -715,7 +715,6 @@ func (s *Organizer) cleanUpAlbumFolder(folder string) {
 
 // folderHasRecentFiles returns true if any file in the folder was created or modified within the last minute.
 func folderHasRecentFiles(folder string) bool {
-	cutoff := logger.TimeGetNow().Add(-1 * time.Minute)
 	hasRecent := false
 
 	_ = filepath.WalkDir(folder, func(_ string, d fs.DirEntry, err error) error {
@@ -728,7 +727,7 @@ func folderHasRecentFiles(folder string) bool {
 			return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
 		}
 
-		if logger.TimeAfter(info.ModTime(), cutoff) {
+		if modifiedRecently(info.ModTime(), time.Minute) {
 			hasRecent = true
 			return fs.SkipAll
 		}
@@ -2699,7 +2698,6 @@ func OrganizeSingleFolder(
 
 	fpaths := files
 	for fpathIndex := range fpaths {
-		fpath := fpaths[fpathIndex]
 		if err := ctx.Err(); err != nil {
 			if walkErr == nil {
 				walkErr = err
@@ -2708,21 +2706,21 @@ func OrganizeSingleFolder(
 			break
 		}
 
-		switch mediaFileSkipReason(cfgp, s.sourcepathCfg, fpath) {
+		switch mediaFileSkipReason(cfgp, s.sourcepathCfg, fpaths[fpathIndex]) {
 		case "":
 		case skipUnpacking:
 			logger.Logtype("warn", 1).
-				Str(logger.StrFile, fpath).
+				Str(logger.StrFile, fpaths[fpathIndex]).
 				Msg("skipped - unpacking")
 
 			continue
 
 		case skipDisallowed:
 			logger.Logtype("warn", 1).
-				Str(logger.StrFile, fpath).
+				Str(logger.StrFile, fpaths[fpathIndex]).
 				Msg("skipped - disallowed")
 
-			reportImport(ctx, ImportResult{File: fpath, Reason: "disallowed"})
+			reportImport(ctx, ImportResult{File: fpaths[fpathIndex], Reason: "disallowed"})
 
 			continue
 
@@ -2730,8 +2728,8 @@ func OrganizeSingleFolder(
 			continue
 		}
 
-		if isUnmatchedFile(cfgp, &fpath) {
-			reportImport(ctx, ImportResult{File: fpath, Reason: "unmatched_before"})
+		if isUnmatchedFile(cfgp, &fpaths[fpathIndex]) {
+			reportImport(ctx, ImportResult{File: fpaths[fpathIndex], Reason: "unmatched_before"})
 
 			continue
 		}
@@ -2740,16 +2738,16 @@ func OrganizeSingleFolder(
 
 		organized, moveReason, result := s.walkorganizefolder(
 			ctx,
-			fpath,
+			fpaths[fpathIndex],
 			folder,
 			cfgp,
 			importAddFound,
 		)
 
 		if organized {
-			reportImport(ctx, ImportResult{File: fpath, Target: s.lastTarget})
+			reportImport(ctx, ImportResult{File: fpaths[fpathIndex], Target: s.lastTarget})
 		} else {
-			reportImport(ctx, ImportResult{File: fpath, Err: result, Reason: moveReason, Deleted: !scanner.CheckFileExist(fpath)})
+			reportImport(ctx, ImportResult{File: fpaths[fpathIndex], Err: result, Reason: moveReason, Deleted: !scanner.CheckFileExist(fpaths[fpathIndex])})
 		}
 		if organized {
 			anyOrganized = true

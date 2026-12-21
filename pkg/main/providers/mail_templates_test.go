@@ -134,8 +134,9 @@ func TestMailTemplateFiles(t *testing.T) {
 	}
 }
 
-// TestMailIcon: the own icon file is embedded where the provider can, else
-// linked at the public address; an icon URL is used as it is.
+// TestMailIcon: the icon is linked at the public address (Gmail lists an
+// embedded picture as an attachment), embedded only without one where the
+// provider can; an icon URL is used as it is.
 func TestMailIcon(t *testing.T) {
 	icon := filepath.Join(t.TempDir(), "logo.png")
 	if err := os.WriteFile(icon, []byte("\x89PNG fake"), 0o644); err != nil {
@@ -144,25 +145,38 @@ func TestMailIcon(t *testing.T) {
 
 	useMailSettings(t, "https://media.example.org", "", icon)
 
+	for _, inline := range []bool{true, false} {
+		if src, img := mailIcon(inline); src != "https://media.example.org/brand/icon" || img != nil {
+			t.Fatalf("linked (inline %v): %q %+v", inline, src, img)
+		}
+	}
+
+	m, err := buildMail(
+		&config.NotificationConfig{NotificationType: "sendmail"},
+		"account_approved",
+		map[string]any{"User": "anna", "Password": "x"},
+	)
+	if err != nil || !strings.Contains(m.HTML, `src="https://media.example.org/brand/icon"`) || len(m.Inline) != 0 {
+		t.Fatalf("linked mail: %v %d %s", err, len(m.Inline), m.HTML)
+	}
+
+	// Without a public address the provider embeds it; the rendered HTML
+	// keeps the cid: address (html/template would make it #ZgotmplZ).
+	config.GetSettingsGeneral().PublicURL = ""
+
 	src, img := mailIcon(true)
 	if src != "cid:"+mailIconCID || img == nil || img.ContentType != "image/png" ||
 		string(img.Data) != "\x89PNG fake" {
 		t.Fatalf("embedded: %q %+v", src, img)
 	}
 
-	if src, img := mailIcon(false); src != "https://media.example.org/brand/icon" || img != nil {
-		t.Fatalf("linked: %q %+v", src, img)
-	}
-
-	// The rendered HTML keeps the cid: address (html/template would make it
-	// #ZgotmplZ) and the mail carries the image.
-	m, err := buildMail(
+	m, err = buildMail(
 		&config.NotificationConfig{NotificationType: "sendmail"},
 		"account_approved",
 		map[string]any{"User": "anna", "Password": "x"},
 	)
 	if err != nil || !strings.Contains(m.HTML, `src="cid:`+mailIconCID+`"`) || len(m.Inline) != 1 {
-		t.Fatalf("mail: %v %d %s", err, len(m.Inline), m.HTML)
+		t.Fatalf("embedded mail: %v %d %s", err, len(m.Inline), m.HTML)
 	}
 
 	config.GetSettingsGeneral().BrandIcon = "https://cdn.example.org/logo.png"
@@ -172,7 +186,6 @@ func TestMailIcon(t *testing.T) {
 	}
 
 	// Without an address nothing to link.
-	config.GetSettingsGeneral().PublicURL = ""
 	config.GetSettingsGeneral().BrandIcon = icon + ".svg"
 
 	if src, _ := mailIcon(false); src != "" {

@@ -270,6 +270,24 @@ func getOAuth2ProviderHooks(providerName string) (OAuth2ProviderHooks, bool) {
 	return hooks, exists
 }
 
+// errTooManyRedirects is the default client's limit.
+var errTooManyRedirects = errors.New("stopped after 10 redirects")
+
+// stopAtForeignScheme keeps the redirect response when it points to an
+// address the client can't fetch (a torznab download link redirecting to a
+// magnet: link), so the caller can read its Location.
+func stopAtForeignScheme(req *http.Request, via []*http.Request) error {
+	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+		return http.ErrUseLastResponse
+	}
+
+	if len(via) >= 10 {
+		return errTooManyRedirects
+	}
+
+	return nil
+}
+
 // NewBaseClient creates a new base client with full infrastructure.
 func NewBaseClient(cfg ClientConfig) *BaseClient {
 	if cfg.Kind == "" {
@@ -297,8 +315,9 @@ func NewBaseClient(cfg ClientConfig) *BaseClient {
 	}
 
 	httpClient := &http.Client{
-		Timeout:   cfg.Timeout,
-		Transport: MockTransport(transport),
+		Timeout:       cfg.Timeout,
+		Transport:     MockTransport(transport),
+		CheckRedirect: stopAtForeignScheme,
 	}
 
 	ua := cfg.UserAgent

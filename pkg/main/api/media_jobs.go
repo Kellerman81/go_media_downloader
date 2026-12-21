@@ -499,6 +499,9 @@ func searchListEntry(c *gin.Context, prefix, table string) {
 	results := searcher.NewSearcher(media, nil, "", nil)
 	defer results.Close()
 
+	choice := searchTitlesParam(c)
+	choice.apply(results)
+
 	if err := results.MediaSearch(
 		context.Background(),
 		media,
@@ -546,6 +549,33 @@ func rssPreviewGroup(c *gin.Context, prefix string) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"accepted": results.Accepted, "denied": results.Denied})
+}
+
+// maxSearchTitles caps the titles of one manual search.
+const maxSearchTitles = 20
+
+// searchTitleChoice are the titles a manual search queries after the ID
+// search: the chosen ones (the repeatable titles parameter, at most
+// maxSearchTitles) or, with allTitles=true, the title and all alternate
+// titles.
+type searchTitleChoice struct {
+	titles []string
+	all    bool
+}
+
+func searchTitlesParam(c *gin.Context) searchTitleChoice {
+	titles := c.QueryArray("titles")
+	if len(titles) > maxSearchTitles {
+		titles = titles[:maxSearchTitles]
+	}
+
+	return searchTitleChoice{titles: titles, all: queryFlag(c, "allTitles", false)}
+}
+
+// apply sets the choice on a searcher.
+func (t *searchTitleChoice) apply(s *searcher.ConfigSearcher) {
+	s.SetSearchTitles(t.titles)
+	s.SetSearchAllTitles(t.all)
 }
 
 // queryFlag reads an on/off query parameter (true/yes/on/1, false/no/off/0);

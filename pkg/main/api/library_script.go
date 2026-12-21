@@ -315,7 +315,7 @@ function libBulk(action) {
 	// disk and/or "don't add again from lists".
 	var del = action.indexOf('delete') === 0, withFiles = action.indexOf('files') > 0, exclude = /excl$/.test(action);
 	var what = del ? (withFiles ? _t('Delete WITH their files on disk') : _t('Delete')) :
-		{ search: _t('Search by ID and download'), searchtitle: _t('Search by ID and title and download'), refresh: _t('Refresh the metadata of'), watched: _t('Marked as watched'), unwatched: _t('Marked as not watched') }[action];
+		{ search: _t('Search by ID and download'), searchtitle: _t('Search by ID and title and download'), searchalt: _t('Search by ID and all alternate titles and download'), refresh: _t('Refresh the metadata of'), watched: _t('Marked as watched'), unwatched: _t('Marked as not watched') }[action];
 	var msg = what + ' ' + (items.length === 1 ? _t('1 entry?') : _tf('%d entries?', items.length)) +
 		(del ? (withFiles ? _t(' The files cannot be restored.') : _t(' Files on disk are kept.')) : '') +
 		(exclude ? _t(' The lists of their media groups won\'t add them again.') : '');
@@ -323,10 +323,13 @@ function libBulk(action) {
 	(mark ? function (f) { f(); } : function (f) { confirmAction(_t('Please confirm'), msg, f); })(function () {
 		var ok = 0, failed = 0, i = 0;
 		function one(it) {
-			if (action === 'search' || action === 'searchtitle') {
+			if (action === 'search' || action === 'searchtitle' || action === 'searchalt') {
 				if (!it.search) { return Promise.reject(new Error(_t('not searched'))); }
 				// Series: only the missing episodes the scheduled search would take.
-				return gmdApiProxyFetch(it.search + '?download=true' + (it.type === 'series' ? '&missing=true' : '') + '&searchByTitle=' + (action === 'searchtitle')).then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } });
+				// searchalt: movies and series search all their alternate
+				// titles, the other types their title.
+				var alt = action === 'searchalt' && (it.type === 'movie' || it.type === 'series');
+				return gmdApiProxyFetch(it.search + '?download=true' + (it.type === 'series' ? '&missing=true' : '') + '&searchByTitle=' + (action !== 'search') + (alt ? '&allTitles=true' : '')).then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } });
 			}
 			if (action === 'refresh') {
 				return gmdApiProxyFetch(it.refresh).then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } });
@@ -994,15 +997,33 @@ function libShare(type, id, title, files, coll) {
 
 function libAction(kind, url) {
 	var label = kind === 'refresh' ? _t('Refresh the metadata?') : _t('Search and download the best accepted release?');
-	confirmAction(_t('Please confirm'), label, function () {
-		gmdApiProxyFetch(url)
-			.then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) { throw new Error((d && d.error) || ('HTTP ' + r.status)); } return d; }); })
-			.then(function (d) {
-				if (d && d.accepted) { libNotify('success', _tf('Search done: %d accepted, %d denied', d.accepted.length, d.denied ? d.denied.length : 0) + (d.accepted.length ? _t(' - the best one is downloading') : '')); }
-				else { libNotify('success', kind === 'refresh' ? _t('Metadata refresh started') : _t('Search started')); }
-			})
-			.catch(function (e) { libNotify('error', e.message); });
+	confirmAction(_t('Please confirm'), label, function () { libRunAction(kind, url); });
+}
+
+// libSearchTitles asks which titles to search after the ID search: the
+// title and its alternate titles, as many as wanted.
+function libSearchTitles(url, titles) {
+	var html = '<p>' + libEsc(_t('Search by ID, then by the titles chosen here, and download the best accepted release.')) + '</p>';
+	titles.forEach(function (t, i) {
+		html += '<div class="form-check"><input class="form-check-input lib-search-title" type="checkbox" id="libSearchTitle' + i + '" data-i="' + i + '">' +
+			'<label class="form-check-label" for="libSearchTitle' + i + '">' + libEsc(t) + '</label></div>';
 	});
+	confirmAction(_t('Search by ID and alternate title'), html, function () {
+		var chosen = [];
+		document.querySelectorAll('.lib-search-title:checked').forEach(function (c) { chosen.push(titles[+c.dataset.i]); });
+		if (!chosen.length) { libNotify('error', _t('Choose at least one title')); return; }
+		libRunAction('search', url + chosen.map(function (t) { return '&titles=' + encodeURIComponent(t); }).join(''));
+	}, { danger: false, confirmLabel: _t('Search') });
+}
+
+function libRunAction(kind, url) {
+	gmdApiProxyFetch(url)
+		.then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) { throw new Error((d && d.error) || ('HTTP ' + r.status)); } return d; }); })
+		.then(function (d) {
+			if (d && d.accepted) { libNotify('success', _tf('Search done: %d accepted, %d denied', d.accepted.length, d.denied ? d.denied.length : 0) + (d.accepted.length ? _t(' - the best one is downloading') : '')); }
+			else { libNotify('success', kind === 'refresh' ? _t('Metadata refresh started') : _t('Search started')); }
+		})
+		.catch(function (e) { libNotify('error', e.message); });
 }
 
 function libItemFilter(filter) { if (libCurrent) { openLibraryItem(libCurrent.type, libCurrent.id, filter); } }

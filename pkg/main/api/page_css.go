@@ -23,6 +23,12 @@ func addCSS() gomponents.Node {
 					.modal .tab>.nav-tabs .nav-link.active, .modal .tab>.tab-content { background: var(--bs-tertiary-bg); }
 					/* The entry a remove button would take away. */
 					.gmd-remove-target { outline: 2px dashed var(--bs-danger); outline-offset: 3px; }
+					.gmd-mcontents { display: contents; }
+					@media (max-width: 767px) {
+						.gmd-mbar:not(.gmd-f-open) .gmd-mf, .gmd-mbar:not(.gmd-t-open) .gmd-mt,
+						.gmd-mbar:not(.gmd-f-open):not(.gmd-t-open) .gmd-mft { display: none !important; }
+						.gmd-mbar .gmd-msearch { flex: 1 1 6rem !important; min-width: 0; }
+					}
 					.cfg-type-hidden, .cfg-kind-hidden, .cfg-role-hidden, .cfg-search-hidden { display: none !important; }
 					/* Choices.js (searchable selects): AdminKit sets none of its
 					   colors, so the open list stayed white in dark mode. */

@@ -28,6 +28,7 @@ func buildURL(
 	indexerid int,
 	cfgqual *config.QualityConfig,
 	row *config.IndexersConfig,
+	cats string,
 	addb []byte,
 ) string {
 	bld := logger.PlAddBuffer.Get()
@@ -116,20 +117,20 @@ func buildURL(
 			Str("indexer", row.Name).
 			Str(logger.StrQuality, cfgqual.Name).
 			Msg("indexer not configured in quality profile - searching without category filter")
-	} else if cfgqual.Indexer[indexerid].CategoriesIndexer != "" {
+	} else if cats != "" {
 		if rss {
 			if row.Customrsscategory != "" {
 				bld.WriteByte('&')
 				bld.WriteString(row.Customrsscategory)
 				bld.WriteByte('=')
-				bld.WriteString(cfgqual.Indexer[indexerid].CategoriesIndexer)
+				bld.WriteString(cats)
 			} else {
 				bld.WriteString("&t=")
-				bld.WriteString(cfgqual.Indexer[indexerid].CategoriesIndexer)
+				bld.WriteString(cats)
 			}
 		} else {
 			bld.WriteString("&cat=")
-			bld.WriteString(cfgqual.Indexer[indexerid].CategoriesIndexer)
+			bld.WriteString(cats)
 		}
 	}
 
@@ -159,6 +160,35 @@ func buildURL(
 	}
 
 	return bld.String() // uses RAM
+}
+
+// queryURL is buildURL with the quality's categories for this indexer,
+// less those its caps don't list. ok is false when the quality names
+// categories and the indexer lists none of them: that search skips it.
+func (p *Provider) queryURL(
+	rss bool,
+	indexerid int,
+	cfgqual *config.QualityConfig,
+	row *config.IndexersConfig,
+	addb []byte,
+) (string, bool) {
+	var cats string
+	if indexerid >= 0 && indexerid < len(cfgqual.Indexer) {
+		cats = cfgqual.Indexer[indexerid].CategoriesIndexer
+	}
+
+	kept, ok := p.supportedCategories(cats)
+	if !ok {
+		logger.Logtype("debug", 1).
+			Str("indexer", row.Name).
+			Str(logger.StrQuality, cfgqual.Name).
+			Str("categories", cats).
+			Msg("Indexer skipped: its capabilities list none of the categories")
+
+		return "", false
+	}
+
+	return buildURL(rss, indexerid, cfgqual, row, kept, addb), true
 }
 
 // process fetches one result page and adds its entries to results. It
@@ -218,14 +248,12 @@ func (p *Provider) QueryMovieImdb(
 		b.WriteString(cfgind.MaxEntriesStr)
 	}
 
-	return p.process(
-		ctx,
-		cfgind,
-		qual,
-		buildURL(false, indexerid, qual, cfgind, b.Bytes()),
-		"",
-		results,
-	)
+	urlv, ok := p.queryURL(false, indexerid, qual, cfgind, b.Bytes())
+	if !ok {
+		return false, "", nil
+	}
+
+	return p.process(ctx, cfgind, qual, urlv, "", results)
 }
 
 // QueryTvTvdb searches the indexer for TV episodes with the given TVDB ID,
@@ -267,14 +295,12 @@ func (p *Provider) QueryTvTvdb(
 		b.WriteString(episode)
 	}
 
-	return p.process(
-		ctx,
-		cfgind,
-		qual,
-		buildURL(false, indexerid, qual, cfgind, b.Bytes()),
-		"",
-		results,
-	)
+	urlv, ok := p.queryURL(false, indexerid, qual, cfgind, b.Bytes())
+	if !ok {
+		return false, "", nil
+	}
+
+	return p.process(ctx, cfgind, qual, urlv, "", results)
 }
 
 // getaddstr builds the title search string: movies get the year appended
@@ -322,7 +348,8 @@ func (p *Provider) QueryTitle(
 	indexerid int,
 	results *apiexternal_v2.NzbSlice,
 ) (bool, string, error) {
-	if title == "" {
+	// An indexer whose caps offer no text search isn't asked.
+	if title == "" || !p.SupportsSearch("search", "q") {
 		return false, "", nil
 	}
 
@@ -347,14 +374,12 @@ func (p *Provider) QueryTitle(
 		b.WriteUInt16(cfgind.MaxEntries)
 	}
 
-	return p.process(
-		ctx,
-		cfgind,
-		qual,
-		buildURL(false, indexerid, qual, cfgind, b.Bytes()),
-		"",
-		results,
-	)
+	urlv, ok := p.queryURL(false, indexerid, qual, cfgind, b.Bytes())
+	if !ok {
+		return false, "", nil
+	}
+
+	return p.process(ctx, cfgind, qual, urlv, "", results)
 }
 
 // QueryRSS reads the indexer's RSS feed down to tillid, paging up to
@@ -384,7 +409,10 @@ func (p *Provider) QueryRSS(
 	b.WriteString(bqlimit)
 	b.WriteUInt16(maxEntries)
 
-	bld := buildURL(true, indexerid, qual, ind, b.Bytes())
+	bld, ok := p.queryURL(true, indexerid, qual, ind, b.Bytes())
+	if !ok {
+		return "", nil
+	}
 
 	maxloop := ind.RssEntriesloop
 	if maxloop == 0 {
@@ -445,16 +473,14 @@ func (p *Provider) QuerySearch(
 		b.WriteUInt16(cfgind.MaxEntries)
 	}
 
+	urlv, ok := p.queryURL(false, 0, qual, cfgind, b.Bytes())
+	if !ok {
+		return nil, nil
+	}
+
 	var results apiexternal_v2.NzbSlice
 
-	_, _, err := p.process(
-		ctx,
-		cfgind,
-		qual,
-		buildURL(false, 0, qual, cfgind, b.Bytes()),
-		"",
-		&results,
-	)
+	_, _, err := p.process(ctx, cfgind, qual, urlv, "", &results)
 
 	return results.Arr, err
 }

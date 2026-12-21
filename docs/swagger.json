@@ -3279,7 +3279,7 @@
         },
         "/api/config/refresh": {
             "get": {
-                "description": "Reloads config.toml from disk after manual edits: quality priorities, schedules, download clients, indexers and notifications are rebuilt.",
+                "description": "Reloads config.toml from disk after manual edits: quality priorities, schedules, download clients, indexers, notifications and metadata providers are rebuilt.",
                 "tags": [
                     "config"
                 ],
@@ -4705,6 +4705,22 @@
                         "in": "query"
                     },
                     {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Titles to search after the ID search instead of the title and alternate titles (repeat the parameter, at most 20); implies searchByTitle",
+                        "name": "titles",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true: search the title and all alternate titles after the ID search (titles already covered by another are left out); implies searchByTitle",
+                        "name": "allTitles",
+                        "in": "query"
+                    },
+                    {
                         "type": "boolean",
                         "description": "true (default): download the best accepted release; false: search only",
                         "name": "download",
@@ -4774,6 +4790,22 @@
                         "type": "string",
                         "description": "true: also search by title, not only by IMDB ID",
                         "name": "searchByTitle",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Titles to search after the ID search instead of the title and alternate titles (repeat the parameter, at most 20); implies searchByTitle",
+                        "name": "titles",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true: search the title and all alternate titles after the ID search (titles already covered by another are left out); implies searchByTitle",
+                        "name": "allTitles",
                         "in": "query"
                     },
                     {
@@ -8507,6 +8539,22 @@
                         "in": "query"
                     },
                     {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Titles to search after the ID search instead of the title and alternate titles (repeat the parameter, at most 20); implies searchByTitle",
+                        "name": "titles",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true: search the title and all alternate titles after the ID search (titles already covered by another are left out); implies searchByTitle",
+                        "name": "allTitles",
+                        "in": "query"
+                    },
+                    {
                         "type": "boolean",
                         "description": "true (default): download the best accepted release; false: search only",
                         "name": "download",
@@ -8583,6 +8631,22 @@
                         "type": "string",
                         "description": "true (default): also search by title, not only by ID; false: by ID only",
                         "name": "searchByTitle",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Titles to search after the ID search instead of the title and alternate titles (repeat the parameter, at most 20); implies searchByTitle",
+                        "name": "titles",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true: search the title and all alternate titles after the ID search (titles already covered by another are left out); implies searchByTitle",
+                        "name": "allTitles",
                         "in": "query"
                     },
                     {
@@ -10377,7 +10441,7 @@
                     "type": "boolean"
                 },
                 "DelugeDlTo": {
-                    "description": "DelugeDlTo is the Deluge target for downloads",
+                    "description": "DelugeDlTo is the download folder of the torrent clients (the name\nis from when only Deluge had one).",
                     "type": "string"
                 },
                 "DelugeMoveAfter": {
@@ -10429,6 +10493,18 @@
         "config.GeneralConfig": {
             "type": "object",
             "properties": {
+                "AIImageKey": {
+                    "description": "AIImageKey is the API key of ai_image_url",
+                    "type": "string"
+                },
+                "AIImageModel": {
+                    "description": "AIImageModel is the model of ai_image_url",
+                    "type": "string"
+                },
+                "AIImageURL": {
+                    "description": "AIImageURL is the OpenAI-compatible images API of the photo editor's\nedit by prompt",
+                    "type": "string"
+                },
                 "AcoustIDAPIKey": {
                     "description": "AcoustIDAPIKey is the API key for AcoustID audio fingerprint lookups",
                     "type": "string"
@@ -10466,6 +10542,13 @@
                 "AudibleLimiterSeconds": {
                     "description": "AudibleLimiterSeconds defines seconds limit for Audible API calls - 0 = built-in 2",
                     "type": "integer"
+                },
+                "AudiobookMetaSourcePriority": {
+                    "description": "AudiobookMetaSourcePriority are the audiobook sources besides Audible\nand the order their descriptions are preferred in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "AudnexLimiterCalls": {
                     "description": "AudnexLimiterCalls defines calls limit for Audnex API in defined seconds - default: 10",
@@ -10521,6 +10604,13 @@
                     "description": "ComicVineKey is a Comic Vine API key for the series' details",
                     "type": "string"
                 },
+                "ConfigSkipComments": {
+                    "description": "ConfigSkipComments and ConfigSkipEmpty make the saved config.toml\nshorter (see compactConfig).",
+                    "type": "boolean"
+                },
+                "ConfigSkipEmpty": {
+                    "type": "boolean"
+                },
                 "CoverCacheDir": {
                     "description": "CoverCacheDir is the folder the Library page caches covers in",
                     "type": "string"
@@ -10540,6 +10630,14 @@
                 "DatabaseBackupStopTasks": {
                     "description": "DatabaseBackupStopTasks specifies whether to stop background tasks during database backups",
                     "type": "boolean"
+                },
+                "DatabaseDSN": {
+                    "description": "DatabaseDSN is the MySQL connection of the main database",
+                    "type": "string"
+                },
+                "DatabaseType": {
+                    "description": "DatabaseType selects SQLite (the files in ./databases) or a MySQL/MariaDB server",
+                    "type": "string"
                 },
                 "DeezerLimiterCalls": {
                     "description": "DeezerLimiterCalls defines calls limit for Deezer API in defined seconds - default: 50",
@@ -10600,10 +10698,6 @@
                     "description": "GameCoverLookups is how many ROMs are looked up per day",
                     "type": "integer"
                 },
-                "GameScanHours": {
-                    "description": "GameScanHours is how often the game folders are scanned",
-                    "type": "integer"
-                },
                 "GoodreadsAPIKey": {
                     "description": "GoodreadsAPIKey is the API key for Goodreads (deprecated but still partially functional)",
                     "type": "string"
@@ -10620,6 +10714,10 @@
                     "description": "HeadlessChromeURL is the base URL of a browserless headless Chrome that\nloads the pages of chart, bestseller and htmlxpath scrapes",
                     "type": "string"
                 },
+                "HelpWikiURL": {
+                    "description": "HelpWikiURL is where the help pages' wiki comes from",
+                    "type": "string"
+                },
                 "IGDBClientID": {
                     "description": "IGDBClientID and IGDBClientSecret are a Twitch developer application",
                     "type": "string"
@@ -10634,6 +10732,10 @@
                 "ITunesLimiterSeconds": {
                     "description": "ITunesLimiterSeconds defines seconds limit for iTunes API calls - default: 60",
                     "type": "integer"
+                },
+                "ImdbDatabaseDSN": {
+                    "description": "ImdbDatabaseDSN is the MySQL connection of the IMDb database",
+                    "type": "string"
                 },
                 "JellyfinDisableTLSVerify": {
                     "description": "JellyfinDisableTLSVerify specifies whether to disable TLS certificate verification for Jellyfin API calls - default: false",
@@ -10735,10 +10837,6 @@
                 },
                 "MovieAlternateTitleMetaSourceImdb": {
                     "description": "MovieAlternateTitleMetaSourceImdb defines whether to scan IMDB for alternate movie titles - default: false",
-                    "type": "boolean"
-                },
-                "MovieAlternateTitleMetaSourceOmdb": {
-                    "description": "MovieAlternateTitleMetaSourceOmdb defines whether to scan OMDB for alternate movie titles - default: false",
                     "type": "boolean"
                 },
                 "MovieAlternateTitleMetaSourceTmdb": {
@@ -10873,6 +10971,10 @@
                     "description": "PhotoAIURL is an Immich machine-learning service for content and face tags",
                     "type": "string"
                 },
+                "PhotoDiaryGapDays": {
+                    "description": "PhotoDiaryGapDays splits the photo diary into trips.",
+                    "type": "integer"
+                },
                 "PhotoMapTiles": {
                     "description": "PhotoMapTiles is the tile server of the photo maps.",
                     "type": "string"
@@ -10884,10 +10986,6 @@
                 "PhotoPublic": {
                     "description": "PhotoPublic allows public albums (/public/photos)",
                     "type": "boolean"
-                },
-                "PhotoScanHours": {
-                    "description": "PhotoScanHours is how often the picture folders are scanned",
-                    "type": "integer"
                 },
                 "PlayerAudioBitrates": {
                     "description": "PlayerAudioBitrates are the audio transcoding bitrates of the Library player",
@@ -11022,6 +11120,10 @@
                     "description": "RegistrationEnabled offers \"Request an account\" on the login page - default: false",
                     "type": "boolean"
                 },
+                "RequireTwoFactor": {
+                    "description": "RequireTwoFactor makes accounts set up a second login factor - default: \"\" (nobody)",
+                    "type": "string"
+                },
                 "SchedulerDisabled": {
                     "description": "SchedulerDisabled enables/disables scheduler - default false",
                     "type": "boolean"
@@ -11106,9 +11208,12 @@
                     "description": "SevenZipPath specifies the path to the 7z executable for unpacking various archive formats",
                     "type": "string"
                 },
-                "StorageCheckHours": {
-                    "description": "StorageCheckHours is how often the scheduled storage check runs",
-                    "type": "integer"
+                "SpotifyClientID": {
+                    "description": "SpotifyClientID and SpotifyClientSecret are an app's client\ncredentials for the Spotify catalog of External Sites.",
+                    "type": "string"
+                },
+                "SpotifyClientSecret": {
+                    "type": "string"
                 },
                 "StorageCriticalSpacePercent": {
                     "type": "integer"
@@ -11325,7 +11430,7 @@
                     "type": "string"
                 },
                 "WebAPIKey": {
-                    "description": "WebAPIKey defines API key for API calls - default: mysecure",
+                    "description": "WebAPIKey defines API key for API calls (random in a new config)",
                     "type": "string"
                 },
                 "WebPort": {
@@ -11363,6 +11468,10 @@
                 "WorkerSearch": {
                     "description": "WorkerSearch defines how many parallel search jobs to run - default: 1",
                     "type": "integer"
+                },
+                "YtdlpPath": {
+                    "description": "YtdlpPath is the yt-dlp executable of External Sites",
+                    "type": "string"
                 }
             }
         },
@@ -11441,7 +11550,7 @@
                     "type": "boolean"
                 },
                 "IndexerType": {
-                    "description": "IndexerType is the type of the indexer, currently has to be newznab",
+                    "description": "IndexerType is the API of the indexer: newznab, torznab or torrent\n(all spoken by the newznab provider), torrentrss (RSS feed only).",
                     "type": "string"
                 },
                 "Limitercalls": {
@@ -12247,6 +12356,10 @@
         "config.MediaTypeConfig": {
             "type": "object",
             "properties": {
+                "ArchivePath": {
+                    "description": "ArchivePath is the folder Stale Media moves the group's entries to.",
+                    "type": "string"
+                },
                 "AudibleRegion": {
                     "description": "AudibleRegion specifies the Audible marketplace region for audiobook metadata\nValid values: us, uk, ca, au, de, fr, it, es, in, jp",
                     "type": "string"
@@ -12746,6 +12859,13 @@
                 "SetChmodFolder": {
                     "type": "string"
                 },
+                "StorageCriticalSpacePercent": {
+                    "type": "integer"
+                },
+                "StorageLowSpacePercent": {
+                    "description": "StorageLowSpacePercent and StorageCriticalSpacePercent override the\nGeneral storage alert thresholds for this folder.",
+                    "type": "integer"
+                },
                 "Upgrade": {
                     "description": "Upgrade indicates if media should be upgraded",
                     "type": "boolean"
@@ -13067,6 +13187,10 @@
                     "description": "HistoryCheckTitle indicates if the download history should check the title in addition to the url",
                     "type": "boolean"
                 },
+                "SearchMode": {
+                    "description": "SearchMode says which searches use the indexer: \"all\" (or empty),\n\"manual\", \"automatic\" or \"off\".",
+                    "type": "string"
+                },
                 "SkipEmptySize": {
                     "description": "SkipEmptySize indicates if releases with an empty size are allowed",
                     "type": "boolean"
@@ -13140,6 +13264,14 @@
         "config.SchedulerConfig": {
             "type": "object",
             "properties": {
+                "CronAgeRatings": {
+                    "description": "CronAgeRatings is the cron schedule of the Fill Age Ratings job",
+                    "type": "string"
+                },
+                "CronBackups": {
+                    "description": "CronBackups is the cron schedule of the Run Backups job",
+                    "type": "string"
+                },
                 "CronCacheRefresh": {
                     "description": "CronCacheRefresh is the cron schedule for cache refreshes",
                     "type": "string"
@@ -13154,6 +13286,10 @@
                 },
                 "CronDownloadCheck": {
                     "description": "CronDownloadCheck is the cron schedule for checking the state of sent downloads",
+                    "type": "string"
+                },
+                "CronExports": {
+                    "description": "CronExports is the cron schedule of the Run Exports job",
                     "type": "string"
                 },
                 "CronFeeds": {
@@ -13202,6 +13338,14 @@
                 },
                 "CronFileCacheCleanup": {
                     "description": "CronFileCacheCleanup is the cron schedule for removing orphaned cached files",
+                    "type": "string"
+                },
+                "CronGameDownloads": {
+                    "description": "CronGameDownloads is the cron schedule of the Games: Downloads and Covers job",
+                    "type": "string"
+                },
+                "CronGameScan": {
+                    "description": "CronGameScan is the cron schedule of the Scan Games job",
                     "type": "string"
                 },
                 "CronImdb": {
@@ -13272,6 +13416,14 @@
                     "description": "CronMovieCollections is the cron schedule for the monitored collections check",
                     "type": "string"
                 },
+                "CronPhotoScan": {
+                    "description": "CronPhotoScan is the cron schedule of the Scan Photos job",
+                    "type": "string"
+                },
+                "CronPrecache": {
+                    "description": "CronPrecache is the cron schedule of the Precache Media Files job",
+                    "type": "string"
+                },
                 "CronScanData": {
                     "description": "CronScanData is the cron schedule for data scans",
                     "type": "string"
@@ -13288,6 +13440,26 @@
                     "description": "CronScanDataimport is the cron schedule for data import scans",
                     "type": "string"
                 },
+                "CronStorageCheck": {
+                    "description": "CronStorageCheck is the cron schedule of the Check Storage job",
+                    "type": "string"
+                },
+                "CronSuggestions": {
+                    "description": "CronSuggestions is the cron schedule of the Find Suggestions job",
+                    "type": "string"
+                },
+                "CronWatchedSync": {
+                    "description": "CronWatchedSync is the cron schedule of the Sync Watched State job",
+                    "type": "string"
+                },
+                "IntervalAgeRatings": {
+                    "description": "IntervalAgeRatings is the interval of the Fill Age Ratings job",
+                    "type": "string"
+                },
+                "IntervalBackups": {
+                    "description": "IntervalBackups is the interval of the Run Backups job",
+                    "type": "string"
+                },
                 "IntervalCacheRefresh": {
                     "description": "IntervalCacheRefresh is the interval for cache refreshes",
                     "type": "string"
@@ -13302,6 +13474,10 @@
                 },
                 "IntervalDownloadCheck": {
                     "description": "IntervalDownloadCheck is the interval for checking the state of sent downloads",
+                    "type": "string"
+                },
+                "IntervalExports": {
+                    "description": "IntervalExports is the interval of the Run Exports job",
                     "type": "string"
                 },
                 "IntervalFeeds": {
@@ -13350,6 +13526,14 @@
                 },
                 "IntervalFileCacheCleanup": {
                     "description": "IntervalFileCacheCleanup is the interval for removing orphaned cached files",
+                    "type": "string"
+                },
+                "IntervalGameDownloads": {
+                    "description": "IntervalGameDownloads is the interval of the Games: Downloads and Covers job",
+                    "type": "string"
+                },
+                "IntervalGameScan": {
+                    "description": "IntervalGameScan is the interval of the Scan Games job",
                     "type": "string"
                 },
                 "IntervalImdb": {
@@ -13420,6 +13604,14 @@
                     "description": "IntervalMovieCollections is the interval for adding new movies of monitored collections",
                     "type": "string"
                 },
+                "IntervalPhotoScan": {
+                    "description": "IntervalPhotoScan is the interval of the Scan Photos job",
+                    "type": "string"
+                },
+                "IntervalPrecache": {
+                    "description": "IntervalPrecache is the interval of the Precache Media Files job",
+                    "type": "string"
+                },
                 "IntervalScanData": {
                     "description": "IntervalScanData is the interval for data scans",
                     "type": "string"
@@ -13434,6 +13626,18 @@
                 },
                 "IntervalScanDataimport": {
                     "description": "IntervalScanDataimport is the interval for data import scans",
+                    "type": "string"
+                },
+                "IntervalStorageCheck": {
+                    "description": "IntervalStorageCheck is the interval of the Check Storage job",
+                    "type": "string"
+                },
+                "IntervalSuggestions": {
+                    "description": "IntervalSuggestions is the interval of the Find Suggestions job",
+                    "type": "string"
+                },
+                "IntervalWatchedSync": {
+                    "description": "IntervalWatchedSync is the interval of the Sync Watched State job",
                     "type": "string"
                 },
                 "Name": {

@@ -257,6 +257,10 @@ func LoggerWithOptions(opt *Options) gin.HandlerFunc {
 			}
 		}
 
+		if note := ctx.GetString(RequestNoteKey); note != "" {
+			event.Str("note", note)
+		}
+
 		// Message
 		message := ctx.Errors.String()
 		if message == "" {
@@ -267,6 +271,11 @@ func LoggerWithOptions(opt *Options) gin.HandlerFunc {
 		event.Msg(message)
 	}
 }
+
+// RequestNoteKey is the gin context key of a handler's short note on the
+// request, logged with it as "note" (e.g. the file date a WebDAV client
+// sent).
+const RequestNoteKey = "log_note"
 
 // gormDefaultFieldsOrder defines the default order of fields.
 func ginDefaultFieldsOrder() []string {

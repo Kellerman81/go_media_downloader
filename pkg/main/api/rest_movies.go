@@ -533,6 +533,8 @@ func updateMovie(c *gin.Context) {
 // @Tags         movies · search
 // @Param        id   path      int  true  "movies (list entry) ID"
 // @Param        searchByTitle  query     string  false  "true (default): also search by title, not only by ID; false: by ID only"
+// @Param        titles         query     []string  false  "Titles to search after the ID search instead of the title and alternate titles (repeat the parameter, at most 20); implies searchByTitle" collectionFormat(multi)
+// @Param        allTitles      query     bool      false  "true: search the title and all alternate titles after the ID search (titles already covered by another are left out); implies searchByTitle"
 // @Param        download       query     bool    false  "true (default): download the best accepted release; false: search only"
 // @Param        apikey query     string    true  "API key: the webapikey setting from [general] in config.toml"
 // @Success      200  {object}  Jsonstarted  "Queued as a background job"
@@ -544,6 +546,7 @@ func updateMovie(c *gin.Context) {
 // @Router       /api/movies/search/id/{id} [get].
 func apimoviesSearch(c *gin.Context) {
 	titlesearch, download := queryFlag(c, "searchByTitle", true), queryFlag(c, "download", true)
+	titles := searchTitlesParam(c)
 	movie, _ := database.GetMovies(
 		database.Querywithargs{Where: logger.FilterByID},
 		c.Param(logger.StrID),
@@ -576,6 +579,7 @@ func apimoviesSearch(c *gin.Context) {
 				)),
 				func(_ uint32, ctx context.Context) error {
 					searchvar := searcher.NewSearcher(media, nil, "", nil)
+					titles.apply(searchvar)
 
 					err := searchvar.MediaSearch(
 						ctx,
@@ -628,6 +632,8 @@ func apimoviesSearch(c *gin.Context) {
 // @Tags         movies · search
 // @Param        id             path      int     true   "movies (list entry) ID"
 // @Param        searchByTitle  query     string  false  "true: also search by title, not only by IMDB ID"
+// @Param        titles         query     []string  false  "Titles to search after the ID search instead of the title and alternate titles (repeat the parameter, at most 20); implies searchByTitle" collectionFormat(multi)
+// @Param        allTitles      query     bool      false  "true: search the title and all alternate titles after the ID search (titles already covered by another are left out); implies searchByTitle"
 // @Param        download       query     bool    false  "true: download the best accepted release"
 // @Param        apikey query     string    true  "API key: the webapikey setting from [general] in config.toml"
 // @Success      200  {object}  Jsonresults  "Releases the indexers returned, split into accepted and denied with the reason"

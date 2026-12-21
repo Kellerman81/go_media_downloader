@@ -10,11 +10,13 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -65,10 +67,22 @@ var adminProxyRoutes = []adminProxyRoute{
 	},
 }
 
-// adminProxyClient is a short-timeout client for the self-loopback call -
-// the target is always this same process's own listener, so a hang here
-// would indicate the app deadlocking on itself, not real network latency.
-var adminProxyClient = &http.Client{Timeout: 30 * time.Second}
+// adminProxyClient is the client of the self-loopback call; the timeout
+// comes from adminProxyTimeout per request.
+var adminProxyClient = &http.Client{}
+
+// adminProxyTimeout bounds a proxied call. A search asks every indexer of
+// the quality and waits for them (each up to its own timeout), which takes
+// minutes; with 30 s the admin's search stopped with "proxied request
+// failed" while it was still running. Everything else answers at once, so
+// a hang there means the app deadlocking on itself.
+func adminProxyTimeout(path string) time.Duration {
+	if strings.Contains(path, "/search") {
+		return 10 * time.Minute
+	}
+
+	return 30 * time.Second
+}
 
 // resolveProxyMethod returns the required HTTP method for path (no query
 // string) and whether it's allowed through this proxy at all.
@@ -123,7 +137,10 @@ func HandleAdminAPIProxy(c *gin.Context) {
 
 	target = logger.JoinStrings("http://127.0.0.1:", config.GetSettingsGeneral().WebPort, u.String())
 
-	req, err := http.NewRequestWithContext(c.Request.Context(), method, target, nil)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), adminProxyTimeout(u.Path))
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, method, target, nil)
 	if err != nil {
 		sendBadRequest(c, "failed to build proxied request")
 

@@ -267,10 +267,25 @@ func coverThumb(path string) string {
 		return path
 	}
 
-	src, _, err := image.Decode(f)
+	// The header tells the width: a small or undecodable cover is never
+	// decoded in full (smallCovers is empty after every restart).
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil || cfg.Width <= coverThumbWidth*5/4 {
+		f.Close()
+		smallCovers.Store(path, st.ModTime())
+
+		return path
+	}
+
+	var src image.Image
+
+	if _, err = f.Seek(0, io.SeekStart); err == nil {
+		src, _, err = image.Decode(f)
+	}
+
 	f.Close()
 
-	if err != nil || src.Bounds().Dx() <= coverThumbWidth*5/4 {
+	if err != nil {
 		smallCovers.Store(path, st.ModTime())
 
 		return path
@@ -295,46 +310,45 @@ func coverThumb(path string) string {
 }
 
 // shrinkImage scales src down to width w (keeping its aspect ratio),
-// averaging the source pixels each target pixel covers.
+// averaging the source pixels each target pixel covers. It converts one
+// source row at a time to RGBA (draw.Src, as for the whole image) rather
+// than copying the whole image first: a cover is several MB as RGBA.
 func shrinkImage(src image.Image, w int) *image.RGBA {
 	b := src.Bounds()
-	h := max(1, b.Dy()*w/b.Dx())
-
-	rgba := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-	draw.Draw(rgba, rgba.Bounds(), src, b.Min, draw.Src)
+	sw, sh := b.Dx(), b.Dy()
+	h := max(1, sh*w/sw)
 
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	sw, sh := b.Dx(), b.Dy()
+	row := image.NewRGBA(image.Rect(0, 0, sw, 1))
+	sums := make([]uint32, w*4)
 
 	for y := range h {
 		y0, y1 := y*sh/h, max((y+1)*sh/h, y*sh/h+1)
 
-		for x := range w {
-			x0, x1 := x*sw/w, max((x+1)*sw/w, x*sw/w+1)
+		clear(sums)
 
-			var r, g, bl, a, n uint32
+		for sy := y0; sy < y1; sy++ {
+			draw.Draw(row, row.Rect, src, image.Pt(b.Min.X, b.Min.Y+sy), draw.Src)
 
-			for sy := y0; sy < y1; sy++ {
-				row := rgba.Pix[sy*rgba.Stride:]
+			for x := range w {
+				x0, x1 := x*sw/w, max((x+1)*sw/w, x*sw/w+1)
+				sum := sums[x*4 : x*4+4]
+
 				for sx := x0; sx < x1; sx++ {
-					p := row[sx*4 : sx*4+4]
+					p := row.Pix[sx*4 : sx*4+4]
 
-					r, g, bl, a = r+uint32(p[0]), g+uint32(p[1]), bl+uint32(p[2]), a+uint32(p[3])
-					n++
+					sum[0], sum[1], sum[2], sum[3] = sum[0]+uint32(p[0]), sum[1]+uint32(p[1]), sum[2]+uint32(p[2]), sum[3]+uint32(p[3])
 				}
 			}
+		}
 
-			o := dst.Pix[y*dst.Stride+x*4:]
+		o := dst.Pix[y*dst.Stride:]
 
-			o[0], o[1], o[2], o[3] = uint8(
-				r/n,
-			), uint8(
-				g/n,
-			), uint8(
-				bl/n,
-			), uint8(
-				a/n,
-			)
+		for x := range w {
+			n := uint32(max((x+1)*sw/w, x*sw/w+1)-x*sw/w) * uint32(y1-y0)
+			sum := sums[x*4 : x*4+4]
+
+			o[x*4], o[x*4+1], o[x*4+2], o[x*4+3] = uint8(sum[0]/n), uint8(sum[1]/n), uint8(sum[2]/n), uint8(sum[3]/n)
 		}
 	}
 

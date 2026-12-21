@@ -2,13 +2,31 @@ package tmdb
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
+
+// TestFindSeriesByTVDbIDNotFound: an unknown TVDb id is logger.ErrNotFound,
+// so FillAgeRatings skips the series instead of stopping at it every run.
+func TestFindSeriesByTVDbIDNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte(`{"tv_results":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	p := NewProviderWithConfig(base.ClientConfig{Name: "tmdb", BaseURL: srv.URL + "/3"}, "key")
+
+	if d, err := p.FindSeriesByTVDbID(context.Background(), 126301); d != nil ||
+		!errors.Is(err, logger.ErrNotFound) {
+		t.Fatalf("got %v, %v", d, err)
+	}
+}
 
 func TestGetTMDBListMixedItemsAndStringID(t *testing.T) {
 	tests := map[string]string{

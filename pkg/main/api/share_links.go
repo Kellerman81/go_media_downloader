@@ -737,10 +737,51 @@ func sharePageWide(
 					html.I(html.Class("fab fa-github me-1")),
 					gomponents.Text("GitHub"),
 				),
+				publicLanguagePicker(c),
 			),
 		)),
 	)).
 		Render(c.Writer)
+}
+
+// publicLanguagePicker lets a visitor of a public page choose its language
+// (a cookie; "Like the browser" removes it). The pages are translated on
+// the server, so a choice reloads.
+func publicLanguagePicker(c *gin.Context) gomponents.Node {
+	if len(languages) < 2 {
+		return nil
+	}
+
+	picked, err := c.Cookie(langCookie)
+	if err != nil || languageNames[picked] == "" {
+		picked = "auto"
+	}
+
+	option := func(value, label string) gomponents.Node {
+		return html.Option(html.Value(value), gomponents.If(value == picked, html.Selected()), gomponents.Text(label))
+	}
+
+	opts := make([]gomponents.Node, 0, 1+len(languages))
+	opts = append(opts, option("auto", t("Like the browser")))
+
+	for langIndex := range languages {
+		opts = append(opts, option(languages[langIndex], languageNames[languages[langIndex]]))
+	}
+
+	return html.Span(
+		html.Class("text-nowrap"),
+		html.I(html.Class("fa-solid fa-language me-1"), gomponents.Attr("aria-hidden", "true")),
+		html.Select(
+			html.Class("form-select form-select-sm d-inline-block w-auto py-0"),
+			html.ID("gmdPublicLang"),
+			gomponents.Attr("aria-label", t("Language")),
+			gomponents.Attr(
+				"onchange",
+				"document.cookie='"+langCookie+"='+(this.value==='auto'?'; max-age=0':this.value+'; max-age=31536000')+'; path=/; samesite=lax';location.reload()",
+			),
+			gomponents.Group(opts),
+		),
+	)
 }
 
 // shareDownloadGuard registers a download of the link as a stream (shown

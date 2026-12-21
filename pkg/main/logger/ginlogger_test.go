@@ -1,10 +1,17 @@
 package logger
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog"
 )
 
 func TestRedactQuery(t *testing.T) {
@@ -94,5 +101,33 @@ func TestIsSensitiveParam(t *testing.T) {
 		if got := isSensitiveParam(in); got != want {
 			t.Errorf("isSensitiveParam(%q) = %t, want %t", in, got, want)
 		}
+	}
+}
+
+func TestLoggerWithOptionsNote(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	var buf bytes.Buffer
+
+	z := zerolog.New(&buf)
+	r := gin.New()
+	r.Use(LoggerWithOptions(&Options{Logger: &z}))
+	r.PUT("/note", func(c *gin.Context) {
+		c.Set(RequestNoteKey, "file date 2024-07-01T12:00:00Z (X-OC-Mtime)")
+		c.Status(http.StatusCreated)
+	})
+	r.PUT("/plain", func(c *gin.Context) { c.Status(http.StatusCreated) })
+
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPut, "/note", nil))
+
+	if !strings.Contains(buf.String(), `"note":"file date 2024-07-01T12:00:00Z (X-OC-Mtime)"`) {
+		t.Errorf("note missing: %s", buf.String())
+	}
+
+	buf.Reset()
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPut, "/plain", nil))
+
+	if strings.Contains(buf.String(), `"note"`) {
+		t.Errorf("note without one: %s", buf.String())
 	}
 }

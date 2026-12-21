@@ -239,6 +239,26 @@ jobs:
       contents: write
 
     steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    # The release text is the annotated tag's message (sync_to_github.sh -t
+    # writes github_commit_message.md there): generate_release_notes only
+    # lists pull requests, and this repo has none. checkout leaves a
+    # shallow tag without its annotation, so the tag is fetched again.
+    - name: Release notes from the tag
+      id: notes
+      run: |
+        git fetch --force --depth=1 origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+        subject=$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")
+        git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > release_notes.md
+        case "$subject" in
+          "$GITHUB_REF_NAME"*) name="$subject" ;;
+          "") name="$GITHUB_REF_NAME" ;;
+          *) name="$GITHUB_REF_NAME: $subject" ;;
+        esac
+        echo "NAME=$name" >> "$GITHUB_OUTPUT"
+
     - name: Download artifacts
       uses: actions/download-artifact@v4
       with:
@@ -250,7 +270,8 @@ jobs:
       uses: softprops/action-gh-release@v2
       with:
         tag_name: ${{ github.ref_name }}
-        name: ${{ github.ref_name }}
+        name: ${{ steps.notes.outputs.NAME }}
         prerelease: ${{ contains(github.ref_name, '-') }}
+        body_path: release_notes.md
         generate_release_notes: true
         files: packages/*

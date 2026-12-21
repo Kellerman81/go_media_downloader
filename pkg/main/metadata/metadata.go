@@ -49,7 +49,16 @@ func shouldUpdateRuntime(currentRuntime, newRuntime int, overwrite bool) bool {
 		return true
 	}
 
-	return overwrite || !isValidRuntime(currentRuntime)
+	return overwrite || !isValidRuntime(currentRuntime) ||
+		(isSlotRuntime(currentRuntime) && !isSlotRuntime(newRuntime))
+}
+
+// isSlotRuntime: a runtime of a full hour or an hour and a half is often a
+// broadcast slot rather than the film's length (IMDb gives TV movies their
+// two-hour slot, ads included), so another source's exact minutes replace
+// it.
+func isSlotRuntime(runtime int) bool {
+	return runtime == 60 || runtime == 90 || runtime == 120
 }
 
 // buildCommaSeparated efficiently builds a comma-separated string from a slice.

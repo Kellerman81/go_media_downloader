@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -1671,6 +1673,79 @@ var benchPairs = [][2]string{
 	{"Die Schatzinsel - Teil 03", "Kapitel 3: Der alte Seebär"},
 	{"Müller & Söhne (Live)", "Mueller and Soehne"},
 	{"01 - Vorspann", "Vorspann"},
+}
+
+// sdPatternRegexes are beets' SD_PATTERNS as regexes, in sdPatterns' order:
+// the reference for the hand-written matchers.
+var sdPatternRegexes = [sdPatternCount]*regexp.Regexp{
+	regexp.MustCompile(`(?i)^the `),
+	regexp.MustCompile(`(?i)^an? `),
+	regexp.MustCompile(`(?i)[\[\(]?(ep|single)[\]\)]?`),
+	regexp.MustCompile(`(?i)[\[\(]?(featuring|feat|ft)[\. :].+`),
+	regexp.MustCompile(`\(.*?\)`),
+	regexp.MustCompile(`\[.*?\]`),
+	regexp.MustCompile(`(?i)(, )?(pt\.|part) .+`),
+}
+
+func TestSDPatternsMatchRegex(t *testing.T) {
+	inputs := []string{
+		"", "The Wall", "the ", "THE  x", "Theme", "A Song", "An Ode", "an", "ann x", "Ab",
+		"Deep Purple", "[EP]", "(Single) Mix", "Single (EP", "EP]", "Sſingle", "ſINGLE (single)",
+		"Song feat. Artist", "Song (Featuring X)", "Song ft", "Song ft:", "Song ft: \nnext feat x",
+		"Song featuringX", "Song featuring: Y", "left (a) mid (b) right", "a (b\nc) d (e)",
+		"(", ")", "()", "[x] y [z", "x [a\n] [b]", "Another Brick in the Wall, Part 1",
+		"Track pt. 2", "Track Pt.2", "partial part x", ", part ", "Opus, PT. 3\nmore",
+		"Müller & Söhne (Live)", "Straße (Remastered 2011)", "Kapitel 3, The", "İstanbul ıp",
+		"\xffep\xfe", "K ſ Kelvin \u212a", "日本 (ライブ) ft. 誰か",
+	}
+
+	tokens := []string{
+		"the", "The ", "a", "A", "n", "N", " ", "ep", "Ep", "single", "SINGLE", "ſ", "\u212a",
+		"feat", "featuring", "ft", "FT", ".", ":", "[", "]", "(", ")", ", ", ",", "pt", "Pt",
+		"part", "PART", "\n", "x", "ü", "İ", "ı", "\xff", "e", "s", "p", "t",
+	}
+
+	rng := rand.New(rand.NewPCG(1, 2))
+	for range 200000 {
+		var b strings.Builder
+		for range rng.IntN(12) {
+			b.WriteString(tokens[rng.IntN(len(tokens))])
+		}
+
+		inputs = append(inputs, b.String())
+	}
+
+	for inputIndex := range inputs {
+		s := inputs[inputIndex]
+		n := sdNormalize(s)
+
+		for i := range sdPatterns {
+			wantMatch := sdPatternRegexes[i].MatchString(s)
+			want := sdPatternRegexes[i].ReplaceAllLiteralString(s, "")
+
+			matched, cut, cutN := sdCutPattern(i, s, n)
+			if matched != wantMatch || cut != want || cutN != sdNormalize(want) {
+				t.Fatalf("pattern %d on %q: got (%v, %q, %q), want (%v, %q, %q)",
+					i, s, matched, cut, cutN, wantMatch, want, sdNormalize(want))
+			}
+		}
+	}
+}
+
+// TestSDPatternCutAllocs: a cut that leaves one piece of an ASCII title
+// allocates nothing.
+func TestSDPatternCutAllocs(t *testing.T) {
+	s := "The Wall feat. Someone (Live)"
+	n := sdNormalize(s)
+
+	allocs := testing.AllocsPerRun(100, func() {
+		for i := range sdPatterns {
+			sdCutPattern(i, s, n)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("got %v allocs, want 0", allocs)
+	}
 }
 
 func BenchmarkStringDist(b *testing.B) {

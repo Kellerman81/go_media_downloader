@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
 	"github.com/gin-gonic/gin"
@@ -63,7 +64,8 @@ var davLocks = webdav.NewMemLS()
 
 // HandleWebDAV answers the WebDAV requests of an account.
 func HandleWebDAV(c *gin.Context) {
-	fsys := davFSOf(accessOf(c))
+	acc := accessOf(c)
+	fsys := davFSOf(acc)
 
 	if !slices.Contains(davMethods, c.Request.Method) &&
 		(len(fsys.writable) == 0 || !slices.Contains(davWriteMethods, c.Request.Method)) {
@@ -82,6 +84,20 @@ func HandleWebDAV(c *gin.Context) {
 	if (c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) &&
 		davPlaylist(c, fsys) {
 		return
+	}
+
+	if c.Request.Method == "PROPPATCH" &&
+		davProppatchDate(c, fsys, strings.TrimPrefix(c.Request.URL.Path, davPrefix)) {
+		return
+	}
+
+	if c.Request.Method == http.MethodPut {
+		fsys.mtime = davRequestMtime(c)
+	}
+
+	if c.Request.Method == http.MethodPut && acc.Name != "" &&
+		database.GetUserSetting(&acc.Name, new(string(photoSyncSkipKnownKey))) == "1" {
+		fsys.known = func(file string) string { return photoSyncKnown(acc, new(file)) }
 	}
 
 	h := &webdav.Handler{Prefix: davPrefix, FileSystem: fsys, LockSystem: davLocks}
@@ -199,6 +215,11 @@ type davFS struct {
 	dirs     map[string][]string
 	roots    map[string]string
 	writable map[string]bool
+	// known names the copy of a new upload the account has already ("":
+	// none; nil: keep all).
+	known func(string) string
+	// mtime is the date the client gave the uploaded file (zero: none).
+	mtime time.Time
 }
 
 // davFSOf builds the tree of the account's media groups.
@@ -447,12 +468,19 @@ func (d *davFS) OpenFile(
 			return nil, os.ErrPermission
 		}
 
+		// Only a new file is dropped as a duplicate: an overwritten one is
+		// gone already.
+		var known func(string) string
+		if _, err := os.Lstat(target); d.known != nil && errors.Is(err, os.ErrNotExist) {
+			known = d.known
+		}
+
 		f, err := os.OpenFile(target, flag, 0o644)
 		if err != nil {
 			return nil, err
 		}
 
-		return &davUpload{File: f}, nil
+		return &davUpload{File: f, known: known, target: target, mtime: d.mtime}, nil
 	}
 
 	target, ok := d.resolve(name)
@@ -478,9 +506,13 @@ func (d *davFS) OpenFile(
 }
 
 // davUpload is a file written into an album: at most maxUploadFile, and a
-// written picture or video gets the group scanned.
+// written picture or video gets the group scanned; with known, one the
+// account has already is removed again.
 type davUpload struct {
 	*os.File
+	known   func(string) string
+	target  string
+	mtime   time.Time
 	written int64
 }
 
@@ -501,8 +533,25 @@ func (f *davUpload) ReadFrom(r io.Reader) (int64, error) {
 	return io.Copy(struct{ io.Writer }{f}, r)
 }
 
+// WriteString goes through Write too (io.Copy from a strings.Reader uses it).
+func (f *davUpload) WriteString(s string) (int, error) {
+	return f.Write([]byte(s))
+}
+
 func (f *davUpload) Close() error {
 	err := f.File.Close()
+	if err == nil && f.written > 0 {
+		if dup := knownCopy(f.known, f.Name()); dup != "" {
+			davDateDuplicate(f.target, dup, f.mtime)
+
+			return os.Remove(f.Name())
+		}
+	}
+
+	if err == nil && f.written > 0 {
+		davSetMtime(f.Name(), f.mtime)
+	}
+
 	if err == nil && f.written > 0 {
 		if _, ok := photos.Extensions[strings.ToLower(filepath.Ext(f.Name()))]; ok ||
 			photos.IsVideo(f.Name()) {

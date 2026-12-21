@@ -339,8 +339,13 @@ func translateOutput(out []byte, lang string) []byte {
 const trJS = `function _t(s) { return s; }
 function _tf(f) { var a = arguments, i = 1; return f.replace(/%(?:\[(\d+)\])?[dsv]/g, function (m, p) { return String(a[p ? +p : i++]); }); }`
 
-// requestLanguage is the account's language: its setting, else the
-// browser's first language there is a translation for, else English.
+// langCookie holds the language picked on a public page (share links,
+// galleries, public albums), for visitors without an account.
+const langCookie = "gmd_lang"
+
+// requestLanguage is the account's language: its setting, else the one
+// picked on a public page, else the browser's first language there is a
+// translation for, else English.
 func requestLanguage(c *gin.Context) string {
 	if _, ok := c.Get("session"); ok {
 		var s struct {
@@ -351,6 +356,10 @@ func requestLanguage(c *gin.Context) string {
 			s.Lang != "" && s.Lang != "auto" && languageNames[s.Lang] != "" {
 			return s.Lang
 		}
+	}
+
+	if v, err := c.Cookie(langCookie); err == nil && languageNames[v] != "" {
+		return v
 	}
 
 	return browserLanguage(c.GetHeader("Accept-Language"))

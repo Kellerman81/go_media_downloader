@@ -623,3 +623,43 @@ func TestShareCollection(t *testing.T) {
 	series.Set("group", "serie_X")
 	create(series, http.StatusBadRequest)
 }
+
+func TestSharePageLanguage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	loadLanguages(testLanguagesDir)
+
+	render := func(cookie, accept string) string {
+		t.Helper()
+
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/share/x", nil)
+		c.Request.Header.Set("Accept-Language", accept)
+
+		if cookie != "" {
+			c.Request.AddCookie(&http.Cookie{Name: langCookie, Value: cookie})
+		}
+
+		sharePage(c, http.StatusOK, "t", nil)
+
+		return w.Body.String()
+	}
+
+	// The picked language beats the browser's and is preselected.
+	if out := render("de", "en"); !strings.Contains(out, `lang="de"`) ||
+		!strings.Contains(out, `<option value="de" selected>`) {
+		t.Errorf("picked de: %s", out)
+	}
+
+	// Without one (or an unknown one): the browser's, "Like the browser" chosen.
+	for _, cookie := range []string{"", "xx"} {
+		if out := render(cookie, "de-DE,de;q=0.9"); !strings.Contains(out, `lang="de"`) ||
+			!strings.Contains(out, `<option value="auto" selected>`) {
+			t.Errorf("cookie %q: %s", cookie, out)
+		}
+	}
+
+	if out := render("", "en"); !strings.Contains(out, `id="gmdPublicLang"`) || !strings.Contains(out, `lang="en"`) {
+		t.Errorf("no picker or wrong language: %s", out)
+	}
+}

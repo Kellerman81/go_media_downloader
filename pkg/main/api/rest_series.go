@@ -52,6 +52,7 @@ func searchEpisodesConcurrently(
 	media *config.MediaTypeConfig,
 	episodes []uint,
 	titlesearch, download bool,
+	titles searchTitleChoice,
 ) error {
 	wg := pool.NewSizedGroup(maxConcurrentEpisodeSearches)
 
@@ -70,6 +71,8 @@ func searchEpisodesConcurrently(
 
 			results := searcher.NewSearcher(media, nil, "", nil)
 			defer results.Close()
+
+			titles.apply(results)
 
 			errsub := results.MediaSearch(ctx, media, episodeID, titlesearch, false, false)
 			if errsub != nil {
@@ -903,6 +906,8 @@ const seriesWantedMissing = "serie_episodes where serie_id = ? and missing = 1 a
 // @Param        id   path      int  true  "series (list entry) ID"
 // @Param        missing  query     bool    false  "true: only the missing episodes the scheduled search would take (not dont_search, specials only with search_specials)"
 // @Param        searchByTitle  query     string  false  "true (default): also search by title, not only by ID; false: by ID only"
+// @Param        titles         query     []string  false  "Titles to search after the ID search instead of the title and alternate titles (repeat the parameter, at most 20); implies searchByTitle" collectionFormat(multi)
+// @Param        allTitles      query     bool      false  "true: search the title and all alternate titles after the ID search (titles already covered by another are left out); implies searchByTitle"
 // @Param        download       query     bool    false  "true (default): download the best accepted release; false: search only"
 // @Param        apikey query     string    true  "API key: the webapikey setting from [general] in config.toml"
 // @Success      200  {object}  Jsonstarted  "Queued as a background job"
@@ -914,6 +919,7 @@ const seriesWantedMissing = "serie_episodes where serie_id = ? and missing = 1 a
 // @Router       /api/series/search/id/{id} [get].
 func apiSeriesSearch(c *gin.Context) {
 	titlesearch, download := queryFlag(c, "searchByTitle", true), queryFlag(c, "download", true)
+	titles := searchTitlesParam(c)
 	from := "serie_episodes where serie_id = ?"
 
 	if queryFlag(c, "missing", false) {
@@ -966,6 +972,7 @@ func apiSeriesSearch(c *gin.Context) {
 						episodes,
 						titlesearch,
 						download,
+						titles,
 					)
 				},
 				"Search",
@@ -994,6 +1001,8 @@ func apiSeriesSearch(c *gin.Context) {
 // @Param        id   path      int  true  "series (list entry) ID"
 // @Param        season  path      string  true  "Season number as stored for the series, e.g. 1 (0 for specials)"
 // @Param        searchByTitle  query     string  false  "true (default): also search by title, not only by ID; false: by ID only"
+// @Param        titles         query     []string  false  "Titles to search after the ID search instead of the title and alternate titles (repeat the parameter, at most 20); implies searchByTitle" collectionFormat(multi)
+// @Param        allTitles      query     bool      false  "true: search the title and all alternate titles after the ID search (titles already covered by another are left out); implies searchByTitle"
 // @Param        download       query     bool    false  "true (default): download the best accepted release; false: search only"
 // @Param        apikey query     string    true  "API key: the webapikey setting from [general] in config.toml"
 // @Success      200  {object}  Jsonstarted  "Queued as a background job"
@@ -1005,6 +1014,7 @@ func apiSeriesSearch(c *gin.Context) {
 // @Router       /api/series/search/id/{id}/{season} [get].
 func apiSeriesSearchSeason(c *gin.Context) {
 	titlesearch, download := queryFlag(c, "searchByTitle", true), queryFlag(c, "download", true)
+	titles := searchTitlesParam(c)
 	serie, _ := database.GetSeries(
 		database.Querywithargs{Where: logger.FilterByID},
 		c.Param(logger.StrID),
@@ -1055,6 +1065,7 @@ func apiSeriesSearchSeason(c *gin.Context) {
 						episodes,
 						titlesearch,
 						download,
+						titles,
 					)
 				},
 				"Search",

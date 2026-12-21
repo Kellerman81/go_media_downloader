@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/draw"
+	"image/gif"
 	"image/jpeg"
 	"image/png"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -248,5 +251,107 @@ func TestCoverSource(t *testing.T) {
 	})
 	if err != nil || imageWidth(t, p4) != coverMaxWidth {
 		t.Fatalf("old large cover: %q %v", p4, err)
+	}
+}
+
+// shrinkImageWhole is shrinkImage as it was, converting the whole image to
+// RGBA first: the reference for the row-at-a-time version.
+func shrinkImageWhole(src image.Image, w int) *image.RGBA {
+	b := src.Bounds()
+	h := max(1, b.Dy()*w/b.Dx())
+
+	rgba := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(rgba, rgba.Bounds(), src, b.Min, draw.Src)
+
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	sw, sh := b.Dx(), b.Dy()
+
+	for y := range h {
+		y0, y1 := y*sh/h, max((y+1)*sh/h, y*sh/h+1)
+
+		for x := range w {
+			x0, x1 := x*sw/w, max((x+1)*sw/w, x*sw/w+1)
+
+			var r, g, bl, a, n uint32
+
+			for sy := y0; sy < y1; sy++ {
+				row := rgba.Pix[sy*rgba.Stride:]
+				for sx := x0; sx < x1; sx++ {
+					p := row[sx*4 : sx*4+4]
+					r, g, bl, a = r+uint32(p[0]), g+uint32(p[1]), bl+uint32(p[2]), a+uint32(p[3])
+					n++
+				}
+			}
+
+			o := dst.Pix[y*dst.Stride+x*4:]
+			o[0], o[1], o[2], o[3] = uint8(r/n), uint8(g/n), uint8(bl/n), uint8(a/n)
+		}
+	}
+
+	return dst
+}
+
+// testCoverImages are covers of each decoded image type, with an odd size
+// and a bounds origin other than 0,0.
+func testCoverImages(t *testing.T) map[string]image.Image {
+	t.Helper()
+
+	r := image.Rect(3, 5, 3+1003, 5+1501)
+	nrgba := image.NewNRGBA(r)
+	gray := image.NewGray(r)
+
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			nrgba.SetNRGBA(x, y, color.NRGBA{uint8(x * 7), uint8(y * 3), uint8(x ^ y), uint8(x + y)})
+			gray.SetGray(x, y, color.Gray{uint8(x*y + x)})
+		}
+	}
+
+	var jbuf, gbuf bytes.Buffer
+	if err := jpeg.Encode(&jbuf, nrgba, &jpeg.Options{Quality: 90}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := gif.Encode(&gbuf, nrgba, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	ycbcr, err := jpeg.Decode(&jbuf)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	paletted, err := gif.Decode(&gbuf)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return map[string]image.Image{"jpeg": ycbcr, "nrgba": nrgba, "gif": paletted, "gray": gray}
+}
+
+func TestShrinkImage(t *testing.T) {
+	for name, img := range testCoverImages(t) {
+		for _, w := range []int{coverThumbWidth, 333, 1} {
+			got, want := shrinkImage(img, w), shrinkImageWhole(img, w)
+			if got.Rect != want.Rect || !bytes.Equal(got.Pix, want.Pix) {
+				t.Errorf("%s at %d: differs from the whole-image version", name, w)
+			}
+		}
+	}
+}
+
+// TestShrinkImageAllocs: shrinking a JPEG cover allocates the thumbnail and
+// a row, not a full-size RGBA copy of the cover.
+func TestShrinkImageAllocs(t *testing.T) {
+	img := testCoverImages(t)["jpeg"]
+
+	var before, after runtime.MemStats
+
+	runtime.ReadMemStats(&before)
+	shrinkImage(img, coverThumbWidth)
+	runtime.ReadMemStats(&after)
+
+	if got, full := after.TotalAlloc-before.TotalAlloc, uint64(1003*1501*4); got > full/4 {
+		t.Errorf("allocated %d bytes, a full RGBA copy is %d", got, full)
 	}
 }

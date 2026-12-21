@@ -424,3 +424,41 @@ func storePicture(group, root, path string, info fs.FileInfo) error {
 
 	return nil
 }
+
+// SetFileDate brings a new modification time of a file already in the
+// library (a client sending the photo's date after the upload) into its
+// row without reading the file again: the taken date follows when it came
+// from the file, and the made pictures are renamed rather than made again.
+// It reports whether the picture is up to date now; false leaves it to the
+// scan (not in the library, or the content changed too).
+func SetFileDate(path *string) bool {
+	st, err := os.Stat(*path)
+	if err != nil {
+		return false
+	}
+
+	p, err := database.GetPictureByLocation(path)
+	if err != nil || p.FileSize != st.Size() {
+		return false
+	}
+
+	mtime := st.ModTime().Unix()
+	if p.FileMtime == mtime {
+		return true
+	}
+
+	oldGrid, oldView := ThumbPath(p, SizeGrid), ThumbPath(p, SizeView)
+
+	taken := p.TakenAt
+	if p.TakenSource == "file" {
+		taken = wallClock(st.ModTime()).Format(time.DateTime)
+	}
+
+	database.SetPictureFileDate(&p.ID, &mtime, &taken)
+
+	p.FileMtime = mtime
+	_ = os.Rename(oldGrid, ThumbPath(p, SizeGrid))
+	_ = os.Rename(oldView, ThumbPath(p, SizeView))
+
+	return true
+}

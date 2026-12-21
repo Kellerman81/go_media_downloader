@@ -291,4 +291,10 @@ func TestUnpackInProgress(t *testing.T) {
 	if unpackInProgress(t.TempDir(), nil) {
 		t.Error("folder without _unpack counted as in progress")
 	}
+
+	// A bogus date far ahead is no unpack in progress.
+	folder, _ = mk(t, "_unpack", time.Now().AddDate(50, 0, 0))
+	if unpackInProgress(folder, nil) {
+		t.Error("future-dated _unpack folder counted as in progress")
+	}
 }

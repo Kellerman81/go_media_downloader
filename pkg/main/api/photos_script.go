@@ -21,7 +21,7 @@ const photosCSS = `
 .ph-geo-m img{width:100%;height:100%;object-fit:cover;display:block}
 .ph-geo-m span{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.75);color:#fff;font-size:11px;line-height:1.3;padding:0 4px;border-radius:.5rem}
 .ph-filter-sel{width:auto;max-width:14rem;flex:0 1 auto}
-@media (max-width:767px){#phForm:not(.ph-open) .ph-filter-sel,#phForm:not(.ph-open) .ph-favtoggle{display:none}.ph-filter-sel{max-width:100%;flex:1 1 45%}}
+@media (max-width:767px){.ph-filter-sel{max-width:100%;flex:1 1 45%}#phForm .card-body{padding:.6rem}#phForm:not(.gmd-t-open) .ph-tools-row>:not(#phAt){display:none!important}#phForm:not(.gmd-t-open) .ph-tools-row:has(#phAt.d-none){display:none!important}}
 .ph-info dd{overflow-wrap:anywhere}
 .ph-month-head{grid-column:1/-1;font-weight:600;font-size:1.05rem;margin:.9rem 0 .2rem}
 .ph-tile{position:relative;display:block;aspect-ratio:1;overflow:hidden;border-radius:4px;background:rgba(128,128,128,.15)}

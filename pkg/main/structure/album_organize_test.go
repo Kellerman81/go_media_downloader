@@ -475,6 +475,9 @@ func TestCollectAlbumFolders(t *testing.T) {
 		// moved to move_unprocessed as no_files.
 		{"leftover cover and info", []string{"Info-Datei.txt", "Sub/folder.jpg"}, []string{"."}},
 		{"archive only", []string{"book.rar", "book_unpack/"}, []string{"."}},
+		// Extracted by an earlier run that didn't finish the album: still
+		// the folder, not its _unpack folder (which organizing skips).
+		{"archive extracted", []string{"album.zip", "album.nzb", "album_unpack/01.mp3"}, []string{"."}},
 		{"empty", nil, []string{"."}},
 	}
 

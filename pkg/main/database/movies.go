@@ -373,7 +373,36 @@ func compareSluggedTitles(
 		return yearu == 0 || checkYearInSluggedTitle(slugged, yearu, allowpm1)
 	}
 
+	// Releases add or drop articles ("Christmas at the Keller Ranch" for
+	// "Christmas at Keller Ranch"): without them the release has to start
+	// with the title, not just contain it.
+	words := movietitlesluga
+	if words == "" {
+		words = logger.StringToSlug(movietitle)
+	}
+
+	if wanted := slugWithoutArticles(words); len(wanted) > 0 &&
+		bytes.HasPrefix(slugWithoutArticles(logger.StringToSlug(nzbtitle)), wanted) {
+		return yearu == 0 || checkYearInSluggedTitle(slugged, yearu, allowpm1)
+	}
+
 	return false
+}
+
+// slugWithoutArticles is a slug's words without the English articles, run
+// together.
+func slugWithoutArticles(slug string) []byte {
+	out := make([]byte, 0, len(slug))
+	for word := range strings.SplitSeq(slug, "-") {
+		switch word {
+		case "", "the", "a", "an":
+			continue
+		}
+
+		out = append(out, word...)
+	}
+
+	return out
 }
 
 // checkYearInSluggedTitle checks if a given year or its adjacent years (when allowed) are present in a slugged title.

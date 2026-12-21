@@ -124,3 +124,38 @@ func (p *Provider) FetchNZB(ctx context.Context, requestURL string) (NZBContents
 
 	return out, err
 }
+
+// errNotTorrent: the download link gave neither a magnet link nor a
+// .torrent file.
+var errNotTorrent = errors.New("not a torrent file")
+
+// FetchTorrent follows a torrent download link of the indexer: the magnet
+// link it redirects to, or the .torrent file it sends.
+func (p *Provider) FetchTorrent(
+	ctx context.Context,
+	requestURL string,
+) (magnet string, data []byte, err error) {
+	err = p.DownloadClient.MakeRequestWithGracePeriod(ctx, http.MethodGet, requestURL, nil, nil,
+		func(resp *http.Response) error {
+			if loc := resp.Header.Get("Location"); strings.HasPrefix(loc, "magnet:") {
+				magnet = loc
+				return nil
+			}
+
+			body, rerr := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+			if rerr != nil {
+				return rerr
+			}
+
+			// A .torrent file is a bencoded dictionary.
+			if resp.StatusCode != http.StatusOK || len(body) == 0 || body[0] != 'd' {
+				return errNotTorrent
+			}
+
+			data = body
+
+			return nil
+		}, 60*time.Second)
+
+	return magnet, data, err
+}

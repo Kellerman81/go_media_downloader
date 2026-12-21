@@ -82,6 +82,10 @@ func (h *FLACHandler) parseFLACMeta(r io.Reader, withCover bool) (*AudioTags, er
 	br := bufio.NewReader(r)
 	defer br.Reset(nil) // release buffer on return
 
+	if err := skipID3v2(br); err != nil {
+		return nil, fmt.Errorf("skipping ID3v2 tag: %w", err)
+	}
+
 	// Verify "fLaC" signature.
 	var sig [4]byte
 
@@ -278,6 +282,25 @@ func (h *FLACHandler) WriteTags(ctx context.Context, filepath string, tags *Audi
 	return nil
 }
 
+// skipID3v2 skips an ID3v2 tag in front of the FLAC stream. The format
+// doesn't allow one, but some rippers write it; libFLAC (metaflac) and
+// ffmpeg skip it too, so such files play and take tags.
+func skipID3v2(br *bufio.Reader) error {
+	hdr, err := br.Peek(10)
+	if err != nil || string(hdr[:3]) != "ID3" {
+		return nil //nolint:nilerr // too short for a tag: the signature check reports it
+	}
+
+	size := int(hdr[6]&0x7f)<<21 | int(hdr[7]&0x7f)<<14 | int(hdr[8]&0x7f)<<7 | int(hdr[9]&0x7f)
+	if hdr[5]&0x10 != 0 { // footer present
+		size += 10
+	}
+
+	_, err = br.Discard(10 + size)
+
+	return err
+}
+
 // flacFrontCoverBlocks returns the metadata block numbers (metaflac
 // --block-number) of the pictures a new cover replaces: every front-cover
 // (type 3) picture, or the "other" (type 0) pictures when there is no front
@@ -290,6 +313,10 @@ func flacFrontCoverBlocks(path string, cover []byte) (blocks []string, same bool
 	defer file.Close()
 
 	br := bufio.NewReader(file)
+
+	if err := skipID3v2(br); err != nil {
+		return nil, false, fmt.Errorf("skipping ID3v2 tag: %w", err)
+	}
 
 	var sig [4]byte
 

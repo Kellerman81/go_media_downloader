@@ -1126,6 +1126,42 @@ func TestReserveQueueSlotSerializes(t *testing.T) {
 	}
 }
 
+// TestReserveQueueSlotBurst: a schedule starting more jobs at once than fit
+// into a second must admit all of them (the old retry loop dropped every job
+// after about the fifth with "queue recently added").
+func TestReserveQueueSlotBurst(t *testing.T) {
+	var (
+		last atomic.Int64
+		wg   sync.WaitGroup
+		ok   atomic.Int32
+	)
+
+	for range 8 {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			if reserveQueueSlot(&last, "burst") == nil {
+				ok.Add(1)
+			}
+		}()
+	}
+
+	wg.Wait()
+
+	if ok.Load() != 8 {
+		t.Fatalf("expected all 8 jobs admitted, got %d", ok.Load())
+	}
+
+	// A slot further away than queueMaxWait is refused.
+	last.Store(time.Now().Add(2 * queueMaxWait).UnixNano())
+
+	if err := reserveQueueSlot(&last, "burst"); !errors.Is(err, ErrNotQueued) {
+		t.Fatalf("far slot: %v", err)
+	}
+}
+
 // TestJobPanicIsRecovered: logger.HandlePanic was called one level too deep
 // in the lifecycle defer, so recover() never saw the panic.
 func TestJobPanicIsRecovered(t *testing.T) {

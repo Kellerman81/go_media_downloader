@@ -1130,36 +1130,7 @@ func helpApps(acc *userAccess, base string) *helpSection {
 					text: t(
 						"Add a WebDAV server with this address, your name and password, then browse the folders.",
 					),
-					downloads: [][3]string{
-						helpDownloadNamed(
-							"ios",
-							"Owlfiles",
-							"https://apps.apple.com/app/id510282524",
-						),
-						helpDownloadNamed(
-							"mac",
-							"Owlfiles",
-							"https://apps.apple.com/app/id510282524",
-						),
-						helpDownloadNamed(
-							"android",
-							"Owlfiles",
-							"https://play.google.com/store/apps/details?id=com.skyjos.apps.fileexplorerfree",
-						),
-						helpDownloadNamed(
-							"ios",
-							"FE File Explorer",
-							"https://apps.apple.com/app/id499470113",
-						),
-						helpDownloadNamed(
-							"android",
-							"FE File Explorer",
-							"https://play.google.com/store/apps/details?id=com.skyjos.apps.fileexplorer",
-						),
-						helpDownloadNamed("win", "Cyberduck", "https://cyberduck.io/download/"),
-						helpDownloadNamed("mac", "Cyberduck", "https://cyberduck.io/download/"),
-						helpDownloadNamed("win", "WinSCP", "https://winscp.net/eng/download.php"),
-					},
+					downloads: webdavFileAppDownloads(),
 				},
 				{
 					title: "macOS Finder",
@@ -1179,30 +1150,10 @@ func helpApps(acc *userAccess, base string) *helpSection {
 
 		last.apps = append(last.apps, helpItem{
 			title: t("Pictures over WebDAV"),
-			text: t(
+			text: logger.JoinStrings(t(
 				"With downloads allowed, your picture folders are there too (read-only). With uploads allowed, the folder Upload holds your album of each picture group: copy pictures into it from the Explorer, the Finder or a phone app such as PhotoSync, and they appear in Photos after a moment. Only there you can add, rename and delete.",
-			),
-			downloads: [][3]string{
-				helpDownloadNamed("ios", "PhotoSync", "https://apps.apple.com/app/id415850124"),
-				helpDownloadNamed(
-					"android",
-					"PhotoSync",
-					"https://play.google.com/store/apps/details?id=com.touchbyte.photosync",
-				),
-				helpDownloadNamed("ios", "DavRoll", "https://apps.apple.com/app/id6783791146"),
-				helpDownloadNamed("ios", "Pho", "https://apps.apple.com/app/id6451428709"),
-				helpDownloadNamed("ios", "BackupFlow", "https://apps.apple.com/app/id6753620051"),
-				helpDownloadNamed(
-					"android",
-					"FolderSync",
-					"https://play.google.com/store/apps/details?id=dk.tacit.android.foldersync.lite",
-				),
-				helpDownloadNamed(
-					"android",
-					"EasySync",
-					"https://play.google.com/store/apps/details?id=com.phpbg.easysync",
-				),
-			},
+			), " ", t("In PhotoSync turn on Preserve File Dates (settings of the WebDAV target): pictures without a date of their own, such as those saved from a messenger, then keep the date they were taken instead of the upload time.")),
+			downloads: photoSyncDownloads(),
 		})
 	}
 
@@ -1298,6 +1249,67 @@ func helpDownloadNamed(platform, app, url string) [3]string {
 	p := helpPlatforms[platform]
 
 	return [3]string{url, logger.JoinStrings(app, " · ", p[0]), p[1]}
+}
+
+// photoSyncDownloads are the phone apps that upload photos to WebDAV
+// (the help page, Photo sync in My account, a gallery's upload).
+func photoSyncDownloads() [][3]string {
+	return [][3]string{
+		helpDownloadNamed("ios", "PhotoSync", "https://apps.apple.com/app/id415850124"),
+		helpDownloadNamed(
+			"android",
+			"PhotoSync",
+			"https://play.google.com/store/apps/details?id=com.touchbyte.photosync",
+		),
+		helpDownloadNamed("ios", "DavRoll", "https://apps.apple.com/app/id6783791146"),
+		helpDownloadNamed("ios", "Pho", "https://apps.apple.com/app/id6451428709"),
+		helpDownloadNamed("ios", "BackupFlow", "https://apps.apple.com/app/id6753620051"),
+		helpDownloadNamed(
+			"android",
+			"FolderSync",
+			"https://play.google.com/store/apps/details?id=dk.tacit.android.foldersync.lite",
+		),
+		helpDownloadNamed(
+			"android",
+			"EasySync",
+			"https://play.google.com/store/apps/details?id=com.phpbg.easysync",
+		),
+	}
+}
+
+// webdavFileAppDownloads are file managers that browse and copy over
+// WebDAV (the help page, a gallery's upload).
+func webdavFileAppDownloads() [][3]string {
+	return [][3]string{
+		helpDownloadNamed(
+			"ios",
+			"Owlfiles",
+			"https://apps.apple.com/app/id510282524",
+		),
+		helpDownloadNamed(
+			"mac",
+			"Owlfiles",
+			"https://apps.apple.com/app/id510282524",
+		),
+		helpDownloadNamed(
+			"android",
+			"Owlfiles",
+			"https://play.google.com/store/apps/details?id=com.skyjos.apps.fileexplorerfree",
+		),
+		helpDownloadNamed(
+			"ios",
+			"FE File Explorer",
+			"https://apps.apple.com/app/id499470113",
+		),
+		helpDownloadNamed(
+			"android",
+			"FE File Explorer",
+			"https://play.google.com/store/apps/details?id=com.skyjos.apps.fileexplorer",
+		),
+		helpDownloadNamed("win", "Cyberduck", "https://cyberduck.io/download/"),
+		helpDownloadNamed("mac", "Cyberduck", "https://cyberduck.io/download/"),
+		helpDownloadNamed("win", "WinSCP", "https://winscp.net/eng/download.php"),
+	}
 }
 
 // helpDownloads are an app's downloads as small buttons.

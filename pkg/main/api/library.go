@@ -502,7 +502,7 @@ func libSortControl(q libQuery, sorts [][2]string) gomponents.Node {
 		)
 	}
 
-	return html.Div(html.Class("col-6 col-lg-3"), html.Div(
+	return html.Div(html.Class("col-6 col-lg-3 gmd-mf"), html.Div(
 		html.Class("input-group flex-nowrap"),
 		html.Select(
 			html.Class("form-select"),
@@ -1695,7 +1695,9 @@ func renderLibrary(
 		renderLinkTabs(t("Media groups"), tabs, gomponents.Group([]gomponents.Node{
 			html.Form(
 				html.ID("libForm"),
-				html.Class("card border-0 shadow-sm mb-3"),
+				html.Class("card border-0 shadow-sm mb-3 gmd-mbar"),
+				html.Data("gmd-skip", "sort,rev,rating_by"),
+				html.Data("gmd-defaults", "filter=have"),
 				hx.Get("/library/grid"),
 				hx.Target("#libGrid"),
 				hx.PushURL("false"),
@@ -1773,10 +1775,11 @@ func renderLibrary(
 								html.Class("dropdown-menu dropdown-menu-end"),
 								html.ID("libSavedMenu"),
 							),
+							filterBarToggles(""),
 						),
 					),
 					multiPick{
-						class:    "col-6 col-lg-2",
+						class:    "col-6 col-lg-2 gmd-mf",
 						name:     "filter",
 						sep:      ",",
 						none:     "all",
@@ -1789,12 +1792,12 @@ func renderLibrary(
 					libSortControl(q, libSorts),
 					html.Div(
 						html.Class(
-							"col-12 col-lg-4 d-flex flex-wrap align-items-center justify-content-lg-end gap-2",
+							"col-12 col-lg-4 d-flex flex-wrap align-items-center justify-content-lg-end gap-2 gmd-mft",
 						),
 						libPlaylistsButton(),
 						html.Button(
 							html.Type("button"),
-							html.Class("btn btn-outline-secondary"),
+							html.Class("btn btn-outline-secondary gmd-mf"),
 							html.Title(
 								t(
 									"Clear the search and all filters, and sort by the default again",
@@ -1806,7 +1809,7 @@ func renderLibrary(
 						),
 						html.Button(
 							html.Type("button"),
-							html.Class("btn btn-outline-secondary"),
+							html.Class("btn btn-outline-secondary gmd-mt"),
 							html.ID("libSelectBtn"),
 							html.Title(
 								t("Select several entries for search, refresh or delete"),
@@ -1819,7 +1822,7 @@ func renderLibrary(
 						),
 						html.Button(
 							html.Type("button"),
-							html.Class("btn btn-outline-primary"),
+							html.Class("btn btn-outline-primary gmd-mt"),
 							html.ID("libRandomBtn"),
 							html.Title(
 								t("Open a random entry that matches the search and filter"),
@@ -1831,7 +1834,7 @@ func renderLibrary(
 							gomponents.Text(t("Random")),
 						),
 						html.Div(
-							html.Class("btn-group"),
+							html.Class("btn-group gmd-mt"),
 							html.Role("group"),
 							gomponents.Attr("aria-label", t("View")),
 							viewBtn(
@@ -1851,7 +1854,7 @@ func renderLibrary(
 						),
 						// Cover size: more or fewer covers per row (libSetCoverSize).
 						html.Span(
-							html.Class("d-inline-flex align-items-center gap-1 text-nowrap"),
+							html.Class("d-inline-flex align-items-center gap-1 text-nowrap gmd-mt"),
 							html.Title(t("Cover size")),
 							html.I(html.Class("fa-regular fa-image small text-muted")),
 							html.Input(
@@ -1872,7 +1875,7 @@ func renderLibrary(
 						),
 					),
 				),
-				renderLibraryExtraFilters(libGroupByName(q.Group), q),
+				html.Div(html.Class("gmd-mf"), renderLibraryExtraFilters(libGroupByName(q.Group), q)),
 			),
 			html.Div(
 				html.ID("libSelBar"),
@@ -1892,7 +1895,7 @@ func renderLibrary(
 				html.Span(html.Class("flex-grow-1")),
 				libSearchMenu(func(title bool) string {
 					return logger.JoinStrings("libBulk('search", map[bool]string{true: "title"}[title], "')")
-				}, t("Search")),
+				}, t("Search"), "libBulk('searchalt')"),
 				libPlaylistAddMenu("selection", t("Playlist"), "btn-outline-success"),
 				libSelBtn("libBulk('watched')", "btn-outline-success", "fa-check", t("Watched")),
 				libSelBtn(
@@ -2819,9 +2822,11 @@ func libDeleteMenu(
 }
 
 // libSearchMenu is the Search button as a dropdown: by the entry's IDs
-// (IMDb, TVDB, ...) only, or also by its title. Every search URL gets
+// (IMDb, TVDB, ...) only, or also by its title, and with chooseTitles (the
+// onclick of the title choice, "" for none) by the ID and the titles
+// chosen from the title and its alternate titles. Every search URL gets
 // searchByTitle explicitly, as the endpoints default differently.
-func libSearchMenu(onclick func(title bool) string, label string) gomponents.Node {
+func libSearchMenu(onclick func(title bool) string, label, chooseTitles string) gomponents.Node {
 	item := func(icon, text string, title bool) gomponents.Node {
 		return html.Li(html.Button(html.Type("button"), html.Class("dropdown-item"),
 			gomponents.Attr("onclick", onclick(title)),
@@ -2842,7 +2847,36 @@ func libSearchMenu(onclick func(title bool) string, label string) gomponents.Nod
 		),
 		html.Ul(html.Class("dropdown-menu"),
 			item("fa-fingerprint", t("Search by ID"), false),
-			item("fa-font", t("Search by ID and title"), true)))
+			item("fa-font", t("Search by ID and title"), true),
+			gomponents.If(chooseTitles != "", html.Li(html.Button(html.Type("button"), html.Class("dropdown-item"),
+				gomponents.Attr("onclick", chooseTitles),
+				html.I(html.Class("fa-solid fa-list-check me-2")), gomponents.Text(t("Search by ID and alternate title")))))))
+}
+
+// libSearchTitles are the title and the alternate titles of a movie or
+// series to choose from for a search, each once (case ignored).
+func libSearchTitles(k *libKind, title string, dbID uint) []string {
+	isType := config.MediaTypeMovie
+
+	switch k.Type {
+	case "movie":
+	case "series":
+		isType = config.MediaTypeSeries
+	default:
+		return nil
+	}
+
+	out := []string{title}
+	alts := database.GetDbstaticTwoStringOneInt(database.Getentryalternatetitlesdirect(&dbID, isType), dbID)
+
+	for i := range alts {
+		if a := strings.TrimSpace(alts[i].Str1); a != "" &&
+			!slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, a) }) {
+			out = append(out, a)
+		}
+	}
+
+	return out
 }
 
 // libRatingBadge shows the rating of a movie or series (0-10, TMDB or

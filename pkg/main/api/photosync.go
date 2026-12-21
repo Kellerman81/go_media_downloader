@@ -174,10 +174,14 @@ func HandlePhotoSync(c *gin.Context) {
 	albums := photoSyncAlbums(acc)
 	fsys := photoSyncFS(albums)
 
-	var known func(string) bool
+	var known func(string) string
 
 	if database.GetUserSetting(&acc.Name, new(string(photoSyncSkipKnownKey))) == "1" {
-		known = func(file string) bool { return photoSyncKnown(acc, new(file)) }
+		known = func(file string) string { return photoSyncKnown(acc, new(file)) }
+	}
+
+	if c.Request.Method == "PROPPATCH" && davProppatchDate(c, fsys, c.Param("path")) {
+		return
 	}
 
 	switch c.Request.Method {
@@ -212,7 +216,7 @@ func photoSyncTarget(fsys *davFS, name string) string {
 
 // photoSyncPut stores a file sent by WebDAV: 201, or 204 when the same file
 // is there already.
-func photoSyncPut(c *gin.Context, fsys *davFS, known func(string) bool) {
+func photoSyncPut(c *gin.Context, fsys *davFS, known func(string) string) {
 	target := photoSyncTarget(fsys, c.Param("path"))
 	if target == "" {
 		c.AbortWithStatus(http.StatusForbidden)
@@ -220,7 +224,7 @@ func photoSyncPut(c *gin.Context, fsys *davFS, known func(string) bool) {
 		return
 	}
 
-	saved, err := photoSyncSave(target, c.Request.Body, known)
+	saved, err := photoSyncSave(target, c.Request.Body, known, davRequestMtime(c))
 	if err != nil {
 		logger.Logtype("warn", 0).Err(err).Str("file", target).Msg("Photo sync: upload failed")
 		c.AbortWithStatus(http.StatusInsufficientStorage)
@@ -241,7 +245,7 @@ func photoSyncPut(c *gin.Context, fsys *davFS, known func(string) bool) {
 // photoSyncPost stores the files of a POST (multipart: "file" parts, or the
 // body as the file named by ?name=) in the album folder of the address;
 // the address of the account itself means its first album.
-func photoSyncPost(c *gin.Context, fsys *davFS, albums []davFolder, known func(string) bool) {
+func photoSyncPost(c *gin.Context, fsys *davFS, albums []davFolder, known func(string) string) {
 	dir := path.Clean(logger.JoinStrings("/", c.Param("path")))
 	if dir == "/" {
 		dir = logger.JoinStrings("/", albums[0].name)
@@ -257,7 +261,7 @@ func photoSyncPost(c *gin.Context, fsys *davFS, albums []davFolder, known func(s
 			return
 		}
 
-		ok, err := photoSyncSave(target, r, known)
+		ok, err := photoSyncSave(target, r, known, time.Time{})
 
 		switch {
 		case err != nil:
@@ -315,8 +319,15 @@ func photoSyncPost(c *gin.Context, fsys *davFS, albums []davFolder, known func(s
 
 // photoSyncSave stores a file at target without overwriting: under a free
 // name when taken, removed again when it is the file already there or,
-// with known, a file known reports (false: skipped).
-func photoSyncSave(target string, r io.Reader, known func(string) bool) (bool, error) {
+// with known, a copy known names (false: skipped). mtime (not zero) is the
+// client's date of the file; a skipped file passes it on to the copy that
+// stays (davDateDuplicate).
+func photoSyncSave(
+	target string,
+	r io.Reader,
+	known func(string) string,
+	mtime time.Time,
+) (bool, error) {
 	free := freeName(target)
 	if free == "" {
 		return false, errors.New(logger.JoinStrings("no free name for ", filepath.Base(target)))
@@ -326,20 +337,43 @@ func photoSyncSave(target string, r io.Reader, known func(string) bool) (bool, e
 		return false, err
 	}
 
-	if (free != target && sameFileContent(target, free)) || (known != nil && known(free)) {
+	davSetMtime(free, mtime)
+
+	if free != target && sameFileContent(target, free) {
+		davDateDuplicate(target, target, mtime)
+
 		return false, os.Remove(free)
+	}
+
+	if dup := knownCopy(known, free); dup != "" {
+		davDateDuplicate(target, dup, mtime)
+
+		return false, os.Remove(free)
+	}
+
+	if free != target {
+		davRememberSavedAs(target, free)
 	}
 
 	return true, nil
 }
 
-// photoSyncKnown reports whether the account sees a picture with the
-// content of file in any of its groups and folders (same size, then the
-// same bytes).
-func photoSyncKnown(acc *userAccess, file *string) bool {
+// knownCopy is the copy of file known names ("": none, or no known).
+func knownCopy(known func(string) string, file string) string {
+	if known == nil {
+		return ""
+	}
+
+	return known(file)
+}
+
+// photoSyncKnown is a picture the account sees in any of its groups and
+// folders with the content of file (same size, then the same bytes; "":
+// none).
+func photoSyncKnown(acc *userAccess, file *string) string {
 	st, err := os.Stat(*file)
 	if err != nil || st.Size() == 0 {
-		return false
+		return ""
 	}
 
 	size := st.Size()
@@ -348,11 +382,11 @@ func photoSyncKnown(acc *userAccess, file *string) bool {
 		" from pictures where file_size = ? and location != ?", &size, file)
 	for rowIndex := range rows {
 		if acc.allowsPicture(&rows[rowIndex]) && sameFileContent(rows[rowIndex].Location, *file) {
-			return true
+			return rows[rowIndex].Location
 		}
 	}
 
-	return false
+	return ""
 }
 
 // HandleAccountPhotoSyncSettings saves the account's photo sync options
@@ -489,6 +523,8 @@ func renderAccountPhotoSync(c *gin.Context, acc *userAccess, csrf string) gompon
 				"an automation with \"Get Contents of URL\": method POST, body Form, a field named file with the photo. The answer tells how many were saved and skipped.",
 			)),
 		),
+		html.Div(html.Class("mb-3"), helpDownloads(photoSyncDownloads())),
+		html.P(html.Class("small text-muted"), gomponents.Text(t("In PhotoSync turn on Preserve File Dates (settings of the WebDAV target): pictures without a date of their own, such as those saved from a messenger, then keep the date they were taken instead of the upload time."))),
 		html.P(html.Class("small text-muted"), gomponents.Text(t(
 			"Nothing is overwritten or deleted: a photo sent again is skipped, another one with the same name is kept as \"name (2)\". New photos show up after the scan that follows each upload.",
 		))),
@@ -519,9 +555,9 @@ func renderAccountPhotoSync(c *gin.Context, acc *userAccess, csrf string) gompon
 					),
 				),
 			),
-			html.Div(html.Class("form-text"), gomponents.Text(t(
+			html.Div(html.Class("form-text"), gomponents.Text(logger.JoinStrings(t(
 				"The same file (same bytes) anywhere in your photos is not stored again, for example when your phone sends photos you or someone else filed elsewhere already.",
-			))),
+			), " ", t("This also applies to new files in the folder Upload of the WebDAV address.")))),
 		),
 		html.Form(
 			html.Method("post"),

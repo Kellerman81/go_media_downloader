@@ -6,10 +6,15 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/internal/testclean"
 )
+
+// TestMain removes the cache folder the tests of made pictures write.
+func TestMain(m *testing.M) { testclean.Main(m) }
 
 func copyFile(t *testing.T, src, dst string) {
 	t.Helper()
@@ -145,5 +150,87 @@ func TestScanGroup(t *testing.T) {
 	}
 	if st := ScanGroup(context.Background(), small); st.Found != 0 {
 		t.Errorf("min size: %+v", st)
+	}
+}
+
+// TestSetFileDate: a new file date of a scanned picture goes into its row
+// (the taken date with it only when it came from the file) and the made
+// pictures follow under the new name; a file not in the library is left
+// to the scan.
+func TestSetFileDate(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	root := t.TempDir()
+	noDate := filepath.Join(root, "b.jpg")
+	withExif := filepath.Join(root, "a.jpg")
+	copyFile(t, "testdata/nodate.jpg", noDate)
+	copyFile(t, "testdata/sample.jpg", withExif)
+
+	g := &config.MediaTypeConfig{
+		Name: "family",
+		Data: []config.MediaDataConfig{{CfgPath: &config.PathsConfig{Path: root}}},
+	}
+
+	if st := ScanGroup(context.Background(), g); st.Added != 2 {
+		t.Fatalf("scan: %+v", st)
+	}
+
+	before, err := database.GetPictureByLocation(&noDate)
+	if err != nil || before.TakenSource != "file" {
+		t.Fatalf("picture %+v, %v", before, err)
+	}
+
+	exifBefore, _ := database.GetPictureByLocation(&withExif)
+
+	thumb := ThumbPath(before, SizeGrid)
+	if err := os.MkdirAll(filepath.Dir(thumb), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(thumb, []byte("webp"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	taken := time.Date(2017, 3, 12, 13, 21, 51, 0, time.UTC)
+	files := []string{noDate, withExif}
+	for fileIndex := range files {
+		if err := os.Chtimes(files[fileIndex], taken, taken); err != nil {
+			t.Fatal(err)
+		}
+
+		if !SetFileDate(&files[fileIndex]) {
+			t.Fatalf("%s not updated", files[fileIndex])
+		}
+	}
+
+	after, _ := database.GetPictureByLocation(&noDate)
+	if after.FileMtime != taken.Unix() ||
+		after.TakenAt != wallClock(taken.In(time.Local)).Format(time.DateTime) {
+		t.Errorf("no date picture: mtime %d taken %q", after.FileMtime, after.TakenAt)
+	}
+
+	if _, err := os.Stat(ThumbPath(after, SizeGrid)); err != nil {
+		t.Errorf("thumbnail not renamed: %v", err)
+	}
+
+	exifAfter, _ := database.GetPictureByLocation(&withExif)
+	if exifAfter.TakenAt != exifBefore.TakenAt || exifAfter.FileMtime != taken.Unix() {
+		t.Errorf("exif picture: taken %q (was %q), mtime %d", exifAfter.TakenAt, exifBefore.TakenAt, exifAfter.FileMtime)
+	}
+
+	if st := ScanGroup(context.Background(), g); st.Changed != 0 {
+		t.Errorf("scan after reads again: %+v", st)
+	}
+
+	missing := filepath.Join(root, "new.jpg")
+	copyFile(t, "testdata/nodate.jpg", missing)
+
+	if SetFileDate(&missing) {
+		t.Error("file not in the library reported up to date")
 	}
 }

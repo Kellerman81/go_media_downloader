@@ -180,6 +180,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/findtool", HandleFindTool)
 	routerapi.POST("/admin/indexers/test", HandleTestIndexerConnection)
 	routerapi.POST("/admin/indexers/caps", HandleIndexerCaps)
+	routerapi.POST("/admin/indexers/caps/remembered", HandleIndexerCapsRemembered)
 	routerapi.POST("/admin/downloader/test", HandleTestDownloaderConnection)
 	routerapi.POST("/admin/notifications/test", HandleTestNotificationConnection)
 	routerapi.POST("/admin/lists/test", HandleTestListConnection)

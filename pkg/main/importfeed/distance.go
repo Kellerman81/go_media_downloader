@@ -188,19 +188,22 @@ var (
 	sdEndWordList     = [3]string{"the", "a", "an"}
 	sdEndWordSuffixes = [3]string{", the", ", a", ", an"}
 
-	// sdPatterns mirrors beets SD_PATTERNS: (compiled regex, weight).
-	// Matched portions are removed and the improvement is credited at the given weight.
-	sdPatterns = []struct {
-		re     *regexp.Regexp
+	// sdPatterns mirrors beets SD_PATTERNS: (matcher, weight). Matched
+	// portions are removed and the improvement is credited at the given
+	// weight. The matchers find what the regex in their comment finds
+	// (TestSDPatternsMatchRegex), without the allocations of
+	// ReplaceAllLiteralString: track matching cuts every title.
+	sdPatterns = [sdPatternCount]struct {
+		find   func(s string, from int) (start, end int)
 		weight float64
 	}{
-		{regexp.MustCompile(`(?i)^the `), 0.1},
-		{regexp.MustCompile(`(?i)^an? `), 0.1}, // "A " / "An " article prefix
-		{regexp.MustCompile(`(?i)[\[\(]?(ep|single)[\]\)]?`), 0.0},
-		{regexp.MustCompile(`(?i)[\[\(]?(featuring|feat|ft)[\. :].+`), 0.1},
-		{regexp.MustCompile(`\(.*?\)`), 0.3},
-		{regexp.MustCompile(`\[.*?\]`), 0.3},
-		{regexp.MustCompile(`(?i)(, )?(pt\.|part) .+`), 0.2},
+		{sdFindThe, 0.1},     // `(?i)^the `
+		{sdFindArticle, 0.1}, // `(?i)^an? `
+		{sdFindEP, 0.0},      // `(?i)[\[\(]?(ep|single)[\]\)]?`
+		{sdFindFeat, 0.1},    // `(?i)[\[\(]?(featuring|feat|ft)[\. :].+`
+		{sdFindParen, 0.3},   // `\(.*?\)`
+		{sdFindBracket, 0.3}, // `\[.*?\]`
+		{sdFindPart, 0.2},    // `(?i)(, )?(pt\.|part) .+`
 	}
 
 	// levBufPool recycles the prev+curr buffer across levenshteinInt calls.
@@ -611,6 +614,9 @@ func stringDist(str1, str2 string) float64 {
 	return stringDistPrepared(&t1, &t2)
 }
 
+// sdPatternCount is len(sdPatterns); sdText's uint8 masks hold at most 8.
+const sdPatternCount = 7
+
 // sdCut is a string with one of sdPatterns removed, and its sdNormalize form.
 type sdCut struct {
 	s, n string
@@ -627,7 +633,7 @@ type sdText struct {
 	// mask has bit i set when sdPatterns[i] matches s; cuts[i] is s with that
 	// pattern removed, filled on first use (cutDone).
 	mask, cutDone uint8
-	cuts          []sdCut
+	cuts          [sdPatternCount]sdCut
 	// paren is n with numParenRe groups removed first, filled on first use.
 	paren     string
 	parenDone bool
@@ -656,7 +662,7 @@ func prepareSD(raw string) sdText {
 	t.n = sdNormalize(t.s)
 
 	for sdPatternIndex := range sdPatterns {
-		if sdPatterns[sdPatternIndex].re.MatchString(t.s) {
+		if start, _ := sdPatterns[sdPatternIndex].find(t.s, 0); start >= 0 {
 			t.mask |= 1 << sdPatternIndex
 		}
 	}
@@ -674,12 +680,8 @@ func sdPatternCut(t *sdText, i int, str, n string, prepared bool) (matched bool,
 		}
 
 		if t.cutDone&(1<<i) == 0 {
-			if t.cuts == nil {
-				t.cuts = make([]sdCut, len(sdPatterns))
-			}
-
-			cut = sdPatterns[i].re.ReplaceAllLiteralString(t.s, "")
-			t.cuts[i] = sdCut{cut, sdNormalize(cut)}
+			_, cut, cutN = sdCutPattern(i, t.s, t.n)
+			t.cuts[i] = sdCut{cut, cutN}
 
 			t.cutDone |= 1 << i
 		}
@@ -687,13 +689,264 @@ func sdPatternCut(t *sdText, i int, str, n string, prepared bool) (matched bool,
 		return true, t.cuts[i].s, t.cuts[i].n
 	}
 
-	if !sdPatterns[i].re.MatchString(str) {
-		return false, str, n
+	return sdCutPattern(i, str, n)
+}
+
+// sdCutPattern removes every match of sdPatterns[i] from s (n is its
+// sdNormalize form). When what is left is one piece of s, the cut is that
+// substring; for ASCII s its normalized form is then a substring of n.
+// Neither allocates.
+func sdCutPattern(i int, s, n string) (matched bool, cut, cutN string) {
+	find := sdPatterns[i].find
+
+	start, end := find(s, 0)
+	if start < 0 {
+		return false, s, n
 	}
 
-	cut = sdPatterns[i].re.ReplaceAllLiteralString(str, "")
+	var buf strings.Builder
 
-	return true, cut, sdNormalize(cut)
+	lo, hi, pieces, pos := 0, 0, 0, 0
+	for {
+		keepEnd := len(s)
+		if start >= 0 {
+			keepEnd = start
+		}
+
+		if pos < keepEnd {
+			switch pieces {
+			case 0:
+				lo, hi = pos, keepEnd
+			case 1:
+				buf.Grow(len(s))
+				buf.WriteString(s[lo:hi])
+
+				fallthrough
+			default:
+				buf.WriteString(s[pos:keepEnd])
+			}
+
+			pieces++
+		}
+
+		if start < 0 {
+			break
+		}
+
+		pos = end
+		start, end = find(s, pos)
+	}
+
+	if pieces > 1 {
+		cut = buf.String()
+		return true, cut, sdNormalize(cut)
+	}
+
+	cut = s[lo:hi]
+	for byteOffset := 0; byteOffset < len(s); byteOffset++ {
+		if s[byteOffset] >= utf8.RuneSelf {
+			return true, cut, sdNormalize(cut)
+		}
+	}
+
+	off := sdAlnumCount(s[:lo])
+
+	return true, cut, n[off : off+sdAlnumCount(cut)]
+}
+
+// sdAlnumCount counts the ASCII letters and digits in s: the bytes
+// sdNormalize keeps of an ASCII string.
+func sdAlnumCount(s string) int {
+	count := 0
+
+	for byteOffset := 0; byteOffset < len(s); byteOffset++ {
+		b := s[byteOffset] | 0x20
+		if (b >= 'a' && b <= 'z') || (s[byteOffset] >= '0' && s[byteOffset] <= '9') {
+			count++
+		}
+	}
+
+	return count
+}
+
+// sdWordAt returns the end of word (lowercase ASCII letters) at s[i:],
+// matched as (?i) matches: ignoring ASCII case, and ſ (U+017F) folds to s.
+// It returns -1 when word isn't there.
+func sdWordAt(s string, i int, word string) int {
+	for wordIndex := 0; wordIndex < len(word); wordIndex++ {
+		if i >= len(s) {
+			return -1
+		}
+
+		switch {
+		case s[i]|0x20 == word[wordIndex]:
+			i++
+		case word[wordIndex] == 's' && strings.HasPrefix(s[i:], "ſ"):
+			i += len("ſ")
+		default:
+			return -1
+		}
+	}
+
+	return i
+}
+
+// sdLineEnd returns the end of `.+` starting at s[i:]: the next newline or
+// the end of s, or -1 when not even one character matches.
+func sdLineEnd(s string, i int) int {
+	if i >= len(s) || s[i] == '\n' {
+		return -1
+	}
+
+	if newline := strings.IndexByte(s[i:], '\n'); newline >= 0 {
+		return i + newline
+	}
+
+	return len(s)
+}
+
+// sdIsOpen reports whether s[i] is [\[\(].
+func sdIsOpen(s string, i int) bool {
+	return s[i] == '[' || s[i] == '('
+}
+
+func sdFindThe(s string, from int) (start, end int) {
+	if from == 0 {
+		if e := sdWordAt(s, 0, "the"); e >= 0 && e < len(s) && s[e] == ' ' {
+			return 0, e + 1
+		}
+	}
+
+	return -1, -1
+}
+
+func sdFindArticle(s string, from int) (start, end int) {
+	if from != 0 {
+		return -1, -1
+	}
+
+	e := sdWordAt(s, 0, "a")
+	if e < 0 {
+		return -1, -1
+	}
+
+	if e < len(s) && s[e] == ' ' {
+		return 0, e + 1
+	}
+
+	if e = sdWordAt(s, e, "n"); e >= 0 && e < len(s) && s[e] == ' ' {
+		return 0, e + 1
+	}
+
+	return -1, -1
+}
+
+func sdFindEP(s string, from int) (start, end int) {
+	for p := from; p < len(s); p++ {
+		q := p
+		if sdIsOpen(s, p) {
+			q++
+		}
+
+		e := sdWordAt(s, q, "ep")
+		if e < 0 {
+			e = sdWordAt(s, q, "single")
+		}
+
+		if e < 0 {
+			continue
+		}
+
+		if e < len(s) && (s[e] == ']' || s[e] == ')') {
+			e++
+		}
+
+		return p, e
+	}
+
+	return -1, -1
+}
+
+var sdFeatWords = [3]string{"featuring", "feat", "ft"}
+
+func sdFindFeat(s string, from int) (start, end int) {
+	for p := from; p < len(s); p++ {
+		q := p
+		if sdIsOpen(s, p) {
+			q++
+		}
+
+		for wordIndex := range sdFeatWords {
+			e := sdWordAt(s, q, sdFeatWords[wordIndex])
+			if e < 0 || e >= len(s) || (s[e] != '.' && s[e] != ' ' && s[e] != ':') {
+				continue
+			}
+
+			if lineEnd := sdLineEnd(s, e+1); lineEnd >= 0 {
+				return p, lineEnd
+			}
+		}
+	}
+
+	return -1, -1
+}
+
+func sdFindParen(s string, from int) (start, end int) {
+	return sdFindEnclosed(s, from, '(', ")\n")
+}
+
+func sdFindBracket(s string, from int) (start, end int) {
+	return sdFindEnclosed(s, from, '[', "]\n")
+}
+
+// sdFindEnclosed finds open, then the nearest closing byte (stop[0]) before
+// a newline (stop[1]): the non-greedy `.*?` of the paren patterns.
+func sdFindEnclosed(s string, from int, open byte, stop string) (start, end int) {
+	for p := from; p < len(s); p++ {
+		i := strings.IndexByte(s[p:], open)
+		if i < 0 {
+			break
+		}
+
+		p += i
+		if j := strings.IndexAny(s[p+1:], stop); j >= 0 && s[p+1+j] == stop[0] {
+			return p, p + j + 2
+		}
+	}
+
+	return -1, -1
+}
+
+func sdFindPart(s string, from int) (start, end int) {
+	for p := from; p < len(s); p++ {
+		if strings.HasPrefix(s[p:], ", ") {
+			if e := sdPartAt(s, p+2); e >= 0 {
+				return p, e
+			}
+		}
+
+		if e := sdPartAt(s, p); e >= 0 {
+			return p, e
+		}
+	}
+
+	return -1, -1
+}
+
+// sdPartAt returns the end of (pt\.|part) .+ at s[i:], or -1.
+func sdPartAt(s string, i int) int {
+	e := sdWordAt(s, i, "pt")
+	if e >= 0 && e < len(s) && s[e] == '.' {
+		e++
+	} else {
+		e = sdWordAt(s, i, "part")
+	}
+
+	if e < 0 || e >= len(s) || s[e] != ' ' {
+		return -1
+	}
+
+	return sdLineEnd(s, e+1)
 }
 
 // stringDistPrepared is stringDist on prepared strings. It fills the lazy

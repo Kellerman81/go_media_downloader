@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -74,7 +75,8 @@ func (n *nullZero) Scan(src any) error {
 			return err
 		}
 
-		n.field.Set(reflect.ValueOf(v.Time))
+		// Through the field's pointer: reflect.ValueOf would box the time.
+		*n.field.Addr().Interface().(*time.Time) = v.Time
 	}
 
 	return nil
@@ -99,6 +101,19 @@ func structDests(cols []string, m *reflectx.Mapper, dst any) ([]any, error) {
 	traversals := m.TraversalsByName(v.Type(), cols)
 	dest := make([]any, len(cols))
 
+	// One backing array for the columns that need a nullZero, instead of an
+	// allocation per column; made at the first one.
+	var zeros []nullZero
+
+	nullDest := func(i int, f reflect.Value) {
+		if zeros == nil {
+			zeros = make([]nullZero, len(cols))
+		}
+
+		zeros[i].field = f
+		dest[i] = &zeros[i]
+	}
+
 	for i := range traversals {
 		if len(traversals[i]) == 0 {
 			return nil, fmt.Errorf("missing destination name %s in %T", cols[i], dst)
@@ -117,10 +132,10 @@ func structDests(cols []string, m *reflectx.Mapper, dst any) ([]any, error) {
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
 			reflect.Float32, reflect.Float64, reflect.Bool, reflect.String:
-			dest[i] = &nullZero{field: f}
+			nullDest(i, f)
 		default:
 			if f.Type() == timeType {
-				dest[i] = &nullZero{field: f}
+				nullDest(i, f)
 			} else {
 				dest[i] = p
 			}
@@ -146,8 +161,13 @@ func scanStruct(s columnScanner, m *reflectx.Mapper, dst any) error {
 	return s.Scan(dest...)
 }
 
+// defaultMapper is shared so its cache of struct field maps is kept.
+var defaultMapper = sync.OnceValue(func() *reflectx.Mapper {
+	return reflectx.NewMapperFunc("db", sqlx.NameMapper)
+})
+
 // mapper returns sqlx's default field mapping (db tags, lowercased field
 // names), for rows that don't carry their database's mapper.
 func mapper() *reflectx.Mapper {
-	return reflectx.NewMapperFunc("db", sqlx.NameMapper)
+	return defaultMapper()
 }

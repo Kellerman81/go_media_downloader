@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func newTestProvider(t *testing.T, cfg ProviderConfig, handler http.HandlerFunc) *Provider {
@@ -343,5 +345,140 @@ func TestUnsupportedQueryError(t *testing.T) {
 	_, err = p.ExecuteRequest(context.Background(), p.baseURL+"/api?t=search", "", nil, nil)
 	if errors.Is(err, ErrUnsupportedQuery) {
 		t.Errorf("bad key counted as unsupported query: %v", err)
+	}
+}
+
+// TestSupportsSearch: the caps read when the provider is made say which ID
+// searches the indexer can do (Jackett: movie-search with only q; Treasure
+// Maps: imdbid and tvdbid); unreadable caps and a search type without
+// parameters count as supported.
+func TestSupportsSearch(t *testing.T) {
+	caps := map[string]string{
+		"jackett": `<caps><searching><search available="yes" supportedParams="q"/>
+<tv-search available="yes" supportedParams="q,season,ep"/><movie-search available="yes" supportedParams="q"/></searching></caps>`,
+		"full": `<caps><searching><tv-search available="yes" supportedParams="q,rid,tvdbid,imdbid,season,ep"/>
+<movie-search available="yes" supportedParams="q,imdbid,tmdbid"/></searching></caps>`,
+		"nomovie": `<caps><searching><movie-search available="no" supportedParams="q,imdbid"/>
+<tv-search available="yes"/></searching></caps>`,
+		"broken": `not xml`,
+	}
+
+	want := map[string][2]bool{ // movie imdbid, tv tvdbid
+		"jackett": {false, false},
+		"full":    {true, true},
+		"nomovie": {false, true},
+		"broken":  {true, true},
+	}
+
+	for name, body := range caps {
+		p := newTestProvider(t, ProviderConfig{Enabled: true}, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(body))
+		})
+
+		got := [2]bool{p.SupportsSearch("movie-search", "imdbid"), p.SupportsSearch("tv-search", "TVDBID")}
+		if got != want[name] {
+			t.Errorf("%s: %v, want %v", name, got, want[name])
+		}
+	}
+}
+
+const capsWithCategories = `<caps><searching><search available="yes" supportedParams="q"/></searching>
+<categories><category id="2000" name="Movies"><subcat id="2040" name="Movies/HD"/></category>
+<category id="5000" name="TV"/></categories></caps>`
+
+// TestSupportedCategories: the quality's categories go to the indexer less
+// those its caps don't list; none of them listed means skip; unknown caps
+// keep them all.
+func TestSupportedCategories(t *testing.T) {
+	p := newTestProvider(t, ProviderConfig{Enabled: true}, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(capsWithCategories))
+	})
+
+	for cats, want := range map[string]struct {
+		kept string
+		ok   bool
+	}{
+		"":                {"", true},
+		"2000,2040":       {"2000,2040", true},
+		"2000, 2045,5000": {"2000,5000", true},
+		"2045,2050":       {"", false},
+	} {
+		if kept, ok := p.supportedCategories(cats); kept != want.kept || ok != want.ok {
+			t.Errorf("%q: %q %v, want %q %v", cats, kept, ok, want.kept, want.ok)
+		}
+	}
+
+	unknown := newTestProvider(t, ProviderConfig{Enabled: true}, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("not xml"))
+	})
+	if kept, ok := unknown.supportedCategories("2045"); kept != "2045" || !ok {
+		t.Errorf("unknown caps: %q %v", kept, ok)
+	}
+}
+
+// TestRefreshCaps: a failed reading keeps the caps read before; caps that
+// couldn't be read are read again in the background after capsRetryAfter.
+func TestRefreshCaps(t *testing.T) {
+	var fail atomic.Bool
+
+	reads := make(chan struct{}, 10)
+	p := newTestProvider(t, ProviderConfig{Enabled: true}, func(w http.ResponseWriter, _ *http.Request) {
+		reads <- struct{}{}
+
+		if fail.Load() {
+			_, _ = w.Write([]byte("not xml"))
+
+			return
+		}
+
+		_, _ = w.Write([]byte(capsWithCategories))
+	})
+	<-reads
+
+	scan, readAt, _, err := p.RememberedCaps()
+	if scan == nil || readAt.IsZero() || err != nil {
+		t.Fatalf("after NewProvider: %v %v %v", scan, readAt, err)
+	}
+
+	fail.Store(true)
+
+	if _, err := p.RefreshCaps(context.Background()); err == nil {
+		t.Fatal("refresh against a failing indexer succeeded")
+	}
+
+	for len(reads) > 0 {
+		<-reads
+	}
+
+	if scan, _, _, err := p.RememberedCaps(); scan == nil || err == nil {
+		t.Errorf("failed refresh: caps %v, error %v; want the old caps and the error", scan, err)
+	}
+
+	if _, ok := p.supportedCategories("2045"); ok {
+		t.Error("old caps not used after a failed refresh")
+	}
+
+	// Never read: retried once the wait is over.
+	fail.Store(false)
+	p.caps.Store(&capsState{triedAt: time.Now().Add(-capsRetryAfter - time.Minute), err: errors.New("down")})
+	p.SupportsSearch("search", "q")
+
+	select {
+	case <-reads:
+	case <-time.After(5 * time.Second):
+		t.Fatal("unread caps not retried")
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if scan, _, _, _ := p.RememberedCaps(); scan != nil {
+			break
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatal("retried caps not stored")
+		}
+
+		time.Sleep(10 * time.Millisecond)
 	}
 }

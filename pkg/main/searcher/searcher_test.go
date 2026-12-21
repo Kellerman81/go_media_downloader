@@ -3,10 +3,13 @@ package searcher
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +20,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/syncops"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -239,6 +243,50 @@ func TestAcceptedMediaID(t *testing.T) {
 
 	if got := acceptedMediaID(config.MediaTypeBook, &e); got != 0 {
 		t.Fatalf("book id = %d", got)
+	}
+}
+
+// TestSearchedMovieTitle: a release of the searched movie whose title has
+// an article more than the movie's is taken for it; another title, another
+// year, an RSS search or another error are not.
+func TestSearchedMovieTitle(t *testing.T) {
+	s := &ConfigSearcher{
+		Cfgp:    &config.MediaTypeConfig{IsType: config.MediaTypeMovie},
+		Quality: &config.QualityConfig{},
+	}
+
+	var e apiexternal_v2.Nzbwithprio
+	e.Dbid, e.NzbmovieID, e.WantedTitle = 9653, 18985, "Thank God: Christmas at Keller Ranch"
+	e.Info.Year, e.Info.ListID = 2025, 1
+
+	release := func(title string) *apiexternal_v2.Nzbwithprio {
+		var entry apiexternal_v2.Nzbwithprio
+		entry.NZB.Title = title
+
+		return &entry
+	}
+
+	entry := release("thank.god.christmas.at.the.keller.ranch.2025.720p.web.h264-jff")
+	if !s.searchedMovieTitle(&e, entry, false, logger.ErrNotFoundDbmovie) ||
+		entry.Info.MovieID != 18985 || entry.Info.DbmovieID != 9653 || entry.Info.ListID != 1 {
+		t.Fatalf("release not taken: %+v", entry.Info)
+	}
+
+	cases := []struct {
+		title string
+		rss   bool
+		err   error
+	}{
+		{"thank.god.christmas.at.the.keller.ranch.2025.720p", true, logger.ErrNotFoundDbmovie},
+		{"thank.god.christmas.at.the.keller.ranch.2025.720p", false, logger.ErrNotFoundMovie},
+		{"thank.god.christmas.at.the.keller.ranch.2019.720p", false, logger.ErrNotFoundDbmovie},
+		{"thank.god.easter.at.the.keller.ranch.2025.720p", false, logger.ErrNotFoundDbmovie},
+	}
+	for caseIndex := range cases {
+		c := &cases[caseIndex]
+		if s.searchedMovieTitle(&e, release(c.title), c.rss, c.err) {
+			t.Errorf("%s (rss %v, %v) taken", c.title, c.rss, c.err)
+		}
 	}
 }
 
@@ -643,5 +691,139 @@ func TestIDSearchFallback(t *testing.T) {
 				c.alt,
 			)
 		}
+	}
+}
+
+// TestIDSearchPossible: the indexer's caps decide whether movies and series
+// are searched by ID there (a Jackett-like answer: no imdbid, no tvdbid);
+// an earlier "not supported" answer counts too; other media types are not
+// affected.
+func TestIDSearchPossible(t *testing.T) {
+	newIndexer := func(name, caps string) *config.IndexersConfig {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(caps))
+		}))
+		t.Cleanup(srv.Close)
+
+		return &config.IndexersConfig{Name: name, URL: srv.URL, Enabled: true}
+	}
+
+	jackett := newIndexer("idcaps-jackett", `<caps><searching><search available="yes" supportedParams="q"/>
+<tv-search available="yes" supportedParams="q,season,ep"/><movie-search available="yes" supportedParams="q"/></searching></caps>`)
+	full := newIndexer("idcaps-full", `<caps><searching><tv-search available="yes" supportedParams="q,tvdbid,season,ep"/>
+<movie-search available="yes" supportedParams="q,imdbid"/></searching></caps>`)
+
+	if idSearchPossible(jackett, config.MediaTypeMovie, "", "") || idSearchPossible(jackett, config.MediaTypeSeries, "", "") {
+		t.Error("jackett: ID search allowed")
+	}
+
+	if !idSearchPossible(jackett, config.MediaTypeMusic, "", "") {
+		t.Error("jackett: music refused")
+	}
+
+	if !idSearchPossible(full, config.MediaTypeMovie, "", "") || !idSearchPossible(full, config.MediaTypeSeries, "1", "2") {
+		t.Error("full: ID search refused")
+	}
+
+	// tvdbid without season/ep: a whole-series search works, an episode or
+	// season search would come back unfiltered.
+	noEp := newIndexer("idcaps-noep", `<caps><searching><tv-search available="yes" supportedParams="q,tvdbid"/></searching></caps>`)
+
+	if !idSearchPossible(noEp, config.MediaTypeSeries, "", "") ||
+		idSearchPossible(noEp, config.MediaTypeSeries, "1", "2") || tvSearchPossible(noEp, "1", "") {
+		t.Error("noEp: season/ep filter not checked")
+	}
+
+	setNoIDSearch(full, config.MediaTypeMovie)
+	t.Cleanup(func() { noIDSearchSeen.Delete(noIDSearchKey(full, config.MediaTypeMovie)) })
+
+	if idSearchPossible(full, config.MediaTypeMovie, "", "") || !idSearchPossible(full, config.MediaTypeSeries, "", "") {
+		t.Error("full after a not-supported answer")
+	}
+}
+
+// TestSearchnameidModes: "Search by ID" asks only the IMDb id, "by ID and
+// title" the id and then the title (before, the title only), "by ID and
+// alternate title" the id and then exactly the chosen titles.
+func TestSearchnameidModes(t *testing.T) {
+	var (
+		mu      sync.Mutex
+		queries []string
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch q.Get("t") {
+		case "caps":
+			_, _ = w.Write([]byte(`<caps><searching><search available="yes" supportedParams="q"/>
+<movie-search available="yes" supportedParams="q,imdbid"/></searching></caps>`))
+
+			return
+		case "movie":
+			mu.Lock()
+			queries = append(queries, "imdb:"+q.Get("imdbid"))
+			mu.Unlock()
+		case "search":
+			mu.Lock()
+			queries = append(queries, "q:"+q.Get("q"))
+			mu.Unlock()
+		}
+
+		_, _ = w.Write([]byte(`<rss><channel></channel></rss>`))
+	}))
+	t.Cleanup(srv.Close)
+
+	indcfg := &config.IndexersConfig{Name: "modes-idx", URL: srv.URL, Enabled: true, Limitercalls: 100, Limiterseconds: 1}
+	quality := &config.QualityConfig{
+		Name:    "modes",
+		Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "modes-idx"}},
+	}
+
+	run := func(titlesearch bool, chosen ...string) []string {
+		queries = nil
+		s := &ConfigSearcher{Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeMovie}, Quality: quality}
+		s.SetSearchTitles(chosen)
+
+		p := &searchParams{titlesearch: titlesearch || len(chosen) > 0}
+		p.e.Info.Imdb = "tt0113277"
+		p.e.WantedTitle = "Heat"
+		p.e.Info.Year = 1995
+
+		if err := s.searchnameid(context.Background(), p, indcfg); err != nil {
+			t.Fatal(err)
+		}
+
+		return queries
+	}
+
+	for name, c := range map[string]struct {
+		titlesearch bool
+		chosen      []string
+		want        []string
+	}{
+		"id only":       {false, nil, []string{"imdb:0113277"}},
+		"id and title":  {true, nil, []string{"imdb:0113277", "q:Heat 1995"}},
+		"id and chosen": {false, []string{"Heat (Mann)", " ", "Hitze"}, []string{"imdb:0113277", "q:Heat Mann 1995", "q:Hitze 1995"}},
+	} {
+		if got := run(c.titlesearch, c.chosen...); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// TestAllSearchTitles: allTitles searches the title and every alternate
+// title once; one whose words another already covers is left out.
+func TestAllSearchTitles(t *testing.T) {
+	alts := []syncops.DbstaticTwoStringOneInt{
+		{Str1: "Hitze"},
+		{Str1: "heat"},        // same words as the title
+		{Str1: "Heat (1995)"}, // covers the title's words
+		{Str1: "Fuoco & Ghiaccio"},
+		{Str1: ""},
+	}
+
+	got := allSearchTitles("Heat", alts)
+	if want := []string{"Heat", "Hitze", "Fuoco Ghiaccio"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

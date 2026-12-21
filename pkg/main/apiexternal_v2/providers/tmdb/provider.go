@@ -283,9 +283,7 @@ func (p *Provider) FindSeriesByTVDbID(
 	}
 
 	if len(response.TVResults) == 0 {
-		return nil, errors.New(
-			logger.JoinStrings("no series found with TVDb ID ", strconv.Itoa(tvdbID)),
-		)
+		return nil, fmt.Errorf("no series found with TVDb ID %d: %w", tvdbID, logger.ErrNotFound)
 	}
 
 	// Get full details for the first result

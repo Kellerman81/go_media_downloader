@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -210,6 +212,59 @@ func TestDownloadByClient(t *testing.T) {
 
 	if _, err := newD("x", "bogus").downloadByClient(); !errors.Is(err, errUnknownDownloader) {
 		t.Errorf("unknown type: %v", err)
+	}
+}
+
+// TestResolveTorrentLink: for Deluge a torznab link redirecting to a
+// magnet link becomes the magnet link, a .torrent file is passed as data,
+// anything else leaves the link to the client; qBittorrent isn't touched.
+func TestResolveTorrentLink(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/magnet":
+			http.Redirect(w, r, "magnet:?xt=urn:btih:ABC&dn=Heat", http.StatusFound)
+		case "/hop":
+			http.Redirect(w, r, "/magnet", http.StatusFound)
+		case "/file":
+			_, _ = w.Write([]byte("d8:announce3:urle"))
+		default:
+			_, _ = w.Write([]byte("<html>login</html>"))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	idx := &config.IndexersConfig{Name: "resolve-test", URL: srv.URL, IndexerType: "torznab"}
+
+	resolve := func(dlType, path string) (string, []byte) {
+		d := &downloadertype{
+			Nzb: &apiexternal_v2.Nzbwithprio{
+				NZB: apiexternal_v2.Nzb{IsTorrent: true, Indexer: idx, Title: "Heat"},
+			},
+			DownloaderCfg: &config.DownloaderConfig{DlType: dlType},
+		}
+		url := srv.URL + path
+		data := d.resolveTorrentLink(context.Background(), &url)
+
+		return url, data
+	}
+
+	for _, path := range []string{"/magnet", "/hop"} {
+		if url, data := resolve("deluge", path); url != "magnet:?xt=urn:btih:ABC&dn=Heat" || data != nil {
+			t.Errorf("%s: %q %q", path, url, data)
+		}
+	}
+
+	if url, data := resolve("transmission", "/file"); url != srv.URL+"/file" ||
+		string(data) != "d8:announce3:urle" {
+		t.Errorf("file: %q %q", url, data)
+	}
+
+	if url, data := resolve("deluge", "/page"); url != srv.URL+"/page" || data != nil {
+		t.Errorf("page: %q %q", url, data)
+	}
+
+	if url, data := resolve("qbittorrent", "/magnet"); url != srv.URL+"/magnet" || data != nil {
+		t.Errorf("qbittorrent: %q %q", url, data)
 	}
 }
 

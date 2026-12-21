@@ -112,7 +112,11 @@ func releaseWords(name string) (words []string, hint releaseHint) {
 		name = strings.TrimSuffix(name, ext)
 	}
 
+	// The words are kept in place: wList is titleWords' own new slice, and
+	// the kept ones never pass the one being read.
 	wList := titleWords(name)
+	words = wList[:0]
+
 	for elementIndex := range wList {
 		switch {
 		case elementIndex > 0 && titleCutWord.MatchString(wList[elementIndex]):

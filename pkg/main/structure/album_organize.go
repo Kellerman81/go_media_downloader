@@ -60,15 +60,23 @@ func CollectAlbumFolders(
 		}
 
 		var (
-			hasAudioFiles, hasMultiDisc bool
-			subDirs                     []string
-			subNames                    []string
+			hasAudioFiles, hasMultiDisc, hasOwnUnpack bool
+			subDirs                                   []string
+			subNames                                  []string
 		)
 
 		for entryIndex := range entries {
 			if entries[entryIndex].IsDir() {
 				if importfeed.IsDiscSubfolder(entries[entryIndex].Name(), filepath.Base(dir)) {
 					hasMultiDisc = true
+				}
+
+				// An "<archive>_unpack" folder is what organizing dir
+				// extracted: dir stays the album (OrganizeSingleFolder skips
+				// the _unpack folder itself, and its archive goes with dir).
+				if logger.HasSuffixI(entries[entryIndex].Name(), "_unpack") &&
+					!logger.HasPrefixI(entries[entryIndex].Name(), "_unpack") {
+					hasOwnUnpack = true
 				}
 
 				subDirs = append(subDirs, filepath.Join(dir, entries[entryIndex].Name()))
@@ -88,7 +96,7 @@ func CollectAlbumFolders(
 			hasMultiDisc = importfeed.IsDiscSet(subNames)
 		}
 
-		if hasAudioFiles || hasMultiDisc {
+		if hasAudioFiles || hasMultiDisc || hasOwnUnpack {
 			out = append(out, dir)
 			return
 		}

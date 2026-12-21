@@ -1402,6 +1402,16 @@ func TestFolderHasRecentFiles(t *testing.T) {
 	if folderHasRecentFiles(dir) {
 		t.Error("hour-old file counted as recent")
 	}
+
+	// A bogus date far ahead (seen: 2098-01-01) is no write in progress.
+	future := time.Date(2098, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(f, future, future); err != nil {
+		t.Fatal(err)
+	}
+
+	if folderHasRecentFiles(dir) {
+		t.Error("future-dated file counted as recent")
+	}
 }
 
 // TestOrganizeBookEndToEnd runs Organize for a new book: the file is renamed

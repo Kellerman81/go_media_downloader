@@ -711,6 +711,15 @@ var activeUnpacks sync.Map
 // count as still being written by another program.
 const unpackActiveWindow = time.Minute
 
+// modifiedRecently reports whether t lies within window of now. A time
+// further in the future is a bogus file date (seen: 2098-01-01), not a
+// write in progress; counting it would hold the folder back for good.
+func modifiedRecently(t time.Time, window time.Duration) bool {
+	now := logger.TimeGetNow()
+
+	return logger.TimeAfter(t, now.Add(-window)) && t.Before(now.Add(window))
+}
+
 // unpackInProgress reports whether an unpack is still being written below
 // folder: a <name>_unpack folder (or NZBGet's _unpack) that this process is
 // extracting into, or one that changed within unpackActiveWindow and that
@@ -719,7 +728,6 @@ const unpackActiveWindow = time.Minute
 // An older _unpack folder, empty or not, is no reason to wait: the folder is
 // organized as it is (and goes to no_files when it holds no audio).
 func unpackInProgress(folder string, extracted []string) bool {
-	cutoff := logger.TimeGetNow().Add(-unpackActiveWindow)
 	active := false
 
 	_ = filepath.WalkDir(folder, func(fpath string, d fs.DirEntry, err error) error {
@@ -736,7 +744,7 @@ func unpackInProgress(folder string, extracted []string) bool {
 			return fs.SkipDir
 		}
 
-		if info, infoErr := d.Info(); infoErr == nil && logger.TimeAfter(info.ModTime(), cutoff) {
+		if info, infoErr := d.Info(); infoErr == nil && modifiedRecently(info.ModTime(), unpackActiveWindow) {
 			active = true
 			return fs.SkipAll
 		}

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -278,6 +279,34 @@ func TestWebDAVPictures(t *testing.T) {
 		t.Fatalf("uploaded file: %q %v", b, err)
 	}
 
+	// The client's file date: X-OC-Mtime on PUT, a PROPPATCH afterwards.
+	if w := do(all, http.MethodPut, "/dav/Upload/family/Ferien/m.jpg", "m", map[string]string{
+		"X-OC-Mtime": "1600000000",
+	}); w.Code != http.StatusCreated || w.Header().Get("X-OC-MTime") != "accepted" {
+		t.Errorf("PUT with X-OC-Mtime: %d %v", w.Code, w.Header())
+	}
+
+	if st, err := os.Stat(filepath.Join(up, "bea", "Ferien", "m.jpg")); err != nil ||
+		st.ModTime().Unix() != 1600000000 {
+		t.Errorf("X-OC-Mtime not applied: %v", err)
+	}
+
+	if w := do(all, "PROPPATCH", "/dav/Upload/family/Ferien/m.jpg", `<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
+<D:getlastmodified>Sun, 01 Jun 2025 10:20:30 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`, nil); w.Code != http.StatusMultiStatus {
+		t.Errorf("PROPPATCH: %d %s", w.Code, w.Body)
+	}
+
+	if st, err := os.Stat(filepath.Join(up, "bea", "Ferien", "m.jpg")); err != nil ||
+		!st.ModTime().Equal(time.Date(2025, 6, 1, 10, 20, 30, 0, time.UTC)) {
+		t.Errorf("PROPPATCH date not applied: %v", err)
+	}
+
+	if w := do(all, "PROPPATCH", "/dav/picture_family/Urlaub/a.jpg", `<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
+<D:getlastmodified>Sun, 01 Jun 2025 10:20:30 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`, nil); w.Code == http.StatusMultiStatus &&
+		strings.Contains(w.Body.String(), "200 OK") {
+		t.Errorf("PROPPATCH in a share: %d %s", w.Code, w.Body)
+	}
+
 	if w := do(all, "MOVE", "/dav/Upload/family/Ferien/c.jpg", "", map[string]string{
 		"Destination": "/dav/Upload/family/Ferien/d.jpg",
 	}); w.Code != http.StatusCreated {
@@ -313,5 +342,59 @@ func TestWebDAVPictures(t *testing.T) {
 	if strings.Contains(w.Body.String(), "picture_family") ||
 		!strings.Contains(w.Body.String(), "/dav/Upload/") {
 		t.Errorf("without download: %s", w.Body)
+	}
+}
+
+func TestDavUploadKnown(t *testing.T) {
+	dir := t.TempDir()
+	fsys := &davFS{
+		dirs:     map[string][]string{"/": {"Upload"}, "/Upload": {"a"}},
+		roots:    map[string]string{"/Upload/a": dir},
+		writable: map[string]bool{"/Upload/a": true},
+		known:    func(string) string { return "/elsewhere/copy.jpg" },
+	}
+
+	put := func(name, body string) {
+		t.Helper()
+
+		f, err := fsys.OpenFile(t.Context(), name, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := f.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A new file the account has already is dropped.
+	put("/Upload/a/new.jpg", "x")
+
+	if _, err := os.Stat(filepath.Join(dir, "new.jpg")); !os.IsNotExist(err) {
+		t.Fatalf("known new upload kept: %v", err)
+	}
+
+	// An overwritten file stays: its old content is gone already.
+	if err := os.WriteFile(filepath.Join(dir, "old.jpg"), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	put("/Upload/a/old.jpg", "y")
+
+	if b, err := os.ReadFile(filepath.Join(dir, "old.jpg")); err != nil || string(b) != "y" {
+		t.Fatalf("overwritten file = %q, %v", b, err)
+	}
+
+	// Without the setting every upload stays.
+	fsys.known = nil
+
+	put("/Upload/a/new.jpg", "x")
+
+	if _, err := os.Stat(filepath.Join(dir, "new.jpg")); err != nil {
+		t.Fatalf("upload without known dropped: %v", err)
 	}
 }

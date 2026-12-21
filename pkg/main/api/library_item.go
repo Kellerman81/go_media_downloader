@@ -898,7 +898,8 @@ func renderLibraryItem(it *libItem) gomponents.Node {
 				"libAction('search', %s)",
 				jsString(logger.JoinStrings(searchURL, searchArgs, "&searchByTitle=", strconv.FormatBool(title))),
 			)
-		}, map[bool]string{true: t("Search missing episodes"), false: t("Search")}[k.Type == "series"])),
+		}, map[bool]string{true: t("Search missing episodes"), false: t("Search")}[k.Type == "series"],
+			libChooseTitlesClick(k, it.Title, it.DbID, logger.JoinStrings(searchURL, searchArgs, "&searchByTitle=true")))),
 		gomponents.If(!it.DontSearch && (k.Type == "series" && searchable || k.Type != "series" && (it.Missing || fileCount == 0)),
 			gomponents.Group(func() []gomponents.Node {
 				q, name := libSiteQuery(k, it)
@@ -1857,4 +1858,15 @@ func libTabBadge(count int) gomponents.Node {
 	}
 
 	return html.Span(html.Class("badge bg-secondary"), gomponents.Text(strconv.Itoa(count)))
+}
+
+// libChooseTitlesClick is the onclick of "Search by ID and alternate
+// title" ("" for media types without ID search).
+func libChooseTitlesClick(k *libKind, title string, dbID uint, url string) string {
+	titles := libSearchTitles(k, title, dbID)
+	if len(titles) == 0 {
+		return ""
+	}
+
+	return fmt.Sprintf("libSearchTitles(%s, %s)", jsString(url), string(jsonValue(titles)))
 }

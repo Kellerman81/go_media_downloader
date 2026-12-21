@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"sync"
 	"time"
 )
 
@@ -170,6 +171,10 @@ func (h mp3FrameHeader) sideInfoSize() int {
 	return 17
 }
 
+// mp3ReaderPool holds the 64 KB readers of mp3Duration: a library scan
+// reads every MP3.
+var mp3ReaderPool = sync.Pool{New: func() any { return bufio.NewReaderSize(nil, 64*1024) }}
+
 // mp3Duration computes the playback duration of an MP3 without spawning ffprobe.
 // It skips any ID3v2 tag, parses the first MPEG audio frame, and uses a Xing/Info
 // or VBRI frame count for an exact VBR duration, falling back to a CBR estimate
@@ -181,17 +186,24 @@ func mp3Duration(path string) (time.Duration, error) {
 	}
 	defer f.Close()
 
-	fi, err := f.Stat()
+	// The size from the end offset: Stat would allocate a FileInfo.
+	fileSize, err := f.Seek(0, io.SeekEnd)
 	if err != nil {
 		return 0, err
 	}
 
-	fileSize := fi.Size()
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return 0, err
+	}
+
+	br := mp3ReaderPool.Get().(*bufio.Reader)
+	defer mp3ReaderPool.Put(br)
+
+	br.Reset(f)
 
 	// Skip an ID3v2 tag if present (10-byte header + syncsafe size [+ footer]).
-	var hdr [10]byte
-
-	if _, err := io.ReadFull(f, hdr[:]); err != nil {
+	hdr, err := br.Peek(10)
+	if err != nil {
 		return 0, err
 	}
 
@@ -205,20 +217,19 @@ func mp3Duration(path string) (time.Duration, error) {
 		}
 
 		audioStart = 10 + size
+
+		if _, err := f.Seek(audioStart, io.SeekStart); err != nil {
+			return 0, err
+		}
+
+		br.Reset(f)
 	}
 
-	if _, err := f.Seek(audioStart, io.SeekStart); err != nil {
+	// buf is the reader's buffer: valid until the frame walk reuses it.
+	buf, err := br.Peek(8192)
+	if err != nil && !errors.Is(err, io.EOF) {
 		return 0, err
 	}
-
-	buf := make([]byte, 8192)
-
-	n, err := io.ReadFull(f, buf)
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
-		return 0, err
-	}
-
-	buf = buf[:n]
 
 	// Locate the first valid frame header.
 	frameOffset := -1
@@ -259,15 +270,17 @@ func mp3Duration(path string) (time.Duration, error) {
 	// No VBR header: walk the actual frames. This is exact for both CBR and
 	// headerless VBR — each frame holds a fixed sample count regardless of its
 	// bitrate, so a first-frame-bitrate estimate would be wrong for VBR.
+	hasVBRTag := mp3HasVBRTag(buf, frameOffset, fh)
+
 	walkStart := audioStart + int64(frameOffset)
-	if frames, walked := mp3CountFrames(f, walkStart); frames > 0 {
+	if frames, walked := mp3CountFrames(br, f, walkStart); frames > 0 {
 		if mp3WalkStoppedEarly(fileSize-walkStart, walked) {
 			return 0, errors.New("MPEG frame walk stopped before end of audio")
 		}
 
 		// A Xing/Info/VBRI frame without a usable frame count is itself a
 		// valid-looking frame but carries no audio.
-		if mp3HasVBRTag(buf, frameOffset, fh) && frames > 1 {
+		if hasVBRTag && frames > 1 {
 			frames--
 		}
 
@@ -305,12 +318,12 @@ func mp3WalkStoppedEarly(remaining, walked int64) bool {
 // count and the bytes covered, stepping by each frame's own length so VBR is
 // handled correctly. It stops at the first non-frame bytes (e.g. an ID3v1
 // trailer or padding).
-func mp3CountFrames(f *os.File, start int64) (count, walked int64) {
+func mp3CountFrames(br *bufio.Reader, f *os.File, start int64) (count, walked int64) {
 	if _, err := f.Seek(start, io.SeekStart); err != nil {
 		return 0, 0
 	}
 
-	br := bufio.NewReaderSize(f, 64*1024)
+	br.Reset(f)
 
 	var hdr [4]byte
 

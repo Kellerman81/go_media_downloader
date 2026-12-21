@@ -589,7 +589,7 @@ func libPlaylistItemsJSON(kind string, entry, item uint) string {
 // libPlaylistsButton opens the playlists from the Library's toolbar.
 func libPlaylistsButton() gomponents.Node {
 	return html.Div(
-		html.Class("btn-group"),
+		html.Class("btn-group gmd-mt"),
 		html.Button(
 			html.Type("button"),
 			html.Class("btn btn-outline-success dropdown-toggle"),

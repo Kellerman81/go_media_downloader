@@ -1,6 +1,9 @@
 package newznab
 
 import (
+	"context"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -102,7 +105,12 @@ func TestBuildURL(t *testing.T) {
 
 	for testIndex := range tests {
 		tt := tests[testIndex]
-		got := buildURL(tt.rss, tt.indexerid, qual, &tt.row, []byte("&t=search"))
+		var cats string
+		if tt.indexerid >= 0 && tt.indexerid < len(qual.Indexer) {
+			cats = qual.Indexer[tt.indexerid].CategoriesIndexer
+		}
+
+		got := buildURL(tt.rss, tt.indexerid, qual, &tt.row, cats, []byte("&t=search"))
 		if got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
 		}
@@ -144,5 +152,61 @@ func TestGetaddstr(t *testing.T) {
 		ep,
 	); got != "Show S01E05" {
 		t.Errorf("series: %q", got)
+	}
+}
+
+// TestQueryTitleNeedsTextSearch: an indexer whose caps offer no t=search
+// isn't asked a title search; with it the query is sent.
+func TestQueryTitleNeedsTextSearch(t *testing.T) {
+	for _, c := range []struct {
+		caps string
+		want bool
+	}{
+		{`<caps><searching><search available="no" supportedParams="q"/><tv-search available="yes" supportedParams="q,tvdbid"/></searching></caps>`, false},
+		{`<caps><searching><search available="yes" supportedParams="q"/></searching></caps>`, true},
+	} {
+		searched := false
+		p := newTestProvider(t, ProviderConfig{Enabled: true}, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("t") == "search" {
+				searched = true
+				_, _ = w.Write([]byte(`<rss><channel></channel></rss>`))
+
+				return
+			}
+
+			_, _ = w.Write([]byte(c.caps))
+		})
+
+		qual := &config.QualityConfig{Name: "q", Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "ind"}}}
+		cfgind := &config.IndexersConfig{Name: "ind", URL: p.baseURL}
+
+		var res apiexternal_v2.NzbSlice
+
+		_, _, _ = p.QueryTitle(context.Background(), &config.MediaTypeConfig{}, &apiexternal_v2.Nzbwithprio{},
+			cfgind, qual, "Heat", 0, &res)
+
+		if searched != c.want {
+			t.Errorf("caps %s: searched %v, want %v", strings.SplitN(c.caps, "/>", 2)[0], searched, c.want)
+		}
+	}
+}
+
+// TestQueryURLSkipsUnlistedCategories: a search in categories the indexer
+// doesn't list isn't sent; listed ones go out without the others.
+func TestQueryURLSkipsUnlistedCategories(t *testing.T) {
+	p := newTestProvider(t, ProviderConfig{Enabled: true}, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(capsWithCategories))
+	})
+
+	row := &config.IndexersConfig{Name: "ind", URL: "http://h", Apikey: "k"}
+
+	qual := &config.QualityConfig{Name: "q", Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "ind", CategoriesIndexer: "2045,2050"}}}
+	if urlv, ok := p.queryURL(false, 0, qual, row, nil); ok {
+		t.Errorf("unlisted categories searched: %s", urlv)
+	}
+
+	qual.Indexer[0].CategoriesIndexer = "2040,2050"
+	if urlv, ok := p.queryURL(false, 0, qual, row, nil); !ok || !strings.Contains(urlv, "&cat=2040&") {
+		t.Errorf("listed category: %q %v", urlv, ok)
 	}
 }

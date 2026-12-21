@@ -11,8 +11,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -54,9 +56,34 @@ type Provider struct {
 	customAPI      string // Custom API parameter name (if not "apikey")
 	customURL      string // Custom API URL path (if not "/api")
 
-	// SupportedCategories contains all category IDs (including subcategories) reported by the
-	// indexer's caps endpoint. Populated once during NewProvider and used for resolution inference.
-	SupportedCategories []string
+	// caps is what the indexer's t=caps said: read in NewProvider (enabled
+	// indexers), again by RefreshCaps, and after capsRetryAfter when it
+	// couldn't be read. Replaced as a whole, so readers need no lock.
+	caps atomic.Pointer[capsState]
+	// capsAuto: read the caps without being asked (enabled indexer);
+	// capsRetrying guards the one background retry.
+	capsAuto     bool
+	capsRetrying atomic.Bool
+	name         string
+}
+
+// capsRetryAfter is how long unreadable caps wait for the next try.
+const capsRetryAfter = 30 * time.Minute
+
+// capsState is one reading of the caps. scan, search and catSet are of the
+// last successful reading (kept when a later one fails); err is the last
+// reading's error.
+type capsState struct {
+	scan *CapsScan
+	// search are the available search types (search, tv-search,
+	// movie-search, ...) with their parameters.
+	search map[string][]string
+	// categories are all category IDs, subcategories included.
+	categories []string
+	catSet     map[string]struct{}
+	readAt     time.Time
+	triedAt    time.Time
+	err        error
 }
 
 var ErrBroke = errors.New("broke")
@@ -141,6 +168,7 @@ func NewProvider(cfg ProviderConfig) *Provider {
 	p := &Provider{
 		BaseClient:     base.NewBaseClient(clientConfig),
 		DownloadClient: base.NewBaseClient(downloadClientConfig),
+		name:           cfg.IndexerName,
 		baseURL:        cfg.BaseURL,
 		apiKey:         cfg.APIKey,
 		outputAsJSON:   cfg.OutputAsJSON,
@@ -151,15 +179,136 @@ func NewProvider(cfg ProviderConfig) *Provider {
 				(logger.ContainsI(cfg.BaseURL, "torznab") || logger.ContainsI(cfg.BaseURL, "torrent"))),
 	}
 
-	// Fetch indexer capabilities and cache supported category IDs for resolution inference.
-	// Skip for disabled indexers to avoid unnecessary network requests.
+	// Read the capabilities now; disabled indexers aren't asked.
 	if cfg.Enabled {
-		if caps, err := p.GetCapabilities(context.Background()); err == nil {
-			p.SupportedCategories = flattenCategoryIDs(caps.Categories)
-		}
+		p.capsAuto = true
+		p.RefreshCaps(context.Background()) //nolint:errcheck // logged; retried after capsRetryAfter
 	}
 
 	return p
+}
+
+// RefreshCaps reads the indexer's caps again and keeps them for the
+// searches. When the reading fails, the caps read before stay in use.
+func (p *Provider) RefreshCaps(ctx context.Context) (*CapsScan, error) {
+	now := time.Now()
+
+	caps, err := p.fetchCaps(ctx)
+	if err != nil {
+		st := &capsState{triedAt: now, err: err}
+		if old := p.caps.Load(); old != nil {
+			st.scan, st.search, st.categories, st.catSet, st.readAt = old.scan, old.search, old.categories, old.catSet, old.readAt
+		}
+
+		p.caps.Store(st)
+		logger.Logtype("warn", 1).
+			Str("indexer", p.name).
+			Err(err).
+			Msg("Indexer capabilities (t=caps) not read")
+
+		return nil, err
+	}
+
+	scan := scanOf(caps)
+	st := &capsState{
+		scan:       scan,
+		search:     searchCapsOf(scan),
+		categories: flattenCategoryIDs(convertCapabilities(caps).Categories),
+		readAt:     now,
+		triedAt:    now,
+	}
+
+	st.catSet = make(map[string]struct{}, len(st.categories))
+	for categoryIndex := range st.categories {
+		st.catSet[st.categories[categoryIndex]] = struct{}{}
+	}
+
+	p.caps.Store(st)
+
+	return scan, nil
+}
+
+// RememberedCaps returns the caps the searches use (nil when never read),
+// when they were read, and the last reading's time and error.
+func (p *Provider) RememberedCaps() (scan *CapsScan, readAt, triedAt time.Time, err error) {
+	st := p.capsNow()
+	if st == nil {
+		return nil, time.Time{}, time.Time{}, nil
+	}
+
+	return st.scan, st.readAt, st.triedAt, st.err
+}
+
+// capsNow returns the current caps (nil when never read). Caps an enabled
+// indexer couldn't answer are read again in the background once
+// capsRetryAfter has passed, instead of staying unknown until a restart.
+func (p *Provider) capsNow() *capsState {
+	st := p.caps.Load()
+	if p.capsAuto && st != nil && st.scan == nil && time.Since(st.triedAt) > capsRetryAfter &&
+		p.capsRetrying.CompareAndSwap(false, true) {
+		go func() {
+			defer p.capsRetrying.Store(false)
+			defer logger.HandlePanic()
+
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+
+			p.RefreshCaps(ctx) //nolint:errcheck // logged
+		}()
+	}
+
+	return st
+}
+
+// SupportedCategories returns all category IDs (including subcategories)
+// of the caps, nil when they couldn't be read.
+func (p *Provider) SupportedCategories() []string {
+	if st := p.capsNow(); st != nil {
+		return st.categories
+	}
+
+	return nil
+}
+
+// supportedCategories returns cats (comma-separated category IDs) without
+// those the caps don't list; cats itself when the caps list all of them or
+// are unknown. ok is false when the caps list none of them.
+func (p *Provider) supportedCategories(cats string) (kept string, ok bool) {
+	st := p.capsNow()
+	if cats == "" || st == nil || len(st.catSet) == 0 {
+		return cats, true
+	}
+
+	missing := false
+
+	for rest := cats; rest != "" && !missing; {
+		var cat string
+
+		cat, rest, _ = strings.Cut(rest, ",")
+		if cat = strings.TrimSpace(cat); cat != "" {
+			_, listed := st.catSet[cat]
+			missing = !listed
+		}
+	}
+
+	if !missing {
+		return cats, true
+	}
+
+	var listed []string
+
+	for rest := cats; rest != ""; {
+		var cat string
+
+		cat, rest, _ = strings.Cut(rest, ",")
+		if cat = strings.TrimSpace(cat); cat != "" {
+			if _, ok := st.catSet[cat]; ok {
+				listed = append(listed, cat)
+			}
+		}
+	}
+
+	return strings.Join(listed, ","), len(listed) > 0
 }
 
 // GetProviderType returns the provider type.
@@ -226,6 +375,38 @@ func (p *Provider) fetchCaps(ctx context.Context) (*newznabCaps, error) {
 	}
 
 	return &caps, nil
+}
+
+// searchCapsOf maps the available search types to their parameters.
+func searchCapsOf(scan *CapsScan) map[string][]string {
+	out := make(map[string][]string, len(scan.Searches))
+	for searchIndex := range scan.Searches {
+		if sc := &scan.Searches[searchIndex]; sc.Available {
+			out[sc.Type] = sc.Params
+		}
+	}
+
+	return out
+}
+
+// SupportsSearch reports whether the caps allow a search type
+// ("movie-search", "tv-search", ...) with a parameter ("imdbid", "tvdbid").
+// Unknown caps, and a search type that lists no parameters, count as
+// supported: the indexer's own error answer then decides.
+func (p *Provider) SupportsSearch(searchType, param string) bool {
+	st := p.capsNow()
+	if st == nil || st.search == nil {
+		return true
+	}
+
+	params, ok := st.search[searchType]
+	if !ok {
+		return false
+	}
+
+	return len(params) == 0 || slices.ContainsFunc(params, func(v string) bool {
+		return strings.EqualFold(v, param)
+	})
 }
 
 // CustomEndpoint returns an indexer's API endpoint with its API key

@@ -128,6 +128,33 @@ func pageScripts() gomponents.Node {
 	})
 }
 
+// filterBarToggles are the phone-only buttons of a filter bar (a form with
+// class gmd-mbar): Filter shows its .gmd-mf parts (filters, sort, reset)
+// and carries the number of filters set (gmdMbarCount), ⋯ shows its
+// .gmd-mt parts (views, sizes, actions). Above 767 px both are hidden and
+// every part shows. btnClass sizes them ("btn-sm" next to small fields).
+func filterBarToggles(btnClass string) gomponents.Node {
+	toggle := func(class, label, icon string, extra gomponents.Node) gomponents.Node {
+		return html.Button(
+			html.Type("button"),
+			html.Class(logger.JoinStrings("btn btn-outline-secondary d-md-none text-nowrap ", btnClass)),
+			gomponents.Attr("onclick", logger.JoinStrings("this.closest('.gmd-mbar').classList.toggle('", class, "')")),
+			gomponents.Attr("aria-label", label),
+			html.Title(label),
+			html.I(html.Class(logger.JoinStrings("fa-solid ", icon))),
+			extra,
+		)
+	}
+
+	return gomponents.Group([]gomponents.Node{
+		toggle("gmd-f-open", t("Filter"), "fa-filter", gomponents.Group([]gomponents.Node{
+			html.Span(html.Class("ms-1"), gomponents.Text(t("Filter"))),
+			html.Span(html.Class("gmd-mf-count badge text-bg-primary ms-1 d-none")),
+		})),
+		toggle("gmd-t-open", t("More"), "fa-ellipsis", nil),
+	})
+}
+
 // pageHead is the document head shared by full pages and embedded tool pages.
 func pageHead(pageTitle string) gomponents.Node {
 	return html.Head(
